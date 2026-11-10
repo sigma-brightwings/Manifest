@@ -15076,6 +15076,10 @@
       /* A housing a little proud of the screen on every side, so each panel
        * is a box standing on the console rather than a rectangle painted on
        * it, and a stalk down to the dash so it is holding itself up. */
+      /* (No stalk was ever drawn here, 2026-11-09: Astra found the overhead
+       * screen "floating in mid air". In the walking room its housing and
+       * the arms that hold it and the rear screens up are real geometry,
+       * shipdeck.js screenMounts, built from these same corners.) */
       var bez = projQuad.apply(null,
         [cam, ship].concat(mfdCorners(mt, 0.022, spec)));
       if (bez) fillPoly(ctx, bez, '#0a0f16', 'rgba(140,175,215,0.30)');
@@ -16479,7 +16483,9 @@
       }
     }
     plan.barColour = bars;
-    spec._deck = { spec: spec, geom: g, plan: plan, meshes: SD.meshes(g, plan), libId: libId, turret: tur, loadKey: load.key,
+    /* The spec too (2026-11-09): the screens' mounts are built from the
+     * same mfdCorners(mount, grow, spec) the screens are drawn at. */
+    spec._deck = { spec: spec, geom: g, plan: plan, meshes: SD.meshes(g, plan, spec), libId: libId, turret: tur, loadKey: load.key,
                    bars: bars,
                    /* What her hold takes, at the size it is drawn (her screens read it). */
                    holdCap: (ship.cargoCap || (hull && hull.cargoCap) || 0) * capScale };

@@ -1304,6 +1304,10 @@
   function refreshShip(ship) {
     ship.mass = shipMass(ship);
     ship.maxAccel = (ship.thrustKN / ship.mass) / 1000;   // km/s^2
+    /* Drive pips and drive damage (systems.js). Exactly 1 for a whole
+     * drive on balanced pips, and never under THRUST_FLOOR, which keeps
+     * the MAX_SURFACE_G liftoff promise whatever the pilot does. */
+    if (global.ShipSystems) ship.maxAccel *= global.ShipSystems.thrustMul(ship);
     ship.deltaV = deltaV(ship);
     /* Frontal area for drag, derived rather than tabulated: area goes as
      * the two-thirds power of mass for anything built to roughly the same

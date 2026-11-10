@@ -334,6 +334,12 @@
          * save without it loads as "not lent", which it was. */
         lentBay: s.lentBay || null,
         hullId: s.hullId, hullHp: s.hullHp,
+        /* Additive (systems.js, 2026-11-09): what is broken, the air left,
+         * where the power is, and the patch in hand. All absent from older
+         * saves, and absent reads as a whole ship on balanced pips. */
+        sys: s.sys || {}, air: s.air != null ? s.air : 1,
+        pips: s.pips || null, repairJob: s.repairJob || null,
+        paxHypoxia: s.paxHypoxia || 0,
         /* Additive: the outside a hull is wearing, when it is not its own. */
         meshKind: s.meshKind || null,
         /* The four legacy fields are still written, and deliberately so:
@@ -663,6 +669,12 @@
     s.hotDrones = d.hotDrones || 0;
     s.passengers = d.passengers || 0;
     s.hullId = d.hullId; s.hullHp = d.hullHp;
+    /* Systems (systems.js). Missing = whole, balanced, full air. */
+    s.sys = (d.sys && typeof d.sys === 'object') ? d.sys : {};
+    s.air = (d.air >= 0 && d.air <= 1) ? d.air : 1;
+    s.pips = (d.pips && typeof d.pips === 'object') ? d.pips : null;
+    s.repairJob = (typeof d.repairJob === 'string') ? d.repairJob : null;
+    s.paxHypoxia = d.paxHypoxia > 0 ? d.paxHypoxia : 0;
     if (d.meshKind) s.meshKind = d.meshKind;
     s.gun = d.gun; s.turret = d.turret; s.shield = d.shield;
     s.heatshield = d.heatshield || null;

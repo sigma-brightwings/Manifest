@@ -152,6 +152,7 @@ require('../src/intercept.js');
 /* The ships you own and are not flying. */
 /* The people aboard. */
 require('../src/crew.js');
+require('../src/systems.js');
 require('../src/fleet.js');
 require('../src/missions.js');
 /* The campaign layer. It was missing here for as long as it has existed,
@@ -7485,6 +7486,59 @@ console.log('--- sound ---');
   var homeOutlaw = G.sys.ports.some(function (p) { var f = g.factionById[p.faction]; return f && f.outlaw; });
   check('a system with no Syndicate port has no comsat', homeOutlaw || lc.length === 0, lc.map(function (c) { return c.name; }).join(', '));
 })();
+
+/* ---- the ship's systems and the power board (systems.js, 2026-11-09) -----
+ * The rules are pinned in systems.test.js; these are the wires: the keys,
+ * the thrust, the frame step and the HUD strip. */
+console.log('--- the power board and the air ---');
+(function () {
+  var SS = W.ShipSystems;
+  check('systems.js is loaded in the game', !!SS);
+  if (!SS) return;
+  newFlying('kawartha');
+  var kd = listeners.keydown[0];
+  function shiftDigit(n) { kd({ key: '!@#$%'[n - 1], code: 'Digit' + n, shiftKey: true, preventDefault: function () {} }); }
+  var a0 = G.ship.maxAccel, panel0 = G.panel;
+  check('a new career flies on balanced pips', SS.pips(G.ship).eng === 2 && SS.pips(G.ship).wep === 2);
+  shiftDigit(2); shiftDigit(2);
+  check('Shift+2 twice puts four pips in the drive', SS.pips(G.ship).eng === 4, JSON.stringify(G.ship.pips));
+  check('and the drive pushes 35% harder', Math.abs(G.ship.maxAccel / a0 - 1.35) < 1e-9, (G.ship.maxAccel / a0).toFixed(4));
+  check('and the number row under Shift did not change the page', G.panel === panel0);
+  var before = SS.pips(G.ship);
+  shiftDigit(1);
+  check('Shift+1 takes weapons up a pip, from the richest channel (the drive, at four)',
+        SS.pips(G.ship).wep === before.wep + 1 && SS.pips(G.ship).eng === 3, JSON.stringify(G.ship.pips));
+  shiftDigit(5);
+  check('Shift+5 balances', SS.pips(G.ship).wep === 2 && SS.pips(G.ship).eng === 2 && SS.pips(G.ship).sys === 2);
+  check('and the thrust is what it was', Math.abs(G.ship.maxAccel / a0 - 1) < 1e-9);
+
+  /* From the seat: newFlying leaves the outside view up. And with nothing
+   * an earlier section left open over it — alone, this section passed;
+   * after the rest of the file it found the HUD hidden and time stopped. */
+  G.viewMode = 'cockpit';
+  G.menu = null; G.title = null; G.market = null; G.analyser = null; G.showHelp = false;
+  G.paused = false; G.walk = null; G.talk = null;
+  G.panel = 0;                       // an earlier section leaves a full-screen page up (3)
+  var state = JSON.stringify({ paused: G.paused, docked: G.ship.docked, cruise: !!G.cruise, hyper: !!G.hyper,
+                               panel: G.panel, warp: G.warpIndex });
+  var mark = drawn.texts.length;
+  frames(2);
+  check('the HUD strip shows the pips', drawn.texts.slice(mark).some(function (t) { return t === 'DRV'; }), state);
+
+  /* A leak, in flight: the frame step drains the air and the strip says so. */
+  SS.setHealth(G.ship, 'lifesupport', 0.1);
+  var air0 = G.ship.air;
+  G.warpIndex = 0;
+  mark = drawn.texts.length;
+  frames(60, 50);
+  check('a failing life support drains the air in flight', G.ship.air < air0, G.ship.air.toFixed(4) + ' ' + state +
+        ' dt ' + G.lastDtSim + ' paused ' + G.paused);
+  check('and the strip says it is failing', drawn.texts.slice(mark).some(function (t) { return /LIFE SUPPORT FAILING/.test(t); }));
+  check('and nothing on the way threw', errorsSince(mark).length === 0, errorsSince(mark).join(' | '));
+  check('the dust odometer is running', G.sysKm > 0, String(G.sysKm));
+  SS.yardRepair(G.ship); G.ship.air = 1;
+})();
+
 
 /* ---- ZOOMING OUT OF HER HANGAR (2026-11-02) --------------------------------
  * Astra: "the station cutaway thing should allow me to zoom out and view the

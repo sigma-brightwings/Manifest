@@ -4911,6 +4911,10 @@
   function damagePlayer(G, dmg, hooks, delivery, from) {
     var s = G.ship;
     s.lastHitAt = (typeof performance !== 'undefined' ? performance.now() : 0);
+    /* The shield pips (systems.js): with the field up, a hit lands as
+     * 1/1.28 of itself at four pips. Before the split, so what gets
+     * through to the hull is spared too. */
+    if (global.ShipSystems) dmg = dmg / global.ShipSystems.shieldProtect(s);
     var split = splitDamage(s.shield ? s.shieldHp : 0, dmg, delivery);
     if (s.shield) s.shieldHp -= split.shield;
     markImpact(s, from, split);
@@ -4922,6 +4926,19 @@
        * cockpit is the cockpit's business, not combat's — this only says
        * how hard it was hit and lets the ship you are sitting in react. */
       if (hooks && hooks.hullHit) hooks.hullHit(dmg);
+      /* AND IT MAY HAVE TAKEN SOMETHING WITH IT (systems.js). A hit that
+       * comes through the hull can knock out a system, the life support
+       * among them — which is a leak, which is the emergency that excuses
+       * an unannounced arrival (arriveAtPort). */
+      if (global.ShipSystems) {
+        var sysHit = global.ShipSystems.hullDamage(s, dmg);
+        if (sysHit && hooks && hooks.say) {
+          hooks.say(sysHit.name.toUpperCase() + ' HIT — ' + Math.round(sysHit.to * 100) + '%' +
+                    (sysHit.id === 'lifesupport' && global.ShipSystems.emergency(s)
+                      ? '  ·  LIFE SUPPORT FAILING — any port will take you in' : ''), 6);
+        }
+        if (sysHit && hooks && hooks.systemHit) hooks.systemHit(sysHit);
+      }
       /* AND THE PEOPLE IN THE BACK FELT THAT. Recorded the moment it
        * happens rather than worked out at the far end, because by the time
        * anybody is paying the hull has been repaired and there is nothing
@@ -6448,6 +6465,16 @@
       return { granted: false, reason: 'hostile',
                text: name + ': "We know who you are. Clearance DENIED."' };
     }
+    /* AN EMERGENCY BERTH IS ALWAYS FREE (2026-11-09). A ship whose life
+     * support is failing — a leak from a micrometeoroid or a fight
+     * (systems.js emergency) — is not told to hold at the marker while her
+     * crew suffocate. Astra's design note from 2026-10-16 already had it:
+     * "an always-free emergency berth (ships and escape pods)". Wanted and
+     * hostile still refuse above: an emergency excuses arriving
+     * unannounced, not arriving at a door that is shut to you. */
+    if (berths && berths.full && global.ShipSystems && global.ShipSystems.emergency(G.ship)) {
+      return null;
+    }
     if (berths && berths.full) {
       /* Not a refusal of YOU — a refusal of the moment, and it says so and
          says how long. A hold with no number attached is indistinguishable
@@ -6489,8 +6516,11 @@
     var res = clearanceRefusal(G, port, berths);
     if (!res) {
       grantClearance(G, port, berths);
-      res = { granted: true, reason: null, lend: !!(berths && berths.lend),
-              text: name + (berths && berths.lend
+      var sos = !!(global.ShipSystems && global.ShipSystems.emergency(G.ship));
+      res = { granted: true, reason: null, lend: !!(berths && berths.lend), emergency: sos,
+              text: name + (sos
+                ? ': "We read your life support failing. Emergency berth — come straight in."'
+                : berths && berths.lend
                 ? ': "Small berths are full. Clearance granted to the heavy bay."'
                 : ': "Clearance granted. Pad is yours."') };
     }
@@ -6529,8 +6559,11 @@
     if (clearanceRefusal(G, port, berths)) return null;
     if (!grantClearance(G, port, berths)) return null;
     var name = port.name || 'Port control';
-    var res = { granted: true, reason: null, auto: true, lend: !!(berths && berths.lend),
-                text: name + ': "We have you on approach. Cleared in — ' +
+    var sosA = !!(global.ShipSystems && global.ShipSystems.emergency(G.ship));
+    var res = { granted: true, reason: null, auto: true, lend: !!(berths && berths.lend), emergency: sosA,
+                text: sosA
+                  ? name + ': "We read your life support failing. Emergency berth — come straight in."'
+                  : name + ': "We have you on approach. Cleared in — ' +
                       (berths && berths.lend ? 'small berths are full, the heavy bay'
                                              : (port.surface ? 'pad' : 'berth')) + ' is yours."' };
     if (hooks && hooks.say) hooks.say(res.text, 6);
@@ -6544,6 +6577,23 @@
   function arriveAtPort(G, port, hooks, berths) {
     var k = portKey(port);
     if (!k) return null;
+
+    /* IN DISTRESS, NOBODY BOOKS YOU (Astra, 2026-11-09): "flying in by
+     * hand without getting clearance makes you a fugitive unless your ship
+     * has some kind of atmosphere leak, or other failure of the life support
+     * subsystem." So a failing life support (systems.js emergency) is an
+     * emergency landing: no citation, no queue jump, a clearance held is
+     * spent as usual, and the port says it has you. The door still has to
+     * be open — a wanted pilot is refused before the clamps ever close
+     * (dockRefusal), so this never launders a warrant. */
+    if (global.ShipSystems && global.ShipSystems.emergency(G.ship)) {
+      if (isCleared(G, port)) delete G.ship.cleared[k];
+      if (hooks && hooks.say) {
+        hooks.say((port.name || 'Port control') + ': "Emergency landing logged. No charge — ' +
+                  'crews standing by for your air."', 7);
+      }
+      return { emergency: true };
+    }
 
     var fac0 = (port.faction) || (G.sys && G.sys.factions && G.sys.factions[0] &&
                                   G.sys.factions[0].id) || 'civil';
@@ -7192,7 +7242,9 @@
      * `vsShield` and `vsHull` mean something, and the muzzle goes through as
      * the direction so the flare lands on the side you actually shot. */
     if (spec) {
-      damageNpc(sys, G, spec, damageAtRange(gun, hitDist) * gy.dmgMul, t, hooks,
+      /* And the weapons pips (systems.js): up to 28% harder at four. */
+      var wdm = global.ShipSystems ? global.ShipSystems.weaponDamage(s) : 1;
+      damageNpc(sys, G, spec, damageAtRange(gun, hitDist) * gy.dmgMul * wdm, t, hooks,
                 gun, muzzleWorld(s, mz));
     }
     return spec;
@@ -7261,10 +7313,16 @@
       G.brownAt = t;
       hooks.say('Reactor over budget by ' + (-fsum.powerFree).toFixed(1) + ' MW — guns cycling slow', 4);
     }
+    /* AND WHAT THE WEAPONS CHANNEL IS GETTING (systems.js, 2026-11-09):
+     * pips and the weapons system's own health. Exactly 1 for a whole ship
+     * on balanced power, so nothing changes until somebody moves a pip or
+     * something breaks. */
+    var SSy = global.ShipSystems;
+    var wrate = SSy ? Math.max(0.1, SSy.weaponRate(s)) : 1;
     for (var i = 0; i < guns.length; i++) {
       var e = guns[i];
       if (t < (cools[e.key] || 0)) continue;
-      cools[e.key] = t + e.item.cooldown * brown;
+      cools[e.key] = t + e.item.cooldown * brown / wrate;
 
       /* A salvaged emitter that fails to cycle.
        *
@@ -7354,7 +7412,10 @@
       (G.beams = G.beams || []).push(shotFx(V.clone(s.pos), V.clone(inc.pos), inc, tur.color, 'pulse', now, false, { src: s, t: t }));
       addHeat(G, (tur.heat || 0) * (tur.cooldown || 0));
       if (hooks && hooks.sound) hooks.sound('turret');
-      if (Math.random() < PD.hit) {
+      /* Fire control is a subsystem (systems.js turretAim): up to 28%
+       * likelier to stop it at four pips, never certain. */
+      var pdAim = global.ShipSystems ? global.ShipSystems.turretAim(s) : 1;
+      if (Math.random() < Math.min(0.95, PD.hit * pdAim)) {
         inc.dead = true;
         (G.explosions = G.explosions || []).push({ pos: V.clone(inc.pos), at: now * 1000, size: 0.5,
                                                    vel: V.clone(s.vel), t: t });
@@ -7383,7 +7444,9 @@
       var dotA = Math.max(-1, Math.min(1, V.dot(was, aim)));
       var swing = Math.acos(dotA);
       if (swing > 0.02) {
-        var need = swing / (TURRET_SLEW * man.traverse);
+        /* And fire control's pips: up to 28% quicker onto a target. */
+        var need = swing / (TURRET_SLEW * man.traverse *
+                            (global.ShipSystems ? global.ShipSystems.turretAim(s) : 1));
         if (t < (G.turretOnTargetAt || 0)) return;
         /* Not yet round: book the arrival and spend the time. */
         if (!G.turretSwingTo || V.dot(G.turretSwingTo, aim) < 0.999) {
@@ -7988,7 +8051,11 @@
     if (s.shield && s.shieldHp < MODULES.shield.cap) {
       var nowMs = (typeof performance !== 'undefined' ? performance.now() : 0);
       if (nowMs - (s.lastHitAt || 0) > MODULES.shield.regenDelay * 1000) {
-        s.shieldHp = Math.min(MODULES.shield.cap, s.shieldHp + MODULES.shield.regen * dtSim);
+        /* Times the shields channel and the generator's health
+         * (systems.js): 1 whole and balanced, nothing at all from a
+         * generator under a fifth. */
+        var srate = global.ShipSystems ? global.ShipSystems.shieldRate(s) : 1;
+        s.shieldHp = Math.min(MODULES.shield.cap, s.shieldHp + MODULES.shield.regen * srate * dtSim);
       }
     }
     /* And the same for everyone else, off the same two numbers, so there is
@@ -9207,8 +9274,16 @@
     return n;
   }
 
+  /* AND THE SYSTEMS (systems.js, 2026-11-09). A field patch at the life
+   * support console stops at seven tenths; the yard is what makes a system
+   * whole, and it is on the same invoice as the hull. */
+  function systemsRepairCost(ship) {
+    return global.ShipSystems ? global.ShipSystems.yardCost(ship) : 0;
+  }
+
   function repairCost(ship, G) {
-    return Math.round((ship.hullMax - ship.hullHp) * 9) + deadPanelCount(G) * PANEL_REPAIR;
+    return Math.round((ship.hullMax - ship.hullHp) * 9) + deadPanelCount(G) * PANEL_REPAIR +
+           systemsRepairCost(ship);
   }
 
   function repair(G) {
@@ -9219,6 +9294,10 @@
     G.ship.hullHp = G.ship.hullMax;
     G.deadPanels = {};                 // the screens come back with the hull
     G.hullWarned = false;
+    if (global.ShipSystems) {
+      global.ShipSystems.yardRepair(G.ship);
+      if (global.Sim && global.Sim.refreshShip) global.Sim.refreshShip(G.ship);   // a mended drive pushes again
+    }
     return cost;
   }
 
@@ -9537,6 +9616,7 @@
     s.cargoCap = to.cargoCap;
     s.hullMax = to.hullMax;
     s.hullHp = to.hullMax;         // a new hull arrives whole
+    s.sys = {}; s.repairJob = null;    // and so do her systems (systems.js)
     s.fit = moved.fit;             // the gear came across, replanned
     remapGroups(s, moved.moved);   // and so did which trigger it answers to
     /* AND THE HULL'S OWN STANDARD GEAR. A scoop is fitted to every hull
@@ -9800,6 +9880,11 @@
     s.cargoCap = h.cargoCap;
     s.hullMax = h.hullMax;
     s.hullHp = Math.min(rec.hullHp != null ? rec.hullHp : h.hullMax, h.hullMax);
+    /* Her systems are hers (systems.js): a ship parked with a cracked
+     * reactor is still cracked when you step aboard. Missing is whole.
+     * Pips go back to balanced - a new seat, a new board. */
+    s.sys = rec.sys ? JSON.parse(JSON.stringify(rec.sys)) : {};
+    s.repairJob = null; s.air = 1; s.pips = null; s.paxHypoxia = 0;
     s.fit = {};
     for (var fk in (rec.fit || {})) s.fit[fk] = rec.fit[fk];
     s.groups = {};
@@ -9843,6 +9928,7 @@
     ship.thrusterCap = h.thrusterCap; ship.fuelCap = h.fuelCap;
     ship.cargoCap = h.cargoCap;
     ship.hullMax = h.hullMax; ship.hullHp = h.hullMax;
+    ship.sys = {}; ship.repairJob = null; ship.air = 1;   // a new hull's systems (systems.js)
     /* And then the same kit a ship leaves the yard with — hand-written here
      * until it fell out of step with the yard and took piracy with it. See
      * STARTING_FIT. syncLegacy writes gun/turret/shield/heatshield from the

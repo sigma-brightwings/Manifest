@@ -55,7 +55,10 @@ function hullRooms(d, at) {
   d.plan.rooms.forEach(function (r) {
     /* The bridge deck goes up with the helm (its stations are worked from
      * the helm's floor); boarding3 holds it inside her like every room. */
-    if (r.kind === 'cockpit' || r.kind === 'bridgedeck') return;
+    /* So does an S hull's service crawlspace (2026-11-09): its hatch is in
+     * the cockpit's wall and it is on the cockpit's floor, so it is
+     * planned off the cockpit, wherever the raise put it. */
+    if (r.kind === 'cockpit' || r.kind === 'bridgedeck' || r.low) return;
     out[r.id] = [r.x0 + at[0], r.x1 + at[0], r.z0 + at[2], r.z1 + at[2], d.plan.floorY + at[1]].map(function (v) { return +v.toFixed(3); });
   });
   return out;

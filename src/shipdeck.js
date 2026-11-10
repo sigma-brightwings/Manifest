@@ -277,6 +277,51 @@
   var CRATE_SCALE = 1, CRATE_GAP = 0.02, CRATE_STACK = 2;
   var DOME_R = 0.42;                       // the turret's glass, over the gunner's head
 
+  /* ---- LIFE SUPPORT (2026-11-09) -------------------------------------------
+   * Astra: "build ship's life support into the game, including adding a
+   * life support room with a console which can be used to repair the
+   * ship's systems, as well as displaying the health of each." This file
+   * is the place and the object; what the systems are, their health and
+   * the repairs, and the console's screen, are another file's (the
+   * `lifesupport` item is what that one looks for: exactly one a ship).
+   *
+   * From M up it is a room off the passage to starboard like the medbay
+   * and the engine room, aft of them both - the free end of that wall on
+   * every hull measured that day, so on all but one it is added without
+   * any room moving a centimetre (an M's is 2 m long so that the two tugs'
+   * 2.1 m of free wall takes it); on the Coldwater Tanker, with 1 m free,
+   * the passage runs on 1.8 m as it does for any side room, and her hold
+   * with it. Two hulls have it narrowed to her skin (the Mule's to 2 m,
+   * the Crawler's to 2.5). On a decked hull it is on the main deck with
+   * the medbay, by the lift (the engine room is down at the junction).
+   *
+   * On an S hull there is no room for a room, and she chose "a small
+   * crouch-height service crawlspace aft of the seat on every S hull,
+   * holding the console": see CRAWL below. */
+  var LS = { M: [2.2, 2.0], L: [2.6, 2.8], XL: [2.8, 3.2] };              // width, length
+  var LS_H = 2.25;
+  /* THE CRAWLSPACE. Not through the bulkhead behind you: aft of it is the
+   * passage and its wall, and the only part of an S cockpit's aft wall
+   * that is not in front of one or the other is 0.3-0.6 m wide (a Wren's
+   * 0.32) - no hatch a body goes through. So the hatch is low in the
+   * cockpit's own side wall, aft of the seat, and the crawlspace runs aft
+   * from it outboard of the cockpit and alongside the passage, on the
+   * cockpit's floor, the deckhead CRAWL_H over it: under a standing eye
+   * (walk.js EYE 1.65), over a crouched one (CROUCH_EYE 1.1) and the head
+   * above it. The side with the clear wall: starboard, but the Lance's
+   * gunner works the starboard wall aft of the seat, so hers is to port.
+   * Fitted to her hull here (crawlPlan) rather than by planFitted, because
+   * it is planned off the cockpit, not the passage: where her nose is too
+   * narrow outboard of the cockpit for a crawlspace of any width (the
+   * Talon's nose block), a THROAT as wide as it allows runs aft from the
+   * hatch into a bay where her hull has widened. */
+  var CRAWL_H = 1.4, CRAWL_W = 1.3, CRAWL_MIN_W = 0.8, CRAWL_L = 2.6, CRAWL_MIN_L = 1.8;
+  /* The throat overlaps the bay THROAT_LAP fore and aft, so a crouched
+   * body (walk.js LOW_RADIUS each side) has 0.3 m of floor to turn from
+   * one into the other. */
+  var THROAT_MIN_W = 0.55, THROAT_LAP = 0.7;
+  var HATCH_HW = 0.4, HATCH_MIN_HW = 0.3, HATCH_H = 1.2;
+
   /* ---- decks, the lift and the tram (2026-10-25) ----------------------------
    * Astra (2026-10-24): "for the Capital and Carrier ships, there's a
    * conning tower, which means the Bridge is on the top of it, and an
@@ -350,6 +395,93 @@
     for (i = 0; i < e; i++) out.push('engineer');
     for (i = 0; i < g; i++) out.push('gunner');
     return out;
+  }
+
+  /* ---- THE CRAWLSPACE'S PLACE (2026-11-09) ---------------------------------
+   * Which side wall of the cockpit the hatch goes in, where along it, and
+   * the crawlspace behind it, fitted to her hull. Returns { side, zc, hw,
+   * xIn, bay: [x0, x1, z0, z1], throat: [..] or null }, or null if no wall
+   * of her cockpit has room for a hatch (none today).
+   *
+   * Along the wall, the hatch has from where the cockpit's own floor starts
+   * (the top tread of a raised cockpit's stair: the hatch's sill is the
+   * cockpit floor) to 8 cm short of the side window, and short of anything
+   * standing against that wall aft of the seat (a co-pilot's seat, the
+   * Lance's gunner's console). As far aft in that as it goes, so the
+   * crawlspace runs aft of the seat, not beside it.
+   *
+   * `fit` (render.js hullFitter): her hull, sampled as planFitted samples
+   * a room, but from the crawlspace's own floor (the cockpit's) to its
+   * deckhead. A bay CRAWL_W by CRAWL_L at the hatch if one fits, narrower
+   * and shorter down to CRAWL_MIN; else the hatch opens into a THROAT as
+   * wide as fits, which runs aft THROAT_LAP into a bay further aft. */
+  function crawlPlan(geom, fit, items, bridge, doorFront, rz, rise, lock) {
+    var sideX = geom.sideX, xIn = sideX + WALL_T;
+    var n = rz ? rz.treads || 0 : 0, run = rz ? rz.run : 0;
+    var zLevel = n > 0 ? doorFront + run * n / (n + 1) : bridge.z0;
+    var zLo = zLevel + 0.08;
+    function wallSpan(s) {
+      var win = geom.sides && geom.sides[s < 0 ? 0 : 1], zHi = geom.meetZ;
+      if (win) win.forEach(function (q) { zHi = Math.min(zHi, q[2] - 0.08); });
+      /* Whatever stands against this wall within a body's reach of it. */
+      items.forEach(function (it) {
+        var c = it.counter;
+        if (!c) return;
+        var near = s > 0 ? c[2] > sideX - 0.6 : c[0] < -sideX + 0.6;
+        if (near && c[3] > zLo && c[1] < zHi + 0.05) zHi = Math.min(zHi, c[1] - 0.05);
+      });
+      return zHi - zLo;
+    }
+    var side = 1, span = wallSpan(1);
+    if (span < 2 * HATCH_MIN_HW) { var sp2 = wallSpan(-1); if (sp2 > span) { side = -1; span = sp2; } }
+    if (span < 2 * HATCH_MIN_HW) return null;
+    var hw = Math.min(HATCH_HW, span / 2), zc = zLo + hw, z1 = zc + hw + 0.06;
+    function xs(w) { return side > 0 ? [xIn, xIn + w] : [-xIn - w, -xIn]; }
+    /* Clear of the airlock, the one room an S hull has outboard of her
+     * passage. */
+    function clear(x0, x1, z0, zz1) {
+      if (!lock) return true;
+      return x1 <= lock.x0 - WALL_T || x0 >= lock.x1 + WALL_T || zz1 <= lock.z0 - WALL_T || z0 >= lock.z1 + WALL_T;
+    }
+    function inHull(x0, x1, z0, zz1) {
+      if (!fit || !fit.inside) return true;
+      var ys = [geom.floorY + 0.1, geom.floorY + CRAWL_H - 0.1];
+      var sx = Math.max(0.1, Math.min(0.5, x1 - x0 - 0.2));
+      for (var x = x0 + 0.1; x <= x1 - 0.1 + 1e-9; x += sx) {
+        for (var z = z0 + 0.1; z <= zz1 - 0.1 + 1e-9; z += 0.25) {
+          for (var i = 0; i < ys.length; i++) if (!fit.inside(x, ys[i], z)) return false;
+        }
+        for (i = 0; i < ys.length; i++) if (!fit.inside(x, ys[i], zz1 - 0.1)) return false;
+      }
+      return true;
+    }
+    function ok(x, z0, zz1) { return clear(x[0], x[1], z0, zz1) && inHull(x[0], x[1], z0, zz1); }
+    var w, l, x;
+    for (w = CRAWL_W; w >= CRAWL_MIN_W - 1e-9; w -= 0.1) {
+      for (l = CRAWL_L; l >= CRAWL_MIN_L - 1e-9; l -= 0.2) {
+        x = xs(w);
+        if (ok(x, z1 - l, z1)) return { side: side, zc: zc, hw: hw, xIn: xIn, bay: [x[0], x[1], z1 - l, z1], throat: null };
+      }
+    }
+    /* A throat into a bay further aft. */
+    for (var zb1 = z1 - THROAT_LAP; zb1 >= z1 - 4; zb1 -= 0.1) {
+      for (w = CRAWL_W; w >= CRAWL_MIN_W - 1e-9; w -= 0.1) {
+        for (l = CRAWL_L; l >= CRAWL_MIN_L - 1e-9; l -= 0.2) {
+          x = xs(w);
+          if (!ok(x, zb1 - l, zb1)) continue;
+          for (var wt = Math.min(w, 0.9); wt >= THROAT_MIN_W - 1e-9; wt -= 0.05) {
+            var xt = xs(wt);
+            if (ok(xt, zb1 - THROAT_LAP, z1)) {
+              return { side: side, zc: zc, hw: hw, xIn: xIn, bay: [x[0], x[1], zb1 - l, zb1],
+                       throat: [xt[0], xt[1], zb1 - THROAT_LAP, z1] };
+            }
+          }
+        }
+      }
+    }
+    /* Nothing fits (no hull to ask, or none we know): the default bay. */
+    x = xs(CRAWL_W);
+    return { side: side, zc: zc, hw: hw, xIn: xIn, bay: [x[0], x[1], z1 - CRAWL_L, z1], throat: null, unfitted: !!(fit && fit.inside) };
   }
 
   /* ---- whose colours ----------------------------------------------------
@@ -488,6 +620,10 @@
     var med = big && !omit.medbay ? MED[size].slice() : null, eng = big && !decked && !omit.engine ? ENGINE[size].slice() : null;
     if (med) med[0] = W('medbay', med[0]);
     if (eng) eng[0] = W('engine', eng[0]);
+    /* Life support (2026-11-09), aft of them both to starboard. Never
+     * left out (it is not in FIT_DROP): a ship has one. */
+    var lsd = big && !omit.lifesupport ? LS[size].slice() : null;
+    if (lsd) lsd[0] = W('lifesupport', lsd[0]);
     /* The airlock is the last room down the port side, on every hull. */
     var rs = rampShape(opts.rampDrop, size, opts.rampMax);
     /* Fitted (planFitted): a narrower ramp, where her hull will not take
@@ -504,6 +640,7 @@
     var lockLen = LOCK_LAND + rs.len + 0.25;
     var portNeed = (crewed ? qLen : 0) + (tLen ? SIDE_GAP + WALL_T + tLen : 0) + SIDE_GAP + WALL_T + lockLen;
     var stbdNeed = big ? (med ? med[1] : 0) + (eng ? (med ? SIDE_GAP + WALL_T : 0) + eng[1] : 0) : 0;
+    if (lsd) stbdNeed += (med || eng ? SIDE_GAP + WALL_T : 0) + lsd[1];
     var len = PASSAGE_LEN[size] * (0.9 + 0.2 * rng.next());
     if (crewed) len = Math.max(len, qLen + 0.6);
     len = Math.max(len, portNeed + 0.6);
@@ -571,7 +708,7 @@
       r.side = side;
       return r;
     }
-    var turret = null, medbay = null, engine = null, cargo = null;
+    var turret = null, medbay = null, engine = null, cargo = null, lifeRoom = null;
     if (big) {
       var zTop = pTop - SIDE_GAP;
       if (gunners) {
@@ -581,6 +718,11 @@
       if (med) medbay = sideRoom('medbay', 'medbay', 1, zTop, med[0], med[1], QUARTERS_H, 'Medbay', 'Medbay door');
       if (eng) engine = sideRoom('engine', 'engine', 1, medbay ? medbay.z0 - SIDE_GAP - WALL_T : zTop, eng[0], eng[1], ENGINE_H,
                                  'Engine room', 'Engine room door');
+      /* Life support, the last room down the starboard wall (LS). */
+      if (lsd) {
+        var lsz1 = engine ? engine.z0 - SIDE_GAP - WALL_T : medbay ? medbay.z0 - SIDE_GAP - WALL_T : zTop;
+        lifeRoom = sideRoom('lifesupport', 'lifesupport', 1, lsz1, lsd[0], lsd[1], LS_H, 'Life support', 'Life support door');
+      }
       /* The cargo bay, off the passage's aft end (2026-10-26: it was aft of
        * the airlock, which now stands beside the passage). */
       /* `cargoHW`: a hold widened to her own beam (render.js shipInterior,
@@ -712,6 +854,39 @@
       var ecx0 = engine.x0 + 0.25, ecx1 = Math.min(drive.x0 - 0.5, ecx0 + 1.2);
       item('engine', (ecx0 + ecx1) / 2, engine.z0 + 0.3, 'Drive console', { yaw: Math.PI,
            counter: [ecx0, engine.z0, ecx1, engine.z0 + 0.55] });
+    }
+    /* LIFE SUPPORT'S FURNITURE (2026-11-09): the scrubber cabinets in the
+     * aft outboard corner, the air bottles racked down the outboard wall
+     * forward of them, and the console on the aft wall inboard of the
+     * scrubbers, facing forward into the room so you work it facing aft,
+     * as the drive console is worked. No draws: every hull's is laid out
+     * by her room's size alone. */
+    var life = null;
+    if (lifeRoom) {
+      var lr = lifeRoom, lw = lr.x1 - lr.x0, ll = lr.z1 - lr.z0;
+      /* A cabinet per 0.6 m of wall, two on an M or an L, three on an XL. */
+      var nScrub = ll >= 3.1 ? 3 : 2, sDep = 0.6;
+      var scrub = { x0: lr.x1 - sDep, x1: lr.x1, z0: lr.z0, z1: lr.z0 + nScrub * 0.6, n: nScrub };
+      item('scrubber', (scrub.x0 + scrub.x1) / 2, (scrub.z0 + scrub.z1) / 2, '', { silent: true,
+           counter: [scrub.x0, scrub.z0, scrub.x1, scrub.z1] });
+      /* Bottles 0.26 m across in a rack 0.45 deep, from just forward of
+       * the cabinets to a hand's width off the forward wall (5 cm, not a
+       * hand's width, from the cabinets: on an M that is two bottles, not
+       * one, seen 2026-11-09). */
+      var tz0 = scrub.z1 + 0.05, tz1 = lr.z1 - 0.1, tR = 0.13, tanks = [];
+      for (var tzc = tz0 + tR + 0.02; tzc + tR + 0.02 <= tz1 + 1e-9; tzc += 2 * tR + 0.05) {
+        /* Oxygen and nitrogen alternately: the breathing mix is made up
+         * from both. */
+        tanks.push({ x: lr.x1 - 0.22, z: tzc, r: tR, h: 1.45, gas: tanks.length % 2 ? 'n2' : 'o2' });
+      }
+      if (tanks.length) {
+        item('airtanks', lr.x1 - 0.22, (tz0 + tz1) / 2, '', { silent: true,
+             counter: [lr.x1 - 0.45, tanks[0].z - tR - 0.02, lr.x1, tanks[tanks.length - 1].z + tR + 0.02] });
+      }
+      var lcx0 = lr.x0 + 0.25, lcx1 = Math.min(scrub.x0 - 0.15, lcx0 + 1.2);
+      var lcon = item('lifesupport', (lcx0 + lcx1) / 2, lr.z0 + 0.3, 'Life support console', { yaw: Math.PI,
+                      counter: [lcx0, lr.z0, lcx1, lr.z0 + 0.55], desk: 0.84, top: 1.6, floorDy: 0 });
+      life = { room: lr.id, crawl: false, scrub: scrub, tanks: tanks, console: lcon, w: lw, l: ll };
     }
     if (cargo) {
       /* Crates in stacks down both walls, one or two high (CRATE_STACK),
@@ -894,6 +1069,59 @@
       item('medkit', (mkx0 + mkx1) / 2, doorFront + 0.3, 'Medical supplies',
            { counter: [mkx0, doorFront, mkx1, doorFront + 0.24] });
     }
+    /* S: THE SERVICE CRAWLSPACE (2026-11-09, CRAWL above). */
+    if (size === 'S' && !omit.lifesupport) {
+      var cr = crawlPlan(geom, opts.fit, items, bridge, doorFront, rz, rise, lock);
+      if (cr) {
+        var bayR = room('lifesupport', 'lifesupport', cr.bay[0], cr.bay[1], cr.bay[2], cr.bay[3], rise + CRAWL_H, 'Service crawlspace');
+        bayR.y0 = rise; bayR.low = true; bayR.crawl = true; bayR.crawlSide = cr.side;
+        var thrR = null;
+        if (cr.throat) {
+          thrR = room('lifesupport-throat', 'lifesupport', cr.throat[0], cr.throat[1], cr.throat[2], cr.throat[3], rise + CRAWL_H, 'Service crawlspace');
+          thrR.y0 = rise; thrR.low = true; thrR.crawl = true; thrR.crawlSide = cr.side; thrR.throat = true;
+        }
+        var hs = cr.side, hW = hs > 0 ? [geom.sideX, cr.xIn] : [-cr.xIn, -geom.sideX];
+        /* A door's box reaches 0.8 m into each room; into a crawlspace
+         * narrower than that it would reach through the far wall (the
+         * Talon's 0.6 m throat: a walker went straight through it), so on
+         * that side it stops a crouched body's width short of it. */
+        var into = (thrR || bayR), reach = Math.min(0.8, (into.x1 - into.x0) - 0.2);
+        /* The hatch: a door in the cockpit's side wall like a side room's
+         * in the passage's, a crouched body's width and height, its leaves
+         * sliding fore and aft into the wall. `low`: only a walker who is
+         * down goes through it (walk.js). On the cockpit's floor, so its
+         * leaves are not moved down to the deck (yOff, below). */
+        doors.push({ id: 'lifesupport', a: bridge.id, b: (thrR || bayR).id, axis: 'x', at: hs * geom.sideX,
+                     w: cr.hw * 2, h: HATCH_H, hw: cr.hw,
+                     x0: hW[0] - (hs > 0 ? 0.8 : reach), x1: hW[1] + (hs > 0 ? reach : 0.8), z0: cr.zc - cr.hw, z1: cr.zc + cr.hw, zc: cr.zc,
+                     wall: hW, side: hs, slide: true, open: 0, shut: true, low: true, hatch: true,
+                     label: 'Service crawlspace' });
+        /* The console across the aft wall, the scrubber built into its
+         * outboard end; the bottles racked down the outboard wall forward
+         * of it, under the duct; a crouched body's height, its screen
+         * sloped up to a crouched eye. */
+        var bx0 = cr.bay[0], bx1 = cr.bay[1], bz0 = cr.bay[2];
+        var xOut = hs > 0 ? bx1 : bx0, xInB = hs > 0 ? bx0 : bx1;
+        var sW = Math.min(0.36, (bx1 - bx0) * 0.32);
+        var scrubS = { x0: hs > 0 ? xOut - sW : xOut, x1: hs > 0 ? xOut : xOut + sW, z0: bz0, z1: bz0 + 0.42, n: 1 };
+        var ccx0 = hs > 0 ? xInB + 0.06 : scrubS.x1 + 0.04, ccx1 = hs > 0 ? scrubS.x0 - 0.04 : xInB - 0.06;
+        var scon = item('lifesupport', (ccx0 + ccx1) / 2, bz0 + 0.25, 'Life support console', { yaw: Math.PI,
+                        counter: [Math.min(ccx0, scrubS.x0), bz0, Math.max(ccx1, scrubS.x1), bz0 + 0.42],
+                        desk: 0.45, top: 0.98, floorDy: rise, low: true, conX: [ccx0, ccx1] });
+        /* Bottles lying fore and aft, two high, strapped to the outboard
+         * wall: a crawlspace has no floor to spare for a standing rack. */
+        var stanks = [], sz0 = bz0 + 0.55, sz1 = Math.min(cr.bay[3] - 0.15, sz0 + 1.4);
+        if (sz1 - sz0 >= 0.6) {
+          [0.2, 0.47].forEach(function (yc, k) {
+            stanks.push({ x: xOut - hs * 0.14, y: yc, z0: sz0, z1: sz1, r: 0.12, gas: k ? 'n2' : 'o2', lying: true });
+          });
+          item('airtanks', xOut - hs * 0.13, (sz0 + sz1) / 2, '', { silent: true,
+               counter: [Math.min(xOut, xOut - hs * 0.28), sz0, Math.max(xOut, xOut - hs * 0.28), sz1] });
+        }
+        life = { room: bayR.id, crawl: true, side: hs, scrub: scrubS, tanks: stanks, console: scon,
+                 throat: thrR ? thrR.id : null, hatch: { zc: cr.zc, hw: cr.hw, h: HATCH_H, xIn: cr.xIn } };
+      }
+    }
 
     /* ---- THE DECKS (2026-10-25) ---------------------------------------------
      * The car is a room on every deck at the same x/z; each deck's landing
@@ -995,7 +1223,7 @@
      * follow when she has them. */
     var ORDER = { cockpit: 0, passage: 1, airlock: 2, bridgedeck: 3, quarters: 4,
                   turret: 5, medbay: 6, engine: 7, cargo: 8, lobby: 9, lift: 10,
-                  platform: 11, tramway: 12, hangar: 13 };
+                  platform: 11, tramway: 12, hangar: 13, lifesupport: 14 };
     rooms.sort(function (a, b) { return ORDER[a.kind] - ORDER[b.kind]; });
 
     /* Every room, door and item knows its deck. */
@@ -1011,6 +1239,8 @@
     doors.forEach(function (d) {
       if (!d.deck) d.deck = decked ? (d.id === 'helm' || d.id === 'bridge' ? 'bridge' : roomDeck[d.a] || 'main') : 'main';
       d.yOff = deckY ? deckY[d.deck] - geom.floorY : -rise;
+      /* The crawlspace's hatch is in the cockpit's wall, on its floor. */
+      if (d.hatch) d.yOff = 0;
     });
     if (!decked) items.forEach(function (it) { it.deck = 'main'; });
 
@@ -1024,7 +1254,10 @@
       raised: rz ? { rise: rise, run: run, fwd: rz.fwd, treads: rz.treads || 0, stepZ: stepZ, doorZ: doorFront } : null,
       stations: stations, bunks: bunks, bunkAt: bunkAt, sides: sides,
       turrets: turrets, beds: beds, crates: crates, drive: drive, second: second, medkit: medkit,
-      ramp: rampSpec
+      ramp: rampSpec,
+      /* Life support (2026-11-09): its room's id, the console item, and
+       * what meshes() dresses it with. */
+      life: life
     };
     if (decked) {
       /* A walk.js plan per deck: the same objects, filtered, with that
@@ -1059,12 +1292,17 @@
    * side, shortened from its aft end, or left out — and the deck is planned
    * again, until every room is inside or nothing more can be done. The
    * cockpit is not asked: its canopy stands proud of her skin by design. */
-  var FIT_MIN_W = { quarters: BUNK_W + 0.9, turret: 1.5, medbay: 2.0, engine: 2.4, airlock: 0 };
+  var FIT_MIN_W = { quarters: BUNK_W + 0.9, turret: 1.5, medbay: 2.0, engine: 2.4, airlock: 0,
+                    /* The scrubbers' 0.6 m and a 0.8 m console beside them. */
+                    lifesupport: 1.7 };
   var FIT_MIN_CARGO_HW = 1.4, FIT_MIN_CARGO_L = 2.6, FIT_MIN_SPINE = 4;
   var FIT_DROP = { turret: 1, engine: 1, medbay: 1, quarters: 1, cargo: 1 };
   var FIT_MARGIN = 0.12;
   function roomInside(fit, r, fy, x0, x1, z0, z1) {
-    var h = r.y1 || 2.2, ys = [fy + 0.1, fy + h - 0.1];
+    /* A low room (the S crawlspace) is on the cockpit's floor, `y0` over
+     * the deck's: sampled from there, not from a deck it is not on. Every
+     * other room is sampled from the deck as it always was. */
+    var h = r.y1 || 2.2, ys = [fy + (r.low ? r.y0 || 0 : 0) + 0.1, fy + h - 0.1];
     var sx = Math.max(0.1, Math.min(0.5, x1 - x0 - 0.2)), ok = true;
     for (var x = x0 + 0.1; ok && x <= x1 - 0.1 + 1e-9; x += sx) {
       for (var z = z0 + 0.1; ok && z <= z1 - 0.1 + 1e-9; z += 0.5) {
@@ -1272,7 +1510,10 @@
    * caller. */
   var EPS = 0.012;          // how far a wall stands behind the glass in it
 
-  function meshes(geom, p) {
+  /* `spec` (optional, 2026-11-09): the cockpit spec render.js plans this
+   * cockpit by (cockpitSpec), for the screens' mounts - without it, as in
+   * a test that has only a plan, there are no screens to hold up. */
+  function meshes(geom, p, spec) {
     var pal = PALETTES[p.palette] || PALETTES.civil;
     var g = geom, k = g.k;
     var room = mesh(), portals = mesh(), seat = mesh();
@@ -1327,12 +1568,24 @@
      * of R; on a short-nosed hull the side window reaches forward of where
      * the wall turns, and that part of the pane stands just inside the
      * room's edge instead. */
+    /* The S crawlspace's hatch (2026-11-09) is low in one of them, aft of
+     * its window: that wall is the window's frame from the hatch forward,
+     * and plain wall round the hatch aft of that. */
+    var dHatch = doorById(p, 'lifesupport');
+    if (dHatch && !dHatch.hatch) dHatch = null;
     [-1, 1].forEach(function (side, si) {
       var o = [side * g.sideX, 0, 0], u = [0, 0, 1], v = [0, 1, 0];
       var hole = clipS(toPlane(g.sides[si], o, u, v), g.meetZ - 0.002);
-      var rect = [[g.bulkZ, fy], [g.meetZ, fy], [g.meetZ, cy], [g.bulkZ, cy]];
+      var zA = g.bulkZ, x = o[0];
+      if (dHatch && dHatch.side === side) {
+        var h0 = dHatch.z0, h1 = dHatch.z1, hy = fy + (dHatch.h || HATCH_H);
+        if (h0 > zA) quad(room, [x, fy, zA], [x, fy, h0], [x, cy, h0], [x, cy, zA], pal.wall);
+        quad(room, [x, hy, Math.max(zA, h0)], [x, hy, h1], [x, cy, h1], [x, cy, Math.max(zA, h0)], pal.wall);
+        zA = h1;
+      }
+      var rect = [[zA, fy], [g.meetZ, fy], [g.meetZ, cy], [zA, cy]];
       if (hole.length >= 3) frame(room, o, u, v, hole, rect, pal.wall);
-      else quad(room, [o[0], fy, g.bulkZ], [o[0], fy, g.meetZ], [o[0], cy, g.meetZ], [o[0], cy, g.bulkZ], pal.wall);
+      else quad(room, [o[0], fy, zA], [o[0], fy, g.meetZ], [o[0], cy, g.meetZ], [o[0], cy, zA], pal.wall);
     });
 
     /* Floor and ceiling over the cockpit's footprint. It bulges out at the
@@ -1469,7 +1722,7 @@
       p.stations.forEach(function (st) { if (!st.cockpit) station(room, pal, fy, g.sideX, st); });
       if (p.tower) towerGlass(room, portals, pal, fy, cy, deck, dB, true);
       if (rs) {
-        var cyS = stairMesh(room, pal, g, fy, cy, rs);
+        var cyS = stairMesh(room, pal, g, fy, cy, rs, dHatch);
         dyMain = -rs.rise;
         room = mesh(); portals = mesh();
         bulkhead(room, pal, fy, dB.wall[1], g.sideX, cyS + rs.rise, dB.wall[0], PASSAGE_HW, fy + PASSAGE_H, true, [pal.wall, pal.passWall]);
@@ -1480,7 +1733,7 @@
       /* The stair, in the cockpit's own mesh at its true heights; then the
        * bulkhead at its foot, in the deck's, its cockpit face up to the
        * cockpit's ceiling once it is moved down. */
-      var cyS2 = stairMesh(room, pal, g, fy, cy, rs);
+      var cyS2 = stairMesh(room, pal, g, fy, cy, rs, dHatch);
       dyMain = -rs.rise;
       room = mesh(); portals = mesh();
       bulkhead(room, pal, fy, dB.wall[1], g.sideX, cyS2 + rs.rise, dB.wall[0], PASSAGE_HW, fy + PASSAGE_H, true);
@@ -1520,7 +1773,9 @@
     var ps = p.rooms[1];
     /* Every door through the passage's side walls: the quarters' and the
      * turret's to port, the medbay's and the engine room's to starboard. */
-    var sideDoors = p.doors.filter(function (d) { return d.axis === 'x'; });
+    /* (Not the S crawlspace's hatch, which is through the cockpit's wall:
+     * built with the crawlspace, below.) */
+    var sideDoors = p.doors.filter(function (d) { return d.axis === 'x' && !d.hatch; });
     var portZ = sideDoors.filter(function (d) { return d.wall[1] <= 0; }).map(function (d) { return d.zc; });
     var stbdZ = sideDoors.filter(function (d) { return d.wall[0] >= 0; }).map(function (d) { return d.zc; });
     var skipP = dC ? ['z0', 'z1'] : ['z1'];
@@ -1595,15 +1850,17 @@
      * aft into the passage wall. */
     if (dQ && qr) quartersMesh(room, pal, fy, qr, dQ, p);
     /* Every side door's leaves, sliding fore and aft into the wall. */
+    /* A hatch (`d.hw`, `d.h`: the S crawlspace's, 2026-11-09) has leaves
+     * its own size; every other door's are DOOR_HW by DOOR_H. */
     function sideLeaves(d) {
-      var xm = (d.wall[0] + d.wall[1]) / 2;
+      var xm = (d.wall[0] + d.wall[1]) / 2, HW = d.hw || DOOR_HW, DH = d.hatch ? d.h : DOOR_H;
       return [-1, 1].map(function (s) {
         var m = mesh();
-        var z0 = s < 0 ? d.zc - DOOR_HW : d.zc, z1 = s < 0 ? d.zc : d.zc + DOOR_HW;
-        box(m, xm - LEAF_T / 2, fy + 0.005, z0, xm + LEAF_T / 2, fy + DOOR_H - 0.01, z1, pal.leaf);
+        var z0 = s < 0 ? d.zc - HW : d.zc, z1 = s < 0 ? d.zc : d.zc + HW;
+        box(m, xm - LEAF_T / 2, fy + 0.005, z0, xm + LEAF_T / 2, fy + DH - 0.01, z1, pal.leaf);
         var ze0 = s < 0 ? d.zc - 0.05 : d.zc, ze1 = s < 0 ? d.zc : d.zc + 0.05;
         [xm - LEAF_T / 2 - 0.002, xm + LEAF_T / 2 + 0.002].forEach(function (x) {
-          quad(m, [x, fy + 0.05, ze0], [x, fy + 0.05, ze1], [x, fy + DOOR_H - 0.06, ze1], [x, fy + DOOR_H - 0.06, ze0], pal.leafEdge);
+          quad(m, [x, fy + 0.05, ze0], [x, fy + 0.05, ze1], [x, fy + DH - 0.06, ze1], [x, fy + DH - 0.06, ze0], pal.leafEdge);
         });
         return m;
       });
@@ -1615,6 +1872,18 @@
     if (mr) medbayMesh(room, pal, fy, mr, doorById(p, 'medbay'), p);
     if (er && !er.fwdDoor) engineMesh(room, pal, fy, er, doorById(p, 'engine'), p);
     if (cg) cargoMesh(room, pal, fy, cg, p);
+    /* LIFE SUPPORT (2026-11-09): from M up a room off the passage, in the
+     * deck's mesh with the rest of them; on an S hull the crawlspace, on
+     * the cockpit's floor, so in the cockpit's mesh (`shipRoom`), which is
+     * not moved down to the deck. */
+    var hatchLeaves = null;
+    if (p.life && !p.life.crawl) {
+      var lsR = roomById(p, p.life.room);
+      if (lsR) lifeRoomMesh(room, pal, fy, lsR, doorById(p, 'lifesupport'), p);
+    } else if (p.life && p.life.crawl && dHatch) {
+      crawlMesh(shipRoom, pal, fy, g, p, dHatch);
+      hatchLeaves = sideLeaves(dHatch);
+    }
     /* And an S cockpit's fittings: the second seat and the medical
      * supplies. Their own mesh, drawn over the room as the pilot's seat is
      * — a co-pilot's seat stands between you and the starboard glass, as it
@@ -1640,6 +1909,20 @@
       quad(fittings, [(mk.x0 + mk.x1) / 2 - 0.04, mfy + 0.20, mz + 0.204], [(mk.x0 + mk.x1) / 2 + 0.04, mfy + 0.20, mz + 0.204],
            [(mk.x0 + mk.x1) / 2 + 0.04, mfy + 0.30, mz + 0.204], [(mk.x0 + mk.x1) / 2 - 0.04, mfy + 0.30, mz + 0.204], pal.rib);
     }
+
+    /* WHAT HOLDS THE SCREENS UP (2026-11-09). Astra, walking her cockpit:
+     * "screen floating in mid air, there's nothing connecting this monitor
+     * to the wall" - the overhead screen at the pilot's 3 o'clock, hung in
+     * front of the side window with stars behind it. Render.MFD_MOUNTS put
+     * it there and render.js drew a 2D bezel round it, and a comment there
+     * promised "a stalk down to the dash" that nothing ever drew; the two
+     * rear screens stood 0.24 m proud of the bulkhead on nothing either.
+     * Each now has a housing behind its glass and arms to structure, built
+     * from the same Render.mfdCorners the screens themselves are drawn at
+     * (with the same cockpit spec), so a mount and its screen cannot drift
+     * apart. In `fittings`, drawn over the room like the seat, so the
+     * room's own walls stay what deck tests measure the arms against. */
+    var mounts = screenMounts(fittings, pal, g, p, spec, dH ? dH.wall[1] : dB.wall[1]);
 
     /* THE SEAT, drawn only while you are out of it. */
     box(seat, -0.26, fy, -0.30, 0.26, fy + 0.46, 0.14, pal.seat, pal.seatPad);
@@ -1671,13 +1954,144 @@
       room: room, portals: portals, seat: seat, lampOk: lampOk, lampNo: lampNo,
       car: car, tram: tramCar, lampDy: dyMain,
       fittings: fittings.f.length ? fittings : null,
+      /* The screens' mounts: per screen, its arms' ends (`from` on its
+       * housing, `to` on the wall or deckhead) and which surface. */
+      mounts: mounts,
       leaves: (function () {
         var lv = { bridge: leaves(dB.wall[0], dB.wall[1]) };
         if (dC) lv.cargo = leaves(dC.wall[0], dC.wall[1]);
         sideDoors.forEach(function (d) { lv[d.id] = sideLeaves(d); });
+        if (hatchLeaves) lv[dHatch.id] = hatchLeaves;
         return lv;
       })()
     };
+  }
+
+  /* ---- THE SCREENS' MOUNTS (2026-11-09) -----------------------------------
+   * See "WHAT HOLDS THE SCREENS UP" in meshes(). The overhead screen leans
+   * 45° down at the pilot, so its back faces up and outboard, at the
+   * corner where the deckhead meets the side wall; its two arms run from
+   * its housing straight back along that, to whichever of the side wall or
+   * the deckhead they reach first that is not glass (the side window is
+   * under that corner on most hulls, the roof glass inboard of it), and
+   * failing both, to the strip of wall over the window. The rear screens
+   * stand angled off the bulkhead behind the seat: a standoff straight aft
+   * from each end of the housing to it. `zWall`: that bulkhead's face on
+   * the cockpit side. Returns [{ id, arms: [{ from, to, surface }] }]. */
+  function inPoly2(pt, poly) {
+    var inside = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var a = poly[i], b = poly[j];
+      if ((a[1] > pt[1]) !== (b[1] > pt[1]) && pt[0] < (b[0] - a[0]) * (pt[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+    }
+    return inside;
+  }
+  /* A square bar from a to b, half-width r. */
+  function beam(m, a, b, r, col) {
+    var d = unit(sub(b, a)), up = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    var u = unit(cross(d, up)), v = cross(d, u), c = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    var P = function (q, k) { return add3(q, add3(scl(u, c[k][0] * r), scl(v, c[k][1] * r))); };
+    for (var i = 0; i < 4; i++) quad(m, P(a, i), P(a, (i + 1) % 4), P(b, (i + 1) % 4), P(b, i), col);
+    quad(m, P(a, 0), P(a, 1), P(a, 2), P(a, 3), col);
+    quad(m, P(b, 0), P(b, 1), P(b, 2), P(b, 3), col);
+  }
+  function screenMounts(m, pal, g, p, spec, zWall) {
+    var RD = global.Render, out = [];
+    if (!spec || !RD || !RD.mfdCorners || !RD.MFD_MOUNTS) return out;
+    var cy = g.ceilY, fy = g.floorY;
+    var hatch = doorById(p, 'lifesupport');
+    if (hatch && !hatch.hatch) hatch = null;
+    /* Is (x, y, z) on the side wall's solid part / the deckhead's? */
+    function wallSolid(s, y, z) {
+      if (z < g.bulkZ + 0.03 || z > g.meetZ - 0.03 || y < fy + 0.03 || y > cy - 0.03) return false;
+      var win = g.sides && g.sides[s < 0 ? 0 : 1];
+      if (win && inPoly2([z, y], win.map(function (q) { return [q[2], q[1]]; }))) return false;
+      if (hatch && hatch.side === s && z > hatch.z0 - 0.05 && z < hatch.z1 + 0.05 && y < fy + hatch.h + 0.05) return false;
+      return true;
+    }
+    function ceilSolid(x, z) {
+      if (Math.abs(x) > g.sideX - 0.02 || z < g.bulkZ + 0.03 || z > g.meetZ - 0.03) return false;
+      return !(g.roofs || []).some(function (r) { return inPoly2([x, z], r.map(function (q) { return [q[0], q[2]]; })); });
+    }
+    /* And no pane of any window between the housing and there (on the
+     * Naval Cutter the arm to the wall over her side window grazed the
+     * corner of a quarter-light on its way, 2026-11-09). */
+    function clearOfGlass(B, A) {
+      var d = sub(A, B), L = Math.sqrt(dot(d, d));
+      if (L < 1e-6) return true;
+      d = scl(d, 1 / L);
+      return !g.windows.some(function (w) {
+        for (var i = 1; i + 1 < w.length; i++) {
+          var e1 = sub(w[i], w[0]), e2 = sub(w[i + 1], w[0]), pv = cross(d, e2), det = dot(e1, pv);
+          if (Math.abs(det) < 1e-12) continue;
+          var tv = sub(B, w[0]), u = dot(tv, pv) / det;
+          if (u < 0 || u > 1) continue;
+          var qv = cross(tv, e1), v = dot(d, qv) / det;
+          if (v < 0 || u + v > 1) continue;
+          var t = dot(e2, qv) / det;
+          if (t > 1e-6 && t < L + 0.03) return true;
+        }
+        return false;
+      });
+    }
+    RD.MFD_MOUNTS.forEach(function (mt) {
+      var rear = mt.id === 'rear-left' || mt.id === 'rear-right';
+      if (mt.id !== 'overhead' && !rear) return;
+      var c = RD.mfdCorners(mt, 0.022, spec);
+      var ctr = [0, 0, 0];
+      c.forEach(function (q) { ctr = add3(ctr, scl(q, 0.25)); });
+      /* Facing the seat: the eye is the cockpit's origin. */
+      var n = unit(cross(sub(c[1], c[0]), sub(c[3], c[0])));
+      if (dot(n, scl(ctr, -1)) < 0) n = scl(n, -1);
+      var f = c.map(function (q) { return add3(q, scl(n, -0.008)); });
+      var bk = c.map(function (q) { return add3(q, scl(n, -0.055)); });
+      quad(m, f[0], f[1], f[2], f[3], pal.console);
+      quad(m, bk[0], bk[1], bk[2], bk[3], pal.jamb);
+      for (var i = 0; i < 4; i++) quad(m, f[i], f[(i + 1) % 4], bk[(i + 1) % 4], bk[i], pal.console);
+      /* Two points on the back, a fifth of the width in from each end. */
+      var mL = scl(add3(bk[0], bk[3]), 0.5), mR = scl(add3(bk[1], bk[2]), 0.5);
+      var pts = [add3(mL, scl(sub(mR, mL), 0.2)), add3(mL, scl(sub(mR, mL), 0.8))];
+      var arms = [];
+      pts.forEach(function (B) {
+        var A = null, surface = '';
+        if (rear) {
+          if (B[2] - zWall > 0.005 && Math.abs(B[0]) > DOOR_HW + 0.06) { A = [B[0], B[1], zWall]; surface = 'bulkhead'; }
+        } else {
+          var s = B[0] < 0 ? -1 : 1, d = scl(n, -1), tw = Infinity, tc = Infinity;
+          if (d[0] * s > 1e-6) tw = (s * g.sideX - B[0]) / d[0];
+          if (d[1] > 1e-6) tc = (cy - B[1]) / d[1];
+          var Hw = tw < Infinity ? add3(B, scl(d, tw)) : null, Hc = tc < Infinity ? add3(B, scl(d, tc)) : null;
+          var cands = [];
+          if (Hw && wallSolid(s, Hw[1], Hw[2]) && clearOfGlass(B, Hw)) cands.push([tw, Hw, 'wall']);
+          if (Hc && ceilSolid(Hc[0], Hc[2]) && clearOfGlass(B, Hc)) cands.push([tc, Hc, 'deckhead']);
+          /* Neither: the wall over the window, level with the housing's
+           * corner or as near it as is solid. */
+          if (!cands.length) {
+            var win = g.sides && g.sides[s < 0 ? 0 : 1], top = fy;
+            if (win) win.forEach(function (q) { top = Math.max(top, q[1]); });
+            var y2 = Math.min(cy - 0.05, Math.max(top + 0.07, B[1]));
+            var Aw = [s * g.sideX, y2, B[2]], Ac = [s * (g.sideX - 0.05), cy, B[2]];
+            if (wallSolid(s, y2, B[2]) && clearOfGlass(B, Aw)) cands.push([0, Aw, 'wall']);
+            else if (ceilSolid(Ac[0], B[2]) && clearOfGlass(B, Ac)) cands.push([0, Ac, 'deckhead']);
+          }
+          cands.sort(function (a, b) { return a[0] - b[0]; });
+          if (cands.length) { A = cands[0][1]; surface = cands[0][2]; }
+        }
+        if (!A) return;
+        beam(m, B, A, 0.016, pal.rib);
+        /* A foot plate where it meets the structure, a hair proud of it. */
+        var pr = 0.045, t = 0.012;
+        if (surface === 'deckhead') box(m, A[0] - pr, A[1] - t, A[2] - pr, A[0] + pr, A[1], A[2] + pr, pal.jamb);
+        else if (surface === 'bulkhead') box(m, A[0] - pr, A[1] - pr, A[2], A[0] + pr, A[1] + pr, A[2] + t, pal.jamb);
+        else {
+          var xs = A[0] < 0 ? 1 : -1;
+          box(m, Math.min(A[0], A[0] + xs * t), A[1] - pr, A[2] - pr, Math.max(A[0], A[0] + xs * t), A[1] + pr, A[2] + pr, pal.jamb);
+        }
+        arms.push({ from: B, to: A, surface: surface });
+      });
+      out.push({ id: mt.id, arms: arms, normal: n, back: bk });
+    });
+    return out;
   }
 
   /* Clip a quarter pane, in its strip's (s, t), to the part forward of the
@@ -1705,7 +2119,7 @@
    * Its side walls run from the deck to the cockpit's ceiling and it is
    * roofed at the cockpit's ceiling, so from the seat looking aft the room
    * simply goes on back and down to the door. */
-  function stairMesh(m, pal, g, fy, cy, rs) {
+  function stairMesh(m, pal, g, fy, cy, rs, hatch) {
     var x0 = -g.sideX, x1 = g.sideX, d0 = rs.doorZ, sz = rs.stepZ, y0 = fy - rs.rise;
     var n = rs.treads || 0;
     if (n > 0) {
@@ -1729,7 +2143,20 @@
      * the stair's head still fits under it; a soffit closes the step down
      * to the cockpit's lower ceiling. */
     var cs = Math.max(cy, y0 + PASSAGE_H);
-    [x0, x1].forEach(function (x) { quad(m, [x, Math.min(y0, fy), d0], [x, Math.min(y0, fy), sz], [x, cs, sz], [x, cs, d0], pal.wall); });
+    [x0, x1].forEach(function (x) {
+      var yl = Math.min(y0, fy);
+      /* The crawlspace's hatch (2026-11-09) reaches aft onto the stair's
+       * top tread, where the floor is already the cockpit's: the wall is
+       * cut round it there too, solid below its sill. */
+      if (hatch && (x > 0) === (hatch.side > 0) && hatch.z0 < sz - 1e-6) {
+        var a = Math.max(d0, hatch.z0), hy = fy + (hatch.h || HATCH_H);
+        if (a > d0) quad(m, [x, yl, d0], [x, yl, a], [x, cs, a], [x, cs, d0], pal.wall);
+        if (fy > yl + 1e-6) quad(m, [x, yl, a], [x, yl, sz], [x, fy, sz], [x, fy, a], pal.wall);
+        quad(m, [x, hy, a], [x, hy, sz], [x, cs, sz], [x, cs, a], pal.wall);
+        return;
+      }
+      quad(m, [x, yl, d0], [x, yl, sz], [x, cs, sz], [x, cs, d0], pal.wall);
+    });
     quad(m, [x0, cs, d0], [x1, cs, d0], [x1, cs, sz], [x0, cs, sz], pal.ceil);
     if (cs > cy + 0.001) quad(m, [x0, cy, sz], [x1, cy, sz], [x1, cs, sz], [x0, cs, sz], pal.wall);
     return cs;
@@ -1744,6 +2171,11 @@
     if (!rs || (p.deck && p.deck !== 'main')) return 0;
     var r = roomByKind(p, 'cockpit'), bd = roomByKind(p, 'bridgedeck');
     var inR = function (q) { return q && x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1; };
+    /* The S crawlspace (2026-11-09) is on the cockpit's floor, and so is
+     * its hatch through the cockpit's wall. */
+    for (var i = 0; i < p.rooms.length; i++) if (p.rooms[i].crawl && inR(p.rooms[i])) return rs.rise;
+    var dh = doorById(p, 'lifesupport');
+    if (dh && dh.hatch && x >= dh.wall[0] && x <= dh.wall[1] && z >= dh.z0 && z <= dh.z1) return rs.rise;
     if (z < rs.doorZ || !(inR(r) || inR(bd))) return 0;
     if (z >= rs.stepZ) return rs.rise;
     if (rs.stepZ - rs.doorZ < 0.2) return rs.rise;
@@ -1786,16 +2218,17 @@
   }
 
   /* A wall of constant x from z0 to z1, with a doorway centred at zc. */
-  function sideDoorWall(m, x, z0, z1, y0, y1, zc, col) {
-    var a = zc - DOOR_HW, b = zc + DOOR_HW, dh = y0 + DOOR_H;
+  /* `hw`, `h` (optional, 2026-11-09): a hatch's half-width and height. */
+  function sideDoorWall(m, x, z0, z1, y0, y1, zc, col, hw, h) {
+    var a = zc - (hw || DOOR_HW), b = zc + (hw || DOOR_HW), dh = y0 + (h || DOOR_H);
     if (a > z0) quad(m, [x, y0, z0], [x, y0, a], [x, y1, a], [x, y1, z0], col);
     if (z1 > b) quad(m, [x, y0, b], [x, y0, z1], [x, y1, z1], [x, y1, b], col);
     if (y1 > dh) quad(m, [x, dh, a], [x, dh, b], [x, y1, b], [x, y1, a], col);
   }
   /* The jambs, head, sill and lit trim of a doorway through a side wall
    * that runs from x = xa to x = xb. */
-  function sideDoorFrame(m, pal, fy, xa, xb, zc) {
-    var a = zc - DOOR_HW, b = zc + DOOR_HW, dh = fy + DOOR_H;
+  function sideDoorFrame(m, pal, fy, xa, xb, zc, hw, h) {
+    var a = zc - (hw || DOOR_HW), b = zc + (hw || DOOR_HW), dh = fy + (h || DOOR_H);
     quad(m, [xa, fy, a], [xb, fy, a], [xb, dh, a], [xa, dh, a], pal.jamb);
     quad(m, [xa, fy, b], [xb, fy, b], [xb, dh, b], [xa, dh, b], pal.jamb);
     quad(m, [xa, dh, a], [xb, dh, a], [xb, dh, b], [xa, dh, b], pal.jamb);
@@ -2196,6 +2629,262 @@
     var lx = (r.x0 + (dr ? dr.x0 : r.x1)) / 2;
     quad(m, [lx - 0.05, top - 0.006, r.z0 + 0.3], [lx + 0.05, top - 0.006, r.z0 + 0.3],
          [lx + 0.05, top - 0.006, r.z1 - 0.3], [lx - 0.05, top - 0.006, r.z1 - 0.3], pal.light);
+  }
+
+  /* ---- LIFE SUPPORT'S MESHES (2026-11-09) ----------------------------------
+   * What it is at a glance: scrubber cabinets with their louvres and a lamp
+   * each, their pipes up into a duct along the deckhead, oxygen and
+   * nitrogen in a strapped rack, and the console with a lit screen. Every
+   * part stands on the floor or hangs off a wall or the deckhead it
+   * touches - nothing in the air. The bottles wear the gas colours a real
+   * one does (oxygen's shoulder white-and-green, nitrogen's black), whose
+   * ever the ship is: a safety colour is not livery. */
+  var LSCOL = { o2: '#c9d0d4', o2band: '#2f9a5e', n2: '#5b6168', n2band: '#141518', valve: '#8a7a52',
+                louvre: '#121519', lamp: '!#6fe0a0', duct: '#4a5561' };
+  var LS_SCREEN = { civil: '!#3fb8a8', navy: '!#5fb0e8', syndicate: '!#d0463c' };
+  function roomById(p, id) {
+    for (var i = 0; i < p.rooms.length; i++) if (p.rooms[i].id === id) return p.rooms[i];
+    return null;
+  }
+  /* THE CONSOLE'S SCREEN, for whoever draws on it (2026-11-09): its four
+   * corners in the cockpit's metres, as stationScreen gives a station's -
+   * top-left, top-right, bottom-right, bottom-left as seen by whoever
+   * works it, a hair prouder of the face than the lit block meshes() puts
+   * there, so a panel drawn on it is never under it. Every life support
+   * console is on its room's aft wall and worked facing aft, so its left
+   * is +x. `fy` is the floor it stands on: the deck's (plan.floorY, or
+   * plan.deckY.main on a decked hull) plus the item's `floorDy` (an S
+   * crawlspace's is the cockpit's floor, `rise` up). Pixels as a station's
+   * (STATION_SCREEN_PX), so a page laid out for one lays out on it. */
+  function lifeSupportScreen(it, fy, off) {
+    var c = it.counter, x0 = it.conX ? it.conX[0] : c[0], x1 = it.conX ? it.conX[1] : c[2];
+    var dy = fy + it.desk, ty = fy + it.top, zf = c[3], zb = c[1] + 0.06;
+    var ny = zf - zb, nz = ty - dy, nl = Math.sqrt(ny * ny + nz * nz) || 1, o = off === undefined ? 0.012 : off;
+    function onFace(u, v) {
+      return [x0 + (x1 - x0) * u, dy + (ty - dy) * v + ny / nl * o, zf + (zb - zf) * v + nz / nl * o];
+    }
+    var mu = 0.07, top = 0.86, bot = 0.24;
+    return [onFace(1 - mu, top), onFace(mu, top), onFace(mu, bot), onFace(1 - mu, bot)];
+  }
+  /* The console: a pedestal to the desk, a face sloping up and back to the
+   * wall, cheeks either side so it is a housing and not a sheet, a lit
+   * screen and a row of keys along the desk's edge. */
+  function lsConsole(m, pal, fy, it, glow) {
+    var c = it.counter, x0 = it.conX ? it.conX[0] : c[0], x1 = it.conX ? it.conX[1] : c[2];
+    var dy = fy + it.desk, ty = fy + it.top, zf = c[3], zb = c[1] + 0.06;
+    box(m, x0, fy, c[1], x1, dy, zf, pal.console);
+    quad(m, [x0, dy, zf], [x1, dy, zf], [x1, ty, zb], [x0, ty, zb], pal.console);
+    [x0, x1].forEach(function (x) {
+      tri(m, [x, dy, zf], [x, ty, zb], [x, dy, c[1]], pal.console);
+      tri(m, [x, dy, c[1]], [x, ty, zb], [x, ty, c[1]], pal.console);
+    });
+    /* Its top, back to the wall it stands against (no back face: that is
+     * the wall's, and a second one there would only fight it). */
+    quad(m, [x0, ty, c[1]], [x1, ty, c[1]], [x1, ty, zb], [x0, ty, zb], pal.console);
+    /* The screen: dark glass with its readout as lit rows on it, not one
+     * slab of the lit colour. Seen from the crawlspace a full-bright quad
+     * filled the view (2026-11-09). Static rows: the live numbers are on
+     * the console page E opens (main.js drawLsConsole). */
+    var s = lifeSupportScreen(it, fy, 0.006);
+    quad(m, s[0], s[1], s[2], s[3], '!#06161a');
+    var lerp3 = function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+    var sr = lifeSupportScreen(it, fy, 0.009);
+    var rows = [0.92, 0.55, 0.78, 0.66, 0.84, 0.4];          // a title bar and five systems, as fractions of the width
+    for (var ri = 0; ri < rows.length; ri++) {
+      var v0 = 0.10 + ri * 0.14, v1 = v0 + (ri === 0 ? 0.08 : 0.05);
+      var L0 = lerp3(sr[0], sr[3], v0), R0 = lerp3(sr[1], sr[2], v0);
+      var L1 = lerp3(sr[0], sr[3], v1), R1 = lerp3(sr[1], sr[2], v1);
+      var f = rows[ri];
+      quad(m, lerp3(L0, R0, 0.06), lerp3(L0, R0, 0.06 + 0.88 * f), lerp3(L1, R1, 0.06 + 0.88 * f), lerp3(L1, R1, 0.06), glow);
+    }
+    /* Keys along the desk's front edge, and a kick-plate. */
+    quad(m, [x0 + 0.05, dy - 0.06, zf + 0.003], [x1 - 0.05, dy - 0.06, zf + 0.003], [x1 - 0.05, dy - 0.03, zf + 0.003], [x0 + 0.05, dy - 0.03, zf + 0.003], pal.trim);
+    quad(m, [x0, fy + 0.002, zf + 0.002], [x1, fy + 0.002, zf + 0.002], [x1, fy + 0.08, zf + 0.002], [x0, fy + 0.08, zf + 0.002], pal.hazardDark);
+  }
+  /* A bottle standing on end: eight sides, a shoulder band, a neck and a
+   * valve, on the floor at `y0`. */
+  function bottleUp(m, cx, cz, r, y0, h, body, band) {
+    var N = 8, y1 = y0 + h - 0.16, i;
+    var ring = function (rr, y) { var a = []; for (i = 0; i < N; i++) { var t = i / N * Math.PI * 2; a.push([cx + Math.cos(t) * rr, y, cz + Math.sin(t) * rr]); } return a; };
+    var lo = ring(r, y0), mid = ring(r, y1 - 0.12), hi = ring(r, y1), sh = ring(r * 0.45, y1 + 0.1);
+    for (i = 0; i < N; i++) {
+      var j = (i + 1) % N;
+      quad(m, lo[i], lo[j], mid[j], mid[i], body);
+      quad(m, mid[i], mid[j], hi[j], hi[i], band);
+      quad(m, hi[i], hi[j], sh[j], sh[i], band);
+    }
+    fan(m, sh, band);
+    box(m, cx - 0.025, y1 + 0.1, cz - 0.025, cx + 0.025, y0 + h - 0.03, cz + 0.025, LSCOL.valve);
+    box(m, cx - 0.05, y0 + h - 0.03, cz - 0.012, cx + 0.05, y0 + h, cz + 0.012, LSCOL.valve);
+  }
+  /* A bottle lying fore and aft, its valve forward: eight sides and a cap. */
+  function bottleFlat(m, cx, cy, z0, z1, r, body, band) {
+    var N = 8, i, ring = function (rr, z) { var a = []; for (i = 0; i < N; i++) { var t = i / N * Math.PI * 2; a.push([cx + Math.cos(t) * rr, cy + Math.sin(t) * rr, z]); } return a; };
+    var a = ring(r, z0), b = ring(r, z1 - 0.18), c = ring(r, z1 - 0.1), d = ring(r * 0.45, z1 - 0.02);
+    for (i = 0; i < N; i++) {
+      var j = (i + 1) % N;
+      quad(m, a[i], a[j], b[j], b[i], body);
+      quad(m, b[i], b[j], c[j], c[i], band);
+      quad(m, c[i], c[j], d[j], d[i], band);
+    }
+    fan(m, a, body); fan(m, d, band);
+    box(m, cx - 0.02, cy - 0.02, z1 - 0.02, cx + 0.02, cy + 0.02, z1 + 0.06, LSCOL.valve);
+  }
+  /* A scrubber cabinet's front, the face at `x` looking along -s·x: four
+   * louvres, a lamp, and a label strip. */
+  function scrubFace(m, pal, x, fy, z0, z1, yTop) {
+    for (var k = 0; k < 4; k++) {
+      var y = fy + 0.45 + k * 0.16;
+      if (y + 0.09 > yTop - 0.35) break;
+      quad(m, [x, y, z0 + 0.08], [x, y, z1 - 0.08], [x, y + 0.09, z1 - 0.08], [x, y + 0.09, z0 + 0.08], LSCOL.louvre);
+    }
+    var zl = (z0 + z1) / 2;
+    quad(m, [x, yTop - 0.3, zl - 0.04], [x, yTop - 0.3, zl + 0.04], [x, yTop - 0.22, zl + 0.04], [x, yTop - 0.22, zl - 0.04], LSCOL.lamp);
+    quad(m, [x, yTop - 0.16, z0 + 0.06], [x, yTop - 0.16, z1 - 0.06], [x, yTop - 0.12, z1 - 0.06], [x, yTop - 0.12, z0 + 0.06], pal.trim);
+  }
+
+  /* THE ROOM (M and up): off the passage to starboard, the door at its
+   * forward end on the inboard wall. */
+  function lifeRoomMesh(m, pal, fy, r, door, p) {
+    var L = p.life, top = fy + LS_H, sc = L.scrub, i;
+    sideShell(m, pal, fy, r, door, top, pal.lockWall, pal.passFloor);
+    /* The light down the middle, inboard of the duct. */
+    var lx = (r.x0 + r.x1 - 0.5) / 2;
+    quad(m, [lx - 0.06, top - 0.006, r.z0 + 0.3], [lx + 0.06, top - 0.006, r.z0 + 0.3],
+         [lx + 0.06, top - 0.006, r.z1 - 0.3], [lx - 0.06, top - 0.006, r.z1 - 0.3], pal.light);
+    /* The scrubber cabinets, to just under the duct, against the outboard
+     * wall; a pipe off each into the duct overhead. */
+    var cabTop = top - 0.36;
+    for (i = 0; i < sc.n; i++) {
+      var za = sc.z0 + i * 0.6 + 0.01, zb = sc.z0 + (i + 1) * 0.6 - 0.01;
+      box(m, sc.x0, fy, za, sc.x1, cabTop, zb, pal.bulk, pal.overhead);
+      scrubFace(m, pal, sc.x0 - 0.004, fy, za, zb, cabTop);
+      var pz = (za + zb) / 2;
+      box(m, sc.x0 + 0.22, cabTop, pz - 0.06, sc.x0 + 0.34, top - 0.29, pz + 0.06, pal.rib);
+    }
+    /* The duct along the outboard wall under the deckhead, its flanges
+     * every 0.7 m, and a branch across the deckhead over the console to
+     * the inboard wall, a grille in its underside. */
+    var dx0 = r.x1 - 0.5, dy0 = top - 0.3;
+    box(m, dx0, dy0, r.z0, r.x1, top, r.z1, LSCOL.duct, LSCOL.duct);
+    for (var zf = r.z0 + 0.35; zf < r.z1 - 0.2; zf += 0.7) box(m, dx0 - 0.02, dy0 - 0.02, zf - 0.025, r.x1, top, zf + 0.025, pal.jamb);
+    var bz = r.z0 + 0.32;
+    box(m, r.x0, top - 0.22, bz - 0.16, dx0, top, bz + 0.16, LSCOL.duct, LSCOL.duct);
+    var gx0 = r.x0 + 0.3, gx1 = Math.min(dx0 - 0.15, gx0 + 0.6);
+    if (gx1 > gx0 + 0.2) {
+      quad(m, [gx0, top - 0.224, bz - 0.12], [gx1, top - 0.224, bz - 0.12], [gx1, top - 0.224, bz + 0.12], [gx0, top - 0.224, bz + 0.12], LSCOL.louvre);
+      for (var gx = gx0 + 0.05; gx < gx1 - 0.02; gx += 0.08) {
+        quad(m, [gx, top - 0.226, bz - 0.11], [gx + 0.02, top - 0.226, bz - 0.11], [gx + 0.02, top - 0.226, bz + 0.11], [gx, top - 0.226, bz + 0.11], pal.rib);
+      }
+    }
+    /* The bottles: a plinth, the bottles on it, and two strap rails in
+     * front of them on brackets back to the wall at each end. */
+    if (L.tanks.length) {
+      var t0 = L.tanks[0], tN = L.tanks[L.tanks.length - 1];
+      var rz0 = t0.z - t0.r - 0.02, rz1 = tN.z + tN.r + 0.02, rx = r.x1 - 0.45;
+      box(m, rx, fy, rz0, r.x1, fy + 0.06, rz1, pal.rib, pal.hazardDark);
+      L.tanks.forEach(function (t) {
+        bottleUp(m, t.x, t.z, t.r, fy + 0.06, t.h, t.gas === 'o2' ? LSCOL.o2 : LSCOL.n2, t.gas === 'o2' ? LSCOL.o2band : LSCOL.n2band);
+      });
+      [0.5, 1.15].forEach(function (yh) {
+        box(m, rx, fy + yh, rz0, rx + 0.04, fy + yh + 0.05, rz1, pal.rib);
+        [rz0, rz1 - 0.04].forEach(function (zb2) { box(m, rx, fy + yh, zb2, r.x1, fy + yh + 0.05, zb2 + 0.04, pal.rib); });
+      });
+    }
+    /* The console, its screen this palette's colour. */
+    lsConsole(m, pal, fy, L.console, LS_SCREEN[p.palette] || LS_SCREEN.civil);
+    /* An air readout on the inboard wall between the console and the door. */
+    var rz2 = door.zc - DOOR_HW - 0.15, rz1b = r.z0 + 0.7;
+    if (rz2 > rz1b + 0.25) {
+      var xw = r.x0 + 0.004;
+      quad(m, [xw, fy + 1.3, rz1b], [xw, fy + 1.3, rz2], [xw, fy + 1.62, rz2], [xw, fy + 1.62, rz1b], pal.console);
+      quad(m, [xw + 0.002, fy + 1.36, rz1b + 0.05], [xw + 0.002, fy + 1.36, rz2 - 0.05], [xw + 0.002, fy + 1.56, rz2 - 0.05], [xw + 0.002, fy + 1.56, rz1b + 0.05],
+           LS_SCREEN[p.palette] || LS_SCREEN.civil);
+    }
+    /* A walkway down the floor from the door to the console. */
+    quad(m, [r.x0 + 0.2, fy + 0.003, r.z0 + 0.6], [dx0 - 0.1, fy + 0.003, r.z0 + 0.6], [dx0 - 0.1, fy + 0.003, r.z0 + 0.64], [r.x0 + 0.2, fy + 0.003, r.z0 + 0.64], pal.hazard);
+  }
+
+  /* THE CRAWLSPACE (S): the bay, and its throat where she has one; the
+   * hatch through the cockpit's wall; the console across the bay's aft
+   * wall with the scrubber housing beside it, floor to deckhead; the duct
+   * along the outboard top corner; the bottles strapped below it. Built at
+   * the cockpit's floor `fy`, in the cockpit's mesh. */
+  function crawlMesh(m, pal, fy, g, p, dh) {
+    var L = p.life, s = L.side, bay = roomById(p, L.room), thr = L.throat ? roomById(p, L.throat) : null;
+    if (!bay) return;
+    var top = fy + CRAWL_H, xI = s * L.hatch.xIn, xO = s > 0 ? bay.x1 : bay.x0;
+    var W = pal.lockWall, F = pal.passFloor;
+    var zFwd = thr ? thr.z1 : bay.z1;
+    /* The inboard wall, the whole run of it, the hatch cut through it. */
+    sideDoorWall(m, xI, bay.z0, zFwd, fy, top, dh.zc, W, dh.hw, dh.h);
+    /* The bay: floor, deckhead, outboard and aft walls; its forward wall
+     * whole, or round the throat's mouth. */
+    quad(m, [bay.x0, fy, bay.z0], [bay.x1, fy, bay.z0], [bay.x1, fy, bay.z1], [bay.x0, fy, bay.z1], F);
+    quad(m, [bay.x0, top, bay.z0], [bay.x1, top, bay.z0], [bay.x1, top, bay.z1], [bay.x0, top, bay.z1], pal.ceil);
+    quad(m, [xO, fy, bay.z0], [xO, fy, bay.z1], [xO, top, bay.z1], [xO, top, bay.z0], W);
+    quad(m, [bay.x0, fy, bay.z0], [bay.x1, fy, bay.z0], [bay.x1, top, bay.z0], [bay.x0, top, bay.z0], W);
+    if (thr) {
+      var tO = s > 0 ? thr.x1 : thr.x0;
+      quad(m, [tO, fy, bay.z1], [xO, fy, bay.z1], [xO, top, bay.z1], [tO, top, bay.z1], W);
+      /* The throat forward of the bay: floor, deckhead, outboard wall and
+       * its forward end. */
+      quad(m, [thr.x0, fy, bay.z1], [thr.x1, fy, bay.z1], [thr.x1, fy, thr.z1], [thr.x0, fy, thr.z1], F);
+      quad(m, [thr.x0, top, bay.z1], [thr.x1, top, bay.z1], [thr.x1, top, thr.z1], [thr.x0, top, thr.z1], pal.ceil);
+      quad(m, [tO, fy, bay.z1], [tO, fy, thr.z1], [tO, top, thr.z1], [tO, top, bay.z1], W);
+      quad(m, [thr.x0, fy, thr.z1], [thr.x1, fy, thr.z1], [thr.x1, top, thr.z1], [thr.x0, top, thr.z1], W);
+      var txc = (thr.x0 + thr.x1) / 2;
+      quad(m, [txc - 0.04, top - 0.006, bay.z1 - 0.2], [txc + 0.04, top - 0.006, bay.z1 - 0.2],
+           [txc + 0.04, top - 0.006, thr.z1 - 0.15], [txc - 0.04, top - 0.006, thr.z1 - 0.15], pal.light);
+    } else {
+      quad(m, [bay.x0, fy, bay.z1], [bay.x1, fy, bay.z1], [bay.x1, top, bay.z1], [bay.x0, top, bay.z1], W);
+    }
+    /* The hatch's frame through the cockpit's wall, and chevrons at its
+     * sill on the crawlspace side, so the way in reads as a way in. */
+    var xa = Math.min(s * g.sideX, xI), xb = Math.max(s * g.sideX, xI);
+    sideDoorFrame(m, pal, fy, xa, xb, dh.zc, dh.hw, dh.h);
+    for (var ci = 0; ci < 3; ci++) {
+      var xc0 = xI + s * (0.06 + ci * 0.12), xc1 = xc0 + s * 0.06;
+      quad(m, [xc0, fy + 0.003, dh.zc - dh.hw + 0.05], [xc1, fy + 0.003, dh.zc - dh.hw + 0.05],
+           [xc1, fy + 0.003, dh.zc + dh.hw - 0.05], [xc0, fy + 0.003, dh.zc + dh.hw - 0.05], ci % 2 ? pal.hazardDark : pal.hazard);
+    }
+    /* The light down the bay, inboard of the duct. */
+    var bxc = (bay.x0 + bay.x1) / 2 - s * 0.12;
+    quad(m, [bxc - 0.05, top - 0.006, bay.z0 + 0.5], [bxc + 0.05, top - 0.006, bay.z0 + 0.5],
+         [bxc + 0.05, top - 0.006, bay.z1 - 0.25], [bxc - 0.05, top - 0.006, bay.z1 - 0.25], pal.light);
+    /* The scrubber housing in the aft outboard corner, floor to deckhead,
+     * its louvres facing forward. */
+    var sc = L.scrub;
+    box(m, sc.x0, fy, sc.z0, sc.x1, top, sc.z1, pal.bulk, pal.overhead);
+    for (var k = 0; k < 4; k++) {
+      var y = fy + 0.18 + k * 0.13;
+      quad(m, [sc.x0 + 0.05, y, sc.z1 + 0.004], [sc.x1 - 0.05, y, sc.z1 + 0.004], [sc.x1 - 0.05, y + 0.07, sc.z1 + 0.004], [sc.x0 + 0.05, y + 0.07, sc.z1 + 0.004], LSCOL.louvre);
+    }
+    var sxm = (sc.x0 + sc.x1) / 2;
+    quad(m, [sxm - 0.04, fy + 0.86, sc.z1 + 0.004], [sxm + 0.04, fy + 0.86, sc.z1 + 0.004], [sxm + 0.04, fy + 0.93, sc.z1 + 0.004], [sxm - 0.04, fy + 0.93, sc.z1 + 0.004], LSCOL.lamp);
+    /* The duct from the top of the housing forward along the outboard
+     * corner under the deckhead, flanged every 0.6 m. */
+    var dIn = xO - s * 0.3, dLo = top - 0.22;
+    var dxa = Math.min(dIn, xO), dxb = Math.max(dIn, xO);
+    box(m, dxa, dLo, sc.z1, dxb, top, bay.z1, LSCOL.duct, LSCOL.duct);
+    for (var zf = sc.z1 + 0.3; zf < bay.z1 - 0.15; zf += 0.6) {
+      box(m, Math.min(dIn - s * 0.02, xO), dLo - 0.02, zf - 0.02, Math.max(dIn - s * 0.02, xO), top, zf + 0.02, pal.jamb);
+    }
+    /* The bottles, lying fore and aft against the outboard wall, two high,
+     * on a rail along the floor with a bracket at each end. */
+    if (L.tanks.length) {
+      var t0 = L.tanks[0];
+      var bxa = Math.min(xO, xO - s * 0.28), bxb = Math.max(xO, xO - s * 0.28);
+      box(m, bxa, fy, t0.z0, bxb, fy + 0.06, t0.z1, pal.rib, pal.hazardDark);
+      L.tanks.forEach(function (t) {
+        bottleFlat(m, t.x, fy + t.y, t.z0 + 0.04, t.z1 - 0.08, t.r, t.gas === 'o2' ? LSCOL.o2 : LSCOL.n2, t.gas === 'o2' ? LSCOL.o2band : LSCOL.n2band);
+      });
+      [t0.z0 + 0.15, t0.z1 - 0.3].forEach(function (zb) {
+        box(m, bxa, fy, zb, bxb, fy + 0.66, zb + 0.04, pal.rib);
+      });
+    }
+    /* The console, its screen this palette's colour. */
+    lsConsole(m, pal, fy, L.console, LS_SCREEN[p.palette] || LS_SCREEN.civil);
   }
 
   /* THE PASSAGE, DRESSED (2026-10-30). Astra: "add some more detail to the
@@ -2708,6 +3397,7 @@
     paletteFor: paletteFor, plan: plan, planFitted: planFitted, updateDoors: updateDoors, leafTravel: leafTravel,
     meshes: meshes, frame: frame,
     stationScreen: stationScreen, STATION_SCREEN_PX: STATION_SCREEN_PX,
+    lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
     DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, TRAM_SPEED: TRAM_SPEED, DECK_NAME: DECK_NAME,
     CAR_H: CAR_H, HANGAR: HANGAR,
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,

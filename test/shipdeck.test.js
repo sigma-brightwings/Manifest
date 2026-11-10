@@ -144,8 +144,11 @@ check('the same ship is the same inside every time',
  * so its inner door is across the ship from the ramp in its floor (Astra:
  * "perpendicular to the ramp is another airlock door"). */
 var tl = t.plan.rooms[2], tp = t.plan.rooms[1];
+/* ...and since 2026-11-09 her service crawlspace (life support) after
+ * them: the first three are still those three, which callers index. */
 check('cockpit, passage, airlock: the cockpit forward, the airlock off the passage\'s port side',
-      t.plan.rooms.map(function (r) { return r.kind; }).join(',') === 'cockpit,passage,airlock' &&
+      t.plan.rooms.slice(0, 3).map(function (r) { return r.kind; }).join(',') === 'cockpit,passage,airlock' &&
+      t.plan.rooms.slice(3).every(function (r) { return r.kind === 'lifesupport'; }) &&
       t.plan.rooms[0].z0 > tp.z0 && tl.x1 <= tp.x0 + 1e-9 && tl.z1 <= tp.z1 && tl.z0 >= tp.z0 - 1e-9);
 var lens = ['S', 'M', 'L', 'XL'].map(function (sz) {
   var p = SD.plan(t.geom, { hullId: 'talon', size: sz, key: 'x' });
@@ -213,8 +216,11 @@ check('open, it is out of the doorway and inside the bulkhead',
       'inner edge ' + lx.toFixed(3) + ' m, between ' + wall[0].toFixed(2) + ' and ' + wall[1].toFixed(2));
 var near = Walk.facing(Walk.start({ rooms: p0.rooms, doors: p0.doors, items: p0.items, spawn: { x: 0, z: p0.bay, yaw: 0 } }));
 check('standing up, facing forward, E takes the seat', !!near && near.kind === 'seat', near && near.kind);
+/* (The cockpit's: since 2026-11-09 the crawlspace's air bottles are
+ * furniture too, aft of it.) */
 check('the dash and consoles are furniture, never something to use',
-      p0.items.filter(function (i) { return i.silent; }).length === 3);
+      p0.items.filter(function (i) { return i.silent && (i.kind === 'dash' || i.kind === 'console'); }).length === 3 &&
+      p0.items.filter(function (i) { return (i.kind === 'dash' || i.kind === 'console') && !i.silent; }).length === 0);
 
 console.log('--- the bridge and the crew ---');
 /* Astra: "M and L size ships might have multiple crew stations on the
@@ -251,7 +257,10 @@ check('a crowded bridge shares its stations out, gunnery included',
       cr.length === SD.STATION_MAX && cr.indexOf('gunner') >= 0 && cr.indexOf('engineer') >= 0, cr.join(','));
 /* Everything reachable: from where you stand up, with the doors open,
  * every room on every hull — so no station or bunk walls anything off. */
-function fill(p, from) {
+/* A walker can always crouch (2026-11-09): the fill is a crouched one, so
+ * an S hull's service crawlspace (walk.js LOW PLACES) is reached; that
+ * every room but the crawlspace is reached UPRIGHT is held below. */
+function fill(p, from, upright) {
   from = from || p.spawn;
   p.doors.forEach(function (d) { if (d.slide) { d.open = 1; d.shut = false; } });
   var h = 0.05, ox = from.x, oz = from.z, seen = { '0,0': 1 }, q = [[0, 0]];
@@ -259,7 +268,7 @@ function fill(p, from) {
     var c = q.pop();
     [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
       var i = c[0] + d[0], j = c[1] + d[1], key = i + ',' + j;
-      if (seen[key] || !Walk.standable(p, ox + i * h, oz + j * h)) return;
+      if (seen[key] || !Walk.standable(p, ox + i * h, oz + j * h, !upright)) return;
       seen[key] = 1; q.push([i, j]);
     });
   }
@@ -274,20 +283,27 @@ function eachDeck(whole, fn) {
   var mid = { x: 0, z: (whole.carZ[0] + whole.carZ[1]) / 2 };
   whole.deckOrder.forEach(function (dk) { fn(whole.decks[dk], mid); });
 }
+var lowUpright = [];
 ids.forEach(function (id) {
   eachDeck(R.shipInterior(ship(id)).plan, function (p, from) {
-    var has = fill(p, from);
+    var has = fill(p, from), up = fill(p, from, true);
     p.rooms.forEach(function (r) {
-      var ok = false;
-      for (var x = r.x0 + 0.35; x < r.x1 - 0.3 && !ok; x += 0.05)
-        for (var z = r.z0 + 0.35; z < r.z1 - 0.3 && !ok; z += 0.05) if (has(x, z)) ok = true;
+      /* A crouched body comes LOW_RADIUS from a low room's walls. */
+      var m0 = r.low ? Walk.LOW_RADIUS + 0.02 : 0.35, m1 = r.low ? Walk.LOW_RADIUS + 0.02 : 0.3;
+      var ok = false, okUp = false;
+      for (var x = r.x0 + m0; x < r.x1 - m1 && !(ok && okUp); x += 0.05)
+        for (var z = r.z0 + m0; z < r.z1 - m1 && !(ok && okUp); z += 0.05) { if (has(x, z)) ok = true; if (up(x, z)) okUp = true; }
       /* The far platform and the engine room are the tram's end. */
       if (!ok && !(r.id === 'platform-aft' || (r.kind === 'engine' && r.deck === 'junction'))) cutOff.push(id + ':' + r.kind);
+      /* Standing up, a low room is never reached, and every other room is
+       * reached as it always was. */
+      if (r.low ? okUp : (ok && !okUp)) lowUpright.push(id + ':' + r.id);
     });
     p.doors.forEach(function (d) { if (d.slide) { d.open = 0; d.shut = true; } });
   });
 });
 check('every room on every ship can be walked to', !cutOff.length, cutOff.join(', '));
+check('upright, everywhere but a crawlspace; and into a crawlspace only crouched', !lowUpright.length, lowUpright.join(', '));
 /* The helm keeps its bulkhead where the seat has always had it; the
  * doorway through it is an open arch, and the sliding door is aft of the
  * bridge deck. */
@@ -428,7 +444,8 @@ ids.forEach(function (id) {
       var c = q.pop(); cells.push([c[0], c[1], dpl.deck || 'main']);
       [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (o) {
         var n = [c[0] + o[0], c[1] + o[1]];
-        if (seen[n] || !Walk.standable(dpl, n[0] / 10, n[1] / 10)) return;
+        /* Crouching allowed (2026-11-09: the S crawlspace). */
+        if (seen[n] || !Walk.standable(dpl, n[0] / 10, n[1] / 10, true)) return;
         seen[n] = true; q.push(n);
       });
     }
@@ -525,6 +542,122 @@ var picked = bts.every(function (b) {
   return it === b;
 });
 check('in the car, the button you look at is the one E presses', picked, bts.map(function (b) { return b.label; }).join(' | '));
+
+console.log('--- life support (2026-11-09) ---');
+/* Astra: "build ship's life support into the game, including adding a
+ * life support room with a console which can be used to repair the ship's
+ * systems, as well as displaying the health of each", and for the small
+ * ones "a small crouch-height service crawlspace aft of the seat on every
+ * S hull, holding the console". */
+var lsCount = [], lsRoom = [], lsFace = [], lsS = [], lsHull = [], lsMesh = [];
+ids.forEach(function (id) {
+  var shp = ship(id), d = R.shipInterior(shp), p = d.plan, size = Combat.HULLS[id].size;
+  var its = p.items.filter(function (it) { return it.kind === 'lifesupport'; });
+  if (its.length !== 1) { lsCount.push(id + ' ' + its.length); return; }
+  var it = its[0], rooms = p.rooms.filter(function (r) { return r.kind === 'lifesupport'; });
+  var dr = SD.doorById(p, 'lifesupport');
+  if (it.label !== 'Life support console' || !it.counter || Math.abs(it.yaw - Math.PI) > 1e-9) lsCount.push(id + ' console ' + it.label);
+  if (!rooms.length || !dr || !dr.slide) { lsRoom.push(id + ' no room/door'); return; }
+  var home = SD.roomById(p, p.life.room);
+  /* The console is in its room, against the aft wall. */
+  if (!(it.x > home.x0 && it.x < home.x1 && it.z > home.z0 && it.z < home.z1) || Math.abs(it.counter[1] - home.z0) > 1e-9) lsRoom.push(id + ' console not on its aft wall');
+  if (size === 'S') {
+    if (!rooms.every(function (r) { return r.low && r.label === 'Service crawlspace'; }) || !dr.low || !dr.hatch || dr.label !== 'Service crawlspace' || dr.a !== 'cockpit')
+      lsS.push(id + ' not a crawlspace through the cockpit');
+    var hgt = home.y1 - home.y0;
+    if (!(hgt < Walk.EYE && hgt > Walk.CROUCH_EYE + 0.15)) lsS.push(id + ' deckhead ' + hgt.toFixed(2));
+    /* Aft of the seat, on the cockpit's floor. */
+    if (!(dr.z1 < SD.SEAT[1])) lsS.push(id + ' hatch not aft of the seat ' + dr.z1.toFixed(2));
+    var rise = p.raised ? p.raised.rise : 0;
+    if (Math.abs(SD.floorAt(p, (home.x0 + home.x1) / 2, (home.z0 + home.z1) / 2) - rise) > 1e-9 ||
+        Math.abs(SD.floorAt(p, (dr.wall[0] + dr.wall[1]) / 2, dr.zc) - rise) > 1e-9) lsS.push(id + ' not on the cockpit floor');
+    if (Math.abs(home.y0 - rise) > 1e-9) lsS.push(id + ' y0');
+  } else {
+    if (rooms.length !== 1 || home.low || home.label !== 'Life support' || dr.label !== 'Life support door' || dr.a !== 'passage' || home.side !== 1)
+      lsRoom.push(id + ' not a room off the passage to starboard');
+    if (p.decks && home.deck !== 'main') lsRoom.push(id + ' on the ' + home.deck + ' deck');
+  }
+  /* In front of it, facing aft (crouched in a crawlspace), E is it. */
+  var dp = p.decks ? p.decks[it.deck] : p;
+  var w = Walk.start({ rooms: dp.rooms, doors: dp.doors, items: dp.items, spawn: { x: it.x, z: it.counter[3] + 0.4, yaw: Math.PI } });
+  w.crouch = home.low ? 1 : 0;
+  if (!Walk.standable(dp, w.x, w.z, home.low)) lsFace.push(id + ' cannot stand in front of it');
+  var f = Walk.facing(w);
+  if (f !== it) lsFace.push(id + ' faces ' + (f && f.kind));
+  /* Its screen faces the one working it: left is +x, the face toward +z
+   * and up. */
+  var fy = (p.decks ? p.deckY.main : p.floorY) + (it.floorDy || 0);
+  var sc = SD.lifeSupportScreen(it, fy);
+  var ok = sc.every(function (q) { return q.every(isFinite); }) && sc[0][0] > sc[1][0] && sc[0][1] > sc[3][1] && sc[0][2] < sc[3][2];
+  if (!ok) lsFace.push(id + ' screen');
+  /* Inside her hull, from its own floor to its deckhead. */
+  var fitr = R.hullFitter(shp);
+  if (fitr) rooms.forEach(function (rm) {
+    var y0 = fy - (it.floorDy || 0) + (rm.y0 || 0), out = 0;
+    for (var x = rm.x0 + 0.1; x <= rm.x1 - 0.1 + 1e-9; x += 0.2)
+      for (var z = rm.z0 + 0.1; z <= rm.z1 - 0.1 + 1e-9; z += 0.25)
+        [y0 + 0.1, y0 + (rm.y1 - (rm.y0 || 0)) - 0.1].forEach(function (y) { if (!fitr.inside(x, y, z)) out++; });
+    if (out) lsHull.push(id + ' ' + rm.id + ' ' + out + ' samples out');
+  });
+  if (!d.meshes.leaves.lifesupport || d.meshes.leaves.lifesupport.length !== 2) lsMesh.push(id + ' leaves');
+  if (d.meshes.room.v.some(function (v) { return !v.every(isFinite); })) lsMesh.push(id + ' NaN');
+});
+check('every hull has exactly one life support console, facing into its room', !lsCount.length, lsCount.join(', '));
+check('M and up: a Life support room off the passage to starboard, its own sliding door, on the main deck of a decked hull', !lsRoom.length, lsRoom.join(', '));
+check('S: a service crawlspace through a hatch in the cockpit, aft of the seat, on the cockpit floor, its deckhead between a crouched eye and a standing one',
+      !lsS.length, lsS.join(', '));
+check('in front of the console, E is the console; and its screen faces whoever works it', !lsFace.length, lsFace.join(', '));
+check('every life support room is inside her hull, floor to deckhead', !lsHull.length, lsHull.join(', '));
+check('its door has its leaves, and its meshes are finite', !lsMesh.length, lsMesh.join(', '));
+check('and from her airlock its console can be walked to (crouching, on an S hull)',
+      !unreachable.some(function (u) { return /:(lifesupport)$/.test(u); }), unreachable.filter(function (u) { return /lifesupport/.test(u); }).join(', '));
+
+/* The walker: upright, the hatch refuses you and says why; crouched, in
+ * you go, and in there you stay down until you are out. */
+var tw = R.shipInterior(ship('talon')).plan, th = SD.doorById(tw, 'lifesupport');
+tw.doors.forEach(function (d0) { if (d0.slide) { d0.open = 1; d0.shut = false; } });
+var side = th.side, wx = side * (tw.rooms[0].x1 - 0.32);
+var wk = Walk.start({ rooms: tw.rooms, doors: tw.doors, items: tw.items, spawn: { x: wx, z: th.zc, yaw: side * Math.PI / 2 } });
+for (var st1 = 0; st1 < 60; st1++) Walk.step(wk, { w: true }, 1 / 30);
+check('upright, the hatch is a wall, and the walker is told to crouch', Math.abs(wk.x - wx) < 0.05 && wk.needCrouch === true,
+      'x ' + wk.x.toFixed(2) + ' needCrouch ' + wk.needCrouch);
+for (st1 = 0; st1 < 90; st1++) Walk.step(wk, { w: true, crouch: true }, 1 / 30);
+var inCrawl = tw.rooms.some(function (r) { return r.low && wk.x > r.x0 && wk.x < r.x1 && wk.z > r.z0 && wk.z < r.z1; });
+check('crouched, through it into the crawlspace', inCrawl, 'x ' + wk.x.toFixed(2) + ' z ' + wk.z.toFixed(2));
+for (st1 = 0; st1 < 30; st1++) Walk.step(wk, {}, 1 / 30);
+check('and let go of crouch in there, you stay down', wk.crouch === 1 && wk.low === true, 'crouch ' + wk.crouch);
+tw.doors.forEach(function (d0) { if (d0.slide) { d0.open = 0; d0.shut = true; } });
+check('nobody who cannot crouch goes in: a low place is not ground to a walker standing up', !tw.rooms.some(function (r) {
+  return r.low && Walk.standable(tw, (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
+}));
+
+console.log('--- what holds the screens up (2026-11-09) ---');
+/* Astra, of the overhead screen: "screen floating in mid air, there's
+ * nothing connecting this monitor to the wall". Every arm of every
+ * screen's mount, followed from the housing toward its end, meets the
+ * room's own wall or deckhead there (a ray along it hits a face of the
+ * room within 3 cm of its end) and meets no glass first. */
+var floating = [], noArms = [], mountMiss = [];
+ids.forEach(function (id) {
+  var d = R.shipInterior(ship(id)), mts = d.meshes.mounts || [];
+  ['overhead', 'rear-left', 'rear-right'].forEach(function (mid) {
+    var mt = mts.filter(function (q) { return q.id === mid; })[0];
+    if (!mt) { mountMiss.push(id + ' ' + mid); return; }
+    if (mid === 'overhead' ? mt.arms.length < 2 : mt.arms.length < 1) noArms.push(id + ' ' + mid + ' ' + mt.arms.length);
+    mt.arms.forEach(function (a) {
+      var dir = [a.to[0] - a.from[0], a.to[1] - a.from[1], a.to[2] - a.from[2]];
+      var L = Math.sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+      dir = dir.map(function (v) { return v / L; });
+      var hit = Infinity, glass = Infinity, m = d.meshes.room, pm = d.meshes.portals;
+      for (var i = 0; i < m.f.length; i++) hit = Math.min(hit, rayTri(a.from, dir, m.v[m.f[i][0]], m.v[m.f[i][1]], m.v[m.f[i][2]]));
+      for (i = 0; i < pm.f.length; i++) glass = Math.min(glass, rayTri(a.from, dir, pm.v[pm.f[i][0]], pm.v[pm.f[i][1]], pm.v[pm.f[i][2]]));
+      if (!(Math.abs(hit - L) < 0.03) || glass < hit) floating.push(id + ' ' + mid + ' ' + a.surface + ' arm ' + L.toFixed(2) + ' m, room at ' + (isFinite(hit) ? hit.toFixed(2) : 'none') + (glass < hit ? ', glass first' : ''));
+    });
+  });
+});
+check('every hull: the overhead and both rear screens have mounts', !mountMiss.length, mountMiss.join(', '));
+check('the overhead screen hangs on two arms, each rear screen on at least one', !noArms.length, noArms.join(', '));
+check('and every arm reaches solid wall or deckhead, never glass', !floating.length, floating.slice(0, 6).join('; '));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
