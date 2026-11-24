@@ -1094,7 +1094,7 @@
   var Save = {
     snapshot: snapshot, store: store, load: load, clear: clear, restore: restore,
     loadPrefs: loadPrefs, savePrefs: savePrefs,
-    SLOT_COUNT: SLOT_COUNT,
+    SLOT_COUNT: SLOT_COUNT, VERSION: VERSION,
     DEPRECATED: DEPRECATED, slots: slots, readSlot: readSlot,
     writeSlot: writeSlot, clearSlot: clearSlot, autoLabel: autoLabel, describe: describe,
     recordText: recordText, parseRecord: parseRecord, writeRecord: writeRecord

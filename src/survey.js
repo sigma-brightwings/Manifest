@@ -899,6 +899,111 @@
     return C && C.magLevel ? C.magLevel(ship) : 0;
   }
 
+  /* ---- THE WEATHER SOUNDER (2026-11-22, met data slice 2) ----------------
+   * Astra wants the climate "saleable to the planners of prospective
+   * stations", gathered by "a sounder plus buoys". The sounder records the
+   * ground track like the other instruments, with one difference that is
+   * the whole point of it: A CLIMATE IS A YEAR. Each pass is filed under
+   * the season it was flown in (Weather.seasonOf: the year in four, from
+   * the solstice), in a coverage of its own per season, so a record of a
+   * world says both how much of it you have seen and how much of its year.
+   * metSpan is the second number - the four seasons' coverage averaged -
+   * and it is what a planner pays for (slice 4): a single summer's
+   * overflight of a world says nothing about where its rain is in winter.
+   *
+   * Only where there is weather to read: a world with air and a climate
+   * (Weather.climateOn). The grade (Combat.sounderLevel) sets the strip
+   * and the reach: MET_SWATH times the survey scanner's swath, and grade 3
+   * reads from MET_RANGE radii out, twice a scanner's. */
+  var MET_SWATH = [0, 0.7, 1.0, 1.5], MET_RANGE = [0, 3.0, 3.0, 6.0];
+  var MET_FIELDS = ['cellsW0', 'cellsW1', 'cellsW2', 'cellsW3'];
+  function sounderLevel(ship) {
+    var C = global.Combat;
+    return C && C.sounderLevel ? C.sounderLevel(ship) : 0;
+  }
+  function metOn(body) {
+    var W = global.Weather;
+    return !!(W && W.climateOn && W.climateOn(body));
+  }
+  /* What a record spans of the year, 0..1: each season's coverage, averaged.
+   * A world mapped whole in one season is 0.25; mapped whole in all four, 1. */
+  function metSpan(rec) {
+    if (!rec) return 0;
+    return ((rec.covW0 || 0) + (rec.covW1 || 0) + (rec.covW2 || 0) + (rec.covW3 || 0)) / 4;
+  }
+  /* THE CLIMATE OF A WORLD, cell by cell, in one season: Weather.climateAtFixed
+   * at each cell's centre with the sun at that season's middle (+tilt, 0,
+   * -tilt, 0). `wet` (Float32, the cloud multiplier, 1 = the world's mean)
+   * and `stormy` (0..1). Built once per world and season, on first ask:
+   * the scanner's CLIMATE layer only asks for the seasons you have flown. */
+  var MET_CACHE = new WeakMap();
+  function climateMap(body, sys, season) {
+    var W = global.Weather;
+    if (!body || !W || !W.climateAtFixed || !metOn(body) || !(season >= 0 && season < 4)) return null;
+    var hit = MET_CACHE.get(body);
+    if (!hit || hit.sys !== sys) { hit = { sys: sys, s: [] }; MET_CACHE.set(body, hit); }
+    if (hit.s[season]) return hit.s[season];
+    var fr = spinFrame(body, 0), sub = (W.obliquity ? W.obliquity(body, sys) : 0) * W.SEASON_SUN[season];
+    var wet = new Float32Array(NCELL), stormy = new Float32Array(NCELL);
+    for (var i = 0; i < NCELL; i++) {
+      var c = W.climateAtFixed(body, cellBodyFixed(fr, i), sub);
+      wet[i] = c.wet; stormy[i] = c.stormy || 0;
+    }
+    hit.s[season] = { wet: wet, stormy: stormy, sub: sub };
+    return hit.s[season];
+  }
+  /* THE SKY NOW (2026-11-22, the scanner's WEATHER layer). Astra: "weather
+   * data should be shown in the planetary scan view" - live, and a
+   * forecast. Not a record: the sounder reads the sky as it is, over the
+   * whole disc it can see from orbit, so any grade shows all of it; what
+   * the grade buys is how far ahead it will say (SKY_AHEAD hours: the
+   * forecast is Weather.skyMap at a later t, exact, so the limit is the
+   * instrument's, not the arithmetic's). On a coarser grid than the
+   * survey's (SKY_STEP cells to a side, 2 degrees): 16,200 samples, not
+   * 64,800, and the field it draws does not vary finer than that. Kept per
+   * world and per game minute, so the picture does not rebuild every frame. */
+  var SKY_STEP = 2, SKY_LAT = LAT_BINS / SKY_STEP, SKY_LON = LON_BINS / SKY_STEP;
+  var SKY_AHEAD = [0, 3, 6, 12];          // hours of forecast by sounder grade
+  var SKY_DIRS = new WeakMap(), SKY_NOW = new WeakMap();
+  function skyDirs(body) {
+    var hit = SKY_DIRS.get(body);
+    if (hit) return hit;
+    var fr = spinFrame(body, 0), out = [];
+    for (var la = 0; la < SKY_LAT; la++) {
+      var lat = -Math.PI / 2 + (la + 0.5) * Math.PI / SKY_LAT, cl = Math.cos(lat), sl = Math.sin(lat);
+      for (var lo = 0; lo < SKY_LON; lo++) {
+        var ln = (lo + 0.5) * 2 * Math.PI / SKY_LON, a = cl * Math.cos(ln), b = cl * Math.sin(ln);
+        out.push({ x: a * fr.e1.x + b * fr.e2.x + sl * fr.n.x,
+                   y: a * fr.e1.y + b * fr.e2.y + sl * fr.n.y,
+                   z: a * fr.e1.z + b * fr.e2.z + sl * fr.n.z });
+      }
+    }
+    SKY_DIRS.set(body, out);
+    return out;
+  }
+  function skyNow(body, sys, t) {
+    var W = global.Weather;
+    if (!body || !W || !W.skyMap || !metOn(body)) return null;
+    var tq = Math.floor(t / 60) * 60, hit = SKY_NOW.get(body);
+    if (hit && hit.t === tq && hit.sys === sys) return hit.map;
+    var map = W.skyMap(body, sys, tq, skyDirs(body));
+    SKY_NOW.set(body, { t: tq, sys: sys, map: map });
+    return map;
+  }
+  /* The coarse cell a survey cell falls in. */
+  function skyCell(ci) {
+    var la = (ci / LON_BINS) | 0, lo = ci - la * LON_BINS;
+    return ((la / SKY_STEP) | 0) * SKY_LON + ((lo / SKY_STEP) | 0);
+  }
+  function skyAhead(ship) { return SKY_AHEAD[Math.max(0, Math.min(3, sounderLevel(ship)))] || 0; }
+
+  /* Which seasons a record has any of, as a list of indices. */
+  function metSeasons(rec, floor) {
+    var out = [];
+    for (var s = 0; s < 4; s++) if ((rec && rec['covW' + s] || 0) > (floor || 0.01)) out.push(s);
+    return out;
+  }
+
   /* The instrument's grade. 0: none. 1: survey scanner (ores, ice,
    * hydrogen). 2: gamma spectrometer (+ fissiles). 3: deep survey array
    * (+ rare metals, and tonnes). */
@@ -967,20 +1072,26 @@
     } else if (G._surveyHush && !G.ship.silent) {
       G._surveyHush = false;
     }
-    if ((!lvl && !hasMag) || !sys || !G.ship || G.ship.docked || G.ship.landed) { G._surveyPrev = null; return msgs; }
+    var met = sounderLevel(G.ship);
+    if ((!lvl && !hasMag && !met) || !sys || !G.ship || G.ship.docked || G.ship.landed) { G._surveyPrev = null; return msgs; }
     var Sim = global.Sim, V = global.V;
     if (!Sim || !V) return msgs;
     var ship = G.ship;
     /* The world you are in orbit about: the nearest planet or moon within
-     * RANGE_R of its own radius. */
+     * RANGE_R of its own radius - or a limb sounder's MET_RANGE, which
+     * reads further out (and then only the sounder reads, below). */
+    var reach = Math.max(RANGE_R, MET_RANGE[met] || 0);
     var best = null, bd = Infinity;
     for (var i = 0; i < sys.bodies.length; i++) {
       var b = sys.bodies[i];
       if (b.kind !== 'planet' && b.kind !== 'moon') continue;
       var bp = Sim.bodyPosition(b, sys, t);
       var d = V.dist(bp, ship.pos);
-      if (d < b.radius * RANGE_R && d / b.radius < bd) { bd = d / b.radius; best = { b: b, pos: bp }; }
+      if (d < b.radius * reach && d / b.radius < bd) { bd = d / b.radius; best = { b: b, pos: bp }; }
     }
+    /* Past a scanner's reach only the sounder reads. */
+    if (best && bd >= RANGE_R) { lvl = 0; hasMag = 0; }
+    if (best && !lvl && !hasMag && !(met && metOn(best.b))) best = null;
     G._surveyNow = null;
     if (best) {
       var body = best.b, rec = recordFor(G, sys, keyOf(G, body.id), body.name, 'world');
@@ -996,6 +1107,9 @@
       var cellsM = hasMag ? cellsOf(rec, 'cellsM') : null, gainedM = 0;
       var cellsF = lvl >= 2 ? cellsOf(rec, 'cellsF') : null, gainedF = 0;
       var cells2 = lvl >= 3 ? cellsOf(rec, 'cells2') : null, gained2 = 0;
+      /* The sounder: this season's own coverage, and the union of all. */
+      var season = met && metOn(body) && global.Weather && global.Weather.seasonOf ? global.Weather.seasonOf(body, sys, t) : -1;
+      var cellsW = season >= 0 ? cellsOf(rec, 'cellsW') : null, cellsWs = season >= 0 ? cellsOf(rec, MET_FIELDS[season]) : null, gainedW = 0;
       var bs = Sim.bodyState(body, sys, t);
       var rel = V.sub(ship.pos, bs.pos), vrel = V.sub(ship.vel, bs.vel);
       var r = len(rel), h = cross(rel, vrel), hl = len(h);
@@ -1007,10 +1121,12 @@
       if (cellsM) gainedM += markAt(cellsM, fr, dir, t, period, w);
       if (cellsF) gainedF += markAt(cellsF, fr, dir, t, period, w);
       if (cells2) gained2 += markAt(cells2, fr, dir, t, period, w);
+      var wW = cellsW ? Math.max(0.025, Math.min(0.9, swathAt(body.radius, r, 0) * MET_SWATH[met])) : 0;
+      if (cellsW) { gainedW += markAt(cellsWs, fr, dir, t, period, wW); markAt(cellsW, fr, dir, t, period, wW); }
       /* THE ARC SWEPT THIS FRAME, walked back from here. */
       if (hl > 1e-12 && dt > 0) {
         var omega = hl / (r * r), sweep = omega * dt;
-        var k = scale(h, 1 / hl), stepA = w * 0.8;
+        var k = scale(h, 1 / hl), stepA = (cellsW ? Math.min(w, wW) : w) * 0.8;
         var n = Math.min(4000, Math.ceil(sweep / stepA));
         for (var s2 = 1; s2 <= n; s2++) {
           var back = Math.min(sweep, s2 * stepA);
@@ -1019,7 +1135,24 @@
           if (cellsM) gainedM += markAt(cellsM, fr, dBack, tBack, period, w);
           if (cellsF) gainedF += markAt(cellsF, fr, dBack, tBack, period, w);
           if (cells2) gained2 += markAt(cells2, fr, dBack, tBack, period, w);
+          if (cellsW) { gainedW += markAt(cellsWs, fr, dBack, tBack, period, wW); markAt(cellsW, fr, dBack, tBack, period, wW); }
         }
+      }
+      if (gainedW) {
+        var key0 = 'covW' + season, bW = rec[key0] || 0;
+        rec[MET_FIELDS[season]] = packCells(cellsWs);
+        rec[key0] = coverageOf(cellsWs);
+        rec.cellsW = packCells(cellsW);
+        rec.covW = coverageOf(cellsW);
+        rec.tW = t;
+        rec.gradeW = Math.max(rec.gradeW || 0, met);
+        var sname = (global.Weather.SEASON_NAMES || [])[season] || 'season ' + (season + 1);
+        [0.25, 0.5, 0.75, 0.95].forEach(function (m3) {
+          if (bW < m3 && rec[key0] >= m3) {
+            msgs.push('WEATHER  ' + body.name + ' - ' + sname + ' ' + Math.round(m3 * 100) + '% recorded, ' +
+                      metSeasons(rec, 0.25).length + ' of 4 seasons');
+          }
+        });
       }
       if (gainedM) {
         rec.cellsM = packCells(cellsM);
@@ -1577,6 +1710,10 @@
     groundMap: groundMap, localGrade: localGrade, groundAt: groundAt, cellRead: cellRead,
     cellOfLatLon: cellOfLatLon, cellOfWorld: cellOfWorld, NCELL: NCELL,
     magMap: magMap, fieldAt: fieldAt, magRead: magRead, fieldLines: fieldLines, magLevel: magLevel,
+    sounderLevel: sounderLevel, metOn: metOn, metSpan: metSpan, metSeasons: metSeasons, climateMap: climateMap,
+    MET_FIELDS: MET_FIELDS, MET_SWATH: MET_SWATH, MET_RANGE: MET_RANGE,
+    skyNow: skyNow, skyDirs: skyDirs, skyCell: skyCell, skyAhead: skyAhead,
+    SKY_AHEAD: SKY_AHEAD, SKY_STEP: SKY_STEP, SKY_LAT: SKY_LAT, SKY_LON: SKY_LON,
     magContacts: magContacts, describeMag: describeMag, surfaceMap: surfaceMap, NT_PER: NT_PER, MAG_FLOOR_NT: MAG_FLOOR_NT,
     sourceField: sourceField, sweepContacts: sweepContacts, runSweep: runSweep, foundPort: foundPort,
     guildCredit: guildCredit, GUILD_PER: GUILD_PER, GUILD_MAX_PER_SALE: GUILD_MAX_PER_SALE,

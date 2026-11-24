@@ -1044,7 +1044,7 @@
     var f = function (v) { return (+v).toFixed(5); };
     var v3 = function (c) { return 'vec3(' + f(c[0]) + ', ' + f(c[1]) + ', ' + f(c[2]) + ')'; };
     var head = 'uniform vec4 uBio;';     // x: mix, y: moisture bias, z: warmth, w: marsh
-    if (!B) return [head, 'vec3 biomeColour(vec3 sp, vec3 n, float elev, float ndl, float gdx) { return uColor; }'].join('\n');
+    if (!B) return [head, 'vec3 biomeColour(vec3 sp, vec3 n, float elev, float ndl, float gdx, float cw) { return uColor; }'].join('\n');
     var cells = [];
     for (var i = 0; i < 4; i++) for (var j = 0; j < 3; j++) cells.push(v3(B.grid[i][j]));
     return [
@@ -1062,7 +1062,9 @@
       /* `sp` is the terrain block's body-fixed lookup (n * 2.6 + uSeed);
        * `gdx` the ground detail's brightness term, so biome edges are
        * ragged at ground scale too (zero from orbit). */
-      'vec3 biomeColour(vec3 sp, vec3 n, float elev, float ndl, float gdx) {',
+      /* `cw` (2026-11-22): the climate's year-round wetness here, or -1
+       * on a world with no climate (the noise alone, as before). */
+      'vec3 biomeColour(vec3 sp, vec3 n, float elev, float ndl, float gdx, float cw) {',
       '  float lat = abs(dot(n, uSpinAxis));',
       '  float h = elev - uOcean;',
       '  float hN = max(0.0, elev - ' + f(B.mountLo) + ') / ' + f(B.mountSpan) + ';',
@@ -1072,7 +1074,11 @@
       '  vec3 mp = (sp - uSeed) * ' + f(B.moistScale) + ' + uSeed + ' + f(B.moistOffset) + ';',
       '  float mn = clamp(0.5 + (fbm(mp) - 0.47) * 3.2, 0.0, 1.0);',
       '  float coastW = 1.0 - smoothstep(0.0, ' + f(B.coast) + ', h);',
-      '  float m = clamp(' + f(B.coastWet) + ' * coastW + ' + f(B.noiseWet) + ' * (mn - 0.5) + 0.40 + uBio.y + gdx * 0.25, 0.0, 1.0);',
+      '  float cm = cw >= 0.0 ? ' + f(B.climMix) + ' : 0.0;',
+      '  float mC = clamp((cw - 1.0) * ' + f(B.climGain) + ', -' + f(B.climCap) + ', ' + f(B.climCap) + ');',
+      '  float coastK = cw >= 0.0 ? clamp(cw, ' + f(B.coastClim) + ', 1.0) : 1.0;',
+      '  float m = clamp(' + f(B.coastWet) + ' * coastW * coastK + ' + f(B.noiseWet) + ' * ((1.0 - cm) * (mn - 0.5) + cm * mC) + 0.40 + uBio.y + gdx * 0.25',
+      '    - ' + f(B.hotDry) + ' * smoothstep(' + f(B.hotLo) + ', ' + f(B.hotHi) + ', t), 0.0, 1.0);',
       '  vec3 rp = (sp - uSeed) * ' + f(B.ridgeScale) + ' + uSeed + 3.7;',
       '  float rn = 0.67 * vnoise(rp) + 0.33 * vnoise((sp - uSeed) * ' + f(B.ridgeScale * 2.1) + ' + uSeed + 3.7);',
       '  float hR = hN + ' + f(B.ridgeAmp) + ' * ((1.0 - abs(2.0 * rn - 1.0)) - ' + f(B.ridgeMid) + ');',
@@ -1226,6 +1232,14 @@
     'uniform float uBandPhase;',
     'uniform float uShearPhase;',
     'uniform float uWeather;',
+    /* The wind belts' clock (2026-11-22): x the flow phase, y the way the
+     * world turns (+1 east-going). See Weather.flowLayers. */
+    'uniform vec2 uFlow;',
+    /* The cyclones (2026-11-22), from Weather.cyclones via spinOf: centre
+     * (flow frame) and radius; then twist, wetter, stormier, eye. A radius
+     * of 0 is an empty slot. Ten, which must equal Weather.K.CY_MAX. */
+    'uniform vec4 uCy[10];',
+    'uniform vec4 uCyB[10];',
     /* STORMS. The cloud field on its own is uniform — thicker or thinner,
      * but with nowhere in particular for anything to HAPPEN. A second,
      * much coarser field picks out cells, and a cell is an address: it is
@@ -1318,7 +1332,7 @@
     '}',
     'float clBand(float x, float c, float w) { float d = (x - c) / w; return exp(-d * d); }',
     'vec2 climateWet(float lat, float sub, float sea, float elev, float elevUp, float ocean, float ice, float wetSea) {',
-    '  float a = abs(lat);',
+    '  float a = abs(lat - sub * @CL_BAND_FOLLOW@);',
     '  float itcz = clBand(lat, sub * @CL_ITCZ_FOLLOW@, @CL_ITCZ_W@);',
     '  float dry = clBand(a, @CL_DRY_LAT@, @CL_DRY_W@);',
     '  float stT = clBand(a, @CL_STORM_LAT@, @CL_STORM_W@);',
@@ -1332,6 +1346,18 @@
     '  w *= 1.0 - 0.4 * ice;',
     '  w = clamp(w, @CL_MIN@, @CL_MAX@);',
     '  return vec2(w, itcz + 0.7 * stT - 0.6 * dry);',
+    '}',
+    /* THE WIND BELTS (2026-11-22): Weather.windF and Weather.vblend, line
+     * for line. Speed by latitude as a fraction of the deck's rate, east
+     * positive; and a blend of two layers that keeps the field's spread. */
+    'float windF(float lat) {',
+    '  float a = abs(lat);',
+    '  return -@WIND_TRADE@ * clBand(a, @WIND_TRADE_LAT@, @WIND_TRADE_W@)',
+    '         + @WIND_WEST@ * clBand(a, @WIND_WEST_LAT@, @WIND_WEST_W@)',
+    '         - @WIND_POLAR@ * clBand(a, @WIND_POLAR_LAT@, @WIND_POLAR_W@);',
+    '}',
+    'float vblend(float a, float b, float wa, float wb, float m) {',
+    '  return m + (wa * (a - m) + wb * (b - m)) * inversesqrt(wa * wa + wb * wb);',
     '}',
     /* Near-ground detail, in its own functions: see GD above. */
     GROUND_DETAIL_GLSL,
@@ -1635,11 +1661,33 @@
      * across has no business moving a rain belt. */
     '  float elevBase = elev;',
     '  elev += gd.z;',
+    /* THE CLIMATE'S INPUTS, ONCE (2026-11-22). Hoisted out of the cloud
+     * block so the biomes can read the climate too (Weather.biomeAt): the
+     * upwind elevation is two fbm, too dear to take twice. The biome reads
+     * the climate at equinox (`climY`, a place's biome does not change with
+     * the season); the clouds below read it with this hour's sun. */
+    '  float cLat = 0.0, cSea = 0.0, cIce = 0.0, cUp = elevBase;',
+    '  vec3 cNbf = (sp - uSeed) / 2.6;',
+    '  vec2 climY = vec2(1.0, 0.0);',
+    '  if (uClimate.x > 0.5) {',
+    '    float cSl = clamp(dot(cNbf, uSpinAxis), -1.0, 1.0);',
+    '    cLat = asin(cSl);',
+    '    cSea = uOcean > 0.001 ? 1.0 - smoothstep(uOcean - 0.035, uOcean + 0.035, elevBase) : 0.0;',
+    '    if (uIce > 0.001) {',
+    '      float edgeC = uIce * (0.85 + 0.30 * elevBase);',
+    '      cIce = smoothstep(1.0 - edgeC - 0.06, 1.0 - edgeC + 0.06, abs(cSl));',
+    '    }',
+    '    vec3 ee = cross(uSpinAxis, cNbf);',
+    '    float zs = (abs(cLat) < @CL_DRY_LAT@ || abs(cLat) > @CL_STORM_LAT@ + 0.17) ? -1.0 : 1.0;',
+    '    cUp = elevFixed(normalize(cNbf + ee * (-zs * @CL_ORO_STEP@ / max(length(ee), 1e-6))));',
+    '    climY = climateWet(cLat, 0.0, cSea, elevBase, cUp, uOcean, cIce, uClimate.z);',
+    '    climY.x /= uClimate.y;',
+    '  }',
 
     /* BIOMES: the land colour from temperature and moisture (Weather.
      * BIOME). A twilight world keeps its own colour outside its band and
      * takes the biome as the band's living colour below. */
-    '  vec3 bio = uBio.x > 0.0 ? biomeColour(sp, n, elev, ndl, gd.x) : uColor;',
+    '  vec3 bio = uBio.x > 0.0 ? biomeColour(sp, n, elev, ndl, gd.x, uClimate.x > 0.5 ? climY.x : -1.0) : uColor;',
     '  vec3 base = uBand > 0.5 ? uColor : bio;',
     '  float sea = 0.0;',
     '  if (uOcean > 0.001) {',
@@ -1726,8 +1774,43 @@
      *
      * The shear term is the third: mid-latitudes drag against the equator,
      * which is what stops the whole deck reading as one rigid shell. */
-    '    vec3 nb = spinAbout(n, uSpinAxis, -uDeckPhase);',
-    '    float clat = dot(n, uSpinAxis);',
+    /* SUPERSEDED 2026-11-22 by the wind belts: the deck no longer turns as
+     * one shell (that was the turntable). Each latitude moves at its own
+     * speed - Weather.flowLayers carries the argument - in two layers
+     * that reset in turn and crossfade, so it never winds into streaks.
+     * The comments below on the shear and the circuit are kept for why. */
+    '    vec3 nbf0 = spinAbout(n, uSpinAxis, -uSpinPhase);',
+    '    float flat0 = asin(clamp(dot(nbf0, uSpinAxis), -1.0, 1.0));',
+    '    vec3 fRef = abs(uSpinAxis.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);',
+    '    vec3 fE1 = normalize(fRef - uSpinAxis * dot(fRef, uSpinAxis));',
+    '    float tA = fract(uFlow.x + 0.5 + 0.5 * @FLOW_SPREAD@ * dot(nbf0, fE1));',
+    '    float tB = fract(tA + 0.5);',
+    '    float wA = clamp((1.0 - abs(2.0 * tA - 1.0) - 0.5) / @FLOW_FADE@ + 0.5, 0.0, 1.0);',
+    '    float wB = 1.0 - wA;',
+    '    float fRate = windF(flat0) * @FLOW_SPAN@ * uFlow.y;',
+    /* THE CYCLONES WIND THE POINT BEFORE THE WIND CARRIES IT -
+     * Weather.cycloneAt, line for line (the argument is there). */
+    '    vec3 nbT = nbf0;',
+    '    float cyWet = 1.0, cyStorm = 0.0;',
+    '    for (int ci = 0; ci < 10; ci++) {',
+    '      vec4 cyP = uCy[ci];',
+    '      if (cyP.w <= 0.0) continue;',
+    '      float cd2 = 2.0 * (1.0 - dot(nbT, cyP.xyz)), cr2 = cyP.w * cyP.w;',
+    '      if (cd2 > 9.0 * cr2) continue;',
+    '      vec4 cyQ = uCyB[ci];',
+    '      float cg = exp(-cd2 / cr2);',
+    '      vec3 cN = normalize(uSpinAxis - cyP.xyz * dot(uSpinAxis, cyP.xyz));',
+    '      vec3 cW = cross(cyP.xyz, cN);',
+    '      float phi = atan(dot(nbT, cW), dot(nbT, cN));',
+    '      float cu = max(0.05, sqrt(cd2) / cyP.w);',
+    '      float arm = 0.5 + 0.5 * cos(@CY_ARMS@ * (phi + (cyQ.x < 0.0 ? -1.0 : 1.0) * @CY_SPIRAL@ * log(cu)));',
+    '      nbT = spinAbout(nbT, cyP.xyz, -cyQ.x * cg);',
+    '      float eyeG = cyQ.w > 0.0 ? cyQ.w * exp(-cd2 / (cr2 * @CY_EYE@ * @CY_EYE@)) : 0.0;',
+    '      cyWet *= (1.0 + cyQ.y * cg * (arm - @CY_ARM_DRY@)) * (1.0 - 0.92 * eyeG);',
+    '      cyStorm += cyQ.z * cg * arm * (1.0 - eyeG);',
+    '    }',
+    '    vec3 nbA = spinAbout(nbT, uSpinAxis, -fRate * tA);',
+    '    vec3 nbB = spinAbout(nbT, uSpinAxis, -fRate * tB);',
     /* THE SHEAR HAS TO BE BOUNDED, and the first version was not.
      *
      * Differential rotation that grows without limit is physically honest
@@ -1738,9 +1821,9 @@
      * tearing and re-forming; a single noise lookup cannot, so the drag
      * between latitudes breathes instead of accumulating. Twelve degrees
      * at the equator, none at the poles, over about an hour. */
-    '    float shear = @SHEAR@ * (1.0 - abs(clat)) * sin(uShearPhase);',
-    '    nb = spinAbout(nb, uSpinAxis, shear);',
-    '    vec3 cp = nb * @CLOUD_SCALE@ + uSeed * @SEED_SCALE@;',
+    '    vec3 cpDrift = uSeed * @SEED_SCALE@',
+    '                 + vec3(cos(uWeather * @W1@), sin(uWeather * @W1@), 0.0) * @DRIFT1@',
+    '                 + vec3(0.0, cos(uWeather * @W2@), sin(uWeather * @W2@)) * @DRIFT2@;',
     /* And the weather itself. The field is moved through, which is what
      * makes a bank build and break up rather than merely come round again
      * — but it is moved around a small CIRCUIT, not along a line.
@@ -1758,10 +1841,46 @@
      * Two circuits at rates that do not divide into each other: the
      * pattern keeps changing and never repeats within anything like a
      * session, and the statistics stay exactly where they were tuned. */
-    '    cp += vec3(cos(uWeather * @W1@), sin(uWeather * @W1@), 0.0) * @DRIFT1@;',
-    '    cp += vec3(0.0, cos(uWeather * @W2@), sin(uWeather * @W2@)) * @DRIFT2@;',
-    '    vec2 clv = fbmSplit(cp);',
-    '    float cl = clv.x;',
+    '    vec3 cpA = nbA * @CLOUD_SCALE@ + cpDrift;',
+    '    vec3 cpB = nbB * @CLOUD_SCALE@ + cpDrift + vec3(@FLOW_OX@, @FLOW_OY@, @FLOW_OZ@);',
+    /* EVERY LOOKUP A LAYER NEEDS, ONE LAYER AT A TIME, IN A LOOP THAT
+     * STOPS AFTER ONE WHEN THE OTHER HAS NO WEIGHT. Written first as two
+     * `if (w > 0)` blocks per lookup, which cost exactly as much as never
+     * skipping (measured on the RX 540: 41.5 ms a frame whether layers
+     * blended on 40% of pixels or 2%) - the compiler (ANGLE into D3D)
+     * flattens a small `if` and runs both sides. A loop whose trip count
+     * depends on the pixel cannot be flattened, so most pixels really do
+     * pay for one layer. The sums below are Weather.vblend, spread out:
+     * each layer adds w * (value - mean), and the total is scaled once by
+     * 1 / sqrt(wA^2 + wB^2). */
+    '    vec3 sbf = spinAbout(uSunDir, uSpinAxis, -uSpinPhase);',
+    '    vec3 sT = sbf - nbf0 * dot(sbf, nbf0);',
+    '    bool domA = wA >= wB;',
+    '    float wD = domA ? wA : wB, wO = domA ? wB : wA;',
+    '    int nLay = wO > 0.0 ? 2 : 1;',
+    '    float sCl = 0.0, sCl2 = 0.0, sClS = 0.0, sSt = 0.0, sLow = 0.0;',
+    '    vec3 cp = domA ? cpA : cpB;',
+    '    vec3 nb = domA ? nbA : nbB;',
+    '    for (int li = 0; li < 2; li++) {',
+    '      if (li >= nLay) break;',
+    '      bool useA = (li == 0) == domA;',
+    '      float w = li == 0 ? wD : wO;',
+    '      vec3 cpL = useA ? cpA : cpB;',
+    '      float tL = useA ? tA : tB;',
+    '      vec2 v = fbmSplit(cpL);',
+    '      sCl += w * (v.x - @MEAN4@);',
+    '      sCl2 += w * (v.y - @MEAN2@);',
+    /* Two octaves sunward, plus the fine detail this point already has. */
+    '      sClS += w * (fbm2(cpL + spinAbout(sT, uSpinAxis, -fRate * tL) * (@SUN_EPS@ * @CLOUD_SCALE@)) + (v.x - v.y) - @MEAN4@);',
+    '      sSt += w * (fbm(cpL * @STORM_SCALE@) - @MEAN4@);',
+    '      sLow += w * (fbm2(cpL * @LOW_SCALE@ + vec3(@LOW_OFF@)) * 1.25 - @MEAN2@ * 1.25);',
+    '    }',
+    '    float vNorm = inversesqrt(wA * wA + wB * wB);',
+    '    float cl = @MEAN4@ + sCl * vNorm;',
+    '    vec2 clv = vec2(cl, @MEAN2@ + sCl2 * vNorm);',
+    '    float clS = @MEAN4@ + sClS * vNorm;',
+    '    float stRaw = @MEAN4@ + sSt * vNorm;',
+    '    float lowRaw = @MEAN2@ * 1.25 + sLow * vNorm;',
     /* COVERAGE-TO-THRESHOLD, AND THIS IS WHERE THE CLOUDS WENT.
      *
      * The mapping ran 0.95 down to 0.52. The field it cuts is four octaves
@@ -1799,25 +1918,28 @@
      * dry belts, storm tracks, poles, sea, slope and rain shadow - by the
      * same arithmetic as Weather.climateWet, from the same numbers. */
     '    vec2 clim = vec2(1.0, 0.0);',
-    '    float seaL = 0.0;',
+    '    float seaL = 0.0, dayFog = 0.0;',
     '    if (uClimate.x > 0.5) {',
-    '      vec3 nbf = spinAbout(n, uSpinAxis, -uSpinPhase);',
-    '      float slat = clamp(dot(nbf, uSpinAxis), -1.0, 1.0);',
-    '      float clat2 = asin(slat);',
-    '      float seaC = uOcean > 0.001 ? 1.0 - smoothstep(uOcean - 0.035, uOcean + 0.035, elevBase) : 0.0;',
-    '      float iceC = 0.0;',
-    '      if (uIce > 0.001) {',
-    '        float edgeC = uIce * (0.85 + 0.30 * elevBase);',
-    '        iceC = smoothstep(1.0 - edgeC - 0.06, 1.0 - edgeC + 0.06, abs(slat));',
-    '      }',
-    '      vec3 ee = cross(uSpinAxis, nbf);',
-    '      float zs = (abs(clat2) < @CL_DRY_LAT@ || abs(clat2) > @CL_STORM_LAT@ + 0.17) ? -1.0 : 1.0;',
-    '      vec3 upw = normalize(nbf + ee * (-zs * @CL_ORO_STEP@ / max(length(ee), 1e-6)));',
+    /* The inputs were taken once above (cLat, cSea, cIce, cUp); here only
+     * the season is added. */
     '      float sub = asin(clamp(dot(uSunDir, uSpinAxis), -1.0, 1.0));',
-    '      clim = climateWet(clat2, sub, seaC, elevBase, elevFixed(upw), uOcean, iceC, uClimate.z);',
+    '      clim = climateWet(cLat, sub, cSea, elevBase, cUp, uOcean, cIce, uClimate.z);',
     '      clim.x /= uClimate.y;',
-    '      seaL = uClimate.z > 0.5 ? seaC : 0.0;',
+    '      seaL = uClimate.z > 0.5 ? cSea : 0.0;',
+    /* THE DAY (2026-11-22): Weather.dayCycle, line for line. The hour is
+     * the angle from local noon round the axis, afternoon positive. */
+    '      vec3 sE = uSunDir - uSpinAxis * dot(uSunDir, uSpinAxis);',
+    '      vec3 nE = n - uSpinAxis * dot(n, uSpinAxis);',
+    '      float hr = atan(dot(nE, cross(uSpinAxis, sE)), dot(nE, sE)) * uFlow.y;',
+    '      float dcv = (hr - @DAY_CONV_H@) / @DAY_CONV_W@, dfg = (hr - @DAY_FOG_H@) / @DAY_FOG_W@;',
+    '      float conv = (1.0 - seaL) * exp(-dcv * dcv) * smoothstep(0.6, 1.2, clim.x);',
+    '      clim.x *= 1.0 + @DAY_CONV_WET@ * conv;',
+    '      clim.y += @DAY_CONV_STORM@ * conv;',
+    '      dayFog = seaL * exp(-dfg * dfg);',
     '    }',
+    /* And the cyclones over it: Weather.sample does the same. */
+    '    clim.x *= cyWet;',
+    '    clim.y += cyStorm;',
     '    float thresh = mix(@THRESH_HI@, @THRESH_LO@, clamp(uCloud * clim.x, 0.0, 1.0));',
     '    float mask = smoothstep(thresh, thresh + @EDGE@, cl);',
     /* NOT ON THE GROUND UNDER YOU (2026-11-02, sea platform polish). The
@@ -1850,12 +1972,13 @@
      * below, is skipped wherever the deck is solid, which is where most of
      * a cloudy world's cost would be. Measured on the RX 540: see the
      * changelog. */
-    '    vec3 sb = spinAbout(spinAbout(uSunDir, uSpinAxis, -uDeckPhase), uSpinAxis, shear);',
-    '    vec3 sT = sb - nb * dot(sb, nb);',
-    /* Two octaves sunward, plus the fine detail this point already has:
-     * measured, four full octaves here cost 3.6 ms a frame on the RX 540
-     * with the disc filling the glass (both new lookups together). */
-    '    float clS = fbm2(cp + sT * (@SUN_EPS@ * @CLOUD_SCALE@)) + (cl - clv.y);',
+    /* The sun's ground direction in the body frame; each layer is that
+     * frame turned about the axis, so its own sunward step is this one
+     * turned the same way (a rotation keeps the length, which is what
+     * the lighting below reads). */
+    /* (The sunward look itself, clS, is taken in the layer loop above:
+     * measured, four full octaves there cost 3.6 ms a frame on the RX 540
+     * with the disc filling the glass, so it is two.) */
     '    float maskS = smoothstep(thresh, thresh + @EDGE@, clS) * offG;',
     /* How deep into the cloud: a ragged edge is thin and lets the ground
      * show through; the body of it does not. */
@@ -1870,8 +1993,8 @@
      * light first. */
     '    if (mask < 0.98) {',
     '      float wetL = clamp(uCloud * clim.x * (0.35 + 0.65 * seaL), 0.0, 1.0);',
-    '      float cutL = mix(@LOW_CUT_HI@, @LOW_CUT_LO@, wetL);',
-    '      float lowF = fbm2(cp * @LOW_SCALE@ + vec3(@LOW_OFF@)) * 1.25;',
+    '      float cutL = mix(@LOW_CUT_HI@, @LOW_CUT_LO@, wetL) - @DAY_FOG_CUT@ * dayFog;',
+    '      float lowF = lowRaw;',
     '      float lowM = smoothstep(cutL, cutL + @EDGE@, lowF) * offG;',
     '      base = mix(base, mix(vec3(0.80, 0.83, 0.87), uAtmoColor, 0.25), lowM * 0.72);',
     '    }',
@@ -1900,7 +2023,7 @@
      * cells that are never strong enough to be cells. */
     '    vec3 sc = cp * @STORM_SCALE@;',
     '    float sLo = @STORM_LO@ - clim.y * @CL_STORM_SHIFT@;',
-    '    float storm = smoothstep(sLo, sLo + (@STORM_HI@ - @STORM_LO@), fbm(sc)) * mask;',
+    '    float storm = smoothstep(sLo, sLo + (@STORM_HI@ - @STORM_LO@), stRaw) * mask;',
     /* Tops catch more light and the base loses it — the same cell read
      * twice, which is what gives a bank depth instead of a flat lid. */
     '    cloudCol = mix(cloudCol, vec3(1.0), storm * 0.35);',
@@ -2053,20 +2176,27 @@
   FRAG_BODY = (function (src) {
     var W = (global.Weather && global.Weather.K) || {};
     var D = { CLOUD_SCALE: 2.4, SEED_SCALE: 1.7, THRESH_HI: 0.655,
-              THRESH_LO: 0.405, EDGE: 0.055, SHEAR: 0.21, STORM_SCALE: 2.5,
+              THRESH_LO: 0.405, EDGE: 0.055, STORM_SCALE: 2.5,
               STORM_LO: 0.55, STORM_HI: 0.70, W1: 0.9, W2: 0.3703,
               DRIFT1: 0.42, DRIFT2: 0.28,
               FLASH_BUCKET: 0.9, FLASH_DUTY: 0.52, FLASH_QUIET: 0.94,
               FLASH_JITTER: 0.85,
               /* Climate, for gl.js loaded without weather.js (the hull
                * viewer): uClimate.x is 0 there, so these never run. */
-              CL_ITCZ_A: 0.7, CL_ITCZ_W: 0.15, CL_ITCZ_FOLLOW: 0.65, CL_DRY_LAT: 0.52,
+              CL_ITCZ_A: 0.7, CL_ITCZ_W: 0.15, CL_ITCZ_FOLLOW: 0.65, CL_BAND_FOLLOW: 0.30, CL_DRY_LAT: 0.52,
               CL_DRY_W: 0.14, CL_DRY_A: 0.62, CL_STORM_LAT: 1.0, CL_STORM_W: 0.17,
               CL_STORM_A: 0.4, CL_POLAR_A: 0.45, CL_SEA_A: 0.22, CL_LAND_A: 0.28,
               CL_ORO_A: 9.0, CL_ORO_STEP: 0.05, CL_ORO_MAX: 0.45, CL_MIN: 0.12,
               CL_MAX: 2.2, CL_STORM_SHIFT: 0.06,
               THICK_SPAN: 0.09, LOW_SCALE: 1.9, LOW_OFF: 5.3, LOW_CUT_HI: 0.72,
-              LOW_CUT_LO: 0.50, SUN_EPS: 0.045, TOP_SHADE: 6.0 };
+              LOW_CUT_LO: 0.50, SUN_EPS: 0.045, TOP_SHADE: 6.0,
+              WIND_TRADE: 0.35, WIND_TRADE_LAT: 0.20, WIND_TRADE_W: 0.30,
+              WIND_WEST: 0.90, WIND_WEST_LAT: 0.85, WIND_WEST_W: 0.28,
+              WIND_POLAR: 0.25, WIND_POLAR_LAT: 1.30, WIND_POLAR_W: 0.20,
+              FLOW_SPAN: 0.70, FLOW_FADE: 0.25, FLOW_SPREAD: 0.5, FLOW_OX: 3.7, FLOW_OY: -2.1, FLOW_OZ: 5.3,
+              MEAN4: 0.470, MEAN2: 0.375, CY_EYE: 0.20, CY_ARMS: 2.0, CY_SPIRAL: 1.6, CY_ARM_DRY: 0.35,
+              DAY_CONV_H: 0.90, DAY_CONV_W: 0.55, DAY_CONV_WET: 0.45, DAY_CONV_STORM: 1.00,
+              DAY_FOG_H: -1.35, DAY_FOG_W: 0.50, DAY_FOG_CUT: 0.12 };
     return src.replace(/@([A-Z0-9_]+)@/g, function (m, key) {
       var v = (W[key] !== undefined) ? W[key] : D[key];
       if (v === undefined) throw new Error('gl.js: no weather constant ' + key);
@@ -3741,7 +3871,7 @@
                               'uBandPhase', 'uShearPhase',
                               'uStormSalt', 'uStormSaltPrev', 'uStormSlow',
                               'uStormPhase', 'uFlashGain',
-                              'uWeather', 'uCenterDepth', 'uWorldRadius',
+                              'uWeather', 'uFlow', 'uCy', 'uCyB', 'uCenterDepth', 'uWorldRadius',
                               'uNear', 'uInvLogRange', 'uBanded', 'uBand',
                               'uOcean', 'uSeaColor', 'uIce', 'uClimate',
                               'uCenterRel', 'uScreenPx', 'uFlen',
@@ -5098,6 +5228,18 @@
       gl.uniform1f(uni.uBandPhase, sp2.band);
       gl.uniform1f(uni.uShearPhase, sp2.shear);
       gl.uniform1f(uni.uWeather, sp2.weather);
+      gl.uniform2f(uni.uFlow, sp2.flow, sp2.windDir);
+      if (uni.uCy) {
+        CY_P.fill(0); CY_Q.fill(0);
+        var cys = sp2.cyclones || [];
+        for (var ci = 0; ci < cys.length && ci < 10; ci++) {
+          var cy = cys[ci];
+          CY_P[ci * 4] = cy.c.x; CY_P[ci * 4 + 1] = cy.c.y; CY_P[ci * 4 + 2] = cy.c.z; CY_P[ci * 4 + 3] = cy.r;
+          CY_Q[ci * 4] = cy.twist; CY_Q[ci * 4 + 1] = cy.wet; CY_Q[ci * 4 + 2] = cy.storm; CY_Q[ci * 4 + 3] = cy.eye;
+        }
+        gl.uniform4fv(uni.uCy, CY_P);
+        gl.uniform4fv(uni.uCyB, CY_Q);
+      }
       gl.uniform3f(uni.uStormSalt, sp2.salt[0], sp2.salt[1], sp2.salt[2]);
       gl.uniform3f(uni.uStormSaltPrev, sp2.saltPrev[0], sp2.saltPrev[1], sp2.saltPrev[2]);
       gl.uniform4f(uni.uStormSlow, sp2.slow[0], sp2.slow[1], sp2.slow[2], sp2.slow[3]);
@@ -6021,11 +6163,19 @@
    * sky, and the fast-forward that carries you across a system carries its
    * weather with it. */
   var DECK_SUPER = 2.6;              // deck turns this much faster than the ground
-  var WEATHER_PERIOD = 2400;         // seconds of sim time per unit of drift
+  var CY_P = new Float32Array(40), CY_Q = new Float32Array(40);   // the cyclone uniforms, reused
+  /* 2400 until 2026-11-22. The walk moves the whole field through the
+   * noise, and on the sphere that reads as motion: about 10 deg/h in no
+   * particular direction, as much as the westerlies and more than the
+   * trades, so it hid the wind belts (measured, tools/measure-wind.js:
+   * with it, 50N ran WEST). The belts' two layers now do most of the
+   * evolving, so the walk runs six times slower, under 2 deg/h. */
+  var WEATHER_PERIOD = 14400;        // seconds of sim time per unit of drift
   var SHEAR_RATE = 0.09;             // how fast the latitude drag breathes
   /* The two circuits the weather field travels. Rationally related, as any
    * two finite decimals are, so the pattern DOES come round again — after
-   * 2*pi*10000 units, which is 4.8 years of sim time. That is the point of
+   * 2*pi*10000 units, which is 4.8 years of sim time (28.7 since the walk
+   * slowed, 2026-11-22). That is the point of
    * choosing them this way rather than pretending otherwise: an exactly
    * periodic weather field can be wrapped exactly, which is what keeps it
    * inside single precision forever (see below). */
@@ -6105,7 +6255,18 @@
      * deck runs on a nominal 30-hour circulation of its own. */
     var deckPeriod = Math.abs(period) > 4 * 86400 ? (period < 0 ? -1 : 1) * 30 * 3600 : period;
     var deck = ((rot ? rot.phase : 0) + (TAU / deckPeriod) * t) * DECK_SUPER;
-    return {
+    /* THE WIND BELTS' CLOCK (2026-11-22; Weather.flowLayers has the
+     * argument). Winds are fractions of the deck's own rate, east being the
+     * way the world turns. A layer is carried FLOW_SPAN radians at speed 1
+     * and reset, so its cycle is that span over the rate - about three
+     * hours on a day-long world. Wrapped in double here like everything
+     * else. */
+    var Kw = (W && W.K) || {};
+    var flowT = (Kw.FLOW_SPAN || 0.70) / (TAU / Math.abs(deckPeriod));
+    var out = {
+      flow: wrap(t / flowT, 1),
+      windDir: deckPeriod < 0 ? -1 : 1,
+      windRate: TAU / deckPeriod,        // rad/s at speed 1, signed
       ax: ax,
       phase: wrap(phase, TAU),
       deck: wrap(deck, TAU),
@@ -6129,6 +6290,11 @@
        * a rumble per strike rather than one per frame. */
       slot: clock ? clock.slot : Math.floor(t / STORM_BUCKET)
     };
+    /* WHERE THE STORMS ARE (2026-11-22): worked out once here and read by
+     * both the forecast (Weather.sample) and the shader (uCy), so the two
+     * cannot disagree about a cyclone. */
+    out.cyclones = (W && W.cyclones) ? W.cyclones(body, t, out) : [];
+    return out;
   }
 
   /* ---- GROUND DETAIL, the JS half (see GD at the top) -------------------- */

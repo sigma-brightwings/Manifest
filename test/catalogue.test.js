@@ -102,6 +102,16 @@ var G2 = { ship: { fittings: [secret] }, fleet: [] };
 check('fitting one puts it in the book', !!Cat.find(G2, secret));
 var G3 = { ship: { fittings: [] }, fleet: [{ fittings: [secret] }] };
 check('a parked ship carrying one counts too', !!Cat.find(G3, secret));
+/* The game fits into a slot map, `fit`; the arrays above are the older
+ * shape. Both must count (2026-11-22: before this, only the array did). */
+var G2f = { ship: { hullId: 'talon', fit: { utility0: secret } }, fleet: [] };
+check('fitted in a slot puts it in the book', !!Cat.find(G2f, secret));
+var G3f = { ship: { hullId: 'talon', fit: {} }, fleet: [{ hullId: 'talon', fit: { utility1: secret } }] };
+check('a parked ship with one in a slot counts too', !!Cat.find(G3f, secret));
+var G5 = { ship: { hullId: 'talon', fit: { utility0: secret } }, fleet: [{ hullId: 'talon', fit: { utility2: 'metII' } }], seenItems: {} };
+Cat.noteHeld(G5);
+check('noteHeld walks the slot map', G5.seenItems[secret] === 1);
+check('noteHeld walks a parked ship\'s slot map', G5.seenItems.metII === 1);
 var G4 = { ship: { fittings: [] }, fleet: [] };
 Cat.note(G4, secret);
 check('and once seen it stays seen', !!Cat.find(G4, secret));

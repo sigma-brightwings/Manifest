@@ -5135,6 +5135,9 @@
          * a Guild hall, or the Syndicate's side of the counter. */
         if (m.torpedo) { if (!Combat.torpedoSoldAt(G, port, m)) return; }
         else if (m.grey) return;
+        /* The better seekers only where the port is developed enough to
+         * stock them (Combat.missileSoldAt, 2026-11-23). */
+        else if (Combat.missileSoldAt && !Combat.missileSoldAt(G, port, m)) return;
         var have = rackOf(m.id);
         var full = have ? have.n >= m.rack : racksNow.length >= rackCap;
         var armed = s.missileId === m.id && s.missiles > 0;
@@ -5143,6 +5146,7 @@
                   : 'no rack — ' + (racksNow.length < rackCap
                       ? (rackCap - racksNow.length) + ' free of ' + rackCap
                       : 'all ' + rackCap + ' racks in use')) +
+            (m.guide && Combat.GUIDE_WORDS ? '  ·  ' + Combat.GUIDE_WORDS[m.guide] : '') +
             (full && have ? '  ·  rack full' : '  “' + m.pitch + '”'),
             function () {
               var r = Combat.buyOutfit(G, 'missile', m.id);
@@ -7450,6 +7454,9 @@
   var SCAN_FILTERS = [null, 'ores', 'water', 'hydrogen', 'fissile', 'rare'];
   var MAG_STOPS = [[0, 16, 20, 58], [0.25, 42, 79, 168], [0.5, 47, 179, 160],
                    [0.75, 232, 216, 74], [1, 255, 122, 74]];
+  /* The CLIMATE layer's rain ramp: dry ochre, grey-green, the wet blues. */
+  var CLIM_STOPS = [[0, 196, 150, 78], [0.30, 168, 160, 104], [0.50, 104, 150, 120],
+                    [0.72, 58, 128, 176], [1, 40, 74, 196]];
   var SCAN_STYLES = ['RADAR', 'HUES', 'BANDS'];
   /* The surface under the readout (2026-11-22): off, the planet's own
    * colours, or a flat outline - land, sea, ice, lava. */
@@ -7695,10 +7702,26 @@
    * RADAR (a continuous weather-radar ramp on how rich the ground is; the
    * pictographs say what it is), HUES (one colour a commodity, as before),
    * BANDS (the radar ramp in seven steps, like a contour map). */
+  /* THE SKY FOR THE WEATHER LAYER (2026-11-22), now or `ui.ahead` hours
+   * on, held for 0.4 s of real time: a map is ~40 ms, and at high warp the
+   * game minute it is kept for goes by every frame. The forecast is as far
+   * as the sounder will say (Survey.skyAhead), never further. */
+  var scanSkyHold = null;
+  function scanSky(Sv, body, ui) {
+    var most = Sv.skyAhead ? Sv.skyAhead(G.ship) : 0;
+    ui.ahead = Math.max(0, Math.min(most, ui.ahead | 0));
+    var t = G.t + ui.ahead * 3600, now = Date.now(), H = scanSkyHold;
+    if (H && H.body === body && H.ahead === ui.ahead && now - H.real < 400 && Math.abs(t - H.t) < 3 * 3600) return H.map;
+    var map = Sv.skyNow(body, G.sys, t);
+    scanSkyHold = { body: body, ahead: ui.ahead, real: now, t: t, map: map };
+    return map;
+  }
   function scanPicture(Sv, T, ui, lvl, hasMag) {
     var rec = T.rec, body = T.body, nLon = Sv.LON_BINS, nLat = Sv.LAT_BINS;
-    var sig = [T.key, ui.layer, ui.filter, ui.style, rec ? rec.cov : 0, rec ? rec.covM : 0,
-               rec ? rec.t : 0, lvl, hasMag ? 1 : 0, ui.base | 0].join('|');
+    var sky = ui.layer === 'wx' && Sv.skyNow && Sv.sounderLevel(G.ship) > 0 ? scanSky(Sv, body, ui) : null;
+    var sig = [T.key, ui.layer, ui.filter, ui.style, rec ? rec.cov : 0, rec ? rec.covM : 0, sky ? sky.t : 0,
+               rec ? rec.t : 0, lvl, hasMag ? 1 : 0, ui.base | 0,
+               rec && Sv.metSpan ? Sv.metSpan(rec).toFixed(4) : 0, rec ? rec.gradeW || 0 : 0].join('|');
     if (scanCanvas && sig === scanSig) return scanCanvas;
     scanSig = sig;
     if (!scanCanvas) {
@@ -7710,6 +7733,7 @@
     var flip = scanFlip(body), style = ui.style | 0;
     var cells = rec ? Sv.cellsOf(rec) : null;
     var cellsM = rec ? Sv.cellsOf(rec, 'cellsM') : null;
+    var cellsW = rec && rec.cellsW ? Sv.cellsOf(rec, 'cellsW') : null;
     var gm = Sv.groundMap(body, G.sys), mm = Sv.magMap(body, G.sys);
     var baseMode = ui.base | 0, surf = baseMode && Sv.surfaceMap ? Sv.surfaceMap(body, G.sys) : null;
     var Eco = global.Economy, fcid = SCAN_FILTERS[ui.filter];
@@ -7717,7 +7741,23 @@
     Sv.CIDS.forEach(function (cid) {
       base[cid] = Eco && Eco.BY_ID && Eco.BY_ID[cid] ? Eco.BY_ID[cid].base : 1;
     });
-    var showRes = ui.layer !== 'mag', showMag = ui.layer !== 'res';
+    var showRes = ui.layer !== 'mag' && ui.layer !== 'clim' && ui.layer !== 'wx',
+        showMag = ui.layer !== 'res' && ui.layer !== 'clim' && ui.layer !== 'wx';
+    /* THE CLIMATE LAYER (2026-11-22, the weather sounder): what the record
+     * says of each cell - the rain, averaged over the seasons it was seen
+     * in, and (grade 2 and up) how readily storms breed there. A cell's
+     * strength is how much of its year you have: one season is a faint
+     * wash, all four solid, because a single summer is not a climate. */
+    var showClim = ui.layer === 'clim' && rec && Sv.MET_FIELDS;
+    var cellsWs = null, maps = null, gradeW = rec ? rec.gradeW || 0 : 0;
+    if (showClim) {
+      cellsWs = []; maps = [];
+      for (var sS = 0; sS < 4; sS++) {
+        var has = (rec['covW' + sS] || 0) > 0;
+        cellsWs.push(has ? Sv.cellsOf(rec, Sv.MET_FIELDS[sS]) : null);
+        maps.push(has ? Sv.climateMap(body, G.sys, sS) : null);
+      }
+    }
     var fmax = mm && mm.max > 0 ? mm.max : 1;
     /* RADAR and BANDS colour each commodity by how far a cell stands above
      * that commodity's TYPICAL ground on this world (the median), up to its
@@ -7747,7 +7787,7 @@
         /* THE SURFACE UNDER IT (2026-11-22), where you have flown: the
          * planet's own colours dimmed, or a flat land/sea/ice outline. The
          * readouts then go over it part-transparent, so both read. */
-        var flown = (cells && cells[ci]) || (cellsM && cellsM[ci]);
+        var flown = (cells && cells[ci]) || (cellsM && cellsM[ci]) || (cellsW && cellsW[ci]);
         var onBase = baseMode && surf && flown;
         if (onBase) {
           if (baseMode === 1) {
@@ -7755,6 +7795,53 @@
           } else {
             var oc = OUTLINE_INK[surf.cls[ci]] || OUTLINE_INK[0];
             r = oc[0]; g = oc[1]; b = oc[2];
+          }
+        }
+        if (showClim) {
+          var nS = 0, wS = 0, stS = 0;
+          for (var s3 = 0; s3 < 4; s3++) {
+            if (cellsWs[s3] && cellsWs[s3][ci] && maps[s3]) { nS++; wS += maps[s3].wet[ci]; stS += maps[s3].stormy[ci]; }
+          }
+          if (nS) {
+            /* Dry ochre through grey-green to a deep wet blue, by the cloud
+             * multiplier (1 is the world's own mean). */
+            var wv = Math.max(0, Math.min(1, (wS / nS - 0.25) / 1.55));
+            var wc = rampOf(CLIM_STOPS, wv);
+            if (gradeW >= 2) {
+              var sv = Math.max(0, Math.min(1, stS / nS));
+              wc = [wc[0] + (186 - wc[0]) * sv * 0.7, wc[1] + (92 - wc[1]) * sv * 0.7, wc[2] + (214 - wc[2]) * sv * 0.7];
+            }
+            var ka = (0.30 + 0.70 * nS / 4) * (onBase ? 0.75 : 1);
+            r = wc[0] * ka + r * (1 - ka); g = wc[1] * ka + g * (1 - ka); b = wc[2] * ka + b * (1 - ka);
+          }
+        }
+        /* THE WEATHER LAYER (2026-11-22): the sky as it is, or as forecast,
+         * over the whole world - the sounder reads the disc it can see, not
+         * a strip. Cloud white over the ground, fog and stratus a cold grey
+         * where there is no deck above them, and the rain under the storms
+         * in the radar ramp a pilot already reads. */
+        if (sky) {
+          /* Blended between the 2-degree samples, so a cloud's edge is an
+           * edge and not a staircase (the first cut showed the steps). */
+          var SS = Sv.SKY_STEP, SL = Sv.SKY_LAT, SN = Sv.SKY_LON;
+          var fy = (la + 0.5) / SS - 0.5, fx = (lo + 0.5) / SS - 0.5;
+          var y0 = Math.max(0, Math.min(SL - 1, Math.floor(fy))), y1 = Math.min(SL - 1, y0 + 1), ty = Math.max(0, Math.min(1, fy - y0));
+          var x0 = Math.floor(fx), tx = fx - x0, xa = (x0 + SN) % SN, xb = (x0 + 1 + SN) % SN;
+          var i00 = y0 * SN + xa, i01 = y0 * SN + xb, i10 = y1 * SN + xa, i11 = y1 * SN + xb;
+          var w00 = (1 - tx) * (1 - ty), w01 = tx * (1 - ty), w10 = (1 - tx) * ty, w11 = tx * ty;
+          var cv = sky.cloud[i00] * w00 + sky.cloud[i01] * w01 + sky.cloud[i10] * w10 + sky.cloud[i11] * w11;
+          var sv2 = sky.storm[i00] * w00 + sky.storm[i01] * w01 + sky.storm[i10] * w10 + sky.storm[i11] * w11;
+          var lv = (sky.low[i00] * w00 + sky.low[i01] * w01 + sky.low[i10] * w10 + sky.low[i11] * w11) * (1 - cv);
+          var aL = 0.55 * lv;
+          r = 150 * aL + r * (1 - aL); g = 168 * aL + g * (1 - aL); b = 186 * aL + b * (1 - aL);
+          var aC = 0.82 * cv;
+          r = 236 * aC + r * (1 - aC); g = 242 * aC + g * (1 - aC); b = 248 * aC + b * (1 - aC);
+          if (sv2 > 0.10) {
+            /* From the ramp's green (0.12, light rain) to its magenta (0.88):
+             * its dark teal foot is for empty ground, not for rain. */
+            var rc = rampOf(RADAR_STOPS, 0.12 + 0.76 * Math.min(1, (sv2 - 0.10) / 0.75));
+            var aS0 = Math.min(1, (sv2 - 0.10) / 0.12), aS = 0.88 * aS0 * aS0 * (3 - 2 * aS0);
+            r = rc[0] * aS + r * (1 - aS); g = rc[1] * aS + g * (1 - aS); b = rc[2] * aS + b * (1 - aS);
           }
         }
         if (showMag && cellsM && cellsM[ci] && mm) {
@@ -8469,13 +8556,15 @@
     btn(ctx, bx, by, 74, 22, 'MAGNETIC', function () { ui.layer = 'mag'; }, { hot: ui.layer === 'mag', bold: true, font: 10 }); bx += 78;
     btn(ctx, bx, by, 48, 22, 'BOTH', function () { ui.layer = 'both'; }, { hot: ui.layer === 'both', bold: true, font: 10 }); bx += 54;
     btn(ctx, bx, by, 66, 22, 'GRAVITY', function () { ui.layer = 'grav'; }, { hot: ui.layer === 'grav', bold: true, font: 10 }); bx += 70;
-    btn(ctx, bx, by, 74, 22, 'INTERIOR', function () { ui.layer = 'int'; }, { hot: ui.layer === 'int', bold: true, font: 10 });
+    btn(ctx, bx, by, 74, 22, 'INTERIOR', function () { ui.layer = 'int'; }, { hot: ui.layer === 'int', bold: true, font: 10 }); bx += 78;
+    btn(ctx, bx, by, 70, 22, 'CLIMATE', function () { ui.layer = 'clim'; }, { hot: ui.layer === 'clim', bold: true, font: 10 }); bx += 74;
+    btn(ctx, bx, by, 70, 22, 'WEATHER', function () { ui.layer = 'wx'; }, { hot: ui.layer === 'wx', bold: true, font: 10 });
   }
 
   function drawScannerScreen(ctx, w, bottom) {
     var Sv = global.Survey, ui = scanUI();
     var top = modeFrame(ctx, w, bottom, 'PLANETARY SCANNER',
-                        'R/M/B/G/I layer  ·  V surface  ·  O globe  ·  1/2/3 slice plane  ·  S style  ·  T sweep  ·  wheel or +/- zoom  ·  arrows pan  ·  D drone  ·  F1 back');
+                        'R/M/B/G/I/K/W layer  ·  [ ] forecast  ·  V surface  ·  O globe  ·  1/2/3 slice plane  ·  S style  ·  T sweep  ·  wheel or +/- zoom  ·  arrows pan  ·  D drone  ·  F1 back');
     var lvl = Sv ? Sv.level(G.ship) : 0;
     var hasMag = Sv && Sv.magLevel ? Sv.magLevel(G.ship) > 0 : false;
     /* THE GRAVITY LAYER IS A DIFFERENT PICTURE. The others are a lat/lon map
@@ -8493,13 +8582,17 @@
       var iT = scannerTarget();
       if (drawInteriorLayer(ctx, w, top, bottom, iT)) { drawScanLayerButtons(ctx, w, bottom, ui); return; }
     }
-    var T = Sv && (lvl || hasMag) ? scannerTarget() : null;
+    /* A weather sounder alone is an instrument too (met data slice 2): it
+     * opens the map, on its CLIMATE layer. */
+    var hasMet = Sv && Sv.sounderLevel ? Sv.sounderLevel(G.ship) > 0 : false;
+    if (hasMet && !lvl && !hasMag && ui.layer !== 'clim' && ui.layer !== 'wx') ui.layer = 'clim';
+    var T = Sv && (lvl || hasMag || hasMet) ? scannerTarget() : null;
     ctx.save();
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.fillStyle = '#5d8fa4';
-    if (!lvl && !hasMag) {
-      ctx.fillText('NO INSTRUMENT FITTED — a survey scanner maps the ground; a magnetometer maps the field.', 16, top + 36);
-      ctx.fillText('Yards sell both where development is 0.20 or better.', 16, top + 56);
+    if (!lvl && !hasMag && !hasMet) {
+      ctx.fillText('NO INSTRUMENT FITTED — a survey scanner maps the ground; a magnetometer maps the field; a sounder records the weather.', 16, top + 36);
+      ctx.fillText('Yards sell all three where development is 0.20 or better.', 16, top + 56);
       ctx.restore(); return;
     }
     if (!T) {
@@ -8545,27 +8638,75 @@
     ctx.font = 'bold 11px ui-monospace, monospace';
     var covS = rec ? Math.round(rec.cov * 100) : 0, covM = rec && rec.covM ? Math.round(rec.covM * 100) : 0;
     ctx.fillStyle = '#7fd6c0';
+    if (ui.layer === 'clim') {
+      /* The sounder's own line: how much of the world, and how much of its
+       * year - the second is what makes a record a climate. */
+      var met = Sv.sounderLevel ? Sv.sounderLevel(G.ship) : 0, Wx = global.Weather;
+      var seen = rec && Sv.metSeasons ? Sv.metSeasons(rec, 0.01) : [];
+      ctx.fillText(!Sv.metOn || !Sv.metOn(body) ? 'NO WEATHER TO RECORD - no air, or none that makes a climate' :
+                   (met ? ['', 'RADIOMETER', 'SOUNDER', 'LIMB SOUNDER'][met] : 'no sounder fitted') + '   ·   ' +
+                   (rec && rec.covW ? Math.round(rec.covW * 100) + '% of the world   ·   ' + seen.length + ' of 4 seasons   ·   ' +
+                    Math.round(Sv.metSpan(rec) * 100) + '% of a year on record' : 'nothing recorded') +
+                   (Wx && Wx.seasonOf && Wx.SEASON_NAMES ? '   ·   now ' + (Wx.SEASON_NAMES[Wx.seasonOf(body, G.sys, G.t)] || '-') : '') +
+                   (rec && rec.tW ? '   ·   as of ' + fmtEpoch(rec.tW) : ''),
+                   mapX, top + 44);
+      ctx.restore();
+    } else if (ui.layer === 'wx') {
+      /* The live sky: what instrument, and when the picture is for. */
+      var metX = Sv.sounderLevel ? Sv.sounderLevel(G.ship) : 0, mostX = Sv.skyAhead ? Sv.skyAhead(G.ship) : 0;
+      ctx.fillText(!Sv.metOn || !Sv.metOn(body) ? 'NO WEATHER - no air, or none that makes a climate' :
+                   !metX ? 'no sounder fitted - a sounder of any grade reads the sky live' :
+                   ['', 'RADIOMETER', 'SOUNDER', 'LIMB SOUNDER'][metX] + '   ·   ' +
+                   ((ui.ahead | 0) ? 'FORECAST +' + (ui.ahead | 0) + ' h   ·   for ' + fmtEpoch(G.t + (ui.ahead | 0) * 3600) : 'LIVE   ·   ' + fmtEpoch(G.t)) +
+                   '   ·   forecasts to ' + mostX + ' h',
+                   mapX, top + 44);
+      ctx.restore();
+    } else {
     ctx.fillText((lvl ? 'SCANNER ' + covS + '% mapped' : 'no scanner') + '   ·   ' +
                  (hasMag ? 'MAGNETOMETER ' + covM + '% mapped' : 'no magnetometer') +
                  (G._surveyNow === T.key ? '   ·   SCANNING' : '') +
                  (rec && rec.t !== null && rec.t !== undefined ? '   ·   as of ' + fmtEpoch(rec.t) : ''),
                  mapX, top + 44);
     ctx.restore();
+    }
 
     /* the controls: what to show, how to colour it, how the sweep moves */
     var bx = mapX + 310, by = top + 10, fcid = SCAN_FILTERS[ui.filter];
-    btn(ctx, bx, by, 80, 22, 'RESOURCES', function () { ui.layer = 'res'; }, { hot: ui.layer === 'res', bold: true, font: 10 }); bx += 84;
-    btn(ctx, bx, by, 74, 22, 'MAGNETIC', function () { ui.layer = 'mag'; }, { hot: ui.layer === 'mag', bold: true, font: 10 }); bx += 78;
-    btn(ctx, bx, by, 48, 22, 'BOTH', function () { ui.layer = 'both'; }, { hot: ui.layer === 'both', bold: true, font: 10 }); bx += 54;
-    btn(ctx, bx, by, 66, 22, 'GRAVITY', function () { ui.layer = 'grav'; }, { hot: ui.layer === 'grav', bold: true, font: 10 }); bx += 70;
-    btn(ctx, bx, by, 74, 22, 'INTERIOR', function () { ui.layer = 'int'; }, { hot: ui.layer === 'int', bold: true, font: 10 }); bx += 78;
-    btn(ctx, bx, by, 62, 22, ui.globe ? 'GLOBE' : 'FLAT', function () { ui.globe = !ui.globe; }, { hot: !!ui.globe, bold: true, font: 10 }); bx += 66;
-    btn(ctx, bx, by, 86, 22, 'STYLE ' + SCAN_STYLES[ui.style | 0], function () { ui.style = ((ui.style | 0) + 1) % SCAN_STYLES.length; }, { bold: true, font: 10 }); bx += 90;
-    btn(ctx, bx, by, 94, 22, 'SWEEP ' + SWEEPS[ui.sweep | 0], function () { ui.sweep = ((ui.sweep | 0) + 1) % SWEEPS.length; }, { bold: true, font: 10 }); bx += 98;
-    btn(ctx, bx, by, 58, 22, 'ZOOM ' + vw.z + 'x', function () { scanZoom(1); }, { hot: vw.z > 1, bold: true, font: 10 }); bx += 62;
-    btn(ctx, bx, by, 70, 22, ui.lines ? 'LINES on' : 'LINES off', function () { ui.lines = !ui.lines; }, { hot: ui.lines, bold: true, font: 10 }); bx += 74;
-    btn(ctx, bx, by, 104, 22, fcid ? (Sv.NAMES[fcid] || fcid).toUpperCase().substr(0, 12) : 'ALL COMMODS',
-        function () { ui.filter = (ui.filter + 1) % SCAN_FILTERS.length; }, { bold: true, font: 10 });
+    /* THE ROW FITS (2026-11-22). With WEATHER in it, the row ran under the
+     * legend panel and the commodity button sat behind it. Now STYLE and
+     * the commodity filter show only on the layers they colour (resources,
+     * both), LINES only where there is a field to draw (magnetic, both), and
+     * anything that still will not fit goes on a second row ending where
+     * the panel begins. The keys (S, C, L) work on every layer, as before. */
+    var onRes = ui.layer === 'res' || ui.layer === 'both', onMag = ui.layer === 'mag' || ui.layer === 'both';
+    var row = [
+      [80, 'RESOURCES', function () { ui.layer = 'res'; }, { hot: ui.layer === 'res' }],
+      [74, 'MAGNETIC', function () { ui.layer = 'mag'; }, { hot: ui.layer === 'mag' }],
+      [48, 'BOTH', function () { ui.layer = 'both'; }, { hot: ui.layer === 'both' }],
+      [66, 'GRAVITY', function () { ui.layer = 'grav'; }, { hot: ui.layer === 'grav' }],
+      [74, 'INTERIOR', function () { ui.layer = 'int'; }, { hot: ui.layer === 'int' }],
+      [70, 'CLIMATE', function () { ui.layer = 'clim'; }, { hot: ui.layer === 'clim' }],
+      [70, 'WEATHER', function () { ui.layer = 'wx'; }, { hot: ui.layer === 'wx' }],
+      [62, ui.globe ? 'GLOBE' : 'FLAT', function () { ui.globe = !ui.globe; }, { hot: !!ui.globe }],
+      onRes ? [86, 'STYLE ' + SCAN_STYLES[ui.style | 0], function () { ui.style = ((ui.style | 0) + 1) % SCAN_STYLES.length; }, {}] : null,
+      [94, 'SWEEP ' + SWEEPS[ui.sweep | 0], function () { ui.sweep = ((ui.sweep | 0) + 1) % SWEEPS.length; }, {}],
+      [58, 'ZOOM ' + vw.z + 'x', function () { scanZoom(1); }, { hot: vw.z > 1 }],
+      onMag ? [70, ui.lines ? 'LINES on' : 'LINES off', function () { ui.lines = !ui.lines; }, { hot: ui.lines }] : null,
+      onRes ? [104, fcid ? (Sv.NAMES[fcid] || fcid).toUpperCase().substr(0, 12) : 'ALL COMMODS',
+               function () { ui.filter = (ui.filter + 1) % SCAN_FILTERS.length; }, {}] : null
+    ].filter(Boolean);
+    var rowEnd = w - panelW - pad - 8, spill = [];
+    row.forEach(function (b) {
+      b[3].bold = true; b[3].font = 10;
+      if (bx + b[0] > rowEnd) { spill.push(b); return; }
+      btn(ctx, bx, by, b[0], 22, b[1], b[2], b[3]); bx += b[0] + 4;
+    });
+    var sx2 = rowEnd;
+    for (var sp2 = spill.length - 1; sp2 >= 0; sp2--) {
+      sx2 -= spill[sp2][0];
+      btn(ctx, sx2, by + 26, spill[sp2][0], 22, spill[sp2][1], spill[sp2][2], spill[sp2][3]);
+      sx2 -= 4;
+    }
 
     /* the map: smoothed for RADAR, hard cells otherwise. The source window
      * can straddle the seam, so it goes down in two pieces. */
@@ -8627,7 +8768,7 @@
     /* pictographs over the deposits the list names, and your drones */
     ctx.save();
     ctx.beginPath(); ctx.rect(mapX - 8, mapY - 8, mapW + 16, mapH + 16); ctx.clip();
-    if (ui.layer !== 'mag') {
+    if (ui.layer !== 'mag' && ui.layer !== 'clim' && ui.layer !== 'wx') {
       var deps0 = scanDeps(Sv, T, lvl), gsz = vw.z >= 4 ? 10 : vw.z >= 2 ? 8 : 7;
       for (var di = 0; di < deps0.length; di++) {
         var dp0 = deps0[di];
@@ -8640,7 +8781,7 @@
      * names them: warm for one nothing aboard explains, as on the gravity
      * slice. A broad province gets a wide faint ring the size of its patch
      * so it does not read as a pinpoint. */
-    if (ui.layer !== 'res' && hasMag && rec && Sv.magContacts) {
+    if (ui.layer !== 'res' && ui.layer !== 'clim' && ui.layer !== 'wx' && hasMag && rec && Sv.magContacts) {
       var mcs0 = Sv.magContacts(body, G.sys, rec, lvl);
       for (var mi = 0; mi < mcs0.length; mi++) {
         var mc0 = mcs0[mi], MX = sxLon(mc0.lon), MY = syLat(mc0.lat);
@@ -8658,9 +8799,95 @@
       }
     }
 
+    /* THE WEATHER LAYER'S MARKS (2026-11-22). The prevailing wind of each
+     * belt as arrows (trades, westerlies, polar easterlies; longer is
+     * faster), and every cyclone: ringed where it is at the hour shown,
+     * dotted back over the six hours before, and solid ahead as far as the
+     * sounder forecasts, arrowed at the end - so you can see where a storm
+     * will be before you commit to a descent under it. A spiral glyph is a
+     * middle-latitude low; a ring with a dot in it is a tropical cyclone
+     * and its eye. Directions on screen come from the map itself (sxLon a
+     * little further east), so a flipped map flips them too. */
+    if (ui.layer === 'wx' && Sv.sounderLevel(G.ship) > 0 && Sv.metOn(body) && global.Weather && global.GLWorld) {
+      var Wm = global.Weather, GLm = global.GLWorld, frS = Sv.spinFrame(body, 0);
+      var tShow = G.t + (ui.ahead | 0) * 3600, spW = GLm.spinOf(body, tShow);
+      var arrowCol = 'rgba(200,236,255,0.85)';
+      var latsW = [-72, -58, -45, -25, -10, 10, 25, 45, 58, 72];
+      for (var wl = 0; wl < latsW.length; wl++) {
+        var laW = latsW[wl] * Math.PI / 180, fW = Wm.windF(laW) * (spW.windRate >= 0 ? 1 : -1);
+        if (Math.abs(fW) < 0.05) continue;
+        var lenW = 6 + 9 * Math.min(1, Math.abs(fW));
+        for (var lw = 15; lw < 360; lw += 30) {
+          var lnW = lw * Math.PI / 180, XW = sxLon(lnW), YW = syLat(laW);
+          var dW = sxLon(lnW + (fW > 0 ? 0.03 : -0.03)) - XW;
+          if (Math.abs(dW) > mapW * 0.5 || XW < mapX || XW > mapX + mapW || YW < mapY || YW > mapY + mapH) continue;
+          var sgW = dW >= 0 ? 1 : -1;
+          (function (x, y, s, L) {
+            scanHalo(ctx, function () {
+              ctx.moveTo(x - s * L, y); ctx.lineTo(x + s * L, y);
+              ctx.moveTo(x + s * L - s * 4, y - 3); ctx.lineTo(x + s * L, y); ctx.lineTo(x + s * L - s * 4, y + 3);
+            }, arrowCol, 1.3, 0.6);
+          })(XW, YW, sgW, lenW);
+        }
+      }
+      /* The cyclones over the hours: id -> [{X, Y, h, cy}]. */
+      var tracks = {}, hBack = 6, hFwd = Sv.skyAhead(G.ship);
+      for (var hh = -hBack; hh <= hFwd; hh++) {
+        var cysH = GLm.spinOf(body, G.t + hh * 3600).cyclones || [];
+        for (var ci2 = 0; ci2 < cysH.length; ci2++) {
+          var cyH = cysH[ci2], cc2 = cyH.c;
+          var xS = cc2.x * frS.e1.x + cc2.y * frS.e1.y + cc2.z * frS.e1.z,
+              yS = cc2.x * frS.e2.x + cc2.y * frS.e2.y + cc2.z * frS.e2.z,
+              zS = cc2.x * frS.n.x + cc2.y * frS.n.y + cc2.z * frS.n.z;
+          var laC = Math.asin(Math.max(-1, Math.min(1, zS))), lnC = Math.atan2(yS, xS);
+          (tracks[cyH.id || ('?' + ci2)] = tracks[cyH.id || ('?' + ci2)] || []).push({ X: sxLon(lnC), Y: syLat(laC), h: hh, cy: cyH });
+        }
+      }
+      Object.keys(tracks).forEach(function (id) {
+        var pts = tracks[id], at = null;
+        for (var q = 1; q < pts.length; q++) {
+          var a0 = pts[q - 1], a1 = pts[q];
+          if (Math.abs(a1.X - a0.X) > mapW * 0.5) continue;     // across the seam
+          var past = a1.h <= (ui.ahead | 0);
+          ctx.save();
+          if (past) ctx.setLineDash([2, 3]);
+          scanHalo(ctx, function () { ctx.moveTo(a0.X, a0.Y); ctx.lineTo(a1.X, a1.Y); },
+                   past ? 'rgba(255,220,150,0.7)' : 'rgba(255,200,110,0.95)', past ? 1.2 : 2, 0.6);
+          ctx.restore();
+        }
+        for (q = 0; q < pts.length; q++) if (pts[q].h === (ui.ahead | 0)) at = pts[q];
+        var end = pts[pts.length - 1], pre = pts[pts.length - 2];
+        if (end && pre && end.h > (ui.ahead | 0) && Math.abs(end.X - pre.X) < mapW * 0.5) {
+          var aE = Math.atan2(end.Y - pre.Y, end.X - pre.X);
+          scanHalo(ctx, function () {
+            ctx.moveTo(end.X - 6 * Math.cos(aE - 0.5), end.Y - 6 * Math.sin(aE - 0.5)); ctx.lineTo(end.X, end.Y);
+            ctx.lineTo(end.X - 6 * Math.cos(aE + 0.5), end.Y - 6 * Math.sin(aE + 0.5));
+          }, 'rgba(255,200,110,0.95)', 2, 0.6);
+        }
+        if (!at) return;                                  // not alive at the hour shown
+        var cyA = at.cy, strong = Math.max(0.35, Math.min(1, Math.abs(cyA.twist) / 0.9 + cyA.storm));
+        var rPx = Math.max(7, Math.min(26, (cyA.r || 0.1) / (2 * Math.PI) * nLon * cw * 0.6));
+        var ink = cyA.kind === 'tropical' ? '#ff8a5c' : '#ffd36b';
+        if (cyA.kind === 'tropical') {
+          scanHalo(ctx, function () { ctx.arc(at.X, at.Y, rPx, 0, 6.2832); }, ink, 2);
+          scanHalo(ctx, function () { ctx.arc(at.X, at.Y, 2.5, 0, 6.2832); }, ink, 2);
+        } else {
+          /* A spiral, wound the way this hemisphere's lows turn. */
+          var tw = cyA.twist >= 0 ? 1 : -1;
+          scanHalo(ctx, function () {
+            for (var s = 0; s <= 24; s++) {
+              var u = s / 24, ang = tw * u * 4.4, rr = rPx * (0.15 + 0.85 * u);
+              var px = at.X + rr * Math.cos(ang), py = at.Y - rr * Math.sin(ang);
+              if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+          }, ink, 1.8, 0.7 * strong);
+        }
+      });
+    }
+
     /* magnetic field lines: only over ground the magnetometer has read, with
      * a pointer at the middle of each, pole to pole */
-    var showLines = ui.lines && ui.layer !== 'res' && hasMag && rec;
+    var showLines = ui.lines && ui.layer !== 'res' && ui.layer !== 'wx' && hasMag && rec;
     if (showLines) {
       var fl = Sv.fieldLines(body, G.sys, 14);
       var cellsM = Sv.cellsOf(rec, 'cellsM');
@@ -8903,7 +9130,10 @@
       var cellsR = rec ? Sv.cellsOf(rec) : null;
       var latDeg = show.la - 89.5;
       ctx.fillStyle = '#ffd36b';
-      ctx.fillText('X ' + show.x + '   Y ' + (latDeg >= 0 ? '+' : '') + latDeg.toFixed(1) + '°', mapX, ry);
+      /* A pin carries its X, but one set from a list or a save may not:
+       * the cell always knows it. */
+      var showX = show.x != null ? show.x : scanX(show.cell % nLon, flip, nLon);
+      ctx.fillText('X ' + showX + '   Y ' + (latDeg >= 0 ? '+' : '') + latDeg.toFixed(1) + '°', mapX, ry);
       var parts = [], gl = [];
       if (rec && Sv.magRead(rec, show.cell)) {
         parts.push('field ' + Sv.fieldAt(body, G.sys, show.cell).toFixed(2));
@@ -8912,6 +9142,41 @@
         if (an >= 50) parts.push('+' + Math.round(an) + ' nT');
       }
       else if (hasMag) parts.push('field: not read');
+      /* The sounder's reading of the cell (met data slice 2): its rain
+       * against the world's mean, and storms from grade 2 - averaged over
+       * the seasons this cell was recorded in, and saying how many. */
+      if (ui.layer === 'clim' && rec && Sv.MET_FIELDS) {
+        var nC = 0, wC = 0, sC = 0;
+        for (var sq = 0; sq < 4; sq++) {
+          if (!(rec['covW' + sq] > 0)) continue;
+          var cq = Sv.cellsOf(rec, Sv.MET_FIELDS[sq]);
+          if (!cq[show.cell]) continue;
+          var mq = Sv.climateMap(body, G.sys, sq);
+          if (mq) { nC++; wC += mq.wet[show.cell]; sC += mq.stormy[show.cell]; }
+        }
+        if (nC) {
+          var wm = wC / nC;
+          parts.push('rain ' + (wm < 0.55 ? 'arid' : wm < 0.85 ? 'dry' : wm < 1.15 ? 'average' : wm < 1.5 ? 'wet' : 'very wet') +
+                     ' (' + wm.toFixed(2) + 'x)' +
+                     ((rec.gradeW || 0) >= 2 ? '   ·   storms ' + (sC / nC < 0.15 ? 'rare' : sC / nC < 0.5 ? 'some' : 'frequent') : '') +
+                     '   ·   ' + nC + ' of 4 seasons');
+        } else parts.push('weather: not recorded');
+      }
+      /* THE SKY THERE (2026-11-22): cover, rain, fog, and the belt's wind,
+       * at the hour the map shows. */
+      if (ui.layer === 'wx' && Sv.sounderLevel(G.ship) > 0 && Sv.metOn(body)) {
+        var skyH = scanSky(Sv, body, ui);
+        if (skyH) {
+          var kH = Sv.skyCell(show.cell), cH = skyH.cloud[kH], sH = skyH.storm[kH], lH = skyH.low[kH];
+          var latH = -Math.PI / 2 + (((show.cell / nLon) | 0) + 0.5) * Math.PI / nLat;
+          var fH = global.Weather && global.Weather.windF ? global.Weather.windF(latH) : 0;
+          parts.push(((ui.ahead | 0) ? '+' + (ui.ahead | 0) + ' h: ' : 'now: ') +
+                     (cH < 0.1 ? 'clear' : cH < 0.4 ? 'broken cloud' : cH < 0.8 ? 'mostly cloudy' : 'overcast') +
+                     (sH > 0.6 ? ', violent storm' : sH > 0.35 ? ', thunderstorms' : sH > 0.10 ? ', showers' : '') +
+                     (lH > 0.5 && cH < 0.5 ? ', fog' : '') +
+                     '   ·   ' + (Math.abs(fH) < 0.05 ? 'calm belt' : (Math.abs(latH) < 0.52 ? 'trades' : Math.abs(latH) < 1.15 ? 'westerlies' : 'polar easterlies')));
+        }
+      }
       if (cellsR && cellsR[show.cell]) {
         gl = Sv.groundAt(body, G.sys, show.cell).filter(function (g) {
           return Sv.cellRead(rec, g.cid, show.cell) && g.grade >= 0.05;
@@ -9032,6 +9297,157 @@
         { hot: (ui.base | 0) > 0, bold: true, font: 10 });
     y += 8;
     ctx.font = 'bold 11px ui-monospace, monospace';
+    /* THE CLIMATE LAYER HAS ITS OWN KEY. The ore list means nothing over a
+     * rain map, and "no scanner fitted" under a sounder reads as broken. */
+    if (ui.layer === 'clim') {
+      y += 24;
+      var grC = ctx.createLinearGradient(px2 + 10, 0, px2 + panelW - 10, 0);
+      for (var sc = 0; sc <= 10; sc++) {
+        var ccl = rampOf(CLIM_STOPS, sc / 10);
+        grC.addColorStop(sc / 10, 'rgb(' + (ccl[0] | 0) + ',' + (ccl[1] | 0) + ',' + (ccl[2] | 0) + ')');
+      }
+      ctx.fillStyle = grC;
+      ctx.fillRect(px2 + 10, y - 9, panelW - 20, 10);
+      /* The world's own average sits where the ramp's 1x lands: wet 1.0
+       * maps to (1 - 0.25) / 1.55 of the way along. */
+      var meanX = px2 + 10 + (panelW - 20) * (0.75 / 1.55);
+      ctx.fillStyle = '#e8f4f8';
+      ctx.fillRect(meanX - 1, y - 12, 2, 16);
+      ctx.fillStyle = '#4f7d90';
+      ctx.fillText('arid', px2 + 10, y + 13);
+      ctx.textAlign = 'center'; ctx.fillText('average', meanX, y + 13);
+      ctx.textAlign = 'right'; ctx.fillText('very wet', px2 + panelW - 10, y + 13); ctx.textAlign = 'left';
+      y += 30;
+      ctx.fillStyle = '#9fc4d4';
+      ctx.fillText('rain over the year, against this world', px2 + 10, y);
+      y += 22;
+      var gW = rec ? rec.gradeW || 0 : 0;
+      ctx.fillStyle = 'rgb(186,92,214)';
+      ctx.fillRect(px2 + 10, y - 9, 22, 10);
+      ctx.fillStyle = gW >= 2 ? '#cfeaf4' : '#4f7d90';
+      ctx.fillText(gW >= 2 ? 'violet = storm country' : 'storms: grade 2 sounder', px2 + 40, y);
+      y += 22;
+      /* Faint cells were seen in one season, solid ones in all four. */
+      for (var sq = 1; sq <= 4; sq++) {
+        var kq = 0.30 + 0.70 * sq / 4;
+        ctx.fillStyle = 'rgba(58,128,176,' + kq.toFixed(2) + ')';
+        ctx.fillRect(px2 + 10 + (sq - 1) * 18, y - 9, 14, 10);
+      }
+      ctx.fillStyle = '#9fc4d4';
+      ctx.fillText('1 to 4 seasons seen', px2 + 86, y);
+      y += 28;
+      ctx.fillStyle = '#5d8fa4';
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      ctx.fillText('SEASONS ON RECORD', px2 + 10, y);
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      var WxL = global.Weather || {};
+      var curS = WxL.seasonOf ? WxL.seasonOf(body, G.sys, G.t) : -1;
+      var sNames = WxL.SEASON_NAMES || ['season 1', 'season 2', 'season 3', 'season 4'];
+      for (var sn = 0; sn < 4; sn++) {
+        y += 17;
+        var cv = rec ? rec['covW' + sn] || 0 : 0;
+        ctx.fillStyle = 'rgba(74,151,176,0.22)';
+        ctx.fillRect(px2 + 10, y - 8, 70, 7);
+        ctx.fillStyle = cv >= 0.95 ? '#7fd6c0' : '#4a97b0';
+        ctx.fillRect(px2 + 10, y - 8, 70 * Math.min(1, cv), 7);
+        ctx.fillStyle = cv > 0.01 ? '#cfeaf4' : '#4f7d90';
+        ctx.fillText(sNames[sn] + (sn === curS ? '  ◀ now' : ''), px2 + 88, y);
+      }
+      y += 26;
+      ctx.fillStyle = '#4f7d90';
+      ctx.font = 'italic 10px ui-monospace, monospace';
+      ctx.fillText('a season is only read while it is', px2 + 10, y);
+      ctx.fillText('happening; come back to fill the year', px2 + 10, y + 13);
+      ctx.restore();
+      return;
+    }
+    /* THE WEATHER LAYER'S KEY (2026-11-22): what the colours and marks
+     * are, the forecast's hour (◀ ▶, or [ ]), and the storms now up. */
+    if (ui.layer === 'wx') {
+      var metL = Sv.sounderLevel(G.ship), mostL = Sv.skyAhead(G.ship), ah = ui.ahead | 0;
+      y += 24;
+      ctx.fillStyle = 'rgb(236,242,248)'; ctx.fillRect(px2 + 10, y - 9, 22, 10);
+      ctx.fillStyle = '#cfeaf4'; ctx.fillText('cloud', px2 + 40, y);
+      ctx.fillStyle = 'rgb(150,168,186)'; ctx.fillRect(px2 + 130, y - 9, 22, 10);
+      ctx.fillStyle = '#cfeaf4'; ctx.fillText('fog, stratus', px2 + 160, y);
+      y += 22;
+      var grR = ctx.createLinearGradient(px2 + 10, 0, px2 + panelW - 10, 0);
+      for (var sr2 = 0; sr2 <= 10; sr2++) {
+        var cr2 = rampOf(RADAR_STOPS, 0.12 + 0.76 * sr2 / 10);
+        grR.addColorStop(sr2 / 10, 'rgb(' + (cr2[0] | 0) + ',' + (cr2[1] | 0) + ',' + (cr2[2] | 0) + ')');
+      }
+      ctx.fillStyle = grR; ctx.fillRect(px2 + 10, y - 9, panelW - 20, 10);
+      ctx.fillStyle = '#4f7d90';
+      ctx.fillText('showers', px2 + 10, y + 13);
+      ctx.textAlign = 'right'; ctx.fillText('violent storm', px2 + panelW - 10, y + 13); ctx.textAlign = 'left';
+      y += 32;
+      /* The marks, drawn as the map draws them. */
+      var gx = px2 + 21;
+      scanHalo(ctx, function () { ctx.moveTo(gx - 9, y - 4); ctx.lineTo(gx + 9, y - 4); ctx.moveTo(gx + 5, y - 7); ctx.lineTo(gx + 9, y - 4); ctx.lineTo(gx + 5, y - 1); },
+               'rgba(200,236,255,0.85)', 1.3, 0.6);
+      ctx.fillStyle = '#cfeaf4'; ctx.fillText('prevailing wind, longer is faster', px2 + 40, y);
+      y += 20;
+      scanHalo(ctx, function () {
+        for (var s = 0; s <= 24; s++) { var u = s / 24, a = u * 4.4, rr = 8 * (0.15 + 0.85 * u);
+          if (s === 0) ctx.moveTo(gx + rr * Math.cos(a), y - 4 - rr * Math.sin(a)); else ctx.lineTo(gx + rr * Math.cos(a), y - 4 - rr * Math.sin(a)); }
+      }, '#ffd36b', 1.8, 0.7);
+      ctx.fillStyle = '#cfeaf4'; ctx.fillText('low (storm-track cyclone)', px2 + 40, y);
+      y += 20;
+      scanHalo(ctx, function () { ctx.arc(gx, y - 4, 8, 0, 6.2832); }, '#ff8a5c', 2);
+      scanHalo(ctx, function () { ctx.arc(gx, y - 4, 2.5, 0, 6.2832); }, '#ff8a5c', 2);
+      ctx.fillStyle = '#cfeaf4'; ctx.fillText('tropical cyclone and its eye', px2 + 40, y);
+      y += 20;
+      ctx.save(); ctx.setLineDash([2, 3]);
+      scanHalo(ctx, function () { ctx.moveTo(gx - 10, y - 4); ctx.lineTo(gx, y - 4); }, 'rgba(255,220,150,0.7)', 1.2, 0.6);
+      ctx.restore();
+      scanHalo(ctx, function () { ctx.moveTo(gx, y - 4); ctx.lineTo(gx + 10, y - 4); }, 'rgba(255,200,110,0.95)', 2, 0.6);
+      ctx.fillStyle = '#cfeaf4'; ctx.fillText('track: last 6 h, then forecast', px2 + 40, y);
+      y += 30;
+      ctx.fillStyle = '#5d8fa4';
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      ctx.fillText('FORECAST', px2 + 10, y);
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      y += 10;
+      btn(ctx, px2 + 10, y, 52, 22, '◀ 1 h', function () { ui.ahead = Math.max(0, (ui.ahead | 0) - 1); }, { bold: true, font: 10 });
+      btn(ctx, px2 + 66, y, 60, 22, ah ? '+' + ah + ' h' : 'LIVE', function () { ui.ahead = 0; }, { hot: ah === 0, bold: true, font: 10 });
+      btn(ctx, px2 + 130, y, 52, 22, '1 h ▶', function () { ui.ahead = Math.min(mostL, (ui.ahead | 0) + 1); }, { bold: true, font: 10 });
+      y += 40;
+      /* The reach as a ruler: hours, the sounder's limit, where you are. */
+      var rx0 = px2 + 10, rw = panelW - 20, most12 = 12;
+      ctx.fillStyle = 'rgba(74,151,176,0.22)'; ctx.fillRect(rx0, y - 8, rw, 7);
+      ctx.fillStyle = '#4a97b0'; ctx.fillRect(rx0, y - 8, rw * mostL / most12, 7);
+      ctx.fillStyle = '#e8f4f8'; ctx.fillRect(rx0 + rw * ah / most12 - 1, y - 11, 2, 13);
+      ctx.fillStyle = '#4f7d90';
+      ctx.fillText('now', rx0, y + 12);
+      ctx.textAlign = 'right'; ctx.fillText('+12 h', rx0 + rw, y + 12); ctx.textAlign = 'left';
+      y += 30;
+      ctx.fillStyle = metL ? '#9fc4d4' : '#4f7d90';
+      ctx.font = 'italic 10px ui-monospace, monospace';
+      ctx.fillText(!metL ? 'fit a sounder to read the sky' :
+                   'this sounder forecasts ' + mostL + ' h; grades read 3, 6, 12', px2 + 10, y);
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      /* The storms up at the hour shown. */
+      var cysL = metL && global.GLWorld ? (global.GLWorld.spinOf(body, G.t + ah * 3600).cyclones || []) : [];
+      y += 26;
+      ctx.fillStyle = '#5d8fa4';
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      ctx.fillText('STORMS ' + (ah ? 'AT +' + ah + ' h' : 'NOW'), px2 + 10, y);
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      if (!cysL.length) { y += 17; ctx.fillStyle = '#4f7d90'; ctx.fillText(metL ? 'none' : '-', px2 + 10, y); }
+      var frL = Sv.spinFrame(body, 0);
+      cysL.slice().sort(function (a, b) { return (b.storm || 0) - (a.storm || 0); }).forEach(function (cy) {
+        if (y > bottom - 30) return;
+        y += 17;
+        var zL = cy.c.x * frL.n.x + cy.c.y * frL.n.y + cy.c.z * frL.n.z;
+        var latL = Math.asin(Math.max(-1, Math.min(1, zL))) * 180 / Math.PI;
+        var phase = cy.life < 0.33 ? 'deepening' : cy.life < 0.67 ? 'mature' : 'filling';
+        ctx.fillStyle = cy.kind === 'tropical' ? '#ff8a5c' : '#ffd36b';
+        ctx.fillText((cy.kind === 'tropical' ? 'tropical cyclone' : 'low') + '  ' + Math.abs(latL).toFixed(0) + '°' + (latL >= 0 ? 'N' : 'S') +
+                     '  ' + phase, px2 + 10, y);
+      });
+      ctx.restore();
+      return;
+    }
     Sv.CIDS.forEach(function (cid) {
       y += 17;
       scanGlyph(ctx, cid, px2 + 17, y - 4, 7, SCAN_INK[cid] || '#7dffb0');
@@ -9228,6 +9644,14 @@
     if (key === 'b') { ui.layer = 'both'; return true; }
     if (key === 'g') { ui.layer = 'grav'; return true; }
     if (key === 'i') { ui.layer = 'int'; return true; }
+    if (key === 'k') { ui.layer = 'clim'; return true; }
+    if (key === 'w') { ui.layer = 'wx'; return true; }
+    /* The forecast, an hour a press, as far as the sounder says. */
+    if (ui.layer === 'wx' && (key === '[' || key === ']')) {
+      var mostK = global.Survey && global.Survey.skyAhead ? global.Survey.skyAhead(G.ship) : 0;
+      ui.ahead = Math.max(0, Math.min(mostK, (ui.ahead | 0) + (key === ']' ? 1 : -1)));
+      return true;
+    }
     if (key === 'v') { ui.base = ((ui.base | 0) + 1) % SURFACE_MODES.length; return true; }
     if (key === 'o') { ui.globe = !ui.globe; return true; }
     /* The three principal cuts, while a slice is the layer showing. */

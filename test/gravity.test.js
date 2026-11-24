@@ -277,7 +277,17 @@ for (var q = 1; q < 4; q++) {
 check('a better rung costs more and asks for more', upOk);
 check('every rung has a resolution', ids.every(function (id, k) { return !!Gr.RES[k + 1]; }));
 
-function shipWith(list) { return { fittings: list }; }
+/* Fitted the way the game fits them: into the hull's slot map (`fit`).
+ * These checks used to build `{ fittings: [...] }`, a shape no ship in the
+ * game has, and so passed while a fitted gravimeter read nothing in play
+ * (fixed 2026-11-22). */
+function shipWith(list) {
+  var fit = {};
+  list.forEach(function (id, k) { fit['utility' + k] = id; });
+  return { hullId: 'talon', fit: fit };
+}
+check('the old fittings-array shape reads nothing (it was never real)',
+      C.gravLevel({ hullId: 'talon', fittings: ['gravII'] }) === 0);
 check('gravLevel reads nothing from an empty ship', C.gravLevel(shipWith([])) === 0);
 check('gravLevel finds the fitted rung', C.gravLevel(shipWith(['gravII'])) === 2);
 check('gravLevel takes the best of several', C.gravLevel(shipWith(['gravI', 'gravIII'])) === 3);

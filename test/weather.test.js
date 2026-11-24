@@ -32,6 +32,11 @@ console.log('--- one copy of every number ---');
    * way and would have gone on passing after the reason stopped being
    * true. */
   var JS_ONLY = { FLASH_BUCKET: 1 };
+  /* The cyclones (2026-11-22) are worked out in JS (Weather.cyclones, via
+   * spinOf) and reach the shader as uniforms; only the eye is a constant
+   * there. CY_MAX is the uniform array's length, checked below. */
+  var CY_SHADER = { CY_EYE: 1, CY_ARMS: 1, CY_SPIRAL: 1, CY_ARM_DRY: 1 };
+  Object.keys(W.K).forEach(function (k) { if (/^CY_/.test(k) && !CY_SHADER[k]) JS_ONLY[k] = 1; });
   var missing = [];
   Object.keys(W.K).forEach(function (k) {
     if (JS_ONLY[k]) return;
@@ -203,7 +208,11 @@ console.log('--- flying into it ---');
                          y: st.pos.y + d.y * (body.radius + air.top * 0.18),
                          z: st.pos.z + d.z * (body.radius + air.top * 0.18) } };
     var r0 = W.aloft(probe, sys, t);
-    if (r0 && (!best || r0.cloud > best.c)) best = { d: d, c: r0.cloud };
+    /* ... and with no stratus under it (2026-11-22): this is about the
+     * DECK. Low cloud under a deck is real weather - the wind belts moved
+     * the field and put some here, over an ocean at four in the morning -
+     * and the low layer has its own checks above. */
+    if (r0 && r0.low < 0.2 && (!best || r0.cloud + r0.storm > best.c + best.s)) best = { d: d, c: r0.cloud, s: r0.storm };
   }
   check('and somewhere thick to fly into', best && best.c > 0.6,
         best ? best.c.toFixed(2) : 'none');
@@ -214,8 +223,13 @@ console.log('--- flying into it ---');
                             y: st.pos.y + best.d.y * (body.radius + alt),
                             z: st.pos.z + best.d.z * (body.radius + alt) } }, sys, t);
   }
-  var lo = air.top * W.DECK_LO, hi = air.top * W.DECK_HI;
-  var above = at(hi * 2.6), inside = at((lo + hi) / 2), under = at(lo * 0.4), ground = at(0.2);
+  /* The deck as THIS place has it (2026-11-22): a storm's base sinks and
+   * its top climbs (deckSpan), so "under it" is under this deck, not
+   * under an ordinary one - over a storm, the ordinary deck's base is
+   * inside the tower. */
+  var here0 = at(air.top * 0.18);
+  var lo = here0.deckLo, hi = here0.deckHi;
+  var above = at(hi * 1.25), inside = at((lo + hi) / 2), under = at(lo * 0.4), ground = at(0.2);
   console.log('  deck ' + lo.toFixed(0) + '-' + hi.toFixed(0) + ' km   ' +
               'above rain ' + above.rain.toFixed(2) + '  in ' + inside.inCloud.toFixed(2) +
               '  under ' + under.rain.toFixed(2) + '  ground ' + ground.rain.toFixed(2));
@@ -587,13 +601,17 @@ console.log('--- down through a storm ---');
   check('the weather goes on the glass before the instruments',
         at >= 0 && msrc.indexOf('drawCanopyWeather(ctx, cam, w, h);', at) < msrc.indexOf('Render.drawAttitudeLadder(ctx, cam, G.ship', at));
   var src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'gl.js'), 'utf8');
-  check('the tops are lit by a look sunward', /float clS = fbm2\(cp \+ sT \* \(@SUN_EPS@ \* @CLOUD_SCALE@\)\) \+ \(cl - clv\.y\);/.test(src) &&
+  /* Per wind-belt layer since 2026-11-22: each layer looks sunward along
+   * its own turned frame, and the two are blended like the field is. */
+  check('the tops are lit by a look sunward',
+        /sClS \+= w \* \(fbm2\(cpL \+ spinAbout\(sT, uSpinAxis, -fRate \* tL\) \* \(@SUN_EPS@ \* @CLOUD_SCALE@\)\) \+ \(v\.x - v\.y\) - @MEAN4@\);/.test(src) &&
+        /float clS = @MEAN4@ \+ sClS \* vNorm;/.test(src) &&
         /float topLit = clamp\(1\.0 \+ \(cl - clS\) \* @TOP_SHADE@/.test(src));
   check('the clouds cast shadows', /base \*= 1\.0 - 0\.38 \* maskS \* \(1\.0 - mask\)/.test(src));
   check('thin edges let the ground through', /mask \* \(0\.55 \+ 0\.45 \* thick\)/.test(src));
   check('the low layer is the same field the forecast reads',
-        /fbm2\(cp \* @LOW_SCALE@ \+ vec3\(@LOW_OFF@\)\) \* 1\.25/.test(src) &&
-        /fbm2\(cp\.x \* ls \+ K\.LOW_OFF, cp\.y \* ls \+ K\.LOW_OFF, cp\.z \* ls \+ K\.LOW_OFF\) \* 1\.25/.test(
+        /sLow \+= w \* \(fbm2\(cpL \* @LOW_SCALE@ \+ vec3\(@LOW_OFF@\)\) \* 1\.25 - @MEAN2@ \* 1\.25\);/.test(src) &&
+        /fbm2\(c\.x \* ls \+ lo, c\.y \* ls \+ lo, c\.z \* ls \+ lo\) \* 1\.25/.test(
           require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'weather.js'), 'utf8')));
 })();
 

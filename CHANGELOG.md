@@ -40,6 +40,208 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-11-23, a tripwire under the universe)
+
+A save keeps only what the player changed; the rest regrows from the seed on
+load. So a generator change that moves a star, a planet's orbit or a port
+strands every career that stood there, and until now nothing said so. Save
+epochs (save.js `VERSION`, now 6) are the deliberate way to break careers;
+this is the alarm for the accidental way.
+
+`test/universe-pin.test.js` (in the core group) compares the universe against
+`test/universe-pin.json`: one short hash per star in the cluster and per body
+and port in 31 systems, for seeds `kawartha` and `manifest` (3,283 things).
+New ids (a resort pad, a dig's port) are listed and allowed, because old
+careers never knew them. A moved or vanished one fails the suite unless the
+epoch was bumped, and a bump fails once more until you re-pin with
+`node tools/pin-universe.js` (or `tools\pin-from-head.ps1` to pin the last
+commit rather than the working tree). Proved it can fail
+(`tools/probe-universe-pin.js` nudges one orbit and one pad per system: 91
+caught, 0 once restored). Pinned from `34ffae5`; today's uncommitted weather,
+climate and missile work moves nothing. `Save.VERSION` is now exported.
+Saves are untouched.
+
+### Changed (2026-11-23, the title is set in Aldrich)
+
+The wordmark on the title card and the loading screen is now "MANIFEST"
+in Aldrich (Matthew Desmond, SIL OFL), all capitals, tracked 0.10 em: a
+squared, stencilled, hull-lettering face, picked by Astra from a sheet of
+seven sci-fi faces. It replaces Uncial Antiqua, whose t read as a c
+("Manifesc") at a glance. Still outlines in src/logo.js, so no font ships;
+only MARK_W and MARK changed, and the layout follows the new proportions
+(8.49:1 rather than 5.98:1) on its own. **Provisional** - Astra wants the
+title left undecided for now and may change it again. To try another face:
+`node "Claude outputs/wordmark.cjs" <font> <WORD> [tracking-em]` (needs
+opentype.js) and paste its output over MARK_W and MARK. The Aldrich file and
+its licence are in Claude outputs/fonts/. Saves are untouched.
+
+### Added (2026-11-23, three missiles that fail in different ways)
+
+Astra: "these are missile upgrades. The hawk missile is heat seeker, one of these is a semi-active radar homing missile, and one is a dumbfire missile." This puts the three missiles in the entry below into `Combat.MISSILES`. Their parts said which was which: the Starling has no seeker at all, and the Kestrel has a radome and a datalink antenna. Asked, Astra made the Osprey an active radar homer, and chose that the Kestrel's launcher must hold the lock with the target within 60° of the nose.
+
+| | price | rack | damage | guidance | sold where | what beats it |
+|---|---|---|---|---|---|---|
+| **Starling rocket** | 160 cr | 16 | 48 | none | anywhere | nothing fools it. You have to aim the ship. |
+| Hawk seeker | 420 cr | 8 | 42 | heat | anywhere | decoys, hot dumps, ECM, hard turns |
+| **Kestrel radar seeker** | 780 cr | 6 | 50 | semi-active radar | development 0.40+ | looking away (target more than 60° off the nose), changing or losing the lock, docking; ECM twice as fast |
+| **Osprey active seeker** | 1,650 cr | 4 | 60 | active radar | development 0.65+ | ECM, point defence, out-turning it |
+
+- **Each missile has a `guide`** (`ir`, `sarh`, `arh`, `none`) in combat.js `MISSILES`. Hawk and Bootleg are `ir`, so nothing about them changed.
+- **The rocket** fires with no lock and burns along the line it left on (`flyRocket`). It goes off on any ship it passes within its fuse of, locked or not, and that is assault on whoever it found. A lock doesn't steer it: at 30° off the nose it misses.
+- **The Kestrel** is guided only while `sarhLit`: the same lock, the ship flying, and the target within `SARH_CONE` (60°). If either fails it goes blind for good, with a line on screen saying why. Its seeker tracks better than the Hawk's: against a target crossing at 0.8 km/s it hit 100% to the Hawk's 37%.
+- **The Osprey** needs nothing after launch. Looking away or changing the lock doesn't matter.
+- **Decoys, isotope dumps and the law's decoys lure only heat seekers** (`spawnDecoy`). Against police that drop decoys, 5 of 12 Hawks got through and all 12 Ospreys did.
+- **The jammer** can't touch a rocket, and blinds a semi-active seeker twice as fast as the others: 0.24 a second against 0.14 for heat and 0.11 for active radar. This only matters for seekers fired at you. NPCs fire only the police heat seeker today, so it is groundwork for when they carry radar missiles.
+- **The yard** sells the better seekers only where the port is developed enough (`Combat.missileSoldAt`). A fleet carrier waives that, as it does for equipment. Each row now names its guidance and what beats it. Checked in the game at Threshold Dock: all four rows fit with their flavour lines (the Kestrel's was shortened twice to fit).
+- **Tests:** new `test/guidance.test.js` (25 checks, ground group). The one about a rocket's assault reads the source, because `crime()` only leaves a mark when a witness is in range. guns (22/22), gunnery, combat (582), start, catalogue and render (1147) still pass. New probe: `tools/probe-guidance.js`.
+
+**Saves:** unaffected. Racks hold an id, and the new ids are new keys; a seeker already in flight when a save is loaded is a heat seeker, as before.
+
+### Added (2026-11-23, icon models for the weather sounders and three new missiles)
+
+- `ref/icons/eq_metI.glb.gz`, `eq_metII.glb.gz` and `eq_metIII.glb.gz`: the weather radiometer (a small dish on an azimuth/elevation gimbal), the atmospheric sounder (a cross-track scan drum under a stack of three receiver horns) and the limb sounder array (three long telescopes, cryocoolers behind, radiator fins either side). Each has a `base_plate` foot. `src/itemmodels.js` is regenerated (120 models), and `test/guns.test.js` passes 19 of 19.
+- `ref/icons/con_starling.glb.gz`, `con_kestrel.glb.gz` and `con_osprey.glb.gz`: icons for missiles not yet in the game. Starling is an unguided rocket, Kestrel is semi-active radar (grade I, rides the launcher's lock) and Osprey is active radar (grade II, fire and forget). They wait for entries in `Combat.MISSILES`.
+
+**Saves:** unaffected (art only).
+
+### Changed (2026-11-23, the cockpit numbers script lives in tools)
+
+- `tools/cabin-params.js` (moved in from `C:\Users\Public`) prints the cockpit table for the exterior models from the live code. It now also gives each hull's room size and the actual corner points of every windscreen and quarter-light, per hull and fit. Pass an output path to write UTF-8 directly, because PowerShell 5's `>` writes UTF-16. The numbers are unchanged since 2026-11-21.
+- Every row also names the model file the hull flies (`courier-m.glb` for the Talon, and so on), read from the renderer, for Claude Design, which has the models but not the ship names. Two models are each shared by two hulls with different cockpits: `freighter-l` (Mule, Longhaul) and `tug-m` (Sump, Hawser).
+- Noticed and left for Astra: the quarter-light hinge stays at 1.22 × room size in every fit, while the windscreen's side edge moves with the fit. Fit B's pane runs about 5 cm past the hinge and fit C's stops about 4 cm short.
+
+**Saves:** unaffected (a tool only).
+
+### Added (2026-11-22, live weather and a forecast on the planetary scanner)
+
+Astra: "weather data should be shown in the planetary scan view", meaning a live weather layer and a forecast.
+
+- **A WEATHER layer** (button, or **W**). It shows the sky as it is now over the whole world. A sounder of any grade reads the disc it can see from orbit, so you don't have to fly it strip by strip; the CLIMATE layer is still the record you build up season by season. On the map:
+  - **Cloud** in white, **fog and stratus** in a cold grey where no deck sits above them, and **rain** under the storms in the radar ramp, from green showers to magenta violent storms.
+  - **The prevailing wind** as arrows in each belt: trades, westerlies, polar easterlies. Longer arrows mean faster wind. Directions on screen come from the map itself, so a flipped map flips them too.
+  - **Every cyclone:** a spiral glyph for a storm-track low, wound the way its hemisphere turns; a ring with a dot for a tropical cyclone and its eye. Each has its **track**, dotted over the last 6 hours and solid ahead as far as the forecast reaches, with an arrowhead at the end.
+  - The side panel has the key, the forecast controls, and the storms up at the hour shown (kind, latitude, and whether each is deepening, mature or filling).
+  - Pointing at the map reads out cover, rain, fog and the wind belt there.
+- **The forecast:** **◀ 1 h / 1 h ▶** in the panel, or **[** and **]**, stepping ahead an hour at a time. The weather is a function of the clock, so a forecast is exact. The sounder's grade limits how far ahead it reaches: grade I 3 hours, grade II 6, grade III 12. Without a sounder the layer says to fit one.
+- **The same sky as the canopy.** `Weather.skyMap` gives, at each place, exactly what the descent and pad weather path (`climateAt` plus `sample`) gives there; the test checks 306 places to within 3e-8. It finds the sun once per map rather than once per place, and keeps the slow climate part until the sun's latitude moves a tenth of a degree. A map is 16,200 samples on a 2° grid (`Survey.skyNow`), blended between samples when drawn: about 40 ms. It is kept per game minute and redrawn at most every 0.4 s of real time, so high warp doesn't stall the screen. The game held 56–57 fps on the flat map and 48 on the globe.
+- **Cyclones carry an id** (slot and lifetime), so a track joins one storm across the hours. Measured: median 7° an hour, at most 9.8, and no jumps.
+- **The scanner's button row fits.** With WEATHER added, the row ran under the legend panel, and the commodity button had already been partly behind it. STYLE and the commodity filter now show only on the layers they colour (RESOURCES, BOTH), and LINES only where there is a field to draw (MAGNETIC, BOTH). Anything still too long spills to a second row ending at the panel. The keys (S, C, L) still work on every layer.
+- **Worth knowing:** a storm sitting on a pole is smeared across the bottom or top row of the flat map, because the projection stretches polar cells. The CLIMATE layer does the same, and the globe view shows it true.
+- **Tests:** new `test/weather-layer.test.js` (18 checks, ground group): the map matches the porthole's path; same hour, same map, and six hours on it has moved; it is cheap enough to redraw; every survey cell falls in one sky cell, four to each; forecast reach by grade; storm ids are unique and continuous; and the screen's keys and gates. New tools: `tools/measure-skymap.js` (cost and agreement) and `tools/probe-weather-layer.js` (screenshots). The probe presses W and ] through the game's real key path, and both reach the scanner rather than the flight controls.
+- **Full suite** (2026-11-22, with the desert change below): 150 files, 149 green, 42 m 17 s. The one red is guns.test's "every item of equipment has a model" for metI/II/III, which waits on `ref/icons/eq_metI.glb`.
+
+**Saves:** unaffected. The live sky is computed, not stored. The forecast hour lives on the scanner's view, like its zoom.
+
+### Changed (2026-11-22, a fifth of the hottest land is desert)
+
+Astra: deserts should be "about 20% of the planet's hottest" land, meaning a fifth of the land in the hottest temperature band (the band whose biomes are desert, savanna and rainforest). Cooler land stays as it was.
+
+- **Before:** only 6.5% of the hot band's land was desert. Nearly all of it sits under the equatorial rain belt, so its median moisture was 0.94, and two fifths of it was at the 1.0 cap.
+- **Heat dries the ground.** Aridity depends on how much water the heat draws back out, not on rainfall alone. Hot land now loses moisture (`BIOME.hotDry` 0.60), ramped up from the hot band's edge (t = 5/6) to its top. The drying is applied before the cap, so the true rain belt, well over 1, stays rainforest. The CPU and the shader use the same expression.
+- **Measured** (new `tools/measure-deserts.js`, 76 terran and ocean worlds, 18 of them with hot land):
+
+  | hotDry | Desert | Savanna | Rainforest |
+  |---|---|---|---|
+  | 0 (before) | 6.5% | 21% | 72% |
+  | 0.40 | 12.6% | 34% | 53% |
+  | **0.60 (now)** | **20.2%** | **40%** | **40%** |
+  | 0.80 | 29.7% | 40% | 30% |
+
+  Of the new desert, 29% lies within 15° of the equator (the Horn of Africa kind) and the rest is in the dry belts. Desert is now 6.1% of all land, up from 4.9%. Moisture still correlates with the climate at 0.84 (it was 0.90).
+- **Worth knowing:** some wet equatorial coasts went from rainforest green to olive. If that reads wrong, the coast can be spared the drying.
+- **Tests:** biomes.test.js has three new checks: about a fifth of hot land is desert on the same 76 worlds (17.7% on its coarser grid); every cooler place is unchanged, with 400 compared; and the shader uses the same drying. The three new constants were added to the every-constant check. Climate, weather, winds, ground and seams still pass. `tools/map-biomes.cjs --hot` draws a world without and with the drying (`deserts-<name>.png`). Full suite with the weather layer above: 149 of 150 green, the one red the owed sounder model.
+
+**Saves:** unaffected. Biomes are computed from the seed and are not saved. A place's biome name can change from the save before (rainforest to savanna or desert in the hot band only).
+
+### Changed (2026-11-22, the land's colours follow its climate)
+
+Astra: "Yes, tie them together." The biome's moisture used to be its own noise field, so it had nothing to do with where the rain falls: rainforest could sit in a dry belt and grassland under the rain belt. Measured across 76 terran and ocean worlds, the correlation between biome moisture and the climate's wetness was −0.03.
+
+- **Moisture now follows the climate's year-round wetness:** the rain belt, the dry belts at about 30°, the storm tracks, the poles and rain shadows. Two thirds of the inland wet/dry comes from the climate (`climMix`) and a third from the old noise, so a continent still has its own wetter and drier country within a belt.
+- **The coast is only as wet as its climate:** a dry-belt shore is the Atacama or the Namib, not a mangrove (`coastClim`). Without this, coast-heavy terran worlds stayed green in the dry belts, because most of their land is coast.
+- **Measured** (tools/measure-biome-climate.js, same 76 worlds):
+
+  | Latitude | Moisture before | Moisture now | Dry land now |
+  |---|---|---|---|
+  | 0–15° | 0.75 | 0.90 | 1% |
+  | 15–25° | 0.80 | 0.60 | 16% |
+  | 25–35° | 0.82 | 0.30 | 44% |
+  | 35–50° | 0.85 | 0.74 | 3% |
+  | 50–65° | 0.80 | 0.90 | 0% |
+
+  Correlation with the climate: 0.90. "Dry land" means desert, steppe and savanna. Most of it is steppe and savanna, so from orbit the dry belts read as khaki and olive rather than sand. Full desert tan needs a hot world as well as a dry one.
+- **The climate at equinox, not this season,** so a place's biome and its name never change with the time of year.
+- Worlds with no climate (twilight bands) keep the noise alone, as before.
+- **The shader** now works out the climate's inputs once, above the ground colour, and both the biome and the clouds read them. The upwind elevation, the expensive part, is no longer taken twice.
+- **Tests:** biomes.test.js has four more checks (the land is as wet as its climate; the dry belts are the driest land; it doesn't change with the season; the shader passes the climate through), and the new constants join its every-constant-in-the-shader check.
+- **Tools:** tools/map-biomes.cjs draws a world's surface flat, the old moisture above the new.
+- **Saves:** survive. Biome names feed only the survey map's surface layer.
+
+### Changed (2026-11-22, weather that moves like weather: wind belts, cyclones and the day)
+
+Astra: "we can cheaply simulate and animate planetary weather more believably", and then all three of wind belts, cyclones and a daily cycle. Before this, the whole cloud deck turned as one shell, 2.6 times faster than the ground, and the shear between latitudes rocked back and forth instead of building. On an Earth-like world that read as a turntable.
+
+- **Wind belts.** Cloud now moves by latitude: the trades carry it ◀ west in the tropics, the westerlies carry it ▶ east at 30–65°, and polar easterlies carry it west again round the poles. The speeds are about twenty times Earth's, so motion shows without a long time warp.
+  - Measured on Mirven III with the field's slow walk held still: the 50° bands run east at about 11°/h and the tropics drift west.
+  - How it stays cheap: two copies of the cloud field, each carried by the wind for one cycle (about three hours on a day-long world) and then reset. They are half a cycle apart and crossfade, so the copy being reset is never the one you see. This is the flow-map trick from water shaders, and it means latitudes moving at different speeds never wind the field into streaks.
+  - The crossfade keeps the field's statistics, so cloud cover doesn't pulse with the cycle. Cover above a given cut matches a single field to within a point.
+  - The two copies sit at different places in the noise, so when one takes over from the other the weather there changes. A westerly feature travels about 1½ times its own size before that happens. At the first setting it travelled half its size and the clouds seemed to reshape in place rather than move.
+  - The field's old slow walk through the noise runs six times slower now. It read as about 10°/h of motion in no particular direction, which hid the belts: with it, 50°N ran west.
+- **Cyclones.** Each world with weather has up to ten storms at once (about 5 on average), as a pure function of the world and the hour.
+  - **Mid-latitude ones:** four per hemisphere. Each is born at 40–57°, carried east by the westerlies while edging poleward, and deepens then fills over about 3½ hours (40° of travel).
+  - **Tropical ones:** one per hemisphere, only on worlds with open sea and only born over water. They are small and tight, with an eye. They run west on the trades, then curve poleward.
+  - **Their shape:** the cloud is wound around the centre, turning ↺ anticlockwise from above in the north and ↻ clockwise in the south (reversed on a world that spins backward). Drawn spiral arms are wetter and the slots between them drier. Without the drawn arms, the spiral came and went as the two copies swapped, and on a cloudy ocean world the storm was just a white disc.
+  - Worked out once per frame in `spinOf` and handed to both the forecast and the shader, so the weather report and the picture agree about where a storm is.
+- **The day.** Over wet land, cloud builds through the afternoon and storms peak about 15:30, so the land is stormier from 12:00 to 18:00 and calm the rest of the day. Over water and coasts, fog settles in before dawn, peaks about 06:00–09:00 and is gone by noon. Both follow the local sun, so they sweep round the world with the terminator.
+  - The day affects the weather you fly through and the forecast, not the climate a sounder records. A climate record averages over the year.
+- **Cost on the RX 540** (cloud filling the glass, the worst case, against the last commit run the same way): 34.8 → 37.1 ms a frame, 28.8 → 27.0 fps.
+  - The first cut cost 41.6 ms. The cause was that `if (weight > 0)` blocks around each copy's lookups saved nothing: the compiler (ANGLE into Direct3D) flattens a small `if` and runs both sides. Blending on 2% of pixels cost the same as on 40%.
+  - The two copies now run in a loop whose exit depends on the pixel. A loop like that can't be flattened, so most pixels pay for one copy.
+  - Cyclones measured as free. A shorter crossfade (a quarter of the cycle) saved another 0.7 ms.
+- **Tests:** test/winds.test.js (30 checks): the belt directions and motion, the blend's statistics, the shader's loop, the cyclones' purity, count, latitudes, sea-only tropical births, winding direction, arms, and the day's storms and fog.
+  - weather.test.js: three source checks follow the new shader text. Its descent test now picks a stormy deck with no stratus under it and measures "under" against that spot's own deck, not an ordinary deck's height. The new field put stratus under the old spot, which is real weather.
+  - Tools: measure-wind.js, measure-cyclones.js, measure-day.js, probe-winds.js, probe-lapse.js and make-gif.cjs (an animated loop from probe frames), and contact-sheet.cjs.
+- **Saves:** survive. Weather is a function of the clock. A saved career sees today's weather drawn the new way.
+
+### Changed (2026-11-22, the middle latitudes have seasons)
+
+Only the tropical rain belt used to move with the sun. The dry belts, storm tracks and polar edge stayed fixed, so on a tilted world the northern and southern summers looked the same poleward of about 25°, which is where most ports sit. Astra: "yeah go ahead".
+
+- The whole pattern now walks with the sun. The rain belt follows the sun's latitude at 0.65, as before. The dry belts, storm tracks and polar edge follow at 0.30 (`CL_BAND_FOLLOW`), which is about Earth's 5–10° for its tilt.
+- Mirven III (31° tilt): the northern storm track sits at 66°N in the northern summer and 47°N in the southern summer. The northern dry belt moves between 39° and 20°. Wet changes by 0.39 on average between those two seasons at 35–70°N, where it changed by 0 before.
+- The same arithmetic runs in the shader, so the cloud you see, the forecast and the sounder's record still agree.
+- A year of sounder data is now worth more at the middle latitudes, because there is a year there to record. Two opposite seasons averaged give smoother bands than either season alone, as a real climate record does.
+- sounder.test.js: two more checks (the storm track rides poleward in its summer, by no more than the tilt allows). Climate, weather, precip and biome tests unchanged and passing.
+- Not moved: the prevailing-wind boundaries used for rain shadows (`zonalSign`) are still fixed bands.
+
+### Added (2026-11-22, the weather sounder: recording a world's climate)
+
+Met data slice 2. A climate is weather over a year, so the sounder records a world one season at a time, and only the season that is happening. You fly the same world in its northern summer and again in its southern summer to learn how its rain moves.
+
+- **Three rungs, one to a ship, in a utility slot:** Weather radiometer (3,800), Atmospheric sounder (9,600), Limb sounder array (21,000). They are read from the slot map the yard fits them into (`Combat.sounderLevel`).
+  - The radiometer and sounder reach out to 3 radii, the limb sounder to 6, past where any scanner reads ground.
+  - The swath widens with the rung (0.7, 1.0 and 1.5 times the scanner's).
+  - Storms are read from grade 2.
+- **The seasons are the sun's** (`Weather.seasonOf`): four quarters, solstice-based, quarter 0 the northern summer. A moon keeps its planet's year, not its own month. Checked on all 101 tilted worlds.
+- **The record** (`Survey.step`): each pass writes the current season's cells (`covW0..3`) and a union (`covW`), with the grade and the time. "WEATHER Mirven III - southern summer 50% recorded, 2 of 4 seasons" as it fills. `metSpan` is how much of a year is on record.
+- **The CLIMATE layer on the scanner** (K, or the CLIMATE button):
+  - Rain against the world's own mean, dry ochre to deep wet blue, averaged over the seasons recorded.
+  - Storm country tinted violet at grade 2.
+  - Faint where one season was seen, solid where all four were.
+  - The header gives coverage, seasons, how much of a year, the season now, and as-of. Pointing at a cell reads its rain (arid to very wet, with the multiplier), storms, and how many seasons.
+  - The side panel has its own key: the rain ramp with the average marked, the storm colour, the season-count swatches, and a bar per season with an arrow ◀ at the one happening now.
+  - A ship with only a sounder can open the map, and it opens on CLIMATE.
+- **Owed:** `ref/icons/eq_metI.glb`. One model covers all three rungs (`tierBase`). Until then guns.test.js fails one check naming metI, metII and metIII, a shopping list like the gravimeter's was.
+- **Saves:** survive. An old survey record has no weather fields and reads as nothing recorded. A gravimeter already fitted in an old career starts reading (see the fix below).
+- test/sounder.test.js (32 checks); tools/measure-sounder.js (cost of a season per rung: one season 50%/95% covered in 3.4/9.3 h at grade 2 from 1.4 R); tools/probe-sounder.js.
+
+### Fixed (2026-11-22, a fitted gravimeter never read anything)
+
+- `Combat.gravLevel` read `ship.fittings`, an array no ship in the game has; the yard fits into the slot map `ship.fit`. So every gravimeter ever bought read 0, and the gravity layer never opened. It reads the slots now, as `surveyLevel` always did.
+- The tests that should have caught it built ships in the same wrong shape, so they passed. gravity.test.js now fits the way the yard does, and checks that the old shape reads nothing.
+- The catalogue had the same blind spot: it counted an unlisted item as owned only if it was in a `fittings` array. It now reads the slot map too, on your ship and on parked ones (`Catalogue.owns`, `noteHeld`). Four new checks in catalogue.test.js.
+- The scanner's readout said "X undefined" for a pin set without its column; it now works the column out from the cell.
+
 ### Changed (2026-11-22, a port's pit is cut through the world's own ground)
 
 Astra, for when ground ports are player-buildable: planets need "a texture for whatever is under the surface so we aren't building new ports in a hole that shows China on the bottom". The hole already had a bottom (the rock bowl under the street section) and walls (the beds), but every world's beds were the same two greys, so a pit on an iceball was lined with the same rock as one in a desert.

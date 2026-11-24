@@ -32,7 +32,6 @@
     THRESH_HI: 0.655,        // threshold at cloud = 0 (measured; see gl.js)
     THRESH_LO: 0.405,        // ... and at cloud = 1
     EDGE: 0.055,             // softness of the cloud edge
-    SHEAR: 0.21,             // latitude drag, radians at the equator
     STORM_SCALE: 2.5,        // storm lookup, relative to the cloud's
     STORM_LO: 0.55,          // a cell starts here ...
     STORM_HI: 0.70,          // ... and is fully one here
@@ -50,6 +49,7 @@
     CL_ITCZ_A: 0.70,         // the rain belt under the sun: how much wetter
     CL_ITCZ_W: 0.15,         // ... and how wide (about 9 degrees)
     CL_ITCZ_FOLLOW: 0.65,    // how far it follows the sun's latitude
+    CL_BAND_FOLLOW: 0.30,    // and the dry belts, storm tracks and polar edge (2026-11-22)
     CL_DRY_LAT: 0.52,        // the dry belts (30 degrees): the deserts
     CL_DRY_W: 0.14,
     CL_DRY_A: 0.62,
@@ -73,7 +73,46 @@
     LOW_CUT_HI: 0.72,        // the low layer's cut, dry ...
     LOW_CUT_LO: 0.50,        // ... and where it is wet and over water
     SUN_EPS: 0.045,          // lookup units sunward, for lit tops and shaded flanks
-    TOP_SHADE: 6.0           // how hard that slope lights or shades a top
+    TOP_SHADE: 6.0,          // how hard that slope lights or shades a top
+    /* ---- the wind belts (2026-11-22) -----------------------------------
+     * See `flowLayers` below. Speeds are fractions of the deck's own
+     * rate (the world's day, or 30 h on a slow or locked world): signed,
+     * east positive. About twenty times Earth's, so it shows. */
+    WIND_TRADE: 0.35, WIND_TRADE_LAT: 0.20, WIND_TRADE_W: 0.30,   // the trades, from the east
+    WIND_WEST: 0.90, WIND_WEST_LAT: 0.85, WIND_WEST_W: 0.28,      // the westerlies, peaking at 49 degrees
+    WIND_POLAR: 0.25, WIND_POLAR_LAT: 1.30, WIND_POLAR_W: 0.20,   // polar easterlies
+    FLOW_SPAN: 0.70,         // radians a layer travels at speed 1 before it resets
+    FLOW_FADE: 0.25,         // of a cycle, how long the two layers blend
+    FLOW_SPREAD: 0.5,        // how much of a cycle the phase varies over the globe
+    FLOW_OX: 3.7, FLOW_OY: -2.1, FLOW_OZ: 5.3,                    // layer B's own place in the noise
+    MEAN4: 0.470, MEAN2: 0.375, // the field's means (4 and 2 octaves): what a blend keeps
+    /* ---- cyclones (2026-11-22) -----------------------------------------
+     * See `cyclones` below. Lives in radians of travel at speed 1, like
+     * the flow; radii in radians of arc; twists in radians at the centre. */
+    CY_MID_SLOTS: 4,         // per hemisphere
+    CY_MID_LIFE: 0.80,       // about 3.4 h on a day-long world, 40 degrees of travel
+    CY_MID_GAP: 0.40,        // ... and at least this much of a life between, per slot
+    CY_MID_R: 0.17, CY_MID_RJ: 0.10,   // radius, and how much more it may be
+    CY_MID_TWIST: 2.4,       // how hard it winds the cloud at its heart, at its peak
+    CY_MID_WET: 0.90, CY_MID_STORM: 0.60,
+    CY_TROP_LIFE: 1.60, CY_TROP_GAP: 2.0,
+    CY_TROP_R: 0.085, CY_TROP_TWIST: 4.5,
+    CY_TROP_WET: 1.40, CY_TROP_STORM: 1.20,
+    CY_EYE: 0.20,            // the eye, as a fraction of the radius
+    CY_ARMS: 2.0,            // spiral arms
+    CY_SPIRAL: 1.6,          // how tightly they wind (log-spiral pitch)
+    CY_ARM_DRY: 0.35,        // how much drier between the arms than on them
+    CY_MAX: 10,              // the shader's array
+    /* ---- the day (2026-11-22) ------------------------------------------
+     * See `dayCycle` below. Hours as angles from local noon (radians,
+     * +pi/2 is six in the evening). */
+    DAY_CONV_H: 0.90,        // afternoon storms peak about half past three
+    DAY_CONV_W: 0.55,        // ... over about two hours either side
+    DAY_CONV_WET: 0.45,      // how much cloudier they make wet land
+    DAY_CONV_STORM: 1.00,    // ... and how much stormier
+    DAY_FOG_H: -1.35,        // fog peaks just before seven in the morning
+    DAY_FOG_W: 0.50,         // ... and is gone by about ten
+    DAY_FOG_CUT: 0.12        // how far it lowers the low layer's cut over water
   };
 
   /* ---- the same noise, in the other language ---------------------------
@@ -141,22 +180,226 @@
   /* Where in the noise this bit of sky is. `n` is the OUTWARD UNIT NORMAL
    * in world coordinates — the same thing the shader solves for at each
    * pixel — and `sp` is what gl.js's spinOf returned for this body and
-   * hour. Kept as its own step because the storm lookup wants the same
-   * point at a different scale. */
-  function lookup(n, sp, seed) {
-    var nb = rotAbout(n, sp.ax, -sp.deck);
-    var clat = n.x * sp.ax.x + n.y * sp.ax.y + n.z * sp.ax.z;
-    var shear = K.SHEAR * (1 - Math.abs(clat)) * Math.sin(sp.shear);
-    nb = rotAbout(nb, sp.ax, shear);
+   * hour. Two places now, one per layer, each with its weight. */
+  /* THE WIND BELTS (2026-11-22). Astra: "cheaply simulate and animate
+   * planetary weather more believably". The deck used to turn as one shell,
+   * 2.6 times faster than the ground, with a shear between latitudes that
+   * breathed back and forth: a turntable. Real air moves by latitude - the
+   * trades blow from the east in the tropics, the westerlies from the west
+   * in the middle latitudes, easterlies again round the poles - so cloud in
+   * the tropics drifts west over the ground while cloud at 50 degrees runs
+   * east past it.
+   *
+   * Moving each latitude at its own speed forever winds the field into
+   * streaks (the reason the old shear only breathed). So this is the flow-
+   * map trick water shaders use: TWO copies of the field, each carried by
+   * the wind for one short cycle (FLOW_SPAN radians at speed 1) and then
+   * reset, half a cycle apart, crossfaded so the one resetting is never the
+   * one you see. Each copy is drawn alone for most of its cycle and the two
+   * blend for FLOW_FADE of it, which is what keeps the cost down; and where
+   * in its cycle a copy is varies across the globe, so the blending is never
+   * every pixel at once. The blend keeps the field's mean and spread (a
+   * plain average of two noises is flatter than either, and the cloud cover
+   * would pulse with the cycle).
+   *
+   * The two copies sit at different places in the noise, so as one fades
+   * and the other takes over the cloud there changes: that is weather
+   * evolving, on the scale of half a cycle (about an hour and a half on a
+   * day-long world), on top of the slow walk the whole field already makes.
+   *
+   * THE SPAN SETS HOW FAR WEATHER TRAVELS BEFORE IT CHANGES. At 0.28 rad
+   * a westerly feature moved 14 degrees in its life, well under its own
+   * size (about 25), so the time-lapse read as cloud changing shape in
+   * place. At 0.70 it moves about 36, one and a half times its size, as
+   * real systems do. The price is shear: at the belt edges (20-35 degrees)
+   * cloud is tilted up to about 60 degrees by the time its layer fades -
+   * which is also where real cloud is drawn out into streaks. The phase
+   * spread is halved (FLOW_SPREAD) for the same reason: it stretches and
+   * squeezes features along a latitude, now by 15% at most. */
+  function windF(lat) {
+    var a = Math.abs(lat);
+    return -K.WIND_TRADE * band(a, K.WIND_TRADE_LAT, K.WIND_TRADE_W) +
+            K.WIND_WEST * band(a, K.WIND_WEST_LAT, K.WIND_WEST_W) -
+            K.WIND_POLAR * band(a, K.WIND_POLAR_LAT, K.WIND_POLAR_W);
+  }
+  function vblend(a, b, wa, wb, m) {
+    if (!(wb > 0)) return a;
+    if (!(wa > 0)) return b;
+    return m + (wa * (a - m) + wb * (b - m)) / Math.sqrt(wa * wa + wb * wb);
+  }
+  /* The flow's own frame: a fixed direction across the axis, `e1`, and
+   * `e2` = axis x e1, which is east of it. Longitude runs e1 -> e2. */
+  function flowFrame(ax) {
+    var r = Math.abs(ax.x) < 0.9 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
+    var rd = r.x * ax.x + r.y * ax.y + r.z * ax.z;
+    var e1 = { x: r.x - ax.x * rd, y: r.y - ax.y * rd, z: r.z - ax.z * rd };
+    var el = Math.sqrt(e1.x * e1.x + e1.y * e1.y + e1.z * e1.z);
+    e1 = { x: e1.x / el, y: e1.y / el, z: e1.z / el };
+    return { e1: e1, e2: { x: ax.y * e1.z - ax.z * e1.y, y: ax.z * e1.x - ax.x * e1.z, z: ax.x * e1.y - ax.y * e1.x } };
+  }
+
+  /* ---- CYCLONES (2026-11-22) --------------------------------------------
+   *
+   * Astra wanted the weather believable as well as moving. What a satellite
+   * loop of a real world shows that a noise field does not is the STORM:
+   * a comma or a spiral, turning, carried along the storm track, born,
+   * deepening, filling and gone. So each world has a few, as a pure
+   * function of the world and the hour - no state, the same storm on the
+   * same day forever, the forecast and the picture agreeing.
+   *
+   *   MIDDLE-LATITUDE CYCLONES: CY_MID_SLOTS per hemisphere, each slot on
+   *     its own clock (a life, then a gap of its own length). Born at 40-57
+   *     degrees, carried east by the westerlies and edging poleward, over
+   *     about 40 degrees of travel in a life.
+   *   TROPICAL CYCLONES: one slot a hemisphere, rarer, only on a world with
+   *     real sea, and only born over water. Small, tight, wound much harder,
+   *     with an eye. They run west on the trades and curve poleward.
+   *
+   * A cyclone does three things where it is: it WINDS the cloud lookup
+   * about its centre, harder near the middle, so the field's own blobs are
+   * drawn into spiral arms - turning anticlockwise seen from above in the
+   * northern hemisphere and clockwise in the southern, as the Coriolis
+   * force makes them (and the other way on a world that spins backward);
+   * it makes the place WETTER, so the arms are cloud; and STORMIER. All
+   * three follow its life: sin over the life, so it deepens and fills.
+   *
+   * Centres are in the flow's frame (body-fixed, as flowLayers and the
+   * shader see it). Worked out once per frame in spinOf and handed to both
+   * the CPU and the shader, so there is one copy of where the storms are. */
+  function cyHash(seed, k, h, n, salt) {
+    return hash13(seed * 0.731 + k * 7.13 + h * 3.17, n * 1.37 + salt * 5.31, salt * 0.917 + k * 1.91);
+  }
+  function cyCentre(F, ax, lat, lon) {
+    var cl = Math.cos(lat), cx = Math.cos(lon), sx = Math.sin(lon), sn = Math.sin(lat);
+    return { x: cl * (cx * F.e1.x + sx * F.e2.x) + sn * ax.x,
+             y: cl * (cx * F.e1.y + sx * F.e2.y) + sn * ax.y,
+             z: cl * (cx * F.e1.z + sx * F.e2.z) + sn * ax.z };
+  }
+  var CY_LAST = new WeakMap();      // spinOf asks several times a frame
+  function cyclones(body, t, sp) {
+    if (!sp || !sp.ax || !climateOn(body) || !(Math.abs(sp.windRate) > 0)) return [];
+    var hit = CY_LAST.get(body);
+    if (hit && hit.t === t) return hit.out;
+    var res = cyclonesNow(body, t, sp);
+    CY_LAST.set(body, { t: t, out: res });
+    return res;
+  }
+  function cyclonesNow(body, t, sp) {
+    var ax = sp.ax, F = flowFrame(ax), Om = Math.abs(sp.windRate), dir = sp.windDir || 1;
+    var seed = hashSeed(body.id), out = [], T = terrainOf(body);
+    for (var hi = 0; hi < 2; hi++) {
+      var h = hi ? -1 : 1;
+      for (var k = 0; k < K.CY_MID_SLOTS; k++) {
+        var life = K.CY_MID_LIFE / Om;
+        var per = life * (1 + K.CY_MID_GAP + 0.6 * cyHash(seed, k, h, 0, 1));
+        var x = (t + cyHash(seed, k, h, 0, 2) * per) / per, n = Math.floor(x), age = (x - n) * per;
+        if (age >= life) continue;
+        var u = age / life, env = Math.sin(Math.PI * u);
+        var lat0 = 0.70 + 0.30 * cyHash(seed, k, h, n, 3);
+        var lat = h * (lat0 + 0.15 * u);
+        var lon = 2 * Math.PI * cyHash(seed, k, h, n, 4) + windF(lat0) * sp.windRate * age;
+        out.push({ c: cyCentre(F, ax, lat, lon), r: K.CY_MID_R + K.CY_MID_RJ * cyHash(seed, k, h, n, 5),
+                   twist: h * dir * K.CY_MID_TWIST * env, wet: K.CY_MID_WET * env,
+                   storm: K.CY_MID_STORM * env, eye: 0, kind: 'mid', life: u,
+                   /* Which storm this is - slot and lifetime - so a map can
+                    * join where it was to where it will be (the scanner's
+                    * tracks). */
+                   id: 'm' + hi + k + ':' + n });
+      }
+      /* The tropical one: real open water, born over it. */
+      if (T.ocean > 0.3 && !T.lava && body.type !== 'desert') {
+        var lifeT = K.CY_TROP_LIFE / Om, perT = lifeT * (1 + K.CY_TROP_GAP);
+        var xT = (t + cyHash(seed, 9, h, 0, 2) * perT) / perT, nT = Math.floor(xT), ageT = (xT - nT) * perT;
+        if (ageT < lifeT) {
+          var uT = ageT / lifeT, envT = Math.sin(Math.PI * Math.pow(uT, 0.7));
+          var lat0T = 0.14 + 0.12 * cyHash(seed, 9, h, nT, 3), lon0T = 2 * Math.PI * cyHash(seed, 9, h, nT, 4);
+          /* Born over water, or not born: the flow frame turns with the
+           * ground, so the birthplace is one fixed spot on the world. */
+          if (seaAtFlow(body, cyCentre(F, ax, h * lat0T, lon0T))) {
+            /* West on the trades, then recurving poleward and east. */
+            var latT = h * (lat0T + 0.35 * uT * uT);
+            var lonT = lon0T + sp.windRate * lifeT * (-0.60 * uT + 0.70 * uT * uT);
+            out.push({ c: cyCentre(F, ax, latT, lonT), r: K.CY_TROP_R * (0.8 + 0.4 * cyHash(seed, 9, h, nT, 5)),
+                       twist: h * dir * K.CY_TROP_TWIST * envT, wet: K.CY_TROP_WET * envT,
+                       storm: K.CY_TROP_STORM * envT, eye: envT, kind: 'tropical', life: uT,
+                       id: 't' + hi + ':' + nT });
+          }
+        }
+      }
+    }
+    return out.slice(0, K.CY_MAX);
+  }
+  /* Is this flow-frame point over water? The flow frame is the world frame
+   * turned back by the spin phase - which is exactly what bodyFixed does -
+   * so it IS the terrain's frame, and the terrain can be read straight. */
+  function seaAtFlow(body, p) {
+    var T = terrainOf(body);
+    if (!(T.ocean > 0.001)) return false;
+    return elevationAt(body, p) < T.ocean;
+  }
+  /* What the cyclones do at one flow-frame point: the wound point, and how
+   * much wetter and stormier it is. The shader's loop is this, line for
+   * line. g = exp(-d^2/r^2), d^2 taken as 2(1 - cos d). */
+  /* THE ARMS ARE DRAWN, NOT HOPED FOR (2026-11-22). Winding the noise
+   * alone made a spiral only where the noise happened to have a gap to
+   * wind: a time-lapse showed the storm's spiral come and go as the flow
+   * layers swapped, and on a cloudy world (an ocean at 0.86) the extra
+   * wetness filled the whole storm in white. So the wetness itself is laid
+   * out as a logarithmic spiral - CY_ARMS arms, wetter on them, drier
+   * (CY_ARM_DRY) between - turning the same way as the wind for the
+   * hemisphere: inward anticlockwise from above in the north. phi is
+   * measured round the centre from its local north toward its west, which
+   * is anticlockwise seen from above. */
+  function cycloneAt(nb, cys, ax) {
+    var p = nb, wetMul = 1, stormAdd = 0;
+    for (var i = 0; i < cys.length; i++) {
+      var cy = cys[i], c = cy.c;
+      var cd = p.x * c.x + p.y * c.y + p.z * c.z;
+      var d2 = 2 * (1 - cd), r2 = cy.r * cy.r;
+      if (d2 > 9 * r2) continue;
+      var g = Math.exp(-d2 / r2);
+      var kc = ax.x * c.x + ax.y * c.y + ax.z * c.z;
+      var nx = ax.x - c.x * kc, ny = ax.y - c.y * kc, nz = ax.z - c.z * kc;
+      var nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      var wx = c.y * nz - c.z * ny, wy = c.z * nx - c.x * nz, wz = c.x * ny - c.y * nx;
+      var phi = Math.atan2(p.x * wx + p.y * wy + p.z * wz, p.x * nx + p.y * ny + p.z * nz);
+      var u = Math.max(0.05, Math.sqrt(d2) / cy.r);
+      var arm = 0.5 + 0.5 * Math.cos(K.CY_ARMS * (phi + (cy.twist < 0 ? -1 : 1) * K.CY_SPIRAL * Math.log(u)));
+      p = rotAbout(p, c, -cy.twist * g);
+      var eyeG = cy.eye > 0 ? cy.eye * Math.exp(-d2 / (r2 * K.CY_EYE * K.CY_EYE)) : 0;
+      wetMul *= (1 + cy.wet * g * (arm - K.CY_ARM_DRY)) * (1 - 0.92 * eyeG);
+      stormAdd += cy.storm * g * arm * (1 - eyeG);
+    }
+    return { p: p, wetMul: wetMul, stormAdd: stormAdd };
+  }
+
+  function flowLayers(n, sp, seed) {
+    var ax = sp.ax;
+    var nb = rotAbout(n, ax, -(sp.phase || 0));             // body-fixed
+    var sl = Math.max(-1, Math.min(1, nb.x * ax.x + nb.y * ax.y + nb.z * ax.z));
+    var Fr = flowFrame(ax), e1 = Fr.e1, el = 1;
+    var ph = 0.5 + 0.5 * K.FLOW_SPREAD * (nb.x * e1.x + nb.y * e1.y + nb.z * e1.z) / el;
+    /* The cyclones wind the point before the wind carries it. */
+    var cyA = sp.cyclones && sp.cyclones.length ? cycloneAt(nb, sp.cyclones, ax) : null;
+    if (cyA) nb = cyA.p;
+    var tA = fract((sp.flow || 0) + ph), tB = fract(tA + 0.5);
+    var wA = Math.max(0, Math.min(1, (1 - Math.abs(2 * tA - 1) - 0.5) / K.FLOW_FADE + 0.5)), wB = 1 - wA;
+    var rate = windF(Math.asin(sl)) * K.FLOW_SPAN * (sp.windDir || 1);
     var w = sp.weather;
-    return {
-      x: nb.x * K.CLOUD_SCALE + seed * K.SEED_SCALE
-         + Math.cos(w * K.W1) * K.DRIFT1,
-      y: nb.y * K.CLOUD_SCALE + seed * K.SEED_SCALE
-         + Math.sin(w * K.W1) * K.DRIFT1 + Math.cos(w * K.W2) * K.DRIFT2,
-      z: nb.z * K.CLOUD_SCALE + seed * K.SEED_SCALE
-         + Math.sin(w * K.W2) * K.DRIFT2
-    };
+    var dx = Math.cos(w * K.W1) * K.DRIFT1,
+        dy = Math.sin(w * K.W1) * K.DRIFT1 + Math.cos(w * K.W2) * K.DRIFT2,
+        dz = Math.sin(w * K.W2) * K.DRIFT2;
+    function layer(t, ox, oy, oz) {
+      var p = rotAbout(nb, ax, -rate * t);
+      return { x: p.x * K.CLOUD_SCALE + seed * K.SEED_SCALE + dx + ox,
+               y: p.y * K.CLOUD_SCALE + seed * K.SEED_SCALE + dy + oy,
+               z: p.z * K.CLOUD_SCALE + seed * K.SEED_SCALE + dz + oz };
+    }
+    return { wA: wA, wB: wB,
+             a: wA > 0 ? layer(tA, 0, 0, 0) : null,
+             b: wB > 0 ? layer(tB, K.FLOW_OX, K.FLOW_OY, K.FLOW_OZ) : null,
+             wetMul: cyA ? cyA.wetMul : 1, stormAdd: cyA ? cyA.stormAdd : 0 };
   }
 
   /* Cover and storm at one point of one world. `cover` is the body's own
@@ -165,16 +408,18 @@
    * cloudiness times how wet this latitude, coast and slope are, and how
    * much readier the belt is to storm. Absent, the world's own number. */
   function sample(n, sp, seed, cover, clim) {
-    var cp = lookup(n, sp, seed);
-    var cl = fbm(cp.x, cp.y, cp.z);
-    var wet = clim ? clim.wet : 1;
+    var L = flowLayers(n, sp, seed), A = L.a, B = L.b;
+    var s = K.STORM_SCALE, ls = K.LOW_SCALE, lo = K.LOW_OFF;
+    function f4(c, k) { return c ? fbm(c.x * k, c.y * k, c.z * k) : K.MEAN4; }
+    function lowOf(c) { return c ? fbm2(c.x * ls + lo, c.y * ls + lo, c.z * ls + lo) * 1.25 : K.MEAN2 * 1.25; }
+    var cl = vblend(f4(A, 1), f4(B, 1), L.wA, L.wB, K.MEAN4);
+    var wet = (clim ? clim.wet : 1) * L.wetMul;
     var thresh = K.THRESH_HI + (K.THRESH_LO - K.THRESH_HI) *
                  Math.max(0, Math.min(1, cover * wet));
     var mask = smoothstep(thresh, thresh + K.EDGE, cl);
-    var s = K.STORM_SCALE;
-    var sLo = K.STORM_LO - (clim ? clim.stormy : 0) * K.CL_STORM_SHIFT;
+    var sLo = K.STORM_LO - ((clim ? clim.stormy : 0) + L.stormAdd) * K.CL_STORM_SHIFT;
     var storm = smoothstep(sLo, sLo + (K.STORM_HI - K.STORM_LO),
-                           fbm(cp.x * s, cp.y * s, cp.z * s)) * mask;
+                           vblend(f4(A, s), f4(B, s), L.wA, L.wB, K.MEAN4)) * mask;
     /* THE BODY OF IT (2026-11-22). `thick`: how far into the cloud this
      * point is - 0 at a ragged edge, which is thin and lets light through,
      * 1 well inside, which does not. `low`: the low layer - stratus and
@@ -182,10 +427,8 @@
      * water, which is where fog lives. */
     var thick = smoothstep(thresh, thresh + K.THICK_SPAN, cl) * mask;
     var wetSea = Math.max(0, Math.min(1, cover * wet * (0.35 + 0.65 * (clim && clim.sea ? clim.sea : 0))));
-    var cutL = K.LOW_CUT_HI + (K.LOW_CUT_LO - K.LOW_CUT_HI) * wetSea;
-    var ls = K.LOW_SCALE;
-    var low = smoothstep(cutL, cutL + K.EDGE,
-                         fbm2(cp.x * ls + K.LOW_OFF, cp.y * ls + K.LOW_OFF, cp.z * ls + K.LOW_OFF) * 1.25);
+    var cutL = K.LOW_CUT_HI + (K.LOW_CUT_LO - K.LOW_CUT_HI) * wetSea - K.DAY_FOG_CUT * (clim && clim.fog ? clim.fog : 0);
+    var low = smoothstep(cutL, cutL + K.EDGE, vblend(lowOf(A), lowOf(B), L.wA, L.wB, K.MEAN2 * 1.25));
     return { raw: cl, cloud: mask, storm: storm, thick: thick, low: low };
   }
 
@@ -220,8 +463,15 @@
    * the place is to storm (the wet belts are). Both from climateWet, which
    * takes only numbers so the suite and the shader can check it alone. */
   function band(x, c, w) { var d = (x - c) / w; return Math.exp(-d * d); }
+  /* THE WHOLE PATTERN WALKS WITH THE SUN (2026-11-22, Astra: yes). The
+   * rain belt follows the sun's latitude most of the way; the dry belts,
+   * storm tracks and polar edge follow less of the way, as Earth's do (its
+   * storm tracks move 5-10 degrees between summer and winter). So it is
+   * measured from a shifted latitude: poleward in the summer hemisphere,
+   * equatorward in the winter one. Before this the middle latitudes had no
+   * seasons at all - and they are where ports sit. */
   function climateWet(lat, subsolar, sea, elev, elevUp, ocean, ice, wetSea) {
-    var a = Math.abs(lat);
+    var a = Math.abs(lat - subsolar * K.CL_BAND_FOLLOW);
     var itcz = band(lat, subsolar * K.CL_ITCZ_FOLLOW, K.CL_ITCZ_W);
     var dry = band(a, K.CL_DRY_LAT, K.CL_DRY_W);
     var stormT = band(a, K.CL_STORM_LAT, K.CL_STORM_W);
@@ -258,6 +508,70 @@
     var k = spinAxis(body);
     return Math.asin(Math.max(-1, Math.min(1, (d.x * k.x + d.y * k.y + d.z * k.z) / l)));
   }
+  /* WHICH SEASON IT IS (2026-11-22, the sounder). A climate is not one
+   * afternoon: the rain belt walks north and south with the sun, so a
+   * record of a place is worth what it spans of the year. The year is cut
+   * into four by where the world is round its star, measured from the
+   * solstice: the spin axis laid into the orbit's plane points at the
+   * summer solstice, so quarter 0 is centred on the northern summer, 2 on
+   * the southern, 1 and 3 on the equinoxes between. A moon keeps its
+   * planet's year. Returns 0..3, or -1 when there is no star to go round.
+   * Named by SEASON_NAMES. */
+  var SEASON_NAMES = ['northern summer', 'northern autumn', 'southern summer', 'northern spring'];
+  function seasonOf(body, sys, t) {
+    var Sim = global.Sim;
+    sys = sys || (global.Game && global.Game.sys);
+    if (!Sim || !Sim.bodyState || !sys || !sys.root || !body) return -1;
+    /* A moon's year is its planet's (`parentBody`, an object or an id). */
+    var host = body, guard = 0;
+    while (host.kind === 'moon' && host.parentBody && guard++ < 4) {
+      var pb = typeof host.parentBody === 'object' ? host.parentBody : (sys.byId && sys.byId[host.parentBody]);
+      if (!pb || pb === sys.root) break;
+      host = pb;
+    }
+    var st = Sim.bodyState(host, sys, t), sp = Sim.bodyPosition(sys.root, sys, t);
+    var r = { x: st.pos.x - sp.x, y: st.pos.y - sp.y, z: st.pos.z - sp.z };
+    var v = st.vel, h = { x: r.y * v.z - r.z * v.y, y: r.z * v.x - r.x * v.z, z: r.x * v.y - r.y * v.x };
+    var hl = Math.sqrt(h.x * h.x + h.y * h.y + h.z * h.z);
+    if (!(hl > 0)) return -1;
+    h.x /= hl; h.y /= hl; h.z /= hl;
+    var k = spinAxis(body), kd = k.x * h.x + k.y * h.y + k.z * h.z;
+    var a = { x: k.x - h.x * kd, y: k.y - h.y * kd, z: k.z - h.z * kd };
+    var al = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+    /* No tilt to speak of: any fixed line in the plane will do, so the
+     * quarters are still the same quarters of the year every time. */
+    if (!(al > 1e-6)) { a = Math.abs(h.x) < 0.9 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 }; var ad = a.x * h.x + a.y * h.y + a.z * h.z; a = { x: a.x - h.x * ad, y: a.y - h.y * ad, z: a.z - h.z * ad }; al = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
+    a.x /= al; a.y /= al; a.z /= al;
+    var b = { x: h.y * a.z - h.z * a.y, y: h.z * a.x - h.x * a.z, z: h.x * a.y - h.y * a.x };
+    /* The SUN's direction from the world, against the solstice line: the
+     * northern summer is when the north pole leans toward it. */
+    var sx = -(r.x * a.x + r.y * a.y + r.z * a.z), sy = -(r.x * b.x + r.y * b.y + r.z * b.z);
+    var ang = Math.atan2(sy, sx);
+    var q = Math.floor((((ang + Math.PI / 4) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (Math.PI / 2));
+    return q & 3;
+  }
+  /* The tilt of a world's spin axis to its year's orbit, rad (0..pi/2):
+   * how far north and south its sun walks, so the subsolar latitude at
+   * each season's middle is +tilt, 0, -tilt, 0. */
+  function obliquity(body, sys) {
+    var Sim = global.Sim;
+    sys = sys || (global.Game && global.Game.sys);
+    if (!Sim || !Sim.bodyState || !sys || !sys.root || !body) return 0;
+    var host = body, guard = 0;
+    while (host.kind === 'moon' && host.parentBody && guard++ < 4) {
+      var pb = typeof host.parentBody === 'object' ? host.parentBody : (sys.byId && sys.byId[host.parentBody]);
+      if (!pb || pb === sys.root) break;
+      host = pb;
+    }
+    var st = Sim.bodyState(host, sys, 0), sp = Sim.bodyPosition(sys.root, sys, 0);
+    var r = { x: st.pos.x - sp.x, y: st.pos.y - sp.y, z: st.pos.z - sp.z }, v = st.vel;
+    var h = { x: r.y * v.z - r.z * v.y, y: r.z * v.x - r.x * v.z, z: r.x * v.y - r.y * v.x };
+    var hl = Math.sqrt(h.x * h.x + h.y * h.y + h.z * h.z);
+    if (!(hl > 0)) return 0;
+    var k = spinAxis(body), c = Math.abs((k.x * h.x + k.y * h.y + k.z * h.z) / hl);
+    return Math.acos(Math.min(1, c));
+  }
+  var SEASON_SUN = [1, 0, -1, 0];
   function climateOn(body) {
     /* 'global' is an ordinary world; the two twilight zonings are not. */
     if (!body || body.habitableBand === 'terminator' || body.habitableBand === 'equator') return false;
@@ -313,10 +627,107 @@
     r.sea = wetSea ? sea : 0;             // for the low layer: fog lives over water
     return r;
   }
-  /* And at a world-frame unit normal at time t, as sample() is asked. */
+  /* And at a world-frame unit normal at time t, as sample() is asked -
+   * with the day on top of it (dayCycle), which the climate record does
+   * not carry: a sounder records the climate, not the afternoon. */
   function climateAt(body, sys, nWorld, t) {
     if (!climateOn(body)) return { wet: 1, stormy: 0 };
-    return climateAtFixed(body, bodyFixed(body, nWorld, t), subsolarLat(body, sys, t));
+    var c = climateAtFixed(body, bodyFixed(body, nWorld, t), subsolarLat(body, sys, t));
+    return dayCycle(body, sys, nWorld, t, c);
+  }
+
+  /* ---- THE DAY (2026-11-22) ---------------------------------------------
+   *
+   * Two things a pilot planning a landing would notice, and a satellite
+   * loop shows at once: over wet land, towers build through the afternoon
+   * and storm by mid-afternoon (the ground heats, the air over it rises);
+   * over water and coasts, fog settles in before dawn and burns off by
+   * mid-morning. Both by the local sun, so they sweep west round the world
+   * with the terminator, as they do.
+   *
+   * `localHour`: radians from local noon, east of the sun's meridian
+   * positive (it is afternoon there: the ground has already turned under
+   * the sun), flipped on a world that spins backward. The shader works the
+   * same angle out of uSunDir and the axis. */
+  function localHour(body, sys, nWorld, t) {
+    var Sim = global.Sim;
+    sys = sys || (global.Game && global.Game.sys);
+    if (!Sim || !Sim.bodyPosition || !sys || !sys.root) return 0;
+    var sp = Sim.bodyPosition(sys.root, sys, t), bp = Sim.bodyPosition(body, sys, t);
+    var s = { x: sp.x - bp.x, y: sp.y - bp.y, z: sp.z - bp.z };
+    var k = spinAxis(body);
+    var sk = s.x * k.x + s.y * k.y + s.z * k.z, nk = nWorld.x * k.x + nWorld.y * k.y + nWorld.z * k.z;
+    var sE = { x: s.x - k.x * sk, y: s.y - k.y * sk, z: s.z - k.z * sk };
+    var nE = { x: nWorld.x - k.x * nk, y: nWorld.y - k.y * nk, z: nWorld.z - k.z * nk };
+    var east = { x: k.y * sE.z - k.z * sE.y, y: k.z * sE.x - k.x * sE.z, z: k.x * sE.y - k.y * sE.x };
+    var h = Math.atan2(nE.x * east.x + nE.y * east.y + nE.z * east.z, nE.x * sE.x + nE.y * sE.y + nE.z * sE.z);
+    var retro = body.rotation && body.rotation.period < 0;
+    return retro ? -h : h;
+  }
+  function dayCycle(body, sys, nWorld, t, c) {
+    return dayAt_(localHour(body, sys, nWorld, t), c);
+  }
+  /* The day's part alone, given the hour: skyMap works the hour out of one
+   * sun direction for the whole map instead of finding the sun per cell. */
+  function dayAt_(h, c) {
+    var sea = c.sea || 0;
+    var dc = (h - K.DAY_CONV_H) / K.DAY_CONV_W, df = (h - K.DAY_FOG_H) / K.DAY_FOG_W;
+    var conv = (1 - sea) * Math.exp(-dc * dc) * smoothstep(0.6, 1.2, c.wet);
+    return { wet: c.wet * (1 + K.DAY_CONV_WET * conv), stormy: c.stormy + K.DAY_CONV_STORM * conv,
+             sea: c.sea, fog: sea * Math.exp(-df * df), hour: h };
+  }
+
+  /* ---- THE SKY AS A MAP (2026-11-22, the scanner's WEATHER layer) -------
+   *
+   * Astra: "weather data should be shown in the planetary scan view" - a
+   * live layer and a forecast. The whole sky of a world at time t, at the
+   * body-fixed unit directions `dirs` (the scanner's cells, coarsened):
+   * what sample() says at each, with the same climate and the same day, so
+   * the map agrees with the clouds out of the canopy. Two savings make it
+   * a map rather than sixteen thousand calls down the porthole's path: the
+   * sun is found once (localHour finds it per call), and the climate's slow
+   * part (climateAtFixed, two terrain lookups) is kept for this `dirs`
+   * until the sun's latitude moves a tenth of a degree. A FORECAST is the
+   * same map at a later t: the weather is a function of the clock, so it
+   * is exact - the sounder's grade is what limits how far ahead you may
+   * look, not the arithmetic. Float32Arrays cloud, storm and low (stratus
+   * and fog), and the cyclones (body-fixed centres, as Weather.cyclones). */
+  var SKY_CACHE = new WeakMap();
+  function skyMap(body, sys, t, dirs) {
+    var GL = global.GLWorld, Sim = global.Sim, air = body && body.atmosphere;
+    if (!air || !GL || !GL.spinOf || !dirs || !dirs.length) return null;
+    var sp = GL.spinOf(body, t), seed = hashSeed(body.id), cover = air.cloud || 0;
+    var k = spinAxis(body), ph = spinPhase(body, t), on = climateOn(body);
+    var sub = on ? subsolarLat(body, sys, t) : 0;
+    var hit = SKY_CACHE.get(dirs), i;
+    if (!hit || hit.body !== body || Math.abs(hit.sub - sub) > 0.0017) {
+      var cl = new Array(dirs.length);
+      for (i = 0; i < dirs.length; i++) cl[i] = on ? climateAtFixed(body, dirs[i], sub) : null;
+      hit = { body: body, sub: sub, clim: cl };
+      SKY_CACHE.set(dirs, hit);
+    }
+    /* The sun, once: its direction across the equator, and east of that. */
+    var sE = null, east = null;
+    if (on && Sim && Sim.bodyPosition && sys && sys.root) {
+      var so = Sim.bodyPosition(sys.root, sys, t), bo = Sim.bodyPosition(body, sys, t);
+      var s = { x: so.x - bo.x, y: so.y - bo.y, z: so.z - bo.z }, sk = s.x * k.x + s.y * k.y + s.z * k.z;
+      sE = { x: s.x - k.x * sk, y: s.y - k.y * sk, z: s.z - k.z * sk };
+      east = { x: k.y * sE.z - k.z * sE.y, y: k.z * sE.x - k.x * sE.z, z: k.x * sE.y - k.y * sE.x };
+    }
+    var retro = body.rotation && body.rotation.period < 0;
+    var n = dirs.length, cloud = new Float32Array(n), storm = new Float32Array(n), low = new Float32Array(n);
+    for (i = 0; i < n; i++) {
+      var nW = rotAbout(dirs[i], k, ph), c = hit.clim[i];
+      if (c && sE) {
+        var nk = nW.x * k.x + nW.y * k.y + nW.z * k.z;
+        var ex = nW.x - k.x * nk, ey = nW.y - k.y * nk, ez = nW.z - k.z * nk;
+        var h = Math.atan2(ex * east.x + ey * east.y + ez * east.z, ex * sE.x + ey * sE.y + ez * sE.z);
+        c = dayAt_(retro ? -h : h, c);
+      }
+      var r = sample(nW, sp, seed, cover, c);
+      cloud[i] = r.cloud; storm[i] = r.storm; low[i] = r.low;
+    }
+    return { cloud: cloud, storm: storm, low: low, cyclones: sp.cyclones || [], t: t };
   }
 
   /* ---- what it is doing over a place ------------------------------------
@@ -957,6 +1368,40 @@
     coast: 0.10,         // height above the sea within which the coast is wet
     coastWet: 0.55, noiseWet: 0.70,
     moistScale: 1.7, moistOffset: 11.3,
+    /* THE MOISTURE IS THE CLIMATE'S (2026-11-22, Astra: "Yes, tie them
+     * together"). The noise field alone put rainforest in the dry belts
+     * and desert under the rain belt. Now `climMix` of the inland wet/dry
+     * comes from the climate's own year-round wetness (climateAtFixed at
+     * equinox: the rain belt, the dry belts at 30, the storm tracks, the
+     * poles, rain shadows), `climGain` turning its multiplier into the
+     * moisture axis; the rest stays the old noise, so a continent still
+     * has its own wet and dry country inside a belt. Equinox, not the
+     * season: a place's biome is its climate, and its name must not change
+     * with the time of year. Worlds without climate (twilight bands) keep
+     * the noise alone. */
+    climMix: 0.65, climGain: 1.60, climCap: 0.80,
+    /* The coast is only as wet as its climate lets it be (coastClim): a
+     * dry-belt shore is the Atacama or the Namib, not a mangrove. Measured
+     * before this, coast-heavy terran and ocean worlds had 1% dry land in
+     * the dry belts even with the climate tied in, because most of their
+     * land is coast. */
+    coastClim: 0.40,
+    /* HEAT DRIES THE GROUND (2026-11-22, Astra: deserts "about 20% of the
+     * planet's hottest"). Measured with the climate tied in, only 6.5% of
+     * the hot row's land (t >= 5/6) was desert, because nearly all of it
+     * sits under the rain belt: median moisture 0.94, two fifths of it at
+     * the cap. What makes a hot place dry is not less rain alone but the
+     * heat drawing it back out (aridity is rain over evaporative demand),
+     * so hot land loses `hotDry` of moisture, ramped from the hot row's
+     * edge (hotLo, 5/6: cooler land is untouched) to hotHi. Taken before
+     * the clamp, so the true rain belt, far over 1, stays rainforest and
+     * the drier fringes of the hot country go to sand.
+     * tools/measure-deserts.js is the ruler, over 76 terran and ocean
+     * worlds: 0.40 gave 12.6% desert, 0.60 gives 20.2% (savanna 40%,
+     * rainforest 40%, down from 72%: about Earth's tropics), 0.80 30%.
+     * Of the new desert 29% is within 15 degrees of the equator, the
+     * Horn-of-Africa kind; the rest is in the dry belts. */
+    hotDry: 0.60, hotLo: 5 / 6, hotHi: 1.0,
     tint: 0.25,          // toward the world's own hue
     /* Rows: polar, cold, temperate, hot. Columns: dry, mid, wet. */
     grid: [
@@ -1016,7 +1461,12 @@
     var mn = fbm(p.x * q + o, p.y * q + o, p.z * q + o);
     mn = Math.max(0, Math.min(1, 0.5 + (mn - 0.47) * 3.2));
     var coastW = 1 - smoothstep(0, BIOME.coast, h);
-    var m = Math.max(0, Math.min(1, BIOME.coastWet * coastW + BIOME.noiseWet * (mn - 0.5) + 0.40 + bp.moist));
+    var cm = climateOn(body) ? BIOME.climMix : 0;
+    var cwet = cm > 0 ? climateAtFixed(body, p, 0).wet : 1;
+    var mC = Math.max(-BIOME.climCap, Math.min(BIOME.climCap, (cwet - 1) * BIOME.climGain));
+    var coastK = cm > 0 ? Math.max(BIOME.coastClim, Math.min(1, cwet)) : 1;
+    var m = Math.max(0, Math.min(1, BIOME.coastWet * coastW * coastK + BIOME.noiseWet * ((1 - cm) * (mn - 0.5) + cm * mC) + 0.40 + bp.moist
+      - BIOME.hotDry * smoothstep(BIOME.hotLo, BIOME.hotHi, t)));
     var rs = BIOME.ridgeScale * 2.6, ro = sd + 3.7;
     var rn = 0.67 * vnoise(p.x * rs + ro, p.y * rs + ro, p.z * rs + ro)
            + 0.33 * vnoise(p.x * rs * 2.1 + ro, p.y * rs * 2.1 + ro, p.z * rs * 2.1 + ro);
@@ -1118,14 +1568,16 @@
   }
 
   var Weather = {
-    humidity: humidity, vapourOf: vapourOf,
+    humidity: humidity, vapourOf: vapourOf, seasonOf: seasonOf, SEASON_NAMES: SEASON_NAMES, obliquity: obliquity, SEASON_SUN: SEASON_SUN,
     TERRAIN: TERRAIN, terrainOf: terrainOf, terrainAt: terrainAt,
     dryAt: dryAt, digFloor: digFloor, padDir: padDir, DIG_MARGIN: DIG_MARGIN, DIG_NUDGE: DIG_NUDGE,
     BIOME: BIOME, biomeParams: biomeParams, biomeAt: biomeAt, biomeGrid: biomeGrid,
     elevationAt: elevationAt, bodyFixed: bodyFixed, spinAxis: spinAxis,
     magAxisWorld: magAxisWorld, magneticAxis: magneticAxis,
-    K: K, fbm: fbm, fbm2: fbm2, hashSeed: hashSeed, sample: sample, lookup: lookup,
+    K: K, fbm: fbm, fbm2: fbm2, hashSeed: hashSeed, sample: sample, skyMap: skyMap, flowLayers: flowLayers, windF: windF, vblend: vblend,
+    cyclones: cyclones, cycloneAt: cycloneAt, flowFrame: flowFrame,
     climateWet: climateWet, climateAt: climateAt, climateAtFixed: climateAtFixed,
+    localHour: localHour, dayCycle: dayCycle,
     column: column, deckSpan: deckSpan, LOW_BASE: LOW_BASE, LOW_TOP: LOW_TOP,
     TOWER_BASE: TOWER_BASE, TOWER_TOP: TOWER_TOP,
     subsolarLat: subsolarLat, zonalSign: zonalSign, climateOn: climateOn, climateNorm: climateNorm,

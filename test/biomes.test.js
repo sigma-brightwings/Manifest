@@ -89,7 +89,7 @@ console.log('--- the shader is the table ---');
     var s = 'vec3(' + f(c[0]) + ', ' + f(c[1]) + ', ' + f(c[2]) + ')';
     if (src.indexOf(s) < 0) missing.push(s);
   });
-  ['ringT', 'ringSlope', 'ridgeScale', 'ridgeAmp', 'ridgeMid', 'rockGrey', 'rockDark', 'mountLo', 'mountSpan', 'equator', 'pole', 'lapse', 'moistScale', 'moistOffset', 'coast', 'coastWet', 'noiseWet', 'tint']
+  ['ringT', 'ringSlope', 'ridgeScale', 'ridgeAmp', 'ridgeMid', 'rockGrey', 'rockDark', 'mountLo', 'mountSpan', 'equator', 'pole', 'lapse', 'moistScale', 'moistOffset', 'coast', 'coastWet', 'noiseWet', 'tint', 'climMix', 'climGain', 'climCap', 'coastClim', 'hotDry', 'hotLo', 'hotHi']
     .forEach(function (k) { if (src.indexOf(f(B[k])) < 0) missing.push(k); });
   if (src.indexOf(f(B.snowT)) < 0 || src.indexOf(f(B.snowT - 0.12)) < 0) missing.push('snowT');
   check('every biome colour and constant in the shader comes from Weather.BIOME', missing.length === 0, missing.join(' '));
@@ -187,6 +187,93 @@ console.log('--- the distribution, ' + WORLDS.length + ' worlds ---');
   var bare = tally(WORLDS.filter(function (b) { return /rocky|molten|iceball/.test(b.type); }));
   var ok = Object.keys(bare.t).every(function (k) { return /^(sea|bare rock|lava plain|ice|ice cap)$/.test(k); });
   check('rock, molten and ice worlds are named for what they are, not for a biome', ok, Object.keys(bare.t).join(', '));
+})();
+
+/* ---- the biomes are the climate's (2026-11-22) --------------------------
+ * Astra: "Yes, tie them together". The land's moisture follows the
+ * climate's year-round wetness: the driest land sits under the dry belts
+ * and the wettest under the rain belt, and the biome does not change with
+ * the season. tools/measure-biome-climate.js has the full table. */
+console.log('--- the biomes are the climate\'s ---');
+(function () {
+  var wl = WORLDS.filter(function (b) { return (b.type === 'terran' || b.type === 'ocean') && W.climateOn(b); }).slice(0, 30);
+  var bands = { trop: [0, 0], dry: [0, 0] }, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, nn = 0;
+  wl.forEach(function (b) {
+    var k = W.spinAxis(b);
+    D.slice(0, 500).forEach(function (p) {
+      var g = W.terrainAt(b, p, null);
+      if ((g.sea || 0) > 0.5 || (g.ice || 0) > 0.5) return;
+      var bio = W.biomeAt(b, p, W.elevationAt(b, p), g.sea || 0, g.ice || 0, null);
+      if (bio.rock > 0.5 || bio.snow > 0.5) return;
+      var la = Math.abs(Math.asin(p.x * k.x + p.y * k.y + p.z * k.z)) * 180 / Math.PI;
+      if (la < 12) { bands.trop[0] += bio.m; bands.trop[1]++; }
+      if (la > 24 && la < 36) { bands.dry[0] += bio.m; bands.dry[1]++; }
+      var cw = W.climateAtFixed(b, p, 0).wet;
+      sx += cw; sy += bio.m; sxx += cw * cw; syy += bio.m * bio.m; sxy += cw * bio.m; nn++;
+    });
+  });
+  var corr = (nn * sxy - sx * sy) / Math.sqrt((nn * sxx - sx * sx) * (nn * syy - sy * sy));
+  var mT = bands.trop[0] / bands.trop[1], mD = bands.dry[0] / bands.dry[1];
+  check('the land is as wet as its climate', corr > 0.7, 'corr ' + corr.toFixed(2) + ' over ' + nn + ' places');
+  check('the dry belts are the driest land, the rain belt the wettest', mD < mT - 0.3,
+        '30 deg ' + mD.toFixed(2) + ', equator ' + mT.toFixed(2));
+  var b0 = wl[0], p0 = D[3], a1 = W.biomeAt(b0, p0, W.elevationAt(b0, p0), 0, 0, null);
+  check('and the biome reads the climate at equinox, so it does not change with the season',
+        /climateAtFixed\(body, p, 0\)/.test(W.biomeAt.toString()) && JSON.stringify(a1) === JSON.stringify(W.biomeAt(b0, p0, W.elevationAt(b0, p0), 0, 0, null)));
+  var src = GL.planetShaderSource();
+  check('the shader passes the climate it already has to the biome',
+        /biomeColour\(sp, n, elev, ndl, gd\.x, uClimate\.x > 0\.5 \? climY\.x : -1\.0\)/.test(src) &&
+        /climY = climateWet\(cLat, 0\.0, cSea, elevBase, cUp, uOcean, cIce, uClimate\.z\);/.test(src));
+})();
+
+/* ---- a fifth of the hottest land is desert (2026-11-22) -----------------
+ * Astra: deserts "about 20% of the planet's hottest" (of the hot land, not
+ * of the planet). Heat dries the ground in the hot row only: BIOME.hotDry,
+ * ramped from 5/6. Measured 20.2% over 76 worlds (tools/measure-deserts.js);
+ * this is the same world set (the test's own WORLDS have too little hot
+ * land: 39 places), on a coarser grid, so the band is wide. */
+console.log('--- a fifth of the hottest land is desert ---');
+(function () {
+  var wl = [];
+  ['kawartha', 'elsewhere', 'holton', 'mirven'].forEach(function (g) {
+    var gal = Galaxy.build(g);
+    for (var s = 0; s < 14; s++) {
+      Gen.generateSystem(gal.stars[s].seed, Galaxy.systemOpts(gal, gal.stars[s])).bodies.forEach(function (b) {
+        if ((b.type === 'terran' || b.type === 'ocean') && W.climateOn(b)) wl.push(b);
+      });
+    }
+  });
+  var dirs = [];
+  for (var k = 0; k < 900; k++) {
+    var z = 1 - 2 * (k + 0.5) / 900, r = Math.sqrt(1 - z * z), ph = k * 2.39996;
+    dirs.push({ x: r * Math.cos(ph), y: r * Math.sin(ph), z: z });
+  }
+  var hot = 0, des = 0, coolSame = 0, cool = 0;
+  var dry0 = W.BIOME.hotDry;
+  wl.forEach(function (b) {
+    dirs.forEach(function (p) {
+      var g = W.terrainAt(b, p, null);
+      if ((g.sea || 0) > 0.5 || (g.ice || 0) > 0.5) return;
+      var e = W.elevationAt(b, p), bio = W.biomeAt(b, p, e, g.sea || 0, g.ice || 0, null);
+      if (bio.t < 5 / 6) {
+        if (cool < 400) {
+          W.BIOME.hotDry = 0;
+          var was = W.biomeAt(b, p, e, g.sea || 0, g.ice || 0, null);
+          W.BIOME.hotDry = dry0;
+          cool++; if (was.m === bio.m && was.name === bio.name) coolSame++;
+        }
+        return;
+      }
+      if (bio.snow > 0.5 || bio.rock > 0.5 || bio.wet > 0.5) return;
+      hot++; if (bio.name === 'desert') des++;
+    });
+  });
+  var share = des / hot;
+  check('about a fifth of the hottest land is desert', hot > 50 && share > 0.13 && share < 0.28,
+        (100 * share).toFixed(1) + '% of ' + hot + ' hot places');
+  check('and cooler land is exactly as it was', cool > 100 && coolSame === cool, coolSame + ' of ' + cool);
+  check('the shader dries hot ground the same way',
+        /- [0-9.]+ \* smoothstep\([0-9.]+, [0-9.]+, t\), 0\.0, 1\.0\);/.test(GL.planetShaderSource()));
 })();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

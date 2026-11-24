@@ -34,7 +34,7 @@
     shield: 'defences', shroud: 'defences', ecm: 'defences',
     heatshield: 'defences', sinkrack: 'defences', decoyrack: 'defences',
     scanner: 'sensors', analyser: 'sensors', portanalyser: 'sensors',
-    survey: 'sensors', magnet: 'sensors', gravity: 'sensors',
+    survey: 'sensors', magnet: 'sensors', gravity: 'sensors', sounder: 'sensors',
     cruisedrive: 'drives', slipslipdrive: 'drives', slipmildrive: 'drives',
     slipbaffle: 'drives', slipanchor: 'drives',
     reactor: 'fittings', transponder: 'fittings', hab: 'fittings',
@@ -53,17 +53,30 @@
   ];
 
   /* Does the player have one, so an unlisted item may be shown? */
+  /* Fitted to a hull, as the yard fits it: the slot map (`fit`, slot key
+   * -> item id). `fittings` was asked first and is kept for an old shape,
+   * but nothing in the game sets it (2026-11-22, found beside the
+   * gravimeter that read it), so a fitted unlisted item only ever showed
+   * through `seenItems`. */
+  function fittedOn(s, id) {
+    if (!s) return false;
+    if (s.fittings && s.fittings.indexOf(id) >= 0) return true;
+    if (s.fit && typeof s.fit === 'object') {
+      for (var k in s.fit) if (s.fit[k] === id) return true;
+    }
+    return false;
+  }
   function owns(G, id) {
     if (!G) return true;                      // no career: a tool asking
     var s = G.ship;
-    if (s && s.fittings && s.fittings.indexOf(id) >= 0) return true;
+    if (fittedOn(s, id)) return true;
     if (G.seenItems && G.seenItems[id]) return true;
     /* Parked ships count: a thing you own is a thing you have seen. */
     var F = G.fleet;
     if (F && F.length) {
       for (var i = 0; i < F.length; i++) {
         var f = F[i];
-        if (f && f.fittings && f.fittings.indexOf(id) >= 0) return true;
+        if (fittedOn(f, id)) return true;
       }
     }
     return false;
@@ -294,6 +307,7 @@
     if (s) {
       if (s.hullId) note(G, s.hullId);
       if (s.fittings) for (i = 0; i < s.fittings.length; i++) note(G, s.fittings[i]);
+      if (s.fit && typeof s.fit === 'object') for (var sk in s.fit) if (s.fit[sk]) note(G, s.fit[sk]);
       if (s.cargo) {
         for (var cid in s.cargo) {
           if (Object.prototype.hasOwnProperty.call(s.cargo, cid) && s.cargo[cid] > 0) note(G, cid);
@@ -313,6 +327,7 @@
         if (!f) continue;
         if (f.hullId) note(G, f.hullId);
         if (f.fittings) for (j = 0; j < f.fittings.length; j++) note(G, f.fittings[j]);
+        if (f.fit && typeof f.fit === 'object') for (var fk in f.fit) if (f.fit[fk]) note(G, f.fit[fk]);
       }
     }
   }

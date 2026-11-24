@@ -726,6 +726,34 @@
                minDev: 0.65, minStanding: 0, minCrime: 0, grey: false,
                pitch: 'Grade 4. Cold atoms in free fall. Reads a body dense for its size - the sign of the rare metals.' },
 
+    /* WEATHER SOUNDERS (2026-11-22, met data slice 2). Astra wants the
+     * climate "saleable to the planners of prospective stations", gathered
+     * by "a sounder plus buoys". This is the sounder: a passive instrument
+     * looking down at the air from orbit, recording each place it passes
+     * over in the season it is passing in - and a climate is a year, so a
+     * record is worth what it spans of one, not only how much ground it
+     * covers (Survey.metSpan). Own slot group. The tier buys what it reads
+     * and how much it sees at once:
+     *   1  the cloud and the rain, a narrow strip;
+     *   2  and the storms, a survey scanner's strip;
+     *   3  and from high up: a limb sounder reads the air edgewise past
+     *      the horizon, so a wider strip and from twice as far out. */
+    metI:   { id: 'metI', name: 'Weather radiometer', slot: 'utility',
+              kind: 'sounder', sounder: 1, price: 3800, power: 0.5, mass: 1,
+              uniqueGroup: 'sounder',
+              minDev: 0.20, minStanding: -100, minCrime: 0, grey: false,
+              pitch: 'Grade 1. Reads the cloud and the rain under you, season by season. Narrow strip.' },
+    metII:  { id: 'metII', name: 'Atmospheric sounder', slot: 'utility',
+              kind: 'sounder', sounder: 2, price: 9600, power: 0.9, mass: 2,
+              uniqueGroup: 'sounder',
+              minDev: 0.35, minStanding: -100, minCrime: 0, grey: false,
+              pitch: 'Grade 2. Profiles the air column: the rain, and where the storms breed.' },
+    metIII: { id: 'metIII', name: 'Limb sounder array', slot: 'utility',
+              kind: 'sounder', sounder: 3, price: 21000, power: 2.5, mass: 3,
+              uniqueGroup: 'sounder',
+              minDev: 0.50, minStanding: 0, minCrime: 0, grey: false,
+              pitch: 'Grade 3. Reads the air edgewise past the horizon: a wide strip, from twice as high.' },
+
     /* GAS SKIMMER INTAKE (mining rung 3). Takes hydrogen out of a giant's
      * air as you fly through it - a RAM SCOOP on the nose, a mouth about
      * forty metres across, so the flow is density x speed x 1,500 m^2 x how
@@ -810,9 +838,38 @@
   };
 
   var MISSILES = {
-    hawk: { id: 'hawk', name: 'Hawk seeker', price: 420, rack: 8,
+    /* GUIDANCE (2026-11-23, Astra: "The hawk missile is heat seeker, one
+     * of these is a semi-active radar homing missile, and one is a dumbfire
+     * missile"; the Osprey, by her choice, an active radar homer). `guide`
+     * says what the seeker follows, and so what beats it (updateMissiles,
+     * spawnDecoy, updateCountermeasures):
+     *   ir    heat. Fire and forget; hot decoys and isotope dumps lure it.
+     *   sarh  your radar's reflection off the target. Decoys and flares mean
+     *         nothing to it, but your ship must hold the lock with the
+     *         target within SARH_CONE of the nose until it hits; drop
+     *         either and it goes blind.
+     *   arh   its own radar. Fire and forget, and decoys mean nothing to it;
+     *         ECM, point defence and out-turning it are what is left.
+     *   none  no seeker. It fires with no lock, flies straight off the nose,
+     *         and nothing can fool it, because there is nothing to fool.
+     *         It goes off on any ship it passes within its fuse of. */
+    hawk: { id: 'hawk', name: 'Hawk seeker', price: 420, rack: 8, guide: 'ir',
             dmg: 42, accel: 0.09, life: 60, fuse: 0.09, speed0: 0.15, track: 0.05,
             pitch: 'Fire and forget. Mostly forget.' },
+    /* The dumbfire. Cheapest, biggest rack, hits hardest for its money and
+     * burns fastest - and goes exactly where the nose was pointing. */
+    starling: { id: 'starling', name: 'Starling rocket', price: 160, rack: 16, guide: 'none',
+                dmg: 48, accel: 0.16, life: 22, fuse: 0.11, speed0: 0.20,
+                pitch: 'Point it. That is the whole manual.' },
+    /* Semi-active radar: a better seeker than the Hawk's and blind to decoys,
+     * for as long as you keep it lit. */
+    kestrel: { id: 'kestrel', name: 'Kestrel radar seeker', price: 780, rack: 6, guide: 'sarh',
+               dmg: 50, accel: 0.10, life: 75, fuse: 0.09, speed0: 0.15, track: 0.09, minDev: 0.40,
+               pitch: 'Keep them on your nose, or lose them.' },
+    /* Active radar: the Kestrel's eyes in its own head. */
+    osprey: { id: 'osprey', name: 'Osprey active seeker', price: 1650, rack: 4, guide: 'arh',
+              dmg: 60, accel: 0.12, life: 80, fuse: 0.09, speed0: 0.16, track: 0.08, minDev: 0.65,
+              pitch: 'It brought its own radar. You can leave.' },
 
     /* The reason anyone pays 420 credits for a Hawk.
      *
@@ -820,7 +877,7 @@
      * seeker that gives up if the target turns hard — all of which is a
      * legitimate purchase in volume, which is the point. What you are
      * actually buying is the cook-off risk below. */
-    bootleg: { id: 'bootleg', name: 'Bootleg seeker', price: 200, rack: 14,
+    bootleg: { id: 'bootleg', name: 'Bootleg seeker', price: 200, rack: 14, guide: 'ir',
                dmg: 28, accel: 0.065, life: 38, fuse: 0.11, speed0: 0.13, track: 0.022,
                grey: true, minCorrupt: 60, uncertified: true,
                pitch: 'Sold by the crate, no questions, no paperwork and ' +
@@ -852,6 +909,25 @@
     var corrupt = effectiveCorruption(G, (sys && sys.corruption !== undefined) ? sys.corruption : crime);
     return corrupt >= (m.minCorrupt || 0);
   }
+
+  /* Is this certified seeker on the shelf here? Development gates the better
+   * seekers as it gates equipment (the Kestrel 0.40, the Osprey 0.65), and a
+   * fleet carrier waives it as it does for equipment. Grey ordnance and
+   * torpedoes keep their own rules (stockAt, torpedoSoldAt). */
+  function missileSoldAt(G, port, m) {
+    if (!port || !m) return false;
+    if (m.torpedo) return torpedoSoldAt(G, port, m);
+    if (m.grey) return false;
+    return fleetPort(port) || effectiveDev(G, port) >= (m.minDev || 0);
+  }
+
+  /* What a guidance type is beaten by, for the yard and the HUD. */
+  var GUIDE_WORDS = {
+    ir: 'heat seeker · decoys lure it',
+    sarh: 'radar · keep lock, nose within 60°',
+    arh: 'active radar · ignores decoys',
+    none: 'unguided · no lock needed'
+  };
 
   /* Torpedoes aboard, by kind. */
   function torpedoesAboard(ship) {
@@ -4155,13 +4231,31 @@
    *
    * One property, two numbers, and neither of them is stealth of its
    * own. */
-  /* The best gravimeter fitted, 0 for none. */
+  /* The best weather sounder fitted, 0 for none (met data slice 2). */
+  function sounderLevel(ship) {
+    if (!ship) return 0;
+    var list = fittedList(ship), best = 0;
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i].item;
+      if (it.kind === 'sounder' && (it.sounder || 0) > best) best = it.sounder;
+    }
+    return best;
+  }
+  /* The best gravimeter fitted, 0 for none.
+   *
+   * READ FROM THE SLOTS (2026-11-22). This read `ship.fittings`, a field
+   * nothing in the game sets - the fit lives in the slot map (fitMap /
+   * fittedList), as every other instrument's level reads it. So a
+   * gravimeter bought and fitted read nothing at all, and the GRAVITY
+   * page said "NO GRAVIMETER FITTED" over one that was. The tests built
+   * a ship with a `fittings` list by hand, and so passed. Found writing
+   * the sounder's level next to it. */
   function gravLevel(ship) {
-    var best = 0, f = ship && ship.fittings;
-    if (!f) return 0;
-    for (var i = 0; i < f.length; i++) {
-      var it = EQUIPMENT[f[i]];
-      if (it && it.gravity > best) best = it.gravity;
+    if (!ship) return 0;
+    var list = fittedList(ship), best = 0;
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i].item;
+      if (it.kind === 'gravity' && (it.gravity || 0) > best) best = it.gravity;
     }
     return best;
   }
@@ -8267,11 +8361,15 @@
         }
       }
     }
-    if (!target || !target.live) {
+    var m = MISSILES[s.missileId || 'hawk'] || MISSILES.hawk;
+    /* A rocket needs no lock: it goes where the nose points. A lock it is
+     * given is only remembered, so the fuse can name what it hit. */
+    var unguided = m.guide === 'none';
+    if (!unguided && (!target || !target.live)) {
       if (hooks && hooks.say) hooks.say('Missile needs a ship lock — [ ] a ship first', 3);
       return;
     }
-    var m = MISSILES[s.missileId || 'hawk'] || MISSILES.hawk;
+    if (target && !target.live) target = null;
 
     /* Did it leave the rail? Bootleg ordnance sometimes does not. The round
      * is spent either way — the motor lit. */
@@ -8305,10 +8403,17 @@
       vel: V.addScaled(s.vel, s.fwd, m.speed0),
       target: target, dmg: m.dmg, accel: m.accel,
       born: t, dies: t + m.life, fuse: m.fuse,
-      track: (m.track || SEEKER_TRACK) * gy.trackMul, slip: gy.slipMul
+      track: unguided ? 0 : (m.track || SEEKER_TRACK) * gy.trackMul, slip: gy.slipMul,
+      /* What it follows (MISSILES, GUIDANCE). A rocket burns along the nose
+       * it left; a semi-active seeker rides THIS lock, by id. */
+      guide: m.guide || 'ir', mid: m.id,
+      burnDir: unguided ? V.clone(s.fwd) : null,
+      lockId: m.guide === 'sarh' && G.navTarget ? G.navTarget.id : null
     });
-    /* Launching at someone is assault the moment the seeker goes hot. */
-    crime(sys, G, t, 'assault', target, hooks);
+    /* Launching at someone is assault the moment the seeker goes hot. A
+     * rocket loosed at nobody is not - the crime comes if it hits someone
+     * (updateMissiles). */
+    if (target) crime(sys, G, t, 'assault', target, hooks);
     if (hooks && hooks.sound) hooks.sound('missile');
   }
 
@@ -8481,6 +8586,9 @@
     (sys.decoys = sys.decoys || []).push(dc);
     (sys.missiles || []).forEach(function (ms) {
       if (ms.torp || ms.lost || ms.decoy || ms.dead) return;
+      /* Heat and light lure a heat seeker. A radar seeker is looking for a
+       * radar return and a rocket is looking at nothing (GUIDANCE). */
+      if (ms.guide && ms.guide !== 'ir') return;
       if (!against(ms)) return;
       var d = V.dist(ms.pos, pos);
       if (d > 15) return;
@@ -8549,10 +8657,16 @@
     if (!s.ecmLoud || !(dt > 0)) return;
     addHeat(G, ECM.heat * dt);
     var p = 1 - Math.exp(-ECM.loseRate * dt);
+    /* A jammer has nothing to say to a rocket, and a semi-active seeker,
+     * which is reading a reflection off you that someone else is painting,
+     * is twice as easy to drown as one carrying its own radar or a heat
+     * eye (GUIDANCE). */
+    var pSarh = 1 - Math.exp(-2 * ECM.loseRate * dt);
     (sys.missiles || []).forEach(function (ms) {
       if (!ms.atPlayer || ms.lost || ms.dead || ms.decoy) return;
+      if (ms.guide === 'none') return;
       if (V.dist(ms.pos, s.pos) > ECM.range) return;
-      if (Math.random() < p) {
+      if (Math.random() < (ms.guide === 'sarh' ? pSarh : p)) {
         ms.lost = true;
         if (hooks && hooks.say) hooks.say('ECM - a seeker has lost lock', 3);
       }
@@ -8626,6 +8740,62 @@
   }
   function breakCover(G, t) { if (G.silentOn) G.silentBreakUntil = t + SILENT.breakS; }
 
+  /* SEMI-ACTIVE RADAR, the launcher's half (GUIDANCE). Lit while the ship
+   * that fired it holds the same lock, is flying (not docked, landed or
+   * wrecked), and has the target within SARH_CONE of its nose. */
+  var SARH_CONE = 60 * Math.PI / 180;
+  function sarhLit(G, ms, tgt) {
+    var s = G.ship;
+    if (!s || s.docked || s.landed || s.crashed) return false;
+    if (!G.navTarget || G.navTarget.kind !== 'ship' || G.navTarget.id !== ms.lockId) return false;
+    var to = V.sub(tgt.live.pos, s.pos), d = V.len(to);
+    if (!(d > 1e-9) || !s.fwd) return true;
+    return V.dot(to, s.fwd) / d >= Math.cos(SARH_CONE);
+  }
+
+  /* A ROCKET'S FLIGHT (GUIDANCE 'none'). Substepped like a seeker so it
+   * cannot step through a fuse. What it can hit: the lock it was given, if
+   * any, and every flying patrol or lifted ship in the system - a rocket
+   * does not know whose side anyone is on. Returns false once it has gone
+   * off (or there is nothing left of it to fly). */
+  function flyRocket(sys, G, t, ms, dt, hooks) {
+    var cands = [];
+    if (ms.target && ms.target.live && !ms.target.dead) cands.push(ms.target);
+    (sys.patrols || []).forEach(function (sp) {
+      if (sp && !sp.dead && sp.live && sp !== ms.target) cands.push(sp);
+    });
+    var left = dt, guard = 0;
+    while (left > 1e-9 && guard++ < 200) {
+      var near = Infinity, hit = null;
+      for (var c = 0; c < cands.length; c++) {
+        var dd = V.dist(cands[c].live.pos, ms.pos);
+        if (dd < near) { near = dd; hit = cands[c]; }
+      }
+      if (hit && near < ms.fuse) { rocketHit(sys, G, t, ms, hit, hooks); return false; }
+      var relSp = Math.max(0.2, V.len(ms.vel) + 0.5);
+      var h = Math.min(left, 0.5, Math.max(0.02, (isFinite(near) ? near : 10) / relSp * 0.4));
+      ms.vel = V.addScaled(ms.vel, ms.burnDir || V.norm(ms.vel), ms.accel * h);
+      ms.pos = V.addScaled(ms.pos, ms.vel, h);
+      left -= h;
+    }
+    for (var c2 = 0; c2 < cands.length; c2++) {
+      if (V.dist(cands[c2].live.pos, ms.pos) < ms.fuse) { rocketHit(sys, G, t, ms, cands[c2], hooks); return false; }
+    }
+    return true;
+  }
+  function rocketHit(sys, G, t, ms, who, hooks) {
+    (G.explosions = G.explosions || []).push({
+      pos: V.clone(ms.pos),
+      at: (typeof performance !== 'undefined' ? performance.now() : 0), size: 1.2,
+      vel: V.clone(who.live.vel || ms.vel), t: t
+    });
+    /* Fired at nobody, it is assault on whoever it found. Fired at a lock,
+     * that was already booked at launch. */
+    if (who !== ms.target) crime(sys, G, t, 'assault', who, hooks);
+    damageNpc(sys, G, who, ms.dmg, t, hooks);
+    if (hooks && hooks.sound) hooks.sound('explosion');
+  }
+
   function updateMissiles(sys, G, t, dtSim, hooks) {
     var list = sys.missiles;
     if (!list || !list.length) return;
@@ -8638,6 +8808,13 @@
       if (ms.dead || t >= ms.dies) continue;
       /* No lock: straight on until the motor is spent. */
       if (ms.lost) { ms.pos = V.addScaled(ms.pos, ms.vel, Math.max(0, dtSim)); keep.push(ms); continue; }
+      /* A ROCKET (guide 'none'): the motor burns along the line it left
+       * on for its whole life, and it goes off on whatever ship it passes
+       * within its fuse of. */
+      if (ms.guide === 'none') {
+        if (flyRocket(sys, G, t, ms, Math.max(0, dtSim), hooks)) keep.push(ms);
+        continue;
+      }
       var tgt = ms.atPlayer ? ((G.ship.docked || G.ship.landed || G.ship.crashed) ? null : { live: G.ship })
                             : ms.target;
       if (!tgt || tgt.dead || !tgt.live) continue;    // nothing left to chase
@@ -8645,6 +8822,15 @@
       if (!ms.atPlayer && !ms.decoy && !ms.npcRolled && V.dist(ms.pos, tgt.live.pos) < NPC_DECOY_RANGE) {
         ms.npcRolled = true;
         npcDecoy(sys, t, ms, tgt);
+      }
+      /* SEMI-ACTIVE RADAR: it homes on the reflection of YOUR radar, so it
+       * is guided only while you keep painting the target - the same lock,
+       * and the target within SARH_CONE of the nose. Lose either and it is
+       * blind for good: the seeker does not find the target again. */
+      if (ms.guide === 'sarh' && !ms.atPlayer && !sarhLit(G, ms, tgt)) {
+        ms.lost = true;
+        if (hooks && hooks.say) hooks.say('Kestrel lost illumination - keep the lock and your nose on the target', 4);
+        keep.push(ms); continue;
       }
       /* Lured: the decoy is the target; when it burns out, the lock is gone. */
       if (ms.decoy) {
@@ -10780,6 +10966,7 @@
     CORRUPTION_SHIFT_CAP: CORRUPTION_SHIFT_CAP,
     CORRUPTION_HALFLIFE: CORRUPTION_HALFLIFE,
     GUNS: GUNS, TURRETS: TURRETS, MODULES: MODULES, MISSILES: MISSILES,
+    missileSoldAt: missileSoldAt, GUIDE_WORDS: GUIDE_WORDS, SARH_CONE: SARH_CONE, sarhLit: sarhLit,
     HULLS: HULLS,
     EQUIPMENT: EQUIPMENT, LEGACY_GUN: LEGACY_GUN,
     SLOT_ORDER: SLOT_ORDER, SLOT_LABEL: SLOT_LABEL, RESALE: RESALE,
@@ -10806,7 +10993,7 @@
     ensureSlipCore: ensureSlipCore, budgetMass: budgetMass, budgetPower: budgetPower,
     ensureCruiseDrive: ensureCruiseDrive,
     SINK: SINK, sinkRackSize: sinkRackSize, armSink: armSink,
-    scanLevel: scanLevel, scanShip: scanShip, hasScoop: hasScoop, hasSkimmer: hasSkimmer, surveyLevel: surveyLevel, magLevel: magLevel,
+    scanLevel: scanLevel, scanShip: scanShip, hasScoop: hasScoop, hasSkimmer: hasSkimmer, surveyLevel: surveyLevel, magLevel: magLevel, sounderLevel: sounderLevel,
     npcArmament: npcArmament, hasTradeAnalyser: hasTradeAnalyser, hasPortAnalyser: hasPortAnalyser, playerDps: playerDps,
     hailRumour: hailRumour, rumourFacts: rumourFacts, RUMOUR_DAY: RUMOUR_DAY,
     startRescue: startRescue, updateRescue: updateRescue, restoreRescue: restoreRescue,
