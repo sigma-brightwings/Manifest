@@ -74,6 +74,19 @@
   var CROUCH_EYE = 1.1;        // m
   var CROUCH = 0.8;            // m/s, walking crouched; no running
   var CROUCH_RATE = 5;         // 1/s, how fast you go down and come up
+  /* LOW PLACES (2026-11-09). Astra chose "a small crouch-height service
+   * crawlspace aft of the seat on every S hull" for the life support
+   * console (shipdeck.js). Before it, crouching changed only the eye: no
+   * plan had anywhere you could not stand up, so nothing asked how tall
+   * you were. A room or door marked `low` is ground only for a walker who
+   * is down (CROUCH_PASS of the way: you duck to go in, you do not have to
+   * finish ducking), and once you are in it you stay down until you are
+   * out - standing up in it would put your head through its deckhead.
+   * Crouched, you hug its walls closer: a crawl hatch is a crouched
+   * body's width, not a walking one's, and at RADIUS a 0.7 m hatch would
+   * be 10 cm of floor wide. NPCs never crouch, so they never go in. */
+  var CROUCH_PASS = 0.7;
+  var LOW_RADIUS = 0.2;        // m, how close a crouched body comes to a low place's walls
   /* How far down you can look: 83 degrees, up from the 69 the deck had
    * before there was a body to look down at - at 69 a standing walker
    * saw the toes of their boots and nothing else. Up stays at 1.2. */
@@ -601,8 +614,11 @@
   /* ---- where you may stand ---------------------------------------------
    * Inside a room, a wall's width (RADIUS) back from its walls; or inside a
    * doorway, a wall's width in from its jambs. Counters are furniture: you
-   * stand against them, not in them. */
-  function standable(plan, x, z) {
+   * stand against them, not in them. `crouched` (2026-11-09): whether the
+   * walker is down, which a `low` room or door needs (LOW PLACES above);
+   * left out, as by everything that only asks about floor (NPCs, tests of
+   * a station's halls), a low place is not ground. */
+  function standable(plan, x, z, crouched) {
     /* A plan may veto ground of its own (2026-10-26): outside your ship,
      * where her belly comes down too low to walk under; inside, the ramp's
      * well while the ramp is moving. */
@@ -611,20 +627,43 @@
       var c = plan.items[i].counter;
       if (c && x > c[0] - RADIUS && x < c[2] + RADIUS && z > c[1] - RADIUS && z < c[3] + RADIUS) return false;
     }
+    var R0;
     for (i = 0; i < plan.rooms.length; i++) {
       var r = plan.rooms[i];
-      if (x > r.x0 + RADIUS && x < r.x1 - RADIUS && z > r.z0 + RADIUS && z < r.z1 - RADIUS) return true;
+      if (r.low && !crouched) continue;
+      R0 = r.low ? LOW_RADIUS : RADIUS;
+      if (x > r.x0 + R0 && x < r.x1 - R0 && z > r.z0 + R0 && z < r.z1 - R0) return true;
     }
     for (i = 0; i < plan.doors.length; i++) {
       var d = plan.doors[i];
       /* A sliding door (shipdeck.js) is only a way through while it is
        * open; shut, it is wall like the rest. */
       if (d.shut) continue;
+      if (d.low && !crouched) continue;
+      R0 = d.low ? LOW_RADIUS : RADIUS;
       if (d.axis === 'z') {
-        if (x > d.x0 + RADIUS && x < d.x1 - RADIUS && z > d.z0 && z < d.z1) return true;
+        if (x > d.x0 + R0 && x < d.x1 - R0 && z > d.z0 && z < d.z1) return true;
       } else {
-        if (z > d.z0 + RADIUS && z < d.z1 - RADIUS && x > d.x0 && x < d.x1) return true;
+        if (z > d.z0 + R0 && z < d.z1 - R0 && x > d.x0 && x < d.x1) return true;
       }
+    }
+    return false;
+  }
+  /* Is (x, z) under a low deckhead: inside a `low` room, or in the
+   * thickness of the wall a low door goes through (under its head)? Not
+   * the floor in front of a low hatch, which is the room you came from -
+   * walking past a crawlspace's hatch does not duck you. */
+  function lowAt(plan, x, z) {
+    if (!plan) return false;
+    for (var i = 0; i < plan.rooms.length; i++) {
+      var r = plan.rooms[i];
+      if (r.low && x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return true;
+    }
+    for (i = 0; i < plan.doors.length; i++) {
+      var d = plan.doors[i];
+      if (!d.low || !d.wall) continue;
+      var w0 = Math.min(d.wall[0], d.wall[1]), w1 = Math.max(d.wall[0], d.wall[1]);
+      if (d.axis === 'x' ? (x >= w0 && x <= w1 && z >= d.z0 && z <= d.z1) : (z >= w0 && z <= w1 && x >= d.x0 && x <= d.x1)) return true;
     }
     return false;
   }
@@ -735,19 +774,30 @@
     /* Left Ctrl, held: down; let go: up. Eased, not snapped. */
     /* ...or held down for you, where her belly is too low to stand under
      * (main.js hangarWalk sets w.mustCrouch). */
-    var cw = (keys.crouch || w.mustCrouch) ? 1 : 0, c0 = w.crouch || 0;
+    /* ...or under a low deckhead (2026-11-09, LOW PLACES): you stay down
+     * in a crawlspace whether the key is held or not. */
+    var low = lowAt(w.plan, w.x, w.z);
+    w.low = low;
+    var cw = (keys.crouch || w.mustCrouch || low) ? 1 : 0, c0 = w.crouch || 0;
     w.crouch = cw > c0 ? Math.min(cw, c0 + CROUCH_RATE * dt) : Math.max(cw, c0 - CROUCH_RATE * dt);
     var f = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
     var r = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
     var x0 = w.x, z0 = w.z;
+    /* Refused only for standing up (a low hatch walked into upright): the
+     * reason, for the caller to say - "crouch to get in" - rather than a
+     * wall that is not there. */
+    w.needCrouch = false;
     if (f || r) {
       var pace = keys.shift && w.crouch < 0.5 ? RUN : WALK;
       pace += (CROUCH - pace) * w.crouch;
       var sp = pace * dt / (f && r ? Math.SQRT2 : 1);
       var sy = Math.sin(w.yaw), cy = Math.cos(w.yaw);
       var dx = (sy * f + cy * r) * sp, dz = (cy * f - sy * r) * sp;
-      if (standable(w.plan, w.x + dx, w.z)) w.x += dx;
-      if (standable(w.plan, w.x, w.z + dz)) w.z += dz;
+      var down = w.crouch >= CROUCH_PASS;
+      if (standable(w.plan, w.x + dx, w.z, down)) w.x += dx;
+      else if (!down && standable(w.plan, w.x + dx, w.z, true)) w.needCrouch = true;
+      if (standable(w.plan, w.x, w.z + dz, down)) w.z += dz;
+      else if (!down && standable(w.plan, w.x, w.z + dz, true)) w.needCrouch = true;
     }
     /* The legs' clock: one stride per 1.4 m actually covered (a wall you
      * are pushing into does not walk you on the spot), and the gait eased
@@ -1447,6 +1497,7 @@
     TITLE_BAND: TITLE_BAND, walkReserved: walkReserved, labelClear: labelClear,
     EYE: EYE, RADIUS: RADIUS, WALK: WALK, RUN: RUN, REACH: REACH,
     CROUCH_EYE: CROUCH_EYE, CROUCH: CROUCH, eyeOf: eyeOf, selfFigure: selfFigure, selfPose: selfPose,
+    CROUCH_PASS: CROUCH_PASS, LOW_RADIUS: LOW_RADIUS, lowAt: lowAt,
     hangarToShip: toShip, hangarToStation: toStation, HANGAR_MARGIN: HANGAR_MARGIN, armHangar: armHangar,
     layout: layout, standable: standable, roomAt: roomAt,
     start: start, step: step, look: look, facing: facing, draw: draw,

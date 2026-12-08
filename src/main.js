@@ -8,7 +8,7 @@
       Combat = global.Combat, Missions = global.Missions,
       Slip = global.Slipspace, Logo = global.Logo,
       Weather = global.Weather, Fleet = global.Fleet,
-      Crew = global.Crew, Intercept = global.Intercept;
+      Crew = global.Crew, Intercept = global.Intercept, ShipSystems = global.ShipSystems;
   var DEG = Math.PI / 180;
   var AU = Gen.AU;
 
@@ -1610,8 +1610,379 @@
     ledger: function (text, kind) { logTrade(text, kind); },
     sound: function (n) { if (global.Sound) global.Sound.fx(n); },
     destroyed: playerDestroyed,
-    hullHit: hullHit
+    hullHit: hullHit,
+    /* A system knocked down in a fight (combat.js damagePlayer): a hit
+     * drive pushes less, and the pip board has to fit a hit reactor. */
+    systemHit: function (hit) { systemsChanged(hit); }
   };
+
+  /* ---- the ship's systems, her air, and the power board (systems.js) -----
+   * 2026-11-09. Astra: "build ship's life support into the game, including
+   * adding a life support room with a console which can be used to repair
+   * the ship's systems, as well as displaying the health of each", and a
+   * "Weapons/Drive/Shields/Subsystems power management system". The rules
+   * live in systems.js; this is the wiring: the frame step, the dust, the
+   * keys, the HUD strip and the console. */
+  var PIP_KEYS = ['wep', 'eng', 'shd', 'sys'];
+
+  /* Anything that changes a system or a pip changes thrust (sim.js
+   * refreshShip multiplies by ShipSystems.thrustMul). */
+  function systemsChanged(hit) {
+    if (G.ship && global.Sim) Sim.refreshShip(G.ship);
+    if (hit && global.Sound) global.Sound.fx('warn');
+  }
+
+  function pipPush(ch) {
+    if (!global.ShipSystems || !G.ship) return;
+    var why = ShipSystems.push(G.ship, ch);
+    if (why) { say(why, 2); return; }
+    systemsChanged(null);
+    HOOKS.sound('click');
+    /* No message line: the strip shows it, and a line under the strip
+     * would make the strip step up out of its way on every press. */
+  }
+
+  function pipBalance() {
+    if (!global.ShipSystems || !G.ship) return;
+    ShipSystems.balance(G.ship);
+    systemsChanged(null);
+    HOOKS.sound('click');
+  }
+
+  /* Per frame, from the update. Distance flown for the dust is the speed
+   * you would read on the HUD — cruise speed in cruise, otherwise speed
+   * against whatever you are orbiting — times the frame. Measured against
+   * the local body rather than the star on purpose: the dust orbits the
+   * star too, and a ship parked in orbit for a month is not "travelling"
+   * the 80 million km her planet carries her. A teleport (a load, a jump,
+   * a respawn) moves pos without any speed, so it is never counted. */
+  function stepShipSystems(dt) {
+    var SS = global.ShipSystems, s = G.ship;
+    if (!SS || !s || !(dt > 0) || G.hyper) return;
+    SS.init(s);
+    if (!s.docked && !s.landed) {
+      var spd;
+      if (G.cruise) spd = G.cruise.speed || 0;
+      else {
+        var dom = Sim.dominantBody ? Sim.dominantBody(s.pos, G.sys, G.t) : null;
+        spd = V.len(dom ? V.sub(s.vel, Sim.bodyVelocity(dom, G.sys, G.t)) : s.vel);
+      }
+      var km = Math.min(spd, CRUISE_MAX) * dt;
+      G.sysKm = (G.sysKm || 0) + km;          // for the console's odometer
+      var grain = SS.travel(s, km);
+      if (grain) {
+        say('MICROMETEOROID STRIKE  —  ' + grain.name.toUpperCase() + ' ' + Math.round(grain.to * 100) + '%' +
+            (grain.id === 'lifesupport' && SS.emergency(s)
+              ? '  ·  LIFE SUPPORT FAILING  —  any port will take you in' : '') +
+            '  ·  no shield up to stop it', 8);
+        if (global.Journal) global.Journal.add(G, 'travel', 'Micrometeoroid strike: ' + grain.name.toLowerCase() +
+                                                ' down to ' + Math.round(grain.to * 100) + '%');
+        systemsChanged(grain);
+      }
+    }
+    var wasBad = s.air < SS.BAD_AIR, wasEmerg = SS.emergency(s);
+    var out = SS.step(s, dt, {});
+    var her = s.shipName || 'the ship';
+    for (var i = 0; i < out.deaths.length; i++) {
+      var dead = out.deaths[i];
+      say((dead.name || 'A crewman') + ' is dead  —  the air in ' + her + ' gave out. Make port.', 9);
+      if (global.Journal) global.Journal.add(G, 'crew', (dead.name || 'A crewman') + ' died aboard ' + her + ' when the air ran out');
+      HOOKS.sound('warn');
+    }
+    if (out.paxLost > 0) {
+      say(out.paxLost + (out.paxLost === 1 ? ' passenger has' : ' passengers have') + ' died in the bad air', 8);
+      if (global.Journal) global.Journal.add(G, 'crew', out.paxLost + ' passenger' + (out.paxLost === 1 ? '' : 's') + ' died aboard ' + her + ' when the air ran out');
+      Sim.refreshShip(s);
+      HOOKS.sound('warn');
+    }
+    if (out.repaired) {
+      say(SS.BY_ID[out.repaired].name + ' patched to ' + Math.round(SS.FIELD_CAP * 100) + '%  —  a yard does the rest', 6);
+      systemsChanged(null);
+    }
+    var nowBad = s.air < SS.BAD_AIR;
+    if (nowBad && !wasBad && ((s.crew && s.crew.length) || s.passengers > 0)) {
+      say('AIR THIN  —  ' + Math.round(s.air * 100) + '%  ·  the crew and passengers are suffering. Make port, or patch the life support.', 8);
+      HOOKS.sound('warn');
+    }
+    if (wasEmerg && !SS.emergency(s)) say('Life support holding  —  the emergency is over, and so is your excuse to land unannounced', 6);
+  }
+
+  /* THE CONSOLE. A room console, so it is opened on foot (walkUse) and
+   * shuts if you leave the deck. While it is up it takes the keyboard,
+   * like the market: arrows pick a system, Enter patches it. */
+  function openLsConsole() {
+    if (!global.ShipSystems) return;
+    ShipSystems.init(G.ship);
+    G.keys = {};
+    G.lsConsole = { sel: worstIndex() };
+  }
+
+  function closeLsConsole() { G.lsConsole = null; }
+
+  function worstIndex() {
+    var SS = ShipSystems, best = 0, bh = 2;
+    for (var i = 0; i < SS.SYSTEMS.length; i++) {
+      var h = SS.health(G.ship, SS.SYSTEMS[i].id);
+      if (h < bh) { bh = h; best = i; }
+    }
+    return best;
+  }
+
+  function lsPatch(id) {
+    var r = ShipSystems.startRepair(G.ship, id);
+    if (!r.ok) { say(r.why, 3); return; }
+    HOOKS.sound('click');
+    say('Patching the ' + ShipSystems.BY_ID[id].name.toLowerCase() + '  —  ' + fmtTime(r.eta) +
+        ' to ' + Math.round(ShipSystems.FIELD_CAP * 100) + '%' +
+        (ShipSystems.engineers(G.ship) === 1 ? ', with your engineer on it'
+         : ShipSystems.engineers(G.ship) > 1 ? ', with your engineers on it' : ''), 4);
+  }
+
+  function handleLsConsoleKey(e) {
+    var m = G.lsConsole, n = ShipSystems.SYSTEMS.length;
+    var k = e.key.toLowerCase();
+    e.preventDefault();
+    if (e.key === 'Escape' || k === 'e') { closeLsConsole(); return true; }
+    if (e.key === 'ArrowUp') { m.sel = (m.sel + n - 1) % n; return true; }
+    if (e.key === 'ArrowDown') { m.sel = (m.sel + 1) % n; return true; }
+    if (e.key === 'Enter') { lsPatch(ShipSystems.SYSTEMS[m.sel].id); return true; }
+    if (/^[1-5]$/.test(e.key)) { m.sel = parseInt(e.key, 10) - 1; return true; }
+    if (k === 'b') { pipBalance(); return true; }
+    return true;                     // everything else is the console's too
+  }
+
+  function lsColor(h) {
+    return h >= 0.95 ? '#7dffb0' : h >= ShipSystems.LS_OK ? '#ffd36b' : '#ff6b5a';
+  }
+
+  function drawPipBar(ctx, x, y, n, max, bw, bh) {
+    for (var i = 0; i < max; i++) {
+      ctx.fillStyle = i < n ? '#7fd6ff' : 'rgba(120,160,220,0.16)';
+      ctx.fillRect(x + i * (bw + 2), y, bw, bh);
+    }
+  }
+
+  function drawLsConsole(ctx, w, h) {
+    var SS = global.ShipSystems, s = G.ship, m = G.lsConsole;
+    if (!SS || !s || !G.walk || !G.walk.ship || G.aboard) { closeLsConsole(); return; }
+    var pw = Math.min(680, w - 32), ph = pw < 600 ? 470 : 450;   // the effects row wraps to three lines when narrow
+    ph = Math.min(ph, h - 40);
+    var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
+    panel(ctx, px, py, pw, ph, true);
+    ctx.save();
+    var x0 = px + 20, y = py + 30;
+    ctx.font = 'bold 15px ui-monospace, monospace';
+    ctx.fillStyle = '#ffe6a8';
+    ctx.fillText('LIFE SUPPORT & SYSTEMS', x0, y);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillStyle = '#9fb6d4';
+    ctx.fillText((s.shipName || (Combat.HULLS[s.hullId] ? Combat.HULLS[s.hullId].name : 'your ship')), px + pw - 20, y);
+    ctx.textAlign = 'left';
+
+    /* THE AIR, and who is breathing it. */
+    y += 26;
+    var emerg = SS.emergency(s);
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillStyle = s.air < SS.BAD_AIR ? '#ff6b5a' : s.air < 0.95 ? '#ffd36b' : '#7dffb0';
+    ctx.fillText('CABIN AIR ' + Math.round(s.air * 100) + '%', x0, y);
+    var bx = x0 + 150, bwid = pw - 190;
+    ctx.fillStyle = 'rgba(120,160,220,0.14)'; ctx.fillRect(bx, y - 10, bwid, 10);
+    ctx.fillStyle = s.air < SS.BAD_AIR ? '#ff6b5a' : '#7fd6ff';
+    ctx.fillRect(bx, y - 10, Math.round(bwid * s.air), 10);
+    ctx.fillStyle = 'rgba(255,107,90,0.7)';
+    ctx.fillRect(bx + Math.round(bwid * SS.BAD_AIR) - 1, y - 13, 2, 16);   // where people start to suffer
+    y += 18;
+    ctx.font = '12px ui-monospace, monospace';
+    var crew = s.crew || [], worstHyp = 0;
+    for (var c = 0; c < crew.length; c++) worstHyp = Math.max(worstHyp, crew[c].hypoxia || 0);
+    worstHyp = Math.max(worstHyp, s.paxHypoxia || 0);
+    var people = crew.length + ' crew' + (s.passengers > 0 ? ', ' + s.passengers + ' passenger' + (s.passengers === 1 ? '' : 's') : '') +
+                 ' aboard' + (worstHyp > 0.02 ? '  ·  worst off ' + Math.round(worstHyp * 100) + '% of the way gone'
+                                              : '  ·  your suit is on the seat\'s own supply');
+    ctx.fillStyle = worstHyp > 0.02 ? '#ffd36b' : '#9fb6d4';
+    ctx.fillText(clipText(people, Math.floor((pw - 40) / 7.3)), x0, y);
+    y += 16;
+    ctx.fillStyle = emerg ? '#ff6b5a' : '#7e93b3';
+    var airLine = emerg
+      ? 'LIFE SUPPORT FAILING  —  any port takes you in, no clearance needed'
+      : s.air < 0.999 ? 'Life support holding  —  the air is coming back'
+      : 'Life support nominal';
+    ctx.fillText(clipText(airLine, Math.floor((pw - 40) / 7.3)), x0, y);
+
+    /* THE SYSTEMS. */
+    y += 28;
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.fillStyle = '#7e93b3';
+    ctx.fillText('SYSTEM', x0 + 22, y);
+    ctx.fillText('HEALTH', x0 + 200, y);
+    ctx.textAlign = 'right';
+    ctx.fillText('FIELD PATCH (TO ' + Math.round(SS.FIELD_CAP * 100) + '%)', px + pw - 20, y);
+    ctx.textAlign = 'left';
+    y += 8;
+    var rowH = 26;
+    for (var i = 0; i < SS.SYSTEMS.length; i++) {
+      var sd = SS.SYSTEMS[i], hh = SS.health(s, sd.id), ry = y + i * rowH;
+      var on = m.sel === i;
+      if (on) { ctx.fillStyle = 'rgba(127,214,255,0.10)'; ctx.fillRect(px + 10, ry, pw - 20, rowH - 2); }
+      (function (idx) { hot(px + 10, ry, pw - 20, rowH - 2, function () { G.lsConsole.sel = idx; }, null); })(i);
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      ctx.fillStyle = on ? '#ffe9a8' : '#cfe0f5';
+      ctx.fillText((on ? '▸ ' : '  ') + (i + 1) + ' ' + sd.name, x0, ry + 17);
+      var hbx = x0 + 200, hbw = 150;
+      ctx.fillStyle = 'rgba(120,160,220,0.14)'; ctx.fillRect(hbx, ry + 8, hbw, 10);
+      ctx.fillStyle = lsColor(hh); ctx.fillRect(hbx, ry + 8, Math.round(hbw * hh), 10);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillRect(hbx + Math.round(hbw * SS.FIELD_CAP) - 1, ry + 6, 1, 14);     // the field cap
+      ctx.fillStyle = lsColor(hh);
+      ctx.fillText(Math.round(hh * 100) + '%  ' + SS.status(hh, sd.id), hbx + hbw + 10, ry + 17);
+      /* The right column: patching, a button, or why not. */
+      ctx.textAlign = 'right';
+      var rx = px + pw - 20;
+      if (s.repairJob === sd.id) {
+        ctx.fillStyle = '#7fd6ff';
+        ctx.fillText('PATCHING  ' + fmtTime(SS.repairEta(s, sd.id)), rx, ry + 17);
+      } else if (!SS.repairRefusal(s, sd.id)) {
+        /* One patch at a time: pressing this while another is under way
+         * moves the hands to this one, and the label says so. */
+        var lbl = s.repairJob ? 'PATCH INSTEAD' : 'PATCH';
+        ctx.font = 'bold 11px ui-monospace, monospace';
+        var lw = ctx.measureText(lbl).width + 16;
+        ctx.fillStyle = 'rgba(127,214,255,0.14)'; ctx.fillRect(rx - lw, ry + 4, lw, 17);
+        ctx.strokeStyle = 'rgba(127,214,255,0.55)'; ctx.strokeRect(rx - lw + 0.5, ry + 4.5, lw - 1, 16);
+        ctx.fillStyle = '#b4f0ff';
+        ctx.fillText(lbl, rx - 8, ry + 16);
+        (function (id) { hot(rx - lw, ry + 4, lw, 17, function () { lsPatch(id); }, 'patch'); })(sd.id);
+      } else {
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.fillStyle = '#6f84a3';
+        ctx.fillText(hh >= 0.999 ? 'whole' : 'yard only', rx, ry + 17);
+      }
+      ctx.textAlign = 'left';
+    }
+    y += SS.SYSTEMS.length * rowH + 12;
+
+    /* THE POWER BOARD. */
+    var p = SS.pips(s), avail = SS.pipsAvailable(s);
+    var used = p.wep + p.eng + p.shd + p.sys;
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.fillStyle = '#7e93b3';
+    ctx.fillText('REACTOR POWER  ·  ' + used + ' of ' + avail + ' pips in use' +
+                 (avail < SS.PIPS ? '  (a hurt reactor makes ' + avail + ' of ' + SS.PIPS + ')' : ''), x0, y);
+    y += 10;
+    var colW = Math.floor((pw - 40) / 4);
+    for (var ci = 0; ci < SS.CHANNELS.length; ci++) {
+      var ch = SS.CHANNELS[ci], cx = x0 + ci * colW;
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.fillStyle = '#cfe0f5';
+      ctx.fillText(ch.name.toUpperCase(), cx, y + 16);
+      drawPipBar(ctx, cx, y + 22, p[ch.id], SS.PIP_MAX, 18, 12);
+      var plusX = cx + SS.PIP_MAX * 20 + 6;
+      ctx.fillStyle = 'rgba(127,214,255,0.14)'; ctx.fillRect(plusX, y + 20, 22, 16);
+      ctx.strokeStyle = 'rgba(127,214,255,0.55)'; ctx.strokeRect(plusX + 0.5, y + 20.5, 21, 15);
+      ctx.fillStyle = '#b4f0ff';
+      ctx.fillText('+', plusX + 8, y + 32);
+      (function (id) { hot(plusX, y + 20, 22, 16, function () { pipPush(id); }, 'more power'); })(ch.id);
+      ctx.font = '10px ui-monospace, monospace';
+      ctx.fillStyle = '#6f84a3';
+      ctx.fillText('Shift+' + ch.key, cx, y + 50);
+    }
+    y += 58;
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    var bl = 'BALANCE  (Shift+5 / B)', blw = ctx.measureText(bl).width + 16;
+    ctx.fillStyle = 'rgba(127,214,255,0.14)'; ctx.fillRect(x0, y, blw, 18);
+    ctx.strokeStyle = 'rgba(127,214,255,0.55)'; ctx.strokeRect(x0 + 0.5, y + 0.5, blw - 1, 17);
+    ctx.fillStyle = '#b4f0ff';
+    ctx.fillText(bl, x0 + 8, y + 13);
+    hot(x0, y, blw, 18, pipBalance, 'balance');
+    /* What the board and the damage add up to, each against a whole ship
+     * on balanced power — its own row, two lines when the panel is narrow. */
+    y += 38;
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillStyle = '#7e93b3';
+    ctx.fillText('NOW, AGAINST A WHOLE SHIP ON BALANCED POWER', x0, y);
+    ctx.fillStyle = '#9fb6d4';
+    /* Shield protection is the pips' worth whether or not the field is up
+     * right now (shieldProtect is 1 with it down), so the board reads the
+     * same before a fight as during one. */
+    var shdF = SS.PIP_F[Math.max(0, Math.min(SS.PIP_MAX, SS.pips(s).shd))];
+    var effs = ['gun damage ' + Math.round(SS.weaponDamage(s) * 100) + '%',
+                'gun cycle ' + Math.round(SS.weaponRate(s) * 100) + '%',
+                'shield protection ' + Math.round(shdF * 100) + '%',
+                'shield regen ' + Math.round(SS.shieldRate(s) * 100) + '%',
+                'thrust ' + Math.round(SS.thrustMul(s) * 100) + '%',
+                'cruise ' + Math.round(SS.cruiseMul(s) * 100) + '%',
+                'air, repairs & turret ' + Math.round(SS.sysMul(s) * 100) + '%'];
+    var effLine = '', ey = y + 17;
+    for (var ei = 0; ei < effs.length; ei++) {
+      var tryL = effLine ? effLine + '  ·  ' + effs[ei] : effs[ei];
+      if (effLine && ctx.measureText(tryL).width > pw - 40) { ctx.fillText(effLine, x0, ey); ey += 15; effLine = effs[ei]; }
+      else effLine = tryL;
+    }
+    ctx.fillText(effLine, x0, ey);
+
+    /* The footer: the keys, and what the yard will charge. */
+    var yc = SS.yardCost(s);
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillStyle = '#6f84a3';
+    ctx.fillText(clipText('↑ ↓ pick  ·  Enter patch  ·  Esc close' +
+                          (yc ? '  ·  the yard: ' + fmtCredits(yc) + ' to make it all whole' : ''), Math.floor((pw - 40) / 6.7)),
+                 x0, py + ph - 14);
+    ctx.restore();
+  }
+
+  /* THE HUD STRIP: the four pip bars, bottom left just above the deck
+   * (deckTop: the MFD panels when they are up, the function bar when they
+   * are not), clickable; and the systems that are hurt, and the air, when
+   * they are. First drawn at a fixed height over the function bar, which
+   * put it on the FLIGHT panel's bottom rows. */
+  function drawSystemsHud(ctx, w, h, top) {
+    var SS = global.ShipSystems, s = G.ship;
+    if (!SS || !s || G.lsConsole) return;
+    var cw = 70, x = 14;
+    top = top || h - FBAR_H;
+    /* Over the footer hint (top - 8) and level with the transient message
+     * (top - 66 to top - 36), which is centred; when the message is wide
+     * enough to reach it, the strip steps up above it rather than under. */
+    var y = top - 44;
+    ctx.save();
+    if (G.message && performance.now() < G.messageUntil) {
+      ctx.font = 'bold 14px ui-monospace, monospace';
+      if ((w - ctx.measureText(G.message).width) / 2 - 14 < x + cw * 4 + 8) y = top - 92;
+    }
+    var p = SS.pips(s);
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    var lab = { wep: 'WEP', eng: 'DRV', shd: 'SHD', sys: 'SYS' };
+    panel(ctx, x - 6, y - 4, cw * 4 + 4, 20, false);
+    for (var i = 0; i < PIP_KEYS.length; i++) {
+      var id = PIP_KEYS[i], cx = x + i * cw;
+      ctx.fillStyle = p[id] !== SS.PIP_BAL ? '#ffe9a8' : '#9fb6d4';
+      ctx.fillText(lab[id], cx, y + 10);
+      drawPipBar(ctx, cx + 26, y + 3, p[id], SS.PIP_MAX, 7, 8);
+      (function (ch) { hot(cx - 2, y - 3, cw - 4, 18, function () { pipPush(ch); }, 'Shift+' + (PIP_KEYS.indexOf(ch) + 1) + ' power'); })(id);
+    }
+    /* What is hurt, above it — only when something is. */
+    var bad = [];
+    for (var k = 0; k < SS.SYSTEMS.length; k++) {
+      var hh = SS.health(s, SS.SYSTEMS[k].id);
+      if (hh < 0.95) bad.push(SS.SYSTEMS[k].short + ' ' + Math.round(hh * 100) + '%');
+    }
+    var emerg = SS.emergency(s);
+    if (bad.length || s.air < 0.999) {
+      var parts = [];
+      if (emerg) parts.push('LIFE SUPPORT FAILING');
+      if (s.air < 0.999) parts.push('AIR ' + Math.round(s.air * 100) + '%');
+      if (bad.length) parts.push(bad.join('  '));
+      var line = parts.join('  ·  ');
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      var lw = ctx.measureText(line).width;
+      panel(ctx, x - 6, y - 26, lw + 12, 18, false);
+      var blink = emerg && (Math.floor(nowSeconds() * 2) % 2 === 0);
+      ctx.fillStyle = emerg ? (blink ? '#ff6b5a' : '#ffb0a6') : s.air < SS.BAD_AIR ? '#ff6b5a' : '#ffd36b';
+      ctx.fillText(line, x, y - 13);
+    }
+    ctx.restore();
+  }
 
   /* ---- damage, from the inside -------------------------------------------
    * Hull loss used to be a number on a page. It is now something that
@@ -1831,6 +2202,20 @@
         }
         return;
       }
+      /* THE POWER BOARD (systems.js, 2026-11-09). Shift and the number row:
+       * 1 weapons, 2 drive, 3 shields, 4 subsystems, 5 balance. Read from
+       * e.code, because with Shift held e.key is "!" or "@" or whatever the
+       * keyboard's layout prints there — and the number row on its own is
+       * the instrument pages, which is why this sits above it. */
+      if (!G.hyper && !G.market && !G.analyser && e.shiftKey && /^Digit[1-5]$/.test(e.code || '')) {
+        e.preventDefault();
+        var pdig = parseInt(e.code.slice(5), 10);
+        if (pdig === 5) pipBalance(); else pipPush(PIP_KEYS[pdig - 1]);
+        return;
+      }
+      /* The life support console takes the rest of the keyboard while it
+       * is up, the number row included (1-5 pick a system). */
+      if (G.lsConsole && !G.hyper) { handleLsConsoleKey(e); return; }
       /* The number row mirrors the function keys. 0 is the tenth mode
        * because it sits where a 10 key would if keyboards had one. */
       if (!G.hyper && !G.market && !G.analyser && /^[0-9]$/.test(e.key)) {
@@ -3250,6 +3635,9 @@
    * guard above anything that table can produce. */
   function cruiseTopKms() {
     var c = (global.Combat && Combat.cruiseTopC) ? Combat.cruiseTopC(G.ship) : CRUISE_MAX / Render.C_KMS;
+    /* Drive pips and drive damage (systems.js, 2026-11-09): 1 when whole
+     * and balanced, so the table above is still the number you fly. */
+    if (global.ShipSystems) c *= ShipSystems.cruiseMul(G.ship);
     return Math.min(CRUISE_MAX, c * Render.C_KMS);
   }
 
@@ -5278,8 +5666,8 @@
   }
   function walkLookWanted() {
     if (G.freeLook && G.viewMode === 'cockpit' && !G.walk && flying() && !menuOpen() &&
-        !(G.cursor && G.cursor.active) && !G.analyser) return true;     // held right-Alt free look, in the seat
-    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser);
+        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole) return true;     // held right-Alt free look, in the seat
+    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole);
   }
   /* `ask` only from inside an input event; every frame only ever lets go. */
   function syncPointerLock(ask) {
@@ -7509,6 +7897,10 @@
       /* steerAutoCruise can drop us out of cruise on arrival, and the
        * kinematics must not then run against a bubble that is gone. */
       if (G.cruise) advanceCruise(dtReal);
+      /* The air and the dust ride along in cruise too (systems.js) — the
+       * long in-system crossing is exactly where an unshielded ship meets
+       * her grain. Cruise runs on real time, so that is the step. */
+      if (!G.paused) stepShipSystems(dtReal);
       if (Eco) Eco.update(G.sys, G.t, G.ship.pos, Sim.bodyPosition);
       G.cam.target = V.clone(G.ship.pos);
       G.trajectory = null;
@@ -8137,6 +8529,12 @@
         G.shieldBurnSaid = false;
       }
     }
+
+    /* The ship's systems: the air, the people breathing it, the patch in
+     * hand, and the dust on an unshielded run (systems.js). Before
+     * Missions.update, so a passenger lost to bad air is already missing
+     * when a passage contract counts heads at the door. */
+    if (!G.paused && G.lastDtSim > 0) stepShipSystems(G.lastDtSim);
 
     /* Contracts age whether or not you are looking at them. */
     Missions.update(G, G.t, HOOKS);
@@ -14031,9 +14429,28 @@
     var w = G.walk, p = w && w.plan, SD = global.ShipDeck;
     /* Below the bridge, the cockpit's 2D layer has nothing to show through. */
     if (p && p.deck && p.deck !== 'bridge') return [];
+    var byId = function (id) { return SD && SD.doorById ? SD.doorById(p, id) : null; };
+    /* IN THE S HULLS' SERVICE CRAWLSPACE (shipdeck.js, 2026-11-09). Most
+     * of it is forward of the line below, so without this the cockpit's
+     * 2D layer — greebles, screens — painted straight through its walls.
+     * From in there the cockpit is seen only through the hatch in its
+     * side wall, as open as its leaves are. */
+    var lowRoom = p && p.rooms && global.Walk.roomAt(p, w.x, w.z);
+    if (p && p.rooms && ((lowRoom && lowRoom.low) || (global.Walk.lowAt && global.Walk.lowAt(p, w.x, w.z)))) {
+      var hd = byId('lifesupport');
+      if (!hd || !SD) return [];
+      var hz = Math.min(SD.leafTravel(hd.open), hd.hw || 0.4);
+      if (hz < 0.02) return [];
+      var hx = hd.side > 0 ? hd.wall[0] : hd.wall[1];
+      var hy0 = p.floorY + (p.raised ? p.raised.rise : 0), hy1 = hy0 + (hd.h || 1.2);
+      var HM = global.Render.M;
+      var hpts = [[hx, hy1, hd.zc - hz], [hx, hy1, hd.zc + hz], [hx, hy0, hd.zc + hz], [hx, hy0, hd.zc - hz]].map(function (q) {
+        return Render.localToWorld(cockpitShip(), q[0] * HM, q[1] * HM, q[2] * HM);
+      });
+      return Render.clipProject(cam, hpts) || [];
+    }
     if (!p || !p.rooms || w.z > p.rooms[0].z0) return null;
     var here = global.Walk.roomAt(p, w.x, w.z);
-    var byId = function (id) { return SD && SD.doorById ? SD.doorById(p, id) : null; };
     var d = null;
     if (here && here.kind === 'bridgedeck') d = byId('helm');
     else if (here && here.kind === 'passage') d = byId('bridge');
@@ -15586,6 +16003,7 @@
         return;
       }
       if (it.kind === 'galley') { say('Her galley  —  somebody else\'s coffee', 3); return; }
+      if (it.kind === 'lifesupport') { say('Her life support  —  her air, and her engineers\' to patch', 4); return; }
       return;
     }
     if (w.ship) {
@@ -15640,6 +16058,9 @@
         return;
       }
       if (it.kind === 'engine') { say('The drive console  —  reactor temperature, flow, and a log the engineers keep by hand', 5); return; }
+      /* THE LIFE SUPPORT CONSOLE (systems.js, 2026-11-09): every system's
+       * health, the air, the patch in hand, and the power board. */
+      if (it.kind === 'lifesupport') { openLsConsole(); return; }
       if (it.kind === 'medcab' || it.kind === 'medkit') {
         say(it.kind === 'medkit' ? 'Medical supplies  —  dressings, a splint, a trauma kit, and the auto-injectors'
                                  : 'The medical cabinet  —  stocked, sealed, and checked at every port', 5);
@@ -15906,10 +16327,15 @@
     }
     ctx.restore();
     if (G.talk) drawTalkPanel(ctx, w, h - FBAR_H);
+    /* The pip strip and the air on foot too, aboard your own ship: the
+     * air is the thing you got up to fix (systems.js). */
+    if (G.walk.ship && !G.aboard && !G.talk) drawSystemsHud(ctx, w, h, h - FBAR_H - 16);
     drawIconBar(ctx, w, h - FBAR_H);
     /* The trade terminal's screen, over the deck: the walk view returns
      * before drawConsole is ever reached, so on foot this is its place. */
     if (G.analyser) drawAnalyser(ctx, w, h);
+    /* And the life support console's, for the same reason. */
+    if (G.lsConsole) drawLsConsole(ctx, w, h);
   }
 
   /* ---- talking to people (dialogue.js, 2026-10-25) ------------------------
@@ -21827,9 +22253,12 @@
     ctx.restore();
 
     if (G.showCatalogue && global.Screens && global.Screens.drawCatalogue) global.Screens.drawCatalogue(ctx, w, h);
+    /* The pip board and what is hurt (systems.js), under every modal. */
+    if (flying() && !G.hyper && !G.market && !G.showHelp) drawSystemsHud(ctx, w, h, top);
     if (G.showHelp) drawHelp(ctx, w, h);
     if (G.market) drawMarket(ctx, w, h);
     if (G.analyser) drawAnalyser(ctx, w, h);
+    if (G.lsConsole) drawLsConsole(ctx, w, h);
     /* The captain's card goes over the market, because half his lessons are
      * read while you are standing at it; under the menu and the title. Not
      * in transit: the HUD's transit path skips drawConsole, which is what

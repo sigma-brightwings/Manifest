@@ -91,7 +91,9 @@
     var slug = {
       pos: V.clone(muzzle), vel: V.addScaled(s.vel, s.fwd, speed),
       at: t, born: t, dies: t + SLUG_LIFE,
-      dmg: gun.dmg, gun: gun, fromPlayer: true, from: V.clone(s.pos),
+      /* The weapons pips go in at the muzzle (systems.js weaponDamage). */
+      dmg: gun.dmg * (global.ShipSystems ? global.ShipSystems.weaponDamage(s) : 1),
+      gun: gun, fromPlayer: true, from: V.clone(s.pos),
       color: gun.color || '#e8f0ff',
       bornS: (typeof performance !== 'undefined' ? performance.now() : 0) / 1000
     };
