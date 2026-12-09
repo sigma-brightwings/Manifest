@@ -249,9 +249,14 @@ Object.keys(Combat.HULLS).forEach(function (id) {
     dp.rooms.forEach(function (rm) {
       if (rm.kind === 'cockpit' || allow.indexOf(rm.kind) >= 0) return;
       var ok = true, sx = Math.max(0.1, Math.min(0.5, rm.x1 - rm.x0 - 0.2));
+      /* A low room (an S hull's service crawlspace, 2026-11-09) stands on
+       * the cockpit's floor, `y0` over the deck's, as planFitted samples
+       * it: under a Wren's raised cockpit there is no hull at deck level
+       * for it to be outside of. */
+      var fl = dp.floorY + (rm.low ? rm.y0 || 0 : 0);
       for (var x = rm.x0 + 0.1; ok && x <= rm.x1 - 0.1 + 1e-9; x += sx)
         for (var z = rm.z0 + 0.1; ok && z <= rm.z1 - 0.1 + 1e-9; z += 0.5)
-          if (!fitr.inside(x, dp.floorY + 0.1, z) || !fitr.inside(x, dp.floorY + (rm.y1 || 2.2) - 0.1, z)) ok = false;
+          if (!fitr.inside(x, fl + 0.1, z) || !fitr.inside(x, dp.floorY + (rm.y1 || 2.2) - 0.1, z)) ok = false;
       if (!ok) notIn.push(id + ' ' + rm.kind);
     });
   });

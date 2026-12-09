@@ -426,6 +426,19 @@ lasers, the dock clunk — and unmutes on your first keypress.
 
 ## What is new and least tested
 
+- **Power, systems and the air (2026-11-09).** **Shift+1** weapons, **Shift+2**
+  drive, **Shift+3** shields, **Shift+4** subsystems each push a pip of the
+  reactor's eight into that channel; **Shift+5** balances. Four pips is +28%
+  gun damage, +28% shield protection, +35% thrust and cruise, or +28% for the
+  subsystems (air, repairs, turret tracking). The strip above the
+  deck, bottom left, shows them and can be clicked. Get up (**O**) and press
+  **E** at the life support console (its own room on M/L/XL hulls, a crawlspace
+  behind the seat on S hulls) to see every system's health and the cabin air,
+  start a field patch (to 70%), and move power. Flying without a shield up
+  carries a 3% chance of a micrometeoroid strike per hundred million km; with
+  the life support under 60% the air drains, your crew and passengers suffer,
+  and any port takes you in without clearance and without a fine. The numbers
+  (the 3% most of all) are first guesses and want your opinion.
 - **Combat balance.** 875 automated tests pin the mechanisms — witness logic,
   missile guidance, trade-in maths — but whether a pirate fight is FUN at these
   numbers is a judgement no test can make. Damage, ranges and prices all live at

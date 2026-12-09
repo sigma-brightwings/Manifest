@@ -18836,7 +18836,9 @@
       }
     }
     plan.barColour = bars;
-    spec._deck = { spec: spec, geom: g, plan: plan, meshes: SD.meshes(g, plan), libId: libId, turret: tur, loadKey: load.key,
+    /* The spec too (2026-11-09): the screens' mounts are built from the
+     * same mfdCorners(mount, grow, spec) the screens are drawn at. */
+    spec._deck = { spec: spec, geom: g, plan: plan, meshes: SD.meshes(g, plan, spec), libId: libId, turret: tur, loadKey: load.key,
                    bars: bars, blockV: blockV,
                    /* What her hold takes, at the size it is drawn (her screens read it). */
                    holdCap: (ship.cargoCap || (hull && hull.cargoCap) || 0) * capScale };

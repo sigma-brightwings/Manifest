@@ -40,6 +40,142 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-09, three lines of work joined into one)
+
+The work had come apart into three places, each with something the others
+lacked:
+
+- **This copy** (`X:\Manifest-game`) had the three missiles, the readable
+  weather layer, deserts and the universe tripwire - committed on 23 November
+  and never pushed.
+- **GitHub** had 1.6.0 "Stella Octangula" - the naval decks, general
+  quarters, the reactor block and the developer's panel.
+- **`integrate/1.7`** (in the Shared_AI copy) had life support merged onto
+  1.6.0 on 8 December.
+
+All three are now in master. Astra's weather sounder icons were on two sides
+as two exports of the same model (identical geometry and materials); GitHub's
+was kept. `src/itemmodels.js` is generated, so it was rebuilt from
+`ref/icons/` rather than hand-merged. The save version stays 6: **saves
+survive.**
+
+Not brought in, on purpose: `wip/roster-duplicate` (master's 18 November
+roster fix already covers it) and `next-release` (its atmospheres shipped in
+1.3.1).
+
+### Added (2026-11-09, life support, ship's systems, the power board, and the emergency landing)
+
+Astra: "flying in by hand without getting clearance makes you a fugitive
+unless your ship has some kind of atmosphere leak, or other failure of the
+life support subsystem; either through randomly striking a micrometeoroid
+if running without shields (come up with a fair, rare percentage chance to
+have a ship's system failing after a certain amount of distance travelled?)
+or from combat. I will also need you to build ship's life support into the
+game, including adding a life support room with a console which can be used
+to repair the ship's systems, as well as displaying the health of each.
+Also, we should have a way to Weapons/Drive/Shields/Subsystems power
+management system, which allows the player to divert ship's reactor power
+to those systems, or have it balanced." Asked the same day, she chose:
+when the air goes the crew and passengers suffer and the pilot's suit keeps
+her alive; the console makes a field patch and a yard does the rest; power
+is pips; S hulls get a crawlspace behind the cockpit.
+
+- **Five ship's systems, each with a health** (`src/systems.js`, new):
+  life support, reactor, drive, shield generator and weapons. A missing
+  value is a whole system, so every ship that existed before this (NPCs,
+  fleet records, old saves) is a ship in perfect order. Every effect is a
+  multiplier that is exactly 1 for a whole ship on balanced power, so
+  nothing in the game's balance moves until a pip is moved or something
+  breaks.
+- **The power board: eight pips across four channels**, Weapons, Drive,
+  Shields and Subsystems, two each when balanced and four at most in one.
+  **Shift+1 to Shift+4** push a pip into a channel (from spare power, or
+  from the richest other channel), **Shift+5** balances, and the strip at
+  the bottom left of the flight HUD is clickable too. Astra's numbers,
+  given mid-build: "with power completely diverted to the weapons, it
+  should confer a 28% increase to damage to other ships hulls and shields,
+  the shield when maxed out confers a 28% increase to protection from enemy
+  fire, as well as an increase of up to 35% for the drive, and subsystems
+  get more efficient, turrets get more accurate by up to 28% if maxed out."
+  So a pip's worth runs 0.72 / 0.86 / 1 / 1.14 / 1.28 by count (none to
+  four). **Weapons** pips set the damage your guns and mass drivers do to
+  hulls and shields (+28% at four). **Shields** pips divide incoming fire
+  while the field is up (a hit lands as 1/1.28 of itself at four; with the
+  field down they protect nothing). **Subsystems** pips set the air
+  scrubbers, the speed of a field repair, and the turret's fire control:
+  it comes onto a target up to 28% faster and point defence is up to 28%
+  likelier to stop a seeker (the turret has never missed a ship, so
+  accuracy has to mean those two). **Drive** pips set thrust (0.9 to 1.35)
+  and cruise speed (0.7 to 1.35). Damage to the weapons system slows how
+  fast the guns cycle; damage to the shield generator slows its regeneration
+  and stops it under 20%. Thrust has a floor of 0.88
+  that no pip setting or damage goes under: every laden hull still lifts off
+  the heaviest world with a port (tested hull by hull), so a pilot who moved
+  a pip on the ground is never stranded on it. A hurt reactor makes fewer
+  pips (eight whole, four dead), and the board fits itself to what it has.
+- **Micrometeoroids: 3% per hundred million km flown with no shield up.**
+  Distance is the speed you read on the HUD (cruise speed, or speed against
+  the body you are near) times time, so a ship parked in orbit is not
+  "travelling" the distance her planet carries her. A long in-system cruise
+  carries one to five percent; a career that never fits a shield meets one
+  every thirty-odd hops. A shield that is fitted, holding a charge and with
+  a working generator stops the grain and you never hear about it. A strike
+  lands mostly on the life support (the tanks and scrubbers are most of the
+  pressure hull's skin) and takes 20-55% off what it hits.
+- **Combat can take a system with the hull.** A hit that comes through
+  the shield may knock out a system: the harder the hit and the smaller the
+  hull, the likelier and the worse. The message line names it.
+- **The air.** Life support under 60% is FAILING: the cabin air drains
+  (20 minutes from full at a dead system, slower with subsystems power) and
+  comes back once it is working again. Below 35% the crew and passengers
+  start to suffer, and after about half an hour of no air at all (each
+  person's tolerance is their own, 0.7 to 1.3 of that) they die. The pilot
+  never does: her suit is on the seat's own supply. A dead passenger makes
+  the passage contract fail at the door, as a missing one always has. A
+  docked ship breathes the port's air.
+- **The emergency landing.** With life support failing, arriving at a port
+  without clearance is logged, not fined: no citation, no FUGITIVE, no queue
+  jump, and the port says "Emergency landing logged. No charge". A full
+  port always has an emergency berth for her ("We read your life support
+  failing. Emergency berth"), and the approach sweep clears her in. Being
+  wanted or hostile still shuts the door: an emergency excuses arriving
+  unannounced, not arriving where you are refused.
+- **The life support console.** Walk to the life support room (a new room
+  on M, L and XL decks; on S hulls a crouch-height crawlspace aft of the
+  seat) and press E. It shows the cabin air, who is breathing it, each
+  system's health bar and status, and the power board with + buttons and
+  BALANCE, and what the board and the damage add up to right now. PATCH
+  starts a field repair of one system at a time: an hour of
+  game time from dead to 70% at balanced power, half as fast again for each
+  engineer aboard (to three times), and faster with subsystems pips. It
+  stops at 70%; the yard makes a system whole, on the same REPAIR HULL bill
+  (12 cr per percent missing). Arrows pick a system, Enter patches, 1-5
+  jump to one, B balances, Esc or E closes.
+- **Saves.** The systems, the air, the pips, the patch in hand and the
+  passengers' state are written as new fields; an older save loads as a
+  whole ship on balanced power. A ship you park keeps her damage; a new hull
+  from the yard arrives whole.
+- Tests: `test/systems.test.js` (new, 89 checks: the multipliers, the pips,
+  the shield pips against a real hit,
+  the liftoff floor for every hull, the dust rate, the air and the people,
+  the patch and the yard, the emergency arrival and that it does not launder
+  a warrant, the save round trip) and a render-harness section for the keys,
+  the thrust, the frame step and the HUD strip.
+
+### Changed (2026-12-08, life support merged onto 1.6.0)
+
+- The life support work above was written on 9 November and sat on its own
+  branch while the naval decks, the reactor block and two-abreast seating
+  went in. It is now merged onto 1.6.0: guns cool at the rate the power
+  board gives them and still open a hidden hardpoint; a parked ship keeps
+  both her conversions and her damaged systems; the screens' mounts and
+  the two-abreast chairs are both drawn.
+- **Not yet: life support on a reactor-block hull** (Kestrel, Cutter,
+  Longhaul, Tanker). The reactor block now owns the starboard side where
+  the life support room used to go, and where it should go instead is
+  undecided, so those four hulls have no life support room for now.
+- Saves: as for life support above.
+
 ### Added (2026-11-23, a tripwire under the universe)
 
 A save keeps only what the player changed; the rest regrows from the seed on

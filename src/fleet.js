@@ -64,6 +64,9 @@
       /* Her milfuel tank goes with her (2026-11-09, Slip.milFuelCap). */
       milFuel: ship.milFuel || 0,
       hullHp: ship.hullHp,
+      /* And the state of her systems (systems.js), so a ship you park
+       * damaged is damaged when you come back to her. */
+      sys: ship.sys ? JSON.parse(JSON.stringify(ship.sys)) : null,
       port: portId || null,
       /* THE PEOPLE STAY WITH THE SHIP. They signed on to a hull, not to a
        * pilot, and a captain who buys a second ship and walks away should
