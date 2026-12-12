@@ -590,7 +590,12 @@
     G.trajectoryStale = 0;
     G.showcase = true;
     G.startLineIn = 3;
-    G.startLine = ('Mining start: hold SPACE to cut the rock ahead, then fly through the pieces to scoop them' +
+    /* The belt's claim and survey come with the ship (start.js miningPapers),
+     * so the drone can go down on the rock she opens beside. */
+    var papers = global.Start.miningPapers(G, G.sys, G.t);
+    G.startLine = ('Mining start: SHIFT+K holds the rock ahead and SHIFT+G drops the gear - she settles onto it, and N sets a drone down' +
+        (papers ? ' (you hold the claim on ' + papers.belt.name + ')' : '') +
+        '.  Or hold SPACE to cut the rock and fly through the pieces to scoop them' +
         (head ? '.  ' + head.name + ' buys ore, and is locked' : '') + '.  Nothing here is saved');
     return true;
   }
@@ -10189,6 +10194,20 @@
       }
       keepCameraAboveDeck(port);
       if (port.surface) keepCameraAboveStreet(port);
+      return;
+    }
+    /* STANDING ON A ROCK (2026-12-12). A rock is not a massive body and its
+     * ground is not a sphere: seen in the browser, Enter for the outside
+     * view put the eye 19 m inside rock 42, looking at the backs of its
+     * faces with the ship nowhere. Her ground is the face she stands
+     * square to (sim.js rockOffset), so the eye is kept on her side of
+     * that face's plane - the same closed-form arc the hangar deck uses,
+     * round her own up. Two metres of air at the least; she stands four
+     * above it. A neighbouring face that bulges can still cross the view
+     * from low down, which is a rock being a rock. */
+    if (G.ship && G.ship.landed && G.ship.landedOn && G.ship.landedOn.rockRef && G.ship.up && Render.pitchAboveFloor) {
+      var above = Math.max(0.004, V.dot(V.sub(G.cam.target, G.ship.pos), G.ship.up) + 0.004);
+      G.cam.pitch = Render.pitchAboveFloor(G.cam.yaw, G.cam.pitch, G.cam.dist, G.ship.up, above, 0.002, G.cam.frame);
       return;
     }
     var host = G.lastMassiveBody ||
@@ -22636,7 +22655,10 @@
       ctx.textAlign = 'center';
       var gh = G.ship.gravHold && G.sys.byId[G.ship.gravHold.id], gLine = 'GRAV-DRIVE ON  [SHIFT+K]';
       if (gh && !G.ship.landed) {
-        var gAlt = V.dist(G.ship.pos, Sim.bodyPosition(gh, G.sys, G.t)) - gh.radius;
+        /* Height over the ground she will stand on: a rock's drawn surface
+         * (sim.js rockGround), which is not its round size. */
+        var gAlt = V.dist(G.ship.pos, Sim.bodyPosition(gh, G.sys, G.t)) -
+                   (gh.rockRef && Sim.rockGround ? Sim.rockGround(gh, G.sys, G.t, G.ship.pos) : gh.radius);
         gLine = 'GRAV-DRIVE HOLDS ' + gh.name.toUpperCase() + '  ' + Math.max(0, Math.round(gAlt * 1000)) + ' m' +
                 (G.ship.gear ? '' : '  \u2014  GEAR DOWN FIRST [SHIFT+G]');
       }

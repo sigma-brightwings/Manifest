@@ -89,7 +89,8 @@ var t20 = t0 + 20 * DAY, h = Cl.hopper(G, d, t20), want = Math.min(Cl.HOPPER, Cl
 ok('twenty days fill the hopper at the planet drone\'s rate', h.stripped ? h.tonnes <= want + 1e-6 : Math.abs(h.tonnes - want) < 1e-6,
    h.tonnes.toFixed(2) + ' t' + (h.stripped ? ' (thieves had been)' : ''));
 var p30 = Cl.groundPos(sys, d, t0 + 30 * DAY), c30 = Rings.fieldMember(field, idx, sys, t0 + 30 * DAY);
-ok('a month on it is still on its rock', Math.abs(V.dist(p30, c30.pos) - G.ship.landedOn.radius) < 0.01, ((V.dist(p30, c30.pos) - G.ship.landedOn.radius) * 1000).toFixed(1) + ' m');
+var g30 = Sim.rockGround(G.ship.landedOn, sys, t0 + 30 * DAY, p30);
+ok('a month on it is still on its rock', Math.abs(V.dist(p30, c30.pos) - g30) < 0.01, ((V.dist(p30, c30.pos) - g30) * 1000).toFixed(1) + ' m');
 /* A fresh system has no stand-in cached: the drone must still be found. */
 var sys2 = global.Gen.generateSystem(star.seed, Galaxy.systemOpts(gal, star));
 var p2 = Cl.groundPos(sys2, d, t20);

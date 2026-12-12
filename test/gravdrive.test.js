@@ -98,10 +98,12 @@ ok('in under ten minutes from 400 m', G.t < 600);
 ok('the touchdown is free', s.hullHp === hull0);
 ok('at the settle speed or under', s.touchdown && s.touchdown.speed <= Sim.GRAV_SETTLE + 1e-6, s.touchdown && (s.touchdown.speed * 1000).toFixed(2) + ' m/s');
 ok('she has a spot on it', s.landedAt && s.landedAt.body === field.id + ':' + big);
+var gnd0 = Sim.rockGround(s.landedOn, sys, G.t, s.pos), cen0 = V.dist(s.pos, Sim.bodyState(s.landedOn, sys, G.t).pos);
+ok('standing on the drawn surface, not the round one', cen0 - gnd0 > 0 && cen0 - gnd0 < 0.012, ((cen0 - gnd0) * 1000).toFixed(1) + ' m above the ground; the round size is ' + ((s.landedOn.radius - gnd0) * 1000).toFixed(0) + ' m off it');
 var tOn = G.t;
 run(s, G, 30);
 var c1 = member(big, G.t);
-ok('thirty seconds on she is still on it', s.landed && Math.abs(V.dist(s.pos, c1.pos) - s.landedOn.radius) < 0.02);
+ok('thirty seconds on she is still on it', s.landed && Math.abs(V.dist(s.pos, c1.pos) - Sim.rockGround(s.landedOn, sys, G.t, s.pos)) < 0.02);
 Sim.toggleGravDrive(s, G, sys, G.t);
 run(s, G, 30);
 ok('switching the drive off does not throw her off', s.landed && !s.gravOn);
@@ -133,7 +135,7 @@ G = newGame(); s = shipAt(big, 0.2, 0.01); /* drive off, drifting in at 10 m/s *
 run(s, G, 60);
 ok('drive off: a rock is not solid', !s.landed && !s.crashed);
 G = newGame(); s = shipAt(big, 0.4, 0.05); hull0 = s.hullHp; Sim.toggleGravDrive(s, G, sys, 0);
-run(s, G, 120, function (x) { return x.landed; });
+run(s, G, 400, function (x) { return x.landed; });   // the ground can be well inside the round size
 ok('a 50 m/s arrival is braked or charged, never free above 20 m/s',
    s.landed && (s.hullHp < hull0 || s.touchdown.speed <= 0.02), s.touchdown && (s.touchdown.speed * 1000).toFixed(1) + ' m/s, hull ' + s.hullHp + '/' + hull0);
 

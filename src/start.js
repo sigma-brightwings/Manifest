@@ -607,16 +607,28 @@
    * right to call it a bug. Two drones instead, which is a full rack. */
   var MINING_START = {
     seed: 'kawartha', star: 's353', field: 'trojan-b6-f2', rock: 42,
-    stand: 0.6,
+    /* 0.45, not the 0.6 it was (2026-12-12): the grav-drive reaches 500 m
+     * (sim.js GRAV_REACH), and the start should open with the rock already
+     * in its hold - Shift+K, gear down, and she settles. Still well inside
+     * the cutting beam. Rock 42 stays: it is 1.13 km across, twenty times
+     * what a ship needs to stand on, and its first pieces are ore. */
+    stand: 0.45,
     /* THE SUMP, not the Crawler it first was. Astra: "crawlers aren't ore
      * miners anyways, they're station builders." The Sump is the hull her
      * own mining start flies (PRESETS.easy.mining), and this is the most a
      * Sump carries, measured: 25.5 of her 26 t and 18.2 of 19 MW with the
      * survey running. No sounder and no market array - four utility slots,
-     * and the scoop has one. */
+     * and the scoop has one.
+     *
+     * THE GRAV-DRIVE TOOK THE ATOM INTERFEROMETER'S SLOT (2026-12-12), not
+     * the magnetometer's as first planned. Measured, not reasoned: with the
+     * magnetometer out the reactor has 1.4 MW free and the drive wants 1.5.
+     * With the interferometer (6 MW, 4 t) out she sits at 13.7 of 19 MW and
+     * 24.5 of 26 t. And it is the right one to lose: the interferometer
+     * weighs worlds, and there is no world here. */
     hull: 'sump',
     fit: ['cruise2', 'reactor2', 'mininglaser', 'shield', 'cargoscoop',
-          'shieldsurvey', 'gravIV', 'magnetometer'],
+          'shieldsurvey', 'gravdrive', 'magnetometer'],
     drones: 2, credits: 50000
   };
 
@@ -654,8 +666,33 @@
     return null;
   }
 
+  /* THE PAPERS THAT COME WITH THE MINING START (2026-12-12). A drone on a
+   * rock needs a live claim on the rock's belt (claims.js deployRock), and
+   * a claim needs a quarter of the belt surveyed - an afternoon's flying
+   * before the first thing the start exists to show. So she opens holding
+   * the belt's survey and a year's claim on it, written here and not
+   * through fileClaim: nothing is charged and no bar is checked, because
+   * this is what she was sold with the ship. Returns { belt, key }, or
+   * null if the seed no longer has the field. */
+  function miningPapers(G, sys, t) {
+    var Cl = global.Claims, S = MINING_START, belt = null;
+    (sys.belts || []).forEach(function (b) {
+      (b.fields || []).forEach(function (f) { if (f.id === S.field) belt = b; });
+    });
+    if (!belt || !Cl) return null;
+    var key = Cl.keyOf(G, belt.id), star = (G.here && G.here.id) || null, fields = {};
+    belt.fields.forEach(function (f, i) { fields[i] = 1; });
+    G.surveys = G.surveys || {};
+    G.surveys[key] = { key: key, star: star, name: belt.name, kind: 'belt',
+                       cells: '', cov: 1, t: t, grade: 1, soldCov: 1,   // bought, so not hers to sell again
+                       cells2: '', cov2: 0, soldCov2: 0, cellsF: '', covF: 0, soldCovF: 0, v: 2, fields: fields };
+    G.claims = G.claims || {};
+    G.claims[key] = { key: key, star: star, body: belt.id, name: belt.name, t: t, until: t + Cl.CLAIM_DAYS * 86400 };
+    return { belt: belt, key: key };
+  }
+
   var Start = {
-    SHOWCASE: SHOWCASE, outfitShowcase: outfitShowcase,
+    SHOWCASE: SHOWCASE, outfitShowcase: outfitShowcase, miningPapers: miningPapers,
     MINING_START: MINING_START, outfitMining: outfitMining, miningStand: miningStand,
     DIFFICULTIES: DIFFICULTIES, FOCI: FOCI, PRESETS: PRESETS,
     DIFF_NAME: DIFF_NAME, FOCUS_NAME: FOCUS_NAME,

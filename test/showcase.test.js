@@ -111,6 +111,36 @@ var mf = C.fitSummary(digger);
 check('the reactor carries it with the survey on', mf.powerUsedOn <= mf.powerCap, mf.powerUsedOn + ' / ' + mf.powerCap + ' MW');
 check('HULL_STANDARD untouched again', JSON.stringify(C.HULL_STANDARD) === JSON.stringify(stdBefore));
 
+/* THE GRAV-DRIVE AT THE MINING START (2026-12-12). The start is where a new
+ * pilot meets a rock, so it is where she meets the drive: fitted, the rock
+ * inside its reach from where she opens, the belt's claim already filed,
+ * and a drone on the rock a few minutes and three keys later. */
+console.log('--- the mining start: onto the rock ---');
+require(path.join(ROOT, 'src', 'survey.js')); require(path.join(ROOT, 'src', 'claims.js'));
+check('the grav-drive is in the kit', MS.fit.indexOf('gravdrive') >= 0);
+check('the rock is big enough to stand on', at.rock.size >= Sim.ROCK_LAND_MIN && at.rock.size >= 0.1, at.rock.size.toFixed(3) + ' km');
+check('and she opens inside the drive\'s reach of it', gap < Sim.GRAV_REACH, (gap * 1000).toFixed(0) + ' m of ' + (Sim.GRAV_REACH * 1000) + ' m');
+var MG = { here: mstar, sys: msys, t: 0, ship: digger, drones: [], claims: {}, surveys: {}, extracted: {}, shattered: {} };
+var papers = Start.miningPapers(MG, msys, 0);
+check('the start files the belt\'s claim', papers && !!global.Claims.claimFor(MG, papers.key, 0), papers && papers.belt.name);
+check('for nothing: it came with the ship', digger.credits === MS.credits, digger.credits + ' cr');
+check('and the claim is the one a rock drone asks for', papers && papers.key === global.Claims.keyOf(MG, global.Claims.beltOf(msys, Sim.rockBody(msys, at.rock.id)).id));
+digger.pos = { x: at.pos.x, y: at.pos.y, z: at.pos.z }; digger.vel = { x: at.vel.x, y: at.vel.y, z: at.vel.z };
+digger.thrust = { x: 0, y: 0, z: 0 }; digger.throttle = 0;
+var tg = Sim.toggleGravDrive(digger, MG, msys, 0);
+check('Shift+K: the drive comes on', tg.ok && tg.on, tg.text || tg.why);
+digger.gear = true;
+var hullB = digger.hullHp, hh = 0.05;
+for (var kk = 0; kk < 600 / hh && !digger.landed; kk++) {
+  if (!digger.landed && !digger.crashed) Sim.advanceShip(digger, msys, MG.t, hh, 50);
+  MG.t += hh;
+  Sim.stepGravDrive(digger, MG, msys, MG.t, hh);
+}
+check('gear down, hands off: she is standing on the rock inside ten minutes', digger.landed && !digger.crashed && digger.landedOn && digger.landedOn.id === at.rock.id, 'in ' + MG.t.toFixed(0) + ' s');
+check('with the hull untouched', digger.hullHp === hullB);
+var plant = global.Claims.act(MG, msys, MG.t);
+check('N: a drone goes down on it', plant.ok && MG.drones.length === 1 && MG.drones[0].body === at.rock.id && digger.drones === 1, plant.text || plant.why);
+
 console.log('--- never saved ---');
 var mem = {};
 global.localStorage = { setItem: function (k, v) { mem[k] = v; }, getItem: function (k) { return mem[k] || null; },

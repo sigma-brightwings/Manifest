@@ -122,12 +122,35 @@
   }
   function isRock(body) { return !!(body && body.kind === 'rock'); }
   /* lat/lon in the rock's own basis -> a world offset and its velocity. */
+  /* THE GROUND ON A ROCK IS ITS DRAWN SURFACE, NOT ITS SIZE (2026-12-12;
+   * rings.js rockSurfaceR has the why). `radius` stays the mesh's scale -
+   * reach, mass and the rail all want that - and everything that puts a
+   * thing ON the rock asks here for how far out the ground is that way. */
+  function rockGroundDir(body, ex, ey, ez) {
+    var R = global.Rings;
+    return body.radius * (R.rockSurfaceR ? R.rockSurfaceR(body.rockRef.shape, ex, ey, ez) : 1);
+  }
+  /* The same, for a point in space: the ground's distance from the rock's
+   * centre along the line out to `pos`. */
+  function rockGround(body, sys, t, pos) {
+    var c = bodyState(body, sys, t).pos, rel = V.sub(pos, c), l = V.len(rel);
+    if (!(l > 1e-12)) return body.radius;
+    var bs = global.Rings.rockBasis({ spin: body.rockRef.spin }, t);
+    return rockGroundDir(body, V.dot(rel, bs.right) / l, V.dot(rel, bs.up) / l, V.dot(rel, bs.fwd) / l);
+  }
   function rockOffset(body, at, t) {
     var bs = global.Rings.rockBasis({ spin: body.rockRef.spin }, t);
-    var cl = Math.cos(at.lat), r = body.radius + (at.elevation || 0);
+    var cl = Math.cos(at.lat);
     var ex = cl * Math.cos(at.lon), ey = cl * Math.sin(at.lon), ez = Math.sin(at.lat);
-    var pos = V.scale(V.add(V.add(V.scale(bs.right, ex), V.scale(bs.up, ey)), V.scale(bs.fwd, ez)), r);
-    return { pos: pos, vel: V.cross(V.scale(bs.fwd, rockRate(body.rockRef.spin)), pos) };
+    /* The point on the face, then `elevation` off it ALONG THE FACE'S
+     * NORMAL - a thing stands square to the ground it is on, and on a rock
+     * that is not the line to the centre. `up` is that normal, for
+     * updateLandedShip. */
+    var R = global.Rings, sf = R.rockSurface ? R.rockSurface(body.rockRef.shape, ex, ey, ez) : { r: 1, n: [ex, ey, ez] };
+    var foot = V.scale(V.add(V.add(V.scale(bs.right, ex), V.scale(bs.up, ey)), V.scale(bs.fwd, ez)), body.radius * sf.r);
+    var up = V.add(V.add(V.scale(bs.right, sf.n[0]), V.scale(bs.up, sf.n[1])), V.scale(bs.fwd, sf.n[2]));
+    var pos = V.add(foot, V.scale(up, at.elevation || 0));
+    return { pos: pos, vel: V.cross(V.scale(bs.fwd, rockRate(body.rockRef.spin)), pos), up: up };
   }
 
   function surfaceOffset(host, port, t) {
@@ -5420,7 +5443,8 @@
   function groundContact(ship, b, sys, t, bp) {
     // Sit on the surface rather than inside it.
     var n = V.norm(V.sub(ship.pos, bp));
-    var contactPt = V.add(bp, V.scale(n, b.radius));
+    /* On a rock, the ground along that line - not the round size. */
+    var contactPt = V.add(bp, V.scale(n, b.rockRef ? rockGround(b, sys, t, ship.pos) : b.radius));
     /* AGAINST THE GROUND SHE TOUCHES, NOT THE WORLD'S CENTRE (2026-11-03).
      * This was V.dist(ship.vel, bodyVelocity(b)): the centre's velocity,
      * which on a turning world is not the velocity of any ground there is.
@@ -5711,7 +5735,7 @@
      * in the body's own turning frame, kept on landedAt so it saves with the
      * spot. A spot without one (a fresh touchdown, a save from before this)
      * takes it from the nose she has now, which is exactly the migration. */
-    var up = V.norm(off.pos);
+    var up = off.up || V.norm(off.pos);       // a rock's face normal (rockOffset)
     var have = at.fwdB ? bodyFixedDir(body, t, at.fwdB, false) : (ship.fwd || up);
     var fwd = V.sub(have, V.scale(up, V.dot(have, up)));
     if (V.len(fwd) < 1e-6) fwd = anyPerpendicular(up);
@@ -5769,6 +5793,7 @@
   }
   /* What is under her that the drive might hold: { body, rock?, dist, alt },
    * or a reason. Rocks first, by surface distance; then the bodies. */
+  var ROCK_STAND = 0.004;           // km: where the gear meets it, as landSpot puts her
   function gravCandidate(ship, G, sys, t) {
     var Mn = global.Mining, best = null, ring = false, heavy = false;
     if (Mn && Mn.rocksNear) {
@@ -5825,7 +5850,9 @@
     var nrm = r > 1e-9 ? V.scale(rel, 1 / r) : { x: 1, y: 0, z: 0 };
     /* Against the ground she is coming down on, which on a spinning rock
      * is not the rock's centre: the same frame the touchdown is judged in. */
-    var gv = surfaceVelocity(b, V.add(bp, V.scale(nrm, b.radius)), sys, t);
+    /* How far out the ground is under her: a rock's drawn surface. */
+    var ground = isRock(b) ? rockGround(b, sys, t, ship.pos) : b.radius;
+    var gv = surfaceVelocity(b, V.add(bp, V.scale(nrm, ground)), sys, t);
     var vr = V.sub(ship.vel, gv), vrad = V.dot(vr, nrm), vt = V.sub(vr, V.scale(nrm, vrad));
     if (vrad > -GRAV_SETTLE) vrad = Math.max(-GRAV_SETTLE, vrad - GRAV_PULL * dt);
     else vrad = Math.min(-GRAV_SETTLE, vrad + GRAV_BRAKE * dt);
@@ -5834,8 +5861,8 @@
     ship.vel = V.add(gv, V.add(V.scale(nrm, vrad), vt));
     /* A moon is in sys.bodies and checkImpact lands her on it as it always
      * has. A rock is solid only here, while it is held. */
-    if (isRock(b) && r < b.radius) { groundContact(ship, b, sys, t, bp); return { held: b, landed: true }; }
-    return { held: b };
+    if (isRock(b) && r < ground + ROCK_STAND) { groundContact(ship, b, sys, t, bp); return { held: b, landed: true }; }
+    return { held: b, alt: r - ground };
   }
 
   function surfaceG(body) {
@@ -9509,7 +9536,7 @@
     scanForImpact: scanForImpact,
     dockingStatus: dockingStatus,
     dockShip: dockShip,
-    rockBody: rockBody, isRock: isRock,
+    rockBody: rockBody, rockGround: rockGround, isRock: isRock,
     toggleGravDrive: toggleGravDrive, stepGravDrive: stepGravDrive, hasGravDrive: hasGravDrive,
     GRAV_REACH: GRAV_REACH, GRAV_PULL: GRAV_PULL, GRAV_SETTLE: GRAV_SETTLE, GRAV_BRAKE: GRAV_BRAKE, ROCK_LAND_MIN: ROCK_LAND_MIN,
     landSpot: landSpot, bodyFixedDir: bodyFixedDir, updateLandedShip: updateLandedShip, liftOff: liftOff, surfaceG: surfaceG,

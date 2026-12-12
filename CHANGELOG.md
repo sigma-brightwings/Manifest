@@ -38,6 +38,74 @@ before they update.
 
 ---
 
+## Unreleased
+
+### Added (2026-12-12)
+
+- **The grav-drive.** A utility module (6,200 cr, 1.5 MW, 3 t, sold where
+  development is 0.35 or better). `Shift+K` switches it on; inside 500 m of
+  a belt or Trojan rock at least 100 m across it takes hold, and with the
+  gear down (`Shift+G`) it pulls her in and brakes her to a 3 m/s settle,
+  hands off. It holds one rock at a time and only that rock is solid. It
+  refuses, in words, in a planet's ring, beside a station, and beside any
+  world heavy enough to land on without it.
+- **Landing on a rock.** She stands on the surface the rock is drawn with,
+  square to the face under her, and rides its spin. A month of warp later
+  she is still there. A rock cut or torpedoed out from under her leaves her
+  adrift beside where it was.
+- **Belt claims, and drones on rocks.** The Guild desk files a claim on a
+  belt or a Trojan group once a quarter of it is surveyed, at the same fee.
+  Landed on one of its rocks, `N` sets a drone down; it digs at the belt's
+  grade, picks its ore by what the rock is made of, shows on the HUD within
+  400 km, and is lost if its rock is destroyed.
+- **Drop pips.** On the survey map, `D` on a pinned cell of a claimed world
+  sets a pip instead of dropping at once: the pod goes by itself on the
+  pass that carries her over it, at closest approach, if that is within 15
+  degrees. A pass too wide says how far and which way, once; an orbit that
+  can never reach the pip's latitude is told when the pip is set. The cell
+  is named X and Y on the flat map and by latitude and longitude on the
+  globe. `Shift+D` is the old drop from wherever she is; landed on the
+  world, `D` still walks a drone over.
+- **The crewed pod.** 42,000 cr at the Guild desk, one aboard. `E` on the
+  survey map sends it to the pinned cell (a pip from orbit, at once on
+  `Shift+E` or when landed there). It carries its own digger, its frame and
+  two of your crew, and founds an outpost that stands in 5 days, against 20
+  for two drones building one. It will only go down on RICH ground (grade
+  0.55; two worlds in three have some), and says what the ground is when it
+  refuses. The two are fetched back by landing there; engineers among them
+  can be set to dig without coming back aboard first.
+- **The mining start opens onto the rock.** The grav-drive is fitted (in
+  the atom interferometer's place: with the magnetometer out instead the
+  reactor was 0.1 MW short), she opens 450 m off rock 42, inside the
+  drive's reach, and holds a year's claim on the Trojans it belongs to.
+  Shift+K, Shift+G, wait two and a half minutes, N.
+
+### Changed (2026-12-12)
+
+- `D` on the survey map from orbit sets a drop pip; the instant drop it
+  used to be is `Shift+D`.
+- The outside camera stays on the ship's side of the face she stands on
+  when landed on a rock, instead of sitting inside it.
+
+### Not built
+
+- **The landing computer** is designed in outline
+  (`docs/superpowers/specs/2026-12-12-asteroid-drones-grav-drive-design.md`)
+  and not built. The grav-drive and the drop pips cover the two landings a
+  new pilot most often gets wrong; a glide-slope computer for worlds is its
+  own piece.
+- **Walking on a rock.** The lift comes down to the surface and stops
+  there; stepping off is refused, because the outside-walk draws a plain to
+  the horizon and a rock is a boulder.
+
+### Saves
+
+Survive; nothing to do. The save version is still 6. New fields (the
+grav-drive's switch, drop pips, the crewed pod on the racks, a landing on a
+rock) are absent from an older save and read as off, none and in flight.
+
+---
+
 ## 1.7.2 "Great Stellated Dodecahedron" (2026-12-12)
 
 Same name again, a second point release the same day: a hunt for one

@@ -703,6 +703,58 @@
     return (meshCache[key] = { v: v, f: s.f, c: c });
   }
 
+  /* HOW FAR OUT THE GROUND IS, ALONG A DIRECTION (2026-12-12). A rock's
+   * `size` is what its mesh is scaled by, not where its surface is: the
+   * potato above runs from about half of that to a little over it. Nothing
+   * needed to know until a ship could stand on one (sim.js rockBody), and
+   * then a hull "landed" at `size` from the centre was seen in the browser
+   * hanging in space beside a low face.
+   *
+   * (x, y, z) is a unit direction in the mesh's own axes - right, up, fwd
+   * of rockBasis, the frame it is drawn in. Returns the surface's distance
+   * along it as a fraction of size, from the CLOSE-UP mesh, because that is
+   * the one on screen whenever anything is near enough to stand on it. The
+   * mesh is a sphere pushed in and out along its radii, so a ray from the
+   * centre meets it exactly once. 1,280 triangles a call, and a landed
+   * ship asks the same direction every frame: the last answer per shape is
+   * kept. A cut rock's craters (mining.js wornMesh) are not in this. */
+  /* AND WHICH WAY THE FACE THERE POINTS. Height was half of it: the second
+   * look showed her at the right height and buried to the engines, because
+   * a face on a potato this lumpy can lie forty degrees off the line to
+   * the centre and a hull stood along that line digs a corner in.
+   * rockSurface gives { r, n } - n the face's outward unit normal, in the
+   * mesh's axes - and a landed ship stands along n (sim.js). */
+  var surfMemo = {};
+  function rockSurfaceR(shape, x, y, z) { return rockSurface(shape, x, y, z).r; }
+  function rockSurface(shape, x, y, z) {
+    var memo = surfMemo[shape];
+    if (memo && memo.x === x && memo.y === y && memo.z === z) return memo;
+    var mesh = rockMesh(shape, 'stone', 2), v = mesh.v, f = mesh.f, best = 0, bn = null;
+    for (var i = 0; i < f.length; i++) {
+      var a = v[f[i][0]], b = v[f[i][1]], c = v[f[i][2]];
+      var e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
+      var e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2];
+      var px = y * e2z - z * e2y, py = z * e2x - x * e2z, pz = x * e2y - y * e2x;
+      var det = e1x * px + e1y * py + e1z * pz;
+      if (det > -1e-12 && det < 1e-12) continue;
+      var inv = 1 / det;
+      var u = -(a[0] * px + a[1] * py + a[2] * pz) * inv;
+      if (u < -1e-9 || u > 1 + 1e-9) continue;
+      var qx = -(a[1] * e1z - a[2] * e1y), qy = -(a[2] * e1x - a[0] * e1z), qz = -(a[0] * e1y - a[1] * e1x);
+      var w = (x * qx + y * qy + z * qz) * inv;
+      if (w < -1e-9 || u + w > 1 + 1e-9) continue;
+      var t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+      if (t > best) {
+        best = t;
+        bn = [e1y * e2z - e1z * e2y, e1z * e2x - e1x * e2z, e1x * e2y - e1y * e2x];
+      }
+    }
+    if (!(best > 0) || !bn) { best = 1; bn = [x, y, z]; }
+    var nl = Math.hypot(bn[0], bn[1], bn[2]) || 1;
+    if (bn[0] * x + bn[1] * y + bn[2] * z < 0) nl = -nl;      // outward
+    return (surfMemo[shape] = { x: x, y: y, z: z, r: best, n: [bn[0] / nl, bn[1] / nl, bn[2] / nl] });
+  }
+
   /* Which mesh colouring a field member gets: the field's composition sets
    * the odds, the rock's own hash rolls them. */
   function memberKind(field, rock) {
@@ -754,7 +806,7 @@
     fieldMember: fieldMember,
     fieldsNear: fieldsNear,
     hillFrame: hillFrame,
-    rockMesh: rockMesh,
+    rockMesh: rockMesh, rockSurfaceR: rockSurfaceR, rockSurface: rockSurface,
     memberKind: memberKind,
     vhash: vhash,
     mix32: mix32,

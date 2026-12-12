@@ -309,7 +309,24 @@ it brakes at one g, so a fast arrival is still charged for what it could not tak
 It holds one rock at a time, and only that rock is solid; it does nothing in a planet's ring
 or beside a world heavy enough to land on without it, and says so. Down, she stays down
 with the drive on or off; `R` lifts her as from any ground, and the drive lets go for three
-seconds so she can leave. There is nothing to walk on out there.
+seconds so she can leave. She stands square to the face under her, legs out to it, and the
+lift comes down to the surface; there is nothing to walk on out there yet.
+
+**11e. A drone on a rock** — file a claim on the **belt** (or Trojan group) at any Guild desk,
+once a quarter of it is surveyed. Landed on one of its rocks, `N` sets a drone down and
+`Shift+N` picks it up; the HUD marks it within 400 km. It digs at the belt's grade. If the
+rock is cut up or torpedoed, the drone goes with it.
+
+**11f. Drop pips** — on the survey map (`Shift+F3`, or the SURVEY tab of `F5`), click a cell of
+a world you hold a claim on, then `D`. From orbit that sets a **pip**: the pod goes by itself
+on the pass that carries you over it, at closest approach, if you pass within 15 degrees.
+`D` again clears it. `Shift+D` drops now from where you are. A wide pass says how far and
+which way, once. The flat map names the cell X and Y; the globe (`O`) by latitude and longitude.
+
+**11g. The crewed pod** — 42,000 cr at the Guild desk, one aboard. `E` on the survey map sends
+it to the pinned cell the same way (`Shift+E` now). It takes **two of your crew** down and
+founds an outpost that stands in five days. The ground must be **RICH** or better, and it says
+what the ground is when it refuses. Land there to fetch them back.
 
 ---
 

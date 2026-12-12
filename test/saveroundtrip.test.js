@@ -279,7 +279,7 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
   check('a save made standing on a rock loads', !threw, threw ? String(threw.stack || threw).slice(0, 300) : '');
   check('she is standing on it', G2.ship.landed === true && G2.ship.landedOn && G2.ship.landedOn.kind === 'rock' && G2.ship.landedOn.id === RID);
   var c = Rings.fieldMember(field, idx, sysB, G2.t);
-  check('at its surface, not where it was', Math.abs(V.dist(G2.ship.pos, c.pos) - G2.ship.landedOn.radius) < 0.02,
+  check('at its surface, not where it was', Math.abs(V.dist(G2.ship.pos, c.pos) - Sim.rockGround(G2.ship.landedOn, sysB, G2.t, G2.ship.pos)) < 0.02,
         ((V.dist(G2.ship.pos, c.pos) - G2.ship.landedOn.radius) * 1000).toFixed(1) + ' m');
   check('the grav-drive switch comes back', G2.ship.gravOn === true);
   check('the crewed pod on the racks comes back', G2.ship.crewPods === 1);
