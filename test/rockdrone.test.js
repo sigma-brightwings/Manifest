@@ -122,5 +122,52 @@ ok('the rock destroyed: its drone is lost, and said', msgs.length === 1 && /Dron
 ok('the planet drone is untouched', G.drones.length === 1 && G.drones[0] === pd);
 ok('and is not swept twice', Cl.sweepRocks(G, sys, t0 + 3 * DAY).length === 0);
 
+/* A DRONE ON ANOTHER ROCK IS NOT BESIDE YOU (2026-12-12, the branch review).
+ * NEAR_KM is 40 km, which on a world is "beside you" and in a field is a
+ * third of the field: N on a second rock emptied the first rock's drone
+ * from 13 km off instead of planting, and Shift+N fetched it across space. */
+console.log('--- a second rock, inside 40 km of the first ---');
+(function () {
+  var G = game(); readAll(G); Cl.fileClaim(G, sys, belt, t0);
+  var r1 = Cl.act(G, sys, t0);
+  var home = Rings.fieldMember(field, idx, sys, t0), j = -1, far = 0;
+  for (var i = 0; i < field.count && j < 0; i++) {
+    if (i === idx) continue;
+    var mi = Rings.fieldMember(field, i, sys, t0);
+    if (mi.size >= 0.15 && V.dist(mi.pos, home.pos) < Cl.NEAR_KM) { j = i; far = V.dist(mi.pos, home.pos); }
+  }
+  ok('there is a second landable rock inside 40 km', r1.ok && j >= 0, far.toFixed(1) + ' km off');
+  if (j < 0) return;
+  var b2 = Sim.rockBody(sys, field.id + ':' + j), m2 = Rings.fieldMember(field, j, sys, t0), bs2 = Rings.rockBasis(m2, t0);
+  var s = G.ship;
+  s.pos = V.add(m2.pos, V.scale(bs2.right, b2.radius + 0.004)); s.vel = V.clone(m2.vel);
+  s.landedOn = b2; s.landedAt = Sim.landSpot(b2, sys, t0, s.pos); Sim.updateLandedShip(s, sys, t0);
+  ok('the first rock\'s drone is not beside her', Cl.dronesNear(G, sys, t0).length === 0);
+  var r2 = Cl.act(G, sys, t0);
+  ok('N plants the second drone here', r2.ok && G.drones.length === 2 && G.drones[1].body === b2.id && s.drones === 0, r2.text || r2.why);
+  var r3 = Cl.recover(G, sys, t0);
+  ok('Shift+N takes back this rock\'s drone, not the other', r3.ok && G.drones.length === 1 && G.drones[0].body === RID, r3.text || r3.why);
+})();
+
+/* THE DESK AND A BELT (the same review): a belt is no nav lock, so it could
+ * never be renewed, and a swept belt lost the one row to any world mapped
+ * as well. Belts get rows of their own - one to file, one to renew. */
+console.log('--- what the desk offers for belts ---');
+(function () {
+  var G = game();
+  ok('nothing swept, nothing offered', Cl.beltOffers && !Cl.beltOffers(G, sys, t0).file && !Cl.beltOffers(G, sys, t0).renew);
+  if (!Cl.beltOffers) return;
+  readAll(G);
+  var world = sys.bodies.filter(function (b) { return b.kind === 'planet'; })[0];
+  G.surveys['s353:' + world.id] = { cov: 1 };
+  var o = Cl.beltOffers(G, sys, t0);
+  ok('a swept belt is offered beside a world mapped as well', o.file === belt && !o.renew);
+  Cl.fileClaim(G, sys, belt, t0);
+  o = Cl.beltOffers(G, sys, t0 + 300 * DAY);
+  ok('held, it is offered for renewal and not to file', o.renew === belt && o.file !== belt);
+  var until = G.claims[KEY].until, got = Cl.fileClaim(G, sys, o.renew, t0 + 300 * DAY);
+  ok('and renewing adds its year', got.ok && G.claims[KEY].until > until);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

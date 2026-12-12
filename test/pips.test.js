@@ -194,5 +194,49 @@ console.log('--- out of range, and elsewhere ---');
   check('a career with no pips at all is fine', Cl.stepPips(G0, sys, t0).length === 0);
 })();
 
+/* THE TRACK IS NOT REMEMBERED ACROSS A GAP (2026-12-12, the branch review).
+ * main.js only steps the pips while there are any, so where she was "last
+ * frame" froze at the last release; the next pip set was judged along a
+ * leap from there to here as if she had flown it. And a save loaded in the
+ * same sitting kept the pass in hand for a pip of the same id. */
+console.log('--- a pip set after the list was empty ---');
+(function () {
+  var G = game('polar');
+  Cl.placePip(G, sys, t0, world, ahead);
+  /* The game's own gate (main.js): the pips are only stepped while there are any. */
+  var msgs = [];
+  for (var tt = t0 + 8; tt <= t0 + PERIOD * 0.35 && G.pips.length; tt += 8) {
+    var sf = at('polar', tt); G.ship.pos = sf.pos; G.ship.vel = sf.vel; G.t = tt;
+    Cl.stepPips(G, sys, tt).forEach(function (x) { msgs.push(x); });
+  }
+  check('the first pip went', G.drones.length === 1 && G.pips.length === 0, msgs.join(' / '));
+  /* 0.4 of an orbit with no pips: main.js does not call stepPips at all. */
+  var tNow = t0 + PERIOD * 0.75, st = at('polar', tNow);
+  G.ship.pos = st.pos; G.ship.vel = st.vel; G.t = tNow; G.ship.drones = 1;
+  var p2 = Cl.placePip(G, sys, tNow, world, cellUnder('polar', tNow - PERIOD * 0.2));
+  check('a second pip is set, a fifth of an orbit behind her', p2.ok && G.pips.length === 1, p2.why);
+  st = at('polar', tNow + 1); G.ship.pos = st.pos; G.ship.vel = st.vel; G.t = tNow + 1;
+  var said = Cl.stepPips(G, sys, tNow + 1);
+  check('the next frame neither drops it nor calls it missed', G.pips.length === 1 && G.drones.length === 1 && !said.length, said.join(' / '));
+})();
+console.log('--- a save loaded mid-pass ---');
+(function () {
+  var G = game('polar');
+  Cl.placePip(G, sys, t0, world, ahead);
+  var pip = JSON.parse(JSON.stringify(G.pips[0])), cl = closest('polar', pip, PERIOD);
+  fly(G, 'polar', cl.t - t0 - 60, 8);
+  check('she is closing on it and it has not gone', G.pips.length === 1 && G.drones.length === 0);
+  /* The load: the same pip, the ship a quarter of an orbit back. */
+  check('Claims.resetPips exists for the loader', typeof Cl.resetPips === 'function');
+  if (Cl.resetPips) Cl.resetPips();
+  var G2 = game('polar'); G2.pips = [pip];
+  var tl = cl.t - PERIOD * 0.25 + PERIOD, stl = at('polar', tl);
+  G2.ship.pos = stl.pos; G2.ship.vel = stl.vel; G2.t = tl;
+  var said = Cl.stepPips(G2, sys, tl);
+  check('the first frame after the load drops nothing', G2.pips.length === 1 && G2.drones.length === 0 && !said.length, said.join(' / '));
+  var src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'save.js'), 'utf8');
+  check('save.js resets the pass on a load and on a new career', src.split('resetPips').length >= 3);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

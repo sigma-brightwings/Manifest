@@ -55,9 +55,11 @@ before they update.
   adrift beside where it was.
 - **Belt claims, and drones on rocks.** The Guild desk files a claim on a
   belt or a Trojan group once a quarter of it is surveyed, at the same fee.
+  Belts have their own rows at the desk, one to file and one to renew.
   Landed on one of its rocks, `N` sets a drone down; it digs at the belt's
   grade, picks its ore by what the rock is made of, shows on the HUD within
-  400 km, and is lost if its rock is destroyed.
+  400 km, and is lost if its rock is destroyed. A drone is "beside you" only on
+  its own rock, so each rock takes its own.
 - **Drop pips.** On the survey map, `D` on a pinned cell of a claimed world
   sets a pip instead of dropping at once: the pod goes by itself on the
   pass that carries her over it, at closest approach, if that is within 15

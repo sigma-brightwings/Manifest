@@ -759,6 +759,8 @@
      'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'deadPanels', 'npcDrones', 'protectionSeen',
      'queueJumps', 'troublemaker', 'corruptionShift'].forEach(function (k) { G[k] = {}; });
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
+    /* And the pass a pip was in the middle of (claims.js resetPips). */
+    if (global.Claims && global.Claims.resetPips) global.Claims.resetPips();
     ['grudge', 'expelled', 'outside', 'firms', 'pendingReport', 'allegiance', 'pilotName',
      '_favourSlot', '_rumourSlot'].forEach(function (k) { G[k] = null; });
     G.crewRep = 0; G.forgedBlanks = 0; G.torpRefund = 0;
@@ -1039,6 +1041,8 @@
     G.claims = (data.claims && typeof data.claims === 'object') ? data.claims : {};
     G.drones = Array.isArray(data.drones) ? data.drones : [];
     G.pips = Array.isArray(data.pips) ? data.pips : [];
+    /* The pass in hand is this sitting's, not the save's (claims.js). */
+    if (global.Claims && global.Claims.resetPips) global.Claims.resetPips();
     G.outposts = Array.isArray(data.outposts) ? data.outposts : [];
     G.digs = (data.digs && typeof data.digs === 'object' && !Array.isArray(data.digs)) ? data.digs : {};
     G.comsats = Array.isArray(data.comsats) ? data.comsats : [];

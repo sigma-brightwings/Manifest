@@ -2353,19 +2353,14 @@
             var rc = G.surveys[ck.key];
             if (rc.cov > bestCov) { bestCov = rc.cov; clBody = b; }
           });
-          /* And the belts (2026-12-12): a belt is no nav lock, so the desk
-           * offers the best-mapped one you do not hold when no world beats
-           * it - which, for a miner who has only swept a field, is the
-           * only thing on offer. */
-          (G.sys.belts || []).forEach(function (bl) {
-            var bk = Cl.claimable(G, G.sys, bl, G.t);
-            if (!bk.ok || bk.renew) return;
-            var br = G.surveys[bk.key];
-            if (br.cov > bestCov) { bestCov = br.cov; clBody = bl; }
-          });
         }
+        /* BELTS HAVE ROWS OF THEIR OWN (2026-12-12; Claims.beltOffers has
+         * the why): first they shared this row, which could not renew one
+         * and hid a swept belt behind any world mapped as well. */
+        var bo = Cl.beltOffers(G, G.sys, G.t);
         var cl = clBody ? Cl.claimable(G, G.sys, clBody, G.t)
-                        : { ok: false, why: 'survey a quarter of a world or a belt here first' };
+                        : { ok: false, why: bo.file || bo.renew ? 'survey a quarter of a world here first'
+                                                                : 'survey a quarter of a world or a belt here first' };
         opts.push({
           label: cl.renew ? 'Renew mining claim' : 'File mining claim',
           enabled: cl.ok && G.ship.credits >= Cl.CLAIM_FEE,
@@ -2378,6 +2373,21 @@
                             (clBody.fields ? '. Set down on one of its rocks (grav-drive, Shift+K) and set a drone down (N).'
                                            : '. Land there and set a drone down (N).'), 7);
           }
+        });
+        [bo.file, bo.renew].forEach(function (bl) {
+          if (!bl) return;
+          var bc = Cl.claimable(G, G.sys, bl, G.t);
+          opts.push({
+            label: bc.renew ? 'Renew belt claim' : 'File belt claim',
+            enabled: G.ship.credits >= Cl.CLAIM_FEE,
+            note: bl.name + ', one year - ' + Cl.CLAIM_FEE + ' cr' + (bc.renew ? ' (' + bc.why + ')' : ''),
+            fn: function () {
+              var got = Cl.fileClaim(G, G.sys, bl, G.t);
+              if (got.ok) say('Mining Guild: claim on ' + bl.name + (got.renewed ? ' renewed' : ' filed') +
+                              ' to day ' + Math.floor(got.claim.until / 86400) +
+                              '. Set down on one of its rocks (grav-drive, Shift+K) and set a drone down (N).', 7);
+            }
+          });
         });
         var nd = G.ship.drones || 0;
         opts.push({

@@ -154,6 +154,16 @@
     var out = [], V = global.V, s = G.ship, Sim = global.Sim;
     (G.drones || []).forEach(function (d) {
       if (d.star !== ((G.here && G.here.id) || 'sys')) return;
+      /* IN A FIELD, "BESIDE YOU" IS "ON YOUR ROCK" (2026-12-12, the branch
+       * review). NEAR_KM is forty kilometres, sized for a world, where it
+       * is a walk; in the mining start's field 28 of the 96 landable rocks
+       * are inside it of rock 42. Run as written: plant on 42, set down on
+       * rock 2 thirteen kilometres off, N - "hopper empty", nothing
+       * planted, and Shift+N fetched 42's drone across open space. A rock
+       * drone is beside her only when she stands on its rock, and standing
+       * on a rock nothing on a world is. */
+      var onRock = s.landed && s.landedOn && s.landedOn.rockRef ? s.landedOn.id : null;
+      if ((d.rock || onRock) && d.body !== onRock) return;
       var b = bodyOf(sys, d);
       if (!b || !Sim) return;
       var hs = Sim.bodyState(b, sys, t);
@@ -458,6 +468,13 @@
     var pip = { id: 'pip-' + key + '-' + cell + '-' + Math.round(t), key: key, star: star, body: world.id, cell: cell, lat: c.lat, lon: c.lon };
     if (crewed) pip.crewed = true;
     G.pips.push(pip);
+    /* A new pip is judged from where she is NOW (the branch review): the
+     * flight frame only steps the pips while there are any, so "where she
+     * was last frame" can be the frame the last pip went, half an orbit
+     * ago, and the arc from there to here was read as flown - the pod
+     * dropped at once on a pip 72 degrees behind her, or it was called
+     * missed and the one miss line was spent. */
+    shipTrack = null;
     /* CAN THIS ORBIT EVER REACH IT? The world turns under her, so any
      * longitude comes round; latitude does not. Her track runs between
      * plus and minus her inclination to the world's equator, and a pip
@@ -508,6 +525,32 @@
     if (a > 90) { tr.done = false; tr.closing = false; tr.min = a; }
     tr.prev = a;
     return gone;
+  }
+  /* The pass in hand belongs to one sitting of one career. A save loaded
+   * in the same page keeps its pips' ids, and the old pass with them: six
+   * degrees short of a pip, load an earlier save, and the first frame took
+   * the jump for closest approach and dropped the pod ninety degrees out.
+   * save.js calls this on every load and every new career. */
+  function resetPips() { pipTrack = {}; shipTrack = null; }
+  /* WHAT THE DESK OFFERS FOR BELTS (the branch review). A belt cannot be
+   * nav-locked, and the desk's one row renews only a locked body and gave
+   * a tie in coverage to the world - so a belt claim could never be
+   * renewed, only left to lapse and refiled, and a fully swept belt was
+   * not on offer beside a fully mapped world, with no word why. Belts get
+   * their own two rows: to file, the best-mapped one she does not hold;
+   * to renew, the held one that lapses soonest. Pure, so it can be tested
+   * without the desk. */
+  function beltOffers(G, sys, t) {
+    var file = null, fileCov = -1, renew = null, renewUntil = Infinity;
+    (sys.belts || []).forEach(function (bl) {
+      var ck = claimable(G, sys, bl, t);
+      if (!ck.ok) return;
+      if (ck.renew) {
+        var live = claimFor(G, ck.key, t);
+        if (live.until < renewUntil) { renewUntil = live.until; renew = bl; }
+      } else if (G.surveys[ck.key].cov > fileCov) { fileCov = G.surveys[ck.key].cov; file = bl; }
+    });
+    return { file: file, renew: renew };
   }
   function stepPips(G, sys, t) {
     var out = [], Sim = global.Sim, V = global.V, S = Sv();
@@ -851,7 +894,7 @@
     CLAIM_FEE: CLAIM_FEE, CLAIM_DAYS: CLAIM_DAYS, CLAIM_MIN_COV: CLAIM_MIN_COV,
     beltOf: beltOf, bodyOf: bodyOf, sweepRocks: sweepRocks,
     buyCrewPod: buyCrewPod, CREW_POD_PRICE: CREW_POD_PRICE, CREW_POD_MAX: CREW_POD_MAX, landedWorld: landedWorld,
-    placePip: placePip, stepPips: stepPips, pipLabel: pipLabel, PIP_CROSS: PIP_CROSS, POD_FUEL: POD_FUEL,
+    placePip: placePip, stepPips: stepPips, resetPips: resetPips, beltOffers: beltOffers, pipLabel: pipLabel, PIP_CROSS: PIP_CROSS, POD_FUEL: POD_FUEL,
     DRONE_PRICE: DRONE_PRICE, DRONE_MAX: DRONE_MAX, DRONE_RATE: DRONE_RATE, HOPPER: HOPPER, NEAR_KM: NEAR_KM,
     claimFor: claimFor, claimable: claimable, fileClaim: fileClaim, resumeAt: resumeAt,
     stripRate: stripRate, lastStripBefore: lastStripBefore, hopper: hopper,

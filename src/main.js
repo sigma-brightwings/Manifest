@@ -24162,7 +24162,9 @@
         ctx.beginPath(); ctx.moveTo(sp.x, sp.y - 6); ctx.lineTo(sp.x + 6, sp.y);
         ctx.lineTo(sp.x, sp.y + 6); ctx.lineTo(sp.x - 6, sp.y); ctx.closePath(); ctx.stroke();
         ctx.fillStyle = col; ctx.fillText(label, sp.x + 9, sp.y + 3);
-        if (range <= Cl.NEAR_KM) ctx.fillText('N empty  \u00b7  SHIFT+N pick up', sp.x + 9, sp.y + 15);
+        /* Only on its own rock (claims.js dronesNear): inside forty
+         * kilometres is most of a field, and N there does something else. */
+        if (G.ship.landed && G.ship.landedOn && G.ship.landedOn.id === d.body) ctx.fillText('N empty  \u00b7  SHIFT+N pick up', sp.x + 9, sp.y + 15);
         best = 'shown';
       } else if (best !== 'shown' && (!best || range < best.range)) {
         best = { p: p, range: range, label: label, col: col };
