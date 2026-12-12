@@ -14360,6 +14360,27 @@
     var p = lockPlan();
     return p && p.decks ? p.decks.main : p;
   }
+  /* NO GROUND ON A ROCK (2026-12-12). A ship can stand on a belt rock now
+   * (Sim.rockBody, the grav-drive), and landedOn is then a few hundred
+   * metres of loose stone with a millionth of a g. The outside-walk is a
+   * flat patch of a world with weight on it; drawn round a rock it would be
+   * a plain to the horizon where there is a boulder, and a pilot who walked
+   * ten paces would be standing in space. Refused in words, at the foot of
+   * the ramp, until walking a rock is built for what a rock is. Returns the
+   * reason, or null where there is ground. */
+  function noGroundHere(hull) {
+    return hull && hull.landed && Sim.isRock && Sim.isRock(hull.landedOn)
+      ? 'Nothing to walk on out here  \u2014  ' + hull.landedOn.name + ' has no weight to hold you to it. The drone goes out on its own (N).'
+      : null;
+  }
+  var noGroundSaidAt = -1e9;
+  function refuseRockWalk() {
+    var why = noGroundHere(walkHull());
+    if (!why) return false;
+    /* Standing at the foot of the ramp runs this every frame. */
+    if (performance.now() - noGroundSaidAt > 6000) { noGroundSaidAt = performance.now(); say(why, 6); }
+    return true;
+  }
   function lockCtx() {
     var s = walkHull();
     var landed = !!(s.landed && !s.crashed), docked = !!(s.docked || (s.tether && s.tether.joined));
@@ -14459,6 +14480,7 @@
       if (onMain && t >= 0.999 && inX && w.z < bottom) {
         /* In open space, off the end of it is a spacewalk (eva.js). */
         if (lockCtx().vacuum) { startEva(walkHull()); return; }
+        if (refuseRockWalk()) return;
         var op = Render.outsidePlan(walkHull());
         if (op) {
           w.plan = op; w.outside = true; w.near = null;
@@ -14528,6 +14550,7 @@
       if (t < 0.99) w.evaHold = false;
       if (t >= 0.999) {
         if (lockCtx().vacuum) { if (!w.evaHold) startEva(walkHull()); return; }
+        if (refuseRockWalk()) return;
         /* Handed over where the platform IS, not where it will stop
          * (2026-12-12): eased, it spends its last quarter-second inside
          * the 0.999 gate, and stepping you onto the full drop a Crawler's
@@ -25834,6 +25857,7 @@
   }
 
   G.newGame = newGame;
+  G.noGroundHere = noGroundHere;
   /* Exposed for the same reason newGame is: a headless playtest needs to be
    * able to arrive somewhere without starting a career. It is also the hook
    * Save.restore already takes, so this is not a new entry point into the
