@@ -16749,6 +16749,7 @@
     return m && m[2] !== 'I' ? m[1] + 'I' : null;
   }
 
+  var BORROWED_ART = { gravdrive: 'gravI' };
   function itemKey(id) {
     var M = global.ItemModels;
     if (!M || !id) return null;
@@ -16758,6 +16759,13 @@
     /* Nothing of its own: a higher rung falls back to tier I's art. */
     var tb = tierBase(id);
     if (tb && M['eq_' + tb]) return 'eq_' + tb;
+    /* AND A FITTING WITH NO ART YET WEARS A NEIGHBOUR'S (2026-12-12). The
+     * grav-drive went in without a model, and guns.test's 'every item of
+     * equipment has a model' caught it in the full suite: a fitting with
+     * none draws an empty card at the yard. It wears the gravimeter's
+     * until ref/icons has an eq_gravdrive.glb, which the lookups above
+     * find first - so this line needs no deleting when the art arrives. */
+    if (BORROWED_ART[id] && M['eq_' + BORROWED_ART[id]]) return 'eq_' + BORROWED_ART[id];
     return null;
   }
   function itemMesh(id, hull) {
