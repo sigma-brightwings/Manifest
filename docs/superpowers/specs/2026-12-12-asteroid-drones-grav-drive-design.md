@@ -204,3 +204,32 @@ final flare inside `landingDamage`'s free band, gear down, and refuses in
 words when the drive cannot hold the world's gravity. The parts exist:
 `polarPlan` style burn planning, the autodock, and the liftoff rule. It
 gets its own design once this lands.
+
+## Settled after review (2026-12-12, my calls unless marked)
+
+These override the text above where they differ.
+
+1. **The pull is gentle by construction.** A free fall from 0.5 km at
+   2 m/s² arrives at about 45 m/s, and `landingDamage` charges from 20.
+   So the drive also limits the closing speed on the held rock to
+   `GRAV_SETTLE` (3 m/s) inside its reach: it brakes as well as pulls. A
+   hands-off settle is free. And it will not pull with the gear up: "gear
+   down first".
+2. **Only the held rock is solid.** There is no ship-to-rock collision in
+   the source today (the impact loop walks `sys.bodies` only), and this
+   work does not add one in general. With the drive on and holding, the
+   one rock it holds is solid for the ship; every other rock, and every
+   rock when the drive is off, stays as it is now. Rocks under
+   `ROCK_LAND_MIN` are never held.
+3. **Ring chunks are not held.** Belt and Trojan field members only. In a
+   ring the drive says "ring ice will not hold a ship" and does nothing.
+4. **`LEAN` picks what a rock drone digs, not how fast.** The rate uses
+   the belt's own grade for that commodity, never more, so a rock drone
+   cannot out-earn the belt's survey.
+5. **Pips release at closest approach, and the instant drop stays.**
+   A pip releases at the pass's closest approach if that is within
+   `PIP_CROSS` (15 degrees of arc over the ground), which a pod can cover.
+   If the pass is wider, nothing drops and one line says by how much:
+   "your orbit passes 40 degrees north of the pip". Placing a pip under an
+   orbit that will not cross it says so at once. Shift-click keeps
+   today's immediate drop from anywhere in range.
