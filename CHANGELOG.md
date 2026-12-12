@@ -44,6 +44,46 @@ Nothing yet.
 
 ---
 
+## 1.7.1 "Great Stellated Dodecahedron" (2026-12-12)
+
+Same name, a point release: the fixes from playing 1.7.0 the same day,
+the F5 fleet tab, and a start that shows the game off.
+
+### Added
+
+- **The showcase start.** Open the game with `?start=showcase` (or the
+  desktop build with `--showcase`) to begin in a Naval Cutter on a polar
+  survey orbit over Mirorais VI in `kawartha`, every survey instrument
+  fitted and already spinning up. It never saves over your kawartha
+  career, and nothing from it is kept.
+- **FLEET on F5.** Every ship you own, where it is, what it is doing, and
+  which are berthed alongside you.
+- **Station tanks have detail**: end caps, bands, weld seams and a hatch,
+  where they were plain cylinders.
+
+### Changed
+
+- **Boarding lifts ride smoothly and more slowly** for every ship: they
+  ease in and out, taking longer for a longer drop, where they were
+  choppy and quick.
+
+### Fixed
+
+- **The airlock flicker.** The ramp and lift housing no longer fight the
+  hull or the deck for the same pixels.
+- **Station lift pads were turned 90°.** A ship now rides the shaft's
+  car lying along the shaft, and the pads are the right shape.
+- **Bay doors left gaps when shut.** Seal strips close the opening.
+- **Ships passed through station lift-shaft walls.**
+- **The tutorial ran on explicit starts** and seemed to check nothing.
+  It now only opens a plain New career, and a skipped lesson says so.
+
+### Saves
+
+Save version unchanged (6). Careers from 1.7.0 load as they were.
+
+---
+
 ## 1.7.0 "Great Stellated Dodecahedron" (2026-12-12)
 
 The great stellated dodecahedron is the dodecahedron's last stellation:

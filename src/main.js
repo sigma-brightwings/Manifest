@@ -318,6 +318,7 @@
     G.title = null;
     G.menu = null;
     G.seed = seed;
+    G.showcase = false;            // showcaseStart sets it, after this
     G.galaxy = Galaxy.build(seed);
     G.systemCache = {};
     G.visited = {};
@@ -395,7 +396,16 @@
      * pad — he picks the run from where you are standing. A loaded save
      * replaces this with whatever it carried (save.js), which for a career
      * older than him is nothing at all. */
-    G.tutorial = global.Tutorial ? global.Tutorial.begin(G, G.sys, G.t) : null;
+    /* NOT ON AN EXPLICIT START (2026-12-12). Astra's playtest: a career
+     * opened with { easy, mining } got his card anyway — at a mining head,
+     * in a Sump he calls "your Talon" — and once her ship was moved to
+     * another port, LAUNCH, LOCK and AUTODOCK all read "docked somewhere
+     * that is not home" as done and fell through in one frame, which looked
+     * exactly like a tutorial that checks nothing. An explicit start is
+     * taken at its word (above): it knows what it wants, and that includes
+     * not being taught the Talon's trade run. The title card's New career
+     * passes no start and still opens with him. */
+    G.tutorial = global.Tutorial && !start ? global.Tutorial.begin(G, G.sys, G.t) : null;
     /* Asked its ship when the lessons end only if it has not chosen one.
      * Additive in the save: G.startPending is up from the end of the
      * lessons until a row is taken (tutorial.js endLessons). */
@@ -484,6 +494,44 @@
    * A function of its own since the focus starts (start.js), which measure
    * "the nearest mining head" FROM this world before the system is
    * entered — and a second copy of the rule would be a second answer. */
+  /* THE SHOWCASE START (start.js SHOWCASE, 2026-12-12). After newGame has
+   * built kawartha as usual: go to Mirorais, put a Naval Cutter on a polar
+   * orbit over Mirorais VI at 1.7 radii, fit the survey kit through the same
+   * outfit() every start uses, and switch it on. No tutorial (newGame skips
+   * it for any explicit start, and this is one) and no save (save.js store).
+   * Not a cheat in any way the player can carry off: nothing is kept. */
+  function showcaseStart() {
+    var S = global.Start.SHOWCASE;
+    var star = G.galaxy.stars.filter(function (s) { return s.id === S.star; })[0];
+    if (!star) { say('Showcase: no star ' + S.star + ' in ' + G.seed, 6); return false; }
+    G.tutorial = null;
+    G.start = { difficulty: 'easy', focus: null };
+    enterSystem(star, {});
+    var body = G.sys.byId[S.body];
+    if (!body) { say('Showcase: no world ' + S.body + ' at ' + star.name, 6); return false; }
+    G.ship = Sim.polarOrbit(body, G.sys, G.t, body.radius * (S.orbitR - 1), 0.4);
+    Combat.initShip(G.ship);
+    G.ship.reg = Sim.regCode(G.seed + '|player');
+    G.ship.wagesTo = G.t;
+    var refused = global.Start.outfitShowcase(G.ship, G);
+    if (refused.length) console.warn('showcase refused', refused);
+    var sw = Combat.setSurvey ? Combat.setSurvey(G.ship, true) : null;
+    G.spawnHost = body;
+    G.lastMassiveBody = body;
+    G.focus = null;
+    G.followShip = true;
+    G.viewMode = 'orbit';
+    G.navTarget = { kind: 'body', id: body.id };
+    G.cam.target = V.clone(G.ship.pos);
+    G.cam.dist = chaseDist();
+    G.trajectoryStale = 0;
+    G.showcase = true;
+    say('Showcase: a Naval Cutter on a polar survey orbit over ' + body.name +
+        ', every instrument running' + (sw && !sw.ok ? ' (' + sw.why + ')' : '') +
+        '.  F5 SURVEY to watch the map fill;  nothing here is saved', 14);
+    return true;
+  }
+
   function startHost(sys) {
     var stationHost = null, habitable = null;
     for (var j = 0; j < sys.bodies.length; j++) {
@@ -2137,7 +2185,8 @@
        * to them unchanged. */
       if (e.key === 'Tab' && !G.hyper && !G.market && !G.analyser && modeId() === 'ship') {
         e.preventDefault();
-        var st = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey'];
+        /* FLEET last (2026-12-12): every ship you own, read-only. */
+        var st = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet'];
         var si = st.indexOf(G.shipTab);
         G.shipTab = st[(si < 0 ? 0 : si + 1) % st.length];
         return;
@@ -7688,6 +7737,17 @@
     /* The people on the deck you are on move first, so a door one of them
      * is waiting at is held open this same frame (npc.js). */
     var npcHold = updateNpcs(dtReal);
+    /* The airlock runs whether anybody is in it or not (airlock.js) - and
+     * it runs BEFORE the walker (2026-12-12). It used to run after, so
+     * rideLift and hangarWalk stood your feet on last frame's platform
+     * while render.js drew this frame's: the eye trailed the platform by
+     * one frame's travel, 0.18 m at 60 fps on a Crawler's lift and 0.58 m
+     * on a 50 ms frame, and as frame times wandered the platform jumped
+     * up and down under you. Astra's "bit of choppiness on the lift" -
+     * measured headless, frame by frame, on every lift hull. Moved, not
+     * copied: the platform moves, then you stand on it. Real frame time,
+     * as always (update's dt is clamped to 0.1 s; airlock.js RIDE_DT). */
+    tickAirlock(dtReal);
     var heldKeys = null;
     if (G.walk) {
       /* Aboard your own ship a pad will do as well as a berth. */
@@ -7737,8 +7797,7 @@
     /* Off her decks by any road but her hatch — sold out from under you,
      * ordered off, the walk ended — and you are not aboard her any more. */
     if (G.aboard && !G.walk) { G.aboard = null; npcScene = null; }
-    /* The airlock runs whether anybody is in it or not (airlock.js). */
-    tickAirlock(dtReal);
+    /* (The airlock's step is above the walker now: 2026-12-12.) */
     updateTalk();
     /* In the seat, the bridge door slides shut behind you. */
     if (!G.walk && G.viewMode === 'cockpit' && global.ShipDeck && global.Render && global.Render.shipInterior) {
@@ -13892,7 +13951,9 @@
     if (rp.mode === 'lift') {
       if (inX && q.z <= rp.hinge && q.z >= rp.foot) {
         w.dy = Math.max(0, (fy - rp.drop * t) - H.gy);
-        if (t <= 0.001) { boardFromHangar(q, fy); return; }
+        /* Aboard where the platform is (2026-12-12, as rideLift hands you
+         * down): not snapped up the last few centimetres of its travel. */
+        if (t <= 0.001) { boardFromHangar(q, fy - rp.drop * t); return; }
         /* STAND ON IT AND IT TAKES YOU UP (2026-12-11). The hangar has no
          * post at the platform's foot (that is the outside plan's, on open
          * ground), so with the lift down there was nothing here to call it
@@ -14327,8 +14388,19 @@
     var w = G.walk, p = lockPlan(), rp = p && p.ramp;
     if (!w || !rp || rp.mode !== 'lift') return;
     var t = (walkHull().airlock && walkHull().airlock.ramp) || 0, fy = lockFloorY();
-    var on = w.x >= rp.x0 && w.x <= rp.x1 && w.z <= rp.hinge && w.z >= rp.foot;
-    if (!on) return;
+    /* On her main deck, where the platform is (2026-12-12): under the
+     * well on a deck below, a Crawler's junction passage, was "on" it too,
+     * and dropped your eye by the platform's travel. And off it, aboard,
+     * your feet are on the deck: walking off a platform left part-way down
+     * kept its drop, and a drop of more than 0.3 m draws her from outside
+     * (drawShipWalkView) - her bay's airlock laid over the room you were
+     * standing in, Astra's sawtooth in the Crawler's airlock. */
+    var onMain = w.outside || !w.plan.deck || w.plan.deck === 'main';
+    var on = onMain && w.x >= rp.x0 && w.x <= rp.x1 && w.z <= rp.hinge && w.z >= rp.foot;
+    if (!on) {
+      if (!w.outside && (w.dy || 0) < 0) w.dy = 0;
+      return;
+    }
     if (!w.outside) {
       w.dy = -rp.drop * t;
       /* Raised off the bottom, the hold that kept you from going straight
@@ -14336,13 +14408,17 @@
       if (t < 0.99) w.evaHold = false;
       if (t >= 0.999) {
         if (lockCtx().vacuum) { if (!w.evaHold) startEva(walkHull()); return; }
-        if (berthHangar() && stepIntoHangar(fy - rp.drop)) return;
+        /* Handed over where the platform IS, not where it will stop
+         * (2026-12-12): eased, it spends its last quarter-second inside
+         * the 0.999 gate, and stepping you onto the full drop a Crawler's
+         * 4 cm early dipped the eye for a frame and bobbed it back up. */
+        if (berthHangar() && stepIntoHangar(fy - rp.drop * t)) return;
         var op = Render.outsidePlan(walkHull());
-        if (op) { w.plan = op; w.outside = true; w.dy = 0; }
+        if (op) { w.plan = op; w.outside = true; w.dy = rp.drop * (1 - t); }
       }
     } else {
       w.dy = rp.drop * (1 - t);
-      if (t <= 0.001) { w.plan = mainDeckPlan(); w.outside = false; w.dy = 0; }
+      if (t <= 0.001) { w.plan = mainDeckPlan(); w.outside = false; w.dy = -rp.drop * t; }
     }
   }
   /* The words over the airlock's things, for what they would do now. */
@@ -14611,15 +14687,19 @@
      * is out there beside her. */
     var s = walkHull();
     var sunDir = sunDirAt(s.pos);
-    Render.drawShipModel(ctx, cam, s, sunDir, null);
+    /* Her rooms are queued in place below (queueCockpitRoom), so the copy
+     * of her airlock her ramp's bay carries is left out of her outside:
+     * the two lay exactly over each other and fought - the sawtooth Astra
+     * saw looking up from the Crawler's lift (2026-12-12, render.js
+     * rampParts). */
+    var roomQueued = !!(Render.queueCockpitRoom && Render.cockpitGpu && Render.cockpitGpu());
+    Render.drawShipModel(ctx, cam, s, sunDir, null, { roomInPlace: roomQueued });
     if (s !== G.ship && !G.ship.docked) Render.drawShipModel(ctx, cam, G.ship, sunDir, null);
     /* In her hangar the floor is the hangar's, not a world's. */
     var gp = berthHangar() ? null : (Render.groundPatch ? Render.groundPatch(s) : null);
     if (gp && glLive()) global.GLWorld.queueMesh(cam, s, gp, Render.hullLength(s), sunDir, 0, null);
     if (berthHangar()) queueHangarFromShip(cam);
-    if (Render.queueCockpitRoom && Render.cockpitGpu && Render.cockpitGpu()) {
-      Render.queueCockpitRoom(cam, cockpitShip(), { noPortals: true });
-    }
+    if (roomQueued) Render.queueCockpitRoom(cam, cockpitShip(), { noPortals: true });
     queueSelf(cam);
     var p = G.walk.plan;
     drawWalkLabels(ctx, cam, p, global.Walk.roomAt(p, G.walk.x, G.walk.z), w, h,
@@ -25526,8 +25606,13 @@
      * so they apply whichever seed boots and whether or not a save exists. */
     applyPrefs();
 
-    var seed = decodeURIComponent((location.hash || '').replace(/^#/, '')) || 'kawartha';
+    /* ?start=showcase (start.js SHOWCASE): its own seed, and no save read
+     * or written — see there. */
+    var showcase = /[?&]start=showcase\b/.test(location.search || '') && global.Start && global.Start.SHOWCASE;
+    var seed = showcase ? showcase.seed
+             : decodeURIComponent((location.hash || '').replace(/^#/, '')) || 'kawartha';
     newGame(seed);
+    if (showcase) showcaseStart();
 
     /* If this seed has a career saved, pick it up where it left off. The
      * universe regenerated identically from the seed a moment ago; the save
@@ -25535,7 +25620,7 @@
      * the main menu, New career — no longer a letter key. */
     var restored = null;
     if (global.Save) {
-      var saved = global.Save.load(seed);
+      var saved = showcase ? null : global.Save.load(seed);
       if (saved) {
         try {
           global.Save.restore(G, saved, { enterSystem: enterSystem });

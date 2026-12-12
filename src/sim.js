@@ -6495,6 +6495,53 @@
     return { loc: pl[pl.length - 1], phase: ph.tail > 0 ? 'wait' : 'drive' };
   }
 
+  /* ALONG THE SHAFT ON THE CAR (2026-12-12). Astra, in a Tallyman at
+   * Threshold Dock on the lift up out of the hangar: the ship "phases
+   * through the elevator shaft wall", and "the elevator pads are rotated
+   * ninety degrees from where they should be".
+   *
+   * The pads were where the art put them; the hull was what had turned.
+   * Over the whole transfer leg her nose was a straight blend from the
+   * heavy bay's facing to her own bay's, which says nothing about the
+   * shaft she rides on the way: measured across Mirven's stations, her
+   * level heading made 0 degrees with the run on the skimmer's hoist, 90
+   * at mid-ride in the cylinder's arm B, and anything between elsewhere.
+   * A hull laid across a 45-degree bore puts its length into the bore's
+   * side walls, and in the bores sized for her length (levelPad, WHY IT
+   * FITS) that is the wall she went through.
+   *
+   * So while she is on the car - boarding, riding, alighting - her nose
+   * lies along the shaft's level run, the end of it nearer the heading she
+   * had, so the turn is the short way and is fixed for the whole ride. She
+   * turns onto that heading over the drive to the car's door and back off
+   * it over the drive away, each eased, so nothing snaps. Pure in `t`, like
+   * ridePoint, so a departure runs it backwards. */
+  function rideWeight(ph, t) {
+    var a = ph.d1a + ph.wait;
+    if (t <= a) return 0;
+    if (t < a + ph.d1b) return ease((t - a) / ph.d1b);
+    var b = ph.d1 + RIDE_SETTLE + ph.run + RIDE_SETTLE;
+    if (t <= b) return 1;
+    var off = ph.d2a > 0 ? ph.d2a : ph.d2b;
+    if (!(off > 0)) return 0;
+    return 1 - ease((t - b) / off);
+  }
+  function rideAlong(fwd, basis, run, ph, t, legDur, fE, fD) {
+    var w = rideWeight(ph, t);
+    if (!(w > 0)) return fwd;
+    var hx = run[0], hy = run[1];
+    var along = V.norm(V.addScaled(V.scale(basis.east, hx), basis.north, hy));
+    /* Which end: the blend she would have had in the middle of the ride. */
+    var tMid = ph.d1 + RIDE_SETTLE + ph.run / 2;
+    var uMid = ease(legDur > 0 ? tMid / legDur : 1);
+    var mid = V.add(V.scale(fE, 1 - uMid), V.scale(fD, uMid));
+    if (V.dot(mid, along) < 0) along = V.scale(along, -1);
+    var out = V.add(V.scale(fwd, 1 - w), V.scale(along, w));
+    /* Half a turn through zero: take a quarter-turn's side on the way. */
+    if (V.len(out) < 1e-6) out = V.add(out, V.scale(V.cross(basis.up, fwd), 0.1));
+    return V.norm(out);
+  }
+
   /* The leg table for this berth, with its timings fitted to the berth's
    * own path. */
   function legsFor(port, berth) {
@@ -6762,6 +6809,11 @@
     if (k >= 1 && k - 1 < p10.through.length) p10.through[k - 1] = seat(A);
     if (k < p10.through.length) p10.through[k] = seat(B);
     p10.rideMover = best.node;
+    /* THE SHAFT'S LONG AXIS, ON THE LEVEL (2026-12-12), for arrivalPose to
+     * lay the hull along while she is on the car (see rideAlong). Null for
+     * a car that runs plumb: a vertical shaft has no long axis to lie on. */
+    var rl0 = Math.sqrt(ax2[0] * ax2[0] + ax2[1] * ax2[1]);
+    p10.rideRun = rl0 > 1e-6 ? [ax2[0] / rl0, ax2[1] / rl0] : null;
     /* WHERE THE CAR STOPS AT EACH END, along its own axis (2026-11-09), so
      * the car can be SENT there ahead of the hull rather than following
      * her (Render.moverPose used to snap the car under whoever was nearest
@@ -7360,6 +7412,11 @@
         var mixed = V.add(V.scale(fE, 1 - k2), V.scale(fwd, k2));
         if (V.len(mixed) < 1e-6) mixed = V.add(V.scale(fE, 1 - k2), V.scale(basis.up, 0.2));
         fwd = V.norm(mixed);
+        /* ...EXCEPT ON THE CAR (2026-12-12): along the shaft. See rideAlong. */
+        if (phs && path.rideRun && leg === ROUTED_TRANSFER_LEG) {
+          fwd = rideAlong(fwd, basis, path.rideRun, phs, Math.max(0, el - acc), L.dur, fE,
+                          berthFacing(basis, Gen.berthOffset(port, berth || 0)));
+        }
       }
     } else if (Math.abs(dx) + Math.abs(dy) > 1e-6) {
       fwd = V.norm(V.addScaled(V.scale(basis.east, dx), basis.north, dy));
@@ -8358,6 +8415,30 @@
     return ship;
   }
 
+  /* A circular orbit over the POLES, pole measured against the body's own
+   * spin axis (spinPole) rather than the world z that circularOrbit's
+   * inclination is taken from — a world tilted 25° has its poles 25° off
+   * that axis, and a "polar" orbit built from z would sweep a band and miss
+   * both caps. Added for the showcase start (2026-12-12): it opens already
+   * on the survey orbit polarPlan would have flown you onto. `phase` is
+   * where round the equator the orbit's plane lies. */
+  function polarOrbit(body, sys, t, altitude, phase) {
+    var pole = spinPole(body);
+    var e1 = anyPerpendicular(pole);
+    var e2 = V.cross(pole, e1);
+    var c = Math.cos(phase || 0), s = Math.sin(phase || 0);
+    var out = V.add(V.scale(e1, c), V.scale(e2, s));           // on the equator
+    var r = body.radius + altitude, speed = Math.sqrt(body.mu / r);
+    var bs = bodyState(body, sys, t);
+    var ship = makeShip(V.add(bs.pos, V.scale(out, r)), V.add(bs.vel, V.scale(pole, speed)));
+    /* Nose along the RELATIVE velocity and level, as circularOrbit does,
+     * for the same reasons it gives there. */
+    ship.fwd = V.clone(pole);
+    ship.right = V.norm(V.cross(ship.fwd, out));
+    ship.up = V.cross(ship.right, ship.fwd);
+    return ship;
+  }
+
   /* ---- manoeuvre nodes ---------------------------------------------------
    * A node is a planned burn: a delta-v vector, expressed in the orbital
    * frame, at a specific moment in the future. Everything else here is
@@ -9188,7 +9269,7 @@
     arrivalPath: arrivalPath, arrivalTotal: arrivalTotal,
     /* The transfer leg's phases, the hull along them and the car they send
      * for (2026-11-09) — for the tests that hold the car to its promise. */
-    routePhases: routePhases, ridePoint: ridePoint, moverAt: moverAt, CAR_EARLY: CAR_EARLY,
+    routePhases: routePhases, ridePoint: ridePoint, moverAt: moverAt, CAR_EARLY: CAR_EARLY, rideWeight: rideWeight,
     RIDE_SETTLE: RIDE_SETTLE,
     ARRIVAL_LEGS: ARRIVAL_LEGS,
     ARRIVAL_ENCLOSED_FROM: ARRIVAL_ENCLOSED_FROM,
@@ -9224,7 +9305,7 @@
     nodePlan: nodePlan,
     predictAfterNode: predictAfterNode, splitLaps: splitLaps,
     apsisTimes: apsisTimes, polarPlan: polarPlan,
-    circularOrbit: circularOrbit,
+    circularOrbit: circularOrbit, polarOrbit: polarOrbit, spinPole: spinPole,
     cargoMass: cargoMass,
     shipMass: shipMass,
     exhaustVelocity: exhaustVelocity,

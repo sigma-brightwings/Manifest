@@ -544,7 +544,48 @@
            '  -  F4 to trade or ask to launch, F5 for the yard, then U';
   }
 
+  /* ---- the showcase start (2026-12-12) -----------------------------------
+   * Astra wanted one start that opens on the thing the game does best: a
+   * ship already on a polar survey orbit, scanner running, over a world
+   * worth looking at. A helper ranked every world in kawartha for it
+   * (weather, climate, ore under gravity contacts, how long the survey
+   * takes at 500x); Mirorais VI won — a binary K star, six cyclones, ice
+   * caps and deserts, six gravity contacts, about two real minutes to map
+   * the lot from 1.7 radii. The two moons above it scored higher and were
+   * thrown out: they sit inside a gas giant's field.
+   *
+   * It is a fixed place in a fixed seed, so it is the same opening for
+   * everyone who follows the link, and it is reached by ?start=showcase
+   * rather than as a seed of its own — "showcase" as a seed would be a
+   * different universe. It never touches the seed's save (main.js boot):
+   * a visitor's showcase must not overwrite the career they have on
+   * kawartha, nor a showcase be resumed as if it were one.
+   *
+   * The Naval Cutter because it has the utility slots and the power: the
+   * stock cargo scoop is left off (it takes a utility slot), and a reactor2
+   * carries the kit with all of it switched on (17.9 of 39 MW, measured). */
+  var SHOWCASE = {
+    seed: 'kawartha', star: 's432', body: 'b6',
+    orbitR: 1.7,                      // orbit radius in body radii
+    hull: 'cutter',
+    fit: ['cruise1', 'reactor2', 'shieldsurvey', 'gravIV', 'magnetometer', 'metIII'],
+    credits: 20000
+  };
+
+  /* The showcase fit goes on through outfit() — the one function that dresses
+   * a ship for a start — with HULL_STANDARD set aside for the call, so the
+   * scoop does not take the slot the magnetometer needs. Returns what was
+   * refused, in words, like outfit. */
+  function outfitShowcase(ship, G) {
+    var C = Combat(), std = C.HULL_STANDARD;
+    C.HULL_STANDARD = [];
+    try {
+      return outfit(ship, { hull: SHOWCASE.hull, fit: SHOWCASE.fit, credits: SHOWCASE.credits }, G);
+    } finally { C.HULL_STANDARD = std; }
+  }
+
   var Start = {
+    SHOWCASE: SHOWCASE, outfitShowcase: outfitShowcase,
     DIFFICULTIES: DIFFICULTIES, FOCI: FOCI, PRESETS: PRESETS,
     DIFF_NAME: DIFF_NAME, FOCUS_NAME: FOCUS_NAME,
     plan: plan, kitValue: kitValue, totalFor: totalFor,

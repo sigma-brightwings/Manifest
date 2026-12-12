@@ -1742,15 +1742,20 @@
       if (Math.max(a[1], b[1], c[1]) < mv.mid[1] - span || Math.min(a[1], b[1], c[1]) > mv.mid[1] + span) continue;
       near.push(a, b, c);
     }
-    var samples = [];
+    var samples = [], ceils = [];
     for (var sk = 0; sk < 7; sk++) {
       var ss = r0 + (r1 - r0) * (0.25 + 0.5 * sk / 6);
-      var o = [mv.mid[0] + ax[0] * ss, mv.mid[1] + ax[1] * ss, mid + ax[2] * ss + 1e-5], best = Infinity;
+      var o = [mv.mid[0] + ax[0] * ss, mv.mid[1] + ax[1] * ss, mid + ax[2] * ss + 1e-5], best = Infinity, roof = Infinity;
       for (var ti = 0; ti < near.length; ti += 3) {
         var h = boomHit(o, [0, 0, -1], near[ti], near[ti + 1], near[ti + 2]);
         if (h > 0 && h < best) best = h;
+        /* And the bore's roof over the same point (see THE PAD IS AS LONG
+         * AS THE HOLE below). */
+        var hu = boomHit(o, [0, 0, 1], near[ti], near[ti + 1], near[ti + 2]);
+        if (hu > 0 && hu < roof) roof = hu;
       }
       if (isFinite(best) && best < reach) samples.push(o[2] - best - ax[2] * ss);
+      if (isFinite(roof) && roof < reach) ceils.push(o[2] + roof - ax[2] * ss);
     }
     samples.sort(function (p, q) { return p - q; });
     var floorMid = samples.length ? samples[Math.floor(samples.length / 2)] : mv.min[2];
@@ -1771,15 +1776,35 @@
      * up through the floor. */
     var hlUp = Math.min(hl, (top - tk - floorMid) / tan);
     if (!(hlUp > -hl + 1e-6)) return null;
-    var lowB = floorMid - hl * tan;
+    /* THE PAD IS AS LONG AS THE HOLE (2026-12-12). Astra, of these lifts:
+     * "the elevator pads are rotated ninety degrees from where they should
+     * be". Measured, the deck was the car's own footprint on the level, and
+     * a car tilted 45 degrees is foreshortened along its run by the same
+     * cosine: the spine's hoist decks came out 30 m along the shaft and 46 m
+     * across it, a plank laid crosswise under a hull that lies along the
+     * shaft (rideAlong). The hole the pad fills at the top - where a level
+     * deck crosses the bore - runs from where the bore's roof comes down to
+     * the deck's height (downhill) to where its floor comes up to it
+     * (uphill, hlUp above). So the deck now reaches downhill to just short
+     * of the roof, measured by the same seven casts upward, and never less
+     * than the car's own half-length or more than that plus its width: a
+     * pad longer along the shaft than across, as the shaft is. Its height,
+     * and so every seat and route laid against it, is unchanged. */
+    var hlDn = hl;
+    if (ceils.length) {
+      ceils.sort(function (p, q) { return p - q; });
+      var roofOver = ceils[Math.floor(ceils.length / 2)] - top;   // over the deck at the car's middle
+      if (roofOver > 0) hlDn = Math.max(hl, Math.min(0.9 * roofOver / tan, hl + hw));
+    }
+    var lowB = floorMid - hlDn * tan;
     var upB = floorMid + hlUp * tan;
     var cx = mv.mid[0], cy = mv.mid[1];
     function at(along, across, z) {
       return [cx + ux * along + px * across, cy + uy * along + py * across, z];
     }
     var v = [
-      at(-hl, -hw, top), at(hlUp, -hw, top), at(hlUp, hw, top), at(-hl, hw, top),   // the level deck
-      at(-hl, -hw, lowB), at(hlUp, -hw, upB), at(hlUp, hw, upB), at(-hl, hw, lowB)
+      at(-hlDn, -hw, top), at(hlUp, -hw, top), at(hlUp, hw, top), at(-hlDn, hw, top),   // the level deck
+      at(-hlDn, -hw, lowB), at(hlUp, -hw, upB), at(hlUp, hw, upB), at(-hlDn, hw, lowB)
     ];
     /* The car's own colour for the deck, a shade darker for the wedge, and
      * caution stripes along the edge a hull drives off. */
@@ -1797,7 +1822,7 @@
     /* Hazard stripes: a band at each end of the deck, black and yellow. */
     var N = 8, band = Math.min(hl * 0.12, hw * 0.25), zz = top + tk * 0.08;
     [-1, 1].forEach(function (end) {
-      var a0 = end < 0 ? -hl : hlUp, a1 = a0 - end * band;
+      var a0 = end < 0 ? -hlDn : hlUp, a1 = a0 - end * band;
       for (var k = 0; k < N; k++) {
         var w0 = -hw + 2 * hw * k / N, w1 = -hw + 2 * hw * (k + 1) / N, base = v.length;
         v.push(at(a0, w0, zz), at(a1, w0, zz), at(a1, w1, zz), at(a0, w1, zz));
@@ -1807,7 +1832,7 @@
       }
     });
     return { deck: top, mesh: { v: v, f: f, c: cl },
-             info: { floorMid: floorMid, top: top, low: lowB, hl: hl, hlUp: hlUp, hw: hw, tan: tan,
+             info: { floorMid: floorMid, top: top, low: lowB, hl: hl, hlDn: hlDn, hlUp: hlUp, hw: hw, tan: tan,
                      raised: top - mid, uphill: [ux, uy] } };
   }
   function shadeHex(hex, k) {
@@ -5873,11 +5898,15 @@
       /* With her rooms drawn in place (windows), the airlock box the bay
        * carries is the room's own airlock a second time: left out, or the
        * two fight for the same pixels as the double ramp did. */
-      var parts = win ? [ramp.ramp] : [ramp.bay, ramp.ramp];
+      /* ...and the same holds when the room is drawn in place for another
+       * reason (opts.roomInPlace: from below her deck, drawOutsideView). */
+      var parts = rampParts(ramp, { windows: !!win, roomInPlace: !!(opts && opts.roomInPlace) });
       for (var rpi = 0; rpi < parts.length; rpi++) {
-        if (!parts[rpi] || !parts[rpi].f.length) continue;
-        if (!(gpuWorld() && global.GLWorld.queueMesh(cam, ship, parts[rpi], L, sunDir, 0, null))) {
-          paintMesh(ctx, cam, ship, parts[rpi], L, sunDir, tint);
+        var po = parts[rpi].off, pf = !po ? ship : {
+          pos: V.addScaled(V.addScaled(V.addScaled(ship.pos, ship.right, po[0] * L), ship.up, po[1] * L), ship.fwd, po[2] * L),
+          right: ship.right, up: ship.up, fwd: ship.fwd };
+        if (!(gpuWorld() && global.GLWorld.queueMesh(cam, pf, parts[rpi].mesh, L, sunDir, 0, null))) {
+          paintMesh(ctx, cam, pf, parts[rpi].mesh, L, sunDir, tint);
         }
       }
     }
@@ -6981,6 +7010,46 @@
     return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   }
 
+  /* THE TANKS ARE PLATE, NOT PIPE (2026-12-12). Astra, at Threshold Dock
+   * (Claude outputs/station-lift-rotated.png): the cylinders hanging off
+   * the front "have their lights but no surface detail; they read as flat
+   * untextured tubes". A tank farm was ten-sided tubes in one flat colour,
+   * and at the distance a dock is seen from a smooth tube has nothing on
+   * it for the light to catch.
+   *
+   * So each tank is dressed the way the station's own plating is: two
+   * reinforcing bands round it, darker end caps standing a little proud of
+   * its ends, four weld seams down its length, and an inspection hatch with
+   * a handle bar on one flank. Every piece stands proud of the shell or is
+   * a ring crossing it - no face lies in the tank's own surface to z-fight
+   * - and all of it is built once with the outwork and cached with it.
+   *
+   * Where the hatch sits and which band spacing a tank gets come from its
+   * OWN substream (`dr`, forked by the caller from the port's outwork
+   * stream). Forking draws nothing from the parent, so every outwork round
+   * every station stands exactly where it stood before (doctrine 2). */
+  function tankDetail(m, x, col, dr) {
+    var R0 = 0.034, H = 0.065;
+    var dark = shadeHex(col, 0.62), seam = shadeHex(col, 0.78);
+    /* End caps: a short drum a hair wider than the tank at each end. */
+    merge(m, tube(10, R0 * 1.06, R0 * 1.06, 0.004, true), x, 0, -H + 0.002, 1, dark);
+    merge(m, tube(10, R0 * 1.06, R0 * 1.06, 0.004, true), x, 0, H - 0.002, 1, dark);
+    /* Two bands, a third of the way in from each end (a little either way). */
+    var bandAt = H * (0.30 + dr.range(0, 0.14));
+    merge(m, rimRing(10, R0 * 1.02, R0 * 0.07, 0.0028), x, 0, -bandAt, 1, OUT_TRUSS);
+    merge(m, rimRing(10, R0 * 1.02, R0 * 0.07, 0.0028), x, 0, bandAt, 1, OUT_TRUSS);
+    /* Weld seams, fore, aft and both flanks. */
+    var sr = R0 * 1.01;
+    merge(m, box(0.0011, 0.0011, H * 0.86), x + sr, 0, 0, 1, seam);
+    merge(m, box(0.0011, 0.0011, H * 0.86), x - sr, 0, 0, 1, seam);
+    merge(m, box(0.0011, 0.0011, H * 0.86), x, sr, 0, 1, seam);
+    merge(m, box(0.0011, 0.0011, H * 0.86), x, -sr, 0, 1, seam);
+    /* The hatch, on whichever flank its substream picks, between the bands. */
+    var side = dr.chance(0.5) ? 1 : -1, hz = dr.range(-bandAt * 0.5, bandAt * 0.5);
+    merge(m, box(0.0095, 0.0016, 0.0125), x, side * R0 * 0.985, hz, 1, dark);
+    merge(m, box(0.0060, 0.0012, 0.0010), x, side * R0 * 1.04, hz + 0.0085, 1, OUT_PLATE);
+  }
+
   /* One outwork, built in its own frame: +z points away from the hub. */
   function outworkPart(kind, rng) {
     var m = emptyMesh(); m.c = [];
@@ -6991,8 +7060,9 @@
       var x0 = -(n - 1) * gap / 2;
       merge(m, box((n - 1) * gap / 2 + 0.05, 0.012, 0.012), 0, 0, -0.07, 1, OUT_TRUSS);
       for (i = 0; i < n; i++) {
-        merge(m, tube(10, 0.034, 0.034, 0.065, true), x0 + i * gap, 0, 0, 1,
-              rng.chance(0.3) ? '#9aa6b4' : '#c8bfae');
+        var tankCol = rng.chance(0.3) ? '#9aa6b4' : '#c8bfae';
+        merge(m, tube(10, 0.034, 0.034, 0.065, true), x0 + i * gap, 0, 0, 1, tankCol);
+        tankDetail(m, x0 + i * gap, tankCol, rng.fork('tank-detail|' + n + '|' + i));
       }
       lamp(x0 - 0.05, 0, 0.07); lamp(-x0 + 0.05, 0, 0.07);
     } else if (kind === 'stack') {
@@ -8011,6 +8081,209 @@
     return !!(role && PORT_CACHE[role] && PORT_DOORS[role] !== undefined);
   }
 
+  /* ---- SHUT DOORS SEAL (2026-12-12) -------------------------------------
+   *
+   * Astra, at Threshold Dock's lift bay (Claude outputs/station-lift-
+   * rotated.png): the tall doors either side "do not seal against their
+   * frame; there are open gaps at the door edges where you can see
+   * straight out to space", so the bay would be open to vacuum shut.
+   *
+   * Measured by casting along each berth's normal through its opening with
+   * every leaf shut: the hole portDoors cuts is twice a leaf's `travel`
+   * wide and as tall as the leaves' furthest vertex, but a leaf's solid
+   * plate stops short of both - the art's lap doors travel further than
+   * they are wide (see THE ART'S OWN TRAVEL WINS), and its trim stands
+   * proud of its plate top and bottom. On spine-m's heavy bay that left a
+   * slot an eighth of the opening wide down both jambs; on the cradle's
+   * small bays, slots along the head and the sill.
+   *
+   * So each sliding leaf is measured by the same casts - how far its plate
+   * actually reaches, out along its slide and up and down across it - and
+   * where it stops short of the cut it is given a stile: a slab from a
+   * little inside the plate to a little past the cut's edge, drawn and
+   * collided as part of the leaf, so it slides away with it into the wall.
+   * Each stile is inset off the leaf's faces by its own fraction of the
+   * leaf's thickness (SEAL_INSET, one step deeper per stile), so where it
+   * overlaps the leaf or another stile no two faces share a plane to
+   * z-fight, and it is the leaf's own paint a shade darker, a seal strip
+   * rather than a patch. Shut, leaf and stiles reach the frame and each
+   * other on every side; the cut itself, and so every clearance measured
+   * through it, is unchanged. */
+  var SEAL_OVER = 0.04;        // of the opening's half-extent: past the cut's edge, into the jamb
+  var SEAL_LAP = 0.06;         // of the opening's half-extent: back over the leaf's plate
+  var SEAL_INSET = 0.12;       // of the leaf's thickness, off each face, per stile
+  var SEAL_PROBES = 24;        // casts across a leaf to find where its plate ends
+  function sealLeaves(shell, out, apertures) {
+    if (!apertures || !apertures.length) return 0;
+    var made = 0;
+    /* AN OPENING ITS LEAVES ALREADY CLOSE IS LEFT ALONE. The Syndicate
+     * yards' garages are telescoping pairs, each leaf riding out over the
+     * next, and a stile on one of those stood in the hull's way while they
+     * opened (berths.test, "lined up, doors opening"). So an opening is
+     * sealed only where a grid of casts through it with its own leaves
+     * shut finds daylight - cheap, the leaves are a few hundred faces. */
+    var mineOf = function (ap) {
+      return out.filter(function (l) {
+        return !l.field && !l.car && !l.hatch && !l.inner && l.berthMid &&
+               l.berthMid[0] === ap.mid[0] && l.berthMid[1] === ap.mid[1] && l.berthMid[2] === ap.mid[2];
+      });
+    };
+    var leaky = function (ap) {
+      var n = ap.normal, nl = Math.sqrt(dot3(n, n)) || 1, tris = [];
+      n = [n[0] / nl, n[1] / nl, n[2] / nl];
+      mineOf(ap).forEach(function (l) {
+        l.mesh.f.forEach(function (fc) {
+          for (var j = 1; j + 1 < fc.length; j++) tris.push(l.mesh.v[fc[0]], l.mesh.v[fc[j]], l.mesh.v[fc[j + 1]]);
+        });
+      });
+      var G = 11;
+      for (var gi = 0; gi < G; gi++) for (var gj = 0; gj < G; gj++) {
+        var u = -0.97 + 1.94 * gi / (G - 1), v = -0.97 + 1.94 * gj / (G - 1), org = [0, 0, 0];
+        for (var k = 0; k < 3; k++) {
+          org[k] = ap.mid[k] + n[k] * (ap.along - 0.05) + ap.basis[0][k] * u * ap.hb[0] + ap.basis[1][k] * v * ap.hb[1];
+        }
+        var hit = false;
+        for (var q = 0; q < tris.length && !hit; q += 3) {
+          var hh = boomHit(org, n, tris[q], tris[q + 1], tris[q + 2]);
+          if (hh > 0 && hh < 0.1) hit = true;
+        }
+        if (!hit) return true;
+      }
+      return false;
+    };
+    var needs = apertures.map(leaky);
+    for (var li = 0; li < out.length; li++) {
+      var lf = out[li];
+      if (lf.field || lf.car || lf.hatch || lf.inner || !lf.berthMid || !(lf.travel > 0)) continue;
+      var ap = null;
+      for (var ai = 0; ai < apertures.length && !ap; ai++) {
+        var a0 = apertures[ai];
+        if (a0.mid[0] === lf.berthMid[0] && a0.mid[1] === lf.berthMid[1] && a0.mid[2] === lf.berthMid[2]) { ap = a0; if (!needs[ai]) ap = null; break; }
+      }
+      if (!ap) continue;
+      var n = ap.normal, nl = Math.sqrt(dot3(n, n)) || 1;
+      n = [n[0] / nl, n[1] / nl, n[2] / nl];
+      /* Which axis of the opening the leaf slides on, and which way: `s`
+       * runs out along its slide (positive away from the middle), `t`
+       * across it, `u` along the normal. */
+      var sx = Math.abs(dot3(lf.axis, ap.basis[0])) > 0.9 ? 0 : Math.abs(dot3(lf.axis, ap.basis[1])) > 0.9 ? 1 : -1;
+      if (sx < 0) continue;
+      var e = ap.basis[sx], o = ap.basis[1 - sx], sg = dot3(lf.axis, e) > 0 ? 1 : -1;
+      var at = function (s, t, u) {
+        return [ap.mid[0] + e[0] * s * sg + o[0] * t + n[0] * u,
+                ap.mid[1] + e[1] * s * sg + o[1] * t + n[1] * u,
+                ap.mid[2] + e[2] * s * sg + o[2] * t + n[2] * u];
+      };
+      var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], seen = {};
+      var tris = [];
+      for (var fi = 0; fi < lf.mesh.f.length; fi++) {
+        var fc = lf.mesh.f[fi];
+        for (var j2 = 1; j2 + 1 < fc.length; j2++) tris.push(lf.mesh.v[fc[0]], lf.mesh.v[fc[j2]], lf.mesh.v[fc[j2 + 1]]);
+        for (var k = 0; k < fc.length; k++) {
+          if (seen[fc[k]]) continue;
+          seen[fc[k]] = 1;
+          var p = lf.mesh.v[fc[k]], d = [p[0] - ap.mid[0], p[1] - ap.mid[1], p[2] - ap.mid[2]];
+          var q = [dot3(d, e) * sg, dot3(d, o), dot3(d, n)];
+          for (var j = 0; j < 3; j++) { if (q[j] < lo[j]) lo[j] = q[j]; if (q[j] > hi[j]) hi[j] = q[j]; }
+        }
+      }
+      if (!(hi[0] > lo[0]) || !(hi[1] > lo[1]) || !(hi[2] > lo[2])) continue;
+      var th = hi[2] - lo[2];
+      /* Does a cast along the normal at (s, t) meet the leaf? */
+      var meets = function (s, t) {
+        var org = at(s, t, lo[2] - th), reach = th * 3;
+        for (var q2 = 0; q2 < tris.length; q2 += 3) {
+          var hh = boomHit(org, n, tris[q2], tris[q2 + 1], tris[q2 + 2]);
+          if (hh > 0 && hh < reach) return true;
+        }
+        return false;
+      };
+      /* How far the plate reaches from (s, t) stepping along one axis: the
+       * last probe that still meets it before the first that does not. */
+      var reachOf = function (s, t, ds, dt, steps) {
+        var last = null;
+        for (var st = 0; st <= steps; st++) {
+          if (meets(s + ds * st, t + dt * st)) last = st;
+          else if (last !== null) break;
+        }
+        return last;
+      };
+      var hbS = ap.hb[sx], hbO = ap.hb[1 - sx];
+      var sMid = (lo[0] + hi[0]) / 2, tMid = (lo[1] + hi[1]) / 2;
+      /* Only a leaf that is IN its opening. refinery-s's hold gate is a
+       * field turned into doors (fieldToDoors) half a radius along the wall
+       * from the berth it is given to; a stile run from there to that
+       * berth's jamb would be a slab across the station. */
+      if (Math.abs(sMid) > hbS * 1.2 || Math.abs(tMid) > hbO * 1.2) continue;
+      /* And not a telescoping leaf: one with a partner sliding the same way
+       * that already reaches well past the jamb into the wall. It rides out
+       * over that partner, and a stile on it stood in the hull's way while
+       * the pair opened (the Syndicate yards). A lone leaf that reaches as
+       * far is only big trim (the Syndicate skimmer's blast doors) and is
+       * sealed like any other. */
+      var stacked = mineOf(ap).some(function (l2) { return l2 !== lf && l2.travel > 0 && dot3(l2.axis, lf.axis) > 0.9; });
+      if (stacked && hi[0] > hbS * 1.6) continue;
+      var dS = (hi[0] - sMid) / SEAL_PROBES, dT = (hi[1] - tMid) / SEAL_PROBES;
+      var rS = reachOf(sMid, tMid, dS, 0, SEAL_PROBES);
+      if (rS === null) continue;                    // a leaf with no plate through its middle
+      var plateS = sMid + dS * rS;
+      var rTu = reachOf(sMid, tMid, 0, dT, SEAL_PROBES), rTd = reachOf(sMid, tMid, 0, -dT, SEAL_PROBES);
+      var plateT1 = rTu === null ? tMid : tMid + dT * rTu, plateT0 = rTd === null ? tMid : tMid - dT * rTd;
+      var over = 1 + SEAL_OVER, stiles = [];
+      var outS = Math.max(plateS, hbS * over);
+      /* OPEN, CLEAR OF THE DOORWAY. A stile slides with its leaf by the
+       * leaf's travel, and a leaf that travels less than its width (the
+       * Syndicate yards' garages) would carry a stile begun inside the
+       * plate into the open doorway - berths.test's "an open one is a
+       * hole" and "a way out with the doors open" both caught it. So no
+       * stile starts nearer the middle than the jamb less that travel. */
+      var sMin = hbS - lf.travel;
+      /* Out along the slide, to the jamb. */
+      var sOut0 = Math.max(plateS - hbS * SEAL_LAP, sMin);
+      if (plateS < hbS * (1 - 1e-3) && sOut0 < outS) {
+        stiles.push([sOut0, outS, Math.min(plateT0, -hbO * over), Math.max(plateT1, hbO * over)]);
+      }
+      /* Along the head and the sill, the plate's width and the stile's. */
+      var s0 = Math.max(Math.min(lo[0], sMid - dS * SEAL_PROBES), sMin);
+      if (s0 < outS && plateT1 < hbO * (1 - 1e-3)) stiles.push([s0, outS, plateT1 - hbO * SEAL_LAP, hbO * over]);
+      if (s0 < outS && plateT0 > -hbO * (1 - 1e-3)) stiles.push([s0, outS, -hbO * over, plateT0 + hbO * SEAL_LAP]);
+      if (!stiles.length) continue;
+      /* The leaf's own colour, the commonest one it carries, darkened. */
+      var count = {}, col = null, bestN = 0;
+      (lf.mesh.c || []).forEach(function (cc) {
+        if (!cc || cc.charAt(0) === '!' || cc.charAt(0) === '~') return;
+        count[cc] = (count[cc] || 0) + 1;
+        if (count[cc] > bestN) { bestN = count[cc]; col = cc; }
+      });
+      col = shadeHex(col || '#6f7478', 0.8);
+      /* Its own vertices: a leaf's array is the whole shell's, and the
+       * stiles have to be added to the leaf without adding to the shell. */
+      var nv = [], map = {};
+      var nf = lf.mesh.f.map(function (face) {
+        return face.map(function (k2) {
+          if (map[k2] === undefined) { map[k2] = nv.length; nv.push(lf.mesh.v[k2]); }
+          return map[k2];
+        });
+      });
+      var nc = (lf.mesh.c || []).slice();
+      stiles.forEach(function (S, si) {
+        var ins = th * SEAL_INSET * (si + 1), u0 = lo[2] + ins, u1 = hi[2] - ins;
+        if (!(u1 > u0)) { u0 = lo[2] + th * 0.45; u1 = hi[2] - th * 0.45; }
+        var b = nv.length;
+        nv.push(at(S[0], S[2], u0), at(S[1], S[2], u0), at(S[1], S[3], u0), at(S[0], S[3], u0),
+                at(S[0], S[2], u1), at(S[1], S[2], u1), at(S[1], S[3], u1), at(S[0], S[3], u1));
+        [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(function (qd) {
+          nf.push([b + qd[0], b + qd[1], b + qd[2]], [b + qd[0], b + qd[2], b + qd[3]]);
+          nc.push(col, col);
+        });
+      });
+      lf.mesh = { v: nv, f: nf, c: nc };
+      lf.sealed = stiles.length;
+      made++;
+    }
+    return made;
+  }
+
   function portDoors(role) {
     if (PORT_DOORS[role] !== undefined) return PORT_DOORS[role];
     PORT_DOORS[role] = null;
@@ -8420,6 +8693,7 @@
     }
 
     letterTheBays(shell, out, apertures, berths);
+    sealLeaves(shell, out, apertures);
     innerGateLeaves(raw, out, berths);
 
     PORT_DOORS[role] = {
@@ -19044,7 +19318,7 @@
       }
       /* The bay: walls from her lowest cut skin to the deck, and the
        * airlock's box over it. In the plan's metres, then to the model. */
-      var pal = p.palette || {}, bay = { v: [], f: [], c: [] };
+      var pal = rampPalette(p), bay = { v: [], f: [], c: [] };
       var lowM = low * Lm - at[1] - 0.05;
       function q4(A, B, C, D, col) {
         var n = bay.v.length;
@@ -19057,6 +19331,9 @@
       q4([rp.x0, lowM, rp.hinge], [rp.x1, lowM, rp.hinge], [rp.x1, fy, rp.hinge], [rp.x0, fy, rp.hinge], wc);
       q4([rp.x0, lowM, rp.foot], [rp.x0, lowM, rp.hinge], [rp.x0, fy, rp.hinge], [rp.x0, fy, rp.foot], wc);
       q4([rp.x1, lowM, rp.foot], [rp.x1, lowM, rp.hinge], [rp.x1, fy, rp.hinge], [rp.x1, fy, rp.foot], wc);
+      /* The well's walls alone, for when the airlock over them is the
+       * room itself, drawn in place (rampParts). */
+      var well = { v: bay.v, f: bay.f.slice(), c: bay.c.slice() };
       if (lockR) {
         var r = lockR;
         q4([r.x0, top, r.z0], [r.x1, top, r.z0], [r.x1, top, r.z1], [r.x0, top, r.z1], pal.ceil || '#1f242b');
@@ -19091,13 +19368,28 @@
         z0: at[2] + Math.min(lockR.z0, lzf) - 0.03, z1: at[2] + Math.max(lockR.z1, lzh) + 0.03,
         y0: at[1] + fy - 0.03, y1: at[1] + top + 0.03
       } : null;
-      c = per[key] = { hull: hull, bay: bay, ramps: {}, lowM: lowM, skin: skinCol, lockBox: lockBox };
+      c = per[key] = { hull: hull, bay: bay, well: well, ramps: {}, plats: {}, lowM: lowM, skin: skinCol, lockBox: lockBox };
     }
-    /* The ramp at a twentieth of its travel at a time. */
-    var t = Math.round(Math.max(0, Math.min(1, ship.airlock.ramp || 0)) * 20) / 20;
-    var rm = c.ramps[t];
+    /* The ramp at a twentieth of its travel at a time. A lift's platform
+     * is its own part, offset to exactly where it is (roomRamp says why),
+     * and the belly doors under it are their own business: */
+    var tRaw = Math.max(0, Math.min(1, ship.airlock.ramp || 0));
+    var t = Math.round(tRaw * 20) / 20, lift = rp.mode === 'lift';
+    /* A ramp's doors slide back in the first 0.15 of its travel, before
+     * it shows. A lift's platform has fallen 0.15 x 46 m = 6.9 m on a
+     * Crawler by then, and on a hull whose skin is near her deck it went
+     * down through doors still closing across the well. So a lift's doors
+     * are open before the platform's underside can reach them - half the
+     * way there, at the latest - and drawn rounded open, never shut. */
+    var doorOpen = Math.min(1, t / 0.15);
+    if (lift) {
+      var reach = (fy - 0.12 - (c.lowM + 0.04)) / Math.max(1e-6, rp.drop);
+      doorOpen = Math.ceil(Math.min(1, tRaw / Math.max(0.002, Math.min(0.15, reach * 0.5))) * 20) / 20;
+    }
+    var rmKey = lift ? 'doors' + doorOpen : t;
+    var rm = c.ramps[rmKey];
     if (!rm) {
-      var m = SD.rampMesh(p.palette || {}, rp, fy, t);
+      var m = lift ? { v: [], f: [], c: [] } : SD.rampMesh(rampPalette(p), rp, fy, t);
       var mv = m.v.slice(), mf = m.f.slice(), mc = m.c.slice();
       /* HER BELLY DOORS (2026-10-29). The ramp stows at deck height, above
        * her skin, so shut it left an open dark well under her — Astra, on
@@ -19105,7 +19397,7 @@
        * close the well flush with the skin, framed in hazard stripe so the
        * way in reads from outside; they slide back into the bay sides in
        * the first part of the travel, before the ramp starts to show. */
-      var yd = c.lowM + 0.04, open = Math.min(1, t / 0.15), halfW = (rp.x1 - rp.x0) / 2;
+      var yd = c.lowM + 0.04, open = doorOpen, halfW = (rp.x1 - rp.x0) / 2;
       var zf = Math.min(rp.foot, rp.hinge), zh = Math.max(rp.foot, rp.hinge);
       var quad = function (A, B, C, D, col) {
         var n = mv.length; mv.push(A, B, C, D);
@@ -19142,9 +19434,37 @@
       band(rp.x0 - b, rp.x1 + b, zh, zh + b, PX);
       band(zf, zh, rp.x0 - b, rp.x0, PZ);
       band(zf, zh, rp.x1, rp.x1 + b, PZ);
-      rm = c.ramps[t] = { v: mv.map(function (v) { return U(v[0], v[1], v[2]); }), f: mf, c: mc };
+      rm = c.ramps[rmKey] = { v: mv.map(function (v) { return U(v[0], v[1], v[2]); }), f: mf, c: mc };
     }
-    return { hull: c.hull, bay: c.bay, ramp: rm, lowM: c.lowM, lockBox: c.lockBox };
+    var plat = null, platOff = null;
+    if (lift) {
+      plat = c.plats[t];
+      if (!plat) {
+        var pm = SD.rampMesh(rampPalette(p), rp, fy, t);
+        plat = c.plats[t] = { v: pm.v.map(function (v) { return U(v[0], v[1], v[2]); }), f: pm.f, c: pm.c };
+      }
+      platOff = [0, -rp.drop * (tRaw - t) / Lm, 0];
+    }
+    return { hull: c.hull, bay: c.bay, well: c.well, ramp: rm, platform: plat, platformOff: platOff, lowM: c.lowM, lockBox: c.lockBox };
+  }
+  /* WHAT OF HER RAMP IS DRAWN WITH HER, as parts ({ mesh, off }, model
+   * units). The bay carries its own copy of the airlock over the well, so
+   * an open ramp seen from outside shows a room at its top - but where the
+   * room itself is drawn in place, that copy lay exactly over it: from
+   * below her deck (main.js drawOutsideView, which queues the room too)
+   * every wall, the floor and the ceiling of her airlock were there twice,
+   * the bay's sunlit and in its own colours, the room's lit from inside,
+   * and they fought (2026-12-12, Astra in the Crawler's airlock: the
+   * sawtooth). `roomInPlace` keeps the well's walls and leaves the copy
+   * out; `windows` (her rooms through her glass) leaves the bay out
+   * altogether, as it always has. */
+  function rampParts(ext, opts) {
+    if (!ext) return [];
+    var out = [];
+    if (!(opts && opts.windows)) out.push({ mesh: opts && opts.roomInPlace ? ext.well : ext.bay });
+    out.push({ mesh: ext.ramp });
+    if (ext.platform) out.push({ mesh: ext.platform, off: ext.platformOff });
+    return out.filter(function (pt) { return pt.mesh && pt.mesh.f && pt.mesh.f.length; });
   }
 
   /* ---- WHERE HER HATCH IS, FROM OUTSIDE (2026-10-29) ---------------------
@@ -19679,6 +19999,36 @@
     return out;
   }
 
+  /* THE RAMP'S COLOURS (2026-12-12, Astra's Crawler airlock playtest).
+   * `plan.palette` is the palette's NAME ('civil', 'navy', ...), and the
+   * ramp was handed that string as its palette: every `pal.x` on it was
+   * undefined, drawn in the renderer's fallback grey, and `pal.trim` was
+   * String.prototype.trim, so the handrails were coloured by a function's
+   * source text. The table the rest of the deck is built from, by name. */
+  function rampPalette(p) {
+    var SD = global.ShipDeck, P = SD && SD.PALETTES;
+    return (P && p && (P[p.palette] || P.civil)) || {};
+  }
+  /* HER RAMP AS THE ROOM DRAWS IT, as parts ({ mesh, off }), at `t`.
+   * A ramp or a stair is built a twentieth of its travel at a time, as
+   * ever. A LIFT is not (2026-12-12): a twentieth of a Crawler's 46 m drop
+   * is 2.3 m, so the platform you could see stood up to 1.15 m above or
+   * below the one you were riding (main.js rideLift puts your feet at
+   * the true -drop * t), and passed through whatever was at the step it
+   * was drawn at. Its rails still come in twentieths - they only grow -
+   * but the platform is offset to exactly where it is. */
+  function roomRamp(d, t) {
+    var SD = global.ShipDeck, p = d && d.plan, rp = p && p.ramp;
+    if (!SD || !SD.rampMesh || !rp) return [];
+    t = Math.max(0, Math.min(1, t || 0));
+    var rt = Math.round(t * 20) / 20;
+    d.rampMeshes = d.rampMeshes || {};
+    if (!d.rampMeshes[rt]) d.rampMeshes[rt] = SD.rampMesh(rampPalette(p), rp, p.decks ? p.decks.main.floorY : p.floorY, rt);
+    var part = { mesh: d.rampMeshes[rt] };
+    if (rp.mode === 'lift') part.off = [0, -rp.drop * (t - rt), 0];
+    return [part];
+  }
+
   /* Queue the room for this frame. `opts.seat` draws the pilot's seat —
    * only while you are out of it; seated, you are where it is, and its
    * back would stand between you and the rear screens. Door leaves are
@@ -19723,13 +20073,7 @@
      * two copies of every rail in the same place - the shimmer Astra saw
      * on the ramp (2026-10-31). */
     if (d.plan.ramp && SD.rampMesh && !opts.noPortals) {
-      var rt = Math.round(Math.max(0, Math.min(1, (base.airlock && base.airlock.ramp) || 0)) * 20) / 20;
-      d.rampMeshes = d.rampMeshes || {};
-      if (!d.rampMeshes[rt]) {
-        var rfy = d.plan.decks ? d.plan.decks.main.floorY : d.plan.floorY;
-        d.rampMeshes[rt] = SD.rampMesh(d.plan.palette || {}, d.plan.ramp, rfy, rt);
-      }
-      parts.push({ mesh: d.rampMeshes[rt] });
+      roomRamp(d, (base.airlock && base.airlock.ramp) || 0).forEach(function (pt) { parts.push(pt); });
     }
     /* A decked hull's lift car and tram, where main.js last put them
      * (`plan.live`), and your small craft parked in a Carrier's hangar. */
@@ -20286,7 +20630,7 @@
     drawPortDressing: drawPortDressing,
     drawStationLights: drawStationLights,
     drawStationOutworks: drawStationOutworks,
-    stationOutworks: stationOutworks, hullReach: hullReach,
+    stationOutworks: stationOutworks, hullReach: hullReach, outworkPart: outworkPart,
     drawPortLamps: drawPortLamps,
     drawPortDoors: drawPortDoors,
     /* How far a leaf slides, in PAD RADII, for anything that needs to
@@ -20435,7 +20779,7 @@
     BOLT_MIN_W: BOLT_MIN_W, BOLT_MAX_W: BOLT_MAX_W, BOLT_SEGS: BOLT_SEGS,
     SHIP_LEN: SHIP_LEN, TRUE_LEN: TRUE_LEN, hullLength: hullLength,
     BRIDGE: BRIDGE, bridgeSpec: bridgeSpec, bridgeFrame: bridgeFrame, bridgeCutMesh: bridgeCutMesh,
-    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
+    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
     OUTSIDE_CROUCH: OUTSIDE_CROUCH,
     drawAttitudeLadder: unblurred(drawAttitudeLadder),
     drawFlightPathMarker: drawFlightPathMarker,

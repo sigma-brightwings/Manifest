@@ -163,7 +163,9 @@ for (i = 0; i < 60; i++) { AL.step(s, p, 0.1, landed); SD.updateDoors(p, { x: 0,
 check('with the ramp down, the inner door stays shut even with somebody at it', door.open === 0 && s.airlock.ramp === 1 && !bothOpen);
 check('and she is not fit to lift', !AL.sealed(s));
 r = AL.request(s, 'raise', landed);
-for (i = 0; i < 50; i++) AL.step(s, p, 0.1, landed);
+/* Its own travel time, not a flat 5 s: eased and slower since 2026-12-12
+ * (airlock.js travelS, Astra's playtest - a Talon's ramp is 5.7 s now). */
+for (i = 0; i * 0.1 < AL.travelS(p) + 0.5; i++) AL.step(s, p, 0.1, landed);
 check('from outside, the ramp comes up on its own', r.ok && s.airlock.ramp === 0 && s.airlock.side === 'out');
 r = AL.request(s, 'lower', landed);
 check('and goes down again', r.ok && s.airlock.want === 1);

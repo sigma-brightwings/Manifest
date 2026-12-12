@@ -3512,6 +3512,9 @@
     /* The tram's platforms and the trunks' ends, marked (2026-12-12): in
      * place, with every deck built where it is. */
     var cues = (p.cues && p.cues.length) ? cueMeshes(room, pal, p) : null;
+    /* Last, with every deck in place: nothing of hers stands in her lift's
+     * well (liftWellClear). */
+    liftWellClear(room, pal, p);
 
     return {
       cues: cues,
@@ -4047,8 +4050,11 @@
          [xc + 0.08, top - 0.01, r.z1 - 0.3], [xc - 0.08, top - 0.01, r.z1 - 0.3], pal.light, pal.ceil);
     /* The controls: a housing on the outboard wall, its screen, and the
      * lamp over it. */
+    /* Its back a few millimetres off the wall (2026-12-12): flush, the
+     * housing's hidden back face was the wall's own plane in another
+     * colour, and its edges shimmered against it. */
     var hz = door.zc, hx = r.x0 + 0.005;
-    box(m, r.x0, fy + 1.05, hz - 0.22, r.x0 + 0.08, fy + 1.55, hz + 0.22, pal.jamb);
+    box(m, r.x0 + 0.003, fy + 1.05, hz - 0.22, r.x0 + 0.08, fy + 1.55, hz + 0.22, pal.jamb);
     quad(m, [hx + 0.08, fy + 1.12, hz - 0.17], [hx + 0.08, fy + 1.12, hz + 0.17],
          [hx + 0.08, fy + 1.48, hz + 0.17], [hx + 0.08, fy + 1.48, hz - 0.17], pal.trim);
     var lampAt = [hx + 0.01, fy + 1.75, hz];
@@ -4071,10 +4077,20 @@
     var a = rp.angle * t, dz = z - rp.hinge, dy = y - fy;
     return [x, fy + dy * Math.cos(a) + dz * Math.sin(a), rp.hinge + dz * Math.cos(a) - dy * Math.sin(a)];
   }
+  /* CLEAR OF ITS WELL (2026-12-12, Astra's playtest of the Crawler's
+   * airlock). The slab was cut to the well's exact size, so its sides and
+   * its hazard-yellow foot lay in the very planes of the well's walls -
+   * the bay's, drawn with her outside (render.js rampExterior) - and as a
+   * lift's platform rode down past them the two fought for every pixel:
+   * the black and yellow sawtooth she saw. It stands RAMP_GAP in from the
+   * well on its sides and its foot now, a real clearance, so it never
+   * shares a plane with a wall. The hinge end has no face of its own. */
+  var RAMP_GAP = 0.015;
   function rampMesh(pal, rp, fy, t) {
     var m = mesh();
     var P = function (x, y, z) { return rampPoint(rp, fy, t, x, y, z); };
-    var x0 = rp.x0, x1 = rp.x1, z1 = rp.hinge, z0 = rp.foot, th = 0.12;
+    var g = RAMP_GAP, dz = rp.hinge >= rp.foot ? g : -g;
+    var x0 = rp.x0 + g, x1 = rp.x1 - g, z1 = rp.hinge, z0 = rp.foot + dz, th = 0.12;
     /* The slab: its walking face, its underside (the seal, seen from
      * outside), and the edges. */
     quad(m, P(x0, fy, z0), P(x1, fy, z0), P(x1, fy, z1), P(x0, fy, z1), pal.passFloor);
@@ -4095,11 +4111,18 @@
      * thickness, so from the ramp itself - looking along a rail - it was
      * seen edge-on and shimmered as a line of broken pixels (Astra: "ensure
      * that ramp structures aren't width 0"). Every one is a box now. */
-    if (t > 0.02) {
-      var rh = 0.9 * Math.min(1, t * 1.5);
+    /* No face of a post in a face of the rail or the slab (2026-12-12):
+     * the posts were the handrail's own width and ran up to its top, and
+     * stood with their feet in the walking face - three planes each shared
+     * by two colours, which shimmer. Now a post is a little slimmer than
+     * the rail, stands a hair off the slab and ends inside the rail. And
+     * no rails until there is a post's worth of them: the rail no taller
+     * than itself hung down through the slab. */
+    var rh = 0.9 * Math.min(1, t * 1.5);
+    if (t > 0.02 && rh > 0.08) {
       [x0 + 0.04, x1 - 0.04].forEach(function (xr) {
         for (var zp = z1 - 0.2; zp > z0 + 0.1; zp -= 1.2) {
-          rampBox(m, P, xr - 0.025, fy, zp - 0.025, xr + 0.025, fy + rh, zp + 0.025, pal.rib);
+          rampBox(m, P, xr - 0.02, fy + 0.002, zp - 0.02, xr + 0.02, fy + rh - 0.025, zp + 0.02, pal.rib);
         }
         rampBox(m, P, xr - 0.025, fy + rh - 0.05, z0 + 0.1, xr + 0.025, fy + rh, z1 - 0.2, pal.trim);
       });
@@ -4929,6 +4952,74 @@
    * Just outside the car (SHAFT_GAP) and, fore and aft, inside the landing
    * bulkheads' thickness, so at a landing the bulkhead is still what you
    * see. Static, built once with the deck, nothing per frame. */
+  /* THE WELL IS THE LIFT'S (2026-12-12). Astra, in the Crawler's airlock
+   * in flight: "large slabs with hazard stripes cut through the airlock's
+   * walls and ceiling at odd angles". Her lift-mode ramp drops its platform
+   * 46 m through her, and every deck under the airlock is built in place
+   * in the same mesh - but navaldeck lays her engineering deck out without
+   * knowing where the well is, and the junction passage's port side ran
+   * 0.29 m into it the whole 30 m of its length: a wall, its ceiling 0.4 m
+   * under the airlock's floor, its floor and a light, all standing in the
+   * column the platform rides down, and seen up and down the well from the
+   * platform and the landing. So once every deck is built, whatever of the
+   * room stands inside the well below the airlock's floor is cut away -
+   * clipped exactly at the well's sides, the way render.js rampExterior
+   * cuts her skin - and where anything was cut the well is lined from the
+   * lowest cut up to the airlock's floor, WELL_LINE outside the well's own
+   * planes (the bay's walls, drawn with her outside, are exactly on them),
+   * so a room it passes shows a shaft and not a hole. Lift hulls only: a
+   * ramp's or a stair's well is open to her belly, not to her decks. */
+  var WELL_LINE = 0.01;
+  function liftWellClear(m, pal, p) {
+    var rp = p.ramp;
+    if (!rp || rp.mode !== 'lift' || !m || !m.f) return 0;
+    var fy = p.decks ? p.decks.main.floorY : p.floorY;
+    var x0 = rp.x0, x1 = rp.x1, z0 = Math.min(rp.foot, rp.hinge), z1 = Math.max(rp.foot, rp.hinge), yTop = fy - 0.001;
+    function split(P, ax, val) {
+      var lo = [], hi = [];
+      for (var s = 0; s < P.length; s++) {
+        var A = P[s], B = P[(s + 1) % P.length], da = A[ax] - val, db = B[ax] - val;
+        if (da <= 0) lo.push(A);
+        if (da >= 0) hi.push(A);
+        if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
+          var tt = da / (da - db), X = [A[0] + (B[0] - A[0]) * tt, A[1] + (B[1] - A[1]) * tt, A[2] + (B[2] - A[2]) * tt];
+          lo.push(X); hi.push(X);
+        }
+      }
+      return { lo: lo.length >= 3 ? lo : null, hi: hi.length >= 3 ? hi : null };
+    }
+    var f2 = [], c2 = [], cut = 0, low = Infinity;
+    function keep(P, col) {
+      var n = m.v.length;
+      P.forEach(function (q) { m.v.push(q); });
+      for (var k = 1; k + 1 < P.length; k++) { f2.push([n, n + k, n + k + 1]); c2.push(col); }
+    }
+    for (var i = 0; i < m.f.length; i++) {
+      var f = m.f[i], col = m.c[i], vs = f.map(function (ix) { return m.v[ix]; });
+      var bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, bz0 = Infinity, bz1 = -Infinity;
+      vs.forEach(function (v) { bx0 = Math.min(bx0, v[0]); bx1 = Math.max(bx1, v[0]); by0 = Math.min(by0, v[1]); bz0 = Math.min(bz0, v[2]); bz1 = Math.max(bz1, v[2]); });
+      if (bx1 <= x0 || bx0 >= x1 || bz1 <= z0 || bz0 >= z1 || by0 >= yTop) { f2.push(f); c2.push(col); continue; }
+      var rest = vs, sp;
+      sp = split(rest, 0, x0); if (sp.lo) keep(sp.lo, col); rest = sp.hi;
+      if (rest) { sp = split(rest, 0, x1); if (sp.hi) keep(sp.hi, col); rest = sp.lo; }
+      if (rest) { sp = split(rest, 2, z0); if (sp.lo) keep(sp.lo, col); rest = sp.hi; }
+      if (rest) { sp = split(rest, 2, z1); if (sp.hi) keep(sp.hi, col); rest = sp.lo; }
+      if (rest) { sp = split(rest, 1, yTop); if (sp.hi) keep(sp.hi, col); rest = sp.lo; }
+      if (!rest) continue;
+      cut++;
+      rest.forEach(function (q) { low = Math.min(low, q[1]); });
+    }
+    m.f = f2; m.c = c2;
+    if (!cut) return 0;
+    var e = WELL_LINE, wc = pal.lockWall;
+    var a0 = x0 - e, a1 = x1 + e, b0 = z0 - e, b1 = z1 + e, yb = low - 0.05;
+    quad(m, [a0, yb, b0], [a1, yb, b0], [a1, fy, b0], [a0, fy, b0], wc);
+    quad(m, [a0, yb, b1], [a1, yb, b1], [a1, fy, b1], [a0, fy, b1], wc);
+    quad(m, [a0, yb, b0], [a0, yb, b1], [a0, fy, b1], [a0, fy, b0], wc);
+    quad(m, [a1, yb, b0], [a1, yb, b1], [a1, fy, b1], [a1, fy, b0], wc);
+    return cut;
+  }
+
   var SHAFT_GAP = 0.1, SHAFT_ZGAP = 0.08;
   function liftShaft(p) {
     if (!p || !p.carZ || !p.deckY) return null;

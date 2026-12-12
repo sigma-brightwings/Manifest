@@ -2105,6 +2105,15 @@ console.log('--- the guns panel ---');
   check('which draws cleanly, with the survey switch on it', errorsSince(m4).length === 0 &&
         drawn.texts.slice(m4).some(function (t) { return /^SURVEY (OFF|ON)|^SURVEY  ·/.test(t); }),
         errorsSince(m4)[0] || drawn.texts.slice(m4).filter(function (t) { return /SURVEY/.test(t); }).join(' | ').slice(0, 160));
+  /* The FLEET tab (2026-12-12) is after SURVEY: every ship you own,
+   * read-only, with the one you are flying marked. */
+  press('Tab');
+  var m5 = drawn.texts.length;
+  frame();
+  check('Tab goes on to FLEET, every ship you own', G.shipTab === 'fleet');
+  check('which draws cleanly, marking the ship you are flying', errorsSince(m5).length === 0 &&
+        drawn.texts.slice(m5).some(function (t) { return /YOU ARE FLYING HER/.test(t); }),
+        errorsSince(m5)[0] || drawn.texts.slice(m5).filter(function (t) { return /FLEET|FLYING/.test(t); }).join(' | ').slice(0, 160));
   press('Tab');
   check('and Tab comes round to STATUS again', G.shipTab === 'status');
   G.notes = ''; G.journal = [];

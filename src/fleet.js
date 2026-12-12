@@ -1266,7 +1266,112 @@
                           Math.round(rec.partner.share * 100) : '');
   }
 
+  /* ON THE SAME CLAMP AS YOU, NOW. The one rule both lists use — the yard's
+   * FLEET tab, which sells her and takes command from this row, and the F5
+   * FLEET tab, which only says "walk to her hatch" — so the two can never
+   * disagree about whether she is here. Port ids are per system ('b7' is a
+   * different dock at every star), so it has to be this star as well, and
+   * a ship under orders has left whatever clamp her record still names. */
+  function berthedWithYou(G, rec) {
+    return !!(G && G.ship && G.ship.docked && rec && rec.port === G.ship.docked && !rec.order &&
+              !rec.work && !rec.trade && !(rec.star && G.here && rec.star !== G.here.id));
+  }
+
+  function hullPct(hp, hullId) {
+    var C = global.Combat, h = C && C.HULLS ? C.HULLS[hullId] : null;
+    if (!h || !(h.hullMax > 0) || hp === undefined || hp === null) return null;
+    return Math.max(0, Math.min(100, Math.round(hp / h.hullMax * 100)));
+  }
+
+  function holdWords(cargo, passengers) {
+    var Eco = global.Economy, tons = 0, names = [];
+    for (var k in (cargo || {})) {
+      if (!(cargo[k] > 0)) continue;
+      tons += cargo[k];
+      names.push((Eco && Eco.BY_ID && Eco.BY_ID[k] ? Eco.BY_ID[k].name : k).toLowerCase());
+    }
+    var s = tons > 0 ? Math.round(tons) + ' t aboard (' + names.slice(0, 3).join(', ') +
+                       (names.length > 3 ? ', +' + (names.length - 3) : '') + ')'
+                     : 'hold empty';
+    return s + (passengers > 0 ? '  ·  ' + passengers + ' passenger' + (passengers === 1 ? '' : 's') : '');
+  }
+
+  /* THE FLEET AT A GLANCE (2026-12-12). Astra, playing: "we're supposed to
+   * be able to have a fleet, right?" She had one — at a shipyard's FLEET
+   * tab, which is the only place it was ever listed, so from the seat a
+   * fleet was invisible. This is the same book read anywhere: the F5 SHIP
+   * screen's FLEET tab draws these rows and nothing else. READ-ONLY on
+   * purpose: selling and taking command stay where the ship is, because
+   * every transaction in this game happens where the thing is, and the
+   * hatch is the door (main.js, E at her hatch -> Combat.takeCommand).
+   *
+   * Words are composed from the same pieces the yard row and her hail use
+   * (describe, workPhase, eta, report's phrasing), not a second account of
+   * where a ship is. `flying` is the ship under your hands, first, because
+   * a list of your ships without the one you are in reads as a bug. */
+  function overview(G, sys, t) {
+    var C = global.Combat, TFr = global.TradingFirm, s = G && G.ship;
+    t = t || (G && G.t) || 0;
+    var out = { flying: null, ships: [], slips: [] };
+    if (s) {
+      var h = C && C.HULLS ? C.HULLS[s.hullId || 'talon'] : null;
+      var at = s.docked && sys && sys.byId && sys.byId[s.docked];
+      var starName = G.here ? G.here.name : '';
+      out.flying = {
+        name: s.shipName || (h ? h.name : 'your ship'), hullName: h ? h.name : (s.hullId || ''),
+        where: (at ? 'docked at ' + at.name : 'in flight') + (starName ? ', ' + starName : ''),
+        condition: hullPct(s.hullHp, s.hullId || 'talon'),
+        crew: (s.crew || []).length,
+        hold: holdWords(s.cargo, s.passengers),
+        doing: 'flying her now'
+      };
+    }
+    list(G).forEach(function (rec) {
+      var hull = C && C.HULLS ? C.HULLS[rec.hullId] : null;
+      var where, doing;
+      if (rec.trade && TFr) {
+        var cc = TFr.contractFor(G, rec);
+        where = rec.trade.leg ? 'under way → ' + rec.trade.leg.toName : (rec.portName || 'her port');
+        doing = 'trading for ' + (cc ? cc.firmShort : 'a trading house') + ': ' + TFr.phaseOf(rec, t);
+      } else if (rec.work) {
+        where = 'working ' + rec.work.siteName + ' for ' + rec.work.portName;
+        doing = 'on work orders: ' + workPhase(rec.work, t) +
+                (rec.work.stopAfter !== undefined ? ', standing down after this run' : '');
+      } else if (rec.order) {
+        where = 'under way → ' + rec.order.toName;
+        doing = 'on orders: alongside ' + rec.order.toName + ' in ' + fmtEta(eta(rec, t));
+      } else {
+        where = (sys && sys.byId && sys.byId[rec.port] && !(rec.star && G.here && rec.star !== G.here.id))
+          ? sys.byId[rec.port].name : (rec.portName || 'a port');
+        doing = 'stored' + (rec.arrears > 0 ? ', ' + rec.arrears + ' cr berthing owed' : ', berth ' + berthFee(rec) + ' cr/week');
+      }
+      if (rec.starName) where += ', ' + rec.starName;
+      var here = berthedWithYou(G, rec);
+      out.ships.push({
+        id: rec.id, name: rec.name, hullName: hull ? hull.name : rec.hullId,
+        where: where, condition: hullPct(rec.hullHp, rec.hullId),
+        crew: (rec.crew || []).length, hold: holdWords(rec.cargo, rec.passengers),
+        doing: doing, partner: rec.partner ? rec.partner.name : null,
+        berthedHere: here,
+        /* Said in words, both ways: where the door is, and that this
+         * screen is not it. */
+        command: rec.partner ? rec.partner.name + '\'s ship: she flies with you, but she is not yours to command'
+               : here ? 'berthed here — walk to her hatch to take command'
+               : 'to take command, walk to her hatch where she\'s berthed'
+      });
+    });
+    var slips = C && C.orders ? C.orders(G) : [];
+    slips.forEach(function (o) {
+      var oh = C.HULLS[o.hullId] || {};
+      out.slips.push({ name: o.name || oh.name || o.hullId, hullName: oh.name || o.hullId,
+                       where: (o.portName || 'a yard') + (o.starName ? ', ' + o.starName : ''),
+                       eta: C.orderEta ? Math.max(0, C.orderEta(o, t)) : null });
+    });
+    return out;
+  }
+
   var Fleet = {
+    berthedWithYou: berthedWithYou, overview: overview, fmtEta: fmtEta,
     record: record, list: list, add: add, park: park, at: at,
     byId: byId, remove: remove, resale: resale, describe: describe,
     berthFee: berthFee, berthDue: berthDue, settle: settle, flagOf: flagOf,

@@ -15,8 +15,12 @@ each row shows the money it will actually hand you. Not docked when they
 end? *Dock anywhere to choose your ship* — it opens at the next dock, and
 `Esc` → *Choose your ship* reopens it if you closed it. Then his Tallyman
 Trader, the *Patience*, is brought round to the clamp beside you, yours on
-F5 → FLEET. SKIP STEP passes a lesson; END LESSONS (click twice) ends them
-early, and you still get the picker and the *Patience*.
+F5 → FLEET. Each lesson is passed by doing it — he reads the ship and the
+ledger, never a key. SKIP STEP moves on without it, and the next card says
+it was skipped rather than pretending it was done; END LESSONS (click twice)
+ends them early, and you still get the picker and the *Patience*. A career
+started with an explicit difficulty and focus (`Game.newGame(seed, {…})`)
+has no lessons: it is taken at its word.
 
 **Press `H` in game for the authoritative control list** — it is generated from the
 real bindings, so it cannot drift from what the code actually does. What follows is
@@ -36,7 +40,8 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `F2` | Orbit map — the boot view: system from outside, orbit lines on. **Manoeuvre nodes are planned here:** `I` place / cycle axis, `−` `=` adjust (Shift fine, Ctrl coarse), `;` `'` snap to peri / apo, `\` fly it (again to stand down), `Shift+I` clear |
 | `F3` | Local navigation — contacts, lock, scope, autopilot |
 | `F4` | Comms |
-| `F5` | Ship status & inventory |
+| `F5` | Ship status & inventory. `Tab` walks its tabs: status, guns, ordnance, panels, notes, survey, **fleet** |
+| F5 → **FLEET** | Every ship you own, read-only: the one you are flying (marked), then each other hull's name, where she is (port and star, or under way), hull %, crew, hold and what she is doing (stored, on orders, working). *Berthed here* means she is on a clamp at this port — walk to her hatch and `E` to take command. Selling and taking command stay where she is: at her hatch, or the yard's FLEET tab |
 | `F6` | Galaxy map & course plotter. **The chart zooms:** wheel over the plot (anchored on the pointer), `=` / `-` (or `+`, numpad included) or the on-chart `+` `−` buttons, `WHOLE` to come back out; drag pans; `C` centres on your star, `Shift+C` on the selection. Off the plot, the selection and your own star each get an arrow on the plot's edge pointing at them. Zoom and pan last the session |
 | `F7` | Mission status |
 | `F8` | Jump to hyperspace |

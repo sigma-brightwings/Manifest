@@ -245,7 +245,10 @@ check('and Enter starts the classic Talon with the lessons',
 var newKey = careerKey();
 G.newGame('kawartha', { difficulty: 'hard', focus: null });
 check('...which is the hard career field for field', careerKey() === newKey);
-check('an explicit start is never asked again', G.tutorial && G.tutorial.pickAtEnd === false);
+/* 2026-12-12: and is not given Halloway's lessons either. Astra's { easy,
+ * mining } career got them anyway, and they fell through LAUNCH, LOCK and
+ * AUTODOCK the moment her ship was docked anywhere but his "home". */
+check('an explicit start is never asked again, and has no lessons', !G.tutorial && G.startPending === false);
 frame();
 
 /* ---- the picker after the lessons ------------------------------------------ */

@@ -1,0 +1,92 @@
+/* showcase.test.js - the showcase start (2026-12-12).
+ *
+ *     node test/showcase.test.js
+ *
+ * Astra wanted one start that opens on what the game does best, for the
+ * clip and for anyone following a link: ?start=showcase puts a Naval Cutter
+ * on a polar survey orbit over Mirorais VI (kawartha s432/b6), every survey
+ * instrument fitted and switched on. Pinned:
+ *  - the place still exists in the seed: the star, the world, a terran
+ *    world with an atmosphere below the orbit;
+ *  - Sim.polarOrbit is polar against the world's OWN spin axis (not world
+ *    z), circular, at the asked height, and level;
+ *  - outfitShowcase fits the whole kit with nothing refused, leaves the
+ *    scoop off without disturbing HULL_STANDARD for anyone else, and the
+ *    survey switch accepts it with the reactor carrying it;
+ *  - nothing about a showcase is ever saved over the seed's career.
+ */
+'use strict';
+var path = require('path');
+var ROOT = path.resolve(__dirname, '..');
+global.window = global;
+
+var pass = 0, fail = 0;
+function check(n, c, d) {
+  if (c) { pass++; console.log('  ok   ' + n + (d ? '   ' + d : '')); }
+  else { fail++; console.log('  FAIL  ' + n + (d ? '   ' + d : '')); }
+}
+
+['vec3', 'rng', 'slipspace', 'kepler', 'economy', 'generate', 'rings', 'sim', 'combat', 'hulls',
+ 'construction', 'weather', 'survey', 'gravity', 'start', 'save'].forEach(function (m) {
+  require(path.join(ROOT, 'src', m + '.js'));
+});
+var Galaxy = require(path.join(ROOT, 'src', 'galaxy.js'));
+var V = global.V3 || global.Vec3 || global.V, Sim = global.Sim, C = global.Combat, Start = global.Start;
+function dot(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+function sub(a, b) { return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }; }
+function len(a) { return Math.sqrt(dot(a, a)); }
+function cross(a, b) { return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }; }
+
+var S = Start.SHOWCASE;
+console.log('--- the place ---');
+var gal = Galaxy.build(S.seed);
+var star = gal.stars.filter(function (s) { return s.id === S.star; })[0];
+check('the star is in the seed', !!star, star && star.name);
+var sys = global.Gen.generateSystem(star.seed, Galaxy.systemOpts(gal, star));
+var body = sys.byId[S.body];
+check('and the world is in its system', !!body, body && body.name);
+check('a world, not a moon of a giant', body && body.kind === 'planet', body && body.kind);
+var alt = body.radius * (S.orbitR - 1);
+check('the orbit clears the air', !body.atmosphere || alt > body.atmosphere.top * 1.1,
+      Math.round(alt) + ' km above, air to ' + (body.atmosphere ? Math.round(body.atmosphere.top) : 0));
+
+console.log('--- the orbit ---');
+var t = 1e6;
+var ship = Sim.polarOrbit(body, sys, t, alt, 0.4);
+var bs = Sim.bodyState(body, sys, t);
+var rel = sub(ship.pos, bs.pos), vrel = sub(ship.vel, bs.vel), r = len(rel);
+var pole = Sim.spinPole(body);
+var h = cross(rel, vrel);
+check('at the asked radius', Math.abs(r / body.radius - S.orbitR) < 1e-6, (r / body.radius).toFixed(6) + ' R');
+check('at circular speed', Math.abs(len(vrel) - Math.sqrt(body.mu / r)) < 1e-9 * len(vrel) + 1e-12);
+check('polar against the world\'s own pole', Math.abs(dot(h, pole) / len(h)) < 1e-9,
+      'tilt ' + ((body.rotation && body.rotation.tilt) || 0).toFixed(3) + ' rad');
+check('starting on the equator', Math.abs(dot(rel, pole) / r) < 1e-9);
+check('nose along her motion', dot(ship.fwd, vrel) / len(vrel) > 0.999999);
+check('level: up is the local vertical', dot(ship.up, rel) / r > 0.999999);
+
+console.log('--- the kit ---');
+C.initShip(ship);
+var stdBefore = C.HULL_STANDARD.slice();
+var refused = Start.outfitShowcase(ship, { t: t });
+check('nothing refused', refused.length === 0, refused.join('; '));
+check('a Naval Cutter', ship.hullId === S.hull);
+['reactor2', 'shieldsurvey', 'gravIV', 'magnetometer', 'metIII'].forEach(function (id) {
+  var on = Object.keys(ship.fit).some(function (k) { return ship.fit[k] === id; });
+  check('fitted: ' + id, on);
+});
+check('HULL_STANDARD put back for everyone else', JSON.stringify(C.HULL_STANDARD) === JSON.stringify(stdBefore));
+var sw = C.setSurvey(ship, true);
+check('the survey switch takes it', sw.ok && C.surveyOn(ship), sw.why);
+var fs = C.fitSummary(ship);
+check('and the reactor carries it all switched on', fs.powerUsedOn <= fs.powerCap, fs.powerUsedOn + ' / ' + fs.powerCap + ' MW');
+
+console.log('--- never saved ---');
+var mem = {};
+global.localStorage = { setItem: function (k, v) { mem[k] = v; }, getItem: function (k) { return mem[k] || null; },
+                        removeItem: function (k) { delete mem[k]; } };
+var wrote = global.Save.store({ showcase: true, seed: S.seed, ship: ship });
+check('Save.store refuses a showcase', wrote === false && Object.keys(mem).length === 0);
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

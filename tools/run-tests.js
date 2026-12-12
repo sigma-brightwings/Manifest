@@ -60,15 +60,15 @@ var GROUPS = {
     'test/cockpit.test.js', 'test/panels.test.js', 'test/greebles.test.js', 'test/dressing.test.js',
     'test/hangar.test.js', 'test/berthlift.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js',
     'test/tear.test.js', 'test/groundport-look.test.js', 'test/outworks.test.js',
-    'test/galaxyzoom.test.js', 'test/surfaces.test.js'
+    'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/stationlift.test.js'
   ],
   berths: ['test/berths.test.js', 'test/interiors.test.js'],
   ships: [
     'test/outside.test.js',
-    'test/ships.test.js', 'test/shipyard.test.js', 'test/start.test.js',
-    'test/crew.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/reactorglow.test.js',
+    'test/ships.test.js', 'test/shipyard.test.js', 'test/start.test.js', 'test/showcase.test.js',
+    'test/crew.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/reactorglow.test.js',
     'test/nosecockpit.test.js', 'test/walk.test.js', 'test/npc.test.js',
-    'test/towers.test.js', 'test/airlock.test.js', 'test/hull-seal.test.js',
+    'test/towers.test.js', 'test/airlock.test.js', 'test/rampride.test.js','test/hull-seal.test.js',
     'test/dialogue.test.js', 'test/boarding.test.js', 'test/boarding3.test.js'
   ],
   /* The exit transfer runs every port's carrier route: 2.2 GB, a heavy
@@ -99,7 +99,7 @@ var GROUPS = {
     'test/guild.test.js', 'test/dawdle.test.js', 'test/poaching.test.js',
     'test/captains.test.js', 'test/captain-stories.test.js', 'test/shipai.test.js',
     'test/messages.test.js', 'test/favours.test.js', 'test/rumours.test.js',
-    'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
+    'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/tutorialgate.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
     'test/cruisedrive.test.js', 'test/intercept.test.js'
   ]
 };

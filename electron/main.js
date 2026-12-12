@@ -90,6 +90,9 @@ const ROOT = path.join(__dirname, '..');
  * carries its seed unchanged, so the flag drops you into exactly it. */
 const SEED_ARG = process.argv.find(a => a.startsWith('--seed='));
 const START_SEED = SEED_ARG ? SEED_ARG.slice('--seed='.length) : 'kawartha';
+/* `--showcase` opens the showcase start (src/start.js SHOWCASE, 2026-12-12):
+ * the same ?start=showcase the browser build takes. */
+const SHOWCASE = process.argv.includes('--showcase');
 
 /* Old integrated GPUs — the kind in the laptops this is meant to run on —
  * are sometimes on Chromium's blocklist for drivers that are in fact fine.
@@ -211,7 +214,8 @@ function createWindow() {
    * page with ?dev, which turns on the developer's panel (devharness.js).
    * The protocol handler reads only the path, so the query is harmless. */
   const dev = !app.isPackaged || process.argv.includes('--dev');
-  win.loadURL('game://psg/index.html' + (dev ? '?dev=1' : '') + '#' + encodeURIComponent(START_SEED));
+  const query = [dev ? 'dev=1' : '', SHOWCASE ? 'start=showcase' : ''].filter(Boolean).join('&');
+  win.loadURL('game://psg/index.html' + (query ? '?' + query : '') + '#' + encodeURIComponent(START_SEED));
   return win;
 }
 

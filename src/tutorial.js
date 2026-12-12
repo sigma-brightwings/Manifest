@@ -343,7 +343,7 @@
         return tut.destName + ' is up in orbit, and nobody flies to a station by eye. ' +
           'F3 is your navigation list, everything in range, nearest first; ports are the ones marked #. ' +
           'Click ' + tut.destName + ' and it\'s locked. [ and ] step through the same list from the cockpit.' +
-          (tut.surfaceStart ? ' And don\'t dawdle: you\'re coasting, and what goes up comes down.' : '');
+          (tut.surfaceStart && free(G) ? ' And don\'t dawdle: you\'re coasting, and what goes up comes down.' : '');
       },
       goal: function (G, tut) { return 'F3 → click ' + tut.destName + '  ·  or [ ] to step the lock'; },
       progress: function (G, tut, env) {
@@ -381,7 +381,11 @@
       words: function (G, tut) {
         var here = G.ship.docked && G.sys && G.sys.byId[G.ship.docked];
         var off = here && here.id !== tut.dest;
-        return (off ? 'Not where I sent you, but a market\'s a market. ' : 'Docked. ') +
+        /* "Docked." only when she is (2026-12-12): after a SKIP STEP on
+         * AUTODOCK this card comes up in flight, and it said "Docked" to a
+         * pilot who plainly was not — Astra's "doesn't check whether or not
+         * you complete any of the requests" in one word. */
+        return (!here ? 'When you\'re docked: ' : off ? 'Not where I sent you, but a market\'s a market. ' : 'Docked. ') +
           'Selling\'s the same desk the other way round: F4, Market, pick the ' + goodName(tut.cid).toLowerCase() +
           ', and ← sells. End sells the lot. You paid ' + cr(tut.bought ? tut.spent / tut.bought : tut.buyAt) +
           ' a tonne. Look at what they\'re paying before you let it go.';
@@ -434,11 +438,16 @@
        * prograde". Turned and burned in there, the test ship went through
        * a bulkhead and was lost with the contract's freight aboard. */
       done: function (G, tut, env) { return free(G) && !insideHull(G, env); },
-      words: function (G) {
+      words: function (G, tut) {
         var here = G.ship.docked && G.sys && G.sys.byId[G.ship.docked];
+        /* "Signed." only if something was (2026-12-12): SKIP STEP on the
+         * contract lands here with nothing signed, and the card's own
+         * "Skipped the contract" line has already said so. */
+        var lead = tut && tut.contract ? 'Signed. ' : '';
+        if (!G.ship.docked) return lead + 'There\'s flying I want to see, and you\'re already off the clamp: get clear of anything with walls.';
         return here && here.surface
-          ? 'Signed. Before you go anywhere, there\'s flying I want to see. Ground doors again: F4, Request launch permission, then U.'
-          : 'Signed. Before you go anywhere, there\'s flying I want to see. U lets go of the clamp. Some ports carry ' +
+          ? lead + 'Before you go anywhere, there\'s flying I want to see. Ground doors again: F4, Request launch permission, then U.'
+          : lead + 'Before you go anywhere, there\'s flying I want to see. U lets go of the clamp. Some ports carry ' +
             'you out on their own rail; the rest just push you off nose-first at walking pace, and then you\'re ' +
             'inside her hull until you\'re past the doors. Don\'t turn in there. Feather W, Shift for fine thrust, ' +
             'and come out straight.';
@@ -617,6 +626,13 @@
                'contract', 'undock', 'attitude', 'burn', 'deliver', 'farewell', 'handover'];
   var LAST_LESSON = 'farewell';
 
+  /* What a skipped lesson was, for the next card's first words. */
+  var SKIPPED_WORDS = {
+    buy: 'the buying', launch: 'the launch', climb: 'the climb', lock: 'the lock',
+    autodock: 'the docking', sell: 'the selling', contract: 'the contract', undock: 'the undock',
+    attitude: 'the turn', burn: 'the burn', deliver: 'the delivery'
+  };
+
   function burnTarget(tut) {
     var a = tut.orbit0 ? tut.orbit0.apo : 0;
     return Math.max(a * (1 + APO_GAIN), a + APO_MIN_KM);
@@ -693,9 +709,13 @@
     tut.entered = false;
     tut.endArmedAt = null;
     if (tut.pickAtEnd && !tut.picked) G.startPending = true;
+    /* Honest about skips (2026-12-12): "done" with half of them skipped
+     * was the log agreeing with a card that had not checked anything. */
+    var nSkip = (tut.skippedSteps || []).length;
     jot(G, 'favour', skipped
       ? 'Told Captain ' + CAPTAIN.name + ' you knew the trade already'
-      : 'Captain ' + CAPTAIN.name + '\'s lessons done');
+      : 'Captain ' + CAPTAIN.name + '\'s lessons ' +
+        (nSkip ? 'over, ' + nSkip + ' of them skipped' : 'done'));
   }
 
   /* The card goes: his ship is handed over and taken or left for LATER. */
@@ -723,7 +743,7 @@
       if (L.skipIf && L.skipIf(G, tut, env)) { advance(G, tut, env, true); continue; }
       if (!tut.entered) { tut.entered = true; tut.stepAt = env.t || 0; if (L.enter) L.enter(G, tut, env); }
       if (L.talk) return;
-      if (L.done(G, tut, env)) { advance(G, tut, env); continue; }
+      if (L.done(G, tut, env)) { tut.justSkipped = null; advance(G, tut, env); continue; }
       /* A lesson can send you back (a blown contract goes back to the
        * board). */
       if (tut.back) {
@@ -761,7 +781,23 @@
     var L = LESSONS[tut.step];
     if (id === 'hide') { tut.collapsed = true; return; }
     if (id === 'show') { tut.collapsed = false; return; }
-    if (id === 'next' || id === 'skip' || id === 'later') { advance(G, tut, env); return; }
+    /* A SKIP IS A SKIP, NOT A PASS (2026-12-12). Astra: the tutorial
+     * "doesn't check whether or not you complete any of the requests" —
+     * she "just pressed next a bunch of times". The checks were there; what
+     * the card did not do was say that a skipped lesson was skipped, and
+     * the next card's words ("Docked.", "Signed.") went on as if it had
+     * been done. So a skip on a task card is written down, the next card
+     * says so, and the end of the lessons counts them. NEXT on a talk card
+     * is not a skip: he was only talking. */
+    if (id === 'next' || id === 'skip') {
+      var was = tut.step;
+      var task = L && !L.talk && was !== 'handover';
+      advance(G, tut, env);
+      tut.justSkipped = task ? was : null;
+      if (task) (tut.skippedSteps = tut.skippedSteps || []).push(was);
+      return;
+    }
+    if (id === 'later') { advance(G, tut, env); return; }
     if (id === 'end') {
       var now = env && env.now;
       if (tut.endArmedAt !== null && tut.endArmedAt !== undefined &&
@@ -772,7 +808,7 @@
       }
       return;
     }
-    if (L && L.talk && id === 'close') advance(G, tut, env);
+    if (L && L.talk && id === 'close') { tut.justSkipped = null; advance(G, tut, env); }
   }
 
   /* Everything main.js needs to draw the card, and nothing it has to work
@@ -804,7 +840,10 @@
       lesson: n + 1, of: ORDER.length,
       collapsed: !!tut.collapsed,
       words: (missed ? 'That one got away from you. It happens once. Take another, and watch the clock this time. ' : '') +
+             (tut.justSkipped && SKIPPED_WORDS[tut.justSkipped]
+               ? 'Skipped ' + SKIPPED_WORDS[tut.justSkipped] + ', then. That\'s not done, and I won\'t mark it done. ' : '') +
              L.words(G, tut, env),
+      skipped: tut.justSkipped || null,
       goal: away ? 'you have left ' + tut.starName + ' — come back, or SKIP STEP' : L.goal(G, tut, env),
       progress: L.progress ? L.progress(G, tut, env) : null,
       buttons: buttons

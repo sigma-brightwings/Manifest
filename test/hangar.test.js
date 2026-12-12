@@ -90,7 +90,8 @@ console.log('--- the airlock while she is berthed ---');
   const plan = { doors: [{ id: 'lock', open: 0 }] }, ship = { airlock: { side: 'in', ramp: 0 } };
   AL.step(ship, plan, 0.1, { docked: true, berth: true });
   ok(ship.airlock.berth && ship.airlock.side === 'out' && plan.doors[0].locked === false, 'berthed: open to the hangar, the inner door free');
-  for (let i = 0; i < 50; i++) AL.step(ship, plan, 0.1, { docked: true, berth: true });
+  /* Its own travel time, eased and slower since 2026-12-12 (airlock.js travelS). */
+  for (let i = 0; i * 0.1 < AL.travelS(plan) + 0.5; i++) AL.step(ship, plan, 0.1, { docked: true, berth: true });
   ok(ship.airlock.ramp === 1, 'and her ramp comes down on its own', ship.airlock.ramp);
   plan.doors[0].open = 1;
   AL.step(ship, plan, 0.1, { docked: true, berth: true });
@@ -102,7 +103,7 @@ console.log('--- the airlock while she is berthed ---');
   plan.doors[0].open = 0;
   AL.step(ship, plan, 0.1, { docked: false });
   ok(!ship.airlock.berth && ship.airlock.side === 'in' && ship.airlock.want === 0, 'undocked: sealed to the ship again, the ramp coming up');
-  for (let i = 0; i < 50; i++) AL.step(ship, plan, 0.1, { docked: false });
+  for (let i = 0; i * 0.1 < AL.travelS(plan) + 0.5; i++) AL.step(ship, plan, 0.1, { docked: false });
   ok(ship.airlock.ramp === 0 && AL.sealed(ship), 'and fit to fly');
 }
 

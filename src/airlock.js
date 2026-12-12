@@ -30,8 +30,47 @@
   'use strict';
 
   var CYCLE_S = 5.0;          // s to pump down or up, suit on or off with it
-  var RAMP_S = 4.0;           // s for the ramp to go all the way
+  var RAMP_S = 4.0;           // s for the ramp to go all the way (before 2026-12-12; see travelS)
   var INNER_SHUT = 0.02;      // the inner door counts as shut below this
+  /* A HEAVY MECHANISM, EASED (2026-12-12). Astra, boarding her Tallyman in
+   * the browser build: "there's a bit of choppiness on the lift from the
+   * Tallyman down to the bay", "perhaps it should move more slowly", and
+   * "make sure that works for all ships". Every ramp, stair and lift went
+   * all the way in RAMP_S flat, linear, whatever it carried: a Crawler's
+   * 46 m platform at 11.5 m/s from a standing start to a dead stop, a
+   * Talon's 3 m ramp at under 1 m/s. Now each run is smoothstepped over a
+   * time that grows with the square root of the drop it covers, so a big
+   * hull's lift is slower than before but not three times as slow as a
+   * small one's ramp. Measured drops: 2.8 m (cutter) .. 47.5 m (capital),
+   * giving 5.5 s .. 13.3 s (a Crawler 13.2 s, a Tallyman's stair 6.5 s).
+   * RIDE_DT: a long frame (a GC pause, a tab coming back) moves it no more
+   * than a tenth of a second, so it never jumps under you. */
+  var TRAVEL_BASE = 3.0, TRAVEL_PER_ROOT_M = 1.5, RIDE_DT = 0.1;
+  function travelS(plan) {
+    var rp = plan && plan.ramp;
+    var drop = rp && rp.drop > 0 ? rp.drop : 3;
+    return TRAVEL_BASE + TRAVEL_PER_ROOT_M * Math.sqrt(drop);
+  }
+  function smooth(u) { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); }
+  /* One frame of the ramp toward `want`. A run is { from, to, t, dur, at }
+   * on the airlock (additive, saved with her; an old save has none and
+   * starts one from wherever her ramp is). A new run starts whenever the
+   * target changes or something else has set the ramp outright (`at` is
+   * the last value this wrote) - a reversal part-way starts from where the
+   * platform is, so the position never steps back within a run. */
+  function moveRamp(a, plan, dt) {
+    var r = a.run;
+    if (r && (typeof r !== 'object' || !(r.dur > 0) || r.to !== a.want || r.at !== a.ramp)) r = a.run = null;
+    if (!r) {
+      if (a.ramp === a.want) return;
+      var span = Math.abs(a.want - a.ramp);
+      r = a.run = { from: a.ramp, to: a.want, t: 0, dur: Math.max(0.5, travelS(plan) * span), at: a.ramp };
+    }
+    r.t += Math.min(RIDE_DT, Math.max(0, dt));
+    a.ramp = r.t >= r.dur ? r.to : r.from + (r.to - r.from) * smooth(r.t / r.dur);
+    r.at = a.ramp;
+    if (r.t >= r.dur) a.run = null;
+  }
 
   function state(ship) {
     if (!ship) return null;
@@ -103,9 +142,7 @@
         a.berth = true; a.cycle = null; a.side = 'out'; a.want = isLift ? 0 : 1; a.hatch = 0; ev = 'berth';
       }
       if (door) door.locked = false;
-      var stepB = dt / RAMP_S;
-      if (a.ramp < a.want) a.ramp = Math.min(a.want, a.ramp + stepB);
-      else if (a.ramp > a.want) a.ramp = Math.max(a.want, a.ramp - stepB);
+      moveRamp(a, plan, dt);
       return ev;
     }
     if (a.berth) { a.berth = false; a.side = 'in'; a.want = 0; a.hatch = 0; a.cycle = null; }
@@ -139,9 +176,7 @@
     if (a.side === 'in' || a.cycle && a.cycle.to === 'in') a.want = 0;
     if (!ctx.landed && !ctx.vacuum && a.want > 0) a.want = 0;
     if (!ctx.docked) a.hatch = 0;
-    var stepR = dt / RAMP_S;
-    if (a.ramp < a.want) a.ramp = Math.min(a.want, a.ramp + stepR);
-    else if (a.ramp > a.want) a.ramp = Math.max(a.want, a.ramp - stepR);
+    moveRamp(a, plan, dt);
     return ev;
   }
 
@@ -217,7 +252,7 @@
   }
 
   var Airlock = {
-    CYCLE_S: CYCLE_S, RAMP_S: RAMP_S,
+    CYCLE_S: CYCLE_S, RAMP_S: RAMP_S, travelS: travelS, RIDE_DT: RIDE_DT,
     state: state, step: step, request: request, sealed: sealed,
     breathable: breathable, panelLabel: panelLabel, lampGreen: lampGreen, innerDoor: innerDoor
   };

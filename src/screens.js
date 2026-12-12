@@ -3466,10 +3466,71 @@
     }
   }
 
+  /* --- F5 FLEET: every ship you own, read-only (2026-12-12) ---------------
+   * Astra, playing: "we're supposed to be able to have a fleet, right?" She
+   * did; it was listed only at a shipyard's FLEET tab, so from the seat it
+   * was invisible. This is the same book read from anywhere. The rows are
+   * Fleet.overview's, the yard's own rule for "berthed here" included, so
+   * the two lists cannot drift apart. Nothing here is a button: selling
+   * and taking command happen where she is, and the tab says so in words
+   * rather than offering a greyed control that will not explain itself. */
+  function drawFleetTab(ctx, pad, top, w, bottom) {
+    var F = global.Fleet;
+    if (!F || !F.overview) return;
+    var ov = F.overview(G, G.sys, G.t);
+    var x = pad, y0 = top + 4, pw = Math.min(w - pad * 2, 980), ph = bottom - y0 - pad;
+    var y = notesPanel(ctx, x, y0, pw, ph, 'FLEET  ·  ' + (ov.ships.length + 1) + ' ship' + (ov.ships.length ? 's' : '') +
+                       (ov.slips.length ? ' and ' + ov.slips.length + ' on the slips' : ''), false);
+    var cols = Math.max(20, Math.floor((pw - 28) / 7.4));
+    var lh = 15, yMax = y0 + ph - 10;
+    ctx.save();
+    function line(text, color, bold) {
+      if (y + lh > yMax) return false;
+      ctx.font = (bold ? 'bold ' : '') + '12px ui-monospace, monospace';
+      ctx.fillStyle = color;
+      ctx.fillText(clipText(text, cols), x + 14, y + 11);
+      y += lh;
+      return true;
+    }
+    function cond(c) { return c === null || c === undefined ? 'hull ?' : 'hull ' + c + '%'; }
+    var f = ov.flying;
+    if (f) {
+      line('▶ ' + f.name.toUpperCase() + '  ·  ' + f.hullName + '  ·  YOU ARE FLYING HER', '#ffffff', true);
+      line('   ' + f.where + '  ·  ' + cond(f.condition) + '  ·  ' + (f.crew ? f.crew + ' crew' : 'no crew') +
+           '  ·  ' + f.hold, MFD_INK);
+      y += 6;
+    }
+    if (!ov.ships.length) {
+      line('You own no other ship.', MFD_DIM, true);
+      line('Buy a hull at a shipyard and choose KEEP HER, and the old one stays yours: she will be listed here.', MFD_DIM);
+    }
+    var shown = 0;
+    for (var i = 0; i < ov.ships.length; i++) {
+      var r = ov.ships[i];
+      if (y + lh * 4 > yMax) break;
+      line(r.name.toUpperCase() + '  ·  ' + r.hullName + (r.berthedHere ? '  ·  BERTHED HERE' : ''),
+           r.berthedHere ? '#7fd6c0' : '#b4f0ff', true);
+      line('   ' + r.where + '  ·  ' + cond(r.condition) + '  ·  ' + (r.crew ? r.crew + ' crew' : 'no crew') +
+           '  ·  ' + r.hold, MFD_INK);
+      line('   ' + r.doing, MFD_DIM);
+      line('   ' + r.command, r.berthedHere ? '#7fd6c0' : 'rgba(160,185,220,0.6)');
+      y += 6;
+      shown++;
+    }
+    if (shown < ov.ships.length) line('+ ' + (ov.ships.length - shown) + ' more: the yard\'s FLEET tab lists them all', MFD_DIM);
+    for (var si = 0; si < ov.slips.length; si++) {
+      var o = ov.slips[si];
+      if (!line(o.name.toUpperCase() + '  ·  ON THE SLIP at ' + o.where +
+                (o.eta !== null ? '  ·  ready in ' + fmtLogAge(o.eta) : ''), '#b4f0ff')) break;
+    }
+    ctx.restore();
+  }
+
   function drawShipScreen(ctx, w, bottom) {
     if (G.shipTab !== 'guns' && G.shipTab !== 'panels' && G.shipTab !== 'ordnance' && G.shipTab !== 'notes' &&
-        G.shipTab !== 'survey') G.shipTab = 'status';
+        G.shipTab !== 'survey' && G.shipTab !== 'fleet') G.shipTab = 'status';
     var survey = G.shipTab === 'survey';
+    var fleetTab = G.shipTab === 'fleet';
     var guns = G.shipTab === 'guns';
     var panels = G.shipTab === 'panels';
     var ordnance = G.shipTab === 'ordnance';
@@ -3484,13 +3545,15 @@
                         : ordnance ? 'SHIP — ORDNANCE'
                         : notes ? 'SHIP — NOTES'
                         : survey ? 'SHIP — SURVEY'
+                        : fleetTab ? 'SHIP — FLEET'
                         : 'SHIP STATUS & INVENTORY',
                         guns ? 'Tab ordnance   ·   space fires A   ·   shift+space fires B'
                         : panels ? 'Tab notes   ·   pick a mount, then pick a page'
                         : ordnance ? 'Tab panels   ·   ↑↓ charge   ·   C guard   ·   Enter launch   ·   D disarm   ·   X detonate'
                         : notes ? (NOTE ? 'Esc stops writing   ·   kept as you type'
                                         : 'Tab survey   ·   Enter writes   ·   E exports   ·   ↑↓ scroll the log')
-                        : survey ? 'Tab status   ·   Shift+M survey on/off   ·   R/M/B/G/I/K/W layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
+                        : fleetTab ? 'Tab status   ·   read-only: to take command, walk to her hatch where she\'s berthed'
+                        : survey ? 'Tab fleet   ·   Shift+M survey on/off   ·   R/M/B/G/I/K/W layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
                              : (G.ship.docked ? 'Tab guns   ·   F4 trade   ·   ↑↓ select   ·   Del jettison'
                                               : 'Tab guns   ·   ↑↓ select   ·   Del jettison   ·   Shift+Del all' +
                                                 (G.ship.cargo && G.ship.cargo.hydrogen > 0 && G.ship.fuel < G.ship.fuelCap - 0.01 ? '   ·   Enter on hydrogen: to tanks' : '')));
@@ -3511,7 +3574,10 @@
                   * ship's own screen is where the survey lives, with the
                   * on/off switch on it. Not a second survey screen - the
                   * same drawScannerScreen, below this tab strip. */
-                 { id: 'survey', label: 'SURVEY' } ];
+                 { id: 'survey', label: 'SURVEY' },
+                 /* THE FLEET TAB (2026-12-12, Astra's playtest): every
+                  * ship you own, read-only — drawFleetTab, above. */
+                 { id: 'fleet', label: 'FLEET' } ];
     var tx = pad;
     for (var ti = 0; ti < tabs.length; ti++) {
       var tw = tabs[ti].wide ? tabW : 90;
@@ -3533,6 +3599,7 @@
     top = tabY + tabH + 6;   // content starts below the tab strip
 
     if (survey) { drawScannerScreen(ctx, w, bottom, top - 4); return; }
+    if (fleetTab) { drawFleetTab(ctx, pad, top, w, bottom); return; }
     if (panels) { drawPanelsTab(ctx, pad, top, w, bottom); return; }
     if (notes) { drawNotesTab(ctx, pad, top, w, bottom); return; }
     if (ordnance) { drawOrdnanceTab(ctx, pad, top, w, bottom); return; }
@@ -4723,9 +4790,10 @@
     for (var i = 0; i < mine.length; i++) {
       (function (rec) {
         /* Port ids are per system ('b7' is a different dock at every star),
-         * so "on this clamp" has to be this star as well. */
-        var hereNow = rec.port === s.docked && !rec.order &&
-                      !(rec.star && G.here && rec.star !== G.here.id);
+         * so "on this clamp" has to be this star as well. One rule, kept in
+         * fleet.js since 2026-12-12, because the F5 FLEET tab says "berthed
+         * here" by it too and the two lists must never disagree. */
+        var hereNow = Fleet.berthedWithYou(G, rec);
         var worth = Fleet.resale(rec);
 
         /* UNDER WAY. One row, no action: she is on the timetable and the
