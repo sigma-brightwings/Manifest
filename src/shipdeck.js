@@ -1385,6 +1385,12 @@
         if (!decked) deckOrder = [];
       }
     }
+    /* The tram's ends and every escape trunk's, each marked as a way into
+     * another space: a sign, a gate or hatch, a pair of lamps (2026-12-12,
+     * entranceCues). After navalize and flatten, which are where most of
+     * them come from. */
+    var cueSet = entranceCues(items, tram);
+    out.cues = cueSet.cues; out.gates = cueSet.gates;
     if (decked || flat) {
       /* A walk.js plan per deck: the same objects, filtered, with that
        * deck's floor. `ship` points back at the whole. */
@@ -1397,6 +1403,10 @@
         v.rooms = rooms.filter(function (r) { return r.deck === dk && r.walk !== false; });
         v.doors = doors.filter(function (d) { return d.deck === dk; });
         v.items = items.filter(function (it) { return it.deck === dk; });
+        /* A trunk's hatch is one object shared by the deck views of both
+         * its ends, so it opens to you from either and is still open when
+         * you come out of the top. */
+        v.gates = out.gates.filter(function (g) { return g.deck === dk || (g.ends && g.ends[dk]); });
         out.decks[dk] = v;
       });
       /* A hull with no lift has no bridge deck of her own: you get up from
@@ -1662,7 +1672,9 @@
     if (nd.tram) {
       var pa = mineRoom[nd.tram.a], pb = mineRoom[nd.tram.b], way = mineRoom[nd.tram.way], tx = nd.tram.x;
       tram = { a: pa.z0 - TRAM_L / 2, b: way.z0 + TRAM_L / 2, offA: pa.z0 + 0.8, offB: pb.z1 - 0.8,
-               z0: way.z0, z1: way.z1, x: tx, deck: id[nd.tram.deck] };
+               z0: way.z0, z1: way.z1, x: tx, deck: id[nd.tram.deck],
+               /* Her battery at GQ (navaldeck TRAM_BATTERY), for tramState. */
+               battery: N.TRAM_BATTERY };
       items.push({ kind: 'tram', x: tx, z: pa.z0 + 0.45, deck: tram.deck, label: 'Tram  —  aft to engineering', to: 'b',
                    counter: [tx - TRAM_HW, pa.z0, tx + TRAM_HW, pa.z0 + 0.12] });
       items.push({ kind: 'tram', x: tx, z: pb.z1 - 0.45, deck: tram.deck, label: 'Tram  —  forward', to: 'a',
@@ -1826,19 +1838,19 @@
     var pas = c.decked ? up.filter(function (r) { return r.id === 'platform-aft'; })[0] : up.filter(function (r) { return r.kind === 'passage'; })[0];
     var hold = c.decked ? up.filter(function (r) { return r.kind === 'engine'; })[0] : (up.filter(function (r) { return r.kind === 'cargo'; })[0] || pas);
     if (!pas || !hold) return null;
-    var h = 3.0, flatY = stubY - N.SLAB - h, run = (stubY - flatY) / Math.tan(Math.PI / 3);
-    var px = (pas.x0 + pas.x1) / 2;
+    var h = 3.0, flatY = stubY - N.SLAB - h;
     /* The ladders' heads in the passage's aft end (on the platform), one
-     * a little forward of the other; their feet in reactor control. */
+     * a little forward of the other; their feet in reactor control. They
+     * are gone (2026-12-11, navaldeck.js ONE STAIR, IN THE AUXILIARY ROOM:
+     * they crowded the reactor glass and its doors), but where they stood
+     * still sets the flat's forward end, so her rooms do not move. */
     var headA = Math.min(pas.z1 - 0.4, pas.z0 + (c.decked ? 2.0 : 4.6)), headB = Math.min(pas.z1 - 0.4, pas.z0 + (c.decked ? 2.0 : 3.4));
-    var xA = c.decked ? px + 0.9 : px, xB = c.decked ? px - 0.9 : px;
     var z1 = Math.max(headA, headB) + 0.6, FL = c.decked ? 14 : 12;
     var z0 = z1 - FL, zm = (z0 + z1) / 2;
     var hw = Math.max(2.4, Math.min(3.5, (hold.x1 - hold.x0) / 2 + 0.5));
     var hz = (hold.z0 + hold.z1) / 2;
     var nd = N.layout(hullId, {
       libId: opts.libId, mainY: stubY, z0: z0, z1: z1, hw: hw, key: opts.key,
-      ladderAt: [[xA, headA - run / 2], [xB, headB - run / 2]],
       /* The reactor's trunk is navaldeck's to place, clear of her tank. */
       trunkAt: { aux: [(hold.x0 + hold.x1) / 2 + 0.4, Math.max(z0 + 0.8, Math.min(zm - 0.8, hz))] }
     });
@@ -1909,7 +1921,17 @@
     nd.reactors.forEach(function (rx) {
       var ctl = mine[rx.control];
       if (!ctl) return;
-      var cxm = (ctl.x0 + ctl.x1) / 2;
+      /* BY THE GLASS, NOT IN THE DOOR (2026-12-11). Astra on the Crawler's
+       * flat: "no way to get through the door - there's an invisible wall
+       * here". The panel was centred on the control room, x 0 +- 0.9, but
+       * on a flat this narrow navaldeck lets the reactor door in just
+       * inboard of the tunnel (x 0.54), so the panel's footprint stood
+       * across the doorway - unseen, because the panel is drawn under the
+       * window, not here. Centred on the window as navalize's rooms
+       * already are (and as the reactor block's), kept inside the room,
+       * which is the side navaldeck keeps clear of every door. */
+      var wc = rx.window ? (rx.window.x0 + rx.window.x1) / 2 : (ctl.x0 + ctl.x1) / 2;
+      var cxm = Math.max(ctl.x0 + 0.9, Math.min(ctl.x1 - 0.9, wc));
       items.push({ kind: 'reactorctl', x: cxm, z: ctl.z0 + 0.6, deck: 'flat', label: 'Reactor control  —  the glass',
                    counter: [cxm - 0.9, ctl.z0, cxm + 0.9, ctl.z0 + 0.45] });
       /* Her tank: nobody walks into the water. */
@@ -2069,12 +2091,7 @@
         [-0.2, 0.2].forEach(function (dx) { box(m, sx + dx - 0.02, fy, sz - 0.02, sx + dx + 0.02, ceilY, sz + 0.02, pal.rib); });
         for (var ry = fy + 0.3; ry < ceilY - 0.1; ry += 0.3) box(m, sx - 0.2, ry, sz - 0.015, sx + 0.2, ry + 0.03, sz + 0.015, pal.rib);
         box(m, sx - 0.35, ceilY - 0.05, sz - 0.35, sx + 0.35, ceilY, sz + 0.35, pal.hazardDark);
-      } else {
-        /* An escape trunk's hatch on the wall it is let into, ringed in
-         * hazard yellow. */
-        quad(m, [it.x - 0.4, fy + 0.3, it.z], [it.x + 0.4, fy + 0.3, it.z], [it.x + 0.4, fy + 1.6, it.z], [it.x - 0.4, fy + 1.6, it.z], pal.hazard);
-        quad(m, [it.x - 0.32, fy + 0.38, it.z + 0.003], [it.x + 0.32, fy + 0.38, it.z + 0.003], [it.x + 0.32, fy + 1.52, it.z + 0.003], [it.x - 0.32, fy + 1.52, it.z + 0.003], pal.hatch);
-      }
+      } else trunkMesh(m, pal, it, fy, ceilY, top);
     });
     /* THE REACTORS (2026-11-23, "finish the reactor glow"). The water
      * jacket's tank stands against the bulkhead, so the window in it looks
@@ -2221,6 +2238,53 @@
    * holes ({u0, u1, v0, v1}: doors, windows) cut out. Split at every
    * hole's edges along the wall; each strip is walled wherever no hole
    * covers it. */
+  /* AN ESCAPE TRUNK YOU CAN SEE (2026-12-11). Astra on the Crawler: a
+   * prompt said "escape trunk down to engineering flat" and nothing showed
+   * it happening - no trunk, no ladder, no transition. It was a single
+   * yellow hatch quad at its lower end, standing loose in the room 0.6 m
+   * off any wall (the trunk is placed in a room's free corner, not on a
+   * wall), nothing at its top, and the climb (main.js startRide 'climb')
+   * carried the eye straight up through bare deck. Now it is the trunk:
+   * an open steel cage from the lower floor up through the deckhead to the
+   * floor above, rungs up one face, a coaming round its mouth at the lower
+   * deckhead and another on the upper deck's floor with its hatch lid
+   * stood open. Open, not walled: you stand inside its footprint to use
+   * it, and the walk has no collision for a wall here to agree with.
+   * Static boxes built with the rest of the deck, nothing per frame.
+   * `it` is the lower end's climb item; its other end is (tx, tz), `top`
+   * the upper deck's floor, `ceilY` the lower room's deckhead. Where the
+   * other end was nudged into a different room (`inside`, on the Meridian
+   * and the Leviathan), the shaft still rises at the lower end and the
+   * upper hatch is drawn where you come out. */
+  var TRUNK_HW = 0.45;
+  function trunkMesh(m, pal, it, fy, ceilY, top) {
+    var x = it.x, z = it.z, hw = TRUNK_HW, t = 0.04;
+    var hz = it.fit === 'Z' ? pal.hazard : pal.rib;
+    /* The four corner posts, floor to the floor above. */
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (c) {
+      box(m, x + c[0] * hw - t, fy, z + c[1] * hw - t, x + c[0] * hw + t, top, z + c[1] * hw + t, pal.rib);
+    });
+    /* Rungs across its aft face, every 0.3 m, the full height. */
+    for (var ry = fy + 0.3; ry < top - 0.05; ry += 0.3) {
+      box(m, x - hw + t, ry, z - hw - 0.02, x + hw - t, ry + 0.035, z - hw + 0.02, hz);
+    }
+    /* Its mouth in the lower deckhead, and a hazard band at its foot so
+     * the cage reads as a way out and not as furniture. */
+    function coaming(cx, cz, y, h, col) {
+      box(m, cx - hw - 0.08, y, cz - hw - 0.08, cx + hw + 0.08, y + h, cz - hw, col);
+      box(m, cx - hw - 0.08, y, cz + hw, cx + hw + 0.08, y + h, cz + hw + 0.08, col);
+      box(m, cx - hw - 0.08, y, cz - hw, cx - hw, y + h, cz + hw, col);
+      box(m, cx + hw, y, cz - hw, cx + hw + 0.08, y + h, cz + hw, col);
+    }
+    coaming(x, z, Math.min(ceilY, top) - 0.08, 0.08, pal.jamb);
+    coaming(x, z, fy, 0.02, pal.hazard);
+    /* The top: a coaming proud of the upper floor where you come out, and
+     * its lid hinged up on the aft edge. */
+    var ux = it.tx !== undefined ? it.tx : x, uz = it.tz !== undefined ? it.tz : z;
+    coaming(ux, uz, top, 0.15, pal.hazard);
+    box(m, ux - hw, top + 0.15, uz - hw - 0.08, ux + hw, top + 0.15 + 2 * hw, uz - hw - 0.03, pal.hatch);
+  }
+
   function wallHoles(m, P, a0, a1, y0, y1, holes, col) {
     holeRects(a0, a1, y0, y1, holes).forEach(function (q) {
       quad(m, P(q.u0, q.v0), P(q.u1, q.v0), P(q.u1, q.v1), P(q.u0, q.v1), col);
@@ -2669,6 +2733,117 @@
       d.open = want > d.open ? Math.min(1, d.open + step) : Math.max(0, d.open - step);
       d.shut = d.open < 0.85;
     }
+    /* The platform gates and trunk hatches (entranceCues): the same slide,
+     * the same reach and the same time, but kept out of `doors`, because
+     * every reader of those (walk.js, npc.js's paths, navalMesh's wall
+     * cuts) takes a door for a way between two rooms, and these are not. */
+    var gs = p.gates || [];
+    for (var j = 0; j < gs.length; j++) {
+      var g = gs[j], at = gateAt(p, g);
+      var nearG = w && at ? Math.hypot(w.x - at[0], w.z - at[1]) < DOOR_REACH : false;
+      var wantG = (g.locked || gateHeld(p, g)) ? 0 : (nearG || hold[g.id]) ? 1 : 0;
+      var stepG = Math.max(0, dt || 0) / DOOR_TIME;
+      /* Toward what is wanted, and held there: not `want > open`, which
+       * at fully open steps it back a notch every other frame. */
+      g.open = wantG ? Math.min(1, g.open + stepG) : Math.max(0, g.open - stepG);
+      g.shut = g.open < 0.85;
+    }
+  }
+
+  /* ---- WAYS INTO ANOTHER SPACE (2026-12-12) --------------------------------
+   * Astra, riding the engineering tram: it "needs better signage, little
+   * gates that open, and flashing lights so the player can tell they are
+   * about to transition from one space to another" - and the escape
+   * trunks' ends the same. Each platform's edge was a bare 0.12 m block
+   * across the trackway and each trunk a cage with a prompt; nothing said
+   * "this is a way out of this room" until the prompt did.
+   *
+   * So each tram platform and each end of each escape trunk is a CUE: a
+   * lettered sign, a gate (a platform's) or a hatch (a trunk's) on the door
+   * machinery, opening as you come up to it, and a pair of amber lamps that
+   * alternate while you are at it or the ride is under way and burn steady
+   * otherwise, red when the tram is out (navaldeck's battery rule). The
+   * plan holds what they are; cueMeshes draws them, cueParts says what is
+   * showing this frame. The platform's block stays where it was, as the
+   * gate's sill: what you stand against does not move.
+   *
+   * A gate is door-shaped ({ slide, open, shut }, eased by updateDoors) but
+   * lives in `plan.gates`, not `plan.doors` - see updateDoors. A tram gate
+   * belongs to one platform and stays shut while the tram is not at it. A
+   * trunk's hatch is one object for both its ends (`ends`, by deck), so
+   * climbing through it from below you come out of an open hatch above. */
+  var GATE_HW = 0.6, GATE_H = 1.1;          // the opening's half-width; its height
+  var GATE_SILL = 0.06;                     // the gate's line, off the platform's edge
+  function entranceCues(items, tram) {
+    var cues = [], gates = [];
+    if (tram) {
+      var tdk = tram.deck || 'junction', tx = tram.x || 0;
+      items.forEach(function (it) {
+        if (it.kind !== 'tram' || it.deck !== tdk || !it.counter) return;
+        /* The item at platform A sends you to b. */
+        var end = it.to === 'b' ? 'a' : 'b', c = it.counter, face = end === 'a' ? 1 : -1;
+        var edge = end === 'a' ? c[1] : c[3], zg = edge + face * GATE_SILL;
+        var g = { id: 'gate-tram-' + end, gate: 'tram', end: end, slide: true, open: 0, shut: true, axis: 'z', at: zg,
+                  xc: tx, x0: tx - GATE_HW, x1: tx + GATE_HW, z0: zg - 0.05, z1: zg + 0.05, hw: GATE_HW, h: GATE_H,
+                  deck: tdk, endZ: end === 'a' ? tram.a : tram.b, label: 'Platform gate' };
+        gates.push(g);
+        cues.push({ id: 'tram-' + end, kind: 'tram', end: end, deck: tdk, x: tx, z: edge, face: face, gate: g.id,
+                    sign: end === 'a' ? 'TRAM  —  aft to engineering' : 'TRAM  —  forward to the lift' });
+      });
+    }
+    items.forEach(function (it) {
+      if (it.kind !== 'climb' || it.via !== 'trunk' || !it.up) return;
+      var ends = {};
+      ends[it.deck] = [it.x, it.z]; ends[it.to] = [it.tx, it.tz];
+      var id = 'hatch-' + it.deck + '-' + it.link;
+      var g = { id: id, gate: 'trunk', slide: true, open: 0, shut: true, ends: ends, deck: it.deck, hw: TRUNK_HW,
+                link: it.link, label: 'Trunk hatch' };
+      gates.push(g);
+      cues.push({ id: 'trunk-' + it.deck + '-' + it.link + '-lo', kind: 'trunk', end: 'lo', deck: it.deck, x: it.x, z: it.z,
+                  gate: id, link: it.link, sign: 'ESCAPE TRUNK  ▲' });
+      cues.push({ id: 'trunk-' + it.deck + '-' + it.link + '-hi', kind: 'trunk', end: 'hi', deck: it.to, x: it.tx, z: it.tz,
+                  gate: id, link: it.link, sign: 'ESCAPE TRUNK  ▼' });
+    });
+    return { cues: cues, gates: gates };
+  }
+  /* Where a gate is reached from, on the deck `p` is: a tram gate where it
+   * stands, a trunk's hatch at whichever of its ends is on this deck. A
+   * single-deck flat hull's own deck view carries no deck name (plan()),
+   * and its items are 'main'. */
+  function gateAt(p, g) {
+    if (g.ends) return g.ends[p.deck || 'main'] || null;
+    return [g.xc, g.at];
+  }
+  /* A tram gate is held shut while the tram is anywhere but its platform
+   * (main.js sets plan.live.tramZ; before any ride it stands at a). */
+  function gateHeld(p, g) {
+    if (g.gate !== 'tram') return false;
+    var whole = p.ship || p, live = whole.live || {}, t = whole.tram;
+    if (!t) return false;
+    var tz = live.tramZ !== undefined ? live.tramZ : t.a;
+    return Math.abs(tz - g.endZ) > 0.05;
+  }
+  /* THE TRAM'S STATE, as a lamp reads it. `hull` is her hull as a fraction
+   * (hullHp / hullMax), `cond` the ordered condition. Out (`ok` false, with
+   * why) where navaldeck says the tram link is not passable: at GQ with
+   * the hull under TRAM_BATTERY.outBelow - and under GQ_BELOW she is at GQ
+   * whatever was ordered, so in practice a hull under 40 %. Only a tram
+   * with a battery (the naval decks') goes out. `at` is the end she stands
+   * at, null between them, when she is `moving`.
+   * NOT ENFORCED: main.js startRide does not ask this yet. Here so the
+   * lamps and the gate show what the rule would do, and so the refusal,
+   * when it comes, has its reason in words already. */
+  function tramState(p, hull, cond) {
+    var whole = (p && p.ship) || p, t = whole && whole.tram;
+    if (!t) return null;
+    var live = whole.live || {}, tz = live.tramZ !== undefined ? live.tramZ : t.a;
+    var at = Math.abs(tz - t.a) <= 0.05 ? 'a' : Math.abs(tz - t.b) <= 0.05 ? 'b' : null;
+    var ok = true, why = null, N = global.NavalDeck;
+    if (t.battery && N && N.passable && hull !== undefined && hull !== null && isFinite(hull)) {
+      ok = N.passable({ type: 'tram', battery: t.battery }, cond || 'normal', null, hull);
+      if (!ok) why = 'The tram is out  —  her hull is under ' + Math.round(t.battery.outBelow * 100) + ' % and the battery feed is gone';
+    }
+    return { ok: ok, why: why, at: at, moving: at === null, z: tz };
   }
 
   /* How far a leaf has travelled, in metres, for a door's `open`. Eased,
@@ -3325,6 +3500,7 @@
       if (p.naval) navalMesh(room, pal, p);
       car = carMesh(pal, p);
       tramCar = tramMesh(pal);
+      liftShaftMesh(room, pal, p);
     } else if (rs) {
       merge(shipRoom, room, dyMain);
       merge(shipPortals, portals, dyMain);
@@ -3333,8 +3509,12 @@
     }
     /* An engineering flat with no lift (the L hulls), built in place. */
     if (p.naval && !p.carZ) navalMesh(room, pal, p);
+    /* The tram's platforms and the trunks' ends, marked (2026-12-12): in
+     * place, with every deck built where it is. */
+    var cues = (p.cues && p.cues.length) ? cueMeshes(room, pal, p) : null;
 
     return {
+      cues: cues,
       room: room, portals: portals, seat: seat, lampOk: lampOk, lampNo: lampNo,
       car: car, tram: tramCar, lampDy: dyMain,
       fittings: fittings.f.length ? fittings : null,
@@ -4705,10 +4885,14 @@
       quad(m, [xp - 0.002, 1.18, zb - 0.07], [xp - 0.002, 1.18, zb + 0.07], [xp - 0.002, 1.32, zb + 0.07], [xp - 0.002, 1.32, zb - 0.07], pal.trim);
     }
     box(m, -CAR_HW + 0.02, 0.9, z0 + 0.2, -CAR_HW + 0.06, 0.95, z1 - 0.2, pal.rib);
-    var doors = mesh();
+    /* A vision panel in each (2026-12-12): with the shaft drawn round the
+     * car (liftShaftMesh), what goes past it is each deck's bands, so you
+     * see the floors go by instead of a blank leaf - or the stars. */
+    var doors = mesh(), VX = 0.14, VY0 = 1.25, VY1 = 1.7;
     [z0 + 0.03, z1 - 0.03].forEach(function (z) {
-      quad(doors, [-DOOR_HW, 0, z], [DOOR_HW, 0, z], [DOOR_HW, dh, z], [-DOOR_HW, dh, z], pal.leaf);
-      quad(doors, [-0.02, 0.05, z], [0.02, 0.05, z], [0.02, dh - 0.05, z], [-0.02, dh - 0.05, z], pal.leafEdge);
+      wallHoles(doors, function (u, v) { return [u, v, z]; }, -DOOR_HW, DOOR_HW, 0, dh, [{ u0: -VX, u1: VX, v0: VY0, v1: VY1 }], pal.leaf);
+      quad(doors, [-0.02, 0.05, z], [0.02, 0.05, z], [0.02, VY0 - 0.04, z], [-0.02, VY0 - 0.04, z], pal.leafEdge);
+      quad(doors, [-0.02, VY1 + 0.04, z], [0.02, VY1 + 0.04, z], [0.02, dh - 0.05, z], [-0.02, dh - 0.05, z], pal.leafEdge);
     });
     return { body: m, doors: doors };
   }
@@ -4729,6 +4913,291 @@
       quad(m, [-hw, -0.3, z], [hw, -0.3, z], [hw, -0.05, z], [-hw, -0.05, z], pal.hazard);
     });
     return m;
+  }
+
+  /* THE LIFT SHAFT (2026-12-12). Astra, riding the deck lift: she could
+   * see out into open space, and it should feel like being inside a
+   * vessel. The car is a closed box but for its two doorways, and nothing
+   * stood round its travel, so between floors - and at a landing, through
+   * the car's other doorway, the one that only opens on the bridge - the
+   * doorways looked through the hull at the stars. Now the shaft is drawn:
+   * four walls from just under the lowest deck the car stops at to just
+   * over the car at the highest, a hole in them only where a landing door
+   * is (forward for the bridge's lobby, aft for every other deck), a guide
+   * rail down each side, and at every deck a hazard band at its floor and
+   * a lit band over its door, so floors go past the car's vision panels.
+   * Just outside the car (SHAFT_GAP) and, fore and aft, inside the landing
+   * bulkheads' thickness, so at a landing the bulkhead is still what you
+   * see. Static, built once with the deck, nothing per frame. */
+  var SHAFT_GAP = 0.1, SHAFT_ZGAP = 0.08;
+  function liftShaft(p) {
+    if (!p || !p.carZ || !p.deckY) return null;
+    var stops = (p.deckOrder || []).filter(function (dk) { return p.deckY[dk] !== undefined; });
+    if (!stops.length) return null;
+    var ys = stops.map(function (dk) { return p.deckY[dk]; });
+    var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
+    var holes = { z0: [], z1: [] };
+    p.doors.forEach(function (d) {
+      if (!d.lift || !d.wall || p.deckY[d.deck] === undefined) return;
+      var fwd = Math.min(d.wall[0], d.wall[1]) >= p.carZ[1] - 1e-6;
+      holes[fwd ? 'z1' : 'z0'].push({ u0: -DOOR_HW, u1: DOOR_HW, v0: p.deckY[d.deck], v1: p.deckY[d.deck] + DOOR_H, deck: d.deck });
+    });
+    /* Every deck the shaft passes, stop or not, gets its bands. */
+    var bands = Object.keys(p.deckY).map(function (dk) { return p.deckY[dk]; })
+      .filter(function (y, i, a) { return y >= lo - 1e-6 && y <= hi + 1e-6 && a.indexOf(y) === i; });
+    return { x0: -CAR_HW - SHAFT_GAP, x1: CAR_HW + SHAFT_GAP, z0: p.carZ[0] - SHAFT_ZGAP, z1: p.carZ[1] + SHAFT_ZGAP,
+             y0: lo - 0.05, y1: hi + CAR_H + 0.05, holes: holes, bands: bands, stops: stops };
+  }
+  function liftShaftMesh(m, pal, p) {
+    var S = liftShaft(p);
+    if (!S) return null;
+    var wall = pal.lockWall;
+    [S.x0, S.x1].forEach(function (x) { quad(m, [x, S.y0, S.z0], [x, S.y0, S.z1], [x, S.y1, S.z1], [x, S.y1, S.z0], wall); });
+    [['z0', S.z0], ['z1', S.z1]].forEach(function (f) {
+      var z = f[1];
+      wallHoles(m, function (u, v) { return [u, v, z]; }, S.x0, S.x1, S.y0, S.y1, S.holes[f[0]], wall);
+    });
+    quad(m, [S.x0, S.y0, S.z0], [S.x1, S.y0, S.z0], [S.x1, S.y0, S.z1], [S.x0, S.y0, S.z1], pal.hazardDark);
+    quad(m, [S.x0, S.y1, S.z0], [S.x1, S.y1, S.z0], [S.x1, S.y1, S.z1], [S.x0, S.y1, S.z1], pal.ceil);
+    /* The guide rails, mid-side, in the gap between car and wall. */
+    var zm = (S.z0 + S.z1) / 2;
+    [-1, 1].forEach(function (s) {
+      var xa = s * (CAR_HW + 0.03), xb = s * (CAR_HW + SHAFT_GAP);
+      box(m, Math.min(xa, xb), S.y0, zm - 0.04, Math.max(xa, xb), S.y1, zm + 0.04, pal.rib);
+    });
+    /* The bands, a few millimetres in off the walls so they never share a
+     * plane with them; not across a landing's doorway. */
+    var e = 0.004;
+    S.bands.forEach(function (y) {
+      [[y - 0.08, y, pal.hazard], [y + DOOR_H + 0.18, y + DOOR_H + 0.23, pal.light]].forEach(function (b) {
+        [S.x0 + e, S.x1 - e].forEach(function (x) { quad(m, [x, b[0], S.z0], [x, b[0], S.z1], [x, b[1], S.z1], [x, b[1], S.z0], b[2]); });
+        [['z0', S.z0 + e], ['z1', S.z1 - e]].forEach(function (f) {
+          var z = f[1];
+          wallHoles(m, function (u, v) { return [u, v, z]; }, S.x0, S.x1, b[0], b[1], S.holes[f[0]], b[2]);
+        });
+      });
+    });
+    return S;
+  }
+
+  /* ---- LETTERING (2026-12-12) ---------------------------------------------
+   * walk.js's station signs are a lit panel with dark marks for lettering
+   * at a distance. These say what they mean: a 3 by 5 block font, enough
+   * letters for the signs it is given, each lit pixel a quad, merged along
+   * each row. Anything it has no glyph for is a space. */
+  var GLYPH = {
+    A: ['010', '101', '111', '101', '101'], B: ['110', '101', '110', '101', '110'], C: ['011', '100', '100', '100', '011'],
+    D: ['110', '101', '101', '101', '110'], E: ['111', '100', '110', '100', '111'], F: ['111', '100', '110', '100', '100'],
+    G: ['011', '100', '101', '101', '011'], H: ['101', '101', '111', '101', '101'], I: ['111', '010', '010', '010', '111'],
+    K: ['101', '101', '110', '101', '101'], L: ['100', '100', '100', '100', '111'], M: ['101', '111', '111', '101', '101'],
+    N: ['110', '101', '101', '101', '101'], O: ['010', '101', '101', '101', '010'], P: ['110', '101', '110', '100', '100'],
+    R: ['110', '101', '110', '101', '101'], S: ['011', '100', '010', '001', '110'], T: ['111', '010', '010', '010', '010'],
+    U: ['101', '101', '101', '101', '111'], V: ['101', '101', '101', '101', '010'], W: ['101', '101', '111', '111', '101'],
+    Y: ['101', '101', '010', '010', '010'], '-': ['000', '000', '111', '000', '000'], '—': ['000', '000', '111', '000', '000'],
+    '▲': ['010', '111', '010', '010', '010'], '▼': ['010', '010', '010', '111', '010']
+  };
+  /* `text` centred at `o`, reading along `r` (the reader's right), up `y`,
+   * `px` metres a pixel. Runs of spaces close up to one. */
+  function letters(m, text, o, r, px, col) {
+    var s = String(text).toUpperCase().replace(/\s+/g, ' ');
+    var w = s.length * 4 - 1, u0 = -w * px / 2, v0 = -2.5 * px;
+    for (var i = 0; i < s.length; i++) {
+      var g = GLYPH[s[i]];
+      if (!g) continue;
+      for (var row = 0; row < 5; row++) {
+        var bits = g[row], c = 0;
+        while (c < 3) {
+          if (bits[c] !== '1') { c++; continue; }
+          var c1 = c;
+          while (c1 < 3 && bits[c1] === '1') c1++;
+          var ua = u0 + (i * 4 + c) * px, ub = u0 + (i * 4 + c1) * px;
+          var vb = v0 + (5 - row) * px, va = vb - px;
+          var P = function (u, v) { return [o[0] + r[0] * u, o[1] + v, o[2] + r[2] * u]; };
+          quad(m, P(ua, va), P(ub, va), P(ub, vb), P(ua, vb), col);
+          c = c1;
+        }
+      }
+    }
+  }
+  /* A sign: a lit panel `hw` by `hh` (half sizes) centred at `o`, its face
+   * toward `n` (a unit vector in x/z), the lettering on that face, a
+   * dark back, and a lamp pair at its ends (returned: the lamps change).
+   * One or two lines of text. */
+  var SIGN_LIT = '!#ffd36b', SIGN_INK = '#2a2410', SIGN_BACK = '#1c2129';
+  var LAMP_AMBER = '!#ffb02e', LAMP_DARK = '#4a3814', LAMP_RED = '!#ff3b30';
+  function signMesh(m, o, n, hw, hh, lines) {
+    var r = [n[2], 0, -n[0]];                    // the reader faces -n: their right
+    var P = function (u, v, d) { return [o[0] + r[0] * u + n[0] * d, o[1] + v, o[2] + r[2] * u + n[2] * d]; };
+    quad(m, P(-hw - 0.03, -hh - 0.03, -0.02), P(hw + 0.03, -hh - 0.03, -0.02), P(hw + 0.03, hh + 0.03, -0.02), P(-hw - 0.03, hh + 0.03, -0.02), SIGN_BACK);
+    quad(m, P(-hw, -hh, 0), P(hw, -hh, 0), P(hw, hh, 0), P(-hw, hh, 0), SIGN_LIT);
+    var lead = [o[0] + n[0] * 0.004, o[1], o[2] + n[2] * 0.004];
+    if (lines.length === 1) {
+      var px1 = Math.min(hh * 2 * 0.6 / 5, (hw * 2 * 0.92) / (lines[0].length * 4));
+      letters(m, lines[0], lead, r, px1, SIGN_INK);
+    } else {
+      var px = Math.min(hh * 2 * 0.5 / 5, (hw * 2 * 0.92) / (lines[0].length * 4));
+      var px2 = Math.min(px * 0.7, (hw * 2 * 0.92) / (lines[1].length * 4));
+      letters(m, lines[0], [lead[0], lead[1] + hh * 0.4, lead[2]], r, px, SIGN_INK);
+      letters(m, lines[1], [lead[0], lead[1] - hh * 0.45, lead[2]], r, px2, SIGN_INK);
+    }
+    /* The lamps: a small box at each end, proud of both faces. */
+    var lamps = { on: mesh(), a: mesh(), b: mesh(), red: mesh() };
+    [-1, 1].forEach(function (s) {
+      var u = s * (hw + 0.1), q = 0.06;
+      var c0 = P(u - q, -q, -0.05), c1 = P(u + q, q, 0.05);
+      var bx = [Math.min(c0[0], c1[0]), c0[1], Math.min(c0[2], c1[2]), Math.max(c0[0], c1[0]), c1[1], Math.max(c0[2], c1[2])];
+      box(lamps.on, bx[0], bx[1], bx[2], bx[3], bx[4], bx[5], LAMP_AMBER);
+      box(lamps.a, bx[0], bx[1], bx[2], bx[3], bx[4], bx[5], s < 0 ? LAMP_AMBER : LAMP_DARK);
+      box(lamps.b, bx[0], bx[1], bx[2], bx[3], bx[4], bx[5], s < 0 ? LAMP_DARK : LAMP_AMBER);
+      box(lamps.red, bx[0], bx[1], bx[2], bx[3], bx[4], bx[5], LAMP_RED);
+    });
+    return lamps;
+  }
+  function splitSign(text) {
+    var k = text.indexOf('—');
+    return k < 0 ? [text.trim()] : [text.slice(0, k).trim(), text.slice(k + 1).trim()];
+  }
+  function roomOn(p, dk, x, z) {
+    return p.rooms.filter(function (q) { return q.deck === dk && x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1; })[0] || null;
+  }
+
+  /* THE CUES' MESHES: the static parts (signs, a gate's fixed panels, a
+   * hatch's runners) into the deck's mesh `m`; for each cue its moving
+   * leaves, which way each goes and how far, and its lamp states. */
+  function cueMeshes(m, pal, p) {
+    var out = [];
+    (p.cues || []).forEach(function (cue) {
+      var fy = deckFy(p, cue.deck), e = { cue: cue.id, gate: cue.gate, leaves: [], dirs: [], travel: 0 };
+      if (cue.kind === 'tram') {
+        var f = cue.face, zg = cue.z + f * GATE_SILL, x = cue.x, rr = roomOn(p, cue.deck, x, cue.z + f * 0.5);
+        var ceil = fy + (rr ? rr.y1 : CAR_H + 0.4);
+        /* The fixed panels either side of the opening, out to the trackway's
+         * walls, a little nearer the platform than the leaves, which run
+         * behind them. */
+        var zp = zg + f * 0.03;
+        [-1, 1].forEach(function (s) {
+          var xa = x + s * GATE_HW, xb = x + s * TRAM_HW;
+          box(m, Math.min(xa, xb), fy, zp - 0.02, Math.max(xa, xb), fy + GATE_H, zp + 0.02, pal.jamb);
+          box(m, Math.min(xa, xb), fy + GATE_H - 0.06, zp - 0.025, Math.max(xa, xb), fy + GATE_H, zp + 0.025, pal.hazard);
+          box(m, xa - 0.04, fy, zp - 0.04, xa + 0.04, fy + GATE_H + 0.05, zp + 0.04, pal.rib);
+        });
+        /* Its leaves: a frame, a mid rail and a hazard top, each the
+         * opening's half, sliding out behind the panels. */
+        [-1, 1].forEach(function (s) {
+          var lm = mesh(), xa = x + s * 0.01, xb = x + s * GATE_HW, x0 = Math.min(xa, xb), x1 = Math.max(xa, xb);
+          box(lm, x0, fy + 0.08, zg - 0.015, x1, fy + 0.14, zg + 0.015, pal.leaf);
+          box(lm, x0, fy + 0.55, zg - 0.015, x1, fy + 0.61, zg + 0.015, pal.leaf);
+          box(lm, x0, fy + GATE_H - 0.12, zg - 0.02, x1, fy + GATE_H - 0.04, zg + 0.02, pal.hazard);
+          [x0, x1 - 0.04].forEach(function (xs) { box(lm, xs, fy + 0.02, zg - 0.015, xs + 0.04, fy + GATE_H - 0.04, zg + 0.015, pal.leafEdge); });
+          e.leaves.push(lm); e.dirs.push([s, 0, 0]);
+        });
+        e.travel = GATE_HW - 0.02;
+        /* The sign, hung from the deckhead over the gate, facing the
+         * platform, on two rods. */
+        var sy = Math.min(ceil - 0.35, fy + 2.45), sz = cue.z + f * 0.45, n = [0, 0, f];
+        [-0.6, 0.6].forEach(function (dx) { box(m, x + dx - 0.012, sy + 0.2, sz - 0.012, x + dx + 0.012, ceil, sz + 0.012, pal.rib); });
+        e.lamps = signMesh(m, [x, sy, sz], n, 0.95, 0.2, splitSign(cue.sign));
+      } else {
+        var hw = TRUNK_HW, cx = cue.x, cz = cue.z, rm = roomOn(p, cue.deck, cx, cz);
+        var hi = cue.end === 'hi';
+        /* The hatch: a cover on the upper coaming at the top; at the foot,
+         * one under the lower deckhead's mouth. */
+        var lowIt = p.items.filter(function (q) { return q.kind === 'climb' && q.via === 'trunk' && q.up && q.link === cue.link && (hi ? q.to === cue.deck : q.deck === cue.deck); })[0];
+        var yC;
+        if (hi) yC = fy + 0.15;
+        else {
+          var top = lowIt ? deckFy(p, lowIt.to) : fy + 3, ceilY = rm ? fy + rm.y1 : top;
+          yC = Math.min(ceilY, top) - 0.12;
+        }
+        /* Which way it opens: two leaves parting along x or z, or one
+         * whole cover drawn off one way - whichever this room has the most
+         * floor for beside the trunk, so a leaf is never pushed through a
+         * wall (the trunks stand in a room's corner, 0.5 m off its walls).
+         * Never aft at the top, where its lid stands. As far as the room
+         * lets it, if not all the way. */
+        var L = hw + 0.04;
+        var room0 = function (dx, dz) {
+          if (!rm) return 0;
+          return dx > 0 ? rm.x1 - cx : dx < 0 ? cx - rm.x0 : dz > 0 ? rm.z1 - cz : cz - rm.z0;
+        };
+        var room1 = function (dx, dz) { return room0(dx, dz) - L - 0.05; };
+        var opts2 = [
+          { dirs: [[-1, 0, 0], [1, 0, 0]], need: L, avail: Math.min(room1(-1, 0), room1(1, 0)) },
+          { dirs: [[1, 0, 0]], need: 2 * L, avail: room1(1, 0) },
+          { dirs: [[-1, 0, 0]], need: 2 * L, avail: room1(-1, 0) },
+          { dirs: [[0, 0, 1]], need: 2 * L, avail: room1(0, 1) }
+        ];
+        if (!hi) opts2.push({ dirs: [[0, 0, -1], [0, 0, 1]], need: L, avail: Math.min(room1(0, -1), room1(0, 1)) },
+                            { dirs: [[0, 0, -1]], need: 2 * L, avail: room1(0, -1) });
+        var best = opts2.reduce(function (a, b) { return Math.min(1, b.avail / b.need) > Math.min(1, a.avail / a.need) + 1e-9 ? b : a; });
+        e.travel = Math.max(0, Math.min(best.need, best.avail));
+        best.dirs.forEach(function (dv) {
+          var lm = mesh(), two = best.dirs.length === 2;
+          /* The leaf's extent across its travel: half the mouth, or all of it. */
+          var a0 = two ? (dv[0] + dv[2] < 0 ? -L : 0) : -L, a1 = two ? (dv[0] + dv[2] < 0 ? 0 : L) : L;
+          var alongX = dv[0] !== 0;
+          if (alongX) box(lm, cx + a0, yC, cz - L, cx + a1, yC + 0.03, cz + L, pal.hatch);
+          else box(lm, cx - L, yC, cz + a0, cx + L, yC + 0.03, cz + a1, pal.hatch);
+          /* A hazard edge along its leading side. */
+          var lead = dv[0] + dv[2] < 0 ? a1 : a0, hy0 = yC + (hi ? 0.03 : -0.004), hy1 = yC + (hi ? 0.034 : 0);
+          var h0 = Math.min(lead, lead - (dv[0] + dv[2]) * 0.05), h1 = Math.max(lead, lead - (dv[0] + dv[2]) * 0.05);
+          if (alongX) box(lm, cx + h0, hy0, cz - L, cx + h1, hy1, cz + L, pal.hazard);
+          else box(lm, cx - L, hy0, cz + h0, cx + L, hy1, cz + h1, pal.hazard);
+          e.leaves.push(lm); e.dirs.push(dv);
+        });
+        /* The sign, facing aft (the rungs' face, and the side the top's lid
+         * leans to): at the foot across the cage's top, at the head on the
+         * standing lid. */
+        var sOy = hi ? fy + 0.15 + 0.62 : Math.min(yC - 0.25, fy + 2.0);
+        var sOz = hi ? cz - hw - 0.085 : cz - hw - 0.05;
+        e.lamps = signMesh(m, [cx, sOy, sOz], [0, 0, -1], hw - 0.05, 0.1, [cue.sign]);
+      }
+      out.push(e);
+    });
+    return out;
+  }
+
+  /* WHAT THE CUES SHOW THIS FRAME, as render parts ({ mesh, off }). `hull`
+   * her hull fraction, `t` a wall clock in seconds (the lamps blink on it;
+   * time-warp has no business making them strobe). A gate is as open as
+   * updateDoors has it - but a tram gate also closes as the tram pulls
+   * away from its platform and opens as it pulls in, over the last
+   * GATE_EASE metres, because updateDoors is not run while you ride and
+   * the gate you left would otherwise stand open behind you; and stays
+   * shut while the tram is out. Lamps: red while the tram is out;
+   * alternating while you are at the gate (it is open) or the tram is
+   * between its ends; steady amber otherwise. */
+  var GATE_EASE = 1.5, BLINK_HZ = 1.25;
+  function cueLamp(p, cue, g, ts, t) {
+    if (cue.kind === 'tram' && ts && !ts.ok) return 'red';
+    var active = (g && g.open > 0.05) || (cue.kind === 'tram' && ts && ts.moving);
+    if (!active) return 'on';
+    return Math.floor((t || 0) * BLINK_HZ * 2) % 2 ? 'b' : 'a';
+  }
+  function gateOpen(p, g, ts) {
+    if (!g) return 0;
+    var o = g.open || 0;
+    if (g.gate === 'tram' && ts) {
+      if (!ts.ok) return 0;
+      o *= Math.max(0, Math.min(1, 1 - Math.abs(ts.z - g.endZ) / GATE_EASE));
+    }
+    return o;
+  }
+  function cueParts(p, cm, hull, t) {
+    var parts = [];
+    if (!p || !cm || !cm.length) return parts;
+    var byId = {}, byCue = {};
+    (p.gates || []).forEach(function (g) { byId[g.id] = g; });
+    (p.cues || []).forEach(function (c) { byCue[c.id] = c; });
+    var ts = p.tram ? tramState(p, hull) : null;
+    cm.forEach(function (e) {
+      var g = byId[e.gate], cue = byCue[e.cue];
+      if (!cue) return;
+      var o = gateOpen(p, g, ts), tr = e.travel * o * o * (3 - 2 * o);
+      e.leaves.forEach(function (lm, i) { parts.push({ mesh: lm, off: [e.dirs[i][0] * tr, 0, e.dirs[i][2] * tr] }); });
+      parts.push({ mesh: e.lamps[cueLamp(p, cue, g, ts, t)] });
+    });
+    return parts;
   }
 
   /* An inside-out box: the walls of a room. `skip` names the ends that are
@@ -4818,7 +5287,9 @@
     LOCK_HW: LOCK_HW, DOOR_REACH: DOOR_REACH, DOOR_TIME: DOOR_TIME, SEAT: SEAT,
     reactorGlowMesh: reactorGlowMesh, reactorPower: reactorPower, scramReactor: scramReactor, restartReactor: restartReactor,
     reactorTank: reactorTank,
-    reactorRods: reactorRods,
+    reactorRods: reactorRods, trunkMesh: trunkMesh, TRUNK_HW: TRUNK_HW,
+    liftShaft: liftShaft, cueParts: cueParts, cueLamp: cueLamp, gateOpen: gateOpen, tramState: tramState,
+    GATE_HW: GATE_HW, GATE_H: GATE_H, SHAFT_GAP: SHAFT_GAP, CAR_HW: CAR_HW, TRAM_HW: TRAM_HW,
     PALETTES: PALETTES, FLAT_HULLS: FLAT_HULLS, BLOCK_HULLS: BLOCK_HULLS, blockVariant: blockVariant, SYNDICATE: SYNDICATE, NAVY: NAVY,
     CRATE_STACK: CRATE_STACK, CRATE_SCALE: CRATE_SCALE,
     paletteFor: paletteFor, plan: plan, planFitted: planFitted, updateDoors: updateDoors, leafTravel: leafTravel,

@@ -709,7 +709,11 @@
     if (navy && fit === 'Z') {
       /* The scuttle let into the hatch: Yoke, so open at general quarters;
        * a vertical ladder, one at a time. */
-      link(p, 'scuttle', lo, hi, 'Y', [x + side * 0.35, z + run / 2 - 0.4], { of: l.id, climb: true });
+      /* A lone stair (side 0, 2026-12-11: the flat's one stair) has no
+       * partner to stand clear of, so its scuttle goes beside its foot,
+       * inboard, rather than in its own treads. */
+      var sAt = side ? [x + side * 0.35, z + run / 2 - 0.4] : [x + (x <= 0 ? 0.75 : -0.75), z - run / 2 + 0.4];
+      link(p, 'scuttle', lo, hi, 'Y', sAt, { of: l.id, climb: true });
     }
     return l;
   }
@@ -770,12 +774,27 @@
      * so the doorway ran the reactor room's length (found 2026-11-23). */
     var tw = rr.tunnel;
     link(p, 'wtdoor', eng, tw || rr.control, navy ? 'Z' : 'D', [tw ? (tw.x0 + tw.x1) / 2 : f.hw - 0.8, zm], { bulkhead: zm });
-    /* The ladders' heads and the trunks' tops may be placed (opts.ladderAt:
-     * [starboard, port] centres; opts.trunkAt: { aux, reactor }), so they
-     * come up into the rooms over them. */
-    var zl = z1 - 1.2, la = opts.ladderAt || [[f.hw * 0.5, zl], [-f.hw * 0.5, zl]], ta = opts.trunkAt || {};
-    ladder(p, rr.control, stub, navy ? 'Z' : null, la[0][0], la[0][1], 1, 'up', navy);
-    ladder(p, rr.control, stub, navy ? 'Z' : null, la[1][0], la[1][1], -1, 'down', navy);
+    /* ONE STAIR, IN THE AUXILIARY ROOM (2026-12-11). Astra on the
+     * Crawler's flat: "two sets of stairs blocking access to the glass",
+     * and her ruling: "only one staircase between the engineering tram deck
+     * and the engineering flat, and it must not block access to any other
+     * part of engineering". The pair stood in reactor control, whose 2.7 m
+     * puts any stair's foot against the reactor wall - the same strip as
+     * the glass, its panel, the reactor door and the tunnel door. A navy
+     * pair (up to starboard, down to port) is a ladder STATION's rule, for
+     * a deck's traffic; this is one machinery flat, so it gets one stair,
+     * no traffic rule, in the auxiliary room: deep enough for its whole
+     * run, nothing else on its floor but the aux trunk, and its head comes
+     * up between her drives in the engine room over it. The trunks stay as
+     * the second way down: the reactor's own still reaches the reactor if
+     * the stair (or, at GQ, its Z hatch, with the scuttle beside it open)
+     * or the watertight door to the tunnel is cut.
+     * Placed by opts.stairAt ([x, z] centre) if given; otherwise on her
+     * port quarter of the room, its head a hand aft of its forward wall. */
+    var sRise = SLAB + h, sRun = sRise / Math.tan(Math.PI / 3);
+    var sa = opts.stairAt || [-Math.min(0.95, f.hw * 0.37), eng.z1 - 0.1 - sRun / 2];
+    var ta = opts.trunkAt || {};
+    ladder(p, eng, stub, navy ? 'Z' : null, sa[0], sa[1], 0, null, navy);
     link(p, 'trunk', eng, stub, null, ta.aux || [-f.hw + 0.8, z0 + 1.2], { climb: true });
     /* The reactor's trunk in the free corner aft, inboard of the tunnel:
      * her tank fills the rest. */

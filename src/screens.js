@@ -3467,7 +3467,9 @@
   }
 
   function drawShipScreen(ctx, w, bottom) {
-    if (G.shipTab !== 'guns' && G.shipTab !== 'panels' && G.shipTab !== 'ordnance' && G.shipTab !== 'notes') G.shipTab = 'status';
+    if (G.shipTab !== 'guns' && G.shipTab !== 'panels' && G.shipTab !== 'ordnance' && G.shipTab !== 'notes' &&
+        G.shipTab !== 'survey') G.shipTab = 'status';
+    var survey = G.shipTab === 'survey';
     var guns = G.shipTab === 'guns';
     var panels = G.shipTab === 'panels';
     var ordnance = G.shipTab === 'ordnance';
@@ -3481,12 +3483,14 @@
                         : panels ? 'SHIP — CONSOLE PANELS'
                         : ordnance ? 'SHIP — ORDNANCE'
                         : notes ? 'SHIP — NOTES'
+                        : survey ? 'SHIP — SURVEY'
                         : 'SHIP STATUS & INVENTORY',
                         guns ? 'Tab ordnance   ·   space fires A   ·   shift+space fires B'
                         : panels ? 'Tab notes   ·   pick a mount, then pick a page'
                         : ordnance ? 'Tab panels   ·   ↑↓ charge   ·   C guard   ·   Enter launch   ·   D disarm   ·   X detonate'
                         : notes ? (NOTE ? 'Esc stops writing   ·   kept as you type'
-                                        : 'Tab status   ·   Enter writes   ·   E exports   ·   ↑↓ scroll the log')
+                                        : 'Tab survey   ·   Enter writes   ·   E exports   ·   ↑↓ scroll the log')
+                        : survey ? 'Tab status   ·   Shift+M survey on/off   ·   R/M/B/G/I/K/W layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
                              : (G.ship.docked ? 'Tab guns   ·   F4 trade   ·   ↑↓ select   ·   Del jettison'
                                               : 'Tab guns   ·   ↑↓ select   ·   Del jettison   ·   Shift+Del all' +
                                                 (G.ship.cargo && G.ship.cargo.hydrogen > 0 && G.ship.fuel < G.ship.fuelCap - 0.01 ? '   ·   Enter on hydrogen: to tanks' : '')));
@@ -3501,7 +3505,13 @@
                  { id: 'guns',   label: 'GUNS' },
                  { id: 'ordnance', label: 'ORDNANCE' },
                  { id: 'panels', label: 'PANELS' },
-                 { id: 'notes',  label: 'NOTES' } ];
+                 { id: 'notes',  label: 'NOTES' },
+                 /* THE SURVEY TAB (2026-12-12, Astra's playtest): the
+                  * planetary scanner (Shift+F3) itself, hosted here so the
+                  * ship's own screen is where the survey lives, with the
+                  * on/off switch on it. Not a second survey screen - the
+                  * same drawScannerScreen, below this tab strip. */
+                 { id: 'survey', label: 'SURVEY' } ];
     var tx = pad;
     for (var ti = 0; ti < tabs.length; ti++) {
       var tw = tabs[ti].wide ? tabW : 90;
@@ -3522,6 +3532,7 @@
     }
     top = tabY + tabH + 6;   // content starts below the tab strip
 
+    if (survey) { drawScannerScreen(ctx, w, bottom, top - 4); return; }
     if (panels) { drawPanelsTab(ctx, pad, top, w, bottom); return; }
     if (notes) { drawNotesTab(ctx, pad, top, w, bottom); return; }
     if (ordnance) { drawOrdnanceTab(ctx, pad, top, w, bottom); return; }
@@ -3849,12 +3860,19 @@
     var barY = y + 26;
     ctx.save();
     ctx.font = 'bold 11px ui-monospace, monospace';
-    var pTight = sum.powerFree < 1.0, mTight = sum.massFree < 1.5;
+    /* The yard judges a fit with the survey switch ON (2026-12-12): the
+     * instruments draw only while running, but a fit that cannot run them
+     * is not a working fit, so the bar shows that figure and says how much
+     * of it is the survey's. */
+    var pFree = sum.powerFreeOn !== undefined ? sum.powerFreeOn : sum.powerFree;
+    var pUsed = sum.powerUsedOn !== undefined ? sum.powerUsedOn : sum.powerUsed;
+    var pTight = pFree < 1.0, mTight = sum.massFree < 1.5;
     /* Red when she is drawing more than she makes — possible since a cool
      * hand's saving counts here and can be paid off (2026-10-25). */
-    ctx.fillStyle = sum.powerFree < 0 ? '#ff6b5a' : pTight ? '#ffb86b' : '#7fd6c0';
-    ctx.fillText('POWER ' + sum.powerUsed.toFixed(1) + ' / ' + sum.powerCap.toFixed(1) + ' MW' +
-                 (sum.powerFree < 0 ? '  OVER — guns slow' : ''),
+    ctx.fillStyle = pFree < 0 ? '#ff6b5a' : pTight ? '#ffb86b' : '#7fd6c0';
+    ctx.fillText('POWER ' + pUsed.toFixed(1) + ' / ' + sum.powerCap.toFixed(1) + ' MW' +
+                 (sum.powerSurvey > 0 ? ' (survey ' + sum.powerSurvey.toFixed(1) + ', on only)' : '') +
+                 (pFree < 0 ? '  OVER — guns slow' : ''),
                  x + 12, barY + 11);
     ctx.fillStyle = mTight ? '#ffb86b' : '#7fd6c0';
     ctx.fillText('MASS ' + sum.massUsed.toFixed(1) + ' / ' + sum.massCap + ' t',
@@ -6124,7 +6142,7 @@
     var sum = q.summary || {};
     row('  ' + (q.ok ? 'QUOTE' : 'CANNOT BUILD') + ':  hull ' + (q.hull || 0) + ' + fittings ' + (q.gear || 0) +
         ' = ' + (q.cost || 0) + ' cr  ·  ready in ' + (q.days || 0) + ' days',
-        (q.ok ? '' : q.why + '  ·  ') + 'power ' + (sum.powerUsed || 0).toFixed(1) + ' / ' +
+        (q.ok ? '' : q.why + '  ·  ') + 'power ' + (sum.powerUsedOn !== undefined ? sum.powerUsedOn : sum.powerUsed || 0).toFixed(1) + ' / ' +
         (sum.powerCap || 0).toFixed(1) + ' MW · fit ' + (sum.massUsed || 0).toFixed(1) + ' / ' +
         (sum.massCap || 0) + ' t',
         function () {}, true, { hot: !q.ok });
@@ -6375,7 +6393,8 @@
       { name: 'Ship', value: s.shipName || (hull ? hull.name : '—') },
       { name: 'Registration', value: s.reg || '—' },
       { name: 'Hull', value: hull ? hull.name : '—' },
-      { name: 'Reactor', value: sum.powerUsed.toFixed(1) + ' / ' + sum.powerCap.toFixed(1) + ' MW' },
+      { name: 'Reactor', value: sum.powerUsed.toFixed(1) + ' / ' + sum.powerCap.toFixed(1) + ' MW' +
+        (sum.powerSurvey > 0 ? (sum.surveyOn ? ' (survey on)' : ' (+' + sum.powerSurvey.toFixed(1) + ' survey, off)') : '') },
       { name: 'Fit tonnage', value: sum.massUsed.toFixed(1) + ' / ' + sum.massCap + ' t' },
       { name: 'Torch drive', value: s.thrustKN + ' kN' },
       { name: 'Reaction mass tank', value: s.thrusterCap + ' t' },
@@ -7631,8 +7650,22 @@
      * that far, so following the ship does not rebuild it every frame. */
     pitch = Math.round(Math.max(-85, Math.min(85, pitch)) * 2) / 2;
     yaw = Math.round((((yaw % 360) + 360) % 360) * 2) / 2;
-    var R = Math.floor(Math.min(mapH, mapW) / 2) - 4;
-    return { cx: Math.round(mapX + mapW / 2), cy: Math.round(mapY + mapH / 2), R: R,
+    /* THE ZOOM MAGNIFIES THE SPHERE (2026-12-12, Astra's playtest: the
+     * zoom button "doesn't actually make the planet bigger"). The globe
+     * used to be blitted at one fixed size whatever ui.zoom said, because
+     * the texture is drawn at 1x and the zoom was only ever applied to the
+     * flat map's viewport. Now the radius is the 1x radius times the zoom,
+     * about the centre of the disc - which is the point facing you, so 8x
+     * is a close look at whatever the globe is turned to - and the map
+     * rectangle clips it. The blit walks only the clipped part (`clip`),
+     * so 8x costs no more pixels than the map rectangle holds. */
+    var z = ZOOMS[ui.zoom | 0] || 1;
+    var R = (Math.floor(Math.min(mapH, mapW) / 2) - 4) * z;
+    var cx = Math.round(mapX + mapW / 2), cy = Math.round(mapY + mapH / 2);
+    var x0 = Math.max(Math.floor(mapX), cx - R), y0 = Math.max(Math.floor(mapY), cy - R);
+    var x1 = Math.min(Math.ceil(mapX + mapW), cx + R), y1 = Math.min(Math.ceil(mapY + mapH), cy + R);
+    return { cx: cx, cy: cy, R: R, z: z,
+             clip: { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) },
              yaw: yaw * Math.PI / 180, pitch: pitch * Math.PI / 180, yawDeg: yaw, pitchDeg: pitch };
   }
   /* (u, v) on the map to the screen, or null on the far side. */
@@ -7656,24 +7689,27 @@
     return { u: u, v: Math.max(0, Math.min(0.999999, 0.5 - lat / Math.PI)) };
   }
   function scanGlobeBlit(ctx, tex, V) {
-    var S = V.R * 2;
-    if (!globeOut || globeOut.cv.width !== S) {
+    /* Only the part of the disc inside the map rectangle (V.clip): at 1x
+     * that is the whole disc's square, zoomed it is the rectangle. */
+    var C = V.clip || { x: V.cx - V.R, y: V.cy - V.R, w: V.R * 2, h: V.R * 2 };
+    var OW = C.w, OH = C.h;
+    if (!globeOut || globeOut.cv.width !== OW || globeOut.cv.height !== OH) {
       var cv = document.createElement('canvas');
-      cv.width = S; cv.height = S;
+      cv.width = OW; cv.height = OH;
       globeOut = { cv: cv, ctx: cv.getContext('2d') };
-      globeOut.img = globeOut.ctx.createImageData(S, S);
+      globeOut.img = globeOut.ctx.createImageData(OW, OH);
     }
-    var key = [S, V.yaw.toFixed(4), V.pitch.toFixed(4), tex.w, tex.h].join('|');
+    var key = [V.R, C.x, C.y, OW, OH, V.cx, V.cy, V.yaw.toFixed(4), V.pitch.toFixed(4), tex.w, tex.h].join('|');
     if (!globeTab || globeTab.key !== key) {
-      var idx = new Int32Array(S * S), shade = new Float32Array(S * S);
-      for (var py = 0; py < S; py++) {
-        for (var px = 0; px < S; px++) {
-          var k = py * S + px;
-          var q = scanGlobeUnproject(V, V.cx - V.R + px + 0.5, V.cy - V.R + py + 0.5);
+      var idx = new Int32Array(OW * OH), shade = new Float32Array(OW * OH);
+      for (var py = 0; py < OH; py++) {
+        for (var px = 0; px < OW; px++) {
+          var k = py * OW + px, sx = C.x + px + 0.5, sy = C.y + py + 0.5;
+          var q = scanGlobeUnproject(V, sx, sy);
           if (!q) { idx[k] = -1; continue; }
           var tx = Math.min(tex.w - 1, Math.floor(q.u * tex.w)), ty = Math.min(tex.h - 1, Math.floor(q.v * tex.h));
           idx[k] = (ty * tex.w + tx) * 4;
-          var x = (px + 0.5 - V.R) / V.R, y = (py + 0.5 - V.R) / V.R;
+          var x = (sx - V.cx) / V.R, y = (sy - V.cy) / V.R;
           shade[k] = 0.55 + 0.45 * Math.sqrt(Math.max(0, 1 - x * x - y * y));
         }
       }
@@ -7689,8 +7725,10 @@
     }
     globeOut.ctx.putImageData(globeOut.img, 0, 0);
     ctx.save();
-    ctx.drawImage(globeOut.cv, V.cx - V.R, V.cy - V.R);
-    /* The limb, lit like the cut edge of the cutaways. */
+    ctx.drawImage(globeOut.cv, C.x, C.y);
+    /* The limb, lit like the cut edge of the cutaways - clipped to the map
+     * rectangle, since a zoomed globe's limb runs off it. */
+    ctx.beginPath(); ctx.rect(C.x, C.y, C.w, C.h); ctx.clip();
     ctx.shadowColor = 'rgba(127,214,255,0.8)'; ctx.shadowBlur = 12;
     ctx.strokeStyle = 'rgba(160,230,255,0.7)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(V.cx, V.cy, V.R, 0, Math.PI * 2); ctx.stroke();
@@ -7834,7 +7872,14 @@
           var lv = (sky.low[i00] * w00 + sky.low[i01] * w01 + sky.low[i10] * w10 + sky.low[i11] * w11) * (1 - cv);
           var aL = 0.55 * lv;
           r = 150 * aL + r * (1 - aL); g = 168 * aL + g * (1 - aL); b = 186 * aL + b * (1 - aL);
-          var aC = 0.82 * cv;
+          /* CLOUD, not only rain (2026-12-12, Astra's playtest): the white
+           * is Weather's cloud cover - the deck plus each cyclone's arms as
+           * cloud (Weather.cycloneBand) - so a storm reads as a spiral of
+           * cloud from orbit, the way you would judge a landing. The low
+           * layer is in it already, grey under above. A map from before
+           * `cover` existed falls back to the deck. */
+          var cov = sky.cover ? (sky.cover[i00] * w00 + sky.cover[i01] * w01 + sky.cover[i10] * w10 + sky.cover[i11] * w11) : cv;
+          var aC = 0.86 * Math.max(cv, cov);
           r = 236 * aC + r * (1 - aC); g = 242 * aC + g * (1 - aC); b = 248 * aC + b * (1 - aC);
           if (sv2 > 0.10) {
             /* From the ramp's green (0.12, light rain) to its magenta (0.88):
@@ -8169,13 +8214,24 @@
     }
     var sl = bm.slice;
 
-    /* THE DISC */
+    /* THE DISC. Zoomed about its centre (2026-12-12, Astra's playtest:
+     * the zoom button cycled and nothing got bigger) - the same ZOOMS the
+     * map uses, the wheel over the disc and +/- alike, clipped to the
+     * disc's square. The contacts below are placed off Rpx, so they move
+     * with it. */
+    var gz = ZOOMS[scanUI().zoom | 0] || 1;
+    var cxm = discX + disc / 2, cym = discY + disc / 2, Rpx = disc / 2 * gz;
+    if (G.cursor && G.cursor.active && G.cursor.x >= discX && G.cursor.x <= discX + disc &&
+        G.cursor.y >= discY && G.cursor.y <= discY + disc) {
+      setScrollRegion(discX, discY, disc, disc, function (dir) { scanZoom(-dir); });
+    }
+    ctx.save();
+    ctx.beginPath(); ctx.rect(discX, discY, disc, disc); ctx.clip();
     ctx.save();
     ctx.fillStyle = '#02060a';
     ctx.fillRect(discX, discY, disc, disc);
-    ctx.drawImage(bm.canvas, discX, discY, disc, disc);
+    ctx.drawImage(bm.canvas, cxm - Rpx, cym - Rpx, Rpx * 2, Rpx * 2);
     /* The limb, and the core boundary the profile was built on. */
-    var cxm = discX + disc / 2, cym = discY + disc / 2, Rpx = disc / 2;
     ctx.strokeStyle = 'rgba(127,214,255,0.5)';
     ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.arc(cxm, cym, Rpx, 0, Math.PI * 2); ctx.stroke();
@@ -8232,6 +8288,14 @@
       }
     }
     ctx.restore();
+    ctx.restore();                                   // the disc's clip
+    if (gz > 1) {
+      ctx.save();
+      ctx.font = '10px ui-monospace, monospace';
+      ctx.fillStyle = '#4f7d90';
+      ctx.fillText(gz + 'x about the centre', discX + 4, discY + disc - 6);
+      ctx.restore();
+    }
 
     /* THE LEGEND under the disc. */
     ctx.save();
@@ -8340,6 +8404,28 @@
     inner: '#f6dc8c', envelope: '#486888', deep: '#6a5c9c'
   };
   var INT_MIN_PX = 3;
+  /* THE GRAVITY CONTACTS' OWN INK (2026-12-12, Astra's playtest of the
+   * INTERIOR layer: the circles were "the same colour as the mantle and
+   * nothing says what they are"). They rang the gravity slice's warm
+   * orange, which is fine over that slice's blue-white field and vanishes
+   * over a cutaway whose mantle, magma and outer core are all orange. So
+   * on the cutaway a dense mass is green and a low is pink - two hues no
+   * layer in INT_INK uses - and the panel names them, with depth. The
+   * test holds the inks apart from every layer (intContactClash). */
+  var INT_CONTACT_INK = { mass: '#8dff5a', low: '#ff6bd8' };
+  /* The nearest any layer ink comes to a contact ink, as an RGB distance:
+   * the test's measure, kept beside the colours it judges. */
+  function intContactClash() {
+    var worst = Infinity;
+    Object.keys(INT_CONTACT_INK).forEach(function (k) {
+      var a = hexRGB(INT_CONTACT_INK[k]);
+      Object.keys(INT_INK).forEach(function (g) {
+        var b = hexRGB(INT_INK[g]);
+        worst = Math.min(worst, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+      });
+    });
+    return worst;
+  }
   function drawInteriorLayer(ctx, w, top, bottom, T) {
     var In = global.Interior, Gr = global.Gravity, Sv = global.Survey, Cb = global.Combat;
     var ui = scanUI();
@@ -8366,7 +8452,13 @@
     var M = In.measured(body, sys, kit);
     var panelW = 340, pad = 14, discY = top + 62;
     var disc = Math.max(240, Math.min(w - panelW - pad * 3 - 44, bottom - discY - 78));
-    var discX = 44, cxm = discX + disc / 2, cym = discY + disc / 2, Rpx = disc / 2;
+    /* Zoomed about the centre, as the gravity slice is (2026-12-12). */
+    var iz = ZOOMS[ui.zoom | 0] || 1;
+    var discX = 44, cxm = discX + disc / 2, cym = discY + disc / 2, Rpx = disc / 2 * iz;
+    if (G.cursor && G.cursor.active && G.cursor.x >= discX && G.cursor.x <= discX + disc &&
+        G.cursor.y >= discY && G.cursor.y <= discY + disc) {
+      setScrollRegion(discX, discY, disc, disc, function (dir) { scanZoom(-dir); });
+    }
 
     ctx.save();
     ctx.font = 'bold 15px ui-monospace, monospace';
@@ -8400,6 +8492,8 @@
       if (bi > 0) bb.to = Math.min(bb.to, bands[bi - 1].from);
       if (bb.to - bb.from < minF && bb.from > 0) bb.from = Math.max(0, bb.to - minF);
     }
+    ctx.save();                                      // the disc's clip, for a zoomed cut
+    ctx.beginPath(); ctx.rect(discX, discY, disc, disc); ctx.clip();
     ctx.save();
     var grd = ctx.createRadialGradient(cxm, cym, 0, cxm, cym, Rpx);
     var stops = [];
@@ -8423,7 +8517,7 @@
       if (b2.from > 0) ctx.arc(cxm, cym, Rpx * b2.from, 0, Math.PI * 2, true);
       ctx.clip();
       ctx.strokeStyle = 'rgba(120,150,170,0.18)'; ctx.lineWidth = 1;
-      for (var hx = -2 * disc; hx < disc; hx += 9) {        // from far enough left to reach the lower-left limb
+      for (var hx = -2 * Rpx; hx < 2 * Rpx; hx += 9) {      // from far enough left to reach the lower-left limb
         ctx.beginPath(); ctx.moveTo(cxm + hx, cym - Rpx); ctx.lineTo(cxm + hx + 2 * Rpx, cym + Rpx); ctx.stroke();
       }
       ctx.restore();
@@ -8464,12 +8558,18 @@
     var gcs = gl && Gr && Gr.contacts ? Gr.contacts(body, sys, gl, svl) : [];
     var mcs = hasMag && Sv.magContacts ? Sv.magContacts(body, sys, rec, svl) : [];
     ctx.save();
+    ctx.font = 'bold 9px ui-monospace, monospace';
     gcs.forEach(function (c) {
       var p = place(c.lat, c.lon, (c.depthKm != null ? c.depthKm : 2) + (c.radKm || 10));
-      ctx.strokeStyle = 'rgba(0,0,0,' + (p.a * 0.7).toFixed(2) + ')'; ctx.lineWidth = 4;
+      var ink = c.low ? INT_CONTACT_INK.low : INT_CONTACT_INK.mass;
+      ctx.globalAlpha = p.a;
+      ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = (c.low ? 'rgba(176,156,255,' : 'rgba(255,186,110,') + p.a.toFixed(2) + ')'; ctx.lineWidth = 1.8;
+      ctx.strokeStyle = ink; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI * 2); ctx.stroke();
+      /* Its depth beside it, where the grade gives one. */
+      if (c.depthKm != null) scanText(ctx, Math.round(c.depthKm).toLocaleString() + ' km', p.x + 9, p.y + 3, ink);
+      ctx.globalAlpha = 1;
     });
     mcs.forEach(function (c) {
       if (c.broad) return;                                  // shallow and spread: the map shows it, not a section
@@ -8480,6 +8580,12 @@
       ctx.beginPath(); ctx.moveTo(p.x, p.y - 5); ctx.lineTo(p.x + 5, p.y); ctx.lineTo(p.x, p.y + 5); ctx.lineTo(p.x - 5, p.y); ctx.closePath(); ctx.stroke();
     });
     ctx.restore();
+    ctx.restore();                                   // the disc's clip
+    if (iz > 1) {
+      ctx.save(); ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#4f7d90';
+      ctx.fillText(iz + 'x about the centre', discX + 4, discY + disc - 6);
+      ctx.restore();
+    }
 
     /* ---- THE PANEL: the plane, what is measured, what is inferred ---- */
     var pxl = discX + disc + pad * 2, pw2 = Math.max(240, w - pxl - pad), py2 = discY;
@@ -8529,8 +8635,23 @@
     ctx.fillStyle = '#7fd6c0';
     ctx.fillText('ON THE CUT', pxl, y);
     ctx.font = '10px ui-monospace, monospace';
-    y += 15; ctx.fillStyle = 'rgba(255,186,110,0.9)';
-    ctx.fillText('○ ' + gcs.length + ' gravity contact' + (gcs.length === 1 ? '' : 's') + (gl ? '' : ' (no gravimeter)'), pxl, y);
+    /* Named for what they are, in their own ink, with the depth range
+     * the grade pins them to (Astra, 2026-12-12). */
+    var dense = gcs.filter(function (c) { return !c.low; }), lows = gcs.filter(function (c) { return c.low; });
+    function depthSpan(list) {
+      var ds = list.map(function (c) { return c.depthKm; }).filter(function (d) { return d != null; });
+      if (!ds.length) return '';
+      var lo = Math.min.apply(null, ds), hi = Math.max.apply(null, ds);
+      return ', ' + (Math.round(lo) === Math.round(hi) ? Math.round(lo).toLocaleString()
+                                                       : Math.round(lo).toLocaleString() + '–' + Math.round(hi).toLocaleString()) + ' km down';
+    }
+    y += 15; ctx.fillStyle = INT_CONTACT_INK.mass;
+    ctx.fillText('○ ' + dense.length + ' gravity contact' + (dense.length === 1 ? '' : 's') + ' (dense mass)' +
+                 (gl ? depthSpan(dense) : ' (no gravimeter)'), pxl, y);
+    if (lows.length) {
+      y += 15; ctx.fillStyle = INT_CONTACT_INK.low;
+      ctx.fillText('○ ' + lows.length + ' gravity low' + (lows.length === 1 ? '' : 's') + ' (light mass: ice, salt, a void)' + depthSpan(lows), pxl, y);
+    }
     var nb = mcs.filter(function (c) { return !c.broad; }).length;
     y += 15; ctx.fillStyle = 'rgba(120,235,255,0.9)';
     ctx.fillText('◇ ' + nb + ' buried magnetic high' + (nb === 1 ? '' : 's') + (hasMag ? '' : ' (no magnetometer)'), pxl, y);
@@ -8561,10 +8682,49 @@
     btn(ctx, bx, by, 70, 22, 'WEATHER', function () { ui.layer = 'wx'; }, { hot: ui.layer === 'wx', bold: true, font: 10 });
   }
 
-  function drawScannerScreen(ctx, w, bottom) {
+  /* THE SURVEY SWITCH, on the scanner (2026-12-12, Astra's playtest). The
+   * instruments are off until switched on (Combat.setSurvey); the switch
+   * is Shift+M anywhere and this button wherever the scanner is drawn -
+   * Shift+F3, and the SURVEY tab on F5, which hosts this same screen. */
+  function surveySwitch() {
+    var C = global.Combat;
+    if (!C || !C.toggleSurvey) return;
+    var r = C.toggleSurvey(G.ship);
+    say(r.ok ? r.why + (C.surveyOn(G.ship) ? '  —  warp held at ' + (C.SURVEY_WARP || 500) + '× while it runs' : '')
+             : 'Survey: ' + r.why, 4);
+  }
+  /* Bottom right, drawn over whatever the layer put there last, so it is
+   * in one place on every layer. The label carries the state and, while
+   * on, why the warp is held; the refusal (nothing fitted, not enough
+   * reactor) is said in words when it is pressed. */
+  var SURVEY_SWITCH_W = 300;
+  function surveySwitchLabel() {
+    var C = global.Combat;
+    var st = C && C.surveyState ? C.surveyState(G.ship) : 'none';
+    var spin = Math.min(1, (G.ship && G.ship.surveySpin) || 0);
+    var cap = (C && C.SURVEY_WARP) || 500;
+    return { st: st, text: st === 'none' ? 'SURVEY  ·  no instrument fitted'
+              : st === 'off' ? 'SURVEY OFF  ·  Shift+M or click: on'
+              : st === 'spin' ? 'SURVEY ON  ·  spinning up ' + Math.round(spin * 100) + '%'
+              : 'SURVEY ON  ·  warp capped at ' + cap + '×' };
+  }
+  function drawSurveySwitch(ctx, w, bottom) {
+    var L = surveySwitchLabel();
+    btn(ctx, w - SURVEY_SWITCH_W - 14, bottom - 34, SURVEY_SWITCH_W, 22, L.text, surveySwitch,
+        { hot: L.st === 'on' || L.st === 'spin', bold: true, font: 10 });
+  }
+
+  /* `hostTop`: drawn inside another screen (F5's SURVEY tab), below that
+   * screen's own header and tabs, rather than as a screen of its own. */
+  function drawScannerScreen(ctx, w, bottom, hostTop) {
+    var top = hostTop != null ? hostTop
+            : modeFrame(ctx, w, bottom, 'PLANETARY SCANNER',
+                        'R/M/B/G/I/K/W layer  ·  Shift+M survey on/off  ·  [ ] forecast  ·  V surface  ·  O globe  ·  1/2/3 slice plane  ·  S style  ·  T sweep  ·  wheel or +/- zoom  ·  arrows pan  ·  D drone  ·  F1 back');
+    drawScannerBody(ctx, w, bottom, top);
+    drawSurveySwitch(ctx, w, bottom);
+  }
+  function drawScannerBody(ctx, w, bottom, top) {
     var Sv = global.Survey, ui = scanUI();
-    var top = modeFrame(ctx, w, bottom, 'PLANETARY SCANNER',
-                        'R/M/B/G/I/K/W layer  ·  [ ] forecast  ·  V surface  ·  O globe  ·  1/2/3 slice plane  ·  S style  ·  T sweep  ·  wheel or +/- zoom  ·  arrows pan  ·  D drone  ·  F1 back');
     var lvl = Sv ? Sv.level(G.ship) : 0;
     var hasMag = Sv && Sv.magLevel ? Sv.magLevel(G.ship) > 0 : false;
     /* THE GRAVITY LAYER IS A DIFFERENT PICTURE. The others are a lat/lon map
@@ -8664,7 +8824,7 @@
     } else {
     ctx.fillText((lvl ? 'SCANNER ' + covS + '% mapped' : 'no scanner') + '   ·   ' +
                  (hasMag ? 'MAGNETOMETER ' + covM + '% mapped' : 'no magnetometer') +
-                 (G._surveyNow === T.key ? '   ·   SCANNING' : '') +
+                 (G._surveyNow === T.key && global.Combat && global.Combat.surveyRunning && global.Combat.surveyRunning(G.ship) ? '   ·   SCANNING' : '') +
                  (rec && rec.t !== null && rec.t !== undefined ? '   ·   as of ' + fmtEpoch(rec.t) : ''),
                  mapX, top + 44);
     ctx.restore();
@@ -9071,7 +9231,10 @@
     if (glb) {
       /* On the globe: back through the projection to a cell, if the
        * pointer is on the near face at all. */
-      var gpt = G.cursor.active ? scanGlobeUnproject(globeV, cx, cy) : null;
+      /* Inside the map rectangle too: a zoomed globe runs past it, and
+       * what is clipped off is not under the pointer. */
+      var gpt = G.cursor.active && cx >= mapX && cx < mapX + mapW && cy >= mapY && cy < mapY + mapH
+              ? scanGlobeUnproject(globeV, cx, cy) : null;
       if (gpt) {
         var gdc = Math.floor(gpt.u * nLon) % nLon, grow = Math.max(0, Math.min(nLat - 1, Math.floor(gpt.v * nLat)));
         var glo = flip ? nLon - 1 - gdc : gdc, gla = nLat - 1 - grow;
@@ -9607,7 +9770,9 @@
     var k = was / ZOOMS[next];
     ui.cx = ((atC + (oc - atC) * k) % Sv.LON_BINS + Sv.LON_BINS) % Sv.LON_BINS;
     ui.cy = Math.max(0, Math.min(Sv.LAT_BINS, atR + (or - atR) * k));
-    if (ui.sweep === 2) ui.sweep = 1;              // panning and following fight
+    /* On the globe the zoom is about the facing point, which following
+     * the ship keeps under you - nothing there to fight. */
+    if (ui.sweep === 2 && !ui.globe) ui.sweep = 1;  // panning and following fight
   }
   function scanPan(dx, dy) {
     var Sv = global.Survey, ui = scanUI();
@@ -9639,6 +9804,9 @@
   /* The scanner's own keys, routed from main.js. */
   function scannerKey(key, e) {
     var ui = scanUI();
+    /* Shift+M is the survey switch everywhere, here included: unshifted M
+     * is this screen's MAGNETIC layer, as before. */
+    if (key === 'm' && e && e.shiftKey) { surveySwitch(); return true; }
     if (key === 'r') { ui.layer = 'res'; return true; }
     if (key === 'm') { ui.layer = 'mag'; return true; }
     if (key === 'b') { ui.layer = 'both'; return true; }
@@ -11298,7 +11466,8 @@
   global.Screens = {
     bind: bind,
     draw: draw,
-    scannerKey: scannerKey, scanMini: scanMini,
+    scannerKey: scannerKey, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
+    scanGlobeView: scanGlobeView, intContactClash: intContactClash, INT_CONTACT_INK: INT_CONTACT_INK, SCAN_ZOOMS: ZOOMS,
     globeProject: scanGlobeProject, globeUnproject: scanGlobeUnproject,
     commsContacts: commsContacts, trackInk: trackInk, markAt: markAt, TRACK: TRACK,
     systemManifest: systemManifest, worldFacts: worldFacts,

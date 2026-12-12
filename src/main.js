@@ -2137,7 +2137,7 @@
        * to them unchanged. */
       if (e.key === 'Tab' && !G.hyper && !G.market && !G.analyser && modeId() === 'ship') {
         e.preventDefault();
-        var st = ['status', 'guns', 'ordnance', 'panels', 'notes'];
+        var st = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey'];
         var si = st.indexOf(G.shipTab);
         G.shipTab = st[(si < 0 ? 0 : si + 1) % st.length];
         return;
@@ -2331,6 +2331,10 @@
           if (G.cruise) {
             G.cruise.speed = Math.min(G.cruise.maxSpeed, G.cruise.speed * 1.6);
             if (G.cruise.speed >= G.cruise.maxSpeed * 0.999) G.cruise.full = true;
+          }
+          else if (surveyHoldsWarp() && G.warpIndex >= surveyWarpIndex()) {
+            /* Said, not silently eaten (doctrine 5). */
+            say('Warp held at ' + WARPS[surveyWarpIndex()] + '× while the survey runs  —  switch it off (Shift+M) to go faster', 3);
           }
           else G.warpIndex = Math.min(WARPS.length - 1, G.warpIndex + 1);
           break;
@@ -2569,6 +2573,12 @@
          * channel; the card is the one place a key is needed, because the
          * console screens take no clicks. */
         case 'm':
+          /* SHIFT+M IS THE SURVEY SWITCH (2026-12-12, Astra's playtest: the
+           * instruments are off until you switch them on). Every unshifted
+           * letter has a meaning and none of the free keys says "map";
+           * Shift+M did nothing of its own - it fell through to the NAV
+           * card flip below, which unshifted M still does. */
+          if (e.shiftKey) { toggleSurveySwitch(); break; }
           G.lockTab = G.lockTab === 'system' ? 'world' : 'system';
           say(G.lockTab === 'system' ? 'NAV card: SYSTEM' : 'NAV card: WORLD', 1.5);
           break;
@@ -3236,6 +3246,55 @@
   /* Your hull's length (2026-10-25): 25 m, or a Capital's 250 and a
    * Carrier's 300 (Render.hullLength). The chase camera and its zoom floor
    * stand off in proportion, so a 300 m ship is not admired from inside. */
+  /* An integrated path, two laps of it (Sim.splitLaps): the first solid,
+   * the second in long faint dashes - unlike the [2, 5] dots of an
+   * ellipse's half just flown - and nothing past the second. */
+  var LAP2_DASH = [9, 7], LAP2_ALPHA = 0.4;
+  function drawLaps(ctx, cam, pts, col, width, alpha, off) {
+    var L = Sim.splitLaps(pts);
+    Render.strokePath(ctx, cam, L.first, col, width, alpha, null, off);
+    if (L.second.length > 1) Render.strokePath(ctx, cam, L.second, col, width * 0.8, LAP2_ALPHA, LAP2_DASH, off);
+  }
+
+  /* ---- THE SURVEY SWITCH, the flight side (2026-12-12) --------------------
+   * Combat holds the switch (setSurvey, spinSurvey); this is the clock's
+   * half. While it is on - spinning up or running - warp is held to
+   * SURVEY_WARP, Astra's 500x: slow enough that a ground track is flown,
+   * not farmed, since survey.js maps the whole arc a warped frame sweeps.
+   * The same shape as an encounter's cap: an index into WARPS, clamped
+   * before the frame's step is taken, and the HUD saying why. */
+  /* The hull the player's plume reads its nozzles off: the very mesh the
+   * exterior view draws her with (Render.drawShipModel's hullPreviewMesh
+   * pick - her hull, her guns, a Crawler's cubes and livery). */
+  function playerPlumeMesh(ship) {
+    ship = ship || G.ship;
+    return Render.hullPreviewMesh ? Render.hullPreviewMesh((ship && ship.hullId) || 'talon', ship) : null;
+  }
+  function surveyWarpIndex() {
+    var cap = (Combat && Combat.SURVEY_WARP) || 500, idx = 0;
+    for (var i = 0; i < WARPS.length; i++) if (WARPS[i] <= cap) idx = i;
+    return idx;
+  }
+  function surveyHoldsWarp() {
+    return !!(Combat && Combat.surveyOn && Combat.surveyOn(G.ship) && Combat.surveyFitted(G.ship));
+  }
+  function toggleSurveySwitch() {
+    if (!Combat || !Combat.toggleSurvey) return;
+    var r = Combat.toggleSurvey(G.ship);
+    say(r.ok ? r.why + (Combat.surveyOn(G.ship) ? '  —  warp held at ' + WARPS[surveyWarpIndex()] + '× while it runs' : '')
+             : 'Survey: ' + r.why, 4);
+  }
+  /* One frame of the switch: spin up on real time, then hold the warp. */
+  function stepSurveySwitch(dtReal) {
+    G.surveyCapped = false;
+    if (!Combat || !Combat.spinSurvey) return;
+    Combat.spinSurvey(G.ship, G.paused ? 0 : dtReal);
+    if (!surveyHoldsWarp()) return;
+    var idx = surveyWarpIndex();
+    G.surveyCapped = true;
+    if (G.warpIndex > idx) G.warpIndex = idx;
+  }
+
   function shipLen(s) {
     s = s || G.ship;
     return (Render.hullLength ? Render.hullLength(s) : 0) || Render.SHIP_LEN || 0.025;
@@ -3434,6 +3493,10 @@
         return handleStarMapKey(e);
 
       case 'ship': {
+        /* THE SURVEY TAB (2026-12-12) is the planetary scanner hosted in
+         * F5, so it answers the scanner's own keys - Shift+M, the survey
+         * switch, among them. */
+        if (G.shipTab === 'survey') return global.Screens.scannerKey(key, e);
         /* THE NOTES TAB (journal.js). Its own keys, and NOT the inventory's:
          * Del here must not throw cargo out of a hold you cannot see. While
          * the notepad is being written in it has the whole keyboard (above),
@@ -7923,6 +7986,9 @@
       else if (tubeEv === 'gaveup') say('She gave up waiting and went back to her lane', 5);
     }
 
+    /* The survey switch's cap goes on before the step, so not one frame
+     * runs past it (an encounter's is applied after, for the next frame). */
+    stepSurveySwitch(dtReal);
     var warp = WARPS[G.warpIndex];
     G.lastDtSim = 0;
 
@@ -10595,7 +10661,15 @@
         Render.strokePath(ctx, cam, split.behind, '#63e6a8', 1.3, 0.55, [2, 5], tOff);
         Render.strokePath(ctx, cam, split.ahead, '#63e6a8', 1.8, 0.95, null, tOff);
       } else {
-        Render.strokePath(ctx, cam, G.trajectory.points, '#63e6a8', 1.6, 0.9, null, tOff);
+        /* ONE LAP SOLID, THE SECOND DOTTED, NOTHING AFTER (2026-12-12,
+         * Astra's playtest: a low orbit over the six-hour horizon drew
+         * three to nine rings on top of each other). Sim.splitLaps counts
+         * revolutions by the angle swept about the reference body. The
+         * second lap's long, faint dash is not the ellipse's "behind"
+         * dotting above, so a lap to come cannot be read as a lap flown.
+         * The horizon is still integrated whole: the impact mark below
+         * comes from it, however many laps out. */
+        drawLaps(ctx, cam, G.trajectory.points, '#63e6a8', 1.6, 0.9, tOff);
       }
       if (G.trajectory.impact) {
         var ip = cam.project(V.add(tOff, G.trajectory.impact.rel));
@@ -10936,7 +11010,7 @@
     // The orbit the burn puts us on.
     if (G.nodeAfter && G.nodeAfter.points.length > 1) {
       var aRef = Sim.bodyPosition(G.nodeAfter.reference, G.sys, G.t);
-      Render.strokePath(ctx, cam, G.nodeAfter.points, NODE_COLOR, 1.7, 0.95, null, aRef);
+      drawLaps(ctx, cam, G.nodeAfter.points, NODE_COLOR, 1.7, 0.95, aRef);
     }
 
     var nodeRel = plan.path[plan.path.length - 1];
@@ -13819,7 +13893,19 @@
       if (inX && q.z <= rp.hinge && q.z >= rp.foot) {
         w.dy = Math.max(0, (fy - rp.drop * t) - H.gy);
         if (t <= 0.001) { boardFromHangar(q, fy); return; }
-      }
+        /* STAND ON IT AND IT TAKES YOU UP (2026-12-11). The hangar has no
+         * post at the platform's foot (that is the outside plan's, on open
+         * ground), so with the lift down there was nothing here to call it
+         * with and no way back aboard. Stepping onto the lowered platform
+         * calls it now - but not the moment you have ridden down on it
+         * (`liftHold`, set by stepIntoHangar): only once you have stepped
+         * off and come back. */
+        var al = G.ship.airlock;
+        if (!w.liftHold && al && al.berth && t >= 0.999 && al.want > 0 && global.Airlock) {
+          var rq = global.Airlock.request(G.ship, 'raise', lockCtx());
+          if (rq.ok) say(rq.say + '  —  stay on the platform', 3);
+        }
+      } else w.liftHold = false;
     } else {
       var f = t >= 0.999 && inX ? SD.rampFloor(rp, fy, t, q.x, q.z) : null;
       if (f !== null) {
@@ -13870,6 +13956,10 @@
     w.plan = sp; w.ship = false; w.outside = false; w.near = null;
     w.x = st.x; w.z = st.z; w.yaw = w.yaw + H.theta;
     w.dy = Math.max(0, f - H.gy); w.eyeDy = 0;
+    /* Off a lift you arrive standing on its platform: hold it down until
+     * you step off (hangarWalk), or it would carry you straight back up. */
+    var lp0 = lockPlan();
+    w.liftHold = !!(lp0 && lp0.ramp && lp0.ramp.mode === 'lift');
     var port = G.sys && G.sys.byId ? G.sys.byId[G.ship.docked] : null;
     w.portName = (port && port.name) || 'the station';
     G.aboard = null;
@@ -14269,7 +14359,13 @@
       it.label = a.ramp > 0 ? 'Lift  —  coming down' : '▼  Lower the lift';
       return;
     }
-    /* Berthed in her hangar the ramp is simply the way down. */
+    /* Berthed in her hangar the ramp is simply the way down. A lift is
+     * still ridden (2026-12-11, airlock.js A LIFT WAITS AT THE TOP): the
+     * landing's control sends it down with you on it, or calls it up. */
+    if (it.kind === 'ramp' && a.berth && lift) {
+      it.label = a.ramp > 0 || a.want > 0 ? '▲  Call the lift up' : '▼  Lift  -  down into the hangar';
+      return;
+    }
     if (it.kind === 'ramp' && a.berth) { it.label = 'Ramp  -  down into the hangar'; return; }
     if (it.kind === 'hatch') it.label = AL.panelLabel(walkHull(), c);
     else if (it.kind === 'ramp') {
@@ -14285,6 +14381,15 @@
     if (!AL) return false;
     var a = AL.state(walkHull()), c = lockCtx(), w = G.walk, r;
     c.inLock = true;
+    /* Berthed, a lift is worked from the landing (2026-12-11): before, E
+     * here only said "walk down her ramp" while the platform stood 46 m
+     * under a Crawler's airlock and her well could not be stepped into -
+     * Astra could not get down to Aubade Depot's hangar at all. */
+    if (a.berth && it.kind === 'ramp' && lockPlan().ramp.mode === 'lift') {
+      r = AL.request(walkHull(), a.ramp > 0 || a.want > 0 ? 'raise' : 'lower', c);
+      say(r.ok ? r.say : 'Not now  —  ' + r.why, 3);
+      return true;
+    }
     if (a.berth && it.kind === 'ramp') { say('Walk down her ramp  -  the hangar is at the foot of it', 3); return true; }
     if (it.kind === 'hatch') {
       if (a.cycle) { say('The airlock is cycling', 2); return true; }
@@ -18084,8 +18189,8 @@
 
     row('system', G.sys.name, MFD_HOT);
     row('epoch', fmtEpoch(G.t));
-    row('warp', G.paused ? 'PAUSED' : WARPS[G.warpIndex] + '×',
-        G.paused || G.physicsLimited ? '#ffb86b' : null);
+    row('warp', G.paused ? 'PAUSED' : WARPS[G.warpIndex] + '×' + (G.surveyCapped ? ' (survey)' : ''),
+        G.paused || G.physicsLimited || G.surveyCapped ? '#ffb86b' : null);
 
     /* The warrant goes near the top, not at the bottom with the other
      * fighting numbers. `row` silently drops anything past the bottom of
@@ -18675,8 +18780,13 @@
       ctx.fillStyle = MFD_INK;
       ctx.fillText(clipText((tgt.name || '?').toUpperCase(), 26), 12, MFD_BODY_TOP + 14);
       ctx.font = 'bold 10px ui-monospace, monospace';
-      ctx.fillStyle = G._surveyNow === key ? MFD_HOT : MFD_DIM;
-      ctx.fillText((G._surveyNow === key ? 'SURVEYING  ' : '') + Math.round(cov * 100) + '% mapped' +
+      /* The switch's state leads the line (2026-12-12): over the world
+       * you orbit with the instruments off, "SURVEYING" would be a lie. */
+      var swS = Combat.surveyState ? Combat.surveyState(G.ship) : 'on';
+      var mapping = G._surveyNow === key && swS === 'on';
+      ctx.fillStyle = mapping ? MFD_HOT : swS === 'off' ? '#ffb86b' : MFD_DIM;
+      ctx.fillText((swS === 'off' ? 'SURVEY OFF (Shift+M)  ' : swS === 'spin' ? 'SURVEY ON, SPINNING UP  ' : mapping ? 'SURVEYING  ' : '') +
+                   Math.round(cov * 100) + '% mapped' +
                    (rec && rec.t !== null ? '  ·  as of ' + fmtEpoch(rec.t) : '  ·  never surveyed'), 12, MFD_BODY_TOP + 28);
       /* Only what an instrument that reads its class has mapped. The
        * classes nobody has read are named whether or not anything is there
@@ -21392,9 +21502,14 @@
      * do, and the exhaust should show where the reaction mass is actually
      * going rather than where the nose happens to be. */
     if (V.len(G.ship.thrust) > 0) {
+      /* Out of HER engines (2026-12-12, Astra's playtest): with no mesh
+       * passed, the plume read the class courier's nozzles and scaled them
+       * to her length, so a Crawler's six bells in a 3x2 grid fired as
+       * the courier's two, bunched at the stern. The mesh is the one
+       * drawShipModel draws her with (playerPlumeMesh). */
       Render.drawShipExhaust(ctx, cam, G.ship, shipLen(),
                              Math.min(1, V.len(G.ship.thrust) / Math.max(G.ship.maxAccel, 1e-12)),
-                             'courier', G.ship.thrust, performance.now() / 1000);
+                             'courier', G.ship.thrust, performance.now() / 1000, playerPlumeMesh(G.ship));
     }
 
     // Real hull once it would actually be visible as one; a marker dot
@@ -21848,6 +21963,12 @@
       ctx.fillStyle = '#ffb86b';
       ctx.fillText('warp capped at ' + Math.round(G.warpCap) + '× by gravity', 24, 182);
       ctx.restore();
+    } else if (G.surveyCapped) {
+      ctx.save();
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.fillStyle = '#ffb86b';
+      ctx.fillText('warp capped at ' + WARPS[surveyWarpIndex()] + '× — survey running', 24, 182);
+      ctx.restore();
     }
 
     /* --- right: flight data, quoted about whatever dominates --- */
@@ -22152,6 +22273,25 @@
       ctx.fillText(sl, sx2 + 12, sy2 + 16);
       ctx.fillStyle = 'rgba(159,196,212,0.2)'; ctx.fillRect(sx2 + 12, sy2 + 20, sw2 - 24, 2);
       ctx.fillStyle = hf > 0.8 ? '#ff7a6a' : '#9fc4d4'; ctx.fillRect(sx2 + 12, sy2 + 20, (sw2 - 24) * hf, 2);
+      ctx.restore();
+    }
+
+    /* --- the survey switch (2026-12-12) --- on, spinning up or running,
+     * and why the warp will go no higher. Under silent running's strip
+     * when both are up. */
+    var svState = Combat.surveyState ? Combat.surveyState(G.ship) : 'none';
+    if ((svState === 'spin' || svState === 'on') && flying()) {
+      ctx.save();
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      var spinF = Math.min(1, G.ship.surveySpin || 0);
+      var svl = (svState === 'spin' ? 'SURVEY ON  ·  spinning up ' + Math.round(spinF * 100) + '%' : 'SURVEY ON  ·  mapping') +
+                '  ·  warp capped at ' + WARPS[surveyWarpIndex()] + '× — survey running  ·  [SHIFT+M]';
+      var svw = ctx.measureText(svl).width + 24, svx = (w - svw) / 2, svy = h / 2 + 92 + (G.silentOn ? 30 : 0);
+      panel(ctx, svx, svy, svw, 24, false);
+      ctx.fillStyle = svState === 'on' ? '#7dffb0' : '#ffd36b';
+      ctx.fillText(svl, svx + 12, svy + 16);
+      ctx.fillStyle = 'rgba(125,255,176,0.2)'; ctx.fillRect(svx + 12, svy + 20, svw - 24, 2);
+      ctx.fillStyle = svState === 'on' ? '#7dffb0' : '#ffd36b'; ctx.fillRect(svx + 12, svy + 20, (svw - 24) * spinF, 2);
       ctx.restore();
     }
 
@@ -25194,6 +25334,7 @@
       ['`', 'station cutaway on / off (docked, exterior view)'],
       ['Shift+T', 'match orbit with the lock (kill relative velocity)'],
       ['Shift+L', 'follow the lock and hold station off it'],
+      ['Shift+M', 'survey instruments on / off  —  off by default; warp held to 500× while on'],
       ['F11', 'full screen (in the desktop build)'],
       ['click a panel', 'change what that screen shows'],
       ['B', 'respawn above your start world after a crash'],

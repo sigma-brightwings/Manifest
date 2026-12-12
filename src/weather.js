@@ -696,7 +696,7 @@
   function skyMap(body, sys, t, dirs) {
     var GL = global.GLWorld, Sim = global.Sim, air = body && body.atmosphere;
     if (!air || !GL || !GL.spinOf || !dirs || !dirs.length) return null;
-    var sp = GL.spinOf(body, t), seed = hashSeed(body.id), cover = air.cloud || 0;
+    var sp = GL.spinOf(body, t), seed = hashSeed(body.id), cover0 = air.cloud || 0;
     var k = spinAxis(body), ph = spinPhase(body, t), on = climateOn(body);
     var sub = on ? subsolarLat(body, sys, t) : 0;
     var hit = SKY_CACHE.get(dirs), i;
@@ -716,6 +716,7 @@
     }
     var retro = body.rotation && body.rotation.period < 0;
     var n = dirs.length, cloud = new Float32Array(n), storm = new Float32Array(n), low = new Float32Array(n);
+    var cover = new Float32Array(n), cys = sp.cyclones || [];
     for (i = 0; i < n; i++) {
       var nW = rotAbout(dirs[i], k, ph), c = hit.clim[i];
       if (c && sE) {
@@ -724,10 +725,55 @@
         var h = Math.atan2(ex * east.x + ey * east.y + ez * east.z, ex * sE.x + ey * sE.y + ez * sE.z);
         c = dayAt_(retro ? -h : h, c);
       }
-      var r = sample(nW, sp, seed, cover, c);
+      var r = sample(nW, sp, seed, cover0, c);
       cloud[i] = r.cloud; storm[i] = r.storm; low[i] = r.low;
+      /* dirs are body-fixed, the frame the cyclones' centres are in. */
+      var band = cys.length && sp.ax ? cycloneBand(dirs[i], cys, sp.ax) : 0;
+      cover[i] = 1 - (1 - r.cloud) * (1 - 0.5 * r.low) * (1 - band);
     }
-    return { cloud: cloud, storm: storm, low: low, cyclones: sp.cyclones || [], t: t };
+    return { cloud: cloud, storm: storm, low: low, cover: cover, cyclones: cys, t: t };
+  }
+
+  /* ---- CLOUD COVER, AND THE CYCLONES AS CLOUD (2026-12-12) ----------------
+   * Astra's playtest of the scanner's WEATHER layer: it read as Doppler
+   * radar - rain - and she wants CLOUDS, cyclones as spirals of them, so a
+   * pilot can tell at a glance whether a world is calm enough to land on.
+   * The deck the noise field cuts (sample's `cloud`) is already there; what
+   * a storm adds to it is a wetter field, which on a world that is cloudy
+   * anyway fills in white and on a dry one may not cross the cut at all -
+   * so the spiral came and went with the world, not with the storm.
+   *
+   * So `cover` is the fraction of sky a satellite would call cloud: the
+   * deck, the low layer under it at half weight (stratus seen from above
+   * is grey, not white), and each cyclone's arms laid on top as cloud in
+   * their own right - the same log spiral, arm count and pitch cycloneAt
+   * winds the wetness with, so the bands sit where the rain under them is.
+   * A tropical eye is clear. One extra loop over at most CY_MAX storms per
+   * sky cell, inside skyMap, which Survey.skyNow already holds a game
+   * minute - nothing new per frame. */
+  function cycloneBand(nb, cys, ax) {
+    var clear = 1;
+    for (var i = 0; i < cys.length; i++) {
+      var cy = cys[i], c = cy.c;
+      var cd = nb.x * c.x + nb.y * c.y + nb.z * c.z;
+      var d2 = 2 * (1 - cd), r2 = cy.r * cy.r;
+      if (d2 > 9 * r2) continue;
+      var g = Math.exp(-d2 / r2);
+      var kc = ax.x * c.x + ax.y * c.y + ax.z * c.z;
+      var nx = ax.x - c.x * kc, ny = ax.y - c.y * kc, nz = ax.z - c.z * kc;
+      var nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      var wx = c.y * nz - c.z * ny, wy = c.z * nx - c.x * nz, wz = c.x * ny - c.y * nx;
+      var phi = Math.atan2(nb.x * wx + nb.y * wy + nb.z * wz, nb.x * nx + nb.y * ny + nb.z * nz);
+      var u = Math.max(0.05, Math.sqrt(d2) / cy.r);
+      var arm = 0.5 + 0.5 * Math.cos(K.CY_ARMS * (phi + (cy.twist < 0 ? -1 : 1) * K.CY_SPIRAL * Math.log(u)));
+      /* How much storm it is: a young or dying low is a wisp. */
+      var s = Math.max(0, Math.min(1, cy.wet / K.CY_MID_WET));
+      var eyeG = cy.eye > 0 ? cy.eye * Math.exp(-d2 / (r2 * K.CY_EYE * K.CY_EYE)) : 0;
+      var b = Math.min(1, 1.3 * g) * (0.2 + 0.8 * arm) * s * (1 - 0.95 * eyeG);
+      clear *= 1 - Math.max(0, Math.min(1, b));
+    }
+    return 1 - clear;
   }
 
   /* ---- what it is doing over a place ------------------------------------
@@ -1575,7 +1621,7 @@
     elevationAt: elevationAt, bodyFixed: bodyFixed, spinAxis: spinAxis,
     magAxisWorld: magAxisWorld, magneticAxis: magneticAxis,
     K: K, fbm: fbm, fbm2: fbm2, hashSeed: hashSeed, sample: sample, skyMap: skyMap, flowLayers: flowLayers, windF: windF, vblend: vblend,
-    cyclones: cyclones, cycloneAt: cycloneAt, flowFrame: flowFrame,
+    cyclones: cyclones, cycloneAt: cycloneAt, cycloneBand: cycloneBand, flowFrame: flowFrame,
     climateWet: climateWet, climateAt: climateAt, climateAtFixed: climateAtFixed,
     localHour: localHour, dayCycle: dayCycle,
     column: column, deckSpan: deckSpan, LOW_BASE: LOW_BASE, LOW_TOP: LOW_TOP,

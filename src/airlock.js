@@ -87,8 +87,21 @@
      * down, and the inner door works like any other - one walk from her
      * seat to the station deck. The rule comes back the moment she leaves:
      * the ramp comes up and the room is the ship's again. */
+    /* A LIFT WAITS AT THE TOP (2026-12-11). Astra, berthed in the Crawler
+     * at Aubade Depot: "the ramp ends many, many metres below the ramp
+     * opening", and there was no getting down. A ramp or a stair sent all
+     * the way down is the way into the hangar, but a lift's platform
+     * sent down is 46 m under the airlock, its well a hole nobody may step
+     * into (main.js armRampWell), and nothing aboard called it back. So a
+     * lift-mode ramp starts berth mode raised, platform level with the
+     * landing: you step onto it and send it down (main.js lockUse), and in
+     * the hangar standing on it calls it up again (main.js hangarWalk).
+     * Every other ramp still comes down on its own, as before. */
     if (ctx.berth) {
-      if (!a.berth) { a.berth = true; a.cycle = null; a.side = 'out'; a.want = 1; a.hatch = 0; ev = 'berth'; }
+      if (!a.berth) {
+        var isLift = !!(plan && plan.ramp && plan.ramp.mode === 'lift');
+        a.berth = true; a.cycle = null; a.side = 'out'; a.want = isLift ? 0 : 1; a.hatch = 0; ev = 'berth';
+      }
       if (door) door.locked = false;
       var stepB = dt / RAMP_S;
       if (a.ramp < a.want) a.ramp = Math.min(a.want, a.ramp + stepB);

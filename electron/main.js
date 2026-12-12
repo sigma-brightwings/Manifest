@@ -84,7 +84,12 @@ if (process.env.MANIFEST_PROBE_USERDATA) {
  * both cases and there is no isPackaged branch to get wrong. */
 const ROOT = path.join(__dirname, '..');
 
-const START_SEED = 'kawartha';
+/* `--seed=<seed>` starts somewhere else (2026-12-11). Astra wanted the
+ * desktop build to open on kawartha's ore-rich Zuexis, and the hash is the
+ * only road in: `kawartha:s349` is that star's own seed, and star zero
+ * carries its seed unchanged, so the flag drops you into exactly it. */
+const SEED_ARG = process.argv.find(a => a.startsWith('--seed='));
+const START_SEED = SEED_ARG ? SEED_ARG.slice('--seed='.length) : 'kawartha';
 
 /* Old integrated GPUs — the kind in the laptops this is meant to run on —
  * are sometimes on Chromium's blocklist for drivers that are in fact fine.

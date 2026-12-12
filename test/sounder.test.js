@@ -95,7 +95,11 @@ check('each is dearer than the last', items[1].price > items[0].price && items[2
 function shipWith(list) {
   var fit = {};
   list.forEach(function (id, k2) { fit['utility' + k2] = id; });
-  return { hullId: 'talon', fit: fit };
+  /* Switched on and spun up (2026-12-12, Astra's playtest: the survey
+   * instruments are off until switched on, Combat.setSurvey). What these
+   * ships are for is what a RUNNING sounder records; the switch has its
+   * own suite (surveyswitch.test.js). */
+  return { hullId: 'talon', fit: fit, surveyOn: true, surveySpin: 1 };
 }
 check('sounderLevel reads nothing from an empty ship', C.sounderLevel(shipWith([])) === 0);
 check('sounderLevel reads each rung from its slot',
@@ -145,7 +149,7 @@ check('by no more than the tilt allows', pkN0 - pkN2 <= 2 * W.obliquity(body, sy
 console.log('--- recording ---');
 /* A polar orbit at rR radii for `hours`, in the middle of `season`. */
 function fly(fit, rR, season, hours) {
-  var G = { here: { id: 'snd' }, surveys: {}, t: 0, ship: { hullId: 'talon', pos: null, vel: null, fit: fit, docked: null, landed: false } };
+  var G = { here: { id: 'snd' }, surveys: {}, t: 0, ship: { hullId: 'talon', pos: null, vel: null, fit: fit, docked: null, landed: false, surveyOn: true, surveySpin: 1 } };
   var r = body.radius * rR, mu = 6.6743e-20 * body.mass, om = Math.sqrt(mu / (r * r * r));
   var fr = Sv.spinFrame(body, 0), n = fr.n, e1 = fr.e1;
   var e2 = { x: n.y * e1.z - n.z * e1.y, y: n.z * e1.x - n.x * e1.z, z: n.x * e1.y - n.y * e1.x };

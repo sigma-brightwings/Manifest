@@ -6240,6 +6240,10 @@
         });
       }
     }
+    /* How many main-drive plumes went out (2026-12-12): what the suite
+     * holds against nozzlesOf of the hull on screen, since the player's
+     * plume once read a courier's two bells off a six-engined Crawler. */
+    return noz ? noz.length : 1;
   }
 
   /* A reaction-control puff: short, narrow, cold white-blue — a jet of
@@ -19740,6 +19744,16 @@
       var tp = d.plan.tram;
       if (tp) parts.push({ mesh: d.meshes.tram, off: [tp.x || 0, d.plan.deckY[tp.deck || 'junction'], tz] });
       if (d.plan.hangarPads) hangarCraft(ship, d.plan).forEach(function (pc) { parts.push(pc); });
+    }
+    /* THE WAYS INTO ANOTHER SPACE (2026-12-12, Astra's tram playtest): the
+     * tram platforms' gates and the escape trunks' hatches as open as they
+     * are, and their lamps - alternating while you are at one or the tram
+     * is running, red while the tram is out (shipdeck.js cueParts). On a
+     * wall clock, not game time: a lamp does not strobe under time-warp. */
+    if (d.meshes.cues && SD.cueParts) {
+      var hullF = base.hullMax > 0 && isFinite(base.hullHp) ? base.hullHp / base.hullMax : undefined;
+      var wallT = (global.performance && global.performance.now ? global.performance.now() : Date.now()) / 1000;
+      SD.cueParts(d.plan, d.meshes.cues, hullF, wallT).forEach(function (pc) { parts.push(pc); });
     }
     if (opts.seat) parts.push({ mesh: d.meshes.seat });
     /* An S cockpit's second seat and medical kit (shipdeck.js, 2026-10-25):

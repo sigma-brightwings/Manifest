@@ -2096,6 +2096,15 @@ console.log('--- the guns panel ---');
         t3.some(function (t) { return /Fuelled the Test Barge/.test(t); }), t3.join(' | ').slice(0, 200));
   check('and still draws cleanly', errorsSince(m3).length === 0, errorsSince(m3)[0]);
 
+  /* The SURVEY tab (2026-12-12) is after NOTES: the planetary scanner,
+   * hosted in F5, with the survey switch on it. */
+  press('Tab');
+  var m4 = drawn.texts.length;
+  frame();
+  check('Tab goes on to SURVEY, the scanner hosted in F5', G.shipTab === 'survey');
+  check('which draws cleanly, with the survey switch on it', errorsSince(m4).length === 0 &&
+        drawn.texts.slice(m4).some(function (t) { return /^SURVEY (OFF|ON)|^SURVEY  ·/.test(t); }),
+        errorsSince(m4)[0] || drawn.texts.slice(m4).filter(function (t) { return /SURVEY/.test(t); }).join(' | ').slice(0, 160));
   press('Tab');
   check('and Tab comes round to STATUS again', G.shipTab === 'status');
   G.notes = ''; G.journal = [];
@@ -8529,6 +8538,59 @@ console.log('--- the cutaway off: the station from outside (2026-11-02) ---');
     W.GLWorld = saved;
     G.ship.docked = null; G.hangarOut = false;
   }
+})();
+
+/* ---- the survey switch holds the warp; her plume, her engines -----------
+ * Astra's 2026-12-12 playtest, through the real frame loop (the pure parts
+ * are in surveyswitch.test.js). The switch: on, the warp is clamped to
+ * 500x before the step is taken; off, it is left where it was put. The
+ * plume: the mesh the frame hands drawShipExhaust is the hull she is drawn
+ * with, and the plumes it draws are that mesh's nozzles. */
+console.log('--- the survey switch holds the warp; the plume reads her hull ---');
+(function () {
+  newFlying('kawartha');
+  frames(1);
+  var q = Combat.canFit(G.ship, 'surveyscan');
+  if (q.ok) G.ship.fit[q.key] = 'surveyscan';
+  var top = 9, cap = 4;                         // WARPS: ... 500 is index 4
+  var keydown = listeners.keydown[0];
+  G.paused = false;
+  check('fitted, the survey is off', Combat.surveyState(G.ship) === 'off');
+  keydown({ key: 'M', shiftKey: true, preventDefault: function () {} });
+  check('Shift+M switches it on', Combat.surveyOn(G.ship), String((G.message && (G.message.text || G.message)) || ''));
+  G.warpIndex = top;
+  frames(1);
+  check('on: the warp is held at 500x', G.warpIndex <= cap && G.surveyCapped, 'index ' + G.warpIndex);
+  keydown({ key: '.', shiftKey: false, preventDefault: function () {} });
+  check('and . will not raise it, saying why', G.warpIndex <= cap &&
+        /survey/.test(String((G.message && (G.message.text || G.message)) || '')));
+  keydown({ key: 'M', shiftKey: true, preventDefault: function () {} });
+  check('Shift+M again switches it off', !Combat.surveyOn(G.ship));
+  G.warpIndex = 6;
+  frames(1);
+  check('off: the survey holds nothing', !G.surveyCapped, 'index ' + G.warpIndex);
+  G.warpIndex = 0;
+
+  var seen = [], real = W.Render.drawShipExhaust;
+  W.Render.drawShipExhaust = function (ctx, cam, frame, L, thr, kind, dir, ph, mesh) {
+    var n = real.apply(this, arguments);
+    if (frame === G.ship) seen.push({ mesh: mesh, n: n });
+    return n;
+  };
+  try {
+    G.viewMode = 'orbit';
+    G.keys = { w: true };
+    frames(3);
+  } finally {
+    G.keys = {};
+    W.Render.drawShipExhaust = real;
+  }
+  var want = W.Render.hullPreviewMesh(G.ship.hullId || 'talon', G.ship);
+  var last = seen[seen.length - 1];
+  check('the player plume was drawn', seen.length > 0, seen.length + ' calls');
+  check('off the hull she is drawn with, not the class courier', !!last && last.mesh === want);
+  check('one plume per nozzle of that hull', !!last && last.n === ((W.Render.nozzlesOf(want) || []).length || 1),
+        last ? last.n + ' plumes' : '');
 })();
 
 console.log('');

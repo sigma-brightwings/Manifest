@@ -1,0 +1,199 @@
+/* crawlerdecks.test.js — the engineering flat's way through, and its
+ * escape trunks you can see (2026-12-11).
+ *
+ *     node test/crawlerdecks.test.js
+ *
+ * From Astra's playtest of the Crawler:
+ *   - "no way to get through the door - there's an invisible wall here":
+ *     reactor control's panel stood its footprint across the reactor door
+ *     on her flat (shipdeck.js flatten, BY THE GLASS, NOT IN THE DOOR);
+ *   - a prompt said "escape trunk down to engineering flat" and nothing
+ *     showed it: no trunk, no rungs, nothing at the top (shipdeck.js
+ *     trunkMesh).
+ *
+ * What it holds:
+ *   - on every hull with naval decks or a reactor block, both block
+ *     layouts, no reactor-control panel's footprint (a walker's width round
+ *     it) reaches into any door's way through;
+ *   - on the Crawler's flat a walker goes from the reactor room through
+ *     its door into reactor control;
+ *   - every escape trunk is drawn: a cage from its lower floor to the floor
+ *     above, with a hatch at both ends, in the deck's own mesh.
+ */
+global.window = global.window || global;
+['vec3', 'rng', 'kepler', 'economy', 'generate', 'sim'].forEach(function (m) { require('../src/' + m + '.js'); });
+var Combat = require('../src/combat.js');
+require('../src/crew.js');
+require('../src/hulls.js');
+var Walk = require('../src/walk.js');
+var SD = require('../src/shipdeck.js');
+require('../src/airlock.js');
+require('../src/render.js');
+var R = global.Render;
+
+var pass = 0, fail = 0;
+function check(n, c, d) {
+  if (c) { pass++; console.log('  ok   ' + n + (d ? '   ' + d : '')); }
+  else { fail++; console.log('  FAIL  ' + n + (d ? '   ' + d : '')); }
+}
+function ship(id, over) {
+  var h = Combat.HULLS[id];
+  var s = { hullId: id, bornId: id + '-1', dryMass: h.dryMass, cargo: {} };
+  for (var k in (over || {})) s[k] = over[k];
+  return s;
+}
+var RAD = Walk.RADIUS;
+
+console.log('--- reactor control\'s panel keeps out of the doorways ---');
+var panelBad = [], panels = 0, hulls = 0;
+Object.keys(Combat.HULLS).forEach(function (id) {
+  /* Both reactor-block layouts where she has one; one plan otherwise. */
+  ['A', 'B'].forEach(function (v) {
+    var p = R.shipInterior(ship(id, { blockVariant: v })).plan;
+    if (!p.naval && !p.block) return;
+    if (v === 'B' && !p.block) return;
+    hulls++;
+    var ctls = p.items.filter(function (it) { return it.kind === 'reactorctl' && it.counter; });
+    ctls.forEach(function (it) {
+      panels++;
+      var c = it.counter;
+      p.doors.forEach(function (d) {
+        if (d.deck !== undefined && it.deck !== undefined && d.deck !== it.deck) return;
+        if (d.x0 === undefined || d.z0 === undefined) return;
+        /* The strip of the doorway a walker's centre crosses (walk.js
+         * standable), against the panel grown by a walker's width. */
+        var wx0 = d.axis === 'z' ? d.x0 + RAD : d.x0, wx1 = d.axis === 'z' ? d.x1 - RAD : d.x1;
+        var wz0 = d.axis === 'z' ? d.z0 : d.z0 + RAD, wz1 = d.axis === 'z' ? d.z1 : d.z1 - RAD;
+        if (wx1 > c[0] - RAD && wx0 < c[2] + RAD && wz1 > c[1] - RAD && wz0 < c[3] + RAD)
+          panelBad.push(id + (p.block ? '/' + p.block : '') + ' ' + d.id);
+      });
+    });
+  });
+});
+check('no reactor-control panel stands in a doorway', !panelBad.length && panels > 0,
+      panels + ' panels on ' + hulls + ' plans' + (panelBad.length ? ': ' + panelBad.join(', ') : ''));
+
+(function () {
+  var p = R.shipInterior(ship('crawler', { livery: 'syn' })).plan, f = p.decks && p.decks.flat;
+  check('the Crawler has an engineering flat', !!f);
+  if (!f) return;
+  var rx = f.rooms.filter(function (r) { return r.sub === 'reactor'; })[0];
+  var ctl = f.rooms.filter(function (r) { return r.sub === 'reactorctl'; })[0];
+  var door = f.doors.filter(function (d) { return (d.a === rx.id && d.b === ctl.id) || (d.a === ctl.id && d.b === rx.id); })[0];
+  check('a door between her reactor and its control room', !!(rx && ctl && door));
+  if (!door) return;
+  /* Where Astra stood: the reactor trunk's foot, then straight for the
+   * door, the doors worked as main.js works them. */
+  var w = Walk.start(f);
+  w.x = door.xc; w.z = (rx.z0 + rx.z1) / 2; w.ship = true;
+  w.yaw = ctl.z0 > rx.z0 ? 0 : Math.PI;
+  for (var i = 0; i < 240; i++) { Walk.step(w, { w: true }, 1 / 30); SD.updateDoors(f, w, 1 / 30, {}); }
+  var at = Walk.roomAt(f, w.x, w.z);
+  check('on her flat you walk from the reactor through its door into control', at === ctl,
+        'ended in ' + (at ? at.id : 'nowhere') + ' at ' + w.x.toFixed(2) + ', ' + w.z.toFixed(2));
+})();
+
+console.log('--- one stair to the flat, and it is in nobody\'s way ---');
+/* Astra's ruling (2026-12-11): "only one staircase between the
+ * engineering tram deck and the engineering flat, and it must not block
+ * access to any other part of engineering". Her flat had a pair of them in
+ * reactor control, their feet in the strip by the reactor wall where the
+ * glass, its panel and both doors are. */
+var N = global.NavalDeck;
+var pairBad = [];
+Object.keys(N.FLATS).forEach(function (h) {
+  var L = N.layout(h, {});
+  var stairs = L.links.filter(function (l) {
+    if (l.type !== 'stair' && l.type !== 'ladder') return false;
+    var a = L.rooms.filter(function (r) { return r.id === l.a; })[0], b = L.rooms.filter(function (r) { return r.id === l.b; })[0];
+    return a && b && ((a.deck === 'flat') !== (b.deck === 'flat'));
+  });
+  if (stairs.length !== 1) pairBad.push(h + ' ' + stairs.length);
+});
+check('exactly one stair between the flat and the deck over it, on every hull with a flat', !pairBad.length,
+      Object.keys(N.FLATS).join(', ') + (pairBad.length ? ': ' + pairBad.join(', ') : ''));
+var landBad = [], landings = 0;
+['civ', 'syn', 'navy'].forEach(function (liv) {
+  var p = R.shipInterior(ship('crawler', { livery: liv })).plan;
+  if (!p.decks || !p.decks.flat) { landBad.push(liv + ' no flat'); return; }
+  p.items.filter(function (it) { return it.kind === 'climb'; }).forEach(function (it) {
+    var dp = p.decks[it.deck];
+    landings++;
+    var here = Walk.roomAt(dp, it.x, it.z);
+    var tag = liv + ' ' + it.via + ' ' + it.deck + ' (' + it.x.toFixed(2) + ', ' + it.z.toFixed(2) + ')';
+    if (!Walk.standable(dp, it.x, it.z)) landBad.push(tag + ' not standable');
+    dp.doors.forEach(function (d) {
+      if (d.x0 === undefined || d.arch) return;
+      var wx0 = d.axis === 'z' ? d.x0 + RAD : d.x0, wx1 = d.axis === 'z' ? d.x1 - RAD : d.x1;
+      var wz0 = d.axis === 'z' ? d.z0 : d.z0 + RAD, wz1 = d.axis === 'z' ? d.z1 : d.z1 - RAD;
+      if (it.x > wx0 - RAD && it.x < wx1 + RAD && it.z > wz0 - RAD && it.z < wz1 + RAD) landBad.push(tag + ' in door ' + d.id);
+    });
+    dp.items.forEach(function (o) {
+      if (o === it || o.kind === 'climb') return;
+      var c = o.counter;
+      if (c && it.x > c[0] - RAD && it.x < c[2] + RAD && it.z > c[1] - RAD && it.z < c[3] + RAD) landBad.push(tag + ' on ' + (o.label || o.kind));
+      /* The glass is worked from in front of it: no landing within reach
+       * of it in its own room. */
+      if (o.kind === 'reactorctl' && it.via !== 'trunk' && Walk.roomAt(dp, o.x, o.z) === here && Math.hypot(o.x - it.x, o.z - it.z) < Walk.REACH)
+        landBad.push(tag + ' within reach of the glass');
+    });
+  });
+});
+check('no landing of the Crawler\'s stairs, ladders, scuttles or trunks stands in a doorway, on furniture, or at the glass',
+      landings > 0 && !landBad.length, landings + ' landings' + (landBad.length ? ': ' + landBad.slice(0, 6).join('; ') : ''));
+/* Every room of the flat still reached with one stair and the trunks, at
+ * sea, at GQ, and at GQ with the tram out (devharness checkDecks). */
+var reachBad = [];
+Object.keys(N.FLATS).forEach(function (h) {
+  ['crawler_civilian', 'crawler_syndicate'].forEach(function (lib) {
+    if (h !== 'crawler' && lib !== 'crawler_civilian') return;
+    var L = N.layout(h, { libId: lib }), from = L.airlock || L.bridge;
+    [['normal', 1], ['zebra', 1], ['normal', 0.3]].forEach(function (c) {
+      var seen = N.reachable(L, from, c[0], null, c[1]);
+      var miss = L.rooms.filter(function (r) { return r.walk !== false && !seen[r.id]; });
+      if (miss.length) reachBad.push(h + (h === 'crawler' ? '/' + lib : '') + ' ' + c[0] + ' ' + c[1] + ': ' + miss.map(function (r) { return r.id; }).join(','));
+    });
+    /* And with the stair itself cut: the trunks are the way down. */
+    var st = L.links.filter(function (l) { return l.type === 'stair' || l.type === 'ladder' || l.type === 'scuttle'; }).map(function (l) { return l.id; });
+    var cut = { links: L.links.filter(function (l) { return st.indexOf(l.id) < 0; }) };
+    for (var k in L) if (k !== 'links') cut[k] = L[k];
+    var seen2 = N.reachable(cut, from, 'normal', null, 1);
+    var miss2 = L.rooms.filter(function (r) { return r.walk !== false && !seen2[r.id]; });
+    if (miss2.length) reachBad.push(h + ' stair cut: ' + miss2.map(function (r) { return r.id; }).join(','));
+  });
+});
+check('every room of every flat reachable at sea, at GQ, with the tram out, and with the stair cut', !reachBad.length, reachBad.join('; '));
+
+console.log('--- escape trunks are drawn ---');
+var trunkBad = [], trunks = 0;
+Object.keys(Combat.HULLS).forEach(function (id) {
+  var d = R.shipInterior(ship(id));
+  var p = d.plan;
+  if (!p.naval) return;
+  var room = d.meshes && d.meshes.room;
+  p.items.filter(function (it) { return it.kind === 'climb' && it.via === 'trunk' && it.up; }).forEach(function (it) {
+    trunks++;
+    var fy = p.deckY[it.deck], top = p.deckY[it.to];
+    /* The trunk on its own: what it spans, and that it reaches both ends. */
+    var m = { v: [], f: [], c: [] };
+    SD.trunkMesh(m, SD.PALETTES[Object.keys(SD.PALETTES)[0]], it, fy, top - 0.3, top);
+    var lo = Infinity, hi = -Infinity, nearLo = false, nearHi = false, hw = SD.TRUNK_HW + 0.2;
+    m.v.forEach(function (v) {
+      lo = Math.min(lo, v[1]); hi = Math.max(hi, v[1]);
+      if (Math.abs(v[0] - it.x) < hw && Math.abs(v[2] - it.z) < hw && v[1] < fy + 0.1) nearLo = true;
+      if (Math.abs(v[0] - it.tx) < hw && Math.abs(v[2] - it.tz) < hw && v[1] > top + 0.1) nearHi = true;
+    });
+    if (!(lo <= fy + 1e-6 && hi >= top - 1e-6)) trunkBad.push(id + ' ' + it.link + ' spans ' + lo.toFixed(2) + '..' + hi.toFixed(2));
+    if (!nearLo || !nearHi) trunkBad.push(id + ' ' + it.link + (nearLo ? '' : ' no foot') + (nearHi ? '' : ' no hatch at the top'));
+    /* And it is in her deck's own mesh: a vertex at its upper hatch. */
+    var inRoom = room && room.v.some(function (v) {
+      return Math.abs(v[0] - it.tx) < hw && Math.abs(v[2] - it.tz) < hw && v[1] > top + 0.1 && v[1] < top + 1.2;
+    });
+    if (!inRoom) trunkBad.push(id + ' ' + it.link + ' not in the deck mesh');
+  });
+});
+check('every escape trunk is a cage from its floor to the floor above, a hatch at each end, in the deck mesh',
+      trunks > 0 && !trunkBad.length, trunks + ' trunks' + (trunkBad.length ? ': ' + trunkBad.slice(0, 6).join('; ') : ''));
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

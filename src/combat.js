@@ -2087,9 +2087,68 @@
   }
   function gunPowerMul(ship) { return gunneryOf(ship).powerMul; }
 
+  /* ---- THE SURVEY SWITCH (2026-12-12, Astra's playtest) -------------------
+   * Every survey-type instrument - scanner grades, gravimeters, the
+   * magnetometer, the weather sounders - used to map passively whenever
+   * you were in orbit, and survey.js walks the arc a warped frame sweeps,
+   * so a Guild payout could be farmed in seconds at a million times. Her
+   * design: the instruments are OFF until you switch them on, one switch
+   * for all of them; switching on takes SURVEY_SPIN_S real seconds to spin
+   * up; while on, time warp is held to SURVEY_WARP (main.js, the same cap
+   * machinery as an encounter's), and they draw reactor power only then.
+   *
+   * The state is `ship.surveyOn` (saved, additive: a missing flag is off,
+   * which is what an older career gets) and `ship.surveySpin`, 0..1 of the
+   * way spun up (not saved: a reload spins up again, a few seconds). */
+  var SURVEY_KINDS = { survey: 1, gravity: 1, magnet: 1, sounder: 1 };
+  var SURVEY_SPIN_S = 4, SURVEY_WARP = 500;
+  function isSurveyItem(item) { return !!(item && SURVEY_KINDS[item.kind]); }
+  function surveyFitted(ship) {
+    if (!ship) return false;
+    var list = fittedList(ship);
+    for (var i = 0; i < list.length; i++) if (isSurveyItem(list[i].item)) return true;
+    return false;
+  }
+  function surveyOn(ship) { return !!(ship && ship.surveyOn === true); }
+  /* Switched on AND spun up AND something to run: only then does
+   * anything map. */
+  function surveyRunning(ship) { return surveyOn(ship) && (ship.surveySpin || 0) >= 1 && surveyFitted(ship); }
+  /* 'none' (nothing fitted), 'off', 'spin' (on, spinning up), 'on'. */
+  function surveyState(ship) {
+    if (!surveyFitted(ship)) return 'none';
+    if (!surveyOn(ship)) return 'off';
+    return (ship.surveySpin || 0) >= 1 ? 'on' : 'spin';
+  }
+  /* Throw the switch. Refusals carry their reason (doctrine 5). */
+  function setSurvey(ship, on) {
+    if (!ship) return { ok: false, why: 'no ship' };
+    if (!on) {
+      var was = surveyOn(ship);
+      ship.surveyOn = false; ship.surveySpin = 0;
+      return { ok: true, why: was ? 'Survey instruments off' : 'Survey instruments already off' };
+    }
+    if (!surveyFitted(ship)) return { ok: false, why: 'no survey instrument fitted - a scanner, gravimeter, magnetometer or sounder' };
+    var fs = fitSummary(ship);
+    if (fs.powerCap > 0 && fs.powerFreeOn < -1e-9) {
+      return { ok: false, why: 'the instruments need ' + fs.powerSurvey.toFixed(1) + ' MW and the reactor has ' +
+               Math.max(0, fs.powerFree).toFixed(1) + ' free' };
+    }
+    if (surveyOn(ship)) return { ok: true, why: 'Survey instruments already on' };
+    ship.surveyOn = true; ship.surveySpin = 0;
+    return { ok: true, why: 'Survey instruments spinning up' };
+  }
+  function toggleSurvey(ship) { return setSurvey(ship, !surveyOn(ship)); }
+  /* Real seconds, not ship seconds: it is the hardware warming, and at a
+   * held 500x it would otherwise be up before the frame was drawn. */
+  function spinSurvey(ship, dtReal) {
+    if (!surveyOn(ship)) { if (ship) ship.surveySpin = 0; return; }
+    if (!surveyFitted(ship)) { ship.surveyOn = false; ship.surveySpin = 0; return; }
+    ship.surveySpin = Math.min(1, (ship.surveySpin || 0) + Math.max(0, dtReal || 0) / SURVEY_SPIN_S);
+  }
+
   function fitSummary(ship) {
     var h = hullOf(ship), list = fittedList(ship);
-    var power = 0, mass = 0, bonus = 0;
+    var power = 0, mass = 0, bonus = 0, surveyP = 0;
     /* A cool hand at the gunnery console runs the forward guns on less
      * (crew.js gunnery, 2026-10-25) — and Astra chose that it counts here,
      * at the yard, so a good one lets her fit more gun than the reactor
@@ -2097,16 +2156,30 @@
      * fireGroup turns into guns that cycle slower. */
     var gm = gunPowerMul(ship);
     for (var i = 0; i < list.length; i++) {
-      power += budgetPower(ship, list[i].item) * (list[i].item.kind === 'gun' ? gm : 1);
+      var pw = budgetPower(ship, list[i].item) * (list[i].item.kind === 'gun' ? gm : 1);
+      /* The survey instruments draw only while switched on (the survey
+       * switch, above); their draw is kept apart so the yard can still
+       * judge a fit as if it were on. */
+      if (isSurveyItem(list[i].item)) surveyP += pw; else power += pw;
       mass += budgetMass(ship, list[i].item);
       bonus += list[i].item.powerBonus || 0;      // reactors
     }
+    var on = surveyOn(ship), powerOn = power + surveyP;
+    if (on) power = powerOn;
     var cap = ((h && h.powerMW) || 0) + bonus;
     return {
+      /* What she is drawing NOW: the survey instruments only if on. */
       powerUsed: Math.round(power * 100) / 100,
       powerCap: Math.round(cap * 100) / 100,
       powerBonus: bonus,
       powerFree: Math.round((cap - power) * 100) / 100,
+      /* And with the survey switch on, whatever it is now: what the yard
+       * judges a fit by, since a fit the reactor could never run with the
+       * instruments on is a fit that does not work (doctrine 5). */
+      powerSurvey: Math.round(surveyP * 100) / 100,
+      surveyOn: on,
+      powerUsedOn: Math.round(powerOn * 100) / 100,
+      powerFreeOn: Math.round((cap - powerOn) * 100) / 100,
       massUsed: Math.round(mass * 100) / 100,
       massCap: (h && h.fitMass) || 0,
       massFree: Math.round(((h && h.fitMass || 0) - mass) * 100) / 100,
@@ -2159,7 +2232,9 @@
      * of the thing it is replacing. */
     var occupant = fitMap(ship)[key];
     var sum = fitSummary(ship);
-    var freeP = sum.powerFree, freeM = sum.massFree;
+    /* Judged with the survey switch ON, whichever way it is thrown: the
+     * yard must not sell a fit that browns out the moment you survey. */
+    var freeP = sum.powerFreeOn, freeM = sum.massFree;
     if (occupant && EQUIPMENT[occupant]) {
       var occ = EQUIPMENT[occupant];
       freeP += budgetPower(ship, occ) * (occ.kind === 'gun' ? gunPowerMul(ship) : 1) - (occ.powerBonus || 0);   // pulling a reactor costs its bonus
@@ -11118,6 +11193,9 @@
     DISTRESS_DELAY_ARMED: DISTRESS_DELAY_ARMED,
     DISTRESS_DELAY_CIVIL: DISTRESS_DELAY_CIVIL,
     surveyQuiet: surveyQuiet, gravLevel: gravLevel,
+    isSurveyItem: isSurveyItem, surveyFitted: surveyFitted, surveyOn: surveyOn, surveyRunning: surveyRunning,
+    surveyState: surveyState, setSurvey: setSurvey, toggleSurvey: toggleSurvey, spinSurvey: spinSurvey,
+    SURVEY_SPIN_S: SURVEY_SPIN_S, SURVEY_WARP: SURVEY_WARP,
     isArmedNpc: isArmedNpc, distressDelayFor: distressDelayFor,
     /* Distress: the call as a signal rather than an accounting delay. */
     DISTRESS_LIFE: DISTRESS_LIFE, DISTRESS_MAX: DISTRESS_MAX,

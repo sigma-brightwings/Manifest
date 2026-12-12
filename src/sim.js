@@ -8543,6 +8543,55 @@
    * Integrated rather than drawn as a conic on purpose: the conic is only
    * the osculating approximation, and the whole reason this game integrates
    * the ship at all is that the approximation is where transfers go wrong. */
+  /* ---- ONE LAP SOLID, ONE DOTTED, THEN CUT (2026-12-12) ------------------
+   * Astra's playtest: a low orbit integrated over the six-hour horizon
+   * (or the after-node path) wraps three to nine times and draws as a
+   * noisy bundle of rings, every lap a little off the last. The whole
+   * horizon is still COMPUTED - an impact or an atmosphere entry four laps
+   * out must still be found and marked - but only two laps are DRAWN:
+   * the first revolution about the reference body, and the second, which
+   * the caller dots.
+   *
+   * A lap is counted by the angle swept about the reference body (the
+   * points are relative to it), not by time or by point count: steps are
+   * adaptive and an eccentric orbit spends most of its time at apoapsis.
+   * The angle between successive radius vectors is unsigned, so a path
+   * that falls straight in (no sweep) is all lap one, which is right.
+   * The boundary point goes into both laps so the two lines meet.
+   * Returns { first, second, laps } - laps is the swept angle / 2 pi. */
+  function splitLaps(pts) {
+    var first = [], second = [], swept = 0, TAU = 2 * Math.PI;
+    if (!pts || !pts.length) return { first: first, second: second, laps: 0 };
+    /* The cut is put exactly at the full turn, between the two samples
+     * either side of it: a coarse step at apoapsis would otherwise end a
+     * lap ten degrees long or short. */
+    function at(a, b, f) {
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f };
+    }
+    first.push(pts[0]);
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1], b = pts[i];
+      var cx = a.y * b.z - a.z * b.y, cy = a.z * b.x - a.x * b.z, cz = a.x * b.y - a.y * b.x;
+      var d = a.x * b.x + a.y * b.y + a.z * b.z;
+      var before = swept, dA = Math.atan2(Math.sqrt(cx * cx + cy * cy + cz * cz), d);
+      swept += dA;
+      if (before < TAU && swept >= TAU) {
+        var cut = swept === TAU ? b : at(a, b, (TAU - before) / dA);
+        first.push(cut); second.push(cut);
+        if (cut !== b) { if (swept >= 2 * TAU) { second.push(at(a, b, (2 * TAU - before) / dA)); swept = 2 * TAU; break; } second.push(b); }
+      } else if (before < TAU) {
+        first.push(b);
+      } else if (swept >= 2 * TAU) {
+        second.push(swept === 2 * TAU ? b : at(a, b, (2 * TAU - before) / dA));
+        swept = 2 * TAU;
+        break;
+      } else {
+        second.push(b);
+      }
+    }
+    return { first: first, second: second, laps: swept / TAU };
+  }
+
   function predictAfterNode(plan, sys, opts) {
     opts = opts || {};
     if (!plan) return null;
@@ -9173,7 +9222,7 @@
     coastTo: coastTo,
     nodeBurn: nodeBurn,
     nodePlan: nodePlan,
-    predictAfterNode: predictAfterNode,
+    predictAfterNode: predictAfterNode, splitLaps: splitLaps,
     apsisTimes: apsisTimes, polarPlan: polarPlan,
     circularOrbit: circularOrbit,
     cargoMass: cargoMass,

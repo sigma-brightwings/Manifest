@@ -356,6 +356,10 @@
          * armed, so a career that predates the drive loads with no drive to
          * arm and reads correctly either way. */
         milArmed: s.milArmed,
+        /* THE SURVEY SWITCH (2026-12-12, Astra's playtest). Additive: an
+         * older career has no flag, which loads as off - the default. Its
+         * spin-up is not saved; a reload spins up again. */
+        surveyOn: s.surveyOn === true,
         /* Which ordnance is racked and how bad the crate is. Additive: an
          * older career comes back with an undefined type, which fireMissile
          * reads as a Hawk — exactly what it was carrying. */
@@ -865,6 +869,7 @@
     } catch (e) { /* leave it as saved */ }
     s.fuel = d.fuel; s.thrusterFuel = d.thrusterFuel;
     s.milArmed = d.milArmed;
+    s.surveyOn = d.surveyOn === true; s.surveySpin = 0;
     s.crew = (d.crew || []).slice();
     s.wagesTo = (d.wagesTo == null) ? G.t : d.wagesTo;
     s.lien = (d.lien && d.lien.cr > 0) ? { cr: d.lien.cr, who: d.lien.who || 'the harbour',

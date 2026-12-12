@@ -43,6 +43,8 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `F9` | Keyboard / mouse aim |
 | `F10` | Cargo manifest |
 | `Shift`+`F2` | Manoeuvre planning |
+| `Shift`+`F3` | Planetary scanner — also F5 → **SURVEY** tab, the same screen |
+| `Shift`+`M` | **Survey instruments on / off** (scanner, gravimeter, magnetometer, sounder — one switch). Off by default: nothing maps and warp is free. On, they spin up for a few seconds (*SURVEY ON* on the HUD), draw reactor power, and hold time warp at **500×** ("warp capped at 500× — survey running"). Also a button on the scanner and the F5 SURVEY tab |
 
 `1`–`0` do the same thing, for browsers with opinions about F1 and F5. `Esc`
 always comes back to the cockpit. **The icon bar along the bottom is clickable,

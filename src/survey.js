@@ -1012,6 +1012,17 @@
     return C && C.surveyLevel ? C.surveyLevel(ship) : 0;
   }
 
+  /* Switched on and spun up (Combat.surveyRunning, the survey switch).
+   * A Combat with no switch in it - the suites' stand-ins, which give an
+   * instrument grade and nothing else - is one from before the switch,
+   * and reads as running, as every instrument did then. Without combat.js
+   * at all there is no instrument, and level() is already 0. */
+  function running(ship) {
+    var C = global.Combat;
+    if (C && !C.surveyRunning) return true;
+    return !!(C && C.surveyRunning(ship));
+  }
+
   /* Does the fitted array model its own ship's field (Combat.surveyQuiet)?
    * Only the Guild's does, and it is the whole of what grade 4 means. */
   function quietArray(ship) {
@@ -1103,6 +1114,12 @@
       if (!trk || trk.key !== rec.key) trk = G._track = { key: rec.key, pts: [] };
       var tcell = cellOfWorld(body, V.norm(V.sub(ship.pos, best.pos)), t);
       if (trk.pts[trk.pts.length - 1] !== tcell) { trk.pts.push(tcell); if (trk.pts.length > 720) trk.pts.shift(); }
+      /* THE SWITCH (2026-12-12, Astra's playtest): the instruments map
+       * only while switched on and spun up (Combat.surveyRunning). Off,
+       * the world under you is still the one the scanner screen shows -
+       * and the ground track still drawn - but nothing is marked, so a
+       * warp at a million times past an idle array maps nothing. */
+      if (!running(G.ship)) { G._surveyPrev = null; return msgs; }
       var cells = lvl ? cellsOf(rec) : null, before = rec.cov;
       var cellsM = hasMag ? cellsOf(rec, 'cellsM') : null, gainedM = 0;
       var cellsF = lvl >= 2 ? cellsOf(rec, 'cellsF') : null, gainedF = 0;
@@ -1710,7 +1727,7 @@
     groundMap: groundMap, localGrade: localGrade, groundAt: groundAt, cellRead: cellRead,
     cellOfLatLon: cellOfLatLon, cellOfWorld: cellOfWorld, NCELL: NCELL,
     magMap: magMap, fieldAt: fieldAt, magRead: magRead, fieldLines: fieldLines, magLevel: magLevel,
-    sounderLevel: sounderLevel, metOn: metOn, metSpan: metSpan, metSeasons: metSeasons, climateMap: climateMap,
+    sounderLevel: sounderLevel, running: running, metOn: metOn, metSpan: metSpan, metSeasons: metSeasons, climateMap: climateMap,
     MET_FIELDS: MET_FIELDS, MET_SWATH: MET_SWATH, MET_RANGE: MET_RANGE,
     skyNow: skyNow, skyDirs: skyDirs, skyCell: skyCell, skyAhead: skyAhead,
     SKY_AHEAD: SKY_AHEAD, SKY_STEP: SKY_STEP, SKY_LAT: SKY_LAT, SKY_LON: SKY_LON,

@@ -146,3 +146,57 @@ challenges you is only interesting if there is somewhere to be challenged
    honest) or cap the feed multiplier so factories book a profit?
 3. **Transponder location** — stays in the general catalogue at standing 40,
    or moves behind a carrier?
+
+---
+
+## Added 2026-12-11 — a ship lift at the berth
+
+Astra, playtesting the Syndicate Crawler docked at Aubade Depot (seed
+`kawartha:s349`): the boarding ramp ends many metres below the ship's ramp
+door, so there is no way down into the hangar. Her answer: **an elevator for
+ships** — a lift platform at the berth for hulls whose ramp sits high above
+the hangar floor.
+
+**Not a substitute for the ramp fix.** If the ramp is simply drawn or
+walked at the wrong height, that is a geometry bug whatever else is built,
+and it is being diagnosed separately. The lift is the answer for the case
+where the height difference is real: a big hull in a bay whose floor it
+cannot reach.
+
+Found in the same session, worth checking whether the machinery is shared:
+the Crawler's "escape trunk down to engineering flat" prompt changes deck
+with nothing to stand in and nothing shown. A trunk or lift you can see and
+ride would serve both.
+
+---
+
+## Added 2026-12-12 — star metallicity, driving the ground
+
+Astra: "every change should be a real one." Each star gets a metallicity
+([Fe/H], roughly -1.0 to +0.5, M dwarfs leaning slightly poor) on its own
+forked substream, and every world's ore, rare-metal and fissile grades are
+scaled by it. A metal-rich star means richer ground; a prospector reads the
+star before the jump. This moves every system's deposits, Zuexis included,
+so: measure the spread across 20-40 seeds before fixing the scale (doctrine
+6), keep mining heads on rich ground, no save-version bump (surveys store
+coverage, not grades), and re-run the richest-world scan afterwards. Shown
+on the star's page, the galaxy chart and the SYSTEM panel.
+
+## Added 2026-12-12 — seeing inside a world: sounding radar and seismics
+
+Astra: the interior should be mapped by ground-penetrating radar or by
+seismics, "like dropping a small atomic bomb against the surface to map how
+the seismic waves pass through the crust". Proposed, after the current
+batch and metallicity:
+
+1. **Orbital sounding radar** (utility slot, like MARSIS/SHARAD at Mars):
+   the SHALLOW subsurface, a few km: buried ice, crust layering, depth to
+   bedrock, mapped along the ground track like the survey.
+2. **Active seismic survey** for the DEEP interior, as Apollo did with
+   geophones, thumpers, mortars and spent stages crashed into the Moon:
+   drop three or more geophone probes (build on the drone drop), then fire
+   a charge or impactor. The returns fill the INTERIOR cutaway with real
+   layer depths: crust, mantle and core boundaries.
+   - A bigger charge reads deeper. The top tier is a small nuclear device,
+     and setting one off where anybody lives is a crime when witnessed,
+     through the existing law system. The strongest tool costs something.

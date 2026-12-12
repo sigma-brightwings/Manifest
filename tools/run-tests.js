@@ -58,7 +58,7 @@ var GROUPS = {
   render: ['test/render.test.js'],
   view: [
     'test/cockpit.test.js', 'test/panels.test.js', 'test/greebles.test.js', 'test/dressing.test.js',
-    'test/hangar.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js',
+    'test/hangar.test.js', 'test/berthlift.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js',
     'test/tear.test.js', 'test/groundport-look.test.js', 'test/outworks.test.js',
     'test/galaxyzoom.test.js', 'test/surfaces.test.js'
   ],
@@ -66,7 +66,7 @@ var GROUPS = {
   ships: [
     'test/outside.test.js',
     'test/ships.test.js', 'test/shipyard.test.js', 'test/start.test.js',
-    'test/crew.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/reactorglow.test.js',
+    'test/crew.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/reactorglow.test.js',
     'test/nosecockpit.test.js', 'test/walk.test.js', 'test/npc.test.js',
     'test/towers.test.js', 'test/airlock.test.js', 'test/hull-seal.test.js',
     'test/dialogue.test.js', 'test/boarding.test.js', 'test/boarding3.test.js'
@@ -91,7 +91,7 @@ var GROUPS = {
     'test/appeal.test.js', 'test/tourism.test.js', 'test/resorts.test.js', 'test/seams.test.js', 'test/catalogue.test.js', 'test/lore.test.js'
   ],
   ground: [
-    'test/survey.test.js', 'test/sounder.test.js', 'test/weather-layer.test.js', 'test/guidance.test.js', 'test/charts.test.js', 'test/gravity.test.js', 'test/interior.test.js', 'test/magnetics.test.js', 'test/interior-cut.test.js', 'test/claims.test.js', 'test/outposts.test.js', 'test/digs.test.js', 'test/dronedrop.test.js', 'test/ground.test.js',
+    'test/survey.test.js', 'test/surveyswitch.test.js', 'test/sounder.test.js', 'test/weather-layer.test.js', 'test/guidance.test.js', 'test/charts.test.js', 'test/gravity.test.js', 'test/interior.test.js', 'test/magnetics.test.js', 'test/interior-cut.test.js', 'test/claims.test.js', 'test/outposts.test.js', 'test/digs.test.js', 'test/dronedrop.test.js', 'test/ground.test.js',
     'test/mining.test.js', 'test/prospectors.test.js', 'test/biomes.test.js',
     'test/seaplatform.test.js'],
   story: [
