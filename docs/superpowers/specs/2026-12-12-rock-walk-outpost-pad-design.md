@@ -154,3 +154,67 @@ not, this is description and no new mechanic is added here.
 - How a one-pad port is told apart from a world's dug port in
   `stations.js` (traffic off, berths fixed at one, upgrades refused with
   a reason).
+
+## Settled after the builder check (overrides the body where they differ)
+
+A fresh reader checked this against the code. What it found, and how each
+is settled. "My call" marks a decision Astra has not made.
+
+**Found in the code - the plan must carry these:**
+
+- *Outposts are one per claim, and a belt's claim is the whole belt.*
+  Unchanged, a rock outpost would raise every drone's bin in the belt,
+  pause them all while it builds, empty them all at once and block a second
+  outpost anywhere in the belt. A rock outpost is scoped to its **rock**:
+  the record carries the drone's `rock: { beltId, fieldId, i }`, and every
+  reader of `onClaim` / `dronesOn` is audited (`claims.js`, `screens.js`).
+- *"Near" is forty kilometres and needs a landed ship.* On a rock, near
+  means on that rock (the rule `dronesNear` already took), and the walker
+  counts as there, not only a landed ship.
+- *A rock's stand-in body is absent after a load.* The outpost resolves its
+  rock the way a drone does (`Claims.bodyOf`).
+- *There is no outpost screen and nothing draws an outpost.* Both are new
+  work here: a screen for a rock outpost (bins, crew, stores, the levelling
+  and the dig), a model for it on the rock, and its HUD mark.
+- *The spacewalk fallback is not free.* Today the suit is deleted while the
+  ship is landed, its line is 300 m and snaps to length, and a suit passes
+  through rock. For the fallback: the line is as long as the walker is far
+  at the moment the hold is lost, reeling in is the cost, and the suit is
+  solid against that one rock. "The ship lifts while you are out" is
+  dropped - you are the pilot.
+- *Craters only move existing vertices, and the ground query is shared by
+  every rock of a shape.* The shelf is its own mesh laid into the face, and
+  it joins the ground per rock in `Sim.rockGroundDir` / `rockOffset` and in
+  the draw, not inside `Rings.rockSurface`.
+- *Only a grav-drive makes a rock solid.* "The pad has its own" is a second
+  way into `stepGravDrive`: a rock with a pad is a candidate for any hull,
+  gear down, with the same pull, brake and settle.
+- *Ramps as well as lifts.* Both let you off onto a rock.
+- *The walker is stored in the rock's frame* and its world position derived
+  each frame; "world frame" in Approach B describes how it is drawn.
+
+**My calls:**
+
+- *Levelling is a nominal tonnage, not the shelf's real volume.* The real
+  volume is thousands of tonnes on a small rock (centuries at 0.45 t a day)
+  and nothing on a big one, whose faces are already 100 m flat. So the site
+  is level when the drone has dug a set tonnage of its ordinary ore since
+  the outpost stood - aimed at about ten days for one drone, the number
+  measured. The drone goes on earning, the spoil is its normal ore, and it
+  is booked to the belt's ledger like any other.
+- *No station licence for a rock's port*, and the Guild's stores contract
+  works there as on a world. It is a crew habitat, not a trading station;
+  its upkeep is the builder's to set low and say plainly.
+- *Founding on foot needs no pod, no drone and no ore-grade test.* The
+  drone is needed later, for the levelling. Founders are picked as the
+  crewed pod picks them (engineers first).
+- *Nothing lands on, or is founded on, a site while it is being levelled*;
+  the refusal says so.
+
+**Astra's to decide:** what happens to the people if the rock is destroyed.
+A rock can be cut to nothing by a laser or broken by a torpedo, and today a
+drone on it is simply lost. My recommendation, written here as the default
+until Astra says otherwise: your own laser and torpedoes **refuse** an
+occupied rock, in words ("your people are on it"); if it is destroyed
+anyway, the outpost and port are lost and everyone on it becomes hands
+adrift to be picked up, never dead.
