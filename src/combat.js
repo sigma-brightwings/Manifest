@@ -808,6 +808,20 @@
                   unique: true,
                   minDev: 0, minStanding: -100, minCrime: 0, grey: false,
                   pitch: 'Catches whatever you can fly gently enough to catch.' },
+    /* THE GRAV-DRIVE (Astra, 2026-12-12: "Build into the game a grav-drive
+     * to make the force of N-bodies directly adjacent to you higher so you
+     * can land on them. It is a Sci-Fi game"). A belt rock pulls at a
+     * millionth of a g: nothing sets down on one, so nothing could plant a
+     * drone on one. This makes the rock beside you pull like a small moon
+     * and brakes you onto it (sim.js stepGravDrive). It has no physics to
+     * answer to and does not pretend to; what it has is a reach, a pull and
+     * a settle speed, and a refusal in words for everything it will not
+     * hold. A utility slot and a megawatt and a half: a miner gives up an
+     * instrument for it, which is the only cost that makes it a choice. */
+    gravdrive: { id: 'gravdrive', name: 'Grav-drive', slot: 'utility',
+                 kind: 'gravdrive', price: 6200, power: 1.5, mass: 3, unique: true,
+                 minDev: 0.35, minStanding: 0, minCrime: 0, grey: false,
+                 pitch: 'Makes the rock beside you heavy enough to stand on. Gear down first.' },
 
     /* ---- reactors -------------------------------------------------------
      * The answer to "my hull will not run this gun", and the module that

@@ -5412,6 +5412,74 @@
    * question "how hard does the autopilot set her down" - a clean seat is
    * the answer that matters and it left no trace. Runtime only: save.js
    * lists ship fields by name, so this is never written. */
+  /* THE OPEN-GROUND TOUCHDOWN, ONE RULE (lifted out 2026-12-12). This was
+   * the body of checkImpact's loop over sys.bodies. A rock held by the
+   * grav-drive is not in sys.bodies (rockBody, above) and is touched from
+   * stepGravDrive, and it must be charged by exactly this - a second copy
+   * for rocks is how the dirt and the pad came to disagree once already. */
+  function groundContact(ship, b, sys, t, bp) {
+    // Sit on the surface rather than inside it.
+    var n = V.norm(V.sub(ship.pos, bp));
+    var contactPt = V.add(bp, V.scale(n, b.radius));
+    /* AGAINST THE GROUND SHE TOUCHES, NOT THE WORLD'S CENTRE (2026-11-03).
+     * This was V.dist(ship.vel, bodyVelocity(b)): the centre's velocity,
+     * which on a turning world is not the velocity of any ground there is.
+     * At a fast equator (1.8 km/s on an airful world with a port, 476 m/s
+     * on an airless one - measured over 60 systems) a hull sitting dead
+     * still on the dirt was "arriving" at the ground's own spin and
+     * crashed, and one sliding in at that spin against the ground set
+     * down clean, because against the centre she was standing still. The
+     * ground under the contact point moves at surfaceVelocity there. */
+    var gv = surfaceVelocity(b, contactPt, sys, t);
+    var relSpeed = V.dist(ship.vel, gv);
+
+    ship.landed = true;
+    ship.landedOn = b;
+    /* OPEN GROUND CHARGES WHAT A PAD CHARGES (2026-11-03, Astra: "I
+     * agree with you on all of that"). This was `crashed = relSpeed >
+     * 0.1`: anything up to 100 m/s set down free, anything over was a
+     * wreck, with nothing between - five times more forgiving than a pad,
+     * where landingDamage starts charging at 20 m/s and kills at 90. While
+     * the check measured against the world's centre that looseness hid
+     * behind the frame error; once it measured the ground she touches
+     * (above) it was simply a second, gentler rule for the same act. Now
+     * it is the SAME function, so the dirt and the pad can never drift
+     * apart again: tune landingDamage and both follow.
+     *
+     * Gear up is still a wreck outright - on the hull the number that
+     * matters is not your speed - which is stricter than a pad, where a
+     * belly seat is caught and charged triple. That difference is kept on
+     * purpose: a pad is a prepared surface and a cradle; open ground is
+     * rock.
+     *
+     * Damage needs a numeric hull. The predictor's ghosts and canisters
+     * have none (makeShip does not set one), so they take nothing - the
+     * same guard the pad branch gets from allowDock - and are judged by
+     * the one speed that kills every hull there is, LAND_FATAL_SPEED. */
+    noteTouchdown(ship, 'ground', relSpeed, !!ship.gear, t);
+    var gdmg = ship.gear ? landingDamage(relSpeed, true) : 0;
+    if (!ship.gear) {
+      ship.crashed = true;
+    } else if (typeof ship.hullHp === 'number') {
+      ship.crashed = false;
+      if (gdmg > 0) {
+        ship.hullHp -= gdmg;
+        ship.lastLandingHit = { dmg: gdmg, speed: relSpeed, gearDown: true,
+                                t: t, ground: true };
+        if (ship.hullHp <= 0) { ship.hullHp = 0; ship.crashed = true; }
+      }
+    } else {
+      ship.crashed = relSpeed >= LAND_FATAL_SPEED;
+    }
+    ship.impactSpeed = relSpeed;
+    ship.pos = contactPt;
+    ship.vel = gv;
+    /* A clean landing is a place on the world, not a frozen frame:
+     * see landSpot / updateLandedShip. A crash stays a crash. */
+    ship.landedAt = ship.crashed ? null : landSpot(b, sys, t, ship.pos);
+    return b;
+  }
+
   function noteTouchdown(ship, where, speed, gearDown, t) {
     ship.touchdown = { where: where, speed: speed, gearDown: gearDown, t: t };
   }
@@ -5537,66 +5605,7 @@
          * radius on purpose. Without this the first metre of a launch is
          * a crash into the planet you are standing in a hangar inside. */
         if (insideShaft(ship, sys, t, b)) continue;
-        // Sit on the surface rather than inside it.
-        var n = V.norm(V.sub(ship.pos, bp));
-        var contactPt = V.add(bp, V.scale(n, b.radius));
-        /* AGAINST THE GROUND SHE TOUCHES, NOT THE WORLD'S CENTRE (2026-11-03).
-         * This was V.dist(ship.vel, bodyVelocity(b)): the centre's velocity,
-         * which on a turning world is not the velocity of any ground there is.
-         * At a fast equator (1.8 km/s on an airful world with a port, 476 m/s
-         * on an airless one - measured over 60 systems) a hull sitting dead
-         * still on the dirt was "arriving" at the ground's own spin and
-         * crashed, and one sliding in at that spin against the ground set
-         * down clean, because against the centre she was standing still. The
-         * ground under the contact point moves at surfaceVelocity there. */
-        var gv = surfaceVelocity(b, contactPt, sys, t);
-        var relSpeed = V.dist(ship.vel, gv);
-
-        ship.landed = true;
-        ship.landedOn = b;
-        /* OPEN GROUND CHARGES WHAT A PAD CHARGES (2026-11-03, Astra: "I
-         * agree with you on all of that"). This was `crashed = relSpeed >
-         * 0.1`: anything up to 100 m/s set down free, anything over was a
-         * wreck, with nothing between - five times more forgiving than a pad,
-         * where landingDamage starts charging at 20 m/s and kills at 90. While
-         * the check measured against the world's centre that looseness hid
-         * behind the frame error; once it measured the ground she touches
-         * (above) it was simply a second, gentler rule for the same act. Now
-         * it is the SAME function, so the dirt and the pad can never drift
-         * apart again: tune landingDamage and both follow.
-         *
-         * Gear up is still a wreck outright - on the hull the number that
-         * matters is not your speed - which is stricter than a pad, where a
-         * belly seat is caught and charged triple. That difference is kept on
-         * purpose: a pad is a prepared surface and a cradle; open ground is
-         * rock.
-         *
-         * Damage needs a numeric hull. The predictor's ghosts and canisters
-         * have none (makeShip does not set one), so they take nothing - the
-         * same guard the pad branch gets from allowDock - and are judged by
-         * the one speed that kills every hull there is, LAND_FATAL_SPEED. */
-        noteTouchdown(ship, 'ground', relSpeed, !!ship.gear, t);
-        var gdmg = ship.gear ? landingDamage(relSpeed, true) : 0;
-        if (!ship.gear) {
-          ship.crashed = true;
-        } else if (typeof ship.hullHp === 'number') {
-          ship.crashed = false;
-          if (gdmg > 0) {
-            ship.hullHp -= gdmg;
-            ship.lastLandingHit = { dmg: gdmg, speed: relSpeed, gearDown: true,
-                                    t: t, ground: true };
-            if (ship.hullHp <= 0) { ship.hullHp = 0; ship.crashed = true; }
-          }
-        } else {
-          ship.crashed = relSpeed >= LAND_FATAL_SPEED;
-        }
-        ship.impactSpeed = relSpeed;
-        ship.pos = contactPt;
-        ship.vel = gv;
-        /* A clean landing is a place on the world, not a frozen frame:
-         * see landSpot / updateLandedShip. A crash stays a crash. */
-        ship.landedAt = ship.crashed ? null : landSpot(b, sys, t, ship.pos);
-        return b;
+        return groundContact(ship, b, sys, t, bp);
       }
     }
     return null;
@@ -5710,6 +5719,125 @@
     if (!at.fwdB) at.fwdB = bodyFixedDir(body, t, ship.fwd, true);
     return true;
   }
+  /* ---- THE GRAV-DRIVE (2026-12-12) ----------------------------------------
+   * combat.js has the module and why it exists. This is what it does, once
+   * a frame, to the player's ship only and never to a predictor's ghost.
+   *
+   * IT HOLDS ONE THING: the nearest surface within GRAV_REACH that is a
+   * belt or Trojan rock big enough to stand a hull on, or a moon whose own
+   * pull is weaker than the drive's. On that one thing it does two jobs.
+   *
+   * IT PULLS at GRAV_PULL, and IT BRAKES. A pull alone would be a trap: a
+   * free fall from half a kilometre at 2 m/s2 arrives at about 45 m/s, and
+   * landingDamage charges from 20. Astra asked for this the same day as a
+   * landing computer, "so we don't have people getting mad when they don't
+   * slow down" - so the drive brings her closing speed to GRAV_SETTLE and
+   * bleeds off the sideways slide, at up to GRAV_BRAKE. Hands off, she
+   * settles free. It is not a free stop from any speed: at 1 g it cannot
+   * save an arrival much over a hundred metres a second from that reach,
+   * and what it cannot shed the touchdown charges for.
+   *
+   * ONLY THE HELD ROCK IS SOLID. Ships have always flown through rocks -
+   * the impact loop walks sys.bodies and rocks are not in it. This does
+   * not change that for any rock but the one the drive has hold of, and
+   * for that one only while it is on: flying a field with the drive
+   * running does not become a minefield, and a miner who never fits one
+   * sees no difference at all.
+   *
+   * GEAR UP, IT HOLDS BUT WILL NOT PULL. Open ground wrecks a hull that
+   * arrives on its belly, whatever the speed. A drive that pulled her down
+   * onto it would be the game killing the player with a switch. */
+  var GRAV_REACH = 0.5;        // km above the surface
+  var GRAV_PULL = 0.002;       // km/s2
+  var GRAV_SETTLE = 0.003;     // km/s closing, inside the reach
+  var GRAV_BRAKE = 0.010;      // km/s2 - what it can take off her
+  var ROCK_LAND_MIN = 0.05;    // km radius: a hull has to fit on it
+  var GRAV_QUIET = 3;          // s after a lift before it takes hold again
+  function hasGravDrive(ship) {
+    var C = global.Combat, fit = ship && ship.fit;
+    if (!fit) return false;
+    for (var k in fit) if (fit[k] === 'gravdrive') return true;
+    return !!(C && C.fittedList && C.fittedList(ship).some(function (x) { return x.item && x.item.kind === 'gravdrive'; }));
+  }
+  function toggleGravDrive(ship, G, sys, t) {
+    if (!hasGravDrive(ship)) { ship.gravOn = false; return { ok: false, on: false, why: 'no grav-drive fitted' }; }
+    ship.gravOn = !ship.gravOn;
+    if (!ship.gravOn) ship.gravHold = null;
+    return { ok: true, on: ship.gravOn,
+             text: ship.gravOn ? 'Grav-drive ON  \u2014  it takes hold inside ' + Math.round(GRAV_REACH * 1000) + ' m of a rock. Gear down and let her settle.'
+                               : 'Grav-drive off.' };
+  }
+  /* What is under her that the drive might hold: { body, rock?, dist, alt },
+   * or a reason. Rocks first, by surface distance; then the bodies. */
+  function gravCandidate(ship, G, sys, t) {
+    var Mn = global.Mining, best = null, ring = false, heavy = false;
+    if (Mn && Mn.rocksNear) {
+      var rocks = Mn.rocksNear(G, sys, ship.pos, t, GRAV_REACH);
+      for (var i = 0; i < rocks.length; i++) {
+        var rk = rocks[i], d = V.dist(rk.pos, ship.pos), alt = d - rk.size;
+        if (alt > GRAV_REACH) continue;
+        var belt = rk.source && (rk.source.kind === 'belt' || rk.source.kind === 'trojan');
+        if (!belt) { ring = true; continue; }
+        if (rk.size < ROCK_LAND_MIN) continue;
+        if (!best || alt < best.alt) best = { rock: rk, alt: alt };
+      }
+    }
+    for (var j = 0; j < sys.bodies.length; j++) {
+      var b = sys.bodies[j];
+      if (b.kind === 'station' || b.kind === 'star' || !(b.radius > 0) || !(b.mass > 0)) continue;
+      var altB = V.dist(bodyPosition(b, sys, t), ship.pos) - b.radius;
+      if (altB > GRAV_REACH) continue;
+      if (surfaceG(b) >= GRAV_PULL) { heavy = true; continue; }
+      if (!best || altB < best.alt) best = { body: b, alt: altB };
+    }
+    if (best && best.rock) {
+      best.body = rockBody(sys, best.rock.id);
+      /* A rock that has been cut is the size that is left of it. */
+      if (best.body) best.body.radius = best.rock.size; else best = null;
+    }
+    if (best) return best;
+    return { why: heavy ? 'too heavy to need it' : ring ? 'ring ice will not hold a ship' : 'nothing close enough to hold' };
+  }
+  function stepGravDrive(ship, G, sys, t, dt) {
+    /* The rock under a landed ship can be cut away or torpedoed. She is
+     * not left standing on a place that is no longer there, and this runs
+     * whether or not the drive is on - she stays down with it off. */
+    if (ship.landed && isRock(ship.landedOn)) {
+      var Mn = global.Mining;
+      if (Mn && Mn.isGone && Mn.isGone(G, { id: ship.landedOn.id })) {
+        var rs = bodyState(ship.landedOn, sys, t);
+        ship.vel = V.clone(rs.vel);
+        ship.landed = false; ship.landedOn = null; ship.landedAt = null; ship.crashed = false;
+        ship.gravHold = null;
+        return { held: null, lost: true, why: 'the rock is gone from under you' };
+      }
+      return { held: null };
+    }
+    if (!ship.gravOn || ship.landed || ship.crashed || ship.docked || !(dt > 0)) { ship.gravHold = null; return { held: null }; }
+    if (!hasGravDrive(ship)) { ship.gravOn = false; ship.gravHold = null; return { held: null, why: 'no grav-drive fitted' }; }
+    var c = gravCandidate(ship, G, sys, t);
+    if (!c.body) { ship.gravHold = null; return { held: null, why: c.why }; }
+    var b = c.body;
+    ship.gravHold = { id: b.id };
+    if (!ship.gear) return { held: b, why: 'gear down first' };
+    if (t < (ship.gravQuietUntil || 0)) return { held: b };
+    var bp = bodyPosition(b, sys, t), rel = V.sub(ship.pos, bp), r = V.len(rel);
+    var nrm = r > 1e-9 ? V.scale(rel, 1 / r) : { x: 1, y: 0, z: 0 };
+    /* Against the ground she is coming down on, which on a spinning rock
+     * is not the rock's centre: the same frame the touchdown is judged in. */
+    var gv = surfaceVelocity(b, V.add(bp, V.scale(nrm, b.radius)), sys, t);
+    var vr = V.sub(ship.vel, gv), vrad = V.dot(vr, nrm), vt = V.sub(vr, V.scale(nrm, vrad));
+    if (vrad > -GRAV_SETTLE) vrad = Math.max(-GRAV_SETTLE, vrad - GRAV_PULL * dt);
+    else vrad = Math.min(-GRAV_SETTLE, vrad + GRAV_BRAKE * dt);
+    var vtl = V.len(vt);
+    if (vtl > 0) vt = V.scale(vt, Math.max(0, vtl - GRAV_BRAKE * dt) / vtl);
+    ship.vel = V.add(gv, V.add(V.scale(nrm, vrad), vt));
+    /* A moon is in sys.bodies and checkImpact lands her on it as it always
+     * has. A rock is solid only here, while it is held. */
+    if (isRock(b) && r < b.radius) { groundContact(ship, b, sys, t, bp); return { held: b, landed: true }; }
+    return { held: b };
+  }
+
   function surfaceG(body) {
     return 6.6743e-20 * body.mass / (body.radius * body.radius);     // km/s^2
   }
@@ -5724,6 +5852,8 @@
     ship.pos = V.add(ship.pos, V.scale(up, 0.03));
     ship.vel = V.add(ship.vel, V.scale(up, 0.004));
     ship.landed = false; ship.landedOn = null; ship.landedAt = null;
+    /* A grav-drive left on would take her straight back down. */
+    ship.gravQuietUntil = t + GRAV_QUIET;
     return { ok: true, accel: accel, g: g };
   }
 
@@ -9380,6 +9510,8 @@
     dockingStatus: dockingStatus,
     dockShip: dockShip,
     rockBody: rockBody, isRock: isRock,
+    toggleGravDrive: toggleGravDrive, stepGravDrive: stepGravDrive, hasGravDrive: hasGravDrive,
+    GRAV_REACH: GRAV_REACH, GRAV_PULL: GRAV_PULL, GRAV_SETTLE: GRAV_SETTLE, GRAV_BRAKE: GRAV_BRAKE, ROCK_LAND_MIN: ROCK_LAND_MIN,
     landSpot: landSpot, bodyFixedDir: bodyFixedDir, updateLandedShip: updateLandedShip, liftOff: liftOff, surfaceG: surfaceG,
     updateDockedShip: updateDockedShip,
     controlState: controlState, controlInRange: controlInRange,

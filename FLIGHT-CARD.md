@@ -299,6 +299,18 @@ seconds of spool for a courier, longer for a bigger drive, that runs out once be
 `R` lifts her. Hold `R` straight through and she goes the moment she is hot. The
 ramp has to be up, and walking out of the seat shuts her down again.
 
+**11d. Set down on a rock** — a belt or Trojan rock, with a **grav-drive** fitted (a utility
+slot; sold where mining kit is). A rock pulls at a millionth of a g, so nothing settles on
+one unaided. `Shift+K` switches the drive on. Inside 500 m of a rock big enough to stand a
+hull on (about 100 m across and up) it takes hold: the line under the crosshair reads
+**GRAV-DRIVE HOLDS** and the height left. Gear down (`Shift+G`) and hands off: it pulls her in
+and brakes her to a 3 m/s settle, which costs nothing. It will not pull with the gear up, and
+it brakes at one g, so a fast arrival is still charged for what it could not take off.
+It holds one rock at a time, and only that rock is solid; it does nothing in a planet's ring
+or beside a world heavy enough to land on without it, and says so. Down, she stays down
+with the drive on or off; `R` lifts her as from any ground, and the drive lets go for three
+seconds so she can leave. There is nothing to walk on out there.
+
 ---
 
 ## Fighting, robbing, and getting paid

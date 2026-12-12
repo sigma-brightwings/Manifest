@@ -1152,6 +1152,33 @@
    * down would make every course into Syndicate space a fine, which would
    * turn a decision into a wall — the opposite of what banning the WASTE
    * rather than the hardware was for. */
+  /* The grav-drive's switch and its once-a-frame step (sim.js has what it
+   * does). What it says, it says ONCE per change of reason: held at the
+   * edge of a field it would otherwise repeat "nothing close enough to
+   * hold" sixty times a second. */
+  function toggleGravDrive() {
+    var r = Sim.toggleGravDrive(G.ship, G, G.sys, G.t);
+    G.gravWhy = null;
+    say(r.ok ? r.text : 'Grav-drive: ' + r.why, r.ok && r.on ? 6 : 3);
+    HOOKS.sound('click');
+  }
+  function gravDriveFrame(dtSim) {
+    if (!Sim.stepGravDrive || !G.ship) return;
+    var s = G.ship, was = s.gravHold && s.gravHold.id;
+    var r = Sim.stepGravDrive(s, G, G.sys, G.t, dtSim);
+    if (r.lost) { say('The rock is gone from under you  \u2014  she is adrift', 6); G.gravWhy = null; return; }
+    if (r.landed) { G.gravWhy = null; return; }
+    if (!s.gravOn) return;
+    var now = r.held ? 'hold:' + r.held.id + (r.why ? ':' + r.why : '') : (r.why || '');
+    if (now === G.gravWhy) return;
+    G.gravWhy = now;
+    if (r.held && r.why) say('Grav-drive has ' + r.held.name + '  \u2014  ' + r.why, 4);
+    else if (r.held && r.held.id !== was) say('Grav-drive has ' + r.held.name + '  \u2014  settling', 4);
+    /* "Nothing close enough" is the drive's resting state in open space,
+     * not news; the two that are a surprise are worth a line. */
+    else if (!r.held && r.why && r.why !== 'nothing close enough to hold') say('Grav-drive: ' + r.why, 4);
+  }
+
   function toggleMilDrive() {
     if (!Slip.militaryClass(G.ship)) {
       say('No military drive fitted.', 3);
@@ -2477,6 +2504,9 @@
           startFieldSweep();
           break;
         case 'k':
+          /* SHIFT+K is the grav-drive (2026-12-12): the one shifted letter
+           * left in flight that is not somebody's layer or scanner. */
+          if (e.shiftKey) { toggleGravDrive(); break; }
           G.cockpitChrome = ((G.cockpitChrome || 0) + 1) % 3;
           G.showCockpitFrame = G.cockpitChrome !== 2;
           break;
@@ -8230,6 +8260,8 @@
        * beats the world's gravity (Sim.liftOff). */
       G.lastDtSim = warp * dtReal;
       G.t += G.lastDtSim;
+      /* Standing on a rock that has just been cut away or blown up. */
+      gravDriveFrame(G.lastDtSim);
       G.arrivalPose = null;
       Sim.updateLandedShip(G.ship, G.sys, G.t);
       /* Stood on her gear once, however she got here - a touchdown already
@@ -8396,6 +8428,9 @@
       var res = Sim.advanceShip(G.ship, G.sys, G.t, dtSim, 3000);
       G.t = res.t;
       bookNodeBurn(G.t - tStep);
+      /* After the integrator, so what it takes off her closing speed is
+       * what she arrives with. */
+      gravDriveFrame(G.t - tStep);
       /* A STRUCTURE CRASH IS A LOSS TOO. A station wall, a berth or a pad
        * taken hard enough sets `crashed` WITHOUT `landed` (there is no
        * surface to sit on), and the report below only reads `landed` — so
@@ -22571,6 +22606,24 @@
         var msx = V.dot(mv, G.cam.r), msy = V.dot(mv, G.cam.u), ml = Math.hypot(msx, msy) || 1;
         Render.drawArrow(ctx, w / 2 + msx / ml * 90, h / 2 - msy / ml * 90, msx / ml, -msy / ml, 34, '#ff5a4a', 3, 12);
       }
+      ctx.restore();
+    }
+
+    /* --- the grav-drive (2026-12-12): on, and what it has hold of ---
+     * A switch with no light is one you forget you left on, and this one
+     * takes a ship down onto the next big rock she passes. */
+    if (G.ship.gravOn && (flying() || G.ship.landed)) {
+      ctx.save();
+      ctx.font = 'bold 10px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      var gh = G.ship.gravHold && G.sys.byId[G.ship.gravHold.id], gLine = 'GRAV-DRIVE ON  [SHIFT+K]';
+      if (gh && !G.ship.landed) {
+        var gAlt = V.dist(G.ship.pos, Sim.bodyPosition(gh, G.sys, G.t)) - gh.radius;
+        gLine = 'GRAV-DRIVE HOLDS ' + gh.name.toUpperCase() + '  ' + Math.max(0, Math.round(gAlt * 1000)) + ' m' +
+                (G.ship.gear ? '' : '  \u2014  GEAR DOWN FIRST [SHIFT+G]');
+      }
+      ctx.fillStyle = gh ? 'rgba(140,255,190,0.92)' : 'rgba(140,220,255,0.75)';
+      ctx.fillText(gLine, w / 2, h / 2 + 78);
       ctx.restore();
     }
 
