@@ -8444,6 +8444,11 @@
        * what she arrives with. */
       gravDriveFrame(G.t - tStep);
       sweepRockDrones();
+      /* Drop pips (claims.js): the pod goes as she passes over one. */
+      if (global.Claims && global.Claims.stepPips && G.pips && G.pips.length) {
+        var pipSaid = global.Claims.stepPips(G, G.sys, G.t);
+        if (pipSaid.length) { say(pipSaid[pipSaid.length - 1], 7); if (global.Save) global.Save.store(G); }
+      }
       /* A STRUCTURE CRASH IS A LOSS TOO. A station wall, a berth or a pad
        * taken hard enough sets `crashed` WITHOUT `landed` (there is no
        * surface to sit on), and the report below only reads `landed` — so

@@ -366,6 +366,171 @@
                    (pod ? ', ' + POD_FUEL.toFixed(1) + ' t of reaction mass spent' : '') };
   }
 
+  /* ---- DROP PIPS (2026-12-12) ----------------------------------------------
+   * Astra: "I want a drone deploy on X/Y co-ordinates for the flat map and
+   * polar ones for the spherical one as a placeable pip that will release
+   * the drone next time the ship orbits just behind it" - offered beside a
+   * landing computer, "so we don't have people getting mad when they don't
+   * slow down or enter a safe glide slope". The point of both is the same:
+   * planting a drone should not need a landing a new pilot will get wrong.
+   *
+   * A PIP IS A PROMISE, NOT A DROP. deployAt (above) drops at once from
+   * anywhere inside the scanner's range, which is still there on Shift. A
+   * pip waits: it sits on a read cell of a claimed world, and the pod goes
+   * by itself on the pass that carries the ship over it.
+   *
+   * RELEASED AT CLOSEST APPROACH. Each frame the arc over the ground from
+   * the point under the ship to the pip is measured; while it shrinks she
+   * is coming up on it, and the frame it stops shrinking she has just gone
+   * by - "just behind it". If that closest arc is within PIP_CROSS the pod
+   * can cover the cross-range and comes down ON the pip, through deployAt
+   * itself, so a pip can never do anything the instant drop would refuse.
+   *
+   * A PASS TOO WIDE DROPS NOTHING AND SAYS SO ONCE. Under a polar orbit
+   * the world turns the pip toward the track a little each pass, and a
+   * line every ninety minutes saying "not yet" is a nag; the first miss
+   * says how far and which way, and the pip waits quietly after that. An
+   * orbit that can NEVER reach the pip's latitude is another matter, and
+   * is told at placement, when the pilot can still do something about it.
+   *
+   * THE TRACK IS WALKED, NOT SAMPLED. At warp a frame is minutes of orbit
+   * and closest approach falls between two of them, so each frame's arc of
+   * orbit is cut into steps of PIP_STEP degrees and each step judged. */
+  var PIP_CROSS = 15;              // degrees of ground a pod can cover sideways
+  var PIP_STEP = 2;                // degrees of orbit per judged step
+  var DEG = 180 / Math.PI;
+  var pipTrack = {};               // pip id -> { prev, min, minLat, minLon, done } for the pass in hand; never saved
+  var shipTrack = null;            // { body, star, rel, t } - where she was last frame, about that world
+  function arcDeg(lat1, lon1, lat2, lon2) {
+    var c = Math.sin(lat1) * Math.sin(lat2) + Math.cos(lat1) * Math.cos(lat2) * Math.cos(lon1 - lon2);
+    return Math.acos(Math.max(-1, Math.min(1, c))) * DEG;
+  }
+  function cellLatLon(cell) {
+    var S = Sv(), la = Math.floor(cell / S.LON_BINS), lo = cell % S.LON_BINS;
+    return { lat: -Math.PI / 2 + (la + 0.5) * Math.PI / S.LAT_BINS, lon: (lo + 0.5) * 2 * Math.PI / S.LON_BINS, la: la, lo: lo };
+  }
+  /* A pip's name in the terms of the map it is on: X/Y on the flat map,
+   * latitude and longitude on the globe. */
+  function pipLabel(cell, globe) {
+    var c = cellLatLon(cell);
+    if (!globe) return 'X' + c.lo + ' Y' + (c.la - 90 >= 0 ? '+' : '') + Math.round(c.la - 89.5);
+    var la = c.lat * DEG, lo = c.lon * DEG; if (lo > 180) lo -= 360;
+    return Math.abs(la).toFixed(0) + '\u00b0 ' + (la >= 0 ? 'N' : 'S') + '  ' + Math.abs(lo).toFixed(0) + '\u00b0 ' + (lo >= 0 ? 'E' : 'W');
+  }
+  function placePip(G, sys, t, world, cell) {
+    var S = Sv(), Sim = global.Sim, V = global.V;
+    if (!S || !world || !(cell >= 0)) return { ok: false, why: 'no ground picked' };
+    var key = keyOf(G, world.id), star = (G.here && G.here.id) || 'sys';
+    G.pips = G.pips || [];
+    for (var i = 0; i < G.pips.length; i++) {
+      if (G.pips[i].key === key && G.pips[i].cell === cell) {
+        delete pipTrack[G.pips[i].id];
+        G.pips.splice(i, 1);
+        return { ok: true, cleared: true, text: 'Pip cleared' };
+      }
+    }
+    if (!claimFor(G, key, t)) return { ok: false, why: 'no live claim on ' + world.name + ' - file one at any desk' };
+    var rec = G.surveys && G.surveys[key];
+    if (!rec || !S.cellsOf(rec)[cell]) return { ok: false, why: 'that ground is not mapped - fly over it first' };
+    if (G.pips.length >= (G.ship.drones || 0)) return { ok: false, why: 'no drone aboard to drop there' };
+    var c = cellLatLon(cell);
+    var pip = { id: 'pip-' + key + '-' + cell + '-' + Math.round(t), key: key, star: star, body: world.id, cell: cell, lat: c.lat, lon: c.lon };
+    G.pips.push(pip);
+    /* CAN THIS ORBIT EVER REACH IT? The world turns under her, so any
+     * longitude comes round; latitude does not. Her track runs between
+     * plus and minus her inclination to the world's equator, and a pip
+     * more than PIP_CROSS beyond that band is never within a pod's reach. */
+    var warn = null;
+    if (Sim && V && Sim.spinPole && G.ship && !G.ship.landed) {
+      var hs = Sim.bodyState(world, sys, t), rel = V.sub(G.ship.pos, hs.pos), vr = V.sub(G.ship.vel, hs.vel);
+      var nrm = V.cross(rel, vr);
+      if (V.len(rel) < world.radius * S.RANGE_R && V.len(nrm) > 1e-9) {
+        var inc = Math.acos(Math.max(-1, Math.min(1, Math.abs(V.dot(V.norm(nrm), Sim.spinPole(world)))))) * DEG;
+        var short = Math.abs(c.lat * DEG) - inc;
+        if (short > PIP_CROSS) warn = 'your orbit passes ' + Math.round(short) + ' degrees ' + (c.lat > 0 ? 'south' : 'north') +
+                                      ' of the pip - it needs a steeper orbit to be reached';
+      }
+    }
+    return { ok: true, pip: pip, warn: warn,
+             text: 'Pip set on ' + world.name + '  \u2014  the pod goes on the pass that carries you over it' };
+  }
+  /* One judged step of one pip's pass. `sub` is the point under the ship. */
+  function judgePip(G, sys, t, world, pip, sub, out) {
+    var tr = pipTrack[pip.id] || (pipTrack[pip.id] = { prev: null, min: Infinity, done: false, closing: false });
+    var a = arcDeg(sub.lat, sub.lon, pip.lat, pip.lon);
+    if (tr.prev === null) { tr.prev = a; tr.min = a; tr.minLat = sub.lat; tr.minLon = sub.lon; return false; }
+    if (a < tr.min) { tr.min = a; tr.minLat = sub.lat; tr.minLon = sub.lon; }
+    /* Only a pass she was seen CLOSING on has a closest approach. A pip set
+     * while she is already flying away from it, or the far side of the world
+     * where the arc turns round at a hundred degrees, is not one. */
+    if (a < tr.prev - 1e-9) tr.closing = true;
+    var gone = false;
+    /* She was closing and is not any more: that was closest approach. */
+    if (!tr.done && tr.closing && tr.min < 90 && a > tr.prev && tr.min >= tr.prev - 1e-9) {
+      tr.done = true;
+      if (tr.min <= PIP_CROSS) {
+        var r = deployAt(G, sys, t, world, pip.cell);
+        if (r.ok) { out.push('Pip reached - ' + r.text); gone = true; }
+        else out.push('Pip not dropped: ' + (r.why || 'refused'));
+      } else if (!pip.missSaid) {
+        pip.missSaid = true;
+        var dLat = (tr.minLat - pip.lat) * DEG, dLon = (tr.minLon - pip.lon) * DEG;
+        dLon = ((dLon + 540) % 360) - 180; dLon *= Math.cos(pip.lat);
+        var way = Math.abs(dLat) >= Math.abs(dLon) ? (dLat > 0 ? 'north' : 'south') : (dLon > 0 ? 'east' : 'west');
+        out.push('Pip missed: your orbit passed ' + Math.round(tr.min) + ' degrees ' + way + ' of it  \u2014  it waits for a pass inside ' + PIP_CROSS);
+      }
+    }
+    /* Half a world away, the pass is over and the next one starts clean. */
+    if (a > 90) { tr.done = false; tr.closing = false; tr.min = a; }
+    tr.prev = a;
+    return gone;
+  }
+  function stepPips(G, sys, t) {
+    var out = [], Sim = global.Sim, V = global.V, S = Sv();
+    if (!G || !G.pips || !G.pips.length || !Sim || !S || !G.ship) { shipTrack = null; return out; }
+    var star = (G.here && G.here.id) || 'sys', s = G.ship;
+    var mine = G.pips.filter(function (p) { return p.star === star && sys.byId[p.body]; });
+    if (!mine.length || s.landed || s.docked) { shipTrack = null; return out; }
+    /* One world at a time: the one she is inside the scanner's range of. */
+    var world = null, rel = null;
+    for (var i = 0; i < mine.length && !world; i++) {
+      var b = sys.byId[mine[i].body], r0 = V.sub(s.pos, Sim.bodyState(b, sys, t).pos);
+      if (V.len(r0) < b.radius * S.RANGE_R) { world = b; rel = r0; }
+    }
+    if (!world) {
+      mine.forEach(function (p) { delete pipTrack[p.id]; });
+      shipTrack = null;
+      return out;
+    }
+    /* The steps between last frame and this one. */
+    var steps = [{ rel: rel, t: t }];
+    if (shipTrack && shipTrack.body === world.id && shipTrack.star === star && t > shipTrack.t) {
+      var a0 = V.norm(shipTrack.rel), a1 = V.norm(rel);
+      var ang = Math.acos(Math.max(-1, Math.min(1, V.dot(a0, a1)))) * DEG;
+      var n = Math.min(180, Math.ceil(ang / PIP_STEP));
+      if (n > 1) {
+        steps = [];
+        var th = ang / DEG, sn = Math.sin(th);
+        for (var k = 1; k <= n; k++) {
+          var u = k / n, w0 = Math.sin((1 - u) * th) / sn, w1 = Math.sin(u * th) / sn;
+          steps.push({ rel: V.add(V.scale(a0, w0), V.scale(a1, w1)), t: shipTrack.t + (t - shipTrack.t) * u });
+        }
+      }
+    }
+    shipTrack = { body: world.id, star: star, rel: rel, t: t };
+    steps.forEach(function (st) {
+      var hs = Sim.bodyState(world, sys, st.t);
+      var sub = Sim.landSpot(world, sys, st.t, V.add(hs.pos, st.rel));
+      G.pips = G.pips.filter(function (p) {
+        if (p.star !== star || p.body !== world.id) return true;
+        var gone = judgePip(G, sys, t, world, p, sub, out);
+        if (gone) delete pipTrack[p.id];
+        return !gone;
+      });
+    });
+    return out;
+  }
+
   function collect(G, sys, t, d) {
     var h = hopper(G, d, t);
     var Sim = global.Sim;
@@ -646,6 +811,7 @@
   var Claims = {
     CLAIM_FEE: CLAIM_FEE, CLAIM_DAYS: CLAIM_DAYS, CLAIM_MIN_COV: CLAIM_MIN_COV,
     beltOf: beltOf, bodyOf: bodyOf, sweepRocks: sweepRocks,
+    placePip: placePip, stepPips: stepPips, pipLabel: pipLabel, PIP_CROSS: PIP_CROSS, POD_FUEL: POD_FUEL,
     DRONE_PRICE: DRONE_PRICE, DRONE_MAX: DRONE_MAX, DRONE_RATE: DRONE_RATE, HOPPER: HOPPER, NEAR_KM: NEAR_KM,
     claimFor: claimFor, claimable: claimable, fileClaim: fileClaim, resumeAt: resumeAt,
     stripRate: stripRate, lastStripBefore: lastStripBefore, hopper: hopper,

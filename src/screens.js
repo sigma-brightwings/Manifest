@@ -9218,6 +9218,18 @@
     }
     theirs.forEach(function (c) { droneMark(c, '#ff9f7a'); });
     mine.forEach(function (c) { droneMark(c, '#7dffb0'); });
+    /* DROP PIPS (claims.js, 2026-12-12): a cell with a pod promised to it.
+     * A diamond, not the drone's ringed cross - nothing is standing there
+     * yet - in the amber of a thing still to happen. Drawn in the flat
+     * map's own cell space like everything here, so the globe wraps it
+     * with the rest (scanGlobeBlit). */
+    var pipCells = [];
+    (G.pips || []).forEach(function (p) { if (p.key === T.key) pipCells.push(p.cell); });
+    pipCells.forEach(function (cell) {
+      var X = sxc(scanX(cell % nLon, flip, nLon) + 0.5), Y = syr(nLat - 0.5 - Math.floor(cell / nLon));
+      scanHalo(ctx, function () { ctx.moveTo(X, Y - 7); ctx.lineTo(X + 7, Y); ctx.lineTo(X, Y + 7); ctx.lineTo(X - 7, Y); ctx.closePath(); }, '#ffd36b', 2);
+      scanHalo(ctx, function () { ctx.arc(X, Y, 1.5, 0, 6.2832); }, '#ffd36b', 2);
+    });
     /* Your outpost on this claim: a square round its drone's cell, dashed
      * while it is being built. */
     var OpM = global.Outposts, opM = OpM && Sv.cellOfLatLon ? OpM.onClaim(G, T.key) : null;
@@ -9376,7 +9388,9 @@
       /* A pin carries its X, but one set from a list or a save may not:
        * the cell always knows it. */
       var showX = show.x != null ? show.x : scanX(show.cell % nLon, flip, nLon);
-      ctx.fillText('X ' + showX + '   Y ' + (latDeg >= 0 ? '+' : '') + latDeg.toFixed(1) + '°', mapX, ry);
+      /* On the globe the pinned cell reads as a point on a sphere does. */
+      ctx.fillText(ui.globe ? scanCoord(body, show.cell, true)
+                            : 'X ' + showX + '   Y ' + (latDeg >= 0 ? '+' : '') + latDeg.toFixed(1) + '°', mapX, ry);
       var parts = [], gl = [];
       if (rec && Sv.magRead(rec, show.cell)) {
         parts.push('field ' + Sv.fieldAt(body, G.sys, show.cell).toFixed(2));
@@ -9435,15 +9449,24 @@
        * time: a greyed button that will not say why is a worse button. */
       if (Cl && Cl.deployAt) {
         var sel = show.cell, already = mine.indexOf(sel) >= 0 || theirs.indexOf(sel) >= 0;
-        btn(ctx, mapX, ry + 10, 190, 24, already ? 'A DRONE IS THERE' : 'D  DEPLOY DRONE HERE', function () {
+        /* Standing on this world a drone walks over at once, as it always
+         * has. From orbit D sets a DROP PIP (claims.js): the pod goes on
+         * the pass that carries her over it, and Shift+D is the old drop
+         * from wherever she is now. The button says which it will do, and
+         * names the cell the way this map names things: X and Y on the
+         * flat map, latitude and longitude on the globe. */
+        var onIt = scanLandedOn(T), pipHere = pipCells.indexOf(sel) >= 0;
+        var where = scanCoord(body, sel, !!ui.globe);
+        btn(ctx, mapX, ry + 10, 190, 24, already ? 'A DRONE IS THERE' : onIt ? 'D  DEPLOY DRONE HERE'
+                                        : pipHere ? 'D  CLEAR DROP PIP' : 'D  SET DROP PIP HERE', function () {
           if (already) { say('A drone is already standing there.', 4); return; }
-          scanDeploy(T, sel);
+          if (onIt) scanDeploy(T, sel); else scanPip(T, sel);
         }, { bold: true, font: 11, disabled: already });
         ctx.font = 'bold 10px ui-monospace, monospace';
         ctx.fillStyle = '#4f7d90';
         ctx.fillText((G.ship.drones || 0) + ' drone' + ((G.ship.drones || 0) === 1 ? '' : 's') + ' aboard' +
                      (Cl.claimFor(G, T.key, G.t) ? '  ·  claim live' : '  ·  no claim filed') +
-                     '  ·  from orbit it goes down in a pod', mapX + 200, ry + 26);
+                     (onIt ? '' : '  ·  ' + (pipHere ? 'PIP ' : '') + where + '  ·  pod drops on the pass over it; Shift+D drops now'), mapX + 200, ry + 26);
         /* AN OUTPOST (outposts.js): your drones build it where one of them
          * stands, so the button is under a cell with your drone on it. The
          * reason it cannot, when it cannot, beside it. */
@@ -9873,6 +9896,36 @@
     return true;
   }
   /* Put a drone on a cell, and say what came of it either way. */
+  /* A CELL'S NAME, IN THE TERMS OF THE MAP IT IS ON (2026-12-12, Astra:
+   * "X/Y co-ordinates for the flat map and polar ones for the spherical
+   * one"). The flat map is a grid and its cells are columns and rows: X is
+   * the DISPLAY column, which on a world drawn east-to-the-left is not the
+   * cell's own (scanFlip), and Y the row's latitude - exactly what the
+   * strip under the map reads for a pinned cell. The globe has no columns;
+   * a point on a sphere is a latitude and a longitude. */
+  function scanCoord(body, cell, globe) {
+    var Sv = global.Survey, Cl = global.Claims;
+    if (globe && Cl && Cl.pipLabel) return Cl.pipLabel(cell, true);
+    var la = Math.floor(cell / Sv.LON_BINS), lo = cell % Sv.LON_BINS, latDeg = la - 89.5;
+    return 'X ' + scanX(lo, scanFlip(body), Sv.LON_BINS) + '   Y ' + (latDeg >= 0 ? '+' : '') + latDeg.toFixed(1) + '\u00b0';
+  }
+  /* Is she standing on the scanner's world? There a drone walks over. */
+  function scanLandedOn(T) {
+    var s = G.ship;
+    return !!(s && s.landed && !s.crashed && s.landedAt && T && T.body && s.landedAt.body === T.body.id);
+  }
+  /* D from orbit: set, or clear, a drop pip on the pinned cell. */
+  function scanPip(T, cell) {
+    var Cl = global.Claims;
+    if (!Cl || !Cl.placePip) return;
+    var r = Cl.placePip(G, G.sys, G.t, T.body, cell);
+    var where = scanCoord(T.body, cell, !!scanUI().globe);
+    say(!r.ok ? 'Drone: ' + (r.why || 'nothing to do')
+        : r.cleared ? 'Pip cleared at ' + where
+        : r.warn ? 'Pip set at ' + where + '  \u2014  but ' + r.warn
+        : 'Pip set at ' + where + '  \u2014  the pod goes on the pass that carries you over it', r.warn ? 8 : 6);
+    if (r.ok && global.Save) global.Save.store(G);
+  }
   function scanDeploy(T, cell) {
     var Cl = global.Claims;
     if (!Cl || !Cl.deployAt) return;
@@ -9923,7 +9976,7 @@
       var pin = ui.pin && T && ui.pin.key === T.key ? ui.pin : null;
       if (!T) { say('Drone: no world on the scanner.', 4); return true; }
       if (!pin) { say('Drone: pin a cell on the map first (click it).', 4); return true; }
-      scanDeploy(T, pin.cell);
+      if ((e && e.shiftKey) || scanLandedOn(T)) scanDeploy(T, pin.cell); else scanPip(T, pin.cell);
       return true;
     }
     return false;
