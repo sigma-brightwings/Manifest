@@ -1179,6 +1179,17 @@
     else if (!r.held && r.why && r.why !== 'nothing close enough to hold') say('Grav-drive: ' + r.why, 4);
   }
 
+  /* A drone whose rock has been destroyed is lost with it (claims.js
+   * sweepRocks). Once a second of wall time is plenty, and is not once a
+   * frame over every drone in the career. */
+  var rockSweepAt = -1e9;
+  function sweepRockDrones() {
+    if (!global.Claims || !global.Claims.sweepRocks || performance.now() - rockSweepAt < 1000) return;
+    rockSweepAt = performance.now();
+    var lost = global.Claims.sweepRocks(G, G.sys, G.t);
+    if (lost.length) { say(lost[0] + (lost.length > 1 ? ', and ' + (lost.length - 1) + ' more' : ''), 7); if (global.Save) global.Save.store(G); }
+  }
+
   function toggleMilDrive() {
     if (!Slip.militaryClass(G.ship)) {
       say('No military drive fitted.', 3);
@@ -8262,6 +8273,7 @@
       G.t += G.lastDtSim;
       /* Standing on a rock that has just been cut away or blown up. */
       gravDriveFrame(G.lastDtSim);
+      sweepRockDrones();
       G.arrivalPose = null;
       Sim.updateLandedShip(G.ship, G.sys, G.t);
       /* Stood on her gear once, however she got here - a touchdown already
@@ -8431,6 +8443,7 @@
       /* After the integrator, so what it takes off her closing speed is
        * what she arrives with. */
       gravDriveFrame(G.t - tStep);
+      sweepRockDrones();
       /* A STRUCTURE CRASH IS A LOSS TOO. A station wall, a berth or a pad
        * taken hard enough sets `crashed` WITHOUT `landed` (there is no
        * surface to sit on), and the report below only reads `landed` — so
@@ -22205,7 +22218,7 @@
      * whatever the mode drew there. Warnings still get through, because a
      * collision alarm you can miss by having a screen open is not an alarm. */
     if (flying()) drawStationPointer(ctx, w, h);
-    if (flying() || G.ship.landed) drawDronePointers(ctx, w, h);
+    if (flying() || G.ship.landed) { drawDronePointers(ctx, w, h); drawRockDronePointers(ctx, w, h); }
     drawInterceptHud(ctx, w, h);
     drawOverlays(ctx, w, h);
   }
@@ -24094,6 +24107,53 @@
    * where they sit once you are within a few radii, with an arrow to the
    * nearest when it is off screen (Astra: directions as arrows). Theirs
    * are on the Guild's public register, so anyone can find them. */
+  /* YOUR DRONES ON ROCKS (2026-12-12). The pointers below hang off a nav
+   * lock on a planet or moon, and a rock is neither and cannot be locked.
+   * A rock drone is one boulder among two hundred in a field forty
+   * kilometres across: without a mark it is lost the moment you lift. So
+   * these show whenever you are within ROCK_DRONE_LOOK of one, lock or no
+   * lock - a diamond on it when it is in view, its range, and the keys
+   * once you are standing beside it. */
+  var ROCK_DRONE_LOOK = 400;      // km - a field's width and a bit
+  function drawRockDronePointers(ctx, w, h) {
+    var Cl = global.Claims;
+    if (!Cl || !Cl.groundPos || !G.drones || !G.drones.length) return;
+    var here = (G.here && G.here.id) || 'sys', deck = deckTop(h), best = null;
+    ctx.save();
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    G.drones.forEach(function (d) {
+      if (!d.rock || d.star !== here) return;
+      var p = Cl.groundPos(G.sys, d, G.t);
+      if (!p) return;
+      var range = V.dist(p, G.ship.pos);
+      if (range > ROCK_DRONE_LOOK) return;
+      var hop = Cl.hopper(G, d, G.t);
+      var label = 'YOUR DRONE  ' + fmtDist(range) + '  ' + Math.floor(hop.tonnes) + '/' + Cl.HOPPER + ' t';
+      var sp = G.cam.project(p), col = '#7dffb0';
+      if (sp && !sp.behindEye && sp.x > 20 && sp.x < w - 20 && sp.y > 20 && sp.y < deck - 20) {
+        ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(sp.x, sp.y - 6); ctx.lineTo(sp.x + 6, sp.y);
+        ctx.lineTo(sp.x, sp.y + 6); ctx.lineTo(sp.x - 6, sp.y); ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = col; ctx.fillText(label, sp.x + 9, sp.y + 3);
+        if (range <= Cl.NEAR_KM) ctx.fillText('N empty  \u00b7  SHIFT+N pick up', sp.x + 9, sp.y + 15);
+        best = 'shown';
+      } else if (best !== 'shown' && (!best || range < best.range)) {
+        best = { p: p, range: range, label: label, col: col };
+      }
+    });
+    if (best && best !== 'shown') {
+      var vec = V.sub(best.p, G.cam.eye);
+      var sx = V.dot(vec, G.cam.r), sy = V.dot(vec, G.cam.u);
+      var l = Math.hypot(sx, sy) || 1, dx = sx / l, dy = -sy / l;
+      /* A little inside the world-drone arrow's ring, so both can show. */
+      var cx = w / 2, cy = deck / 2, rad = Math.min(w, deck) * 0.22;
+      Render.drawArrow(ctx, cx + dx * rad, cy + dy * rad, dx, dy, 22, best.col, 2, 8);
+      ctx.fillStyle = best.col;
+      ctx.fillText(best.label, cx + dx * (rad + 30) - 40, cy + dy * (rad + 30) + 12);
+    }
+    ctx.restore();
+  }
+
   function drawDronePointers(ctx, w, h) {
     var Cl = global.Claims;
     if (!Cl || !G.navTarget || G.navTarget.kind !== 'body') return;

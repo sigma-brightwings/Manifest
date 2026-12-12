@@ -154,12 +154,87 @@
     var out = [], V = global.V, s = G.ship, Sim = global.Sim;
     (G.drones || []).forEach(function (d) {
       if (d.star !== ((G.here && G.here.id) || 'sys')) return;
-      var b = sys.byId[d.body];
+      var b = bodyOf(sys, d);
       if (!b || !Sim) return;
       var hs = Sim.bodyState(b, sys, t);
       /* The drone's ground point, riding the world's spin like a pad. */
       var p = V.add(hs.pos, Sim.surfaceOffset(b, d.at, t).pos);
       if (V.dist(p, s.pos) <= NEAR_KM) out.push(d);
+    });
+    return out;
+  }
+
+  /* THE BODY A DRONE STANDS ON (2026-12-12). A world is in sys.byId from
+   * the day the system is generated. A rock is there only once something
+   * has asked for its stand-in (sim.js rockBody), and a drone left on one
+   * outlives the visit that made it: a save loaded tomorrow has the drone
+   * and no stand-in. So a rock drone carries which rock (`rock`), and
+   * every lookup goes through here. */
+  function bodyOf(sys, d) {
+    if (!sys || !d) return null;
+    var b = sys.byId && sys.byId[d.body];
+    if (!b && d.rock && global.Sim && global.Sim.rockBody) b = global.Sim.rockBody(sys, d.body);
+    return b || null;
+  }
+
+  /* A DRONE ON A ROCK (2026-12-12, Astra: "make drones work on asteroids
+   * as well as planets"). The same record and the same hopper as a world's
+   * drone; three things differ and each is a rock being a rock.
+   *
+   * THE CLAIM IS THE BELT'S, since that is what the Guild files and what
+   * the mining laser books to: a drone on any rock of a claimed belt digs.
+   *
+   * WHAT IT DIGS IS THE ROCK'S LOOK, AT THE BELT'S GRADE. A world's drone
+   * reads the ground map under it. A rock has no map; it has a kind (metal,
+   * stone, ice), and the laser's LEAN table already says what each kind
+   * favours. That table picks the commodity. It does NOT multiply the
+   * rate: LEAN runs up to 4, and a drone that dug rare metals at three
+   * times what the survey says the belt holds would out-earn every world
+   * in the system for the price of a grav-drive.
+   *
+   * NO ROCK RUNS OUT. A hundred-metre rock is millions of tonnes and a
+   * drone digs under half a tonne a day; the belt's own total, in
+   * G.extracted, is the depletion there is. */
+  function deployRock(G, sys, t, rock) {
+    var S = Sv(), belt = beltOf(sys, rock);
+    if (!S || !belt) return { ok: false, why: 'nothing here a drone can dig' };
+    var key = keyOf(G, belt.id);
+    if (!claimFor(G, key, t)) return { ok: false, why: 'no live claim on ' + belt.name + ' - file one at any desk' };
+    if (!(G.ship.drones > 0)) return { ok: false, why: 'no drones aboard - the desk sells them' };
+    var rec = G.surveys && G.surveys[key];
+    var rows = S.remaining(G, key, S.deposits(belt, sys)).filter(function (r) {
+      return r.cid !== 'hydrogen' && (r.tonnes > 0 || !isFinite(r.tonnes)) && r.grade > 0 && S.readable(rec, r.cid);
+    });
+    if (!rows.length) return { ok: false, why: 'nothing your survey has read here that a drone can dig' };
+    var Mn = global.Mining, Eco = global.Economy, kind = rock.rockRef.kind;
+    var lean = (Mn && Mn.LEAN && (Mn.LEAN[kind] || Mn.LEAN.stone)) || {};
+    function worth(r) { return r.grade * (lean[r.cid] || 0.2) * (Eco && Eco.BY_ID[r.cid] ? Eco.BY_ID[r.cid].base : 1); }
+    rows.sort(function (a, b) { return worth(b) - worth(a); });
+    var best = rows[0], rr = rock.rockRef;
+    G.drones = G.drones || [];
+    var d = { id: 'drone-' + key + '-' + Math.round(t), key: key, star: (G.here && G.here.id) || 'sys',
+              body: rock.id, name: rock.name, rock: { beltId: rr.beltId, fieldId: rr.fieldId, i: rr.i },
+              at: { lat: G.ship.landedAt.lat, lon: G.ship.landedAt.lon, elevation: 0 },
+              cid: best.cid, grade: best.grade, t0: t, baseT: t, base: 0, stripRate: stripRate(sys) };
+    G.drones.push(d);
+    G.ship.drones -= 1;
+    if (G.ship.hotDrones > 0) G.ship.hotDrones -= 1;
+    return { ok: true, drone: d, text: 'Drone down on ' + rock.name + ' - digging ' + best.name.toLowerCase() +
+             ' (' + S.gradeWord(best.grade).toLowerCase() + ' belt, a ' + kind + ' rock)' };
+  }
+  /* Rock drones whose rock is no longer there: cut away to nothing, or
+   * torpedoed (mining.js isGone). Removed, and one line each to say so -
+   * a drone that silently stops appearing is a bug report. */
+  function sweepRocks(G, sys, t) {
+    var Mn = global.Mining, out = [];
+    if (!Mn || !Mn.isGone || !G.drones || !G.drones.length) return out;
+    var here = (G.here && G.here.id) || 'sys';
+    G.drones = G.drones.filter(function (d) {
+      if (!d.rock || d.star !== here || !Mn.isGone(G, { id: d.body })) return true;
+      var fname = null;
+      (sys.belts || []).forEach(function (b) { (b.fields || []).forEach(function (f) { if (f.id === d.rock.fieldId) fname = f.name; }); });
+      out.push('Drone lost with its rock in ' + (fname || d.name));
+      return false;
     });
     return out;
   }
@@ -176,6 +251,7 @@
     /* Somebody else's, beside you: that is theft, and N does it. */
     var theirs = npcNear(G, sys, t);
     if (theirs.length) return steal(G, sys, t, theirs[0]);
+    if (world.rockRef) return deployRock(G, sys, t, world);
     return deploy(G, sys, t, world);
   }
 
@@ -426,7 +502,7 @@
   }
   /* The ground point, riding the world's spin like a pad. */
   function groundPos(sys, d, t) {
-    var b = sys.byId[d.body], Sim = global.Sim, V = global.V;
+    var b = bodyOf(sys, d), Sim = global.Sim, V = global.V;
     if (!b || !Sim) return null;
     return V.add(Sim.bodyState(b, sys, t).pos, Sim.surfaceOffset(b, d.at, t).pos);
   }
@@ -569,7 +645,7 @@
 
   var Claims = {
     CLAIM_FEE: CLAIM_FEE, CLAIM_DAYS: CLAIM_DAYS, CLAIM_MIN_COV: CLAIM_MIN_COV,
-    beltOf: beltOf,
+    beltOf: beltOf, bodyOf: bodyOf, sweepRocks: sweepRocks,
     DRONE_PRICE: DRONE_PRICE, DRONE_MAX: DRONE_MAX, DRONE_RATE: DRONE_RATE, HOPPER: HOPPER, NEAR_KM: NEAR_KM,
     claimFor: claimFor, claimable: claimable, fileClaim: fileClaim, resumeAt: resumeAt,
     stripRate: stripRate, lastStripBefore: lastStripBefore, hopper: hopper,

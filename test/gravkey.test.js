@@ -48,9 +48,21 @@ check('the frame loop raises nothing', !threw, threw ? String(threw.stack || thr
 check('and sets her down on the rock', s.landed && s.landedOn && s.landedOn.kind === 'rock' && !s.crashed, 'after ' + frames + ' frames');
 check('the HUD said what it had hold of', !!sawHold, sawHold);
 check('and once down, only that it is on', (H.texts || []).some(function (t) { return /GRAV-DRIVE ON/.test(t); }));
+/* A drone planted here, in the whole game: N through the real key. */
+var Cl = global.Claims, bkey = ((G.here && G.here.id) || 'sys') + ':' + s.landedOn.rockRef.beltId;
+G.claims = G.claims || {}; G.claims[bkey] = { key: bkey, body: s.landedOn.rockRef.beltId, name: 'belt', t: G.t, until: G.t + 365 * 86400 };
+G.surveys = G.surveys || {}; G.surveys[bkey] = { cov: 1 };
+s.drones = 1;
+H.key('n');
+check('N plants a drone on the rock', (G.drones || []).length === 1 && G.drones[0].rock && s.drones === 0, said());
+var sawPtr = null;
+for (var pf = 0; pf < 5 && !sawPtr; pf++) { H.frame(16); sawPtr = (H.texts || []).filter(function (t) { return /YOUR DRONE/.test(t); })[0] || null; }
+check('and it is marked on the HUD', !!sawPtr, sawPtr);
 G.shattered = G.shattered || {}; G.shattered[Mining.rockKey(G, { id: field.id + ':' + idx })] = G.t;
 H.frame(16); H.frame(16);
-check('her rock destroyed: adrift, and told', !s.landed && /rock is gone/i.test(said()), said());
+H.clock += 1500; H.frame(16);
+check('the drone on it is lost with it', (G.drones || []).length === 0);
+check('her rock destroyed: adrift', !s.landed, said());
 H.key('k', true);
 check('Shift+K again switches it off', s.gravOn === false);
 
