@@ -50,7 +50,14 @@
     return (c && t <= c.until) ? c : null;
   }
   function claimable(G, sys, body, t) {
-    if (!body || (body.kind !== 'planet' && body.kind !== 'moon')) return { ok: false, why: 'lock a planet or moon' };
+    /* A BELT IS CLAIMABLE TOO (2026-12-12, Astra: "require a claim on the
+     * belt"). A drone can stand on a rock now, a rock belongs to a belt, and
+     * one claim covers every rock in it. Same fee, same year, same survey
+     * bar - a belt's coverage is fields mapped over fields (survey.js), and
+     * its key here is the one the mining laser already books tonnes under,
+     * so the claim, the survey and the ledger are one record's three faces. */
+    var claimKind = body && (body.kind === 'planet' || body.kind === 'moon' || body.kind === 'belt' || body.kind === 'trojan');
+    if (!claimKind) return { ok: false, why: 'lock a planet, a moon or a belt' };
     var key = keyOf(G, body.id);
     var rec = G.surveys && G.surveys[key];
     if (!rec || rec.cov < CLAIM_MIN_COV) {
@@ -78,6 +85,14 @@
     G.claims[c.key] = { key: c.key, star: (G.here && G.here.id) || null, body: body.id, name: body.name,
                         t: prev ? prev.t : t, until: (prev ? prev.until : t) + CLAIM_DAYS * DAY };
     return { ok: true, claim: G.claims[c.key], renewed: !!prev };
+  }
+
+  /* The belt a rock (sim.js rockBody) belongs to, or null for anything else. */
+  function beltOf(sys, body) {
+    var id = body && body.rockRef && body.rockRef.beltId, out = null;
+    if (!id || !sys) return null;
+    (sys.belts || []).forEach(function (b) { if (b.id === id) out = b; });
+    return out;
   }
 
   /* ---- drones ------------------------------------------------------------ */
@@ -554,6 +569,7 @@
 
   var Claims = {
     CLAIM_FEE: CLAIM_FEE, CLAIM_DAYS: CLAIM_DAYS, CLAIM_MIN_COV: CLAIM_MIN_COV,
+    beltOf: beltOf,
     DRONE_PRICE: DRONE_PRICE, DRONE_MAX: DRONE_MAX, DRONE_RATE: DRONE_RATE, HOPPER: HOPPER, NEAR_KM: NEAR_KM,
     claimFor: claimFor, claimable: claimable, fileClaim: fileClaim, resumeAt: resumeAt,
     stripRate: stripRate, lastStripBefore: lastStripBefore, hopper: hopper,

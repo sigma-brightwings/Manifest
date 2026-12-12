@@ -178,5 +178,36 @@ check('and credits no digging for the gap', Math.abs(after.tonnes - c2.left) < 1
 var r3 = Cl.fileClaim(G, sys, world, tf + 10 * DAY);
 check('a live claim renews on top', r3.ok && r3.renewed && Math.round((r3.claim.until - tf) / DAY) === 730);
 
+/* ---- BELTS (2026-12-12) ---------------------------------------------------
+ * Astra: "require a claim on the belt". A drone can stand on a rock now
+ * (sim.js rockBody, the grav-drive), and a rock is in a belt, so the belt
+ * is what the Guild files: one claim, every rock in it, the same fee and
+ * year and survey bar as a world. The key is the one the mining laser
+ * already books its tonnes under. */
+console.log('--- belts ---');
+var bst = gal.stars.filter(function (x) { return x.id === 's353'; })[0];
+var bsys = Gen.generateSystem(bst.seed, optsFor(bst));
+var belt = (bsys.belts || []).filter(function (b) { return b.kind === 'trojan' && b.fields && b.fields.length; })[0] || bsys.belts[0];
+var BG = { here: { id: 's353' }, sys: bsys, t: t0, surveys: {}, claims: {}, drones: [], extracted: {},
+           ship: { credits: 5000 } };
+var bkey = 's353:' + belt.id;
+var c0 = Cl.claimable(BG, bsys, belt, t0);
+check('an unsurveyed belt is refused, by name', !c0.ok && c0.why === 'survey at least 25% of ' + belt.name + ' first', c0.why);
+BG.surveys[bkey] = { cov: 0.1 };
+check('a tenth mapped is still refused', !Cl.claimable(BG, bsys, belt, t0).ok);
+BG.surveys[bkey] = { cov: 1 };
+var c1 = Cl.claimable(BG, bsys, belt, t0);
+check('a mapped belt is claimable, at the fee, under the laser\'s key', c1.ok && c1.fee === Cl.CLAIM_FEE && c1.key === bkey, c1.key);
+var f1 = Cl.fileClaim(BG, bsys, belt, t0);
+check('filing charges the fee', f1.ok && BG.ship.credits === 5000 - Cl.CLAIM_FEE);
+check('and the claim is live for a year', !!Cl.claimFor(BG, bkey, t0 + 364 * DAY) && !Cl.claimFor(BG, bkey, t0 + 366 * DAY));
+check('it names the belt', BG.claims[bkey].name === belt.name && BG.claims[bkey].body === belt.id);
+check('a second filing is a renewal', Cl.fileClaim(BG, bsys, belt, t0 + DAY).renewed === true);
+var stn = bsys.bodies.filter(function (b) { return b.kind === 'station'; })[0];
+if (stn) check('a station is still refused, and the refusal names what can be', Cl.claimable(BG, bsys, stn, t0).why === 'lock a planet, a moon or a belt');
+check('nothing at all is refused the same way', Cl.claimable(BG, bsys, null, t0).why === 'lock a planet, a moon or a belt');
+check('beltOf finds a rock\'s belt', Cl.beltOf(bsys, Sim.rockBody(bsys, belt.fields[0].id + ':0')) === belt);
+check('and is null for a world', Cl.beltOf(bsys, bsys.bodies[1]) === null);
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

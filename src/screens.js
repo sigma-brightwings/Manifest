@@ -2353,9 +2353,19 @@
             var rc = G.surveys[ck.key];
             if (rc.cov > bestCov) { bestCov = rc.cov; clBody = b; }
           });
+          /* And the belts (2026-12-12): a belt is no nav lock, so the desk
+           * offers the best-mapped one you do not hold when no world beats
+           * it - which, for a miner who has only swept a field, is the
+           * only thing on offer. */
+          (G.sys.belts || []).forEach(function (bl) {
+            var bk = Cl.claimable(G, G.sys, bl, G.t);
+            if (!bk.ok || bk.renew) return;
+            var br = G.surveys[bk.key];
+            if (br.cov > bestCov) { bestCov = br.cov; clBody = bl; }
+          });
         }
         var cl = clBody ? Cl.claimable(G, G.sys, clBody, G.t)
-                        : { ok: false, why: 'survey a quarter of a world here first' };
+                        : { ok: false, why: 'survey a quarter of a world or a belt here first' };
         opts.push({
           label: cl.renew ? 'Renew mining claim' : 'File mining claim',
           enabled: cl.ok && G.ship.credits >= Cl.CLAIM_FEE,
@@ -2364,7 +2374,9 @@
           fn: function () {
             var got = Cl.fileClaim(G, G.sys, clBody, G.t);
             if (got.ok) say('Mining Guild: claim on ' + clBody.name + (got.renewed ? ' renewed' : ' filed') +
-                            ' to day ' + Math.floor(got.claim.until / 86400) + '. Land there and set a drone down (N).', 7);
+                            ' to day ' + Math.floor(got.claim.until / 86400) +
+                            (clBody.fields ? '. Set down on one of its rocks (grav-drive, Shift+K) and set a drone down (N).'
+                                           : '. Land there and set a drone down (N).'), 7);
           }
         });
         var nd = G.ship.drones || 0;
