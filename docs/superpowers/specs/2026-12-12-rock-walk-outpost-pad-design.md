@@ -28,17 +28,19 @@ stand, work, and come back to. The order of things is the point:
 - Found an outpost on a rock, on foot, at the spot you stand on.
 - A drone on that rock levels a building site without being flown or told
   how; the levelled ground is real (drawn, and stood on).
-- A pad with an elevator goes up on the levelled site. A ship can set down
-  on the pad without a grav-drive. The elevator takes you between the pad
-  and the outpost.
+- A pad with an elevator goes up on the levelled site, and under it a
+  port dug into the rock: one landing pad, and a habitat where the mining
+  crew live out of the radiation of deep space. A ship can set down on the
+  pad without a grav-drive. The elevator runs between the pad and the port.
 
 ## Non-goals
 
-- A walkable interior for the rock outpost. The elevator's bottom is the
-  outpost's own screen (bins, crew, stores). **My call** — asked twice and
-  not answered; the alternative is a full port with market, berths and
-  traffic, which is several times the work and can follow.
-- NPC traffic to rock pads, NPC outposts on rocks.
+- A trading port. Astra, asked what is at the bottom of the elevator: "I
+  will want the port itself but it will only have one landing pad and be
+  mostly for just mining crew to habitate in out of the radiation of deep
+  space." So it is a port, and a small private one: no public market, no
+  second berth, no shipyard.
+- NPC traffic to rock ports, NPC outposts on rocks.
 - Walking on planets beyond the existing flat patch.
 - The landing computer (designed in outline in the earlier spec).
 
@@ -118,12 +120,27 @@ rock, too close to the ship's own feet.
 beside the outpost on its own. Its spoil is ore in its bin. Progress shows
 on the outpost screen and on the rock: the shelf grows as it digs.
 
-**The pad.** On the finished site, engineers posted to the outpost build
-the pad from stores you bring, as a dig is built on a world today. The pad
-is a nav target; a ship that sets down on it is held without a grav-drive
-(the pad has its own), so any hull you own can use it. Its elevator runs
-between the pad and the outpost: from the pad it opens the outpost screen;
-the crew come and go by it.
+**The pad and the port.** On the finished site, engineers posted to the
+outpost dig down from it and build the pad over the shaft, from stores you
+bring - the same dig that turns a world's outpost into a mining port today
+(`outposts.js` tickDig, `Stations.foundDug`). What it opens is a port of
+yours, in the rock: it has a name, it is a nav target, and a ship that
+sets down on its pad is berthed and held without a grav-drive (the pad has
+its own), so any hull you own can use it. It has **one pad** and no more
+can be added. The elevator on the pad goes down to it.
+
+What is down there is a habitat, not a market: the crew's quarters, under
+enough rock to be out of the radiation; the outpost's bins and stores; and
+your people - founders and engineers live there and are fetched or posted
+from there. It draws no traffic and sells nothing to the public. Whether
+you can sell your own ore or buy stores there is left to the builder, on
+the rule that it must not become a second trading port by the back door.
+
+**My call:** the habitat is walked the way your other ports are, using
+whatever the existing mining port already gives a visitor; nothing new is
+modelled for it beyond the pad, the lift and the one berth. If radiation
+is already a mechanic for crew, the habitat is shelter from it; if it is
+not, this is description and no new mechanic is added here.
 
 ## Left to the builder
 
@@ -134,3 +151,6 @@ the crew come and go by it.
   at the same time (a deferred minor from the earlier branch).
 - Measured numbers: minimum rock size, levelling tonnage, pad stores.
 - Whether the pad model is procedural or a `ref/ports` model.
+- How a one-pad port is told apart from a world's dug port in
+  `stations.js` (traffic off, berths fixed at one, upgrades refused with
+  a reason).
