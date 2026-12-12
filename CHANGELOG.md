@@ -38,7 +38,11 @@ before they update.
 
 ---
 
-## Unreleased
+## 1.7.2 "Great Stellated Dodecahedron" (2026-12-12)
+
+Same name again, a second point release the same day: a hunt for one
+family of bug (a point stored in space that the thing it marked then
+flew away from), the mining start, and arrows on the lift.
 
 ### Added (2026-12-12)
 
