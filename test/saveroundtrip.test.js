@@ -241,5 +241,70 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
   check('a non-number restores as 0 rather than NaN', G2.crewRep === 0);
 })();
 
+/* ---- ON A ROCK (2026-12-12) ------------------------------------------------
+ * A ship can stand on a belt rock and leave a drone there (sim.js rockBody,
+ * the grav-drive). A rock is in sys.byId only once something has asked for
+ * its stand-in, and a load is a freshly generated system that nothing has
+ * asked yet: the landing was saved as { body: '<field>:<i>' } and restore's
+ * byId lookup would find nothing and quietly drop her into space beside it.
+ * Pinned: she comes back standing on it, with the drive switch, the drone
+ * and the drop pips; and a save from before any of it loads as it did. */
+(function () {
+  require('../src/rings.js'); require('../src/survey.js'); require('../src/mining.js');
+  var Rings = global.Rings, Sim = global.Sim, V = global.V;
+  var st = gal.stars.filter(function (x) { return x.id === 's353'; })[0];
+  function fresh() { var y = global.Gen.generateSystem(st.seed, Galaxy.systemOpts(gal, st)); return y; }
+  var sysA = fresh(), field = null;
+  (sysA.belts || []).forEach(function (b) { (b.fields || []).forEach(function (f) { if (f.id === 'trojan-b6-f2') field = f; }); });
+  var idx = -1;
+  for (var i = 0; i < field.count && idx < 0; i++) if (Rings.fieldMember(field, i, sysA, 0).size >= 0.15) idx = i;
+  var RID = field.id + ':' + idx, t = 5000;
+  var G = bareCareer(t); G.sys = sysA; G.here = st;
+  var body = Sim.rockBody(sysA, RID), m = Rings.fieldMember(field, idx, sysA, t), bs = Rings.rockBasis(m, t);
+  G.ship.pos = V.add(m.pos, V.scale(bs.right, body.radius + 0.004)); G.ship.vel = V.clone(m.vel);
+  G.ship.docked = null; G.ship.landed = true; G.ship.crashed = false; G.ship.landedOn = body;
+  G.ship.landedAt = Sim.landSpot(body, sysA, t, G.ship.pos);
+  G.ship.gravOn = true;
+  G.drones = [{ id: 'drone-x', key: 's353:trojan-b6', star: 's353', body: RID, name: body.name,
+                rock: { beltId: 'trojan-b6', fieldId: field.id, i: idx }, at: { lat: 0.2, lon: 0.3, elevation: 0 },
+                cid: 'ores', grade: 0.4, t0: t, baseT: t, base: 0, stripRate: 0.005 }];
+  G.pips = [{ id: 'pip-1', key: 's353:b1', star: 's353', body: 'b1', cell: 77, lat: 0.1, lon: 0.2 }];
+  var snap = JSON.parse(JSON.stringify(Save.snapshot(G)));
+  check('the save version is still 6', require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'save.js'), 'utf8').indexOf('var VERSION = 6;') > 0);
+  var sysB = fresh();
+  check('the fresh system has no stand-in for the rock yet', !sysB.byId[RID]);
+  var G2 = bareCareer(t); G2.sys = sysB; G2.here = st;
+  var threw = null;
+  try { Save.restore(G2, snap, {}); } catch (e) { threw = e; }
+  check('a save made standing on a rock loads', !threw, threw ? String(threw.stack || threw).slice(0, 300) : '');
+  check('she is standing on it', G2.ship.landed === true && G2.ship.landedOn && G2.ship.landedOn.kind === 'rock' && G2.ship.landedOn.id === RID);
+  var c = Rings.fieldMember(field, idx, sysB, G2.t);
+  check('at its surface, not where it was', Math.abs(V.dist(G2.ship.pos, c.pos) - G2.ship.landedOn.radius) < 0.02,
+        ((V.dist(G2.ship.pos, c.pos) - G2.ship.landedOn.radius) * 1000).toFixed(1) + ' m');
+  check('the grav-drive switch comes back', G2.ship.gravOn === true);
+  check('the rock drone comes back whole', G2.drones.length === 1 && G2.drones[0].rock && G2.drones[0].rock.i === idx && G2.drones[0].body === RID);
+  check('the drop pips come back', Array.isArray(G2.pips) && G2.pips.length === 1 && G2.pips[0].cell === 77);
+
+  /* Her rock destroyed while the game was shut: she loads in flight beside
+   * where it was, not landed on nothing. */
+  var G3 = bareCareer(t); G3.sys = fresh(); G3.here = st;
+  var snapGone = JSON.parse(JSON.stringify(snap));
+  snapGone.ship.landedAt.body = field.id + ':99999';
+  threw = null;
+  try { Save.restore(G3, snapGone, {}); } catch (e2) { threw = e2; }
+  check('a landing on a rock that no longer resolves loads in flight', !threw && !G3.ship.landed && !G3.ship.landedOn);
+
+  /* A save from before any of this. */
+  var old = JSON.parse(JSON.stringify(snap));
+  delete old.pips; delete old.ship.gravOn; old.ship.landedAt = null; old.drones = [];
+  var G4 = bareCareer(t); G4.sys = fresh(); G4.here = st; G4.pips = [{ stale: 1 }]; G4.ship.gravOn = true;
+  Save.restore(G4, old, {});
+  check('an older save loads with the drive off', !G4.ship.gravOn);
+  check('and no pips, as an empty list', Array.isArray(G4.pips) && G4.pips.length === 0);
+  var Gn = bareCareer(t); Gn.pips = [{ stale: 1 }];
+  Save.blank(Gn);
+  check('a new career has no pips', Array.isArray(Gn.pips) && Gn.pips.length === 0);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

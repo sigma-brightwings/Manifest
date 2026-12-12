@@ -350,6 +350,8 @@
         /* Standing on open ground (rung 2): the spot on the world, which
          * turns with it, not the position, which was only true at save. */
         landedAt: (s.landed && !s.crashed && s.landedAt) ? s.landedAt : null,
+        /* The grav-drive's switch (2026-12-12). Additive: absent is off. */
+        gravOn: !!s.gravOn,
         fuel: s.fuel, thrusterFuel: s.thrusterFuel, milFuel: s.milFuel || 0,
         /* Whether the military drive is armed. Additive and undefined-safe:
          * Slipspace.milRunning treats anything but an explicit false as
@@ -637,6 +639,9 @@
        * plain data and needs nothing re-run on load. */
       claims: G.claims || {},
       drones: G.drones || [],
+      /* Drop pips on the survey map (claims.js, 2026-12-12): where a drone
+       * pod goes on the next pass over it. Plain records; additive. */
+      pips: G.pips || [],
       /* Outposts the drones built (outposts.js): plain records on the rails. */
       outposts: G.outposts || [],
       /* What you changed about the world's digs (digs.js): supplies delivered. */
@@ -753,7 +758,7 @@
      'powers', 'milsats', 'digs', 'people', 'tithe', 'turncoats', 'workoff', 'onTheTake', 'sabotage',
      'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'deadPanels', 'npcDrones', 'protectionSeen',
      'queueJumps', 'troublemaker', 'corruptionShift'].forEach(function (k) { G[k] = {}; });
-    ['drones', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
+    ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
     ['grudge', 'expelled', 'outside', 'firms', 'pendingReport', 'allegiance', 'pilotName',
      '_favourSlot', '_rumourSlot'].forEach(function (k) { G[k] = null; });
     G.crewRep = 0; G.forgedBlanks = 0; G.torpRefund = 0;
@@ -1031,6 +1036,7 @@
     G.extracted = (data.extracted && typeof data.extracted === 'object') ? data.extracted : {};
     G.claims = (data.claims && typeof data.claims === 'object') ? data.claims : {};
     G.drones = Array.isArray(data.drones) ? data.drones : [];
+    G.pips = Array.isArray(data.pips) ? data.pips : [];
     G.outposts = Array.isArray(data.outposts) ? data.outposts : [];
     G.digs = (data.digs && typeof data.digs === 'object' && !Array.isArray(data.digs)) ? data.digs : {};
     G.comsats = Array.isArray(data.comsats) ? data.comsats : [];
@@ -1075,6 +1081,17 @@
     } else {
       s.docked = null;
     }
+    /* STANDING ON A ROCK (2026-12-12). A world is in byId from generation;
+     * a belt rock is there only once its stand-in has been asked for
+     * (sim.js rockBody), and this is a fresh system nobody has asked. Ask,
+     * or the lookup below finds nothing and she loads adrift beside the
+     * rock she was saved standing on. A rock that no longer resolves - the
+     * seed's field changed, or it was not a rock at all - leaves the lookup
+     * empty and she loads in flight, as a missing world always has. */
+    if (!s.docked && d.landedAt && typeof d.landedAt.body === 'string' && !G.sys.byId[d.landedAt.body] && Sim.rockBody) {
+      Sim.rockBody(G.sys, d.landedAt.body);
+    }
+    s.gravOn = !!d.gravOn; s.gravHold = null;
     if (!s.docked && d.landedAt && G.sys.byId[d.landedAt.body] && Sim.updateLandedShip) {
       s.landed = true; s.crashed = false; s.landedOn = G.sys.byId[d.landedAt.body];
       s.landedAt = d.landedAt;
