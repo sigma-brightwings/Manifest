@@ -2387,6 +2387,24 @@
               : Cl.DRONE_PRICE + ' cr - ' + nd + ' aboard, ' + Cl.HOPPER + ' t hopper',
           fn: function () { if (Cl.buyDrone(G).ok) say('Drone racked. ' + G.ship.drones + ' aboard.', 4); }
         });
+        /* THE CREWED POD (claims.js buyCrewPod, outposts.js found): the
+         * dear, quick way to an outpost. The note says what it wants before
+         * the money is spent - rich ground and two of your crew. */
+        if (Cl.buyCrewPod && global.Outposts && global.Outposts.found) {
+          var np = G.ship.crewPods || 0, OpD = global.Outposts;
+          opts.push({
+            label: 'Buy crewed pod',
+            enabled: np < Cl.CREW_POD_MAX && G.ship.credits >= Cl.CREW_POD_PRICE,
+            note: np >= Cl.CREW_POD_MAX ? 'one aboard - send it from the survey map (E)'
+                : Cl.CREW_POD_PRICE.toLocaleString('en-US') + ' cr - founds an outpost in ' + OpD.POD_BUILD_DAYS +
+                  ' days on rich ground, takes ' + OpD.POD_CREW + ' of your crew down',
+            fn: function () {
+              var got = Cl.buyCrewPod(G);
+              say(got.ok ? 'Crewed pod racked. Pin rich ground on the survey map of a world you hold a claim on, and send it (E).'
+                         : 'Mining Guild: ' + (got.why || 'no'), 7);
+            }
+          });
+        }
       }
       /* A COM-SAT (comsats.js): your terminal into the relay network, sold
        * where ships are built. Launched from the planetary scanner. */
@@ -8799,7 +8817,7 @@
   function drawScannerScreen(ctx, w, bottom, hostTop) {
     var top = hostTop != null ? hostTop
             : modeFrame(ctx, w, bottom, 'PLANETARY SCANNER',
-                        'R/M/B/G/I/K/W layer  ·  Shift+M survey on/off  ·  [ ] forecast  ·  V surface  ·  O globe  ·  1/2/3 slice plane  ·  S style  ·  T sweep  ·  wheel or +/- zoom  ·  arrows pan  ·  D drone  ·  F1 back');
+                        'R/M/B/G/I/K/W layer  ·  Shift+M survey on/off  ·  [ ] forecast  ·  V surface  ·  O globe  ·  1/2/3 slice plane  ·  S style  ·  T sweep  ·  wheel or +/- zoom  ·  arrows pan  ·  D drone  ·  E crewed pod  ·  F1 back');
     drawScannerBody(ctx, w, bottom, top);
     drawSurveySwitch(ctx, w, bottom);
   }
@@ -9466,7 +9484,8 @@
         ctx.fillStyle = '#4f7d90';
         ctx.fillText((G.ship.drones || 0) + ' drone' + ((G.ship.drones || 0) === 1 ? '' : 's') + ' aboard' +
                      (Cl.claimFor(G, T.key, G.t) ? '  ·  claim live' : '  ·  no claim filed') +
-                     (onIt ? '' : '  ·  ' + (pipHere ? 'PIP ' : '') + where + '  ·  pod drops on the pass over it; Shift+D drops now'), mapX + 200, ry + 26);
+                     (onIt ? '' : '  ·  ' + (pipHere ? 'PIP ' : '') + where + '  ·  pod drops on the pass over it; Shift+D drops now') +
+                     ((G.ship.crewPods || 0) > 0 ? '  ·  E sends the crewed pod' : ''), mapX + 200, ry + 26);
         /* AN OUTPOST (outposts.js): your drones build it where one of them
          * stands, so the button is under a cell with your drone on it. The
          * reason it cannot, when it cannot, beside it. */
@@ -9914,16 +9933,26 @@
     var s = G.ship;
     return !!(s && s.landed && !s.crashed && s.landedAt && T && T.body && s.landedAt.body === T.body.id);
   }
+  /* E: send the crewed pod to the pinned cell (outposts.js found). At once
+   * when she stands on that world or Shift is held; otherwise as a pip. */
+  function scanCrewPod(T, cell, now) {
+    var Op = global.Outposts;
+    if (!Op || !Op.found) return;
+    if (!now) { scanPip(T, cell, true); return; }
+    var r = Op.found(G, G.sys, G.t, T.body, cell);
+    say(r.ok ? r.text : 'Crewed pod: ' + (r.why || 'nothing to do'), r.ok ? 9 : 6);
+    if (r.ok && global.Save) global.Save.store(G);
+  }
   /* D from orbit: set, or clear, a drop pip on the pinned cell. */
-  function scanPip(T, cell) {
+  function scanPip(T, cell, crewed) {
     var Cl = global.Claims;
     if (!Cl || !Cl.placePip) return;
-    var r = Cl.placePip(G, G.sys, G.t, T.body, cell);
+    var r = Cl.placePip(G, G.sys, G.t, T.body, cell, crewed ? { crewed: true } : null);
     var where = scanCoord(T.body, cell, !!scanUI().globe);
-    say(!r.ok ? 'Drone: ' + (r.why || 'nothing to do')
+    say(!r.ok ? (crewed ? 'Crewed pod: ' : 'Drone: ') + (r.why || 'nothing to do')
         : r.cleared ? 'Pip cleared at ' + where
         : r.warn ? 'Pip set at ' + where + '  \u2014  but ' + r.warn
-        : 'Pip set at ' + where + '  \u2014  the pod goes on the pass that carries you over it', r.warn ? 8 : 6);
+        : 'Pip set at ' + where + '  \u2014  the ' + (crewed ? 'crewed ' : '') + 'pod goes on the pass that carries you over it', r.warn ? 8 : 6);
     if (r.ok && global.Save) global.Save.store(G);
   }
   function scanDeploy(T, cell) {
@@ -9977,6 +10006,14 @@
       if (!T) { say('Drone: no world on the scanner.', 4); return true; }
       if (!pin) { say('Drone: pin a cell on the map first (click it).', 4); return true; }
       if ((e && e.shiftKey) || scanLandedOn(T)) scanDeploy(T, pin.cell); else scanPip(T, pin.cell);
+      return true;
+    }
+    if (key === 'e') {
+      var Te = scannerTarget();
+      var pinE = ui.pin && Te && ui.pin.key === Te.key ? ui.pin : null;
+      if (!Te) { say('Crewed pod: no world on the scanner.', 4); return true; }
+      if (!pinE) { say('Crewed pod: pin a cell on the map first (click it).', 4); return true; }
+      scanCrewPod(Te, pinE.cell, !!(e && e.shiftKey) || scanLandedOn(Te));
       return true;
     }
     return false;

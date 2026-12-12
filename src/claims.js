@@ -306,12 +306,17 @@
    * to land beside it to empty the hopper - this moves where a drone can be
    * put, not what it is worth. */
   var POD_FUEL = 0.3;              // t of reaction mass, for the de-orbit burn
-  function deployAt(G, sys, t, world, cell) {
+  /* `opts.own` (2026-12-12): the digger is the pod's own, not one off the
+   * racks - the crewed pod (outposts.js found) carries one. It asks for no
+   * drone aboard and takes none, and burns `opts.fuel` for a heavier pod. */
+  function deployAt(G, sys, t, world, cell, opts) {
+    opts = opts || {};
+    var podFuel = opts.fuel != null ? opts.fuel : POD_FUEL;
     var S = Sv(), V = global.V, Sim = global.Sim;
     if (!S || !world || !(cell >= 0)) return { ok: false, why: 'no ground picked' };
     var key = keyOf(G, world.id);
     if (!claimFor(G, key, t)) return { ok: false, why: 'no live claim on ' + world.name + ' - file one at any desk' };
-    if (!(G.ship.drones > 0)) return { ok: false, why: 'no drones aboard - the desk sells them' };
+    if (!opts.own && !(G.ship.drones > 0)) return { ok: false, why: 'no drones aboard - the desk sells them' };
     var rec = G.surveys && G.surveys[key];
     if (!rec || !S.cellsOf(rec)[cell]) return { ok: false, why: 'that ground is not mapped - fly over it first' };
     /* Landed on this world, or in orbit about it. Anywhere else there is
@@ -324,8 +329,8 @@
       if (!(d0 < world.radius * S.RANGE_R)) {
         return { ok: false, why: 'too far from ' + world.name + ' - orbit within ' + S.RANGE_R + ' radii, or land' };
       }
-      if (!(G.ship.thrusterFuel >= POD_FUEL)) {
-        return { ok: false, why: 'not enough reaction mass for the pod burn (' + POD_FUEL.toFixed(1) + ' t)' };
+      if (!(G.ship.thrusterFuel >= podFuel)) {
+        return { ok: false, why: 'not enough reaction mass for the pod burn (' + podFuel.toFixed(1) + ' t)' };
       }
       pod = true;
     }
@@ -354,16 +359,19 @@
     var d = { id: 'drone-' + key + '-' + Math.round(t), key: key, star: (G.here && G.here.id) || 'sys',
               body: world.id, name: world.name, at: { lat: lat, lon: lon, elevation: 0 },
               cid: best.cid, grade: best.grade, t0: t, baseT: resumeAt(G, key, t), base: 0, stripRate: droneStrip(G, key, sys) };
+    if (opts.dry) return { ok: true, dry: true, best: best };
     G.drones.push(d);
-    G.ship.drones -= 1;
-    if (G.ship.hotDrones > 0) G.ship.hotDrones -= 1;
-    if (pod) G.ship.thrusterFuel = Math.max(0, G.ship.thrusterFuel - POD_FUEL);
+    if (!opts.own) {
+      G.ship.drones -= 1;
+      if (G.ship.hotDrones > 0) G.ship.hotDrones -= 1;
+    }
+    if (pod) G.ship.thrusterFuel = Math.max(0, G.ship.thrusterFuel - podFuel);
     return { ok: true, drone: d, cell: cell,
              text: (pod ? 'Pod away - drone down on ' : 'Drone down on ') + world.name +
                    ' at X' + lo + ' Y' + (la - 90 >= 0 ? '+' : '') + Math.round(la - 89.5) +
                    ' - digging ' + best.name.toLowerCase() +
                    ' (' + S.gradeWord(best.grade).toLowerCase() + ' ground there)' +
-                   (pod ? ', ' + POD_FUEL.toFixed(1) + ' t of reaction mass spent' : '') };
+                   (pod ? ', ' + podFuel.toFixed(1) + ' t of reaction mass spent' : '') };
   }
 
   /* ---- DROP PIPS (2026-12-12) ----------------------------------------------
@@ -417,7 +425,14 @@
     var la = c.lat * DEG, lo = c.lon * DEG; if (lo > 180) lo -= 360;
     return Math.abs(la).toFixed(0) + '\u00b0 ' + (la >= 0 ? 'N' : 'S') + '  ' + Math.abs(lo).toFixed(0) + '\u00b0 ' + (lo >= 0 ? 'E' : 'W');
   }
-  function placePip(G, sys, t, world, cell) {
+  /* `opts.crewed` (2026-12-12): the pip is for the crewed pod, which founds
+   * an outpost where it comes down (outposts.js found). It is counted
+   * against the pod aboard, not the drones, and everything the founding
+   * would refuse that does not depend on where the ship is - poor ground,
+   * too few crew - is refused HERE, when the pip is set, and not an orbit
+   * later when the pilot has stopped looking. */
+  function placePip(G, sys, t, world, cell, opts) {
+    var crewed = !!(opts && opts.crewed), Op = global.Outposts;
     var S = Sv(), Sim = global.Sim, V = global.V;
     if (!S || !world || !(cell >= 0)) return { ok: false, why: 'no ground picked' };
     var key = keyOf(G, world.id), star = (G.here && G.here.id) || 'sys';
@@ -432,9 +447,16 @@
     if (!claimFor(G, key, t)) return { ok: false, why: 'no live claim on ' + world.name + ' - file one at any desk' };
     var rec = G.surveys && G.surveys[key];
     if (!rec || !S.cellsOf(rec)[cell]) return { ok: false, why: 'that ground is not mapped - fly over it first' };
-    if (G.pips.length >= (G.ship.drones || 0)) return { ok: false, why: 'no drone aboard to drop there' };
+    var nCrewed = G.pips.filter(function (p) { return p.crewed; }).length;
+    if (crewed) {
+      if (!Op || !Op.foundRefusal) return { ok: false, why: 'no Guild here' };
+      if (nCrewed >= (G.ship.crewPods || 0)) return { ok: false, why: 'no crewed pod aboard to send there - the Guild desk sells them' };
+      var whyNot = Op.foundRefusal(G, sys, t, world, cell, { placing: true });
+      if (whyNot) return { ok: false, why: whyNot };
+    } else if (G.pips.length - nCrewed >= (G.ship.drones || 0)) return { ok: false, why: 'no drone aboard to drop there' };
     var c = cellLatLon(cell);
     var pip = { id: 'pip-' + key + '-' + cell + '-' + Math.round(t), key: key, star: star, body: world.id, cell: cell, lat: c.lat, lon: c.lon };
+    if (crewed) pip.crewed = true;
     G.pips.push(pip);
     /* CAN THIS ORBIT EVER REACH IT? The world turns under her, so any
      * longitude comes round; latitude does not. Her track runs between
@@ -452,7 +474,7 @@
       }
     }
     return { ok: true, pip: pip, warn: warn,
-             text: 'Pip set on ' + world.name + '  \u2014  the pod goes on the pass that carries you over it' };
+             text: 'Pip set on ' + world.name + '  \u2014  the ' + (crewed ? 'crewed ' : '') + 'pod goes on the pass that carries you over it' };
   }
   /* One judged step of one pip's pass. `sub` is the point under the ship. */
   function judgePip(G, sys, t, world, pip, sub, out) {
@@ -469,7 +491,9 @@
     if (!tr.done && tr.closing && tr.min < 90 && a > tr.prev && tr.min >= tr.prev - 1e-9) {
       tr.done = true;
       if (tr.min <= PIP_CROSS) {
-        var r = deployAt(G, sys, t, world, pip.cell);
+        var r = pip.crewed ? (global.Outposts && global.Outposts.found ? global.Outposts.found(G, sys, t, world, pip.cell)
+                                                                      : { ok: false, why: 'no Guild here' })
+                           : deployAt(G, sys, t, world, pip.cell);
         if (r.ok) { out.push('Pip reached - ' + r.text); gone = true; }
         else out.push('Pip not dropped: ' + (r.why || 'refused'));
       } else if (!pip.missSaid) {
@@ -570,6 +594,21 @@
     return { ok: true, text: (got.taken ? got.text + '; ' : '') + 'drone back aboard' };
   }
 
+  /* THE CREWED POD (2026-12-12, Astra: "a deluxe drone pod which can take
+   * a crew of 2 with to establish a station if the vein is good enough").
+   * Sold here beside the drones; what it does is outposts.js found. The
+   * price is Claude's number, set against what it replaces: two drones
+   * (19,000) and the Guild's frame (15,000) are 34,000 and forty drone-days,
+   * and this is one pod that stands in days - dearer, for the time. */
+  var CREW_POD_PRICE = 42000, CREW_POD_MAX = 1;
+  function buyCrewPod(G) {
+    if (!G.ship) return { ok: false };
+    if ((G.ship.crewPods || 0) >= CREW_POD_MAX) return { ok: false, why: 'one crewed pod is all the racks take' };
+    if (G.ship.credits < CREW_POD_PRICE) return { ok: false, why: CREW_POD_PRICE.toLocaleString('en-US') + ' cr' };
+    G.ship.credits -= CREW_POD_PRICE;
+    G.ship.crewPods = (G.ship.crewPods || 0) + 1;
+    return { ok: true };
+  }
   function buyDrone(G) {
     if (!G.ship) return { ok: false };
     if ((G.ship.drones || 0) >= DRONE_MAX) return { ok: false, why: 'racks full - ' + DRONE_MAX + ' aboard' };
@@ -811,6 +850,7 @@
   var Claims = {
     CLAIM_FEE: CLAIM_FEE, CLAIM_DAYS: CLAIM_DAYS, CLAIM_MIN_COV: CLAIM_MIN_COV,
     beltOf: beltOf, bodyOf: bodyOf, sweepRocks: sweepRocks,
+    buyCrewPod: buyCrewPod, CREW_POD_PRICE: CREW_POD_PRICE, CREW_POD_MAX: CREW_POD_MAX, landedWorld: landedWorld,
     placePip: placePip, stepPips: stepPips, pipLabel: pipLabel, PIP_CROSS: PIP_CROSS, POD_FUEL: POD_FUEL,
     DRONE_PRICE: DRONE_PRICE, DRONE_MAX: DRONE_MAX, DRONE_RATE: DRONE_RATE, HOPPER: HOPPER, NEAR_KM: NEAR_KM,
     claimFor: claimFor, claimable: claimable, fileClaim: fileClaim, resumeAt: resumeAt,

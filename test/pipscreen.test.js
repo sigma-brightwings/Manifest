@@ -117,5 +117,57 @@ global.Screens.scannerKey('d', { shiftKey: true });
 check('Shift+D drops now, as D used to', G.drones.length === before + 1 || /Drone: /.test(said()), said());
 check('and sets no pip', G.pips.length === 0);
 
+console.log('--- E sends the crewed pod ---');
+(function () {
+  var Op = global.Outposts, Cw = global.Crew;
+  /* A world of this system with rich ground on it: its richest cell, and a
+   * poor one. Survey it, claim it, and put her in orbit about it. */
+  var richC = -1, poorC = -1, top = 0, m = null;
+  G.sys.bodies.forEach(function (b) {
+    if (top >= Op.POD_MIN_GRADE || (b.kind !== 'planet' && b.kind !== 'moon')) return;
+    var mm = Sv.groundMap(b, G.sys); if (!mm) return;
+    var t1 = 0, r1 = -1, p1 = -1;
+    for (var c = 0; c < Sv.NCELL; c += 3) {
+      var g = 0; for (var k in mm.grade) if (k !== 'hydrogen' && mm.grade[k][c] > g) g = mm.grade[k][c];
+      if (g > t1) { t1 = g; r1 = c; }
+      if (g > 0.05 && g < 0.3 && p1 < 0) p1 = c;
+    }
+    if (t1 > top) { top = t1; richC = r1; poorC = p1; world = b; m = mm; }
+  });
+  key = here + ':' + world.id;
+  var allE = new Uint8Array(Sv.NCELL); for (var ce = 0; ce < Sv.NCELL; ce++) allE[ce] = 1;
+  G.surveys[key] = { key: key, kind: 'world', name: world.name, body: world.id, cov: 1, t: G.t, cells: Sv.packCells(allE), grade: 1 };
+  G.claims[key] = { key: key, body: world.id, name: world.name, t: G.t, until: G.t + 365 * 86400 };
+  var oE = Sim.polarOrbit(world, G.sys, G.t, world.radius * 0.5, 0);
+  s.pos = oE.pos; s.vel = oE.vel; G.navTarget = { kind: 'body', id: world.id }; G.warpIndex = 0;
+  check('this system has a world with rich ground', top >= Op.POD_MIN_GRADE, world.name + ' ' + top.toFixed(2));
+  s.crewPods = 0; s.crew = [Cw.make('Kes Lund', 'engineer', 3, 'e1'), Cw.make('Bo Quist', 'gunner', 2, 'g1')];
+  G.outposts = []; G.pips = []; G.scanUI.globe = false;
+  G.scanUI.pin = { key: key, cell: richC };
+  global.Screens.scannerKey('e', { shiftKey: false });
+  check('with no pod aboard E says where to get one', /Crewed pod: no crewed pod aboard/.test(said()), said());
+  s.crewPods = 1;
+  if (poorC >= 0) {
+    G.scanUI.pin = { key: key, cell: poorC };
+    global.Screens.scannerKey('e', { shiftKey: false });
+    check('on poor ground it refuses, with the reason', G.pips.length === 0 && /less than rich ground/.test(said()), said());
+  }
+  if (top >= Op.POD_MIN_GRADE) {
+    G.scanUI.pin = { key: key, cell: richC };
+    global.Screens.scannerKey('e', { shiftKey: false });
+    check('on rich ground E sets a crewed pip', G.pips.length === 1 && G.pips[0].crewed === true && /crewed pod goes on the pass/.test(said()), said());
+    global.Screens.scannerKey('e', { shiftKey: false });
+    check('E again clears it', G.pips.length === 0);
+    s.thrusterFuel = 5;
+    global.Screens.scannerKey('e', { shiftKey: true });
+    check('Shift+E sends it now, or says why not', (G.outposts.length === 1 && s.crewPods === 0 && Cw.present(s).length === 0) || /Crewed pod: (too far|not enough)/.test(said()), said());
+  } else {
+    check('this world has no rich ground, and E says so', /less than rich ground/.test((global.Screens.scannerKey('e', {}), said())), said());
+  }
+  var threw = null;
+  try { H.key('F3', true); for (var f = 0; f < 4; f++) H.frame(16); } catch (e) { threw = e; }
+  check('the map still draws', !threw, threw ? String(threw.stack || threw).slice(0, 300) : '');
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

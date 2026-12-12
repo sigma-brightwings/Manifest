@@ -405,7 +405,7 @@
           return out;
         })(),
         missileSeq: s.missileSeq,
-        cargo: s.cargo, credits: s.credits, drones: s.drones || 0, comsats: s.comsats || 0,
+        cargo: s.cargo, credits: s.credits, drones: s.drones || 0, crewPods: s.crewPods || 0, comsats: s.comsats || 0,
         hot: s.hot || {}, hotDrones: s.hotDrones || 0,
         /* WHO IS IN THE BACK. Seats are derived from the fitting and come
          * back on their own; people are not, so they are written. A save
@@ -922,6 +922,8 @@
     s.missileSeq = d.missileSeq;
     s.cargo = d.cargo || {}; s.credits = d.credits;
     s.drones = d.drones || 0;
+    /* The crewed pod on the racks (claims.js buyCrewPod, 2026-12-12). Additive. */
+    s.crewPods = d.crewPods || 0;
     s.comsats = d.comsats || 0;
     s.hot = (d.hot && typeof d.hot === 'object') ? d.hot : {};
     s.hotDrones = d.hotDrones || 0;

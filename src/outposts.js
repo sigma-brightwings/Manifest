@@ -114,6 +114,126 @@
                    days + ' days. Once it stands they each hold ' + OUTPOST_HOPPER + ' t, and you empty the claim at the outpost.' };
   }
 
+  /* ==== THE CREWED POD (2026-12-12) ======================================
+   * Astra: "add the ability to have a deluxe drone pod which can take a
+   * crew of 2 with to establish a station if the vein is good enough."
+   *
+   * The outpost above is the patient way: two drones already digging, the
+   * Guild's frame, and the drones stop to build it for weeks. The crewed
+   * pod is the dear, quick one. It goes down like a drone pod - from orbit
+   * at once, on a drop pip, or down the ramp - carrying its own digger, its
+   * own frame and two of your crew, and what it leaves is this same
+   * outpost, ordered and standing in POD_BUILD_DAYS. Nothing downstream
+   * knows the difference: the bins, the theft rate, the dig and the port
+   * it can become are the outpost's.
+   *
+   * "IF THE VEIN IS GOOD ENOUGH" is the map's own word RICH, grade 0.55.
+   * Measured before it was chosen (doctrine 6), 2026-12-12, 928 worlds in
+   * 40 systems of 'kawartha': the best ground on a world is RICH or better
+   * on 67% of them and BONANZA (0.8) on 23%; a quarter of all ground is
+   * RICH. So most systems have somewhere to found one and most cells are
+   * not it - the survey has to be read. BONANZA would have shut out three
+   * worlds in four.
+   *
+   * THE TWO ARE YOUR CREW, AND THEY ARE GONE FROM THE SHIP. They are marked
+   * out at the outpost exactly as a drilling team is, so everything that
+   * counts who is aboard already leaves them out, and recallTeam fetches
+   * them. Engineers go first, because an engineer down there can dig: the
+   * founders who are engineers count toward a drilling team without being
+   * fetched back aboard first (engineersFor). */
+  var POD_MIN_GRADE = 0.55;         // RICH
+  var POD_CREW = 2;
+  var POD_BUILD_DAYS = 5;           // Claude's number: against 20 for two drones
+  var POD_CREW_FUEL = 1.0;          // t of reaction mass: a pod with people in it
+  function presentCrew(G) {
+    var Cw = global.Crew;
+    return Cw && Cw.present ? Cw.present(G.ship) : ((G.ship && G.ship.crew) || []).filter(function (p) { return p && !p.out; });
+  }
+  /* Who goes: engineers first, then whoever is least missed (lowest rating). */
+  function foundersFrom(G) {
+    return presentCrew(G).slice().sort(function (a, b) {
+      var ea = a.role === 'engineer' ? 0 : 1, eb = b.role === 'engineer' ? 0 : 1;
+      return ea - eb || (a.rating || 1) - (b.rating || 1);
+    }).slice(0, POD_CREW);
+  }
+  /* Why a crewed pod cannot found an outpost on this cell, or null.
+   * `opts.placing`: a pip is being set - leave out what depends on where
+   * the ship is at the moment of release (range, the burn). */
+  function foundRefusal(G, sys, t, world, cell, opts) {
+    var C = Cl(), S = global.Survey;
+    if (!C || !S) return 'no Guild here';
+    if (!world || !(cell >= 0)) return 'no ground picked';
+    if (!(G.ship && G.ship.crewPods > 0)) return 'no crewed pod aboard - the Guild desk sells them';
+    if (world.kind !== 'planet' && world.kind !== 'moon') return (world.name || 'that') + ' is too small to found a station on - a drone will do there';
+    var key = C.keyOf(G, world.id);
+    if (!C.claimFor(G, key, t)) return 'no live claim on ' + world.name + ' - file one at any desk';
+    var op = onClaim(G, key);
+    if (op) return standing(op, t) ? 'there is already an outpost on ' + world.name : 'they are already building one on ' + world.name;
+    /* The ground, by the same reading a drone would dig it on. */
+    var dry = C.deployAt(G, sys, t, world, cell, { own: true, dry: true, fuel: 0 });
+    if (!dry.ok && !/too far|land on your claim/.test(dry.why || '')) return dry.why;
+    var best = dry.ok ? dry.best : null;
+    if (!best) {
+      /* Out of range of a drop: the ground can still be judged for a pip. */
+      var rec = G.surveys && G.surveys[key];
+      if (!rec || !S.cellsOf(rec)[cell]) return 'that ground is not mapped - fly over it first';
+      var rows = S.groundAt(world, sys, cell).filter(function (g) { return g.cid !== 'hydrogen' && S.cellRead(rec, g.cid, cell); });
+      rows.sort(function (a, b) { return b.grade - a.grade; });
+      best = rows[0] ? { cid: rows[0].cid, grade: rows[0].grade, name: (S.NAMES[rows[0].cid] || rows[0].cid) } : null;
+      if (!best) return 'nothing your survey has read there';
+    }
+    if (!(best.grade >= POD_MIN_GRADE)) {
+      return 'the ground there is only ' + S.gradeWord(best.grade).toLowerCase() + ' ' + String(best.name).toLowerCase() +
+             ' - the Guild will not found a station on less than rich ground';
+    }
+    var n = presentCrew(G).length;
+    if (n < POD_CREW) return 'a crewed pod takes two of your crew - there ' + (n === 1 ? 'is 1' : 'are ' + n) + ' aboard';
+    if (opts && opts.placing) return null;
+    if (!dry.ok) return dry.why;
+    if (C.landedWorld(G, sys) !== world && !(G.ship.thrusterFuel >= POD_CREW_FUEL)) {
+      return 'not enough reaction mass for the crewed pod\'s burn (' + POD_CREW_FUEL.toFixed(1) + ' t)';
+    }
+    return null;
+  }
+  function found(G, sys, t, world, cell) {
+    var why = foundRefusal(G, sys, t, world, cell);
+    if (why) return { ok: false, why: why };
+    var C = Cl(), S = global.Survey, who = foundersFrom(G);
+    var landed = C.landedWorld(G, sys) === world;
+    var r = C.deployAt(G, sys, t, world, cell, { own: true, fuel: POD_CREW_FUEL });
+    if (!r.ok) return r;
+    var d = r.drone, doneAt = t + POD_BUILD_DAYS * DAY;
+    /* The digger waits for the outpost, as the drones that build one do,
+     * and is watched as theirs are once it stands. */
+    d.base = 0; d.baseT = doneAt;
+    d.stripRate = (d.stripRate || C.stripRate(sys)) * OUTPOST_STRIP;
+    G.ship.crewPods -= 1;
+    G.outposts = G.outposts || [];
+    var op = { id: 'op-' + d.key + '-' + Math.round(t), key: d.key, star: d.star, body: d.body, name: d.name,
+               at: { lat: d.at.lat, lon: d.at.lon, elevation: 0 }, orderedAt: t, doneAt: doneAt,
+               drones: 1, announced: false, founded: 'pod',
+               founders: who.map(function (p) { return { id: p.id, name: p.name, role: p.role, rating: p.rating }; }) };
+    who.forEach(function (p) { p.out = 'outpost'; p.outpost = op.id; });
+    G.outposts.push(op);
+    var names = who.map(function (p) { return p.name; }).join(' and ');
+    var line = (landed ? 'Crewed pod down the ramp' : 'Crewed pod away') + ' - ' + names + ' go down to ' + world.name +
+               ' to found an outpost on ' + S.gradeWord(d.grade).toLowerCase() + ' ' +
+               String((S.NAMES[d.cid] || d.cid)).toLowerCase() + '. It stands in ' + POD_BUILD_DAYS + ' days' +
+               (landed ? '' : ', ' + POD_CREW_FUEL.toFixed(1) + ' t of reaction mass spent') + '. Land there to fetch them back.';
+    if (global.Journal && global.Journal.add) global.Journal.add(G, 'build', 'Founded an outpost on ' + world.name + ' by crewed pod - ' + names + ' went down with it');
+    return { ok: true, outpost: op, drone: d, cell: cell, text: line };
+  }
+  /* Engineers who could dig here: those aboard, and the founders already
+   * down at this outpost who are not yet on its team. */
+  function engineersFor(G, op) {
+    var team = (op && op.team) || [];
+    var down = ((G.ship && G.ship.crew) || []).filter(function (p) {
+      return op && p.role === 'engineer' && p.out === 'outpost' && p.outpost === op.id &&
+             !team.some(function (m) { return m.id === p.id; });
+    });
+    return engineersAboard(G).concat(down);
+  }
+
   /* Where it stands, riding the world's spin like a pad. */
   function groundPos(sys, op, t) {
     var b = sys && sys.byId ? sys.byId[op.body] : null, Sim = global.Sim, V = global.V;
@@ -357,7 +477,7 @@
     if (!op) return 'land at your outpost first';
     if (!standing(op, t)) return 'the outpost is still being built';
     if (op.port) return 'the dig is done - ' + op.portName + ' stands there now';
-    if (!engineersAboard(G).length) return 'no engineers aboard - a crew hall can sign one on';
+    if (!engineersFor(G, op).length) return 'no engineers aboard - a crew hall can sign one on';
     if (!op.dig || !op.dig.paid) {
       var L = global.Licence;
       if (L && L.needed && L.needed(sys) && !(L.rec && L.rec(G, sys)) && !((G.forgedBlanks || 0) > 0)) {
@@ -381,7 +501,7 @@
     }
     rebase(op, t);
     op.dig.paid = true;
-    var eng = engineersAboard(G);
+    var eng = engineersFor(G, op);
     op.team = op.team || [];
     eng.forEach(function (p) {
       p.out = 'outpost'; p.outpost = op.id;
@@ -430,7 +550,9 @@
     op.team = (op.team || []).filter(function (m) { return ids.indexOf(m.id) < 0; });
     if (!op.port && op.dig) op.dig.rate = teamRate(op);
     var line = back.map(function (p) { return p.name; }).join(', ') + ' back aboard' +
-               (op.port ? '.' : '; the dig stands at ' + Math.round(dug(op, t) / DIG_WORK * 100) + '% until a team goes down again.');
+               (op.port ? '.'
+                : !op.dig ? '; the outpost keeps its bins filling without them.'   // founders of a pod outpost nobody has dug at
+                : '; the dig stands at ' + Math.round(dug(op, t) / DIG_WORK * 100) + '% until a team goes down again.');
     return { ok: true, text: line };
   }
 
@@ -495,7 +617,9 @@
     unloadRefusal: unloadRefusal, unloadStores: unloadStores, contractRefusal: contractRefusal, contractStores: contractStores,
     engRate: engRate, teamRate: teamRate, dug: dug, digDoneAt: digDoneAt, engineersAboard: engineersAboard,
     postRefusal: postRefusal, postTeam: postTeam, recallRefusal: recallRefusal, recallTeam: recallTeam,
-    tickDig: tickDig, teamAboardBooks: teamAboardBooks
+    tickDig: tickDig, teamAboardBooks: teamAboardBooks,
+    POD_MIN_GRADE: POD_MIN_GRADE, POD_CREW: POD_CREW, POD_BUILD_DAYS: POD_BUILD_DAYS, POD_CREW_FUEL: POD_CREW_FUEL,
+    foundRefusal: foundRefusal, found: found, engineersFor: engineersFor
   };
   global.Outposts = Outposts;
   if (typeof module !== 'undefined' && module.exports) module.exports = Outposts;

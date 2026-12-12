@@ -264,7 +264,7 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
   G.ship.pos = V.add(m.pos, V.scale(bs.right, body.radius + 0.004)); G.ship.vel = V.clone(m.vel);
   G.ship.docked = null; G.ship.landed = true; G.ship.crashed = false; G.ship.landedOn = body;
   G.ship.landedAt = Sim.landSpot(body, sysA, t, G.ship.pos);
-  G.ship.gravOn = true;
+  G.ship.gravOn = true; G.ship.crewPods = 1;
   G.drones = [{ id: 'drone-x', key: 's353:trojan-b6', star: 's353', body: RID, name: body.name,
                 rock: { beltId: 'trojan-b6', fieldId: field.id, i: idx }, at: { lat: 0.2, lon: 0.3, elevation: 0 },
                 cid: 'ores', grade: 0.4, t0: t, baseT: t, base: 0, stripRate: 0.005 }];
@@ -282,6 +282,7 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
   check('at its surface, not where it was', Math.abs(V.dist(G2.ship.pos, c.pos) - G2.ship.landedOn.radius) < 0.02,
         ((V.dist(G2.ship.pos, c.pos) - G2.ship.landedOn.radius) * 1000).toFixed(1) + ' m');
   check('the grav-drive switch comes back', G2.ship.gravOn === true);
+  check('the crewed pod on the racks comes back', G2.ship.crewPods === 1);
   check('the rock drone comes back whole', G2.drones.length === 1 && G2.drones[0].rock && G2.drones[0].rock.i === idx && G2.drones[0].body === RID);
   check('the drop pips come back', Array.isArray(G2.pips) && G2.pips.length === 1 && G2.pips[0].cell === 77);
 
@@ -296,10 +297,11 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
 
   /* A save from before any of this. */
   var old = JSON.parse(JSON.stringify(snap));
-  delete old.pips; delete old.ship.gravOn; old.ship.landedAt = null; old.drones = [];
+  delete old.pips; delete old.ship.gravOn; delete old.ship.crewPods; old.ship.landedAt = null; old.drones = [];
   var G4 = bareCareer(t); G4.sys = fresh(); G4.here = st; G4.pips = [{ stale: 1 }]; G4.ship.gravOn = true;
   Save.restore(G4, old, {});
   check('an older save loads with the drive off', !G4.ship.gravOn);
+  check('and no crewed pod', G4.ship.crewPods === 0);
   check('and no pips, as an empty list', Array.isArray(G4.pips) && G4.pips.length === 0);
   var Gn = bareCareer(t); Gn.pips = [{ stale: 1 }];
   Save.blank(Gn);
