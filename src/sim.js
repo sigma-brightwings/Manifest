@@ -3165,12 +3165,20 @@
     var u = Math.max(0, Math.min(1, (t - r.scrambleUntil) / T));
     var e = smootherstep(u), ep = smootherstepPrime(u) / T;
     /* The end of the leg is HANDOFF short of the target, on the line in. */
-    var chord = V.sub(r.target, r.origin);
+    /* THE ORIGIN IS CARRIED (2026-12-12 frozen-point hunt). The target end
+     * is re-read every frame; the origin stood still in the star's frame
+     * while everything else went on at tens of km/s, so the boat you were
+     * waiting for OPENED the range for the first half of her leg - 4,606
+     * km at cast-off to 12,782 km in Oruun. Carried at the velocity she
+     * cast off with, which is what the velocity blend below has always
+     * assumed. */
+    var origin = V.addScaled(r.origin, r.originVel, t - r.scrambleUntil);
+    var chord = V.sub(r.target, origin);
     var L = V.len(chord);
     var dir = L > 1e-9 ? V.scale(chord, 1 / L) : { x: 1, y: 0, z: 0 };
     var end = V.addScaled(r.target, dir, -Math.min(RESCUE_HANDOFF, L * 0.5));
-    var run = V.sub(end, r.origin);
-    var pos = V.addScaled(r.origin, run, e);
+    var run = V.sub(end, origin);
+    var pos = V.addScaled(origin, run, e);
     var vel = {
       x: r.originVel.x + (r.targetVel.x - r.originVel.x) * e + run.x * ep,
       y: r.originVel.y + (r.targetVel.y - r.originVel.y) * e + run.y * ep,
@@ -3595,7 +3603,15 @@
        * Station-keeping velocity is zero rather than the player's: the
        * scene is a place, and a place is not moving. */
       aim = V.clone(spec.respondPos);
-      matchVel = V.zero();
+      /* ...BUT IN THE STAR'S FRAME EVERY PLACE IS MOVING (2026-12-12
+       * frozen-point hunt). The scene of a mayday in orbit of Aelost III,
+       * held as a point with zero velocity, was inside the planet five
+       * minutes later and 187,817 km from the ship that called by the
+       * quoted ETA; a cutter 1,000 km off flew past at 9 km/s. Whoever owns
+       * the scene keeps `respondPos` current and says how fast it is going
+       * (combat.js updateDistress, milsats.js updateResponse); with nobody
+       * saying, it is the old still point. */
+      matchVel = spec.respondVel || V.zero();
     } else {
       // Hold station beside the player, on whatever bearing we came in from.
       // A RESCUE holds a hose-length off and matches the drifting hull's
@@ -7634,9 +7650,16 @@
       port: port.id, at: t, dur: Math.max(1, seconds || 1),
       from: V.clone(ship.pos),
       /* The destination MOVES — it is a port in orbit, not a point in
-       * absolute space. Stored as the body's id and re-read every frame;
-       * the launch position is the only thing frozen, because that one is
-       * genuinely historical. */
+       * absolute space. Stored as the body's id and re-read every frame.
+       *
+       * AND SO DOES WHERE SHE STARTED (2026-12-12 frozen-point hunt). The
+       * launch position was kept as "the only thing frozen, because that
+       * one is genuinely historical" - but frozen in the STAR's frame, so
+       * a tow begun in a 476 km orbit of Aelost III (39.8 km/s round its
+       * star) put her 724 km under the ground thirty seconds in, and the
+       * tape read 2.4 km/s while she did 40 against the planet. The start
+       * is carried at the velocity she was cast off with (stepTow). */
+      fromVel: V.clone(ship.vel),
       handedOff: false
     };
     ship.thrust = V.zero();
@@ -7684,13 +7707,19 @@
     }
 
     var to = st.pos;
-    ship.pos = V.add(tow.from, V.scale(V.sub(to, tow.from), e));
-    /* Speed off the curve: d(ease)/du * (span/dur). Honest enough for a
-     * tape, and it reaches zero at both ends, which is the point. */
-    var span = V.len(V.sub(to, tow.from));
+    /* Where she started, carried along (beginTow). A tow saved before
+     * 2026-12-12 has no fromVel and keeps its frozen start. */
+    var fv = tow.fromVel || V.zero();
+    var from = V.addScaled(tow.from, fv, t - tow.at);
+    ship.pos = V.add(from, V.scale(V.sub(to, from), e));
+    /* The derivative of that position: both ends' own motion, blended as
+     * the position is, plus the run along the cable - d(ease)/du *
+     * (span/dur), which reaches zero at both ends. */
+    var span = V.len(V.sub(to, from));
     var dEdu = 6 * u * (1 - u);
-    var dir = span > 1e-9 ? V.norm(V.sub(to, tow.from)) : V.zero();
-    ship.vel = V.addScaled(st.vel, dir, span * dEdu / tow.dur);
+    var dir = span > 1e-9 ? V.norm(V.sub(to, from)) : V.zero();
+    var carried = V.add(V.scale(fv, 1 - e), V.scale(st.vel, e));
+    ship.vel = V.addScaled(tow.fromVel ? carried : st.vel, dir, span * dEdu / tow.dur);
     return { done: false, port: port.id, progress: u };
   }
 
@@ -8851,6 +8880,11 @@
   var CANISTER_TUMBLE = 0.35;    // rad/s, so the scanner return flickers
   var ZERO = { x: 0, y: 0, z: 0 };
 
+  /* Half this ship's length, km: how far from her centre is outside her. */
+  function clearOfHull(ship) {
+    var R = global.Render;
+    return ((R && R.hullLength && ship && ship.hullId) ? (R.hullLength(ship) || 0.025) : 0.025) / 2;
+  }
   function dropCanister(sys, ship, cid, tonnes, t) {
     if (!sys.canisters) sys.canisters = [];
     /* Push it gently out of the lock, away from the nose: a canister that
@@ -8863,7 +8897,10 @@
       name: 'Cargo canister',
       cid: cid,
       tonnes: tonnes,
-      pos: V.addScaled(ship.pos, away, -0.05),      // 50 m behind
+      /* 50 m behind - or clear of her stern, where she is longer than
+       * that (2026-12-12 anchor audit: 50 m aft of a Carrier's centre is
+       * 100 m inside her, of a Crawler's 32 m). */
+      pos: V.addScaled(ship.pos, away, -Math.max(0.05, clearOfHull(ship) + 0.015)),
       vel: V.addScaled(ship.vel, away, -0.012),     // 12 m/s, a good shove
       born: t,
       expires: t + CANISTER_LIFE,
@@ -9305,7 +9342,7 @@
     nodePlan: nodePlan,
     predictAfterNode: predictAfterNode, splitLaps: splitLaps,
     apsisTimes: apsisTimes, polarPlan: polarPlan,
-    circularOrbit: circularOrbit, polarOrbit: polarOrbit, spinPole: spinPole,
+    clearOfHull: clearOfHull, circularOrbit: circularOrbit, polarOrbit: polarOrbit, spinPole: spinPole,
     cargoMass: cargoMass,
     shipMass: shipMass,
     exhaustVelocity: exhaustVelocity,

@@ -646,6 +646,27 @@ var picked = bts.every(function (b) {
 });
 check('in the car, the button you look at is the one E presses', picked, bts.map(function (b) { return b.label; }).join(' | '));
 
+/* The buttons in the car are arrows: green up, red down, for the stop it
+ * is at (2026-12-12, Astra). */
+var badBtn = [];
+decked.forEach(function (id) {
+  var d = R.shipInterior(ship(id)), p = d.plan, car = d.meshes.car, n = p.deckOrder.length;
+  if (!car || !car.btns || car.btns.length !== n) { badBtn.push(id + ' sets'); return; }
+  p.deckOrder.forEach(function (dk, hi) {
+    var bm = car.btns[hi], up = 0, down = 0;
+    (bm.c || []).forEach(function (c) { if (c === SD.LIFT_UP) up++; else if (c === SD.LIFT_DOWN) down++; });
+    if (up !== hi || down !== n - 1 - hi) badBtn.push(id + ':' + dk + ' ' + up + ' up ' + down + ' down');
+    /* an up arrow's point is its highest vertex, a down arrow's its lowest */
+    bm.f.forEach(function (f, k) {
+      var ys = f.map(function (i) { return bm.v[i][1]; }).sort(function (a, b) { return a - b; });
+      var pointsUp = ys[1] - ys[0] < 1e-9;
+      if (pointsUp !== (bm.c[k] === SD.LIFT_UP)) badBtn.push(id + ':' + dk + ' arrow ' + k + ' points the wrong way');
+    });
+    if (SD.liftBtnSet(p, p.deckY[dk]) !== hi) badBtn.push(id + ':' + dk + ' set picked');
+  });
+});
+check('the car\'s buttons are arrows: green up, red down, for the deck it is at', badBtn.length === 0, badBtn.slice(0, 4).join('; '));
+
 console.log('--- two abreast (2026-11-22) ---');
 /* Astra: "the player doesn't have to be centered in every ship; some of
  * the bigger ones can have two seats, like an airplane." The cockpit fit

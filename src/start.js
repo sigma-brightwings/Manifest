@@ -584,8 +584,79 @@
     } finally { C.HULL_STANDARD = std; }
   }
 
+  /* ---- the mining start (2026-12-12) --------------------------------------
+   * Astra, for a space-flight YouTuber: "give him a seed that starts him in
+   * an ore mining ship with all the best kit installed, so he can maybe demo
+   * it on his channel". A seed carries a universe and not a ship, so it is a
+   * link, ?start=mining, on the showcase's terms: kawartha, never saved.
+   *
+   * WHERE WAS MEASURED, over every belt field in kawartha. Cutting forty
+   * 2 t pieces from each metal rock: Unameen's L5 Trojans give 28 t of ore
+   * (81 metal rocks, belt ore 0.39, two mining heads in the system); Veolm,
+   * Perexai and Zuexis give 9-11, because their belts are three-quarters
+   * ice. Zuexis I is the rich WORLD; its belt is not the place for a laser.
+   *
+   * The rock is member 42, 1.1 km in radius, chosen because its first three
+   * pieces are all ore: the field's biggest (179) opens on slag, which is a
+   * poor first minute. The ship is put `stand` km off its face, matched and
+   * nose on: well inside the beam's three, and near, because a piece comes
+   * off at 2-3 m/s and has to be fetched.
+   *
+   * NO ROCK TORPEDOES. One aboard on the way into a port is an offence
+   * (combat.js rocktorp), and a guest fined on his first dock would be
+   * right to call it a bug. Two drones instead, which is a full rack. */
+  var MINING_START = {
+    seed: 'kawartha', star: 's353', field: 'trojan-b6-f2', rock: 42,
+    stand: 0.6,
+    /* THE SUMP, not the Crawler it first was. Astra: "crawlers aren't ore
+     * miners anyways, they're station builders." The Sump is the hull her
+     * own mining start flies (PRESETS.easy.mining), and this is the most a
+     * Sump carries, measured: 25.5 of her 26 t and 18.2 of 19 MW with the
+     * survey running. No sounder and no market array - four utility slots,
+     * and the scoop has one. */
+    hull: 'sump',
+    fit: ['cruise2', 'reactor2', 'mininglaser', 'shield', 'cargoscoop',
+          'shieldsurvey', 'gravIV', 'magnetometer'],
+    drones: 2, credits: 50000
+  };
+
+  function outfitMining(ship, G) {
+    var C = Combat(), std = C.HULL_STANDARD;
+    C.HULL_STANDARD = [];              // her own drive and scoop are on the list
+    try {
+      var refused = outfit(ship, { hull: MINING_START.hull, fit: MINING_START.fit,
+                                   credits: MINING_START.credits }, G);
+      ship.drones = MINING_START.drones;
+      return refused;
+    } finally { C.HULL_STANDARD = std; }
+  }
+
+  /* Where she stands off the rock: { pos, vel, fwd, up, rock }, or null if
+   * the seed no longer has it. Sunward of the rock, so the face she cuts is
+   * the lit one, unless a neighbour is in the way; then the first clear
+   * side round from there. */
+  function miningStand(sys, t) {
+    var R = global.Rings, V = global.V, S = MINING_START, fd = null;
+    (sys.belts || []).forEach(function (b) {
+      (b.fields || []).forEach(function (f) { if (f.id === S.field) fd = f; });
+    });
+    if (!fd || S.rock >= fd.count) return null;
+    var c = R.fieldCenter(fd, sys, t), hf = R.hillFrame(c), rocks = [];
+    for (var i = 0; i < fd.count; i++) rocks.push(R.fieldMember(fd, i, sys, t, c, hf));
+    var rock = rocks[S.rock], off = rock.size + S.stand;
+    for (var k = 0; k < 12; k++) {
+      var a = k * Math.PI / 6;
+      var out = V.add(V.scale(hf.x, -Math.cos(a)), V.scale(hf.y, Math.sin(a)));
+      var pos = V.addScaled(rock.pos, out, off);
+      var clear = rocks.every(function (r) { return r === rock || V.dist(r.pos, pos) > r.size + 1; });
+      if (clear) return { pos: pos, vel: V.clone(rock.vel), fwd: V.scale(out, -1), up: V.clone(hf.z), rock: rock, field: fd };
+    }
+    return null;
+  }
+
   var Start = {
     SHOWCASE: SHOWCASE, outfitShowcase: outfitShowcase,
+    MINING_START: MINING_START, outfitMining: outfitMining, miningStand: miningStand,
     DIFFICULTIES: DIFFICULTIES, FOCI: FOCI, PRESETS: PRESETS,
     DIFF_NAME: DIFF_NAME, FOCUS_NAME: FOCUS_NAME,
     plan: plan, kitValue: kitValue, totalFor: totalFor,

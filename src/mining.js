@@ -202,6 +202,10 @@
     var left = rockMassLeft(G, rock);
     if (left < piece) piece = Math.max(0.1, left);          // the last of it
     G.cutProgress = { frac: Math.min(1, cutting.tonnes / piece), rock: rock, t: t,
+                      /* and on the wall clock, which is what the HUD's bar
+                       * fades on: G.t stands still in pause, and the bar
+                       * stood with it (2026-12-12 clock hunt) */
+                      at: (typeof performance !== 'undefined' ? performance.now() : 0),
                       tonnes: cutting.tonnes, piece: piece };
     if (cutting.tonnes < piece - 1e-9) return { end: hit.at, rock: rock, chunk: null };
     cutting.tonnes -= piece;
@@ -528,7 +532,7 @@
     var tp = {
       torp: true, kind: m.id, guild: !m.grey, price: m.price,
       id: 'torp' + (sys.canisterSeq = (sys.canisterSeq || 0) + 1) + ':' + Math.round(t),
-      pos: V.addScaled(s.pos, s.fwd, 0.06),
+      pos: V.addScaled(s.pos, s.fwd, Math.max(0.06, ((global.Combat && global.Combat.hullLen) ? global.Combat.hullLen(s) : 0.025) / 2 + 0.02)),
       vel: V.addScaled(s.vel, s.fwd, TORP_SPEED),
       from: V.clone(s.pos), born: t, dies: t + TORP_LIFE, at: t,
       domId: dom ? dom.id : null

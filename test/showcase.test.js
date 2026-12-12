@@ -81,6 +81,36 @@ check('the survey switch takes it', sw.ok && C.surveyOn(ship), sw.why);
 var fs = C.fitSummary(ship);
 check('and the reactor carries it all switched on', fs.powerUsedOn <= fs.powerCap, fs.powerUsedOn + ' / ' + fs.powerCap + ' MW');
 
+console.log('--- the mining start (?start=mining) ---');
+require(path.join(ROOT, 'src', 'mining.js'));
+var MS = Start.MINING_START;
+var mstar = gal.stars.filter(function (s) { return s.id === MS.star; })[0];
+var msys = global.Gen.generateSystem(mstar.seed, Galaxy.systemOpts(gal, mstar));
+var at = Start.miningStand(msys, 0);
+check('the field and the rock are in the seed', !!at, at && mstar.name + ', ' + at.field.name);
+var gap = len(sub(at.pos, at.rock.pos)) - at.rock.size;
+check('she stands off its face, inside the beam', Math.abs(gap - MS.stand) < 1e-3 && gap < C.EQUIPMENT.mininglaser.range,
+      gap.toFixed(3) + ' km');
+check('matched with it', len(sub(at.vel, at.rock.vel)) < 1e-9);
+var rocks = global.Mining.rocksNear({ here: mstar }, msys, at.pos, 0, 5);
+var hit = global.Mining.rayRock(rocks, at.pos, at.fwd, C.EQUIPMENT.mininglaser.range);
+check('and down the nose is that rock', hit && hit.rock.id === at.rock.id, hit && hit.rock.id);
+check('which is metal', hit && hit.rock.kind === 'metal', hit && hit.rock.kind);
+var firsts = [0, 1, 2].map(function (k) { return global.Mining.chunkOf({ here: mstar }, hit.rock, k, 2).cid; });
+check('its first three pieces are ore', firsts.every(function (c) { return c === 'ores'; }), firsts.join(', '));
+check('a mining head in the system to sell it at', msys.ports.some(Start.isMiningHead));
+var digger = Sim.makeShip(at.pos, at.vel);
+C.initShip(digger);
+var mref = Start.outfitMining(digger, { t: 0 });
+check('the whole kit fits', mref.length === 0, mref.join('; '));
+check('and all of it is aboard', MS.fit.every(function (id) {
+  return Object.keys(digger.fit).some(function (k) { return digger.fit[k] === id; }); }));
+check('two drones, and no torpedo to be fined for', digger.drones === 2 && !digger.missiles);
+C.setSurvey(digger, true);
+var mf = C.fitSummary(digger);
+check('the reactor carries it with the survey on', mf.powerUsedOn <= mf.powerCap, mf.powerUsedOn + ' / ' + mf.powerCap + ' MW');
+check('HULL_STANDARD untouched again', JSON.stringify(C.HULL_STANDARD) === JSON.stringify(stdBefore));
+
 console.log('--- never saved ---');
 var mem = {};
 global.localStorage = { setItem: function (k, v) { mem[k] = v; }, getItem: function (k) { return mem[k] || null; },

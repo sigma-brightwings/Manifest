@@ -295,8 +295,14 @@
     st.coolUntil = t + GUN.cooldown;
     var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
     if (cb && cb.shotFx) {
+      /* The muzzle rides with the platform (2026-12-12 frozen-point hunt).
+       * With only `t` the origin stayed where the shot was fired in
+       * absolute space while the platform went on at its 20-50 km/s:
+       * measured 10 km off the platform by the end of the beam's 0.42 s
+       * in Aelost, 21 km in Oruun, against a 30 km gun. */
+      var pos1 = posOf(sys, p, t + 1);
       (G.beams = G.beams || []).push(cb.shotFx(Vv.clone(pos), Vv.clone(best.pos), best.you ? s : best.spec.live,
-        GUN.color, GUN.variety, now, false, { t: t }));
+        GUN.color, GUN.variety, now, false, { t: t, fromVel: pos1 ? Vv.sub(pos1, pos) : null }));
     }
     if (best.you) {
       if (hooks && hooks.say && !(st.warnedAt && t - st.warnedAt < 120)) {
@@ -457,6 +463,12 @@
       Math.round(r.d).toLocaleString('en-US') + ' km out.', 7);
     return a;
   }
+  /* The platform an alarm is about. */
+  function platOf(sys, a) {
+    var ps = (sys && sys._plats) || [];
+    for (var i = 0; i < ps.length; i++) if (ps[i].id === a.plat) return ps[i];
+    return null;
+  }
   function responderOf(sys, a) {
     var ps = sys.patrols || [];
     for (var i = 0; i < ps.length; i++) if (ps[i].id === a.by) return ps[i];
@@ -466,7 +478,7 @@
     a.phase = 'done';
     if (!sp) return;
     sp.questioning = false; sp.subdue = false;
-    if (sp.respondTo === 'plat:' + a.plat) { sp.respondTo = null; sp.respondPos = null; }
+    if (sp.respondTo === 'plat:' + a.plat) { sp.respondTo = null; sp.respondPos = null; sp.respondVel = null; }
     if (sp.mode === 'respond' || sp.mode === 'inspect') sp.mode = sp.live ? 'shadow' : null;
     if (!a.lethal) sp.hostileToPlayer = false;
   }
@@ -523,6 +535,21 @@
     }
     if (a.phase === 'lethal') return a;
     if (a.phase === 'coming') {
+      /* THE ALARM IS AT THE PLATFORM, WHEREVER THAT NOW IS (2026-12-12
+       * frozen-point hunt). `a.pos` was the point in absolute space where
+       * it was raised: 95 km from the platform four seconds later, 2,862
+       * km at two minutes. A warship 1,000 km off never came within
+       * ARRIVE_KM of it, the alarm stayed 'coming' for good, and every
+       * later attack on that platform was handed the same dead alarm. */
+      var plat = platOf(sys, a);
+      var pNow = plat ? posOf(sys, plat, t) : null, pNext = plat ? posOf(sys, plat, t + 1) : null;
+      if (pNow) {
+        a.pos = Vv.clone(pNow);
+        if (sp.respondTo === 'plat:' + a.plat) {
+          sp.respondPos = Vv.clone(pNow);
+          sp.respondVel = pNext ? Vv.sub(pNext, pNow) : null;
+        }
+      }
       if (Vv.dist(st.pos, a.pos) > ARRIVE_KM) return a;
       var you = !ship.docked && !ship.landed && Vv.dist(ship.pos, a.pos) <= SUSPECT_KM;
       if (!you) {

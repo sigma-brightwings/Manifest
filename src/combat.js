@@ -3405,6 +3405,7 @@
       if (patrols[i].respondTo === call.from) {
         patrols[i].respondTo = null;
         patrols[i].respondPos = null;
+        patrols[i].respondVel = null;
         if (patrols[i].mode === 'respond') patrols[i].mode = null;
       }
     }
@@ -3426,6 +3427,23 @@
          * the game station-keeping over an empty patch of sky. */
         releaseResponder(sys, c);
         continue;
+      }
+      /* THE SCENE IS WHERE THE TRANSMITTER IS NOW (2026-12-12 frozen-point
+       * hunt; sim.js 'respond' has the measurements). Your own call follows
+       * your ship, a victim's follows the victim while she lives - the way
+       * messages.js and upkeep.js already keep their callers' positions -
+       * and whoever is answering is told where that is and how fast it is
+       * moving. A caller who is gone leaves the last place she was. */
+      var src = c.mine ? (G.ship && !G.ship.docked && !G.ship.landed ? G.ship : null)
+                       : (c.victim && !c.victim.dead && c.victim.live) || null;
+      if (src && src.pos) {
+        c.pos = V.clone(src.pos);
+        var pats = (sys && sys.patrols) || [];
+        for (var k = 0; k < pats.length; k++) {
+          if (pats[k].respondTo !== c.from || !pats[k].respondPos) continue;
+          pats[k].respondPos = V.clone(src.pos);
+          pats[k].respondVel = V.clone(src.vel || V.zero());
+        }
       }
       keep.push(c);
     }
@@ -8149,17 +8167,29 @@
     /* A MINING LASER STOPS ON ROCK (mining.js). Whatever rock is nearer
      * than the ship it would have hit takes the shot instead, and the beam
      * is drawn to the face being cut. */
-    var rockEnd = null;
+    /* WHAT IT ENDED ON IS MOVING (2026-12-12). Astra, cutting a Trojan from
+     * outside: the beams left the nose and fanned away astern to sparks in
+     * empty space. The end on a rock, a station or a platform was kept as
+     * the world point it struck - and that rock is doing 14 km/s round its
+     * star, so a beam 0.4 s old ended nearly six kilometres behind the face
+     * it was cutting. The comment below has said "both ends are live" since
+     * the muzzle was fixed; this end was not. `endVel` is the struck
+     * thing's velocity, and the renderer carries the point along with it
+     * (main.js drawCombatFx). With no better answer it is the shooter's
+     * own, which is right for anything she is holding station on. */
+    var rockEnd = null, endVel = null;
     if (gun.mining && global.Mining) {
       var mc = global.Mining.cut(sys, G, t, gun, hitDist, hooks);
-      if (mc) { rockEnd = mc.end; hit = null; portHit = null; platHit = null; }
+      if (mc) { rockEnd = mc.end; endVel = mc.rock && mc.rock.vel; hit = null; portHit = null; platHit = null; }
     }
     if (platHit) {
       rockEnd = platHit.point;
+      endVel = (platHit.plat && platHit.plat.vel) || (platHit.sat && platHit.sat.vel) || null;
       api.platformStruck(sys, G, t, platHit, damageAtRange(gun, platHit.dist) * gy.dmgMul, hooks);
     }
     if (portHit) {
       rockEnd = portHit.point;
+      endVel = (global.Sim && portHit.port) ? global.Sim.bodyState(portHit.port, sys, t).vel : null;
       stationStruck(sys, G, t, portHit, damageAtRange(gun, portHit.dist) * gy.dmgMul, hooks);
     }
 
@@ -8189,7 +8219,7 @@
     (G.beams = G.beams || []).push({
       from: muzzleWorld(s, mz), muzzle: mz, fromShip: true,
       to: hit ? V.clone(hit.pos) : (rockEnd || beamEnd),
-      target: hit || (rockEnd ? { pos: rockEnd, rock: true } : null), range: gun.range,
+      target: hit || (rockEnd ? { pos: rockEnd, rock: true, vel: V.clone(endVel || s.vel), t0: t } : null), range: gun.range,
       variety: gun.variety || 'pulse', side: mz.r < 0 ? -1 : 1,
       color: gun.color, born: now, until: now + (gun.variety === 'beam' ? BEAM_FX_S : SHOT_FX_S)
     });
@@ -8544,7 +8574,9 @@
     var gy = gunneryOf(s);
     breakCover(G, t);
     (sys.missiles = sys.missiles || []).push({
-      pos: V.addScaled(s.pos, s.fwd, 0.06),
+      /* 60 m ahead, or clear of her bow where she is longer (2026-12-12
+       * anchor audit: 65 m inside a Capital's bow, 90 m inside a Carrier's). */
+      pos: V.addScaled(s.pos, s.fwd, Math.max(0.06, hullLen(s) / 2 + 0.02)),
       vel: V.addScaled(s.vel, s.fwd, m.speed0),
       target: target, dmg: m.dmg, accel: m.accel,
       born: t, dies: t + m.life, fuse: m.fuse,
@@ -9131,8 +9163,16 @@
     // Shield regen, once things have been quiet for a moment.
     var s = G.ship;
     if (s.shield && s.shieldHp < MODULES.shield.cap) {
-      var nowMs = (typeof performance !== 'undefined' ? performance.now() : 0);
-      if (nowMs - (s.lastHitAt || 0) > MODULES.shield.regenDelay * 1000) {
+      /* QUIET IS COUNTED IN GAME TIME (2026-12-12 clock hunt). The delay
+       * was read off the wall clock (`lastHitAt` is real milliseconds, for
+       * the HUD's flashes) while the regeneration itself ran on dtSim, and
+       * every NPC's delay on game time - so six seconds in pause or the
+       * Esc menu bought the whole delay, for you and not for them. The
+       * stamp still says WHEN you were last hit; how long it has been
+       * quiet since is added up here, in the time the world ran. */
+      if (s._shieldHitSeen !== s.lastHitAt) { s._shieldHitSeen = s.lastHitAt; s.shieldQuiet = 0; }
+      s.shieldQuiet = (s.shieldQuiet || 0) + Math.max(0, dtSim || 0);
+      if (s.shieldQuiet > MODULES.shield.regenDelay) {
         /* Times the shields channel and the generator's health
          * (systems.js): 1 whole and balanced, nothing at all from a
          * generator under a fifth. */
@@ -9170,7 +9210,11 @@
      * merely tolerated: a beam group stripping the shield while a pulse
      * group works the hull is the loadout the shield model was built to
      * reward, and forbidding it here would quietly delete that build. */
-    if (G.panel === 0) {
+    /* NOT WHILE THE WORLD IS STOPPED (2026-12-12 clock hunt): paused, the
+     * game-time cooldown is satisfied once and stays satisfied, so a
+     * trigger pulled in pause fired one real volley - rock cut, heat made -
+     * into a frozen world. */
+    if (G.panel === 0 && dtSim > 0) {
       var trig = G.trigger || {};
       var spaceHeld = !!G.keys[' '];
       /* The latch is a press that has not yet been seen by a frame. Read it

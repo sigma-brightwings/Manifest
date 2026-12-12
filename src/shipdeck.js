@@ -4886,6 +4886,7 @@
    * the starboard wall, a floor indicator over each door. `doors` is the
    * pair of inner leaves shown only while it moves, so the shaft is never
    * seen. */
+  var LIFT_UP = '!#4dff7a', LIFT_DOWN = '!#ff4d3d';
   function carMesh(pal, p) {
     var m = mesh(), z0 = p.carZ[0], z1 = p.carZ[1], h = CAR_H, dh = DOOR_H;
     quad(m, [-CAR_HW, 0, z0], [CAR_HW, 0, z0], [CAR_HW, 0, z1], [-CAR_HW, 0, z1], pal.passFloor);
@@ -4903,9 +4904,24 @@
      * `liftbtn` items; this is where they are). */
     var xp = CAR_HW - 0.004, n = (p.deckOrder || []).length - 1, bs = btnStep(n);
     quad(m, [xp, 1.0, z0 + 0.2], [xp, 1.0, z0 + 0.5 + (n - 1) * bs], [xp, 1.5, z0 + 0.5 + (n - 1) * bs], [xp, 1.5, z0 + 0.2], pal.console);
-    for (var i = 0; i < n; i++) {
-      var zb = z0 + 0.35 + i * bs;
-      quad(m, [xp - 0.002, 1.18, zb - 0.07], [xp - 0.002, 1.18, zb + 0.07], [xp - 0.002, 1.32, zb + 0.07], [xp - 0.002, 1.32, zb - 0.07], pal.trim);
+    /* THE BUTTONS ARE ARROWS (2026-12-12). Astra: "change the buttons on
+     * the lift to an up arrow for up and a down arrow for down and make them
+     * green for up and red for down." They were one lit square each, all the
+     * palette's trim, so which went where was only in the words. Which way a
+     * button goes depends on the deck the car is at - the buttons are the
+     * OTHER decks, top first (the `liftbtn` items), so standing at stop `hi`
+     * the first `hi` go up and the rest go down - and the car is one mesh
+     * for every deck. So the arrows are their own meshes, one set per stop
+     * (`btns[hi]`), and render.js draws the set for where the car is. */
+    var btns = [], bx = xp - 0.002;
+    for (var hi = 0; hi <= n; hi++) {
+      var bm = mesh();
+      for (var i = 0; i < n; i++) {
+        var zb = z0 + 0.35 + i * bs;
+        if (i < hi) tri(bm, [bx, 1.18, zb - 0.07], [bx, 1.18, zb + 0.07], [bx, 1.32, zb], LIFT_UP);
+        else tri(bm, [bx, 1.18, zb], [bx, 1.32, zb + 0.07], [bx, 1.32, zb - 0.07], LIFT_DOWN);
+      }
+      btns.push(bm);
     }
     box(m, -CAR_HW + 0.02, 0.9, z0 + 0.2, -CAR_HW + 0.06, 0.95, z1 - 0.2, pal.rib);
     /* A vision panel in each (2026-12-12): with the shaft drawn round the
@@ -4917,7 +4933,17 @@
       quad(doors, [-0.02, 0.05, z], [0.02, 0.05, z], [0.02, VY0 - 0.04, z], [-0.02, VY0 - 0.04, z], pal.leafEdge);
       quad(doors, [-0.02, VY1 + 0.04, z], [0.02, VY1 + 0.04, z], [0.02, dh - 0.05, z], [-0.02, dh - 0.05, z], pal.leafEdge);
     });
-    return { body: m, doors: doors };
+    return { body: m, doors: doors, btns: btns };
+  }
+  /* Which set of arrows the car shows at height `carY`: the stop it is at,
+   * or between floors the one it is nearer. */
+  function liftBtnSet(p, carY) {
+    var order = (p && p.deckOrder) || [], best = 0, bd = Infinity;
+    for (var i = 0; i < order.length; i++) {
+      var d = Math.abs(p.deckY[order[i]] - carY);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
   }
 
   /* THE TRAM, built round z = 0 at floor y = 0: an open car on the rails,
@@ -5379,7 +5405,7 @@
     reactorGlowMesh: reactorGlowMesh, reactorPower: reactorPower, scramReactor: scramReactor, restartReactor: restartReactor,
     reactorTank: reactorTank,
     reactorRods: reactorRods, trunkMesh: trunkMesh, TRUNK_HW: TRUNK_HW,
-    liftShaft: liftShaft, cueParts: cueParts, cueLamp: cueLamp, gateOpen: gateOpen, tramState: tramState,
+    liftShaft: liftShaft, liftBtnSet: liftBtnSet, LIFT_UP: LIFT_UP, LIFT_DOWN: LIFT_DOWN, cueParts: cueParts, cueLamp: cueLamp, gateOpen: gateOpen, tramState: tramState,
     GATE_HW: GATE_HW, GATE_H: GATE_H, SHAFT_GAP: SHAFT_GAP, CAR_HW: CAR_HW, TRAM_HW: TRAM_HW,
     PALETTES: PALETTES, FLAT_HULLS: FLAT_HULLS, BLOCK_HULLS: BLOCK_HULLS, blockVariant: blockVariant, SYNDICATE: SYNDICATE, NAVY: NAVY,
     CRATE_STACK: CRATE_STACK, CRATE_SCALE: CRATE_SCALE,

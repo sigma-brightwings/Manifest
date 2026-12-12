@@ -384,6 +384,7 @@
          * position and the destination is an id, so nothing live is in it. */
         tow: s.tow ? { port: s.tow.port, at: s.tow.at, dur: s.tow.dur,
                        from: { x: s.tow.from.x, y: s.tow.from.y, z: s.tow.from.z },
+                       fromVel: s.tow.fromVel ? { x: s.tow.fromVel.x, y: s.tow.fromVel.y, z: s.tow.fromVel.z } : null,
                        handedOff: !!s.tow.handedOff,
                  tug: s.tow.tug || null, planted: s.tow.planted || null,
                  framed: s.tow.framed || null } : null,
@@ -736,6 +737,29 @@
     try { st.removeItem(key(seed)); } catch (e) { /* fine */ }
   }
 
+  /* A CAREER WITH NOTHING IN IT (2026-12-12 clock hunt). `restore` below
+   * sets forty-seven fields that newGame never touched, so "New career" on
+   * a seed that had one kept the old career's survey sheets, claims,
+   * mined-out deposits, debts, expulsions, dead cockpit screens and a
+   * pending witness report - and the next dock autosaved them into the new
+   * one. Measured: a value planted in each survived Save.clear + newGame,
+   * 47 of 47. This is every one of them at the value restore gives a save
+   * that has none, and newGame calls it, so a new career starts where a
+   * load of an empty save would. A FIELD ADDED TO restore GOES HERE TOO
+   * (test/newcareer.test.js plants a value in every field restore assigns
+   * and fails on any that survives). */
+  function blank(G) {
+    ['surveys', 'claims', 'extracted', 'licences', 'marks', 'markCredited', 'suspended', 'patron',
+     'powers', 'milsats', 'digs', 'people', 'tithe', 'turncoats', 'workoff', 'onTheTake', 'sabotage',
+     'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'deadPanels', 'npcDrones', 'protectionSeen',
+     'queueJumps', 'troublemaker', 'corruptionShift'].forEach(function (k) { G[k] = {}; });
+    ['drones', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
+    ['grudge', 'expelled', 'outside', 'firms', 'pendingReport', 'allegiance', 'pilotName',
+     '_favourSlot', '_rumourSlot'].forEach(function (k) { G[k] = null; });
+    G.crewRep = 0; G.forgedBlanks = 0; G.torpRefund = 0;
+    G.carto = { paid: 0, given: 0, frontier: {}, nodded: {} };
+  }
+
   /* Put a snapshot back into a freshly-generated game. main.js has already
    * run newGame(seed) — the galaxy and the starting system exist — so this
    * only has to walk to the right star, restore the hull, and re-dock if
@@ -880,6 +904,7 @@
     s.tow = (d.tow && d.tow.port) ? { port: d.tow.port, at: d.tow.at || 0,
                                       dur: d.tow.dur || 1,
                                       from: d.tow.from || { x: 0, y: 0, z: 0 },
+                                      fromVel: d.tow.fromVel || null,   // none before 2026-12-12: a frozen start, as it was
                                       handedOff: !!d.tow.handedOff,
                                      tug: d.tow.tug || null, planted: d.tow.planted || null,
                                      framed: d.tow.framed || null } : null;
@@ -1112,7 +1137,7 @@
   }
 
   var Save = {
-    snapshot: snapshot, store: store, load: load, clear: clear, restore: restore,
+    snapshot: snapshot, store: store, load: load, clear: clear, restore: restore, blank: blank,
     loadPrefs: loadPrefs, savePrefs: savePrefs,
     SLOT_COUNT: SLOT_COUNT, VERSION: VERSION,
     DEPRECATED: DEPRECATED, slots: slots, readSlot: readSlot,

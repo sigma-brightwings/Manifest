@@ -319,6 +319,7 @@
     G.menu = null;
     G.seed = seed;
     G.showcase = false;            // showcaseStart sets it, after this
+    G.startLine = null; G.startLineIn = 0;
     G.galaxy = Galaxy.build(seed);
     G.systemCache = {};
     G.visited = {};
@@ -381,6 +382,25 @@
     G.campaigns = {};
     G.beams = [];
     G.explosions = [];
+    /* EVERYTHING ELSE A CAREER CARRIES (2026-12-12 clock hunt): the fields
+     * only a load used to set (save.js blank), and the state that lives on
+     * a clock or in a place. A new career or an earlier save puts G.t
+     * BACK, and a cooldown stamped in the old career's future held the
+     * guns dead with no message until the clock caught up - measured: fire
+     * at t = 3604 s, load a slot from t = 0, no volley in two seconds of
+     * held trigger. And you are in the seat of the new ship, not on foot
+     * in the old one, with the clock running. */
+    if (global.Save && global.Save.blank) global.Save.blank(G);
+    G.gunCool = {};
+    G.turretCoolUntil = 0; G.sinkCoolUntil = 0; G.silentBreakUntil = 0;
+    ['warpFireAt', 'emptyGroupAt', 'brownAt', 'misfireAt', 'dryAt', 'gearNagAt',
+     'clearanceSweptAt', 'lastFiredAt'].forEach(function (k) { delete G[k]; });
+    G.cutting = null; G.cutProgress = null; G.cutCount = {};
+    G.fieldSweep = null; G.sink = null; G.silentOn = false; G.ecmOn = false;
+    G.contrails = null; G.tenderRescues = 0; G.towsTaken = 0;
+    G.walk = null; G.eva = null; G.aboard = null; G.talk = null;
+    G.paused = false;
+    G.msgLog = [];
     G.hullWarned = false;
     G.wasDocked = false;
     /* Which start this career chose, kept for the save (additively — an
@@ -526,9 +546,52 @@
     G.cam.dist = chaseDist();
     G.trajectoryStale = 0;
     G.showcase = true;
-    say('Showcase: a Naval Cutter on a polar survey orbit over ' + body.name +
+    G.startLineIn = 3;
+    G.startLine = ('Showcase: a Naval Cutter on a polar survey orbit over ' + body.name +
         ', every instrument running' + (sw && !sw.ok ? ' (' + sw.why + ')' : '') +
-        '.  F5 SURVEY to watch the map fill;  nothing here is saved', 14);
+        '.  F5 SURVEY to watch the map fill;  nothing here is saved');
+    return true;
+  }
+
+  /* THE MINING START (start.js MINING_START, 2026-12-12): a Sump with the
+   * whole kit, six hundred metres off a metal rock, matched and nose on,
+   * so the first thing Space does is cut ore. The nearest mining head is
+   * locked as the place to sell it. Unsaved, like the showcase. */
+  function miningStart() {
+    var S = global.Start.MINING_START;
+    var star = G.galaxy.stars.filter(function (s) { return s.id === S.star; })[0];
+    if (!star) { say('Mining start: no star ' + S.star + ' in ' + G.seed, 6); return false; }
+    G.tutorial = null;
+    G.start = { difficulty: 'easy', focus: 'mining' };
+    enterSystem(star, {});
+    var at = global.Start.miningStand(G.sys, G.t);
+    if (!at) { say('Mining start: the rock is not where it was', 6); return false; }
+    G.ship = Sim.makeShip(at.pos, at.vel);
+    Combat.initShip(G.ship);
+    G.ship.reg = Sim.regCode(G.seed + '|player');
+    G.ship.wagesTo = G.t;
+    var refused = global.Start.outfitMining(G.ship, G);
+    if (refused.length) console.warn('mining start refused', refused);
+    G.ship.fwd = V.clone(at.fwd);
+    G.ship.right = V.norm(V.cross(at.fwd, at.up));
+    G.ship.up = V.cross(G.ship.right, G.ship.fwd);
+    var head = null, hd = Infinity;
+    (G.sys.ports || []).forEach(function (p) {
+      if (!global.Start.isMiningHead(p)) return;
+      var d = V.dist(Sim.bodyState(p, G.sys, G.t).pos, at.pos);
+      if (d < hd) { hd = d; head = p; }
+    });
+    G.navTarget = head ? { kind: 'body', id: head.id } : null;
+    G.focus = null;
+    G.followShip = true;
+    G.viewMode = 'cockpit';
+    G.cam.target = V.clone(G.ship.pos);
+    G.cam.dist = chaseDist();
+    G.trajectoryStale = 0;
+    G.showcase = true;
+    G.startLineIn = 3;
+    G.startLine = ('Mining start: hold SPACE to cut the rock ahead, then fly through the pieces to scoop them' +
+        (head ? '.  ' + head.name + ' buys ore, and is locked' : '') + '.  Nothing here is saved');
     return true;
   }
 
@@ -7573,7 +7636,9 @@
       if (manual > 0) {
         cancelAutodock('handed back to you');
       } else {
-        var cmd = advanceAutodock(G.lastDtSim || 0.016, dtReal);
+        /* Not in pause: it was handed a made-up 16 ms step and could
+         * engage the cruise drive in a stopped world (2026-12-12). */
+        var cmd = G.paused ? null : advanceAutodock(G.lastDtSim || 0.016, dtReal);
         if (cmd) acc = cmd;
       }
     }
@@ -7678,7 +7743,8 @@
       // the ship's own up, ArrowRight yaws it toward the ship's own right,
       // and E rolls the top of the ship toward the right (rolls right).
       var rot = attitudeCommand();
-      Sim.integrateAttitude(G.ship, dtReal, rot);
+      /* The ship does not turn in a stopped world either (2026-12-12). */
+      if (!G.paused) Sim.integrateAttitude(G.ship, dtReal, rot);
     }
   }
 
@@ -7719,12 +7785,29 @@
      * at where the ship used to be. */
     if (G.menu || G.title) {
       if (G.followShip && G.ship) G.cam.target = V.clone(G.ship.pos);
+      /* And the drive is not heard through the menu (2026-12-12 clock
+       * hunt): the rumble's only caller is at the end of updateWorld, which
+       * this return skips, so a burn at full throttle went on rumbling at
+       * full throttle under the Esc menu and the title card, and a station
+       * deck's hum followed you out to the title. */
+      if (global.Sound) {
+        if (global.Sound.thrust) global.Sound.thrust(0);
+        if (G.title && global.Sound.ambience) global.Sound.ambience(null);
+      }
       return;
     }
     /* Route this system's station berths ahead of any arrival, 3 ms a frame
      * (Sim.warmTransfers): the first routed arrival at a berth used to pay
      * its whole route search in the frame the rail first asked. The port
      * she has targeted goes first. */
+    /* A link start's opening line (showcaseStart, miningStart), held until
+     * the title card is down and the first frame's own messages have had
+     * their turn: said at boot, it ran out behind the card, and the survey's
+     * "field mapped" took the one line `say` has. */
+    if (G.startLine && (G.startLineIn -= dtReal) <= 0) {
+      say(G.startLine, 16);
+      G.startLine = null;
+    }
     if (global.Sim && Sim.warmTransfers && G.sys) {
       var navP = G.navTarget && G.navTarget.kind === 'body' && G.sys.byId ? G.sys.byId[G.navTarget.id] : null;
       Sim.warmTransfers(G.sys, 3, navP && navP.docking ? navP : null);
@@ -8007,6 +8090,12 @@
      * the bubble — but steering still works, so attitude is integrated
      * before the drive moves you along the nose. */
     if (G.cruise) {
+      /* P PAUSES THE CRUISE DRIVE TOO (2026-12-12 clock hunt). This branch
+       * returns before the pause test below it ever ran: measured, 4.8 s
+       * "paused" in cruise moved the ship 4.47e8 km and burned 0.67 t of
+       * reaction mass. You pause to read something and come back past
+       * your target. */
+      if (G.paused) { G.cam.target = V.clone(G.ship.pos); return; }
       if (!G.ship.docked) Sim.integrateAttitude(G.ship, dtReal, attitudeCommand());
       /* Auto-dock's long leg is flown inside the bubble, and this branch
        * returns before applyControls ever runs — so the autopilot gets its
@@ -10108,7 +10197,11 @@
       /* A disarmed torpedo is not cargo: it goes back into its rack. */
       var inertTorp = !!c.torpInert;
       if (!inertTorp && (!c.cid || !(c.tonnes > 0))) continue;
-      var near = V.dist(c.pos, G.ship.pos) <= SCOOP_RANGE;
+      /* From her skin, not her centre, on a hull longer than the envelope
+       * (2026-12-12 anchor audit: a canister at a Carrier's bow is 150 m
+       * from her middle and was out of an 80 m reach). Nothing changes
+       * for a hull under a hundred metres. */
+      var near = V.dist(c.pos, G.ship.pos) <= Math.max(SCOOP_RANGE, shipLen() / 2 + 0.03);
 
       /* ARMING, and it is the whole reason jettison used to do nothing.
        * A crate leaves the airlock 50 m behind you — comfortably inside the
@@ -13423,8 +13516,18 @@
         /* An NPC's muzzle is live too (Combat.shotFx, 2026-11-02): read
          * off the shooter's body now, or carried along by the frame it was
          * fired in — never left where it was in absolute space. */
+        /* IN THE FRAME THE MUZZLE WAS MEASURED IN (2026-12-12 anchor
+         * audit). A real muzzle is an offset from the HULL's centre
+         * (Combat.muzzleOf); only the seat's apparent one belongs in the
+         * cockpit's frame, whose origin is the cockpit (Render.bridgeFrame).
+         * Every hull has had a cockpit offset since 2026-10-26, so from
+         * outside every beam began the cockpit's offset away from its gun:
+         * 5-16 m past the nose on a small hull, 61 m on a Crawler (Astra's
+         * screenshot, the beams meeting in clear air ahead of her), 84 m
+         * on a Capital. */
+        var mzFrame = G.viewMode === 'cockpit' ? cockpitShip() : G.ship;
         var origin = (beam.fromShip && mz)
-          ? Render.localToWorld(cockpitShip(), mz.r, mz.u, mz.f)
+          ? Render.localToWorld(mzFrame, mz.r, mz.u, mz.f)
           : (beam.src && beam.src.pos) ? beam.src.pos
           : (beam.fromVel && beam.t0 !== undefined) ? V.addScaled(beam.from, beam.fromVel, G.t - beam.t0)
           : beam.from;
@@ -13436,6 +13539,11 @@
          * never had either, which is every NPC's fire. */
         var far = beam.to;
         if (beam.target && beam.target.pos) far = beam.target.pos;
+        /* A point on a rock or a station goes where the rock goes
+         * (combat.js fireOne, WHAT IT ENDED ON IS MOVING). */
+        if (beam.target && beam.target.vel && beam.target.t0 !== undefined) {
+          far = V.addScaled(beam.target.pos, beam.target.vel, G.t - beam.target.t0);
+        }
         else if (beam.fromShip && beam.range) far = V.addScaled(origin, G.ship.fwd, beam.range);
         a = cam.project(origin); b = cam.project(far);
         /* A shot at YOU, seen from the seat, ends at the camera, and the
@@ -13634,7 +13742,13 @@
         var m = ms[i];
         var mp = cam.project(m.pos);
         if (!mp) continue;
-        var tail = cam.project(V.addScaled(m.pos, V.norm(m.vel), -0.4));
+        /* The flame trails the way she is FLYING, as you see it: relative
+         * to your ship, the frame the contrails drift in. Along her
+         * absolute velocity every missile's flame pointed the way the
+         * planet is going round its star, whichever way it was fired
+         * (measured 52-135 degrees off, 2026-12-12). */
+        var mrel = V.sub(m.vel, G.ship.vel);
+        var tail = cam.project(V.addScaled(m.pos, V.len(mrel) > 1e-6 ? V.norm(mrel) : V.norm(m.vel), -0.4));
         if (tail) {
           var g = ctx.createLinearGradient(mp.x, mp.y, tail.x, tail.y);
           g.addColorStop(0, 'rgba(255,220,150,0.9)');
@@ -14174,6 +14288,12 @@
     G.walk = global.Walk.start(p);
     G.walk.x = at.x; G.walk.z = at.z; G.walk.yaw = at.yaw; G.walk.pitch = 0;
     G.walk.ship = true;
+    /* THE PAUSE STAYS IN THE SEAT (2026-12-12 clock hunt). P is a flight
+     * key: on foot the handler returns before it is read, and nothing says
+     * PAUSED there. So a pause set in the seat followed you onto a station
+     * whose clock, board, contracts and market had all stopped, with no
+     * way to start them again but to go back and sit down. */
+    G.paused = false;
     /* Up out of the seat of a raised cockpit you stand on its floor, not
      * the deck's (stepWalk). */
     stepWalk();
@@ -14738,10 +14858,11 @@
    * library model her class flies (Render's HULL_ASSIGN goes class → model,
    * Combat.HULLS goes hull → model, so the hull whose `mesh` is her class is
    * her). Measured 2026-10-28: every traffic class has exactly such a hull. */
-  function hullForClass(cls) {
+  function hullForClass(cls, strict) {
     var H = Combat.HULLS || {};
     for (var id in H) if (H[id].mesh === cls) return id;
-    return 'mule';
+    /* `strict`: say so when no hull wears this class, instead of a Mule. */
+    return strict ? null : 'mule';
   }
   /* A stand-in she can be walked on: the fields shipInterior, the airlock
    * and the frame code read off a ship, and nothing the flight model would
@@ -14749,7 +14870,7 @@
    * yours, refreshed every frame (poseVisitor) because the station moves. */
   function makeVisitor(route, port) {
     var hid = hullForClass(route.cls || route.className), hd = (Combat.HULLS || {})[hid] || {};
-    var v = { hullId: hid, bornId: 'visit|' + (route.id || route.name), dryMass: hd.dryMass || 60,
+    var v = { hullId: hid, hullMatched: !!hullForClass(route.cls || route.className, true), bornId: 'visit|' + (route.id || route.name), dryMass: hd.dryMass || 60,
               shipName: route.name, docked: port ? port.id : null, landed: false, cargo: {}, crew: [],
               visitor: true, route: route, pos: V.clone(G.ship.pos), vel: V.clone(G.ship.vel || V.zero()),
               fwd: V.clone(G.ship.fwd), up: V.clone(G.ship.up), right: V.clone(G.ship.right) };
@@ -14998,7 +15119,10 @@
   }
   /* A ship somebody can walk: hers, from her spec, posed at her live state. */
   function specRoute(spec) {
-    return spec.liftedFrom || { id: spec.id, name: spec.name, cls: spec.cls, className: spec.className,
+    /* `kind` where there is no `cls` (2026-12-12 anchor audit): a generated
+     * patrol carries only `kind`, and its class NAME ("naval cutter")
+     * matches no hull. */
+    return spec.liftedFrom || { id: spec.id, name: spec.name, cls: spec.cls || spec.kind, className: spec.className,
                                 size: spec.size, faction: spec.faction };
   }
   function specVisitor(spec) {
@@ -15038,7 +15162,14 @@
   function drawTrafficHull(ctx, cam, s, sunDir, hullKey) {
     if (glLive() && s.fwd && s.up && V.dist(s.pos, cam.eye) < WINDOWS_KM) {
       var sv = trafficStandIn(s);
-      if (sv) { Render.drawShipModel(ctx, cam, sv, sunDir, null, { windows: true }); return; }
+      /* ONLY WHEN THE STAND-IN IS HER OWN HULL (2026-12-12 anchor audit).
+       * The close-up model is a player hull of her class, and a class with
+       * none fell back to a Mule: a police interceptor, a naval cutter, a
+       * tug, a tender or a capital coming inside 400 m popped into a
+       * freighter, its plumes still at the old hull's nozzles (measured
+       * over 60 systems: every one of those classes). Without a hull of
+       * her own she keeps the model she had at range. */
+      if (sv && sv.hullMatched) { Render.drawShipModel(ctx, cam, sv, sunDir, null, { windows: true }); return; }
     }
     Render.drawHullModel(ctx, cam, s, s.size, sunDir, s.color, hullKey);
   }
@@ -15071,6 +15202,7 @@
   function startEva(ship, shove) {
     var w = G.walk, E = global.Eva;
     if (!w || !E) return;
+    G.paused = false;              // as startShipWalk: P is not read out here
     var F = cockpitShip();
     G.cam.buildWalker(F, w, w.plan.floorY + (w.rideDy || 0) + (w.dy || 0) + (w.eyeDy || 0), 100, 100);
     var eye = V.clone(G.cam.eye), f = V.clone(G.cam.f);
@@ -16110,6 +16242,15 @@
     drawWalkLabels(ctx, cam, p, room, w, h, F, 2.4 + (G.walk.dy || 0));
     drawWalkOverlay(ctx, w, h, room);
   }
+  /* GREEN GOES UP, RED GOES DOWN (2026-12-12, Astra, of the lifts): any
+   * control whose label leads with an arrow - the deck lift's buttons, the
+   * boarding lift's raise and lower - is written in that arrow's colour,
+   * the same two the buttons in the car are lit in (shipdeck.js carMesh). */
+  function liftTint(label) {
+    var c = label ? label.charAt(0) : '';
+    return c === '\u25B2' ? '#4dff7a' : c === '\u25BC' ? '#ff5a4a' : null;
+  }
+
   /* The things to use in the room you are in, labelled where they stand,
    * and the dot at the middle of the view — what Walk.draw paints itself
    * on the 2D path. Projected here rather than through cam.project, whose
@@ -16134,6 +16275,9 @@
       var sx = cam.cx + (vx * cam.r.x + vy * cam.r.y + vz * cam.r.z) * cam.flen / dpt;
       var sy = cam.cy - (vx * cam.u.x + vy * cam.u.y + vz * cam.u.z) * cam.flen / dpt;
       ctx.fillStyle = it === G.walk.near ? '#ffe9a8' : 'rgba(180,240,255,0.75)';
+      /* A lift's control is the colour of the way it goes (liftTint). */
+      var lt = liftTint(it.label);
+      if (lt) ctx.fillStyle = it === G.walk.near ? lt : lt + 'c0';
       /* Off the room title and the use-prompt (walk.js labelClear): at the
        * trade terminal, looking down, the 2.4 m label sat on the title. */
       var ly = global.Walk.labelClear(sx, sy, ctx.measureText(it.label).width,
@@ -16481,7 +16625,7 @@
       var line = 'E  —  ' + it.label;
       var tw = ctx.measureText(line).width;
       ctx.fillRect(w / 2 - tw / 2 - 12, (h - FBAR_H) / 2 + 26, tw + 24, 24);
-      ctx.fillStyle = '#ffe9a8';
+      ctx.fillStyle = liftTint(it.label) || '#ffe9a8';
       ctx.fillText(line, w / 2, (h - FBAR_H) / 2 + 43);
     }
     /* THE ROOM'S NAME ON ITS OWN PLATE (2026-11-03). It was bare pale
@@ -22249,7 +22393,8 @@
      * Its own line above the message, so a chunk coming free can still be
      * read while the beam goes straight on into the next one. */
     var cp = G.cutProgress;
-    if (cp && flying() && G.t - cp.t < 0.4 && G.t >= cp.t) {
+    if (cp && flying() && (cp.at !== undefined ? performance.now() - cp.at < 400 && performance.now() >= cp.at
+                                               : G.t - cp.t < 0.4 && G.t >= cp.t)) {
       ctx.save();
       ctx.font = 'bold 12px ui-monospace, monospace';
       var cLabel = 'CUTTING ' + (cp.rock.kind || 'rock').toUpperCase() + ' ROCK' +
@@ -25608,11 +25753,13 @@
 
     /* ?start=showcase (start.js SHOWCASE): its own seed, and no save read
      * or written — see there. */
-    var showcase = /[?&]start=showcase\b/.test(location.search || '') && global.Start && global.Start.SHOWCASE;
+    var asked = (/[?&]start=(showcase|mining)(?:&|$)/.exec(location.search || '') || [])[1];
+    var showcase = global.Start && (asked === 'showcase' ? global.Start.SHOWCASE
+                                  : asked === 'mining' ? global.Start.MINING_START : null);
     var seed = showcase ? showcase.seed
              : decodeURIComponent((location.hash || '').replace(/^#/, '')) || 'kawartha';
     newGame(seed);
-    if (showcase) showcaseStart();
+    if (showcase) { if (asked === 'mining') miningStart(); else showcaseStart(); }
 
     /* If this seed has a career saved, pick it up where it left off. The
      * universe regenerated identically from the seed a moment ago; the save

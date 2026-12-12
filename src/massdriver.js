@@ -180,7 +180,12 @@
           var cm = closest(sl.pos, sl.vel, me.pos, me.vel, dt);
           var rMe = Math.max(SLUG_HIT_MIN, ((Cb.hullLen && Cb.hullLen(me)) || 0.03) * 0.6);
           if (cm.d < rMe) {
-            if (Cb.damagePlayer) Cb.damagePlayer(G, sl.dmg, hooks, sl.gun, sl.from);
+            /* WHERE IT CAME FROM, AS THE TARGET SAW IT (2026-12-12): back
+             * along the slug's velocity RELATIVE to what it hit. `sl.from`
+             * is where it was fired in absolute space, and the whole fight
+             * has moved on since - the flare and the scar landed 65-89
+             * degrees round the hull from the side that was shot. */
+            if (Cb.damagePlayer) Cb.damagePlayer(G, sl.dmg, hooks, sl.gun, V.sub(me.pos, V.sub(sl.vel, me.vel)));
             if (hooks && hooks.sound) hooks.sound('hit');
             continue;
           }
@@ -205,7 +210,8 @@
       if (best) {
         var spec = best.spec || (Cb.liftTrader ? Cb.liftTrader(sys, best, t) : null);
         var at = V.addScaled(sl.pos, sl.vel, bestS);
-        if (spec && Cb.damageNpc) Cb.damageNpc(sys, G, spec, sl.dmg, t, hooks, sl.gun, sl.from);
+        if (spec && Cb.damageNpc) Cb.damageNpc(sys, G, spec, sl.dmg, t, hooks, sl.gun,
+                                               V.sub(at, V.sub(sl.vel, best.vel || sl.vel)));
         (G.explosions = G.explosions || []).push({
           pos: at, size: 0.05, life: 380, at: (typeof performance !== 'undefined' ? performance.now() : 0),
           vel: V.clone(best.vel || sl.vel), t: t, spark: true

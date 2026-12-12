@@ -40,7 +40,60 @@ before they update.
 
 ## Unreleased
 
-Nothing yet.
+### Added (2026-12-12)
+
+- **The mining start.** `?start=mining` opens in a Sump with the most kit
+  she carries (mining laser, shield, scoop, shielded deep array, atom
+  interferometer, magnetometer, two drones) 600 m off a metal Trojan in
+  Unameen whose first three pieces are ore, the nearest mining head locked.
+  Never saved, like the showcase.
+- **Lift buttons are arrows**, green for up and red for down, in the car
+  and on the prompt, for the deck lift and the boarding lift.
+
+### Fixed (2026-12-12, the bug hunt)
+
+Astra, cutting a rock from outside: the beams fanned away astern to sparks
+in empty space. That was one bug of a kind, and four sweeps went looking
+for the kind: positions left standing in absolute space, things placed on a
+hull by a number that is not that hull's, state on two clocks, and
+quantities in the wrong frame. Each of these was measured before and after.
+
+- **A beam's far end stays on what it hit.** A rock does 14 km/s; a beam
+  0.4 s old ended 5.8 km behind the face it was cutting. Rocks, stations
+  and platforms.
+- **A beam starts at its gun from outside.** It was drawn from the
+  cockpit's frame: 5-16 m off on small hulls, 61 m on a Crawler.
+- **A tow no longer drags you through the planet** (724 km under Aelost
+  III thirty seconds in), and the tape reads the speed you have.
+- **The rescue tender closes** instead of opening the range first.
+- **Help comes to where you are.** A mayday's scene and a platform's alarm
+  follow the caller and the platform; they were points that drifted off
+  at the planet's speed, so the responder flew past or never arrived and
+  the alarm stayed raised for good.
+- **Platform guns fire from the platform**, not from up to 21 km behind it.
+- **Mass-driver hits scar the side that was shot**, not 65-89 degrees round.
+- **Missile flames trail the way the missile flies.**
+- **A new career is new.** Starting one on a seed that had a career kept
+  the old one's survey sheets, claims, mined-out deposits, debts and more
+  (47 fields), and the next dock saved them into the new career.
+- **Guns work after loading an earlier save.** A cooldown from the later
+  clock held them dead, with no message, until the clock caught up.
+- **P pauses the cruise drive**, the autopilot and your own turning; a
+  trigger held in pause no longer fires; the cutting bar clears.
+- **Pause stays in the seat.** It used to follow you onto a station whose
+  clock had stopped, with no key to start it.
+- **Your shield's recharge delay counts game time**, as everyone else's
+  does; pausing no longer skips it.
+- **The drive is silent under the menu and the title card.**
+- **A patrol keeps its own model up close.** Police, navy, tugs, tenders
+  and capitals turned into a Mule inside 400 m.
+- **Cargo, missiles and torpedoes leave from outside a big hull**, and
+  her scoop reaches her own bow.
+
+### Saves
+
+Save version unchanged (6). A tow in progress in an older save finishes as
+it would have.
 
 ---
 

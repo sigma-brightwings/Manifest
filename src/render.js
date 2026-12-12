@@ -20081,6 +20081,12 @@
       var live = d.plan.live || {};
       var carY = live.carY !== undefined ? live.carY : d.plan.deckY.bridge;
       parts.push({ mesh: d.meshes.car.body, off: [0, carY, 0] });
+      /* Its buttons: green arrows up, red arrows down, for the deck the
+       * car is at (shipdeck.js carMesh). */
+      if (d.meshes.car.btns && SD.liftBtnSet) {
+        var bset = d.meshes.car.btns[SD.liftBtnSet(d.plan, carY)];
+        if (bset) parts.push({ mesh: bset, off: [0, carY, 0] });
+      }
       if (live.moving) parts.push({ mesh: d.meshes.car.doors, off: [0, carY, 0] });
       var tz = live.tramZ !== undefined ? live.tramZ : (d.plan.tram ? d.plan.tram.a : 0);
       /* The naval decks' tram runs down her trunk, off the centreline, on
