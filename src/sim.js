@@ -67,7 +67,71 @@
    * Worth noticing that this gives a pad a real velocity. A world turning
    * once a day carries its ports round at a few hundred metres a second,
    * so landing means matching that, and taking off hands it back to you. */
+  /* ---- A ROCK AS A BODY (2026-12-12) --------------------------------------
+   * Belt and Trojan rocks are hashed members of a field (rings.js
+   * fieldMember): a rail, a size, a shape and a spin, and until now nothing
+   * a ship could stand on. Astra: "make drones work on asteroids as well as
+   * planets", with a grav-drive to set down on them. Rather than write the
+   * landing, the landed pose, the save and the drone's ground point a second
+   * time for rocks - and have the two drift apart, which is what
+   * landingDamage was unified to stop - a rock that something stands on gets
+   * a STAND-IN BODY, and the code that already lands on worlds runs on it.
+   *
+   * IT IS IN sys.byId AND NEVER IN sys.bodies. byId is only ever looked up
+   * by id; bodies is walked by gravity, the impact loop, the charts, the
+   * traffic and the generator's own tests. A rock in that list would pull
+   * on things, be crashed into, and change what a seed "contains". So a
+   * stand-in is made on demand, cached on the system, and found by id.
+   *
+   * ITS FRAME IS THE ONE THE RENDERER DRAWS. A world's rotation is a period,
+   * a tilt and a phase; a rock's is Rings.rockBasis, an arbitrary axis and
+   * a rate hashed from its spin. A spot kept as lat/lon in THAT basis
+   * (x right, y up, z the spin axis) stays on the same face of the drawn
+   * rock, which a spot in any other frame would slide across. */
+  function rockMember(body, sys, t) {
+    var R = global.Rings, rr = body.rockRef;
+    return R.fieldMember(rr.field, rr.i, sys, t);
+  }
+  function rockRate(spin) { return 0.0007 + 0.0098 * ((spin * 7.13) % 1); }   // rad/s: rings.js rockBasis's own
+  function rockBody(sys, rockId) {
+    if (!sys || typeof rockId !== 'string') return null;
+    var have = sys.byId && sys.byId[rockId];
+    if (have) return have.kind === 'rock' ? have : null;
+    var R = global.Rings, cut = rockId.lastIndexOf(':');
+    if (!R || !R.fieldMember || cut < 1) return null;
+    var fid = rockId.slice(0, cut), i = +rockId.slice(cut + 1), field = null, belt = null;
+    if (!(i >= 0) || i !== Math.floor(i)) return null;
+    (sys.belts || []).forEach(function (b) {
+      (b.fields || []).forEach(function (f) { if (f.id === fid) { field = f; belt = b; } });
+    });
+    if (!field || i >= field.count) return null;
+    var m = R.fieldMember(field, i, sys, 0);
+    var kind = R.memberKind ? R.memberKind(field, m) : 'stone';
+    /* Mining's own figure where it is loaded, so the two cannot disagree
+     * about what a rock weighs; a plain stony sphere where it is not. */
+    var tonnes = global.Mining && global.Mining.rockMass0
+      ? global.Mining.rockMass0({ size: m.size, kind: kind })
+      : 2.5 * (4 / 3) * Math.PI * Math.pow(m.size * 1000, 3) * 0.5;
+    var body = {
+      id: rockId, kind: 'rock', name: (field.name || 'Field') + ' rock ' + i,
+      radius: m.size, mass: tonnes * 1000, atmosphere: null,
+      rockRef: { beltId: belt.id, fieldId: fid, field: field, i: i, spin: m.spin, shape: m.shape, kind: kind }
+    };
+    sys.byId[rockId] = body;
+    return body;
+  }
+  function isRock(body) { return !!(body && body.kind === 'rock'); }
+  /* lat/lon in the rock's own basis -> a world offset and its velocity. */
+  function rockOffset(body, at, t) {
+    var bs = global.Rings.rockBasis({ spin: body.rockRef.spin }, t);
+    var cl = Math.cos(at.lat), r = body.radius + (at.elevation || 0);
+    var ex = cl * Math.cos(at.lon), ey = cl * Math.sin(at.lon), ez = Math.sin(at.lat);
+    var pos = V.scale(V.add(V.add(V.scale(bs.right, ex), V.scale(bs.up, ey)), V.scale(bs.fwd, ez)), r);
+    return { pos: pos, vel: V.cross(V.scale(bs.fwd, rockRate(body.rockRef.spin)), pos) };
+  }
+
   function surfaceOffset(host, port, t) {
+    if (host.rockRef) return rockOffset(host, port, t);
     var rot = host.rotation || { period: 86400, tilt: 0, phase: 0 };
     var w = K.TAU / rot.period;                  // rad/s, signed
     var lon = port.lon + rot.phase + w * t;
@@ -106,7 +170,7 @@
     if (hit) return { pos: hit, vel: cache.vel[body.id] };
 
     var pos, vel;
-    if (body.fieldRef) {
+    if (body.fieldRef || body.rockRef) {
       var fst = bodyStateAt(body, sys, t);
       pos = fst.pos; vel = fst.vel;
     } else if (body.surface) {
@@ -1559,6 +1623,10 @@
    * ground speed on the HUD, the drag, the heat and the landing check all
    * have to agree about how fast the ground under them is going. */
   function spinOmega(body) {
+    /* A rock turns about rockBasis's axis, which is fixed in space. */
+    if (body.rockRef) {
+      return V.scale(global.Rings.rockBasis({ spin: body.rockRef.spin }, 0).fwd, rockRate(body.rockRef.spin));
+    }
     var rot = body.rotation || { period: 86400, tilt: 0, phase: 0 };
     var w = K.TAU / rot.period, ct = Math.cos(rot.tilt || 0), s = Math.sin(rot.tilt || 0);
     var om = { x: 0, y: -s * w, z: ct * w };
@@ -2125,6 +2193,11 @@
    * A station is three links from the root, so this is a handful of Kepler
    * solves and it is called once per leg, not once per frame. */
   function bodyStateAt(body, sys, t) {
+    /* A rock something stands on (rockBody, above): it is where its rail is. */
+    if (body.rockRef) {
+      var rm = rockMember(body, sys, t);
+      return { pos: rm.pos, vel: rm.vel };
+    }
     /* A worker's site in a belt's field (generate.js buildWorkers): it is
      * where the field is. */
     if (body.fieldRef && global.Rings && global.Rings.fieldCenter) {
@@ -5559,6 +5632,12 @@
   function landSpot(body, sys, t, pos) {
     var hs = bodyState(body, sys, t);
     var rel = V.sub(pos, hs.pos), r = V.len(rel);
+    /* On a rock the spot is kept in the basis the rock is drawn in. */
+    if (body.rockRef) {
+      var rb = global.Rings.rockBasis({ spin: body.rockRef.spin }, t), rn = Math.max(r, 1e-9);
+      return { body: body.id, lat: Math.asin(Math.max(-1, Math.min(1, V.dot(rel, rb.fwd) / rn))),
+               lon: Math.atan2(V.dot(rel, rb.up), V.dot(rel, rb.right)), elevation: 0.004 };
+    }
     var rot = body.rotation || { period: 86400, tilt: 0, phase: 0 };
     /* Undo `az` first (2026-10-25): surfaceOffset turns a locked world's
      * whole tipped frame about z by it, and this was the one reader that
@@ -5583,6 +5662,11 @@
    * the same spin, tilt and az, in the same order, as surfaceOffset puts a
    * point on the ground. `toBody` true goes world -> body. */
   function bodyFixedDir(body, t, v, toBody) {
+    if (body.rockRef) {
+      var rb = global.Rings.rockBasis({ spin: body.rockRef.spin }, t);
+      if (toBody) return { x: V.dot(v, rb.right), y: V.dot(v, rb.up), z: V.dot(v, rb.fwd) };
+      return V.add(V.add(V.scale(rb.right, v.x), V.scale(rb.up, v.y)), V.scale(rb.fwd, v.z));
+    }
     var rot = body.rotation || { period: 86400, tilt: 0, phase: 0 };
     var th = (rot.phase || 0) + (K.TAU / rot.period) * t;
     var ct = Math.cos(rot.tilt || 0), st = Math.sin(rot.tilt || 0);
@@ -9295,6 +9379,7 @@
     scanForImpact: scanForImpact,
     dockingStatus: dockingStatus,
     dockShip: dockShip,
+    rockBody: rockBody, isRock: isRock,
     landSpot: landSpot, bodyFixedDir: bodyFixedDir, updateLandedShip: updateLandedShip, liftOff: liftOff, surfaceG: surfaceG,
     updateDockedShip: updateDockedShip,
     controlState: controlState, controlInRange: controlInRange,
