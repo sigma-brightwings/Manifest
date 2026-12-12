@@ -40,6 +40,69 @@ before they update.
 
 ## Unreleased
 
+Nothing yet.
+
+---
+
+## 1.7.0 "Great Stellated Dodecahedron" (2026-12-12)
+
+The great stellated dodecahedron is the dodecahedron's last stellation:
+its faces extended until there is nowhere further for them to meet. The
+same solid, carried as far as it goes. That is this release, the survey
+ladder taken further than it first looked like it could go. It is the release built from the first
+real flight in the Syndicate Crawler: a survey run over Zuexis I, the
+ore-richest world of `kawartha`, found everything below in one sitting.
+It also gathers the three lines of work joined on 9 December (life
+support, the missiles, the weather layer and the rest, entered below).
+
+### Added (2026-12-12, from the Crawler's first flight)
+
+- **The survey switch.** Survey instruments (the scanners, gravimeter,
+  magnetometer and sounder) are now switched on, by **Shift+M** or the
+  button on the scanner. They spin up for four seconds and draw reactor
+  power only while on, and while they run, warp is held to 500×, so a
+  Guild payout can no longer be farmed in seconds of warp. The HUD says
+  why the warp stopped.
+- **SURVEY on F5.** The ship screen's SURVEY tab opens the full planetary
+  scanner (the same one as Shift+F3), with the switch on it.
+- **Clouds on the weather layer**, cyclones drawn as spiral arms round a
+  clear eye, so a world's calm can be judged from orbit.
+- **Gravity contacts** in the interior cutaway have their own colours
+  (dense mass green, low gravity pink) and depth labels.
+- **The deck lift runs in a shaft**, with walls, rails and the decks
+  passing the car's vision panel, not open space.
+- **Tram platforms and escape trunks are marked**: signs, sliding gates
+  that open as you come and stay shut while the tram is away, and lamps
+  that flash amber while it moves and burn red when it is out.
+- **`--seed=<seed>`** starts the desktop build on another seed.
+
+### Fixed (2026-12-12)
+
+- **Lift ramps at a berth.** A big hull's lift was sent all the way down
+  when she docked and nothing aboard could call it back, so there was no
+  way into the hangar. It now waits raised at the door, the landing's
+  control sends it down or calls it up, and standing on it in the hangar
+  carries you aboard. All eight lift hulls.
+- **The invisible wall in reactor control.** The console stood in the
+  reactor door; it now sits on the glass.
+- **One staircase to the engineering flat**, where there were two crowding
+  the glass and the door, and it blocks nothing.
+- **Escape trunks are drawn**: a shaft with rungs and a hatch at each end,
+  where there had been one loose hatch and a drop through the floor.
+- **The player's engine plumes** came from a generic courier's nozzles;
+  they come from her own hull's now (six on the Crawler).
+- **The predicted path** wound round a low orbit three to nine times;
+  it draws one lap solid, one dashed, and stops, while still looking the
+  full six hours ahead for an impact.
+- **The scanner's globe zooms.** The zoom button changed its number and
+  nothing else on the globe; it now enlarges the world, and the gravity
+  and interior slices zoom too.
+
+### Saves (1.7.0)
+
+The save version stays 6: **saves survive.** A save from before this
+release loads with the survey switch off; switch it on to keep mapping.
+
 ### Changed (2026-12-09, three lines of work joined into one)
 
 The work had come apart into three places, each with something the others
