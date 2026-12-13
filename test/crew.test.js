@@ -190,7 +190,7 @@ console.log('--- how many hands each hull takes (2026-10-20) ---');
   check('a medium hull wants an engineer', Crew.crewNeeded('mule').engineer === 1);
   check('a carrier wants more hands than a capital ship',
         Crew.crewNeeded('carrier').total > Crew.crewNeeded('capital').total);
-  var ship = { hullId: 'kestrel', fit: {} };
+  var ship = { hullId: 'peregrine', fit: {} };
   check('an empty hardpoint needs nobody', Crew.crewNeeded(ship).gunner === 0);
   ship.fit = { utility0: 'turret' };
   check('a turret needs a gunner', Crew.crewNeeded(ship).gunner === 1);
@@ -201,7 +201,7 @@ console.log('--- the books and who is inside (2026-11-18) ---');
   var a = Crew.make('Ada Vance', 'engineer', 4, 'e1');
   var b = Crew.make('Bo Ruiz', 'engineer', 2, 'e2');
   var g = Crew.make('Cy Tan', 'gunner', 5, 'g1');
-  var s = { hullId: 'kestrel', fit: {}, crew: [a, b, g] };
+  var s = { hullId: 'peregrine', fit: {}, crew: [a, b, g] };
   a.out = 'adrift'; g.out = 'hull';
   check('the books keep everyone signed on', Crew.aboard(s).length === 3);
   check('present is who is inside her', Crew.present(s).length === 1 && Crew.present(s)[0] === b);

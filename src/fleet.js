@@ -165,7 +165,7 @@
    *
    * So: WEEKLY, and priced off the one number in the game that already
    * scales with the size of a hull and means something to a player who has
-   * ever bought fuel — what it costs to fill her. A Kestrel's forty-five
+   * ever bought fuel — what it costs to fill her. A Peregrine's forty-five
    * tonnes is a bigger berth than a Dart's twenty-seven, and the fee says
    * so without anybody writing a table of berth sizes.
    *

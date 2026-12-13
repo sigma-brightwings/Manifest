@@ -38,6 +38,27 @@ before they update.
 
 ---
 
+## Unreleased
+
+### Changed (2026-12-12)
+
+- **The Kestrel Multirole is now the Peregrine Multirole.** Elite Dangerous
+  added a ship called the Kestrel Mk II this year; Manifest's L hull should
+  not look like it borrowed the name. Same ship, same price, same layout.
+- **The Kestrel radar seeker is now the Goshawk radar seeker**, and its
+  icon model moved with it (`ref/icons/con_goshawk.glb.gz`, and the
+  `con_goshawk` entry in `src/itemmodels.js`). Same round, same guidance.
+- Places named Kestrel (Kestrel Groundport, Kestrel Pads and the like) keep
+  their names: they come out of the seed, and renaming them would move
+  stations in every galaxy you have flown.
+
+### Saves (2026-12-12)
+
+- **Existing careers load.** A save holding a Kestrel hull comes back with a
+  Peregrine, and Kestrel rounds in the racks come back as Goshawks
+  (`Save.migrateRenames`, checked in `test/renames.test.js`). A ship you
+  *named* Kestrel keeps her name.
+
 ## 1.7.2 "Great Stellated Dodecahedron" (2026-12-12)
 
 Same name again, a second point release the same day: a hunt for one

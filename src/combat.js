@@ -863,10 +863,10 @@
                 pitch: 'Point it. That is the whole manual.' },
     /* Semi-active radar: a better seeker than the Hawk's and blind to decoys,
      * for as long as you keep it lit. */
-    kestrel: { id: 'kestrel', name: 'Kestrel radar seeker', price: 780, rack: 6, guide: 'sarh',
+    goshawk: { id: 'goshawk', name: 'Goshawk radar seeker', price: 780, rack: 6, guide: 'sarh',
                dmg: 50, accel: 0.10, life: 75, fuse: 0.09, speed0: 0.15, track: 0.09, minDev: 0.40,
                pitch: 'Keep them on your nose, or lose them.' },
-    /* Active radar: the Kestrel's eyes in its own head. */
+    /* Active radar: the Goshawk's eyes in its own head. */
     osprey: { id: 'osprey', name: 'Osprey active seeker', price: 1650, rack: 4, guide: 'arh',
               dmg: 60, accel: 0.12, life: 80, fuse: 0.09, speed0: 0.16, track: 0.08, minDev: 0.65,
               pitch: 'It brought its own radar. You can leave.' },
@@ -911,7 +911,7 @@
   }
 
   /* Is this certified seeker on the shelf here? Development gates the better
-   * seekers as it gates equipment (the Kestrel 0.40, the Osprey 0.65), and a
+   * seekers as it gates equipment (the Goshawk 0.40, the Osprey 0.65), and a
    * fleet carrier waives it as it does for equipment. Grey ordnance and
    * torpedoes keep their own rules (stockAt, torpedoSoldAt). */
   function missileSoldAt(G, port, m) {
@@ -1185,7 +1185,7 @@
    * matters is not how far you can go but whether you can go at all: a
    * star whose nearest neighbour is further than your range is a star you
    * cannot reach by any route. Measured on the old galaxy, a laden Mule
-   * could not reach TEN of them and a laden Kestrel could not reach one.
+   * could not reach TEN of them and a laden Peregrine could not reach one.
    * That was never the galaxy's fault; it was the tank's, and it had been
    * true the whole time.
    *
@@ -1292,7 +1292,7 @@
                'does not forgive a hard landing. Ideal for people who ' +
                'need to be somewhere before somebody else is: couriers ' +
                'on a deadline, and anybody whose plan depends on leaving.' },
-    kestrel: { id: 'kestrel', size: 'L', name: 'Kestrel Multirole', price: 188000, /* 120,000 before 2026-11-04 */ mesh: 'merc',
+    peregrine: { id: 'peregrine', size: 'L', name: 'Peregrine Multirole', price: 188000, /* 120,000 before 2026-11-04 */ mesh: 'merc',
              dryMass: 60, thrustKN: 4050, thrusterCap: 19, fuelCap: 45,
              cargoCap: 96, hullMax: 130,
              slots: { hardpoint: 3, utility: 4, internal: 4 },
@@ -1701,7 +1701,7 @@
    * fewest guns for its size, which is the right shape for the ship this
    * file already calls "worth robbing".
    *
-   * What the budget buys, in one worked example: a Kestrel puts out 14 MW.
+   * What the budget buys, in one worked example: a Peregrine puts out 14 MW.
    * A Class 3 beam draws 13. Fit one and there is a single megawatt left,
    * which will not run a shield generator. That glass cannon is not a rule
    * anybody wrote down — it falls out of the arithmetic, which is the whole
@@ -2621,7 +2621,7 @@
    *
    * HULL_STANDARD is what EVERY HULL COMES WITH. It is Astra's rule and it
    * is not the same as "what a new career starts with": a scoop is fitted
-   * to every hull that leaves a yard, so buying a Kestrel gets you one the
+   * to every hull that leaves a yard, so buying a Peregrine gets you one the
    * same way buying a car gets you a spare wheel.
    *
    * Saleable all the same, and the two facts are not in tension — selling
@@ -2660,7 +2660,7 @@
   var HULL_STOCK = {
     talon:     ['phpulse'],
     dart:      ['phint', 'phint'],
-    kestrel:   ['phint', 'phint', 'shield'],
+    peregrine:   ['phint', 'phint', 'shield'],
     mule:      ['phpulse', 'shield', 'tradescan'],
     wren:      ['heatshield'],
     bollard:   ['phpulse', 'shield', 'hullscan'],
@@ -2882,7 +2882,7 @@
     list = list.slice().sort(function (a, b) {
       return (b.item.power || 0) - (a.item.power || 0);
     });
-    /* Where each fitting ENDED UP, old slot key to new. A Kestrel's
+    /* Where each fitting ENDED UP, old slot key to new. A Peregrine's
      * hardpoint2 is a Talon's hardpoint1, so anything keyed by slot — fire
      * groups, so far — has to be carried across rather than left pointing
      * at a slot that has moved or stopped existing. */
@@ -8050,7 +8050,7 @@
      * a beam should appear to come from when you are sitting behind it, and
      * a place no set of hand-tuned constants was going to find by itself.
      *
-     * More hardpoints than modelled guns is not an error: a Kestrel has
+     * More hardpoints than modelled guns is not an error: a Peregrine has
      * three and the courier hull has two barrels. The extra ones wrap round
      * and are nudged outboard, so they still read as separate weapons rather
      * than as two beams drawn exactly on top of each other. */
@@ -9006,7 +9006,7 @@
        * blind for good: the seeker does not find the target again. */
       if (ms.guide === 'sarh' && !ms.atPlayer && !sarhLit(G, ms, tgt)) {
         ms.lost = true;
-        if (hooks && hooks.say) hooks.say('Kestrel lost illumination - keep the lock and your nose on the target', 4);
+        if (hooks && hooks.say) hooks.say('Goshawk lost illumination - keep the lock and your nose on the target', 4);
         keep.push(ms); continue;
       }
       /* Lured: the decoy is the target; when it burns out, the lock is gone. */
@@ -9927,7 +9927,7 @@
   /* WHERE A LARGE HULL CAN CHANGE HANDS. Not "where ships are sold" — every
    * port with a market sells ships, including a surface pad, which is where
    * most pilots buy their first one. What a pad cannot do is hand over a
-   * Kestrel: a large hull is built in orbit, never lands, and has no way to
+   * Peregrine: a large hull is built in orbit, never lands, and has no way to
    * reach a strip on a planet's surface or a bay cut into rock. So the
    * gating is by SIZE at the port, not by the port wholesale. */
   function sellsHulls(port) {

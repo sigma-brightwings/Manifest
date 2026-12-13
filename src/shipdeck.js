@@ -125,7 +125,7 @@
   /* `maxLen` (optional): the longest ramp her own hull leaves room for
    * under her - render.js shipInterior measures where her gear legs stand
    * in the ramp's path, so a lengthened ramp does not run through a leg
-   * (the Kestrel's and the Bollard's did, measured 2026-11-03). */
+   * (the Peregrine's and the Bollard's did, measured 2026-11-03). */
   function rampShape(drop, size, maxLen) {
     drop = drop > 0 ? drop : 2.6;
     var hw = RAMP_HW[size] || 0.75, MAX = maxLen > 0 ? Math.min(RAMP_MAX, maxLen) : RAMP_MAX;
@@ -203,7 +203,7 @@
     talon: { rise: 0.5, fwd: 1.2, run: 0.6, treads: 2 },
     /* tools/fit-raised.js, 2026-11-02. */
     dart: { rise: -0.078, fwd: 3.587, run: 0.5, treads: 1 },
-    kestrel: { rise: 0.611, fwd: 3.421, run: 1, treads: 3 },
+    peregrine: { rise: 0.611, fwd: 3.421, run: 1, treads: 3 },
     wren: { rise: 0.262, fwd: 2.016, run: 0.75, treads: 2 },
     /* Her windscreen stood 0.3 m ahead of her glass: moved aft, no stair. */
     bollard: { rise: 0, fwd: -0.45, run: 0, treads: 0 },
@@ -1719,9 +1719,9 @@
    * room and the auxiliary machinery), under the far tram platform and the
    * engine room on the Crawler. Its ladders come up into the passage (the
    * platform), its trunks into the rooms over them. */
-  /* The L hulls (kestrel, cutter, longhaul, tanker) are laid out
+  /* The L hulls (peregrine, cutter, longhaul, tanker) are laid out
    * (navaldeck.js FLATS) but not aboard: at their length a 3 m flat does
-   * not fit under their deck, and growing them (fit-hulls: Kestrel 34 to
+   * not fit under their deck, and growing them (fit-hulls: Peregrine 34 to
    * 51 m, Longhaul 38 to 59) puts their glass 4-8 m ahead of the seat and
    * turns their ramps into lifts. Astra's call, 2026-11-23. */
   var FLAT_HULLS = { crawler: 1 };
@@ -1821,7 +1821,7 @@
    * same ship. No engine room or medbay of their own: the reactor's control
    * room is where the drive is run from, and the medical cabinet is in the
    * bunks room. */
-  var BLOCK_HULLS = { kestrel: 1, cutter: 1, longhaul: 1, tanker: 1 };
+  var BLOCK_HULLS = { peregrine: 1, cutter: 1, longhaul: 1, tanker: 1 };
   var BLOCK_MILITARY = { cutter: 1 };
   var BLOCK_MIN_W = { engine: 2.4, blockSide: 1.0, blockBay: 1.0 };
   var BLOCK_LANDING = 1.3, BLOCK_SIDE = 1.3, BLOCK_CROSS = 1.3, BLOCK_BAY = 2.6, BLOCK_RW = 3.0, BLOCK_CTL = 2.8, BLOCK_RL = 3.6;

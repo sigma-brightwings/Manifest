@@ -765,8 +765,41 @@
    * only has to walk to the right star, restore the hull, and re-dock if
    * the save was made on a station's clamps (they all are, given when
    * saves happen, but a beforeunload save can be anywhere). */
+  /* RENAMED IDS (2026-12-12). The Kestrel hull became the Peregrine (Elite
+   * Dangerous added a Kestrel Mk II) and the Kestrel radar seeker became the
+   * Goshawk. Both were stored as the bare id 'kestrel', so which one a value
+   * meant is read from where it sits: under a hull-ish key it was the ship,
+   * under a missile-ish key or inside the racks it was the round. A "seen"
+   * flag could have been either, so it marks both. Runs once on the raw save
+   * before restore reads it; a save without a Kestrel passes through untouched. */
+  function migrateRenames(data) {
+    function walk(o, parentKey, inRacks) {
+      if (!o || typeof o !== 'object') return;
+      var keys = Object.keys(o);
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i], v = o[k];
+        var hullish = /hull/i.test(k) || /hull/i.test(parentKey || '');
+        var missileish = inRacks || /missile/i.test(k) || /missile/i.test(parentKey || '');
+        if (v === 'kestrel') {
+          if (missileish) o[k] = 'goshawk';
+          else if (hullish) o[k] = 'peregrine';
+        } else if (v && typeof v === 'object') {
+          walk(v, k, inRacks || k === 'racks');
+        }
+        if (k === 'kestrel') {
+          if (inRacks || /missile/i.test(parentKey || '')) { o.goshawk = o[k]; delete o[k]; }
+          else if (/seen/i.test(parentKey || '')) { o.peregrine = o[k]; o.goshawk = o[k]; delete o[k]; }
+          else if (/hull/i.test(parentKey || '')) { o.peregrine = o[k]; delete o[k]; }
+        }
+      }
+    }
+    walk(data, '', false);
+    return data;
+  }
+
   function restore(G, data, deps) {
     var Sim = global.Sim, V = global.V;
+    migrateRenames(data);
     G.t = data.t;
     /* Before the system is entered, so main.js systemFor puts any station
      * you founded back into it - the save may be docked at one. */
@@ -1137,7 +1170,7 @@
   }
 
   var Save = {
-    snapshot: snapshot, store: store, load: load, clear: clear, restore: restore, blank: blank,
+    snapshot: snapshot, store: store, load: load, clear: clear, restore: restore, blank: blank, migrateRenames: migrateRenames,
     loadPrefs: loadPrefs, savePrefs: savePrefs,
     SLOT_COUNT: SLOT_COUNT, VERSION: VERSION,
     DEPRECATED: DEPRECATED, slots: slots, readSlot: readSlot,

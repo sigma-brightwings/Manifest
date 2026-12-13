@@ -198,7 +198,7 @@
    * p90 111k, measured). The asking price is about a WEEK of that, marked
    * down by how far under it has gone: the worse the books, the cheaper,
    * because nobody else wants it. That puts the median plant at 134k —
-   * more than a Kestrel, so this is a career's second act, not its first.
+   * more than a Peregrine, so this is a career's second act, not its first.
    *
    * What it pays is a slice of the same throughput, weekly, scaled by the
    * plant's health. A plant bought at 0.35 pays a little over half what a

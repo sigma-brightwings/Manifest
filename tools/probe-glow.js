@@ -1,5 +1,5 @@
 /* probe-glow.js — for tools/electron-probe.cjs: the reactor's glass in the
- * real game (2026-11-23). Reactor control on a Kestrel (vertical core) and
+ * real game (2026-11-23). Reactor control on a Peregrine (vertical core) and
  * a Capital (horizontal, rods from the front), at her berth's idle, at
  * full power, and scrammed; and the tank from the reactor room's side.
  *
@@ -57,7 +57,7 @@ async function look(tag, hull) {
   SD.reactorPower = real;
 }
 try {
-  await look('kestrel', 'kestrel');
+  await look('peregrine', 'peregrine');
   await look('capital', 'capital');
   await look('meridian', 'meridian');
 } catch (e) { notes.push('THREW ' + e.message + ' walk=' + !!G.walk); }

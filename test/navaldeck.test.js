@@ -165,7 +165,7 @@ NAVY.forEach(function (h) {
           return p.links.some(function (s) { return s.type === 'scuttle' && s.of === l.id && N.passable(s, 'zebra'); });
         }));
 });
-check('merchant hulls have no Zebra condition: nothing shuts at GQ', MERCHANT.concat(['kestrel', 'longhaul', 'tanker']).every(function (h) {
+check('merchant hulls have no Zebra condition: nothing shuts at GQ', MERCHANT.concat(['peregrine', 'longhaul', 'tanker']).every(function (h) {
   return plans[h].links.every(function (l) { return l.fit !== 'Z'; });
 }));
 check('a merchant\'s watertight doors close on damage', (function () {
@@ -280,7 +280,7 @@ check('every large hull has a reactor room', HULLS.every(function (h) { return p
 check('the Capital has two reactors, as Long Beach did; the Carrier two', plans.capital.reactors.length === 2 && plans.carrier.reactors.length === 2);
 check('military cores lie down, rods from the front: Capital, Carrier, Cutter',
       ['capital', 'carrier', 'cutter'].every(function (h) { return plans[h].reactors.every(function (r) { return r.axis === 'h' && r.rods.face === 'fwd'; }); }));
-check('civilian cores stand, rods from the top', ['meridian', 'leviathan', 'kestrel', 'longhaul', 'tanker', 'crawler'].every(function (h) {
+check('civilian cores stand, rods from the top', ['meridian', 'leviathan', 'peregrine', 'longhaul', 'tanker', 'crawler'].every(function (h) {
   return plans[h].reactors.every(function (r) { return r.axis === 'v' && r.rods.face === 'top'; });
 }));
 check('a Navy or Syndicate Crawler has the military reactor', ['crawler_navy', 'crawler_syndicate'].every(function (lib) {
@@ -305,7 +305,7 @@ HULLS.forEach(function (h) {
 check('the glass is in the wall to reactor control; the reactor is entered only from control or by her trunk', !rbad.length, rbad.join(', '));
 check('a large ship\'s reactor room is bigger than a small one\'s', (function () {
   var area = function (h) { var r = byId(plans[h], plans[h].reactors[0].room); return (r.x1 - r.x0) * (r.z1 - r.z0); };
-  return area('capital') > area('kestrel') * 2 && area('carrier') > area('cutter') * 2;
+  return area('capital') > area('peregrine') * 2 && area('carrier') > area('cutter') * 2;
 })());
 
 console.log('--- fitted to her (stage 2) ---');

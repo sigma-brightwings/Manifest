@@ -12,7 +12,7 @@
 const G = window.Game, Sim = window.Sim, Combat = window.Combat, Crew = window.Crew, Render = window.Render;
 G.title = null;
 /* The first yard with a big two-abreast hull on the floor. */
-const WANT = ['tanker', 'longhaul', 'cutter', 'kestrel'];
+const WANT = ['tanker', 'longhaul', 'cutter', 'peregrine'];
 let yard = null, bought = null, why = [];
 const stars = G.galaxy.stars.slice().sort((a, b) =>
   window.Galaxy.distance3(a, G.here) - window.Galaxy.distance3(b, G.here));

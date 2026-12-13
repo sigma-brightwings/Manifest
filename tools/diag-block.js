@@ -7,7 +7,7 @@ require('../src/crew.js'); require('../src/hulls.js');
 var W = require('../src/walk.js'); require('../src/shipdeck.js'); require('../src/render.js');
 var R = global.Render, W2 = global.Walk;
 var only = process.argv[2];
-['kestrel', 'cutter', 'longhaul', 'tanker'].forEach(function (id) {
+['peregrine', 'cutter', 'longhaul', 'tanker'].forEach(function (id) {
   if (only && only !== id) return;
   ['A', 'B'].forEach(function (v) {
     var ship = { hullId: id, bornId: id + '-1', dryMass: Combat.HULLS[id].dryMass, blockVariant: v };

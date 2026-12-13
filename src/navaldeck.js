@@ -183,7 +183,7 @@
    * shipdeck's (a stub here); the hull fit (tools/fit-hulls.js) grows a hull
    * that cannot take the flat under it. */
   var FLATS = {
-    kestrel:  { hw: 3.0, zf: 0.20, zl: 0.42, len: 34, mainY: -1.25 },
+    peregrine:  { hw: 3.0, zf: 0.20, zl: 0.42, len: 34, mainY: -1.25 },
     cutter:   { hw: 3.5, zf: 0.20, zl: 0.42, len: 36, mainY: -1.25, military: true },
     longhaul: { hw: 3.5, zf: 0.30, zl: 0.36, len: 38, mainY: -1.25 },
     tanker:   { hw: 3.5, zf: 0.10, zl: 0.30, len: 51, mainY: -1.25 },

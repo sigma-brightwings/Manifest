@@ -54,7 +54,7 @@ var planet = sys.bodies.filter(function (b) { return b.kind === 'planet'; })[0];
 function game() {
   var ship = Sim.circularOrbit(planet, sys, T, planet.radius * 3, 0.1, 0);
   ship.credits = 20000; ship.cargo = {};
-  Combat.initShip(ship); ship.hullId = 'kestrel';
+  Combat.initShip(ship); ship.hullId = 'peregrine';
   Sim.refreshShip(ship);
   ship.fwd = V.norm(V.cross(ship.vel, { x: 0, y: 0, z: 1 }));
   ship.right = V.norm(V.cross(ship.fwd, { x: 0, y: 0, z: 1 }));

@@ -333,7 +333,7 @@ console.log('--- every hull can reach every star ---');
    * reach by any route, however patient you are, because every path into it
    * ends with that hop. Nothing checked it, and it had been false the whole
    * time: on the old 150-star cluster a laden Mule was cut off from ten
-   * stars and a laden Kestrel from one. It looked like a galaxy-size
+   * stars and a laden Peregrine from one. It looked like a galaxy-size
    * question and it was a tankage question.
    *
    * Laden, deliberately. A ship with an empty hold can reach anything; the

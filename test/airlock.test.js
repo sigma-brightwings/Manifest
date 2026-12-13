@@ -516,7 +516,7 @@ ids.forEach(function (id) {
   rampTab.push(id + ' ' + rp.mode + (rp.mode === 'lift' ? '' : ' ' + rp.len.toFixed(2) + ' m @ ' + deg.toFixed(1) + '°'));
   if (rp.mode === 'ramp' && deg > 33 + 1e-6) steep.push(id + ' ' + deg.toFixed(1));
 });
-['talon', 'kestrel', 'cutter', 'enforcer'].forEach(function (id) {
+['talon', 'peregrine', 'cutter', 'enforcer'].forEach(function (id) {
   var rp = R.shipInterior(ship(id)).plan.ramp;
   if (rp.mode !== 'ramp' || rp.angle * 180 / Math.PI > 26 || rp.len < 6.5) gentleErr.push(id + ' ' + rp.mode + ' ' + rp.len.toFixed(2));
 });

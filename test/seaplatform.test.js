@@ -440,7 +440,7 @@ console.log('--- the walk ---');
   var hg = { box: [-6, -14, 6, 12], hull: [-6, -12, 6, 12], height: 7, foot: { x: 0, z: -13 }, gy: 0 };
   var plan = Walk.layout('sea-test', { seed: 'kawartha', sea: spec, livery: 'civ',
     ships: [{ id: 'me', size: 'M', name: 'Test', current: true, hangar: hg }],
-    others: [{ name: 'Overwater Barge', size: 'L', pad: 0 }, { name: 'Kestrel Barge', size: 'M', pad: 5 }] });
+    others: [{ name: 'Overwater Barge', size: 'L', pad: 0 }, { name: 'Peregrine Barge', size: 'M', pad: 5 }] });
   var tube = plan.rooms.filter(function (r) { return r.id === 'tube'; })[0];
   var dome = plan.rooms.filter(function (r) { return r.id === 'berth0'; })[0];
   var barIt = plan.items.filter(function (it) { return it.kind === 'bar'; })[0];
@@ -494,7 +494,7 @@ console.log('--- the walk ---');
   /* Same plan every time. */
   var again = Walk.layout('sea-test', { seed: 'kawartha', sea: spec, livery: 'civ',
     ships: [{ id: 'me', size: 'M', name: 'Test', current: true, hangar: hg }],
-    others: [{ name: 'Overwater Barge', size: 'L', pad: 0 }, { name: 'Kestrel Barge', size: 'M', pad: 5 }] });
+    others: [{ name: 'Overwater Barge', size: 'L', pad: 0 }, { name: 'Peregrine Barge', size: 'M', pad: 5 }] });
   check('the same platform walks the same', JSON.stringify(again.rooms) === JSON.stringify(plan.rooms));
 
   /* THE TUBE'S WINDOWS SEE THE WORLD (2026-11-02, second round). Astra:

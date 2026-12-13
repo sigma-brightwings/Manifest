@@ -165,7 +165,7 @@ console.log('--- the reference remembers what you have held ---');
 (function () {
   var G = {
     ship: { hullId: 'talon', fittings: ['miningbeam1'], cargo: { ore: 5 } },
-    fleet: [{ hullId: 'kestrel', fittings: ['shieldsurvey'] }]
+    fleet: [{ hullId: 'peregrine', fittings: ['shieldsurvey'] }]
   };
   check('nothing is remembered before the sweep', !G.seenItems);
 
@@ -175,7 +175,7 @@ console.log('--- the reference remembers what you have held ---');
   check('what is in the hold is remembered', G.seenItems.ore === 1);
   check('the hull she is flying is remembered', G.seenItems.talon === 1);
   check('and a hull parked in the fleet, with its fit',
-        G.seenItems.kestrel === 1 && G.seenItems.shieldsurvey === 1,
+        G.seenItems.peregrine === 1 && G.seenItems.shieldsurvey === 1,
         'a thing you own is a thing you have seen');
 
   /* The whole point: sell it and it stays in the reference. */

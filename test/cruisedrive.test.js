@@ -46,7 +46,7 @@ check('and the last drive cannot be sold off the ship', Combat.unfitItem(t, Comb
       Combat.cruiseDrives(t).length === 1);
 check('small hulls have one drive slot, big ones two',
       Combat.driveSlotCount(H.talon) === 1 && Combat.driveSlotCount(H.mule) === 1 &&
-      Combat.driveSlotCount(H.kestrel) === 2 && Combat.driveSlotCount(H.leviathan) === 2);
+      Combat.driveSlotCount(H.peregrine) === 2 && Combat.driveSlotCount(H.leviathan) === 2);
 
 console.log('--- speed ---');
 var base = Combat.cruiseTopC(t);
@@ -76,7 +76,7 @@ check('with no slugs it is an ordinary drive of its class', near(Combat.cruiseTo
 check('and only then does it burn milfuel', Combat.cruiseOnMilfuel(m2.s) && !Combat.cruiseOnMilfuel(m2dry.s));
 
 console.log('--- a second drive ---');
-var k = ship('kestrel');
+var k = ship('peregrine');
 var G = { ship: k, standing: {}, sys: null };
 var one = Combat.cruiseTopC(k);
 var r2 = Combat.buyEquipment(G, 'cruise1');

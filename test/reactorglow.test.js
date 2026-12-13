@@ -52,7 +52,7 @@ function shipOf(id, v, extra) {
 
 console.log('--- the glass: nothing but glass between control and the core ---');
 var CASES = [['capital'], ['carrier'], ['meridian'], ['leviathan'], ['crawler'],
-             ['kestrel', 'A'], ['cutter', 'A'], ['longhaul', 'A'], ['tanker', 'A'], ['tanker', 'B']];
+             ['peregrine', 'A'], ['cutter', 'A'], ['longhaul', 'A'], ['tanker', 'A'], ['tanker', 'B']];
 var blocked = [], seen = 0, glowOk = [], finite = [], minClear = 1;
 CASES.forEach(function (cs) {
   var d = R.shipInterior(shipOf(cs[0], cs[1])), p = d.plan;

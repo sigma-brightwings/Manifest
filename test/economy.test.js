@@ -1224,7 +1224,7 @@ console.log('--- the chain pays, at every step ---');
   /* WHAT KEEPS AN EXPENSIVE SLUG FROM BEING A CHEAT CODE is the shelf, not
    * the price. With the generic shelf floor in place the biggest licensed
    * plant in a sweep sat on 161 t — one 340,000 credit run, against a
-   * Kestrel at 120,000. The ceiling is the fix, and this is the guard on
+   * Peregrine at 120,000. The ceiling is the fix, and this is the guard on
    * it: buy out every slug a port has, sell them at the best price in the
    * system, and the trip must not be worth a hull. */
   console.log('  the shelf holds ' + med(shelves).toFixed(0) + ' t (max ' +
@@ -1244,9 +1244,9 @@ console.log('--- the chain pays, at every step ---');
    *
    * The guard is still the guard. It is written against the hull
    * catalogue rather than a round number, so a best-case run buys the
-   * Kestrel's worth of trading and not the ship — and if hull prices ever
+   * Peregrine's worth of trading and not the ship — and if hull prices ever
    * move, this moves with them instead of going quietly stale. */
-  var topHull = Combat.HULLS.kestrel.price;
+  var topHull = Combat.HULLS.peregrine.price;
   check('and the best single run is a payday, not a hull',
         max(runs) > 20000 && max(runs) < topHull * 1.05,
         max(runs).toFixed(0) + ' cr against a ' + topHull + ' cr hull');

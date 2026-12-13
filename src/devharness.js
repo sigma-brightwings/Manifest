@@ -204,7 +204,7 @@
    * own seed's. Rebuilt and stood up again where you were standing. */
   function setBlock(v) {
     var s = ship(), SD = global.ShipDeck, g = G();
-    if (!s || !SD || !SD.BLOCK_HULLS || !SD.BLOCK_HULLS[s.hullId]) { log('only the Kestrel, Cutter, Longhaul and Tanker have it'); return; }
+    if (!s || !SD || !SD.BLOCK_HULLS || !SD.BLOCK_HULLS[s.hullId]) { log('only the Peregrine, Cutter, Longhaul and Tanker have it'); return; }
     var was = !!g.walk;
     if (v) s.blockVariant = v; else delete s.blockVariant;
     g.walk = null;

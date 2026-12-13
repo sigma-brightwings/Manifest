@@ -258,7 +258,7 @@
       base: Math.round(FISSILE_BASE * FISSILE_PER_MILFUEL * ENRICH_MARGIN),
       /* shelfMax 24 -> 18 (2026-10-19): twilight worlds settled more of the
        * galaxy, plants made more, and the best single run reached 127,711 cr,
-       * past a Kestrel. 18 puts the median run back where it was before them
+       * past a Peregrine. 18 puts the median run back where it was before them
        * (80,564 cr against 78,780) and the best at 95,783. */
       cat: 'special', milfuel: true, severity: 3, shelfDays: 8, shelfMax: 18,
       blurb: "Military drive fuel in slugs: what a milfuel cruise drive burns to halve a corridor. Dear, watched, and waste left over from every one you use." },
@@ -618,7 +618,7 @@
    * shelf of "a hundred tonnes plus" was the generic floor quietly handing
    * out a warehouse of the most valuable cargo in the game. Measured with
    * the floor in place: 86 t on the shelf and 327,000 credits of profit in
-   * one run, against a Kestrel at 120,000 — one trip buying the second-best
+   * one run, against a Peregrine at 120,000 — one trip buying the second-best
    * hull in the game.
    *
    * `shelfDays` says how many days of its own output a port keeps where a
@@ -633,7 +633,7 @@
       var days = Math.max(2, Math.round(throughput * com.shelfDays));
       /* AND A CEILING ON TOP OF THE RATE, because the rate alone still let
        * the biggest licensed plant in a forty-system sweep sit on 161 t —
-       * one 340,000 credit run, which is three Kestrels. What a plant will
+       * one 340,000 credit run, which is three Peregrines. What a plant will
        * hand a civilian is not a function of how much it makes; past a
        * point the answer is simply "the rest is spoken for". */
       return com.shelfMax ? Math.min(days, com.shelfMax) : days;

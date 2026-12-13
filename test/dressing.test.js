@@ -24,7 +24,7 @@ function ok(c, msg, extra) {
 const SHIPS = [
   [{ id: 'a', size: 'S', name: 'Talon', mine: true, current: true }],
   [{ id: 'a', size: 'L', name: 'Mule', mine: true, current: true }, { id: 'b', size: 'S', name: 'Talon', mine: true }],
-  [{ id: 'a', size: 'M', name: 'Kestrel', mine: true, current: true }]
+  [{ id: 'a', size: 'M', name: 'Peregrine', mine: true, current: true }]
 ];
 const OTHERS = [[], [{ name: 'Hesper', size: 'M' }, { name: 'Gannet', size: 'S' }, { name: 'Old Reliable', size: 'L' }]];
 const plans = [];

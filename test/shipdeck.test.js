@@ -277,8 +277,8 @@ check('every crewed hull has a station for every hand she needs (up to the deck\
       !wrongStations.length, wrongStations.join(', '));
 check('every ship with crew stations has crew quarters', !noQuarters.length, noQuarters.join(', '));
 check('a bunk for every hand and one for you', !wrongBunks.length, wrongBunks.join(', '));
-var kp = R.shipInterior(ship('kestrel')).plan;
-check('a Kestrel\'s bridge: two engineering stations and gunnery',
+var kp = R.shipInterior(ship('peregrine')).plan;
+check('a Peregrine\'s bridge: two engineering stations and gunnery',
       kp.stations.map(function (s) { return s.role; }).join(',') === 'engineer,engineer,gunner');
 var cr = SD.stationRoles({ engineer: 6, gunner: 3 });
 check('a crowded bridge shares its stations out, gunnery included',
@@ -372,16 +372,16 @@ check('upright, everywhere but a crawlspace; and into a crawlspace only crouched
 /* The helm keeps its bulkhead where the seat has always had it; the
  * doorway through it is an open arch, and the sliding door is aft of the
  * bridge deck. */
-var kd = R.shipInterior(ship('kestrel'));
+var kd = R.shipInterior(ship('peregrine'));
 var helm = SD.doorById(kd.plan, 'helm'), bdoor = SD.doorById(kd.plan, 'bridge');
 check('the helm\'s bulkhead has not moved', !!helm && Math.abs(helm.wall[1] - kd.geom.bulkZ) < 1e-9);
 check('its doorway is an open arch, never shut', helm.arch && !helm.slide && helm.shut === false);
 /* The reactor block (shipdeck.js BLOCK_HULLS, Astra's sketch): through
  * the bridge's starboard wall at its forward end (A), or its aft wall from
  * the side passage (B). Every other crewed hull: its aft end. */
-/* B on the Tanker: the Kestrel's hull has no room for B's avionics bay
+/* B on the Tanker: the Peregrine's hull has no room for B's avionics bay
  * without costing her hold, so she is always laid out as A. */
-var kdA = R.shipInterior(Object.assign(ship('kestrel'), { blockVariant: 'A' })).plan, kdB = R.shipInterior(Object.assign(ship('tanker'), { blockVariant: 'B' })).plan;
+var kdA = R.shipInterior(Object.assign(ship('peregrine'), { blockVariant: 'A' })).plan, kdB = R.shipInterior(Object.assign(ship('tanker'), { blockVariant: 'B' })).plan;
 var bdA = SD.doorById(kdA, 'bridge'), bdB = SD.doorById(kdB, 'bridge'), dkA = SD.roomByKind(kdA, 'bridgedeck'), dkB = SD.roomByKind(kdB, 'bridgedeck');
 check('the bridge door is at the bridge deck\'s aft end (the reactor block: its side, or its aft wall)',
       bdA.axis === 'x' && Math.abs(bdA.wall[0] - dkA.x1) < 1e-9 && bdA.zc > (dkA.z0 + dkA.z1) / 2 &&

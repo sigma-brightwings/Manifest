@@ -208,7 +208,7 @@ console.log('--- booking is idempotent and order-independent ---');
 (function () {
   function setup(reverse) {
     var w = world('kawartha', { rating: 4, capacity: 3, minAccount: 0 });
-    var a = w.hull('h-a', 'talon', 3), b = w.hull('h-b', 'kestrel', 4);
+    var a = w.hull('h-a', 'talon', 3), b = w.hull('h-b', 'peregrine', 4);
     TF.engage(w.G, w.firm, w.port, w.sys, { hulls: [a.id, b.id], budget: 40000 }, T0);
     if (reverse) w.G.fleet.reverse();
     return w;
@@ -264,7 +264,7 @@ console.log('--- the account and your credits ---');
 console.log('--- the running costs come out of the account ---');
 (function () {
   var w = world('kawartha', { rating: 4, minAccount: 0 });
-  var G = w.G, h = w.hull('h-a', 'kestrel', 3);
+  var G = w.G, h = w.hull('h-a', 'peregrine', 3);
   var c = TF.engage(G, w.firm, w.port, w.sys, { hulls: [h.id], budget: 60000 }, T0).contract;
   var cr0 = G.ship.credits;
   TF.book(G, T0 + 30 * DAY);
@@ -331,7 +331,7 @@ console.log('--- a better house makes more money ---');
 console.log('--- the quarterly review ---');
 (function () {
   var w = world('kawartha', { rating: 3, minAccount: 0 });
-  var G = w.G, h = w.hull('h-a', 'kestrel', 3);
+  var G = w.G, h = w.hull('h-a', 'peregrine', 3);
   G.journal = [];
   var r = TF.engage(G, w.firm, w.port, w.sys, { hulls: [h.id], budget: 50000 }, T0);
   var c = r.contract;
@@ -392,7 +392,7 @@ console.log('--- the quarterly review ---');
 
   /* Closing mid-run: the hull finishes her leg, then the account remits. */
   var w4 = world('kawartha', { rating: 4, minAccount: 0 });
-  var G4 = w4.G, h4 = w4.hull('h-a', 'kestrel', 3);
+  var G4 = w4.G, h4 = w4.hull('h-a', 'peregrine', 3);
   var c4 = TF.engage(G4, w4.firm, w4.port, w4.sys, { hulls: [h4.id], budget: 60000 }, T0).contract;
   var tt = T0;
   while (!(h4.trade && h4.trade.phase === 'leg' && h4.trade.leg.cid) && tt < T0 + 20 * DAY) { tt += 3600; TF.book(G4, tt); }
@@ -444,7 +444,7 @@ console.log('--- saved, and reloaded into a fresh world ---');
 (function () {
   var mk = function () {
     var w = world('kawartha', { rating: 4, minAccount: 0, capacity: 2 });
-    var a = w.hull('h-a', 'talon', 3), b = w.hull('h-b', 'kestrel', 2);
+    var a = w.hull('h-a', 'talon', 3), b = w.hull('h-b', 'peregrine', 2);
     TF.engage(w.G, w.firm, w.port, w.sys, { hulls: [a.id, b.id], budget: 45000, goods: [] }, T0);
     return w;
   };

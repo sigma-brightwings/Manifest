@@ -129,13 +129,13 @@ check('...and says honestly there is no other', has(d0.texts, /^You own no other
 
 /* ---- 1 ship, at this port --------------------------------------------------- */
 console.log('--- one other ship, on this clamp ---');
-var kes = parkedShip('trader', 'Kestrel', port.id, port.name, G.here.id, G.here.name);
+var kes = parkedShip('trader', 'Peregrine', port.id, port.name, G.here.id, G.here.name);
 kes.hullHp = C.HULLS.trader.hullMax / 2;
 kes.cargo = { grain: 12 };
 kes.crew = [{ name: 'A' }, { name: 'B' }];
 ov = F.overview(G, G.sys, G.t);
 var r1 = ov.ships[0];
-check('one row, her name and hull', ov.ships.length === 1 && r1.name === 'Kestrel' && r1.hullName === C.HULLS.trader.name,
+check('one row, her name and hull', ov.ships.length === 1 && r1.name === 'Peregrine' && r1.hullName === C.HULLS.trader.name,
       JSON.stringify(r1));
 check('where: this port, this star', r1.where === port.name + ', ' + G.here.name, r1.where);
 check('condition, crew and hold', r1.condition === 50 && r1.crew === 2 && /^12 t aboard \(grain\)/.test(r1.hold), r1.hold);
@@ -143,7 +143,7 @@ check('doing: stored', /^stored/.test(r1.doing), r1.doing);
 check('BERTHED HERE, by the yard\'s own rule', r1.berthedHere === true && F.berthedWithYou(G, kes));
 check('...and the row says to walk to her hatch', /berthed here — walk to her hatch/.test(r1.command), r1.command);
 var d1 = fleetTexts();
-check('drawn: her row and BERTHED HERE', d1.errors.length === 0 && has(d1.texts, /^KESTREL .*BERTHED HERE/), d1.errors[0]);
+check('drawn: her row and BERTHED HERE', d1.errors.length === 0 && has(d1.texts, /^PEREGRINE .*BERTHED HERE/), d1.errors[0]);
 check('drawn: "walk to her hatch"', has(d1.texts, /walk to her hatch/));
 check('the tab is read-only: F5 FLEET takes command of nobody', G.ship.hullId === 'talon' && F.byId(G, kes.id));
 
@@ -159,7 +159,7 @@ ov = F.overview(G, G.sys, G.t);
 var byName = {};
 ov.ships.forEach(function (r) { byName[r.name] = r; });
 check('three rows', ov.ships.length === 3, ov.ships.map(function (r) { return r.name; }).join(', '));
-check('Kestrel is still berthed here', byName.Kestrel.berthedHere);
+check('Peregrine is still berthed here', byName.Peregrine.berthedHere);
 check('Wren is at another star: where says so, and she is not "here" though her port id matches',
       byName.Wren.where === 'Far Haven, Elsewhere' && !byName.Wren.berthedHere && !F.berthedWithYou(G, far), byName.Wren.where);
 check('...and her row says where the door is', /to take command, walk to her hatch where she's berthed/.test(byName.Wren.command));
@@ -167,7 +167,7 @@ check('Pilgrim is under way, on orders, with an ETA, and not "here"',
       /under way → /.test(byName.Pilgrim.where) && /^on orders: alongside .* in 5\.0 h/.test(byName.Pilgrim.doing) &&
       !byName.Pilgrim.berthedHere, byName.Pilgrim.where + ' / ' + byName.Pilgrim.doing);
 var d3 = fleetTexts();
-check('drawn: all three, cleanly', d3.errors.length === 0 && ['KESTREL', 'WREN', 'PILGRIM'].every(function (n) {
+check('drawn: all three, cleanly', d3.errors.length === 0 && ['PEREGRINE', 'WREN', 'PILGRIM'].every(function (n) {
   return has(d3.texts, new RegExp('^' + n + ' '));
 }), d3.errors[0]);
 check('drawn: only one BERTHED HERE', d3.texts.filter(function (t) { return /BERTHED HERE/.test(t); }).length === 1);
