@@ -38,7 +38,10 @@ before they update.
 
 ---
 
-## Unreleased
+## 1.7.3 "Great Stellated Dodecahedron" (2026-12-13)
+
+A third point release on the same name: the Kestrel renamed, and the
+ladders between decks made real, with signs by every control.
 
 ### Changed (2026-12-12)
 
