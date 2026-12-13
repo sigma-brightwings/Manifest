@@ -211,10 +211,10 @@ is settled. "My call" marks a decision Astra has not made.
 - *Nothing lands on, or is founded on, a site while it is being levelled*;
   the refusal says so.
 
-**Astra's to decide:** what happens to the people if the rock is destroyed.
+**Decided (Astra, 2026-12-12: "I approve this design", destroyed-rock rule
+included):** what happens to the people if the rock is destroyed.
 A rock can be cut to nothing by a laser or broken by a torpedo, and today a
-drone on it is simply lost. My recommendation, written here as the default
-until Astra says otherwise: your own laser and torpedoes **refuse** an
+drone on it is simply lost. So: your own laser and torpedoes **refuse** an
 occupied rock, in words ("your people are on it"); if it is destroyed
 anyway, the outpost and port are lost and everyone on it becomes hands
 adrift to be picked up, never dead.
