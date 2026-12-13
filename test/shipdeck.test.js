@@ -658,6 +658,7 @@ decked.forEach(function (id) {
     if (up !== hi || down !== n - 1 - hi) badBtn.push(id + ':' + dk + ' ' + up + ' up ' + down + ' down');
     /* an up arrow's point is its highest vertex, a down arrow's its lowest */
     bm.f.forEach(function (f, k) {
+      if (bm.c[k] !== SD.LIFT_UP && bm.c[k] !== SD.LIFT_DOWN) return;   // the placards' letters
       var ys = f.map(function (i) { return bm.v[i][1]; }).sort(function (a, b) { return a - b; });
       var pointsUp = ys[1] - ys[0] < 1e-9;
       if (pointsUp !== (bm.c[k] === SD.LIFT_UP)) badBtn.push(id + ':' + dk + ' arrow ' + k + ' points the wrong way');
@@ -666,6 +667,33 @@ decked.forEach(function (id) {
   });
 });
 check('the car\'s buttons are arrows: green up, red down, for the deck it is at', badBtn.length === 0, badBtn.slice(0, 4).join('; '));
+
+/* ...and each has its placard (2026-12-12, Astra: small signage by every
+ * control): over it the deck it goes to, under it UP or DOWN, every
+ * letter on the panel's face and inside the panel, none on the next
+ * button's. */
+var badTag = [];
+decked.forEach(function (id) {
+  var d = R.shipInterior(ship(id)), p = d.plan, car = d.meshes.car, n = p.deckOrder.length;
+  if (!car || !car.btns) return;
+  var bs = Math.min(0.4, (1.9 - 0.7) / Math.max(1, n - 2));
+  p.deckOrder.forEach(function (dk, hi) {
+    var bm = car.btns[hi], words = { up: 0, down: 0, deck: 0 };
+    bm.f.forEach(function (f, k) {
+      var c = bm.c[k];
+      if (c === SD.LIFT_UP_TAG) words.up++; else if (c === SD.LIFT_DOWN_TAG) words.down++; else if (c === SD.LIFT_DECK_TAG) words.deck++;
+      else return;
+      f.forEach(function (i) {
+        var v = bm.v[i];
+        if (v[1] < 1.0 || v[1] > 1.5) badTag.push(id + ':' + dk + ' letter off the panel at y ' + v[1].toFixed(2));
+      });
+    });
+    if ((hi > 0) !== (words.up > 0)) badTag.push(id + ':' + dk + ' UP placards ' + words.up);
+    if ((hi < n - 1) !== (words.down > 0)) badTag.push(id + ':' + dk + ' DOWN placards ' + words.down);
+    if (!words.deck) badTag.push(id + ':' + dk + ' no deck names');
+  });
+});
+check('every lift button has its placard: the deck over it, UP or DOWN under it', badTag.length === 0, badTag.slice(0, 4).join('; '));
 
 console.log('--- two abreast (2026-11-22) ---');
 /* Astra: "the player doesn't have to be centered in every ship; some of

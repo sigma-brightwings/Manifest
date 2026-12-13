@@ -1441,6 +1441,103 @@
    * craft on the pads of her middle bay. Her bridge, her lift and her own
    * airlock deck are this file's, as before; the old junction and the old
    * hangar are gone. */
+  /* THE LADDER'S WELL (2026-12-12). Astra, on the Crawler, the Capital and
+   * the Carrier: the stairs to the reactor hall - "can't climb / falls
+   * through", "clips or floats". Every ladder and stair between her decks
+   * ran up into a solid deckhead, met a solid slab of hatch coaming there,
+   * and came out under a solid floor above: the climb carried you through
+   * both, and from the deck above you walked across the opening on floor
+   * that was not supposed to be there. Now each has a well: an opening
+   * cut through the deckhead below and the floor above (CUR_WELLS, which
+   * every floor and ceiling quad is cut round), lined through the deck's
+   * thickness, a coaming frame round it below, a rail round three sides
+   * above, open forward where you step off, and the opening walled off to
+   * walkers on the deck above (wellCounters). An inclined ladder's well
+   * reaches aft over its run, from 1 m aft of the head to 0.2 m forward of
+   * it; a vertical one's is centred on it. Returns null for anything that
+   * is not a ladder or stair with a drawn foot and head. */
+  function ladderWell(it, via) {
+    via = via || it.via;
+    if ((via !== 'ladder' && via !== 'stair') || !it.foot || !it.head) return null;
+    var hw = via === 'stair' ? 0.5 : 0.36, x = it.foot[0], z0 = it.foot[1], z1 = it.head[1];
+    var vert = Math.abs(z1 - z0) < 1e-3;
+    return { x0: x - hw - 0.1, x1: x + hw + 0.1, z0: vert ? z1 - 0.45 : z1 - 1.0, z1: vert ? z1 + 0.45 : z1 + 0.2,
+             vert: vert, head: z1, hw: hw, x: x };
+  }
+  /* Where you step off at the top, clear of the well: 0.35 m forward of an
+   * inclined ladder's head is (navaldeck keeps the head 0.7 m off the
+   * wall for it); a vertical ladder comes up in the middle of its well,
+   * so its landing is a body's width past the well's edge, forward if the
+   * room has it, else aft. */
+  function offTheWell(hi, base, via, pHi) {
+    var w = ladderWell(base, via);
+    if (!w || !w.vert) return pHi;
+    var fwd = w.z1 + 0.35, aft = w.z0 - 0.35;
+    if (fwd <= hi.z1 - 0.4) return [pHi[0], fwd];
+    if (aft >= hi.z0 + 0.4) return [pHi[0], aft];
+    return pHi;
+  }
+  /* The well, walled off to walkers on the deck above: all of a vertical
+   * ladder's, and an inclined one's up to 0.15 m short of its head, so its
+   * landing forward of it (offTheWell) is still floor. Silent, so it is
+   * never a prompt. */
+  /* OPEN ONLY WHERE THERE IS ROOM TO WALK ROUND IT. A well in one of her
+   * 1.3 m passages, or by a door, would wall off everything beyond it
+   * (the first try did: rooms on the Meridian, the Leviathan, the Capital
+   * and the Carrier could no longer be walked to). There the hatch is
+   * shut on the deck above, as a passageway's hatch is - a cover flush in
+   * the floor you walk over - and only the deckhead below is open, up to
+   * the underside of it. `it.wellOpen` says which, on both of the link's
+   * items, for the meshes. */
+  function wellCounters(items, rooms, doors) {
+    var hiRoom = function (it) {
+      return rooms.filter(function (r) { return r.deck === it.to && it.tx >= r.x0 && it.tx <= r.x1 && it.tz >= r.z0 && it.tz <= r.z1; })[0];
+    };
+    var nearDoor = function (deck, w) {
+      return (doors || []).some(function (d) {
+        if (d.deck !== deck || !d.wall) return false;
+        var px = d.axis === 'x' ? (d.wall[0] + d.wall[1]) / 2 : (d.xc !== undefined ? d.xc : 0);
+        var pz = d.axis === 'x' ? d.zc : (d.wall[0] + d.wall[1]) / 2;
+        var dx = Math.max(w.x0 - px, 0, px - w.x1), dz = Math.max(w.z0 - pz, 0, pz - w.z1);
+        return Math.sqrt(dx * dx + dz * dz) < 1.0;
+      });
+    };
+    items.slice().forEach(function (it) {
+      if (it.kind !== 'climb' || !it.up) return;
+      var w = ladderWell(it);
+      if (!w) return;
+      var hr = hiRoom(it);
+      var zb0 = w.vert ? w.z1 : w.head - 0.15;
+      /* ...and where its landing stays floor: shipdeck moves a foot off a
+       * counter (clear(), reactor control's panel) and the head with it,
+       * which can bring the head up to its landing. */
+      var landOk = it.tx < w.x0 - 0.31 || it.tx > w.x1 + 0.31 || it.tz < w.z0 - 0.31 || it.tz > zb0 + 0.31;
+      /* Nor where something stands on the deck above (a hangar's pad, a
+       * console): the cover stays shut under it. */
+      var under = items.some(function (q) {
+        var c = q.counter;
+        return c && q.kind !== 'well' && q.deck === it.to && c[0] < w.x1 && c[2] > w.x0 && c[1] < w.z1 && c[3] > w.z0;
+      });
+      var open = !!hr && landOk && !under && (hr.x1 - hr.x0) - (w.x1 - w.x0) >= 1.4 && !nearDoor(it.to, w);
+      items.forEach(function (q) { if (q.kind === 'climb' && q.link === it.link) q.wellOpen = open; });
+      if (!open) return;
+      var zb = w.vert ? w.z1 : w.head - 0.15;
+      items.push({ kind: 'well', silent: true, label: '', deck: it.to, x: (w.x0 + w.x1) / 2, z: (w.z0 + zb) / 2,
+                   counter: [w.x0, w.z0, w.x1, zb], link: it.link });
+    });
+    /* A navy ladder's scuttle is the small hatch in its big one (navaldeck
+     * puts one beside every Z ladder), for when the big one is dogged
+     * down. Where the big one now stands open, the scuttle's top came up
+     * inside the well, walled off - a landing you could not walk off. The
+     * open hatch is the way: its scuttle goes. */
+    var wells = items.filter(function (q) { return q.kind === 'well'; });
+    var gone = {};
+    items.forEach(function (q) {
+      if (q.kind !== 'climb' || q.via !== 'scuttle' || !q.up) return;
+      if (wells.some(function (w) { var c = w.counter; return w.deck === q.to && q.tx > c[0] - 0.31 && q.tx < c[2] + 0.31 && q.tz > c[1] - 0.31 && q.tz < c[3] + 0.31; })) gone[q.link] = true;
+    });
+    for (var i = items.length - 1; i >= 0; i--) if (items[i].kind === 'climb' && gone[items[i].link]) items.splice(i, 1);
+  }
   function navalize(c) {
     var N = global.NavalDeck, out = c.out, geom = c.geom, opts = c.opts, carZ = c.carZ;
     var rooms = c.rooms, doors = c.doors, items = c.items;
@@ -1625,6 +1722,7 @@
       var sx = pLo[0] - l.x, sz = pLo[1] - zLo;
       var base = { link: l.id, via: l.type, fit: l.fit || null, rule: l.rule || null, side: l.side || 0, aim: true,
                    foot: [l.x + sx, (l.footZ !== undefined ? l.footZ : l.z) + sz], head: [l.x + sx, (l.headZ !== undefined ? l.headZ : l.z) + sz] };
+      pHi = offTheWell(hi, base, l.type, pHi);
       function climbItem(at, from, to, toAt, up) {
         var it = { kind: 'climb', x: at[0], z: at[1], deck: from.deck, to: to.deck, tx: toAt[0], tz: toAt[1], up: up, dy: up ? dy : -dy,
                    label: (up ? '▲  ' : '▼  ') + VERB[l.type] + (up ? ' up to ' : ' down to ') + dName(to.deck) };
@@ -1634,6 +1732,7 @@
       climbItem(pLo, lo, hi, pHi, true);
       climbItem(pHi, hi, lo, pLo, false);
     });
+    wellCounters(items, rooms, doors);
 
     /* Her lift: a car on every deck it stops at, its landing door aft. */
     var stops = ['bridge', 'main'];
@@ -1910,6 +2009,7 @@
       var sx = pLo[0] - l.x, sz = pLo[1] - zLo, dy = stubY - flatY;
       var base = { link: l.id, via: l.type, fit: l.fit || null, rule: l.rule || null, side: l.side || 0, aim: true,
                    foot: [l.x + sx, (l.footZ !== undefined ? l.footZ : l.z) + sz], head: [l.x + sx, (l.headZ !== undefined ? l.headZ : l.z) + sz] };
+      pHi = offTheWell(hi, base, l.type, pHi);
       [[pLo, lo, hi, pHi, true], [pHi, hi, lo, pLo, false]].forEach(function (e) {
         var it = { kind: 'climb', x: e[0][0], z: e[0][1], deck: e[1].deck, to: e[2].deck, tx: e[3][0], tz: e[3][1], up: e[4], dy: e[4] ? dy : -dy,
                    label: (e[4] ? '▲  ' : '▼  ') + VERB[l.type] + (e[4] ? ' up to ' : ' down to ') + dName(e[2].deck) };
@@ -1917,6 +2017,7 @@
         items.push(it);
       });
     });
+    wellCounters(items, rooms, doors);
     /* Reactor control's panel, by the glass. */
     nd.reactors.forEach(function (rx) {
       var ctl = mine[rx.control];
@@ -1971,8 +2072,8 @@
       var fy = deckFy(p, r.deck), h = r.y1, cy = fy + h;
       var wall = pal[NAVAL_TINT[r.sub] || 'wall'] || pal.wall;
       var floor = r.sub === 'passage' || r.sub === 'cross' || r.sub === 'lobby' || r.sub === 'tunnel' ? pal.passFloor : pal.floor;
-      quad(m, [r.x0, fy, r.z0], [r.x1, fy, r.z0], [r.x1, fy, r.z1], [r.x0, fy, r.z1], floor);
-      quad(m, [r.x0, cy, r.z0], [r.x1, cy, r.z0], [r.x1, cy, r.z1], [r.x0, cy, r.z1], pal.ceil);
+      flatQuad(m, r.x0, r.x1, r.z0, r.z1, fy, floor, 'floor');
+      flatQuad(m, r.x0, r.x1, r.z0, r.z1, cy, pal.ceil, 'ceil');
       /* Each wall, round its doorways. */
       var cuts = { x0: [], x1: [], z0: [], z1: [] };
       p.doors.forEach(function (d) {
@@ -2084,8 +2185,43 @@
           var u = ti / nT, ty = fy + (top - fy) * u, tz2 = z0 + (z1 - z0) * u;
           quad(m, [x - hw, ty, tz2 - 0.11], [x + hw, ty, tz2 - 0.11], [x + hw, ty, tz2 + 0.11], [x - hw, ty, tz2 + 0.11], it.fit === 'Z' ? pal.hazard : pal.rib);
         }
-        var hz0 = z1 - 1.0, hz1 = z1 + 0.2;
-        box(m, x - hw - 0.1, ceilY - 0.06, hz0, x + hw + 0.1, ceilY, hz1, it.fit === 'Z' ? pal.hazard : pal.jamb);
+        /* An inclined ladder comes up through a hatch reaching aft over its
+         * run; a vertical one (navaldeck.js ladder, where no run fits)
+         * through one centred on it. */
+        /* Through its well (ladderWell): a coaming frame round the
+         * opening under the deckhead (it was one solid slab across it, so
+         * the ladder ran up into a lid), the opening lined through the
+         * deck's thickness, and on the deck above a rail round three sides,
+         * open forward - or, for a vertical ladder, on the side its
+         * landing is - where you step off. */
+        var wl = ladderWell(it), cc = it.fit === 'Z' ? pal.hazard : pal.jamb, F = 0.06;
+        box(m, wl.x0 - F, ceilY - 0.06, wl.z0 - F, wl.x0, ceilY, wl.z1 + F, cc);
+        box(m, wl.x1, ceilY - 0.06, wl.z0 - F, wl.x1 + F, ceilY, wl.z1 + F, cc);
+        box(m, wl.x0, ceilY - 0.06, wl.z0 - F, wl.x1, ceilY, wl.z0, cc);
+        box(m, wl.x0, ceilY - 0.06, wl.z1, wl.x1, ceilY, wl.z1 + F, cc);
+        if (top - ceilY > 0.01) {
+          quad(m, [wl.x0, ceilY, wl.z0], [wl.x0, ceilY, wl.z1], [wl.x0, top, wl.z1], [wl.x0, top, wl.z0], pal.jamb);
+          quad(m, [wl.x1, ceilY, wl.z0], [wl.x1, ceilY, wl.z1], [wl.x1, top, wl.z1], [wl.x1, top, wl.z0], pal.jamb);
+          quad(m, [wl.x0, ceilY, wl.z0], [wl.x1, ceilY, wl.z0], [wl.x1, top, wl.z0], [wl.x0, top, wl.z0], pal.jamb);
+          quad(m, [wl.x0, ceilY, wl.z1], [wl.x1, ceilY, wl.z1], [wl.x1, top, wl.z1], [wl.x0, top, wl.z1], pal.jamb);
+        }
+        if (it.wellOpen === false) {
+          /* Shut above: its cover, flush in the floor, hazard-edged, and
+           * from below the cover's underside closing the lined opening. */
+          quad(m, [wl.x0, top - 0.004, wl.z0], [wl.x1, top - 0.004, wl.z0], [wl.x1, top - 0.004, wl.z1], [wl.x0, top - 0.004, wl.z1], pal.jamb);
+          box(m, wl.x0 - 0.05, top, wl.z0 - 0.05, wl.x1 + 0.05, top + 0.012, wl.z1 + 0.05, pal.hazardDark || pal.jamb);
+          box(m, wl.x0 + 0.04, top + 0.012, wl.z0 + 0.04, wl.x1 - 0.04, top + 0.016, wl.z1 - 0.04, cc);
+          return;
+        }
+        var openFwd = !wl.vert || it.tz > wl.head;
+        var RH = 1.0, RT = 0.025, rc = pal.hazard;
+        var rail = function (ax, az, bx, bz) {
+          box(m, Math.min(ax, bx) - RT, top + RH - 0.05, Math.min(az, bz) - RT, Math.max(ax, bx) + RT, top + RH, Math.max(az, bz) + RT, rc);
+          box(m, Math.min(ax, bx) - RT * 0.6, top + 0.5, Math.min(az, bz) - RT * 0.6, Math.max(ax, bx) + RT * 0.6, top + 0.53, Math.max(az, bz) + RT * 0.6, pal.rib);
+          [[ax, az], [bx, bz]].forEach(function (q) { box(m, q[0] - RT, top, q[1] - RT, q[0] + RT, top + RH, q[1] + RT, pal.rib); });
+        };
+        rail(wl.x0, wl.z0, wl.x0, wl.z1); rail(wl.x1, wl.z0, wl.x1, wl.z1);
+        if (openFwd) rail(wl.x0, wl.z0, wl.x1, wl.z0); else rail(wl.x0, wl.z1, wl.x1, wl.z1);
       } else if (it.via === 'scuttle') {
         var sx = it.x, sz = it.z;
         [-0.2, 0.2].forEach(function (dx) { box(m, sx + dx - 0.02, fy, sz - 0.02, sx + dx + 0.02, ceilY, sz + 0.02, pal.rib); });
@@ -2225,6 +2361,11 @@
       }
       /* The rod-position panel over the window: the lattice in lamps. */
       var pw = R.cols * 0.08 + 0.08, ph = R.rows * 0.08 + 0.08, pcx = (w.x0 + w.x1) / 2, py0 = w.y1 + 0.2;
+      /* Reactor control says so (2026-12-12, signage by every control):
+       * beside the rod panel, clear of it and of the window's frame - over
+       * the frame it was half behind both. */
+      var tpx = 0.012, thw = (15 * 4 - 1) * tpx / 2 + tpx * 2;
+      plate(m, [Math.min(w.x1 + 0.14 + thw, pcx + pw / 2 + 0.1 + thw), py0 + Math.min(ph, 0.3) / 2, fz + 0.01], [0, 0, 1], 'REACTOR CONTROL', tpx);
       if (py0 + ph < fy + T.roomH - 0.05) {
         box(m, pcx - pw / 2, py0, zc, pcx + pw / 2, py0 + ph, fz + 0.04, pal.console);
         R.at.forEach(function (r) {
@@ -3024,7 +3165,42 @@
   /* `spec` (optional, 2026-11-09): the cockpit spec render.js plans this
    * cockpit by (cockpitSpec), for the screens' mounts - without it, as in
    * a test that has only a plan, there are no screens to hold up. */
+  /* The wells being cut while one plan's meshes are built (ladderWell):
+   * every floor and ceiling quad laid by flatQuad is cut round them.
+   * CUR_DY: what the mesh being built will be moved by to stand where it
+   * is - the main deck is built at the cockpit's floor and moved down to
+   * its own (dyMain), the decks below it are built in place. */
+  var CUR_WELLS = null, CUR_DY = 0;
   function meshes(geom, p, spec) {
+    CUR_WELLS = buildWells(p); CUR_DY = 0;
+    try { return meshesIn(geom, p, spec); } finally { CUR_WELLS = null; CUR_DY = 0; }
+  }
+  function buildWells(p) {
+    var out = [];
+    (p.items || []).forEach(function (it) {
+      if (it.kind !== 'climb' || !it.up) return;
+      var w = ladderWell(it);
+      if (!w) return;
+      var fy = deckFy(p, it.deck), r = p.rooms.filter(function (q) { return q.id && q.deck === it.deck && it.x >= q.x0 && it.x <= q.x1 && it.z >= q.z0 && it.z <= q.z1; })[0];
+      w.top = fy + (it.dy || 3); w.ceil = r ? fy + r.y1 : w.top; w.open = it.wellOpen !== false;
+      out.push(w);
+    });
+    return out;
+  }
+  /* A floor (`which` 'floor') or ceiling ('ceil') at height `y`, x0..x1 by
+   * z0..z1, cut round any well that opens through it. */
+  function flatQuad(m, x0, x1, z0, z1, y, col, which) {
+    var hs = [];
+    (CUR_WELLS || []).forEach(function (w) {
+      if (which === 'floor' && !w.open) return;      // shut above: the cover is floor
+      if (Math.abs((which === 'floor' ? w.top : w.ceil) - (y + CUR_DY)) > 0.02) return;
+      if (w.x1 <= x0 || w.x0 >= x1 || w.z1 <= z0 || w.z0 >= z1) return;
+      hs.push({ u0: w.x0, u1: w.x1, v0: w.z0, v1: w.z1 });
+    });
+    if (!hs.length) { quad(m, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], col); return; }
+    wallHoles(m, function (u, v) { return [u, y, v]; }, x0, x1, z0, z1, hs, col);
+  }
+  function meshesIn(geom, p, spec) {
     var pal = PALETTES[p.palette] || PALETTES.civil;
     var g = geom, k = g.k;
     var room = mesh(), portals = mesh(), seat = mesh();
@@ -3304,7 +3480,7 @@
       bulkhead(room, pal, fy, dLB.wall[1], LOBBY_HW, fy + PASSAGE_H, dLB.wall[0], CAR_HW, fy + CAR_H, false, [pal.passWall, pal.lockWall]);
       liftSign(room, pal, fy, dLB.wall[1] + 0.006, 1, 'bridge', p);
       if (p.tower) towerGlass(room, portals, pal, fy, fy + PASSAGE_H, lob, null, false);
-      dyMain = p.deckY.main - fy;
+      dyMain = p.deckY.main - fy; CUR_DY = dyMain;
       room = mesh(); portals = mesh();
       /* The main deck's landing: the passage's forward wall, the car's
        * door through it. */
@@ -3491,6 +3667,7 @@
      * built in place. */
     var car = null, tramCar = null;
     if (p.decks && p.carZ) {
+      CUR_DY = 0;
       merge(shipRoom, room, dyMain);
       merge(shipPortals, portals, dyMain);
       [lampOk, lampNo].forEach(function (lm) { lm.v = lm.v.map(function (v) { return [v[0], v[1] + dyMain, v[2]]; }); });
@@ -4057,6 +4234,10 @@
     box(m, r.x0 + 0.003, fy + 1.05, hz - 0.22, r.x0 + 0.08, fy + 1.55, hz + 0.22, pal.jamb);
     quad(m, [hx + 0.08, fy + 1.12, hz - 0.17], [hx + 0.08, fy + 1.12, hz + 0.17],
          [hx + 0.08, fy + 1.48, hz + 0.17], [hx + 0.08, fy + 1.48, hz - 0.17], pal.trim);
+    /* Its placards (2026-12-12, Astra: small signage beside every
+     * control): what it is over the housing, what it does under it. */
+    plate(m, [hx + 0.006, fy + 1.625, hz], [1, 0, 0], 'AIRLOCK', 0.008);
+    plate(m, [hx + 0.006, fy + 0.975, hz], [1, 0, 0], 'BOARD / DISEMBARK', 0.0065);
     var lampAt = [hx + 0.01, fy + 1.75, hz];
     var lampOk = mesh(), lampNo = mesh();
     [[lampOk, pal.hatchLit], [lampNo, pal.hatchShut]].forEach(function (pr) {
@@ -4127,7 +4308,37 @@
         rampBox(m, P, xr - 0.025, fy + rh - 0.05, z0 + 0.1, xr + 0.025, fy + rh, z1 - 0.2, pal.trim);
       });
     }
+    /* A lift's own control rides it (render.js outsidePlan puts its item
+     * at the platform's middle, 0.4 m off the hinge): it had none drawn, a
+     * prompt over bare deck. A post, lettered LIFT (2026-12-12). */
+    if (rp.mode === 'lift') {
+      var cp = mesh();
+      controlPost(cp, pal, rp.xc !== undefined ? rp.xc : (rp.x0 + rp.x1) / 2, fy, rp.hinge - 0.4, 'LIFT');
+      cp.v = cp.v.map(function (v) { return P(v[0], v[1], v[2]); });
+      var nb = m.v.length;
+      cp.v.forEach(function (v) { m.v.push(v); });
+      cp.f.forEach(function (fc, i) { m.f.push(fc.map(function (ix) { return ix + nb; })); m.c.push(cp.c[i]); });
+    }
     return m;
+  }
+  /* A CONTROL ON A POST (2026-12-12): the ramp's post on the ground and a
+   * lift's on its platform were items with a prompt and nothing drawn, so
+   * "Ramp controls" hung over empty ground. A slim post to waist height, a
+   * head with a lit face, and its name lettered on all four sides of the
+   * head so it reads from wherever you walk up to it. `y` is the floor or
+   * ground it stands on, in whatever metres the caller builds in. */
+  function controlPost(m, pal, x, y, z, text) {
+    var col = pal.jamb || pal.console || '#3a424c';
+    /* A hair off the floor and up inside the head, so no face of the post
+     * lies in the floor's plane or the head's (lockroom.test: two colours
+     * in one plane shimmer). */
+    box(m, x - 0.045, y + 0.004, z - 0.045, x + 0.045, y + 0.97, z + 0.045, pal.rib || col);
+    box(m, x - 0.15, y + 0.95, z - 0.15, x + 0.15, y + 1.25, z + 0.15, col);
+    quad(m, [x - 0.11, y + 1.2505, z - 0.11], [x + 0.11, y + 1.2505, z - 0.11], [x + 0.11, y + 1.2505, z + 0.11], [x - 0.11, y + 1.2505, z + 0.11], pal.trim || '!#7fd0ff');
+    var px = Math.min(0.012, 0.24 / (String(text).length * 4));
+    [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0]].forEach(function (n) {
+      plate(m, [x + n[0] * 0.152, y + 1.1, z + n[2] * 0.152], n, text, px);
+    });
   }
   /* A box in the ramp's own frame: its eight corners through `P`, which
    * lays the ramp down at its angle. Six faces, so it has thickness from
@@ -4861,6 +5072,12 @@
     quad(m, [0.05, fy, zd], [bay.x1 - 1, fy, zd], [bay.x1 - 1, top - 1, zd], [0.05, top - 1, zd], pal.leaf);
     quad(m, [-0.05, fy, zd + 0.002], [0.05, fy, zd + 0.002], [0.05, top - 1, zd + 0.002], [-0.05, top - 1, zd + 0.002], pal.trim);
     quad(m, [bay.x0 + 1, top - 1.1, zd + 0.002], [bay.x1 - 1, top - 1.1, zd + 0.002], [bay.x1 - 1, top - 1, zd + 0.002], [bay.x0 + 1, top - 1, zd + 0.002], pal.leafEdge);
+    /* The doors' control (2026-12-12): the item stood in front of the
+     * seam with nothing there to press. A panel on the leaves' seam, and
+     * its placard. */
+    box(m, -0.22, fy + 1.0, zd + 0.004, 0.22, fy + 1.45, zd + 0.09, pal.jamb || pal.console);
+    quad(m, [-0.17, fy + 1.06, zd + 0.092], [0.17, fy + 1.06, zd + 0.092], [0.17, fy + 1.39, zd + 0.092], [-0.17, fy + 1.39, zd + 0.092], pal.trim);
+    plate(m, [0, fy + 1.56, zd + 0.006], [0, 0, 1], 'HANGAR DOORS', 0.009);
     /* Pads: a hazard ring and a lit centre mark each. */
     (p.hangarPads || []).forEach(function (pd) {
       var N = 16;
@@ -4887,6 +5104,9 @@
    * pair of inner leaves shown only while it moves, so the shaft is never
    * seen. */
   var LIFT_UP = '!#4dff7a', LIFT_DOWN = '!#ff4d3d';
+  /* Their words a paler tint of the arrow's colour: the arrow is the
+   * button, the word beside it is only its placard. */
+  var LIFT_UP_TAG = '!#a8ffbe', LIFT_DOWN_TAG = '!#ffa89e', LIFT_DECK_TAG = '!#d8e2ea';
   function carMesh(pal, p) {
     var m = mesh(), z0 = p.carZ[0], z1 = p.carZ[1], h = CAR_H, dh = DOOR_H;
     quad(m, [-CAR_HW, 0, z0], [CAR_HW, 0, z0], [CAR_HW, 0, z1], [-CAR_HW, 0, z1], pal.passFloor);
@@ -4914,12 +5134,22 @@
      * for every deck. So the arrows are their own meshes, one set per stop
      * (`btns[hi]`), and render.js draws the set for where the car is. */
     var btns = [], bx = xp - 0.002;
+    /* AND THEY SAY WHERE (2026-12-12). Astra: every button gets small
+     * signage beside it - "up", "down". An arrow said which way, not to
+     * what: on the Capital's six stops the second ▼ could be any of four
+     * decks. So over each arrow the deck it goes to, and under it UP or
+     * DOWN, lettered on the panel in the arrow's own colour, sized to the
+     * button pitch so a six-stop car's labels never run into each other. */
+    var order = p.deckOrder || [], NIN = [-1, 0, 0];
     for (var hi = 0; hi <= n; hi++) {
-      var bm = mesh();
+      var bm = mesh(), others = order.filter(function (d, k) { return k !== hi; });
       for (var i = 0; i < n; i++) {
-        var zb = z0 + 0.35 + i * bs;
-        if (i < hi) tri(bm, [bx, 1.18, zb - 0.07], [bx, 1.18, zb + 0.07], [bx, 1.32, zb], LIFT_UP);
+        var zb = z0 + 0.35 + i * bs, up = i < hi;
+        if (up) tri(bm, [bx, 1.18, zb - 0.07], [bx, 1.18, zb + 0.07], [bx, 1.32, zb], LIFT_UP);
         else tri(bm, [bx, 1.18, zb], [bx, 1.32, zb + 0.07], [bx, 1.32, zb - 0.07], LIFT_DOWN);
+        var tag = deckTag(others[i]);
+        placard(bm, [bx - 0.001, 1.415, zb], NIN, tag, Math.min(0.012, bs * 0.85 / (tag.length * 4)), LIFT_DECK_TAG);
+        placard(bm, [bx - 0.001, 1.105, zb], NIN, up ? 'UP' : 'DOWN', Math.min(0.011, bs * 0.85 / 16), up ? LIFT_UP_TAG : LIFT_DOWN_TAG);
       }
       btns.push(bm);
     }
@@ -5111,7 +5341,15 @@
     R: ['110', '101', '110', '101', '101'], S: ['011', '100', '010', '001', '110'], T: ['111', '010', '010', '010', '010'],
     U: ['101', '101', '101', '101', '111'], V: ['101', '101', '101', '101', '010'], W: ['101', '101', '111', '111', '101'],
     Y: ['101', '101', '010', '010', '010'], '-': ['000', '000', '111', '000', '000'], '—': ['000', '000', '111', '000', '000'],
-    '▲': ['010', '111', '010', '010', '010'], '▼': ['010', '010', '010', '111', '010']
+    '▲': ['010', '111', '010', '010', '010'], '▼': ['010', '010', '010', '111', '010'],
+    /* The rest of the alphabet and the digits (2026-12-12), for the
+     * placards beside every control: deck numbers on the lift's buttons. */
+    J: ['001', '001', '001', '101', '010'], Q: ['010', '101', '101', '110', '011'], X: ['101', '101', '010', '101', '101'],
+    Z: ['111', '001', '010', '100', '111'],
+    '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'], '2': ['110', '001', '010', '100', '111'],
+    '3': ['110', '001', '010', '001', '110'], '4': ['101', '101', '111', '001', '001'], '5': ['111', '100', '110', '001', '110'],
+    '6': ['011', '100', '110', '101', '010'], '7': ['111', '001', '010', '010', '010'], '8': ['010', '101', '010', '101', '010'],
+    '9': ['010', '101', '011', '001', '110'], '·': ['000', '000', '010', '000', '000'], '/': ['001', '001', '010', '100', '100']
   };
   /* `text` centred at `o`, reading along `r` (the reader's right), up `y`,
    * `px` metres a pixel. Runs of spaces close up to one. */
@@ -5142,8 +5380,39 @@
    * One or two lines of text. */
   var SIGN_LIT = '!#ffd36b', SIGN_INK = '#2a2410', SIGN_BACK = '#1c2129';
   var LAMP_AMBER = '!#ffb02e', LAMP_DARK = '#4a3814', LAMP_RED = '!#ff3b30';
+  /* A deck's name as short as a button's label has room for: the flats'
+   * own words, a naval deck by its number ('n2' DECK 2, 'n03' DECK 03). */
+  function deckTag(d) {
+    var T = { bridge: 'BRIDGE', main: 'MAIN', junction: 'ENG', hangar: 'HANGAR', flat: 'FLAT', stub: 'ENG' };
+    if (T[d]) return T[d];
+    var num = /^n?(\d+)$/.exec(String(d || ''));
+    return num ? 'DECK ' + num[1] : String(d || '').toUpperCase().slice(0, 7);
+  }
+  /* SMALL SIGNAGE BESIDE A CONTROL (2026-12-12): `text` lettered flat on
+   * a surface at `o` whose face points along `n` (horizontal), read by
+   * someone facing it, `px` metres a pixel. No plate: it goes on the
+   * control's own panel. */
+  function placard(m, o, n, text, px, col) {
+    letters(m, text, [o[0] + n[0] * 0.002, o[1], o[2] + n[2] * 0.002], [-n[2], 0, n[0]], px, col);
+  }
+  /* The same with a lit plate behind it, for a bare wall or post. Returns
+   * the plate's half-width. */
+  function plate(m, o, n, text, px) {
+    var hw = (String(text).length * 4 - 1) * px / 2 + px * 2, hh = px * 4.5, r = [-n[2], 0, n[0]];
+    var P = function (u, v, d) { return [o[0] + r[0] * u + n[0] * d, o[1] + v, o[2] + r[2] * u + n[2] * d]; };
+    quad(m, P(-hw - 0.012, -hh - 0.012, -0.004), P(hw + 0.012, -hh - 0.012, -0.004), P(hw + 0.012, hh + 0.012, -0.004), P(-hw - 0.012, hh + 0.012, -0.004), SIGN_BACK);
+    quad(m, P(-hw, -hh, 0), P(hw, -hh, 0), P(hw, hh, 0), P(-hw, hh, 0), SIGN_LIT);
+    placard(m, o, n, text, px, SIGN_INK);
+    return hw;
+  }
   function signMesh(m, o, n, hw, hh, lines) {
-    var r = [n[2], 0, -n[0]];                    // the reader faces -n: their right
+    /* The reader faces -n; this is their right. It was [n.z, 0, -n.x] -
+     * the right of someone facing -n in a right-handed frame with -z
+     * ahead - but her decks have +z forward, so every sign read mirrored
+     * ("ESCAPE TRUNK ▲" backwards on the Crawler's flat, Astra's playtest
+     * 2026-12-12, and the tram's platform signs with it). No culling on
+     * these meshes, so the flipped winding costs nothing. */
+    var r = [-n[2], 0, n[0]];
     var P = function (u, v, d) { return [o[0] + r[0] * u + n[0] * d, o[1] + v, o[2] + r[2] * u + n[2] * d]; };
     quad(m, P(-hw - 0.03, -hh - 0.03, -0.02), P(hw + 0.03, -hh - 0.03, -0.02), P(hw + 0.03, hh + 0.03, -0.02), P(-hw - 0.03, hh + 0.03, -0.02), SIGN_BACK);
     quad(m, P(-hw, -hh, 0), P(hw, -hh, 0), P(hw, hh, 0), P(-hw, hh, 0), SIGN_LIT);
@@ -5357,8 +5626,8 @@
 
   function boxRoom(m, x0, y0, z0, x1, y1, z1, wall, floor, ceil, skip) {
     skip = skip || [];
-    if (skip.indexOf('floor') < 0) quad(m, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], floor);
-    if (skip.indexOf('ceil') < 0) quad(m, [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], ceil);
+    if (skip.indexOf('floor') < 0) flatQuad(m, x0, x1, z0, z1, y0, floor, 'floor');
+    if (skip.indexOf('ceil') < 0) flatQuad(m, x0, x1, z0, z1, y1, ceil, 'ceil');
     if (skip.indexOf('x0') < 0) quad(m, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], wall);
     if (skip.indexOf('x1') < 0) quad(m, [x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], wall);
     if (skip.indexOf('z0') < 0) quad(m, [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], wall);
@@ -5405,7 +5674,7 @@
     reactorGlowMesh: reactorGlowMesh, reactorPower: reactorPower, scramReactor: scramReactor, restartReactor: restartReactor,
     reactorTank: reactorTank,
     reactorRods: reactorRods, trunkMesh: trunkMesh, TRUNK_HW: TRUNK_HW,
-    liftShaft: liftShaft, liftBtnSet: liftBtnSet, LIFT_UP: LIFT_UP, LIFT_DOWN: LIFT_DOWN, cueParts: cueParts, cueLamp: cueLamp, gateOpen: gateOpen, tramState: tramState,
+    liftShaft: liftShaft, liftBtnSet: liftBtnSet, LIFT_UP: LIFT_UP, LIFT_DOWN: LIFT_DOWN, LIFT_UP_TAG: LIFT_UP_TAG, LIFT_DOWN_TAG: LIFT_DOWN_TAG, LIFT_DECK_TAG: LIFT_DECK_TAG, deckTag: deckTag, signMesh: signMesh, cueParts: cueParts, cueLamp: cueLamp, gateOpen: gateOpen, tramState: tramState,
     GATE_HW: GATE_HW, GATE_H: GATE_H, SHAFT_GAP: SHAFT_GAP, CAR_HW: CAR_HW, TRAM_HW: TRAM_HW,
     PALETTES: PALETTES, FLAT_HULLS: FLAT_HULLS, BLOCK_HULLS: BLOCK_HULLS, blockVariant: blockVariant, SYNDICATE: SYNDICATE, NAVY: NAVY,
     CRATE_STACK: CRATE_STACK, CRATE_SCALE: CRATE_SCALE,
@@ -5418,7 +5687,7 @@
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,
     doorById: doorById, roomByKind: roomByKind,
     RAISED: RAISED, raisedCockpit: raisedCockpit, floorAt: floorAt,
-    rampShape: rampShape, rampMesh: rampMesh, rampFloor: rampFloor, rampPoint: rampPoint,
+    rampShape: rampShape, rampMesh: rampMesh, controlPost: controlPost, rampFloor: rampFloor, rampPoint: rampPoint,
     LOCK_W: LOCK_W, LOCK_LAND: LOCK_LAND, RAMP_MAX: RAMP_MAX, RAMP_SLOPE: RAMP_SLOPE, RAMP_CUT_SLOPE: RAMP_CUT_SLOPE
   };
 

@@ -52,6 +52,49 @@ before they update.
   their names: they come out of the seed, and renaming them would move
   stations in every galaxy you have flown.
 
+### Fixed (2026-12-12, the ladders and the signage)
+
+- **Ladders and stairs between decks go through a hole now, not a
+  ceiling.** On the Crawler, the Capital and the Carrier, every ladder and
+  stair ran up into a solid deckhead, met a solid slab of coaming there and
+  came out under a solid floor, so climbing carried you through both and
+  you could walk across the opening upstairs. Each now has a real well: cut
+  through the deckhead below and the floor above, lined through the deck,
+  a coaming frame round it, and a rail round three sides upstairs, open
+  where you step off. Where a well would wall off a passage or a door, or
+  sit under something (a hangar pad), its hatch stays shut upstairs as a
+  flush cover you walk over.
+- **The ladders out of reactor control land where they are drawn.** On the
+  Capital and the Carrier the ladder up from reactor control was drawn in
+  one place and put you down about 10 m away: its run did not fit the
+  room, so each end was squeezed in separately. Ladders are now fitted
+  inside both rooms, clear of the panel along the glass, and become a
+  vertical ladder against the forward wall where an inclined one cannot fit.
+- **Escape trunks come up where they go down.** Every trunk up from the
+  Capital's fourth deck was placed for the room below and came up into a
+  1.3 m passage it did not fit; on three of them the hatch upstairs could
+  not be used at all, and the one from the reactor room was moved off the
+  tank at the bottom only, coming up 9 m away. Trunks now sit where both
+  rooms have floor for the shaft, and off the tank.
+- **The Capital's fourth deck had every ladder and trunk twice.** Two
+  passes linked her third and fourth decks; one now does.
+- **Signs no longer read backwards.** Every lettered sign (the escape
+  trunks' and the tram platforms') was mirror-reversed.
+
+### Added (2026-12-12, signage)
+
+- **Every control is labelled.** The lift's buttons carry the deck each
+  goes to over the arrow and UP or DOWN under it; the airlock panel reads
+  AIRLOCK, with BOARD / DISEMBARK beneath; reactor control says REACTOR
+  CONTROL beside its rod panel; the hangar doors have a panel and a sign.
+  The ramp's controls, which were a prompt over bare ground, are now a
+  post at the foot of the ramp lettered RAMP (LIFT on a lift hull), and a
+  lift hull's platform carries its own LIFT post. The lettering gained the
+  rest of the alphabet and the digits.
+- **Engine plumes, checked.** Every hull in the game fires one plume per
+  engine bell on the model it is drawn with, for both your ship and
+  traffic (measured across all 57 models).
+
 ### Saves (2026-12-12)
 
 - **Existing careers load.** A save holding a Kestrel hull comes back with a

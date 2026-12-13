@@ -19334,6 +19334,22 @@
       /* The well's walls alone, for when the airlock over them is the
        * room itself, drawn in place (rampParts). */
       var well = { v: bay.v, f: bay.f.slice(), c: bay.c.slice() };
+      /* THE RAMP'S POST, ON THE GROUND (2026-12-12). outsidePlan has
+       * carried a "Ramp controls" item and its counter beside the foot
+       * since the ramp was walkable, and nothing was ever drawn there: a
+       * prompt over bare ground, and an invisible thing you walked into.
+       * Astra wants small signage by every control, so first the control:
+       * a post where the counter is, lettered RAMP (LIFT for a lift). In
+       * the bay's mesh, so it is drawn with her and cached with her cut. */
+      var hfit = hullFit(ship);
+      if (SD.controlPost && hfit && hfit.ground !== undefined) {
+        var rLen = rp.mode === 'lift' ? rp.len : rp.len * Math.cos(rp.angle);
+        var pz = rp.hinge - rLen - 0.6, pm0 = { v: [], f: [], c: [] };
+        SD.controlPost(pm0, pal, rp.x1 + 0.7, hfit.ground - at[1], pz, rp.mode === 'lift' ? 'LIFT' : 'RAMP');
+        var nb0 = bay.v.length;
+        pm0.v.forEach(function (P) { bay.v.push(U(P[0], P[1], P[2])); });
+        pm0.f.forEach(function (fc, fi) { bay.f.push(fc.map(function (ix) { return ix + nb0; })); bay.c.push(pm0.c[fi]); });
+      }
       if (lockR) {
         var r = lockR;
         q4([r.x0, top, r.z0], [r.x1, top, r.z0], [r.x1, top, r.z1], [r.x0, top, r.z1], pal.ceil || '#1f242b');
