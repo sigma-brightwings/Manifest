@@ -103,6 +103,13 @@
     var Op = global.Outposts, op = Op && Op.onClaim ? Op.onClaim(G, key) : null;
     return op && t < op.doneAt ? op.doneAt : t;
   }
+  /* The same for a drone already down: ITS outpost, which on a rock is the
+   * rock's and not the claim's. Emptied during the five days by the old
+   * question it went straight back to digging, and never got the bins. */
+  function resumeFor(G, d, t) {
+    var Op = global.Outposts, op = Op && Op.forDrone ? Op.forDrone(G, d) : null;
+    return op && t < op.doneAt ? op.doneAt : t;
+  }
   /* A drone set down on a claim with an outpost on it is guarded by it. */
   function droneStrip(G, key, sys) {
     var Op = global.Outposts, op = Op && Op.onClaim ? Op.onClaim(G, key) : null;
@@ -290,7 +297,8 @@
     }
     /* At an outpost, the whole claim at once (outposts.js). */
     var Op = global.Outposts, op = Op && Op.near ? Op.near(G, sys, t) : null;
-    if (op && Op.standing(op, t)) return Op.collectAll(G, sys, t, op);
+    /* (With no drone on its rock there is nothing to collect: N plants one.) */
+    if (op && Op.standing(op, t) && !(op.rock && !Op.dronesOf(G, op).length)) return Op.collectAll(G, sys, t, op);
     var near = dronesNear(G, sys, t);
     if (near.length) return collect(G, sys, t, near[0]);
     /* Somebody else's, beside you: that is theft, and N does it. */
@@ -647,7 +655,7 @@
       ex[d.cid] = (ex[d.cid] || 0) + take;
     }
     d.base = Math.max(0, h.tonnes - take);
-    d.baseT = resumeAt(G, d.key, Math.min(t, (G.claims && G.claims[d.key]) ? G.claims[d.key].until : t));
+    d.baseT = resumeFor(G, d, Math.min(t, (G.claims && G.claims[d.key]) ? G.claims[d.key].until : t));
     var name = Sv() ? Sv().NAMES[d.cid] : d.cid;
     return { ok: take > 0, taken: take, left: d.base,
              text: take > 0 ? note + take + ' t of ' + name.toLowerCase() + ' aboard' +

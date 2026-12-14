@@ -355,6 +355,25 @@
    *
    * It is refused for an outpost of yours whether or not anybody is down
    * there at that moment: a frame and a port are not rubble either. */
+  /* THE PEOPLE ON A ROCK ARE YOURS, NOT A SHIP'S (the branch review). They are
+   * on the books of whichever ship left them, and buying another hull files
+   * that one's books away with it - and the port then said nobody lived
+   * there. So whoever is at a rock outpost is moved onto the books of the
+   * ship you are flying. A world's drilling team stays its own ship's, as it
+   * always was: that one is crew set to a job, and says so. */
+  function gatherResidents(G) {
+    if (!G.ship || !(G.fleet && G.fleet.length)) return;
+    var mine = {};
+    list(G).forEach(function (op) { if (op.rock) mine[op.id] = true; });
+    G.fleet.forEach(function (sh) {
+      if (!sh || !sh.crew || !sh.crew.some(function (p) { return p && p.out === 'outpost' && mine[p.outpost]; })) return;
+      var go = sh.crew.filter(function (p) { return p && p.out === 'outpost' && mine[p.outpost]; });
+      sh.crew = sh.crew.filter(function (p) { return go.indexOf(p) < 0; });
+      go.forEach(function (p) {
+        if (!(G.ship.crew || []).some(function (q) { return q.id === p.id; })) (G.ship.crew = (G.ship.crew || []).slice()).push(p);
+      });
+    });
+  }
   function occupied(G, rockId) { return onRock(G, rockId) ? 'your people are on it' : null; }
   /* The names to say: "Ana", "Ana and Bo", "Ana, Bo and Kes". */
   function namesOf(l) {
@@ -368,16 +387,12 @@
     G.outposts = list(G).filter(function (op) {
       if (!op.rock || op.star !== starOf(G) || !M.isGone(G, { id: op.body })) return true;
       var b = bodyOf(G, sys, op), st = b && Sim ? Sim.bodyState(b, sys, t) : { pos: G.ship.pos, vel: G.ship.vel };
-      /* On this ship's books, and on those of any other ship of yours that
-       * left a hand here before you changed ships. */
+      gatherResidents(G);
       var lost = teamAboardBooks(G, op).slice();
-      (G.fleet || []).forEach(function (sh) {
-        (sh && sh.crew || []).filter(function (p) { return p && p.out === 'outpost' && p.outpost === op.id; }).forEach(function (p) {
-          lost.push(p); sh.crew = sh.crew.filter(function (q) { return q !== p; });
-        });
-      });
       lost.forEach(function (p) { delete p.outpost; });
-      if (Out && Out.castAdrift) Out.castAdrift(G, lost, st.pos, st.vel, t);
+      if (Out && Out.castAdrift) Out.castAdrift(G, lost, st.pos, st.vel, t, op.body);
+      /* A lock on the first of them: "fly to them" needs a them. */
+      if (lost.length) G.navTarget = { kind: 'adrift', id: lost[0].id };
       if (G.rockOutpostPanel === op.id) G.rockOutpostPanel = null;
       var line = op.name + ' is destroyed. The outpost is lost' + (lost.length ? '; ' + namesOf(lost) + ' got out in rescue pods - fly to them.' : '.');
       if (global.Journal && global.Journal.add) global.Journal.add(G, 'build', line);
@@ -530,6 +545,7 @@
    * after its day, from any system). */
   function tick(G, t, hooks) {
     var n = 0;
+    gatherResidents(G);
     n += tickDig(G, t, hooks);
     /* Once the port is open your engineers wait in it: dock there (or land
      * at the old outpost) and they come aboard. */

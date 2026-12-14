@@ -337,6 +337,10 @@
              m0: el.m - n * t };
   }
 
+  /* Her crew become the station's. Not a hand who is down at an outpost
+   * somewhere (2026-12-13): they were not aboard, and stay yours. */
+  function movedIn(crew) { return (crew || []).filter(function (p) { return p && p.out !== 'outpost'; }); }
+
   /* ---- the tug you leave her in ---------------------------------------------- */
   function boardTug(G, st, loadout) {
     var s = G.ship, Cm = global.Combat, H = Cm && Cm.HULLS;
@@ -355,7 +359,7 @@
     s.groups = {};
     s.cargo = {};
     s.modules = [];
-    s.crew = [];
+    s.crew = (s.crew || []).filter(function (p) { return p && p.out === 'outpost'; });      // not aboard to move in (movedIn)
     s.passengers = 0;
     s.shipName = st.crawler.name ? st.crawler.name + '\'s tug' : 'Station tug';
     s.reg = null;
@@ -413,7 +417,7 @@
       faction: (lic.rec && lic.rec.fac) || (sys.ports && sys.ports[0] && sys.ports[0].faction) || null,
       crawler: { name: s.shipName || null, reg: s.reg || null, livery: s.livery || null,
                  liveryFaction: s.liveryFaction || null, paint: s.paint || null },
-      crew: (s.crew || []).slice(),
+      crew: movedIn(s.crew),
       stock: {}
     };
     for (var c in (s.cargo || {})) if (s.cargo[c] > 0) st.stock[c] = s.cargo[c];
@@ -1249,7 +1253,7 @@
     st.crawlers = (st.crawlers || 1) + 1;
     st.stitched = st.stitched || [];
     st.stitched.push({ name: s.shipName || null, livery: s.livery || null, at: t });
-    (s.crew || []).forEach(function (c) { st.crew.push(c); });
+    movedIn(s.crew).forEach(function (c) { st.crew.push(c); });
     var tug = boardTug(G, st, loadout);
     var cs = crawlerState(st, sys, t);
     if (cs) { s.pos = V.add(cs.pos, { x: 0, y: 0, z: 0.5 }); s.vel = V.clone(cs.vel); }

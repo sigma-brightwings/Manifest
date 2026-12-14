@@ -125,6 +125,16 @@ ok('with a drive, she may land elsewhere on it', s.landed && o.out > 40, o.out.t
 s.throttle = 1; var lo = Sim.liftOff(s, G.sys, G.t); s.throttle = 0; s.gravOn = false; s.settled = false;
 var taken = false; for (var lq = 0; lq < 400; lq++) { H.frame(50); if (s.landed || (s.gravHold && s.gravHold.pad)) taken = true; }
 ok('lifted off from elsewhere on the rock, the pad leaves her be', lo.ok && !taken, said());
+/* Under time warp she is still set down ON it (the branch review: at 500x she
+ * came down 29 m to one side and was told she was on the pad). */
+var offs = [], worstOff = 0;
+[4, 6, 9].forEach(function (wi) {
+  ready('talon', false); hang(siteDir, 0.3); frames(2);
+  for (var wq = 0; wq < 600 && !s.landed; wq++) { G.warpIndex = wi; H.frame(16); }
+  var wo = s.landed ? offPadM().out : 999;
+  worstOff = Math.max(worstOff, wo); offs.push(s.landed ? wo.toFixed(1) : 'never'); G.warpIndex = 0; frames(3);
+});
+ok('at any warp you ask for, onto the pad', worstOff < 5 && s.hullHp === s.hullMax, offs.join(', ') + ' m');
 var worstGap = 0, worstId = '', tried = 0;
 hulls.forEach(function (id) {
   if (R.hullLength({ hullId: id, fit: {}, dryMass: Combat.HULLS[id].dryMass }) > Sim.PAD_MAX) return;

@@ -130,6 +130,20 @@ ok('a drone planted on it now is guarded by it and waits for nothing', (function
   return q.ok && d.baseT === t && Math.abs(d.stripRate - Cl.stripRate(sys) * Op.OUTPOST_STRIP) < 1e-12;
 })());
 
+/* Emptying the drone beside you during the five days must not set it digging
+ * again, or it never gets the outpost's bins (the branch review). */
+(function () {
+  var h = game(), b = land(h, A, t0); Cl.act(h, sys, t0, away(h, b, 120, 2)); var d = h.drones[0]; d.stripRate = 1e-9;
+  var t1 = t0 + 20 * DAY; land(h, A, t1); var o = Op.foundOnFoot(h, sys, t1, b, away(h, b, 60)).outpost;
+  var c = Cl.act(h, sys, t1 + DAY, d.at);
+  ok('emptied during the build, it still waits for the outpost', c.taken > 0 && d.baseT === o.doneAt, c.text);
+  ok('and then holds what the outpost\'s bins hold', Cl.hopper(h, d, t1 + 400 * DAY).cap === 90);
+  /* From the seat, with none on the rock: N plants one rather than say there is none. */
+  var h2 = game(), b2 = land(h2, A, t0); Op.foundOnFoot(h2, sys, t0, b2, away(h2, b2, 60));
+  var p = Cl.act(h2, sys, t0 + 9 * DAY);
+  ok('from the seat, with no drone on the rock, N sets one down', p.ok && h2.drones.length === 1, p.text || p.why);
+})();
+
 console.log('--- a world\'s outpost, in the same save ---');
 var world = sys.bodies.filter(function (b) { return b.kind === 'planet' && b.radius > 500; })[0], wk = 's353:' + world.id;
 function worldRun(H) {

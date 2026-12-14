@@ -305,7 +305,9 @@
     }
     if (mine.gone) {
       lines.push('A WEEK WITHOUT PAY — your crew take their kit and go');
-      s.crew = [];
+      /* Whoever is down at an outpost was not at the desk to walk out, and
+       * has nowhere to walk to (2026-12-13). */
+      s.crew = (s.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
     } else if (mine.unpaid > 0) {
       lines.push('PAYROLL SHORT — ' + mine.unpaid + ' d unpaid, ' + graceLeft(mine.unpaid));
     }
@@ -343,7 +345,7 @@
       }
       if (pay.gone) {
         lines.push(rec.name + "'s crew went a week unpaid and left her");
-        rec.crew = [];
+        rec.crew = (rec.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
       } else if (pay.unpaid > 0) {
         lines.push(rec.name + ' payroll short — ' + pay.unpaid + ' d unpaid, ' +
                    graceLeft(pay.unpaid));

@@ -11145,8 +11145,10 @@
     /* AND THE PEOPLE. The hull is gone and they were in it. Leaving the
      * roster standing would have you paying a gunner who went down with
      * the ship, which is the payroll finding the bug for you — and a crew
-     * that survives every crash is a crew that never mattered. */
-    ship.crew = [];
+     * that survives every crash is a crew that never mattered.
+     * NOT THE ONES WHO WERE NOT IN IT (2026-12-13): a hand set down at an
+     * outpost is on this ship's books and a star system away from her. */
+    ship.crew = (ship.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
     ship.shieldHp = 0;
     ship.heatShed = 0;
     ship.missiles = 0;

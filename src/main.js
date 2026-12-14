@@ -1167,12 +1167,24 @@
     say(r.ok ? r.text : 'Grav-drive: ' + r.why, r.ok && r.on ? 6 : 3);
     HOOKS.sound('click');
   }
+  var HOLD_WARP = 2, holdWarpAt = -1e9, gravPulling = false;          // WARPS index: 25x
+  /* Before the step and not after it: one frame at the warp asked for is
+   * already past the ground. */
+  function holdGravWarp() {
+    if (!gravPulling || G.ship.landed || G.ship.docked || !(G.warpIndex > HOLD_WARP)) return;
+    G.warpIndex = HOLD_WARP;
+    if (performance.now() - holdWarpAt > 6000) { holdWarpAt = performance.now(); say('Warp held at ' + WARPS[HOLD_WARP] + 'x while she comes down', 3); }
+  }
   function gravDriveFrame(dtSim) {
     if (!Sim.stepGravDrive || !G.ship) return;
     var s = G.ship, was = s.gravHold && s.gravHold.id;
     var r = Sim.stepGravDrive(s, G, G.sys, G.t, dtSim);
+    /* HELD TO A CLOCK SHE CAN BE HELD ON (2026-12-13). A frame at high warp is
+     * minutes long and a descent is one: above 25x she was put down beside
+     * the pad instead of on it, and above 10,000x never at all. */
+    gravPulling = !!(r.held && !r.why && !r.landed && !s.landed);
     if (r.lost) { say('The rock is gone from under you  \u2014  she is adrift', 6); G.gravWhy = null; return; }
-    if (r.landed) { G.gravWhy = null; if (r.pad && !s.crashed) say('On the pad at ' + r.pad.name + '  -  it has her. U lifts you off', 6); return; }
+    if (r.landed) { G.gravWhy = null; if (r.pad && !s.crashed && Sim.onPad(s, G.sys, G.t)) say('On the pad at ' + r.pad.name + '  -  it has her. U lifts you off', 6); return; }
     if (r.pad) {
       var pw = 'pad:' + r.pad.id + (r.why || '');
       if (pw !== G.gravWhy) { G.gravWhy = pw; say(r.why === 'too long' ? 'The pad at ' + r.pad.name + ' is too small for her  -  it takes ships up to ' + Math.round(Sim.PAD_MAX * 1000) + ' m'
@@ -6180,6 +6192,9 @@
     }
     /* Pads of yours on rocks (outposts.js portBody), which are in no list. */
     (G.sys.rockPads || []).forEach(function (p) { out.push(navEntry('body', p.id)); });
+    /* Hands of yours adrift, in a suit or a pod (outside.js): "fly to them"
+     * wants somewhere to fly. */
+    if (global.Outside && global.Outside.navRows) global.Outside.navRows(G).forEach(function (r) { out.push(r); });
     /* Unaccounted field contacts, which are not bodies and not ships but
      * are certainly things you want to fly at (sweepContactRows). */
     var fsRows = sweepContactRows();
@@ -6233,6 +6248,9 @@
         };
       }
       return null;
+    }
+    if (kind === 'adrift') {
+      return (global.Outside && global.Outside.navRows ? global.Outside.navRows(G) : []).filter(function (r) { return r.id === id; })[0] || null;
     }
     if (kind === 'ship' && G.showTraffic) {
       var ships = Sim.shipsAll(G.sys, G.t);
@@ -8234,6 +8252,7 @@
     /* The survey switch's cap goes on before the step, so not one frame
      * runs past it (an encounter's is applied after, for the next frame). */
     stepSurveySwitch(dtReal);
+    holdGravWarp();
     var warp = WARPS[G.warpIndex];
     G.lastDtSim = 0;
 

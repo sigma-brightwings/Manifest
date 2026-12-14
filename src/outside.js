@@ -359,13 +359,30 @@
    * `pod`, and the clock that kills a hand on a candle does not run. Two
    * hundred metres apart, so that each is somebody you go to. */
   var POD_APART = 0.2;
-  function castAdrift(G, people, pos, vel, t) {
+  /* BY WHERE THE ROCK WAS, AND STAYING THERE (the branch review, 2026-12-13).
+   * A hand off a hull coasts in a straight line, which is near enough for the
+   * twelve hours they have. A pod has no such clock, and a straight line off
+   * a belt's orbit is four thousand kilometres out in a day and millions in a
+   * month: alive, and never to be found. So a pod keeps the rail of the rock
+   * it left (`rail`: which rock, and how far off it), which goes on being
+   * worked out whether or not the rock is there (rings.js fieldMember). */
+  function onRail(G, r) {
+    var Sim = global.Sim, V = global.V, here = (G.here && G.here.id) || 'sys';
+    if (!r.rail || !Sim || !Sim.rockBody || !G.sys || r.sysKey !== here) return false;
+    var b = Sim.rockBody(G.sys, r.rail.rock);
+    if (!b) return false;
+    var st = Sim.bodyState(b, G.sys, G.t || 0);
+    r.pos = V.add(st.pos, r.rail.off); r.vel = V.clone(st.vel);
+    return true;
+  }
+  function castAdrift(G, people, pos, vel, t, rockId) {
     var V = global.V, s = G.ship, n = people.length, out = [];
     people.forEach(function (p, i) {
       var rec = { id: p.id, name: p.name, role: p.role, rating: p.rating, pod: true,
                   pos: V.add(pos, { x: (i - (n - 1) / 2) * POD_APART, y: 0, z: 0 }), vel: V.clone(vel),
                   o2: O2_SECONDS, t0: t, beacon: true, shipName: (s && s.name) || 'your ship', reg: (s && s.reg) || null,
                   sysKey: (G.here && G.here.id) || 'sys', mended: 0, dead: false, mourned: false };
+      if (rockId) rec.rail = { rock: rockId, off: { x: (i - (n - 1) / 2) * POD_APART, y: 0, z: 0 } };
       (G.adrift = G.adrift || []).push(rec); out.push(rec);
       if (s && !onBooks(s, p)) (s.crew = (s.crew || []).slice()).push({ id: p.id, name: p.name, role: p.role, rating: p.rating });
       if (s) markOut(s, p, 'adrift');
@@ -410,7 +427,7 @@
     for (var i = 0; i < list.length; i++) {
       var r = list[i];
       if (r.dead) continue;
-      if (r.pod) { if (V && r.pos && r.vel) r.pos = V.add(r.pos, V.scale(r.vel, dt)); continue; }
+      if (r.pod) { if (!onRail(G, r) && V && r.pos && r.vel) r.pos = V.add(r.pos, V.scale(r.vel, dt)); continue; }
       var wasAir = r.o2;
       r.o2 = Math.max(0, r.o2 - dt);
       /* The same crossing-based warning, and this is the case it was
@@ -440,6 +457,20 @@
     var here = (G && G.here && G.here.id) || 'sys';
     return ((G && G.adrift) || []).filter(function (r) {
       return !r.dead && r.sysKey === here;
+    });
+  }
+
+  /* As places to steer at (main.js navList). A person is not a body and not a
+   * ship, so a kind of their own, as a field contact has. */
+  function navRows(G) {
+    var V = global.V, s = G && G.ship;
+    if (!V || !s || !s.pos) return [];
+    return liveHere(G).filter(function (r) { return r.pos; }).map(function (r) {
+      if (r.pod) onRail(G, r);
+      /* (An `obj`, small and plain: the lock's readouts ask it for a size.) */
+      return { kind: 'adrift', id: r.id, obj: { id: r.id, kind: 'adrift', name: r.name, radius: 0.002 }, name: r.name + (r.pod ? ' - RESCUE POD' : ' - SUIT BEACON'),
+               type: r.pod ? 'yours, safe in a pod' : 'yours, ' + hoursWord(r.o2) + ' of air',
+               pos: V.clone(r.pos), vel: V.clone(r.vel || V.zero()), color: '#ffb86b', range: V.dist(r.pos, s.pos) };
     });
   }
 
@@ -559,7 +590,7 @@
     current: current, refusal: refusal, engineersAboard: engineersAboard,
     mendRate: mendRate, send: send, setTether: setTether, recall: recall,
     step: step, strand: strand, stepAdrift: stepAdrift,
-    liveHere: liveHere, pickupAt: pickupAt, recover: recover, castAdrift: castAdrift,
+    liveHere: liveHere, pickupAt: pickupAt, recover: recover, castAdrift: castAdrift, navRows: navRows,
     rep: rep, bumpRep: bumpRep, hallEffect: hallEffect, hoursWord: hoursWord,
     KEEP_DEAD: KEEP_DEAD, reconcile: reconcile, statusOf: statusOf, sameHand: sameHand
   };

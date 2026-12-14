@@ -84,6 +84,8 @@ var left = G.adrift.length, back = Cw.present(s).length;
 ok('everyone is adrift or already aboard, nobody dead', left + back === crew0 && left >= 1 && G.adrift.every(function (p) { return p.pod && !p.dead; }) && s.crew.length === crew0, left + ' in pods, ' + back + ' aboard');
 ok('their line says so', Out.statusOf(G, s.crew.filter(function (p) { return p.out === 'adrift'; })[0]) === 'adrift in a rescue pod', Out.statusOf(G, s.crew.filter(function (p) { return p.out === 'adrift'; })[0]));
 
+ok('and a lock is put on the first of them', !!G.navTarget && G.navTarget.kind === 'adrift', JSON.stringify(G.navTarget));
+
 console.log('--- the pods ---');
 /* Cast again by hand, so all four are out, well away from the ship. */
 var who = s.crew.slice(0, 4); G.adrift = [];
@@ -98,6 +100,20 @@ var name0 = JSON.stringify(Out.rep(G)); s.thrust = V.zero();
 for (i = 0; i < 12 && G.adrift.length; i++) { s.pos = V.clone(G.adrift[0].pos); s.vel = V.clone(G.adrift[0].vel); Out.step(G, 1e-6, hooks); }   // only the pods coast in here, not the ship
 ok('flown to, they come aboard', Cw.present(s).length === crew0 && G.adrift.length === 0);
 ok('and it costs your name nothing, nor earns it anything', JSON.stringify(Out.rep(G)) === name0, name0);
+/* FOUND, A MONTH LATER (the branch review): they are on the nav list, a lock
+ * on one holds, and they are still where the rock was - a pod coasting in a
+ * straight line was four thousand kilometres off the rock's path in a day. */
+G.adrift = []; s.pos = V.addScaled(Sim.bodyPosition(rock, G.sys, G.t), s.up, 40); s.vel = V.clone(Sim.bodyVelocity(rock, G.sys, G.t));
+Out.castAdrift(G, s.crew.slice(0, 4), Sim.bodyPosition(rock, G.sys, G.t), Sim.bodyVelocity(rock, G.sys, G.t), G.t, RID);
+var row = G.navRows().filter(function (x) { return x.kind === 'adrift'; });
+ok('every pod is on the nav list', row.length === 4 && /RESCUE POD/.test(row[0].name) && Math.abs(row[0].range - 40) < 1, row.length + ', ' + (row[0] && row[0].name));
+if (row[0]) G.navTarget = { kind: 'adrift', id: row[0].id }; frames(2);
+ok('and a lock on one holds', !!G.navTarget && G.navTarget.kind === 'adrift');
+var tWas = G.t; G.t += 30 * DAY; Out.step(G, 30 * DAY, hooks, { noPickup: true });
+var offKm = G.adrift.map(function (p) { return V.dist(p.pos, Sim.bodyPosition(rock, G.sys, G.t)); });
+ok('a month on they are still where the rock was', Math.max.apply(null, offKm) < 1, offKm.map(function (x) { return x.toFixed(2); }).join(' ') + ' km');
+ok('and which rock is in the save', JSON.parse(JSON.stringify(Save.snapshot(G))).adrift === undefined || G.adrift.every(function (p) { return p.rail && p.rail.rock === RID; }));
+G.t = tWas;
 /* And somebody cast off the hull is who they always were. */
 G.adrift = [{ id: 'c|p1', name: 'Tam Orr', role: 'pilot', rating: 2, pos: V.addScaled(s.pos, s.up, 80), vel: V.clone(s.vel), o2: 3600, sysKey: (G.here && G.here.id) || 'sys', dead: false }];
 Out.step(G, 7200, hooks, { noPickup: true });

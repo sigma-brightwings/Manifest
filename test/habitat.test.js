@@ -150,7 +150,33 @@ ok('and home up the ramp', !G.eva && !!G.walk && !!G.walk.ship);
 /* A hull with a lift instead of a ramp. */
 land('sump'); atFoot(); frames(3);
 ok('a lift hull lets you off the same', !!(G.eva && G.eva.on));
-/* The rock and pad gone while you are below is rocklost.test.js's. */
+
+console.log('--- your people are your people ---');
+/* The branch review's: each of these lost you the people you had left safe. */
+var lives = function () { return Op.teamAboardBooks(G, op).map(function (p) { return p.name; }).sort().join(); }, names = lives();
+ok('(two live there)', names === 'Ana Voss,Kes Lund', names);
+/* You keep this hull and buy another: her crew go into the fleet record. */
+G.fleet = [{ id: 'old', name: 'Old hull', port: null, crew: s.crew, wagesTo: G.t, berthTo: G.t, order: {} }]; s.crew = [];
+Op.tick(G, G.t, {});
+ok('changed ships: they are still there, and still yours', lives() === names && G.fleet[0].crew.length === 2 && G.fleet[0].crew.every(function (p) { return !p.out; }), lives() + ' / gone with the old hull: ' + G.fleet[0].crew.map(function (p) { return p.name; }).join());
+G.fleet = []; if (!s.crew.length) s.crew = [];
+/* You are killed in flight. */
+var both = s.crew.slice(); s.crew.push(Cw.make('Bo Quist', 'gunner', 2, 'g1'));
+Combat.stripForRespawn(s);
+ok('your ship lost: those aboard are gone, those under the rock are not', lives() === names && s.crew.length === 2, lives());
+s.crew = both.slice(); s.crew.push(Cw.make('Tam Orr', 'pilot', 5, 'p9'));
+/* And a week nobody is paid: the hands aboard walk off. */
+s.credits = 0; s.wagesTo = G.t - 60 * DAY; global.Fleet.settle(G, G.t);
+ok('unpaid: the same', lives() === names && !s.crew.some(function (p) { return p.name === 'Tam Orr'; }), s.crew.map(function (p) { return p.name; }).join());
+s.crew = both.slice();
+
+console.log('--- the rock goes while you are down there ---');
+s.credits = 1000; land('talon'); atFoot(); frames(3);
+var fr9 = Sim.standFrame(rock, port, G.t), q9 = Sim.bodyFixedDir(rock, G.t, V.add(fr9.pos, V.add(V.scale(fr9.right, 0.0168), V.scale(fr9.north, 0.0025))), true), l9 = V.len(q9);
+G.eva.on.d = { x: q9.x / l9, y: q9.y / l9, z: q9.z / l9 }; frames(2); H.key('e'); frames(3);
+ok('(below)', !!G.walk && !!G.walk.habitat);
+G.adrift = []; G.shattered = {}; G.shattered[global.Mining.rockKey(G, { id: rock.id })] = G.t; H.clock += 2000; frames(4);
+ok('you are in your ship, and they are out', !G.walk && !G.eva && !s.landed && G.outposts.length === 0 && G.adrift.length + Cw.present(s).length === 2, G.adrift.length + ' in pods');
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

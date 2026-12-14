@@ -78,7 +78,11 @@ before they update.
   turns. Hands off from 200 m, she used to come down twenty metres to one
   side of it. And she comes down faster while she is high, up to 15 m/s,
   easing to the same 3 m/s at the ground: a full reach takes about a minute
-  instead of three.
+  instead of three. Warp is held at 25x while she does.
+- Crew set down at an outpost are no longer lost with your ship, or with the
+  hands who walk off after a week unpaid. They were not aboard.
+- Anybody of yours adrift, in a suit or a pod, is on the nav list to be
+  locked and flown to.
 
 ### Fixed (2026-12-13)
 
