@@ -1176,7 +1176,7 @@
     if (r.pad) {
       var pw = 'pad:' + r.pad.id + (r.why || '');
       if (pw !== G.gravWhy) { G.gravWhy = pw; say(r.why === 'too long' ? 'The pad at ' + r.pad.name + ' is too small for her  -  it takes ships up to ' + Math.round(Sim.PAD_MAX * 1000) + ' m'
-        : 'The pad at ' + r.pad.name + ' has her  -  ' + (r.why ? 'gear down [SHIFT+G] and it brings you in' : 'hands off, it brings you in'), 5); }
+        : 'The pad at ' + r.pad.name + ' has her  -  ' + (r.why ? 'gear down [SHIFT+G] and it brings you in' : 'hands off, it brings you in. Gear up to wave it off'), 5); }
       return;
     }
     if (!s.gravOn) { G.gravWhy = null; return; }

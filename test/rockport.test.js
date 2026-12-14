@@ -68,7 +68,7 @@ ok('not a second early', !op.port);
 G.t = doneAt + 10; Op.tick(G, G.t, { say: function (l) { lines.push(l); } }); frames(2);
 var port = G.sys.byId[op.portId];
 ok('the dig opens a port', !!op.port && !!port && port.rockPad && port.habitat && port.parentBody === rock && port.name === op.portName, op.portName);
-ok('and says what it is', lines.length === 1 && /is open/.test(lines[0]) && /pad/.test(lines[0]), lines[0]);
+ok('and says what it is, and what it will take', lines.length === 1 && /is open/.test(lines[0]) && /ship of yours up to 55 m/.test(lines[0]), lines[0]);
 ok('nothing in the lists the game walks', [G.sys.bodies.length, (G.sys.ports || []).length, (G.sys.pads || []).length, (G.sys.traffic || []).length, G.stations.length].join() === lists0 && !port.market, lists0);
 cr0 = s.credits; Op.tick(G, G.t + 365 * DAY, {}); if (global.Stations) global.Stations.settle(G, G.t + 365 * DAY, {});
 ok('no bill', s.credits === cr0);
@@ -121,6 +121,10 @@ ok('from ten places over there, every one onto the pad, unhurt, with no jump', w
 ready('talon', true); var elsewhere = turned(siteDir, 110, 4); hang(elsewhere, 0.06);
 wait(4000, function () { return s.landed; }); o = offPadM();
 ok('with a drive, she may land elsewhere on it', s.landed && o.out > 40, o.out.toFixed(0) + ' m off');
+/* Lifting off from there is leaving the rock, pad and all. */
+s.throttle = 1; var lo = Sim.liftOff(s, G.sys, G.t); s.throttle = 0; s.gravOn = false; s.settled = false;
+var taken = false; for (var lq = 0; lq < 400; lq++) { H.frame(50); if (s.landed || (s.gravHold && s.gravHold.pad)) taken = true; }
+ok('lifted off from elsewhere on the rock, the pad leaves her be', lo.ok && !taken, said());
 var worstGap = 0, worstId = '', tried = 0;
 hulls.forEach(function (id) {
   if (R.hullLength({ hullId: id, fit: {}, dryMass: Combat.HULLS[id].dryMass }) > Sim.PAD_MAX) return;

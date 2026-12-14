@@ -835,7 +835,7 @@
   function openRock(G, op, hooks) {
     op.port = op.id; op.portId = portIdOf(op); op.portName = portNameFor(op);
     if (G.sys && op.star === starOf(G)) refreshShelves(G, G.sys, G.t || 0);
-    var line = 'The drilling team on ' + op.name + ' is through: ' + op.portName + ' is open. One landing pad that holds any ship of yours, ' +
+    var line = 'The drilling team on ' + op.name + ' is through: ' + op.portName + ' is open. One landing pad that holds any ship of yours up to ' + Math.round(((global.Sim && global.Sim.PAD_MAX) || 0.055) * 1000) + ' m, ' +
                'and quarters under the rock, where your people live now.';
     if (hooks && hooks.say) hooks.say(line, 10);
     if (global.Journal && global.Journal.add) global.Journal.add(G, 'build', op.portName + ' opened on ' + op.name + ' - a pad and quarters of your own');

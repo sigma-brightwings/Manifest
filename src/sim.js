@@ -6047,7 +6047,8 @@
     var g = surfaceG(body), accel = (ship.maxAccel || 0) * Math.max(0, ship.throttle || 0);
     if (!(accel > g * 1.02)) return { ok: false, accel: accel, g: g, max: ship.maxAccel || 0 };
     updateLandedShip(ship, sys, t);
-    var up = ship.up, offPad = onPad(ship, sys, t);
+    /* Off any part of a rock that has a pad, not only off the pad. */
+    var up = ship.up, offPad = isRock(body) ? padHere(sys, body) : null;
     ship.padLeft = offPad ? offPad.id : null;
     ship.pos = V.add(ship.pos, V.scale(up, 0.03));
     ship.vel = V.add(ship.vel, V.scale(up, 0.004));
