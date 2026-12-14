@@ -58,7 +58,8 @@ check('every page opens while standing on a rock', !threw, threw ? String(threw.
 
 check('main.js says whether there is ground to walk on', typeof G.noGroundHere === 'function');
 var why = G.noGroundHere(s);
-check('stepping off the ramp onto a rock is refused in words', typeof why === 'string' && /nothing to walk on/i.test(why), why);
+/* 2026-12-13: a rock is walked now, while the drive holds you to it (rockstep.test.js). */
+check('with nothing to hold you to the rock, stepping off is refused in words', typeof why === 'string' && /nothing would hold you/i.test(why), why);
 var planet = G.sys.bodies.filter(function (b) { return b.kind === 'planet'; })[0];
 check('a world is still ground', G.noGroundHere({ landed: true, landedOn: planet }) === null);
 check('so is no landing at all', G.noGroundHere({ landed: false, landedOn: null }) === null);

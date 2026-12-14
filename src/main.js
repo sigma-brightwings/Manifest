@@ -2425,6 +2425,8 @@
         G.keys[wk] = true;
         if (wk === ' ') e.preventDefault();
         if (wk === 'e' || wk === 'enter') { e.preventDefault(); evaGrab(); }
+        /* Feet on a rock (2026-12-13): N is the drone, at your feet. */
+        else if (wk === 'n' && G.eva.on && !e.repeat) rockDroneKey();
         return;
       }
       if (G.walk && flying() && wk !== 'escape') {
@@ -3034,6 +3036,12 @@
        * the old drag requirement would have meant you could only turn the
        * ship while firing it. Everywhere else a drag is still a drag. */
       /* In a suit the mouse turns you, all the way round any way. */
+      if (G.eva && G.eva.on && flying() && !menuOpen()) {
+        if (pointerLocked()) global.RockWalk.look(G.eva.on, (e.movementX || 0) * WALK_LOOK, -(e.movementY || 0) * WALK_LOOK);
+        else if (dragging) global.RockWalk.look(G.eva.on, (e.clientX - lastX) * 0.0045, -(e.clientY - lastY) * 0.0045);
+        lastX = e.clientX; lastY = e.clientY;
+        return;
+      }
       if (G.eva && flying() && !menuOpen() && global.Eva) {
         if (pointerLocked()) global.Eva.look(G.eva, (e.movementX || 0) * WALK_LOOK, -(e.movementY || 0) * WALK_LOOK);
         else if (dragging) global.Eva.look(G.eva, (e.clientX - lastX) * 0.0045, -(e.clientY - lastY) * 0.0045);
@@ -14439,18 +14447,24 @@
     var p = lockPlan();
     return p && p.decks ? p.decks.main : p;
   }
-  /* NO GROUND ON A ROCK (2026-12-12). A ship can stand on a belt rock now
-   * (Sim.rockBody, the grav-drive), and landedOn is then a few hundred
+  /* STEPPING OFF ONTO A ROCK (2026-12-12, rewritten 2026-12-13). A ship can
+   * stand on a belt rock (Sim.rockBody, the grav-drive): a few hundred
    * metres of loose stone with a millionth of a g. The outside-walk is a
-   * flat patch of a world with weight on it; drawn round a rock it would be
-   * a plain to the horizon where there is a boulder, and a pilot who walked
-   * ten paces would be standing in space. Refused in words, at the foot of
-   * the ramp, until walking a rock is built for what a rock is. Returns the
-   * reason, or null where there is ground. */
+   * flat patch of a world with weight on it, and drawn round a rock it would
+   * be a plain to the horizon where there is a boulder; so for a day the
+   * ramp's foot refused you. Now a rock is walked as a rock (rockwalk.js),
+   * and what is asked here is what would HOLD you: the ship's grav-drive,
+   * while she stands on it with the drive on. Off, and one step would be the
+   * last contact you had with it. Returns the reason, or null. */
+  function rockHold(body) {
+    var s = G.ship;
+    if (!body || !Sim.isRock(body)) return 'There is no rock here to stand on.';
+    if (global.Mining && global.Mining.isGone && global.Mining.isGone(G, { id: body.id })) return 'The rock is gone.';
+    if (s && s.landed && s.landedOn === body && s.gravOn && Sim.hasGravDrive(s)) return null;
+    return 'The grav-drive is off  -  nothing would hold you to ' + body.name + '. Shift+K, then step off.';
+  }
   function noGroundHere(hull) {
-    return hull && hull.landed && Sim.isRock && Sim.isRock(hull.landedOn)
-      ? 'Nothing to walk on out here  \u2014  ' + hull.landedOn.name + ' has no weight to hold you to it. The drone goes out on its own (N).'
-      : null;
+    return hull && hull.landed && Sim.isRock && Sim.isRock(hull.landedOn) ? rockHold(hull.landedOn) : null;
   }
   var noGroundSaidAt = -1e9;
   function refuseRockWalk() {
@@ -14560,6 +14574,7 @@
         /* In open space, off the end of it is a spacewalk (eva.js). */
         if (lockCtx().vacuum) { startEva(walkHull()); return; }
         if (refuseRockWalk()) return;
+        if (startRockWalk(walkHull())) return;
         var op = Render.outsidePlan(walkHull());
         if (op) {
           w.plan = op; w.outside = true; w.near = null;
@@ -14629,7 +14644,9 @@
       if (t < 0.99) w.evaHold = false;
       if (t >= 0.999) {
         if (lockCtx().vacuum) { if (!w.evaHold) startEva(walkHull()); return; }
+        if (w.evaHold && Sim.isRock(walkHull().landedOn)) return;
         if (refuseRockWalk()) return;
+        if (startRockWalk(walkHull())) return;
         /* Handed over where the platform IS, not where it will stop
          * (2026-12-12): eased, it spends its last quarter-second inside
          * the 0.999 gate, and stepping you onto the full drop a Crawler's
@@ -15322,12 +15339,148 @@
     if (!shove) say(left ? 'Out of her and into open space  —  your line still runs back to your own ramp; H reels you in'
                          : 'Out in your suit  —  WASD, Space and Ctrl fire the jets, X brakes, H reels you in on the line, E takes hold of a ramp', 8);
   }
+  /* ---- on foot on a rock (2026-12-13) --------------------------------------
+   * rockwalk.js is the walking, in the rock's own frame. It is a STATE OF THE
+   * SUIT (`G.eva.on`) and not a third way to be out of the ship, because
+   * everything round it is the suit's already: the view through the helmet,
+   * the marks, the ramp you take hold of, and where you are the moment the
+   * hold fails. `pos`, `vel`, `f` and `u` are worked out from it each frame,
+   * so whatever reads a suit reads a walker. */
+  function rockGroundFn(body) {
+    return function (x, y, z) { var g = Sim.rockFace(body, x, y, z); return { r: g.r * body.radius, n: g.n }; };
+  }
+  function poseRockWalker(e) {
+    var on = e.on, b = Sim.rockBody(G.sys, on.body), RW = global.RockWalk;
+    var eye = RW.eye(on, rockGroundFn(b)), c = Math.cos(on.pitch), s = Math.sin(on.pitch);
+    e.pos = V.add(Sim.bodyPosition(b, G.sys, G.t), Sim.bodyFixedDir(b, G.t, eye, false));
+    e.vel = Sim.surfaceVelocity(b, e.pos, G.sys, G.t);
+    e.f = V.norm(Sim.bodyFixedDir(b, G.t, V.add(V.scale(on.f, c), V.scale(on.n, s)), false));
+    e.u = V.norm(Sim.bodyFixedDir(b, G.t, V.sub(V.scale(on.n, c), V.scale(on.f, s)), false));
+    e.r = V.norm(V.cross(e.f, e.u));
+  }
+  /* Off the foot of her ramp, or her lift's platform. False where she is not
+   * standing on a rock: the caller has ground of its own. */
+  function startRockWalk(ship) {
+    var w = G.walk, b = ship && ship.landed ? ship.landedOn : null;
+    if (!w || !global.Eva || !global.RockWalk || !Sim.isRock(b) || rockHold(b)) return false;
+    G.paused = false;
+    G.cam.buildWalker(cockpitShip(), w, w.plan.floorY + (w.rideDy || 0) + (w.dy || 0) + (w.eyeDy || 0), 100, 100);
+    var eye = Sim.bodyFixedDir(b, G.t, V.sub(G.cam.eye, Sim.bodyPosition(b, G.sys, G.t)), true);
+    var f = Sim.bodyFixedDir(b, G.t, G.cam.f, true);
+    G.walk = null; npcScene = null;
+    if (G.talk) G.talk = null;
+    G.eva = global.Eva.start({ pos: V.clone(G.cam.eye), vel: V.clone(ship.vel || V.zero()), fwd: G.cam.f, up: cockpitShip().up });
+    G.eva.on = global.RockWalk.start(b.id, eye, f, rockGroundFn(b));
+    G.warpIndex = 0;
+    G.viewMode = 'cockpit';
+    poseRockWalker(G.eva);
+    say('On ' + b.name + ', in your suit  -  the grav-drive holds you to it. WASD walk, Shift run, N plants a drone, E at the ramp takes you in', 8);
+    return true;
+  }
+  /* Your own hull, at shin, waist and head: a step that would cross her
+   * skin is not taken. */
+  function rockBlocked(b, n) {
+    if (!Render.hullSegmentHit) return null;
+    var c = Sim.bodyPosition(b, G.sys, G.t);
+    return function (from, to) {
+      return [0.0004, 0.001, 0.0016].some(function (h) {
+        function at(p) { return V.add(c, Sim.bodyFixedDir(b, G.t, V.addScaled(p, n, h), false)); }
+        return !!Render.hullSegmentHit(G.ship, at(from), at(to), 0.0003);
+      });
+    };
+  }
+  function rockWalkUpdate(dt, keys) {
+    var e = G.eva, b = Sim.rockBody(G.sys, e.on.body), why = b ? rockHold(b) : 'The rock is gone.';
+    G.warpIndex = 0;
+    if (!flying() && !why) { poseRockWalker(e); return; }
+    if (!why) {
+      global.RockWalk.step(e.on, keys, dt, rockGroundFn(b), rockBlocked(b, e.on.n));
+      poseRockWalker(e);
+      e.mine = rampFootWorld(G.ship); e.tg = null;
+      e.ref = { pos: G.ship.pos, vel: G.ship.vel || V.zero(), name: 'your ship', mine: true };
+      return;
+    }
+    /* THE HOLD IS GONE: you are a suit beside a rock, moving with the ground
+     * you were standing on, on a line as long as the walk you were on. It
+     * costs the time to come home and never the career. `pos` is last
+     * frame's, a frame behind the ships; moved on by the ground's speed so
+     * the line is not measured short. */
+    e.pos = V.addScaled(e.pos, e.vel, dt);
+    var mine = rampFootWorld(G.ship);
+    e.on = null;
+    e.lineKm = Math.max(global.Eva.LINE_KM, (mine ? V.dist(e.pos, mine.world) : 0) * 1.02 + 0.002);
+    e.mine = mine; e.tg = null;
+    e.ref = { pos: G.ship.pos, vel: G.ship.vel || V.zero(), name: 'your ship', mine: true };
+    say('The hold is gone  -  you are off the rock. H reels you in.', 8);
+  }
+  /* N out here (claims.js act, `at`). */
+  function rockDroneKey() {
+    var d = G.eva.on.d;
+    var r = global.Claims ? global.Claims.act(G, G.sys, G.t, { lat: Math.asin(Math.max(-1, Math.min(1, d.z))), lon: Math.atan2(d.y, d.x) }) : { ok: false };
+    say(r.ok ? r.text : 'Drone: ' + (r.why || r.text || 'nothing to do'), 5);
+    if (r.ok && global.Save) global.Save.store(G);
+  }
+  /* A ROCK IS SOLID TO A SUIT (2026-12-13). It never was: the suit flew
+   * through every rock in a field, and nobody was near enough to one to
+   * find out. Any rock close by, its drawn surface and a metre. */
+  var SUIT_ROCK_KM = 0.001;
+  function suitRocks(p) {
+    var M = global.Mining, out = [];
+    if (!M || !M.rocksNear) return out;
+    M.rocksNear(G, G.sys, p, G.t, 0.05).forEach(function (rk) {
+      var b = Sim.rockBody(G.sys, rk.id);
+      if (b) { b.radius = rk.size; out.push(b); }
+    });
+    return out;
+  }
+  function evaRocks(rocks) {
+    var e = G.eva;
+    rocks.forEach(function (b) {
+      var bp = Sim.bodyPosition(b, G.sys, G.t), rel = V.sub(e.pos, bp), r = V.len(rel);
+      if (!(r > 1e-9)) return;
+      var floor = Sim.rockGround(b, G.sys, G.t, e.pos) + SUIT_ROCK_KM;
+      if (r >= floor) return;
+      var n = V.scale(rel, 1 / r);
+      e.pos = V.addScaled(bp, n, floor);
+      var into = V.dot(V.sub(e.vel, Sim.surfaceVelocity(b, e.pos, G.sys, G.t)), n);
+      if (into < 0) e.vel = V.addScaled(e.vel, n, -into);
+    });
+  }
+  /* WHERE THE WINCH PULLS when the rock is between you and the ramp: round
+   * it. Straight at the ramp it would pin you to the far side. A point a
+   * little way along the shortest way round, clear of the ground, moving as
+   * the rock turns under it. Null when the way is clear. */
+  function reelRound(e, home, rocks) {
+    for (var i = 0; i < rocks.length; i++) {
+      var b = rocks[i], bp = Sim.bodyPosition(b, G.sys, G.t), a = V.sub(e.pos, bp), h = V.sub(home, bp), hit = false;
+      /* The last of the line runs down to the ramp beside the ground; only
+       * what is in the way before that counts. */
+      for (var k = 1; k < 12 && !hit; k++) {
+        var p = V.add(a, V.scale(V.sub(h, a), k / 12));
+        if (V.dist(p, h) > 0.012 && V.len(p) < Sim.rockGround(b, G.sys, G.t, V.add(bp, p)) + SUIT_ROCK_KM) hit = true;
+      }
+      if (!hit) continue;
+      var an = V.norm(a), hn = V.norm(h), ax = V.cross(an, hn);
+      ax = V.len(ax) > 1e-3 ? V.norm(ax) : V.norm(V.cross(an, Math.abs(an.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }));
+      var th = Math.acos(Math.max(-1, Math.min(1, V.dot(an, hn)))), go = Math.min(th, 0.35), out = 0, d = an;
+      for (k = 0; k <= 4; k++) {
+        d = V.rotateAroundAxis(an, ax, go * k / 4);
+        out = Math.max(out, Sim.rockGround(b, G.sys, G.t, V.add(bp, d)));
+      }
+      var at = V.addScaled(bp, d, out + 0.005);
+      return { pos: at, vel: Sim.surfaceVelocity(b, at, G.sys, G.t) };
+    }
+    return null;
+  }
   function evaUpdate(dt, keys) {
     var e = G.eva, E = global.Eva;
     if (!e || !E) return;
     /* Nothing to be out in: your ship docked, landed or jumped without you
-     * cannot happen from the controls, but a load or a scripted move can. */
-    if (!G.ship || G.ship.docked || G.ship.landed || G.hyper) { G.eva = null; return; }
+     * cannot happen from the controls, but a load or a scripted move can.
+     * Landed ON A ROCK is the exception: that is where a walker's ship is,
+     * and where it still is if the drive that held the walker stops. */
+    if (!G.ship || G.ship.docked || (G.ship.landed && !Sim.isRock(G.ship.landedOn)) || G.hyper) { G.eva = null; return; }
+    if (e.on) { rockWalkUpdate(dt, keys); return; }
     G.warpIndex = 0;
     if (!flying()) return;
     /* The ships have already stepped this frame and the suit has not: ask
@@ -15338,9 +15491,18 @@
     var ref = { pos: G.ship.pos, vel: G.ship.vel || V.zero(), name: G.ship.shipName || 'your ship', mine: true };
     if (tg && tg.dist < V.dist(ahead, G.ship.pos)) ref = { pos: tg.live.pos, vel: tg.live.vel || V.zero(), name: tg.spec.name };
     var g = Sim.acceleration ? Sim.acceleration(e.pos, G.sys, G.t) : null;
-    var was = V.clone(e.pos);
-    E.step(e, keys, dt, { g: g, ref: ref, home: mine ? { pos: mine.world, vel: G.ship.vel || V.zero() } : null });
+    var was = V.clone(e.pos), rocks = suitRocks(ahead), round = null, fast = 0;
+    if (mine) {
+      round = keys && keys.h ? reelRound({ pos: ahead }, mine.world, rocks) : null;
+      /* A line longer than the ordinary one comes in faster, so the way home
+       * is minutes whatever the rock - and slows down before it gets there. */
+      var left = V.dist(ahead, mine.world);
+      fast = Math.min((e.lineKm || E.LINE_KM) / 120, round ? Infinity : left / 8);
+      if (!((e.lineKm || 0) > E.LINE_KM)) fast = 0;
+    }
+    E.step(e, keys, dt, { g: g, ref: ref, home: mine ? { pos: mine.world, vel: G.ship.vel || V.zero() } : null, reel: round, reelKms: fast });
     evaCollide(was, dt);
+    evaRocks(rocks);
     e.mine = mine; e.tg = evaTarget(); e.ref = ref;
   }
   /* SOLID HULLS AND WALLS FOR THE SUIT (2026-10-31). Astra: "collision
@@ -15448,7 +15610,7 @@
     G.aboard = null;
     startShipWalk('aboard');
     if (!G.walk) return;
-    G.walk.underway = true;
+    G.walk.underway = !G.ship.landed;
     G.walk.helm = G.evaHelm || null;
     placeOnRamp(rampFootWorld(G.ship));
     say(rampFootWorld(G.ship).lift ? 'On your own lift  —  the post raises it; the controls by the inner door cycle you in'
@@ -16629,6 +16791,57 @@
     }
     ctx.restore();
   }
+  /* The line of words under the middle of the view, for what E would do. */
+  function evaPrompt(ctx, prompt, w, vh) {
+    if (!prompt) return;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 13px ui-monospace, monospace';
+    var tw = ctx.measureText(prompt).width;
+    ctx.fillStyle = 'rgba(6,16,22,0.8)';
+    ctx.fillRect(w / 2 - tw / 2 - 12, vh / 2 + 26, tw + 24, 24);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fillText(prompt, w / 2, vh / 2 + 43);
+  }
+  function evaFoot(ctx, keysLine, w, vh) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(220,240,255,0.7)';
+    ctx.beginPath(); ctx.arc(w / 2, vh / 2, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(180,240,255,0.55)';
+    ctx.fillText(keysLine, w / 2, vh - 10);
+    if (G.message && performance.now() < G.messageUntil) {
+      ctx.font = 'bold 14px ui-monospace, monospace';
+      var mw = ctx.measureText(G.message).width;
+      ctx.fillStyle = 'rgba(6,16,22,0.85)';
+      ctx.fillRect(w / 2 - mw / 2 - 14, vh - 66, mw + 28, 30);
+      ctx.fillStyle = '#e6f0ff';
+      ctx.fillText(G.message, w / 2, vh - 46);
+    }
+  }
+  /* On foot on a rock: what holds you, how far the ramp is, your drones. */
+  function drawRockWalkHud(ctx, cam, w, vh, mine, taken) {
+    var e = G.eva, E = global.Eva, b = Sim.rockBody(G.sys, e.on.body), here = (G.here && G.here.id) || 'sys';
+    (G.drones || []).forEach(function (d) {
+      if (d.body !== b.id || d.star !== here) return;
+      evaMark(ctx, cam, V.add(Sim.bodyPosition(b, G.sys, G.t), Sim.surfaceOffset(b, { lat: d.at.lat, lon: d.at.lon, elevation: 0.002 }, G.t).pos),
+              'YOUR DRONE', '#9dffb0', w, vh, taken);
+    });
+    ctx.save();
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    var lines = ['ON ' + b.name.toUpperCase() + '  -  held by the grav-drive',
+                 'Ramp  ' + evaDist(mine ? V.dist(e.pos, mine.world) : 0)];
+    var bx = 16, by = vh - 72 - lines.length * 17;     // clear of the message line (evaFoot)
+    ctx.fillStyle = 'rgba(6,16,22,0.72)';
+    ctx.fillRect(bx - 8, by - 18, Math.max(300, ctx.measureText(lines[0]).width + 16), lines.length * 17 + 12);
+    ctx.fillStyle = '#bfe8ff';
+    lines.forEach(function (t, i) { ctx.fillText(t, bx, by + i * 17); });
+    evaPrompt(ctx, mine && E.reach(e, mine.world) ? 'E  -  ' + (mine.lift ? 'onto your lift' : 'up your ramp') : null, w, vh);
+    evaFoot(ctx, 'WASD  walk  \u00b7  Shift  run  \u00b7  mouse look  \u00b7  N  drone  \u00b7  E  use  \u00b7  Esc menu', w, vh);
+    ctx.restore();
+    G.hotspots = [];
+    drawIconBar(ctx, w, vh);
+  }
   function drawEvaView(ctx, cam, w, h) {
     var e = G.eva, E = global.Eva, vh = h - FBAR_H;
     var sunDir = sunDirAt(G.ship.pos);
@@ -16648,11 +16861,12 @@
     }
     var taken = [];
     evaMark(ctx, cam, mine && mine.world, 'YOUR RAMP', '#7dfaff', w, vh, taken);
+    if (e.on) { drawRockWalkHud(ctx, cam, w, vh, mine, taken); return; }
     if (tg && tg.foot) evaMark(ctx, cam, tg.foot.world, (tg.spec.name || 'her').toUpperCase() + ' — RAMP', '#ffb35a', w, vh, taken);
     /* The readout, bottom left. */
     var lines = [], gasF = e.gas / E.GAS_S;
     var homeD = mine ? V.dist(e.pos, mine.world) : 0;
-    lines.push({ t: 'Line  ' + evaDist(homeD) + ' of ' + Math.round(E.LINE_KM * 1000) + ' m' + (e.taut ? '  —  TAUT' : ''),
+    lines.push({ t: 'Line  ' + evaDist(homeD) + ' of ' + Math.round((e.lineKm || E.LINE_KM) * 1000) + ' m' + (e.taut ? '  —  TAUT' : ''),
                  c: e.taut ? '#ffcf7a' : '#bfe8ff' });
     if (e.ref) lines.push({ t: 'Drift against ' + (e.ref.mine ? 'your ship' : 'the ' + e.ref.name) + '  ' + (E.relSpeed(e, e.ref) * 1000).toFixed(1) + ' m/s', c: '#bfe8ff' });
     if (tg) {
@@ -16684,28 +16898,8 @@
     else if (tg && tg.foot && E.reach(e, tg.foot.world)) {
       prompt = (tg.spec.repelledUntil || 0) > G.t ? 'Her outer door is dogged shut' : 'E  —  force her outer door';
     }
-    ctx.textAlign = 'center';
-    if (prompt) {
-      ctx.font = 'bold 13px ui-monospace, monospace';
-      var tw = ctx.measureText(prompt).width;
-      ctx.fillStyle = 'rgba(6,16,22,0.8)';
-      ctx.fillRect(w / 2 - tw / 2 - 12, vh / 2 + 26, tw + 24, 24);
-      ctx.fillStyle = '#ffe9a8';
-      ctx.fillText(prompt, w / 2, vh / 2 + 43);
-    }
-    ctx.fillStyle = 'rgba(220,240,255,0.7)';
-    ctx.beginPath(); ctx.arc(w / 2, vh / 2, 2, 0, Math.PI * 2); ctx.fill();
-    ctx.font = 'bold 11px ui-monospace, monospace';
-    ctx.fillStyle = 'rgba(180,240,255,0.55)';
-    ctx.fillText('WASD, Space, Ctrl  jets  ·  X brake  ·  H reel in  ·  mouse look  ·  E take hold  ·  Esc menu', w / 2, vh - 10);
-    if (G.message && performance.now() < G.messageUntil) {
-      ctx.font = 'bold 14px ui-monospace, monospace';
-      var mw = ctx.measureText(G.message).width;
-      ctx.fillStyle = 'rgba(6,16,22,0.85)';
-      ctx.fillRect(w / 2 - mw / 2 - 14, vh - 66, mw + 28, 30);
-      ctx.fillStyle = '#e6f0ff';
-      ctx.fillText(G.message, w / 2, vh - 46);
-    }
+    evaPrompt(ctx, prompt, w, vh);
+    evaFoot(ctx, 'WASD, Space, Ctrl  jets  ·  X brake  ·  H reel in  ·  mouse look  ·  E take hold  ·  Esc menu', w, vh);
     ctx.restore();
     G.hotspots = [];
     drawIconBar(ctx, w, vh);
@@ -26007,6 +26201,12 @@
 
   G.newGame = newGame;
   G.noGroundHere = noGroundHere;
+  G.rockHold = rockHold;
+  G.startRockWalk = startRockWalk;
+  /* For probes: the way out of her and the foot of her ramp, which a test
+   * has to stand at without walking the ship to it. */
+  G.startShipWalk = startShipWalk;
+  G.rampFootWorld = rampFootWorld;
   /* Exposed for the same reason newGame is: a headless playtest needs to be
    * able to arrive somewhere without starting a career. It is also the hook
    * Save.restore already takes, so this is not a new entry point into the

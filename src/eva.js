@@ -19,7 +19,9 @@
  *   look(e, dyaw, dpitch)                 -> turns the suit (mouse)
  *   step(e, keys, dt, ctx) -> { thrust }  -> one frame
  *      keys: w s a d, ' ' (up), crouch (down), x (brake), h (reel)
- *      ctx:  { g, ref: { pos, vel }, home: { pos, vel } }
+ *      ctx:  { g, ref: { pos, vel }, home: { pos, vel }, reel: { pos, vel }, reelKms }
+ *            reel: where the winch is pulling, when the line lies round
+ *            something and is not straight to home; reelKms, how fast
  *   relSpeed(e, ref), reach(e, point)     -> for the HUD and the hatches
  *
  * Plain IIFE on `global`, `module.exports` for the tests. */
@@ -31,6 +33,9 @@
   var BRAKE = 0.0008;         // km/s^2 against your drift, X held
   var BRAKE_GAS = 0.6;        // s of pack per s of braking
   var LINE_KM = 0.3;          // the safety line, off your own ramp
+  /* A suit may carry a longer one, `lineKm` (2026-12-13): somebody walking a
+   * rock when the hold on them goes can be further out than the ordinary
+   * line, and fetching them up short would put them through the rock. */
   var REEL_KMS = 0.0015;      // H: 1.5 m/s back along it, no gas
   var REACH_KM = 0.004;       // a hatch within 4 m is within reach
   var BOARD_KM = 0.15;        // park within this of her to go across
@@ -43,7 +48,7 @@
     var r = v.norm(v.cross(f, u));
     u = v.norm(v.cross(r, f));
     return { pos: v.clone(o.pos), vel: v.clone(o.vel || { x: 0, y: 0, z: 0 }), f: f, u: u, r: r,
-             gas: GAS_S, line: o.line !== false, t: 0, thrusting: false };
+             gas: GAS_S, line: o.line !== false, lineKm: o.lineKm || LINE_KM, t: 0, thrusting: false };
   }
 
   /* Positive yaw turns right, positive pitch up (render.js buildCockpit's
@@ -96,10 +101,17 @@
     /* H: the line's winch. Toward your ramp at REEL_KMS, on top of her own
      * motion, eased in so it is a pull rather than a teleport. */
     var home = e.line ? ctx.home : null;
+    var LINE = e.lineKm || LINE_KM;
     if (keys.h && home) {
-      var to = v.sub(home.pos, e.pos), d = v.len(to);
-      if (d > REACH_KM * 0.5) {
-        var want = v.add(home.vel, v.scale(to, Math.min(REEL_KMS, d) / d));
+      var pull = ctx.reel || home, fast = Math.max(REEL_KMS, ctx.reelKms || 0);
+      /* FROM WHERE YOU WILL BE, NOT WHERE YOU WERE (2026-12-13). The ships
+       * have stepped already this frame and the suit has not, so at 55 km/s
+       * `e.pos` is most of a kilometre behind the ramp it is compared with,
+       * and the winch pulled along the ship's own course instead of toward
+       * her: measured, H held, 150 m out, and the suit went 100 m further. */
+      var to = v.sub(pull.pos, v.addScaled(e.pos, e.vel, dt)), d = v.len(to);
+      if (d > REACH_KM * 0.5 || ctx.reel) {
+        var want = v.add(pull.vel, v.scale(to, Math.min(fast, d) / Math.max(d, 1e-9)));
         var k = Math.min(1, dt * 2);
         e.vel = v.add(e.vel, v.scale(v.sub(want, e.vel), k));
       }
@@ -108,14 +120,14 @@
     /* The line goes taut: no further out, and nothing more outward. */
     if (home) {
       var off = v.sub(e.pos, home.pos), dl = v.len(off);
-      if (dl > LINE_KM) {
+      if (dl > LINE) {
         var nrm = v.scale(off, 1 / dl);
-        e.pos = v.addScaled(home.pos, nrm, LINE_KM);
+        e.pos = v.addScaled(home.pos, nrm, LINE);
         var out = v.dot(v.sub(e.vel, home.vel), nrm);
         if (out > 0) e.vel = v.sub(e.vel, v.scale(nrm, out));
       }
       /* Taut at its length, not only on the frame it fetched you up. */
-      e.taut = v.dist(e.pos, home.pos) >= LINE_KM * 0.999;
+      e.taut = v.dist(e.pos, home.pos) >= LINE * 0.999;
     }
     return { thrust: e.thrusting };
   }

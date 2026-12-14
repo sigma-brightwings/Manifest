@@ -205,7 +205,7 @@
    * NO ROCK RUNS OUT. A hundred-metre rock is millions of tonnes and a
    * drone digs under half a tonne a day; the belt's own total, in
    * G.extracted, is the depletion there is. */
-  function deployRock(G, sys, t, rock) {
+  function deployRock(G, sys, t, rock, at) {
     var S = Sv(), belt = beltOf(sys, rock);
     if (!S || !belt) return { ok: false, why: 'nothing here a drone can dig' };
     var key = keyOf(G, belt.id);
@@ -224,8 +224,10 @@
     G.drones = G.drones || [];
     var d = { id: 'drone-' + key + '-' + Math.round(t), key: key, star: (G.here && G.here.id) || 'sys',
               body: rock.id, name: rock.name, rock: { beltId: rr.beltId, fieldId: rr.fieldId, i: rr.i },
-              at: { lat: G.ship.landedAt.lat, lon: G.ship.landedAt.lon, elevation: 0 },
+              at: { lat: (at || G.ship.landedAt).lat, lon: (at || G.ship.landedAt).lon, elevation: 0 },
               cid: best.cid, grade: best.grade, t0: t, baseT: t, base: 0, stripRate: stripRate(sys) };
+    /* Two planted in the same second, on foot, are two drones. */
+    while (G.drones.some(function (o) { return o.id === d.id; })) d.id += 'b';
     G.drones.push(d);
     G.ship.drones -= 1;
     if (G.ship.hotDrones > 0) G.ship.hotDrones -= 1;
@@ -249,10 +251,32 @@
     return out;
   }
 
-  /* N, on the ground: collect from a drone beside you, else set one down. */
-  function act(G, sys, t) {
+  /* N ON FOOT, out on a rock (2026-12-13): what is at your feet, and not
+   * what is anywhere on the rock. From the seat "beside you" is the whole
+   * rock, because the ship cannot go and stand next to each drone; a walker
+   * can, and has to be able to plant a second one on the far side. */
+  var FEET_KM = 0.015;
+  function atFeet(G, sys, t, world, at) {
+    var V = global.V, Sim = global.Sim;
+    function groundAt(a) { return Sim.surfaceOffset(world, { lat: a.lat, lon: a.lon, elevation: 0 }, t).pos; }
+    var me = groundAt(at), best = null, bd = FEET_KM;
+    (G.drones || []).forEach(function (d) {
+      if (d.body !== world.id || d.star !== ((G.here && G.here.id) || 'sys')) return;
+      var r = V.dist(groundAt(d.at), me);
+      if (r <= bd) { bd = r; best = d; }
+    });
+    return best;
+  }
+
+  /* N, on the ground: collect from a drone beside you, else set one down.
+   * `at` { lat, lon } is where you are standing, when you are out on foot. */
+  function act(G, sys, t, at) {
     var world = landedWorld(G, sys);
     if (!world) return { ok: false, why: 'land on your claim first' };
+    if (at && world.rockRef) {
+      var mine = atFeet(G, sys, t, world, at);
+      return mine ? collect(G, sys, t, mine) : deployRock(G, sys, t, world, at);
+    }
     /* At an outpost, the whole claim at once (outposts.js). */
     var Op = global.Outposts, op = Op && Op.near ? Op.near(G, sys, t) : null;
     if (op && Op.standing(op, t)) return Op.collectAll(G, sys, t, op);
