@@ -1172,8 +1172,14 @@
     var s = G.ship, was = s.gravHold && s.gravHold.id;
     var r = Sim.stepGravDrive(s, G, G.sys, G.t, dtSim);
     if (r.lost) { say('The rock is gone from under you  \u2014  she is adrift', 6); G.gravWhy = null; return; }
-    if (r.landed) { G.gravWhy = null; return; }
-    if (!s.gravOn) return;
+    if (r.landed) { G.gravWhy = null; if (r.pad && !s.crashed) say('On the pad at ' + r.pad.name + '  -  it has her. U lifts you off', 6); return; }
+    if (r.pad) {
+      var pw = 'pad:' + r.pad.id + (r.why || '');
+      if (pw !== G.gravWhy) { G.gravWhy = pw; say(r.why === 'too long' ? 'The pad at ' + r.pad.name + ' is too small for her  -  it takes ships up to ' + Math.round(Sim.PAD_MAX * 1000) + ' m'
+        : 'The pad at ' + r.pad.name + ' has her  -  ' + (r.why ? 'gear down [SHIFT+G] and it brings you in' : 'hands off, it brings you in'), 5); }
+      return;
+    }
+    if (!s.gravOn) { G.gravWhy = null; return; }
     var now = r.held ? 'hold:' + r.held.id + (r.why ? ':' + r.why : '') : (r.why || '');
     if (now === G.gravWhy) return;
     G.gravWhy = now;
@@ -2674,6 +2680,9 @@
           var dockCand = null;
           var nav = navTargetState();
           if (nav && nav.kind === 'body' && nav.obj.kind === 'station') dockCand = nav.obj;
+          /* A pad of yours on a rock is not a thing you dock at (startAutodock). */
+          if (dockCand && dockCand.rockPad) { say(padWords(dockCand), 7); break; }
+          if (dockCand) { /* the lock is the candidate */ }
           else if (G.focus && G.focus.kind === 'station') dockCand = G.focus;
           /* T is the whole docking control, and it is contextual because
            * every letter that would have made a good second one is already
@@ -2827,6 +2836,16 @@
           openAnalyser('fitting');
           break;
         case 'u':
+          /* Off a pad on a rock (sim.js leavePad): nothing to ask for and
+           * nobody to ask. Her ramp comes up first, as for any lift. */
+          if (G.ship.landed && !G.walk && Sim.onPad && Sim.onPad(G.ship, G.sys, G.t)) {
+            if (!rampUpForLift()) break;
+            var padOff = Sim.leavePad(G.ship, G.sys, G.t);
+            G.ship.settled = false; G.ship.drive = null; G.warpIndex = 0;
+            HOOKS.sound('undock');
+            say('Off the pad at ' + padOff.name, 4);
+            break;
+          }
           /* Joined to a ship: U reels her tube in and leaves you adrift. */
           if (G.ship.tether && !G.walk) {
             if (global.Boarding) global.Boarding.release(G, G.sys);
@@ -3281,8 +3300,8 @@
       if (pick.children.length) {
         var far = 0;
         for (var j = 0; j < pick.children.length; j++)
-          far = Math.max(far, pick.children[j].orbit.a);
-        G.cam.dist = far * 3;
+          if (pick.children[j].orbit) far = Math.max(far, pick.children[j].orbit.a);   // a port on the ground has none (2026-12-13: this threw)
+        if (far > 0) G.cam.dist = far * 3;
       }
       say(pick.name + '  —  ' + (pick.typeName || pick.kind));
     }
@@ -4100,6 +4119,7 @@
    * saturated proportional-derivative law; BERTH creeps in along the last
    * few km slowly enough for the capture envelope to catch. The standoff
    * exists so the approach never cuts through the station itself. */
+  function padWords(p) { return p.name + ' has no tug  -  fly her to within 500 m, gear down, and the pad takes her'; }
   function startAutodock() {
     if (G.autodock) { cancelAutodock('cancelled'); return; }
     if (G.ship.docked) { say('Already docked', 2); return; }
@@ -4107,6 +4127,7 @@
     var nav = navTargetState();
     var st = nav && nav.kind === 'body' && nav.obj.kind === 'station' ? nav.obj : G.dockTarget;
     if (!st) { say('Lock a station first — [ ] cycles the nav list', 4); return; }
+    if (st.rockPad) { say(padWords(st), 7); return; }
     /* A PORT THAT WILL NOT OPEN IS NOT AN APPROACH PROBLEM, and flying the
      * approach anyway is how a barred station reads as a broken autopilot:
      * it cruises the leg, creeps into the envelope, and then simply sits
@@ -6153,6 +6174,8 @@
         range: V.dist(bs.pos, G.ship.pos)
       });
     }
+    /* Pads of yours on rocks (outposts.js portBody), which are in no list. */
+    (G.sys.rockPads || []).forEach(function (p) { out.push(navEntry('body', p.id)); });
     /* Unaccounted field contacts, which are not bodies and not ships but
      * are certainly things you want to fly at (sweepContactRows). */
     var fsRows = sweepContactRows();
@@ -6193,8 +6216,9 @@
   function navEntry(kind, id) {
     var i;
     if (kind === 'body') {
-      for (i = 0; i < G.sys.bodies.length; i++) {
-        var b = G.sys.bodies[i];
+      var pads = G.sys.rockPads || [], all = pads.length ? pads.concat(G.sys.bodies) : G.sys.bodies;
+      for (i = 0; i < all.length; i++) {
+        var b = all[i];
         if (b.id !== id) continue;
         var bs = Sim.bodyState(b, G.sys, G.t);
         return {
@@ -7965,6 +7989,14 @@
     if (!b || !G.sys) return;
     var bp = Sim.bodyPosition(b, G.sys, G.t);
     var n = V.norm(V.sub(s.pos, bp));
+    /* ON A ROCK, SQUARE TO THE FACE AND NOT TO THE LINE FROM ITS MIDDLE
+     * (2026-12-13). The two can be forty-five degrees apart. Her height was
+     * already put right the next frame (Sim.updateLandedShip), but her nose
+     * was levelled against the wrong line first and kept eight degrees of
+     * it. The foot is taken once, from where she touched. */
+    var onRock = Sim.isRock(b), spot0 = onRock ? Sim.landSpot(b, G.sys, G.t, s.pos) : null;
+    var face = onRock ? Sim.surfaceOffset(b, { lat: spot0.lat, lon: spot0.lon, elevation: 0 }, G.t) : null;
+    if (face) n = face.up;
     var f = V.sub(s.fwd, V.scale(n, V.dot(s.fwd, n)));
     if (V.len(f) < 1e-6) f = V.len(V.cross(n, s.right)) > 1e-6 ? V.cross(s.right, n) : { x: n.y, y: -n.x, z: 0 };
     s.fwd = V.norm(f);
@@ -7973,7 +8005,7 @@
     s.up = V.norm(V.cross(s.right, s.fwd));
     var fit = Render.hullFit ? Render.hullFit(s) : null;
     var stand = fit ? -fit.ground / 1000 : (Render.hullLength ? Render.hullLength(s) * 0.2 : 0.005);
-    s.pos = V.add(bp, V.scale(n, b.radius + stand));
+    s.pos = face ? V.add(bp, V.addScaled(face.pos, n, stand)) : V.add(bp, V.scale(n, b.radius + stand));
     /* The GROUND's velocity under her, not the world's centre (2026-11-03):
      * on a fast equator those differ by up to 2 km/s, and the centre's is
      * the speed of no ground there is. */
@@ -7989,7 +8021,7 @@
      * fwdB; updateLandedShip takes it from her restored nose, and the
      * branch that holds her settles her again on the first frame. */
     if (s.landedAt && s.landedAt.body === b.id && Sim.landSpot) {
-      var spot = Sim.landSpot(b, G.sys, G.t, s.pos);
+      var spot = spot0 || Sim.landSpot(b, G.sys, G.t, s.pos);
       s.landedAt.lat = spot.lat; s.landedAt.lon = spot.lon;
       s.landedAt.elevation = stand;
       s.landedAt.fwdB = Sim.bodyFixedDir ? Sim.bodyFixedDir(b, G.t, s.fwd, true) : undefined;
@@ -11035,16 +11067,15 @@
       if (!rec.rock || rec.star !== here) return;
       var b = Cl.bodyOf(G.sys, rec);
       if (!b || !b.rockRef || (global.Mining && global.Mining.isGone(G, { id: b.id }))) return;
-      var off = Sim.surfaceOffset(b, { lat: rec.at.lat, lon: rec.at.lon, elevation: 0 }, G.t), pos = V.add(Sim.bodyPosition(b, G.sys, G.t), off.pos);
+      var fr = Sim.standFrame(b, rec.at, G.t), pos = V.add(Sim.bodyPosition(b, G.sys, G.t), fr.pos);
       if (V.dist(pos, cam.eye) > ON_ROCK_LOOK) return;
-      /* Turned as the rock turns: its side is the rock's own. */
-      var bs = rockBasis({ spin: b.rockRef.spin }, G.t), side = V.sub(bs.right, V.scale(off.up, V.dot(bs.right, off.up)));
-      if (V.len(side) < 0.1) side = V.sub(bs.up, V.scale(off.up, V.dot(bs.up, off.up)));
-      side = V.norm(side);
-      GLW.queueMesh(cam, { pos: pos, right: side, up: V.cross(off.up, side), fwd: off.up }, mesh, 0.001, sunDirAt(pos));
+      GLW.queueMesh(cam, { pos: pos, right: fr.right, up: fr.north, fwd: fr.up }, mesh, 0.001, sunDirAt(pos));
     }
     (G.drones || []).forEach(function (d) { stand(d, Render.droneMesh()); });
     if (Op) Op.list(G).forEach(function (op) { stand(op, Render.outpostMesh(Op.standing(op, G.t))); });
+    (G.sys.rockPads || []).forEach(function (p) {
+      stand({ rock: true, star: here, body: p.parentBody.id, at: p }, Render.rockPadMesh());
+    });
   }
   function drawRingsAndRock(ctx, cam, inside, buried) {
     var Rg = global.Rings;
@@ -22957,7 +22988,8 @@
     /* --- the grav-drive (2026-12-12): on, and what it has hold of ---
      * A switch with no light is one you forget you left on, and this one
      * takes a ship down onto the next big rock she passes. */
-    if (G.ship.gravOn && (flying() || G.ship.landed)) {
+    var padHold = G.ship.gravHold && G.ship.gravHold.pad && G.sys.byId[G.ship.gravHold.pad];
+    if ((G.ship.gravOn || padHold) && (flying() || G.ship.landed)) {
       ctx.save();
       ctx.font = 'bold 10px ui-monospace, monospace';
       ctx.textAlign = 'center';
@@ -22967,7 +22999,7 @@
          * (sim.js rockGround), which is not its round size. */
         var gAlt = V.dist(G.ship.pos, Sim.bodyPosition(gh, G.sys, G.t)) -
                    (gh.rockRef && Sim.rockGround ? Sim.rockGround(gh, G.sys, G.t, G.ship.pos) : gh.radius);
-        gLine = 'GRAV-DRIVE HOLDS ' + gh.name.toUpperCase() + '  ' + Math.max(0, Math.round(gAlt * 1000)) + ' m' +
+        gLine = (padHold ? 'PAD HOLDS HER  ' + padHold.name.toUpperCase() : 'GRAV-DRIVE HOLDS ' + gh.name.toUpperCase()) + '  ' + Math.max(0, Math.round(gAlt * 1000)) + ' m' +
                 (G.ship.gear ? '' : '  \u2014  GEAR DOWN FIRST [SHIFT+G]');
       }
       ctx.fillStyle = gh ? 'rgba(140,255,190,0.92)' : 'rgba(140,220,255,0.75)';
@@ -26317,6 +26349,7 @@
    * has to stand at without walking the ship to it. */
   G.startShipWalk = startShipWalk;
   G.rampFootWorld = rampFootWorld;
+  G.navRows = navList;
   /* Exposed for the same reason newGame is: a headless playtest needs to be
    * able to arrive somewhere without starting a career. It is also the hook
    * Save.restore already takes, so this is not a new entry point into the

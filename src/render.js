@@ -19637,6 +19637,25 @@
     return (droneMeshKept = m);
   }
 
+  /* The pad's deck (2026-12-13): plates on the levelled floor, not a
+   * platform over it - the ground she stands on is the rock's, so nothing
+   * here stands more than a few centimetres proud. Metres, z up. */
+  var rockPadKept = null;
+  function rockPadMesh() {
+    if (rockPadKept) return rockPadKept;
+    var m = { v: [], f: [], c: [] }, i, w;
+    prism(m, 24, 17, 17, -0.4, 0.015, 0, 0, '#4b5157', '#555c63');
+    prism(m, 24, 12.2, 12.2, -0.3, 0.022, 0, 0, '#d8a53a', '#d8a53a');
+    prism(m, 24, 11.4, 11.4, -0.2, 0.029, 0, 0, '#555c63', '#5f676f');
+    prism(m, 16, 2.4, 2.4, -0.1, 0.036, 0, 0, '#d8a53a', '#d8a53a');
+    prism(m, 16, 1.8, 1.8, -0.05, 0.043, 0, 0, '#3f464c', '#3f464c');
+    for (i = 0; i < 8; i++) {
+      w = (i + 0.5) / 8 * 2 * Math.PI;
+      prism(m, 6, 0.22, 0.16, -0.1, 0.045, Math.cos(w) * 15.4, Math.sin(w) * 15.4, '#9fffd0', '#d6ffe9');       // lamps, flush
+    }
+    return (rockPadKept = m);
+  }
+
   function hullSegmentHit(ship, a, b, radKm) {
     var hs = hullSolidOf(ship);
     if (!hs || !ship.pos || !ship.fwd || !ship.up || !ship.right) return null;
@@ -20849,7 +20868,7 @@
     BOLT_MIN_W: BOLT_MIN_W, BOLT_MAX_W: BOLT_MAX_W, BOLT_SEGS: BOLT_SEGS,
     SHIP_LEN: SHIP_LEN, TRUE_LEN: TRUE_LEN, hullLength: hullLength,
     BRIDGE: BRIDGE, bridgeSpec: bridgeSpec, bridgeFrame: bridgeFrame, bridgeCutMesh: bridgeCutMesh,
-    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
+    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
     OUTSIDE_CROUCH: OUTSIDE_CROUCH,
     drawAttitudeLadder: unblurred(drawAttitudeLadder),
     drawFlightPathMarker: drawFlightPathMarker,

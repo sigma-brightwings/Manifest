@@ -91,7 +91,7 @@ var GROUPS = {
     'test/appeal.test.js', 'test/tourism.test.js', 'test/resorts.test.js', 'test/seams.test.js', 'test/catalogue.test.js', 'test/lore.test.js'
   ],
   ground: [
-    'test/survey.test.js', 'test/rockbody.test.js', 'test/rockshelf.test.js', 'test/rockwalk.test.js', 'test/rockstep.test.js', 'test/rockoutpost.test.js', 'test/rockoutpostscreen.test.js', 'test/rocklanded.test.js', 'test/gravdrive.test.js', 'test/gravkey.test.js', 'test/rockdrone.test.js', 'test/pips.test.js', 'test/pipscreen.test.js', 'test/crewpod.test.js', 'test/surveyswitch.test.js', 'test/sounder.test.js', 'test/weather-layer.test.js', 'test/guidance.test.js', 'test/charts.test.js', 'test/gravity.test.js', 'test/interior.test.js', 'test/magnetics.test.js', 'test/interior-cut.test.js', 'test/claims.test.js', 'test/outposts.test.js', 'test/digs.test.js', 'test/dronedrop.test.js', 'test/ground.test.js',
+    'test/survey.test.js', 'test/rockbody.test.js', 'test/rockshelf.test.js', 'test/rockwalk.test.js', 'test/rockstep.test.js', 'test/rockoutpost.test.js', 'test/rockoutpostscreen.test.js', 'test/rockport.test.js', 'test/rocklanded.test.js', 'test/gravdrive.test.js', 'test/gravkey.test.js', 'test/rockdrone.test.js', 'test/pips.test.js', 'test/pipscreen.test.js', 'test/crewpod.test.js', 'test/surveyswitch.test.js', 'test/sounder.test.js', 'test/weather-layer.test.js', 'test/guidance.test.js', 'test/charts.test.js', 'test/gravity.test.js', 'test/interior.test.js', 'test/magnetics.test.js', 'test/interior-cut.test.js', 'test/claims.test.js', 'test/outposts.test.js', 'test/digs.test.js', 'test/dronedrop.test.js', 'test/ground.test.js',
     'test/mining.test.js', 'test/prospectors.test.js', 'test/biomes.test.js',
     'test/seaplatform.test.js'],
   story: [

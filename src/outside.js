@@ -171,7 +171,7 @@
       var Op = global.Outposts, l = Op && G ? Op.list(G) : [], op = null;
       for (var k = 0; k < l.length; k++) if (l[k].id === p.outpost) op = l[k];
       if (!op) return 'down at an outpost';
-      if (op.port) return 'waiting at ' + op.portName;
+      if (op.port) return (op.rock ? 'at ' : 'waiting at ') + op.portName;
       /* Founders stay whether or not anybody is digging (2026-12-13). */
       return (op.team || []).some(function (m) { return m.id === p.id; }) ? 'drilling on ' + op.name : 'at the outpost on ' + op.name;
     }

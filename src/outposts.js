@@ -329,7 +329,7 @@
    * it: the stand-ins belong to the system, and a system outlives a career. */
   function refreshShelves(G, sys, t) {
     if (!sys) return;
-    var now = {};
+    var now = {}, pads = [];
     list(G).forEach(function (op) {
       if (!op.rock || !op.site || op.star !== starOf(G)) return;
       var b = bodyOf(G, sys, op);
@@ -337,7 +337,10 @@
       now[b.id] = true;
       if (!b.shelf || b.shelf.spec !== op.site) b.shelf = { spec: op.site, p: 0 };
       b.shelf.p = levelled(op, t);
+      if (op.port) pads.push(portBody(sys, op, b));
     });
+    (sys.rockPads || []).forEach(function (p) { if (pads.indexOf(p) < 0) delete sys.byId[p.id]; });
+    sys.rockPads = pads;
     (sys.shelved || []).forEach(function (id) { if (!now[id] && sys.byId[id]) sys.byId[id].shelf = null; });
     sys.shelved = Object.keys(now);
   }
@@ -676,8 +679,14 @@
     if (!op) return 'land at your outpost first';
     if (!standing(op, t)) return 'the outpost is still being built';
     if (op.port) return 'the dig is done - ' + op.portName + ' stands there now';
+    /* A pad wants level ground, so on a rock the drone's work comes first. */
+    if (op.rock && levelled(op, t) < 1) {
+      var lv = levelDoneAt(op);
+      return 'the site is not level yet - ' + (lv < Infinity ? daysLeft(lv, t) : siteWords(G, op, t));
+    }
     if (!engineersFor(G, op).length) return 'no engineers aboard - a crew hall can sign one on';
-    if (!op.dig || !op.dig.paid) {
+    /* (No station licence for a rock's port: it trades with nobody.) */
+    if (!op.rock && (!op.dig || !op.dig.paid)) {
       var L = global.Licence;
       if (L && L.needed && L.needed(sys) && !(L.rec && L.rec(G, sys)) && !((G.forgedBlanks || 0) > 0)) {
         return 'a port needs a station licence here - buy one on the police channel';
@@ -693,7 +702,7 @@
     var op = near(G, sys, t), first = !op.dig || !op.dig.paid, licNote = '';
     if (first) {
       var L = global.Licence;
-      var lic = L && L.forFounding ? L.forFounding(G, sys, t, hooks) : { ok: true, none: true };
+      var lic = !op.rock && L && L.forFounding ? L.forFounding(G, sys, t, hooks) : { ok: true, none: true };
       if (!lic.ok) return { ok: false, why: lic.why };
       op.licence = lic.none ? null : { fac: lic.rec.fac, forged: !!lic.rec.forged };
       if (lic.forged) licNote = ' A forged licence went in with the papers.';
@@ -755,6 +764,54 @@
     return { ok: true, text: line };
   }
 
+  /* ==== THE PORT UNDER THE PAD (2026-12-13) ===============================
+   * Astra: "I will want the port itself but it will only have one landing
+   * pad and be mostly for just mining crew to habitate in out of the
+   * radiation of deep space."
+   *
+   * It is not one of stations.js's. A station there is a pad a tenth of a
+   * kilometre across over a shaft and a town, with a market, a licence, a
+   * weekly bill and ships of other people's calling; this has none of those
+   * and every one would have had to be switched off again by hand, in every
+   * reader that assumes a port has them. It is this outpost, finished, and
+   * what the rest of the game gets is one body to steer at (portBody).
+   *
+   * THAT BODY IS IN sys.byId AND IN sys.rockPads, AND NOWHERE ELSE - not in
+   * sys.bodies, not in sys.ports - for the reason the rock's own stand-in is
+   * not (sim.js rockBody): those lists are walked by gravity, the traffic,
+   * the mission boards and the generator's tests. It is made from the record
+   * each time the system is, so there is nothing about it to save. */
+  var PORT_WORDS = ['Haven', 'Hollow', 'Burrow', 'Lodge', 'Shelter', 'Refuge', 'Rest', 'Den'];
+  var PAD_R = 0.020;                // km: RockShelf.SHELF_R, the floor it stands on
+  function portNameFor(op) {
+    var h = 0, k = op.star + '|' + op.body;
+    for (var i = 0; i < k.length; i++) h = (Math.imul(h, 31) + k.charCodeAt(i)) | 0;
+    return String(op.name).replace(/\s*\([^)]*\)/g, '').replace(/ rock (\d+)$/, ' $1') + ' ' + PORT_WORDS[(h >>> 4) % PORT_WORDS.length];
+  }
+  function portIdOf(op) { return 'rockpad|' + op.star + '|' + op.body; }
+  function openRock(G, op, hooks) {
+    op.port = op.id; op.portId = portIdOf(op); op.portName = portNameFor(op);
+    if (G.sys && op.star === starOf(G)) refreshShelves(G, G.sys, G.t || 0);
+    var line = 'The drilling team on ' + op.name + ' is through: ' + op.portName + ' is open. One landing pad that holds any ship of yours, ' +
+               'and quarters under the rock, where your people live now.';
+    if (hooks && hooks.say) hooks.say(line, 10);
+    if (global.Journal && global.Journal.add) global.Journal.add(G, 'build', op.portName + ' opened on ' + op.name + ' - a pad and quarters of your own');
+  }
+  function portBody(sys, op, rock) {
+    var b = sys.byId[op.portId];
+    if (!b) {
+      b = sys.byId[op.portId] = {
+        id: op.portId, kind: 'station', type: 'station', typeName: 'Crew habitat',
+        surface: true, rockPad: true, habitat: true, docking: false, player: true,
+        radius: PAD_R, mass: 1e6, mu: 0, elevation: 0, color: '#ffd36b', market: null, faction: null, children: []
+      };
+    }
+    var c = op.site.c;
+    b.name = op.portName; b.parentBody = rock; b.outpost = op.id;
+    b.lat = Math.asin(Math.max(-1, Math.min(1, c[2]))); b.lon = Math.atan2(c[1], c[0]);
+    return b;
+  }
+
   /* The dig finishing opens the port - wherever you are, on the day. */
   function tickDig(G, t, hooks) {
     var n = 0;
@@ -770,6 +827,7 @@
       }
       var at = digDoneAt(op);
       if (t < at) return;
+      if (op.rock) { openRock(G, op, hooks); n++; return; }
       var S = global.Stations;
       if (!S || !S.foundDug) return;
       var st = S.foundDug(G, op, at, { cost: DUG_COST });
@@ -840,6 +898,7 @@
     OUTPOST_FEE: OUTPOST_FEE, OUTPOST_MIN_DRONES: OUTPOST_MIN_DRONES, OUTPOST_WORK: OUTPOST_WORK,
     OUTPOST_HOPPER: OUTPOST_HOPPER, OUTPOST_STRIP: OUTPOST_STRIP,
     list: list, onClaim: onClaim, onRock: onRock, forDrone: forDrone, dronesOf: dronesOf, bodyOf: bodyOf,
+    portNameFor: portNameFor, portIdOf: portIdOf,
     LEVEL_T: LEVEL_T, levelled: levelled, levelDoneAt: levelDoneAt, tickLevel: tickLevel, refreshShelves: refreshShelves,
     ROCK_MIN: ROCK_MIN, footRefusal: footRefusal, foundOnFoot: foundOnFoot, standing: standing, standingOn: standingOn, dronesOn: dronesOn,
     daysFor: daysFor, capFor: capFor, refusal: refusal, order: order, groundPos: groundPos,

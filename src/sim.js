@@ -5791,6 +5791,7 @@
   function toggleGravDrive(ship, G, sys, t) {
     if (!hasGravDrive(ship)) { ship.gravOn = false; return { ok: false, on: false, why: 'no grav-drive fitted' }; }
     ship.gravOn = !ship.gravOn;
+    ship.padLeft = null;                       // asked for, so a pad just left may have her again
     if (!ship.gravOn) ship.gravHold = null;
     return { ok: true, on: ship.gravOn,
              text: ship.gravOn ? 'Grav-drive ON  \u2014  it takes hold inside ' + Math.round(GRAV_REACH * 1000) + ' m of a rock. Gear down and let her settle.'
@@ -5828,6 +5829,119 @@
     if (best) return best;
     return { why: heavy ? 'too heavy to need it' : ring ? 'ring ice will not hold a ship' : 'nothing close enough to hold' };
   }
+  /* ==== A PAD ON A ROCK HOLDS HER ITSELF (2026-12-13) =====================
+   * The port a crew has dug under a rock (outposts.js portBody) has a drive
+   * of its own in the pad, so a ship that comes there wants none. The same
+   * pull, the same brake and the same settle as the grav-drive, and one more
+   * thing: with no drive of her own she cannot choose where she sits on the
+   * rock, so the pad carries her round to itself first, at the settling pace
+   * and forty metres off the ground. A ship with her drive on still lands
+   * where she likes, unless she is already over the pad's end of the rock.
+   *
+   * SHE IS LANDED ON IT, NOT DOCKED AT IT. Docked means clearance, a berth,
+   * a hangar, a desk; a pad on a rock is ground that has been made level,
+   * and everything that already knows how to stand on a rock - the spot that
+   * turns with it, the walk, the save - is what is wanted here. */
+  var PAD_CARRY = 0.04, PAD_NEAR = 0.06;
+  var PAD_MAX = 0.055;              // km of hull: the longest whose feet are all on the floor (rockshelf.js SHELF_R)
+  /* How a thing stands on a rock: square to the face at `at`, its sides the
+   * rock's own, so it turns with it. What the pad is drawn in and what she
+   * is turned to face are this one frame. */
+  function standFrame(body, at, t) {
+    var off = surfaceOffset(body, { lat: at.lat, lon: at.lon, elevation: 0 }, t), bs = global.Rings.rockBasis({ spin: body.rockRef.spin }, t);
+    var side = V.sub(bs.right, V.scale(off.up, V.dot(bs.right, off.up)));
+    if (V.len(side) < 0.1) side = V.sub(bs.up, V.scale(off.up, V.dot(bs.up, off.up)));
+    side = V.norm(side);
+    return { pos: off.pos, up: off.up, right: side, north: V.cross(off.up, side) };
+  }
+  function padFits(ship) {
+    var R = global.Render, L = R && R.hullLength ? R.hullLength(ship) : 0;
+    return !(L > PAD_MAX);
+  }
+  /* Turned square to the pad as she comes down on it, nose whichever way is
+   * nearer: the elevator stands at its side, and a hull lying across the
+   * pad would have its tail in it. */
+  function squareUp(ship, pad, sys, t, dt) {
+    var fr = standFrame(pad.parentBody, pad, t), f = V.dot(ship.fwd, fr.north) >= 0 ? fr.north : V.scale(fr.north, -1);
+    var k = Math.min(1, dt * 0.5), nf = V.add(ship.fwd, V.scale(V.sub(f, ship.fwd), k)), nu = V.add(ship.up, V.scale(V.sub(fr.up, ship.up), k));
+    if (V.len(nf) < 1e-3) nf = fr.right;
+    ship.fwd = V.norm(nf);
+    nu = V.sub(nu, V.scale(ship.fwd, V.dot(nu, ship.fwd)));
+    ship.up = V.len(nu) > 1e-3 ? V.norm(nu) : anyPerpendicular(ship.fwd);
+    ship.right = V.cross(ship.fwd, ship.up);
+    ship.angRate = { pitch: 0, yaw: 0, roll: 0 };
+    return f;
+  }
+  function padHere(sys, body) {
+    var l = (sys && sys.rockPads) || [];
+    for (var i = 0; i < l.length; i++) if (body && l[i].parentBody === body) return l[i];
+    return null;
+  }
+  function padNear(ship, G, sys, t) {
+    var l = sys.rockPads, best = null, bd = GRAV_REACH, Mn = global.Mining;
+    if (!l) return null;
+    for (var i = 0; i < l.length; i++) {
+      var b = l[i].parentBody;
+      if (!b || (Mn && Mn.isGone && Mn.isGone(G, { id: b.id }))) continue;
+      var alt = V.dist(bodyPosition(b, sys, t), ship.pos) - b.radius;
+      if (alt <= bd) { bd = alt; best = l[i]; }
+    }
+    return best;
+  }
+  /* Where she is against the pad: `h` up off its floor, `out` along it. */
+  function padOffset(pos, pad, sys, t) {
+    var up = surfaceOffset(pad.parentBody, pad, t).up, rel = V.sub(pos, bodyPosition(pad, sys, t)), h = V.dot(rel, up);
+    var flat = V.sub(rel, V.scale(up, h));
+    return { up: up, h: h, flat: flat, out: V.len(flat) };
+  }
+  /* The pad she is standing on, or null. */
+  function onPad(ship, sys, t) {
+    var p = ship && ship.landed && !ship.crashed && isRock(ship.landedOn) ? padHere(sys, ship.landedOn) : null;
+    return p && padOffset(ship.pos, p, sys, t).out < p.radius ? p : null;
+  }
+  function stepPad(ship, pad, sys, t, dt) {
+    var b = pad.parentBody, bp = bodyPosition(b, sys, t), rel = V.sub(ship.pos, bp), r = V.len(rel), nrm = V.scale(rel, 1 / Math.max(r, 1e-9));
+    var o = padOffset(ship.pos, pad, sys, t), alt = r - rockGround(b, sys, t, ship.pos), want;
+    var nose = o.out < 0.2 && o.h > 0 ? squareUp(ship, pad, sys, t, dt) : null;
+    if (o.out < pad.radius * 0.9 && o.h > -0.005) {
+      /* Over it: down its own line, drawn in to the middle. */
+      want = V.scale(o.up, -GRAV_SETTLE);
+      if (o.out > 1e-6) want = V.addScaled(want, o.flat, -Math.min(GRAV_SETTLE, o.out * 0.3) / o.out);
+    } else if (o.h > 0.015 && o.out < 0.2) {
+      /* On its side of the rock and not yet over it: across, at forty metres
+       * off ITS floor. A floor can lie forty-five degrees off the line to
+       * the rock's middle (measured on the first one tried), so "above the
+       * pad" has to mean along the pad's own up; taken from the middle she
+       * hung 28 m to one side of it and never came down. */
+      want = V.scale(o.flat, -Math.min(GRAV_SETTLE, o.out * 0.3) / o.out);
+      want = V.addScaled(want, o.up, Math.max(-GRAV_SETTLE, Math.min(GRAV_SETTLE, (PAD_CARRY - o.h) * 0.2)));
+      if (alt < 0.015) want = V.addScaled(want, nrm, GRAV_SETTLE);      // a hump between here and there
+    } else {
+      /* Round to it, staying off the ground between. */
+      var to = V.norm(V.sub(bodyPosition(pad, sys, t), bp)), side = V.sub(to, V.scale(nrm, V.dot(to, nrm))), sl = V.len(side);
+      if (sl < 1e-4) { side = anyPerpendicular(nrm); sl = 1; }       // dead opposite: any way round is the short one
+      want = V.addScaled(V.scale(side, GRAV_SETTLE / sl), nrm, Math.max(-GRAV_SETTLE, Math.min(GRAV_SETTLE, (PAD_CARRY - alt) * 0.2)));
+    }
+    var gv = surfaceVelocity(b, ship.pos, sys, t), miss = V.sub(want, V.sub(ship.vel, gv)), ml = V.len(miss), most = GRAV_BRAKE * dt;
+    ship.vel = V.add(ship.vel, ml > most ? V.scale(miss, most / ml) : miss);
+    if (o.out < pad.radius && o.h < ROCK_STAND) { if (nose) ship.fwd = V.clone(nose); groundContact(ship, b, sys, t, bp); return { held: b, pad: pad, landed: true }; }
+    if (alt < 0) { groundContact(ship, b, sys, t, bp); return { held: b, pad: pad, landed: true }; }   // arrived too fast to be turned: the rock is there
+    return { held: b, pad: pad, alt: o.h };
+  }
+  /* Off it: thirty metres up its own line and a walking pace more. The pad
+   * lets go of her until she has been clear away (or drops and raises her
+   * gear, or asks for the drive): without that it took her straight back. */
+  function leavePad(ship, sys, t) {
+    var p = onPad(ship, sys, t);
+    if (!p) return null;
+    updateLandedShip(ship, sys, t);
+    ship.pos = V.addScaled(ship.pos, ship.up, 0.03);
+    ship.vel = V.addScaled(ship.vel, ship.up, 0.004);
+    ship.landed = false; ship.landedOn = null; ship.landedAt = null;
+    ship.padLeft = p.id; ship.gravHold = null; ship.gravQuietUntil = t + GRAV_QUIET;
+    return p;
+  }
+
   var SHELF_HOLD = 0.06;            // km: how far off a site being levelled she is held
   function overShelf(b, nrm, t) {
     var bs = global.Rings.rockBasis({ spin: b.rockRef.spin }, t), c = b.shelf.spec.c;
@@ -5849,10 +5963,24 @@
       }
       return { held: null };
     }
-    if (!ship.gravOn || ship.landed || ship.crashed || ship.docked || !(dt > 0)) { ship.gravHold = null; return { held: null }; }
-    if (!hasGravDrive(ship)) { ship.gravOn = false; ship.gravHold = null; return { held: null, why: 'no grav-drive fitted' }; }
-    var c = gravCandidate(ship, G, sys, t);
+    if (ship.landed || ship.crashed || ship.docked || !(dt > 0)) { ship.gravHold = null; return { held: null }; }
+    if (ship.gravOn && !hasGravDrive(ship)) { ship.gravOn = false; ship.gravHold = null; return { held: null, why: 'no grav-drive fitted' }; }
+    var pad = padNear(ship, G, sys, t);
+    if (ship.padLeft && (!pad || pad.id !== ship.padLeft || !ship.gear)) ship.padLeft = null;
+    if (!ship.gravOn && !pad) { ship.gravHold = null; return { held: null }; }
+    if (pad && pad.id === ship.padLeft) { ship.gravHold = null; return { held: null }; }
+    var c = ship.gravOn ? gravCandidate(ship, G, sys, t) : { body: pad.parentBody };
     if (!c.body) { ship.gravHold = null; return { held: null, why: c.why }; }
+    if (pad && c.body === pad.parentBody && (!ship.gravOn || padOffset(ship.pos, pad, sys, t).out < PAD_NEAR)) {
+      ship.gravHold = { id: c.body.id, pad: pad.id };
+      if (!padFits(ship)) {
+        ship.gravHold = null;
+        return { held: null, pad: pad, why: 'too long' };
+      }
+      if (!ship.gear) return { held: c.body, pad: pad, why: 'gear down first' };
+      if (t < (ship.gravQuietUntil || 0)) return { held: c.body, pad: pad };
+      return stepPad(ship, pad, sys, t, dt);
+    }
     var b = c.body;
     ship.gravHold = { id: b.id };
     if (!ship.gear) return { held: b, why: 'gear down first' };
@@ -5903,7 +6031,8 @@
     var g = surfaceG(body), accel = (ship.maxAccel || 0) * Math.max(0, ship.throttle || 0);
     if (!(accel > g * 1.02)) return { ok: false, accel: accel, g: g, max: ship.maxAccel || 0 };
     updateLandedShip(ship, sys, t);
-    var up = ship.up;
+    var up = ship.up, offPad = onPad(ship, sys, t);
+    ship.padLeft = offPad ? offPad.id : null;
     ship.pos = V.add(ship.pos, V.scale(up, 0.03));
     ship.vel = V.add(ship.vel, V.scale(up, 0.004));
     ship.landed = false; ship.landedOn = null; ship.landedAt = null;
@@ -9565,6 +9694,8 @@
     dockingStatus: dockingStatus,
     dockShip: dockShip,
     rockBody: rockBody, rockGround: rockGround, rockGroundDir: rockGroundDir, rockFace: rockFace, isRock: isRock,
+    standFrame: standFrame, PAD_MAX: PAD_MAX,
+    padHere: padHere, onPad: onPad, padOffset: padOffset, leavePad: leavePad,
     toggleGravDrive: toggleGravDrive, stepGravDrive: stepGravDrive, hasGravDrive: hasGravDrive,
     GRAV_REACH: GRAV_REACH, GRAV_PULL: GRAV_PULL, GRAV_SETTLE: GRAV_SETTLE, GRAV_BRAKE: GRAV_BRAKE, ROCK_LAND_MIN: ROCK_LAND_MIN,
     landSpot: landSpot, bodyFixedDir: bodyFixedDir, updateLandedShip: updateLandedShip, liftOff: liftOff, surfaceG: surfaceG,

@@ -1079,6 +1079,11 @@
     G._rumourSlot = null;
     G.ledgerLog = data.ledger || [];
 
+    /* Before she is stood anywhere: the ground under her may be a site a
+     * drone has levelled, or a pad, and this is a fresh system with neither
+     * cut into it yet (outposts.js refreshShelves). */
+    if (global.Outposts && global.Outposts.refreshShelves && G.sys && G.outposts.length) global.Outposts.refreshShelves(G, G.sys, G.t || 0);
+
     /* Before the dock: dockShip asks assignBerth for her berth, and the
      * lent bay is what sends her to the heavy one. */
     s.lentBay = (typeof d.lentBay === 'string' || typeof d.lentBay === 'number') ? d.lentBay : null;

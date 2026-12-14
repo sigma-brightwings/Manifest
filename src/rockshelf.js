@@ -30,8 +30,13 @@
 (function (global) {
   'use strict';
 
-  /* 20 m of floor all round the middle: the longest hull that can land is
-   * 25 m, so she has ground under every foot whichever way she faces. */
+  /* 20 m of floor all round the middle. MEASURED AGAINST THE FLEET AS IT IS
+   * DRAWN (2026-12-13; the first figure, "the longest hull is 25 m", was a
+   * normalised span and wrong): every hull up to the 51 m Tanker has all its
+   * feet inside 18.7 m, and what hangs out past the floor clears it by 5.4 m
+   * or more against a deepest cut of 4.5. The 80 m liners and the Crawler do
+   * not fit, and a floor that took them would be dug 15 m into a 100 m rock
+   * (sim.js PAD_MAX turns them away). */
   var SHELF_R = 0.020;
   var RIM = 24;
   /* The cut is drawn and stood on in twentieths. A mesh rebuilt every frame
