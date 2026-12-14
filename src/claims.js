@@ -211,6 +211,13 @@
     var key = keyOf(G, belt.id);
     if (!claimFor(G, key, t)) return { ok: false, why: 'no live claim on ' + belt.name + ' - file one at any desk' };
     if (!(G.ship.drones > 0)) return { ok: false, why: 'no drones aboard - the desk sells them' };
+    /* The site an outpost here keeps for its pad (outposts.js pickSite). */
+    var Oq = global.Outposts, oq = Oq && Oq.onRock ? Oq.onRock(G, rock.id) : null, sp = at || G.ship.landedAt;
+    if (oq && oq.site && sp && global.RockShelf &&
+        global.RockShelf.within(oq.site, Math.cos(sp.lat) * Math.cos(sp.lon), Math.cos(sp.lat) * Math.sin(sp.lon), Math.sin(sp.lat)) &&
+        Math.cos(sp.lat) * Math.cos(sp.lon) * oq.site.c[0] + Math.cos(sp.lat) * Math.sin(sp.lon) * oq.site.c[1] + Math.sin(sp.lat) * oq.site.c[2] > 0) {
+      return { ok: false, why: 'that ground is kept for the pad - plant it clear of the site' };
+    }
     var rec = G.surveys && G.surveys[key];
     var rows = S.remaining(G, key, S.deposits(belt, sys)).filter(function (r) {
       return r.cid !== 'hydrogen' && (r.tonnes > 0 || !isFinite(r.tonnes)) && r.grade > 0 && S.readable(rec, r.cid);
@@ -650,8 +657,11 @@
 
   /* Pick a drone back up (shift+N beside it): it comes back aboard, its
    * hopper with it if there is room. */
-  function recover(G, sys, t) {
-    var near = dronesNear(G, sys, t);
+  function recover(G, sys, t, at) {
+    var world = at ? landedWorld(G, sys) : null;
+    /* On foot on a rock, the one at your feet (act, above). */
+    var mine = world && world.rockRef ? atFeet(G, sys, t, world, at) : null;
+    var near = world && world.rockRef ? (mine ? [mine] : []) : dronesNear(G, sys, t);
     if (!near.length) {
       var theirs = npcNear(G, sys, t);
       if (theirs.length) return pry(G, sys, t, theirs[0]);

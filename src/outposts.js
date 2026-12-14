@@ -264,6 +264,84 @@
                    (mine.length ? '.' : '; a drone planted on this rock will level a site beside it.') };
   }
 
+  /* ==== THE DRONE LEVELS THE SITE (2026-12-13) ============================
+   * Astra: "The mining drone will FLATTEN it out on its own later for
+   * construction." Nobody orders it: a drone on the rock of a standing
+   * outpost digs its ordinary ore, and where it digs is the site.
+   *
+   * A NOMINAL TONNAGE, NOT THE SHELF'S REAL VOLUME. The volume is thousands
+   * of tonnes on a small rock - centuries at under half a tonne a day - and
+   * next to nothing on a big one, whose faces are flat for a hundred metres
+   * already. So the site is level when LEVEL_T has come out of the rock
+   * since the outpost stood: about ten days for one drone in the median
+   * belt, seventeen in a poor one (measured over 93 belts, 2026-12-12: a
+   * drone digs 0.20 / 0.34 / 0.40 t a day at p10 / median / p90).
+   *
+   * A FULL BIN DOES NOT STOP IT, though it stops the ore: the spoil goes
+   * over the side. A site that waited on somebody emptying a hopper would
+   * be a site that never got done.
+   *
+   * On the rails, like the dig: the work at a moment and the rate since,
+   * re-based when the drones on the rock or the end of the claim change, so
+   * skipping a month is exact. `until` is the claim's end - a drone does not
+   * dig ground you no longer hold - and renewing it starts again from there
+   * without counting the gap. */
+  var LEVEL_T = 3.5;
+  function levelled(op, t) {
+    var v = op && op.level;
+    if (!v) return 0;
+    return Math.max(0, Math.min(1, (v.work + v.rate * Math.max(0, Math.min(t, v.until) - v.at) / DAY) / LEVEL_T));
+  }
+  function levelRate(G, op) {
+    var C = Cl(), r = 0;
+    dronesOf(G, op).forEach(function (d) { r += (C ? C.DRONE_RATE : 0) * (d.grade || 0); });
+    return r;
+  }
+  /* The day it will be level at the going rate, or Infinity. */
+  function levelDoneAt(op) {
+    var v = op && op.level;
+    if (!v) return Infinity;
+    if (v.work >= LEVEL_T) return v.at;
+    var at = v.rate > 0 ? v.at + (LEVEL_T - v.work) / v.rate * DAY : Infinity;
+    return at <= v.until + 1 ? at : Infinity;
+  }
+  function tickLevel(G, sys, t, hooks) {
+    var n = 0;
+    list(G).forEach(function (op) {
+      if (!op.rock || !op.site || t < op.doneAt) return;
+      var claim = G.claims && G.claims[op.key], until = claim ? claim.until : op.doneAt, rate = levelRate(G, op), v = op.level;
+      /* First asked after it stood, however long after: the drones that were
+       * waiting for it started that day. */
+      if (!v) op.level = { work: 0, at: op.doneAt, rate: rate, until: until };
+      else if (levelled(op, t) < 1 && (v.rate !== rate || v.until !== until)) {
+        op.level = { work: levelled(op, t) * LEVEL_T, at: t, rate: rate, until: until };
+      }
+      if (!op.levelSaid && levelled(op, t) >= 1) {
+        op.levelSaid = true; n++;
+        if (hooks && hooks.say) hooks.say('The site on ' + op.name + ' is level  -  a pad can go down there', 8);
+        if (global.Journal && global.Journal.add) global.Journal.add(G, 'build', 'The site on ' + op.name + ' is level');
+      }
+    });
+    return n;
+  }
+  /* The cut, put on the rocks' stand-ins where the ground and the drawing
+   * both read it (sim.js rockFace), and taken off any that should not have
+   * it: the stand-ins belong to the system, and a system outlives a career. */
+  function refreshShelves(G, sys, t) {
+    if (!sys) return;
+    var now = {};
+    list(G).forEach(function (op) {
+      if (!op.rock || !op.site || op.star !== starOf(G)) return;
+      var b = bodyOf(G, sys, op);
+      if (!b) return;
+      now[b.id] = true;
+      if (!b.shelf || b.shelf.spec !== op.site) b.shelf = { spec: op.site, p: 0 };
+      b.shelf.p = levelled(op, t);
+    });
+    (sys.shelved || []).forEach(function (id) { if (!now[id] && sys.byId[id]) sys.byId[id].shelf = null; });
+    sys.shelved = Object.keys(now);
+  }
+
   /* Why a crewed pod cannot found an outpost on this cell, or null.
    * `opts.placing`: a pip is being set - leave out what depends on where
    * the ship is at the moment of release (range, the burn). */
@@ -429,6 +507,7 @@
       if (hooks && hooks.say) hooks.say(line, 7);
       if (global.Journal && global.Journal.add) global.Journal.add(G, 'build', 'Outpost on ' + op.name + ' finished');
     });
+    n += tickLevel(G, G.sys, t, hooks);
     return n;
   }
 
@@ -727,6 +806,7 @@
     OUTPOST_FEE: OUTPOST_FEE, OUTPOST_MIN_DRONES: OUTPOST_MIN_DRONES, OUTPOST_WORK: OUTPOST_WORK,
     OUTPOST_HOPPER: OUTPOST_HOPPER, OUTPOST_STRIP: OUTPOST_STRIP,
     list: list, onClaim: onClaim, onRock: onRock, forDrone: forDrone, dronesOf: dronesOf, bodyOf: bodyOf,
+    LEVEL_T: LEVEL_T, levelled: levelled, levelDoneAt: levelDoneAt, tickLevel: tickLevel, refreshShelves: refreshShelves,
     ROCK_MIN: ROCK_MIN, footRefusal: footRefusal, foundOnFoot: foundOnFoot, standing: standing, standingOn: standingOn, dronesOn: dronesOn,
     daysFor: daysFor, capFor: capFor, refusal: refusal, order: order, groundPos: groundPos,
     near: near, collectAll: collectAll, tick: tick, statusLine: statusLine,

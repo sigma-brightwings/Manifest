@@ -19,7 +19,7 @@ var path = require('path');
 var ROOT = path.resolve(__dirname, '..');
 global.window = global;
 ['vec3', 'rng', 'slipspace', 'kepler', 'economy', 'generate', 'rings', 'sim', 'combat', 'hulls',
- 'construction', 'weather', 'survey', 'gravity', 'start', 'save', 'mining'].forEach(function (m) {
+ 'construction', 'weather', 'survey', 'gravity', 'start', 'save', 'mining', 'rockshelf'].forEach(function (m) {
   require(path.join(ROOT, 'src', m + '.js'));
 });
 var Galaxy = require(path.join(ROOT, 'src', 'galaxy.js'));
@@ -187,6 +187,30 @@ ok('a rock blown from under her leaves her adrift', !s.landed && !s.landedOn && 
 ok('with the rock\'s own motion', V.dist(s.vel, rail.vel) < 0.02, (V.dist(s.vel, rail.vel) * 1000).toFixed(2) + ' m/s off the rail');
 res = run(s, G, 5);
 ok('and the drive will not hold what is not there', res.held === null);
+
+console.log('--- ground a drone is levelling ---');
+(function () {
+  var RS = global.RockShelf, b = Sim.rockBody(sys, field.id + ':' + big), spec = RS.site(b.rockRef.shape, b.radius, [0.5, 0.6, 0.62], []);
+  function above(gapKm) {
+    var q = shipAt(big, 0.3, 0), bs = Rings.rockBasis({ spin: b.rockRef.spin }, 0), c = spec.c;
+    var d = V.add(V.add(V.scale(bs.right, c[0]), V.scale(bs.up, c[1])), V.scale(bs.fwd, c[2]));
+    q.pos = V.addScaled(Sim.bodyPosition(b, sys, 0), d, Sim.rockGroundDir(b, c[0], c[1], c[2]) + gapKm);
+    q.vel = Sim.surfaceVelocity(b, q.pos, sys, 0); q.gravOn = true;
+    return q;
+  }
+  b.shelf = { spec: spec, p: 0.4 };
+  var g2 = newGame(), q = above(0.2), r = run(q, g2, 240);
+  var alt = V.dist(q.pos, Sim.bodyPosition(b, sys, g2.t)) - Sim.rockGround(b, sys, g2.t, q.pos);
+  ok('no landing on it while it digs', !q.landed && /levelling that ground/.test(r.why || ''), r.why);
+  ok('she is held sixty metres up', Math.abs(alt - 0.06) < 0.008, (alt * 1000).toFixed(1) + ' m');
+  q = above(0.01); g2 = newGame(); run(q, g2, 60);
+  alt = V.dist(q.pos, Sim.bodyPosition(b, sys, g2.t)) - Sim.rockGround(b, sys, g2.t, q.pos);
+  ok('and put back up there from below', !q.landed && alt > 0.05, (alt * 1000).toFixed(1) + ' m');
+  b.shelf.p = 1; g2 = newGame(); q = above(0.2); run(q, g2, 240, function (x) { return x.landed; }); run(q, g2, 1);
+  var bs2 = Rings.rockBasis({ spin: b.rockRef.spin }, g2.t), n = spec.n, nW = V.add(V.add(V.scale(bs2.right, n[0]), V.scale(bs2.up, n[1])), V.scale(bs2.fwd, n[2]));
+  ok('level: she sets down flat on it', q.landed && !q.crashed && V.dot(q.up, nW) > 0.99999 && RS.within(spec, Math.cos(q.landedAt.lat) * Math.cos(q.landedAt.lon), Math.cos(q.landedAt.lat) * Math.sin(q.landedAt.lon), Math.sin(q.landedAt.lat)));
+  b.shelf = null;
+})();
 
 console.log('--- docked, it does nothing ---');
 G = newGame(); s = shipAt(big, 0.3, 0); Sim.toggleGravDrive(s, G, sys, 0); s.docked = 'pad';

@@ -2426,7 +2426,7 @@
         if (wk === ' ') e.preventDefault();
         if (wk === 'e' || wk === 'enter') { e.preventDefault(); evaGrab(); }
         /* Feet on a rock (2026-12-13): N is the drone, at your feet. */
-        else if (wk === 'n' && G.eva.on && !e.repeat) rockDroneKey();
+        else if (wk === 'n' && G.eva.on && !e.repeat) rockDroneKey(e.shiftKey);
         else if (wk === 'f' && G.eva.on && !e.repeat) rockFoundKey();
         return;
       }
@@ -8140,6 +8140,10 @@
       G.cam.target = V.clone(G.ship.pos);
       return;
     }
+
+    /* Sites being levelled on rocks of yours (outposts.js), before anything
+     * below asks one of those rocks where its ground is. */
+    if (global.Outposts && global.Outposts.refreshShelves && (G.outposts && G.outposts.length || G.sys.shelved)) global.Outposts.refreshShelves(G, G.sys, G.t);
 
     /* Cruise runs its own kinematics — you are not on a trajectory inside
      * the bubble — but steering still works, so attitude is integrated
@@ -15427,8 +15431,8 @@
     if (r.ok && global.Save) global.Save.store(G);
   }
   /* N out here (claims.js act, `at`). */
-  function rockDroneKey() {
-    var r = global.Claims ? global.Claims.act(G, G.sys, G.t, feetAt()) : { ok: false };
+  function rockDroneKey(pick) {
+    var r = !global.Claims ? { ok: false } : pick ? global.Claims.recover(G, G.sys, G.t, feetAt()) : global.Claims.act(G, G.sys, G.t, feetAt());
     say(r.ok ? r.text : 'Drone: ' + (r.why || r.text || 'nothing to do'), 5);
     if (r.ok && global.Save) global.Save.store(G);
   }

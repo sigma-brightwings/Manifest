@@ -5828,6 +5828,12 @@
     if (best) return best;
     return { why: heavy ? 'too heavy to need it' : ring ? 'ring ice will not hold a ship' : 'nothing close enough to hold' };
   }
+  var SHELF_HOLD = 0.06;            // km: how far off a site being levelled she is held
+  function overShelf(b, nrm, t) {
+    var bs = global.Rings.rockBasis({ spin: b.rockRef.spin }, t), c = b.shelf.spec.c;
+    var x = V.dot(nrm, bs.right), y = V.dot(nrm, bs.up), z = V.dot(nrm, bs.fwd);
+    return x * c[0] + y * c[1] + z * c[2] > 0 && global.RockShelf.within(b.shelf.spec, x, y, z);
+  }
   function stepGravDrive(ship, G, sys, t, dt) {
     /* The rock under a landed ship can be cut away or torpedoed. She is
      * not left standing on a place that is no longer there, and this runs
@@ -5857,8 +5863,25 @@
      * is not the rock's centre: the same frame the touchdown is judged in. */
     /* How far out the ground is under her: a rock's drawn surface. */
     var ground = isRock(b) ? rockGround(b, sys, t, ship.pos) : b.radius;
-    var gv = surfaceVelocity(b, V.add(bp, V.scale(nrm, ground)), sys, t);
+    /* AT HER OWN HEIGHT (2026-12-13): the speed that keeps her over the same
+     * spot. It was the ground's own, and 200 m up over a rock that turns in
+     * a quarter of an hour that is half a metre a second short - hands off,
+     * she came down twenty metres from where she was hanging, which is off
+     * the edge of a pad. The same number at the touchdown itself. */
+    var gv = surfaceVelocity(b, ship.pos, sys, t);
     var vr = V.sub(ship.vel, gv), vrad = V.dot(vr, nrm), vt = V.sub(vr, V.scale(nrm, vrad));
+    /* GROUND A DRONE IS LEVELLING (2026-12-13): she is held off it, sixty
+     * metres up, until the cut is done. Set down on it half dug she would
+     * be standing in the hole the next twentieth comes out of. */
+    var busy = isRock(b) && b.shelf && b.shelf.p > 0 && b.shelf.p < 1 && global.RockShelf && overShelf(b, nrm, t);
+    if (busy && r - ground < SHELF_HOLD + 0.03) {
+      var want = Math.max(-GRAV_SETTLE, Math.min(GRAV_SETTLE, (SHELF_HOLD - (r - ground)) * 0.2));
+      vrad += Math.max(-GRAV_BRAKE * dt, Math.min(GRAV_BRAKE * dt, want - vrad));
+      var vtb = V.len(vt);
+      if (vtb > 0) vt = V.scale(vt, Math.max(0, vtb - GRAV_BRAKE * dt) / vtb);
+      ship.vel = V.add(gv, V.add(V.scale(nrm, vrad), vt));
+      return { held: b, alt: r - ground, why: 'the drone is levelling that ground - come down clear of it' };
+    }
     if (vrad > -GRAV_SETTLE) vrad = Math.max(-GRAV_SETTLE, vrad - GRAV_PULL * dt);
     else vrad = Math.min(-GRAV_SETTLE, vrad + GRAV_BRAKE * dt);
     var vtl = V.len(vt);

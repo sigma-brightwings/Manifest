@@ -124,7 +124,7 @@ G.ship.landed = false; G.ship.landedAt = null;
 ok('nor in flight beside it', Op.near(G, sys, t) === null);
 land(G, A, t); G.outposts.forEach(function (o) { o.announced = false; });
 var lines = []; Op.tick(G, t, { say: function (l) { lines.push(l); } });
-ok('it says when it stands, and what to do', lines.length === 2 && /stands/.test(lines[0]) && /site/.test(lines[0]), lines[0]);
+ok('it says when it stands, and what to do', lines.filter(function (l) { return /stands/.test(l); }).length === 2 && /stands/.test(lines[0]) && /site/.test(lines[0]), lines[0]);
 ok('a drone planted on it now is guarded by it and waits for nothing', (function () {
   G.ship.drones = 3; var n = G.drones.length, q = Cl.act(G, sys, t, away(G, rock, 140, 1)), d = G.drones[n];
   return q.ok && d.baseT === t && Math.abs(d.stripRate - Cl.stripRate(sys) * Op.OUTPOST_STRIP) < 1e-12;
@@ -152,6 +152,54 @@ ok('the rock is found again', !had && bod && bod.id === A && Op.near(G2, sys2, t
 ok('at the size that is left of it', Math.abs(bod.radius - Rings.fieldMember(field, big[0], sys, 0).size * Math.cbrt(0.5)) < 1e-9, bod.radius.toFixed(4) + ' km');
 Op.bodyOf(G2, sys2, op2);
 ok('and asking twice does not shrink it twice', Math.abs(bod.radius - Rings.fieldMember(field, big[0], sys, 0).size * Math.cbrt(0.5)) < 1e-9);
+
+console.log('--- the drone levels the site ---');
+/* An outpost on rock A, standing, with drones of the median belt's grade
+ * (0.343 t a day over 93 belts) and a claim running `claimDays` from then. */
+function levelGame(n, claimDays) {
+  var H = game(), b = land(H, A, t0); H.ship.credits = 1e6;
+  var q = Op.foundOnFoot(H, sys, t0, b, away(H, b, 60)); H.op = q.outpost; H.rock = b;
+  H.claims[KEY].until = t0 + (claimDays || 3650) * DAY;
+  for (var k = 0; k < n; k++) { var d = Cl.act(H, sys, t0 + 10, away(H, b, 110 + 25 * k, 2 + k)).drone; d.grade = 0.343 / Cl.DRONE_RATE; d.stripRate = 1e-9; }
+  return H;
+}
+var T5 = t0 + 5 * DAY;
+function doneDay(H) { for (var h = 0; h < 24 * 400; h++) { var x = T5 + h * 3600; Op.tick(H, x, {}); if (Op.levelled(H.op, x) >= 1) return h / 24; } return Infinity; }
+var H0 = levelGame(0); Op.tick(H0, t0 + 100 * DAY, {});
+ok('no drone, no levelling', Op.levelled(H0.op, t0 + 100 * DAY) === 0);
+var days = doneDay(levelGame(1)), days2 = doneDay(levelGame(2));
+ok('one drone, median belt: about ten days', days > 9 && days < 11, days.toFixed(1));
+ok('two drones, half the time', Math.abs(days2 / days - 0.5) < 0.01, days2.toFixed(1));
+var H1 = levelGame(1); Op.tick(H1, T5 + 11 * DAY, {});
+ok('its ore is in its bin as well', Cl.hopper(H1, H1.drones[0], T5 + 11 * DAY).tonnes > 3, Cl.hopper(H1, H1.drones[0], T5 + 11 * DAY).tonnes.toFixed(2) + ' t');
+ok('none of it before the outpost stands', (function () { var h = levelGame(1); Op.tick(h, T5 - DAY, {}); return Op.levelled(h.op, T5 - DAY) === 0; })());
+var Hs = levelGame(1), Hj = levelGame(1); for (var dd = 0; dd <= 6 * 24; dd++) Op.tick(Hs, T5 + dd * 3600, {}); Op.tick(Hj, T5 + 6 * DAY, {});
+ok('skipping it is the same as living it', Math.abs(Op.levelled(Hs.op, T5 + 6 * DAY) - Op.levelled(Hj.op, T5 + 6 * DAY)) < 1e-9 && Op.levelled(Hj.op, T5 + 6 * DAY) > 0.5);
+/* Lapsed three days in, renewed twenty days later. */
+var HL = levelGame(1, 8); Op.tick(HL, T5 + DAY, {}); Op.tick(HL, T5 + 10 * DAY, {});
+var atLapse = Op.levelled(HL.op, T5 + 3 * DAY), tR = T5 + 23 * DAY; HL.ship.credits = 1e6;
+var ren = Cl.fileClaim(HL, sys, belt, tR); Op.tick(HL, tR, {}); var atRenewal = Op.levelled(HL.op, tR);
+ok('a lapsed claim stops it; renewing resumes', ren.ok && Math.abs(atLapse - atRenewal) < 1e-9 && atLapse > 0.25 && Op.levelled(HL.op, tR + 2 * DAY) > atRenewal + 0.15, [atLapse, atRenewal, Op.levelled(HL.op, tR + 2 * DAY)].map(function (x) { return x.toFixed(3); }).join(' ') + ' ' + (ren.why || ''));
+var HR = levelGame(1), tp = T5 + 4 * DAY; Op.tick(HR, tp, {}); land(HR, A, tp); var before = Op.levelled(HR.op, tp);
+ok('picked up off the rock', (function () { var d = HR.drones[0], q = Cl.recover(HR, sys, tp, d.at); Op.tick(HR, tp, {}); return q.ok && HR.drones.length === 0; })());
+ok('picking the drone up keeps the work', Math.abs(Op.levelled(HR.op, tp) - before) < 1e-9 && Op.levelled(HR.op, tp + 50 * DAY) === Op.levelled(HR.op, tp) && before > 0.3);
+
+var body = HR.rock, c = HR.op.site.c, nat = (body.shelf = null, Sim.rockGroundDir(body, c[0], c[1], c[2]));
+Op.refreshShelves(HR, sys, tp);
+ok('the rock shows it', body.shelf && body.shelf.p === Op.levelled(HR.op, tp) && Sim.rockGroundDir(body, c[0], c[1], c[2]) <= nat && Sim.rockGroundDir(body, c[0], c[1], c[2]) < nat + 1e-12);
+var other = Sim.rockBody(sys, B); other.shelf = { spec: HR.op.site, p: 1 }; HR.sys = sys; Op.refreshShelves(HR, sys, tp);
+var Hn = game(); Op.refreshShelves(Hn, sys, tp);
+ok('and is whole again in a career that never dug there', !body.shelf);
+var siteAt = { lat: Math.asin(c[2]), lon: Math.atan2(c[1], c[0]) };
+land(HR, A, tp); HR.ship.drones = 2;
+ok('a drone is not planted on it', Cl.act(HR, sys, tp, siteAt).why === 'that ground is kept for the pad - plant it clear of the site', Cl.act(HR, sys, tp, siteAt).why);
+var says = []; Op.tick(H1, T5 + 11 * DAY, { say: function (l) { says.push(l); } });
+var H3 = levelGame(1); H3.op.announced = true; says = [];
+for (dd = 0; dd < 20; dd++) Op.tick(H3, T5 + dd * DAY, { say: function (l) { says.push(l); } });
+ok('it says once when it is level', says.length === 1 && says[0] === 'The site on ' + H3.rock.name + ' is level  -  a pad can go down there', says.join(' | '));
+var H4 = JSON.parse(JSON.stringify({ drones: HL.drones, outposts: HL.outposts, claims: HL.claims }));
+H4.here = star; H4.ship = { crew: [] }; var s4 = freshSys(); Op.refreshShelves(H4, s4, tR + DAY);
+ok('loaded mid-dig, the same shelf', s4.byId[A] && s4.byId[A].shelf.p === Op.levelled(HL.op, tR + DAY) && s4.byId[A].shelf.p > 0 && s4.byId[A].shelf.p < 1);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
