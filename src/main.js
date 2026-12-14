@@ -2371,6 +2371,7 @@
       /* The life support console takes the rest of the keyboard while it
        * is up, the number row included (1-5 pick a system). */
       if (G.lsConsole && !G.hyper) { handleLsConsoleKey(e); return; }
+      if (rockPanelOp()) { rockPanelKey(e); return; }
       /* The number row mirrors the function keys. 0 is the tenth mode
        * because it sits where a 10 key would if keyboards had one. */
       if (!G.hyper && !G.market && !G.analyser && /^[0-9]$/.test(e.key)) {
@@ -2424,7 +2425,7 @@
         if (e.code === 'ControlLeft') { G.keys.crouchCtrl = G.keys.crouch = true; e.preventDefault(); return; }
         G.keys[wk] = true;
         if (wk === ' ') e.preventDefault();
-        if (wk === 'e' || wk === 'enter') { e.preventDefault(); evaGrab(); }
+        if (wk === 'e' || wk === 'enter') { e.preventDefault(); if (!(G.eva.on && rockUse())) evaGrab(); }
         /* Feet on a rock (2026-12-13): N is the drone, at your feet. */
         else if (wk === 'n' && G.eva.on && !e.repeat) rockDroneKey(e.shiftKey);
         else if (wk === 'f' && G.eva.on && !e.repeat) rockFoundKey();
@@ -5896,8 +5897,8 @@
   }
   function walkLookWanted() {
     if (G.freeLook && G.viewMode === 'cockpit' && !G.walk && flying() && !menuOpen() &&
-        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole) return true;     // held right-Alt free look, in the seat
-    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole);
+        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
+    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.rockOutpostPanel);
   }
   /* `ask` only from inside an input event; every frame only ever lets go. */
   function syncPointerLock(ask) {
@@ -11023,6 +11024,28 @@
    * the picture to the last radian. */
   function rockBasis(rock, t) { return global.Rings.rockBasis(rock, t); }
 
+  /* WHAT OF YOURS STANDS ON THE ROCKS (2026-12-13): your drones and your
+   * outposts, square to the face each is on. Inside twenty kilometres; past
+   * that a four-metre hut is a fraction of a pixel and its mark does. */
+  var ON_ROCK_LOOK = 20;
+  function drawOnRocks(cam) {
+    var GLW = global.GLWorld, here = (G.here && G.here.id) || 'sys', Cl = global.Claims, Op = global.Outposts;
+    if (!Cl || !Cl.bodyOf) return;
+    function stand(rec, mesh) {
+      if (!rec.rock || rec.star !== here) return;
+      var b = Cl.bodyOf(G.sys, rec);
+      if (!b || !b.rockRef || (global.Mining && global.Mining.isGone(G, { id: b.id }))) return;
+      var off = Sim.surfaceOffset(b, { lat: rec.at.lat, lon: rec.at.lon, elevation: 0 }, G.t), pos = V.add(Sim.bodyPosition(b, G.sys, G.t), off.pos);
+      if (V.dist(pos, cam.eye) > ON_ROCK_LOOK) return;
+      /* Turned as the rock turns: its side is the rock's own. */
+      var bs = rockBasis({ spin: b.rockRef.spin }, G.t), side = V.sub(bs.right, V.scale(off.up, V.dot(bs.right, off.up)));
+      if (V.len(side) < 0.1) side = V.sub(bs.up, V.scale(off.up, V.dot(bs.up, off.up)));
+      side = V.norm(side);
+      GLW.queueMesh(cam, { pos: pos, right: side, up: V.cross(off.up, side), fwd: off.up }, mesh, 0.001, sunDirAt(pos));
+    }
+    (G.drones || []).forEach(function (d) { stand(d, Render.droneMesh()); });
+    if (Op) Op.list(G).forEach(function (op) { stand(op, Render.outpostMesh(Op.standing(op, G.t))); });
+  }
   function drawRingsAndRock(ctx, cam, inside, buried) {
     var Rg = global.Rings;
     if (!Rg || !G.sys || inside || buried || !glLive()) return;
@@ -11082,6 +11105,7 @@
         rocks.push(rk);
       }
     }
+    drawOnRocks(cam);
     if (!rocks.length) return;
     rocks.sort(function (a, b2) { return a.dist - b2.dist; });
     var n = Math.min(ROCK_CAP, rocks.length);
@@ -15386,8 +15410,10 @@
    * skin is not taken. */
   function rockBlocked(b, n) {
     if (!Render.hullSegmentHit) return null;
-    var c = Sim.bodyPosition(b, G.sys, G.t);
+    var c = Sim.bodyPosition(b, G.sys, G.t), op = rockOutpostHere(b), hut = op ? spotFoot(b, op.at) : null;
     return function (from, to) {
+      /* The outpost, kept five metres off - coming at it, not leaving it. */
+      if (hut && V.dist(to, hut) < OUTPOST_KEEP && V.dist(to, hut) < V.dist(from, hut)) return true;
       return [0.0004, 0.001, 0.0016].some(function (h) {
         function at(p) { return V.add(c, Sim.bodyFixedDir(b, G.t, V.addScaled(p, n, h), false)); }
         return !!Render.hullSegmentHit(G.ship, at(from), at(to), 0.0003);
@@ -15418,6 +15444,42 @@
     e.ref = { pos: G.ship.pos, vel: G.ship.vel || V.zero(), name: 'your ship', mine: true };
     say('The hold is gone  -  you are off the rock. H reels you in.', 8);
   }
+  /* ---- the outpost you are beside (2026-12-13) ---- */
+  var OUTPOST_REACH = 0.006, OUTPOST_KEEP = 0.005;        // km over the ground: to use it, and as near as you can get
+  function spotDir(at) { var c = Math.cos(at.lat); return { x: c * Math.cos(at.lon), y: c * Math.sin(at.lon), z: Math.sin(at.lat) }; }
+  function spotFoot(b, at) { var d = spotDir(at); return V.scale(d, Sim.rockGroundDir(b, d.x, d.y, d.z)); }
+  function rockOutpostHere(body) {
+    var Op = global.Outposts;
+    return Op && Op.onRock && body ? Op.onRock(G, typeof body === 'string' ? body : body.id) : null;
+  }
+  /* E on foot, before the ramp is asked: true if something took it. */
+  function rockUse() {
+    var b = Sim.rockBody(G.sys, G.eva.on.body), op = rockOutpostHere(b);
+    if (!op || V.dist(global.RockWalk.foot(G.eva.on, rockGroundFn(b)), spotFoot(b, op.at)) > OUTPOST_REACH) return false;
+    openRockPanel(op);
+    return true;
+  }
+  function openRockPanel(op) { G.keys = {}; G.rockOutpostPanel = op.id; HOOKS.sound('click'); }
+  /* The outpost whose page is up, or null - and the page shuts by itself
+   * when you are no longer where it can be run from. */
+  function rockPanelOp() {
+    if (!G.rockOutpostPanel) return null;
+    var Op = global.Outposts, op = Op ? Op.list(G).filter(function (o) { return o.id === G.rockOutpostPanel; })[0] : null;
+    if (op && !G.hyper && Op.near(G, G.sys, G.t) === op) return op;
+    G.rockOutpostPanel = null;
+    return null;
+  }
+  function rockPanelKey(e) {
+    var k = e.key.toLowerCase();
+    e.preventDefault();
+    if (e.repeat) return;
+    if (k === 'escape' || k === 'e') { G.rockOutpostPanel = null; return; }
+    if (/^[1-5]$/.test(k)) global.Screens.pressRockOutpost(global.Screens.rockOutpostRows(G, G.sys, G.t, rockPanelOp())[+k - 1]);
+  }
+  function drawRockPanel(ctx, w, h) {
+    var op = rockPanelOp();
+    if (op) global.Screens.drawRockOutpost(ctx, w, h, op);
+  }
   function feetAt() {
     var d = G.eva.on.d;
     return { lat: Math.asin(Math.max(-1, Math.min(1, d.z))), lon: Math.atan2(d.y, d.x) };
@@ -15428,6 +15490,12 @@
     if (!Op || !Op.foundOnFoot) return;
     var r = Op.foundOnFoot(G, G.sys, G.t, b, feetAt());
     say(r.ok ? r.text : 'Outpost: ' + r.why, r.ok ? 9 : 5);
+    /* The frame goes up where you were standing, so you are not still
+     * standing there: six metres back the way you came. */
+    if (r.ok) {
+      var on = G.eva.on, back = V.norm(V.addScaled(global.RockWalk.foot(on, rockGroundFn(b)), on.f, -0.006));
+      on.d = { x: back.x, y: back.y, z: back.z };
+    }
     if (r.ok && global.Save) global.Save.store(G);
   }
   /* N out here (claims.js act, `at`). */
@@ -16842,6 +16910,18 @@
       evaMark(ctx, cam, V.add(Sim.bodyPosition(b, G.sys, G.t), Sim.surfaceOffset(b, { lat: d.at.lat, lon: d.at.lon, elevation: 0.002 }, G.t).pos),
               'YOUR DRONE', '#9dffb0', w, vh, taken);
     });
+    var Op = global.Outposts, op = rockOutpostHere(b), atIt = false;
+    if (op) {
+      evaMark(ctx, cam, V.add(Sim.bodyPosition(b, G.sys, G.t), Sim.surfaceOffset(b, { lat: op.at.lat, lon: op.at.lon, elevation: 0.0065 }, G.t).pos),
+              'OUTPOST' + (/^site/.test(Op.shortStatus(G, op, G.t)) ? '' : '  ' + Op.shortStatus(G, op, G.t)), '#ffd36b', w, vh, taken);
+      /* And the ground it keeps for its pad. */
+      if (op.site && !op.port) {
+        var sc = op.site.c, lv = Op.levelled(op, G.t);
+        evaMark(ctx, cam, V.add(Sim.bodyPosition(b, G.sys, G.t), Sim.bodyFixedDir(b, G.t, V.scale({ x: sc[0], y: sc[1], z: sc[2] }, Sim.rockGroundDir(b, sc[0], sc[1], sc[2])), false)),
+                'PAD SITE' + (lv >= 1 ? '  level' : lv > 0 ? '  ' + Math.floor(lv * 100) + '%' : ''), '#c9b98a', w, vh, taken);
+      }
+      atIt = V.dist(global.RockWalk.foot(e.on, rockGroundFn(b)), spotFoot(b, op.at)) <= OUTPOST_REACH;
+    }
     ctx.save();
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.textAlign = 'left';
@@ -16852,11 +16932,12 @@
     ctx.fillRect(bx - 8, by - 18, Math.max(300, ctx.measureText(lines[0]).width + 16), lines.length * 17 + 12);
     ctx.fillStyle = '#bfe8ff';
     lines.forEach(function (t, i) { ctx.fillText(t, bx, by + i * 17); });
-    evaPrompt(ctx, mine && E.reach(e, mine.world) ? 'E  -  ' + (mine.lift ? 'onto your lift' : 'up your ramp') : null, w, vh);
-    evaFoot(ctx, 'WASD  walk  \u00b7  Shift  run  \u00b7  mouse look  \u00b7  N  drone  \u00b7  F  found an outpost  \u00b7  E  use  \u00b7  Esc menu', w, vh);
+    evaPrompt(ctx, G.rockOutpostPanel ? null : atIt ? 'E  -  the outpost' : mine && E.reach(e, mine.world) ? 'E  -  ' + (mine.lift ? 'onto your lift' : 'up your ramp') : null, w, vh);
+    evaFoot(ctx, 'WASD  walk  \u00b7  Shift  run  \u00b7  mouse look  \u00b7  N  drone' + (op ? '' : '  \u00b7  F  found an outpost') + '  \u00b7  E  use  \u00b7  Esc menu', w, vh);
     ctx.restore();
     G.hotspots = [];
     drawIconBar(ctx, w, vh);
+    drawRockPanel(ctx, w, vh);
   }
   function drawEvaView(ctx, cam, w, h) {
     var e = G.eva, E = global.Eva, vh = h - FBAR_H;
@@ -17724,6 +17805,16 @@
      * registered for the frame — anything registered earlier is wiped by
      * the line at the top of this function. */
     if (G.viewMode !== 'cockpit' && (flying() || mapMode())) drawLockCardInWorld(ctx, G.cam, w, h);
+    /* Standing on a rock with an outpost of yours: its page, from the seat. */
+    if (flying() && G.ship && G.ship.landed && !G.rockOutpostPanel) {
+      var rop = rockOutpostHere(G.ship.landedOn);
+      if (rop) {
+        panel(ctx, 14, 14, 112, 26, true);
+        ctx.save(); ctx.font = 'bold 12px ui-monospace, monospace'; ctx.fillStyle = '#ffd36b'; ctx.textAlign = 'center';
+        ctx.fillText('OUTPOST', 70, 31); ctx.restore();
+        hot(14, 14, 112, 26, function () { openRockPanel(rop); }, 'OUTPOST');
+      }
+    }
     var barY = h - FBAR_H;
     if (bandShown()) drawFlightBand(ctx, w, h, barY);
     else if (flying()) drawStowedHint(ctx, w, barY);
@@ -22957,6 +23048,7 @@
     if (G.market) drawMarket(ctx, w, h);
     if (G.analyser) drawAnalyser(ctx, w, h);
     if (G.lsConsole) drawLsConsole(ctx, w, h);
+    drawRockPanel(ctx, w, h);
     /* The captain's card goes over the market, because half his lessons are
      * read while you are standing at it; under the menu and the title. Not
      * in transit: the HUD's transit path skips drawConsole, which is what
@@ -24361,19 +24453,21 @@
   var ROCK_DRONE_LOOK = 400;      // km - a field's width and a bit
   function drawRockDronePointers(ctx, w, h) {
     var Cl = global.Claims;
-    if (!Cl || !Cl.groundPos || !G.drones || !G.drones.length) return;
+    var Op = global.Outposts, ops = Op ? Op.list(G).filter(function (o) { return o.rock && !o.port; }) : [];
+    if (!Cl || !Cl.groundPos || !((G.drones && G.drones.length) || ops.length)) return;
     var here = (G.here && G.here.id) || 'sys', deck = deckTop(h), best = null;
     ctx.save();
     ctx.font = 'bold 10px ui-monospace, monospace';
-    G.drones.forEach(function (d) {
+    (G.drones || []).concat(ops).forEach(function (d) {
       if (!d.rock || d.star !== here) return;
-      var p = Cl.groundPos(G.sys, d, G.t);
+      var post = !!d.founded, p = Cl.groundPos(G.sys, d, G.t);
       if (!p) return;
       var range = V.dist(p, G.ship.pos);
       if (range > ROCK_DRONE_LOOK) return;
-      var hop = Cl.hopper(G, d, G.t);
-      var label = 'YOUR DRONE  ' + fmtDist(range) + '  ' + Math.floor(hop.tonnes) + '/' + Cl.HOPPER + ' t';
-      var sp = G.cam.project(p), col = '#7dffb0';
+      var hop = post ? null : Cl.hopper(G, d, G.t);
+      var label = post ? 'OUTPOST  ' + fmtDist(range) + '  ' + Op.shortStatus(G, d, G.t)
+                       : 'YOUR DRONE  ' + fmtDist(range) + '  ' + Math.floor(hop.tonnes) + '/' + hop.cap + ' t';
+      var sp = G.cam.project(p), col = post ? '#ffd36b' : '#7dffb0';
       if (sp && !sp.behindEye && sp.x > 20 && sp.x < w - 20 && sp.y > 20 && sp.y < deck - 20) {
         ctx.strokeStyle = col; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(sp.x, sp.y - 6); ctx.lineTo(sp.x + 6, sp.y);
@@ -24381,7 +24475,7 @@
         ctx.fillStyle = col; ctx.fillText(label, sp.x + 9, sp.y + 3);
         /* Only on its own rock (claims.js dronesNear): inside forty
          * kilometres is most of a field, and N there does something else. */
-        if (G.ship.landed && G.ship.landedOn && G.ship.landedOn.id === d.body) ctx.fillText('N empty  \u00b7  SHIFT+N pick up', sp.x + 9, sp.y + 15);
+        if (!post && G.ship.landed && G.ship.landedOn && G.ship.landedOn.id === d.body) ctx.fillText('N empty  \u00b7  SHIFT+N pick up', sp.x + 9, sp.y + 15);
         best = 'shown';
       } else if (best !== 'shown' && (!best || range < best.range)) {
         best = { p: p, range: range, label: label, col: col };

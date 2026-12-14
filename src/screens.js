@@ -11643,8 +11643,72 @@
     return false;
   }
 
+  /* ---- A ROCK OUTPOST'S PAGE (2026-12-13) ---------------------------------
+   * A world's outpost is run from the survey map, off the cell it stands on.
+   * A rock has no map, so this is the whole of it on one card: opened with E
+   * beside it on foot, or from the seat while she stands on its rock. The
+   * rows are worked out apart from the drawing, so what the page claims can
+   * be tested without reading pixels; a button that will not work carries
+   * the rule's own refusal, never a second opinion. */
+  function rockOutpostRows(G, sys, t, op) {
+    var Op = global.Outposts, down = Op.teamAboardBooks(G, op), hold = (G.ship && G.ship.cargo && G.ship.cargo[Op.STORE_GOOD]) || 0;
+    function store(r) { if (r && r.ok && global.Save) global.Save.store(G); return r; }
+    var rowsOut = [
+      { label: 'Bins', value: Op.binsWords(G, op, t), why: Op.collectRefusal(G, t, op),
+        button: { label: 'EMPTY', fn: function () { return store(Op.collectAll(G, sys, G.t, op)); } } },
+      { label: 'Crew', value: down.length ? down.map(function (p) { return p.name; }).join(', ') : 'nobody down there', why: Op.recallRefusal(G, sys, t),
+        button: { label: 'FETCH BACK', fn: function () { return store(Op.recallTeam(G, sys, G.t)); } } },
+      { label: 'Site', value: Op.siteWords(G, op, t) },
+      { label: 'Dig', value: Op.digWords(op, t) }
+    ];
+    if (op.port) return rowsOut;
+    rowsOut[3].why = Op.postRefusal(G, sys, t);
+    rowsOut[3].button = { label: 'SET ENGINEERS DOWN', fn: function () { return store(Op.postTeam(G, sys, G.t, { say: say })); } };
+    var need = op.dig ? Op.storesNeeded(op, t) : Op.DIG_STORES, here = op.dig ? Op.stores(op, t) : 0;
+    rowsOut.push({ label: 'Stores', value: Math.floor(here) + ' t of alloys on site' + (need > 0 ? ', ' + Math.ceil(need) + ' t short' : ', all it needs'),
+      why: hold > 0 ? Op.unloadRefusal(G, sys, t) : Op.contractRefusal(G, sys, t),
+      button: hold > 0 ? { label: 'UNLOAD', fn: function () { return store(Op.unloadStores(G, sys, G.t)); } }
+                       : { label: 'GUILD BRINGS THEM', fn: function () { return store(Op.contractStores(G, sys, G.t)); } } });
+    if (hold <= 0 && need > 0 && !rowsOut[4].why) rowsOut[4].value += '  -  ' + Op.contractPrice(need).toLocaleString('en-US') + ' cr delivered';
+    return rowsOut;
+  }
+  function pressRockOutpost(r) {
+    if (!r || !r.button) return;
+    if (r.why) { say(r.why, 5); return; }
+    var q = r.button.fn();
+    if (q) say(q.ok ? q.text : q.why || q.text, q.ok ? 7 : 5);
+  }
+  function drawRockOutpost(ctx, w, h, op) {
+    var rs = rockOutpostRows(G, G.sys, G.t, op), rowH = 50;
+    var pw = Math.min(760, w - 32), ph = 84 + rs.length * rowH, px = Math.round((w - pw) / 2), py = Math.round(Math.max(16, (h - ph) / 2 - 20));
+    panel(ctx, px, py, pw, ph, true);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 15px ui-monospace, monospace'; ctx.fillStyle = '#ffe6a8';
+    ctx.fillText(clipText((op.port ? op.portName : 'OUTPOST') + '  -  ' + op.name, Math.floor((pw - 40) / 9)), px + 20, py + 30);
+    rs.forEach(function (r, i) {
+      var y = py + 56 + i * rowH, bw = 190, left = px + 110, right = r.button ? px + pw - 30 - bw : px + pw - 20;
+      ctx.strokeStyle = 'rgba(120,160,220,0.16)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px + 14, y - 8.5); ctx.lineTo(px + pw - 14, y - 8.5); ctx.stroke();
+      ctx.font = 'bold 12px ui-monospace, monospace'; ctx.fillStyle = '#7e93b3';
+      ctx.fillText(r.label.toUpperCase(), px + 20, y + 13);
+      ctx.fillStyle = '#cfe0f5';
+      ctx.fillText(clipText(r.value, Math.floor((right - left) / 7.3)), left, y + 13);
+      if (!r.button) return;
+      btn(ctx, px + pw - 20 - bw, y, bw, 24, (i + 1) + '  ' + r.button.label, function () { pressRockOutpost(r); }, { bold: true, font: 11, disabled: !!r.why });
+      if (r.why) {
+        ctx.font = '11px ui-monospace, monospace'; ctx.fillStyle = '#ff9f7a';
+        ctx.fillText(clipText(r.why, Math.floor((px + pw - 20 - left) / 6.7)), left, y + 34);   // under the button, the whole width
+      }
+    });
+    ctx.font = 'bold 11px ui-monospace, monospace'; ctx.fillStyle = 'rgba(180,240,255,0.55)';
+    ctx.fillText('1-' + rs.length + '  use  \u00b7  Esc or E  close', px + 20, py + ph - 14);
+    ctx.restore();
+  }
+
   global.Screens = {
     bind: bind,
+    rockOutpostRows: rockOutpostRows, drawRockOutpost: drawRockOutpost, pressRockOutpost: pressRockOutpost,
     draw: draw,
     scannerKey: scannerKey, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
     scanGlobeView: scanGlobeView, intContactClash: intContactClash, INT_CONTACT_INK: INT_CONTACT_INK, SCAN_ZOOMS: ZOOMS,

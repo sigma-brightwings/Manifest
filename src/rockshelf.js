@@ -194,9 +194,12 @@
     return r > 0 && r < nat.r ? { r: r, n: spec.n } : nat;
   }
 
-  function shade(col, k) {
+  /* The floor is PALER than the rock: new rock that has not seen the sun, as
+   * a crater's is (mining.js wornMesh). Darkened, which it was first, a cut
+   * under a metre deep could not be told from the next face along. */
+  function shade(col, k, add) {
     var n = parseInt(col.slice(1), 16);
-    function ch(v) { var s = Math.round(v * k).toString(16); return s.length < 2 ? '0' + s : s; }
+    function ch(v) { var s = Math.min(255, Math.round(v * k + (add || 0))).toString(16); return s.length < 2 ? '0' + s : s; }
     return '#' + ch((n >> 16) & 255) + ch((n >> 8) & 255) + ch(n & 255);
   }
 
@@ -284,7 +287,7 @@
         var q = v[x], k = L / dot(q, n);
         return put([q[0] * k, q[1] * k, q[2] * k]);
       });
-      piece(down, shade(col, 0.8));
+      piece(down, shade(col, 1.35, 26));
       /* A wall wherever an edge of the high part runs along the rim. */
       hi.forEach(function (x, i) {
         var y = hi[(i + 1) % hi.length], dx = down[i], dy = down[(i + 1) % hi.length];

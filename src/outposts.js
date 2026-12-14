@@ -448,13 +448,15 @@
 
   /* N at a standing outpost: empty every drone on the claim, richest
    * first, until the hold is full. */
+  function daysLeft(at, t) { var n = Math.max(1, Math.ceil((at - t) / DAY - 1e-9)); return n + (n === 1 ? ' day' : ' days'); }
+  function collectRefusal(G, t, op) {
+    if (!standing(op, t)) return 'still being built - stands in ' + daysLeft(op.doneAt, t);
+    return dronesOf(G, op).length ? null : 'no drones on ' + op.name + ' feed it now';
+  }
   function collectAll(G, sys, t, op) {
-    var C = Cl();
-    if (!standing(op, t)) {
-      return { ok: false, why: 'still being built - stands in ' + Math.max(1, Math.ceil((op.doneAt - t) / DAY)) + ' days' };
-    }
+    var C = Cl(), no = collectRefusal(G, t, op);
+    if (no) return { ok: false, why: no };
     var ds = dronesOf(G, op);
-    if (!ds.length) return { ok: false, why: 'no drones on ' + op.name + ' feed it now' };
     var Eco = global.Economy;
     ds.sort(function (a, b) {
       var va = (Eco && Eco.BY_ID[a.cid] ? Eco.BY_ID[a.cid].base : 1), vb = (Eco && Eco.BY_ID[b.cid] ? Eco.BY_ID[b.cid].base : 1);
@@ -780,6 +782,38 @@
     return n;
   }
 
+  /* ---- what a rock outpost's page and its mark say (screens.js) ---- */
+  function digWords(op, t) {
+    if (!standing(op, t)) return 'the outpost stands in ' + daysLeft(op.doneAt, t);
+    if (op.port) return op.portName + ' is open';
+    if (!op.dig || !op.dig.paid) return 'not started';
+    var pct = Math.floor(dug(op, t) / DIG_WORK * 100), done = digDoneAt(op), sl = stallAt(op), n = (op.team || []).length;
+    return !n ? pct + '%, nobody digging' : done < Infinity ? n + ' digging, ' + pct + '%, port in ' + daysLeft(done, t)
+      : t >= sl ? pct + '%, STALLED - no alloys on site' : n + ' digging, ' + pct + '%, alloys out in ' + daysLeft(sl, t);
+  }
+  function siteWords(G, op, t) {
+    if (!standing(op, t)) return 'not started';
+    var p = levelled(op, t), C = Cl();
+    if (p >= 1) return 'level';
+    var pct = p > 0 ? ' - ' + Math.floor(p * 100) + '% done' : '';
+    if (C && !C.claimFor(G, op.key, t)) return 'claim lapsed' + pct;
+    if (!dronesOf(G, op).length) return 'needs a drone on this rock' + pct;
+    var at = levelDoneAt(op);
+    return 'levelling ' + Math.floor(p * 100) + '%, ' + (at < Infinity ? daysLeft(at, t) : 'the claim ends first');
+  }
+  function binsWords(G, op, t) {
+    var C = Cl(), S = global.Survey, by = {}, out = [];
+    dronesOf(G, op).forEach(function (d) { by[d.cid] = (by[d.cid] || 0) + C.hopper(G, d, t).tonnes; });
+    Object.keys(by).forEach(function (cid) { if (by[cid] >= 1) out.push(Math.floor(by[cid]) + ' t of ' + ((S && S.NAMES[cid]) || cid).toLowerCase()); });
+    return out.join(', ') || 'empty';
+  }
+  /* In two or three words, for the mark on the glass. */
+  function shortStatus(G, op, t) {
+    if (!standing(op, t)) return 'stands in ' + daysLeft(op.doneAt, t);
+    if (op.port) return op.portName;
+    return op.dig && op.dig.paid ? 'dig ' + Math.floor(dug(op, t) / DIG_WORK * 100) + '%' : 'site ' + siteWords(G, op, t);
+  }
+
   /* What the scanner map and the SURVEY page say about one. */
   function statusLine(G, op, t) {
     if (!standing(op, t)) return 'outpost building - stands in ' + Math.max(1, Math.ceil((op.doneAt - t) / DAY)) + ' days';
@@ -809,7 +843,8 @@
     LEVEL_T: LEVEL_T, levelled: levelled, levelDoneAt: levelDoneAt, tickLevel: tickLevel, refreshShelves: refreshShelves,
     ROCK_MIN: ROCK_MIN, footRefusal: footRefusal, foundOnFoot: foundOnFoot, standing: standing, standingOn: standingOn, dronesOn: dronesOn,
     daysFor: daysFor, capFor: capFor, refusal: refusal, order: order, groundPos: groundPos,
-    near: near, collectAll: collectAll, tick: tick, statusLine: statusLine,
+    near: near, collectAll: collectAll, collectRefusal: collectRefusal,
+    digWords: digWords, siteWords: siteWords, binsWords: binsWords, shortStatus: shortStatus, tick: tick, statusLine: statusLine,
     DIG_WORK: DIG_WORK, DIG_PER: DIG_PER, DIG_PER_RATING: DIG_PER_RATING, DUG_COST: DUG_COST,
     DIG_STORES: DIG_STORES, STORE_GOOD: STORE_GOOD, STORE_PER_WORK: STORE_PER_WORK, STORE_CONTRACT: STORE_CONTRACT,
     stores: stores, storesNeeded: storesNeeded, stallAt: stallAt, contractPrice: contractPrice,

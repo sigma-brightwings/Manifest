@@ -19581,6 +19581,62 @@
     }
     return bn ? { t: best, n: bn } : null;
   }
+  /* ---- AN OUTPOST AND A DRONE, STANDING ON A ROCK (2026-12-13) -------------
+   * Neither had ever been drawn: a world's outpost is a square on the survey
+   * map and a drone was a mark on the glass, because nobody was ever near
+   * enough to either to see there was nothing there. On a rock you walk up
+   * to them. Metres, z up off the ground, base at z = 0 in the middle.
+   *
+   * Simple closed solids, so every part is wound outward by construction. */
+  function prism(m, n, r0, r1, z0, z1, cx, cy, col, capCol, turn) {
+    var b = m.v.length, i;
+    for (i = 0; i < n; i++) {
+      var w = (i + (turn || 0)) / n * 2 * Math.PI, c = Math.cos(w), s = Math.sin(w);
+      m.v.push([cx + c * r0, cy + s * r0, z0], [cx + c * r1, cy + s * r1, z1]);
+    }
+    m.v.push([cx, cy, z0], [cx, cy, z1]);
+    var lo = b + 2 * n, hi = lo + 1;
+    function tri(a, d, e, k) { m.f.push([a, d, e]); m.c.push(k); }
+    for (i = 0; i < n; i++) {
+      var j = (i + 1) % n, a0 = b + 2 * i, a1 = a0 + 1, b0 = b + 2 * j, b1 = b0 + 1;
+      tri(a0, b0, b1, col); tri(a0, b1, a1, col);
+      tri(lo, b0, a0, capCol || col); tri(hi, a1, b1, capCol || col);
+    }
+  }
+  var outpostMeshes = {}, droneMeshKept = null;
+  function outpostMesh(built) {
+    var k = built ? 1 : 0;
+    if (outpostMeshes[k]) return outpostMeshes[k];
+    var m = { v: [], f: [], c: [] };
+    prism(m, 10, 2.1, 2.1, 0, 0.35, 0, 0, '#6b6f73', '#7c8085');                     // its footing
+    prism(m, 10, 1.85, 1.85, 0.35, 2.2, 0, 0, '#c9c4b4', '#b9b4a4');                 // the hut: a drum you live in
+    prism(m, 4, 0.75, 0.75, 0.35, 1.95, 1.75, 0, '#3a4148', '#4a525a', 0.5);         // its door, a step out from the skin
+    if (built) {
+      prism(m, 10, 1.85, 0.7, 2.2, 2.9, 0, 0, '#d8a53a', '#8d6a22');                 // roof, in the Guild's yellow
+      prism(m, 8, 0.75, 0.75, 0, 1.7, -1.4, 2.3, '#8f9aa3', '#a9b4bd');              // a tank
+      prism(m, 8, 0.75, 0.2, 1.7, 2.0, -1.4, 2.3, '#8f9aa3', '#a9b4bd');
+      prism(m, 4, 0.16, 0.16, 0, 1.4, 0.2, 2.9, '#5a6068', '#5a6068', 0.5);          // and the pipe beside it
+      prism(m, 6, 0.09, 0.05, 2.9, 4.6, 0, 0, '#aab2b8', '#aab2b8');                 // the mast
+      prism(m, 6, 0.05, 0.22, 4.6, 4.7, 0, 0, '#ffe9a8', '#fff4d0');                 // the lamp on top of it
+      prism(m, 6, 0.22, 0.05, 4.7, 4.95, 0, 0, '#ffe9a8', '#fff4d0');
+    }
+    return (outpostMeshes[k] = m);
+  }
+  function droneMesh() {
+    if (droneMeshKept) return droneMeshKept;
+    var m = { v: [], f: [], c: [] };
+    for (var i = 0; i < 3; i++) {
+      var w = (i / 3) * 2 * Math.PI + 0.5;
+      prism(m, 4, 0.11, 0.09, 0, 1.25, Math.cos(w) * 1.05, Math.sin(w) * 1.05, '#4a4f55', '#4a4f55', 0.5);      // legs
+      prism(m, 6, 0.3, 0.2, 0, 0.1, Math.cos(w) * 1.05, Math.sin(w) * 1.05, '#33383d', '#3d4348');              // feet
+    }
+    prism(m, 6, 0.06, 0.34, 0.05, 0.75, 0, 0, '#7b8288', '#7b8288');                 // the bit
+    prism(m, 8, 1.2, 1.2, 1.0, 1.75, 0, 0, '#d8a53a', '#b98a2c');                    // the body, over it
+    prism(m, 8, 0.95, 0.6, 1.75, 2.25, 0, 0, '#5a6068', '#6d747c');                  // the bin
+    prism(m, 6, 0.04, 0.04, 2.25, 2.8, 0.4, 0, '#aab2b8', '#7dffb0');                // aerial
+    return (droneMeshKept = m);
+  }
+
   function hullSegmentHit(ship, a, b, radKm) {
     var hs = hullSolidOf(ship);
     if (!hs || !ship.pos || !ship.fwd || !ship.up || !ship.right) return null;
@@ -20793,7 +20849,7 @@
     BOLT_MIN_W: BOLT_MIN_W, BOLT_MAX_W: BOLT_MAX_W, BOLT_SEGS: BOLT_SEGS,
     SHIP_LEN: SHIP_LEN, TRUE_LEN: TRUE_LEN, hullLength: hullLength,
     BRIDGE: BRIDGE, bridgeSpec: bridgeSpec, bridgeFrame: bridgeFrame, bridgeCutMesh: bridgeCutMesh,
-    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
+    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
     OUTSIDE_CROUCH: OUTSIDE_CROUCH,
     drawAttitudeLadder: unblurred(drawAttitudeLadder),
     drawFlightPathMarker: drawFlightPathMarker,
