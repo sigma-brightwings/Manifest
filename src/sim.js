@@ -126,9 +126,14 @@
    * rings.js rockSurfaceR has the why). `radius` stays the mesh's scale -
    * reach, mass and the rail all want that - and everything that puts a
    * thing ON the rock asks here for how far out the ground is that way. */
-  function rockGroundDir(body, ex, ey, ez) {
-    var R = global.Rings;
-    return body.radius * (R.rockSurfaceR ? R.rockSurfaceR(body.rockRef.shape, ex, ey, ez) : 1);
+  function rockGroundDir(body, ex, ey, ez) { return body.radius * rockFace(body, ex, ey, ez).r; }
+  /* { r, n } in unit radii: the shape's own face, or the level floor a drone
+   * has cut into THIS rock there (rockshelf.js, 2026-12-13). The cut is kept
+   * on the stand-in and joined here, not in Rings.rockSurface, because that
+   * answer is shared by every rock of the same shape. */
+  function rockFace(body, ex, ey, ez) {
+    var R = global.Rings, sf = R.rockSurface ? R.rockSurface(body.rockRef.shape, ex, ey, ez) : { r: 1, n: [ex, ey, ez] };
+    return body.shelf && global.RockShelf ? global.RockShelf.ground(body.shelf.spec, body.shelf.p, ex, ey, ez, sf) : sf;
   }
   /* The same, for a point in space: the ground's distance from the rock's
    * centre along the line out to `pos`. */
@@ -146,7 +151,7 @@
      * NORMAL - a thing stands square to the ground it is on, and on a rock
      * that is not the line to the centre. `up` is that normal, for
      * updateLandedShip. */
-    var R = global.Rings, sf = R.rockSurface ? R.rockSurface(body.rockRef.shape, ex, ey, ez) : { r: 1, n: [ex, ey, ez] };
+    var sf = rockFace(body, ex, ey, ez);
     var foot = V.scale(V.add(V.add(V.scale(bs.right, ex), V.scale(bs.up, ey)), V.scale(bs.fwd, ez)), body.radius * sf.r);
     var up = V.add(V.add(V.scale(bs.right, sf.n[0]), V.scale(bs.up, sf.n[1])), V.scale(bs.fwd, sf.n[2]));
     var pos = V.add(foot, V.scale(up, at.elevation || 0));
@@ -9536,7 +9541,7 @@
     scanForImpact: scanForImpact,
     dockingStatus: dockingStatus,
     dockShip: dockShip,
-    rockBody: rockBody, rockGround: rockGround, isRock: isRock,
+    rockBody: rockBody, rockGround: rockGround, rockGroundDir: rockGroundDir, rockFace: rockFace, isRock: isRock,
     toggleGravDrive: toggleGravDrive, stepGravDrive: stepGravDrive, hasGravDrive: hasGravDrive,
     GRAV_REACH: GRAV_REACH, GRAV_PULL: GRAV_PULL, GRAV_SETTLE: GRAV_SETTLE, GRAV_BRAKE: GRAV_BRAKE, ROCK_LAND_MIN: ROCK_LAND_MIN,
     landSpot: landSpot, bodyFixedDir: bodyFixedDir, updateLandedShip: updateLandedShip, liftOff: liftOff, surfaceG: surfaceG,

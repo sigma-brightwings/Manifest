@@ -11085,6 +11085,13 @@
       }
       /* The close-up mesh once a rock is more than ~50 px across. */
       var onScreen = r.size * cam.flen / Math.max(r.dist, 1e-6);
+      /* A site a drone is levelling on it (rockshelf.js, 2026-12-13): the
+       * cut is in the close-up mesh at any distance, because that is the
+       * one whose ground the shelf was measured on. */
+      var stand = G.sys.byId[r.id];
+      if (stand && stand.rockRef && stand.shelf && global.RockShelf) {
+        mesh = global.RockShelf.meshFor(stand, mesh || Rg.rockMesh(r.shape, r.kind, 2));
+      }
       GLW.queueMesh(cam, { pos: r.pos, right: basis.right, up: basis.up, fwd: basis.fwd },
                     mesh || Rg.rockMesh(r.shape, r.kind, onScreen > ROCK_DETAIL_PX ? 2 : 1), r.size, r.sun);
     }
