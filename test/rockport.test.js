@@ -106,6 +106,17 @@ ok('and square to it', Math.abs(V.dot(s.fwd, fr0.north)) > 0.9999, V.dot(s.fwd, 
 ready('talon', false); hang({ x: -siteDir.x, y: -siteDir.y, z: -siteDir.z }, 0.25);
 secs = wait(12000, function () { return s.landed; }); o = offPadM();
 ok('from the far side of the rock, carried round to it', s.landed && !s.crashed && o.out < 20, (secs || 0).toFixed(0) + ' s, ' + o.out.toFixed(1) + ' m from the middle');
+/* And from all round it. Dead opposite the pad she was once counted as
+ * touching it, through the rock, and set down from two hundred metres up. */
+var wrong = [], slow = 0;
+for (var dq = 0; dq < 10; dq++) {
+  ready('talon', false); var e0 = V.norm({ x: -siteDir.x + 0.25 * Math.sin(dq), y: -siteDir.y + 0.25 * Math.cos(dq * 1.7), z: -siteDir.z + 0.2 * Math.sin(dq * 2.3) }); hang(e0, 0.3);
+  var tt = 0, jump = 0, pv = V.clone(s.pos), pb = Sim.bodyPosition(rock, G.sys, G.t);
+  for (var z1 = 0; z1 < 8000 && !s.landed; z1++) { H.frame(50); var nb = Sim.bodyPosition(rock, G.sys, G.t); jump = Math.max(jump, V.dist(V.sub(s.pos, nb), V.sub(pv, pb))); pv = V.clone(s.pos); pb = nb; tt += 0.05; }
+  if (!s.landed || s.crashed || s.hullHp !== s.hullMax || offPadM().out > 5 || jump > 0.012) wrong.push(dq + ': ' + s.landed + ' ' + offPadM().out.toFixed(0) + ' m, jump ' + (jump * 1000).toFixed(1));
+  slow = Math.max(slow, tt);
+}
+ok('from ten places over there, every one onto the pad, unhurt, with no jump', wrong.length === 0, (wrong.join('; ') || 'slowest ' + slow.toFixed(0) + ' s'));
 /* A ship with a drive of her own still chooses where she sits. */
 ready('talon', true); var elsewhere = turned(siteDir, 110, 4); hang(elsewhere, 0.06);
 wait(4000, function () { return s.landed; }); o = offPadM();

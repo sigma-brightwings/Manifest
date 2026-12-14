@@ -188,6 +188,15 @@ ok('with the rock\'s own motion', V.dist(s.vel, rail.vel) < 0.02, (V.dist(s.vel,
 res = run(s, G, 5);
 ok('and the drive will not hold what is not there', res.held === null);
 
+console.log('--- from as high as it reaches ---');
+(function () {
+  var g3 = newGame(), q = shipAt(big, 0.49, 0); q.gravOn = true;
+  var most = 0, top = V.dist(q.pos, member(big, 0).pos) - Sim.rockGround(Sim.rockBody(sys, field.id + ':' + big), sys, 0, q.pos);
+  run(q, g3, 600, function (x) { most = Math.max(most, V.dist(x.vel, Sim.surfaceVelocity(Sim.rockBody(sys, field.id + ':' + big), x.pos, sys, g3.t))); return x.landed; });
+  ok('down in under a minute and a half', q.landed && g3.t < 90, g3.t.toFixed(0) + ' s from ' + (top * 1000).toFixed(0) + ' m, at most ' + (most * 1000).toFixed(1) + ' m/s');
+  ok('and still arriving at the settling pace', q.touchdown.speed < 0.0045 && q.hullHp === q.hullMax, (q.touchdown.speed * 1000).toFixed(2) + ' m/s');
+})();
+
 console.log('--- ground a drone is levelling ---');
 (function () {
   var RS = global.RockShelf, b = Sim.rockBody(sys, field.id + ':' + big), spec = RS.site(b.rockRef.shape, b.radius, [0.5, 0.6, 0.62], []);

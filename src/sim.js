@@ -5779,6 +5779,14 @@
   var GRAV_REACH = 0.5;        // km above the surface
   var GRAV_PULL = 0.002;       // km/s2
   var GRAV_SETTLE = 0.003;     // km/s closing, inside the reach
+  /* FASTER WHILE SHE IS HIGH (2026-12-13). At the settling pace all the way
+   * the mining start took five minutes to come down on its own rock, 900 m of
+   * ground-to-ship under a rock's lumps. So the pace rises with the height,
+   * four metres a second for every hundred metres, to GRAV_FALL at most - a
+   * speed landingDamage does not charge for even if nothing slowed her - and
+   * is the settling pace again over the last twenty. */
+  var GRAV_FALL = 0.015;
+  function settlePace(alt) { return Math.min(GRAV_FALL, GRAV_SETTLE + Math.max(0, alt - 0.02) * 0.04); }
   var GRAV_BRAKE = 0.010;      // km/s2 - what it can take off her
   var ROCK_LAND_MIN = 0.05;    // km radius: a hull has to fit on it
   var GRAV_QUIET = 3;          // s after a lift before it takes hold again
@@ -5905,7 +5913,7 @@
     var nose = o.out < 0.2 && o.h > 0 ? squareUp(ship, pad, sys, t, dt) : null;
     if (o.out < pad.radius * 0.9 && o.h > -0.005) {
       /* Over it: down its own line, drawn in to the middle. */
-      want = V.scale(o.up, -GRAV_SETTLE);
+      want = V.scale(o.up, -settlePace(o.h));
       if (o.out > 1e-6) want = V.addScaled(want, o.flat, -Math.min(GRAV_SETTLE, o.out * 0.3) / o.out);
     } else if (o.h > 0.015 && o.out < 0.2) {
       /* On its side of the rock and not yet over it: across, at forty metres
@@ -5913,18 +5921,25 @@
        * the rock's middle (measured on the first one tried), so "above the
        * pad" has to mean along the pad's own up; taken from the middle she
        * hung 28 m to one side of it and never came down. */
-      want = V.scale(o.flat, -Math.min(GRAV_SETTLE, o.out * 0.3) / o.out);
-      want = V.addScaled(want, o.up, Math.max(-GRAV_SETTLE, Math.min(GRAV_SETTLE, (PAD_CARRY - o.h) * 0.2)));
-      if (alt < 0.015) want = V.addScaled(want, nrm, GRAV_SETTLE);      // a hump between here and there
+      var room = Math.max(0, Math.min(1, (alt - 0.01) / 0.02));
+      want = V.scale(o.flat, -Math.min(settlePace(o.out), o.out * 0.3) * room / o.out);
+      want = V.addScaled(want, o.up, Math.max(-settlePace(o.h), Math.min(GRAV_SETTLE, (PAD_CARRY - o.h) * 0.2)));
+      if (alt < 0.03) want = V.addScaled(V.scale(want, room), nrm, Math.min(GRAV_FALL, (0.03 - alt) * 0.6 + 0.002));      // a hump between here and there: over it first
     } else {
       /* Round to it, staying off the ground between. */
       var to = V.norm(V.sub(bodyPosition(pad, sys, t), bp)), side = V.sub(to, V.scale(nrm, V.dot(to, nrm))), sl = V.len(side);
       if (sl < 1e-4) { side = anyPerpendicular(nrm); sl = 1; }       // dead opposite: any way round is the short one
-      want = V.addScaled(V.scale(side, GRAV_SETTLE / sl), nrm, Math.max(-GRAV_SETTLE, Math.min(GRAV_SETTLE, (PAD_CARRY - alt) * 0.2)));
+      /* Up as hard as she needs to be over a ridge, and not along until she
+       * is clear of it: carried at a flat pace she was flown into the side
+       * of a lump steeper than she could climb. */
+      want = V.addScaled(V.scale(side, settlePace(0.15) * Math.max(0, Math.min(1, (alt - 0.015) / 0.02)) / sl), nrm,
+                         Math.max(-settlePace(alt), Math.min(GRAV_FALL, (PAD_CARRY - alt) * 0.4)));
     }
     var gv = surfaceVelocity(b, ship.pos, sys, t), miss = V.sub(want, V.sub(ship.vel, gv)), ml = V.len(miss), most = GRAV_BRAKE * dt;
     ship.vel = V.add(ship.vel, ml > most ? V.scale(miss, most / ml) : miss);
-    if (o.out < pad.radius && o.h < ROCK_STAND) { if (nose) ship.fwd = V.clone(nose); groundContact(ship, b, sys, t, bp); return { held: b, pad: pad, landed: true }; }
+    /* `h` from below too: dead opposite, with the whole rock between, she is
+     * over the pad by every measure but that one. */
+    if (o.out < pad.radius && o.h < ROCK_STAND && o.h > -0.01) { if (nose) ship.fwd = V.clone(nose); groundContact(ship, b, sys, t, bp); return { held: b, pad: pad, landed: true }; }
     if (alt < 0) { groundContact(ship, b, sys, t, bp); return { held: b, pad: pad, landed: true }; }   // arrived too fast to be turned: the rock is there
     return { held: b, pad: pad, alt: o.h };
   }
@@ -6010,8 +6025,9 @@
       ship.vel = V.add(gv, V.add(V.scale(nrm, vrad), vt));
       return { held: b, alt: r - ground, why: 'the drone is levelling that ground - come down clear of it' };
     }
-    if (vrad > -GRAV_SETTLE) vrad = Math.max(-GRAV_SETTLE, vrad - GRAV_PULL * dt);
-    else vrad = Math.min(-GRAV_SETTLE, vrad + GRAV_BRAKE * dt);
+    var pace = settlePace(r - ground);
+    if (vrad > -pace) vrad = Math.max(-pace, vrad - GRAV_PULL * dt);
+    else vrad = Math.min(-pace, vrad + GRAV_BRAKE * dt);
     var vtl = V.len(vt);
     if (vtl > 0) vt = V.scale(vt, Math.max(0, vtl - GRAV_BRAKE * dt) / vtl);
     ship.vel = V.add(gv, V.add(V.scale(nrm, vrad), vt));

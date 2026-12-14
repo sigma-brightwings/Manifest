@@ -310,7 +310,7 @@ It holds one rock at a time, and only that rock is solid; it does nothing in a p
 or beside a world heavy enough to land on without it, and says so. Down, she stays down
 with the drive on or off; `R` lifts her as from any ground, and the drive lets go for three
 seconds so she can leave. She stands square to the face under her, legs out to it, and the
-lift comes down to the surface; there is nothing to walk on out there yet.
+ramp or the lift comes down to the surface (**11h**).
 
 **11e. A drone on a rock** — file a claim on the **belt** (or Trojan group) at any Guild desk,
 once a quarter of it is surveyed. Landed on one of its rocks, `N` sets a drone down and
@@ -327,6 +327,24 @@ which way, once. The flat map names the cell X and Y; the globe (`O`) by latitud
 it to the pinned cell the same way (`Shift+E` now). It takes **two of your crew** down and
 founds an outpost that stands in five days. The ground must be **RICH** or better, and it says
 what the ground is when it refuses. Land there to fetch them back.
+
+**11h. Walk on a rock** — landed on one with the grav-drive **on**, cycle out and go down the
+ramp or lift. `WASD` walks, `Shift` runs, the mouse looks; go as far round as you like, the
+ramp is marked. `E` within 4 m of it takes you in. `N` plants a drone at your feet, or empties
+the one you are standing beside; `Shift+N` picks it up. If the hold goes you are in your suit:
+hold `H` to be reeled home.
+
+**11i. An outpost on a rock** — on foot, 30 m or more from the ship, `F`. It wants a live claim
+on the belt, a rock 100 m in radius, two of your crew and 15,000 cr, and says which is missing.
+It stands in five days. `E` beside it, or **OUTPOST** top left from the seat, opens its page:
+bins, crew, site, dig, stores; `1`-`5` press the buttons. Leave a drone on the same rock and it
+levels a site beside it, ten days or so.
+
+**11j. The port under it** — on a level site, **SET ENGINEERS DOWN**, with 40 t of structural
+alloys unloaded or brought in by the Guild. When they are through, the rock has a pad. It is on
+the nav list. Fly within 500 m, gear down, hands off: it takes any ship up to 55 m, grav-drive or
+not. `U` lifts you off. On foot, `E` at the elevator on the pad's edge goes down to the quarters;
+the board in the commons brings your people back aboard, or leaves two there.
 
 ---
 

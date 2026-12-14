@@ -40,7 +40,66 @@ before they update.
 
 ## Unreleased
 
-Nothing yet.
+### Added (2026-12-13)
+
+- **Walk on a rock.** Landed on a belt or Trojan rock with the grav-drive on,
+  the ramp or the lift now lets you off onto it: the rock as it is drawn,
+  lumps and all, the whole way round. `WASD` walks, `Shift` runs, the mouse
+  looks, `E` at the ramp takes you in. `N` plants a drone at your feet,
+  empties one that is beside you, and `Shift+N` picks it up, so one rock can
+  carry several. If the hold goes while you are out - the rock is destroyed,
+  say - you are in your suit on a line long enough to come home on, and `H`
+  reels you in round the rock rather than through it.
+- **An outpost on a rock, founded on foot.** `F` puts the Guild's frame down
+  where you stand: 15,000 cr and two of your crew, on a claimed belt, on a
+  rock at least 100 m in radius, 30 m clear of the ship. It stands in five
+  days. It is that rock's own: its bins, its drones and nobody else's, so a
+  belt can have several. `E` beside it, or the OUTPOST button from the seat,
+  opens its page.
+- **A drone levels the site.** Once the outpost stands, a drone on that rock
+  cuts a flat site beside it by itself, about ten days' work for one in an
+  ordinary belt. You can watch it go down, and stand on it.
+- **A port of your own under the rock.** Set engineers down on a level site
+  with 40 t of structural alloys and they dig out a small private port: one
+  pad, an elevator at its edge, and quarters where your crew live. The pad
+  holds any ship up to 55 m that comes within 500 m with her gear down, no
+  grav-drive needed, and brings her round to itself; `U` lifts her off. It
+  asks for no clearance, licence or fee, and has no market. `E` at the
+  elevator takes you down to the people you left there.
+- **Drones and outposts on rocks are drawn.** They were only ever marks.
+
+### Changed (2026-12-13)
+
+- Your own mining laser and rock torpedoes refuse a rock your people are on,
+  and say so. If it is destroyed all the same, the outpost and port are lost
+  and everyone there gets out in a rescue pod. A pod's air does not run out:
+  fly to them.
+- The grav-drive keeps a ship over the spot she is hanging above as the rock
+  turns. Hands off from 200 m, she used to come down twenty metres to one
+  side of it. And she comes down faster while she is high, up to 15 m/s,
+  easing to the same 3 m/s at the ground: a full reach takes about a minute
+  instead of three.
+
+### Fixed (2026-12-13)
+
+- `H` in a suit reeled you along the ship's own course instead of toward
+  her, when she was moving fast - which, round a star, is always.
+- A suit flew through rocks.
+- A ship settling on a steep face of a rock was turned a few degrees off her
+  heading, and drawn away from it for one frame.
+- Stepping the tracking camera onto a world with a port on its surface did
+  nothing but raise an error.
+
+### Not built
+
+- **The landing computer** is still designed in outline only.
+- **The Meridian, the Leviathan and the Crawler** are too long for a rock's
+  pad. They can still land elsewhere on the rock with a grav-drive.
+
+### Saves
+
+Survive; nothing to do. The save version is still 6, and an older save reads
+as having no outposts on rocks.
 
 ## 1.7.3 "Great Stellated Dodecahedron" (2026-12-13)
 
