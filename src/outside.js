@@ -185,6 +185,7 @@
       var r = list[i];
       if (r && !r.dead && sameHand(r, p)) {
         var here = (G.here && G.here.id) || 'sys';
+        if (r.pod) return 'adrift in a rescue pod' + (r.sysKey === here ? '' : ', in another system');
         return 'adrift, ' + hoursWord(r.o2) + ' air' + (r.sysKey === here ? '' : ', in another system');
       }
     }
@@ -351,6 +352,27 @@
     return rec;
   }
 
+  /* OUT OF A ROCK THAT IS NO LONGER THERE (2026-12-13, outposts.js
+   * sweepRocks). Not cast off a hull in a suit: these had a habitat with
+   * rescue pods in it, and a pod makes its own air. So the same record, the
+   * same beacon and the same way of bringing them in - fly to them - but
+   * `pod`, and the clock that kills a hand on a candle does not run. Two
+   * hundred metres apart, so that each is somebody you go to. */
+  var POD_APART = 0.2;
+  function castAdrift(G, people, pos, vel, t) {
+    var V = global.V, s = G.ship, n = people.length, out = [];
+    people.forEach(function (p, i) {
+      var rec = { id: p.id, name: p.name, role: p.role, rating: p.rating, pod: true,
+                  pos: V.add(pos, { x: (i - (n - 1) / 2) * POD_APART, y: 0, z: 0 }), vel: V.clone(vel),
+                  o2: O2_SECONDS, t0: t, beacon: true, shipName: (s && s.name) || 'your ship', reg: (s && s.reg) || null,
+                  sysKey: (G.here && G.here.id) || 'sys', mended: 0, dead: false, mourned: false };
+      (G.adrift = G.adrift || []).push(rec); out.push(rec);
+      if (s && !onBooks(s, p)) (s.crew = (s.crew || []).slice()).push({ id: p.id, name: p.name, role: p.role, rating: p.rating });
+      if (s) markOut(s, p, 'adrift');
+    });
+    return out;
+  }
+
   /* ---- the warnings ----------------------------------------------------
    * FIRED ON THE CROSSING, NOT ON THE STATE. Under time warp a single step
    * is hours long, so "say something once the air is under an hour" never
@@ -388,6 +410,7 @@
     for (var i = 0; i < list.length; i++) {
       var r = list[i];
       if (r.dead) continue;
+      if (r.pod) { if (V && r.pos && r.vel) r.pos = V.add(r.pos, V.scale(r.vel, dt)); continue; }
       var wasAir = r.o2;
       r.o2 = Math.max(0, r.o2 - dt);
       /* The same crossing-based warning, and this is the case it was
@@ -439,6 +462,13 @@
     /* Clears the flag on the record already on the books - never a second
      * copy of them (the old putAboard did, every rescue). */
     if (G.ship) bringIn(G.ship, rec);
+    /* Nobody left these behind and nobody was nearly lost: your name with
+     * the hiring halls is not in it. */
+    if (rec.pod) {
+      if (hooks && hooks.say) hooks.say(rec.name + ' is aboard, out of the pod.', 6);
+      jot(G, 'crew', rec.name + ' picked up from a rescue pod');
+      return { ok: true, who: rec, spare: rec.o2 };
+    }
     /* How close it was decides what it did to your name. */
     var left = rec.o2 / O2_SECONDS;
     var d = left > 0.5 ? REP_RECOVER : REP_SCARE;
@@ -529,7 +559,7 @@
     current: current, refusal: refusal, engineersAboard: engineersAboard,
     mendRate: mendRate, send: send, setTether: setTether, recall: recall,
     step: step, strand: strand, stepAdrift: stepAdrift,
-    liveHere: liveHere, pickupAt: pickupAt, recover: recover,
+    liveHere: liveHere, pickupAt: pickupAt, recover: recover, castAdrift: castAdrift,
     rep: rep, bumpRep: bumpRep, hallEffect: hallEffect, hoursWord: hoursWord,
     KEEP_DEAD: KEEP_DEAD, reconcile: reconcile, statusOf: statusOf, sameHand: sameHand
   };

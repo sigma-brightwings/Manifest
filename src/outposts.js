@@ -345,6 +345,49 @@
     sys.shelved = Object.keys(now);
   }
 
+  /* ==== A ROCK WITH PEOPLE ON IT (2026-12-13) =============================
+   * A rock can be cut to nothing (mining.js carve) or broken by a torpedo,
+   * and a drone on one has always simply been lost with it. People are not
+   * drones. Astra, 2026-12-12, approving the rule: your own laser and your
+   * own torpedoes refuse the rock, in words; and if it is destroyed all the
+   * same, the outpost and the port are lost and everybody on it is adrift to
+   * be picked up, never dead.
+   *
+   * It is refused for an outpost of yours whether or not anybody is down
+   * there at that moment: a frame and a port are not rubble either. */
+  function occupied(G, rockId) { return onRock(G, rockId) ? 'your people are on it' : null; }
+  /* The names to say: "Ana", "Ana and Bo", "Ana, Bo and Kes". */
+  function namesOf(l) {
+    var n = l.map(function (p) { return p.name; });
+    return n.length < 2 ? (n[0] || '') : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1];
+  }
+  /* Every rock outpost whose rock is gone, and one line for each. */
+  function sweepRocks(G, sys, t) {
+    var M = global.Mining, Out = global.Outside, Sim = global.Sim, out = [];
+    if (!M || !M.isGone || !sys || !list(G).length) return out;
+    G.outposts = list(G).filter(function (op) {
+      if (!op.rock || op.star !== starOf(G) || !M.isGone(G, { id: op.body })) return true;
+      var b = bodyOf(G, sys, op), st = b && Sim ? Sim.bodyState(b, sys, t) : { pos: G.ship.pos, vel: G.ship.vel };
+      /* On this ship's books, and on those of any other ship of yours that
+       * left a hand here before you changed ships. */
+      var lost = teamAboardBooks(G, op).slice();
+      (G.fleet || []).forEach(function (sh) {
+        (sh && sh.crew || []).filter(function (p) { return p && p.out === 'outpost' && p.outpost === op.id; }).forEach(function (p) {
+          lost.push(p); sh.crew = sh.crew.filter(function (q) { return q !== p; });
+        });
+      });
+      lost.forEach(function (p) { delete p.outpost; });
+      if (Out && Out.castAdrift) Out.castAdrift(G, lost, st.pos, st.vel, t);
+      if (G.rockOutpostPanel === op.id) G.rockOutpostPanel = null;
+      var line = op.name + ' is destroyed. The outpost is lost' + (lost.length ? '; ' + namesOf(lost) + ' got out in rescue pods - fly to them.' : '.');
+      if (global.Journal && global.Journal.add) global.Journal.add(G, 'build', line);
+      out.push(line);
+      return false;
+    });
+    if (out.length) refreshShelves(G, sys, t);
+    return out;
+  }
+
   /* Why a crewed pod cannot found an outpost on this cell, or null.
    * `opts.placing`: a pip is being set - leave out what depends on where
    * the ship is at the moment of release (range, the burn). */
@@ -917,6 +960,7 @@
     OUTPOST_HOPPER: OUTPOST_HOPPER, OUTPOST_STRIP: OUTPOST_STRIP,
     list: list, onClaim: onClaim, onRock: onRock, forDrone: forDrone, dronesOf: dronesOf, bodyOf: bodyOf,
     portNameFor: portNameFor, portIdOf: portIdOf, lodge: lodge, lodgeRefusal: lodgeRefusal,
+    occupied: occupied, sweepRocks: sweepRocks,
     LEVEL_T: LEVEL_T, levelled: levelled, levelDoneAt: levelDoneAt, tickLevel: tickLevel, refreshShelves: refreshShelves,
     ROCK_MIN: ROCK_MIN, footRefusal: footRefusal, foundOnFoot: foundOnFoot, standing: standing, standingOn: standingOn, dronesOn: dronesOn,
     daysFor: daysFor, capFor: capFor, refusal: refusal, order: order, groundPos: groundPos,

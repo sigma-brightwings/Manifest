@@ -188,6 +188,10 @@
     var hit = rayRock(rocks, s.pos, V.norm(s.fwd), range);
     if (!hit) return null;
     var rock = hit.rock;
+    /* A rock your people live on is not ore (outposts.js occupied). The beam
+     * stops on it and takes nothing. */
+    var held = global.Outposts && global.Outposts.occupied ? global.Outposts.occupied(G, rock.id) : null;
+    if (held) { G.cutting = null; return { end: hit.at, rock: rock, chunk: null, refused: held }; }
     var cutting = G.cutting;
     if (!cutting || cutting.id !== rock.id) {
       cutting = G.cutting = { id: rock.id, tonnes: 0, shown: 0 };
@@ -570,6 +574,23 @@
     return best;
   }
 
+  /* Is a rock of yours ahead of her, near enough to fly into? A torpedo is a
+   * minute or more on its way and cannot be told about it later. `why` or
+   * null. Its own width and a hundred metres either side: the fuse is in the
+   * nose and the aim is a pilot's. */
+  function torpedoHeld(sys, G, t) {
+    var S = Sim(), Op = global.Outposts, s = G.ship, here = (G.here && G.here.id) || 'sys', why = null;
+    if (!S || !Op || !Op.occupied) return null;
+    Op.list(G).forEach(function (op) {
+      var b = op.rock && op.star === here ? Op.bodyOf(G, sys, op) : null;
+      if (!b || why) return;
+      var rel = V.sub(S.bodyPosition(b, sys, t), s.pos), along = V.dot(rel, s.fwd);
+      if (along < 0 || along - b.radius > TORP_SPEED * TORP_LIFE) return;
+      if (V.len(V.sub(rel, V.scale(s.fwd, along))) < b.radius + 0.1) why = Op.occupied(G, b.id);
+    });
+    return why;
+  }
+
   /* One frame of every torpedo in flight. Torpedoes ride in sys.missiles so
    * the renderer draws them with the seekers; Combat.updateMissiles leaves
    * them to this. */
@@ -845,7 +866,7 @@
     CUT_PER_CHUNK: CUT_PER_CHUNK, CHUNK_LIFE: CHUNK_LIFE, SKIM_AREA: SKIM_AREA, SKIM_GIANT_GAIN: SKIM_GIANT_GAIN, SKIM_MIN_GRADE: SKIM_MIN_GRADE,
     TORP_SPEED: TORP_SPEED, TORP_LIFE: TORP_LIFE, TORP_ARM: TORP_ARM, TORP_BLAST: TORP_BLAST,
     TORP_SHATTER: TORP_SHATTER, SABOTAGE_DAYS: SABOTAGE_DAYS, TORP_CLEAR_OF_PORT: TORP_CLEAR_OF_PORT,
-    rocksNear: rocksNear, rayRock: rayRock, chunkOf: chunkOf, cut: cut, spawnChunk: spawnChunk,
+    rocksNear: rocksNear, rayRock: rayRock, chunkOf: chunkOf, cut: cut, torpedoHeld: torpedoHeld, spawnChunk: spawnChunk,
     skimStep: skimStep, isGiant: isGiant, refuelFromHold: refuelFromHold,
     launchTorpedo: launchTorpedo, updateTorpedoes: updateTorpedoes, detonate: detonate,
     sabotage: sabotage, sabotaged: sabotaged, claimRefund: claimRefund, isShattered: isShattered,

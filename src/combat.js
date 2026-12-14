@@ -8194,6 +8194,10 @@
     var rockEnd = null, endVel = null;
     if (gun.mining && global.Mining) {
       var mc = global.Mining.cut(sys, G, t, gun, hitDist, hooks);
+      if (mc && mc.refused && hooks && hooks.say && !(t - (G.cutHeldAt === undefined ? -1e9 : G.cutHeldAt) < 4)) {
+        G.cutHeldAt = t;                           // said once in a while, not once a pulse
+        hooks.say('The laser will not cut that rock  -  ' + mc.refused, 4);
+      }
       if (mc) { rockEnd = mc.end; endVel = mc.rock && mc.rock.vel; hit = null; portHit = null; platHit = null; }
     }
     if (platHit) {
@@ -8620,6 +8624,8 @@
     if (s.docked || s.landed) return no('Not from a berth or the ground');
     if (G.warpIndex > 0) return no('Not under time compression');
     if (!global.Mining) return no('No launcher');
+    var mineAhead = global.Mining.torpedoHeld ? global.Mining.torpedoHeld(sys, G, t) : null;
+    if (mineAhead) return no('Torpedo held  -  ' + mineAhead);
     var rk = racksOf(s)[id];
     if (!rk || !(rk.n > 0)) return no('No ' + m.name.toLowerCase() + ' aboard');
     rk.n -= 1;

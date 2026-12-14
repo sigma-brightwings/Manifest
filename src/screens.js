@@ -904,10 +904,10 @@
         var km = (V && G.ship && G.ship.pos && ad.pos) ? V.dist(G.ship.pos, ad.pos) : 0;
         out.push({
           kind: 'distress', obj: null, adrift: ad,
-          name: ad.name + ' - SUIT BEACON',
+          name: ad.name + (ad.pod ? ' - RESCUE POD' : ' - SUIT BEACON'),
           range: km,
-          who: Outs.hoursWord(ad.o2) + ' of air  ·  off ' + (ad.shipName || 'your ship'),
-          color: ad.o2 < 2 * 3600 ? '#ff5a5a' : '#ffb86b'
+          who: ad.pod ? 'safe in a pod  ·  fly to them' : Outs.hoursWord(ad.o2) + ' of air  ·  off ' + (ad.shipName || 'your ship'),
+          color: !ad.pod && ad.o2 < 2 * 3600 ? '#ff5a5a' : '#ffb86b'
         });
       }
     }

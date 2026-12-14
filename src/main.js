@@ -1197,6 +1197,10 @@
   function sweepRockDrones() {
     if (!global.Claims || !global.Claims.sweepRocks || performance.now() - rockSweepAt < 1000) return;
     rockSweepAt = performance.now();
+    /* And the people on one (outposts.js sweepRocks): said last, so it is
+     * the line left on the screen. */
+    var homes = global.Outposts && global.Outposts.sweepRocks ? global.Outposts.sweepRocks(G, G.sys, G.t) : [];
+    if (homes.length) { global.Claims.sweepRocks(G, G.sys, G.t); say(homes.join('  '), 14); HOOKS.sound('alarm'); if (global.Save) global.Save.store(G); return; }
     var lost = global.Claims.sweepRocks(G, G.sys, G.t);
     if (lost.length) { say(lost[0] + (lost.length > 1 ? ', and ' + (lost.length - 1) + ' more' : ''), 7); if (global.Save) global.Save.store(G); }
   }
