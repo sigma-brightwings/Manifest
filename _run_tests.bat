@@ -1,7 +1,7 @@
 @echo off
 REM Temporary helper written by Claude to run the test suite and capture output.
 REM Safe to delete once you've read _test_output.txt.
-cd /d "X:\Shared_AI\Procedural Space Game"
+cd /d "X:\Manifest"
 (
 echo === node --check ===
 node --check src\main.js

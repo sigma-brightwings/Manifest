@@ -40,6 +40,33 @@ before they update.
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.7.3 "Great Stellated Dodecahedron" (2026-12-13)
+
+Same name, a third point release: the shell moves to Electron 45, a
+supported runtime again, and the grav-drive and rock landing go out with
+it. The rock shelf was mid-build when this was cut and rides along as it
+stood.
+
+### Changed (2026-12-13)
+
+- **Electron 38 → 45.7.0, electron-builder 26.15 → 26.18.** Electron 38
+  went out of support long ago and has had no security fixes since; 45 is
+  the newest stable line and is supported until April 2027. Nothing in the
+  game changes. The shell's `console-message` handler now reads only the
+  event object: the positional arguments were deprecated in Electron 35 and
+  45 warns about any listener that declares them. Checked on the real shell
+  before building: it boots to the title on the GPU, `game://` keeps its
+  storage, and a console error still reaches `crash.log`.
+- **The main repo lives at `X:\Manifest`** (was
+  `X:\Shared_AI\Procedural Space Game`). The worktrees are repointed;
+  `CLAUDE.md` and `_run_tests.bat` name the new path.
+- Since Electron 42, `npm install` no longer downloads the Electron binary.
+  After a fresh install run `node node_modules/electron/install.js` once,
+  or `npm start` and the probe find no `electron.exe`. (`electron-builder`
+  fetches its own copy, so building is unaffected.)
+
 ### Added (2026-12-12)
 
 - **The grav-drive.** A utility module (6,200 cr, 1.5 MW, 3 t, sold where

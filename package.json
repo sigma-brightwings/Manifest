@@ -1,7 +1,7 @@
 {
   "name": "manifest",
   "productName": "Manifest",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "releaseName": "Great Stellated Dodecahedron",
   "_comment_release": "Every release is named as well as numbered (pigeons from the rescue). src/release.js repeats both for the game, which cannot read this file; test/release.test.js fails if they drift. Bump all three together, and give the release its section in CHANGELOG.md.",
   "description": "Gravity, clockwork, cockpit and cargo.",
@@ -40,8 +40,8 @@
   },
   "devDependencies": {
     "@huggingface/transformers": "^3.8.1",
-    "electron": "^38.0.0",
-    "electron-builder": "^26.0.0"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.kawartha.manifest",

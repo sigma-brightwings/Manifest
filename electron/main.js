@@ -233,15 +233,13 @@ function watchForCrashes(win) {
   win.webContents.on('unresponsive', () => crashLog('window unresponsive'));
   win.webContents.on('responsive', () => crashLog('window responsive again'));
   /* The game's own console errors, which otherwise die with the window. */
-  win.webContents.on('console-message', (event, level, message, line, sourceId) => {
-    /* Newer Electron puts these on the event (level as 'error'); older
-     * builds pass them positionally (level as 3). Read either. */
-    const lv = event && event.level !== undefined ? event.level : level;
-    if (lv === 'error' || lv === 3) {
-      const msg = event && event.message !== undefined ? event.message : message;
-      const src = event && event.sourceId !== undefined ? event.sourceId : sourceId;
-      const ln = event && event.lineNumber !== undefined ? event.lineNumber : line;
-      crashLog('console error: ' + msg + '  @ ' + src + ':' + ln);
+  /* Event object only (2026-12-13, Electron 45). The positional arguments
+   * were deprecated in 35 and Electron warns whenever a listener so much as
+   * declares them, so the old read-either fallback went; everything it read
+   * is on the event, with level as a string. */
+  win.webContents.on('console-message', (event) => {
+    if (event.level === 'error') {
+      crashLog('console error: ' + event.message + '  @ ' + event.sourceId + ':' + event.lineNumber);
     }
   });
 }

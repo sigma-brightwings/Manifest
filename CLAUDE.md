@@ -91,7 +91,7 @@ the previous build and let you conclude the wrong thing.
   that matters anyway. Edits and agents stay in the cloud; push, then on
   the Crawler `git -C X:\Shared_AI\manifest-test pull`, `npm run unpack`,
   `node tools/run-tests.js`. That checkout is for tests only — Astra's own
-  working copy is `X:\Shared_AI\Procedural Space Game` and is not to be
+  working copy is `X:\Manifest` and is not to be
   pulled into or reset. First run there: 79 green in 7 m 2 s; peaks are
   higher on Windows (berths 3.6 GB, transfer 2.9 GB, render 1.2 GB).
 - `npm` via PowerShell fails on script-signing policy; call
