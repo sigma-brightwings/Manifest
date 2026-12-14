@@ -43,10 +43,41 @@
   function starOf(G) { return (G.here && G.here.id) || 'sys'; }
   function list(G) { return (G && G.outposts) || []; }
 
+  /* ONE PER CLAIM ON A WORLD, ONE PER ROCK IN A BELT (2026-12-13). A belt's
+   * claim is the whole belt, so an outpost found by its claim alone would
+   * raise the bins of, pause and empty every drone in the field. A record on
+   * a rock carries `rock`, as a drone's does, and is that rock's: it is
+   * never the claim's answer, and everything that starts from a drone asks
+   * forDrone. Rock ids repeat from system to system, hence the star. */
   function onClaim(G, key) {
     var l = list(G);
-    for (var i = 0; i < l.length; i++) if (l[i].key === key) return l[i];
+    for (var i = 0; i < l.length; i++) if (l[i].key === key && !l[i].rock) return l[i];
     return null;
+  }
+  function onRock(G, rockId, star) {
+    var l = list(G), at = star || starOf(G);
+    for (var i = 0; i < l.length; i++) if (l[i].rock && l[i].body === rockId && l[i].star === at) return l[i];
+    return null;
+  }
+  /* The outpost this drone feeds. */
+  function forDrone(G, d) { return d.rock ? onRock(G, d.body, d.star) : onClaim(G, d.key); }
+  /* The drones that feed this outpost. */
+  function dronesOf(G, op) {
+    if (!op.rock) return dronesOn(G, op.key);
+    return (G.drones || []).filter(function (d) { return d.rock && d.body === op.body && d.star === op.star; });
+  }
+  /* The body it stands on, at the size that is left of it. A rock's
+   * stand-in is not there after a load (claims.js bodyOf has the why), and
+   * a fresh one is made at the size the seed says, not the size the beam
+   * has cut it to: the site and the outpost would stand off its ground. */
+  function bodyOf(G, sys, op) {
+    var C = Cl(), b = C && C.bodyOf ? C.bodyOf(sys, op) : (sys && sys.byId ? sys.byId[op.body] : null);
+    var R = global.Rings, M = global.Mining;
+    if (b && b.rockRef && R && M && M.worn && G) {
+      var m = R.fieldMember(b.rockRef.field, b.rockRef.i, sys, 0);
+      b.radius = M.worn(G, { id: b.id, size: m.size, kind: b.rockRef.kind }).size;
+    }
+    return b;
   }
   function standing(op, t) { return !!op && t >= op.doneAt; }
   /* The finished outpost on this claim, if any. */
@@ -63,7 +94,7 @@
    * outpost stood before the drone was last re-based. Read by
    * Claims.hopper, so the rule lives here and the hopper stays closed-form. */
   function capFor(G, d) {
-    var op = onClaim(G, d.key);
+    var op = forDrone(G, d);
     var C = Cl(), base = C ? C.HOPPER : 30;
     return op && op.doneAt <= (d.baseT || 0) ? OUTPOST_HOPPER : base;
   }
@@ -75,6 +106,7 @@
     var d = (G.drones || []).filter(function (x) { return x.id === droneId; })[0];
     if (!d) return 'pick one of your drones on the map';
     if (d.star !== starOf(G)) return 'that drone is in another system';
+    if (d.rock) return ON_FOOT;
     if (!C.claimFor(G, d.key, t)) return 'the claim on ' + d.name + ' has lapsed - renew it at any desk';
     var op = onClaim(G, d.key);
     if (op) return standing(op, t) ? 'there is already an outpost on ' + d.name
@@ -156,12 +188,89 @@
       return ea - eb || (a.rating || 1) - (b.rating || 1);
     }).slice(0, POD_CREW);
   }
+  /* ==== ON A ROCK, ON FOOT (2026-12-13) ==================================
+   * Astra: "let the crew walk out onto the rock to set up a mining outpost".
+   * A rock has no ground map to pick a cell off and no orbit to drop a pod
+   * from; what it has is you, standing on it. So the frame comes out of the
+   * hold and goes down where you are, with two of your crew, and it is the
+   * same outpost from then on, scoped to its rock.
+   *
+   * No drone is needed to found it and no grade is asked for: those buy a
+   * world's outpost its bins, and this one is also somewhere to live. The
+   * drone comes after - it is what levels the site.
+   *
+   * ROCK_MIN was measured (2026-12-12, 30,268 landable rocks in 40 systems
+   * of 'kawartha'): radius p10 62 m, median 167. At 100 m a 20 m floor is
+   * cut 3.9 m deep at worst and there is still a hillside of rock over
+   * whoever lives under it; at 50 m it is 6 m and half the rock. */
+  var ROCK_MIN = 0.10;              // km radius
+  var SHIP_CLEAR = 0.030;           // km over the ground from her feet
+  var ON_FOOT = 'found it on foot - land there, step off and press F';
+  function dirOfSpot(at) { var c = Math.cos(at.lat); return [c * Math.cos(at.lon), c * Math.sin(at.lon), Math.sin(at.lat)]; }
+  /* The site is picked when the frame goes down, clear of everything that
+   * already stands there, because a drone has to be told once where to dig. */
+  function pickSite(G, rock, at) {
+    var keep = [];
+    if (G.ship && G.ship.landedAt && G.ship.landedAt.body === rock.id) keep.push(dirOfSpot(G.ship.landedAt));
+    (G.drones || []).forEach(function (d) { if (d.rock && d.body === rock.id && d.star === starOf(G)) keep.push(dirOfSpot(d.at)); });
+    return global.RockShelf ? global.RockShelf.site(rock.rockRef.shape, rock.radius, dirOfSpot(at), keep) : null;
+  }
+  function footCheck(G, sys, t, rock, at) {
+    var C = Cl(), Sim = global.Sim, V = global.V;
+    if (!C || !Sim || !rock || !rock.rockRef || !at) return { why: 'no rock here to found it on' };
+    var belt = null;
+    (sys.belts || []).forEach(function (b) { if (b.id === rock.rockRef.beltId) belt = b; });
+    if (!belt || !C.claimFor(G, C.keyOf(G, belt.id), t)) return { why: 'no live claim on ' + (belt ? belt.name : 'this belt') + ' - file one at any desk' };
+    if (onRock(G, rock.id)) return { why: 'your people are already on this rock' };
+    if (rock.radius < ROCK_MIN) return { why: rock.name + ' is too small to dig into - it wants 100 m of rock all round' };
+    var n = presentCrew(G).length;
+    if (n < POD_CREW) return { why: 'a frame takes two of your crew - there ' + (n === 1 ? 'is 1' : 'are ' + n) + ' aboard' };
+    if (!G.ship || G.ship.credits < OUTPOST_FEE) return { why: 'the frame is ' + OUTPOST_FEE.toLocaleString('en-US') + ' cr' };
+    var sa = G.ship.landedAt;
+    if (sa && sa.body === rock.id) {
+      var p = Sim.surfaceOffset(rock, { lat: at.lat, lon: at.lon, elevation: 0 }, t).pos;
+      var q = Sim.surfaceOffset(rock, { lat: sa.lat, lon: sa.lon, elevation: 0 }, t).pos;
+      if (V.dist(p, q) < SHIP_CLEAR) return { why: 'too close to the ship - walk 30 m clear of her' };
+    }
+    var site = pickSite(G, rock, at);
+    if (!site) return { why: 'no ground here will level for a pad' };
+    return { belt: belt, site: site };
+  }
+  function footRefusal(G, sys, t, rock, at) { return footCheck(G, sys, t, rock, at).why || null; }
+  function foundOnFoot(G, sys, t, rock, at) {
+    var ck = footCheck(G, sys, t, rock, at);
+    if (ck.why) return { ok: false, why: ck.why };
+    var C = Cl(), rr = rock.rockRef, who = foundersFrom(G), key = C.keyOf(G, ck.belt.id), doneAt = t + POD_BUILD_DAYS * DAY;
+    G.outposts = G.outposts || [];
+    var op = { id: 'op-' + key + '-' + rr.i + '-' + Math.round(t), key: key, star: starOf(G), body: rock.id, name: rock.name,
+               rock: { beltId: rr.beltId, fieldId: rr.fieldId, i: rr.i }, site: ck.site,
+               at: { lat: at.lat, lon: at.lon, elevation: 0 }, orderedAt: t, doneAt: doneAt,
+               drones: 0, announced: false, founded: 'foot',
+               founders: who.map(function (p) { return { id: p.id, name: p.name, role: p.role, rating: p.rating }; }) };
+    /* Whatever is digging here stops to help, as `order` has it on a world. */
+    var mine = dronesOf(G, op);
+    mine.forEach(function (d) {
+      d.base = C.hopper(G, d, t).tonnes; d.baseT = doneAt;
+      d.stripRate = (d.stripRate || C.stripRate(sys)) * OUTPOST_STRIP;
+    });
+    op.drones = mine.length;
+    G.ship.credits -= OUTPOST_FEE;
+    who.forEach(function (p) { p.out = 'outpost'; p.outpost = op.id; });
+    G.outposts.push(op);
+    var names = who.map(function (p) { return p.name; }).join(' and ');
+    if (global.Journal && global.Journal.add) global.Journal.add(G, 'build', 'Founded an outpost on ' + rock.name + ', on foot - ' + names + ' stay with it');
+    return { ok: true, outpost: op,
+             text: names + ' stay on ' + rock.name + ' to put the frame up. It stands in ' + POD_BUILD_DAYS + ' days' +
+                   (mine.length ? '.' : '; a drone planted on this rock will level a site beside it.') };
+  }
+
   /* Why a crewed pod cannot found an outpost on this cell, or null.
    * `opts.placing`: a pip is being set - leave out what depends on where
    * the ship is at the moment of release (range, the burn). */
   function foundRefusal(G, sys, t, world, cell, opts) {
     var C = Cl(), S = global.Survey;
     if (!C || !S) return 'no Guild here';
+    if (world && world.rockRef) return ON_FOOT;
     if (!world || !(cell >= 0)) return 'no ground picked';
     if (!(G.ship && G.ship.crewPods > 0)) return 'no crewed pod aboard - the Guild desk sells them';
     if (world.kind !== 'planet' && world.kind !== 'moon') return (world.name || 'that') + ' is too small to found a station on - a drone will do there';
@@ -236,7 +345,7 @@
 
   /* Where it stands, riding the world's spin like a pad. */
   function groundPos(sys, op, t) {
-    var b = sys && sys.byId ? sys.byId[op.body] : null, Sim = global.Sim, V = global.V;
+    var C = Cl(), b = C && C.bodyOf ? C.bodyOf(sys, op) : (sys && sys.byId ? sys.byId[op.body] : null), Sim = global.Sim, V = global.V;
     if (!b || !Sim || !V) return null;
     return V.add(Sim.bodyState(b, sys, t).pos, Sim.surfaceOffset(b, op.at, t).pos);
   }
@@ -247,6 +356,12 @@
     for (var i = 0; i < l.length; i++) {
       var op = l[i];
       if (op.star !== star) continue;
+      /* On a rock, near is ON the rock (claims.js dronesNear has the why):
+       * the ship landed there, or you on foot. */
+      if (op.rock) {
+        if (((s.landedAt && s.landedAt.body === op.body) || (G.eva && G.eva.on && G.eva.on.body === op.body)) && bodyOf(G, sys, op)) return op;
+        continue;
+      }
       var p = groundPos(sys, op, t);
       if (p && V.dist(p, s.pos) <= C.NEAR_KM) return op;
     }
@@ -260,7 +375,7 @@
     if (!standing(op, t)) {
       return { ok: false, why: 'still being built - stands in ' + Math.max(1, Math.ceil((op.doneAt - t) / DAY)) + ' days' };
     }
-    var ds = dronesOn(G, op.key);
+    var ds = dronesOf(G, op);
     if (!ds.length) return { ok: false, why: 'no drones on ' + op.name + ' feed it now' };
     var Eco = global.Economy;
     ds.sort(function (a, b) {
@@ -293,7 +408,8 @@
     /* Once the port is open your engineers wait in it: dock there (or land
      * at the old outpost) and they come aboard. */
     list(G).forEach(function (op) {
-      if (!op.port || !G.ship || !G.sys || op.star !== starOf(G)) return;
+      /* (Not out of a rock's port: that one is where they live.) */
+      if (op.rock || !op.port || !G.ship || !G.sys || op.star !== starOf(G)) return;
       var here = G.ship.docked === op.portId || near(G, G.sys, t) === op;
       if (!here) return;
       var back = teamAboardBooks(G, op);
@@ -307,7 +423,9 @@
     list(G).forEach(function (op) {
       if (op.announced || t < op.doneAt) return;
       op.announced = true; n++;
-      var line = 'The outpost on ' + op.name + ' stands. Its drones are digging again, into its bins - empty them there (N).';
+      var line = !op.rock ? 'The outpost on ' + op.name + ' stands. Its drones are digging again, into its bins - empty them there (N).'
+        : 'The outpost on ' + op.name + ' stands. ' + (dronesOf(G, op).length ? 'Its drone is digging again, and levelling a site beside it.'
+                                                                              : 'It wants a drone on the rock to level a site beside it (N, on foot).');
       if (hooks && hooks.say) hooks.say(line, 7);
       if (global.Journal && global.Journal.add) global.Journal.add(G, 'build', 'Outpost on ' + op.name + ' finished');
     });
@@ -588,7 +706,7 @@
     if (!standing(op, t)) return 'outpost building - stands in ' + Math.max(1, Math.ceil((op.doneAt - t) / DAY)) + ' days';
     if (op.port) return op.portName + ' stands here - dug out of the outpost';
     var C = Cl(), tons = 0;
-    dronesOn(G, op.key).forEach(function (d) { tons += C.hopper(G, d, t).tonnes; });
+    dronesOf(G, op).forEach(function (d) { tons += C.hopper(G, d, t).tonnes; });
     var line = 'outpost standing - ' + Math.floor(tons) + ' t in the bins';
     if (op.dig && op.dig.paid) {
       var pct = Math.floor(dug(op, t) / DIG_WORK * 100), done = digDoneAt(op), sl = stallAt(op);
@@ -608,7 +726,8 @@
   var Outposts = {
     OUTPOST_FEE: OUTPOST_FEE, OUTPOST_MIN_DRONES: OUTPOST_MIN_DRONES, OUTPOST_WORK: OUTPOST_WORK,
     OUTPOST_HOPPER: OUTPOST_HOPPER, OUTPOST_STRIP: OUTPOST_STRIP,
-    list: list, onClaim: onClaim, standing: standing, standingOn: standingOn, dronesOn: dronesOn,
+    list: list, onClaim: onClaim, onRock: onRock, forDrone: forDrone, dronesOf: dronesOf, bodyOf: bodyOf,
+    ROCK_MIN: ROCK_MIN, footRefusal: footRefusal, foundOnFoot: foundOnFoot, standing: standing, standingOn: standingOn, dronesOn: dronesOn,
     daysFor: daysFor, capFor: capFor, refusal: refusal, order: order, groundPos: groundPos,
     near: near, collectAll: collectAll, tick: tick, statusLine: statusLine,
     DIG_WORK: DIG_WORK, DIG_PER: DIG_PER, DIG_PER_RATING: DIG_PER_RATING, DUG_COST: DUG_COST,

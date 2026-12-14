@@ -114,7 +114,7 @@ console.log('--- what it refuses ---');
   G = game('orbit'); G.ship.thrusterFuel = 0.5;
   w = Op.foundRefusal(G, sys, t0, world, rich);
   check('not enough reaction mass for a heavier pod', /reaction mass/.test(w || '') && Op.POD_CREW_FUEL > Cl.POD_FUEL, w);
-  check('a belt rock is refused', /too small to found a station on/.test(Op.foundRefusal(game('orbit'), sys, t0, { id: 'f:1', kind: 'rock', name: 'a rock', rockRef: {} }, 0) || ''));
+  check('a belt rock is refused', /found it on foot/.test(Op.foundRefusal(game('orbit'), sys, t0, { id: 'f:1', kind: 'rock', name: 'a rock', rockRef: {} }, 0) || ''));
 })();
 
 console.log('--- founding one, from orbit ---');

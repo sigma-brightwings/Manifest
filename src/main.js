@@ -2427,6 +2427,7 @@
         if (wk === 'e' || wk === 'enter') { e.preventDefault(); evaGrab(); }
         /* Feet on a rock (2026-12-13): N is the drone, at your feet. */
         else if (wk === 'n' && G.eva.on && !e.repeat) rockDroneKey();
+        else if (wk === 'f' && G.eva.on && !e.repeat) rockFoundKey();
         return;
       }
       if (G.walk && flying() && wk !== 'escape') {
@@ -15413,10 +15414,21 @@
     e.ref = { pos: G.ship.pos, vel: G.ship.vel || V.zero(), name: 'your ship', mine: true };
     say('The hold is gone  -  you are off the rock. H reels you in.', 8);
   }
+  function feetAt() {
+    var d = G.eva.on.d;
+    return { lat: Math.asin(Math.max(-1, Math.min(1, d.z))), lon: Math.atan2(d.y, d.x) };
+  }
+  /* F out here: the outpost's frame, down where you stand (outposts.js). */
+  function rockFoundKey() {
+    var Op = global.Outposts, b = Sim.rockBody(G.sys, G.eva.on.body);
+    if (!Op || !Op.foundOnFoot) return;
+    var r = Op.foundOnFoot(G, G.sys, G.t, b, feetAt());
+    say(r.ok ? r.text : 'Outpost: ' + r.why, r.ok ? 9 : 5);
+    if (r.ok && global.Save) global.Save.store(G);
+  }
   /* N out here (claims.js act, `at`). */
   function rockDroneKey() {
-    var d = G.eva.on.d;
-    var r = global.Claims ? global.Claims.act(G, G.sys, G.t, { lat: Math.asin(Math.max(-1, Math.min(1, d.z))), lon: Math.atan2(d.y, d.x) }) : { ok: false };
+    var r = global.Claims ? global.Claims.act(G, G.sys, G.t, feetAt()) : { ok: false };
     say(r.ok ? r.text : 'Drone: ' + (r.why || r.text || 'nothing to do'), 5);
     if (r.ok && global.Save) global.Save.store(G);
   }
@@ -16837,7 +16849,7 @@
     ctx.fillStyle = '#bfe8ff';
     lines.forEach(function (t, i) { ctx.fillText(t, bx, by + i * 17); });
     evaPrompt(ctx, mine && E.reach(e, mine.world) ? 'E  -  ' + (mine.lift ? 'onto your lift' : 'up your ramp') : null, w, vh);
-    evaFoot(ctx, 'WASD  walk  \u00b7  Shift  run  \u00b7  mouse look  \u00b7  N  drone  \u00b7  E  use  \u00b7  Esc menu', w, vh);
+    evaFoot(ctx, 'WASD  walk  \u00b7  Shift  run  \u00b7  mouse look  \u00b7  N  drone  \u00b7  F  found an outpost  \u00b7  E  use  \u00b7  Esc menu', w, vh);
     ctx.restore();
     G.hotspots = [];
     drawIconBar(ctx, w, vh);

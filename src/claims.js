@@ -226,6 +226,10 @@
               body: rock.id, name: rock.name, rock: { beltId: rr.beltId, fieldId: rr.fieldId, i: rr.i },
               at: { lat: (at || G.ship.landedAt).lat, lon: (at || G.ship.landedAt).lon, elevation: 0 },
               cid: best.cid, grade: best.grade, t0: t, baseT: t, base: 0, stripRate: stripRate(sys) };
+    /* On a rock with an outpost: it waits for one still going up, and is
+     * watched by it, exactly as resumeAt and droneStrip have it on a world. */
+    var Op = global.Outposts, op = Op && Op.onRock ? Op.onRock(G, rock.id) : null;
+    if (op) { d.baseT = Math.max(t, op.doneAt); d.stripRate *= Op.OUTPOST_STRIP; }
     /* Two planted in the same second, on foot, are two drones. */
     while (G.drones.some(function (o) { return o.id === d.id; })) d.id += 'b';
     G.drones.push(d);
