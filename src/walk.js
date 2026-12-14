@@ -106,6 +106,7 @@
   function layout(portId, opts) {
     opts = opts || {};
     if (opts.sea) return seaLayout(portId, opts);
+    if (opts.rockPad) return rockLayout(portId, opts);
     var rng = stream('walk|' + (opts.seed || '') + '|' + portId);
     var rooms = [], doors = [], items = [];
 
@@ -458,6 +459,136 @@
     if (global.Dressing && global.Dressing.apply) global.Dressing.apply(plan, opts.seed || '', { livery: plan.livery, outfitter: opts.outfitter || null });
     placeTradeTerminal(plan, opts.seed || '');
     return plan;
+  }
+
+  /* ---- THE QUARTERS UNDER A ROCK'S PAD (2026-12-13) -----------------------
+   *
+   * Astra: the port on a rock is "mostly for just mining crew to habitate in
+   * out of the radiation of deep space". So it is not a station with the
+   * shops shut: five small rooms cut in rock, off one common room, with a
+   * bunk for everybody who lives there. No concourse, no berths (the ship is
+   * up top on the pad), nothing for sale.
+   *
+   * The elevator is the way in and out, where a station has its hatch.
+   * `opts.people` is how many live here; the bunk room is as long as it has
+   * to be. No draws: a place this size is laid out, not rolled.
+   *
+   * Furnished here and not in dressing.js, whose rooms are public ones -
+   * adverts, hiring boards, a barman's bottles. */
+  function rockLayout(portId, opts) {
+    opts = opts || {};
+    var rooms = [], doors = [], items = [], posts = [], q = {};
+    function room(id, x0, x1, z0, z1, h, label) {
+      var r = { id: id, kind: id === 'lift' ? 'rocklift' : 'quarters', x0: x0, x1: x1, z0: z0, z1: z1, y0: 0, y1: h, label: label };
+      rooms.push(r); q[id] = [];
+      return r;
+    }
+    function door(a, b, axis, at, along, w, h) {
+      var d = { a: a.id, b: b.id, axis: axis, w: w, h: h || 2.2 };
+      if (axis === 'z') { d.x0 = along - w / 2; d.x1 = along + w / 2; d.z0 = at - 0.8; d.z1 = at + 0.8; d.at = at; }
+      else { d.z0 = along - w / 2; d.z1 = along + w / 2; d.x0 = at - 0.8; d.x1 = at + 0.8; d.at = at; }
+      doors.push(d);
+    }
+    function use(kind, x, z, label) { items.push({ kind: kind, x: x, z: z, label: label }); }
+    /* Something standing in the room: a box you walk round. */
+    function thing(r, b, y0, y1, col, walkable) {
+      boxQuads(b, y0, y1, col, q[r.id]);
+      if (!walkable) items.push({ kind: 'prop', prop: true, silent: true, counter: b, x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, label: '' });
+    }
+    function lamp(r, x, y, z, w, d, col) { q[r.id].push({ pts: [[x - w, y, z - d], [x + w, y, z - d], [x + w, y, z + d], [x - w, y, z + d]], col: col, lit: true }); }
+
+    var people = Math.max(0, opts.people || 0), bunks = Math.max(4, people + people % 2), stacks = bunks / 2;
+    var lift = room('lift', -2, 2, 0, 4, 2.9, 'Elevator');
+    var com = room('commons', -5, 5, 4, 14, 3.2, 'Commons');
+    var bk = room('bunks', -12, -5, 5, 5 + Math.max(7, 1.4 + Math.ceil(stacks / 2) * 2.5), 2.7, 'Bunks');
+    var st = room('stores', 5, 12, 4.5, 9, 2.9, 'Stores');
+    var ws = room('workshop', 5, 13, 9, 14, 3.2, 'Workshop');
+    door(lift, com, 'z', 4, 0, 2.4);
+    door(bk, com, 'x', -5, 7, 1.6);
+    door(com, st, 'x', 5, 6.8, 1.6);
+    door(com, ws, 'x', 5, 11.6, 1.8);
+
+    /* The car: yellow sills, and its control by the door. */
+    thing(lift, [-1.95, 0.05, -1.75, 3.2], 0, 1.0, '#5a6068');
+    thing(lift, [1.75, 0.05, 1.95, 3.2], 0, 1.0, '#5a6068');
+    lamp(lift, 0, 0.012, 3.75, 1.2, 0.12, '#d9a521');
+    use('rocklift', 0, 0.5, '\u25B2  Elevator  -  up to the pad');
+
+    /* The commons: a long table and its benches, a galley along the far
+     * wall, and the one warm light in the place. */
+    /* A top and its legs, drawn; the box you walk round is the whole of it. */
+    function table(r, b, y, col, leg) {
+      items.push({ kind: 'prop', prop: true, silent: true, counter: b, x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, label: '' });
+      boxQuads(b, y - 0.06, y, col, q[r.id]);
+      [[b[0] + 0.06, b[1] + 0.1], [b[2] - 0.14, b[1] + 0.1], [b[0] + 0.06, b[3] - 0.18], [b[2] - 0.14, b[3] - 0.18]].forEach(function (c) {
+        boxQuads([c[0], c[1], c[0] + 0.08, c[1] + 0.08], 0, y - 0.06, leg, q[r.id]);
+      });
+    }
+    com.noStrip = true;                                  // lit by its own lamps, not a strip down the middle of them
+    table(com, [-1.0, 7.4, 1.0, 10.6], 0.76, '#b98a58', '#59616a');
+    table(com, [-1.75, 7.6, -1.35, 10.4], 0.45, '#9a7248', '#59616a');
+    table(com, [1.35, 7.6, 1.75, 10.4], 0.45, '#9a7248', '#59616a');
+    [[-0.5, 8.1, '#d9d2c4'], [0.45, 8.7, '#7fb0a6'], [-0.35, 9.6, '#c9693f'], [0.5, 10.0, '#d9d2c4']].forEach(function (c) {   // four mugs left out
+      boxQuads([c[0] - 0.05, c[1] - 0.05, c[0] + 0.05, c[1] + 0.05], 0.76, 0.87, c[2], q.commons);
+    });
+    thing(com, [-4.2, 13.2, 1.6, 13.95], 0, 0.92, '#c9cdd0');
+    thing(com, [-4.25, 13.15, 1.65, 13.95], 0.92, 0.96, '#6c747c', true);
+    thing(com, [-4.2, 13.55, 1.6, 13.95], 1.6, 2.3, '#d8a53a', true);
+    thing(com, [-3.6, 13.35, -2.9, 13.8], 0.96, 1.3, '#3b434b', true);                        // the kettle's end of it
+    q.commons.push({ pts: [[-3.5, 1.05, 13.34], [-3.0, 1.05, 13.34], [-3.0, 1.2, 13.34], [-3.5, 1.2, 13.34]], col: '#ff9f5a', lit: true });
+    thing(com, [2.4, 13.1, 4.2, 13.95], 0, 2.0, '#8b929a');
+    [7.0, 9.0, 11.0].forEach(function (z) {
+      boxQuads([-0.45, z - 0.45, 0.45, z + 0.45], 2.55, 2.75, '#d8a53a', q.commons);
+      boxQuads([-0.02, z - 0.02, 0.02, z + 0.02], 2.75, 3.2, '#3b434b', q.commons);
+      lamp(com, 0, 2.545, z, 0.4, 0.4, '#ffe9c0');
+    });
+    use('rockcrew', -4.3, 9.6, 'Who lives here');
+    thing(com, [-4.95, 8.9, -4.86, 10.3], 1.05, 2.05, '#59616a', true);
+    thing(com, [-4.87, 9.0, -4.84, 10.2], 1.15, 1.95, '#3f7a6c', true);
+    /* A card for everybody who lives here, pinned in rows. */
+    for (var pc = 0; pc < Math.min(8, people); pc++) {
+      var cz = 9.12 + (pc % 4) * 0.27, cy = pc < 4 ? 1.6 : 1.22;
+      q.commons.push({ pts: [[-4.83, cy, cz], [-4.83, cy, cz + 0.2], [-4.83, cy + 0.28, cz + 0.2], [-4.83, cy + 0.28, cz]], col: '#efe7d4' });
+    }
+    posts.push({ x: -2.4, z: 8.4, yaw: Math.PI / 2 }, { x: 2.4, z: 9.8, yaw: -Math.PI / 2 }, { x: -1.4, z: 12.5, yaw: 0, working: true }, { x: 3.4, z: 6.0, yaw: Math.PI });
+
+    /* Bunks, two high, down both sides of the room. */
+    for (var i = 0; i < stacks; i++) {
+      var west = i % 2 === 0, z0 = bk.z0 + 0.7 + Math.floor(i / 2) * 2.5, b = west ? [bk.x0 + 0.1, z0, bk.x0 + 1.15, z0 + 2.1] : [bk.x1 - 1.15, z0 + 2.2, bk.x1 - 0.1, z0 + 4.3];
+      if (!west && b[3] > bk.z1 - 0.1) { b[1] = bk.z1 - 2.2; b[3] = bk.z1 - 0.1; }
+      thing(bk, b, 0.3, 0.5, '#4b5560');
+      boxQuads([b[0] + 0.05, b[1] + 0.05, b[2] - 0.05, b[3] - 0.05], 0.5, 0.62, '#7d8b6a', q.bunks);
+      boxQuads(b, 1.5, 1.58, '#4b5560', q.bunks);
+      boxQuads([b[0] + 0.05, b[1] + 0.05, b[2] - 0.05, b[3] - 0.05], 1.58, 1.7, '#6a7b8d', q.bunks);
+      [[b[0], b[1]], [b[2] - 0.07, b[1]], [b[0], b[3] - 0.07], [b[2] - 0.07, b[3] - 0.07]].forEach(function (c) { boxQuads([c[0], c[1], c[0] + 0.07, c[1] + 0.07], 0, 2.1, '#3b434b', q.bunks); });
+    }
+    posts.push({ x: -8.5, z: 8.6, yaw: 0.4 }, { x: -9.3, z: 6.4, yaw: 2.2 });
+
+    /* Stores: racks with the crates on them, and the book. */
+    thing(st, [6.4, 8.2, 11.6, 8.9], 0, 0.12, '#5a6068');
+    [6.5, 7.9, 9.3, 10.6].forEach(function (x, k) { thing(st, [x, 8.25, x + 1.0, 8.9], 0.12, 1.0 + (k % 2) * 0.45, ['#b07b35', '#6d7f52', '#8a8f95', '#b07b35'][k]); });
+    thing(st, [11.2, 4.7, 11.9, 7.6], 0, 1.7, '#6d7f52');
+    use('rockstores', 8.6, 4.9, 'The outpost\'s books');
+    thing(st, [7.9, 4.55, 9.3, 4.95], 0, 1.05, '#59616a');
+    posts.push({ x: 7.2, z: 6.4, yaw: 0.9 });
+
+    /* The workshop: a bench with a lit board over it, and a drill head on
+     * the floor somebody is always mending. */
+    table(ws, [7.4, 13.2, 12.6, 13.95], 0.95, '#a8835a', '#59616a');
+    thing(ws, [7.6, 13.85, 12.4, 13.95], 1.2, 2.3, '#59616a', true);
+    /* Tools hung on it, and one small screen. */
+    [[7.9, 1.45, 0.12, 0.6], [8.25, 1.6, 0.3, 0.16], [8.8, 1.4, 0.1, 0.7], [9.15, 1.5, 0.24, 0.3], [9.65, 1.4, 0.08, 0.66], [9.95, 1.7, 0.36, 0.12]].forEach(function (t, k) {
+      boxQuads([t[0], 13.8, t[0] + t[2], 13.85], t[1], t[1] + t[3], ['#d8a53a', '#c9cdd0', '#b5543a', '#c9cdd0', '#d8a53a', '#3b434b'][k], q.workshop);
+    });
+    boxQuads([11.0, 13.7, 12.1, 13.85], 1.35, 2.05, '#2b3138', q.workshop);
+    q.workshop.push({ pts: [[11.08, 1.43, 13.69], [12.02, 1.43, 13.69], [12.02, 1.97, 13.69], [11.08, 1.97, 13.69]], col: '#2f6f64' });
+    [0.1, 0.22, 0.34].forEach(function (d, k) { q.workshop.push({ pts: [[11.16, 1.5 + d, 13.68], [11.6 + k * 0.12, 1.5 + d, 13.68], [11.6 + k * 0.12, 1.54 + d, 13.68], [11.16, 1.54 + d, 13.68]], col: '#7fffd8', lit: true }); });
+    thing(ws, [10.6, 9.8, 12.2, 11.2], 0, 0.8, '#d8a53a');
+    thing(ws, [11.0, 10.1, 11.8, 10.9], 0.8, 1.3, '#8a9198', true);
+    posts.push({ x: 8.6, z: 12.6, yaw: 0, working: true }, { x: 11.2, z: 12.4, yaw: 0, working: true }, { x: 9.9, z: 10.6, yaw: Math.PI / 2, working: true });
+
+    return { portId: portId, rooms: rooms, doors: doors, items: items, spawn: { x: 0, z: 1.6, yaw: 0 }, habitat: true,
+             livery: 'civ', dress: q, seats: [], posts: posts, bunks: bunks };
   }
 
   /* ---- THE PUBLIC TRADE TERMINAL (2026-11-03) ------------------------------
@@ -854,7 +985,11 @@
     cargohall: { floor: '#2c3034', wall: '#3e444b', ceil: '#1c2024', trim: '#d9a521' },
     /* A sea platform's covered tube: pale, with the sea-blue trim of its
      * window strips (render.js seaPlatformMesh). */
-    tube:      { floor: '#4a5158', wall: '#9aa6ae', ceil: '#7a868e', trim: '#9fe3ff' }
+    tube:      { floor: '#4a5158', wall: '#9aa6ae', ceil: '#7a868e', trim: '#9fe3ff' },
+    /* Cut in rock and lived in (rockLayout): sprayed walls the colour of
+     * the stone behind them, and a warm floor somebody chose. */
+    quarters:  { floor: '#8a6f55', wall: '#b9ad9a', ceil: '#8d867b', trim: '#d8a53a' },
+    rocklift:  { floor: '#565e66', wall: '#8b949d', ceil: '#59616a', trim: '#d9a521' }
   };
   /* WHOSE PORT IT IS (2026-10-31, Astra: "stations should vary by
    * faction"). The Navy keeps its ports clean, light and bright; the
@@ -1495,6 +1630,7 @@
 
   var Walk = {
     TITLE_BAND: TITLE_BAND, walkReserved: walkReserved, labelClear: labelClear,
+    rockLayout: rockLayout,
     EYE: EYE, RADIUS: RADIUS, WALK: WALK, RUN: RUN, REACH: REACH,
     CROUCH_EYE: CROUCH_EYE, CROUCH: CROUCH, eyeOf: eyeOf, selfFigure: selfFigure, selfPose: selfPose,
     CROUCH_PASS: CROUCH_PASS, LOW_RADIUS: LOW_RADIUS, lowAt: lowAt,

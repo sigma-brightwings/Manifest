@@ -7916,7 +7916,8 @@
       /* Aboard your own ship a pad will do as well as a berth. */
       /* ...or joined to another ship by her tube (boarding.js). */
       /* ...or under way, the helm handed over (standUpUnderway). */
-      var berthed = G.ship.docked || (G.walk.ship && (G.ship.landed || tubed() || G.walk.underway));
+      /* ...or under the pad she is standing on (startHabitat). */
+      var berthed = G.ship.docked || (G.walk.habitat && G.ship.landed && G.sys.byId[G.walk.habitat] && G.ship.landedOn === G.sys.byId[G.walk.habitat].parentBody) || (G.walk.ship && (G.ship.landed || tubed() || G.walk.underway));
       if (!berthed || !global.Walk) G.walk = null;
       else {
         /* Aboard her, she is kept at her berth as the station turns. */
@@ -8519,6 +8520,7 @@
         if (!G.ship.crashed) { settleLanded(); G.ship.drive = 'cold'; G.ship.spool = 0; }
         say(G.ship.crashed
           ? 'Impact with ' + G.ship.landedOn.name + ' at ' + fmtSpeed(G.ship.impactSpeed) + '   (B to respawn)'
+          : Sim.onPad(G.ship, G.sys, G.t) ? 'Down on the pad at ' + Sim.onPad(G.ship, G.sys, G.t).name + groundHitNote(G.ship) + '  -  it has her. O stands you up, U lifts her off'
           : 'Touchdown on ' + G.ship.landedOn.name + groundHitNote(G.ship) + '  —  drive shut down. R starts her, and lifts her once she is hot', 8);
         G.warpIndex = 0;
       }
@@ -11075,6 +11077,7 @@
     if (Op) Op.list(G).forEach(function (op) { stand(op, Render.outpostMesh(Op.standing(op, G.t))); });
     (G.sys.rockPads || []).forEach(function (p) {
       stand({ rock: true, star: here, body: p.parentBody.id, at: p }, Render.rockPadMesh());
+      stand({ rock: true, star: here, body: p.parentBody.id, at: p }, Render.liftHeadMesh());
     });
   }
   function drawRingsAndRock(ctx, cam, inside, buried) {
@@ -14520,6 +14523,8 @@
     var s = G.ship;
     if (!body || !Sim.isRock(body)) return 'There is no rock here to stand on.';
     if (global.Mining && global.Mining.isGone && global.Mining.isGone(G, { id: body.id })) return 'The rock is gone.';
+    /* A pad has a drive of its own and holds the whole rock's worth of you. */
+    if (Sim.padHere(G.sys, body)) return null;
     if (s && s.landed && s.landedOn === body && s.gravOn && Sim.hasGravDrive(s)) return null;
     return 'The grav-drive is off  -  nothing would hold you to ' + body.name + '. Shift+K, then step off.';
   }
@@ -15434,7 +15439,9 @@
     G.warpIndex = 0;
     G.viewMode = 'cockpit';
     poseRockWalker(G.eva);
-    say('On ' + b.name + ', in your suit  -  the grav-drive holds you to it. WASD walk, Shift run, N plants a drone, E at the ramp takes you in', 8);
+    var pad = Sim.padHere(G.sys, b);
+    say(pad ? 'On the pad at ' + pad.name + ', in your suit  -  it holds you as it holds her. The elevator is at its edge'
+            : 'On ' + b.name + ', in your suit  -  the grav-drive holds you to it. WASD walk, Shift run, N plants a drone, E at the ramp takes you in', 8);
     return true;
   }
   /* Your own hull, at shin, waist and head: a step that would cross her
@@ -15442,7 +15449,9 @@
   function rockBlocked(b, n) {
     if (!Render.hullSegmentHit) return null;
     var c = Sim.bodyPosition(b, G.sys, G.t), op = rockOutpostHere(b), hut = op ? spotFoot(b, op.at) : null;
+    var pad = Sim.padHere(G.sys, b), head = pad ? liftSpot(pad) : null;
     return function (from, to) {
+      if (head && V.dist(to, head) < LIFT_KEEP && V.dist(to, head) < V.dist(from, head)) return true;
       /* The outpost, kept five metres off - coming at it, not leaving it. */
       if (hut && V.dist(to, hut) < OUTPOST_KEEP && V.dist(to, hut) < V.dist(from, hut)) return true;
       return [0.0004, 0.001, 0.0016].some(function (h) {
@@ -15483,8 +15492,59 @@
     var Op = global.Outposts;
     return Op && Op.onRock && body ? Op.onRock(G, typeof body === 'string' ? body : body.id) : null;
   }
+  /* THE ELEVATOR (2026-12-13): its head on the pad's edge (render.js
+   * LIFT_HEAD), and the quarters under it (walk.js rockLayout). Where the
+   * head stands, in the rock's frame, `north` metres along the pad from it. */
+  var LIFT_REACH = 0.0035, LIFT_KEEP = 0.0021;
+  function liftSpot(pad, north) {
+    var fr = Sim.standFrame(pad.parentBody, pad, G.t);
+    return Sim.bodyFixedDir(pad.parentBody, G.t, V.add(fr.pos, V.add(V.scale(fr.right, Render.LIFT_HEAD.x / 1000), V.scale(fr.north, (north || 0) / 1000))), true);
+  }
+  function liftHere() {
+    var on = G.eva && G.eva.on, b = on && Sim.rockBody(G.sys, on.body), pad = b && Sim.padHere(G.sys, b);
+    return pad && V.dist(global.RockWalk.foot(on, rockGroundFn(b)), liftSpot(pad)) <= LIFT_REACH ? pad : null;
+  }
+  function habitatOutpost(portId) {
+    var Op = global.Outposts;
+    return Op ? Op.list(G).filter(function (o) { return o.rock && o.port && o.portId === portId; })[0] || null : null;
+  }
+  function startHabitat(pad) {
+    var op = habitatOutpost(pad.id);
+    if (!op || !global.Walk || !global.Walk.rockLayout) return;
+    G.eva = null; G.aboard = null; npcScene = null; G.keys = {};
+    var was = G.habitatPlan, n = global.Outposts.teamAboardBooks(G, op).length;
+    /* One plan for as long as the same number live there: its mesh is built
+     * once and its doors stay where they were. */
+    if (!was || was.portId !== pad.id || was.forN !== n) { was = G.habitatPlan = global.Walk.rockLayout(pad.id, { people: n }); was.forN = n; }
+    G.walk = global.Walk.start(was);
+    G.walk.habitat = pad.id;
+    G.walk.portName = pad.name;
+    G.panel = 0;
+    liftFade = performance.now();
+    say('Down under ' + pad.parentBody.name + '  -  ' + pad.name + '. ' + (n ? '' : 'Nobody is living here just now. ') + 'The elevator behind you goes back up', 6);
+  }
+  function habitatUp() {
+    var pad = G.sys.byId[G.walk.habitat], b = pad && pad.parentBody;
+    if (!b || !G.ship.landed || G.ship.landedOn !== b) return;
+    G.walk = null; npcScene = null; G.keys = {};
+    var at = liftSpot(pad, 2.9), fr = Sim.standFrame(b, pad, G.t);
+    G.eva = global.Eva.start({ pos: V.add(Sim.bodyPosition(b, G.sys, G.t), Sim.bodyFixedDir(b, G.t, at, false)), vel: V.clone(G.ship.vel), fwd: V.scale(fr.right, -1), up: fr.up });
+    G.eva.on = global.RockWalk.start(b.id, at, Sim.bodyFixedDir(b, G.t, V.scale(fr.right, -1), true), rockGroundFn(b));
+    poseRockWalker(G.eva);
+    liftFade = performance.now();
+    say('Up on the pad', 3);
+  }
+  /* The ride, as you have it from inside a shut car: dark, and then there. */
+  var liftFade = -1e9, LIFT_FADE_MS = 900;
+  function drawLiftFade(ctx, w, h) {
+    var k = 1 - (performance.now() - liftFade) / LIFT_FADE_MS;
+    if (!(k > 0)) return;
+    ctx.save(); ctx.fillStyle = 'rgba(4,7,10,' + Math.min(1, k * 1.6).toFixed(3) + ')'; ctx.fillRect(0, 0, w, h); ctx.restore();
+  }
   /* E on foot, before the ramp is asked: true if something took it. */
   function rockUse() {
+    var lift = liftHere();
+    if (lift) { startHabitat(lift); return true; }
     var b = Sim.rockBody(G.sys, G.eva.on.body), op = rockOutpostHere(b);
     if (!op || V.dist(global.RockWalk.foot(G.eva.on, rockGroundFn(b)), spotFoot(b, op.at)) > OUTPOST_REACH) return false;
     openRockPanel(op);
@@ -15998,6 +16058,14 @@
     var chaseHp = (!G.walk && !G.aboard) ? hangarChase() : null;
     if ((G.walk && !G.walk.ship && G.walk.plan) || chaseHp) {
       var plan = chaseHp || G.walk.plan;
+      /* Under a rock: your own people, and nobody else (Npc.habitatScene). */
+      if (plan.habitat) {
+        var hop = habitatOutpost(plan.portId), down = hop ? global.Outposts.teamAboardBooks(G, hop) : [], dkey = 'h' + down.map(function (p) { return p.id; }).join(',');
+        if (npcScene && npcScene.plan === plan && npcScene.roster === dkey) return npcScene;
+        npcScene = NpcM.habitatScene(plan, down, { t: G.t });
+        npcScene.roster = dkey;
+        return npcScene;
+      }
       /* Rebuilt when you sign somebody on: they leave the hall. */
       if (npcScene && npcScene.plan === plan && npcScene.roster === roster) return npcScene;
       var port = G.sys && G.sys.byId ? G.sys.byId[plan.portId] : null;
@@ -16683,6 +16751,22 @@
       it = { kind: 'seat' };
     }
     /* Somebody to talk to (npc.js): who they are and a line in character. */
+    if (w.habitat) {
+      var hOp = habitatOutpost(w.habitat);
+      if (it.kind === 'rocklift') { habitatUp(); return; }
+      if (it.kind === 'rockstores' && hOp) { openRockPanel(hOp); return; }
+      if (it.kind === 'rockcrew' && hOp) {
+        var anyone = global.Outposts.teamAboardBooks(G, hOp).length > 0;
+        var back = anyone ? global.Outposts.recallTeam(G, G.sys, G.t) : global.Outposts.lodge(G, G.sys, G.t);
+        say(back.ok ? back.text : back.why, 6);
+        if (back.ok && global.Save) global.Save.store(G);
+        return;
+      }
+      if (it.kind === 'npc') {
+        say(it.npc.name + ', ' + it.npc.role + '  -  yours, and living at ' + w.portName + '. The board in the commons fetches everybody back aboard', 6);
+        return;
+      }
+    }
     if (it.kind === 'npc') {
       if (global.Dialogue) { openTalk(it.npc); return; }
       if (global.Npc) say(global.Npc.talk(it.npc) + (it.npc.forHire ? '   —   terms are on the crew board' : ''), 7);
@@ -16953,22 +17037,29 @@
       }
       atIt = V.dist(global.RockWalk.foot(e.on, rockGroundFn(b)), spotFoot(b, op.at)) <= OUTPOST_REACH;
     }
+    var ep = Sim.padHere(G.sys, b);
+    if (ep) {
+      evaMark(ctx, cam, V.add(Sim.bodyPosition(b, G.sys, G.t), Sim.bodyFixedDir(b, G.t, V.addScaled(liftSpot(ep), { x: op.site.n[0], y: op.site.n[1], z: op.site.n[2] }, 0.0038), false)),
+              'ELEVATOR', '#9fffd0', w, vh, taken);
+    }
     ctx.save();
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    var lines = ['ON ' + b.name.toUpperCase() + '  -  held by the grav-drive',
+    var pad = Sim.padHere(G.sys, b), atLift = liftHere();
+    var lines = ['ON ' + b.name.toUpperCase() + '  -  held by the ' + (pad ? 'pad' : 'grav-drive'),
                  'Ramp  ' + evaDist(mine ? V.dist(e.pos, mine.world) : 0)];
     var bx = 16, by = vh - 72 - lines.length * 17;     // clear of the message line (evaFoot)
     ctx.fillStyle = 'rgba(6,16,22,0.72)';
     ctx.fillRect(bx - 8, by - 18, Math.max(300, ctx.measureText(lines[0]).width + 16), lines.length * 17 + 12);
     ctx.fillStyle = '#bfe8ff';
     lines.forEach(function (t, i) { ctx.fillText(t, bx, by + i * 17); });
-    evaPrompt(ctx, G.rockOutpostPanel ? null : atIt ? 'E  -  the outpost' : mine && E.reach(e, mine.world) ? 'E  -  ' + (mine.lift ? 'onto your lift' : 'up your ramp') : null, w, vh);
+    evaPrompt(ctx, G.rockOutpostPanel ? null : atLift ? 'E  -  the elevator, down to ' + atLift.name : atIt ? 'E  -  the outpost' : mine && E.reach(e, mine.world) ? 'E  -  ' + (mine.lift ? 'onto your lift' : 'up your ramp') : null, w, vh);
     evaFoot(ctx, 'WASD  walk  \u00b7  Shift  run  \u00b7  mouse look  \u00b7  N  drone' + (op ? '' : '  \u00b7  F  found an outpost') + '  \u00b7  E  use  \u00b7  Esc menu', w, vh);
     ctx.restore();
     G.hotspots = [];
     drawIconBar(ctx, w, vh);
     drawRockPanel(ctx, w, vh);
+    drawLiftFade(ctx, w, vh);
   }
   function drawEvaView(ctx, cam, w, h) {
     var e = G.eva, E = global.Eva, vh = h - FBAR_H;
@@ -17089,6 +17180,8 @@
     if (G.analyser) drawAnalyser(ctx, w, h);
     /* And the life support console's, for the same reason. */
     if (G.lsConsole) drawLsConsole(ctx, w, h);
+    drawRockPanel(ctx, w, h - FBAR_H);
+    if (G.walk && G.walk.habitat) drawLiftFade(ctx, w, h - FBAR_H);
   }
 
   /* ---- talking to people (dialogue.js, 2026-10-25) ------------------------
@@ -26350,6 +26443,7 @@
   G.startShipWalk = startShipWalk;
   G.rampFootWorld = rampFootWorld;
   G.navRows = navList;
+  G.useNear = walkUse;
   /* Exposed for the same reason newGame is: a headless playtest needs to be
    * able to arrive somewhere without starting a career. It is also the hook
    * Save.restore already takes, so this is not a new entry point into the

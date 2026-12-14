@@ -812,6 +812,24 @@
     return b;
   }
 
+  /* Two of your crew left to live at a rock's port (2026-12-13). The dig is
+   * over, so nobody is posted to work there any more; but it is their place,
+   * and a pilot who fetched everybody for a trip has to be able to bring
+   * them home. Engineers first, as everything else here picks them. */
+  function lodgeRefusal(G, sys, t) {
+    var op = near(G, sys, t);
+    if (!op || !op.rock || !op.port) return 'land on the pad first';
+    if (teamAboardBooks(G, op).length) return 'your people are down there already';
+    return presentCrew(G).length ? null : 'nobody aboard to leave here';
+  }
+  function lodge(G, sys, t) {
+    var why = lodgeRefusal(G, sys, t);
+    if (why) return { ok: false, why: why };
+    var op = near(G, sys, t), who = foundersFrom(G);
+    who.forEach(function (p) { p.out = 'outpost'; p.outpost = op.id; });
+    return { ok: true, text: who.map(function (p) { return p.name; }).join(' and ') + (who.length === 1 ? ' stays' : ' stay') + ' at ' + op.portName + '.' };
+  }
+
   /* The dig finishing opens the port - wherever you are, on the day. */
   function tickDig(G, t, hooks) {
     var n = 0;
@@ -898,7 +916,7 @@
     OUTPOST_FEE: OUTPOST_FEE, OUTPOST_MIN_DRONES: OUTPOST_MIN_DRONES, OUTPOST_WORK: OUTPOST_WORK,
     OUTPOST_HOPPER: OUTPOST_HOPPER, OUTPOST_STRIP: OUTPOST_STRIP,
     list: list, onClaim: onClaim, onRock: onRock, forDrone: forDrone, dronesOf: dronesOf, bodyOf: bodyOf,
-    portNameFor: portNameFor, portIdOf: portIdOf,
+    portNameFor: portNameFor, portIdOf: portIdOf, lodge: lodge, lodgeRefusal: lodgeRefusal,
     LEVEL_T: LEVEL_T, levelled: levelled, levelDoneAt: levelDoneAt, tickLevel: tickLevel, refreshShelves: refreshShelves,
     ROCK_MIN: ROCK_MIN, footRefusal: footRefusal, foundOnFoot: foundOnFoot, standing: standing, standingOn: standingOn, dronesOn: dronesOn,
     daysFor: daysFor, capFor: capFor, refusal: refusal, order: order, groundPos: groundPos,

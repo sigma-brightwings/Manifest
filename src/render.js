@@ -19656,6 +19656,24 @@
     return (rockPadKept = m);
   }
 
+  /* The top of the elevator (2026-12-13): a lock the size of a shed at the
+   * pad's right-hand edge, in the pad's own frame and metres. WHERE is
+   * measured, not chosen: ships are squared up on the pad (sim.js squareUp),
+   * and below three and a half metres the widest of those that fit, the
+   * Kestrel, reaches 13.8 m out from the middle. */
+  var LIFT_HEAD = { x: 16.8, half: 1.5, tall: 3 };
+  var liftHeadKept = null;
+  function liftHeadMesh() {
+    if (liftHeadKept) return liftHeadKept;
+    var m = { v: [], f: [], c: [] }, x = LIFT_HEAD.x, h = LIFT_HEAD.half * Math.SQRT2;
+    prism(m, 4, h, h, -0.4, 2.7, x, 0, '#aeb4b8', '#8d9499', 0.5);
+    prism(m, 4, h * 1.04, h * 0.8, 2.7, LIFT_HEAD.tall, x, 0, '#d8a53a', '#b98a2c', 0.5);
+    prism(m, 4, 1.2, 1.2, 0, 2.2, x, 0.72, '#2f363d', '#2f363d', 0.5);                // its door, on the pad's north side, clear of any ship
+    prism(m, 4, 0.12, 0.12, 2.3, 2.5, x - 0.4, 1.5, '#9fffd0', '#d6ffe9', 0.5);
+    prism(m, 4, 0.12, 0.12, 2.3, 2.5, x + 0.4, 1.5, '#9fffd0', '#d6ffe9', 0.5);
+    return (liftHeadKept = m);
+  }
+
   function hullSegmentHit(ship, a, b, radKm) {
     var hs = hullSolidOf(ship);
     if (!hs || !ship.pos || !ship.fwd || !ship.up || !ship.right) return null;
@@ -20868,7 +20886,7 @@
     BOLT_MIN_W: BOLT_MIN_W, BOLT_MAX_W: BOLT_MAX_W, BOLT_SEGS: BOLT_SEGS,
     SHIP_LEN: SHIP_LEN, TRUE_LEN: TRUE_LEN, hullLength: hullLength,
     BRIDGE: BRIDGE, bridgeSpec: bridgeSpec, bridgeFrame: bridgeFrame, bridgeCutMesh: bridgeCutMesh,
-    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
+    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, LIFT_HEAD: LIFT_HEAD, liftHeadMesh: liftHeadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
     OUTSIDE_CROUCH: OUTSIDE_CROUCH,
     drawAttitudeLadder: unblurred(drawAttitudeLadder),
     drawFlightPathMarker: drawFlightPathMarker,

@@ -357,6 +357,25 @@
     return sc;
   }
 
+  /* THE QUARTERS UNDER A ROCK'S PAD (2026-12-13, walk.js rockLayout): nobody
+   * is made up for it. The people here are the hands of yours who were set
+   * down at the outpost, each at a place of their own - picked by who they
+   * are, so they are where you left them, and moved along one if somebody
+   * has it already. */
+  var BODY_FOR = { engineer: 'engineer', gunner: 'gunner', pilot: 'pilot', medic: 'medic', loadmaster: 'loadmaster', marine: 'marine' };
+  function habitatScene(plan, crew, opts) {
+    var posts = plan.posts || [], taken = {}, people = [];
+    (crew || []).forEach(function (c) {
+      var k = Math.floor(draw(c.id || c.name, 'post') * posts.length), n = 0;
+      while (taken[k % posts.length] && n++ < posts.length) k++;
+      k = k % Math.max(1, posts.length); taken[k] = true;
+      if (posts[k]) people.push(person(c.id || c.name, c.name, BODY_FOR[c.role] || 'engineer', 'civ', c.role, { post: posts[k], mine: true, rating: c.rating }));
+    });
+    var sc = { kind: 'station', plan: plan, people: people, floorY: 0, key: 'habitat|' + plan.portId, habitat: true };
+    people.forEach(function (p) { placeAtStart(sc, p, (opts && opts.t) || 0); });
+    return sc;
+  }
+
   /* A port's people. `port` and `sys` are the game's; `opts` carries the
    * clock, whether the port has a yard, and who controls it. */
   function stationScene(plan, port, sys, opts) {
@@ -992,7 +1011,7 @@
    * merges this with the walker's own proximity. */
   var Npc = {
     WATCH: WATCH, liveryFor: liveryFor, crewForShip: crewForShip, visitScene: visitScene,
-    shipScene: shipScene, stationScene: stationScene,
+    shipScene: shipScene, habitatScene: habitatScene, stationScene: stationScene,
     update: update, pose: pose, figures: figures, facing: facing, talk: talk,
     route: route, onWatch: onWatch, nameFrom: nameFrom, approach: approach
   };

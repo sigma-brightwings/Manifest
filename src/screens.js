@@ -11656,12 +11656,18 @@
     var rowsOut = [
       { label: 'Bins', value: Op.binsWords(G, op, t), why: Op.collectRefusal(G, t, op),
         button: { label: 'EMPTY', fn: function () { return store(Op.collectAll(G, sys, G.t, op)); } } },
-      { label: 'Crew', value: down.length ? down.map(function (p) { return p.name; }).join(', ') : 'nobody down there', why: Op.recallRefusal(G, sys, t),
+      { label: 'Crew', value: down.length && op.port ? down.length + ' living at ' + op.portName + ' - ' + down.map(function (p) { return p.name; }).join(', ') : down.length ? down.map(function (p) { return p.name; }).join(', ') : 'nobody down there', why: Op.recallRefusal(G, sys, t),
         button: { label: 'FETCH BACK', fn: function () { return store(Op.recallTeam(G, sys, G.t)); } } },
       { label: 'Site', value: Op.siteWords(G, op, t) },
       { label: 'Dig', value: Op.digWords(op, t) }
     ];
-    if (op.port) return rowsOut;
+    if (op.port) {
+      if (!down.length) {
+        rowsOut[1].why = Op.lodgeRefusal(G, sys, t);
+        rowsOut[1].button = { label: 'LEAVE TWO HERE', fn: function () { return store(Op.lodge(G, sys, G.t)); } };
+      }
+      return rowsOut;
+    }
     rowsOut[3].why = Op.postRefusal(G, sys, t);
     rowsOut[3].button = { label: 'SET ENGINEERS DOWN', fn: function () { return store(Op.postTeam(G, sys, G.t, { say: say })); } };
     var need = op.dig ? Op.storesNeeded(op, t) : Op.DIG_STORES, here = op.dig ? Op.stores(op, t) : 0;
