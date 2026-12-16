@@ -205,6 +205,44 @@
        'punishing; what you find here is minerals and weather, not people.'
   };
 
+  /* ---- THE FRONTIER'S STRANGE STARS (2026-12-16) ------------------------
+   * Twenty-four to a galaxy, out past the claimed space, put there for the
+   * people who dig (generate.js EXOTIC, galaxy.js addExotics). Their own
+   * pages beside the classes, so starClasses() still answers for exactly
+   * Gen.STAR_CLASSES. */
+  var EXOTIC_PROSE = {
+    magnetar: 'A neutron star twelve kilometres across with a field a thousand ' +
+      'trillion times Earth\'s. It spins in seconds, glows in hard X-ray and ' +
+      'gamma across the whole system, and every few minutes a loop of its ' +
+      'field snaps and throws a storm out at a third of light speed. The ' +
+      'supernova that made it left rare metals and fissiles in a remnant belt ' +
+      'far out. Fly it with the laminate fitted and the shield up, and never ' +
+      'sit in the path of a big one.',
+    whitedwarf: 'The core a sun left behind: Earth-sized, as heavy as the Sun, ' +
+      'and slowly cooling. No dynamo to speak of, so no storms - the hazard ' +
+      'is a hot one\'s ultraviolet, and a UV-C/B coat answers it. What rock ' +
+      'survived the giant phase is stripped to metal, close in.',
+    bluegiant: 'A young, massive star, a hundred suns and more in light and ' +
+      'mostly blue and ultraviolet. No convective skin, so no flares to ' +
+      'speak of; its system is still being built, with debris everywhere ' +
+      'and rich ore in it. Glass for it: the photochromic canopy is what ' +
+      'makes one flyable by eye.'
+  };
+  function exoticStars() {
+    var G = Gen();
+    if (!G || !G.EXOTIC || !G.EXOTIC_ORDER) return [];
+    return Object.keys(G.EXOTIC).map(function (k) {
+      var e = G.EXOTIC[k];
+      var n = G.EXOTIC_ORDER.filter(function (x) { return x === k; }).length;
+      return {
+        id: 'star-' + k, name: e.name + ' (' + e.cls + ')', group: 'types',
+        kind: 'star', swatch: e.color,
+        specs: [['How common', n + ' to a galaxy, on the frontier'], ['Held by', 'nobody']],
+        prose: EXOTIC_PROSE[k] || '', sort: 0
+      };
+    });
+  }
+
   function starClasses() {
     var G = Gen();
     if (!G || !G.STAR_CLASSES) return [];
@@ -608,7 +646,7 @@
   ];
 
   function types() {
-    return starClasses().concat(worldTypes(), governments());
+    return starClasses().concat(exoticStars(), worldTypes(), governments());
   }
 
   function all(G, galaxy) {
@@ -645,7 +683,7 @@
     factionKinds: factionKinds, factions: factions,
     knownFactions: knownFactions, factionProgress: factionProgress, kindOf: kindOf,
     types: types, history: history, all: all, groups: groups, find: find,
-    WORLD_PROSE: WORLD_PROSE, GOV_PROSE: GOV_PROSE, STAR_PROSE: STAR_PROSE,
+    WORLD_PROSE: WORLD_PROSE, GOV_PROSE: GOV_PROSE, STAR_PROSE: STAR_PROSE, EXOTIC_PROSE: EXOTIC_PROSE, exoticStars: exoticStars,
     PORT_PROSE: PORT_PROSE, PORT_NAME: PORT_NAME, KIND_PROSE: KIND_PROSE,
     KIND_NAME: KIND_NAME, LIVERY_NAME: LIVERY_NAME, SIZE_NAME: SIZE_NAME
   };

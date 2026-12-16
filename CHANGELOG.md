@@ -38,6 +38,48 @@ before they update.
 
 ---
 
+## Unreleased
+
+### Added (2026-12-16, stars as engines)
+
+- **Stars boil, and their flux loops snap.** Every star's activity now
+  follows from its physics: how deep its convective envelope goes, how fast
+  it spins, and so how hard its dynamo runs (the Sun moderate, a fast red
+  dwarf saturated, an A star with no dynamo at all). Active stars are
+  crowded with magnetic loops that twist, snap, and set their neighbours
+  off in cascades; the big snaps flare and throw particle storms. Same
+  star, same storms, every visit. (`src/stellar.js`)
+- **Storms are dangerous even through a shield.** A shield takes most of a
+  storm and drains doing it, a fifth always gets through, and a big one
+  outlasts any shield. The worst storm a habitable zone sees is a few
+  sieverts through a shield; its light warns you 18-30 hours ahead, time
+  warp holds for it, and a port is the safe place to wait it out.
+- **Radiation dose.** The pilot, each crew member and the passengers carry
+  a dose that heals with a fortnight's half-life. Warnings at 0.25, 1, 2,
+  4 and 6 Sv; crew die past about 4.5 Sv, the pilot past 8, and the ship
+  goes to a salvage claim. The HUD shows the rate and what to fit.
+- **Three filters at the yard.** A UV-C/B canopy coat; a photochromic
+  canopy (both UV bands, and it darkens against the glare); and a hard
+  X-ray/gamma laminate for an internal slot. The canopy takes one
+  treatment.
+- **The frontier has strange stars, put there for industry.** Every galaxy
+  gains 24 beyond the claimed space: 6 magnetars, 10 white dwarfs and 8
+  blue giants. Nobody holds them and nobody has built in them, but each
+  has a rich debris belt and worlds that survey richer than ordinary ones:
+  supernova metal and fissiles round a magnetar, stripped metal round a
+  white dwarf, ore and ice round a blue giant. A magnetar kills anyone who
+  lives in it unfiltered; with the laminate fitted it is a working trip.
+- **Stars are drawn as stars**: granulation, spots, limb darkening, a
+  corona, loops that flash when they snap, and a magnetar's glow.
+- The system page names the star's activity and the filters it wants; the
+  encyclopedia has pages for the three strange kinds.
+
+### Saves
+
+Survive. The dose fields are added and read as zero on an older save; the
+save version is unchanged. Every existing star, border and port is where
+it was: the strange stars are appended from their own stream.
+
 ## 1.7.3 "Great Stellated Dodecahedron" (2026-12-16)
 
 Same name, a third point release, and a large one. The founding story goes

@@ -11536,6 +11536,18 @@
           infoRows.push(['access', plan.to.restricted.label.toUpperCase() +
             ' — transponder required']);
         }
+        /* The star as an engine (stellar.js, 2026-12-16): how hard it boils,
+         * how often it erupts, and which filters it asks for - so the glass
+         * is bought before the trip, not after the first warning. */
+        var primary = known.root && known.root.kind === 'star' ? known.root : null;
+        var sd = primary && global.Stellar ? global.Stellar.describe(primary) : null;
+        if (sd) {
+          var bpd = sd.bigPerDay;
+          var FL = { uvbc: 'UV-C/B', blue: 'UV-A/blue', hard: 'X/gamma' };
+          infoRows.push(['star', (sd.name ? sd.name.toUpperCase() + ' · ' : '') + sd.word + ' · ' +
+            (bpd >= 1 ? Math.round(bpd) + ' big snaps a day' : bpd > 0 ? 'a big snap every ' + Math.round(1 / bpd) + ' days' : 'no eruptions') +
+            (sd.wants.length ? ' · fit ' + sd.wants.map(function (w) { return FL[w]; }).join(', ') : '')]);
+        }
         var infoH = rows(ctx, dx, sy + 20, infoRows, '#7e93b3', '#cfe0ff', dw);
 
         /* A fact about the SYSTEM as a whole, not any one world in it — see
