@@ -155,7 +155,7 @@ section('--- no hull is locked out of a weapon ---');
         cheapest && cheapest.name + ' at ' + cheapest.power + ' MW');
 
   var core = ['shield', 'heatshield', 'turret'];
-  var order = ['dart', 'talon', 'kestrel', 'mule'];
+  var order = ['dart', 'talon', 'peregrine', 'mule'];
   for (var h = 0; h < order.length; h++) {
     var hull = Combat.HULLS[order[h]];
     var probe = { hullId: hull.id, fit: {} };
@@ -742,13 +742,13 @@ section('--- slots, power and mass ---');
   check('a Class 3 beam will not fit a Talon at any price', !no.ok, no.why);
   check('and it says why, in words', /MW/.test(no.why || ''), no.why);
 
-  /* A Kestrel can carry one — but only by itself. 13 MW of the hull's 14
+  /* A Peregrine can carry one — but only by itself. 13 MW of the hull's 14
    * leaves no room even for the Class 1 pulse it flew in with, which is a
    * sharper statement of the tradeoff than the design went looking for. */
   var K = makeG();
   K.ship.credits = 500000;
-  buyBare(K, 'kestrel');
-  check('a Kestrel cannot run a Class 3 beam alongside its starter gun',
+  buyBare(K, 'peregrine');
+  check('a Peregrine cannot run a Class 3 beam alongside its starter gun',
         !Combat.canFit(K.ship, 'mubeam').ok);
   Combat.sellFitted(K, 'hardpoint0');
   var yes = Combat.canFit(K.ship, 'mubeam');
@@ -781,11 +781,11 @@ section('--- slots, power and mass ---');
    * mass budget the binding constraint instead of a decoration. */
   var Rk = makeG();
   Rk.ship.credits = 500000;
-  buyBare(Rk, 'kestrel');
+  buyBare(Rk, 'peregrine');
   Combat.sellFitted(Rk, 'hardpoint0');
   /* The cargo scoop comes off too, and that is the point rather than a
    * workaround. A Class 3 beam (9 t), a Mk II reactor (9 t) and a shield
-   * (4 t) come to EXACTLY the Kestrel's 22 t budget, so the one tonne of
+   * (4 t) come to EXACTLY the Peregrine's 22 t budget, so the one tonne of
    * scoop every ship now leaves the yard with is the difference between
    * this build existing and not. A glass cannon does not stop to pick
    * things up, and the budget says so without anyone writing a rule. */
@@ -795,7 +795,7 @@ section('--- slots, power and mass ---');
   if (scoopSlot) Combat.sellFitted(Rk, scoopSlot.key);
   check('the glass cannon has no room for a scoop', !Combat.hasScoop(Rk.ship));
   Combat.fitItem(Rk.ship, 'mubeam');
-  check('a bare Kestrel cannot add a shield to a Class 3 beam',
+  check('a bare Peregrine cannot add a shield to a Class 3 beam',
         !Combat.canFit(Rk.ship, 'shield').ok);
   var rfit = Combat.fitItem(Rk.ship, 'reactor2');
   check('a Mk II reactor fits and raises the ceiling', rfit.ok,
@@ -1102,7 +1102,7 @@ section('--- fire groups ---');
 (function () {
   var G = makeG();
   G.ship.credits = 200000;
-  buyBare(G, 'kestrel');            // three hardpoints to play with
+  buyBare(G, 'peregrine');            // three hardpoints to play with
   Combat.buyEquipment(G, 'phbeam', 'hardpoint1');
 
   check('a fresh ship puts everything on the primary trigger',
@@ -1129,7 +1129,7 @@ section('--- fire groups ---');
    * one would have made the second gun do nothing at all. */
   var pair = makeG();
   pair.ship.credits = 200000;
-  buyBare(pair, 'kestrel');
+  buyBare(pair, 'peregrine');
   Combat.buyEquipment(pair, 'phpulse', 'hardpoint1');
   var prey = fakeVictim(pair, { range: 2 });
   pair.ship.fwd = V.norm(V.sub(prey.live.pos, pair.ship.pos));
@@ -1142,11 +1142,11 @@ section('--- fire groups ---');
   check('and it fires again once the cooldown has run',
         Combat.fireGroup(pair.sys, pair, pair.t + 1.0, 'a', HOOKS) === 2);
 
-  /* A Kestrel's hardpoint2 is not a Talon's, so a group assignment keyed by
+  /* A Peregrine's hardpoint2 is not a Talon's, so a group assignment keyed by
    * slot has to travel with the gear when the hull changes under it. */
   var swap = makeG();
   swap.ship.credits = 200000;
-  buyBare(swap, 'kestrel');
+  buyBare(swap, 'peregrine');
   Combat.buyEquipment(swap, 'phbeam', 'hardpoint1');
   Combat.setGroup(swap.ship, 'hardpoint1', 'b');
   buyBare(swap, 'talon');
@@ -1985,7 +1985,7 @@ section('--- and the two ways to get a ship agree ---');
   check('and selling it sticks rather than being undone on load',
         !Combat.hasScoop(buyer.ship));
 
-  var bought = Combat.buyHull(buyer, 'kestrel');
+  var bought = Combat.buyHull(buyer, 'peregrine');
   check('a hull can be bought', bought.ok, bought.why);
   check('and it arrives with a scoop fitted as standard',
         Combat.hasScoop(buyer.ship));
@@ -1997,7 +1997,7 @@ section('--- and the two ways to get a ship agree ---');
   var keeper = makeG();
   keeper.ship.credits = 400000;
   var beforeN = Object.keys(keeper.ship.fit).length;
-  var k2 = Combat.buyHull(keeper, 'kestrel');
+  var k2 = Combat.buyHull(keeper, 'peregrine');
   var scoops = Object.keys(keeper.ship.fit).filter(function (key) {
     return keeper.ship.fit[key] === 'cargoscoop';
   }).length;

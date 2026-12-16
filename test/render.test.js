@@ -1168,7 +1168,7 @@ console.log('--- the yard, the board, and a fight on screen ---');
       /* A hull row carries its size letter — "[M]" — which since every
        * ship type went on sale (2026-10-19) is a surer mark of one than a
        * name that may have scrolled below the cheaper hulls. */
-      return s.hint && /HAWK|TURRET|SHIELD|MULE|DART|KESTREL|\[(S|M|L|XL)\]/.test(s.hint);
+      return s.hint && /HAWK|TURRET|SHIELD|MULE|DART|PEREGRINE|\[(S|M|L|XL)\]/.test(s.hint);
     }));
   });
   check('it sells weapons and hulls', yardBtns.length >= 3, yardBtns.length + ' buttons');
@@ -3077,8 +3077,8 @@ console.log('--- the cockpit kit ---');
 
   /* A save written before any of this has no bornId at all. It must still
    * produce a stable cockpit rather than a different one every frame. */
-  var old1 = R.cockpitSpec({ hullId: 'kestrel', dryMass: 60 });
-  var old2 = R.cockpitSpec({ hullId: 'kestrel', dryMass: 60 });
+  var old1 = R.cockpitSpec({ hullId: 'peregrine', dryMass: 60 });
+  var old2 = R.cockpitSpec({ hullId: 'peregrine', dryMass: 60 });
   check('a save with no bornId still gets a consistent bridge',
         Math.abs(old1.flair.lean - old2.flair.lean) < 1e-12);
 
@@ -3799,7 +3799,7 @@ console.log('--- the showroom ---');
   /* Astra: "when buying ships, the selected ship model should be displayed
    * and it should rotate. Next to the image, a paragraph about the ship,
    * who makes it and what it's ideal for." */
-  var order = ['talon', 'dart', 'kestrel', 'mule'];
+  var order = ['talon', 'dart', 'peregrine', 'mule'];
   var seen = {};
   order.forEach(function (id) {
     var m = R.hullPreviewMesh(id);
@@ -5700,7 +5700,7 @@ console.log('--- the drive comes out of the engines ---');
 (function () {
   var R = W.Render;
   check('nozzles are read off the hull', typeof R.nozzlesOf === 'function');
-  var twin = { talon: 0.063, dart: 0.075, kestrel: 0.057 };
+  var twin = { talon: 0.063, dart: 0.075, peregrine: 0.057 };
   Object.keys(twin).forEach(function (id) {
     var n = R.nozzlesOf(R.hullPreviewMesh(id));
     check(id + ' has its two bells', !!n && n.length === 2, n ? n.length + ' found' : 'none');

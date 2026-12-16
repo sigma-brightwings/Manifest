@@ -113,7 +113,7 @@ console.log('--- the fittings ---');
         Combat.EQUIPMENT.combatscan.price > Combat.EQUIPMENT.hullscan.price);
   check('the pitch says looking is not shooting', /not shooting/i.test(ca.pitch));
 
-  var s = {}; Combat.initShip(s); s.hullId = 'kestrel'; s.credits = 1e6; s.cargo = {};
+  var s = {}; Combat.initShip(s); s.hullId = 'peregrine'; s.credits = 1e6; s.cargo = {};
   check('a bare ship has no analyser', !Combat.hasTradeAnalyser(s) && Combat.scanLevel(s) === 0);
   var f1 = Combat.canFit(s, 'combatscan');
   check('the combat scanner fits', f1.ok, f1.why);
@@ -130,7 +130,7 @@ console.log('--- the combat analyser reads the gun the NPC would fire ---');
     return { id: 'x-' + kind + cls, kind: kind, cls: cls, className: cls,
              faction: faction || 'f', size: 0.1 };
   }
-  var s = {}; Combat.initShip(s); s.hullId = 'kestrel'; s.cargo = {};
+  var s = {}; Combat.initShip(s); s.hullId = 'peregrine'; s.cargo = {};
   check('nothing fitted reads nothing', Combat.scanShip(s, spec('trader', 'freighter'), sys) === null);
   Combat.fitItem(s, 'combatscan');
   var l2 = Combat.scanShip(s, spec('trader', 'freighter'), sys);

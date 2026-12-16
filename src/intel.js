@@ -287,7 +287,7 @@
   var WATCH_HOURS = 60;                 // ship-hours on station to call it a watch
   var WATCH_KM = 90000;                 // how close is "sitting off it"
   /* Tuned by Astra, 2026-11-11: walking in used to pay 3.4x a sale, which
-   * at the top end was a Kestrel for one job. It should pay a bit more
+   * at the top end was a Peregrine for one job. It should pay a bit more
    * than watching, not a lot more - the prize is that you CAN do it, not
    * that it makes the rest of the game irrelevant. */
   var WATCH_MULT = 1.5;                 // of what the fix would have sold for

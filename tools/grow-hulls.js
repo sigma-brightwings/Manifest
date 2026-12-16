@@ -1,7 +1,7 @@
 /* grow-hulls.js — grow named hulls just enough for their rooms, keeping
  * where her cockpit sits in her (2026-11-23).
  *
- *     node tools/grow-hulls.js longhaul kestrel      # patches src/hullfit.js
+ *     node tools/grow-hulls.js longhaul peregrine      # patches src/hullfit.js
  *     DRY=1 node tools/grow-hulls.js longhaul        # says what it would do
  *
  * Why not tools/fit-hulls.js: that refits a hull from scratch, choosing the

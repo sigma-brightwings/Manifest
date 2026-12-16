@@ -38,9 +38,72 @@ before they update.
 
 ---
 
-## Unreleased
+## 1.7.3 "Great Stellated Dodecahedron" (2026-12-16)
 
-### Added (2026-12-13)
+Same name, a third point release, and a large one. The founding story goes
+round the bars and the band, and the encyclopedia fills in as you overhear
+it. The grav-drive lands you on rocks, and from there you can walk out, found
+an outpost and dig a port of your own. The Kestrel is the Peregrine, the
+ladders between decks are real, and the shell moves to Electron 45.
+
+### Added (2026-12-14, the founding story as rumour)
+
+- **People talk about how humanity got out here.** In station bars, some
+  patrons with nothing about you or their own sailing to say now tell the
+  founding story: Lucien Marrow, the drunk who dived into a star and got a
+  statue for it; Barnaby Crane, his co-pilot and slave trader; Magistrate
+  Cordelia Vashti, who signed prisoners into the stars; Wren Okafor, the
+  condemned woman who came back with the drive; the empty precursor lanes;
+  and why the real drive design stays locked up. (`src/legends.js`)
+- **Ships pass it on over the band.** A cruising ship with nothing
+  operational to report sometimes says a line of it on the chatter page.
+  A ship that is moored, landing, launching, adrift or calling its cargo
+  says that instead, so lore never hides traffic.
+- **The encyclopedia has a HISTORY tab, and half of it you fill in by
+  listening.** Six record pages - the slipspace lanes, Lucien Marrow,
+  Barnaby Crane, Cordelia Vashti, Wren Okafor, and the drive and the lock
+  - say what the official history says, kept short enough for a small
+  window. Each has a WHAT THEY SAY page beside it that starts empty and
+  gains a line for every rumour you overhear about it, in a bar, in an
+  argument or on the band ("Heard 3 of 8", "Confirmed: none of it").
+  A seventh pair covers the Pax Scientifica, the galaxy's university,
+  which keeps back what would make war too easy - and what people say
+  about the Syndicate's appetite for it.
+- **More stories going round** (2026-12-14): Crane's Ledger (pages of
+  it sold to families, all forged); the Vashti Pardons (one in a hundred
+  quietly spared); Last Light, the station at Marrow's star, half shrine
+  and half gift shop; the Okafor Debt (Wren's heirs, real or not, say the
+  empires owe them); and, on a new TALES OF THE LANES page, the Weeping
+  Lane (one crew member more than you left with) and the Quiet Fleet
+  (ships found drifting, crews missing a month). Rumour only, like the
+  rest. A
+  band line too long for its chatter row is written in whole. The record
+  pages are open to every career from the start: schoolbook history.
+- **How much the bar talks about it depends on how busy the bar is**
+  (Astra: more than 20%, less than 50%, and depending on the crowd). Of
+  what you overhear, about 22% is lore in a near-empty bar, 29% half full
+  and 42% packed, measured across 36 ports in three seeds. Heads are
+  counted within 10 m of you, staff not included.
+- **Patrons argue with each other.** Walk past two people standing
+  together and they may be at it, a line each, sometimes a comeback:
+  over whether Wren Okafor ever existed, whether Marrow was brave, whether
+  the unlocked drive is real - or over whose round it is, a berth fee, a
+  seat, a drink that went missing. Nobody argues in an empty bar; in a
+  packed one, about one pair in three.
+- Claude's calls, for Astra to change: it is all rumour - some lines
+  contradict each other and nothing confirms any of it; 1 cruising
+  chatter window in 8 talks lore (`BAND_IN_8`); the crowd curve and the
+  argument rate are `LORE_QUIET`, `LORE_PACKED`, `ARGUE_PACKED` in
+  `src/legends.js`.
+
+- **Ports show on the planetary survey** (2026-12-14). Astra: the ports
+  that exist should be visible on the survey. A surface port appears on
+  the scanner map as a bright square, named once you zoom in, as soon as
+  any instrument's ground track has covered the cell it stands in - the
+  first piece of the synthetic-aperture-radar idea in PLAN.md. Orbital
+  stations stay off the ground map. (`Survey.groundPorts`)
+
+### Added (2026-12-13, walking on rocks)
 
 - **Walk on a rock.** Landed on a belt or Trojan rock with the grav-drive on,
   the ramp or the lift now lets you off onto it: the rock as it is drawn,
@@ -68,69 +131,7 @@ before they update.
   elevator takes you down to the people you left there.
 - **Drones and outposts on rocks are drawn.** They were only ever marks.
 
-### Changed (2026-12-13)
-
-- Your own mining laser and rock torpedoes refuse a rock your people are on,
-  and say so. If it is destroyed all the same, the outpost and port are lost
-  and everyone there gets out in a rescue pod. A pod's air does not run out:
-  fly to them.
-- The grav-drive keeps a ship over the spot she is hanging above as the rock
-  turns. Hands off from 200 m, she used to come down twenty metres to one
-  side of it. And she comes down faster while she is high, up to 15 m/s,
-  easing to the same 3 m/s at the ground: a full reach takes about a minute
-  instead of three. Warp is held at 25x while she does.
-- Crew set down at an outpost are no longer lost with your ship, or with the
-  hands who walk off after a week unpaid. They were not aboard.
-- Anybody of yours adrift, in a suit or a pod, is on the nav list to be
-  locked and flown to.
-
-### Fixed (2026-12-13)
-
-- `H` in a suit reeled you along the ship's own course instead of toward
-  her, when she was moving fast - which, round a star, is always.
-- A suit flew through rocks.
-- A ship settling on a steep face of a rock was turned a few degrees off her
-  heading, and drawn away from it for one frame.
-- Stepping the tracking camera onto a world with a port on its surface did
-  nothing but raise an error.
-
-### Not built
-
-- **The landing computer** is still designed in outline only.
-- **The Meridian, the Leviathan and the Crawler** are too long for a rock's
-  pad. They can still land elsewhere on the rock with a grav-drive.
-
-### Saves
-
-Survive; nothing to do. The save version is still 6, and an older save reads
-as having no outposts on rocks.
-
-## 1.7.3 "Great Stellated Dodecahedron" (2026-12-13)
-
-Same name, a third point release: the shell moves to Electron 45, a
-supported runtime again, and the grav-drive and rock landing go out with
-it. The rock shelf was mid-build when this was cut and rides along as it
-stood.
-
-### Changed (2026-12-13)
-
-- **Electron 38 → 45.7.0, electron-builder 26.15 → 26.18.** Electron 38
-  went out of support long ago and has had no security fixes since; 45 is
-  the newest stable line and is supported until April 2027. Nothing in the
-  game changes. The shell's `console-message` handler now reads only the
-  event object: the positional arguments were deprecated in Electron 35 and
-  45 warns about any listener that declares them. Checked on the real shell
-  before building: it boots to the title on the GPU, `game://` keeps its
-  storage, and a console error still reaches `crash.log`.
-- **The main repo lives at `X:\Manifest`** (was
-  `X:\Shared_AI\Procedural Space Game`). The worktrees are repointed;
-  `CLAUDE.md` and `_run_tests.bat` name the new path.
-- Since Electron 42, `npm install` no longer downloads the Electron binary.
-  After a fresh install run `node node_modules/electron/install.js` once,
-  or `npm start` and the probe find no `electron.exe`. (`electron-builder`
-  fetches its own copy, so building is unaffected.)
-
-### Added (2026-12-12)
+### Added (2026-12-12, the grav-drive, drones on rocks, the crewed pod)
 
 - **The grav-drive.** A utility module (6,200 cr, 1.5 MW, 3 t, sold where
   development is 0.35 or better). `Shift+K` switches it on; inside 500 m of
@@ -170,14 +171,113 @@ stood.
   the atom interferometer's place: with the magnetometer out instead the
   reactor was 0.1 MW short), she opens 450 m off rock 42, inside the
   drive's reach, and holds a year's claim on the Trojans it belongs to.
-  Shift+K, Shift+G, wait two and a half minutes, N.
+  Shift+K, Shift+G, wait a minute and a half, N.
+
+### Added (2026-12-12, signage)
+
+- **Every control is labelled.** The lift's buttons carry the deck each
+  goes to over the arrow and UP or DOWN under it; the airlock panel reads
+  AIRLOCK, with BOARD / DISEMBARK beneath; reactor control says REACTOR
+  CONTROL beside its rod panel; the hangar doors have a panel and a sign.
+  The ramp's controls, which were a prompt over bare ground, are now a
+  post at the foot of the ramp lettered RAMP (LIFT on a lift hull), and a
+  lift hull's platform carries its own LIFT post. The lettering gained the
+  rest of the alphabet and the digits.
+- **Engine plumes, checked.** Every hull in the game fires one plume per
+  engine bell on the model it is drawn with, for both your ship and
+  traffic (measured across all 57 models).
+
+### Changed (2026-12-13)
+
+- Your own mining laser and rock torpedoes refuse a rock your people are on,
+  and say so. If it is destroyed all the same, the outpost and port are lost
+  and everyone there gets out in a rescue pod. A pod's air does not run out:
+  fly to them.
+- The grav-drive keeps a ship over the spot she is hanging above as the rock
+  turns. Hands off from 200 m, she used to come down twenty metres to one
+  side of it. And she comes down faster while she is high, up to 15 m/s,
+  easing to the same 3 m/s at the ground: a full reach takes about a minute
+  instead of three. Warp is held at 25x while she does.
+- Crew set down at an outpost are no longer lost with your ship, or with the
+  hands who walk off after a week unpaid. They were not aboard.
+- Anybody of yours adrift, in a suit or a pod, is on the nav list to be
+  locked and flown to.
+- **Electron 38 → 45.7.0, electron-builder 26.15 → 26.18.** Electron 38
+  went out of support long ago and has had no security fixes since; 45 is
+  the newest stable line and is supported until April 2027. Nothing in the
+  game changes. The shell's `console-message` handler now reads only the
+  event object: the positional arguments were deprecated in Electron 35 and
+  45 warns about any listener that declares them. Checked on the real shell
+  before building: it boots to the title on the GPU, `game://` keeps its
+  storage, and a console error still reaches `crash.log`.
+- **The main repo lives at `X:\Manifest`** (was
+  `X:\Shared_AI\Procedural Space Game`). The worktrees are repointed;
+  `CLAUDE.md` and `_run_tests.bat` name the new path.
+- Since Electron 42, `npm install` no longer downloads the Electron binary.
+  After a fresh install run `node node_modules/electron/install.js` once,
+  or `npm start` and the probe find no `electron.exe`. (`electron-builder`
+  fetches its own copy, so building is unaffected.)
 
 ### Changed (2026-12-12)
 
+- **The Kestrel Multirole is now the Peregrine Multirole.** Elite Dangerous
+  added a ship called the Kestrel Mk II this year; Manifest's L hull should
+  not look like it borrowed the name. Same ship, same price, same layout.
+- **The Kestrel radar seeker is now the Goshawk radar seeker**, and its
+  icon model moved with it (`ref/icons/con_goshawk.glb.gz`, and the
+  `con_goshawk` entry in `src/itemmodels.js`). Same round, same guidance.
+- Places named Kestrel (Kestrel Groundport, Kestrel Pads and the like) keep
+  their names: they come out of the seed, and renaming them would move
+  stations in every galaxy you have flown.
 - `D` on the survey map from orbit sets a drop pip; the instant drop it
   used to be is `Shift+D`.
 - The outside camera stays on the ship's side of the face she stands on
   when landed on a rock, instead of sitting inside it.
+
+### Fixed (2026-12-14)
+
+- Encyclopedia entries for ports, factions and types no longer say where
+  to buy them ("An outfitter, docked") at the foot of the card.
+- An encyclopedia card keeps its paragraph breaks.
+
+### Fixed (2026-12-13)
+
+- `H` in a suit reeled you along the ship's own course instead of toward
+  her, when she was moving fast - which, round a star, is always.
+- A suit flew through rocks.
+- A ship settling on a steep face of a rock was turned a few degrees off her
+  heading, and drawn away from it for one frame.
+- Stepping the tracking camera onto a world with a port on its surface did
+  nothing but raise an error.
+
+### Fixed (2026-12-12, the ladders and the signage)
+
+- **Ladders and stairs between decks go through a hole now, not a
+  ceiling.** On the Crawler, the Capital and the Carrier, every ladder and
+  stair ran up into a solid deckhead, met a solid slab of coaming there and
+  came out under a solid floor, so climbing carried you through both and
+  you could walk across the opening upstairs. Each now has a real well: cut
+  through the deckhead below and the floor above, lined through the deck,
+  a coaming frame round it, and a rail round three sides upstairs, open
+  where you step off. Where a well would wall off a passage or a door, or
+  sit under something (a hangar pad), its hatch stays shut upstairs as a
+  flush cover you walk over.
+- **The ladders out of reactor control land where they are drawn.** On the
+  Capital and the Carrier the ladder up from reactor control was drawn in
+  one place and put you down about 10 m away: its run did not fit the
+  room, so each end was squeezed in separately. Ladders are now fitted
+  inside both rooms, clear of the panel along the glass, and become a
+  vertical ladder against the forward wall where an inclined one cannot fit.
+- **Escape trunks come up where they go down.** Every trunk up from the
+  Capital's fourth deck was placed for the room below and came up into a
+  1.3 m passage it did not fit; on three of them the hatch upstairs could
+  not be used at all, and the one from the reactor room was moved off the
+  tank at the bottom only, coming up 9 m away. Trunks now sit where both
+  rooms have floor for the shaft, and off the tank.
+- **The Capital's fourth deck had every ladder and trunk twice.** Two
+  passes linked her third and fourth decks; one now does.
+- **Signs no longer read backwards.** Every lettered sign (the escape
+  trunks' and the tram platforms') was mirror-reversed.
 
 ### Not built
 
@@ -186,15 +286,21 @@ stood.
   and not built. The grav-drive and the drop pips cover the two landings a
   new pilot most often gets wrong; a glide-slope computer for worlds is its
   own piece.
-- **Walking on a rock.** The lift comes down to the surface and stops
-  there; stepping off is refused, because the outside-walk draws a plain to
-  the horizon and a rock is a boulder.
+- **The Meridian, the Leviathan and the Crawler** are too long for a rock's
+  pad. They can still land elsewhere on the rock with a grav-drive.
+- **The hunt for Wren's drive, the Pax heist and the precursor wrecks** are
+  written down (`LORE.md`, `PLAN.md`) and not in the game. Nothing you
+  overhear leads anywhere yet.
 
 ### Saves
 
-Survive; nothing to do. The save version is still 6. New fields (the
-grav-drive's switch, drop pips, the crewed pod on the racks, a landing on a
-rock) are absent from an older save and read as off, none and in flight.
+- **Existing careers load**, and the save version is still 6. An older save
+  reads as having overheard nothing, with no outposts on rocks, the
+  grav-drive off, and no drop pips or crewed pod.
+- A save holding a Kestrel hull comes back with a
+  Peregrine, and Kestrel rounds in the racks come back as Goshawks
+  (`Save.migrateRenames`, checked in `test/renames.test.js`). A ship you
+  *named* Kestrel keeps her name.
 
 ---
 

@@ -1,5 +1,5 @@
 ﻿/* probe-npc.js â€” for tools/electron-probe.cjs: the people (2026-10-25).
- * A Kestrel with a crew of four, berthed at a shipyard: the bridge deck from
+ * A Peregrine with a crew of four, berthed at a shipyard: the bridge deck from
  * the seat, on foot on the bridge deck and in the quarters, then out onto
  * the station deck â€” spine, concourse, bar and crew hall.
  *

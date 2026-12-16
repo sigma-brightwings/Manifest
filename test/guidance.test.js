@@ -4,9 +4,9 @@
  *
  * Astra: "these are missile upgrades. The hawk missile is heat seeker, one
  * of these is a semi-active radar homing missile, and one is a dumbfire
- * missile" - the Starling (no seeker in its model), the Kestrel (radome and
+ * missile" - the Starling (no seeker in its model), the Goshawk (radome and
  * datalink); the Osprey, by her choice, an active radar homer; and for the
- * Kestrel, by her choice, the launcher must hold the lock with the target
+ * Goshawk, by her choice, the launcher must hold the lock with the target
  * within 60 degrees of the nose. What this holds (combat.js MISSILES,
  * GUIDANCE; fireMissile, flyRocket, sarhLit, spawnDecoy,
  * updateCountermeasures; screens.js shelf through missileSoldAt):
@@ -14,7 +14,7 @@
  *   - THE ROCKET fires with no lock, goes where the nose was, hits what is
  *     in its path (lock or not), misses what is off it, and is assault on
  *     whoever it finds;
- *   - THE KESTREL hits while you paint the target, goes blind if you look
+ *   - THE GOSHAWK hits while you paint the target, goes blind if you look
  *     away or change the lock, and out-tracks a Hawk;
  *   - THE OSPREY needs nothing from you after launch;
  *   - decoys and the law's decoys lure only heat seekers; the jammer cannot
@@ -109,14 +109,14 @@ function rate(id, cross, n, look) {
 }
 
 console.log('--- the table ---');
-check('three new rounds, each with its guidance', M.starling.guide === 'none' && M.kestrel.guide === 'sarh' && M.osprey.guide === 'arh');
+check('three new rounds, each with its guidance', M.starling.guide === 'none' && M.goshawk.guide === 'sarh' && M.osprey.guide === 'arh');
 check('and the old two are heat seekers', M.hawk.guide === 'ir' && M.bootleg.guide === 'ir');
-check('each has its model', ['starling', 'kestrel', 'osprey'].every(function (k) { return !!global.ItemModels['con_' + k]; }));
+check('each has its model', ['starling', 'goshawk', 'osprey'].every(function (k) { return !!global.ItemModels['con_' + k]; }));
 check('a ladder: price up, rack down, from rocket to Osprey',
-      M.starling.price < M.hawk.price && M.hawk.price < M.kestrel.price && M.kestrel.price < M.osprey.price &&
-      M.starling.rack > M.hawk.rack && M.hawk.rack > M.kestrel.rack && M.kestrel.rack > M.osprey.rack);
-check('the radar seekers track better than the Hawk', M.kestrel.track > M.hawk.track && M.osprey.track > M.hawk.track);
-check('certified, all three', !M.starling.grey && !M.kestrel.grey && !M.osprey.grey);
+      M.starling.price < M.hawk.price && M.hawk.price < M.goshawk.price && M.goshawk.price < M.osprey.price &&
+      M.starling.rack > M.hawk.rack && M.hawk.rack > M.goshawk.rack && M.goshawk.rack > M.osprey.rack);
+check('the radar seekers track better than the Hawk', M.goshawk.track > M.hawk.track && M.osprey.track > M.hawk.track);
+check('certified, all three', !M.starling.grey && !M.goshawk.grey && !M.osprey.grey);
 
 console.log('--- the rocket ---');
 (function () {
@@ -149,16 +149,16 @@ console.log('--- the rocket ---');
   check('it leaves along the nose', V.dot(d0, G.ship.fwd) > 0.999);
 })();
 
-console.log('--- the Kestrel (semi-active radar) ---');
-var kLit = rate('kestrel', 0.3, 12);
+console.log('--- the Goshawk (semi-active radar) ---');
+var kLit = rate('goshawk', 0.3, 12);
 check('nose on the target, it hits', kLit >= 0.9, Math.round(kLit * 100) + '%');
-var away = shot('kestrel', 20, 0.1, 'away');
+var away = shot('goshawk', 20, 0.1, 'away');
 check('look away and it goes blind', !away.hit && away.ms && away.ms.lost);
-var relock = shot('kestrel', 20, 0.1, 'relock');
+var relock = shot('goshawk', 20, 0.1, 'relock');
 check('change the lock and it goes blind', !relock.hit && relock.ms && relock.ms.lost);
-var kFast = rate('kestrel', 0.8, 30), hFast = rate('hawk', 0.8, 30);
+var kFast = rate('goshawk', 0.8, 30), hFast = rate('hawk', 0.8, 30);
 check('it holds a fast crosser better than a Hawk', kFast > hFast + 0.15,
-      'Kestrel ' + Math.round(kFast * 100) + '%, Hawk ' + Math.round(hFast * 100) + '%');
+      'Goshawk ' + Math.round(kFast * 100) + '%, Hawk ' + Math.round(hFast * 100) + '%');
 (function () {
   var G = makeG(), v = victim(G, 5), ms = { lockId: v.id };
   G.navTarget = { kind: 'ship', id: v.id };
@@ -187,7 +187,7 @@ function lured(id, n) {
   return c;
 }
 check('a decoy lures a Hawk', lured('hawk', 10) >= 8);
-check('and nothing else', lured('kestrel', 10) === 0 && lured('osprey', 10) === 0 && lured('starling', 10) === 0);
+check('and nothing else', lured('goshawk', 10) === 0 && lured('osprey', 10) === 0 && lured('starling', 10) === 0);
 var pHawk = 0, pOsp = 0;
 for (var k = 0; k < 12; k++) {
   var Gp = makeG(); arm(Gp, 'hawk'); var cop = victim(Gp, 10, { kind: 'police' }); Gp.ship.fwd = { x: 0, y: 1, z: 0 };
@@ -224,11 +224,11 @@ console.log('--- the shelf ---');
     var d = Combat.effectiveDev(G, p);
     if (d < 0.65) lo++; else hi++;
     if (Combat.missileSoldAt(G, p, M.osprey) !== (d >= 0.65)) ok = false;
-    if (Combat.missileSoldAt(G, p, M.kestrel) !== (d >= 0.40)) ok = false;
+    if (Combat.missileSoldAt(G, p, M.goshawk) !== (d >= 0.40)) ok = false;
     if (!Combat.missileSoldAt(G, p, M.starling) || !Combat.missileSoldAt(G, p, M.hawk)) ok = false;
     if (Combat.missileSoldAt(G, p, M.bootleg)) ok = false;
   });
-  check('Kestrels at 0.40 development, Ospreys at 0.65, rockets and Hawks anywhere', ok && ports.length > 0,
+  check('Goshawks at 0.40 development, Ospreys at 0.65, rockets and Hawks anywhere', ok && ports.length > 0,
         ports.length + ' ports (' + lo + ' under 0.65, ' + hi + ' over)');
   var scr = fs.readFileSync(path.join(SRC, 'screens.js'), 'utf8');
   check('the yard asks it, and says what each guidance is beaten by',

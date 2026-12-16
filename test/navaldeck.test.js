@@ -165,7 +165,7 @@ NAVY.forEach(function (h) {
           return p.links.some(function (s) { return s.type === 'scuttle' && s.of === l.id && N.passable(s, 'zebra'); });
         }));
 });
-check('merchant hulls have no Zebra condition: nothing shuts at GQ', MERCHANT.concat(['kestrel', 'longhaul', 'tanker']).every(function (h) {
+check('merchant hulls have no Zebra condition: nothing shuts at GQ', MERCHANT.concat(['peregrine', 'longhaul', 'tanker']).every(function (h) {
   return plans[h].links.every(function (l) { return l.fit !== 'Z'; });
 }));
 check('a merchant\'s watertight doors close on damage', (function () {
@@ -280,7 +280,7 @@ check('every large hull has a reactor room', HULLS.every(function (h) { return p
 check('the Capital has two reactors, as Long Beach did; the Carrier two', plans.capital.reactors.length === 2 && plans.carrier.reactors.length === 2);
 check('military cores lie down, rods from the front: Capital, Carrier, Cutter',
       ['capital', 'carrier', 'cutter'].every(function (h) { return plans[h].reactors.every(function (r) { return r.axis === 'h' && r.rods.face === 'fwd'; }); }));
-check('civilian cores stand, rods from the top', ['meridian', 'leviathan', 'kestrel', 'longhaul', 'tanker', 'crawler'].every(function (h) {
+check('civilian cores stand, rods from the top', ['meridian', 'leviathan', 'peregrine', 'longhaul', 'tanker', 'crawler'].every(function (h) {
   return plans[h].reactors.every(function (r) { return r.axis === 'v' && r.rods.face === 'top'; });
 }));
 check('a Navy or Syndicate Crawler has the military reactor', ['crawler_navy', 'crawler_syndicate'].every(function (lib) {
@@ -305,7 +305,7 @@ HULLS.forEach(function (h) {
 check('the glass is in the wall to reactor control; the reactor is entered only from control or by her trunk', !rbad.length, rbad.join(', '));
 check('a large ship\'s reactor room is bigger than a small one\'s', (function () {
   var area = function (h) { var r = byId(plans[h], plans[h].reactors[0].room); return (r.x1 - r.x0) * (r.z1 - r.z0); };
-  return area('capital') > area('kestrel') * 2 && area('carrier') > area('cutter') * 2;
+  return area('capital') > area('peregrine') * 2 && area('carrier') > area('cutter') * 2;
 })());
 
 console.log('--- fitted to her (stage 2) ---');
@@ -360,6 +360,33 @@ check('the same hull is laid out the same every time', HULLS.every(function (h) 
   return JSON.stringify(N.layout(h, {}).rooms) === JSON.stringify(plans[h].rooms) &&
          JSON.stringify(N.layout(h, {}).links) === JSON.stringify(plans[h].links);
 }));
+
+/* THE WAYS UP STAND IN BOTH ROOMS (2026-12-12). Astra, on the Capital and
+ * the Carrier: "can't climb / falls through", "clips or floats". Every
+ * escape trunk from their fourth deck was placed for the room below and
+ * taken up into a 1.3 m passage it was not in, and the ladders out of
+ * reactor control ran 2 m aft through a room 1.2 m deep - so shipdeck
+ * clamped each end into its own room separately and the shaft was drawn
+ * in one place with its top somewhere else (10 m off on the Capital). On
+ * the naval hulls now: every trunk's point stands in both its rooms with
+ * the shaft and a body clear of every wall, and every ladder's foot and
+ * head stand inside the rooms they belong to. */
+var badClimb = [];
+NAVY.concat(MERCHANT).forEach(function (h) {
+  var p = plans[h], R = {};
+  p.rooms.forEach(function (r) { R[r.id] = r; });
+  var lower = function (l) { var a = R[l.a], b = R[l.b]; return a.y0 < b.y0 ? [a, b] : [b, a]; };
+  var inside = function (r, x, z, m) { return x >= r.x0 + m - 1e-6 && x <= r.x1 - m + 1e-6 && z >= r.z0 + m - 1e-6 && z <= r.z1 - m + 1e-6; };
+  p.links.forEach(function (l) {
+    if (l.type === 'trunk') {
+      if (!inside(R[l.a], l.x, l.z, 0.9) || !inside(R[l.b], l.x, l.z, 0.9)) badClimb.push(h + ' ' + l.id + ' at ' + l.x.toFixed(2) + ',' + l.z.toFixed(2));
+    } else if ((l.type === 'ladder' || l.type === 'stair') && l.footZ !== undefined) {
+      var lh = lower(l);
+      if (!inside(lh[0], l.x, l.footZ, 0) || !inside(lh[1], l.x, l.headZ, 0)) badClimb.push(h + ' ' + l.id + ' foot ' + l.footZ.toFixed(2) + ' head ' + l.headZ.toFixed(2));
+    }
+  });
+});
+check('every trunk stands clear in both its rooms, every ladder\'s foot and head in theirs', badClimb.length === 0, badClimb.slice(0, 4).join('; '));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

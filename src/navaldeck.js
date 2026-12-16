@@ -183,7 +183,7 @@
    * shipdeck's (a stub here); the hull fit (tools/fit-hulls.js) grows a hull
    * that cannot take the flat under it. */
   var FLATS = {
-    kestrel:  { hw: 3.0, zf: 0.20, zl: 0.42, len: 34, mainY: -1.25 },
+    peregrine:  { hw: 3.0, zf: 0.20, zl: 0.42, len: 34, mainY: -1.25 },
     cutter:   { hw: 3.5, zf: 0.20, zl: 0.42, len: 36, mainY: -1.25, military: true },
     longhaul: { hw: 3.5, zf: 0.30, zl: 0.36, len: 38, mainY: -1.25 },
     tanker:   { hw: 3.5, zf: 0.10, zl: 0.30, len: 51, mainY: -1.25 },
@@ -285,6 +285,72 @@
     if (extra) for (var k in extra) l[k] = extra[k];
     p.links.push(l);
     return l;
+  }
+
+  /* AN ESCAPE TRUNK THAT FITS BOTH ENDS (2026-12-12). Astra: "can't climb /
+   * falls through" on the Capital and Carrier. Every trunk up from her
+   * fourth deck was put at a point picked for the room BELOW (an aux
+   * room's corner, the reactor room's free aft corner) and taken up into
+   * whichever passage ladderRoom handed back on the deck above - and her
+   * passages are 1.3 m wide. The point was outside that passage on all
+   * seven of the Capital's (and outside the reactor room itself on two),
+   * so shipdeck clamped each end into its own room separately: the
+   * shaft drawn in one place, its top hatch somewhere else, and on three
+   * of them the hatch in a passage narrower than the shaft and the body
+   * beside it, so the prompt could not be reached at all. So the top room
+   * is chosen for the overlap: the room on that deck over `from` with the
+   * most floor in common with it (the passage it was given if that is
+   * enough), and the point is fitted inside that common floor with the
+   * shaft's half-width and a body off every wall, so both ends are the
+   * same point and the shaft stands on open floor at both. */
+  var TRUNK_CLEAR = 0.9;        // shipdeck's TRUNK_HW (0.45) plus a body
+  /* Her tank's footprint on the reactor room's floor: shipdeck tankFoot's
+   * twin (keep them together), which walls it off as a counter. A trunk
+   * whose foot fell on it was moved off by shipdeck's clear() at the foot
+   * only - on the Capital 9 m aft of the hatch it came up through - so the
+   * trunk keeps off it here, where both ends are still one point. */
+  function tankFootOf(rr, rx) {
+    var c = rx.core, w = rx.window;
+    if (!c || !w) return null;
+    var hx = rx.axis === 'h' ? c.len / 2 : c.r, hz = c.r;
+    var x0 = Math.max(rr.x0 + 0.02, Math.min(w.x0 - 0.15, c.x - hx - 0.45));
+    var x1 = rx.port ? rr.x1 : Math.min(rr.x1 - 0.02, Math.max(w.x1 + 0.15, c.x + hx + 0.45));
+    var zb = rr.z1, z0 = Math.max(rr.z0 + 0.3, Math.min(c.z - hz - (rx.jacket || 1.2), zb - 1.2));
+    return { x0: x0, x1: x1, z0: z0, z1: zb };
+  }
+  function trunk(p, from, top, at, rx) {
+    function common(r) {
+      return { x0: Math.max(r.x0, from.x0), x1: Math.min(r.x1, from.x1),
+               z0: Math.max(r.z0, from.z0), z1: Math.min(r.z1, from.z1) };
+    }
+    function fits(o) { return o.x1 - o.x0 >= 2 * TRUNK_CLEAR && o.z1 - o.z0 >= 2 * TRUNK_CLEAR; }
+    var best = top, o = common(top);
+    if (!fits(o)) {
+      var score = -1;
+      p.rooms.forEach(function (r) {
+        if (r.deck !== top.deck || r.kind === 'cross' || r.kind === 'lift') return;
+        var c = common(r), sc = Math.min(c.x1 - c.x0, c.z1 - c.z0);
+        if (sc > score) { score = sc; best = r; o = c; }
+      });
+    }
+    /* Off her tank, by its open aft end (or beside it, if the aft end is
+     * too shallow for the shaft): shipdeck's clear() keeps half a metre
+     * and a body off a counter, so the same here. */
+    var tf = rx && from.kind === 'reactor' ? tankFootOf(from, rx) : null;
+    if (tf) {
+      var aft = { x0: o.x0, x1: o.x1, z0: o.z0, z1: Math.min(o.z1, tf.z0 - 0.6) };
+      var out = [{ x0: o.x0, x1: Math.min(o.x1, tf.x0 - 0.6), z0: o.z0, z1: o.z1 },
+                 { x0: Math.max(o.x0, tf.x1 + 0.6), x1: o.x1, z0: o.z0, z1: o.z1 }];
+      o = fits(aft) ? aft : fits(out[0]) ? out[0] : fits(out[1]) ? out[1] : aft;
+    }
+    var x = at[0], z = at[1];
+    if (fits(o)) {
+      x = Math.max(o.x0 + TRUNK_CLEAR, Math.min(o.x1 - TRUNK_CLEAR, x));
+      z = Math.max(o.z0 + TRUNK_CLEAR, Math.min(o.z1 - TRUNK_CLEAR, z));
+    } else {                                   // nothing fits: the middle of what is shared
+      x = (o.x0 + o.x1) / 2; z = (o.z0 + o.z1) / 2;
+    }
+    return link(p, 'trunk', from, best, null, [x, z], { climb: true });
   }
 
   function naval(hullId, spec, opts) {
@@ -473,10 +539,16 @@
             /* With a tunnel, her tank is to port where the trunk stood: the
              * trunk goes in the reactor room's free aft corner, outboard. */
             var tAt = rr && rr.tunnel ? [rr.reactor.x0 + 1.0, rr.reactor.z0 + 0.8] : [cx - Math.min(P, hw - 1), zn[0] + B * 0.7];
-            if (top) link(p, 'trunk', rr ? rr.reactor : lz, top, null, tAt, { climb: true });
+            if (top) trunk(p, rr ? rr.reactor : lz, top, tAt, rr && rr.spec);
           }
         });
-      } else {
+      } else if (stack[si].role !== 'below') {
+        /* Below a deck that is itself below (the Capital's 3rd over her
+         * 4th), the below-to-below pass after this loop links them. This
+         * branch used to run for that pair too (2026-12-12): every zone of
+         * her fourth deck got two ladders up and two escape trunks, the
+         * second pair from here, and where two trunks came up through the
+         * same hatch on the second deck one of them could never be chosen. */
         /* Down into the compartments under the damage-control deck: each
          * by its own hatch (Z, with a scuttle in it), sides alternating,
          * and every machinery space with an escape trunk besides. */
@@ -495,7 +567,7 @@
             var top = ladderRoom(dcd, zi, side === 's' ? 'p' : 's') || ladderRoom(dcd, zi, side);
             var from = rr ? rr.reactor : lo;
             var tAt2 = rr && rr.tunnel ? [rr.reactor.x0 + 1.0, rr.reactor.z0 + 0.8] : [cx - sx * Math.min(P, hw - 1), zn[0] + B * 0.65];
-            if (top) link(p, 'trunk', from, top, null, tAt2, { climb: true });
+            if (top) trunk(p, from, top, tAt2, rr && rr.spec);
           }
         });
         /* Below one 'below' deck, another: compartment to compartment. */
@@ -517,7 +589,7 @@
         var mach2 = lo.kind === 'engine' || lo.kind === 'aux' || lo.kind === 'reactorctl' || lo.kind === 'magazine';
         if (mach2 || rr2) {
           var top2 = ladderRoom(byDeck[spec.dc], zi, sx > 0 ? 'p' : 's');
-          if (top2) link(p, 'trunk', rr2 ? rr2.reactor : lo, top2, null, [spec.cx - sx * reach, zn[0] + B * 0.8], { climb: true });
+          if (top2) trunk(p, rr2 ? rr2.reactor : lo, top2, [spec.cx - sx * reach, zn[0] + B * 0.8], rr2 && rr2.spec);
         }
       });
     }
@@ -703,9 +775,56 @@
     /* Foot aft, head forward: about 60 degrees, so its run is its rise
      * over tan 60. */
     var rise = hi.y0 - lo.y0, run = rise / Math.tan(Math.PI / 3);
+    /* INSIDE BOTH ROOMS (2026-12-12). Astra: the stairs to the reactor hall
+     * on the Capital and the Carrier - "can't climb, falls through, clips,
+     * floats". Their ladders were set on the middle of the zone, but the
+     * room at the foot is reactor control, a strip of the zone 2.7 m deep:
+     * shipdeck.js slid the foot into control to draw it and left the
+     * landing where the zone's middle put it, so the ladder drawn and the
+     * ladder ridden were 10 m apart and the climb swung you through the
+     * bulkhead. Now the whole run is fitted where it will stand: foot and
+     * head inside the lower room (the treads rise within it to its
+     * deckhead) and the head inside the room it lands in, slid along the
+     * zone as far as that needs and no further, so every ladder that
+     * already fitted stays exactly where it was. Where no inclined run
+     * fits - reactor control, shallower than a 4 m deck's run - it is a
+     * VERTICAL ladder, as a machinery space's is, and in reactor control
+     * on her forward wall, the side away from the glass, its panel and the
+     * reactor door (her Crawler ruling of 2026-12-11: nothing in front of
+     * the glass). */
+    /* The head keeps 0.7 m off the forward wall, not 0.45: the deck above
+     * now has a real well round it (shipdeck ladderWell, 2026-12-12), and
+     * you step off forward of it - a landing 0.35 m past the head has to
+     * be floor, not the far wall's clamp pulling it back over the well. */
+    var M = 0.45, zLo = Math.max(lo.z0, hi.z0) + M, zHi = Math.min(lo.z1, hi.z1) - 0.7;
+    /* Out of reactor control, the foot stays clear of the panel along the
+     * glass on its aft wall (0.45 m deep, and shipdeck's clear() keeps a
+     * landing half a metre and a body off it): put on it, shipdeck moved
+     * the foot forward off it and the whole ladder with it, bringing the
+     * head up against the forward wall and its landing back into the
+     * well. */
+    if (lo.kind === 'reactorctl') zLo = Math.max(zLo, lo.z0 + 1.35);
+    var xLo = Math.max(lo.x0, hi.x0) + 0.6, xHi = Math.min(lo.x1, hi.x1) - 0.6;
+    if (xLo <= xHi) x = Math.max(xLo, Math.min(xHi, x));
+    var vertical = false;
+    /* An inclined one only needs its foot in the room below and its head
+     * in the room above: it reaches the deckhead about 0.3 m short of its
+     * head, so the head may stand a little past the lower room's forward
+     * wall (the flat's stair does, 0.08 m short of it), and its well,
+     * reaching 1 m aft of the head, has to be in the room above. The
+     * vertical one stands in both, which zLo..zHi is. */
+    var footMin = Math.max(lo.z0 + M, hi.z0 + 1.0 - run, lo.kind === 'reactorctl' ? lo.z0 + 1.35 : -Infinity);
+    var headMax = Math.min(hi.z1 - 0.7, lo.z1 + 0.25);
+    if (headMax - footMin >= run) z = Math.max(footMin + run / 2, Math.min(headMax - run / 2, z));
+    else {
+      vertical = true; run = 0;
+      z = lo.kind === 'reactorctl' ? Math.max(zLo, zHi) : Math.max(zLo, Math.min(zHi, z));
+    }
     var l = link(p, navy ? 'ladder' : 'stair', lo, hi, fit, [x, z], {
-      side: side, rule: rule, footZ: z - run / 2, headZ: z + run / 2, rise: rise
+      side: side, rule: rule, footZ: z - run / 2, headZ: z + run / 2, rise: rise, vertical: vertical
     });
+    /* A vertical ladder is already one at a time: no scuttle beside it. */
+    if (vertical) return l;
     if (navy && fit === 'Z') {
       /* The scuttle let into the hatch: Yoke, so open at general quarters;
        * a vertical ladder, one at a time. */

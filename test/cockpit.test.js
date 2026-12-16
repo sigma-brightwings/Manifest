@@ -778,7 +778,7 @@ console.log('--- the bars wear her livery ---');
   check('darker than the paint, so it reads as metal and not a lamp',
         parseInt(painted.slice(1, 3), 16) < 0xe0, painted);
   check('a hull with no paint takes her own accent, not a fixed grey',
-        Render.barColour({ hullId: 'dart' }) !== Render.barColour({ hullId: 'kestrel' }));
+        Render.barColour({ hullId: 'dart' }) !== Render.barColour({ hullId: 'peregrine' }));
 })();
 
 console.log('');

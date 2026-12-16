@@ -277,8 +277,8 @@ check('every crewed hull has a station for every hand she needs (up to the deck\
       !wrongStations.length, wrongStations.join(', '));
 check('every ship with crew stations has crew quarters', !noQuarters.length, noQuarters.join(', '));
 check('a bunk for every hand and one for you', !wrongBunks.length, wrongBunks.join(', '));
-var kp = R.shipInterior(ship('kestrel')).plan;
-check('a Kestrel\'s bridge: two engineering stations and gunnery',
+var kp = R.shipInterior(ship('peregrine')).plan;
+check('a Peregrine\'s bridge: two engineering stations and gunnery',
       kp.stations.map(function (s) { return s.role; }).join(',') === 'engineer,engineer,gunner');
 var cr = SD.stationRoles({ engineer: 6, gunner: 3 });
 check('a crowded bridge shares its stations out, gunnery included',
@@ -372,16 +372,16 @@ check('upright, everywhere but a crawlspace; and into a crawlspace only crouched
 /* The helm keeps its bulkhead where the seat has always had it; the
  * doorway through it is an open arch, and the sliding door is aft of the
  * bridge deck. */
-var kd = R.shipInterior(ship('kestrel'));
+var kd = R.shipInterior(ship('peregrine'));
 var helm = SD.doorById(kd.plan, 'helm'), bdoor = SD.doorById(kd.plan, 'bridge');
 check('the helm\'s bulkhead has not moved', !!helm && Math.abs(helm.wall[1] - kd.geom.bulkZ) < 1e-9);
 check('its doorway is an open arch, never shut', helm.arch && !helm.slide && helm.shut === false);
 /* The reactor block (shipdeck.js BLOCK_HULLS, Astra's sketch): through
  * the bridge's starboard wall at its forward end (A), or its aft wall from
  * the side passage (B). Every other crewed hull: its aft end. */
-/* B on the Tanker: the Kestrel's hull has no room for B's avionics bay
+/* B on the Tanker: the Peregrine's hull has no room for B's avionics bay
  * without costing her hold, so she is always laid out as A. */
-var kdA = R.shipInterior(Object.assign(ship('kestrel'), { blockVariant: 'A' })).plan, kdB = R.shipInterior(Object.assign(ship('tanker'), { blockVariant: 'B' })).plan;
+var kdA = R.shipInterior(Object.assign(ship('peregrine'), { blockVariant: 'A' })).plan, kdB = R.shipInterior(Object.assign(ship('tanker'), { blockVariant: 'B' })).plan;
 var bdA = SD.doorById(kdA, 'bridge'), bdB = SD.doorById(kdB, 'bridge'), dkA = SD.roomByKind(kdA, 'bridgedeck'), dkB = SD.roomByKind(kdB, 'bridgedeck');
 check('the bridge door is at the bridge deck\'s aft end (the reactor block: its side, or its aft wall)',
       bdA.axis === 'x' && Math.abs(bdA.wall[0] - dkA.x1) < 1e-9 && bdA.zc > (dkA.z0 + dkA.z1) / 2 &&
@@ -658,6 +658,7 @@ decked.forEach(function (id) {
     if (up !== hi || down !== n - 1 - hi) badBtn.push(id + ':' + dk + ' ' + up + ' up ' + down + ' down');
     /* an up arrow's point is its highest vertex, a down arrow's its lowest */
     bm.f.forEach(function (f, k) {
+      if (bm.c[k] !== SD.LIFT_UP && bm.c[k] !== SD.LIFT_DOWN) return;   // the placards' letters
       var ys = f.map(function (i) { return bm.v[i][1]; }).sort(function (a, b) { return a - b; });
       var pointsUp = ys[1] - ys[0] < 1e-9;
       if (pointsUp !== (bm.c[k] === SD.LIFT_UP)) badBtn.push(id + ':' + dk + ' arrow ' + k + ' points the wrong way');
@@ -666,6 +667,33 @@ decked.forEach(function (id) {
   });
 });
 check('the car\'s buttons are arrows: green up, red down, for the deck it is at', badBtn.length === 0, badBtn.slice(0, 4).join('; '));
+
+/* ...and each has its placard (2026-12-12, Astra: small signage by every
+ * control): over it the deck it goes to, under it UP or DOWN, every
+ * letter on the panel's face and inside the panel, none on the next
+ * button's. */
+var badTag = [];
+decked.forEach(function (id) {
+  var d = R.shipInterior(ship(id)), p = d.plan, car = d.meshes.car, n = p.deckOrder.length;
+  if (!car || !car.btns) return;
+  var bs = Math.min(0.4, (1.9 - 0.7) / Math.max(1, n - 2));
+  p.deckOrder.forEach(function (dk, hi) {
+    var bm = car.btns[hi], words = { up: 0, down: 0, deck: 0 };
+    bm.f.forEach(function (f, k) {
+      var c = bm.c[k];
+      if (c === SD.LIFT_UP_TAG) words.up++; else if (c === SD.LIFT_DOWN_TAG) words.down++; else if (c === SD.LIFT_DECK_TAG) words.deck++;
+      else return;
+      f.forEach(function (i) {
+        var v = bm.v[i];
+        if (v[1] < 1.0 || v[1] > 1.5) badTag.push(id + ':' + dk + ' letter off the panel at y ' + v[1].toFixed(2));
+      });
+    });
+    if ((hi > 0) !== (words.up > 0)) badTag.push(id + ':' + dk + ' UP placards ' + words.up);
+    if ((hi < n - 1) !== (words.down > 0)) badTag.push(id + ':' + dk + ' DOWN placards ' + words.down);
+    if (!words.deck) badTag.push(id + ':' + dk + ' no deck names');
+  });
+});
+check('every lift button has its placard: the deck over it, UP or DOWN under it', badTag.length === 0, badTag.slice(0, 4).join('; '));
 
 console.log('--- two abreast (2026-11-22) ---');
 /* Astra: "the player doesn't have to be centered in every ship; some of

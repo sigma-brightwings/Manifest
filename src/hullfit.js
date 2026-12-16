@@ -38,8 +38,8 @@
     "rampLen": 7.47,
     "miss": "29/1026"
    },
-   "kestrel": {
-    "id": "kestrel",
+   "peregrine": {
+    "id": "peregrine",
     "len": 34,
     "at": [
      0,

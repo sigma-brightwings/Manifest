@@ -1,7 +1,7 @@
 /* patch-hullfit.js — take only the named hulls' entries from a fresh
  * fit-hulls run into src/hullfit.js (2026-11-23).
  *
- *     node tools/patch-hullfit.js <regenerated hullfit.js> kestrel cutter ...
+ *     node tools/patch-hullfit.js <regenerated hullfit.js> peregrine cutter ...
  *
  * Why not just run tools/fit-hulls.js: it refits every hull from scratch,
  * and a month of other changes since the table was made (cockpits, ramps)

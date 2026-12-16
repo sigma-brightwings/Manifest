@@ -35,7 +35,7 @@ function layout(s) { return R.greebleLayout(s, R.cockpitSpec(s)); }
 function sig(L) { return JSON.stringify(L.items.map(function (i) { return [i.pts, i.fill || i.on, i.mode]; })); }
 
 console.log('--- layouts ---');
-var hulls = ['dart', 'talon', 'kestrel', 'mule'], L = {};
+var hulls = ['dart', 'talon', 'peregrine', 'mule'], L = {};
 hulls.forEach(function (h) { L[h] = layout(ship(h)); });
 check('every hull has a panel', hulls.every(function (h) { return L[h].items.length > 300; }),
       hulls.map(function (h) { return h + ' ' + L[h].items.length; }).join(', '));

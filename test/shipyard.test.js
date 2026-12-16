@@ -126,7 +126,7 @@ section('--- built to order ---');
   var G = makeG(found.yard), port = found.yard.port;
   var list = Combat.orderList(G, port);
   var ids = list.map(function (e) { return e.id; });
-  check('a shipyard builds every large hull', ['kestrel', 'longhaul', 'tanker', 'cutter',
+  check('a shipyard builds every large hull', ['peregrine', 'longhaul', 'tanker', 'cutter',
         'meridian', 'leviathan', 'capital'].every(function (id) { return ids.indexOf(id) >= 0; }),
         ids.join(','));
   /* Since 2026-10-20 every hull has a build price (Astra: "a cost to
@@ -163,7 +163,7 @@ section('--- built to order ---');
   /* A refusal is a refusal, not a silent dud. */
   var bad = Combat.quoteOrder(G, port, 'tanker', { fit: { hardpoint0: 'nonesuch' } });
   check('an impossible sheet says why', !bad.ok && !!bad.why, bad.why);
-  var big = Combat.quoteOrder(G, port, 'kestrel', { fit: { hardpoint0: 'own:hardpoint0', hardpoint1: 'own:hardpoint0' } });
+  var big = Combat.quoteOrder(G, port, 'peregrine', { fit: { hardpoint0: 'own:hardpoint0', hardpoint1: 'own:hardpoint0' } });
   check('one fitting cannot go in two slots', !big.ok && /already/.test(big.why || ''), big.why);
 })();
 

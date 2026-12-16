@@ -7,7 +7,7 @@
  */
 const G = window.Game, Sim = window.Sim, Combat = window.Combat, Crew = window.Crew, Npc = window.Npc;
 G.title = null;
-const WANT = ['tanker', 'longhaul', 'cutter', 'kestrel'];
+const WANT = ['tanker', 'longhaul', 'cutter', 'peregrine'];
 let yard = null;
 const stars = G.galaxy.stars.slice().sort((a, b) => window.Galaxy.distance3(a, G.here) - window.Galaxy.distance3(b, G.here));
 outer:

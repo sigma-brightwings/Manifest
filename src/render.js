@@ -6129,7 +6129,7 @@
    * So the nozzles are read off the mesh: every vertex within a few
    * hundredths of the rearmost point, bucketed on a fine grid, and each
    * connected clump is an exit. Measured on the four player hulls: Talon
-   * two bells at x = ±0.063, Dart two at ±0.075, Kestrel two at ±0.057,
+   * two bells at x = ±0.063, Dart two at ±0.075, Peregrine two at ±0.057,
    * Mule one wide flat stern. A ring inside a larger ring (a bell's inner
    * lip) is the same nozzle, and slivers are trim, not engines. Cached on
    * the mesh, so this is paid once per hull model, ever. */
@@ -13708,7 +13708,7 @@
   var HULL_LOOKS = {
     talon:        [LK('jade', 'flank', 'top', 'top', 'box', 0.24, 'tri', 'post'), LK('cyan', 'narrow', 'top', 'bottom', 'bracket', 0.18, 'brace', 'none', 1), LK('ice', 'high', 'bottom', 'none', 'bare', 0, 'tri', 'twin')],
     dart:         [LK('coral', 'narrow', 'top', 'top', 'bracket', 0, 'tri', 'combiner'), LK('amber', 'flank', 'top', 'bottom', 'box', 0.16, 'brace', 'none'), LK('lime', 'high', 'bottom', 'none', 'bare', 0, 'tri', 'post', 1)],
-    kestrel:      [LK('ice', 'flank', 'top', 'top', 'box', 0.28, 'tri', 'post', 1), LK('cyan', 'low', 'top', 'top', 'bracket', 0.20, 'brace', 'twin'), LK('jade', 'narrow', 'bottom', 'top', 'bare', 0.34, 'tri', 'none')],
+    peregrine:      [LK('ice', 'flank', 'top', 'top', 'box', 0.28, 'tri', 'post', 1), LK('cyan', 'low', 'top', 'top', 'bracket', 0.20, 'brace', 'twin'), LK('jade', 'narrow', 'bottom', 'top', 'bare', 0.34, 'tri', 'none')],
     mule:         [LK('amber', 'flank', 'top', 'top', 'box', 0.34, 'tri', 'post'), LK('jade', 'low', 'top', 'none', 'box', 0.40, 'tri', 'twin', 1), LK('ice', 'high', 'bottom', 'none', 'bracket', 0.26, 'brace', 'none')],
     wren:         [LK('cyan', 'low', 'top', 'none', 'box', 0.22, 'tri', 'none', 1), LK('jade', 'flank', 'bottom', 'top', 'bare', 0.18, 'brace', 'post'), LK('violet', 'narrow', 'top', 'bottom', 'bracket', 0, 'tri', 'twin')],
     bollard:      [LK('amber', 'low', 'top', 'top', 'box', 0.36, 'tri', 'twin'), LK('lime', 'flank', 'top', 'none', 'bracket', 0.30, 'brace', 'post', 1), LK('jade', 'high', 'bottom', 'none', 'box', 0.42, 'tri', 'none')],
@@ -13929,7 +13929,7 @@
    * (main.js roleReadout); fitted gear adds its own lines to any of them. */
   var HULL_ROLE = {
     dart: 'fight', fighter: 'fight', runner: 'fight', enforcer: 'fight', enforcerheavy: 'fight',
-    cutter: 'fight', capital: 'fight', carrier: 'fight', kestrel: 'fight',
+    cutter: 'fight', capital: 'fight', carrier: 'fight', peregrine: 'fight',
     talon: 'freight', mule: 'freight', longhaul: 'freight', tanker: 'freight', trader: 'freight',
     sump: 'freight', leviathan: 'freight',
     bollard: 'work', heavytug: 'work', crawler: 'work', samaritan: 'work',
@@ -15900,7 +15900,7 @@
      * rake  fallback lean when the hull has no model to measure */
     dart:    { wrap: 1.24, room: 0.90, brow: 0.82, rake: 0.60 },
     talon:   { wrap: 1.00, room: 1.00, brow: 1.00, rake: 0.46 },
-    kestrel: { wrap: 1.09, room: 1.07, brow: 1.02, rake: 0.42 },
+    peregrine: { wrap: 1.09, room: 1.07, brow: 1.02, rake: 0.42 },
     mule:    { wrap: 0.86, room: 1.16, brow: 1.22, rake: 0.26 },
     /* The hulls added 2026-10-19, each read as the nearest of the four in
      * character: a shuttle is a small courier, a tug and a hauler are
@@ -15935,7 +15935,7 @@
   /* Which drawn model a player hull wears, so the rake can be measured off
    * the thing you can actually see out of. */
   var COCKPIT_CLASS = { talon: 'courier', dart: 'fighter',
-                        kestrel: 'trader', mule: 'freighter' };
+                        peregrine: 'trader', mule: 'freighter' };
 
   /* ---- THE GLASS, BY ROLE AND BY HULL (2026-10-31) -------------------------
    * Astra: "I want the canopy glass in the ships to give a better view to
@@ -15976,7 +15976,7 @@
   };
   var CANOPY_OF = {
     dart: 'bubble', fighter: 'bubble', runner: 'bubble', cutter: 'bubble', enforcer: 'bubble',
-    talon: 'wrap', wren: 'wrap', kestrel: 'wrap', heavyshuttle: 'wrap', samaritan: 'wrap',
+    talon: 'wrap', wren: 'wrap', peregrine: 'wrap', heavyshuttle: 'wrap', samaritan: 'wrap',
     trader: 'wrap', enforcerheavy: 'wrap', capital: 'wrap',
     mule: 'framed', bollard: 'framed', sump: 'framed', longhaul: 'framed', tanker: 'framed',
     meridian: 'framed', leviathan: 'framed', crawler: 'framed', heavytug: 'framed', carrier: 'framed'
@@ -16035,7 +16035,7 @@
    * WHICH MESH. The player's four hulls each name a mesh KIND already —
    * courier, police, merc, freighter — and HULL_ASSIGN turns a kind into a
    * library model. So a Talon is a courier-m, a Dart is a police-m, a
-   * Kestrel is an enforcer-l and a Mule is a freighter-l, and the yard can
+   * Peregrine is an enforcer-l and a Mule is a freighter-l, and the yard can
    * show four genuinely different ships without a single new table.
    *
    * That is also worth saying out loud because of what it exposes: in
@@ -16895,7 +16895,7 @@
    * behind the helm, so the bulkhead and its rear screens stand at its
    * foot. Not on a hull with a bridge deck: there the helm keeps its own
    * bulkhead, arch and screens, and the stair is aft of the bridge deck
-   * (measured: moved with it, a Kestrel's rear screens stood a metre
+   * (measured: moved with it, a Peregrine's rear screens stood a metre
    * behind that bulkhead, blank). Her raise at her size (raiseOf). */
   function stairBehindHelm(ship) {
     var SD = global.ShipDeck;
@@ -17883,7 +17883,7 @@
                metal: '#1b2029', density: 0.62, guards: true },
     talon:   { pal: ['#7dffb0', '#8fd8ff', '#ffd27a', '#ff6b5a'], accent: '#7fe6c8',
                metal: '#18202b', density: 0.80 },
-    kestrel: { pal: ['#8fd8ff', '#e8eef7', '#ffb347', '#7dffb0'], accent: '#9fc4ff',
+    peregrine: { pal: ['#8fd8ff', '#e8eef7', '#ffb347', '#7dffb0'], accent: '#9fc4ff',
                metal: '#19212d', density: 0.86 },
     mule:    { pal: ['#7dffb0', '#ffb347', '#ffd27a', '#8fd8ff'], accent: '#b8e07a',
                metal: '#1c2229', density: 0.96 },
@@ -19031,7 +19031,7 @@
       }
     }
     /* HER RAMP STOPS SHORT OF HER LEGS (2026-11-03). Lengthened to 22°
-     * (shipdeck.js RAMP_SLOPE), the Kestrel's and the Bollard's ramps ran
+     * (shipdeck.js RAMP_SLOPE), the Peregrine's and the Bollard's ramps ran
      * through a main gear leg standing aft of the old foot. So where one of
      * her legs (as drawn, telescoped to the lifted ground) stands in the
      * ramp's path - across its width and a body either side, below the
@@ -19051,7 +19051,7 @@
     plan = clearLegs(plan, popts);
     /* THE REACTOR BLOCK'S AIRLOCK (shipdeck.js BLOCK_HULLS, 2026-11-23).
      * Astra drew it forward, by the cross passage; where one of her legs
-     * stands in its ramp's way there, the ramp is cut short (the Kestrel's
+     * stands in its ramp's way there, the ramp is cut short (the Peregrine's
      * to a stair). So she is planned again with it aft of the bunks, where
      * the old deck had it, and whichever gives her the better ramp (a ramp
      * before a stair, then the longer) is hers. */
@@ -19184,7 +19184,7 @@
     return {
       /* A point that lands exactly on a seam between two of her panels
        * falls through both (measured: whole rows of a Mule's quarters and
-       * a Kestrel's hold "outside" at one z), and some hulls are built of
+       * a Peregrine's hold "outside" at one z), and some hulls are built of
        * sections with a slot of daylight between them across the whole
        * belly (a Cutter's, a hand's width, at one frame). Asked again a few
        * centimetres off, and a quarter-metre fore and aft: a seam or a slot
@@ -19342,6 +19342,22 @@
       /* The well's walls alone, for when the airlock over them is the
        * room itself, drawn in place (rampParts). */
       var well = { v: bay.v, f: bay.f.slice(), c: bay.c.slice() };
+      /* THE RAMP'S POST, ON THE GROUND (2026-12-12). outsidePlan has
+       * carried a "Ramp controls" item and its counter beside the foot
+       * since the ramp was walkable, and nothing was ever drawn there: a
+       * prompt over bare ground, and an invisible thing you walked into.
+       * Astra wants small signage by every control, so first the control:
+       * a post where the counter is, lettered RAMP (LIFT for a lift). In
+       * the bay's mesh, so it is drawn with her and cached with her cut. */
+      var hfit = hullFit(ship);
+      if (SD.controlPost && hfit && hfit.ground !== undefined) {
+        var rLen = rp.mode === 'lift' ? rp.len : rp.len * Math.cos(rp.angle);
+        var pz = rp.hinge - rLen - 0.6, pm0 = { v: [], f: [], c: [] };
+        SD.controlPost(pm0, pal, rp.x1 + 0.7, hfit.ground - at[1], pz, rp.mode === 'lift' ? 'LIFT' : 'RAMP');
+        var nb0 = bay.v.length;
+        pm0.v.forEach(function (P) { bay.v.push(U(P[0], P[1], P[2])); });
+        pm0.f.forEach(function (fc, fi) { bay.f.push(fc.map(function (ix) { return ix + nb0; })); bay.c.push(pm0.c[fi]); });
+      }
       if (lockR) {
         var r = lockR;
         q4([r.x0, top, r.z0], [r.x1, top, r.z0], [r.x1, top, r.z1], [r.x0, top, r.z1], pal.ceil || '#1f242b');
@@ -19886,7 +19902,7 @@
       for (var i = 0; i < legs.length; i++) {
         var b = legs[i];
         if (b.z1 < foot - 0.8) continue;
-        /* Over the face, not under it: the Kestrel's open gear door hangs
+        /* Over the face, not under it: the Peregrine's open gear door hangs
          * just under her ramp's edge (its top 2.20 m, the face over it
          * 2.21), which is the ramp passing over it, not into it. */
         if (b.y1 > face(b.z0) && b.y0 < face(b.z1) + 2.0) return true;

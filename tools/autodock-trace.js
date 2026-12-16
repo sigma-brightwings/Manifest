@@ -331,7 +331,7 @@ console.log('orbital ports: ' + orbital.length + ', surface: ' + surface.length)
   var p = orbital[0];
   if (p) trace(p, km, { x: 1, y: 0.3, z: 0.2 }, 'orbital, ' + km + ' km');
 });
-['mule', 'kestrel'].forEach(function (hid) {
+['mule', 'peregrine'].forEach(function (hid) {
   newFlying('kawartha'); frames(2);
   G.ship.credits = 9e6;
   Combat.buyHull(G, hid);

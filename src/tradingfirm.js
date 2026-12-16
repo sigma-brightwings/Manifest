@@ -83,7 +83,7 @@
    * lies over 0.15–1.1 days, an interplanetary one 0.8–4 (measured over ten
    * home systems: median 1.9 h for the short ones, ~20 h at the 75th
    * percentile). The first draft turned every hull round in six hours, and
-   * a sound house running one Kestrel hop-to-hop between two ports of one
+   * a sound house running one Peregrine hop-to-hop between two ports of one
    * world made 1.8 million a quarter off a 50,000 budget — the passive-
    * income trap the fleet's balance rule exists to stop (fleet.js, "THE
    * BRAKE IS TIME"). A firm's hull keeps the lanes' hours, not better ones. */
@@ -702,7 +702,7 @@
     /* EMPTY means nothing left at all — not cash spent on a load another
      * of its hulls is carrying (the first draft read c.cash, and a house
      * whose Talon had just spent the budget on computers closed its own
-     * account at the Kestrel's next look). */
+     * account at the Peregrine's next look). */
     if (!c.closing && equity(G, c) <= 0 && !c.hand) {
       c.closing = { at: td, why: 'empty' };
       c.nextReview = null;

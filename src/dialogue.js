@@ -694,7 +694,7 @@
   }
   /* Your ships the desk could be asked about: every one of yours, those in
    * this system first. A ship it cannot take is still listed, greyed, with
-   * why — a list that silently leaves your Kestrel out reads as a bug. */
+   * why — a list that silently leaves your Peregrine out reads as a bug. */
   function shipsFor(ctx) {
     var F = global.Fleet, here = ctx.G.here && ctx.G.here.id;
     var l = F ? F.list(ctx.G).slice() : [];

@@ -451,7 +451,7 @@ standing at — it is **not** a launch clearance, and it does not follow you to
 the next system.
 
 **Ships.** Four hulls at the yard: the Talon you fly, a Dart that outruns
-everything and carries nothing, a Kestrel that compromises well, and a Mule
+everything and carries nothing, a Peregrine that compromises well, and a Mule
 that is slow, vast, and worth robbing. Trade-in at 70% of list; every hull can
 lift off every surface port that exists — the liftoff rule is enforced in the
 catalogue and pinned by a test.

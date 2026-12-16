@@ -15,7 +15,7 @@ require('../src/render.js');
 var R = global.Render, H = Combat.HULLS;
 var args = process.argv.slice(2), json = args.indexOf('--json') >= 0;
 var only = args.filter(function (a) { return a[0] !== '-'; })[0];
-var BIG = { kestrel: 1, cutter: 1, longhaul: 1, tanker: 1, meridian: 1, leviathan: 1, crawler: 1, capital: 1, carrier: 1 };
+var BIG = { peregrine: 1, cutter: 1, longhaul: 1, tanker: 1, meridian: 1, leviathan: 1, crawler: 1, capital: 1, carrier: 1 };
 var res = {};
 Object.keys(H).forEach(function (id) {
   if (only ? id !== only : !BIG[id]) return;

@@ -49,7 +49,7 @@
    * PRICED LIKE MID-TIER SHIPS (Astra, 2026-10-20: "modules are like the
    * price of mid tier ships each, so building out a large size station is
    * an expensive, but often worthwhile goal"). The M hulls run 61-88k and
-   * the Kestrel to the Longhaul 120-165k, so S crates sit at 60-75k, M at
+   * the Peregrine to the Longhaul 120-165k, so S crates sit at 60-75k, M at
    * 80-110k, L at 120-165k and the one XL, the slipway, a step above. */
   var CRATES = [
     { id: 'slipway',   size: 'XL', name: 'Slipway',          price: 200000, days: 7, serves: ['shipyard'],

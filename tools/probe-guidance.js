@@ -17,7 +17,7 @@ const rich = ports.filter(p => !C.fleetPort(p) && C.effectiveDev(G, p) >= 0.65 &
  * is an unannounced arrival, which the port logs as a fugitive. */
 if (C.effectiveDev(G, port) < 0.65 && rich && rich !== port) { G.ship.docked = rich.id; port = rich; out.push('moved to ' + rich.name + ', dev ' + C.effectiveDev(G, rich).toFixed(2)); }
 G.ship.credits = 50000;
-['starling', 'kestrel', 'osprey', 'hawk'].forEach(k => out.push(k + ' on the shelf: ' + C.missileSoldAt(G, port, C.MISSILES[k])));
+['starling', 'goshawk', 'osprey', 'hawk'].forEach(k => out.push(k + ' on the shelf: ' + C.missileSoldAt(G, port, C.MISSILES[k])));
 G.panel = 4; G.yardTab = 'buy';
 /* Consumables are drawn first on BUY, so the seekers are at the top. */
 for (const sc of [0]) {

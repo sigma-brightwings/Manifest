@@ -64,7 +64,7 @@ Consumable,heat sink,sink,Heat sink charge,rack,,320,,,,"Ablative mass, one use.
 Consumable,ammunition,slugs,Driver slugs (1 t),cargo,,480,,1,40 rounds,Twenty-five kilos each. You will feel every one leave.
 Hull,S,talon,Talon Courier,,S,32000,9,42,64 t hold · 100 hull · 2700 kN,"the ship you started with, and honestly not bad"
 Hull,M,dart,Dart Interceptor,,M,61000,7,30,22 t hold · 80 hull · 3300 kN,outruns everything; carries nothing
-Hull,L,kestrel,Kestrel Multirole,,L,150000,14,60,96 t hold · 130 hull · 4050 kN,"the compromise, made well"
+Hull,L,peregrine,Peregrine Multirole,,L,150000,14,60,96 t hold · 130 hull · 4050 kN,"the compromise, made well"
 Hull,M,mule,Mule Freighter,,M,135000,18,80,160 t hold · 160 hull · 5550 kN,"slow, vast, and worth robbing"
 Hull,S,wren,Wren Shuttle,,S,18000,4,24,30 t hold · 60 hull · 960 kN,the cheapest way off a planet
 Hull,S,bollard,Bollard Tug,,S,44000,10,50,20 t hold · 140 hull · 1300 kN,all engine and fenders

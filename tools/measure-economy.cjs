@@ -303,7 +303,7 @@ function goodRun(h, hullId) {
 }
 
 var LADDER = ['talon', 'trader', 'mule', 'longhaul', 'leviathan'];
-var SIDE = ['dart', 'bollard', 'sump', 'fighter', 'kestrel', 'tanker', 'crawler', 'meridian', 'cutter'];
+var SIDE = ['dart', 'bollard', 'sump', 'fighter', 'peregrine', 'tanker', 'crawler', 'meridian', 'cutter'];
 function ships(n) {
   var med = {}, local = {}, next = {}, hs = [];
   for (var s = 0; s < n; s++) hs.push(homeOf('seed' + s));

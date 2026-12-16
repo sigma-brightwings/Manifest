@@ -41,7 +41,7 @@ function gameAt(t, ship, fleet) {
   return { t: t, ship: ship, fleet: fleet || [] };
 }
 function parked(hullId, t, crew, name) {
-  var rec = Fleet.record(shipOf(hullId, 0, crew), 'p1', name || 'Kestrel');
+  var rec = Fleet.record(shipOf(hullId, 0, crew), 'p1', name || 'Peregrine');
   rec.berthTo = rec.wagesTo = t;
   rec.portName = 'Ivy Deep';
   return rec;
@@ -84,14 +84,14 @@ console.log('--- the fee is a tank of fuel, capped ---');
 
 console.log('--- weekly, not daily, and remainders are carried ---');
 (function () {
-  var rec = parked('kestrel', 0);
+  var rec = parked('peregrine', 0);
   check('six days owes nothing', Fleet.berthDue(rec, 6 * DAY).cr === 0);
   check('seven days owes one week', Fleet.berthDue(rec, 7 * DAY).weeks === 1);
   check('twenty days owes two', Fleet.berthDue(rec, 20 * DAY).weeks === 2);
 
   /* A charge that rounded up would bill a captain twice for docking twice
    * on a Tuesday. The carried remainder is what stops it. */
-  var r2 = parked('kestrel', 0);
+  var r2 = parked('peregrine', 0);
   var a = Fleet.berthDue(r2, 10 * DAY);
   r2.berthTo = a.berthTo;
   var b = Fleet.berthDue(r2, 10 * DAY + 3600);
@@ -175,7 +175,7 @@ console.log('--- the bill, settled at the desk ---');
 (function () {
   var s = shipOf('talon', 100000, [person('gunner', 3)]);
   s.wagesTo = 0;
-  var rec = parked('kestrel', 0, [person('pilot', 4)]);
+  var rec = parked('peregrine', 0, [person('pilot', 4)]);
   var G = gameAt(14 * DAY, s, [rec]);
   var before = s.credits;
   var lines = Fleet.settle(G, G.t);
@@ -204,7 +204,7 @@ console.log('--- the bill, settled at the desk ---');
 
   /* THE BERTH YOU ARE STANDING ON IS NOT CHARGED. A port charges for
    * storage, not for visiting. */
-  var solo = shipOf('kestrel', 50000, []);
+  var solo = shipOf('peregrine', 50000, []);
   solo.wagesTo = 0;
   var G2 = gameAt(60 * DAY, solo, []);
   Fleet.settle(G2, G2.t);
@@ -260,7 +260,7 @@ console.log('--- and a bill nobody can pay ---');
   check('and six days short is still inside the week', q.crew.length === 1);
 
   /* The same rule for a crew on a ship you left behind. */
-  var r = parked('kestrel', 0, [person('pilot', 4)]);
+  var r = parked('peregrine', 0, [person('pilot', 4)]);
   var sr = shipOf('talon', 0, []);
   sr.wagesTo = 0;
   var Gr = gameAt(6 * DAY, sr, [r]);
@@ -274,14 +274,14 @@ console.log('--- and a bill nobody can pay ---');
    * visible on the record so the fleet page can show it. */
   var s2 = shipOf('talon', 0, []);
   s2.wagesTo = 0;
-  var rec = parked('kestrel', 0, []);
+  var rec = parked('peregrine', 0, []);
   var G2 = gameAt(21 * DAY, s2, [rec]);
   Fleet.settle(G2, G2.t);
   check('an unpaid week becomes arrears', rec.arrears === Fleet.berthFee(rec) * 3,
         rec.arrears);
   check('and she is still yours', Fleet.list(G2).length === 1);
 
-  /* Until the arrears pass what she is worth. On a Kestrel that is well
+  /* Until the arrears pass what she is worth. On a Peregrine that is well
    * over a year of never once paying, which is the warning the rule owes
    * the player before it takes a ship. */
   var weeks = Math.ceil(Fleet.resale(rec) / Fleet.berthFee(rec)) + 1;
@@ -293,7 +293,7 @@ console.log('--- and a bill nobody can pay ---');
 
   /* A TEST THAT PASSES WITH THE FIX REVERTED IS NOT A TEST: if arrears
    * never accumulated, the hull would survive this forever. */
-  var rec2 = parked('kestrel', 0, []);
+  var rec2 = parked('peregrine', 0, []);
   var s3 = shipOf('talon', 0, []);
   s3.wagesTo = 0;
   var G4 = gameAt(WEEK, s3, [rec2]);
@@ -305,7 +305,7 @@ console.log('--- the crew stay with the hull ---');
 (function () {
   /* The bug this replaced: Fleet.record wrote `crew: []`, so keeping a
    * ship quietly dismissed everybody aboard her. */
-  var s = shipOf('kestrel', 0, [person('pilot', 4), person('gunner', 2)]);
+  var s = shipOf('peregrine', 0, [person('pilot', 4), person('gunner', 2)]);
   var rec = Fleet.record(s, 'p1', 'Old Girl');
   check('a parked ship keeps her people', rec.crew.length === 2);
   check('and they are the same people', rec.crew[0].id === s.crew[0].id);
@@ -478,7 +478,7 @@ console.log('--- standing orders: a timetable entry, not an agent ---');
 
   /* You, docked at A with freight and people aboard; her, on the same
    * clamp with a pilot, a hab unit and room. */
-  var me = shipOf('kestrel', 1000, []);
+  var me = shipOf('peregrine', 1000, []);
   me.docked = A.id; me.cargo = { grain: 12 }; me.cargoCap = 60; me.seats = 6; me.passengers = 3;
   var her = ordered([person('pilot', 3)]);
   her.fit = { internal0: 'habunit' };
@@ -617,7 +617,7 @@ console.log('--- standing orders: a timetable entry, not an agent ---');
   var dirtyRec = ordered([person('pilot', 3)]);
   dirtyRec.fit = { internal0: 'habunit' };
   dirtyRec.cargo = { narcotics: 2 };
-  var meP = shipOf('kestrel', 1000, []); meP.docked = A.id; meP.seats = 6; meP.passengers = 2;
+  var meP = shipOf('peregrine', 1000, []); meP.docked = A.id; meP.seats = 6; meP.passengers = 2;
   var Gp = { t: 0, ship: meP, fleet: [dirtyRec], here: here, sys: sys, standing: {}, wanted: {},
              missions: [passage('pd', B, 2, 500)] };
   Gp.missions[0].faction = (sys.factions && sys.factions[0] && sys.factions[0].id) || 'f';

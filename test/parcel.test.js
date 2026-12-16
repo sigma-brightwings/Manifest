@@ -60,7 +60,7 @@ function makeG(found) {
   var planet = sys.bodies.filter(function (b) { return b.kind === 'planet'; })[0];
   var ship = Sim.circularOrbit(planet, sys, 0, planet.radius * 0.6, 0.1, 0);
   ship.credits = 100000; ship.cargo = {};
-  Combat.initShip(ship); ship.hullId = 'kestrel';
+  Combat.initShip(ship); ship.hullId = 'peregrine';
   Sim.refreshShip(ship);
   return { ship: ship, sys: sys, t: found.t, galaxy: galaxy, here: found.star,
            standing: {}, wanted: {}, missions: [], doneMissions: {} };
