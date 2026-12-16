@@ -8303,8 +8303,8 @@
            * had just been handed the stick could do anything. So the rail
            * hands over to a HOLD instead of to gravity: the hull is lifted
            * straight up until it stands clear of the ground, then held
-           * there, nose to the sky, until the pilot thrusts (or
-           * PAD_HOLD_MAX passes). See stepPadHold. */
+           * there, nose to the sky, until the pilot climbs. See
+           * stepPadHold. */
           if (gb) {
             var offH = toPortFrame(gb, V.sub(ship.pos, gb.entrance.pos));
             ship.padHold = { port: port.id, at: t, e: offH.e, n: offH.n, h0: offH.u };
@@ -8381,20 +8381,27 @@
    *                   hull's own length above the ground and then some, so
    *                   no part of her is under the surface.
    *   PAD_HOLD_RISE   how fast it is lifted — a cargo platform's pace.
-   *   PAD_HOLD_MAX    after this long with nobody at the stick, the hold
-   *                   lets go anyway (the hull is clear by then); a port
-   *                   does not hover a ship over its door forever.
    *
    * Released by the pilot's own thrust once clear, which is the whole
    * reason it is a hold and not a timer: a pilot who was handed a ship
    * falling at 11 m/s² had two seconds, and a pilot handed one held still
-   * has as long as they need. */
+   * has as long as they need.
+   *
+   * AND NEVER BY THE CLOCK (2026-12-16). It let go after PAD_HOLD_MAX,
+   * 120 s with nobody at the stick, on the grounds that a port does not
+   * hover a ship over its door forever. Measured at Harrow Deep: let go
+   * straight over the pad she came up through, she fell back down the
+   * shaft, on through the ground it is cut in, and the hull was lost. A
+   * pilot who has walked away from the keys for two minutes is exactly
+   * the one who cannot catch that. PAD_HOLD_MAX is kept as the export the
+   * tests read, as the time past which a hold is still proven holding. */
   var PAD_HOLD_CLEAR = 0.045;      // km above the ground
   var PAD_HOLD_RISE = 0.012;       // km/s
   var PAD_HOLD_MAX = 120;          // s
 
   /* Where the hold has the hull at t, and whether it is still holding.
-   * `pilot` is true while the pilot is commanding thrust. Returns
+   * `pilot` is true while the pilot is commanding thrust that climbs
+   * (main.js padPilot decides what that is). Returns
    * { holding, released, clear, height } and moves the ship when holding. */
   function stepPadHold(ship, sys, t, pilot) {
     var ph = ship && ship.padHold;
@@ -8408,9 +8415,9 @@
     var el = Math.max(0, t - ph.at);
     var h = Math.max(ph.h0, Math.min(clearH, ph.h0 + PAD_HOLD_RISE * el));
     var clear = h >= clearH - 1e-6;
-    if ((clear && pilot) || el > PAD_HOLD_MAX) {
+    if (clear && pilot) {
       ship.padHold = null;
-      return { holding: false, released: pilot ? 'pilot' : 'timeout', clear: clear, height: h };
+      return { holding: false, released: 'pilot', clear: clear, height: h };
     }
     ship.pos = V.add(gb.entrance.pos, fromPortFrame(gb, { e: ph.e, n: ph.n, u: h }));
     ship.vel = V.addScaled(gb.entrance.vel, gb.up, clear ? 0 : PAD_HOLD_RISE);

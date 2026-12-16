@@ -438,17 +438,19 @@ console.log('--- the airlock, then the lift ---');
     /* The pilot's thrust lets go. */
     var r8 = Sim.stepPadHold(sh, sys, tt + 61, true);
     if (!r8.holding && !sh.padHold && r8.released === 'pilot') letGo++;
-    /* And nobody at all: it does not hover forever. */
+    /* And nobody at all: still held. It used to let go after PAD_HOLD_MAX
+     * (2026-12-16: over the pad, she fell back down the shaft and was
+     * lost). */
     sh.padHold = { port: port.id, at: tt, e: 0, n: 0, h0: 0 };
     var r9 = Sim.stepPadHold(sh, sys, tt + Sim.PAD_HOLD_MAX + 1, false);
-    if (!r9.holding && !sh.padHold && r9.released === 'timeout') timedOut++;
+    if (r9.holding && sh.padHold) timedOut++;
   });
   check('the transfer ends in the pad\'s hold, not in free fall', n7 > 0 && held === n7, held + '/' + n7);
   check('the hold lifts the whole hull clear of the ground and keeps it there', cleared === n7,
         cleared + '/' + n7 + ', lowest keel ' + (lowest * 1000).toFixed(0) + ' m up');
   check('nose to the sky while held', stayed === n7, stayed + '/' + n7);
   check('thrust takes the stick back', letGo === n7, letGo + '/' + n7);
-  check('and an empty cockpit is let go after PAD_HOLD_MAX', timedOut === n7, timedOut + '/' + n7);
+  check('and an empty cockpit is still held after PAD_HOLD_MAX, not dropped', timedOut === n7, timedOut + '/' + n7);
 
   /* Docking ends a hold the way it ends an arrival. */
   var f0 = found[0];

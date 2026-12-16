@@ -2871,37 +2871,8 @@
             say('Tube reeled in. You are adrift.', 4);
             break;
           }
-          if (G.ship.docked) {
-            /* A surface port is a hangar behind closed doors now, so
-             * leaving one is something you are given rather than something
-             * you take. Orbital docks are open clamps and stay free to
-             * leave — nothing is holding you in. */
-            var leaving = G.sys.byId[G.ship.docked];
-            if (leaving && leaving.surface && !Combat.launchCleared(G, leaving)) {
-              say(leaving.name + ': "The doors are shut. Request launch on F4."', 5);
-              HOOKS.sound('warn');
-              break;
-            }
-            /* A ground port lets you out the way you came in: the exit-pad
-             * transfer, which spends the launch clearance itself when the
-             * car reaches the surface (the doors stay open until then). */
-            if (leaving && leaving.surface) { exitTransfer(leaving); break; }
-            if (leaving) Combat.spendLaunch(G);
-          }
-          if (G.ship.docked) {
-            // Fully let go: clear the nav target too, or the capture check
-            // in update() sees the ship still sitting inside the envelope
-            // one frame later (a few m/s of separation isn't far) and
-            // re-docks it before the player's thumb is off the key. Press
-            // T again to re-target if you actually want back in.
-            var left = Sim.undockShip(G.ship, G.sys, G.t, 0.003);
-            G.dockTarget = null;
-            G.dockStatus = null;
-            HOOKS.sound('undock');
-            say('Undocked from ' + left.name + '  (T to re-target)', 4);
-          } else {
-            say('Not docked', 2);
-          }
+          if (G.ship.docked) leaveDock();
+          else say('Not docked', 2);
           break;
       }
     });
@@ -3952,7 +3923,7 @@
   function portHasYou() {
     if (!G.ship) return '';
     if (Sim.arrivalActive(G.ship)) return 'The port has you on its rail';
-    if (G.ship.padHold) return 'The pad is holding you — thrust to take the stick';
+    if (G.ship.padHold) return 'The pad is holding you — ' + climbKey() + ' to climb out and take the stick';
     return '';
   }
 
@@ -6429,10 +6400,14 @@
     /* The trade analyser, over the market, for this port (2026-11-03).
      * Esc there comes back here. */
     if (key === 'y') { openAnalyser('fitting'); return; }
+    /* U here is the flight U (leaveDock), not a second way out. It was its
+     * own Sim.undockShip until 2026-12-16, and at a ground port that is the
+     * old instant launch: no doors, no clearance, no transfer, the hull
+     * stood at the foot of the shaft 585 m down at Harrow Deep and wrecked
+     * on the surface five seconds later. Refused, the market stays open so
+     * the doors' answer is read where it was asked. */
     if (key === 'u') {
-      var left = Sim.undockShip(G.ship, G.sys, G.t, 0.003);
-      G.dockTarget = null; G.dockStatus = null; G.market = null;
-      say('Undocked from ' + left.name, 4);
+      if (leaveDock()) G.market = null;
       return;
     }
     var row = rows[m.sel];
@@ -6951,6 +6926,37 @@
     if (Combat.breachedHere(G, port) || Combat.isCleared(G, port)) return false;
     return !!(Gen.controlFor && Gen.controlFor(port, G.sys) &&
               Sim.controlInRange(G.ship, port, G.sys, G.t));
+  }
+
+  /* U, docked: the one way out of a berth, from whichever screen U was
+   * pressed on (the flight keys and the market both come here). A surface
+   * port is a hangar behind closed doors, so leaving one is something you
+   * are given rather than something you take, and it lets you out the way
+   * you came in: the exit-pad transfer, which spends the launch clearance
+   * itself when the car reaches the surface (the doors stay open until
+   * then). Orbital docks are open clamps and stay free to leave — nothing
+   * is holding you in. True when she is on her way out. */
+  function leaveDock() {
+    var leaving = G.ship.docked ? G.sys.byId[G.ship.docked] : null;
+    if (!leaving) { say('Not docked', 2); return false; }
+    if (leaving.surface && !Combat.launchCleared(G, leaving)) {
+      say(leaving.name + ': "The doors are shut. Request launch on F4."', 5);
+      HOOKS.sound('warn');
+      return false;
+    }
+    if (leaving.surface) return exitTransfer(leaving);
+    Combat.spendLaunch(G);
+    // Fully let go: clear the nav target too, or the capture check
+    // in update() sees the ship still sitting inside the envelope
+    // one frame later (a few m/s of separation isn't far) and
+    // re-docks it before the player's thumb is off the key. Press
+    // T again to re-target if you actually want back in.
+    var left = Sim.undockShip(G.ship, G.sys, G.t, 0.003);
+    G.dockTarget = null;
+    G.dockStatus = null;
+    HOOKS.sound('undock');
+    say('Undocked from ' + left.name + '  (T to re-target)', 4);
+    return true;
   }
 
   /* THE TRANSFER TO THE EXIT PAD (Astra, 24-09: "When requesting launch
@@ -7704,10 +7710,66 @@
     return want;
   }
 
-  /* Is the pilot asking for thrust this frame? The pad hold lets go on it. */
+  /* Which way each thrust key pushes, in the frame she is flown in: the
+   * same axes shipFrameThrust and orbitalFrameThrust spend, one unit each. */
+  var THRUST_KEYS = ['w', 's', 'd', 'a', 'r', 'f'];
+  function thrustAxes() {
+    var s = G.ship;
+    if (G.flightMode === 'orbital') {
+      var fr = orbitalFrame();
+      return { w: fr.prograde, s: V.scale(fr.prograde, -1), d: fr.radial, a: V.scale(fr.radial, -1),
+               r: fr.normal, f: V.scale(fr.normal, -1) };
+    }
+    return { w: s.fwd, s: V.scale(s.fwd, -1), d: s.right, a: V.scale(s.right, -1),
+             r: s.up, f: V.scale(s.up, -1) };
+  }
+  /* The key that climbs from here: whichever pushes most nearly straight
+   * up. W with her nose to the sky, R standing level, D (radial out) in
+   * the orbital frame. Named in the words, never assumed. */
+  function climbKey() {
+    var ax = thrustAxes(), up = Sim.localVertical(G.ship.pos, G.sys, G.t).up;
+    var best = 'w', bestDot = -Infinity;
+    THRUST_KEYS.forEach(function (key) {
+      var d = V.dot(ax[key], up);
+      if (d > bestDot) { bestDot = d; best = key; }
+    });
+    return best.toUpperCase();
+  }
+
+  /* Is the pilot asking for thrust that CLIMBS? The pad hold lets go on
+   * that, and only that (2026-12-16).
+   *
+   * It let go on any of eight keys, and the hold has her nose to the sky,
+   * so most of them were a drop. R — the key every message on the ground
+   * calls "straight up" — is sideways from there: at Harrow Deep she fell
+   * the 145 m the hold had her at and hit Mirven II at 125 m/s. Q and E
+   * turn her and push nothing, and let go just the same. Astra had it as
+   * "you aren't able to take off vertically". So the keys held are added
+   * up the way applyControls adds them, and the hold lets go when what
+   * they ask for beats the world's pull straight up; anything else is
+   * answered in words, naming the key that would climb (doctrine 5). */
   function padPilot() {
     var k = G.keys || {};
-    return !!(k['w'] || k['s'] || k['a'] || k['d'] || k['r'] || k['f'] || k['q'] || k['e']);
+    var any = !!(k['q'] || k['e']);
+    THRUST_KEYS.forEach(function (key) { if (k[key]) any = true; });
+    if (!any) { G.holdWarned = false; return false; }
+    var ax = thrustAxes(), up = Sim.localVertical(G.ship.pos, G.sys, G.t).up;
+    var want = V.zero();
+    THRUST_KEYS.forEach(function (key) { if (k[key]) want = V.add(want, ax[key]); });
+    var mag = G.ship.maxAccel * (k['shift'] ? 0.08 : 1);
+    var lift = V.dot(want, up) * mag;
+    var g = V.len(Sim.acceleration(G.ship.pos, G.sys, G.t));
+    if (lift > g * 1.02) { G.holdWarned = false; return true; }
+    if (!G.holdWarned) {
+      G.holdWarned = true;
+      var wl = V.len(want), why;
+      if (lift > 0 && k['shift']) why = 'not at fine thrust: drop Shift';
+      else if (!(wl > 1e-9)) why = 'the hold keeps her nose until you climb';
+      else if (V.dot(want, up) / wl < -0.5) why = 'that would push her down';
+      else why = 'that would push her sideways and let her fall';
+      say('Held over the pad  —  ' + climbKey() + ' climbs out; ' + why, 5);
+    }
+    return false;
   }
 
   function applyControls(dtReal) {
@@ -8312,7 +8374,8 @@
     } else if (!G.paused && G.ship.padHold &&
                Sim.stepPadHold(G.ship, G.sys, G.t + dtReal, padPilot()).holding) {
       /* HELD OFF THE EXIT PAD (Sim.stepPadHold, 2026-11-02): lifted clear
-       * of the ground and held there, nose up, until the pilot thrusts.
+       * of the ground and held there, nose up, until the pilot climbs
+       * (padPilot: thrust that beats the world straight up, 2026-12-16).
        * Real time, like the ride that put it here. */
       G.lastDtSim = dtReal;
       G.t += G.lastDtSim;
@@ -8320,7 +8383,7 @@
       G.arrivalPose = null;
       if (!G.padHoldSaid) {
         G.padHoldSaid = true;
-        say('Held clear of the pad — W to climb out. The hold lets go when you thrust.', 6);
+        say('Held clear of the pad — ' + climbKey() + ' to climb out. The hold lets go when you climb.', 6);
       }
     } else if (!G.paused && tubed()) {
       /* JOINED TO HER BY A TUBE (boarding.js, 2026-10-29). Held off her at

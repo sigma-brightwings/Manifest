@@ -38,6 +38,51 @@ before they update.
 
 ---
 
+## Unreleased
+
+### Fixed (2026-12-16, leaving a ground port)
+
+Astra, in `user_bugs_found.txt`: "we still have a bug where you aren't able
+to take off vertically, nor does the auto-docking thing place you back on
+the launch pad after being taken inside." The open-ground lift-off fixed on
+2026-10-26 had not come back: R still lifts her off the dirt on Mirven II
+and Mirven IV. The bugs were in the way out of a port. All of them were
+measured at Harrow Deep and Groundside Bunker (kawartha).
+
+- **U on the market screen skipped the doors and the transfer.** It made
+  its own call to undock, which at a ground port is the old instant launch.
+  It asked for no launch clearance and ran no transfer. It stood her at the
+  foot of the shaft, 585 m down, and five seconds later she hit Mirven II at
+  26 m/s. Now U on the market is the same U as in flight (`leaveDock`):
+  "The doors are shut" without clearance, with the market left open so you
+  can read it, and the transfer to the exit pad with it.
+- **The hold over the exit pad let go on the wrong keys.** It let go on
+  any of eight keys, and the hold has her nose pointing at the sky. R is the
+  key every message on the ground calls "straight up", but from there it
+  pushes sideways. She fell the 145 m the hold had her at and hit the ground
+  at 125 m/s. Q and E only turn her and push nothing, and they let her drop
+  too. Now the hold lets go only when the keys you are holding would beat
+  gravity straight up (`padPilot`). Any other key gets a message that names
+  the key that climbs: "Held over the pad — W climbs out; that would push
+  her sideways and let her fall". The orbital frame is handled too: there
+  the key that climbs is D (radial out), and the message says so.
+- **An empty cockpit was dropped after two minutes.** The hold let go after
+  120 s with nobody at the stick. Released straight over the pad she came up
+  through, she fell back down the shaft and on through the ground, and the
+  hull was lost. Now the hold keeps her until you climb.
+- **Tests:** new `test/portleave.test.js` (ground group) flies all of this
+  in the whole game: the market's U both ways, each key that does not climb
+  held for 3 s, two minutes of empty cockpit, then W up and away.
+  `transfer.test.js` now checks that an empty cockpit is still held after
+  `PAD_HOLD_MAX`, where it used to check that she was let go.
+
+### Saves
+
+Unaffected. Nothing new is written: the hold is still not saved, as before
+(a save made in it reloads in the berth).
+
+---
+
 ## 1.7.3 "Great Stellated Dodecahedron" (2026-12-16)
 
 Same name, a third point release, and a large one. The founding story goes
