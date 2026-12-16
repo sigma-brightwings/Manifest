@@ -185,11 +185,17 @@
     var own = b.list.filter(function (h) { return h.powerId === powerId; });
     if (!own.length) return null;
     var h = own[rng.int(0, own.length - 1)], given = rng.pick(GIVEN), now = at(galaxy, h.id, t || 0);
+    /* Their own other parent's house, not the present head's spouse's: a
+     * name must not change when somebody else marries. */
+    var mates = matches(b, h, galaxy), other = mates.length ? rng.fork('other').pick(mates).surname : now.spouse.surname;
     return { houseId: h.id, surname: h.surname, given: given, relation: rng.pick(RELATION), head: now.head.name,
-             name: WAYS[h.way].name({ given: given, surname: h.surname, other: now.spouse.surname, parent: rng.pick(GIVEN), seat: h.seat, byname: rng.pick(BYNAMES) }) };
+             name: WAYS[h.way].name({ given: given, surname: h.surname, other: other, parent: rng.pick(GIVEN), seat: h.seat, byname: rng.pick(BYNAMES) }) };
   }
-  /* How they would put it themselves. */
-  function words(k) { return 'Yes, that ' + k.surname + '. ' + k.head + ' heads the house; I am a ' + k.relation + '.'; }
+  /* How they would put it themselves, naming whoever heads it now. */
+  function words(k, galaxy, t) {
+    var now = galaxy ? at(galaxy, k.houseId, t) : null;
+    return 'Yes, that ' + k.surname + '. ' + (now ? now.head.name : k.head) + ' heads the house; I am a ' + k.relation + '.';
+  }
 
   var Houses = { list: list, at: at, ties: ties, kin: kin, words: words, WAYS: WAYS, SURNAMES: SURNAMES };
   global.Houses = Houses;

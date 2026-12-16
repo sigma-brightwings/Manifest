@@ -57,6 +57,27 @@ G.ship.credits = 50000;
 check('then the second', Crew.signOffer(G, two[1].id, G.t).ok && G.ship.crew.length === 2 && !G.crewOffer);
 check('and the two of them can found an outpost', Out.presentCrew ? Out.presentCrew(G).length >= Out.POD_CREW : Crew.present(G.ship).length >= Out.POD_CREW);
 
+console.log('--- nobody twice ---');
+/* From the review of 2026-12-16: an offer made again in the same two days is
+ * the same two people, and one of them may already be yours, or dead. */
+G.crewOffer = Crew.offerWith('sump', here, 'again', G.t); G.ship.hullId = 'sump'; G.ship.crew = [];
+var eng = G.crewOffer.people[0];
+check('signed', Crew.signOffer(G, eng.id, G.t).ok);
+G.ship.crew = [];                                   // parked with the other ship, or lost with her
+G.crewOffer = Crew.offerWith('sump', here, 'again', G.t);
+check('one who is already yours, or died yours, is not for hire again', Crew.offerAt(G, here, G.t).every(function (p) { return p.id !== eng.id; }) && !Crew.signOffer(G, eng.id, G.t).ok);
+Crew.payOff(G, eng.id);
+check('one you paid off is', Crew.offerAt(G, here, G.t).some(function (p) { return p.id === eng.id; }));
+var twin = { id: here.id, name: 'elsewhere', market: here.market, parentBody: { radius: (here.parentBody ? here.parentBody.radius : 1000) + 50 } };
+check('a port with the same number in another system does not have them', Crew.offerAt(G, twin, G.t).length === 0);
+G.ship.crew = []; G.crewOffer = Crew.offerWith('sump', here, 'both', G.t, { trial: true });
+var both = Crew.offerAt(G, null, G.t), f2 = both.map(Crew.signingFee);
+G.ship.credits = f2[0] + f2[1] - 1; G.menu = null; G.crewOffer.asked = false; G.wasDocked = true; H.frame(); H.frame();
+var page = G.menu && G.menu.page;
+H.key('Enter');
+check('"sign them both" signs both or neither', page === 'crewoffer' && G.ship.crew.length === 0 && G.ship.credits === f2[0] + f2[1] - 1, page + ' ' + G.ship.crew.length + ' ' + ((G.menu && G.menu.note) || ''));
+G.menu = null; G.ship.credits = 50000;
+
 console.log('--- the trial aboard the demo ---');
 G.crewOffer = Crew.offerWith('sump', here, 'demo', G.t, { trial: true });
 G.ship.crew = []; G.ship.hullId = 'sump'; var dock = G.ship.docked;

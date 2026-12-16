@@ -90,8 +90,8 @@ whatever is said about you. Otherwise a bad name could stop a miner working.
 - Rounded to whole credits. The average over a galaxy must stay within 3% of
   today's, so nobody's running costs jump.
 - The signing fee moves with the ask.
-- They will take 10% less than they ask, if asked; the existing haggle sits
-  on top and the two together never go under 80%.
+- Some will take less if asked: the haggle the game already has, a fifth off
+  the fee and 15% off the wage, once. (A second discount was dropped as built.)
 - **What you agree is fixed** and kept with the person in the save. Crew
   signed before this keep exactly the pay they have.
 

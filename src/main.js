@@ -16338,6 +16338,9 @@
   function crewOfferItems() {
     var Cw = global.Crew, left = Cw.offerAt(G, null, G.t), all = 0;
     function sign(list) {
+      /* Both or neither: the row says both. */
+      var due = list.reduce(function (a, p) { return a + Cw.signingFee(p); }, 0);
+      if (G.ship.credits < due) { if (G.menu) G.menu.note = 'That is ' + due + ' cr to sign; you are ' + Math.ceil(due - G.ship.credits) + ' short.'; return; }
       for (var i = 0; i < list.length; i++) {
         var r = Cw.signOffer(G, list[i].id, G.t);
         if (!r.ok) { if (G.menu) { G.menu.note = r.why; G.menu.sel = 0; } return; }

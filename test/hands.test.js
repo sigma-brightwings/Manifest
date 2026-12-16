@@ -136,6 +136,20 @@ G.ship.crew = [];
 var rec = Out.castAdrift(G, [hand], V.zero(), V.zero(), 0, null)[0];
 check('cast adrift, still on the books at the same pay', G.ship.crew.length === 1 && Crew.dailyWage(G.ship.crew[0]) === was && G.ship.crew[0].title === hand.title);
 check('and the one out there is still them', rec.title === hand.title && rec.wage === hand.wage);
+/* And off the hull, not only out of a pod: the books may have forgotten her
+ * by the time she is found (she was cast off, then the ship was lost). */
+var eng = null; ports.some(function (p) { eng = Crew.forHire(p, 0).filter(function (c) { return c.role === 'engineer' && Math.abs(c.wage / Crew.usualWage(c) - 1) > 0.08; })[0]; return !!eng; });
+var G4 = { ship: { crew: [eng], pos: V.zero(), vel: V.zero(), name: 'x', hullHp: 50, hullMax: 100 }, here: { id: 's1' }, t: 0 };
+var out4 = Out.send(G4, 0, null, true), off = Out.strand(G4, 1, null);
+check('an engineer lost off the hull is still all there', !!out4 && !!off && off.title === eng.title && off.wage === eng.wage && off.born === eng.born, JSON.stringify(off && { t: off.title, w: off.wage }));
+global.Game = { crewRep: Out.REP_MIN };
+var worst = 0; ports.slice(0, 600).forEach(function (p) { Crew.forHire(p, 0).forEach(function (c) { worst = Math.max(worst, c.wage / Crew.usualWage(c)); }); });
+delete global.Game;
+check('a bad name does not buy a steady hand at an expert’s wage', worst < 1.4, worst.toFixed(2) + ' times the usual at most');
+var G5 = global.Game = { ship: { crew: [] }, t: 0 }, p5 = Crew.sign(G5, Crew.forHire(ports[3], 0)[0]);
+Crew.released(G5, G5.ship.crew); G5.ship.crew = [];
+check('somebody who walks off unpaid looks for work like anybody else', Crew.forHire(ports[3], 0).some(function (c) { return c.id === p5.id; }));
+delete global.Game;
 console.log('--- read them before you sign them ---');
 var one = { id: 'q', name: 'Teo Rask', role: 'engineer', rating: 3, title: 'rock engineer', years: 14, age: 41, home: 'Veolm II', why: 'the seam ran out', wage: 79 };
 check('a card says who they are', Crew.card(one) === 'rock engineer, 41  ·  good, 14 years', Crew.card(one));

@@ -229,11 +229,11 @@
       if (!who && (crewList[i].rating || 0) > (rec.rating || 0)) rec = crewList[i];
     }
     if (!rec) return { ok: false, why: 'no engineer aboard' };
-    G.outside = {
-      id: rec.id, name: rec.name, role: rec.role, rating: rec.rating || 1,
+    G.outside = Object.assign(person(rec), {
+      rating: rec.rating || 1,
       t0: t, o2: O2_SECONDS, tether: tether !== false,
       mended: 0, warnedO2: false
-    };
+    });
     markOut(G.ship, rec, 'hull');
     if (hooks && hooks.say) {
       hooks.say(rec.name + ' is outside' + (G.outside.tether ? ', on the line' : ', off the line') +
@@ -330,8 +330,7 @@
     var o = current(G), s = G.ship, V = global.V;
     if (!o || !s) return null;
     G.outside = null;
-    var rec = {
-      id: o.id, name: o.name, role: o.role, rating: o.rating,
+    var rec = Object.assign(person(o), {
       pos: V && s.pos ? V.clone(s.pos) : { x: 0, y: 0, z: 0 },
       vel: V && s.vel ? V.clone(s.vel) : { x: 0, y: 0, z: 0 },
       o2: o.o2, t0: t,
@@ -342,7 +341,7 @@
       reg: s.reg || (G.reg && G.reg.code) || null,
       sysKey: (G.here && G.here.id) || 'sys',
       mended: o.mended, dead: false, mourned: false
-    };
+    });
     (G.adrift = G.adrift || []).push(rec);
     /* Still on your books - flagged, so the crew screen shows the air
      * running down instead of pretending they are aboard. */

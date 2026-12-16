@@ -65,6 +65,13 @@ for (var c = 0; c < 400; c++) { var p = global.Captains.profile(G, null, { spec:
   if (p && p.house) { names++; if (p.name.indexOf(byId[p.house.houseId].surname) >= 0) titled++; } }
 check('some commanders are of a house, and wear the name', names > 20 && names < 200 && titled === names, names + ' of 400');
 
+var moved = 0, stale = 0;
+['kawartha', 'beaverton', 'driftwood', 'manifest', 'alpha'].forEach(function (seed) { var gg = Galaxy.build(seed);
+  gg.factions.forEach(function (f) { for (var k = 0; k < 60; k++) { var a = H.kin(gg, f.id, 'm' + k, 0, 1), b = H.kin(gg, f.id, 'm' + k, 30 * YEAR, 1);
+    if (a.name !== b.name) moved++; if (H.words(a, gg, 30 * YEAR).indexOf(H.at(gg, a.houseId, 30 * YEAR).head.name) < 0) stale++; } }); });
+check('nobody’s own name changes as the years pass', moved === 0, moved + ' changed');
+check('and they name whoever heads the house now', stale === 0, stale + ' out of date');
+
 console.log('--- the encyclopedia ---');
 var fam = global.Lore.groups(null, g).filter(function (x) { return x.id === 'families'; })[0];
 check('a page for every house', !!fam && fam.items.length === all.length);

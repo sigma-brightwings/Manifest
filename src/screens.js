@@ -4957,6 +4957,7 @@
                * it forecloses, and for the same reason. */
               var owed = rec.arrears || 0;
               var net = Math.max(0, worth - owed);
+              if (Crew && Crew.released) Crew.released(G, rec.crew);
               Fleet.remove(G, rec.id);
               s.credits += net;
               say('Sold the ' + rec.name + ' where she stood — ' + worth + ' cr' +

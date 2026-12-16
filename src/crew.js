@@ -242,11 +242,14 @@
   function farHome(port, u) {
     var g = global.Game && global.Game.galaxy, here = global.Game && global.Game.here;
     if (!g || !g.stars || !here || typeof here.x !== 'number') return 'another system';
+    if (FAR.star === here.id && FAR.galaxy === g) return FAR.near.length ? FAR.near[Math.floor(u * FAR.near.length)] : 'another system';
     var near = g.stars.filter(function (s) { return s.id !== here.id; }).map(function (s) {
       return { n: s.name, d: Math.hypot(s.x - here.x, s.y - here.y, (s.z || 0) - (here.z || 0)) };
-    }).sort(function (a, b) { return a.d - b.d; }).slice(0, 12);
-    return near.length ? near[Math.floor(u * near.length)].n : 'another system';
+    }).sort(function (a, b) { return a.d - b.d; }).slice(0, 12).map(function (s) { return s.n; });
+    FAR = { star: here.id, galaxy: g, near: near };       // the last star asked about: the hall is drawn every frame
+    return near.length ? near[Math.floor(u * near.length)] : 'another system';
   }
+  var FAR = {};
 
   /* A COPY OF A PERSON IS THE WHOLE PERSON. outside.js and the rest used to
    * rebuild a hand from id, name, role and rating, which was all there was;
@@ -315,7 +318,12 @@
     var out = [];
     function person(a) {
       var p = personAt(port, key, a.line, a.g, t, dev, skill, a.wait);
-      if (hall && p.rating > hall.maxRating) p.rating = hall.maxRating;
+      /* The good hands stay in their seats; who is left asks what a hand of
+       * THAT skill asks. (The fee is what a bad name makes dearer.) */
+      if (hall && p.rating > hall.maxRating) {
+        p.wage = Math.max(1, Math.round(p.wage * usualPay(hall.maxRating) / usualPay(p.rating)));
+        p.rating = hall.maxRating;
+      }
       return p;
     }
     for (var j = 0; j < all.length && out.length < want; j++) out.push(person(all[j]));
@@ -335,6 +343,11 @@
     (G.ship.crew = aboard(G.ship).slice()).push(p);
     (G.handsTaken = G.handsTaken || {})[p.id] = 1;
     return p;
+  }
+  /* A crew that leaves together - unpaid, or with a ship sold from under
+   * them - goes back to looking for work like anybody else. */
+  function released(G, list) {
+    if (G && G.handsTaken) (list || []).forEach(function (p) { if (p && p.out !== 'outpost') delete G.handsTaken[p.id]; });
   }
   function payOff(G, id) {
     G.ship.crew = aboard(G.ship).filter(function (q) { return q.id !== id; });
@@ -644,16 +657,19 @@
       p.wage = askOf(p, port, mixFor(port), rng);
       return p;
     });
-    return { people: people, hullId: hullId, portId: port.id, portName: port.name || 'port',
+    return { people: people, hullId: hullId, hall: hallKey(port), portId: port.id, portName: port.name || 'port',
              until: t + OFFER_LIFE, trial: !!(opts && opts.trial) };
   }
   /* Who of them you could sign now, at `port` (null: not at one). */
   function offerAt(G, port, t) {
     var o = G && G.crewOffer;
     if (!o || !G.ship || G.ship.hullId !== o.hullId) return [];
-    if (!o.trial && (!port || port.id !== o.portId || t > o.until)) return [];
-    var mine = aboard(G.ship);
-    return o.people.filter(function (p) { return !mine.some(function (q) { return q.id === p.id; }); });
+    /* By the hall, not the port's number: a b25 is in most systems. */
+    if (!o.trial && (!port || hallKey(port) !== o.hall || t > o.until)) return [];
+    /* Nor anybody already yours, on this ship or a parked one, nor anybody
+     * who died yours: the same sale twice in two days is the same two. */
+    var mine = aboard(G.ship), taken = G.handsTaken || {};
+    return o.people.filter(function (p) { return !taken[p.id] && !mine.some(function (q) { return q.id === p.id; }); });
   }
   function signOffer(G, id, t) {
     var port = G.ship && G.ship.docked && G.sys && G.sys.byId ? G.sys.byId[G.ship.docked] : null;
@@ -678,7 +694,7 @@
     HALL_WINDOW: HALL_WINDOW,
     forHire: forHire, make: make, personName: personName,
     signingFee: signingFee, dailyWage: dailyWage, usualWage: usualWage,
-    MIX: MIX, mixFor: mixFor, carry: carry, sign: sign, payOff: payOff, lately: lately, census: census, chairs: chairs,
+    MIX: MIX, mixFor: mixFor, carry: carry, sign: sign, payOff: payOff, released: released, lately: lately, census: census, chairs: chairs,
     WAGE_DAY: WAGE_DAY, payrollDue: payrollDue,
     needsCrew: needsCrew, crewNeeded: crewNeeded, aboard: aboard, present: present, best: best,
     turretCrewing: turretCrewing, canBeOrdered: canBeOrdered,
