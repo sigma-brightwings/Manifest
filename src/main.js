@@ -14896,13 +14896,27 @@
       if (!steep) w.yaw = it.up ? 0 : Math.PI;
       say((dyc > 0 ? '▲  ' : '▼  ') + deckLabel(ship, it.to), 3);
     } else {
-      var t = ship.tram, toB = it.to === 'b';
+      /* WHAT THE TRAM'S RULES SAY (2026-12-16, shipdeck.js tramPlan): out
+       * under 40 % hull, half speed on battery at GQ, and fetched to your
+       * platform first if she is standing at the other one. The hull is
+       * the one the lamps read (render.js cueParts), so the tram does what
+       * its lamps say. */
+      var t = ship.tram, toB = it.to === 'b', hb = walkHull();
+      var hullF = hb && hb.hullMax > 0 && isFinite(hb.hullHp) ? hb.hullHp / hb.hullMax : undefined;
+      var tp = SD.tramPlan ? SD.tramPlan(p, it.to, hullF) : null;
+      if (tp && !tp.ok) { say(tp.why, 4); w.near = null; return; }
       var za = t.a, zb = t.b, dist = Math.abs(zb - za);
-      w.ride = { kind: 'tram', toB: toB, t: 0, z0: toB ? za : zb, z1: toB ? zb : za, dur: dist / SD.TRAM_SPEED + 2,
-                 off: toB ? t.offB : t.offA };
-      w.x = t.x || 0; w.z = w.ride.z0;
+      w.ride = tp ? { kind: 'tram', toB: toB, t: 0, z0: tp.ride.z0, z1: tp.ride.z1, dur: tp.ride.dur,
+                      off: toB ? t.offB : t.offA, fetch: tp.fetch }
+                  : { kind: 'tram', toB: toB, t: 0, z0: toB ? za : zb, z1: toB ? zb : za, dur: dist / SD.TRAM_SPEED + 2,
+                      off: toB ? t.offB : t.offA };
       w.yaw = toB ? Math.PI : 0;
-      say(toB ? 'The tram runs aft to engineering' : 'The tram runs forward to the lift', 3);
+      /* Fetched, you wait on the platform while she comes; otherwise you
+       * are aboard at once, as before. */
+      if (!w.ride.fetch) { w.x = t.x || 0; w.z = w.ride.z0; }
+      var bat = tp && tp.battery ? '  —  on battery, half speed' : '';
+      say(w.ride.fetch ? 'The tram is at the other platform  —  she is coming to you' + bat
+                       : (toB ? 'The tram runs aft to engineering' : 'The tram runs forward to the lift') + bat, 3);
     }
     w.near = null;
   }
@@ -14939,6 +14953,19 @@
         say(deckLabel(r.to.ship || r.from.ship, r.to.deck), 2);
       }
     } else {
+      if (r.fetch) {
+        /* She runs empty to your platform; you stand where you are. Then
+         * the ride proper starts, on its own clock. */
+        var vf = ease(r.t / Math.max(0.01, r.fetch.dur - 0.5));
+        setLive(w.plan.ship, { tramZ: r.fetch.z0 + (r.fetch.z1 - r.fetch.z0) * vf });
+        if (r.t < r.fetch.dur) return;
+        r.fetch = null; r.t = 0;
+        var tt = w.plan.ship.tram;
+        w.x = (tt && tt.x) || 0; w.z = r.z0;
+        setLive(w.plan.ship, { tramZ: r.z0 });
+        say(r.toB ? 'The tram runs aft to engineering' : 'The tram runs forward to the lift', 3);
+        return;
+      }
       var v = ease(r.t / (r.dur - 0.5));
       w.z = r.z0 + (r.z1 - r.z0) * v;
       setLive(w.plan.ship, { tramZ: w.z });

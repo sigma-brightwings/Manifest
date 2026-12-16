@@ -233,5 +233,35 @@ if (navalTram) {
 check('lamps: steady at rest, alternating at the gate or with the tram running, red with it out at low hull',
       !!navalTram && !lampBad.length, (navalTram || 'no naval tram') + (lampBad.length ? ': ' + lampBad.join('; ') : ''));
 
+/* THE TRAM'S RULES, ENFORCED (2026-12-16). shipdeck.js tramState carried
+ * "NOT ENFORCED: main.js startRide does not ask this yet": the lamps went
+ * red at low hull and the tram ran anyway, at full speed on battery, and a
+ * ride began at your platform even with the tram at the other one. main.js
+ * now rides what SD.tramPlan says. */
+console.log('--- the tram: out, on battery, and fetched to you ---');
+if (navalTram) {
+  var tp0 = all[navalTram].plan, T = tp0.tram, len = Math.abs(T.b - T.a);
+  tp0.live = { tramZ: T.a };
+  var plan1 = SD.tramPlan(tp0, 'b', 1);
+  check('at sea, from her platform: no fetch, a full-speed ride to the far end', plan1.ok && !plan1.fetch && plan1.ride.z0 === T.a && plan1.ride.z1 === T.b &&
+        Math.abs(plan1.ride.dur - (len / SD.TRAM_SPEED + 2)) < 1e-9, plan1.ride && plan1.ride.dur.toFixed(2) + ' s');
+  var plan2 = SD.tramPlan(tp0, 'a', 1);
+  check('from the other platform she is fetched first, then rides', plan2.ok && plan2.fetch && plan2.fetch.z0 === T.a && plan2.fetch.z1 === T.b &&
+        plan2.ride.z0 === T.b && plan2.ride.z1 === T.a);
+  var plan3 = SD.tramPlan(tp0, 'b', 0.6);
+  check('under 75 % hull (GQ by herself) she runs on battery, at half speed', plan3.ok && plan3.battery &&
+        Math.abs(plan3.ride.dur - (len / (SD.TRAM_SPEED * T.battery.speed) + 2)) < 1e-9, plan3.ride && plan3.ride.dur.toFixed(2) + ' s');
+  var plan4 = SD.tramPlan(tp0, 'b', 0.3);
+  check('under 40 % she is out, and says why', !plan4.ok && /hull is under 40/.test(plan4.why || ''), plan4.why);
+  tp0.live = undefined;
+} else check('a naval tram to test', false);
+var plainTram = Object.keys(all).filter(function (id) { return all[id].plan.tram && !all[id].plan.tram.battery; })[0];
+if (plainTram) {
+  var pt = all[plainTram].plan;
+  pt.live = { tramZ: pt.tram.a };
+  check('a tram with no battery never goes out, whatever the hull', SD.tramPlan(pt, 'b', 0.1).ok, plainTram);
+  pt.live = undefined;
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

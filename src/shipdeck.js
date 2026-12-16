@@ -2971,9 +2971,9 @@
    * whatever was ordered, so in practice a hull under 40 %. Only a tram
    * with a battery (the naval decks') goes out. `at` is the end she stands
    * at, null between them, when she is `moving`.
-   * NOT ENFORCED: main.js startRide does not ask this yet. Here so the
-   * lamps and the gate show what the rule would do, and so the refusal,
-   * when it comes, has its reason in words already. */
+   * ENFORCED since 2026-12-16: main.js startRide rides what tramPlan
+   * (below) says, and tramPlan asks this - so the lamps, the gate and the
+   * tram itself all read the one rule. */
   function tramState(p, hull, cond) {
     var whole = (p && p.ship) || p, t = whole && whole.tram;
     if (!t) return null;
@@ -2985,6 +2985,30 @@
       if (!ok) why = 'The tram is out  —  her hull is under ' + Math.round(t.battery.outBelow * 100) + ' % and the battery feed is gone';
     }
     return { ok: ok, why: why, at: at, moving: at === null, z: tz };
+  }
+
+  /* WHAT A PRESS OF THE TRAM'S CONTROL DOES (2026-12-16). `to` is the end
+   * you are riding to ('a' or 'b': the control at the other one). Returns
+   * { ok: false, why } when she is out (tramState), or { ok: true, fetch,
+   * ride, battery }: `fetch` is her empty run to your platform when she is
+   * not standing at it - before, the ride began at your end wherever she
+   * was, and you boarded a tram that was at the other platform - and
+   * `ride` is the trip with you aboard. Both in deck z, with durations: on
+   * battery (at GQ, which under GQ_BELOW she is by herself) she runs at
+   * TRAM_BATTERY.speed, half, as Astra's rule has it; she never did. The
+   * two seconds over are the doors and the easing, as before. */
+  function tramPlan(p, to, hull, cond) {
+    var whole = (p && p.ship) || p, t = whole && whole.tram;
+    if (!t) return { ok: false, why: 'no tram here' };
+    var st = tramState(p, hull, cond);
+    if (!st.ok) return { ok: false, why: st.why };
+    var N = global.NavalDeck, toB = to === 'b';
+    var battery = !!(t.battery && N && N.condAt && N.condAt(cond, hull) === 'zebra');
+    var speed = TRAM_SPEED * (battery ? t.battery.speed : 1);
+    var mine = toB ? t.a : t.b, there = toB ? t.b : t.a;
+    var fetch = Math.abs(st.z - mine) > 0.05 ? { z0: st.z, z1: mine, dur: Math.abs(st.z - mine) / speed + 1 } : null;
+    return { ok: true, battery: battery, fetch: fetch,
+             ride: { z0: mine, z1: there, dur: Math.abs(there - mine) / speed + 2 } };
   }
 
   /* How far a leaf has travelled, in metres, for a door's `open`. Eased,
@@ -5682,7 +5706,7 @@
     meshes: meshes, frame: frame,
     stationScreen: stationScreen, STATION_SCREEN_PX: STATION_SCREEN_PX,
     lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
-    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, TRAM_SPEED: TRAM_SPEED, DECK_NAME: DECK_NAME,
+    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME,
     CAR_H: CAR_H, HANGAR: HANGAR,
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,
     doorById: doorById, roomByKind: roomByKind,
