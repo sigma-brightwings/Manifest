@@ -1,6 +1,6 @@
 # Who is looking for work, and what they think they are worth — design
 
-Date: 2026-12-16. Status: **draft, awaiting Astra's approval. Nothing built.**
+Date: 2026-12-16. Status: **approved by Astra 2026-12-16 ("yes, plan and build the hiring design")**
 
 ## Intent
 
