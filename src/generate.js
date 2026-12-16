@@ -2920,7 +2920,21 @@
          * stands level: Sim.berthFacing takes the level part of the normal,
          * which there points 10-60 degrees up or down and pitched her nose
          * into the slope with it. */
-        level: !!(R2 && R2.berthPad && !port.surface && R2.berthPad(R2.portModelFor(port), i))
+        level: !!(R2 && R2.berthPad && !port.surface && R2.berthPad(R2.portModelFor(port), i)),
+        /* A BAY THAT OPENS UP OR DOWN (2026-12-16): Sim.berthFacing lays
+         * her level in it, belly on the floor, instead of nose out along
+         * the normal - which stood her on her tail on the ring's launch bay
+         * floor and on her nose in the Syndicate yard's floor throats.
+         * Measured over every orbital model's bays: the normals' up part is
+         * under 0.05 (390 bays), 0.17 (6), 0.37 (5, all on level pads),
+         * 0.87 (15, all on level pads), or 0.98-1.0 (16: the ring's heavy
+         * bays and the yard's throats, one of those on a level pad). 0.7,
+         * forty-five degrees, sits in the empty middle. A bay on a level
+         * pad is level already and keeps its own reading (`level` above),
+         * which leaves the 15. Orbital only: a ground port's bays are its
+         * own business (the ground departure was settled separately). */
+        vertical: !port.surface && !!(bx.normal && Math.abs(bx.normal[2]) > 0.7) &&
+                  !(R2 && R2.berthPad && R2.berthPad(R2.portModelFor(port), i))
       };
     }
 

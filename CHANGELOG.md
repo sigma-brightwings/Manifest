@@ -38,6 +38,47 @@ before they update.
 
 ---
 
+## Unreleased
+
+### Fixed (2026-12-16, station lifts and launch bays)
+
+- **The inclined station lifts come down to the floor.** Their shafts
+  used to stick out of the foot room's wall and stop in mid-air, the car's
+  lowest stop 40 to 120 m over the floor. Now the car rides on down its
+  line into a recess cut in the floor, its deck flush with the floor
+  (within 0.13 m), so a ship drives straight forward onto it and straight
+  off it, level. The pit under it has a steel bed, rails, side walls and
+  a hazard-striped rim. Spine, skimmer and cradle stations, in every
+  livery. (`Render liftRecesses`, `Sim seatRide`)
+- **Off the lift at the floor, she has room and goes straight out.** The
+  level step off the car is proved clear for the whole hull, not just its
+  middle line (spine-m's had her stand half inside the far wall), and the
+  model's old turning point up by the old stop is dropped, so she no longer
+  climbs 85 m and doubles back over the pit to leave (cradle-m, spine-s,
+  skimmer-s).
+- **In a bay that opens upward or downward, the ship stands on her landing
+  gear.** "Nose out" stood her on her tail on the ring stations' launch
+  bay floor (and rode her down the launch lift that way), and on her nose
+  in the Syndicate yards' floor throats. Now she comes in level, belly to
+  the deck, and parks on the stand like everywhere else. Through a ring's
+  launch bay she already faces the way she will park, so nothing turns her
+  on the way. Every other bay faces exactly as before.
+  (`Sim berthFacing`, `Gen.berthOffset` `vertical`)
+
+### Not built
+
+- **The cylinder stations' arm lifts and the Syndicate skimmer's hoist
+  still end in mid-air.** Their line runs out of the room (or there is no
+  floor under it) before the car would reach a floor, so they are left as
+  they were, and `lib.recesses` says why for each one. They want a landing
+  built out from the wall, or the art changed.
+
+### Saves
+
+- **Saves survive.** Nothing saved changed; the save version is untouched.
+  A career saved docked in a ring's launch bay or a Syndicate yard throat
+  loads with her standing level (loading docks her again).
+
 ## 1.7.3 "Great Stellated Dodecahedron" (2026-12-16)
 
 Same name, a third point release, and a large one. The founding story goes

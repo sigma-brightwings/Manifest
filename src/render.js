@@ -1412,6 +1412,9 @@
      * 2026-11-04): appended to the shell before anything reads it, so it is
      * drawn, collided with and routed round like the rest of the model. */
     if (src.kind === 'orbital' && !src.entrances && !/-site-[sml]$/.test(role)) levelPads(role, out);
+    /* And the foot of every inclined lift sunk into its floor (liftRecesses,
+     * 2026-12-16), the same way: before anything reads the shell. */
+    if (src.kind === 'orbital' && !src.entrances && !/-site-[sml]$/.test(role)) liftRecesses(role, out);
     PORT_CACHE[role] = out;
     return out;
   }
@@ -1870,6 +1873,404 @@
       }
     }
     return isFinite(best) ? best : mv.max[2];
+  }
+
+  /* ---- THE FOOT OF AN INCLINED LIFT IS A RECESS IN THE FLOOR (2026-12-16) -
+   *
+   * Astra: "fix that glitch inside stations where the elevator shaft
+   * protrudes from the wall where instead the elevator car should ride down
+   * into a recess onto which the ship can simply forward thrust onto the
+   * elevator." It is the half of her 2026-11-09 drawing that seatRide's
+   * notes have been waiting on ever since ("no recess yet"): the pad sits
+   * flush in a recess at the foot, and the ship drives straight on.
+   *
+   * MEASURED, every inclined car in the library (a section cut through each
+   * shaft's vertical plane): the art's bore comes out through the wall of
+   * the room at its foot and simply stops in that room's air, and the car's
+   * lowest stop is its open end - 40 to 120 m over the floor at a 1.32 km
+   * station (spine-m's down hoist 83 m, the skimmer's 43, the cylinder's
+   * side arms 68, the cradle 118). The ship had to climb off the floor to
+   * meet a pad hanging at the end of a tube.
+   *
+   * So the car is carried on down its own incline until its level deck
+   * meets that room's floor, into a pit cut in the floor exactly the shape
+   * its wedge sweeps below the floor line: the pit's bottom is the incline
+   * carried on (the same plane the wedge has always ridden), with a wall at
+   * the deep end and either side, and the track bed runs from where the
+   * art's floor stops down into it. At the foot the deck is the floor; a
+   * hull on the floor drives straight forward onto it.
+   *
+   * ONLY WHERE IT FITS, and each refusal says why (lib.recesses): the floor
+   * has to be found under the run, flat under the whole of the pad where it
+   * stops, nothing may stand in the car's way down, and nothing may be
+   * under the floor where the pit goes - a recess dug into the room below
+   * is worse than the glitch. Where the floor is the station's own skin
+   * the pit's walls and bed close it as a housing under the hull instead
+   * (see UNDER THE STATION below). Nothing here draws a random number: the
+   * same model gives the same recess.
+   *
+   * Model units (port radii) throughout, like levelPad: one model is worn
+   * at several station radii, so these are fractions of the station. */
+  var RECESS_STEP = 0.004;          // the floor search's stride down the incline
+  var RECESS_REACH = 0.2;           // how far past the art's foot it will carry a car
+  var RECESS_FLAT = 0.95;           // |normal z| that counts as a floor
+  var RECESS_SLAB = 0.012;          // how deep under its top a floor slab may run
+  var RECESS_TOL = 0.0015;          // two heights this close are one floor
+  var RECESS_GAP = 0.0012;          // the car's clearance to the pit's walls
+  var RECESS_PROUD = 0.0001;        // the deck stands this far proud of the floor
+  function liftRecesses(role, lib) {
+    var list = lib.movers;
+    if (!list || !list.length || !lib.shell) return;
+    var add = { v: [], f: [], c: [] }, cuts = [], report = [], solid = null;
+    for (var i = 0; i < list.length; i++) {
+      var mv = list[i];
+      if (!mv || !mv.level || !mv.axis) continue;
+      if (!solid) solid = solidGrid(lib.solidShell || lib.shell, lib.interior);
+      var got = liftRecess(mv, lib.shell, add, solid);
+      report.push(got.info);
+      if (!got.ok) continue;
+      cuts.push(got.cut);
+      /* A new array: `range` is the index's own until now, and the index
+       * must keep saying where the ART's travel ends. */
+      var r = mv.range.slice();
+      r[got.down > 0 ? 1 : 0] = got.s;
+      mv.range = r;
+      mv.foot = { s: got.s, floor: got.floor, art: got.sArt };
+    }
+    lib.recesses = report;
+    if (!cuts.length) return;
+    function rebuild(m) {
+      var cutM = recessCut(m, cuts);
+      var base = cutM.v.length;
+      var o = { v: cutM.v.concat(add.v),
+                f: cutM.f.concat(add.f.map(function (f) { return f.map(function (q) { return q + base; }); })),
+                c: (cutM.c || []).concat(add.c) };
+      if (cutM.oi) o.oi = cutM.oi.concat(add.f.map(function () { return -1; }));
+      for (var key in m) if (!(key in o)) o[key] = m[key];
+      return o;
+    }
+    var same = lib.solidShell === lib.shell;
+    lib.shell = rebuild(lib.shell);
+    lib.solidShell = same ? lib.shell : (lib.solidShell ? rebuild(lib.solidShell) : lib.shell);
+  }
+
+  /* One car's recess: { ok, s, floor, sArt, down, cut, info }, its meshes
+   * pushed onto `add` when it is built. */
+  function liftRecess(mv, shell, add, solid) {
+    var L = mv.level, ax = mv.axis, az = ax[2];
+    var hz = Math.hypot(ax[0], ax[1]);
+    var info = { node: mv.node, built: false, why: null };
+    var fail = function (why) { info.why = why; return { ok: false, info: info }; };
+    if (!(hz > 1e-6) || !(Math.abs(az) > 1e-6)) return fail('not an incline');
+    var sg = az > 0 ? 1 : -1, down = -sg;                  // the way along s that goes down
+    var ux = L.uphill[0], uy = L.uphill[1], px = -uy, py = ux;
+    var ox = mv.mid[0], oy = mv.mid[1], tan = L.tan;
+    var sArt = down > 0 ? mv.range[1] : mv.range[0];
+    function alongAt(s) { return sg * hz * s; }           // the car's centre, uphill of mid
+    function deckAt(s) { return L.top + az * s; }
+    function incline(a) { return L.floorMid + tan * a; }  // the floor the wedge rides
+    function P(a, c, z) { return [ox + ux * a + px * c, oy + uy * a + py * c, z]; }
+    function toAC(v) { var dx = v[0] - ox, dy = v[1] - oy; return [dx * ux + dy * uy, dx * px + dy * py]; }
+    /* The faces anywhere near the run, once. */
+    var aArt = alongAt(sArt), aFar = alongAt(sArt + down * RECESS_REACH);
+    var aLo = Math.min(aArt, aFar) - L.hlDn - L.hw - 0.02, aHi = Math.max(aArt, aFar) + L.hlUp + L.hw + 0.02;
+    var cHi = L.hw + 0.02;
+    var zTop = deckAt(sArt) + 0.05, zBot = deckAt(sArt + down * RECESS_REACH) - (L.hlDn + L.hlUp) * tan - RECESS_SLAB - 0.05;
+    var near = [], flat = [];
+    for (var i = 0; i < shell.f.length; i++) {
+      var f = shell.f[i];
+      for (var j = 1; j + 1 < f.length; j++) {
+        var A = shell.v[f[0]], B = shell.v[f[j]], C = shell.v[f[j + 1]];
+        if (!A || !B || !C) continue;
+        if (Math.max(A[2], B[2], C[2]) < zBot || Math.min(A[2], B[2], C[2]) > zTop) continue;
+        var qa = toAC(A), qb = toAC(B), qc = toAC(C);
+        if (Math.max(qa[0], qb[0], qc[0]) < aLo || Math.min(qa[0], qb[0], qc[0]) > aHi) continue;
+        if (Math.max(qa[1], qb[1], qc[1]) < -cHi || Math.min(qa[1], qb[1], qc[1]) > cHi) continue;
+        var e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+        var n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        var nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (!(nl > 0)) continue;
+        var tri = { a: A, b: B, c: C, flat: Math.abs(n[2] / nl) > RECESS_FLAT, ac: [qa, qb, qc] };
+        near.push(tri);
+        if (tri.flat) flat.push(tri);
+      }
+    }
+    function castDown(T, o) {
+      var best = Infinity;
+      for (var k = 0; k < T.length; k++) {
+        var h = boomHit(o, [0, 0, -1], T[k].a, T[k].b, T[k].c);
+        if (h > 0 && h < best) best = h;
+      }
+      return best;
+    }
+    /* THE FLOOR, down the run past the art's foot: the first flat surface
+     * under the car's middle, followed until the deck comes down to it. */
+    var s = null, floor = null, seen = null, sawFloor = false;
+    for (var k = 1; k * RECESS_STEP <= RECESS_REACH + 1e-9; k++) {
+      var sk = sArt + down * k * RECESS_STEP;
+      var a0 = alongAt(sk), zd = deckAt(sk);
+      /* Come down through the floor seen a step ago: that is the floor. */
+      if (seen !== null && zd - RECESS_PROUD <= seen) { floor = seen; s = (seen + RECESS_PROUD - L.top) / az; break; }
+      var hit = castDown(flat, P(a0, 0, zd + 1e-5));
+      seen = isFinite(hit) ? zd + 1e-5 - hit : null;
+      if (seen !== null) sawFloor = true;
+    }
+    if (s === null) {
+      /* Already at a floor where the art leaves it (a cylinder's arm A
+       * opening onto its lower deck at the deck's height): nothing to do. */
+      var at = castDown(flat, P(aArt, 0, deckAt(sArt) + 0.004));
+      if (isFinite(at) && Math.abs(deckAt(sArt) + 0.004 - at - deckAt(sArt)) < RECESS_TOL) return fail('already flush with the floor at its foot');
+      return fail(sawFloor ? 'the floor under its run ends before the car comes down to it'
+                           : 'no floor under the run within ' + RECESS_REACH + ' radii of its foot');
+    }
+    var aN = alongAt(s);
+    var a0F = aN - L.hlDn - RECESS_GAP;
+    var aX = (floor - L.floorMid) / tan;                   // where the incline comes up through the floor
+    var a1F = Math.max(aN + L.hlUp, aX) + RECESS_GAP * 0.5;
+    var cF = L.hw + RECESS_GAP;
+    /* FLAT UNDER THE WHOLE PAD where it stops: one floor, at one height. */
+    var probes = [[aN, 0]];
+    [-0.9, 0, 0.9].forEach(function (fa) {
+      [-0.9, 0.9].forEach(function (fc) { probes.push([(a0F + a1F) / 2 + fa * (a1F - a0F) / 2, fc * cF]); });
+    });
+    for (var pi = 0; pi < probes.length; pi++) {
+      var h2 = castDown(flat, P(probes[pi][0], probes[pi][1], floor + 0.004));
+      if (!isFinite(h2) || Math.abs(floor + 0.004 - h2 - floor) > RECESS_TOL) return fail('the floor is not flat under the whole pad at its foot');
+    }
+    /* NOTHING IN THE WAY DOWN: the deck's corners and the wedge's foot, from
+     * the art's last stop to the recess (the wedge's riding on the incline
+     * is lifted clear of it, so the bore's own floor does not count). */
+    /* (A hair inside its sides: the art's car fills its bore wall to wall,
+     * and a mouth's frame is no reason to refuse.) The floor's own slab,
+     * crossed where the hole is cut, is not in the way. */
+    var lift0 = RECESS_TOL * 3, inset = 0.85;
+    var corners = [[-L.hlDn, -L.hw], [L.hlUp, -L.hw], [L.hlUp, L.hw], [-L.hlDn, L.hw]];
+    var segs = [];
+    corners.forEach(function (q) {
+      segs.push([P(aArt + q[0], q[1] * inset, deckAt(sArt) + RECESS_TOL), P(aN + q[0], q[1] * inset, floor + RECESS_TOL)]);
+      segs.push([P(aArt + q[0], q[1] * inset, incline(aArt + q[0]) + lift0), P(aN + q[0], q[1] * inset, incline(aN + q[0]) + lift0)]);
+    });
+    function slab(t) {
+      return t.a[2] >= floor - RECESS_SLAB && t.a[2] <= floor + RECESS_TOL && t.b[2] >= floor - RECESS_SLAB &&
+             t.b[2] <= floor + RECESS_TOL && t.c[2] >= floor - RECESS_SLAB && t.c[2] <= floor + RECESS_TOL;
+    }
+    for (var si = 0; si < segs.length; si++) {
+      var o0 = segs[si][0], o1 = segs[si][1];
+      var d = [o1[0] - o0[0], o1[1] - o0[1], o1[2] - o0[2]], dl = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+      if (!(dl > 1e-9)) continue;
+      d = [d[0] / dl, d[1] / dl, d[2] / dl];
+      for (var ti = 0; ti < near.length; ti++) {
+        var tt = boomHit(o0, d, near[ti].a, near[ti].b, near[ti].c);
+        if (!(tt > 1e-7 && tt < dl)) continue;
+        if (slab(near[ti])) {
+          var hq = toAC([o0[0] + d[0] * tt, o0[1] + d[1] * tt, 0]);
+          if (hq[0] >= a0F && hq[0] <= a1F && Math.abs(hq[1]) <= cF) continue;
+        }
+        return fail('something stands in the car\'s way down to the floor');
+      }
+    }
+    /* NOTHING UNDER THE FLOOR WHERE THE PIT GOES. The floor's own slab (flat
+     * faces within RECESS_SLAB under its top, and its edges) is what the
+     * hole is cut through; anything else in the pit's box is a room below,
+     * or the station's outside. */
+    var pitBot = incline(a0F) - RECESS_TOL * 3;
+    var box = { a0: a0F - RECESS_GAP, a1: a1F, c0: -cF - RECESS_GAP, c1: cF + RECESS_GAP, z0: pitBot, z1: floor - RECESS_SLAB };
+    for (var bi = 0; bi < near.length; bi++) {
+      var t3 = near[bi];
+      var zs = [t3.a[2], t3.b[2], t3.c[2]];
+      if (Math.max.apply(null, zs) < box.z0 || Math.min.apply(null, zs) > box.z1) continue;
+      if (Math.max(t3.ac[0][0], t3.ac[1][0], t3.ac[2][0]) < box.a0 || Math.min(t3.ac[0][0], t3.ac[1][0], t3.ac[2][0]) > box.a1) continue;
+      if (Math.max(t3.ac[0][1], t3.ac[1][1], t3.ac[2][1]) < box.c0 || Math.min(t3.ac[0][1], t3.ac[1][1], t3.ac[2][1]) > box.c1) continue;
+      if (recessTriBox(t3, box)) return fail('there is something under the floor where the pit would go');
+    }
+    /* UNDER THE STATION, A HOUSING. Measured: at nearly every one of these
+     * feet the room's floor IS the station's underside (judged on the
+     * occupancy grid, open space flooded in from outside: SOLID_OUT under
+     * the floor), so the pit comes out below the hull. Its walls and bed
+     * close it, so from outside it is a wedge-shaped housing under the
+     * station rather than a hole in it; `housing` says which these are. */
+    var housing = false;
+    if (solid) {
+      for (var fa = 0; fa <= 4 && !housing; fa++) for (var fc2 = -1; fc2 <= 1; fc2++) for (var fz2 = 1; fz2 <= 3; fz2++) {
+        var pa = a0F + (aX - a0F) * fa / 4, pc = fc2 * cF * 0.9;
+        var pz = floor - RECESS_SLAB - (floor - RECESS_SLAB - incline(pa)) * fz2 / 3;
+        if (pz > floor - RECESS_SLAB) continue;
+        var pp = P(pa, pc, pz);
+        if (solidityAt(solid, pp[0], pp[1], pp[2]) === SOLID_OUT) { housing = true; break; }
+      }
+    }
+    /* WHERE THE ART'S OWN FLOOR STOPS: the track bed carries on from there. */
+    var aBed = aArt + L.hlUp;
+    for (var bs = 0; bs <= 200; bs++) {
+      var ab = aArt + L.hlUp - (aArt - a1F) * bs / 200;
+      if ((sg > 0 ? ab : -ab) < (sg > 0 ? a1F : -a1F)) break;
+      var h3 = castDown(near, P(ab, 0, incline(ab) + 0.002));
+      if (isFinite(h3) && Math.abs(h3 - 0.002) < 0.002) aBed = ab; else break;
+    }
+    /* THE MESHES. The bed and the pit's bottom are one strip on the incline,
+     * a hair under it so the wedge's own underside is never fought for. */
+    var sink = L.tan * 0.0004 + 0.0003, bedT = 0.003, cB = cF;
+    var hiA = Math.max(aBed, a1F), loA = a0F;
+    var steel = '#4a4f55', kerb = '#5d6369', rail = '#9aa3ab', pitWall = '#3d4247';
+    function quad(p0, p1, p2, p3, col) {
+      var base = add.v.length;
+      add.v.push(p0, p1, p2, p3);
+      add.f.push([base, base + 1, base + 2], [base, base + 2, base + 3]);
+      add.c.push(col, col);
+    }
+    function zb(a) { return incline(a) - sink; }
+    /* Bed top, its underside, its two edges. */
+    quad(P(loA, -cB, zb(loA)), P(hiA, -cB, zb(hiA)), P(hiA, cB, zb(hiA)), P(loA, cB, zb(loA)), steel);
+    quad(P(loA, cB, zb(loA) - bedT), P(hiA, cB, zb(hiA) - bedT), P(hiA, -cB, zb(hiA) - bedT), P(loA, -cB, zb(loA) - bedT), shadeHex(steel, 0.7));
+    /* Kerbs along it, above the floor only (in the pit the walls stand). */
+    var kH = 0.0025, kW = 0.0012, aK = Math.min(hiA, Math.max(loA, aX));
+    if (hiA - aK > 1e-6) [-1, 1].forEach(function (side) {
+      var c0 = side * cB, c1 = side * (cB + kW);
+      quad(P(aK, c0, zb(aK) + kH), P(hiA, c0, zb(hiA) + kH), P(hiA, c1, zb(hiA) + kH), P(aK, c1, zb(aK) + kH), kerb);
+      quad(P(aK, c1, zb(aK) - bedT), P(hiA, c1, zb(hiA) - bedT), P(hiA, c1, zb(hiA) + kH), P(aK, c1, zb(aK) + kH), shadeHex(kerb, 0.8));
+      quad(P(aK, c0, zb(aK) + kH), P(hiA, c0, zb(hiA) + kH), P(hiA, c0, zb(hiA)), P(aK, c0, zb(aK)), shadeHex(kerb, 0.8));
+    });
+    /* Two rails the length of it. */
+    [-0.55, 0.55].forEach(function (fc) {
+      var c0 = fc * L.hw - 0.0005, c1 = fc * L.hw + 0.0005, rz = 0.0004;
+      quad(P(loA, c0, zb(loA) + rz), P(hiA, c0, zb(hiA) + rz), P(hiA, c1, zb(hiA) + rz), P(loA, c1, zb(loA) + rz), rail);
+    });
+    /* The pit: the deep end's wall and the two sides, floor line down to
+     * the incline (the incline comes up to meet the floor at aX). */
+    quad(P(a0F, cF, floor), P(a0F, -cF, floor), P(a0F, -cF, zb(a0F) - bedT), P(a0F, cF, zb(a0F) - bedT), pitWall);
+    [-1, 1].forEach(function (side) {
+      var c0 = side * cF, N = 6;
+      for (var q = 0; q < N; q++) {
+        var aa = a0F + (aX - a0F) * q / N, ab2 = a0F + (aX - a0F) * (q + 1) / N;
+        var ps = [P(aa, c0, floor), P(ab2, c0, floor), P(ab2, c0, Math.min(floor, zb(ab2) - bedT)), P(aa, c0, zb(aa) - bedT)];
+        if (side > 0) quad(ps[0], ps[1], ps[2], ps[3], pitWall); else quad(ps[3], ps[2], ps[1], ps[0], pitWall);
+      }
+    });
+    /* Caution stripes round the rim, on the floor. Each its own decal, a
+     * hair apart: joined corner to corner they made one flat ring 60 m
+     * across, which interiors.test (NO SHEETS) rightly reads as a floor
+     * drawn as a sheet. Apart, each is a mark laid on the floor. */
+    var rz2 = floor + 0.00015, band = Math.min(0.004, L.hw * 0.2), NS = 10, gapU = 0.03;
+    function stripes(pa, pb, pn) {          // along pa->pb, band toward -pn (outward)
+      for (var q = 0; q < NS; q++) {
+        var u0 = (q + gapU) / NS, u1 = (q + 1 - gapU) / NS;
+        var A0 = [pa[0] + (pb[0] - pa[0]) * u0, pa[1] + (pb[1] - pa[1]) * u0];
+        var A1 = [pa[0] + (pb[0] - pa[0]) * u1, pa[1] + (pb[1] - pa[1]) * u1];
+        var col = (q % 2) ? '#1a1a1a' : '#e0b21c';
+        quad(P(A0[0], A0[1], rz2), P(A1[0], A1[1], rz2), P(A1[0] + pn[0] * band, A1[1] + pn[1] * band, rz2),
+             P(A0[0] + pn[0] * band, A0[1] + pn[1] * band, rz2), col);
+      }
+    }
+    stripes([a0F, cF], [a0F, -cF], [-1, 0]);
+    stripes([a0F, -cF], [aX, -cF], [0, -1]);
+    stripes([aX, cF], [a0F, cF], [0, 1]);
+    info.built = true;
+    info.housing = housing;
+    info.drop = deckAt(sArt) - floor;
+    info.pitDepth = floor - incline(a0F);
+    info.floor = floor;
+    return { ok: true, s: s, floor: floor, sArt: sArt, down: down, info: info,
+             cut: { ox: ox, oy: oy, ux: ux, uy: uy, px: px, py: py, a0: a0F, a1: a1F, c0: -cF, c1: cF,
+                    z0: floor - RECESS_SLAB, z1: floor + RECESS_TOL } };
+  }
+
+  /* Triangle against the pit's box, in the box's own (along, across, z)
+   * frame: separating axes (the box's three, the triangle's normal, and
+   * the nine edge crossings). */
+  function recessTriBox(t, box) {
+    var cA = (box.a0 + box.a1) / 2, cC = (box.c0 + box.c1) / 2, cZ = (box.z0 + box.z1) / 2;
+    var h = [(box.a1 - box.a0) / 2, (box.c1 - box.c0) / 2, (box.z1 - box.z0) / 2];
+    var v = [[t.ac[0][0] - cA, t.ac[0][1] - cC, t.a[2] - cZ], [t.ac[1][0] - cA, t.ac[1][1] - cC, t.b[2] - cZ],
+             [t.ac[2][0] - cA, t.ac[2][1] - cC, t.c[2] - cZ]];
+    var e = [[v[1][0] - v[0][0], v[1][1] - v[0][1], v[1][2] - v[0][2]], [v[2][0] - v[1][0], v[2][1] - v[1][1], v[2][2] - v[1][2]],
+             [v[0][0] - v[2][0], v[0][1] - v[2][1], v[0][2] - v[2][2]]];
+    function sep(axis) {
+      var p0 = v[0][0] * axis[0] + v[0][1] * axis[1] + v[0][2] * axis[2];
+      var p1 = v[1][0] * axis[0] + v[1][1] * axis[1] + v[1][2] * axis[2];
+      var p2 = v[2][0] * axis[0] + v[2][1] * axis[1] + v[2][2] * axis[2];
+      var r = h[0] * Math.abs(axis[0]) + h[1] * Math.abs(axis[1]) + h[2] * Math.abs(axis[2]);
+      return Math.min(p0, p1, p2) > r || Math.max(p0, p1, p2) < -r;
+    }
+    var axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    for (var i = 0; i < 3; i++) if (sep(axes[i])) return false;
+    var n = [e[0][1] * e[1][2] - e[0][2] * e[1][1], e[0][2] * e[1][0] - e[0][0] * e[1][2], e[0][0] * e[1][1] - e[0][1] * e[1][0]];
+    if (sep(n)) return false;
+    for (i = 0; i < 3; i++) for (var j = 0; j < 3; j++) {
+      var a = axes[i], b = e[j];
+      var c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      if (Math.abs(c[0]) + Math.abs(c[1]) + Math.abs(c[2]) < 1e-12) continue;
+      if (sep(c)) return false;
+    }
+    return true;
+  }
+
+  /* The floor slabs with each recess's hole cut out of them: a flat face
+   * in a slab's height band over a hole keeps only its parts outside the
+   * hole (clipped, fanned back into triangles, colour and `oi` kept). */
+  function recessCut(m, cuts) {
+    var v = m.v.slice(), f = [], c = m.c ? [] : null;
+    var keepOi = !!m.oi, oi = keepOi ? [] : null;
+    function clip(poly, nx, ny, d) {        // keep nx*x + ny*y <= d
+      var out = [];
+      for (var i = 0; i < poly.length; i++) {
+        var p = poly[i], q = poly[(i + 1) % poly.length];
+        var dp = nx * p[0] + ny * p[1] - d, dq = nx * q[0] + ny * q[1] - d;
+        if (dp <= 0) out.push(p);
+        if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)) {
+          var u = dp / (dp - dq);
+          out.push([p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u]);
+        }
+      }
+      return out;
+    }
+    for (var i = 0; i < m.f.length; i++) {
+      var fc = m.f[i], col = m.c ? m.c[i] : null, o = keepOi ? m.oi[i] : -1;
+      var pts = fc.map(function (q) { return m.v[q]; });
+      var hitCut = null;
+      if (pts.every(function (p) { return !!p; })) {
+        var A = pts[0], B = pts[1], C = pts[2];
+        var e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+        var n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        var nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (nl > 0 && Math.abs(n[2] / nl) > RECESS_FLAT) {
+          for (var k = 0; k < cuts.length && !hitCut; k++) {
+            var K = cuts[k];
+            var inBand = pts.every(function (p) { return p[2] >= K.z0 && p[2] <= K.z1; });
+            if (!inBand) continue;
+            var ac = pts.map(function (p) { var dx = p[0] - K.ox, dy = p[1] - K.oy; return [dx * K.ux + dy * K.uy, dx * K.px + dy * K.py]; });
+            if (Math.max.apply(null, ac.map(function (q) { return q[0]; })) <= K.a0 || Math.min.apply(null, ac.map(function (q) { return q[0]; })) >= K.a1) continue;
+            if (Math.max.apply(null, ac.map(function (q) { return q[1]; })) <= K.c0 || Math.min.apply(null, ac.map(function (q) { return q[1]; })) >= K.c1) continue;
+            hitCut = K;
+          }
+        }
+      }
+      if (!hitCut) { f.push(fc); if (c) c.push(col); if (keepOi) oi.push(o); continue; }
+      /* Outside the hole is four convex regions: before it, past it, and
+       * either side of it between. In model x/y, the along axis (ux, uy)
+       * and the across (px, py). */
+      var K2 = hitCut, dA = K2.ox * K2.ux + K2.oy * K2.uy, dC = K2.ox * K2.px + K2.oy * K2.py;
+      var regions = [
+        [[K2.ux, K2.uy, K2.a0 + dA]],
+        [[-K2.ux, -K2.uy, -(K2.a1 + dA)]],
+        [[-K2.ux, -K2.uy, -(K2.a0 + dA)], [K2.ux, K2.uy, K2.a1 + dA], [K2.px, K2.py, K2.c0 + dC]],
+        [[-K2.ux, -K2.uy, -(K2.a0 + dA)], [K2.ux, K2.uy, K2.a1 + dA], [-K2.px, -K2.py, -(K2.c1 + dC)]]
+      ];
+      regions.forEach(function (planes) {
+        var poly = pts.map(function (p) { return p.slice(); });
+        for (var q = 0; q < planes.length && poly.length >= 3; q++) poly = clip(poly, planes[q][0], planes[q][1], planes[q][2]);
+        if (poly.length < 3) return;
+        var base = v.length;
+        poly.forEach(function (p) { v.push(p); });
+        for (var t = 1; t + 1 < poly.length; t++) {
+          f.push([base, base + t, base + t + 1]);
+          if (c) c.push(col);
+          if (keepOi) oi.push(o);
+        }
+      });
+    }
+    var out = { v: v, f: f, c: c };
+    if (keepOi) out.oi = oi;
+    return out;
   }
 
   /* ---- THE CITY ON A CITY SITE STANDS SOMEWHERE OF ITS OWN (2026-10-24) --
@@ -12507,8 +12908,16 @@
     /* The whole hull, cars included at their rest poses: lifting the cars
      * out for drawing must not open holes in what a hull collides with. */
     var shell = lib && (lib.solidShell || lib.shell);
-    if (!shell || !shell.v || !shell.v.length || !shell.f || !shell.f.length) return null;
+    var got = solidGrid(shell, lib && lib.interior);
+    if (got) SOLIDITY[role] = got;
+    return got;
+  }
 
+  /* The flood itself, for any shell: portSolidity's, and liftRecesses'
+   * question of whether a pit would come out under the station. */
+  function solidGrid(shell, interior) {
+    if (!shell || !shell.v || !shell.v.length || !shell.f || !shell.f.length) return null;
+    var lib = { interior: interior || null };
     var N = SOLID_N, i, j, a;
     var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     function span(mesh) {
@@ -12568,8 +12977,7 @@
       if (grid[i] === SOLID_EMPTY) grid[i] = SOLID_IN;
     }
 
-    SOLIDITY[role] = { n: N, lo: lo, inv: inv, size: size, grid: grid, carved: false };
-    return SOLIDITY[role];
+    return { n: N, lo: lo, inv: inv, size: size, grid: grid, carved: false };
   }
 
   /* CUT THE DOORS. Done from sim.js rather than here, because which berths a
