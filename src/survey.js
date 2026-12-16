@@ -87,6 +87,24 @@
     });
     return out;
   }
+  /* GROUND PORTS YOU HAVE IMAGED (2026-12-14). Astra: "I want on the
+   * planetary survey for the ports that exist to be visible" - by radar
+   * (synthetic aperture: sees through cloud and night, and metal and hard
+   * corners come back bright). Until a dedicated radar instrument exists,
+   * the survey's own ground track stands in for it: a surface port shows
+   * once a cell it stands in has been covered by any instrument (ore or
+   * magnetometer). Uncovered ground shows nothing, the survey's standing
+   * rule. Returns [{ port, lat, lon }] for this body, from this record. */
+  function groundPorts(body, sys, rec) {
+    if (!body || !sys || !rec) return [];
+    var a = cellsOf(rec, 'cells'), m = rec.cellsM ? cellsOf(rec, 'cellsM') : null;
+    return portsOn(body, sys).filter(function (p) {
+      if (!p.surface || typeof p.lat !== 'number' || typeof p.lon !== 'number') return false;
+      var c = cellOfLatLon(p.lat, p.lon);
+      return !!(a[c] || (m && m[c]));
+    }).map(function (p) { return { port: p, lat: p.lat, lon: p.lon }; });
+  }
+
   function roleOf(port) {
     var m = port.market;
     return m && (m.role || m.roleId) || null;
@@ -1726,6 +1744,7 @@
     gradeWord: gradeWord, fmtTonnes: fmtTonnes,
     groundMap: groundMap, localGrade: localGrade, groundAt: groundAt, cellRead: cellRead,
     cellOfLatLon: cellOfLatLon, cellOfWorld: cellOfWorld, NCELL: NCELL,
+    portsOn: portsOn, groundPorts: groundPorts,
     magMap: magMap, fieldAt: fieldAt, magRead: magRead, fieldLines: fieldLines, magLevel: magLevel,
     sounderLevel: sounderLevel, running: running, metOn: metOn, metSpan: metSpan, metSeasons: metSeasons, climateMap: climateMap,
     MET_FIELDS: MET_FIELDS, MET_SWATH: MET_SWATH, MET_RANGE: MET_RANGE,

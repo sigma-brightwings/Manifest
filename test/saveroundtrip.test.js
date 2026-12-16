@@ -109,6 +109,7 @@ console.log('\n-- 2. a hand on the hull, a hand adrift, a name, a library --');
   G.adrift = [{ id: 'c2', name: 'Ruiz', t: 880, pos: { x: 10, y: 20, z: 0 } }];
   G.crewRep = -25;
   G.seenItems = { forgedtransponder: 1, shieldsurvey: 1 };
+  G.heardLore = { 'wren.bar.2': 1, 'marrow.argue.1': 1 };
   G.carto = { paid: 18000, given: 3, frontier: {} };
 
   var G2 = bareCareer(0);
@@ -128,6 +129,8 @@ console.log('\n-- 2. a hand on the hull, a hand adrift, a name, a library --');
   check('an item owned and sold stays in the reference',
         !!G2.seenItems && G2.seenItems.forgedtransponder === 1 &&
         G2.seenItems.shieldsurvey === 1);
+  check('the rumours you overheard stay written in the encyclopedia',
+        !!G2.heardLore && G2.heardLore['wren.bar.2'] === 1 && G2.heardLore['marrow.argue.1'] === 1);
   check('and the control still round-trips',
         !!G2.carto && G2.carto.paid === 18000 && G2.carto.given === 3);
 

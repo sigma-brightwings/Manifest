@@ -5683,24 +5683,35 @@
     var cardH = y0 + ph - 18 - (listY + 16);
     var pic = Math.round(Math.max(140, Math.min(430, cw * 0.42, cardH * 0.62)));
     var px = cx0, py = listY + 16;
+    /* A HISTORY PAGE IS ALL WORDS (2026-12-16). It has no picture, and the
+     * blank swatch that stood in for one pushed the last lines of a fully
+     * heard WHAT THEY SAY page off the foot of a small window - seven of
+     * the eight at 900x600. So no portrait: the words have the whole card
+     * (test/historypage.test.js draws every page and looks for each line). */
+    var plain = entry.group === 'history';
+    if (plain) pic = 0;
 
-    ctx.save();
-    ctx.fillStyle = '#030a0f';
-    ctx.fillRect(px, py, pic, pic);
-    ctx.strokeStyle = 'rgba(74,151,176,0.45)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(px + 0.5, py + 0.5, pic - 1, pic - 1);
-    ctx.restore();
+    if (!plain) {
+      ctx.save();
+      ctx.fillStyle = '#030a0f';
+      ctx.fillRect(px, py, pic, pic);
+      ctx.strokeStyle = 'rgba(74,151,176,0.45)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px + 0.5, py + 0.5, pic - 1, pic - 1);
+      ctx.restore();
+    }
 
     var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
     var spin = (now / CAT_TURN) * Math.PI * 2;
-    var drew = false;
+    var drew = plain;
     /* A PORT TURNS LIKE EVERYTHING ELSE ON THE PAGE. The model is fetched
      * the first time its card is opened and cut down to a card-sized mesh
      * once (Render.portPortraitMesh); until that fetch lands this returns
      * false and the swatch stands in, so the page never waits on a
      * geometry read. */
-    if (entry.group === 'ports' && entry.portKey && Render.drawPortPortrait) {
+    if (plain) {
+      /* nothing to draw */
+    } else if (entry.group === 'ports' && entry.portKey && Render.drawPortPortrait) {
       drew = Render.drawPortPortrait(ctx, px, py, pic, entry.portKey, spin);
       if (!drew) { drawWikiSwatch(ctx, px, py, pic, entry); drew = true; }
     } else if (entry.group === 'ports' || entry.group === 'factions' ||
@@ -5717,7 +5728,8 @@
     if (!drew) drawItemStandIn(ctx, px, py, pic, entry.eq || entry, spin);
 
     /* NAME, price, what it is. */
-    var tx2 = px + pic + 18, tw2 = cx0 + cw - tx2;
+    var tx2 = px + (plain ? 0 : pic + 18), tw2 = cx0 + cw - tx2;
+    var colFoot = plain ? y0 + ph - 26 : py + pic + 4;
     ctx.save();
     ctx.font = 'bold 15px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
@@ -5746,7 +5758,7 @@
     ctx.save();
     ctx.font = '11px ui-monospace, monospace';
     var sy = py + 60, col2 = Math.min(150, Math.round(tw2 * 0.42));
-    for (var si = 0; si < specs.length && sy < py + pic + 4; si++, sy += 15) {
+    for (var si = 0; si < specs.length && sy < colFoot; si++, sy += 15) {
       ctx.fillStyle = MFD_DIM;
       ctx.fillText(specs[si][0], tx2, sy);
       ctx.fillStyle = MFD_INK;
@@ -5773,7 +5785,7 @@
       ctx.save();
       ctx.font = 'bold 11px ui-monospace, monospace';
       sy += 8;
-      for (var li = 0; li < links.length && sy < py + pic + 4; li++, sy += 17) {
+      for (var li = 0; li < links.length && sy < colFoot; li++, sy += 17) {
         var lk = links[li];
         var at = catFindAt(gs, lk.id);
         var lw = (ctx.measureText ? ctx.measureText(lk.label).width : lk.label.length * 6.6) + 16;
@@ -5806,7 +5818,17 @@
     ctx.font = 'italic 12px ui-monospace, monospace';
     ctx.fillStyle = '#c9d8e6';
     var prose = entry.prose || '';
-    var lines = wrapText(prose ? '“' + prose + '”' : '', Math.floor(cw / 7.2));
+    /* PARAGRAPHS SURVIVE (2026-12-14): the history entries are written in
+     * several, record then rumour, and wrapText alone runs them together.
+     * A blank line between, the way a page would set them. */
+    /* A single line break starts a new line without the gap: the WHAT
+     * THEY SAY pages are a list, one overheard thing to a line. */
+    var lines = [], paras = prose ? (entry.ownQuotes ? prose : '“' + prose + '”').split(/\n\s*\n/) : [];
+    for (var pi = 0; pi < paras.length; pi++) {
+      if (pi) lines.push('');
+      var rows = paras[pi].split('\n');
+      for (var ri = 0; ri < rows.length; ri++) lines = lines.concat(wrapText(rows[ri], Math.floor(cw / 7.2)));
+    }
     for (var qi = 0; qi < lines.length && qy + qi * 16 < y0 + ph - 26; qi++) {
       ctx.fillText(lines[qi], cx0, qy + qi * 16);
     }
@@ -5816,7 +5838,9 @@
     ctx.save();
     ctx.font = '10px ui-monospace, monospace';
     ctx.fillStyle = MFD_DIM;
-    var where = entry.kind === 'hull' ? 'A shipyard, docked (F5)'
+    var WIKI = { ports: 1, factions: 1, types: 1, history: 1 };
+    var where = WIKI[entry.group] ? ''
+      : entry.kind === 'hull' ? 'A shipyard, docked (F5)'
       : entry.group === 'goods' ? 'Any market (F4 while docked)'
       : entry.group === 'modules' ? 'Built at a shipyard, carried by a Crawler'
       : entry.unlisted ? 'Not stocked anywhere, at any price'
@@ -9149,6 +9173,29 @@
               if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
             }
           }, ink, 1.8, 0.7 * strong);
+        }
+      });
+    }
+
+    /* GROUND PORTS, as radar returns (2026-12-14; Survey.groundPorts). A
+     * bright square where a port stands, on ground you have covered, with
+     * its name once you zoom in. Drawn on every surface layer: a port is a
+     * fact about the ground, not about one instrument's colour scale. */
+    if (rec && Sv.groundPorts && ui.layer !== 'wx') {
+      var gps = Sv.groundPorts(body, G.sys, rec);
+      ctx.font = 'bold 10px ui-monospace, monospace';
+      gps.forEach(function (gp) {
+        var PX = sxLon(gp.lon), PY = syLat(gp.lat);
+        if (PX < mapX - 6 || PX > mapX + mapW + 6 || PY < mapY - 6 || PY > mapY + mapH + 6) return;
+        scanHalo(ctx, function () { ctx.rect(PX - 4, PY - 4, 8, 8); }, '#e8f6ff', 1.8);
+        ctx.fillStyle = '#e8f6ff';
+        ctx.fillRect(PX - 1.5, PY - 1.5, 3, 3);
+        if (vw.z >= 2 || gps.length <= 3) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(2,8,12,0.85)'; ctx.lineWidth = 3;
+          ctx.strokeText(gp.port.name || 'port', PX + 7, PY + 3);
+          ctx.fillText(gp.port.name || 'port', PX + 7, PY + 3);
+          ctx.restore();
         }
       });
     }

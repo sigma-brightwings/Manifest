@@ -239,6 +239,7 @@ ladders between decks are real, and the shell moves to Electron 45.
 - Encyclopedia entries for ports, factions and types no longer say where
   to buy them ("An outfitter, docked") at the foot of the card.
 - An encyclopedia card keeps its paragraph breaks.
+- The power board no longer draws over the open encyclopedia.
 
 ### Fixed (2026-12-13)
 

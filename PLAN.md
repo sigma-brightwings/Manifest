@@ -4056,6 +4056,234 @@ Both imported (39 models total, every one with a cockpit interior).
 
 ---
 
+## Idea — seismic sounding: seeing inside a world (2026-12-14)
+
+**Astra:** right now a planet's inside is drawn as the storybook cutaway,
+because there is no data for it. Instead: drop sounding charges (small
+nuclear ones, if you like) into holes in the crust and send seismic waves
+through the world, listening with seismometers embedded in the crust at
+varying depths, placed by a team sent down or fired from a bay beneath
+the ship. The result is a lumpier, real internal picture, down to the
+core. Nothing built yet. Claude's sketch, for Astra to change:
+
+- **It is how Earth's interior was actually mapped**, so the game can be
+  honest about it: P-waves travel through everything, S-waves do not
+  cross liquid, so an S-wave shadow on the far side shows a liquid outer
+  core; waves bend and bounce at boundaries, so arrival times give layer
+  depths, and odd arrivals show dense lumps - ore bodies.
+- **More listeners and more shots, sharper picture.** One charge and three
+  seismometers gives the rough layers; a ring of stations and a dozen
+  shots resolves lumps. Survey data stays sellable without a claim, as
+  with the mineral survey now.
+- **It joins the other instruments** (2026-11-22): gravimeter and
+  magnetometer give the broad interior from orbit; seismic sounding
+  replaces the storybook cutaway with measured layers; and the core it
+  finds is what the magnetic field is rebuilt from.
+- **The charges have consequences.** Conventional charges anywhere;
+  nuclear ones are louder (deeper, sharper data) and are a crime in an
+  inhabited system, legal in an empty one - the same line as an RK used
+  for mining.
+- **Deep ore becomes worth something.** Once you can see a rich body at
+  depth, getting to it is the next problem. Astra's ways in:
+  - **Volcanic worlds** bring deep material up to the surface themselves.
+  - **Deep-core drilling rigs** pull it up slowly.
+  - **The shaft charge:** a drilling rig built to sink a large shaft into
+    a planet or rock, then fill it with thermonuclear explosives - "the
+    fastest manhole cover this side of the Orion belt" (Astra; a nod to
+    the Pascal-B test's steel cap). Claude's notes: it opens the deposit
+    in one go, at the price of the same crime line as the sounding nukes,
+    and whatever the cap was becomes debris - which the local orbital
+    debris idea (2026-12-11) can pick up, and the bars can tell stories
+    about ("anybody ever find the lid off the Tarrow shot?").
+  - **Cracking the world open** with an RK, for the biggest jobs.
+
+---
+
+## Idea — synthetic aperture radar on the survey (2026-12-14)
+
+**Astra:** "What about synthetic aperture radar? ... I want on the
+planetary survey for the ports that exist to be visible." Ships already
+carry radar for long range and IFF, and LiDAR close in (Astra, same
+session). Nothing built yet. Claude's sketch:
+
+- **What SAR is, honestly:** a radar looking sideways from a moving ship,
+  stitching many returns along the ground track into one sharp image. It
+  sees through cloud and night, and it shows *structure* - metal and hard
+  right angles come back bright - rather than ore. So it is the survey's
+  map layer, not its assay layer.
+- **Ports on the survey map.** The cells your ground track has covered
+  with the radar on show the surface ports in them as bright returns, at
+  their real latitude and longitude (ports already carry lat/lon in
+  survey.js). Uncovered ground shows nothing, the same rule as the ore.
+- **It is the close-up half of what the magnetometer sweep does**
+  (survey.js, 2026-11-10): the sweep hears that something powered is out
+  there in the system; SAR, in orbit, shows exactly what is standing on
+  the ground and where. A black site that is quiet on the magnetometer
+  still has walls.
+- **It finds wrecks too.** A precursor wreck on a surveyed world is a big
+  hard return with nothing powered in it - which is how a Wren-drive lead
+  pointing at "a world with a wreck on it" gets confirmed (the drive hunt,
+  below).
+- **Who sees you looking:** active radar is loud; a port you image knows
+  it has been imaged. Fine in the open, a problem over a military site.
+
+---
+
+## Idea — the hunt for Wren's drive (2026-12-14)
+
+**Astra:** "I want there to be a quest line where there are actually
+rumours you can follow that will lead you to pieces of Wren's original
+drive." This reverses one call in legends.js, where Claude made all the
+founding lore rumour that never pays off. That stays true for almost all
+of it. **One thread becomes real:** Wren's original drive was broken up,
+and the pieces are out there. Nothing here is built yet.
+
+Claude's sketch, for Astra to change:
+
+- **Most rumours are still dead ends.** The hunt works because the bar is
+  already full of noise. A few rumours are *leads*: they name a place
+  (a system, a wreck, a station), and following one turns up the next.
+  The player has to tell a lead from gossip, and the encyclopedia's WHAT
+  THEY SAY pages are where they'd compare them.
+- **Ten artifacts (Astra), each a component of Wren's original slipspace
+  vessel.** Among them, perhaps: the core, the governor
+  housing that never had a governor, the field coils, Wren's navigation
+  log, the beacon mount that was never fitted. Each one is found a
+  different way, so the hunt uses systems that already exist: a precursor wreck on
+  a surveyed world (planetary scanner), a Pax archive (the heist), a
+  collector's hold (boarding), a Last Light reliquary, a Quiet Fleet
+  drifter in a lane.
+- **Seeded and fair.** Where the pieces are comes from the galaxy seed,
+  so every career has its own hunt, and it can always be finished.
+- **The rumours that point at them have to be overheard.** A lead line is
+  marked in the encyclopedia once heard (a small mark on the WHAT THEY
+  SAY page), so the player can find it again. Not a quest marker on the
+  map: the point is listening.
+- **Other people are hunting too.** Syndicate fixers, the Pax, and the
+  empires' navies. Carrying a piece raises your infamy with whoever wants
+  it; rivals turn up at the next lead first sometimes.
+- **What all ten do (Astra's numbers):** the drive's trackability drops
+  by half, fuel efficiency doubles (and so range doubles), and slipspace
+  transit time drops by about 10%.
+- **Piece by piece (Astra).** Each artifact fitted gives part of the
+  bonus as you find it. **But sell any piece to the Pax Scientifica and
+  you lock yourself out of the full set** - the extended range above all.
+  Claude's note: that makes the Pax the hunt's standing temptation (they
+  pay well, early, when you need money) and the reason the hunt is a
+  choice the whole way, not only at the end. Open for Astra: whether
+  selling to anyone else (Syndicate, a navy) locks you out the same way,
+  or only the Pax. Within the guardrail: better, not magic - nothing that crosses the
+  galaxy on a tonne of hydrogen.
+- **The monopoly is eroding - except for one thing (Astra).** By the
+  game's present, AI and other technical work by the Pax Scientifica and
+  others can reproduce many of the original drive's features. **The one
+  thing nobody can copy is its arrival.** Every other drive opens a tunnel,
+  **red at the departure end and blue at the arrival end**, and the blue
+  end forms an **arrival cloud** in the destination system before the
+  ship comes through it. Wren's drive makes no cloud: space rips open and
+  births the ship straight into the gravity well, with no warning at all.
+  That is the prize, and the reason the hunt matters. Claude's note: the
+  game already leaves arrival and departure wakes (slipspace.js) and the
+  Wake Baffle fades yours; the red/blue tunnel and the arrival cloud would
+  be the warning that baffles can only dim and Wren's drive removes.
+  **But it is not quiet (Astra).** Punching through the layer between
+  slipspace and ordinary space without opening a tear first is violent -
+  the ship bursts through like a beluga surfacing - so it leaves a much
+  brighter cloud *after* arrival: whiter, more blue-shifted, into the
+  ultraviolet, with far more arcing. Claude's note: that is the balance.
+  Nobody sees you coming, but everyone in the system sees where you came
+  through, so it is a weapon for arriving and a liability for hiding.
+- **The evil path (Astra): "if you want to go really evil in this game,
+  you can build a relativistic kill missile with it."** Correction from
+  Astra: **it does not need Wren's drive.** Any slipspace drive will do,
+  fitted to a big solid chunk of whatever instead of a ship ("you can just
+  yeet half an asteroid at a station"), because things come out of
+  slipspace at near-relativistic speeds. With an ordinary drive it still
+  makes its arrival cloud first, so the target gets a warning. With Wren's
+  drive there is no cloud: that is the empires' nightmare made real, and
+  why the design was locked up.
+  Claude's sketch: possible, and costing everything. Launching one is the
+  heaviest crime in the game, heavier than firing on a suited spacer:
+  every faction's infamy at maximum at once, bounties everywhere, and the
+  story spreading through the rumour system as the worst thing anyone has
+  done since the condemned crossings. The drive goes with the rock. A
+  warned target (ordinary drive) can evacuate, scramble or shoot it down;
+  an unwarned one (Wren's) cannot. Open for Astra: how near-relativistic
+  exit speed squares with ordinary ships arriving slowly enough to dock
+  (do drives normally shed it, and a rock just doesn't?), and whether any
+  faction would quietly pay you to do it.
+  **How ordinary ships stop (Astra):** their shields do it. Pushing the
+  shield against the star's solar wind and the magnetohydrodynamic forces
+  of its plasma sheds most of the arrival energy, and that releases a
+  small burst of radiation - the blue flash on arrival. A rock has no
+  shields, so it does not stop: that is what makes an RK. Claude's notes:
+  this gives shields a second job and a failure mode (arrive with shields
+  down or damaged and you come in hot and fast), and it makes the star
+  matter - a quiet red dwarf gives less to brake against than a busy
+  bright star, so some arrivals are harder than others. It also explains
+  Wren's brighter after-flash: more energy shed, all at once.
+- **The same tool, used for mining (Astra).** How much it can do depends
+  on how much fuel goes into the launch. Enough, and it cracks a planet
+  into chunks that gravitationally reattract - but open, so the interior's
+  goods are reachable in a way a mining vessel never manages. On a small
+  scale, a regular RK is a mining tool: crack a comet or asteroid you are
+  working, in an uninhabited system, and it is legal. Claude's notes: this
+  is the planetary scanner's best friend - the interior model (gravimeter
+  + magnetometer + ore, PLAN 2026-11-22) tells you what is inside, and the
+  rock tells you how to get at it. It also crosses two standing rules,
+  for Astra to decide: "planet geology doesn't change" (2026-11-13), and
+  the clockwork orbits (nothing falls out of the sky). Perhaps: asteroids
+  and comets can be cracked freely; a cracked planet becomes a new body
+  (a rubble world), fixed from then on, recorded in the save rather than
+  regenerated from the seed.
+- **Why everyone wants it.** It is the unlocked drive: no governor, no
+  licence lock, half as visible, and it arrives with no warning. Not
+  much faster. That is exactly why every power wants it, and why the end of the hunt is a choice: fly it, sell it to
+  one power, hand it to the Pax, or publish the design and break the
+  monopoly (and live with what that starts, given that an untracked drive
+  is a missile with a cockpit).
+
+---
+
+## Idea — the Pax heist, and what comes out of a precursor wreck (2026-12-14)
+
+From the founding-story session (src/legends.js, the HISTORY tab in
+src/lore.js). Nothing here is built; this is the design as agreed by voice.
+
+**The Pax Scientifica** is the galaxy's university, with campuses inside
+every empire. It holds all the knowledge, and holds some of it back,
+because it would make war too easy (Astra). There is always someone in the
+Syndicate looking for somebody to break in and steal it (Astra).
+
+**The heist (Astra: "that would be cool").** A job the bar's Syndicate
+fixer (fixer.js) offers: get into a Pax archive, take the data, get out.
+Claude's sketch, for Astra to change:
+- The data leaves as a **physical core**, cargo you carry, not a file. A
+  file is trivial to copy and so not worth a heist; a core can be scanned
+  for, chased, intercepted and dropped. It rides the contraband rules a
+  sabotage device already uses (Phase 10).
+- **Getting in** uses what exists: boarding, walkable ports, the
+  first-person station interiors. Getting out is a chase, and the band
+  (band.js) can carry the alarm.
+- **The catch is who you sell it to.** The Pax held it back for a reason.
+  The infamy system already records who you dealt with; a stolen core
+  sold to one power is something its rivals find out about, later, by the
+  rumour timetable (rumours.js), not instantly. You get paid well and you
+  may have started something.
+- Reporting the job to the Pax instead is a choice too: standing with the
+  Pax, a grudge with the Syndicate.
+
+**Precursor finds (Astra).** Not everything in a precursor wreck is black-
+market salvage: there can be **precursor weapons** you cannot buy anywhere
+and can fit to your ship, and a **precursor jump drive** more efficient
+than yours. Humans cannot read the precursor language, so **there is no
+manual**. Claude's sketch: the gear works, but its quirks (a recharge
+nobody understands, a jump that sometimes lands off-target) are learned by
+using it, and the Pax pays a fortune to study it. Guardrail from the same
+session: nothing that crosses the galaxy on a tonne of hydrogen.
+
+---
+
 ## Awaited: the medical ship
 
 A new ship class is coming, with a model to follow. Nothing to build until

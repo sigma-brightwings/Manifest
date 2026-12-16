@@ -16310,7 +16310,11 @@
     ctx.restore();
     if (m.note) drawMenuNote(ctx, box, m.note);
   }
-  var conc = { port: null, said: {}, heard: {}, paAt: 0, quietUntil: 0, seen: 0, n: 0 };
+  var conc = { port: null, said: {}, heard: {}, paAt: 0, quietUntil: 0, seen: 0, n: 0, argue: null };
+  /* Two patrons at it (2026-12-14): each line of an argument after the
+   * first waits this long, so it can be read before the answer comes. And
+   * how far round you count heads for "how busy is the bar". */
+  var CONC_ARGUE_GAP_MS = 4200, CONC_CROWD_M = 10, CONC_ARGUE_PAIR_M = 2.2;
   function updateConcourse(dt) {
     var C = global.Concourse, w = G.walk;
     if (!C || !w || w.ship || !G.ship.docked || !G.sys || !G.sys.byId) return;
@@ -16318,7 +16322,7 @@
     if (!port) return;
     var now = performance.now();
     if (conc.port !== port.id || now - conc.seen > 30000) {
-      conc.port = port.id; conc.said = {}; conc.heard = {}; conc.paAt = CONC_PA_FIRST; conc.quietUntil = 0; conc.n = 0;
+      conc.port = port.id; conc.said = {}; conc.heard = {}; conc.paAt = CONC_PA_FIRST; conc.quietUntil = 0; conc.n = 0; conc.argue = null;
       conc.detain = null;
       /* SOMEBODY MAY COME OVER, once this visit (concourse.js approach).
        * One roll a visit, seeded by port and game day, against how known
@@ -16348,22 +16352,61 @@
     if (conc.detain) { stepDetain(C, port, w, dt); return; }
     if (conc.appr && stepApproach(C, port, w, dt, busy)) return;
     conc.paAt -= dt;
-    if (conc.paAt <= 0 && !busy) {
+    if (conc.paAt <= 0 && !busy && !conc.argue) {
       var line = null;
       try { line = C.paLine(G, port, G.sys, G.t, conc.said); } catch (e) { line = null; }
       conc.n++;
       conc.paAt = CONC_PA_GAP + ((global.RNG ? global.RNG.hashString(port.id + '|pa|' + conc.n) : 0) % CONC_PA_JITTER);
       if (line) { conc.said[line.key] = 1; HOOKS.sound('chime'); say('PA  ·  ' + line.text, 8); return; }
     }
+    /* The rest of an argument already under way, a line at a time. */
+    if (conc.argue) {
+      if (now < conc.argue.next) return;
+      var nextLine = conc.argue.lines.shift();
+      if (nextLine) {
+        say(nextLine.name + ':  “' + nextLine.text + '”', 5);
+        conc.argue.next = now + CONC_ARGUE_GAP_MS;
+      }
+      if (!conc.argue.lines.length) { conc.argue = null; conc.quietUntil = now + CONC_HEAR_GAP_MS; }
+      return;
+    }
     if (busy || now < conc.quietUntil || !npcScene || npcScene.kind === 'ship') return;
     var ppl = npcScene.people || [];
+    /* How busy it is round you: everybody not behind a counter or on duty,
+     * within a room's width. Astra: the talk should depend on how many
+     * people are in the bar. */
+    var crowd = 0;
+    for (var ci = 0; ci < ppl.length; ci++) {
+      var cp = ppl[ci];
+      if (cp.staff || cp.away) continue;
+      if (Math.hypot(cp.x - w.x, cp.z - w.z) <= CONC_CROWD_M) crowd++;
+    }
     for (var i = 0; i < ppl.length; i++) {
       var p = ppl[i];
       if (conc.heard[p.id]) continue;
       if (Math.hypot(p.x - w.x, p.z - w.z) > CONC_HEAR_M) continue;
       conc.heard[p.id] = 1;
+      /* Somebody standing with them? Then perhaps they are arguing. */
+      if (C.argue) {
+        for (var qi = 0; qi < ppl.length; qi++) {
+          var q = ppl[qi];
+          if (q === p || conc.heard[q.id] || q.away) continue;
+          if (Math.hypot(q.x - p.x, q.z - p.z) > CONC_ARGUE_PAIR_M) continue;
+          var row = null;
+          try { row = C.argue(G, port, G.sys, p, q, G.t, crowd); } catch (e) { row = null; }
+          if (!row || !row.length) continue;
+          conc.heard[q.id] = 1;
+          var first = row.shift();
+          if (global.Legends) global.Legends.note(G, first.text);
+          say(first.name + ':  “' + first.text + '”', 5);
+          conc.argue = { lines: row, next: now + CONC_ARGUE_GAP_MS };
+          if (!row.length) { conc.argue = null; conc.quietUntil = now + CONC_HEAR_GAP_MS; }
+          return;
+        }
+      }
       var said = null;
-      try { said = C.overheard(G, port, G.sys, p, G.t); } catch (e) { said = null; }
+      try { said = C.overheard(G, port, G.sys, p, G.t, crowd); } catch (e) { said = null; }
+      if (said && global.Legends) global.Legends.note(G, said);
       if (!said) continue;
       say((p.name || 'Someone') + ':  “' + said + '”', 6);
       conc.quietUntil = now + CONC_HEAR_GAP_MS;
@@ -19361,6 +19404,9 @@
       ctx.fillText(L.id, 12, y);
       ctx.fillStyle = MFD_INK;
       ctx.fillText(clipText(L.text, Math.max(8, Math.floor((msgRight - msgX) / chW))), msgX, y);
+      /* Heard on the band: into the encyclopedia, whole, even when the row
+       * has to clip it (legends.js, 2026-12-14). */
+      if (global.Legends) global.Legends.note(G, L.text);
       ctx.fillStyle = MFD_DIM;
       ctx.textAlign = 'right';
       ctx.fillText(clipText(L.dest, Math.floor(destW / chW)), MFD_W - 10, y);
@@ -23191,7 +23237,7 @@
 
     if (G.showCatalogue && global.Screens && global.Screens.drawCatalogue) global.Screens.drawCatalogue(ctx, w, h);
     /* The pip board and what is hurt (systems.js), under every modal. */
-    if (flying() && !G.hyper && !G.market && !G.showHelp) drawSystemsHud(ctx, w, h, top);
+    if (flying() && !G.hyper && !G.market && !G.showHelp && !G.showCatalogue) drawSystemsHud(ctx, w, h, top);
     if (G.showHelp) drawHelp(ctx, w, h);
     if (G.market) drawMarket(ctx, w, h);
     if (G.analyser) drawAnalyser(ctx, w, h);

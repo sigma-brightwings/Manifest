@@ -202,8 +202,9 @@ check('a galaxy-less call is refused rather than throwing',
 
 console.log('\n--- 6. the page hangs together ---');
 var gs = L.groups(many, gal);
-check('three groups, in reading order',
-      gs.length === 3 && gs[0].id === 'factions' && gs[1].id === 'ports' && gs[2].id === 'types',
+check('four groups, in reading order',
+      gs.length === 4 && gs[0].id === 'factions' && gs[1].id === 'ports' && gs[2].id === 'types' &&
+      gs[3].id === 'history',
       gs.map(function (g) { return g.label; }).join(' '));
 check('every entry has a name, a kind and copy',
       L.all(null, gal).every(function (e) {

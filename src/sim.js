@@ -4102,6 +4102,14 @@
           (dst ? dst.name : 'onward');
     } else {
       text = pick(SAY_CRUISE);
+      /* Ships passing rumours on the band (legends.js, 2026-12-14). Only a
+       * ship with nothing operational to say, so the lore never hides a
+       * phase or a cargo call. Keyed on the route and the window, so the
+       * whole channel still turns over together. */
+      var F = global.Legends;
+      var lore = F && F.bandLine
+        ? F.bandLine(st.route.id + '|' + Math.floor(t / SAY_WINDOW)) : null;
+      if (lore) text = lore;
     }
 
     return {

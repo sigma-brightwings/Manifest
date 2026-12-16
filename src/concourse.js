@@ -189,7 +189,7 @@
    * What `person` (an npc.js person) says as you pass, or null. Staff at
    * their counters do not chatter; the law does not gossip. */
   var QUIET = { clerk: 1, bartender: 1, steward: 1, security: 1, tactical: 1, customs: 1, marine: 1, enforcer: 1, heavy: 1, fixer: 1 };
-  function overheard(G, port, sys, person, t) {
+  function overheard(G, port, sys, person, t, crowd) {
     if (!person || QUIET[person.role] || person.staff) return null;
     var RNG = global.RNG, h = RNG ? RNG.hashString('ovh|' + person.id) : 0;
     /* A docked ship's crew: about their own sailing, from the timetable. */
@@ -216,6 +216,15 @@
         if (line) return line;
       }
     }
+    /* The founding story, as the bars tell it (legends.js, 2026-12-14): some
+     * people, with nothing about you or their own sailing to say, talk
+     * about Marrow, Wren and the rest. Keyed on the person, so the same
+     * person tells the same story. */
+    var L = global.Legends;
+    if (L && L.barLine) {
+      var lore = L.barLine('ovh|' + person.id, crowd);
+      if (lore) return lore;
+    }
     var short = marketShort(port);
     if (short.length) {
       var s = short[h % short.length].toLowerCase();
@@ -225,6 +234,24 @@
       return ml[(h >> 3) % ml.length];
     }
     return null;
+  }
+
+  /* ---- two of them at it (2026-12-14) ---------------------------------------
+   * Astra: "patrons arguing with one another over things", over the story
+   * or "who owes the next round". `a` and `b` are two people standing
+   * together; staff and the law keep out of it. Returns the exchange as
+   * [{ name, text }] in order, or null. `crowd` is how many are about: an
+   * empty bar has nobody to argue with. */
+  function argue(G, port, sys, a, b, t, crowd) {
+    if (!a || !b || a.id === b.id) return null;
+    if (QUIET[a.role] || a.staff || QUIET[b.role] || b.staff) return null;
+    var L = global.Legends;
+    var lines = L && L.argument ? L.argument(a.id, b.id, crowd) : null;
+    if (!lines) return null;
+    return lines.map(function (l) {
+      var who = l.who ? b : a;
+      return { name: who.name || 'Someone', text: l.text };
+    });
   }
 
   /* ---- somebody comes up to you (2026-11-18) ---------------------------------
@@ -345,7 +372,7 @@
     fame: fame, approachChance: approachChance, canApproach: canApproach, approach: approach, tip: tip,
     isLaw: isLaw, portFaction: portFaction,
     APPROACH_BASE: APPROACH_BASE, APPROACH_PER: APPROACH_PER, APPROACH_MAX: APPROACH_MAX,
-    schedule: schedule, paLine: paLine, overheard: overheard,
+    schedule: schedule, paLine: paLine, overheard: overheard, argue: argue,
     clock: clock, inWords: inWords, marketShort: marketShort, bountyHere: bountyHere, shipCalled: shipCalled,
     BOARD_HOURS: BOARD_HOURS, DUE_SOON: DUE_SOON
   };

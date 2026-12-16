@@ -516,11 +516,95 @@
   }
 
 
-  /* ---- THE THREE GROUPS, in the order a reader wants them -------------- */
+  /* ---- HISTORY: how anybody got out here (2026-12-14) -------------------
+   * Astra: the stories about those people should be in the game
+   * encyclopedia. These are the same story legends.js has people tell in
+   * bars and on the band, written up as an encyclopedia would: what the
+   * official record says, and what spacers say instead.
+   *
+   * Seed-independent and never gated: this is schoolbook history, known to
+   * everyone in every galaxy. Each entry is careful to say what is RECORD
+   * and what is RUMOUR, because nothing in the game confirms the rumours
+   * (Astra's guardrail: not No Man's Sky, no mystic drive). */
+  /* THE RECORD is short enough for any window (Astra: anything that would
+   * get cut off goes on its own page, built up as you hear rumours). What
+   * spacers say instead lives on each figure's WHAT THEY SAY page, which
+   * starts empty and gains a line for every rumour you overhear about it
+   * (legends.js note/heard, G.heardLore). */
+  var HISTORY = [
+    { id: 'hist-lanes', topic: 'precursors', name: 'The slipspace lanes', kind: 'the precursors', order: 0,
+      specs: [['Built by', 'nobody living'], ['Anchored on', 'the gravity well of every star'], ['Found', 'empty']],
+      prose: 'Humanity did not invent slipspace; it found it. A network of corridors runs beneath ordinary ' +
+             'space, star to star, each anchored on a gravity well like a chain on a lighthouse. Whoever ' +
+             'built it is gone. What they left are wrecks on a few worlds, and cores that think. Every empire ' +
+             'forbids private trade in the cores.' },
+    { id: 'hist-marrow', topic: 'marrow', name: 'Lucien Marrow', kind: 'the first crossing', order: 1,
+      specs: [['Known as', 'the Lightbringer'], ['Remembered for', 'the first crossing'], ['Co-pilot', 'Barnaby Crane']],
+      prose: 'The official history: Lucien Marrow, industrialist and captain, steered his ship into a star ' +
+             'and came out at another, proving the stars were doorways. The schoolbooks call it the Plunge. ' +
+             'There are statues.' },
+    { id: 'hist-crane', topic: 'crane', name: 'Barnaby Crane', kind: 'the first crossing', order: 2,
+      specs: [['Role', 'co-pilot'], ['In the schoolbooks', 'barely']],
+      prose: 'Marrow’s co-pilot on the first crossing. The official histories give him a line, if that: ' +
+             'he flew the ship while Marrow made the decision. What the ship was carrying, they do not say.' },
+    { id: 'hist-vashti', topic: 'vashti', name: 'Cordelia Vashti', kind: 'the condemned crossings', order: 3,
+      specs: [['Office', 'magistrate'], ['Signed', 'the warrants of the condemned crossings']],
+      prose: 'After Marrow nobody knew whether a ship sent into a star would come out anywhere. So the next ' +
+             'crossings were made by condemned prisoners, one ship at a time. Magistrate Cordelia Vashti ' +
+             'signed the warrants. The record calls her prudent.' },
+    { id: 'hist-wren', topic: 'wren', name: 'Wren Okafor', kind: 'the condemned crossings', order: 4,
+      specs: [['Convicted of', 'killing a magistrate'], ['Sent by', 'Cordelia Vashti'], ['Came back with', 'charts, and a drive'], ['Remembered by', 'the Pax Scientifica']],
+      prose: 'Condemned for killing a magistrate, and sent into a star. She came back, with charts of the lanes and a drive off a precursor wreck ' +
+             'that could be taken apart and copied. Every slipspace drive flying descends from it. Almost ' +
+             'nobody outside the Pax Scientifica knows her name.' },
+    { id: 'hist-drive', topic: 'drive', name: 'The drive and the lock', kind: 'why the design is secret', order: 5,
+      specs: [['Every drive sold', 'licensed, governed and beaconed'], ['The original', 'whereabouts unknown']],
+      prose: 'The drives the yards sell are not the drive Wren Okafor brought back. Each is licensed, limited, ' +
+             'and carries a beacon. The reason given is safety: an untracked ship that can drop out of ' +
+             'slipspace anywhere is, in effect, a missile with a cockpit.' },
+    { id: 'hist-pax', topic: 'pax', name: 'The Pax Scientifica', kind: 'the galactic university', order: 6,
+      specs: [['What it is', 'a university, with campuses in every empire'], ['Holds', 'more than it publishes']],
+      prose: 'The galaxy\u2019s university, and the natural buyer for anything out of a precursor wreck. It keeps ' +
+             'Wren Okafor\u2019s memory when nobody else does. It also keeps knowledge back: some of what it has ' +
+             'learned would make war too easy, and it does not publish that.' },
+    { id: 'hist-lanetales', topic: 'lanes', name: 'Tales of the lanes', kind: 'what crews say about slipspace', order: 7,
+      specs: [['Officially', 'navigation error and fatigue'], ['Unofficially', 'see what they say']],
+      prose: 'Every lane has its stories, and the empires have an answer for each: navigation error, fatigue, ' +
+             'lane sickness. Crews have other names for what happens out there, and some routes they will not fly.' }
+  ];
+  var LISTEN = 'Nothing yet. People talk about this in station bars and on the band; what you overhear ' +
+               'is written in here.';
+
+  function history(G) {
+    var Leg = global.Legends, out = [];
+    HISTORY.forEach(function (h) {
+      out.push({ id: h.id, name: h.name, group: 'history', kind: h.kind,
+                 specs: h.specs.slice(), prose: h.prose,
+                 links: [{ group: 'history', id: h.id + '-said', label: 'What they say' }],
+                 sort: 0, order: h.order * 2 });
+      /* WHAT THEY SAY: built up a line at a time as you hear it. */
+      var got = Leg && Leg.heard ? Leg.heard(G, h.topic) : { lines: [], total: 0 };
+      out.push({ id: h.id + '-said', name: h.name + ': what they say', group: 'history',
+                 kind: 'rumours heard',
+                 specs: [['Heard', got.lines.length + ' of ' + got.total], ['Confirmed', 'none of it']],
+                 /* One thing said to a line, each in its own quote marks; an
+                  * argument already has a pair round each side of it. */
+                 ownQuotes: true,
+                 prose: got.lines.length ? got.lines.map(function (l) {
+                   return l.charAt(0) === '\u201c' ? l : '\u201c' + l + '\u201d';
+                 }).join('\n') : LISTEN,
+                 links: [{ group: 'history', id: h.id, label: 'The record' }],
+                 sort: 0, order: h.order * 2 + 1 });
+    });
+    return out;
+  }
+
+  /* ---- THE GROUPS, in the order a reader wants them -------------------- */
   var GROUPS = [
     { id: 'factions', label: 'FACTIONS', note: 'who holds what, once you have been there' },
     { id: 'ports',    label: 'PORTS',    note: 'the fourteen patterns, and where the berths are' },
-    { id: 'types',    label: 'TYPES',    note: 'worlds, stars and the governments over them' }
+    { id: 'types',    label: 'TYPES',    note: 'worlds, stars and the governments over them' },
+    { id: 'history',  label: 'HISTORY',  note: 'how anybody got out here, and what is said about it' }
   ];
 
   function types() {
@@ -528,7 +612,7 @@
   }
 
   function all(G, galaxy) {
-    return factionKinds().concat(factions(G, galaxy), portPatterns(), types());
+    return factionKinds().concat(factions(G, galaxy), portPatterns(), types(), history(G));
   }
 
   /* Sorted the way the subject wants reading, not alphabetically: stars
@@ -560,7 +644,7 @@
     portPatterns: portPatterns, splitPortId: splitPortId,
     factionKinds: factionKinds, factions: factions,
     knownFactions: knownFactions, factionProgress: factionProgress, kindOf: kindOf,
-    types: types, all: all, groups: groups, find: find,
+    types: types, history: history, all: all, groups: groups, find: find,
     WORLD_PROSE: WORLD_PROSE, GOV_PROSE: GOV_PROSE, STAR_PROSE: STAR_PROSE,
     PORT_PROSE: PORT_PROSE, PORT_NAME: PORT_NAME, KIND_PROSE: KIND_PROSE,
     KIND_NAME: KIND_NAME, LIVERY_NAME: LIVERY_NAME, SIZE_NAME: SIZE_NAME

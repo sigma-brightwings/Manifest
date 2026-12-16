@@ -328,6 +328,10 @@
        * reference holding only what is in the racks today, which is
        * exactly what that career had before this line existed. */
       seenItems: G.seenItems || {},
+      /* WHAT YOU HAVE OVERHEARD of the founding story (legends.js), which
+       * builds the encyclopedia's WHAT THEY SAY pages. Additive: an older
+       * save has none, and restores as a career that has heard nothing. */
+      heardLore: G.heardLore || {},
       /* WHAT YOU HAVE SOLD, AND TO WHOM (intel.js). The risk model is
        * entirely a function of this, so a reload must not launder it. */
       intel: G.intel || {},
@@ -756,7 +760,7 @@
   function blank(G) {
     ['surveys', 'claims', 'extracted', 'licences', 'marks', 'markCredited', 'suspended', 'patron',
      'powers', 'milsats', 'digs', 'people', 'tithe', 'turncoats', 'workoff', 'onTheTake', 'sabotage',
-     'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'deadPanels', 'npcDrones', 'protectionSeen',
+     'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'heardLore', 'deadPanels', 'npcDrones', 'protectionSeen',
      'queueJumps', 'troublemaker', 'corruptionShift'].forEach(function (k) { G[k] = {}; });
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
     /* And the pass a pip was in the middle of (claims.js resetPips). */
@@ -905,6 +909,10 @@
     G.seenItems = {};
     if (data.seenItems) for (var sik in data.seenItems) {
       if (Object.prototype.hasOwnProperty.call(data.seenItems, sik)) G.seenItems[sik] = 1;
+    }
+    G.heardLore = {};
+    if (data.heardLore) for (var hlk in data.heardLore) {
+      if (Object.prototype.hasOwnProperty.call(data.heardLore, hlk)) G.heardLore[hlk] = 1;
     }
     G.patron = {};
     if (data.patron) for (var pk in data.patron) {
