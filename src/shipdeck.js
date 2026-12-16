@@ -2074,6 +2074,27 @@
   /* The reactor window's glass (gl.js '~h': opacity h/15) and the rod
    * drives' lamps. The glow itself is reactorGlowMesh's. */
   var ROD_LAMP = '!#7dff9a';
+  /* Where naval room `r` opens onto the tram (A TRAM PLATFORM OPENS ONTO
+   * ITS TRAMWAY), by side: for a platform, the end facing its tramway; for
+   * the tramway, BOTH ends, one for each platform (the first cut found one
+   * and left the aft end walled). Each { side, x0, x1, top, zFar }: the
+   * shared span, its height, and where the other room's wall stands. */
+  var MOUTH_GAP = 0.5;
+  function tramMouth(p, r) {
+    var found = {};
+    if (!p.tram || (r.sub !== 'platform' && r.sub !== 'tramway')) return found;
+    var others = p.rooms.filter(function (q) {
+      return q.kind === 'naval' && q.deck === r.deck && q !== r && (r.sub === 'platform' ? q.sub === 'tramway' : q.sub === 'platform');
+    });
+    for (var i = 0; i < others.length; i++) {
+      var q = others[i], x0 = Math.max(r.x0, q.x0), x1 = Math.min(r.x1, q.x1);
+      if (!(x1 - x0 > 0.5)) continue;
+      var top = deckFy(p, r.deck) + Math.min(r.y1, q.y1);
+      if (Math.abs(r.z0 - q.z1) < MOUTH_GAP) found.z0 = { side: 'z0', x0: x0, x1: x1, top: top, zFar: q.z1 };
+      if (Math.abs(r.z1 - q.z0) < MOUTH_GAP) found.z1 = { side: 'z1', x0: x0, x1: x1, top: top, zFar: q.z0 };
+    }
+    return found;
+  }
   function deckFy(p, dk) { return p.deckY && p.deckY[dk] !== undefined ? p.deckY[dk] : p.floorY; }
   function navalMesh(m, pal, p) {
     var rs = p.rooms.filter(function (r) { return r.kind === 'naval'; });
@@ -2118,7 +2139,36 @@
           .concat(windows[side]);
         wallHoles(m, P, a0, a1, fy, cy, holes, wall);
       }
-      ['x0', 'x1', 'z0', 'z1'].forEach(wallRun);
+      /* A TRAM PLATFORM OPENS ONTO ITS TRAMWAY (2026-12-16). Every naval
+       * room was walled all round, cut only for doors, and nobody walks
+       * from platform to tramway (you ride it), so there was no door: both
+       * ends of the tramway were solid, the gate stood in front of a blank
+       * wall and the tram waiting behind it could not be seen. Found in
+       * Astra's models of the Carrier and the capital ship (tools/export-
+       * interior.js). The wall between them is left out wherever the two
+       * share it, and the wall's thickness between them is floored, roofed
+       * and walled at the sides, as the decked layout's mouth is. */
+      var mouths = tramMouth(p, r);
+      ['x0', 'x1', 'z0', 'z1'].forEach(function (side) {
+        var mouth = mouths[side];
+        if (mouth) {
+          /* Either side of the opening, where this room is wider than it. */
+          var P = function (u, y) { return [u, y, r[side]]; };
+          if (mouth.x0 > r.x0 + 1e-4) wallHoles(m, P, r.x0, mouth.x0, fy, cy, [], wall);
+          if (mouth.x1 < r.x1 - 1e-4) wallHoles(m, P, mouth.x1, r.x1, fy, cy, [], wall);
+          if (mouth.top < cy - 1e-4) wallHoles(m, P, mouth.x0, mouth.x1, mouth.top, cy, [], wall);
+          /* The platform fills the gap to the tramway's own end. */
+          if (r.sub === 'platform' && Math.abs(mouth.zFar - r[side]) > 1e-4) {
+            var za = Math.min(mouth.zFar, r[side]), zb = Math.max(mouth.zFar, r[side]);
+            flatQuad(m, mouth.x0, mouth.x1, za, zb, fy, floor, 'floor');
+            flatQuad(m, mouth.x0, mouth.x1, za, zb, mouth.top, pal.ceil, 'ceil');
+            quad(m, [mouth.x0, fy, za], [mouth.x0, fy, zb], [mouth.x0, mouth.top, zb], [mouth.x0, mouth.top, za], wall);
+            quad(m, [mouth.x1, fy, za], [mouth.x1, fy, zb], [mouth.x1, mouth.top, zb], [mouth.x1, mouth.top, za], wall);
+          }
+          return;
+        }
+        wallRun(side);
+      });
       /* The reactor's light spilling into this room through the window (or
        * a tunnel's port) in its wall (spillOnto). */
       ((p.naval && p.naval.reactors) || []).forEach(function (rx) {
@@ -2938,8 +2988,12 @@
                   xc: tx, x0: tx - GATE_HW, x1: tx + GATE_HW, z0: zg - 0.05, z1: zg + 0.05, hw: GATE_HW, h: GATE_H,
                   deck: tdk, endZ: end === 'a' ? tram.a : tram.b, label: 'Platform gate' };
         gates.push(g);
+        /* The sign says what the platform's control says (2026-12-16): the
+         * naval decks' aft control reads "forward", with no lift at that
+         * end, and the sign said "forward to the lift" all the same. */
+        var where = String(it.label || '').replace(/^\s*tram\s*[—-]+\s*/i, '');
         cues.push({ id: 'tram-' + end, kind: 'tram', end: end, deck: tdk, x: tx, z: edge, face: face, gate: g.id,
-                    sign: end === 'a' ? 'TRAM  —  aft to engineering' : 'TRAM  —  forward to the lift' });
+                    sign: 'TRAM  —  ' + (where || (end === 'a' ? 'aft to engineering' : 'forward')) });
       });
     }
     items.forEach(function (it) {
