@@ -572,6 +572,8 @@
     G.ship.wagesTo = G.t;
     var refused = global.Start.outfitMining(G.ship, G);
     if (refused.length) console.warn('mining start refused', refused);
+    /* Two crew, so the link reaches people on the rock (start.js crewMining). */
+    var crew = global.Start.crewMining(G.ship, G.seed);
     G.ship.fwd = V.clone(at.fwd);
     G.ship.right = V.norm(V.cross(at.fwd, at.up));
     G.ship.up = V.cross(G.ship.right, G.ship.fwd);
@@ -595,6 +597,7 @@
     var papers = global.Start.miningPapers(G, G.sys, G.t);
     G.startLine = ('Mining start: SHIFT+K holds the rock ahead and SHIFT+G drops the gear - she settles onto it, and N sets a drone down' +
         (papers ? ' (you hold the claim on ' + papers.belt.name + ')' : '') +
+        (crew.length >= 2 ? '.  ' + crew[0].name + ' and ' + crew[1].name + ' are aboard: step off onto the rock and press F to found an outpost' : '') +
         '.  Or hold SPACE to cut the rock and fly through the pieces to scoop them' +
         (head ? '.  ' + head.name + ' buys ore, and is locked' : '') + '.  Nothing here is saved');
     return true;
