@@ -884,5 +884,53 @@ check('every hull: the overhead and both rear screens have mounts', !mountMiss.l
 check('the overhead screen hangs on two arms, each rear screen on at least one', !noArms.length, noArms.join(', '));
 check('and every arm reaches solid wall or deckhead, never glass', !floating.length, floating.slice(0, 6).join('; '));
 
+console.log('--- the bridge bulkhead is drawn once (2026-12-16) ---');
+/* Astra: a z-fight on a bulkhead just outside the Bollard's airlock. Her
+ * cockpit's stair is all landing (stepZ on doorZ), and its soffit stood in
+ * the bridge bulkhead's cockpit face, a wall-coloured band over the bulk-
+ * coloured face. On every hull: in the plane of that face, no two faces of
+ * different colours overlap by more than a sliver. Faces only; the lit trim
+ * round the door stands 4 mm proud of it on purpose. */
+(function () {
+  function faces(m) {
+    var out = [];
+    (m && m.f || []).forEach(function (f, i) {
+      for (var k = 1; k + 1 < f.length; k++) out.push({ p: [m.v[f[0]], m.v[f[k]], m.v[f[k + 1]]], c: String(m.c ? m.c[i] : '') });
+    });
+    return out;
+  }
+  function overlap(A, B) {
+    /* Separating axes in (x, y): both are triangles in one z plane. */
+    var P = [A.p, B.p];
+    for (var pi = 0; pi < 2; pi++) for (var e = 0; e < 3; e++) {
+      var p0 = P[pi][e], p1 = P[pi][(e + 1) % 3], nx = p1[1] - p0[1], ny = p0[0] - p1[0], nl = Math.hypot(nx, ny);
+      if (nl < 1e-9) return false;
+      nx /= nl; ny /= nl;
+      var a = A.p.map(function (q) { return q[0] * nx + q[1] * ny; }), b = B.p.map(function (q) { return q[0] * nx + q[1] * ny; });
+      if (Math.max.apply(null, a) <= Math.min.apply(null, b) + 0.002 || Math.max.apply(null, b) <= Math.min.apply(null, a) + 0.002) return false;
+    }
+    return true;
+  }
+  var twice = [], looked = 0;
+  ids.forEach(function (id) {
+    var d = R.shipInterior(ship(id)), p = d && d.plan, dB = p && SD.doorById(p, 'bridge');
+    if (!dB || !dB.wall || !d.meshes || !d.meshes.room) return;
+    looked++;
+    /* The cockpit face, wherever the deck's mesh put it (the room is one
+     * mesh by now, any raise already applied). */
+    var z = dB.wall[1];
+    var inPlane = faces(d.meshes.room).filter(function (T) {
+      return T.p.every(function (v) { return Math.abs(v[2] - z) < 0.001; });
+    });
+    for (var i = 0; i < inPlane.length; i++) for (var j = i + 1; j < inPlane.length; j++) {
+      if (inPlane[i].c === inPlane[j].c || !overlap(inPlane[i], inPlane[j])) continue;
+      twice.push(id + ' ' + inPlane[i].c + '/' + inPlane[j].c);
+      i = inPlane.length; break;
+    }
+  });
+  check('every hull\'s bridge bulkhead face is one colour wherever it is drawn', looked > 10 && !twice.length,
+        looked + ' hulls' + (twice.length ? ': ' + twice.join(', ') : ''));
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -3927,7 +3927,14 @@
       quad(m, [x, yl, d0], [x, yl, sz], [x, cs, sz], [x, cs, d0], pal.wall);
     });
     quad(m, [x0, cs, d0], [x1, cs, d0], [x1, cs, sz], [x0, cs, sz], pal.ceil);
-    if (cs > cy + 0.001) quad(m, [x0, cy, sz], [x1, cy, sz], [x1, cs, sz], [x0, cs, sz], pal.wall);
+    /* NOT ON A STAIR WITH NO RUN (2026-12-16). Astra saw a z-fight on a
+     * bulkhead just outside the Bollard's airlock. Hers is the one stair
+     * that is all landing: no rise, stepZ on doorZ. Its soffit then stands
+     * in the bridge bulkhead's own cockpit face, which the caller already
+     * raises to this ceiling (cyS + rise), so the band from cy up to cs
+     * was drawn twice in one plane in two colours. With no run there is no
+     * step down to close. */
+    if (cs > cy + 0.001 && sz - d0 > 0.01) quad(m, [x0, cy, sz], [x1, cy, sz], [x1, cs, sz], [x0, cs, sz], pal.wall);
     return cs;
   }
   /* How far above the deck's floor the floor is at (x, z) in plan `p`: a
