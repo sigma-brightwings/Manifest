@@ -496,12 +496,45 @@
     var a = Math.abs(lat);
     return (a < K.CL_DRY_LAT || a > K.CL_STORM_LAT + 0.17) ? -1 : 1;
   }
+  /* WHOSE SUN (2026-12-16). Every sun direction in this file used to be
+   * taken from sys.root. Round a single star that is the star; round a
+   * distant companion it is the OTHER star, hundreds of AU away - a moon
+   * of Veis B had its season, its noon and its daylight worked out from
+   * Veis A. 112 worlds with air across kawartha, beaverton and driftwood.
+   *
+   * The sun is whatever the world's line of parents reaches first that is
+   * a star or a barycentre: a moon climbs to its planet, the planet's
+   * parent is its sun. A circumbinary world's is the pair's barycentre,
+   * which is what it was before (the root) and is what its year is about.
+   * `host` is the body whose orbit is the year - the world itself, or a
+   * moon's planet. Round a single star this returns sys.root and the
+   * planet, so every number there is the number it always was. */
+  function parentOf(b, sys) {
+    var pb = b && b.parentBody;
+    return typeof pb === 'object' ? pb : (pb && sys && sys.byId ? sys.byId[pb] : null);
+  }
+  function sunOf(body, sys) {
+    var host = body, guard = 0, pb = parentOf(host, sys);
+    while (pb && pb.kind !== 'star' && pb.kind !== 'barycentre' && guard++ < 6) {
+      host = pb; pb = parentOf(host, sys);
+    }
+    return { sun: pb || sys.root, host: pb ? host : body };
+  }
+  /* The light at a bare point, for the callers that have no body: the
+   * brightest star there (sim.js lightsAt). One star is the root, exactly. */
+  function sunAtPos(pos, sys, t) {
+    var Sim = global.Sim;
+    if (!(sys.stars && sys.stars.length > 1) || !Sim.lightsAt) return sys.root;
+    var L = Sim.lightsAt(pos, sys, t);
+    return (L && L.primary && L.primary.body) || sys.root;
+  }
+
   /* The sun's latitude on this world at time t: the season. */
   function subsolarLat(body, sys, t) {
     var Sim = global.Sim;
     sys = sys || (global.Game && global.Game.sys);
     if (!Sim || !Sim.bodyPosition || !sys || !sys.root || !body) return 0;
-    var sp = Sim.bodyPosition(sys.root, sys, t), bp = Sim.bodyPosition(body, sys, t);
+    var sp = Sim.bodyPosition(sunOf(body, sys).sun, sys, t), bp = Sim.bodyPosition(body, sys, t);
     var d = { x: sp.x - bp.x, y: sp.y - bp.y, z: sp.z - bp.z };
     var l = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
     if (!(l > 0)) return 0;
@@ -523,15 +556,13 @@
     sys = sys || (global.Game && global.Game.sys);
     if (!Sim || !Sim.bodyState || !sys || !sys.root || !body) return -1;
     /* A moon's year is its planet's (`parentBody`, an object or an id). */
-    var host = body, guard = 0;
-    while (host.kind === 'moon' && host.parentBody && guard++ < 4) {
-      var pb = typeof host.parentBody === 'object' ? host.parentBody : (sys.byId && sys.byId[host.parentBody]);
-      if (!pb || pb === sys.root) break;
-      host = pb;
-    }
-    var st = Sim.bodyState(host, sys, t), sp = Sim.bodyPosition(sys.root, sys, t);
+    /* The year is the host's orbit about its own sun (sunOf), in the
+     * sun's frame: velocity relative to it, which round a resting root is
+     * the velocity it always used. */
+    var so = sunOf(body, sys), host = so.host, ss = Sim.bodyState(so.sun, sys, t);
+    var st = Sim.bodyState(host, sys, t), sp = ss.pos;
     var r = { x: st.pos.x - sp.x, y: st.pos.y - sp.y, z: st.pos.z - sp.z };
-    var v = st.vel, h = { x: r.y * v.z - r.z * v.y, y: r.z * v.x - r.x * v.z, z: r.x * v.y - r.y * v.x };
+    var v = (ss.vel.x || ss.vel.y || ss.vel.z) ? { x: st.vel.x - ss.vel.x, y: st.vel.y - ss.vel.y, z: st.vel.z - ss.vel.z } : st.vel, h = { x: r.y * v.z - r.z * v.y, y: r.z * v.x - r.x * v.z, z: r.x * v.y - r.y * v.x };
     var hl = Math.sqrt(h.x * h.x + h.y * h.y + h.z * h.z);
     if (!(hl > 0)) return -1;
     h.x /= hl; h.y /= hl; h.z /= hl;
@@ -557,14 +588,10 @@
     var Sim = global.Sim;
     sys = sys || (global.Game && global.Game.sys);
     if (!Sim || !Sim.bodyState || !sys || !sys.root || !body) return 0;
-    var host = body, guard = 0;
-    while (host.kind === 'moon' && host.parentBody && guard++ < 4) {
-      var pb = typeof host.parentBody === 'object' ? host.parentBody : (sys.byId && sys.byId[host.parentBody]);
-      if (!pb || pb === sys.root) break;
-      host = pb;
-    }
-    var st = Sim.bodyState(host, sys, 0), sp = Sim.bodyPosition(sys.root, sys, 0);
-    var r = { x: st.pos.x - sp.x, y: st.pos.y - sp.y, z: st.pos.z - sp.z }, v = st.vel;
+    var so = sunOf(body, sys), host = so.host, ss = Sim.bodyState(so.sun, sys, 0);
+    var st = Sim.bodyState(host, sys, 0), sp = ss.pos;
+    var r = { x: st.pos.x - sp.x, y: st.pos.y - sp.y, z: st.pos.z - sp.z };
+    var v = (ss.vel.x || ss.vel.y || ss.vel.z) ? { x: st.vel.x - ss.vel.x, y: st.vel.y - ss.vel.y, z: st.vel.z - ss.vel.z } : st.vel;
     var h = { x: r.y * v.z - r.z * v.y, y: r.z * v.x - r.x * v.z, z: r.x * v.y - r.y * v.x };
     var hl = Math.sqrt(h.x * h.x + h.y * h.y + h.z * h.z);
     if (!(hl > 0)) return 0;
@@ -653,7 +680,7 @@
     var Sim = global.Sim;
     sys = sys || (global.Game && global.Game.sys);
     if (!Sim || !Sim.bodyPosition || !sys || !sys.root) return 0;
-    var sp = Sim.bodyPosition(sys.root, sys, t), bp = Sim.bodyPosition(body, sys, t);
+    var sp = Sim.bodyPosition(sunOf(body, sys).sun, sys, t), bp = Sim.bodyPosition(body, sys, t);
     var s = { x: sp.x - bp.x, y: sp.y - bp.y, z: sp.z - bp.z };
     var k = spinAxis(body);
     var sk = s.x * k.x + s.y * k.y + s.z * k.z, nk = nWorld.x * k.x + nWorld.y * k.y + nWorld.z * k.z;
@@ -709,7 +736,7 @@
     /* The sun, once: its direction across the equator, and east of that. */
     var sE = null, east = null;
     if (on && Sim && Sim.bodyPosition && sys && sys.root) {
-      var so = Sim.bodyPosition(sys.root, sys, t), bo = Sim.bodyPosition(body, sys, t);
+      var so = Sim.bodyPosition(sunOf(body, sys).sun, sys, t), bo = Sim.bodyPosition(body, sys, t);
       var s = { x: so.x - bo.x, y: so.y - bo.y, z: so.z - bo.z }, sk = s.x * k.x + s.y * k.y + s.z * k.z;
       sE = { x: s.x - k.x * sk, y: s.y - k.y * sk, z: s.z - k.z * sk };
       east = { x: k.y * sE.z - k.z * sE.y, y: k.z * sE.x - k.x * sE.z, z: k.x * sE.y - k.y * sE.x };
@@ -954,7 +981,7 @@
     var sunB = null;
     if (body.habitableBand === 'terminator' && global.Sim && global.Sim.bodyPosition && sys && sys.root) {
       var Sim = global.Sim;
-      var sp = Sim.bodyPosition(sys.root, sys, t), bp = Sim.bodyPosition(body, sys, t);
+      var sp = Sim.bodyPosition(sunOf(body, sys).sun, sys, t), bp = Sim.bodyPosition(body, sys, t);
       var d = { x: sp.x - bp.x, y: sp.y - bp.y, z: sp.z - bp.z };
       var dl = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z) || 1;
       sunB = bodyFixed(body, { x: d.x / dl, y: d.y / dl, z: d.z / dl }, t);
@@ -971,7 +998,7 @@
   function dayAt(n, pos, sys, t) {
     var Sim = global.Sim;
     if (!Sim || !Sim.bodyPosition || !sys || !sys.root || !pos) return 1;
-    var sp = Sim.bodyPosition(sys.root, sys, t);
+    var sp = Sim.bodyPosition(sunAtPos(pos, sys, t), sys, t);
     var d = { x: sp.x - pos.x, y: sp.y - pos.y, z: sp.z - pos.z };
     var l = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z) || 1;
     return smoothstep(-0.10, 0.26, (n.x * d.x + n.y * d.y + n.z * d.z) / l);
@@ -1626,7 +1653,7 @@
     localHour: localHour, dayCycle: dayCycle,
     column: column, deckSpan: deckSpan, LOW_BASE: LOW_BASE, LOW_TOP: LOW_TOP,
     TOWER_BASE: TOWER_BASE, TOWER_TOP: TOWER_TOP,
-    subsolarLat: subsolarLat, zonalSign: zonalSign, climateOn: climateOn, climateNorm: climateNorm,
+    subsolarLat: subsolarLat, sunOf: sunOf, dayAt: dayAt, zonalSign: zonalSign, climateOn: climateOn, climateNorm: climateNorm,
     report: report, describe: describe, hasWeather: hasWeather,
     aloft: aloft, overhead: overhead, precipKind: precipKind, gloomOf: gloomOf, DECK_LO: DECK_LO, DECK_HI: DECK_HI,
     stormClock: stormClock, saltOf: saltOf,
