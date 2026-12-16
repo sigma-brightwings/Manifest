@@ -14627,6 +14627,23 @@
     var p = lockPlan(), rp = p && p.ramp;
     return !!(rp && w && w.x >= rp.x0 && w.x <= rp.x1 && w.z <= rp.hinge && w.z >= rp.foot);
   }
+  /* DOWN ON THE LIFT, THE AIRLOCK IS OVERHEAD (2026-12-16). Astra, back
+   * from a spacewalk at the Crawler: "the outer door closed while I was
+   * still outside, then the view jumped and I was suddenly inside". What
+   * you can reach is found flat (walk.js facing: x and z only), and on
+   * every lift hull the inner door's panel stands within reach of the
+   * platform's x and z - measured, all ten of them - so from the platform
+   * at the bottom of a 46 m well E cycled the airlock you were not in: the
+   * outer door shut over your head and the end of the cycle put you
+   * inside. While the platform is not at the top and you are on it, the
+   * panel is out of reach; its post ('ramp') still calls the lift up. */
+  function belowOnLift(w, a) {
+    var p = lockPlan(), rp = p && p.ramp;
+    if (!rp || rp.mode !== 'lift' || !w || !a) return false;
+    if (w.outside) return true;
+    if (w.plan && w.plan.deck && w.plan.deck !== 'main') return false;
+    return onPlatform(w) && (a.ramp || 0) > 0.01;
+  }
   /* Is the walker standing on the ramp (or its lift)? */
   function onRamp(w) {
     var p = lockPlan(), rp = p && p.ramp;
@@ -14774,7 +14791,7 @@
       return;
     }
     if (it.kind === 'ramp' && a.berth) { it.label = 'Ramp  -  down into the hangar'; return; }
-    if (it.kind === 'hatch') it.label = AL.panelLabel(walkHull(), c);
+    if (it.kind === 'hatch') it.label = belowOnLift(G.walk, a) ? 'Inner door  —  up in the airlock' : AL.panelLabel(walkHull(), c);
     else if (it.kind === 'ramp') {
       it.label = a.side !== 'out' ? 'Ramp  —  sealed to the ship'
                : c.docked ? (a.hatch ? (c.tube ? (G.aboard ? 'Down the tube, back to your ship' : 'Down the tube to her') : (G.aboard ? 'Down onto the deck' : 'Down into your berth')) : 'Open the hatch')
@@ -14808,6 +14825,7 @@
         return true;
       }
       if (a.side === 'out' && a.ramp > 0 && onRamp(w) && lockPlan().ramp.mode !== 'lift') { say('Step off the ramp first', 3); return true; }
+      if (belowOnLift(w, a)) { say('The inner door\'s controls are up in the airlock  —  ride the lift up first', 4); return true; }
       r = AL.request(walkHull(), a.side === 'in' ? 'out' : 'in', c);
       say(r.ok ? r.say : 'Not now  —  ' + r.why, r.ok ? 4 : 4);
       return true;
