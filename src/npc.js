@@ -426,7 +426,8 @@
      * less anyone you have already signed on, as the hall's own list is. */
     var CrewM = global.Crew, signed = opts.signed || [];
     if (hall && CrewM && CrewM.forHire) {
-      CrewM.forHire(port, t).filter(function (c) { return signed.indexOf(c.id) < 0; }).forEach(function (c) {
+      /* Her last two hands first, if a ship just came with some (crew.js). */
+      (opts.offer || []).concat(CrewM.forHire(port, t)).filter(function (c) { return signed.indexOf(c.id) < 0; }).forEach(function (c) {
         var body = (c.role === 'pilot' || c.role === 'engineer' || c.role === 'gunner') ? c.role : 'engineer';
         people.push(person('hire|' + c.id, c.name, body, 'civ', body, { room: 'crewhall', forHire: c, rating: c.rating }));
       });

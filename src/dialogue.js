@@ -436,7 +436,9 @@
         var fw = firmOf(ctx);
         if (fw) job = 'factor for ' + fw.name + ' — ' + global.TradingFirm.ratingWord(fw.rating);
       } else if (p.kind === 'hire') {
-        var CR = global.Crew;
+        var CR = global.Crew, life = CR && CR.about ? CR.about(P.forHire) : null;
+        /* Years, home, and why they are looking (crew.js, 2026-12-16). */
+        if (life) return P.name + '. ' + life;
         job = (CR && CR.ratingWord ? CR.ratingWord(P.forHire.rating) + ' ' : '') + P.forHire.role + ', looking for a berth';
       }
       var flavour = {
@@ -934,7 +936,7 @@
       if (!hall.length) return 'Nobody today. Try again in a day or two.';
       return hall.slice(0, 4).map(function (c) {
         var kn = CrewM.knackOf ? CrewM.knackOf(c) : null;
-        return c.name + ', ' + CrewM.ratingWord(c.rating) + ' ' + c.role + (kn ? ' (' + CrewM.KNACKS[kn].name.toLowerCase() + ')' : '');
+        return c.name + ', ' + CrewM.ratingWord(c.rating) + ' ' + (c.title || c.role) + (kn ? ' (' + CrewM.KNACKS[kn].name.toLowerCase() + ')' : '');
       }).join('; ') + '. They are in the hall if you want to talk to them.';
     }
   };
@@ -951,7 +953,8 @@
       var CrewM = global.Crew, P = ctx.person.forHire;
       if (ctx.op.band === 'furious') return refusal(ctx, 'terms');
       return fee(ctx) + ' cr to sign, then ' + CrewM.dailyWage(P) + ' cr a day while I am aboard.' +
-             (P.wageMul && P.wageMul < 1 ? ' As we agreed.' : '');
+             (P.wageMul && P.wageMul < 1 ? ' As we agreed.'
+              : P.wage > CrewM.usualWage(P) * 1.05 ? ' I know the usual is ' + CrewM.usualWage(P) + '. I am worth it.' : '');
     }
   };
   var SKILLS = {
@@ -1001,7 +1004,7 @@
       var CrewM = global.Crew, P = ctx.person.forHire, s = ctx.G.ship;
       var cost = fee(ctx);
       s.credits -= cost;
-      (s.crew = CrewM.aboard(s).slice()).push(P);
+      CrewM.sign(ctx.G, P);
       record(ctx.G, ctx.p.key, 'hired', ctx.t);
       ctx.state.hired = true;
       ctx.state.end = true;
@@ -1499,6 +1502,9 @@
   /* Who has which topics, after WHO and HEARD and before LEAVE. */
   var TOPICS = {
     yours: [STATUS, MOOD, PRAISE],
+    /* Five choices are all a conversation shows (options), and WHO and HEARD
+     * are two of them. SIGN comes up as a question is asked and drops off;
+     * a fifth topic here would bury it. */
     hire: [TERMS, SKILLS, HAGGLE, SIGN],
     shipcrew: [CAPTAIN, BOUND, OWES],
     /* The same crew, aboard their own ship (main.js picks this list when

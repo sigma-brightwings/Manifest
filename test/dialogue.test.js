@@ -222,7 +222,7 @@ check('the crew hall has hands to talk to', hands.length > 0, hands.length + '')
 var pool = hands.map(function (h) { return { h: h, port: port }; });
 sys.bodies.filter(function (b) { return b.market && !b.surface && !b.underground && b !== port; })
   .forEach(function (op) {
-    if (pool.length >= 6) return;
+    if (pool.length >= 30) return;   // six was enough until the people changed (2026-12-16): 0 of 7 said yes
     var opPlan = Walk.layout(op.id, { seed: SEED, yard: true, ships: [{ id: 's', size: 'M', name: 'Abby', current: true }] });
     Npc.stationScene(opPlan, op, sys, { t: T, seed: SEED, livery: op.livery, corruption: sys.corruption })
       .people.forEach(function (p) { if (D.kindOf(p) === 'hire') pool.push({ h: p, port: op }); });
@@ -248,6 +248,15 @@ pool.forEach(function (ph) {
   }
   delete h.forHire.wageMul; delete h.forHire.feeMul;
 });
+/* Five choices show at once and a question asked leaves the list, so a topic
+ * added to these people pushes SIGN out of reach (it did, 2026-12-16). */
+check('anybody looking for a berth can be haggled with at once, and signed after one question', pool.every(function (ph) {
+  G = freshGame(ph.port); global.Game = G; G.ship.credits = 1e5;
+  var st = D.open(G, sys, ph.port, ph.h, T), ids = function () { return D.options(G, sys, ph.port, st).map(function (o) { return o.id; }); };
+  var first = ids().indexOf('haggle') >= 0;
+  D.choose(G, sys, ph.port, st, 0);
+  return first && ids().indexOf('sign') >= 0;
+}));
 check('some hands will take less from a stranger, and some will not', haggled > 0 && haggled < pool.length, haggled + ' of ' + pool.length);
 check('one haggled down signs on at the agreed fee and wage', !signedOne || signedOne.ok, signedOne ? signedOne.fee + ' cr, ' + signedOne.wage : 'nobody agreed this seed');
 

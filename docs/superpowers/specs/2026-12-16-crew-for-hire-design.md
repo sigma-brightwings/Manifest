@@ -139,3 +139,33 @@ the home and the reason.
 
 All the percentages and titles, the opinion range, the trial day on the demo
 link, and that a title has no effect of its own yet.
+
+## Births, deaths and new applicants (added 2026-12-16)
+
+Astra, while this was being built: "demographics means births and deaths, and
+new applicants into the job market while the game plays out". So a hall is not
+a list that is re-rolled. It is the part of a working population that happens
+to be between jobs today.
+
+- **Every port has 26 to 54 working people** of its own (more where it is more
+  developed). Each has a whole life: born on a day, starts work at 18 to 23,
+  works, and stops at 58 to 70, or dies first. Dying young is likelier where
+  development is low: 22% of working lives at the bottom, 10% at the top.
+- **When one stops, somebody else comes of age** and starts: green, looking
+  for a first berth.
+- **Work comes in contracts** of 100 to 420 days, with 10 to 30 days between
+  looking. The hall is whoever is looking. Wait, and the same person comes
+  round again, older, better at it, asking more.
+- **Skill comes with years**, up to what that person has in them: steady at 2
+  years, good at 5, excellent at 10, exceptional at 18. This replaces the
+  table of years above: a steady hand of thirty years is a real person.
+- **Somebody you sign is gone from the hall** for as long as they are yours,
+  and for good if they die.
+- **The world itself** has births, deaths and growth by its development, shown
+  in the hall with who started, retired and died there this year.
+- **On the clock, like everything else:** a life is a function of the seed and
+  the date. Skip a year and the right people are older, gone and new.
+
+Not changed: trade still reads the population a world was generated with. A
+world that grows does not yet buy more. Crew aboard show their right age but
+do not improve, retire or die of age.
