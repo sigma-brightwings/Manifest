@@ -771,6 +771,79 @@
     buildBelts(sys, base);
   }
 
+  /* THE EXOTIC'S DEBRIS (2026-12-16, generate.js EXOTIC). One more belt for
+   * a magnetar, a white dwarf or a blue giant - the reason anybody goes:
+   *
+   *   magnetar    the supernova's ejecta, r-process metal: rare metals and
+   *               fissiles, little ice.
+   *   whitedwarf  the stripped cores that survived the giant phase: metal.
+   *   bluegiant   a young system's leftover building stock: ore and ice.
+   *
+   * Placed in the widest gap between neighbouring planets, where real
+   * debris parks (a ratio under 1.45 leaves no stable room, the same
+   * three-Hill-radii rule buildBelts measures by), else outside the last
+   * planet - and past any belt already there. Its own substream, after
+   * every belt above, so nothing else in the system moves. `boost` is what
+   * survey.js beltDeposits adds; `metal` on the belt is what it reads. */
+  var DEBRIS = {
+    magnetar:   { ice: [0.03, 0.15], metal: [0.45, 0.70], rare: 0.25, fissile: [0.35, 0.65], ores: 0.10, name: 'Remnant Belt', reachAU: 150 },
+    whitedwarf: { ice: [0.02, 0.12], metal: [0.40, 0.60], rare: 0.15, fissile: [0.05, 0.20], ores: 0.20, name: 'Debris Ring' },
+    bluegiant:  { ice: [0.30, 0.60], metal: [0.15, 0.35], rare: 0.05, fissile: [0.00, 0.10], ores: 0.30, name: 'Builders\' Belt' }
+  };
+  function debris(sys, base, kind) {
+    var spec = DEBRIS[kind];
+    if (!spec) return null;
+    var dr = base.fork('exotic-debris');
+    var star = sys.root;
+    var planets = star.children.filter(function (b) { return b.kind === 'planet'; });
+    planets.sort(function (a, b) { return a.orbit.a - b.orbit.a; });
+    if (!planets.length) return null;
+    /* A magnetar's worlds run out to hundreds of AU; its remnant is looked
+     * for within 150 AU, inside the danger and the reward both - a belt
+     * at 500 AU would be a long way to go to be safe. */
+    var reach = spec.reachAU ? spec.reachAU * AU : Infinity;
+    var best = -1, bestR = 0;
+    for (var i = 0; i + 1 < planets.length; i++) {
+      if (planets[i].orbit.a > reach) break;
+      var ratio = planets[i + 1].orbit.a * (1 - planets[i + 1].orbit.e) /
+                  (planets[i].orbit.a * (1 + planets[i].orbit.e));
+      if (ratio > bestR) { bestR = ratio; best = i; }
+    }
+    var inner, outer, shepherd;
+    if (best >= 0 && bestR >= 1.45) {
+      var p0 = planets[best], p1 = planets[best + 1];
+      inner = p0.orbit.a * (1 + p0.orbit.e) * dr.range(1.12, 1.18);
+      outer = p1.orbit.a * (1 - p1.orbit.e) * dr.range(0.82, 0.88);
+      shepherd = p1;
+    } else {
+      var last = planets[planets.length - 1];
+      inner = last.orbit.a * (1 + last.orbit.e) * dr.range(1.3, 1.45);
+      outer = inner * dr.range(1.4, 1.8);
+      shepherd = last;
+    }
+    /* Never across a belt that is already there: hop outside it. */
+    (sys.belts || []).forEach(function (b) {
+      if (b.inner === undefined || b.outer === undefined) return;
+      if (inner < b.outer && outer > b.inner) {
+        var w = outer / inner;
+        inner = b.outer * 1.15;
+        outer = inner * w;
+      }
+    });
+    var belt = makeBelt(sys, 'belt-exotic', star.name + ' ' + spec.name, inner, outer,
+                        dr.range(spec.ice[0], spec.ice[1]), [], shepherd, dr.fork('fields'));
+    belt.exotic = kind;
+    belt.metal = dr.range(spec.metal[0], spec.metal[1]);
+    belt.boost = { rare: spec.rare, fissile: dr.range(spec.fissile[0], spec.fissile[1]), ores: spec.ores };
+    /* And the rocks themselves are metal-rich, field by field, for whatever
+     * reads a field's own composition (the mining beam's yield). */
+    belt.fields.forEach(function (f) {
+      f.metal = Math.min(0.85, Math.max(f.metal, belt.metal * (0.8 + 0.4 * dr.next())));
+    });
+    sys.belts.push(belt);
+    return belt;
+  }
+
   /* HOW A ROCK IS TURNED at time t: a slow tumble about a hashed axis, with
    * periods of one to fifteen minutes - enough to read as a loose rock,
    * never enough to look like a top. Here rather than in main.js (where it
@@ -798,6 +871,7 @@
     CHUNK_S: CHUNK_S,
     ROCK_SHAPES: ROCK_SHAPES,
     build: build,
+    debris: debris, DEBRIS: DEBRIS,
     ringFrame: ringFrame,
     ringDensity: ringDensity,
     rocheIce: rocheIce,

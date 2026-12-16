@@ -202,6 +202,12 @@
     /* And who resents whom. Last, out of its own stream, reading nothing
      * but the roster — so it moved no border in any existing galaxy. */
     var rivals = assignRivalries(rootSeed, factions);
+    /* And the frontier's strange stars (2026-12-16, generate.js EXOTIC).
+     * LAST of all, out of their own stream, and appended: nothing above
+     * ever saw them, so every star, border, restriction and black site in
+     * every existing galaxy is exactly where it was. opts.noExotics leaves
+     * them out, for the suite to prove that. */
+    if (!opts.noExotics) addExotics(rootSeed, stars, seen);
 
     var galaxy = {
       seed: rootSeed, stars: stars, radius: radius,
@@ -264,6 +270,56 @@
   function rivalsOf(galaxy, a, b) {
     return !!(galaxy && galaxy.rivals && a && b && a !== b &&
               galaxy.rivals[a] && galaxy.rivals[a][b]);
+  }
+
+  /* --- the frontier's strange stars (2026-12-16) ----------------------------
+   * One per entry of Gen.EXOTIC_ORDER, ids x0, x1, ..., seeds root + ':x' + i
+   * - which is how Gen.exoticOf knows what each one is without being told.
+   *
+   * WHERE. Each is hung off an unclaimed star (the frontier, which starts
+   * 21+ ly from home in every seed measured) at 2.5-5.5 ly, so it is a hop
+   * from somewhere and never stranded (MAX_HOP_LY); never inside
+   * MIN_SEPARATION of anything, the earlier exotics included. The anchor
+   * is drawn from the frontier sorted by id, so the draw sees a stable
+   * list. Unclaimed themselves: nobody holds a magnetar. */
+  var EXOTIC_HOP = [2.5, 5.5];
+  function addExotics(rootSeed, stars, seen) {
+    var order = (Gen && Gen.EXOTIC_ORDER) || [];
+    if (!order.length) return;
+    var xr = new RNG('galaxy-exotic|' + rootSeed);
+    var frontier = stars.filter(function (st) {
+      return !st.factionId && !st.restricted && !st.blackSite && st.id !== 's0';
+    });
+    if (!frontier.length) return;
+    for (var i = 0; i < order.length; i++) {
+      var placed = null;
+      for (var tries = 0; tries < 60 && !placed; tries++) {
+        var anchor = frontier[xr.int(0, frontier.length - 1)];
+        var d = xr.range(EXOTIC_HOP[0], EXOTIC_HOP[1]);
+        var th = xr.angle(), u = xr.range(-0.35, 0.35);
+        var c = Math.sqrt(1 - u * u);
+        var p = { x: anchor.x + d * c * Math.cos(th), y: anchor.y + d * c * Math.sin(th), z: anchor.z + d * u };
+        var ok = true;
+        for (var j = 0; j < stars.length; j++) {
+          if (distance3(stars[j], p) < MIN_SEPARATION * 1.5) { ok = false; break; }
+        }
+        if (ok) placed = p;
+      }
+      if (!placed) continue;
+      var id = 'x' + i;
+      var st = makeStar(id, rootSeed + ':' + id, placed.x, placed.y, placed.z);
+      var pre = Gen.starPreview(st.seed);
+      st.name = pre.name; st.cls = pre.cls; st.color = pre.color;
+      st.luminosity = pre.luminosity; st.temp = pre.temp;
+      st.exotic = pre.exotic || null;
+      if (seen[pre.name] !== undefined) {
+        st.name = STAR_PREFIX[seen[pre.name] % STAR_PREFIX.length] + ' ' + pre.name;
+        seen[pre.name]++;
+      } else {
+        seen[pre.name] = 1;
+      }
+      stars.push(st);
+    }
   }
 
   function makeStar(id, seed, x, y, z) {

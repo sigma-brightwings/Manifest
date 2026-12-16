@@ -6573,6 +6573,11 @@
       }
       else if (it.kind === 'shield') val = Math.round(s.shieldHp) + ' / ' + it.cap;
       else if (it.kind === 'heatshield') val = it.shed + ' units/s';
+      /* The filters by what they stop, since a filter's power draw is the
+       * least interesting thing about it. */
+      else if (it.kind === 'filter') val = (it.filters || []).map(function (f) {
+        return f === 'uvbc' ? 'UV-C/B' : f === 'blue' ? 'UV-A/blue' : f === 'hard' ? 'X/gamma' : f;
+      }).join(' + ');
       else if (it.kind === 'reactor') val = '+' + it.powerBonus.toFixed(1) + ' MW';
       else if (it.kind === 'hab') val = it.seats + ' berths · −' + it.hold + ' t hold';
       else val = it.power.toFixed(1) + ' MW';

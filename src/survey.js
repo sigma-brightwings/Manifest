@@ -65,6 +65,14 @@
     iceMoon:  { ores: [0.7, 0.05, 0.25], rare: [0.15, 0.00, 0.10], water: [1, 0.60, 0.95] }
   };
 
+  /* Floors for an exotic system's solid worlds: [lo, hi] grade, hashed per
+   * world. RICH starts at 0.55 (gradeWord). */
+  var EXOTIC_BODY = {
+    magnetar:   { rare: [0.45, 0.85], fissile: [0.40, 0.80], ores: [0.30, 0.60] },
+    whitedwarf: { rare: [0.35, 0.70], ores: [0.50, 0.90] },
+    bluegiant:  { ores: [0.45, 0.85], rare: [0.10, 0.35] }
+  };
+
   /* FNV-1a, to [0, 1). No rng is touched. */
   function hash01(s) {
     var h = 0x811c9dc5;
@@ -133,6 +141,17 @@
       if (hash01(tag + cid + ':p') >= r[0]) return;
       g[cid] = r[1] + (r[2] - r[1]) * hash01(tag + cid + ':g');
     });
+    /* AN EXOTIC'S WORLDS (2026-12-16, generate.js EXOTIC): a magnetar's are
+     * salted with supernova metal, a white dwarf's are stripped cores, a
+     * blue giant's are young crust. Raised, never lowered; giants keep
+     * their air. Hashed like the rest, so the same world reads the same. */
+    var bx = sys.exotic && EXOTIC_BODY[sys.exotic];
+    if (bx && key !== 'gasGiant' && key !== 'iceGiant') {
+      Object.keys(bx).forEach(function (cid) {
+        var r = bx[cid];
+        g[cid] = Math.max(g[cid] || 0, r[0] + (r[1] - r[0]) * hash01(tag + cid + ':x'));
+      });
+    }
     /* THE INDUSTRY ALREADY HERE agrees with the survey. */
     portsOn(body, sys).forEach(function (p) {
       var role = roleOf(p);
@@ -169,6 +188,14 @@
               rare: Math.min(0.9, metal * (1.0 + 0.6 * hash01(tag + 'r'))),
               water: ice,
               fissile: hash01(tag + 'fp') < 0.25 ? 0.02 + 0.1 * hash01(tag + 'f') : 0 };
+    /* An exotic's debris belt (Rings.debris) carries its own boost. Absent
+     * on every belt that already existed, so none of them reads otherwise. */
+    var bx = belt.boost;
+    if (bx) {
+      g.rare = Math.min(0.95, g.rare + (bx.rare || 0));
+      g.ores = Math.min(0.95, g.ores + (bx.ores || 0));
+      g.fissile = Math.max(g.fissile, bx.fissile || 0);
+    }
     return CIDS.filter(function (cid) { return g[cid] > 0.005; }).map(function (cid) {
       return { cid: cid, name: NAMES[cid], grade: g[cid], tonnes: Math.round(g[cid] * scale * 1e6) };
     });

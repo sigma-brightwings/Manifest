@@ -2161,6 +2161,222 @@
     '}'
   ].join('\n');
 
+  /* ---- A STAR THAT DOES SOMETHING (2026-12-16, stellar.js) ----------------
+   * Astra: "integrate the solar convective stuff ... the magnetic
+   * protruberances are not chaotic enough, there should be more snapping of
+   * lines of flux". The body pass draws a star as a limb-darkened disc and a
+   * smooth glow; this is its own program (on the same quad, VERT_BODY) so
+   * that the planet shader's uniform budget does not carry eight loops'
+   * worth of points it never reads.
+   *
+   *   granulation  the convection, seen: cells whose size comes from the
+   *                star's pressure scale height (Stellar uStarA.x, cells per
+   *                radius), boiling, bright centres and dark lanes. Faded
+   *                out when a cell is under a few pixels, or it would crawl.
+   *   spots        in the active latitudes, as many as the dynamo makes
+   *                (uStarA.y, the Sun ~1%, a saturated dwarf ~a third).
+   *   rotation     surface features ride the star's own spin (uSpin*).
+   *   loops        the prominences: up to LOOP_N arches as polylines, each
+   *                writhing, swelling toward its snap, then torn open with
+   *                a flash at the X-point and a plasmoid thrown clear. All
+   *                of it decided in stellar.js; this only draws it.
+   *   magnetar     no surface: a white spark of a core and the glow of its
+   *                magnetosphere, at the drawn radius (Stellar.drawnRadius).
+   *
+   * The loop distance is taken in the plane through the star's centre
+   * square to THIS fragment's ray, so it is right in perspective, close in;
+   * a loop behind the disc is hidden by it. Loops are skipped outright for
+   * a fragment further out than any loop reaches (uLoopExt). */
+  var LOOP_N = 8, LOOP_S = 13;   // 11 showed corners on a magnetar's long petals
+  var FRAG_STELLAR = [
+    '#version 300 es',
+    'precision highp float;',
+    'precision highp int;',
+    'in vec2 vDisc;',
+    'in vec2 vPx;',
+    'uniform vec2 uScreenPx;',
+    'uniform float uFlen;',
+    'uniform float uPad;',
+    'uniform vec3 uRight, uUp, uFwd;',
+    'uniform vec3 uColor;',
+    'uniform vec3 uCenterRel;',
+    'uniform float uWorldRadius;',
+    'uniform float uNear, uInvLogRange;',
+    'uniform float uSkyVeil;',
+    'uniform vec4 uStarA;',      // granule cells per radius, spot cover, activity, kind (0 main 1 magnetar 2 white dwarf 3 blue giant)
+    'uniform vec4 uStarB;',      // core radius (radii), seconds, flare flash, corona gain
+    'uniform vec3 uSpinE1, uSpinE2, uSpinA;',
+    'uniform vec3 uLoopP[' + (LOOP_N * LOOP_S) + '];',
+    'uniform vec4 uLoopA[' + LOOP_N + '];',   // brightness, flash, width (radii), pre-snap tension
+    'uniform vec4 uLoopX[' + LOOP_N + '];',   // plasmoid xyz (radii), size (0 = none)
+    'uniform int uLoopN;',
+    'uniform float uLoopExt;',
+    'out vec4 frag;',
+    'float encodeDepth(float d) {',
+    '  return clamp(log2(max(uNear, d) / uNear) * uInvLogRange, 0.0, 1.0);',
+    '}',
+    'vec3 hash33(vec3 p) {',
+    '  p = fract(p * vec3(0.1031, 0.1030, 0.0973));',
+    '  p += dot(p, p.yxz + 33.33);',
+    '  return fract((p.xxy + p.yxx) * p.zyx);',
+    '}',
+    'float vnoise(vec3 p) {',
+    '  vec3 i = floor(p), f = fract(p);',
+    '  f = f * f * (3.0 - 2.0 * f);',
+    '  float a = hash33(i).x, b = hash33(i + vec3(1,0,0)).x, c = hash33(i + vec3(0,1,0)).x, d = hash33(i + vec3(1,1,0)).x;',
+    '  float e = hash33(i + vec3(0,0,1)).x, g = hash33(i + vec3(1,0,1)).x, h = hash33(i + vec3(0,1,1)).x, k = hash33(i + vec3(1,1,1)).x;',
+    '  return mix(mix(mix(a, b, f.x), mix(c, d, f.x), f.y), mix(mix(e, g, f.x), mix(h, k, f.x), f.y), f.z);',
+    '}',
+    'float fbm3(vec3 p) { return 0.55 * vnoise(p) + 0.3 * vnoise(p * 2.03) + 0.15 * vnoise(p * 4.1); }',
+    /* Worley F1/F2 with jittered, slowly orbiting feature points: the
+     * granules boil rather than slide. */
+    'vec2 worley(vec3 p, float t) {',
+    '  vec3 i = floor(p), f = fract(p);',
+    '  float f1 = 9.0, f2 = 9.0;',
+    '  for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {',
+    '    vec3 o = vec3(float(x), float(y), float(z));',
+    '    vec3 h = hash33(i + o);',
+    '    vec3 jp = o + 0.5 + 0.42 * sin(t * (0.35 + 0.4 * h) + 6.2831 * h) - f;',
+    '    float dd = dot(jp, jp);',
+    '    if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) { f2 = dd; }',
+    '  }',
+    '  return vec2(sqrt(f1), sqrt(f2));',
+    '}',
+    /* Distance from the fragment's offset q to a segment, both already in
+     * the plane square to the ray; and how far along it the nearest point
+     * is, for the depth test against the disc. */
+    'vec2 segDist(vec3 q, vec3 a, vec3 b) {',
+    '  vec3 ab = b - a;',
+    '  float h = clamp(dot(q - a, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);',
+    '  return vec2(length(q - a - ab * h), h);',
+    '}',
+    'void main() {',
+    '  vec3 rd = normalize(uRight * (vPx.x - uScreenPx.x) + uUp * (uScreenPx.y - vPx.y) + uFwd * uFlen);',
+    '  vec3 oc = uCenterRel;',
+    '  float bq = dot(rd, oc);',
+    '  float cq = dot(oc, oc) - uWorldRadius * uWorldRadius;',
+    '  float perp = sqrt(max(0.0, dot(oc, oc) - bq * bq));',
+    '  float r = perp / uWorldRadius;',
+    '  if (r > uPad) discard;',
+    '  if (bq <= 0.0 && cq > 0.0) discard;',
+    '  if (cq < 0.0) discard;',
+    /* This fragment's offset from the centre, square to the ray, in radii. */
+    '  vec3 q = (rd * bq - oc) / uWorldRadius;',
+    '  float rpx = uWorldRadius * uFlen / max(bq, 1e-6);',       // the disc's radius in pixels, here
+    '  float kind = uStarA.w;',
+    '  float tS = uStarB.y;',
+    '  vec3 col = vec3(0.0);',
+    '  float alpha = 0.0;',
+    '  bool onDisc = r <= 1.0 && kind != 1.0;',
+    '  if (onDisc) {',
+    '    float lim = sqrt(max(0.0, 1.0 - r * r));',
+    '    vec3 n = q - rd * lim;',                                   // the surface normal under this pixel
+    '    vec3 sp = vec3(dot(n, uSpinE1), dot(n, uSpinE2), dot(n, uSpinA));',
+    '    vec3 c = mix(uColor, vec3(1.0), pow(lim, 1.6) * 0.85);',
+    /* Limb darkening, a touch stronger than the old disc's: the edge is
+     * where you look through the cooler top of the atmosphere. */
+    '    c *= 0.62 + 0.38 * pow(lim, 0.6);',
+    '    float cells = uStarA.x;',
+    '    if (cells > 0.5) {',
+    '      float vis = smoothstep(2.0, 7.0, rpx / cells) * (0.35 + 0.65 * lim);',
+    '      if (vis > 0.01) {',
+    '        vec2 w = worley(sp * cells, tS);',
+    /* Soft lanes and granules that differ one from the next: the first
+     * cut's hard, even lanes read as cracked tiles. */
+    '        float lane = smoothstep(0.02, 0.34, w.y - w.x);',          // 0 in the dark lanes
+    '        float core = 1.0 - smoothstep(0.0, 0.6, w.x);',
+    '        float each = vnoise(sp * cells * 1.7 + 11.0) - 0.5;',
+    '        float gran = 0.80 + 0.15 * lane + 0.07 * core + 0.07 * each;',
+    '        float sup = 0.94 + 0.12 * vnoise(sp * cells * 0.18 + tS * 0.01);',   // supergranules
+    '        c *= mix(1.0, gran * sup, vis);',
+    '      }',
+    '    }',
+    '    float spots = uStarA.y;',
+    '    if (spots > 0.0005) {',
+    '      float lat = asin(clamp(sp.z, -1.0, 1.0));',
+    /* The Sun keeps its spots in two bands; a saturated dwarf has them
+     * everywhere, the poles included. */
+    '      float band = mix(exp(-pow((abs(lat) - 0.30) / 0.14, 2.0)), 1.0, smoothstep(0.08, 0.30, spots));',
+    /* The cover is a quantile of the noise: fbm3 sits near 0.5 with a
+     * spread of ~0.1, so a threshold at 0.73 - 0.55 x cover darkens about
+     * that share of the band. The first cut set it straight off the cover
+     * and blacked out a flare star's whole face. */
+    '      float x = fbm3(sp * 5.0 + vec3(0.0, 0.0, tS * 0.0015)) - 0.3 * (1.0 - band);',
+    '      float th = 0.73 - 0.55 * clamp(spots, 0.0, 0.4);',
+    '      float s = smoothstep(th, th + 0.035, x);',
+    '      float um = smoothstep(th + 0.05, th + 0.09, x);',
+    '      c *= 1.0 - 0.32 * s - 0.33 * um;',
+    /* Faculae: bright plage round the spots, brightest toward the limb. */
+    '      c += uColor * 0.12 * smoothstep(th - 0.06, th, x) * (1.0 - s) * (1.0 - lim);',
+    '    }',
+    '    col = c;',
+    '    alpha = 1.0 - uSkyVeil;',
+    '    gl_FragDepth = encodeDepth(dot(oc, uFwd) - lim * uWorldRadius);',
+    '  } else {',
+    '    gl_FragDepth = encodeDepth(dot(oc, uFwd));',
+    '    if (kind == 1.0) {',
+    /* THE MAGNETAR: a spark and the glow of its field. */
+    '      float core = exp(-pow(r / max(uStarB.x, 1.5 / max(rpx, 1.0)), 2.0));',
+    '      float halo = exp(-r * 1.6) * 0.9 + exp(-r * 0.5) * 0.28;',  // the wide term carries it at a distance
+    '      vec3 hc = mix(vec3(0.55, 0.62, 1.0), vec3(1.0), core);',
+    '      col = hc * (core * 3.0 + halo);',
+    '      alpha = clamp(core + halo, 0.0, 1.0) * (1.0 - uSkyVeil);',
+    '    } else {',
+    /* The corona, with streamers: brighter and more ragged the more active
+     * the star, turning slowly with it. */
+    '      vec3 qd = q / max(r, 1e-4);',
+    '      vec3 sq = vec3(dot(qd, uSpinE1), dot(qd, uSpinE2), dot(qd, uSpinA));',
+    '      float str = 0.75 + 0.5 * vnoise(sq * 3.0 + vec3(0.0, 0.0, tS * 0.002)) * (0.4 + uStarA.z);',
+    '      float g = exp(-(r - 1.0) * (2.6 - 0.8 * str)) * 0.55 * uStarB.w * str;',
+    '      col = uColor * g;',
+    '      alpha = g * (1.0 - uSkyVeil);',
+    '    }',
+    '  }',
+    /* THE LOOPS. */
+    '  if (uLoopN > 0 && r < uLoopExt + 0.2) {',
+    '    float minW = 1.2 / max(rpx, 1.0);',
+    '    vec3 lc = kind == 1.0 ? vec3(0.62, 0.75, 1.0) : mix(uColor, vec3(1.0, 0.42, 0.30), 0.65);',
+    '    vec3 acc = vec3(0.0);',
+    '    for (int i = 0; i < ' + LOOP_N + '; i++) {',
+    '      if (i >= uLoopN) break;',
+    '      vec4 A = uLoopA[i];',
+    '      if (A.x <= 0.0 && A.y <= 0.0) continue;',
+    '      float w = max(A.z, minW);',
+    '      float best = 1e9, bestDepth = 0.0;',
+    '      for (int s = 0; s < ' + (LOOP_S - 1) + '; s++) {',
+    '        vec3 a = uLoopP[i * ' + LOOP_S + ' + s], b = uLoopP[i * ' + LOOP_S + ' + s + 1];',
+    '        vec3 ap = a - rd * dot(a, rd), bp = b - rd * dot(b, rd);',
+    '        vec2 sd = segDist(q, ap, bp);',
+    '        if (sd.x < best) { best = sd.x; bestDepth = mix(dot(a, rd), dot(b, rd), sd.y); }',
+    '      }',
+    /* Behind the disc and inside its edge: the star is in the way. */
+    '      float hide = (bestDepth > 0.0 && r < 1.0 && kind != 1.0) ? 0.08 : 1.0;',
+    '      float core = exp(-pow(best / w, 2.0));',
+    '      float glow = exp(-best / (w * 4.0)) * 0.35;',
+    '      vec3 hot = mix(lc, vec3(1.0), 0.5 * A.w);',
+    '      acc += hot * A.x * (core + glow) * hide;',
+    /* The X-point flash, at the apex, and the plasmoid thrown clear. */
+    '      if (A.y > 0.0) {',
+    '        vec3 apx = uLoopP[i * ' + LOOP_S + ' + ' + ((LOOP_S - 1) >> 1) + '];',
+    '        float da = length(q - (apx - rd * dot(apx, rd)));',
+    '        acc += vec3(1.0, 0.97, 0.92) * A.y * exp(-pow(da / (w * 5.0 + 0.04), 2.0)) * hide;',
+    '      }',
+    '      vec4 X = uLoopX[i];',
+    '      if (X.w > 0.0) {',
+    '        float dx = length(q - (X.xyz - rd * dot(X.xyz, rd)));',
+    '        acc += hot * 0.9 * exp(-pow(dx / max(X.w, minW * 2.0), 2.0)) * A.x;',
+    '      }',
+    '    }',
+    '    col += acc;',
+    '    alpha = clamp(alpha + max(acc.r, max(acc.g, acc.b)), 0.0, 1.0 - uSkyVeil);',
+    '  }',
+    /* A flare's light, over the whole disc and its glow. */
+    '  col += vec3(1.0) * uStarB.z * (onDisc ? 0.35 : exp(-max(r - 1.0, 0.0) * 3.0) * 0.5);',
+    '  if (alpha <= 0.002) discard;',
+    '  frag = vec4(col, alpha);',
+    '}'
+  ].join('\n');
+
   /* ---- ONE COPY OF EVERY NUMBER -----------------------------------------
    *
    * The shader above is written with @TOKENS@ where a weather constant
@@ -3780,6 +3996,9 @@
 
   var gl = null, canvas = null, prog = null, uni = null, quad = null, vao = null;
   var skyProg = null, skyUni = null, groundSky = null;
+  var stellarProg = null, stellarUni = null;
+  var LOOP_PBUF = new Float32Array(LOOP_N * LOOP_S * 3), LOOP_ABUF = new Float32Array(LOOP_N * 4),
+      LOOP_XBUF = new Float32Array(LOOP_N * 4);
   var wallProg = null, wallUni = null, wallQ = null;
   var footProg = null, footUni = null, foot = null;   // THE FOOTPRINT (sixth round)
   /* The glow pass's resources — see POST. `post` stays null when any of it
@@ -3911,6 +4130,17 @@
                                       'uRight', 'uUp', 'uFwd', 'uScreenPx', 'uFlen',
                                       'uSkyA', 'uSkyUp', 'uSkySun', 'uSkyC', 'uSkyD']);
     } catch (e) { skyProg = null; if (global.console) console.error(e.message); }
+    /* The star that does something (FRAG_STELLAR). Its own try: a driver
+     * that will not build it leaves stars to the body pass's plain disc,
+     * which is what they were until now. */
+    try {
+      stellarProg = link(gl, VERT_BODY, FRAG_STELLAR, 'stellar');
+      stellarUni = uniforms(gl, stellarProg, ['uCenterPx', 'uQuadPx', 'uViewportPx',
+                                              'uScreenPx', 'uFlen', 'uPad', 'uRight', 'uUp', 'uFwd',
+                                              'uColor', 'uCenterRel', 'uWorldRadius', 'uNear', 'uInvLogRange',
+                                              'uSkyVeil', 'uStarA', 'uStarB', 'uSpinE1', 'uSpinE2', 'uSpinA',
+                                              'uLoopP', 'uLoopA', 'uLoopX', 'uLoopN', 'uLoopExt']);
+    } catch (e) { stellarProg = null; if (global.console) console.error(e.message); }
 
     quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -5136,6 +5366,9 @@
       var q = queue[i], b = q.body, cam = q.cam;
       var at = b.atmosphere;
       var isStar = b.kind === 'star' ? 1 : 0;
+      /* A star goes to its own program when it can (FRAG_STELLAR), and the
+       * body program is put back for whatever comes next. */
+      if (isStar && stellarProg && drawStellar(q)) { gl.useProgram(prog); gl.bindVertexArray(vao); continue; }
 
       /* How much wider than the body the quad has to be, to leave room for
        * whatever glows outside the silhouette. A star's corona is generous;
@@ -5288,6 +5521,90 @@
     }
     gl.bindVertexArray(null);
     gl.colorMask(true, true, true, true);
+  }
+
+  /* One star through FRAG_STELLAR. Everything it shows is decided in
+   * stellar.js (Stellar.visual); this is upload and nothing else. Returns
+   * false - and the body pass draws the plain disc - if there is no
+   * Stellar to ask. */
+  var KIND_NUM = { main: 0, magnetar: 1, whitedwarf: 2, bluegiant: 3 };
+  function drawStellar(q) {
+    var St = global.Stellar;
+    if (!St || !St.visual) return false;
+    var b = q.body, cam = q.cam;
+    var vis = St.visual(b, q.t, LOOP_N, LOOP_S);
+    if (!vis) return false;
+    var p = vis.p, u = stellarUni;
+    var kind = KIND_NUM[p.kind] || 0;
+    var R = St.drawnRadius(b);
+    var ext = 0;
+    LOOP_PBUF.fill(0); LOOP_ABUF.fill(0); LOOP_XBUF.fill(0);
+    var n = Math.min(LOOP_N, vis.loops.length);
+    for (var li = 0; li < n; li++) {
+      var L = vis.loops[li];
+      for (var s = 0; s < LOOP_S; s++) {
+        var pt = L.pts[s] || L.pts[L.pts.length - 1];
+        var o = (li * LOOP_S + s) * 3;
+        LOOP_PBUF[o] = pt.x; LOOP_PBUF[o + 1] = pt.y; LOOP_PBUF[o + 2] = pt.z;
+        ext = Math.max(ext, Math.sqrt(pt.x * pt.x + pt.y * pt.y + pt.z * pt.z));
+      }
+      /* Width: a magnetar's are field tubes the size of the system's
+       * glow; a star's are threads on its face. */
+      var w = (kind === 1 ? 0.035 : 0.017) * (1 + 0.6 * Math.min(2, L.e || 0)) * (L.big ? 1.6 : 1);
+      LOOP_ABUF[li * 4] = Math.min(2.2, L.brightness);
+      LOOP_ABUF[li * 4 + 1] = Math.min(3, L.flash || 0);
+      LOOP_ABUF[li * 4 + 2] = w;
+      LOOP_ABUF[li * 4 + 3] = L.pre || 0;
+      if (L.plasmoid) {
+        LOOP_XBUF[li * 4] = L.plasmoid.x; LOOP_XBUF[li * 4 + 1] = L.plasmoid.y; LOOP_XBUF[li * 4 + 2] = L.plasmoid.z;
+        LOOP_XBUF[li * 4 + 3] = (kind === 1 ? 0.12 : 0.03) * L.fade;
+        var pr = Math.sqrt(L.plasmoid.x * L.plasmoid.x + L.plasmoid.y * L.plasmoid.y + L.plasmoid.z * L.plasmoid.z);
+        ext = Math.max(ext, pr);
+      }
+    }
+    /* Room for the loops and the corona: a magnetar's field reaches far. */
+    var pad = kind === 1 ? Math.max(4.5, Math.min(7, ext + 0.6)) : Math.max(3.2, Math.min(4.5, ext + 0.3));
+
+    gl.useProgram(stellarProg);
+    gl.bindVertexArray(vao);
+    gl.uniform2f(u.uViewportPx, vw, vh);
+    gl.uniform1f(u.uNear, DEPTH_NEAR);
+    gl.uniform1f(u.uInvLogRange, INV_LOG_RANGE);
+    gl.uniform2f(u.uCenterPx, q.x, q.y);
+    var quadPx = q.r * pad;
+    var centreDist = Math.sqrt(q.rel.x * q.rel.x + q.rel.y * q.rel.y + q.rel.z * q.rel.z);
+    if (centreDist < R * 4) {
+      quadPx = Math.max(quadPx, Math.max(Math.abs(q.x), Math.abs(vw - q.x)) + Math.max(Math.abs(q.y), Math.abs(vh - q.y)));
+    }
+    gl.uniform1f(u.uQuadPx, quadPx);
+    gl.uniform1f(u.uPad, pad);
+    gl.uniform3f(u.uRight, cam.r.x, cam.r.y, cam.r.z);
+    gl.uniform3f(u.uUp, cam.u.x, cam.u.y, cam.u.z);
+    gl.uniform3f(u.uFwd, cam.f.x, cam.f.y, cam.f.z);
+    gl.uniform2f(u.uScreenPx, cam.cx, cam.cy);
+    gl.uniform1f(u.uFlen, cam.flen);
+    var c = rgb(b.color);
+    gl.uniform3f(u.uColor, c[0], c[1], c[2]);
+    gl.uniform3f(u.uCenterRel, q.rel.x, q.rel.y, q.rel.z);
+    gl.uniform1f(u.uWorldRadius, R);
+    gl.uniform1f(u.uSkyVeil, (groundSky && groundSky.over && groundSky.bodyId !== b.id) ? groundSky.over.veil : 0);
+    gl.uniform4f(u.uStarA, p.granCells || 0, p.spots || 0, p.activity || 0, kind);
+    /* Seconds for the boil: the wall clock, folded, like the aurora's - a
+     * granule's life is not something the time warp should race. */
+    var flash = 0;
+    for (var fi = 0; fi < n; fi++) flash = Math.max(flash, vis.loops[fi].big ? (vis.loops[fi].flash || 0) * 0.15 : 0);
+    gl.uniform4f(u.uStarB, kind === 1 ? Math.max(1e-4, (b.radius || 12) / R) : 0,
+                 (Date.now() / 1000) % 3600, Math.min(0.6, flash), 0.8 + 0.6 * (p.activity || 0));
+    gl.uniform3f(u.uSpinE1, vis.e1.x, vis.e1.y, vis.e1.z);
+    gl.uniform3f(u.uSpinE2, vis.e2.x, vis.e2.y, vis.e2.z);
+    gl.uniform3f(u.uSpinA, vis.ax.x, vis.ax.y, vis.ax.z);
+    gl.uniform3fv(u.uLoopP, LOOP_PBUF);
+    gl.uniform4fv(u.uLoopA, LOOP_ABUF);
+    gl.uniform4fv(u.uLoopX, LOOP_XBUF);
+    gl.uniform1i(u.uLoopN, n);
+    gl.uniform1f(u.uLoopExt, ext);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return true;
   }
 
   function drawMeshes() {
@@ -6499,6 +6816,9 @@
    * compare it with the way sim.js actually turns the ports on it. The two
    * disagreed for as long as both existed and nothing could see it. */
   GL.spinOf = spinOf;
+  /* The star program's source, for the suite to compile in a browser and
+   * for a harness to draw a star alone (tools/look-stellar.cjs). */
+  GL.STELLAR = { vert: VERT_BODY, frag: FRAG_STELLAR, LOOP_N: LOOP_N, LOOP_S: LOOP_S };
   GL.DECK_SUPER = DECK_SUPER;
   GL.WEATHER_CYCLE = WEATHER_CYCLE;
   GL.STORM_BUCKET = STORM_BUCKET;

@@ -337,7 +337,10 @@
   function linksOf(galaxy) {
     var k = galaxy.seed;
     if (_links[k]) return _links[k];
-    var Gx = global.Galaxy, stars = galaxy.stars, out = {};
+    /* Nobody lives at the frontier's exotics (galaxy.js addExotics,
+     * 2026-12-16) to pass a rumour on, and counting them as neighbours
+     * would reroute news that already ran between the stars round them. */
+    var Gx = global.Galaxy, stars = galaxy.stars.filter(function (s) { return !s.exotic; }), out = {};
     stars.forEach(function (a) { out[a.id] = out[a.id] || {}; });
     stars.forEach(function (a) {
       var near = stars.filter(function (b) { return b !== a; }).map(function (b) {

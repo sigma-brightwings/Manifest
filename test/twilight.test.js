@@ -36,6 +36,9 @@ var ringSys = null, bandSys = null, padSunOK = true, worstSun = 0;
 
 for (var s = 0; s < gal.stars.length; s++) {
   var st = gal.stars[s];
+  /* The frontier's exotics (2026-12-16) are nobody's whatever opts say -
+   * no ports to count - and stellar.test.js holds them. */
+  if (st.exotic) continue;
   /* Resorts (2026-11-20) are newer than the twilight pass and follow how
    * many pads a world has, which is what twilight changes; resorts.test.js
    * holds them, so both builds leave them out. */

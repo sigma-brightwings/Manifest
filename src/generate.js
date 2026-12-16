@@ -435,12 +435,114 @@
     var massSol = sr.range(klass.mass[0], klass.mass[1]);
     var name = makeName(sr);
     var temp = Math.round(sr.range(klass.temp[0], klass.temp[1]));
+    /* A frontier star that is not on the main sequence (EXOTIC, below):
+     * the same four draws above - so the name is drawn exactly as it would
+     * be - and then the star itself from its own 'exotic' substream. */
+    var ex = exoticOf(seed);
+    if (ex) return exoticPreview(seed, ex, name);
     return {
       seed: seed, name: name, cls: klass.cls, color: klass.color,
       massSol: massSol, mass: massSol * M_SUN,
       luminosity: Math.pow(massSol, 3.5),
       radius: R_SUN * Math.pow(massSol, 0.8),
       temp: temp
+    };
+  }
+
+  /* ---- THE FRONTIER'S STRANGE STARS (2026-12-16) --------------------------
+   * Astra: "add more 'industry useful' stars than would typically exist in
+   * a galaxy. We still need magnetars." Three kinds, every one of them
+   * somewhere the mining ladder pays off, and every one of them dangerous
+   * in a way the filters (combat.js) and stellar.js are built round:
+   *
+   *   magnetar    A neutron star with a field of 10^14 gauss and more, the
+   *               crushed core of a supernova. The debris of that explosion
+   *               is r-process metal: the platinum group, the actinides.
+   *               Rich in rare metals and fissiles, far out, under hard
+   *               X-ray and gamma and the fastest storms in the game.
+   *   whitedwarf  The core a sun-like star leaves. The rock that survived
+   *               its giant phase is still falling in (real white dwarfs
+   *               are seen POLLUTED with it) - stripped, metal-rich cores.
+   *               An ultraviolet lamp when hot.
+   *   bluegiant   A young B star, a few tens of millions of years old: its
+   *               system is still a building site, debris everywhere, and
+   *               the light is mostly blue and ultraviolet.
+   *
+   * MORE THAN A REAL CLUSTER WOULD HOLD, on purpose: six magnetars in five
+   * hundred stars is thousands of times the real rate. They are added by
+   * galaxy.js AFTER everything that already existed was decided - new ids
+   * (x0, x1, ...), new seeds (root + ':x' + i), unclaimed, in the frontier
+   * - so not one star, border, port or orbit any career stands on moves.
+   *
+   * The kind is a function of the SEED ALONE (exoticOf), from the fixed
+   * order below: anything that generates a system from a seed - the
+   * galaxy, wars.js, a test, a tool - gets the same star without being
+   * told. Add kinds only at the END of EXOTIC_ORDER; a reorder would turn
+   * one career's white dwarf into a magnetar. */
+  var EXOTIC_ORDER = [
+    'magnetar', 'whitedwarf', 'bluegiant', 'whitedwarf', 'bluegiant', 'magnetar',
+    'whitedwarf', 'bluegiant', 'whitedwarf', 'magnetar', 'bluegiant', 'whitedwarf',
+    'bluegiant', 'whitedwarf', 'magnetar', 'bluegiant', 'whitedwarf', 'bluegiant',
+    'magnetar', 'whitedwarf', 'bluegiant', 'whitedwarf', 'magnetar', 'whitedwarf'
+  ];
+  var EXOTIC = {
+    magnetar:   { cls: 'NS', color: '#c9b8ff', name: 'Magnetar' },
+    whitedwarf: { cls: 'DA', color: '#eaf2ff', name: 'White dwarf' },
+    bluegiant:  { cls: 'B',  color: '#9dbbff', name: 'Blue giant' }
+  };
+  var R_NS_KM = 12;
+
+  var EXOTIC_NOTE = {
+    magnetar: 'Nobody holds this system, and nobody could. A magnetar: hard X-ray and gamma ' +
+      'everywhere in it, and storms at a third of light speed. The supernova debris far out is ' +
+      'rich in rare metals and fissiles. Fly it filtered, shielded, and from the outside in.',
+    whitedwarf: 'Nobody holds this system. A white dwarf, the core a sun left behind; the rock that ' +
+      'survived its giant phase is stripped and metal-rich. Hot ones burn in the ultraviolet - ' +
+      'fit a UV-C/B coat.',
+    bluegiant: 'Nobody holds this system. A young blue giant, its system still a building site: debris ' +
+      'everywhere, rich ore in it, and light that is mostly blue and ultraviolet. Glass for it.'
+  };
+
+  function exoticOf(seed) {
+    var m = /:x(\d+)$/.exec(String(seed || ''));
+    if (!m) return null;
+    return EXOTIC_ORDER[+m[1]] || null;
+  }
+
+  /* The star. `luminosity` is its real light, which is what lights the
+   * worlds and decides what they are made of; `layoutL` is the light the
+   * ORBITS were laid out round. They differ for one kind only: a
+   * magnetar's planets were laid out round the giant it was before it
+   * blew, so they sit tens to hundreds of AU out in the dark - and that
+   * is also what keeps the arrival point out where the dose is bearable. */
+  function exoticPreview(seed, kind, name) {
+    var xr = new RNG(seed).fork('exotic');
+    var d = EXOTIC[kind];
+    var massSol, radius, temp, lum, layoutL;
+    if (kind === 'magnetar') {
+      massSol = xr.range(1.3, 2.0);
+      radius = R_NS_KM;
+      temp = Math.round(xr.range(3.5e6, 6.5e6));
+      lum = 2e-4;
+      layoutL = xr.range(1100, 1800);
+    } else if (kind === 'whitedwarf') {
+      massSol = xr.range(0.55, 0.85);
+      radius = R_SUN * 0.0126 * Math.pow(0.6 / massSol, 1 / 3);
+      temp = Math.round(xr.logRange(7000, 42000));
+      lum = Math.pow(radius / R_SUN, 2) * Math.pow(temp / 5778, 4);
+      layoutL = lum;
+    } else {
+      massSol = xr.range(5, 12);
+      radius = R_SUN * xr.range(5, 12);
+      temp = Math.round(xr.range(12500, 24000));
+      lum = 1.2 * Math.pow(massSol, 3.3);
+      layoutL = lum;
+    }
+    return {
+      seed: seed, name: name, cls: d.cls, color: d.color,
+      massSol: massSol, mass: massSol * M_SUN,
+      luminosity: lum, radius: radius, temp: temp,
+      exotic: kind, layoutL: layoutL
     };
   }
 
@@ -835,6 +937,16 @@
     var starMass = pre.mass;
     var luminosity = pre.luminosity;
     var starName = pre.name;
+    /* A frontier exotic (EXOTIC above) is nobody's, whoever asks: no port
+     * was ever built round a magnetar. A copy, so the caller's opts are
+     * left as they were. */
+    var exotic = pre.exotic || null;
+    if (exotic && !opts.empty) {
+      var o2 = {};
+      for (var ok in opts) o2[ok] = opts[ok];
+      o2.empty = true;
+      opts = o2;
+    }
 
     var star = {
       id: 'b0', name: starName, kind: 'star', type: pre.cls,
@@ -842,6 +954,7 @@
       temp: pre.temp,
       luminosity: luminosity, orbit: null, children: []
     };
+    if (exotic) star.exotic = exotic;
     id = 1;
 
     /* Frost line and habitable zone both scale with the square root of
@@ -860,9 +973,19 @@
      * at all, and none could ever hold two. At 2.36 the zone is wide
      * enough that a system can have two neighbours in it, which is what
      * makes a settled system feel settled. */
-    var frostAU = 2.7 * Math.sqrt(luminosity);
-    var hzInner = 0.75 * Math.sqrt(luminosity);
-    var hzOuter = 1.77 * Math.sqrt(luminosity);
+    /* `layoutL` is only ever different for an exotic (exoticPreview): for
+     * every star there has ever been, it IS the luminosity, and every
+     * number below is the number it always was. */
+    var layoutL = pre.layoutL || luminosity;
+    var frostAU = 2.7 * Math.sqrt(layoutL);
+    var hzInner = 0.75 * Math.sqrt(layoutL);
+    var hzOuter = 1.77 * Math.sqrt(layoutL);
+    /* What the worlds are made of goes by the light they actually get. Only
+     * a magnetar's differs: its worlds lie in the dark, beyond any frost
+     * line its own glow could draw, and come out giants and ice. */
+    var cFrost = exotic ? 2.7 * Math.sqrt(luminosity) : frostAU;
+    var cHzIn = exotic ? 0.75 * Math.sqrt(luminosity) : hzInner;
+    var cHzOut = exotic ? 1.77 * Math.sqrt(luminosity) : hzOuter;
 
     /* --- planetary orbits --------------------------------------------- */
     var pr = base.fork('planet-orbits');
@@ -873,7 +996,7 @@
      * else: the suite uses it to show what moved and by how much. */
     var legacy = !!opts.legacyOrbits;
     if (legacy) {
-      var a = pr.range(0.22, 0.55) * Math.sqrt(luminosity) * AU;
+      var a = pr.range(0.22, 0.55) * Math.sqrt(layoutL) * AU;
       for (var i = 0; i < count; i++) {
         axes.push(a);
         /* Titius-Bode-ish geometric spacing with jitter.
@@ -888,7 +1011,7 @@
         a *= pr.range(1.30, 1.75);
       }
     } else {
-      axes = warmChainAxes(pr, count, luminosity, pre.massSol, hzOuter);
+      axes = warmChainAxes(pr, count, layoutL, pre.massSol, hzOuter);
     }
 
     var planets = [];
@@ -903,7 +1026,7 @@
       var flavRng = base.fork('flavor-' + p);
       var aAU = axes[p] / AU;
       var insol = luminosity / (aAU * aAU);     // Earth = 1
-      var type = classify(aAU, frostAU, hzInner, hzOuter, insol, prng, legacy);
+      var type = classify(aAU, cFrost, cHzIn, cHzOut, insol, prng, legacy);
       var def = PLANET_TYPES[type];
 
       var massKg;
@@ -1237,7 +1360,9 @@
 
     /* MORE THAN ONE SUN (stage 3): after every id above, so the stars are
      * the last children of the root and nothing generated so far moves. */
-    var mult = opts.noMultiples ? null
+    /* No companions for an exotic: what a supernova or a giant phase left
+     * of a pair is a different system, and not one built here. */
+    var mult = (opts.noMultiples || exotic) ? null
       : multiplicityOf(seed, pre, axes.map(function (ak) { return ak / AU; }));
     var madeStars = applyMultiplicity(star, mult, starName);
     var companion = madeStars.filter(function (s) { return s.distant; })[0];
@@ -1276,6 +1401,13 @@
     var Rg = global.Rings || (typeof require !== 'undefined' ? require('./rings.js') : null);
     if (Rg && !opts.noRings) Rg.build(sys, base);
     else sys.belts = [];
+    /* The exotic's own debris, what makes it worth the trip (Rings.debris,
+     * its own substream). And the kind on the system, for the survey's
+     * boosts and the chart. */
+    if (exotic) {
+      sys.exotic = exotic;
+      if (Rg && Rg.debris && !opts.noRings) Rg.debris(sys, base, exotic);
+    }
     buildFactions(sys, base, opts);
     buildEconomy(sys, base);
     buildGovernment(sys, base, opts);
@@ -1300,6 +1432,8 @@
       sys.development = 0;
       sys.systemNote = 'Nobody holds this system. No port, no market, no law - hydrogen for the taking, at the star' +
         (sys.bodies.some(function (b) { return b.type === 'gasGiant' || b.type === 'iceGiant'; }) ? ' and the giants' : '') + '.';
+      /* An exotic says what it is and what it costs to work. */
+      if (exotic) sys.systemNote = EXOTIC_NOTE[exotic];
     }
     buildTraffic(sys, base);
     buildPatrols(sys, base);
@@ -6613,6 +6747,9 @@
      * Read-only reference: nothing in the generator changes because these
      * two names are now visible from outside it. */
     STAR_CLASSES: STAR_CLASSES,
+    /* The frontier's exotics (2026-12-16): the kind from a seed, and the
+     * fixed order galaxy.js appends them in. */
+    EXOTIC: EXOTIC, EXOTIC_ORDER: EXOTIC_ORDER, exoticOf: exoticOf,
     ATMOSPHERES: ATMOSPHERES,
     SHIP_CLASSES: SHIP_CLASSES, CLASS_HOLD: CLASS_HOLD, HOLD_FILL: HOLD_FILL, holdCapacity: holdCapacity,
     PATROL_CLASSES: PATROL_CLASSES,
