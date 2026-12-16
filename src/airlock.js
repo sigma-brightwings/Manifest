@@ -164,8 +164,15 @@
             if (then === 'open' && ctx.landed) { a.want = 1; ev = 'lowering'; }
             else if (then === 'open' && ctx.docked) { a.hatch = 1; ev = 'hatch'; }
             /* Out in open space (2026-10-31, the spacewalk): the ramp
-             * opens onto nothing, and down it is the way out in a suit. */
-            else if (then === 'open' && ctx.vacuum) { a.want = 1; ev = 'vacuum'; }
+             * opens onto nothing, and down it is the way out in a suit.
+             * A LIFT WAITS AT THE TOP HERE TOO (2026-12-16), as it does in
+             * a hangar: sent down by itself it went empty, 46 m under a
+             * Crawler's airlock, and the game said "Walk down it". You
+             * step onto the platform and send it down (main.js lockUse). */
+            else if (then === 'open' && ctx.vacuum) {
+              if (plan && plan.ramp && plan.ramp.mode === 'lift') ev = 'vacuum-lift';
+              else { a.want = 1; ev = 'vacuum'; }
+            }
           }
           if (door) door.locked = !(a.side === 'in');
         }

@@ -14616,6 +14616,7 @@
     if (!ev) return;
     var air = ctx.breathable ? '' : '  —  suit sealed, the air out there is not air';
     if (ev === 'vacuum') say('Cycled out to vacuum  —  the ramp is opening; walk down it and you are out in your suit', 6);
+    else if (ev === 'vacuum-lift') say('Cycled out to vacuum  —  the lift is waiting: step onto it and send it down, then step off into open space', 7);
     else if (ev === 'lowering') say('Cycled out  —  ramp coming down' + air, 5);
     else if (ev === 'hatch') say('Cycled out  —  the hatch is open to your berth', 5);
     else if (ev === 'out') say('Cycled out' + air, 4);
@@ -14762,7 +14763,7 @@
       return;
     }
     if (it.kind === 'ramp' && lift && a.side === 'out' && !c.docked) {
-      it.label = a.ramp > 0 ? 'Lift  —  coming down' : '▼  Lower the lift';
+      it.label = a.ramp > 0 || a.want > 0 ? '▲  Call the lift up' : '▼  Ride the lift down';
       return;
     }
     /* Berthed in her hangar the ramp is simply the way down. A lift is
@@ -14822,6 +14823,16 @@
         else startWalk();
         return true;
       }
+      /* A LIFT IS RIDDEN (2026-12-16; user_bugs_found 2026-12-12): its
+       * platform is the only way down, so it goes down with you on it or
+       * not at all, and when it is down this calls it back up to you. */
+      if (lockPlan().ramp.mode === 'lift') {
+        if (a.ramp > 0 || a.want > 0) r = AL.request(walkHull(), 'raise', c);
+        else if (!onPlatform(w)) { say('Step onto the lift first  —  it carries you down', 3); return true; }
+        else r = AL.request(walkHull(), 'lower', c);
+        say(r.ok ? (r.say || '').replace('Ramp', 'Lift') : 'Not now  —  ' + r.why, 4);
+        return true;
+      }
       if (a.ramp >= 0.999) { say('Walk down it', 2); return true; }
       r = AL.request(walkHull(), 'lower', c);
       say(r.ok ? r.say : 'Not now  —  ' + r.why, 4);
@@ -14832,7 +14843,13 @@
         /* A ramp is not raised under anybody; a lift is ridden up. */
         if (onRamp(w) && lockPlan().ramp.mode !== 'lift') { say('Step off the ramp first', 3); return true; }
         r = AL.request(walkHull(), 'raise', c);
-      } else r = AL.request(walkHull(), 'lower', c);
+      } else {
+        /* And the lift's own control does not send it off without you
+         * (the same bug from the other button). */
+        if (lockPlan().ramp.mode === 'lift' && !a.berth && !onPlatform(w)) { say('Step onto the lift first  —  it carries you down', 3); return true; }
+        r = AL.request(walkHull(), 'lower', c);
+      }
+      if (r.ok && lockPlan().ramp.mode === 'lift') r.say = (r.say || '').replace('Ramp', 'Lift');
       say(r.ok ? r.say : 'Not now  —  ' + r.why, 4);
       return true;
     }

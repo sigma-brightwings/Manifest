@@ -5,6 +5,7 @@ Pirates should have their own style of ships, distinct from the dark corpo aesth
 we still have a bug where you aren't able to take off vertically, nor does the auto-docking thing place you back on the launch pad after being taken inside.
 
 Crawler (and every lift-ramp hull) in flight, 2026-12-12: cycling out of the airlock and pressing the ramp control sends the LIFT down without you on it, then says "Walk down it" - but a lift cannot be walked down; the platform is 46 m below the door. The ramp item's prompts (main.js ~14345, and the berth one at ~14319) assume a walk-down ramp. In lift mode you should step onto the platform first and ride it down (then step off into space = spacewalk), and the prompt should say so. Same family as the berth lift bug being fixed now.
+  Update 2026-12-16: fixed on mining-test. In open space the lift now waits at the top after cycling out (airlock.js 'vacuum-lift'), goes down only with you on its platform, and when it is down the control calls it back up; the prompts say lift, not walk. Same on the Sump. Not yet looked at in a running build.
 
 Crawler airlock, cycling back in from a spacewalk, 2026-12-12: the outer door closed while the player was still outside, then the view jumped and the player was suddenly inside. The transition from outside to inside is not shown: no ride up, no walk through the door, just a jump. Plus other "graphical jumpy things" around the lock (screenshots to follow).
 
