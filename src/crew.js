@@ -78,6 +78,103 @@
     return rng.pick(GIVEN) + ' ' + rng.pick(FAMILY);
   }
 
+  /* ---- WHO TURNS UP WHERE (2026-12-16) --------------------------------
+   *
+   * Astra: "we need a demographics for persons, job title and what they
+   * think a reasonable wage for their skill level is." Until now a mining
+   * camp's hall held as many gunners as a naval carrier's (a third of each,
+   * measured over 2,321 ports), and pay was a function of skill alone.
+   *
+   * `share` is engineer, pilot, gunner. The titles are what somebody has
+   * DONE; what they do aboard is still one of the three roles, and a title
+   * has no effect of its own. */
+  function mix(e, p, g, eng, pil, gun) {
+    return { share: { engineer: e, pilot: p, gunner: g }, titles: { engineer: eng, pilot: pil, gunner: gun } };
+  }
+  var WORKS = mix(0.60, 0.25, 0.15, ['plant engineer', 'reactor tech', 'process hand'],
+                  ['tanker pilot', 'lighter pilot'], ['plant guard', 'convoy guard']);
+  var TOWN = mix(0.30, 0.45, 0.25, ['ship’s engineer', 'dock mechanic', 'life-support tech'],
+                 ['shuttle pilot', 'freighter mate', 'liner pilot'], ['escort gunner', 'turret hand', 'port guard']);
+  var MIX = {
+    mining: mix(0.60, 0.25, 0.15, ['drill hand', 'rock engineer', 'pump fitter'],
+                ['ore hauler', 'skiff pilot'], ['site guard', 'claim guard']),
+    refinery: WORKS, reprocessing: WORKS, milfuel: WORKS,
+    shipyard: mix(0.55, 0.35, 0.10, ['fitter', 'drive engineer', 'plate welder'],
+                  ['test pilot', 'delivery pilot'], ['proving gunner']),
+    agri: mix(0.35, 0.50, 0.15, ['rig mechanic', 'water engineer'],
+              ['crop hauler', 'duster pilot'], ['range guard']),
+    orbital: TOWN, highport: TOWN,
+    carrier: mix(0.25, 0.25, 0.50, ['deck engineer', 'catapult hand'],
+                 ['ex-navy pilot', 'tender pilot'], ['ex-navy gunner', 'point-defence hand'])
+  };
+  function mixFor(port) { return MIX[port && port.market && port.market.role] || TOWN; }
+
+  /* Years at the trade by skill, [least, most]: nobody is exceptional at
+   * twenty, and a green hand of fifty has changed trades. */
+  var YEARS = [null, [0, 3], [2, 8], [5, 15], [10, 25], [18, 35]];
+  var WHY = {
+    any: ['contract ended last week', 'between berths', 'wants to see somewhere else',
+          'the last captain ran out of money', 'sending money home'],
+    green: ['looking for a first berth', 'just finished an apprenticeship'],
+    mining: ['the seam ran out', 'laid off when the shift was cut', 'tired of living under a rock'],
+    shipyard: ['the hull they were building is delivered'],
+    carrier: ['mustered out', 'served their term'],
+    agri: ['harvest is in']
+  };
+
+  /* WHAT THEY THINK THEY ARE WORTH: the trade's usual pay for the skill,
+   * times the port, times their own opinion. The port runs 0.88 to 1.08
+   * with development; a trade the port is short of (a share of 15% or
+   * less) asks a tenth more. The opinion is two coins, so most are near
+   * the mark and a few are 15% out. Measured: the mean over 2,321 ports
+   * stays within 3% of the usual (hands.test.js), so nobody's running
+   * costs jumped when this came in. */
+  function askOf(person, port, m, rng) {
+    var dev = port.market && typeof port.market.dev === 'number' ? port.market.dev : 0.5;
+    var opinion = 0.85 + 0.15 * (rng.next() + rng.next());
+    var short = m.share[person.role] <= 0.15 ? 1.10 : 1;
+    return Math.max(1, Math.round(usualPay(person.rating) * (0.88 + 0.20 * dev) * opinion * short));
+  }
+
+  /* The rest of somebody: drawn from a stream of their OWN id, so the hall's
+   * stream (names, how many, how good) is untouched by any of it. */
+  function fillIn(p, port, role) {
+    var rng = new RNG('hands|' + p.id), m = mixFor(port), r = rng.next();
+    p.role = role || (r < m.share.engineer ? 'engineer' : r < m.share.engineer + m.share.pilot ? 'pilot' : 'gunner');
+    p.title = rng.pick(m.titles[p.role]);
+    var y = YEARS[p.rating];
+    p.years = rng.int(y[0], y[1]);
+    p.age = 18 + p.years + rng.int(0, 12);
+    var world = port.parentBody && port.parentBody.name, far = rng.next(), at = rng.next();
+    p.home = far < 0.25 ? farHome(port, at) : (at < 0.5 && world) ? world : (port.name || world || 'here');
+    var pool = WHY.any.concat((port.market && WHY[port.market.role]) || [], p.rating === 1 ? WHY.green.concat(WHY.green) : []);
+    p.why = rng.pick(pool);
+    p.wage = askOf(p, port, m, rng);
+    return p;
+  }
+  /* One in four is from another star: one of the dozen nearest, by name,
+   * when there is a galaxy to ask. */
+  function farHome(port, u) {
+    var g = global.Game && global.Game.galaxy, here = global.Game && global.Game.here;
+    if (!g || !g.stars || !here || typeof here.x !== 'number') return 'another system';
+    var near = g.stars.filter(function (s) { return s.id !== here.id; }).map(function (s) {
+      return { n: s.name, d: Math.hypot(s.x - here.x, s.y - here.y, (s.z || 0) - (here.z || 0)) };
+    }).sort(function (a, b) { return a.d - b.d; }).slice(0, 12);
+    return near.length ? near[Math.floor(u * near.length)].n : 'another system';
+  }
+
+  /* A COPY OF A PERSON IS THE WHOLE PERSON. outside.js and the rest used to
+   * rebuild a hand from id, name, role and rating, which was all there was;
+   * somebody picked up out of a suit would have forgotten what you agreed
+   * to pay. `out` is where they are, not who they are, so it stays behind. */
+  var PERSON = ['id', 'name', 'role', 'rating', 'title', 'years', 'age', 'home', 'why', 'wage', 'wageMul',
+                'knack', 'partner', 'friendOf', 'from'];
+  function carry(p) {
+    var out = {};
+    PERSON.forEach(function (k) { if (p[k] !== undefined) out[k] = p[k]; });
+    return out;
+  }
+
   /* ---- who is going spare at this port, this week ----------------------
    *
    * A window rather than a moment, for the same reason the yard's hull
@@ -87,10 +184,21 @@
   var HALL_WINDOW = 2 * 86400;
   var HALL_MIN = 2, HALL_MAX = 5;
 
+  /* WHICH HALL THIS IS (2026-12-16). It was the port's id, and ids are
+   * numbered inside a system: every b21 in the galaxy had the same people in
+   * it. Measured on kawartha: 27,096 people for hire and 297 different ones,
+   * one of them in 676 halls at once. The world the port belongs to tells
+   * two systems apart (its radius, which nothing changes); a name would not
+   * do, since renaming a station of yours would then re-roll its hall. */
+  function hallKey(port) {
+    var w = port.parentBody;
+    return port.id + (w && w.radius ? '@' + Math.round(w.radius * 1000) : '');
+  }
+
   function forHire(port, t) {
     if (!port || !port.market || !RNG) return [];
     var win = Math.floor((t || 0) / HALL_WINDOW);
-    var rng = new RNG('crewhall|' + port.id + '|' + win);
+    var where = hallKey(port), rng = new RNG('crewhall|' + where + '|' + win);
     /* A developed port has more people looking for a berth, which is the
      * same reason it has more hulls on the floor. */
     var dev = (typeof port.market.dev === 'number') ? port.market.dev : 0.25;
@@ -107,6 +215,11 @@
      * minus the ones who will not have you. */
     var Out = global.Outside, hall = Out && Out.hallEffect ? Out.hallEffect(global.Game) : null;
     if (hall && hall.fewer) n = Math.max(1, n - hall.fewer);
+    /* TWO AT A MINING HEAD, WHATEVER THEY SAY ABOUT YOU (2026-12-16). An
+     * outpost takes two of your crew, and a mining head is where a miner
+     * finds them; a bad name makes them dearer and greener, not absent. */
+    var head = port.market.role === 'mining';
+    if (head) n = Math.max(2, n);
     var out = [];
     for (var i = 0; i < n; i++) {
       var role = rng.pick(ROLE_IDS);
@@ -127,9 +240,11 @@
        * replacing them with different people. */
       var rate = Math.max(1, Math.min(5, base));
       if (hall && rate > hall.maxRating) rate = hall.maxRating;
-      out.push(make(personName(rng), role, rate,
-                    port.id + '|' + win + '|' + i));
+      out.push(fillIn(make(personName(rng), role, rate,
+                           where + '|' + win + '|' + i), port));
     }
+    /* And one of them an engineer. */
+    if (head && !out.some(function (p) { return p.role === 'engineer'; })) fillIn(out[0], port, 'engineer');
     return out;
   }
 
@@ -153,14 +268,21 @@
     var Out = global.Outside;
     var hall = Out && Out.hallEffect ? Out.hallEffect(global.Game) : null;
     var mul = hall && hall.feeMul ? hall.feeMul : 1;
-    return Math.round(mul * SIGN_BASE * (0.55 + person.rating * 0.36));
+    /* Somebody who asks more than the usual wants more to sign, too. */
+    var ask = person.wage > 0 ? person.wage / usualPay(person.rating) : 1;
+    return Math.round(mul * ask * SIGN_BASE * (0.55 + person.rating * 0.36));
   }
+  /* What the trade pays for a skill: the whole of the wage until 2026-12-16,
+   * and still the whole of it for anybody signed before then. */
+  function usualPay(rating) { return Math.round(WAGE_BASE * (0.6 + rating * 0.34)); }
+  function usualWage(person) { return usualPay(person.rating); }
   function dailyWage(person) {
     /* `wageMul` is a deal struck with one person (favours.js): a captain
      * who came aboard as a friend works for less, and a partner flying
      * her own ship draws her half of the profit instead of a wage. */
     var mul = person.wageMul == null ? 1 : person.wageMul;
-    return Math.round(WAGE_BASE * (0.6 + person.rating * 0.34) * mul);
+    return person.wage > 0 ? Math.round(person.wage * mul)
+                           : Math.round(WAGE_BASE * (0.6 + person.rating * 0.34) * mul);
   }
 
   /* ---- the wage actually running ---------------------------------------
@@ -376,7 +498,8 @@
     SLAVED_TRAVERSE: SLAVED_TRAVERSE, SLAVED_RATE: SLAVED_RATE,
     HALL_WINDOW: HALL_WINDOW,
     forHire: forHire, make: make, personName: personName,
-    signingFee: signingFee, dailyWage: dailyWage,
+    signingFee: signingFee, dailyWage: dailyWage, usualWage: usualWage,
+    MIX: MIX, mixFor: mixFor, carry: carry,
     WAGE_DAY: WAGE_DAY, payrollDue: payrollDue,
     needsCrew: needsCrew, crewNeeded: crewNeeded, aboard: aboard, present: present, best: best,
     turretCrewing: turretCrewing, canBeOrdered: canBeOrdered,

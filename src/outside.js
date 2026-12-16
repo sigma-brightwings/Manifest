@@ -97,6 +97,11 @@
     for (var i = 0; i < list.length; i++) if (sameHand(list[i], who)) return list[i];
     return null;
   }
+  /* The whole person, with what you agreed to pay them (crew.js carry). */
+  function person(p) {
+    var Cw = global.Crew;
+    return Cw && Cw.carry ? Cw.carry(p) : { id: p.id, name: p.name, role: p.role, rating: p.rating };
+  }
   function markOut(s, who, how) {
     var p = onBooks(s, who);
     if (p) p.out = how;
@@ -108,7 +113,7 @@
     if (!s) return null;
     var p = onBooks(s, who);
     if (p) { delete p.out; return p; }
-    var rec = { id: who.id, name: who.name, role: who.role, rating: who.rating };
+    var rec = person(who);
     (s.crew = (s.crew || []).slice()).push(rec);
     return rec;
   }
@@ -378,13 +383,13 @@
   function castAdrift(G, people, pos, vel, t, rockId) {
     var V = global.V, s = G.ship, n = people.length, out = [];
     people.forEach(function (p, i) {
-      var rec = { id: p.id, name: p.name, role: p.role, rating: p.rating, pod: true,
+      var rec = Object.assign(person(p), { pod: true,
                   pos: V.add(pos, { x: (i - (n - 1) / 2) * POD_APART, y: 0, z: 0 }), vel: V.clone(vel),
                   o2: O2_SECONDS, t0: t, beacon: true, shipName: (s && s.name) || 'your ship', reg: (s && s.reg) || null,
-                  sysKey: (G.here && G.here.id) || 'sys', mended: 0, dead: false, mourned: false };
+                  sysKey: (G.here && G.here.id) || 'sys', mended: 0, dead: false, mourned: false });
       if (rockId) rec.rail = { rock: rockId, off: { x: (i - (n - 1) / 2) * POD_APART, y: 0, z: 0 } };
       (G.adrift = G.adrift || []).push(rec); out.push(rec);
-      if (s && !onBooks(s, p)) (s.crew = (s.crew || []).slice()).push({ id: p.id, name: p.name, role: p.role, rating: p.rating });
+      if (s && !onBooks(s, p)) (s.crew = (s.crew || []).slice()).push(person(p));
       if (s) markOut(s, p, 'adrift');
     });
     return out;
