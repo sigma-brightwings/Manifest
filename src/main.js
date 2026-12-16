@@ -16350,16 +16350,16 @@
     var items = left.map(function (p) {
       var fee = Cw.signingFee(p); all += fee;
       return { label: p.name + '  —  ' + fee + ' cr', dim: G.ship.credits < fee,
-               hint: Cw.card(p) + '  ·  ' + Cw.asking(p), run: function () { sign([p]); } };
+               hint: p.title + ', ' + Cw.ratingWord(p.rating) + '  ·  ' + Cw.dailyWage(p) + ' cr/day', run: function () { sign([p]); } };
     });
     if (left.length > 1) items.unshift({ label: 'Sign them both  —  ' + all + ' cr', dim: G.ship.credits < all,
       hint: 'an outpost takes two', run: function () { sign(left); } });
-    items.push({ label: 'Not now', hint: 'they leave at the first dock  ·  Esc menu to ask again', run: closeMenu });
+    items.push({ label: 'Not now', hint: 'ask again from the Esc menu', run: closeMenu });
     return items;
   }
   function drawCrewOfferPage(ctx, w, h) {
     var m = G.menu, items = crewOfferItems();
-    var box = menuShell(ctx, w, h, 'HER LAST TWO HANDS', 'aboard on a day’s trial: they worked her for her last owner', items.length + 2);
+    var box = menuShell(ctx, w, h, 'HER LAST TWO HANDS', 'aboard on trial  ·  unsigned, they go at the first dock', items.length + 2);
     for (var i = 0; i < items.length; i++) {
       (function (i) {
         menuRow(ctx, box, i, box.top + i * 30, items[i].label, items[i].hint, i === m.sel,

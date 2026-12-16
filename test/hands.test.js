@@ -70,6 +70,7 @@ console.log('--- each is a person ---');
 var NEED = [0, 0, 2, 5, 10, 18];
 check('a title, a home and a reason', all.every(function (c) { return c.title && c.home && c.why; }));
 check('nobody is better than their years allow', all.every(function (c) { return c.years >= NEED[c.rating]; }));
+check('nobody is green after eight years', all.every(function (c) { return c.years < 8 || c.rating > 1; }));
 check('and the age fits the years', all.every(function (c) { return c.age >= 18 + c.years && c.age <= 25 + c.years && c.age <= 70; }));
 check('a mining camp has mining people', Crew.mixFor({ market: { role: 'mining' } }).titles.engineer.indexOf('rock engineer') >= 0);
 check('the same person each time you look', JSON.stringify(Crew.forHire(ports[7], 5e6)) === JSON.stringify(Crew.forHire(ports[7], 5e6)));

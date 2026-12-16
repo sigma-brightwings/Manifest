@@ -200,6 +200,8 @@
     var cap = 1 + roll + (c1 < 0.32 + skill * 0.42 ? 1 : 0) + (c2 < 0.09 + skill * 0.12 ? 1 : 0);
     var rating = 1;
     while (rating < cap && rating < 5 && years >= NEED[rating + 1]) rating++;
+    /* Nobody is still green after eight years of it, whatever they lack. */
+    if (years >= 8 && rating < 2) rating = 2;
     var p = fillIn(make(name, 'engineer', rating, id), port, rng);
     p.born = g.born; p.years = years; p.age = Math.floor((t - g.born) / YEAR);
     var pool = WHY.any.concat((port.market && WHY[port.market.role]) || []);
@@ -603,6 +605,11 @@
     /* Within a twentieth of the usual is the usual, and not worth the ink. */
     return 'asks ' + w + ' cr/day' + (Math.abs(w / u - 1) > 0.05 ? ' (usual ' + u + ')' : '');
   }
+  /* How an ask sits beside the usual, when it is worth saying. */
+  function against(p) {
+    var u = usualWage(p), r = dailyWage(p) / u;
+    return !(p.wage > 0) || Math.abs(r - 1) <= 0.05 ? '' : '  ·  ' + (r > 1 ? 'dear' : 'cheap') + ', the usual is ' + u;
+  }
   function about(p) {
     if (!p.title) return null;
     var first = p.years === 0 ? 'This would be my first real berth as ' + aOr(p.title) + '.'
@@ -663,7 +670,7 @@
   }
 
   var Crew = {
-    card: card, asking: asking, about: about,
+    card: card, asking: asking, against: against, about: about,
     WORKBOATS: WORKBOATS, OFFER_LIFE: OFFER_LIFE, offerWith: offerWith, offerAt: offerAt, signOffer: signOffer,
     ROLES: ROLES, ROLE_IDS: ROLE_IDS, ratingWord: ratingWord,
     SLAVE_RATING: SLAVE_RATING,

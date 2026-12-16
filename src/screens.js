@@ -4290,12 +4290,12 @@
     /* HER LAST TWO HANDS, above the hall's (crew.js offerWith). */
     var hers = Crew.offerAt(G, port, G.t);
     if (hers.length) {
-      row('THEY CAME WITH THE SHIP  ·  ' + hers.length, 'they worked her for her last owner and would stay on  ·  here for two days',
+      row('THEY CAME WITH THE SHIP  ·  ' + hers.length, 'they worked her, and would stay on  ·  two days',
           function () {}, true, { hot: true });
       hers.forEach(function (p) {
         var fee = Crew.signingFee(p), poor = s.credits < fee;
-        row('  ' + p.name + '  —  ' + fee + ' cr',
-            Crew.ROLES[p.role].name.toLowerCase() + '  ·  ' + Crew.card(p) + '  ·  ' + Crew.asking(p),
+        row('  ' + p.name + '  —  ' + fee + ' cr, then ' + Crew.dailyWage(p) + ' a day',
+            Crew.ROLES[p.role].name.toLowerCase() + '  ·  ' + Crew.card(p) + Crew.against(p),
             function () {
               var r = Crew.signOffer(G, p.id, G.t);
               say(r.ok ? p.name + ' stays on — ' + p.title + ', ' + Crew.ratingWord(p.rating) + '.' : 'No: ' + r.why, 6);
@@ -4318,17 +4318,19 @@
     var cen = Crew.census(port, G.t), yr = Crew.lately(port, G.t);
     function big(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + ' billion' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' million' : n.toLocaleString('en-US'); }
     row((port.parentBody && port.parentBody.name ? port.parentBody.name.toUpperCase() : 'THIS WORLD') + '  ·  ' + big(cen.pop) + ' people',
-        big(cen.births) + ' born and ' + big(cen.deaths) + ' dead a year  ·  in the trades here this year: ' +
-        yr.started.length + ' started, ' + yr.retired.length + ' retired' +
-        (yr.died.length ? ', and ' + yr.died.map(function (p) { return p.name + ', ' + p.title + ', died at ' + p.age; }).join('; ') : ''),
+        big(cen.births) + ' born, ' + big(cen.deaths) + ' died this year', function () {}, true);
+    row('THE TRADES HERE THIS YEAR', yr.started.length + ' started, ' + yr.retired.length + ' retired, ' + yr.died.length + ' died' +
+        (yr.died.length ? ': ' + yr.died.map(function (p) { return p.name + ', ' + p.title + ', ' + p.age; }).join('; ') : ''),
         function () {}, true);
 
     for (var m = 0; m < hall.length; m++) {
       (function (p) {
         var fee = Crew.signingFee(p);
         var poor = s.credits < fee;
-        row('  ' + p.name + '  —  ' + fee + ' cr',
-            Crew.ROLES[p.role].name.toLowerCase() + '  ·  ' + Crew.card(p) + '  ·  ' + Crew.asking(p) + '  ·  ' +
+        /* Money first: a narrow window clips the end of the row, and what
+         * they cost is the one thing nobody should have to guess. */
+        row('  ' + p.name + '  —  ' + fee + ' cr, then ' + Crew.dailyWage(p) + ' a day',
+            Crew.ROLES[p.role].name.toLowerCase() + '  ·  ' + Crew.card(p) + Crew.against(p) + '  ·  ' +
             (Crew.knackOf && Crew.knackOf(p) ? Crew.KNACKS[Crew.knackOf(p)].name + ' — ' + Crew.KNACKS[Crew.knackOf(p)].what
                                              : Crew.ROLES[p.role].what),
             function () {
