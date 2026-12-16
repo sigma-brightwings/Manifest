@@ -394,6 +394,16 @@
   var DECK_H = 3.2;                        // main deck to the junction below it
   var PLAT_L = 3.2, PLAT_HW = 1.8;         // tram platforms
   var TRAM_HW = 1.3, TRAM_L = 3.0, TRAM_SPEED = 8.0;
+  /* THE TRAMWAY STANDS TO STARBOARD OF HER LIFT'S WELL (2026-12-16). The
+   * decked layout ran it down the centreline, 2.6 m wide, and a lift hull's
+   * well comes down to port of it from x -3.01 to -1.01: the tram car ran
+   * 0.29 m through the well's lining (liftWellClear) for the well's length,
+   * and the platform rode down through the tram when it was under it.
+   * Astra chose to move the tramway rather than narrow the tram or move the
+   * well. Its port wall is now 0.11 m clear of the well, and its starboard
+   * wall 0.1 m inside the platforms' (PLAT_HW). The naval decks place their
+   * own tram (navaldeck, tram.x); this is the decked layout's. */
+  var TRAM_X = 0.4;
   var SPINE = { capital: 38, carrier: 38, meridian: 34, leviathan: 34, crawler: 30 };
   var JUNCTION_ENGINE = [6.0, 7.0];        // the engine room down there: width, length
   var HANGAR = [22, 40, 9];                // the Carrier's: width, length, height
@@ -1256,7 +1266,7 @@
       var dlj = slider('lift-junction', cars.junction, platA, carZ[0], 'Lift');
       dlj.z0 = pa1 - 0.8; dlj.z1 = carZ[0] + 0.8; dlj.wall = [pa1, carZ[0]]; dlj.deck = 'junction'; dlj.lift = true;
       var spine = Ln('spine', SPINE[opts.hullId] || 32);
-      var way = room('tramway', 'tramway', -TRAM_HW, TRAM_HW, platA.z0 - spine, platA.z0, CAR_H + 0.4, 'Tramway');
+      var way = room('tramway', 'tramway', TRAM_X - TRAM_HW, TRAM_X + TRAM_HW, platA.z0 - spine, platA.z0, CAR_H + 0.4, 'Tramway');
       way.walk = false;
       var platB = room('platform-aft', 'platform', -PLAT_HW, PLAT_HW, way.z0 - PLAT_L, way.z0, CAR_H + 0.4, 'Tram platform');
       var ej1 = platB.z0 - WALL_T;
@@ -1267,10 +1277,10 @@
       engine = engJ;
       /* Where the tram stands at each end, and where you step off. */
       tram = { a: platA.z0 - TRAM_L / 2, b: way.z0 + TRAM_L / 2, offA: platA.z0 + 0.8, offB: platB.z1 - 0.8,
-               z0: way.z0, z1: way.z1 };
+               z0: way.z0, z1: way.z1, x: TRAM_X };
       itemDeck = 'junction';
-      item('tram', 0, platA.z0 + 0.45, 'Tram  —  aft to engineering', { to: 'b', counter: [-TRAM_HW, platA.z0, TRAM_HW, platA.z0 + 0.12] });
-      item('tram', 0, platB.z1 - 0.45, 'Tram  —  forward to the lift', { to: 'a', counter: [-TRAM_HW, platB.z1 - 0.12, TRAM_HW, platB.z1] });
+      item('tram', TRAM_X, platA.z0 + 0.45, 'Tram  —  aft to engineering', { to: 'b', counter: [TRAM_X - TRAM_HW, platA.z0, TRAM_X + TRAM_HW, platA.z0 + 0.12] });
+      item('tram', TRAM_X, platB.z1 - 0.45, 'Tram  —  forward to the lift', { to: 'a', counter: [TRAM_X - TRAM_HW, platB.z1 - 0.12, TRAM_X + TRAM_HW, platB.z1] });
       /* The engine room's furniture, as on a smaller hull's: the drive
        * trunk down both walls, the console on the aft wall. */
       var dDep = 1.2;
@@ -5040,30 +5050,32 @@
     var way = roomByKind(p, 'tramway'), er = roomByKind(p, 'engine');
     var dLJ = doorById(p, 'lift-junction'), dE = doorById(p, 'engine');
     var top = fy + pa.y1;
+    /* Where the tramway runs (TRAM_X): its walls, not the centreline's. */
+    var tx = (p.tram && p.tram.x) || 0, tw0 = tx - TRAM_HW, tw1 = tx + TRAM_HW;
     bulkhead(m, pal, fy, dLJ.wall[1], CAR_HW, fy + CAR_H, dLJ.wall[0], PLAT_HW, top, false, [pal.lockWall, pal.passWall]);
     liftSign(m, pal, fy, dLJ.wall[0] - 0.006, -1, 'junction', p);
     [pa, pb].forEach(function (pl) {
       boxRoom(m, pl.x0, fy, pl.z0, pl.x1, top, pl.z1, pal.passWall, pal.passFloor, pal.ceil, ['z0', 'z1']);
       /* Each platform's end wall round the tramway's mouth. */
       var zEnd = pl === pa ? pl.z0 : pl.z1;
-      quad(m, [pl.x0, fy, zEnd], [-TRAM_HW, fy, zEnd], [-TRAM_HW, top, zEnd], [pl.x0, top, zEnd], pal.passWall);
-      quad(m, [TRAM_HW, fy, zEnd], [pl.x1, fy, zEnd], [pl.x1, top, zEnd], [TRAM_HW, top, zEnd], pal.passWall);
+      quad(m, [pl.x0, fy, zEnd], [tw0, fy, zEnd], [tw0, top, zEnd], [pl.x0, top, zEnd], pal.passWall);
+      quad(m, [tw1, fy, zEnd], [pl.x1, fy, zEnd], [pl.x1, top, zEnd], [tw1, top, zEnd], pal.passWall);
       /* The edge: a hazard strip where the platform stops. */
       var ze = pl === pa ? pl.z0 + 0.12 : pl.z1 - 0.12;
-      quad(m, [-TRAM_HW, fy + 0.004, ze - 0.1], [TRAM_HW, fy + 0.004, ze - 0.1], [TRAM_HW, fy + 0.004, ze + 0.1], [-TRAM_HW, fy + 0.004, ze + 0.1], pal.hazard);
+      quad(m, [tw0, fy + 0.004, ze - 0.1], [tw1, fy + 0.004, ze - 0.1], [tw1, fy + 0.004, ze + 0.1], [tw0, fy + 0.004, ze + 0.1], pal.hazard);
       lightRun(m, [-0.06, top - 0.01, pl.z0 + 0.3], [0.06, top - 0.01, pl.z0 + 0.3], [0.06, top - 0.01, pl.z1 - 0.3], [-0.06, top - 0.01, pl.z1 - 0.3], pal.light, pal.ceil);
     });
     /* The tramway: a tube a little below the platforms, two rails, lights
      * every four metres down both walls. */
     var wy = fy - 0.35;
     boxRoom(m, way.x0, wy, way.z0, way.x1, top, way.z1, pal.lockWall, pal.hazardDark, pal.ceil, ['z0', 'z1']);
-    [-0.6, 0.6].forEach(function (x) { box(m, x - 0.04, wy, way.z0, x + 0.04, wy + 0.12, way.z1, pal.rib); });
+    [tx - 0.6, tx + 0.6].forEach(function (x) { box(m, x - 0.04, wy, way.z0, x + 0.04, wy + 0.12, way.z1, pal.rib); });
     for (var z = way.z1 - 2; z > way.z0 + 1; z -= 4) {
       [-1, 1].forEach(function (s) {
-        var x = s * (TRAM_HW - 0.004);
+        var x = tx + s * (TRAM_HW - 0.004);
         lightRun(m, [x, top - 0.5, z - 0.4], [x, top - 0.5, z + 0.4], [x, top - 0.35, z + 0.4], [x, top - 0.35, z - 0.4], pal.light, pal.ceil);
       });
-      quad(m, [-TRAM_HW, wy + 0.004, z - 0.05], [TRAM_HW, wy + 0.004, z - 0.05], [TRAM_HW, wy + 0.004, z + 0.05], [-TRAM_HW, wy + 0.004, z + 0.05], pal.rib);
+      quad(m, [tw0, wy + 0.004, z - 0.05], [tw1, wy + 0.004, z - 0.05], [tw1, wy + 0.004, z + 0.05], [tw0, wy + 0.004, z + 0.05], pal.rib);
     }
     /* The engine room, through its door at the aft platform. */
     bulkhead(m, pal, fy, dE.wall[1], PLAT_HW, top, dE.wall[0], (er.x1 - er.x0) / 2, fy + ENGINE_H, false, [pal.passWall, pal.lockWall]);

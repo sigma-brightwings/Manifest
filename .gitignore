@@ -89,3 +89,4 @@ test/fixtures/
 # Claude outputs/ with the rest of the working area, and a diff can say
 # nothing useful about a PNG.
 .probe-shots/
+out/
