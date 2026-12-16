@@ -38,6 +38,64 @@ before they update.
 
 ---
 
+## Unreleased
+
+### Added (2026-12-16, people)
+
+- **Who is looking for work depends on where you are.** A mining head's hall
+  has drill hands, rock engineers and ore haulers; a carrier's has ex-navy
+  gunners. Everybody has a job title, an age, years at it, a home and a
+  reason for looking, and asks for what they think they are worth, which is
+  not always what the trade pays. What you agree is what you pay.
+- **Births, deaths and new applicants.** A port has a few dozen working
+  people of its own. They start green, work in contracts, get better, ask
+  more, and retire or die, when somebody else comes of age and starts. Wait
+  two years and you may meet the same person again, older. The hall shows the
+  world's births and deaths, and who started, retired and died there this year.
+- **A working ship comes with her last two hands**, if you want them: an
+  engineer and a pilot who worked her for her last owner. They are in the
+  hall where you bought her for two days. A mining career opens with such an
+  offer; on the mining demo link the two are aboard on trial, and leave at
+  the first dock unless you sign them.
+- **A mining head always has two people looking, one of them an engineer**,
+  whatever is said about you, so an outpost is always possible.
+- **Families behind the powers.** Three houses to an empire, others to the
+  minor powers, the Syndicate and the outlaw bands, married into one another
+  and into the trading families. Heads are born, marry, have children and die
+  as the years pass. Each empire names its people its own way, so a name says
+  whose somebody is. A FAMILIES tab in the encyclopedia for powers you have
+  met; some commanders, customs officers and Syndicate faces are kin, and
+  will say so.
+
+### Changed (2026-12-16)
+
+- **Grab arms are for building stations.** The Bollard and the Hawser no
+  longer take a mining laser. One already fitted stays. The Normal mining
+  start flies a Talon instead, worth the same in all, with three times the
+  hold.
+
+### Fixed (2026-12-16)
+
+- **The same few people were for hire everywhere.** The whole of `kawartha`
+  had 297 different people in 6,957 halls; one of them was in 676 at once.
+- Somebody picked up after being set adrift came back without the pay you had
+  agreed with them.
+
+### Not built
+
+- A world that grows does not buy more yet; trade reads the population it was
+  generated with. Crew aboard have birthdays but do not improve, retire or
+  die of age. Houses do not start wars, offer work or remember you.
+- **Wren's Phoenix** has a model (`tools/make-phoenix.js`) and a build plan,
+  and is not in the game.
+
+### Saves
+
+- Existing careers load, and the save version is still 6. Crew you already
+  have keep exactly the pay they had. The people in every hall are new.
+
+---
+
 ## 1.7.3 "Great Stellated Dodecahedron" (2026-12-16)
 
 Same name, a third point release, and a large one. The founding story goes
