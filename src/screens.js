@@ -5715,7 +5715,7 @@
      * heard WHAT THEY SAY page off the foot of a small window - seven of
      * the eight at 900x600. So no portrait: the words have the whole card
      * (test/historypage.test.js draws every page and looks for each line). */
-    var plain = entry.group === 'history';
+    var plain = entry.group === 'history' || entry.group === 'families';
     if (plain) pic = 0;
 
     if (!plain) {
@@ -5865,7 +5865,7 @@
     ctx.save();
     ctx.font = '10px ui-monospace, monospace';
     ctx.fillStyle = MFD_DIM;
-    var WIKI = { ports: 1, factions: 1, types: 1, history: 1 };
+    var WIKI = { ports: 1, factions: 1, families: 1, types: 1, history: 1 };
     var where = WIKI[entry.group] ? ''
       : entry.kind === 'hull' ? 'A shipyard, docked (F5)'
       : entry.group === 'goods' ? 'Any market (F4 while docked)'

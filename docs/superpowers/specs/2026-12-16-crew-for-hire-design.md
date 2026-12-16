@@ -169,3 +169,27 @@ to be between jobs today.
 Not changed: trade still reads the population a world was generated with. A
 world that grows does not yet buy more. Crew aboard show their right age but
 do not improve, retire or die of age.
+
+## Family lines (added 2026-12-16)
+
+Astra: "add family lines, so that powerful groups are inter-related by surname
+or naming convention also."
+
+- **Houses.** Three to each empire (one rules), one to each minor power, three
+  to the Syndicate, one to each outlaw band. A surname belongs to one house.
+- **Naming.** Each empire names its people its own way, so a name says whose
+  it is: `Imre vos Karrow`, `Priya Karrow-Dell` (both parents' houses),
+  `Karrow Imre`, `Imre Sabinar Karrow` (a parent's name in the middle), or
+  `Imre Karrow of Thalun`. A minor power's house uses its empire's way. The
+  Syndicate uses a by-name: `Imre "Candle" Karrow`.
+- **Related.** The head of every house married out of it: rulers into rival
+  rulers' houses, minor powers into their empire's, bands into the Syndicate,
+  and the Syndicate into the trading families whose names are over the doors
+  of trading houses you can already use.
+- **On the clock.** Heads are born, marry, have children and die; the heir
+  takes over. Skip ten years and the right people are in charge.
+- **Where you meet them.** A FAMILIES tab in the encyclopedia, for powers you
+  have met. Some naval and police commanders, customs officers, Syndicate
+  faces and outlaw captains are kin, carry the name, and say so if asked.
+
+Not done: houses do not yet start wars, offer jobs or remember you as a family.

@@ -426,6 +426,8 @@
                (kn ? ' — ' + CrewM.KNACKS[kn].name.toLowerCase() : '') + '.';
       }
       if (refusing(ctx)) return refusal(ctx, 'who');
+      /* Somebody's cousin, and not shy of it (houses.js). */
+      if (P.house && global.Houses) return P.name + (JOB[p.kind] ? ', ' + JOB[p.kind] : '') + '. ' + global.Houses.words(P.house);
       var job = JOB[p.kind];
       if (p.kind === 'shipcrew') {
         var cap = ctx.op.captain && ctx.op.captain.profile;
