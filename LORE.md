@@ -103,7 +103,8 @@ argue either side.
   coming; everybody sees where you came through.
 - **The monopoly is eroding.** By now the Pax and others, with AI, can
   reproduce many features of Wren's drive. Not the cloudless arrival.
-- **Relativistic kill missiles (RKMs).** Any slipspace drive fitted to a big
+- **Relativistic kill missiles (RKMs).** *Talk only: Astra, 2026-12-16, "a bit
+  of scary lore that we don't actually use in game".* Any slipspace drive fitted to a big
   solid chunk instead of a ship: a rock has no shields, so it does not stop.
   With an ordinary drive the target gets the arrival cloud as warning. With
   Wren's drive it gets none, which is the empires' nightmare and the reason
@@ -392,7 +393,8 @@ Every lane has its stories, and the empires have an answer for each: navigation 
   else lock you out too?)
 - **Rivals hunt too**: the Syndicate, the Pax, the navies.
 - **The ending is a choice:** fly it, sell it to one power, give it to the
-  Pax, publish the design and break the monopoly, or the evil path, an RKM
+  Pax, publish the design and break the monopoly, or (dropped 2026-12-16, talk only) the
+  evil path, an RKM
   nobody can see coming, which should be possible and should cost everything.
 
 ### The Pax heist
