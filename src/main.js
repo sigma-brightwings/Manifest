@@ -7412,6 +7412,12 @@
   function advancePrediction(dtReal) {
     if (!G.showPrediction || G.ship.landed || G.ship.docked) {
       G.trajJob = null;
+      /* A ship on the ground has no path. The last one plotted on the way
+       * down stayed on screen, its "impact in 80 s" counting on under a
+       * hull already standing on her gear; and since the car sets her down
+       * on the launch pad (2026-12-16), every way out of a ground port
+       * ended under the path it plotted as she rode up the shaft. */
+      if (G.ship.landed) G.trajectory = null;
       return;
     }
 
@@ -8093,6 +8099,11 @@
     s.up = V.norm(V.cross(s.right, s.fwd));
     var fit = Render.hullFit ? Render.hullFit(s) : null;
     var stand = fit ? -fit.ground / 1000 : (Render.hullLength ? Render.hullLength(s) * 0.2 : 0.005);
+    /* ON A PORT'S LAUNCH PAD (Sim.setDownOnPad, 2026-12-16) she stands on
+     * the pad, at the height the transfer's car left her, not on the bare
+     * ground under it: a save loaded there is settled again, and dropped
+     * to the sphere she would sink through the deck she was set down on. */
+    if (!face && s.landedAt && s.landedAt.pad && s.landedAt.body === b.id && s.landedAt.elevation > stand) stand = s.landedAt.elevation;
     s.pos = face ? V.add(bp, V.addScaled(face.pos, n, stand)) : V.add(bp, V.scale(n, b.radius + stand));
     /* The GROUND's velocity under her, not the world's centre (2026-11-03):
      * on a fast equator those differ by up to 2 km/s, and the centre's is
@@ -8371,6 +8382,15 @@
       G.t += G.lastDtSim;
       G.warpIndex = 0;
       G.arrivalPose = Sim.stepArrival(G.ship, G.sys, G.t);
+      /* Set down on the launch pad (Sim.setDownOnPad, 2026-12-16): from
+       * the next frame she is a landed ship, and the open-ground branch
+       * has her - drive cold, R to start, R to lift. Said once, here. */
+      if (G.ship.landed && G.ship.landedAt && G.ship.landedAt.pad) {
+        var padP = G.sys.byId[G.ship.landedAt.pad];
+        G.ship.drive = 'cold'; G.ship.spool = 0; G.ship.settled = true;
+        G.arrivalPose = null;
+        say('On the pad' + (padP ? ' at ' + padP.name : '') + '  —  R starts the drive, and lifts her straight up once she is hot', 8);
+      }
     } else if (!G.paused && G.ship.padHold &&
                Sim.stepPadHold(G.ship, G.sys, G.t + dtReal, padPilot()).holding) {
       /* HELD OFF THE EXIT PAD (Sim.stepPadHold, 2026-11-02): lifted clear
@@ -8610,6 +8630,10 @@
         say(G.ship.crashed
           ? 'Impact with ' + G.ship.landedOn.name + ' at ' + fmtSpeed(G.ship.impactSpeed) + '   (B to respawn)'
           : Sim.onPad(G.ship, G.sys, G.t) ? 'Down on the pad at ' + Sim.onPad(G.ship, G.sys, G.t).name + groundHitNote(G.ship) + '  -  it has her. O stands you up, U lifts her off'
+          /* Back on a port's launch pad (Sim.padReturn, 2026-12-16): a hop
+           * off it that settled again. Named, so it does not read as a
+           * landing somewhere on the open ground beside it. */
+          : G.ship.landedAt && G.ship.landedAt.pad && G.sys.byId[G.ship.landedAt.pad] ? 'Back on the pad at ' + G.sys.byId[G.ship.landedAt.pad].name + groundHitNote(G.ship) + '  —  drive shut down. R starts her, and lifts her straight up once she is hot'
           : 'Touchdown on ' + G.ship.landedOn.name + groundHitNote(G.ship) + '  —  drive shut down. R starts her, and lifts her once she is hot', 8);
         G.warpIndex = 0;
       }

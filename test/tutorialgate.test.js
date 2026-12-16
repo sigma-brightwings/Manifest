@@ -160,14 +160,17 @@ function walk(seed) {
   offScreen(function () { for (k = 0; k < 4000 && tut.step === 'launch'; k++) frame(); });
   moved(tut, 'launch', seed);
 
-  /* CLIMB, on a ground start: hold W in the SHIP frame. */
+  /* CLIMB, on a ground start, in the SHIP frame: hold R off the launch pad
+   * the transfer sets her down on (2026-12-16), or W held nose to the sky
+   * off a portal that has no pad. */
   if (tut.surfaceStart) {
     check(seed + ': a ground start climbs next', tut.step === 'climb', tut.step);
     holds(tut, seed);
+    var climbOn = G.ship.landed ? 'r' : 'w';
     offScreen(function () {
-      G.keys.w = true;
+      G.keys[climbOn] = true;
       for (k = 0; k < 20000 && tut.step === 'climb'; k++) frame();
-      G.keys.w = false;
+      G.keys[climbOn] = false;
     });
     moved(tut, 'climb', seed);
     check(seed + ': ...and climbed, not crashed', !G.ship.crashed);
