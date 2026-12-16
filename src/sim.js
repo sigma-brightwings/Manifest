@@ -1140,10 +1140,57 @@
     return { x: ax, y: ay, z: az };
   }
 
-  /* Which body is currently in charge of this point — the one exerting the
-   * strongest pull. Drives the HUD readout and the reference frame the
-   * player's apoapsis/periapsis are quoted in. */
+  /* Which body is currently in charge of this point. Drives the HUD
+   * readout and the reference frame the player's apoapsis/periapsis are
+   * quoted in - and the predictor, the comsats, the save's "near" line.
+   *
+   * BY SPHERE OF INFLUENCE, NOT BY PULL (2026-12-16). It used to be the body
+   * exerting the strongest pull, and that is the wrong question: a planet
+   * out-pulls its star only within a*sqrt(m/M) of it, while an orbit about
+   * the planet is the right description out to its sphere of influence,
+   * a*(m/M)^0.4 (Laplace), which for anything lighter than its parent is
+   * much wider. A station in a high orbit round a light planet sat between
+   * the two, and the game said it was orbiting the star: 85 of 708 such
+   * stations across three seeds, 12% - "about one in eight", as it was
+   * found. Close to a moon the planet often out-pulls the moon too.
+   *
+   * So: the deepest planet or moon whose sphere of influence holds the
+   * point; and where none does, the strongest pull among what is left,
+   * which is the old answer exactly - stars, barycentres and a distant
+   * companion keep the rules frameBody below was written against. A sphere
+   * is measured from the body's semi-major axis, so it does not breathe
+   * with an eccentric orbit, and is cached on the body: it is a pure
+   * function of the generated system. */
+  /* Never inside the body's own skin. Six moons in 1,022 (kawartha and
+   * beaverton, 40 stars each) come out of the generator light enough that
+   * a*(m/M)^0.4 is under their own radius, and standing on one would then
+   * be "orbiting" the planet. Whatever the conic says, a ship on or skimming
+   * a world is at that world. */
+  var SOI_FLOOR = 1.1;
+  function soiRadius(b) {
+    if (b._soi !== undefined) return b._soi;
+    var par = b.parentBody, a = b.orbit && b.orbit.a;
+    b._soi = (b.kind !== 'star' && b.kind !== 'barycentre' && par && par.mu > 0 && a > 0 && b.mu > 0)
+      ? Math.max(a * Math.pow(b.mu / par.mu, 0.4), SOI_FLOOR * b.radius) : 0;
+    return b._soi;
+  }
+  /* One pass, not two: this runs per step inside the trajectory predictor
+   * (suggestedStep), the ~25 ms part of the frame, so each body's position
+   * is worked out once and asked both questions. */
   function dominantBody(pos, sys, t) {
+    var soiBest = null, soiR = Infinity, best = null, bestPull = -Infinity;
+    var list = sys.gravBodies;
+    for (var j = 0; j < list.length; j++) {
+      var c = list[j], d = V.dist(bodyPosition(c, sys, t), pos), r = soiRadius(c);
+      if (r > 0 && r < soiR && d <= r) { soiBest = c; soiR = r; }
+      if (d < 1e-6) d = 1e-6;
+      var pull = c.mu / (d * d);
+      if (pull > bestPull) { bestPull = pull; best = c; }
+    }
+    return soiBest || best;
+  }
+  /* The old answer, kept for what it is: who pulls hardest here. */
+  function strongestPull(pos, sys, t) {
     var best = null, bestPull = -Infinity;
     for (var i = 0; i < sys.gravBodies.length; i++) {
       var b = sys.gravBodies[i];
@@ -9697,7 +9744,7 @@
     bodyPosition: bodyPosition,
     bodyVelocity: bodyVelocity,
     acceleration: acceleration,
-    dominantBody: dominantBody,
+    dominantBody: dominantBody, strongestPull: strongestPull, soiRadius: soiRadius,
     frameBody: frameBody, FRAME_BARY: FRAME_BARY,
     lightsAt: lightsAt, starLabel: starLabel, starLuminosity: starLuminosity,
     localVertical: localVertical,

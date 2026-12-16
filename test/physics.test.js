@@ -1662,5 +1662,51 @@ console.log('\n--- what is ahead (2026-11-01) ---');
   check('nothing ahead is an empty list', Sim.aheadOf([list[2], list[3]], pos, fwd).length === 0);
 })();
 
+/* ---- which body you are orbiting (2026-12-16) ----------------------------
+ * dominantBody used to answer "who pulls hardest", and a planet out-pulls
+ * its star only within a*sqrt(m/M) of it - while orbits about it are stable
+ * out to its sphere of influence, a*(m/M)^0.4, which is much wider. A
+ * station in a high orbit round a light planet sits between the two, and
+ * the HUD, the apsides, the predictor and the comsats all called its frame
+ * the star. Measured before the fix: 85 of 708 stations round a planet or
+ * moon (12%, across kawartha, beaverton and driftwood) read the star. */
+console.log('--- which body you are orbiting: stations round planets read the planet ---');
+(function () {
+  var Galaxy = require(path.join(SRC, 'galaxy.js'));
+  require(path.join(SRC, 'rings.js'));
+  var tot = 0, bad = 0, ex = '', closeTot = 0, closeBad = 0;
+  ['kawartha', 'beaverton'].forEach(function (seed) {
+    var g = Galaxy.build(seed);
+    g.stars.slice(0, 40).forEach(function (st) {
+      var sys = Gen.generateSystem(st.seed, Galaxy.systemOpts(g, st));
+      sys.bodies.forEach(function (b) {
+        if (b.kind !== 'station' || b.surface) return;
+        var par = b.parentBody;
+        if (!par || par.kind === 'star' || par.kind === 'barycentre') return;
+        tot++;
+        var f = Sim.dominantBody(Sim.bodyPosition(b, sys, 0), sys, 0);
+        /* Its planet, or a moon of that planet whose own sphere it is
+         * passing through at t - which is the true answer at that moment. */
+        var ok = f === par || (f && f.parentBody === par && V.dist(Sim.bodyPosition(f, sys, 0), Sim.bodyPosition(b, sys, 0)) <= Sim.soiRadius(f));
+        if (!ok) { bad++; if (!ex) ex = b.name + ' round ' + par.name + ' reads ' + (f && f.name); }
+      });
+      /* And close in: just over the surface of any planet or moon is that
+       * body's, even a moon so light its sphere would fall inside it
+       * (SOI_FLOOR). Further out, a big moon tight against a giant hands
+       * over to the giant within a radius of its ground, and should: no
+       * orbit about the moon is stable there. */
+      sys.gravBodies.forEach(function (b) {
+        if (b.kind === 'star') return;
+        var bp = Sim.bodyPosition(b, sys, 0), up = { x: 0, y: 0, z: b.radius * 1.05 };
+        closeTot++;
+        if (Sim.dominantBody(V.add(bp, up), sys, 0) !== b) closeBad++;
+      });
+    });
+  });
+  check('every station round a planet or moon reads it as the body it orbits', bad === 0,
+        bad + ' of ' + tot + (ex ? ' - e.g. ' + ex : ''));
+  check('just over the ground of any planet or moon reads that body', closeBad === 0, closeBad + ' of ' + closeTot);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);
