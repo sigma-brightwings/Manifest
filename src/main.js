@@ -447,7 +447,8 @@
      * goes (the frame tick below), rather than sitting on screen for its
      * full twelve seconds over a ship already out in space. */
     if (G.startedDocked) G.dockedLine = { port: G.startedDocked.id };
-    if (G.startedDocked) offerHands(G.startedDocked, 'start');
+    /* A miner's always, whatever she flies: an outpost takes two. */
+    if (G.startedDocked) offerHands(G.startedDocked, 'start', { any: !!plan && plan.focus === 'mining' });
     if (G.startedDocked && plan) {
       /* A focus start says what it set you up for — in one line on the
        * pad, and in full in the captain's log, where it is still there
@@ -16331,7 +16332,7 @@
     G.menu = { page: 'crewoffer', sel: 0, edit: null, note: null };
   }
   function crewOfferCheck() {
-    if (!G.crewOffer || !G.crewOffer.trial || G.crewOffer.asked || G.menu || G.title || G.market || G.hyper || G.walk) return;
+    if (!G.crewOffer || !G.crewOffer.trial || G.crewOffer.asked || G.menu || G.title || G.market || G.hyper || G.walk || G.showCatalogue || G.showHelp) return;
     crewOfferOpen();
   }
   function crewOfferItems() {

@@ -91,7 +91,7 @@
                 note: 'beam and pulse, a shield and four Hawks' }
     },
     normal: {
-      floor: 6000,
+      floor: 10520,   // 6,000 while the dearest kit was the Bollard's; the total is unchanged
       /* The Talon is the hard start's hull too; what normal adds is the
        * trade analyser and a shield, and most of all the money. The
        * analyser, not the survey array: the Talon's second utility slot is
@@ -100,8 +100,13 @@
        * (Astra, 2026-11-03). Mining keeps its survey scanner. */
       trade: { hull: 'talon', fit: ['phpulse', 'portanalyser', 'shield'],
                note: 'a Talon with a trade analyser and a shield' },
-      mining: { hull: 'bollard', fit: ['mininglaser', 'surveyscan', 'shield'],
-                note: 'ore-fitted: the laser takes the only hardpoint' },
+      /* A Talon since 2026-12-16; it was the Bollard, until Astra ruled the
+       * hulls with grab arms "for building station infrastructure only".
+       * The one armed hull at her price without them, and her hold is 64 t
+       * to the tug's 20. The floor below went up so that Normal is still
+       * worth what it was. */
+      mining: { hull: 'talon', fit: ['mininglaser', 'surveyscan', 'shield'],
+                note: 'ore-fitted: a laser, a scanner and a shield' },
       /* NO SHIELD, and not by choice. A generator is four tonnes and the
        * Lance's whole fit budget is six, one of which the scoop has: with a
        * shield aboard there is room for no gun at all (start.test pins the

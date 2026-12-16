@@ -31,6 +31,8 @@ check('only here, and only for two days', Crew.offerAt(G, G.sys.ports.filter(fun
       Crew.offerAt(G, here, G.t + 2.1 * 86400).length === 0);
 var hull = G.ship.hullId; G.ship.hullId = 'talon';
 check('and only with her: they know that ship', Crew.offerAt(G, here, G.t).length === 0); G.ship.hullId = hull;
+G.newGame('kawartha', { difficulty: 'normal', focus: 'mining' }); H.frame();
+check('a Normal mining career too, in her Talon', Crew.offerAt(G, G.sys.byId[G.ship.docked], G.t).length === 2, G.ship.hullId);
 G.newGame('kawartha', { difficulty: 'easy', focus: 'trade' }); H.frame();
 check('a trade career with a Tallyman has them too; a fighter has not', Crew.offerAt(G, G.sys.byId[G.ship.docked], G.t).length === 2);
 G.newGame('kawartha', { difficulty: 'easy', focus: 'combat' }); H.frame();

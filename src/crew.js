@@ -633,7 +633,7 @@
   var WORKBOATS = { mule: 1, sump: 1, longhaul: 1, tanker: 1, leviathan: 1, trader: 1, bollard: 1, heavytug: 1 };
   var OFFER_LIFE = 2 * 86400;
   function offerWith(hullId, port, key, t, opts) {
-    if (!WORKBOATS[hullId] || !RNG || !port) return null;
+    if (!(WORKBOATS[hullId] || (opts && opts.any)) || !RNG || !port) return null;
     var base = 'ship|' + hullId + '|' + hallKey(port) + '|' + key, rng = new RNG('lasthands|' + base);
     var people = ['engineer', 'pilot'].map(function (role, i) {
       var p = fillIn(make(personName(rng), role, rng.int(2, 3), base + '|' + i), port, rng, role);

@@ -122,7 +122,12 @@ console.log('--- the presets ---');
 });
 check('hard has no preset - it is the career with no plan', S.plan('hard', null) === null && S.plan('hard', 'trade') === null);
 var want = { easy: { trade: 'trader', mining: 'sump', combat: 'dart' },
-             normal: { trade: 'talon', mining: 'bollard', combat: 'fighter' } };
+             normal: { trade: 'talon', mining: 'talon', combat: 'fighter' } };
+/* The Bollard was the Normal miner until 2026-12-16, when Astra ruled that
+ * "those models with grab arms are now for building station infrastructure
+ * only". The Talon is the one armed hull at her price without them. */
+check('no start flies a hull with grab arms', ['easy', 'normal'].every(function (d) { return S.FOCI.every(function (f) { return !C.HULLS[S.plan(d, f).hull].grabArms; }); }));
+check('and Normal is worth what it was', S.totalFor('normal') === 82400, S.totalFor('normal') + ' cr');
 ['easy', 'normal'].forEach(function (d) {
   S.FOCI.forEach(function (f) { check(d + ' ' + f + ' is Astra\'s hull', S.plan(d, f).hull === want[d][f], S.plan(d, f).hullName); });
 });
