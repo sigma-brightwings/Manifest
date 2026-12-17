@@ -319,6 +319,7 @@
     G.menu = null;
     G.seed = seed;
     G.showcase = false;            // showcaseStart sets it, after this
+    G.watch = null;                // arrivalWatchStart sets it, after this
     G.startLine = null; G.startLineIn = 0;
     G.galaxy = Galaxy.build(seed);
     G.systemCache = {};
@@ -551,6 +552,52 @@
         ', every instrument running' + (sw && !sw.ok ? ' (' + sw.why + ')' : '') +
         '.  F5 SURVEY to watch the map fill;  nothing here is saved');
     return true;
+  }
+
+  /* THE ARRIVAL WATCH (?start=arrival, 2026-12-17). Astra asked to see the
+   * slipspace arrival on a phone, which has no keyboard to plot a jump with
+   * and no business writing a career save. So: the showcase's Cutter and
+   * orbit (its seed, its unsaved G.showcase), the chase camera, and the
+   * drive fires on its own — to the nearest star the plan says is possible,
+   * tank topped up first so the loop never runs dry — then again a few
+   * seconds after each arrival has burned off and closed. Nothing about the
+   * jump is special-cased: it is doJump, so what is watched is what plays. */
+  var WATCH_GAP = 3.5;
+  function arrivalWatchStart() {
+    if (!showcaseStart()) return false;
+    G.watch = { next: nowSeconds() + 2.5, jumps: 0 };
+    G.startLine = 'Arrival watch: the drive fires on its own and drops her out braking on her shields.  Drag to look around, pinch to zoom;  nothing here is saved';
+    return true;
+  }
+  function tickArrivalWatch() {
+    var w = G.watch;
+    if (!w || !G.ship || G.ship.crashed) return;
+    /* Still in the corridor, or still glowing: the next jump waits until
+     * the last arrival is over, so each one is seen whole. */
+    if (G.hyper || G.arrival) { w.next = nowSeconds() + WATCH_GAP; return; }
+    if (nowSeconds() < w.next) return;
+    /* A lane with traffic on it is a corridor you FLY (openCorridor), and
+     * that crossing runs for minutes with throttle and contacts to handle —
+     * the first headless try sat in Mirorais -> Sydorai's for half a minute
+     * and counting. Nobody is holding the throttle here, so take the
+     * nearest QUIET lane: the seven-second cutscene, then the arrival. */
+    var list = jumpCandidates();
+    var plan = null, busy = null;
+    for (var i = 0; i < list.length && !plan; i++) {
+      var c = list[i];
+      if (!c.possible || c.barred || c.noDrive || c.arrivesDirty) continue;
+      if (Slip.corridorTraffic(G.galaxy, G.here, c.to, G.t).length) { if (!busy) busy = c; continue; }
+      plan = c;
+    }
+    plan = plan || busy;
+    if (!plan) { w.next = nowSeconds() + 30; say('Arrival watch: no star in reach', 6); return; }
+    if (G.ship.fuelCap) G.ship.fuel = G.ship.fuelCap;
+    w.jumps++;
+    w.next = nowSeconds() + 60;
+    doJump(plan);
+    /* Every lane busy, or a hunter waiting on a quiet one: still nobody to
+     * fly it, so play it as the cutscene. Only ever in the watch. */
+    if (G.hyper && G.hyper.corridor && G.hyper.corridor.live) G.hyper.corridor.live = false;
   }
 
   /* THE MINING START (start.js MINING_START, 2026-12-12): a Sump with the
@@ -7893,6 +7940,7 @@
      * closes on you while you are reading a slot list. The camera still
      * tracks the ship so the view behind the overlay is not left pointing
      * at where the ship used to be. */
+    tickArrivalWatch();
     if (G.menu || G.title) {
       if (G.followShip && G.ship) G.cam.target = V.clone(G.ship.pos);
       /* And the drive is not heard through the menu (2026-12-12 clock
@@ -22991,6 +23039,11 @@
     /* In transit the instruments have nothing to report. The cockpit
      * already carries the drive readout on its glass; the exterior view
      * gets the same information as a plain panel. */
+    /* The arrival watch is something to look at on a phone, and portrait at
+     * phone width the nav, flight and status panels covered two-thirds of
+     * the screen with the ship behind them (headless Pixel 7, 2026-12-17).
+     * Nobody is flying, so nothing in them is for anyone: messages only. */
+    if (G.watch) { drawOverlays(ctx, w, h); return; }
     if (G.hyper) {
       if (G.viewMode !== 'cockpit') drawTransitPanel(ctx, w, h);
       drawOverlays(ctx, w, h);
@@ -26687,13 +26740,13 @@
 
     /* ?start=showcase (start.js SHOWCASE): its own seed, and no save read
      * or written — see there. */
-    var asked = (/[?&]start=(showcase|mining)(?:&|$)/.exec(location.search || '') || [])[1];
-    var showcase = global.Start && (asked === 'showcase' ? global.Start.SHOWCASE
+    var asked = (/[?&]start=(showcase|mining|arrival)(?:&|$)/.exec(location.search || '') || [])[1];
+    var showcase = global.Start && (asked === 'showcase' || asked === 'arrival' ? global.Start.SHOWCASE
                                   : asked === 'mining' ? global.Start.MINING_START : null);
     var seed = showcase ? showcase.seed
              : decodeURIComponent((location.hash || '').replace(/^#/, '')) || 'kawartha';
     newGame(seed);
-    if (showcase) { if (asked === 'mining') miningStart(); else showcaseStart(); }
+    if (showcase) { if (asked === 'mining') miningStart(); else if (asked === 'arrival') arrivalWatchStart(); else showcaseStart(); }
 
     /* If this seed has a career saved, pick it up where it left off. The
      * universe regenerated identically from the seed a moment ago; the save
@@ -26738,7 +26791,9 @@
      * somebody chooses. A game with a title screen you only ever reach by
      * quitting is a game whose title you never see. Resume is the first
      * row and it is already selected, so getting in is one key. */
-    G.title = { sel: 0, edit: null, note: restored };
+    /* ...except the arrival watch, which is for a phone with no keys to
+     * press Resume on: it goes straight to the sky. */
+    G.title = G.watch ? null : { sel: 0, edit: null, note: restored };
 
     var last = performance.now();
     (function frame(now) {
@@ -26768,6 +26823,7 @@
   }
 
   G.newGame = newGame;
+  G.arrivalWatchStart = arrivalWatchStart;
   G.noGroundHere = noGroundHere;
   G.rockHold = rockHold;
   G.startRockWalk = startRockWalk;

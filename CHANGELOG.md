@@ -56,6 +56,12 @@ before they update.
   shield for the first moment as you pull clear. It closes over about ten
   seconds and leaves the arrival wake that was already there.
   (`src/main.js` THE ARRIVAL, SEEN)
+- **`?start=arrival`, to watch it.** Opens on the showcase Cutter with no
+  title card and no panels, and the drive fires on its own: the nearest
+  quiet lane, the cutscene, the arrival, then again a few seconds after each
+  one closes. Drag to look round, pinch to zoom. Nothing is saved.
+  `node tools/serve.js --lan` serves it to the home network too, so a phone
+  on the same Wi-Fi can open it; the addresses are printed at start.
 
 ### Saves
 

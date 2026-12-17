@@ -4770,6 +4770,41 @@ console.log('--- a jump, end to end ---');
   check('the system we left is cached', !!G.systemCache[before]);
 })();
 
+console.log('--- the arrival watch, ?start=arrival (2026-12-17) ---');
+(function () {
+  /* For a phone: no keys, no save. The loop has to fire the drive itself,
+   * wait out the whole arrival, and fire again - through doJump, so what
+   * plays is the real thing. */
+  if (!W.Start) require('../src/start.js');
+  G.newGame(W.Start.SHOWCASE.seed);
+  var ok = G.arrivalWatchStart();
+  check('the watch starts on the showcase Cutter, unsaved', ok && G.showcase && !!G.watch);
+  var mark = drawn.texts.length;
+  var from = G.here.id;
+  G.watch.next = 0;
+  frames(1);
+  check('the drive fires by itself', !!G.hyper, 'hyper ' + !!G.hyper);
+  var guard = 0;
+  while (G.hyper && guard++ < 2000) frames(1);
+  check('and comes out at another star', !G.hyper && G.here.id !== from, from + ' -> ' + G.here.id);
+  check('braking on her shields', !!G.arrival);
+  frames(2);
+  check('no second jump while she is still glowing', !G.hyper);
+  G.arrival.at -= 60;
+  frames(1);
+  check('the arrival ends', !G.arrival);
+  var nextAt = G.watch.next;
+  check('and the next is queued a few seconds out', nextAt > performance.now() / 1000 + 1, nextAt);
+  G.watch.next = 0;
+  frames(1);
+  check('then it goes again', !!G.hyper && G.watch.jumps === 2, 'jumps ' + G.watch.jumps);
+  guard = 0;
+  while (G.hyper && guard++ < 2000) frames(1);
+  check('the whole loop drew cleanly', errorsSince(mark).length === 0, errorsSince(mark)[0]);
+  G.newGame('kawartha');
+  check('a new career stops the watch', !G.watch);
+})();
+
 console.log('--- an empty system (2026-10-24) ---');
 (function () {
   /* No-man's land: arriving somewhere with no port, no market, no traffic
