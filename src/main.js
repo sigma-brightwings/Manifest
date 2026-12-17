@@ -13816,6 +13816,31 @@
 
   /* The beam colours in the catalogue are '#rrggbb'; a gradient needs an
    * alpha per stop, so they have to be unpacked. */
+  /* A PULSAR'S LIGHTHOUSE (2026-12-17). Two beams off the magnetic poles,
+   * swept round as it turns, drawn wherever the star itself is only a
+   * point - which, at twelve kilometres across, is everywhere. The real
+   * thing spins hundreds of times a second; this turns once in four, so it
+   * reads as turning at all. Wall clock: visual only. */
+  var PULSAR_TURN_S = 4;
+  function drawPulsarBeams(ctx, sp) {
+    var a = (nowSeconds() / PULSAR_TURN_S) * K.TAU, len = 160, half = 0.09;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var side = 0; side < 2; side++) {
+      var th = a + side * Math.PI;
+      var g = ctx.createRadialGradient(sp.x, sp.y, 0, sp.x, sp.y, len);
+      g.addColorStop(0, 'rgba(200,230,255,0.55)');
+      g.addColorStop(1, 'rgba(160,200,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(sp.x, sp.y);
+      ctx.lineTo(sp.x + Math.cos(th - half) * len, sp.y + Math.sin(th - half) * len);
+      ctx.lineTo(sp.x + Math.cos(th + half) * len, sp.y + Math.sin(th + half) * len);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function hexToRgba(hex, a) {
     var h = String(hex || '#ff6b5a').replace('#', '');
     if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
@@ -22181,13 +22206,19 @@
         ctx.save();
         ctx.globalAlpha = 1 - deckVeil();
         var sg = ctx.createRadialGradient(sp.x, sp.y, 0, sp.x, sp.y, 14);
-        sg.addColorStop(0, 'rgba(255,240,200,0.85)');
-        sg.addColorStop(0.3, 'rgba(255,215,150,0.35)');
-        sg.addColorStop(1, 'rgba(255,200,120,0)');
+        /* The stranger suns glow their own colour (2026-12-17): a white
+         * dwarf's blue-white and a giant's orange are what tells you, from
+         * across the system, that this is not an ordinary sun. Every star
+         * that was already here keeps the warm glow it always had. */
+        var ex = b.exotic;
+        sg.addColorStop(0, ex ? hexToRgba(b.color, 0.85) : 'rgba(255,240,200,0.85)');
+        sg.addColorStop(0.3, ex ? hexToRgba(b.color, 0.35) : 'rgba(255,215,150,0.35)');
+        sg.addColorStop(1, ex ? hexToRgba(b.color, 0) : 'rgba(255,200,120,0)');
         ctx.fillStyle = sg;
         ctx.beginPath(); ctx.arc(sp.x, sp.y, 14, 0, K.TAU); ctx.fill();
-        ctx.fillStyle = '#fff6e0';
+        ctx.fillStyle = ex ? b.color : '#fff6e0';
         ctx.beginPath(); ctx.arc(sp.x, sp.y, 2.4, 0, K.TAU); ctx.fill();
+        if (ex === 'ns') drawPulsarBeams(ctx, sp);
         ctx.restore();
         queueLabel(sp, b.name, '#ffe6a8', 10, 100);
         return;
@@ -22207,8 +22238,8 @@
     if (b.kind === 'star') {
       // Corona.
       var glow = ctx.createRadialGradient(sp.x, sp.y, rpx * 0.9, sp.x, sp.y, rpx * 5);
-      glow.addColorStop(0, 'rgba(255,220,150,0.45)');
-      glow.addColorStop(1, 'rgba(255,200,120,0)');
+      glow.addColorStop(0, b.exotic ? hexToRgba(b.color, 0.45) : 'rgba(255,220,150,0.45)');
+      glow.addColorStop(1, b.exotic ? hexToRgba(b.color, 0) : 'rgba(255,200,120,0)');
       ctx.save();
       ctx.globalAlpha = 1 - deckVeil();
       ctx.fillStyle = glow;

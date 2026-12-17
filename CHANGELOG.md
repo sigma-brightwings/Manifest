@@ -63,10 +63,52 @@ before they update.
   `node tools/serve.js --lan` serves it to the home network too, so a phone
   on the same Wi-Fi can open it; the addresses are printed at start.
 
+### Added (2026-12-17, the stranger suns and metallicity)
+
+- **White dwarfs, red giants, blue B stars and neutron stars.** Every map
+  gains one for every eight stars it had (56 on a 450-star map): about 45%
+  white dwarfs, 30% giants, 18% B stars and 7% pulsars. That's far more
+  than the real sky has, so you meet one every few jumps. **Every star that
+  was already there is untouched**: same place, name, class, owner, ports
+  and trade lanes. The new ones are added after everything else, from their
+  own random stream. (`src/galaxy.js` appendExotics, `src/generate.js`
+  EXOTIC_KINDS)
+  - A **red giant** has swollen over its inner worlds. The ones left nearest
+    it bake, and its warm zone now lies out where the cold worlds formed.
+  - A **white dwarf** is a dead sun's core: Earth-sized and dim, with only
+    cold survivors far out, because it swallowed its inner worlds when it
+    was a giant. A graveyard.
+  - A **B star** is hot, young and bright, with a wide warm zone and a
+    corona that cooks a hull at its edge.
+  - A **neutron star** is twelve kilometres across and sweeps two beams. Its
+    wind has stripped every world to bare rock, and it heats any hull in the
+    inner system (a bare hull holds at 0.08 AU; closer wants a heat shield).
+    Nobody claims one.
+  - Exotic stars have no binary companions yet, and run no scheduled trade
+    lanes.
+- **Metallicity.** Every star has an [Fe/H] reading, spread like the stars
+  around the Sun (about ±0.2). Old stars lean poor and young ones rich. The
+  star map and the jump display show it with what it means for the ground,
+  for example `[Fe/H] +0.31 metal-rich: ore ×1.8 rare ×2.4 fissile ×2.0`.
+  - **It is true**: every world, belt and ring round the star carries ore,
+    rare metals and fissiles in that proportion. A rich star also puts rare
+    metals and fissiles on worlds that would otherwise have none, and a
+    poor one takes them away.
+  - A neutron star's supernova salted its system with r-process metals:
+    double rare metals and fissiles on top. The richest ground in the
+    galaxy, round the star least willing to let you dig it.
+  - Water and hydrogen are unaffected. A world with a working mine still
+    reads at least what the mine produces. (`src/survey.js` metalFactor)
+
 ### Saves
 
 - Unaffected. Nothing new is saved; an arrival in progress is simply not
-  there after a reload.
+  there after a reload. The galaxy's existing stars and systems regenerate
+  exactly as before, so a career wakes up where it left off; the new stars
+  are simply there on the chart. One thing does read differently: the ore
+  under existing worlds now follows their star's metallicity, so a survey
+  you took before may show a different grade now. What you've already dug
+  stays dug; what's left is measured against the new grade.
 
 ---
 

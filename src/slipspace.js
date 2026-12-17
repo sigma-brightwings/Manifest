@@ -652,10 +652,16 @@
      * become its own nearest neighbour at zero distance. Nothing threw; the
      * lane list just quietly went wrong. Same lesson as nav locks storing
      * kind+id rather than a reference. */
+    /* The stranger suns (galaxy.js appendExotics) run no scheduled service,
+     * at either end. Partly because who would - a dead sun's worlds are a
+     * prospector's trip, not a timetable's - and partly because a lane is
+     * chosen among the five nearest stars, so letting them in would have
+     * re-routed the traffic on lanes that already existed. */
+    if (star.exotic) { galaxy._lanes[star.id] = []; return galaxy._lanes[star.id]; }
     var near = [];
     for (var i = 0; i < galaxy.stars.length; i++) {
       var s = galaxy.stars[i];
-      if (s.id === star.id) continue;
+      if (s.id === star.id || s.exotic) continue;
       var d = dist3(star, s);
       if (d > LANE_MAX_LY) continue;
       near.push({ star: s, d: d });
