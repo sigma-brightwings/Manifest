@@ -42,7 +42,8 @@ before they update.
 
 A new name for a new kind of sky. The Great Stellated Dodecahedron's
 sibling among the Kepler-Poinsot solids, for the release that gave the
-galaxy its stranger suns. Coming out of slipspace you now brake on your
+galaxy its stranger suns. Slipspace is a web of veins with Y-shaped forks
+where interdictors merge in. Coming out of it you now brake on your
 shield: it flares violet, white and crimson as it sheds the corridor, and
 the torn rift behind you closes. At rest the field is almost invisible, with
 only a rose shimmer where the star's wind meets it. White dwarfs, red giants,
@@ -73,6 +74,24 @@ playtesting.
   one closes. Drag to look round, pinch to zoom. Nothing is saved.
   `node tools/serve.js --lan` serves it to the home network too, so a phone
   on the same Wi-Fi can open it; the addresses are printed at start.
+- **Slipspace is a web.** Inside the corridor the walls are threaded with
+  veins and arteries: dark vessels with a glow running in them, thick
+  trunks forking into branches and twigs, streaming past with the walls. It
+  is the dark matter that links the stars, and the same lane always runs
+  the same filaments. (`src/render.js` drawSlipWeb)
+- **Junctions: the Y in your way.** Two lanes that leave a star in nearly
+  the same direction share one filament until they've drifted apart, and
+  there it forks. Where it forks is geometry: a narrow angle forks far out,
+  a wide one at the star. Coming in, other lanes merge into yours the same
+  way. Each fork opens in the tunnel wall on the side its branch really
+  leaves by, as an amber Y named for where it goes, and appears on the
+  corridor panel's line. The median corridor passes four.
+  (`src/slipspace.js` corridorJunctions)
+- **Interdictors come in at the Y.** A hunter no longer appears from
+  nowhere behind you. They wait down the first fork and merge into your
+  filament once you're past it, with a warning: "MERGING AT THE JUNCTION
+  BEHIND". A lane with no fork near the start still has them behind you
+  from the off.
 - **At rest your shield is nearly invisible, except where the star's wind
   meets it.** On the side facing the nearest star the field picks up a faint
   rose shimmer, the colour of hydrogen glowing, and it fades as you get

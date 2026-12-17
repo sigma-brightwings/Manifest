@@ -1165,6 +1165,7 @@
   var ENGAGE_LY = 0.45;                  // close enough to stop compressing
   var LOCK_RANGE_LY = 0.08;              // close enough to build a lock
   var CONTACT_SCAN_LY = 2.5;             // close enough to appear on the board
+  var HUNTER_LAG = 0.06;                 // how far past a fork you are when a hunter merges behind you
 
   /* Who else is on this lane during the crossing? Pure timetable — the same
    * function of (seed, t) that draws the wakes, asked a slightly different
@@ -1269,6 +1270,79 @@
     };
   }
 
+  /* ---- the web, and its junctions (2026-12-17) ---------------------------
+   * Astra: slipspace is "a kind of network of veins and arteries that follow
+   * the dark matter that links up all the stars and galaxies together", and
+   * interdiction points are "like a Y-shaped junction in your travel point
+   * through an area".
+   *
+   * So a corridor is not a private tube. It runs along a filament, and the
+   * filament is shared: two lanes that leave the same star in nearly the
+   * same direction ride one trunk until they have drifted a filament's width
+   * apart, and there the trunk forks. A Y. The same happens coming in, where
+   * another lane's filament merges into yours before the star.
+   *
+   * Where the fork falls is geometry, not a die. Two straight lines leaving
+   * one star at an angle theta are s*sin(theta) apart a distance s out, so
+   * they part where that reaches WEB_WIDTH_LY. A narrow angle forks far out,
+   * a wide one forks at the star and is no junction at all. Pure in the two
+   * stars and their lanes, so the same jump always passes the same forks,
+   * and nothing is stored.
+   *
+   * Each junction carries `side`, the angle round your tube the branch leaves
+   * by (0 is the galaxy's up, projected square to your heading), so the
+   * render can open the branch on the wall it would really be on. */
+  var WEB_WIDTH_LY = 0.6;          // how far apart two filaments are once they have parted
+  var JUNCTION_MIN = 0.06;         // closer to a star than this, the fork is the star itself
+  var JUNCTION_MAX = 0.45;         // and no fork lies past the middle from the end it belongs to
+
+  function sub3(a, b) { return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }; }
+  function dot3(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+  function unit3(a) { var l = Math.sqrt(dot3(a, a)) || 1; return { x: a.x / l, y: a.y / l, z: a.z / l }; }
+  function cross3(a, b) { return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }; }
+
+  function corridorJunctions(galaxy, from, to) {
+    if (!galaxy || !from || !to) return [];
+    var d = dist3(from, to);
+    if (!(d > 0)) return [];
+    var D = unit3(sub3(to, from));
+    /* The tube's own frame: up is the galaxy's up made square to D. */
+    var up = Math.abs(D.z) < 0.95 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 };
+    var upP = unit3(sub3(up, { x: D.x * dot3(up, D), y: D.y * dot3(up, D), z: D.z * dot3(up, D) }));
+    var right = cross3(D, upP);
+    var out = [];
+    var ends = [{ at: from, other: to, dir: D, end: 'from' },
+                { at: to, other: from, dir: { x: -D.x, y: -D.y, z: -D.z }, end: 'to' }];
+    for (var e = 0; e < ends.length; e++) {
+      var E = ends[e], lanes = lanesFrom(galaxy, E.at);
+      for (var i = 0; i < lanes.length; i++) {
+        var L = lanes[i];
+        var n = L.a.id === E.at.id ? L.b : L.a;
+        if (n.id === E.other.id) continue;
+        var B = unit3(sub3(n, E.at));
+        var c = Math.max(-1, Math.min(1, dot3(B, E.dir)));
+        var sinT = Math.sqrt(1 - c * c);
+        if (c <= 0 || sinT < 1e-6) continue;
+        var s = WEB_WIDTH_LY / sinT;
+        /* Neither past the far star nor further than the neighbour itself:
+         * a fork cannot happen beyond where the branch is going. */
+        if (s > dist3(E.at, n)) continue;
+        var frac = s / d;
+        if (frac < JUNCTION_MIN || frac > JUNCTION_MAX) continue;
+        var perp = sub3(B, { x: D.x * dot3(B, D), y: D.y * dot3(B, D), z: D.z * dot3(B, D) });
+        out.push({
+          progress: E.end === 'from' ? frac : 1 - frac,
+          end: E.end,                     // 'from': it forks away; 'to': it merges in
+          toward: n.id, towardName: n.name,
+          angleDeg: Math.acos(c) * 180 / Math.PI,
+          side: Math.atan2(dot3(perp, upP), dot3(perp, right))
+        });
+      }
+    }
+    out.sort(function (a, b) { return a.progress - b.progress; });
+    return out;
+  }
+
   /* Open a corridor. `opts` carries the galaxy, the two stars, the player's
    * all-up mass, the sim time of departure, and whatever the local crime
    * situation is. */
@@ -1278,6 +1352,7 @@
     var tonnes = opts.tonnes || 0;
 
     var contacts = corridorTraffic(opts.galaxy, opts.from, opts.to, opts.t || 0);
+    var junctions = corridorJunctions(opts.galaxy, opts.from, opts.to);
     var hunter = corridorHunter(opts.galaxy, opts.from, opts.to, opts.t || 0, opts);
     if (hunter) {
       /* A hunter is fast by construction — they are here to catch you, and
@@ -1285,6 +1360,20 @@
        * on top of your own nominal rate, so you cannot simply hold full
        * throttle and be safe: you have to spend, or fight, or be anchored. */
       hunter.rate = corridorRate(lightYears, tonnes, 0) * 1.15;
+      /* THEY COME IN AT A Y (2026-12-17). A hunter does not appear from
+       * nowhere six percent behind you: they wait down a branch and merge
+       * into your filament at its first fork once you are past it, which
+       * is the same six percent behind you, arrived at honestly. Until
+       * then they are not in your tube at all (`dormant`): off the board,
+       * not moving, not counted as near. A lane with no fork on the near
+       * side leaves the old entry, behind you from the start. */
+      var forks = junctions.filter(function (j) { return j.end === 'from'; });
+      if (forks.length) {
+        hunter.dormant = true;
+        hunter.joinAt = forks[0].progress;
+        hunter.joinVia = forks[0].towardName;
+        hunter.progress = forks[0].progress;
+      }
       contacts.push(hunter);
     }
 
@@ -1298,6 +1387,7 @@
       progress: 0,
       throttle: 0,
       contacts: contacts,
+      junctions: junctions,
       /* The player's lock on somebody, and somebody's lock on the player.
        * Two separate numbers because both can be climbing at once, and the
        * instrument has to be able to show a pilot losing a race it is also
@@ -1338,10 +1428,23 @@
       }
     }
 
+    /* A hunter waiting down a branch merges in once you are HUNTER_LAG past
+     * the fork, and says so: the moment the Y behind you is no longer
+     * empty is the moment you know. */
+    for (var w = 0; w < cor.contacts.length; w++) {
+      var wc = cor.contacts[w];
+      if (wc.dormant && cor.progress >= wc.joinAt + HUNTER_LAG) {
+        wc.dormant = false;
+        wc.progress = wc.joinAt;
+        cor.events.push({ kind: 'merge', contact: wc, via: wc.joinVia });
+      }
+    }
+
     /* Compression. Anyone within ENGAGE_LY drops it to real time; that
      * change of pace IS the warning, and it wants no separate alarm. */
     var nearest = null, nearestAbs = Infinity;
     for (var i = 0; i < cor.contacts.length; i++) {
+      if (cor.contacts[i].dormant) continue;
       var d = Math.abs(contactRange(cor, cor.contacts[i]));
       if (d < nearestAbs) { nearestAbs = d; nearest = cor.contacts[i]; }
     }
@@ -1357,6 +1460,7 @@
      * a throttle, because only the player is trying to do something. */
     cor.progress += corridorRate(cor.distanceLy, cor.tonnes, cor.throttle) * dtSim;
     for (var j = 0; j < cor.contacts.length; j++) {
+      if (cor.contacts[j].dormant) continue;
       cor.contacts[j].progress += cor.contacts[j].rate * dtSim;
     }
     cor.elapsedReal += dtReal;
@@ -1369,7 +1473,7 @@
       var best = null, bestAbs = Infinity;
       for (var k = 0; k < cor.contacts.length; k++) {
         var c = cor.contacts[k];
-        if (!c.sameWay) continue;
+        if (!c.sameWay || c.dormant) continue;
         var r = Math.abs(contactRange(cor, c));
         if (r <= LOCK_RANGE_LY && r < bestAbs) { bestAbs = r; best = c; }
       }
@@ -1408,7 +1512,7 @@
     /* --- somebody's lock on the player -------------------------------- */
     var hunter = null;
     for (var m = 0; m < cor.contacts.length; m++) {
-      if (!cor.contacts[m].hostile) continue;
+      if (!cor.contacts[m].hostile || cor.contacts[m].dormant) continue;
       if (Math.abs(contactRange(cor, cor.contacts[m])) <= LOCK_RANGE_LY) {
         hunter = cor.contacts[m];
         break;
@@ -1476,6 +1580,7 @@
     var out = [];
     for (var i = 0; i < cor.contacts.length; i++) {
       var c = cor.contacts[i];
+      if (c.dormant) continue;
       var r = contactRange(cor, c);
       if (Math.abs(r) > CONTACT_SCAN_LY) continue;
       out.push({
@@ -1690,6 +1795,8 @@
     LANE_CLASSES: LANE_CLASSES,
     laneId: laneId,
     lanesFrom: lanesFrom,
+    corridorJunctions: corridorJunctions,
+    WEB_WIDTH_LY: WEB_WIDTH_LY,
     runState: runState,
     runsAt: runsAt,
     bearing: bearing,

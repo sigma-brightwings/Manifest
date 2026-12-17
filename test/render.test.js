@@ -4938,6 +4938,43 @@ console.log('--- the tunnel, drawn ---');
   } catch (e) { threw2 = e; }
   check('drawHyperspace survives every intensity and flash', !threw2, threw2 && threw2.message);
 
+  /* THE WEB AND ITS FORKS (2026-12-17): veins in the walls on every jump,
+   * and an amber Y where a junction is in sight, on the side its branch
+   * leaves by. A recording context, because the shared stub does not keep
+   * what was stroked. */
+  (function () {
+    function recCtx() {
+      var c = { strokes: [], texts: [], globalCompositeOperation: 'source-over' };
+      ['save', 'restore', 'beginPath', 'moveTo', 'lineTo', 'closePath', 'fill', 'fillRect',
+       'ellipse', 'translate', 'rotate', 'arc'].forEach(function (m) { c[m] = function () {}; });
+      c.stroke = function () { c.strokes.push(String(c.strokeStyle)); };
+      c.fillText = function (t) { c.texts.push(t); };
+      c.createRadialGradient = function () { return { addColorStop: function () {} }; };
+      return c;
+    }
+    var cor = { from: { id: 's1' }, to: { id: 's2' }, live: true, progress: 0.5,
+                junctions: [{ progress: 0.56, side: -0.7, end: 'from', toward: 's3', towardName: 'Sydorai' }] };
+    var hyW = { phase: 'tunnel', u: 0.5, time: 3, intensity: 1, flash: 0, corridor: cor };
+    var plain = recCtx();
+    W.Render.drawHyperspace(plain, 1600, 900, { phase: 'tunnel', u: 0.5, time: 3, intensity: 1, flash: 0,
+      corridor: { from: cor.from, to: cor.to, live: true, progress: 0.5, junctions: [] } });
+    var webbed = recCtx();
+    W.Render.drawHyperspace(webbed, 1600, 900, hyW);
+    var dark = plain.strokes.filter(function (st) { return st.indexOf('rgba(4,1,12,') === 0; }).length;
+    var amber = function (c) { return c.strokes.filter(function (st) { return st.indexOf('rgba(255,214,140,') === 0; }).length; };
+    check('the tunnel walls carry the web\'s dark vessels', dark >= 10, dark + ' vessels');
+    check('no fork in sight, no Y', amber(plain) === 0);
+    check('a fork in sight draws the amber Y, and names where it goes',
+          amber(webbed) > 0 && webbed.texts.some(function (t) { return t.indexOf('Sydorai') >= 0; }),
+          amber(webbed) + ' strokes; ' + webbed.texts.join(' | '));
+    cor.progress = 0.58;
+    var passed = recCtx();
+    W.Render.drawHyperspace(passed, 1600, 900, hyW);
+    check('and once it is behind you, it is gone', amber(passed) === 0);
+    var k1 = W.Render.drawHyperspace.length;   // touch the export; the cache is per lane
+    check('drawHyperspace still takes its old arguments', k1 >= 4);
+  })();
+
   // The streaks belong to the tunnel, not to the frame: same set every time.
   var a = W.Render.hyperStars(), b = W.Render.hyperStars();
   check('the tunnel is the same tunnel every jump', a === b && a.length > 100,

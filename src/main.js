@@ -1585,6 +1585,11 @@
         say('CONTACT — ' + ev.contact.name + '  ·  ' + ev.contact.className +
             (ev.contact.hostile ? '  ·  HOSTILE' : ''), 4);
         HOOKS.sound(ev.contact.hostile ? 'alarm' : 'blip');
+      } else if (ev.kind === 'merge') {
+        /* The Y behind you is not empty any more (Slip.corridorJunctions). */
+        say('MERGING AT THE JUNCTION BEHIND — ' + ev.contact.name +
+            (ev.via ? ', down the ' + ev.via + ' branch' : ''), 5);
+        HOOKS.sound('alarm');
       } else if (ev.kind === 'huntWarn') {
         say('INTERDICTION LOCK BUILDING — ' + ev.contact.name, 5);
         HOOKS.sound('alarm');
@@ -22894,9 +22899,25 @@
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(tx, ty + 4); ctx.lineTo(tx + tw, ty + 4); ctx.stroke();
 
+    /* The forks along the way (Slip.corridorJunctions): a small Y on the
+     * line, its arm on the side the branch leaves by. Interdictors come in
+     * at these, so they are worth seeing coming. */
+    var js = cor.junctions || [];
+    ctx.strokeStyle = 'rgba(176,140,255,0.75)';
+    ctx.lineWidth = 1.2;
+    for (var jn = 0; jn < js.length; jn++) {
+      var jx = tx + js[jn].progress * tw, arm = js[jn].end === 'from' ? 5 : -5;
+      ctx.beginPath();
+      ctx.moveTo(jx - arm, ty + 4); ctx.lineTo(jx, ty + 4);
+      ctx.lineTo(jx + arm, ty - 1);
+      ctx.moveTo(jx, ty + 4); ctx.lineTo(jx + arm, ty + 4);
+      ctx.stroke();
+    }
+
     // Everyone else on the line first, so your own marker sits on top.
     for (var i = 0; i < cor.contacts.length; i++) {
       var c = cor.contacts[i];
+      if (c.dormant) continue;            // still down a branch, not in your tube
       var cp = Math.max(0, Math.min(1, c.progress));
       ctx.fillStyle = c.hostile ? '#ff6b5a' : (c.color || '#d8c79a');
       ctx.fillRect(tx + cp * tw - 1.5, ty, 3, 9);
