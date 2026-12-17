@@ -38,17 +38,18 @@ before they update.
 
 ---
 
-## 1.8.0 "Great Icosahedron" (2026-12-17)
+## 1.8.0 "Great Stellated Icosahedron" (2026-12-17)
 
-A new name for a new kind of sky. The Great Stellated Dodecahedron's
-sibling among the Kepler-Poinsot solids, for the release that gave the
-galaxy its stranger suns. Slipspace is a web of veins with Y-shaped forks
-where interdictors merge in. Coming out of it you now brake on your
-shield: it flares violet, white and crimson as it sheds the corridor, and
-the torn rift behind you closes. At rest the field is almost invisible, with
-only a rose shimmer where the star's wind meets it. White dwarfs, red giants,
-blue B stars and pulsars join the map, and every star's metallicity tells a
-prospector how rich its rocks will be. Alongside: the mining start's crew,
+A new name for a new kind of sky: the Great Stellated Dodecahedron's points,
+carried over to the icosahedron, for the release that gave the galaxy its
+stranger suns and its ports their own people. Slipspace is a web of veins
+with Y-shaped forks where interdictors merge in. Coming out of it you now
+brake on your shield: it flares violet, white and crimson as it sheds the
+corridor, and the torn rift behind you closes. At rest the field is almost
+invisible, with only a rose shimmer where the star's wind meets it. White
+dwarfs, red giants, blue B stars and pulsars join the map, and every star's
+metallicity tells a prospector how rich its rocks will be. Every hall has
+working people of its own, who are born, improve, retire and die. Alongside:
 the tramway moved clear of the Crawler's lift, and a run of fixes from
 playtesting.
 
@@ -139,9 +140,6 @@ playtesting.
 
 ### Fixed (2026-12-16 and 17)
 
-- **Two crew at the mining start.** An engineer and a pilot come aboard, so
-  the drone link reaches people out on the rock and you can found the
-  outpost. (`src/start.js` miningCrew)
 - **Patrols get their class's hull and shield back.** Police, pirates,
   mercs and the Navy were all flying 50 hull with no shield, because combat
   read a class field that patrols don't carry. The capital ship now has
@@ -164,10 +162,60 @@ playtesting.
 - **The Bollard's bridge bulkhead is drawn once**, with no flicker just
   outside her airlock.
 
+### Added (2026-12-16, people)
+
+- **Who is looking for work depends on where you are.** A mining head's hall
+  has drill hands, rock engineers and ore haulers; a carrier's has ex-navy
+  gunners. Everybody has a job title, an age, years at it, a home and a
+  reason for looking, and asks for what they think they are worth, which is
+  not always what the trade pays. What you agree is what you pay.
+- **Births, deaths and new applicants.** A port has a few dozen working
+  people of its own. They start green, work in contracts, get better, ask
+  more, and retire or die, when somebody else comes of age and starts. Wait
+  two years and you may meet the same person again, older. The hall shows the
+  world's births and deaths, and who started, retired and died there this year.
+- **A working ship comes with her last two hands**, if you want them: an
+  engineer and a pilot who worked her for her last owner. They are in the
+  hall where you bought her for two days. A mining career opens with such an
+  offer; on the mining demo link the two are aboard on trial, and leave at
+  the first dock unless you sign them.
+- **A mining head always has two people looking, one of them an engineer**,
+  whatever is said about you, so an outpost is always possible.
+- **Families behind the powers.** Three houses to an empire, others to the
+  minor powers, the Syndicate and the outlaw bands, married into one another
+  and into the trading families. Heads are born, marry, have children and die
+  as the years pass. Each empire names its people its own way, so a name says
+  whose somebody is. A FAMILIES tab in the encyclopedia for powers you have
+  met; some commanders, customs officers and Syndicate faces are kin, and
+  will say so.
+
+### Changed (2026-12-16)
+
+- **Grab arms are for building stations.** The Bollard and the Hawser no
+  longer take a mining laser. One already fitted stays. The Normal mining
+  start flies a Talon instead, worth the same in all, with three times the
+  hold.
+
+### Fixed (2026-12-16)
+
+- **The same few people were for hire everywhere.** The whole of `kawartha`
+  had 297 different people in 6,957 halls; one of them was in 676 at once.
+- Somebody picked up after being set adrift came back without the pay you had
+  agreed with them.
+
+### Not built
+
+- A world that grows does not buy more yet; trade reads the population it was
+  generated with. Crew aboard have birthdays but do not improve, retire or
+  die of age. Houses do not start wars, offer work or remember you.
+- **Wren's Phoenix** has a model (`tools/make-phoenix.js`) and a build plan,
+  and is not in the game.
+
 ### Saves
 
-- Unaffected. Nothing new is saved; an arrival in progress is simply not
-  there after a reload. The galaxy's existing stars and systems regenerate
+- Existing careers load, and the save version is still 6. Crew you already
+  have keep exactly the pay they had. The people in every hall are new.
+- An arrival in progress is simply not there after a reload. The galaxy's existing stars and systems regenerate
   exactly as before, so a career wakes up where it left off; the new stars
   are simply there on the chart. One thing does read differently: the ore
   under existing worlds now follows their star's metallicity, so a survey

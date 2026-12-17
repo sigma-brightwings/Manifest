@@ -4288,7 +4288,7 @@
          * The line IS the rescue prompt, so it says the air. */
         var outNote = global.Outside && global.Outside.statusOf ? global.Outside.statusOf(G, p) : null;
         row('  ' + p.name + (outNote ? '  —  ' + outNote.toUpperCase() : ''),
-            Crew.ROLES[p.role].name + ', ' + Crew.ratingWord(p.rating) +
+            (p.title ? Crew.ROLES[p.role].name.toLowerCase() + '  ·  ' : '') + Crew.card(p) +
             (kn ? ', ' + Crew.KNACKS[kn].name : '') +
             '  ·  ' + Crew.dailyWage(p) + ' cr/day',
             function () {
@@ -4298,7 +4298,7 @@
                     ' is adrift - go and get them first'), 5);
                 return;
               }
-              s.crew = Crew.aboard(s).filter(function (q) { return q.id !== p.id; });
+              Crew.payOff(G, p.id);
               /* A cool hand's saving counted at the yard; without them she
                * may be drawing more than the reactor makes. Say so now, not
                * in the middle of the next fight. */
@@ -4311,6 +4311,22 @@
       })(mine[j]);
     }
 
+    /* HER LAST TWO HANDS, above the hall's (crew.js offerWith). */
+    var hers = Crew.offerAt(G, port, G.t);
+    if (hers.length) {
+      row('THEY CAME WITH THE SHIP  ·  ' + hers.length, 'they worked her, and would stay on  ·  two days',
+          function () {}, true, { hot: true });
+      hers.forEach(function (p) {
+        var fee = Crew.signingFee(p), poor = s.credits < fee;
+        row('  ' + p.name + '  —  ' + fee + ' cr, then ' + Crew.dailyWage(p) + ' a day',
+            Crew.ROLES[p.role].name.toLowerCase() + '  ·  ' + Crew.card(p) + Crew.against(p),
+            function () {
+              var r = Crew.signOffer(G, p.id, G.t);
+              say(r.ok ? p.name + ' stays on — ' + p.title + ', ' + Crew.ratingWord(p.rating) + '.' : 'No: ' + r.why, 6);
+            }, poor);
+      });
+    }
+
     /* And the hall. Anyone already signed on is not in it. */
     var hall = Crew.forHire(port, G.t).filter(function (p) {
       for (var k = 0; k < mine.length; k++) if (mine[k].id === p.id) return false;
@@ -4321,19 +4337,30 @@
                     : 'nobody today — try another port, or come back in a day or two',
         function () {}, true);
 
+    /* WHERE THEY COME FROM (2026-12-16): the world's own births and deaths,
+     * and who started, stopped and died in this port's trades this year. */
+    var cen = Crew.census(port, G.t), yr = Crew.lately(port, G.t);
+    function big(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + ' billion' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' million' : n.toLocaleString('en-US'); }
+    row((port.parentBody && port.parentBody.name ? port.parentBody.name.toUpperCase() : 'THIS WORLD') + '  ·  ' + big(cen.pop) + ' people',
+        big(cen.births) + ' born, ' + big(cen.deaths) + ' died this year', function () {}, true);
+    row('THE TRADES HERE THIS YEAR', yr.started.length + ' started, ' + yr.retired.length + ' retired, ' + yr.died.length + ' died' +
+        (yr.died.length ? ': ' + yr.died.map(function (p) { return p.name + ', ' + p.title + ', ' + p.age; }).join('; ') : ''),
+        function () {}, true);
+
     for (var m = 0; m < hall.length; m++) {
       (function (p) {
         var fee = Crew.signingFee(p);
         var poor = s.credits < fee;
-        row('  ' + p.name + '  —  ' + fee + ' cr',
-            Crew.ROLES[p.role].name + ', ' + Crew.ratingWord(p.rating) + '  ·  ' +
-            Crew.dailyWage(p) + ' cr/day  ·  ' +
+        /* Money first: a narrow window clips the end of the row, and what
+         * they cost is the one thing nobody should have to guess. */
+        row('  ' + p.name + '  —  ' + fee + ' cr, then ' + Crew.dailyWage(p) + ' a day',
+            Crew.ROLES[p.role].name.toLowerCase() + '  ·  ' + Crew.card(p) + Crew.against(p) + '  ·  ' +
             (Crew.knackOf && Crew.knackOf(p) ? Crew.KNACKS[Crew.knackOf(p)].name + ' — ' + Crew.KNACKS[Crew.knackOf(p)].what
                                              : Crew.ROLES[p.role].what),
             function () {
               if (s.credits < fee) { say('You cannot cover the signing fee', 4); return; }
               s.credits -= fee;
-              (s.crew = Crew.aboard(s).slice()).push(p);
+              Crew.sign(G, p);
               say(p.name + ' signs on — ' + Crew.ROLES[p.role].name.toLowerCase() +
                   ', ' + Crew.ratingWord(p.rating) + '.', 6);
             }, poor);
@@ -4954,6 +4981,7 @@
                * it forecloses, and for the same reason. */
               var owed = rec.arrears || 0;
               var net = Math.max(0, worth - owed);
+              if (Crew && Crew.released) Crew.released(G, rec.crew);
               Fleet.remove(G, rec.id);
               s.credits += net;
               say('Sold the ' + rec.name + ' where she stood — ' + worth + ' cr' +
@@ -5712,7 +5740,7 @@
      * heard WHAT THEY SAY page off the foot of a small window - seven of
      * the eight at 900x600. So no portrait: the words have the whole card
      * (test/historypage.test.js draws every page and looks for each line). */
-    var plain = entry.group === 'history';
+    var plain = entry.group === 'history' || entry.group === 'families';
     if (plain) pic = 0;
 
     if (!plain) {
@@ -5862,7 +5890,7 @@
     ctx.save();
     ctx.font = '10px ui-monospace, monospace';
     ctx.fillStyle = MFD_DIM;
-    var WIKI = { ports: 1, factions: 1, types: 1, history: 1 };
+    var WIKI = { ports: 1, factions: 1, families: 1, types: 1, history: 1 };
     var where = WIKI[entry.group] ? ''
       : entry.kind === 'hull' ? 'A shipyard, docked (F5)'
       : entry.group === 'goods' ? 'Any market (F4 while docked)'
@@ -6355,6 +6383,9 @@
     if (!hull) return;
     var r = Combat.buyHull(G, hull.id, keep, { look: G.yardLook | 0 });
     if (!r.ok) { say('No deal: ' + r.why, 5); return; }
+    /* A working ship comes with the two who worked her, if you want them. */
+    var soldAt = G.ship.docked && G.sys && G.sys.byId ? G.sys.byId[G.ship.docked] : null;
+    G.crewOffer = Crew && Crew.offerWith ? Crew.offerWith(hull.id, soldAt, Math.floor(G.t / Crew.HALL_WINDOW), G.t) : null;
     if (r.mode === 'stock') {
       say('She is yours as she sits — only a shipyard will change her fittings.', 7);
     }
@@ -6371,7 +6402,8 @@
       return (Combat.EQUIPMENT[id] || {}).name || id;
     });
     say('Welcome aboard your ' + hull.name +
-        (extra.length ? ' \u2014 fitted as standard: ' + extra.join(', ') : ''), 5);
+        (extra.length ? ' \u2014 fitted as standard: ' + extra.join(', ') : '') +
+        (G.crewOffer ? '.  Her last two hands would stay on: CREW' : ''), G.crewOffer ? 8 : 5);
 
     /* AND SAY IT NOW, not when the shooting starts. A hull this size wants
      * hands on the turret, and a pilot who trades up and discovers in a

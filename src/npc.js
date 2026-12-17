@@ -387,7 +387,15 @@
     /* Whose port: the livery generate.js stamped on it (stampLiveries) —
      * the same answer the building's own paint gives. */
     var portLiv = opts.livery || liveryFor({ faction: opts.faction });
-    var staffName = function (role) { return nameFrom(key + '|' + role); };
+    /* Some of a power's people in uniform are of its houses (houses.js), and
+     * carry the name. Counter staff are not: a house does not pour drinks. */
+    var kinOf = {}, KIN = { officer: 0.35, sec1: 0.08, tac1: 0.08, mar1: 0.08, enf1: 0.2, heavy: 0.15, fixer: 0.35 };
+    var staffName = function (role) {
+      var Hs = global.Houses, Gm = global.Game;
+      var k = Hs && Gm && Gm.galaxy && KIN[role] ? Hs.kin(Gm.galaxy, port && port.faction, key + '|' + (Gm.here && Gm.here.id) + '|' + role, t, KIN[role]) : null;
+      if (k) { kinOf[key + '|' + role] = k; return k.name; }
+      return nameFrom(key + '|' + role);
+    };
 
     /* Staff, at their counters. */
     itemsOfKind(plan, 'market').forEach(function (it) {
@@ -426,7 +434,8 @@
      * less anyone you have already signed on, as the hall's own list is. */
     var CrewM = global.Crew, signed = opts.signed || [];
     if (hall && CrewM && CrewM.forHire) {
-      CrewM.forHire(port, t).filter(function (c) { return signed.indexOf(c.id) < 0; }).forEach(function (c) {
+      /* Her last two hands first, if a ship just came with some (crew.js). */
+      (opts.offer || []).concat(CrewM.forHire(port, t)).filter(function (c) { return signed.indexOf(c.id) < 0; }).forEach(function (c) {
         var body = (c.role === 'pilot' || c.role === 'engineer' || c.role === 'gunner') ? c.role : 'engineer';
         people.push(person('hire|' + c.id, c.name, body, 'civ', body, { room: 'crewhall', forHire: c, rating: c.rating }));
       });
@@ -511,6 +520,7 @@
       people.push(person(key + '|factor', nameFrom('firm|' + firm.key), 'pilot', 'civ', 'factor', fextra));
     }
 
+    people.forEach(function (p) { if (kinOf[p.id]) p.house = kinOf[p.id]; });
     var sc = { kind: 'station', plan: plan, people: people, floorY: 0, key: key };
     people.forEach(function (p) { placeAtStart(sc, p, t); });
     return sc;

@@ -97,6 +97,11 @@
     for (var i = 0; i < list.length; i++) if (sameHand(list[i], who)) return list[i];
     return null;
   }
+  /* The whole person, with what you agreed to pay them (crew.js carry). */
+  function person(p) {
+    var Cw = global.Crew;
+    return Cw && Cw.carry ? Cw.carry(p) : { id: p.id, name: p.name, role: p.role, rating: p.rating };
+  }
   function markOut(s, who, how) {
     var p = onBooks(s, who);
     if (p) p.out = how;
@@ -108,7 +113,7 @@
     if (!s) return null;
     var p = onBooks(s, who);
     if (p) { delete p.out; return p; }
-    var rec = { id: who.id, name: who.name, role: who.role, rating: who.rating };
+    var rec = person(who);
     (s.crew = (s.crew || []).slice()).push(rec);
     return rec;
   }
@@ -224,11 +229,11 @@
       if (!who && (crewList[i].rating || 0) > (rec.rating || 0)) rec = crewList[i];
     }
     if (!rec) return { ok: false, why: 'no engineer aboard' };
-    G.outside = {
-      id: rec.id, name: rec.name, role: rec.role, rating: rec.rating || 1,
+    G.outside = Object.assign(person(rec), {
+      rating: rec.rating || 1,
       t0: t, o2: O2_SECONDS, tether: tether !== false,
       mended: 0, warnedO2: false
-    };
+    });
     markOut(G.ship, rec, 'hull');
     if (hooks && hooks.say) {
       hooks.say(rec.name + ' is outside' + (G.outside.tether ? ', on the line' : ', off the line') +
@@ -325,8 +330,7 @@
     var o = current(G), s = G.ship, V = global.V;
     if (!o || !s) return null;
     G.outside = null;
-    var rec = {
-      id: o.id, name: o.name, role: o.role, rating: o.rating,
+    var rec = Object.assign(person(o), {
       pos: V && s.pos ? V.clone(s.pos) : { x: 0, y: 0, z: 0 },
       vel: V && s.vel ? V.clone(s.vel) : { x: 0, y: 0, z: 0 },
       o2: o.o2, t0: t,
@@ -337,7 +341,7 @@
       reg: s.reg || (G.reg && G.reg.code) || null,
       sysKey: (G.here && G.here.id) || 'sys',
       mended: o.mended, dead: false, mourned: false
-    };
+    });
     (G.adrift = G.adrift || []).push(rec);
     /* Still on your books - flagged, so the crew screen shows the air
      * running down instead of pretending they are aboard. */
@@ -378,13 +382,13 @@
   function castAdrift(G, people, pos, vel, t, rockId) {
     var V = global.V, s = G.ship, n = people.length, out = [];
     people.forEach(function (p, i) {
-      var rec = { id: p.id, name: p.name, role: p.role, rating: p.rating, pod: true,
+      var rec = Object.assign(person(p), { pod: true,
                   pos: V.add(pos, { x: (i - (n - 1) / 2) * POD_APART, y: 0, z: 0 }), vel: V.clone(vel),
                   o2: O2_SECONDS, t0: t, beacon: true, shipName: (s && s.name) || 'your ship', reg: (s && s.reg) || null,
-                  sysKey: (G.here && G.here.id) || 'sys', mended: 0, dead: false, mourned: false };
+                  sysKey: (G.here && G.here.id) || 'sys', mended: 0, dead: false, mourned: false });
       if (rockId) rec.rail = { rock: rockId, off: { x: (i - (n - 1) / 2) * POD_APART, y: 0, z: 0 } };
       (G.adrift = G.adrift || []).push(rec); out.push(rec);
-      if (s && !onBooks(s, p)) (s.crew = (s.crew || []).slice()).push({ id: p.id, name: p.name, role: p.role, rating: p.rating });
+      if (s && !onBooks(s, p)) (s.crew = (s.crew || []).slice()).push(person(p));
       if (s) markOut(s, p, 'adrift');
     });
     return out;
