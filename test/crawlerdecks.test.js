@@ -195,5 +195,92 @@ Object.keys(Combat.HULLS).forEach(function (id) {
 check('every escape trunk is a cage from its floor to the floor above, a hatch at each end, in the deck mesh',
       trunks > 0 && !trunkBad.length, trunks + ' trunks' + (trunkBad.length ? ': ' + trunkBad.slice(0, 6).join('; ') : ''));
 
+console.log('--- the tram runs clear of the lift\'s well (2026-12-16) ---');
+/* The Crawler's tram car, 2.6 m wide down the centreline, ran 0.29 m
+ * through her lift's well (shipdeck.js TRAM_X); Astra chose to move the
+ * tramway to starboard. On every hull with a tram, as built:
+ *   - at no point of its run does the car stand in a lift's well;
+ *   - its gates are centred on the tramway it runs in, and inside it, at
+ *     the platforms' edges;
+ *   - each platform's end wall opens exactly onto the tramway;
+ *   - the control and the sign at each platform say where it goes (the
+ *     forward one aft to engineering, the aft one forward), and standing at
+ *     the edge facing the tramway, that control is the one under your hand;
+ *   - you step off where you can stand. */
+(function () {
+  var inWell = [], gateBad = [], mouthBad = [], wordBad = [], handBad = [], offBad = [], hulls = [];
+  Object.keys(Combat.HULLS).forEach(function (id) {
+    var d = R.shipInterior(ship(id)), p = d && d.plan, t = p && p.tram;
+    if (!t || !d.meshes.tram) return;
+    hulls.push(id);
+    var tx = t.x || 0, rp = p.ramp, dk = t.deck || 'junction';
+    var bx = [Infinity, -Infinity, Infinity, -Infinity];
+    d.meshes.tram.v.forEach(function (v) { bx[0] = Math.min(bx[0], v[0]); bx[1] = Math.max(bx[1], v[0]); bx[2] = Math.min(bx[2], v[2]); bx[3] = Math.max(bx[3], v[2]); });
+    if (rp && rp.mode === 'lift') {
+      var zs = Math.min(rp.foot, rp.hinge), ze = Math.max(rp.foot, rp.hinge);
+      for (var z = Math.min(t.a, t.b); z <= Math.max(t.a, t.b); z += 0.1) {
+        if (z + bx[3] > zs && z + bx[2] < ze && tx + bx[0] < rp.x1 && tx + bx[1] > rp.x0) { inWell.push(id + ' at z ' + z.toFixed(1)); break; }
+      }
+    }
+    var isWay = function (q) { return q.kind === 'tramway' || q.sub === 'tramway'; };
+    var isPlat = function (q) { return q.kind === 'platform' || q.sub === 'platform'; };
+    var way = p.rooms.filter(function (q) { return isWay(q) && (q.deck || dk) === dk; })[0];
+    (p.gates || []).filter(function (g) { return g.gate === 'tram'; }).forEach(function (g) {
+      if (Math.abs(g.xc - tx) > 1e-6 || (way && (g.x0 < way.x0 - 1e-6 || g.x1 > way.x1 + 1e-6))) gateBad.push(id + ' ' + g.id);
+    });
+    /* The platforms at each end of the tramway, either layout's: the naval
+     * decks walled every room shut but for doors, and the tramway has none,
+     * so both its ends were blank walls until 2026-12-16. */
+    var plats = way ? p.rooms.filter(function (q) {
+      return isPlat(q) && (q.deck || dk) === dk && (Math.abs(q.z0 - way.z1) < 0.5 || Math.abs(q.z1 - way.z0) < 0.5);
+    }) : [];
+    var pa = plats.filter(function (q) { return Math.abs(q.z0 - way.z1) < 0.5; })[0], pb = plats.filter(function (q) { return Math.abs(q.z1 - way.z0) < 0.5; })[0];
+    if (way && (!pa || !pb)) mouthBad.push(id + ' a tramway end with no platform');
+    if (way && pa && pb) {
+      if (Math.abs(way.x0 - (tx - SD.TRAM_HW)) > 0.01 || Math.abs(way.x1 - (tx + SD.TRAM_HW)) > 0.01) mouthBad.push(id + ' tramway not on its line');
+      if (way.x0 < pa.x0 - 1e-6 || way.x1 > pa.x1 + 1e-6 || way.x0 < pb.x0 - 1e-6 || way.x1 > pb.x1 + 1e-6) mouthBad.push(id + ' tramway wider than its platforms');
+      /* The end walls' faces at each mouth, the platform's and the
+       * tramway's own: none of them in the opening. */
+      var room = d.meshes.room;
+      [pa.z0, way.z1, pb.z1, way.z0].forEach(function (zm) {
+        room.f.forEach(function (f, i) {
+          var vs = f.map(function (k) { return room.v[k]; });
+          if (!vs.every(function (v) { return Math.abs(v[2] - zm) < 1e-4; })) return;
+          /* Standing up off the floor: a wall, not a floor's edge. */
+          if (Math.max.apply(null, vs.map(function (v) { return v[1]; })) > p.deckY[dk] + 1.0) {
+            var xs = vs.map(function (v) { return v[0]; }), lo = Math.min.apply(null, xs), hi = Math.max.apply(null, xs);
+            if (hi > way.x0 + 0.01 && lo < way.x1 - 0.01 && hi - lo > 0.2) mouthBad.push(id + ' a wall across the mouth at z ' + zm.toFixed(2) + ' x ' + lo.toFixed(2) + '..' + hi.toFixed(2));
+          }
+        });
+      });
+    }
+    var deckPlan = p.decks ? p.decks[dk] : p;
+    p.items.filter(function (it) { return it.kind === 'tram' && (it.deck || dk) === dk; }).forEach(function (it) {
+      var fwdEnd = it.z > (t.a + t.b) / 2;
+      if (fwdEnd !== (it.to === 'b') || !(fwdEnd ? /aft/i : /forward/i).test(it.label)) wordBad.push(id + ' "' + it.label + '"');
+      var w = { plan: deckPlan, x: it.x, z: it.z + (fwdEnd ? 0.6 : -0.6), yaw: fwdEnd ? Math.PI : 0 };
+      var n = Walk.facing(w);
+      if (!Walk.standable(deckPlan, w.x, w.z) || n !== it) handBad.push(id + ' at the ' + (fwdEnd ? 'forward' : 'aft') + ' platform: ' + (n ? n.label : 'nothing'));
+    });
+    (p.cues || []).filter(function (c) { return c.kind === 'tram'; }).forEach(function (c) {
+      if (Math.abs(c.x - tx) > 1e-6 || !(c.end === 'a' ? /aft/i : /forward/i).test(c.sign)) wordBad.push(id + ' sign ' + c.end + ' "' + c.sign + '"');
+      /* And the sign says what the platform's control says (the naval aft
+       * sign promised a lift its control did not). */
+      var ctl = p.items.filter(function (it) { return it.kind === 'tram' && (it.deck || dk) === dk && (it.to === 'b') === (c.end === 'a'); })[0];
+      var said = ctl && String(ctl.label).replace(/^\s*tram\s*[—-]+\s*/i, '').toLowerCase();
+      var shown = String(c.sign).replace(/^\s*tram\s*[—-]+\s*/i, '').toLowerCase();
+      if (!ctl || shown !== said) wordBad.push(id + ' sign ' + c.end + ' "' + c.sign + '" vs control "' + (ctl && ctl.label) + '"');
+    });
+    if (!Walk.standable(deckPlan, tx, t.offA) || !Walk.standable(deckPlan, tx, t.offB)) offBad.push(id);
+  });
+  check('there are trams to look at, the Crawler\'s among them', hulls.indexOf('crawler') >= 0, hulls.join(', '));
+  check('at no point of its run is a tram car in a lift\'s well', !inWell.length, inWell.join('; '));
+  check('every tram gate is centred on its tramway and inside it', !gateBad.length, gateBad.join('; '));
+  check('each platform\'s end wall opens exactly onto the tramway', !mouthBad.length, mouthBad.slice(0, 6).join('; '));
+  check('every tram control and sign says where it goes', !wordBad.length, wordBad.join('; '));
+  check('at each platform\'s edge, facing the tramway, its control is under your hand', !handBad.length, handBad.join('; '));
+  check('you step off the tram where you can stand', !offBad.length, offBad.join(', '));
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

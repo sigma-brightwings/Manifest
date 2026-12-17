@@ -3740,5 +3740,44 @@ console.log('--- what is on the floor at a shipyard ---');
   }
 })();
 
+/* ---- patrols as generated carry their class's numbers (2026-12-16) -------
+ * Every check above that builds an NPC writes `cls` into it by hand. A
+ * patrol as generate.js writes it has `kind` and no `cls`, and combat read
+ * `cls` alone - so every patrol in the game flew 50 hull and no shield, and
+ * no test noticed, because no test used a real one. These do. */
+console.log('--- patrols as generated: hull, shield, arms, disabling ---');
+(function () {
+  var gal = Galaxy.build('kawartha'), byKind = {};
+  for (var i = 0; i < gal.stars.length; i++) {
+    var sys = Gen.generateSystem(gal.stars[i].seed, Galaxy.systemOpts(gal, gal.stars[i]));
+    (sys.patrols || []).forEach(function (p) { if (!byKind[p.kind]) byKind[p.kind] = p; });
+    if (byKind.police && byKind.navy && byKind.capital && byKind.tender && byKind.pirate && byKind.merc) break;
+  }
+  function fresh(kind) {
+    var c = JSON.parse(JSON.stringify(byKind[kind]));
+    delete c.hullHp; delete c.hullMax; delete c.shieldMax; delete c.shieldHp; delete c.heatShed;
+    return c;
+  }
+  ['police', 'pirate', 'merc', 'navy', 'tender'].forEach(function (k) {
+    if (!byKind[k]) { check('kawartha has a ' + k + ' patrol to test', false); return; }
+    var c = fresh(k);
+    check('a generated ' + k + ' patrol has no cls of its own (the shape that hid this)', c.cls === undefined);
+    Combat.npcHull(c);
+    check('  and still gets NPC_HULL.' + k, c.hullMax === Combat.NPC_HULL[k], c.hullMax + ' of ' + Combat.NPC_HULL[k]);
+    Combat.npcShield(c);
+    var want = Combat.NPC_SHIELD[k];
+    check('  and NPC_SHIELD.' + k, c.shieldMax === want, c.shieldMax + ' of ' + want);
+  });
+  if (byKind.capital) {
+    var cap = fresh('capital');
+    Combat.npcHull(cap);
+    check('a capital gets the catalogue\'s hull, not a shuttle\'s', cap.hullMax === Combat.HULLS.capital.hullMax, cap.hullMax + '');
+    check('and its drive is never shot out', !Combat.driveHit(fresh('capital'), 100000, null));
+  } else check('kawartha has a capital to test', false);
+  if (byKind.tender) check('a generated rescue tender is unarmed', !Combat.isArmedNpc(fresh('tender')));
+  if (byKind.navy) check('a generated navy patrol is armed', Combat.isArmedNpc(fresh('navy')));
+  check('a trade ship\'s own cls still wins over its kind', Combat.npcClass({ cls: 'tanker', kind: 'trader' }) === 'tanker');
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail === 0 ? 0 : 1);

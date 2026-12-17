@@ -687,6 +687,41 @@ console.log('--- a sky in flight ---');
         /wx\.gloom \* \(0\.30 \+ 0\.45 \* Math\.min\(1, wx\.storm \/ 0\.8\)\)/.test(msrc));
 })();
 
+/* ---- whose sun (2026-12-16) ----------------------------------------------
+ * Every sun direction in weather.js was taken from sys.root. Round a
+ * distant companion that is the OTHER star: a moon of Veis B had its
+ * season, its noon and its daylight worked out from Veis A, hundreds of AU
+ * off. 112 such worlds with air across kawartha, beaverton and driftwood.
+ * Single-star systems must not move by a bit (stars.test.js holds them). */
+(function () {
+  var Galaxy = require('../src/galaxy.js');
+  var V = global.V, g = Galaxy.build('kawartha'), moon = null, msys = null, single = null, ssys = null;
+  for (var i = 0; i < g.stars.length && !(moon && single); i++) {
+    var sys = Gen.generateSystem(g.stars[i].seed, Galaxy.systemOpts(g, g.stars[i]));
+    sys.bodies.forEach(function (b) {
+      if (!b.atmosphere || b.type === 'gasGiant' || b.type === 'iceGiant') return;
+      var h = b, n = 0;
+      while (h.parentBody && h.parentBody.kind !== 'star' && h.parentBody.kind !== 'barycentre' && n++ < 6) h = h.parentBody;
+      if (!moon && b.kind === 'moon' && h.parentBody && h.parentBody !== sys.root && h.parentBody.kind === 'star') { moon = b; msys = sys; }
+      if (!single && (sys.stars || []).length <= 1 && b.kind === 'planet') { single = b; ssys = sys; }
+    });
+  }
+  check('kawartha has a moon of a companion star, with air', !!moon);
+  check('and a single-star world to hold still', !!single);
+  if (!moon || !single) return;
+  var sun = W.sunOf(moon, msys);
+  check('sunOf a companion\'s moon is the companion, not the root', sun.sun !== msys.root && sun.sun.kind === 'star', sun.sun.name + ' (root ' + msys.root.name + ')');
+  var t = 1.3e6, bp = Sim.bodyPosition(moon, msys, t), sp = Sim.bodyPosition(sun.sun, msys, t);
+  var d = V.sub(sp, bp), l = V.len(d), k = W.spinAxis ? W.spinAxis(moon) : null;
+  if (k) check('its subsolar latitude is measured toward its own star',
+               Math.abs(W.subsolarLat(moon, msys, t) - Math.asin((d.x * k.x + d.y * k.y + d.z * k.z) / l)) < 1e-12);
+  var up = V.norm(d), pos = V.add(bp, V.scale(up, moon.radius));
+  check('noon under its own star is daylight', W.dayAt(up, pos, msys, t) > 0.99, W.dayAt(up, pos, msys, t).toFixed(3));
+  check('and midnight under it is night', W.dayAt(V.scale(up, -1), V.add(bp, V.scale(up, -moon.radius)), msys, t) < 0.01);
+  var sq = W.sunOf(single, ssys);
+  check('a single star\'s world: sunOf is the root, as it always was', sq.sun === ssys.root && sq.host === single);
+})();
+
 console.log('');
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

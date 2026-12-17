@@ -1140,10 +1140,57 @@
     return { x: ax, y: ay, z: az };
   }
 
-  /* Which body is currently in charge of this point — the one exerting the
-   * strongest pull. Drives the HUD readout and the reference frame the
-   * player's apoapsis/periapsis are quoted in. */
+  /* Which body is currently in charge of this point. Drives the HUD
+   * readout and the reference frame the player's apoapsis/periapsis are
+   * quoted in - and the predictor, the comsats, the save's "near" line.
+   *
+   * BY SPHERE OF INFLUENCE, NOT BY PULL (2026-12-16). It used to be the body
+   * exerting the strongest pull, and that is the wrong question: a planet
+   * out-pulls its star only within a*sqrt(m/M) of it, while an orbit about
+   * the planet is the right description out to its sphere of influence,
+   * a*(m/M)^0.4 (Laplace), which for anything lighter than its parent is
+   * much wider. A station in a high orbit round a light planet sat between
+   * the two, and the game said it was orbiting the star: 85 of 708 such
+   * stations across three seeds, 12% - "about one in eight", as it was
+   * found. Close to a moon the planet often out-pulls the moon too.
+   *
+   * So: the deepest planet or moon whose sphere of influence holds the
+   * point; and where none does, the strongest pull among what is left,
+   * which is the old answer exactly - stars, barycentres and a distant
+   * companion keep the rules frameBody below was written against. A sphere
+   * is measured from the body's semi-major axis, so it does not breathe
+   * with an eccentric orbit, and is cached on the body: it is a pure
+   * function of the generated system. */
+  /* Never inside the body's own skin. Six moons in 1,022 (kawartha and
+   * beaverton, 40 stars each) come out of the generator light enough that
+   * a*(m/M)^0.4 is under their own radius, and standing on one would then
+   * be "orbiting" the planet. Whatever the conic says, a ship on or skimming
+   * a world is at that world. */
+  var SOI_FLOOR = 1.1;
+  function soiRadius(b) {
+    if (b._soi !== undefined) return b._soi;
+    var par = b.parentBody, a = b.orbit && b.orbit.a;
+    b._soi = (b.kind !== 'star' && b.kind !== 'barycentre' && par && par.mu > 0 && a > 0 && b.mu > 0)
+      ? Math.max(a * Math.pow(b.mu / par.mu, 0.4), SOI_FLOOR * b.radius) : 0;
+    return b._soi;
+  }
+  /* One pass, not two: this runs per step inside the trajectory predictor
+   * (suggestedStep), the ~25 ms part of the frame, so each body's position
+   * is worked out once and asked both questions. */
   function dominantBody(pos, sys, t) {
+    var soiBest = null, soiR = Infinity, best = null, bestPull = -Infinity;
+    var list = sys.gravBodies;
+    for (var j = 0; j < list.length; j++) {
+      var c = list[j], d = V.dist(bodyPosition(c, sys, t), pos), r = soiRadius(c);
+      if (r > 0 && r < soiR && d <= r) { soiBest = c; soiR = r; }
+      if (d < 1e-6) d = 1e-6;
+      var pull = c.mu / (d * d);
+      if (pull > bestPull) { bestPull = pull; best = c; }
+    }
+    return soiBest || best;
+  }
+  /* The old answer, kept for what it is: who pulls hardest here. */
+  function strongestPull(pos, sys, t) {
     var best = null, bestPull = -Infinity;
     for (var i = 0; i < sys.gravBodies.length; i++) {
       var b = sys.gravBodies[i];
@@ -1987,10 +2034,35 @@
     return Math.max(0, Math.min((CORONA_TOP - 1) * star.radius, r - star.radius));
   }
 
+  /* ---- A PULSAR'S WIND (2026-12-17; generate.js EXOTIC_KINDS 'ns') -----
+   * A neutron star is twelve kilometres across, so its corona, three radii
+   * out, is a place nobody flies. What reaches a ship is the wind and the
+   * hard light off it, which fall as the inverse square across the whole
+   * inner system. There is no radiation model in the game; this rides the
+   * heat model, the one hazard a hull already feels at range, and it is
+   * the same arithmetic as starFlux with its own reference: a bare hull
+   * sheds what the wind delivers at PULSAR_SAFE_AU, so the innermost worlds
+   * want a heat shield to visit and nothing gets close to the star.
+   * Measured against tools/diag-exotics.js: a pulsar's innermost world sits
+   * at a few hundredths of an AU. */
+  var PULSAR_SAFE_AU = 0.08, PULSAR_BARE = BASE_HEAT_SHED;
+  function pulsarFlux(pos, sys, t) {
+    var stars = sys && (sys.stars || (sys.root ? [sys.root] : null));
+    if (!stars) return 0;
+    var f = 0, ref = PULSAR_SAFE_AU * 1.495978707e8;
+    for (var i = 0; i < stars.length; i++) {
+      var star = stars[i];
+      if (!star || star.exotic !== 'ns') continue;
+      var r = Math.max(star.radius || 12, V.dist(pos, bodyState(star, sys, t).pos));
+      f += PULSAR_BARE * (ref / r) * (ref / r);
+    }
+    return f;
+  }
   function heatFlux(ship, sys, t) {
     var f = airFlux(ship, sys, t);
     var c = coronaContext(ship.pos, sys, t);
     if (c) f += starFlux(c.body, c.r);
+    if (sys && sys.exotic === 'ns') f += pulsarFlux(ship.pos, sys, t);
     return f;
   }
 
@@ -9697,7 +9769,7 @@
     bodyPosition: bodyPosition,
     bodyVelocity: bodyVelocity,
     acceleration: acceleration,
-    dominantBody: dominantBody,
+    dominantBody: dominantBody, strongestPull: strongestPull, soiRadius: soiRadius,
     frameBody: frameBody, FRAME_BARY: FRAME_BARY,
     lightsAt: lightsAt, starLabel: starLabel, starLuminosity: starLuminosity,
     localVertical: localVertical,
@@ -9753,6 +9825,7 @@
     updateHeating: updateHeating,
     coronaContext: coronaContext, starFlux: starFlux, coronaDensity: coronaDensity, coronaLineAlt: coronaLineAlt,
     CORONA_TOP: CORONA_TOP, STAR_HEAT: STAR_HEAT,
+    pulsarFlux: pulsarFlux, PULSAR_SAFE_AU: PULSAR_SAFE_AU,
     updateGear: updateGear, GEAR_TRAVEL_TIME: GEAR_TRAVEL_TIME,
     HEAT_LIMIT: HEAT_LIMIT, ECM_REACH: ECM_REACH, SILENT_WAKE_KM: SILENT_WAKE_KM, SILENT_HEAT: SILENT_HEAT, ECM_CITE_KM: ECM_CITE_KM, ECM_CITE_S: ECM_CITE_S, BASE_HEAT_SHED: BASE_HEAT_SHED, SHIELD_HEAT_DRAIN: SHIELD_HEAT_DRAIN,
     heatLineAlt: heatLineAlt,

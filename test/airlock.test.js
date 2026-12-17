@@ -183,6 +183,35 @@ for (i = 0; i < 60; i++) AL.step(s, p, 0.1, docked);
 check('docked, cycling out opens the berth hatch and leaves the ramp up', r.ok && s.airlock.side === 'out' && s.airlock.hatch === 1 && s.airlock.ramp === 0);
 AL.step(s, p, 0.1, flying);
 check('and the hatch is shut the moment she is not docked', s.airlock.hatch === 0);
+
+/* A LIFT WAITS AT THE TOP IN OPEN SPACE TOO (2026-12-16; user_bugs_found,
+ * 2026-12-12). Cycling out of the Crawler in flight sent her lift down on
+ * its own, empty, 46 m under the airlock - "then says Walk down it". Out
+ * there it is ridden down like the berth's: it waits level with the
+ * landing, and the event says so. A ramp hull still opens by itself. */
+console.log('--- a lift in open space waits for you ---');
+var liftId = Object.keys(Combat.HULLS).filter(function (id) {
+  var dd = R.shipInterior(ship(id));
+  return dd && dd.plan.ramp && dd.plan.ramp.mode === 'lift';
+})[0];
+check('there is a lift hull to test', !!liftId, liftId);
+if (liftId) {
+  var ls = ship(liftId), lp = R.shipInterior(ls).plan, ldoor = SD.doorById(lp, 'lock'), space = { landed: false, docked: false, vacuum: true };
+  AL.state(ls); AL.step(ls, lp, 0.1, space);
+  if (ldoor) ldoor.open = 0;
+  var lr = AL.request(ls, 'out', space), lev = null;
+  for (i = 0; i < 80; i++) { var e = AL.step(ls, lp, 0.1, space); if (e) lev = e; }
+  check('cycling out to vacuum, her lift stays at the top', lr.ok && ls.airlock.side === 'out' && ls.airlock.want === 0 && ls.airlock.ramp === 0, 'want ' + ls.airlock.want + ', ramp ' + ls.airlock.ramp);
+  check('and the event says it is a lift waiting, not a ramp opening', lev === 'vacuum-lift', lev);
+  lr = AL.request(ls, 'lower', space);
+  check('sent down from the platform, it goes', lr.ok && ls.airlock.want === 1);
+}
+var rs = ship('talon'), rpl = R.shipInterior(rs).plan, rdoor = SD.doorById(rpl, 'lock'), rspace = { landed: false, docked: false, vacuum: true };
+AL.state(rs); AL.step(rs, rpl, 0.1, rspace); if (rdoor) rdoor.open = 0;
+AL.request(rs, 'out', rspace);
+var rev = null;
+for (i = 0; i < 80; i++) { var e2 = AL.step(rs, rpl, 0.1, rspace); if (e2) rev = e2; }
+check('a ramp hull in open space still opens on its own', rev === 'vacuum' && rs.airlock.want === 1, rev);
 check('the air: a terran world is breathable, vacuum is not',
       AL.breathable({ composition: 'nitrogen/oxygen — breathable' }) && !AL.breathable({ composition: 'none — hard vacuum' }) && !AL.breathable(null));
 

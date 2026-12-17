@@ -2938,7 +2938,12 @@
     police: 70, merc: 95, pirate: 80,
     liner: 110,          // big, soft, and full of people
     navy: 260,           // you do not crack one of these with a photon
-    tender: 60           // built to tow, not to take hits
+    tender: 60,          // built to tow, not to take hits
+    /* The catalogue's own figure for the hull (HULLS.capital.hullMax).
+     * Missing from this table until 2026-12-16, which nobody saw because
+     * no patrol was reading the table at all (see npcClass): a capital of
+     * the line fell to the 50 every unknown hull gets, a shuttle's worth. */
+    capital: 1500
   };
   /* `heat` is spent as `heat * cooldown` per shot, the same arithmetic
      `fireGroup` uses on the player's guns — so a hostile holding down its
@@ -3057,17 +3062,32 @@
    * that it can shoot back. See BOUNTY.killTender. */
   var UNARMED_CLASSES = { shuttle: true, tender: true };
 
+  /* WHICH TABLE ROW A SHIP IS (2026-12-16). Every per-class table in this
+   * file - NPC_HULL, NPC_SHIELD, NPC_SHED, UNARMED_CLASSES, NEVER_DISABLED -
+   * is keyed by class, and was read as `spec.cls`. A trade ship's spec has
+   * one, from its route. A PATROL'S DOES NOT: generate.js builds each one
+   * from a class spec ({ cls: 'police' }, { cls: 'capital' }) and writes the
+   * record with `kind` alone, and sim.js copies kind into `cls` on the live
+   * state only - while combat is handed the record. So every patrol in the
+   * game missed every row: police, pirates, mercs and the Navy all flew 50
+   * hull and no shield, a capital could have its drive shot out, and an
+   * unarmed rescue tender was counted as armed. Measured on kawartha before
+   * the fix: hullMax 50 for all eight patrol kinds. The other readers
+   * (render.js, boarding.js, npc.js) already said `cls || kind`; this is
+   * combat catching up, and it changes nothing for a ship that has a cls. */
+  function npcClass(spec) { return (spec && (spec.cls || spec.kind)) || ''; }
+
   var DISTRESS_DELAY_ARMED = 10;   // a warship backs itself for a while
   var DISTRESS_DELAY_CIVIL = 5;    // a freighter calls the moment it is hit
 
   function isArmedNpc(spec) {
     if (!spec) return false;
-    return !UNARMED_CLASSES[spec.cls];
+    return !UNARMED_CLASSES[npcClass(spec)];
   }
 
   function distressDelayFor(spec) {
     if (!spec) return DISTRESS_DELAY_ARMED;
-    var civil = spec.kind === 'trader' || UNARMED_CLASSES[spec.cls];
+    var civil = spec.kind === 'trader' || UNARMED_CLASSES[npcClass(spec)];
     return civil ? DISTRESS_DELAY_CIVIL : DISTRESS_DELAY_ARMED;
   }
 
@@ -4184,7 +4204,7 @@
 
   function npcHull(spec) {
     if (spec.hullHp === undefined) {
-      spec.hullMax = NPC_HULL[spec.cls] || 50;
+      spec.hullMax = NPC_HULL[npcClass(spec)] || 50;
       spec.hullHp = spec.hullMax;
     }
     return spec.hullHp;
@@ -4246,7 +4266,11 @@
     tender: 25,          // unarmed, and built to survive somebody else's fight
     merc: 40,            // this is what you are paying for
     liner: 45,           // insured, and full of people
-    navy: 90             // you do not crack one of these with a photon
+    navy: 90,            // you do not crack one of these with a photon
+    /* PROVISIONAL (2026-12-16): the Navy's generator, until a capital's is
+     * measured against what a player can actually bring to bear. What it
+     * is not is the zero it was by accident - see npcClass. */
+    capital: 90
   };
 
   /* 's' | 'm' | 'l', off the model this class is currently assigned. Falls
@@ -4468,9 +4492,9 @@
 
   function npcShield(spec) {
     if (spec.shieldMax === undefined) {
-      var cap = NPC_SHIELD[spec.cls];
+      var cap = NPC_SHIELD[npcClass(spec)];
       if (cap === undefined) cap = 0;                 // unknown hulls fly bare
-      else if (typeof cap === 'object') cap = cap[hullSize(spec.cls)] || 0;
+      else if (typeof cap === 'object') cap = cap[hullSize(npcClass(spec))] || 0;
       spec.shieldMax = cap;
       spec.shieldHp = cap;
     }
@@ -4539,7 +4563,7 @@
   function npcHeat(spec) {
     if (spec.heatShed === undefined) {
       spec.heat = 0;
-      spec.heatShed = NPC_SHED[spec.cls];
+      spec.heatShed = NPC_SHED[npcClass(spec)];
       if (spec.heatShed === undefined) spec.heatShed = 18;   // bare hull, as sim.js
     }
     return spec.heat;
@@ -5030,7 +5054,7 @@
   }
 
   function driveHit(spec, hull, from) {
-    if (!(hull > 0) || spec.disabled || NEVER_DISABLED[spec.cls]) return false;
+    if (!(hull > 0) || spec.disabled || NEVER_DISABLED[npcClass(spec)]) return false;
     npcHull(spec);
     var live = spec.live, k = 1;
     if (from && live && live.pos && live.fwd) {
@@ -5044,7 +5068,7 @@
   /* How likely a crew is to give up rather than be shot to pieces: a
    * merchantman most, a pirate seldom, the law and the Navy never. */
   function surrenderBase(spec) {
-    if (!spec || NEVER_DISABLED[spec.cls]) return 0;
+    if (!spec || NEVER_DISABLED[npcClass(spec)]) return 0;
     if (spec.kind === 'police' || spec.kind === 'navy' || spec.cls === 'navy' || spec.cls === 'cutter') return 0;
     if (spec.kind === 'pirate') return 0.12;
     if (spec.kind === 'merc') return 0.25;
@@ -11246,7 +11270,7 @@
     RESCUE_CLOSE: RESCUE_CLOSE,
     addHeat: addHeat, updateSink: updateSink,
     WITNESS_RANGE: WITNESS_RANGE, DISTRESS_DELAY: DISTRESS_DELAY,
-    TRADER_GUN: TRADER_GUN, NPC_GUN: NPC_GUN, SYNDICATE_GUN: SYNDICATE_GUN, NPC_HULL: NPC_HULL,
+    TRADER_GUN: TRADER_GUN, NPC_GUN: NPC_GUN, npcClass: npcClass, SYNDICATE_GUN: SYNDICATE_GUN, NPC_HULL: NPC_HULL,
     POLICE_GUN: POLICE_GUN, POLICE_MISSILE: POLICE_MISSILE, firePoliceMissile: firePoliceMissile,
     DECOY: DECOY, FLARE: FLARE, ECM: ECM, PD: PD, decoyRackSize: decoyRackSize, hasEcm: hasEcm,
     launchDecoy: launchDecoy, dropFlare: dropFlare, toggleEcm: toggleEcm,

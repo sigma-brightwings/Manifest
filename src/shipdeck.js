@@ -394,6 +394,16 @@
   var DECK_H = 3.2;                        // main deck to the junction below it
   var PLAT_L = 3.2, PLAT_HW = 1.8;         // tram platforms
   var TRAM_HW = 1.3, TRAM_L = 3.0, TRAM_SPEED = 8.0;
+  /* THE TRAMWAY STANDS TO STARBOARD OF HER LIFT'S WELL (2026-12-16). The
+   * decked layout ran it down the centreline, 2.6 m wide, and a lift hull's
+   * well comes down to port of it from x -3.01 to -1.01: the tram car ran
+   * 0.29 m through the well's lining (liftWellClear) for the well's length,
+   * and the platform rode down through the tram when it was under it.
+   * Astra chose to move the tramway rather than narrow the tram or move the
+   * well. Its port wall is now 0.11 m clear of the well, and its starboard
+   * wall 0.1 m inside the platforms' (PLAT_HW). The naval decks place their
+   * own tram (navaldeck, tram.x); this is the decked layout's. */
+  var TRAM_X = 0.4;
   var SPINE = { capital: 38, carrier: 38, meridian: 34, leviathan: 34, crawler: 30 };
   var JUNCTION_ENGINE = [6.0, 7.0];        // the engine room down there: width, length
   var HANGAR = [22, 40, 9];                // the Carrier's: width, length, height
@@ -1256,7 +1266,7 @@
       var dlj = slider('lift-junction', cars.junction, platA, carZ[0], 'Lift');
       dlj.z0 = pa1 - 0.8; dlj.z1 = carZ[0] + 0.8; dlj.wall = [pa1, carZ[0]]; dlj.deck = 'junction'; dlj.lift = true;
       var spine = Ln('spine', SPINE[opts.hullId] || 32);
-      var way = room('tramway', 'tramway', -TRAM_HW, TRAM_HW, platA.z0 - spine, platA.z0, CAR_H + 0.4, 'Tramway');
+      var way = room('tramway', 'tramway', TRAM_X - TRAM_HW, TRAM_X + TRAM_HW, platA.z0 - spine, platA.z0, CAR_H + 0.4, 'Tramway');
       way.walk = false;
       var platB = room('platform-aft', 'platform', -PLAT_HW, PLAT_HW, way.z0 - PLAT_L, way.z0, CAR_H + 0.4, 'Tram platform');
       var ej1 = platB.z0 - WALL_T;
@@ -1267,10 +1277,10 @@
       engine = engJ;
       /* Where the tram stands at each end, and where you step off. */
       tram = { a: platA.z0 - TRAM_L / 2, b: way.z0 + TRAM_L / 2, offA: platA.z0 + 0.8, offB: platB.z1 - 0.8,
-               z0: way.z0, z1: way.z1 };
+               z0: way.z0, z1: way.z1, x: TRAM_X };
       itemDeck = 'junction';
-      item('tram', 0, platA.z0 + 0.45, 'Tram  —  aft to engineering', { to: 'b', counter: [-TRAM_HW, platA.z0, TRAM_HW, platA.z0 + 0.12] });
-      item('tram', 0, platB.z1 - 0.45, 'Tram  —  forward to the lift', { to: 'a', counter: [-TRAM_HW, platB.z1 - 0.12, TRAM_HW, platB.z1] });
+      item('tram', TRAM_X, platA.z0 + 0.45, 'Tram  —  aft to engineering', { to: 'b', counter: [TRAM_X - TRAM_HW, platA.z0, TRAM_X + TRAM_HW, platA.z0 + 0.12] });
+      item('tram', TRAM_X, platB.z1 - 0.45, 'Tram  —  forward to the lift', { to: 'a', counter: [TRAM_X - TRAM_HW, platB.z1 - 0.12, TRAM_X + TRAM_HW, platB.z1] });
       /* The engine room's furniture, as on a smaller hull's: the drive
        * trunk down both walls, the console on the aft wall. */
       var dDep = 1.2;
@@ -2064,6 +2074,27 @@
   /* The reactor window's glass (gl.js '~h': opacity h/15) and the rod
    * drives' lamps. The glow itself is reactorGlowMesh's. */
   var ROD_LAMP = '!#7dff9a';
+  /* Where naval room `r` opens onto the tram (A TRAM PLATFORM OPENS ONTO
+   * ITS TRAMWAY), by side: for a platform, the end facing its tramway; for
+   * the tramway, BOTH ends, one for each platform (the first cut found one
+   * and left the aft end walled). Each { side, x0, x1, top, zFar }: the
+   * shared span, its height, and where the other room's wall stands. */
+  var MOUTH_GAP = 0.5;
+  function tramMouth(p, r) {
+    var found = {};
+    if (!p.tram || (r.sub !== 'platform' && r.sub !== 'tramway')) return found;
+    var others = p.rooms.filter(function (q) {
+      return q.kind === 'naval' && q.deck === r.deck && q !== r && (r.sub === 'platform' ? q.sub === 'tramway' : q.sub === 'platform');
+    });
+    for (var i = 0; i < others.length; i++) {
+      var q = others[i], x0 = Math.max(r.x0, q.x0), x1 = Math.min(r.x1, q.x1);
+      if (!(x1 - x0 > 0.5)) continue;
+      var top = deckFy(p, r.deck) + Math.min(r.y1, q.y1);
+      if (Math.abs(r.z0 - q.z1) < MOUTH_GAP) found.z0 = { side: 'z0', x0: x0, x1: x1, top: top, zFar: q.z1 };
+      if (Math.abs(r.z1 - q.z0) < MOUTH_GAP) found.z1 = { side: 'z1', x0: x0, x1: x1, top: top, zFar: q.z0 };
+    }
+    return found;
+  }
   function deckFy(p, dk) { return p.deckY && p.deckY[dk] !== undefined ? p.deckY[dk] : p.floorY; }
   function navalMesh(m, pal, p) {
     var rs = p.rooms.filter(function (r) { return r.kind === 'naval'; });
@@ -2108,7 +2139,36 @@
           .concat(windows[side]);
         wallHoles(m, P, a0, a1, fy, cy, holes, wall);
       }
-      ['x0', 'x1', 'z0', 'z1'].forEach(wallRun);
+      /* A TRAM PLATFORM OPENS ONTO ITS TRAMWAY (2026-12-16). Every naval
+       * room was walled all round, cut only for doors, and nobody walks
+       * from platform to tramway (you ride it), so there was no door: both
+       * ends of the tramway were solid, the gate stood in front of a blank
+       * wall and the tram waiting behind it could not be seen. Found in
+       * Astra's models of the Carrier and the capital ship (tools/export-
+       * interior.js). The wall between them is left out wherever the two
+       * share it, and the wall's thickness between them is floored, roofed
+       * and walled at the sides, as the decked layout's mouth is. */
+      var mouths = tramMouth(p, r);
+      ['x0', 'x1', 'z0', 'z1'].forEach(function (side) {
+        var mouth = mouths[side];
+        if (mouth) {
+          /* Either side of the opening, where this room is wider than it. */
+          var P = function (u, y) { return [u, y, r[side]]; };
+          if (mouth.x0 > r.x0 + 1e-4) wallHoles(m, P, r.x0, mouth.x0, fy, cy, [], wall);
+          if (mouth.x1 < r.x1 - 1e-4) wallHoles(m, P, mouth.x1, r.x1, fy, cy, [], wall);
+          if (mouth.top < cy - 1e-4) wallHoles(m, P, mouth.x0, mouth.x1, mouth.top, cy, [], wall);
+          /* The platform fills the gap to the tramway's own end. */
+          if (r.sub === 'platform' && Math.abs(mouth.zFar - r[side]) > 1e-4) {
+            var za = Math.min(mouth.zFar, r[side]), zb = Math.max(mouth.zFar, r[side]);
+            flatQuad(m, mouth.x0, mouth.x1, za, zb, fy, floor, 'floor');
+            flatQuad(m, mouth.x0, mouth.x1, za, zb, mouth.top, pal.ceil, 'ceil');
+            quad(m, [mouth.x0, fy, za], [mouth.x0, fy, zb], [mouth.x0, mouth.top, zb], [mouth.x0, mouth.top, za], wall);
+            quad(m, [mouth.x1, fy, za], [mouth.x1, fy, zb], [mouth.x1, mouth.top, zb], [mouth.x1, mouth.top, za], wall);
+          }
+          return;
+        }
+        wallRun(side);
+      });
       /* The reactor's light spilling into this room through the window (or
        * a tunnel's port) in its wall (spillOnto). */
       ((p.naval && p.naval.reactors) || []).forEach(function (rx) {
@@ -2928,8 +2988,12 @@
                   xc: tx, x0: tx - GATE_HW, x1: tx + GATE_HW, z0: zg - 0.05, z1: zg + 0.05, hw: GATE_HW, h: GATE_H,
                   deck: tdk, endZ: end === 'a' ? tram.a : tram.b, label: 'Platform gate' };
         gates.push(g);
+        /* The sign says what the platform's control says (2026-12-16): the
+         * naval decks' aft control reads "forward", with no lift at that
+         * end, and the sign said "forward to the lift" all the same. */
+        var where = String(it.label || '').replace(/^\s*tram\s*[—-]+\s*/i, '');
         cues.push({ id: 'tram-' + end, kind: 'tram', end: end, deck: tdk, x: tx, z: edge, face: face, gate: g.id,
-                    sign: end === 'a' ? 'TRAM  —  aft to engineering' : 'TRAM  —  forward to the lift' });
+                    sign: 'TRAM  —  ' + (where || (end === 'a' ? 'aft to engineering' : 'forward')) });
       });
     }
     items.forEach(function (it) {
@@ -2971,9 +3035,9 @@
    * whatever was ordered, so in practice a hull under 40 %. Only a tram
    * with a battery (the naval decks') goes out. `at` is the end she stands
    * at, null between them, when she is `moving`.
-   * NOT ENFORCED: main.js startRide does not ask this yet. Here so the
-   * lamps and the gate show what the rule would do, and so the refusal,
-   * when it comes, has its reason in words already. */
+   * ENFORCED since 2026-12-16: main.js startRide rides what tramPlan
+   * (below) says, and tramPlan asks this - so the lamps, the gate and the
+   * tram itself all read the one rule. */
   function tramState(p, hull, cond) {
     var whole = (p && p.ship) || p, t = whole && whole.tram;
     if (!t) return null;
@@ -2985,6 +3049,30 @@
       if (!ok) why = 'The tram is out  —  her hull is under ' + Math.round(t.battery.outBelow * 100) + ' % and the battery feed is gone';
     }
     return { ok: ok, why: why, at: at, moving: at === null, z: tz };
+  }
+
+  /* WHAT A PRESS OF THE TRAM'S CONTROL DOES (2026-12-16). `to` is the end
+   * you are riding to ('a' or 'b': the control at the other one). Returns
+   * { ok: false, why } when she is out (tramState), or { ok: true, fetch,
+   * ride, battery }: `fetch` is her empty run to your platform when she is
+   * not standing at it - before, the ride began at your end wherever she
+   * was, and you boarded a tram that was at the other platform - and
+   * `ride` is the trip with you aboard. Both in deck z, with durations: on
+   * battery (at GQ, which under GQ_BELOW she is by herself) she runs at
+   * TRAM_BATTERY.speed, half, as Astra's rule has it; she never did. The
+   * two seconds over are the doors and the easing, as before. */
+  function tramPlan(p, to, hull, cond) {
+    var whole = (p && p.ship) || p, t = whole && whole.tram;
+    if (!t) return { ok: false, why: 'no tram here' };
+    var st = tramState(p, hull, cond);
+    if (!st.ok) return { ok: false, why: st.why };
+    var N = global.NavalDeck, toB = to === 'b';
+    var battery = !!(t.battery && N && N.condAt && N.condAt(cond, hull) === 'zebra');
+    var speed = TRAM_SPEED * (battery ? t.battery.speed : 1);
+    var mine = toB ? t.a : t.b, there = toB ? t.b : t.a;
+    var fetch = Math.abs(st.z - mine) > 0.05 ? { z0: st.z, z1: mine, dur: Math.abs(st.z - mine) / speed + 1 } : null;
+    return { ok: true, battery: battery, fetch: fetch,
+             ride: { z0: mine, z1: there, dur: Math.abs(there - mine) / speed + 2 } };
   }
 
   /* How far a leaf has travelled, in metres, for a door's `open`. Eased,
@@ -3903,7 +3991,14 @@
       quad(m, [x, yl, d0], [x, yl, sz], [x, cs, sz], [x, cs, d0], pal.wall);
     });
     quad(m, [x0, cs, d0], [x1, cs, d0], [x1, cs, sz], [x0, cs, sz], pal.ceil);
-    if (cs > cy + 0.001) quad(m, [x0, cy, sz], [x1, cy, sz], [x1, cs, sz], [x0, cs, sz], pal.wall);
+    /* NOT ON A STAIR WITH NO RUN (2026-12-16). Astra saw a z-fight on a
+     * bulkhead just outside the Bollard's airlock. Hers is the one stair
+     * that is all landing: no rise, stepZ on doorZ. Its soffit then stands
+     * in the bridge bulkhead's own cockpit face, which the caller already
+     * raises to this ceiling (cyS + rise), so the band from cy up to cs
+     * was drawn twice in one plane in two colours. With no run there is no
+     * step down to close. */
+    if (cs > cy + 0.001 && sz - d0 > 0.01) quad(m, [x0, cy, sz], [x1, cy, sz], [x1, cs, sz], [x0, cs, sz], pal.wall);
     return cs;
   }
   /* How far above the deck's floor the floor is at (x, z) in plan `p`: a
@@ -5009,30 +5104,32 @@
     var way = roomByKind(p, 'tramway'), er = roomByKind(p, 'engine');
     var dLJ = doorById(p, 'lift-junction'), dE = doorById(p, 'engine');
     var top = fy + pa.y1;
+    /* Where the tramway runs (TRAM_X): its walls, not the centreline's. */
+    var tx = (p.tram && p.tram.x) || 0, tw0 = tx - TRAM_HW, tw1 = tx + TRAM_HW;
     bulkhead(m, pal, fy, dLJ.wall[1], CAR_HW, fy + CAR_H, dLJ.wall[0], PLAT_HW, top, false, [pal.lockWall, pal.passWall]);
     liftSign(m, pal, fy, dLJ.wall[0] - 0.006, -1, 'junction', p);
     [pa, pb].forEach(function (pl) {
       boxRoom(m, pl.x0, fy, pl.z0, pl.x1, top, pl.z1, pal.passWall, pal.passFloor, pal.ceil, ['z0', 'z1']);
       /* Each platform's end wall round the tramway's mouth. */
       var zEnd = pl === pa ? pl.z0 : pl.z1;
-      quad(m, [pl.x0, fy, zEnd], [-TRAM_HW, fy, zEnd], [-TRAM_HW, top, zEnd], [pl.x0, top, zEnd], pal.passWall);
-      quad(m, [TRAM_HW, fy, zEnd], [pl.x1, fy, zEnd], [pl.x1, top, zEnd], [TRAM_HW, top, zEnd], pal.passWall);
+      quad(m, [pl.x0, fy, zEnd], [tw0, fy, zEnd], [tw0, top, zEnd], [pl.x0, top, zEnd], pal.passWall);
+      quad(m, [tw1, fy, zEnd], [pl.x1, fy, zEnd], [pl.x1, top, zEnd], [tw1, top, zEnd], pal.passWall);
       /* The edge: a hazard strip where the platform stops. */
       var ze = pl === pa ? pl.z0 + 0.12 : pl.z1 - 0.12;
-      quad(m, [-TRAM_HW, fy + 0.004, ze - 0.1], [TRAM_HW, fy + 0.004, ze - 0.1], [TRAM_HW, fy + 0.004, ze + 0.1], [-TRAM_HW, fy + 0.004, ze + 0.1], pal.hazard);
+      quad(m, [tw0, fy + 0.004, ze - 0.1], [tw1, fy + 0.004, ze - 0.1], [tw1, fy + 0.004, ze + 0.1], [tw0, fy + 0.004, ze + 0.1], pal.hazard);
       lightRun(m, [-0.06, top - 0.01, pl.z0 + 0.3], [0.06, top - 0.01, pl.z0 + 0.3], [0.06, top - 0.01, pl.z1 - 0.3], [-0.06, top - 0.01, pl.z1 - 0.3], pal.light, pal.ceil);
     });
     /* The tramway: a tube a little below the platforms, two rails, lights
      * every four metres down both walls. */
     var wy = fy - 0.35;
     boxRoom(m, way.x0, wy, way.z0, way.x1, top, way.z1, pal.lockWall, pal.hazardDark, pal.ceil, ['z0', 'z1']);
-    [-0.6, 0.6].forEach(function (x) { box(m, x - 0.04, wy, way.z0, x + 0.04, wy + 0.12, way.z1, pal.rib); });
+    [tx - 0.6, tx + 0.6].forEach(function (x) { box(m, x - 0.04, wy, way.z0, x + 0.04, wy + 0.12, way.z1, pal.rib); });
     for (var z = way.z1 - 2; z > way.z0 + 1; z -= 4) {
       [-1, 1].forEach(function (s) {
-        var x = s * (TRAM_HW - 0.004);
+        var x = tx + s * (TRAM_HW - 0.004);
         lightRun(m, [x, top - 0.5, z - 0.4], [x, top - 0.5, z + 0.4], [x, top - 0.35, z + 0.4], [x, top - 0.35, z - 0.4], pal.light, pal.ceil);
       });
-      quad(m, [-TRAM_HW, wy + 0.004, z - 0.05], [TRAM_HW, wy + 0.004, z - 0.05], [TRAM_HW, wy + 0.004, z + 0.05], [-TRAM_HW, wy + 0.004, z + 0.05], pal.rib);
+      quad(m, [tw0, wy + 0.004, z - 0.05], [tw1, wy + 0.004, z - 0.05], [tw1, wy + 0.004, z + 0.05], [tw0, wy + 0.004, z + 0.05], pal.rib);
     }
     /* The engine room, through its door at the aft platform. */
     bulkhead(m, pal, fy, dE.wall[1], PLAT_HW, top, dE.wall[0], (er.x1 - er.x0) / 2, fy + ENGINE_H, false, [pal.passWall, pal.lockWall]);
@@ -5682,7 +5779,7 @@
     meshes: meshes, frame: frame,
     stationScreen: stationScreen, STATION_SCREEN_PX: STATION_SCREEN_PX,
     lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
-    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, TRAM_SPEED: TRAM_SPEED, DECK_NAME: DECK_NAME,
+    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME,
     CAR_H: CAR_H, HANGAR: HANGAR,
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,
     doorById: doorById, roomByKind: roomByKind,
