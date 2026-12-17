@@ -38,7 +38,18 @@ before they update.
 
 ---
 
-## Unreleased
+## 1.8.0 "Great Icosahedron" (2026-12-17)
+
+A new name for a new kind of sky. The Great Stellated Dodecahedron's
+sibling among the Kepler-Poinsot solids, for the release that gave the
+galaxy its stranger suns. Coming out of slipspace you now brake on your
+shield: it flares violet, white and crimson as it sheds the corridor, and
+the torn rift behind you closes. At rest the field is almost invisible, with
+only a rose shimmer where the star's wind meets it. White dwarfs, red giants,
+blue B stars and pulsars join the map, and every star's metallicity tells a
+prospector how rich its rocks will be. Alongside: the mining start's crew,
+the tramway moved clear of the Crawler's lift, and a run of fixes from
+playtesting.
 
 ### Added (2026-12-17, braking out of slipspace)
 
@@ -106,6 +117,33 @@ before they update.
     galaxy, round the star least willing to let you dig it.
   - Water and hydrogen are unaffected. A world with a working mine still
     reads at least what the mine produces. (`src/survey.js` metalFactor)
+
+### Fixed (2026-12-16 and 17)
+
+- **Two crew at the mining start.** An engineer and a pilot come aboard, so
+  the drone link reaches people out on the rock and you can found the
+  outpost. (`src/start.js` miningCrew)
+- **Patrols get their class's hull and shield back.** Police, pirates,
+  mercs and the Navy were all flying 50 hull with no shield, because combat
+  read a class field that patrols don't carry. The capital ship now has
+  1,500 hull. (`src/combat.js` npcClass)
+- **The body you are orbiting goes by sphere of influence.** A station high
+  over a light planet was being reported as orbiting the star (12% of planet
+  stations). Now none are. (`src/sim.js` dominantBody)
+- **Weather comes from the world's own sun.** A moon round a distant
+  companion star took its seasons and daylight from the primary, hundreds
+  of AU away. (`src/weather.js` sunOf)
+- **In open space a lift waits for you and is ridden down.** It no longer
+  drops without you on it, and from the bottom of the well its panel no
+  longer cycles an airlock you aren't in. (`src/main.js` lockUse)
+- **The tram keeps its own rules.** Below 40% hull it is out of service, on
+  battery at general quarters it runs at half speed, and it is fetched to
+  your platform before you board. (`src/shipdeck.js` tramPlan)
+- **The Crawler's tramway runs to starboard of her lift's well**, so the car
+  no longer passes through the lift lining. The naval trams' platforms now
+  open onto their tramway, and their signs match their controls.
+- **The Bollard's bridge bulkhead is drawn once**, with no flicker just
+  outside her airlock.
 
 ### Saves
 
