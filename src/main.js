@@ -1467,6 +1467,9 @@
       /* The blue rift gapes through the first 30% and the flash peaks as
        * you pass through it, then clears onto the real sky (see draw()). */
       hy.flash = x < 0.30 ? Math.pow(x / 0.30, 3) * 0.85 : Math.max(0, 1 - (x - 0.30) / 0.30) * 0.85;
+      /* Through the blue rift: the shield starts throwing off the corridor
+       * (THE ARRIVAL, SEEN). */
+      if (x >= 0.30 && !hy.arrivalSeen) { hy.arrivalSeen = true; startArrival(); }
     }
 
     /* The clock, running forward across the whole sequence. Eased so it
@@ -1588,6 +1591,8 @@
     G.keys = {};
 
     enterInterstellar(drop, other, mine);
+    /* Torn out is an emergence too, and a harder one. */
+    startArrival();
 
     if (mine) {
       say('TORN OUT — ' + other.name + ' is dead in the water beside you', 9);
@@ -10994,6 +10999,9 @@
      * the system, and the nearest freighter is thousands of kilometres up —
      * both would be drawn through the roof. */
     if (G.showTraffic && !inside) drawWakes(ctx, cam);
+    /* The rift she just came out of is hers, not the timetable's: not on the
+     * traffic toggle. */
+    if (!inside) drawArrivalRift(ctx, cam);
 
     if (G.showTraffic && !inside) drawTraffic(ctx, cam);
 
@@ -11571,6 +11579,179 @@
     return out;
   }
 
+  /* ---- THE ARRIVAL, SEEN (2026-12-17) ------------------------------------
+   * Astra: a ship "coming out of slip space and decelerating using its
+   * shields", lighting up ultraviolet, then visible, then infrared as it
+   * cools; and behind it "the sort of arcing, torn open rift ... the color of
+   * the arrival wake." Prototyped as a page first; the curves are in
+   * slipspace.js (arrivalBrake, arrivalRift) and the colour in render.js
+   * (arrivalGlow).
+   *
+   * Started once per emergence, the moment she passes through the blue rift
+   * (the exit flash's peak), and kept on the WALL CLOCK: it is something your
+   * eye sees, like the lightning, and a warp should not strobe it. Nothing is
+   * saved: a reload is a fresh look at the sky, as with the own wakes above.
+   * The rift is placed off the hull's own axes rather than in absolute space,
+   * because she is meant to be pulling away from it as she brakes, and an
+   * absolute one would also be carried off by whatever orbit she came out
+   * into. The cloud the rift leaves is the arrival wake leaveOwnWake already
+   * put farther back. */
+  function startArrival() {
+    if (!G.ship) return;
+    G.arrival = { at: nowSeconds(), fwd: V.clone(G.ship.fwd), up: V.clone(G.ship.up) };
+  }
+  function arrivalNow() {
+    var a = G.arrival;
+    if (!a || !G.ship) return null;
+    var sec = nowSeconds() - a.at;
+    if (sec < 0) return null;
+    var brake = Slip.arrivalBrake(sec), rift = Slip.arrivalRift(sec);
+    if (brake.done && rift.done) { G.arrival = null; return null; }
+    var glow = Render.arrivalGlow(brake.T, Slip.ARRIVAL_T0);
+    return { sec: sec, brake: brake, rift: rift,
+             heat: { rgb: glow.rgb, k: glow.k, u: brake.u }, a: a };
+  }
+  /* The rift's size and place, in km, off her length: half as tall again as
+   * she is long, and it falls back behind her as she runs, in the same
+   * proportions as the prototype. */
+  var ARRIVAL_RIFT_H = 1.6, ARRIVAL_RIFT_RUN = 2.6;
+  function arrivalRiftPos(arr) {
+    var L = shipLen();
+    return V.addScaled(G.ship.pos, arr.a.fwd, -(0.4 + ARRIVAL_RIFT_RUN * arr.brake.run) * L);
+  }
+  function drawArrivalRift(ctx, cam) {
+    var arr = arrivalNow();
+    if (arr) arr.a.screen = null;
+    if (!arr || arr.rift.alpha <= 0.003) return;
+    var pos = arrivalRiftPos(arr), p = cam.project(pos);
+    if (!p) return;
+    var RH = ARRIVAL_RIFT_H * shipLen(), H = RH * p.scale * (0.35 + 0.65 * arr.rift.open);
+    if (!(H >= 2)) return;
+    /* CAPPED, AND GONE WHEN YOU ARE IN IT. The exterior camera sits a few
+     * lengths behind her, which is exactly where the rift is, and the first
+     * look had it a hand's breadth from the lens: its veil filled the
+     * screen with blue. Same lesson as the wakes' cap (drawWake). So it
+     * stops growing at a third of the screen, and it fades out as the eye
+     * comes within a rift's height of it rather than blinding it. */
+    var capH = Math.min(cam.w, cam.h) * 0.34;
+    var near = Math.max(0, Math.min(1, (V.dist(cam.eye, pos) / RH - 1.2) / 1.5));
+    if (H > capH) H = capH;
+    var fade = arr.rift.alpha * near;
+    if (fade <= 0.003) { arr.a.screen = null; return; }
+    /* The slit stands along her up axis. Seen down her line of flight it is
+     * face on; seen from the side it narrows, being a plane square to it. */
+    var q = cam.project(V.addScaled(pos, arr.a.up, RH)), along = [0, -1];
+    if (q) { var ax = q.x - p.x, ay = q.y - p.y, al = Math.sqrt(ax * ax + ay * ay); if (al > 1e-6) along = [ax / al, ay / al]; }
+    var toEye = V.norm(V.sub(cam.eye, pos));
+    var face = 0.25 + 0.75 * Math.abs(V.dot(toEye, arr.a.fwd));
+    var W = H * 0.42 * arr.rift.gape * face;
+    /* E is the veil's size: a wake's is H / 1.5, a cloud four times the slit,
+     * which on a rift this fresh drowned the slit and its lightning in a
+     * white bloom. A tighter veil keeps the rip itself the thing you see. */
+    var t = { x: p.x, y: p.y, depth: p.depth, E: H / 3.5, W: W, H: H,
+              roll: [along[1], -along[0]], arrival: true, open: arr.rift.gape * near,
+              glow: fade * 0.75, time: nowSeconds() };
+    var bolts = Render.tearBolts('arrival-rift', t.time, t);
+    if (glLive() && global.GLWorld.tears && global.GLWorld.queueTear(t)) {
+      global.GLWorld.queueBolts(bolts, Render.BOLT_TINT_ARRIVE, p.depth);
+    } else {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(along[1], along[0]) + Math.PI / 2);
+      Render.drawRift(ctx, 0, 0, H, W, Render.RIFT_BLUE, fade, t.time);
+      ctx.restore();
+      Render.drawBolts2D(ctx, bolts, Render.BOLT_TINT_ARRIVE);
+    }
+    arr.a.screen = { p: p, H: H, along: along };
+  }
+  /* The arcs from the rift's lips to her shield while she is still close
+   * enough to be reached. Rebuilt every few hundredths of a second, so they
+   * crawl, and drawn over the hull. Visual only: Math.random. */
+  var ARC_STATE = { next: 0, polys: [] };
+  function jag2(a, b, rough, depth) {
+    var pts = [a, b];
+    for (var l = 0; l < depth; l++) {
+      var nx = [pts[0]];
+      for (var i = 0; i < pts.length - 1; i++) {
+        var P = pts[i], Q = pts[i + 1], dx = Q[0] - P[0], dy = Q[1] - P[1];
+        var L = Math.sqrt(dx * dx + dy * dy) || 1e-9, off = (Math.random() - 0.5) * L * rough;
+        nx.push([(P[0] + Q[0]) / 2 - dy / L * off, (P[1] + Q[1]) / 2 + dx / L * off], Q);
+      }
+      pts = nx;
+    }
+    return pts;
+  }
+  function drawArrivalArcs(ctx, cam, arr) {
+    var reach = arr.rift.reach;
+    if (!(reach > 0) || !arr.a.screen) { ARC_STATE.polys = []; return; }
+    var now = arr.sec;
+    if (now >= ARC_STATE.next || now < ARC_STATE.next - 1) {
+      ARC_STATE.next = now + 0.06 + Math.random() * 0.06;
+      ARC_STATE.polys = [];
+      var sc = arr.a.screen, s = G.ship, L = shipLen(s) * (0.5 + Render.SHIELD_STANDOFF);
+      for (var n = 0; n < 3; n++) {
+        if (Math.random() > reach) continue;
+        var along = (Math.random() * 1.6 - 0.8) * sc.H;
+        var a = [sc.p.x + sc.along[0] * along, sc.p.y + sc.along[1] * along];
+        /* a point on the aft half of her field, where the rift can reach */
+        var th = Math.random() * K.TAU, ph = 1.7 + Math.random() * 1.1;
+        var w = V.add(V.add(V.addScaled(s.pos, s.right, Math.cos(th) * Math.sin(ph) * L * 0.6),
+                            V.scale(s.up, Math.sin(th) * Math.sin(ph) * L * 0.5)),
+                      V.scale(s.fwd, Math.cos(ph) * L));
+        var bp = cam.project(w);
+        if (!bp) continue;
+        var wsc = Math.max(0.5, Math.min(2, sc.H / 80));
+        ARC_STATE.polys.push({ pts: jag2(a, [bp.x, bp.y], 0.5, 5), core: 1.8 * wsc, halo: 7 * wsc, I: 1 });
+      }
+    }
+    if (!ARC_STATE.polys.length) return;
+    var polys = ARC_STATE.polys.map(function (q) { return { pts: q.pts, core: q.core, halo: q.halo, I: q.I * reach * 1.3 }; });
+    Render.drawBolts2D(ctx, polys, Render.BOLT_TINT_ARRIVE);
+  }
+  /* A soft light off the braking face, so the heat reads at any size. */
+  function drawArrivalHalo(ctx, cam, arr) {
+    var h = arr.heat;
+    if (!(h.k > 0.01)) return;
+    var s = G.ship, p = cam.project(V.addScaled(s.pos, s.fwd, shipLen(s) * 0.45));
+    if (!p) return;
+    var lenPx = Render.shipScreenLength(cam, s);
+    var R = Math.max(10, lenPx * (0.9 + 1.4 * h.k * (0.4 + h.u)));
+    var a = Math.min(0.7, h.k * (0.18 + 0.30 * h.u));
+    var c = h.rgb.join(',');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
+    g.addColorStop(0, 'rgba(' + c + ',' + a.toFixed(3) + ')');
+    g.addColorStop(0.35, 'rgba(' + c + ',' + (a * 0.4).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(' + c + ',0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, K.TAU); ctx.fill();
+    ctx.restore();
+  }
+  /* From the seat: the field a metre outside the canopy, burning ahead of
+   * you. A wash centred on the nose, wider and harder while she is still
+   * fast, and a faint tint over the whole glass. Drawn inside the glass's
+   * clip, with the other canopy flares. */
+  function drawCanopyHeat(ctx, cam, w, h) {
+    var arr = arrivalNow();
+    if (!arr || !(arr.heat.k > 0.01)) return;
+    var hk = arr.heat.k, u = arr.heat.u, c = arr.heat.rgb.join(',');
+    var nose = cam.projectDir ? cam.projectDir(G.ship.fwd) : null;
+    var x = nose ? nose.x : w / 2, y = nose ? nose.y : h / 2;
+    var R = Math.min(w, h) * (0.45 + 0.45 * u);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(' + c + ',' + (0.07 * hk).toFixed(3) + ')';
+    ctx.fillRect(0, 0, w, h);
+    var g = ctx.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, 'rgba(' + c + ',' + (hk * (0.22 + 0.38 * u)).toFixed(3) + ')');
+    g.addColorStop(0.5, 'rgba(' + c + ',' + (hk * (0.08 + 0.14 * u)).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(' + c + ',0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
   /* Every tear in view this frame, worked out ONCE, before the sky is drawn:
    * the stars need the lenses before anything else is on the screen, and
    * drawWakes reuses the same list for the clouds and the lightning. */
@@ -12015,7 +12196,7 @@
    * shell, brightening when it is struck. It carries the same hue, so the
    * "that one's shield is nearly down" read survives all the way out to the
    * range where the ship itself is a marker dot. */
-  function farShieldGlow(ctx, cam, s, charge, lit, impacts, lenPx, nowS) {
+  function farShieldGlow(ctx, cam, s, charge, lit, impacts, lenPx, nowS, heat) {
     var p = cam.project(s.pos);
     if (!p) return;
     var flare = 0;
@@ -12023,10 +12204,12 @@
       flare = Math.max(flare, Render.shellFlare(1, nowS - impacts[i].at));
     }
     var a = lit * (0.10 + 0.55 * flare);
+    if (heat && heat.k > 0.004) a = Math.max(a, heat.k * (0.35 + 0.4 * (heat.u || 0)));
     if (!(a > 0.005)) return;
     var col = Render.shieldTint(charge);
     var n = parseInt(col.slice(1), 16);
     var cr = (n >> 16) & 255, cg = (n >> 8) & 255, cb = n & 255;
+    if (heat && heat.k > 0.004) { cr = heat.rgb[0]; cg = heat.rgb[1]; cb = heat.rgb[2]; }
     var R = Math.max(4, lenPx * 0.85 * (1 + Render.SHIELD_STANDOFF * 2));
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -17777,6 +17960,7 @@
      * it should be cut off by the frame exactly as the sky is. */
     drawCanopyPlasma(ctx, cam, w, h);
     drawCanopyShieldFlare(ctx, cam, w, h);
+    drawCanopyHeat(ctx, cam, w, h);
     drawCanopyShieldRim(ctx, aperture, w, h);
     Render.glassEnd(ctx);
 
@@ -22505,6 +22689,21 @@
   function playerShieldShell(ctx, cam) {
     var s = G.ship;
     var cap = s.shield ? Combat.MODULES.shield.cap : 0;
+    /* Hot from an arrival, the field is drawn whatever is fitted: what
+     * brakes her out of the corridor is the drive's exit field, which every
+     * hull has, and the shield generator only gives it its everyday shape. */
+    var arr = arrivalNow();
+    var heat = arr && arr.heat.k > 0.004 ? arr.heat : null;
+    if (arr) {
+      drawArrivalHalo(ctx, cam, arr);
+      drawArrivalArcs(ctx, cam, arr);
+    }
+    if (heat && !(cap > 0 && s.shieldHp > 0)) {
+      var lp = Render.shipScreenLength(cam, s);
+      if (lp >= SHELL_MIN_PX) Render.drawShellField(ctx, cam, s, shipLen(s), 'hull:' + (s.hullId || 'talon'), 1, 0, [], nowSeconds(), heat);
+      else farShieldGlow(ctx, cam, s, 1, 0, [], lp, nowSeconds(), heat);
+      return;
+    }
     if (!(cap > 0) || !(s.shieldHp > 0)) return;
     /* lastHitAt on the player is REAL milliseconds — damagePlayer has always
      * written performance.now() there, because the regen tick compares it
@@ -22538,9 +22737,9 @@
     var lenPx = Render.shipScreenLength(cam, s);
     if (lenPx >= SHELL_MIN_PX) {
       Render.drawShellField(ctx, cam, s, shipLen(s), 'hull:' + (s.hullId || 'talon'),
-                            s.shieldHp / cap, lit, live, nowS);
+                            s.shieldHp / cap, lit, live, nowS, heat);
     } else {
-      farShieldGlow(ctx, cam, s, s.shieldHp / cap, lit, live, lenPx, nowS);
+      farShieldGlow(ctx, cam, s, s.shieldHp / cap, lit, live, lenPx, nowS, heat);
     }
   }
 

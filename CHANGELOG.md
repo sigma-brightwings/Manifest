@@ -38,6 +38,32 @@ before they update.
 
 ---
 
+## Unreleased
+
+### Added (2026-12-17, braking out of slipspace)
+
+- **She sheds the corridor on her shield.** Coming out of the blue rift, the
+  field round your ship flares far past white-hot and cools over about
+  fifteen seconds: violet while its peak is in the ultraviolet, then white,
+  yellow and orange through the visible, then crimson in the infrared until
+  it is cold. The colours are your sensors' false colour, since two of the
+  three are invisible to an eye. It is brightest on the bow, the face doing
+  the braking. From the seat it burns on the glass ahead of you. Being torn
+  out of a corridor does the same. (`src/slipspace.js` arrivalBrake,
+  `src/render.js` arrivalGlow)
+- **The rift you came through gapes behind you.** A tall blue tear opens at
+  your back, lightning jumping its gap, and arcs reach from its lips to your
+  shield for the first moment as you pull clear. It closes over about ten
+  seconds and leaves the arrival wake that was already there.
+  (`src/main.js` THE ARRIVAL, SEEN)
+
+### Saves
+
+- Unaffected. Nothing new is saved; an arrival in progress is simply not
+  there after a reload.
+
+---
+
 ## 1.7.3 "Great Stellated Dodecahedron" (2026-12-16)
 
 Same name, a third point release, and a large one. The founding story goes

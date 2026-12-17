@@ -1522,7 +1522,100 @@
     return granted;
   }
 
+  /* ---- THE ARRIVAL: BRAKING ON THE SHIELD (2026-12-17) ---------------------
+   * Astra: "a ship coming out of slip space and decelerating using its
+   * shields. Which should light up like UV and then visible and then" (and on
+   * the call, infrared as it cools). Then: "I still want the sort of arcing,
+   * torn open rift behind the ship that arrives ... the color of the arrival
+   * wake." Prototyped as a standalone page first, at Astra's request; these
+   * numbers are the ones that page settled on.
+   *
+   * WHAT THE CURVE IS. She comes out of the blue rift carrying corridor speed
+   * and sheds it against the shield. The drag goes as v squared (an aerobrake
+   * against what the exit tore loose) plus a small constant field term, which
+   * is what lets her actually stop instead of coasting forever on 1/t. The
+   * shield has to swallow force times speed, about v cubed. It radiates as a
+   * blackbody (T^4) and also dumps into the ship's sinks (the linear SINK
+   * term). A pure T^4 radiator lingers at a few thousand kelvin for minutes,
+   * which is true and makes the last colour outstay its welcome by a factor of
+   * twenty.
+   *
+   * VISUAL, AND ON THE REAL CLOCK. The jump has already put her where she is
+   * going at the speed she is going; this is the look of the last of the
+   * corridor being thrown off, not a second set of physics fighting the
+   * first. It runs on wall-clock seconds like the lightning (tearBolts), so
+   * time warp cannot turn it into a strobe, and it is a pure function of the
+   * seconds since she came out: the same arrival looks the same every time,
+   * and a test can sample it anywhere.
+   *
+   * The constants were tuned so each band gets a few seconds of screen:
+   * about 6 s ultraviolet, 3 s visible, 5 s infrared, 17 s in all. */
+  var ARRIVAL_K = 0.8, ARRIVAL_B = 0.04, ARRIVAL_LAG = 6, ARRIVAL_SINK = 0.5;
+  var ARRIVAL_T0 = 30000;            // K: what the shield reaches as she comes out
+  var ARRIVAL_STRETCH = 1.5;         // real seconds per curve second
+  var ARRIVAL_SIM = 11;              // curve seconds, by when she is cold
+  var ARRIVAL_SECONDS = ARRIVAL_SIM * ARRIVAL_STRETCH;
+  var ARRIVAL_TABLE = null;
+  function arrivalTable() {
+    if (ARRIVAL_TABLE) return ARRIVAL_TABLE;
+    var n = ARRIVAL_SIM * 100 + 2, u = new Float64Array(n), th = new Float64Array(n), ds = new Float64Array(n);
+    var uu = 1, tt = 0, dd = 0, k = 0, dt = 0.0005, P0 = ARRIVAL_K + ARRIVAL_B;
+    for (var i = 0; k < n; i++) {
+      if (i * dt >= k * 0.01 - 1e-9) { u[k] = uu; th[k] = tt; ds[k] = dd; k++; }
+      var a = uu > 0 ? ARRIVAL_K * uu * uu + ARRIVAL_B : 0;
+      var P = uu > 0 ? uu * a / P0 : 0;
+      dd += uu * dt;
+      uu = Math.max(0, uu - a * dt);
+      tt = Math.max(0, tt + dt * (ARRIVAL_LAG * (P - tt * tt * tt * tt) - ARRIVAL_SINK * tt));
+    }
+    ARRIVAL_TABLE = { u: u, th: th, ds: ds, n: n };
+    return ARRIVAL_TABLE;
+  }
+  /* `sec` is real seconds since she came out of the rift. Returns how much
+   * of her exit speed is left (u, 1 to 0), the shield's temperature in
+   * kelvin, how far she has run in units of (exit speed x one curve second),
+   * the band her emission peaks in, and whether it is over. */
+  function arrivalBrake(sec) {
+    var tb = arrivalTable();
+    var x = Math.max(0, sec || 0) / ARRIVAL_STRETCH * 100;
+    if (!(x < tb.n - 1.001)) x = tb.n - 1.001;
+    var i = Math.floor(x), f = x - i;
+    var lerp = function (arr) { return arr[i] * (1 - f) + arr[i + 1] * f; };
+    var T = lerp(tb.th) * ARRIVAL_T0;
+    return { u: lerp(tb.u), T: T, run: lerp(tb.ds), band: arrivalBand(T),
+             done: !(sec < ARRIVAL_SECONDS) };
+  }
+  /* Where a blackbody at T peaks (Wien: 2.898e6 nm K / T), named. The edges
+   * are the edges of what an eye sees, 380 and 750 nm; 800 K is about where
+   * a warm thing stops being worth drawing at all. */
+  function arrivalBand(T) {
+    return T > 7600 ? 'uv' : T > 3860 ? 'visible' : T > 800 ? 'ir' : 'cold';
+  }
+
+  /* ---- AND THE RIFT SHE CAME OUT OF ---------------------------------------
+   * The tear right behind her: the same blue rift the tunnel ends in, left
+   * gaping at her back. It rips open in a third of a second, gapes, and
+   * closes over about ten, and what is left is the arrival wake already
+   * placed farther back (main.js leaveOwnWake), which hangs there for hours.
+   * Arcs jump from its lips to her shield for the first moments, while she is
+   * still close enough to be reached, and snap as she pulls clear.
+   * `open` is how far the rip has torn (it reaches full height first), `gape`
+   * its width (0 once closed), `reach` the arcs to the hull. */
+  function arrivalRift(sec) {
+    var s = Math.max(0, sec || 0);
+    var sm = function (t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+    var open = sm(s / 0.35);
+    var close = 1 - sm((s - 2.5) / 9);
+    return { open: open, gape: open * close, alpha: Math.min(1, open * 1.5) * close,
+             reach: Math.max(0, 1 - s / 1.8), done: s >= 11.5 };
+  }
+
   var Slipspace = {
+    ARRIVAL_T0: ARRIVAL_T0,
+    ARRIVAL_SECONDS: ARRIVAL_SECONDS,
+    arrivalBrake: arrivalBrake,
+    arrivalBand: arrivalBand,
+    arrivalRift: arrivalRift,
     HULL_CLASSES: HULL_CLASSES,
     hullClassFor: hullClassFor,
     hullClassById: hullClassById,

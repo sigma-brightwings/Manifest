@@ -1,0 +1,120 @@
+/* arrival.test.js — a ship braking out of slipspace on her shield, and the
+ * rift she leaves behind her (2026-12-17).
+ *
+ *     node test/arrival.test.js
+ *
+ * Astra asked for the shield to "light up like UV and then visible and then"
+ * infrared as she sheds the corridor's speed, and for "the sort of arcing,
+ * torn open rift behind the ship" in the arrival wake's colour. The curves
+ * are pure functions of the seconds since she came out (Slipspace.
+ * arrivalBrake, arrivalRift) and the colour is Render.arrivalGlow, so the
+ * whole look can be pinned here without a screen. Whether it LOOKS right is
+ * a playtest; this proves the order of the colours, that it ends, and that
+ * the shell takes the colour it is given.
+ */
+var pass = 0, fail = 0;
+function check(n, c, d) { if (c) pass++; else { fail++; console.log('  FAIL  ' + n + (d ? '   ' + d : '')); } }
+
+global.window = global;
+require('../src/vec3.js');
+require('../src/rng.js');
+require('../src/kepler.js');
+var Slip = require('../src/slipspace.js');
+
+console.log('--- the brake ---');
+(function () {
+  var b0 = Slip.arrivalBrake(0);
+  check('she comes out at full corridor speed', b0.u === 1, b0.u);
+  /* Sample the whole curve and record each band in the order it appears,
+   * with how long it lasts. */
+  var seq = [], last = null, since = 0, prevU = 1, uOk = true, peakT = 0, peakAt = 0;
+  var dt = 0.02, end = Slip.ARRIVAL_SECONDS + 1;
+  for (var t = 0.2; t <= end; t += dt) {
+    var b = Slip.arrivalBrake(t);
+    if (b.u > prevU + 1e-12) uOk = false;
+    prevU = b.u;
+    if (b.T > peakT) { peakT = b.T; peakAt = t; }
+    if (b.band !== last) { if (last) seq.push([last, t - since]); last = b.band; since = t; }
+  }
+  seq.push([last, end - since]);
+  var order = seq.map(function (s) { return s[0]; }).join(' > ');
+  check('ultraviolet, then visible, then infrared, then cold', order === 'uv > visible > ir > cold', order);
+  var len = {}; seq.forEach(function (s) { len[s[0]] = s[1]; });
+  check('a few seconds in the ultraviolet', len.uv > 3 && len.uv < 9, (len.uv || 0).toFixed(1) + ' s');
+  check('long enough in the visible to see it', len.visible > 1.5 && len.visible < 5, (len.visible || 0).toFixed(1) + ' s');
+  check('and an infrared glow as she cools', len.ir > 2 && len.ir < 8, (len.ir || 0).toFixed(1) + ' s');
+  check('her speed only ever falls', uOk);
+  check('and she stops', Slip.arrivalBrake(Slip.ARRIVAL_SECONDS).u === 0);
+  check('the shield goes far past white-hot', peakT > 20000, Math.round(peakT) + ' K');
+  check('and peaks as she comes out, not later', peakAt < 1.5, peakAt.toFixed(2) + ' s');
+
+  var cooling = true, prevT = Infinity;
+  for (var t2 = 1.5; t2 <= end; t2 += dt) {
+    var T = Slip.arrivalBrake(t2).T;
+    if (T > prevT + 1e-9) cooling = false;
+    prevT = T;
+  }
+  check('after the peak it only cools', cooling);
+  check('it ends', Slip.arrivalBrake(Slip.ARRIVAL_SECONDS).done && !Slip.arrivalBrake(Slip.ARRIVAL_SECONDS - 0.1).done);
+  check('it is the same every time (no Math.random)',
+        JSON.stringify(Slip.arrivalBrake(3.21)) === JSON.stringify(Slip.arrivalBrake(3.21)));
+  check('time before the rift is the moment of it', Slip.arrivalBrake(-5).u === 1);
+})();
+
+console.log('--- the rift ---');
+(function () {
+  var r = Slip.arrivalRift(0.4);
+  check('it rips open in under half a second', r.open > 0.99, r.open.toFixed(3));
+  check('and gapes', r.gape > 0.99);
+  check('arcs reach her as she comes clear', Slip.arrivalRift(0.3).reach > 0.5);
+  check('and snap once she is away', Slip.arrivalRift(1.8).reach === 0);
+  var mid = Slip.arrivalRift(6);
+  check('it is closing a few seconds on', mid.gape > 0.1 && mid.gape < 0.9, mid.gape.toFixed(2));
+  var shut = Slip.arrivalRift(11.5);
+  check('and shut by the time the shield is cold', shut.gape < 1e-9 && shut.alpha < 1e-9 && shut.done);
+  var ok = true;
+  for (var t = 0; t < 13; t += 0.05) { var q = Slip.arrivalRift(t); if (q.alpha > 1 || q.gape > 1 || q.alpha < 0) ok = false; }
+  check('never more than fully open, never negative', ok);
+})();
+
+console.log('--- the colour ---');
+global.document = { createElement: function () { return { getContext: function () { return null; } }; } };
+var Render = require('../src/render.js');
+(function () {
+  var g = Render.arrivalGlow;
+  var uv = g(20000), vis = g(5800), ir = g(2000), cold = g(500);
+  check('in the ultraviolet it reads violet', uv.rgb[2] > uv.rgb[1] && uv.rgb[0] > uv.rgb[1], uv.rgb.join(','));
+  check('through the visible it is near white at the peak', Math.min.apply(null, vis.rgb) > 200, vis.rgb.join(','));
+  check('in the infrared it reads crimson', ir.rgb[0] > 2 * ir.rgb[1] && ir.rgb[0] > ir.rgb[2], ir.rgb.join(','));
+  check('cold is nothing', cold.k === 0);
+  check('dimmer as it cools', uv.k > vis.k && vis.k > ir.k && ir.k > 0, [uv.k, vis.k, ir.k].map(function (k) { return k.toFixed(2); }).join(' > '));
+  check('full brightness at the hottest', g(30000).k === 1);
+})();
+
+console.log('--- the shell takes the heat ---');
+(function () {
+  var fills = [];
+  var ctx = { save: function () {}, restore: function () {}, beginPath: function () {}, moveTo: function () {},
+              lineTo: function () {}, closePath: function () {}, fill: function () { fills.push(this.fillStyle); },
+              set fillStyle(v) { this._f = v; }, get fillStyle() { return this._f; } };
+  var frame = { pos: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
+  var cam = { eye: { x: 0, y: 0, z: -10 },
+              project: function (p) { return { x: 400 + p.x * 1000, y: 300 - p.y * 1000, scale: 1000, depth: p.z + 10 }; } };
+  var heat = { rgb: [153, 97, 255], k: 1, u: 1 };
+  /* No charge and no hit: dark, as any idle stranger's field is. */
+  var n0 = Render.drawShellField(ctx, cam, frame, 0.03, 'fighter', 0, 0, [], 0);
+  check('an idle field with no heat draws nothing', n0 === 0, n0);
+  fills = [];
+  var n1 = Render.drawShellField(ctx, cam, frame, 0.03, 'fighter', 0, 0, [], 0, heat);
+  check('a hot field draws even with nothing else lighting it', n1 > 0, n1);
+  check('in the colour it was given', fills.length && fills.every(function (f) { return f.indexOf('rgba(153,97,255,') === 0; }), fills[0]);
+  /* The braking face: lit harder while she is still fast. */
+  var sum = function (list) { return list.reduce(function (a, f) { return a + parseFloat(f.split(',')[3]); }, 0); };
+  var fast = sum(fills);
+  fills = [];
+  Render.drawShellField(ctx, cam, frame, 0.03, 'fighter', 0, 0, [], 0, { rgb: heat.rgb, k: 1, u: 0 });
+  check('brighter while she is still shedding speed', fast > sum(fills) * 1.2, fast.toFixed(1) + ' vs ' + sum(fills).toFixed(1));
+})();
+
+console.log(pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

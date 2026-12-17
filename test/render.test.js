@@ -4743,6 +4743,29 @@ console.log('--- a jump, end to end ---');
   check('we arrived in a real system', !!G.sys && G.sys.bodies.length > 3);
   check('the arrival rendered cleanly', errorsSince(mark).length === 0, errorsSince(mark)[0]);
 
+  /* THE ARRIVAL, SEEN (2026-12-17): coming through the blue rift starts the
+   * shield braking and leaves the rift at her back. Wall-clock, so the
+   * frames here are too fast to walk through it; set the clock back instead
+   * and look at it in each colour, from the seat and from outside. */
+  check('coming out starts the shield braking', !!G.arrival);
+  if (G.arrival) {
+    var amark = drawn.texts.length, at0 = G.arrival.at, nowS = performance.now() / 1000;
+    [0.3, 1.0, 4, 8, 12, 16].forEach(function (sec) {
+      ['cockpit', 'orbit'].forEach(function (vm) {
+        G.viewMode = vm;
+        G.arrival = { at: nowS - sec, fwd: G.ship.fwd, up: G.ship.up };
+        frames(2);
+      });
+    });
+    check('the braking and the rift draw cleanly at every stage, inside and out',
+          errorsSince(amark).length === 0, errorsSince(amark)[0]);
+    G.arrival = { at: nowS - 60, fwd: G.ship.fwd, up: G.ship.up };
+    frames(1);
+    check('and it clears itself once she is cold', !G.arrival);
+    G.viewMode = 'cockpit';
+    void at0;
+  }
+
   // And the system we left is remembered rather than regenerated.
   check('the system we left is cached', !!G.systemCache[before]);
 })();

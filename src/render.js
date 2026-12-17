@@ -3707,6 +3707,45 @@
     return '#' + ((1 << 24) | (c[0] << 16) | (c[1] << 8) | c[2]).toString(16).slice(1);
   }
 
+  /* ---- A SHIELD HOT FROM BRAKING (2026-12-17) ------------------------------
+   * The colour of a field that has just thrown off a slipspace exit at T
+   * kelvin (Slipspace.arrivalBrake), and how bright to draw it, 0..1.
+   *
+   * FALSE COLOUR, ON PURPOSE. Astra asked for it to "light up like UV and
+   * then visible and then" infrared, and two of those three are invisible.
+   * Drawn honestly, a 30,000 K field is blinding blue-white (its visible
+   * light is that colour, even though most of what it emits is UV) and the
+   * infrared end is a dull red ember and then nothing. So this is the view of
+   * a ship's sensors rather than an eye: while the peak is in the ultraviolet
+   * it is violet, through the visible it is the real blackbody colour, and
+   * once the peak is in the infrared it is crimson. The prototype page had a
+   * human-eye switch beside it, and the false colour was the one that told
+   * the story. Brightness falls with log T, which is log of the power over
+   * four: a straight T^4 would have the field invisible a second after it
+   * left the ultraviolet. */
+  var HEAT_VIOLET = [0.60, 0.38, 1.0], HEAT_CRIMSON = [0.90, 0.10, 0.30];
+  function blackbodyRGB(T) {           // Helland's fit, 1000-40000 K, max channel 1
+    var t = Math.min(Math.max(T, 1000), 40000) / 100;
+    var r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
+    var g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661
+                    : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+    var b = t >= 66 ? 255 : (t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307);
+    var c = [r, g, b].map(function (x) { return Math.min(Math.max(x, 0), 255) / 255; });
+    var m = Math.max(c[0], c[1], c[2]) || 1;
+    return [c[0] / m, c[1] / m, c[2] / m];
+  }
+  function arrivalGlow(T, T0) {
+    T0 = T0 || 30000;
+    if (!(T >= 800)) return { rgb: [0, 0, 0], k: 0 };
+    var lp = 2.898e6 / T, c = blackbodyRGB(T), f;
+    var mixc = function (a, b, k) { k = Math.max(0, Math.min(1, k)); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; };
+    if (lp < 420) c = mixc(HEAT_VIOLET, c, (lp - 300) / 120);
+    else if (lp > 750) c = mixc(c, HEAT_CRIMSON, (lp - 750) / 250);
+    f = Math.log(T / 800) / Math.log(T0 / 800);
+    return { rgb: [Math.round(c[0] * 255), Math.round(c[1] * 255), Math.round(c[2] * 255)],
+             k: Math.max(0, Math.min(1, f)) };
+  }
+
   /* ---- how bright a point on the shell is, this instant -------------------
    * The impact animation, and the whole of it is one expression.
    *
@@ -3763,16 +3802,25 @@
    * `impacts` are {dir, at} in WORLD space; they are converted into the
    * hull's frame once here rather than per face, which is the difference
    * between three dot products and three hundred. */
+  /* `heat` (optional, 2026-12-17) is a field hot from braking out of a
+   * slipspace exit: { rgb, k, u } from arrivalGlow plus how much of her exit
+   * speed is left. It takes over the colour, and it lights the BOW, the face
+   * doing the braking, harder the faster she is still going. */
   function drawShellField(ctx, cam, frame, lengthKm, kind, charge, lit,
-                          impacts, tSec) {
+                          impacts, tSec, heat) {
+    var hk = heat && heat.k > 0.004 ? heat.k : 0;
+    if (hk > lit) lit = hk;
     if (!(lit > 0.004)) return 0;
     var shell = shellMesh(kind);
     var chg = charge > 1 ? 1 : (charge > 0 ? charge : 0);
+    if (hk) chg = 1;                         // a hot field is not a tired one
     var dull = 0.6 + 0.4 * chg;              // a spent field is a dimmer field
     tSec = tSec || 0;
     var col = shieldTint(charge);
     var n = parseInt(col.slice(1), 16);
     var cr = (n >> 16) & 255, cg = (n >> 8) & 255, cb = n & 255;
+    if (hk) { cr = heat.rgb[0]; cg = heat.rgb[1]; cb = heat.rgb[2]; }
+    var hu = hk ? Math.max(0, Math.min(1, heat.u || 0)) : 0;
 
     /* Impact directions in the hull's own axes. The frame's basis is
      * orthonormal, so the inverse rotation is just three dots against it. */
@@ -3854,6 +3902,14 @@
       var shimmer = 1 + ripple * (0.15 + 0.55 * chg);
 
       var alpha = lit * (0.055 * fres + 0.50 * fl * shimmer) * dull;
+      if (hk) {
+        /* The braking face: brightest dead ahead, fading round to the
+         * flanks, crawling with the same shimmer. fd[2] is the face's
+         * component along the hull's fwd. */
+        var front = (fd[2] + 0.35) / 1.35;
+        front = front < 0 ? 0 : (front > 1 ? 1 : front * front * (3 - 2 * front));
+        alpha += hk * (0.04 * fres + front * front * (0.02 + 0.09 * hu) * shimmer);
+      }
       if (alpha < 0.004) continue;
       if (alpha > 0.92) alpha = 0.92;
 
@@ -20774,6 +20830,8 @@
     boltLevel: boltLevel,
     tearBolts: tearBolts,
     drawBolts2D: drawBolts2D,
+    drawRift: drawRift,
+    RIFT_BLUE: RIFT_BLUE,
     BOLT_TINT_DEPART: BOLT_TINT_DEPART,
     BOLT_TINT_ARRIVE: BOLT_TINT_ARRIVE,
     WAKE_ARCS: WAKE_ARCS,
@@ -20890,6 +20948,7 @@
     shellMesh: shellMesh, drawShellField: drawShellField,
     hullMeshFor: hullMeshFor, rayMesh: rayMesh, hullScarPoint: hullScarPoint, portHullMesh: portHullMesh,
     shieldTint: shieldTint, shellFlare: shellFlare,
+    arrivalGlow: arrivalGlow, blackbodyRGB: blackbodyRGB,
     drawReentryPlasma: drawReentryPlasma, plasmaRGB: plasmaRGB, plasmaVis: plasmaVis,
     SHIELD_STANDOFF: SHIELD_STANDOFF, SHIELD_FLASH_LIFE: SHIELD_FLASH_LIFE,
     hullMuzzles: hullMuzzles, shipMuzzles: shipMuzzles, shipMuzzlesFor: shipMuzzlesFor,
