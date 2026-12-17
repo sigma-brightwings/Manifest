@@ -3806,9 +3806,27 @@
    * slipspace exit: { rgb, k, u } from arrivalGlow plus how much of her exit
    * speed is left. It takes over the colour, and it lights the BOW, the face
    * doing the braking, harder the faster she is still going. */
+  /* ---- THE FIELD AT REST, IN A STAR'S WIND (2026-12-17) -------------------
+   * Astra asked what colour a shield is when it is not braking anything,
+   * and chose the honest answer: almost nothing. A field that is doing no
+   * work is cool - a magnetic bubble runs cooler and denser to stand bigger
+   * for less power, and anything hotter than the corona it sits in just
+   * bleeds energy - so all that shows is the stellar wind's hydrogen glowing
+   * where it piles up against it: a faint rose (H-alpha and H-beta
+   * together), brightest on the face toward the star, nothing at all out in
+   * deep space. It gives way to the charge colour when the field is hit and
+   * to the arrival's violet-white-crimson when it is working (heat, above).
+   *
+   * wind = { k: 0..1, dir: world unit vector the wind blows FROM }; the
+   * caller (main.js stellarWind) scales k down while the field is lit by a
+   * hit, so the hit reads in the shield's own colour. */
+  var WIND_ROSE = [255, 112, 152];
   function drawShellField(ctx, cam, frame, lengthKm, kind, charge, lit,
-                          impacts, tSec, heat) {
+                          impacts, tSec, heat, wind) {
     var hk = heat && heat.k > 0.004 ? heat.k : 0;
+    var wk = (!hk && wind && wind.k > 0.004 && wind.dir) ? Math.min(1, wind.k) : 0;
+    var wx = 0, wy = 0, wz = 0;
+    if (wk) { wx = V.dot(wind.dir, frame.right); wy = V.dot(wind.dir, frame.up); wz = V.dot(wind.dir, frame.fwd); }
     if (hk > lit) lit = hk;
     if (!(lit > 0.004)) return 0;
     var shell = shellMesh(kind);
@@ -3910,6 +3928,18 @@
         front = front < 0 ? 0 : (front > 1 ? 1 : front * front * (3 - 2 * front));
         alpha += hk * (0.04 * fres + front * front * (0.02 + 0.09 * hu) * shimmer);
       }
+      var wf = 0;
+      if (wk) {
+        /* The windward face: where the faces point into the wind. */
+        wf = (fd[0] * wx + fd[1] * wy + fd[2] * wz + 0.25) / 1.25;
+        wf = wf < 0 ? 0 : (wf > 1 ? 1 : wf * wf * (3 - 2 * wf));
+        /* Scaled by lit, the field's own wash, so the wind is a tint on
+         * a skin you have to look for and never a brighter bubble than
+         * the field itself. The first cut added fixed amounts and drew
+         * the windy field twelve times brighter than the calm one, which
+         * is not "faint" by any reading. */
+        alpha += wk * lit * (0.03 * fres + 0.10 * wf * wf * shimmer);
+      }
       if (alpha < 0.004) continue;
       if (alpha > 0.92) alpha = 0.92;
 
@@ -3918,9 +3948,14 @@
        * empty one just glows its tired orange. */
       var wash = fl > 1 ? 1 : fl;
       wash *= 0.7 * chg;
-      var r = Math.round(cr + (255 - cr) * wash);
-      var g = Math.round(cg + (255 - cg) * wash);
-      var bl = Math.round(cb + (255 - cb) * wash);
+      var fr = cr, fg = cg, fb = cb;
+      if (wk) {
+        var m = wk * (0.35 + 0.5 * wf);
+        fr += (WIND_ROSE[0] - fr) * m; fg += (WIND_ROSE[1] - fg) * m; fb += (WIND_ROSE[2] - fb) * m;
+      }
+      var r = Math.round(fr + (255 - fr) * wash);
+      var g = Math.round(fg + (255 - fg) * wash);
+      var bl = Math.round(fb + (255 - fb) * wash);
 
       ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + bl + ',' + alpha.toFixed(3) + ')';
       ctx.beginPath();

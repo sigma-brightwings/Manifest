@@ -22765,6 +22765,28 @@
     shieldWatch.up = up; shieldWatch.full = full;
   }
 
+  /* How much stellar wind a field at a point is standing in, and from
+   * where. The wind thins as the inverse square, like everything off a
+   * star; k is 0.6 at an AU from a sun-like star, and a brighter star blows
+   * harder as the square root of its light (a soft lean, not a law - mass
+   * loss does not follow luminosity tidily). Nought in deep space, nought
+   * past where it would be invisible. Nearest star in the system wins. */
+  var WIND_K_AU = 0.6;
+  function stellarWind(pos) {
+    var stars = G.sys && (G.sys.stars || (G.sys.root ? [G.sys.root] : null));
+    if (!stars || !pos) return null;
+    var best = null;
+    for (var i = 0; i < stars.length; i++) {
+      var st = stars[i];
+      if (!st || st.kind !== 'star') continue;
+      var sp = Sim.bodyState(st, G.sys, G.t).pos;
+      var d = V.dist(pos, sp) / AU;
+      if (!(d > 0)) continue;
+      var k = WIND_K_AU * Math.sqrt(st.luminosity || 1) / (d * d);
+      if (!best || k > best.k) best = { k: Math.min(1, k), dir: V.scale(V.sub(sp, pos), 1 / (d * AU)) };
+    }
+    return best && best.k > 0.004 ? best : null;
+  }
   function playerShieldShell(ctx, cam) {
     var s = G.ship;
     var cap = s.shield ? Combat.MODULES.shield.cap : 0;
@@ -22808,15 +22830,21 @@
      * spot-spread-dissipate curve, so it reads as the field, not a new
      * effect. */
     lit = Math.max(lit, SHIELD_IDLE_LIT);
+    var hitLit = lit;
     var pulseAge = nowS - shieldWatch.pulseAt;
     if (pulseAge >= 0 && pulseAge <= Render.SHIELD_FLASH_LIFE) {
       lit = Math.max(lit, 1 - pulseAge / Render.SHIELD_FLASH_LIFE);
+      hitLit = lit;
       live = live.concat([{ dir: V.clone(s.fwd), at: shieldWatch.pulseAt, soaked: true, shield: 1, hull: 0 }]);
     }
     var lenPx = Render.shipScreenLength(cam, s);
     if (lenPx >= SHELL_MIN_PX) {
+      /* The rose of the star's wind on a field at rest (render.js WIND_ROSE),
+       * fading out while a hit has it lit in its own colour. */
+      var wind = stellarWind(s.pos);
+      if (wind) wind.k *= 1 - Math.max(0, (hitLit - SHIELD_IDLE_LIT) / (1 - SHIELD_IDLE_LIT));
       Render.drawShellField(ctx, cam, s, shipLen(s), 'hull:' + (s.hullId || 'talon'),
-                            s.shieldHp / cap, lit, live, nowS, heat);
+                            s.shieldHp / cap, lit, live, nowS, heat, wind);
     } else {
       farShieldGlow(ctx, cam, s, s.shieldHp / cap, lit, live, lenPx, nowS, heat);
     }

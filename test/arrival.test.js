@@ -114,6 +114,27 @@ console.log('--- the shell takes the heat ---');
   fills = [];
   Render.drawShellField(ctx, cam, frame, 0.03, 'fighter', 0, 0, [], 0, { rgb: heat.rgb, k: 1, u: 0 });
   check('brighter while she is still shedding speed', fast > sum(fills) * 1.2, fast.toFixed(1) + ' vs ' + sum(fills).toFixed(1));
+
+  /* AT REST IN A STAR'S WIND (2026-12-17): a faint rose, mostly on the side
+   * the wind comes from, and nothing when there is no wind. */
+  var rgbOf = function (f) { return f.slice(5).split(',').slice(0, 3).map(Number); };
+  fills = [];
+  /* 0.45 is SHIELD_IDLE_LIT in main.js, the field as it actually rests.
+   * At 0.12 most calm faces fall under the draw cutoff, and the ratio
+   * mostly counted faces that only exist because of the wind. */
+  Render.drawShellField(ctx, cam, frame, 0.03, 'fighter', 1, 0.45, [], 0);
+  var calm = fills.slice(), calmSum = sum(calm);
+  fills = [];
+  Render.drawShellField(ctx, cam, frame, 0.03, 'fighter', 1, 0.45, [], 0, null, { k: 0.8, dir: { x: 1, y: 0, z: 0 } });
+  var windy = fills.slice();
+  var redder = function (list) { return list.reduce(function (a, f) { var c = rgbOf(f); return a + (c[0] - c[2]); }, 0) / Math.max(1, list.length); };
+  check('a field at rest in a star\'s wind turns rose', redder(windy) > redder(calm) + 40,
+        redder(calm).toFixed(0) + ' -> ' + redder(windy).toFixed(0) + ' (red minus blue)');
+  check('and glows a little more for it, not a lot', sum(windy) > calmSum && sum(windy) < calmSum * 3,
+        calmSum.toFixed(2) + ' -> ' + sum(windy).toFixed(2));
+  fills = [];
+  Render.drawShellField(ctx, cam, frame, 0.03, 'fighter', 1, 0.45, [], 0, heat, { k: 0.8, dir: { x: 1, y: 0, z: 0 } });
+  check('a working field shows its heat, not the wind', fills.every(function (f) { return f.indexOf('rgba(153,97,255,') === 0; }));
 })();
 
 console.log(pass + ' passed, ' + fail + ' failed');

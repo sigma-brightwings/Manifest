@@ -62,6 +62,13 @@ before they update.
   one closes. Drag to look round, pinch to zoom. Nothing is saved.
   `node tools/serve.js --lan` serves it to the home network too, so a phone
   on the same Wi-Fi can open it; the addresses are printed at start.
+- **At rest your shield is nearly invisible, except where the star's wind
+  meets it.** On the side facing the nearest star the field picks up a faint
+  rose shimmer, the colour of hydrogen glowing, and it fades as you get
+  further from the star. It only goes violet, white or crimson when it is
+  working: braking out of slipspace, taking heat, or taking a hit, and the
+  rose gives way to that colour while it does. (`src/main.js` stellarWind,
+  `src/render.js` drawShellField)
 
 ### Added (2026-12-17, the stranger suns and metallicity)
 
