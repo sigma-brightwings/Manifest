@@ -641,6 +641,15 @@
    * the arrival rail's final leg) and three copies of it would have been
    * three chances to disagree about which way a ship is parked. */
   function berthFacing(basis, off) {
+    /* Belly-down in a bay that opens straight up or down (Gen.berthOffset
+     * `vertical`, 2026-12-18): the ring's heavy bay and the Syndicate
+     * yards' floor throats stood her on her tail or her nose, her nose
+     * along a normal within 45 degrees of the frame's axis. Level, on the
+     * heading the bay gives. */
+    if (off && off.vertical && off.heading) {
+      var hv = V.addScaled(V.scale(basis.east, off.heading[0]), basis.north, off.heading[1]);
+      if (V.len(hv) > 1e-9) return V.norm(hv);
+    }
     if (off && off.normal) {
       var n = off.normal;
       /* Level on a level pad (Gen.berthOffset `level`): the normal's level
@@ -7306,20 +7315,48 @@
      * and the hull rode out through the crown of the bore. */
     var deck = best.max[2];
     var lm = R && R.libPort ? R.libPort(id) : null;
+    /* THE CAR'S RUN AS DRAWN, carried down to its foot (Render liftFeet,
+     * 2026-12-18): the art's range stops the car in the bore, 40-120 m over
+     * the floor it serves, and the drawn car's range reaches the recess or
+     * the landing at its foot. The ride is clamped to that one. */
+    var rng = best.range, foot = null;
     (lm && lm.movers || []).forEach(function (m2) {
-      if (m2.node === best.node && typeof m2.deck === 'number') deck = m2.deck;
+      if (m2.node !== best.node) return;
+      if (typeof m2.deck === 'number') deck = m2.deck;
+      if (m2.range) rng = m2.range;
+      if (m2.foot && m2.foot.kind) foot = m2.foot;
     });
+    /* Each seat keeps the s it was put at (`s`, not enumerable as a
+     * corner): the car is sent to exactly that pose below (rideS). Read off
+     * the seat by projection it came out lift * axis.z further along, and
+     * at the foot that put the car's deck 3 m under her keel. */
+    function seatAt(s) {
+      s = Math.max(rng[0], Math.min(rng[1], s));
+      var q = { x: best.mid[0] + ax2[0] * s, y: best.mid[1] + ax2[1] * s,
+                z: deck + ax2[2] * s + lift };
+      Object.defineProperty(q, 's', { value: s, enumerable: false });
+      return q;
+    }
     function seat(P) {
-      var s = (P.x - best.mid[0]) * ax2[0] + (P.y - best.mid[1]) * ax2[1] + (P.z - best.mid[2]) * ax2[2];
-      s = Math.max(best.range[0], Math.min(best.range[1], s));
-      return { x: best.mid[0] + ax2[0] * s, y: best.mid[1] + ax2[1] * s,
-               z: deck + ax2[2] * s + lift };
+      return seatAt((P.x - best.mid[0]) * ax2[0] + (P.y - best.mid[1]) * ax2[1] + (P.z - best.mid[2]) * ax2[2]);
     }
     /* `through` holds corners 1..n of the polyline; the last corner may be
      * the stand itself, which is not ours to move. */
-    if (k >= 1 && k - 1 < p10.through.length) p10.through[k - 1] = seat(A);
-    if (k < p10.through.length) p10.through[k] = seat(B);
+    var seatA = seat(A), seatB = seat(B);
+    /* DOWN TO THE FLOOR (2026-12-18). Astra: the car "should ride down into
+     * a recess onto which the ship can simply forward thrust onto the
+     * elevator". The lower of the two stops is the foot, wherever the
+     * converter's corner put it: she boards (or leaves) the car there, flush
+     * with the floor or its landing, and drives straight on or off. */
+    var footEnd = -1;
+    if (foot) {
+      footEnd = seatA.z <= seatB.z ? 0 : 1;
+      if (footEnd === 0) seatA = seatAt(foot.s); else seatB = seatAt(foot.s);
+    }
+    if (k >= 1 && k - 1 < p10.through.length) p10.through[k - 1] = seatA;
+    if (k < p10.through.length) p10.through[k] = seatB;
     p10.rideMover = best.node;
+    p10.rideFoot = foot ? { end: footEnd, kind: foot.kind, air: !!foot.air, z: foot.z } : null;
     /* THE SHAFT'S LONG AXIS, ON THE LEVEL (2026-12-12), for arrivalPose to
      * lay the hull along while she is on the car (see rideAlong). Null for
      * a car that runs plumb: a vertical shaft has no long axis to lie on. */
@@ -7331,11 +7368,12 @@
      * and otherwise leave it where the art put it — the pad at the top of
      * the shaft while she drove up to its foot). See moverAt. */
     var sOf = function (P) {
+      if (typeof P.s === 'number') return P.s;
       var s0 = (P.x - best.mid[0]) * ax2[0] + (P.y - best.mid[1]) * ax2[1] + (P.z - best.mid[2]) * ax2[2];
-      return Math.max(best.range[0], Math.min(best.range[1], s0));
+      return Math.max(rng[0], Math.min(rng[1], s0));
     };
-    p10.rideS = [sOf(A), sOf(B)];
-    p10.rideHome = Math.max(best.range[0], Math.min(best.range[1], 0));
+    p10.rideS = [sOf(seatA), sOf(seatB)];
+    p10.rideHome = Math.max(rng[0], Math.min(rng[1], 0));
 
     /* ON AND OFF AN INCLINED CAR ALONG ITS RAILS (2026-11-04). A car in a
      * 45-degree bore (the cylinders' arms) stops at the bore's mouth, inside
@@ -7411,10 +7449,45 @@
       }
       return { c: rails(P, s), level: false };
     }
-    var cOn = corner(sOn, sg * out), cOff = corner(sOff, -sg * out);
+    /* AT THE FOOT, OFF ONTO THE FLOOR (2026-12-18): out past the pad's end
+     * by a hull's span, onto the floor round the recess or across the
+     * landing to the floor it reaches. A landing out into the room is driven
+     * the length of and off its end: stopped on it, the route on (cylinder-l
+     * arm A's, back under the bore to its bay) went down from there straight
+     * through the car. */
+    var outOn = out, outOff = out;
+    if (p10.rideFoot && foot) {
+      var fl = foot.edge + (fh.w * 2) / r;
+      if (p10.rideFoot.end === 0) outOn = Math.max(out, fl); else outOff = Math.max(out, fl);
+    }
+    var cOn = corner(sOn, sg * outOn), cOff = corner(sOff, -sg * outOff);
     var onC = cOn.c, offC = cOff.c;
     p10.rideLevel = [cOn.level, cOff.level];
     var t = p10.through;
+    /* ...AND NOT BACK AGAIN. The converter's corners beside the foot were
+     * laid for a car that stopped up in the bore; with the foot carried down
+     * to the floor they lie behind the drive off, between her and the car,
+     * and the route doubled back over the pit to reach them. Each one there,
+     * no further along the way off than the stub and at the floor's height,
+     * is dropped. Not off a landing out into the room: the corner under it is
+     * the converter's way down from there (cylinder-l's arm A). */
+    if (p10.rideFoot && !p10.rideFoot.air && (p10.rideFoot.end === 0 ? cOn.level : cOff.level)) {
+      var fEnd = p10.rideFoot.end, fSeat = fEnd === 0 ? sOn : sOff, fStub = fEnd === 0 ? onC : offC;
+      var wx = fStub.x - fSeat.x, wy = fStub.y - fSeat.y, wl = Math.sqrt(wx * wx + wy * wy);
+      var behind = function (P) {
+        if (!(wl > 1e-9)) return false;
+        var al = ((P.x - fSeat.x) * wx + (P.y - fSeat.y) * wy) / wl;
+        var dz = Math.abs(P.z - fSeat.z);
+        return al <= wl + 1e-9 && Math.sqrt(Math.pow(P.x - fSeat.x, 2) + Math.pow(P.y - fSeat.y, 2)) < wl + 0.06 && dz < 0.03;
+      };
+      var before = t.slice(0, k - 1), after = t.slice(k + 1);
+      if (fEnd === 0) { while (before.length && behind(before[before.length - 1])) before.pop(); }
+      else { while (after.length && behind(after[0])) after.shift(); }
+      p10.footDropped = (k - 1 - before.length) + (t.length - k - 1 - after.length);
+      p10.through = before.concat([onC, t[k - 1], t[k], offC], after);
+      p10.rideAt = before.length + 2;
+      return;
+    }
     p10.through = t.slice(0, k - 1).concat([onC, t[k - 1], t[k], offC], t.slice(k + 1));
     /* The boarding stop moved one along: polyline index k + 1. */
     p10.rideAt = k + 1;
@@ -7918,7 +7991,12 @@
        * face out of the bay it is going to. The carrier turns it; nothing
        * else in the rail does. */
       if (typeof path.entry === 'number' && leg <= ROUTED_TRANSFER_LEG) {
-        var fE = berthFacing(basis, Gen.berthOffset(port, path.entry));
+        /* In through a bay that opens up or down (the ring's heavy bay), she
+         * comes in already on the heading she parks on: a vertical bay's
+         * heading is arbitrary to the hull going through it, and a turn in
+         * its shaft would be a turn for nothing (2026-12-18). */
+        var offE = Gen.berthOffset(port, path.entry);
+        var fE = offE && offE.vertical ? fwd : berthFacing(basis, offE);
         var k2 = leg < ROUTED_TRANSFER_LEG ? 0 : u;
         var mixed = V.add(V.scale(fE, 1 - k2), V.scale(fwd, k2));
         if (V.len(mixed) < 1e-6) mixed = V.add(V.scale(fE, 1 - k2), V.scale(basis.up, 0.2));

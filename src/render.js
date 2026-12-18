@@ -1412,6 +1412,10 @@
      * 2026-11-04): appended to the shell before anything reads it, so it is
      * drawn, collided with and routed round like the rest of the model. */
     if (src.kind === 'orbital' && !src.entrances && !/-site-[sml]$/.test(role)) levelPads(role, out);
+    /* Each inclined lift's foot carried down to a floor (liftFeet,
+     * 2026-12-18): last, so its casts see the pads, and before anything
+     * caches a drawing or a triangle index off the shell. */
+    if (src.kind === 'orbital' && !src.entrances && !/-site-[sml]$/.test(role)) liftFeet(role, out);
     PORT_CACHE[role] = out;
     return out;
   }
@@ -1840,6 +1844,444 @@
     var n = parseInt(hex.slice(1), 16);
     var r = Math.round(((n >> 16) & 255) * k), g = Math.round(((n >> 8) & 255) * k), b = Math.round((n & 255) * k);
     return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+  }
+
+  /* ---- THE FOOT OF AN INCLINED LIFT (2026-12-18) ------------------------
+   *
+   * Astra: "fix that glitch inside stations where the elevator shaft
+   * protrudes from the wall where instead the elevator car should ride down
+   * into a recess onto which the ship can simply forward thrust onto the
+   * elevator."
+   *
+   * Measured across the library: every inclined car's run ended with the
+   * car still in its bore, and the bore ends in the wall of the room it
+   * opens into, 40-120 m over that room's floor (the spine's hoists 0.066
+   * and 0.064 radii, the cradle's 0.089, the skimmer's 0.032). The hull
+   * boarded it up there, out of the air, and was flown down off it; nothing
+   * in the room ever met the car.
+   *
+   * So the run carries on down the incline it already rides until the car's
+   * deck IS the room's floor (`recess`). The floor is cut where the car's
+   * wedge goes below it, and under the cut is a pit whose bottom is the
+   * bore's own floor carried on down: a trench the car slides into, its deck
+   * stopping flush with the plating round it, a hazard kerb round the rim.
+   * Where the bore's floor stops short of the room's, the same slab carries
+   * the car down through the air between them (the ramp bed). Every piece is
+   * a slab, not a sheet (interiors.test counts single sheets as faults), and
+   * where the pit goes through the floor into the room below or out through
+   * the hull, its walls and bottom are the housing that close it.
+   *
+   * Where the incline runs out of the room before it meets a floor, the
+   * car stops level with a floor beyond its end where the deck passes one
+   * on the way down (the spines' lower hoists, the cylinders' arms B and C
+   * at the hub's deck), and a LANDING bridges the gap (`landing`). Where it
+   * passes none - cylinder arm A, high in the hub's void; the Syndicate
+   * skimmer's hoist, whose floor meets the end wall under the car, and whose
+   * pit would be 300 m deep - the car is let down only until a hull on it
+   * can drive off level clear of the bore's roof, and the landing is built
+   * out from there at the deck's height, into the room (`air`). Either way
+   * the car ends at a floor a hull drives straight on to and straight off.
+   *
+   * The mover keeps the answer as `foot` and its `range` reaches it; the
+   * model keeps every lift's as `feet` (a null kind where neither fits, for
+   * the tests to name). Sim.seatRide seats the ride's lower stop on it.
+   * Drawing only: the solid shell keeps the art's floor and the cars where
+   * the art left them, as it always has (levelPad). */
+  var FOOT_GAP = 0.0006;        // radii between the pad and its pit
+  var FOOT_WALL = 0.0016;       // a pit wall's, the bed's and a landing's slab (PAD_SLAB)
+  var FOOT_KERB = 0.0022;       // the hazard kerb round a rim, across
+  var FOOT_KERB_H = 0.0003;     // ...and how far it stands proud of the floor
+  var FOOT_HEAD = 0.012;        // clear air over a deck a hull drives on (interiors.test's CLEAR)
+  var FOOT_HULL_W = 0.01;       // half a hull's span (12.5 m) at a 1.3 km station
+  var FOOT_RUN = 0.03;          // floor a hull drives off onto, past the pad's end
+  var FOOT_LAND = 0.045;        // a landing's length, past the pad's end
+  var FOOT_REACH = 0.6;         // radii down and along a foot that its casts may look
+  var FOOT_BRIDGE = 0.03;       // the widest gap a landing bridges to a floor ahead
+  var FOOT_PIT_MAX = 0.1;       // the deepest pit dug (the others measure 0.05-0.07)
+  var FOOT_LAND_MAX = 0.16;     // the furthest a landing's car is let down past the art's run
+  var FOOT_FLOOR_TOL = 0.0008;  // a floor is "at the deck" to this (1 m at 1.3 km)
+  function liftFeet(role, lib) {
+    var list = lib.movers;
+    if (!list || !list.length || !lib.shell) return;
+    var feet = [];
+    for (var i = 0; i < list.length; i++) {
+      var mv = list[i];
+      if (!mv.level || !mv.axis || !mv.range) continue;
+      var got = liftFoot(lib, mv);
+      if (!got) { feet.push({ node: mv.node, kind: null }); continue; }
+      mv.foot = got.foot;
+      mv.range = [Math.min(mv.range[0], got.foot.s), Math.max(mv.range[1], got.foot.s)];
+      if (got.cut) {
+        lib.shell = footCut(lib.shell, got.cut);
+        if (lib.interior) lib.interior = footCut(lib.interior, got.cut);
+      }
+      var base = lib.shell.v.length, sh = lib.shell;
+      var o = { v: sh.v.concat(got.add.v), f: sh.f.concat(got.add.f.map(function (f) { return [f[0] + base, f[1] + base, f[2] + base]; })),
+                c: (sh.c || []).concat(got.add.c) };
+      if (sh.oi) o.oi = sh.oi.concat(got.add.f.map(function () { return -1; }));
+      for (var key in sh) if (!(key in o)) o[key] = sh[key];
+      lib.shell = o;
+      feet.push(got.foot);
+    }
+    lib.feet = feet;
+  }
+
+  /* Triangles of the drawn shell and interior that can matter to a foot,
+   * flat triples: in plan, within `half` of the lift's centreline and the
+   * run's reach along it (a, from the low end, uphill positive); in height,
+   * within z0..z1. Every cast a foot makes stays in that strip, and the
+   * strip is a few percent of a station (a cylinder's whole hub was a
+   * second of casts a model). */
+  /* Not the doors: a leaf drawn shut across a doorway is no wall to a hull
+   * that is cleared through it (the skimmers' hoists come down in front of
+   * the hall's blast door), and portTriangles leaves them out the same way. */
+  function footTris(lib, o, box) {
+    var out = [], A = lib.anchors || {};
+    var gates = (A.gates || []).concat(A.innerGates || []).filter(function (g) { return g && g.min && g.max; });
+    [lib.shell, lib.interior].forEach(function (m) {
+      if (!m || !m.f) return;
+      for (var i = 0; i < m.f.length; i++) {
+        var t = m.f[i];
+        for (var j = 1; j + 1 < t.length; j++) {
+          var a = m.v[t[0]], b = m.v[t[j]], c = m.v[t[j + 1]];
+          if (!a || !b || !c) continue;
+          if (Math.max(a[2], b[2], c[2]) < box.z0 || Math.min(a[2], b[2], c[2]) > box.z1) continue;
+          var aLo = Infinity, aHi = -Infinity, pLo = Infinity, pHi = -Infinity;
+          [a, b, c].forEach(function (q) {
+            var dx = q[0] - o[0], dy = q[1] - o[1];
+            var al = dx * box.ux + dy * box.uy, ac = dx * box.px + dy * box.py;
+            if (al < aLo) aLo = al; if (al > aHi) aHi = al;
+            if (ac < pLo) pLo = ac; if (ac > pHi) pHi = ac;
+          });
+          if (aHi < box.a0 || aLo > box.a1 || pHi < -box.half || pLo > box.half) continue;
+          var gx = (a[0] + b[0] + c[0]) / 3, gy = (a[1] + b[1] + c[1]) / 3, gz = (a[2] + b[2] + c[2]) / 3, leaf = false;
+          for (var gi = 0; gi < gates.length && !leaf; gi++) leaf = inGateBox(gates[gi], gx, gy, gz);
+          if (leaf) continue;
+          out.push(a, b, c);
+        }
+      }
+    });
+    return out;
+  }
+  /* The nearest hit along d within max, and the up-part of its face's normal. */
+  function footCast(T, o, d, max) {
+    var best = max, bi = -1;
+    for (var i = 0; i < T.length; i += 3) {
+      var h = boomHit(o, d, T[i], T[i + 1], T[i + 2]);
+      if (h > 0 && h < best) { best = h; bi = i; }
+    }
+    if (bi < 0) return null;
+    var a = T[bi], b = T[bi + 1], c = T[bi + 2];
+    var e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    var n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    var nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) || 1;
+    return { t: best, nz: n[2] / nl };
+  }
+
+  function liftFoot(lib, mv) {
+    var L = mv.level, ax = mv.axis;
+    /* +s climbs when the axis does; sLo is the low end of the art's run. */
+    var sg = ax[2] > 0 ? 1 : -1;
+    var sLo = sg > 0 ? mv.range[0] : mv.range[1];
+    var dn = [-sg * ax[0], -sg * ax[1], -sg * ax[2]];
+    var ux = L.uphill[0], uy = L.uphill[1], px = -uy, py = ux;
+    var hz = Math.sqrt(ax[0] * ax[0] + ax[1] * ax[1]);
+    var top = mv.deck, D0 = top - L.floorMid, tan = L.tan;
+    var W = L.hw + FOOT_GAP;
+    function at(s) { return [mv.mid[0] + ax[0] * s, mv.mid[1] + ax[1] * s, top + ax[2] * s]; }
+    function pt(c, a, p, z) { return [c[0] + ux * a + px * p, c[1] + uy * a + py * p, z]; }
+    var lo = at(sLo);
+    var T = footTris(lib, lo, { ux: ux, uy: uy, px: px, py: py, half: W + 0.014,
+                               a0: -FOOT_REACH, a1: 0.2, z0: lo[2] - FOOT_REACH, z1: lo[2] + 0.3 });
+    if (!T.length) return null;
+    /* A floor within FOOT_FLOOR_TOL of q's height, under q, facing up. */
+    function floorAt(q) {
+      var h = footCast(T, [q[0], q[1], q[2] + 0.003], [0, 0, -1], 0.003 + FOOT_FLOOR_TOL * 2);
+      return !!h && Math.abs(h.t - 0.003) <= FOOT_FLOOR_TOL && Math.abs(h.nz) > 0.9;
+    }
+    /* A hull's air over q: from 2 mm of model over it (a decal on a floor
+     * stands a hair proud of it: the skimmer's, 0.0006). */
+    function airOver(q, head) {
+      return !footCast(T, [q[0], q[1], q[2] + 0.002], [0, 0, 1], head);
+    }
+    /* Level along the way off the pad, from `c` for `len`, at three heights
+     * and three places across: nothing in the way. */
+    /* ...a hull's width across, not the pad's: the skimmer's hoist comes
+     * down to a doorway narrower than its car, and a hull goes through it. */
+    var HW = Math.min(L.hw * 0.8, FOOT_HULL_W);
+    function levelClear(c, z, len, hs) {
+      var ps = [-HW, 0, HW];
+      for (var hi = 0; hi < hs.length; hi++) {
+        for (var pi = 0; pi < ps.length; pi++) {
+          if (footCast(T, pt(c, 0, ps[pi], z + hs[hi]), [-ux, -uy, 0], len)) return false;
+        }
+      }
+      return true;
+    }
+    var HEADS = [0.002, FOOT_HEAD * 0.5, FOOT_HEAD];
+    /* The run a hull drives off onto, from `a` (along, from c) for FOOT_RUN:
+     * floor at the deck's height with a hull's air over it. */
+    function runOK(c, a) {
+      for (var ai = 0; ai <= 3; ai++) {
+        var aa = a - FOOT_RUN * ai / 3;
+        for (var k = -1; k <= 1; k++) {
+          var q = pt(c, aa, k * HW, c[2]);
+          if (!floorAt(q) || !airOver(q, FOOT_HEAD)) return false;
+        }
+      }
+      return true;
+    }
+
+    /* Down the deck's own line from the low end of the run: where it meets
+     * the room. The deck runs parallel to the bore's floor and roof, so the
+     * first thing it meets is beyond the bore's mouth. */
+    var hit = footCast(T, [lo[0], lo[1], lo[2] + 1e-5], dn, 1.0);
+    var sEnd = sLo, kind = null, span = 0;
+    var aEdge = -(L.hlDn + FOOT_GAP);              // the pad's downhill end, from its centre
+    /* 1. THE RECESS: the deck line meets a floor, and the floor runs on past
+     * the pad's end for a hull to drive off onto and round its sides for the
+     * pit to be cut from. */
+    if (hit && Math.abs(hit.nz) > 0.9) {
+      var sR = sLo - sg * hit.t, cR = at(sR), ok = runOK(cR, aEdge - FOOT_WALL - FOOT_KERB - 0.002);
+      var pOut = W + FOOT_WALL + FOOT_KERB + 0.002;
+      [-L.hlDn, 0, L.hlUp * 0.5].forEach(function (a2) {
+        [-pOut, pOut].forEach(function (pp) { if (ok && !floorAt(pt(cR, a2, pp, cR[2]))) ok = false; });
+      });
+      if (ok && !airOver(pt(cR, 0, 0, cR[2]), FOOT_HEAD)) ok = false;
+      /* The drive off is from where she sits, the pad's middle: under no
+       * lip of the bore's roof on the way to the floor. */
+      if (ok && !levelClear(cR, cR[2], -aEdge + FOOT_RUN, HEADS)) ok = false;
+      /* And not a pit deeper than a deck is tall: the Syndicate skimmer's
+       * car stands 0.14 radii over its bore's floor, and its trench would
+       * hang a 300 m housing out of the hull. */
+      if (ok && D0 + tan * (L.hlDn + FOOT_GAP) > FOOT_PIT_MAX) ok = false;
+      if (ok) { sEnd = sR; kind = 'recess'; }
+    }
+    /* 2. A BRIDGE to a floor ahead: on the way down the deck passes the
+     * height of a floor beyond the pad's end (spine-m's lower hoist comes
+     * down into a well whose far side is the deck it serves, 15 m over the
+     * well's floor). The car stops level with it and a landing spans the
+     * gap. The least drop that finds one. */
+    var lim = Math.min(FOOT_LAND_MAX, hit ? hit.t - 0.002 : FOOT_LAND_MAX);
+
+    /* Every up-facing surface in a column, once, down the centreline ahead
+     * of the pad: each drop below then reads the columns its gap spans
+     * rather than casting them again (a cylinder's hub was 2,500 casts). */
+    var cols = [];
+    for (var ca = aEdge; ca >= aEdge - lim * hz - FOOT_BRIDGE - 1e-9; ca -= 0.002) {
+      var o = pt(lo, ca, 0, lo[2] + 0.01), zs = [];
+      for (var ti = 0; ti < T.length; ti += 3) {
+        var h = boomHit(o, [0, 0, -1], T[ti], T[ti + 1], T[ti + 2]);
+        if (h > 0 && h < FOOT_REACH) zs.push(o[2] - h);
+      }
+      cols.push({ a: ca, zs: zs });
+    }
+    for (var dd = 0; !kind && dd <= lim + 1e-9; dd += 0.001) {
+      var sB = sLo - sg * dd, cB = at(sB), edgeA = -dd * hz + aEdge, gap = -1, zc = 0;
+      for (var ci = 0; ci < cols.length && gap < 0; ci++) {
+        var col = cols[ci];
+        if (col.a > edgeA + 1e-9) continue;
+        if (col.a < edgeA - FOOT_BRIDGE) break;
+        for (var zi = 0; zi < col.zs.length; zi++) {
+          if (Math.abs(col.zs[zi] - cB[2]) <= FOOT_FLOOR_TOL) { gap = 1; zc = col.zs[zi]; }
+        }
+      }
+      if (gap < 0) continue;
+      /* Stopped EXACTLY level with it, not to the search's step: flush. */
+      var dX = (lo[2] - zc) / Math.abs(ax[2]);
+      if (!(dX >= 0) || dX > lim) continue;
+      sB = sLo - sg * dX; cB = at(sB); edgeA = -dX * hz + aEdge;
+      var g = -1;
+      for (var gg = 0; gg <= FOOT_BRIDGE + 1e-9; gg += 0.0005) {
+        if (floorAt(pt(cB, aEdge - gg, 0, cB[2]))) { g = gg; break; }
+      }
+      if (g < 0) continue;
+      /* The floor starts there: it is the deck's height across, it runs
+       * on, and the way to it is clear. */
+      if (!floorAt(pt(cB, aEdge - g, 0, cB[2])) ||
+          !floorAt(pt(cB, aEdge - g, -HW, cB[2])) || !floorAt(pt(cB, aEdge - g, HW, cB[2]))) continue;
+      if (!runOK(cB, aEdge - g - 0.002)) continue;
+      if (!levelClear(cB, cB[2], -aEdge + g + FOOT_RUN, HEADS)) continue;
+      sEnd = sB; kind = 'landing'; span = g;
+    }
+
+    /* 3. A LANDING into the air: the least the car must come down for a hull
+     * on it to drive off level, clear, the landing's length, with the
+     * landing's own slab in air. */
+    for (var d3 = 0; !kind && d3 <= lim + 1e-9; d3 += 0.004) {
+      /* From her seat in the pad's middle (the bore's roof comes down to
+       * meet the deck past the pad's end: cylinder-s's arm B was let off
+       * 15 m and no further), and the landing's slab from the pad's end. */
+      var sL = sLo - sg * d3, cL = at(sL), edge = pt(cL, aEdge, 0, cL[2]);
+      if (!levelClear(cL, cL[2], -aEdge + FOOT_LAND + 0.004, HEADS)) continue;
+      if (!levelClear(edge, cL[2], FOOT_LAND + 0.004, [-FOOT_WALL - 0.0005])) continue;
+      sEnd = sL; kind = 'landing'; span = FOOT_LAND;
+    }
+    if (!kind) return null;
+    var c = at(sEnd), zE = c[2];
+    /* Where the bore's floor stops, coming down its centreline: the ramp bed
+     * runs from there (and a little into the bore, under its lip). */
+    var sF = sEnd, found = false;
+    for (var k = 0; k <= 80; k++) {
+      var s = sLo + sg * 0.12 - sg * k * 0.003;
+      if (sg * (s - sEnd) < 0) break;
+      var q2 = at(s), zBore = q2[2] - D0;
+      var h2 = footCast(T, [q2[0], q2[1], zBore + 0.002], [0, 0, -1], 0.004 + FOOT_FLOOR_TOL);
+      if (h2) { sF = s; found = true; } else if (found) break;
+    }
+    /* Along the level from the end pose's centre, uphill positive. */
+    function aOf(s3) { return sg * (s3 - sEnd) * hz; }
+    function zPi(a) { return zE - D0 + tan * a; }
+    var aBed = Math.max(aOf(sF) + 0.004, 0);
+    var add = { v: [], f: [], c: [] };
+    var GREY = '#5d6266', DARK = '#3c4044', YEL = '#e0b21c', BLK = '#1a1a1a';
+    /* A slab between two (a, p) corners with its bottom and top heights a
+     * function of a: eight corners, six faces, closed. */
+    function slab(a0, a1, p0, p1, zb, zt, col) {
+      var base = add.v.length;
+      [[a0, p0], [a1, p0], [a1, p1], [a0, p1]].forEach(function (q) { add.v.push(pt(c, q[0], q[1], zb(q[0]))); });
+      [[a0, p0], [a1, p0], [a1, p1], [a0, p1]].forEach(function (q) { add.v.push(pt(c, q[0], q[1], zt(q[0]))); });
+      [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(function (q) {
+        add.f.push([base + q[0], base + q[1], base + q[2]], [base + q[0], base + q[2], base + q[3]]);
+        add.c.push(col, col);
+      });
+    }
+    function flat(z) { return function () { return z; }; }
+    function bedTop(a) { return zPi(a) - FOOT_GAP; }
+    function bedBot(a) { return zPi(a) - FOOT_GAP - FOOT_WALL; }
+    /* Hazard stripes: a run of boxes, yellow and black, along a or along p. */
+    function kerb(a0, a1, p0, p1, alongA) {
+      var len = alongA ? a1 - a0 : p1 - p0, n = Math.max(2, Math.round(len / 0.006));
+      for (var j2 = 0; j2 < n; j2++) {
+        var u0 = j2 / n, u1 = (j2 + 1) / n;
+        if (alongA) slab(a0 + len * u0, a0 + len * u1, p0, p1, flat(zE - FOOT_KERB_H), flat(zE + FOOT_KERB_H), j2 % 2 ? BLK : YEL);
+        else slab(a0, a1, p0 + len * u0, p0 + len * u1, flat(zE - FOOT_KERB_H), flat(zE + FOOT_KERB_H), j2 % 2 ? BLK : YEL);
+      }
+    }
+    var WW = W + FOOT_WALL, cut = null, info;
+    if (kind === 'recess') {
+      var aD = -(L.hlDn + FOOT_GAP), aU = (D0 + FOOT_GAP) / tan;
+      aBed = Math.max(aBed, aU);
+      /* The bed: the bore's floor carried on, from under the bore's lip
+       * down through the floor to the pit's downhill wall. */
+      slab(aD - FOOT_WALL, aBed, -WW, WW, bedBot, bedTop, DARK);
+      /* The pit's walls, from the floor down onto the bed. */
+      slab(aD - FOOT_WALL, aU, W, WW, bedBot, flat(zE), GREY);
+      slab(aD - FOOT_WALL, aU, -WW, -W, bedBot, flat(zE), GREY);
+      slab(aD - FOOT_WALL, aD, -W, W, bedBot, flat(zE), GREY);
+      /* The kerb round the three sides a hull crosses. */
+      kerb(aD - FOOT_WALL - FOOT_KERB, aD - FOOT_WALL, -(WW + FOOT_KERB), WW + FOOT_KERB, false);
+      kerb(aD - FOOT_WALL, aU, WW, WW + FOOT_KERB, true);
+      kerb(aD - FOOT_WALL, aU, -(WW + FOOT_KERB), -WW, true);
+      cut = { cx: c[0], cy: c[1], ux: ux, uy: uy, px: px, py: py, a0: aD, a1: aU, p0: -W, p1: W,
+              z0: bedBot(aD - FOOT_WALL) - 0.001, z1: zE + 0.0015 };
+      info = { aD: aD, aU: aU, depth: zE - bedBot(aD - FOOT_WALL) };
+    } else {
+      var aN = aEdge, aFar = aN - span, air = span === FOOT_LAND && !floorAt(pt(c, aFar - 0.002, 0, zE));
+      /* The bed under the car, out of the bore to the landing's web. */
+      if (aBed > aN - FOOT_WALL) slab(aN - FOOT_WALL, aBed, -WW, WW, bedBot, bedTop, DARK);
+      /* The web from the bed up to the landing, closing the pad's end. */
+      slab(aN - FOOT_WALL, aN, -WW, WW, bedBot, flat(zE - FOOT_WALL), GREY);
+      /* The landing: level with the deck, out from the pad's end - to the
+       * floor it bridges to, or its own length into the room. Kerbed down
+       * its sides, and across its far end when that is a drop. */
+      if (span > FOOT_WALL) {
+        slab(aFar, aN - FOOT_WALL, -WW, WW, flat(zE - FOOT_WALL), flat(zE), GREY);
+        if (air) kerb(aFar, aFar + FOOT_KERB, -WW, WW, false);
+        kerb(aFar + (air ? FOOT_KERB : 0), aN, WW - FOOT_KERB, WW, true);
+        kerb(aFar + (air ? FOOT_KERB : 0), aN, -WW, -WW + FOOT_KERB, true);
+      }
+      info = { aN: aN, aFar: aFar, span: span, air: air };
+    }
+    var hd = [-ux, -uy];
+    return {
+      foot: { node: mv.node, kind: kind, s: sEnd, z: zE, c: [c[0], c[1]], heading: hd,
+              /* How far the run was carried past the art's, along the axis. */
+              extra: Math.abs(sEnd - sLo), drop: lo[2] - zE,
+              /* From the car's centre, level, to where the floor (or the
+               * landing's far end) is: the drive off is at least this. */
+              edge: L.hlDn + FOOT_GAP + span, pad: L.hlDn + FOOT_GAP, half: W, air: kind === 'landing' && !!info.air,
+              info: info },
+      add: add, cut: cut
+    };
+  }
+
+  /* The recess's hole, cut out of a mesh: every face that lies across it
+   * within its heights and faces up or down (a floor's top, a slab's
+   * underside, a ceiling below) loses the part inside the rectangle, and
+   * keeps the rest as convex pieces. Nothing else is touched. */
+  function footCut(m, cut) {
+    if (!m || !m.f || !m.v) return m;
+    var v2 = null, f2 = [], c2 = [], o2 = [], changed = 0;
+    function apOf(p) {
+      var dx = p[0] - cut.cx, dy = p[1] - cut.cy;
+      return [dx * cut.ux + dy * cut.uy, dx * cut.px + dy * cut.py];
+    }
+    /* Sutherland-Hodgman against one side of one line; the 3D points are
+     * interpolated along the edges, which is exact (the cut is linear). */
+    function clip(poly, ax, k, keepAbove) {
+      var out = [];
+      for (var i = 0; i < poly.length; i++) {
+        var A = poly[i], B = poly[(i + 1) % poly.length];
+        var da = (keepAbove ? 1 : -1) * (A.ap[ax] - k), db = (keepAbove ? 1 : -1) * (B.ap[ax] - k);
+        if (da >= 0) out.push(A);
+        if ((da >= 0) !== (db >= 0)) {
+          var t = da / (da - db);
+          var P = [A.p[0] + (B.p[0] - A.p[0]) * t, A.p[1] + (B.p[1] - A.p[1]) * t, A.p[2] + (B.p[2] - A.p[2]) * t];
+          out.push({ i: -1, p: P, ap: apOf(P) });
+        }
+      }
+      return out;
+    }
+    for (var fi = 0; fi < m.f.length; fi++) {
+      var f = m.f[fi], keep = true;
+      var pts = [], loA = Infinity, hiA = -Infinity, loP = Infinity, hiP = -Infinity, zOK = true;
+      for (var k = 0; k < f.length; k++) {
+        var p = m.v[f[k]];
+        if (!p) { zOK = false; break; }
+        if (p[2] < cut.z0 || p[2] > cut.z1) { zOK = false; break; }
+        var ap = apOf(p);
+        if (ap[0] < loA) loA = ap[0]; if (ap[0] > hiA) hiA = ap[0];
+        if (ap[1] < loP) loP = ap[1]; if (ap[1] > hiP) hiP = ap[1];
+        pts.push({ i: f[k], p: p, ap: ap });
+      }
+      if (zOK && hiA > cut.a0 && loA < cut.a1 && hiP > cut.p0 && loP < cut.p1 && f.length >= 3) {
+        var a = pts[0].p, b = pts[1].p, cc = pts[2].p;
+        var e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]];
+        var n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        var nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        if (nl > 0 && Math.abs(n[2] / nl) > 0.5) keep = false;
+      }
+      if (keep) { f2.push(f); c2.push(m.c ? m.c[fi] : null); o2.push(m.oi ? m.oi[fi] : fi); continue; }
+      changed++;
+      if (!v2) v2 = m.v.slice();
+      /* Outside the rectangle, side by side: below a0, above a1, then in
+       * that band below p0 and above p1. What is left is the hole. */
+      var rem = pts, pieces = [];
+      pieces.push(clip(rem, 0, cut.a0, false)); rem = clip(rem, 0, cut.a0, true);
+      pieces.push(clip(rem, 0, cut.a1, true)); rem = clip(rem, 0, cut.a1, false);
+      pieces.push(clip(rem, 1, cut.p0, false)); rem = clip(rem, 1, cut.p0, true);
+      pieces.push(clip(rem, 1, cut.p1, true));
+      pieces.forEach(function (pc) {
+        if (pc.length < 3) return;
+        var idx = pc.map(function (q) {
+          if (q.i >= 0) return q.i;
+          v2.push(q.p);
+          return v2.length - 1;
+        });
+        for (var j = 1; j + 1 < idx.length; j++) {
+          f2.push([idx[0], idx[j], idx[j + 1]]);
+          c2.push(m.c ? m.c[fi] : null);
+          o2.push(m.oi ? m.oi[fi] : fi);
+        }
+      });
+    }
+    if (!changed) return m;
+    var out = { v: v2, f: f2, c: m.c ? c2 : m.c };
+    if (m.oi) out.oi = o2;
+    for (var key in m) if (!(key in out)) out[key] = m[key];
+    out.footCut = (m.footCut || 0) + changed;
+    return out;
   }
 
   /* THE CAR'S DECK, NOT ITS BOX (2026-11-03). Astra, of the 45-degree lift
@@ -9179,7 +9621,21 @@
           if (pz < T.farBot - 1e-4 && pz > T.pitLo - SHAFT_CAP * 2) cut = true;
           continue;
         }
-        if (flat && pz > T.lo - 0.002 && pz < T.hi + 0.002) cut = true;          // plating across the run
+        /* Plating across the run - wholly inside the footprint. A plate
+         * whose centroid is inside but which reaches out past it is cut
+         * round the shaft below instead (2026-12-18): a lift's recess
+         * (liftFeet) re-cuts the spine's hub-floor plate into pieces, one of
+         * them centred over the hub lift, and dropped whole it took 40 m of
+         * floor beside the shaft with it. */
+        if (flat && pz > T.lo - 0.002 && pz < T.hi + 0.002) {
+          var inFoot = true;
+          for (var kv = 0; kv < fc.length && inFoot; kv++) {
+            var vv = shell.v[fc[kv]];
+            if (vv[0] < T.x0 - 1e-6 || vv[0] > T.x1 + 1e-6 || vv[1] < T.y0 - 1e-6 || vv[1] > T.y1 + 1e-6) inFoot = false;
+          }
+          if (inFoot) cut = true;
+          else break;
+        }
         if (cut) break;
         if (T.down && isFinite(T.pitLo) && pz < T.farBot - 1e-4 && pz > T.pitLo - SHAFT_CAP * 2) cut = true;
       }
@@ -14399,7 +14855,12 @@
     if (nx * cx + ny * cy + nz * cz > 0) { nx = -nx; ny = -ny; nz = -nz; }
     return { n: [nx, ny, nz], c: [cx, cy, cz] };
   }
-  function shadeHex(rgb, f) {
+  /* NOT shadeHex (2026-12-18). This was a second `function shadeHex` in the
+   * same scope, and the later declaration wins: every caller that passed a
+   * '#rrggbb' string (the level pads' wedge sides, the tank farms' caps, a
+   * door leaf's frame) got 'rgb(NaN,NaN,4)' back - found measuring the
+   * lifts' feet, whose pads' sides were painted with it. */
+  function shadeRgb(rgb, f) {
     f = Math.max(0, Math.min(1.6, f));
     return 'rgb(' + Math.round(rgb[0] * f) + ',' + Math.round(rgb[1] * f) + ',' + Math.round(rgb[2] * f) + ')';
   }
@@ -14429,7 +14890,7 @@
       var up = mx / ml, side = mxx / ml;
       var f = 0.80 + 0.50 * up + 0.12 * side;
       var sp = clipProject(cam, localPoly(ship, [outer[e], outer[j], inner[j], inner[e]]));
-      if (sp) fillPoly(ctx, sp, shadeHex(REVEAL_RGB, f), 'rgba(150,175,205,' + (0.10 + 0.10 * Math.max(0, up)) + ')');
+      if (sp) fillPoly(ctx, sp, shadeRgb(REVEAL_RGB, f), 'rgba(150,175,205,' + (0.10 + 0.10 * Math.max(0, up)) + ')');
       /* The seal where the frame meets the glass. */
       var sl0 = projLocal(cam, ship, outer[e]), sl1 = projLocal(cam, ship, outer[j]), sl = [sl0, sl1];
       if (sl0 && sl1 && sl0.depth > 0 && sl1.depth > 0) {
@@ -14453,9 +14914,9 @@
         /* Sized by distance: a bolt a centimetre across at the glass. */
         var r = Math.max(1.3, Math.min(3.2, 0.012 * k * bq.scale * M));
         ctx.save();
-        ctx.fillStyle = shadeHex(REVEAL_RGB, f * 0.55);
+        ctx.fillStyle = shadeRgb(REVEAL_RGB, f * 0.55);
         ctx.beginPath(); ctx.arc(bp[0].x, bp[0].y, r, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = shadeHex(REVEAL_RGB, f * 1.45);
+        ctx.fillStyle = shadeRgb(REVEAL_RGB, f * 1.45);
         ctx.beginPath(); ctx.arc(bp[0].x - r * 0.35, bp[0].y - r * 0.35, r * 0.45, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
@@ -14471,7 +14932,7 @@
     var face = [at(top, -hw * 0.6, d), at(foot, -hw * 0.6, d), at(foot, hw * 0.6, d), at(top, hw * 0.6, d)];
     [[cheekL, 0.75], [cheekR, 1.15], [face, 0.95]].forEach(function (q) {
       var sp = clipProject(cam, localPoly(ship, q[0]));
-      if (sp) fillPoly(ctx, sp, shadeHex(REVEAL_RGB, q[1]), 'rgba(150,175,205,0.14)');
+      if (sp) fillPoly(ctx, sp, shadeRgb(REVEAL_RGB, q[1]), 'rgba(150,175,205,0.14)');
     });
     var c0 = projLocal(cam, ship, at(top, 0, d)), c1 = projLocal(cam, ship, at(foot, 0, d));
     return c0 && c1 && c0.depth > 0 && c1.depth > 0 ? (c0.x + c1.x) / 2 : null;
