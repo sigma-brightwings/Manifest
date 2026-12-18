@@ -38,7 +38,22 @@ before they update.
 
 ---
 
-## 1.8.2 "Great Stellated Icosahedron" (2026-12-18)
+## 1.8.3 "Great Stellated Icosahedron" (2026-12-18)
+
+Everything since 1.8.0 in one release: the downloads you can check
+(written up under 1.8.1 below) and stars up close (under 1.8.2). Neither
+1.8.1 nor 1.8.2 went out on its own. Both numbers were already used by
+tags and branches before the work was together, so the next free number
+is 1.8.3. Call the jump an ID-10-T error at the source. Same name, as
+point releases have always kept it.
+
+- **Saves:** unaffected. The save version is unchanged and every 1.8.x
+  save loads.
+- To check a download, see 1.8.1 below: the file names now read 1.8.3.
+
+---
+
+## 1.8.2 "Great Stellated Icosahedron" (2026-12-18, shipped in 1.8.3)
 
 Stars up close. Skim a star and its surface is alive: granules welling up
 and sinking back, starspots, and above them loops and prominences held up
@@ -140,7 +155,7 @@ and the clock.
 
 ---
 
-## 1.8.1 "Great Stellated Icosahedron" (2026-12-18)
+## 1.8.1 "Great Stellated Icosahedron" (2026-12-18, shipped in 1.8.3)
 
 The same game as 1.8.0, released again so that you can check the files.
 

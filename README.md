@@ -127,14 +127,14 @@ word for it. From least to most effort:
 1. **Download nothing.** The whole game runs in the browser at
    <https://sigma-brightwings.github.io/Manifest/play/>, sandboxed like any
    web page. It is the same code the desktop build wraps.
-2. **Check that GitHub built it, not a person.** From 1.8.1 on, every
+2. **Check that GitHub built it, not a person.** From 1.8.3 on, every
    release file is built by GitHub Actions from this public repository
    (`.github/workflows/build.yml`), after the full test suite passes. GitHub
    signs a record of which commit and which workflow made each file (a
    build provenance attestation). With the GitHub CLI:
 
    ```
-   gh attestation verify Manifest-Setup-1.8.1.exe --repo sigma-brightwings/Manifest
+   gh attestation verify Manifest-Setup-1.8.3.exe --repo sigma-brightwings/Manifest
    ```
 
    It passes only if that exact file came out of this repository's own
