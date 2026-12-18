@@ -182,8 +182,9 @@
   }
 
   /* Out on your own: not on a clamp, not riding the car up a shaft, not
-   * sitting on the ground. */
-  function free(G) { return !!G.ship && !G.ship.docked && !G.ship.arrival && !G.ship.landed; }
+   * being set down on the pad by it (padHold, 2026-12-18), not sitting on
+   * the ground. */
+  function free(G) { return !!G.ship && !G.ship.docked && !G.ship.arrival && !G.ship.padHold && !G.ship.landed; }
 
   function altitudeOverHome(G, tut, env) {
     var S = global.Sim, V = global.V;
@@ -282,12 +283,18 @@
     launch: {
       /* Free, or already docked somewhere else: a pilot who got there
        * first has plainly launched. */
-      done: function (G, tut) { return free(G) || (!!G.ship.docked && G.ship.docked !== tut.home); },
+      /* ON THE PAD COUNTS (2026-12-18): the car sets her down on the
+       * launch pad now, so a pilot standing on it has launched from the
+       * hangar and the next lesson is the lift. */
+      done: function (G, tut) {
+        return free(G) || (!!G.ship.docked && G.ship.docked !== tut.home) ||
+          (!!G.ship.landed && !G.ship.crashed && !!G.ship.landedAt && G.ship.landedAt.pad === tut.home);
+      },
       words: function (G, tut) {
         return tut.surfaceStart
           ? 'Ground ports keep their doors shut, and nobody opens them for a pilot who hasn\'t asked. ' +
-            'Same channel: Request launch permission. Then U, and the car takes you up the shaft. ' +
-            'At the top she\'s yours, nose up and climbing.'
+            'Same channel: Request launch permission. Then U, and the car takes you up the shaft ' +
+            'and sets her down on the launch pad.'
           : 'An orbital clamp holds you by nothing but good manners. U lets go.';
       },
       goal: function (G, tut) {
@@ -315,12 +322,13 @@
         return (G.flightMode === 'orbital'
           ? 'You\'re in the ORBITAL frame, where W is along your orbit, not your nose. Press / for the SHIP frame first. '
           : '') +
-          'You\'re pointing at the sky. In the SHIP frame W pushes along the nose, so hold it and climb, ' +
-          'and don\'t let her settle back onto the pad. If you need your hands, Shift+] is vector ' +
-          'assist: in air it holds your height when you let go.';
+          'You\'re on the pad, level on your gear. R is straight up: the first press starts the drive, ' +
+          'and held, it lifts her off once the drive is hot. Keep climbing on R, and don\'t let her settle ' +
+          'back onto the pad. If you need your hands, Shift+] is vector assist: in air it holds your height ' +
+          'when you let go.';
       },
       goal: function (G) {
-        return (G.flightMode === 'orbital' ? '/ for SHIP frame, then ' : '') + 'hold W  ·  climb to ' + CLIMB_KM + ' km';
+        return (G.flightMode === 'orbital' ? '/ for SHIP frame, then ' : '') + 'hold R  ·  climb to ' + CLIMB_KM + ' km';
       },
       progress: function (G, tut, env) {
         if (G.ship.landed && G.ship.crashed) return 'wrecked — B for a new hull in orbit';
