@@ -2946,7 +2946,14 @@
        * shut whoever is at it: nobody opens it onto the outside. */
       var want = d.locked ? 0 : (near || hold[d.id]) ? 1 : 0;
       var step = Math.max(0, dt || 0) / DOOR_TIME;
-      d.open = want > d.open ? Math.min(1, d.open + step) : Math.max(0, d.open - step);
+      /* Toward what is wanted, and held there (2026-12-18), as the gates
+       * below have been since 2026-12-12. `want > d.open` was false at
+       * fully open, so an open door stepped back a notch and forward again
+       * every other frame - 1, 0.98, 1, 0.98 on 14/19 ms frames, measured
+       * at the Tallyman's inner door while her stair came down to the bay:
+       * the leaves shivered in their frame for as long as you stood there,
+       * one of the things in Astra's "choppy" ride. */
+      d.open = want ? Math.min(1, d.open + step) : Math.max(0, d.open - step);
       d.shut = d.open < 0.85;
     }
     /* The platform gates and trunk hatches (entranceCues): the same slide,
