@@ -71,17 +71,49 @@ jobs:
             dist/*.tar.gz
           if-no-files-found: error
 
+  # PROOF OF WHERE THE FILES CAME FROM (1.8.1, 2026-12-18). Asked on a
+  # public Discord how a stranger could know these downloads are not
+  # malware, the honest answer is: they should not have to take anyone's
+  # word for it. So GitHub itself signs a provenance attestation for every
+  # file, which records the commit and this workflow that made it, and
+  # anyone can check one with `gh attestation verify <file> --repo
+  # sigma-brightwings/Manifest`. A SHA256SUMS.txt rides along for people
+  # without the GitHub CLI. Free for a public repository; it does not stop
+  # SmartScreen, which only a paid signing certificate does.
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write        # the attestation is signed with the workflow's own identity
+      attestations: write
     steps:
       - uses: actions/download-artifact@v5
         with:
           path: artifacts
+      - name: Checksums
+        run: |
+          cd artifacts
+          find . -type f \( -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.tar.gz' \) \
+            -exec sha256sum {} + | sed 's#  \./[^/]*/#  #' | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            artifacts/**/*.exe
+            artifacts/**/*.AppImage
+            artifacts/**/*.deb
+            artifacts/**/*.tar.gz
       - uses: softprops/action-gh-release@v2
         with:
           draft: true
           files: artifacts/**/*
+          body: |
+            Built by GitHub Actions from this repository's public source, after the full test suite passed. Every file has a build provenance attestation signed by GitHub, so you can check it yourself:
+
+                gh attestation verify <file> --repo sigma-brightwings/Manifest
+
+            Or compare against SHA256SUMS.txt. Or download nothing at all and play in the browser: https://sigma-brightwings.github.io/Manifest/play/
+
+            The files are not code-signed, so Windows SmartScreen will warn on first run ("More info", then "Run anyway").
