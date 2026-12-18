@@ -779,6 +779,13 @@ uniform vec4 uFlare[16];
 uniform int uFlareN;
 uniform float uFlareW;
 uniform float uFlareSum;            // polar-cap heating factor           // umbra temperature over the photosphere's          // camera height above the surface, radii
+uniform highp sampler2D uLoops;
+uniform int uLoopN;
+const int LSEG = 12;
+/* A neutron star's crust quake (test page): site in the star's frame and
+ * strength, and how far its ring has spread, in units of 0.22 rad. */
+uniform vec4 uQuake;
+uniform float uQuakeR;
 
 const float PI = 3.14159265;
 
@@ -868,7 +875,8 @@ float bRatio(float lam, float T, float Tc) {
 vec3 centreRGB() {
   float Tc = uTeff * pow(1.25, 0.25);
   vec3 Bc = planck3(LAM_RGB, Tc);
-  return uColMode == 0 ? uGameCol : Bc / max(Bc.x, max(Bc.y, Bc.z));
+  vec3 bb = Bc / max(Bc.x, max(Bc.y, Bc.z));
+  return uColMode == 0 ? uGameCol : uColMode == 2 ? mix(uGameCol, bb, 0.5) : bb;
 }
 
 /* Turn p about the pole by a: the same sense as Star.spinY in JS. */
@@ -886,6 +894,42 @@ float flareAt(vec3 p) {
   }
   if (fk > 0.002) fk *= 0.55 + 0.9 * vnoise(p * 400.0 + uSeedOff);
   return fk;
+}
+
+/* Bright, evenly spaced hues for the false-colour field view. */
+vec3 hue(float h) { return clamp(abs(fract(h + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+
+/* A magnetogram: field along the line of sight, as a real one is made, by
+ * measuring the Zeeman splitting of one line point by point. Gold is field
+ * pointing out of the star, blue into it. */
+vec3 magnetogram(vec3 p, float mu, float foot, float net, float sid, float spP, float spU, float plage, float dG) {
+  float Bz = 0.0;
+  if (uKind == 0 && uConv > 0.1) {
+    /* Network: small knots of either sign at the supergranule edges. */
+    float frag = mix(0.4, smoothstep(0.5, 0.75, vnoise(p * uSupN * 14.0 + uSeedOff)), 1.0 - smoothstep(0.3, 0.9, foot * uSupN * 14.0));
+    float sgn = vnoise(p * uSupN * 3.0 + uSeedOff.zxy + sid * 5.0) < 0.5 ? -1.0 : 1.0;
+    Bz += net * frag * sgn * 0.8;
+    /* Active regions: leading and following spots opposite (Hale's law),
+     * the order reversed between hemispheres. */
+    float lon = atan(p.x, p.z);
+    float pol = sign(p.y + 1e-4) * sign(sin(lon * 5.0 + uSeedOff.x));
+    Bz += pol * (0.35 * plage + 0.5 * spP + 0.4 * spU);
+    /* Loop footpoints: one end out, the other in. */
+    for (int i = 0; i < 16; i++) {
+      if (i >= uLoopN) break;
+      vec4 pr = texelFetch(uLoops, ivec2(LSEG + 2, i), 0);
+      if (pr.w > 1.5) continue;
+      vec3 a = normalize(texelFetch(uLoops, ivec2(0, i), 0).xyz), b = normalize(texelFetch(uLoops, ivec2(LSEG, i), 0).xyz);
+      float w2 = pr.x * pr.x * 9.0;
+      Bz += min(pr.z, 1.5) * (exp(-dot(p - a, p - a) / w2) - exp(-dot(p - b, p - b) / w2));
+    }
+  } else {
+    Bz += 0.9 * dot(p, uMagAxis);                       // a buried or fossil dipole: half out, half in
+    Bz += 0.15 * length(uMagAxis) * (fbm3(p * 6.0 + uSeedOff * 0.01) - 0.5);
+  }
+  float v = clamp(Bz * sqrt(max(mu, 0.0)) * uEnhance, -1.0, 1.0);
+  vec3 col = mix(vec3(0.16, 0.15, 0.2), v > 0.0 ? vec3(1.0, 0.8, 0.3) : vec3(0.25, 0.6, 1.0), pow(abs(v), 0.7));
+  return col * (0.92 + 0.12 * dG);
 }
 
 vec3 surface(vec3 p, vec3 rd, float mu, float foot) {
@@ -971,7 +1015,14 @@ vec3 surface(vec3 p, vec3 rd, float mu, float foot) {
      * The rest of the crust is mottled by its buried field. */
     float a = acos(clamp(abs(dot(p, uMagAxis)), 0.0, 1.0));
     T *= 1.0 + uCapT * exp(-(a * a) / 0.05) + 0.06 * (fbm3(p * 5.0 + uSeedOff * 0.01) - 0.5);
+    if (uQuake.w > 0.0) {
+      /* A crust quake: a hot spot where the crust cracked and a ring of
+       * heat running out from it. */
+      float r = length(p - uQuake.xyz) / 0.22;
+      T *= 1.0 + 1.5 * uQuake.w * (exp(-r * r * 2.0) + 0.7 * exp(-(r - uQuakeR) * (r - uQuakeR) * 6.0));
+    }
   }
+  if (uMode == 6) return magnetogram(p, mu, foot, net, sid, spP, spU, plage, dG);
   float Tc = uTeff * pow(1.25, 0.25);
   float K = uEnhance > 1.5 ? 1.8 : 1.0;
 
@@ -988,7 +1039,8 @@ vec3 surface(vec3 p, vec3 rd, float mu, float foot) {
   }
   if (uMode == 0) {                       // white light
     vec3 B = planck3(LAM_RGB, T), Bc = planck3(LAM_RGB, Tc);
-    col = uColMode == 0 ? uGameCol * B / Bc : B / max(Bc.x, max(Bc.y, Bc.z));
+    vec3 bbc = B / max(Bc.x, max(Bc.y, Bc.z));
+    col = uColMode == 0 ? uGameCol * B / Bc : uColMode == 2 ? mix(uGameCol * B / Bc, bbc, 0.5) : bbc;
     /* Line blanketing: metals soak up blue light, so a metal-rich star is a
      * touch redder, a metal-poor one bluer. Blackbody view only, so the game
      * palette stays the game's. */
@@ -1045,12 +1097,12 @@ vec3 surface(vec3 p, vec3 rd, float mu, float foot) {
  * a twisted rope; the whole axis is also coiled, in JS. Returns emission,
  * coverage (how much plasma is in front of the disc, for absorption) and the
  * line-of-sight flow (+ toward you). */
-uniform highp sampler2D uLoops;
-uniform int uLoopN;
-const int LSEG = 12;
+
+vec3 gFC = vec3(0.0);   // the field view's colours, gathered by loops()
 
 vec4 loops(vec3 ro, vec3 rd, float tMax, float pixAng) {
   vec4 acc = vec4(0.0);
+  bool fv = uMode == 6;
   for (int i = 0; i < 16; i++) {
     if (i >= uLoopN) break;
     vec4 bnd = texelFetch(uLoops, ivec2(LSEG + 1, i), 0);
@@ -1061,6 +1113,7 @@ vec4 loops(vec3 ro, vec3 rd, float tMax, float pixAng) {
     vec4 pr = texelFetch(uLoops, ivec2(LSEG + 2, i), 0);   // half-width, twist turns, brightness, kind
     vec4 p2 = texelFetch(uLoops, ivec2(LSEG + 3, i), 0);   // strand phase, id, flow direction
     float best = 0.0, cov = 0.0, vel = 0.0;
+    vec3 bestC = vec3(0.0);
     vec3 P0 = texelFetch(uLoops, ivec2(0, i), 0).xyz;
     for (int j = 0; j < LSEG; j++) {
       vec3 P1 = texelFetch(uLoops, ivec2(j + 1, i), 0).xyz;
@@ -1078,10 +1131,15 @@ vec4 loops(vec3 ro, vec3 rd, float tMax, float pixAng) {
         float uc = side * length(dist) / wE;
         if (abs(uc) < 3.0) {
           float g = 0.0;
+          vec3 gc = vec3(0.0);
           for (int k = 0; k < 3; k++) {
             float ph = 2.0 * PI * (pr.y * S + p2.x) + float(k) * 2.0944;
-            float q = (uc - 0.62 * sin(ph)) / 0.26;
-            g += exp(-q * q) * (0.55 + 0.45 * cos(ph));   // the strand in front is the bright one
+            float q = (uc - 0.62 * sin(ph)) / (fv ? 0.17 : 0.26);
+            float gk = exp(-q * q) * (0.55 + 0.45 * cos(ph));   // the strand in front is the bright one
+            g += gk;
+            /* field view: every strand its own colour, so the way they
+             * wind round each other shows */
+            if (fv) gc += gk * hue(p2.y * 0.618 + float(k) * 0.31 + S * 0.12);
           }
           g = 0.55 * g + 0.35 * exp(-uc * uc * 2.0) + 0.18 * exp(-uc * uc * 0.45);   // core glow, then a soft halo
           g *= 0.7 + 0.3 * sin(S * 41.0 + p2.y * 60.0) * sin(S * 17.0 + p2.y * 23.0);   // knots and threads
@@ -1089,6 +1147,7 @@ vec4 loops(vec3 ro, vec3 rd, float tMax, float pixAng) {
           g *= w / wE;                         // thin loops far off dim instead of crawling
           if (g > best) {
             best = g;
+            bestC = gc * (w / wE) * smoothstep(0.0, 0.05, S) * (1.0 - smoothstep(0.95, 1.0, S));
             cov = exp(-uc * uc * 1.5) * (w / wE);
             vel = p2.z * dot(normalize(u), -rd) * (0.4 + 0.6 * sn);   // plasma draining foot to foot
           }
@@ -1101,6 +1160,7 @@ vec4 loops(vec3 ro, vec3 rd, float tMax, float pixAng) {
     acc.y = max(acc.y, cov * pr.z);
     acc.z += vel * best * br;
     acc.w = max(acc.w, p2.w * best);
+    gFC += bestC * (0.6 + 0.4 * min(br, 2.0));
   }
   return acc;
 }
@@ -1113,6 +1173,7 @@ vec3 composeLoops(vec3 col, vec4 L, bool onDisc) {
     vec3 vc = v > 0.0 ? mix(vec3(0.42), vec3(0.15, 0.4, 1.0), v) : mix(vec3(0.42), vec3(1.0, 0.22, 0.12), -v);
     return mix(col, vc, clamp(e * 1.4, 0.0, 1.0));
   }
+  if (uMode == 6) return col * (1.0 - 0.55 * cov) + gFC * 1.1;
   vec3 tint; float k;
   if (uMode == 5) return col + TINT_X * e * (uKind == 2 ? 0.5 : 1.4);   // loops shine in X-rays, on the disc too
   if (uMode == 3) { tint = TINT_HA; k = 1.0; }
@@ -1188,7 +1249,7 @@ vec3 offLimb(vec3 qn, float hh, float footR) {
   if (uMode == 5) return TINT_X * (0.35 * (0.15 + 1.5 * uAct) * uConv + 0.06 * uFlareSum) * exp(-hh * 5.0);
   if (uMode == 0) return centreRGB() * (0.012 * exp(-hh * 40.0) + 0.006 * exp(-hh * 3.0));
   if (uMode == 1) return TINT_NIR * 0.05 * exp(-hh * 10.0);
-  if (uMode == 4) return vec3(0.0);
+  if (uMode == 4 || uMode == 6) return vec3(0.0);
   vec3 tint = uMode == 3 ? TINT_HA : TINT_CAK;
   float f = uGranN * 0.4;
   float fade = 1.0 - smoothstep(0.3, 1.0, footR * f);

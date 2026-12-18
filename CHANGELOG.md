@@ -92,6 +92,31 @@ name as 1.8.0 and 1.8.1, as point releases have always kept it.
   runs the same model and shader as the game. Its **next flare** button
   jumps to just before the next one, over its region.
 
+### Added (2026-12-18, test page only)
+
+These are in `tools/star-surface.html`. The shader core they touch is the
+game's too, but the game draws white light only, so what it shows does not
+change.
+
+- **Magnetic field view.** A magnetogram on the surface, gold where the
+  field points out and blue where it points in, the way real ones are made
+  from the Zeeman splitting of one line. Above it each loop's three strands
+  have their own colours, so you can see them coil round each other.
+- **Mass ejections you can see leave.** A region's CME now goes out as a
+  bubble: a bright front, a dark cavity and a bright core, faster for bigger
+  flares. When its front passes the camera, the page marks where a ship's
+  shields would take the hit.
+- **A magnetar.** 10¹⁵ gauss, a 7.5-second spin. Vacuum birefringence shows
+  every star behind it twice, in two false colours. A **crust glitch**
+  button cracks the crust; a **giant flare** button adds the spike and the
+  trapped fireball pulsing as the star turns. Both shake the screen and
+  hold a frame, labelled as your instruments failing, not space.
+- **Zeeman zoom.** Under the spectrum strip, one iron line (Fe I 630.25 nm)
+  zoomed in: single on a quiet surface, split into a pair in a starspot or
+  across a strong-field Ap star.
+- **"Both" colour.** The game's palette with the blackbody laid over it, to
+  judge how far star colours should move.
+
 ### Changed
 
 - The corona the game always drew round a star is unchanged; prominences
