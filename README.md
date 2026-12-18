@@ -118,10 +118,38 @@ Send reports to **support.manifest@agentmail.to**. Include the alpha from
 **Releases** — Windows portable, Windows installer, Linux tar.gz — or
 clone it and run `npm install && npm start`; see **Running it** below.
 
-The binaries are unsigned, so Windows SmartScreen will interrupt you. That
-is what an unsigned executable from a stranger on the internet is supposed
-to look like, and you are right to be suspicious of it — the source is
-here to read, and building it yourself takes two commands.
+### Is it safe to run?
+
+You are right to ask: an unsigned executable from a stranger on the
+internet is exactly what malware looks like. You don't have to take anyone's
+word for it. From least to most effort:
+
+1. **Download nothing.** The whole game runs in the browser at
+   <https://sigma-brightwings.github.io/Manifest/play/>, sandboxed like any
+   web page. It is the same code the desktop build wraps.
+2. **Check that GitHub built it, not a person.** From 1.8.1 on, every
+   release file is built by GitHub Actions from this public repository
+   (`.github/workflows/build.yml`), after the full test suite passes. GitHub
+   signs a record of which commit and which workflow made each file (a
+   build provenance attestation). With the GitHub CLI:
+
+   ```
+   gh attestation verify Manifest-Setup-1.8.1.exe --repo sigma-brightwings/Manifest
+   ```
+
+   It passes only if that exact file came out of this repository's own
+   build. A file that was changed, or built anywhere else, fails.
+3. **Check the file is the one published.** Each release carries
+   `SHA256SUMS.txt`. On Windows, `certutil -hashfile <file> SHA256`; on
+   Linux, `sha256sum -c SHA256SUMS.txt`.
+4. **Build it yourself.** The source is all here, plain JavaScript with no
+   bundler, and `npm install && npm run dist:win` (or `dist:linux`) builds
+   the same thing.
+
+The binaries are not code-signed, because a signing certificate costs money
+every year. So Windows SmartScreen will warn you on first run ("More info",
+then "Run anyway"). Steps 2 and 3 are the free way to get the same
+assurance.
 
 Fair warning: saves do not always survive an alpha. `CHANGELOG.md` says
 so under its own heading each time.

@@ -38,6 +38,28 @@ before they update.
 
 ---
 
+## 1.8.1 "Great Stellated Icosahedron" (2026-12-18)
+
+The same game as 1.8.0, released again so that you can check the files.
+
+- **Every download can show where it came from.** GitHub now signs a build
+  provenance attestation for each release file. It records that this
+  repository's own workflow made the file from a public commit, after the
+  full test suite passed. Check one with
+  `gh attestation verify <file> --repo sigma-brightwings/Manifest`.
+  Each release also carries `SHA256SUMS.txt`. The README's "Is it safe to
+  run?" explains it, along with the browser version that needs no download
+  at all.
+- **The number matches the tag.** A `v1.8.1` tag had been built from the
+  1.8.0 commit, so its files all said 1.8.0. This is that release done
+  properly.
+
+### Saves
+
+- Unaffected. Nothing in the game changed.
+
+---
+
 ## 1.8.0 "Great Stellated Icosahedron" (2026-12-17)
 
 A new name for a new kind of sky: the Great Stellated Dodecahedron's points,
