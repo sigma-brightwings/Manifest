@@ -44,6 +44,17 @@ before this is approved.
   `Wars.systemScarcity`. It is not felt.
 - The only thing the player can do to the history is bribe (`G.corruptionShift`),
   and a bribe can only push toward war.
+- **Only an empire's first war has a build-up.** Once it has fought, its
+  pressure never falls back under the war line (0 of 5,069 empire-months).
+  Every later war starts exactly 12 months after the last one ends (284 of
+  284). The rest year is the only gate.
+- **A bug that is live today: a later bribe rewrites the past.** A bribe is
+  kept as one record per star, `{v, t}`, and a second bribe overwrites it.
+  The history is replayed from month 0, so the first bribe's effect vanishes.
+  Shown on seed `kawartha`: a bribe in month 12 brought the first war forward
+  four months, turned a win into a loss and changed three wars; a bribe at
+  year 5 put the unbribed history back. Today that only moves crosses on the
+  chart. Once flags and journal lines hang on a war it cannot stand.
 
 **The houses exist, and do nothing.**
 
@@ -138,19 +149,29 @@ afterwards.
 Each beat is a span of dates worked out from the history, so any system can
 ask "what beat is this war in, here, now".
 
-1. **Hunger.** The empire's pressure has passed 70% of the war line. Measured:
-   this is at least 5 months before its first war (median 9), and no earlier
-   than month 9 of a career. Ore is dear at its ports, and one house is saying
+1. **Hunger.** Ore is dear at the empire's ports, and one house is saying
    what should be done about it.
-2. **The eve.** Pressure has passed 85%: at least 3 months out (median 5). The
-   history can be stepped forward on the player's present record, so the game
-   knows which star is likely and roughly when. People start to leave. An
-   envoy travels.
+2. **The eve.** The history can be stepped forward on the player's present
+   record, so the game knows which star is likely and roughly when. People
+   start to leave. An envoy travels.
 3. **The war.** 2 to 6 months at the contested star: the attacker's ships in
    the system, searches, shortages, people wanting out.
 4. **The fall, or the relief.** A dated end, with a named winner.
 5. **After.** A new flag or the old one, the people who stayed, and who
    remembers what.
+
+**When the first two beats fall** depends on whether the empire has fought
+before, because the engine behaves differently (see the measurements).
+
+- *An empire's first war:* by pressure. Hunger from 70% of the war line, at
+  least 5 months before the war (median 9) and no earlier than month 9 of a
+  career. The eve from 85%, at least 3 months out (median 5).
+- *Every war after:* by date. The twelve months of rest are **the truce**: a
+  peace with an end date that everybody knows and counts down. Hunger never
+  lifts, so the hawk never stops arguing. The eve is the truce's last three
+  months. *Claude's call:* this turns the engine's fixed rest year into the
+  thing people in the game talk about most, and gives "what happens next" a
+  date.
 
 ### 2. The cast
 
@@ -189,8 +210,13 @@ Through people, and late.
 - **From people**: a subject in talk on decks and in bars, and on the band.
   What somebody says depends on their house, their side and what they stand to
   lose.
-- **News has an age.** It travels as the game's news already does
-  (`comsats.js`), so a far port is talking about last month.
+- **News has an age.** War news rides ships, at the speed rumour already
+  travels, but with no limit on how many stars it crosses: it loses detail
+  with distance and never stops. A far port is talking about last month. A
+  pilot who owns a com-sat chain hears at relay speed (an hour a hop), which
+  is one more reason to own one. *Claude's call:* the relay network alone
+  would make news near-instant everywhere, and rumour's three-star limit
+  would stop it reaching most of the galaxy.
 - **The journal** gets the dated lines. **The recap card** gets a new section
   that looks forward: what is coming and how soon.
 - **The star chart** names the people behind the cross it already draws.
@@ -207,6 +233,11 @@ At the contested star during the war, and after it:
 - After a fall: the flag, the law, what counts as contraband and whose patrols
   fly there follow the new owner. **The port, its people, its name and the
   bodies do not move.**
+- What the player holds there (licences, stations, plants, claims, standing)
+  is **never lost silently**. *Claude's default, open for Astra:* everything
+  is honoured for a stated grace period, then must be renewed with the new
+  owner, at a price set by which side the player worked for. A refusal says
+  why.
 
 ### 6. Work that is not fetching
 
@@ -215,14 +246,24 @@ build; the rest follow.
 
 1. **Get them out.** Before a fall, more people want to leave than the ship
    holds. A house's kin can pay; dock families cannot. Who the player takes is
-   the job.
+   the job. *It does not move the war.* It is remembered, by both groups.
 2. **Carry the envoy.** A person, a clock, and the hawk's people looking for
    them. On the way the player learns what terms the envoy carries, and can
-   deliver, delay or sell the route.
+   deliver, delay or sell the route. *Delivered in time:* the war starts
+   later, by a seeded one to three months, and the dove's house owes the
+   player. *Delayed or sold:* it starts on its date, and the hawk's house owes
+   the player instead.
 3. **Tell what you saw.** The war is over ore, and what the star is really
    worth is the secret. The player surveys it with the scanner they already
-   have, and reports to one side, to both, or lies. The lie is found out when
-   the winner starts digging.
+   have, and reports to one side, to both, or lies. *A report moves the odds
+   toward whoever receives it.* Given to both, it moves nothing and pays
+   twice. A lie moves the odds the same as the truth would have, and is found
+   out when the winner starts digging: after that the house that was lied to
+   knows the player's name.
+
+The effects in italics are Claude's calls. They are the part of this design
+most worth Astra's eye, because the consequence is what makes each choice
+mean anything.
 4. **Run the line.** Food and medicine through the blockade. A haul in form;
    the flying past the patrols is the job.
 5. **Hold a name.** Somebody on the losing side has to disappear. Deliver them
@@ -243,9 +284,17 @@ when. Deeds feed what already exists:
 
 ### 8. Moving the outcome
 
-Deeds shift a war's odds, up to a cap, and the history's cache key carries
-them the way it carries bribes. Measured across 337 wars: a push of 0.05 could
-change 13% of results, 0.10 changes 23%, 0.15 changes 36%, 0.20 changes 45%.
+**The past is pinned.** Everything the player does to the history goes into
+one dated, append-only list (a new saved field; no version bump). The history
+is replayed from that list, and an entry is never rewritten, so a deed today
+can change only wars that have not ended. Bribes go into the same list from
+now on, which fixes the bug above; an old save's one record per star becomes
+its first entry on load. Nothing settled is stored. With an empty list the
+history must be identical to today's, war for war, and a test says so.
+
+Deeds shift a war's odds, up to a cap. Measured across 337 wars: a push of
+0.05 could change 13% of results, 0.10 changes 23%, 0.15 changes 36%, 0.20
+changes 45%.
 
 *Claude's call:* cap it near 0.10 to 0.15, so the player matters in about a
 quarter to a third of wars and never decides them all. The dock gives the
@@ -253,8 +302,11 @@ odds in words ("even money", "nobody is betting on them") and they move when
 the player acts.
 
 A second lever is needed, since bribes only push toward war: **relief**. Ore
-delivered to a hungry empire lowers its pressure for a while. A war can be put
-off, and somebody will be grateful and somebody furious.
+delivered to a hungry empire puts a war off, and somebody will be grateful
+and somebody furious. Before an empire's first war, relief lowers its
+pressure for a while. After it, pressure never comes back down, so relief
+**lengthens the truce** by months. The envoy's delay works the same way.
+Neither changes a history the player has not touched.
 
 When the odds do not turn, the deeds still count: the people taken out are
 out.
@@ -264,9 +316,10 @@ out.
 Four slices. Each ships on its own and is worth having if the next never
 comes.
 
-1. **The war is heard.** Beats, the cast, tempers, creeds, the old war, and
-   every way of hearing in section 4. Nothing in the economy or the flight
-   model changes. Smallest and safest; it is also what tells us whether the
+1. **The war is heard.** First the pinned past (section 8) and the bribe
+   fix, since every line the player reads afterwards depends on a war staying
+   put. Then beats, the cast, tempers, creeds, the old war, and every way of
+   hearing in section 4. Nothing in the economy or the flight model changes. Smallest and safest; it is also what tells us whether the
    people are interesting.
 2. **The war is felt.** Section 5.
 3. **The war is yours.** Sections 6 to 8, starting with the first three jobs.
@@ -302,8 +355,20 @@ comes.
 ## Open for Astra
 
 1. Is the mix above the "own design" meant, or is there more to add?
-2. How far into the calendar do real careers get? If most never reach year
-   two, the old war and the hunger beat are most of what players will see, and
-   slice 1 should lean on them harder.
+2. How far into the calendar do real careers get? Only an empire's first war
+   has a slow build-up, and none starts before month 16. If most careers never
+   reach year two, the old war is nearly all players will see, and slice 1
+   should be built around it.
 3. Should the player be able to stop a war outright, or only delay it and
    tilt it? This design says delay and tilt.
+4. After a star falls, what happens to what the player owns there? The
+   default in section 5 is: honoured for a while, then renewed with the new
+   owner.
+
+## Reviewed
+
+A fresh reviewer read this on 2026-12-19 as the person who would have to
+build it. Their findings that changed the design: later wars have no
+build-up, the bribe bug, what each job does to the war, the player's
+holdings after a fall, and which clock carries the news. All five were
+checked against the engine before they went in.
