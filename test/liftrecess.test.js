@@ -162,11 +162,13 @@ try {
       if (!Gen.berthRoute(st, b)) continue;
       const p = Sim.arrivalPath(st, b);
       if (!p || !p.rideMover || !(p.rideFoot >= 0)) continue;
+      /* A foot with a landing instead (liftgates.test) is not a recess. */
+      const mv = lib.movers.filter(function (m) { return m.node === p.rideMover; })[0];
+      if (!mv || !mv.foot) continue;
       const key = id + p.rideMover + p.rideFoot;
       if (seen[key]) continue;
       seen[key] = 1;
       rides++;
-      const mv = lib.movers.filter(function (m) { return m.node === p.rideMover; })[0];
       const k = p.rideAt, pl = [p[p.length - 2]].concat(p.through, [p[p.length - 1]]);
       const S = p.rideFoot === 1 ? pl[k + 1] : pl[k];
       const C = p.rideFoot === 1 ? pl[k + 2] : pl[k - 1];

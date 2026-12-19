@@ -7287,7 +7287,7 @@
     return b && b.node ? R.carriageFor(R.portModelFor(port), b.node) : null;
   }
 
-  function seatRide(port, p10, stand) {
+  function seatRide(port, p10, stand, berth) {
     var R = global.Render, Gen = global.Gen;
     var id = (R && R.portModelFor) ? R.portModelFor(port) : null;
     var lib = id && global.PortLib ? global.PortLib[id] : null;
@@ -7339,13 +7339,18 @@
       var s0 = (P.x - best.mid[0]) * ax2[0] + (P.y - best.mid[1]) * ax2[1] + (P.z - best.mid[2]) * ax2[2];
       return Math.max(rng[0], Math.min(rng[1], s0));
     }
+    /* ...OR ON TO ITS LANDING (2026-12-19, Render liftLandings): a car
+     * whose foot could not be sunk stops instead with its downhill end out
+     * of its foot door, its deck flush with a platform built out from the
+     * bore, and she sets down on that and drives on the same way. */
     var sA0 = along(A), sB0 = along(B), footAt = -1;
-    if (lmv && lmv.foot) {
+    var low = lmv && (lmv.foot || lmv.landing);
+    if (low) {
       var lowerB = ax2[2] * sB0 < ax2[2] * sA0;
       var sLow = lowerB ? sB0 : sA0, artSpan = Math.abs(best.range[1] - best.range[0]);
-      if (Math.abs(sLow - lmv.foot.art) <= artSpan * 0.5) footAt = lowerB ? 1 : 0;
+      if (Math.abs(sLow - low.art) <= artSpan * 0.5) footAt = lowerB ? 1 : 0;
     }
-    function seatS(P, which) { return which === footAt ? lmv.foot.s : along(P); }
+    function seatS(P, which) { return which === footAt ? low.s : along(P); }
     function seat(P, which) {
       var s = seatS(P, which);
       return { x: best.mid[0] + ax2[0] * s, y: best.mid[1] + ax2[1] * s,
@@ -7421,11 +7426,15 @@
     function inside(P) {
       return !solid || !R.solidityAt || R.solidityAt(solid, P.x, P.y, P.z) !== R.SOLID_OUT;
     }
-    function legOK(A, C) {
+    function legOK(A, C, offSeat) {
       for (var f = 1; f <= 8; f++) {
         var u = f / 8;
         if (!inside({ x: A.x + (C.x - A.x) * u, y: A.y + (C.y - A.y) * u, z: A.z + (C.z - A.z) * u })) return false;
       }
+      /* Off the seat on to a landing, a side she already rides in (the
+       * rolled arm bores' low wall: Render routeLegClearOffSeat) is judged
+       * from where she comes clear of it. */
+      if (offSeat && R.routeLegClearOffSeat) return R.routeLegClearOffSeat(id, [A.x, A.y, A.z], [C.x, C.y, C.z], halfM);
       return !R.routeLegClear || R.routeLegClear(id, [A.x, A.y, A.z], [C.x, C.y, C.z], halfM);
     }
     /* The longest clear level stub, from the full run-out down to just
@@ -7448,18 +7457,28 @@
      * 14 m of floor before her nose is in it - under the 15 m the other
      * ends start from - and the fallback, on down the rails, ran her into
      * her own pit. A short level step off the pad is still straight off. */
-    function corner(P, s, room) {
+    /* ON THE LANDING, all of her: off the car's downhill end by a hull's
+     * half-length at the least, and that far short of the landing's outer
+     * edge at the most - the stub from the seat, at the car's middle, is
+     * the car's downhill half and that much of the landing. */
+    var landing = footAt >= 0 && lmv && !lmv.foot && lmv.landing && lmv.level ? lmv.landing : null;
+    function corner(P, s, room, onLanding) {
       var full = Math.abs(s), sgn = s < 0 ? -1 : 1, least = room ? Math.min(minOut, (fh.w * 0.35) / r) : minOut;
+      if (onLanding) {
+        least = lmv.level.hlDn + fh.w / r;
+        full = Math.max(least, Math.min(full, lmv.level.hlDn + landing.len - fh.w / r));
+      }
       for (var ti = 0; ti <= 12; ti++) {
         var len = full - (full - least) * ti / 12;
         if (!(len >= least - 1e-12)) break;
         var C = level(P, sgn * len);
-        if (legOK(P, room ? level(P, sgn * (len + room)) : C)) return { c: C, level: true };
+        if (legOK(P, room ? level(P, sgn * (len + room)) : C, onLanding)) return { c: C, level: true };
       }
       return { c: rails(P, s), level: false };
     }
     var roomOn = footAt === 0 ? fh.w / r : 0, roomOff = footAt === 1 ? fh.w / r : 0;
-    var cOn = corner(sOn, sg * out, roomOn), cOff = corner(sOff, -sg * out, roomOff);
+    var cOn = corner(sOn, sg * out, roomOn, landing && footAt === 0),
+        cOff = corner(sOff, -sg * out, roomOff, landing && footAt === 1);
     var onC = cOn.c, offC = cOff.c;
     p10.rideLevel = [cOn.level, cOff.level];
     var t = p10.through, pre = t.slice(0, k - 1), post = t.slice(k + 1);
@@ -7481,8 +7500,70 @@
       var back = ((N.x - C.x) * ux + (N.y - C.y) * uy) / ul;
       return back < -ul / 2 && N.z - C.z > (fh.h * 2) / r;
     }
-    while (footAt === 1 && cOff.level && post.length && stale(offC, t[k], post[0])) post = post.slice(1);
-    while (footAt === 0 && cOn.level && pre.length && stale(onC, t[k - 1], pre[pre.length - 1])) pre = pre.slice(0, -1);
+    /* UNDER THE LANDING. The art's route came up to the car's old stop
+     * from underneath, through its wedge (the Syndicate hoist's climbed
+     * 200 m straight up under it): a corner under the landing or the car
+     * at its stop, lower than she stands on it, is dropped, and the route
+     * is found again from the corner before it to the landing's stub. */
+    function under(C) {
+      if (!landing) return false;
+      var L2 = lmv.level, ux2 = L2.uphill[0], uy2 = L2.uphill[1];
+      var dx2 = C.x - lmv.mid[0], dy2 = C.y - lmv.mid[1];
+      var a2 = dx2 * ux2 + dy2 * uy2, c2 = Math.abs(-dx2 * uy2 + dy2 * ux2);
+      var hw2 = Math.max(landing.hw, L2.hw) + fh.w / r;
+      return a2 > landing.a0 - fh.w / r && a2 < landing.a1 + L2.hlDn + L2.hlUp && c2 < hw2 &&
+             C.z < landing.deck + lift - (fh.h * 0.5) / r;
+    }
+    while (footAt === 1 && cOff.level && post.length && (stale(offC, t[k], post[0]) || under(post[0]))) post = post.slice(1);
+    while (footAt === 0 && cOn.level && pre.length && (stale(onC, t[k - 1], pre[pre.length - 1]) || under(pre[pre.length - 1]))) pre = pre.slice(0, -1);
+    /* IN OVER THE LANDING'S END (2026-12-19). With the art's climb up
+     * under the car dropped, the corner before the stub was the transfer
+     * stand itself - cylinder-m's 3.2 km off and 177 m under the deck at
+     * the test radius - and the router, asked for that whole leg in one,
+     * found no open route for any of the eight cylinder berths riding
+     * arm B or C (interiors.test), and bridged it straight. So she lines
+     * up out past the landing's outer end, at the stub's height, and
+     * comes in along it: the router's leg ends in the open room, and the
+     * last one, along the landing to the stub, is proved here. Leaving,
+     * the same corner after the stub. Of the run-outs that are clear, the
+     * first with a straight leg from the corner beyond it is taken, so the
+     * router has nothing left to find; failing that, one with a straight
+     * drop under it (towards the far corner's height) and a straight leg
+     * from there. cylinder-l's arm C, from its stand 4.6 km off and 218 m
+     * under the deck, has neither straight in to 50 m past its landing's
+     * end, and the router found no way there on its grid; 200 m past it
+     * and 170 m down is straight in. Failing every one, the nearest clear
+     * run-out, and the router is asked as before. */
+    var LEAD_RUN = [4, 8, 12, 16, 24], LEAD_DROP = [0, 0.25, 0.5, 0.75, 1];
+    function lead(C, far) {
+      if (!landing) return null;
+      var L2 = lmv.level, ux2 = L2.uphill[0], uy2 = L2.uphill[1];
+      var aC = (C.x - lmv.mid[0]) * ux2 + (C.y - lmv.mid[1]) * uy2;
+      var first = null, F = far ? [far.x, far.y, far.z] : null;
+      for (var li = 0; li < LEAD_RUN.length; li++) {
+        var d = aC - landing.a0 + (LEAD_RUN[li] * fh.w) / r;
+        var A = { x: C.x - ux2 * d, y: C.y - uy2 * d, z: C.z };
+        if (!inside(A) || !legOK(C, A)) continue;
+        if (!first) first = [A];
+        if (!F || !R.routeLegClear) return [A];
+        for (var di = 0; di < LEAD_DROP.length; di++) {
+          var lo = { x: A.x, y: A.y, z: C.z + (far.z - C.z) * LEAD_DROP[di] };
+          if (di > 0 && (!inside(lo) || !legOK(A, lo))) break;
+          if (R.routeLegClear(id, F, [lo.x, lo.y, lo.z], halfM, farDoors)) return di > 0 ? [lo, A] : [A];
+        }
+      }
+      return first;
+    }
+    /* The leg in from the corner before is judged with the doors the
+     * transfer is routed with (Sim transferJob): the two bays' blast doors
+     * open. With every bay's shut, the stand's own door is in the way. */
+    var apE2 = Gen && Gen.berthApertures && typeof p10.entry === 'number' ? Gen.berthApertures(port, p10.entry) : null;
+    var apD2 = Gen && Gen.berthApertures && typeof berth === 'number' ? Gen.berthApertures(port, berth) : null;
+    var farDoors = R.routeDoors ? R.routeDoors(apE2 && apE2.mid, apD2 && apD2.mid) : null;
+    var leadOn = footAt === 0 && cOn.level ? lead(onC, pre.length ? pre[pre.length - 1] : p10[ROUTED_TRANSFER_LEG]) : null,
+        leadOff = footAt === 1 && cOff.level ? lead(offC, post.length ? post[0] : stand) : null;
+    if (leadOn) pre = pre.concat(leadOn);
+    if (leadOff) post = leadOff.slice().reverse().concat(post);
     p10.through = pre.concat([onC, t[k - 1], t[k], offC], post);
     /* The boarding stop is the corner after the stub: polyline index
      * pre.length + 2 (k + 1 when nothing was dropped). */
@@ -7790,7 +7871,7 @@
          * corner as an index into the transfer leg's polyline
          * [foot].concat(through, [stand]), so via index i is polyline i + 1. */
         p10.rideAt = (!ride && route.ride && typeof route.ride[0] === 'number') ? route.ride[0] + 1 : -1;
-        if (p10.rideAt >= 1) seatRide(port, p10, stand);
+        if (p10.rideAt >= 1) seatRide(port, p10, stand, berth);
         /* A YARD CARRIAGE (2026-11-03): the bay IS the car. Its run, fitted
          * to the hall floor (Render.carriageFor), ends at the stand on its
          * deck at home; the other end, stand + d, is where the hull drives
