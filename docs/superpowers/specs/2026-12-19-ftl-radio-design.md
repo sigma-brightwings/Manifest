@@ -1,6 +1,9 @@
 # The FTL radio — design
 
-Date: 2026-12-19. Status: **draft, waiting for Astra**. No code is written.
+Date: 2026-12-19. Status: **approved by Astra, 2026-12-19, as written** (the six
+open questions stand at this design's answers until she says otherwise). No code
+is written. Build plan for the first slice:
+`docs/superpowers/plans/2026-12-19-ftl-radio-room-and-window.md`.
 
 Companion to `2026-12-19-wars-with-faces-design.md`: the radio is how most of
 that design reaches the player.
