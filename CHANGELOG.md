@@ -65,13 +65,45 @@ before they update.
   on the way. Every other bay faces exactly as before.
   (`Sim berthFacing`, `Gen.berthOffset` `vertical`)
 
+### Added (2026-12-19, station lifts)
+
+- **Blast doors make every inclined lift an airlock.** Each lift shaft now
+  has a toothed blast door at each end, the same interleaved pair the
+  berths' inner gates use. A door stands upright across the bore just
+  inside the car's stop and parts sideways into a housing beside it. It
+  opens ahead of the car and shuts behind it, driven by the car's place on
+  its run, so a car never meets a shut door and the two doors are never
+  open together. At the bottom the head door is shut, in transit both are,
+  at the top the foot door is. The skimmer stations' hoists (not the
+  Syndicate's) get none: their shaft is too short to hold the car between
+  two doors, and `lib.liftGates` says so for each one.
+  (`Render liftGates`, `liftGateOpen`)
+- **Where a lift's foot can't be sunk into the floor, a landing is built
+  out from the wall.** The cylinder stations' arms B and C and the
+  Syndicate skimmer's hoist used to stop in mid-air. Now the bore is cut
+  back to its foot door, the car rides on out of the door until the door's
+  head is a hull's height over its deck (34 to 57 m on the cylinder arms,
+  13 m on the hoist), and a level steel landing 79 m long runs on from the
+  car's edge, flush with its deck, on columns down to the floor (or braces
+  where there is none). The ship sets down on the landing and drives
+  straight onto the car. On the Syndicate hoist the room's floor was in
+  the car's way out, so the car rides down into a pit cut there.
+  (`Render liftLandings`, `Sim seatRide`)
+- **A pit that would break through the station's hull is closed as a
+  housing** under the hull instead of being refused.
+
 ### Not built
 
-- **The cylinder stations' arm lifts and the Syndicate skimmer's hoist
-  still end in mid-air.** Their line runs out of the room (or there is no
-  floor under it) before the car would reach a floor, so they are left as
-  they were, and `lib.recesses` says why for each one. They want a landing
-  built out from the wall, or the art changed.
+- **The cylinder stations' arm A lifts still end in mid-air.** Arm A's bore
+  runs on past its foot through open space, so a landing there would be
+  outside the station. `lib.landings` says so for each one. It wants the
+  art changed.
+- **The widest hulls ride with one side in the bore wall on the
+  cylinders' arms B and C.** Those bores are rolled and sit off the car's
+  middle, and at hull height the low side wall is about 7 m from her
+  middle against a 12.5 m half-span. This is in the art and was there
+  before; the level step onto the landing is judged from where she comes
+  clear of it.
 
 ### Saves
 

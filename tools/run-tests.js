@@ -60,7 +60,8 @@ var GROUPS = {
     'test/cockpit.test.js', 'test/panels.test.js', 'test/greebles.test.js', 'test/dressing.test.js',
     'test/hangar.test.js', 'test/berthlift.test.js', 'test/liftpanel.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js',
     'test/tear.test.js', 'test/arrival.test.js', 'test/exotics.test.js', 'test/groundport-look.test.js', 'test/outworks.test.js',
-    'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/stationlift.test.js', 'test/liftrecess.test.js'
+    'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/stationlift.test.js', 'test/liftrecess.test.js',
+    'test/liftgates.test.js'
   ],
   berths: ['test/berths.test.js', 'test/interiors.test.js'],
   ships: [
