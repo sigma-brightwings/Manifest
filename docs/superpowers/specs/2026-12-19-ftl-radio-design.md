@@ -55,6 +55,15 @@ reason to get out of the pilot's seat to listen.
   give them orders from the system they are in.
 - Every captain has a friend and a rival among the other captains. **The
   player has no rival.**
+- **Captains never leave their own system.** Each belongs to one star and one
+  route there. None competes with the player for work, and the game has no
+  lasting record of a captain's death.
+- A ship parked in your fleet does not record which star it is at unless it
+  is a trading-firm hull, and fleet orders are in-system only: a leg, a work
+  loop, a recall. Only trading-firm hulls jump.
+- A ship's arrival or trouble is said once, on the spot, and then forgotten.
+  Nothing keeps a history of what happened to your fleet.
+- You cannot stand up in slipspace, and walking drops time to 1x.
 
 ## Goals
 
@@ -136,8 +145,8 @@ at the helm opens it.
 |                      |                                            |
 |  > Imre vos Karrow   |  Sydorai relay           ready     40 cr   |
 |    The truce         |  Bollard "Ninepin"       at Rhoolm         |
-|    2 days ago        |  Capt. Sabine Veyne      in slipspace      |
-|                      |     back on the 14th                       |
+|    2 days ago        |  Capt. Sabine Veyne      at Karanis        |
+|                      |     under way, will answer                 |
 |    Dock families,    |  Capt. Tariq Dusk        will not answer   |
 |    Rhoolm            |     you lied to him at Karanis             |
 |    We got here       |                                            |
@@ -159,9 +168,15 @@ Every line in the list is either ready or says why not.
 2. **Your own ships**, wherever they are parked. A report: where she is, what
    she is doing, what her captain has seen and heard there. And orders, which
    today can only be given from the same system.
+   *What "orders" means here (Claude's call):* the orders the fleet already
+   takes, sent from anywhere. Calling a far ship to you across the stars is a
+   new system of its own (fuel, a corridor, an arrival) and is not in this
+   design; see the open questions. A parked ship has to start recording which
+   star it is at, and an older save's ships get that filled in on load.
 3. **Captains you know.** You have somebody's call sign once you have talked
    with them on good enough terms, or once they have given it to you as a
-   favour. They answer if they are not in slipspace and are willing.
+   favour. They are always in their own system, so the only question is
+   whether they will take the call.
 4. **Your rival** (section 5).
 
 ### 4. The inbox
@@ -177,9 +192,20 @@ age. Kinds, all from things that happened:
   lapse under a new flag. A truce ending.
 - **From your rival.**
 
-What is kept in the save is only what the player has done with the mail
-(read, kept, answered). Which letters exist, and when they arrive, is worked
-out from the seed, the date and the player's record.
+**The mail is a saved, dated, append-only list** (a new field; no version
+bump). *Claude's call, correcting the first draft,* which said letters could
+all be worked out afresh: most of what a letter reports leaves no trace today.
+A ship's arrival is said once and gone; a missed call and a house's offer have
+no record at all. So a letter is written into the list at the moment its event
+happens, and letters that come from the seed and the calendar (a truce
+ending, a house's offer) are written in when their date arrives. Like the
+bribe list, nothing in it is rewritten.
+
+**What you can do with a letter:** read it, delete it, and, where it asks
+something, answer it. An answer is one of the choices the letter offers
+(take the work, turn it down) or a call back to whoever sent it, if they can
+be reached. Nothing is typed into a letter. A letter that offers work says
+when the offer ends; other letters stay until you delete them.
 
 ### 5. A rival of your own
 
@@ -188,10 +214,18 @@ captain who has the most against you **and has seen it for themselves**
 (heard-of does not count), once that passes a line. They get your call sign
 whether you like it or not.
 
-They call. They gloat when they beat you to something, warn you off, offer a
-truce when a common enemy appears, and tell you what they have heard, some of
-it true. You can call them back. If they die, or you make it right, the place
-is empty until somebody else earns it.
+They call. **They talk only about things that happened** (Claude's call, and
+the smaller of two sizes). That means what the game already tracks: what they
+saw you do and what they have heard of you, debts, the hunters sent after
+you, and, once the wars are in, which side you worked for. They warn you
+off, offer a truce when you share an enemy, and tell you what they have
+heard, some of it true. You can call them back. If you make it right, the
+place is empty until somebody else earns it.
+
+Not in this design: a rival who travels, competes with you for work and can
+be killed for good. Captains do none of those today. That rival is a bigger
+piece of work with new simulation under it, and should be its own design once
+this one is flying.
 
 ### 6. Knowing a call is waiting
 
@@ -199,6 +233,12 @@ is empty until somebody else earns it.
 - F4 comms shows one line: how many are waiting at the radio, and from whom.
   It cannot open them.
 - A call that is not answered becomes a letter saying they called.
+- **A call drops time warp**, the way an encounter already caps it, and rings for a stated
+  length of real time: long enough to walk from the seat to the radio on that
+  hull (to measure, per hull). *Claude's call:* without this, a pilot at high
+  warp would never answer one. Nothing rings in slipspace, where you cannot
+  stand up; whatever came in is a letter when you drop out.
+- Incoming calls are rare. Most of what reaches you is mail.
 
 ### 7. What it does for the war stories
 
@@ -260,3 +300,18 @@ see within the first week of work.
 4. **Should the smallest, cheapest hulls have a radio at all at the start**,
    or is it fitted like other equipment? This design says every ship has one,
    since you asked for every model.
+5. **Calling a far ship to come to you.** It is the first thing a player will
+   ask of a ship in another system, and today no ordinary fleet ship can
+   jump. Is that wanted as part of the radio, or later as its own piece?
+   This design leaves it out.
+6. **How big a rival?** Section 5 builds the small one, who only ever talks
+   about real events. The one who travels and competes is a later design. Say
+   if you want the big one first.
+
+## Reviewed
+
+A fresh reviewer read this on 2026-12-19 as the person who would have to
+build it. What changed because of it: the mail became a saved dated list;
+the rival shrank to what the game can honestly report; radio orders were
+limited to the orders the fleet already takes; calls now drop time warp; and
+answering a letter was defined.
