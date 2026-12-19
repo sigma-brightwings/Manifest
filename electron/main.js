@@ -93,6 +93,25 @@ const START_SEED = SEED_ARG ? SEED_ARG.slice('--seed='.length) : 'kawartha';
 /* `--showcase` opens the showcase start (src/start.js SHOWCASE, 2026-12-12):
  * the same ?start=showcase the browser build takes. */
 const SHOWCASE = process.argv.includes('--showcase');
+/* `--launcher` opens the developer's launcher (src/devlaunch.js,
+ * 2026-12-19) instead of the title card: ?start=dev, which only a
+ * developer's run honours, so the flag makes the run one (as --dev does).
+ * `--scenario=<file.json>` launches a scenario kept as a file — what the
+ * launcher's Export writes — straight into the game, so a test can be a
+ * desktop shortcut. `npm run launcher` is the first of these. */
+const LAUNCHER = process.argv.includes('--launcher');
+const SCENARIO_ARG = process.argv.find(a => a.startsWith('--scenario='));
+function scenarioQuery() {
+  if (!SCENARIO_ARG) return '';
+  try {
+    const text = fs.readFileSync(SCENARIO_ARG.slice('--scenario='.length), 'utf8');
+    JSON.parse(text);                        // a broken file is said here, not as a blank launch
+    return 'scn=' + Buffer.from(text, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch (e) {
+    console.error('--scenario: ' + e.message);
+    return '';
+  }
+}
 
 /* Old integrated GPUs — the kind in the laptops this is meant to run on —
  * are sometimes on Chromium's blocklist for drivers that are in fact fine.
@@ -213,8 +232,10 @@ function createWindow() {
   /* A developer's run (not packaged, or started with --dev) opens the
    * page with ?dev, which turns on the developer's panel (devharness.js).
    * The protocol handler reads only the path, so the query is harmless. */
-  const dev = !app.isPackaged || process.argv.includes('--dev');
-  const query = [dev ? 'dev=1' : '', SHOWCASE ? 'start=showcase' : ''].filter(Boolean).join('&');
+  const scn = scenarioQuery();
+  const dev = !app.isPackaged || process.argv.includes('--dev') || LAUNCHER || !!scn;
+  const query = [dev ? 'dev=1' : '', SHOWCASE ? 'start=showcase' : (LAUNCHER || scn) ? 'start=dev' : '', scn]
+    .filter(Boolean).join('&');
   win.loadURL('game://psg/index.html' + (query ? '?' + query : '') + '#' + encodeURIComponent(START_SEED));
   return win;
 }

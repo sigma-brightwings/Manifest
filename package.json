@@ -15,6 +15,7 @@
   "main": "electron/main.js",
   "scripts": {
     "start": "electron .",
+    "launcher": "electron . --launcher",
     "icon": "node tools/make-icon.js",
     "serve": "node tools/serve.js",
     "lint": "node tools/lint-globals.js",

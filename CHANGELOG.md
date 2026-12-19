@@ -100,6 +100,71 @@ Astra: *"Let's do some lasting scorch marks for ships until repair."*
 - **Saves:** unaffected. Scars are still not saved: a reload shows a
   patched hull.
 
+### Added (2026-12-19, the developer's launcher)
+
+Astra: *"I want that developer harness app as a launcher for the game so that
+I can give myself any ship, collection of components, orbit, etc."* And, of
+the station work: *"where does it show things like the point of view inside
+the stations?"*
+
+- **A launcher for developer's runs** (`src/devlaunch.js`, its form in
+  `src/devharness.js`). `npm run launcher`, or `/launcher.html` from
+  `npm run serve`, opens it instead of the title card. It describes a test
+  as a **scenario** and LAUNCH puts you in it from scratch:
+  - **World:** seed, and any star, found by name, with its worlds listed
+    (radius, gravity, air, habitable), its ports and its belt fields.
+  - **Where:** docked at any port; in orbit round any world at a height in
+    radii or km, with an inclination, or polar against the world's own spin
+    axis, at a phase; off any rock of any belt field; held so many km off any
+    body, sunward and matched, nose on. Docked, you can be in the seat,
+    standing aboard her (in a room you name: "reactor", "bridge", "n2"), or
+    **on the station deck in a room** (concourse, bar, crew hall, cargo hall,
+    spine, launch port), standing at one end of it and looking down it.
+  - **Ship:** any hull, the Crawler in any livery, the reactor block A or B.
+    **Fit:** the standard kit and her stock outfit as switches, then any
+    equipment, with the power, fit mass and slots added up as you go and
+    every refusal in the yard's own words. *Fit anyway* puts an over-budget
+    item in a free slot of its kind and says so. Seekers and drones.
+  - **Crew:** nobody, what she needs (crewNeeded, with you flying), or so
+    many of each role, at a rating. Named from the game's own name lists.
+  - **State and view:** credits, fuel, hull %, cargo by commodity, the clock
+    in days (orbits, traffic and markets all move to that day), cockpit or
+    the outside camera, the station cutaway on or off.
+  - **A port model** from `src/ports.js` to dress the port you dock at, for
+    that run only (`Render.assignPort`, before the berth is chosen, so she
+    parks by the model's own bay). The station workshop links here with
+    `?dev=1&start=dev&portModel=<id>`.
+- **Scenarios keep:** by name on this machine, as a link (the address
+  carries the scenario, so reloading launches it again), or as a JSON file
+  that `electron . --scenario=<file>` launches with no form at all. Ready-made
+  ones: the showcase, the mining start, the six Easy and Normal starts, the
+  Threshold Dock concourse on foot, the cutaway of a Talon in her bay, and a
+  crewed navy Capital with you standing aboard. Each built from the start it
+  names (`Start.SHOWCASE`, `Start.plan`), never a copy of its fit.
+- **In a run** the developer's panel has *Launcher*, *Relaunch* (the same
+  scenario again from nothing, which is the point of writing a test down)
+  and *Keep as scenario*, which writes where you are now: docked where you
+  are, or the exact position and velocity against the body pulling hardest.
+- Every part goes through the game's own functions: `Start.outfit`,
+  `Sim.circularOrbit` and `polarOrbit`, `Sim.dockShip`, `startWalk`. Crew
+  names come from their own substream (`fork('devlaunch-crew')`), so a launch
+  moves no draw the universe relies on.
+- **Only in a developer's run.** `?start=dev` does nothing without `?dev`,
+  which the released game never has.
+
+### Fixed (2026-12-19)
+
+- **The station cutaway key works in a developer's run.** The developer's
+  panel took the backtick key before the game could hear it, so since
+  1.6.0 every developer's run (`npm start` from a checkout) could only
+  reach the cutaway through Options. The panel is now **Ctrl+\`**, and plain
+  \` is the cutaway again, as it is for players.
+
+- **Saves:** unaffected. Nothing a launch does is saved (it is the
+  showcase's kind of start, which `Save.store` refuses), the save version
+  is unchanged, and scenarios live in their own localStorage key, never in
+  a save slot.
+
 ---
 
 ## 1.8.3 "Great Stellated Icosahedron" (2026-12-18)

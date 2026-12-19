@@ -166,6 +166,15 @@ npm test           # the full test suite
 `npm run serve` rather than opening `index.html` directly: the game needs a
 real origin, not `file://`.
 
+**The developer's launcher** (`npm run launcher`, or `/launcher.html` from
+`npm run serve`) opens a form instead of the title card: seed, star, where
+(docked, in orbit, off a rock, near a body), standing aboard or on the
+station deck, any hull with any fit, crew, money, cargo, the clock and the
+view. LAUNCH puts you there; nothing a launch does is saved. Scenarios keep
+by name, copy as links, and export as files that `electron . --scenario=<file>`
+launches directly. In a run, Ctrl+\` is the developer's panel (Relaunch, Keep
+as scenario); plain \` stays the station cutaway.
+
 **If you are playtesting, hard-reload.** A cached bundle will happily show
 you the previous build and let you conclude the wrong thing.
 
