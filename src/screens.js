@@ -63,6 +63,30 @@
     MFD_HOT = api.MFD_HOT; MFD_EDGE = api.MFD_EDGE;
   }
 
+  /* ---- a star, as the chart reads it (2026-12-17) ----------------------
+   * Class, temperature and light, with the stranger suns named in words
+   * (generate.js EXOTIC_KINDS): "class D" alone tells nobody it is a dead
+   * sun. Light below 0.1 L_sun in two significant figures, because a white
+   * dwarf's 0.0153 printed to two places is "0.02" and a pulsar's is "0.00". */
+  function starClassLine(st) {
+    var L = st.luminosity || 0;
+    var lum = L >= 100 ? L.toFixed(0) : L >= 0.1 ? L.toFixed(2) : L.toPrecision(2);
+    return 'class ' + st.cls + (st.exoticLabel ? ' ' + st.exoticLabel : '') +
+           '   ·   ' + st.temp + ' K   ·   ' + lum + ' L☉';
+  }
+  /* The ground the spectrum promises (survey.js metallicityReading), or null
+   * where the survey module is not loaded. */
+  function metallicityOfStar(st) {
+    var Sv = global.Survey;
+    if (!Sv || !Sv.metallicityReading || !st) return null;
+    return Sv.metallicityReading(st.metallicity || 0, st.exotic || null);
+  }
+  /* Gold for a rich sky, grey for a poor one, violet for a pulsar's salt. */
+  function metallicityColor(mr) {
+    if (mr.rprocess) return '#d6a8ff';
+    return mr.feh >= 0.08 ? '#ffd27a' : mr.feh > -0.08 ? '#b9c8dc' : '#8a97aa';
+  }
+
   /* ---- full-screen modes ------------------------------------------------
    * A mode owns the display from the top of the screen to the icon bar. The
    * ones built out of existing instrument pages compose them as tiles: each
@@ -7218,8 +7242,11 @@
     ctx.fillText(course.to.name, px + 30, py + 68);
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.fillStyle = MFD_DIM;
-    ctx.fillText('class ' + course.to.cls + '   ·   ' + course.to.temp + ' K   ·   ' +
+    ctx.fillText('class ' + course.to.cls + (course.to.exoticLabel ? ' ' + course.to.exoticLabel : '') +
+                 '   ·   ' + course.to.temp + ' K   ·   ' +
                  (G.visited[course.to.id] ? 'surveyed' : 'unsurveyed'), px + 30, py + 90);
+    var cmr = metallicityOfStar(course.to);
+    if (cmr) { ctx.fillStyle = metallicityColor(cmr); ctx.fillText(clipText(cmr.line, 60), px + 30, py + 108); }
     ctx.restore();
 
     rows(ctx, px + 30, py + 126, [
@@ -11433,19 +11460,22 @@
       ctx.fillText(plan.to.name, dx, dyy);
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = '#7e93b3';
-      ctx.fillText('class ' + plan.to.cls + '   ·   ' + plan.to.temp + ' K   ·   ' +
-                   plan.to.luminosity.toFixed(2) + ' L☉', dx, dyy + 18);
+      ctx.fillText(starClassLine(plan.to), dx, dyy + 18);
+      /* What the spectrum says about the ground (2026-12-17): the one thing
+       * about the worlds there a spectrograph CAN tell from here. */
+      var mr = metallicityOfStar(plan.to);
+      if (mr) { ctx.fillStyle = metallicityColor(mr); ctx.fillText(clipText(mr.line, 64), dx, dyy + 34); }
       /* The war over it, or who took it. */
       var fname = function (id) { var f = G.galaxy.factionById[id]; return f ? f.name : id; };
       var wv2 = warNow[plan.to.id], tk = takenBy[plan.to.id];
       if (wv2 || tk) {
         ctx.fillStyle = wv2 ? '#ff7a6a' : '#ffd27a';
         ctx.fillText(wv2 ? 'CONTESTED - ' + clipText(fname(wv2.att), 18) + ' attacking'
-                         : 'TAKEN by ' + clipText(fname(tk.att), 22) + ', ' + fmtEpoch(tk.t1), dx, dyy + 34);
+                         : 'TAKEN by ' + clipText(fname(tk.att), 22) + ', ' + fmtEpoch(tk.t1), dx, dyy + 50);
       }
       ctx.restore();
 
-      rows(ctx, dx, dyy + 46, [
+      rows(ctx, dx, dyy + 62, [
         ['distance', fmtLy(plan.distance)],
         ['propellant', plan.fuel.toFixed(2) + ' t',
           plan.possible ? '#7dffb0' : '#ff7a7a'],
@@ -11459,7 +11489,7 @@
         ['arrive', fmtEpoch(G.t + plan.seconds)]
       ], '#7e93b3', '#cfe0ff', dw);
 
-      var iy = dyy + 150;
+      var iy = dyy + 166;
       ctx.save();
       ctx.font = 'bold 12px ui-monospace, monospace';
       if (plan.barred) {
@@ -11485,7 +11515,7 @@
       /* What we know about the place. Unvisited systems show only what you
        * could actually tell from here with a spectrograph — the star, and
        * nothing else. Everything inside is unknown until somebody goes. */
-      var sy = dyy + 196;
+      var sy = dyy + 212;
       ctx.save();
       ctx.font = 'bold 12px ui-monospace, monospace';
       if (G.visited[plan.to.id]) {

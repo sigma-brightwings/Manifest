@@ -1,16 +1,24 @@
 /* serve.js — a throwaway static server for playtesting.
  *
- *     node tools/serve.js [port]
+ *     node tools/serve.js [port] [--lan]
  *
  * The game itself needs no server: index.html runs from the file system,
  * which is the whole point of the plain <script> tags. This exists only so
  * a browser automation harness can drive it, and it sends no-store on
  * everything because a cached src/main.js is a playtest of yesterday's
  * build that looks exactly like a playtest of today's.
+ *
+ * --lan (2026-12-17) also answers the rest of the home network, so a phone
+ * on the same Wi-Fi can open http://<this machine>:8732/?start=arrival.
+ * Off unless asked: the default stays loopback-only, because this serves
+ * the whole checkout to whoever can reach the port. Windows will ask once
+ * whether node may accept connections on private networks.
  */
 var http = require('http'), fs = require('fs'), path = require('path');
 var Packed = require('../electron/packed.js');
-var port = parseInt(process.argv[2], 10) || 8732;
+var args = process.argv.slice(2);
+var lan = args.indexOf('--lan') >= 0;
+var port = parseInt(args.filter(function (a) { return a !== '--lan'; })[0], 10) || 8732;
 var root = path.resolve(__dirname, '..');
 var TYPES = { '.html': 'text/html', '.js': 'text/javascript',
               '.css': 'text/css', '.json': 'application/json',
@@ -43,6 +51,14 @@ http.createServer(function (req, res) {
     });
     res.end(data);
   });
-}).listen(port, '127.0.0.1', function () {
+}).listen(port, lan ? '0.0.0.0' : '127.0.0.1', function () {
   console.log('serving ' + root + ' on http://127.0.0.1:' + port);
+  if (!lan) return;
+  var nets = require('os').networkInterfaces();
+  Object.keys(nets).forEach(function (name) {
+    nets[name].forEach(function (n) {
+      if (n.family === 'IPv4' && !n.internal)
+        console.log('  on the network (' + name + '): http://' + n.address + ':' + port + '/?start=arrival');
+    });
+  });
 });

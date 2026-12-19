@@ -2051,10 +2051,35 @@
     return Math.max(0, Math.min((CORONA_TOP - 1) * star.radius, r - star.radius));
   }
 
+  /* ---- A PULSAR'S WIND (2026-12-17; generate.js EXOTIC_KINDS 'ns') -----
+   * A neutron star is twelve kilometres across, so its corona, three radii
+   * out, is a place nobody flies. What reaches a ship is the wind and the
+   * hard light off it, which fall as the inverse square across the whole
+   * inner system. There is no radiation model in the game; this rides the
+   * heat model, the one hazard a hull already feels at range, and it is
+   * the same arithmetic as starFlux with its own reference: a bare hull
+   * sheds what the wind delivers at PULSAR_SAFE_AU, so the innermost worlds
+   * want a heat shield to visit and nothing gets close to the star.
+   * Measured against tools/diag-exotics.js: a pulsar's innermost world sits
+   * at a few hundredths of an AU. */
+  var PULSAR_SAFE_AU = 0.08, PULSAR_BARE = BASE_HEAT_SHED;
+  function pulsarFlux(pos, sys, t) {
+    var stars = sys && (sys.stars || (sys.root ? [sys.root] : null));
+    if (!stars) return 0;
+    var f = 0, ref = PULSAR_SAFE_AU * 1.495978707e8;
+    for (var i = 0; i < stars.length; i++) {
+      var star = stars[i];
+      if (!star || star.exotic !== 'ns') continue;
+      var r = Math.max(star.radius || 12, V.dist(pos, bodyState(star, sys, t).pos));
+      f += PULSAR_BARE * (ref / r) * (ref / r);
+    }
+    return f;
+  }
   function heatFlux(ship, sys, t) {
     var f = airFlux(ship, sys, t);
     var c = coronaContext(ship.pos, sys, t);
     if (c) f += starFlux(c.body, c.r);
+    if (sys && sys.exotic === 'ns') f += pulsarFlux(ship.pos, sys, t);
     return f;
   }
 
@@ -9875,6 +9900,7 @@
     updateHeating: updateHeating,
     coronaContext: coronaContext, starFlux: starFlux, coronaDensity: coronaDensity, coronaLineAlt: coronaLineAlt,
     CORONA_TOP: CORONA_TOP, STAR_HEAT: STAR_HEAT,
+    pulsarFlux: pulsarFlux, PULSAR_SAFE_AU: PULSAR_SAFE_AU,
     updateGear: updateGear, GEAR_TRAVEL_TIME: GEAR_TRAVEL_TIME,
     HEAT_LIMIT: HEAT_LIMIT, ECM_REACH: ECM_REACH, SILENT_WAKE_KM: SILENT_WAKE_KM, SILENT_HEAT: SILENT_HEAT, ECM_CITE_KM: ECM_CITE_KM, ECM_CITE_S: ECM_CITE_S, BASE_HEAT_SHED: BASE_HEAT_SHED, SHIELD_HEAT_DRAIN: SHIELD_HEAT_DRAIN,
     heatLineAlt: heatLineAlt,

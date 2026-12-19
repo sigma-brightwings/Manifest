@@ -4743,8 +4743,66 @@ console.log('--- a jump, end to end ---');
   check('we arrived in a real system', !!G.sys && G.sys.bodies.length > 3);
   check('the arrival rendered cleanly', errorsSince(mark).length === 0, errorsSince(mark)[0]);
 
+  /* THE ARRIVAL, SEEN (2026-12-17): coming through the blue rift starts the
+   * shield braking and leaves the rift at her back. Wall-clock, so the
+   * frames here are too fast to walk through it; set the clock back instead
+   * and look at it in each colour, from the seat and from outside. */
+  check('coming out starts the shield braking', !!G.arrival);
+  if (G.arrival) {
+    var amark = drawn.texts.length, at0 = G.arrival.at, nowS = performance.now() / 1000;
+    [0.3, 1.0, 4, 8, 12, 16].forEach(function (sec) {
+      ['cockpit', 'orbit'].forEach(function (vm) {
+        G.viewMode = vm;
+        G.arrival = { at: nowS - sec, fwd: G.ship.fwd, up: G.ship.up };
+        frames(2);
+      });
+    });
+    check('the braking and the rift draw cleanly at every stage, inside and out',
+          errorsSince(amark).length === 0, errorsSince(amark)[0]);
+    G.arrival = { at: nowS - 60, fwd: G.ship.fwd, up: G.ship.up };
+    frames(1);
+    check('and it clears itself once she is cold', !G.arrival);
+    G.viewMode = 'cockpit';
+    void at0;
+  }
+
   // And the system we left is remembered rather than regenerated.
   check('the system we left is cached', !!G.systemCache[before]);
+})();
+
+console.log('--- the arrival watch, ?start=arrival (2026-12-17) ---');
+(function () {
+  /* For a phone: no keys, no save. The loop has to fire the drive itself,
+   * wait out the whole arrival, and fire again - through doJump, so what
+   * plays is the real thing. */
+  if (!W.Start) require('../src/start.js');
+  G.newGame(W.Start.SHOWCASE.seed);
+  var ok = G.arrivalWatchStart();
+  check('the watch starts on the showcase Cutter, unsaved', ok && G.showcase && !!G.watch);
+  var mark = drawn.texts.length;
+  var from = G.here.id;
+  G.watch.next = 0;
+  frames(1);
+  check('the drive fires by itself', !!G.hyper, 'hyper ' + !!G.hyper);
+  var guard = 0;
+  while (G.hyper && guard++ < 2000) frames(1);
+  check('and comes out at another star', !G.hyper && G.here.id !== from, from + ' -> ' + G.here.id);
+  check('braking on her shields', !!G.arrival);
+  frames(2);
+  check('no second jump while she is still glowing', !G.hyper);
+  G.arrival.at -= 60;
+  frames(1);
+  check('the arrival ends', !G.arrival);
+  var nextAt = G.watch.next;
+  check('and the next is queued a few seconds out', nextAt > performance.now() / 1000 + 1, nextAt);
+  G.watch.next = 0;
+  frames(1);
+  check('then it goes again', !!G.hyper && G.watch.jumps === 2, 'jumps ' + G.watch.jumps);
+  guard = 0;
+  while (G.hyper && guard++ < 2000) frames(1);
+  check('the whole loop drew cleanly', errorsSince(mark).length === 0, errorsSince(mark)[0]);
+  G.newGame('kawartha');
+  check('a new career stops the watch', !G.watch);
 })();
 
 console.log('--- an empty system (2026-10-24) ---');
@@ -4879,6 +4937,43 @@ console.log('--- the tunnel, drawn ---');
     });
   } catch (e) { threw2 = e; }
   check('drawHyperspace survives every intensity and flash', !threw2, threw2 && threw2.message);
+
+  /* THE WEB AND ITS FORKS (2026-12-17): veins in the walls on every jump,
+   * and an amber Y where a junction is in sight, on the side its branch
+   * leaves by. A recording context, because the shared stub does not keep
+   * what was stroked. */
+  (function () {
+    function recCtx() {
+      var c = { strokes: [], texts: [], globalCompositeOperation: 'source-over' };
+      ['save', 'restore', 'beginPath', 'moveTo', 'lineTo', 'closePath', 'fill', 'fillRect',
+       'ellipse', 'translate', 'rotate', 'arc'].forEach(function (m) { c[m] = function () {}; });
+      c.stroke = function () { c.strokes.push(String(c.strokeStyle)); };
+      c.fillText = function (t) { c.texts.push(t); };
+      c.createRadialGradient = function () { return { addColorStop: function () {} }; };
+      return c;
+    }
+    var cor = { from: { id: 's1' }, to: { id: 's2' }, live: true, progress: 0.5,
+                junctions: [{ progress: 0.56, side: -0.7, end: 'from', toward: 's3', towardName: 'Sydorai' }] };
+    var hyW = { phase: 'tunnel', u: 0.5, time: 3, intensity: 1, flash: 0, corridor: cor };
+    var plain = recCtx();
+    W.Render.drawHyperspace(plain, 1600, 900, { phase: 'tunnel', u: 0.5, time: 3, intensity: 1, flash: 0,
+      corridor: { from: cor.from, to: cor.to, live: true, progress: 0.5, junctions: [] } });
+    var webbed = recCtx();
+    W.Render.drawHyperspace(webbed, 1600, 900, hyW);
+    var dark = plain.strokes.filter(function (st) { return st.indexOf('rgba(4,1,12,') === 0; }).length;
+    var amber = function (c) { return c.strokes.filter(function (st) { return st.indexOf('rgba(255,214,140,') === 0; }).length; };
+    check('the tunnel walls carry the web\'s dark vessels', dark >= 10, dark + ' vessels');
+    check('no fork in sight, no Y', amber(plain) === 0);
+    check('a fork in sight draws the amber Y, and names where it goes',
+          amber(webbed) > 0 && webbed.texts.some(function (t) { return t.indexOf('Sydorai') >= 0; }),
+          amber(webbed) + ' strokes; ' + webbed.texts.join(' | '));
+    cor.progress = 0.58;
+    var passed = recCtx();
+    W.Render.drawHyperspace(passed, 1600, 900, hyW);
+    check('and once it is behind you, it is gone', amber(passed) === 0);
+    var k1 = W.Render.drawHyperspace.length;   // touch the export; the cache is per lane
+    check('drawHyperspace still takes its old arguments', k1 >= 4);
+  })();
 
   // The streaks belong to the tunnel, not to the frame: same set every time.
   var a = W.Render.hyperStars(), b = W.Render.hyperStars();

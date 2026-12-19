@@ -787,5 +787,83 @@ section('being torn out');
      'a full tank is not topped up — the reserve is a floor, not a gift');
 }
 
+/* ---- the web and its forks (2026-12-17) ---------------------------------
+ * Astra: slipspace as veins and arteries along the dark matter, and
+ * interdiction points as Y-shaped junctions on your way through. */
+section('the web, and the Y where hunters come in');
+{
+  var g = Galaxy.build('kawartha');
+  var lanes = S.lanesFrom(g, g.home);
+  var counts = [], allOk = true, sorted = true, same = true, sideOk = true;
+  var ends = { from: 0, to: 0 };
+  g.stars.slice(0, 120).forEach(function (a) {
+    S.lanesFrom(g, a).forEach(function (L) {
+      var b = L.a.id === a.id ? L.b : L.a;
+      var js = S.corridorJunctions(g, a, b);
+      counts.push(js.length);
+      if (JSON.stringify(js) !== JSON.stringify(S.corridorJunctions(g, a, b))) same = false;
+      for (var i = 0; i < js.length; i++) {
+        var j = js[i];
+        ends[j.end]++;
+        var frac = j.end === 'from' ? j.progress : 1 - j.progress;
+        if (!(frac >= 0.06 - 1e-9 && frac <= 0.45 + 1e-9)) allOk = false;
+        if (j.toward === a.id || j.toward === b.id) allOk = false;
+        if (i && js[i - 1].progress > j.progress) sorted = false;
+        if (!(Math.abs(j.side) <= Math.PI + 1e-9)) sideOk = false;
+      }
+    });
+  });
+  counts.sort(function (x, y) { return x - y; });
+  var median = counts[counts.length >> 1];
+  ok(same, 'the same jump passes the same forks, every time');
+  ok(allOk, 'every fork lies between 6% and 45% from the star it belongs to, toward a third star');
+  ok(sorted && sideOk, 'in order along the corridor, each with a side of the tube');
+  ok(ends.from > 0 && ends.to > 0, 'some fork away after you leave, some merge in before you arrive');
+  /* Measured on five seeds before choosing WEB_WIDTH_LY: median 4, p90 6,
+   * 4.7% of corridors with none. A web with nothing to see, or a fork
+   * every few seconds, would both be wrong. */
+  ok(median >= 2 && median <= 6, 'a corridor passes a handful of forks (median ' + median + ')');
+
+  /* A wider angle forks sooner: the geometry, not a die. */
+  var A = { id: 'A', x: 0, y: 0, z: 0 }, B = { id: 'B', x: 10, y: 0, z: 0 };
+  var narrow = { id: 'N', name: 'Narrow', x: 10, y: 2, z: 0 }, wide = { id: 'W', name: 'Wide', x: 10, y: 4, z: 0 };
+  var mini = { seed: 'mini', stars: [A, B, narrow, wide] };
+  var jsM = S.corridorJunctions(mini, A, B).filter(function (j) { return j.end === 'from'; });
+  var jn = jsM.filter(function (j) { return j.toward === 'N'; })[0];
+  var jw = jsM.filter(function (j) { return j.toward === 'W'; })[0];
+  ok(jn && jw && jw.progress < jn.progress, 'a wide fork comes before a narrow one');
+  ok(jn && Math.abs(jn.progress * 10 * Math.sin(Math.atan2(2, 10)) - S.WEB_WIDTH_LY) < 1e-6,
+     'and it forks where the two lines are a filament\'s width apart');
+
+  /* A hunter waits down the first fork and merges in once you are past. */
+  var far = lanes[0].a.id === g.home.id ? lanes[0].b : lanes[0].a;
+  var cor = null, tries = 0;
+  for (var w = 0; w < 4000 && !cor; w++) {
+    var c = S.openCorridor({ galaxy: g, from: g.home, to: far, tonnes: 146, t: w * 3600,
+                             crimeFrom: 90, crimeTo: 90, cargoValue: 40000 });
+    tries++;
+    if (c.contacts.some(function (x) { return x.hostile && x.dormant; })) cor = c;
+  }
+  ok(!!cor, 'a hunted corridor with a fork on the near side exists');
+  if (cor) {
+    var hunter = cor.contacts.filter(function (x) { return x.hostile; })[0];
+    var firstFork = cor.junctions.filter(function (j) { return j.end === 'from'; })[0];
+    ok(hunter.joinAt === firstFork.progress, 'they wait at the first fork, ' + firstFork.towardName + '\'s');
+    ok(!S.corridorBoard(cor).some(function (it) { return it.contact === hunter; }),
+       'and are not on your board while they wait');
+    var ship = { dryMass: 42, fuel: 28, fuelCap: 28, thrusterFuel: 12, cargo: {} };
+    var merged = null, at = null;
+    for (var f = 0; f < 30 * 600 && !cor.outcome && !merged; f++) {
+      S.advanceCorridor(cor, 1 / 30, { throttle: 0, lockHeld: false }, ship);
+      cor.events.forEach(function (e) { if (e.kind === 'merge') { merged = e; at = cor.progress; } });
+      if (!merged && hunter.progress !== firstFork.progress) break;
+    }
+    ok(merged && merged.contact === hunter, 'they merge in, and it is said');
+    ok(merged && at >= firstFork.progress + 0.06 - 1e-9 && at < firstFork.progress + 0.08,
+       'once you are six percent past the fork');
+    ok(hunter.progress < cor.progress, 'behind you, where the hunt has always started');
+  }
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);
