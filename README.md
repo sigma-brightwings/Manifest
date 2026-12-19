@@ -132,11 +132,21 @@ so under its own heading each time.
 npm install
 npm start          # Electron desktop build
 npm run serve      # browser, via a local server on http://localhost:8080
+npm run workshop   # the station workshop, on http://127.0.0.1:8733/
 npm test           # the full test suite
 ```
 
 `npm run serve` rather than opening `index.html` directly: the game needs a
 real origin, not `file://`.
+
+The **station workshop** is for changing port models by hand: pick a
+model from `ref/ports`, click a part, drag it or type numbers, and with
+collision on it stops at the first part it would go into. **Check** runs
+the converter and the game's own lift-pit and parking code on the edited
+model and draws what the game made of it (routes, lift rides, berths, and
+why a pit was or was not cut); **Use in game** converts it for real. Save
+a new design under a name of your own (`my-dock-m`) and no port wears it
+until it is assigned. `?` in the page lists the controls.
 
 **If you are playtesting, hard-reload.** A cached bundle will happily show
 you the previous build and let you conclude the wrong thing.
@@ -173,6 +183,7 @@ src/            the game, one module per concern, no bundler
   main.js       the loop, input, and everything that ties together
 test/           node test scripts, no framework
 tools/          dev server, icon builder, glb -> hull converter
+  workshop/     the station workshop: edit port models with collision
 ref/glb/        source ship models, consumed by tools/glb2hulls.js
 ref/station-lab/  standalone sketch for station geometry, not wired in yet
 electron/       desktop shell

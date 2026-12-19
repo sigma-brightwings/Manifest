@@ -17,6 +17,7 @@
     "start": "electron .",
     "icon": "node tools/make-icon.js",
     "serve": "node tools/serve.js",
+    "workshop": "node tools/workshop/serve.js",
     "lint": "node tools/lint-globals.js",
     "pack": "node tools/pack.cjs pack",
     "unpack": "node tools/pack.cjs unpack",
