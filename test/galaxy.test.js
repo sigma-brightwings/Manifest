@@ -25,14 +25,11 @@ function check(n, c, d) { if (c) pass++; else { fail++; console.log('  FAIL  ' +
 console.log('--- the cluster ---');
 (function () {
   var g = Galaxy.build('kawartha');
-  /* Plus the frontier's exotics (2026-12-16), appended after: the count
-   * asked for is the count of ordinary stars, and every exotic in the order
-   * found a place. */
-  var ordinary = g.stars.filter(function (s) { return !s.exotic; }).length;
-  check('the requested number of stars was placed', ordinary === Galaxy.DEFAULT_STARS,
-        String(ordinary));
-  check('and every frontier exotic after them', g.stars.length - ordinary === Gen.EXOTIC_ORDER.length,
-        String(g.stars.length - ordinary));
+  /* Counted without the stranger suns (2026-12-17, galaxy.js appendExotics),
+   * which come on top of the requested number, one for every EXOTIC_PER. */
+  check('the requested number of stars was placed',
+        g.stars.filter(function (s) { return !s.exotic; }).length === Galaxy.DEFAULT_STARS,
+        String(g.stars.length));
   check('star zero carries the game seed unchanged', g.home.seed === 'kawartha');
   check('star zero sits at the origin', g.home.x === 0 && g.home.y === 0 && g.home.z === 0);
 
@@ -315,7 +312,9 @@ console.log('--- a whole galaxy generates without complaint ---');
   var g = Galaxy.build('kawartha');
   var bad = 0, totalPorts = 0, totalPatrols = 0, habitable = 0;
   for (var i = 0; i < g.stars.length; i += 5) {
-    if (g.stars[i].exotic) continue;   // nobody's, by design (stellar.test.js)
+    /* A magnetar's system is empty by design (magnetars.test holds that):
+     * nobody could hold a port there. */
+    if (g.stars[i].exotic === 'mag') continue;
     var sys = Gen.generateSystem(g.stars[i].seed);
     if (!sys.ports.length) bad++;
     totalPorts += sys.ports.length;

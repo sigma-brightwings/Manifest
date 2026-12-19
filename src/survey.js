@@ -50,6 +50,78 @@
   var NAMES = { ores: 'Metal ores', rare: 'Rare metals', fissile: 'Fissiles',
                 water: 'Water ice', hydrogen: 'Hydrogen' };
 
+  /* ---- WHAT THE STAR SAYS ABOUT THE GROUND (2026-12-17) -----------------
+   * A system's worlds are made of the cloud its star was made of, so the
+   * star's metallicity ([Fe/H], generate.js metallicityOf) is a reading of
+   * every world's ground before you get there. Astra: "metallicity can tell
+   * a player exactly how rich the ore and of what type". So it moves both:
+   *
+   *   GRADE: ten to the (gain x [Fe/H]). Bulk ore follows iron, gain 0.8.
+   *     Rare metals follow it harder, 1.2 - the heavy elements are built by
+   *     the generations of stars that also made the iron, and planet
+   *     formation itself prefers metal-rich clouds. Fissiles, 1.0. So a
+   *     +0.3 star's worlds carry about 1.7x the ore and 2.3x the precious
+   *     metal of the Sun's, and a -0.5 star's a third and a quarter.
+   *   PRESENCE: whether a world has rare metals or fissiles at all, its
+   *     chance scaled by ten to the (0.6 or 0.5 x [Fe/H]). Same hash, a
+   *     moved threshold, so a rich star adds deposits and a poor one takes
+   *     them away, and none is ever re-rolled.
+   *   A NEUTRON STAR'S SYSTEM was salted by the supernova that made it, and
+   *     the r-process makes exactly what is scarce: gold, platinum,
+   *     uranium. Twice the rare and fissile grade, half again the chance.
+   *
+   * Water and hydrogen do not care. Nothing is ever graded past 0.95. A
+   * world with a mine already on it still reads at least what the mine
+   * produces (bodyDeposits' port floor runs after this). */
+  var FEH_GAIN = { ores: 0.8, rare: 1.2, fissile: 1.0 };
+  var FEH_PRESENCE = { rare: 0.6, fissile: 0.5 };
+  var RPROCESS = { rare: 2.0, fissile: 2.0 }, RPROCESS_PRESENCE = 1.5;
+  var GRADE_CAP = 0.95;
+  /* A magnetar (2026-12-16) is a neutron star too, and its supernova salted
+   * its system the same way. */
+  function rprocess(exotic) { return exotic === 'ns' || exotic === 'mag'; }
+  function metalFactor(feh, cid, exotic) {
+    var k = FEH_GAIN[cid];
+    if (!k) return 1;
+    var f = Math.pow(10, k * (feh || 0));
+    if (rprocess(exotic) && RPROCESS[cid]) f *= RPROCESS[cid];
+    return f;
+  }
+  function presenceOf(p, cid, feh, exotic) {
+    var k = FEH_PRESENCE[cid];
+    if (!k || p >= 1) return p;
+    var q = p * Math.pow(10, k * (feh || 0));
+    if (rprocess(exotic) && RPROCESS[cid]) q *= RPROCESS_PRESENCE;
+    return Math.min(1, q);
+  }
+  function metalGrade(g, cid, feh, exotic) {
+    return Math.min(GRADE_CAP, g * metalFactor(feh, cid, exotic));
+  }
+  /* The line a star map, a jump plan and a survey print. */
+  function metallicityWord(feh) {
+    return feh >= 0.25 ? 'metal-rich' : feh >= 0.08 ? 'slightly metal-rich'
+         : feh > -0.08 ? 'solar' : feh > -0.30 ? 'metal-poor' : 'very metal-poor';
+  }
+  function fmtFeh(feh) { return (feh >= 0 ? '+' : '\u2212') + Math.abs(feh || 0).toFixed(2); }
+  function metallicityReading(feh, exotic) {
+    feh = feh || 0;
+    var x = function (cid) { var f = metalFactor(feh, cid, exotic); return '\u00d7' + (f >= 10 ? f.toFixed(0) : f.toFixed(1)); };
+    return {
+      feh: feh, word: metallicityWord(feh),
+      ores: metalFactor(feh, 'ores', exotic), rare: metalFactor(feh, 'rare', exotic),
+      fissile: metalFactor(feh, 'fissile', exotic), rprocess: rprocess(exotic),
+      short: '[Fe/H] ' + fmtFeh(feh) + ' ' + metallicityWord(feh),
+      line: '[Fe/H] ' + fmtFeh(feh) + '  ' + metallicityWord(feh) + ':  ore ' + x('ores') +
+            '  rare ' + x('rare') + '  fissile ' + x('fissile') + (rprocess(exotic) ? '  (r-process)' : '')
+    };
+  }
+  function fehOf(sys) {
+    if (!sys) return { feh: 0, exotic: null };
+    var f = typeof sys.metallicity === 'number' ? sys.metallicity
+          : (sys.root && typeof sys.root.metallicity === 'number' ? sys.root.metallicity : 0);
+    return { feh: f, exotic: sys.exotic || (sys.root && sys.root.exotic) || null };
+  }
+
   /* Per world type: [chance it is there at all, low grade, high grade]. */
   var TABLE = {
     molten:   { ores: [1, 0.40, 0.90], rare: [0.60, 0.10, 0.50], fissile: [0.50, 0.10, 0.40] },
@@ -63,14 +135,6 @@
     gasGiant: { hydrogen: [1, 0.60, 0.95] },
     rockyMoon:{ ores: [1, 0.25, 0.75], rare: [0.45, 0.05, 0.35], fissile: [0.30, 0.05, 0.30], water: [0.15, 0.00, 0.10] },
     iceMoon:  { ores: [0.7, 0.05, 0.25], rare: [0.15, 0.00, 0.10], water: [1, 0.60, 0.95] }
-  };
-
-  /* Floors for an exotic system's solid worlds: [lo, hi] grade, hashed per
-   * world. RICH starts at 0.55 (gradeWord). */
-  var EXOTIC_BODY = {
-    magnetar:   { rare: [0.45, 0.85], fissile: [0.40, 0.80], ores: [0.30, 0.60] },
-    whitedwarf: { rare: [0.35, 0.70], ores: [0.50, 0.90] },
-    bluegiant:  { ores: [0.45, 0.85], rare: [0.10, 0.35] }
   };
 
   /* FNV-1a, to [0, 1). No rng is touched. */
@@ -134,24 +198,13 @@
     var key = typeKey(body), row = TABLE[key] || TABLE.rocky;
     var star = sys.star ? sys.star.id : (sys.root && sys.root.id) || '';
     var tag = (sys.seedTag || sys.name || star) + '|' + body.id + '|';
-    var g = {};
+    var g = {}, fe = fehOf(sys);
     CIDS.forEach(function (cid) {
       var r = row[cid];
       if (!r) return;
-      if (hash01(tag + cid + ':p') >= r[0]) return;
-      g[cid] = r[1] + (r[2] - r[1]) * hash01(tag + cid + ':g');
+      if (hash01(tag + cid + ':p') >= presenceOf(r[0], cid, fe.feh, fe.exotic)) return;
+      g[cid] = metalGrade(r[1] + (r[2] - r[1]) * hash01(tag + cid + ':g'), cid, fe.feh, fe.exotic);
     });
-    /* AN EXOTIC'S WORLDS (2026-12-16, generate.js EXOTIC): a magnetar's are
-     * salted with supernova metal, a white dwarf's are stripped cores, a
-     * blue giant's are young crust. Raised, never lowered; giants keep
-     * their air. Hashed like the rest, so the same world reads the same. */
-    var bx = sys.exotic && EXOTIC_BODY[sys.exotic];
-    if (bx && key !== 'gasGiant' && key !== 'iceGiant') {
-      Object.keys(bx).forEach(function (cid) {
-        var r = bx[cid];
-        g[cid] = Math.max(g[cid] || 0, r[0] + (r[1] - r[0]) * hash01(tag + cid + ':x'));
-      });
-    }
     /* THE INDUSTRY ALREADY HERE agrees with the survey. */
     portsOn(body, sys).forEach(function (p) {
       var role = roleOf(p);
@@ -184,17 +237,20 @@
     var n = (belt.fields && belt.fields.length) || 1;
     var scale = 60 * n;           // Mt per unit grade, the belt's fields together
     var tag = (belt.id || belt.name) + '|';
-    var g = { ores: Math.max(0, (1 - ice) * (0.4 + 0.4 * hash01(tag + 'o'))),
-              rare: Math.min(0.9, metal * (1.0 + 0.6 * hash01(tag + 'r'))),
+    var feh = belt.metallicity || 0, exo = belt.exotic || null;
+    var g = { ores: metalGrade(Math.max(0, (1 - ice) * (0.4 + 0.4 * hash01(tag + 'o'))), 'ores', feh, exo),
+              rare: Math.min(0.9, metalGrade(metal * (1.0 + 0.6 * hash01(tag + 'r')), 'rare', feh, exo)),
               water: ice,
-              fissile: hash01(tag + 'fp') < 0.25 ? 0.02 + 0.1 * hash01(tag + 'f') : 0 };
-    /* An exotic's debris belt (Rings.debris) carries its own boost. Absent
-     * on every belt that already existed, so none of them reads otherwise. */
+              fissile: hash01(tag + 'fp') < presenceOf(0.25, 'fissile', feh, exo)
+                ? metalGrade(0.02 + 0.1 * hash01(tag + 'f'), 'fissile', feh, exo) : 0 };
+    /* A magnetar's remnant belt (Rings.debris) carries its own boost on top.
+     * Absent on every belt that already existed, so none of them reads
+     * otherwise. */
     var bx = belt.boost;
     if (bx) {
-      g.rare = Math.min(0.95, g.rare + (bx.rare || 0));
-      g.ores = Math.min(0.95, g.ores + (bx.ores || 0));
-      g.fissile = Math.max(g.fissile, bx.fissile || 0);
+      g.rare = Math.min(GRADE_CAP, g.rare + (bx.rare || 0));
+      g.ores = Math.min(GRADE_CAP, g.ores + (bx.ores || 0));
+      g.fissile = Math.min(GRADE_CAP, Math.max(g.fissile, bx.fissile || 0));
     }
     return CIDS.filter(function (cid) { return g[cid] > 0.005; }).map(function (cid) {
       return { cid: cid, name: NAMES[cid], grade: g[cid], tonnes: Math.round(g[cid] * scale * 1e6) };
@@ -208,8 +264,9 @@
     var span = Math.max(0, (R.outer || 0) - (R.inner || 0)) / 1000;
     var scale = 200 * Math.max(1, span / 10);
     var out = [{ cid: 'water', name: NAMES.water, grade: ice, tonnes: Math.round(ice * scale * 1e6) }];
-    if (ice < 0.9) out.push({ cid: 'ores', name: NAMES.ores, grade: (1 - ice) * 0.5,
-                              tonnes: Math.round((1 - ice) * 0.5 * scale * 1e6) });
+    var og = metalGrade((1 - ice) * 0.5, 'ores', R.metallicity || 0, R.exotic || null);
+    if (ice < 0.9) out.push({ cid: 'ores', name: NAMES.ores, grade: og,
+                              tonnes: Math.round(og * scale * 1e6) });
     return out;
   }
 
@@ -1759,6 +1816,8 @@
   }
 
   var Survey = {
+    metalFactor: metalFactor, metallicityReading: metallicityReading, metallicityWord: metallicityWord,
+    fmtFeh: fmtFeh, FEH_GAIN: FEH_GAIN, FEH_PRESENCE: FEH_PRESENCE, RPROCESS: RPROCESS,
     CIDS: CIDS, NAMES: NAMES, TABLE: TABLE, LAT_BINS: LAT_BINS, LON_BINS: LON_BINS, RANGE_R: RANGE_R,
     hash01: hash01, deposits: deposits, remaining: remaining,
     step: step, level: level, quietArray: quietArray, keyOf: keyOf, targetFor: targetFor,

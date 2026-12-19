@@ -133,8 +133,17 @@ check('none is left flagged coastal', coastalLeft === 0, coastalLeft + ' left');
  *        world short of two ground ports gets one, built last, and 10 of
  *        them have only the sea to stand on (ids <world>rs). Every older
  *        platform is the same port.
+ *   238  the stranger suns (2026-12-17): exotic stars are appended to the
+ *        galaxy without moving any original one, and 5 platforms stand on
+ *        their worlds: 4 round blue B stars and 1 round a red giant. The
+ *        233 in the original systems are the same ports, which is checked
+ *        on its own below so the pin still catches a drift among them.
  */
-check('the kawartha count is the one the inland pass reported (233)', platforms.length === 233, String(platforms.length));
+var exoticPlatforms = platforms.filter(function (x) { return !!x.star.exotic; }).length;
+check('the kawartha count is the one the inland pass reported (238)', platforms.length === 238, String(platforms.length));
+check('233 of them in the original systems, 5 under the stranger suns',
+      platforms.length - exoticPlatforms === 233 && exoticPlatforms === 5,
+      (platforms.length - exoticPlatforms) + ' original, ' + exoticPlatforms + ' exotic');
 var onCompanion = platforms.filter(function (x) { return /^b0cp/.test(x.p.id); }).length;
 var resortsAtSea = platforms.filter(function (x) { return x.p.resort; }).length;
 check('the platforms added since 214 are the companions\' moons\' and the resorts\'',

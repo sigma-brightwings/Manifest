@@ -771,13 +771,12 @@
     buildBelts(sys, base);
   }
 
-  /* THE EXOTIC'S DEBRIS (2026-12-16, generate.js EXOTIC). One more belt for
-   * a magnetar, a white dwarf or a blue giant - the reason anybody goes:
-   *
-   *   magnetar    the supernova's ejecta, r-process metal: rare metals and
-   *               fissiles, little ice.
-   *   whitedwarf  the stripped cores that survived the giant phase: metal.
-   *   bluegiant   a young system's leftover building stock: ore and ice.
+  /* THE MAGNETAR'S REMNANT BELT (2026-12-16, generate.js EXOTIC_KINDS.mag).
+   * One more belt, the reason anybody goes: the supernova's ejecta,
+   * r-process metal - rare metals and fissiles, little ice. (The stranger
+   * suns of 1.8.0 read their richness off their metallicity instead, and
+   * keep the belts they have; this table is keyed by kind so another can
+   * join it.)
    *
    * Placed in the widest gap between neighbouring planets, where real
    * debris parks (a ratio under 1.45 leaves no stable room, the same
@@ -786,9 +785,8 @@
    * every belt above, so nothing else in the system moves. `boost` is what
    * survey.js beltDeposits adds; `metal` on the belt is what it reads. */
   var DEBRIS = {
-    magnetar:   { ice: [0.03, 0.15], metal: [0.45, 0.70], rare: 0.25, fissile: [0.35, 0.65], ores: 0.10, name: 'Remnant Belt', reachAU: 150 },
-    whitedwarf: { ice: [0.02, 0.12], metal: [0.40, 0.60], rare: 0.15, fissile: [0.05, 0.20], ores: 0.20, name: 'Debris Ring' },
-    bluegiant:  { ice: [0.30, 0.60], metal: [0.15, 0.35], rare: 0.05, fissile: [0.00, 0.10], ores: 0.30, name: 'Builders\' Belt' }
+    mag: { ice: [0.03, 0.15], metal: [0.45, 0.70], rare: 0.25, fissile: [0.35, 0.65], ores: 0.10, name: 'Remnant Belt',
+           zone: [6, 12] }
   };
   function debris(sys, base, kind) {
     var spec = DEBRIS[kind];
@@ -798,26 +796,46 @@
     var planets = star.children.filter(function (b) { return b.kind === 'planet'; });
     planets.sort(function (a, b) { return a.orbit.a - b.orbit.a; });
     if (!planets.length) return null;
-    /* A magnetar's worlds run out to hundreds of AU; its remnant is looked
-     * for within 150 AU, inside the danger and the reward both - a belt
-     * at 500 AU would be a long way to go to be safe. */
-    var reach = spec.reachAU ? spec.reachAU * AU : Infinity;
+    /* WHERE THE WORK IS. spec.zone is in units of sqrt(L) AU - the scale
+     * every distance in a system is laid out on, and the one stellar.js's
+     * magnetar dose falls off against (hard ~ L / r^2) - so the belt sits
+     * at the same dose round a dim magnetar as a bright one: a working
+     * hazard, filtered, never a wall. The first cut looked for the widest
+     * gap anywhere inside 150 AU and parked belts from 17 AU to 160: at
+     * 17 AU a filtered ship took a lethal dose in a week. */
+    var u = Math.sqrt(Math.max(1e-6, star.luminosity || 1)) * AU;
+    var zLo = spec.zone ? spec.zone[0] * u : 0, zHi = spec.zone ? spec.zone[1] * u : Infinity;
     var best = -1, bestR = 0;
     for (var i = 0; i + 1 < planets.length; i++) {
-      if (planets[i].orbit.a > reach) break;
-      var ratio = planets[i + 1].orbit.a * (1 - planets[i + 1].orbit.e) /
-                  (planets[i].orbit.a * (1 + planets[i].orbit.e));
+      var apo = planets[i].orbit.a * (1 + planets[i].orbit.e);
+      if (apo * 1.15 < zLo || apo > zHi) continue;
+      var ratio = planets[i + 1].orbit.a * (1 - planets[i + 1].orbit.e) / apo;
       if (ratio > bestR) { bestR = ratio; best = i; }
     }
     var inner, outer, shepherd;
-    if (best >= 0 && bestR >= 1.45) {
+    var lastP = planets[planets.length - 1], lastApo = lastP.orbit.a * (1 + lastP.orbit.e);
+    if (spec.zone && !(best >= 0 && bestR >= 1.45) && lastApo * 1.3 > zHi) {
+      /* No clear gap in the zone and worlds beyond it: the widest gap
+       * there is, taken narrower (a ratio of 1.2 still leaves a band
+       * between the two orbits), else the zone's inner edge outright. */
+      if (best >= 0 && bestR >= 1.2) {
+        var q0 = planets[best], q1 = planets[best + 1];
+        inner = q0.orbit.a * (1 + q0.orbit.e) * dr.range(1.06, 1.09);
+        outer = q1.orbit.a * (1 - q1.orbit.e) * dr.range(0.91, 0.94);
+        shepherd = q1;
+      } else {
+        inner = zLo * dr.range(1.0, 1.1);
+        outer = inner * dr.range(1.15, 1.3);
+        shepherd = lastP;
+      }
+    } else if (best >= 0 && bestR >= 1.45) {
       var p0 = planets[best], p1 = planets[best + 1];
       inner = p0.orbit.a * (1 + p0.orbit.e) * dr.range(1.12, 1.18);
       outer = p1.orbit.a * (1 - p1.orbit.e) * dr.range(0.82, 0.88);
       shepherd = p1;
     } else {
       var last = planets[planets.length - 1];
-      inner = last.orbit.a * (1 + last.orbit.e) * dr.range(1.3, 1.45);
+      inner = Math.max(zLo, last.orbit.a * (1 + last.orbit.e) * dr.range(1.3, 1.45));
       outer = inner * dr.range(1.4, 1.8);
       shepherd = last;
     }

@@ -337,10 +337,11 @@
   function linksOf(galaxy) {
     var k = galaxy.seed;
     if (_links[k]) return _links[k];
-    /* Nobody lives at the frontier's exotics (galaxy.js addExotics,
-     * 2026-12-16) to pass a rumour on, and counting them as neighbours
-     * would reroute news that already ran between the stars round them. */
-    var Gx = global.Galaxy, stars = galaxy.stars.filter(function (s) { return !s.exotic; }), out = {};
+    /* Nobody lives at a magnetar (galaxy.js appendMagnetars, 2026-12-16)
+     * to pass a rumour on, and counting them as neighbours would reroute
+     * news that already ran between the stars round them. The stranger
+     * suns of 1.8.0 stay counted, as they were when they shipped. */
+    var Gx = global.Galaxy, stars = galaxy.stars.filter(function (s) { return s.exotic !== 'mag'; }), out = {};
     stars.forEach(function (a) { out[a.id] = out[a.id] || {}; });
     stars.forEach(function (a) {
       var near = stars.filter(function (b) { return b !== a; }).map(function (b) {

@@ -3707,6 +3707,45 @@
     return '#' + ((1 << 24) | (c[0] << 16) | (c[1] << 8) | c[2]).toString(16).slice(1);
   }
 
+  /* ---- A SHIELD HOT FROM BRAKING (2026-12-17) ------------------------------
+   * The colour of a field that has just thrown off a slipspace exit at T
+   * kelvin (Slipspace.arrivalBrake), and how bright to draw it, 0..1.
+   *
+   * FALSE COLOUR, ON PURPOSE. Astra asked for it to "light up like UV and
+   * then visible and then" infrared, and two of those three are invisible.
+   * Drawn honestly, a 30,000 K field is blinding blue-white (its visible
+   * light is that colour, even though most of what it emits is UV) and the
+   * infrared end is a dull red ember and then nothing. So this is the view of
+   * a ship's sensors rather than an eye: while the peak is in the ultraviolet
+   * it is violet, through the visible it is the real blackbody colour, and
+   * once the peak is in the infrared it is crimson. The prototype page had a
+   * human-eye switch beside it, and the false colour was the one that told
+   * the story. Brightness falls with log T, which is log of the power over
+   * four: a straight T^4 would have the field invisible a second after it
+   * left the ultraviolet. */
+  var HEAT_VIOLET = [0.60, 0.38, 1.0], HEAT_CRIMSON = [0.90, 0.10, 0.30];
+  function blackbodyRGB(T) {           // Helland's fit, 1000-40000 K, max channel 1
+    var t = Math.min(Math.max(T, 1000), 40000) / 100;
+    var r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
+    var g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661
+                    : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+    var b = t >= 66 ? 255 : (t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307);
+    var c = [r, g, b].map(function (x) { return Math.min(Math.max(x, 0), 255) / 255; });
+    var m = Math.max(c[0], c[1], c[2]) || 1;
+    return [c[0] / m, c[1] / m, c[2] / m];
+  }
+  function arrivalGlow(T, T0) {
+    T0 = T0 || 30000;
+    if (!(T >= 800)) return { rgb: [0, 0, 0], k: 0 };
+    var lp = 2.898e6 / T, c = blackbodyRGB(T), f;
+    var mixc = function (a, b, k) { k = Math.max(0, Math.min(1, k)); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; };
+    if (lp < 420) c = mixc(HEAT_VIOLET, c, (lp - 300) / 120);
+    else if (lp > 750) c = mixc(c, HEAT_CRIMSON, (lp - 750) / 250);
+    f = Math.log(T / 800) / Math.log(T0 / 800);
+    return { rgb: [Math.round(c[0] * 255), Math.round(c[1] * 255), Math.round(c[2] * 255)],
+             k: Math.max(0, Math.min(1, f)) };
+  }
+
   /* ---- how bright a point on the shell is, this instant -------------------
    * The impact animation, and the whole of it is one expression.
    *
@@ -3763,16 +3802,43 @@
    * `impacts` are {dir, at} in WORLD space; they are converted into the
    * hull's frame once here rather than per face, which is the difference
    * between three dot products and three hundred. */
+  /* `heat` (optional, 2026-12-17) is a field hot from braking out of a
+   * slipspace exit: { rgb, k, u } from arrivalGlow plus how much of her exit
+   * speed is left. It takes over the colour, and it lights the BOW, the face
+   * doing the braking, harder the faster she is still going. */
+  /* ---- THE FIELD AT REST, IN A STAR'S WIND (2026-12-17) -------------------
+   * Astra asked what colour a shield is when it is not braking anything,
+   * and chose the honest answer: almost nothing. A field that is doing no
+   * work is cool - a magnetic bubble runs cooler and denser to stand bigger
+   * for less power, and anything hotter than the corona it sits in just
+   * bleeds energy - so all that shows is the stellar wind's hydrogen glowing
+   * where it piles up against it: a faint rose (H-alpha and H-beta
+   * together), brightest on the face toward the star, nothing at all out in
+   * deep space. It gives way to the charge colour when the field is hit and
+   * to the arrival's violet-white-crimson when it is working (heat, above).
+   *
+   * wind = { k: 0..1, dir: world unit vector the wind blows FROM }; the
+   * caller (main.js stellarWind) scales k down while the field is lit by a
+   * hit, so the hit reads in the shield's own colour. */
+  var WIND_ROSE = [255, 112, 152];
   function drawShellField(ctx, cam, frame, lengthKm, kind, charge, lit,
-                          impacts, tSec) {
+                          impacts, tSec, heat, wind) {
+    var hk = heat && heat.k > 0.004 ? heat.k : 0;
+    var wk = (!hk && wind && wind.k > 0.004 && wind.dir) ? Math.min(1, wind.k) : 0;
+    var wx = 0, wy = 0, wz = 0;
+    if (wk) { wx = V.dot(wind.dir, frame.right); wy = V.dot(wind.dir, frame.up); wz = V.dot(wind.dir, frame.fwd); }
+    if (hk > lit) lit = hk;
     if (!(lit > 0.004)) return 0;
     var shell = shellMesh(kind);
     var chg = charge > 1 ? 1 : (charge > 0 ? charge : 0);
+    if (hk) chg = 1;                         // a hot field is not a tired one
     var dull = 0.6 + 0.4 * chg;              // a spent field is a dimmer field
     tSec = tSec || 0;
     var col = shieldTint(charge);
     var n = parseInt(col.slice(1), 16);
     var cr = (n >> 16) & 255, cg = (n >> 8) & 255, cb = n & 255;
+    if (hk) { cr = heat.rgb[0]; cg = heat.rgb[1]; cb = heat.rgb[2]; }
+    var hu = hk ? Math.max(0, Math.min(1, heat.u || 0)) : 0;
 
     /* Impact directions in the hull's own axes. The frame's basis is
      * orthonormal, so the inverse rotation is just three dots against it. */
@@ -3854,6 +3920,26 @@
       var shimmer = 1 + ripple * (0.15 + 0.55 * chg);
 
       var alpha = lit * (0.055 * fres + 0.50 * fl * shimmer) * dull;
+      if (hk) {
+        /* The braking face: brightest dead ahead, fading round to the
+         * flanks, crawling with the same shimmer. fd[2] is the face's
+         * component along the hull's fwd. */
+        var front = (fd[2] + 0.35) / 1.35;
+        front = front < 0 ? 0 : (front > 1 ? 1 : front * front * (3 - 2 * front));
+        alpha += hk * (0.04 * fres + front * front * (0.02 + 0.09 * hu) * shimmer);
+      }
+      var wf = 0;
+      if (wk) {
+        /* The windward face: where the faces point into the wind. */
+        wf = (fd[0] * wx + fd[1] * wy + fd[2] * wz + 0.25) / 1.25;
+        wf = wf < 0 ? 0 : (wf > 1 ? 1 : wf * wf * (3 - 2 * wf));
+        /* Scaled by lit, the field's own wash, so the wind is a tint on
+         * a skin you have to look for and never a brighter bubble than
+         * the field itself. The first cut added fixed amounts and drew
+         * the windy field twelve times brighter than the calm one, which
+         * is not "faint" by any reading. */
+        alpha += wk * lit * (0.03 * fres + 0.10 * wf * wf * shimmer);
+      }
       if (alpha < 0.004) continue;
       if (alpha > 0.92) alpha = 0.92;
 
@@ -3862,9 +3948,14 @@
        * empty one just glows its tired orange. */
       var wash = fl > 1 ? 1 : fl;
       wash *= 0.7 * chg;
-      var r = Math.round(cr + (255 - cr) * wash);
-      var g = Math.round(cg + (255 - cg) * wash);
-      var bl = Math.round(cb + (255 - cb) * wash);
+      var fr = cr, fg = cg, fb = cb;
+      if (wk) {
+        var m = wk * (0.35 + 0.5 * wf);
+        fr += (WIND_ROSE[0] - fr) * m; fg += (WIND_ROSE[1] - fg) * m; fb += (WIND_ROSE[2] - fb) * m;
+      }
+      var r = Math.round(fr + (255 - fr) * wash);
+      var g = Math.round(fg + (255 - fg) * wash);
+      var bl = Math.round(fb + (255 - fb) * wash);
 
       ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + bl + ',' + alpha.toFixed(3) + ')';
       ctx.beginPath();
@@ -15044,6 +15135,166 @@
     return 'rgba(' + Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b) + ',' + alpha.toFixed(3) + ')';
   }
 
+  /* THE WEB (2026-12-17). Astra: the inside of slipspace should be "a kind
+   * of network of veins and arteries that follow the dark matter that link
+   * up all the stars and galaxies together", and an interdiction point "a
+   * Y-shaped junction in your travel point through an area".
+   *
+   * So the tube's walls carry a vascular network: a few thick trunks running
+   * along the tube, each forking into branches that fork again into twigs,
+   * all streaming toward you with the wall rings. They are drawn twice: a
+   * dark channel first, the dark matter itself, and a thin glowing core in
+   * it, so they read as vessels in the wall rather than more lightning.
+   *
+   * The pattern is a pure function of the lane (Slip.laneId order), so the
+   * same route always runs the same filaments; it is cached per lane. It
+   * tiles in depth with period 1, and is drawn at the scroll and one period
+   * behind, so it never runs out. */
+  var WEB_CACHE = { key: null, lines: null };
+  var WEB_SCROLL = 0.22;           // the wall rings' own speed, so the veins ride the walls
+  function webLines(key) {
+    if (WEB_CACHE.key === key && WEB_CACHE.lines) return WEB_CACHE.lines;
+    var rng = new RNG('slipweb|' + key), lines = [];
+    function vessel(a0, u0, du, w0, w1, curl, n) {
+      var pts = [], a = a0, va = curl;
+      for (var i = 0; i <= n; i++) {
+        var f = i / n;
+        pts.push({ a: a, u: u0 + du * f, w: w0 + (w1 - w0) * f });
+        va += rng.range(-0.05, 0.05);
+        a += va / n * 6 + rng.range(-0.03, 0.03);
+      }
+      lines.push(pts);
+      return pts;
+    }
+    var trunks = rng.int(5, 7);
+    for (var t = 0; t < trunks; t++) {
+      var a0 = (t + rng.range(-0.3, 0.3)) / trunks * Math.PI * 2;
+      var trunk = vessel(a0, 0, 1, rng.range(2.4, 3.6), rng.range(2.4, 3.6), 0, 18);
+      var nb = rng.int(2, 4);
+      for (var b = 0; b < nb; b++) {
+        var at = trunk[rng.int(2, 15)], dir = rng.chance(0.5) ? 1 : -1;
+        var br = vessel(at.a, at.u, rng.range(0.14, 0.28), at.w * 0.6, 0.5,
+                        dir * rng.range(0.25, 0.6), 8);
+        if (rng.chance(0.7)) {
+          var tw = br[rng.int(2, 6)];
+          vessel(tw.a, tw.u, rng.range(0.06, 0.12), tw.w * 0.6, 0.3,
+                 -dir * rng.range(0.2, 0.5), 5);
+        }
+      }
+    }
+    WEB_CACHE.key = key; WEB_CACHE.lines = lines;
+    return lines;
+  }
+  function drawSlipWeb(ctx, cx, cy, maxR, T, I, key) {
+    var lines = webLines(key), scroll = (T * WEB_SCROLL) % 1, spin = T * 0.10;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (var pass = 0; pass < 3; pass++) {
+      ctx.globalCompositeOperation = pass ? 'lighter' : 'source-over';
+      for (var l = 0; l < lines.length; l++) {
+        var pts = lines[l];
+        for (var copy = 0; copy > -2; copy--) {
+          var um = pts[pts.length >> 1].u + scroll + copy;
+          if (um < -0.3 || um > 1.3) continue;
+          var wm = pts[pts.length >> 1].w;
+          var depth = Math.max(0, Math.min(1, um));
+          var near = 0.3 + depth * 1.7;
+          ctx.beginPath();
+          var started = false;
+          for (var i = 0; i < pts.length; i++) {
+            var u = pts[i].u + scroll + copy;
+            if (u < 0.02 || u > 1.05) { started = false; continue; }
+            var r = hyperRadius(u, maxR) * 0.985, an = pts[i].a + spin;
+            var X = cx + Math.cos(an) * r, Y = cy + Math.sin(an) * r;
+            if (started) ctx.lineTo(X, Y); else { ctx.moveTo(X, Y); started = true; }
+          }
+          /* The first cut drew these at a third of this and they vanished
+           * under the streaking filaments: a web you cannot see is not the
+           * texture of the place. */
+          var lum = I * Math.min(1, 4 * depth * (1.15 - depth) + 0.15);
+          if (pass === 0) {
+            /* The vessel: darker than the wall it runs in. */
+            ctx.strokeStyle = 'rgba(4,1,12,' + (0.85 * I * Math.min(1, depth * 2.5)).toFixed(3) + ')';
+            ctx.lineWidth = wm * near * 3.4;
+          } else if (pass === 1) {
+            /* Its glow through the wall. */
+            ctx.strokeStyle = riftFilament(depth, 0.7, 0.16 * lum);
+            ctx.lineWidth = wm * near * 2.6;
+          } else {
+            /* What flows in it: the walls' own colour, bright and thin. */
+            ctx.strokeStyle = riftFilament(depth, 0.7, 0.85 * lum);
+            ctx.lineWidth = Math.max(0.8, wm * near * 0.8);
+          }
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.globalCompositeOperation = 'lighter';
+  }
+
+  /* The forks themselves. A junction (Slip.corridorJunctions) comes at you
+   * out of the far end over the last JUNCTION_LOOK of the corridor before
+   * it: a second mouth opening in the wall on the side its branch leaves
+   * by, and the trunk vein beside it splitting in two, one arm running on
+   * down your tube and the other turning into the branch. A fork that a
+   * hunter is waiting down is the one they will come out of. */
+  var JUNCTION_LOOK = 0.15;        // a fork is in sight for this much of the corridor, about a second of cutscene
+  function drawJunctions(ctx, cx, cy, maxR, T, I, junctions, prog) {
+    var spin = T * 0.10;
+    for (var k = 0; k < junctions.length; k++) {
+      var j = junctions[k], dp = j.progress - prog;
+      if (dp < -0.01 || dp > JUNCTION_LOOK) continue;
+      var u = Math.min(1.02, 1 - dp / JUNCTION_LOOK);
+      var r = hyperRadius(u, maxR) * 0.9;
+      if (r < 4) continue;
+      var an = j.side + spin, ca = Math.cos(an), sa = Math.sin(an);
+      var mx = cx + ca * r, my = cy + sa * r;
+      var mw = r * 0.16, mh = r * 0.30;
+      var fade = I * Math.min(1, u * 1.5);
+      /* The branch's mouth: a hole in the wall, darker than anything. */
+      ctx.save();
+      ctx.translate(mx, my); ctx.rotate(an);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'rgba(3,1,10,' + (0.85 * fade).toFixed(3) + ')';
+      ctx.beginPath(); ctx.ellipse(0, 0, mh, mw, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = riftFilament(u, 0.9, 0.85 * fade);
+      ctx.lineWidth = 1.5 + 3.5 * u;
+      ctx.stroke();
+      ctx.restore();
+      /* The Y: the trunk up the wall to the fork, then its two arms. */
+      var uf = Math.max(0.02, u - 0.25), rf = hyperRadius(uf, maxR) * 0.985;
+      var fx = cx + ca * r * 0.985 / 0.9 * 0.72, fy = cy + sa * r * 0.985 / 0.9 * 0.72;
+      var steps = [[cx + ca * rf, cy + sa * rf], [fx, fy]];
+      var rOn = hyperRadius(Math.min(1.1, u + 0.2), maxR), aOn = an - 0.25;
+      ctx.lineCap = 'round';
+      for (var pass = 0; pass < 2; pass++) {
+        /* Bolder than the web round it: this is the one fork you can be
+         * pulled down, and it has to read as a Y at a glance. */
+        /* Amber, not the walls' violet: drawn in the walls' colour it was
+         * one more radial streak among hundreds. Amber is the corridor
+         * panel's caution colour, and a fork is where you can be caught. */
+        ctx.strokeStyle = pass ? 'rgba(255,214,140,' + (0.95 * fade).toFixed(3) + ')'
+                               : 'rgba(255,170,80,' + (0.28 * fade).toFixed(3) + ')';
+        ctx.lineWidth = (pass ? 2.6 : 11) * (0.5 + u);
+        ctx.beginPath();
+        ctx.moveTo(steps[0][0], steps[0][1]); ctx.lineTo(steps[1][0], steps[1][1]);
+        ctx.lineTo(cx + Math.cos(aOn) * rOn, cy + Math.sin(aOn) * rOn);    // on down your tube
+        ctx.moveTo(steps[1][0], steps[1][1]); ctx.lineTo(mx, my);          // into the branch
+        ctx.stroke();
+      }
+      if (u > 0.35 && j.towardName) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.font = 'bold ' + Math.round(11 + 5 * u) + 'px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(255,220,160,' + (0.95 * fade).toFixed(3) + ')';
+        ctx.fillText((j.end === 'from' ? 'FORK  \u2192 ' : 'MERGE  \u2190 ') + j.towardName,
+                     mx, my - mh - 6);
+        ctx.textAlign = 'left';
+        ctx.globalCompositeOperation = 'lighter';
+      }
+    }
+  }
+
   function drawHyperspace(ctx, w, h, hyper, overlay) {
     var cx = w / 2, cy = h / 2;
     var maxR = Math.hypot(w, h) * 0.62;
@@ -15087,6 +15338,19 @@
       bg.addColorStop(1, 'rgb(46,5,8)');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
+      /* The web first, so the rings, the lightning and the filaments all
+       * stream over it (drawSlipWeb). */
+      var cor = hyper.corridor;
+      var webKey = cor && cor.from && cor.to
+        ? (cor.from.id < cor.to.id ? cor.from.id + '~' + cor.to.id : cor.to.id + '~' + cor.from.id)
+        : 'none';
+      drawSlipWeb(ctx, cx, cy, maxR, T, I, webKey);
+      if (cor && cor.junctions && cor.junctions.length) {
+        /* Where you are along the corridor: the real number when you are
+         * flying it, the cutscene's own clock when you are not. */
+        var prog = cor.live ? cor.progress : (phase === 'tunnel' ? u : 1);
+        drawJunctions(ctx, cx, cy, maxR, T, I, cor.junctions, prog);
+      }
       ctx.globalCompositeOperation = 'lighter';
       var stars = hyperStars(), spin = T * 0.10;
       /* The walls: ragged rings of the tear itself, sliding past. */
@@ -20777,6 +21041,8 @@
     boltLevel: boltLevel,
     tearBolts: tearBolts,
     drawBolts2D: drawBolts2D,
+    drawRift: drawRift,
+    RIFT_BLUE: RIFT_BLUE,
     BOLT_TINT_DEPART: BOLT_TINT_DEPART,
     BOLT_TINT_ARRIVE: BOLT_TINT_ARRIVE,
     WAKE_ARCS: WAKE_ARCS,
@@ -20893,6 +21159,7 @@
     shellMesh: shellMesh, drawShellField: drawShellField,
     hullMeshFor: hullMeshFor, rayMesh: rayMesh, hullScarPoint: hullScarPoint, portHullMesh: portHullMesh,
     shieldTint: shieldTint, shellFlare: shellFlare,
+    arrivalGlow: arrivalGlow, blackbodyRGB: blackbodyRGB,
     drawReentryPlasma: drawReentryPlasma, plasmaRGB: plasmaRGB, plasmaVis: plasmaVis,
     SHIELD_STANDOFF: SHIELD_STANDOFF, SHIELD_FLASH_LIFE: SHIELD_FLASH_LIFE,
     hullMuzzles: hullMuzzles, shipMuzzles: shipMuzzles, shipMuzzlesFor: shipMuzzlesFor,

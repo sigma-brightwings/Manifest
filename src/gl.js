@@ -5527,7 +5527,9 @@
    * stellar.js (Stellar.visual); this is upload and nothing else. Returns
    * false - and the body pass draws the plain disc - if there is no
    * Stellar to ask. */
-  var KIND_NUM = { main: 0, magnetar: 1, whitedwarf: 2, bluegiant: 3 };
+  /* A giant draws as the main sequence does (its granules are just few and
+   * huge); a pulsar as a magnetar's spark with nothing coming off it. */
+  var KIND_NUM = { main: 0, magnetar: 1, whitedwarf: 2, bluegiant: 3, giant: 0, pulsar: 1 };
   function drawStellar(q) {
     var St = global.Stellar;
     if (!St || !St.visual) return false;
@@ -6818,7 +6820,7 @@
   GL.spinOf = spinOf;
   /* The star program's source, for the suite to compile in a browser and
    * for a harness to draw a star alone (tools/look-stellar.cjs). */
-  GL.STELLAR = { vert: VERT_BODY, frag: FRAG_STELLAR, LOOP_N: LOOP_N, LOOP_S: LOOP_S };
+  GL.STELLAR = { vert: VERT_BODY, frag: FRAG_STELLAR, LOOP_N: LOOP_N, LOOP_S: LOOP_S, KIND_NUM: KIND_NUM };
   GL.DECK_SUPER = DECK_SUPER;
   GL.WEATHER_CYCLE = WEATHER_CYCLE;
   GL.STORM_BUCKET = STORM_BUCKET;

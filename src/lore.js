@@ -205,40 +205,54 @@
        'punishing; what you find here is minerals and weather, not people.'
   };
 
-  /* ---- THE FRONTIER'S STRANGE STARS (2026-12-16) ------------------------
-   * Twenty-four to a galaxy, out past the claimed space, put there for the
-   * people who dig (generate.js EXOTIC, galaxy.js addExotics). Their own
+  /* ---- THE STRANGER SUNS AND THE MAGNETAR (2026-12-16) -----------------
+   * generate.js EXOTIC_KINDS: the four of 1.8.0, appended one for every
+   * eight stars, and the magnetar, a few a map on the frontier. Their own
    * pages beside the classes, so starClasses() still answers for exactly
-   * Gen.STAR_CLASSES. */
+   * Gen.STAR_CLASSES. What each does to a ship is stellar.js's. */
   var EXOTIC_PROSE = {
-    magnetar: 'A neutron star twelve kilometres across with a field a thousand ' +
-      'trillion times Earth\'s. It spins in seconds, glows in hard X-ray and ' +
-      'gamma across the whole system, and every few minutes a loop of its ' +
-      'field snaps and throws a storm out at a third of light speed. The ' +
-      'supernova that made it left rare metals and fissiles in a remnant belt ' +
-      'far out. Fly it with the laminate fitted and the shield up, and never ' +
-      'sit in the path of a big one.',
-    whitedwarf: 'The core a sun left behind: Earth-sized, as heavy as the Sun, ' +
-      'and slowly cooling. No dynamo to speak of, so no storms - the hazard ' +
-      'is a hot one\'s ultraviolet, and a UV-C/B coat answers it. What rock ' +
-      'survived the giant phase is stripped to metal, close in.',
-    bluegiant: 'A young, massive star, a hundred suns and more in light and ' +
-      'mostly blue and ultraviolet. No convective skin, so no flares to ' +
-      'speak of; its system is still being built, with debris everywhere ' +
-      'and rich ore in it. Glass for it: the photochromic canopy is what ' +
-      'makes one flyable by eye.'
+    wd: 'The core a sun left behind: Earth-sized, as heavy as the Sun, and ' +
+      'slowly cooling. No dynamo to speak of, so no storms - the hazard is a ' +
+      'hot one\'s ultraviolet, and a UV-C/B coat answers it. What survived ' +
+      'its giant phase is cold and far out; old, so metal-poor.',
+    giant: 'A sun that ran out of core hydrogen and swelled to tens of solar ' +
+      'radii: bright, cool, and boiling, its granules a handful across the ' +
+      'whole disc. Most are quiet - they spin once in a year or two - but ' +
+      'what it has already swallowed is gone, and the warm zone now lies ' +
+      'over worlds that formed cold.',
+    B: 'Hot, massive, young and short-lived, mostly blue and ultraviolet. ' +
+      'No convective skin, so no flares to speak of; the hazard is the light ' +
+      'itself. Glass for it: the photochromic canopy is what makes one ' +
+      'flyable by eye. Young, so metal-rich.',
+    ns: 'A pulsar: twelve kilometres across, a million kelvin, spinning in ' +
+      'well under a second. Its wind strips every world it can reach and ' +
+      'heats a hull out to 0.08 AU, and its hard light wants the laminate at ' +
+      'the inner worlds. The supernova that made it left the richest ground ' +
+      'in the galaxy.',
+    mag: 'A neutron star with a field a thousand trillion times Earth\'s. ' +
+      'It glows in hard X-ray and gamma across the whole system, and every ' +
+      'few minutes a loop of its field snaps and throws a storm out at a ' +
+      'third of light speed. The supernova left rare metals and fissiles in ' +
+      'a remnant belt far out. Fly it with the laminate fitted and the ' +
+      'shield up, and never sit in the path of a big one.'
   };
   function exoticStars() {
     var G = Gen();
-    if (!G || !G.EXOTIC || !G.EXOTIC_ORDER) return [];
-    return Object.keys(G.EXOTIC).map(function (k) {
-      var e = G.EXOTIC[k];
-      var n = G.EXOTIC_ORDER.filter(function (x) { return x === k; }).length;
+    if (!G || !G.EXOTIC_KINDS) return [];
+    var share = G.EXOTIC_SHARE || {}, total = 0, k;
+    for (k in share) total += share[k];
+    return Object.keys(G.EXOTIC_KINDS).map(function (kind) {
+      var e = G.EXOTIC_KINDS[kind];
+      var common = share[kind] && total
+        ? Math.round(100 * share[kind] / total) + '% of the stranger suns'
+        : (global.Galaxy && global.Galaxy.MAGNETARS_PER_MAP || 6) + ' to a galaxy, on the frontier';
+      var specs = [['How common', common]];
+      if (e.mass) specs.push(['Mass', fmt(e.mass[0]) + '–' + fmt(e.mass[1]) + ' suns']);
+      if (e.temp) specs.push(['Surface', e.temp[0] + '–' + e.temp[1] + ' K']);
       return {
-        id: 'star-' + k, name: e.name + ' (' + e.cls + ')', group: 'types',
-        kind: 'star', swatch: e.color,
-        specs: [['How common', n + ' to a galaxy, on the frontier'], ['Held by', 'nobody']],
-        prose: EXOTIC_PROSE[k] || '', sort: 0
+        id: 'star-' + kind, name: e.label.charAt(0).toUpperCase() + e.label.slice(1) + ' (' + e.cls + ')',
+        group: 'types', kind: 'star', swatch: e.color, specs: specs,
+        prose: EXOTIC_PROSE[kind] || '', sort: 0
       };
     });
   }

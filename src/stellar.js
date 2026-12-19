@@ -218,8 +218,14 @@
     return p;
   }
 
+  /* The galaxy's kind codes (generate.js EXOTIC_KINDS: the stranger suns of
+   * 1.8.0 and the magnetar) onto the names this file reasons in. Anything
+   * unknown is treated as the main sequence its mass and light say. */
+  var KIND_OF = { mag: 'magnetar', ns: 'pulsar', wd: 'whitedwarf', B: 'bluegiant', giant: 'giant' };
+  function kindOf(star) { return (star && KIND_OF[star.exotic]) || null; }
+
   function buildProfile(star, tag) {
-    var exotic = star.exotic || null;
+    var exotic = kindOf(star);
     var massSol = (star.mass || M_SUN) / M_SUN;
     var temp = star.temp || 5778;
     var lum = star.luminosity || 1;
@@ -261,21 +267,70 @@
       p.rotDays = (2 + 10 * h01(tag + '|rot')) / DAY;
       p.activity = 1;
       p.rx = 1;
-      p.hardBase = 750;
+      p.hardBase = MAG_HARD_K * lum;
       p.loopRate = 40; p.loopLife = [8, 90]; p.snapP = 0.95; p.symP = 0.6;
       p.eMin = 0.05; p.bigPerDay = 40; p.cmeEscape = 1;
       p.cmeSpeed = [0.25 * C_KMS, 0.8 * C_KMS]; p.cmeWidth = [20, 70];
-      /* Absolute (hazS 1): at the remnant belt's ~120 AU an ordinary snap's
-       * storm peaks near 0.02 P and the 267x cap near 18 P; a giant flare's
-       * is a hundred P and more, lethal through any shield. */
-      p.e0 = 0.3; p.hazS = 1;
-      p.stormK = 315; p.flareUv = 0; p.flareHard = 110; p.flareTau = 0.6;
+      /* Per unit of its own (X-ray) light, like every star here, so the
+       * numbers hold at the same place in its layout whatever its
+       * temperature: at its remnant belt (rings.js, 6-12 sqrt(L) AU) the
+       * hard glow is ~0.05 Sv/h bare, an ordinary snap's storm peaks near
+       * 0.02 P and the 267x cap near 18 P; a giant flare's is a hundred P
+       * and more, lethal through any shield. The first cut was absolute and
+       * calibrated at 120 AU, which the stranger suns' layout (R^2 T^4, a
+       * hundred-odd suns) put the belts nowhere near. */
+      p.e0 = 0.3; p.hazS = lum;
+      p.stormK = 0.79; p.flareUv = 0; p.flareHard = 0.27; p.flareTau = 0.6;
       p.giantPerDay = 1 / 45; p.giantE = 400;
       /* Drawn far bigger than the 12 km it is: what you see is the
        * magnetosphere's glow, out to VIS_MAG km, with the star a spark in
        * the middle. */
       p.visScale = MAGNETAR_VIS_KM / Math.max(1, p.radius);
       p.granCells = 0;
+      return p;
+    }
+    if (exotic === 'pulsar') {
+      /* A rotation-powered neutron star: no field loops to snap on a crust
+       * this old, and its wind is a heat load (sim.js pulsarFlux), not a
+       * storm schedule. What it adds here is its hard light - a pulsar
+       * glows in X-ray and gamma too, a fraction of a magnetar's, so the
+       * laminate earns its slot at the innermost worlds (~0.5 Sv/h at
+       * 0.03 AU, background past 1 AU). */
+      p.rotDays = (0.033 + 0.97 * h01(tag + '|rot')) / DAY;
+      p.rx = 1e-7; p.activity = 0;
+      p.hardBase = 0.0005;
+      p.loopRate = 0; p.bigPerDay = 0; p.cmeEscape = 0;
+      p.e0 = 0.3; p.hazS = 1;
+      p.granCells = 0;
+      return p;
+    }
+    if (exotic === 'giant') {
+      /* A red giant: a convective envelope most of the way down and a
+       * rotation slowed to hundreds of days as it swelled. Turnover times
+       * in a giant's envelope run to a hundred-odd days (Gunn et al. 1998),
+       * so the Rossby number lands near the Sun's or above: most giants are
+       * quiet, a few are not. Past the coronal dividing line (the M giants,
+       * under ~3900 K) the corona all but vanishes (Linsky & Haisch 1979).
+       * Granules are the size of the star's pressure scale height, and a
+       * giant's is enormous: a handful of cells across the disc. */
+      p.conv = 0.7;
+      p.tauC = 150;
+      p.rotDays = 200 + 800 * h01(tag + '|rot');
+      p.rossby = p.rotDays / p.tauC;
+      p.rx = Math.max(1e-8, xrayRatio(p.rossby) * (temp < 3900 ? 0.1 : 1));
+      p.activity = activityOf(p.rx);
+      var ag = p.activity;
+      p.chromo = CHROMO_UV * p.rx;
+      p.spots = 0.004 + 0.2 * ag * ag * ag;
+      p.granCells = 8;
+      p.loopRate = 0.2 + 2 * ag;
+      p.loopLife = [Math.round(6000 * (1.6 - ag)), Math.round(30000 * (1.6 - ag))];
+      p.snapP = 0.3 + 0.5 * ag; p.symP = 0.2 + 0.4 * ag;
+      p.eMin = 0.004 * (0.3 + 3 * ag) * Math.pow(Math.max(0.01, lum), 0.25);
+      p.bigPerDay = 0.1 + 1.2 * Math.pow(ag / 0.3, 1.4);
+      p.stormK = 0.01 * (0.5 + 2 * ag);
+      /* Slow: a giant's escape speed is a tenth of the Sun's. */
+      p.cmeSpeed = [150, 900];
       return p;
     }
     if (exotic === 'whitedwarf') {
@@ -350,10 +405,18 @@
 
   /* ---- the magnetar, as drawn ------------------------------------------- */
   var MAGNETAR_VIS_KM = 900;
+  /* Sv/h of hard light at 1 AU per sun of a magnetar's luminosity (see the
+   * magnetar's profile): 0.05 Sv/h at 6 sqrt(L) AU. */
+  var MAG_HARD_K = 1.8;
+  /* Where a jump into a magnetar's system comes out, in sqrt(L) AU (main.js
+   * enterSystem): its field fouls a slipspace exit the way a gravity well
+   * does, and this far out the glow is ~0.03 Sv/h bare - time to fit the
+   * laminate or turn round. */
+  var MAG_ARRIVE_REL = 8;
   /* The radius a star is DRAWN at, km: its own, except a magnetar's, whose
    * glow is what you see (main.js sizes the disc by this, gl.js traces it). */
   function drawnRadius(star) {
-    return star && star.exotic === 'magnetar' ? MAGNETAR_VIS_KM : (star && star.radius) || 1;
+    return kindOf(star) === 'magnetar' ? MAGNETAR_VIS_KM : (star && star.radius) || 1;
   }
 
   /* What the star shader needs at t: the star's turned axes (world), the
@@ -955,17 +1018,20 @@
   }
 
   /* ---- star-facing summaries, for the chart, the wiki and the SYSTEM page -- */
-  var KIND_NAMES = { main: null, magnetar: 'Magnetar', whitedwarf: 'White dwarf', bluegiant: 'Blue giant' };
+  var KIND_NAMES = { main: null, magnetar: 'Magnetar', pulsar: 'Pulsar', whitedwarf: 'White dwarf',
+                     bluegiant: 'B star', giant: 'Red giant' };
   function describe(star, seed) {
     var p = profile(star, seed);
     if (!p) return null;
     var a = p.activity;
     var word = p.kind === 'magnetar' ? 'magnetar - violent'
+             : p.kind === 'pulsar' ? 'no loops - a hard glow and a wind'
              : a >= 0.9 ? 'flare star - saturated'
              : a >= 0.6 ? 'active'
              : a >= 0.25 ? 'moderate'
              : a >= 0.1 ? 'quiet' : 'still';
-    var conv = p.kind !== 'main' ? (p.kind === 'magnetar' ? 'none - a crust, not an envelope' : 'none to speak of')
+    var conv = p.kind === 'giant' ? 'most of the way down'
+             : p.kind !== 'main' ? (p.kind === 'magnetar' || p.kind === 'pulsar' ? 'none - a crust, not an envelope' : 'none to speak of')
              : p.conv >= 0.999 ? 'all the way through'
              : p.conv >= 0.02 ? 'outer ' + Math.round(p.conv * 100) + '%'
              : 'a skin - no dynamo';
@@ -983,7 +1049,7 @@
     var w = [];
     if (p.bands.uvb + p.bands.uvc + p.chromo > 0.08 || p.kind === 'whitedwarf' || p.kind === 'bluegiant') w.push('uvbc');
     if (p.bands.blue + p.bands.uva > 0.3 || p.kind === 'bluegiant') w.push('blue');
-    if (p.hardBase > 0.01 || p.kind === 'magnetar') w.push('hard');
+    if (p.hardBase > 0.01 || p.kind === 'magnetar' || p.kind === 'pulsar') w.push('hard');
     return w;
   }
 
@@ -998,7 +1064,8 @@
     loopsAt: loopsAt, loopShape: loopShape, visibleLoops: visibleLoops,
     bigBucket: bigBucket, fineBucket: fineBucket,
     exposureAt: exposureAt, starToWorld: starToWorld, spinAngle: spinAngle,
-    drawnRadius: drawnRadius, visual: visual,
+    drawnRadius: drawnRadius, visual: visual, KIND_OF: KIND_OF, kindOf: kindOf,
+    MAG_HARD_K: MAG_HARD_K, MAG_ARRIVE_REL: MAG_ARRIVE_REL,
     applyDose: applyDose, behindFilters: behindFilters, ratesFor: ratesFor,
     FILTER_CUT: FILTER_CUT, SHIELD_LEAK: SHIELD_LEAK, P_SV_H: P_SV_H,
     CREW_LETHAL_SV: CREW_LETHAL_SV, PAX_LETHAL_SV: PAX_LETHAL_SV,

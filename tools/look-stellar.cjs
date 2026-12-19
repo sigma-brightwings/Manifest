@@ -48,9 +48,12 @@ var stars = [
                     function (p) { return p.activity > 0.6 && p.activity < 0.85; })],
   ['flare-m', find(function (n) { return star(n, 'M', 0.28, 3200, 0.33, '#ff7a52'); },
                    function (p) { return p.activity > 0.95; })],
-  ['magnetar', star('Probe', 'NS', 1.5, 4.5e6, 12 / R_SUN, '#c9b8ff', 'magnetar', 2e-4)],
-  ['whitedwarf', star('Probe', 'DA', 0.6, 24000, 0.0126, '#eaf2ff', 'whitedwarf', 0.05)],
-  ['bluegiant', star('Probe', 'B', 8, 19000, 8, '#9dbbff', 'bluegiant', 1200)]
+  /* The stranger suns by their generate.js codes, and the magnetar. */
+  ['magnetar', star('Probe', 'NS', 1.5, 4.5e6, 12 / R_SUN, '#c9b8ff', 'mag', 60)],
+  ['whitedwarf', star('Probe', 'D', 0.6, 24000, 0.0126, '#e4ecff', 'wd', 0.05)],
+  ['bstar', star('Probe', 'B', 5, 17000, 3.6, '#a9c6ff', 'B', 280)],
+  ['redgiant', star('Probe', 'K III', 1.4, 4300, 20, '#ff9a5c', 'giant', 120)],
+  ['pulsar', star('Probe', 'NS', 1.4, 4e5, 12 / R_SUN, '#d6ecff', 'ns', 0.01)]
 ];
 /* And the two close up, where the convection has pixels to show in: the
      third entry is the disc's radius in pixels. */
@@ -61,7 +64,7 @@ stars.push(['flare-m-close', stars[2][1], 700]);
 function moment(s) {
   var p = St.profile(s);
   var t0 = 86400 * 40;
-  var step = p.kind === 'magnetar' ? 1.3 : 23;
+  var step = p.kind === 'magnetar' || p.kind === 'pulsar' ? 1.3 : 23;
   for (var k = 0; k < 4000; k++) {
     var t = t0 + k * step;
     var v = St.visual(s, t, GL.STELLAR.LOOP_N, GL.STELLAR.LOOP_S);
@@ -73,7 +76,7 @@ function moment(s) {
 function uniformsFor(s, t) {
   var N = GL.STELLAR.LOOP_N, S = GL.STELLAR.LOOP_S;
   var v = St.visual(s, t, N, S), p = v.p;
-  var kind = { main: 0, magnetar: 1, whitedwarf: 2, bluegiant: 3 }[p.kind] || 0;
+  var kind = GL.STELLAR.KIND_NUM[p.kind] || 0;     // the game's own map: a giant draws as a star, a pulsar as a spark
   var P = [], A = [], X = [], ext = 0;
   for (var i = 0; i < N; i++) {
     var L = v.loops[i];

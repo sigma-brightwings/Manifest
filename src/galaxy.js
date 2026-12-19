@@ -172,20 +172,7 @@
      * one implementation. A Greek prefix disambiguates the handful of
      * collisions a twenty-syllable name generator inevitably produces. */
     var seen = {};
-    for (var s = 0; s < stars.length; s++) {
-      var pre = Gen.starPreview(stars[s].seed);
-      stars[s].name = pre.name;
-      stars[s].cls = pre.cls;
-      stars[s].color = pre.color;
-      stars[s].luminosity = pre.luminosity;
-      stars[s].temp = pre.temp;
-      if (seen[pre.name] !== undefined) {
-        stars[s].name = STAR_PREFIX[seen[pre.name] % STAR_PREFIX.length] + ' ' + pre.name;
-        seen[pre.name]++;
-      } else {
-        seen[pre.name] = 1;
-      }
-    }
+    for (var s = 0; s < stars.length; s++) nameStar(stars[s], seen);
 
     /* Territory. Its own named substream, keyed off rootSeed directly (not
      * forked from `rng` above) so adding it never consumes a draw that star
@@ -202,12 +189,14 @@
     /* And who resents whom. Last, out of its own stream, reading nothing
      * but the roster — so it moved no border in any existing galaxy. */
     var rivals = assignRivalries(rootSeed, factions);
-    /* And the frontier's strange stars (2026-12-16, generate.js EXOTIC).
-     * LAST of all, out of their own stream, and appended: nothing above
-     * ever saw them, so every star, border, restriction and black site in
-     * every existing galaxy is exactly where it was. opts.noExotics leaves
-     * them out, for the suite to prove that. */
-    if (!opts.noExotics) addExotics(rootSeed, stars, seen);
+    /* And the stranger suns, after everything (2026-12-17): appended, out of
+     * their own stream, so every star above keeps its place, its name, its
+     * flag and its system. opts.noExotics builds the galaxy as it was. */
+    if (!opts.noExotics) appendExotics(rootSeed, stars, radius, thickness, seen, factions);
+    /* And the magnetars after them (2026-12-16, stellar.js): their own
+     * stream, appended, so every stranger sun above is where 1.8.0 put it.
+     * opts.noMagnetars builds the galaxy as 1.8.0 had it. */
+    if (!opts.noExotics && !opts.noMagnetars) appendMagnetars(rootSeed, stars, radius, seen);
 
     var galaxy = {
       seed: rootSeed, stars: stars, radius: radius,
@@ -272,52 +261,125 @@
               galaxy.rivals[a] && galaxy.rivals[a][b]);
   }
 
-  /* --- the frontier's strange stars (2026-12-16) ----------------------------
-   * One per entry of Gen.EXOTIC_ORDER, ids x0, x1, ..., seeds root + ':x' + i
-   * - which is how Gen.exoticOf knows what each one is without being told.
+  /* The map's label for a star, from the same preview the system is built
+   * from. A Greek prefix for the handful of collisions. */
+  function nameStar(star, seen) {
+    var pre = Gen.starPreview(star.seed);
+    star.name = pre.name;
+    star.cls = pre.cls;
+    star.color = pre.color;
+    star.luminosity = pre.luminosity;
+    star.temp = pre.temp;
+    /* What its spectrum says about the ground round it (generate.js
+     * metallicityOf, survey.js metalFactor): readable from the chart. */
+    star.metallicity = pre.metallicity;
+    if (pre.exotic) { star.exotic = pre.exotic; star.exoticLabel = pre.exoticLabel; }
+    if (seen[pre.name] !== undefined) {
+      star.name = STAR_PREFIX[seen[pre.name] % STAR_PREFIX.length] + ' ' + pre.name;
+      seen[pre.name]++;
+    } else {
+      seen[pre.name] = 1;
+    }
+  }
+
+  /* ---- THE MAGNETARS (2026-12-16; generate.js EXOTIC_KINDS.mag) ----------
+   * MAGNETARS_PER_MAP of them, ids continuing the list, seeds tagged 'mag'
+   * the way the stranger suns are tagged, so Gen.exoticKind knows one from
+   * its seed alone.
    *
-   * WHERE. Each is hung off an unclaimed star (the frontier, which starts
-   * 21+ ly from home in every seed measured) at 2.5-5.5 ly, so it is a hop
-   * from somewhere and never stranded (MAX_HOP_LY); never inside
-   * MIN_SEPARATION of anything, the earlier exotics included. The anchor
-   * is drawn from the frontier sorted by id, so the draw sees a stable
-   * list. Unclaimed themselves: nobody holds a magnetar. */
-  var EXOTIC_HOP = [2.5, 5.5];
-  function addExotics(rootSeed, stars, seen) {
-    var order = (Gen && Gen.EXOTIC_ORDER) || [];
-    if (!order.length) return;
-    var xr = new RNG('galaxy-exotic|' + rootSeed);
+   * WHERE. Hung off a star nobody holds (the frontier, which starts 21+ ly
+   * from home in every seed measured) at 2.5-5.5 ly, so each is a hop from
+   * somewhere and never stranded (MAX_HOP_LY); never inside 1.5 x
+   * MIN_SEPARATION of anything, and never outside the cluster's radius (a
+   * frontier star near the rim would otherwise throw one off the map, and
+   * the map, the long-range scan and galaxy.test all stop at the rim). The
+   * anchor is never another exotic: a
+   * magnetar beside a pulsar would be a remnant cluster nobody asked for.
+   * Nobody holds one, and nothing claims one later: a magnetar is no
+   * empire's. */
+  var MAGNETARS_PER_MAP = 6, MAGNETAR_HOP = [2.5, 5.5];
+  function appendMagnetars(rootSeed, stars, radius, seen) {
+    var xr = new RNG('galaxy-magnetar|' + rootSeed);
     var frontier = stars.filter(function (st) {
-      return !st.factionId && !st.restricted && !st.blackSite && st.id !== 's0';
+      return !st.factionId && !st.restricted && !st.blackSite && !st.exotic && st.id !== 's0';
     });
     if (!frontier.length) return;
-    for (var i = 0; i < order.length; i++) {
+    for (var i = 0; i < MAGNETARS_PER_MAP; i++) {
       var placed = null;
       for (var tries = 0; tries < 60 && !placed; tries++) {
         var anchor = frontier[xr.int(0, frontier.length - 1)];
-        var d = xr.range(EXOTIC_HOP[0], EXOTIC_HOP[1]);
+        var d = xr.range(MAGNETAR_HOP[0], MAGNETAR_HOP[1]);
         var th = xr.angle(), u = xr.range(-0.35, 0.35);
         var c = Math.sqrt(1 - u * u);
         var p = { x: anchor.x + d * c * Math.cos(th), y: anchor.y + d * c * Math.sin(th), z: anchor.z + d * u };
-        var ok = true;
-        for (var j = 0; j < stars.length; j++) {
+        var ok = Math.hypot(p.x, p.y) <= radius;
+        for (var j = 0; ok && j < stars.length; j++) {
           if (distance3(stars[j], p) < MIN_SEPARATION * 1.5) { ok = false; break; }
         }
         if (ok) placed = p;
       }
       if (!placed) continue;
-      var id = 'x' + i;
-      var st = makeStar(id, rootSeed + ':' + id, placed.x, placed.y, placed.z);
-      var pre = Gen.starPreview(st.seed);
-      st.name = pre.name; st.cls = pre.cls; st.color = pre.color;
-      st.luminosity = pre.luminosity; st.temp = pre.temp;
-      st.exotic = pre.exotic || null;
-      if (seen[pre.name] !== undefined) {
-        st.name = STAR_PREFIX[seen[pre.name] % STAR_PREFIX.length] + ' ' + pre.name;
-        seen[pre.name]++;
-      } else {
-        seen[pre.name] = 1;
+      var id = 's' + stars.length;
+      var st = makeStar(id, Gen.exoticSeed(rootSeed + ':' + id, 'mag'), placed.x, placed.y, placed.z);
+      nameStar(st, seen);
+      stars.push(st);
+    }
+  }
+
+  /* ---- THE STRANGER SUNS (2026-12-17; generate.js EXOTIC_KINDS) ----------
+   * One for every EXOTIC_PER existing stars, placed by the same rule that
+   * placed the rest (the same radial fall-off and thickness, MIN_SEPARATION
+   * from everything), and never further than EXOTIC_REACH from a star that
+   * was already there, so none is stranded and none needs the stranding
+   * pass to pull it in - which would move it after its neighbours had been
+   * measured against it.
+   *
+   * Who holds one: the empire holding the nearest existing star, if that is
+   * within EXOTIC_CLAIM_LY and the star is not a pulsar. Nobody settles in
+   * a neutron star's wind; plenty would dig there. Never restricted and
+   * never a black site - those allocations were made before these existed
+   * and are not reopened. */
+  var EXOTIC_PER = 8;
+  var EXOTIC_REACH = 7.5;        // ly, inside MAX_HOP_LY
+  var EXOTIC_CLAIM_LY = 4.5;
+  function appendExotics(rootSeed, stars, radius, thickness, seen, factions) {
+    /* Only an EMPIRE takes one in. A minor power, a Syndicate hold or a
+     * pirate band is a sized allocation (PIRATE_BAND_STARS and the rest),
+     * made before these existed; the first build let a band inherit a
+     * fourth system off its neighbour and broke its own cap (galaxy.test). */
+    var major = {};
+    (factions || []).forEach(function (f) { if (!f.outlaw && !f.parentId && !f.minor) major[f.id] = true; });
+    var xr = new RNG('galaxy-exotic|' + rootSeed);
+    var nOrig = stars.length;
+    var want = Math.round(nOrig / EXOTIC_PER);
+    var total = 0, kinds = Gen.EXOTIC_ORDER, share = Gen.EXOTIC_SHARE, k;
+    for (k = 0; k < kinds.length; k++) total += share[kinds[k]];
+    for (var n = 0; n < want; n++) {
+      /* Kind first, then a place: every exotic takes its kind roll whether
+       * or not a place is found, so one failed placement does not change
+       * what every later one is. */
+      var roll = xr.next() * total, kind = kinds[kinds.length - 1];
+      for (k = 0; k < kinds.length; k++) { roll -= share[kinds[k]]; if (roll <= 0) { kind = kinds[k]; break; } }
+      var placed = null;
+      for (var tries = 0; tries < 80 && !placed; tries++) {
+        var r = radius * Math.pow(xr.next(), 0.62);
+        var th = xr.angle();
+        var z = xr.gauss(0, thickness * 0.45);
+        if (Math.abs(z) > thickness) z = xr.range(-thickness, thickness);
+        var p = { x: r * Math.cos(th), y: r * Math.sin(th), z: z };
+        var nd = Infinity, near = null, ok = true;
+        for (var i = 0; i < stars.length; i++) {
+          var d = distance3(stars[i], p);
+          if (d < MIN_SEPARATION) { ok = false; break; }
+          if (i < nOrig && d < nd) { nd = d; near = stars[i]; }
+        }
+        if (ok && nd <= EXOTIC_REACH) placed = { p: p, near: near, nd: nd };
       }
+      if (!placed) continue;
+      var id = 's' + stars.length;
+      var st = makeStar(id, Gen.exoticSeed(rootSeed + ':' + id, kind), placed.p.x, placed.p.y, placed.p.z);
+      if (kind !== 'ns' && placed.nd <= EXOTIC_CLAIM_LY && major[placed.near.factionId]) st.factionId = placed.near.factionId;
+      nameStar(st, seen);
       stars.push(st);
     }
   }
@@ -1251,6 +1313,8 @@
     CAPITAL0_NEAR_HOME_LY: CAPITAL0_NEAR_HOME_LY,
     FRONTIER_OUTPOSTS: FRONTIER_OUTPOSTS,
     DEFAULT_STARS: DEFAULT_STARS,
+    EXOTIC_PER: EXOTIC_PER, EXOTIC_REACH: EXOTIC_REACH, EXOTIC_CLAIM_LY: EXOTIC_CLAIM_LY,
+    MAGNETARS_PER_MAP: MAGNETARS_PER_MAP, MAGNETAR_HOP: MAGNETAR_HOP,
     CLUSTER_RADIUS: CLUSTER_RADIUS,
     FUEL_PER_LY_PER_TONNE: FUEL_PER_LY_PER_TONNE,
     HOURS_PER_LY: HOURS_PER_LY,

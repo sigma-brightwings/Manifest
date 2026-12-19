@@ -85,11 +85,29 @@ section('--- 1. the physics anchors ---');
   check('a red dwarf\'s CMEs mostly fail to escape when it is active (Alvarado-Gomez 2018)',
         pM.activity < 0.5 || pM.cmeEscape < 0.7, 'a ' + pM.activity.toFixed(2) + ' escape ' + pM.cmeEscape.toFixed(2));
 
-  var mag = St.profile(star({ exotic: 'magnetar', type: 'NS', m: 1.5, r: 12 / R_SUN, temp: 5e6, lum: 2e-4, name: 'Spark' }));
+  /* lum is R^2 T^4 for 12 km at 5 MK, as Gen.exoticPreview makes it: a
+   * hundred-odd suns, nearly all of it X-ray. */
+  var mag = St.profile(star({ exotic: 'mag', type: 'NS', m: 1.5, r: 12 / R_SUN, temp: 5e6, lum: 167, name: 'Spark' }));
   check('a magnetar spins in seconds', mag.rotDays * DAY >= 2 && mag.rotDays * DAY <= 12, (mag.rotDays * DAY).toFixed(1) + ' s');
   check('and is all field: activity 1, a constant hard glow', mag.activity === 1 && mag.hardBase > 100);
-  check('it is drawn as its magnetosphere, not its 12 km', St.drawnRadius({ exotic: 'magnetar', radius: 12 }) === St.MAGNETAR_VIS_KM);
+  check('it is drawn as its magnetosphere, not its 12 km', St.drawnRadius({ exotic: 'mag', radius: 12 }) === St.MAGNETAR_VIS_KM);
   check('an ordinary star is drawn at its radius', St.drawnRadius(SUN) === SUN.radius);
+
+  /* The stranger suns of 1.8.0, by their codes. */
+  var giant = St.profile(star({ exotic: 'giant', type: 'K III', m: 1.4, r: 20, temp: 4300, lum: 120, name: 'Swell' }));
+  check('a red giant is convective most of the way down, and slow', giant.kind === 'giant' && giant.conv > 0.5 && giant.rotDays >= 200);
+  check('so it is quiet, near the Sun\'s activity or under', giant.activity < 0.5, giant.activity.toFixed(2));
+  check('and its granules are few and huge', giant.granCells > 0 && giant.granCells < 12);
+  var ns = St.profile(star({ exotic: 'ns', type: 'NS', m: 1.4, r: 12 / R_SUN, temp: 4e5, lum: 0.01, name: 'Beacon' }));
+  check('a pulsar has no loops and no storms, only a hard glow', ns.kind === 'pulsar' && ns.loopRate === 0 && ns.bigPerDay === 0 && ns.hardBase > 0);
+  check('and asks for the laminate', St.wantsFilters(ns).indexOf('hard') >= 0);
+  var wd = St.profile(star({ exotic: 'wd', type: 'D', m: 0.6, r: 0.0126, temp: 24000, lum: 0.05, name: 'Ember' }));
+  var bs = St.profile(star({ exotic: 'B', type: 'B', m: 5, r: 3.6, temp: 17000, lum: 280, name: 'Lantern' }));
+  check('a white dwarf and a B star run no dynamo', wd.kind === 'whitedwarf' && bs.kind === 'bluegiant' && wd.activity < 0.15 && bs.activity < 0.15);
+  check('and both ask for UV glass', St.wantsFilters(wd).indexOf('uvbc') >= 0 && St.wantsFilters(bs).indexOf('uvbc') >= 0);
+  var ens = St.exposureAt({ stars: [star({ exotic: 'ns', type: 'NS', m: 1.4, r: 12 / R_SUN, temp: 4e5, lum: 0.01, name: 'Beacon' })] },
+                         { x: 0.03 * AU, y: 0, z: 0 }, 1e6, { noEvents: true });
+  check('a pulsar\'s innermost worlds want the laminate, and are not instant death', ens.hard > 0.2 && ens.hard < 2, ens.hard.toFixed(2) + ' Sv/h at 0.03 AU');
 })();
 
 section('--- 2. same star, same storms ---');
@@ -197,11 +215,17 @@ section('--- 4. exposure: distance, light, storms ---');
     check('and nothing on the far side of the star', !miss.storms.some(function (x) { return x.id === found.id; }));
   }
 
-  var mag = star({ exotic: 'magnetar', type: 'NS', m: 1.5, r: 12 / R_SUN, temp: 5e6, lum: 2e-4, name: 'Spark' });
+  var mag = star({ exotic: 'mag', type: 'NS', m: 1.5, r: 12 / R_SUN, temp: 5e6, lum: 167, name: 'Spark' });
   var em = St.exposureAt({ stars: [mag] }, { x: 1 * AU, y: 0, z: 0 }, 1e6, { noEvents: true });
   check('a magnetar\'s hard glow is lethal at 1 AU in hours', em.hard * 6 > St.PILOT_LETHAL_SV, em.hard.toFixed(0) + ' Sv/h');
-  var em2 = St.exposureAt({ stars: [mag] }, { x: 120 * AU, y: 0, z: 0 }, 1e6, { noEvents: true });
-  check('and a working hazard, not a wall, out at its belt', em2.hard < 0.1 && em2.hard > 0.01, em2.hard.toFixed(3) + ' Sv/h');
+  /* Its remnant belt sits 6-12 sqrt(L) AU out (rings.js) and a jump comes
+   * out at MAG_ARRIVE_REL sqrt(L), the middle of it. */
+  var beltAU = St.MAG_ARRIVE_REL * Math.sqrt(167);
+  var em2 = St.exposureAt({ stars: [mag] }, { x: beltAU * AU, y: 0, z: 0 }, 1e6, { noEvents: true });
+  check('and a working hazard, not a wall, out at its belt', em2.hard < 0.1 && em2.hard > 0.01,
+        em2.hard.toFixed(3) + ' Sv/h at ' + beltAU.toFixed(0) + ' AU');
+  var em6 = St.exposureAt({ stars: [mag] }, { x: 6 * Math.sqrt(167) * AU, y: 0, z: 0 }, 1e6, { noEvents: true });
+  check('the same at any magnetar: 0.05 Sv/h at the belt\'s inner edge', Math.abs(em6.hard - 0.05) < 0.005, em6.hard.toFixed(3));
 })();
 
 section('--- 5. the filters ---');
@@ -352,12 +376,13 @@ section('--- 8. the calibration (doctrine 6) ---');
 
   var magPre = null;
   var g2 = Galaxy.build('stellar-cal0');
-  g2.stars.some(function (s) { if (s.exotic === 'magnetar') { magPre = Gen.starPreview(s.seed); return true; } });
+  g2.stars.some(function (s) { if (s.exotic === 'mag') { magPre = Gen.starPreview(s.seed); return true; } });
   check('the frontier has a magnetar', !!magPre);
   if (magPre) {
     var mb = { id: 'b0', kind: 'star', name: magPre.name, type: magPre.cls, mass: magPre.mass, radius: magPre.radius,
-               temp: magPre.temp, luminosity: magPre.luminosity, exotic: 'magnetar' };
-    var em = St.exposureAt({ stars: [mb] }, { x: 120 * AU, y: 0, z: 0 }, 3e7, { noEvents: true });
+               temp: magPre.temp, luminosity: magPre.luminosity, exotic: 'mag' };
+    var beltAt = St.MAG_ARRIVE_REL * Math.sqrt(magPre.luminosity);   // mid-belt, where a jump drops you
+    var em = St.exposureAt({ stars: [mb] }, { x: beltAt * AU, y: 0, z: 0 }, 3e7, { noEvents: true });
     check('living at its belt unfiltered would kill you', em.hard * EQ > St.PILOT_LETHAL_SV, (em.hard * EQ).toFixed(1) + ' Sv');
     check('and a laminate makes a working visit possible', em.hard * 0.15 * 24 < 0.5, (em.hard * 0.15 * 24).toFixed(2) + ' Sv/day');
   }

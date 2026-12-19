@@ -6,8 +6,9 @@
  * CLAUDE.md says a threshold is chosen from a distribution, not a feeling.
  * So: for main-sequence stars sampled across galaxy seeds, and for every
  * frontier exotic in a few, a point held at the habitable zone's middle
- * (sqrt(L) AU; for a magnetar, its remnant belt's typical 120 AU) and at
- * the arrival radius main.js uses, for `days` of game time:
+ * (sqrt(L) AU; for a magnetar, the inner edge of the remnant belt its
+ * system actually generates) and at the arrival radius main.js uses, for
+ * `days` of game time:
  *
  *   activity     the 0-1 dynamo number
  *   uv, hard     Sv/day from the light, before any filter
@@ -26,10 +27,11 @@
 var path = require('path');
 global.window = global;
 var SRC = path.join(__dirname, '..', 'src');
-require(path.join(SRC, 'vec3.js'));
-require(path.join(SRC, 'economy.js'));
+['vec3', 'rng', 'kepler', 'economy'].forEach(function (m) { require(path.join(SRC, m + '.js')); });
 var Gen = require(path.join(SRC, 'generate.js'));
+require(path.join(SRC, 'sim.js'));
 var Galaxy = require(path.join(SRC, 'galaxy.js'));
+require(path.join(SRC, 'rings.js'));        // the magnetar's remnant belt
 var St = require(path.join(SRC, 'stellar.js'));
 
 var NSEEDS = +(process.argv[2] || 30), DAYS = +(process.argv[3] || 30);
@@ -67,7 +69,17 @@ function measure(star, dAU) {
 
 function arrivalAU(pre) {
   var L = pre.layoutL || pre.luminosity;
-  return Math.max(2.7 * Math.sqrt(L), 1.77 * Math.sqrt(L) * 1.6);
+  var R = Math.max(2.7 * Math.sqrt(L), 1.77 * Math.sqrt(L) * 1.6);
+  /* main.js enterSystem holds a magnetar's arrivals further out still. */
+  if (pre.exotic === 'mag') R = Math.max(R, St.MAG_ARRIVE_REL * Math.sqrt(pre.luminosity));
+  return R;
+}
+/* A magnetar's remnant belt, where it is in its own system (rings.js
+ * debris): the place anyone would actually go. */
+function magBeltAU(gal, st) {
+  var sys = Gen.generateSystem(st.seed, Galaxy.systemOpts(gal, st));
+  var b = (sys.belts || []).filter(function (x) { return x.id === 'belt-exotic'; })[0];
+  return b ? b.inner / AU : 6 * Math.sqrt(Gen.starPreview(st.seed).luminosity);
 }
 
 function q(list, f) { var s = list.slice().sort(function (a, b) { return a - b; }); return s[Math.min(s.length - 1, Math.floor(f * s.length))]; }
@@ -96,7 +108,7 @@ seeds.forEach(function (seed, k) {
   if (k < 3) g.stars.filter(function (s) { return s.exotic; }).forEach(function (st) {
     var pre = Gen.starPreview(st.seed);
     var star = starOf(pre);
-    var dIn = pre.exotic === 'magnetar' ? 120 : Math.sqrt(pre.luminosity);
+    var dIn = pre.exotic === 'mag' ? magBeltAU(g, st) : Math.sqrt(pre.luminosity);
     var a = measure(star, dIn), b = measure(star, arrivalAU(pre));
     (exo[pre.exotic] = exo[pre.exotic] || []).push({ at: a, arr: b, dIn: dIn, dArr: arrivalAU(pre) });
   });
