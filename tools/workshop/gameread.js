@@ -121,7 +121,9 @@ var out = { id: id, kind: entry.kind, metresPerUnit: mpu, berths: [], lifts: [],
 });
 /* The game's own reports, in its words. Each list is one of the things
  * libPort adds to the art, and each line says what it built or why not. */
-[['recesses', 'Lift pit'], ['pads', 'Level pad'], ['landings', 'Landing'], ['doors', 'Lift door']].forEach(function (kv) {
+/* lib.liftGates and lib.landings arrived with the lift work's blast doors
+ * and wall landings (3af580f); a list the game does not make is skipped. */
+[['recesses', 'Lift pit'], ['pads', 'Level pad'], ['landings', 'Landing'], ['liftGates', 'Blast doors']].forEach(function (kv) {
   var list = lib[kv[0]];
   if (!Array.isArray(list)) return;
   list.forEach(function (r) {
@@ -129,6 +131,7 @@ var out = { id: id, kind: entry.kind, metresPerUnit: mpu, berths: [], lifts: [],
     var line = { what: kv[1], node: r.node || r.name || null, built: r.built !== undefined ? !!r.built : (r.ok !== undefined ? !!r.ok : null) };
     if (r.why) line.why = String(r.why);
     if (r.housing) line.note = 'closed housing under the hull';
+    if (Array.isArray(r.ends) && r.ends.length) line.note = 'at ' + r.ends.length + ' end' + (r.ends.length > 1 ? 's' : '');
     out.reports.push(line);
   });
 });
