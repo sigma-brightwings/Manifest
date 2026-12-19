@@ -51,11 +51,16 @@ function frame(G) { return R.bridgeFrame(G.ship); }
 console.log('which hulls');
 check('the Bollard and the Hawser carry arms', Arms.hasArms(tug('bollard')) && Arms.hasArms(tug('heavytug')));
 /* Astra, 2026-12-16: "those models with grab arms are now for building
- * station infrastructure only". */
+ * station infrastructure only" - then, 2026-12-19: "let them fit mining
+ * lasers again, but one mining laser, not multiple". */
 ['bollard', 'heavytug'].forEach(function (id) {
-  var v = global.Combat.canFit({ hullId: id, fit: {}, cargo: {} }, 'mininglaser');
-  check(global.Combat.HULLS[id].name + ' takes no mining laser, and says why', !v.ok && /station/i.test(v.why), v.why);
-  check('but still takes a gun', global.Combat.canFit({ hullId: id, fit: {}, cargo: {} }, 'phpulse').ok);
+  var nm = global.Combat.HULLS[id].name;
+  check(nm + ' takes a mining laser', global.Combat.canFit({ hullId: id, fit: {}, cargo: {} }, 'mininglaser').ok);
+  check('and still takes a gun', global.Combat.canFit({ hullId: id, fit: {}, cargo: {} }, 'phpulse').ok);
+  var one = { hullId: id, fit: { hardpoint0: 'mininglaser' }, cargo: {} };
+  var v2 = global.Combat.canFit(one, 'mininglaser', 'hardpoint1');
+  check(nm + ' refuses a second mining laser, and says why', !v2.ok && /one mining laser/i.test(v2.why), v2.why);
+  check('swapping the one she has is still allowed', global.Combat.canFit(one, 'mininglaser', 'hardpoint0').ok);
 });
 check('a Sump still does', global.Combat.canFit({ hullId: 'sump', fit: {}, cargo: {} }, 'mininglaser').ok);
 var talonG = world(tug('bollard')); talonG.ship.hullId = 'talon';

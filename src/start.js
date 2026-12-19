@@ -101,7 +101,9 @@
       trade: { hull: 'talon', fit: ['phpulse', 'portanalyser', 'shield'],
                note: 'a Talon with a trade analyser and a shield' },
       /* A Talon since 2026-12-16; it was the Bollard, until Astra ruled the
-       * hulls with grab arms "for building station infrastructure only".
+       * hulls with grab arms "for building station infrastructure only"
+       * (they may carry one mining laser since 2026-12-19, but no start
+       * flies them).
        * The one armed hull at her price without them, and her hold is 64 t
        * to the tug's 20. The floor below went up so that Normal is still
        * worth what it was. */

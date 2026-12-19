@@ -2208,11 +2208,19 @@
   function canFit(ship, id, key) {
     var item = EQUIPMENT[id];
     if (!item) return { ok: false, why: 'no such equipment' };
-    /* ARMS ARE FOR BUILDING (Astra, 2026-12-16): the two hulls with grab arms
-     * are "for building station infrastructure only", so neither is a miner.
-     * One already fitted stays: this is asked when something is fitted. */
+    /* ONE LASER ON THE ARMS (Astra, 2026-12-19): the two hulls with grab
+     * arms were "for building station infrastructure only" (2026-12-16) and
+     * so took no mining laser; then "let them fit mining lasers again, but
+     * one mining laser, not multiple". So a tug may cut what her arms then
+     * carry, but she is never a full miner. Swapping the one she has (same
+     * slot) is still a swap, not a second. */
     if (id === 'mininglaser' && hullOf(ship) && hullOf(ship).grabArms) {
-      return { ok: false, why: 'the ' + hullOf(ship).name + ' is built for station work - her arms are where the laser would cut' };
+      var lasers = fittedList(ship);
+      for (var ml = 0; ml < lasers.length; ml++) {
+        if (lasers[ml].item.id === 'mininglaser' && lasers[ml].key !== key) {
+          return { ok: false, why: 'the ' + hullOf(ship).name + ' carries one mining laser at most - her arms do the rest' };
+        }
+      }
     }
     /* The slipspace bay is never empty, so a drive for it is always a
      * replacement of whatever is there - never "no free slot", and never

@@ -330,8 +330,8 @@ playtesting.
 
 ### Changed (2026-12-16)
 
-- **Grab arms are for building stations.** The Bollard and the Hawser no
-  longer take a mining laser. One already fitted stays. The Normal mining
+- **Grab arms are for building stations.** The Bollard and the Hawser
+  carry one mining laser at most; their arms do the rest. The Normal mining
   start flies a Talon instead, worth the same in all, with three times the
   hold.
 
