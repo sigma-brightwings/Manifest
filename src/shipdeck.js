@@ -305,6 +305,39 @@
    * holding the console": see CRAWL below. */
   var LS = { M: [2.2, 2.0], L: [2.6, 2.8], XL: [2.8, 3.2] };              // width, length
   var LS_H = 2.25;
+  /* THE RADIO ROOM (2026-12-19). Astra: "FTL radio should be an instrument
+   * you interact with on the top deck", and then: "make sure it is a
+   * reachable room on all models and that the console opens its own window
+   * which you can't really easily get to from the F 1-F12 menus." So it is
+   * a place you walk to, on the deck you fly her from, on every hull - and
+   * what it opens is main.js's and radio.js's.
+   *
+   * WHERE, measured before it was chosen (doctrine 6: a throwaway copy of
+   * this planner run over all 23 hulls through Render.shipInterior and the
+   * real fitter, that day):
+   *   - the five lift hulls: on the bridge deck, off the PORT wall of the
+   *     lift lobby, running aft beside the car. The lobby is the only room
+   *     on that deck with a wall to spare, and port is the side its glass
+   *     can lose without the helm losing its view aft to starboard;
+   *   - the other 18: on the main deck (their only one), off the STARBOARD
+   *     wall of the passage, aft of whatever is already there - the
+   *     crawlspace on an S, life support on an M or L, the reactor block on
+   *     the four block hulls. The airlock is last down the port wall on
+   *     every hull, so starboard is where the free wall is.
+   * 23 of 23 placed, inside her, reached upright from the seat, nothing
+   * left out and nothing misfit. What gave way: the Crawler's own radio
+   * room is narrowed to 1.9 m; the Sump and the Heavy Tug have no free wall
+   * at all, so their passage grows by the room (8.51 to 10.68 m, 8.56 to
+   * 10.73 m) and their hold's deckhead comes down from 2.9 to 2.7 to stay
+   * inside her. On the other 20 nothing that was there moves.
+   *
+   * An S's is a booth, and it is 1.8 m long where the design said "about
+   * 1.2": with the console across its aft wall and a body 0.3 m from every
+   * wall (walk.js RADIUS), anything shorter cannot be stepped into through
+   * its own door. It takes no draw at all: it is placed by the rooms
+   * already there, so no seed's ship changes but by having it. */
+  var RADIO = { S: [1.3, 1.8], M: [1.6, 1.8], L: [2.0, 2.0], XL: [2.2, 2.2] };   // width, length
+  var RADIO_H = 2.25;
   /* THE CRAWLSPACE. Not through the bulkhead behind you: aft of it is the
    * passage and its wall, and the only part of an S cockpit's aft wall
    * that is not in front of one or the other is 0.3-0.6 m wide (a Wren's
@@ -693,6 +726,15 @@
      * it - see `lsd` above - rather than one built through the block. */
     if (block) stbdNeed = BLOCK_CTL + WALL_T + BLOCK_RL;
     else if (lsd) stbdNeed += (med || eng ? SIDE_GAP + WALL_T : 0) + lsd[1];
+    /* The radio room (2026-12-19, RADIO), the last down the starboard wall
+     * and never left out. On a lift hull it is off the lobby, a deck up,
+     * and asks nothing of this passage; an S's passage is already longer
+     * than its booth (measured). So this is the one line by which the room
+     * can lengthen a passage, and it does so on two hulls (the Sump and
+     * the Heavy Tug). */
+    var rdo = RADIO[size].slice();
+    rdo[0] = W('radio', rdo[0]);
+    if (big && !decked) stbdNeed += SIDE_GAP + WALL_T + rdo[1];
     var len = PASSAGE_LEN[size] * (0.9 + 0.2 * rng.next());
     if (crewed) len = Math.max(len, qLen + 0.6);
     len = Math.max(len, portNeed + 0.6);
@@ -757,14 +799,19 @@
 
     /* A room off the passage, its door at its forward end, as the
      * quarters' is. `side` -1 for port, 1 for starboard; `z1` its forward
-     * wall. The door's box spans the wall's thickness, as every door's does. */
-    function sideRoom(id, kind, side, z1, width, length, h, label, doorLabel) {
-      var xin = side * (PASSAGE_HW + WALL_T);
+     * wall. The door's box spans the wall's thickness, as every door's does.
+     * `host`, `hostHW` (2026-12-19): the room it hangs off and that room's
+     * half-width, for the one side room that is not off the passage - the
+     * radio room off a lift hull's lobby. Left out, the passage. */
+    function sideRoom(id, kind, side, z1, width, length, h, label, doorLabel, host, hostHW) {
+      host = host || passage;
+      hostHW = hostHW > 0 ? hostHW : PASSAGE_HW;
+      var xin = side * (hostHW + WALL_T);
       var x0 = side < 0 ? xin - width : xin, x1 = side < 0 ? xin : xin + width;
       var r = room(id, kind, x0, x1, z1 - length, z1, h, label);
       var zc = z1 - 0.7;
-      var wall = side < 0 ? [xin, -PASSAGE_HW] : [PASSAGE_HW, xin];
-      doors.push({ id: id, a: passage.id, b: r.id, axis: 'x', at: side * PASSAGE_HW, w: DOOR_HW * 2, h: DOOR_H,
+      var wall = side < 0 ? [xin, -hostHW] : [hostHW, xin];
+      doors.push({ id: id, a: host.id, b: r.id, axis: 'x', at: side * hostHW, w: DOOR_HW * 2, h: DOOR_H,
                    x0: wall[0] - 0.8, x1: wall[1] + 0.8, z0: zc - DOOR_HW, z1: zc + DOOR_HW, zc: zc,
                    wall: wall, side: side, slide: true, open: 0, shut: true, label: doorLabel });
       r.side = side;
@@ -1233,6 +1280,33 @@
       }
     }
 
+    /* THE RADIO ROOM (2026-12-19, RADIO above). Made here and not with the
+     * other side rooms because on an S hull it has to stand clear of a
+     * crawlspace that is only fitted just above. */
+    var radioRoom = null, radio = null;
+    if (decked && lobby) {
+      radioRoom = sideRoom('radio', 'radio', -1, lobby.z1 - SIDE_GAP, rdo[0], rdo[1], RADIO_H,
+                           'Radio room', 'Radio room door', lobby, LOBBY_HW);
+      itemDeck = 'bridge';
+    } else {
+      /* Aft of everything that already stands to starboard beside the
+       * passage, whatever it is: nothing is named, so a room added there
+       * one day pushes this one aft and not through itself. */
+      var rz1 = pTop - SIDE_GAP;
+      rooms.forEach(function (q) {
+        if (q.x0 >= PASSAGE_HW && q.z1 > p0) rz1 = Math.min(rz1, q.z0 - SIDE_GAP - WALL_T);
+      });
+      radioRoom = sideRoom('radio', 'radio', 1, rz1, rdo[0], rdo[1], RADIO_H, 'Radio room', 'Radio room door');
+      itemDeck = 'main';
+    }
+    /* The set, across the aft wall, facing whoever came in by the door: a
+     * desk and a raked face like life support's, so E finds it the same
+     * way (walk.js facing). */
+    var rcx = (radioRoom.x0 + radioRoom.x1) / 2;
+    var rcon = item('radio', rcx, radioRoom.z0 + 0.25, 'FTL radio', { yaw: Math.PI,
+                    counter: [rcx - 0.4, radioRoom.z0, rcx + 0.4, radioRoom.z0 + 0.45], desk: 0.84, top: 1.6 });
+    radio = { room: radioRoom.id, console: rcon };
+
     /* ---- THE DECKS (2026-10-25) ---------------------------------------------
      * The car is a room on every deck at the same x/z; each deck's landing
      * door is on the side that deck lies (forward for the bridge, aft for the
@@ -1333,11 +1407,13 @@
      * follow when she has them. */
     var ORDER = { cockpit: 0, passage: 1, airlock: 2, bridgedeck: 3, quarters: 4,
                   turret: 5, medbay: 6, engine: 7, cargo: 8, lobby: 9, lift: 10,
-                  platform: 11, tramway: 12, hangar: 13, naval: 14, lifesupport: 15 };
+                  platform: 11, tramway: 12, hangar: 13, naval: 14, lifesupport: 15, radio: 16 };
     rooms.sort(function (a, b) { return ORDER[a.kind] - ORDER[b.kind]; });
 
     /* Every room, door and item knows its deck. */
-    var BRIDGE_KINDS = { cockpit: 1, bridgedeck: 1, lobby: 1 };
+    /* `radio` (2026-12-19) is here for the lift hulls, whose radio room is
+     * off the lobby; with no lift there is one deck and this is not read. */
+    var BRIDGE_KINDS = { cockpit: 1, bridgedeck: 1, lobby: 1, radio: 1 };
     var JUNCTION_KINDS = { platform: 1, tramway: 1 };
     rooms.forEach(function (r) {
       if (r.deck) return;
@@ -1368,7 +1444,9 @@
       ramp: rampSpec,
       /* Life support (2026-11-09): its room's id, the console item, and
        * what meshes() dresses it with. */
-      life: life
+      life: life,
+      /* The radio room (2026-12-19): its room's id and the console item. */
+      radio: radio
     };
     var deckAll = deckOrder;
     if (blockOut) {
@@ -2786,7 +2864,10 @@
   var FIT_MIN_W = { quarters: BUNK_W + 0.9, turret: 1.5, medbay: 2.0, engine: 2.4, airlock: 0 };
   var FIT_MIN_W = { quarters: BUNK_W + 0.9, turret: 1.5, medbay: 2.0, engine: 2.4, airlock: 0,
                     /* The scrubbers' 0.6 m and a 0.8 m console beside them. */
-                    lifesupport: 1.7 };
+                    lifesupport: 1.7,
+                    /* The radio's 0.8 m desk and a hand's width each side
+                     * (2026-12-19). Not in FIT_DROP: a ship has one. */
+                    radio: 1.1 };
   var FIT_MIN_CARGO_HW = 1.4, FIT_MIN_CARGO_L = 2.6, FIT_MIN_SPINE = 4;
   var FIT_DROP = { turret: 1, engine: 1, medbay: 1, quarters: 1, cargo: 1 };
   var FIT_MARGIN = 0.12;
@@ -5778,7 +5859,7 @@
     paletteFor: paletteFor, plan: plan, planFitted: planFitted, updateDoors: updateDoors, leafTravel: leafTravel,
     meshes: meshes, frame: frame,
     stationScreen: stationScreen, STATION_SCREEN_PX: STATION_SCREEN_PX,
-    lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
+    lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, RADIO: RADIO, RADIO_H: RADIO_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
     DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME,
     CAR_H: CAR_H, HANGAR: HANGAR,
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,
