@@ -38,6 +38,57 @@ before they update.
 
 ---
 
+## Unreleased
+
+Takeoff and lifts, fixed before the next release (Astra, 2026-12-18: "Any
+problems with takeoff or lifts should be addressed before we push the new
+version").
+
+### Fixed (2026-12-18, takeoff and lifts)
+
+- **Leaving a ground port sets you down on the launch pad, and R lifts you
+  straight up.** The car used to hand you over hovering nose to the sky
+  45 m or more over the pad. R, the key every ground message calls "lift
+  straight up", pushed you sideways out of that hold and into the ground,
+  and any other key, or two idle minutes, let go and dropped you. Now the
+  car's last metres carry you to the pad and stand you on your gear, level,
+  drive cold: R starts the drive and lifts, as on any ground. The tutorial's
+  launch and climb lessons follow.
+- **U in a ground port's market no longer drops you down the shaft.** It
+  undocked straight off the berth with no clearance and no car; it now asks
+  for the doors and rides the car up like the cockpit's U.
+- **A hop off the pad that settles back lands on the pad.** It used to fall
+  the length of the port's shaft and the ship was lost.
+- **Inclined station lifts ride all the way down to a floor.** Their cars
+  stopped 40 to 120 m above the floor at the end of a bore sticking out of
+  the wall. The car now sinks into a recess cut in the deck and stops flush
+  with it, or stops level with a landing built out from the wall where no
+  floor is in reach (the cylinder arms and the Syndicate skimmer's hoist).
+  You drive straight on and straight off, level.
+- **Ships park belly-down in bays that open straight up or down** (the ring
+  stations' heavy bays and the Syndicate yards' floor throats), instead of
+  standing on their tails.
+- **Boarding ramps, stairs and lifts ride smoothly.** Ramps and stairs were
+  drawn in 20 steps (the Tallyman's stair jumped 0.29 m at a time), and an
+  open door shivered every other frame. Every ride now eases in and out with
+  no jolt and takes 1.25x as long (Tallyman stair 8.1 s, Crawler lift
+  16.5 s). Tested on every hull at a berth, in flight and landed.
+- **Deck lifts are closed in at every landing.** On the Carrier's,
+  Capital's, Meridian's and Leviathan's lower decks the landing doorway had
+  no sill, jambs or head, so stopped there you saw space through slits beside
+  the car. The car doors' centre seam and the shaft's guide rails no longer
+  shimmer. The Crawler's shaft and airlock fixes from 1.7.1 are now held by
+  a test.
+- Two colours were broken: a second `shadeHex` painted the level pads'
+  sides, the tank caps and door frames `rgb(NaN,NaN,4)`.
+
+### Saves
+
+- Unaffected. A career saved on the car or in the old hold loads docked at
+  the port, as before; one saved on a pad loads standing on it.
+
+---
+
 ## 1.8.3 "Great Stellated Icosahedron" (2026-12-18)
 
 Everything since 1.8.0 in one release: the downloads you can check

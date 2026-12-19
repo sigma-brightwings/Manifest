@@ -3067,7 +3067,7 @@
       /* A door high in a wall stands her inside, on the hall's floor
        * (Render.berthStandIn, 2026-11-04): the navy yards' heavy bays. */
       var sIn = (R2 && R2.berthStandIn && !port.surface) ? R2.berthStandIn(R2.portModelFor(port), i) : null;
-      return {
+      var bo = {
         x: bx.mid[0] + (sIn ? sIn[0] : 0),
         y: bx.mid[1] + (sIn ? sIn[1] : 0),
         /* Floor of the bay, not its middle. */
@@ -3101,8 +3101,32 @@
          * stands level: Sim.berthFacing takes the level part of the normal,
          * which there points 10-60 degrees up or down and pitched her nose
          * into the slope with it. */
-        level: !!(R2 && R2.berthPad && !port.surface && R2.berthPad(R2.portModelFor(port), i))
+        level: !!(R2 && R2.berthPad && !port.surface && R2.berthPad(R2.portModelFor(port), i)),
+        /* A BAY THAT OPENS STRAIGHT UP OR DOWN (2026-12-18): the ring's
+         * heavy bay (a hatch on the hub's face, normal +z) and the
+         * Syndicate yards' floor throats (10 degrees off -z or +z). Parked
+         * along her normal, the hull stood on her tail or her nose in them;
+         * she should sit on her gear like every other hull. Sim.berthFacing
+         * gives these a level heading instead: `heading`, the level part of
+         * the normal where it has one (a throat tilted 10 degrees has a
+         * clear one), else the bay's own up (the art's node, north on every
+         * model measured). Orbital only, and not on a level pad, which is
+         * levelled already. */
+        vertical: false,
+        heading: null
       };
+      var bn = bx.normal;
+      if (bn && !port.surface && !bo.level && Math.abs(bn[2]) >= Math.SQRT1_2) {
+        var lh = Math.sqrt(bn[0] * bn[0] + bn[1] * bn[1]), hd = null;
+        if (lh > 0.05) hd = [bn[0] / lh, bn[1] / lh];
+        else if (bx.up && Math.sqrt(bx.up[0] * bx.up[0] + bx.up[1] * bx.up[1]) > 0.05) {
+          var ul = Math.sqrt(bx.up[0] * bx.up[0] + bx.up[1] * bx.up[1]);
+          hd = [bx.up[0] / ul, bx.up[1] / ul];
+        } else hd = [0, 1];
+        bo.vertical = true;
+        bo.heading = hd;
+      }
+      return bo;
     }
 
     return tableBerthOffset(port, i);

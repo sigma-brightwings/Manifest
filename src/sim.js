@@ -641,6 +641,15 @@
    * the arrival rail's final leg) and three copies of it would have been
    * three chances to disagree about which way a ship is parked. */
   function berthFacing(basis, off) {
+    /* Belly-down in a bay that opens straight up or down (Gen.berthOffset
+     * `vertical`, 2026-12-18): the ring's heavy bay and the Syndicate
+     * yards' floor throats stood her on her tail or her nose, her nose
+     * along a normal within 45 degrees of the frame's axis. Level, on the
+     * heading the bay gives. */
+    if (off && off.vertical && off.heading) {
+      var hv = V.addScaled(V.scale(basis.east, off.heading[0]), basis.north, off.heading[1]);
+      if (V.len(hv) > 1e-9) return V.norm(hv);
+    }
     if (off && off.normal) {
       var n = off.normal;
       /* Level on a level pad (Gen.berthOffset `level`): the normal's level
@@ -5713,6 +5722,7 @@
          * descending, berthed, or climbing back out — is inside the body's
          * radius on purpose. Without this the first metre of a launch is
          * a crash into the planet you are standing in a hangar inside. */
+        if (allowDock && padReturn(ship, sys, t, b)) return b;
         if (insideShaft(ship, sys, t, b)) continue;
         return groundContact(ship, b, sys, t, bp);
       }
@@ -6130,6 +6140,9 @@
     /* Off any part of a rock that has a pad, not only off the pad. */
     var up = ship.up, offPad = isRock(body) ? padHere(sys, body) : null;
     ship.padLeft = offPad ? offPad.id : null;
+    /* Off a port's launch pad: the pad is left behind, not landed on
+     * again the moment she clears it (setDownOnPad, 2026-12-18). */
+    if (at.pad && sys.byId[at.pad]) ship.departed = { port: at.pad, berth: 0, surface: true };
     ship.pos = V.add(ship.pos, V.scale(up, 0.03));
     ship.vel = V.add(ship.vel, V.scale(up, 0.004));
     ship.landed = false; ship.landedOn = null; ship.landedAt = null;
@@ -7306,20 +7319,48 @@
      * and the hull rode out through the crown of the bore. */
     var deck = best.max[2];
     var lm = R && R.libPort ? R.libPort(id) : null;
+    /* THE CAR'S RUN AS DRAWN, carried down to its foot (Render liftFeet,
+     * 2026-12-18): the art's range stops the car in the bore, 40-120 m over
+     * the floor it serves, and the drawn car's range reaches the recess or
+     * the landing at its foot. The ride is clamped to that one. */
+    var rng = best.range, foot = null;
     (lm && lm.movers || []).forEach(function (m2) {
-      if (m2.node === best.node && typeof m2.deck === 'number') deck = m2.deck;
+      if (m2.node !== best.node) return;
+      if (typeof m2.deck === 'number') deck = m2.deck;
+      if (m2.range) rng = m2.range;
+      if (m2.foot && m2.foot.kind) foot = m2.foot;
     });
+    /* Each seat keeps the s it was put at (`s`, not enumerable as a
+     * corner): the car is sent to exactly that pose below (rideS). Read off
+     * the seat by projection it came out lift * axis.z further along, and
+     * at the foot that put the car's deck 3 m under her keel. */
+    function seatAt(s) {
+      s = Math.max(rng[0], Math.min(rng[1], s));
+      var q = { x: best.mid[0] + ax2[0] * s, y: best.mid[1] + ax2[1] * s,
+                z: deck + ax2[2] * s + lift };
+      Object.defineProperty(q, 's', { value: s, enumerable: false });
+      return q;
+    }
     function seat(P) {
-      var s = (P.x - best.mid[0]) * ax2[0] + (P.y - best.mid[1]) * ax2[1] + (P.z - best.mid[2]) * ax2[2];
-      s = Math.max(best.range[0], Math.min(best.range[1], s));
-      return { x: best.mid[0] + ax2[0] * s, y: best.mid[1] + ax2[1] * s,
-               z: deck + ax2[2] * s + lift };
+      return seatAt((P.x - best.mid[0]) * ax2[0] + (P.y - best.mid[1]) * ax2[1] + (P.z - best.mid[2]) * ax2[2]);
     }
     /* `through` holds corners 1..n of the polyline; the last corner may be
      * the stand itself, which is not ours to move. */
-    if (k >= 1 && k - 1 < p10.through.length) p10.through[k - 1] = seat(A);
-    if (k < p10.through.length) p10.through[k] = seat(B);
+    var seatA = seat(A), seatB = seat(B);
+    /* DOWN TO THE FLOOR (2026-12-18). Astra: the car "should ride down into
+     * a recess onto which the ship can simply forward thrust onto the
+     * elevator". The lower of the two stops is the foot, wherever the
+     * converter's corner put it: she boards (or leaves) the car there, flush
+     * with the floor or its landing, and drives straight on or off. */
+    var footEnd = -1;
+    if (foot) {
+      footEnd = seatA.z <= seatB.z ? 0 : 1;
+      if (footEnd === 0) seatA = seatAt(foot.s); else seatB = seatAt(foot.s);
+    }
+    if (k >= 1 && k - 1 < p10.through.length) p10.through[k - 1] = seatA;
+    if (k < p10.through.length) p10.through[k] = seatB;
     p10.rideMover = best.node;
+    p10.rideFoot = foot ? { end: footEnd, kind: foot.kind, air: !!foot.air, z: foot.z } : null;
     /* THE SHAFT'S LONG AXIS, ON THE LEVEL (2026-12-12), for arrivalPose to
      * lay the hull along while she is on the car (see rideAlong). Null for
      * a car that runs plumb: a vertical shaft has no long axis to lie on. */
@@ -7331,11 +7372,12 @@
      * and otherwise leave it where the art put it — the pad at the top of
      * the shaft while she drove up to its foot). See moverAt. */
     var sOf = function (P) {
+      if (typeof P.s === 'number') return P.s;
       var s0 = (P.x - best.mid[0]) * ax2[0] + (P.y - best.mid[1]) * ax2[1] + (P.z - best.mid[2]) * ax2[2];
-      return Math.max(best.range[0], Math.min(best.range[1], s0));
+      return Math.max(rng[0], Math.min(rng[1], s0));
     };
-    p10.rideS = [sOf(A), sOf(B)];
-    p10.rideHome = Math.max(best.range[0], Math.min(best.range[1], 0));
+    p10.rideS = [sOf(seatA), sOf(seatB)];
+    p10.rideHome = Math.max(rng[0], Math.min(rng[1], 0));
 
     /* ON AND OFF AN INCLINED CAR ALONG ITS RAILS (2026-11-04). A car in a
      * 45-degree bore (the cylinders' arms) stops at the bore's mouth, inside
@@ -7411,10 +7453,45 @@
       }
       return { c: rails(P, s), level: false };
     }
-    var cOn = corner(sOn, sg * out), cOff = corner(sOff, -sg * out);
+    /* AT THE FOOT, OFF ONTO THE FLOOR (2026-12-18): out past the pad's end
+     * by a hull's span, onto the floor round the recess or across the
+     * landing to the floor it reaches. A landing out into the room is driven
+     * the length of and off its end: stopped on it, the route on (cylinder-l
+     * arm A's, back under the bore to its bay) went down from there straight
+     * through the car. */
+    var outOn = out, outOff = out;
+    if (p10.rideFoot && foot) {
+      var fl = foot.edge + (fh.w * 2) / r;
+      if (p10.rideFoot.end === 0) outOn = Math.max(out, fl); else outOff = Math.max(out, fl);
+    }
+    var cOn = corner(sOn, sg * outOn), cOff = corner(sOff, -sg * outOff);
     var onC = cOn.c, offC = cOff.c;
     p10.rideLevel = [cOn.level, cOff.level];
     var t = p10.through;
+    /* ...AND NOT BACK AGAIN. The converter's corners beside the foot were
+     * laid for a car that stopped up in the bore; with the foot carried down
+     * to the floor they lie behind the drive off, between her and the car,
+     * and the route doubled back over the pit to reach them. Each one there,
+     * no further along the way off than the stub and at the floor's height,
+     * is dropped. Not off a landing out into the room: the corner under it is
+     * the converter's way down from there (cylinder-l's arm A). */
+    if (p10.rideFoot && !p10.rideFoot.air && (p10.rideFoot.end === 0 ? cOn.level : cOff.level)) {
+      var fEnd = p10.rideFoot.end, fSeat = fEnd === 0 ? sOn : sOff, fStub = fEnd === 0 ? onC : offC;
+      var wx = fStub.x - fSeat.x, wy = fStub.y - fSeat.y, wl = Math.sqrt(wx * wx + wy * wy);
+      var behind = function (P) {
+        if (!(wl > 1e-9)) return false;
+        var al = ((P.x - fSeat.x) * wx + (P.y - fSeat.y) * wy) / wl;
+        var dz = Math.abs(P.z - fSeat.z);
+        return al <= wl + 1e-9 && Math.sqrt(Math.pow(P.x - fSeat.x, 2) + Math.pow(P.y - fSeat.y, 2)) < wl + 0.06 && dz < 0.03;
+      };
+      var before = t.slice(0, k - 1), after = t.slice(k + 1);
+      if (fEnd === 0) { while (before.length && behind(before[before.length - 1])) before.pop(); }
+      else { while (after.length && behind(after[0])) after.shift(); }
+      p10.footDropped = (k - 1 - before.length) + (t.length - k - 1 - after.length);
+      p10.through = before.concat([onC, t[k - 1], t[k], offC], after);
+      p10.rideAt = before.length + 2;
+      return;
+    }
     p10.through = t.slice(0, k - 1).concat([onC, t[k - 1], t[k], offC], t.slice(k + 1));
     /* The boarding stop moved one along: polyline index k + 1. */
     p10.rideAt = k + 1;
@@ -7918,7 +7995,12 @@
        * face out of the bay it is going to. The carrier turns it; nothing
        * else in the rail does. */
       if (typeof path.entry === 'number' && leg <= ROUTED_TRANSFER_LEG) {
-        var fE = berthFacing(basis, Gen.berthOffset(port, path.entry));
+        /* In through a bay that opens up or down (the ring's heavy bay), she
+         * comes in already on the heading she parks on: a vertical bay's
+         * heading is arbitrary to the hull going through it, and a turn in
+         * its shaft would be a turn for nothing (2026-12-18). */
+        var offE = Gen.berthOffset(port, path.entry);
+        var fE = offE && offE.vertical ? fwd : berthFacing(basis, offE);
         var k2 = leg < ROUTED_TRANSFER_LEG ? 0 : u;
         var mixed = V.add(V.scale(fE, 1 - k2), V.scale(fwd, k2));
         if (V.len(mixed) < 1e-6) mixed = V.add(V.scale(fE, 1 - k2), V.scale(basis.up, 0.2));
@@ -8304,35 +8386,40 @@
         if (port.surface) {
           /* ON THE EXIT PAD (2026-09-24): the transfer has brought the hull
            * back the way it came in — off the stand, along the traverser,
-           * up the lift and out through the doors — and hands it over held
-           * off the entrance, nose to the sky, climbing gently. The pad
-           * does not take it back: `departed` holds padCapture off until
-           * the ship has left the pad's envelope (see padCapture). */
+           * up the lift and out through the doors — and (since
+           * 2026-12-18, below) sets it down on the pad. The pad does not
+           * take it back: `departed` holds padCapture off until the ship
+           * has left the pad's envelope (see padCapture). */
           var gb = groundBasis(port, sys, t) || portBasis(port, sys, t);
-          if (gb) {
-            ship.fwd = V.clone(gb.up);
-            ship.right = anyPerpendicular(ship.fwd);
-            ship.up = V.cross(ship.right, ship.fwd);
-            ship.vel = V.addScaled(ship.vel, gb.up, EXIT_PAD_CLIMB);
-          }
           ship.departed = { port: port.id, berth: fromBerth || 0, surface: true };
           ship.launchOk = null;               // spent: the doors close behind you
-          /* AND THE PORT KEEPS HOLD OF YOU until you take the stick
-           * (2026-11-02). Astra: "when taking off from the planet, it
-           * appeared that half the ship was buried in the surface and I
-           * couldn't gain any altitude." Measured across Oruun's ground
-           * ports: a mountain portal hands the hull over 50 m BELOW the
-           * ground (its door is at the foot of the face), and on a heavy
-           * world the 4 m/s climb the hand-off gave was gone in two seconds
-           * and the hull fell back and crashed at 43 m/s before a pilot who
-           * had just been handed the stick could do anything. So the rail
-           * hands over to a HOLD instead of to gravity: the hull is lifted
-           * straight up until it stands clear of the ground, then held
-           * there, nose to the sky, until the pilot thrusts (or
-           * PAD_HOLD_MAX passes). See stepPadHold. */
+          /* SET DOWN ON THE LAUNCH PAD, NOT HANDED OVER IN THE AIR
+           * (2026-12-18). Astra, user_bugs_found.txt: "you aren't able to
+           * take off vertically, nor does the auto-docking thing place you
+           * back on the launch pad", and her pick on 2026-12-16: "Set down
+           * on the pad, R lifts". The 2026-11-02 hold below lifted the hull
+           * 45 m and a hull's length over the pad and held her there NOSE TO
+           * THE SKY. Nose up, her `up` lies flat on the ground, so R - the
+           * key every ground message calls "lift straight up" - let go of
+           * the hold and pushed her sideways: measured at Harrow Deep, she
+           * met the ground at 125 m/s. Q, E, A, D and F let go and dropped
+           * her too, and an empty cockpit was dropped after two minutes.
+           *
+           * So the car's last act is the pad: the hold still carries a hull
+           * handed over under the ground (a mountain portal's door, 73 m
+           * down) up to the surface, level, and then SETS HER DOWN on her
+           * gear like any landing (setDownOnPad). From there it is the same
+           * ground every other landing is: R starts the drive and lifts her
+           * straight up (main.js's open-ground branch and Sim.liftOff), and
+           * `departed` keeps the pad from taking her straight back in. */
           if (gb) {
             var offH = toPortFrame(gb, V.sub(ship.pos, gb.entrance.pos));
-            ship.padHold = { port: port.id, at: t, e: offH.e, n: offH.n, h0: offH.u };
+            var f0 = (endPose && endPose.fwd) || ship.fwd || gb.north;
+            var lvl = V.sub(f0, V.scale(gb.up, V.dot(f0, gb.up)));
+            if (V.len(lvl) < 1e-6) lvl = gb.north;
+            ship.padHold = { port: port.id, at: t, e: offH.e, n: offH.n, h0: offH.u,
+                             fwd: toPortFrame(gb, V.norm(lvl)) };
+            stepPadHold(ship, sys, t, false);
           }
           return null;
         }
@@ -8402,49 +8489,141 @@
    * the entrance, which is ON the ground (elevation 0), so `u` in that frame
    * is height above the ground near the pad, curvature aside.
    *
-   *   PAD_HOLD_CLEAR  how high the hull is lifted before it is let go: a
-   *                   hull's own length above the ground and then some, so
-   *                   no part of her is under the surface.
-   *   PAD_HOLD_RISE   how fast it is lifted — a cargo platform's pace.
-   *   PAD_HOLD_MAX    after this long with nobody at the stick, the hold
-   *                   lets go anyway (the hull is clear by then); a port
-   *                   does not hover a ship over its door forever.
+   *   PAD_HOLD_CLEAR  no longer used by the hold (2026-12-18: it carries
+   *                   her to her standing height on the pad and sets her
+   *                   down); kept exported for anything that still reads it.
+   *   PAD_HOLD_RISE   how fast the hold moves her - a cargo platform's pace.
+   *   PAD_HOLD_MAX    a backstop: past it the hold sets her down where it
+   *                   was taking her. It used to LET GO, into the air, which
+   *                   dropped an empty cockpit back down the shaft.
    *
-   * Released by the pilot's own thrust once clear, which is the whole
-   * reason it is a hold and not a timer: a pilot who was handed a ship
-   * falling at 11 m/s² had two seconds, and a pilot handed one held still
-   * has as long as they need. */
+   * The 2026-11-02 reasoning still holds and is why this is a hold and not
+   * a hand-off: a pilot handed a ship falling at 11 m/s² had two seconds.
+   * The hold now finishes the job instead of handing her over at all. */
   var PAD_HOLD_CLEAR = 0.045;      // km above the ground
   var PAD_HOLD_RISE = 0.012;       // km/s
   var PAD_HOLD_MAX = 120;          // s
 
   /* Where the hold has the hull at t, and whether it is still holding.
-   * `pilot` is true while the pilot is commanding thrust. Returns
-   * { holding, released, clear, height } and moves the ship when holding. */
+   *
+   * SINCE 2026-12-18 IT CARRIES HER TO THE PAD AND SETS HER DOWN. It used to
+   * lift her to PAD_HOLD_CLEAR over the ground and let go when the pilot
+   * thrust, or after PAD_HOLD_MAX with nobody at the stick - and both ways
+   * out dropped her (see stepArrival's surface hand-off). Now it moves her
+   * at PAD_HOLD_RISE, level, from wherever the car handed her over to her
+   * own standing height over the pad, and there she is landed
+   * (setDownOnPad). The pilot's keys do nothing while it holds: it is the
+   * car's last few metres, not flight. `pilot` is kept for callers.
+   * PAD_HOLD_MAX is now only a backstop that sets her down where the hold
+   * should have, never a release into the air. Returns { holding,
+   * released, height } and moves the ship. */
   function stepPadHold(ship, sys, t, pilot) {
     var ph = ship && ship.padHold;
     if (!ph) return { holding: false };
     var port = sys.byId[ph.port];
     var gb = port ? (groundBasis(port, sys, t) || portBasis(port, sys, t)) : null;
     if (!gb) { ship.padHold = null; return { holding: false, released: 'lost' }; }
-    var r = global.Render;
-    var len = (r && r.hullLength) ? (r.hullLength(ship) || 0.025) : 0.025;
-    var clearH = PAD_HOLD_CLEAR + len;
+    var stand = padStandKm(ship);
     var el = Math.max(0, t - ph.at);
-    var h = Math.max(ph.h0, Math.min(clearH, ph.h0 + PAD_HOLD_RISE * el));
-    var clear = h >= clearH - 1e-6;
-    if ((clear && pilot) || el > PAD_HOLD_MAX) {
+    var go = PAD_HOLD_RISE * el;
+    var h = ph.h0 < stand ? Math.min(stand, ph.h0 + go) : Math.max(stand, ph.h0 - go);
+    if (Math.abs(h - stand) < 1e-6 || el > PAD_HOLD_MAX) {
       ship.padHold = null;
-      return { holding: false, released: pilot ? 'pilot' : 'timeout', clear: clear, height: h };
+      setDownOnPad(ship, port, sys, t, ph.e, ph.n, ph.fwd);
+      return { holding: false, released: 'pad', height: stand, landed: !!ship.landed };
     }
     ship.pos = V.add(gb.entrance.pos, fromPortFrame(gb, { e: ph.e, n: ph.n, u: h }));
-    ship.vel = V.addScaled(gb.entrance.vel, gb.up, clear ? 0 : PAD_HOLD_RISE);
-    ship.fwd = V.clone(gb.up);
-    if (Math.abs(V.dot(ship.right || { x: 0, y: 0, z: 0 }, gb.up)) > 0.5 || !ship.right) ship.right = anyPerpendicular(ship.fwd);
-    ship.right = V.norm(V.addScaled(ship.right, ship.fwd, -V.dot(ship.right, ship.fwd)));
-    ship.up = V.cross(ship.right, ship.fwd);
+    ship.vel = V.addScaled(gb.entrance.vel, gb.up, ph.h0 < stand ? PAD_HOLD_RISE : -PAD_HOLD_RISE);
+    padLevel(ship, gb, ph.fwd);
     ship.thrust = V.zero();
-    return { holding: true, clear: clear, height: h };
+    return { holding: true, height: h };
+  }
+
+  /* How high her centre stands over the ground on her own gear - the same
+   * number main.js settleLanded stands her at (hullFit's `ground`), so the
+   * hold ends exactly where the landing would put her and nothing jumps. */
+  function padStandKm(ship) {
+    var R = global.Render;
+    var fit = R && R.hullFit && ship && ship.hullId ? R.hullFit(ship) : null;
+    if (fit && typeof fit.ground === 'number' && fit.ground < 0) return -fit.ground / 1000;
+    return (R && R.hullLength ? (R.hullLength(ship) || 0.025) : 0.025) * 0.2;
+  }
+
+  /* Level on the pad: up the ground's up, the nose the level heading the
+   * car brought her out on (`fwdL`, in the port's frame), or north. */
+  function padLevel(ship, gb, fwdL) {
+    var f = fwdL ? fromPortFrame(gb, fwdL) : gb.north;
+    f = V.sub(f, V.scale(gb.up, V.dot(f, gb.up)));
+    if (V.len(f) < 1e-6) f = gb.north;
+    ship.fwd = V.norm(f);
+    ship.up = V.clone(gb.up);
+    ship.right = V.norm(V.cross(ship.fwd, ship.up));
+  }
+
+  /* ON THE LAUNCH PAD (2026-12-18). A ground port's pad is ground: she is
+   * landed on the port's world at the pad's spot, level, gear down, drive
+   * cold, exactly as a clean touchdown on open ground leaves her - so R
+   * starts the drive and lifts her straight up, and nothing about the pad
+   * is a special case of flying. `landedAt.pad` names the port, so leaving
+   * it re-arms `departed` (liftOff) even after a save and a load, and the
+   * pad does not swallow her the moment she is off it. */
+  function setDownOnPad(ship, port, sys, t, e, n, fwdL) {
+    var host = port && port.parentBody;
+    var gb = port ? groundBasis(port, sys, t) : null;
+    if (!host || !gb) return false;
+    var stand = padStandKm(ship);
+    ship.pos = V.add(gb.entrance.pos, fromPortFrame(gb, { e: e || 0, n: n || 0, u: stand }));
+    padLevel(ship, gb, fwdL);
+    ship.arrival = null; ship.padHold = null;
+    ship.thrust = V.zero(); ship.throttle = 0;
+    ship.angRate = { pitch: 0, yaw: 0, roll: 0 };
+    ship.gear = true;
+    ship.landed = true; ship.crashed = false; ship.landedOn = host;
+    ship.drive = 'cold'; ship.spool = 0;
+    ship.departed = { port: port.id, berth: (ship.departed && ship.departed.port === port.id) ? ship.departed.berth : 0, surface: true };
+    var spot = landSpot(host, sys, t, ship.pos);
+    spot.elevation = stand;
+    spot.pad = port.id;
+    spot.fwdB = bodyFixedDir(host, t, ship.fwd, true);
+    ship.landedAt = spot;
+    /* `settled` true: she is already stood on her gear at the height
+     * settleLanded would give her; letting it run again would only re-take
+     * the spot from a pose it has itself just computed. */
+    ship.settled = true;
+    updateLandedShip(ship, sys, t);
+    return true;
+  }
+
+  /* BACK DOWN ON THE PAD, NOT DOWN THE SHAFT (2026-12-18). A hop off the
+   * pad that settles back is still `departed` from it, so padCapture skips
+   * it - and under the ground there, insideShaft says she is in the port's
+   * own shaft on purpose, so nothing stopped her: she fell the length of
+   * the shaft and was lost. Found by the 2026-12-16 takeoff work, rebuilt
+   * here. A hull that comes down into the shaft of a port she has just left,
+   * not riding its car, is set down on its pad and charged for the landing
+   * as a pad charges. Returns the port, or null. */
+  function padReturn(ship, sys, t, host) {
+    var d = ship && ship.departed;
+    if (!d || !d.surface || ship.arrival || ship.docked) return null;
+    var p = insideShaft(ship, sys, t, host);
+    if (!p || p.id !== d.port || p.seaPlatform) return null;
+    var gb = groundBasis(p, sys, t);
+    if (!gb) return null;
+    var rel = toPortFrame(gb, V.sub(ship.pos, gb.entrance.pos));
+    var speed = V.dist(ship.vel, gb.entrance.vel);
+    noteTouchdown(ship, 'pad', speed, !!ship.gear, t);
+    var dmg = typeof ship.hullHp === 'number' ? landingDamage(speed, !!ship.gear) : 0;
+    var r = p.radius || 1, g = global.Gen && global.Gen.bayGeometry ? global.Gen.bayGeometry(p) : null;
+    var lim = g ? g.mouthR * r : 0;
+    var e = Math.max(-lim, Math.min(lim, rel.e)), n = Math.max(-lim, Math.min(lim, rel.n));
+    var fl = toPortFrame(gb, ship.fwd || gb.north);
+    setDownOnPad(ship, p, sys, t, e, n, fl);
+    if (dmg > 0) {
+      ship.hullHp -= dmg;
+      ship.lastLandingHit = { dmg: dmg, speed: speed, gearDown: !!ship.gear, t: t };
+      if (ship.hullHp <= 0) { ship.hullHp = 0; ship.crashed = true; ship.landedAt = null; }
+    }
+    return p;
   }
 
   /* km/s up, handed to a hull the exit-pad transfer has just released: a
@@ -9801,6 +9980,7 @@
     beginArrival: beginArrival, stepArrival: stepArrival,
     arrivalActive: arrivalActive, arrivalPose: arrivalPose, shipArrivalPose: shipArrivalPose, standLiftKm: standLiftKm,
     stepPadHold: stepPadHold, PAD_HOLD_CLEAR: PAD_HOLD_CLEAR, PAD_HOLD_MAX: PAD_HOLD_MAX,
+    setDownOnPad: setDownOnPad, padReturn: padReturn, padStandKm: padStandKm,
     beginTow: beginTow, stepTow: stepTow, towActive: towActive,
     cancelTow: cancelTow, TOW_EASE: TOW_EASE,
     arrivalPath: arrivalPath, arrivalTotal: arrivalTotal,
