@@ -139,8 +139,9 @@ Each beat is a span of dates worked out from the history, so any system can
 ask "what beat is this war in, here, now".
 
 1. **Hunger.** The empire's pressure has passed 70% of the war line. Measured:
-   this is at least 5 months before its first war (median 9). Ore is dear at
-   its ports, and one house is saying what should be done about it.
+   this is at least 5 months before its first war (median 9), and no earlier
+   than month 9 of a career. Ore is dear at its ports, and one house is saying
+   what should be done about it.
 2. **The eve.** Pressure has passed 85%: at least 3 months out (median 5). The
    history can be stepped forward on the player's present record, so the game
    knows which star is likely and roughly when. People start to leave. An
@@ -273,9 +274,13 @@ comes.
 
 ## To measure before choosing (doctrine 6)
 
-- How early the hunger beat first shows at the player's starting port, across
-  seeds and starts. If it is past month 8 everywhere, the old war carries more
-  of the early game than this assumes.
+- **Measured, 2026-12-19:** the first empire in a galaxy reaches the hunger
+  beat at month 9 to 12 (an empire at the median, month 15; the latest, 21).
+  So for the first nine months of every career there is no live war story at
+  all, and **the old war is the whole of the early game.** Slice 1 has to
+  treat it as the main course and not as backstory. Still to measure: whether
+  a quieter first sign (lean years, at 40 to 50% of the line) would come early
+  enough to be worth a beat of its own.
 - How much a war may move a price before trade routes break.
 - The cap on the odds shift, and how much one deed is worth, so a cap is
   reachable in one war's length but not in one trip.
