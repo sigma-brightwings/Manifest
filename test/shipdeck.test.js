@@ -883,7 +883,7 @@ function radioFaults(shp, tag) {
   if (Walk.facing(w) !== it) out.push(tag + ' E is not the radio');
   return out;
 }
-var rdOne = [], rdPlace = [], rdSize = [], rdHull = [], rdCost = [];
+var rdOne = [], rdPlace = [], rdSize = [], rdHull = [], rdCost = [], rdMesh = [];
 ids.forEach(function (id) {
   var shp = ship(id), o = radioOf(shp), p = o.p, size = Combat.HULLS[id].size;
   rdOne = rdOne.concat(radioFaults(shp, id));
@@ -908,12 +908,41 @@ ids.forEach(function (id) {
   var f = p.fitted || { omitted: [], misfit: [] };
   if (f.omitted.length || f.misfit.length) rdCost.push(id + ' lost ' + f.omitted.concat(f.misfit).join('+'));
   if (size !== 'S' && !p.rooms.some(function (q) { return q.kind === 'cargo'; })) rdCost.push(id + ' has no hold');
+  var lv = o.d.meshes.leaves.radio;
+  if (!lv || lv.length !== 2) rdMesh.push(id + ' leaves');
+  if (o.d.meshes.room.v.some(function (v) { return !v.every(isFinite); })) rdMesh.push(id + ' NaN');
+  /* Drawn where the plan says, at her own deck's height: a shell and a console are at least 24 corners. */
+  var inBox = o.d.meshes.room.v.filter(function (v) {
+    return v[0] > rr.x0 - 0.02 && v[0] < rr.x1 + 0.02 && v[2] > rr.z0 - 0.02 && v[2] < rr.z1 + 0.02 && v[1] > fy - 0.02 && v[1] < fy + SD.RADIO_H + 0.02;
+  }).length;
+  if (inBox < 24) rdMesh.push(id + ' only ' + inBox + ' corners in the room');
+  /* The doorway's own frame is some of those, so the count alone passed
+   * on 18 hulls with no room drawn: the wall across from the door and the
+   * top of the desk are asked for by name. */
+  var outb = rr.side > 0 ? rr.x1 : rr.x0;
+  function inRoom(v) { return v[0] > rr.x0 - 0.02 && v[0] < rr.x1 + 0.02 && v[2] > rr.z0 - 0.02 && v[2] < rr.z1 + 0.02 && v[1] > fy - 0.02 && v[1] < fy + SD.RADIO_H + 0.02; }
+  if (o.d.meshes.room.v.filter(function (v) { return inRoom(v) && Math.abs(v[0] - outb) < 0.02; }).length < 4) rdMesh.push(id + ' no outboard wall');
+  if (o.d.meshes.room.v.filter(function (v) { return inRoom(v) && Math.abs(v[1] - (fy + it.desk)) < 0.005 && v[2] < it.counter[3] + 0.01; }).length < 4) rdMesh.push(id + ' no desk');
 });
 check('every hull has one radio room, one FTL radio in it, reached on foot from the seat, and E there is the radio', !rdOne.length, rdOne.join(', '));
 check('lift hulls: off the lobby to port on the bridge deck; every other hull: last down the starboard wall of the passage', !rdPlace.length, rdPlace.join(', '));
 check('sized for her class, and never fitted narrower than 1.1 m', !rdSize.length, rdSize.join(', '));
 check('every radio room is inside her hull, floor to deckhead', !rdHull.length, rdHull.join(', '));
 check('and it cost no hull a room', !rdCost.length, rdCost.join(', '));
+check('its door has its leaves, its meshes are finite, and it is drawn in its own room at its own deck', !rdMesh.length, rdMesh.join(', '));
+/* The Capital's and the Carrier's lobby and bridge are glazed: not where the radio room now stands. */
+var rdGlass = [];
+['capital', 'carrier'].forEach(function (id) {
+  var o = radioOf(ship(id)), rr = o.rooms[0], P = o.d.meshes.portals, fy = o.p.deckY.bridge;
+  P.f.forEach(function (f) {
+    var xs = f.map(function (i) { return P.v[i][0]; }), zs = f.map(function (i) { return P.v[i][2]; }), ys = f.map(function (i) { return P.v[i][1]; });
+    var hit = Math.min.apply(null, xs) < rr.x1 + SD.WALL_T + 0.05 && Math.max.apply(null, xs) > rr.x0 &&
+              Math.min.apply(null, zs) < rr.z1 + 0.6 && Math.max.apply(null, zs) > rr.z0 &&
+              Math.min.apply(null, ys) < fy + SD.RADIO_H && Math.max.apply(null, ys) > fy;
+    if (hit) rdGlass.push(id);
+  });
+});
+check('no window of a glazed bridge looks into the radio room\'s wall', !rdGlass.length, rdGlass.slice(0, 2).join(', '));
 /* Review focus 1: not the default of her hull. */
 var rdVar = [];
 ids.forEach(function (id) {
