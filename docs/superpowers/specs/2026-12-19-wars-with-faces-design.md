@@ -217,6 +217,12 @@ Through people, and late.
   is one more reason to own one. *Claude's call:* the relay network alone
   would make news near-instant everywhere, and rumour's three-star limit
   would stop it reaching most of the galaxy.
+- **By radio** (added 2026-12-19, after Astra asked for more ways for the
+  game to reach the player; see `2026-12-19-ftl-radio-design.md`). A call to
+  a system's comms sat gives that system's war news as of now, and letters
+  from the cast arrive in the inbox. News you have not called for still has
+  an age. *Claude's call:* the radio is built before this slice, so the war
+  has somewhere to speak from the first day.
 - **The journal** gets the dated lines. **The recap card** gets a new section
   that looks forward: what is coming and how soon.
 - **The star chart** names the people behind the cross it already draws.
@@ -313,12 +319,14 @@ out.
 
 ## Build order
 
-Four slices. Each ships on its own and is worth having if the next never
+Four slices, after the radio. Each ships on its own and is worth having if the next never
 comes.
 
-1. **The war is heard.** First the pinned past (section 8) and the bribe
-   fix, since every line the player reads afterwards depends on a war staying
-   put. Then beats, the cast, tempers, creeds, the old war, and every way of
+0. **The radio**, slices 1 to 4 of its own design. It comes first because it
+   is where much of the war will be heard.
+1. **The war is heard.** First the pinned past (section 8), since every line
+   the player reads afterwards depends on a war staying put. (The bribe fix
+   that belonged here is done: PR #9.) Then beats, the cast, tempers, creeds, the old war, and every way of
    hearing in section 4. Nothing in the economy or the flight model changes. Smallest and safest; it is also what tells us whether the
    people are interesting.
 2. **The war is felt.** Section 5.
