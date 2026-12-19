@@ -6622,12 +6622,35 @@
     return e.v * Math.pow(0.5, age / CORRUPTION_HALFLIFE);
   }
 
+  /* AND A DATED LIST BESIDE IT (2026-12-19). `corruptionShift` is one
+   * record a star, overwritten by the next bribe there, and that is all
+   * "how bought is this place NOW" needs. But wars.js and growth.js do not
+   * ask about now: they replay a history from month 0, asking what the
+   * shift was in every month along the way, and from one record the answer
+   * for any month before the latest bribe is "nothing". So a second bribe
+   * at a star took the first one out of the past. Measured on `kawartha`:
+   * a bribe in month 12 brought an empire's first war forward four months,
+   * turned a win into a loss and changed three wars; a bribe at year five
+   * put the unbribed history back, and a star that had changed hands
+   * changed back.
+   *
+   * `G.corruptionLog[id]` is every record that star has had, oldest first,
+   * and nothing in it is ever rewritten - so a bribe can only change what
+   * has not happened yet. A career saved before the log existed has just
+   * the one record; it goes in as the first entry the first time the star
+   * is bribed again, so that bribe does not wipe it either. */
   function bumpCorruption(G, amount) {
     if (!(amount > 0) || !G.here) return;
     var id = G.here.id;
     var cur = decayedShift(G, id);
     G.corruptionShift = G.corruptionShift || {};
-    G.corruptionShift[id] = { v: Math.min(CORRUPTION_SHIFT_CAP, cur + amount), t: G.t };
+    G.corruptionLog = G.corruptionLog || {};
+    var log = G.corruptionLog[id] || (G.corruptionLog[id] = []);
+    var was = G.corruptionShift[id];
+    if (!log.length && was && was.v) log.push({ v: was.v, t: was.t || 0 });
+    var rec = { v: Math.min(CORRUPTION_SHIFT_CAP, cur + amount), t: G.t };
+    G.corruptionShift[id] = rec;
+    log.push({ v: rec.v, t: rec.t || 0 });
   }
 
   /* `base` is whatever the caller already resolved `sys.corruption` (or its

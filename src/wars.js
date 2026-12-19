@@ -97,11 +97,27 @@
 
   function scarcityOf(r, t) { return t <= 0 ? 0 : 1 - Math.exp(-t / r.tau); }
 
-  /* The player's corruption shift at time t, reconstructed from the one
-   * record bribes keep ({v, t}: nothing before it, halving after). */
+  /* The player's corruption shift at time t: the latest record at or
+   * before t ({v, t}: nothing before it, halving after).
+   *
+   * FROM THE DATED LIST, NOT THE ONE RECORD (2026-12-19). This used to
+   * read G.corruptionShift, which holds only a star's LATEST bribe, so
+   * every month before that bribe read as unbribed - and bribing a star
+   * twice rewrote the wars fought between the two (Combat.bumpCorruption
+   * has the measurement). G.corruptionLog keeps every record. A career
+   * from before the log has only the one, and reads as it always did.
+   * growth.js keeps the same reader; change them together. */
   var HALF = 21 * DAY;   // Combat CORRUPTION_HALFLIFE
+  function recordAt(G, id, t) {
+    var log = G && G.corruptionLog && G.corruptionLog[id];
+    if (log && log.length) {
+      for (var i = log.length - 1; i >= 0; i--) if ((log[i].t || 0) <= t) return log[i];
+      return null;
+    }
+    return (G && G.corruptionShift && G.corruptionShift[id]) || null;
+  }
   function shiftAt(G, id, t) {
-    var e = G && G.corruptionShift && G.corruptionShift[id];
+    var e = recordAt(G, id, t);
     if (!e || !e.v || t < (e.t || 0)) return 0;
     return e.v * Math.pow(0.5, (t - (e.t || 0)) / HALF);
   }
@@ -110,9 +126,17 @@
 
   /* ---- the history -------------------------------------------------------- */
   var histCache = {};
+  /* Every record the history can read, so two careers share a cached
+   * history only when they bribed the same places on the same days. A star
+   * with one record keys exactly as it did before the log. */
   function shiftKey(G) {
-    var cs = (G && G.corruptionShift) || {}, ks = Object.keys(cs).sort(), s = '';
-    ks.forEach(function (k) { if (cs[k] && cs[k].v > 0.5) s += k + ':' + Math.round(cs[k].v) + '@' + Math.round((cs[k].t || 0) / DAY) + ';'; });
+    var cs = (G && G.corruptionShift) || {}, lg = (G && G.corruptionLog) || {}, ids = {}, s = '';
+    Object.keys(cs).forEach(function (k) { ids[k] = 1; });
+    Object.keys(lg).forEach(function (k) { ids[k] = 1; });
+    Object.keys(ids).sort().forEach(function (k) {
+      var recs = lg[k] && lg[k].length ? lg[k] : (cs[k] ? [cs[k]] : []);
+      recs.forEach(function (e) { if (e && e.v > 0.5) s += k + ':' + Math.round(e.v) + '@' + Math.round((e.t || 0) / DAY) + ';'; });
+    });
     return s;
   }
 

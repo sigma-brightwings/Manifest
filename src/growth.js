@@ -118,10 +118,22 @@
   function portLib(model) { var L = global.PortLib; return L && L[model] || null; }
 
   /* ---- order -------------------------------------------------------------- */
+  /* From the dated list (G.corruptionLog), as wars.js and for the same
+   * reason (2026-12-19): the one record a star keeps is its LATEST bribe,
+   * and a building history replayed from it forgot every earlier one, so
+   * a second bribe could change who had built a piece already standing.
+   * Change this and wars.js's reader together. */
   var HALF = 21 * DAY;   // Combat CORRUPTION_HALFLIFE, as wars.js
-  function shiftAt(G, id, t) {
+  function recordsOf(G, id) {
+    var log = G && G.corruptionLog && G.corruptionLog[id];
+    if (log && log.length) return log;
     var e = G && G.corruptionShift && G.corruptionShift[id];
-    if (!e || !e.v || t < (e.t || 0)) return 0;
+    return e ? [e] : [];
+  }
+  function shiftAt(G, id, t) {
+    var recs = recordsOf(G, id), e = null;
+    for (var i = recs.length - 1; i >= 0 && !e; i--) if ((recs[i].t || 0) <= t) e = recs[i];
+    if (!e || !e.v) return 0;
     return e.v * Math.pow(0.5, (t - (e.t || 0)) / HALF);
   }
   function wealthOf(sys, port) {
@@ -354,9 +366,12 @@
     var d = G && G.growthDelay && G.growthDelay[key];
     return d ? d.map(function (x) { return x.slot + ':' + Math.round(x.dt / DAY); }).join(',') : '';
   }
+  /* Every record, not the latest: two careers whose last bribe matches
+   * but whose earlier ones do not must not be handed the same plan. One
+   * record keys exactly as it did before the log. */
   function shiftKey(G, id) {
-    var e = G && G.corruptionShift && G.corruptionShift[id];
-    return e && e.v > 0.5 ? Math.round(e.v) + '@' + Math.round((e.t || 0) / DAY) : '';
+    return recordsOf(G, id).filter(function (e) { return e && e.v > 0.5; })
+      .map(function (e) { return Math.round(e.v) + '@' + Math.round((e.t || 0) / DAY); }).join(',');
   }
 
   /* ctx: {G, sys, port, starId, model, key?}
