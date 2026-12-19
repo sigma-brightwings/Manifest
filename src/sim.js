@@ -7287,7 +7287,7 @@
     return b && b.node ? R.carriageFor(R.portModelFor(port), b.node) : null;
   }
 
-  function seatRide(port, p10, stand) {
+  function seatRide(port, p10, stand, berth) {
     var R = global.Render, Gen = global.Gen;
     var id = (R && R.portModelFor) ? R.portModelFor(port) : null;
     var lib = id && global.PortLib ? global.PortLib[id] : null;
@@ -7516,6 +7516,54 @@
     }
     while (footAt === 1 && cOff.level && post.length && (stale(offC, t[k], post[0]) || under(post[0]))) post = post.slice(1);
     while (footAt === 0 && cOn.level && pre.length && (stale(onC, t[k - 1], pre[pre.length - 1]) || under(pre[pre.length - 1]))) pre = pre.slice(0, -1);
+    /* IN OVER THE LANDING'S END (2026-12-19). With the art's climb up
+     * under the car dropped, the corner before the stub was the transfer
+     * stand itself - cylinder-m's 3.2 km off and 177 m under the deck at
+     * the test radius - and the router, asked for that whole leg in one,
+     * found no open route for any of the eight cylinder berths riding
+     * arm B or C (interiors.test), and bridged it straight. So she lines
+     * up out past the landing's outer end, at the stub's height, and
+     * comes in along it: the router's leg ends in the open room, and the
+     * last one, along the landing to the stub, is proved here. Leaving,
+     * the same corner after the stub. Of the run-outs that are clear, the
+     * first with a straight leg from the corner beyond it is taken, so the
+     * router has nothing left to find; failing that, one with a straight
+     * drop under it (towards the far corner's height) and a straight leg
+     * from there. cylinder-l's arm C, from its stand 4.6 km off and 218 m
+     * under the deck, has neither straight in to 50 m past its landing's
+     * end, and the router found no way there on its grid; 200 m past it
+     * and 170 m down is straight in. Failing every one, the nearest clear
+     * run-out, and the router is asked as before. */
+    var LEAD_RUN = [4, 8, 12, 16, 24], LEAD_DROP = [0, 0.25, 0.5, 0.75, 1];
+    function lead(C, far) {
+      if (!landing) return null;
+      var L2 = lmv.level, ux2 = L2.uphill[0], uy2 = L2.uphill[1];
+      var aC = (C.x - lmv.mid[0]) * ux2 + (C.y - lmv.mid[1]) * uy2;
+      var first = null, F = far ? [far.x, far.y, far.z] : null;
+      for (var li = 0; li < LEAD_RUN.length; li++) {
+        var d = aC - landing.a0 + (LEAD_RUN[li] * fh.w) / r;
+        var A = { x: C.x - ux2 * d, y: C.y - uy2 * d, z: C.z };
+        if (!inside(A) || !legOK(C, A)) continue;
+        if (!first) first = [A];
+        if (!F || !R.routeLegClear) return [A];
+        for (var di = 0; di < LEAD_DROP.length; di++) {
+          var lo = { x: A.x, y: A.y, z: C.z + (far.z - C.z) * LEAD_DROP[di] };
+          if (di > 0 && (!inside(lo) || !legOK(A, lo))) break;
+          if (R.routeLegClear(id, F, [lo.x, lo.y, lo.z], halfM, farDoors)) return di > 0 ? [lo, A] : [A];
+        }
+      }
+      return first;
+    }
+    /* The leg in from the corner before is judged with the doors the
+     * transfer is routed with (Sim transferJob): the two bays' blast doors
+     * open. With every bay's shut, the stand's own door is in the way. */
+    var apE2 = Gen && Gen.berthApertures && typeof p10.entry === 'number' ? Gen.berthApertures(port, p10.entry) : null;
+    var apD2 = Gen && Gen.berthApertures && typeof berth === 'number' ? Gen.berthApertures(port, berth) : null;
+    var farDoors = R.routeDoors ? R.routeDoors(apE2 && apE2.mid, apD2 && apD2.mid) : null;
+    var leadOn = footAt === 0 && cOn.level ? lead(onC, pre.length ? pre[pre.length - 1] : p10[ROUTED_TRANSFER_LEG]) : null,
+        leadOff = footAt === 1 && cOff.level ? lead(offC, post.length ? post[0] : stand) : null;
+    if (leadOn) pre = pre.concat(leadOn);
+    if (leadOff) post = leadOff.slice().reverse().concat(post);
     p10.through = pre.concat([onC, t[k - 1], t[k], offC], post);
     /* The boarding stop is the corner after the stub: polyline index
      * pre.length + 2 (k + 1 when nothing was dropped). */
@@ -7823,7 +7871,7 @@
          * corner as an index into the transfer leg's polyline
          * [foot].concat(through, [stand]), so via index i is polyline i + 1. */
         p10.rideAt = (!ride && route.ride && typeof route.ride[0] === 'number') ? route.ride[0] + 1 : -1;
-        if (p10.rideAt >= 1) seatRide(port, p10, stand);
+        if (p10.rideAt >= 1) seatRide(port, p10, stand, berth);
         /* A YARD CARRIAGE (2026-11-03): the bay IS the car. Its run, fitted
          * to the hall floor (Render.carriageFor), ends at the stand on its
          * deck at home; the other end, stand + d, is where the hull drives

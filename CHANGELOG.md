@@ -85,8 +85,9 @@ before they update.
   head is a hull's height over its deck (34 to 57 m on the cylinder arms,
   13 m on the hoist), and a level steel landing 79 m long runs on from the
   car's edge, flush with its deck, on columns down to the floor (or braces
-  where there is none). The ship sets down on the landing and drives
-  straight onto the car. On the Syndicate hoist the room's floor was in
+  where there is none). The ship lines up out past the landing's end,
+  comes in level along it and drives straight onto the car (and leaves the
+  same way). On the Syndicate hoist the room's floor was in
   the car's way out, so the car rides down into a pit cut there.
   (`Render liftLandings`, `Sim seatRide`)
 - **A pit that would break through the station's hull is closed as a
