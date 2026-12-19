@@ -25,7 +25,10 @@ function check(n, c, d) { if (c) pass++; else { fail++; console.log('  FAIL  ' +
 console.log('--- the cluster ---');
 (function () {
   var g = Galaxy.build('kawartha');
-  check('the requested number of stars was placed', g.stars.length === Galaxy.DEFAULT_STARS,
+  /* Counted without the stranger suns (2026-12-17, galaxy.js appendExotics),
+   * which come on top of the requested number, one for every EXOTIC_PER. */
+  check('the requested number of stars was placed',
+        g.stars.filter(function (s) { return !s.exotic; }).length === Galaxy.DEFAULT_STARS,
         String(g.stars.length));
   check('star zero carries the game seed unchanged', g.home.seed === 'kawartha');
   check('star zero sits at the origin', g.home.x === 0 && g.home.y === 0 && g.home.z === 0);

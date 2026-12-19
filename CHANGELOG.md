@@ -124,6 +124,144 @@ made in it reloads in the berth).
 
 ---
 
+## 1.8.0 "Great Icosahedron" (2026-12-17)
+
+A new name for a new kind of sky. The Great Stellated Dodecahedron's
+sibling among the Kepler-Poinsot solids, for the release that gave the
+galaxy its stranger suns. Slipspace is a web of veins with Y-shaped forks
+where interdictors merge in. Coming out of it you now brake on your
+shield: it flares violet, white and crimson as it sheds the corridor, and
+the torn rift behind you closes. At rest the field is almost invisible, with
+only a rose shimmer where the star's wind meets it. White dwarfs, red giants,
+blue B stars and pulsars join the map, and every star's metallicity tells a
+prospector how rich its rocks will be. Alongside: the mining start's crew,
+the tramway moved clear of the Crawler's lift, and a run of fixes from
+playtesting.
+
+### Added (2026-12-17, braking out of slipspace)
+
+- **She sheds the corridor on her shield.** Coming out of the blue rift, the
+  field round your ship flares far past white-hot and cools over about
+  fifteen seconds: violet while its peak is in the ultraviolet, then white,
+  yellow and orange through the visible, then crimson in the infrared until
+  it is cold. The colours are your sensors' false colour, since two of the
+  three are invisible to an eye. It is brightest on the bow, the face doing
+  the braking. From the seat it burns on the glass ahead of you. Being torn
+  out of a corridor does the same. (`src/slipspace.js` arrivalBrake,
+  `src/render.js` arrivalGlow)
+- **The rift you came through gapes behind you.** A tall blue tear opens at
+  your back, lightning jumping its gap, and arcs reach from its lips to your
+  shield for the first moment as you pull clear. It closes over about ten
+  seconds and leaves the arrival wake that was already there.
+  (`src/main.js` THE ARRIVAL, SEEN)
+- **`?start=arrival`, to watch it.** Opens on the showcase Cutter with no
+  title card and no panels, and the drive fires on its own: the nearest
+  quiet lane, the cutscene, the arrival, then again a few seconds after each
+  one closes. Drag to look round, pinch to zoom. Nothing is saved.
+  `node tools/serve.js --lan` serves it to the home network too, so a phone
+  on the same Wi-Fi can open it; the addresses are printed at start.
+- **Slipspace is a web.** Inside the corridor the walls are threaded with
+  veins and arteries: dark vessels with a glow running in them, thick
+  trunks forking into branches and twigs, streaming past with the walls. It
+  is the dark matter that links the stars, and the same lane always runs
+  the same filaments. (`src/render.js` drawSlipWeb)
+- **Junctions: the Y in your way.** Two lanes that leave a star in nearly
+  the same direction share one filament until they've drifted apart, and
+  there it forks. Where it forks is geometry: a narrow angle forks far out,
+  a wide one at the star. Coming in, other lanes merge into yours the same
+  way. Each fork opens in the tunnel wall on the side its branch really
+  leaves by, as an amber Y named for where it goes, and appears on the
+  corridor panel's line. The median corridor passes four.
+  (`src/slipspace.js` corridorJunctions)
+- **Interdictors come in at the Y.** A hunter no longer appears from
+  nowhere behind you. They wait down the first fork and merge into your
+  filament once you're past it, with a warning: "MERGING AT THE JUNCTION
+  BEHIND". A lane with no fork near the start still has them behind you
+  from the off.
+- **At rest your shield is nearly invisible, except where the star's wind
+  meets it.** On the side facing the nearest star the field picks up a faint
+  rose shimmer, the colour of hydrogen glowing, and it fades as you get
+  further from the star. It only goes violet, white or crimson when it is
+  working: braking out of slipspace, taking heat, or taking a hit, and the
+  rose gives way to that colour while it does. (`src/main.js` stellarWind,
+  `src/render.js` drawShellField)
+
+### Added (2026-12-17, the stranger suns and metallicity)
+
+- **White dwarfs, red giants, blue B stars and neutron stars.** Every map
+  gains one for every eight stars it had (56 on a 450-star map): about 45%
+  white dwarfs, 30% giants, 18% B stars and 7% pulsars. That's far more
+  than the real sky has, so you meet one every few jumps. **Every star that
+  was already there is untouched**: same place, name, class, owner, ports
+  and trade lanes. The new ones are added after everything else, from their
+  own random stream. (`src/galaxy.js` appendExotics, `src/generate.js`
+  EXOTIC_KINDS)
+  - A **red giant** has swollen over its inner worlds. The ones left nearest
+    it bake, and its warm zone now lies out where the cold worlds formed.
+  - A **white dwarf** is a dead sun's core: Earth-sized and dim, with only
+    cold survivors far out, because it swallowed its inner worlds when it
+    was a giant. A graveyard.
+  - A **B star** is hot, young and bright, with a wide warm zone and a
+    corona that cooks a hull at its edge.
+  - A **neutron star** is twelve kilometres across and sweeps two beams. Its
+    wind has stripped every world to bare rock, and it heats any hull in the
+    inner system (a bare hull holds at 0.08 AU; closer wants a heat shield).
+    Nobody claims one.
+  - Exotic stars have no binary companions yet, and run no scheduled trade
+    lanes.
+- **Metallicity.** Every star has an [Fe/H] reading, spread like the stars
+  around the Sun (about ±0.2). Old stars lean poor and young ones rich. The
+  star map and the jump display show it with what it means for the ground,
+  for example `[Fe/H] +0.31 metal-rich: ore ×1.8 rare ×2.4 fissile ×2.0`.
+  - **It is true**: every world, belt and ring round the star carries ore,
+    rare metals and fissiles in that proportion. A rich star also puts rare
+    metals and fissiles on worlds that would otherwise have none, and a
+    poor one takes them away.
+  - A neutron star's supernova salted its system with r-process metals:
+    double rare metals and fissiles on top. The richest ground in the
+    galaxy, round the star least willing to let you dig it.
+  - Water and hydrogen are unaffected. A world with a working mine still
+    reads at least what the mine produces. (`src/survey.js` metalFactor)
+
+### Fixed (2026-12-16 and 17)
+
+- **Two crew at the mining start.** An engineer and a pilot come aboard, so
+  the drone link reaches people out on the rock and you can found the
+  outpost. (`src/start.js` miningCrew)
+- **Patrols get their class's hull and shield back.** Police, pirates,
+  mercs and the Navy were all flying 50 hull with no shield, because combat
+  read a class field that patrols don't carry. The capital ship now has
+  1,500 hull. (`src/combat.js` npcClass)
+- **The body you are orbiting goes by sphere of influence.** A station high
+  over a light planet was being reported as orbiting the star (12% of planet
+  stations). Now none are. (`src/sim.js` dominantBody)
+- **Weather comes from the world's own sun.** A moon round a distant
+  companion star took its seasons and daylight from the primary, hundreds
+  of AU away. (`src/weather.js` sunOf)
+- **In open space a lift waits for you and is ridden down.** It no longer
+  drops without you on it, and from the bottom of the well its panel no
+  longer cycles an airlock you aren't in. (`src/main.js` lockUse)
+- **The tram keeps its own rules.** Below 40% hull it is out of service, on
+  battery at general quarters it runs at half speed, and it is fetched to
+  your platform before you board. (`src/shipdeck.js` tramPlan)
+- **The Crawler's tramway runs to starboard of her lift's well**, so the car
+  no longer passes through the lift lining. The naval trams' platforms now
+  open onto their tramway, and their signs match their controls.
+- **The Bollard's bridge bulkhead is drawn once**, with no flicker just
+  outside her airlock.
+
+### Saves
+
+- Unaffected. Nothing new is saved; an arrival in progress is simply not
+  there after a reload. The galaxy's existing stars and systems regenerate
+  exactly as before, so a career wakes up where it left off; the new stars
+  are simply there on the chart. One thing does read differently: the ore
+  under existing worlds now follows their star's metallicity, so a survey
+  you took before may show a different grade now. What you've already dug
+  stays dug; what's left is measured against the new grade.
+
+---
+
 ## 1.7.3 "Great Stellated Dodecahedron" (2026-12-16)
 
 Same name, a third point release, and a large one. The founding story goes
