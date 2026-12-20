@@ -19906,8 +19906,74 @@
         }
       }
     }
+    calmGreebles(items);
     spec._greebles = { items: items, blocks: blocks, style: style };
     return spec._greebles;
+  }
+
+  /* THE LAMPS THAT SAY NOTHING ARE QUIET (2026-12-20). Astra: "cockpit
+   * textures that are not actually conveying information to the player
+   * blink too often, are too bright, and there are too many of them."
+   *
+   * Measured first, over 23 hulls and three ships of each (the layout
+   * above as it was wired on 2026-10-15): a cockpit carried 1,249 lamps on
+   * average and 33 of them read the ship. Of the rest about 531 were at
+   * full brightness at any moment, and a lamp somewhere changed 1,238
+   * times a second: the "activity" and "chase" pips re-rolled every 0.12
+   * to 0.4 s each, and they are over half of all the lamps. The Mule was
+   * the worst at 1,742 lamps, 749 lit, 1,604 changes a second.
+   *
+   * So the wiring is kept and most of it is switched off. This pass reads
+   * what the layout drew (each lamp's place, colour, mode and phase) and
+   * decides from a hash of the phase the seed already gave it, and its
+   * place in the list, which lamps stay lit. It draws NOTHING from the
+   * layout's rng: one more draw there would shift every fitting after it
+   * on every ship anyone has flown. greebles.test pins the places.
+   *
+   *   too many     about one steady lamp in four stays lit; one bar pip in
+   *                eleven; the rest are dark plastic. A button keeps its
+   *                backlight, at less than half what it was.
+   *   too often    one blinker in ten still blinks, eight times slower
+   *                (6 to 32 s a cycle); three pips in a hundred still
+   *                change, sixty times slower for a readout's (7 to 24 s)
+   *                and twelve for a chase's. Nothing changes in under a
+   *                second.
+   *   too bright   a lit one is drawn at half strength (DECOR_LEVEL), as a
+   *                translucent colour, so it no longer feeds the additive
+   *                glow on its panel either.
+   *
+   * The bars that read the ship ("level") and master caution are not
+   * touched: full colour, full strength, as they were. Measured after, the
+   * same way: 129 lit at half strength (from 531 at full) and 1.7 changes
+   * a second in the whole room (from 1,238); the Mule 175 lit and 2.0.
+   *
+   * `wired` keeps what the layout chose, for anyone turning these dials. */
+  var DECOR_LEVEL = 0.5;            // strength of a lit lamp that says nothing
+  var DECOR_BACKLIGHT = 0.10;       // a button's backlight (was 0.22)
+  var DECOR_KEEP_STEADY = 0.28;     // share of steady lamps left lit
+  var DECOR_KEEP_BLINK = 0.10, DECOR_BLINK_SLOW = 8;
+  var DECOR_PIP_LIT = 0.09;         // share of bar pips left lit, steadily
+  var DECOR_PIP_LIVE = 0.03, DECOR_ACTIVITY_SLOW = 60, DECOR_CHASE_SLOW = 12;
+  function calmGreebles(items) {
+    for (var k = 0; k < items.length; k++) {
+      var it = items[k];
+      if (!it.led || it.mode === 'level' || it.mode === 'caution') continue;
+      it.wired = it.mode;
+      var h = gHash(it.phase || 0, k), h2 = gHash(k, (it.phase || 0) + 3.7);
+      if (it.mode === 'steady') {
+        if (h >= DECOR_KEEP_STEADY) it.mode = 'off';
+      } else if (it.mode === 'dim') {
+        it.dim = DECOR_BACKLIGHT;
+      } else if (it.mode === 'blink') {
+        if (it.dim) it.dim = DECOR_BACKLIGHT;
+        if (h < DECOR_KEEP_BLINK) it.period *= DECOR_BLINK_SLOW;
+        else it.mode = it.dim ? 'dim' : 'off';       // a button falls back to its backlight
+      } else if (it.mode === 'activity' || it.mode === 'chase') {
+        if (h < DECOR_PIP_LIVE) it.period *= it.mode === 'chase' ? DECOR_CHASE_SLOW : DECOR_ACTIVITY_SLOW;
+        else it.mode = h2 < DECOR_PIP_LIT ? 'steady' : 'off';
+      }
+      if (it.on) it.glow = hexA(it.on, DECOR_LEVEL);
+    }
   }
 
   /* What the bound bars read, 0..1. */
@@ -19934,21 +20000,48 @@
   }
   function gHash(a, b) { var x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); }
 
+  /* How strongly one LED is lit this frame, 0 dark to 1 full. The same
+   * rules as ledColour, as a number, so a test can count what is lit and
+   * how often it changes (greebles.test). */
+  function ledLevel(it, now, read) {
+    var t = now + (it.phase || 0);
+    switch (it.mode) {
+      case 'steady': return DECOR_LEVEL;
+      case 'off': return 0;
+      case 'dim': return it.dim || 0.2;
+      case 'blink': return ((t / it.period) % 1) < it.duty ? DECOR_LEVEL : (it.dim || 0.08);
+      case 'chase': {
+        var head = Math.floor(t / it.period) % it.count;
+        return (it.index - head + it.count) % it.count < 2 ? DECOR_LEVEL : 0.07;
+      }
+      case 'activity':
+        return gHash(it.index + it.phase * 13, Math.floor(t / it.period)) < 0.45 ? DECOR_LEVEL : 0.06;
+      case 'level':
+        return it.index < Math.round((read[it.bind] || 0) * it.count) ? 1 : 0.07;
+      case 'caution':
+        return (read.caution && (now * 1.5) % 1 < 0.55) ? 1 : it.dim;
+    }
+    return 1;
+  }
+
   /* Colour of one LED this frame, or null for dark. */
   function ledColour(it, now, read) {
     var on = it.on, t = now + (it.phase || 0);
+    /* A lamp that says nothing is lit at DECOR_LEVEL (see calmGreebles):
+     * `glow` is its colour at that strength, made once. */
+    var lit = it.glow || on;
     switch (it.mode) {
-      case 'steady': return on;
+      case 'steady': return lit;
       case 'off': return null;
       case 'dim': return hexA(on, it.dim || 0.2);
-      case 'blink': return ((t / it.period) % 1) < it.duty ? on : hexA(on, it.dim || 0.08);
+      case 'blink': return ((t / it.period) % 1) < it.duty ? lit : hexA(on, it.dim || 0.08);
       case 'chase': {
         var head = Math.floor(t / it.period) % it.count;
         var d = (it.index - head + it.count) % it.count;
-        return d < 2 ? on : hexA(on, 0.07);
+        return d < 2 ? lit : hexA(on, 0.07);
       }
       case 'activity':
-        return gHash(it.index + it.phase * 13, Math.floor(t / it.period)) < 0.45 ? on : hexA(on, 0.06);
+        return gHash(it.index + it.phase * 13, Math.floor(t / it.period)) < 0.45 ? lit : hexA(on, 0.06);
       case 'level': {
         var f = read[it.bind] || 0;
         var lit = it.index < Math.round(f * it.count);
@@ -22542,7 +22635,7 @@
     mfdEnd: mfdEnd,
     glassBegin: glassBegin,
     setGlassGlow: setGlassGlow,
-    greebleLayout: greebleLayout,
+    greebleLayout: greebleLayout, ledLevel: ledLevel, ledColour: ledColour,
     greebleReadings: greebleReadings,
     GREEBLE_HULLS: GREEBLE_HULLS,
     glassEnd: glassEnd,

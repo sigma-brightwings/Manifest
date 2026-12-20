@@ -40,6 +40,29 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-20, the cockpit's lamps that say nothing)
+
+Astra: "cockpit textures that are not actually conveying information to the
+player blink too often, are too bright, and there are too many of them."
+
+- Measured first, over 23 hulls and three ships of each: a cockpit carried
+  1,249 lamps on average and 33 of them read the ship. About 531 of the
+  rest were at full brightness at any moment, and a lamp changed 1,238
+  times a second (the Mule: 1,742 lamps, 749 lit, 1,604 changes a second).
+- Now, measured the same way: 129 lit, each at half strength, and 1.7
+  changes a second across the whole room (the Mule 175 and 2.0). About one
+  steady lamp in four stays lit and one bar pip in eleven; one blinker in
+  ten still blinks, eight times slower; nothing changes in under a second;
+  a button's backlight is under half what it was. A lit lamp that says
+  nothing no longer throws a glow on its panel.
+- The bars that read the ship (throttle, fuel, reaction mass, hull, shield)
+  and master caution are untouched, so they are now the brightest things on
+  the panels.
+- No fitting moved: the calming (`calmGreebles` in `src/render.js`) decides
+  from what each lamp's seed already gave it and draws nothing more from
+  the layout's stream. `test/greebles.test.js` pins the places and holds
+  the three complaints as numbers. The dials are the `DECOR_*` constants.
+
 ### Fixed (2026-12-20, a hoist car standing in its shaft mouth)
 
 Astra, with a picture from Anchor Yard: "this thing should not block the
