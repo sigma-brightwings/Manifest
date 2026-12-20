@@ -141,6 +141,33 @@ Astra: *"Let's do some lasting scorch marks for ships until repair."*
 - **Saves:** unaffected. Scars are still not saved: a reload shows a
   patched hull.
 
+### Fixed (2026-12-19, a bribe no longer rewrites the past)
+
+- **Bribing a place twice changed wars that were already over.** The game
+  kept one record of your bribes for each star, and a new bribe there
+  replaced it. The wars between the empires are worked out from the start
+  of the calendar every time they are asked for, so the earlier bribe
+  dropped out of every month before the later one. On `kawartha`, a bribe
+  in month 12 brought an empire's first war forward four months, turned a
+  win into a loss and changed three wars; bribing again at year five put
+  the old history back, and a star that had changed hands changed back on
+  the chart.
+- **The same fault moved ports.** A port's building history read the same
+  record, so a second bribe could change who had built a piece that was
+  already standing.
+- Every bribe is now kept, dated, in order. A bribe can change only what
+  has not happened yet.
+- A pilot who never bribed anyone sees no difference: every seed's wars
+  and every port are exactly what they were.
+
+### Saves
+
+- **Unaffected.** The save version is unchanged. An older career has one
+  record for each star it bribed; that record becomes the first entry of
+  the new list the next time you bribe there, so nothing it did is lost.
+  What an older save cannot get back is any bribe that was already
+  overwritten before this fix.
+
 ### Not built (stars as engines)
 
 - What you see and what hits you are still two schedules. The flares on a

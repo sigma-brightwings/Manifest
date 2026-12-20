@@ -565,6 +565,11 @@
        * none and every system reads exactly its generated baseline, which
        * is the correct answer for a pilot who never bribed anyone. */
       corruptionShift: G.corruptionShift || {},
+      /* Every bribe, dated, by star (Combat.bumpCorruption, 2026-12-19):
+       * what wars.js and growth.js replay their histories from. Additive:
+       * an older career loads with none and reads its one record a star,
+       * exactly as it did. */
+      corruptionLog: G.corruptionLog || {},
       missions: G.missions || [],
       /* THE TWO AUTHORED CHAINS AND THE CHOICE BETWEEN THEM. `allegiance`
        * is set exactly once, when a third chapter is taken, and nothing
@@ -771,7 +776,7 @@
     ['surveys', 'claims', 'extracted', 'licences', 'marks', 'markCredited', 'suspended', 'patron',
      'powers', 'milsats', 'digs', 'people', 'tithe', 'turncoats', 'workoff', 'onTheTake', 'sabotage',
      'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'heardLore', 'handsTaken', 'deadPanels', 'npcDrones', 'protectionSeen',
-     'queueJumps', 'troublemaker', 'corruptionShift'].forEach(function (k) { G[k] = {}; });
+     'queueJumps', 'troublemaker', 'corruptionShift', 'corruptionLog'].forEach(function (k) { G[k] = {}; });
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
     /* And the pass a pip was in the middle of (claims.js resetPips). */
     if (global.Claims && global.Claims.resetPips) global.Claims.resetPips();
@@ -1057,6 +1062,8 @@
     G.expelled = data.expelled || null;
     G.corruptionShift = (data.corruptionShift && typeof data.corruptionShift === 'object')
       ? data.corruptionShift : {};
+    G.corruptionLog = (data.corruptionLog && typeof data.corruptionLog === 'object')
+      ? data.corruptionLog : {};
     G.missions = data.missions || [];
     G.powers = data.powers || {};
     G.allegiance = data.allegiance || null;

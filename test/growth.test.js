@@ -350,6 +350,19 @@ console.log('--- the player ---');
   var Gc = { corruptionShift: { s901: { v: 60, t: 0 } } };
   var a = Gr.orderAt(ctx(RICH, 'spine-l', 901), 1 * Gr.DAY), b = Gr.orderAt(ctx(RICH, 'spine-l', 901, 'civ', Gc), 1 * Gr.DAY);
   check('your corruption lowers order', b < a, a.toFixed(2) + ' > ' + b.toFixed(2));
+  /* The same one-record fault as wars.js had (2026-12-19): a second bribe
+   * at the star took the first one out of every day before it, so a port
+   * could change who had built a piece already standing. The record Combat
+   * leaves after two bribes, 400 days apart: */
+  var G2b = { corruptionShift: { s901: { v: 60, t: 400 * Gr.DAY } },
+              corruptionLog: { s901: [{ v: 60, t: 0 }, { v: 60, t: 400 * Gr.DAY }] } };
+  var b2 = Gr.orderAt(ctx(RICH, 'spine-l', 901, 'civ', G2b), 1 * Gr.DAY);
+  check('and bribing again later leaves the order of an earlier day alone', Math.abs(b2 - b) < 1e-9, b.toFixed(3) + ' then ' + b2.toFixed(3));
+  /* Bribed once, on day 400, against bribed on day 0 and again on day 400:
+   * the last record is the same and the past is not. */
+  var Gonce = { corruptionShift: { s901: { v: 60, t: 400 * Gr.DAY } } };
+  var kA = Gr.plan(ctx(RICH, 'spine-l', 901, 'civ', Gonce)), kB = Gr.plan(ctx(RICH, 'spine-l', 901, 'civ', G2b));
+  check('and a port bribed twice is not handed the plan of one bribed once', kA !== kB);
 })();
 
 console.log('--- no data ---');

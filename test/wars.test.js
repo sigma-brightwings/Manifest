@@ -20,6 +20,11 @@ require('../src/economy.js');
 require('../src/generate.js');
 var Galaxy = require('../src/galaxy.js');
 var W = require('../src/wars.js');
+/* The real bribe, not a record built by hand: the fault "the past stays
+ * put" exists for was in how Combat wrote the record, and a test that
+ * writes its own cannot see that. */
+require('../src/sim.js');
+var Combat = require('../src/combat.js');
 var Y = W.YEAR;
 
 var pass = 0, fail = 0;
@@ -86,6 +91,41 @@ seeds.forEach(function (seed) {
     });
     var pushed = firstOf(W.history(gal, G, 8 * Y));
     check('and brings their war sooner', pushed < plain, (plain / Y).toFixed(2) + ' y -> ' + (pushed / Y).toFixed(2) + ' y');
+
+    /* THE PAST STAYS PUT (2026-12-19). Found while measuring for the
+     * wars-with-faces design: a bribe was kept as ONE record a star,
+     * {v, t}, the next bribe there overwrote it, and the history is
+     * replayed from month 0 - so the first bribe's effect was gone from
+     * every month before the second. On this seed a bribe in month 12
+     * brought the first war forward four months, turned a win into a loss
+     * and changed three wars; a bribe at year five put the unbribed
+     * history back. A star that had changed hands changed back. */
+    console.log('--- the past stays put ---');
+    var att = h.wars[0].att, m0 = Math.round(h.wars[0].t0 / W.MONTH);
+    var theirs = sum.list.filter(function (r) { return r.empire === att; });
+    var bribeAll = function (Gp, t) {
+      Gp.t = t;
+      theirs.forEach(function (r) { Gp.here = { id: r.id }; Combat.bumpCorruption(Gp, 65); });
+    };
+    var early = function (Gp) {
+      return W.history(gal, Gp, 8 * Y).wars.filter(function (w) { return w.t0 < 3 * Y; })
+        .map(function (w) { return w.id + (w.won ? 'W' : 'L'); }).join(' ');
+    };
+    var unbribed = early({}), Gp = null, bribed = unbribed, mB = 0;
+    for (var mm = m0 - 8; mm < m0 && bribed === unbribed; mm++) { Gp = {}; bribeAll(Gp, mm * W.MONTH); bribed = early(Gp); mB = mm; }
+    check('a bribe before their first war changes how it goes', bribed !== unbribed, 'month ' + mB + ': ' + bribed);
+    bribeAll(Gp, 5 * Y);
+    check('and bribing again years later leaves the wars already fought alone', early(Gp) === bribed, early(Gp));
+
+    /* A career saved before the log existed has only the one record a
+     * star. It must read as it always did, and its first new bribe must
+     * not wipe what that record did. */
+    var Gold = { corruptionShift: {} };
+    theirs.forEach(function (r) { Gold.corruptionShift[r.id] = { v: 65, t: mB * W.MONTH }; });
+    check('an older save, one record a star, reads as it always did', early(Gold) === bribed);
+    bribeAll(Gold, 5 * Y);
+    check('and its first new bribe keeps what the old record did', early(Gold) === bribed, early(Gold));
+    check('nobody who never bribed has a different history', early({ corruptionShift: {}, corruptionLog: {} }) === unbribed);
   }
 });
 
