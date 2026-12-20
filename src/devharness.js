@@ -234,6 +234,9 @@
     panel = el('div', { id: 'devh' }, [
       el('span', { 'class': 'tag', text: 'DEV' }),
       el('div', { text: 'Developer harness  ·  ` to close' }),
+      /* Back to the launcher (2026-12-19), on the Electron dev run that has
+       * the plans bridge; a browser has no launcher to go back to. */
+      global.PlansBridge ? el('button', { text: 'Launcher', on: { click: function () { global.PlansBridge.openLauncher(); } } }) : el('span'),
       st,
       el('h4', { text: 'SHIP' }),
       hullSel, livSel, el('label', { text: ' crew ' }), crewChk,
