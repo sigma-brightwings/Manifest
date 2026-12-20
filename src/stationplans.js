@@ -114,7 +114,12 @@
     berthL:     { group: 'berths', label: 'L berth', layer: 'both', kinds: STATION, size: 'L' },
     // elevators
     cargolift:  { group: 'elevators', label: 'Cargo lift', w: 6, d: 6, h: 4, layer: 'walk', kinds: ALL, joinsDecks: true },
-    padlift:    { group: 'elevators', label: 'Pad lift', w: 24, d: 24, h: 10, layer: 'flight', kinds: ['ground', 'rock'], joinsDecks: true, resizable: true },
+    padlift:    { group: 'elevators', label: 'Vertical pad lift', w: 24, d: 24, h: 10, layer: 'flight', kinds: ['ground', 'rock'], joinsDecks: true, resizable: true },
+    /* The 45-degree cargo lift a ship rides down at a ground port (Astra,
+     * 2026-11-09 and 2026-11-18: a level car riding the sloped shaft floor,
+     * render.js levelPad), asked for in the designer 2026-12-20. Its
+     * footprint is the run of the slope; it joins the decks it spans. */
+    inclinelift: { group: 'elevators', label: 'Angled cargo elevator (45 deg)', w: 60, d: 80, h: 30, layer: 'flight', kinds: STATION, joinsDecks: true, incline: 45, resizable: true },
     lift:       { group: 'elevators', label: 'Passenger lift', w: 4, d: 4, h: 3, layer: 'walk', kinds: ALL, joinsDecks: true },
     // concourses
     concourse:  { group: 'concourses', label: 'Concourse', w: 28, d: 22, h: 6, layer: 'walk', kinds: STATION, resizable: true },
@@ -128,9 +133,13 @@
     spine:      { group: 'interstitial', label: 'Spine corridor', w: 4, d: 20, h: 3.4, layer: 'walk', kinds: ALL, resizable: true },
     junction:   { group: 'interstitial', label: 'Junction', w: 6, d: 6, h: 3.4, layer: 'walk', kinds: ALL, resizable: true },
     vestibule:  { group: 'interstitial', label: 'Vestibule', w: 5, d: 4, h: 3, layer: 'walk', kinds: ALL },
+    stairs:     { group: 'interstitial', label: 'Stairs', w: 4, d: 8, h: 6, layer: 'walk', kinds: ALL, joinsDecks: true },
     service:    { group: 'interstitial', label: 'Service passage', w: 2, d: 12, h: 2.6, layer: 'walk', kinds: ALL, resizable: true },
     // crew ways - locked until the entry and the ship paths pass
     crewelevator: { group: 'crewways', label: 'Crew elevator', w: 3, d: 3, h: 3, layer: 'walk', kinds: ALL, joinsDecks: true },
+    /* The inclined ladders the naval decks already have (navaldeck.js):
+     * crew circulation, so a crew way, locked like the others. */
+    ladder:     { group: 'crewways', label: 'Inclined ladder', w: 1.2, d: 4, h: 3, layer: 'walk', kinds: ALL, joinsDecks: true },
     catwalk:    { group: 'crewways', label: 'Catwalk', w: 1.5, d: 12, h: 2.4, layer: 'walk', kinds: ALL, resizable: true },
     // subsystems (the room kinds the ship decks already have)
     reactor:    { group: 'subsystems', label: 'Reactor room', w: 10, d: 8, h: 5, layer: 'walk', kinds: ALL, room: 'reactor', reactor: true },
@@ -269,15 +278,24 @@
     var e = 1e-6;
     if (Math.abs(a.x1 - b.x0) < e || Math.abs(b.x1 - a.x0) < e) {
       var lo = Math.max(a.z0, b.z0), hi = Math.min(a.z1, b.z1);
-      if (hi - lo >= DOOR_W - e) return { axis: 'x', at: Math.abs(a.x1 - b.x0) < e ? a.x1 : a.x0, along: (lo + hi) / 2 };
+      if (hi - lo >= DOOR_W - e) return { axis: 'x', at: Math.abs(a.x1 - b.x0) < e ? a.x1 : a.x0, along: (lo + hi) / 2, len: hi - lo };
     }
     if (Math.abs(a.z1 - b.z0) < e || Math.abs(b.z1 - a.z0) < e) {
       var lo2 = Math.max(a.x0, b.x0), hi2 = Math.min(a.x1, b.x1);
-      if (hi2 - lo2 >= DOOR_W - e) return { axis: 'z', at: Math.abs(a.z1 - b.z0) < e ? a.z1 : a.z0, along: (lo2 + hi2) / 2 };
+      if (hi2 - lo2 >= DOOR_W - e) return { axis: 'z', at: Math.abs(a.z1 - b.z0) < e ? a.z1 : a.z0, along: (lo2 + hi2) / 2, len: hi2 - lo2 };
     }
     return null;
   }
-  function addDoor(plan, uidA, uidB) {
+  /* Doors come in kinds (2026-12-20): a door; a blast door, the full width
+   * of the wall it closes, as the bays' blast doors are (sim.js
+   * routeDoors); an airlock, the L port's double doors; a hatch, crew-sized.
+   * Every kind lets people, power and (where both sides are flight space)
+   * ships through when open - what kind it is, Plan 2 builds. */
+  var DOOR_KINDS = ['door', 'blast', 'airlock', 'hatch'];
+  var DOOR_WIDTH = { door: DOOR_W, airlock: 3.2, hatch: 1.0 };
+  function addDoor(plan, uidA, uidB, kind) {
+    kind = kind || 'door';
+    if (DOOR_KINDS.indexOf(kind) < 0) return { ok: false, why: 'there is no kind of door called "' + kind + '" - it is ' + DOOR_KINDS.join(', ') };
     var a = byUid(plan, uidA), b = byUid(plan, uidB);
     if (!a || !b) return { ok: false, why: 'both ends of a door have to be on the plan' };
     if (a === b) return { ok: false, why: 'a door needs two rooms' };
@@ -288,7 +306,8 @@
     }
     var wall = sharedWall(a, b);
     if (!wall) return { ok: false, why: 'the ' + PIECES[a.id].label + ' and the ' + PIECES[b.id].label + ' do not share a wall a door could go in' };
-    var door = { a: uidA, b: uidB, axis: wall.axis, at: wall.at, along: wall.along };
+    var w = kind === 'blast' ? wall.len : Math.min(DOOR_WIDTH[kind], wall.len);
+    var door = { a: uidA, b: uidB, axis: wall.axis, at: wall.at, along: wall.along, kind: kind, w: w };
     plan.doors.push(door);
     return { ok: true, door: door };
   }
@@ -588,7 +607,8 @@
     });
     plan.doors.forEach(function (d) {
       if (!here[d.a] || !here[d.b]) return;
-      var w = DOOR_W, h = 2.4, o = { a: d.a, b: d.b, axis: d.axis, w: w, h: h, at: d.at };
+      var w = d.w || DOOR_W, h = d.kind === 'blast' ? 4.5 : d.kind === 'hatch' ? 1.8 : 2.4;
+      var o = { a: d.a, b: d.b, axis: d.axis, w: w, h: h, at: d.at, kind: d.kind || 'door' };
       if (d.axis === 'z') { o.x0 = d.along - w / 2; o.x1 = d.along + w / 2; o.z0 = d.at - 0.8; o.z1 = d.at + 0.8; }
       else { o.z0 = d.along - w / 2; o.z1 = d.along + w / 2; o.x0 = d.at - 0.8; o.x1 = d.at + 0.8; }
       doors.push(o);
@@ -673,7 +693,7 @@
       pieces: plan.pieces.map(function (p) {
         return { uid: p.uid, id: p.id, decks: p.decks.slice(), x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, rot: p.rot || 0 };
       }),
-      doors: plan.doors.map(function (d) { return { a: d.a, b: d.b, axis: d.axis, at: d.at, along: d.along }; }),
+      doors: plan.doors.map(function (d) { return { a: d.a, b: d.b, axis: d.axis, at: d.at, along: d.along, kind: d.kind || 'door', w: d.w || DOOR_W }; }),
       suits: { roles: (plan.suits && plan.suits.roles || []).slice(), sizes: (plan.suits && plan.suits.sizes || []).slice() }
     };
   }
@@ -726,6 +746,9 @@
     for (var j = 0; j < o.doors.length; j++) {
       var d = o.doors[j];
       if (!d || !uids[d.a] || !uids[d.b]) return { ok: false, why: 'a door leads to a piece that is not on the plan' };
+      if (d.kind === undefined) d.kind = 'door';
+      if (DOOR_KINDS.indexOf(d.kind) < 0) return { ok: false, why: 'a door is a "' + d.kind + '", which is not a kind of door' };
+      if (typeof d.w !== 'number' || !(d.w > 0)) d.w = DOOR_WIDTH[d.kind] || DOOR_W;
     }
     o.suits = o.suits || { roles: [], sizes: [] };
     delete o.share;   // the kind's rule now (rules().share); a plan does not carry one
@@ -740,7 +763,7 @@
     consoleRoom: consoleRoom, sizeClass: sizeClass, sectionsFromGame: sectionsFromGame, refresh: refresh,
     blank: blank, place: place, remove: remove, addDoor: addDoor, sharedWall: sharedWall,
     byUid: byUid, crewUnlocked: crewUnlocked, newDeckId: newDeckId, parse: parse, stringify: stringify,
-    ENVELOPE: ENVELOPE, check: check, finished: finished, power: power, serves: serves,
+    ENVELOPE: ENVELOPE, DOOR_KINDS: DOOR_KINDS, check: check, finished: finished, power: power, serves: serves,
     RULES_DEFAULT: RULES_DEFAULT, rules: rules, suits: suits, RULES_READ: RULES_READ, REQUIRED_ROOMS: REQUIRED_ROOMS, toWalk: toWalk
   };
   refresh();

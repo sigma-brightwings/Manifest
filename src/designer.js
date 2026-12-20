@@ -67,7 +67,7 @@
     var d = G.designer = {
       mode: mode, kinds: kinds, plan: SP().blank(kinds[0], 'untitled'),
       deck: 'd0', group: 'entry', pieceId: null, stampId: null, rot: 0,
-      sel: null, doorFrom: null, doorMode: false, power: false,
+      sel: null, doorFrom: null, doorMode: false, doorKind: 'door', power: false,
       cam: { x: 0, z: 60, scale: 3 }, check: null, msg: '', hot: [], drag: null, mouse: null
     };
     recheck(G);
@@ -176,11 +176,12 @@
     say(G, (p ? SP().PIECES[p.id].label : 'piece') + ' removed, with its doors');
     return true;
   }
-  function door(G, a, b) {
-    var r = SP().addDoor(G.designer.plan, a, b);
+  var DOOR_LABEL = { door: 'door', blast: 'blast door', airlock: 'airlock', hatch: 'hatch' };
+  function door(G, a, b, kind) {
+    var r = SP().addDoor(G.designer.plan, a, b, kind || G.designer.doorKind || 'door');
     if (!r.ok) { say(G, r.why); return false; }
     recheck(G);
-    say(G, 'door added');
+    say(G, DOOR_LABEL[r.door.kind] + ' added');
     return true;
   }
   function deck(G, step) {
@@ -475,7 +476,12 @@
     var shift = e && e.shiftKey;
     if (k === 'r' || k === 'R') rotate(G);
     else if (k === 'Delete' || k === 'Backspace') del(G);
-    else if (k === 'd' || k === 'D') { d.doorMode = !d.doorMode; d.doorFrom = null; d.pieceId = null; d.stampId = null; say(G, d.doorMode ? 'doors: click one room, then the room beside it' : 'doors off'); }
+    else if (k === 'd' || k === 'D') { d.doorMode = !d.doorMode; d.doorFrom = null; d.pieceId = null; d.stampId = null; say(G, d.doorMode ? DOOR_LABEL[d.doorKind] + 's: click one room, then the room beside it (B for the kind)' : 'doors off'); }
+    else if ((k === 'b' || k === 'B') && d.doorMode) {
+      var kinds = SP().DOOR_KINDS;
+      d.doorKind = kinds[(kinds.indexOf(d.doorKind) + 1) % kinds.length];
+      say(G, DOOR_LABEL[d.doorKind] + 's: click one room, then the room beside it');
+    }
     else if (k === 'p' || k === 'P') { d.power = !d.power; say(G, d.power ? 'power: the flow from the reactor outward' : 'power layer off'); }
     else if (k === 'PageUp') deck(G, -1);
     else if (k === 'PageDown') deck(G, 1);
@@ -572,7 +578,7 @@
     drawPalette(ctx, G, d, W, sp);
     drawSide(ctx, G, d, W, H, sp);
     ctx.fillStyle = '#060b14'; ctx.fillRect(0, H - FOOT, W, FOOT);
-    text(ctx, 'click place  drag size  R turn  D doors  Del remove  P power  PgUp/PgDn deck  N new deck' +
+    text(ctx, 'click place  drag size  R turn  D doors (B kind)  Del remove  P power  PgUp/PgDn deck  N new deck' +
               (d.kinds.length > 1 ? '  K kind' : '') + '  S save  O open  U rules  W walk it  wheel zoom  right-drag pan', 12, H - 9, '#6f86a6', '11px monospace');
   }
   function drawGrid(ctx, d, v) {
@@ -616,14 +622,21 @@
     });
     ctx.globalAlpha = 1;
     /* Doors: a bright bar across the shared wall. */
+    /* Doors by kind: white a door, orange and wall-wide a blast door,
+     * cyan doubled an airlock, grey and short a hatch. */
+    var DINK = { door: '#ffffff', blast: '#ff9a3c', airlock: '#5ee0ff', hatch: '#9aa8bd' };
     d.plan.doors.forEach(function (dr) {
       var a = sp.byUid(d.plan, dr.a);
       if (!a || a.decks.indexOf(d.deck) < 0) return;
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
-      ctx.beginPath();
-      if (dr.axis === 'x') { ctx.moveTo(v.sx(dr.at), v.sy(dr.along - 0.9)); ctx.lineTo(v.sx(dr.at), v.sy(dr.along + 0.9)); }
-      else { ctx.moveTo(v.sx(dr.along - 0.9), v.sy(dr.at)); ctx.lineTo(v.sx(dr.along + 0.9), v.sy(dr.at)); }
-      ctx.stroke();
+      var kind = dr.kind || 'door', half = (dr.w || 1.8) / 2;
+      ctx.strokeStyle = DINK[kind] || '#ffffff'; ctx.lineWidth = kind === 'blast' ? 5 : 3;
+      var offs = kind === 'airlock' ? [-0.6, 0.6] : [0];
+      offs.forEach(function (o) {
+        ctx.beginPath();
+        if (dr.axis === 'x') { ctx.moveTo(v.sx(dr.at + o), v.sy(dr.along - half)); ctx.lineTo(v.sx(dr.at + o), v.sy(dr.along + half)); }
+        else { ctx.moveTo(v.sx(dr.along - half), v.sy(dr.at + o)); ctx.lineTo(v.sx(dr.along + half), v.sy(dr.at + o)); }
+        ctx.stroke();
+      });
     });
     ctx.lineWidth = 1;
     ctx.restore();

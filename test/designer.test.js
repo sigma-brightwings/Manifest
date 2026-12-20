@@ -129,5 +129,17 @@ G.designer.rules = { orbit: { share: 0.3 } }; H.frame();
 check('a partial rules file does not stop the page drawing', /RULES/.test(H.texts.join(' ')) && /PROBLEMS|THIS PLAN SUITS/.test(H.texts.join(' ')));
 G.designer.page = null;
 
+
+console.log('door kinds in the designer');
+G.designer.page = null; G.designer.naming = null;
+H.key('d');
+check('D is door mode, a plain door to start', G.designer.doorMode && G.designer.doorKind === 'door');
+H.key('b');
+check('B in door mode turns it to a blast door', G.designer.doorKind === 'blast', G.designer.msg);
+H.key('b'); H.key('b'); H.key('b');
+check('and round the kinds back to a door', G.designer.doorKind === 'door');
+H.key('Escape');
+check('the angled cargo elevator is in the Elevators group', SP.PIECES.inclinelift && SP.PIECES.inclinelift.group === 'elevators');
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

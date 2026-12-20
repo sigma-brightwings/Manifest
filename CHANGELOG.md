@@ -55,6 +55,9 @@ before they update.
   subsystem is a section, and a console belongs to its room type (the
   survey room serves stellar cartography and geophysics alike). Stamps lay
   down the usual arrangements: a berth row, a concourse block, a lift core.
+  The 45-degree angled cargo elevator, the vertical pad lift, cargo and
+  passenger lifts, stairs and inclined ladders join decks; doors come as
+  doors, blast doors (wall-wide, as the bays have), airlocks and hatches.
 - **Checks in words.** Every room reachable from the entry; every berth
   flyable by a ship of its size (berths and gaps sized from the measured
   hulls); crew elevators and catwalks only once the entry and the ship
