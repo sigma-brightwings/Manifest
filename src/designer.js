@@ -1,0 +1,525 @@
+/* designer.js - the station and ship designer (2026-12-19).
+ *
+ * Astra: "I want a planetary station designer tool, one for in orbit, and
+ * one for floating on water or high density atmospheric cloud layers" -
+ * and, approving the plan, a Ship mode, with "every current ship type,
+ * module type, and ship subsystem" as its own section and "a power
+ * flow-chart, where power has to go from the reactor room outward".
+ *
+ * Opened by the launcher: index.html?dev=1&design=ground|orbit|floating|ship
+ * (&plan=<name>). The game boots its seed as usual and this takes the
+ * screen and the input; no save is read or written while it is open
+ * (save.js store). Everything it does to a plan goes through StationPlans,
+ * so every refusal there reaches the screen in words (G.designer.msg).
+ *
+ * THE SCREEN: the palette across the top - Astra's groups, then the
+ * ship's subsystems and modules - with the pieces of the chosen group
+ * under it; the grid, north up, one deck at a time (the others ghosted);
+ * the side panel on the right with the selected piece, the decks, and the
+ * check's problems; the keys along the bottom.
+ *
+ * THE ORDER, Astra 2026-12-19: "After the entryway and ship pathing, then
+ * crew elevators and catwalks can be added." The crew ways stay greyed in
+ * the palette, with the reason, until the entry and every ship path pass.
+ */
+(function (global) {
+  'use strict';
+  var SP = function () { return global.StationPlans; };
+
+  var TOP = 74, SIDE = 330, FOOT = 26;
+  var GROUP_INK = {
+    entry: '#ffb347', berths: '#5ec8ff', elevators: '#c58cff', concourses: '#7fe08a',
+    interstitial: '#9aa8bd', crewways: '#ff7a9c', subsystems: '#ffd84a', modules: '#4fe0c8'
+  };
+
+  /* "As they are typically found": each group's usual arrangement, placed
+   * as one unit and editable afterwards. Offsets in metres from the click,
+   * doors by index into the list. */
+  function stamps() {
+    var P = SP().PIECES, L = P.berthL, M = P.berthM, S = P.berthS;
+    return {
+      berthRow: { group: 'berths', label: 'Berth row (L, M, S off a spine)',
+        pieces: [
+          { id: 'spine', dx: 0, dz: 0, size: { w: 4, d: L.d + M.d + S.d } },
+          { id: 'berthL', dx: 4, dz: 0 },
+          { id: 'berthM', dx: 4, dz: L.d },
+          { id: 'berthS', dx: 4, dz: L.d + M.d }
+        ], doors: [[0, 1], [0, 2], [0, 3]] },
+      concourseBlock: { group: 'concourses', label: 'Concourse block (hall, bar, crew hall, market)',
+        pieces: [
+          { id: 'concourse', dx: 0, dz: 0 },
+          { id: 'bar', dx: 0, dz: 22 },
+          { id: 'crewhall', dx: 14, dz: 22 },
+          { id: 'market', dx: 28, dz: 0 }
+        ], doors: [[0, 1], [0, 2], [0, 3]] },
+      liftCore: { group: 'elevators', label: 'Lift core (cargo lift beside a passenger lift)',
+        pieces: [
+          { id: 'cargolift', dx: 0, dz: 0, allDecks: true },
+          { id: 'lift', dx: 6, dz: 0, allDecks: true }
+        ], doors: [[0, 1]] }
+    };
+  }
+
+  /* ---- opening and closing ---------------------------------------------- */
+  function open(G, mode, planName) {
+    var kinds = SP().MODES[mode];
+    if (!kinds) return { ok: false, why: 'there is no "' + mode + '" designer' };
+    var d = G.designer = {
+      mode: mode, kinds: kinds, plan: SP().blank(kinds[0], 'untitled'),
+      deck: 'd0', group: 'entry', pieceId: null, stampId: null, rot: 0,
+      sel: null, doorFrom: null, doorMode: false, power: false,
+      cam: { x: 0, z: 60, scale: 3 }, check: null, msg: '', hot: [], drag: null, mouse: null
+    };
+    recheck(G);
+    if (planName) d.msg = 'opening ' + planName + '...';
+    if (planName && global.Designer.openPlan) global.Designer.openPlan(G, planName);
+    return { ok: true };
+  }
+  function close(G) { G.designer = null; }
+  function isOpen(G) { return !!(G && G.designer); }
+
+  function recheck(G) {
+    var d = G.designer;
+    d.check = SP().check(d.plan);
+    d.powerChart = SP().power(d.plan);
+    d.unlocked = d.check.entry.ok && d.check.ships.ok;
+  }
+  function say(G, t) { G.designer.msg = t || ''; }
+
+  /* ---- actions (the keys and the clicks call these; so do the tests) ---- */
+  function pick(G, pieceId) {
+    var d = G.designer, def = SP().PIECES[pieceId];
+    if (!def) { say(G, 'there is no piece called "' + pieceId + '"'); return false; }
+    if (def.kinds.indexOf(d.plan.kind) < 0) { say(G, def.label + ' does not belong in a ' + d.plan.kind + ' plan'); return false; }
+    if (def.group === 'crewways' && !d.unlocked) {
+      say(G, def.label + ' can only go in after the entry and the ship paths are done');
+      return false;
+    }
+    d.pieceId = pieceId; d.stampId = null; d.doorMode = false; d.group = def.group;
+    say(G, def.label + (def.resizable ? ' - click to place, or drag to size it' : ' - click to place'));
+    return true;
+  }
+  function stamp(G, stampId) {
+    var st = stamps()[stampId];
+    if (!st) { say(G, 'there is no stamp called "' + stampId + '"'); return false; }
+    G.designer.stampId = stampId; G.designer.pieceId = null; G.designer.doorMode = false;
+    say(G, st.label + ' - click to place');
+    return true;
+  }
+  function snap(v) { return Math.round(v); }
+
+  /* Put the picked piece (or stamp) down with its south-west corner at
+   * (x, z). `size` stretches a resizable piece. */
+  function placeAt(G, x, z, size) {
+    var d = G.designer, sp = SP();
+    x = snap(x); z = snap(z);
+    if (d.stampId) return placeStamp(G, d.stampId, x, z);
+    if (!d.pieceId) { say(G, 'pick a piece from the palette first'); return null; }
+    var def = sp.PIECES[d.pieceId];
+    var decks = def.joinsDecks && d.plan.decks.length > 1 ? d.plan.decks.map(function (k) { return k.id; }) : d.deck;
+    var r = sp.place(d.plan, d.pieceId, x, z, decks, d.rot, size);
+    if (!r.ok) { say(G, r.why); return null; }
+    d.sel = r.piece.uid;
+    recheck(G);
+    say(G, def.label + ' placed');
+    return r.piece;
+  }
+  function placeStamp(G, stampId, x, z) {
+    var d = G.designer, sp = SP(), st = stamps()[stampId], made = [];
+    var allDecks = d.plan.decks.length > 1 ? d.plan.decks.map(function (k) { return k.id; }) : d.deck;
+    for (var i = 0; i < st.pieces.length; i++) {
+      var s = st.pieces[i];
+      var r = sp.place(d.plan, s.id, x + s.dx, z + s.dz, s.allDecks ? allDecks : d.deck, 0, s.size);
+      if (!r.ok) {
+        made.forEach(function (p) { sp.remove(d.plan, p.uid); });
+        say(G, st.label + ': ' + r.why);
+        recheck(G);
+        return null;
+      }
+      made.push(r.piece);
+    }
+    st.doors.forEach(function (pr) { sp.addDoor(d.plan, made[pr[0]].uid, made[pr[1]].uid); });
+    recheck(G);
+    say(G, st.label + ' placed');
+    return made;
+  }
+  function rotate(G) { G.designer.rot = G.designer.rot ? 0 : 90; say(G, 'turned ' + (G.designer.rot ? '90 degrees' : 'back')); }
+  function del(G) {
+    var d = G.designer;
+    if (!d.sel) { say(G, 'nothing is selected'); return false; }
+    var p = SP().byUid(d.plan, d.sel), r = SP().remove(d.plan, d.sel);
+    if (!r.ok) { say(G, r.why); return false; }
+    d.sel = null;
+    recheck(G);
+    say(G, (p ? SP().PIECES[p.id].label : 'piece') + ' removed, with its doors');
+    return true;
+  }
+  function door(G, a, b) {
+    var r = SP().addDoor(G.designer.plan, a, b);
+    if (!r.ok) { say(G, r.why); return false; }
+    recheck(G);
+    say(G, 'door added');
+    return true;
+  }
+  function deck(G, step) {
+    var d = G.designer, ids = d.plan.decks.map(function (k) { return k.id; });
+    var i = Math.max(0, Math.min(ids.length - 1, ids.indexOf(d.deck) + step));
+    d.deck = ids[i];
+    say(G, 'deck ' + (i + 1) + ' of ' + ids.length);
+  }
+  function newDeck(G) {
+    var d = G.designer, n = d.plan.decks.length;
+    var low = d.plan.decks.reduce(function (m, k) { return Math.min(m, k.y); }, 0);
+    d.plan.decks.push({ id: 'd' + n, y: low - 10 });
+    d.deck = 'd' + n;
+    recheck(G);
+    say(G, 'deck ' + (n + 1) + ' added, 10 m below the lowest');
+  }
+  function setKind(G, kind) {
+    var d = G.designer;
+    if (d.kinds.indexOf(kind) < 0) { say(G, 'this designer makes ' + d.kinds.join(' or ') + ' plans'); return false; }
+    if (d.plan.pieces.length) { say(G, 'the kind is chosen before the first piece goes down'); return false; }
+    d.plan.kind = kind;
+    recheck(G);
+    say(G, 'a ' + kind + ' plan');
+    return true;
+  }
+
+  /* ---- where things are on screen ----------------------------------------- */
+  function view(G, W, H) {
+    var c = G.designer.cam, gw = W - SIDE, gh = H - TOP - FOOT;
+    return {
+      gx: 0, gy: TOP, gw: gw, gh: gh,
+      sx: function (x) { return gw / 2 + (x - c.x) * c.scale; },
+      sy: function (z) { return TOP + gh / 2 - (z - c.z) * c.scale; },
+      wx: function (sx) { return c.x + (sx - gw / 2) / c.scale; },
+      wz: function (sy) { return c.z - (sy - TOP - gh / 2) / c.scale; }
+    };
+  }
+  function pieceAt(G, x, z) {
+    var d = G.designer, hit = null;
+    d.plan.pieces.forEach(function (p) {
+      if (p.decks.indexOf(d.deck) < 0) return;
+      if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) {
+        /* The smaller of two (a door-sized vestibule over a hall) wins. */
+        if (!hit || (p.x1 - p.x0) * (p.z1 - p.z0) < (hit.x1 - hit.x0) * (hit.z1 - hit.z0)) hit = p;
+      }
+    });
+    return hit;
+  }
+
+  /* ---- input ---------------------------------------------------------------- */
+  function key(G, k, e) {
+    var d = G.designer;
+    if (!d) return false;
+    var shift = e && e.shiftKey;
+    if (k === 'r' || k === 'R') rotate(G);
+    else if (k === 'Delete' || k === 'Backspace') del(G);
+    else if (k === 'd' || k === 'D') { d.doorMode = !d.doorMode; d.doorFrom = null; d.pieceId = null; d.stampId = null; say(G, d.doorMode ? 'doors: click one room, then the room beside it' : 'doors off'); }
+    else if (k === 'p' || k === 'P') { d.power = !d.power; say(G, d.power ? 'power: the flow from the reactor outward' : 'power layer off'); }
+    else if (k === 'PageUp') deck(G, -1);
+    else if (k === 'PageDown') deck(G, 1);
+    else if (k === 'n' || k === 'N') newDeck(G);
+    else if (k === 'k' || k === 'K') { var i = d.kinds.indexOf(d.plan.kind); setKind(G, d.kinds[(i + 1) % d.kinds.length]); }
+    else if (k === 'Escape') { d.pieceId = null; d.stampId = null; d.doorMode = false; d.doorFrom = null; d.sel = null; say(G, ''); }
+    else if (k === 'ArrowLeft') d.cam.x -= 20 / d.cam.scale * (shift ? 5 : 1);
+    else if (k === 'ArrowRight') d.cam.x += 20 / d.cam.scale * (shift ? 5 : 1);
+    else if (k === 'ArrowUp') d.cam.z += 20 / d.cam.scale * (shift ? 5 : 1);
+    else if (k === 'ArrowDown') d.cam.z -= 20 / d.cam.scale * (shift ? 5 : 1);
+    else if (k === '+' || k === '=') d.cam.scale = Math.min(40, d.cam.scale * 1.25);
+    else if (k === '-' || k === '_') d.cam.scale = Math.max(0.2, d.cam.scale / 1.25);
+    else if (global.Designer.extraKey && global.Designer.extraKey(G, k, e)) { /* Task 8: save, walk */ }
+    else return false;
+    return true;
+  }
+
+  function mouse(G, ev, W, H) {
+    var d = G.designer;
+    if (!d) return false;
+    W = W || 1600; H = H || 900;
+    var v = view(G, W, H);
+    d.mouse = { x: ev.x, y: ev.y };
+    if (ev.type === 'wheel') {
+      var f = ev.dy > 0 ? 1 / 1.15 : 1.15;
+      d.cam.scale = Math.max(0.2, Math.min(40, d.cam.scale * f));
+      return true;
+    }
+    if (ev.type === 'down') {
+      for (var i = d.hot.length - 1; i >= 0; i--) {
+        var h = d.hot[i];
+        if (ev.x >= h.x && ev.x <= h.x + h.w && ev.y >= h.y && ev.y <= h.y + h.h) { h.fn(); return true; }
+      }
+      if (ev.x > v.gw || ev.y < TOP || ev.y > TOP + v.gh) return true;
+      if (ev.button === 1 || ev.button === 2) { d.drag = { pan: true, x: ev.x, y: ev.y, cx: d.cam.x, cz: d.cam.z }; return true; }
+      var wx = v.wx(ev.x), wz = v.wz(ev.y);
+      if (d.doorMode) {
+        var p = pieceAt(G, wx, wz);
+        if (!p) { say(G, 'click a room'); return true; }
+        if (!d.doorFrom) { d.doorFrom = p.uid; say(G, SP().PIECES[p.id].label + ' - now the room beside it'); }
+        else { door(G, d.doorFrom, p.uid); d.doorFrom = null; }
+        return true;
+      }
+      if (d.pieceId || d.stampId) { d.drag = { place: true, x0: wx, z0: wz, x1: wx, z1: wz }; return true; }
+      var sel = pieceAt(G, wx, wz);
+      d.sel = sel ? sel.uid : null;
+      say(G, sel ? SP().PIECES[sel.id].label + ' selected - Delete removes it' : '');
+      return true;
+    }
+    if (ev.type === 'move' && d.drag) {
+      if (d.drag.pan) { d.cam.x = d.drag.cx - (ev.x - d.drag.x) / d.cam.scale; d.cam.z = d.drag.cz + (ev.y - d.drag.y) / d.cam.scale; }
+      else if (d.drag.place) { d.drag.x1 = v.wx(ev.x); d.drag.z1 = v.wz(ev.y); }
+      return true;
+    }
+    if (ev.type === 'up' && d.drag) {
+      var dr = d.drag; d.drag = null;
+      if (dr.place) {
+        var def = d.pieceId ? SP().PIECES[d.pieceId] : null;
+        var dx = Math.abs(dr.x1 - dr.x0), dz = Math.abs(dr.z1 - dr.z0);
+        if (def && def.resizable && dx >= 2 && dz >= 2) {
+          placeAt(G, Math.min(dr.x0, dr.x1), Math.min(dr.z0, dr.z1), { w: snap(dx), d: snap(dz) });
+        } else placeAt(G, dr.x0, dr.z0);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /* ---- drawing ---------------------------------------------------------------- */
+  function text(ctx, s, x, y, col, font, align) {
+    ctx.fillStyle = col || '#cfe3ff';
+    ctx.font = font || '12px monospace';
+    ctx.textAlign = align || 'left';
+    ctx.fillText(s, x, y);
+  }
+  function button(ctx, d, x, y, w, h, label, on, live, fn) {
+    ctx.fillStyle = on ? '#1b3150' : '#0c1626';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = on ? '#ffb347' : '#22344f';
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    text(ctx, label, x + w / 2, y + h / 2 + 4, live ? (on ? '#ffb347' : '#cfe3ff') : '#4a5a72', '12px monospace', 'center');
+    d.hot.push({ x: x, y: y, w: w, h: h, fn: fn });
+  }
+
+  function draw(ctx, G, W, H) {
+    var d = G.designer, sp = SP(), v = view(G, W, H);
+    d.hot = [];
+    ctx.fillStyle = '#04060c';
+    ctx.fillRect(0, 0, W, H);
+    drawGrid(ctx, d, v);
+    drawPieces(ctx, d, v, sp);
+    if (d.power) drawPower(ctx, d, v, sp);
+    drawPaths(ctx, d, v);
+    drawDrag(ctx, d, v, sp);
+    drawPalette(ctx, G, d, W, sp);
+    drawSide(ctx, G, d, W, H, sp);
+    ctx.fillStyle = '#060b14'; ctx.fillRect(0, H - FOOT, W, FOOT);
+    text(ctx, 'click place   drag size   R turn   D doors   Del remove   P power   PgUp/PgDn deck   N new deck' +
+              (d.kinds.length > 1 ? '   K kind' : '') + '   S save   W walk it   wheel zoom   right-drag pan', 12, H - 9, '#6f86a6', '11px monospace');
+  }
+  function drawGrid(ctx, d, v) {
+    var c = d.cam, step = c.scale > 6 ? 1 : c.scale > 1.2 ? 10 : 50;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, v.gy, v.gw, v.gh); ctx.clip();
+    ctx.strokeStyle = '#0d1828'; ctx.lineWidth = 1;
+    var x0 = Math.floor(v.wx(0) / step) * step, x1 = v.wx(v.gw), z0 = Math.floor(v.wz(v.gy + v.gh) / step) * step, z1 = v.wz(v.gy);
+    for (var x = x0; x <= x1; x += step) { ctx.beginPath(); ctx.moveTo(v.sx(x), v.gy); ctx.lineTo(v.sx(x), v.gy + v.gh); ctx.stroke(); }
+    for (var z = z0; z <= z1; z += step) { ctx.beginPath(); ctx.moveTo(0, v.sy(z)); ctx.lineTo(v.gw, v.sy(z)); ctx.stroke(); }
+    ctx.strokeStyle = '#1d3354';
+    ctx.beginPath(); ctx.moveTo(v.sx(0), v.gy); ctx.lineTo(v.sx(0), v.gy + v.gh); ctx.moveTo(0, v.sy(0)); ctx.lineTo(v.gw, v.sy(0)); ctx.stroke();
+    ctx.restore();
+  }
+  function drawPieces(ctx, d, v, sp) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, v.gy, v.gw, v.gh); ctx.clip();
+    var carried = {};
+    (d.powerChart ? d.powerChart.carried : []).forEach(function (c) { carried[c.uid] = c.why; });
+    var bad = {};
+    (d.check ? d.check.problems : []).forEach(function (p) { if (p.uid) bad[p.uid] = p.why; });
+    d.plan.pieces.forEach(function (p) {
+      var here = p.decks.indexOf(d.deck) >= 0, def = sp.PIECES[p.id], ink = GROUP_INK[def.group] || '#9aa8bd';
+      var x = v.sx(p.x0), y = v.sy(p.z1), w = (p.x1 - p.x0) * d.cam.scale, h = (p.z1 - p.z0) * d.cam.scale;
+      ctx.globalAlpha = here ? 1 : 0.18;
+      ctx.fillStyle = def.layer === 'flight' ? 'rgba(94,200,255,0.07)' : 'rgba(20,34,56,0.9)';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = bad[p.uid] ? '#ff5a5a' : ink;
+      ctx.lineWidth = p.uid === d.sel ? 3 : 1.4;
+      if (def.layer === 'flight') ctx.setLineDash([6, 4]);
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      ctx.setLineDash([]);
+      if (d.power && here && carried[p.uid]) {
+        ctx.fillStyle = 'rgba(80,80,80,0.55)'; ctx.fillRect(x, y, w, h);
+      }
+      if (here && w > 34 && h > 14) {
+        var lab = def.label, max = Math.floor(w / 7);
+        if (lab.length > max) lab = lab.slice(0, Math.max(3, max - 1)) + '.';
+        text(ctx, lab, x + w / 2, y + h / 2 + 4, ink, '11px monospace', 'center');
+      }
+    });
+    ctx.globalAlpha = 1;
+    /* Doors: a bright bar across the shared wall. */
+    d.plan.doors.forEach(function (dr) {
+      var a = sp.byUid(d.plan, dr.a);
+      if (!a || a.decks.indexOf(d.deck) < 0) return;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      if (dr.axis === 'x') { ctx.moveTo(v.sx(dr.at), v.sy(dr.along - 0.9)); ctx.lineTo(v.sx(dr.at), v.sy(dr.along + 0.9)); }
+      else { ctx.moveTo(v.sx(dr.along - 0.9), v.sy(dr.at)); ctx.lineTo(v.sx(dr.along + 0.9), v.sy(dr.at)); }
+      ctx.stroke();
+    });
+    ctx.lineWidth = 1;
+    ctx.restore();
+  }
+  function centre(p) { return { x: (p.x0 + p.x1) / 2, z: (p.z0 + p.z1) / 2 }; }
+  function drawPower(ctx, d, v, sp) {
+    var pc = d.powerChart;
+    if (!pc) return;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, v.gy, v.gw, v.gh); ctx.clip();
+    ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 2.5;
+    pc.flow.forEach(function (f) {
+      var a = sp.byUid(d.plan, f[0]), b = sp.byUid(d.plan, f[1]);
+      if (!a || !b || a.decks.indexOf(d.deck) < 0) return;
+      var ca = centre(a), cb = centre(b);
+      ctx.beginPath(); ctx.moveTo(v.sx(ca.x), v.sy(ca.z)); ctx.lineTo(v.sx(cb.x), v.sy(cb.z)); ctx.stroke();
+      ctx.fillStyle = '#ffd84a';
+      ctx.beginPath(); ctx.arc(v.sx(cb.x), v.sy(cb.z), 3, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+  }
+  function drawPaths(ctx, d, v) {
+    if (!d.check) return;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, v.gy, v.gw, v.gh); ctx.clip();
+    ctx.strokeStyle = 'rgba(94,200,255,0.8)'; ctx.lineWidth = 1.5;
+    Object.keys(d.check.ships.paths).forEach(function (uid) {
+      var path = d.check.ships.paths[uid];
+      ctx.beginPath();
+      var on = false;
+      for (var i = 0; i < path.length; i += 2) {
+        if (path[i][0] !== d.deck) { on = false; continue; }
+        var X = v.sx(path[i][1]), Y = v.sy(path[i][2]);
+        if (!on) { ctx.moveTo(X, Y); on = true; } else ctx.lineTo(X, Y);
+      }
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+  function drawDrag(ctx, d, v, sp) {
+    if (!d.drag || !d.drag.place || !d.pieceId) return;
+    var def = sp.PIECES[d.pieceId], dr = d.drag;
+    var dx = Math.abs(dr.x1 - dr.x0), dz = Math.abs(dr.z1 - dr.z0);
+    var x0 = Math.min(dr.x0, dr.x1), z0 = Math.min(dr.z0, dr.z1), w = dx, h = dz;
+    if (!(def.resizable && dx >= 2 && dz >= 2)) { x0 = dr.x0; z0 = dr.z0; w = d.rot ? def.d : def.w; h = d.rot ? def.w : def.d; }
+    ctx.strokeStyle = '#ffb347'; ctx.setLineDash([4, 3]);
+    ctx.strokeRect(v.sx(x0), v.sy(z0 + h), w * d.cam.scale, h * d.cam.scale);
+    ctx.setLineDash([]);
+    text(ctx, Math.round(w) + ' x ' + Math.round(h) + ' m', v.sx(x0) + 4, v.sy(z0 + h) - 4, '#ffb347');
+  }
+  function drawPalette(ctx, G, d, W, sp) {
+    ctx.fillStyle = '#060b14'; ctx.fillRect(0, 0, W, TOP);
+    var x = 8;
+    sp.GROUPS.forEach(function (g) {
+      var any = Object.keys(sp.PIECES).some(function (id) { return sp.PIECES[id].group === g && sp.PIECES[id].kinds.indexOf(d.plan.kind) >= 0; });
+      if (!any) return;
+      var w = Math.max(70, sp.GROUP_LABEL[g].length * 8 + 16), live = g !== 'crewways' || d.unlocked;
+      button(ctx, d, x, 6, w, 24, sp.GROUP_LABEL[g], d.group === g, live, function () {
+        d.group = g;
+        if (g === 'crewways' && !d.unlocked) say(G, 'crew elevators and catwalks go in after the entry and the ship paths are done');
+      });
+      x += w + 4;
+    });
+    var ids = Object.keys(sp.PIECES).filter(function (id) { return sp.PIECES[id].group === d.group && sp.PIECES[id].kinds.indexOf(d.plan.kind) >= 0; });
+    var st = stamps();
+    /* More pieces than fit (23 hull berths, 25 module kinds): the row pages,
+     * with < and > at its ends. */
+    var y = 38, xx = 8, live2 = d.group !== 'crewways' || d.unlocked;
+    if (d.palGroup !== d.group) { d.palGroup = d.group; d.palOff = 0; }
+    var off = d.palOff || 0;
+    if (off > 0) { button(ctx, d, xx, y, 24, 26, '<', false, true, function () { d.palOff = Math.max(0, off - 6); }); xx += 28; }
+    Object.keys(st).forEach(function (k) {
+      if (st[k].group !== d.group) return;
+      var w = 30 + st[k].label.split(' (')[0].length * 7;
+      button(ctx, d, xx, y, w, 26, '* ' + st[k].label.split(' (')[0], d.stampId === k, true, function () { stamp(G, k); });
+      xx += w + 4;
+    });
+    var shown = 0, more = false;
+    ids.slice(off).forEach(function (id) {
+      if (more) return;
+      var lab = sp.PIECES[id].label, w = Math.min(190, 16 + lab.length * 7);
+      if (xx + w > W - SIDE - 40) { more = true; return; }
+      button(ctx, d, xx, y, w, 26, lab, d.pieceId === id, live2, function () { pick(G, id); });
+      xx += w + 4; shown++;
+    });
+    if (more) button(ctx, d, W - SIDE - 32, y, 24, 26, '>', false, true, function () { d.palOff = off + Math.max(1, shown); });
+  }
+  function drawSide(ctx, G, d, W, H, sp) {
+    var x = W - SIDE, y = TOP;
+    ctx.fillStyle = '#070d18'; ctx.fillRect(x, TOP, SIDE, H - TOP - FOOT);
+    ctx.strokeStyle = '#22344f'; ctx.beginPath(); ctx.moveTo(x + 0.5, TOP); ctx.lineTo(x + 0.5, H - FOOT); ctx.stroke();
+    var X = x + 14;
+    y += 22;
+    text(ctx, (d.mode.toUpperCase()) + ' DESIGNER', X, y, '#ffb347', 'bold 13px monospace'); y += 18;
+    text(ctx, 'plan: ' + d.plan.name + '   kind: ' + d.plan.kind, X, y, '#cfe3ff'); y += 16;
+    var di = d.plan.decks.map(function (k) { return k.id; }).indexOf(d.deck);
+    text(ctx, 'deck ' + (di + 1) + ' of ' + d.plan.decks.length + '   pieces ' + d.plan.pieces.length + '   doors ' + d.plan.doors.length, X, y, '#6f86a6'); y += 22;
+    var c = d.check;
+    var line = function (ok, label, why) { text(ctx, (ok ? 'ok    ' : 'NO    ') + label, X, y, ok ? '#7fe08a' : '#ff7a7a'); y += 16; };
+    if (c) {
+      line(c.entry.ok, 'entry');
+      line(c.ships.ok, 'ship paths');
+      line(c.reach.ok, 'every room reachable');
+      line(!c.power || c.power.ok, 'power to everything');
+      text(ctx, d.unlocked ? 'crew ways: open' : 'crew ways: after the entry and ship paths', X, y, d.unlocked ? '#7fe08a' : '#6f86a6'); y += 20;
+    }
+    if (d.sel) {
+      var p = sp.byUid(d.plan, d.sel);
+      if (p) {
+        var def = sp.PIECES[p.id];
+        text(ctx, 'SELECTED', X, y, '#6f86a6'); y += 16;
+        text(ctx, def.label, X, y, GROUP_INK[def.group]); y += 16;
+        text(ctx, Math.round(p.x1 - p.x0) + ' x ' + Math.round(p.z1 - p.z0) + ' m at ' + p.x0 + ', ' + p.z0, X, y, '#cfe3ff'); y += 16;
+        if (def.room && sp.ROOM_TYPES[def.room]) { text(ctx, 'room: ' + sp.ROOM_TYPES[def.room].label.slice(0, 40), X, y, '#cfe3ff'); y += 16; }
+        if (def.group === 'interstitial') {
+          var sv = sp.serves(d.plan, p.uid).map(function (u) { var q = sp.byUid(d.plan, u); return q ? sp.PIECES[q.id].label : u; });
+          text(ctx, 'serves: ' + (sv.join(', ') || 'nothing yet').slice(0, 40), X, y, '#cfe3ff'); y += 16;
+        }
+        y += 6;
+      }
+    }
+    text(ctx, 'PROBLEMS', X, y, '#6f86a6'); y += 16;
+    var probs = (c ? c.problems.map(function (q) { return q.why; }) : []);
+    if (d.power && d.powerChart) probs = probs.concat(d.powerChart.carried.map(function (q) { return q.why; }));
+    if (!probs.length) { text(ctx, 'none', X, y, '#7fe08a'); y += 16; }
+    probs.slice(0, 14).forEach(function (s) { y = wrap(ctx, s, X, y, SIDE - 28, '#ff9a9a'); });
+    if (d.msg) {
+      var my = H - FOOT - 60;
+      ctx.fillStyle = '#0c1626'; ctx.fillRect(x + 6, my - 16, SIDE - 12, 50);
+      wrap(ctx, d.msg, X, my, SIDE - 28, '#ffb347');
+    }
+  }
+  function wrap(ctx, s, x, y, w, col) {
+    var per = Math.max(10, Math.floor(w / 7)), words = String(s).split(' '), line = '';
+    words.forEach(function (wd) {
+      if ((line + ' ' + wd).length > per) { text(ctx, line, x, y, col, '11px monospace'); y += 14; line = wd; }
+      else line = line ? line + ' ' + wd : wd;
+    });
+    if (line) { text(ctx, line, x, y, col, '11px monospace'); y += 14; }
+    return y;
+  }
+
+  /* Called by main.js's frame loop in place of the game while it is open. */
+  function frame(ctx, G, canvas, ps) {
+    var W = canvas.width / ps, H = canvas.height / ps;
+    ctx.setTransform(ps, 0, 0, ps, 0, 0);
+    draw(ctx, G, W, H);
+  }
+
+  var Designer = {
+    open: open, close: close, isOpen: isOpen, stamps: stamps,
+    pick: pick, stamp: stamp, placeAt: placeAt, rotate: rotate, del: del, door: door,
+    deck: deck, newDeck: newDeck, setKind: setKind, key: key, mouse: mouse, draw: draw, frame: frame,
+    recheck: recheck, pieceAt: pieceAt
+  };
+  global.Designer = Designer;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Designer;
+})(typeof window !== 'undefined' ? window : this);

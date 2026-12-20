@@ -2325,6 +2325,12 @@
 
   function bindInput() {
     window.addEventListener('keydown', function (e) {
+      /* The designer's keys while it has the screen (2026-12-19). */
+      if (G.designer && !G.walk && global.Designer) {
+        if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
+        global.Designer.key(G, e.key, e);
+        return;
+      }
       /* Space is the trigger, and left to itself a browser takes it as
        * "scroll the page" — which for a full-viewport canvas means a
        * gunfight that jiggles. */
@@ -3028,6 +3034,7 @@
      * one-shot on the click: a beam is a trigger you lean on. */
     canvas.addEventListener('mousedown', function (e) {
       lastX = e.clientX; lastY = e.clientY;
+      if (G.designer && !G.walk && global.Designer) { designerMouse('down', e); return; }
 
       /* Buttons first, always. The icon bar and every control on a mode
        * screen live here, and a click that lands on one must never also
@@ -3108,6 +3115,7 @@
     });
     window.addEventListener('mouseup', function (e) {
       dragging = false;
+      if (G.designer && !G.walk && global.Designer) { designerMouse('up', e); return; }
       if (global.Screens && global.Screens.chartPointer) {
         var cr = canvas.getBoundingClientRect();
         global.Screens.chartPointer('up', e.clientX - cr.left, e.clientY - cr.top);
@@ -3141,6 +3149,7 @@
       /* Where the pointer is, for anything drawn that lights up under it
        * (the talk panel's replies, 2026-10-29). */
       G.mouseAt = { x: e.clientX, y: e.clientY };
+      if (G.designer && !G.walk && global.Designer) { designerMouse('move', e); return; }
       /* A drag on the chart pans the chart and nothing else. */
       if (global.Screens && global.Screens.chartPointer) {
         var cr = canvas.getBoundingClientRect();
@@ -3224,6 +3233,7 @@
      * was silently doing nothing at all in the seat. */
     canvas.addEventListener('wheel', function (e) {
       e.preventDefault();
+      if (G.designer && !G.walk && global.Designer) { designerMouse('wheel', e); return; }
       if (menuOpen()) return;
       /* The catalogue is a page of lists; rolling the wheel on it should
        * walk them rather than fly the camera out of the cockpit behind it. */
@@ -26842,6 +26852,13 @@
    *
    * Used by draw() as well, which must divide by the same number it
    * multiplied by or the whole frame is drawn at the wrong size. */
+  /* The designer's pointer, in the canvas's CSS pixels (what it draws in). */
+  function designerMouse(type, e) {
+    var cr = canvas.getBoundingClientRect(), ps = pixelScale();
+    global.Designer.mouse(G, { type: type, x: e.clientX - cr.left, y: e.clientY - cr.top, button: e.button, dy: e.deltaY, shift: e.shiftKey },
+                          canvas.width / ps, canvas.height / ps);
+  }
+
   function pixelScale() {
     return (window.devicePixelRatio || 1) * (G.renderScale || 1);
   }
@@ -26929,6 +26946,13 @@
              : decodeURIComponent((location.hash || '').replace(/^#/, '')) || 'kawartha';
     newGame(seed);
     if (showcase) { if (asked === 'mining') miningStart(); else if (asked === 'arrival') arrivalWatchStart(); else showcaseStart(); }
+    /* ?design=ground|orbit|floating|ship (&plan=name): the station and ship
+     * designer (designer.js, 2026-12-19), opened by the developer launcher.
+     * The seed boots as usual and the designer takes the screen; no save
+     * is read here or written while it is open (save.js store). */
+    var designMode = (/[?&]design=(ground|orbit|floating|ship)(?:&|$)/.exec(location.search || '') || [])[1];
+    var designPlan = (/[?&]plan=([^&]*)/.exec(location.search || '') || [])[1];
+    if (designMode && global.Designer) global.Designer.open(G, designMode, designPlan ? decodeURIComponent(designPlan) : null);
 
     /* If this seed has a career saved, pick it up where it left off. The
      * universe regenerated identically from the seed a moment ago; the save
@@ -26936,7 +26960,7 @@
      * the main menu, New career — no longer a letter key. */
     var restored = null;
     if (global.Save) {
-      var saved = showcase ? null : global.Save.load(seed);
+      var saved = (showcase || G.designer) ? null : global.Save.load(seed);
       if (saved) {
         try {
           global.Save.restore(G, saved, { enterSystem: enterSystem });
@@ -26975,7 +26999,7 @@
      * row and it is already selected, so getting in is one key. */
     /* ...except the arrival watch, which is for a phone with no keys to
      * press Resume on: it goes straight to the sky. */
-    G.title = G.watch ? null : { sel: 0, edit: null, note: restored };
+    G.title = (G.watch || G.designer) ? null : { sel: 0, edit: null, note: restored };
 
     var last = performance.now();
     (function frame(now) {
@@ -26983,6 +27007,9 @@
       last = now;
       G.fps = G.fps * 0.9 + (1 / Math.max(dt, 1e-4)) * 0.1;
       try {
+        /* The designer has the screen while it is open, unless you are
+         * walking the plan it made (Walk it). */
+        if (G.designer && !G.walk && global.Designer) { global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
         update(dt);
         syncPointerLock(false);
         draw();
