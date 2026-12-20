@@ -25,10 +25,14 @@
  *
  *     node tools/electron-probe.cjs tools/probe-radio.js "Claude outputs\radio"
  *
- * The hull is swapped in under you, not bought (as probe-lifesupport.js
- * does for a hull not sold nearby): this probe walks her, it does not fly
- * her. Set window.__radioOnly to one hull id, or a list, to photograph
- * fewer.
+ * The hull is swapped in under you, not bought: this probe walks her, it
+ * does not fly her. HER NUMBERS ARE SWAPPED WITH HER (dryMass most of all,
+ * as probe-cockpits.js does). The first run of this probe changed only
+ * hullId, and the interior is sized from dryMass (render.js: the Talon's
+ * 42 t is the pivot), so twenty-two hulls were photographed with a
+ * Talon-sized cockpit in them: the Sump and the Heavy Tug came out with no
+ * hold at all, which no real one of them has. Set window.__radioOnly to
+ * one hull id, or a list, to photograph fewer.
  */
 const G = window.Game, Combat = window.Combat, SD = window.ShipDeck;
 G.title = null; G.tutorial = null; G.menu = null;
@@ -56,7 +60,9 @@ const only = window.__radioOnly ? [].concat(window.__radioOnly) : null;
 const want = Object.keys(Combat.HULLS).filter(id => !only || only.indexOf(id) >= 0);
 const done = [];
 for (const id of want) {
+  const h = Combat.HULLS[id];
   G.ship.hullId = id; G.ship.bornId = 'probe-radio|' + id;
+  ['dryMass', 'thrustKN', 'thrusterCap', 'fuelCap', 'cargoCap', 'hullMax'].forEach(k => { if (h[k] !== undefined) G.ship[k] = h[k]; });
   if (!(await standUp())) { notes.push(id + ': O did not stand you up'); continue; }
   /* The deck you stand up on. On a lift hull that is the bridge deck, and
    * the radio room is on it; on every other hull it is the only deck with
@@ -94,12 +100,14 @@ for (const id of want) {
     else notes.push(id + ': no bridge deck room to look aft from');
   }
   if (id === 'sump' || id === 'heavytug') {
-    const hold = p.rooms.find(q => q.kind === 'cargo' || q.kind === 'hold' || /hold|cargo/i.test(q.id || ''));
+    const hold = p.rooms.find(q => q.kind === 'cargo');
     if (hold) {
       await at((hold.x0 + hold.x1) / 2, hold.z1 - 0.7, Math.PI, 0.1, tag + '6-hold');
       notes.push(id + ': hold ' + (hold.y1 - hold.y0).toFixed(2) + ' m high');
-    } else notes.push(id + ': no hold found among ' + p.rooms.map(q => q.kind).join(','));
+    } else notes.push(id + ': NO HOLD among ' + p.rooms.map(q => q.kind).join(','));
   }
+  const lost = (p.ship || p).fitted;
+  if (lost && (lost.omitted.length || lost.misfit.length)) notes.push(id + ': FITTER LOST ' + lost.omitted.concat(lost.misfit).join('+'));
   notes.push(id + ': room ' + (r.x1 - r.x0).toFixed(2) + ' x ' + (r.z1 - r.z0).toFixed(2) + ' m, ' +
              (s > 0 ? 'starboard' : 'port') + ' off the ' + d.a + ', deck ' + (r.deck || 'main'));
   done.push(id);
