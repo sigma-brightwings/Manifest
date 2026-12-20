@@ -259,6 +259,32 @@ Astra: *"Let's do some lasting scorch marks for ships until repair."*
 - A pilot who never bribed anyone sees no difference: every seed's wars
   and every port are exactly what they were.
 
+### Fixed (2026-12-20, auto-dock stops in front of the doors that open)
+
+- **Auto-dock lined up on the wrong side of the station.** The autopilot
+  flew at the station's middle from whichever side it was on and stopped
+  there. It never asked which berth you were being given, so at a station
+  with doors on more than one face it could stop in front of a row that
+  stays shut, and the port's tug then carried you round the hull to the
+  row that opens. Out of cruise it always arrived off the same face, so
+  at some stations this happened every visit. At Threshold Dock
+  (`kawartha`) you came to rest 157 degrees round the station from your
+  own doors and were carried 4.7 km to them.
+- Auto-dock now flies to your own berth's approach line, the one its
+  lamps mark, and stops there. The port takes hold of you in front of the
+  doors you will go through and draws you straight in.
+- If you hand over on the wrong side of a station, the autopilot flies
+  round the hull itself, well clear of it, before it lines up. It shows
+  AROUND while it does. It is no longer taken by the port the moment it
+  sits still inside the docking envelope on the wrong side.
+- The cruise leg now ends ahead of the station or behind it on its orbit,
+  whichever end your doors face, so the last stretch is a straight line.
+- The stop is also kept clear of the station's own structure. The old one
+  sat inside the reach of the small cylinder's hull.
+- Flying in by hand is unchanged: stop anywhere inside the envelope and
+  the tug comes for you.
+- **Saves:** unaffected. Nothing new is saved.
+
 ### Saves
 
 - **Unaffected.** The save version is unchanged. An older career has one

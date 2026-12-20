@@ -7944,14 +7944,8 @@
        * hull's half-length (DOOR_CLEAR) outboard of the leaves on that same
        * line, and the run in from there to the stand, which crosses the
        * door plane in its middle. The lamps read the same function. */
-      var dp = berthDoor(port, berth || 0);
-      var along = function (d) {
-        return { x: dp.door[0] + dp.entry[0] * d, y: dp.door[1] + dp.entry[1] * d,
-                 z: dp.door[2] + dp.entry[2] * d };
-      };
-      var thr = along(doorClear(port));
-      var bentE = dp.bent ? (ap.exit || 1) : 0;
-      var hold = along(Math.max(doorClear(port) * 2, bentE + holdLead(port)));
+      var outside = railOutside(port, berth || 0, ap, g);
+      var dp = outside.dp, thr = outside.thr, hold = outside.hold;
       var standO = { x: off.x, y: off.y, z: z };
       var p5 = [hold, thr, thr, standO, standO];
       /* LEVEL THROUGH THE DOOR, THEN DOWN (2026-11-04). A high wall door's
@@ -7967,11 +7961,43 @@
     }
 
     /* No modelled berth: in through the hatch. */
-    if (!(g.mouthZ > 0)) return null;
-    var mouth = { x: 0, y: 0, z: g.mouthZ };
-    var lead = { x: 0, y: 0, z: g.mouthZ + holdLead(port) };
+    var hatch = railOutside(port, berth || 0, ap, g);
+    if (!hatch) return null;
+    var mouth = hatch.thr;
+    var lead = hatch.hold;
     var stand = { x: off.x, y: off.y, z: z };
     return [lead, mouth, mouth, stand, stand];
+  }
+
+  /* THE OUTSIDE OF THE RAIL, on its own (lifted out of orbitalPath
+   * 2026-12-20, unchanged): the hold, and the threshold the hull waits at
+   * while the doors open - the first two slots of every station path, and
+   * for a berth reached through a heavy bay, of that bay's. Out here so
+   * that Sim.approachGate can ask where a berth's lamp line is without
+   * asking for the whole route in behind it, which for a routed berth is a
+   * carrier search and the triangle index with it. One function, so the
+   * autopilot's gate and the rail's first leg cannot come to disagree
+   * about which line that is.
+   *
+   * `ap` and `g` are the caller's own berthApertures and bayGeometry when
+   * it already has them. Null: no modelled berth and no hatch either. */
+  function railOutside(port, berth, ap, g) {
+    var Gen = global.Gen;
+    if (ap === undefined) ap = Gen.berthApertures ? Gen.berthApertures(port, berth || 0) : null;
+    if (ap && ap.normal && typeof ap.gate === 'number') {
+      var dp = berthDoor(port, berth || 0);
+      var along = function (d) {
+        return { x: dp.door[0] + dp.entry[0] * d, y: dp.door[1] + dp.entry[1] * d,
+                 z: dp.door[2] + dp.entry[2] * d };
+      };
+      var thr = along(doorClear(port));
+      var bentE = dp.bent ? (ap.exit || 1) : 0;
+      var hold = along(Math.max(doorClear(port) * 2, bentE + holdLead(port)));
+      return { dp: dp, thr: thr, hold: hold };
+    }
+    g = g || Gen.bayGeometry(port);
+    if (!(g.mouthZ > 0)) return null;
+    return { dp: null, thr: { x: 0, y: 0, z: g.mouthZ }, hold: { x: 0, y: 0, z: g.mouthZ + holdLead(port) } };
   }
 
   /* Where the hull is, and which way it is pointing, `el` seconds in.
@@ -8268,6 +8294,244 @@
       want -= L[i];
     }
     return pts[pts.length - 1];
+  }
+
+  /* ---- THE GATE: WHERE AN AUTOPILOT STOPS FOR THE PORT (2026-12-20) --------
+   *
+   * Astra: "in some auto-dock configurations, the ship lines itself up with
+   * one side of the station, only to then fly to the other side of it and
+   * enter doors which are mirrored there. This is a bug. The ship should
+   * not need to stop in front of doors that don't open."
+   *
+   * The autopilot aimed at the station's MIDDLE, from whichever side it
+   * happened to be on, and stopped 0.35 capture radii out. Nothing in it
+   * knew which berth the port would give her, so where she stopped had
+   * nothing to do with where she was going - and cruise drops her ahead of
+   * the station on its orbit, the +north face, every time, while a spine
+   * opens two opposed rows. Measured at Threshold Dock (kawartha, spine-m)
+   * out of cruise: at rest at (0.59, 1.22, 0) radii, 157 degrees round the
+   * station from her hold at (-0.07, -1.43, -0.07), in front of the row
+   * that stays shut; the pull-in then carried her 4.7 km round the hull in
+   * twelve seconds, through four corners. Nothing collided - the pull-in is
+   * a rail - which is why no test minded.
+   *
+   * So the stop is a GATE: a point on her own door's approach line - the
+   * line the lamps mark and the rail's first leg flies (berthDoor) - run
+   * outward from the hold until it is as far from the middle as she used to
+   * stop. The port takes hold of her THERE, and the pull-in is one straight
+   * run down the lamps.
+   *
+   * HOW FAR OUT is measured, not chosen (doctrine 6). Over the 63 orbital
+   * designs at 1.3, 3, 6 and 11 km: the collision mesh reaches 1.01 (the
+   * large spine) to 1.48 radii (the small cylinder) from the middle, so the
+   * old stop at 1.4 was INSIDE the reach of two designs and within a tenth
+   * of a radius of fourteen more; the holds sit 0.46 to 1.56 radii out; and
+   * every one of 496 entry lines points outward (its radial part is 0.62 or
+   * better), so the line always leaves any sphere, the run back down it to
+   * the hold only ever closes on the middle, and none of those runs touches
+   * the mesh. Hence: the gate is no nearer than the old stop, and no nearer
+   * than the mesh's own reach plus room for a hull and for the guidance to
+   * be a little wide (every hull is 25 m; GATE_PAD is four of them).
+   *
+   * Everything here is in the port's frame, in station radii, origin at the
+   * station's middle - the frame arrivalPath speaks. It is static per
+   * (design, size, berth). Finding the BERTH is not cheap - assignBerth
+   * costs 0.3-10 ms, measured - so the caller keeps what it is given and
+   * only approachAim below runs every frame. */
+  var APPROACH_STOP = 0.35;       // of the capture radius: where the old law stopped
+  var GATE_PAD_KM = 0.1;          // clear of the mesh by this much...
+  var GATE_PAD_R = 0.06;          // ...or this many radii, whichever is more
+  var GATE_ROUND = 1.2;           // gate radii: how far out she goes round
+  var GATE_LOOK = 0.61;           // rad, ~35 deg: how far ahead round the hull she aims
+  var GATE_TOL_R = 0.05;          // of the gate's radius: "on the line" is within 3 deg of it...
+  var GATE_TOL_KM = 0.05;         // ...and never tighter than two hull lengths
+  var GATE_REACH_UNBUILT = 1.5;   // radii: a mesh that is loaded but not yet measured
+
+  /* How far from its own middle a design's collision mesh reaches, in
+   * radii: Render.portReach, which the triangle index measures as it is
+   * built.
+   *
+   * THREE ANSWERS, because there are three states. Indexed: the measured
+   * reach. No art at all - ports.js absent, a fetch that failed, geometry
+   * still on its way - and the procedural hall is what is drawn and
+   * nothing is solid: its nominal radius, 1, which leaves the gate where
+   * the autopilot always stopped. And art that is loaded but NOT indexed,
+   * which will be solid the moment anything flies near it: further out
+   * than any design in the library reaches (1.48, measured;
+   * approachgate.test.js holds every design under this). That third state
+   * is a guard and not a path anything takes today - approachGate asks
+   * where the doors are first (Gen.berthApertures), and on a cold design
+   * that is what builds the index, as it always was for the arrival; the
+   * warm-up (warmTransfers) exists to have paid it already. gateSource is
+   * how the caller knows any of this has changed since. */
+  function meshReach(role) {
+    var R = global.Render;
+    var got = (role && R && R.portReach) ? R.portReach(role) : null;
+    if (typeof got === 'number' && got > 0) return got;
+    var PG = global.PortGeo;
+    if (got === undefined && role && PG && PG.loaded && PG.loaded(role)) return GATE_REACH_UNBUILT;
+    return 1;
+  }
+
+  /* What a gate was worked out FROM, as one comparable word: the design the
+   * port wears, whether its art has arrived, whether its mesh has been
+   * measured. Station art is fetched after the system is entered and
+   * indexed a slice a frame after that, so a gate asked for early is the
+   * unmodelled hall's - one mouth on the orbit's axis - at a station that
+   * turns out to be a spine; the autopilot compares this every couple of
+   * seconds and asks again when it differs. */
+  function gateSource(port) {
+    var R = global.Render, PG = global.PortGeo;
+    var role = (R && R.portModelFor) ? R.portModelFor(port) : null;
+    if (!role) return '-';
+    return role + '|' + ((PG && PG.loaded && PG.loaded(role)) ? 1 : 0) + '|' +
+           ((R.portReach && typeof R.portReach(role) === 'number') ? 1 : 0);
+  }
+
+  /* Null wherever there is no door to line up on: a port on a world (the
+   * ground plan owns that), a sea platform, a port with no rail. The caller
+   * then flies the old law, which is still right for those. */
+  function approachGate(port, berth) {
+    var Gen = global.Gen;
+    if (!port || port.surface || port.underground || port.seaPlatform || !Gen || !Gen.bayGeometry) return null;
+    /* The outside of the rail and no more of it (railOutside): the hold
+     * and the threshold are the entry bay's, for a berth reached through
+     * one, exactly as orbitalPath has them. */
+    var rt = Gen.berthRoute ? Gen.berthRoute(port, berth || 0) : null;
+    var outside = railOutside(port, rt ? rt.entry : (berth || 0));
+    if (!outside) return null;
+    var r = port.radius || 1;
+    var H = outside.hold, T = outside.thr;
+    var ox = H.x - T.x, oy = H.y - T.y, oz = H.z - T.z, ol = Math.sqrt(ox * ox + oy * oy + oz * oz);
+    var hr = Math.sqrt(H.x * H.x + H.y * H.y + H.z * H.z);
+    /* A hold with no line through it (a fixture, a hatch): straight out
+     * from the middle through the hold is the only direction it has. */
+    if (!(ol > 1e-9)) {
+      if (!(hr > 1e-9)) return null;
+      ox = H.x; oy = H.y; oz = H.z; ol = hr;
+    }
+    ox /= ol; oy /= ol; oz /= ol;
+
+    var R = global.Render;
+    var role = (R && R.portModelFor) ? R.portModelFor(port) : null;
+    var reach = meshReach(role);
+    var solidR = reach + Math.max(GATE_PAD_R, GATE_PAD_KM / r);
+    var stopR = ((port.dockCaptureRadius || 0) * APPROACH_STOP) / r;
+    var gateR = Math.max(stopR, solidR * 1.06);
+    /* A gate the port could not catch her at is no gate. */
+    if (port.dockCaptureRadius && gateR * r > port.dockCaptureRadius * 0.95) return null;
+
+    /* Out along the entry line from the hold to that sphere; a hold already
+     * beyond it is its own gate. */
+    var gx = H.x, gy = H.y, gz = H.z;
+    if (hr < gateR) {
+      var b = H.x * ox + H.y * oy + H.z * oz;
+      var s = -b + Math.sqrt(Math.max(0, b * b - (hr * hr - gateR * gateR)));
+      gx += ox * s; gy += oy * s; gz += oz * s;
+    }
+    return {
+      berth: berth || 0, source: gateSource(port),
+      hold: { x: H.x, y: H.y, z: H.z },
+      out: { x: ox, y: oy, z: oz },
+      gate: { x: gx, y: gy, z: gz },
+      reach: reach, solidR: solidR, gateR: Math.max(gateR, hr),
+      /* The sphere no leg of hers may enter. A little inside the gate's
+       * own, so the last leg can arrive at the gate from one side of it,
+       * and still outside everything solid. */
+      keepR: gateR * 0.97,
+      roundR: gateR * GATE_ROUND,
+      shellR: gateR * GATE_ROUND / Math.cos(GATE_LOOK),
+      tol: Math.max(GATE_TOL_R * gateR, GATE_TOL_KM / r)
+    };
+  }
+
+  /* IS SHE WHERE THE PORT MAY TAKE HER: on her own door's line, anywhere
+   * from the hold out to the gate, within the tolerance. Not only AT the
+   * gate - a hull that has just been set down at the hold by the exit
+   * transfer and asks to come straight back in is already in front of the
+   * right doors, and sending her out to the gate to be drawn back down the
+   * same line would be the autopilot stopping at a place for no reason,
+   * which is the bug this exists to end. */
+  function atGate(g, p) {
+    var H = g.hold, o = g.out, G = g.gate;
+    var rx = p.x - H.x, ry = p.y - H.y, rz = p.z - H.z;
+    var s = rx * o.x + ry * o.y + rz * o.z;
+    var run = Math.sqrt((G.x - H.x) * (G.x - H.x) + (G.y - H.y) * (G.y - H.y) + (G.z - H.z) * (G.z - H.z));
+    if (s < -g.tol || s > run + g.tol) return false;
+    var px = rx - o.x * s, py = ry - o.y * s, pz = rz - o.z * s;
+    return px * px + py * py + pz * pz <= g.tol * g.tol;
+  }
+
+  /* WHERE TO POINT, from where she is: `p` and the answer in the gate's own
+   * frame and units. Pure arithmetic - this is the half that runs every
+   * frame.
+   *
+   * The straight line to the gate when it stays outside the keep sphere,
+   * and `direct` says so. Otherwise ROUND, not through: a point on a wider
+   * shell, GATE_LOOK radians on from where she is toward the gate's side.
+   * Re-asked every frame that point keeps moving ahead of her, so she flies
+   * an arc rather than a polygon, and the arc settles at shellR*cos(LOOK) =
+   * roundR - where the chord to the point ahead is square to her own
+   * radius. Further out than that the chord leans in, nearer it leans out,
+   * and at no radius does it pass inside the smaller of where she is and
+   * roundR. (pullRoute's secants, re-planned every frame, do not have that
+   * property: they converge on the keep sphere itself, with no margin.)
+   *
+   * Inside the keep sphere - engaged hard against the hull - straight out
+   * first, which is what the old law did from anywhere. */
+  function approachAim(g, p) {
+    var G = g.gate, keep = g.keepR;
+    var pr = Math.sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+    var gr = Math.sqrt(G.x * G.x + G.y * G.y + G.z * G.z);
+    if (!(pr > 1e-9) || !(gr > 1e-9)) return { aim: { x: G.x, y: G.y, z: G.z }, direct: true, round: 0 };
+    var ux = p.x / pr, uy = p.y / pr, uz = p.z / pr;
+    var dx = G.x - p.x, dy = G.y - p.y, dz = G.z - p.z, l2 = dx * dx + dy * dy + dz * dz;
+    if (pr >= keep) {
+      var tq = l2 > 1e-18 ? Math.max(0, Math.min(1, -(p.x * dx + p.y * dy + p.z * dz) / l2)) : 0;
+      var cx = p.x + dx * tq, cy = p.y + dy * tq, cz = p.z + dz * tq;
+      if (cx * cx + cy * cy + cz * cz >= keep * keep) {
+        return { aim: { x: G.x, y: G.y, z: G.z }, direct: true, round: 0 };
+      }
+    } else if (l2 < Math.pow(g.gateR * 0.05, 2)) {
+      /* All but on the gate, a hair inside its sphere: an overshoot of a
+       * metre is not a reason to climb out and come back. */
+      return { aim: { x: G.x, y: G.y, z: G.z }, direct: true, round: 0 };
+    } else {
+      return { aim: { x: ux * g.gateR, y: uy * g.gateR, z: uz * g.gateR }, direct: false, round: 0, climb: true };
+    }
+    var vx = G.x / gr, vy = G.y / gr, vz = G.z / gr;
+    var c = Math.max(-1, Math.min(1, ux * vx + uy * vy + uz * vz));
+    var togo = Math.acos(c);
+    var tx = vx - ux * c, ty = vy - uy * c, tz = vz - uz * c, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+    if (tl < 1e-6) {
+      /* Dead opposite the gate, where every way round is as long as every
+       * other: any one of them, but the same one every frame. */
+      if (Math.abs(uz) < 0.9) { tx = -uy; ty = ux; tz = 0; } else { tx = 1; ty = 0; tz = 0; }
+      var td = tx * ux + ty * uy + tz * uz;
+      tx -= ux * td; ty -= uy * td; tz -= uz * td;
+      tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+    }
+    tx /= tl; ty /= tl; tz /= tl;
+    var step = Math.min(GATE_LOOK, togo), cs = Math.cos(step), sn = Math.sin(step), sr = g.shellR;
+    return { aim: { x: (ux * cs + tx * sn) * sr, y: (uy * cs + ty * sn) * sr, z: (uz * cs + tz * sn) * sr },
+             direct: false, round: togo };
+  }
+
+  /* THE BERTH SHE WILL BE GIVEN, before she has been given it. Cleared, it
+   * is assignBerth's answer and that is the end of it. Not yet hailed, the
+   * port's answer depends on who is in its bays at the time - a full row of
+   * small berths and the heavy one free is the heavy bay, lent
+   * (berthStatus) - so ask the way the hail will, and the autopilot can
+   * pick its side of the station on the way in rather than after. A guess
+   * that the traffic then overturns costs her a trip round the hull under
+   * her own power, which is what a pilot would do too. */
+  function berthOnOffer(ship, port, sys, t) {
+    if (!ship || !port) return 0;
+    if (ship.cleared && ship.cleared[port.id]) return assignBerth(ship, port);
+    var bs = berthStatus(port, sys, t, ship);
+    var asked = Object.create(ship);
+    asked.lentBay = (bs && bs.lend) ? port.id : null;
+    return assignBerth(asked, port);
   }
 
   /* ---- the tow ------------------------------------------------------------
@@ -10056,6 +10320,8 @@
     updateDockedShip: updateDockedShip,
     controlState: controlState, controlInRange: controlInRange,
     beginArrival: beginArrival, stepArrival: stepArrival,
+    approachGate: approachGate, approachAim: approachAim, atGate: atGate, gateSource: gateSource, berthOnOffer: berthOnOffer,
+    APPROACH_STOP: APPROACH_STOP, GATE_REACH_UNBUILT: GATE_REACH_UNBUILT,
     arrivalActive: arrivalActive, arrivalPose: arrivalPose, shipArrivalPose: shipArrivalPose, standLiftKm: standLiftKm,
     stepPadHold: stepPadHold, PAD_HOLD_CLEAR: PAD_HOLD_CLEAR, PAD_HOLD_MAX: PAD_HOLD_MAX,
     setDownOnPad: setDownOnPad, padReturn: padReturn, padStandKm: padStandKm,

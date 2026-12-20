@@ -125,7 +125,9 @@ the game and has been there since the beginning.
 
 **6. Lock a station, `T`, then `T` again.** First press assigns the docking clamp,
 second engages auto-dock. It should wind the clock up, fly the approach, wind it
-back down and latch on. Any manual burn takes control back.
+back down and latch on. At a station it stops in front of the doors of the berth
+you were given, going round the hull first if it has to (the readout says
+AROUND), and the port draws you in from there. Any manual burn takes control back.
 
 **From anywhere, now.** It used to refuse past 300,000 km, which made it a
 parking assistant. It now spins the cruise drive up itself for the long leg,
