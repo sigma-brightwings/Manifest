@@ -21,11 +21,13 @@
  */
 'use strict';
 
-const { app, BrowserWindow, Menu, protocol, net, shell } = require('electron');
+const { app, BrowserWindow, Menu, protocol, net, shell, ipcMain } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { readPacked, typeOf: packedType } = require('./packed.js');
+const plansfs = require('./plansfs.js');
+const prefs = require('./prefs.js');
 
 /* ---- THE RENAME CARRIES THE SAVES ------------------------------------
  *
@@ -147,6 +149,11 @@ function serveGameScheme() {
   });
 }
 
+/* A developer's run: not packaged, or started with --dev. It opens the
+ * page with ?dev (devharness.js), and (2026-12-19) it alone gets the plans
+ * bridge (game-preload.js) and the launcher. */
+const DEV = !app.isPackaged || process.argv.includes('--dev');
+
 function createWindow() {
   const win = new BrowserWindow({
     /* Full screen from the first frame: a cockpit with a title bar above it
@@ -168,7 +175,11 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       backgroundThrottling: false,
-      spellcheck: false
+      spellcheck: false,
+      /* The station designer's plans bridge: on a developer's run only,
+       * and it reaches one folder (plansfs.js). There is still no Node in
+       * the page and, in a release, no preload at all. */
+      preload: DEV ? path.join(__dirname, 'game-preload.js') : undefined
     }
   });
 
@@ -213,7 +224,7 @@ function createWindow() {
   /* A developer's run (not packaged, or started with --dev) opens the
    * page with ?dev, which turns on the developer's panel (devharness.js).
    * The protocol handler reads only the path, so the query is harmless. */
-  const dev = !app.isPackaged || process.argv.includes('--dev');
+  const dev = DEV;
   const query = [dev ? 'dev=1' : '', SHOWCASE ? 'start=showcase' : ''].filter(Boolean).join('&');
   win.loadURL('game://psg/index.html' + (query ? '?' + query : '') + '#' + encodeURIComponent(START_SEED));
   return win;
@@ -250,8 +261,22 @@ app.on('child-process-gone', (event, details) => {
            ' (exit ' + details.exitCode + ')' + (details.name ? ' ' + details.name : ''));
 });
 
+/* The plans bridge's other end (2026-12-19), registered on a developer's
+ * run only. The folder is the launcher's setting (prefs.js plansRoot). */
+function plansIpc() {
+  const root = () => prefs.plansRoot(app.getPath('userData'), ROOT, app.isPackaged);
+  ipcMain.handle('plans:folder', () => ({ ok: true, folder: root() }));
+  ipcMain.handle('plans:list', (e, kind) => plansfs.list(root(), kind));
+  ipcMain.handle('plans:load', (e, kind, name) => plansfs.load(root(), kind, name));
+  ipcMain.handle('plans:save', (e, kind, name, text) => plansfs.save(root(), kind, name, text));
+  ipcMain.handle('plans:loadRules', () => plansfs.loadRules(root()));
+  ipcMain.handle('plans:saveRules', (e, text) => plansfs.saveRules(root(), text));
+  ipcMain.handle('launcher:open', () => { if (typeof openLauncher === 'function') openLauncher(); return { ok: true }; });
+}
+
 app.whenReady().then(() => {
   serveGameScheme();
+  if (DEV) plansIpc();
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
