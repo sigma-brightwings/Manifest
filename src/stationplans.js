@@ -531,6 +531,46 @@
     return { ok: true };
   }
 
+
+  /* ---- the rule settings ---------------------------------------------------
+   * Astra chose the designer "with a bit of rule settings": a few of the
+   * generator's numbers, set in the designer and read for every station
+   * with no hand-made plan. The defaults are what walk.js layout did before
+   * there were rules (2026-12-19), so with them nothing moves. The designer
+   * saves changed rules to data/stations/rules.json; tools/bake-plans.js
+   * puts them in STATION_PLANS.rules. */
+  function defaults() {
+    return { berths: { L: [1, 1], M: [2, 3], S: [2, 4] }, largestNearEntry: true,
+             rooms: { bar: true, market: true, yardcounter: 'shipyard', crewhall: true }, share: 0.25 };
+  }
+  var RULES_DEFAULT = {};
+  KINDS.forEach(function (k) { RULES_DEFAULT[k] = defaults(); });
+  function rules(kind) {
+    var out = defaults(), baked = global.STATION_PLANS && global.STATION_PLANS.rules && global.STATION_PLANS.rules[kind];
+    if (baked) {
+      if (baked.berths) ['L', 'M', 'S'].forEach(function (z) { if (baked.berths[z]) out.berths[z] = baked.berths[z].slice(); });
+      if (typeof baked.largestNearEntry === 'boolean') out.largestNearEntry = baked.largestNearEntry;
+      if (baked.rooms) for (var r in baked.rooms) out.rooms[r] = baked.rooms[r];
+      if (typeof baked.share === 'number') out.share = baked.share;
+    }
+    return out;
+  }
+  /* The rooms a role cannot do without. */
+  var ROLE_NEEDS = { shipyard: ['yardcounter'] };
+  /* Does this plan suit this port ({ kind, role, size })? */
+  function suits(plan, port) {
+    if (plan.kind !== port.kind) return { ok: false, why: 'it is a ' + plan.kind + ' plan, and this is a ' + port.kind + ' port' };
+    var roles = (plan.suits && plan.suits.roles) || [], sizes = (plan.suits && plan.suits.sizes) || [];
+    if (port.role && roles.indexOf(port.role) < 0) return { ok: false, why: 'it is not marked for ' + port.role + ' ports' };
+    if (port.size && sizes.indexOf(port.size) < 0) return { ok: false, why: 'it is not marked for size ' + port.size + ' ports' };
+    var needs = ROLE_NEEDS[port.role] || [];
+    for (var i = 0; i < needs.length; i++) {
+      var has = plan.pieces.some(function (p) { return p.id === needs[i]; });
+      if (!has) return { ok: false, why: 'a ' + port.role + ' plan needs a ' + PIECES[needs[i]].label.toLowerCase() };
+    }
+    return { ok: true };
+  }
+
   /* ---- files ----------------------------------------------------------- */
   function clean(plan) {
     return {
@@ -582,7 +622,8 @@
     consoleRoom: consoleRoom, sizeClass: sizeClass, sectionsFromGame: sectionsFromGame, refresh: refresh,
     blank: blank, place: place, remove: remove, addDoor: addDoor, sharedWall: sharedWall,
     byUid: byUid, crewUnlocked: crewUnlocked, parse: parse, stringify: stringify,
-    ENVELOPE: ENVELOPE, check: check, finished: finished, power: power, serves: serves
+    ENVELOPE: ENVELOPE, check: check, finished: finished, power: power, serves: serves,
+    RULES_DEFAULT: RULES_DEFAULT, rules: rules, suits: suits
   };
   refresh();
 
