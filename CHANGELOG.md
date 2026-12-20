@@ -40,6 +40,113 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-16, station lifts and launch bays)
+
+- **The inclined station lifts come down to the floor.** Their shafts
+  used to stick out of the foot room's wall and stop in mid-air, the car's
+  lowest stop 40 to 120 m over the floor. Now the car rides on down its
+  line into a recess cut in the floor, its deck flush with the floor
+  (within 0.13 m), so a ship drives straight forward onto it and straight
+  off it, level. The pit under it has a steel bed, rails, side walls and
+  a hazard-striped rim. Spine, skimmer and cradle stations, in every
+  livery. (`Render liftRecesses`, `Sim seatRide`)
+- **Off the lift at the floor, she has room and goes straight out.** The
+  level step off the car is proved clear for the whole hull, not just its
+  middle line (spine-m's had her stand half inside the far wall), and the
+  model's old turning point up by the old stop is dropped, so she no longer
+  climbs 85 m and doubles back over the pit to leave (cradle-m, spine-s,
+  skimmer-s).
+- **In a bay that opens upward or downward, the ship stands on her landing
+  gear.** "Nose out" stood her on her tail on the ring stations' launch
+  bay floor (and rode her down the launch lift that way), and on her nose
+  in the Syndicate yards' floor throats. Now she comes in level, belly to
+  the deck, and parks on the stand like everywhere else. Through a ring's
+  launch bay she already faces the way she will park, so nothing turns her
+  on the way. Every other bay faces exactly as before.
+  (`Sim berthFacing`, `Gen.berthOffset` `vertical`)
+
+### Added (2026-12-19, station lifts)
+
+- **Blast doors make every inclined lift an airlock.** Each lift shaft now
+  has a toothed blast door at each end, the same interleaved pair the
+  berths' inner gates use. A door stands upright across the bore just
+  inside the car's stop and parts sideways into a housing beside it. It
+  opens ahead of the car and shuts behind it, driven by the car's place on
+  its run, so a car never meets a shut door and the two doors are never
+  open together. At the bottom the head door is shut, in transit both are,
+  at the top the foot door is. The skimmer stations' hoists (not the
+  Syndicate's) get none: their shaft is too short to hold the car between
+  two doors, and `lib.liftGates` says so for each one.
+  (`Render liftGates`, `liftGateOpen`)
+- **Where a lift's foot can't be sunk into the floor, a landing is built
+  out from the wall.** The cylinder stations' arms B and C and the
+  Syndicate skimmer's hoist used to stop in mid-air. Now the bore is cut
+  back to its foot door, the car rides on out of the door until the door's
+  head is a hull's height over its deck (34 to 57 m on the cylinder arms,
+  13 m on the hoist), and a level steel landing 79 m long runs on from the
+  car's edge, flush with its deck, on columns down to the floor (or braces
+  where there is none). The ship lines up out past the landing's end,
+  comes in level along it and drives straight onto the car (and leaves the
+  same way). On the Syndicate hoist the room's floor was in
+  the car's way out, so the car rides down into a pit cut there.
+  (`Render liftLandings`, `Sim seatRide`)
+- **A pit that would break through the station's hull is closed as a
+  housing** under the hull instead of being refused.
+
+### Not built (station lifts)
+
+- **The cylinder stations' arm A lifts still end in mid-air.** Arm A's bore
+  runs on past its foot through open space, so a landing there would be
+  outside the station. `lib.landings` says so for each one. It wants the
+  art changed.
+- **The widest hulls ride with one side in the bore wall on the
+  cylinders' arms B and C.** Those bores are rolled and sit off the car's
+  middle, and at hull height the low side wall is about 7 m from her
+  middle against a 12.5 m half-span. This is in the art and was there
+  before; the level step onto the landing is judged from where she comes
+  clear of it.
+
+### Added (2026-12-16 to 19, stars as engines)
+
+- **Stars throw storms.** Every star's activity now follows from its
+  physics: how deep its convective envelope goes, how fast it spins, and
+  so how hard its dynamo runs (the Sun moderate, a fast red dwarf
+  saturated, an A star with no dynamo at all). An active star's flux loops
+  snap and set their neighbours off in cascades; the big snaps flare and
+  throw particle storms out through the system. Same star, same storms,
+  every visit. The stranger suns join in: a red giant's deep, slow
+  envelope snaps rarely but big; a white dwarf and a B star are near-quiet
+  but bright in the ultraviolet; a pulsar has no loops left, only a hard
+  glow and its wind. (`src/stellar.js`)
+- **Storms are dangerous even through a shield.** A shield takes most of a
+  storm and drains doing it, a fifth always gets through, and a big one
+  outlasts any shield. The worst storm a habitable zone sees is a few
+  sieverts through a shield; its light warns you 18-30 hours ahead, time
+  warp holds for it, and a port is the safe place to wait it out.
+- **Radiation dose.** The pilot, each crew member and the passengers carry
+  a dose that heals with a fortnight's half-life. Warnings at 0.25, 1, 2,
+  4 and 6 Sv; crew die past about 4.5 Sv, the pilot past 8, and the ship
+  goes to a salvage claim. The HUD shows the rate and what to fit.
+- **Three filters at the yard.** A UV-C/B canopy coat; a photochromic
+  canopy (both UV bands, and it darkens against the glare); and a hard
+  X-ray/gamma laminate for an internal slot. The canopy takes one
+  treatment. A white dwarf's or a B star's inner worlds want a canopy; a
+  pulsar's and a magnetar's want the laminate.
+- **Magnetars, six to a galaxy, out on the frontier.** Each hangs a hop
+  off a star nobody holds. Nobody holds a magnetar either, and nobody has
+  built there, but each has a remnant belt of supernova metal and fissiles
+  that surveys richer than anything in claimed space. Its field snaps
+  dozens of times a day; its hard glow kills anyone who lives at the belt
+  unfiltered, and with the laminate fitted it is a working trip, not a
+  home. A jump into one comes out at the belt, about 0.03 Sv/h bare.
+- **The stars 1.8.2 leaves plain get drawn.** A white dwarf, a pulsar and
+  a magnetar have no surface model, so they now draw through a shader of
+  their own: a white dwarf's hard little disc, a pulsar's spark, and a
+  magnetar's spark inside the glow of its field, with field loops that
+  snap when its storms do. Every other star keeps the 1.8.2 surface.
+- The system page names the star's activity and the filters it wants; the
+  encyclopedia has pages for all five stranger kinds.
+
 ### Added (2026-12-19, the tank farms are worn and marked)
 
 - **Station tanks weather.** The tanks round a refinery or a fuel depot
@@ -133,6 +240,53 @@ Astra: *"Let's do some lasting scorch marks for ships until repair."*
 - **Saves:** unaffected. Scars are still not saved: a reload shows a
   patched hull.
 
+### Fixed (2026-12-19, a bribe no longer rewrites the past)
+
+- **Bribing a place twice changed wars that were already over.** The game
+  kept one record of your bribes for each star, and a new bribe there
+  replaced it. The wars between the empires are worked out from the start
+  of the calendar every time they are asked for, so the earlier bribe
+  dropped out of every month before the later one. On `kawartha`, a bribe
+  in month 12 brought an empire's first war forward four months, turned a
+  win into a loss and changed three wars; bribing again at year five put
+  the old history back, and a star that had changed hands changed back on
+  the chart.
+- **The same fault moved ports.** A port's building history read the same
+  record, so a second bribe could change who had built a piece that was
+  already standing.
+- Every bribe is now kept, dated, in order. A bribe can change only what
+  has not happened yet.
+- A pilot who never bribed anyone sees no difference: every seed's wars
+  and every port are exactly what they were.
+
+### Saves
+
+- **Unaffected.** The save version is unchanged. An older career has one
+  record for each star it bribed; that record becomes the first entry of
+  the new list the next time you bribe there, so nothing it did is lost.
+  What an older save cannot get back is any bribe that was already
+  overwritten before this fix.
+
+### Not built (stars as engines)
+
+- What you see and what hits you are still two schedules. The flares on a
+  1.8.2 surface (`StarSurface.nextFlares`) are not the snaps that throw
+  storms (`Stellar`), so a storm's warning can come with no flare on the
+  disc, and a flare on the disc may throw nothing. They should become one.
+
+### Saves (stars as engines)
+
+Survive. The dose fields are added and read as zero on an older save; the
+save version is unchanged. Every 1.8.0 star, stranger sun, border and port
+is where it was: the magnetars are appended after them from their own
+stream.
+
+### Saves (station lifts)
+
+- **Saves survive.** Nothing saved changed; the save version is untouched.
+  A career saved docked in a ring's launch bay or a Syndicate yard throat
+  loads with her standing level (loading docks her again).
+
 ---
 
 ## 1.8.3 "Great Stellated Icosahedron" (2026-12-18)
@@ -143,6 +297,24 @@ Everything since 1.8.0 in one release: the downloads you can check
 tags and branches before the work was together, so the next free number
 is 1.8.3. Call the jump an ID-10-T error at the source. Same name, as
 point releases have always kept it.
+
+### Added (2026-12-18, a star up close from the galaxy map)
+- **V on the galaxy map shows the selected star up close**, and Shift+V
+  shows your own. It opens the star viewer on that system's real stars:
+  the game's own mass, radius, temperature, colour and [Fe/H], the age
+  and surface the game gives it, and the game's clock. So the flare it is
+  winding up to in the viewer is the same flare it is winding up to out
+  there, and a pair or triple shows each of its stars. Everything the
+  viewer could already do still works: the age slider (with a tick at the
+  real age), the light filters, the magnetic field view, the spectrum and
+  the next-flare jump. Move the age and the star evolves away from what
+  it is; "the real star, now" puts it back. Esc returns to the map.
+- The viewer is the star-surface test page, moved from
+  `tools/star-surface.html` to `src/starview.html` so that it ships with
+  the game. The old address still leads to it, and opened on its own it
+  is the test page as before. The game and the viewer read a star from
+  the same function (`StarSurface.gameParams`), so the two cannot drift
+  apart.
 
 - **Saves:** unaffected. The save version is unchanged and every 1.8.x
   save loads.

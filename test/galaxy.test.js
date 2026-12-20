@@ -312,6 +312,9 @@ console.log('--- a whole galaxy generates without complaint ---');
   var g = Galaxy.build('kawartha');
   var bad = 0, totalPorts = 0, totalPatrols = 0, habitable = 0;
   for (var i = 0; i < g.stars.length; i += 5) {
+    /* A magnetar's system is empty by design (magnetars.test holds that):
+     * nobody could hold a port there. */
+    if (g.stars[i].exotic === 'mag') continue;
     var sys = Gen.generateSystem(g.stars[i].seed);
     if (!sys.ports.length) bad++;
     totalPorts += sys.ports.length;

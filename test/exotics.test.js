@@ -66,8 +66,12 @@ check('a system builds the same in either galaxy',
 
 console.log('--- the appended stars ---');
 var ex = g.stars.slice(nOrig);
-check('about one for every eight that were here', Math.abs(ex.length - Math.round(nOrig / Galaxy.EXOTIC_PER)) <= 2,
-      ex.length + ' of ' + g.stars.length);
+/* The magnetars (2026-12-16, magnetars.test.js) come after these from
+ * their own pass, a fixed few a map; the one-in-eight is the stranger
+ * suns' own. */
+var exSuns = ex.filter(function (s) { return Gen.EXOTIC_ORDER.indexOf(s.exotic) >= 0; });
+check('about one for every eight that were here', Math.abs(exSuns.length - Math.round(nOrig / Galaxy.EXOTIC_PER)) <= 2,
+      exSuns.length + ' of ' + g.stars.length);
 check('all of them exotic, none of the originals', ex.every(function (s) { return !!s.exotic; }) &&
       g.stars.slice(0, nOrig).every(function (s) { return !s.exotic; }));
 var kinds = {};
