@@ -17223,7 +17223,10 @@
     return m && m[2] !== 'I' ? m[1] + 'I' : null;
   }
 
-  var BORROWED_ART = { gravdrive: 'gravI' };
+  /* The radiation filters (2026-12-16) borrow too: the canopy treatments
+   * wear the heat shield's (both are a coat on the glass), the laminate the
+   * baffle's layered plates. */
+  var BORROWED_ART = { gravdrive: 'gravI', uvcoat: 'heatshield', photochromic: 'heatshield', hardlaminate: 'baffleI' };
   function itemKey(id) {
     var M = global.ItemModels;
     if (!M || !id) return null;

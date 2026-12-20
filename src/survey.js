@@ -77,18 +77,21 @@
   var FEH_PRESENCE = { rare: 0.6, fissile: 0.5 };
   var RPROCESS = { rare: 2.0, fissile: 2.0 }, RPROCESS_PRESENCE = 1.5;
   var GRADE_CAP = 0.95;
+  /* A magnetar (2026-12-16) is a neutron star too, and its supernova salted
+   * its system the same way. */
+  function rprocess(exotic) { return exotic === 'ns' || exotic === 'mag'; }
   function metalFactor(feh, cid, exotic) {
     var k = FEH_GAIN[cid];
     if (!k) return 1;
     var f = Math.pow(10, k * (feh || 0));
-    if (exotic === 'ns' && RPROCESS[cid]) f *= RPROCESS[cid];
+    if (rprocess(exotic) && RPROCESS[cid]) f *= RPROCESS[cid];
     return f;
   }
   function presenceOf(p, cid, feh, exotic) {
     var k = FEH_PRESENCE[cid];
     if (!k || p >= 1) return p;
     var q = p * Math.pow(10, k * (feh || 0));
-    if (exotic === 'ns' && RPROCESS[cid]) q *= RPROCESS_PRESENCE;
+    if (rprocess(exotic) && RPROCESS[cid]) q *= RPROCESS_PRESENCE;
     return Math.min(1, q);
   }
   function metalGrade(g, cid, feh, exotic) {
@@ -106,10 +109,10 @@
     return {
       feh: feh, word: metallicityWord(feh),
       ores: metalFactor(feh, 'ores', exotic), rare: metalFactor(feh, 'rare', exotic),
-      fissile: metalFactor(feh, 'fissile', exotic), rprocess: exotic === 'ns',
+      fissile: metalFactor(feh, 'fissile', exotic), rprocess: rprocess(exotic),
       short: '[Fe/H] ' + fmtFeh(feh) + ' ' + metallicityWord(feh),
       line: '[Fe/H] ' + fmtFeh(feh) + '  ' + metallicityWord(feh) + ':  ore ' + x('ores') +
-            '  rare ' + x('rare') + '  fissile ' + x('fissile') + (exotic === 'ns' ? '  (r-process)' : '')
+            '  rare ' + x('rare') + '  fissile ' + x('fissile') + (rprocess(exotic) ? '  (r-process)' : '')
     };
   }
   function fehOf(sys) {
@@ -240,6 +243,15 @@
               water: ice,
               fissile: hash01(tag + 'fp') < presenceOf(0.25, 'fissile', feh, exo)
                 ? metalGrade(0.02 + 0.1 * hash01(tag + 'f'), 'fissile', feh, exo) : 0 };
+    /* A magnetar's remnant belt (Rings.debris) carries its own boost on top.
+     * Absent on every belt that already existed, so none of them reads
+     * otherwise. */
+    var bx = belt.boost;
+    if (bx) {
+      g.rare = Math.min(GRADE_CAP, g.rare + (bx.rare || 0));
+      g.ores = Math.min(GRADE_CAP, g.ores + (bx.ores || 0));
+      g.fissile = Math.min(GRADE_CAP, Math.max(g.fissile, bx.fissile || 0));
+    }
     return CIDS.filter(function (cid) { return g[cid] > 0.005; }).map(function (cid) {
       return { cid: cid, name: NAMES[cid], grade: g[cid], tonnes: Math.round(g[cid] * scale * 1e6) };
     });

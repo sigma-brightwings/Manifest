@@ -66,6 +66,11 @@
     var Gen = genOverride || global.Gen;
     var out = [], byId = {}, oreAll = [];
     gal.stars.forEach(function (st) {
+      /* The magnetars (galaxy.js appendMagnetars, 2026-12-16) are nobody's
+       * and hold no port, so nothing in a war could read them; left out, so
+       * the history every 1.8.0 galaxy had is the one it still has, and
+       * nobody generates a magnetar to learn it has no ore. */
+      if (st.exotic === 'mag') return;
       var fac = gal.factionById ? gal.factionById[st.factionId] : null;
       /* nobody's star (2026-10-24): empty, nothing to fight over yet */
       var s = Gen.generateSystem(st.seed, fac ? { faction: fac, allFactions: gal.factions } : { empty: true, allFactions: gal.factions });
