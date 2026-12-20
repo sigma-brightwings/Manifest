@@ -1,6 +1,6 @@
 # The launcher and the station designers
 
-Date: 2026-12-19. Status: draft for Astra's approval.
+Date: 2026-12-19. Status: draft for Astra's approval (questions answered the same day).
 
 ## Why
 
@@ -118,38 +118,77 @@ Per station kind, editable in the designer's side panel:
 The generator reads these rules for every station it builds without a
 plan, so changing them changes the stations you have not drawn.
 
-### 5. How the game uses plans
+### 5. The plan shapes the bay you fly into, not only the inside
 
-- A port of a matching kind picks one of the finished plans of its kind by
-  seed, from a forked stream of its own (`'plans'`), so adding plans moves
-  no star, port or market. With no plans of its kind, it generates as
-  today, using the rules above.
-- Your own ship and the ships moored there take berths of their size from
-  the plan. A plan does not grow berths: a ship with no free berth of its
-  size is not moored there. *(my call)*
+Astra, 2026-12-19, choosing this over an inside-only plan: "right now, if
+you dock at a station, you'll go from the pad straight down through the
+elevator system and then when you get to the bottom, a model of the
+'underside of your ship' magically appears. This is jarring and wouldn't
+also make sense in real life. we need option B."
+
+- A plan is one building: the walkable deck AND the bay ships fly into.
+  Its berths are where ships really berth, at their real sizes, and the
+  ship path the designer draws is the path docking flies. Today these are
+  two systems that share no geometry (`walk.js` `layout` for the deck,
+  `generate.js` `bayGeometry` for the bay, read by `sim.js`, `render.js`
+  and the docking code in `main.js`); a plan feeds both.
+- Your ship stays your ship the whole way. At a ground port she rides the
+  pad lift down the shaft, visible, and is standing in her hangar when you
+  get off: no model swapped in at the bottom. The same holds for the sea
+  pads and the floating stations.
+- Each kind's ship path: orbit, in through the entry to the berth; ground,
+  down onto the pad and down the shaft (the descent is the path); floating,
+  onto the pad and in.
+- Stations with a hand-modelled exterior (`ports.js` anchors) keep their
+  own bays. Plans apply to the stations built from code. *(my call: the
+  modelled anchors are load-bearing and hand-made)*
+
+### 6. Which stations use a plan
+
+- A plan says which kinds of port it suits: its kind (ground shaft, rock
+  pad, orbit, sea, cloud), and which roles and sizes (shipyard, mining,
+  naval; S, M, L). A plan missing a room a role needs (a yard counter at a
+  shipyard) cannot be marked for that role. *(my call)*
+- A suitable port uses a plan for a share of such ports, set in the rules
+  (§4), so the first orbital plan does not replace every orbital station.
+  The pick is by seed, from a forked stream of its own (`'plans'`), so
+  adding plans moves no star, port or market. *(my call)*
+- Your own ship: her berth sizes to her hull as the hangar does today
+  (`hangarDims`); plan berths are minimum sizes. A station whose plan has
+  no berth she fits is built the generated way instead, so docking is never
+  refused and no save is affected. Other moored ships take free berths of
+  their size; one with none is not moored there. *(my call)*
 - Plans are not save data. Save version stays 6.
 
-### 6. Where plans are kept
+### 7. Where plans are kept
 
 - Files in the repo: `data/stations/<kind>/<name>.json`.
 - The game has no file system and should not get one. On a developer's
   Electron run only, a narrow bridge lets the designer list, load and save
   plan files in that one folder and nothing else. A release has no bridge.
   *(my call; the shell's comment explains why the game has no Node)*
+- The launcher has a plans-folder setting, pointing at the repo
+  (`X:\Manifest` by default), so plans land in git whether Astra runs from
+  the repo or the built app. A "Manifest (dev)" shortcut opens the built
+  app with `--dev`, which shows the launcher. *(my call)*
 - A tool bakes the finished plans into a generated `src/station-plans.js`
   (as `tools/port-sites.cjs` does for port sites), so the browser build and
   the web demo carry them without a file system.
 - In a plain browser, the designer can download and load a plan file.
 
-### 7. Floating stations
+### 8. Floating stations
 
 - On water: the sea platform family (`walk.js` `seaLayout`, the hub with
   its pads) is what floating-on-water plans replace.
 - On cloud layers: the game has no cloud stations, and gas and ice giants
-  are kept free of surface ports (`generate.js`). This project adds them:
-  floating stations at a dense cloud layer of some gas giants, from their
-  own forked stream, built from floating plans whose medium is cloud.
-  This is the last part built.
+  are kept free of surface ports (`generate.js`). This project adds them,
+  and old universes gain them now (Astra, 2026-12-19: "old universes will
+  gain these things now"): floating stations at a dense cloud layer of
+  some gas giants, from their own forked stream, so every existing star,
+  port and market stays where it is and the cloud stations are added.
+- A cloud station is a whole port: a role, a market, traffic, and the
+  flight down to the cloud deck and back up through the atmosphere. Built
+  from floating plans whose medium is cloud. This is the last part built.
 
 ## Goals
 
@@ -160,8 +199,8 @@ plan, so changing them changes the stations you have not drawn.
 ## Non-goals
 
 - Players building ports (later; this is the stepping stone).
-- The outside of orbital stations, as you see them from space. Plans set
-  the inside and the ship paths. *(see the open question below)*
+- Re-modelling the hand-made orbital exteriors (`ports.js`). Plans shape
+  the code-built stations, inside and bay.
 - Boats on ocean worlds and railways on terrestrial worlds. They are their
   own designs, next.
 
@@ -170,7 +209,8 @@ plan, so changing them changes the stations you have not drawn.
 - Anything that makes a released player see the launcher or the designer.
 - A plan that can be saved as finished while a room is unreachable or a
   berth cannot be flown into.
-- Changing any existing seed's stars, ports or markets.
+- Moving or changing any existing seed's stars, ports or markets. Cloud
+  stations are additions to old universes; nothing that was there moves.
 
 ## Constraints (from CLAUDE.md)
 
