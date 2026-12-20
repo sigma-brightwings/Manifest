@@ -83,9 +83,15 @@ srcs.filter(function (s) { return !/gl\.js$|npcgl\.js$|embedder\.js$/.test(s); }
 
 var G = global.Game, F = global.Fleet, C = global.Combat;
 function frame() { clock += 16; var f = raf.pop(); raf.length = 0; if (f) f(clock); }
-function key(k) {
+function key(k, repeat) {
   (listeners.keydown || []).forEach(function (fn) {
-    fn({ key: k, code: k, preventDefault: noop, stopPropagation: noop, target: {} });
+    fn({ key: k, code: k, repeat: !!repeat, preventDefault: noop, stopPropagation: noop, target: {} });
+  });
+}
+/* A press of the left button at a point on the canvas. */
+function click(x, y) {
+  (listeners.mousedown || []).forEach(function (fn) {
+    fn({ clientX: x, clientY: y, button: 0, buttons: 1, preventDefault: noop, stopPropagation: noop, target: canvas });
   });
 }
 G.newGame('kawartha'); G.tutorial = null; G.title = null; G.menu = null;
@@ -105,6 +111,9 @@ check('no F-key opens the radio', !G.radio);
 G.panel = 0;
 check('you can stand up', standUp());
 var it = atRadio();
+/* Where the F-key bar's icons are, before the window is up: they are still
+ * drawn under it. */
+var barSpots = (G.hotspots || []).map(function (s) { return [s.x + s.w / 2, s.y + s.h / 2]; });
 check('standing at it, the thing in front of you is the FTL radio', !!it && G.walk.near === it && it.label === 'FTL radio');
 key('e'); texts.length = 0; var e0 = errors.length; frame();
 check('E opens its window, drawn cleanly', !!G.radio && has(/FTL RADIO/) && has(/No mail/) && errors.length === e0);
@@ -112,12 +121,28 @@ var x0 = G.walk.x, z0 = G.walk.z, pn = G.panel;
 key('F4'); key('w'); frame(); frame();
 check('while it is up the keyboard is the radio\'s: no panel changes and you do not walk off',
       !!G.radio && G.panel === pn && G.walk.x === x0 && G.walk.z === z0);
+/* THE MOUSE AS WELL (2026-12-20, the branch's review). The window lets the
+ * pointer go, and the F-key bar is drawn live beneath it: a click on an
+ * icon paged the instrument under the window with the window still up and
+ * the keyboard still the radio's. */
+barSpots.forEach(function (q) { click(q[0], q[1]); frame(); });
+check('and so is the mouse: a click where the F-key bar is pages nothing under it',
+      barSpots.length > 0 && !!G.radio && G.panel === pn && !G.menu, barSpots.length + ' places clicked, panel ' + G.panel);
+/* A HELD E (same review). E opens it and E shuts it, and a key held past
+ * the repeat delay sent both in turn: the window flickered, and stayed
+ * open or shut by chance. */
+key('e', true); key('e', true); key('e', true); frame();
+check('a held E does not shut it again', !!G.radio);
 key('Tab'); texts.length = 0; frame();
 check('Tab shows the call list', !!G.radio && G.radio.tab === 'calls' && has(/No call signs on file/));
 /* Review focus 5: this slice saves nothing. */
 check('a save made now holds no trace of the window', JSON.stringify(global.Save.snapshot(G)).indexOf('"radio"') < 0);
 key('Escape'); frame();
 check('Esc shuts it and leaves you standing there', !G.radio && !!G.walk && !G.menu);
+key('e'); frame(); var upAgain = !!G.radio;
+key('e'); frame(); var shutByE = !G.radio;
+key('e', true); frame(); key('e', true); frame(); key('e', true); frame();
+check('E shuts it too, and held on after that does not open it again', upAgain && shutByE && !G.radio);
 /* Review focus 3: the walk ends some other way. */
 key('e'); frame();
 var wasUp = !!G.radio;

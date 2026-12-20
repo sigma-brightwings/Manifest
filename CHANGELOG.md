@@ -52,7 +52,8 @@ before they update.
   call list. No F-key opens it and no panel number does: you go to the
   radio room to use the radio. While it is up the keyboard belongs to it,
   so **Tab** changes between inbox and call, **Enter** opens a line, and
-  **Esc** or **E** puts you back on your feet where you stood. Aboard
+  **Esc** or **E** puts you back on your feet where you stood. The mouse
+  is its as well: a click on the F-key bar under it does nothing. Aboard
   somebody else's ship her radio is her master's, and it says so.
 - **Nothing can be called yet.** The inbox says "No mail" and the call list
   says "No call signs on file". This is the room and the window only.
@@ -64,10 +65,14 @@ before they update.
 - **Sump and Heavy Tug are 2.2 m longer inside.** Neither had a free
   stretch of wall for the door, so the passage grew (8.5 m to 10.7 m) and
   the hold's deckhead came down from 2.9 m to 2.7 m to stay inside the
-  hull. Their holds carry what they carried.
-- **The Capital and the Carrier lose one pane of bridge glass.** The radio
-  room stands behind the port half of the bridge's aft bulkhead, so the
-  pane there is now plating. The starboard pane still looks astern.
+  hull. Their holds carry what they carried. One with a turret fitted
+  does not change: her passage was already 11.0 m and her hold 2.7 m.
+- **The Capital and the Carrier lose two panes of tower glass each, both
+  to port.** The radio room stands off the port side of the lift lobby,
+  behind the port half of the bridge's aft bulkhead: the lobby's port
+  pane and the bridge's port-aft pane are now plating. The starboard
+  panes still look out. (First written here as one pane; the branch's
+  review counted two, 2026-12-20.)
 - **On the Crawler the radio room is 1.9 m wide**, not 2.2, which is what
   fits beside her lift.
 

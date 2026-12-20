@@ -2009,6 +2009,16 @@
      * when you leave the deck, however you left it (the seat, the hatch, a
      * load), and never floats over the cockpit. */
     if (!R || !G.walk || !G.walk.ship || G.aboard) { if (R) R.close(G); else G.radio = null; return; }
+    /* NOTHING UNDER IT TAKES A CLICK (2026-12-20, the branch's review). The
+     * window lets the pointer go (walkLookWanted) and the F-key bar is
+     * drawn live beneath it, so a click on an icon paged the instrument
+     * under the window: FTL RADIO over the F2 page, the keyboard still the
+     * radio's. The key route keeps the keys; this keeps the mouse. It is
+     * drawn after the bar (drawWalkView, the flying HUD), so emptying the
+     * list here is the last word on this frame's hot spots - the idiom of
+     * the menu pages. The window has no buttons of its own yet; when it
+     * does they are pushed after this line. */
+    G.hotspots = [];
     var v = R.view(G);
     var pw = Math.min(680, w - 32), ph = Math.min(430, h - 40);
     var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
@@ -2478,7 +2488,17 @@
       /* Shut first if the deck it was opened on is gone: drawRadio does
        * that on the next frame, and a key can arrive before one. */
       if (G.radio && !(G.walk && G.walk.ship && !G.aboard)) global.Radio.close(G);
-      if (G.radio && !G.hyper) { e.preventDefault(); global.Radio.key(G, e.key); return; }
+      /* A HELD E IS ONE PRESS (2026-12-20, the same review). E opens it
+       * (walkUse) and E shuts it (Radio.key), and a key held past the
+       * repeat delay sent both in turn: the window flickered, a click
+       * sounding each time, and ended open or shut by chance. The repeats
+       * of E are dropped here and in walkUse; the arrows still repeat, to
+       * run down a list. */
+      if (G.radio && !G.hyper) {
+        e.preventDefault();
+        if (!(e.repeat && String(e.key).toLowerCase() === 'e')) global.Radio.key(G, e.key);
+        return;
+      }
 
       /* THE CATALOGUE sits in front of the flight controls while it is open
        * (2026-11-12). It has to: the arrow keys walk its list, and the same
@@ -2669,7 +2689,7 @@
           G.keys.crouch = true; e.preventDefault(); return;
         }
         G.keys[wk] = true;
-        if (wk === 'e' || wk === 'enter') { e.preventDefault(); walkUse(); }
+        if (wk === 'e' || wk === 'enter') { e.preventDefault(); walkUse(!!e.repeat); }
         return;
       }
       /* O stands you up — into your own ship now, not onto the station deck
@@ -17336,7 +17356,9 @@
     ctx.restore();
   }
 
-  function walkUse() {
+  /* `held`: the key is repeating, not pressed. Only the radio asks: the
+   * same E shuts its window, so a held one must not open it again. */
+  function walkUse(held) {
     var w = G.walk, it = w && w.near;
     if (!it) return;
     /* Under way, your pilot is IN the seat, so the seat is behind her: E
@@ -17453,7 +17475,7 @@
       /* THE FTL RADIO (radio.js, 2026-12-19). Astra: "an instrument you
        * interact with on the top deck". This line is the ONLY way its window
        * opens: no F-key, no panel number, no hotkey. */
-      if (it.kind === 'radio') { openRadio(); return; }
+      if (it.kind === 'radio') { if (!held) openRadio(); return; }
       if (it.kind === 'medcab' || it.kind === 'medkit') {
         say(it.kind === 'medkit' ? 'Medical supplies  —  dressings, a splint, a trauma kit, and the auto-injectors'
                                  : 'The medical cabinet  —  stocked, sealed, and checked at every port', 5);
