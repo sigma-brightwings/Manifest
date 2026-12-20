@@ -28,7 +28,10 @@ function bake(root) {
     fs.readdirSync(dir).filter(f => /\.json$/i.test(f)).sort().forEach(f => {
       const r = SP.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
       if (!r.ok) { skipped.push(kind + '/' + f + ': ' + r.why); return; }
-      const fin = SP.finished(r.plan);
+      if (r.plan.kind !== kind) { skipped.push(kind + '/' + f + ': it is a ' + r.plan.kind + ' plan in the ' + kind + ' folder'); return; }
+      /* One bad file must not stop the rest being baked (review, 2026-12-19). */
+      let fin;
+      try { fin = SP.finished(r.plan); } catch (e) { skipped.push(kind + '/' + f + ': the checks failed - ' + e.message); return; }
       if (!fin.ok) { skipped.push(kind + '/' + f + ': a draft - ' + fin.why); return; }
       plans.push(JSON.parse(SP.stringify(r.plan)));
     });

@@ -149,6 +149,10 @@
                     'cockpit', 'bridge', 'hangar', 'lift', 'tram'];
 
   var DOOR_W = 1.8;   // walk.js DOOR_W
+  /* The furthest a piece may reach from the plan's middle: the 300 m carrier
+   * berth many times over, and small enough that the flight grid (1 m
+   * cells) stays a size a browser can hold. */
+  var MAX_EXTENT = 2000;
   var PIECES = {};
   function addPiece(id, def) {
     var p = { id: id };
@@ -192,6 +196,12 @@
              suits: { roles: [], sizes: [] }, share: 0.25 };
   }
   function deckIds(plan) { return plan.decks.map(function (d) { return d.id; }); }
+  /* A deck id no deck has yet (d0, d1 ... skipping any a file already uses). */
+  function newDeckId(plan) {
+    var ids = deckIds(plan), n = plan.decks.length;
+    while (ids.indexOf('d' + n) >= 0) n++;
+    return 'd' + n;
+  }
   function sharesDeck(a, b) {
     for (var i = 0; i < a.decks.length; i++) if (b.decks.indexOf(a.decks[i]) >= 0) return true;
     return false;
@@ -231,6 +241,9 @@
       bw = size.w; bd = size.d;
     }
     var w = rot ? bd : bw, d = rot ? bw : bd;
+    if (Math.max(Math.abs(x), Math.abs(z), Math.abs(x + w), Math.abs(z + d)) > MAX_EXTENT) {
+      return { ok: false, why: def.label + ' would reach more than ' + (MAX_EXTENT / 1000) + ' km from the middle of the plan' };
+    }
     var piece = { uid: 'p' + (++plan.seq), id: pieceId, decks: decks, x0: x, x1: x + w, z0: z, z1: z + d, rot: rot };
     for (var j = 0; j < plan.pieces.length; j++) {
       var o = plan.pieces[j];
@@ -337,51 +350,6 @@
     for (var k = k0; k < k1; k++) for (var j = j0; j < j1; j++) out.push(k * g.nx + j);
     return out;
   }
-  /* Search from the entry for a ship needing `side` metres of clear width.
-   * Returns { found: { [berthUid]: [deck, x, z][] } }. Moves are the eight
-   * neighbours on a deck, and straight up or down inside a piece that
-   * joins decks. */
-  function search(g, plan, starts, berths, side) {
-    var need = Math.ceil((side + 1) / 2);        // 2c - 1 >= side
-    var N = g.nx * g.nz, D = g.decks.length, seen = new Int32Array(N * D).fill(-2);
-    var q = [], qh = 0;
-    starts.forEach(function (s) {
-      var di = g.decks.indexOf(s.deck), idx = di * N + s.cell;
-      if (g.clr[s.deck][s.cell] >= need && seen[idx] === -2) { seen[idx] = -1; q.push(idx); }
-    });
-    var target = {};
-    berths.forEach(function (b) {
-      b.decks.forEach(function (dk) { cellsOf(g, b, dk).forEach(function (c) { target[g.decks.indexOf(dk) * N + c] = b.uid; }); });
-    });
-    var found = {};
-    while (qh < q.length) {
-      var idx = q[qh++], di = (idx / N) | 0, c = idx - di * N, dk = g.decks[di];
-      var tb = target[idx];
-      if (tb && !found[tb]) {
-        var path = [], at = idx;
-        while (at >= 0) { var adi = (at / N) | 0, ac = at - adi * N, aj = ac % g.nx; path.push([g.decks[adi], g.x0 + aj + 0.5, g.z0 + (ac - aj) / g.nx + 0.5]); at = seen[at]; }
-        found[tb] = path.reverse();
-      }
-      var cj = c % g.nx, ck = (c - cj) / g.nx;
-      for (var dz = -1; dz <= 1; dz++) for (var dx = -1; dx <= 1; dx++) {
-        if (!dx && !dz) continue;
-        var nj = cj + dx, nk = ck + dz;
-        if (nj < 0 || nk < 0 || nj >= g.nx || nk >= g.nz) continue;
-        var n = nk * g.nx + nj, ni = di * N + n;
-        if (seen[ni] === -2 && g.clr[dk][n] >= need) { seen[ni] = idx; q.push(ni); }
-      }
-      if (g.joins[dk][c]) {
-        [di - 1, di + 1].forEach(function (e) {
-          if (e < 0 || e >= D) return;
-          var ek = g.decks[e], ni2 = e * N + c;
-          if (g.joins[ek][c] && seen[ni2] === -2 && g.clr[ek][c] >= need) { seen[ni2] = idx; q.push(ni2); }
-        });
-      }
-    }
-    return found;
-  }
-
-
   /* ---- the power flow chart ------------------------------------------------
    * Astra, 2026-12-19: "a power flow-chart, where power has to go from the
    * reactor room outward to exterior components for the ship's instruments
@@ -442,6 +410,65 @@
     return { powered: powered, flow: flow, carried: carried, mains: mains };
   }
 
+  /* THE WIDEST WAY IN (review, 2026-12-19). The first check searched once
+   * per berth size and then, for each berth it could not reach, again at
+   * every width from its own down to 1 m to find the narrowest gap: a big
+   * plan mid-layout took seconds a click. One maximin sweep instead: for
+   * every cell, the widest clearance of any way to it from the entry (a
+   * bucket queue, widest first). A berth is reachable by a ship needing
+   * `need` if its best cell's value is at least that, and the value itself
+   * is the narrowest gap on the best way in. The path follows the sweep's
+   * parents back to the entry. */
+  function widest(g, starts) {
+    var N = g.nx * g.nz, D = g.decks.length, best = new Int32Array(N * D), parent = new Int32Array(N * D).fill(-1);
+    var done = new Uint8Array(N * D), maxV = 0, buckets = [];
+    function push(v, idx) { (buckets[v] = buckets[v] || []).push(idx); if (v > maxV) maxV = v; }
+    starts.forEach(function (s) {
+      var di = g.decks.indexOf(s.deck), idx = di * N + s.cell, v = g.clr[s.deck][s.cell];
+      if (v > best[idx]) { best[idx] = v; push(v, idx); }
+    });
+    for (var cur = maxV; cur >= 1; cur--) {
+      var b = buckets[cur];
+      while (b && b.length) {
+        var idx = b.pop();
+        if (done[idx] || best[idx] !== cur) continue;
+        done[idx] = 1;
+        var di = (idx / N) | 0, c = idx - di * N, dk = g.decks[di], cj = c % g.nx, ck = (c - cj) / g.nx;
+        for (var dz = -1; dz <= 1; dz++) for (var dx = -1; dx <= 1; dx++) {
+          if (!dx && !dz) continue;
+          var nj = cj + dx, nk = ck + dz;
+          if (nj < 0 || nk < 0 || nj >= g.nx || nk >= g.nz) continue;
+          var n = nk * g.nx + nj, ni = di * N + n, nv = Math.min(cur, g.clr[dk][n]);
+          if (nv > best[ni]) { best[ni] = nv; parent[ni] = idx; push(nv, ni); }
+        }
+        if (g.joins[dk][c]) {
+          for (var e = di - 1; e <= di + 1; e += 2) {
+            if (e < 0 || e >= D) continue;
+            var ek = g.decks[e], ni2 = e * N + c;
+            if (!g.joins[ek][c]) continue;
+            var nv2 = Math.min(cur, g.clr[ek][c]);
+            if (nv2 > best[ni2]) { best[ni2] = nv2; parent[ni2] = idx; push(nv2, ni2); }
+          }
+        }
+      }
+    }
+    return { best: best, parent: parent, N: N };
+  }
+  /* A berth's best cell in the sweep: { value, idx }. */
+  function bestInto(g, w, b) {
+    var out = { value: 0, idx: -1 };
+    b.decks.forEach(function (dk) {
+      var di = g.decks.indexOf(dk);
+      cellsOf(g, b, dk).forEach(function (c) { var i = di * w.N + c; if (w.best[i] > out.value) { out.value = w.best[i]; out.idx = i; } });
+    });
+    return out;
+  }
+  function pathTo(g, w, idx) {
+    var path = [];
+    while (idx >= 0) { var di = (idx / w.N) | 0, c = idx - di * w.N, j = c % g.nx; path.push([g.decks[di], g.x0 + j + 0.5, g.z0 + (c - j) / g.nx + 0.5]); idx = w.parent[idx]; }
+    return path.reverse();
+  }
+
   function entries(plan) { return plan.pieces.filter(function (p) { return PIECES[p.id].entry; }); }
 
   function check(plan) {
@@ -463,26 +490,20 @@
         var top = ent.decks.slice().sort(function (a, b) { return deckY(plan, b) - deckY(plan, a); })[0];
         cellsOf(g, ent, top).forEach(function (c) { starts.push({ deck: top, cell: c }); });
       }
-      var bySize = {};
-      berths.forEach(function (b) { var sz = PIECES[b.id].size; (bySize[sz] = bySize[sz] || []).push(b); });
-      Object.keys(bySize).forEach(function (sz) {
+      var sweep = starts.length ? widest(g, starts) : null;
+      berths.forEach(function (b) {
+        var sz = PIECES[b.id].size;
         /* Nose first: a gap has to be as wide as her narrower side. A
          * square of her full width was the first try, and it could not fit
          * an M ship (40 wide, 35 long) into her own 44 x 39 bay. */
-        var side = Math.min(ENVELOPE[sz].w, ENVELOPE[sz].d);
-        var found = starts.length ? search(g, plan, starts, bySize[sz], side) : {};
-        bySize[sz].forEach(function (b) {
-          if (found[b.uid]) { out.ships.paths[b.uid] = found[b.uid]; return; }
-          /* How wide a ship could get there, for the reason. */
-          var gap = 0;
-          if (starts.length) {
-            for (var w = Math.floor(side); w >= 1; w -= 1) { if (search(g, plan, starts, [b], w)[b.uid]) { gap = w; break; } }
-          }
-          var why = label(b) + ' (' + sz + '): no way in for an ' + sz + ' ship, ' + Math.ceil(side) +
-                    ' m across' + (starts.length ? ', narrowest gap ' + gap + ' m' : ' - nothing to fly in from');
-          problems.push({ uid: b.uid, why: why });
-          out.ships.ok = false;
-        });
+        var side = Math.min(ENVELOPE[sz].w, ENVELOPE[sz].d), need = Math.ceil((side + 1) / 2);
+        var bi = sweep ? bestInto(g, sweep, b) : { value: 0, idx: -1 };
+        if (bi.value >= need) { out.ships.paths[b.uid] = pathTo(g, sweep, bi.idx); return; }
+        var gap = bi.value > 0 ? 2 * bi.value - 1 : 0;
+        var why = label(b) + ' (' + sz + '): no way in for an ' + sz + ' ship, ' + Math.ceil(side) + ' m across' +
+                  (starts.length ? ', narrowest gap ' + gap + ' m' : ' - nothing to fly in from');
+        problems.push({ uid: b.uid, why: why });
+        out.ships.ok = false;
       });
       if (!out.ships.ok) out.ships.why = 'not every berth can be flown into';
     }
@@ -503,6 +524,13 @@
         out.reach = { ok: false, why: 'cannot be walked to: ' + lost.map(label).join(', ') };
         lost.forEach(function (p) { problems.push({ uid: p.uid, why: label(p) + ': no way to walk to it' }); });
       }
+    }
+    /* Crew ways that went in before the entry or a ship path broke are
+     * named, so the designer marks them (review, 2026-12-19). */
+    if (!(out.entry.ok && out.ships.ok)) {
+      plan.pieces.forEach(function (p) {
+        if (PIECES[p.id].group === 'crewways') problems.push({ uid: p.uid, why: label(p) + ': crew ways need the entry and every ship path to pass, and they no longer do' });
+      });
     }
     /* power: listed, never a fault */
     var pw = power(plan);
@@ -577,12 +605,16 @@
   var RULES_DEFAULT = {};
   KINDS.forEach(function (k) { RULES_DEFAULT[k] = defaults(); });
   function rules(kind) {
-    var out = defaults(), baked = global.STATION_PLANS && global.STATION_PLANS.rules && global.STATION_PLANS.rules[kind];
-    if (baked) {
-      if (baked.berths) ['L', 'M', 'S'].forEach(function (z) { if (baked.berths[z]) out.berths[z] = baked.berths[z].slice(); });
+    var out = defaults(), all = global.STATION_PLANS && global.STATION_PLANS.rules, baked = all && all[kind];
+    /* Every generated station reads these, so a value that is not a
+     * sensible whole-number range (0 <= low <= high <= 12) is ignored and
+     * the default stands (review, 2026-12-19). */
+    function range(v) { return Array.isArray(v) && v.length === 2 && v.every(function (n) { return typeof n === 'number' && n === Math.floor(n) && n >= 0 && n <= 12; }) && v[0] <= v[1]; }
+    if (baked && typeof baked === 'object') {
+      if (baked.berths && typeof baked.berths === 'object') ['L', 'M', 'S'].forEach(function (z) { if (range(baked.berths[z])) out.berths[z] = baked.berths[z].slice(); });
       if (typeof baked.largestNearEntry === 'boolean') out.largestNearEntry = baked.largestNearEntry;
-      if (baked.rooms) for (var r in baked.rooms) out.rooms[r] = baked.rooms[r];
-      if (typeof baked.share === 'number') out.share = baked.share;
+      if (baked.rooms && typeof baked.rooms === 'object') for (var r in out.rooms) if (typeof baked.rooms[r] === typeof out.rooms[r]) out.rooms[r] = baked.rooms[r];
+      if (typeof baked.share === 'number' && baked.share >= 0 && baked.share <= 1) out.share = baked.share;
     }
     return out;
   }
@@ -627,15 +659,39 @@
     if (KINDS.indexOf(o.kind) < 0) return { ok: false, why: 'unknown kind of plan "' + o.kind + '"' };
     if (!Array.isArray(o.decks) || !o.decks.length) return { ok: false, why: 'the plan has no decks' };
     if (!Array.isArray(o.pieces) || !Array.isArray(o.doors)) return { ok: false, why: 'the plan is missing its pieces or its doors' };
-    var uids = {};
+    /* Everything below is checked here, at the door, because a hand-edited
+     * file that got past it made the checks throw (review, 2026-12-19):
+     * a deck that is not there, a box inside out or kilometres wide, two
+     * pieces with one number. */
+    var deckSeen = {};
+    for (var di = 0; di < o.decks.length; di++) {
+      var dk = o.decks[di];
+      if (!dk || typeof dk.id !== 'string' || !dk.id) return { ok: false, why: 'deck ' + (di + 1) + ' has no id' };
+      if (typeof dk.y !== 'number' || !isFinite(dk.y)) return { ok: false, why: 'deck ' + dk.id + ' has no height' };
+      if (deckSeen[dk.id]) return { ok: false, why: 'two decks are both called ' + dk.id };
+      deckSeen[dk.id] = 1;
+    }
+    var uids = {}, maxN = 0;
     for (var i = 0; i < o.pieces.length; i++) {
       var p = o.pieces[i];
       if (!p || !PIECES[p.id]) return { ok: false, why: 'unknown piece "' + (p && p.id) + '" - it may be from a newer game' };
-      if (!Array.isArray(p.decks)) p.decks = [p.deck || o.decks[0].id];
+      var lab = PIECES[p.id].label;
+      if (typeof p.uid !== 'string' || !p.uid) return { ok: false, why: 'a ' + lab + ' has no number' };
+      if (uids[p.uid]) return { ok: false, why: 'two pieces are both numbered ' + p.uid };
+      if (!Array.isArray(p.decks)) p.decks = p.deck ? [p.deck] : [];
+      if (!p.decks.length) return { ok: false, why: 'piece ' + p.uid + ' (' + lab + ') is on no deck' };
+      for (var j = 0; j < p.decks.length; j++) {
+        if (!deckSeen[p.decks[j]]) return { ok: false, why: 'piece ' + p.uid + ' (' + lab + ') is on deck "' + p.decks[j] + '", which the plan does not have' };
+      }
       if ([p.x0, p.x1, p.z0, p.z1].some(function (v) { return typeof v !== 'number' || !isFinite(v); })) {
-        return { ok: false, why: 'piece ' + p.uid + ' (' + PIECES[p.id].label + ') has no proper box' };
+        return { ok: false, why: 'piece ' + p.uid + ' (' + lab + ') has no proper box' };
+      }
+      if (!(p.x1 > p.x0 && p.z1 > p.z0)) return { ok: false, why: 'piece ' + p.uid + ' (' + lab + ') is inside out' };
+      if (Math.max(Math.abs(p.x0), Math.abs(p.x1), Math.abs(p.z0), Math.abs(p.z1)) > MAX_EXTENT) {
+        return { ok: false, why: 'piece ' + p.uid + ' (' + lab + ') reaches more than ' + (MAX_EXTENT / 1000) + ' km from the middle of the plan' };
       }
       uids[p.uid] = 1;
+      var m = /^p(\d+)$/.exec(p.uid); if (m) maxN = Math.max(maxN, +m[1]);
     }
     for (var j = 0; j < o.doors.length; j++) {
       var d = o.doors[j];
@@ -643,7 +699,8 @@
     }
     o.suits = o.suits || { roles: [], sizes: [] };
     if (typeof o.share !== 'number') o.share = 0.25;
-    o.seq = o.seq || o.pieces.length;
+    /* Never hand out a number a piece already has. */
+    o.seq = Math.max(typeof o.seq === 'number' ? o.seq : 0, maxN);
     return { ok: true, plan: o };
   }
 
@@ -652,7 +709,7 @@
     ROOM_TYPES: ROOM_TYPES, SUBSYSTEMS: SUBSYSTEMS, BERTH_ROOM: BERTH_ROOM, PIECES: PIECES,
     consoleRoom: consoleRoom, sizeClass: sizeClass, sectionsFromGame: sectionsFromGame, refresh: refresh,
     blank: blank, place: place, remove: remove, addDoor: addDoor, sharedWall: sharedWall,
-    byUid: byUid, crewUnlocked: crewUnlocked, parse: parse, stringify: stringify,
+    byUid: byUid, crewUnlocked: crewUnlocked, newDeckId: newDeckId, parse: parse, stringify: stringify,
     ENVELOPE: ENVELOPE, check: check, finished: finished, power: power, serves: serves,
     RULES_DEFAULT: RULES_DEFAULT, rules: rules, suits: suits, toWalk: toWalk
   };

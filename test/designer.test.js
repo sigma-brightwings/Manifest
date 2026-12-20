@@ -93,5 +93,36 @@ check('a plan can be marked for shipyards', G.designer.plan.suits.roles.indexOf(
 H.frame();
 check('the rules page draws', /RULES/.test(H.texts.join(' ')));
 
+
+console.log('what the review found');
+/* Naming happens on the canvas, not through prompt() - Electron's prompt
+ * does not work, and a plan saved untitled would overwrite the last one. */
+var prompted = false; global.prompt = function () { prompted = true; return null; };
+G.designer.page = null;   // the rules page above is still open
+G.designer.plan = SP.blank('orbit', 'untitled'); D.recheck(G);
+H.key('s');
+check('saving an untitled plan asks for a name on the canvas', G.designer.naming && !prompted, G.designer.msg);
+['N', 'e', 'w', ' ', 'R', 'i', 'n', 'g'].forEach(function (k) { H.key(k); });
+H.key('Enter');
+check('typed and Enter: named, and saved', G.designer.plan.name === 'New Ring' && !G.designer.naming && G.designer.download && G.designer.download.name === 'New Ring.json', G.designer.msg);
+H.key('t');
+check('T renames', G.designer.naming);
+H.key('Escape');
+check('Escape leaves the name as it was', !G.designer.naming && G.designer.plan.name === 'New Ring');
+/* A drag is in world axes already: turned or not, the box is what was dragged. */
+D.pick(G, 'spine'); G.designer.rot = 90;
+var before = G.designer.plan.pieces.length;
+D.placeDragged(G, 500, 500, 530, 504);
+var dragged = G.designer.plan.pieces[G.designer.plan.pieces.length - 1];
+check('a 30 x 4 drag with R on is a 30 x 4 piece', G.designer.plan.pieces.length === before + 1 && dragged.x1 - dragged.x0 === 30 && dragged.z1 - dragged.z0 === 4,
+  dragged && (dragged.x1 - dragged.x0) + ' x ' + (dragged.z1 - dragged.z0));
+G.designer.rot = 0;
+/* Rules the game does not read yet are labelled so. */
+G.designer.page = 'rules'; H.frame();
+check('the rules page says which settings the game does not read yet', /not yet read/.test(H.texts.join(' ')));
+G.designer.rules = { orbit: { share: 0.3 } }; H.frame();
+check('a partial rules file does not stop the page drawing', /RULES/.test(H.texts.join(' ')) && /PROBLEMS|THIS PLAN SUITS/.test(H.texts.join(' ')));
+G.designer.page = null;
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

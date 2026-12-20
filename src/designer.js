@@ -80,9 +80,17 @@
 
   function recheck(G) {
     var d = G.designer;
-    d.check = SP().check(d.plan);
-    d.powerChart = SP().power(d.plan);
-    d.unlocked = d.check.entry.ok && d.check.ships.ok;
+    /* A throw here would stop every later key and click (review,
+     * 2026-12-19); parse refuses what used to cause one, and this keeps
+     * the designer alive if anything ever does. */
+    try {
+      d.check = SP().check(d.plan);
+      d.powerChart = SP().power(d.plan);
+      d.unlocked = d.check.entry.ok && d.check.ships.ok;
+    } catch (e) {
+      d.check = { ok: false, entry: { ok: false }, ships: { ok: false, paths: {} }, reach: { ok: false }, problems: [{ why: 'the checks failed: ' + e.message }] };
+      d.powerChart = null; d.unlocked = false;
+    }
   }
   function say(G, t) { G.designer.msg = t || ''; }
 
@@ -143,6 +151,20 @@
     say(G, st.label + ' placed');
     return made;
   }
+  /* A drag is already in world axes, so a dragged size goes down unturned
+   * whatever R says (review, 2026-12-19: a 30 x 4 drag with R on became
+   * a 4 x 30 piece somewhere it was not drawn). */
+  function placeDragged(G, x0, z0, x1, z1) {
+    var d = G.designer, def = d.pieceId ? SP().PIECES[d.pieceId] : null;
+    var dx = Math.abs(x1 - x0), dz = Math.abs(z1 - z0);
+    if (def && def.resizable && dx >= 2 && dz >= 2) {
+      var rot = d.rot; d.rot = 0;
+      var r = placeAt(G, Math.min(x0, x1), Math.min(z0, z1), { w: snap(dx), d: snap(dz) });
+      d.rot = rot;
+      return r;
+    }
+    return placeAt(G, x0, z0);
+  }
   function rotate(G) { G.designer.rot = G.designer.rot ? 0 : 90; say(G, 'turned ' + (G.designer.rot ? '90 degrees' : 'back')); }
   function del(G) {
     var d = G.designer;
@@ -168,10 +190,10 @@
     say(G, 'deck ' + (i + 1) + ' of ' + ids.length);
   }
   function newDeck(G) {
-    var d = G.designer, n = d.plan.decks.length;
+    var d = G.designer, n = d.plan.decks.length, id = SP().newDeckId(d.plan);
     var low = d.plan.decks.reduce(function (m, k) { return Math.min(m, k.y); }, 0);
-    d.plan.decks.push({ id: 'd' + n, y: low - 10 });
-    d.deck = 'd' + n;
+    d.plan.decks.push({ id: id, y: low - 10 });
+    d.deck = id;
     recheck(G);
     say(G, 'deck ' + (n + 1) + ' added, 10 m below the lowest');
   }
@@ -199,12 +221,30 @@
     say(G, 'named ' + name);
     return true;
   }
+  /* Naming on the canvas (review, 2026-12-19): Electron's prompt() does
+   * not work, and a plan saved untitled would overwrite the last one. T
+   * names; S on an untitled plan asks first, then saves on Enter. */
+  function startNaming(G, thenSave) {
+    G.designer.naming = { text: G.designer.plan.name === 'untitled' ? '' : G.designer.plan.name, thenSave: !!thenSave };
+    say(G, 'type a name, Enter to keep it, Escape to leave it');
+  }
+  function namingKey(G, k) {
+    var nm = G.designer.naming;
+    if (k === 'Escape') { G.designer.naming = null; say(G, 'name unchanged'); return true; }
+    if (k === 'Enter') {
+      if (!rename(G, nm.text)) return true;
+      G.designer.naming = null;
+      if (nm.thenSave) save(G);
+      return true;
+    }
+    if (k === 'Backspace') { nm.text = nm.text.slice(0, -1); return true; }
+    if (k.length === 1 && nm.text.length < 48) nm.text += k;
+    return true;
+  }
   function save(G) {
     var d = G.designer, sp = SP();
     if (d.page === 'rules') return saveRules(G);
-    if (d.plan.name === 'untitled' && typeof global.prompt === 'function' && global.document && global.document.createElement) {
-      var n = global.prompt('Name this plan', ''); if (n) rename(G, n);
-    }
+    if (d.plan.name === 'untitled') { startNaming(G, true); return true; }
     var fin = sp.finished(d.plan), text = sp.stringify(d.plan), name = d.plan.name;
     var draft = fin.ok ? '' : ' as a draft - ' + fin.why;
     if (global.PlansBridge) {
@@ -280,10 +320,16 @@
     if (global.PlansBridge) global.PlansBridge.loadRules().then(function (r) { try { if (r.ok) d.rules = JSON.parse(r.text); } catch (e) { /* keep */ } });
     return d.rules;
   }
+  /* A partial or broken rules file (review, 2026-12-19) is filled in from
+   * the defaults, so the page always has every field to draw. */
   function kindRules(G) {
-    var d = G.designer, all = ensureRules(G), k = d.plan.kind;
-    if (!all[k]) all[k] = SP().rules(k);
-    return all[k];
+    var d = G.designer, all = ensureRules(G), k = d.plan.kind, have = all[k], base = SP().rules(k);
+    if (!have || typeof have !== 'object') { all[k] = base; return base; }
+    if (!have.berths || typeof have.berths !== 'object') have.berths = base.berths;
+    ['L', 'M', 'S'].forEach(function (z) { if (!Array.isArray(have.berths[z]) || have.berths[z].length !== 2) have.berths[z] = base.berths[z]; });
+    if (!have.rooms || typeof have.rooms !== 'object') have.rooms = base.rooms;
+    if (typeof have.largestNearEntry !== 'boolean') have.largestNearEntry = base.largestNearEntry;
+    return have;
   }
   function ruleStep(G, size, end, by) {
     var r = kindRules(G), b = r.berths[size];
@@ -332,13 +378,18 @@
     if (k === 's' || k === 'S') return save(G);
     if (k === 'w' || k === 'W') return walk(G);
     if (k === 'o' || k === 'O') return openList(G);
+    if (k === 't' || k === 'T') { startNaming(G, false); return true; }
     if (k === 'u' || k === 'U') { G.designer.page = G.designer.page === 'rules' ? null : 'rules'; if (G.designer.page) ensureRules(G); return true; }
     return false;
   }
 
   function drawRules(ctx, G, d, X, y, sp) {
     var r = kindRules(G), x0 = X;
-    text(ctx, 'RULES  (' + d.plan.kind + ' stations with no plan)', X, y, '#ffb347', 'bold 12px monospace'); y += 20;
+    text(ctx, 'RULES  (' + d.plan.kind + ' stations with no plan)', X, y, '#ffb347', 'bold 12px monospace'); y += 16;
+    /* Only the orbital berth counts are read by the game so far (walk.js
+     * layout); the rest wait for Plan 2, and say so. */
+    if (d.plan.kind !== 'orbit') { text(ctx, 'not yet read by the game - Plan 2', X, y, '#6f86a6', '11px monospace'); y += 14; }
+    y += 4;
     ['L', 'M', 'S'].forEach(function (sz) {
       var b = r.berths[sz];
       text(ctx, sz + ' berths  ' + b[0] + ' to ' + b[1], X, y + 13, '#cfe3ff');
@@ -348,6 +399,7 @@
       button(ctx, d, X + 234, y, 22, 18, '+', false, true, function () { ruleStep(G, sz, 1, +1); });
       y += 22;
     });
+    text(ctx, 'below: not yet read by the game - Plan 2', X, y + 10, '#6f86a6', '11px monospace'); y += 16;
     button(ctx, d, X, y, 250, 20, 'largest nearest the entry: ' + (r.largestNearEntry ? 'yes' : 'no'), false, true,
            function () { r.largestNearEntry = !r.largestNearEntry; });
     y += 26;
@@ -411,6 +463,7 @@
   function key(G, k, e) {
     var d = G.designer;
     if (!d) return false;
+    if (d.naming) return namingKey(G, k);
     var shift = e && e.shiftKey;
     if (k === 'r' || k === 'R') rotate(G);
     else if (k === 'Delete' || k === 'Backspace') del(G);
@@ -475,9 +528,7 @@
       if (dr.place) {
         var def = d.pieceId ? SP().PIECES[d.pieceId] : null;
         var dx = Math.abs(dr.x1 - dr.x0), dz = Math.abs(dr.z1 - dr.z0);
-        if (def && def.resizable && dx >= 2 && dz >= 2) {
-          placeAt(G, Math.min(dr.x0, dr.x1), Math.min(dr.z0, dr.z1), { w: snap(dx), d: snap(dz) });
-        } else placeAt(G, dr.x0, dr.z0);
+        placeDragged(G, dr.x0, dr.z0, dr.x1, dr.z1);
       }
       return true;
     }
@@ -696,6 +747,12 @@
     drawMsg(ctx, d, x, X, H);
   }
   function drawMsg(ctx, d, x, X, H) {
+    if (d.naming) {
+      var ny = H - FOOT - 96;
+      ctx.fillStyle = '#10213a'; ctx.fillRect(x + 6, ny - 18, SIDE - 12, 28);
+      ctx.strokeStyle = '#ffb347'; ctx.strokeRect(x + 6.5, ny - 17.5, SIDE - 13, 27);
+      text(ctx, 'name: ' + d.naming.text + '_', X, ny, '#ffb347', '13px monospace');
+    }
     if (!d.msg) return;
     var my = H - FOOT - 60;
     ctx.fillStyle = '#0c1626'; ctx.fillRect(x + 6, my - 16, SIDE - 12, 50);
@@ -722,7 +779,7 @@
     open: open, close: close, isOpen: isOpen, stamps: stamps,
     pick: pick, stamp: stamp, placeAt: placeAt, rotate: rotate, del: del, door: door,
     deck: deck, newDeck: newDeck, setKind: setKind, key: key, mouse: mouse, draw: draw, frame: frame,
-    recheck: recheck, pieceAt: pieceAt, rename: rename, save: save, openPlan: openPlan, openList: openList,
+    recheck: recheck, pieceAt: pieceAt, rename: rename, placeDragged: placeDragged, save: save, openPlan: openPlan, openList: openList,
     ruleStep: ruleStep, toggleRole: toggleRole, toggleSize: toggleSize, shareStep: shareStep, saveRules: saveRules, walk: walk,
     ROLES: ROLES
   };
