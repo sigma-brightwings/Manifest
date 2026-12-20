@@ -91,7 +91,7 @@
                 note: 'beam and pulse, a shield and four Hawks' }
     },
     normal: {
-      floor: 6000,
+      floor: 10520,   // 6,000 while the dearest kit was the Bollard's; the total is unchanged
       /* The Talon is the hard start's hull too; what normal adds is the
        * trade analyser and a shield, and most of all the money. The
        * analyser, not the survey array: the Talon's second utility slot is
@@ -100,8 +100,13 @@
        * (Astra, 2026-11-03). Mining keeps its survey scanner. */
       trade: { hull: 'talon', fit: ['phpulse', 'portanalyser', 'shield'],
                note: 'a Talon with a trade analyser and a shield' },
-      mining: { hull: 'bollard', fit: ['mininglaser', 'surveyscan', 'shield'],
-                note: 'ore-fitted: the laser takes the only hardpoint' },
+      /* A Talon since 2026-12-16; it was the Bollard, until Astra ruled the
+       * hulls with grab arms "for building station infrastructure only".
+       * The one armed hull at her price without them, and her hold is 64 t
+       * to the tug's 20. The floor below went up so that Normal is still
+       * worth what it was. */
+      mining: { hull: 'talon', fit: ['mininglaser', 'surveyscan', 'shield'],
+                note: 'ore-fitted: a laser, a scanner and a shield' },
       /* NO SHIELD, and not by choice. A generator is four tonnes and the
        * Lance's whole fit budget is six, one of which the scoop has: with a
        * shield aboard there is room for no gun at all (start.test pins the
@@ -643,38 +648,6 @@
     } finally { C.HULL_STANDARD = std; }
   }
 
-  /* TWO CREW (Astra, 2026-12-16: "Two crew"). The link is there to show the
-   * whole ladder - cut, hold the rock, a drone down, and then people on it -
-   * and the top rung, a frame walked out onto the rock or a crewed pod,
-   * takes two of your crew (outposts.js POD_CREW). With nobody aboard the
-   * demo stops at the drone, and the refusal it meets is a true one.
-   *
-   * An engineer and a pilot: the founders go engineers first (outposts.js
-   * foundersFrom), and a pilot is the hand who can helm her while the other
-   * two are on the rock. Good, not exceptional - a ship sold with its crew
-   * comes with steady people, not the best in the hall.
-   *
-   * Their names are drawn from the seed in a substream of their own
-   * (doctrines 1 and 2): a demo that names a different engineer every time
-   * the link is opened is one nobody can talk about on camera, and nothing
-   * else in the seed loses a draw to them. */
-  var MINING_CREW = [{ role: 'engineer', rating: 3 }, { role: 'pilot', rating: 3 }];
-  function miningCrew(seed) {
-    var Cw = global.Crew, rng = new global.RNG(seed || MINING_START.seed).fork('mining-start-crew');
-    return MINING_CREW.map(function (c, i) {
-      return Cw.make(Cw.personName(rng), c.role, c.rating, 'mining-start|' + i);
-    });
-  }
-  /* Aboard, and only once: a second call (a restart of the link in the same
-   * page) finds them by id and adds nobody. */
-  function crewMining(ship, seed) {
-    ship.crew = ship.crew || [];
-    miningCrew(seed).forEach(function (p) {
-      if (!ship.crew.some(function (q) { return q && q.id === p.id; })) ship.crew.push(p);
-    });
-    return ship.crew;
-  }
-
   /* Where she stands off the rock: { pos, vel, fwd, up, rock }, or null if
    * the seed no longer has it. Sunward of the rock, so the face she cuts is
    * the lit one, unless a neighbour is in the way; then the first clear
@@ -726,7 +699,6 @@
   var Start = {
     SHOWCASE: SHOWCASE, outfitShowcase: outfitShowcase, miningPapers: miningPapers,
     MINING_START: MINING_START, outfitMining: outfitMining, miningStand: miningStand,
-    miningCrew: miningCrew, crewMining: crewMining,
     DIFFICULTIES: DIFFICULTIES, FOCI: FOCI, PRESETS: PRESETS,
     DIFF_NAME: DIFF_NAME, FOCUS_NAME: FOCUS_NAME,
     plan: plan, kitValue: kitValue, totalFor: totalFor,

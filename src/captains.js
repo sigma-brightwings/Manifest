@@ -189,6 +189,7 @@
    * frame; the cache is a convenience and is never saved. */
   var _profiles = {};
 
+  var KIN_RATE = { navy: 0.25, police: 0.12, pirate: 0.15 };
   function profile(G, sys, contact) {
     if (!hasCaptain(contact)) return null;
     var key = keyOf(G, sys, contact);
@@ -245,6 +246,12 @@
       faction: faction,
       friend: friend, rival: rival
     };
+    /* OF A HOUSE (houses.js, 2026-12-16). Some commanders, officers and band
+     * captains are somebody's cousin, and their name says whose. Laid over
+     * the draw above, so temper, values and friends are what they were. */
+    var Hs = global.Houses, rate = KIN_RATE[role] || 0;
+    var kin = Hs && rate && G && G.galaxy ? Hs.kin(G.galaxy, faction, 'captain|' + key, 0, rate) : null;
+    if (kin) { p.given = kin.given; p.family = kin.surname; p.name = kin.name; p.house = kin; }
     _profiles[memo] = p;
     return p;
   }

@@ -3788,6 +3788,10 @@
   var glowOn = true;
   var queue = [], vw = 0, vh = 0;
   var starProg = null, starUni = null, starVao = null, starCount = 0;
+  /* A star up close (1.8.2): its own program, see starsurface.js. Null if
+   * starsurface.js is missing or its shader would not build, and then
+   * stars are drawn as the plain discs they always were. */
+  var ssProg = null, ssUni = null, ssTex = null;
   var meshProg = null, meshUni = null, meshQueue = [], meshSeq = 0;
   var panelProg = null, panelUni = null, panelVao = null, panelBuf = null;
   var panelQueue = [], panelSlots = [];
@@ -3864,6 +3868,7 @@
       GL.available = false; gl = null; return false;
     }
 
+    initStarSurface();
     uni = uniforms(gl, prog, ['uCenterPx', 'uQuadPx', 'uViewportPx', 'uPad',
                               'uRight', 'uUp', 'uFwd', 'uSunDir', 'uColor',
                               'uIsStar', 'uAtmo', 'uAtmoColor', 'uCloud',
@@ -5111,6 +5116,106 @@
     if (postReady()) finishPost();
   };
 
+  /* ---- A STAR UP CLOSE (1.8.2) -------------------------------------------
+   * Granulation, spots that shear as the star's equator laps its poles,
+   * loops and prominences wound up by that shear and by the convection
+   * under them, and the flares and mass ejections when they let go. The
+   * model and the shader are starsurface.js (the same file the standalone
+   * test page runs); this is only the glue. */
+  var SS_UNI = ['uCenterPx', 'uQuadPx', 'uViewportPx', 'uFwd', 'uRight', 'uUp', 'uSpin',
+    'uTeff', 'uGranN', 'uSupN', 'uAmp', 'uConv', 'uAct', 'uChromoH', 'uChromo', 'uPhase', 'uSupPhase',
+    'uSpotPhase', 'uSeedOff', 'uSpotBand', 'uMode', 'uColMode', 'uGameCol', 'uEnhance', 'uCamAlt',
+    'uSpotK', 'uFeh', 'uKind', 'uLensU', 'uMagAxis', 'uCapT', 'uDR', 'uFlare', 'uFlareN', 'uFlareW',
+    'uFlareSum', 'uLoops', 'uLoopN', 'uScreenPx', 'uFlen', 'uRelKm', 'uRkm', 'uPad', 'uColor', 'uVeil',
+    'uNear', 'uInvLogRange'];
+  function initStarSurface() {
+    var SS = global.StarSurface;
+    if (!SS || !SS.GLSL_CORE) return;
+    try {
+      ssProg = link(gl, VERT_BODY, SS.GLSL_CORE + SS.GLSL_GAME_MAIN, 'star surface');
+      ssUni = uniforms(gl, ssProg, SS_UNI);
+      ssTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, ssTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, SS.LOOP_W, SS.LOOP_MAX, 0, gl.RGBA, gl.FLOAT, null);
+      gl.activeTexture(gl.TEXTURE0);
+    } catch (e) {
+      /* The plain disc is still there; say why, once, and carry on. */
+      if (global.console) console.warn('gl.js: star surface off: ' + e.message);
+      ssProg = null; ssUni = null;
+    }
+  }
+  function drawStarSurface(q, b, ss, quadPx, pad, cam) {
+    var SS = global.StarSurface, D = ss.D, u = ssUni;
+    var f = SS.frameFor(ss, q.t);
+    gl.useProgram(ssProg);
+    gl.uniform2f(u.uCenterPx, q.x, q.y);
+    gl.uniform1f(u.uQuadPx, quadPx);
+    gl.uniform2f(u.uViewportPx, vw, vh);
+    gl.uniform3f(u.uRight, cam.r.x, cam.r.y, cam.r.z);
+    gl.uniform3f(u.uUp, cam.u.x, cam.u.y, cam.u.z);
+    gl.uniform3f(u.uFwd, cam.f.x, cam.f.y, cam.f.z);
+    gl.uniform2f(u.uScreenPx, cam.cx, cam.cy);
+    gl.uniform1f(u.uFlen, cam.flen);
+    gl.uniform3f(u.uRelKm, q.rel.x, q.rel.y, q.rel.z);
+    gl.uniform1f(u.uRkm, D.R);
+    gl.uniform1f(u.uPad, pad);
+    var c = rgb(b.color);
+    gl.uniform3f(u.uColor, c[0], c[1], c[2]);
+    gl.uniform1f(u.uVeil, (groundSky && groundSky.over && groundSky.bodyId !== b.id) ? groundSky.over.veil : 0);
+    gl.uniform1f(u.uNear, DEPTH_NEAR);
+    gl.uniform1f(u.uInvLogRange, INV_LOG_RANGE);
+    gl.uniformMatrix3fv(u.uSpin, false, f.spinM);
+    gl.uniform1f(u.uTeff, D.T);
+    gl.uniform1f(u.uGranN, D.granN);
+    gl.uniform1f(u.uSupN, D.supN);
+    gl.uniform1f(u.uAmp, f.amp);
+    gl.uniform1f(u.uConv, D.conv);
+    gl.uniform1f(u.uAct, D.act);
+    gl.uniform1f(u.uChromoH, D.chromoH);
+    gl.uniform1f(u.uChromo, f.chromo);
+    gl.uniform1f(u.uPhase, f.phase);
+    gl.uniform1f(u.uSupPhase, f.supPhase);
+    gl.uniform1f(u.uSpotPhase, f.spotPhase);
+    gl.uniform3f(u.uSeedOff, ss.surf[0], ss.surf[1], ss.surf[2]);
+    gl.uniform2f(u.uSpotBand, D.spotBand[0], D.spotBand[1]);
+    gl.uniform1i(u.uMode, 0);                    // white light: the eye's view
+    gl.uniform1i(u.uColMode, 0);
+    gl.uniform3f(u.uGameCol, 1, 1, 1);           // relative to the disc centre; uColor tints it
+    gl.uniform1f(u.uEnhance, 1);
+    var rl = Math.sqrt(q.rel.x * q.rel.x + q.rel.y * q.rel.y + q.rel.z * q.rel.z);
+    gl.uniform1f(u.uCamAlt, rl / D.R - 1);
+    gl.uniform1f(u.uSpotK, D.spotK);
+    gl.uniform1f(u.uFeh, ss.feh);
+    gl.uniform1i(u.uKind, 0);
+    gl.uniform1f(u.uLensU, 0);
+    var ft = ss.fos.tilt, fa = ss.fos.az;
+    gl.uniform3f(u.uMagAxis, Math.sin(ft) * Math.sin(fa), Math.cos(ft), Math.sin(ft) * Math.cos(fa));
+    gl.uniform1f(u.uCapT, 0);
+    gl.uniform4f(u.uDR, f.dr[0], f.dr[1], f.dr[2], f.dr[3]);
+    gl.uniform1i(u.uFlareN, ss.fl.n);
+    if (ss.fl.n) gl.uniform4fv(u.uFlare, ss.fl.k);
+    gl.uniform1f(u.uFlareW, f.flareW);
+    gl.uniform1f(u.uFlareSum, f.flareSum);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, ssTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SS.LOOP_W, SS.LOOP_MAX, gl.RGBA, gl.FLOAT, ss.buf);
+    gl.uniform1i(u.uLoops, 3);
+    gl.uniform1i(u.uLoopN, ss.loops.length);
+    gl.activeTexture(gl.TEXTURE0);
+    /* Premultiplied: the corona keeps the old blend's look (colour times
+     * glow, over what is behind it times one minus glow), and a loop or
+     * prominence off the limb ADDS its light rather than dimming the glow
+     * behind it into a dark shape. */
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
   function drawBodies() {
     /* Planets, atmospheres and stars blend over one another, and left alone
      * that blending would write their alpha into the glow mask. A world
@@ -5168,6 +5273,11 @@
         var maxE = 0;
         for (var te = 0; te < tearN; te++) maxE = Math.max(maxE, tearA[te * 4 + 3]);
         quadPx += maxE * cam.flen * 1.25;
+      }
+      /* A star with a surface model draws itself (1.8.2). */
+      if (isStar && ssProg && q.r > 2) {
+        var ssStar = global.StarSurface.forBody(b);
+        if (ssStar) { drawStarSurface(q, b, ssStar, quadPx, pad, cam); gl.useProgram(prog); continue; }
       }
       gl.uniform1f(uni.uQuadPx, quadPx);
       gl.uniform1f(uni.uPad, pad);

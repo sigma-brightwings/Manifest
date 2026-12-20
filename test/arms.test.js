@@ -50,6 +50,14 @@ function frame(G) { return R.bridgeFrame(G.ship); }
 
 console.log('which hulls');
 check('the Bollard and the Hawser carry arms', Arms.hasArms(tug('bollard')) && Arms.hasArms(tug('heavytug')));
+/* Astra, 2026-12-16: "those models with grab arms are now for building
+ * station infrastructure only". */
+['bollard', 'heavytug'].forEach(function (id) {
+  var v = global.Combat.canFit({ hullId: id, fit: {}, cargo: {} }, 'mininglaser');
+  check(global.Combat.HULLS[id].name + ' takes no mining laser, and says why', !v.ok && /station/i.test(v.why), v.why);
+  check('but still takes a gun', global.Combat.canFit({ hullId: id, fit: {}, cargo: {} }, 'phpulse').ok);
+});
+check('a Sump still does', global.Combat.canFit({ hullId: 'sump', fit: {}, cargo: {} }, 'mininglaser').ok);
 var talonG = world(tug('bollard')); talonG.ship.hullId = 'talon';
 var h0 = hooks();
 var r0 = Arms.toggle(talonG, frame(talonG), h0);

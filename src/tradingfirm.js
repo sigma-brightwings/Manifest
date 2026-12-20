@@ -1258,6 +1258,8 @@
     legalGood: legalGood, goodName: goodName, fmtSpan: fmtSpan,
     _footAt: footAt, _systemOf: systemOf
   };
+  /* The names over the doors, for who married whom (houses.js). */
+  TradingFirm.FAMILIES = FAMILY;
   global.TradingFirm = TradingFirm;
   if (typeof module !== 'undefined' && module.exports) module.exports = TradingFirm;
 })(typeof window !== 'undefined' ? window : globalThis);

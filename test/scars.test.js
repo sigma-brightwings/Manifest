@@ -10,6 +10,9 @@
  *     one every time; a vent empties, arcing settles into fits;
  *   - the list is capped, and the cold freckles go before the holes;
  *   - a hull back at full strength has no scars;
+ *   - a spot that took a real hit keeps its soot once cool, sized by its
+ *     dose, until repair; a glancing peck leaves none; a fresh hit always
+ *     finds room on a hull full of old soot, and bare cold spots go first;
  *   - through Combat: an NPC shot from her right is scarred on her right;
  *     a shield that holds leaves nothing;
  *   - a station down the gun's line stops the shot, is scarred, and logs
@@ -76,6 +79,45 @@ check('a hurt hull keeps them', tc.scars.length === Sc.MAX_SCARS);
 Sc.reconcile(tc, 100, 100);
 check('patched to full, they are gone', tc.scars.length === 0);
 
+console.log('--- soot ---');
+var ts = {};
+var hs = Sc.add(ts, frame, { x: 0, y: 0, z: 1 }, 0.04, 1000, 'soot');
+check('a real hit leaves soot', Sc.sootAt(hs) > 0.5, Sc.sootAt(hs).toFixed(2));
+check('which is still there once the metal is cold',
+      Sc.heatAt(hs, 1000 + 20 * Sc.HEAT_TAU) < 0.02 && Sc.visible(ts, 1000 + 20 * Sc.HEAT_TAU).indexOf(hs) >= 0);
+check('and does not fade with time', Sc.sootAt(hs) === Sc.sootAt(Sc.add({}, frame, { x: 0, y: 0, z: 1 }, 0.04, 9e6, 'soot')));
+var peck = Sc.add(ts, frame, { x: 0, y: 0, z: -1 }, Sc.SOOT_MIN_DOSE * 0.5, 1000, 'soot');
+check('a glancing peck leaves nothing once cool', Sc.sootAt(peck) === 0 &&
+      Sc.visible(ts, 1000 + 20 * Sc.HEAT_TAU).indexOf(peck) < 0);
+Sc.add(ts, frame, { x: 0, y: 0, z: -1 }, Sc.SOOT_MIN_DOSE, 1001, 'soot');
+check('but pecks in one place add up', Sc.sootAt(peck) > 0, Sc.sootAt(peck).toFixed(2));
+var light = Sc.sootAt({ dose: 0.02 }), heavy = Sc.sootAt({ dose: 0.06 }), most = Sc.sootAt({ dose: 0.5 });
+check('more dose, darker and wider, up to a limit', light < heavy && heavy < most && most === 1,
+      [light, heavy, most].map(function (x) { return x.toFixed(2); }).join(' < '));
+check('a breach is fully scorched round its lip', Sc.sootAt({ kind: 'vent', dose: 0.14 }) === 1);
+Sc.reconcile(ts, 99, 100);
+check('a hull short of full keeps its soot', ts.scars.length === 2);
+Sc.reconcile(ts, 100, 100);
+check('repaired to full, the soot is gone too', ts.scars.length === 0);
+
+/* A hull covered in old soot, plus one bare cold spot, then a fresh hit. */
+var tf = {};
+for (var f1 = 0; f1 < Sc.MAX_SCARS - 1; f1++) {
+  var thf = f1 / Sc.MAX_SCARS * Math.PI * 2;
+  Sc.add(tf, frame, { x: Math.cos(thf), y: 0, z: Math.sin(thf) }, 0.05, f1, 'full');
+}
+var bare = Sc.add(tf, frame, { x: 0, y: 1, z: 0 }, 0.002, 20, 'full');
+var fresh = Sc.add(tf, frame, { x: 0, y: -1, z: 0 }, 0.002, 5000, 'full');
+check('a fresh hit always finds room, however sooty the hull', tf.scars.indexOf(fresh) >= 0 && tf.scars.length === Sc.MAX_SCARS);
+check('and the bare cold spot made way, not the soot', tf.scars.indexOf(bare) < 0 &&
+      tf.scars.filter(function (x) { return Sc.sootAt(x) > 0; }).length === Sc.MAX_SCARS - 1);
+var fresh2 = Sc.add(tf, frame, V.norm({ x: 0.3, y: -0.6, z: 0.75 }), 0.03, 5001, 'full');
+check('the next hit pushes out the bare spot before it, still not the soot',
+      tf.scars.indexOf(fresh2) >= 0 && tf.scars.indexOf(fresh) < 0 && tf.scars.length === Sc.MAX_SCARS);
+var fresh3 = Sc.add(tf, frame, V.norm({ x: -0.3, y: -0.6, z: -0.75 }), 0.05, 9000, 'full');
+check('with only soot left, the faintest goes first',
+      tf.scars.indexOf(fresh3) >= 0 && tf.scars.indexOf(fresh2) < 0 && tf.scars.length === Sc.MAX_SCARS);
+
 console.log('--- through Combat ---');
 var G = { t: 500, ship: { pos: { x: 0, y: 0, z: 0 }, fwd: { x: 0, y: 0, z: 1 } }, wanted: {} };
 var spec = { id: 'n9', name: 'Test Mule', cls: 'freighter', kind: 'trader',
@@ -102,6 +144,7 @@ var said = [];
 var hooks = { say: function (s) { said.push(s); } };
 Combat.stationStruck(sysP, G, 500, ph, 30, hooks);
 check('the plating is scarred where it was hit', port.scars && port.scars.length === 1 && port.scars[0].n.z < -0.99);
+check('and scorched, the same as a hull', Sc.sootAt(port.scars[0]) > 0, Sc.sootAt(port.scars[0]).toFixed(2));
 check('and the station logs you', G.wanted.f1 === Combat.BOUNTY.assault && /FIRING ON TEST DOCK/.test(said[0] || ''), said[0]);
 Combat.stationStruck(sysP, G, 560, ph, 30, hooks);
 check('once per ten minutes, not per shot', G.wanted.f1 === Combat.BOUNTY.assault && said.length === 1);

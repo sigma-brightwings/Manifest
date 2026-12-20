@@ -1396,8 +1396,9 @@
                'the scuffs of a thousand berthings. The plating is twice ' +
                'what a ship this size needs, because a tug spends its life ' +
                'being leaned on, and the thruster tanks are enormous for ' +
-               'the same reason. The hold is a locker. Ideal for salvage, ' +
-               'towing work, and anyone who expects to be rammed.' },
+               'the same reason. The hold is a locker. Her grab arms set ' +
+               'station modules in their frames, and that is the work she ' +
+               'is sold for: nobody will fit her to mine.' },
     samaritan: { id: 'samaritan', size: 'M', name: 'Samaritan Tender', price: 110000, mesh: 'tender',
              dryMass: 55, thrustKN: 1750, thrusterCap: 18, fuelCap: 26,
              cargoCap: 50, hullMax: 150,
@@ -1580,8 +1581,8 @@
                'crates a Crawler carries out to a building site. Her grab ' +
                'arms reach past the nose, so from the seat you watch them ' +
                'close on whatever you are towing. The plating is the ' +
-               'thickest of any civilian M hull. Ideal for salvage, ' +
-               'heavy towing and station building.' },
+               'thickest of any civilian M hull. Ideal for station ' +
+               'building, and nothing else does it better.' },
     heavyshuttle: { id: 'heavyshuttle', size: 'M', name: 'Heron Heavy Shuttle', price: 75000, mesh: 'shuttle_heavy',
              dryMass: 40, thrustKN: 1900, thrusterCap: 12, fuelCap: 26,
              cargoCap: 80, hullMax: 90,
@@ -2207,6 +2208,12 @@
   function canFit(ship, id, key) {
     var item = EQUIPMENT[id];
     if (!item) return { ok: false, why: 'no such equipment' };
+    /* ARMS ARE FOR BUILDING (Astra, 2026-12-16): the two hulls with grab arms
+     * are "for building station infrastructure only", so neither is a miner.
+     * One already fitted stays: this is asked when something is fitted. */
+    if (id === 'mininglaser' && hullOf(ship) && hullOf(ship).grabArms) {
+      return { ok: false, why: 'the ' + hullOf(ship).name + ' is built for station work - her arms are where the laser would cut' };
+    }
     /* The slipspace bay is never empty, so a drive for it is always a
      * replacement of whatever is there - never "no free slot", and never
      * "already fitted" for the drive core it is replacing. */

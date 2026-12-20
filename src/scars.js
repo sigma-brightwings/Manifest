@@ -24,6 +24,16 @@
  *   Which one is a hash of the target and the spot, so the same fight
  *   leaves the same wounds.
  *
+ *   SOOT (2026-12-19). Astra: "lasting scorch marks for ships until
+ *   repair." Before this a spot that never breached left nothing once it
+ *   had cooled, so a ship that had been in a long fight looked clean a
+ *   minute later. Now every spot that took a real hit (SOOT_MIN_DOSE of
+ *   the hull) keeps a dark scorch where it was cooked, with a faint ring of
+ *   heat tint round it, until the hull is repaired to full. How dark and
+ *   how wide is its DOSE (sootAt), not the time since: soot does not fade.
+ *   One pulse from a light gun on a light hull is enough to mark it; a
+ *   spray of glancing pecks on a freighter is not, until they add up.
+ *
  * SIM TIME, NOT WALL TIME. The flash and the shield flare are lights and
  * run on the wall clock (Combat.markImpact). These are the state of a
  * hull: a vent that is still venting after a warp has had its air run out
@@ -37,8 +47,8 @@
  * (main.js portHitTest), because a wheel is mostly empty space and a
  * scorch mark floating between the spokes would be a lie.
  *
- * Not saved. A hull at full strength has no scars (cleared on repair),
- * and a reload is a fresh look at a ship that has been patched or not. */
+ * Not saved. A hull at full strength has no scars (cleared on repair, the
+ * soot with them), and a reload is a fresh look at a ship that has been patched or not. */
 (function (global) {
   'use strict';
 
@@ -50,6 +60,8 @@
   var VENT_LIFE = 150;        // s for a breached compartment to empty
   var ARC_FADE = 480;         // s for the arcing to settle into fits
   var MAX_SCARS = 10;
+  var SOOT_MIN_DOSE = 0.01;   // of the hull, into one spot, to leave a mark once cool
+  var SOOT_FULL_DOSE = 0.08;  // ... and this much for the darkest, widest mark
 
   function hash01(s) {
     var h = 2166136261;
@@ -86,6 +98,18 @@
     return 0.25 + 0.75 * Math.exp(-u * 2);
   }
 
+  /* How marked the plating is, 0..1: nothing under SOOT_MIN_DOSE, then
+   * rising steeply (a square root, so the first real hit already shows) to
+   * full at SOOT_FULL_DOSE. Not a function of time: it lasts until repair.
+   * A breach is always fully scorched round its lip. */
+  function sootAt(sc) {
+    if (!sc) return 0;
+    if (sc.kind) return 1;
+    var d = sc.dose || 0;
+    if (d < SOOT_MIN_DOSE) return 0;
+    return Math.min(1, Math.sqrt((d - SOOT_MIN_DOSE) / (SOOT_FULL_DOSE - SOOT_MIN_DOSE)) * 0.8 + 0.2);
+  }
+
   /* A hit came through. `target` carries the list; `frame` is its axes
    * (a ship's live frame) and `dir` the world direction from its centre
    * to where the shot came from (Combat.markImpact's), or `opts.p` / `opts.n`
@@ -109,13 +133,18 @@
       best = { n: n, p: p, heat: 0, ht: t, dose: 0, kind: null, openAt: null,
                seq: (target.scarSeq = (target.scarSeq || 0) + 1) };
       list.push(best);
-      /* The oldest COLD, closed spot goes first; a breach outlives freckles. */
+      /* Full: the least of the OLD marks goes, never the one just made, so
+       * a hull covered in old soot still shows the hit that is landing now.
+       * A cold bare spot goes first, then the faintest soot, then anything
+       * still warm; a breach outlives them all. Ties go to the oldest. */
       while (list.length > MAX_SCARS) {
-        var drop = 0, worst = Infinity;
+        var drop = -1, worst = Infinity;
         for (var k = 0; k < list.length; k++) {
-          var w = (list[k].kind ? 10 : 0) + heatAt(list[k], t);
+          if (list[k] === best) continue;
+          var w = (list[k].kind ? 10 : 0) + heatAt(list[k], t) + 0.5 * sootAt(list[k]);
           if (w < worst) { worst = w; drop = k; }
         }
+        if (drop < 0) break;
         list.splice(drop, 1);
       }
     }
@@ -146,13 +175,13 @@
     return [r, g, b, Math.min(1, 0.15 + 1.1 * u)];
   }
 
-  /* The live ones, for a frame: anything still warm, or open. */
+  /* The live ones, for a frame: anything still warm, open, or scorched. */
   function visible(target, t) {
     var out = [], list = target && target.scars;
     if (!list) return out;
     for (var i = 0; i < list.length; i++) {
       var sc = list[i];
-      if (sc.kind || heatAt(sc, t) > 0.02) out.push(sc);
+      if (sc.kind || heatAt(sc, t) > 0.02 || sootAt(sc) > 0) out.push(sc);
     }
     return out;
   }
@@ -160,7 +189,8 @@
   var Scars = {
     HEAT_TAU: HEAT_TAU, HEAT_PER_SHARE: HEAT_PER_SHARE, HEAT_MAX: HEAT_MAX, MERGE_COS: MERGE_COS,
     BREACH_DOSE: BREACH_DOSE, VENT_LIFE: VENT_LIFE, ARC_FADE: ARC_FADE, MAX_SCARS: MAX_SCARS,
-    add: add, heatAt: heatAt, ventAt: ventAt, arcAt: arcAt, clear: clear, reconcile: reconcile,
+    SOOT_MIN_DOSE: SOOT_MIN_DOSE, SOOT_FULL_DOSE: SOOT_FULL_DOSE,
+    add: add, heatAt: heatAt, sootAt: sootAt, ventAt: ventAt, arcAt: arcAt, clear: clear, reconcile: reconcile,
     heatRGB: heatRGB, visible: visible, toLocal: toLocal, hash01: hash01
   };
   global.Scars = Scars;
