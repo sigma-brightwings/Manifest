@@ -40,6 +40,34 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-20, Q and E are roll and nothing else)
+
+Astra: *"we have Q and E as roll controls on keyboard. One of them is
+trying to run the magnetometer also. That should be from a science station
+only, a room on board the ship or a panel on the MFD."*
+
+- **Q no longer runs the magnetometer.** Q has always been roll-left. The
+  field sweep added in 1.3.1 was put on the same key in the seat, so every
+  roll to port also charged the coil, and a ship with no magnetometer said
+  "No magnetometer fitted" at a pilot who had only banked. In the seat, Q
+  and E now roll the ship and do nothing else.
+- **The field sweep is run from the planetary scanner** (Shift+F3, or the
+  SURVEY tab on F5): a **FIELD SWEEP** button beside the survey switch,
+  or **Enter** on that screen. The button says what the coil is doing, or
+  why it will not run: no magnetometer, at a berth, charging and for how
+  long. The sweep itself is unchanged: the same six seconds, the same
+  reach, the same contacts on the nav list.
+- This is the panel half of what she asked for. No hull has a science
+  station room yet; that is not built.
+- The flight card had never listed the sweep's key at all. It does now.
+- `test/sweepkey.test.js` (43 checks, `ground` group) drives the real
+  keys: Q and E in the seat start nothing and say nothing about a coil,
+  held they roll her about her own nose; Enter and the button on the
+  scanner charge the coil and it hears the system; the button lies on no
+  other button from 1920 px wide down to 900. `tools/probe-blacksite.js`
+  runs its sweep from the scanner.
+- **Saves:** unaffected. Nothing here is saved.
+
 ### Fixed (2026-12-16, station lifts and launch bays)
 
 - **The inclined station lifts come down to the floor.** Their shafts
