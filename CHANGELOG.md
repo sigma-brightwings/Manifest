@@ -42,17 +42,16 @@ before they update.
 
 ### Added (2026-12-16 to 19, stars as engines)
 
-- **Stars boil, and their flux loops snap.** Every star's activity now
-  follows from its physics: how deep its convective envelope goes, how fast
-  it spins, and so how hard its dynamo runs (the Sun moderate, a fast red
-  dwarf saturated, an A star with no dynamo at all). Active stars are
-  crowded with magnetic loops that twist, snap, and set their neighbours
-  off in cascades; the big snaps flare and throw particle storms. Same
-  star, same storms, every visit. The stranger suns join in: a red giant's
-  deep, slow envelope gives a few huge granules and rare, big snaps; a
-  white dwarf and a B star are near-quiet but bright in the ultraviolet;
-  a pulsar has no loops left, only a hard glow and its wind.
-  (`src/stellar.js`)
+- **Stars throw storms.** Every star's activity now follows from its
+  physics: how deep its convective envelope goes, how fast it spins, and
+  so how hard its dynamo runs (the Sun moderate, a fast red dwarf
+  saturated, an A star with no dynamo at all). An active star's flux loops
+  snap and set their neighbours off in cascades; the big snaps flare and
+  throw particle storms out through the system. Same star, same storms,
+  every visit. The stranger suns join in: a red giant's deep, slow
+  envelope snaps rarely but big; a white dwarf and a B star are near-quiet
+  but bright in the ultraviolet; a pulsar has no loops left, only a hard
+  glow and its wind. (`src/stellar.js`)
 - **Storms are dangerous even through a shield.** A shield takes most of a
   storm and drains doing it, a fifth always gets through, and a big one
   outlasts any shield. The worst storm a habitable zone sees is a few
@@ -74,29 +73,241 @@ before they update.
   dozens of times a day; its hard glow kills anyone who lives at the belt
   unfiltered, and with the laminate fitted it is a working trip, not a
   home. A jump into one comes out at the belt, about 0.03 Sv/h bare.
-- **Stars are drawn as stars**: granulation, spots, limb darkening, a
-  corona, loops that flash when they snap, and a magnetar's glow.
+- **The stars 1.8.2 leaves plain get drawn.** A white dwarf, a pulsar and
+  a magnetar have no surface model, so they now draw through a shader of
+  their own: a white dwarf's hard little disc, a pulsar's spark, and a
+  magnetar's spark inside the glow of its field, with field loops that
+  snap when its storms do. Every other star keeps the 1.8.2 surface.
 - The system page names the star's activity and the filters it wants; the
   encyclopedia has pages for all five stranger kinds.
 
-### Saves
+### Added (2026-12-19, the tank farms are worn and marked)
+
+- **Station tanks weather.** The tanks round a refinery or a fuel depot
+  were each one flat colour, which is all you can see of them from the
+  dock. Now every plate on a tank is its own shade. The side of a farm that
+  faces the traffic is sooted by thruster exhaust, stains run along each
+  tank from the valves at its ends, the welds under the bands are darker,
+  and there are hand marks round the hatch. Now and then a plate has been
+  replaced and is still clean, and now and then a whole tank is new.
+  Nothing runs downhill, because in orbit nothing does.
+- **And they are marked.** A ring round the outer end says what the tank
+  holds, in pipe-code colours: red hydrogen, blue oxygen, orange methane,
+  green water, charcoal nitrogen. Tanks holding anything that burns or
+  feeds a fire carry a band of diagonal yellow and black hazard stripes
+  round the inner end. Each tank's number is stencilled on its flank, and
+  the tanks in a farm are numbered in a run (31, 32, 33). On a Syndicate
+  station, where the tanks go black, so do the numbers.
+
+### Fixed (2026-12-19)
+
+- **The tank dressing from 1.7.2 was drawing in the wrong colour.** Its
+  darker end caps, weld seams and hatches all came out the renderer's
+  fallback blue-grey, because a second function further down the file had
+  the same name and quietly replaced the one they called. The same fault
+  hit the side of the lift car's wedge and the seal strips on the bay
+  doors, which now show the darker shade they were meant to.
+- **Saves:** unaffected. Nothing here is saved, and every station keeps the
+  outworks it had, where it had them.
+
+### Added (2026-12-19, scorch marks that stay)
+
+Astra: *"Let's do some lasting scorch marks for ships until repair."*
+
+- **Soot where a hull was hit.** Until now a hot spot that never opened
+  into a breach left nothing once it had cooled, so a ship that had been
+  through a long fight looked clean a minute later. Now every spot that
+  took a real hit keeps a dark, ragged scorch with soft streaks thrown out
+  from the strike and a faint ring of heat tint (straw going to blue) at
+  its edge, the colours steel takes when it has been hot.
+  - How dark and how wide it is comes from how much damage that spot took,
+    not how long ago: soot does not fade. One pulse from a light gun on a
+    light hull is enough to mark it (1% of the hull into one spot); glancing
+    pecks on a big freighter leave nothing until they add up. Full darkness
+    at 8% of the hull.
+  - It sits under the glow, so a fresh hit still looks hot and cools into
+    the scorch, and a breach is scorched round its lip.
+  - **Until repair:** a hull repaired to full is clean again, as before.
+    Stations scorch the same way, and their crews still patch a cold scar
+    after two days.
+  - **Room for fresh hits:** still at most ten marks on one hull. A new hit
+    always gets drawn; it pushes out a bare cold spot first, then the
+    faintest soot, and a breach outlives them all.
+  - Not drawn when it would be a pixel or two across, so a distant ship
+    does not look as if it has dead pixels on it.
+- **Tests:** `test/scars.test.js` (41 checks, 14 new). `tools/probe-scars.js`
+  now puts two cold scorch marks on your hull.
+
+- **Saves:** unaffected. Scars are still not saved: a reload shows a
+  patched hull.
+
+### Not built (stars as engines)
+
+- What you see and what hits you are still two schedules. The flares on a
+  1.8.2 surface (`StarSurface.nextFlares`) are not the snaps that throw
+  storms (`Stellar`), so a storm's warning can come with no flare on the
+  disc, and a flare on the disc may throw nothing. They should become one.
+
+### Saves (stars as engines)
 
 Survive. The dose fields are added and read as zero on an older save; the
 save version is unchanged. Every 1.8.0 star, stranger sun, border and port
 is where it was: the magnetars are appended after them from their own
 stream.
 
-## 1.8.0 "Great Icosahedron" (2026-12-17)
+---
 
-A new name for a new kind of sky. The Great Stellated Dodecahedron's
-sibling among the Kepler-Poinsot solids, for the release that gave the
-galaxy its stranger suns. Slipspace is a web of veins with Y-shaped forks
-where interdictors merge in. Coming out of it you now brake on your
-shield: it flares violet, white and crimson as it sheds the corridor, and
-the torn rift behind you closes. At rest the field is almost invisible, with
-only a rose shimmer where the star's wind meets it. White dwarfs, red giants,
-blue B stars and pulsars join the map, and every star's metallicity tells a
-prospector how rich its rocks will be. Alongside: the mining start's crew,
+## 1.8.3 "Great Stellated Icosahedron" (2026-12-18)
+
+Everything since 1.8.0 in one release: the downloads you can check
+(written up under 1.8.1 below) and stars up close (under 1.8.2). Neither
+1.8.1 nor 1.8.2 went out on its own. Both numbers were already used by
+tags and branches before the work was together, so the next free number
+is 1.8.3. Call the jump an ID-10-T error at the source. Same name, as
+point releases have always kept it.
+
+- **Saves:** unaffected. The save version is unchanged and every 1.8.x
+  save loads.
+- To check a download, see 1.8.1 below: the file names now read 1.8.3.
+
+---
+
+## 1.8.2 "Great Stellated Icosahedron" (2026-12-18, shipped in 1.8.3)
+
+Stars up close. Skim a star and its surface is alive: granules welling up
+and sinking back, starspots, and above them loops and prominences held up
+by the field. That field is wound up by the star's own spin, because a star
+does not turn as one piece: its equator laps its poles. The twisted field
+lets go in flares, and sometimes throws a mass ejection into space. Same
+name as 1.8.0 and 1.8.1, as point releases have always kept it.
+
+### Added (2026-12-17, stars up close)
+
+- **The surface boils.** A cool star's face is the top of its convection
+  zone: bright granules of rising gas ringed by dark lanes where it sinks
+  again, each one living a few minutes and dying in its own time. Their size
+  comes from the star's own gravity and temperature: about 1,300 km on a
+  Sun-like star, finer on a red dwarf, coarse on an F star. A and B stars,
+  which do not convect, stay smooth. Kept to true scale, so you see them
+  only when a granule is several pixels across, skimming low or zoomed in.
+  Nothing is computed for granules too small to see.
+- **Limb darkening, spots and faculae.** A star's disc is darker and redder
+  toward its edge, as real ones are. Active stars carry starspots in their
+  belts (cooler by less on cooler stars) and bright faculae near the limb.
+- **Loops and prominences.** Twisted arches of plasma stand off the limb
+  and coil over the active regions. A star with no convective envelope has
+  no dynamo to make them; a strongly magnetic A or B star shows its fossil
+  field's lines instead.
+- **The equator laps the poles.** A Sun-like star's equator turns in about
+  25 days and its poles in about 32. Starspots shear with latitude as they
+  live and fade.
+- **The field winds up, and lets go.** Every loop's feet are frozen into
+  gas turning at different rates, and convection twists each one as well.
+  Over hours to days an active region's arcade is sheared from neat loops
+  standing across its polarity line into a tangle lying along it, wound
+  tighter and kinking. When it holds more than it can, it reconnects:
+  **a flare.** The loops flash, two bright ribbons light where their feet
+  meet the surface, and hot new loops form low and relaxed, cooling over
+  the next hours. In the bigger ones the twisted rope over the arcade is
+  thrown off, a **coronal mass ejection**, and a new one rises in its place.
+  Flares are sized on the GOES scale: a Sun-like star mostly makes B and C
+  flares, M flares now and then and X rarely. An active red dwarf winds up
+  and lets go every few hours.
+- **A pure function of the star and the clock.** A region's tenth flare is
+  the same flare, the same size, at the same moment, on every visit. The
+  surface's own numbers (an age, where its spots and loops are) are drawn
+  from a hash of the star itself, so no generator draw moves and no star,
+  world or port anywhere changes.
+- **What you see is white light,** the eye's view through a dark filter, so
+  most flares show as loops brightening off the limb and only the largest,
+  on the coolest stars, brighten the disc itself. The other bands (near
+  infrared, calcium K, hydrogen-alpha, Doppler and soft X-ray, where flares
+  are spectacular) are in the test page, `tools/star-surface.html`, which
+  runs the same model and shader as the game. Its **next flare** button
+  jumps to just before the next one, over its region.
+
+### Added (2026-12-18, test page only)
+
+These are in `tools/star-surface.html`. The shader core they touch is the
+game's too, but the game draws white light only, so what it shows does not
+change.
+
+- **Magnetic field view.** A magnetogram on the surface, gold where the
+  field points out and blue where it points in, the way real ones are made
+  from the Zeeman splitting of one line. Above it each loop's three strands
+  have their own colours, so you can see them coil round each other.
+- **Mass ejections you can see leave.** A region's CME now goes out as a
+  bubble: a bright front, a dark cavity and a bright core, faster for bigger
+  flares. When its front passes the camera, the page marks where a ship's
+  shields would take the hit.
+- **A magnetar.** 10¹⁵ gauss, a 7.5-second spin. Vacuum birefringence shows
+  every star behind it twice, in two false colours. A **crust glitch**
+  button cracks the crust; a **giant flare** button adds the spike and the
+  trapped fireball pulsing as the star turns. Both shake the screen and
+  hold a frame, labelled as your instruments failing, not space.
+- **Zeeman zoom.** Under the spectrum strip, one iron line (Fe I 630.25 nm)
+  zoomed in: single on a quiet surface, split into a pair in a starspot or
+  across a strong-field Ap star.
+- **"Both" colour.** The game's palette with the blackbody laid over it, to
+  judge how far star colours should move.
+
+### Changed
+
+- The corona the game always drew round a star is unchanged; prominences
+  and loops are added to it as light, never darkening what is behind.
+
+### Not built
+
+- Flares are seen, not felt. A flare's X-rays and a mass ejection crossing
+  your path could one day load the shield, cut comms or heat the hull, and
+  `StarSurface.nextFlares` already says when each region will go and how big.
+- White dwarfs and pulsars keep the drawing 1.8.0 gave them; the test page
+  has surfaces for both.
+- The stellar observatory from 2026-12-13 is not part of this release.
+- Not yet seen on the Syndicate Crawler's RX 540. Frames were checked in a
+  software renderer only.
+
+### Saves
+
+Survive. Nothing new is saved: everything here is worked out from the star
+and the clock.
+
+---
+
+## 1.8.1 "Great Stellated Icosahedron" (2026-12-18, shipped in 1.8.3)
+
+The same game as 1.8.0, released again so that you can check the files.
+
+- **Every download can show where it came from.** GitHub now signs a build
+  provenance attestation for each release file. It records that this
+  repository's own workflow made the file from a public commit, after the
+  full test suite passed. Check one with
+  `gh attestation verify <file> --repo sigma-brightwings/Manifest`.
+  Each release also carries `SHA256SUMS.txt`. The README's "Is it safe to
+  run?" explains it, along with the browser version that needs no download
+  at all.
+- **The number matches the tag.** A `v1.8.1` tag had been built from the
+  1.8.0 commit, so its files all said 1.8.0. This is that release done
+  properly.
+
+### Saves
+
+- Unaffected. Nothing in the game changed.
+
+---
+
+## 1.8.0 "Great Stellated Icosahedron" (2026-12-17)
+
+A new name for a new kind of sky: the Great Stellated Dodecahedron's points,
+carried over to the icosahedron, for the release that gave the galaxy its
+stranger suns and its ports their own people. Slipspace is a web of veins
+with Y-shaped forks where interdictors merge in. Coming out of it you now
+brake on your shield: it flares violet, white and crimson as it sheds the
+corridor, and the torn rift behind you closes. At rest the field is almost
+invisible, with only a rose shimmer where the star's wind meets it. White
+dwarfs, red giants, blue B stars and pulsars join the map, and every star's
+metallicity tells a prospector how rich its rocks will be. Every hall has
+working people of its own, who are born, improve, retire and die. Alongside:
 the tramway moved clear of the Crawler's lift, and a run of fixes from
 playtesting.
 
@@ -187,9 +398,6 @@ playtesting.
 
 ### Fixed (2026-12-16 and 17)
 
-- **Two crew at the mining start.** An engineer and a pilot come aboard, so
-  the drone link reaches people out on the rock and you can found the
-  outpost. (`src/start.js` miningCrew)
 - **Patrols get their class's hull and shield back.** Police, pirates,
   mercs and the Navy were all flying 50 hull with no shield, because combat
   read a class field that patrols don't carry. The capital ship now has
@@ -212,10 +420,60 @@ playtesting.
 - **The Bollard's bridge bulkhead is drawn once**, with no flicker just
   outside her airlock.
 
+### Added (2026-12-16, people)
+
+- **Who is looking for work depends on where you are.** A mining head's hall
+  has drill hands, rock engineers and ore haulers; a carrier's has ex-navy
+  gunners. Everybody has a job title, an age, years at it, a home and a
+  reason for looking, and asks for what they think they are worth, which is
+  not always what the trade pays. What you agree is what you pay.
+- **Births, deaths and new applicants.** A port has a few dozen working
+  people of its own. They start green, work in contracts, get better, ask
+  more, and retire or die, when somebody else comes of age and starts. Wait
+  two years and you may meet the same person again, older. The hall shows the
+  world's births and deaths, and who started, retired and died there this year.
+- **A working ship comes with her last two hands**, if you want them: an
+  engineer and a pilot who worked her for her last owner. They are in the
+  hall where you bought her for two days. A mining career opens with such an
+  offer; on the mining demo link the two are aboard on trial, and leave at
+  the first dock unless you sign them.
+- **A mining head always has two people looking, one of them an engineer**,
+  whatever is said about you, so an outpost is always possible.
+- **Families behind the powers.** Three houses to an empire, others to the
+  minor powers, the Syndicate and the outlaw bands, married into one another
+  and into the trading families. Heads are born, marry, have children and die
+  as the years pass. Each empire names its people its own way, so a name says
+  whose somebody is. A FAMILIES tab in the encyclopedia for powers you have
+  met; some commanders, customs officers and Syndicate faces are kin, and
+  will say so.
+
+### Changed (2026-12-16)
+
+- **Grab arms are for building stations.** The Bollard and the Hawser no
+  longer take a mining laser. One already fitted stays. The Normal mining
+  start flies a Talon instead, worth the same in all, with three times the
+  hold.
+
+### Fixed (2026-12-16)
+
+- **The same few people were for hire everywhere.** The whole of `kawartha`
+  had 297 different people in 6,957 halls; one of them was in 676 at once.
+- Somebody picked up after being set adrift came back without the pay you had
+  agreed with them.
+
+### Not built
+
+- A world that grows does not buy more yet; trade reads the population it was
+  generated with. Crew aboard have birthdays but do not improve, retire or
+  die of age. Houses do not start wars, offer work or remember you.
+- **Wren's Phoenix** has a model (`tools/make-phoenix.js`) and a build plan,
+  and is not in the game.
+
 ### Saves
 
-- Unaffected. Nothing new is saved; an arrival in progress is simply not
-  there after a reload. The galaxy's existing stars and systems regenerate
+- Existing careers load, and the save version is still 6. Crew you already
+  have keep exactly the pay they had. The people in every hall are new.
+- An arrival in progress is simply not there after a reload. The galaxy's existing stars and systems regenerate
   exactly as before, so a career wakes up where it left off; the new stars
   are simply there on the chart. One thing does read differently: the ore
   under existing worlds now follows their star's metallicity, so a survey

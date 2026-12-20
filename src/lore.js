@@ -651,9 +651,53 @@
     return out;
   }
 
+  /* ---- FAMILIES: the houses behind the powers (2026-12-16) ---------------
+   * Same gate as the powers themselves: a house is known when its power is,
+   * and a marriage into one you have not met says only that there is one. */
+  function agoWord(since, t) {
+    if (!isFinite(since)) return 'longer than the records say';
+    var y = Math.floor((t - since) / (365 * 86400));
+    return y < 1 ? 'less than a year' : y === 1 ? '1 year' : y + ' years';
+  }
+  function families(G, galaxy) {
+    var gal = galaxy || (G && G.galaxy), Hs = global.Houses;
+    if (!gal || !gal.factions || !Hs) return [];
+    var met = {}, t = (G && G.t) || 0, order = {};
+    knownFactions(G, gal).forEach(function (f) { met[f.id] = f; });
+    gal.factions.forEach(function (f, i) { order[f.id] = i; });
+    var byId = {};
+    Hs.list(gal).forEach(function (h) { byId[h.id] = h; });
+    return Hs.list(gal).filter(function (h) { return met[h.powerId]; }).map(function (h) {
+      var m = Hs.at(gal, h.id, t), links = [{ group: 'factions', id: 'fac-' + h.powerId, label: h.power }];
+      function known(x) { return !x.houseId || met[byId[x.houseId].powerId]; }
+      var ties = Hs.ties(gal, h.id, t), strangers = 0, said = [];
+      ties.forEach(function (x) {
+        if (!known(x)) { strangers++; return; }
+        if (x.houseId) links.push({ group: 'families', id: x.houseId, label: 'House ' + x.surname });
+        said.push(x.houseId ? 'House ' + x.surname + ' of ' + byId[x.houseId].power : 'the ' + x.surname + 's, who are in trade');
+      });
+      if (strangers) said.push(strangers === 1 ? 'a house you have not met' : strangers + ' houses you have not met');
+      var sp = m.spouse, spouse = known(sp) ? sp.name + (sp.betrothed ? ' (betrothed)' : '') : 'somebody from a house you have not met';
+      var kids = m.children.filter(function (c) { return !m.heir || c.name !== m.heir.name || c.age !== m.heir.age; });
+      return {
+        id: h.id, name: 'House ' + h.surname, group: 'families',
+        kind: h.powerId === 'outlaw' ? 'Syndicate family' : h.ruling ? 'ruling house' : 'great house',
+        swatch: met[h.powerId].color,
+        specs: [['Of', h.power], ['Head', m.head.name + ', ' + m.head.age], ['For', agoWord(m.since, t)],
+                ['Married to', spouse], ['Heir', m.heir ? m.heir.name + ', ' + m.heir.age : 'none living'],
+                ['Their way of naming', Hs.WAYS[h.way].say]],
+        prose: 'Tied by marriage to ' + said.join(', ') + '.' +
+               (kids.length ? ' The heir has ' + (kids.length === 1 ? 'a brother or sister' : kids.length + ' brothers and sisters') + ': ' +
+                 kids.map(function (c) { return c.name + (c.age < 1 ? ', born this year' : ', ' + c.age); }).join('; ') + '.' : ''),
+        links: links, sort: order[h.powerId], order: h.ruling ? 0 : 1
+      };
+    });
+  }
+
   /* ---- THE GROUPS, in the order a reader wants them -------------------- */
   var GROUPS = [
     { id: 'factions', label: 'FACTIONS', note: 'who holds what, once you have been there' },
+    { id: 'families', label: 'FAMILIES', note: 'who is behind the powers, and who married whom' },
     { id: 'ports',    label: 'PORTS',    note: 'the fourteen patterns, and where the berths are' },
     { id: 'types',    label: 'TYPES',    note: 'worlds, stars and the governments over them' },
     { id: 'history',  label: 'HISTORY',  note: 'how anybody got out here, and what is said about it' }
@@ -664,7 +708,7 @@
   }
 
   function all(G, galaxy) {
-    return factionKinds().concat(factions(G, galaxy), portPatterns(), types(), history(G));
+    return factionKinds().concat(factions(G, galaxy), families(G, galaxy), portPatterns(), types(), history(G));
   }
 
   /* Sorted the way the subject wants reading, not alphabetically: stars
@@ -696,7 +740,7 @@
     portPatterns: portPatterns, splitPortId: splitPortId,
     factionKinds: factionKinds, factions: factions,
     knownFactions: knownFactions, factionProgress: factionProgress, kindOf: kindOf,
-    types: types, history: history, all: all, groups: groups, find: find,
+    types: types, history: history, families: families, all: all, groups: groups, find: find,
     WORLD_PROSE: WORLD_PROSE, GOV_PROSE: GOV_PROSE, STAR_PROSE: STAR_PROSE, EXOTIC_PROSE: EXOTIC_PROSE, exoticStars: exoticStars,
     PORT_PROSE: PORT_PROSE, PORT_NAME: PORT_NAME, KIND_PROSE: KIND_PROSE,
     KIND_NAME: KIND_NAME, LIVERY_NAME: LIVERY_NAME, SIZE_NAME: SIZE_NAME

@@ -141,25 +141,6 @@ check('with the hull untouched', digger.hullHp === hullB);
 var plant = global.Claims.act(MG, msys, MG.t);
 check('N: a drone goes down on it', plant.ok && MG.drones.length === 1 && MG.drones[0].body === at.rock.id && digger.drones === 1, plant.text || plant.why);
 
-/* TWO CREW AT THE MINING START (Astra, 2026-12-16: "Two crew"). The link
- * exists to show the whole ladder, and its top rung - a frame on the rock,
- * or a crewed pod - takes two of your people (outposts.js POD_CREW). A
- * start that opens with nobody aboard can show the drone and stops there. */
-console.log('--- the mining start: two crew aboard ---');
-require(path.join(ROOT, 'src', 'crew.js')); require(path.join(ROOT, 'src', 'outposts.js'));
-var mc = Start.miningCrew(S.seed);
-check('two people', mc.length === 2, mc.map(function (p) { return p.name + ' (' + p.role + ' ' + p.rating + ')'; }).join(', '));
-check('as many as a frame or a crewed pod takes', mc.length >= global.Outposts.POD_CREW, 'POD_CREW ' + global.Outposts.POD_CREW);
-check('an engineer among them: the founders go engineers first', mc.some(function (p) { return p.role === 'engineer'; }));
-check('the same two every time: drawn from the seed, not Math.random',
-      JSON.stringify(Start.miningCrew(S.seed)) === JSON.stringify(mc));
-check('named, with distinct ids', mc.every(function (p) { return p.name && p.id; }) && mc[0].id !== mc[1].id);
-var crewed = { crew: [] };
-Start.crewMining(crewed, S.seed);
-check('crewMining puts both aboard, present and not out', global.Crew.present(crewed).length === 2);
-Start.crewMining(crewed, S.seed);
-check('and again does not double them', crewed.crew.length === 2);
-
 console.log('--- never saved ---');
 var mem = {};
 global.localStorage = { setItem: function (k, v) { mem[k] = v; }, getItem: function (k) { return mem[k] || null; },

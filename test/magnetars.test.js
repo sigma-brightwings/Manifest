@@ -59,6 +59,15 @@ section('--- 2. the star ---');
   /* The Rayleigh-Jeans tail of a 5 MK body still puts a few parts in ten
    * thousand of it in the visible - faint, as real ones are. */
   check('its light is nearly all X-ray: under a thousandth is glare', fr.blue + fr.uva < 1e-3, (fr.blue + fr.uva).toExponential(1));
+  /* Drawn by gl.js FRAG_STELLAR, not the 1.8.2 surface model: that models
+   * convection, which a neutron star has none of. gl.js routes on
+   * StarSurface.forBody, so this is the drawing's switch. */
+  var SS = require('../src/starsurface.js');
+  var body = { id: 'b0', kind: 'star', name: pre.name, type: pre.cls, mass: pre.mass, radius: pre.radius,
+               temp: pre.temp, luminosity: pre.luminosity, exotic: 'mag' };
+  var sun = { id: 'b0', kind: 'star', name: 'Sol', type: 'G', mass: M_SUN, radius: 696340, temp: 5772, luminosity: 1 };
+  check('no surface model for it, so it draws through its own shader', SS.forBody(body) === null);
+  check('while an ordinary star keeps its 1.8.2 surface', !!SS.forBody(sun));
 })();
 
 section('--- 3. its system ---');

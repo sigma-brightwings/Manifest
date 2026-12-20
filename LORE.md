@@ -8,8 +8,8 @@ the design notes in `PLAN.md`.
 **Status (2026-12-16).** In the game as of 1.7.3: the rumour lines, the bar
 arguments and the encyclopedia's HISTORY pages (`src/legends.js`,
 `src/lore.js`), and surface ports on the survey map (`src/survey.js`).
-Everything in section 8 is agreed but not built, and so is the slipspace
-physics of section 3 where it differs from how arrivals work now.
+Section 8 is agreed but not built, and so is section 3 where it differs from
+how jumps work now.
 
 **The guardrail (Astra).** Not No Man's Sky. No mystic drive that crosses the
 galaxy on a tonne of hydrogen, no cosmic reveal at the centre of the map. The
@@ -85,25 +85,42 @@ argue either side.
 
 ## 3. Slipspace physics (as agreed)
 
-- **The tunnel.** Every ordinary drive opens a tunnel, **red at the departure
-  end and blue at the arrival end**. The blue end blooms into an **arrival
-  cloud** in the destination system before the ship comes through, so every
-  arrival is announced.
-- **Braking.** Things leave slipspace at near-relativistic speed. Ships shed
-  it with their **shields**, pushing against the star's solar wind and the
-  magnetohydrodynamic forces of its plasma; the small burst of radiation that
-  releases is the **blue flash** on arrival. (Design notes: shields down or
-  damaged means arriving hot; a quiet red dwarf gives less to brake against
-  than a bright, busy star.)
-- **Wren's drive** makes **no arrival cloud**: space rips open and births the
-  ship straight into the gravity well. Nobody, even with modern AI, can copy
-  that. But punching through without a tear first is violent, like a beluga
-  surfacing, so it leaves a **much brighter cloud afterwards**: whiter, more
-  blue-shifted, into the ultraviolet, with far more arcing. Nobody sees you
-  coming; everybody sees where you came through.
+*Section rewritten 2026-12-16 from Astra's notes of that day. Not in the game
+yet; the game's own encyclopedia does not claim it.*
+
+- **An artery.** Slipspace is not a fast way through space. It is a line that
+  already runs from one massive body to another, with other lines branching
+  off it. Its walls are alive with light: fibres along the direction of
+  travel, pulses running both ways. It narrows from the red mouth to a throat
+  and flares again toward the blue, a hyperbola turned about its length.
+- **The branches** are where other lanes join. Interdictors wait in them.
+- **Two doors, opened together.** Every ordinary drive, civil or military,
+  has to tear both ends at the same moment: **red where you go in, blue where
+  you will come out**. So the far door stands open for the whole crossing,
+  and anybody in that system can see that somebody is on the way.
+- **Why blue.** The blue ahead is the light of the place you are going,
+  shifted by the hyperbola. You see where you are going before you are there.
+- **Braking.** Ships come out at close to the speed of light. They stop on
+  their **shields**: charged as strongly positive as they will go and pushed
+  into the solar wind, a plasma parachute worn on the front of the ship. The
+  blue flash of an arrival is that energy being shed. A quiet red dwarf gives
+  less wind to stop on than a bright, busy star.
+- **Manners.** The flash goes out ahead of you as hard radiation. You aim it
+  away from any inhabited world without a thick atmosphere. It is not
+  technically a crime. People remember it.
+- **Wren's drive** needs no doors. It goes in at any point, even in empty
+  space, and stays under, "like a superluminal submarine", along any path its
+  pilot chooses. Nothing in the sky says it is coming.
+- **What it does coming out.** With no door to come through, it makes one:
+  violet, magenta and white, in a shower of particles, "a localized,
+  momentary white hole that pukes out a starship". No solar wind has had time
+  to gather round it, so the ship meets all of it at once and its pilot is
+  blind: shields white, then Cherenkov blue, then green, then clear. Nobody
+  sees you coming; everybody sees where you came through, you last of all.
 - **The monopoly is eroding.** By now the Pax and others, with AI, can
-  reproduce many features of Wren's drive. Not the cloudless arrival.
-- **Relativistic kill missiles (RKMs).** Any slipspace drive fitted to a big
+  reproduce many features of Wren's drive. Not that.
+- **Relativistic kill missiles (RKMs).** *Talk only: Astra, 2026-12-16, "a bit
+  of scary lore that we don't actually use in game".* Any slipspace drive fitted to a big
   solid chunk instead of a ship: a rock has no shields, so it does not stop.
   With an ordinary drive the target gets the arrival cloud as warning. With
   Wren's drive it gets none, which is the empires' nightmare and the reason
@@ -377,23 +394,37 @@ Every lane has its stories, and the empires have an answer for each: navigation 
 
 ## 8. Design, agreed but not built
 
-### The hunt for Wren's drive
-- **Ten artifacts**, each a component of Wren's original slipspace vessel,
-  scattered by the galaxy seed so every career has its own hunt.
-- **Most rumours are dead ends; a few are leads** that name a real place.
-  Telling them apart is the skill. Pieces are found different ways:
-  precursor wrecks (planetary scanner), a Pax archive (the heist), a
-  collector's hold (boarding), a Last Light reliquary, a Quiet Fleet drifter.
-- **With all ten fitted:** trackability halves, fuel efficiency and so range
-  doubles, transit time drops about 10%, and arrival makes no cloud.
-- **Piece by piece:** each artifact gives part of the bonus as you fit it,
-  but **sell any piece to the Pax Scientifica and you are locked out of the
-  full set**, the extended range above all. (Open: does selling to anyone
-  else lock you out too?)
-- **Rivals hunt too**: the Syndicate, the Pax, the navies.
-- **The ending is a choice:** fly it, sell it to one power, give it to the
-  Pax, publish the design and break the monopoly, or the evil path, an RKM
-  nobody can see coming, which should be possible and should cost everything.
+### Wren's drive: the original, the lost pieces, and the Phoenix
+
+*Rewritten 2026-12-16. Build plan:
+`docs/superpowers/plans/2026-12-16-wren-drive-and-phoenix.md`.*
+
+- **The Pax Scientifica has the original** (Astra), and likely means to build
+  the real thing, maybe better than Wren's. It does not say so.
+- **The original is not whole.** Before it reached the Pax, Wren took nine
+  pieces out of it and hid them where she had found its makers: in precursor
+  ruins. That is why the Pax, with all its scholars, cannot finish, and why it
+  pays so well for anything out of a ruin. (Claude's bridge between "the Pax
+  got their hands on the original" and "the lost pieces"; for Astra to change.)
+- **The tenth piece is the heart**, and it never left the vault.
+- **The ruins.** About one system in ten. Each has four to eight sites,
+  "strewn across rock or embedded in ice, and often in fragments, but still
+  worth a fortune" (Astra). Nearly everything in them is fragments.
+- **Finding a piece** is like finding Blackbeard's treasure: rumours name a
+  star to search, and some of them are wrong. Other people are looking too.
+  A piece somebody else finds changes hands; it is never simply gone.
+- **Sell one to the Pax and you will never have the full set.** Each one also
+  brings the Pax nearer to its own.
+- **Wren's Phoenix** (Astra's name) is the ship the ten pieces make: one to
+  a galaxy, and the only ship in it that can go under anywhere and come up
+  anywhere. She is whatever her pilot needs: hauler, miner, fighter, rescue
+  ship.
+- **Said in yards:** that the Wren Shuttle, the cheapest ship anybody sells,
+  is named after her, and that Pell & Daughters has never explained why. That
+  Wren had a daughter is already said in bars. Nobody at Pell will talk about
+  it. (Claude's idea, rumour only.)
+- **The ending is a choice:** fly her, sell her to one power, give her to the
+  Pax, or publish the design and break the monopoly.
 
 ### The Pax heist
 A Syndicate fixer job: get into a Pax archive and carry out a physical data

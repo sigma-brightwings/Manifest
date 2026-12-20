@@ -652,6 +652,12 @@
       pips: G.pips || [],
       /* Outposts the drones built (outposts.js): plain records on the rails. */
       outposts: G.outposts || [],
+      /* The two who came with a ship and are not signed yet (crew.js
+       * offerWith, 2026-12-16). Additive: none in an older save. */
+      crewOffer: G.crewOffer || null,
+      /* People out of some port's hall who are yours, or were and died
+       * (crew.js sign): they must not also be looking for work. */
+      handsTaken: G.handsTaken || {},
       /* What you changed about the world's digs (digs.js): supplies delivered. */
       digs: G.digs || {},
       /* Your com-sats in orbit (comsats.js): orbits on the rails. */
@@ -764,12 +770,12 @@
   function blank(G) {
     ['surveys', 'claims', 'extracted', 'licences', 'marks', 'markCredited', 'suspended', 'patron',
      'powers', 'milsats', 'digs', 'people', 'tithe', 'turncoats', 'workoff', 'onTheTake', 'sabotage',
-     'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'heardLore', 'deadPanels', 'npcDrones', 'protectionSeen',
+     'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'heardLore', 'handsTaken', 'deadPanels', 'npcDrones', 'protectionSeen',
      'queueJumps', 'troublemaker', 'corruptionShift'].forEach(function (k) { G[k] = {}; });
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
     /* And the pass a pip was in the middle of (claims.js resetPips). */
     if (global.Claims && global.Claims.resetPips) global.Claims.resetPips();
-    ['grudge', 'expelled', 'outside', 'firms', 'pendingReport', 'allegiance', 'pilotName',
+    ['crewOffer', 'grudge', 'expelled', 'outside', 'firms', 'pendingReport', 'allegiance', 'pilotName',
      '_favourSlot', '_rumourSlot'].forEach(function (k) { G[k] = null; });
     G.crewRep = 0; G.forgedBlanks = 0; G.torpRefund = 0;
     G.carto = { paid: 0, given: 0, frontier: {}, nodded: {} };
@@ -1091,6 +1097,11 @@
     /* The pass in hand is this sitting's, not the save's (claims.js). */
     if (global.Claims && global.Claims.resetPips) global.Claims.resetPips();
     G.outposts = Array.isArray(data.outposts) ? data.outposts : [];
+    G.handsTaken = {};
+    if (data.handsTaken) for (var htk in data.handsTaken) {
+      if (Object.prototype.hasOwnProperty.call(data.handsTaken, htk)) G.handsTaken[htk] = 1;
+    }
+    G.crewOffer = data.crewOffer && Array.isArray(data.crewOffer.people) ? data.crewOffer : null;
     G.digs = (data.digs && typeof data.digs === 'object' && !Array.isArray(data.digs)) ? data.digs : {};
     G.comsats = Array.isArray(data.comsats) ? data.comsats : [];
     G.rtgFixed = (data.rtgFixed && typeof data.rtgFixed === 'object' && !Array.isArray(data.rtgFixed)) ? data.rtgFixed : {};
