@@ -42,16 +42,28 @@
    * time that grows with the square root of the drop it covers, so a big
    * hull's lift is slower than before but not three times as slow as a
    * small one's ramp. Measured drops: 2.8 m (cutter) .. 47.5 m (capital),
-   * giving 5.5 s .. 13.3 s (a Crawler 13.2 s, a Tallyman's stair 6.5 s).
+   * giving 5.5 s .. 13.3 s (a Crawler 13.2 s, a Tallyman's stair 6.5 s;
+   * longer since, below).
    * RIDE_DT: a long frame (a GC pause, a tab coming back) moves it no more
-   * than a tenth of a second, so it never jumps under you. */
-  var TRAVEL_BASE = 3.0, TRAVEL_PER_ROOT_M = 1.5, RIDE_DT = 0.1;
+   * than a tenth of a second, so it never jumps under you.
+   *
+   * SLOWER AGAIN, AND NO JOLT AT THE ENDS (2026-12-18). The same bug, still
+   * open: most of what she saw was render.js drawing the ramp at the
+   * nearest twentieth of its travel (liveRamp), but she asked for slower
+   * and smoothstep starts with a jolt - its speed is zero at the ends but
+   * its acceleration is not, a platform yanked into motion. Smootherstep
+   * (6u^5 - 15u^4 + 10u^3) starts and stops with no acceleration at all,
+   * and peaks at 1.875x its mean speed where smoothstep peaked at 1.5x; so
+   * every run takes 1.25x as long, which leaves its top speed exactly
+   * where it was and every other moment of it slower. A Crawler's lift
+   * 16.5 s, a Tallyman's stair 8.1 s, a Talon's ramp 7.1 s. */
+  var TRAVEL_BASE = 3.75, TRAVEL_PER_ROOT_M = 1.875, RIDE_DT = 0.1;
   function travelS(plan) {
     var rp = plan && plan.ramp;
     var drop = rp && rp.drop > 0 ? rp.drop : 3;
     return TRAVEL_BASE + TRAVEL_PER_ROOT_M * Math.sqrt(drop);
   }
-  function smooth(u) { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); }
+  function smooth(u) { u = Math.max(0, Math.min(1, u)); return u * u * u * (u * (6 * u - 15) + 10); }
   /* One frame of the ramp toward `want`. A run is { from, to, t, dur, at }
    * on the airlock (additive, saved with her; an old save has none and
    * starts one from wherever her ramp is). A new run starts whenever the
@@ -259,7 +271,7 @@
   }
 
   var Airlock = {
-    CYCLE_S: CYCLE_S, RAMP_S: RAMP_S, travelS: travelS, RIDE_DT: RIDE_DT,
+    CYCLE_S: CYCLE_S, RAMP_S: RAMP_S, travelS: travelS, RIDE_DT: RIDE_DT, ease: smooth,
     state: state, step: step, request: request, sealed: sealed,
     breathable: breathable, panelLabel: panelLabel, lampGreen: lampGreen, innerDoor: innerDoor
   };

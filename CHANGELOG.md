@@ -40,6 +40,72 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-16, station lifts and launch bays)
+
+- **The inclined station lifts come down to the floor.** Their shafts
+  used to stick out of the foot room's wall and stop in mid-air, the car's
+  lowest stop 40 to 120 m over the floor. Now the car rides on down its
+  line into a recess cut in the floor, its deck flush with the floor
+  (within 0.13 m), so a ship drives straight forward onto it and straight
+  off it, level. The pit under it has a steel bed, rails, side walls and
+  a hazard-striped rim. Spine, skimmer and cradle stations, in every
+  livery. (`Render liftRecesses`, `Sim seatRide`)
+- **Off the lift at the floor, she has room and goes straight out.** The
+  level step off the car is proved clear for the whole hull, not just its
+  middle line (spine-m's had her stand half inside the far wall), and the
+  model's old turning point up by the old stop is dropped, so she no longer
+  climbs 85 m and doubles back over the pit to leave (cradle-m, spine-s,
+  skimmer-s).
+- **In a bay that opens upward or downward, the ship stands on her landing
+  gear.** "Nose out" stood her on her tail on the ring stations' launch
+  bay floor (and rode her down the launch lift that way), and on her nose
+  in the Syndicate yards' floor throats. Now she comes in level, belly to
+  the deck, and parks on the stand like everywhere else. Through a ring's
+  launch bay she already faces the way she will park, so nothing turns her
+  on the way. Every other bay faces exactly as before.
+  (`Sim berthFacing`, `Gen.berthOffset` `vertical`)
+
+### Added (2026-12-19, station lifts)
+
+- **Blast doors make every inclined lift an airlock.** Each lift shaft now
+  has a toothed blast door at each end, the same interleaved pair the
+  berths' inner gates use. A door stands upright across the bore just
+  inside the car's stop and parts sideways into a housing beside it. It
+  opens ahead of the car and shuts behind it, driven by the car's place on
+  its run, so a car never meets a shut door and the two doors are never
+  open together. At the bottom the head door is shut, in transit both are,
+  at the top the foot door is. The skimmer stations' hoists (not the
+  Syndicate's) get none: their shaft is too short to hold the car between
+  two doors, and `lib.liftGates` says so for each one.
+  (`Render liftGates`, `liftGateOpen`)
+- **Where a lift's foot can't be sunk into the floor, a landing is built
+  out from the wall.** The cylinder stations' arms B and C and the
+  Syndicate skimmer's hoist used to stop in mid-air. Now the bore is cut
+  back to its foot door, the car rides on out of the door until the door's
+  head is a hull's height over its deck (34 to 57 m on the cylinder arms,
+  13 m on the hoist), and a level steel landing 79 m long runs on from the
+  car's edge, flush with its deck, on columns down to the floor (or braces
+  where there is none). The ship lines up out past the landing's end,
+  comes in level along it and drives straight onto the car (and leaves the
+  same way). On the Syndicate hoist the room's floor was in
+  the car's way out, so the car rides down into a pit cut there.
+  (`Render liftLandings`, `Sim seatRide`)
+- **A pit that would break through the station's hull is closed as a
+  housing** under the hull instead of being refused.
+
+### Not built (station lifts)
+
+- **The cylinder stations' arm A lifts still end in mid-air.** Arm A's bore
+  runs on past its foot through open space, so a landing there would be
+  outside the station. `lib.landings` says so for each one. It wants the
+  art changed.
+- **The widest hulls ride with one side in the bore wall on the
+  cylinders' arms B and C.** Those bores are rolled and sit off the car's
+  middle, and at hull height the low side wall is about 7 m from her
+  middle against a 12.5 m half-span. This is in the art and was there
+  before; the level step onto the landing is judged from where she comes
+  clear of it.
+
 ### Added (2026-12-16 to 19, stars as engines)
 
 - **Stars throw storms.** Every star's activity now follows from its
@@ -109,6 +175,39 @@ before they update.
   doors, which now show the darker shade they were meant to.
 - **Saves:** unaffected. Nothing here is saved, and every station keeps the
   outworks it had, where it had them.
+
+### Fixed (2026-12-18, takeoff, boarding and deck lifts)
+
+- **Leaving a ground port sets you down on the launch pad, and R lifts you
+  straight up.** The car used to hand you over hovering nose to the sky
+  45 m or more over the pad. R, the key every ground message calls "lift
+  straight up", pushed you sideways out of that hold and into the ground,
+  and any other key, or two idle minutes, let go and dropped you. Now the
+  car's last metres carry you to the pad and stand you on your gear, level,
+  drive cold: R starts the drive and lifts, as on any ground. The tutorial's
+  launch and climb lessons follow.
+- **U in a ground port's market no longer drops you down the shaft.** It
+  undocked straight off the berth with no clearance and no car; it now asks
+  for the doors and rides the car up like the cockpit's U.
+- **A hop off the pad that settles back lands on the pad.** It used to fall
+  the length of the port's shaft and the ship was lost.
+- **Boarding ramps, stairs and lifts ride smoothly.** Ramps and stairs were
+  drawn in 20 steps (the Tallyman's stair jumped 0.29 m at a time), and an
+  open door shivered every other frame. Every ride now eases in and out with
+  no jolt and takes 1.25x as long (Tallyman stair 8.1 s, Crawler lift
+  16.5 s). Tested on every hull at a berth, in flight and landed.
+- **Deck lifts are closed in at every landing.** On the Carrier's,
+  Capital's, Meridian's and Leviathan's lower decks the landing doorway had
+  no sill, jambs or head, so stopped there you saw space through slits beside
+  the car. The car doors' centre seam and the shaft's guide rails no longer
+  shimmer. The Crawler's shaft and airlock fixes from 1.7.1 are now held by
+  a test.
+
+- The station lifts (recesses, landings, blast doors, belly-down
+  vertical bays) come in their own change.
+- **Saves:** unaffected. A career saved on the car or in the old hold
+  loads docked at the port, as before; one saved on a pad loads standing
+  on it.
 
 ### Added (2026-12-19, scorch marks that stay)
 
@@ -246,6 +345,12 @@ Survive. The dose fields are added and read as zero on an older save; the
 save version is unchanged. Every 1.8.0 star, stranger sun, border and port
 is where it was: the magnetars are appended after them from their own
 stream.
+
+### Saves (station lifts)
+
+- **Saves survive.** Nothing saved changed; the save version is untouched.
+  A career saved docked in a ring's launch bay or a Syndicate yard throat
+  loads with her standing level (loading docks her again).
 
 ---
 

@@ -6698,6 +6698,22 @@
      * Esc there comes back here. */
     if (key === 'y') { openAnalyser('fitting'); return; }
     if (key === 'u') {
+      /* AT A GROUND PORT, THE DOORS AND THE CAR, as the cockpit's U
+       * (2026-12-18). This undocked straight off the berth: no launch
+       * clearance asked, no transfer, and the hull was let go ~590 m down
+       * the shaft and wrecked within five seconds - found by the
+       * 2026-12-16 takeoff work, rebuilt here. */
+      var here = G.sys.byId[G.ship.docked];
+      if (here && here.surface) {
+        G.market = null;
+        if (!Combat.launchCleared(G, here)) {
+          say(here.name + ': "The doors are shut. Request launch on F4."', 5);
+          HOOKS.sound('warn');
+          return;
+        }
+        exitTransfer(here);
+        return;
+      }
       var left = Sim.undockShip(G.ship, G.sys, G.t, 0.003);
       G.dockTarget = null; G.dockStatus = null; G.market = null;
       say('Undocked from ' + left.name, 4);
@@ -7228,8 +7244,8 @@
    * One request, two answers. At a ground port it asks for launch first if
    * you do not hold it — the doors are the port's — and then runs the
    * arrival backwards: off the stand, back along the traverser, up the
-   * cargo lift and out to the pad, where you are handed the stick nose-up
-   * and climbing. At an orbital berth it is an ordinary undock, which is
+   * cargo lift and out to the pad, where the car sets you down on it
+   * (2026-12-18) and R lifts you straight up. At an orbital berth it is an ordinary undock, which is
    * already the way you came in (out through the heavy bay for a small
    * berth reached through one). */
   function exitTransfer(port) {
@@ -7257,7 +7273,7 @@
     G.dockStatus = null;
     HOOKS.sound('undock');
     if (port.surface && G.ship.arrival) {
-      say(port.name + ': "Transfer to the exit pad. Stay on the car — you have the stick at the top."', 6);
+      say(port.name + ': "Transfer to the exit pad. Stay on the car — we set you down on the pad."', 6);
     } else {
       if (port.surface) Combat.spendLaunch(G);
       say('Undocked from ' + left.name + '  (T to re-target)', 4);
@@ -7972,7 +7988,22 @@
     return want;
   }
 
-  /* Is the pilot asking for thrust this frame? The pad hold lets go on it. */
+  /* One frame of the car's last metres to the pad. True while it still
+   * holds her; when it sets her down, says so once and says which key
+   * lifts (2026-12-18: on the pad, R starts the drive and lifts her
+   * straight up, as on any ground). */
+  function padHoldStep(dtReal) {
+    var r = Sim.stepPadHold(G.ship, G.sys, G.t + dtReal, padPilot());
+    if (!r.holding && G.ship.landed && G.ship.landedAt && G.ship.landedAt.pad) {
+      var pp = G.sys.byId[G.ship.landedAt.pad];
+      G.wLevelWarned = false; G.liftWarned = false;
+      say('On the pad' + (pp ? ' at ' + pp.name : '') + '  —  R starts the drive and lifts her straight up', 6);
+    }
+    return !!r.holding;
+  }
+
+  /* Is the pilot asking for thrust this frame? (Kept for the hold's
+   * signature; since 2026-12-18 the hold sets her down whatever the keys.) */
   function padPilot() {
     var k = G.keys || {};
     return !!(k['w'] || k['s'] || k['a'] || k['d'] || k['r'] || k['f'] || k['q'] || k['e']);
@@ -8579,17 +8610,17 @@
       G.warpIndex = 0;
       G.arrivalPose = Sim.stepArrival(G.ship, G.sys, G.t);
     } else if (!G.paused && G.ship.padHold &&
-               Sim.stepPadHold(G.ship, G.sys, G.t + dtReal, padPilot()).holding) {
-      /* HELD OFF THE EXIT PAD (Sim.stepPadHold, 2026-11-02): lifted clear
-       * of the ground and held there, nose up, until the pilot thrusts.
-       * Real time, like the ride that put it here. */
+               padHoldStep(dtReal)) {
+      /* THE CAR'S LAST METRES (Sim.stepPadHold; since 2026-12-18 it
+       * carries her up to the pad, level, and sets her down on it). Real
+       * time, like the ride that put it here. */
       G.lastDtSim = dtReal;
       G.t += G.lastDtSim;
       G.warpIndex = 0;
       G.arrivalPose = null;
       if (!G.padHoldSaid) {
         G.padHoldSaid = true;
-        say('Held clear of the pad — W to climb out. The hold lets go when you thrust.', 6);
+        say('The car is setting her down on the pad', 4);
       }
     } else if (!G.paused && tubed()) {
       /* JOINED TO HER BY A TUBE (boarding.js, 2026-10-29). Held off her at
