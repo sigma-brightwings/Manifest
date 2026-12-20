@@ -3496,8 +3496,22 @@
   }
 
   /* Where along its run a car should be: where a transit has sent it, else
-   * under the first rider found inside its ride, else where the art left
-   * it. In model units along `axis`. */
+   * under the first rider found inside its ride, else at rest. In model
+   * units along `axis`.
+   *
+   * AT REST (2026-12-20): in its recess, or at its landing, where it has
+   * one (liftRecesses' `foot`, liftLandings' `landing`), and only
+   * otherwise where the art left it. The art leaves an inclined hoist
+   * part-way up its run, which once the foot was sunk meant a deck 72 to
+   * 240 m over the floor and the car's wedge standing in the foot room.
+   * Astra: "this thing should not block the entry to the elevator shaft
+   * itself, it needs to continue past the middle of the room and embed
+   * flush with the deck plate". Sim seatRide's rideHome is the same stop,
+   * so a called car leaves from where it was drawn. */
+  function moverRest(mv) {
+    var low = mv.foot || mv.landing;
+    return low && typeof low.s === 'number' ? low.s : 0;
+  }
   function moverPose(mv, frame, radiusKm) {
     if (!mv.axis || !(mv.range[1] - mv.range[0] > 1e-6)) return 0;
     if (typeof MOVER_STATES[mv.node] === 'number') {
@@ -3529,7 +3543,7 @@
       else s = along;
       return Math.max(mv.range[0], Math.min(mv.range[1], s));
     }
-    return 0;
+    return moverRest(mv);
   }
 
   function drawMovers(ctx, cam, frame, radiusKm, sunDir, model, tint) {

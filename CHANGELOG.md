@@ -40,6 +40,30 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-20, a hoist car standing in its shaft mouth)
+
+Astra, with a picture from Anchor Yard: "this thing should not block the
+entry to the elevator shaft itself, it needs to continue past the middle of
+the room and embed flush with the deck plate".
+
+- The floor recess was already there and a ride already went down into it,
+  but a hoist car nobody had sent for was still drawn where the art left
+  it, part-way up its run. Measured on the library: on all twelve recessed
+  hoists (spine, skimmer, cradle) the deck stood 72 to 240 m over the floor
+  it should be part of, with the wedge under the deck filling the shaft
+  mouth, and on the spine and the cradle one blast door was held open
+  around it.
+- A car's home is now its stop at the foot: bedded in its recess, or at its
+  landing where the foot could not be sunk (the cylinders' arm bores, the
+  Syndicate skimmer). `Sim` seatRide's `rideHome` and `Render.moverPose`'s
+  rest pose are the same stop, so a called car leaves from where it was
+  drawn and goes back there. Cars with neither keep the art's pose.
+- At rest in a recess both shaft doors are shut. A ride that starts at the
+  head waits for the car to come the whole run; the hold at the door was
+  already sized from the distance.
+- `test/liftrecess.test.js` section 5 and two checks in
+  `test/liftgates.test.js`, each seen failing first.
+
 ### Fixed (2026-12-20, text printed through text)
 
 Astra, with a picture of the ordnance page: "text should never clip over

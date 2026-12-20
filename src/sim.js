@@ -7377,7 +7377,21 @@
      * and otherwise leave it where the art put it — the pad at the top of
      * the shaft while she drove up to its foot). See moverAt. */
     p10.rideS = [seatS(A, 0), seatS(B, 1)];
-    p10.rideHome = Math.max(rng[0], Math.min(rng[1], 0));
+    /* HOME IS THE FOOT (2026-12-20). Home was where the art left the car,
+     * `0` along its run, and for an inclined hoist that is part-way up:
+     * measured on the library, deck 72 to 240 m over the floor of its foot
+     * room, the wedge under the deck standing in the room like a wall, and
+     * on the spine and the cradle one of the shaft's blast doors held open
+     * around it. Astra, with a picture of Anchor Yard's: "this thing
+     * should not block the entry to the elevator shaft itself, it needs to
+     * continue past the middle of the room and embed flush with the deck
+     * plate". So a car with a recess, or a landing where it could not be
+     * sunk, is called from that stop and goes back to it (Render.moverPose
+     * rests it there too, when no one has called it). A car with neither
+     * keeps the art's pose. A ride that starts at the head now waits for
+     * the car to come the whole run rather than half of it; the hold at
+     * the door (`wait` in routePhases) is already sized from the distance. */
+    p10.rideHome = low ? low.s : Math.max(rng[0], Math.min(rng[1], 0));
 
     /* ON AND OFF AN INCLINED CAR ALONG ITS RAILS (2026-11-04). A car in a
      * 45-degree bore (the cylinders' arms) stops at the bore's mouth, inside

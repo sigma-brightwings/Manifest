@@ -31,6 +31,8 @@
  *      it did.
  *   4. Same model, same recess: built again from the same library it comes
  *      out the same, to the triangle.
+ *   5. A car nobody has sent for rests in its recess, deck flush with the
+ *      floor and both shaft doors shut, and a ride calls it from there.
  *
  * The rails are read without the transfer router (Render.clearRoute is set
  * aside, as stationlift.test does): a ride and a level stub are never
@@ -268,6 +270,57 @@ try {
   check('she comes in level the whole way, down through the bay or into it', through > 0 && rollIn.length === 0,
         through + ' arrivals' + (rollIn.length ? ': ' + rollIn.join(', ') : ''));
   check('every other bay faces exactly as it did', moved.length === 0, moved.join(', '));
+
+  /* ---- 5. AT REST THE CAR IS IN ITS RECESS -------------------------------
+   * Astra, 2026-12-20, with a picture of Anchor Yard's hoist car standing
+   * in its foot room like a yellow wall: "this thing should not block the
+   * entry to the elevator shaft itself, it needs to continue past the
+   * middle of the room and embed flush with the deck plate". The recess
+   * was already there (section 1) and a ride already went down into it
+   * (section 2), but a car nobody had sent for was still drawn where the
+   * art left it, part-way up its run: measured on the library, its deck
+   * 72 to 240 m over the floor it should be part of, and on the spine and
+   * the cradle one of its shaft's blast doors held open around it. */
+  console.log('--- a car nobody has sent for rests in its recess ---');
+  let rests = 0, proud = [], ajar = [], awayHome = [];
+  let worstRest = 0;
+  const noFrame = { pos: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
+  R.setMoverStates([]);
+  R.setMoverRiders([]);
+  PLAIN.forEach(function (id) {
+    const lib = R.libPort(id);
+    if (!lib || !lib.movers) return;
+    lib.movers.forEach(function (mv) {
+      if (!mv.level || !mv.foot) return;
+      rests++;
+      const s = R.moverPose(mv, noFrame, RAD);
+      const off = Math.abs(mv.level.top + mv.axis[2] * s - mv.foot.floor);
+      worstRest = Math.max(worstRest, off);
+      if (off > 0.0003) proud.push(id + ' ' + mv.node + ' ' + (off * M).toFixed(0) + ' m');
+      (mv.gates || []).forEach(function (gt, i) {
+        if (R.liftGateOpen(gt, s) > 0) ajar.push(id + ' ' + mv.node + ' door ' + i);
+      });
+    });
+  });
+  PLAIN.forEach(function (id) {
+    R.assignPort(role, id);
+    if (R.portModelFor(st) !== id) return;
+    st.radius = RAD;
+    const lib = R.libPort(id), g = Gen.bayGeometry(st), n = Math.max(1, g.berths);
+    for (let b = 0; b < n; b++) {
+      if (!Gen.berthRoute(st, b)) continue;
+      const p = Sim.arrivalPath(st, b);
+      if (!p || !p.rideMover) continue;
+      const mv = lib.movers.filter(function (m) { return m.node === p.rideMover; })[0];
+      if (!mv || !mv.foot) continue;
+      if (Math.abs(p.rideHome - mv.foot.s) > 1e-9) awayHome.push(id + ' b' + b + ' ' + p.rideMover + ' home ' + p.rideHome.toFixed(4) + ', recess ' + mv.foot.s.toFixed(4));
+    }
+  });
+  check('there are recessed cars to look at', rests > 0, rests + '');
+  check('at rest its deck is flush with the floor of its foot room', proud.length === 0,
+        proud.length ? proud.join(', ') : 'worst ' + (worstRest * M).toFixed(2) + ' m');
+  check('and both its shaft\'s blast doors are shut', ajar.length === 0, ajar.join(', '));
+  check('a ride sends for it from there and sends it back there', awayHome.length === 0, awayHome.slice(0, 6).join(', '));
 
   /* ---- 4. SAME MODEL, SAME RECESS ---------------------------------------- */
   console.log('--- the same model is recessed the same way ---');
