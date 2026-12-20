@@ -40,6 +40,50 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-20, text printed through text)
+
+Astra, with a picture of the ordnance page: "text should never clip over
+itself. It should always sit in a frame with a scroll bar if there's not
+enough space for all characters to be readable without overlapping."
+
+Held as a rule for every page now, by `test/textoverlap.test.js`: the
+headless harness keeps where each piece of text lands, and every
+function-key page, every ship tab, every yard tab and the two pages off
+the keys are drawn docked and flying at 1600x900, 1280x720 and 1100x640
+and compared pair by pair (111 pages, about 5,000 pieces of text). It
+failed on 14 of the first 84 pages, which were these:
+
+- **Ordnance (F5).** With no charges aboard, "No rock torpedoes aboard."
+  and the two lines after it were drawn without moving the line down, so
+  the four notes were printed through all three. The longest note also
+  ran 9 px into the NOSE column. The column's words now sit in a 340 px
+  frame, wrapped to it.
+- **Mission board (F7).** A row's lines were budgeted in characters and
+  the budget was 64 px too generous: "no berths - a habitation unit
+  trades hold for people" ran under DETAILS and ACCEPT. Lines are cut by
+  measure short of the buttons, and a refusal is never the line that is
+  cut: when it does not fit beside the pay it takes its own line under
+  it and the row grows.
+- **Galaxy map (F6).** On a window under about 800 px tall the chart's
+  panel was drawn across the page's title bar and its "H help" line; it
+  is centred under the header now. The header's key list is cut short of
+  the title. The "N stars · here · range" line stops at the chart's
+  column instead of running under TERRITORY. The marks key gives way to
+  the scale bar on a small plot. And the readout on the right, whose
+  length is the system's, is a frame that scrolls: it used to run down
+  through the two lines of keys and out of the panel, at 1600x900 as
+  well. The wheel over the readout turns it; over the plot it still
+  zooms.
+
+New in `src/screens.js` for any page: `fitText` (one line cut to a width
+in pixels), `wrapPx`, `textFrame` (lines in a box, with a scroll bar and
+the wheel when they do not fit) and `scrollView` (the same for a column
+of mixed rows and paragraphs).
+
+Not yet under the rule: the status line ("Docked at ...") is still a
+plate drawn over the foot of whatever page is open, and the labels in
+the 3D view are placed by the camera.
+
 ### Fixed (2026-12-20, a truss through a berth door)
 
 - **An outwork's truss no longer runs in through a bay door.** Astra, on
