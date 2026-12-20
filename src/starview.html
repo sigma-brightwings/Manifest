@@ -601,7 +601,9 @@ void main() {
     st.fromSeed = true; st.seedLabel = ''; st.inGame = true;
     st.name = p.name; st.cls = p.cls; st.color = p.color;
     st.mass = p.mass; st.feh = p.feh; st.surface = p.surface.slice(); st.fossil = p.fossil;
-    st.compact = (p.exotic === 'wd' || p.exotic === 'ns') ? p.exotic : null;
+    /* A game magnetar ('mag') is drawn as the neutron star it is; its
+     * field (nsField, past 4.4e13 G) is what makes it a magnetar here. */
+    st.compact = p.exotic === 'mag' ? 'ns' : (p.exotic === 'wd' || p.exotic === 'ns') ? p.exotic : null;
     if (st.compact) {
       var cr = CRANGE[st.compact];
       st.tFrac = Math.max(0, Math.min(1, Math.log(p.temp / cr.T[0]) / Math.log(cr.T[1] / cr.T[0])));

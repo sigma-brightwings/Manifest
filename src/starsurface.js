@@ -1355,9 +1355,21 @@ void main() {
      * after every draw above (30 ms to 8 s, log-even). */
     if (p.exotic === 'ns') {
       p.period = Math.pow(10, -1.5 + r.next() * 2.4);
-      /* and its field, an ordinary pulsar's 10^11 to 10^13 gauss: the
-       * game has no magnetars, so the viewer shows none it has not got. */
+      /* and its field, an ordinary pulsar's 10^11 to 10^13 gauss. */
       p.nsField = { B: Math.pow(10, 11 + r.next() * 2), tilt: (10 + r.next() * 70) * Math.PI / 180, az: r.next() * Math.PI * 2 };
+    } else if (p.exotic === 'mag') {
+      /* A MAGNETAR (2026-12-20). This viewer was written when the game had
+       * none, and stars as engines brought six to every galaxy (stellar.js,
+       * exotic 'mag'). The viewer already draws one: a neutron star whose
+       * field is past 4.4e13 gauss (starview.html isMagnetar). So a game
+       * magnetar goes over as a neutron star with a magnetar's field,
+       * 10^14 to 10^15 gauss, and its spin is the one stellar.js gives it
+       * (2-12 s) so the viewer and the flight view agree. Its own branch,
+       * after every draw above, so no pulsar or ordinary star changes. */
+      var prof = global.Stellar && global.Stellar.profile ? global.Stellar.profile(b) : null;
+      p.period = 2 + 10 * r.next();                 // drawn either way, so the field's draws never shift
+      if (prof && prof.rotDays) p.period = prof.rotDays * 86400;
+      p.nsField = { B: Math.pow(10, 14 + r.next()), tilt: (10 + r.next() * 70) * Math.PI / 180, az: r.next() * Math.PI * 2 };
     }
     return p;
   }
@@ -1382,7 +1394,9 @@ void main() {
   }
 
   function forBody(b) {
-    if (!b || b.kind !== 'star' || b.exotic === 'wd' || b.exotic === 'ns') return null;
+    /* A magnetar ('mag', stellar.js) is a neutron star too: no convection
+     * to model, and its own drawing in gl.js (FRAG_STELLAR). */
+    if (!b || b.kind !== 'star' || b.exotic === 'wd' || b.exotic === 'ns' || b.exotic === 'mag') return null;
     var c = cache && cache.get(b);
     if (c) return c;
     var p = gameParams(b);

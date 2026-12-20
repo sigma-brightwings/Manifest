@@ -38,6 +38,152 @@ before they update.
 
 ---
 
+## Unreleased
+
+### Added (2026-12-16 to 19, stars as engines)
+
+- **Stars throw storms.** Every star's activity now follows from its
+  physics: how deep its convective envelope goes, how fast it spins, and
+  so how hard its dynamo runs (the Sun moderate, a fast red dwarf
+  saturated, an A star with no dynamo at all). An active star's flux loops
+  snap and set their neighbours off in cascades; the big snaps flare and
+  throw particle storms out through the system. Same star, same storms,
+  every visit. The stranger suns join in: a red giant's deep, slow
+  envelope snaps rarely but big; a white dwarf and a B star are near-quiet
+  but bright in the ultraviolet; a pulsar has no loops left, only a hard
+  glow and its wind. (`src/stellar.js`)
+- **Storms are dangerous even through a shield.** A shield takes most of a
+  storm and drains doing it, a fifth always gets through, and a big one
+  outlasts any shield. The worst storm a habitable zone sees is a few
+  sieverts through a shield; its light warns you 18-30 hours ahead, time
+  warp holds for it, and a port is the safe place to wait it out.
+- **Radiation dose.** The pilot, each crew member and the passengers carry
+  a dose that heals with a fortnight's half-life. Warnings at 0.25, 1, 2,
+  4 and 6 Sv; crew die past about 4.5 Sv, the pilot past 8, and the ship
+  goes to a salvage claim. The HUD shows the rate and what to fit.
+- **Three filters at the yard.** A UV-C/B canopy coat; a photochromic
+  canopy (both UV bands, and it darkens against the glare); and a hard
+  X-ray/gamma laminate for an internal slot. The canopy takes one
+  treatment. A white dwarf's or a B star's inner worlds want a canopy; a
+  pulsar's and a magnetar's want the laminate.
+- **Magnetars, six to a galaxy, out on the frontier.** Each hangs a hop
+  off a star nobody holds. Nobody holds a magnetar either, and nobody has
+  built there, but each has a remnant belt of supernova metal and fissiles
+  that surveys richer than anything in claimed space. Its field snaps
+  dozens of times a day; its hard glow kills anyone who lives at the belt
+  unfiltered, and with the laminate fitted it is a working trip, not a
+  home. A jump into one comes out at the belt, about 0.03 Sv/h bare.
+- **The stars 1.8.2 leaves plain get drawn.** A white dwarf, a pulsar and
+  a magnetar have no surface model, so they now draw through a shader of
+  their own: a white dwarf's hard little disc, a pulsar's spark, and a
+  magnetar's spark inside the glow of its field, with field loops that
+  snap when its storms do. Every other star keeps the 1.8.2 surface.
+- The system page names the star's activity and the filters it wants; the
+  encyclopedia has pages for all five stranger kinds.
+
+### Added (2026-12-19, the tank farms are worn and marked)
+
+- **Station tanks weather.** The tanks round a refinery or a fuel depot
+  were each one flat colour, which is all you can see of them from the
+  dock. Now every plate on a tank is its own shade. The side of a farm that
+  faces the traffic is sooted by thruster exhaust, stains run along each
+  tank from the valves at its ends, the welds under the bands are darker,
+  and there are hand marks round the hatch. Now and then a plate has been
+  replaced and is still clean, and now and then a whole tank is new.
+  Nothing runs downhill, because in orbit nothing does.
+- **And they are marked.** A ring round the outer end says what the tank
+  holds, in pipe-code colours: red hydrogen, blue oxygen, orange methane,
+  green water, charcoal nitrogen. Tanks holding anything that burns or
+  feeds a fire carry a band of diagonal yellow and black hazard stripes
+  round the inner end. Each tank's number is stencilled on its flank, and
+  the tanks in a farm are numbered in a run (31, 32, 33). On a Syndicate
+  station, where the tanks go black, so do the numbers.
+
+### Fixed (2026-12-19)
+
+- **The tank dressing from 1.7.2 was drawing in the wrong colour.** Its
+  darker end caps, weld seams and hatches all came out the renderer's
+  fallback blue-grey, because a second function further down the file had
+  the same name and quietly replaced the one they called. The same fault
+  hit the side of the lift car's wedge and the seal strips on the bay
+  doors, which now show the darker shade they were meant to.
+- **Saves:** unaffected. Nothing here is saved, and every station keeps the
+  outworks it had, where it had them.
+
+### Added (2026-12-19, scorch marks that stay)
+
+Astra: *"Let's do some lasting scorch marks for ships until repair."*
+
+- **Soot where a hull was hit.** Until now a hot spot that never opened
+  into a breach left nothing once it had cooled, so a ship that had been
+  through a long fight looked clean a minute later. Now every spot that
+  took a real hit keeps a dark, ragged scorch with soft streaks thrown out
+  from the strike and a faint ring of heat tint (straw going to blue) at
+  its edge, the colours steel takes when it has been hot.
+  - How dark and how wide it is comes from how much damage that spot took,
+    not how long ago: soot does not fade. One pulse from a light gun on a
+    light hull is enough to mark it (1% of the hull into one spot); glancing
+    pecks on a big freighter leave nothing until they add up. Full darkness
+    at 8% of the hull.
+  - It sits under the glow, so a fresh hit still looks hot and cools into
+    the scorch, and a breach is scorched round its lip.
+  - **Until repair:** a hull repaired to full is clean again, as before.
+    Stations scorch the same way, and their crews still patch a cold scar
+    after two days.
+  - **Room for fresh hits:** still at most ten marks on one hull. A new hit
+    always gets drawn; it pushes out a bare cold spot first, then the
+    faintest soot, and a breach outlives them all.
+  - Not drawn when it would be a pixel or two across, so a distant ship
+    does not look as if it has dead pixels on it.
+- **Tests:** `test/scars.test.js` (41 checks, 14 new). `tools/probe-scars.js`
+  now puts two cold scorch marks on your hull.
+
+- **Saves:** unaffected. Scars are still not saved: a reload shows a
+  patched hull.
+
+### Fixed (2026-12-19, a bribe no longer rewrites the past)
+
+- **Bribing a place twice changed wars that were already over.** The game
+  kept one record of your bribes for each star, and a new bribe there
+  replaced it. The wars between the empires are worked out from the start
+  of the calendar every time they are asked for, so the earlier bribe
+  dropped out of every month before the later one. On `kawartha`, a bribe
+  in month 12 brought an empire's first war forward four months, turned a
+  win into a loss and changed three wars; bribing again at year five put
+  the old history back, and a star that had changed hands changed back on
+  the chart.
+- **The same fault moved ports.** A port's building history read the same
+  record, so a second bribe could change who had built a piece that was
+  already standing.
+- Every bribe is now kept, dated, in order. A bribe can change only what
+  has not happened yet.
+- A pilot who never bribed anyone sees no difference: every seed's wars
+  and every port are exactly what they were.
+
+### Saves
+
+- **Unaffected.** The save version is unchanged. An older career has one
+  record for each star it bribed; that record becomes the first entry of
+  the new list the next time you bribe there, so nothing it did is lost.
+  What an older save cannot get back is any bribe that was already
+  overwritten before this fix.
+
+### Not built (stars as engines)
+
+- What you see and what hits you are still two schedules. The flares on a
+  1.8.2 surface (`StarSurface.nextFlares`) are not the snaps that throw
+  storms (`Stellar`), so a storm's warning can come with no flare on the
+  disc, and a flare on the disc may throw nothing. They should become one.
+
+### Saves (stars as engines)
+
+Survive. The dose fields are added and read as zero on an older save; the
+save version is unchanged. Every 1.8.0 star, stranger sun, border and port
+is where it was: the magnetars are appended after them from their own
+stream.
+
+---
+
 ## 1.8.3 "Great Stellated Icosahedron" (2026-12-18)
 
 Everything since 1.8.0 in one release: the downloads you can check

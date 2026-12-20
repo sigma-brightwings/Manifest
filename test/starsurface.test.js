@@ -153,7 +153,15 @@ check('and it survives the trip through a URL as JSON', jsonOk);
 check('a giant keeps its real age past the main sequence, and its generator size', SS.gameParams(bodies[3]).ageFrac === 1.12 && SS.gameParams(bodies[3]).R === 1.5e7);
 var pw = SS.gameParams(bodies[4]), pn = SS.gameParams(bodies[5]);
 check('remnants are answered for the viewer though forBody still declines them', pw.exotic === 'wd' && pn.exotic === 'ns' && !SS.forBody(bodies[4]) && !SS.forBody(bodies[5]));
-check('a neutron star gets a pulsar\'s spin and field, never a magnetar\'s (the game has none)', pn.period >= 0.03 && pn.period <= 8 && pn.nsField.B >= 1e11 && pn.nsField.B < 4.4e13);
+check('a neutron star gets a pulsar\'s spin and field, never a magnetar\'s', pn.period >= 0.03 && pn.period <= 8 && pn.nsField.B >= 1e11 && pn.nsField.B < 4.4e13);
+/* And a magnetar (stars as engines, exotic 'mag'): declined by forBody like
+ * the other remnants, and handed to the viewer as a neutron star with a
+ * magnetar's field and spin, so the viewer draws it as one. */
+var magB = { kind: 'star', name: 'Vesk', type: 'NS', color: '#c8dcff', mass: 1.4 * 1.98892e30, radius: 12, temp: 4e6, exotic: 'mag', exoticLabel: 'magnetar' };
+var pm = SS.gameParams(magB);
+check('a magnetar is declined by forBody and handed over with a magnetar\'s field and spin',
+      !SS.forBody(magB) && pm.exotic === 'mag' && pm.nsField && pm.nsField.B >= 1e14 && pm.nsField.B <= 1e15 && pm.period >= 2 && pm.period <= 12);
+check('and the viewer draws a game magnetar as a neutron star', page.indexOf("p.exotic === 'mag' ? 'ns'") >= 0);
 check('the same star every time', JSON.stringify(SS.gameParams(bodies[0])) === JSON.stringify(SS.gameParams(bodies[0])));
 check('the viewer reads a real star from its hash and loads it', page.indexOf('[#&]star=') >= 0 && page.indexOf('S.deriveGame(st.real)') >= 0 && page.indexOf('if (GAME) loadGame(') >= 0);
 check('and hands Escape back to the game', page.indexOf("starview: 'close'") >= 0);

@@ -53,9 +53,13 @@ check('a brand-new career knows none of this seed’s powers',
 check('but can still read what a power IS',
       L.factionKinds().length === 4,
       L.factionKinds().map(function (k) { return k.name; }).join(', '));
-check('and every world type, star class and government',
+/* The stranger suns and the magnetar (2026-12-16) have pages of their own
+ * beside the classes, ungated like them: what a magnetar IS is not a
+ * secret, only where one is. */
+check('and every world type, star class, strange star and government',
       L.types().length === Object.keys(Gen.PLANET_TYPES).length +
-                           Gen.STAR_CLASSES.length + Gen.GOVERNMENTS.length,
+                           Gen.STAR_CLASSES.length + Object.keys(Gen.EXOTIC_KINDS).length +
+                           Gen.GOVERNMENTS.length,
       L.types().length + ' entries, ungated');
 check('and every port pattern', L.portPatterns().length > 10,
       L.portPatterns().length + ' patterns');
