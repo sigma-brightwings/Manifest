@@ -119,7 +119,12 @@ check('a 30 x 4 drag with R on is a 30 x 4 piece', G.designer.plan.pieces.length
 G.designer.rot = 0;
 /* Rules the game does not read yet are labelled so. */
 G.designer.page = 'rules'; H.frame();
-check('the rules page says which settings the game does not read yet', /not yet read/.test(H.texts.join(' ')));
+var rtext = H.texts.join(' ');
+check('the rules page shows berths and the share for an orbital plan', /L berths/.test(rtext) && /stand in for/.test(rtext), rtext.slice(0, 120));
+check('and no switches for the rooms other systems need', !/Market desk: |Crew hall: |Bar: /.test(rtext));
+check('every setting on it is one the game reads, or says when it will be', !/not yet read/.test(rtext) && /applies once the game builds from plans/.test(rtext));
+var sh0 = SP.rules('orbit').share; D.shareStep(G, +0.05);
+check('the share is the kind\'s rule, not the plan\'s', Math.abs(G.designer.rules.orbit.share - (sh0 + 0.05)) < 1e-9 && !('share' in G.designer.plan));
 G.designer.rules = { orbit: { share: 0.3 } }; H.frame();
 check('a partial rules file does not stop the page drawing', /RULES/.test(H.texts.join(' ')) && /PROBLEMS|THIS PLAN SUITS/.test(H.texts.join(' ')));
 G.designer.page = null;

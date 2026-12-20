@@ -80,7 +80,10 @@ function orbitPlan(bayW) {
   u.M = P('berthM', 4 + SP.PIECES.berthL.w, 160, 'd0', 0);
   u.S = P('berthS', 4 + SP.PIECES.berthL.w + SP.PIECES.berthM.w, 160, 'd0', 0);
   u.bar = P('bar', -14, 100, 'd0', 0);
-  [['port', 'spine'], ['spine', 'L'], ['L', 'M'], ['M', 'S'], ['spine', 'bar']].forEach(function (pr) {
+  /* A station needs its market desk and crew hall too (REQUIRED_ROOMS). */
+  u.market = P('market', -10, 120, 'd0', 0);
+  u.hall = P('crewhall', -12, 140, 'd0', 0);
+  [['port', 'spine'], ['spine', 'L'], ['L', 'M'], ['M', 'S'], ['spine', 'bar'], ['spine', 'market'], ['spine', 'hall']].forEach(function (pr) {
     var d = SP.addDoor(o, u[pr[0]], u[pr[1]]); if (!d.ok) throw new Error(pr.join('-') + ': ' + d.why);
   });
   return { plan: o, u: u };

@@ -193,7 +193,7 @@
   function blank(kind, name) {
     return { format: FORMAT, kind: kind, name: name || 'untitled', seq: 0,
              decks: [{ id: 'd0', y: 0 }], pieces: [], doors: [],
-             suits: { roles: [], sizes: [] }, share: 0.25 };
+             suits: { roles: [], sizes: [] } };
   }
   function deckIds(plan) { return plan.decks.map(function (d) { return d.id; }); }
   /* A deck id no deck has yet (d0, d1 ... skipping any a file already uses). */
@@ -532,6 +532,14 @@
         if (PIECES[p.id].group === 'crewways') problems.push({ uid: p.uid, why: label(p) + ': crew ways need the entry and every ship path to pass, and they no longer do' });
       });
     }
+    /* The rooms other systems need (REQUIRED_ROOMS). */
+    if (NEEDS_ROOMS.indexOf(plan.kind) >= 0) {
+      REQUIRED_ROOMS.forEach(function (rq) {
+        if (!plan.pieces.some(function (p) { return p.id === rq.id; })) {
+          problems.push({ why: 'a station needs a ' + PIECES[rq.id].label.toLowerCase() + ' - ' + rq.why });
+        }
+      });
+    }
     /* power: listed, never a fault */
     var pw = power(plan);
     out.power = pw.carried.length ? { ok: false, why: pw.carried.map(function (c) { return c.why; }).join('; '), carried: pw.carried } : { ok: true };
@@ -598,10 +606,34 @@
    * there were rules (2026-12-19), so with them nothing moves. The designer
    * saves changed rules to data/stations/rules.json; tools/bake-plans.js
    * puts them in STATION_PLANS.rules. */
+  /* THE RULES WORK WITH ONE ANOTHER (Astra, 2026-12-19: "make sure the
+   * rules actually work with one another"):
+   *  - every rule shown is read, for the kinds it is shown for (RULES_READ):
+   *    berth counts and their order by walk.js layout, which builds orbital
+   *    and ground ports; sea platforms, cloud stations and rock pads take
+   *    their berths from their pads, so they show only the share, which
+   *    picks plans for ports once the game builds from them (Plan 2);
+   *  - the rooms other systems need - the market desk (trade), the crew
+   *    hall (hiring) and the bar (the people you talk to) - are not
+   *    switches, because switching one off would break those systems; they
+   *    are REQUIRED_ROOMS, which every station plan must have (check);
+   *  - how often a hand-made plan stands in is one setting, the kind's
+   *    share; a plan no longer carries a second one. */
   function defaults() {
-    return { berths: { L: [1, 1], M: [2, 3], S: [2, 4] }, largestNearEntry: true,
-             rooms: { bar: true, market: true, yardcounter: 'shipyard', crewhall: true }, share: 0.25 };
+    return { berths: { L: [1, 1], M: [2, 3], S: [2, 4] }, largestNearEntry: true, rooms: {}, share: 0.25 };
   }
+  var RULES_READ = {
+    orbit: ['berths', 'largestNearEntry', 'share'], ground: ['berths', 'largestNearEntry', 'share'],
+    sea: ['share'], cloud: ['share'], rock: ['share'], ship: []
+  };
+  var REQUIRED_ROOMS = [
+    { id: 'market', why: 'trade happens there' },
+    { id: 'crewhall', why: 'hiring happens there' },
+    { id: 'bar', why: 'the people you talk to are found there' }
+  ];
+  /* Kinds that have a concourse, and so need the rooms above: a rock pad
+   * is an elevator and quarters (walk.js rockLayout), and a ship is a ship. */
+  var NEEDS_ROOMS = ['ground', 'orbit', 'sea', 'cloud'];
   var RULES_DEFAULT = {};
   KINDS.forEach(function (k) { RULES_DEFAULT[k] = defaults(); });
   function rules(kind) {
@@ -613,7 +645,6 @@
     if (baked && typeof baked === 'object') {
       if (baked.berths && typeof baked.berths === 'object') ['L', 'M', 'S'].forEach(function (z) { if (range(baked.berths[z])) out.berths[z] = baked.berths[z].slice(); });
       if (typeof baked.largestNearEntry === 'boolean') out.largestNearEntry = baked.largestNearEntry;
-      if (baked.rooms && typeof baked.rooms === 'object') for (var r in out.rooms) if (typeof baked.rooms[r] === typeof out.rooms[r]) out.rooms[r] = baked.rooms[r];
       if (typeof baked.share === 'number' && baked.share >= 0 && baked.share <= 1) out.share = baked.share;
     }
     return out;
@@ -643,8 +674,7 @@
         return { uid: p.uid, id: p.id, decks: p.decks.slice(), x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, rot: p.rot || 0 };
       }),
       doors: plan.doors.map(function (d) { return { a: d.a, b: d.b, axis: d.axis, at: d.at, along: d.along }; }),
-      suits: { roles: (plan.suits && plan.suits.roles || []).slice(), sizes: (plan.suits && plan.suits.sizes || []).slice() },
-      share: typeof plan.share === 'number' ? plan.share : 0.25
+      suits: { roles: (plan.suits && plan.suits.roles || []).slice(), sizes: (plan.suits && plan.suits.sizes || []).slice() }
     };
   }
   function stringify(plan) { return JSON.stringify(clean(plan), null, 2) + '\n'; }
@@ -698,7 +728,7 @@
       if (!d || !uids[d.a] || !uids[d.b]) return { ok: false, why: 'a door leads to a piece that is not on the plan' };
     }
     o.suits = o.suits || { roles: [], sizes: [] };
-    if (typeof o.share !== 'number') o.share = 0.25;
+    delete o.share;   // the kind's rule now (rules().share); a plan does not carry one
     /* Never hand out a number a piece already has. */
     o.seq = Math.max(typeof o.seq === 'number' ? o.seq : 0, maxN);
     return { ok: true, plan: o };
@@ -711,7 +741,7 @@
     blank: blank, place: place, remove: remove, addDoor: addDoor, sharedWall: sharedWall,
     byUid: byUid, crewUnlocked: crewUnlocked, newDeckId: newDeckId, parse: parse, stringify: stringify,
     ENVELOPE: ENVELOPE, check: check, finished: finished, power: power, serves: serves,
-    RULES_DEFAULT: RULES_DEFAULT, rules: rules, suits: suits, toWalk: toWalk
+    RULES_DEFAULT: RULES_DEFAULT, rules: rules, suits: suits, RULES_READ: RULES_READ, REQUIRED_ROOMS: REQUIRED_ROOMS, toWalk: toWalk
   };
   refresh();
 

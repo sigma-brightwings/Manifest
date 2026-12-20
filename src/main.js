@@ -14351,6 +14351,7 @@
     /* With her hangar in it, where she has a ramp to walk up. */
     var plan = hangarPlan() || Walk.layout(port.id, {
       seed: G.seed || (G.galaxy && G.galaxy.seed) || '',
+      kind: port.surface ? 'ground' : 'orbit',      // which station rules it reads (2026-12-19)
       yard: !!(Combat.isShipyard && Combat.isShipyard(port)),
       livery: port.livery || 'civ', outfitter: outfitterFor(port),
       ships: walkShips(),
@@ -14448,6 +14449,7 @@
     ships[0].hangar = hs;
     var plan = global.Walk.layout(port.id, {
       seed: G.seed || (G.galaxy && G.galaxy.seed) || '',
+      kind: port.surface ? 'ground' : 'orbit',      // as startWalk: the same deck, so the same rules
       yard: !!(Combat.isShipyard && Combat.isShipyard(port)),
       livery: port.livery || 'civ', outfitter: outfitterFor(port),
       ships: ships, others: walkOthers(port), sea: seaWalkSpec(port)

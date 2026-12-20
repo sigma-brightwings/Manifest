@@ -107,16 +107,23 @@ pieces, and it also exposes a small set of generator rules (below).
 
 ### 4. The rule settings ("a bit")
 
-Per station kind, editable in the designer's side panel:
+Amended 2026-12-19 after Astra: "make sure the rules actually work with one
+another."
 
-- how many berths of each size (a range), and whether the largest sit
-  nearest the entry;
-- which concourse rooms a station has (bar, market, yard counter, crew
-  hall);
-- how often the game uses a hand-made plan instead of generating one.
-
-The generator reads these rules for every station it builds without a
-plan, so changing them changes the stations you have not drawn.
+- Every rule the designer shows is read, for the kinds it is shown for:
+  berth counts (a range per size) and whether the largest sit nearest the
+  entry, read by `walk.js` layout for orbital and ground ports, each from
+  its own kind's rules. Sea platforms, cloud stations and rock pads take
+  their berths from their pads, so they show no berth rules.
+- How often a hand-made plan stands in is one setting, the kind's share. A
+  plan no longer carries a share of its own. The share picks plans for
+  ports, which is Plan 2's work, and the page says so.
+- The market desk (trade), the crew hall (hiring) and the bar (the people
+  you talk to) are not switches, because switching one off would break
+  those systems. Every station plan (ground, orbit, sea, cloud) must have
+  them, and the check says why. A shipyard plan also needs its yard
+  counter. Rock pads (no concourse) and ships are exempt.
+- The defaults are the old numbers, so no station moves.
 
 ### 5. The plan shapes the bay you fly into, not only the inside
 

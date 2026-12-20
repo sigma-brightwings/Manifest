@@ -61,10 +61,13 @@ before they update.
   paths pass. **The power flow chart**: power runs from the reactor
   outward through the hallways, and an instrument with no powered path, or
   no mount on the hull edge, is carried, not usable, with the reason.
-- **Rule settings.** Berth counts by size and the like, read by the
-  generator for every station without a plan; the defaults are the old
-  numbers, so no station has moved. Plans say which roles and sizes they
-  suit and how often they stand in.
+- **Rule settings that work together.** Berth counts by size and their
+  order, read by the generator for orbital and ground ports, each from its
+  own kind's rules; the defaults are the old numbers, so no station has
+  moved. One share per kind says how often a plan stands in. The market
+  desk, crew hall and bar are not switches: hiring, trade and talk depend
+  on them, so every station plan must have them, and the check says why.
+  Plans say which roles and sizes they suit.
 - **Plans are files** in `data/stations/`, saved through a bridge that only
   a developer's run has and that reaches that one folder. `npm run plans`
   bakes the finished ones into `src/station-plans.js`. Walk it puts you on

@@ -27,6 +27,10 @@ var bay = SP.place(p, 'approach', 0, 40, 'd0', 0).piece;
 var berth = SP.place(p, 'berthS', 0, 100, 'd0', 0).piece;
 var sp = SP.place(p, 'spine', -4, 0, 'd0', 0, { w: 4, d: 129 }).piece;
 SP.addDoor(p, port.uid, sp.uid); SP.addDoor(p, sp.uid, berth.uid);
+/* The rooms a station needs (REQUIRED_ROOMS), off the spine's west side. */
+['market', 'crewhall', 'bar'].forEach(function (id, i) {
+  var r = SP.place(p, id, -4 - SP.PIECES[id].w, 20 + i * 16, 'd0', 0).piece; SP.addDoor(p, sp.uid, r.uid);
+});
 check('the test plan is finished', SP.finished(p).ok, SP.finished(p).why);
 fs.writeFileSync(path.join(dir, 'Small Ring.json'), SP.stringify(p));
 var draft = SP.blank('orbit', 'Draft'); SP.place(draft, 'berthS', 0, 0, 'd0', 0);

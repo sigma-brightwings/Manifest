@@ -327,8 +327,8 @@
     if (!have || typeof have !== 'object') { all[k] = base; return base; }
     if (!have.berths || typeof have.berths !== 'object') have.berths = base.berths;
     ['L', 'M', 'S'].forEach(function (z) { if (!Array.isArray(have.berths[z]) || have.berths[z].length !== 2) have.berths[z] = base.berths[z]; });
-    if (!have.rooms || typeof have.rooms !== 'object') have.rooms = base.rooms;
     if (typeof have.largestNearEntry !== 'boolean') have.largestNearEntry = base.largestNearEntry;
+    if (typeof have.share !== 'number') have.share = base.share;
     return have;
   }
   function ruleStep(G, size, end, by) {
@@ -348,10 +348,11 @@
     var s = G.designer.plan.suits, i = s.sizes.indexOf(size);
     if (i >= 0) s.sizes.splice(i, 1); else s.sizes.push(size);
   }
+  /* How often a hand-made plan stands in: the kind's rule, the one share. */
   function shareStep(G, by) {
-    var p = G.designer.plan;
-    p.share = Math.max(0, Math.min(1, Math.round((p.share + by) * 100) / 100));
-    say(G, 'this plan stands in for ' + Math.round(p.share * 100) + '% of the ports it suits');
+    var r = kindRules(G);
+    r.share = Math.max(0, Math.min(1, Math.round((r.share + by) * 100) / 100));
+    say(G, 'plans stand in for ' + Math.round(r.share * 100) + '% of ' + G.designer.plan.kind + ' ports (S saves the rules)');
   }
   function saveRules(G) {
     var text = JSON.stringify(ensureRules(G), null, 2) + '\n';
@@ -383,31 +384,42 @@
     return false;
   }
 
+  /* Only the rules the game reads for this kind (StationPlans.RULES_READ):
+   * berth counts and their order for orbital and ground ports, and the
+   * share for every station kind. The market desk, crew hall and bar are
+   * not switches here: other systems need them, so every station plan has
+   * to have them, and the check says so. */
   function drawRules(ctx, G, d, X, y, sp) {
-    var r = kindRules(G), x0 = X;
-    text(ctx, 'RULES  (' + d.plan.kind + ' stations with no plan)', X, y, '#ffb347', 'bold 12px monospace'); y += 16;
-    /* Only the orbital berth counts are read by the game so far (walk.js
-     * layout); the rest wait for Plan 2, and say so. */
-    if (d.plan.kind !== 'orbit') { text(ctx, 'not yet read by the game - Plan 2', X, y, '#6f86a6', '11px monospace'); y += 14; }
-    y += 4;
-    ['L', 'M', 'S'].forEach(function (sz) {
-      var b = r.berths[sz];
-      text(ctx, sz + ' berths  ' + b[0] + ' to ' + b[1], X, y + 13, '#cfe3ff');
-      button(ctx, d, X + 150, y, 22, 18, '-', false, true, function () { ruleStep(G, sz, 0, -1); });
-      button(ctx, d, X + 174, y, 22, 18, '+', false, true, function () { ruleStep(G, sz, 0, +1); });
-      button(ctx, d, X + 210, y, 22, 18, '-', false, true, function () { ruleStep(G, sz, 1, -1); });
-      button(ctx, d, X + 234, y, 22, 18, '+', false, true, function () { ruleStep(G, sz, 1, +1); });
-      y += 22;
-    });
-    text(ctx, 'below: not yet read by the game - Plan 2', X, y + 10, '#6f86a6', '11px monospace'); y += 16;
-    button(ctx, d, X, y, 250, 20, 'largest nearest the entry: ' + (r.largestNearEntry ? 'yes' : 'no'), false, true,
-           function () { r.largestNearEntry = !r.largestNearEntry; });
-    y += 26;
-    ['bar', 'market', 'crewhall'].forEach(function (rm) {
-      button(ctx, d, X, y, 250, 20, sp.PIECES[rm].label + ': ' + (r.rooms[rm] ? 'yes' : 'no'), false, true, function () { r.rooms[rm] = !r.rooms[rm]; });
-      y += 24;
-    });
-    y += 8;
+    var r = kindRules(G), x0 = X, read = sp.RULES_READ[d.plan.kind] || [];
+    text(ctx, 'RULES  (' + d.plan.kind + ' stations with no plan)', X, y, '#ffb347', 'bold 12px monospace'); y += 20;
+    if (read.indexOf('berths') >= 0) {
+      ['L', 'M', 'S'].forEach(function (sz) {
+        var b = r.berths[sz];
+        text(ctx, sz + ' berths  ' + b[0] + ' to ' + b[1], X, y + 13, '#cfe3ff');
+        button(ctx, d, X + 150, y, 22, 18, '-', false, true, function () { ruleStep(G, sz, 0, -1); });
+        button(ctx, d, X + 174, y, 22, 18, '+', false, true, function () { ruleStep(G, sz, 0, +1); });
+        button(ctx, d, X + 210, y, 22, 18, '-', false, true, function () { ruleStep(G, sz, 1, -1); });
+        button(ctx, d, X + 234, y, 22, 18, '+', false, true, function () { ruleStep(G, sz, 1, +1); });
+        y += 22;
+      });
+    } else if (d.plan.kind !== 'ship') {
+      text(ctx, 'berths come from its pads', X, y + 10, '#6f86a6', '11px monospace'); y += 18;
+    }
+    if (read.indexOf('largestNearEntry') >= 0) {
+      button(ctx, d, X, y, 250, 20, 'largest nearest the entry: ' + (r.largestNearEntry ? 'yes' : 'no'), false, true,
+             function () { r.largestNearEntry = !r.largestNearEntry; });
+      y += 26;
+    }
+    if (read.indexOf('share') >= 0) {
+      text(ctx, 'plans stand in for ' + Math.round(r.share * 100) + '% of ports', X, y + 13, '#cfe3ff');
+      button(ctx, d, X + 210, y, 22, 18, '-', false, true, function () { shareStep(G, -0.05); });
+      button(ctx, d, X + 234, y, 22, 18, '+', false, true, function () { shareStep(G, +0.05); });
+      y += 26;
+      /* The share picks plans for ports, which is Plan 2's work: honest
+       * about it until then. */
+      text(ctx, 'applies once the game builds from plans (plan 2)', X, y + 4, '#6f86a6', '11px monospace'); y += 16;
+    }
+    if (d.plan.kind !== 'ship' && d.plan.kind !== 'rock') y = wrap(ctx, 'every station plan needs a market desk, a crew hall and a bar', X, y + 10, SIDE - 28, '#6f86a6') + 8;
     text(ctx, 'THIS PLAN SUITS', X, y, '#ffb347', 'bold 12px monospace'); y += 8;
     ROLES.forEach(function (role, i) {
       var col = i % 3, row = Math.floor(i / 3);
@@ -418,10 +430,6 @@
       button(ctx, d, x0 + i * 60, y, 56, 20, 'size ' + sz, d.plan.suits.sizes.indexOf(sz) >= 0, true, function () { toggleSize(G, sz); });
     });
     y += 28;
-    text(ctx, 'stands in for ' + Math.round(d.plan.share * 100) + '% of them', X, y + 13, '#cfe3ff');
-    button(ctx, d, X + 200, y, 22, 18, '-', false, true, function () { shareStep(G, -0.05); });
-    button(ctx, d, X + 224, y, 22, 18, '+', false, true, function () { shareStep(G, +0.05); });
-    y += 26;
     text(ctx, 'S saves the rules   U closes this page', X, y + 10, '#6f86a6', '11px monospace');
     return y;
   }
@@ -719,6 +727,9 @@
       line(c.entry.ok, 'entry');
       line(c.ships.ok, 'ship paths');
       line(c.reach.ok, 'every room reachable');
+      if (sp.REQUIRED_ROOMS && ['ground', 'orbit', 'sea', 'cloud'].indexOf(d.plan.kind) >= 0) {
+        line(sp.REQUIRED_ROOMS.every(function (rq) { return d.plan.pieces.some(function (p) { return p.id === rq.id; }); }), 'market desk, crew hall, bar');
+      }
       line(!c.power || c.power.ok, 'power to everything');
       text(ctx, d.unlocked ? 'crew ways: open' : 'crew ways: after the entry and ship paths', X, y, d.unlocked ? '#7fe08a' : '#6f86a6'); y += 20;
     }
