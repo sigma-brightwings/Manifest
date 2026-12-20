@@ -454,7 +454,10 @@
    * buttons inside one: a hotspot would stay where it was drawn. */
   function scrollView(ctx, id, x, y, w, h, drawFn) {
     var st = frameState(id);
-    var foot = y, real = ctx.fillText;
+    /* A browser's context has fillText on its prototype, so the watcher is
+     * an own property to delete afterwards; a context that carries its own
+     * (render.test.js's stand-in does) gets its own put back instead. */
+    var foot = y, real = ctx.fillText, own = Object.prototype.hasOwnProperty.call(ctx, 'fillText');
     ctx.save();
     ctx.beginPath(); ctx.rect(x - 2, y, w + 4, h); ctx.clip();
     ctx.translate(0, -st.pos);
@@ -464,7 +467,7 @@
     };
     try { drawFn(st.over ? w - 14 : w); }
     finally {
-      if (Object.prototype.hasOwnProperty.call(ctx, 'fillText')) delete ctx.fillText;
+      if (own) ctx.fillText = real; else delete ctx.fillText;
       ctx.restore();
     }
     frameBar(ctx, st, x, y, w, h, foot + 6 - y);
