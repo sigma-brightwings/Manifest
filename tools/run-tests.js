@@ -52,7 +52,7 @@ var GROUPS = {
     'test/orbitline.test.js', 'test/heading.test.js', 'test/airdata.test.js',
     'test/twilight.test.js', 'test/polar.test.js', 'test/rings.test.js',
     'test/magnetosphere.test.js', 'test/magnetometer.test.js',
-    'test/turningground.test.js', 'test/stars.test.js', 'test/habitable.test.js', 'test/multiples.test.js',
+    'test/turningground.test.js', 'test/stars.test.js', 'test/starsurface.test.js', 'test/habitable.test.js', 'test/multiples.test.js',
     'test/saveroundtrip.test.js'
   ],
   render: ['test/render.test.js'],
@@ -67,7 +67,7 @@ var GROUPS = {
   ships: [
     'test/outside.test.js',
     'test/ships.test.js', 'test/shipyard.test.js', 'test/start.test.js', 'test/showcase.test.js',
-    'test/crew.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/reactorglow.test.js',
+    'test/crew.test.js', 'test/hands.test.js', 'test/crewoffer.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/reactorglow.test.js',
     'test/nosecockpit.test.js', 'test/walk.test.js', 'test/npc.test.js',
     'test/towers.test.js', 'test/airlock.test.js', 'test/rampride.test.js','test/hull-seal.test.js',
     'test/dialogue.test.js', 'test/boarding.test.js', 'test/boarding3.test.js'
@@ -100,7 +100,7 @@ var GROUPS = {
     'test/guild.test.js', 'test/dawdle.test.js', 'test/poaching.test.js',
     'test/captains.test.js', 'test/captain-stories.test.js', 'test/shipai.test.js',
     'test/messages.test.js', 'test/favours.test.js', 'test/rumours.test.js',
-    'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/legends.test.js', 'test/historypage.test.js', 'test/bartalk.test.js', 'test/groundports.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/tutorialgate.test.js', 'test/newcareer.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
+    'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/legends.test.js', 'test/houses.test.js', 'test/historypage.test.js', 'test/bartalk.test.js', 'test/groundports.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/tutorialgate.test.js', 'test/newcareer.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
     'test/cruisedrive.test.js', 'test/intercept.test.js'
   ]
 };

@@ -307,6 +307,7 @@
       lines.push('A WEEK WITHOUT PAY — your crew take their kit and go');
       /* Whoever is down at an outpost was not at the desk to walk out, and
        * has nowhere to walk to (2026-12-13). */
+      if (Crew && Crew.released) Crew.released(G, s.crew);
       s.crew = (s.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
     } else if (mine.unpaid > 0) {
       lines.push('PAYROLL SHORT — ' + mine.unpaid + ' d unpaid, ' + graceLeft(mine.unpaid));
@@ -345,6 +346,7 @@
       }
       if (pay.gone) {
         lines.push(rec.name + "'s crew went a week unpaid and left her");
+        if (Crew && Crew.released) Crew.released(G, rec.crew);
         rec.crew = (rec.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
       } else if (pay.unpaid > 0) {
         lines.push(rec.name + ' payroll short — ' + pay.unpaid + ' d unpaid, ' +
@@ -377,6 +379,7 @@
            * so there is nothing to hand back. A sale that paid out would
            * make abandoning a ship you cannot afford a way of cashing her
            * in — which is the opposite of what a foreclosure is. */
+          if (Crew && Crew.released) Crew.released(G, rec.crew);
           remove(G, rec.id);
           lines.push((rec.portName || 'The harbour') + ' sold the ' + rec.name +
                      ' against ' + owe + ' cr of unpaid berthing');

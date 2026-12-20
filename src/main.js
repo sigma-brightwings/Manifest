@@ -448,6 +448,8 @@
      * goes (the frame tick below), rather than sitting on screen for its
      * full twelve seconds over a ship already out in space. */
     if (G.startedDocked) G.dockedLine = { port: G.startedDocked.id };
+    /* A miner's always, whatever she flies: an outpost takes two. */
+    if (G.startedDocked) offerHands(G.startedDocked, 'start', { any: !!plan && plan.focus === 'mining' });
     if (G.startedDocked && plan) {
       /* A focus start says what it set you up for — in one line on the
        * pad, and in full in the captain's log, where it is still there
@@ -619,8 +621,6 @@
     G.ship.wagesTo = G.t;
     var refused = global.Start.outfitMining(G.ship, G);
     if (refused.length) console.warn('mining start refused', refused);
-    /* Two crew, so the link reaches people on the rock (start.js crewMining). */
-    var crew = global.Start.crewMining(G.ship, G.seed);
     G.ship.fwd = V.clone(at.fwd);
     G.ship.right = V.norm(V.cross(at.fwd, at.up));
     G.ship.up = V.cross(G.ship.right, G.ship.fwd);
@@ -642,12 +642,43 @@
     /* The belt's claim and survey come with the ship (start.js miningPapers),
      * so the drone can go down on the rock she opens beside. */
     var papers = global.Start.miningPapers(G, G.sys, G.t);
+    /* Two hands on a day's trial, on nobody's books until you sign them
+     * (Astra, 2026-12-16: hired "with the mining ship itself"). The page
+     * opens once the title is out of the way (frame).
+     *
+     * THE ONLY TWO (1.8.0). Two branches each gave this link an engineer and
+     * a pilot, one pair signed for nothing and one pair on trial, and git
+     * merged them without a conflict into four people. Crew must be hired,
+     * so the trial is the pair that stayed; signed, they found the outpost. */
+    var hands = head ? offerHands(head, 'mining-start', { trial: true }) : null;
     G.startLine = ('Mining start: SHIFT+K holds the rock ahead and SHIFT+G drops the gear - she settles onto it, and N sets a drone down' +
         (papers ? ' (you hold the claim on ' + papers.belt.name + ')' : '') +
-        (crew.length >= 2 ? '.  ' + crew[0].name + ' and ' + crew[1].name + ' are aboard: step off onto the rock and press F to found an outpost' : '') +
+        (hands ? '.  ' + hands.people[0].name + ' and ' + hands.people[1].name + ' are aboard on trial: sign them, step off onto the rock and press F to found an outpost' : '') +
         '.  Or hold SPACE to cut the rock and fly through the pieces to scoop them' +
         (head ? '.  ' + head.name + ' buys ore, and is locked' : '') + '.  Nothing here is saved');
     return true;
+  }
+
+  /* THE TWO WHO WORKED HER (crew.js offerWith, 2026-12-16). A career that
+   * opens in a hauler opens with their offer, in the hall beside her. */
+  function offerHands(port, key, opts) {
+    var Cw = global.Crew;
+    G.crewOffer = Cw && Cw.offerWith ? Cw.offerWith(G.ship.hullId, port, G.seed + '|' + key, G.t, opts) : null;
+    return G.crewOffer;
+  }
+  /* And what a trial's two say when nobody signed them: they get off at the
+   * first dock, and you are told where there are more. */
+  function endCrewTrial() {
+    var o = G.crewOffer;
+    if (!o || !o.trial) return;
+    var left = global.Crew.offerAt(G, null, G.t), at = G.sys.byId[G.ship.docked];
+    G.crewOffer = null;
+    if (!left.length) return;
+    var here = at && global.Start.isMiningHead(at);
+    var head = here ? at : (G.sys.ports || []).filter(function (p) { return global.Start.isMiningHead(p); })[0];
+    say(left.map(function (p) { return p.name; }).join(' and ') + (left.length > 1 ? ' take their kit and go' : ' takes their kit and goes') +
+        '.  ' + (here ? 'There are others in the crew hall here: F5, CREW'
+                      : head ? head.name + ' is a mining head, with people looking for work in its crew hall' : 'Any port has a crew hall') + '.', 10);
   }
 
   function startHost(sys) {
@@ -8715,6 +8746,7 @@
     G.gFelt = V.len(Sim.feltAccel(G.ship, G.sys, G.t)) / Sim.G0;
     if (G.ship.docked || G.arrivalPose) G.gPeak = null;
     else G.gPeak = Math.max(G.gPeak || 0, G.gFelt);
+    if (justDocked) endCrewTrial();
     if (justDocked) {
       var arrivedAt = G.sys.byId[G.ship.docked];
       /* Occupancy is measured at the instant the clamps close, not when
@@ -8949,6 +8981,7 @@
     if (global.Tutorial && G.tutorial && !G.tutorial.done) global.Tutorial.update(G, tutorialEnv());
     /* And when they are over, the ship picker at the first dock (startPick). */
     startPickCheck();
+    crewOfferCheck();
 
     /* THE GROUND TRACK. With a survey instrument aboard, whatever world you
      * are in orbit about is being mapped under you (survey.js). */
@@ -16421,7 +16454,8 @@
       npcScene = NpcM.stationScene(plan, port, G.sys, {
         t: G.t, seed: G.seed || '', livery: port && port.livery,
         navy: !!(Eco && Eco.navyPresent && Eco.navyPresent(G.sys)),
-        corruption: G.sys && G.sys.corruption, signed: signed
+        corruption: G.sys && G.sys.corruption, signed: signed,
+        offer: global.Crew && global.Crew.offerAt ? global.Crew.offerAt(G, port, G.t) : []
       });
       /* A hand you talked off another ship is aboard yours now, not in the
        * bar (dialogue.js RECRUIT keeps their id). */
@@ -16619,6 +16653,60 @@
         } }
     ];
   }
+  /* HER TWO HANDS, ASKING (2026-12-16): the demo link's offer, on the one
+   * page a ship in space can show it. Opens by itself once; after that it
+   * is a row in the pause menu for as long as they are aboard. */
+  function crewOfferOpen() {
+    G.crewOffer.asked = true;
+    G.menu = { page: 'crewoffer', sel: 0, edit: null, note: null };
+  }
+  function crewOfferCheck() {
+    if (!G.crewOffer || !G.crewOffer.trial || G.crewOffer.asked || G.menu || G.title || G.market || G.hyper || G.walk || G.showCatalogue || G.showHelp) return;
+    crewOfferOpen();
+  }
+  function crewOfferItems() {
+    var Cw = global.Crew, left = Cw.offerAt(G, null, G.t), all = 0;
+    function sign(list) {
+      /* Both or neither: the row says both. */
+      var due = list.reduce(function (a, p) { return a + Cw.signingFee(p); }, 0);
+      if (G.ship.credits < due) { if (G.menu) G.menu.note = 'That is ' + due + ' cr to sign; you are ' + Math.ceil(due - G.ship.credits) + ' short.'; return; }
+      for (var i = 0; i < list.length; i++) {
+        var r = Cw.signOffer(G, list[i].id, G.t);
+        if (!r.ok) { if (G.menu) { G.menu.note = r.why; G.menu.sel = 0; } return; }
+      }
+      HOOKS.sound('pay');
+      if (!Cw.offerAt(G, null, G.t).length) {
+        closeMenu();
+        say('They are yours. Step off onto the rock when she is down, and F founds an outpost with the two of them', 9);
+      } else if (G.menu) G.menu.sel = 0;
+    }
+    var items = left.map(function (p) {
+      var fee = Cw.signingFee(p); all += fee;
+      return { label: p.name + '  —  ' + fee + ' cr', dim: G.ship.credits < fee,
+               hint: p.title + ', ' + Cw.ratingWord(p.rating) + '  ·  ' + Cw.dailyWage(p) + ' cr/day', run: function () { sign([p]); } };
+    });
+    if (left.length > 1) items.unshift({ label: 'Sign them both  —  ' + all + ' cr', dim: G.ship.credits < all,
+      hint: 'an outpost takes two', run: function () { sign(left); } });
+    items.push({ label: 'Not now', hint: 'ask again from the Esc menu', run: closeMenu });
+    return items;
+  }
+  function drawCrewOfferPage(ctx, w, h) {
+    var m = G.menu, items = crewOfferItems();
+    var box = menuShell(ctx, w, h, 'HER LAST TWO HANDS', 'aboard on trial  ·  unsigned, they go at the first dock', items.length + 2);
+    for (var i = 0; i < items.length; i++) {
+      (function (i) {
+        menuRow(ctx, box, i, box.top + i * 30, items[i].label, items[i].hint, i === m.sel,
+                function () { m.sel = i; items[i].run(); }, items[i].dim);
+      })(i);
+    }
+    ctx.save();
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(160,185,220,0.55)';
+    ctx.fillText('arrows move  ·  Enter chooses', box.x + 34, box.y + box.h - 22);
+    ctx.restore();
+    if (m.note) drawMenuNote(ctx, box, m.note);
+  }
+
   function drawDetainPage(ctx, w, h) {
     var m = G.menu, d = m.detain, items = detainItems();
     var box = menuShell(ctx, w, h, 'DETAINED  ·  ' + d.port,
@@ -25278,6 +25366,9 @@
      * long as it waits, so closing the picker with Esc is never the end of
      * it. Undocked, the row is still here and says why it will not open —
      * the trade-in is done at a port. */
+    if (G.crewOffer && G.crewOffer.trial && global.Crew.offerAt(G, null, G.t).length) {
+      items.splice(1, 0, { label: 'Her last two hands', hint: 'aboard on trial: sign them, or they go at the first dock', run: crewOfferOpen });
+    }
     if (G.startPending && G.ship) {
       items.splice(1, 0, {
         label: 'Choose your ship',
@@ -25897,6 +25988,16 @@
       return;
     }
 
+    if (m.page === 'crewoffer') {
+      var co = crewOfferItems();
+      if (m.sel >= co.length) m.sel = 0;
+      if (k === 'arrowup') { m.sel = (m.sel - 1 + co.length) % co.length; return; }
+      if (k === 'arrowdown') { m.sel = (m.sel + 1) % co.length; return; }
+      if (k === 'enter' || k === ' ') { co[m.sel].run(); return; }
+      if (k === 'escape') closeMenu();
+      return;
+    }
+
     if (m.page === 'startpick') {
       var picks = startPickItems(m);
       if (m.sel >= picks.length) m.sel = 0;
@@ -26085,6 +26186,7 @@
     if (m.page === 'startpick') return drawStartPickPage(ctx, w, h);
     if (m.page === 'recap') return drawRecapPage(ctx, w, h);
     if (m.page === 'detain') return drawDetainPage(ctx, w, h);
+    if (m.page === 'crewoffer') return drawCrewOfferPage(ctx, w, h);
 
     var items = menuItems();
     var box = menuShell(ctx, w, h, 'PAUSED', currentCareerLine(), items.length + 1);
@@ -26903,6 +27005,7 @@
   }
 
   G.newGame = newGame;
+  G.miningStart = miningStart;   // crewoffer.test.js boots the link and counts who is aboard
   G.arrivalWatchStart = arrivalWatchStart;
   G.noGroundHere = noGroundHere;
   G.rockHold = rockHold;
