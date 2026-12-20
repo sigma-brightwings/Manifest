@@ -38,6 +38,39 @@ before they update.
 
 ---
 
+## Unreleased
+
+### Added (2026-12-19, the tank farms are worn and marked)
+
+- **Station tanks weather.** The tanks round a refinery or a fuel depot
+  were each one flat colour, which is all you can see of them from the
+  dock. Now every plate on a tank is its own shade. The side of a farm that
+  faces the traffic is sooted by thruster exhaust, stains run along each
+  tank from the valves at its ends, the welds under the bands are darker,
+  and there are hand marks round the hatch. Now and then a plate has been
+  replaced and is still clean, and now and then a whole tank is new.
+  Nothing runs downhill, because in orbit nothing does.
+- **And they are marked.** A ring round the outer end says what the tank
+  holds, in pipe-code colours: red hydrogen, blue oxygen, orange methane,
+  green water, charcoal nitrogen. Tanks holding anything that burns or
+  feeds a fire carry a band of diagonal yellow and black hazard stripes
+  round the inner end. Each tank's number is stencilled on its flank, and
+  the tanks in a farm are numbered in a run (31, 32, 33). On a Syndicate
+  station, where the tanks go black, so do the numbers.
+
+### Fixed (2026-12-19)
+
+- **The tank dressing from 1.7.2 was drawing in the wrong colour.** Its
+  darker end caps, weld seams and hatches all came out the renderer's
+  fallback blue-grey, because a second function further down the file had
+  the same name and quietly replaced the one they called. The same fault
+  hit the side of the lift car's wedge and the seal strips on the bay
+  doors, which now show the darker shade they were meant to.
+- **Saves:** unaffected. Nothing here is saved, and every station keeps the
+  outworks it had, where it had them.
+
+---
+
 ## 1.8.3 "Great Stellated Icosahedron" (2026-12-18)
 
 Everything since 1.8.0 in one release: the downloads you can check
