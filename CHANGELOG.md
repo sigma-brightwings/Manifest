@@ -40,6 +40,23 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-20, a truss through a berth door)
+
+- **An outwork's truss no longer runs in through a bay door.** Astra, on
+  the rail into Anchor Yard (the skimmer at Mirven VI): "there's a cargo
+  thing sticking out of the doors into a station". The stations' outworks
+  (tank farms, container stacks, solar wings on a truss) were kept clear
+  of the doors by where the outwork itself stood, and nobody asked the
+  truss that ties it back: at Anchor Yard a container stack stood 913 m
+  from berth 0's portal and its truss landed on the portal's leaf and ran
+  115 m in through the doorway. The truss is now checked too, against
+  every doorway and every berth's rail. Over 381 stations, 63 of 1106
+  trusses went through a doorway and 16 crossed a rail closely enough to
+  be flown through; now none do. A station none of whose trusses offended
+  looks exactly as it did; at the others the offending outwork stands
+  somewhere else on the hull (three stations carry one fewer). Saves are
+  untouched: outworks are drawn from the port, never stored.
+
 ### Added (2026-12-16 to 19, stars as engines)
 
 - **Stars throw storms.** Every star's activity now follows from its

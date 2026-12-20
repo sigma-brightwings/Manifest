@@ -7428,6 +7428,54 @@
     return best;
   }
 
+  /* HOW MUCH ROOM A TRUSS LEAVES A RAIL, in station radii. Not a hull's
+   * width guessed: a bay's. The widest thing a rail carries has to fit the
+   * bay at its end, and the bays measure 56 m across at a 1.32 km spine
+   * (0.021 radii a side). 0.05 is that with room to spare - 65 m at the
+   * smallest station, 90 m at Anchor Yard - and turns away 45 of the 1106
+   * trusses measured (4%), so the outworks stay as thick on the hull as
+   * they were. */
+  var OUTWORK_LANE = 0.05;
+
+  /* Closest approach of segments p1..q1 and p2..q2 (Ericson, Real-Time
+   * Collision Detection 5.1.9), in the units they are given in. */
+  function segSegDist(p1, q1, p2, q2) {
+    function cl(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+    var d1 = [q1[0] - p1[0], q1[1] - p1[1], q1[2] - p1[2]], d2 = [q2[0] - p2[0], q2[1] - p2[1], q2[2] - p2[2]];
+    var r = [p1[0] - p2[0], p1[1] - p2[1], p1[2] - p2[2]];
+    var a = dot3(d1, d1), e = dot3(d2, d2), f = dot3(d2, r), sp = 0, tp = 0;
+    if (a > 1e-12 && e > 1e-12) {
+      var c = dot3(d1, r), b = dot3(d1, d2), den = a * e - b * b;
+      sp = den > 1e-12 ? cl((b * f - c * e) / den) : 0;
+      tp = (b * sp + f) / e;
+      if (tp < 0) { tp = 0; sp = cl(-c / a); } else if (tp > 1) { tp = 1; sp = cl((b - c) / a); }
+    } else if (a > 1e-12) sp = cl(-dot3(d1, r) / a);
+    else if (e > 1e-12) tp = cl(f / e);
+    var dx = p1[0] + d1[0] * sp - p2[0] - d2[0] * tp, dy = p1[1] + d1[1] * sp - p2[1] - d2[1] * tp, dz = p1[2] + d1[2] * sp - p2[2] - d2[2] * tp;
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
+  /* Does segment a..c pass through a doorway: the aperture's rectangle
+   * (`basis`, `hb`), from behind its plane by the vestibule's depth
+   * (`along`, and 0.05 for the inner gate's own run) to 0.02 outside its
+   * gate. A slab clip along the door's three axes. */
+  function segInDoor(a, c, ap) {
+    var axes = [[ap.normal, -((ap.along || 0) + 0.05), (ap.along || 0) + 0.02],
+                [ap.basis[0], -ap.hb[0], ap.hb[0]], [ap.basis[1], -ap.hb[1], ap.hb[1]]];
+    var t0 = 0, t1 = 1;
+    for (var i = 0; i < 3; i++) {
+      var ax = axes[i][0], lo = axes[i][1], hi = axes[i][2];
+      var pa = (a[0] - ap.mid[0]) * ax[0] + (a[1] - ap.mid[1]) * ax[1] + (a[2] - ap.mid[2]) * ax[2];
+      var pc = (c[0] - ap.mid[0]) * ax[0] + (c[1] - ap.mid[1]) * ax[1] + (c[2] - ap.mid[2]) * ax[2];
+      var d = pc - pa;
+      if (Math.abs(d) < 1e-12) { if (pa < lo || pa > hi) return false; continue; }
+      var u0 = (lo - pa) / d, u1 = (hi - pa) / d;
+      t0 = Math.max(t0, Math.min(u0, u1)); t1 = Math.min(t1, Math.max(u0, u1));
+      if (t0 > t1) return false;
+    }
+    return true;
+  }
+
   function stationOutworks(port, model) {
     var key = model + '|' + port.id;
     if (port._outworks && port._outworks.key === key) return port._outworks.mesh;
@@ -7458,6 +7506,58 @@
         var dl = vlen(d);
         if (dl < 0.45) return false;
         if ((d[0] * ko.dir[0] + d[1] * ko.dir[1] + d[2] * ko.dir[2]) / dl > 0.766) return false;   // cos 40°
+      }
+      return true;
+    }
+
+    /* THE TIE AS WELL AS THE OUTWORK (2026-12-20). Astra, on the rail into
+     * Anchor Yard, a skimmer at Mirven VI: "there's a cargo thing sticking
+     * out of the doors into a station". `clear` above only ever asked
+     * where the OUTWORK stood: a container stack 913 m from berth 0's
+     * portal and 57 degrees off its axis passed it. But the truss that
+     * ties it back runs for the hub, not along the door's axis, and its
+     * foot is put just inside "the outermost face this way" - which was
+     * the portal's own leaf. So the truss landed on the door and ran 115 m
+     * in through the doorway, in the way of everything the door is for.
+     *
+     * So the truss is asked too, as a segment from its foot to the
+     * outwork, against two things. THE DOORWAYS: each aperture's own
+     * rectangle (portDoors), from behind its plane by the vestibule's
+     * depth to just outside its gate; a truss that passes through that
+     * box is in a door. THE RAILS: every berth's arrival path (the same
+     * corners the ship is flown down, inside the hull and out); a truss
+     * within OUTWORK_LANE of one is in a ship's way. Measured over the 381
+     * orbital ports test/outworks.test.js sweeps, 1106 trusses: 63 went
+     * through a doorway, 16 passed within 0.02 radii of a rail (8 m at
+     * the worst - flown straight through) and 45 within 0.05.
+     *
+     * A try that fails is skipped exactly as one `clear` turns away, so a
+     * port none of whose trusses offended keeps every outwork where it
+     * was; the others draw on down the same stream and stand somewhere
+     * else. Visual only: nothing in the sim reads an outwork. */
+    var doorBoxes = [], rails = [];
+    var pdoors = portDoors(model);
+    ((pdoors && pdoors.apertures) || []).forEach(function (ap) {
+      if (ap && ap.mid && ap.normal && ap.basis && ap.hb) doorBoxes.push(ap);
+    });
+    var SimLib = global.Sim;
+    if (SimLib && SimLib.arrivalPath) {
+      for (var rb = 0; rb < nb.length; rb++) {
+        var rpath = null;
+        try { rpath = SimLib.arrivalPath(port, rb); } catch (e) { rpath = null; }
+        if (!rpath) continue;
+        var rpts = [];
+        for (var rk = 0; rk < rpath.length; rk++) {
+          if (rk === 9 && rpath.through) for (var rt2 = 0; rt2 < rpath.through.length; rt2++) rpts.push([rpath.through[rt2].x, rpath.through[rt2].y, rpath.through[rt2].z]);
+          if (rpath[rk]) rpts.push([rpath[rk].x, rpath[rk].y, rpath[rk].z]);
+        }
+        if (rpts.length > 1) rails.push(rpts);
+      }
+    }
+    function tieClear(a, c) {
+      for (var k = 0; k < doorBoxes.length; k++) if (segInDoor(a, c, doorBoxes[k])) return false;
+      for (var r = 0; r < rails.length; r++) {
+        for (var q = 0; q + 1 < rails[r].length; q++) if (segSegDist(a, c, rails[r][q], rails[r][q + 1]) < OUTWORK_LANE) return false;
       }
       return true;
     }
@@ -7498,8 +7598,10 @@
         if (vlen(dq) < 0.5) { crowded = true; break; }
       }
       if (crowded) continue;
+      var foot = reach * 0.97 - 0.04;
+      if (!tieClear([out[0] * foot, out[1] * foot, out[2] * foot], p)) continue;
       placed.push(p);
-      ties.push({ dir: out, dist: dist, reach: reach, inner: reach * 0.97 - 0.04, R: R });
+      ties.push({ dir: out, dist: dist, reach: reach, inner: foot, R: R });
       var az = vnorm(out);
       var ref = Math.abs(az[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
       var ax = vnorm(vcross(ref, az)), ay = vcross(az, ax);
@@ -21230,7 +21332,7 @@
     drawPortDressing: drawPortDressing,
     drawStationLights: drawStationLights,
     drawStationOutworks: drawStationOutworks,
-    stationOutworks: stationOutworks, hullReach: hullReach, outworkPart: outworkPart,
+    stationOutworks: stationOutworks, hullReach: hullReach, outworkPart: outworkPart, OUTWORK_LANE: OUTWORK_LANE,
     drawPortLamps: drawPortLamps,
     drawPortDoors: drawPortDoors,
     /* How far a leaf slides, in PAD RADII, for anything that needs to
