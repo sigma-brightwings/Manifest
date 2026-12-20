@@ -69,6 +69,39 @@ before they update.
 - **Saves:** unaffected. Nothing here is saved, and every station keeps the
   outworks it had, where it had them.
 
+### Fixed (2026-12-18, takeoff, boarding and deck lifts)
+
+- **Leaving a ground port sets you down on the launch pad, and R lifts you
+  straight up.** The car used to hand you over hovering nose to the sky
+  45 m or more over the pad. R, the key every ground message calls "lift
+  straight up", pushed you sideways out of that hold and into the ground,
+  and any other key, or two idle minutes, let go and dropped you. Now the
+  car's last metres carry you to the pad and stand you on your gear, level,
+  drive cold: R starts the drive and lifts, as on any ground. The tutorial's
+  launch and climb lessons follow.
+- **U in a ground port's market no longer drops you down the shaft.** It
+  undocked straight off the berth with no clearance and no car; it now asks
+  for the doors and rides the car up like the cockpit's U.
+- **A hop off the pad that settles back lands on the pad.** It used to fall
+  the length of the port's shaft and the ship was lost.
+- **Boarding ramps, stairs and lifts ride smoothly.** Ramps and stairs were
+  drawn in 20 steps (the Tallyman's stair jumped 0.29 m at a time), and an
+  open door shivered every other frame. Every ride now eases in and out with
+  no jolt and takes 1.25x as long (Tallyman stair 8.1 s, Crawler lift
+  16.5 s). Tested on every hull at a berth, in flight and landed.
+- **Deck lifts are closed in at every landing.** On the Carrier's,
+  Capital's, Meridian's and Leviathan's lower decks the landing doorway had
+  no sill, jambs or head, so stopped there you saw space through slits beside
+  the car. The car doors' centre seam and the shaft's guide rails no longer
+  shimmer. The Crawler's shaft and airlock fixes from 1.7.1 are now held by
+  a test.
+
+- The station lifts (recesses, landings, blast doors, belly-down
+  vertical bays) come in their own change.
+- **Saves:** unaffected. A career saved on the car or in the old hold
+  loads docked at the port, as before; one saved on a pad loads standing
+  on it.
+
 ### Added (2026-12-19, scorch marks that stay)
 
 Astra: *"Let's do some lasting scorch marks for ships until repair."*
