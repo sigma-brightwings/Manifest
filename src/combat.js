@@ -505,6 +505,42 @@
                   minDev: 0.35, minStanding: -100, minCrime: 0, grey: false,
                   pitch: 'Rated for atmospheric entry. Increasingly popular with beam crews.' },
 
+    /* ---- radiation filters (2026-12-16, stellar.js) ----------------------
+     * Astra: "we either need UV-C/B and UV-A/Blue light filters, and hard
+     * X-ray/gamma ray filter." Three filters, in two places:
+     *
+     *   THE CANOPY, one utility slot, one group. The UV-C/B coat is clear
+     *   glass that stops the burning end; the photochromic canopy is that
+     *   coat with a UV-A/blue layer on top that darkens with the light.
+     *   Photochromic glass is ACTIVATED by ultraviolet and stops it as a
+     *   matter of course, so the second carries the first - and a small
+     *   hull with two utility slots does not have to give both of them to
+     *   glass.
+     *
+     *   THE CREW SPACES, an internal slot: a high-Z laminate round the
+     *   cockpit and the cabins. Heavy, because that is what stopping gamma
+     *   costs. Takes most of a storm's secondaries too, never all.
+     *
+     * `filters` is what stellar.js reads, through ship.filters (syncLegacy
+     * unions them). The cuts themselves are Stellar.FILTER_CUT. None of the
+     * three is correct in every build: a trade run round yellow stars never
+     * needs them, and the frontier's magnetars and blue giants always do. */
+    uvcoat: { id: 'uvcoat', name: 'UV-C/B canopy coat', slot: 'utility',
+              kind: 'filter', filters: ['uvbc'], price: 1400, power: 0, mass: 0.2,
+              uniqueGroup: 'canopy',
+              minDev: 0.20, minStanding: -100, minCrime: 0, grey: false,
+              pitch: 'Clear to the eye, opaque to the part of starlight that burns. Ninety-nine in a hundred.' },
+    photochromic: { id: 'photochromic', name: 'Photochromic canopy', slot: 'utility',
+                    kind: 'filter', filters: ['uvbc', 'blue'], price: 4600, power: 0.1, mass: 0.4,
+                    uniqueGroup: 'canopy',
+                    minDev: 0.35, minStanding: -100, minCrime: 0, grey: false,
+                    pitch: 'The UV-C/B coat, with a UV-A/blue layer that darkens as the glare rises. Fly a blue giant by eye.' },
+    hardlaminate: { id: 'hardlaminate', name: 'Hard X-ray/gamma laminate', slot: 'internal',
+                    kind: 'filter', filters: ['hard'], price: 11800, power: 0, mass: 6,
+                    unique: true,
+                    minDev: 0.45, minStanding: -100, minCrime: 0, grey: false,
+                    pitch: 'High-Z sheet round the crew spaces. Stops most of the hard stuff and some of a storm. Not all of either.' },
+
     /* ---- heat sinks -----------------------------------------------------
      * A rack, not a slot each: individually-slotted consumables would eat
      * the whole utility budget and turn the decision into "sinks or a
@@ -2580,6 +2616,17 @@
 
     ship.heatshield = heatshield;
     ship.heatShed = heatshield ? MODULES.heatshield.shed : 0;
+
+    /* The radiation filters, unioned (stellar.js reads ship.filters). A
+     * fresh object each time, so pulling the laminate cannot leave a stale
+     * `hard: true` behind. */
+    var filters = {};
+    for (var fl = 0; fl < list.length; fl++) {
+      var fit = list[fl].item;
+      if (fit.kind !== 'filter' || !fit.filters) continue;
+      for (var fj = 0; fj < fit.filters.length; fj++) filters[fit.filters[fj]] = true;
+    }
+    ship.filters = filters;
 
     /* ---- and what the hab units did to the hold --------------------------
      * Derived here rather than tracked, for the reason every other derived
@@ -6622,12 +6669,35 @@
     return e.v * Math.pow(0.5, age / CORRUPTION_HALFLIFE);
   }
 
+  /* AND A DATED LIST BESIDE IT (2026-12-19). `corruptionShift` is one
+   * record a star, overwritten by the next bribe there, and that is all
+   * "how bought is this place NOW" needs. But wars.js and growth.js do not
+   * ask about now: they replay a history from month 0, asking what the
+   * shift was in every month along the way, and from one record the answer
+   * for any month before the latest bribe is "nothing". So a second bribe
+   * at a star took the first one out of the past. Measured on `kawartha`:
+   * a bribe in month 12 brought an empire's first war forward four months,
+   * turned a win into a loss and changed three wars; a bribe at year five
+   * put the unbribed history back, and a star that had changed hands
+   * changed back.
+   *
+   * `G.corruptionLog[id]` is every record that star has had, oldest first,
+   * and nothing in it is ever rewritten - so a bribe can only change what
+   * has not happened yet. A career saved before the log existed has just
+   * the one record; it goes in as the first entry the first time the star
+   * is bribed again, so that bribe does not wipe it either. */
   function bumpCorruption(G, amount) {
     if (!(amount > 0) || !G.here) return;
     var id = G.here.id;
     var cur = decayedShift(G, id);
     G.corruptionShift = G.corruptionShift || {};
-    G.corruptionShift[id] = { v: Math.min(CORRUPTION_SHIFT_CAP, cur + amount), t: G.t };
+    G.corruptionLog = G.corruptionLog || {};
+    var log = G.corruptionLog[id] || (G.corruptionLog[id] = []);
+    var was = G.corruptionShift[id];
+    if (!log.length && was && was.v) log.push({ v: was.v, t: was.t || 0 });
+    var rec = { v: Math.min(CORRUPTION_SHIFT_CAP, cur + amount), t: G.t };
+    G.corruptionShift[id] = rec;
+    log.push({ v: rec.v, t: rec.t || 0 });
   }
 
   /* `base` is whatever the caller already resolved `sys.corruption` (or its

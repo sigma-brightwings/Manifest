@@ -442,6 +442,10 @@
         sys: s.sys || {}, air: s.air != null ? s.air : 1,
         pips: s.pips || null, repairJob: s.repairJob || null,
         paxHypoxia: s.paxHypoxia || 0,
+        /* Additive (stellar.js, 2026-12-16): the pilot's radiation dose and
+         * the passengers' shared one, Sv. Each crew member's rides on their own
+         * record in `crew`. Absent reads as none, which an older save was. */
+        dose: s.dose || 0, paxDose: s.paxDose || 0,
         /* Additive: the outside a hull is wearing, when it is not its own. */
         meshKind: s.meshKind || null,
         /* The four legacy fields are still written, and deliberately so:
@@ -561,6 +565,11 @@
        * none and every system reads exactly its generated baseline, which
        * is the correct answer for a pilot who never bribed anyone. */
       corruptionShift: G.corruptionShift || {},
+      /* Every bribe, dated, by star (Combat.bumpCorruption, 2026-12-19):
+       * what wars.js and growth.js replay their histories from. Additive:
+       * an older career loads with none and reads its one record a star,
+       * exactly as it did. */
+      corruptionLog: G.corruptionLog || {},
       missions: G.missions || [],
       /* THE TWO AUTHORED CHAINS AND THE CHOICE BETWEEN THEM. `allegiance`
        * is set exactly once, when a third chapter is taken, and nothing
@@ -767,7 +776,7 @@
     ['surveys', 'claims', 'extracted', 'licences', 'marks', 'markCredited', 'suspended', 'patron',
      'powers', 'milsats', 'digs', 'people', 'tithe', 'turncoats', 'workoff', 'onTheTake', 'sabotage',
      'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'heardLore', 'handsTaken', 'deadPanels', 'npcDrones', 'protectionSeen',
-     'queueJumps', 'troublemaker', 'corruptionShift'].forEach(function (k) { G[k] = {}; });
+     'queueJumps', 'troublemaker', 'corruptionShift', 'corruptionLog'].forEach(function (k) { G[k] = {}; });
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
     /* And the pass a pip was in the middle of (claims.js resetPips). */
     if (global.Claims && global.Claims.resetPips) global.Claims.resetPips();
@@ -984,6 +993,8 @@
     s.pips = (d.pips && typeof d.pips === 'object') ? d.pips : null;
     s.repairJob = (typeof d.repairJob === 'string') ? d.repairJob : null;
     s.paxHypoxia = d.paxHypoxia > 0 ? d.paxHypoxia : 0;
+    s.dose = d.dose > 0 ? d.dose : 0;
+    s.paxDose = d.paxDose > 0 ? d.paxDose : 0;
     if (d.meshKind) s.meshKind = d.meshKind;
     s.conv = (d.conv && Array.isArray(d.conv.list)) ? d.conv : null;
     s.gun = d.gun; s.turret = d.turret; s.shield = d.shield;
@@ -1051,6 +1062,8 @@
     G.expelled = data.expelled || null;
     G.corruptionShift = (data.corruptionShift && typeof data.corruptionShift === 'object')
       ? data.corruptionShift : {};
+    G.corruptionLog = (data.corruptionLog && typeof data.corruptionLog === 'object')
+      ? data.corruptionLog : {};
     G.missions = data.missions || [];
     G.powers = data.powers || {};
     G.allegiance = data.allegiance || null;

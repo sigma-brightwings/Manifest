@@ -53,7 +53,7 @@ var GROUPS = {
     'test/twilight.test.js', 'test/polar.test.js', 'test/rings.test.js',
     'test/magnetosphere.test.js', 'test/magnetometer.test.js',
     'test/turningground.test.js', 'test/stars.test.js', 'test/starsurface.test.js', 'test/habitable.test.js', 'test/multiples.test.js',
-    'test/saveroundtrip.test.js',
+    'test/saveroundtrip.test.js', 'test/stellar.test.js', 'test/magnetars.test.js',
     'test/workshop.test.js'
   ],
   render: ['test/render.test.js'],
