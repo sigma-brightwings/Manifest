@@ -190,6 +190,46 @@ also make sense in real life. we need option B."
   flight down to the cloud deck and back up through the atmosphere. Built
   from floating plans whose medium is cloud. This is the last part built.
 
+## Sections, consoles, and power (added 2026-12-19)
+
+Astra, approving the first plan: "a good place to start would be taking
+every current ship type, module type, and ship subsystem, and turning each
+of them into its own section. Stellar cartography and geophysics can be
+reached from the same room, and the console which accesses that subsystem
+is linked to that room type. The same goes for hallways and greeble
+placement within the ship; they should match what part of the ship is
+served by them. This might be best served by having a power flow-chart,
+where power has to go from the reactor room outward to exterior components
+for the ship's instruments to be useful or just carried."
+
+- **The catalogue is built from the game, not typed in.** Every hull type
+  (`Combat.HULLS`), every kind of module (`Combat.EQUIPMENT`, by its slot
+  and kind) and every subsystem (reactor, reactor control, engines, life
+  support, quarters, cargo, airlock, cockpit or bridge, hangar, lift, tram)
+  is a section. A test fails if a hull or a module kind has no section, so
+  a new one cannot be forgotten.
+- **A hull type is a section too:** a berth or hangar fitted to that hull,
+  for stations and for carriers like the Crawler. *(my reading of "every
+  current ship type")*
+- **Consoles belong to room types.** A section lists the consoles it
+  serves; a room type can host several. Stellar cartography and geophysics
+  share one room, the survey room, which carries the consoles of the survey
+  scanners, the magnetometer, the gravimeters and the sounders. A console
+  works only in a room of its type.
+- **Hallways and greebles say what they serve.** A corridor carries the
+  sections its doors lead to (the reactor trunk, the survey passage); the
+  hull detail outside a section matches that section (a gun's hardpoint,
+  a scanner's antenna, a drive's nozzles). In this plan that is data on the
+  plan; drawing it is part of the game building from plans (Plan 2).
+- **The power flow chart.** Power leaves the reactor section and runs
+  outward through conduits (along the hallways) to each section and on to
+  its exterior components. The designer shows it as a flow chart over the
+  plan. An instrument with no powered path is carried, not usable, and the
+  check says which and why.
+- **Ships as well as stations.** The designer gets a fourth mode, Ship,
+  with the same format, pieces, checks and power chart. The launcher gets a
+  Ship button. The game building ships from plans is Plan 2, with stations.
+
 ## Goals
 
 - Astra can lay out ground, orbital and floating stations, walk them and
