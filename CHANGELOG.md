@@ -38,6 +38,44 @@ before they update.
 
 ---
 
+## Unreleased
+
+### Added (2026-12-19)
+
+- **The developer launcher.** On a developer's run (from source, or the
+  built app started with `--dev`) a launcher opens before the game: seed,
+  start (normal, mining, showcase, arrival), the developer panel, Play,
+  the four designers, the plans folder, Run tests with its output, and the
+  crash log. A release still opens the game directly.
+  `tools/make-dev-shortcut.ps1` makes a "Manifest (dev)" desktop shortcut.
+- **The station and ship designers.** Ground, Orbit, Floating (water or
+  cloud) and Ship, inside the game. Pieces come in Astra's groups (entry,
+  berths, elevators, concourses, interstitial, crew ways) and from the game
+  itself: every hull type is a berth, every module kind and every
+  subsystem is a section, and a console belongs to its room type (the
+  survey room serves stellar cartography and geophysics alike). Stamps lay
+  down the usual arrangements: a berth row, a concourse block, a lift core.
+  The 45-degree angled cargo elevator, the vertical pad lift, cargo and
+  passenger lifts, stairs and inclined ladders join decks; doors come as
+  doors, blast doors (wall-wide, as the bays have), airlocks and hatches.
+- **Checks in words.** Every room reachable from the entry; every berth
+  flyable by a ship of its size (berths and gaps sized from the measured
+  hulls); crew elevators and catwalks only once the entry and the ship
+  paths pass. **The power flow chart**: power runs from the reactor
+  outward through the hallways, and an instrument with no powered path, or
+  no mount on the hull edge, is carried, not usable, with the reason.
+- **Rule settings that work together.** Berth counts by size and their
+  order, read by the generator for orbital and ground ports, each from its
+  own kind's rules; the defaults are the old numbers, so no station has
+  moved. One share per kind says how often a plan stands in. The market
+  desk, crew hall and bar are not switches: hiring, trade and talk depend
+  on them, so every station plan must have them, and the check says why.
+  Plans say which roles and sizes they suit.
+- **Plans are files** in `data/stations/`, saved through a bridge that only
+  a developer's run has and that reaches that one folder. `npm run plans`
+  bakes the finished ones into `src/station-plans.js`. Walk it puts you on
+  foot in the plan.
+
 ## 1.8.3 "Great Stellated Icosahedron" (2026-12-18)
 
 Everything since 1.8.0 in one release: the downloads you can check

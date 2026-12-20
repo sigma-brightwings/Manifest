@@ -726,6 +726,8 @@
     /* The showcase start (start.js SHOWCASE) shares kawartha's seed and
      * must never overwrite the career a player has there. */
     if (G && G.showcase) return false;
+    /* Nor the station designer (2026-12-19): it boots a seed to draw on. */
+    if (G && G.designer) return false;
     var st = storage();
     if (!st) return false;
     try {
