@@ -500,6 +500,21 @@
   };
   var EXOTIC_ORDER = ['wd', 'giant', 'B', 'ns'];
   var EXOTIC_SHARE = { wd: 45, giant: 30, B: 18, ns: 7 };
+  /* THE MAGNETAR (2026-12-16, stellar.js): Astra, "we still need
+   * magnetars". A neutron star whose field, not its spin, runs it: hard
+   * X-ray and gamma across the whole system, and field loops that snap and
+   * throw storms at a third of light speed. A kind of its own, but NOT in
+   * EXOTIC_ORDER or EXOTIC_SHARE: those drive the share roll that decided
+   * every stranger sun already in a released galaxy, and adding a fifth
+   * bucket would turn some of them into something else. Magnetars come
+   * from their own pass instead (galaxy.js appendMagnetars), a fixed few a
+   * map, after all of these. Hot enough that R^2 T^4 is tens to hundreds of
+   * suns - all of it X-ray, none of it warmth (stellar.js reads the band
+   * shares off the temperature, so the glare is nil and the HZ empty). */
+  EXOTIC_KINDS.mag = { cls: 'NS', label: 'magnetar', mass: [1.30, 2.00], temp: [3500000, 6500000], color: '#c9b8ff', radiusKm: [11, 13] };
+  var MAGNETAR_NOTE = 'Nobody holds this system, and nobody could. A magnetar: hard X-ray and gamma ' +
+    'everywhere in it, and storms at a third of light speed. The supernova debris far out is ' +
+    'rich in rare metals and fissiles. Fly it filtered, shielded, and from the outside in.';
   function exoticKind(seed) {
     var s = String(seed || ''), i = s.lastIndexOf(EXOTIC_TAG);
     if (i < 0) return null;
@@ -517,7 +532,7 @@
     var rSol;
     if (kind === 'wd') rSol = 0.0126 * Math.pow(massSol / 0.6, -1 / 3);   // mass-radius, cold degenerate
     else if (kind === 'giant') rSol = E.radiusSol[0] * Math.pow(E.radiusSol[1] / E.radiusSol[0], shape);
-    else if (kind === 'ns') rSol = (E.radiusKm[0] + (E.radiusKm[1] - E.radiusKm[0]) * shape) / R_SUN;
+    else if (kind === 'ns' || kind === 'mag') rSol = (E.radiusKm[0] + (E.radiusKm[1] - E.radiusKm[0]) * shape) / R_SUN;
     else rSol = Math.pow(massSol, 0.8);
     var tq = temp / 5778;
     var lum = kind === 'B' ? Math.pow(massSol, 3.5) : rSol * rSol * tq * tq * tq * tq;
@@ -585,7 +600,7 @@
    * (white dwarfs, giants) lean poor; young ones (B) lean rich; a neutron
    * star's own supernova enriched what it left behind. Survey.metalFactor is
    * what it does to the ground. */
-  var FEH_BIAS = { wd: -0.25, giant: -0.15, B: 0.15, ns: 0.20 };
+  var FEH_BIAS = { wd: -0.25, giant: -0.15, B: 0.15, ns: 0.20, mag: 0.25 };
   var FEH_SIGMA = 0.20, FEH_MIN = -1.0, FEH_MAX = 0.6;
   function stampMetallicity(sys, pre) {
     sys.metallicity = pre.metallicity;
@@ -991,6 +1006,14 @@
 
     /* --- the star ------------------------------------------------------ */
     var pre = starPreview(seed);
+    /* A magnetar is nobody's, whatever the caller says: no port, no market,
+     * no law. On a copy, so the caller's opts are not changed under it. */
+    if (pre.exotic === 'mag' && !opts.empty) {
+      var o2 = {};
+      for (var ok in opts) o2[ok] = opts[ok];
+      o2.empty = true;
+      opts = o2;
+    }
     var starMass = pre.mass;
     var luminosity = pre.luminosity;
     var starName = pre.name;
@@ -1073,7 +1096,7 @@
        * can see: no seas, no living world, just bare rock. After classify,
        * so the draws are the ones any star would have made; only the
        * result is overruled. */
-      if (pre.exotic === 'ns' && (type === 'terran' || type === 'ocean' ||
+      if ((pre.exotic === 'ns' || pre.exotic === 'mag') && (type === 'terran' || type === 'ocean' ||
                                   type === 'desert' || type === 'tundra')) type = 'rocky';
       var def = PLANET_TYPES[type];
 
@@ -1451,6 +1474,10 @@
     var Rg = global.Rings || (typeof require !== 'undefined' ? require('./rings.js') : null);
     if (Rg && !opts.noRings) Rg.build(sys, base);
     else sys.belts = [];
+    /* A magnetar's remnant belt (rings.js debris): the supernova's metal,
+     * out where the dose is a working hazard rather than a wall. Its own
+     * fork; after every belt above, so none of them moves. */
+    if (Rg && !opts.noRings && pre.exotic === 'mag' && Rg.debris) Rg.debris(sys, base, 'mag');
     buildFactions(sys, base, opts);
     buildEconomy(sys, base);
     buildGovernment(sys, base, opts);
@@ -1475,6 +1502,7 @@
       sys.development = 0;
       sys.systemNote = 'Nobody holds this system. No port, no market, no law - hydrogen for the taking, at the star' +
         (sys.bodies.some(function (b) { return b.type === 'gasGiant' || b.type === 'iceGiant'; }) ? ' and the giants' : '') + '.';
+      if (pre.exotic === 'mag') sys.systemNote = MAGNETAR_NOTE;
     }
     buildTraffic(sys, base);
     buildPatrols(sys, base);
@@ -6809,6 +6837,7 @@
      * two names are now visible from outside it. */
     STAR_CLASSES: STAR_CLASSES,
     EXOTIC_KINDS: EXOTIC_KINDS, EXOTIC_ORDER: EXOTIC_ORDER, EXOTIC_SHARE: EXOTIC_SHARE, EXOTIC_TAG: EXOTIC_TAG,
+    MAGNETAR_NOTE: MAGNETAR_NOTE,
     exoticKind: exoticKind, exoticSeed: exoticSeed, metallicityOf: metallicityOf,
     FEH_BIAS: FEH_BIAS, FEH_SIGMA: FEH_SIGMA,
     ATMOSPHERES: ATMOSPHERES,

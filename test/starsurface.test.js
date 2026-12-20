@@ -121,8 +121,52 @@ var missing = names.filter(function (nm) {
 check('gl.js sets ' + names.length + ' uniforms, and the shader declares every one', names.length > 30 && missing.length === 0, missing.join(', '));
 check('the game\'s main() is the one main()', (src.match(/void main\(\)/g) || []).length === 1);
 check('one #version line, first', src.indexOf('#version 300 es') === 0 && src.lastIndexOf('#version') === 0);
-var page = fs.readFileSync(path.join(ROOT, 'tools', 'star-surface.html'), 'utf8');
-check('the test page runs the same file', page.indexOf('../src/starsurface.js') >= 0);
+var page = fs.readFileSync(path.join(ROOT, 'src', 'starview.html'), 'utf8');
+check('the viewer page runs the same file', page.indexOf('<script src="starsurface.js"></script>') >= 0);
+check('the old test page address still leads to it', fs.readFileSync(path.join(ROOT, 'tools', 'star-surface.html'), 'utf8').indexOf('../src/starview.html') >= 0);
+
+/* THE CLOSE-UP ON A REAL STAR (2026-12-18). The galaxy map hands the viewer
+ * gameParams(body) for each of a system's stars; the flight view builds its
+ * surface from the same numbers. If the two ever drifted apart, the star in
+ * the viewer would be a different star from the one out of the window. */
+var bodies = [
+  { kind: 'star', name: 'Halsey', type: 'G', color: '#fff3c4', mass: 1.98892e30, radius: 696340, temp: 5772, metallicity: -0.2 },
+  { kind: 'star', name: 'Ommer', type: 'M', color: '#ffb070', mass: 0.4 * 1.98892e30, radius: 300000, temp: 3400, metallicity: 0.1 },
+  { kind: 'star', name: 'Tarrow', type: 'B', color: '#a9c6ff', mass: 4.2 * 1.98892e30, radius: 2.3e6, temp: 16000, exotic: 'B', exoticLabel: 'blue B star', metallicity: 0.05 },
+  { kind: 'star', name: 'Corve', type: 'K III', color: '#ff9a5c', mass: 1.4 * 1.98892e30, radius: 1.5e7, temp: 4300, exotic: 'giant', exoticLabel: 'red giant', metallicity: -0.4 },
+  { kind: 'star', name: 'Pell', type: 'D', color: '#e4ecff', mass: 0.6 * 1.98892e30, radius: 8770, temp: 16000, exotic: 'wd', exoticLabel: 'white dwarf' },
+  { kind: 'star', name: 'Quist', type: 'NS', color: '#d6ecff', mass: 1.5 * 1.98892e30, radius: 12, temp: 400000, exotic: 'ns', exoticLabel: 'neutron star' }
+];
+var sameAll = true, jsonOk = true;
+bodies.forEach(function (b) {
+  var p = SS.gameParams(b);
+  if (JSON.stringify(JSON.parse(JSON.stringify(p))) !== JSON.stringify(p)) jsonOk = false;
+  var c = SS.forBody(b);
+  if (!c) return;
+  var D = SS.deriveGame(JSON.parse(JSON.stringify(p)));
+  var loops = SS.loopsFor(D, p.surface, p.fossil);
+  if (JSON.stringify(D) !== JSON.stringify(c.D) || JSON.stringify(p.surface) !== JSON.stringify(c.surf) ||
+      JSON.stringify(loops) !== JSON.stringify(c.loops) || p.feh !== c.feh) sameAll = false;
+});
+check('the viewer is handed exactly the star the flight view draws (age, surface, loops, metals)', sameAll);
+check('and it survives the trip through a URL as JSON', jsonOk);
+check('a giant keeps its real age past the main sequence, and its generator size', SS.gameParams(bodies[3]).ageFrac === 1.12 && SS.gameParams(bodies[3]).R === 1.5e7);
+var pw = SS.gameParams(bodies[4]), pn = SS.gameParams(bodies[5]);
+check('remnants are answered for the viewer though forBody still declines them', pw.exotic === 'wd' && pn.exotic === 'ns' && !SS.forBody(bodies[4]) && !SS.forBody(bodies[5]));
+check('a neutron star gets a pulsar\'s spin and field, never a magnetar\'s', pn.period >= 0.03 && pn.period <= 8 && pn.nsField.B >= 1e11 && pn.nsField.B < 4.4e13);
+/* And a magnetar (stars as engines, exotic 'mag'): declined by forBody like
+ * the other remnants, and handed to the viewer as a neutron star with a
+ * magnetar's field and spin, so the viewer draws it as one. */
+var magB = { kind: 'star', name: 'Vesk', type: 'NS', color: '#c8dcff', mass: 1.4 * 1.98892e30, radius: 12, temp: 4e6, exotic: 'mag', exoticLabel: 'magnetar' };
+var pm = SS.gameParams(magB);
+check('a magnetar is declined by forBody and handed over with a magnetar\'s field and spin',
+      !SS.forBody(magB) && pm.exotic === 'mag' && pm.nsField && pm.nsField.B >= 1e14 && pm.nsField.B <= 1e15 && pm.period >= 2 && pm.period <= 12);
+check('and the viewer draws a game magnetar as a neutron star', page.indexOf("p.exotic === 'mag' ? 'ns'") >= 0);
+check('the same star every time', JSON.stringify(SS.gameParams(bodies[0])) === JSON.stringify(SS.gameParams(bodies[0])));
+check('the viewer reads a real star from its hash and loads it', page.indexOf('[#&]star=') >= 0 && page.indexOf('S.deriveGame(st.real)') >= 0 && page.indexOf('if (GAME) loadGame(') >= 0);
+check('and hands Escape back to the game', page.indexOf("starview: 'close'") >= 0);
+var mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'main.js'), 'utf8');
+check('the galaxy map opens it on V, from the system\'s own stars', /key === 'v'[\s\S]{0,200}openStarView/.test(mainSrc) && mainSrc.indexOf("'src/starview.html#star='") >= 0 && mainSrc.indexOf('sys.stars') >= 0);
 var html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 check('index.html loads it before gl.js', html.indexOf('src/starsurface.js') > 0 && html.indexOf('src/starsurface.js') < html.indexOf('src/gl.js'));
 
