@@ -20901,6 +20901,29 @@
    * a ceiling, so an open ramp shows a room at the top of it and not the
    * inside of a model. The ramp itself is shipdeck's, in the same units. */
   var RAMP_CUT = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  /* A RAMP ON THE MOVE IS BUILT FOR THE FRAME (2026-12-18). Its poses
+   * used to be cached at twentieths of the travel and drawn at the nearest
+   * one - the stair that came down in jerks (rampExterior). Now a pose
+   * between the ends is built for the frame it is drawn in and held by
+   * whoever is being drawn (`owner`: her ship, so two ships of one hull
+   * moving their ramps at once do not take turns rebuilding one slot), in
+   * a slot per thing drawn; asked again at the same `key` it is the same
+   * mesh, asked at a new one the old one's video memory goes back
+   * (GL.releaseMesh), as the cut greebles' does. One ramp's worth of
+   * quads a frame, only while it moves: 0.2 ms a frame inside and outside
+   * together, measured in rampride.test.js. */
+  var RAMP_LIVE = typeof WeakMap !== 'undefined' ? new WeakMap() : null, RAMP_LIVE_SEQ = 0;
+  function liveRamp(owner, slot, key, build) {
+    if (!RAMP_LIVE || !owner || typeof owner !== 'object') return build();
+    var held = RAMP_LIVE.get(owner);
+    if (!held) { held = {}; RAMP_LIVE.set(owner, held); }
+    var h = held[slot];
+    if (h && h.key === key) return h.mesh;
+    if (h && h.mesh && global.GLWorld && global.GLWorld.releaseMesh) global.GLWorld.releaseMesh(h.mesh);
+    var m = build();
+    held[slot] = { key: key, mesh: m };
+    return m;
+  }
   function rampExterior(ship, mesh, Lkm) {
     var SD = global.ShipDeck, d = shipInterior(ship);
     var at = cockpitAt(ship) || [0, 0, 0];
@@ -21052,25 +21075,35 @@
       } : null;
       c = per[key] = { hull: hull, bay: bay, well: well, ramps: {}, plats: {}, lowM: lowM, skin: skinCol, lockBox: lockBox };
     }
-    /* The ramp at a twentieth of its travel at a time. A lift's platform
-     * is its own part, offset to exactly where it is (roomRamp says why),
-     * and the belly doors under it are their own business: */
+    /* The ramp where it IS, not at the nearest twentieth of its travel
+     * (2026-12-18). It was drawn in twenty cached poses, so a ramp or a
+     * stair seen coming down sat still for twenty frames and then jumped:
+     * a Tallyman's stair 0.29 m at its foot at a time, held for a third of
+     * a second - measured headless, frame by frame, and Astra's choppy
+     * "ride down from the ship to the bay". A lift hid it behind its
+     * offset; its rails and belly doors still stepped. At rest (all the
+     * way up or down) the pose is cached as before; between, it is built
+     * for this frame (liveRamp) and the last one's buffers given back. A
+     * lift's platform is its own part and the belly doors under it are
+     * their own business: */
     var tRaw = Math.max(0, Math.min(1, ship.airlock.ramp || 0));
-    var t = Math.round(tRaw * 20) / 20, lift = rp.mode === 'lift';
+    var t = tRaw, lift = rp.mode === 'lift', moving = tRaw > 0 && tRaw < 1;
+    if (!c.liveId) c.liveId = ++RAMP_LIVE_SEQ;
     /* A ramp's doors slide back in the first 0.15 of its travel, before
      * it shows. A lift's platform has fallen 0.15 x 46 m = 6.9 m on a
      * Crawler by then, and on a hull whose skin is near her deck it went
      * down through doors still closing across the well. So a lift's doors
      * are open before the platform's underside can reach them - half the
-     * way there, at the latest - and drawn rounded open, never shut. */
+     * way there, at the latest. (They were also rounded up to the next
+     * twentieth, to be sure of it; drawn where they are, from the same
+     * reach, they still are - 2026-12-18.) */
     var doorOpen = Math.min(1, t / 0.15);
     if (lift) {
       var reach = (fy - 0.12 - (c.lowM + 0.04)) / Math.max(1e-6, rp.drop);
-      doorOpen = Math.ceil(Math.min(1, tRaw / Math.max(0.002, Math.min(0.15, reach * 0.5))) * 20) / 20;
+      doorOpen = Math.min(1, tRaw / Math.max(0.002, Math.min(0.15, reach * 0.5)));
     }
     var rmKey = lift ? 'doors' + doorOpen : t;
-    var rm = c.ramps[rmKey];
-    if (!rm) {
+    var buildRm = function () {
       var m = lift ? { v: [], f: [], c: [] } : SD.rampMesh(rampPalette(p), rp, fy, t);
       var mv = m.v.slice(), mf = m.f.slice(), mc = m.c.slice();
       /* HER BELLY DOORS (2026-10-29). The ramp stows at deck height, above
@@ -21116,18 +21149,19 @@
       band(rp.x0 - b, rp.x1 + b, zh, zh + b, PX);
       band(zf, zh, rp.x0 - b, rp.x0, PZ);
       band(zf, zh, rp.x1, rp.x1 + b, PZ);
-      rm = c.ramps[rmKey] = { v: mv.map(function (v) { return U(v[0], v[1], v[2]); }), f: mf, c: mc };
-    }
-    var plat = null, platOff = null;
+      return { v: mv.map(function (v) { return U(v[0], v[1], v[2]); }), f: mf, c: mc };
+    };
+    var rmLive = lift ? doorOpen > 0 && doorOpen < 1 : moving;
+    var rm = rmLive ? liveRamp(ship._base || ship, c.liveId + '|ramp', rmKey, buildRm) : (c.ramps[rmKey] || (c.ramps[rmKey] = buildRm()));
+    var plat = null;
     if (lift) {
-      plat = c.plats[t];
-      if (!plat) {
+      var buildPlat = function () {
         var pm = SD.rampMesh(rampPalette(p), rp, fy, t);
-        plat = c.plats[t] = { v: pm.v.map(function (v) { return U(v[0], v[1], v[2]); }), f: pm.f, c: pm.c };
-      }
-      platOff = [0, -rp.drop * (tRaw - t) / Lm, 0];
+        return { v: pm.v.map(function (v) { return U(v[0], v[1], v[2]); }), f: pm.f, c: pm.c };
+      };
+      plat = moving ? liveRamp(ship._base || ship, c.liveId + '|plat', t, buildPlat) : (c.plats[t] || (c.plats[t] = buildPlat()));
     }
-    return { hull: c.hull, bay: c.bay, well: c.well, ramp: rm, platform: plat, platformOff: platOff, lowM: c.lowM, lockBox: c.lockBox };
+    return { hull: c.hull, bay: c.bay, well: c.well, ramp: rm, platform: plat, platformOff: null, lowM: c.lowM, lockBox: c.lockBox };
   }
   /* WHAT OF HER RAMP IS DRAWN WITH HER, as parts ({ mesh, off }, model
    * units). The bay carries its own copy of the airlock over the well, so
@@ -21792,16 +21826,22 @@
    * the true -drop * t), and passed through whatever was at the step it
    * was drawn at. Its rails still come in twentieths - they only grow -
    * but the platform is offset to exactly where it is. */
-  function roomRamp(d, t) {
+  /* NOT IN TWENTIETHS AT ALL (2026-12-18, liveRamp): the ramp and the
+   * stair still came down in twenty jerks from inside her as from outside,
+   * and the rails in twenty steps on every lift. Between the ends every
+   * hull's is built where it is, for the frame; at rest it is cached as
+   * before. `owner` is the ship whose ramp it is - the interior `d` is one
+   * per hull, and two of her moving at once must not share a slot. */
+  function roomRamp(d, t, owner) {
     var SD = global.ShipDeck, p = d && d.plan, rp = p && p.ramp;
     if (!SD || !SD.rampMesh || !rp) return [];
     t = Math.max(0, Math.min(1, t || 0));
-    var rt = Math.round(t * 20) / 20;
+    var fy = p.decks ? p.decks.main.floorY : p.floorY;
+    var build = function () { return SD.rampMesh(rampPalette(p), rp, fy, t); };
+    if (t > 0 && t < 1) return [{ mesh: liveRamp(owner || d, 'room', t, build) }];
     d.rampMeshes = d.rampMeshes || {};
-    if (!d.rampMeshes[rt]) d.rampMeshes[rt] = SD.rampMesh(rampPalette(p), rp, p.decks ? p.decks.main.floorY : p.floorY, rt);
-    var part = { mesh: d.rampMeshes[rt] };
-    if (rp.mode === 'lift') part.off = [0, -rp.drop * (t - rt), 0];
-    return [part];
+    if (!d.rampMeshes[t]) d.rampMeshes[t] = build();
+    return [{ mesh: d.rampMeshes[t] }];
   }
 
   /* Queue the room for this frame. `opts.seat` draws the pilot's seat —
@@ -21848,7 +21888,7 @@
      * two copies of every rail in the same place - the shimmer Astra saw
      * on the ramp (2026-10-31). */
     if (d.plan.ramp && SD.rampMesh && !opts.noPortals) {
-      roomRamp(d, (base.airlock && base.airlock.ramp) || 0).forEach(function (pt) { parts.push(pt); });
+      roomRamp(d, (base.airlock && base.airlock.ramp) || 0, base).forEach(function (pt) { parts.push(pt); });
     }
     /* A decked hull's lift car and tram, where main.js last put them
      * (`plan.live`), and your small craft parked in a Carrier's hangar. */
