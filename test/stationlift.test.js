@@ -21,6 +21,8 @@
  *      more geometry than a bare tube, the same for the same seed, and the
  *      outwork stream they are drawn from is left exactly where it was, so
  *      no station's layout moves.
+ *   4. (2026-12-19) And they were still one flat colour. Held here: they
+ *      weather face by face and carry their markings; see section 4.
  *
  * The lift sweep reads the rails without the transfer router (Render.
  * clearRoute is set aside while it runs): the ride itself is never routed
@@ -280,6 +282,91 @@ console.log('--- the tank farm\'s cylinders are dressed ---');
   check(dressed === SEEDS.length, 'each tank farm carries well over a bare tube\'s geometry', dressed + '/' + SEEDS.length);
   check(same === SEEDS.length, 'the same seed dresses its tanks the same way', same + '/' + SEEDS.length);
   check(streamKept === SEEDS.length, 'the outwork stream is drawn exactly as before, so no layout moves', streamKept + '/' + SEEDS.length);
+})();
+
+/* ---- 4. THE TANKS ARE WORN AND MARKED (2026-12-19) --------------------- *
+ * Astra: "giving the tanks some grime and other markings". Held here:
+ *   - every colour an outwork carries is one gl.js can read. The 1.7.2
+ *     dressing's caps, seams and hatch came out 'rgb(NaN,NaN,5)' because a
+ *     second shadeHex further down the file replaced the first, and gl.js
+ *     drew them in its fallback grey;
+ *   - each tank's shell is no longer one colour: it weathers face by face;
+ *   - every farm carries a contents ring, and the hazardous ones a band of
+ *     hazard gold and black;
+ *   - the stencilled number stands proud of the face it is on, so nothing
+ *     z-fights the shell.
+ */
+console.log('--- the tank farms are worn and marked ---');
+(function () {
+  /* Paint weathers with the tank, so the markings are found by what kind
+   * of colour they are rather than by their exact hex. */
+  function hsl(hex) {
+    const n = parseInt(hex.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const sat = d / (1 - Math.abs(2 * l - 1));
+    let h = mx === r ? ((g - b) / d) % 6 : (mx === g ? (b - r) / d + 2 : (r - g) / d + 4);
+    return [(h * 60 + 360) % 360, sat, l];
+  }
+  const HEX = /^(!|~[0-9a-f])?#[0-9a-f]{6}$/;   // lit, glass at h/15, or plain
+  const SEEDS = ['kawartha', 'mirven', 'halden', 'oruun', 'ashford', 'driftwood', 'beaverton', 'ironwake'];
+  let readable = 0, worn = 0, ringed = 0, hazard = 0, proud = 0, stencils = 0;
+  const bad = [];
+  ['tanks', 'stack', 'solar', 'mast', 'scaffold', 'green'].forEach(function (kind) {
+    SEEDS.forEach(function (seed) {
+      const m = R.outworkPart(kind, new RNG('outworks|' + seed));
+      const odd = m.c.filter(function (c) { return !HEX.test(String(c)); });
+      if (!odd.length) readable++; else bad.push(kind + ' ' + seed + ': ' + odd[0]);
+    });
+  });
+  check(readable === 6 * SEEDS.length, 'every outwork face carries a colour gl.js can read', readable + '/' + 6 * SEEDS.length +
+        (bad.length ? '   e.g. ' + bad.slice(0, 2).join(', ') : ''));
+
+  const R0 = 0.034, apo = R0 * Math.cos(Math.PI / 10);
+  SEEDS.forEach(function (seed) {
+    const m = R.outworkPart('tanks', new RNG('outworks|' + seed));
+    /* The shell's own faces: the ones whose corners all lie on the tank's
+     * radius about some tank's axis (the tanks stand 0.085 apart along x). */
+    const shades = {};
+    let gold = 0, black = 0, ring = 0;
+    const H = 0.065, dz = 2 * H / 12;
+    m.f.forEach(function (f, i) {
+      const c = m.c[i];
+      const onShell = f.every(function (vi) {
+        const v = m.v[vi], cx = Math.round(v[0] / 0.0425) * 0.0425;
+        return Math.abs(Math.hypot(v[0] - cx, v[1]) - R0) < 1e-9 && Math.abs(v[2]) < 0.0651;
+      });
+      if (onShell) {
+        shades[c] = 1;
+        const zc = f.reduce(function (a, vi) { return a + m.v[vi][2]; }, 0) / 3, q = hsl(c);
+        /* The contents ring is the second slice from the outer end; the
+         * hazard band the second and third from the inner one. */
+        if (zc > H - 2 * dz && zc < H - dz && (q[1] > 0.3 || q[2] < 0.2)) ring++;
+        if (zc > -H + dz && zc < -H + 3 * dz) {
+          if (q[0] > 35 && q[0] < 62 && q[1] > 0.4) gold++;
+          if (q[2] < 0.15) black++;
+        }
+      }
+      if (c === '#1c1d1f') {
+        stencils++;
+        /* Every corner of a stroke at or beyond the face it is laid on. */
+        const ok = f.every(function (vi) {
+          const v = m.v[vi], cx = Math.round(v[0] / 0.0425) * 0.0425, x = v[0] - cx, y = v[1];
+          const a = Math.atan2(y, x), k = Math.floor(((a / (2 * Math.PI)) * 10 + 10) % 10);
+          const th = (k + 0.5) / 10 * 2 * Math.PI;
+          return x * Math.cos(th) + y * Math.sin(th) >= apo + 1e-5;
+        });
+        if (ok) proud++;
+      }
+    });
+    if (Object.keys(shades).length > 20) worn++;
+    if (ring > 0) ringed++;
+    if (gold > 0 && black > 0) hazard++;
+  });
+  check(worn === SEEDS.length, 'every farm\'s shells weather face by face, not one flat colour', worn + '/' + SEEDS.length);
+  check(ringed === SEEDS.length, 'every farm carries its contents ring', ringed + '/' + SEEDS.length);
+  check(hazard > 0, 'farms holding fuel or oxidiser carry hazard bands', hazard + '/' + SEEDS.length);
+  check(stencils > 0 && proud === stencils, 'the stencilled numbers stand proud of the shell', proud + '/' + stencils + ' strokes');
 })();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

@@ -7139,6 +7139,204 @@
     var side = dr.chance(0.5) ? 1 : -1, hz = dr.range(-bandAt * 0.5, bandAt * 0.5);
     merge(m, box(0.0095, 0.0016, 0.0125), x, side * R0 * 0.985, hz, 1, dark);
     merge(m, box(0.0060, 0.0012, 0.0010), x, side * R0 * 1.04, hz + 0.0085, 1, OUT_PLATE);
+    /* Where the dressing went, for the paint (tankShell): the grime that
+     * gathers at the bands and round the hatch has to be where they are. */
+    return { bandAt: bandAt, side: side, hz: hz };
+  }
+
+  /* THE TANKS ARE WORN AND MARKED (2026-12-19). Astra: "giving the tanks
+   * some grime and other markings". The dressing above gave a tank shapes
+   * for the light to catch, but the shell itself was still one flat colour,
+   * and at the distance a dock is seen from (a tank is tens of pixels) that
+   * is what reads. The station's own surface shader (gl.js SURF_GLSL) adds
+   * plating and wear to every face, tanks included, but all of it fades
+   * once it is finer than a pixel, so out at the dock it is gone too. What
+   * survives every distance is colour baked into the faces themselves.
+   *
+   * So the tank's shell is no longer one tube: it is the same ten sides cut
+   * into TANK_SLICES rings, and every face carries its own colour.
+   *
+   * THE WEAR, and why each kind goes where it goes. There is no "down" on
+   * a tank in orbit, so nothing here runs downhill:
+   *   - Plume soot. Every ship that comes and goes fires its thrusters near
+   *     the dock, and the exhaust settles on whatever faces the traffic. A
+   *     farm stands together, so the whole farm shares one sooted side.
+   *   - Vent stains. Tanks breathe at their ends (the relief valves at the
+   *     outer cap, the plumbing at the inner one, by the truss), and what
+   *     vents condenses on the cold shell in a stain that runs along the
+   *     tank and fades. One to three per tank, each its own length.
+   *   - A general dinginess, a few per cent, so no tank is showroom new.
+   *   - Heat tint at the welds: the faces under the bands and at the ends
+   *     a touch darker, where the plates were joined and get handled.
+   *   - Hands round the hatch.
+   *   - And the station is slapped together: every plate a shade off its
+   *     neighbours, now and then one replaced and still clean, and now and
+   *     then a whole tank that is new and has barely weathered at all.
+   * The grime is the tank's own colour darkened toward a warm brown, kept
+   * LOW IN SATURATION on purpose. The faction wash (accentSwap) repaints
+   * low-saturation faces as plating, keeping their lightness, so the grime
+   * turns with the clean paint and still reads as darker on every power's
+   * tanks, the Syndicate's black and the fleet's white included. A
+   * saturated brown would stay brown while the plate round it was
+   * repainted, and the farm would come out piebald.
+   *
+   * THE MARKINGS, chosen to read from the dock first and close up second:
+   *   - A contents ring round the outer end, in a pipe-code colour for what
+   *     the tank holds (TANK_CONTENTS). A whole ring reads from any side.
+   *   - On anything that burns or feeds a fire, a hazard band round the
+   *     inner end: yellow and black stripes running diagonally. Each face
+   *     in the band is split corner to corner and its two triangles are
+   *     painted one of each, a stripe taking one face's lower triangle and
+   *     the next face's upper one, so the stripes run diagonally between
+   *     parallel edges with no extra geometry and wind on up the next ring.
+   *   - The tank's number, stencilled on the flank away from the hatch, two
+   *     digits in seven-segment strokes. Tanks in one farm are numbered in
+   *     a run (31, 32, 33), as a real farm is. The strokes are thin boxes
+   *     standing proud of the face, so nothing lies in the shell's plane to
+   *     z-fight, and they are laid either side of the weld seam that runs
+   *     down that flank rather than across it. Black, which the wash leaves
+   *     alone: on a Syndicate station, where the tanks go black, the numbers
+   *     vanish, and an outlaw dock with unnumbered tanks is no loss.
+   * The hazard gold is the art's own (#d7be3d): the ordinary wash leaves it
+   * alone and the two skins repaint it, exactly as they do the stripes the
+   * modellers painted on the docks. The contents colours are saturated and
+   * outside the gold band, so no wash touches them.
+   *
+   * All of it from new substreams (`pr` per tank, `farm` per farm), forked
+   * by the caller: nothing already drawn moves (doctrine 2). Built once
+   * with the outwork and cached with it; a farm of five comes to about
+   * two thousand triangles. */
+  var TANK_SLICES = 12, TANK_SIDES = 10;
+  var TANK_CONTENTS = [
+    { name: 'hydrogen', col: '#a8322c', hazard: true },
+    { name: 'oxygen',   col: '#2f62a8', hazard: true },
+    { name: 'methane',  col: '#c2662a', hazard: true },
+    { name: 'water',    col: '#3f7f4a', hazard: false },
+    { name: 'nitrogen', col: '#2b2d31', hazard: false }
+  ];
+  var TANK_GRIME = [46, 41, 35], HAZARD_GOLD = '#d7be3d', HAZARD_BLACK = '#1d1f22', STENCIL = '#1c1d1f';
+  /* Which strokes make each digit: a top, b top right, c bottom right,
+   * d bottom, e bottom left, f top left, g middle. */
+  var SEVEN_SEG = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
+
+  function hexToRGB(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function rgbToHex(c) {
+    var r = Math.max(0, Math.min(255, Math.round(c[0]))), g = Math.max(0, Math.min(255, Math.round(c[1]))),
+        b = Math.max(0, Math.min(255, Math.round(c[2])));
+    return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+  }
+  /* `c` scaled by `tone`, then taken `g` of the way to the grime. */
+  function weathered(c, tone, g) {
+    return rgbToHex([c[0] * tone + (TANK_GRIME[0] - c[0] * tone) * g,
+                     c[1] * tone + (TANK_GRIME[1] - c[1] * tone) * g,
+                     c[2] * tone + (TANK_GRIME[2] - c[2] * tone) * g]);
+  }
+
+  /* What a farm shares: the side the traffic's soot settles on, how heavy
+   * it is, what most of its tanks hold, and where its numbering starts. */
+  function tankFarmLook(fr) {
+    return { soot: fr.range(0, K.TAU), sootK: fr.range(0.25, 0.45),
+             primary: fr.int(0, TANK_CONTENTS.length - 1), base: 10 * fr.int(1, 8) };
+  }
+
+  /* One tank's painted shell, centred at (x, 0, 0) along z: radius and
+   * length as the plain tube it replaces, so every piece of the dressing
+   * stands where it stood. `d` is what tankDetail returned. */
+  function tankShell(m, x, col, d, farm, idx, pr) {
+    var R0 = 0.034, H = 0.065, S = TANK_SIDES, NZ = TANK_SLICES, dz = 2 * H / NZ;
+    var base = hexToRGB(col);
+    var fresh = pr.chance(0.12), wear = fresh ? 0.2 : pr.range(0.65, 1.0), dingy = pr.range(0.04, 0.12);
+    var stuff = TANK_CONTENTS[pr.chance(0.7) ? farm.primary : pr.int(0, TANK_CONTENTS.length - 1)];
+    var streaks = [], ns = 1 + pr.int(0, 2), i, s, k;
+    for (i = 0; i < ns; i++) {
+      streaks.push({ s: pr.int(0, S - 1), end: pr.chance(0.6) ? 1 : -1, len: 3 + pr.int(0, 5),
+                     k: pr.range(0.28, 0.50), wide: pr.chance(0.5) ? (pr.chance(0.5) ? 1 : -1) : 0 });
+    }
+    /* The facet the hatch is on, and the one opposite for the number: the
+     * hatch stands on +y or -y, which on ten sides is the middle of a face
+     * (90 and 270 degrees, faces 2 and 7). */
+    var hatchS = d.side > 0 ? 2 : 7, numS = d.side > 0 ? 7 : 2;
+
+    var sh = emptyMesh();
+    sh.c = [];
+    for (k = 0; k <= NZ; k++) {
+      for (s = 0; s < S; s++) {
+        var a = (s / S) * K.TAU;
+        sh.v.push([Math.cos(a) * R0, Math.sin(a) * R0, -H + k * dz]);
+      }
+    }
+    var at = function (s, k) { return k * S + (s % S); };
+    for (k = 0; k < NZ; k++) {
+      var zc = -H + (k + 0.5) * dz;
+      for (s = 0; s < S; s++) {
+        var th = (s + 0.5) / S * K.TAU;
+        var tone = 1 + pr.range(-0.05, 0.05), patched = pr.chance(0.07);
+        var g = dingy, cs = Math.cos(th - farm.soot);
+        if (cs > 0) g += farm.sootK * cs * cs * (0.75 + 0.25 * pr.range(0, 1));
+        for (i = 0; i < streaks.length; i++) {
+          var st = streaks[i], on = s === st.s ? 1 : (st.wide && s === (st.s + st.wide + S) % S ? 0.5 : 0);
+          if (!on) continue;
+          var from = st.end > 0 ? NZ - 1 - k : k;
+          if (from < st.len) g += on * st.k * (1 - from / st.len);
+        }
+        if (k === 0 || k === NZ - 1 || Math.abs(Math.abs(zc) - d.bandAt) < dz * 0.75) g += 0.07;
+        if (s === hatchS && Math.abs(zc - d.hz) < dz * 1.6) g += 0.10;
+        g = Math.min(0.65, g * wear);
+        if (patched) { g = 0; tone *= 1.08; }
+        var c0 = weathered(base, tone, g), c1 = c0;
+        /* Paint goes on over the metal and weathers with it, at half. */
+        if (k === NZ - 2) c0 = c1 = weathered(hexToRGB(stuff.col), 1, g * 0.5);
+        else if (stuff.hazard && (k === 1 || k === 2)) {
+          /* A stripe is this face's lower triangle and the upper one of
+           * the face beside it, so it is bounded by two parallel diagonals;
+           * stepping one face round per ring carries it up the next ring.
+           * Ten sides is even, so the stripes meet themselves round the back. */
+          var gold = (s + k) % 2 === 1;
+          c0 = weathered(hexToRGB(gold ? HAZARD_GOLD : HAZARD_BLACK), 1, g * 0.5);
+          c1 = weathered(hexToRGB(gold ? HAZARD_BLACK : HAZARD_GOLD), 1, g * 0.5);
+        }
+        var a0 = at(s, k), b0 = at(s + 1, k), a1 = at(s, k + 1), b1 = at(s + 1, k + 1);
+        sh.f.push([a0, b0, b1]); sh.c.push(c0);
+        sh.f.push([a0, b1, a1]); sh.c.push(c1);
+      }
+    }
+    /* The ends, as the plain tube had them; the end drums stand over them. */
+    var e0 = sh.v.length; sh.v.push([0, 0, -H]);
+    var e1 = sh.v.length; sh.v.push([0, 0, H]);
+    for (s = 0; s < S; s++) {
+      sh.f.push([e0, at(s + 1, 0), at(s, 0)]); sh.c.push(col);
+      sh.f.push([e1, at(s, NZ), at(s + 1, NZ)]); sh.c.push(col);
+    }
+    merge(m, sh, x, 0, 0, 1);
+
+    /* The number, on the face opposite the hatch, either side of its seam.
+     * `rt` is the viewer's right looking at that face from outside (z
+     * cross the face's normal), so the digits read the right way round. */
+    var thN = (numS + 0.5) / S * K.TAU, nrm = [Math.cos(thN), Math.sin(thN), 0];
+    var rt = [-nrm[1], nrm[0], 0], up = [0, 0, 1];
+    var apo = R0 * Math.cos(Math.PI / S), lift = apo + 0.0007;
+    var wD = 0.0064, hD = 0.024, t = 0.0013, gapHalf = 0.0022;
+    var num = String(farm.base + idx + 1);
+    for (var dg = 0; dg < num.length; dg++) {
+      var u0 = (dg === 0 ? -1 : 1) * (gapHalf + wD / 2 + t / 2);
+      var segs = SEVEN_SEG[+num.charAt(dg)];
+      for (var q = 0; q < segs.length; q++) {
+        var sg = segs.charAt(q), su, sv, hu, hv;
+        if (sg === 'a' || sg === 'd' || sg === 'g') {
+          su = 0; sv = sg === 'a' ? hD / 2 : (sg === 'd' ? -hD / 2 : 0); hu = wD / 2 + t / 2; hv = t / 2;
+        } else {
+          su = (sg === 'b' || sg === 'c') ? wD / 2 : -wD / 2;
+          sv = (sg === 'b' || sg === 'f') ? hD / 4 : -hD / 4; hu = t / 2; hv = hD / 4 + t / 2;
+        }
+        var uu = u0 + su;
+        mergeAxes(m, box(hu, hv, 0.0005),
+                  [x + nrm[0] * lift + rt[0] * uu, nrm[1] * lift + rt[1] * uu, sv],
+                  rt, up, nrm, STENCIL);
+      }
+    }
   }
 
   /* One outwork, built in its own frame: +z points away from the hub. */
@@ -7150,10 +7348,13 @@
       var n = 3 + rng.int(0, 2), gap = 0.085;
       var x0 = -(n - 1) * gap / 2;
       merge(m, box((n - 1) * gap / 2 + 0.05, 0.012, 0.012), 0, 0, -0.07, 1, OUT_TRUSS);
+      var farm = tankFarmLook(rng.fork('tank-farm|' + n));
       for (i = 0; i < n; i++) {
         var tankCol = rng.chance(0.3) ? '#9aa6b4' : '#c8bfae';
-        merge(m, tube(10, 0.034, 0.034, 0.065, true), x0 + i * gap, 0, 0, 1, tankCol);
-        tankDetail(m, x0 + i * gap, tankCol, rng.fork('tank-detail|' + n + '|' + i));
+        var dressed = tankDetail(m, x0 + i * gap, tankCol, rng.fork('tank-detail|' + n + '|' + i));
+        /* The shell, painted (tankShell): it replaces the plain tube that
+         * stood here, at the same radius and length. */
+        tankShell(m, x0 + i * gap, tankCol, dressed, farm, i, rng.fork('tank-paint|' + n + '|' + i));
       }
       lamp(x0 - 0.05, 0, 0.07); lamp(-x0 + 0.05, 0, 0.07);
     } else if (kind === 'stack') {
@@ -14399,7 +14600,16 @@
     if (nx * cx + ny * cy + nz * cz > 0) { nx = -nx; ny = -ny; nz = -nz; }
     return { n: [nx, ny, nz], c: [cx, cy, cz] };
   }
-  function shadeHex(rgb, f) {
+  /* NOT shadeHex (2026-12-19). This was declared `shadeHex(rgb, f)` in the
+   * same scope as the `shadeHex(hex, k)` up by the lift decks, and a later
+   * function declaration silently replaces an earlier one. So every caller
+   * that handed the first one a '#rrggbb' got this one instead and came
+   * back with 'rgb(NaN,NaN,5)': the tank farms' end caps, seams and
+   * hatches (1.7.2), the lift car's wedge and the bay doors' seal stiles
+   * all drew in gl.js's fallback blue-grey, which on a blue-grey tank is
+   * no dressing at all. Renamed rather than merged: this one takes an
+   * [r, g, b] and returns a canvas 'rgb()' string, a different job. */
+  function shadeRGB(rgb, f) {
     f = Math.max(0, Math.min(1.6, f));
     return 'rgb(' + Math.round(rgb[0] * f) + ',' + Math.round(rgb[1] * f) + ',' + Math.round(rgb[2] * f) + ')';
   }
@@ -14429,7 +14639,7 @@
       var up = mx / ml, side = mxx / ml;
       var f = 0.80 + 0.50 * up + 0.12 * side;
       var sp = clipProject(cam, localPoly(ship, [outer[e], outer[j], inner[j], inner[e]]));
-      if (sp) fillPoly(ctx, sp, shadeHex(REVEAL_RGB, f), 'rgba(150,175,205,' + (0.10 + 0.10 * Math.max(0, up)) + ')');
+      if (sp) fillPoly(ctx, sp, shadeRGB(REVEAL_RGB, f), 'rgba(150,175,205,' + (0.10 + 0.10 * Math.max(0, up)) + ')');
       /* The seal where the frame meets the glass. */
       var sl0 = projLocal(cam, ship, outer[e]), sl1 = projLocal(cam, ship, outer[j]), sl = [sl0, sl1];
       if (sl0 && sl1 && sl0.depth > 0 && sl1.depth > 0) {
@@ -14453,9 +14663,9 @@
         /* Sized by distance: a bolt a centimetre across at the glass. */
         var r = Math.max(1.3, Math.min(3.2, 0.012 * k * bq.scale * M));
         ctx.save();
-        ctx.fillStyle = shadeHex(REVEAL_RGB, f * 0.55);
+        ctx.fillStyle = shadeRGB(REVEAL_RGB, f * 0.55);
         ctx.beginPath(); ctx.arc(bp[0].x, bp[0].y, r, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = shadeHex(REVEAL_RGB, f * 1.45);
+        ctx.fillStyle = shadeRGB(REVEAL_RGB, f * 1.45);
         ctx.beginPath(); ctx.arc(bp[0].x - r * 0.35, bp[0].y - r * 0.35, r * 0.45, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
@@ -14471,7 +14681,7 @@
     var face = [at(top, -hw * 0.6, d), at(foot, -hw * 0.6, d), at(foot, hw * 0.6, d), at(top, hw * 0.6, d)];
     [[cheekL, 0.75], [cheekR, 1.15], [face, 0.95]].forEach(function (q) {
       var sp = clipProject(cam, localPoly(ship, q[0]));
-      if (sp) fillPoly(ctx, sp, shadeHex(REVEAL_RGB, q[1]), 'rgba(150,175,205,0.14)');
+      if (sp) fillPoly(ctx, sp, shadeRGB(REVEAL_RGB, q[1]), 'rgba(150,175,205,0.14)');
     });
     var c0 = projLocal(cam, ship, at(top, 0, d)), c1 = projLocal(cam, ship, at(foot, 0, d));
     return c0 && c1 && c0.depth > 0 && c1.depth > 0 ? (c0.x + c1.x) / 2 : null;
