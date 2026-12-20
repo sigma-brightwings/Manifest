@@ -135,6 +135,37 @@ before they update.
 - **Saves:** unaffected. Nothing here is saved, and every station keeps the
   outworks it had, where it had them.
 
+### Added (2026-12-19, scorch marks that stay)
+
+Astra: *"Let's do some lasting scorch marks for ships until repair."*
+
+- **Soot where a hull was hit.** Until now a hot spot that never opened
+  into a breach left nothing once it had cooled, so a ship that had been
+  through a long fight looked clean a minute later. Now every spot that
+  took a real hit keeps a dark, ragged scorch with soft streaks thrown out
+  from the strike and a faint ring of heat tint (straw going to blue) at
+  its edge, the colours steel takes when it has been hot.
+  - How dark and how wide it is comes from how much damage that spot took,
+    not how long ago: soot does not fade. One pulse from a light gun on a
+    light hull is enough to mark it (1% of the hull into one spot); glancing
+    pecks on a big freighter leave nothing until they add up. Full darkness
+    at 8% of the hull.
+  - It sits under the glow, so a fresh hit still looks hot and cools into
+    the scorch, and a breach is scorched round its lip.
+  - **Until repair:** a hull repaired to full is clean again, as before.
+    Stations scorch the same way, and their crews still patch a cold scar
+    after two days.
+  - **Room for fresh hits:** still at most ten marks on one hull. A new hit
+    always gets drawn; it pushes out a bare cold spot first, then the
+    faintest soot, and a breach outlives them all.
+  - Not drawn when it would be a pixel or two across, so a distant ship
+    does not look as if it has dead pixels on it.
+- **Tests:** `test/scars.test.js` (41 checks, 14 new). `tools/probe-scars.js`
+  now puts two cold scorch marks on your hull.
+
+- **Saves:** unaffected. Scars are still not saved: a reload shows a
+  patched hull.
+
 ### Saves
 
 - **Saves survive.** Nothing saved changed; the save version is untouched.
