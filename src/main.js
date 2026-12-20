@@ -13132,7 +13132,12 @@
    * `scale` turns those into km (a ship's length, a station's radius),
    * `spot` is the size of a fresh hole as a share of `scale`.
    *
-   * Three layers per scar, in this order:
+   * Four layers per scar, in this order:
+   *   - THE SOOT (2026-12-19): a dark scorch under everything, ragged and
+   *     streaked, with a faint ring of heat tint (straw into blue) at its
+   *     edge. It is what a spot leaves once it has cooled, and it stays
+   *     until the hull is repaired (Scars.sootAt: its size and darkness are
+   *     the dose the spot took, not its age);
    *   - THE HOLE (a breach): a dark ragged mouth with a hot lip, and what
    *     is behind it - an orange glow and, for 'arc', the wiring shorting
    *     across it in blue-white fits;
@@ -13149,8 +13154,8 @@
     var tS = G.t, nowS = nowSeconds(), drawn = 0;
     for (var i = 0; i < list.length; i++) {
       var sc = list[i];
-      var heat = Scars.heatAt(sc, tS);
-      if (!sc.kind && heat < 0.02) continue;
+      var heat = Scars.heatAt(sc, tS), soot = Scars.sootAt(sc);
+      if (!sc.kind && heat < 0.02 && !(soot > 0)) continue;
       var pl = place(sc);
       if (!pl || !pl.p) continue;
       var W = Render.localToWorld(frame, pl.p[0] * scale, pl.p[1] * scale, pl.p[2] * scale);
@@ -13166,8 +13171,64 @@
       if (r > 400) continue;            // the camera is in the hole; nothing sensible to draw
       drawn++;
       var seed = keySeed + '|' + sc.seq;
+      /* How square-on the plating is, and its tilt on screen: the soot and
+       * the hole are both painted on the plating, so both foreshorten. */
+      var sq = 0.35 + 0.65 * Math.max(0, facing);
+      var T1 = V.norm(V.cross(N, Math.abs(N.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }));
+      var pT = cam.project(V.addScaled(W, T1, scale * spot));
+      var ang = pT ? Math.atan2(pT.y - pr.y, pT.x - pr.x) : 0;
 
-      /* The heat FIRST, additive: a glow the colour of the metal. Under a
+      /* THE SOOT, under everything and drawn normally (not additive), so it
+       * darkens the plating. Wider than the glow was: the scorch spreads
+       * past the spot that went white. Skipped where it would be a pixel,
+       * because a speck of dark at range reads as a dead pixel, not soot. */
+      var rs = r * (0.9 + 0.9 * soot);
+      if (soot > 0 && rs * sq > 1.5) {
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(ang);
+        ctx.scale(1, sq);
+        ctx.globalAlpha = vis;
+        /* Heat tint: a thin ring, straw on the inside going to blue, the
+         * colours steel takes when it has been hot and cooled. Faint. */
+        var gt = ctx.createRadialGradient(0, 0, rs * 0.55, 0, 0, rs * 1.08);
+        gt.addColorStop(0, 'rgba(180,150,90,0)');
+        gt.addColorStop(0.45, 'rgba(180,150,90,' + (0.10 * soot).toFixed(3) + ')');
+        gt.addColorStop(0.75, 'rgba(90,100,170,' + (0.12 * soot).toFixed(3) + ')');
+        gt.addColorStop(1, 'rgba(90,100,170,0)');
+        ctx.fillStyle = gt;
+        ctx.beginPath(); ctx.arc(0, 0, rs * 1.08, 0, Math.PI * 2); ctx.fill();
+        /* The scorch: three soft blotches off centre, so it is ragged
+         * rather than a disc, and the same three every frame. */
+        for (var b3 = 0; b3 < 3; b3++) {
+          var ba = scarHash(seed, 'sa' + b3) * Math.PI * 2;
+          var bd = rs * 0.3 * scarHash(seed, 'sd' + b3);
+          var br = rs * (0.55 + 0.35 * scarHash(seed, 'sr' + b3));
+          var bx = Math.cos(ba) * bd, by = Math.sin(ba) * bd;
+          var gs = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+          gs.addColorStop(0, 'rgba(14,11,9,' + (0.5 * soot).toFixed(3) + ')');
+          gs.addColorStop(0.55, 'rgba(22,17,13,' + (0.3 * soot).toFixed(3) + ')');
+          gs.addColorStop(1, 'rgba(30,24,18,0)');
+          ctx.fillStyle = gs;
+          ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+        }
+        /* Streaks thrown out from the strike, soft and short. */
+        var nS = 4 + Math.floor(scarHash(seed, 'sn') * 4);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(16,12,10,' + (0.28 * soot).toFixed(3) + ')';
+        ctx.lineWidth = Math.max(1, rs * 0.12);
+        ctx.beginPath();
+        for (var st = 0; st < nS; st++) {
+          var sa = scarHash(seed, 'st' + st) * Math.PI * 2;
+          var sl = rs * (0.85 + 0.5 * scarHash(seed, 'sl' + st));
+          ctx.moveTo(Math.cos(sa) * rs * 0.3, Math.sin(sa) * rs * 0.3);
+          ctx.lineTo(Math.cos(sa) * sl, Math.sin(sa) * sl);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      /* The heat next, additive: a glow the colour of the metal. Under a
        * breach it is drawn before the mouth, so the hole stays a dark hole
        * in a glowing rim rather than vanishing in a white disc. */
       if (heat > 0.02) {
@@ -13189,11 +13250,8 @@
          * it is, with a lip that keeps a little heat of its own. */
         var lipHeat = Math.max(heat, 0.3);
         var lc = Scars.heatRGB(lipHeat);
-        var sq = 0.35 + 0.65 * Math.max(0, facing);
-        /* The hole's own axes on screen: along the plating's tilt. */
-        var T1 = V.norm(V.cross(N, Math.abs(N.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }));
-        var pT = cam.project(V.addScaled(W, T1, scale * spot));
-        var ang = pT ? Math.atan2(pT.y - pr.y, pT.x - pr.x) : 0;
+        /* The hole's own axes on screen: along the plating's tilt (sq, ang
+         * above). */
         ctx.save();
         ctx.translate(pr.x, pr.y);
         ctx.rotate(ang);
