@@ -40,6 +40,66 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-19, the tank farms are worn and marked)
+
+- **Station tanks weather.** The tanks round a refinery or a fuel depot
+  were each one flat colour, which is all you can see of them from the
+  dock. Now every plate on a tank is its own shade. The side of a farm that
+  faces the traffic is sooted by thruster exhaust, stains run along each
+  tank from the valves at its ends, the welds under the bands are darker,
+  and there are hand marks round the hatch. Now and then a plate has been
+  replaced and is still clean, and now and then a whole tank is new.
+  Nothing runs downhill, because in orbit nothing does.
+- **And they are marked.** A ring round the outer end says what the tank
+  holds, in pipe-code colours: red hydrogen, blue oxygen, orange methane,
+  green water, charcoal nitrogen. Tanks holding anything that burns or
+  feeds a fire carry a band of diagonal yellow and black hazard stripes
+  round the inner end. Each tank's number is stencilled on its flank, and
+  the tanks in a farm are numbered in a run (31, 32, 33). On a Syndicate
+  station, where the tanks go black, so do the numbers.
+
+### Fixed (2026-12-19)
+
+- **The tank dressing from 1.7.2 was drawing in the wrong colour.** Its
+  darker end caps, weld seams and hatches all came out the renderer's
+  fallback blue-grey, because a second function further down the file had
+  the same name and quietly replaced the one they called. The same fault
+  hit the side of the lift car's wedge and the seal strips on the bay
+  doors, which now show the darker shade they were meant to.
+- **Saves:** unaffected. Nothing here is saved, and every station keeps the
+  outworks it had, where it had them.
+
+### Added (2026-12-19, scorch marks that stay)
+
+Astra: *"Let's do some lasting scorch marks for ships until repair."*
+
+- **Soot where a hull was hit.** Until now a hot spot that never opened
+  into a breach left nothing once it had cooled, so a ship that had been
+  through a long fight looked clean a minute later. Now every spot that
+  took a real hit keeps a dark, ragged scorch with soft streaks thrown out
+  from the strike and a faint ring of heat tint (straw going to blue) at
+  its edge, the colours steel takes when it has been hot.
+  - How dark and how wide it is comes from how much damage that spot took,
+    not how long ago: soot does not fade. One pulse from a light gun on a
+    light hull is enough to mark it (1% of the hull into one spot); glancing
+    pecks on a big freighter leave nothing until they add up. Full darkness
+    at 8% of the hull.
+  - It sits under the glow, so a fresh hit still looks hot and cools into
+    the scorch, and a breach is scorched round its lip.
+  - **Until repair:** a hull repaired to full is clean again, as before.
+    Stations scorch the same way, and their crews still patch a cold scar
+    after two days.
+  - **Room for fresh hits:** still at most ten marks on one hull. A new hit
+    always gets drawn; it pushes out a bare cold spot first, then the
+    faintest soot, and a breach outlives them all.
+  - Not drawn when it would be a pixel or two across, so a distant ship
+    does not look as if it has dead pixels on it.
+- **Tests:** `test/scars.test.js` (41 checks, 14 new). `tools/probe-scars.js`
+  now puts two cold scorch marks on your hull.
+
+- **Saves:** unaffected. Scars are still not saved: a reload shows a
+  patched hull.
+
 ### Fixed (2026-12-19, a bribe no longer rewrites the past)
 
 - **Bribing a place twice changed wars that were already over.** The game
