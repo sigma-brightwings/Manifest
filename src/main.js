@@ -862,6 +862,14 @@
         var hRel = V.sub(hPos, sPos);
         var hDist = V.len(hRel);
         var R = Math.max(G.sys.frostLine || 0, (G.sys.hzOuter || 0) * 1.6, hDist * 1.25);
+        /* A magnetar's field fouls the exit too, and its hard glow is
+         * what decides where that stops mattering: the frost-line rule
+         * above, written for living stars, would drop a ship well inside
+         * the dose a magnetar puts on its own remnant belt (Stellar.
+         * MAG_ARRIVE_REL, in sqrt(L) AU; ~0.03 Sv/h bare out there). */
+        if (sun.exotic === 'mag' && global.Stellar && sun.luminosity > 0) {
+          R = Math.max(R, global.Stellar.MAG_ARRIVE_REL * Math.sqrt(sun.luminosity) * AU);
+        }
         if (hDist > 0 && isFinite(R)) {
           G.ship = Sim.circularOrbit(sun, G.sys, G.t, R - sun.radius, 0.0,
                                      Math.atan2(hRel.y, hRel.x));
@@ -1851,12 +1859,18 @@
     return ', hard: ' + fmtSpeed(h.speed) + ', ' + Math.round(h.dmg) + ' hull';
   }
 
-  function playerDestroyed() {
-    (G.explosions = G.explosions || []).push({
-      pos: V.clone(G.ship.pos), at: performance.now(), size: 2.5,
-      vel: V.clone(G.ship.vel), t: G.t
-    });
-    HOOKS.sound('explosion');
+  function playerDestroyed(cause) {
+    /* A lethal dose (stellar.js) ends a career run the same way a lost hull
+     * does - the ship goes to whoever towed it in, credits and reputation
+     * stay - but nothing blew up, so nothing is drawn exploding. */
+    var rad = cause === 'radiation';
+    if (!rad) {
+      (G.explosions = G.explosions || []).push({
+        pos: V.clone(G.ship.pos), at: performance.now(), size: 2.5,
+        vel: V.clone(G.ship.vel), t: G.t
+      });
+      HOOKS.sound('explosion');
+    }
     loseModulesAboard();
     spawnShip(G.spawnHost, G.homeStation, G.t, true);
     Combat.stripForRespawn(G.ship);
@@ -1865,8 +1879,12 @@
     G.navTarget = null;
     G.autodock = null;
     G.cruise = null;
-    say('SHIP DESTROYED — pod recovered above ' + G.spawnHost.name +
+    say(rad
+      ? 'LETHAL DOSE — you blacked out at the controls. A salvage tender found the ship adrift and a clinic above ' +
+        G.spawnHost.name + ' brought you back. The salvage claim took the ship, cargo and fittings; credits and reputation intact.'
+      : 'SHIP DESTROYED — pod recovered above ' + G.spawnHost.name +
         '. Cargo and fittings lost; credits and reputation intact.', 10);
+    if (rad && global.Journal) global.Journal.add(G, 'travel', 'Blacked out from a lethal radiation dose; the ship was lost to salvage');
   }
 
   /* Everything the combat and mission modules are allowed to do back to
@@ -1972,6 +1990,112 @@
       HOOKS.sound('warn');
     }
     if (wasEmerg && !SS.emergency(s)) say('Life support holding  —  the emergency is over, and so is your excuse to land unannounced', 6);
+  }
+
+  /* ---- radiation (stellar.js, 2026-12-16) ---------------------------------
+   * Astra: "the magnetic protruberances are not chaotic enough, there should
+   * be more snapping of lines of flux, with the corresponding particle
+   * storm. Being in the path of it is not advised, even with shielding."
+   *
+   * Once a frame: what every star here is throwing at the ship, through her
+   * filters and shield, into the people and the systems; the calls that go
+   * with it, each said once; and a hold on time warp, returned, so that a
+   * storm cannot be stepped over in a single frame - at a million times a
+   * frame is four hours, and a fast storm's whole body passes in less.
+   *
+   * G.rad is what the HUD and the canopy read: the exposure, what gets past
+   * the filters, and the rates aboard. Docked, landed or in slipspace there
+   * is none. */
+  var RAD_STORM_CALL_P = 0.05;       // a storm worth naming: 5 mSv/h on a bare hull
+  function stepRadiation(dt) {
+    var St = global.Stellar, s = G.ship;
+    G.rad = null;
+    if (!St || !s || !G.sys || G.hyper || !G.sys.stars) return Infinity;
+    var ex = St.exposureAt(G.sys, s.pos, G.t);
+    var rates = St.ratesFor(s, ex);
+    G.rad = { ex: ex, rates: rates };
+    var cap = Infinity;
+    if (s.docked || s.landed) return cap;
+    var calls = G.radCalls || (G.radCalls = {});
+    var her = s.shipName || 'the ship';
+
+    /* STORMS ON THE WAY. Named once each, when the light of the snap that
+     * threw them reaches you - the earliest anybody could know. */
+    for (var i = 0; i < ex.coming.length; i++) {
+      var c = ex.coming[i];
+      if (c.peak < RAD_STORM_CALL_P) continue;
+      /* Held so the arrival is at least twenty seconds of your time. */
+      cap = Math.min(cap, Math.max(5, c.eta / 20));
+      if (calls[c.id]) continue;
+      calls[c.id] = G.t;
+      say((c.giant ? 'GIANT FLARE STORM' : 'PARTICLE STORM') + ' INBOUND from ' + (c.star.name || 'the star') +
+          '  —  arrives in ' + fmtTime(c.eta) + ', peak ' + c.peak.toFixed(c.peak < 1 ? 2 : 1) + ' P' +
+          '  ·  dock, or get out of its path. A shield takes most of it, never all.', 10);
+      HOOKS.sound('warn');
+    }
+    /* IN ONE. Held so its body lasts half a minute of your time. */
+    var inStorm = 0;
+    for (var j = 0; j < ex.storms.length; j++) {
+      var st = ex.storms[j];
+      if (st.flux < RAD_STORM_CALL_P * 0.2) continue;
+      inStorm += st.flux;
+      cap = Math.min(cap, Math.max(5, st.left / 30));
+      if (calls['in' + st.id]) continue;
+      calls['in' + st.id] = G.t;
+      say('IN THE STORM  —  ' + st.flux.toFixed(st.flux < 1 ? 2 : 1) + ' P' +
+          (s.shield && s.shieldHp > 0 ? '  ·  shield taking it, a fifth getting through' : '  ·  no shield: all of it is getting through') +
+          '  ·  clear in ' + fmtTime(st.left), 8);
+      HOOKS.sound('warn');
+    }
+    /* THE FLARE. Light, at once, with no warning; called when it is big. */
+    if (ex.flareId && (ex.flareE >= 1 || ex.flareGiant) && !calls['f' + ex.flareId]) {
+      calls['f' + ex.flareId] = G.t;
+      say(ex.flareGiant
+        ? 'GIANT FLARE on ' + (ex.flareStar.name || 'the star') + '  —  gamma through the hull. The storm follows.'
+        : 'FLARE on ' + (ex.flareStar.name || 'the star') + '  —  a field line snapped. Watch for the storm.', 7);
+      HOOKS.sound('warn');
+    }
+    /* Calls forgotten after a fortnight, so the list cannot grow forever. */
+    if ((G.radPrunedAt || 0) < G.t - 86400) {
+      G.radPrunedAt = G.t;
+      for (var k in calls) if (calls[k] < G.t - 14 * 86400) delete calls[k];
+    }
+
+    if (G.paused || !(dt > 0)) return cap;
+    var out = St.applyDose(s, ex, dt);
+    for (var d = 0; d < out.deaths.length; d++) {
+      var dead = out.deaths[d];
+      say((dead.name || 'A crew member') + ' is dead  —  radiation. ' + her + ' was in the path of it.', 9);
+      if (global.Journal) global.Journal.add(G, 'crew', (dead.name || 'A crew member') + ' died aboard ' + her + ' of radiation');
+      HOOKS.sound('warn');
+    }
+    if (out.paxLost > 0) {
+      say(out.paxLost + (out.paxLost === 1 ? ' passenger has' : ' passengers have') + ' died of radiation sickness', 8);
+      if (global.Journal) global.Journal.add(G, 'crew', out.paxLost + ' passenger' + (out.paxLost === 1 ? '' : 's') + ' died aboard ' + her + ' of radiation');
+      Sim.refreshShip(s);
+      HOOKS.sound('warn');
+    }
+    for (var h = 0; h < out.hits.length; h++) {
+      var hit = out.hits[h];
+      say('RADIATION UPSET  —  ' + hit.name.toUpperCase() + ' ' + Math.round(hit.to * 100) + '%' +
+          (hit.id === 'lifesupport' && global.ShipSystems && ShipSystems.emergency(s)
+            ? '  ·  LIFE SUPPORT FAILING  —  any port will take you in' : ''), 6);
+      systemsChanged(hit);
+    }
+    if (out.crossed) {
+      var words = {
+        0.25: 'nothing you can feel yet, and it mends in weeks',
+        1: 'radiation sickness: nausea, and worse if you stay',
+        2: 'serious  —  get clear of it and make port',
+        4: 'half of people die at this dose without care',
+        6: 'you will not survive much more of this'
+      };
+      say('RADIATION  —  ' + out.crossed + ' Sv taken  ·  ' + (words[out.crossed] || ''), 9);
+      if (global.Journal && out.crossed >= 1) global.Journal.add(G, 'travel', 'Took ' + out.crossed + ' Sv of radiation aboard ' + her);
+      HOOKS.sound('warn');
+    }
+    if (out.lethal) playerDestroyed('radiation');
+    return cap;
   }
 
   /* THE CONSOLE. A room console, so it is opened on foot (walkUse) and
@@ -8878,6 +9002,10 @@
       if (titheTick) { say(titheTick.say, 8); G.sys.tithe = global.Tithe.status(G, G.sys, G.t); }
     }
     G.encounter = Sim.updateEncounters(G.sys, G.t, G.lastDtSim || 0, G.ship);
+    /* Radiation: the stars' light and storms, into the ship (stellar.js).
+     * Its warp hold joins the encounter's, so one clamp below serves both. */
+    var radCap = stepRadiation(G.lastDtSim || 0);
+    if (radCap < G.encounter.warpCap) { G.encounter.warpCap = radCap; G.encounter.radHeld = true; }
     /* Who hunts whom among the ships you can see (aggression.js). */
     if (global.Aggression && !G.paused) {
       try { global.Aggression.update(G.sys, G, G.t, G.lastDtSim || 0, HOOKS); }
@@ -8912,13 +9040,15 @@
         G.warpIndex = maxIdx;
         if (!G.encounterWarned) {
           G.encounterWarned = true;
-          say(G.encounter.dangerClosest < 1000
+          say(G.encounter.radHeld
+            ? 'Storm in the way — time warp held at ' + WARPS[maxIdx] + '×'
+            : G.encounter.dangerClosest < 1000
             ? 'Ship alongside — time warp held at ' + WARPS[maxIdx] + '×'
             : 'Traffic closing — time warp limited', 4);
         }
       }
     }
-    if (!G.encounter.active.length) G.encounterWarned = false;
+    if (!G.encounter.active.length && !G.encounter.radHeld) G.encounterWarned = false;
 
     /* Combat: weapons, damage, distress calls and the reaping of the dead.
      * Runs after the encounter step so an NPC turned hostile this frame
@@ -11014,7 +11144,10 @@
        * scale is what tells the label and the marker to stay away, since
        * both are about a thing you are looking AT rather than standing in. */
       if (!sp) sp = { x: 0, y: 0, depth: near, scale: 0, behindEye: true };
-      items.push({ body: body, pos: pos, sp: sp, rpx: body.radius * sp.scale,
+      /* A magnetar is drawn at its glow's size, not its twelve kilometres
+       * (Stellar.drawnRadius), or it would be a point you could never find. */
+      var drawnR = (body.exotic && global.Stellar) ? global.Stellar.drawnRadius(body) : body.radius;
+      items.push({ body: body, pos: pos, sp: sp, rpx: drawnR * sp.scale,
                    enclosing: enclosing });
     }
     items.sort(function (p, q) { return q.sp.depth - p.sp.depth; });
@@ -12816,6 +12949,73 @@
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  /* THE GLARE (stellar.js, 2026-12-16). Blue and UV-A light whiting out the
+   * glass near a bright or hot star - the thing the photochromic canopy is
+   * for. G.rad carries the exposure and what got past the filters:
+   *
+   *   unfiltered  a veil of the star's own colour over the glass and a bloom
+   *               round the star, from glare 0.6 (twice the Sun at 1 AU) to
+   *               a near-whiteout past 4. The ladder stays readable until
+   *               well past the point where you should have bought glass.
+   *   filtered    the canopy darkens toward amber, as hard as the light is
+   *               bright - you can see the filter working - and the veil
+   *               is drawn from what got through.
+   *   flare       a flash, at once, when a snap's light arrives. The filter
+   *               takes most of that too.
+   *
+   * INSIDE the glass clip, before the plasma: it is the glass that is lit.
+   * No state; nothing here is revisitable. */
+  function drawCanopyGlare(ctx, cam, w, h) {
+    var r = G.rad;
+    if (!r || !r.ex || G.ship.docked || G.ship.landed) return;
+    var raw = r.ex.glare || 0, seen = r.rates.glare || 0;
+    var filtered = !!(G.ship.filters && G.ship.filters.blue);
+    var star = G.sys && G.sys.stars && G.sys.stars.length ? primaryStarPos(cam.eye) : null;
+    /* Light from behind the seat does not come through the glass in front
+     * of it: the veil goes with how far the star is ahead of you. */
+    var ahead = 1;
+    if (star && cam.f) {
+      var to = V.norm(V.sub(star, cam.eye)), fa = V.dot(to, cam.f);
+      ahead = Math.max(0, Math.min(1, (fa + 0.2) / 0.8));
+    }
+    var veil = Math.max(0, Math.min(0.78, (seen - 0.6) / 4.5)) * ahead;
+    var dark = filtered ? Math.max(0, Math.min(0.42, (raw - 0.4) * 0.12)) : 0;
+    var flash = (r.ex.flare || 0) * (filtered ? 0.12 : 0.5);
+    if (!(veil > 0.005) && !(dark > 0.005) && !(flash > 0.01)) return;
+    var col = (Sim.lightsAt(cam.eye, G.sys, G.t).primary || {}).color || '#fff8e8';
+    ctx.save();
+    if (dark > 0) {
+      /* The photochromic layer: multiply toward amber, so bright things stay
+       * bright and the wash of blue goes. */
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = 'rgba(255,' + Math.round(196 - 60 * dark) + ',' + Math.round(110 - 80 * dark) + ',' + dark.toFixed(3) + ')';
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    if (veil > 0 && star) {
+      var p = cam.project(star);
+      if (p) {
+        var R = Math.max(w, h) * (0.25 + 0.9 * veil);
+        var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
+        g.addColorStop(0, hexA(col, Math.min(0.9, 0.35 + veil)));
+        g.addColorStop(0.35, hexA(col, veil * 0.5));
+        g.addColorStop(1, hexA(col, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+    if (veil > 0) { ctx.fillStyle = hexA(col, veil * 0.45); ctx.fillRect(0, 0, w, h); }
+    if (flash > 0.01) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.7, flash).toFixed(3) + ')'; ctx.fillRect(0, 0, w, h); }
+    ctx.restore();
+  }
+  /* '#rrggbb' (or 'rgb(...)') at an alpha. Star colours are hex in
+   * generate.js; anything else falls back to warm white. */
+  function hexA(c, a) {
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(c || ''));
+    var rgb = m ? parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) : '255,248,232';
+    return 'rgba(' + rgb + ',' + Math.max(0, Math.min(1, a)).toFixed(3) + ')';
   }
 
   /* A number in [0,1) from a number. Only ever used for decoration, so it
@@ -18182,6 +18382,7 @@
     /* Last thing on the glass, and INSIDE the clip on purpose: the field
      * flares a metre outside the canopy, so you see it through the glass and
      * it should be cut off by the frame exactly as the sky is. */
+    drawCanopyGlare(ctx, cam, w, h);
     drawCanopyPlasma(ctx, cam, w, h);
     drawCanopyShieldFlare(ctx, cam, w, h);
     drawCanopyHeat(ctx, cam, w, h);
@@ -23548,6 +23749,52 @@
       ctx.fillStyle = '#ffd27a';
       ctx.fillRect(cx2 + cw2 - 100, cy2 + 9, 86 * Math.min(1, cp.frac), 10);
       ctx.restore();
+    }
+
+    /* --- radiation (stellar.js, 2026-12-16) ---
+     * Only when there is something to say: a rate worth a number, a dose
+     * worth remembering, a storm you are in or one on its way. Right of
+     * the centred panels, so a cut or a scoop line and this never share a
+     * row. The second line is the one you act on: the storm, or which
+     * filter would take what you are taking. */
+    var rad = G.rad;
+    if (rad && rad.rates && flying()) {
+      var rr = rad.rates, rex = rad.ex, dose = G.ship.dose || 0;
+      var soon = null;
+      for (var rci = 0; rci < rex.coming.length; rci++) {
+        var rc = rex.coming[rci];
+        if (rc.peak >= RAD_STORM_CALL_P && rc.eta < 43200 && (!soon || rc.eta < soon.eta)) soon = rc;
+      }
+      if (rr.pilotRate >= 0.002 || rex.storm > 0.01 || soon || dose >= 0.25) {
+        ctx.save();
+        ctx.font = 'bold 12px ui-monospace, monospace';
+        var rate = rr.pilotRate;
+        var l1 = 'RAD ' + (rate < 0.01 ? (rate * 1000).toFixed(1) + ' mSv/h' : rate.toFixed(rate < 1 ? 3 : 1) + ' Sv/h') +
+                 '  ·  DOSE ' + dose.toFixed(dose < 1 ? 2 : 1) + ' Sv';
+        var l2, c2 = '#9fc4d4';
+        if (rex.storm > 0.01) {
+          l2 = 'IN STORM ' + rex.storm.toFixed(rex.storm < 1 ? 2 : 1) + ' P  ·  ' +
+               (G.ship.shield && G.ship.shieldHp > 0 ? 'SHIELD ' + Math.round(100 * G.ship.shieldHp / Combat.MODULES.shield.cap) + '%' : 'NO SHIELD');
+          c2 = '#ff7a6a';
+        } else if (soon) {
+          l2 = 'STORM INBOUND  ' + fmtTime(soon.eta) + '  ·  ' + soon.peak.toFixed(soon.peak < 1 ? 2 : 1) + ' P';
+          c2 = '#ffd27a';
+        } else {
+          /* Which filter would help, from what you are taking. */
+          var rfl = G.ship.filters || {};
+          var want = rr.hard > rr.uv ? (rfl.hard ? null : 'HARD X/GAMMA LAMINATE WOULD HELP') : (rfl.uvbc ? null : 'A UV-C/B CANOPY COAT WOULD HELP');
+          var have = [rfl.uvbc && 'UV-C/B', rfl.blue && 'UV-A/BLUE', rfl.hard && 'X/GAMMA'].filter(Boolean);
+          l2 = rate >= 0.002 && want ? want : have.length ? 'FILTERS  ' + have.join(' · ') : 'NO FILTERS FITTED';
+        }
+        var rw = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 24;
+        var rx = w - rw - 14, ry = top - 104;
+        panel(ctx, rx, ry, rw, 46, false);
+        ctx.fillStyle = rate >= 0.1 ? '#ff7a6a' : rate >= 0.01 || dose >= 1 ? '#ffd27a' : '#7dffb0';
+        ctx.fillText(l1, rx + 12, ry + 18);
+        ctx.fillStyle = c2;
+        ctx.fillText(l2, rx + 12, ry + 38);
+        ctx.restore();
+      }
     }
 
     /* --- the ram scoop (2026-10-18) ---

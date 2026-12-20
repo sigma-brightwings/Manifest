@@ -205,6 +205,58 @@
        'punishing; what you find here is minerals and weather, not people.'
   };
 
+  /* ---- THE STRANGER SUNS AND THE MAGNETAR (2026-12-16) -----------------
+   * generate.js EXOTIC_KINDS: the four of 1.8.0, appended one for every
+   * eight stars, and the magnetar, a few a map on the frontier. Their own
+   * pages beside the classes, so starClasses() still answers for exactly
+   * Gen.STAR_CLASSES. What each does to a ship is stellar.js's. */
+  var EXOTIC_PROSE = {
+    wd: 'The core a sun left behind: Earth-sized, as heavy as the Sun, and ' +
+      'slowly cooling. No dynamo to speak of, so no storms - the hazard is a ' +
+      'hot one\'s ultraviolet, and a UV-C/B coat answers it. What survived ' +
+      'its giant phase is cold and far out; old, so metal-poor.',
+    giant: 'A sun that ran out of core hydrogen and swelled to tens of solar ' +
+      'radii: bright, cool, and boiling, its granules a handful across the ' +
+      'whole disc. Most are quiet - they spin once in a year or two - but ' +
+      'what it has already swallowed is gone, and the warm zone now lies ' +
+      'over worlds that formed cold.',
+    B: 'Hot, massive, young and short-lived, mostly blue and ultraviolet. ' +
+      'No convective skin, so no flares to speak of; the hazard is the light ' +
+      'itself. Glass for it: the photochromic canopy is what makes one ' +
+      'flyable by eye. Young, so metal-rich.',
+    ns: 'A pulsar: twelve kilometres across, a million kelvin, spinning in ' +
+      'well under a second. Its wind strips every world it can reach and ' +
+      'heats a hull out to 0.08 AU, and its hard light wants the laminate at ' +
+      'the inner worlds. The supernova that made it left the richest ground ' +
+      'in the galaxy.',
+    mag: 'A neutron star with a field a thousand trillion times Earth\'s. ' +
+      'It glows in hard X-ray and gamma across the whole system, and every ' +
+      'few minutes a loop of its field snaps and throws a storm out at a ' +
+      'third of light speed. The supernova left rare metals and fissiles in ' +
+      'a remnant belt far out. Fly it with the laminate fitted and the ' +
+      'shield up, and never sit in the path of a big one.'
+  };
+  function exoticStars() {
+    var G = Gen();
+    if (!G || !G.EXOTIC_KINDS) return [];
+    var share = G.EXOTIC_SHARE || {}, total = 0, k;
+    for (k in share) total += share[k];
+    return Object.keys(G.EXOTIC_KINDS).map(function (kind) {
+      var e = G.EXOTIC_KINDS[kind];
+      var common = share[kind] && total
+        ? Math.round(100 * share[kind] / total) + '% of the stranger suns'
+        : (global.Galaxy && global.Galaxy.MAGNETARS_PER_MAP || 6) + ' to a galaxy, on the frontier';
+      var specs = [['How common', common]];
+      if (e.mass) specs.push(['Mass', fmt(e.mass[0]) + '–' + fmt(e.mass[1]) + ' suns']);
+      if (e.temp) specs.push(['Surface', e.temp[0] + '–' + e.temp[1] + ' K']);
+      return {
+        id: 'star-' + kind, name: e.label.charAt(0).toUpperCase() + e.label.slice(1) + ' (' + e.cls + ')',
+        group: 'types', kind: 'star', swatch: e.color, specs: specs,
+        prose: EXOTIC_PROSE[kind] || '', sort: 0
+      };
+    });
+  }
+
   function starClasses() {
     var G = Gen();
     if (!G || !G.STAR_CLASSES) return [];
@@ -652,7 +704,7 @@
   ];
 
   function types() {
-    return starClasses().concat(worldTypes(), governments());
+    return starClasses().concat(exoticStars(), worldTypes(), governments());
   }
 
   function all(G, galaxy) {
@@ -689,7 +741,7 @@
     factionKinds: factionKinds, factions: factions,
     knownFactions: knownFactions, factionProgress: factionProgress, kindOf: kindOf,
     types: types, history: history, families: families, all: all, groups: groups, find: find,
-    WORLD_PROSE: WORLD_PROSE, GOV_PROSE: GOV_PROSE, STAR_PROSE: STAR_PROSE,
+    WORLD_PROSE: WORLD_PROSE, GOV_PROSE: GOV_PROSE, STAR_PROSE: STAR_PROSE, EXOTIC_PROSE: EXOTIC_PROSE, exoticStars: exoticStars,
     PORT_PROSE: PORT_PROSE, PORT_NAME: PORT_NAME, KIND_PROSE: KIND_PROSE,
     KIND_NAME: KIND_NAME, LIVERY_NAME: LIVERY_NAME, SIZE_NAME: SIZE_NAME
   };

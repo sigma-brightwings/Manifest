@@ -442,6 +442,10 @@
         sys: s.sys || {}, air: s.air != null ? s.air : 1,
         pips: s.pips || null, repairJob: s.repairJob || null,
         paxHypoxia: s.paxHypoxia || 0,
+        /* Additive (stellar.js, 2026-12-16): the pilot's radiation dose and
+         * the passengers' shared one, Sv. Each crew member's rides on their own
+         * record in `crew`. Absent reads as none, which an older save was. */
+        dose: s.dose || 0, paxDose: s.paxDose || 0,
         /* Additive: the outside a hull is wearing, when it is not its own. */
         meshKind: s.meshKind || null,
         /* The four legacy fields are still written, and deliberately so:
@@ -989,6 +993,8 @@
     s.pips = (d.pips && typeof d.pips === 'object') ? d.pips : null;
     s.repairJob = (typeof d.repairJob === 'string') ? d.repairJob : null;
     s.paxHypoxia = d.paxHypoxia > 0 ? d.paxHypoxia : 0;
+    s.dose = d.dose > 0 ? d.dose : 0;
+    s.paxDose = d.paxDose > 0 ? d.paxDose : 0;
     if (d.meshKind) s.meshKind = d.meshKind;
     s.conv = (d.conv && Array.isArray(d.conv.list)) ? d.conv : null;
     s.gun = d.gun; s.turret = d.turret; s.shield = d.shield;

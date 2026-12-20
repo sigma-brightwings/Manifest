@@ -1327,7 +1327,9 @@ void main() {
   var M_SUN_KG = 1.98892e30;
   var cache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
   function forBody(b) {
-    if (!b || b.kind !== 'star' || b.exotic === 'wd' || b.exotic === 'ns') return null;
+    /* A magnetar ('mag', stellar.js) is a neutron star too: no convection
+     * to model, and its own drawing in gl.js (FRAG_STELLAR). */
+    if (!b || b.kind !== 'star' || b.exotic === 'wd' || b.exotic === 'ns' || b.exotic === 'mag') return null;
     var c = cache && cache.get(b);
     if (c) return c;
     var m = (b.mass || M_SUN_KG) / M_SUN_KG;

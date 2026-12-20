@@ -505,6 +505,42 @@
                   minDev: 0.35, minStanding: -100, minCrime: 0, grey: false,
                   pitch: 'Rated for atmospheric entry. Increasingly popular with beam crews.' },
 
+    /* ---- radiation filters (2026-12-16, stellar.js) ----------------------
+     * Astra: "we either need UV-C/B and UV-A/Blue light filters, and hard
+     * X-ray/gamma ray filter." Three filters, in two places:
+     *
+     *   THE CANOPY, one utility slot, one group. The UV-C/B coat is clear
+     *   glass that stops the burning end; the photochromic canopy is that
+     *   coat with a UV-A/blue layer on top that darkens with the light.
+     *   Photochromic glass is ACTIVATED by ultraviolet and stops it as a
+     *   matter of course, so the second carries the first - and a small
+     *   hull with two utility slots does not have to give both of them to
+     *   glass.
+     *
+     *   THE CREW SPACES, an internal slot: a high-Z laminate round the
+     *   cockpit and the cabins. Heavy, because that is what stopping gamma
+     *   costs. Takes most of a storm's secondaries too, never all.
+     *
+     * `filters` is what stellar.js reads, through ship.filters (syncLegacy
+     * unions them). The cuts themselves are Stellar.FILTER_CUT. None of the
+     * three is correct in every build: a trade run round yellow stars never
+     * needs them, and the frontier's magnetars and blue giants always do. */
+    uvcoat: { id: 'uvcoat', name: 'UV-C/B canopy coat', slot: 'utility',
+              kind: 'filter', filters: ['uvbc'], price: 1400, power: 0, mass: 0.2,
+              uniqueGroup: 'canopy',
+              minDev: 0.20, minStanding: -100, minCrime: 0, grey: false,
+              pitch: 'Clear to the eye, opaque to the part of starlight that burns. Ninety-nine in a hundred.' },
+    photochromic: { id: 'photochromic', name: 'Photochromic canopy', slot: 'utility',
+                    kind: 'filter', filters: ['uvbc', 'blue'], price: 4600, power: 0.1, mass: 0.4,
+                    uniqueGroup: 'canopy',
+                    minDev: 0.35, minStanding: -100, minCrime: 0, grey: false,
+                    pitch: 'The UV-C/B coat, with a UV-A/blue layer that darkens as the glare rises. Fly a blue giant by eye.' },
+    hardlaminate: { id: 'hardlaminate', name: 'Hard X-ray/gamma laminate', slot: 'internal',
+                    kind: 'filter', filters: ['hard'], price: 11800, power: 0, mass: 6,
+                    unique: true,
+                    minDev: 0.45, minStanding: -100, minCrime: 0, grey: false,
+                    pitch: 'High-Z sheet round the crew spaces. Stops most of the hard stuff and some of a storm. Not all of either.' },
+
     /* ---- heat sinks -----------------------------------------------------
      * A rack, not a slot each: individually-slotted consumables would eat
      * the whole utility budget and turn the decision into "sinks or a
@@ -2580,6 +2616,17 @@
 
     ship.heatshield = heatshield;
     ship.heatShed = heatshield ? MODULES.heatshield.shed : 0;
+
+    /* The radiation filters, unioned (stellar.js reads ship.filters). A
+     * fresh object each time, so pulling the laminate cannot leave a stale
+     * `hard: true` behind. */
+    var filters = {};
+    for (var fl = 0; fl < list.length; fl++) {
+      var fit = list[fl].item;
+      if (fit.kind !== 'filter' || !fit.filters) continue;
+      for (var fj = 0; fj < fit.filters.length; fj++) filters[fit.filters[fj]] = true;
+    }
+    ship.filters = filters;
 
     /* ---- and what the hab units did to the hold --------------------------
      * Derived here rather than tracked, for the reason every other derived
