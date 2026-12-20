@@ -75,40 +75,63 @@
 
   /* A berth's airlock room by size, as walk.js BERTH_ROOM has it. */
   var BERTH_ROOM = { L: { w: 12, d: 12, h: 5 }, M: { w: 9, d: 9, h: 4 }, S: { w: 7, d: 7, h: 3.4 } };
-  function sizeClass(size) { return size === 'S' ? 'S' : size === 'M' ? 'M' : 'L'; }   // an XL takes an L berth (walk.js)
+
+  /* THE SHIPS A BERTH HAS TO TAKE, measured 2026-12-19 by
+   * tools/measure-envelopes.js from every hull's hangar box
+   * (Render.hangarSpec: the hull and her ramp's foot, metres):
+   *   S  widest 25.0 (fighter), longest 25.0 (wren),   tallest 11.8 (fighter)
+   *   M  widest 40.0 (runner),  longest 35.0 (mule),   tallest 12.8 (enforcerheavy)
+   *   L  widest 40.7 (tanker),  longest 51.0 (tanker), tallest 22.6 (tanker)
+   *   XL widest 120.5 (capital), longest 300.0 (carrier), tallest 105.0 (capital)
+   * XL is kept apart: walk.js walks an XL in an L berth, but an L bay sized
+   * for a 300 m carrier would be nonsense, so an XL berths by her own hull
+   * section. A berth is the bay itself, her size plus BERTH_MARGIN all
+   * round - the floor she stands on, as the hangar is today. */
+  var ENVELOPE = {
+    S:  { w: 25.0,  d: 25.0,  h: 11.8 },
+    M:  { w: 40.0,  d: 35.0,  h: 12.8 },
+    L:  { w: 40.7,  d: 51.0,  h: 22.6 },
+    XL: { w: 120.5, d: 300.0, h: 105.0 }
+  };
+  var BERTH_MARGIN = 2;
+  function bayOf(sz) {
+    var e = ENVELOPE[sz];
+    return { w: Math.ceil(e.w + 2 * BERTH_MARGIN), d: Math.ceil(e.d + 2 * BERTH_MARGIN), h: Math.ceil(e.h + 4) };
+  }
+  function sizeClass(size) { return size === 'S' ? 'S' : size === 'M' ? 'M' : size === 'XL' ? 'XL' : 'L'; }
 
   /* The fixed pieces. layer: 'walk' (people), 'flight' (ships), 'both'. */
   var BASE = {
     // entry
-    lport:      { group: 'entry', label: 'L docking port', w: 20, d: 16, h: 7, layer: 'both', kinds: ['orbit'] },
-    shafthead:  { group: 'entry', label: 'Pad shaft head', w: 30, d: 30, h: 12, layer: 'flight', kinds: ['ground', 'rock'], joinsDecks: true },
-    padhub:     { group: 'entry', label: 'Pad and hub', w: 28, d: 22, h: 6, layer: 'both', kinds: ['sea', 'cloud'] },
-    airlock:    { group: 'entry', label: 'Airlock', w: 4, d: 4, h: 2.6, layer: 'walk', kinds: ['ship'] },
-    approach:   { group: 'entry', label: 'Approach (open bay)', w: 20, d: 20, h: 20, layer: 'flight', kinds: STATION.concat(['ship']) },
-    // berths
-    berthS:     { group: 'berths', label: 'S berth', w: 7, d: 7, h: 3.4, layer: 'both', kinds: STATION, size: 'S' },
-    berthM:     { group: 'berths', label: 'M berth', w: 9, d: 9, h: 4, layer: 'both', kinds: STATION, size: 'M' },
-    berthL:     { group: 'berths', label: 'L berth', w: 12, d: 12, h: 5, layer: 'both', kinds: STATION, size: 'L' },
+    lport:      { group: 'entry', label: 'L docking port', w: 60, d: 40, h: 30, layer: 'both', kinds: ['orbit'], entry: true, resizable: true },
+    shafthead:  { group: 'entry', label: 'Pad shaft head', w: 60, d: 60, h: 30, layer: 'flight', kinds: ['ground', 'rock'], joinsDecks: true, entry: true, resizable: true },
+    padhub:     { group: 'entry', label: 'Pad and hub', w: 60, d: 60, h: 8, layer: 'both', kinds: ['sea', 'cloud'], entry: true, resizable: true },
+    airlock:    { group: 'entry', label: 'Airlock', w: 4, d: 4, h: 2.6, layer: 'walk', kinds: ['ship'], entry: true },
+    approach:   { group: 'entry', label: 'Approach (open bay)', w: 60, d: 60, h: 30, layer: 'flight', kinds: STATION.concat(['ship']), resizable: true },
+    // berths: the bay itself, sized by ENVELOPE
+    berthS:     { group: 'berths', label: 'S berth', layer: 'both', kinds: STATION, size: 'S' },
+    berthM:     { group: 'berths', label: 'M berth', layer: 'both', kinds: STATION, size: 'M' },
+    berthL:     { group: 'berths', label: 'L berth', layer: 'both', kinds: STATION, size: 'L' },
     // elevators
     cargolift:  { group: 'elevators', label: 'Cargo lift', w: 6, d: 6, h: 4, layer: 'walk', kinds: ALL, joinsDecks: true },
-    padlift:    { group: 'elevators', label: 'Pad lift', w: 24, d: 24, h: 10, layer: 'flight', kinds: ['ground', 'rock'], joinsDecks: true },
+    padlift:    { group: 'elevators', label: 'Pad lift', w: 24, d: 24, h: 10, layer: 'flight', kinds: ['ground', 'rock'], joinsDecks: true, resizable: true },
     lift:       { group: 'elevators', label: 'Passenger lift', w: 4, d: 4, h: 3, layer: 'walk', kinds: ALL, joinsDecks: true },
     // concourses
-    concourse:  { group: 'concourses', label: 'Concourse', w: 28, d: 22, h: 6, layer: 'walk', kinds: STATION },
+    concourse:  { group: 'concourses', label: 'Concourse', w: 28, d: 22, h: 6, layer: 'walk', kinds: STATION, resizable: true },
     bar:        { group: 'concourses', label: 'Bar', w: 14, d: 12, h: 3.6, layer: 'walk', kinds: STATION },
     market:     { group: 'concourses', label: 'Market desk', w: 10, d: 8, h: 3.4, layer: 'walk', kinds: STATION },
     yardcounter:{ group: 'concourses', label: 'Yard counter', w: 10, d: 8, h: 3.4, layer: 'walk', kinds: STATION },
     crewhall:   { group: 'concourses', label: 'Crew hall', w: 12, d: 10, h: 3.4, layer: 'walk', kinds: STATION },
-    cargohall:  { group: 'concourses', label: 'Cargo hall', w: 24, d: 18, h: 6, layer: 'walk', kinds: STATION },
+    cargohall:  { group: 'concourses', label: 'Cargo hall', w: 24, d: 18, h: 6, layer: 'walk', kinds: STATION, resizable: true },
     freight:    { group: 'concourses', label: 'Freight office', w: 8, d: 6, h: 3.4, layer: 'walk', kinds: STATION },
     // interstitial
-    spine:      { group: 'interstitial', label: 'Spine corridor', w: 4, d: 20, h: 3.4, layer: 'walk', kinds: ALL },
-    junction:   { group: 'interstitial', label: 'Junction', w: 6, d: 6, h: 3.4, layer: 'walk', kinds: ALL },
+    spine:      { group: 'interstitial', label: 'Spine corridor', w: 4, d: 20, h: 3.4, layer: 'walk', kinds: ALL, resizable: true },
+    junction:   { group: 'interstitial', label: 'Junction', w: 6, d: 6, h: 3.4, layer: 'walk', kinds: ALL, resizable: true },
     vestibule:  { group: 'interstitial', label: 'Vestibule', w: 5, d: 4, h: 3, layer: 'walk', kinds: ALL },
-    service:    { group: 'interstitial', label: 'Service passage', w: 2, d: 12, h: 2.6, layer: 'walk', kinds: ALL },
+    service:    { group: 'interstitial', label: 'Service passage', w: 2, d: 12, h: 2.6, layer: 'walk', kinds: ALL, resizable: true },
     // crew ways - locked until the entry and the ship paths pass
     crewelevator: { group: 'crewways', label: 'Crew elevator', w: 3, d: 3, h: 3, layer: 'walk', kinds: ALL, joinsDecks: true },
-    catwalk:    { group: 'crewways', label: 'Catwalk', w: 1.5, d: 12, h: 2.4, layer: 'walk', kinds: ALL },
+    catwalk:    { group: 'crewways', label: 'Catwalk', w: 1.5, d: 12, h: 2.4, layer: 'walk', kinds: ALL, resizable: true },
     // subsystems (the room kinds the ship decks already have)
     reactor:    { group: 'subsystems', label: 'Reactor room', w: 10, d: 8, h: 5, layer: 'walk', kinds: ALL, room: 'reactor', reactor: true },
     reactorctl: { group: 'subsystems', label: 'Reactor control', w: 6, d: 5, h: 3, layer: 'walk', kinds: ALL, room: 'reactor' },
@@ -119,16 +142,18 @@
     cockpit:    { group: 'subsystems', label: 'Cockpit', w: 6, d: 6, h: 3, layer: 'walk', kinds: ['ship'] },
     bridge:     { group: 'subsystems', label: 'Bridge', w: 10, d: 8, h: 3.4, layer: 'walk', kinds: ALL },
     hangar:     { group: 'subsystems', label: 'Hangar', w: 20, d: 20, h: 8, layer: 'both', kinds: ALL },
-    tram:       { group: 'subsystems', label: 'Tram line', w: 4, d: 20, h: 3, layer: 'walk', kinds: ALL }
+    tram:       { group: 'subsystems', label: 'Tram line', w: 4, d: 20, h: 3, layer: 'walk', kinds: ALL, resizable: true }
   };
   /* The subsystems, by the names the ship decks use for their rooms. */
   var SUBSYSTEMS = ['reactor', 'reactorctl', 'engine', 'lifesupport', 'quarters', 'cargo', 'airlock',
                     'cockpit', 'bridge', 'hangar', 'lift', 'tram'];
 
+  var DOOR_W = 1.8;   // walk.js DOOR_W
   var PIECES = {};
   function addPiece(id, def) {
     var p = { id: id };
     for (var k in def) p[k] = def[k];
+    if (p.size && p.w === undefined) { var b = bayOf(p.size); p.w = b.w; p.d = b.d; p.h = b.h; }
     PIECES[id] = p;
   }
   function titleCase(s) { return String(s).charAt(0).toUpperCase() + String(s).slice(1); }
@@ -139,9 +164,8 @@
     if (!Combat) return;
     var H = Combat.HULLS || {}, E = Combat.EQUIPMENT || {};
     Object.keys(H).forEach(function (id) {
-      var sz = sizeClass(H[id].size), room = BERTH_ROOM[sz];
-      addPiece('hull:' + id, { group: 'berths', label: (H[id].name || id) + ' berth', w: room.w, d: room.d, h: room.h,
-                               layer: 'both', kinds: ALL, size: sz, hull: id });
+      addPiece('hull:' + id, { group: 'berths', label: (H[id].name || id) + ' berth',
+                               layer: 'both', kinds: ALL, size: sizeClass(H[id].size), hull: id });
     });
     var seen = {};
     Object.keys(E).forEach(function (id) {
@@ -181,13 +205,13 @@
     return null;
   }
 
-  /* Until the checks (below) say the entry and the ship paths pass. */
-  function crewUnlocked(plan) { return SP.crewUnlockedImpl ? SP.crewUnlockedImpl(plan) : false; }
 
   /* Put a piece down with its south-west corner at (x, z). `deck` is a deck
    * id, or a list of them for a piece that runs through several (a shaft,
    * a lift). rot is 0 or 90: turned, it is as wide as it was deep. */
-  function place(plan, pieceId, x, z, deck, rot) {
+  /* `size` ({ w, d }) stretches a resizable piece - a corridor, an open
+   * bay - no smaller than a door's width. */
+  function place(plan, pieceId, x, z, deck, rot, size) {
     var def = PIECES[pieceId];
     if (!def) return { ok: false, why: 'there is no piece called "' + pieceId + '"' };
     if (def.kinds.indexOf(plan.kind) < 0) return { ok: false, why: def.label + ' does not belong in a ' + plan.kind + ' plan' };
@@ -200,7 +224,13 @@
     for (var i = 0; i < decks.length; i++) {
       if (known.indexOf(decks[i]) < 0) return { ok: false, why: 'there is no deck "' + decks[i] + '" in this plan' };
     }
-    var w = rot ? def.d : def.w, d = rot ? def.w : def.d;
+    var bw = def.w, bd = def.d;
+    if (size) {
+      if (!def.resizable) return { ok: false, why: def.label + ' comes in one size' };
+      if (!(size.w >= DOOR_W && size.d >= DOOR_W)) return { ok: false, why: def.label + ' cannot be narrower than a door (' + DOOR_W + ' m)' };
+      bw = size.w; bd = size.d;
+    }
+    var w = rot ? bd : bw, d = rot ? bw : bd;
     var piece = { uid: 'p' + (++plan.seq), id: pieceId, decks: decks, x0: x, x1: x + w, z0: z, z1: z + d, rot: rot };
     for (var j = 0; j < plan.pieces.length; j++) {
       var o = plan.pieces[j];
@@ -221,7 +251,6 @@
     return { ok: true };
   }
 
-  var DOOR_W = 1.8;   // walk.js DOOR_W
   /* The wall two pieces share, if they share one at least a door wide. */
   function sharedWall(a, b) {
     var e = 1e-6;
@@ -249,6 +278,193 @@
     var door = { a: uidA, b: uidB, axis: wall.axis, at: wall.at, along: wall.along };
     plan.doors.push(door);
     return { ok: true, door: door };
+  }
+
+
+  /* ---- the checks --------------------------------------------------------
+   * Each answers in words. entry: one way in of the plan's kind. ships: a
+   * ship of each berth's size can get from the entry to the berth through
+   * flight space without touching anything. reach: every room can be
+   * walked to. And a piece that joins decks has to be on two of them. */
+  function isFlight(p) { var L = PIECES[p.id].layer; return L === 'flight' || L === 'both'; }
+  function isWalk(p) { var L = PIECES[p.id].layer; return L === 'walk' || L === 'both'; }
+  function label(p) { return PIECES[p.id].label; }
+
+  /* The flight cells of the plan, 1 m to a cell, one grid per deck, with
+   * each cell's clearance: how many cells to the nearest thing that is not
+   * flight space (Chebyshev, so a square of side 2c-1 fits centred on it). */
+  function flightGrid(plan) {
+    var fl = plan.pieces.filter(isFlight);
+    if (!fl.length) return null;
+    var x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    fl.forEach(function (p) { x0 = Math.min(x0, p.x0); z0 = Math.min(z0, p.z0); x1 = Math.max(x1, p.x1); z1 = Math.max(z1, p.z1); });
+    x0 = Math.floor(x0) - 1; z0 = Math.floor(z0) - 1;
+    var nx = Math.ceil(x1) - x0 + 1, nz = Math.ceil(z1) - z0 + 1;
+    var decks = deckIds(plan), g = { x0: x0, z0: z0, nx: nx, nz: nz, decks: decks, open: {}, clr: {}, joins: {} };
+    decks.forEach(function (dk) {
+      var open = new Uint8Array(nx * nz), joins = new Uint8Array(nx * nz);
+      fl.forEach(function (p) {
+        if (p.decks.indexOf(dk) < 0) return;
+        var j0 = Math.max(0, Math.round(p.x0 - x0)), j1 = Math.min(nx, Math.round(p.x1 - x0));
+        var k0 = Math.max(0, Math.round(p.z0 - z0)), k1 = Math.min(nz, Math.round(p.z1 - z0));
+        var jd = PIECES[p.id].joinsDecks && p.decks.length > 1;
+        for (var k = k0; k < k1; k++) for (var j = j0; j < j1; j++) { open[k * nx + j] = 1; if (jd) joins[k * nx + j] = 1; }
+      });
+      /* Clearance by a breadth-first sweep out from every closed cell. */
+      var clr = new Int32Array(nx * nz), q = new Int32Array(nx * nz), qh = 0, qt = 0;
+      for (var i = 0; i < nx * nz; i++) {
+        var jj = i % nx, kk = (i - jj) / nx;
+        if (!open[i] || jj === 0 || kk === 0 || jj === nx - 1 || kk === nz - 1) { clr[i] = open[i] ? 1 : 0; if (!open[i]) q[qt++] = i; }
+        else clr[i] = -1;
+      }
+      while (qh < qt) {
+        var c = q[qh++], cj = c % nx, ck = (c - cj) / nx;
+        for (var dz = -1; dz <= 1; dz++) for (var dx = -1; dx <= 1; dx++) {
+          var nj = cj + dx, nk = ck + dz;
+          if (nj < 0 || nk < 0 || nj >= nx || nk >= nz) continue;
+          var n = nk * nx + nj;
+          if (clr[n] === -1) { clr[n] = clr[c] + 1; q[qt++] = n; }
+        }
+      }
+      g.open[dk] = open; g.clr[dk] = clr; g.joins[dk] = joins;
+    });
+    return g;
+  }
+  function cellsOf(g, p, dk) {
+    var out = [];
+    var j0 = Math.max(0, Math.round(p.x0 - g.x0)), j1 = Math.min(g.nx, Math.round(p.x1 - g.x0));
+    var k0 = Math.max(0, Math.round(p.z0 - g.z0)), k1 = Math.min(g.nz, Math.round(p.z1 - g.z0));
+    for (var k = k0; k < k1; k++) for (var j = j0; j < j1; j++) out.push(k * g.nx + j);
+    return out;
+  }
+  /* Search from the entry for a ship needing `side` metres of clear width.
+   * Returns { found: { [berthUid]: [deck, x, z][] } }. Moves are the eight
+   * neighbours on a deck, and straight up or down inside a piece that
+   * joins decks. */
+  function search(g, plan, starts, berths, side) {
+    var need = Math.ceil((side + 1) / 2);        // 2c - 1 >= side
+    var N = g.nx * g.nz, D = g.decks.length, seen = new Int32Array(N * D).fill(-2);
+    var q = [], qh = 0;
+    starts.forEach(function (s) {
+      var di = g.decks.indexOf(s.deck), idx = di * N + s.cell;
+      if (g.clr[s.deck][s.cell] >= need && seen[idx] === -2) { seen[idx] = -1; q.push(idx); }
+    });
+    var target = {};
+    berths.forEach(function (b) {
+      b.decks.forEach(function (dk) { cellsOf(g, b, dk).forEach(function (c) { target[g.decks.indexOf(dk) * N + c] = b.uid; }); });
+    });
+    var found = {};
+    while (qh < q.length) {
+      var idx = q[qh++], di = (idx / N) | 0, c = idx - di * N, dk = g.decks[di];
+      var tb = target[idx];
+      if (tb && !found[tb]) {
+        var path = [], at = idx;
+        while (at >= 0) { var adi = (at / N) | 0, ac = at - adi * N, aj = ac % g.nx; path.push([g.decks[adi], g.x0 + aj + 0.5, g.z0 + (ac - aj) / g.nx + 0.5]); at = seen[at]; }
+        found[tb] = path.reverse();
+      }
+      var cj = c % g.nx, ck = (c - cj) / g.nx;
+      for (var dz = -1; dz <= 1; dz++) for (var dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        var nj = cj + dx, nk = ck + dz;
+        if (nj < 0 || nk < 0 || nj >= g.nx || nk >= g.nz) continue;
+        var n = nk * g.nx + nj, ni = di * N + n;
+        if (seen[ni] === -2 && g.clr[dk][n] >= need) { seen[ni] = idx; q.push(ni); }
+      }
+      if (g.joins[dk][c]) {
+        [di - 1, di + 1].forEach(function (e) {
+          if (e < 0 || e >= D) return;
+          var ek = g.decks[e], ni2 = e * N + c;
+          if (g.joins[ek][c] && seen[ni2] === -2 && g.clr[ek][c] >= need) { seen[ni2] = idx; q.push(ni2); }
+        });
+      }
+    }
+    return found;
+  }
+
+  function entries(plan) { return plan.pieces.filter(function (p) { return PIECES[p.id].entry; }); }
+
+  function check(plan) {
+    var problems = [];
+    var out = { ok: true, entry: { ok: true }, ships: { ok: true, paths: {} }, reach: { ok: true }, problems: problems };
+    /* entry */
+    var ents = entries(plan);
+    if (ents.length !== 1) {
+      out.entry = { ok: false, why: ents.length ? 'a plan has one entry, and this one has ' + ents.length : 'there is no entry yet - ships and people need a way in' };
+      problems.push({ why: out.entry.why });
+    }
+    /* ships */
+    var berths = plan.pieces.filter(function (p) { return PIECES[p.id].group === 'berths'; });
+    if (berths.length) {
+      var g = flightGrid(plan), starts = [];
+      var ent = ents[0];
+      if (ent && g && isFlight(ent)) {
+        /* In at the top: the entry's cells on its highest deck. */
+        var top = ent.decks.slice().sort(function (a, b) { return deckY(plan, b) - deckY(plan, a); })[0];
+        cellsOf(g, ent, top).forEach(function (c) { starts.push({ deck: top, cell: c }); });
+      }
+      var bySize = {};
+      berths.forEach(function (b) { var sz = PIECES[b.id].size; (bySize[sz] = bySize[sz] || []).push(b); });
+      Object.keys(bySize).forEach(function (sz) {
+        /* Nose first: a gap has to be as wide as her narrower side. A
+         * square of her full width was the first try, and it could not fit
+         * an M ship (40 wide, 35 long) into her own 44 x 39 bay. */
+        var side = Math.min(ENVELOPE[sz].w, ENVELOPE[sz].d);
+        var found = starts.length ? search(g, plan, starts, bySize[sz], side) : {};
+        bySize[sz].forEach(function (b) {
+          if (found[b.uid]) { out.ships.paths[b.uid] = found[b.uid]; return; }
+          /* How wide a ship could get there, for the reason. */
+          var gap = 0;
+          if (starts.length) {
+            for (var w = Math.floor(side); w >= 1; w -= 1) { if (search(g, plan, starts, [b], w)[b.uid]) { gap = w; break; } }
+          }
+          var why = label(b) + ' (' + sz + '): no way in for an ' + sz + ' ship, ' + Math.ceil(side) +
+                    ' m across' + (starts.length ? ', narrowest gap ' + gap + ' m' : ' - nothing to fly in from');
+          problems.push({ uid: b.uid, why: why });
+          out.ships.ok = false;
+        });
+      });
+      if (!out.ships.ok) out.ships.why = 'not every berth can be flown into';
+    }
+    /* reach */
+    var walk = plan.pieces.filter(isWalk);
+    if (walk.length) {
+      var startW = (ents[0] && isWalk(ents[0])) ? [ents[0]] : berths.filter(isWalk);
+      var seen = {}, q = startW.map(function (p) { seen[p.uid] = 1; return p.uid; });
+      while (q.length) {
+        var u = q.shift();
+        plan.doors.forEach(function (d) {
+          var o = d.a === u ? d.b : d.b === u ? d.a : null;
+          if (o && !seen[o]) { seen[o] = 1; q.push(o); }
+        });
+      }
+      var lost = walk.filter(function (p) { return !seen[p.uid]; });
+      if (lost.length) {
+        out.reach = { ok: false, why: 'cannot be walked to: ' + lost.map(label).join(', ') };
+        lost.forEach(function (p) { problems.push({ uid: p.uid, why: label(p) + ': no way to walk to it' }); });
+      }
+    }
+    /* joining decks */
+    plan.pieces.forEach(function (p) {
+      if (PIECES[p.id].joinsDecks && p.decks.length < 2) problems.push({ uid: p.uid, why: label(p) + ' has to join two decks or more, and is on one' });
+    });
+    out.ok = problems.length === 0;
+    return out;
+  }
+  function deckY(plan, id) { for (var i = 0; i < plan.decks.length; i++) if (plan.decks[i].id === id) return plan.decks[i].y; return 0; }
+
+  /* The order rule: crew ways once the entry and every ship path pass. */
+  function crewUnlocked(plan) { var c = check(plan); return c.entry.ok && c.ships.ok; }
+
+  /* Finished: the checks pass, and no crew way sits on a plan whose crew
+   * ways are locked again (the entry or a ship path broke after it went in). */
+  function finished(plan) {
+    var c = check(plan);
+    var crew = plan.pieces.filter(function (p) { return PIECES[p.id].group === 'crewways'; });
+    if (crew.length && !(c.entry.ok && c.ships.ok)) {
+      return { ok: false, why: 'the crew ways (' + crew.map(label).join(', ') + ') went in, but the entry or a ship path no longer passes' };
+    }
+    if (!c.ok) return { ok: false, why: c.problems.map(function (p) { return p.why; }).join('; ') };
+    return { ok: true };
   }
 
   /* ---- files ----------------------------------------------------------- */
@@ -301,7 +517,8 @@
     ROOM_TYPES: ROOM_TYPES, SUBSYSTEMS: SUBSYSTEMS, BERTH_ROOM: BERTH_ROOM, PIECES: PIECES,
     consoleRoom: consoleRoom, sizeClass: sizeClass, sectionsFromGame: sectionsFromGame, refresh: refresh,
     blank: blank, place: place, remove: remove, addDoor: addDoor, sharedWall: sharedWall,
-    byUid: byUid, crewUnlocked: crewUnlocked, parse: parse, stringify: stringify
+    byUid: byUid, crewUnlocked: crewUnlocked, parse: parse, stringify: stringify,
+    ENVELOPE: ENVELOPE, check: check, finished: finished
   };
   refresh();
 
