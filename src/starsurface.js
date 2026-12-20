@@ -1326,30 +1326,84 @@ void main() {
    * is the same every visit (doctrine 1). Built once per star and kept. */
   var M_SUN_KG = 1.98892e30;
   var cache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+
+  /* A game star body as plain numbers: what forBody builds the surface
+   * from, and what the galaxy map's close-up viewer (src/starview.html,
+   * 2026-12-18) is handed, so the two cannot disagree about a star's age,
+   * where its spots are or when it next flares. Astra: the viewer should
+   * show "the real data on actual stars". Plain JSON on purpose: it
+   * crosses into the viewer's own page in a URL. The hash's draws are in
+   * the order forBody always made them (age, then the surface offsets), so
+   * every star looks as it did before this was split out. Remnants get
+   * an answer here too, for the viewer; forBody still declines them. */
+  function gameParams(b) {
+    if (!b || b.kind !== 'star') return null;
+    var m = (b.mass || M_SUN_KG) / M_SUN_KG;
+    var seed = hashString('star-surface|' + b.name + '|' + b.temp + '|' + Math.round(m * 1e4));
+    var r = new RNG(seed);
+    var tMS = lifetimeGyr(m), giant = b.exotic === 'giant';
+    var ageGyr = 0.3 + r.next() * (Math.min(tMS * 0.95, 13.2) - 0.3);
+    var surf = [r.next() * 1000, r.next() * 1000, r.next() * 1000];
+    var p = {
+      name: b.name, cls: b.type || '', color: b.color || '#ffffff', exotic: b.exotic || null,
+      exoticLabel: b.exoticLabel || '', mass: m, temp: b.temp || 5772,
+      ageFrac: giant ? 1.12 : ageGyr / tMS, giant: giant,
+      R: b.radius || R_SUN * Math.pow(m, 0.8), Tfix: b.temp || 0,
+      feh: b.metallicity || 0, surface: surf, fossil: fossilFromSeed(seed)
+    };
+    /* A pulsar's spin: the game does not carry one, so the hash gives it,
+     * after every draw above (30 ms to 8 s, log-even). */
+    if (p.exotic === 'ns') {
+      p.period = Math.pow(10, -1.5 + r.next() * 2.4);
+      /* and its field, an ordinary pulsar's 10^11 to 10^13 gauss. */
+      p.nsField = { B: Math.pow(10, 11 + r.next() * 2), tilt: (10 + r.next() * 70) * Math.PI / 180, az: r.next() * Math.PI * 2 };
+    } else if (p.exotic === 'mag') {
+      /* A MAGNETAR (2026-12-20). This viewer was written when the game had
+       * none, and stars as engines brought six to every galaxy (stellar.js,
+       * exotic 'mag'). The viewer already draws one: a neutron star whose
+       * field is past 4.4e13 gauss (starview.html isMagnetar). So a game
+       * magnetar goes over as a neutron star with a magnetar's field,
+       * 10^14 to 10^15 gauss, and its spin is the one stellar.js gives it
+       * (2-12 s) so the viewer and the flight view agree. Its own branch,
+       * after every draw above, so no pulsar or ordinary star changes. */
+      var prof = global.Stellar && global.Stellar.profile ? global.Stellar.profile(b) : null;
+      p.period = 2 + 10 * r.next();                 // drawn either way, so the field's draws never shift
+      if (prof && prof.rotDays) p.period = prof.rotDays * 86400;
+      p.nsField = { B: Math.pow(10, 14 + r.next()), tilt: (10 + r.next() * 70) * Math.PI / 180, az: r.next() * Math.PI * 2 };
+    }
+    return p;
+  }
+
+  /* derive() for a game star: the generator's own size and temperature,
+   * and a giant spun down by its swelling. */
+  function deriveGame(p) {
+    var D = derive({ mass: p.mass, temp: p.temp, ageFrac: p.ageFrac, R: p.R, Tfix: p.Tfix });
+    if (p.giant) {
+      /* A giant has swollen and spun down; the generator gave it its size. */
+      D.Prot = Math.min(3000, 25 * Math.pow(D.Rs, 2) / 4);
+      D.act *= 0.3;
+      D.vEq = 2 * Math.PI * D.R / (D.Prot * 86400);
+    }
+    return D;
+  }
+
+  /* The surface's loops for a star: fossil-field clouds on a star with no
+   * convective envelope, wound-up arcades on one that has it. */
+  function loopsFor(D, surf, fos) {
+    return D.conv < 0.1 ? fossilLoops(fos, D) : buildLoops(Math.floor(surf[0] * 1000 + surf[1] * 7), D);
+  }
+
   function forBody(b) {
     /* A magnetar ('mag', stellar.js) is a neutron star too: no convection
      * to model, and its own drawing in gl.js (FRAG_STELLAR). */
     if (!b || b.kind !== 'star' || b.exotic === 'wd' || b.exotic === 'ns' || b.exotic === 'mag') return null;
     var c = cache && cache.get(b);
     if (c) return c;
-    var m = (b.mass || M_SUN_KG) / M_SUN_KG;
-    var seed = hashString('star-surface|' + b.name + '|' + b.temp + '|' + Math.round(m * 1e4));
-    var r = new RNG(seed);
-    var tMS = lifetimeGyr(m), giant = b.exotic === 'giant';
-    var ageGyr = 0.3 + r.next() * (Math.min(tMS * 0.95, 13.2) - 0.3);
-    var st = { mass: m, temp: b.temp || 5772, ageFrac: giant ? 1.12 : ageGyr / tMS,
-               R: b.radius || R_SUN * Math.pow(m, 0.8), Tfix: b.temp || 0 };
-    var D = derive(st);
-    if (giant) {
-      /* A giant has swollen and spun down; the generator gave it its size. */
-      D.Prot = Math.min(3000, 25 * Math.pow(D.Rs, 2) / 4);
-      D.act *= 0.3;
-      D.vEq = 2 * Math.PI * D.R / (D.Prot * 86400);
-    }
-    var surf = [r.next() * 1000, r.next() * 1000, r.next() * 1000];
-    var fos = fossilFromSeed(seed);
-    var loops = D.conv < 0.1 ? fossilLoops(fos, D) : buildLoops(Math.floor(surf[0] * 1000 + surf[1] * 7), D);
-    c = { D: D, st: st, surf: surf, loops: loops, fos: fos, feh: b.metallicity || 0,
+    var p = gameParams(b);
+    var st = { mass: p.mass, temp: p.temp, ageFrac: p.ageFrac, R: p.R, Tfix: p.Tfix };
+    var D = deriveGame(p);
+    var loops = loopsFor(D, p.surface, p.fossil);
+    c = { D: D, st: st, surf: p.surface, loops: loops, fos: p.fossil, feh: p.feh,
           buf: null, fl: flareBuf(), spin: 0 };
     if (cache) cache.set(b, c);
     return c;
@@ -1391,7 +1445,7 @@ void main() {
     lifetimeGyr: lifetimeGyr, evolve: evolve,
     buildLoops: buildLoops, metalFromSeed: metalFromSeed, isotopesFromSeed: isotopesFromSeed, isotopeLeft: isotopeLeft,
     fossilFromSeed: fossilFromSeed, fossilLoops: fossilLoops,
-    GLSL_CORE: GLSL_CORE, GLSL_GAME_MAIN: GLSL_GAME_MAIN, forBody: forBody, frameFor: frameFor,
+    GLSL_CORE: GLSL_CORE, GLSL_GAME_MAIN: GLSL_GAME_MAIN, forBody: forBody, gameParams: gameParams, deriveGame: deriveGame, loopsFor: loopsFor, frameFor: frameFor,
     diffAlpha: diffAlpha, spinY: spinY, regionState: regionState, flareClass: flareClass, nextFlares: nextFlares, flareBuf: flareBuf, FL_MAX: FL_MAX, spectrumLines: spectrumLines, loopTexture: loopTexture, LOOP_MAX: LOOP_MAX, LOOP_SEG: LOOP_SEG, LOOP_W: LOOP_W
   };
   global.StarSurface = Star;

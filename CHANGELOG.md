@@ -193,6 +193,24 @@ tags and branches before the work was together, so the next free number
 is 1.8.3. Call the jump an ID-10-T error at the source. Same name, as
 point releases have always kept it.
 
+### Added (2026-12-18, a star up close from the galaxy map)
+- **V on the galaxy map shows the selected star up close**, and Shift+V
+  shows your own. It opens the star viewer on that system's real stars:
+  the game's own mass, radius, temperature, colour and [Fe/H], the age
+  and surface the game gives it, and the game's clock. So the flare it is
+  winding up to in the viewer is the same flare it is winding up to out
+  there, and a pair or triple shows each of its stars. Everything the
+  viewer could already do still works: the age slider (with a tick at the
+  real age), the light filters, the magnetic field view, the spectrum and
+  the next-flare jump. Move the age and the star evolves away from what
+  it is; "the real star, now" puts it back. Esc returns to the map.
+- The viewer is the star-surface test page, moved from
+  `tools/star-surface.html` to `src/starview.html` so that it ships with
+  the game. The old address still leads to it, and opened on its own it
+  is the test page as before. The game and the viewer read a star from
+  the same function (`StarSurface.gameParams`), so the two cannot drift
+  apart.
+
 - **Saves:** unaffected. The save version is unchanged and every 1.8.x
   save loads.
 - To check a download, see 1.8.1 below: the file names now read 1.8.3.
