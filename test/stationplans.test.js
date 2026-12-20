@@ -174,6 +174,22 @@ check('two reactors: each piece counted once', pw4.flow.length === Object.keys(p
 var st = orbitPlan(120), pst = SP.power(st.plan);
 check('a station with no reactor takes power from the port mains', pst.powered[st.u.bar] && pst.carried.length === 0, JSON.stringify(pst.carried));
 
+
+console.log('walking a plan');
+var wp = orbitPlan(120), wk = SP.toWalk(wp.plan, 'd0');
+var walkPieces = wp.plan.pieces.filter(function (q) { var L = SP.PIECES[q.id].layer; return L !== 'flight'; });
+check('one walk room per walkable piece, the same boxes', wk.rooms.length === walkPieces.length && walkPieces.every(function (q) {
+  var r = wk.rooms.filter(function (x) { return x.id === q.uid; })[0];
+  return r && r.x0 === q.x0 && r.x1 === q.x1 && r.z0 === q.z0 && r.z1 === q.z1;
+}));
+check('the open bay is not a room you can walk in', !wk.rooms.some(function (r) { return r.id === wp.u.bay; }));
+check('one door per plan door', wk.doors.length === wp.plan.doors.length);
+var portRoom = wk.rooms.filter(function (r) { return r.id === wp.u.port; })[0];
+check('you start in the entry', wk.spawn.x > portRoom.x0 && wk.spawn.x < portRoom.x1 && wk.spawn.z > portRoom.z0 && wk.spawn.z < portRoom.z1);
+var Walk = require('../src/walk.js'), w0 = Walk.start(wk);
+check('and the walking code takes it', w0.x === wk.spawn.x && Walk.standable ? Walk.standable(wk, w0.x, w0.z) : true);
+check('berths are walk.js berths, with their size', wk.rooms.filter(function (r) { return r.kind === 'berth'; }).every(function (r) { return r.size; }));
+
 console.log('reading a plan file');
 var bad1 = SP.parse('{');
 check('broken text is refused', !bad1.ok && /not a plan file|JSON/i.test(bad1.why), bad1.why);

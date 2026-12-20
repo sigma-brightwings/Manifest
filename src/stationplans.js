@@ -532,6 +532,37 @@
   }
 
 
+
+  /* ---- walking a plan --------------------------------------------------------
+   * The deck plan walk.js walks ({ rooms, doors, items, spawn }), for the
+   * designer's Walk it. One room per walkable piece on that deck (open
+   * flight space is not a floor), one door per plan door, and you start in
+   * the entry, or in the first room if the entry is not walkable. Walking
+   * between decks by lift is Plan 2; here a lift is a room you stand in. */
+  var WALK_KIND = { interstitial: 'corridor', berths: 'berth' };
+  function toWalk(plan, deckId) {
+    var rooms = [], doors = [], here = {};
+    plan.pieces.forEach(function (p) {
+      var def = PIECES[p.id];
+      if (def.layer === 'flight' || p.decks.indexOf(deckId) < 0) return;
+      var r = { id: p.uid, kind: WALK_KIND[def.group] || p.id, x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1,
+                y0: 0, y1: def.h || 3.4, label: def.label };
+      if (def.group === 'berths') { r.size = def.size === 'XL' ? 'L' : def.size; r.side = 1; }
+      rooms.push(r); here[p.uid] = r;
+    });
+    plan.doors.forEach(function (d) {
+      if (!here[d.a] || !here[d.b]) return;
+      var w = DOOR_W, h = 2.4, o = { a: d.a, b: d.b, axis: d.axis, w: w, h: h, at: d.at };
+      if (d.axis === 'z') { o.x0 = d.along - w / 2; o.x1 = d.along + w / 2; o.z0 = d.at - 0.8; o.z1 = d.at + 0.8; }
+      else { o.z0 = d.along - w / 2; o.z1 = d.along + w / 2; o.x0 = d.at - 0.8; o.x1 = d.at + 0.8; }
+      doors.push(o);
+    });
+    var ent = entries(plan).filter(function (p) { return here[p.uid]; })[0];
+    var first = ent ? here[ent.uid] : rooms[0];
+    var spawn = first ? { x: (first.x0 + first.x1) / 2, z: (first.z0 + first.z1) / 2, yaw: 0 } : { x: 0, z: 0, yaw: 0 };
+    return { portId: 'design:' + plan.name, rooms: rooms, doors: doors, items: [], spawn: spawn, design: true };
+  }
+
   /* ---- the rule settings ---------------------------------------------------
    * Astra chose the designer "with a bit of rule settings": a few of the
    * generator's numbers, set in the designer and read for every station
@@ -623,7 +654,7 @@
     blank: blank, place: place, remove: remove, addDoor: addDoor, sharedWall: sharedWall,
     byUid: byUid, crewUnlocked: crewUnlocked, parse: parse, stringify: stringify,
     ENVELOPE: ENVELOPE, check: check, finished: finished, power: power, serves: serves,
-    RULES_DEFAULT: RULES_DEFAULT, rules: rules, suits: suits
+    RULES_DEFAULT: RULES_DEFAULT, rules: rules, suits: suits, toWalk: toWalk
   };
   refresh();
 

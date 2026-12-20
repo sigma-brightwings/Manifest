@@ -72,7 +72,7 @@
     };
     recheck(G);
     if (planName) d.msg = 'opening ' + planName + '...';
-    if (planName && global.Designer.openPlan) global.Designer.openPlan(G, planName);
+    if (planName) openPlan(G, planName);
     return { ok: true };
   }
   function close(G) { G.designer = null; }
@@ -185,6 +185,205 @@
     return true;
   }
 
+
+  /* ---- naming, saving, opening (Task 8) ------------------------------------
+   * On a developer's Electron run, PlansBridge (electron/game-preload.js)
+   * saves into data/stations/<kind>/ in the repo; anywhere else the plan is
+   * offered as a file to download. A plan that does not pass its checks is
+   * saved as a draft - and the message says why - and the bake leaves it
+   * out, so the game never builds from it. */
+  function rename(G, name) {
+    name = String(name || '').trim();
+    if (!/^[a-z0-9][a-z0-9 _-]{0,47}$/i.test(name)) { say(G, 'a plan name is letters, numbers, spaces, - and _, 48 at most'); return false; }
+    G.designer.plan.name = name;
+    say(G, 'named ' + name);
+    return true;
+  }
+  function save(G) {
+    var d = G.designer, sp = SP();
+    if (d.page === 'rules') return saveRules(G);
+    if (d.plan.name === 'untitled' && typeof global.prompt === 'function' && global.document && global.document.createElement) {
+      var n = global.prompt('Name this plan', ''); if (n) rename(G, n);
+    }
+    var fin = sp.finished(d.plan), text = sp.stringify(d.plan), name = d.plan.name;
+    var draft = fin.ok ? '' : ' as a draft - ' + fin.why;
+    if (global.PlansBridge) {
+      say(G, 'saving ' + name + '...');
+      global.PlansBridge.save(d.plan.kind, name, text).then(function (r) {
+        say(G, r.ok ? 'saved ' + name + draft : r.why);
+      });
+      return true;
+    }
+    d.download = { name: name + '.json', text: text };
+    offerDownload(d.download);
+    say(G, 'no plans folder here (a developer\'s Electron run has one) - downloaded ' + name + '.json' + draft);
+    return true;
+  }
+  function offerDownload(dl) {
+    var doc = global.document;
+    if (!doc || !doc.createElement || typeof global.Blob !== 'function' || !global.URL || !global.URL.createObjectURL) return;
+    var a = doc.createElement('a');
+    a.href = global.URL.createObjectURL(new global.Blob([dl.text], { type: 'application/json' }));
+    a.download = dl.name;
+    doc.body.appendChild(a); a.click(); doc.body.removeChild(a);
+  }
+  function adopt(G, text, from) {
+    var r = SP().parse(text);
+    if (!r.ok) { say(G, (from || 'that plan') + ': ' + r.why); return false; }
+    var d = G.designer;
+    if (d.kinds.indexOf(r.plan.kind) < 0) { say(G, 'that is a ' + r.plan.kind + ' plan - open it in its own designer'); return false; }
+    d.plan = r.plan; d.deck = r.plan.decks[0].id; d.sel = null;
+    recheck(G);
+    say(G, 'opened ' + r.plan.name);
+    return true;
+  }
+  function openPlan(G, name) {
+    var d = G.designer;
+    if (!global.PlansBridge) { say(G, 'no plans folder here - use O to load a file'); return false; }
+    var kinds = d.kinds.slice();
+    (function next() {
+      var k = kinds.shift();
+      if (!k) { say(G, 'there is no plan called ' + name + ' for this designer'); return; }
+      global.PlansBridge.load(k, name).then(function (r) { if (r.ok) adopt(G, r.text, name); else next(); });
+    })();
+    return true;
+  }
+  function openList(G) {
+    var d = G.designer;
+    if (global.PlansBridge) {
+      d.openList = [];
+      d.kinds.forEach(function (k) {
+        global.PlansBridge.list(k).then(function (r) { if (r.ok) r.names.forEach(function (n) { d.openList.push(n); }); });
+      });
+      d.page = 'open';
+      say(G, 'pick a plan to open');
+      return true;
+    }
+    var doc = global.document;
+    if (!doc || !doc.createElement) { say(G, 'nothing to open from here'); return false; }
+    var inp = doc.createElement('input');
+    inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0]; if (!f) return;
+      f.text().then(function (t) { adopt(G, t, f.name); });
+    };
+    inp.click();
+    return true;
+  }
+
+  /* ---- the rule settings page ---------------------------------------------- */
+  var ROLES = ['orbital', 'highport', 'refinery', 'shipyard', 'agri', 'mining', 'reprocessing', 'milfuel', 'carrier'];
+  function ensureRules(G) {
+    var d = G.designer;
+    if (d.rules) return d.rules;
+    d.rules = JSON.parse(JSON.stringify((global.STATION_PLANS && global.STATION_PLANS.rules) || {}));
+    if (global.PlansBridge) global.PlansBridge.loadRules().then(function (r) { try { if (r.ok) d.rules = JSON.parse(r.text); } catch (e) { /* keep */ } });
+    return d.rules;
+  }
+  function kindRules(G) {
+    var d = G.designer, all = ensureRules(G), k = d.plan.kind;
+    if (!all[k]) all[k] = SP().rules(k);
+    return all[k];
+  }
+  function ruleStep(G, size, end, by) {
+    var r = kindRules(G), b = r.berths[size];
+    var v = Math.max(0, Math.min(12, b[end] + by));
+    if (end === 0 && v > b[1]) v = b[1];
+    if (end === 1 && v < b[0]) v = b[0];
+    b[end] = v;
+    say(G, size + ' berths: ' + b[0] + ' to ' + b[1] + ' (S saves the rules)');
+  }
+  function toggleRole(G, role) {
+    var s = G.designer.plan.suits, i = s.roles.indexOf(role);
+    if (i >= 0) s.roles.splice(i, 1); else s.roles.push(role);
+    say(G, 'marked for: ' + (s.roles.join(', ') || 'no roles yet'));
+  }
+  function toggleSize(G, size) {
+    var s = G.designer.plan.suits, i = s.sizes.indexOf(size);
+    if (i >= 0) s.sizes.splice(i, 1); else s.sizes.push(size);
+  }
+  function shareStep(G, by) {
+    var p = G.designer.plan;
+    p.share = Math.max(0, Math.min(1, Math.round((p.share + by) * 100) / 100));
+    say(G, 'this plan stands in for ' + Math.round(p.share * 100) + '% of the ports it suits');
+  }
+  function saveRules(G) {
+    var text = JSON.stringify(ensureRules(G), null, 2) + '\n';
+    if (global.PlansBridge) { global.PlansBridge.saveRules(text).then(function (r) { say(G, r.ok ? 'rules saved - npm run plans bakes them in' : r.why); }); return true; }
+    G.designer.download = { name: 'rules.json', text: text };
+    offerDownload(G.designer.download);
+    say(G, 'no plans folder here - downloaded rules.json');
+    return true;
+  }
+
+  /* Walk it: on foot in the deck on screen; Escape comes back. */
+  function walk(G) {
+    var W = global.Walk, d = G.designer;
+    if (!W) { say(G, 'the walking code is not loaded'); return false; }
+    var plan = SP().toWalk(d.plan, d.deck);
+    if (!plan.rooms.length) { say(G, 'nothing to walk on this deck yet'); return false; }
+    var w = W.start(plan);
+    w.design = true; w.portName = d.plan.name;
+    G.walk = w;
+    say(G, 'walking ' + d.plan.name + ' - Escape to come back');
+    return true;
+  }
+  function extraKey(G, k) {
+    if (k === 's' || k === 'S') return save(G);
+    if (k === 'w' || k === 'W') return walk(G);
+    if (k === 'o' || k === 'O') return openList(G);
+    if (k === 'u' || k === 'U') { G.designer.page = G.designer.page === 'rules' ? null : 'rules'; if (G.designer.page) ensureRules(G); return true; }
+    return false;
+  }
+
+  function drawRules(ctx, G, d, X, y, sp) {
+    var r = kindRules(G), x0 = X;
+    text(ctx, 'RULES  (' + d.plan.kind + ' stations with no plan)', X, y, '#ffb347', 'bold 12px monospace'); y += 20;
+    ['L', 'M', 'S'].forEach(function (sz) {
+      var b = r.berths[sz];
+      text(ctx, sz + ' berths  ' + b[0] + ' to ' + b[1], X, y + 13, '#cfe3ff');
+      button(ctx, d, X + 150, y, 22, 18, '-', false, true, function () { ruleStep(G, sz, 0, -1); });
+      button(ctx, d, X + 174, y, 22, 18, '+', false, true, function () { ruleStep(G, sz, 0, +1); });
+      button(ctx, d, X + 210, y, 22, 18, '-', false, true, function () { ruleStep(G, sz, 1, -1); });
+      button(ctx, d, X + 234, y, 22, 18, '+', false, true, function () { ruleStep(G, sz, 1, +1); });
+      y += 22;
+    });
+    button(ctx, d, X, y, 250, 20, 'largest nearest the entry: ' + (r.largestNearEntry ? 'yes' : 'no'), false, true,
+           function () { r.largestNearEntry = !r.largestNearEntry; });
+    y += 26;
+    ['bar', 'market', 'crewhall'].forEach(function (rm) {
+      button(ctx, d, X, y, 250, 20, sp.PIECES[rm].label + ': ' + (r.rooms[rm] ? 'yes' : 'no'), false, true, function () { r.rooms[rm] = !r.rooms[rm]; });
+      y += 24;
+    });
+    y += 8;
+    text(ctx, 'THIS PLAN SUITS', X, y, '#ffb347', 'bold 12px monospace'); y += 8;
+    ROLES.forEach(function (role, i) {
+      var col = i % 3, row = Math.floor(i / 3);
+      button(ctx, d, x0 + col * 100, y + row * 24, 96, 20, role, d.plan.suits.roles.indexOf(role) >= 0, true, function () { toggleRole(G, role); });
+    });
+    y += Math.ceil(ROLES.length / 3) * 24 + 4;
+    ['S', 'M', 'L'].forEach(function (sz, i) {
+      button(ctx, d, x0 + i * 60, y, 56, 20, 'size ' + sz, d.plan.suits.sizes.indexOf(sz) >= 0, true, function () { toggleSize(G, sz); });
+    });
+    y += 28;
+    text(ctx, 'stands in for ' + Math.round(d.plan.share * 100) + '% of them', X, y + 13, '#cfe3ff');
+    button(ctx, d, X + 200, y, 22, 18, '-', false, true, function () { shareStep(G, -0.05); });
+    button(ctx, d, X + 224, y, 22, 18, '+', false, true, function () { shareStep(G, +0.05); });
+    y += 26;
+    text(ctx, 'S saves the rules   U closes this page', X, y + 10, '#6f86a6', '11px monospace');
+    return y;
+  }
+  function drawOpen(ctx, G, d, X, y) {
+    text(ctx, 'OPEN A PLAN', X, y, '#ffb347', 'bold 12px monospace'); y += 10;
+    (d.openList || []).slice(0, 18).forEach(function (n) {
+      button(ctx, d, X, y, 290, 20, n, false, true, function () { d.page = null; openPlan(G, n); });
+      y += 24;
+    });
+    if (!(d.openList || []).length) { text(ctx, 'no saved plans for this designer yet', X, y + 14, '#6f86a6'); y += 20; }
+    button(ctx, d, X, y + 6, 120, 20, 'cancel', false, true, function () { d.page = null; say(G, ''); });
+    return y;
+  }
+
   /* ---- where things are on screen ----------------------------------------- */
   function view(G, W, H) {
     var c = G.designer.cam, gw = W - SIDE, gh = H - TOP - FOOT;
@@ -221,6 +420,7 @@
     else if (k === 'PageDown') deck(G, 1);
     else if (k === 'n' || k === 'N') newDeck(G);
     else if (k === 'k' || k === 'K') { var i = d.kinds.indexOf(d.plan.kind); setKind(G, d.kinds[(i + 1) % d.kinds.length]); }
+    else if (k === 'Escape' && d.page) { d.page = null; say(G, ''); }
     else if (k === 'Escape') { d.pieceId = null; d.stampId = null; d.doorMode = false; d.doorFrom = null; d.sel = null; say(G, ''); }
     else if (k === 'ArrowLeft') d.cam.x -= 20 / d.cam.scale * (shift ? 5 : 1);
     else if (k === 'ArrowRight') d.cam.x += 20 / d.cam.scale * (shift ? 5 : 1);
@@ -228,7 +428,7 @@
     else if (k === 'ArrowDown') d.cam.z -= 20 / d.cam.scale * (shift ? 5 : 1);
     else if (k === '+' || k === '=') d.cam.scale = Math.min(40, d.cam.scale * 1.25);
     else if (k === '-' || k === '_') d.cam.scale = Math.max(0.2, d.cam.scale / 1.25);
-    else if (global.Designer.extraKey && global.Designer.extraKey(G, k, e)) { /* Task 8: save, walk */ }
+    else if (extraKey(G, k)) { /* save, walk, open, rules */ }
     else return false;
     return true;
   }
@@ -313,8 +513,8 @@
     drawPalette(ctx, G, d, W, sp);
     drawSide(ctx, G, d, W, H, sp);
     ctx.fillStyle = '#060b14'; ctx.fillRect(0, H - FOOT, W, FOOT);
-    text(ctx, 'click place   drag size   R turn   D doors   Del remove   P power   PgUp/PgDn deck   N new deck' +
-              (d.kinds.length > 1 ? '   K kind' : '') + '   S save   W walk it   wheel zoom   right-drag pan', 12, H - 9, '#6f86a6', '11px monospace');
+    text(ctx, 'click place  drag size  R turn  D doors  Del remove  P power  PgUp/PgDn deck  N new deck' +
+              (d.kinds.length > 1 ? '  K kind' : '') + '  S save  O open  U rules  W walk it  wheel zoom  right-drag pan', 12, H - 9, '#6f86a6', '11px monospace');
   }
   function drawGrid(ctx, d, v) {
     var c = d.cam, step = c.scale > 6 ? 1 : c.scale > 1.2 ? 10 : 50;
@@ -486,16 +686,20 @@
         y += 6;
       }
     }
+    if (d.page === 'rules') { drawRules(ctx, G, d, X, y, sp); drawMsg(ctx, d, x, X, H); return; }
+    if (d.page === 'open') { drawOpen(ctx, G, d, X, y); drawMsg(ctx, d, x, X, H); return; }
     text(ctx, 'PROBLEMS', X, y, '#6f86a6'); y += 16;
     var probs = (c ? c.problems.map(function (q) { return q.why; }) : []);
     if (d.power && d.powerChart) probs = probs.concat(d.powerChart.carried.map(function (q) { return q.why; }));
     if (!probs.length) { text(ctx, 'none', X, y, '#7fe08a'); y += 16; }
     probs.slice(0, 14).forEach(function (s) { y = wrap(ctx, s, X, y, SIDE - 28, '#ff9a9a'); });
-    if (d.msg) {
-      var my = H - FOOT - 60;
-      ctx.fillStyle = '#0c1626'; ctx.fillRect(x + 6, my - 16, SIDE - 12, 50);
-      wrap(ctx, d.msg, X, my, SIDE - 28, '#ffb347');
-    }
+    drawMsg(ctx, d, x, X, H);
+  }
+  function drawMsg(ctx, d, x, X, H) {
+    if (!d.msg) return;
+    var my = H - FOOT - 60;
+    ctx.fillStyle = '#0c1626'; ctx.fillRect(x + 6, my - 16, SIDE - 12, 50);
+    wrap(ctx, d.msg, X, my, SIDE - 28, '#ffb347');
   }
   function wrap(ctx, s, x, y, w, col) {
     var per = Math.max(10, Math.floor(w / 7)), words = String(s).split(' '), line = '';
@@ -518,7 +722,9 @@
     open: open, close: close, isOpen: isOpen, stamps: stamps,
     pick: pick, stamp: stamp, placeAt: placeAt, rotate: rotate, del: del, door: door,
     deck: deck, newDeck: newDeck, setKind: setKind, key: key, mouse: mouse, draw: draw, frame: frame,
-    recheck: recheck, pieceAt: pieceAt
+    recheck: recheck, pieceAt: pieceAt, rename: rename, save: save, openPlan: openPlan, openList: openList,
+    ruleStep: ruleStep, toggleRole: toggleRole, toggleSize: toggleSize, shareStep: shareStep, saveRules: saveRules, walk: walk,
+    ROLES: ROLES
   };
   global.Designer = Designer;
   if (typeof module !== 'undefined' && module.exports) module.exports = Designer;

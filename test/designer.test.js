@@ -66,5 +66,32 @@ check('the wheel zooms the grid', dd.cam.scale > v0);
 H.frame();
 check('it still draws after all that', /PROBLEMS/.test(H.texts.join(' ')));
 
+
+console.log('walk it');
+H.key('PageUp');
+H.key('w');
+check('W puts you on foot in the plan', !!G.walk && G.walk.design === true, G.designer.msg);
+H.frame(); H.frame();
+check('and you stay on foot (not thrown off for want of a berth)', !!G.walk);
+var planBefore = SP.stringify(G.designer.plan);
+H.key('Escape');
+check('Escape brings you back to the designer, plan unchanged', !G.walk && D.isOpen(G) && SP.stringify(G.designer.plan) === planBefore);
+
+console.log('saving and the rules');
+D.rename(G, 'Ring Yard');
+check('a plan can be named', G.designer.plan.name === 'Ring Yard');
+H.key('s');
+check('with no plans folder, saving offers the file to download', G.designer.download && G.designer.download.name === 'Ring Yard.json' && /download/i.test(G.designer.msg), G.designer.msg);
+check('and says it is a draft, and why', /draft/.test(G.designer.msg), G.designer.msg);
+H.key('u');
+check('U opens the rules page', G.designer.page === 'rules');
+var s0 = SP.rules('orbit').berths.S[1];
+D.ruleStep(G, 'S', 1, +1);
+check('the S berth range can be raised', G.designer.rules.orbit.berths.S[1] === s0 + 1);
+D.toggleRole(G, 'shipyard');
+check('a plan can be marked for shipyards', G.designer.plan.suits.roles.indexOf('shipyard') >= 0);
+H.frame();
+check('the rules page draws', /RULES/.test(H.texts.join(' ')));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

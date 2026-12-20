@@ -2331,6 +2331,8 @@
         global.Designer.key(G, e.key, e);
         return;
       }
+      /* Walking a plan from the designer: Escape is back to the drawing. */
+      if (G.designer && G.walk && G.walk.design && e.key === 'Escape') { G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
       /* Space is the trigger, and left to itself a browser takes it as
        * "scroll the page" — which for a full-viewport canvas means a
        * gunfight that jiggles. */
@@ -8041,7 +8043,8 @@
       /* ...or joined to another ship by her tube (boarding.js). */
       /* ...or under way, the helm handed over (standUpUnderway). */
       /* ...or under the pad she is standing on (startHabitat). */
-      var berthed = G.ship.docked || (G.walk.habitat && G.ship.landed && G.sys.byId[G.walk.habitat] && G.ship.landedOn === G.sys.byId[G.walk.habitat].parentBody) || (G.walk.ship && (G.ship.landed || tubed() || G.walk.underway));
+      /* ...or walking a plan in the station designer (2026-12-19). */
+      var berthed = (G.walk.design && G.designer) || G.ship.docked || (G.walk.habitat && G.ship.landed && G.sys.byId[G.walk.habitat] && G.ship.landedOn === G.sys.byId[G.walk.habitat].parentBody) || (G.walk.ship && (G.ship.landed || tubed() || G.walk.underway));
       if (!berthed || !global.Walk) G.walk = null;
       else {
         /* Aboard her, she is kept at her berth as the station turns. */
