@@ -30,7 +30,7 @@ var fs = require('fs');
 var path = require('path');
 
 /* The names each src file publishes onto `global`. */
-var MODULES = ['V', 'RNG', 'Kepler', 'Economy', 'Gen', 'Galaxy', 'Sim',
+var MODULES = ['V', 'RNG', 'Kepler', 'Economy', 'Gen', 'Galaxy', 'Sim', 'Stellar',
                'Combat', 'Intercept', 'Missions', 'Arcs', 'Sound', 'Save', 'Hulls', 'Fleet', 'Crew', 'ShipSystems', 'Holdings', 'ShipTrade', 'Captains', 'ShipAI', 'Appeal', 'Messages', 'Favours', 'Rumours', 'Construction', 'Walk', 'Dressing', 'ShipDeck', 'Airlock', 'Tithe', 'TradeAnalyser', 'TradingFirm', 'Boarding', 'Eva', 'Upkeep', 'Journal', 'Recap', 'Concourse', 'Fixer', 'Outposts', 'Digs', 'Comsats', 'Icons', 'Scars', 'Milsats', 'Tutorial', 'CargoKit', 'CargoKitData', 'HullFit', 'Npc', 'NpcModel', 'NpcGL', 'CaptainStories', 'Start', 'DevLaunch',
                'Render', 'GLWorld', 'StarSurface', 'Screens', 'Slipspace', 'Logo', 'Weather', 'Game'];
 

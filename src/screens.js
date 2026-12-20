@@ -6629,6 +6629,11 @@
       }
       else if (it.kind === 'shield') val = Math.round(s.shieldHp) + ' / ' + it.cap;
       else if (it.kind === 'heatshield') val = it.shed + ' units/s';
+      /* The filters by what they stop, since a filter's power draw is the
+       * least interesting thing about it. */
+      else if (it.kind === 'filter') val = (it.filters || []).map(function (f) {
+        return f === 'uvbc' ? 'UV-C/B' : f === 'blue' ? 'UV-A/blue' : f === 'hard' ? 'X/gamma' : f;
+      }).join(' + ');
       else if (it.kind === 'reactor') val = '+' + it.powerBonus.toFixed(1) + ' MW';
       else if (it.kind === 'hab') val = it.seats + ' berths · −' + it.hold + ' t hold';
       else val = it.power.toFixed(1) + ' MW';
@@ -6735,7 +6740,7 @@
   function drawGalaxyScreen(ctx, w, bottom) {
     if (!G.starMap) G.starMap = { sel: 0, list: jumpCandidates() };
     modeFrame(ctx, w, bottom, 'GALAXY MAP & COURSE PLOTTER',
-              'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   Enter lays in the course   ·   F8 engages');
+              'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   V up close   ·   Enter lays in the course   ·   F8 engages');
     drawStarMap(ctx, w, bottom);
   }
 
@@ -11593,6 +11598,18 @@
           infoRows.push(['access', plan.to.restricted.label.toUpperCase() +
             ' — transponder required']);
         }
+        /* The star as an engine (stellar.js, 2026-12-16): how hard it boils,
+         * how often it erupts, and which filters it asks for - so the glass
+         * is bought before the trip, not after the first warning. */
+        var primary = known.root && known.root.kind === 'star' ? known.root : null;
+        var sd = primary && global.Stellar ? global.Stellar.describe(primary) : null;
+        if (sd) {
+          var bpd = sd.bigPerDay;
+          var FL = { uvbc: 'UV-C/B', blue: 'UV-A/blue', hard: 'X/gamma' };
+          infoRows.push(['star', (sd.name ? sd.name.toUpperCase() + ' · ' : '') + sd.word + ' · ' +
+            (bpd >= 1 ? Math.round(bpd) + ' big snaps a day' : bpd > 0 ? 'a big snap every ' + Math.round(1 / bpd) + ' days' : 'no eruptions') +
+            (sd.wants.length ? ' · fit ' + sd.wants.map(function (w) { return FL[w]; }).join(', ') : '')]);
+        }
         var infoH = rows(ctx, dx, sy + 20, infoRows, '#7e93b3', '#cfe0ff', dw);
 
         /* A fact about the SYSTEM as a whole, not any one world in it — see
@@ -11712,7 +11729,7 @@
      * will guess, so they get a line of their own rather than being
      * squeezed onto the end of the list keys. */
     ctx.fillText('↑↓ or click a star · PgUp/PgDn ten · Home nearest · ' +
-                 'Enter lays in the course · F8 engages',
+                 'Enter lays in the course · F8 engages · V the star up close',
                  px + 24, py + ph - 24);
     ctx.fillText('wheel or + / − zoom · drag turns · shift-drag or right-drag pans ' +
                  '· L levels · K height · C centres on you · Shift+C on the selection',

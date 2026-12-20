@@ -309,6 +309,25 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
   var Gn = bareCareer(t); Gn.pips = [{ stale: 1 }];
   Save.blank(Gn);
   check('a new career has no pips', Array.isArray(Gn.pips) && Gn.pips.length === 0);
+
+  /* The dated list of bribes (2026-12-19): wars.js and growth.js replay
+   * their histories from it, so losing it on a reload would rewrite every
+   * war and every port the pilot ever leaned on. */
+  var Gb = bareCareer(t); Gb.t = 5 * 86400; Gb.here = star;
+  global.Combat.bumpCorruption(Gb, 40);
+  Gb.t = 90 * 86400;
+  global.Combat.bumpCorruption(Gb, 40);
+  var log = Gb.corruptionLog && Gb.corruptionLog[star.id];
+  check('two bribes at a star are two dated entries', Array.isArray(log) && log.length === 2 && log[0].t === 5 * 86400 && log[1].t === 90 * 86400);
+  var Gb2 = bareCareer(t);
+  Save.restore(Gb2, Save.snapshot(Gb), {});
+  check('the dated bribes come back', JSON.stringify(Gb2.corruptionLog) === JSON.stringify(Gb.corruptionLog) && !!log);
+  var Gb3 = bareCareer(t);
+  var old = Save.snapshot(Gb); delete old.corruptionLog;
+  Save.restore(Gb3, old, {});
+  check('an older save loads with none, as an empty list', Gb3.corruptionLog && Object.keys(Gb3.corruptionLog).length === 0);
+  Save.blank(Gb);
+  check('a new career has no bribes behind it', Object.keys(Gb.corruptionLog).length === 0 && Object.keys(Gb.corruptionShift).length === 0);
 })();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
