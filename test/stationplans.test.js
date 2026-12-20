@@ -129,6 +129,51 @@ check('and the path goes down a deck', cg.ships.paths[gb.piece.uid] && cg.ships.
 var lone = SP.blank('orbit', 'l'); SP.place(lone, 'lift', 0, 0, 'd0', 0);
 check('a lift on one deck is a problem', SP.check(lone).problems.some(function (p) { return /lift/i.test(p.why) && /two decks/.test(p.why); }));
 
+
+console.log('power, from the reactor outward');
+/* A small ship: a corridor running north, the reactor and the survey room
+ * off its east side, the cockpit, the airlock and a gun off its west. */
+function shipPlan(gunAt) {
+  var o = SP.blank('ship', 'boat'), u = {};
+  var P = function (k, id, x, z, size) { var r = SP.place(o, id, x, z, 'd0', 0, size); if (!r.ok) throw new Error(k + ': ' + r.why); u[k] = r.piece.uid; };
+  P('hall', 'spine', 0, 0, { w: 4, d: 40 });
+  P('reactor', 'reactor', 4, 0);
+  P('survey', 'mod:utility/survey', 4, 34);
+  P('cockpit', 'cockpit', -6, 0);
+  P('lock', 'airlock', -4, 30);
+  P('gun', 'mod:hardpoint/gun', gunAt[0], gunAt[1]);
+  ['reactor', 'survey', 'cockpit', 'lock', 'gun'].forEach(function (k) {
+    var d = SP.addDoor(o, u.hall, u[k]); if (!d.ok) throw new Error(k + ': ' + d.why);
+  });
+  return { plan: o, u: u };
+}
+var sp1 = shipPlan([-6, 10]), pw = SP.power(sp1.plan);
+check('everything aboard has power', Object.keys(sp1.u).every(function (k) { return pw.powered[sp1.u[k]]; }), JSON.stringify(pw.carried));
+check('nothing is merely carried', pw.carried.length === 0, JSON.stringify(pw.carried));
+var hops = {}; pw.flow.forEach(function (f) { hops[f[1]] = f[0]; });
+check('power runs reactor, then the corridor, then the survey room', hops[sp1.u.hall] === sp1.u.reactor && hops[sp1.u.survey] === sp1.u.hall);
+check('the corridor knows it serves the reactor and the survey room',
+  SP.serves(sp1.plan, sp1.u.hall).indexOf(sp1.u.reactor) >= 0 && SP.serves(sp1.plan, sp1.u.hall).indexOf(sp1.u.survey) >= 0);
+check('the plan check reports power', SP.check(sp1.plan).power && SP.check(sp1.plan).power.ok);
+
+var sp2 = shipPlan([-6, 10]); SP.remove(sp2.plan, sp2.u.hall);
+var pw2 = SP.power(sp2.plan), cw2 = pw2.carried.map(function (c) { return c.why; }).join(' | ');
+check('cut the corridor and the survey room is only carried, and says so', /Survey/.test(cw2) && /no power/.test(cw2), cw2);
+check('and so is the gun', /Gun/.test(cw2), cw2);
+check('carried things do not stop a plan being finished', !/no power/.test(SP.finished(sp2.plan).why || ''));
+
+var sp3 = shipPlan([4, 12]), pw3 = SP.power(sp3.plan);
+var g3 = pw3.carried.filter(function (c) { return c.uid === sp3.u.gun; })[0];
+check('a gun with no mount on the hull edge is powered but carried', pw3.powered[sp3.u.gun] && g3 && /no mount/.test(g3.why), g3 && g3.why);
+
+var sp4 = shipPlan([-6, 10]);
+var r2 = SP.place(sp4.plan, 'reactor', -10, 18, 'd0', 0); SP.addDoor(sp4.plan, sp4.u.hall, r2.piece.uid);
+var pw4 = SP.power(sp4.plan);
+check('two reactors: each piece counted once', pw4.flow.length === Object.keys(pw4.powered).length - 2, pw4.flow.length + ' vs ' + Object.keys(pw4.powered).length);
+
+var st = orbitPlan(120), pst = SP.power(st.plan);
+check('a station with no reactor takes power from the port mains', pst.powered[st.u.bar] && pst.carried.length === 0, JSON.stringify(pst.carried));
+
 console.log('reading a plan file');
 var bad1 = SP.parse('{');
 check('broken text is refused', !bad1.ok && /not a plan file|JSON/i.test(bad1.why), bad1.why);

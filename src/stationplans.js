@@ -381,6 +381,67 @@
     return found;
   }
 
+
+  /* ---- the power flow chart ------------------------------------------------
+   * Astra, 2026-12-19: "a power flow-chart, where power has to go from the
+   * reactor room outward to exterior components for the ship's instruments
+   * to be useful or just carried." Power leaves every reactor and runs
+   * through the doors - the hallways are the conduits - each piece taken
+   * once, so a loop or a second reactor counts nothing twice. A piece the
+   * walk does not reach is carried, not usable. A section with a part
+   * outside the hull also needs a mount: it has to touch the plan's outer
+   * edge. A station with no reactor takes power from the port mains at its
+   * entry. Carried things are listed, never refused: "useful or just
+   * carried" is the ship's business, not a fault in the plan. */
+  function neighbours(plan, uid) {
+    var out = [];
+    plan.doors.forEach(function (d) { if (d.a === uid) out.push(d.b); else if (d.b === uid) out.push(d.a); });
+    return out;
+  }
+  /* What a hallway serves: the sections its doors lead to ("hallways ...
+   * should match what part of the ship is served by them"). */
+  function serves(plan, uid) {
+    return neighbours(plan, uid).filter(function (o) {
+      var p = byUid(plan, o); return p && PIECES[p.id].group !== 'interstitial';
+    });
+  }
+  function bounds(plan) {
+    var b = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+    plan.pieces.forEach(function (p) { b.x0 = Math.min(b.x0, p.x0); b.z0 = Math.min(b.z0, p.z0); b.x1 = Math.max(b.x1, p.x1); b.z1 = Math.max(b.z1, p.z1); });
+    return b;
+  }
+  function onEdge(p, b) {
+    var e = 1e-6;
+    return Math.abs(p.x0 - b.x0) < e || Math.abs(p.x1 - b.x1) < e || Math.abs(p.z0 - b.z0) < e || Math.abs(p.z1 - b.z1) < e;
+  }
+  function power(plan) {
+    var powered = {}, flow = [], carried = [];
+    var sources = plan.pieces.filter(function (p) { return PIECES[p.id].reactor; });
+    var mains = !sources.length && plan.kind !== 'ship';
+    if (mains) sources = entries(plan);
+    var q = [];
+    sources.forEach(function (p) { if (!powered[p.uid]) { powered[p.uid] = true; q.push(p.uid); } });
+    while (q.length) {
+      var u = q.shift();
+      neighbours(plan, u).forEach(function (o) {
+        if (powered[o]) return;
+        powered[o] = true; flow.push([u, o]); q.push(o);
+      });
+    }
+    var b = bounds(plan);
+    plan.pieces.forEach(function (p) {
+      var def = PIECES[p.id];
+      if (!powered[p.uid]) {
+        /* Flight space (an open bay) carries no current and needs none. */
+        if (def.layer === 'flight') return;
+        carried.push({ uid: p.uid, why: def.label + ': no power - nothing joins it to ' + (mains ? 'the port mains' : 'the reactor') });
+      } else if (def.exterior && !onEdge(p, b)) {
+        carried.push({ uid: p.uid, why: def.label + ': powered, but no mount on the hull edge' });
+      }
+    });
+    return { powered: powered, flow: flow, carried: carried, mains: mains };
+  }
+
   function entries(plan) { return plan.pieces.filter(function (p) { return PIECES[p.id].entry; }); }
 
   function check(plan) {
@@ -443,6 +504,9 @@
         lost.forEach(function (p) { problems.push({ uid: p.uid, why: label(p) + ': no way to walk to it' }); });
       }
     }
+    /* power: listed, never a fault */
+    var pw = power(plan);
+    out.power = pw.carried.length ? { ok: false, why: pw.carried.map(function (c) { return c.why; }).join('; '), carried: pw.carried } : { ok: true };
     /* joining decks */
     plan.pieces.forEach(function (p) {
       if (PIECES[p.id].joinsDecks && p.decks.length < 2) problems.push({ uid: p.uid, why: label(p) + ' has to join two decks or more, and is on one' });
@@ -518,7 +582,7 @@
     consoleRoom: consoleRoom, sizeClass: sizeClass, sectionsFromGame: sectionsFromGame, refresh: refresh,
     blank: blank, place: place, remove: remove, addDoor: addDoor, sharedWall: sharedWall,
     byUid: byUid, crewUnlocked: crewUnlocked, parse: parse, stringify: stringify,
-    ENVELOPE: ENVELOPE, check: check, finished: finished
+    ENVELOPE: ENVELOPE, check: check, finished: finished, power: power, serves: serves
   };
   refresh();
 
