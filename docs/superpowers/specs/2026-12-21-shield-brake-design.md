@@ -1,6 +1,10 @@
 # The shield brake — design
 
-Date: 2026-12-21. Status: **draft, waiting for Astra.** No code is written.
+Date: 2026-12-21. Status: **approved by Astra, 2026-12-21** ("Approve brake design", answering
+whether a faster brake should free the cruise and jump drives sooner, with every arrival held
+until she has stopped). No code is written. Build plan:
+`docs/superpowers/plans/2026-12-21-shield-brake.md`. Astra the same day: it goes out with
+everything else unreleased as 1.9.0.
 
 ## Intent
 
@@ -85,8 +89,7 @@ solar wind, and slow to settle.
 2. *Be free of the corridor sooner.* While the exit field is still shedding
    the corridor, the cruise drive, the jump drive and the intercept assist
    will not engage. Thrusters and weapons work throughout. A faster brake
-   frees her sooner. **Claude's pick, and the one thing in this design
-   Astra has not yet been asked about.** It is where brake time is worth
+   frees her sooner. **Claude's pick; Astra approved it on 2026-12-21.** It is where brake time is worth
    something: running from whoever was waiting at the exit, chasing a wake,
    and above all after being torn out beside another ship.
 
@@ -201,9 +204,8 @@ not saved; a reload ends it, and it is at most 16 s.
 
 ## Open for Astra
 
-1. **Is being held by the corridor the right thing for a faster brake to
-   buy?** It replaces "come out nearer the world", which measured at about
-   a second. It adds a 7 to 15 second wait on cruise and jump to every
-   arrival where today there is none.
-2. Are the prices right as a first table: a quarter of the shield at three
-   pips, half at four?
+1. Answered 2026-12-21: yes, a faster brake frees the drives sooner, and
+   every arrival is held until she has stopped.
+2. Still open, and not blocking the build: are the prices right as a first
+   table (a quarter of the shield at three pips, half at four)? To be
+   settled by flying it.
