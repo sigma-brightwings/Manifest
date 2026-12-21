@@ -21,8 +21,9 @@
  *      bore cut back to its door, the car brought on out of it until a hull
  *      clears the door's head, and a platform flush with its deck. Held
  *      here: every such foot gets its landing or says why not; the
- *      cylinders' arms B and C and the Syndicate hoists get theirs, and arm
- *      A (a tube through open space) is refused for it; the platform is
+ *      Syndicate hoists get theirs (the cylinders' arms B and C did until
+ *      2026-12-21, when their feet were sunk into the plated hall floor
+ *      instead), and arm A (a tube through open space) is refused for it; the platform is
  *      flush with the deck, has nothing over it for a hull's height, and
  *      the door's head is a hull's height over that deck.
  *   3. Sim seatRide sets her down on the landing and drives her on.
@@ -211,8 +212,15 @@ try {
   check('each gets a landing, or says in words why not', quiet.length === 0,
         landed + ' landings' + (quiet.length ? '; silent: ' + quiet.join(', ') : '') +
         (notLanded.length ? '\n         none: ' + notLanded.join('\n               ') : ''));
-  check('the cylinders\' arms B and C and the Syndicate hoist get theirs',
-        ['cylinder armBoreBCar', 'cylinder armBoreCCar', 'skimmer-syn hoistCar'].every(function (k) { return landFam[k]; }),
+  /* 2026-12-21: the cylinders' arms B and C no longer need one. Their run
+   * comes down to the hall floor over an opening the art left in it, which
+   * liftRecesses now plates (Render floorOpening), so their foot is sunk
+   * flush with the floor like the spine's - liftrecess.test and
+   * liftmouth.test hold that. Only the Syndicate hoist still stands in the
+   * air over its room, and arm A is still refused. */
+  check('the Syndicate hoist gets its landing', !!landFam['skimmer-syn hoistCar'], Object.keys(landFam).join(', '));
+  check('and the cylinders\' arms B and C are sunk instead (no landing)',
+        ['cylinder armBoreBCar', 'cylinder armBoreCCar'].every(function (k) { return !landFam[k]; }),
         Object.keys(landFam).join(', '));
   check('arm A, a tube through open space, is refused for it', armA.length > 0 && armA.every(function (t) { return /open space/.test(t); }),
         armA.join('; '));
