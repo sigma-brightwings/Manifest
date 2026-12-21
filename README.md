@@ -169,6 +169,43 @@ real origin, not `file://`.
 **If you are playtesting, hard-reload.** A cached bundle will happily show
 you the previous build and let you conclude the wrong thing.
 
+### On the Crawler
+
+`tools\crawler-play.cmd` is one double-click from "an agent pushed" to the
+feature on screen in Electron, with no browser in the way (2026-12-21). In
+the test checkout, `X:\Shared_AI\manifest-test`, it:
+
+1. refuses to run anywhere else — above all `X:\Manifest`, which is never
+   pulled into — unless given `--here`;
+2. `git pull --ff-only` (stopping, with the reason, on a dirty tree or a
+   pull that will not fast-forward; it never resets or discards);
+3. `npm install`, only if `package-lock.json` changed since the last launch;
+4. `npm run unpack`, and `npm run models` once if the reader model is not
+   staged (if that fails the game runs on the phrase matcher, and it says so);
+5. launches Electron with `--dev`, and about 12 s in prints which GPU the
+   page actually got — **loudly if it is the Intel chip rather than the
+   RX 540** — the reader model's stage, and any new `crash.log` lines.
+
+| Flag | |
+|---|---|
+| `--branch <name>` | fetch that branch from origin and switch to it first |
+| `--no-pull` | leave git alone |
+| `--career` | play on the real career instead of the test profile |
+| `--here` | run in a checkout that is not the test one |
+| `--dry-run` | print the steps and stop |
+| anything else | goes to the game: `--seed=kawartha:s349`, `--showcase` |
+
+**The test profile.** By default the game's storage is
+`.crawler-profile\` inside the checkout, kept between runs, so test saves
+never touch the career in `%APPDATA%\Manifest`. `--career` uses the real
+one and says so. `MANIFEST_TEST_DIR` moves the test checkout.
+
+**Pinning it.** Right-click `tools\crawler-play.cmd` → *Show more options* →
+*Send to* → *Desktop (create shortcut)*. To put it on the taskbar, edit that
+shortcut's *Target* to `cmd.exe /c "X:\Shared_AI\manifest-test\tools\crawler-play.cmd"`
+(the taskbar will not pin a bare `.cmd`), then right-click it → *Pin to
+taskbar*. Add flags at the end of the target, e.g. `--branch main`.
+
 ## Building desktop binaries
 
 ```
