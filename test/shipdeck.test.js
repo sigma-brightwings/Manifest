@@ -809,7 +809,10 @@ ids.forEach(function (id) {
         Math.abs(SD.floorAt(p, (dr.wall[0] + dr.wall[1]) / 2, dr.zc) - rise) > 1e-9) lsS.push(id + ' not on the cockpit floor');
     if (Math.abs(home.y0 - rise) > 1e-9) lsS.push(id + ' y0');
   } else {
-    if (rooms.length !== 1 || home.low || home.label !== 'Life support' || dr.label !== 'Life support door' || dr.a !== 'passage' || home.side !== 1)
+    /* Or, on a hull whose own rooms are hosted in her decks (shipdeck.js
+     * HOSTED, 2026-12-21), off one of the band's starboard passageways. */
+    var offPass = dr.a === 'passage' || (home.hosted && /^nv-passage/.test(dr.a));
+    if (rooms.length !== 1 || home.low || home.label !== 'Life support' || dr.label !== 'Life support door' || !offPass || home.side !== 1)
       lsRoom.push(id + ' not a room off the passage to starboard');
     if (p.decks && home.deck !== 'main') lsRoom.push(id + ' on the ' + home.deck + ' deck');
   }

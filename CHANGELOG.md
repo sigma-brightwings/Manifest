@@ -40,6 +40,35 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-21, the Capital and the Carrier are smaller, with fewer rooms)
+
+Astra, aboard the Capital: "There are too many rooms for how little stuff
+there is in those rooms", then "Cut the room count", then "make the ships
+smaller too they don't need to be that fuckin' big".
+
+- The Capital is 150 m long (was 250) and the Carrier 180 m (was 300).
+  Everything about them shrinks with them: the bridge up the tower, the
+  drop to the ground, the bay a port needs to take her.
+- Deck heights stay as they were, so each ship now has fewer compartments,
+  not smaller ones. The Capital has four decks of four compartments where
+  she had seven; she went from 124 rooms to 77. The Carrier went from 208
+  to 97.
+- The Carrier is only 14 m deep inside at her new size, so her gallery
+  deck is gone. Its catapult machinery and ready rooms are at the ends of
+  her hangar deck, and her CIC is on her second deck. The hangar sits
+  straight under the flight deck, in two bays, 6.8 m high.
+- The Capital's CIC is beside the lift landing, where her narrower tower
+  has room for it.
+- The Capital's crew quarters, turret seat, medbay, life support and hold
+  are now in her main deck, in the compartment by the way in from her
+  tower's foot. The foot of the tower keeps the lift and the airlock. At
+  150 m her hull steps in just aft of the tower, and those rooms would
+  have stood out of her side.
+
+### Saves (2026-12-21)
+
+- Survive. Nothing saved records where a room is.
+
 ### Fixed (2026-12-21, she flew down the hub lift's shaft instead of riding it)
 
 Astra, from her berth at Threshold Dock: "cargo elevators still have the

@@ -392,7 +392,16 @@
    * hull keeps SHIP_LEN. (The traffic classes already carried their own
    * sizes — a naval cutter is 240 m, the NPC capital ship 520 m; this is
    * the hull YOU fly.) */
-  var TRUE_LEN = { capital: 0.250, carrier: 0.300 };
+  var TRUE_LEN = { capital: 0.150, carrier: 0.180 };
+  /* SMALLER (2026-12-21). Astra, aboard the Capital: "There are too many
+   * rooms for how little stuff there is in those rooms", and then "make
+   * the ships smaller too they don't need to be that fuckin' big". Asked,
+   * she chose about 40 % off: the Capital 250 -> 150 m, the Carrier 300 ->
+   * 180 m. Everything measured off the models in metres (the bridge eye
+   * below, the tower drops in shipdeck.js, navaldeck.js's specs) was
+   * scaled by the same 0.6, except the decks' own heights: people are not
+   * 40 % shorter, so the stack is re-laid in her smaller envelope and
+   * holds fewer compartments rather than smaller ones. */
   /* ---- AND NOW EVERY HULL HAS A SIZE OF HER OWN (2026-10-26) --------------
    * Astra: "resize all ships to be large enough that you can climb into
    * them from the ramp, up and into a room which seals the ramp", and "if
@@ -503,7 +512,11 @@
    * starboard, y up, z forward — placed in the Capital's observation
    * gallery (its window band 36.3–39.5 m up, the glass ahead of the helm at
    * its forward face) and in the Carrier's island cab (glass 18.9–24.3 m up,
-   * the cab's forward face). `cut` is the part of the model the bridge
+   * the cab's forward face). Those were at 250 and 300 m; at 150 and 180
+   * (TRUE_LEN, 2026-12-21) every figure is 0.6 of it, and the Capital's eye
+   * is 0.8 m further aft than that, because her bridge's rooms are drawn at
+   * full size and her glass front stood 0.6 m forward of the gallery's
+   * face (test/towers.test.js). `cut` is the part of the model the bridge
    * replaces, in the hull's unit-length frame: from inside, the gallery or
    * cab's own walls and roof are left out of the outside hull so the room
    * and its glass are what you see — its floor stays, a platform round the
@@ -511,8 +524,8 @@
    * terraces, mast, the flight deck — is the view. Measured off the models
    * (capital-l observationGallery, carrier-l bridgeCab). */
   var BRIDGE = {
-    capital: { at: [44.25, 37.9, 60.8],  cut: [0.125, 0.1395, 0.143, 0.230, 0.168, 0.258] },
-    carrier: { at: [29.4, 20.5, 40.66],  cut: [0.057, 0.0575, 0.012, 0.139, 0.093, 0.155] }
+    capital: { at: [26.55, 22.74, 35.68],  cut: [0.125, 0.1395, 0.143, 0.230, 0.168, 0.258] },
+    carrier: { at: [17.64, 12.3, 24.4],  cut: [0.057, 0.0575, 0.012, 0.139, 0.093, 0.155] }
   };
   function bridgeSpec(x) {
     var id = typeof x === 'string' ? x : (x && x.hullId);

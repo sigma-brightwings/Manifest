@@ -397,7 +397,28 @@
    * Carrier's airlock deck is her hangar deck, 43.6 m under her island cab
    * rather than 35 (the deck her island stood on). */
   var NAVAL_MERGE = { capital: '1', carrier: '1', meridian: 'B', leviathan: 'A' };
+  /* HER OWN ROOMS IN HER DECKS (2026-12-21). At 150 m (render.js TRUE_LEN)
+   * the Capital's hull steps in 19 m aft of her bridge, to port of the foot
+   * of her tower, and the rooms this file hangs off the passage there ran
+   * 30 m aft of it: her quarters, medbay, life support and hold stood out of
+   * her side. Asked, Astra chose to move them into her decks. So on these
+   * hulls the tower's foot keeps the lift, a passage as long as the
+   * airlock, and the airlock; each room named here is built as usual and
+   * then moved, its furniture and door with it, into a compartment of her
+   * merged deck that navaldeck.js leaves empty (null) for it: `zone` the
+   * compartment, `side` 1 starboard or -1 port (off that side passage, the
+   * door at its forward end as off this file's passage), 0 the centre (the
+   * hold, its door forward onto the next zone's cross-passage, as it opened
+   * onto the passage's aft end). Rooms sharing a side go aft in order. */
+  var HOSTED = { capital: { quarters: { zone: 2, side: -1 }, turret: { zone: 2, side: -1 }, medbay: { zone: 2, side: 1 },
+                            lifesupport: { zone: 2, side: 1 }, cargo: { zone: 2, side: 0 } } };
+  var HOST_JOIN = 1.8;
   TOWER.carrier = 43.6;
+  /* 0.6 of that (2026-12-21, render.js TRUE_LEN): both hulls shrank, and
+   * the drops were re-measured to put her airlock deck under her plating
+   * (navaldeck.js NAVAL): the Capital's main deck 25.3 m under her bridge,
+   * the Carrier's hangar deck 25.4 m, now straight under her flight deck. */
+  TOWER.capital = 25.3; TOWER.carrier = 25.4;
   var LOBBY_L = 1.8, LOBBY_HW = 1.0;
   /* A LONGER LOBBY WHERE THE SHAFT HAS TO GO FURTHER AFT (2026-11-02).
    * Astra: "fit the lift in the crawler to the hull". The car sits straight
@@ -739,6 +760,13 @@
     if (crewed) len = Math.max(len, qLen + 0.6);
     len = Math.max(len, portNeed + 0.6);
     if (big) len = Math.max(len, stbdNeed + 0.6);
+    /* Hosted in her decks (HOSTED): the passage at the foot of her tower
+     * is only as long as her airlock needs. The draw above is still taken,
+     * so nothing after it on any hull changes. */
+    var hosted = decked && !!HOSTED[opts.hullId] && !!global.NavalDeck && opts.naval !== false;
+    /* ...and 1.8 m on past it: the way into her decks is off the
+     * passage's port wall aft of the airlock (navalize), not through it. */
+    if (hosted) len = SIDE_GAP + WALL_T + lockLen + 0.6 + HOST_JOIN;
     /* A ship bigger than her hull's fitted length (render.js shipInterior,
      * 2026-10-29) is run on aft: her hold takes the extra, or with no hold
      * her passage does. No draw is taken for it. */
@@ -849,8 +877,8 @@
      * wall at its forward end, the landing inside it, the ramp aft of that
      * in the floor. Its door is `lock` and it SEALS: airlock.js holds it
      * shut whenever the room is not at the ship's own pressure. */
-    var portTop = turret ? turret.z0 - SIDE_GAP - WALL_T
-                : quarters ? quarters.z0 - SIDE_GAP - WALL_T : pTop - SIDE_GAP;
+    var portTop = turret && !hosted ? turret.z0 - SIDE_GAP - WALL_T
+                : quarters && !hosted ? quarters.z0 - SIDE_GAP - WALL_T : pTop - SIDE_GAP;
     /* The reactor block: the airlock first, by the cross passage, as she
      * drew it; or (`blockLockAft`, render.js, where a gear leg would stand
      * in the ramp's way there) aft of the bunks, as the old deck had it. */
@@ -1626,17 +1654,95 @@
     });
     for (var i = items.length - 1; i >= 0; i--) if (items[i].kind === 'climb' && gone[items[i].link]) items.splice(i, 1);
   }
+  /* HOSTED: move her own rooms into the compartments left for them. */
+  function hostRooms(host, nd, mineRoom, rooms, doors, items, merge, jo) {
+    var byNd = function (kind, zone, side) {
+      return nd.rooms.filter(function (r) { return r.kind === kind && r.deck === merge && r.zone === zone && (side === undefined || r.side === side); })[0];
+    };
+    /* Whose furniture is whose, decided before anything moves: built where
+     * the usual deck puts them, the quarters stand on the spot the airlock
+     * now has, so an item belongs to the smallest hosted room it stood in,
+     * and the airlock's own controls and ramp to none of them. */
+    var AIRLOCK_OWN = { hatch: 1, ramp: 1 };
+    var moving = Object.keys(host).map(function (kind) {
+      var r = rooms.filter(function (q) { return q.kind === kind && q.deck === 'main'; })[0];
+      return r ? { kind: kind, h: host[kind], r: r, box: [r.x0, r.x1, r.z0, r.z1], its: [] } : null;
+    }).filter(Boolean);
+    /* And by kind first, where the kind says: the medbay and life support
+     * are built over the hold's spot too, and the hold's manifest stood
+     * inside them both. Anything else by where it stood. */
+    var OWNER = { bunk: 'quarters', galley: 'quarters', lockers: 'quarters', medbed: 'medbay', medcab: 'medbay', turret: 'turret',
+                  scrubber: 'lifesupport', airtanks: 'lifesupport', lifesupport: 'lifesupport', cargo: 'cargo', crate: 'cargo' };
+    items.forEach(function (it) {
+      if (it.deck !== 'main' || AIRLOCK_OWN[it.kind]) return;
+      var own = OWNER[it.kind] && moving.filter(function (m) { return m.kind === OWNER[it.kind]; })[0];
+      if (own) { own.its.push(it); return; }
+      var best = null;
+      moving.forEach(function (m) {
+        var b = m.box;
+        if (it.x < b[0] - 1e-6 || it.x > b[1] + 1e-6 || it.z < b[2] - 1e-6 || it.z > b[3] + 1e-6) return;
+        if (!best || (b[1] - b[0]) * (b[3] - b[2]) < (best.box[1] - best.box[0]) * (best.box[3] - best.box[2])) best = m;
+      });
+      if (best) best.its.push(it);
+    });
+    var nextZ = {};                                    // per slot, where the next room's forward wall goes
+    moving.forEach(function (m) {
+      var h = m.h, r = m.r;
+      var d = doors.filter(function (q) { return q.b === r.id; })[0];
+      var dx, dz, a;
+      if (h.side) {
+        var pa = byNd('passage', h.zone, h.side);
+        if (!pa) return;
+        var key = h.zone + '/' + h.side;
+        var z1 = nextZ[key] !== undefined ? nextZ[key] : pa.z1 - SIDE_GAP;
+        /* Aft of the way in from her tower's foot, where it comes in on
+         * this side of the band in this compartment. */
+        var jside = jo && jo.axis === 'x' ? (jo.x > nd.cx ? 1 : -1) : 0;
+        if (nextZ[key] === undefined && jside === h.side && jo.z > pa.z0 && jo.z < pa.z1)
+          z1 = Math.min(z1, jo.z - 0.65 - WALL_T - SIDE_GAP);
+        dx = h.side > 0 ? pa.x1 + WALL_T - r.x0 : pa.x0 - WALL_T - r.x1;
+        dz = z1 - r.z1;
+        nextZ[key] = r.z0 + dz - SIDE_GAP - WALL_T;
+        a = mineRoom[pa.id];
+      } else {
+        var cr = byNd('cross', h.zone + 1);
+        if (!cr) return;
+        dx = (cr.x0 + cr.x1) / 2 - (r.x0 + r.x1) / 2;
+        dz = cr.z0 - WALL_T - r.z1;
+        a = mineRoom[cr.id];
+      }
+      if (!a) return;
+      m.its.forEach(function (it) {
+        it.x += dx; it.z += dz;
+        if (it.counter) it.counter = [it.counter[0] + dx, it.counter[1] + dz, it.counter[2] + dx, it.counter[3] + dz];
+        if (typeof it.wallX === 'number') it.wallX += dx;
+      });
+      r.x0 += dx; r.x1 += dx; r.z0 += dz; r.z1 += dz; r.hosted = true;
+      if (d) {
+        d.a = a.id;
+        d.x0 += dx; d.x1 += dx; d.z0 += dz; d.z1 += dz;
+        if (d.axis === 'x') { d.at += dx; if (d.wall) d.wall = [d.wall[0] + dx, d.wall[1] + dx]; if (typeof d.zc === 'number') d.zc += dz; }
+        else { d.at += dz; if (d.wall) d.wall = [d.wall[0] + dz, d.wall[1] + dz]; if (typeof d.xc === 'number') d.xc += dx; }
+      }
+    });
+  }
   function navalize(c) {
     var N = global.NavalDeck, out = c.out, geom = c.geom, opts = c.opts, carZ = c.carZ;
     var rooms = c.rooms, doors = c.doors, items = c.items;
     var hullId = opts.hullId, merge = NAVAL_MERGE[hullId];
-    var main = c.deckY.main, cargo = rooms.filter(function (r) { return r.kind === 'cargo' && r.deck === 'main'; })[0];
-    var aftMost = cargo || rooms.filter(function (r) { return r.deck === 'main'; }).sort(function (a, b) { return a.z0 - b.z0; })[0];
+    var host = HOSTED[hullId] || null;
+    var main = c.deckY.main, cargo = host && host.cargo ? null : rooms.filter(function (r) { return r.kind === 'cargo' && r.deck === 'main'; })[0];
+    var aftMost = cargo || rooms.filter(function (r) { return r.deck === 'main' && !(host && host[r.kind]); }).sort(function (a, b) { return a.z0 - b.z0; })[0];
     var naval = N.NAVAL[hullId];
     if (!naval || !aftMost) return null;
     var merchant = naval.style === 'merchant';
     var jo = merchant ? { x: 0, z: aftMost.z0, axis: 'z' }
                       : { x: naval.cx < 0 ? aftMost.x0 : aftMost.x1, z: (aftMost.z0 + aftMost.z1) / 2, axis: 'x' };
+    /* Hosted: off the passage, in the part of it aft of the airlock. */
+    if (host && !merchant) {
+      var hp = rooms.filter(function (r) { return r.kind === 'passage' && r.deck === 'main'; })[0];
+      if (hp) { aftMost = hp; jo = { x: naval.cx < 0 ? hp.x0 : hp.x1, z: hp.z0 + HOST_JOIN / 2, axis: 'x' }; }
+    }
     var nd = N.layout(hullId, {
       bridgeY: geom.floorY, mainY: main, mergeDeck: merge, noAirlock: true,
       lift: { x: 0, z: carZ[0] - WALL_T - N.LANDING / 2 },
@@ -1675,6 +1781,7 @@
       mineRoom[r.id] = m;
     });
     var dName = function (d) { return deckName[d] || DECK_NAME[d] || d; };
+    if (host) hostRooms(host, nd, mineRoom, rooms, doors, items, merge, jo);
 
     /* FITTED TO HER (Astra, 2026-10-31: shrink, then drop). An outboard
      * room that leaves her skin is narrowed from its outboard side, down to
