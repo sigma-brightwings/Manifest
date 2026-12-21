@@ -736,6 +736,14 @@
     keep.docked = null; keep.dockOffset = null;
     keep.arrival = null; keep.padHold = null; keep.departed = null;
     keep.cleared = {}; keep.launchOk = null;
+    /* AND THREE MORE (2026-12-21, review). Keeping the whole ship kept
+     * these, which the factory hull never had: a tow cable, whose far end
+     * is a port id (measured: the cable hauled her onto the rail of
+     * whatever "b26" is in the new system, and the cruise drive was then
+     * refused for a port she had never called); a liner's boarding tube;
+     * and a bay a port had lent her. Jumping off a cable leaves the cable
+     * behind, as it did before this fix. */
+    keep.tow = null; keep.tether = null; keep.lentBay = null;
     return keep;
   }
 

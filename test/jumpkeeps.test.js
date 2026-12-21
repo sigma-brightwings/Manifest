@@ -56,7 +56,13 @@ s.departed = { port: port0 || 'b26', berth: 3 };
 /* A system that is not the reactor (a worn reactor trims the pips). */
 global.ShipSystems.setHealth(s, 'weapons', 0.8);
 if (s.fuelCap) s.fuel = s.fuelCap;
+/* What is owed against the hull, and who is aboard her (review, 2026-12-21:
+ * both live on the ship, so master's jump wiped a harbour lien and a crew
+ * along with everything else). */
+s.lien = { cr: 500, who: 'the Test Harbour', at: G.t };
+s.crew = (s.crew || []).concat([{ id: 'test-hand', name: 'Test Hand', role: 'engineer', rating: 2, wage: 10 }]);
 var was = {
+  lien: JSON.stringify(s.lien), crew: JSON.stringify(s.crew),
   hullId: s.hullId, fit: JSON.stringify(s.fit), hullHp: s.hullHp, hullMax: s.hullMax, dose: s.dose, reg: s.reg,
   pips: JSON.stringify(s.pips), credits: s.credits, fuel: s.fuel, cargoCap: s.cargoCap, dryMass: s.dryMass,
   weapons: global.ShipSystems.health(s, 'weapons'), air: s.air, pos: V.clone(s.pos)
@@ -66,8 +72,28 @@ console.log('jumping from ' + from + ' in a ' + s.hullId + ': ' + was.fit);
 
 H.key('F6'); frames(1); H.key('F8'); frames(1); H.key('Enter'); frames(2);
 check('the jump starts', !!G.hyper, said());
-var n = 0;
-while (G.hyper && n < 3000) { H.frame(16); n++; }
+/* MORE TIES TO THE SYSTEM SHE IS LEAVING (2026-12-21, review). The first cut
+ * of this fix let go of her clearances and her departure record and kept
+ * the rest of her. Three things in "the rest" also name a port or a ship
+ * of the old system: a tow cable (its far end is a port id, and "b26" is
+ * some other body here, so the cable hauled her to a station she had never
+ * heard of), a liner's boarding tube, and a bay lent to her by a port.
+ * They are put on her in the corridor, where nothing steps them, and read
+ * the moment she is set down. The launch grant gets a value too: the check
+ * below passed with or without the fix while it was never set. */
+var tiedTo = port0 || 'b26';
+s.tow = { port: tiedTo, at: G.t, dur: 600, from: V.clone(s.pos), fromVel: V.clone(s.vel), handedOff: false, tug: null };
+s.tether = { name: 'the Test Liner', key: 'none', joined: false, dir: null, tube: 0, asked: G.t };
+s.lentBay = tiedTo;
+s.launchOk = { port: tiedTo };
+var n = 0, setDown = null;
+while (G.hyper && n < 3000) {
+  H.frame(16); n++;
+  if (!setDown && G.here.name !== from) {
+    setDown = { tow: G.ship.tow, tether: G.ship.tether, lentBay: G.ship.lentBay, launchOk: G.ship.launchOk,
+                cleared: Object.keys(G.ship.cleared || {}).length };
+  }
+}
 frames(10);
 var t = G.ship;
 check('she arrives somewhere else', G.here.name !== from && !G.hyper, from + ' -> ' + G.here.name);
@@ -81,6 +107,8 @@ check('the dose is not forgiven', t.dose >= was.dose, String(t.dose));
 check('her registration is hers', t.reg === was.reg, String(t.reg));
 check('the power pips are where she left them', JSON.stringify(t.pips) === was.pips, JSON.stringify(t.pips));
 check('worn weapons systems are still worn', was.weapons === 0.8 && global.ShipSystems.health(t, 'weapons') <= 0.8 + 1e-9, was.weapons + ' -> ' + global.ShipSystems.health(t, 'weapons'));
+check('a lien against the hull is still owed', JSON.stringify(t.lien) === was.lien, JSON.stringify(t.lien));
+check('her crew came with her', JSON.stringify(t.crew) === was.crew, JSON.stringify(t.crew));
 check('the hull\'s own numbers came with her', t.cargoCap === was.cargoCap && t.dryMass === was.dryMass, t.cargoCap + ' t hold, ' + t.dryMass + ' t dry');
 check('the money came, and the jump burned fuel', t.credits === was.credits && t.fuel < was.fuel && t.fuel > 0, t.credits + ' cr, ' + t.fuel.toFixed(1) + ' t');
 
@@ -99,7 +127,11 @@ console.log('--- and nothing of the old system\'s ports is still on her ---');
  * port. */
 check('no clearances carried over', !t.cleared || Object.keys(t.cleared).length === 0, JSON.stringify(t.cleared));
 check('no departure record carried over', !t.departed, JSON.stringify(t.departed));
-check('no launch grant carried over', !t.launchOk);
+check('no launch grant carried over', !t.launchOk && setDown && !setDown.launchOk, JSON.stringify(setDown && setDown.launchOk));
+check('she was read the moment she was set down', !!setDown && setDown.cleared === 0, JSON.stringify(setDown && setDown.cleared));
+check('no tow cable carried over', setDown && !setDown.tow && !t.tow, JSON.stringify(setDown && setDown.tow));
+check('no boarding tube carried over', setDown && !setDown.tether, JSON.stringify(setDown && setDown.tether));
+check('no lent bay carried over', setDown && !setDown.lentBay && !t.lentBay, JSON.stringify(setDown && setDown.lentBay));
 
 console.log('--- and she flies ---');
 /* Twenty seconds on: past the exit, and past the hold the shield brake
