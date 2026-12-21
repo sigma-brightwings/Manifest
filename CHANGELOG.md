@@ -136,10 +136,20 @@ ship and everything in it - the hull crossed the gap". Now it does. The
 factory hull is only where she comes out and which way she faces; the ship
 that jumped is kept whole and set down there. What is let go is what
 belonged to the system she left, because port ids are per system: her
-docking clearances, her departure record and her launch grant.
+docking clearances, her departure record, her launch grant, a tow cable, a
+liner's boarding tube and a bay a port had lent her.
 
 This changes play, and is meant to: a jump no longer repairs you, and what
-you bought stays bought. Torn out of a corridor, the same.
+you bought stays bought. It also no longer forgives: the crew you hired,
+what they are paid up to, passengers aboard, the marks on hot cargo and a
+harbour lien against the hull all lived on the ship and were wiped with
+her; they cross now. A tear-out into deep space never replaced the ship
+and is unchanged.
+
+After review (2026-12-21): the first cut of this fix kept a tow cable
+across the jump, and the cable then hauled her to whatever port carried
+the same id in the new system. Fixed with a failing test first; a jump
+leaves the cable behind, as it always did.
 
 **Saves:** nothing in a save changes. A career saved after a jump under the
 old code holds the stock Talon it was given; that cannot be put back.
