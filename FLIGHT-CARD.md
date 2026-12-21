@@ -251,6 +251,13 @@ auto-dock line up over the mouth and take you straight down — same capture-and
 as any pad, just tighter (2.4x radius, 18 m/s) because you are landing inside a
 wall on every side rather than in the open. Undocking climbs back up the same shaft.
 
+**Leaving a ground port.** `U` (or *Request transfer to exit pad* on `F4`) asks
+for launch and the car in one: granted, the car carries her up the shaft and sets
+her down on the launch pad, and `R` lifts her straight up. Refused, the port says
+why. **`Shift+G` aborts**: on the car, in its last metres, or standing on the pad
+before you lift, the gear turns the launch round and the car takes her back down
+to her berth. Once she is off the pad, `Shift+G` is the gear again.
+
 **11b'. Land on a sea platform.** On an ocean world (and on a few twilight worlds
 whose living band is all water) the port is a rig on the open sea: a hub with the
 bar in it, and eight pads round it on their own pontoons, each under a dome and

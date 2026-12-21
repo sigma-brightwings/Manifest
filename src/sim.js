@@ -8968,6 +8968,61 @@
     return p;
   }
 
+  /* GEAR ABORTS THE LAUNCH (Astra, 2026-12-20: "requesting to be taken to
+   * the launch bay also grants launch clearance, and allows for using the
+   * landing gear to abort the launch"). Shift+G is the abort because the
+   * gear is the one control that means "stay down": in flight it is how you
+   * ask to be caught, and on the way out of a ground port it asks the car
+   * to take you back in.
+   *
+   * Three places it can be asked, one answer each:
+   *   - ON THE CAR, riding out (the exit transfer, `arrival.reverse` at a
+   *     surface port): the same rail turns round where she is. A forward
+   *     arrival is posed at `el - lead` and the reverse one at `dur - el`,
+   *     so starting the forward ride `dur - el` seconds in the past puts
+   *     her on the exact pose she already holds; nothing jumps.
+   *   - IN THE PAD HOLD (the car's last metres) or STANDING ON THE PAD the
+   *     transfer set her down on: the arrival runs from its start, the same
+   *     pull-in a landing gets, down the lift to the berth she left.
+   * Only at a ground port she has just left by its car (`departed`), not a
+   * sea platform (its own dome-and-hold) and not an orbital berth, so this
+   * is never a way into a port you never had a berth at. Returns the port,
+   * or null with nothing changed. The caller settles the permissions. */
+  function abortTransfer(ship, sys, t) {
+    if (!ship || ship.docked || ship.crashed) return null;
+    var a = ship.arrival;
+    if (a && a.reverse) {
+      var pr = sys.byId[a.port];
+      if (!pr || !pr.surface || pr.seaPlatform) return null;
+      var el = Math.max(0, Math.min(a.dur, t - a.at));
+      ship.arrival = { port: pr.id, berth: a.berth, at: t - (a.dur - el), lead: 0,
+                       entry: null, dur: a.dur };
+      ship.thrust = V.zero(); ship.throttle = 0;
+      ship.departed = null;
+      return pr;
+    }
+    if (a) return null;
+    var pid = ship.padHold ? ship.padHold.port
+            : (ship.landed && ship.landedAt && ship.landedAt.pad) ? ship.landedAt.pad : null;
+    var d = ship.departed;
+    if (!pid || !d || d.port !== pid) return null;
+    var p = sys.byId[pid];
+    if (!p || !p.surface || p.seaPlatform || !arrivalPath(p, 0)) return null;
+    /* Off the pad and back on the rail. beginArrival reads `pos`/`fwd`
+     * for its pull-in, so the landed state is let go of first; if the rail
+     * cannot be posed this instant, she is put back exactly as she was. */
+    var keep = { padHold: ship.padHold, landed: ship.landed, landedOn: ship.landedOn,
+                 landedAt: ship.landedAt, settled: ship.settled, departed: ship.departed };
+    ship.padHold = null; ship.landed = false; ship.landedOn = null; ship.landedAt = null;
+    ship.settled = false; ship.departed = null;
+    if (!beginArrival(ship, p, sys, t)) {
+      for (var k in keep) ship[k] = keep[k];
+      return null;
+    }
+    ship.drive = 'cold'; ship.spool = 0;
+    return p;
+  }
+
   /* km/s up, handed to a hull the exit-pad transfer has just released: a
    * gentle climb, so a pilot who does nothing drifts up and clear of the
    * pad rather than settling straight back onto it. */
@@ -10324,7 +10379,7 @@
     APPROACH_STOP: APPROACH_STOP, GATE_REACH_UNBUILT: GATE_REACH_UNBUILT,
     arrivalActive: arrivalActive, arrivalPose: arrivalPose, shipArrivalPose: shipArrivalPose, standLiftKm: standLiftKm,
     stepPadHold: stepPadHold, PAD_HOLD_CLEAR: PAD_HOLD_CLEAR, PAD_HOLD_MAX: PAD_HOLD_MAX,
-    setDownOnPad: setDownOnPad, padReturn: padReturn, padStandKm: padStandKm,
+    setDownOnPad: setDownOnPad, padReturn: padReturn, abortTransfer: abortTransfer, padStandKm: padStandKm,
     beginTow: beginTow, stepTow: stepTow, towActive: towActive,
     cancelTow: cancelTow, TOW_EASE: TOW_EASE,
     arrivalPath: arrivalPath, arrivalTotal: arrivalTotal,
