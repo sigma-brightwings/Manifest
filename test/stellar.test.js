@@ -302,10 +302,33 @@ section('--- 7. the dose ---');
   var rk = St.applyDose(k, { glare: 0, uv: 0, hard: 0.5, storm: 0 }, 3600, Math.random);
   check('past the crew\'s limit, they die', rk.deaths.length === 1 && k.crew.length === 0);
   check('past the pilot\'s, it is lethal', rk.lethal);
-  var px = { shield: false, dose: 0, crew: [], passengers: 20, paxDose: 5, filters: {} };
-  var lost = 0;
-  for (var i = 0; i < 24; i++) lost += St.applyDose(px, { glare: 0, uv: 0, hard: 0.01, storm: 0 }, 3600, Math.random).paxLost;
-  check('passengers past their limit die over hours, not all at once', lost > 0 && px.passengers > 0, lost + ' of 20 in a day');
+  /* SEEDED DICE, AND MORE THAN ONE DAY OF THEM (2026-12-21). This was one
+   * day drawn from Math.random, and one day in 28 every passenger is dead
+   * by its end (7,049 of 200,000 such days), so the file went red by
+   * chance 3.5% of the time - as it did in a run that had nothing to do
+   * with stars. The game's dice stay live; the test's are a fixed stream,
+   * and the claim is made of 200 days: somebody dies every day, nearly
+   * every day leaves somebody alive, and no single hour takes most of
+   * them. Measured on five seeds before the numbers were chosen: 200 of
+   * 200 days with a death, 188 to 194 with survivors, 3 the most in an
+   * hour. */
+  var dice = new global.RNG('stellar-test-pax'), roll = function () { return dice.next(); };
+  var DAYS = 200, deathDays = 0, leftDays = 0, worstHour = 0, lostAll = 0;
+  for (var day = 0; day < DAYS; day++) {
+    var px = { shield: false, dose: 0, crew: [], passengers: 20, paxDose: 5, filters: {} };
+    var lost = 0;
+    for (var i = 0; i < 24; i++) {
+      var hr = St.applyDose(px, { glare: 0, uv: 0, hard: 0.01, storm: 0 }, 3600, roll).paxLost;
+      lost += hr; worstHour = Math.max(worstHour, hr);
+    }
+    if (lost > 0) deathDays++;
+    if (px.passengers > 0) leftDays++;
+    lostAll += lost;
+  }
+  check('passengers past their limit die over hours, not all at once',
+        deathDays === DAYS && leftDays >= DAYS * 0.9 && worstHour < 10,
+        (lostAll / DAYS).toFixed(1) + ' of 20 in a day on average, ' + leftDays + '/' + DAYS +
+        ' days leave survivors, ' + worstHour + ' the most in one hour');
 })();
 
 section('--- 8. the calibration (doctrine 6) ---');

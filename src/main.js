@@ -4559,7 +4559,11 @@
    * Two phases. CLOSE flies to a standoff point off the station on a
    * saturated proportional-derivative law; BERTH creeps in along the last
    * few km slowly enough for the capture envelope to catch. The standoff
-   * exists so the approach never cuts through the station itself. */
+   * exists so the approach never cuts through the station itself.
+   *
+   * BERTH, at a station with a rail, creeps in to the GATE of the berth she
+   * is being given rather than to the station's middle (2026-12-20,
+   * autoGate), going round the hull first if she is on the wrong side. */
   function padWords(p) { return p.name + ' has no tug  -  fly her to within 500 m, gear down, and the pad takes her'; }
   function startAutodock() {
     if (G.autodock) { cancelAutodock('cancelled'); return; }
@@ -4785,6 +4789,85 @@
     if (!detour && range < Math.max(lead.dropRange, closeStep)) dropCruise('holding off ' + ss.name, lead.vel);
   }
 
+  /* ---- HER OWN DOOR (2026-12-20) ------------------------------------------
+   * Astra: "the ship lines itself up with one side of the station, only to
+   * then fly to the other side of it and enter doors which are mirrored
+   * there. This is a bug. The ship should not need to stop in front of
+   * doors that don't open."
+   *
+   * The approach aimed at the station's middle and stopped wherever that
+   * put it; the port's tug then carried the hull round to the berth it had
+   * actually been given. Sim.approachGate is the stop that belongs to that
+   * berth - a point on its own door's lamp line - and the three things
+   * below are how the autopilot uses it: fly to the gate (round the hull
+   * under her own power if she is on the wrong side of it), be taken only
+   * from in front of her own doors, and come out of cruise on the gate's
+   * side of the station in the first place.
+   *
+   * KEPT ON THE AUTOPILOT, because finding it is not cheap: assignBerth is
+   * 0.3 to 10 ms a call (measured, kawartha) - most of a frame - and far
+   * more the first time anything asks a station where its bays are, which
+   * the arrival used to be the one to pay and the engaging keypress now
+   * may be. What can change it is who is in the bays - a full
+   * row of small berths and the heavy one free is the heavy bay, lent - so
+   * until she is cleared the port's occupancy is asked again every couple
+   * of seconds (berthStatus, 30-110 us) and the berth is only worked out
+   * again when that answer changes. Once cleared the berth is the port's
+   * word and does not move; the look every couple of seconds is then only
+   * at whether the station's art has turned up since. */
+  var AUTO_GATE_ASK = 2000;         // ms between looks at the bays, before clearance
+  var AUTO_GATE_STALL = 8000;       // ms at rest short of the gate before the tug takes her anyway
+  var AUTO_ROUND_LAT = 0.3;         // of her thrust, spent holding the arc round a station
+  function autoGate(ad) {
+    var st = ad && ad.target;
+    if (!st || ad.mode !== 'dock' || st.kind !== 'station' || st.surface || st.underground ||
+        !Sim.approachGate) return null;
+    var now = performance.now(), k = ad.gate;
+    var cleared = Combat.isCleared(G, st);
+    if (k && k.port === st && k.cleared === cleared && now < k.askAt) return k.g;
+    var lend = cleared ? G.ship.lentBay === st.id : !!Sim.berthStatus(st, G.sys, G.t, G.ship).lend;
+    /* And the station's own art, which arrives after the system does: a
+     * gate worked out before it is the unmodelled hall's (Sim.gateSource). */
+    var src = Sim.gateSource(st);
+    var g = (k && k.port === st && k.lend === lend && k.src === src) ? k.g
+          : Sim.approachGate(st, Sim.berthOnOffer(G.ship, st, G.sys, G.t));
+    ad.gate = { port: st, cleared: cleared, lend: lend, src: src, g: g, askAt: now + AUTO_GATE_ASK };
+    return g;
+  }
+
+  /* The ship in the gate's own frame: the port's, in station radii. */
+  function autoGateFrame(st) {
+    var b = Sim.portBasis(st, G.sys, G.t);
+    if (!b) return null;
+    var r = st.radius || 1, rel = V.sub(G.ship.pos, b.entrance.pos);
+    return { b: b, r: r,
+             p: { x: V.dot(rel, b.east) / r, y: V.dot(rel, b.north) / r, z: V.dot(rel, b.up) / r } };
+  }
+  function autoGateWorld(f, l) {
+    return V.addScaled(V.addScaled(V.addScaled(f.b.entrance.pos, f.b.east, l.x * f.r),
+                                   f.b.north, l.y * f.r), f.b.up, l.z * f.r);
+  }
+
+  /* IS THE AUTOPILOT STILL SHORT OF ITS GATE - somewhere the capture must
+   * not take her from yet. Engaged at rest inside the envelope she is
+   * "close enough and slow enough" on the very first tick, on whichever
+   * side of the station she happened to be, and the tug would have her
+   * before the autopilot had moved: the bug again, by another door.
+   *
+   * NEVER WORSE THAN IT WAS, though. A hull that cannot get to its gate -
+   * dry tanks, a wall it is leaning on - and has sat at rest for
+   * AUTO_GATE_STALL is taken where it is, as every hull used to be. The
+   * caller clears the stall clock whenever she is moving. */
+  function autoShortOfGate(ad) {
+    var g = autoGate(ad);
+    if (!g) return false;
+    var f = autoGateFrame(ad.target);
+    if (!f || Sim.atGate(g, f.p)) { ad.gateStall = null; return false; }
+    var now = performance.now();
+    if (!ad.gateStall) ad.gateStall = now;
+    return now - ad.gateStall < AUTO_GATE_STALL;
+  }
+
   /* WHERE THE AUTOPILOT PARKS YOU: a little ahead of the station on its own
    * orbit, moving with it. A ship there is in the same orbit as the
    * station, so it stays put relative to it — the station neither runs
@@ -4793,7 +4876,17 @@
    *
    * "Ahead" is along the station's velocity relative to what it orbits,
    * with the radial part taken out. Something with nothing to orbit (a
-   * ship lock, a station with no parent) gets its own position back. */
+   * ship lock, a station with no parent) gets its own position back.
+   *
+   * OR A LITTLE BEHIND IT (2026-12-20), which is the same orbit and stays
+   * put just as well. Always ahead meant always arriving off the station's
+   * prograde face, and a berth whose doors open retrograde was then the
+   * whole station away. So: whichever end of the track her gate is on.
+   * Decided while she is still far out and then left alone - the bays can
+   * change their mind on the way in, and a park point that swapped ends in
+   * the last few hundred kilometres would send the bubble across the
+   * station to reach it. A gate that turns out to be on the other side is
+   * what the approach's own way round is for. */
   var AUTO_LEAD_MIN = 40;           // km ahead of the station, at least
   function autoLeadPoint(ad, ss) {
     var st = ad.target;
@@ -4816,7 +4909,19 @@
     var v = V.sub(ss.vel, ps.vel);
     var along = V.sub(v, V.scale(radial, V.dot(v, radial)));
     if (!(V.len(along) > 1e-12)) return out;
-    out.pos = V.addScaled(ss.pos, V.norm(along), lead);
+    along = V.norm(along);
+    if (!ad.leadSide || V.dist(G.ship.pos, ss.pos) > lead * 6) {
+      var side = 1, g = autoGate(ad), gb = g ? Sim.portBasis(st, G.sys, G.t) : null;
+      if (gb) {
+        var gdir = V.add(V.add(V.scale(gb.east, g.gate.x), V.scale(gb.north, g.gate.y)),
+                         V.scale(gb.up, g.gate.z));
+        /* A gate square to the track (a ring's hub, on the orbit's own
+         * axis) is as near one end as the other: ahead, as it always was. */
+        if (V.dot(gdir, along) < -0.1 * g.gateR) side = -1;
+      }
+      ad.leadSide = side;
+    }
+    out.pos = V.addScaled(ss.pos, along, lead * ad.leadSide);
     out.lead = lead;
     return out;
   }
@@ -5213,7 +5318,7 @@
      * last stretch. Flying straight at a docking port from three thousand
      * kilometres means arriving with the whole structure between you and
      * where you wanted to be. */
-    var standoff = st.dockCaptureRadius * (ad.phase === 'close' ? 2.6 : 0.35);
+    var standoff = st.dockCaptureRadius * (ad.phase === 'close' ? 2.6 : (Sim.APPROACH_STOP || 0.35));
     ad.phase = range < st.dockCaptureRadius * 4 ? 'berth' : 'close';
 
     /* ---- A PORT ON A WORLD IS NOT A RENDEZVOUS --------------------------
@@ -5277,9 +5382,20 @@
     }
     G.warpIndex = Math.min(want, WARPS.length - 1);
 
+    /* THE LAST STRETCH IS FLOWN TO HER OWN DOOR'S GATE, not to the
+     * station's middle (see autoGate). `plan.direct` is the straight line
+     * to it; otherwise the aim is the next point of the way round the
+     * hull, or - hard against it - straight out. */
+    var plan = null, gate = (!ground && !shaftAxis && ad.phase === 'berth') ? autoGate(ad) : null;
+    var gf = gate ? autoGateFrame(st) : null;
+    if (gf) {
+      plan = Sim.approachAim(gate, gf.p);
+      plan.pos = autoGateWorld(gf, plan.aim);
+    }
     var aim = ground ? ground.aim
             : (shaftAxis && ad.phase === 'close')
               ? V.addScaled(shaftMouth.pos, shaftAxis, standoff)
+              : plan ? plan.pos
               : V.addScaled(ss.pos, V.norm(V.scale(rel, -1)), standoff);
     /* And whatever the aim, not through a world on the way to it. The
      * ground plan owns its own host; anything else in the way — including
@@ -5338,6 +5454,17 @@
       var toEnv = Math.min(dAim, V.dist(G.ship.pos, ss.pos)) - capR * 1.1;
       vWant = Math.min(speedCap,
                        vTerm + Math.sqrt(2 * brake * 0.5 * Math.max(0, toEnv)));
+    } else if (plan && !plan.direct && !plan.climb && !detour) {
+      /* ROUND THE STATION, AT A SPEED THE ARC CAN BE HELD AT. The aim is
+       * a point that keeps moving ahead of her, so braking distance to it
+       * means nothing; what bounds the speed is turning - v*v/r of
+       * sideways thrust on an arc of radius r, and a third of what she
+       * has is the share given to that, the rest left for the law's own
+       * corrections. From further out than the arc she may come in as
+       * fast as she can still slow to that by the time she is on it. */
+      var arcV = Math.sqrt(AUTO_ROUND_LAT * G.ship.maxAccel * gate.roundR * gf.r);
+      vWant = Math.min(speedCap, arcV + Math.sqrt(2 * brake * Math.max(0, range - gate.shellR * gf.r)));
+      ad.phase = 'around';
     } else {
       vWant = Math.min(speedCap, Math.sqrt(2 * brake * Math.max(0, dAim)));
     }
@@ -9064,7 +9191,17 @@
          * choose. */
         var autoUncleared = G.autodock && G.autodock.mode === 'dock' &&
                             !Combat.isCleared(G, G.dockTarget);
-        if (G.dockStatus.inRange && G.dockStatus.slowEnough && !autoUncleared) {
+        /* NOR FROM IN FRONT OF THE WRONG DOORS (2026-12-20). The envelope
+         * is the whole station and then some, so "close enough and slow
+         * enough" is true on every side of it; an autopilot is taken only
+         * from its own door's line (autoShortOfGate). By hand it is still
+         * wherever she chooses to stop, and the tug comes for her. */
+        var autoShort = false;
+        if (G.autodock && G.autodock.mode === 'dock' && G.autodock.target === G.dockTarget) {
+          if (G.dockStatus.inRange && G.dockStatus.slowEnough) autoShort = autoShortOfGate(G.autodock);
+          else G.autodock.gateStall = null;
+        }
+        if (G.dockStatus.inRange && G.dockStatus.slowEnough && !autoUncleared && !autoShort) {
           /* Traffic control has a warrant list. A wanted ship sitting in
            * the envelope is not docked; it is loitering outside a door
            * that will not open. Surface pads stay usable — nobody can
