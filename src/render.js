@@ -13068,6 +13068,7 @@
     var d0 = portDoors(role);
     var tri = [], keys = ['shell', 'interior', 'spin'];
     var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    var far2 = 0;                        // the furthest vertex from the middle, squared (portReach)
     var runs = [];                       // which bucket each run of tri is (a sweep's question)
     for (var k = 0; k < keys.length; k++) {
       var m = (keys[k] === 'shell' && d0) ? d0.hull : (yield* openBucketJob(role, keys[k]));
@@ -13086,6 +13087,11 @@
             if (mn < lo[ax]) lo[ax] = mn;
             if (mx > hi[ax]) hi[ax] = mx;
           }
+          var da = a[0] * a[0] + a[1] * a[1] + a[2] * a[2], db = b[0] * b[0] + b[1] * b[1] + b[2] * b[2],
+              dc = c[0] * c[0] + c[1] * c[1] + c[2] * c[2];
+          if (da > far2) far2 = da;
+          if (db > far2) far2 = db;
+          if (dc > far2) far2 = dc;
         }
       }
     }
@@ -13122,9 +13128,22 @@
       }
     }
     TRIDEX[role] = { n: N, lo: lo, inv: inv, tri: tri, bins: bins, mark: 0, runs: runs,
-                     seen: new Int32Array(tri.length / 3) };
+                     seen: new Int32Array(tri.length / 3), reach: Math.sqrt(far2) };
     delete TRI_JOBS[role];
     return TRIDEX[role];
+  }
+
+  /* HOW FAR THE COLLISION MESH REACHES from the model's own middle, in its
+   * radii (2026-12-20) - "radius 1" is the converter's normalisation, not a
+   * bound, and the designs reach 1.01 to 1.48 of it. For Sim.approachGate,
+   * which stops an autopilot clear of the metal.
+   *
+   * ONLY IF THE INDEX IS ALREADY BUILT: this reads what the build measured
+   * and never starts one (portTriangles drains the whole job, 30-150 ms).
+   * undefined: not built yet. null: asked for, and there is no mesh. */
+  function portReach(role) {
+    var ix = TRIDEX[role];
+    return ix ? ix.reach : ix;
   }
 
   /* ---- a door is solid where it actually is ------------------------------
@@ -20472,17 +20491,22 @@
         var s = opts.starScreen;
         if (s.x > b.minX - b.w && s.x < b.maxX + b.w &&
             s.y > b.minY - b.h && s.y < b.maxY + b.h) {
+          /* As bright as the star is from here: opts.starGlare is 0.2-1
+           * (Stellar.canopyGlare's bloom), half at a habitable zone and
+           * full only near the inner worlds. Missing, the full 2026-11
+           * strength, which was the same at Neptune as at Earth. */
+          var gk = opts.starGlare != null ? Math.max(0, Math.min(1, opts.starGlare)) : 1;
           var bloomR = Math.max(b.w, b.h) * 0.45;
           var bloom = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, bloomR);
-          bloom.addColorStop(0, 'rgba(255,244,214,0.30)');
-          bloom.addColorStop(0.25, 'rgba(255,226,170,0.10)');
+          bloom.addColorStop(0, 'rgba(255,244,214,' + (0.30 * gk).toFixed(3) + ')');
+          bloom.addColorStop(0.25, 'rgba(255,226,170,' + (0.10 * gk).toFixed(3) + ')');
           bloom.addColorStop(1, 'rgba(255,214,150,0)');
           ctx.fillStyle = bloom;
           ctx.fillRect(b.minX, b.minY, b.w, b.h);
 
           var streak = ctx.createLinearGradient(s.x - bloomR * 1.6, 0, s.x + bloomR * 1.6, 0);
           streak.addColorStop(0, 'rgba(255,230,180,0)');
-          streak.addColorStop(0.5, 'rgba(255,238,200,0.13)');
+          streak.addColorStop(0.5, 'rgba(255,238,200,' + (0.13 * gk).toFixed(3) + ')');
           streak.addColorStop(1, 'rgba(255,230,180,0)');
           ctx.fillStyle = streak;
           ctx.fillRect(b.minX, s.y - 2.5, b.w, 5);
@@ -22548,7 +22572,7 @@
     sectionAt: sectionAt,
     roomAt: roomAt,
     partState: partState,
-    portTriangles: portTriangles,
+    portTriangles: portTriangles, portReach: portReach,
     portSegmentHit: portSegmentHit,
     clearRoute: clearRoute,
     routeLegClear: routeLegClear,

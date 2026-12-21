@@ -40,6 +40,37 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-21, the launch pad's words)
+
+Found comparing the first takeoff fix (PR 10, which went to the retired
+`mining-test` branch) against master, to see that nothing it did was left
+behind. Nothing was; these two were the old hold's words, still spoken.
+
+- **The car's last metres no longer tell you to thrust.** Asked for cruise,
+  a jump or the intercept assist while the car was setting her down on the
+  launch pad, the refusal read *"The pad is holding you — thrust to take
+  the stick"*. That was the old hold's way out; since 2026-12-18 the car
+  sets her down whatever the keys, so it named a remedy that did nothing.
+  It now says *"The car is setting you down on the pad"*.
+- **"R lifts her straight up" says which frame.** R is up in the SHIP
+  frame. In the ORBITAL frame it lifts her off the ground and is then
+  across her orbit, level with the ground, and the frame is not reset by
+  docking. Measured off the pad at Groundside Bunker (`kawartha`,
+  8.8 m/s²) with R held: 6.9 km up in 38 s in the SHIP frame; in ORBITAL,
+  36 m up, 90 m sideways in ten seconds, lost at 67 m/s. Set down on the
+  pad in the ORBITAL frame, the line now reads *"/ for the SHIP frame
+  first, then R starts the drive and lifts her straight up"*, and any
+  lift-off off the ground in ORBITAL says *"ORBITAL frame: R is across
+  your orbit now, not up. / for SHIP"*. Halloway's climb lesson gave W as
+  the reason to leave the ORBITAL frame; the lesson is on R, and now says
+  R. **Words only: the keys do what they did.** Whether a lift-off should
+  change the frame itself is not decided.
+- **Saves:** unaffected; nothing new is stored.
+- **Tests:** `portleave.test.js` (37 checks) asks for cruise in the car's
+  last metres and reads the refusal, sets her down and lifts her in the
+  ORBITAL frame and reads both lines; `tutorial.test.js` reads the climb
+  lesson in each frame.
+
 ### Changed (2026-12-21, leaving a ground port)
 
 Astra: *"requesting to be taken to the launch bay also grants launch
@@ -245,6 +276,12 @@ only, a room on board the ship or a panel on the MFD."*
   for the doors and rides the car up like the cockpit's U.
 - **A hop off the pad that settles back lands on the pad.** It used to fall
   the length of the port's shaft and the ship was lost.
+- **Back on the pad, the screen says so (2026-12-20).** A hop that settled
+  back read "Touchdown on" the world, as if on open ground beside the port;
+  it now reads "Back on the pad at" the port, and says R lifts straight up
+  from there. And the path plotted on the way down, with its "impact in"
+  mark still counting, no longer stays drawn under a ship that has landed,
+  on a pad or anywhere else.
 - **Boarding ramps, stairs and lifts ride smoothly.** Ramps and stairs were
   drawn in 20 steps (the Tallyman's stair jumped 0.29 m at a time), and an
   open door shivered every other frame. Every ride now eases in and out with
@@ -420,6 +457,32 @@ the stations?"*
 - A pilot who never bribed anyone sees no difference: every seed's wars
   and every port are exactly what they were.
 
+### Fixed (2026-12-20, auto-dock stops in front of the doors that open)
+
+- **Auto-dock lined up on the wrong side of the station.** The autopilot
+  flew at the station's middle from whichever side it was on and stopped
+  there. It never asked which berth you were being given, so at a station
+  with doors on more than one face it could stop in front of a row that
+  stays shut, and the port's tug then carried you round the hull to the
+  row that opens. Out of cruise it always arrived off the same face, so
+  at some stations this happened every visit. At Threshold Dock
+  (`kawartha`) you came to rest 157 degrees round the station from your
+  own doors and were carried 4.7 km to them.
+- Auto-dock now flies to your own berth's approach line, the one its
+  lamps mark, and stops there. The port takes hold of you in front of the
+  doors you will go through and draws you straight in.
+- If you hand over on the wrong side of a station, the autopilot flies
+  round the hull itself, well clear of it, before it lines up. It shows
+  AROUND while it does. It is no longer taken by the port the moment it
+  sits still inside the docking envelope on the wrong side.
+- The cruise leg now ends ahead of the station or behind it on its orbit,
+  whichever end your doors face, so the last stretch is a straight line.
+- The stop is also kept clear of the station's own structure. The old one
+  sat inside the reach of the small cylinder's hull.
+- Flying in by hand is unchanged: stop anywhere inside the envelope and
+  the tug comes for you.
+- **Saves:** unaffected. Nothing new is saved.
+
 ### Saves
 
 - **Unaffected.** The save version is unchanged. An older career has one
@@ -427,6 +490,19 @@ the stations?"*
   the new list the next time you bribe there, so nothing it did is lost.
   What an older save cannot get back is any bribe that was already
   overwritten before this fix.
+
+### Changed (2026-12-20, cockpit glare toned down)
+
+- **The canopy glare is much gentler.** Astra: "cockpit glare was still
+  too high." A flare's white flash used to fill the glass at the same
+  strength anywhere in the system, several times a day; it now goes with
+  how much light the flare adds where you are, so it is a flicker at the
+  habitable zone, a real flash only near the inner worlds and nothing at
+  the outer moons. The haze round a bright star starts nearer the star
+  (inside about 0.55 AU of a Sun-like one, not 0.7) and stops well short
+  of a whiteout, and the canopy's own bloom fades with distance instead of
+  being as bright at the edge of a system as next to the star. All the
+  numbers are in one place (`Stellar.canopyGlare`) to tune further.
 
 ### Not built (stars as engines)
 

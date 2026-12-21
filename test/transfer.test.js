@@ -64,12 +64,21 @@ check('every S/M berth behind an L bay has a route in, or a door of its own and 
 /* AND THE HEAVY BAY THEY COME IN BY IS ONE YOU CAN FLY TO: a route in
  * through a bay with no clear line to open space is no way in at all. */
 (function () {
-  var fx = Gen.generateSystem('arrival-sweep').ports.filter(function (p) { return !p.surface; })[0];
-  var shut = [], entries = 0;
+  /* An ORBITAL-role port, as in the lift sweep below: the seed's first
+   * station is a shipyard since stars stage 2, and a shipyard wears the
+   * yard's model whatever 'orbital' is set to. Found 2026-12-20: this
+   * sweep had been asking yard-l the same question 63 times (and passing).
+   * `wore` is what would have said so. */
+  var fx = Gen.generateSystem('arrival-sweep').ports.filter(function (p) {
+    return !p.surface && Render.portRole(p) === 'orbital';
+  })[0];
+  var shut = [], entries = 0, swept = 0, wore = 0;
   Object.keys(lib).forEach(function (id) {
     var m = lib[id];
     if (!m.anchors || !m.anchors.berths || m.entrances || /-site-/.test(id)) return;
     Render.assignPort('orbital', id);
+    swept++;
+    if (Render.portModelFor(fx) === id) wore++;
     var n = Gen.modelledBerths(fx).length, seen = {};
     for (var i = 0; i < n; i++) {
       var r = Gen.berthRoute(fx, i);
@@ -81,6 +90,7 @@ check('every S/M berth behind an L bay has a route in, or a door of its own and 
     }
   });
   Render.assignPort('orbital', null);
+  check('the sweep\'s station wears each design in turn', swept > 0 && wore === swept, wore + '/' + swept);
   check('every heavy bay a route comes in by is reachable from open space', entries > 0 && shut.length === 0,
         (entries - shut.length) + '/' + entries + (shut.length ? '  shut: ' + shut.slice(0, 6).join(', ') : ''));
 })();
