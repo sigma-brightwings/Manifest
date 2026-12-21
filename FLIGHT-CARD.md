@@ -235,8 +235,8 @@ the market has moved when you arrive.
 Coming out, the exit field has to stop you before the cruise drive, another jump or
 the intercept assist will answer: about 11 seconds on balanced power. Your **shield
 pips** (`Shift+3`) as you come out set it: none, 16 s; four, 8 s, paid for with half
-the shield's charge, which then *rings* for up to 24 s (no recharge, no silent
-running, longer near a star). No generator, always 11 s. The drive screen quotes it
+the shield's charge, which then *rings* for 24 s, or up to twice that close to a
+star (no recharge and no silent running until it stops). No generator, always 11 s. The drive screen quotes it
 before you go; thrusters and guns are yours throughout.
 
 **11. Find a surface starport.** Habitable worlds have them; high-gravity worlds are

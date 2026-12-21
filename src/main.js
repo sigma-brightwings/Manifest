@@ -318,6 +318,11 @@
     G.title = null;
     G.menu = null;
     G.seed = seed;
+    /* Nobody starts a career still shedding a corridor (2026-12-21, review):
+     * the hold and the brake's glow belong to the arrival that made them,
+     * and neither is in a save, so a new career or a load (loadSlot comes
+     * through here first) took the last session's with it. */
+    G.corridorHold = 0; G.arrival = null;
     G.showcase = false;            // showcaseStart sets it, after this
     G.watch = null;                // arrivalWatchStart sets it, after this
     G.startLine = null; G.startLineIn = 0;
@@ -1878,6 +1883,10 @@
       : host.radius * 0.55;
     if (startAlt < host.radius * 0.06) startAlt = host.radius * 0.25;
 
+    /* A new hull is not mid-brake (2026-12-21, review): crash or die inside
+     * the hold and the replacement, parked above the home port, was refused
+     * cruise for a corridor she never flew. */
+    G.corridorHold = 0; G.arrival = null;
     var prev = keepShip ? G.ship : null;
     G.ship = Sim.circularOrbit(host, G.sys, atTime, startAlt,
                                station ? station.orbit.inc : 0.05, 0.6);
@@ -9291,6 +9300,18 @@
        * long in-system crossing is exactly where an unshielded ship meets
        * her grain. Cruise runs on real time, so that is the step. */
       if (!G.paused) stepShipSystems(dtReal);
+      /* AND THE RING RUNS DOWN (2026-12-21, review). This branch returns
+       * before Combat.update, which is where the brake's ring is stepped,
+       * so a ship that came out hard and went straight into cruise (the
+       * very thing a fast brake is for) was still ringing a full 24 s
+       * however far she flew. Cruise runs on real time, so that is the
+       * step, in the wind where she is now. Recharge does not run in
+       * cruise and never did; that is not changed here. */
+      var SBc = global.ShieldBrake;
+      if (SBc && SBc.ringing(G.ship)) {
+        var wc = SBc.windAt(G.ship.pos, G.sys, G.t);
+        SBc.stepRing(G.ship, wc ? wc.k : 0, dtReal);
+      }
       if (Eco) Eco.update(G.sys, G.t, G.ship.pos, Sim.bodyPosition);
       G.cam.target = V.clone(G.ship.pos);
       G.trajectory = null;
@@ -25177,8 +25198,14 @@
       ctx.font = 'bold 12px ui-monospace, monospace';
       var hf = Math.min(1, (G.ship.heat || 0) / Sim.HEAT_LIMIT);
       var broke = !G.ship.silent;
+      /* 2026-12-21 (review): a shield ringing from a hard brake out of
+       * slipspace drops cover too (combat.js), and this strip had no word
+       * for it: she came out dark, the strip went amber and said nothing
+       * at all for twenty-four seconds. A refusal carries its reason. */
+      var ringing = global.ShieldBrake && global.ShieldBrake.ringing(G.ship);
       var why = G.ecmOn ? 'ECM IS ON' : (G.t < (G.silentBreakUntil || 0)) ? 'COVER BROKEN ' + Math.ceil(G.silentBreakUntil - G.t) + ' s'
-              : ((G.ship.throttle || 0) > Combat.SILENT.throttle) ? 'BURNING TOO HARD' : '';
+              : ((G.ship.throttle || 0) > Combat.SILENT.throttle) ? 'BURNING TOO HARD'
+              : ringing ? 'SHIELD RINGING ' + Math.ceil(G.ship.shieldRing) + ' s' : '';
       var sl = (broke ? why : 'SILENT RUNNING') + '  ·  heat ' + Math.round((G.ship.heat || 0)) + ' / ' + Sim.HEAT_LIMIT + '  ·  [SHIFT+X]';
       var sw2 = ctx.measureText(sl).width + 24, sx2 = (w - sw2) / 2, sy2 = h / 2 + 92;
       panel(ctx, sx2, sy2, sw2, 24, false);

@@ -171,6 +171,37 @@ check('at rest the status panel shows the plain shield', texts().indexOf(CAP + '
 arrive(4); G.arrival = null; G.corridorHold = 0; frames(2);
 check('ringing, it says so and for how long', /20 \/ 40 ring 2[34]s/.test(texts()), (texts().match(/\d+ \/ 40[^|]*/) || [''])[0]);
 
+/* REVIEW FIXES (2026-12-21). A fresh reviewer flew the branch and found
+ * four things the tests above let through. Each has its check here. */
+console.log('--- silent running says why it dropped ---');
+free(); openSpace();
+var shroudFit = Combat.fitItem(s, 'shroud', 'internal1');
+G.silentOn = true; G.ecmOn = false; G.silentBreakUntil = 0; s.throttle = 0;
+frames(3);
+function strip() { return ((H.texts || []).filter(function (x) { return /SHIFT\+X/.test(x); })[0]) || ''; }
+check('dark before the arrival', s.silent === true && /^SILENT RUNNING/.test(strip()), 'fit ' + JSON.stringify(shroudFit) + '; ' + strip());
+arrive(4); G.arrival = null; G.corridorHold = 0; frames(2);
+check('ringing from the brake, her cover is gone', s.silent === false && SB.ringing(s), 'silent ' + s.silent + ', ring ' + s.shieldRing);
+check('and the strip says it is the shield ringing, with the seconds', /^SHIELD RINGING 2[34] s/.test(strip()), JSON.stringify(strip()));
+s.shieldRing = 0; frames(2);
+check('rung out, she is dark again by herself', s.silent === true && /^SILENT RUNNING/.test(strip()), strip());
+G.silentOn = false; Combat.unfitItem(s, 'internal1'); frames(2);
+
+console.log('--- the ring runs down in cruise too ---');
+free(); openSpace();
+arrive(4); G.arrival = null; G.corridorHold = 0; frames(1);
+H.key('z'); frames(2);
+check('ringing, and in cruise', !!G.cruise && SB.ringing(s), said());
+var r0 = s.shieldRing;
+seconds(3);
+check('three seconds of cruise take about three seconds off the ring', near(r0 - s.shieldRing, 3, 0.3), (r0 - s.shieldRing).toFixed(3) + ' s off');
+r0 = s.shieldRing;
+G.paused = true;
+for (var cp = 0; cp < 50; cp++) H.frame(100);
+check('paused in cruise, it does not move', s.shieldRing === r0, r0 + ' -> ' + s.shieldRing);
+G.paused = false;
+if (G.cruise) { H.key('z'); frames(2); }
+
 console.log('--- a whole jump at four pips ---');
 free(); openSpace();
 setPips(4); s.shieldHp = CAP; s.shieldRing = 0;
@@ -189,6 +220,24 @@ check('cruise waits for it', !G.cruise && /shedding the corridor/i.test(said()),
 seconds(G.corridorHold + 0.5);
 H.key('z'); frames(1);
 check('then goes', !!G.cruise, said());
+
+console.log('--- a new hull or a new career does not inherit the hold ---');
+s = G.ship;
+if (G.cruise) { H.key('z'); frames(2); }
+G.corridorHold = 0; G.arrival = null;
+arrive(2); seconds(1);
+check('held, and braking', G.corridorHold > 5 && !!G.arrival, String(G.corridorHold));
+s.landed = true; s.crashed = true;
+H.key('b');
+check('a crash hands her a new hull', G.ship !== s || /Respawned/.test(said()), said());
+check('which is not still shedding a corridor', G.corridorHold === 0 && !G.arrival, 'hold ' + G.corridorHold + ', arrival ' + !!G.arrival);
+frames(2);
+s = G.ship;
+arrive(2); seconds(1);
+check('held again', G.corridorHold > 5 && !!G.arrival, String(G.corridorHold));
+G.newGame('kawartha'); H.frame(16); G.title = null; G.menu = null; G.panel = 0; G.paused = false; G.tutorial = null;
+check('a new career (and a load, which starts as one) begins with no hold and no brake glow', G.corridorHold === 0 && !G.arrival,
+      'hold ' + G.corridorHold + ', arrival ' + !!G.arrival);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

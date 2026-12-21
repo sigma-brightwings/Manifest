@@ -67,11 +67,14 @@ Coming out of slipspace, the power you hold on the shields channel
   warp does not shorten it. An autopilot that wants the cruise drive waits
   for it without a word.
 - **A rung shield.** After a brake harder than balanced the shield rings:
-  it does not recharge, it gives no cover for silent running (asking for it
-  is refused, with the seconds left), and it glows brighter in a star's
-  wind. The ring runs down in game time, and slower the harder the wind
-  blows, so close to a star it lasts up to twice as long. The STATUS panel
-  shows it on the shield row ("20 / 40 ring 18s").
+  it does not recharge, it gives no cover for silent running, and it glows
+  brighter in a star's wind. Asking for silent running is refused, with the
+  seconds left; if you were already dark when you came out, cover drops,
+  the strip under the reticle reads "SHIELD RINGING 18 s", and cover comes
+  back by itself when the ring is out. The ring runs down in game time, in
+  cruise as well as out of it, and slower the harder the wind blows, so
+  close to a star it lasts up to twice as long. The STATUS panel shows it
+  on the shield row ("20 / 40 ring 18s").
 - **No generator, no choice.** A hull with no shield generator always
   brakes balanced, whatever its pips: the drive's own exit field does the
   work and there is nothing to turn up. A shield too low to cover the price
@@ -100,7 +103,18 @@ game, with a real jump at four pips), and additions to `arrival`,
 
 **Saves:** one number is added to the ship (seconds of ring left). The save
 version does not change; a save from before loads as not ringing. The hold
-itself is not saved: load in mid-brake and the drives are yours.
+itself is not saved: load in mid-brake and the drives are yours. A new
+career, a load and a replacement hull all start with no hold.
+
+**After review (2026-12-21).** A second reader flew the branch and found
+four faults, each fixed with a test that failed first: silent running
+dropped during the ring without the strip saying why; the ring did not run
+down in cruise; the jump page made a new brake curve every frame while a
+part-paid shield recharged (600 frames, 20 MB), so the drag factor is now
+taken to the nearest twentieth; and the hold outlived the career it began
+in. Known and left for a ruling: time warp runs the ring and the recharge
+at warp speed while the hold stays in real seconds, so at 100x the price of
+a hard brake is gone before the hold is.
 
 ### Fixed (2026-12-21, every jump gave you back a stock Talon)
 

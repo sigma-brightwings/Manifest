@@ -165,5 +165,29 @@ console.log('--- the shell takes the heat ---');
   check('a working field shows its heat, not the wind', fills.every(function (f) { return f.indexOf('rgba(153,97,255,') === 0; }));
 })();
 
+/* THE TABLES ARE COUNTED (2026-12-21, review). A part-paid brake gives a
+ * factor anywhere between 1 and the full one, and the jump page asks for
+ * its stopping time every frame while the shield recharges: six hundred
+ * frames made six hundred tables, 20 MB of them. The factor is now taken
+ * to the nearest twentieth, which keeps the five on the table exact
+ * (0.4, 0.65, 1, 1.5, 2.2) and means there are at most 77 tables ever. */
+console.log('--- the tables are counted ---');
+(function () {
+  var seen = {}, n = 0;
+  for (var i = 0; i < 600; i++) {
+    var st = Slip.arrivalStop(1 + 1.2 * i / 599);
+    if (!seen[st]) { seen[st] = true; n++; }
+  }
+  check('six hundred factors between 1 and 2.2 make at most 25 curves', n <= 25, n + ' distinct stopping times');
+  check('and still more than a handful, so a part-paid brake is a part brake', n >= 20, String(n));
+  check('a factor a hair off a step is that step', Slip.arrivalStop(1.51) === Slip.arrivalStop(1.5) && Slip.arrivalBrake(3, 1.51).T === Slip.arrivalBrake(3, 1.5).T);
+  var exact = [[0.4, 16.3], [0.65, 13.5], [1, 11.3], [1.5, 9.5], [2.2, 8.0]];
+  check('the five on the table stop when they did', exact.every(function (e) { return Math.abs(Slip.arrivalStop(e[0]) - e[1]) < 0.06; }),
+        exact.map(function (e) { return Slip.arrivalStop(e[0]).toFixed(2); }).join(' '));
+  var prev = Infinity, mono = true;
+  for (var f = 0.2; f <= 4.0001; f += 0.05) { var sv = Slip.arrivalStop(f); if (sv > prev + 1e-9) mono = false; prev = sv; }
+  check('a harder brake never stops later', mono);
+})();
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

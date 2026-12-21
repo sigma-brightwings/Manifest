@@ -25,6 +25,14 @@ everything else unreleased as 1.9.0.
   auto-dock approach was refused aloud 313 times in five seconds of the hold; with it, none.
 - **The jump page's seventh row is covered by the overlap test** at three screen sizes with
   its longest text.
+- **After the whole-branch review:** silent running now says "SHIELD RINGING n s" when the
+  ring drops cover she already had; the ring runs down in cruise (my ruling: section 3 says
+  it "runs down in game time", and running straight in to a world is what a fast brake is
+  for); the drag factor is taken to the nearest 0.05 so the curve cache is bounded at 77
+  tables; a new career, a load and a replacement hull start with no hold and no glow.
+- **For Astra to rule on:** time warp. The hold is real seconds and the ring and recharge are
+  game seconds, so two real seconds at 100x clear a 24 s ring and refill the shield while six
+  seconds of hold remain. On an empty arrival that makes four pips free.
 - **Still to do, and needing a person:** the three play checks below, and a look on a real
   GPU. The prices and ring times stay a first table until then.
 
@@ -136,9 +144,12 @@ arrival curve. Measured with the curve's own constants
 | 3 | x1.5 | 9.5 s | 27,000 K |
 | 4 | x2.2 | 8.0 s | 29,300 K |
 
-Balanced is today's curve unchanged. The glow, halo, arcs and rift all
+Balanced is today's curve unchanged. The glow, halo and arcs all
 follow the scaled curve, so a hard brake is shorter and hotter to look at
-and a soft one longer and redder.
+and a soft one longer and redder. (Corrected after review, 2026-12-21: this
+said the rift follows it too. As built the rift behind her opens and closes
+on its own clock at every factor, `Slip.arrivalRift(sec)`, which is right:
+the rift is the corridor's, not the shield's.)
 
 ### 2. Held by the corridor until she has stopped
 

@@ -1685,8 +1685,22 @@
    * ask for an endless table. */
   var ARRIVAL_SIM_MAX = 14, ARRIVAL_F_MIN = 0.2, ARRIVAL_F_MAX = 4;
   var ARRIVAL_TABLES = {};
+  /* TO THE NEAREST TWENTIETH (2026-12-21, review). The cap above bounds one
+   * table, not how many: a part-paid brake has a factor anywhere between 1
+   * and the full one, the jump page asks for its stopping time every frame,
+   * and a shield recharging under it made a new table each time. Measured,
+   * 600 frames left 600 tables and 20 MB. Steps of 0.05 keep the five
+   * factors on the brake table exact and leave at most 77 tables; the
+   * coarsest step moves the stopping time by about a tenth of a second,
+   * which the jump page rounds away. */
+  var ARRIVAL_F_STEP = 0.05;
   function arrivalFactor(f) {
-    return (typeof f === 'number' && f > 0) ? Math.max(ARRIVAL_F_MIN, Math.min(ARRIVAL_F_MAX, f)) : 1;
+    if (!(typeof f === 'number' && f > 0)) return 1;
+    f = Math.round(f / ARRIVAL_F_STEP) * ARRIVAL_F_STEP;
+    /* 13 x 0.05 is 0.6500000000000001: name each step once, as the short
+     * decimal, so 0.65 and its neighbours in floating point share a table. */
+    f = Math.round(f * 100) / 100;
+    return Math.max(ARRIVAL_F_MIN, Math.min(ARRIVAL_F_MAX, f));
   }
   function arrivalTable(f) {
     f = arrivalFactor(f);
