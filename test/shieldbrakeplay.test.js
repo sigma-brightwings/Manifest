@@ -121,7 +121,7 @@ free(); openSpace();
 s.cleared = s.cleared || {}; s.cleared[port.id] = true;
 G.navTarget = { kind: 'body', id: port.id }; G.dockTarget = port;
 arrive(2);
-H.key('u'); frames(1);
+H.key('t'); frames(1);
 check('auto-dock takes the approach during the hold', !!G.autodock, said());
 var saidCount = 0, lastUntil = G.messageUntil;
 for (var f = 0; f < Math.round(5000 / 16); f++) {
@@ -131,7 +131,7 @@ for (var f = 0; f < Math.round(5000 / 16); f++) {
 check('over five seconds the refusal is not repeated at her', saidCount <= 1 && !G.cruise && !!G.autodock, saidCount + ' times; ' + said());
 seconds(G.corridorHold + 3);
 check('and when the hold is out the autopilot spins the drive up itself', !!G.cruise || (G.autodock && G.autodock.phase !== 'cruise'), 'phase ' + (G.autodock && G.autodock.phase) + '; ' + said());
-if (G.autodock) H.key('u');
+if (G.autodock) H.key('t');
 frames(2);
 
 console.log('--- torn out again while still ringing ---');
