@@ -2158,6 +2158,117 @@
 
   function closeLsConsole() { G.lsConsole = null; }
 
+  /* THE FTL RADIO'S WINDOW (2026-12-19). Astra: "FTL radio should be an
+   * instrument you interact with on the top deck, and it's basically an
+   * email inbox and live-chat between your ship and a rival or other
+   * ships", and "the console opens its own window which you can't really
+   * easily get to from the F 1-F12 menus."
+   *
+   * What is on the window and what a key does is radio.js, tested under
+   * plain node. This file only opens it (walkUse, at the set), hands it the
+   * keyboard (the keydown handler) and draws what Radio.view returns. */
+  function openRadio() {
+    if (!global.Radio) return;
+    var r = global.Radio.open(G);
+    if (!r.ok) { say(r.why, 3); return; }
+    G.keys = {};                     // a held W must not walk you off under the window
+    HOOKS.sound('click');
+  }
+
+  function drawRadio(ctx, w, h) {
+    var R = global.Radio;
+    /* The same guard the life-support console has: a room console shuts
+     * when you leave the deck, however you left it (the seat, the hatch, a
+     * load), and never floats over the cockpit. */
+    if (!R || !G.walk || !G.walk.ship || G.aboard) { if (R) R.close(G); else G.radio = null; return; }
+    /* NOTHING UNDER IT TAKES A CLICK (2026-12-20, the branch's review). The
+     * window lets the pointer go (walkLookWanted) and the F-key bar is
+     * drawn live beneath it, so a click on an icon paged the instrument
+     * under the window: FTL RADIO over the F2 page, the keyboard still the
+     * radio's. The key route keeps the keys; this keeps the mouse. It is
+     * drawn after the bar (drawWalkView, the flying HUD), so emptying the
+     * list here is the last word on this frame's hot spots - the idiom of
+     * the menu pages. The window has no buttons of its own yet; when it
+     * does they are pushed after this line. */
+    G.hotspots = [];
+    var v = R.view(G);
+    var pw = Math.min(680, w - 32), ph = Math.min(430, h - 40);
+    var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
+    var cols = Math.floor((pw - 40) / 7.3);
+    panel(ctx, px, py, pw, ph, true);
+    ctx.save();
+    var x0 = px + 20, y = py + 30;
+    ctx.font = 'bold 15px ui-monospace, monospace';
+    ctx.fillStyle = '#ffe6a8';
+    ctx.fillText(v.title, x0, y);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillStyle = '#9fb6d4';
+    var s = G.ship || {};
+    ctx.fillText((s.shipName || (Combat.HULLS[s.hullId] ? Combat.HULLS[s.hullId].name : 'your ship')), px + pw - 20, y);
+    ctx.textAlign = 'left';
+
+    /* The two tabs, the open one lit. */
+    y += 28;
+    var tabs = [['inbox', 'INBOX'], ['calls', 'CALL']], tx = x0;
+    for (var t = 0; t < tabs.length; t++) {
+      var open = v.tab === tabs[t][0];
+      var n = (v[tabs[t][0]].rows || []).length;
+      var tl = tabs[t][1] + (n ? '  ' + n : '');
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      var tw = Math.round(ctx.measureText(tl).width) + 24;
+      ctx.fillStyle = open ? 'rgba(255,176,74,0.16)' : 'rgba(120,160,220,0.08)';
+      ctx.fillRect(tx, y - 15, tw, 22);
+      ctx.fillStyle = open ? '#ffe9a8' : '#7e93b3';
+      ctx.fillText(tl, tx + 12, y);
+      tx += tw + 8;
+    }
+    ctx.fillStyle = 'rgba(120,160,220,0.25)';
+    ctx.fillRect(px + 10, y + 9, pw - 20, 1);
+
+    /* The open tab's rows, or its one line saying there are none. */
+    y += 20;
+    var page = v[v.tab], rows = page.rows || [], rowH = 24;
+    var foot = py + ph - 22, room = Math.max(1, Math.floor((foot - 44 - y) / rowH));
+    if (!rows.length) {
+      ctx.font = '12px ui-monospace, monospace';
+      ctx.fillStyle = '#7e93b3';
+      ctx.fillText(page.empty, x0, y + 17);
+    }
+    /* Scrolled so the selected line is always on the page. */
+    var first = Math.max(0, Math.min(v.sel - room + 1, rows.length - room));
+    if (v.sel < first) first = v.sel;
+    for (var i = first; i < rows.length && i < first + room; i++) {
+      var row = rows[i], ry = y + (i - first) * rowH, on = v.sel === i;
+      var dim = row.ready === false;
+      if (on) { ctx.fillStyle = 'rgba(127,214,255,0.10)'; ctx.fillRect(px + 10, ry, pw - 20, rowH - 2); }
+      ctx.font = (row.unread ? 'bold ' : '') + '12px ui-monospace, monospace';
+      ctx.fillStyle = dim ? '#5d6f8a' : on ? '#ffe9a8' : '#cfe0f5';
+      var line = v.tab === 'inbox'
+        ? (row.unread ? '● ' : '  ') + (row.from || 'Unsigned') + '  —  ' + (row.subject || '(no subject)')
+        : (row.name || 'Unnamed') + (row.where ? '  ·  ' + row.where : '') +
+          (dim && row.why ? '  —  ' + row.why : '');
+      ctx.fillText((on ? '▸ ' : '  ') + clipText(line, cols - 14), x0, ry + 16);
+      if (row.when) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#7e93b3';
+        ctx.fillText(String(row.when), px + pw - 20, ry + 16);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    /* The last refusal, in words, above the footer. */
+    if (v.note) {
+      ctx.font = '12px ui-monospace, monospace';
+      ctx.fillStyle = '#ffd36b';
+      ctx.fillText(clipText(v.note, cols), x0, foot - 22);
+    }
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillStyle = '#7e93b3';
+    ctx.fillText(clipText(v.keys, cols + 8), x0, foot);
+    ctx.restore();
+  }
+
   function worstIndex() {
     var SS = ShipSystems, best = 0, bh = 2;
     for (var i = 0; i < SS.SYSTEMS.length; i++) {
@@ -2546,6 +2657,29 @@
       if (G.title) { handleTitleKey(e); return; }
       if (G.menu) { handleMenuKey(e); return; }
 
+      /* THE FTL RADIO'S WINDOW takes the whole keyboard while it is up
+       * (2026-12-19). It is asked HERE, above the instrument keys, and not
+       * beside the life-support console further down where it was first
+       * planned: that console sits below the F-keys, so F4 pressed at it
+       * changes the panel under the window. Astra asked for a window "which
+       * you can't really easily get to from the F 1-F12 menus", and the
+       * same holds the other way: you leave it with Esc or E, standing
+       * where you stood, not by paging an instrument underneath it. */
+      /* Shut first if the deck it was opened on is gone: drawRadio does
+       * that on the next frame, and a key can arrive before one. */
+      if (G.radio && !(G.walk && G.walk.ship && !G.aboard)) global.Radio.close(G);
+      /* A HELD E IS ONE PRESS (2026-12-20, the same review). E opens it
+       * (walkUse) and E shuts it (Radio.key), and a key held past the
+       * repeat delay sent both in turn: the window flickered, a click
+       * sounding each time, and ended open or shut by chance. The repeats
+       * of E are dropped here and in walkUse; the arrows still repeat, to
+       * run down a list. */
+      if (G.radio && !G.hyper) {
+        e.preventDefault();
+        if (!(e.repeat && String(e.key).toLowerCase() === 'e')) global.Radio.key(G, e.key);
+        return;
+      }
+
       /* THE CATALOGUE sits in front of the flight controls while it is open
        * (2026-11-12). It has to: the arrow keys walk its list, and the same
        * four keys pitch and yaw the ship. It takes only what it uses, so
@@ -2735,7 +2869,7 @@
           G.keys.crouch = true; e.preventDefault(); return;
         }
         G.keys[wk] = true;
-        if (wk === 'e' || wk === 'enter') { e.preventDefault(); walkUse(); }
+        if (wk === 'e' || wk === 'enter') { e.preventDefault(); walkUse(!!e.repeat); }
         return;
       }
       /* O stands you up — into your own ship now, not onto the station deck
@@ -6225,8 +6359,8 @@
   }
   function walkLookWanted() {
     if (G.freeLook && G.viewMode === 'cockpit' && !G.walk && flying() && !menuOpen() &&
-        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
-    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.rockOutpostPanel);
+        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.radio && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
+    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.rockOutpostPanel);
   }
   /* `ask` only from inside an input event; every frame only ever lets go. */
   function syncPointerLock(ask) {
@@ -17604,7 +17738,9 @@
     ctx.restore();
   }
 
-  function walkUse() {
+  /* `held`: the key is repeating, not pressed. Only the radio asks: the
+   * same E shuts its window, so a held one must not open it again. */
+  function walkUse(held) {
     var w = G.walk, it = w && w.near;
     if (!it) return;
     /* Under way, your pilot is IN the seat, so the seat is behind her: E
@@ -17658,6 +17794,9 @@
       }
       if (it.kind === 'galley') { say('Her galley  —  somebody else\'s coffee', 3); return; }
       if (it.kind === 'lifesupport') { say('Her life support  —  her air, and her engineers\' to patch', 4); return; }
+      /* Her radio (2026-12-19). Your window is your own set's: aboard her
+       * it stays shut, and she says why (doctrine 5). */
+      if (it.kind === 'radio') { say('Her radio  —  her master\'s set, not yours', 4); return; }
       return;
     }
     if (w.ship) {
@@ -17715,6 +17854,10 @@
       /* THE LIFE SUPPORT CONSOLE (systems.js, 2026-11-09): every system's
        * health, the air, the patch in hand, and the power board. */
       if (it.kind === 'lifesupport') { openLsConsole(); return; }
+      /* THE FTL RADIO (radio.js, 2026-12-19). Astra: "an instrument you
+       * interact with on the top deck". This line is the ONLY way its window
+       * opens: no F-key, no panel number, no hotkey. */
+      if (it.kind === 'radio') { if (!held) openRadio(); return; }
       if (it.kind === 'medcab' || it.kind === 'medkit') {
         say(it.kind === 'medkit' ? 'Medical supplies  —  dressings, a splint, a trauma kit, and the auto-injectors'
                                  : 'The medical cabinet  —  stocked, sealed, and checked at every port', 5);
@@ -18042,6 +18185,7 @@
     if (G.analyser) drawAnalyser(ctx, w, h);
     /* And the life support console's, for the same reason. */
     if (G.lsConsole) drawLsConsole(ctx, w, h);
+    if (G.radio) drawRadio(ctx, w, h);
     drawRockPanel(ctx, w, h - FBAR_H);
     if (G.walk && G.walk.habitat) drawLiftFade(ctx, w, h - FBAR_H);
   }
@@ -24156,6 +24300,7 @@
     if (G.market) drawMarket(ctx, w, h);
     if (G.analyser) drawAnalyser(ctx, w, h);
     if (G.lsConsole) drawLsConsole(ctx, w, h);
+    if (G.radio) drawRadio(ctx, w, h);
     drawRockPanel(ctx, w, h);
     /* The captain's card goes over the market, because half his lessons are
      * read while you are standing at it; under the menu and the title. Not

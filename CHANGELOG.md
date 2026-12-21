@@ -294,6 +294,48 @@ Astra: *"Let's do some lasting scorch marks for ships until repair."*
 - **Saves:** unaffected. Scars are still not saved: a reload shows a
   patched hull.
 
+### Added (2026-12-19, the FTL radio's room)
+
+- **Every ship has a radio room.** All 23 hulls have one, with a desk, a
+  set on the aft wall and a rack of spares. You walk to it: get up (**O**),
+  go down the passage and it is the last door to starboard. On the five
+  ships with a lift (Capital, Carrier, Meridian, Leviathan, Crawler) it is
+  on the bridge deck instead, through a door in the port wall of the lift
+  lobby. A small ship gets a booth 1.3 m wide; the biggest get 2.2 m.
+- **E at the set opens the radio's own window.** It has an inbox and a
+  call list. No F-key opens it and no panel number does: you go to the
+  radio room to use the radio. While it is up the keyboard belongs to it,
+  so **Tab** changes between inbox and call, **Enter** opens a line, and
+  **Esc** or **E** puts you back on your feet where you stood. The mouse
+  is its as well: a click on the F-key bar under it does nothing. Aboard
+  somebody else's ship her radio is her master's, and it says so.
+- **Nothing can be called yet.** The inbox says "No mail" and the call list
+  says "No call signs on file". This is the room and the window only.
+  Calling a relay or one of your own ships, letters, and the rival who
+  writes to you come next, one at a time.
+
+### Changed (2026-12-19, the FTL radio's room)
+
+- **Sump and Heavy Tug are 2.2 m longer inside.** Neither had a free
+  stretch of wall for the door, so the passage grew (8.5 m to 10.7 m) and
+  the hold's deckhead came down from 2.9 m to 2.7 m to stay inside the
+  hull. Their holds carry what they carried. One with a turret fitted
+  does not change: her passage was already 11.0 m and her hold 2.7 m.
+- **The Capital and the Carrier lose two panes of tower glass each, both
+  to port.** The radio room stands off the port side of the lift lobby,
+  behind the port half of the bridge's aft bulkhead: the lobby's port
+  pane and the bridge's port-aft pane are now plating. The starboard
+  panes still look out. (First written here as one pane; the branch's
+  review counted two, 2026-12-20.)
+- **On the Crawler the radio room is 1.9 m wide**, not 2.2, which is what
+  fits beside her lift.
+
+### Saves
+
+- **Saves (the radio):** unaffected. Nothing new is saved: the radio's window is not
+  part of a save, and the room is built from the hull as every other room
+  is. The save version is unchanged.
+
 ### Fixed (2026-12-19, a bribe no longer rewrites the past)
 
 - **Bribing a place twice changed wars that were already over.** The game
