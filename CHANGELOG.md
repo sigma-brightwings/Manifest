@@ -116,6 +116,15 @@ in. Known and left for a ruling: time warp runs the ring and the recharge
 at warp speed while the hold stays in real seconds, so at 100x the price of
 a hard brake is gone before the hold is.
 
+**After the whole-suite run (2026-12-21).** The first run of every test
+group on the finished branch was red in one place: the arrival watch
+(`?start=arrival`, the phone demo). Its glow ends on the wall clock and the
+new hold counts frames, so after a hidden tab the glow was gone with the
+drives still held; the watch counted a jump the drive had refused and sat
+a minute with nothing happening. It now waits the hold out the way it
+waits the glow out. `render.test.js` failed on it first (1 failed), then
+with three checks written for it (3 failed), and passes now (1194).
+
 ### Fixed (2026-12-21, every jump gave you back a stock Talon)
 
 Found while testing the shield brake: a Talon with a shield generator

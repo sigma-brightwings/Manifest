@@ -30,6 +30,9 @@ everything else unreleased as 1.9.0.
   it "runs down in game time", and running straight in to a world is what a fast brake is
   for); the drag factor is taken to the nearest 0.05 so the curve cache is bounded at 77
   tables; a new career, a load and a replacement hull start with no hold and no glow.
+- **After the whole-suite run:** the arrival watch (`?start=arrival`) waits out the hold as
+  well as the glow. Before, a hidden tab ended the glow with the hold still on, and the watch
+  counted a jump the drive refused and stalled a minute. Found by `render.test.js`.
 - **For Astra to rule on:** time warp. The hold is real seconds and the ring and recharge are
   game seconds, so two real seconds at 100x clear a 24 s ring and refill the shield while six
   seconds of hold remain. On an empty arrival that makes four pips free.

@@ -580,8 +580,15 @@
     var w = G.watch;
     if (!w || !G.ship || G.ship.crashed) return;
     /* Still in the corridor, or still glowing: the next jump waits until
-     * the last arrival is over, so each one is seen whole. */
-    if (G.hyper || G.arrival) { w.next = nowSeconds() + WATCH_GAP; return; }
+     * the last arrival is over, so each one is seen whole.
+     *
+     * OR STILL HELD (2026-12-21, the shield brake). The glow ends on the
+     * wall clock and the hold counts frames, so after a hidden tab the glow
+     * is gone and the drives are still held. The watch then counted a jump
+     * that doJump refused and sat out its full minute with nothing on
+     * screen (render.test.js, "then it goes again": jumps 2, no corridor).
+     * A held ship is still arriving. */
+    if (G.hyper || G.arrival || G.corridorHold > 0) { w.next = nowSeconds() + WATCH_GAP; return; }
     if (nowSeconds() < w.next) return;
     /* A lane with traffic on it is a corridor you FLY (openCorridor), and
      * that crossing runs for minutes with throttle and contacts to handle —
