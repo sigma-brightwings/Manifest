@@ -11403,6 +11403,7 @@
     requestLaunch: requestLaunch,
     launchCleared: launchCleared,
     spendLaunch: spendLaunch,
+    grantClearance: grantClearance,
     doorsOpen: doorsOpen,
     hackControl: hackControl, breachedHere: breachedHere,
     clearBreaches: clearBreaches, breakerRating: breakerRating,
