@@ -40,6 +40,54 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-21, a berth is the station's own bay)
+
+Astra, the same afternoon the berths below went in: "These berths spawn in
+around the ship once it is moved on rail to its destination. The interiors
+of stations have no actual geometry which is walkable. Perhaps once the
+ship is in its berthed area, you can have a door OPEN to the market/rest
+of station. station's other berths aren't marked properly either."
+
+She was right on both counts. The bays below were permanent in the deck's
+plan, but what you SAW was still a dark box drawn round your ship the
+moment the rail set her down, with the station's own modelled berth
+switched off to make room for it. And the station only ever drew a stand
+(plate, kerb, lamps, number board) under the berth you were in, so every
+other berth in view was bare plating with nothing to say it was one.
+
+- **The bay is the station's.** With the GPU, nothing is drawn round her
+  any more. Seated, in the chase view, walking aboard and on foot, the
+  berth is the station model's own: its stand under her, its walls and
+  the rest of the yard round her. The chase camera is held by the
+  station's walls as it is in flight, and the wheel zooms out through the
+  cutaway as it does there.
+- **A lock on every stand.** Each berth has a lock stood on its stand
+  with its back to the kerb: a sliding door (red lamp shut, green open),
+  the berth lift's panel beside it, and the berth's sign on posts over
+  it, large enough to read from the ramp. The door opens as you walk up
+  and the corridor, the lifts, the cargo hall and the market are behind
+  it. From the corridor an open door shows the real bay and the real ship.
+- **Every berth has its stand and its sign**, not only yours: the plate,
+  kerb, lamps and number board are drawn at every berth of the station,
+  and every lock carries BERTH n, the ship's ID, her name and her captain,
+  or EMPTY.
+- **What you can walk on is what is there.** On a station's stand, the
+  plate inside its kerb. Where a berth has no stand (ground pads, a
+  ring's heavy bay), a gangway is laid from the lock to the ship and you
+  are kept to it and to whatever plating the model really has at that
+  level. The old rule let you walk a rectangle of empty air.
+- Only the nearest berth door opens for you (two in reach used to).
+- What is still generated: the corridors behind the door. The station
+  models are shells with no interior decks, so the spine, lobby, cargo
+  hall and concourse are the deck plan as before; they are now reached
+  through a door in the station's bay instead of replacing it.
+- The 2D painter (no GPU) still draws the bay as the deck's own room.
+- Known: a hull longer than a stand (110 m by 70 m) overhangs it, as she
+  does in the sky. An underground port's cavern is sparse, so a berth
+  there is a gangway in the dark. Not yet seen on a real GPU.
+
+Saves: nothing saved changes.
+
 ### Changed (2026-12-21, a station's berths are rooms of the station)
 
 Astra: "Treat the interior of stations as walkable - do not spawn a
