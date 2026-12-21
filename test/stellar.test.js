@@ -213,7 +213,34 @@ section('--- 4. exposure: distance, light, storms ---');
     var away = { x: -at.x, y: -at.y, z: -at.z };
     var miss = St.exposureAt(ssys, away, found.t + flight + 60);
     check('and nothing on the far side of the star', !miss.storms.some(function (x) { return x.id === found.id; }));
+
+    /* The canopy flashes by the flare's light HERE (Astra, 2026-12-20:
+     * "cockpit glare was still too high"): the first cut flashed by the
+     * flare's share alone, the same white flash at any distance. */
+    var far = { x: at.x * 10, y: at.y * 10, z: at.z * 10 };
+    var flashFar = St.exposureAt(ssys, far, found.t + light * 10 + 1);
+    check('the flare is called wherever you are', flashFar.flare > 0.5 * flash.flare,
+          flash.flare.toFixed(3) + ' near, ' + flashFar.flare.toFixed(3) + ' 10x further');
+    var ratio = flash.flareGlare / flashFar.flareGlare;
+    check('but its light on the glass falls as 1/r^2', ratio > 50 && ratio < 200, ratio.toFixed(0) + 'x');
+    check('and at most doubles the star\'s own blue light', flash.flareGlare <= flash.glare * 1.0001,
+          flash.flareGlare.toFixed(3) + ' over ' + flash.glare.toFixed(3));
   }
+
+  /* What the glass does with it (Stellar.canopyGlare): the numbers are
+   * measured in its comment; these hold the shape. */
+  var cgHz = St.canopyGlare(0.3, 0.3, 0.3, false);
+  check('at a habitable zone: no haze, half the canopy bloom, a faint flicker for a big flare',
+        cgHz.veil === 0 && Math.abs(cgHz.bloom - 0.5) < 1e-9 && cgHz.flash > 0.01 && cgHz.flash < 0.06,
+        JSON.stringify(cgHz));
+  var cgOut = St.canopyGlare(0.02, 0.02, 0.02, false);
+  check('at the outer moons: nothing, not even a flare', cgOut.veil === 0 && cgOut.flash < 0.01 && cgOut.bloom <= 0.25);
+  var cgIn = St.canopyGlare(3, 3, 3, false);
+  check('near the inner world: a haze, never a wall', cgIn.veil > 0.2 && cgIn.veil <= St.GLARE_VEIL_MAX && cgIn.flash <= 0.3,
+        JSON.stringify(cgIn));
+  check('and however close you go, the haze stops at its cap', St.canopyGlare(50, 50, 50, false).veil === St.GLARE_VEIL_MAX);
+  check('the photochromic layer darkens by the raw light, only when fitted',
+        St.canopyGlare(0.3, 0, 3, true).dark > 0.2 && St.canopyGlare(0.3, 0, 3, false).dark === 0);
 
   var mag = star({ exotic: 'mag', type: 'NS', m: 1.5, r: 12 / R_SUN, temp: 5e6, lum: 167, name: 'Spark' });
   var em = St.exposureAt({ stars: [mag] }, { x: 1 * AU, y: 0, z: 0 }, 1e6, { noEvents: true });

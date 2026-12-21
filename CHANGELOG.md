@@ -460,6 +460,19 @@ the stations?"*
   What an older save cannot get back is any bribe that was already
   overwritten before this fix.
 
+### Changed (2026-12-20, cockpit glare toned down)
+
+- **The canopy glare is much gentler.** Astra: "cockpit glare was still
+  too high." A flare's white flash used to fill the glass at the same
+  strength anywhere in the system, several times a day; it now goes with
+  how much light the flare adds where you are, so it is a flicker at the
+  habitable zone, a real flash only near the inner worlds and nothing at
+  the outer moons. The haze round a bright star starts nearer the star
+  (inside about 0.55 AU of a Sun-like one, not 0.7) and stops well short
+  of a whiteout, and the canopy's own bloom fades with distance instead of
+  being as bright at the edge of a system as next to the star. All the
+  numbers are in one place (`Stellar.canopyGlare`) to tune further.
+
 ### Not built (stars as engines)
 
 - What you see and what hits you are still two schedules. The flares on a

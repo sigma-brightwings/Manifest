@@ -20491,17 +20491,22 @@
         var s = opts.starScreen;
         if (s.x > b.minX - b.w && s.x < b.maxX + b.w &&
             s.y > b.minY - b.h && s.y < b.maxY + b.h) {
+          /* As bright as the star is from here: opts.starGlare is 0.2-1
+           * (Stellar.canopyGlare's bloom), half at a habitable zone and
+           * full only near the inner worlds. Missing, the full 2026-11
+           * strength, which was the same at Neptune as at Earth. */
+          var gk = opts.starGlare != null ? Math.max(0, Math.min(1, opts.starGlare)) : 1;
           var bloomR = Math.max(b.w, b.h) * 0.45;
           var bloom = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, bloomR);
-          bloom.addColorStop(0, 'rgba(255,244,214,0.30)');
-          bloom.addColorStop(0.25, 'rgba(255,226,170,0.10)');
+          bloom.addColorStop(0, 'rgba(255,244,214,' + (0.30 * gk).toFixed(3) + ')');
+          bloom.addColorStop(0.25, 'rgba(255,226,170,' + (0.10 * gk).toFixed(3) + ')');
           bloom.addColorStop(1, 'rgba(255,214,150,0)');
           ctx.fillStyle = bloom;
           ctx.fillRect(b.minX, b.minY, b.w, b.h);
 
           var streak = ctx.createLinearGradient(s.x - bloomR * 1.6, 0, s.x + bloomR * 1.6, 0);
           streak.addColorStop(0, 'rgba(255,230,180,0)');
-          streak.addColorStop(0.5, 'rgba(255,238,200,0.13)');
+          streak.addColorStop(0.5, 'rgba(255,238,200,' + (0.13 * gk).toFixed(3) + ')');
           streak.addColorStop(1, 'rgba(255,230,180,0)');
           ctx.fillStyle = streak;
           ctx.fillRect(b.minX, s.y - 2.5, b.w, 5);
