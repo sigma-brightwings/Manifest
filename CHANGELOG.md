@@ -191,6 +191,12 @@ before they update.
   for the doors and rides the car up like the cockpit's U.
 - **A hop off the pad that settles back lands on the pad.** It used to fall
   the length of the port's shaft and the ship was lost.
+- **Back on the pad, the screen says so (2026-12-20).** A hop that settled
+  back read "Touchdown on" the world, as if on open ground beside the port;
+  it now reads "Back on the pad at" the port, and says R lifts straight up
+  from there. And the path plotted on the way down, with its "impact in"
+  mark still counting, no longer stays drawn under a ship that has landed,
+  on a pad or anywhere else.
 - **Boarding ramps, stairs and lifts ride smoothly.** Ramps and stairs were
   drawn in 20 steps (the Tallyman's stair jumped 0.29 m at a time), and an
   open door shivered every other frame. Every ride now eases in and out with
