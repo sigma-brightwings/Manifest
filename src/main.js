@@ -9037,6 +9037,14 @@
     s.up = V.norm(V.cross(s.right, s.fwd));
     var fit = Render.hullFit ? Render.hullFit(s) : null;
     var stand = fit ? -fit.ground / 1000 : (Render.hullLength ? Render.hullLength(s) * 0.2 : 0.005);
+    /* ON A PORT'S PAD SHE KEEPS THE PAD'S HEIGHT (2026-12-21). A site's pad
+     * is not at the world's radius - a mountain door's apron is tens of
+     * metres under it, a runway's deck ten over (Sim.padSpotOf) - and this
+     * runs again after a load, so standing her at the radius here put a
+     * loaded game back in the air over the pit, or under the deck. */
+    var la = s.landedAt;
+    var padEl = (!face && la && la.pad && la.padAt && la.body === b.id && typeof la.elevation === 'number') ? la.elevation : null;
+    if (padEl !== null) stand = padEl;
     s.pos = face ? V.add(bp, V.addScaled(face.pos, n, stand)) : V.add(bp, V.scale(n, b.radius + stand));
     /* The GROUND's velocity under her, not the world's centre (2026-11-03):
      * on a fast equator those differ by up to 2 km/s, and the centre's is

@@ -40,6 +40,51 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-21, the launch pad is where the car had her)
+
+The transfer to the launch pad ended with her "landed on the pad" at her
+gear's height over the port's ground level - and no site's own pad is at
+ground level. Every test asked whether she was landed and level and none
+asked where, so it took a running build to see it (Larkspur Resort wearing
+each site model in turn), and sixty `kawartha` systems to measure it:
+
+- **A mountain door.** The car hands her over on the apron at the foot of
+  the face, 34 to 67 m below ground level. She was then raised 45 to 81 m
+  out of the pit and left *ON THE GROUND* in mid-air over it.
+- **A runway.** Handed over on the deck by the door, her gear 6 to 14 m up;
+  she was lowered through the deck and stood under it, out of sight.
+- **A large pad, and the plain shaft's lid** (Harrow Deep and the rest of
+  the home system). 4 to 9 m under the pad the car had just had her on.
+- **A small pad.** Within a few metres, either way.
+
+She now stands where the car stood her: at a pad site, on the pad the lift
+came up through, and the car still brings her down to it from the lift's
+head; at a mountain door or a runway, where she is handed over, with no
+ride up or down at all. The first takeoff fix (PR 10) did this and it was
+lost when the fix was rebuilt for master.
+
+With it, because a pad can now be under ground level:
+
+- **The air over the pad is air.** Lifted off a mountain's apron she was
+  caught again at once - to the game anything below ground level and
+  outside the shaft is inside the planet. The 40 m round the pad she has
+  just left is open sky now, down to the pad (40 m is the narrowest clear
+  sky over any mountain apron, by the art's own collision).
+- **A hop comes back down on the same pad**, at the pad's height, where she
+  came down on it. It used to be the shaft's catch only, at ground level.
+- **A load does not move her.** A landed ship is settled afresh after a
+  load, at the world's radius; on a pad she keeps the pad's height.
+- **"On the pad - R lifts her straight up" is said at a mountain door and
+  a runway too.** With nowhere to carry her, the car's hold ended inside
+  the rail's last step and the line was never spoken.
+
+Saves: additive (`padHold.e1/n1/u1`, `landedAt.padAt`, `departed.pad`). A
+save made on the old car's hold, or standing on a pad the old way, ends
+and lifts off as it did before. New `test/padspot.test.js` (ground group,
+19 checks, one port of every site model and plain shaft in sixty systems);
+`transfer.test.js` had a check that pinned the old height; `portleave.test.js`
+gains two (her gear on the deck, and unmoved by a second settling).
+
 ### Fixed (2026-12-21, she flew down the hub lift's shaft instead of riding it)
 
 Astra, from her berth at Threshold Dock: "cargo elevators still have the
@@ -249,7 +294,9 @@ the 3D view are placed by the camera.
 
 Found comparing the first takeoff fix (PR 10, which went to the retired
 `mining-test` branch) against master, to see that nothing it did was left
-behind. Nothing was; these two were the old hold's words, still spoken.
+behind. ~~Nothing was~~ One thing was, found the same afternoon by riding
+out of each kind of site in a running build: see *the launch pad is where
+the car had her*, above. These two were the old hold's words, still spoken.
 
 - **The car's last metres no longer tell you to thrust.** Asked for cruise,
   a jump or the intercept assist while the car was setting her down on the
