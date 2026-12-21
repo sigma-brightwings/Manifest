@@ -722,6 +722,23 @@
     return null;
   }
 
+  /* Set the ship that jumped down where the arrival orbit put a factory
+   * hull (enterSystem, THE SHIP THAT JUMPS IS THE SHIP THAT ARRIVES). She
+   * keeps everything that is hers; she takes the place, the motion and the
+   * facing; and what tied her to the system she left is let go. */
+  function carryAcross(keep, at) {
+    if (!keep || !at) return at || keep;
+    keep.pos = at.pos; keep.vel = at.vel;
+    keep.fwd = at.fwd; keep.up = at.up; keep.right = at.right;
+    keep.thrust = V.zero(); keep.throttle = 0;
+    keep.angRate = { pitch: 0, yaw: 0, roll: 0 };
+    keep.landed = false; keep.landedOn = null; keep.landedAt = null;
+    keep.docked = null; keep.dockOffset = null;
+    keep.arrival = null; keep.padHold = null; keep.departed = null;
+    keep.cleared = {}; keep.launchOk = null;
+    return keep;
+  }
+
   function enterSystem(star, opts) {
     opts = opts || {};
     var firstTime = !G.visited[star.id];
@@ -885,10 +902,25 @@
         }
       }
       if (!arrived) G.ship = Sim.circularOrbit(host, G.sys, G.t, host.radius * 5.5, 0.12, 1.1);
-      G.ship.credits = keep.credits;
-      G.ship.fuel = keep.fuel;
-      G.ship.thrusterFuel = keep.thrusterFuel;
-      G.ship.cargo = keep.cargo;
+      /* THE SHIP THAT JUMPS IS THE SHIP THAT ARRIVES (2026-12-21). The
+       * orbits above come from Sim.circularOrbit, which is Sim.makeShip: a
+       * factory hull. Since October this copied four things onto it from
+       * the ship that jumped (credits, fuel, reaction mass, cargo) and
+       * flew the factory hull from then on, so every jump gave back a
+       * stock Talon. Measured on master with the real game under node
+       * (test/jumpkeeps.test.js): a Mule arrived a Talon; a fitted shield
+       * generator and loaded missiles were gone; hull damage was mended;
+       * the radiation dose, the systems' wear, the air, the registration
+       * and the power pips were as new. Found because the shield brake
+       * reads her shield pips as she comes out, and there were never any.
+       *
+       * So it is turned round: the factory hull is only WHERE she comes
+       * out and which way she faces, and the ship that jumped is kept
+       * whole and set down there. What is cleared is what belonged to the
+       * system she left, because port ids are per system ("b26" is some
+       * other body here): her clearances, her departure record, her launch
+       * grant, anything of a port's rail. */
+      G.ship = carryAcross(keep, G.ship);
       Sim.refreshShip(G.ship);
       G.dockTarget = null;
       G.dockStatus = null;
