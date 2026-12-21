@@ -254,8 +254,10 @@ wall on every side rather than in the open. Undocking climbs back up the same sh
 
 **Leaving a ground port.** `U` (or *Request transfer to exit pad* on `F4`) asks
 for launch and the car in one: granted, the car carries her up the shaft and sets
-her down on the launch pad, and `R` lifts her straight up. Refused, the port says
-why. **`Shift+G` aborts**: on the car, in its last metres, or standing on the pad
+her down on the launch pad, and `R` lifts her straight up. That is `R` in the SHIP
+frame: in the ORBITAL frame `R` is across your orbit the moment she is off the
+ground, so press `/` first (the pad's line says so when it applies). Refused, the
+port says why. **`Shift+G` aborts**: on the car, in its last metres, or standing on the pad
 before you lift, the gear turns the launch round and the car takes her back down
 to her berth. Once she is off the pad, `Shift+G` is the gear again.
 

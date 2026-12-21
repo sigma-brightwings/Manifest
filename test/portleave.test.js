@@ -111,6 +111,7 @@ check('standing level on her gear', V.dot(s.up, up0) > 0.99 && Math.abs(V.dot(s.
 check('over the pad she rode up through', V.len(V.addScaled(off0, gb0.up, -V.dot(off0, gb0.up))) < 0.01 && alt() > 0 && alt() < 20,
       alt().toFixed(1) + ' m over the ground');
 check('and told so, with the key that lifts her', /On the pad/.test(said()) && /\bR\b/.test(said()), said());
+check('in the SHIP frame, where R is up, the line sends her nowhere first', !/SHIP frame/.test(said()), said());
 ['w', 's', 'a', 'd', 'f', 'q', 'e'].forEach(function (k) {
   var a0 = alt();
   G.keys[k] = true; frames(60 * 3); G.keys[k] = false; frames(2);
@@ -174,6 +175,36 @@ frames(5);
 check('falling back, her path was plotted', plotted);
 check('and down on the pad again it is gone', s.landed && !s.crashed && !G.trajectory,
       G.trajectory ? 'a path is still drawn' + (G.trajectory.impact ? ', with its impact mark' : '') : 'none');
+
+console.log('--- what the port says while the car has her, and in the ORBITAL frame ---');
+/* TWO SETS OF WORDS LEFT OVER FROM THE OLD HOLD (2026-12-21).
+ *
+ * Asked for cruise, a jump or the intercept assist in the car's last
+ * metres, she was refused with "the pad is holding you - thrust to take
+ * the stick": the old hold's way out, and since 2026-12-18 a key that does
+ * nothing. A refusal that names a remedy has to name one that works.
+ *
+ * And "R lifts her straight up" is true in the SHIP frame only. The frame
+ * is not reset by docking, and in ORBITAL R lifts her off the pad and is
+ * then across her orbit: measured here with R held, 36 m up, 90 m sideways
+ * in ten seconds, lost at 67 m/s. So the pad's line sends her to the SHIP
+ * frame first, and a lift-off in ORBITAL says what R has just become. */
+dockHere();
+H.key('u');
+rideOut();
+H.key('z');
+check('asked to cruise in the car\'s last metres, the refusal says what is happening and names no key',
+      !!s.padHold && /setting you down on the pad/.test(said()) && !/thrust/i.test(said()), said());
+G.flightMode = 'orbital';
+setDown();
+check('set down in the ORBITAL frame, the pad\'s line sends her to the SHIP frame before R',
+      s.landed && /On the pad/.test(said()) && /SHIP frame first/.test(said()) && /\bR\b/.test(said()), said());
+G.keys['r'] = true;
+for (var f4 = 0; f4 < 60 * 8 && s.landed; f4++) H.frame(16);
+G.keys['r'] = false;
+check('and a lift-off in it says R is no longer up, and which key changes the frame',
+      !s.landed && !s.crashed && /ORBITAL frame/.test(said()) && /not up/.test(said()) && /\/ for SHIP/.test(said()), said());
+G.flightMode = 'ship';
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);
