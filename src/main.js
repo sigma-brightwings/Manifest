@@ -2805,17 +2805,30 @@
          * Not gated on the cockpit view: pressing it in the exterior view
          * sets what you will be looking at when you get back in, which is
          * what every other display toggle here does. */
-        /* Q: THE FIELD SWEEP (2026-11-10). The magnetometer, pointed out
-         * of the system instead of down at a world. It is not instant -
-         * the coil has to charge, and a tight reactor makes it take
-         * longer - so this starts it and tickFieldSweep finishes it.
+        /* Q IS ROLL, AND ONLY ROLL (2026-12-20). There is no `case 'q'`
+         * here, and that is the fix.
          *
-         * Q rather than F or M: F refuels at a berth and M is the map
-         * layer, and a key that does two things in two contexts is how you
-         * end up refuelling when you meant to listen. */
-        case 'q':
-          startFieldSweep();
-          break;
+         * The field sweep (2026-11-10) was bound to Q on these controls,
+         * with a note that said "Q rather than F or M: F refuels at a
+         * berth and M is the map layer, and a key that does two things in
+         * two contexts is how you end up refuelling when you meant to
+         * listen." The reasoning was right and the key was wrong: Q had
+         * been roll-left since before there was a magnetometer
+         * (attitudeCommand reads G.keys.q every frame), so it did two
+         * things in ONE context. Every roll to port charged the coil, and
+         * a ship with no coil said "No magnetometer fitted" at a pilot who
+         * had only banked. Astra: "we have Q and E as roll controls on
+         * keyboard. One of them is trying to run the magnetometer also.
+         * That should be from a science station only, a room on board the
+         * ship or a panel on the MFD."
+         *
+         * So the sweep is run from the survey panel - the planetary
+         * scanner, Shift+F3 or F5's SURVEY tab - by its FIELD SWEEP button
+         * or by Enter there (screens.js fieldSweepLabel, scannerKey). The
+         * same move the manoeuvre node's keys made to Shift+F2: a control
+         * answers on the screen that draws what it is doing. Every letter
+         * on the flight controls is spoken for, so any key chosen here
+         * would have done this to some other one. test/sweepkey.test.js. */
         case 'k':
           /* SHIFT+K is the grav-drive (2026-12-12): the one shifted letter
            * left in flight that is not somebody's layer or scanner. */
@@ -3145,14 +3158,15 @@
              * you take. Orbital docks are open clamps and stay free to
              * leave — nothing is holding you in. */
             var leaving = G.sys.byId[G.ship.docked];
-            if (leaving && leaving.surface && !Combat.launchCleared(G, leaving)) {
-              say(leaving.name + ': "The doors are shut. Request launch on F4."', 5);
-              HOOKS.sound('warn');
-              break;
-            }
             /* A ground port lets you out the way you came in: the exit-pad
              * transfer, which spends the launch clearance itself when the
-             * car reaches the surface (the doors stay open until then). */
+             * car reaches the surface (the doors stay open until then).
+             *
+             * ASKING FOR THE CAR IS ASKING FOR LAUNCH (Astra, 2026-12-20).
+             * U used to stop here at shut doors and send you to F4 for a
+             * permission the transfer was about to ask for anyway; now it
+             * asks (exitTransfer -> Combat.requestLaunch), and a refusal
+             * still says why in the port's own words. */
             if (leaving && leaving.surface) { exitTransfer(leaving); break; }
             if (leaving) Combat.spendLaunch(G);
           }
@@ -3472,7 +3486,13 @@
    * tight, which is the cost she asked for - and only then does it hear
    * anything. Charging survives time warp because it is measured in sim
    * seconds, so warping through a sweep is legitimate and fast, which is
-   * exactly what you will want to do on the long leg out to a contact. */
+   * exactly what you will want to do on the long leg out to a contact.
+   *
+   * STARTED FROM THE SCANNER, NOT FROM A FLIGHT KEY (2026-12-20): handed to
+   * screens.js through Screens.bind, where the FIELD SWEEP button and that
+   * screen's Enter call it. It was Q, which is roll - see the note where
+   * `case 'q'` used to be. The refusals below are said here, in one place,
+   * so the button and the key cannot give different reasons. */
   function startFieldSweep() {
     var Sv = global.Survey;
     if (!Sv || !Sv.runSweep) return;
@@ -6698,6 +6718,19 @@
      * Esc there comes back here. */
     if (key === 'y') { openAnalyser('fitting'); return; }
     if (key === 'u') {
+      /* AT A GROUND PORT, THE DOORS AND THE CAR, as the cockpit's U
+       * (2026-12-18). This undocked straight off the berth: no launch
+       * clearance asked, no transfer, and the hull was let go ~590 m down
+       * the shaft and wrecked within five seconds - found by the
+       * 2026-12-16 takeoff work, rebuilt here. */
+      var here = G.sys.byId[G.ship.docked];
+      if (here && here.surface) {
+        G.market = null;
+        /* Asking for the car asks for launch too (2026-12-20); see the
+         * cockpit's U. */
+        exitTransfer(here);
+        return;
+      }
       var left = Sim.undockShip(G.ship, G.sys, G.t, 0.003);
       G.dockTarget = null; G.dockStatus = null; G.market = null;
       say('Undocked from ' + left.name, 4);
@@ -7228,8 +7261,8 @@
    * One request, two answers. At a ground port it asks for launch first if
    * you do not hold it — the doors are the port's — and then runs the
    * arrival backwards: off the stand, back along the traverser, up the
-   * cargo lift and out to the pad, where you are handed the stick nose-up
-   * and climbing. At an orbital berth it is an ordinary undock, which is
+   * cargo lift and out to the pad, where the car sets you down on it
+   * (2026-12-18) and R lifts you straight up. At an orbital berth it is an ordinary undock, which is
    * already the way you came in (out through the heavy bay for a small
    * berth reached through one). */
   function exitTransfer(port) {
@@ -7257,7 +7290,7 @@
     G.dockStatus = null;
     HOOKS.sound('undock');
     if (port.surface && G.ship.arrival) {
-      say(port.name + ': "Transfer to the exit pad. Stay on the car — you have the stick at the top."', 6);
+      say(port.name + ': "Transfer to the exit pad. Stay on the car — we set you down on the pad."', 6);
     } else {
       if (port.surface) Combat.spendLaunch(G);
       say('Undocked from ' + left.name + '  (T to re-target)', 4);
@@ -7502,6 +7535,26 @@
    * would only be a second thing to explain. */
   function toggleGear() {
     var s = G.ship;
+    /* ON THE WAY OUT OF A GROUND PORT, THE GEAR IS THE ABORT (Astra,
+     * 2026-12-20). On the car, in its last metres or stood on the pad it
+     * set her down on, Shift+G turns the launch round and the car takes
+     * her back down to the berth she left. Sim.abortTransfer says where
+     * it applies; everywhere else the gear is the gear. */
+    if (!s.docked && Sim.abortTransfer) {
+      var back = Sim.abortTransfer(s, G.sys, G.t);
+      if (back) {
+        /* The permissions, settled so arriving is not an offence: the
+         * launch is given back, and the berth she is going back to is
+         * hers - the port cleared her in, so arriveAtPort spends it
+         * rather than booking a pilot for doing what she was told. */
+        Combat.spendLaunch(G);
+        Combat.grantClearance(G, back);
+        G.padHoldSaid = false;
+        if (global.Sound) global.Sound.fx('click');
+        say(back.name + ': "Launch aborted. Stay on the car, we are taking you back down to your berth."', 6);
+        return;
+      }
+    }
     if (s.docked || s.landed) {
       say('Gear is bearing the ship — not while we are down', 3);
       return;
@@ -7972,7 +8025,22 @@
     return want;
   }
 
-  /* Is the pilot asking for thrust this frame? The pad hold lets go on it. */
+  /* One frame of the car's last metres to the pad. True while it still
+   * holds her; when it sets her down, says so once and says which key
+   * lifts (2026-12-18: on the pad, R starts the drive and lifts her
+   * straight up, as on any ground). */
+  function padHoldStep(dtReal) {
+    var r = Sim.stepPadHold(G.ship, G.sys, G.t + dtReal, padPilot());
+    if (!r.holding && G.ship.landed && G.ship.landedAt && G.ship.landedAt.pad) {
+      var pp = G.sys.byId[G.ship.landedAt.pad];
+      G.wLevelWarned = false; G.liftWarned = false;
+      say('On the pad' + (pp ? ' at ' + pp.name : '') + '  —  R starts the drive and lifts her straight up', 6);
+    }
+    return !!r.holding;
+  }
+
+  /* Is the pilot asking for thrust this frame? (Kept for the hold's
+   * signature; since 2026-12-18 the hold sets her down whatever the keys.) */
   function padPilot() {
     var k = G.keys || {};
     return !!(k['w'] || k['s'] || k['a'] || k['d'] || k['r'] || k['f'] || k['q'] || k['e']);
@@ -8579,17 +8647,17 @@
       G.warpIndex = 0;
       G.arrivalPose = Sim.stepArrival(G.ship, G.sys, G.t);
     } else if (!G.paused && G.ship.padHold &&
-               Sim.stepPadHold(G.ship, G.sys, G.t + dtReal, padPilot()).holding) {
-      /* HELD OFF THE EXIT PAD (Sim.stepPadHold, 2026-11-02): lifted clear
-       * of the ground and held there, nose up, until the pilot thrusts.
-       * Real time, like the ride that put it here. */
+               padHoldStep(dtReal)) {
+      /* THE CAR'S LAST METRES (Sim.stepPadHold; since 2026-12-18 it
+       * carries her up to the pad, level, and sets her down on it). Real
+       * time, like the ride that put it here. */
       G.lastDtSim = dtReal;
       G.t += G.lastDtSim;
       G.warpIndex = 0;
       G.arrivalPose = null;
       if (!G.padHoldSaid) {
         G.padHoldSaid = true;
-        say('Held clear of the pad — W to climb out. The hold lets go when you thrust.', 6);
+        say('The car is setting her down on the pad', 4);
       }
     } else if (!G.paused && tubed()) {
       /* JOINED TO HER BY A TUBE (boarding.js, 2026-10-29). Held off her at
@@ -27243,6 +27311,9 @@
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,
+      /* And the field sweep, for the same reason (2026-12-20): it is run
+       * from the scanner now, not from Q. */
+      startFieldSweep: startFieldSweep,
       plottedCourse: plottedCourse, jumpCandidates: jumpCandidates,
       /* The wake read, handed over so the SCANNER page can quote the same
        * thing the world layer is captioning. One source, so the panel and

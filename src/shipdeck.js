@@ -1835,7 +1835,7 @@
       rooms.push(car);
       var ld = { id: 'lift-' + dk, a: car.id, b: land.id, axis: 'z', at: carZ[0], w: DOOR_HW * 2, h: DOOR_H,
                  x0: -DOOR_HW, x1: DOOR_HW, z0: land.z1 - 0.8, z1: carZ[0] + 0.8, wall: [land.z1, carZ[0]],
-                 slide: true, open: 0, shut: true, label: 'Lift', deck: dk, lift: true };
+                 slide: true, open: 0, shut: true, label: 'Lift', deck: dk, lift: true, navalFrame: true };
       doors.push(ld);
       stops.push(dk);
     });
@@ -2295,8 +2295,21 @@
       }
     });
     /* The jambs, through the wall between a door's two rooms. */
+    /* AND THE LIFT'S LANDINGS ON THESE DECKS (2026-12-18). Astra, riding
+     * the deck lift: she could see out into open space. The shaft was
+     * drawn round the car on 2026-12-12 and between floors it is shut, but
+     * a landing on a naval deck (the Carrier's and the Capital's lower
+     * decks, the Meridian's and the Leviathan's) is navalize's door, not a
+     * bulkhead's: its landing wall was cut for it and nothing was drawn
+     * through the 16 cm from that wall to the car - no sill, no jambs, no
+     * head. Stopped there with the doors open, the floor of the doorway
+     * was a slot down past the shaft, and its sides two slits, and a ray
+     * cast from inside the car went through them into nothing
+     * (test/liftshaft.test.js). They are framed here as any naval door
+     * is (`navalFrame`); they keep no leaves of their own, as the
+     * bulkheads' landings keep none. */
     p.doors.forEach(function (d) {
-      if (!d.naval || !d.wall) return;
+      if (!(d.naval || d.navalFrame) || !d.wall) return;
       var fy = deckFy(p, d.deck), t0 = d.wall[0], t1 = d.wall[1];
       if (t1 - t0 < 1e-4) return;
       if (d.axis === 'x') {
@@ -2304,9 +2317,11 @@
         quad(m, [t0, fy + DOOR_H, d.zc - DOOR_HW], [t1, fy + DOOR_H, d.zc - DOOR_HW], [t1, fy + DOOR_H, d.zc + DOOR_HW], [t0, fy + DOOR_H, d.zc + DOOR_HW], pal.jamb);
         quad(m, [t0, fy + 0.002, d.zc - DOOR_HW], [t1, fy + 0.002, d.zc - DOOR_HW], [t1, fy + 0.002, d.zc + DOOR_HW], [t0, fy + 0.002, d.zc + DOOR_HW], d.fit === 'Z' ? pal.hazard : pal.passFloor);
       } else {
-        [d.xc - DOOR_HW, d.xc + DOOR_HW].forEach(function (x) { quad(m, [x, fy, t0], [x, fy, t1], [x, fy + DOOR_H, t1], [x, fy + DOOR_H, t0], pal.jamb); });
-        quad(m, [d.xc - DOOR_HW, fy + DOOR_H, t0], [d.xc + DOOR_HW, fy + DOOR_H, t0], [d.xc + DOOR_HW, fy + DOOR_H, t1], [d.xc - DOOR_HW, fy + DOOR_H, t1], pal.jamb);
-        quad(m, [d.xc - DOOR_HW, fy + 0.002, t0], [d.xc + DOOR_HW, fy + 0.002, t0], [d.xc + DOOR_HW, fy + 0.002, t1], [d.xc - DOOR_HW, fy + 0.002, t1], d.fit === 'Z' ? pal.hazard : pal.passFloor);
+        /* A lift's landing is on the centreline and carries no xc. */
+        var xc = d.xc !== undefined ? d.xc : 0, sill = d.fit === 'Z' || d.navalFrame ? pal.hazard : pal.passFloor;
+        [xc - DOOR_HW, xc + DOOR_HW].forEach(function (x) { quad(m, [x, fy, t0], [x, fy, t1], [x, fy + DOOR_H, t1], [x, fy + DOOR_H, t0], pal.jamb); });
+        quad(m, [xc - DOOR_HW, fy + DOOR_H, t0], [xc + DOOR_HW, fy + DOOR_H, t0], [xc + DOOR_HW, fy + DOOR_H, t1], [xc - DOOR_HW, fy + DOOR_H, t1], pal.jamb);
+        quad(m, [xc - DOOR_HW, fy + 0.002, t0], [xc + DOOR_HW, fy + 0.002, t0], [xc + DOOR_HW, fy + 0.002, t1], [xc - DOOR_HW, fy + 0.002, t1], sill);
       }
     });
     /* Ladders, scuttles and trunk hatches, from their items' lower ends. */
@@ -3017,7 +3032,14 @@
        * shut whoever is at it: nobody opens it onto the outside. */
       var want = d.locked ? 0 : (near || hold[d.id]) ? 1 : 0;
       var step = Math.max(0, dt || 0) / DOOR_TIME;
-      d.open = want > d.open ? Math.min(1, d.open + step) : Math.max(0, d.open - step);
+      /* Toward what is wanted, and held there (2026-12-18), as the gates
+       * below have been since 2026-12-12. `want > d.open` was false at
+       * fully open, so an open door stepped back a notch and forward again
+       * every other frame - 1, 0.98, 1, 0.98 on 14/19 ms frames, measured
+       * at the Tallyman's inner door while her stair came down to the bay:
+       * the leaves shivered in their frame for as long as you stood there,
+       * one of the things in Astra's "choppy" ride. */
+      d.open = want ? Math.min(1, d.open + step) : Math.max(0, d.open - step);
       d.shut = d.open < 0.85;
     }
     /* The platform gates and trunk hatches (entranceCues): the same slide,
@@ -5464,11 +5486,17 @@
     /* A vision panel in each (2026-12-12): with the shaft drawn round the
      * car (liftShaftMesh), what goes past it is each deck's bands, so you
      * see the floors go by instead of a blank leaf - or the stars. */
-    var doors = mesh(), VX = 0.14, VY0 = 1.25, VY1 = 1.7;
+    /* The seam where the two leaves meet, a few millimetres proud of them
+     * on both faces (2026-12-18): it was drawn in the leaves' own plane,
+     * leafEdge over leaf, and the stripe down the middle of the doors you
+     * face the whole ride shimmered (test/liftshaft.test.js). */
+    var doors = mesh(), VX = 0.14, VY0 = 1.25, VY1 = 1.7, SEAM_OFF = 0.004;
     [z0 + 0.03, z1 - 0.03].forEach(function (z) {
       wallHoles(doors, function (u, v) { return [u, v, z]; }, -DOOR_HW, DOOR_HW, 0, dh, [{ u0: -VX, u1: VX, v0: VY0, v1: VY1 }], pal.leaf);
-      quad(doors, [-0.02, 0.05, z], [0.02, 0.05, z], [0.02, VY0 - 0.04, z], [-0.02, VY0 - 0.04, z], pal.leafEdge);
-      quad(doors, [-0.02, VY1 + 0.04, z], [0.02, VY1 + 0.04, z], [0.02, dh - 0.05, z], [-0.02, dh - 0.05, z], pal.leafEdge);
+      [z - SEAM_OFF, z + SEAM_OFF].forEach(function (zs) {
+        quad(doors, [-0.02, 0.05, zs], [0.02, 0.05, zs], [0.02, VY0 - 0.04, zs], [-0.02, VY0 - 0.04, zs], pal.leafEdge);
+        quad(doors, [-0.02, VY1 + 0.04, zs], [0.02, VY1 + 0.04, zs], [0.02, dh - 0.05, zs], [-0.02, dh - 0.05, zs], pal.leafEdge);
+      });
     });
     return { body: m, doors: doors, btns: btns };
   }
@@ -5613,11 +5641,16 @@
     });
     quad(m, [S.x0, S.y0, S.z0], [S.x1, S.y0, S.z0], [S.x1, S.y0, S.z1], [S.x0, S.y0, S.z1], pal.hazardDark);
     quad(m, [S.x0, S.y1, S.z0], [S.x1, S.y1, S.z0], [S.x1, S.y1, S.z1], [S.x0, S.y1, S.z1], pal.ceil);
-    /* The guide rails, mid-side, in the gap between car and wall. */
-    var zm = (S.z0 + S.z1) / 2;
+    /* The guide rails, mid-side, in the gap between car and wall. Standing
+     * a hair off the wall, the pit and the head (2026-12-18): the rail's
+     * back face was the wall's own plane and its ends the caps', rib over
+     * lockWall and over the caps' colours, and from either side of the
+     * wall the rail's line shimmered the shaft's whole height
+     * (test/liftshaft.test.js). */
+    var zm = (S.z0 + S.z1) / 2, RAIL_OFF = 0.003;
     [-1, 1].forEach(function (s) {
-      var xa = s * (CAR_HW + 0.03), xb = s * (CAR_HW + SHAFT_GAP);
-      box(m, Math.min(xa, xb), S.y0, zm - 0.04, Math.max(xa, xb), S.y1, zm + 0.04, pal.rib);
+      var xa = s * (CAR_HW + 0.03), xb = s * (CAR_HW + SHAFT_GAP - RAIL_OFF);
+      box(m, Math.min(xa, xb), S.y0 + RAIL_OFF, zm - 0.04, Math.max(xa, xb), S.y1 - RAIL_OFF, zm + 0.04, pal.rib);
     });
     /* The bands, a few millimetres in off the walls so they never share a
      * plane with them; not across a landing's doorway. */

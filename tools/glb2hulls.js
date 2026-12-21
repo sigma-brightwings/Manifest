@@ -3052,6 +3052,12 @@ function convertPort(file) {
    * handed back to the builder in the units it was drawn in. */
   out.metresPerUnit = Math.round(1000 / scale) / 1000;
   out.origin = origin.map(function (v) { return Math.round(v * 1000) / 1000; });   // game axes, model units
+  /* And the right-angle turn standUp gave it, if any, as where each game
+   * axis went (columns). With the two above it is the whole way back from
+   * the game's frame to the art's, which the station workshop
+   * (tools/workshop) needs to draw what the game read over the model it was
+   * read from. Absent when the model came in standing. */
+  if (fix) out.standUp = [fix([1, 0, 0]), fix([0, 1, 0]), fix([0, 0, 1])];
   if (doorList.length) out.entrances = doorList.map(function (d) {
     var e = { node: d.node, min: d.min, max: d.max, mid: d.mid, normal: d.normal || [0, 0, 1] };
     if (d.opening) e.opening = d.opening;
