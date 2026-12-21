@@ -1,7 +1,10 @@
 /* probe-blacksite.js - for tools/electron-probe.cjs: the field sweep in the
  * real game (2026-11-10). Finds a system that is hiding something, parks the
- * ship a long way off it, presses Q, lets the coil charge, and shows what
- * the sweep said and what it put on the nav list.
+ * ship a long way off it, runs the sweep, lets the coil charge, and shows
+ * what the sweep said and what it put on the nav list.
+ *
+ * The sweep is run from the planetary scanner (Shift+F3, then Enter) since
+ * 2026-12-20. It was Q in the seat, and Q is roll: test/sweepkey.test.js.
  *
  *     node tools/electron-probe.cjs tools/probe-blacksite.js "Claude outputs\blacksite-probe"
  */
@@ -42,9 +45,14 @@ const right = V.norm(V.cross(fwd, { x: 0, y: 0, z: 1 }));
 G.ship.fwd = fwd; G.ship.right = right; G.ship.up = V.norm(V.cross(right, fwd));
 out.push('parked ' + (V.dist(G.ship.pos, sitePos) / 1e6).toFixed(0) + ' Mkm off it');
 
-/* Press Q, and let the coil charge. */
+/* Open the scanner, press Enter there, and let the coil charge. Back to
+ * the seat for the shots: the nav list is what they are for. */
 G.paused = false;
-window.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }));
+window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F3', shiftKey: true, bubbles: true }));
+await wait(200);
+window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+await wait(200);
+window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 await wait(400);
 out.push('charging: ' + (G.fieldSweep ? (G.fieldSweep.secs.toFixed(0) + ' s') : 'NOT STARTED'));
 await shot('blacksite-charging');

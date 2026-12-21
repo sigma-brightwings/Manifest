@@ -40,6 +40,60 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-21, leaving a ground port)
+
+Astra: *"requesting to be taken to the launch bay also grants launch
+clearance, and allows for using the landing gear to abort the launch."*
+
+- **U at a ground port asks for launch and the car in one.** It used to
+  stop at "The doors are shut. Request launch on F4." and send you to ask
+  for the permission the transfer was about to ask for anyway. Now U (in
+  the cockpit or the market) requests launch on your behalf; granted, the
+  car takes you up, and refused, the port says why as before. The F4
+  *Request launch permission* line still works for a pilot who wants the
+  doors open before deciding. The tutorial's launch lessons say so.
+- **Shift+G aborts the launch.** On the car, in its last metres, or stood
+  on the launch pad before you lift, the gear turns the launch round and
+  the car takes her back down to her berth. On the car the ride simply
+  reverses from where she is, so nothing jumps; on the pad it is the same
+  ride a landing gets. The launch permission is given back and the port
+  clears you in, so going back is not docking unannounced. Off the pad,
+  Shift+G is the gear again. (`Sim.abortTransfer`, main.js `toggleGear`)
+- **Saves:** unaffected; nothing new is stored.
+- **Tests:** `launchabort.test.js` boots the game at Harrow Hold
+  (`kawartha`): U from the berth with no clearance starts the car; Shift+G
+  on the car reverses it with no jump in the port's frame and docks her
+  back with no citation; U again, and Shift+G stood on the pad brings her
+  back down; a wanted pilot's U is refused with the port's reason.
+
+### Fixed (2026-12-20, Q and E are roll and nothing else)
+
+Astra: *"we have Q and E as roll controls on keyboard. One of them is
+trying to run the magnetometer also. That should be from a science station
+only, a room on board the ship or a panel on the MFD."*
+
+- **Q no longer runs the magnetometer.** Q has always been roll-left. The
+  field sweep added in 1.3.1 was put on the same key in the seat, so every
+  roll to port also charged the coil, and a ship with no magnetometer said
+  "No magnetometer fitted" at a pilot who had only banked. In the seat, Q
+  and E now roll the ship and do nothing else.
+- **The field sweep is run from the planetary scanner** (Shift+F3, or the
+  SURVEY tab on F5): a **FIELD SWEEP** button beside the survey switch,
+  or **Enter** on that screen. The button says what the coil is doing, or
+  why it will not run: no magnetometer, at a berth, charging and for how
+  long. The sweep itself is unchanged: the same six seconds, the same
+  reach, the same contacts on the nav list.
+- This is the panel half of what she asked for. No hull has a science
+  station room yet; that is not built.
+- The flight card had never listed the sweep's key at all. It does now.
+- `test/sweepkey.test.js` (43 checks, `ground` group) drives the real
+  keys: Q and E in the seat start nothing and say nothing about a coil,
+  held they roll her about her own nose; Enter and the button on the
+  scanner charge the coil and it hears the system; the button lies on no
+  other button from 1920 px wide down to 900. `tools/probe-blacksite.js`
+  runs its sweep from the scanner.
+- **Saves:** unaffected. Nothing here is saved.
+
 ### Fixed (2026-12-16, station lifts and launch bays)
 
 - **The inclined station lifts come down to the floor.** Their shafts
@@ -304,6 +358,48 @@ the stations?"*
   showcase's kind of start, which `Save.store` refuses), the save version
   is unchanged, and scenarios live in their own localStorage key, never in
   a save slot.
+
+### Added (2026-12-19, the FTL radio's room)
+
+- **Every ship has a radio room.** All 23 hulls have one, with a desk, a
+  set on the aft wall and a rack of spares. You walk to it: get up (**O**),
+  go down the passage and it is the last door to starboard. On the five
+  ships with a lift (Capital, Carrier, Meridian, Leviathan, Crawler) it is
+  on the bridge deck instead, through a door in the port wall of the lift
+  lobby. A small ship gets a booth 1.3 m wide; the biggest get 2.2 m.
+- **E at the set opens the radio's own window.** It has an inbox and a
+  call list. No F-key opens it and no panel number does: you go to the
+  radio room to use the radio. While it is up the keyboard belongs to it,
+  so **Tab** changes between inbox and call, **Enter** opens a line, and
+  **Esc** or **E** puts you back on your feet where you stood. The mouse
+  is its as well: a click on the F-key bar under it does nothing. Aboard
+  somebody else's ship her radio is her master's, and it says so.
+- **Nothing can be called yet.** The inbox says "No mail" and the call list
+  says "No call signs on file". This is the room and the window only.
+  Calling a relay or one of your own ships, letters, and the rival who
+  writes to you come next, one at a time.
+
+### Changed (2026-12-19, the FTL radio's room)
+
+- **Sump and Heavy Tug are 2.2 m longer inside.** Neither had a free
+  stretch of wall for the door, so the passage grew (8.5 m to 10.7 m) and
+  the hold's deckhead came down from 2.9 m to 2.7 m to stay inside the
+  hull. Their holds carry what they carried. One with a turret fitted
+  does not change: her passage was already 11.0 m and her hold 2.7 m.
+- **The Capital and the Carrier lose two panes of tower glass each, both
+  to port.** The radio room stands off the port side of the lift lobby,
+  behind the port half of the bridge's aft bulkhead: the lobby's port
+  pane and the bridge's port-aft pane are now plating. The starboard
+  panes still look out. (First written here as one pane; the branch's
+  review counted two, 2026-12-20.)
+- **On the Crawler the radio room is 1.9 m wide**, not 2.2, which is what
+  fits beside her lift.
+
+### Saves
+
+- **Saves (the radio):** unaffected. Nothing new is saved: the radio's window is not
+  part of a save, and the room is built from the hull as every other room
+  is. The save version is unchanged.
 
 ### Fixed (2026-12-19, a bribe no longer rewrites the past)
 
