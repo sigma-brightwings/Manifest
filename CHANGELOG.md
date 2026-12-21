@@ -245,6 +245,38 @@ the 3D view are placed by the camera.
   somewhere else on the hull (three stations carry one fewer). Saves are
   untouched: outworks are drawn from the port, never stored.
 
+### Fixed (2026-12-21, the launch pad's words)
+
+Found comparing the first takeoff fix (PR 10, which went to the retired
+`mining-test` branch) against master, to see that nothing it did was left
+behind. Nothing was; these two were the old hold's words, still spoken.
+
+- **The car's last metres no longer tell you to thrust.** Asked for cruise,
+  a jump or the intercept assist while the car was setting her down on the
+  launch pad, the refusal read *"The pad is holding you — thrust to take
+  the stick"*. That was the old hold's way out; since 2026-12-18 the car
+  sets her down whatever the keys, so it named a remedy that did nothing.
+  It now says *"The car is setting you down on the pad"*.
+- **"R lifts her straight up" says which frame.** R is up in the SHIP
+  frame. In the ORBITAL frame it lifts her off the ground and is then
+  across her orbit, level with the ground, and the frame is not reset by
+  docking. Measured off the pad at Groundside Bunker (`kawartha`,
+  8.8 m/s²) with R held: 6.9 km up in 38 s in the SHIP frame; in ORBITAL,
+  36 m up, 90 m sideways in ten seconds, lost at 67 m/s. Set down on the
+  pad in the ORBITAL frame, the line now reads *"/ for the SHIP frame
+  first, then R starts the drive and lifts her straight up"*, and any
+  lift-off off the ground in ORBITAL says *"ORBITAL frame: R is across
+  your orbit now, not up. / for SHIP"*. Halloway's climb lesson gave W as
+  the reason to leave the ORBITAL frame; the lesson is on R, and now says
+  R. **Words only: the keys do what they did.** Whether a lift-off should
+  change the frame itself is not decided.
+- **Saves:** unaffected; nothing new is stored.
+- **Tests:** `portleave.test.js` (37 checks) asks for cruise in the car's
+  last metres and reads the refusal, sets her down and lifts her in the
+  ORBITAL frame and reads both lines; `tutorial.test.js` reads the climb
+  lesson in each frame.
+
+
 ### Changed (2026-12-21, leaving a ground port)
 
 Astra: *"requesting to be taken to the launch bay also grants launch
@@ -664,6 +696,19 @@ the stations?"*
   the new list the next time you bribe there, so nothing it did is lost.
   What an older save cannot get back is any bribe that was already
   overwritten before this fix.
+
+### Changed (2026-12-20, cockpit glare toned down)
+
+- **The canopy glare is much gentler.** Astra: "cockpit glare was still
+  too high." A flare's white flash used to fill the glass at the same
+  strength anywhere in the system, several times a day; it now goes with
+  how much light the flare adds where you are, so it is a flicker at the
+  habitable zone, a real flash only near the inner worlds and nothing at
+  the outer moons. The haze round a bright star starts nearer the star
+  (inside about 0.55 AU of a Sun-like one, not 0.7) and stops well short
+  of a whiteout, and the canopy's own bloom fades with distance instead of
+  being as bright at the edge of a system as next to the star. All the
+  numbers are in one place (`Stellar.canopyGlare`) to tune further.
 
 ### Not built (stars as engines)
 

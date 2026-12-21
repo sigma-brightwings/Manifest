@@ -4374,7 +4374,13 @@
   function portHasYou() {
     if (!G.ship) return '';
     if (Sim.arrivalActive(G.ship)) return 'The port has you on its rail';
-    if (G.ship.padHold) return 'The pad is holding you — thrust to take the stick';
+    /* THE CAR'S LAST METRES, NOT A HOLD TO THRUST OUT OF (2026-12-21). This
+     * said "thrust to take the stick" from the days the hold let go on a
+     * key. Since 2026-12-18 it sets her down whatever the keys
+     * (Sim.stepPadHold), so the refusal named a way out that no longer
+     * exists: a pilot told to thrust, thrusting, and still refused. It
+     * says what is happening; the callers say what comes after. */
+    if (G.ship.padHold) return 'The car is setting you down on the pad';
     return '';
   }
 
@@ -8321,9 +8327,23 @@
     if (!r.holding && G.ship.landed && G.ship.landedAt && G.ship.landedAt.pad) {
       var pp = G.sys.byId[G.ship.landedAt.pad];
       G.wLevelWarned = false; G.liftWarned = false;
-      say('On the pad' + (pp ? ' at ' + pp.name : '') + '  —  R starts the drive and lifts her straight up', 6);
+      say('On the pad' + (pp ? ' at ' + pp.name : '') + '  —  ' + shipFrameFirst() + 'R starts the drive and lifts her straight up', 6);
     }
     return !!r.holding;
+  }
+
+  /* R IS ONLY "STRAIGHT UP" IN THE SHIP FRAME (2026-12-21). On the ground R
+   * starts the drive and lifts her in either frame, but the moment she is
+   * off it the ORBITAL frame has R across her orbit, level with the ground.
+   * Measured off the pad at Groundside Bunker (kawartha, 8.8 m/s²) with R
+   * held: 6.9 km up in 38 s in the SHIP frame; in ORBITAL she peaked at
+   * 36 m, went 90 m sideways in ten seconds and was lost at 67 m/s. The
+   * frame is not reset by a landing, a docking or a new career (see the
+   * climb lesson in tutorial.js, which lost a test ship to the same thing
+   * on W), so a pilot who flew her burns in ORBITAL arrives on the pad in
+   * it. The words that promise "straight up" say which frame first. */
+  function shipFrameFirst() {
+    return G.flightMode === 'orbital' ? '/ for the SHIP frame first, then ' : '';
   }
 
   /* Is the pilot asking for thrust this frame? (Kept for the hold's
@@ -9026,7 +9046,12 @@
           G.ship.drive = null;
           G.ship.settled = false;
           G.warpIndex = 0;
-          say('Lift-off', 3);
+          /* Off the ground in the ORBITAL frame, R stops being up this
+           * frame (shipFrameFirst has the measurement). Said here because
+           * this is every lift-off - a pad, open ground, a rock - and the
+           * one moment the warning can still be acted on. */
+          if (G.flightMode === 'orbital') say('Lift-off  —  ORBITAL frame: R is across your orbit now, not up. / for SHIP', 6);
+          else say('Lift-off', 3);
         } else if (lo.g && !G.liftWarned) {
           G.liftWarned = true;
           say(lo.max > lo.g
@@ -13407,27 +13432,28 @@
     ctx.restore();
   }
 
-  /* THE GLARE (stellar.js, 2026-12-16). Blue and UV-A light whiting out the
-   * glass near a bright or hot star - the thing the photochromic canopy is
-   * for. G.rad carries the exposure and what got past the filters:
+  /* THE GLARE (stellar.js, 2026-12-16; toned down 2026-12-20). Blue and
+   * UV-A light hazing the glass near a bright or hot star - the thing the
+   * photochromic canopy is for. G.rad carries the exposure and what got
+   * past the filters; Stellar.canopyGlare turns that into how hard each
+   * layer is drawn, and says why each number is what it is:
    *
-   *   unfiltered  a veil of the star's own colour over the glass and a bloom
-   *               round the star, from glare 0.6 (twice the Sun at 1 AU) to
-   *               a near-whiteout past 4. The ladder stays readable until
-   *               well past the point where you should have bought glass.
-   *   filtered    the canopy darkens toward amber, as hard as the light is
-   *               bright - you can see the filter working - and the veil
-   *               is drawn from what got through.
-   *   flare       a flash, at once, when a snap's light arrives. The filter
-   *               takes most of that too.
+   *   veil   a haze of the star's own colour over the glass and a bloom
+   *          round the star, only near the inner worlds (glare past 1.0).
+   *          The ladder stays readable however close you go.
+   *   dark   with the filter, the canopy darkens toward amber, as hard as
+   *          the light is bright - you can see the filter working - and
+   *          the veil is drawn from what got through.
+   *   flash  when a flare's light arrives, by how much light it adds HERE:
+   *          a flicker at the habitable zone, nothing at the outer moons.
    *
    * INSIDE the glass clip, before the plasma: it is the glass that is lit.
    * No state; nothing here is revisitable. */
   function drawCanopyGlare(ctx, cam, w, h) {
     var r = G.rad;
-    if (!r || !r.ex || G.ship.docked || G.ship.landed) return;
-    var raw = r.ex.glare || 0, seen = r.rates.glare || 0;
+    if (!r || !r.ex || G.ship.docked || G.ship.landed || !global.Stellar) return;
     var filtered = !!(G.ship.filters && G.ship.filters.blue);
+    var cg = global.Stellar.canopyGlare(r.rates.glare, r.rates.flareGlare, r.ex.glare, filtered);
     var star = G.sys && G.sys.stars && G.sys.stars.length ? primaryStarPos(cam.eye) : null;
     /* Light from behind the seat does not come through the glass in front
      * of it: the veil goes with how far the star is ahead of you. */
@@ -13436,9 +13462,7 @@
       var to = V.norm(V.sub(star, cam.eye)), fa = V.dot(to, cam.f);
       ahead = Math.max(0, Math.min(1, (fa + 0.2) / 0.8));
     }
-    var veil = Math.max(0, Math.min(0.78, (seen - 0.6) / 4.5)) * ahead;
-    var dark = filtered ? Math.max(0, Math.min(0.42, (raw - 0.4) * 0.12)) : 0;
-    var flash = (r.ex.flare || 0) * (filtered ? 0.12 : 0.5);
+    var veil = cg.veil * ahead, dark = cg.dark, flash = cg.flash;
     if (!(veil > 0.005) && !(dark > 0.005) && !(flash > 0.01)) return;
     var col = (Sim.lightsAt(cam.eye, G.sys, G.t).primary || {}).color || '#fff8e8';
     ctx.save();
@@ -13453,17 +13477,19 @@
     if (veil > 0 && star) {
       var p = cam.project(star);
       if (p) {
-        var R = Math.max(w, h) * (0.25 + 0.9 * veil);
+        /* First cut: radius 0.25-1.15 of the screen, a 0.35-0.9 centre and
+         * a 0.45 x veil fill over everything - a whiteout by 4. */
+        var R = Math.max(w, h) * (0.2 + 0.6 * veil);
         var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
-        g.addColorStop(0, hexA(col, Math.min(0.9, 0.35 + veil)));
-        g.addColorStop(0.35, hexA(col, veil * 0.5));
+        g.addColorStop(0, hexA(col, Math.min(0.6, 0.2 + veil)));
+        g.addColorStop(0.35, hexA(col, veil * 0.4));
         g.addColorStop(1, hexA(col, 0));
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, w, h);
       }
     }
-    if (veil > 0) { ctx.fillStyle = hexA(col, veil * 0.45); ctx.fillRect(0, 0, w, h); }
-    if (flash > 0.01) { ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.7, flash).toFixed(3) + ')'; ctx.fillRect(0, 0, w, h); }
+    if (veil > 0) { ctx.fillStyle = hexA(col, veil * 0.25); ctx.fillRect(0, 0, w, h); }
+    if (flash > 0.01) { ctx.fillStyle = 'rgba(255,255,255,' + flash.toFixed(3) + ')'; ctx.fillRect(0, 0, w, h); }
     ctx.restore();
   }
   /* '#rrggbb' (or 'rgb(...)') at an alpha. Star colours are hex in
@@ -18694,9 +18720,14 @@
         /* A flare has one source; the brightest star from the eye. */
         var starPos = primaryStarPos(cam.eye);
         var starRel = V.sub(starPos, cam.eye);
+        /* The canopy's own bloom goes with how bright the star actually
+         * is from here (Stellar.canopyGlare): it was the same at Neptune
+         * as at Earth. */
+        var bloomK = (G.rad && G.rad.rates && global.Stellar) ? global.Stellar.canopyGlare(G.rad.rates.glare).bloom : 1;
         Render.drawGlass(ctx, apertures, w, h, {
           starScreen: cam.project(starPos),
-          starVisible: V.dot(V.norm(starRel), cam.f) > 0
+          starVisible: V.dot(V.norm(starRel), cam.f) > 0,
+          starGlare: bloomK
         });
       }
       /* The window reveals and posts stand in front of the glass, so they
