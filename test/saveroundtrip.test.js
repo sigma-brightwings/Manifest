@@ -370,5 +370,29 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
   check('an older save loads with a clean hull', Array.isArray(Gs3.ship.scars) && Gs3.ship.scars.length === 0);
 })();
 
+/* THE SHIELD'S RING (2026-12-21, the shield brake). One added number on the
+ * ship, seconds of ring left; a save from before it loads as not ringing,
+ * and the version does not move (doctrine 4). */
+(function () {
+  console.log('\n--- the shield ring ---');
+  var G = bareCareer(100);
+  G.ship.shieldRing = 17.5;
+  var snap = JSON.parse(JSON.stringify(Save.snapshot(G)));
+  var G2 = bareCareer(100);
+  Save.restore(G2, snap, {});
+  check('a ring of 17.5 s saves and loads', G2.ship.shieldRing === 17.5, String(G2.ship.shieldRing));
+  var old = JSON.parse(JSON.stringify(snap));
+  (function strip(o) {
+    if (!o || typeof o !== 'object') return;
+    if ('shieldRing' in o) delete o.shieldRing;
+    Object.keys(o).forEach(function (k) { strip(o[k]); });
+  })(old);
+  var G3 = bareCareer(100);
+  G3.ship.shieldRing = 9;
+  Save.restore(G3, old, {});
+  check('a save from before the ring loads as not ringing', G3.ship.shieldRing === 0, String(G3.ship.shieldRing));
+  check('the save version is still 6 (ring)', require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'save.js'), 'utf8').indexOf('var VERSION = 6;') > 0);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

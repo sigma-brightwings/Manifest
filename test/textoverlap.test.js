@@ -136,6 +136,19 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
                Sc.wheelAt(cp.x0 + cp.size + 120, cp.y0 + cp.size / 2, 1) === true && Sc.wheelAt(cp.cx, cp.cy, 1) === false);
     /* The two pages that are off the function keys (Shift+F2, the scanner). */
     [10, 11].forEach(function (idx) { G.panel = idx; page(state + ' ' + dim[0] + 'x' + dim[1] + ' page ' + idx); });
+    /* THE JUMP PAGE WITH ITS LONGEST LINE (2026-12-21, the shield brake):
+     * a course plotted, a shield fitted and four shield pips, so the
+     * seventh row reads "8 s, costs 20 shield, rings 24 s". */
+    if (state === 'flying') {
+      var Cb = global.Combat, sh = G.ship;
+      if (!sh.shield) Cb.fitItem(sh, 'shield', 'internal0');
+      sh.shieldHp = Cb.MODULES.shield.cap; sh.shieldRing = 0;
+      sh.pips = { wep: 2, eng: 1, shd: 4, sys: 1 };
+      H.key('F6'); H.frame(200); H.key('F8'); H.frame(200);
+      ok(state + ' ' + dim[0] + 'x' + dim[1] + ' F8 shows the shield brake at its longest',
+         (H.texts || []).indexOf('8 s, costs 20 shield, rings 24 s') >= 0, (H.texts || []).filter(function (t) { return /shield|costs/.test(t); }).join(' | '));
+      page(state + ' ' + dim[0] + 'x' + dim[1] + ' F8 with the shield brake quoted');
+    }
   });
 });
 console.log('  (' + pages + ' pages, ' + drawn + ' pieces of text)');

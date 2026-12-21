@@ -7516,6 +7516,18 @@
     if (cmr) { ctx.fillStyle = metallicityColor(cmr); ctx.fillText(clipText(cmr.line, 60), px + 30, py + 108); }
     ctx.restore();
 
+    /* THE SHIELD BRAKE, QUOTED BEFORE IT IS PAID (2026-12-21, shieldbrake.js;
+     * doctrine 5). Her shield pips as she comes out set how hard the field
+     * brakes her out of the corridor, and harder than balanced is paid for
+     * in shield charge and leaves it ringing. This is where she is looking
+     * when she decides to go, so this is where it says how long the drives
+     * will be held and what it will cost at the pips she holds now. Amber
+     * when it costs. */
+    var SBk = global.ShieldBrake, brakeRow = [];
+    if (SBk) {
+      var bq = SBk.quote(G.ship);
+      brakeRow = [['shield brake', SBk.line(G.ship), bq.paid > 0 ? '#ffb86b' : '#cfe0ff']];
+    }
     rows(ctx, px + 30, py + 126, [
       ['distance', fmtLy(course.distance)],
       ['propellant', course.fuel.toFixed(2) + ' t',
@@ -7525,9 +7537,9 @@
         (G.ship.fuel - course.fuel) < 2 ? '#ffb86b' : '#cfe0ff'],
       ['transit', fmtTime(course.seconds), '#ffb86b'],
       ['arrive', fmtEpoch(G.t + course.seconds)]
-    ], '#7e93b3', '#cfe0ff', Math.min(420, pw - 60));
+    ].concat(brakeRow), '#7e93b3', '#cfe0ff', Math.min(420, pw - 60));
 
-    var by = py + 126 + 6 * 20 + 24;
+    var by = py + 126 + (6 + brakeRow.length) * 20 + 24;
     if (!course.possible) {
       ctx.save();
       ctx.font = 'bold 13px ui-monospace, monospace';

@@ -456,7 +456,7 @@
          * backwards, and they cost four strings. `fit` is the truth. */
         gun: s.gun, turret: s.turret, shield: s.shield,
         heatshield: s.heatshield,
-        shieldHp: s.shieldHp, missiles: s.missiles, sinks: s.sinks, decoys: s.decoys || 0,
+        shieldHp: s.shieldHp, shieldRing: s.shieldRing || 0, missiles: s.missiles, sinks: s.sinks, decoys: s.decoys || 0,
         fit: s.fit || {},
         /* Which trigger each hardpoint answers to. Additive, and absent
          * from every save written before fire groups existed — groupOf()
@@ -1032,6 +1032,10 @@
     s.gun = d.gun; s.turret = d.turret; s.shield = d.shield;
     s.heatshield = d.heatshield || null;
     s.shieldHp = d.shieldHp || 0; s.missiles = d.missiles || 0;
+    /* Seconds the shield still rings from a hard brake out of slipspace
+     * (2026-12-21, shieldbrake.js). Added, not versioned: a save from
+     * before it has none and loads as not ringing. */
+    s.shieldRing = d.shieldRing > 0 ? d.shieldRing : 0;
     s.sinks = d.sinks || 0;
     s.decoys = d.decoys || 0;
     if (d.reg) s.reg = d.reg;
