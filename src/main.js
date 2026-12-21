@@ -27499,13 +27499,27 @@
 
     /* ?start=showcase (start.js SHOWCASE): its own seed, and no save read
      * or written — see there. */
-    var asked = (/[?&]start=(showcase|mining|arrival)(?:&|$)/.exec(location.search || '') || [])[1];
+    var asked = (/[?&]start=(showcase|mining|arrival|dev)(?:&|$)/.exec(location.search || '') || [])[1];
     var showcase = global.Start && (asked === 'showcase' || asked === 'arrival' ? global.Start.SHOWCASE
                                   : asked === 'mining' ? global.Start.MINING_START : null);
+    /* ?start=dev (devlaunch.js, 2026-12-19): the developer's launcher. Only
+     * in a developer's run — the released game has no ?dev, so the same
+     * address there is an ordinary boot. A scenario in the address is
+     * launched; none opens the launcher's form over a scratch career. Never
+     * a save read or written, on the showcase's terms (G.showcase). */
+    var devAsk = asked === 'dev' && global.DevHarness && global.DevHarness.on && global.DevLaunch ? true : false;
+    var devScn = devAsk ? global.DevLaunch.fromLocation(location) : null;
     var seed = showcase ? showcase.seed
+             : devScn ? devScn.seed
              : decodeURIComponent((location.hash || '').replace(/^#/, '')) || 'kawartha';
     newGame(seed);
     if (showcase) { if (asked === 'mining') miningStart(); else if (asked === 'arrival') arrivalWatchStart(); else showcaseStart(); }
+    if (devAsk) {
+      /* The form's scratch career is not a career either: no lessons. */
+      G.showcase = true;
+      G.tutorial = null;
+      if (devScn) global.DevLaunch.apply(G, devScn, global.GameDev, { fresh: false });
+    }
 
     /* If this seed has a career saved, pick it up where it left off. The
      * universe regenerated identically from the seed a moment ago; the save
@@ -27513,7 +27527,7 @@
      * the main menu, New career — no longer a letter key. */
     var restored = null;
     if (global.Save) {
-      var saved = showcase ? null : global.Save.load(seed);
+      var saved = showcase || devAsk ? null : global.Save.load(seed);
       if (saved) {
         try {
           global.Save.restore(G, saved, { enterSystem: enterSystem });
@@ -27552,7 +27566,9 @@
      * row and it is already selected, so getting in is one key. */
     /* ...except the arrival watch, which is for a phone with no keys to
      * press Resume on: it goes straight to the sky. */
-    G.title = G.watch ? null : { sel: 0, edit: null, note: restored };
+    /* ...and so does a developer's launch: the launcher is its own card. */
+    G.title = G.watch || devAsk ? null : { sel: 0, edit: null, note: restored };
+    if (devAsk && !devScn && global.DevHarness.launcher) global.DevHarness.launcher(true);
 
     var last = performance.now();
     (function frame(now) {
@@ -27658,8 +27674,10 @@
   global.Game = G;
   /* The developer's panel (devharness.js) gets to stand you up and talk
    * through the same functions the game does; nothing else of main.js's
-   * insides is lent out. */
-  global.GameDev = { startShipWalk: startShipWalk, say: say, deckLabel: deckLabel };
+   * insides is lent out. The launcher (devlaunch.js) also needs the chase
+   * camera's distance for the hull it has just built, as showcaseStart
+   * does. */
+  global.GameDev = { startShipWalk: startShipWalk, say: say, deckLabel: deckLabel, chaseDist: chaseDist };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();
