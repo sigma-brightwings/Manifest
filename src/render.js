@@ -21134,6 +21134,10 @@
    * a ceiling, so an open ramp shows a room at the top of it and not the
    * inside of a model. The ramp itself is shipdeck's, in the same units. */
   var RAMP_CUT = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  /* The ramp's housing (rampExterior, 2026-12-21): how far its floor stands
+   * below the lowest of her skin under it, and how far it reaches past the
+   * well on every side - the hazard band's quarter-metre and a rim beyond. */
+  var RAMP_POD_DEPTH = 0.30, RAMP_POD_RIM = 0.36;
   /* A RAMP ON THE MOVE IS BUILT FOR THE FRAME (2026-12-18). Its poses
    * used to be cached at twentieths of the travel and drawn at the nearest
    * one - the stair that came down in jerks (rampExterior). Now a pose
@@ -21173,6 +21177,11 @@
       var a = U(rp.x0, fy, rp.foot), b = U(rp.x1, fy, rp.hinge);
       var x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[2], b[2]), z1 = Math.max(a[2], b[2]);
       var yTop = a[1], hull = {}, k, low = yTop, skinVotes = {};
+      /* HER RAMP'S OWN FAIRING (2026-12-21) needs the lowest skin not just
+       * over the well but under the whole housing round it - see `pod`
+       * below. Its footprint, a little wider, in model units. */
+      var podM = (RAMP_POD_RIM + 0.05) / Lm, lowAround = yTop;
+      var ex0 = x0 - podM, ex1 = x1 + podM, ez0 = z0 - podM, ez1 = z1 + podM;
       for (k in mesh) if (k.charAt(0) !== '_') hull[k] = mesh[k];
       hull.f = []; hull.c = mesh.c ? [] : null;
       /* CUT EXACTLY (2026-10-31). The well used to drop only the faces
@@ -21211,6 +21220,15 @@
           var v = mesh.v[f[j]];
           bx0 = Math.min(bx0, v[0]); bx1 = Math.max(bx1, v[0]); bz0 = Math.min(bz0, v[2]); bz1 = Math.max(bz1, v[2]); by0 = Math.min(by0, v[1]);
         }
+        /* The skin under the housing, clipped to its footprint and to the
+         * deck, so a long sloping plate counts only where it is. */
+        if (!(bx1 <= ex0 || bx0 >= ex1 || bz1 <= ez0 || bz0 >= ez1 || by0 >= yTop)) {
+          var pc = f.map(function (ix) { return mesh.v[ix]; });
+          pc = split(pc, 0, ex0).hi; if (pc) pc = split(pc, 0, ex1).lo;
+          if (pc) pc = split(pc, 2, ez0).hi; if (pc) pc = split(pc, 2, ez1).lo;
+          if (pc) pc = split(pc, 1, yTop).lo;
+          if (pc) pc.forEach(function (q) { lowAround = Math.min(lowAround, q[1]); });
+        }
         /* Nowhere near the well, or wholly above the deck: as it was. */
         if (bx1 <= x0 || bx0 >= x1 || bz1 <= z0 || bz0 >= z1 || by0 >= yTop) {
           hull.f.push(f);
@@ -21241,7 +21259,41 @@
       /* The bay: walls from her lowest cut skin to the deck, and the
        * airlock's box over it. In the plan's metres, then to the model. */
       var pal = rampPalette(p), bay = { v: [], f: [], c: [] };
-      var lowM = low * Lm - at[1] - 0.05;
+      /* THE HOUSING (2026-12-21). Astra, under a hull with her ramp shut:
+       * "there's still some gfx distortion on the ramp. ramp needs to come
+       * out of its own protrusion from the hull." The doors and their
+       * hazard band were laid a centimetre under the lowest skin INSIDE
+       * the well - and the band runs a quarter-metre outside it, over
+       * plating that slopes, steps and greebles lower than that. Wherever
+       * it did, the hull came through the stripes, and the two fought.
+       *
+       * So the ramp has a fairing of its own: a shallow box standing
+       * RAMP_POD_DEPTH proud of the lowest skin anywhere under it, its
+       * walls running up into her, and the doors and the stripes on its
+       * floor. Nothing of her hull can reach below that floor - it is
+       * below all of it by construction - so there is nothing left to
+       * fight. A hull that sits on her belly (no gear: hullFit's ground is
+       * her skin) gets as much of a housing as her floor leaves room for,
+       * and never less than a few centimetres, which is enough to clear. */
+      var hfit = hullFit(ship);
+      var skinLow = Math.min(low, lowAround) * Lm - at[1];
+      var podFloor = skinLow - RAMP_POD_DEPTH;
+      /* And never down onto a standing head where there was room for
+       * one: the Crawler's people walk off her lift under this rim, with
+       * 1.93 m over them and STAND_CLEAR + 5 cm the least airlock.test.js
+       * allows. So the housing is drawn only, never walked into (it is not
+       * in the bay mesh outsidePlan takes as solid), and this clamp is what
+       * keeps that honest: nowhere it reaches is lower than a head can go,
+       * unless her own skin already was. */
+      if (hfit && typeof hfit.ground === 'number') {
+        var gY = hfit.ground - at[1];
+        podFloor = Math.max(podFloor, gY + 0.02, Math.min(skinLow, gY + STAND_CLEAR + 0.10));
+      }
+      podFloor = Math.min(podFloor, skinLow - 0.03);
+      /* Kept so the doors (at lowM + 0.04) sit exactly on the housing's
+       * floor - lowM is what everything below the deck is measured from:
+       * the well's walls, the lift's reach, hatchModel's skin. */
+      var lowM = podFloor - 0.04;
       function q4(A, B, C, D, col) {
         var n = bay.v.length;
         [A, B, C, D].forEach(function (P) { bay.v.push(U(P[0], P[1], P[2])); });
@@ -21253,6 +21305,28 @@
       q4([rp.x0, lowM, rp.hinge], [rp.x1, lowM, rp.hinge], [rp.x1, fy, rp.hinge], [rp.x0, fy, rp.hinge], wc);
       q4([rp.x0, lowM, rp.foot], [rp.x0, lowM, rp.hinge], [rp.x0, fy, rp.hinge], [rp.x0, fy, rp.foot], wc);
       q4([rp.x1, lowM, rp.foot], [rp.x1, lowM, rp.hinge], [rp.x1, fy, rp.hinge], [rp.x1, fy, rp.foot], wc);
+      /* The housing: a rim round the well on its floor, and four walls
+       * from that floor up into her. In her skin's colour, the one she was
+       * painted where the well was cut. */
+      var podCol = null, podN = 0;
+      for (var pv in skinVotes) if (skinVotes[pv] > podN) { podN = skinVotes[pv]; podCol = pv; }
+      podCol = podCol || '#5d6670';
+      var pod = { v: [], f: [], c: [] };
+      var qp = function (A, B, C, D, col) {
+        var n = pod.v.length;
+        [A, B, C, D].forEach(function (P) { pod.v.push(U(P[0], P[1], P[2])); });
+        pod.f.push([n, n + 1, n + 2], [n, n + 2, n + 3]); pod.c.push(col, col);
+      };
+      var R = RAMP_POD_RIM, pzf = Math.min(rp.foot, rp.hinge), pzh = Math.max(rp.foot, rp.hinge);
+      var px0 = rp.x0 - R, px1 = rp.x1 + R, pz0 = pzf - R, pz1 = pzh + R, py = podFloor;
+      qp([px0, py, pz0], [px1, py, pz0], [px1, py, pzf], [px0, py, pzf], podCol);
+      qp([px0, py, pzh], [px1, py, pzh], [px1, py, pz1], [px0, py, pz1], podCol);
+      qp([px0, py, pzf], [rp.x0, py, pzf], [rp.x0, py, pzh], [px0, py, pzh], podCol);
+      qp([rp.x1, py, pzf], [px1, py, pzf], [px1, py, pzh], [rp.x1, py, pzh], podCol);
+      qp([px0, py, pz0], [px1, py, pz0], [px1, fy, pz0], [px0, fy, pz0], podCol);
+      qp([px0, py, pz1], [px1, py, pz1], [px1, fy, pz1], [px0, fy, pz1], podCol);
+      qp([px0, py, pz0], [px0, py, pz1], [px0, fy, pz1], [px0, fy, pz0], podCol);
+      qp([px1, py, pz0], [px1, py, pz1], [px1, fy, pz1], [px1, fy, pz0], podCol);
       /* The well's walls alone, for when the airlock over them is the
        * room itself, drawn in place (rampParts). */
       var well = { v: bay.v, f: bay.f.slice(), c: bay.c.slice() };
@@ -21263,7 +21337,6 @@
        * Astra wants small signage by every control, so first the control:
        * a post where the counter is, lettered RAMP (LIFT for a lift). In
        * the bay's mesh, so it is drawn with her and cached with her cut. */
-      var hfit = hullFit(ship);
       if (SD.controlPost && hfit && hfit.ground !== undefined) {
         var rLen = rp.mode === 'lift' ? rp.len : rp.len * Math.cos(rp.angle);
         var pz = rp.hinge - rLen - 0.6, pm0 = { v: [], f: [], c: [] };
@@ -21306,7 +21379,7 @@
         z0: at[2] + Math.min(lockR.z0, lzf) - 0.03, z1: at[2] + Math.max(lockR.z1, lzh) + 0.03,
         y0: at[1] + fy - 0.03, y1: at[1] + top + 0.03
       } : null;
-      c = per[key] = { hull: hull, bay: bay, well: well, ramps: {}, plats: {}, lowM: lowM, skin: skinCol, lockBox: lockBox };
+      c = per[key] = { hull: hull, bay: bay, well: well, pod: pod, ramps: {}, plats: {}, lowM: lowM, skin: skinCol, lockBox: lockBox };
     }
     /* The ramp where it IS, not at the nearest twentieth of its travel
      * (2026-12-18). It was drawn in twenty cached poses, so a ramp or a
@@ -21394,7 +21467,7 @@
       };
       plat = moving ? liveRamp(ship._base || ship, c.liveId + '|plat', t, buildPlat) : (c.plats[t] || (c.plats[t] = buildPlat()));
     }
-    return { hull: c.hull, bay: c.bay, well: c.well, ramp: rm, platform: plat, platformOff: null, lowM: c.lowM, lockBox: c.lockBox };
+    return { hull: c.hull, bay: c.bay, well: c.well, pod: c.pod, ramp: rm, platform: plat, platformOff: null, lowM: c.lowM, lockBox: c.lockBox };
   }
   /* WHAT OF HER RAMP IS DRAWN WITH HER, as parts ({ mesh, off }, model
    * units). The bay carries its own copy of the airlock over the well, so
@@ -21411,6 +21484,9 @@
     if (!ext) return [];
     var out = [];
     if (!(opts && opts.windows)) out.push({ mesh: opts && opts.roomInPlace ? ext.well : ext.bay });
+    /* Her ramp's housing, outside her: drawn with her always (not in the
+     * bay, which outsidePlan walks into as solid - see rampExterior). */
+    if (!(opts && opts.windows) && ext.pod) out.push({ mesh: ext.pod });
     out.push({ mesh: ext.ramp });
     if (ext.platform) out.push({ mesh: ext.platform, off: ext.platformOff });
     return out.filter(function (pt) { return pt.mesh && pt.mesh.f && pt.mesh.f.length; });
