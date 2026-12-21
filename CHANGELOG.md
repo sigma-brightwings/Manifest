@@ -40,6 +40,41 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-21, the station's deck before the lock, and the cylinders' lifts)
+
+Astra: "interior of station spawns at the moment your ship is locked on
+the pad", and "Cylinder stations have weird elevators which are all broken
+completely, and elevator shafts still protrude past the wall they carry a
+ship through, and the recessed space for the elevator platform to fit
+inside of so it is flush with the floor."
+
+- **The berth you walk is there as you come in.** The walking deck's berth
+  (its sign, its stand, the ships in the other bays, its people) used to
+  replace the station model's plain bay on the frame you were locked down,
+  because every view asked for `docked` before drawing it. Now it is built
+  while the arrival rail is still running, in the frame the rail's last
+  pose will put you in, and drawn from the moment your hull is through the
+  berth's door. At the lock nothing changes: the same plan, in the same
+  place (test/arrivaldeck.test.js). The swap from the model's bay still
+  happens - at the door, not on the pad.
+- **A lift's bore stops at the wall it comes through.** Where an inclined
+  lift's tube stood free in a room (the cylinders' arms B and C ran 340 m
+  down through the hall's air; the spine's, cradle's and Navy skimmer's
+  stood 20-85 m proud), the free part is taken away and the car runs on an
+  open track bed, on columns, from the wall down into its recess. The foot
+  door hangs at the new mouth. A bore cut back so far that its airlock
+  would no longer fit keeps its stub (the spine's up hoist, 21 m).
+- **The cylinders' arms B and C are sunk into the hall floor**, flush, like
+  every other lift. Their run came down over a 167 x 109 m opening in the
+  hall floor, open 310 m down to the deck below, so no recess could be cut
+  and the car was left on a landing on columns 60 m over the floor. The
+  opening is now plated with the floor's own slab and the recess cut
+  through the plate (test/liftmouth.test.js).
+- Not fixed: the cylinders' arm A, whose head stops 37 m down inside a
+  third opening in the hall floor and whose foot is a tube through open
+  space. It still says why in `lib.recesses` and `lib.landings`.
+- Saves are untouched.
+
 ### Changed (2026-12-21, a station's berths are rooms of the station)
 
 Astra: "Treat the interior of stations as walkable - do not spawn a
