@@ -5669,6 +5669,10 @@
         return bcap.port;
       }
 
+      /* Back down onto a launch pad she has just lifted off (padReturn). */
+      var back = padReturn(ship, sys, t);
+      if (back) return back;
+
       var cap = padCapture(ship, sys, t);
       if (cap) {
         var pad = cap.pad;
@@ -6130,6 +6134,12 @@
     /* Off any part of a rock that has a pad, not only off the pad. */
     var up = ship.up, offPad = isRock(body) ? padHere(sys, body) : null;
     ship.padLeft = offPad ? offPad.id : null;
+    /* Off a port's launch pad (setDownOnPad): that pad does not catch her
+     * on the way up. Set here as well as at the set-down because
+     * `departed` is not saved, and a career saved standing on the pad
+     * comes back with only the spot (which carries the berth she rode up
+     * from, `padBerth`: a modelled site's berths need not share a way up). */
+    if (at.pad && sys.byId[at.pad]) ship.departed = { port: at.pad, berth: at.padBerth || 0, surface: true };
     ship.pos = V.add(ship.pos, V.scale(up, 0.03));
     ship.vel = V.add(ship.vel, V.scale(up, 0.004));
     ship.landed = false; ship.landedOn = null; ship.landedAt = null;
@@ -8277,6 +8287,158 @@
     return true;
   }
 
+  /* ---- SET DOWN ON THE LAUNCH PAD (2026-12-16) ----------------------------
+   * Astra, user_bugs_found.txt: "nor does the auto-docking thing place you
+   * back on the launch pad after being taken inside." It did not. The
+   * transfer out ran the whole arrival backwards, and the arrival begins at
+   * its hold point, 0.9 pad radii over a shed's pad (145 m at Harrow Deep):
+   * so the car brought her up onto the pad and then carried her straight on
+   * past it, into the air, where the pad's hold kept her hovering with her
+   * nose to the sky. R, which lifts her off open ground and off a rock's
+   * pad, was sideways from there.
+   *
+   * So where the port has a pad to stand on, the transfer stops on it: the
+   * last leg of the way out (the arrival's first, the hold down onto the
+   * pad) is not run. She is set down on her gear where the car left her,
+   * level, as she rode it, and she is a landed ship on that spot of the
+   * world like any other: drive cold, R starts it, R lifts her straight up
+   * (main.js, the open-ground branch; Sim.liftOff).
+   *
+   * A PAD IS WHERE THE WAY IN COMES DOWN FROM ABOVE: the hold sits over
+   * the pad, not out in front of a door. Every procedural shed, and the
+   * modelled pad sites' surface doors. A portal in a wall (a mountain face,
+   * the end of a runway) has nothing to stand on outside it, and a mountain
+   * portal's door is 50-73 m under the ground: those keep the hold, which
+   * lifts the hull clear first (stepPadHold).
+   *
+   * AND THE PAD IS AT THE GROUND, which is the same test from the other
+   * side. Measured over every kawartha ground site, berth by berth (her
+   * centre where the car leaves her, against the world's sphere): the
+   * modelled pads stand from 1.4 m UNDER it (pad-site-s, whose surface
+   * door is set in a recess) to 12 m over, the sheds 5-13 m over, and the
+   * mountain portals 16-71 m under. PAD_STAND_DEPTH sits in that gap.
+   *
+   * Seconds of the arrival's own clock at which she is on the pad, or 0
+   * when this way out has no pad to stop on. Asked once per transfer. */
+  var PAD_STAND_DEPTH = 0.005;      // km: how far under the sphere a pad may stand her
+  function exitPadStop(ship, port, sys, t, berth) {
+    var a = ship.arrival;
+    if (a && typeof a.padStop === 'number') return a.padStop;
+    var stop = 0;
+    if (port && port.surface && !port.seaPlatform && port.parentBody) {
+      var path = arrivalPath(port, berth);
+      var L = path ? legsFor(port, berth) : null;
+      if (path && path.length > 1 && L && L.length > 1) {
+        var dz = path[0].z - path[1].z;
+        var dh = Math.sqrt(Math.pow(path[0].x - path[1].x, 2) + Math.pow(path[0].y - path[1].y, 2));
+        var pose = (dz > 0 && dz >= 2 * dh) ? shipArrivalPose(ship, port, sys, t, berth, L[0].dur) : null;
+        if (pose) {
+          var ws = bodyState(port.parentBody, sys, t);
+          if (V.len(V.sub(pose.pos, ws.pos)) > port.parentBody.radius - PAD_STAND_DEPTH) stop = L[0].dur;
+        }
+      }
+    }
+    if (a) a.padStop = stop;
+    return stop;
+  }
+
+  /* Stand her on the pad: the rail's own pose at `stop`, then a landed
+   * spot on the world at that height (`pad` marks it a port's pad, which
+   * main.js settleLanded keeps her on rather than dropping her to the
+   * bare ground under it, and Sim.liftOff reads). */
+  function setDownOnPad(ship, port, sys, t, berth, stop) {
+    var pose = shipArrivalPose(ship, port, sys, t, berth, stop);
+    ship.arrival = null;
+    if (pose) {
+      ship.pos = pose.pos; ship.vel = pose.vel;
+      ship.fwd = pose.fwd; ship.up = pose.up; ship.right = pose.right;
+    }
+    var world = port.parentBody, ws = bodyState(world, sys, t);
+    var spot = landSpot(world, sys, t, ship.pos);
+    spot.elevation = V.len(V.sub(ship.pos, ws.pos)) - world.radius;
+    spot.pad = port.id;
+    spot.padBerth = berth || 0;
+    spot.fwdB = bodyFixedDir(world, t, ship.fwd, true);
+    ship.landed = true; ship.landedOn = world; ship.landedAt = spot; ship.crashed = false;
+    /* The pad does not take her back as she lifts (padCapture), and the
+     * doors close behind her: the launch is spent, as at the hold. */
+    ship.departed = { port: port.id, berth: berth || 0, surface: true };
+    ship.launchOk = null;
+    ship.padHold = null;
+    ship.thrust = V.zero();
+    ship.throttle = 0;
+    updateLandedShip(ship, sys, t);
+  }
+
+  /* ---- AND DOWN ON IT AGAIN (2026-12-16) -----------------------------------
+   * Off the pad on R and let go after a hop, she comes straight back down
+   * onto it - and the pad was not there. `departed` holds padCapture off
+   * (the 24-09 re-dock: a launch that does not climb must not be taken
+   * back inside), and the ground under a port is a hole (insideShaft, so
+   * that a hull in the shaft is not "in the planet"). So she fell through
+   * the shut leaves, down the shaft, and was lost: measured at Harrow Deep
+   * from a 44 m hop. The old hold had the same trap behind it.
+   *
+   * A pad she has left, with the doors shut behind her, is a deck. Coming
+   * down onto it she is set down on it at its own stand height, wherever
+   * on it she came down, charged for the touchdown the way any pad charges
+   * (landingDamage), and is a landed ship on the pad again: R lifts her.
+   * Asking for clearance re-arms the pad's catch instead, as it always has
+   * (padCapture), and she is taken in. Returns the pad, or null. */
+  function padReturn(ship, sys, t) {
+    var d = ship.departed;
+    if (!d || !d.surface || ship.landed) return null;
+    var pad = sys.byId[d.port];
+    if (!pad || !pad.surface || pad.seaPlatform || !pad.parentBody) return null;
+    if (ship.cleared && ship.cleared[pad.id]) return null;
+    var gb = groundBasis(pad, sys, t);
+    if (!gb) return null;
+    var r = pad.radius || 1;
+    /* Cheap first: near the port at all, and low. */
+    var rel0 = V.sub(ship.pos, gb.entrance.pos);
+    if (V.len(rel0) > 2 * r || V.dot(rel0, gb.up) > 0.08) return null;
+    /* Asked once per departure: the rail's path is rebuilt to answer it,
+     * and she can spend many frames low beside the port. */
+    if (typeof d.padStop !== 'number') d.padStop = exitPadStop(ship, pad, sys, t, d.berth || 0);
+    var stop = d.padStop;
+    if (!(stop > 0)) return null;
+    var stand = shipArrivalPose(ship, pad, sys, t, d.berth || 0, stop);
+    if (!stand) return null;
+    /* Over the deck she stood on, measured from where she stood: a
+     * modelled site's surface door need not be at its origin. Off it is
+     * the ground, and checkImpact's own touchdown has her there. */
+    var Gen = global.Gen, g = Gen && Gen.bayGeometry ? Gen.bayGeometry(pad) : null;
+    var reach = (g ? Math.max(g.mouthR || 0, 0.25) : 0.5) * r;
+    var rel = V.sub(ship.pos, stand.pos), u = V.dot(rel, gb.up), flat = V.addScaled(rel, gb.up, -u);
+    if (V.len(flat) > reach || u > 0) return null;
+    var gv = surfaceVelocity(pad.parentBody, ship.pos, sys, t);
+    if (V.dot(V.sub(ship.vel, gv), gb.up) > 0) return null;
+    var speed = V.dist(ship.vel, gv);
+    noteTouchdown(ship, 'pad', speed, !!ship.gear, t);
+    var dmg = landingDamage(speed, !!ship.gear);
+    if (dmg > 0 && typeof ship.hullHp === 'number') {
+      ship.hullHp -= dmg;
+      ship.lastLandingHit = { dmg: dmg, speed: speed, gearDown: !!ship.gear, t: t, ground: true };
+      if (ship.hullHp <= 0) { ship.hullHp = 0; ship.crashed = true; ship.crashedOn = pad; return pad; }
+    }
+    ship.impactSpeed = speed;
+    /* Where she came down, at the deck's height, and level. */
+    ship.pos = V.add(stand.pos, flat);
+    var f = V.addScaled(ship.fwd, gb.up, -V.dot(ship.fwd, gb.up));
+    if (V.len(f) < 1e-6) f = V.addScaled(ship.up, gb.up, -V.dot(ship.up, gb.up));
+    if (V.len(f) < 1e-6) f = gb.north;
+    ship.fwd = V.norm(f); ship.up = V.clone(gb.up); ship.right = V.cross(ship.fwd, ship.up);
+    var world = pad.parentBody, ws = bodyState(world, sys, t);
+    var spot = landSpot(world, sys, t, ship.pos);
+    spot.elevation = V.len(V.sub(ship.pos, ws.pos)) - world.radius;
+    spot.pad = pad.id;
+    spot.padBerth = d.berth || 0;
+    spot.fwdB = bodyFixedDir(world, t, ship.fwd, true);
+    ship.landed = true; ship.landedOn = world; ship.landedAt = spot; ship.crashed = false;
+    updateLandedShip(ship, sys, t);
+    return pad;
+  }
+
   /* One frame of it. Returns the pose so the caller can read `enclosed`
    * and the gate poses without recomputing them. */
   function stepArrival(ship, sys, t) {
@@ -8295,6 +8457,13 @@
      * bay's doors, to its hold, and only then lets go. See undockShip. */
     if (ship.arrival.reverse) {
       var dur = ship.arrival.dur;
+      /* ON THE PAD, AND STOPPED THERE (2026-12-16), where the port has a pad
+       * to stand on. See exitPadStop and setDownOnPad. */
+      var padStop = exitPadStop(ship, port, sys, t, ship.arrival.berth);
+      if (padStop > 0 && el >= dur - padStop) {
+        setDownOnPad(ship, port, sys, t, ship.arrival.berth, padStop);
+        return null;
+      }
       if (el >= dur) {
         var endPose = shipArrivalPose(ship, port, sys, t, ship.arrival.berth, 0);
         var entry = ship.arrival.entry;
@@ -8328,8 +8497,8 @@
            * had just been handed the stick could do anything. So the rail
            * hands over to a HOLD instead of to gravity: the hull is lifted
            * straight up until it stands clear of the ground, then held
-           * there, nose to the sky, until the pilot thrusts (or
-           * PAD_HOLD_MAX passes). See stepPadHold. */
+           * there, nose to the sky, until the pilot climbs. See
+           * stepPadHold. */
           if (gb) {
             var offH = toPortFrame(gb, V.sub(ship.pos, gb.entrance.pos));
             ship.padHold = { port: port.id, at: t, e: offH.e, n: offH.n, h0: offH.u };
@@ -8406,20 +8575,27 @@
    *                   hull's own length above the ground and then some, so
    *                   no part of her is under the surface.
    *   PAD_HOLD_RISE   how fast it is lifted — a cargo platform's pace.
-   *   PAD_HOLD_MAX    after this long with nobody at the stick, the hold
-   *                   lets go anyway (the hull is clear by then); a port
-   *                   does not hover a ship over its door forever.
    *
    * Released by the pilot's own thrust once clear, which is the whole
    * reason it is a hold and not a timer: a pilot who was handed a ship
    * falling at 11 m/s² had two seconds, and a pilot handed one held still
-   * has as long as they need. */
+   * has as long as they need.
+   *
+   * AND NEVER BY THE CLOCK (2026-12-16). It let go after PAD_HOLD_MAX,
+   * 120 s with nobody at the stick, on the grounds that a port does not
+   * hover a ship over its door forever. Measured at Harrow Deep: let go
+   * straight over the pad she came up through, she fell back down the
+   * shaft, on through the ground it is cut in, and the hull was lost. A
+   * pilot who has walked away from the keys for two minutes is exactly
+   * the one who cannot catch that. PAD_HOLD_MAX is kept as the export the
+   * tests read, as the time past which a hold is still proven holding. */
   var PAD_HOLD_CLEAR = 0.045;      // km above the ground
   var PAD_HOLD_RISE = 0.012;       // km/s
   var PAD_HOLD_MAX = 120;          // s
 
   /* Where the hold has the hull at t, and whether it is still holding.
-   * `pilot` is true while the pilot is commanding thrust. Returns
+   * `pilot` is true while the pilot is commanding thrust that climbs
+   * (main.js padPilot decides what that is). Returns
    * { holding, released, clear, height } and moves the ship when holding. */
   function stepPadHold(ship, sys, t, pilot) {
     var ph = ship && ship.padHold;
@@ -8433,9 +8609,9 @@
     var el = Math.max(0, t - ph.at);
     var h = Math.max(ph.h0, Math.min(clearH, ph.h0 + PAD_HOLD_RISE * el));
     var clear = h >= clearH - 1e-6;
-    if ((clear && pilot) || el > PAD_HOLD_MAX) {
+    if (clear && pilot) {
       ship.padHold = null;
-      return { holding: false, released: pilot ? 'pilot' : 'timeout', clear: clear, height: h };
+      return { holding: false, released: 'pilot', clear: clear, height: h };
     }
     ship.pos = V.add(gb.entrance.pos, fromPortFrame(gb, { e: ph.e, n: ph.n, u: h }));
     ship.vel = V.addScaled(gb.entrance.vel, gb.up, clear ? 0 : PAD_HOLD_RISE);

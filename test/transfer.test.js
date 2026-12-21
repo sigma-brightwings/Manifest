@@ -142,7 +142,10 @@ found.forEach(function (f) {
   while (sh.arrival && steps++ < 4000) { tt += 0.25; Sim.stepArrival(sh, sys, tt); }
   if (!sh.arrival && !sh.docked) rode++;
   var gb = Sim.groundBasis ? Sim.groundBasis(port, sys, tt) : null;
-  if (gb && V.dot(sh.fwd, gb.up) > 0.95) noseUp++;
+  /* Standing level on the launch pad where the site has one (2026-12-16),
+   * nose to the sky in the hold off a portal that has none. */
+  if (gb && (sh.landed ? (sh.landedAt && sh.landedAt.pad === port.id && V.dot(sh.up, gb.up) > 0.95)
+                       : (sh.padHold && V.dot(sh.fwd, gb.up) > 0.95))) noseUp++;
   if (sh.launchOk === null) openedOnce++;
 
   /* THE BUG: nothing on the throttle, sinking back onto the pad — several
@@ -167,7 +170,7 @@ found.forEach(function (f) {
 var n = found.length;
 check('a ground berth\'s rail follows the site\'s own route down', routedRail === n, routedRail + '/' + n);
 check('the exit-pad transfer rides the ship back out and lets go', rode === n, rode + '/' + n);
-check('and hands it over nose to the sky', noseUp === n, noseUp + '/' + n);
+check('and hands it over standing level on the pad, or nose to the sky off a portal', noseUp === n, noseUp + '/' + n);
 check('the launch clearance is spent when the car reaches the top', openedOnce === n, openedOnce + '/' + n);
 check('a ship that does not throttle up is NOT re-docked by the pad', stayedOut === n, stayedOut + '/' + n);
 check('asking for clearance again lets you back in', rearm === n, rearm + '/' + n);
@@ -403,8 +406,14 @@ console.log('--- the airlock, then the lift ---');
   check('and no car is ever above the keel of the hull it carries', above === 0,
         above + ' above, worst ' + worstR.toFixed(3) + ' radii at ' + worstAt);
 
-  console.log('--- handed the stick clear of the ground, and held there ---');
+  console.log('--- set down on the pad, or handed the stick clear of the ground and held there ---');
+  /* WHERE THE SITE HAS A PAD, ON IT (2026-12-16, Astra: "nor does the
+   * auto-docking thing place you back on the launch pad"): the transfer
+   * stops where the car leaves her, and she is a landed ship on that spot,
+   * level, on the pad, for R to lift. A portal in a wall has no pad, and
+   * keeps the hold: lifted clear of the ground, nose to the sky. */
   var held = 0, cleared = 0, stayed = 0, letGo = 0, timedOut = 0, n7 = 0, lowest = Infinity;
+  var padded = 0, padLevel = 0, padAt = 0, padLifts = 0, padKept = 0, shedPads = 0, kinds = {};
   found.concat(sheds).forEach(function (f) {
     var sys = f.sys, port = f.port, t = 0;
     var st = Sim.bodyState(port, sys, t);
@@ -416,9 +425,35 @@ console.log('--- the airlock, then the lift ---');
     var tt = t, steps = 0;
     while (sh.arrival && steps++ < 4000) { tt += 0.25; Sim.stepArrival(sh, sys, tt); }
     n7++;
+    var gb = Sim.groundBasis(port, sys, tt);
+    var model = Render.portModelFor(port);
+    kinds[model + (sh.landed ? ' pad' : ' hold')] = 1;
+    if (sh.landed) {
+      padded++;
+      if (sheds.indexOf(f) >= 0) shedPads++;
+      var at = sh.landedAt || {};
+      if (V.dot(sh.up, gb.up) > 0.99 && Math.abs(V.dot(sh.fwd, gb.up)) < 0.05) padLevel++;
+      /* On THIS pad: over the entrance, at the height the car left her
+       * (within the measured band, a few metres either side of the ground). */
+      var off = V.sub(sh.pos, gb.entrance.pos), side = V.len(V.addScaled(off, gb.up, -V.dot(off, gb.up)));
+      var hP = (V.len(V.sub(sh.pos, Sim.bodyPosition(port.parentBody, sys, tt))) - port.parentBody.radius);
+      if (at.pad === port.id && sh.landedOn === port.parentBody && side < (port.radius || 0.2) && hP > -0.005 && hP < 0.02) padAt++;
+      /* A minute on it, the world turning under her: still on it. */
+      Sim.updateLandedShip(sh, sys, tt + 60);
+      var gb2 = Sim.groundBasis(port, sys, tt + 60);
+      if (V.dist(V.sub(sh.pos, gb2.entrance.pos), off) < 0.002) padKept++;
+      /* And the drive lifts her off it, with the pad not taking her back. */
+      sh.maxAccel = Sim.surfaceG(port.parentBody) * 2; sh.throttle = 1;
+      var lo = Sim.liftOff(sh, sys, tt + 60);
+      /* Asked at the same instant, as the launch checks above are: the
+       * hull is not being flown here, and a stale position against a world
+       * that has moved on would be kilometres off the pad. */
+      for (var k6 = 0; k6 < 12; k6++) Sim.checkImpact(sh, sys, tt + 60, true);
+      if (lo.ok && !sh.landed && !sh.docked && !sh.arrival && sh.departed && sh.departed.port === port.id) padLifts++;
+      return;
+    }
     if (sh.padHold) held++;
     var len = Render.hullLength ? Render.hullLength(sh) : 0.025;
-    var gb = Sim.groundBasis(port, sys, tt);
     var hAt = function (time) {
       var g2 = Sim.groundBasis(port, sys, time);
       return V.dot(V.sub(sh.pos, g2.entrance.pos), g2.up);
@@ -438,17 +473,26 @@ console.log('--- the airlock, then the lift ---');
     /* The pilot's thrust lets go. */
     var r8 = Sim.stepPadHold(sh, sys, tt + 61, true);
     if (!r8.holding && !sh.padHold && r8.released === 'pilot') letGo++;
-    /* And nobody at all: it does not hover forever. */
+    /* And nobody at all: still held. It used to let go after PAD_HOLD_MAX
+     * (2026-12-16: over the pad, she fell back down the shaft and was
+     * lost). */
     sh.padHold = { port: port.id, at: tt, e: 0, n: 0, h0: 0 };
     var r9 = Sim.stepPadHold(sh, sys, tt + Sim.PAD_HOLD_MAX + 1, false);
-    if (!r9.holding && !sh.padHold && r9.released === 'timeout') timedOut++;
+    if (r9.holding && sh.padHold) timedOut++;
   });
-  check('the transfer ends in the pad\'s hold, not in free fall', n7 > 0 && held === n7, held + '/' + n7);
-  check('the hold lifts the whole hull clear of the ground and keeps it there', cleared === n7,
-        cleared + '/' + n7 + ', lowest keel ' + (lowest * 1000).toFixed(0) + ' m up');
-  check('nose to the sky while held', stayed === n7, stayed + '/' + n7);
-  check('thrust takes the stick back', letGo === n7, letGo + '/' + n7);
-  check('and an empty cockpit is let go after PAD_HOLD_MAX', timedOut === n7, timedOut + '/' + n7);
+  var nH = n7 - padded;
+  console.log('  (' + Object.keys(kinds).sort().join(', ') + ')');
+  check('the transfer ends on the pad or in the hold, never in free fall', n7 > 0 && padded + held === n7, padded + ' on a pad + ' + held + ' held of ' + n7);
+  check('every shed sets her down on its pad', sheds.length > 0 && shedPads === sheds.length, shedPads + '/' + sheds.length);
+  check('on the pad she stands level', padLevel === padded, padLevel + '/' + padded);
+  check('over the pad she rode up through, at the ground', padAt === padded, padAt + '/' + padded);
+  check('and she stays on it as the world turns', padKept === padded, padKept + '/' + padded);
+  check('the drive lifts her off it, and the pad does not take her back', padLifts === padded, padLifts + '/' + padded);
+  check('the hold lifts the whole hull clear of the ground and keeps it there', cleared === nH,
+        cleared + '/' + nH + (nH ? ', lowest keel ' + (lowest * 1000).toFixed(0) + ' m up' : ''));
+  check('nose to the sky while held', stayed === nH, stayed + '/' + nH);
+  check('thrust takes the stick back', letGo === nH, letGo + '/' + nH);
+  check('and an empty cockpit is still held after PAD_HOLD_MAX, not dropped', timedOut === nH, timedOut + '/' + nH);
 
   /* Docking ends a hold the way it ends an arrival. */
   var f0 = found[0];

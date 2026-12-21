@@ -184,6 +184,14 @@
   /* Out on your own: not on a clamp, not riding the car up a shaft, not
    * sitting on the ground. */
   function free(G) { return !!G.ship && !G.ship.docked && !G.ship.arrival && !G.ship.landed; }
+  /* Standing on a port's launch pad, where the transfer out set her down. */
+  function onPad(G) { return !!(G.ship && G.ship.landed && !G.ship.crashed && G.ship.landedAt && G.ship.landedAt.pad); }
+  /* Her nose to the sky (the hold off a portal), where W is up; level, R is. */
+  function noseUp(G) {
+    var S = global.Sim, V = global.V, s = G.ship;
+    if (!S || !V || !s || !s.fwd || !S.localVertical || !G.sys) return true;
+    return V.dot(s.fwd, S.localVertical(s.pos, G.sys, G.t).up) > 0.6;
+  }
 
   function altitudeOverHome(G, tut, env) {
     var S = global.Sim, V = global.V;
@@ -281,13 +289,16 @@
 
     launch: {
       /* Free, or already docked somewhere else: a pilot who got there
-       * first has plainly launched. */
-      done: function (G, tut) { return free(G) || (!!G.ship.docked && G.ship.docked !== tut.home); },
+       * first has plainly launched. And out on the launch pad, where the
+       * transfer sets her down at a port that has one (Sim.setDownOnPad,
+       * 2026-12-16): the doors are behind her, and lifting off it is the
+       * climb's first move, not the launch's last. */
+      done: function (G, tut) { return free(G) || onPad(G) || (!!G.ship.docked && G.ship.docked !== tut.home); },
       words: function (G, tut) {
         return tut.surfaceStart
           ? 'Ground ports keep their doors shut, and nobody opens them for a pilot who hasn\'t asked. ' +
-            'Same channel: Request launch permission. Then U, and the car takes you up the shaft. ' +
-            'At the top she\'s yours, nose up and climbing.'
+            'Same channel: Request launch permission. Then U, and the car takes you up the shaft ' +
+            'and sets her down on the launch pad.'
           : 'An orbital clamp holds you by nothing but good manners. U lets go.';
       },
       goal: function (G, tut) {
@@ -311,22 +322,35 @@
        * prograde — level with the ground at the top of the shaft — so held
        * W flew her sideways off the pad and into it at 178 m/s. So the
        * frame is read, and the lesson says which one you need. */
+      /* Two ways to be handed the stick (2026-12-16). Standing on the
+       * launch pad, level, drive cold - every port with a pad - where R
+       * starts her and lifts her straight up, as off open ground. Or held
+       * nose to the sky off a portal in a wall (a mountain, a runway's
+       * end), where W is up. The words follow her attitude, so they stay
+       * right once she is off the pad and climbing level on R. */
       words: function (G) {
-        return (G.flightMode === 'orbital'
-          ? 'You\'re in the ORBITAL frame, where W is along your orbit, not your nose. Press / for the SHIP frame first. '
-          : '') +
-          'You\'re pointing at the sky. In the SHIP frame W pushes along the nose, so hold it and climb, ' +
-          'and don\'t let her settle back onto the pad. If you need your hands, Shift+] is vector ' +
-          'assist: in air it holds your height when you let go.';
+        var level = !noseUp(G), pad = onPad(G);
+        var frame = G.flightMode === 'orbital'
+          ? (level ? 'You\'re in the ORBITAL frame, where R is sideways once she\'s off the ground. Press / for the SHIP frame first. '
+                   : 'You\'re in the ORBITAL frame, where W is along your orbit, not your nose. Press / for the SHIP frame first. ')
+          : '';
+        var how = level
+          ? (pad ? 'She\'s on the pad with her drive cold. R starts it, and once it\'s hot hold R and she lifts straight up. '
+                 : 'She\'s level, so R pushes her straight up. ') +
+            'Keep holding it and climb, or tip her nose to the sky and use W, the main drive. '
+          : 'You\'re pointing at the sky. In the SHIP frame W pushes along the nose, so hold it and climb, ' +
+            'and don\'t let her settle back onto the pad. ';
+        return frame + how + 'If you need your hands, Shift+] is vector assist: in air it holds your height when you let go.';
       },
       goal: function (G) {
-        return (G.flightMode === 'orbital' ? '/ for SHIP frame, then ' : '') + 'hold W  ·  climb to ' + CLIMB_KM + ' km';
+        return (G.flightMode === 'orbital' ? '/ for SHIP frame, then ' : '') +
+          (onPad(G) ? 'R to start, hold R to lift' : noseUp(G) ? 'hold W' : 'hold R') + '  ·  climb to ' + CLIMB_KM + ' km';
       },
       progress: function (G, tut, env) {
         if (G.ship.landed && G.ship.crashed) return 'wrecked — B for a new hull in orbit';
         var alt = altitudeOverHome(G, tut, env);
         return alt === null ? null : 'altitude ' + km(Math.max(0, alt)) + ' of ' + CLIMB_KM + ' km' +
-          (G.flightMode === 'orbital' ? '  ·  ORBITAL frame — W is not up here' : '');
+          (G.flightMode === 'orbital' ? '  ·  ORBITAL frame — ' + (noseUp(G) ? 'W' : 'R') + ' is not up here' : '');
       }
     },
 

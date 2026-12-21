@@ -38,6 +38,92 @@ before they update.
 
 ---
 
+## Unreleased
+
+### Changed (2026-12-16, leaving a ground port ends on the launch pad)
+
+Astra, in `user_bugs_found.txt`: "we still have a bug where you aren't able
+to take off vertically, nor does the auto-docking thing place you back on
+the launch pad after being taken inside." The open-ground lift-off fixed on
+2026-10-26 had not come back: R still lifts her off the dirt on Mirven II
+and Mirven IV. The bugs were in the way out of a port. All of them were
+measured at Harrow Deep and Groundside Bunker (kawartha).
+
+- **The car sets her down on the launch pad.** The transfer never put her
+  on the pad: it carried her up past it into a hold 145 m over the port,
+  nose to the sky. Astra chose (2026-12-16) that it ends with her standing
+  on the launch pad, level on her gear, drive cold, and from there it is
+  open ground: R starts the drive and R lifts her straight up, as off the
+  dirt and off a rock's pad. "R means straight up everywhere on the
+  ground." The rail stops where it crosses the pad (`Sim.exitPadStop`,
+  `Sim.setDownOnPad`), and she is a landed ship with `landedAt.pad` set,
+  which `settleLanded` keeps her on rather than dropping her to the bare
+  ground under it. Measured at every kind of site in kawartha: every shed,
+  pad site and city pad site stops on its pad, between 1.4 m under the
+  ground (the small pad site's recessed door) and 13.4 m over it. A portal
+  site has no pad over its way out (a mountain face, 16 to 71 m into the
+  rock, or a runway's end, facing sideways), and keeps the hold.
+- **Halloway's launch lesson follows.** "Then U, and the car takes you up
+  the shaft and sets her down on the launch pad", then R to start and hold
+  R to lift. The climb lesson reads her attitude: level, R pushes her up;
+  nose to the sky, W does. Its goal line and the orbital-frame warning say
+  the same.
+
+### Fixed (2026-12-16, leaving a ground port)
+
+- **U on the market screen skipped the doors and the transfer.** It made
+  its own call to undock, which at a ground port is the old instant launch.
+  It asked for no launch clearance and ran no transfer. It stood her at the
+  foot of the shaft, 585 m down, and five seconds later she hit Mirven II at
+  26 m/s. Now U on the market is the same U as in flight (`leaveDock`):
+  "The doors are shut" without clearance, with the market left open so you
+  can read it, and the transfer to the exit pad with it.
+- **A hop off the pad fell down the shaft.** Lifted off the pad on R and
+  let go at 42 or 44 m, she came straight back down onto it, and the pad was
+  not there: `departed` holds its catch off (so a launch that does not climb
+  is not taken back inside), and the ground over a port is a hole. She fell
+  through the shut doors and the ship was lost. Now a pad she has left, with
+  its doors shut behind her, is a deck (`Sim.padReturn`): coming down on it
+  she stands on it again, charged for the touchdown as any pad charges, and
+  is told "Back on the pad at Harrow Deep … R starts her". Asking for
+  clearance re-arms the catch instead, as before.
+- **The hold let go on the wrong keys** (now only off a portal). It let go
+  on any of eight keys, and the hold has her nose pointing at the sky. R is
+  the key every message on the ground calls "straight up", but from there
+  it pushes sideways. She fell the 145 m the hold had her at and hit the
+  ground at 125 m/s. Q and E only turn her and push nothing, and they let
+  her drop too. Now the hold lets go only when the keys you are holding
+  would beat gravity straight up (`padPilot`). Any other key gets a message
+  that names the key that climbs: "Held over the pad — W climbs out; that
+  would push her sideways and let her fall". The orbital frame is handled
+  too: there the key that climbs is D (radial out), and the message says so.
+- **An empty cockpit was dropped after two minutes.** The hold let go after
+  120 s with nobody at the stick. Released straight over the pad she came up
+  through, she fell back down the shaft and on through the ground, and the
+  hull was lost. Now the hold keeps her until you climb.
+- **Tests:** new `test/portleave.test.js` (ground group) flies all of this
+  in the whole game: the market's U both ways; the set-down on the pad, every
+  key but R held there for 3 s, half a minute on the pad, then R up and away
+  with no recapture; a 30 m hop that comes back down on the pad and lifts
+  again; and, off a portal, each key that does not climb held for 3 s, two
+  minutes of empty cockpit, the orbital frame, then W up and away.
+  `transfer.test.js` checks the set-down at every site that has a pad (level,
+  at the ground, still there after a minute of the world turning, lifted off
+  by the drive and not taken back), and that an empty cockpit off a portal
+  is still held after `PAD_HOLD_MAX`, where it used to check that she was let
+  go. `tutorialgate.test.js` climbs on R from the pad.
+
+### Saves
+
+Unaffected, and the version is not bumped. Two additive fields: a ship on
+a port's launch pad carries `landedAt.pad` (the port's id) and
+`landedAt.padBerth` (the berth she rode up from), so a save made on the pad
+reloads on the pad, at its height, and R lifts her; an older save has
+neither field and loads as before. The hold is still not saved (a save
+made in it reloads in the berth).
+
+---
+
 ## 1.8.0 "Great Icosahedron" (2026-12-17)
 
 A new name for a new kind of sky. The Great Stellated Dodecahedron's

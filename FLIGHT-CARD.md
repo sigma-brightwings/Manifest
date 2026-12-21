@@ -247,7 +247,14 @@ chamber below. Comms and the nav list call these out as "Underground Bay" rather
 than "Starport" so you know before you arrive. Lock one, fly it, or `T`-`T` to let
 auto-dock line up over the mouth and take you straight down — same capture-and-land
 as any pad, just tighter (2.4x radius, 18 m/s) because you are landing inside a
-wall on every side rather than in the open. Undocking climbs back up the same shaft.
+wall on every side rather than in the open. Undocking climbs back up the same shaft:
+ask for launch clearance (`F4`), press `U`, and the car carries her up and sets her
+down on the launch pad, level on her gear with the drive cold — then it is open
+ground: `R` starts her and `R` lifts her straight up. Come back down onto the pad
+without clearance and she stands on it again; ask for clearance and it takes her in.
+A port whose way out is a mountain face or a runway's end has no pad: there the car
+hands her over held in the air, nose to the sky, until thrust that climbs (`W`, or
+`D` in the orbital frame) takes the stick.
 
 **11b'. Land on a sea platform.** On an ocean world (and on a few twilight worlds
 whose living band is all water) the port is a rig on the open sea: a hub with the
