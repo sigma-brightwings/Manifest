@@ -44,7 +44,10 @@ var CAP = Combat.MODULES.shield.cap;
 function ship(shd, hp, noGen) {
   var s = { hullId: 'talon', cargo: {}, credits: 5000, fittings: [] };
   Combat.initShip(s); Sim.refreshShip(s);
-  s.shield = noGen ? null : true;
+  /* Fitted to a slot: the slots are the truth and combat.js keeps
+   * ship.shield in step with them (syncLegacy), so a flag set by hand would
+   * be wiped at the next tick. */
+  if (!noGen) Combat.fitItem(s, 'shield', 'internal0');
   s.shieldHp = noGen ? 0 : (hp === undefined ? CAP : hp);
   var rest = 8 - shd, a = Math.min(4, rest), b = Math.min(4, rest - a);
   s.pips = { wep: a, eng: b, shd: shd, sys: rest - a - b };
@@ -157,6 +160,81 @@ check('four pips, full', SB.line(ship(4)) === '8 s, costs 20 shield, rings 24 s'
 check('three pips, full', SB.line(ship(3)) === '10 s, costs 10 shield, rings 12 s', SB.line(ship(3)));
 check('no pips', SB.line(ship(0)) === '16 s, no cost', SB.line(ship(0)));
 check('no generator', SB.line(ship(4, 0, true)) === '11 s (no shield to drive it)', SB.line(ship(4, 0, true)));
+
+/* ---- the ring in the shield's own rules (combat.js) ------------------- */
+console.log('--- a ringing shield does not recharge ---');
+var said = [];
+var HOOKS = { say: function (m) { said.push(m); }, sound: function () {} };
+var kgal = Galaxy.build('kawartha');
+var khere = kgal.stars[0];
+function world(au, shd, hp, ring) {
+  var sys = Gen.generateSystem(khere.seed, Galaxy.systemOpts(kgal, khere));
+  var st = (sys.stars || [sys.root])[0];
+  var s = ship(shd === undefined ? 2 : shd, hp);
+  s.pos = V.add(Sim.bodyState(st, sys, 0).pos, V.scale({ x: 1, y: 0, z: 0 }, au * Gen.AU));
+  s.vel = { x: 0, y: 0, z: 0 }; s.fwd = { x: 0, y: 1, z: 0 }; s.up = { x: 0, y: 0, z: 1 }; s.right = { x: 1, y: 0, z: 0 };
+  s.throttle = 0;
+  /* Last hit long ago: the quiet delay is already served. */
+  s.shieldQuiet = 100; s._shieldHitSeen = s.lastHitAt;
+  if (ring) s.shieldRing = ring;
+  return { ship: s, sys: sys, t: 0, wanted: {}, standing: {}, missions: [], doneMissions: {}, beams: [], explosions: [] };
+}
+function run(G, seconds) {
+  for (var i = 0; i < seconds; i++) { G.t += 1; Combat.update(G.sys, G, G.t, 1, HOOKS); }
+}
+(function () {
+  var G = world(500, 2, 30, 12);
+  check('out there the wind is nothing', SB.windAt(G.ship.pos, G.sys, 0) === null);
+  run(G, 11);
+  check('ringing 12 s, eleven seconds on: not a point back', G.ship.shieldHp === 30 && SB.ringing(G.ship), G.ship.shieldHp + ' hp, ring ' + G.ship.shieldRing);
+  run(G, 2);
+  check('thirteen seconds on: the ring is out and it is recharging', !SB.ringing(G.ship) && G.ship.shieldHp > 30, String(G.ship.shieldHp));
+
+  var W = world(0.3, 2, 30, 12);
+  var w = SB.windAt(W.ship.pos, W.sys, 0);
+  check('close in the wind is full', w && w.k === 1, w ? String(w.k) : 'null');
+  run(W, 23);
+  check('in a full wind a 12 s ring is still ringing at 23 s', SB.ringing(W.ship) && W.ship.shieldHp <= 30, 'ring ' + W.ship.shieldRing);
+  run(W, 2);
+  check('...and out by 25 s', !SB.ringing(W.ship), 'ring ' + W.ship.shieldRing);
+
+  /* A shield that is not ringing recharges as it always did: the same run
+   * with the module taken away comes to the same charge. */
+  var A = world(500, 2, 30, 0); run(A, 5);
+  var keep = global.ShieldBrake; delete global.ShieldBrake;
+  var B = world(500, 2, 30, 0);
+  try { run(B, 5); } finally { global.ShieldBrake = keep; }
+  check('not ringing: recharge is what it was', A.ship.shieldHp === B.ship.shieldHp && A.ship.shieldHp > 30, A.ship.shieldHp + ' vs ' + B.ship.shieldHp);
+
+  /* The quiet count is not reset by the ring: a ring shorter than the quiet
+   * delay still leaves the delay to serve. */
+  var Q = world(500, 2, 30, 2); Q.ship.shieldQuiet = 0;
+  run(Q, 4);
+  check('ring over but the quiet delay not served: still no recharge', !SB.ringing(Q.ship) && Q.ship.shieldHp === 30);
+})();
+
+console.log('--- a ringing shield gives no cover ---');
+(function () {
+  var G = world(500, 2, 40, 6);
+  G.ship.fit.internal1 = 'shroud';
+  check('she has a shroud', Combat.hasShroud(G.ship));
+  G.silentOn = true;
+  run(G, 1);
+  check('silent running asked for, ringing: not dark', G.ship.silent === false);
+  run(G, 6);
+  check('the ring out: dark', !SB.ringing(G.ship) && G.ship.silent === true);
+
+  var T = world(500, 2, 40, 7.2);
+  T.ship.fit.internal1 = 'shroud';
+  said.length = 0;
+  var r = Combat.toggleSilent(T, HOOKS);
+  check('turning it on while ringing is refused', r === false && !T.silentOn);
+  check('...and says why and for how long', said.length === 1 && /ringing/.test(said[0]) && /\b8 s\b/.test(said[0]), said[0]);
+  T.silentOn = true; said.length = 0;
+  check('turning it off while ringing is never refused', Combat.toggleSilent(T, HOOKS) === false && T.silentOn === false && /off/.test(said[0] || ''), said[0]);
+  T.ship.shieldRing = 0;
+  check('not ringing: it goes on as before', Combat.toggleSilent(T, HOOKS) === true && T.silentOn === true);
+})();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
