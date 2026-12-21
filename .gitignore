@@ -90,3 +90,11 @@ test/fixtures/
 # nothing useful about a PNG.
 .probe-shots/
 out/
+
+# tools/crawler-play.cjs (2026-12-21): its lockfile hash, its test profile
+# — a whole Chromium userData with a test career's saves in it, kept apart
+# from the real one in %APPDATA%\Manifest — and the last launch's report.
+# All per machine and per run; none of it is the build.
+.crawler-play.json
+.crawler-profile/
+.crawler-last-launch.json

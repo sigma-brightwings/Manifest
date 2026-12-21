@@ -1175,7 +1175,13 @@
     var bandShown = Math.min(5, bandRows.length);
     /* A header, the rows, and the one-line readout under them. */
     var bandH = bandShown ? (bandShown * 16 + 26) : 0;
-    var rowH = 18, avail = Math.floor((colH - 40 - bandH) / rowH);
+    /* THE FTL RADIO'S LINE (2026-12-21; the spec's section 6): how many
+     * letters and calls wait at the set, and from whom. One line at the
+     * foot of the list, above the open band, and it opens nothing — the
+     * radio is walked to (Astra, 2026-12-19: a window "which you can't
+     * really easily get to from the F 1-F12 menus"). */
+    var radioLine = global.Radio && global.Radio.waiting ? global.Radio.waiting(G).line : null;
+    var rowH = 18, avail = Math.floor((colH - 40 - bandH) / rowH) - (radioLine ? 1 : 0);
     var first = Math.max(0, Math.min(Math.max(0, contacts.length - avail),
                                      G.commsSel - Math.floor(avail / 2)));
     ctx.save();
@@ -1221,6 +1227,15 @@
       })(idx));
     }
     ctx.restore();
+
+    if (radioLine) {
+      ctx.save();
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.fillStyle = '#ffd36b';
+      ctx.fillText(clipText(radioLine + '  ·  at the set', Math.floor((listW - 20) / (ctx.measureText('M').width || 6.6))),
+                   pad + 10, top + pad + colH - bandH - (bandH ? 20 : 16));
+      ctx.restore();
+    }
 
     if (bandShown) {
       var bandTop = top + pad + colH - bandH + 4;
@@ -1341,7 +1356,8 @@
       if (opts[i].note) {
         ctx.save();
         ctx.font = 'bold 11px ui-monospace, monospace';
-        ctx.fillStyle = 'rgba(160,185,220,0.6)';
+        /* Rule 6's question is red, as the radio draws it (2026-12-21). */
+        ctx.fillStyle = opts[i].warn ? 'rgba(255,107,90,0.95)' : 'rgba(160,185,220,0.6)';
         var nx = rx + 24 + bw, room = rx + rw - 12 - nx;
         var nChars = Math.floor(room / (ctx.measureText('M').width || 6.6));
         if (nChars >= 6) ctx.fillText(clipText(opts[i].note, nChars), nx, oy + bh / 2 + 4);
@@ -1603,6 +1619,40 @@
     d.check = chk;
     opts.push({ label: 'READ AS', enabled: false, note: clipText('"' + d.text + '"', 58),
                 fn: function () {} });
+    /* THE READER'S FALLBACK RULES, on this page too (2026-12-21; the spec
+     * is docs/superpowers/specs/2026-12-21-reader-fallback-rules.md, and
+     * messages.js says above draft() what each field is). The radio draws
+     * the same rules; a misread has to look the same wherever it happens. */
+    var noop = function () {};
+    /* Rule 9: which reader read it, and why the phrase matcher if it is
+     * standing in. The last row, dim, on every draft. */
+    var readerRow = { label: 'Reader', enabled: false, note: M.readerLine ? M.readerLine() : 'phrase matcher', fn: noop };
+    /* Rule 11: cut at the limit, and saying so. */
+    if (d.cut) opts.push({ label: 'Cut', enabled: false, note: d.note || 'cut at the limit', fn: noop });
+    /* Rule 11 too: nothing to send is refused in words, and Edit and
+     * Cancel are all that is left. */
+    if (d.refused) {
+      opts.push({ label: d.refused, enabled: false, note: 'type what you want to say, or cancel', fn: noop });
+      opts.push({ label: 'Edit', enabled: true, note: 'change the words',
+                  fn: function () { var keep = d; G.msgDraft = null; beginMsgEdit(keep.kind, keep.target ? { name: keep.target } : null, keep.text); } });
+      opts.push({ label: 'Cancel', enabled: true, fn: function () { G.msgDraft = null; } });
+      opts.push(readerRow);
+      return opts;
+    }
+    /* Rule 5: unsure is said, not guessed. The readings it came nearest
+     * to, as rows you can take (a click, or the arrows and Enter), and
+     * none of them marked until you mark it. Free: asking again costs
+     * nothing (Astra, 2026-12-21: "it should stay free"). */
+    var unsure = d.unsure && d.unsure.choices && d.unsure.choices.length ? d.unsure : null;
+    if (unsure) {
+      opts.push({ label: 'Did not follow', enabled: false, note: '↑↓ pick a reading, Enter takes it  ·  or Edit', fn: noop });
+      unsure.choices.forEach(function (ch, ci) {
+        var on = d.pick === ci;
+        opts.push({ label: (on ? '▸ ' : '') + ch.slot.charAt(0).toUpperCase() + ch.slot.slice(1) + ': ' + clipText(ch.label, 22),
+                    enabled: true, note: on ? 'Enter takes this reading' : 'take this reading',
+                    fn: function () { M.choose(G, d, ci); d.pick = -1; } });
+      });
+    }
     var any = false;
     chk.items.forEach(function (it) {
       if (it.slot === 'distress') {
@@ -1619,7 +1669,7 @@
         fn: function () {}
       });
     });
-    if (!any) {
+    if (!any && !unsure) {
       opts.push({ label: 'Nothing readable', enabled: false,
                   note: 'nobody will know what you mean — edit it', fn: function () {} });
     }
@@ -1632,6 +1682,21 @@
       }
     }
     var reachable = d.kind === 'distress' || (target && target.range <= Combat.HAIL_RANGE_KM);
+    /* Rule 6: a lie the model read without your exact words asks once
+     * more, in red, before Send is offered. Asked of the ship as she is
+     * NOW (sendRefusal re-checks the truth, and unconfirms a yes given to
+     * a different question). */
+    if (M.sendRefusal) M.sendRefusal(d, G, G.sys, G.t);
+    if (d.confirm && !d.confirmed) {
+      opts.push({ label: 'Yes, send it as read', enabled: !!reachable, warn: true,
+                  note: !reachable ? 'they are out of range now' : d.confirm + '  (Enter)',
+                  fn: function () { M.confirm(d); } });
+      opts.push({ label: 'Edit', enabled: true, note: 'change the words',
+                  fn: function () { var keep = d; G.msgDraft = null; beginMsgEdit(keep.kind, keep.target ? { name: keep.target } : null, keep.text); } });
+      opts.push({ label: 'Cancel', enabled: true, fn: function () { G.msgDraft = null; } });
+      opts.push(readerRow);
+      return opts;
+    }
     opts.push({
       label: chk.honest ? 'Send' : 'Send anyway — knowingly false',
       enabled: !!reachable && (any || d.kind === 'message'),
@@ -1640,6 +1705,10 @@
           : chk.weight.event === 'exploited' ? 'the worst kind of lie there is'
           : 'if they find out, they will remember',
       fn: function () {
+        /* A refusal keeps the draft and says why (doctrine 5), rather than
+         * dropping what you typed. */
+        var why = M.sendRefusal ? M.sendRefusal(d, G, G.sys, G.t) : null;
+        if (why) { say(why, 5); return; }
         if (d.kind === 'distress') M.sendDistress(G, G.sys, G.t, d, hooksFor());
         else if (target) M.sendMessage(G, G.sys, G.t, target.obj, d, hooksFor());
         G.msgDraft = null;
@@ -1651,6 +1720,7 @@
                   beginMsgEdit(keep.kind, keep.target ? { name: keep.target } : null, keep.text);
                 } });
     opts.push({ label: 'Cancel', enabled: true, fn: function () { G.msgDraft = null; } });
+    opts.push(readerRow);
     return opts;
   }
 
@@ -2714,6 +2784,8 @@
           /* speak, not greeting: the captain remembers having said it, so
            * the next hail is a different line (captains.js RECALL). */
           var g = Cap ? Cap.speak(G, G.sys, c.obj, G.t) : null;
+          /* Her registration into the FTL radio's book (radio.js, 2026-12-21). */
+          if (global.Radio && global.Radio.learn) global.Radio.learn(G, G.sys, c.obj, G.t);
           if (!g) { say(c.name + ' acknowledges.', 4); return; }
           say(g.speaker + ', ' + c.name + ': "' + g.text + '"', 9);
         }

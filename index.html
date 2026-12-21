@@ -167,10 +167,17 @@
 <script src="src/shiptrade.js"></script>
 <!-- The families behind the powers: pure, read by captains, npc and lore. -->
 <script src="src/houses.js"></script>
+<!-- Wars with faces (2026-12-20): beats, cast, the old war, news with an
+     age, and the words. Pure; aliases Wars (above, with outposts) and
+     Houses at load, so it sits after both. Nothing calls it per frame. -->
+<script src="src/warstory.js"></script>
 <script src="src/captains.js"></script>
 <!-- Ship AI: six roles and the captain's dials (nerve, greed, probity...),
      read off captains.js profiles and Combat's corruption at call time. -->
 <script src="src/shipai.js"></script>
+<!-- The readers' fallback rules (reader.js, 2026-12-21): pure, no DOM.
+     Before messages.js and radio.js, which look it up when they read. -->
+<script src="src/reader.js"></script>
 <script src="src/messages.js"></script>
 <script src="src/favours.js"></script>
 <!-- Other ships' tanks, purses and breakdowns: read by sim.js's
@@ -203,7 +210,7 @@
 <script src="src/digs.js"></script>
 <!-- The relay network and your own com-sat: live prices along the chain. -->
 <script src="src/comsats.js"></script>
-<!-- The FTL radio's window (radio.js): its rules; main.js opens it from the radio room and draws it. -->
+<!-- The FTL radio's rules (radio.js): window, mail, calls and the reader; no DOM. After comsats.js, fleet.js and captains.js, which it reads when asked. -->
 <script src="src/radio.js"></script>
 <!-- Armed defence platforms (milsats.js): after comsats.js, whose RTG
      cycle they run on, and combat.js, whose shot path they join. -->

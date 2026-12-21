@@ -2158,117 +2158,6 @@
 
   function closeLsConsole() { G.lsConsole = null; }
 
-  /* THE FTL RADIO'S WINDOW (2026-12-19). Astra: "FTL radio should be an
-   * instrument you interact with on the top deck, and it's basically an
-   * email inbox and live-chat between your ship and a rival or other
-   * ships", and "the console opens its own window which you can't really
-   * easily get to from the F 1-F12 menus."
-   *
-   * What is on the window and what a key does is radio.js, tested under
-   * plain node. This file only opens it (walkUse, at the set), hands it the
-   * keyboard (the keydown handler) and draws what Radio.view returns. */
-  function openRadio() {
-    if (!global.Radio) return;
-    var r = global.Radio.open(G);
-    if (!r.ok) { say(r.why, 3); return; }
-    G.keys = {};                     // a held W must not walk you off under the window
-    HOOKS.sound('click');
-  }
-
-  function drawRadio(ctx, w, h) {
-    var R = global.Radio;
-    /* The same guard the life-support console has: a room console shuts
-     * when you leave the deck, however you left it (the seat, the hatch, a
-     * load), and never floats over the cockpit. */
-    if (!R || !G.walk || !G.walk.ship || G.aboard) { if (R) R.close(G); else G.radio = null; return; }
-    /* NOTHING UNDER IT TAKES A CLICK (2026-12-20, the branch's review). The
-     * window lets the pointer go (walkLookWanted) and the F-key bar is
-     * drawn live beneath it, so a click on an icon paged the instrument
-     * under the window: FTL RADIO over the F2 page, the keyboard still the
-     * radio's. The key route keeps the keys; this keeps the mouse. It is
-     * drawn after the bar (drawWalkView, the flying HUD), so emptying the
-     * list here is the last word on this frame's hot spots - the idiom of
-     * the menu pages. The window has no buttons of its own yet; when it
-     * does they are pushed after this line. */
-    G.hotspots = [];
-    var v = R.view(G);
-    var pw = Math.min(680, w - 32), ph = Math.min(430, h - 40);
-    var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
-    var cols = Math.floor((pw - 40) / 7.3);
-    panel(ctx, px, py, pw, ph, true);
-    ctx.save();
-    var x0 = px + 20, y = py + 30;
-    ctx.font = 'bold 15px ui-monospace, monospace';
-    ctx.fillStyle = '#ffe6a8';
-    ctx.fillText(v.title, x0, y);
-    ctx.textAlign = 'right';
-    ctx.font = 'bold 12px ui-monospace, monospace';
-    ctx.fillStyle = '#9fb6d4';
-    var s = G.ship || {};
-    ctx.fillText((s.shipName || (Combat.HULLS[s.hullId] ? Combat.HULLS[s.hullId].name : 'your ship')), px + pw - 20, y);
-    ctx.textAlign = 'left';
-
-    /* The two tabs, the open one lit. */
-    y += 28;
-    var tabs = [['inbox', 'INBOX'], ['calls', 'CALL']], tx = x0;
-    for (var t = 0; t < tabs.length; t++) {
-      var open = v.tab === tabs[t][0];
-      var n = (v[tabs[t][0]].rows || []).length;
-      var tl = tabs[t][1] + (n ? '  ' + n : '');
-      ctx.font = 'bold 12px ui-monospace, monospace';
-      var tw = Math.round(ctx.measureText(tl).width) + 24;
-      ctx.fillStyle = open ? 'rgba(255,176,74,0.16)' : 'rgba(120,160,220,0.08)';
-      ctx.fillRect(tx, y - 15, tw, 22);
-      ctx.fillStyle = open ? '#ffe9a8' : '#7e93b3';
-      ctx.fillText(tl, tx + 12, y);
-      tx += tw + 8;
-    }
-    ctx.fillStyle = 'rgba(120,160,220,0.25)';
-    ctx.fillRect(px + 10, y + 9, pw - 20, 1);
-
-    /* The open tab's rows, or its one line saying there are none. */
-    y += 20;
-    var page = v[v.tab], rows = page.rows || [], rowH = 24;
-    var foot = py + ph - 22, room = Math.max(1, Math.floor((foot - 44 - y) / rowH));
-    if (!rows.length) {
-      ctx.font = '12px ui-monospace, monospace';
-      ctx.fillStyle = '#7e93b3';
-      ctx.fillText(page.empty, x0, y + 17);
-    }
-    /* Scrolled so the selected line is always on the page. */
-    var first = Math.max(0, Math.min(v.sel - room + 1, rows.length - room));
-    if (v.sel < first) first = v.sel;
-    for (var i = first; i < rows.length && i < first + room; i++) {
-      var row = rows[i], ry = y + (i - first) * rowH, on = v.sel === i;
-      var dim = row.ready === false;
-      if (on) { ctx.fillStyle = 'rgba(127,214,255,0.10)'; ctx.fillRect(px + 10, ry, pw - 20, rowH - 2); }
-      ctx.font = (row.unread ? 'bold ' : '') + '12px ui-monospace, monospace';
-      ctx.fillStyle = dim ? '#5d6f8a' : on ? '#ffe9a8' : '#cfe0f5';
-      var line = v.tab === 'inbox'
-        ? (row.unread ? '● ' : '  ') + (row.from || 'Unsigned') + '  —  ' + (row.subject || '(no subject)')
-        : (row.name || 'Unnamed') + (row.where ? '  ·  ' + row.where : '') +
-          (dim && row.why ? '  —  ' + row.why : '');
-      ctx.fillText((on ? '▸ ' : '  ') + clipText(line, cols - 14), x0, ry + 16);
-      if (row.when) {
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#7e93b3';
-        ctx.fillText(String(row.when), px + pw - 20, ry + 16);
-        ctx.textAlign = 'left';
-      }
-    }
-
-    /* The last refusal, in words, above the footer. */
-    if (v.note) {
-      ctx.font = '12px ui-monospace, monospace';
-      ctx.fillStyle = '#ffd36b';
-      ctx.fillText(clipText(v.note, cols), x0, foot - 22);
-    }
-    ctx.font = '11px ui-monospace, monospace';
-    ctx.fillStyle = '#7e93b3';
-    ctx.fillText(clipText(v.keys, cols + 8), x0, foot);
-    ctx.restore();
-  }
-
   function worstIndex() {
     var SS = ShipSystems, best = 0, bh = 2;
     for (var i = 0; i < SS.SYSTEMS.length; i++) {
@@ -2481,6 +2370,423 @@
     ctx.restore();
   }
 
+  /* ---- THE FTL RADIO'S WINDOW (radio.js; wired in 2026-12-21) -------------
+   * Astra, 2026-12-19: "FTL radio should be an instrument you interact with
+   * on the top deck, and it's basically an email inbox and live-chat
+   * between your ship and a rival or other ships", and "the console opens
+   * its own window which you can't really easily get to from the F 1-F12
+   * menus." (Slice 1, merged 2026-12-19, wired the empty window here
+   * first; this is the full one in its place, the two made one on
+   * 2026-12-21 with slice 1's guards kept: the key that arrives after the
+   * deck has gone, and a held E that comes to rest on the set.)
+   * Astra, 2026-12-21, of the radio room as built (it costs the Capital and
+   * the Carrier the lobby's port window): "Keep it there, wire the radio
+   * window in next."
+   *
+   * radio.js decides what is on the screen (Radio.view) and what a key does
+   * (Radio.key); this is only the walk-up, the drawing and the clock. It is
+   * a room console like the life-support one above: opened on foot with E
+   * at your own set, shut when you leave the deck, and while it is up it
+   * takes the WHOLE keyboard, because in a call it is a line of text and a
+   * captain who types "warp" must not get warp. No F-key opens it (Astra,
+   * 2026-12-19: a window "which you can't really easily get to from the
+   * F 1-F12 menus"). */
+  function openRadio() {
+    if (!global.Radio) { say('The radio is dark  —  radio.js is not loaded', 3); return; }
+    var r = global.Radio.open(G);
+    if (!r.ok) { say(r.why, 3); return; }
+    G.keys = {};                  // a W held on the way in is not a step once the set is up
+    HOOKS.sound('click');
+    radioRefresh();
+  }
+  function closeRadio() {
+    if (global.Radio) global.Radio.close(G); else G.radio = null;
+  }
+  /* The key that last opened or shut the window, its auto-repeat not yet
+   * let go of (the keydown handler says why; review, 2026-12-21). */
+  var radioHeld = null;
+  /* Where the window may stay up: on foot, aboard your own ship, not
+   * riding her lift, not in slipspace. Asked every frame (update) and again
+   * by drawRadio itself, so the window never floats over the cockpit, a
+   * lift car or the tunnel, whichever way the walk ended. */
+  function radioMayStay() {
+    return !!(G.walk && G.walk.ship && !G.aboard && !G.walk.ride && !G.hyper);
+  }
+
+  /* HOW LONG A CALL RINGS, per hull (spec section 6): long enough to walk
+   * from where you stand up out of the seat to the radio, at walking pace,
+   * plus a margin for noticing, getting up and the doors. Measured on the
+   * plan by a flood of the floor, the reachability test's own method
+   * (shipdeck.test.js radioFaults), with every slide door taken as open
+   * since one opens as you reach it. Four-way steps on a 0.2 m grid
+   * overstate a diagonal by up to 41%, which is the right side to err on for
+   * a bell. Lazily, the first time a call rings on her, and cached per hull:
+   * one flood per hull per session, 6 to 60 ms of it measured headless.
+   *
+   * MEASURED FIRST (doctrine 6), all 23 hulls, 2026-12-21: the walk alone
+   * is 3 s (Bollard) to 15 s (Peregrine, Longhaul); the lift hulls are 6 to
+   * 8 s, their radio being on the bridge deck beside the seat. Against that
+   * the margin is most of the bell, and it is meant to be: you have to
+   * notice it, press O, and find the row. So a call rings 23 to 35 s, a
+   * little under radio.js's flat 40 s default on every hull. */
+  var RING_MARGIN_S = 20, RING_GRID_M = 0.2, RING_CELLS = 120000;
+  var radioRingByHull = {};
+  function radioWalkMetres(plan) {
+    var bp = plan.decks ? plan.decks.bridge : plan, from = plan.spawn, it = null, i;
+    for (i = 0; i < bp.items.length && !it; i++) if (bp.items[i].kind === 'radio') it = bp.items[i];
+    if (!it || !it.counter || !from || !global.Walk) return null;
+    var gx = it.x, gz = it.counter[3] + 0.4;
+    /* A copy of the doors, never the live ones: the walk is reading those. */
+    var open = { items: bp.items, rooms: bp.rooms, doors: bp.doors.map(function (d) {
+      var o = {}; for (var k in d) o[k] = d[k]; o.shut = false; return o;
+    }) };
+    var h = RING_GRID_M, ox = from.x, oz = from.z, seen = { '0,0': 0 }, q = [[0, 0]], head = 0;
+    var DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (head < q.length && head < RING_CELLS) {
+      var c = q[head++], d0 = seen[c[0] + ',' + c[1]], x = ox + c[0] * h, z = oz + c[1] * h;
+      if (Math.abs(x - gx) <= h && Math.abs(z - gz) <= h) return d0 + Math.hypot(x - gx, z - gz);
+      for (var j = 0; j < 4; j++) {
+        var ni = c[0] + DIRS[j][0], nj = c[1] + DIRS[j][1], key = ni + ',' + nj;
+        if (key in seen || !global.Walk.standable(open, ox + ni * h, oz + nj * h, false)) continue;
+        seen[key] = d0 + h; q.push([ni, nj]);
+      }
+    }
+    /* Not reached inside the cap (it always is, on every hull, 2026-12-21):
+     * the rectilinear distance, rather than no bell at all. */
+    return Math.abs(gx - from.x) + Math.abs(gz - from.z);
+  }
+  function radioRingSeconds(ship) {
+    var s = ship || G.ship;
+    if (!s || !global.Render || !global.Render.shipInterior || !global.Walk) return null;
+    var id = s.hullId || 'talon';
+    if (radioRingByHull[id] === undefined) {
+      var d = global.Render.shipInterior(s);
+      var m = d && d.plan ? radioWalkMetres(d.plan) : null;
+      radioRingByHull[id] = m == null ? null : Math.ceil(m / global.Walk.WALK + RING_MARGIN_S);
+    }
+    return radioRingByHull[id];
+  }
+
+  /* THE SLOW TICK. Radio.update once a second of REAL time (radio.js's own
+   * rule: "never per frame"), from update(), and the lamp's state cached
+   * from it so nothing drawn each frame asks the radio anything. */
+  var radioTickAt = -1e9, radioLamp = null, radioRing = null, radioRingAt = 0;
+  var radioHooks = {
+    /* Getters, so a ring started outside the tick (Radio.ring, a later
+     * slice's seam) reads the clock and the hull as they are then. */
+    get now() { return nowSeconds(); },
+    get ringSeconds() { return radioRingSeconds() || undefined; },
+    /* No new assets: the two-note bell for a call, the soft blip for mail. */
+    chime: function (kind) { HOOKS.sound(kind === 'call' ? 'chime' : 'blip'); },
+    /* Held at 1x by the encounter clamp in updateWorld for as long as it
+     * rings (radioRing); dropped here at once, for the frames before. */
+    dropWarp: function () {
+      radioRefresh();
+      if (G.warpIndex > 0) { G.warpIndex = 0; say('Call on the FTL radio  —  time warp held at 1×', 4); }
+    },
+    say: function (text, secs) { say(text, secs || 5); }
+  };
+  function radioRefresh() {
+    var R = global.Radio;
+    radioRingAt = nowSeconds();
+    radioRing = R && G.ship ? R.ringing(G, G.t, radioRingAt) : null;
+    radioLamp = R && G.ship ? R.waiting(G) : null;
+  }
+  function tickRadio() {
+    if (!global.Radio || !G.ship || !G.sys) return;
+    var now = nowSeconds();
+    if (now - radioTickAt < 1) return;
+    radioTickAt = now;
+    global.Radio.update(G, G.sys, G.t, radioHooks);
+    radioRefresh();
+  }
+
+  /* HER REGISTRATION GOES IN THE BOOK on a hail, a scan or a lock of a ship
+   * with a captain (radio.js, ALSO CALL). The lock and the scan are seen
+   * every frame, so each contact is offered once per system per career;
+   * Radio.learn itself is idempotent, but it builds a profile to find that
+   * out. */
+  var radioMet = {}, radioMetBook = null;
+  function radioLearn(contact) {
+    var R = global.Radio;
+    if (!R || !contact || !G.sys) return;
+    if (G.callsigns !== radioMetBook) radioMet = {};
+    var id = (G.sys.starId || '') + '|' + (contact.id || (contact.spec && contact.spec.id) || contact.name);
+    if (!radioMet[id]) R.learn(G, G.sys, contact, G.t);
+    radioMetBook = G.callsigns;
+    radioMet[id] = 1;
+  }
+
+  /* Text that wraps on the words, measured, and breaks a word wider than
+   * the line by hand: a pasted registration log is 140 characters with no
+   * space in it, and clipped it would not say it was there at all. */
+  function radioWrap(ctx, text, maxW) {
+    var words = String(text == null ? '' : text).split(' '), out = [], cur = '';
+    var per = Math.max(4, Math.floor(maxW / (ctx.measureText('M').width || 7.2)));
+    for (var i = 0; i < words.length; i++) {
+      var wd = words[i];
+      while (ctx.measureText(wd).width > maxW && wd.length > per) {
+        if (cur) { out.push(cur); cur = ''; }
+        out.push(wd.slice(0, per)); wd = wd.slice(per);
+      }
+      var tryL = cur ? cur + ' ' + wd : wd;
+      if (cur && ctx.measureText(tryL).width > maxW) { out.push(cur); cur = wd; }
+      else cur = tryL;
+    }
+    out.push(cur);
+    return out;
+  }
+  var RADIO_FONT = '12px ui-monospace, monospace', RADIO_BOLD = 'bold 12px ui-monospace, monospace';
+  /* Push wrapped lines of one colour onto a list to draw: {t, c, b, x, bg}. */
+  function radioPush(ctx, out, text, color, bold, indent, maxW, bg) {
+    ctx.font = bold ? RADIO_BOLD : RADIO_FONT;
+    radioWrap(ctx, text, maxW - (indent || 0)).forEach(function (l) {
+      out.push({ t: l, c: color, b: !!bold, x: indent || 0, bg: !!bg });
+    });
+  }
+  function radioDraw(ctx, lines, x0, y, lh, width) {
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i];
+      if (l.bg) { ctx.fillStyle = 'rgba(127,214,255,0.10)'; ctx.fillRect(x0 - 10, y - 12, width + 20, lh); }
+      ctx.font = l.b ? RADIO_BOLD : RADIO_FONT;
+      ctx.fillStyle = l.c;
+      ctx.fillText(l.t, x0 + l.x, y);
+      y += lh;
+    }
+  }
+  /* The reader's fallback rules, as one block under a typed line: what it
+   * was read as (rule 1), that it was cut (rule 11), "did not follow" and
+   * the readings offered (rule 5), the second yes in red (rule 6). Shared
+   * by a call and a letter to a registration. */
+  function radioDraftLines(ctx, out, d, tw) {
+    if (d.readAs || d.pending) {
+      radioPush(ctx, out, 'read as: ' + (d.readAs || '') + (d.pending ? '  (reading…)' : '') +
+                (d.cut ? '   ·   ' + d.cut : ''), '#9fd6a8', false, 0, tw);
+    } else if (d.cut) radioPush(ctx, out, d.cut, '#ffd36b', false, 0, tw);
+    if (d.unsure) {
+      radioPush(ctx, out, d.unsure.say + (d.unsure.choices.length ? '  —  pick a reading, ' + d.unsure.edit : '  —  ' + d.unsure.edit),
+                '#ffd36b', true, 0, tw);
+      d.unsure.choices.forEach(function (c) {
+        radioPush(ctx, out, (c.sel ? '▸ ' : '  ') + c.label, c.sel ? '#ffe9a8' : '#cfe0f5', c.sel, 12, tw, c.sel);
+      });
+    }
+    if (d.confirm && d.confirm.asked) radioPush(ctx, out, d.confirm.ask, '#ff6b5a', true, 0, tw);
+  }
+
+  function drawRadio(ctx, w, h) {
+    if (!G.walk || !G.walk.ship || G.aboard) { closeRadio(); return; }
+    var R = global.Radio;
+    if (!R || !G.radio) return;
+    var v = R.view(G);
+    /* 900 x 600 is the smallest window it is drawn for: the panel fits in
+     * it with 16 px either side and 20 above and below. */
+    var pw = Math.min(780, w - 32), ph = Math.min(580, h - 40);
+    var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
+    panel(ctx, px, py, pw, ph, true);
+    ctx.save();
+    ctx.textAlign = 'left';         // whatever the HUD under it last left set
+    var x0 = px + 20, x1 = px + pw - 20, tw = x1 - x0, y = py + 30, LH = 16;
+    ctx.font = 'bold 15px ui-monospace, monospace';
+    ctx.fillStyle = '#ffe6a8';
+    ctx.fillText(v.title, x0, y);
+    ctx.textAlign = 'right';
+    ctx.font = RADIO_BOLD;
+    ctx.fillStyle = '#9fb6d4';
+    ctx.fillText(clipText(v.ship || 'your ship', 40), x1, y);
+    ctx.textAlign = 'left';
+
+    /* The two tabs; the open one lit. A letter is the inbox's, a call and
+     * a message are the call list's. */
+    y += 26;
+    var onTab = v.mode === 'letter' ? 'inbox' : v.mode === 'list' ? v.tab : 'calls';
+    var tabs = [{ id: 'inbox', t: 'INBOX' + (v.inbox.unread ? '  ' + v.inbox.unread + ' unread' : '') },
+                { id: 'calls', t: 'CALLS' }];
+    var tx = x0;
+    ctx.font = RADIO_BOLD;
+    tabs.forEach(function (tb) {
+      var on = tb.id === onTab, tw0 = ctx.measureText(tb.t).width;
+      ctx.fillStyle = on ? '#ffe9a8' : '#6f84a3';
+      ctx.fillText(tb.t, tx, y);
+      if (on) ctx.fillRect(tx, y + 4, tw0, 2);
+      tx += tw0 + 28;
+    });
+
+    /* A CALL RINGING, over whatever is open. Read with the clock the tick
+     * started it on (performance.now): view().ring asks with Date.now, which
+     * is a different clock from the hooks' `now` the integration note asks
+     * for, so it would never show. */
+    var ring = R.ringing(G, G.t, nowSeconds());
+    if (ring) {
+      y += 12;
+      var lit = Math.floor(nowSeconds() * 2) % 2 === 0;
+      ctx.fillStyle = lit ? 'rgba(255,107,90,0.22)' : 'rgba(255,107,90,0.10)';
+      ctx.fillRect(x0 - 10, y, tw + 20, 22);
+      ctx.font = RADIO_BOLD;
+      ctx.fillStyle = lit ? '#ff8a76' : '#ffb0a6';
+      var rl = 'INCOMING CALL  ·  ' + ring.from + (ring.where ? ' ' + ring.where : '') + '  ·  ' + Math.ceil(ring.left) + ' s' +
+               (v.mode === 'list' && v.tab === 'calls' ? '  —  Enter on its row picks up' : '  —  it is the first row of CALLS');
+      ctx.fillText(clipText(rl, Math.floor(tw / (ctx.measureText('M').width || 7.2))), x0, y + 15);
+      y += 22;
+    }
+
+    /* The foot, from the bottom up: the reader (rule 9, dim, every frame),
+     * the keys, and a note above them. */
+    var foot = py + ph - 12;
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillStyle = '#56687f';
+    ctx.fillText(clipText(v.reader || '', Math.floor(tw / (ctx.measureText('M').width || 6.6))), x0, foot);
+    ctx.fillStyle = '#6f84a3';
+    ctx.fillText(clipText(v.keys || '', Math.floor(tw / (ctx.measureText('M').width || 6.6))), x0, foot - 16);
+    var bodyBot = foot - 34;
+    if (v.note) {
+      var nl = [];
+      radioPush(ctx, nl, v.note, '#ffd36b', true, 0, tw);
+      nl = nl.slice(0, 2);
+      bodyBot -= nl.length * LH;
+      radioDraw(ctx, nl, x0, bodyBot + LH, LH, tw);
+      bodyBot -= 6;
+    }
+    var bodyTop = y + 24;
+
+    if (v.mode === 'letter' && v.letter) drawRadioLetter(ctx, v.letter, x0, tw, bodyTop, bodyBot, LH);
+    else if (v.mode === 'call' && v.call) drawRadioCall(ctx, v.call, x0, tw, bodyTop, bodyBot, LH);
+    else if (v.mode === 'compose' && v.compose) drawRadioCompose(ctx, v.compose, x0, tw, bodyTop, bodyBot, LH);
+    else drawRadioList(ctx, v, x0, tw, bodyTop, bodyBot);
+    ctx.restore();
+  }
+
+  /* The open tab's rows, the selected one marked and kept in view. A row
+   * that is not ready is dimmed with its why under it (doctrine 5). */
+  function drawRadioList(ctx, v, x0, tw, top, bot) {
+    var calls = v.tab === 'calls', tab = calls ? v.calls : v.inbox, rows = tab.rows;
+    ctx.font = RADIO_FONT;
+    if (!rows.length) { ctx.fillStyle = '#6f84a3'; ctx.fillText(tab.empty, x0, top); return; }
+    var hs = rows.map(function (r) { return r.ready === false && r.why ? 34 : 20; });
+    var sel = Math.max(0, Math.min(rows.length - 1, v.sel || 0)), first = sel, used = 0, avail = bot - top + 14;
+    for (var i = sel; i >= 0 && used + hs[i] <= avail; i--) { used += hs[i]; first = i; }
+    var cw = ctx.measureText('M').width || 7.2, y = top, last = first;
+    for (i = first; i < rows.length && y - top + hs[i] <= avail; i++) {
+      var r = rows[i], on = i === sel, off = r.ready === false;
+      if (on) { ctx.fillStyle = 'rgba(127,214,255,0.10)'; ctx.fillRect(x0 - 10, y - 14, tw + 20, hs[i] - 2); }
+      var right = calls ? [r.fee ? r.fee + ' cr' : '', r.status || ''].filter(Boolean).join('  ·  ') : (r.when || '');
+      var left = calls ? r.name + (r.where ? '  ·  ' + r.where : '')
+                       : (r.unread ? '● ' : '  ') + (r.from || '') + '  —  ' + (r.subject || '');
+      ctx.font = on || (!calls && r.unread) ? RADIO_BOLD : RADIO_FONT;
+      var rw = right ? ctx.measureText(right).width + 16 : 0;
+      ctx.fillStyle = off ? '#5d6e85' : on ? '#ffe9a8' : '#cfe0f5';
+      ctx.fillText(clipText((on ? '▸ ' : '  ') + left, Math.max(8, Math.floor((tw - rw) / cw))), x0, y);
+      if (right) {
+        ctx.textAlign = 'right';
+        ctx.font = RADIO_FONT;
+        ctx.fillStyle = off ? '#5d6e85' : r.kind === 'ring' ? '#ff8a76' : '#7e93b3';
+        ctx.fillText(right, x0 + tw, y);
+        ctx.textAlign = 'left';
+      }
+      if (off && r.why) {
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.fillStyle = '#8a7f6a';
+        ctx.fillText(clipText(r.why, Math.floor((tw - 24) / 6.6)), x0 + 24, y + 14);
+      }
+      y += hs[i]; last = i;
+    }
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillStyle = '#56687f';
+    ctx.textAlign = 'right';
+    if (first > 0) ctx.fillText('▲ ' + first + ' more', x0 + tw, top - 20);
+    if (last < rows.length - 1) ctx.fillText('▼ ' + (rows.length - 1 - last) + ' more', x0 + tw, bot + 12);
+    ctx.textAlign = 'left';
+  }
+
+  /* A letter: who, when, what, the body, and what it asks of you. */
+  function drawRadioLetter(ctx, L, x0, tw, top, bot, LH) {
+    var head = [], tail = [], body = [];
+    radioPush(ctx, head, L.from + (L.place ? '  ·  ' + L.place : ''), '#cfe0f5', true, 0, tw);
+    radioPush(ctx, head, L.date + '  ·  ' + L.when, '#7e93b3', false, 0, tw);
+    radioPush(ctx, head, L.subject, '#ffe9a8', true, 0, tw);
+    head.push({ t: '', c: '#000', b: false, x: 0 });
+    (L.body || []).forEach(function (p) { radioPush(ctx, body, p, '#cfe0f5', false, 0, tw); });
+    var lab = null;
+    (L.choices || []).forEach(function (c) { if (c.id === L.answered) lab = c.label; });
+    if (L.answered) radioPush(ctx, tail, 'Answered: ' + (lab || L.answered), '#7dffb0', true, 0, tw);
+    else if (L.expired) radioPush(ctx, tail, 'Too late to answer' + (L.expires ? '  —  ' + L.expires : ''), '#8a7f6a', true, 0, tw);
+    else {
+      if (L.expires) radioPush(ctx, tail, L.expires, '#7e93b3', false, 0, tw);
+      (L.choices || []).forEach(function (c) {
+        radioPush(ctx, tail, (c.sel ? '▸ ' : '  ') + c.label, c.sel ? '#ffe9a8' : '#cfe0f5', c.sel, 0, tw, c.sel);
+      });
+    }
+    if (L.canCall) radioPush(ctx, tail, 'C calls them back', '#7e93b3', false, 0, tw);
+    var room = Math.max(0, Math.floor((bot - top) / LH) + 1 - head.length - tail.length - (tail.length ? 1 : 0));
+    if (body.length > room) { body = body.slice(0, Math.max(0, room - 1)); body.push({ t: '…', c: '#7e93b3', b: false, x: 0 }); }
+    radioDraw(ctx, head.concat(body), x0, top, LH, tw);
+    radioDraw(ctx, tail, x0, bot - (tail.length - 1) * LH, LH, tw);
+  }
+
+  /* A call: the transcript, its last lines kept in view, and under it the
+   * line you are typing with what it was read as. */
+  function drawRadioCall(ctx, c, x0, tw, top, bot, LH) {
+    var head = [], tail = [], script = [];
+    radioPush(ctx, head, c.name + (c.where ? '  ·  ' + c.where : ''), '#ffe9a8', true, 0, tw);
+    (c.lines || []).forEach(function (l) {
+      if (l.who === 'you') {
+        radioPush(ctx, script, 'you: ' + l.text, '#b4f0ff', false, 0, tw);
+        if (l.readAs) radioPush(ctx, script, 'read as: ' + l.readAs, '#5f8a68', false, 40, tw);
+      } else if (l.who === 'set') radioPush(ctx, script, '— ' + l.text, '#7e93b3', false, 0, tw);
+      else radioPush(ctx, script, l.text, '#cfe0f5', false, 0, tw);
+    });
+    if (!c.over) {
+      if (c.hints && c.hints.length) radioPush(ctx, tail, 'try: ' + c.hints.join('  ·  '), '#6f84a3', false, 0, tw);
+      /* A caret that does not blink, as the identity editor's does not. */
+      radioPush(ctx, tail, '> ' + (c.input || '') + '▌', '#ffffff', true, 0, tw);
+      radioDraftLines(ctx, tail, c, tw);
+    }
+    var room = Math.max(0, Math.floor((bot - top) / LH) + 1 - head.length - 1 - tail.length);
+    if (script.length > room) script = script.slice(script.length - room);
+    radioDraw(ctx, head, x0, top, LH, tw);
+    radioDraw(ctx, script, x0, top + (head.length + 1) * LH, LH, tw);
+    radioDraw(ctx, tail, x0, bot - (tail.length - 1) * LH, LH, tw);
+  }
+
+  /* A message to a registration: the code, then the text. */
+  function drawRadioCompose(ctx, m, x0, tw, top, bot, LH) {
+    var out = [];
+    radioPush(ctx, out, 'A LETTER BY REGISTRATION', '#ffe9a8', true, 0, tw);
+    if (m.step === 'text') {
+      radioPush(ctx, out, 'To: ' + (m.to || m.code), '#cfe0f5', true, 0, tw);
+      if (m.delay) radioPush(ctx, out, m.delay, '#7e93b3', false, 0, tw);
+    }
+    out.push({ t: '', c: '#000', b: false, x: 0 });
+    radioPush(ctx, out, m.prompt, '#9fb6d4', false, 0, tw);
+    radioPush(ctx, out, '> ' + (m.step === 'code' ? m.code : m.text) + '▌', '#ffffff', true, 0, tw);
+    if (m.step === 'text') radioDraftLines(ctx, out, m, tw);
+    var room = Math.max(1, Math.floor((bot - top) / LH) + 1);
+    radioDraw(ctx, out.slice(0, room), x0, top, LH, tw);
+  }
+
+  /* THE LAMP: a small light on the panel, lit while mail or a call waits
+   * at the radio, blinking while a call rings, with the waiting line beside
+   * it. It reads the tick's cache and nothing else, so it costs the frame
+   * a measureText and a rectangle — nothing near the predictor's budget. */
+  function drawRadioLamp(ctx, w, y) {
+    var L = radioLamp;
+    if (!L || !(L.mail || L.calls) || G.hyper || G.radio) return;
+    var ring = radioRing, now = nowSeconds();
+    var left = ring ? Math.max(0, Math.ceil(ring.left - (now - radioRingAt))) : 0;
+    var lit = !ring || Math.floor(now * 2) % 2 === 0;
+    var text = ring ? 'RADIO  CALLING  ·  ' + clipText(ring.from, 28) + '  ·  ' + left + ' s'
+                    : clipText(L.line || 'RADIO', 56);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    var tw = ctx.measureText(text).width, bx = w - 14 - tw - 26;
+    panel(ctx, bx, y - 13, tw + 26, 18, false);
+    ctx.fillStyle = lit ? (ring ? '#ff6b5a' : '#ffd36b') : 'rgba(255,107,90,0.25)';
+    ctx.beginPath(); ctx.arc(bx + 11, y - 4, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ring ? (lit ? '#ff8a76' : '#ffb0a6') : '#ffd36b';
+    ctx.fillText(text, bx + 20, y);
+    ctx.restore();
+  }
+
   /* THE HUD STRIP: the four pip bars, bottom left just above the deck
    * (deckTop: the MFD panels when they are up, the function bar when they
    * are not), clickable; and the systems that are hurt, and the air, when
@@ -2657,26 +2963,36 @@
       if (G.title) { handleTitleKey(e); return; }
       if (G.menu) { handleMenuKey(e); return; }
 
-      /* THE FTL RADIO'S WINDOW takes the whole keyboard while it is up
-       * (2026-12-19). It is asked HERE, above the instrument keys, and not
-       * beside the life-support console further down where it was first
-       * planned: that console sits below the F-keys, so F4 pressed at it
-       * changes the panel under the window. Astra asked for a window "which
-       * you can't really easily get to from the F 1-F12 menus", and the
-       * same holds the other way: you leave it with Esc or E, standing
-       * where you stood, not by paging an instrument underneath it. */
-      /* Shut first if the deck it was opened on is gone: drawRadio does
-       * that on the next frame, and a key can arrive before one. */
-      if (G.radio && !(G.walk && G.walk.ship && !G.aboard)) global.Radio.close(G);
-      /* A HELD E IS ONE PRESS (2026-12-20, the same review). E opens it
-       * (walkUse) and E shuts it (Radio.key), and a key held past the
-       * repeat delay sent both in turn: the window flickered, a click
-       * sounding each time, and ended open or shut by chance. The repeats
-       * of E are dropped here and in walkUse; the arrows still repeat, to
-       * run down a list. */
-      if (G.radio && !G.hyper) {
+      /* THE FTL RADIO takes the whole keyboard while it is up (2026-12-21).
+       * HERE, not beside the life-support console's route further down,
+       * which is where the plan put it: by that line Tab has already been
+       * the F5 ship tabs, Enter and C the torpedo panel, the F-keys and
+       * Shift+digits the panels and the power board, and the number row
+       * would follow — and in a call every one of those is a character
+       * somebody is typing. Below only the star close-up, the two Alts,
+       * the title card and the menu, none of which is ever typed. */
+      /* A HELD KEY IS ONE PRESS (review, 2026-12-21). E held a moment too
+       * long opened the window, and its auto-repeat shut it (E leaves the
+       * list), and the next opened it again: a flicker for as long as the
+       * finger stayed down. Esc held backed out of everything and then
+       * opened the menu; Enter held read a line and sent it in one press,
+       * skipping the read-back the second Enter is there to be. So the key
+       * that opened or shut the set has its repeats swallowed until any
+       * fresh press, and inside the set Enter and Esc never repeat — they
+       * are decisions. Every other key still repeats: Backspace held still
+       * deletes, an arrow held still walks the list. */
+      /* Shut first if the deck it was opened on is gone (slice 1, 2026-12-19):
+       * update() does that on the next frame, and a key can arrive before
+       * one - and then it is the game's key, not a hidden window's. */
+      if (G.radio && !radioMayStay()) closeRadio();
+      if (radioHeld && e.repeat && e.key.toLowerCase() === radioHeld) { e.preventDefault(); return; }
+      if (!e.repeat) radioHeld = null;
+      if (G.radio && !G.hyper && global.Radio) {
         e.preventDefault();
-        if (!(e.repeat && String(e.key).toLowerCase() === 'e')) global.Radio.key(G, e.key);
+        var rk = e.key.toLowerCase();
+        if (e.repeat && (rk === 'enter' || rk === 'escape')) return;
+        global.Radio.key(G, e.key);
+        if (!G.radio) radioHeld = rk;
         return;
       }
 
@@ -2869,7 +3185,10 @@
           G.keys.crouch = true; e.preventDefault(); return;
         }
         G.keys[wk] = true;
-        if (wk === 'e' || wk === 'enter') { e.preventDefault(); walkUse(!!e.repeat); }
+        /* A repeat is passed on as `held` (slice 1's guard, 2026-12-20): a
+         * held E that comes to rest on the set must not open it, even
+         * with no press of its own to have set radioHeld. */
+        if (wk === 'e' || wk === 'enter') { e.preventDefault(); walkUse(!!e.repeat); if (G.radio) radioHeld = wk; }
         return;
       }
       /* O stands you up — into your own ship now, not onto the station deck
@@ -3361,6 +3680,16 @@
        * screen live here, and a click that lands on one must never also
        * swing the camera, turn the pilot's head, or fire the guns. */
       if (global.Sound) global.Sound.poke();
+      /* THE FTL RADIO is modal to the mouse too (review, 2026-12-21). Its
+       * window frees the pointer (walkLookWanted), and a freed pointer on
+       * foot is over the icon bar: a click there turned the page or the
+       * power board under the window, out of sight — the F-keys by another
+       * road. The set has no buttons of its own, so while it is up a click
+       * is nobody's. (Slice 1 found the same on 2026-12-20 and emptied
+       * G.hotspots in drawRadio instead; when the two radios became one,
+       * 2026-12-21, this was kept: it stops the click itself, where that
+       * stopped only what the click could find.) */
+      if (G.radio && !G.hyper) return;
       /* The pointer is hidden and captured on foot: it is not over anything,
        * whatever its last on-screen position was. */
       var spot = pointerLocked() ? null : overHot(e.clientX, e.clientY);
@@ -4163,6 +4492,30 @@
 
       case 'comms': {
         var contacts = global.Screens.commsContacts();
+        /* THE READER'S FALLBACK RULES on a draft (2026-12-21; the spec is
+         * docs/superpowers/specs/2026-12-21-reader-fallback-rules.md). The
+         * page's own keys, as the radio's are: while the reader "did not
+         * follow" (rule 5) the arrows walk the two readings it offers, from
+         * none — the game does not pick — and Enter takes the one marked;
+         * while a reading the model reached alone waits on its second yes
+         * (rule 6), Enter is the yes. Otherwise both keys mean what they
+         * always did. `pick` lives on the draft, which is never saved. */
+        var md = G.msgDraft;
+        if (md && !md.pending && global.Messages) {
+          var mch = (md.unsure && md.unsure.choices) || [];
+          if (mch.length && (key === 'arrowdown' || key === 'arrowup')) {
+            var pk = md.pick == null ? -1 : md.pick;
+            md.pick = key === 'arrowdown' ? (pk + 1 >= mch.length ? -1 : pk + 1) : (pk - 1 < -1 ? mch.length - 1 : pk - 1);
+            return true;
+          }
+          if (key === 'enter' && mch.length && md.pick >= 0) {
+            var took = global.Messages.choose(G, md, md.pick);
+            md.pick = -1;
+            if (!took.ok) say(took.why, 3);
+            return true;
+          }
+          if (key === 'enter' && md.confirm && !md.confirmed) { global.Messages.confirm(md); return true; }
+        }
         if (key === 'arrowdown') { G.commsSel = Math.min(contacts.length - 1, G.commsSel + 1); G.piracyMenu = null; G.shipDeal = null; return true; }
         if (key === 'arrowup') { G.commsSel = Math.max(0, G.commsSel - 1); G.piracyMenu = null; G.shipDeal = null; return true; }
         if (key === 'enter') { hailSelected(contacts[G.commsSel]); return true; }
@@ -6830,6 +7183,9 @@
     if (!G.navTarget) return null;
     var e = navEntry(G.navTarget.kind, G.navTarget.id);
     if (e) {
+      /* A lock on a ship with a captain puts her registration in the
+       * radio's book (radio.js); once per contact, not per frame. */
+      if (e.kind === 'ship') radioLearn(e.obj);
       var rel = V.sub(e.pos, G.ship.pos);
       var vrel = V.sub(e.vel, G.ship.vel);
       e.closing = e.range > 1e-9 ? -V.dot(rel, vrel) / e.range : 0;
@@ -8536,6 +8892,8 @@
       say(G.startLine, 16);
       G.startLine = null;
     }
+    /* The FTL radio's slow work: once a real second, not once a frame. */
+    tickRadio();
     if (global.Sim && Sim.warmTransfers && G.sys) {
       var navP = G.navTarget && G.navTarget.kind === 'body' && G.sys.byId ? G.sys.byId[G.navTarget.id] : null;
       Sim.warmTransfers(G.sys, 3, navP && navP.docking ? navP : null);
@@ -8609,6 +8967,10 @@
     /* Off her decks by any road but her hatch — sold out from under you,
      * ordered off, the walk ended — and you are not aboard her any more. */
     if (G.aboard && !G.walk) { G.aboard = null; npcScene = null; }
+    /* The FTL radio's window shuts the moment the walk ends any other way
+     * than Esc: you sat down, rode the lift, a load put you in the seat,
+     * you boarded her, or the jump began (radioMayStay). */
+    if (G.radio && !radioMayStay()) closeRadio();
     /* (The airlock's step is above the walker now: 2026-12-12.) */
     updateTalk();
     /* In the seat, the bridge door slides shut behind you. */
@@ -9437,6 +9799,11 @@
      * Its warp hold joins the encounter's, so one clamp below serves both. */
     var radCap = stepRadiation(G.lastDtSim || 0);
     if (radCap < G.encounter.warpCap) { G.encounter.warpCap = radCap; G.encounter.radHeld = true; }
+    /* A CALL RINGING on the FTL radio holds it too (radio.js, spec section
+     * 6, 2026-12-21): somebody is on the line now, in real seconds, and at
+     * high warp a pilot would never get up in time to answer. Joined to the
+     * same clamp, at 1x, for as long as the tick says it rings. */
+    if (radioRing && !G.hyper && 1 < G.encounter.warpCap) { G.encounter.warpCap = 1; G.encounter.radioHeld = true; }
     /* Who hunts whom among the ships you can see (aggression.js). */
     if (global.Aggression && !G.paused) {
       try { global.Aggression.update(G.sys, G, G.t, G.lastDtSim || 0, HOOKS); }
@@ -9471,7 +9838,9 @@
         G.warpIndex = maxIdx;
         if (!G.encounterWarned) {
           G.encounterWarned = true;
-          say(G.encounter.radHeld
+          say(G.encounter.radioHeld
+            ? 'Call on the FTL radio  —  time warp held at ' + WARPS[maxIdx] + '×'
+            : G.encounter.radHeld
             ? 'Storm in the way — time warp held at ' + WARPS[maxIdx] + '×'
             : G.encounter.dangerClosest < 1000
             ? 'Ship alongside — time warp held at ' + WARPS[maxIdx] + '×'
@@ -9479,7 +9848,7 @@
         }
       }
     }
-    if (!G.encounter.active.length && !G.encounter.radHeld) G.encounterWarned = false;
+    if (!G.encounter.active.length && !G.encounter.radHeld && !G.encounter.radioHeld) G.encounterWarned = false;
 
     /* Combat: weapons, damage, distress calls and the reaping of the dead.
      * Runs after the encounter step so an NPC turned hostile this frame
@@ -17968,8 +18337,10 @@
       }
       if (it.kind === 'galley') { say('Her galley  —  somebody else\'s coffee', 3); return; }
       if (it.kind === 'lifesupport') { say('Her life support  —  her air, and her engineers\' to patch', 4); return; }
-      /* Her radio (2026-12-19). Your window is your own set's: aboard her
-       * it stays shut, and she says why (doctrine 5). */
+      /* Her radio is her master's (radio.js, 2026-12-19; wired 2026-12-21):
+       * your window opens only at your own set, so nothing you type goes
+       * out under her name. Aboard her it stays shut, and she says why
+       * (doctrine 5). */
       if (it.kind === 'radio') { say('Her radio  —  her master\'s set, not yours', 4); return; }
       return;
     }
@@ -18028,9 +18399,10 @@
       /* THE LIFE SUPPORT CONSOLE (systems.js, 2026-11-09): every system's
        * health, the air, the patch in hand, and the power board. */
       if (it.kind === 'lifesupport') { openLsConsole(); return; }
-      /* THE FTL RADIO (radio.js, 2026-12-19). Astra: "an instrument you
-       * interact with on the top deck". This line is the ONLY way its window
-       * opens: no F-key, no panel number, no hotkey. */
+      /* THE FTL RADIO (radio.js, 2026-12-19; wired 2026-12-21). Astra: "an
+       * instrument you interact with on the top deck". This line is the
+       * ONLY way its window opens: no F-key, no panel number, no hotkey.
+       * Not on a held E (`held`): the same E shuts it. */
       if (it.kind === 'radio') { if (!held) openRadio(); return; }
       if (it.kind === 'medcab' || it.kind === 'medkit') {
         say(it.kind === 'medkit' ? 'Medical supplies  —  dressings, a splint, a trauma kit, and the auto-injectors'
@@ -18353,12 +18725,16 @@
     /* The pip strip and the air on foot too, aboard your own ship: the
      * air is the thing you got up to fix (systems.js). */
     if (G.walk.ship && !G.aboard && !G.talk) drawSystemsHud(ctx, w, h, h - FBAR_H - 16);
+    /* The radio's lamp on foot too, top right: a call rings while you walk
+     * to it, and the seconds left are the reason to hurry. */
+    if (G.walk.ship && !G.aboard) drawRadioLamp(ctx, w, 24);
     drawIconBar(ctx, w, h - FBAR_H);
     /* The trade terminal's screen, over the deck: the walk view returns
      * before drawConsole is ever reached, so on foot this is its place. */
     if (G.analyser) drawAnalyser(ctx, w, h);
     /* And the life support console's, for the same reason. */
     if (G.lsConsole) drawLsConsole(ctx, w, h);
+    /* And the FTL radio's (2026-12-21). */
     if (G.radio) drawRadio(ctx, w, h);
     drawRockPanel(ctx, w, h - FBAR_H);
     if (G.walk && G.walk.habitat) drawLiftFade(ctx, w, h - FBAR_H);
@@ -21351,6 +21727,7 @@
        * different and much more dangerous claim than "you cannot tell". */
       var scan = Combat.scanShip(G.ship, nav.obj.spec || nav.obj, G.sys);
       if (scan) {
+        radioLearn(nav.obj);           // your scanner has read her: her registration is in the book
         var hullTxt = scan.level >= 2
           ? Math.round(scan.hullHp) + ' / ' + scan.hullMax
           : pctBar(scan.hullFrac);
@@ -24437,6 +24814,11 @@
       ctx.fillText(G.message, (w - tw) / 2, top - 46);
       ctx.restore();
     }
+
+    /* --- the FTL radio's lamp (2026-12-21): mail or a call waiting at the
+     * set, blinking while a call rings. Bottom right, between the message
+     * line and the footer hint. --- */
+    if (flying()) drawRadioLamp(ctx, w, top - 22);
 
     /* --- footer hint ---
      * Trimmed, too: the icon bar and the soft-key strips already say what
@@ -27788,6 +28170,11 @@
   G.rampFootWorld = rampFootWorld;
   G.navRows = navList;
   G.useNear = walkUse;
+  /* For test/radioroom.test.js and probes: the radio's hooks as the slow
+   * tick hands them over (a call rung through them drops the warp as a
+   * real one does), and the measured ring length of a hull. */
+  G.radioHooks = radioHooks;
+  G.radioRingSeconds = radioRingSeconds;
   /* Exposed for the same reason newGame is: a headless playtest needs to be
    * able to arrive somewhere without starting a career. It is also the hook
    * Save.restore already takes, so this is not a new entry point into the

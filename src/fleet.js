@@ -115,6 +115,12 @@
     var rec = record(ship, portId, name);
     rec.portFaction = flagOf(G.sys, portId);
     rec.berthTo = rec.wagesTo = G.t || 0;
+    /* WHICH STAR (2026-12-20, the FTL radio). Port ids are per system, so
+     * a record that names only its port cannot be called, or ordered, from
+     * anywhere else. The yard's two park sites already stamped this after
+     * the fact (combat.js); doing it here means no caller can forget. An
+     * older save's ships are filled in on load (Radio.fillStars). */
+    if (G.here) { rec.star = G.here.id; rec.starName = G.here.name || null; }
     return add(G, rec);
   }
 
@@ -346,6 +352,7 @@
       }
       if (pay.gone) {
         lines.push(rec.name + "'s crew went a week unpaid and left her");
+        radioNote(G, rec, 'crewLeft', null, t);
         if (Crew && Crew.released) Crew.released(G, rec.crew);
         rec.crew = (rec.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
       } else if (pay.unpaid > 0) {
@@ -383,6 +390,7 @@
           remove(G, rec.id);
           lines.push((rec.portName || 'The harbour') + ' sold the ' + rec.name +
                      ' against ' + owe + ' cr of unpaid berthing');
+          radioNote(G, rec, 'sold', { owed: owe }, t);
         } else {
           lines.push(rec.name + ' owes ' + owe + ' cr in berthing  ·  ' +
                      (worth - owe) + ' cr of hull left to cover it');
@@ -497,13 +505,17 @@
   /* Can she be sent from where she is to `destId`, and if not, why not —
    * in words, because a greyed row that will not say what is wrong is
    * indistinguishable from a bug. */
-  function canOrder(G, rec, sys, destId) {
+  /* `remote` (2026-12-20): the order came by FTL radio (radio.js). The spec:
+   * "the orders the fleet already takes, sent from anywhere." It lifts the
+   * one refusal that is about where YOU are and no other; `sys` must then
+   * be her system, not yours. */
+  function canOrder(G, rec, sys, destId, remote) {
     if (!rec) return { ok: false, why: 'no such ship' };
     if (rec.order) return { ok: false, why: 'she is already under way' };
     if (rec.work) return { ok: false, why: 'she is working ' + rec.work.siteName + ' - recall her first' };
     if (rec.trade) return { ok: false, why: tradeWhy(G, rec) };
     if (!pilotOf(rec)) return { ok: false, why: 'nobody aboard can helm her' };
-    if (rec.star && G && G.here && rec.star !== G.here.id) {
+    if (!remote && rec.star && G && G.here && rec.star !== G.here.id) {
       return { ok: false, why: 'she is at ' + (rec.starName || 'another star') };
     }
     if (!sys || !sys.byId || !sys.byId[rec.port]) {
@@ -601,8 +613,8 @@
     return leg;
   }
 
-  function order(G, rec, sys, destId, t) {
-    var can = canOrder(G, rec, sys, destId);
+  function order(G, rec, sys, destId, t, remote) {
+    var can = canOrder(G, rec, sys, destId, remote);
     if (!can.ok) return can;
     var leg = planLeg(rec, sys, destId);
     if (leg.fuel > (rec.thrusterFuel || 0) + 1e-9) {
@@ -928,6 +940,7 @@
     if (!pilotOf(rec) && w.stopAfter === undefined) {
       w.stopAfter = workCycleAt(w, t);
       lines.push(rec.name + ' has nobody at the helm - she comes home after this run');
+      radioNote(G, rec, 'noHelm', { portName: w.portName }, t);
     }
     var done = workDone(w, t);
     var last = w.stopAfter === undefined ? done - 1 : Math.min(done - 1, w.stopAfter);
@@ -972,6 +985,7 @@
       rec.work = null;
       delete ROUTES[rec.id];
       if (w.mode !== 'keep') lines.push(rec.name + ' has stood down at ' + w.portName);
+      radioNote(G, rec, 'stoodDown', { portName: w.portName, loads: w.booked }, t);
     }
     return lines;
   }
@@ -1139,15 +1153,38 @@
    * same contract as settle. An arrival is a timestamp comparison, so it
    * lands at the right instant whether the player was watching her come
    * in or was three systems away at ten-thousand-x. */
+  /* The system a record's port ids mean something in. */
+  function sysOfRec(G, rec, sys) {
+    if (!rec.star || !G.here || rec.star === G.here.id) return sys;
+    if (!Fleet.systemFor || !G.galaxy || !G.galaxy.stars) return null;
+    var star = G.galaxy.stars.filter(function (s) { return s.id === rec.star; })[0];
+    return star ? Fleet.systemFor(star) : null;
+  }
+  /* A ship's arrival or trouble used to be said once, on the spot, and
+   * then forgotten (the FTL radio's survey, 2026-12-19). The sites that
+   * say it now also tell the radio, which writes a letter where one is
+   * warranted (radio.js noteFleet decides; this only reports). */
+  function radioNote(G, rec, what, info, t) {
+    var R = global.Radio;
+    if (R && R.noteFleet) R.noteFleet(G, rec, what, info, t);
+  }
+
   function tick(G, sys, t) {
     var lines = [], mine = list(G);
     for (var i = 0; i < mine.length; i++) {
       var rec = mine[i], o = rec.order;
       if (!o) continue;
       if (t < o.t0 + o.cruise) continue;
+      /* HER system, not yours (2026-12-20). An order can now be sent by
+       * radio to a ship at another star, so the system handed to tick is
+       * no longer certain to be the one she flew the leg in; and port ids
+       * repeat from star to star, so reading `sys.byId[o.to]` from the
+       * wrong one would flag her berth, and deliver her contracts, at a
+       * stranger's dock. */
+      var osys = sysOfRec(G, rec, sys);
       rec.port = o.to;
       rec.portName = o.toName;
-      rec.portFaction = flagOf(sys, o.to);
+      rec.portFaction = flagOf(osys, o.to);
       /* A PORT CHARGES FOR STORAGE. The days under way were not on a
        * clamp, so the berth clock restarts at the new one; the part-week
        * she left behind at the old port was never a whole week and is
@@ -1162,11 +1199,14 @@
        * this port — the contracts moved aboard her at the last clamp. The
        * port object is needed for its id and name, and she is in this
        * system or the route could not have been flown. */
-      var M = global.Missions, port = sys && sys.byId ? sys.byId[o.to] : null;
+      var M = global.Missions, port = osys && osys.byId ? osys.byId[o.to] : null;
+      var got = [];
       if (M && M.deliverByCarrier && port) {
-        var got = M.deliverByCarrier(G, rec, port, t);
+        got = M.deliverByCarrier(G, rec, port, t);
         for (var g = 0; g < got.length; g++) lines.push(got[g]);
       }
+      /* Said once here and forgotten, until now: the radio keeps it. */
+      radioNote(G, rec, 'arrived', { portName: o.toName, lines: got }, t);
     }
     /* WORK LOOPS in this system book their loads as they come home. A
      * floor and a compare when nothing is due, so it is cheap per frame. */

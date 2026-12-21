@@ -10,3 +10,7 @@
 # them uncompressed and counted every byte against the quota.
 *.gz binary
 *.glb binary
+# Windows batch files must keep CRLF: cmd.exe misreads labels and GOTO in
+# an LF file (tools/crawler-play.cmd, 2026-12-21).
+*.cmd text eol=crlf
+*.bat text eol=crlf

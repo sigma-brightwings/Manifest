@@ -318,3 +318,26 @@ build it. What changed because of it: the mail became a saved dated list;
 the rival shrank to what the game can honestly report; radio orders were
 limited to the orders the fleet already takes; calls now drop time warp; and
 answering a letter was defined.
+
+## Amended 2026-12-20 (Astra)
+
+Astra, 2026-12-20: "This should integrate a basic language model to allow
+the FTL radio to let you stay in contact with other captains you have met,
+other polities, or even the Syndicate. Any ship with a known ship ID number
+as registered with the hull can be sent a message."
+
+This overrides two lines above:
+
+- **The non-goal "a language model writing replies" is narrowed.** The radio
+  uses a language model to READ what the player types: the sentence-embedding
+  reader the game already ships (`src/embedder.js`, MiniLM, offline), behind
+  the same seam `Messages` uses, with the phrase matcher as the fallback. The
+  ANSWER is still composed from the game's own lines, chosen by who is
+  answering and what they think of you. *Claude's call, open for Astra:* a
+  generative model writing the replies is a different size of thing (hundreds
+  of MB, seconds a line on the Crawler's CPU, and not the same words twice
+  for the same seed); `Radio.useWriter` is the seam left for it.
+- **Who can be reached grows:** captains you have met, the powers (a
+  polity's office answers at its capital), the Syndicate, and **any ship
+  whose registration you know**: type the code and send. A message to a
+  registration is mail, not a live call: it is answered by letter.
