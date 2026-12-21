@@ -40,6 +40,34 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-21, every jump gave you back a stock Talon)
+
+Found while testing the shield brake: a Talon with a shield generator
+fitted came out of a jump with none. The arrival in a new system built a
+factory hull at the place she comes out and copied four things onto it from
+the ship that jumped: credits, fuel, reaction mass and cargo. Everything
+else was the factory's. Measured on master, with the real game run under
+node (`test/jumpkeeps.test.js`):
+
+- a Mule arrived as a Talon, with a Talon's hold and a Talon's fittings;
+- a fitted shield generator, loaded missiles and their racks were gone;
+- hull damage was mended, and worn systems were whole again;
+- the radiation dose, the air, the registration and the power pips were as
+  new.
+
+The note over that code has said since October what was meant: "Keep the
+ship and everything in it - the hull crossed the gap". Now it does. The
+factory hull is only where she comes out and which way she faces; the ship
+that jumped is kept whole and set down there. What is let go is what
+belonged to the system she left, because port ids are per system: her
+docking clearances, her departure record and her launch grant.
+
+This changes play, and is meant to: a jump no longer repairs you, and what
+you bought stays bought. Torn out of a corridor, the same.
+
+**Saves:** nothing in a save changes. A career saved after a jump under the
+old code holds the stock Talon it was given; that cannot be put back.
+
 ### Fixed (2026-12-21, she flew down the hub lift's shaft instead of riding it)
 
 Astra, from her berth at Threshold Dock: "cargo elevators still have the
