@@ -12003,7 +12003,12 @@
         /* AND ANY OTHER STAND IN THIS COMPARTMENT (2026-12-21, see
          * below): on foot in somebody else's berth it is that berth's
          * compartment that is drawn, and its stand is not `mine`. */
-        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, section);
+        /* With the inner gate off its seat the rest of the station is in
+         * view and so is every stand in it: that is the view on foot in
+         * another berth, where a filter by compartment took the plate out
+         * from under the ship you had walked up to (seen at Coldwater
+         * Terminal, a yard, whose ten berths share one open bay). */
+        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, innerOpen ? undefined : section);
         if (mine !== null) {
           paintPart(ctx, cam, frame, berthDressing(model, mine, radiusKm),
                     radiusKm, sunDir, tint);
