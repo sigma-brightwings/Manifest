@@ -13184,6 +13184,7 @@
     var d0 = portDoors(role);
     var tri = [], keys = ['shell', 'interior', 'spin'];
     var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    var far2 = 0;                        // the furthest vertex from the middle, squared (portReach)
     var runs = [];                       // which bucket each run of tri is (a sweep's question)
     for (var k = 0; k < keys.length; k++) {
       var m = (keys[k] === 'shell' && d0) ? d0.hull : (yield* openBucketJob(role, keys[k]));
@@ -13202,6 +13203,11 @@
             if (mn < lo[ax]) lo[ax] = mn;
             if (mx > hi[ax]) hi[ax] = mx;
           }
+          var da = a[0] * a[0] + a[1] * a[1] + a[2] * a[2], db = b[0] * b[0] + b[1] * b[1] + b[2] * b[2],
+              dc = c[0] * c[0] + c[1] * c[1] + c[2] * c[2];
+          if (da > far2) far2 = da;
+          if (db > far2) far2 = db;
+          if (dc > far2) far2 = dc;
         }
       }
     }
@@ -13238,9 +13244,22 @@
       }
     }
     TRIDEX[role] = { n: N, lo: lo, inv: inv, tri: tri, bins: bins, mark: 0, runs: runs,
-                     seen: new Int32Array(tri.length / 3) };
+                     seen: new Int32Array(tri.length / 3), reach: Math.sqrt(far2) };
     delete TRI_JOBS[role];
     return TRIDEX[role];
+  }
+
+  /* HOW FAR THE COLLISION MESH REACHES from the model's own middle, in its
+   * radii (2026-12-20) - "radius 1" is the converter's normalisation, not a
+   * bound, and the designs reach 1.01 to 1.48 of it. For Sim.approachGate,
+   * which stops an autopilot clear of the metal.
+   *
+   * ONLY IF THE INDEX IS ALREADY BUILT: this reads what the build measured
+   * and never starts one (portTriangles drains the whole job, 30-150 ms).
+   * undefined: not built yet. null: asked for, and there is no mesh. */
+  function portReach(role) {
+    var ix = TRIDEX[role];
+    return ix ? ix.reach : ix;
   }
 
   /* ---- a door is solid where it actually is ------------------------------
@@ -22757,7 +22776,7 @@
     sectionAt: sectionAt,
     roomAt: roomAt,
     partState: partState,
-    portTriangles: portTriangles,
+    portTriangles: portTriangles, portReach: portReach,
     portSegmentHit: portSegmentHit,
     clearRoute: clearRoute,
     routeLegClear: routeLegClear,

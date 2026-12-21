@@ -100,6 +100,16 @@ Object.keys(SD.RAISED).forEach(function (id) {
      * (or gives up its forward end, where the cockpit moved aft): its
      * aft end and its floor stay. */
     var same = k === 'passage' ? [0, 1, 2, 4] : [0, 1, 2, 3, 4];
+    /* The radio room (2026-12-19) is the last room down the starboard
+     * wall, placed aft of whatever already stands there - and on an S hull
+     * that is her crawlspace, which hangs off the cockpit and so moves
+     * when the cockpit does. Its width, its length and its floor stay;
+     * where it stands along the passage is the crawlspace's to say. */
+    if (k === 'radio') {
+      if ([0, 1, 4].some(function (q) { return Math.abs(a[k][q] - b[k][q]) > 1e-6; }) ||
+          Math.abs((a[k][3] - a[k][2]) - (b[k][3] - b[k][2])) > 1e-6) moved.push(k + ' ' + JSON.stringify(a[k]) + ' -> ' + JSON.stringify(b[k]));
+      return;
+    }
     /* The reactor block (shipdeck.js BLOCK_HULLS) puts the stair inside
      * her bridge deck, aft of the helm: every room aft of it moves aft by
      * the same run, and keeps its shape. */

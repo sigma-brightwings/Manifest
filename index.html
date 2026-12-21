@@ -203,6 +203,8 @@
 <script src="src/digs.js"></script>
 <!-- The relay network and your own com-sat: live prices along the chain. -->
 <script src="src/comsats.js"></script>
+<!-- The FTL radio's window (radio.js): its rules; main.js opens it from the radio room and draws it. -->
+<script src="src/radio.js"></script>
 <!-- Armed defence platforms (milsats.js): after comsats.js, whose RTG
      cycle they run on, and combat.js, whose shot path they join. -->
 <script src="src/milsats.js"></script>
@@ -254,8 +256,15 @@
      (captains.js, above, is the captains out in their ships.) -->
 <script src="src/captain-stories.js"></script>
 <script src="src/main.js"></script>
+<!-- The developer's launcher (devlaunch.js): scenarios, and putting you in
+     one. Inert on its own; main.js's boot reads it for ?start=dev, which
+     only a developer's run honours. Before devharness.js, whose form edits
+     its scenarios. Both load after main.js and are still in time: boot waits
+     for DOMContentLoaded. -->
+<script src="src/devlaunch.js"></script>
 <!-- The developer's panel: does nothing unless the page was opened with
-     ?dev (the unpackaged Electron shell, or `--dev`). ` toggles it. -->
+     ?dev (the unpackaged Electron shell, `--dev` or `--launcher`).
+     Ctrl+` toggles it; plain ` is the station cutaway, as in play. -->
 <script src="src/devharness.js"></script>
 <!-- The reader model (messages.js). A MODULE, so it runs after every classic
      script above and can find window.Messages; it loads in the background

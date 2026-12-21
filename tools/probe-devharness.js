@@ -1,5 +1,6 @@
 /* probe-devharness.js — for tools/electron-probe.cjs: the developer's
- * panel in the real game (2026-11-23). Opens it with the ` key, becomes a
+ * panel in the real game (2026-11-23). Opens it with Ctrl+` (plain ` until
+ * 2026-12-19, when it went back to being the station cutaway), becomes a
  * Capital, stands up, jumps to a room on her 2nd deck, checks her decks,
  * sets the hull to 30 %, and shoots each step.
  *
@@ -9,10 +10,10 @@ const G = window.Game, H = window.DevHarness;
 G.title = null;
 const notes = [];
 if (!H || !H.on) return 'FAIL: harness not on (page search=' + location.search + ')';
-function press(k, code) {
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: code, bubbles: true }));
+function press(k, code, ctrl) {
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: code, ctrlKey: !!ctrl, bubbles: true }));
 }
-press('`', 'Backquote');
+press('`', 'Backquote', true);
 await wait(300);
 const panel = document.getElementById('devh');
 notes.push('panel ' + (panel && panel.style.display === 'block' ? 'open' : 'MISSING'));

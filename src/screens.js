@@ -23,7 +23,7 @@
 
   /* Wired by main.js at boot. Unpacked to bare names so the moved code is
    * byte-for-byte the code that was tested in its old home. */
-  var refuelFromHold, milFuelFromHold;
+  var refuelFromHold, milFuelFromHold, startFieldSweep;
   var G, say, selectPanel, hot, navList, navTargetState, navMark, jettison,
       heldCargo, openMarket, plottedCourse, jumpCandidates, doJump, complyWithDemand,
       hailAuthority, payOutstanding, hailSelected, exitTransfer, shipDealTrade,
@@ -40,6 +40,7 @@
     navMark = api.navMark; jettison = api.jettison; heldCargo = api.heldCargo;
     refuelFromHold = api.refuelFromHold;
     milFuelFromHold = api.milFuelFromHold;
+    startFieldSweep = api.startFieldSweep;
     openMarket = api.openMarket;
     plottedCourse = api.plottedCourse; jumpCandidates = api.jumpCandidates;
     doJump = api.doJump; complyWithDemand = api.complyWithDemand;
@@ -3758,7 +3759,7 @@
                         : notes ? (NOTE ? 'Esc stops writing   ·   kept as you type'
                                         : 'Tab survey   ·   Enter writes   ·   E exports   ·   ↑↓ scroll the log')
                         : fleetTab ? 'Tab status   ·   read-only: to take command, walk to her hatch where she\'s berthed'
-                        : survey ? 'Tab fleet   ·   Shift+M survey on/off   ·   R/M/B/G/I/K/W layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
+                        : survey ? 'Tab fleet   ·   Shift+M survey on/off   ·   Enter field sweep   ·   R/M/B/G/I/K/W layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
                              : (G.ship.docked ? 'Tab guns   ·   F4 trade   ·   ↑↓ select   ·   Del jettison'
                                               : 'Tab guns   ·   ↑↓ select   ·   Del jettison   ·   Shift+Del all' +
                                                 (G.ship.cargo && G.ship.cargo.hydrogen > 0 && G.ship.fuel < G.ship.fuelCap - 0.01 ? '   ·   Enter on hydrogen: to tanks' : '')));
@@ -9020,6 +9021,11 @@
   }
 
   /* The layer row, drawn by the map picture and by the slice alike. */
+  /* Where this row ends: 44, its seven buttons and the gaps between them.
+   * drawFieldSweep keeps clear of it; test/sweepkey.test.js checks that no
+   * button on the scanner lies on another, so a button added here without
+   * moving this number is caught. */
+  var SCAN_LAYER_ROW_R = 552;
   function drawScanLayerButtons(ctx, w, bottom, ui) {
     var bx = 44, by = bottom - 30;
     btn(ctx, bx, by, 80, 22, 'RESOURCES', function () { ui.layer = 'res'; }, { hot: ui.layer === 'res', bold: true, font: 10 }); bx += 84;
@@ -9063,6 +9069,58 @@
         { hot: L.st === 'on' || L.st === 'spin', bold: true, font: 10 });
   }
 
+  /* THE FIELD SWEEP, on the scanner (2026-12-20). The magnetometer pointed
+   * out at the system instead of down at a world (survey.js runSweep): it
+   * hears powered sources, which is how an installation on no chart is
+   * found.
+   *
+   * It was Q on the flight controls, and Q is roll-left. Astra: "we have Q
+   * and E as roll controls on keyboard. One of them is trying to run the
+   * magnetometer also. That should be from a science station only, a room
+   * on board the ship or a panel on the MFD." No hull has a science room
+   * yet, so this is the panel: the screen that already carries the survey
+   * switch and the magnetometer's own map carries the coil's control, and
+   * no flight key does.
+   *
+   * A BUTTON OF ITS OWN rather than a second meaning on the switch: the
+   * switch is a state you leave on and the sweep is a thing you do once,
+   * and it does not need the switch thrown (it never did - the coil has
+   * its own charge). The label carries the state and, when it will not
+   * run, why (doctrine 5); pressed anyway, main.js startFieldSweep says
+   * the same in words. Enter is its key here and nowhere else
+   * (scannerKey). What a sweep HEARD is not on the label: main.js says
+   * it as it lands and the nav list keeps the contacts. */
+  function fieldSweepLabel() {
+    var Sv = global.Survey;
+    var fsw = G.fieldSweep;
+    var st = !Sv || !Sv.magLevel || !Sv.magLevel(G.ship) ? 'none'
+           : G.ship.docked ? 'berth'
+           : fsw ? 'charging' : 'ready';
+    var left = fsw ? Math.max(0, fsw.until - G.t) : 0;
+    return { st: st, text: st === 'none' ? 'FIELD SWEEP  ·  no magnetometer'
+              : st === 'berth' ? 'FIELD SWEEP  ·  not at a berth'
+              : st === 'charging' ? 'FIELD SWEEP  ·  charging, ' + Math.ceil(left) + ' s'
+              : 'FIELD SWEEP  ·  Enter or click' };
+  }
+  /* ON THE SWITCH'S ROW, TO ITS LEFT. The first cut stood it directly above
+   * the switch, and looked at in a browser that was wrong twice: the
+   * message line is drawn across that height, so the sweep's own "coil
+   * charging" covered the button that had just been pressed; and on the
+   * gravity page, in the 1440-wide window the game opens in, it sat on the
+   * line that says what an unexplained mass means. The bottom row is under
+   * both. Narrower than the switch, with shorter words, so the two and the
+   * cutaway pages' layer row all fit from about 1100 px wide; in a window
+   * narrower than that (the shell allows 900) it goes above the switch
+   * after all, because a button on top of the layer row is worse. */
+  var FIELD_SWEEP_W = 210;
+  function drawFieldSweep(ctx, w, bottom) {
+    var L = fieldSweepLabel();
+    var x = w - SURVEY_SWITCH_W - 14 - 8 - FIELD_SWEEP_W, y = bottom - 34;
+    if (x < SCAN_LAYER_ROW_R + 8) { x = w - FIELD_SWEEP_W - 14; y = bottom - 60; }
+    btn(ctx, x, y, FIELD_SWEEP_W, 22, L.text, startFieldSweep,
+        { hot: L.st === 'charging', bold: true, font: 10 });
+  }
+
   /* `hostTop`: drawn inside another screen (F5's SURVEY tab), below that
    * screen's own header and tabs, rather than as a screen of its own. */
   function drawScannerScreen(ctx, w, bottom, hostTop) {
@@ -9071,6 +9129,7 @@
                         'R/M/B/G/I/K/W layer  ·  Shift+M survey on/off  ·  [ ] forecast  ·  V surface  ·  O globe  ·  1/2/3 slice plane  ·  S style  ·  T sweep  ·  wheel or +/- zoom  ·  arrows pan  ·  D drone  ·  E crewed pod  ·  F1 back');
     drawScannerBody(ctx, w, bottom, top);
     drawSurveySwitch(ctx, w, bottom);
+    drawFieldSweep(ctx, w, bottom);
   }
   function drawScannerBody(ctx, w, bottom, top) {
     var Sv = global.Survey, ui = scanUI();
@@ -10243,6 +10302,15 @@
     /* Shift+M is the survey switch everywhere, here included: unshifted M
      * is this screen's MAGNETIC layer, as before. */
     if (key === 'm' && e && e.shiftKey) { surveySwitch(); return true; }
+    /* ENTER RUNS THE FIELD SWEEP (2026-12-20), here and nowhere else: the
+     * same call as the FIELD SWEEP button beside the switch. Enter is "yes"
+     * everywhere in the interface, and on this screen it had no job - in
+     * the seat it flips cockpit and exterior, a view you cannot see from
+     * behind a map. Not Q, which this replaces, and not another letter: the
+     * few this screen leaves alone (A and F are thrust, Q is roll, X stops
+     * a tumble, P is the clock) it leaves alone so that they keep reaching
+     * the ship. A held key repeats, and a repeat is not a second press. */
+    if (key === 'enter') { if (!(e && e.repeat)) startFieldSweep(); return true; }
     if (key === 'r') { ui.layer = 'res'; return true; }
     if (key === 'm') { ui.layer = 'mag'; return true; }
     if (key === 'b') { ui.layer = 'both'; return true; }

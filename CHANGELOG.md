@@ -271,6 +271,34 @@ clearance, and allows for using the landing gear to abort the launch."*
   back with no citation; U again, and Shift+G stood on the pad brings her
   back down; a wanted pilot's U is refused with the port's reason.
 
+### Fixed (2026-12-20, Q and E are roll and nothing else)
+
+Astra: *"we have Q and E as roll controls on keyboard. One of them is
+trying to run the magnetometer also. That should be from a science station
+only, a room on board the ship or a panel on the MFD."*
+
+- **Q no longer runs the magnetometer.** Q has always been roll-left. The
+  field sweep added in 1.3.1 was put on the same key in the seat, so every
+  roll to port also charged the coil, and a ship with no magnetometer said
+  "No magnetometer fitted" at a pilot who had only banked. In the seat, Q
+  and E now roll the ship and do nothing else.
+- **The field sweep is run from the planetary scanner** (Shift+F3, or the
+  SURVEY tab on F5): a **FIELD SWEEP** button beside the survey switch,
+  or **Enter** on that screen. The button says what the coil is doing, or
+  why it will not run: no magnetometer, at a berth, charging and for how
+  long. The sweep itself is unchanged: the same six seconds, the same
+  reach, the same contacts on the nav list.
+- This is the panel half of what she asked for. No hull has a science
+  station room yet; that is not built.
+- The flight card had never listed the sweep's key at all. It does now.
+- `test/sweepkey.test.js` (43 checks, `ground` group) drives the real
+  keys: Q and E in the seat start nothing and say nothing about a coil,
+  held they roll her about her own nose; Enter and the button on the
+  scanner charge the coil and it hears the system; the button lies on no
+  other button from 1920 px wide down to 900. `tools/probe-blacksite.js`
+  runs its sweep from the scanner.
+- **Saves:** unaffected. Nothing here is saved.
+
 ### Fixed (2026-12-16, station lifts and launch bays)
 
 - **The inclined station lifts come down to the floor.** Their shafts
@@ -422,6 +450,12 @@ clearance, and allows for using the landing gear to abort the launch."*
   for the doors and rides the car up like the cockpit's U.
 - **A hop off the pad that settles back lands on the pad.** It used to fall
   the length of the port's shaft and the ship was lost.
+- **Back on the pad, the screen says so (2026-12-20).** A hop that settled
+  back read "Touchdown on" the world, as if on open ground beside the port;
+  it now reads "Back on the pad at" the port, and says R lifts straight up
+  from there. And the path plotted on the way down, with its "impact in"
+  mark still counting, no longer stays drawn under a ship that has landed,
+  on a pad or anywhere else.
 - **Boarding ramps, stairs and lifts ride smoothly.** Ramps and stairs were
   drawn in 20 steps (the Tallyman's stair jumped 0.29 m at a time), and an
   open door shivered every other frame. Every ride now eases in and out with
@@ -471,6 +505,113 @@ Astra: *"Let's do some lasting scorch marks for ships until repair."*
 - **Saves:** unaffected. Scars are still not saved: a reload shows a
   patched hull.
 
+### Added (2026-12-19, the developer's launcher)
+
+Astra: *"I want that developer harness app as a launcher for the game so that
+I can give myself any ship, collection of components, orbit, etc."* And, of
+the station work: *"where does it show things like the point of view inside
+the stations?"*
+
+- **A launcher for developer's runs** (`src/devlaunch.js`, its form in
+  `src/devharness.js`). `npm run launcher`, or `/launcher.html` from
+  `npm run serve`, opens it instead of the title card. It describes a test
+  as a **scenario** and LAUNCH puts you in it from scratch:
+  - **World:** seed, and any star, found by name, with its worlds listed
+    (radius, gravity, air, habitable), its ports and its belt fields.
+  - **Where:** docked at any port; in orbit round any world at a height in
+    radii or km, with an inclination, or polar against the world's own spin
+    axis, at a phase; off any rock of any belt field; held so many km off any
+    body, sunward and matched, nose on. Docked, you can be in the seat,
+    standing aboard her (in a room you name: "reactor", "bridge", "n2"), or
+    **on the station deck in a room** (concourse, bar, crew hall, cargo hall,
+    spine, launch port), standing at one end of it and looking down it.
+  - **Ship:** any hull, the Crawler in any livery, the reactor block A or B.
+    **Fit:** the standard kit and her stock outfit as switches, then any
+    equipment, with the power, fit mass and slots added up as you go and
+    every refusal in the yard's own words. *Fit anyway* puts an over-budget
+    item in a free slot of its kind and says so. Seekers and drones.
+  - **Crew:** nobody, what she needs (crewNeeded, with you flying), or so
+    many of each role, at a rating. Named from the game's own name lists.
+  - **State and view:** credits, fuel, hull %, cargo by commodity, the clock
+    in days (orbits, traffic and markets all move to that day), cockpit or
+    the outside camera, the station cutaway on or off.
+  - **A port model** from `src/ports.js` to dress the port you dock at, for
+    that run only (`Render.assignPort`, before the berth is chosen, so she
+    parks by the model's own bay). The station workshop links here with
+    `?dev=1&start=dev&portModel=<id>`.
+- **Scenarios keep:** by name on this machine, as a link (the address
+  carries the scenario, so reloading launches it again), or as a JSON file
+  that `electron . --scenario=<file>` launches with no form at all. Ready-made
+  ones: the showcase, the mining start, the six Easy and Normal starts, the
+  Threshold Dock concourse on foot, the cutaway of a Talon in her bay, and a
+  crewed navy Capital with you standing aboard. Each built from the start it
+  names (`Start.SHOWCASE`, `Start.plan`), never a copy of its fit.
+- **In a run** the developer's panel has *Launcher*, *Relaunch* (the same
+  scenario again from nothing, which is the point of writing a test down)
+  and *Keep as scenario*, which writes where you are now: docked where you
+  are, or the exact position and velocity against the body pulling hardest.
+- Every part goes through the game's own functions: `Start.outfit`,
+  `Sim.circularOrbit` and `polarOrbit`, `Sim.dockShip`, `startWalk`. Crew
+  names come from their own substream (`fork('devlaunch-crew')`), so a launch
+  moves no draw the universe relies on.
+- **Only in a developer's run.** `?start=dev` does nothing without `?dev`,
+  which the released game never has.
+
+### Fixed (2026-12-19)
+
+- **The station cutaway key works in a developer's run.** The developer's
+  panel took the backtick key before the game could hear it, so since
+  1.6.0 every developer's run (`npm start` from a checkout) could only
+  reach the cutaway through Options. The panel is now **Ctrl+\`**, and plain
+  \` is the cutaway again, as it is for players.
+
+- **Saves:** unaffected. Nothing a launch does is saved (it is the
+  showcase's kind of start, which `Save.store` refuses), the save version
+  is unchanged, and scenarios live in their own localStorage key, never in
+  a save slot.
+
+### Added (2026-12-19, the FTL radio's room)
+
+- **Every ship has a radio room.** All 23 hulls have one, with a desk, a
+  set on the aft wall and a rack of spares. You walk to it: get up (**O**),
+  go down the passage and it is the last door to starboard. On the five
+  ships with a lift (Capital, Carrier, Meridian, Leviathan, Crawler) it is
+  on the bridge deck instead, through a door in the port wall of the lift
+  lobby. A small ship gets a booth 1.3 m wide; the biggest get 2.2 m.
+- **E at the set opens the radio's own window.** It has an inbox and a
+  call list. No F-key opens it and no panel number does: you go to the
+  radio room to use the radio. While it is up the keyboard belongs to it,
+  so **Tab** changes between inbox and call, **Enter** opens a line, and
+  **Esc** or **E** puts you back on your feet where you stood. The mouse
+  is its as well: a click on the F-key bar under it does nothing. Aboard
+  somebody else's ship her radio is her master's, and it says so.
+- **Nothing can be called yet.** The inbox says "No mail" and the call list
+  says "No call signs on file". This is the room and the window only.
+  Calling a relay or one of your own ships, letters, and the rival who
+  writes to you come next, one at a time.
+
+### Changed (2026-12-19, the FTL radio's room)
+
+- **Sump and Heavy Tug are 2.2 m longer inside.** Neither had a free
+  stretch of wall for the door, so the passage grew (8.5 m to 10.7 m) and
+  the hold's deckhead came down from 2.9 m to 2.7 m to stay inside the
+  hull. Their holds carry what they carried. One with a turret fitted
+  does not change: her passage was already 11.0 m and her hold 2.7 m.
+- **The Capital and the Carrier lose two panes of tower glass each, both
+  to port.** The radio room stands off the port side of the lift lobby,
+  behind the port half of the bridge's aft bulkhead: the lobby's port
+  pane and the bridge's port-aft pane are now plating. The starboard
+  panes still look out. (First written here as one pane; the branch's
+  review counted two, 2026-12-20.)
+- **On the Crawler the radio room is 1.9 m wide**, not 2.2, which is what
+  fits beside her lift.
+
+### Saves
+
+- **Saves (the radio):** unaffected. Nothing new is saved: the radio's window is not
+  part of a save, and the room is built from the hull as every other room
+  is. The save version is unchanged.
+
 ### Fixed (2026-12-19, a bribe no longer rewrites the past)
 
 - **Bribing a place twice changed wars that were already over.** The game
@@ -489,6 +630,32 @@ Astra: *"Let's do some lasting scorch marks for ships until repair."*
   has not happened yet.
 - A pilot who never bribed anyone sees no difference: every seed's wars
   and every port are exactly what they were.
+
+### Fixed (2026-12-20, auto-dock stops in front of the doors that open)
+
+- **Auto-dock lined up on the wrong side of the station.** The autopilot
+  flew at the station's middle from whichever side it was on and stopped
+  there. It never asked which berth you were being given, so at a station
+  with doors on more than one face it could stop in front of a row that
+  stays shut, and the port's tug then carried you round the hull to the
+  row that opens. Out of cruise it always arrived off the same face, so
+  at some stations this happened every visit. At Threshold Dock
+  (`kawartha`) you came to rest 157 degrees round the station from your
+  own doors and were carried 4.7 km to them.
+- Auto-dock now flies to your own berth's approach line, the one its
+  lamps mark, and stops there. The port takes hold of you in front of the
+  doors you will go through and draws you straight in.
+- If you hand over on the wrong side of a station, the autopilot flies
+  round the hull itself, well clear of it, before it lines up. It shows
+  AROUND while it does. It is no longer taken by the port the moment it
+  sits still inside the docking envelope on the wrong side.
+- The cruise leg now ends ahead of the station or behind it on its orbit,
+  whichever end your doors face, so the last stretch is a straight line.
+- The stop is also kept clear of the station's own structure. The old one
+  sat inside the reach of the small cylinder's hull.
+- Flying in by hand is unchanged: stop anywhere inside the envelope and
+  the tug comes for you.
+- **Saves:** unaffected. Nothing new is saved.
 
 ### Saves
 

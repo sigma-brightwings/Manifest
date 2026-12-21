@@ -2158,6 +2158,117 @@
 
   function closeLsConsole() { G.lsConsole = null; }
 
+  /* THE FTL RADIO'S WINDOW (2026-12-19). Astra: "FTL radio should be an
+   * instrument you interact with on the top deck, and it's basically an
+   * email inbox and live-chat between your ship and a rival or other
+   * ships", and "the console opens its own window which you can't really
+   * easily get to from the F 1-F12 menus."
+   *
+   * What is on the window and what a key does is radio.js, tested under
+   * plain node. This file only opens it (walkUse, at the set), hands it the
+   * keyboard (the keydown handler) and draws what Radio.view returns. */
+  function openRadio() {
+    if (!global.Radio) return;
+    var r = global.Radio.open(G);
+    if (!r.ok) { say(r.why, 3); return; }
+    G.keys = {};                     // a held W must not walk you off under the window
+    HOOKS.sound('click');
+  }
+
+  function drawRadio(ctx, w, h) {
+    var R = global.Radio;
+    /* The same guard the life-support console has: a room console shuts
+     * when you leave the deck, however you left it (the seat, the hatch, a
+     * load), and never floats over the cockpit. */
+    if (!R || !G.walk || !G.walk.ship || G.aboard) { if (R) R.close(G); else G.radio = null; return; }
+    /* NOTHING UNDER IT TAKES A CLICK (2026-12-20, the branch's review). The
+     * window lets the pointer go (walkLookWanted) and the F-key bar is
+     * drawn live beneath it, so a click on an icon paged the instrument
+     * under the window: FTL RADIO over the F2 page, the keyboard still the
+     * radio's. The key route keeps the keys; this keeps the mouse. It is
+     * drawn after the bar (drawWalkView, the flying HUD), so emptying the
+     * list here is the last word on this frame's hot spots - the idiom of
+     * the menu pages. The window has no buttons of its own yet; when it
+     * does they are pushed after this line. */
+    G.hotspots = [];
+    var v = R.view(G);
+    var pw = Math.min(680, w - 32), ph = Math.min(430, h - 40);
+    var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
+    var cols = Math.floor((pw - 40) / 7.3);
+    panel(ctx, px, py, pw, ph, true);
+    ctx.save();
+    var x0 = px + 20, y = py + 30;
+    ctx.font = 'bold 15px ui-monospace, monospace';
+    ctx.fillStyle = '#ffe6a8';
+    ctx.fillText(v.title, x0, y);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillStyle = '#9fb6d4';
+    var s = G.ship || {};
+    ctx.fillText((s.shipName || (Combat.HULLS[s.hullId] ? Combat.HULLS[s.hullId].name : 'your ship')), px + pw - 20, y);
+    ctx.textAlign = 'left';
+
+    /* The two tabs, the open one lit. */
+    y += 28;
+    var tabs = [['inbox', 'INBOX'], ['calls', 'CALL']], tx = x0;
+    for (var t = 0; t < tabs.length; t++) {
+      var open = v.tab === tabs[t][0];
+      var n = (v[tabs[t][0]].rows || []).length;
+      var tl = tabs[t][1] + (n ? '  ' + n : '');
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      var tw = Math.round(ctx.measureText(tl).width) + 24;
+      ctx.fillStyle = open ? 'rgba(255,176,74,0.16)' : 'rgba(120,160,220,0.08)';
+      ctx.fillRect(tx, y - 15, tw, 22);
+      ctx.fillStyle = open ? '#ffe9a8' : '#7e93b3';
+      ctx.fillText(tl, tx + 12, y);
+      tx += tw + 8;
+    }
+    ctx.fillStyle = 'rgba(120,160,220,0.25)';
+    ctx.fillRect(px + 10, y + 9, pw - 20, 1);
+
+    /* The open tab's rows, or its one line saying there are none. */
+    y += 20;
+    var page = v[v.tab], rows = page.rows || [], rowH = 24;
+    var foot = py + ph - 22, room = Math.max(1, Math.floor((foot - 44 - y) / rowH));
+    if (!rows.length) {
+      ctx.font = '12px ui-monospace, monospace';
+      ctx.fillStyle = '#7e93b3';
+      ctx.fillText(page.empty, x0, y + 17);
+    }
+    /* Scrolled so the selected line is always on the page. */
+    var first = Math.max(0, Math.min(v.sel - room + 1, rows.length - room));
+    if (v.sel < first) first = v.sel;
+    for (var i = first; i < rows.length && i < first + room; i++) {
+      var row = rows[i], ry = y + (i - first) * rowH, on = v.sel === i;
+      var dim = row.ready === false;
+      if (on) { ctx.fillStyle = 'rgba(127,214,255,0.10)'; ctx.fillRect(px + 10, ry, pw - 20, rowH - 2); }
+      ctx.font = (row.unread ? 'bold ' : '') + '12px ui-monospace, monospace';
+      ctx.fillStyle = dim ? '#5d6f8a' : on ? '#ffe9a8' : '#cfe0f5';
+      var line = v.tab === 'inbox'
+        ? (row.unread ? '● ' : '  ') + (row.from || 'Unsigned') + '  —  ' + (row.subject || '(no subject)')
+        : (row.name || 'Unnamed') + (row.where ? '  ·  ' + row.where : '') +
+          (dim && row.why ? '  —  ' + row.why : '');
+      ctx.fillText((on ? '▸ ' : '  ') + clipText(line, cols - 14), x0, ry + 16);
+      if (row.when) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#7e93b3';
+        ctx.fillText(String(row.when), px + pw - 20, ry + 16);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    /* The last refusal, in words, above the footer. */
+    if (v.note) {
+      ctx.font = '12px ui-monospace, monospace';
+      ctx.fillStyle = '#ffd36b';
+      ctx.fillText(clipText(v.note, cols), x0, foot - 22);
+    }
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillStyle = '#7e93b3';
+    ctx.fillText(clipText(v.keys, cols + 8), x0, foot);
+    ctx.restore();
+  }
+
   function worstIndex() {
     var SS = ShipSystems, best = 0, bh = 2;
     for (var i = 0; i < SS.SYSTEMS.length; i++) {
@@ -2546,6 +2657,29 @@
       if (G.title) { handleTitleKey(e); return; }
       if (G.menu) { handleMenuKey(e); return; }
 
+      /* THE FTL RADIO'S WINDOW takes the whole keyboard while it is up
+       * (2026-12-19). It is asked HERE, above the instrument keys, and not
+       * beside the life-support console further down where it was first
+       * planned: that console sits below the F-keys, so F4 pressed at it
+       * changes the panel under the window. Astra asked for a window "which
+       * you can't really easily get to from the F 1-F12 menus", and the
+       * same holds the other way: you leave it with Esc or E, standing
+       * where you stood, not by paging an instrument underneath it. */
+      /* Shut first if the deck it was opened on is gone: drawRadio does
+       * that on the next frame, and a key can arrive before one. */
+      if (G.radio && !(G.walk && G.walk.ship && !G.aboard)) global.Radio.close(G);
+      /* A HELD E IS ONE PRESS (2026-12-20, the same review). E opens it
+       * (walkUse) and E shuts it (Radio.key), and a key held past the
+       * repeat delay sent both in turn: the window flickered, a click
+       * sounding each time, and ended open or shut by chance. The repeats
+       * of E are dropped here and in walkUse; the arrows still repeat, to
+       * run down a list. */
+      if (G.radio && !G.hyper) {
+        e.preventDefault();
+        if (!(e.repeat && String(e.key).toLowerCase() === 'e')) global.Radio.key(G, e.key);
+        return;
+      }
+
       /* THE CATALOGUE sits in front of the flight controls while it is open
        * (2026-11-12). It has to: the arrow keys walk its list, and the same
        * four keys pitch and yaw the ship. It takes only what it uses, so
@@ -2735,7 +2869,7 @@
           G.keys.crouch = true; e.preventDefault(); return;
         }
         G.keys[wk] = true;
-        if (wk === 'e' || wk === 'enter') { e.preventDefault(); walkUse(); }
+        if (wk === 'e' || wk === 'enter') { e.preventDefault(); walkUse(!!e.repeat); }
         return;
       }
       /* O stands you up — into your own ship now, not onto the station deck
@@ -2805,17 +2939,30 @@
          * Not gated on the cockpit view: pressing it in the exterior view
          * sets what you will be looking at when you get back in, which is
          * what every other display toggle here does. */
-        /* Q: THE FIELD SWEEP (2026-11-10). The magnetometer, pointed out
-         * of the system instead of down at a world. It is not instant -
-         * the coil has to charge, and a tight reactor makes it take
-         * longer - so this starts it and tickFieldSweep finishes it.
+        /* Q IS ROLL, AND ONLY ROLL (2026-12-20). There is no `case 'q'`
+         * here, and that is the fix.
          *
-         * Q rather than F or M: F refuels at a berth and M is the map
-         * layer, and a key that does two things in two contexts is how you
-         * end up refuelling when you meant to listen. */
-        case 'q':
-          startFieldSweep();
-          break;
+         * The field sweep (2026-11-10) was bound to Q on these controls,
+         * with a note that said "Q rather than F or M: F refuels at a
+         * berth and M is the map layer, and a key that does two things in
+         * two contexts is how you end up refuelling when you meant to
+         * listen." The reasoning was right and the key was wrong: Q had
+         * been roll-left since before there was a magnetometer
+         * (attitudeCommand reads G.keys.q every frame), so it did two
+         * things in ONE context. Every roll to port charged the coil, and
+         * a ship with no coil said "No magnetometer fitted" at a pilot who
+         * had only banked. Astra: "we have Q and E as roll controls on
+         * keyboard. One of them is trying to run the magnetometer also.
+         * That should be from a science station only, a room on board the
+         * ship or a panel on the MFD."
+         *
+         * So the sweep is run from the survey panel - the planetary
+         * scanner, Shift+F3 or F5's SURVEY tab - by its FIELD SWEEP button
+         * or by Enter there (screens.js fieldSweepLabel, scannerKey). The
+         * same move the manoeuvre node's keys made to Shift+F2: a control
+         * answers on the screen that draws what it is doing. Every letter
+         * on the flight controls is spoken for, so any key chosen here
+         * would have done this to some other one. test/sweepkey.test.js. */
         case 'k':
           /* SHIFT+K is the grav-drive (2026-12-12): the one shifted letter
            * left in flight that is not somebody's layer or scanner. */
@@ -3473,7 +3620,13 @@
    * tight, which is the cost she asked for - and only then does it hear
    * anything. Charging survives time warp because it is measured in sim
    * seconds, so warping through a sweep is legitimate and fast, which is
-   * exactly what you will want to do on the long leg out to a contact. */
+   * exactly what you will want to do on the long leg out to a contact.
+   *
+   * STARTED FROM THE SCANNER, NOT FROM A FLIGHT KEY (2026-12-20): handed to
+   * screens.js through Screens.bind, where the FIELD SWEEP button and that
+   * screen's Enter call it. It was Q, which is roll - see the note where
+   * `case 'q'` used to be. The refusals below are said here, in one place,
+   * so the button and the key cannot give different reasons. */
   function startFieldSweep() {
     var Sv = global.Survey;
     if (!Sv || !Sv.runSweep) return;
@@ -4406,7 +4559,11 @@
    * Two phases. CLOSE flies to a standoff point off the station on a
    * saturated proportional-derivative law; BERTH creeps in along the last
    * few km slowly enough for the capture envelope to catch. The standoff
-   * exists so the approach never cuts through the station itself. */
+   * exists so the approach never cuts through the station itself.
+   *
+   * BERTH, at a station with a rail, creeps in to the GATE of the berth she
+   * is being given rather than to the station's middle (2026-12-20,
+   * autoGate), going round the hull first if she is on the wrong side. */
   function padWords(p) { return p.name + ' has no tug  -  fly her to within 500 m, gear down, and the pad takes her'; }
   function startAutodock() {
     if (G.autodock) { cancelAutodock('cancelled'); return; }
@@ -4632,6 +4789,85 @@
     if (!detour && range < Math.max(lead.dropRange, closeStep)) dropCruise('holding off ' + ss.name, lead.vel);
   }
 
+  /* ---- HER OWN DOOR (2026-12-20) ------------------------------------------
+   * Astra: "the ship lines itself up with one side of the station, only to
+   * then fly to the other side of it and enter doors which are mirrored
+   * there. This is a bug. The ship should not need to stop in front of
+   * doors that don't open."
+   *
+   * The approach aimed at the station's middle and stopped wherever that
+   * put it; the port's tug then carried the hull round to the berth it had
+   * actually been given. Sim.approachGate is the stop that belongs to that
+   * berth - a point on its own door's lamp line - and the three things
+   * below are how the autopilot uses it: fly to the gate (round the hull
+   * under her own power if she is on the wrong side of it), be taken only
+   * from in front of her own doors, and come out of cruise on the gate's
+   * side of the station in the first place.
+   *
+   * KEPT ON THE AUTOPILOT, because finding it is not cheap: assignBerth is
+   * 0.3 to 10 ms a call (measured, kawartha) - most of a frame - and far
+   * more the first time anything asks a station where its bays are, which
+   * the arrival used to be the one to pay and the engaging keypress now
+   * may be. What can change it is who is in the bays - a full
+   * row of small berths and the heavy one free is the heavy bay, lent - so
+   * until she is cleared the port's occupancy is asked again every couple
+   * of seconds (berthStatus, 30-110 us) and the berth is only worked out
+   * again when that answer changes. Once cleared the berth is the port's
+   * word and does not move; the look every couple of seconds is then only
+   * at whether the station's art has turned up since. */
+  var AUTO_GATE_ASK = 2000;         // ms between looks at the bays, before clearance
+  var AUTO_GATE_STALL = 8000;       // ms at rest short of the gate before the tug takes her anyway
+  var AUTO_ROUND_LAT = 0.3;         // of her thrust, spent holding the arc round a station
+  function autoGate(ad) {
+    var st = ad && ad.target;
+    if (!st || ad.mode !== 'dock' || st.kind !== 'station' || st.surface || st.underground ||
+        !Sim.approachGate) return null;
+    var now = performance.now(), k = ad.gate;
+    var cleared = Combat.isCleared(G, st);
+    if (k && k.port === st && k.cleared === cleared && now < k.askAt) return k.g;
+    var lend = cleared ? G.ship.lentBay === st.id : !!Sim.berthStatus(st, G.sys, G.t, G.ship).lend;
+    /* And the station's own art, which arrives after the system does: a
+     * gate worked out before it is the unmodelled hall's (Sim.gateSource). */
+    var src = Sim.gateSource(st);
+    var g = (k && k.port === st && k.lend === lend && k.src === src) ? k.g
+          : Sim.approachGate(st, Sim.berthOnOffer(G.ship, st, G.sys, G.t));
+    ad.gate = { port: st, cleared: cleared, lend: lend, src: src, g: g, askAt: now + AUTO_GATE_ASK };
+    return g;
+  }
+
+  /* The ship in the gate's own frame: the port's, in station radii. */
+  function autoGateFrame(st) {
+    var b = Sim.portBasis(st, G.sys, G.t);
+    if (!b) return null;
+    var r = st.radius || 1, rel = V.sub(G.ship.pos, b.entrance.pos);
+    return { b: b, r: r,
+             p: { x: V.dot(rel, b.east) / r, y: V.dot(rel, b.north) / r, z: V.dot(rel, b.up) / r } };
+  }
+  function autoGateWorld(f, l) {
+    return V.addScaled(V.addScaled(V.addScaled(f.b.entrance.pos, f.b.east, l.x * f.r),
+                                   f.b.north, l.y * f.r), f.b.up, l.z * f.r);
+  }
+
+  /* IS THE AUTOPILOT STILL SHORT OF ITS GATE - somewhere the capture must
+   * not take her from yet. Engaged at rest inside the envelope she is
+   * "close enough and slow enough" on the very first tick, on whichever
+   * side of the station she happened to be, and the tug would have her
+   * before the autopilot had moved: the bug again, by another door.
+   *
+   * NEVER WORSE THAN IT WAS, though. A hull that cannot get to its gate -
+   * dry tanks, a wall it is leaning on - and has sat at rest for
+   * AUTO_GATE_STALL is taken where it is, as every hull used to be. The
+   * caller clears the stall clock whenever she is moving. */
+  function autoShortOfGate(ad) {
+    var g = autoGate(ad);
+    if (!g) return false;
+    var f = autoGateFrame(ad.target);
+    if (!f || Sim.atGate(g, f.p)) { ad.gateStall = null; return false; }
+    var now = performance.now();
+    if (!ad.gateStall) ad.gateStall = now;
+    return now - ad.gateStall < AUTO_GATE_STALL;
+  }
+
   /* WHERE THE AUTOPILOT PARKS YOU: a little ahead of the station on its own
    * orbit, moving with it. A ship there is in the same orbit as the
    * station, so it stays put relative to it — the station neither runs
@@ -4640,7 +4876,17 @@
    *
    * "Ahead" is along the station's velocity relative to what it orbits,
    * with the radial part taken out. Something with nothing to orbit (a
-   * ship lock, a station with no parent) gets its own position back. */
+   * ship lock, a station with no parent) gets its own position back.
+   *
+   * OR A LITTLE BEHIND IT (2026-12-20), which is the same orbit and stays
+   * put just as well. Always ahead meant always arriving off the station's
+   * prograde face, and a berth whose doors open retrograde was then the
+   * whole station away. So: whichever end of the track her gate is on.
+   * Decided while she is still far out and then left alone - the bays can
+   * change their mind on the way in, and a park point that swapped ends in
+   * the last few hundred kilometres would send the bubble across the
+   * station to reach it. A gate that turns out to be on the other side is
+   * what the approach's own way round is for. */
   var AUTO_LEAD_MIN = 40;           // km ahead of the station, at least
   function autoLeadPoint(ad, ss) {
     var st = ad.target;
@@ -4663,7 +4909,19 @@
     var v = V.sub(ss.vel, ps.vel);
     var along = V.sub(v, V.scale(radial, V.dot(v, radial)));
     if (!(V.len(along) > 1e-12)) return out;
-    out.pos = V.addScaled(ss.pos, V.norm(along), lead);
+    along = V.norm(along);
+    if (!ad.leadSide || V.dist(G.ship.pos, ss.pos) > lead * 6) {
+      var side = 1, g = autoGate(ad), gb = g ? Sim.portBasis(st, G.sys, G.t) : null;
+      if (gb) {
+        var gdir = V.add(V.add(V.scale(gb.east, g.gate.x), V.scale(gb.north, g.gate.y)),
+                         V.scale(gb.up, g.gate.z));
+        /* A gate square to the track (a ring's hub, on the orbit's own
+         * axis) is as near one end as the other: ahead, as it always was. */
+        if (V.dot(gdir, along) < -0.1 * g.gateR) side = -1;
+      }
+      ad.leadSide = side;
+    }
+    out.pos = V.addScaled(ss.pos, along, lead * ad.leadSide);
     out.lead = lead;
     return out;
   }
@@ -5060,7 +5318,7 @@
      * last stretch. Flying straight at a docking port from three thousand
      * kilometres means arriving with the whole structure between you and
      * where you wanted to be. */
-    var standoff = st.dockCaptureRadius * (ad.phase === 'close' ? 2.6 : 0.35);
+    var standoff = st.dockCaptureRadius * (ad.phase === 'close' ? 2.6 : (Sim.APPROACH_STOP || 0.35));
     ad.phase = range < st.dockCaptureRadius * 4 ? 'berth' : 'close';
 
     /* ---- A PORT ON A WORLD IS NOT A RENDEZVOUS --------------------------
@@ -5124,9 +5382,20 @@
     }
     G.warpIndex = Math.min(want, WARPS.length - 1);
 
+    /* THE LAST STRETCH IS FLOWN TO HER OWN DOOR'S GATE, not to the
+     * station's middle (see autoGate). `plan.direct` is the straight line
+     * to it; otherwise the aim is the next point of the way round the
+     * hull, or - hard against it - straight out. */
+    var plan = null, gate = (!ground && !shaftAxis && ad.phase === 'berth') ? autoGate(ad) : null;
+    var gf = gate ? autoGateFrame(st) : null;
+    if (gf) {
+      plan = Sim.approachAim(gate, gf.p);
+      plan.pos = autoGateWorld(gf, plan.aim);
+    }
     var aim = ground ? ground.aim
             : (shaftAxis && ad.phase === 'close')
               ? V.addScaled(shaftMouth.pos, shaftAxis, standoff)
+              : plan ? plan.pos
               : V.addScaled(ss.pos, V.norm(V.scale(rel, -1)), standoff);
     /* And whatever the aim, not through a world on the way to it. The
      * ground plan owns its own host; anything else in the way — including
@@ -5185,6 +5454,17 @@
       var toEnv = Math.min(dAim, V.dist(G.ship.pos, ss.pos)) - capR * 1.1;
       vWant = Math.min(speedCap,
                        vTerm + Math.sqrt(2 * brake * 0.5 * Math.max(0, toEnv)));
+    } else if (plan && !plan.direct && !plan.climb && !detour) {
+      /* ROUND THE STATION, AT A SPEED THE ARC CAN BE HELD AT. The aim is
+       * a point that keeps moving ahead of her, so braking distance to it
+       * means nothing; what bounds the speed is turning - v*v/r of
+       * sideways thrust on an arc of radius r, and a third of what she
+       * has is the share given to that, the rest left for the law's own
+       * corrections. From further out than the arc she may come in as
+       * fast as she can still slow to that by the time she is on it. */
+      var arcV = Math.sqrt(AUTO_ROUND_LAT * G.ship.maxAccel * gate.roundR * gf.r);
+      vWant = Math.min(speedCap, arcV + Math.sqrt(2 * brake * Math.max(0, range - gate.shellR * gf.r)));
+      ad.phase = 'around';
     } else {
       vWant = Math.min(speedCap, Math.sqrt(2 * brake * Math.max(0, dAim)));
     }
@@ -6206,8 +6486,8 @@
   }
   function walkLookWanted() {
     if (G.freeLook && G.viewMode === 'cockpit' && !G.walk && flying() && !menuOpen() &&
-        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
-    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.rockOutpostPanel);
+        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.radio && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
+    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.rockOutpostPanel);
   }
   /* `ask` only from inside an input event; every frame only ever lets go. */
   function syncPointerLock(ask) {
@@ -7729,6 +8009,11 @@
   function advancePrediction(dtReal) {
     if (!G.showPrediction || G.ship.landed || G.ship.docked) {
       G.trajJob = null;
+      /* A ship on the ground has no path (2026-12-16). The last one plotted
+       * on the way down stayed on screen, its "impact in 80 s" counting on
+       * under a hull already standing on her gear - after any landing, and
+       * after every hop off a port's launch pad that settled back onto it. */
+      if (G.ship.landed) G.trajectory = null;
       return;
     }
 
@@ -8904,6 +9189,12 @@
         say(G.ship.crashed
           ? 'Impact with ' + G.ship.landedOn.name + ' at ' + fmtSpeed(G.ship.impactSpeed) + '   (B to respawn)'
           : Sim.onPad(G.ship, G.sys, G.t) ? 'Down on the pad at ' + Sim.onPad(G.ship, G.sys, G.t).name + groundHitNote(G.ship) + '  -  it has her. O stands you up, U lifts her off'
+          /* Back on a port's launch pad (2026-12-16): a hop off it that
+           * settled again. Named, so it does not read as a landing somewhere
+           * on the open ground beside it - "Touchdown on Mirven IV" said
+           * nothing about the pad she was standing on, or that R from here
+           * is the same straight lift it was the first time. */
+          : G.ship.landedAt && G.ship.landedAt.pad && G.sys.byId[G.ship.landedAt.pad] ? 'Back on the pad at ' + G.sys.byId[G.ship.landedAt.pad].name + groundHitNote(G.ship) + '  —  drive shut down. R starts her, and lifts her straight up once she is hot'
           : 'Touchdown on ' + G.ship.landedOn.name + groundHitNote(G.ship) + '  —  drive shut down. R starts her, and lifts her once she is hot', 8);
         G.warpIndex = 0;
       }
@@ -8939,7 +9230,17 @@
          * choose. */
         var autoUncleared = G.autodock && G.autodock.mode === 'dock' &&
                             !Combat.isCleared(G, G.dockTarget);
-        if (G.dockStatus.inRange && G.dockStatus.slowEnough && !autoUncleared) {
+        /* NOR FROM IN FRONT OF THE WRONG DOORS (2026-12-20). The envelope
+         * is the whole station and then some, so "close enough and slow
+         * enough" is true on every side of it; an autopilot is taken only
+         * from its own door's line (autoShortOfGate). By hand it is still
+         * wherever she chooses to stop, and the tug comes for her. */
+        var autoShort = false;
+        if (G.autodock && G.autodock.mode === 'dock' && G.autodock.target === G.dockTarget) {
+          if (G.dockStatus.inRange && G.dockStatus.slowEnough) autoShort = autoShortOfGate(G.autodock);
+          else G.autodock.gateStall = null;
+        }
+        if (G.dockStatus.inRange && G.dockStatus.slowEnough && !autoUncleared && !autoShort) {
           /* Traffic control has a warrant list. A wanted ship sitting in
            * the envelope is not docked; it is loitering outside a door
            * that will not open. Surface pads stay usable — nobody can
@@ -17635,7 +17936,9 @@
     ctx.restore();
   }
 
-  function walkUse() {
+  /* `held`: the key is repeating, not pressed. Only the radio asks: the
+   * same E shuts its window, so a held one must not open it again. */
+  function walkUse(held) {
     var w = G.walk, it = w && w.near;
     if (!it) return;
     /* Under way, your pilot is IN the seat, so the seat is behind her: E
@@ -17689,6 +17992,9 @@
       }
       if (it.kind === 'galley') { say('Her galley  —  somebody else\'s coffee', 3); return; }
       if (it.kind === 'lifesupport') { say('Her life support  —  her air, and her engineers\' to patch', 4); return; }
+      /* Her radio (2026-12-19). Your window is your own set's: aboard her
+       * it stays shut, and she says why (doctrine 5). */
+      if (it.kind === 'radio') { say('Her radio  —  her master\'s set, not yours', 4); return; }
       return;
     }
     if (w.ship) {
@@ -17746,6 +18052,10 @@
       /* THE LIFE SUPPORT CONSOLE (systems.js, 2026-11-09): every system's
        * health, the air, the patch in hand, and the power board. */
       if (it.kind === 'lifesupport') { openLsConsole(); return; }
+      /* THE FTL RADIO (radio.js, 2026-12-19). Astra: "an instrument you
+       * interact with on the top deck". This line is the ONLY way its window
+       * opens: no F-key, no panel number, no hotkey. */
+      if (it.kind === 'radio') { if (!held) openRadio(); return; }
       if (it.kind === 'medcab' || it.kind === 'medkit') {
         say(it.kind === 'medkit' ? 'Medical supplies  —  dressings, a splint, a trauma kit, and the auto-injectors'
                                  : 'The medical cabinet  —  stocked, sealed, and checked at every port', 5);
@@ -18073,6 +18383,7 @@
     if (G.analyser) drawAnalyser(ctx, w, h);
     /* And the life support console's, for the same reason. */
     if (G.lsConsole) drawLsConsole(ctx, w, h);
+    if (G.radio) drawRadio(ctx, w, h);
     drawRockPanel(ctx, w, h - FBAR_H);
     if (G.walk && G.walk.habitat) drawLiftFade(ctx, w, h - FBAR_H);
   }
@@ -24187,6 +24498,7 @@
     if (G.market) drawMarket(ctx, w, h);
     if (G.analyser) drawAnalyser(ctx, w, h);
     if (G.lsConsole) drawLsConsole(ctx, w, h);
+    if (G.radio) drawRadio(ctx, w, h);
     drawRockPanel(ctx, w, h);
     /* The captain's card goes over the market, because half his lessons are
      * read while you are standing at it; under the menu and the title. Not
@@ -27342,6 +27654,9 @@
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,
+      /* And the field sweep, for the same reason (2026-12-20): it is run
+       * from the scanner now, not from Q. */
+      startFieldSweep: startFieldSweep,
       plottedCourse: plottedCourse, jumpCandidates: jumpCandidates,
       /* The wake read, handed over so the SCANNER page can quote the same
        * thing the world layer is captioning. One source, so the panel and
@@ -27382,13 +27697,27 @@
 
     /* ?start=showcase (start.js SHOWCASE): its own seed, and no save read
      * or written — see there. */
-    var asked = (/[?&]start=(showcase|mining|arrival)(?:&|$)/.exec(location.search || '') || [])[1];
+    var asked = (/[?&]start=(showcase|mining|arrival|dev)(?:&|$)/.exec(location.search || '') || [])[1];
     var showcase = global.Start && (asked === 'showcase' || asked === 'arrival' ? global.Start.SHOWCASE
                                   : asked === 'mining' ? global.Start.MINING_START : null);
+    /* ?start=dev (devlaunch.js, 2026-12-19): the developer's launcher. Only
+     * in a developer's run — the released game has no ?dev, so the same
+     * address there is an ordinary boot. A scenario in the address is
+     * launched; none opens the launcher's form over a scratch career. Never
+     * a save read or written, on the showcase's terms (G.showcase). */
+    var devAsk = asked === 'dev' && global.DevHarness && global.DevHarness.on && global.DevLaunch ? true : false;
+    var devScn = devAsk ? global.DevLaunch.fromLocation(location) : null;
     var seed = showcase ? showcase.seed
+             : devScn ? devScn.seed
              : decodeURIComponent((location.hash || '').replace(/^#/, '')) || 'kawartha';
     newGame(seed);
     if (showcase) { if (asked === 'mining') miningStart(); else if (asked === 'arrival') arrivalWatchStart(); else showcaseStart(); }
+    if (devAsk) {
+      /* The form's scratch career is not a career either: no lessons. */
+      G.showcase = true;
+      G.tutorial = null;
+      if (devScn) global.DevLaunch.apply(G, devScn, global.GameDev, { fresh: false });
+    }
 
     /* If this seed has a career saved, pick it up where it left off. The
      * universe regenerated identically from the seed a moment ago; the save
@@ -27396,7 +27725,7 @@
      * the main menu, New career — no longer a letter key. */
     var restored = null;
     if (global.Save) {
-      var saved = showcase ? null : global.Save.load(seed);
+      var saved = showcase || devAsk ? null : global.Save.load(seed);
       if (saved) {
         try {
           global.Save.restore(G, saved, { enterSystem: enterSystem });
@@ -27435,7 +27764,9 @@
      * row and it is already selected, so getting in is one key. */
     /* ...except the arrival watch, which is for a phone with no keys to
      * press Resume on: it goes straight to the sky. */
-    G.title = G.watch ? null : { sel: 0, edit: null, note: restored };
+    /* ...and so does a developer's launch: the launcher is its own card. */
+    G.title = G.watch || devAsk ? null : { sel: 0, edit: null, note: restored };
+    if (devAsk && !devScn && global.DevHarness.launcher) global.DevHarness.launcher(true);
 
     var last = performance.now();
     (function frame(now) {
@@ -27544,8 +27875,10 @@
   global.Game = G;
   /* The developer's panel (devharness.js) gets to stand you up and talk
    * through the same functions the game does; nothing else of main.js's
-   * insides is lent out. */
-  global.GameDev = { startShipWalk: startShipWalk, say: say, deckLabel: deckLabel };
+   * insides is lent out. The launcher (devlaunch.js) also needs the chase
+   * camera's distance for the hull it has just built, as showcaseStart
+   * does. */
+  global.GameDev = { startShipWalk: startShipWalk, say: say, deckLabel: deckLabel, chaseDist: chaseDist };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();
