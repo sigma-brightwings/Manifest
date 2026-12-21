@@ -166,7 +166,7 @@ function serveGameScheme() {
   });
 }
 
-function createWindow() {
+function createWindow(opts) {
   const win = new BrowserWindow({
     /* Full screen from the first frame: a cockpit with a title bar above it
      * is a cockpit in a box. F11 gets the desktop back. The width/height
@@ -213,7 +213,12 @@ function createWindow() {
    * either a bug or something unwelcome. Links open in the real browser;
    * the window itself never leaves the game. */
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/.test(url)) shell.openExternal(url);
+    /* One address opens a window of the shell's own: the station workshop
+     * (electron/workshop.js, 2026-12-20). That lets a page of the game,
+     * the developer's panel say, offer the workshop as a plain link
+     * without the renderer being handed Node to start it with. */
+    if (url === WORKSHOP_URL) openWorkshop();
+    else if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (event, url) => {
@@ -228,6 +233,14 @@ function createWindow() {
    * none of it reached the game, so the game could not report it. These
    * lines put the reason in a file you can read afterwards. */
   watchForCrashes(win);
+
+  /* A game window the station workshop asked for opens on the address it
+   * named: the game with a model the workshop has just converted, to be
+   * looked at where it will be flown. Only ever the game's own page. */
+  if (opts && opts.url && opts.url.startsWith('game://psg/index.html')) {
+    win.loadURL(opts.url);
+    return win;
+  }
 
   /* A developer's run (not packaged, or started with --dev) opens the
    * page with ?dev, which turns on the developer's panel (devharness.js).
@@ -271,9 +284,22 @@ app.on('child-process-gone', (event, details) => {
            ' (exit ' + details.exitCode + ')' + (details.name ? ' ' + details.name : ''));
 });
 
+/* THE STATION WORKSHOP (2026-12-20). `--workshop` (npm run workshop) opens
+ * the port-model editor in a window of its own instead of the game, and a
+ * page can ask for it by opening WORKSHOP_URL. Everything about it is in
+ * electron/workshop.js, required only here, when it is wanted: the
+ * packaged game does not carry the workshop's tools and must not trip
+ * over their absence at startup. The workshop is handed the way to open a
+ * game window, so there is still one place that builds one. */
+const WORKSHOP_URL = 'game://psg/workshop';
+function openWorkshop() {
+  require('./workshop.js').open({ openGame: (url) => createWindow({ url }) });
+}
+
 app.whenReady().then(() => {
   serveGameScheme();
-  createWindow();
+  if (process.argv.includes('--workshop')) openWorkshop();
+  else createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
