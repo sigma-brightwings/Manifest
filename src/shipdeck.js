@@ -2174,6 +2174,84 @@
     return found;
   }
   function deckFy(p, dk) { return p.deckY && p.deckY[dk] !== undefined ? p.deckY[dk] : p.floorY; }
+  /* WHAT A DOOR OPENS ONTO, OVER IT (2026-12-21). Astra, on the Capital:
+   * "there are no markings for rooms". A hundred and twenty compartments,
+   * and the only way to learn which was which was to walk in and wait for
+   * the deck readout. A Navy hull marks every one: so over each naval
+   * doorway, on both faces of its bulkhead, a lit plate naming the room on
+   * the OTHER side - the one you are about to walk into - and under it
+   * that room's compartment number (navaldeck.js: deck-frame-position-use)
+   * on a merchant's hull there is no number, only the name. A passageway is
+   * not signed: you are never in doubt that you are walking into one, and
+   * a plate over every cross-passage door would be a wall of them.
+   * Nothing here draws from the rng. */
+  var PLACARD_SKIP = { passage: true, cross: true, lobby: true };
+  function navalPlacards(m, p) {
+    var rooms = p.rooms.filter(function (r) { return r.kind === 'naval'; });
+    /* What was signed, room ids, for test/shipdeck.test.js. */
+    var signed = p.naval ? (p.naval.placards = p.naval.placards || {}) : {};
+    function nameOf(r) {
+      return String(r.label || '').split(/\s{2,}/)[0].toUpperCase();
+    }
+    p.doors.forEach(function (d) {
+      if (!(d.naval || d.navalFrame) || !d.wall) return;
+      var fy = deckFy(p, d.deck), t0 = d.wall[0], t1 = d.wall[1];
+      var alongX = d.axis !== 'x', c = alongX ? (d.xc !== undefined ? d.xc : 0) : d.zc;
+      var lo = null, hi = null;                    // the room on the low side of the wall, and the high
+      rooms.forEach(function (r) {
+        if (r.deck !== d.deck) return;
+        var a0 = alongX ? r.x0 : r.z0, a1 = alongX ? r.x1 : r.z1;
+        if (!(c > a0 && c < a1)) return;
+        var near = alongX ? [r.z1, r.z0] : [r.x1, r.x0];
+        if (Math.abs(near[0] - t0) < 1e-3) lo = r;
+        if (Math.abs(near[1] - t1) < 1e-3) hi = r;
+      });
+      /* Read from the low side (facing +), it names the high room; and the
+       * other way round. */
+      [[lo, hi, t0 - 0.012, -1], [hi, lo, t1 + 0.012, 1]].forEach(function (side) {
+        var here = side[0], there = side[1];
+        if (!here || !there || PLACARD_SKIP[there.sub]) return;
+        var name = nameOf(there);
+        if (!name) return;
+        var ceil = fy + (here.y1 || 2.4), n = alongX ? [0, 0, side[3]] : [side[3], 0, 0];
+        var yName = Math.min(ceil - 0.12, fy + DOOR_H + 0.3);
+        if (yName - 0.09 < fy + DOOR_H + 0.02) return;   // no room over the door
+        var px = Math.min(0.018, 1.6 / Math.max(1, name.length * 4));
+        var at = function (y) { return alongX ? [c, y, side[2]] : [side[2], y, c]; };
+        plate(m, at(yName), n, name, px);
+        signed[there.id] = name;
+        if (there.comp && yName - 0.2 > fy + DOOR_H + 0.03) placard(m, at(yName - 0.165), n, there.comp, 0.011, '#9fb4c2');
+      });
+    });
+    /* A ROOM WITH NO DOOR TO SIGN: below her damage-control deck a main
+     * bulkhead has no door (navaldeck.js), so her magazines, storerooms
+     * and machinery are reached down a ladder or a trunk. Those are named
+     * on their own bulkheads, inside, fore and aft, as a compartment is
+     * stencilled: what you have climbed down into. Not on a wall the
+     * reactor's window is cut in (its room's forward wall, its control's
+     * aft one). */
+    var winWall = {};
+    ((p.naval && p.naval.reactors) || []).forEach(function (rx) {
+      if (rx.window) { winWall[rx.room + '|z1'] = true; winWall[rx.control + '|z0'] = true; }
+    });
+    rooms.forEach(function (r) {
+      if (signed[r.id] || PLACARD_SKIP[r.sub] || r.sub === 'tramway') return;
+      var name = nameOf(r);
+      if (!name) return;
+      var fy = deckFy(p, r.deck), ceil = fy + (r.y1 || 2.4), y = Math.min(ceil - 0.35, fy + 2.2);
+      var px = Math.min(0.024, (r.x1 - r.x0 - 1) / Math.max(1, name.length * 4));
+      if (px < 0.008) return;
+      var cx = (r.x0 + r.x1) / 2, any = false;
+      [['z1', -1], ['z0', 1]].forEach(function (w) {
+        if (winWall[r.id + '|' + w[0]]) return;
+        var z = r[w[0]] + w[1] * 0.012, n = [0, 0, w[1]];
+        plate(m, [cx, y, z], n, name, px);
+        if (r.comp) placard(m, [cx, y - px * 9, z], n, r.comp, px * 0.6, '#9fb4c2');
+        any = true;
+      });
+      if (any) signed[r.id] = name;
+    });
+  }
   function navalMesh(m, pal, p) {
     var rs = p.rooms.filter(function (r) { return r.kind === 'naval'; });
     if (p.naval) p.naval.spill = [];
@@ -2320,6 +2398,7 @@
         quad(m, [xc - DOOR_HW, fy + 0.002, t0], [xc + DOOR_HW, fy + 0.002, t0], [xc + DOOR_HW, fy + 0.002, t1], [xc - DOOR_HW, fy + 0.002, t1], sill);
       }
     });
+    navalPlacards(m, p);
     /* Ladders, scuttles and trunk hatches, from their items' lower ends. */
     p.items.forEach(function (it) {
       if (it.kind !== 'climb' || !it.up) return;

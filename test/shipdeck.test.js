@@ -1075,5 +1075,29 @@ console.log('--- the bridge bulkhead is drawn once (2026-12-16) ---');
         looked + ' hulls' + (twice.length ? ': ' + twice.join(', ') : ''));
 })();
 
+/* ---- every compartment is marked (2026-12-21) -------------------------
+ * Astra, on the Capital: "there are no markings for rooms". Every naval
+ * room you can walk into - not a passageway - is named: over a door into
+ * it, or, below the damage-control deck where its bulkheads have none, on
+ * its own bulkheads inside (shipdeck.js navalPlacards). */
+(function () {
+  console.log('--- every compartment is marked ---');
+  var bare = [], counts = [];
+  ids.forEach(function (id) {
+    var p = R.shipInterior(ship(id)).plan, decks = p.decks || { main: p }, signed = null, n = 0;
+    for (var k in decks) if (decks[k].naval && decks[k].naval.placards) signed = decks[k].naval.placards;
+    for (var k2 in decks) {
+      decks[k2].rooms.forEach(function (r) {
+        if (r.kind !== 'naval' || /^(passage|cross|lobby|tramway)$/.test(r.sub)) return;
+        n++;
+        if (!signed || !signed[r.id]) bare.push(id + ' ' + k2 + ' ' + r.label);
+      });
+    }
+    if (n) counts.push(id + ' ' + n);
+  });
+  check('every naval room is named, over its door or on its bulkhead', !bare.length,
+        bare.length ? bare.slice(0, 6).join('; ') + (bare.length > 6 ? ' ... ' + bare.length : '') : counts.join(', '));
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
