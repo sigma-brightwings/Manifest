@@ -3158,14 +3158,15 @@
              * you take. Orbital docks are open clamps and stay free to
              * leave — nothing is holding you in. */
             var leaving = G.sys.byId[G.ship.docked];
-            if (leaving && leaving.surface && !Combat.launchCleared(G, leaving)) {
-              say(leaving.name + ': "The doors are shut. Request launch on F4."', 5);
-              HOOKS.sound('warn');
-              break;
-            }
             /* A ground port lets you out the way you came in: the exit-pad
              * transfer, which spends the launch clearance itself when the
-             * car reaches the surface (the doors stay open until then). */
+             * car reaches the surface (the doors stay open until then).
+             *
+             * ASKING FOR THE CAR IS ASKING FOR LAUNCH (Astra, 2026-12-20).
+             * U used to stop here at shut doors and send you to F4 for a
+             * permission the transfer was about to ask for anyway; now it
+             * asks (exitTransfer -> Combat.requestLaunch), and a refusal
+             * still says why in the port's own words. */
             if (leaving && leaving.surface) { exitTransfer(leaving); break; }
             if (leaving) Combat.spendLaunch(G);
           }
@@ -6725,11 +6726,8 @@
       var here = G.sys.byId[G.ship.docked];
       if (here && here.surface) {
         G.market = null;
-        if (!Combat.launchCleared(G, here)) {
-          say(here.name + ': "The doors are shut. Request launch on F4."', 5);
-          HOOKS.sound('warn');
-          return;
-        }
+        /* Asking for the car asks for launch too (2026-12-20); see the
+         * cockpit's U. */
         exitTransfer(here);
         return;
       }
@@ -7537,6 +7535,26 @@
    * would only be a second thing to explain. */
   function toggleGear() {
     var s = G.ship;
+    /* ON THE WAY OUT OF A GROUND PORT, THE GEAR IS THE ABORT (Astra,
+     * 2026-12-20). On the car, in its last metres or stood on the pad it
+     * set her down on, Shift+G turns the launch round and the car takes
+     * her back down to the berth she left. Sim.abortTransfer says where
+     * it applies; everywhere else the gear is the gear. */
+    if (!s.docked && Sim.abortTransfer) {
+      var back = Sim.abortTransfer(s, G.sys, G.t);
+      if (back) {
+        /* The permissions, settled so arriving is not an offence: the
+         * launch is given back, and the berth she is going back to is
+         * hers - the port cleared her in, so arriveAtPort spends it
+         * rather than booking a pilot for doing what she was told. */
+        Combat.spendLaunch(G);
+        Combat.grantClearance(G, back);
+        G.padHoldSaid = false;
+        if (global.Sound) global.Sound.fx('click');
+        say(back.name + ': "Launch aborted. Stay on the car, we are taking you back down to your berth."', 6);
+        return;
+      }
+    }
     if (s.docked || s.landed) {
       say('Gear is bearing the ship — not while we are down', 3);
       return;

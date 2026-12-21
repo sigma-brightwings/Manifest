@@ -293,12 +293,13 @@
       words: function (G, tut) {
         return tut.surfaceStart
           ? 'Ground ports keep their doors shut, and nobody opens them for a pilot who hasn\'t asked. ' +
-            'Same channel: Request launch permission. Then U, and the car takes you up the shaft ' +
-            'and sets her down on the launch pad.'
+            'U asks for you: it requests launch and the transfer in one, and the car takes you up the shaft ' +
+            'and sets her down on the launch pad. Change your mind on the way, Shift+G, the gear, ' +
+            'and the car takes you back down.'
           : 'An orbital clamp holds you by nothing but good manners. U lets go.';
       },
       goal: function (G, tut) {
-        return tut.surfaceStart ? 'F4 → Request launch permission  ·  then U to ride up to the pad'
+        return tut.surfaceStart ? 'U: launch and ride up to the pad  ·  Shift+G aborts'
                                 : 'U to undock';
       },
       progress: function (G) {
@@ -454,7 +455,7 @@
         var lead = tut && tut.contract ? 'Signed. ' : '';
         if (!G.ship.docked) return lead + 'There\'s flying I want to see, and you\'re already off the clamp: get clear of anything with walls.';
         return here && here.surface
-          ? lead + 'Before you go anywhere, there\'s flying I want to see. Ground doors again: F4, Request launch permission, then U.'
+          ? lead + 'Before you go anywhere, there\'s flying I want to see. Ground doors again: U asks for launch and the car.'
           : lead + 'Before you go anywhere, there\'s flying I want to see. U lets go of the clamp. Some ports carry ' +
             'you out on their own rail; the rest just push you off nose-first at walking pace, and then you\'re ' +
             'inside her hull until you\'re past the doors. Don\'t turn in there. Feather W, Shift for fine thrust, ' +
@@ -462,7 +463,7 @@
       },
       goal: function (G) {
         var here = G.ship.docked && G.sys && G.sys.byId[G.ship.docked];
-        return here && here.surface ? 'F4 → Request launch permission  ·  then U'
+        return here && here.surface ? 'U: launch and ride up  ·  Shift+G aborts'
                                     : 'U to undock  ·  then Shift+W, straight out through the doors';
       },
       progress: function (G, tut, env) {

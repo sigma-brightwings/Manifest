@@ -40,6 +40,32 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-21, leaving a ground port)
+
+Astra: *"requesting to be taken to the launch bay also grants launch
+clearance, and allows for using the landing gear to abort the launch."*
+
+- **U at a ground port asks for launch and the car in one.** It used to
+  stop at "The doors are shut. Request launch on F4." and send you to ask
+  for the permission the transfer was about to ask for anyway. Now U (in
+  the cockpit or the market) requests launch on your behalf; granted, the
+  car takes you up, and refused, the port says why as before. The F4
+  *Request launch permission* line still works for a pilot who wants the
+  doors open before deciding. The tutorial's launch lessons say so.
+- **Shift+G aborts the launch.** On the car, in its last metres, or stood
+  on the launch pad before you lift, the gear turns the launch round and
+  the car takes her back down to her berth. On the car the ride simply
+  reverses from where she is, so nothing jumps; on the pad it is the same
+  ride a landing gets. The launch permission is given back and the port
+  clears you in, so going back is not docking unannounced. Off the pad,
+  Shift+G is the gear again. (`Sim.abortTransfer`, main.js `toggleGear`)
+- **Saves:** unaffected; nothing new is stored.
+- **Tests:** `launchabort.test.js` boots the game at Harrow Hold
+  (`kawartha`): U from the berth with no clearance starts the car; Shift+G
+  on the car reverses it with no jump in the port's frame and docks her
+  back with no citation; U again, and Shift+G stood on the pad brings her
+  back down; a wanted pilot's U is refused with the port's reason.
+
 ### Fixed (2026-12-20, Q and E are roll and nothing else)
 
 Astra: *"we have Q and E as roll controls on keyboard. One of them is
