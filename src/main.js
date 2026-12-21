@@ -7861,6 +7861,11 @@
   function advancePrediction(dtReal) {
     if (!G.showPrediction || G.ship.landed || G.ship.docked) {
       G.trajJob = null;
+      /* A ship on the ground has no path (2026-12-16). The last one plotted
+       * on the way down stayed on screen, its "impact in 80 s" counting on
+       * under a hull already standing on her gear - after any landing, and
+       * after every hop off a port's launch pad that settled back onto it. */
+      if (G.ship.landed) G.trajectory = null;
       return;
     }
 
@@ -9018,6 +9023,12 @@
         say(G.ship.crashed
           ? 'Impact with ' + G.ship.landedOn.name + ' at ' + fmtSpeed(G.ship.impactSpeed) + '   (B to respawn)'
           : Sim.onPad(G.ship, G.sys, G.t) ? 'Down on the pad at ' + Sim.onPad(G.ship, G.sys, G.t).name + groundHitNote(G.ship) + '  -  it has her. O stands you up, U lifts her off'
+          /* Back on a port's launch pad (2026-12-16): a hop off it that
+           * settled again. Named, so it does not read as a landing somewhere
+           * on the open ground beside it - "Touchdown on Mirven IV" said
+           * nothing about the pad she was standing on, or that R from here
+           * is the same straight lift it was the first time. */
+          : G.ship.landedAt && G.ship.landedAt.pad && G.sys.byId[G.ship.landedAt.pad] ? 'Back on the pad at ' + G.sys.byId[G.ship.landedAt.pad].name + groundHitNote(G.ship) + '  —  drive shut down. R starts her, and lifts her straight up once she is hot'
           : 'Touchdown on ' + G.ship.landedOn.name + groundHitNote(G.ship) + '  —  drive shut down. R starts her, and lifts her once she is hot', 8);
         G.warpIndex = 0;
       }
