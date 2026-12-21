@@ -85,6 +85,129 @@ and lifts off as it did before. New `test/padspot.test.js` (ground group,
 `transfer.test.js` had a check that pinned the old height; `portleave.test.js`
 gains two (her gear on the deck, and unmoved by a second settling).
 
+### Added (2026-12-21, the shield brake)
+
+Astra: "for the braking can we have the shields turned up higher for faster
+braking, but at the cost of brightening or lengthening the amount of time
+the shields respond to being impinged upon by solar wind?" Asked whether
+that was for the look or should matter in play: "Matter in play". Asked
+what it should cost: "Paid in shield".
+
+Coming out of slipspace, the power you hold on the shields channel
+(`Shift+3`) now sets how hard the exit field brakes you:
+
+| Shield pips | Drives are yours after | Shield charge spent | Shield rings for |
+|---|---|---|---|
+| 0 | 16.3 s | none | no |
+| 1 | 13.5 s | none | no |
+| 2 (balanced) | 11.3 s | none | no |
+| 3 | 9.5 s | 10 of 40 | 12 s |
+| 4 | 8.0 s | 20 of 40 | 24 s |
+
+- **The hold is new, and it is on every arrival.** Until the brake has
+  stopped you, the cruise drive, a new jump and the intercept assist refuse,
+  and say how many seconds are left ("Still shedding the corridor, 6 s to
+  go"). Before this they answered the instant you were out. Thrusters and
+  guns are yours throughout. A pause does not run the wait down and time
+  warp does not shorten it. An autopilot that wants the cruise drive waits
+  for it without a word.
+- **A rung shield.** After a brake harder than balanced the shield rings:
+  it does not recharge, it gives no cover for silent running, and it glows
+  brighter in a star's wind. Asking for silent running is refused, with the
+  seconds left; if you were already dark when you came out, cover drops,
+  the strip under the reticle reads "SHIELD RINGING 18 s", and cover comes
+  back by itself when the ring is out. The ring runs down in game time, in
+  cruise as well as out of it, and slower the harder the wind blows, so
+  close to a star it lasts up to twice as long. The STATUS panel shows it
+  on the shield row ("20 / 40 ring 18s").
+- **No generator, no choice.** A hull with no shield generator always
+  brakes balanced, whatever its pips: the drive's own exit field does the
+  work and there is nothing to turn up. A shield too low to cover the price
+  pays what it has and brakes only as much harder as it paid for. Jumping
+  again while still ringing leaves the longer ring, not the two added.
+- **Quoted before you pay.** The slipspace drive page (`F8`) has a seventh
+  line, "shield brake", with the wait and the price at the pips you hold
+  now, in amber when it costs.
+- **What it does not do.** A hard brake does not bring you out nearer the
+  world. I proposed that, then measured it over 88 systems
+  (`tools/measure-arrival.js`): the difference is about 1.7 seconds of
+  cruise, so it was dropped. What the brake buys is being free sooner,
+  which matters when something is waiting at the exit.
+- **The numbers.** The waits are measured from the brake's own curve
+  (`tools/measure-brake.js`). The prices and ring times are a first table,
+  not yet flown by a person. The glow's strength was set from pictures on a
+  software renderer and has not been seen on a real GPU.
+- Only your own ship. Everyone else arrives on the plain curve.
+
+Code: `src/shieldbrake.js` (the rules), `src/slipspace.js` (the curve takes
+a drag factor), `src/main.js` (the hold, the glow), `src/combat.js` (the
+ring holds the recharge and the cover), `src/screens.js` (the quote).
+Tests: `test/shieldbrake.test.js`, `test/shieldbrakeplay.test.js` (the whole
+game, with a real jump at four pips), and additions to `arrival`,
+`saveroundtrip` and `textoverlap`.
+
+**Saves:** one number is added to the ship (seconds of ring left). The save
+version does not change; a save from before loads as not ringing. The hold
+itself is not saved: load in mid-brake and the drives are yours. A new
+career, a load and a replacement hull all start with no hold.
+
+**After review (2026-12-21).** A second reader flew the branch and found
+four faults, each fixed with a test that failed first: silent running
+dropped during the ring without the strip saying why; the ring did not run
+down in cruise; the jump page made a new brake curve every frame while a
+part-paid shield recharged (600 frames, 20 MB), so the drag factor is now
+taken to the nearest twentieth; and the hold outlived the career it began
+in. Known and left for a ruling: time warp runs the ring and the recharge
+at warp speed while the hold stays in real seconds, so at 100x the price of
+a hard brake is gone before the hold is.
+
+**After the whole-suite run (2026-12-21).** The first run of every test
+group on the finished branch was red in one place: the arrival watch
+(`?start=arrival`, the phone demo). Its glow ends on the wall clock and the
+new hold counts frames, so after a hidden tab the glow was gone with the
+drives still held; the watch counted a jump the drive had refused and sat
+a minute with nothing happening. It now waits the hold out the way it
+waits the glow out. `render.test.js` failed on it first (1 failed), then
+with three checks written for it (3 failed), and passes now (1194).
+
+### Fixed (2026-12-21, every jump gave you back a stock Talon)
+
+Found while testing the shield brake: a Talon with a shield generator
+fitted came out of a jump with none. The arrival in a new system built a
+factory hull at the place she comes out and copied four things onto it from
+the ship that jumped: credits, fuel, reaction mass and cargo. Everything
+else was the factory's. Measured on master, with the real game run under
+node (`test/jumpkeeps.test.js`):
+
+- a Mule arrived as a Talon, with a Talon's hold and a Talon's fittings;
+- a fitted shield generator, loaded missiles and their racks were gone;
+- hull damage was mended, and worn systems were whole again;
+- the radiation dose, the air, the registration and the power pips were as
+  new.
+
+The note over that code has said since October what was meant: "Keep the
+ship and everything in it - the hull crossed the gap". Now it does. The
+factory hull is only where she comes out and which way she faces; the ship
+that jumped is kept whole and set down there. What is let go is what
+belonged to the system she left, because port ids are per system: her
+docking clearances, her departure record, her launch grant, a tow cable, a
+liner's boarding tube and a bay a port had lent her.
+
+This changes play, and is meant to: a jump no longer repairs you, and what
+you bought stays bought. It also no longer forgives: the crew you hired,
+what they are paid up to, passengers aboard, the marks on hot cargo and a
+harbour lien against the hull all lived on the ship and were wiped with
+her; they cross now. A tear-out into deep space never replaced the ship
+and is unchanged.
+
+After review (2026-12-21): the first cut of this fix kept a tow cable
+across the jump, and the cable then hauled her to whatever port carried
+the same id in the new system. Fixed with a failing test first; a jump
+leaves the cable behind, as it always did.
+
+**Saves:** nothing in a save changes. A career saved after a jump under the
+old code holds the stock Talon it was given; that cannot be put back.
+
 ### Changed (2026-12-21, a station's berths are rooms of the station)
 
 Astra: "Treat the interior of stations as walkable - do not spawn a
