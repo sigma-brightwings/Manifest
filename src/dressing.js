@@ -803,8 +803,12 @@
       var txt = 'BERTH ' + (br.index + 1) + ' ' + br.size;
       var hh = 0.22, top = d.h + 0.12;
       if (top + hh + 0.15 > H) return;
-      wallPlate(K, P, u - textWidth(txt, hh) / 2 - 0.15, top, u + textWidth(txt, hh) / 2 + 0.15, top + hh + 0.16, 0.05, '#0b0d10', { bias: -0.02 });
-      neonText(K, P, txt, u, top + 0.08, hh, 0.065, SIZE_COL[br.size] || '#ffffff');
+      /* A station's own berth says more than its number over its door,
+       * and says it live (walk.js signQuads): nothing is painted here.
+       * The cabinet below still draws, so the spine's stream is asked
+       * the same questions either way. */
+      if (!br.bay) wallPlate(K, P, u - textWidth(txt, hh) / 2 - 0.15, top, u + textWidth(txt, hh) / 2 + 0.15, top + hh + 0.16, 0.05, '#0b0d10', { bias: -0.02 });
+      if (!br.bay) neonText(K, P, txt, u, top + 0.08, hh, 0.065, SIZE_COL[br.size] || '#ffffff');
       /* And a red fire cabinet between doors, now and then. */
       if (rng.next() < 0.5) {
         var fu = u + (d.w / 2 + 0.9) * (rng.next() < 0.5 ? -1 : 1);
@@ -939,8 +943,95 @@
     return { quads: K.quads, solids: solids, seats: [], noStrip: true };
   }
 
+  /* ---- A STATION'S OWN BERTH (2026-12-21) ----------------------------------
+   * Astra: "station berths should already be walkable". walk.js lays one
+   * of these for every berth the port really has, whoever is or is not in
+   * it (its `bay`), and so this dresses the ROOM and never the ship: the
+   * stand painted on the floor is the box every hull the berth takes
+   * fits inside (room.stand), with the berth's number in it big enough to
+   * read from the far wall, and everything that stands on the floor
+   * stands outside that box. Come back with another hull, or walk in when
+   * it is empty, and it is the same bay.
+   *
+   * dressHangar's furniture at a bay's spacing. A hangar sized to one
+   * hull is a few hundred square metres; these are measured off the
+   * station's walls and run to two hectares, and a rib every three metres
+   * and a lamp every seven is tens of thousands of plates a berth. Whose
+   * ship is in it is not written here at all: that sign is walk.js's
+   * (signQuads), because it changes and this does not. */
+  function dressBay(plan, room, rng) {
+    var K = Kit(), solids = [];
+    var H = room.y1, st = room.stand;
+    var x0 = room.x0, x1 = room.x1, z0 = room.z0, z1 = room.z1, W = x1 - x0, D = z1 - z0;
+    grime(K, rng, room, Math.min(60, Math.round(W * D / 120)), '#22262a');
+    fixtures(K, room, Math.max(2, Math.round(W / 16)), Math.max(2, Math.round(D / 16)), '#dfe9ff');
+    /* The stand: a yellow line round it, and corner chevrons inside. */
+    var LW = 0.3;
+    [[st[0], st[1], st[2], st[1] + LW], [st[0], st[3] - LW, st[2], st[3]], [st[0], st[1], st[0] + LW, st[3]], [st[2] - LW, st[1], st[2], st[3]]].forEach(function (b) {
+      K.quad([[b[0], 0.006, b[1]], [b[2], 0.006, b[1]], [b[2], 0.006, b[3]], [b[0], 0.006, b[3]]], '#d9a521', { bias: -0.012 });
+    });
+    /* The berth's number on the floor, read from the door: as tall as a
+     * fifth of the stand, in the stand's corner nearest the door. A floor
+     * is seen from above, so its "wall point" is u across, v away from
+     * the door, lying flat. */
+    var door = plan.doors.filter(function (d) { return d.a === room.id || d.b === room.id; })[0];
+    var fromLow = door ? Math.abs(door.at - x0) < 0.01 : room.side > 0;
+    var nh = Math.max(2, Math.min(8, (st[2] - st[0]) / 5)), num = String((room.index || 0) + 1);
+    var floorP = fromLow ? function (u, v, d) { return [st[0] + 1.5 + v, 0.004 + d * 0.01, st[3] - 1.5 - u]; }
+                         : function (u, v, d) { return [st[2] - 1.5 - v, 0.004 + d * 0.01, st[1] + 1.5 + u]; };
+    var cwN = nh * 0.95, kN = nh / 6, uN = 0;
+    for (var ci = 0; ci < num.length; ci++, uN += cwN) {
+      var g = FONT[num.charAt(ci)];
+      if (!g) continue;
+      g.split('|').forEach(function (line) {
+        var pts = line.split(' ').map(function (p) { var xy = p.split(','); return [uN + xy[0] * kN * 0.68, xy[1] * kN]; });
+        for (var j = 0; j + 1 < pts.length; j++) tube(K, floorP, pts[j], pts[j + 1], 0.3, '#d9a521', nh * 0.09, true);
+      });
+    }
+    /* Hazard stripes at the foot of every wall, and ribs up them. */
+    ['x0', 'x1', 'z0', 'z1'].forEach(function (side) {
+      var P = wallPoint(room, side), L = wallLen(room, side);
+      for (var u = 0; u < L - 0.01; u += 2.4) {
+        wallPlate(K, P, u, 0, Math.min(L, u + 1.2), 0.4, 0.012, '#d9a521', { bias: -0.015 });
+      }
+      for (var r = 6; r < L - 2; r += 8) {
+        var a = P(r - 0.2, 0, 0), b = P(r + 0.2, H, 0.3);
+        var rx0 = Math.min(a[0], b[0]), rx1 = Math.max(a[0], b[0]), rz0 = Math.min(a[2], b[2]), rz1 = Math.max(a[2], b[2]);
+        if (blockedNear(plan, room, (rx0 + rx1) / 2, (rz0 + rz1) / 2, 2.0)) continue;
+        /* Clear of the sign over the door, which is as wide as its words. */
+        if (door && (side === 'x0' || side === 'x1') && Math.abs(door.at - (side === 'x0' ? x0 : x1)) < 0.01 &&
+            Math.abs((rz0 + rz1) / 2 - (door.z0 + door.z1) / 2) < 14) continue;
+        K.box(rx0, 0, rz0, rx1, H, rz1, S.rib || '#3a4048');
+      }
+    });
+    /* A gantry rail across, over the stand, the way a bay lifts things. */
+    var gz = (z0 + z1) / 2, gy = Math.min(H - 0.6, (room.bay && room.bay.stand ? room.bay.stand.h : 20) + 6);
+    K.box(x0 + 0.3, gy - 0.5, gz - 0.4, x1 - 0.3, gy, gz + 0.4, '#c9a227', { under: 0.5 });
+    /* Crates along the side walls, and a bowser parked off the stand. */
+    function offStand(xa, za, xb, zb) { return xb < st[0] - 1 || xa > st[2] + 1 || zb < st[1] - 1 || za > st[3] + 1; }
+    for (var x = x0 + 2; x < x1 - 3.4; x += 5.5) {
+      [[z0 + 0.4, z0 + 1.6], [z1 - 1.6, z1 - 0.4]].forEach(function (zz) {
+        if (rng.next() < 0.5) return;
+        if (!offStand(x, zz[0], x + 1.2, zz[1])) return;
+        if (blockedNear(plan, room, x + 0.6, (zz[0] + zz[1]) / 2, 1.0)) return;
+        crateStack(K, rng, x, zz[0], x + 1.2, zz[1], solids, 3);
+      });
+    }
+    var bwx = (st[0] + st[2]) / 2 + rng.range(-3, 3), bwz = st[3] + 2.4 < z1 - 2 ? st[3] + 1.6 : st[1] - 2.8;
+    if (offStand(bwx - 1.25, bwz - 0.05, bwx + 1.25, bwz + 1.15) && bwz > z0 + 0.6 && bwz + 1.15 < z1 - 0.6 &&
+        bwx - 1.3 > x0 + 0.6 && bwx + 1.3 < x1 - 0.6 && !blockedNear(plan, room, bwx, bwz + 0.5, 1.6)) {
+      K.box(bwx - 1.2, 0.25, bwz, bwx + 1.2, 1.25, bwz + 1.1, '#8a6a1f');
+      K.box(bwx - 1.25, 0.0, bwz - 0.05, bwx + 1.25, 0.25, bwz + 1.15, '#2b2f33');
+      K.prism(bwx + 0.6, bwz + 0.55, 0.32, 0.32, 1.25, 1.45, 8, '#1c1e20');
+      solids.push([bwx - 1.25, bwz - 0.05, bwx + 1.25, bwz + 1.15]);
+    }
+    ceilingPipes(K, room, ['z0', 'z1'], H);
+    return { quads: K.quads, solids: solids, seats: [], noStrip: true };
+  }
+
   /* ---- A BERTH: the room at the end of a ship's hatch ------------------ */
   function dressBerth(plan, room, rng) {
+    if (room.bay) return dressBay(plan, room, rng);
     if (room.hangar) return dressHangar(plan, room, rng);
     var K = Kit(), solids = [];
     var H = room.y1;
@@ -1154,11 +1245,14 @@
   var AD_WALLS = { corridor: ['x0', 'x1'], cargohall: ['x0', 'z0', 'z1'], lport: ['z1', 'x0', 'x1'], crewhall: ['x0'], berth: ['z0', 'z1'] };
   function placeAds(K, plan, room, rng, ctx) {
     var sides = AD_WALLS[room.kind];
-    if (!sides || (room.kind === 'berth' && !room.hangar) || (!ctx.bar && !ctx.outfit)) return;
+    /* A station's own berth (room.bay) is a hangar whoever is in it: its
+     * ads must not come and go with your ship. */
+    var hangar = room.hangar || room.bay;
+    if (!sides || (room.kind === 'berth' && !hangar) || (!ctx.bar && !ctx.outfit)) return;
     /* High where the floor is lined with stacks; proud of ribs. */
-    var v0 = room.kind === 'cargohall' ? 5.7 : room.hangar ? 3.2 : 1.35;
+    var v0 = room.kind === 'cargohall' ? 5.7 : hangar ? 3.2 : 1.35;
     var scale = room.kind === 'cargohall' ? 1.35 : 1;
-    var depth = room.hangar ? 0.22 : SIGN_D;
+    var depth = room.bay ? 0.34 : hangar ? 0.22 : SIGN_D;
     var n = rng.int(0, 1);
     sides.forEach(function (side) {
       var P = wallPoint(room, side);

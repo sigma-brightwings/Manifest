@@ -454,8 +454,11 @@
       /* Her own berth, where the plan gave her one (walk.js `others`, for
        * boarding: 2026-10-28) — the hand working it stands by the hatch you
        * would board her by. Otherwise one of the free ones, as before. */
+      /* On a station's own berths (walk.js `bays`) a ship with no berth
+       * on the deck has none: her people are not put to work in a bay
+       * whose sign says EMPTY, or under a stranger's hull. */
       var berth = roomsOfKind(plan, 'berth').filter(function (b) { return b.other && b.other.name === o.name; })[0] ||
-                  free[i] || null;
+                  (plan.bays ? null : free[i]) || null;
       crew.slice(0, 4).forEach(function (c, j) {
         /* `route`: the ship she berthed off, so her people can speak for
          * their captain (dialogue.js reads Captains.opinion off it). */
@@ -472,7 +475,13 @@
      * somebody in it as well as the walker. The first corner that is floor
      * and not under her (plan.blocked, where the hangar was armed). */
     var hgr = plan.hangar && plan.hangar.room;
-    if (plan.hangar && !(hgr && hgr.x0 !== undefined)) hgr = plan.rooms.filter(function (r) { return r.hangar; })[0];
+    /* By the room the hangar names, where it names one: on a station's
+     * own berths (walk.js `bays`) the first hangar on the plan is berth 1,
+     * not hers. */
+    if (plan.hangar && !(hgr && hgr.x0 !== undefined)) {
+      var hid = hgr;
+      hgr = plan.rooms.filter(function (r) { return r.id === hid; })[0] || plan.rooms.filter(function (r) { return r.hangar; })[0];
+    }
     if (hgr && hgr.x0 !== undefined) {
       var corners = [[hgr.x0 + 1.4, hgr.z0 + 1.4], [hgr.x1 - 1.4, hgr.z0 + 1.4],
                      [hgr.x0 + 1.4, hgr.z1 - 1.4], [hgr.x1 - 1.4, hgr.z1 - 1.4]];
@@ -611,6 +620,13 @@
   function berthPost(plan, berth, key) {
     var hx = berth.side < 0 ? berth.x0 + 1.6 : berth.x1 - 1.6, zc = (berth.z0 + berth.z1) / 2;
     var side = draw(key, 'bz') < 0.5 ? -1 : 1;
+    /* In a station's own berth the ship is IN the room (walk.js setBerth):
+     * the hand stands astern of her, beside the spot you board her from,
+     * facing her - not at the far wall with her hull between you. */
+    if (berth.bay && berth.hatchItem && berth.occ) {
+      var toward = berth.side < 0 ? 1 : -1;
+      return { x: berth.hatchItem.x + toward * 1.2, z: berth.hatchItem.z + side * 2.6, yaw: toward > 0 ? -Math.PI / 2 : Math.PI / 2, working: true };
+    }
     var reach = Math.min(2.0 + draw(key, 'bz2') * 0.9, (berth.z1 - berth.z0) / 2 - 0.5);
     return { x: hx, z: zc + side * reach, yaw: berth.side < 0 ? -Math.PI / 2 : Math.PI / 2, working: true };
   }
