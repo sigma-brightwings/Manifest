@@ -50,6 +50,7 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `Shift`+`F2` | Manoeuvre planning |
 | `Shift`+`F3` | Planetary scanner — also F5 → **SURVEY** tab, the same screen |
 | `Shift`+`M` | **Survey instruments on / off** (scanner, gravimeter, magnetometer, sounder — one switch). Off by default: nothing maps and warp is free. On, they spin up for a few seconds (*SURVEY ON* on the HUD), draw reactor power, and hold time warp at **500×** ("warp capped at 500× — survey running"). Also a button on the scanner and the F5 SURVEY tab |
+| `Enter` *on the scanner* | **Field sweep** — the magnetometer pointed out at the system instead of down at a world. The coil charges for about six seconds (longer on a tight reactor), then reports every powered source it can hear; one on no chart joins the nav list as **UNKNOWN SOURCE** until you close enough to fix it. Also the **FIELD SWEEP** button beside the survey switch. Only on the scanner (Shift+F3, or F5 → SURVEY): in the seat `Q` and `E` are roll and nothing else |
 
 `1`–`0` do the same thing, for browsers with opinions about F1 and F5. `Esc`
 always comes back to the cockpit. **The icon bar along the bottom is clickable,

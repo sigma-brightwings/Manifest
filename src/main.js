@@ -2805,17 +2805,30 @@
          * Not gated on the cockpit view: pressing it in the exterior view
          * sets what you will be looking at when you get back in, which is
          * what every other display toggle here does. */
-        /* Q: THE FIELD SWEEP (2026-11-10). The magnetometer, pointed out
-         * of the system instead of down at a world. It is not instant -
-         * the coil has to charge, and a tight reactor makes it take
-         * longer - so this starts it and tickFieldSweep finishes it.
+        /* Q IS ROLL, AND ONLY ROLL (2026-12-20). There is no `case 'q'`
+         * here, and that is the fix.
          *
-         * Q rather than F or M: F refuels at a berth and M is the map
-         * layer, and a key that does two things in two contexts is how you
-         * end up refuelling when you meant to listen. */
-        case 'q':
-          startFieldSweep();
-          break;
+         * The field sweep (2026-11-10) was bound to Q on these controls,
+         * with a note that said "Q rather than F or M: F refuels at a
+         * berth and M is the map layer, and a key that does two things in
+         * two contexts is how you end up refuelling when you meant to
+         * listen." The reasoning was right and the key was wrong: Q had
+         * been roll-left since before there was a magnetometer
+         * (attitudeCommand reads G.keys.q every frame), so it did two
+         * things in ONE context. Every roll to port charged the coil, and
+         * a ship with no coil said "No magnetometer fitted" at a pilot who
+         * had only banked. Astra: "we have Q and E as roll controls on
+         * keyboard. One of them is trying to run the magnetometer also.
+         * That should be from a science station only, a room on board the
+         * ship or a panel on the MFD."
+         *
+         * So the sweep is run from the survey panel - the planetary
+         * scanner, Shift+F3 or F5's SURVEY tab - by its FIELD SWEEP button
+         * or by Enter there (screens.js fieldSweepLabel, scannerKey). The
+         * same move the manoeuvre node's keys made to Shift+F2: a control
+         * answers on the screen that draws what it is doing. Every letter
+         * on the flight controls is spoken for, so any key chosen here
+         * would have done this to some other one. test/sweepkey.test.js. */
         case 'k':
           /* SHIFT+K is the grav-drive (2026-12-12): the one shifted letter
            * left in flight that is not somebody's layer or scanner. */
@@ -3473,7 +3486,13 @@
    * tight, which is the cost she asked for - and only then does it hear
    * anything. Charging survives time warp because it is measured in sim
    * seconds, so warping through a sweep is legitimate and fast, which is
-   * exactly what you will want to do on the long leg out to a contact. */
+   * exactly what you will want to do on the long leg out to a contact.
+   *
+   * STARTED FROM THE SCANNER, NOT FROM A FLIGHT KEY (2026-12-20): handed to
+   * screens.js through Screens.bind, where the FIELD SWEEP button and that
+   * screen's Enter call it. It was Q, which is roll - see the note where
+   * `case 'q'` used to be. The refusals below are said here, in one place,
+   * so the button and the key cannot give different reasons. */
   function startFieldSweep() {
     var Sv = global.Survey;
     if (!Sv || !Sv.runSweep) return;
@@ -27292,6 +27311,9 @@
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,
+      /* And the field sweep, for the same reason (2026-12-20): it is run
+       * from the scanner now, not from Q. */
+      startFieldSweep: startFieldSweep,
       plottedCourse: plottedCourse, jumpCandidates: jumpCandidates,
       /* The wake read, handed over so the SCANNER page can quote the same
        * thing the world layer is captioning. One source, so the panel and
