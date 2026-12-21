@@ -8997,6 +8997,12 @@
               if (G.walk.ship) lockLabels();
               /* Doors on the wall clock, like the walking itself. */
               if (G.walk.ship && global.ShipDeck) global.ShipDeck.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
+              /* A station's sliding berth doors, and who is in the berths
+               * behind them (walk.js updateDoors, syncBerths). */
+              else if (!G.walk.ship && G.walk.plan.bays) {
+                global.Walk.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
+                syncBerths(G.walk.plan);
+              }
             }
           }
         }
@@ -15459,6 +15465,298 @@
                pad: port.seaPlatform && Sim.seaTrafficPad ? Sim.seaTrafficPad(port, G.sys, G.t, o.route) : null };
     });
   }
+  /* ---- THE STATION'S OWN BERTHS, ON FOOT (2026-12-21) ----------------------
+   * Astra: "Treat the interior of stations as walkable - do not spawn a
+   * walkable berth around the ship once it lands; station berths should
+   * already be walkable and with either an elevator or sliding door access
+   * the rest of the station. Berths should be labeled with whose ship is
+   * docked there, or if it is empty, when on foot. Ship ID number, and the
+   * name of the captain."
+   *
+   * Until now the deck (walk.js layout) was handed the SHIPS that were in
+   * and grew a berth for each: yours a hangar cut to your hull, a small
+   * room with a hatch in its wall for anyone else, numbered by its place
+   * in that list. So the port had as many berths on foot as it had ships
+   * in, "Hangar 1" was wherever you were, and an empty berth did not
+   * exist. What follows hands it the PORT instead:
+   *
+   *   walkBerths   every berth the port has (Sim.berthCapacity), in the
+   *                port's own order - berth 3 on foot is the berth 3 you
+   *                were cleared to - each with a floor and a painted stand
+   *                that depend on the station and on nothing else;
+   *   berthRoster  who is in which one right now: you where the port put
+   *                you (currentBerth), the rest of your fleet here, and
+   *                the port's own timetable (Sim.berthOccupants);
+   *   syncBerths   the roster again every couple of seconds, so a sign
+   *                changes when a ship sails and the building does not.
+   *
+   * THE PARK FRAME. Every measure here is in metres from the point a
+   * berthed hull's own position rests at, x to her starboard, z along her
+   * nose: the frame all hulls park in, so one box says where any of them
+   * stands (parkOf). */
+  var BAY_REACH_M = 60;        // m: a wall this near the stand's edge is the bay's wall
+  var BAY_TIGHT_M = 7;         // m: walking room past the stand where the model's own wall is nearer than the stand
+  var BAY_HEAD_M = 20;         // m: headroom over the tallest hull where the roof is out of reach
+  var BAY_HEAVY_M = 110;       // m: a hull longer than this is not one an ordinary berth is built for
+  /* Where a hull stands on the park point: her footprint, her ramp's
+   * foot (astern, where a berth's door is), how tall she is over the
+   * floor and how far over it her own position rides.
+   *
+   * OFF HER MODEL'S SPAN, NOT OFF HER PLAN (Render.hullSpan at her length,
+   * the measure Sim.hullBox berths her by; Render.hullFit's `ground` for
+   * the floor under her gear). Render.hangarSpec knows her to the
+   * centimetre, and costs 40 ms for a Talon and 450 ms for a Carrier,
+   * because it builds her rooms to find her ramp: a port's stands are
+   * measured off every hull in the catalogue and every ship on its
+   * timetable, and that was three seconds standing in the airlock. Her
+   * own hangar is still hangarSpec's; this is only where a box goes. */
+  function parkOf(ship) {
+    var hd = (Combat.HULLS && Combat.HULLS[ship.hullId]) || {};
+    var sp = Render.hullSpan ? Render.hullSpan(hd.mesh || 'courier') : null;
+    var L = (Render.hullLength ? Render.hullLength(ship) : 0.025) * 1000;
+    var k = sp && sp.l > 0 ? L / sp.l : 0, wd = k ? sp.w * k : L * 0.6, tall = k ? sp.h * k : L * 0.35;
+    var fit = Render.hullFit ? Render.hullFit(ship) : null;
+    var y = fit && typeof fit.ground === 'number' && fit.ground < 0 ? -fit.ground : tall / 2;
+    return { hull: [-wd / 2, -L / 2, wd / 2, L / 2], foot: { x: 0, z: -L / 2 }, h: y + tall / 2, y: y, len: L };
+  }
+  function growBox(a, p) {
+    if (!a) return { box: p.hull.slice(), h: p.h };
+    return { box: [Math.min(a.box[0], p.hull[0]), Math.min(a.box[1], p.hull[1]), Math.max(a.box[2], p.hull[2]), Math.max(a.box[3], p.hull[3])],
+             h: Math.max(a.h, p.h) };
+  }
+  function inBox(hull, box) { return hull[0] >= box[0] - 0.01 && hull[1] >= box[1] - 0.01 && hull[2] <= box[2] + 0.01 && hull[3] <= box[3] + 0.01; }
+  /* A timetabled ship as the deck stands her: the hull her class is
+   * walked as, at the length the sky draws her (makeVisitor's rule). */
+  function routeStub(route) {
+    var stub = { hullId: hullForClass(route.cls || route.className), visitor: true };
+    if (route.size > 0) stub.lengthKm = route.size;
+    return stub;
+  }
+  /* THE STAND: the box every hull a berth takes stands inside, painted on
+   * its floor and kept clear by the dressing. A port has two, as it has
+   * two kinds of berth (Gen.berthOffset's `large`, the one bay the
+   * timetable books its large hulls into):
+   *   small   every hull in the yards' catalogue up to BAY_HEAVY_M, and
+   *           every ship on this port's timetable that books a small
+   *           berth (Sim.routeNeedsLargeBerth's 100 m);
+   *   large   all of that, the three long hulls (the Crawler, the
+   *           Capital, the Carrier), and the timetable's large ones.
+   * MEASURED, NOT CHOSEN (doctrine 6): over kawartha the timetable's
+   * small hulls run to 98 m and its bulkers to 284 m, where the catalogue
+   * stops at 80 m and 300 m - a stand cut to the catalogue alone had a
+   * 124 m shuttle standing through the wall. A pure function of the
+   * port: the same stand whoever is, or is not, on it. */
+  var standMemo = {};
+  function berthStands(port) {
+    var key = ((G.here && G.here.id) || '') + '|' + port.id;
+    if (standMemo[key]) return standMemo[key];
+    var H = Combat.HULLS || {}, small = null, large = null;
+    Object.keys(H).sort().forEach(function (id) {
+      var p = parkOf({ hullId: id });
+      if (p.len <= BAY_HEAVY_M) small = growBox(small, p); else large = growBox(large, p);
+    });
+    ((G.sys && G.sys.traffic) || []).forEach(function (route) {
+      if (route.outboard || route.kind === 'fleet' || (route.from !== port.id && route.to !== port.id)) return;
+      var p = parkOf(routeStub(route));
+      if (Sim.routeNeedsLargeBerth ? Sim.routeNeedsLargeBerth(route) : p.len >= 100) large = growBox(large, p);
+      else small = growBox(small, p);
+    });
+    if (!small) small = { box: [-12, -20, 12, 20], h: 12 };
+    large = large ? growBox(large, { hull: small.box, h: small.h }) : small;
+    standMemo[key] = { small: small, large: large };
+    return standMemo[key];
+  }
+  function walkBerths(port, mineAt, minePark) {
+    if (!port || port.seaPlatform || !Sim.berthCapacity || !Gen.berthOffset) return null;
+    var n = Sim.berthCapacity(port);
+    if (!(n > 0)) return null;
+    var S = berthStands(port), role = Render.portModelFor ? Render.portModelFor(port) : null, r = port.radius || 1, list = [];
+    for (var i = 0; i < n; i++) {
+      var off = Gen.berthOffset(port, i) || {}, big = !!off.large;
+      var stand = big ? { box: S.large.box.slice(), h: S.large.h } : { box: S.small.box.slice(), h: S.small.h };
+      /* WHERE THE RULE ABOVE AND THE PORT DISAGREE, THE PORT WINS: she is
+       * standing in this berth, so it takes her. (A long hull is sent to
+       * a berth by Sim.assignBerth's measure of the model's own boxes,
+       * and most of the library's bays are a kilometre across: a Carrier
+       * can be cleared to any of them.) The one case where who is in
+       * changes a room, and it is the same room every time she is. */
+      if (i === mineAt && minePark && !inBox(minePark.hull, stand.box)) { stand = growBox(stand, minePark); big = true; }
+      list.push({ n: i, size: 'L', heavy: big, stand: stand, floor: bayFloor(port, role, r, i, stand) });
+    }
+    return list;
+  }
+  /* A berth's floor, wall to wall. MEASURED OFF THE WALLS, as berthBay
+   * below measured the one you were in (2026-11-18; its note says why no
+   * box the model carries will do): Render.boomLimit, the station's own
+   * triangles cast from the berth's stand, along the way a hull parks
+   * there (Sim.berthFacing's rule, in the model's own axes). A wall
+   * within BAY_REACH_M of the stand is the bay's wall. One further off -
+   * a yard's bay is half a kilometre across, a ring's launch bay a
+   * kilometre and a half tall - is not walked to: the floor ends
+   * BAY_OPEN_M past the stand, the old rule for a side open to space. And
+   * a wall NEARER than the stand (Threshold Dock's are 25 m from the
+   * park point; a liner is 27 m to her wingtip) cannot be the floor's
+   * edge, so the floor is the stand and a walkway round it. */
+  function bayFloor(port, role, r, i, stand) {
+    var off = Gen.berthOffset(port, i) || {}, nrm = off.normal || [0, off.facing || 1, 0];
+    var f = [nrm[0], nrm[1], 0], L = Math.hypot(f[0], f[1]);
+    if (!(L > 0.05)) { f = [0, 1, 0]; L = 1; }          // a bay that opens straight up or down: she lies north (berthFacing)
+    f = [f[0] / L, f[1] / L, 0];
+    var rt = [f[1], -f[0], 0];                           // fwd x up, as Sim.updateDockedShip has her right
+    function wall(d) {
+      var v = (role && Render.boomLimit) ? Render.boomLimit(role, i, d) : Infinity;
+      return isFinite(v) && v > 0 ? v * r * 1000 : Infinity;
+    }
+    function side(d, edge) {
+      var w = wall(d);
+      if (w < edge + 3) return edge + BAY_TIGHT_M;
+      return w <= edge + BAY_REACH_M ? w : edge + BAY_OPEN_M;
+    }
+    var b = stand.box, up = wall([0, 0, 1]);
+    return { box: [-side([-rt[0], -rt[1], 0], -b[0]), -side([-f[0], -f[1], 0], -b[1]), side(rt, b[2]), side(f, b[3])],
+             h: (up >= stand.h + 3 && up <= stand.h + BAY_REACH_M) ? up : stand.h + BAY_HEAD_M };
+  }
+
+  /* WHO IS IN WHICH BERTH. You are where the port put you. A ship of
+   * yours laid up here takes a berth by her own id (so she is in the same
+   * one each time you look), the next one round if that is taken. Then
+   * the port's timetable, first to sail first: each by her route and the
+   * sailing she is in for, the next free berth round if hers is taken.
+   *
+   * `berthBook` keeps a ship where she was first seen this visit. Without
+   * it the rule above moves her: B, bumped one round by A, would hop back
+   * into A's berth the moment A sailed. It is not saved and need not be -
+   * a berth is a pure function of the timetable until two ships want the
+   * same one, and then of who was seen there first. (The sky does not
+   * disagree: station traffic is drawn alongside, not inside.)
+   * More moored than berths (the timetable does not queue): the last to
+   * sail are in port and not on this deck, as before. */
+  var berthBook = { port: null, at: {} };
+  function berthRoster(port, bays) {
+    var n = bays.length, taken = {}, out = { ships: [], others: [] }, s = G.ship;
+    var hullOf = function (id) { return (Combat.HULLS && Combat.HULLS[id]) || {}; };
+    if (berthBook.port !== port.id) berthBook = { port: port.id, at: {} };
+    function seat(key, want, park) {
+      var k = berthBook.at[key];
+      if (typeof k === 'number' && k < n && !taken[k]) { taken[k] = true; return k; }
+      for (var j = 0; j < n; j++) {
+        k = (want + j) % n;
+        if (taken[k] || (park && !inBox(park.hull, bays[k].stand.box))) continue;
+        taken[k] = true; berthBook.at[key] = k;
+        return k;
+      }
+      return null;
+    }
+    var mineAt = ((currentBerth() | 0) % n + n) % n, me = hullOf(s.hullId || 'talon');
+    var idn = global.Captains && global.Captains.identity ? global.Captains.identity(G) : null;
+    taken[mineAt] = true;
+    out.mineAt = mineAt;
+    out.ships.push({ id: 'current', size: me.size || 'S', current: true, berth: mineAt, park: parkOf(s),
+                     name: (idn && idn.name) || s.shipName || me.name || 'your ship',
+                     reg: (idn && idn.transponder) || s.reg || null,
+                     /* Under a false transponder the board has a false name
+                      * for her and none for her master. */
+                     captain: idn && idn.disguised ? null : 'Captain ' + (G.pilotName || 'unnamed') });
+    (G.fleet || []).forEach(function (rec) {
+      if (rec.port !== s.docked) return;
+      if (rec.star && G.here && rec.star !== G.here.id) return;
+      var stub = { hullId: rec.hullId, paint: rec.paint }, park = parkOf(stub);
+      var k = seat('f|' + rec.id, RNG.hashString('berth|' + rec.id) % n, park);
+      out.ships.push({ id: rec.id, size: hullOf(rec.hullId).size || 'M', name: rec.name || hullOf(rec.hullId).name || 'ship',
+                       berth: k, park: park, stub: stub, reg: rec.reg || (Sim.regCode ? Sim.regCode(rec.id) : null),
+                       captain: 'laid up  -  owner ' + (G.pilotName || 'aboard the station') });
+    });
+    var occ = Sim.berthOccupants ? Sim.berthOccupants(port, G.sys, G.t) : [];
+    occ.filter(function (o) { return o.route; }).forEach(function (o) {
+      var route = o.route, stub = routeStub(route), hd = hullOf(stub.hullId);
+      var park = parkOf(stub), key = 't|' + (route.id || route.name) + '|' + Math.round(o.leavesAt);
+      var k = seat(key, RNG.hashString('berth|' + key) % n, park);
+      var cp = null;
+      try { cp = global.Captains && global.Captains.profile ? global.Captains.profile(G, G.sys, { route: route, id: route.id, name: route.name, kind: route.kind || 'trade' }) : null; }
+      catch (e) { cp = null; }
+      out.others.push({ name: o.name, size: hd.size || (o.large ? 'L' : 'M'), route: route, pad: null,
+                        berth: k, park: park, stub: stub, reg: route.reg || (Sim.regCode ? Sim.regCode(route.id || route.name) : null),
+                        captain: cp ? (cp.title ? cp.title + ' ' : 'Capt. ') + cp.name : null });
+    });
+    return out;
+  }
+  /* The deck's opts for a port's own berths, or null where the old list
+   * stands (a sea platform's pads are seaLayout's). */
+  function bayOpts(port, hs) {
+    if (!port || port.seaPlatform || !global.Walk || !global.Walk.setBerth) return null;
+    var n = Sim.berthCapacity ? Sim.berthCapacity(port) : 0;
+    if (!(n > 0)) return null;
+    var mineAt = ((currentBerth() | 0) % n + n) % n;
+    var bays = walkBerths(port, mineAt, parkOf(G.ship));
+    if (!bays) return null;
+    var ro = berthRoster(port, bays);
+    if (hs) ro.ships[0].hangar = hs;
+    return { berths: bays, berth: mineAt, ships: ro.ships, others: ro.others };
+  }
+  /* The roster again, onto a plan that is already built: Walk.setBerth for
+   * each berth whose ship is not the one the deck has there. Yours is
+   * never moved by this. Nobody is berthed on top of you: a ship due into
+   * the bay you are standing in waits until you have left it. */
+  var berthSyncAt = 0;
+  function occKey(o) { return !o ? '' : o.kind + '|' + (o.kind === 'other' ? ((o.other.route && (o.other.route.id || o.other.route.name)) || o.name) : (o.ship && o.ship.id)); }
+  function syncBerths(plan, force) {
+    if (!plan || !plan.bays || !global.Walk.setBerth) return;
+    var now = performance.now();
+    if (!force && now - berthSyncAt < 2000) return;
+    berthSyncAt = now;
+    var port = dockedPort();
+    if (!port || plan.portId !== port.id) return;
+    var bays = plan.bays.map(function (br) { return br.bay; }), ro = berthRoster(port, bays), want = [];
+    ro.ships.forEach(function (sh) {
+      if (sh.current || typeof sh.berth !== 'number') return;
+      want[sh.berth] = { kind: 'fleet', ship: sh, name: sh.name, reg: sh.reg, captain: sh.captain, park: sh.park, stub: sh.stub };
+    });
+    ro.others.forEach(function (o) {
+      if (typeof o.berth !== 'number' || want[o.berth]) return;
+      want[o.berth] = { kind: 'other', other: o, name: o.name, reg: o.reg, captain: o.captain, park: o.park, stub: o.stub };
+    });
+    var here = G.walk && !G.walk.ship && G.walk.plan === plan ? global.Walk.roomAt(plan, G.walk.x, G.walk.z) : null;
+    for (var i = 0; i < plan.bays.length; i++) {
+      var br = plan.bays[i];
+      if (i === plan.mineAt || occKey(br.occ) === occKey(want[i] || null)) continue;
+      if (want[i] && here === br) continue;
+      global.Walk.setBerth(plan, i, want[i] || null);
+    }
+  }
+  /* THE OTHER HULLS, STANDING IN THEIR BERTHS. Each is her own model at
+   * her own length on the stand's park point, nose away from the spine as
+   * yours is (walk.js placeBay keeps the turn and the shift as `park`),
+   * drawn in the deck's frame. Only the ones you could see: the bay you
+   * are in, and one whose door is open. */
+  function drawBayHulls(ctx, cam, p, F) {
+    if (!p.bays || !G.walk) return;
+    var M = Render.M, here = global.Walk.roomAt(p, G.walk.x, G.walk.z);
+    p.bays.forEach(function (br) {
+      var o = br.occ;
+      if (!o || !o.stub || !o.park || o.kind === 'mine') return;
+      if (here !== br && !(br.door && br.door.open > 0.02)) return;
+      var T = br.park, s = o.stub;
+      s.fwd = V.norm(V.add(V.scale(F.right, T.sin), V.scale(F.fwd, T.cos)));
+      s.right = V.norm(V.add(V.scale(F.right, T.cos), V.scale(F.fwd, -T.sin)));
+      s.up = F.up;
+      s.pos = V.add(F.pos, V.scale(V.add(V.add(V.scale(F.right, T.X0), V.scale(F.up, o.park.y)), V.scale(F.fwd, T.Z0)), M));
+      Render.drawShipModel(ctx, cam, s, F.up, null);
+    });
+  }
+  /* THE BERTH LIFT (walk.js layout: a panel inside every bay, and one for
+   * every bay in the lobby off the cargo hall). E at a panel; nothing new
+   * to learn. The car is not modelled: the view goes dark as its doors
+   * shut and comes back at the other end (drawWalkOverlay). */
+  var BERTH_LIFT_S = 2.4;
+  function startBerthLift(it) {
+    var w = G.walk, p = w.plan;
+    var br = (p.bays || []).filter(function (b) { return b.id === it.berth; })[0];
+    var to = br && (it.lift === 'hub' ? br.callItem : br.liftItem);
+    if (!to || !to.arrive) return;
+    w.ride = { kind: 'berthlift', t: 0, dur: BERTH_LIFT_S, to: to.arrive, moved: false,
+               said: it.lift === 'hub' ? 'The berth lifts  -  the cargo hall is through the door' : br.label };
+    w.near = null;
+  }
   /* A SEA PLATFORM'S WALK (walk.js seaLayout): your pad, its tube's real
    * length, your dome's size, and the other pads, from the same table the
    * rig is drawn and berthed from. Null anywhere else. */
@@ -15477,14 +15775,18 @@
     if (!port) return;
     G.aboard = null;
     /* With her hangar in it, where she has a ramp to walk up. */
+    /* The port's own berths (bayOpts), where it has them to give. */
+    var bo = bayOpts(port, null);
     var plan = hangarPlan() || Walk.layout(port.id, {
       seed: G.seed || (G.galaxy && G.galaxy.seed) || '',
       yard: !!(Combat.isShipyard && Combat.isShipyard(port)),
       livery: port.livery || 'civ', outfitter: outfitterFor(port),
-      ships: walkShips(),
-      others: walkOthers(port),
+      ships: bo ? bo.ships : walkShips(),
+      others: bo ? bo.others : walkOthers(port),
+      berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0,
       sea: seaWalkSpec(port)
     });
+    syncBerths(plan, true);
     G.walk = Walk.start(plan);
     if (atBerth) {
       var hatchAt = plan.items.filter(function (it) { return it.kind === 'other' && it.berth === atBerth; })[0];
@@ -15558,9 +15860,15 @@
     var ships = walkShips();
     var key = port.id + '|' + (port.livery || 'civ') + '|' + (s.hullId || '') + '|' + ships.map(function (x) { return x.id + x.size; }).join(',') +
               (port.seaPlatform ? '|pad' : '|berth') + currentBerth();
-    if (hangarCache && hangarCache.key === key) return hangarCache.plan;
+    if (hangarCache && hangarCache.key === key) { syncBerths(hangarCache.plan); return hangarCache.plan; }
     var hs = hangarSpec(s);
     if (!hs) return null;
+    /* THE PORT'S OWN BERTH (2026-12-21, bayOpts): the room is the berth
+     * the station has there, the same one whoever is in it, and she is
+     * stood on its park point. Nothing below sizes it to her any more;
+     * berthBay is still the measure where a port has no berths to give
+     * (and is what walkBerths' own casts were learnt from). */
+    var bo = bayOpts(port, hs);
     /* THE BERTH SHE IS IN, NOT ONE HER SIZE (2026-11-18). Astra, docked
      * in an L bay at the end of Halloway's run: a black S-size room stood
      * in the middle of it, because the hangar was her hull plus a margin
@@ -15569,7 +15877,7 @@
      * down the ramp and you are on the bay you flew into, whatever its
      * size. A sea pad keeps its dome (seaLayout); a model with no berth
      * box, or one she somehow does not fit, keeps the old hangar. */
-    if (!port.seaPlatform) {
+    if (!port.seaPlatform && !bo) {
       var bay = berthBay(port, s, hs);
       if (bay) hs.bay = bay;
     }
@@ -15578,7 +15886,8 @@
       seed: G.seed || (G.galaxy && G.galaxy.seed) || '',
       yard: !!(Combat.isShipyard && Combat.isShipyard(port)),
       livery: port.livery || 'civ', outfitter: outfitterFor(port),
-      ships: ships, others: walkOthers(port), sea: seaWalkSpec(port)
+      ships: bo ? bo.ships : ships, others: bo ? bo.others : walkOthers(port),
+      berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0, sea: seaWalkSpec(port)
     });
     if (!plan.hangar) return null;
     armHangar(plan);
@@ -15788,8 +16097,14 @@
     Render.setIndoors(true);
     walkSurface(true);
     global.GLWorld.queueMesh(cam, F, global.Walk.meshFor(hp), Render.M, F.up, 0);
+    /* The berth signs and the door leaves (walk.js liveMesh). */
+    queueLive(cam, F, hp);
     walkSurface(false);
     Render.setIndoors(false);
+  }
+  function queueLive(cam, F, p) {
+    var lm = p.bays && global.Walk.liveMesh ? global.Walk.liveMesh(p) : null;
+    if (lm && lm.f.length) global.GLWorld.queueMesh(cam, F, lm, Render.M, F.up, 0);
   }
 
   /* ---- THE CHASE CAMERA IN HER HANGAR (2026-10-31) -------------------------
@@ -16378,6 +16693,13 @@
   function advanceRide(dt, npcHold) {
     var w = G.walk, r = w.ride, SD = global.ShipDeck;
     r.t += dt;
+    /* A station's berth lift (startBerthLift): you change ends in the
+     * dark, halfway. */
+    if (r.kind === 'berthlift') {
+      if (!r.moved && r.t >= r.dur / 2) { w.x = r.to.x; w.z = r.to.z; w.yaw = r.to.yaw; w.pitch = 0; r.moved = true; }
+      if (r.t >= r.dur) { w.ride = null; if (r.said) say(r.said, 4); }
+      return;
+    }
     if (r.kind === 'lift') {
       var ship = r.from.ship;
       /* Doors shut first (nobody at them: walker null), then the car moves. */
@@ -16642,6 +16964,8 @@
     var o = it.other, port = G.sys && G.sys.byId ? G.sys.byId[G.ship.docked] : null;
     if (!o || !o.route || !port) return;
     G.aboard = { ship: makeVisitor(o.route, port), route: o.route, port: port, how: 'berth', berthItem: it.berth };
+    /* In the berth the deck has her in (berthRoster), where it says. */
+    if (typeof o.berth === 'number') G.aboard.berth = o.berth;
     /* Her hold, as the crates in it will be stacked (shipdeck.js `load`). */
     var hv = G.aboard.ship, hd = (Combat.HULLS || {})[hv.hullId] || {};
     hv.cargoCap = hd.cargoCap || 0;
@@ -18293,14 +18617,23 @@
       /* The deck is hers and wears her surface; the ship on it is not. */
       walkSurface(true);
       global.GLWorld.queueMesh(cam, F, global.Walk.meshFor(p), Render.M, F.up, 0);
+      queueLive(cam, F, p);
       walkSurface(false);
       Render.drawShipModel(ctx, cam, G.ship, F.up, null);
+      drawBayHulls(ctx, cam, p, F);
       Render.setIndoors(false);
       if (Render.queueCockpitRoom && Render.cockpitGpu && Render.cockpitGpu()) Render.queueCockpitRoom(cam, cockpitShip(), { noPortals: true });
     } else {
       /* Her rooms, on foot: the cockpit pass, with her surface. */
       walkSurface(true);
       global.GLWorld.queueCockpit(cam, F, null, global.Walk.meshFor(p), [], Render.M);
+      if (p.bays) {
+        Render.setIndoors(true);
+        queueLive(cam, F, p);
+        walkSurface(false);
+        drawBayHulls(ctx, cam, p, F);
+        Render.setIndoors(false);
+      }
       walkSurface(false);
     }
     queueNpcs(cam);
@@ -18348,15 +18681,18 @@
       if (lt) ctx.fillStyle = it === G.walk.near ? lt : lt + 'c0';
       /* Off the room title and the use-prompt (walk.js labelClear): at the
        * trade terminal, looking down, the 2.4 m label sat on the title. */
-      var ly = global.Walk.labelClear(sx, sy, ctx.measureText(it.label).width,
+      /* A short tag where a row of things stands too close for their
+       * labels (walk.js setBerth: the berth lifts' call panels). */
+      var text = (it !== G.walk.near && it.tag) || it.label;
+      var ly = global.Walk.labelClear(sx, sy, ctx.measureText(text).width,
                                       global.Walk.walkReserved(w, h - FBAR_H, G.talk ? null : G.walk.near));
       /* A dark edge round the letters, so a label still reads where it
        * lands on a lit sign (the concourse's MARKET board is cyan). */
       var fs = ctx.fillStyle;
       ctx.strokeStyle = 'rgba(4,10,14,0.85)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
-      ctx.strokeText(it.label, sx, ly);
+      ctx.strokeText(text, sx, ly);
       ctx.fillStyle = fs;
-      ctx.fillText(it.label, sx, ly);
+      ctx.fillText(text, sx, ly);
     });
     ctx.fillStyle = 'rgba(220,240,255,0.7)';
     ctx.beginPath(); ctx.arc(w / 2, (h - FBAR_H) / 2, 2, 0, Math.PI * 2); ctx.fill();
@@ -18509,6 +18845,8 @@
     }
     /* Your own hatch on the station deck brings you aboard at the airlock. */
     if (it.kind === 'mine') { startShipWalk('aboard'); return; }
+    /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
+    if (it.kind === 'berthlift') { startBerthLift(it); return; }
     /* Somebody else's (2026-10-28): up her hatch and into her airlock. */
     if (it.kind === 'other') { boardAtBerth(it); return; }
     if (it.kind === 'fleet') {
@@ -18765,9 +19103,15 @@
      * entries to it every frame you walked. */
     G.hotspots = [];
     ctx.save();
+    /* In a station's berth lift: dark while the doors are shut. */
+    var bl = G.walk.ride && G.walk.ride.kind === 'berthlift' ? G.walk.ride : null;
+    if (bl) {
+      ctx.fillStyle = 'rgba(2,4,6,' + Math.min(1, 1.6 * Math.sin(Math.PI * Math.min(1, bl.t / bl.dur))).toFixed(3) + ')';
+      ctx.fillRect(0, 0, w, h - FBAR_H);
+    }
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    var it = G.talk ? null : G.walk.near;
+    var it = (G.talk || bl) ? null : G.walk.near;
     if (it) {
       ctx.fillStyle = 'rgba(6,16,22,0.8)';
       var line = 'E  —  ' + it.label;
@@ -27925,6 +28269,13 @@
       ['', 'range comes out of the same tank — a full hold shortens your reach'],
       ['', 'days pass in transit, and the markets move while you are gone'],
       ['', ''],
+      ['ON FOOT AT A PORT', ''],
+      ['O', 'docked: up out of the seat; down your ramp is your berth'],
+      ['E', 'use what you face: a counter, a hatch, a berth lift panel'],
+      ['', 'every berth is a room behind a sliding door on the spine, signed'],
+      ['', 'with the ship in it, her ID and her captain  (or EMPTY)'],
+      ['', 'the berth lifts run between any berth and the cargo hall'],
+      ['', ''],
       ['OTHER SHIPS', ''],
       ['freighters / shuttles', 'run scheduled cargo between ports'],
       ['interceptors', 'faction police — pirates will not work near them'],
@@ -28288,6 +28639,10 @@
    * ways a playtest reaches that screen without walking a ship's length to
    * get there (2026-11-03). The same functions the keys call. */
   G.startWalk = startWalk;
+  /* stationberths.test.js: the port's own berths and who is in them. */
+  G.walkBerths = walkBerths;
+  G.berthRoster = berthRoster;
+  G.syncBerths = syncBerths;
   G.openAnalyser = openAnalyser;
   /* Exposed for the suite: the readout says VECTOR or HOVER or why not, and
    * a test that cannot ask the same question the HUD asks would be testing
