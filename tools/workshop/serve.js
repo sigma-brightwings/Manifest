@@ -1,8 +1,10 @@
 /* serve.js — the station workshop's local server (2026-12-19).
  *
- *     node tools/workshop/serve.js [port]        (npm run workshop)
+ *     node tools/workshop/serve.js [port]        (npm run workshop:serve)
  *
- * then open http://127.0.0.1:8733/ in a browser. Loopback only: it can
+ * then open http://127.0.0.1:8733/ in a browser. `npm run workshop` is the
+ * same server started inside the Electron shell, with a window of its own
+ * (electron/workshop.js). Loopback only: it can
  * write into ref/ports and src/ports, so it answers nobody but this
  * machine.
  *
@@ -46,7 +48,7 @@ function names() {
   if (NAMES) return NAMES;
   try {
     NAMES = JSON.parse(cp.execFileSync(process.execPath, [path.join(__dirname, 'gameread.js'), '--names'],
-                                       { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 20 }));
+                                       { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 20, env: childEnv() }));
   } catch (e) { NAMES = { stems: [], prefixes: ['station-', 'city-', 'deep-'], failed: String(e.message || e) }; }
   return NAMES;
 }
@@ -98,9 +100,19 @@ function looksLikeGlb(b) { return b && b.length > 20 && b.toString('ascii', 0, 4
  * MB, and two checks fired by an impatient double-click must not fight. */
 var queue = Promise.resolve();
 function serial(fn) { var p = queue.then(fn, fn); queue = p.catch(function () {}); return p; }
+/* The tools are node scripts, run by whatever binary is running this file.
+ * Under `node tools/workshop/serve.js` that is node. Inside the Electron
+ * shell (electron . --workshop, electron/workshop.js) it is Electron's own
+ * binary, which handed a script would open a second copy of the app;
+ * ELECTRON_RUN_AS_NODE makes it be the node it carries instead. */
+function childEnv(extra, inElectron) {
+  var env = Object.assign({}, process.env, extra || {});
+  if (inElectron === undefined ? !!process.versions.electron : inElectron) env.ELECTRON_RUN_AS_NODE = '1';
+  return env;
+}
 function run(args, env) {
   return new Promise(function (resolve) {
-    cp.execFile(process.execPath, args, { cwd: ROOT, env: Object.assign({}, process.env, env || {}), maxBuffer: 64 << 20 },
+    cp.execFile(process.execPath, args, { cwd: ROOT, env: childEnv(env), maxBuffer: 64 << 20 },
       function (err, stdout, stderr) {
         resolve({ ok: !err, code: err ? (err.code || 1) : 0, out: String(stdout || ''), err: String(stderr || '') });
       });
@@ -232,13 +244,44 @@ function handle(req, res) {
   }).catch(function (e) { json(res, 500, { ok: false, error: String(e && e.message || e) }); });
 }
 
-if (require.main === module) {
+/* Start answering, on loopback only. Port 0 lets the system pick one,
+ * which is what the Electron shell asks for: it opens its own window on
+ * whatever comes back, so nothing has to be free or remembered. Resolves
+ * to the port. */
+var started = null, server = null, tidies = false;
+function start(onPort) {
+  if (started) return started;
   fs.mkdirSync(SCRATCH, { recursive: true });
-  process.on('exit', function () { try { fs.rmSync(SCRATCH, { recursive: true, force: true }); } catch (e) { /* best effort */ } });
+  if (!tidies) {
+    tidies = true;
+    process.on('exit', function () { try { fs.rmSync(SCRATCH, { recursive: true, force: true }); } catch (e) { /* best effort */ } });
+  }
+  started = new Promise(function (resolve, reject) {
+    server = http.createServer(handle);
+    /* A port that is taken must not be remembered as the answer: the next
+     * ask gets a fresh try, not the same refusal for ever. */
+    server.once('error', function (e) { started = null; server = null; reject(e); });
+    server.listen(onPort || 0, '127.0.0.1', function () { resolve(server.address().port); });
+  });
+  return started;
+}
+/* Stop answering. Nothing in the app needs this (the server lives as long
+ * as the process); the test does, or a server left listening would keep
+ * it from ever finishing. */
+function stop() {
+  var s = server;
+  started = null; server = null;
+  return new Promise(function (resolve) { if (s) s.close(function () { resolve(); }); else resolve(); });
+}
+
+if (require.main === module) {
   process.on('SIGINT', function () { process.exit(0); });
-  http.createServer(handle).listen(port, '127.0.0.1', function () {
-    console.log('station workshop on http://127.0.0.1:' + port + '/   (Ctrl+C to stop)');
+  start(port).then(function (p) {
+    console.log('station workshop on http://127.0.0.1:' + p + '/   (Ctrl+C to stop)');
+  }, function (e) {
+    console.error('the station workshop could not start on port ' + port + ': ' + e.message);
+    process.exit(1);
   });
 }
 
-module.exports = { validId: validId, trusted: trusted, handedOut: handedOut, listModels: listModels, converterLines: converterLines, handle: handle };
+module.exports = { start: start, stop: stop, childEnv: childEnv, validId: validId, trusted: trusted, handedOut: handedOut, listModels: listModels, converterLines: converterLines, handle: handle };

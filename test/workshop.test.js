@@ -281,8 +281,46 @@ srv.listen(0, '127.0.0.1', function () {
   pending.push(get('/api/model?id=spine-m').then(function (r) {
     check('a model is served (from the plain copy or the .gz)', r.code === 200 && (!realBytes || bytesEqual(r.body, realBytes)), r.code + ' ' + r.body.length);
   }));
-  Promise.all(pending).then(function () { srv.close(); gameRead(); });
+  Promise.all(pending).then(function () { srv.close(); return shell(); }).then(gameRead);
 });
+
+/* ---- the Electron shell's way in (electron/workshop.js, 2026-12-20) -------
+ * The shell cannot be started from a plain node test, so these hold the
+ * three things it leans on, each of which failed or would have failed
+ * silently: the server starting itself on a port the system picks, the
+ * tools being run as node when the binary running the server is Electron
+ * (without ELECTRON_RUN_AS_NODE a Check opens a second copy of the app
+ * instead of converting anything), and the flag in the npm script being
+ * one main.js reads. */
+function shell() {
+  var plain = Serve.childEnv({ ROUTE_N: '128' }, false), inShell = Serve.childEnv({ ROUTE_N: '128' }, true);
+  check('tools run from the shell are told to be node', inShell.ELECTRON_RUN_AS_NODE === '1' && inShell.ROUTE_N === '128');
+  check('tools run from plain node are left alone', plain.ELECTRON_RUN_AS_NODE === process.env.ELECTRON_RUN_AS_NODE && plain.ROUTE_N === '128' && plain.PATH === process.env.PATH);
+  var pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  var flag = (/(--[a-z-]+)\s*$/.exec(pkg.scripts.workshop) || [])[1];
+  var main = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8');
+  check('npm run workshop starts the shell with a flag main.js reads', !!flag && main.indexOf('process.argv.includes(\'' + flag + '\')') >= 0, pkg.scripts.workshop);
+  check('npm run workshop:serve is the plain server', /tools\/workshop\/serve\.js$/.test(pkg.scripts['workshop:serve']) && fs.existsSync(path.join(ROOT, 'electron', 'workshop.js')));
+  return Serve.start(0).then(function (port) {
+    check('the server starts itself on a port the system picks', port > 0 && port !== 8733, String(port));
+    return Promise.all([Serve.start(0), new Promise(function (resolve) {
+      http.get({ host: '127.0.0.1', port: port, path: '/tools/workshop/index.html' }, function (res) {
+        var parts = []; res.on('data', function (d) { parts.push(d); });
+        res.on('end', function () { resolve({ code: res.statusCode, body: Buffer.concat(parts).toString() }); });
+      }).on('error', function (e) { resolve({ code: -1, body: String(e) }); });
+    })]).then(function (r) {
+      check('asked twice, it is still the one server', r[0] === port, r[0] + ' vs ' + port);
+      check('and the page is on it, with its own question box (Electron has no prompt())', r[1].code === 200 && /<dialog id="ask">/.test(r[1].body), r[1].code);
+      /* Enter in the name field presses the form's first submit button.
+       * With Cancel a submit button that was Cancel, and Save as saved
+       * nothing (found in the shell, 2026-12-21). */
+      var form = (/<dialog id="ask">([\s\S]*?)<\/dialog>/.exec(r[1].body) || [, ''])[1].replace(/<!--[\s\S]*?-->/g, '');
+      var firstSubmit = (/<button[^>]*type="submit"[^>]*>/.exec(form) || [''])[0];
+      check('Enter in the question box presses OK, not Cancel', /id="askYes"/.test(firstSubmit) && !/id="askNo"[^>]*type="submit"|type="submit"[^>]*id="askNo"/.test(form), firstSubmit);
+      return Serve.stop();
+    });
+  }, function (e) { check('the server starts itself on a port the system picks', false, String(e)); });
+}
 
 /* ---- the check, end to end ----------------------------------------------
  * The converter moves a model into the game's frame: axes swapped, centred,

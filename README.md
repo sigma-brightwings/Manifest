@@ -160,7 +160,7 @@ so under its own heading each time.
 npm install
 npm start          # Electron desktop build
 npm run serve      # browser, via a local server on http://localhost:8080
-npm run workshop   # the station workshop, on http://127.0.0.1:8733/
+npm run workshop   # the station workshop, in a window of its own (Electron)
 npm test           # the full test suite
 ```
 
@@ -174,7 +174,11 @@ the converter and the game's own lift-pit and parking code on the edited
 model and draws what the game made of it (routes, lift rides, berths, and
 why a pit was or was not cut); **Use in game** converts it for real. Save
 a new design under a name of your own (`my-dock-m`) and no port wears it
-until it is assigned. `?` in the page lists the controls.
+until it is assigned. `?` in the page lists the controls. `npm run
+workshop` opens it in an Electron window (a development checkout only: the
+packaged game carries neither the tools nor the models); `npm run
+workshop:serve` is the same thing as a local server for a browser, on
+http://127.0.0.1:8733/.
 
 **If you are playtesting, hard-reload.** A cached bundle will happily show
 you the previous build and let you conclude the wrong thing.

@@ -66,7 +66,13 @@
     });
   }
   function open(id) {
-    if (A.dirty && !confirm('Leave ' + A.id + ' without saving your changes?')) { $('modelSel').value = A.id; return Promise.resolve(); }
+    if (A.dirty) {
+      return ask('Leave ' + A.id + ' without saving your changes?', { yes: 'Leave', no: 'Stay' }).then(function (yes) {
+        if (!yes) { $('modelSel').value = A.id; return; }
+        A.dirty = false;
+        return open(id);
+      });
+    }
     busy('Opening ' + id + '…');
     return fetch('/api/model?id=' + encodeURIComponent(id)).then(function (r) {
       if (!r.ok) throw new Error('no model ' + id);
@@ -298,6 +304,34 @@
   }
   function showAll() { A.hidden = {}; buildTree(); redraw(); say('Everything shown.'); }
 
+  /* ---- asking ---------------------------------------------------------------
+   * The page's own question box, not the browser's prompt() and confirm().
+   * The Electron shell (electron . --workshop) has no prompt() at all: it
+   * returns null and says so only in the console, so "Save as…" did nothing
+   * there. One box that behaves the same in a browser tab and in the shell.
+   * Resolves to the typed text (when `input` is given), true, or null when
+   * turned down. */
+  function ask(message, opts) {
+    opts = opts || {};
+    var dlg = $('ask'), inp = $('askInput');
+    $('askMsg').textContent = message;
+    inp.style.display = opts.input !== undefined ? '' : 'none';
+    inp.value = opts.input !== undefined ? opts.input : '';
+    $('askYes').textContent = opts.yes || 'OK';
+    $('askNo').textContent = opts.no || 'Cancel';
+    return new Promise(function (resolve) {
+      dlg.returnValue = 'no';                 // Esc closes it without a button: that is a no
+      dlg.onclose = function () {
+        dlg.onclose = null;
+        if (dlg.returnValue !== 'yes') return resolve(null);
+        resolve(opts.input !== undefined ? inp.value : true);
+      };
+      $('askNo').onclick = function () { dlg.close('no'); };
+      dlg.showModal();
+      if (opts.input !== undefined) { inp.focus(); inp.select(); } else $('askYes').focus();
+    });
+  }
+
   /* ---- saving and the tools --------------------------------------------------- */
   function post(url, bytes) {
     return fetch(url, { method: 'POST', body: bytes, headers: { 'Content-Type': 'model/gltf-binary' } })
@@ -313,22 +347,32 @@
       say('Saved ref/ports/' + A.id + '.glb and its .gz. The game uses the old conversion until you press Use in game.', 'ok');
     }).catch(function (e) { busy(''); say(String(e), 'warn'); });
   }
+  /* The name Save as offers. The game's models get `my-` in front, which
+   * puts them outside every table. A design that is already your own gets
+   * a number instead: offering my-my-dock for my-dock helped nobody. */
+  function ownName(stem) {
+    if (!/^my-/.test(stem)) return 'my-' + stem;
+    var m = /^(.*?)-(\d+)$/.exec(stem);
+    return m ? m[1] + '-' + (parseInt(m[2], 10) + 1) : stem + '-2';
+  }
   function saveAs() {
     if (!A.doc) return;
     var stem = A.id.replace(/-(s|m|l)$/, ''), size = (/-(s|m|l)$/.exec(A.id) || [, 'm'])[1];
-    var nm = prompt('Name for your design (lower case, digits, dashes). It keeps a size letter at the end.\n\n' +
-                    'A name outside the game\'s tables (not spine, ring, cradle, cylinder, yard, ... and not starting station-, city- or deep-) ' +
-                    'is handed to no port, so nobody\'s universe changes until you assign it.', 'my-' + stem + '-' + size);
-    if (!nm) return;
-    nm = nm.trim().toLowerCase();
-    busy('Saving ' + nm + '…');
-    post('/api/save?new=1&id=' + encodeURIComponent(nm), G.write(A.doc)).then(function (j) {
-      busy('');
-      if (!j.ok) return say(j.error, 'warn');
-      A.id = nm; A.dirty = false; location.hash = nm;
-      return loadList(nm).then(function () {
-        say('Saved as ref/ports/' + nm + '.glb. ' + (j.handedOut ? 'Ports will wear it once it is in the game: ' + j.handedOut + '.' : 'No port is handed it until you assign it.'),
-            j.handedOut ? 'warn' : 'ok');
+    ask('Name for your design (lower case, digits, dashes). It keeps a size letter at the end.\n\n' +
+        'A name outside the game\'s tables (not spine, ring, cradle, cylinder, yard, ... and not starting station-, city- or deep-) ' +
+        'is handed to no port, so nobody\'s universe changes until you assign it.',
+        { input: ownName(stem) + '-' + size, yes: 'Save' }).then(function (nm) {
+      if (!nm) return;
+      nm = nm.trim().toLowerCase();
+      busy('Saving ' + nm + '…');
+      return post('/api/save?new=1&id=' + encodeURIComponent(nm), G.write(A.doc)).then(function (j) {
+        busy('');
+        if (!j.ok) return say(j.error, 'warn');
+        A.id = nm; A.dirty = false; location.hash = nm;
+        return loadList(nm).then(function () {
+          say('Saved as ref/ports/' + nm + '.glb. ' + (j.handedOut ? 'Ports will wear it once it is in the game: ' + j.handedOut + '.' : 'No port is handed it until you assign it.'),
+              j.handedOut ? 'warn' : 'ok');
+        });
       });
     }).catch(function (e) { busy(''); say(String(e), 'warn'); });
   }
@@ -353,16 +397,19 @@
   function useInGame() {
     if (!A.doc) return;
     var m = A.models.filter(function (x) { return x.id === A.id; })[0];
-    if (!confirm('Put ' + A.id + ' in the game?\n\nThis saves the .glb, converts it at the full route grid (can take a minute for a big station) ' +
-                 'and rewrites src/ports.js and src/ports/' + A.id + '.js.gz, which the repo tracks.' +
-                 (m && m.handedOut ? '\n\nPorts wear this model (' + m.handedOut + '), so every such port changes.' : '\n\nNo port is handed this name; open it in the game with the link the results give.'))) return;
-    busy('Converting ' + A.id + ' at full resolution and putting it in the game…');
-    post('/api/use?id=' + encodeURIComponent(A.id), G.write(A.doc)).then(function (j) {
-      busy('');
-      A.dirty = false; updateButtons();
-      A.used = j;
-      showResults();
-      say(j.ok ? A.id + ' is in the game. Hard-reload the game page (Ctrl+Shift+R) to see it.' : 'Use in game failed: see the right-hand panel.', j.ok ? 'ok' : 'warn');
+    ask('Put ' + A.id + ' in the game?\n\nThis saves the .glb, converts it at the full route grid (can take a minute for a big station) ' +
+        'and rewrites src/ports.js and src/ports/' + A.id + '.js.gz, which the repo tracks.' +
+        (m && m.handedOut ? '\n\nPorts wear this model (' + m.handedOut + '), so every such port changes.' : '\n\nNo port is handed this name; open it in the game with the link the results give.'),
+        { yes: 'Use in game' }).then(function (yes) {
+      if (!yes) return;
+      busy('Converting ' + A.id + ' at full resolution and putting it in the game…');
+      return post('/api/use?id=' + encodeURIComponent(A.id), G.write(A.doc)).then(function (j) {
+        busy('');
+        A.dirty = false; updateButtons();
+        A.used = j;
+        showResults();
+        say(j.ok ? A.id + ' is in the game. A game that is already open still has the old one: close it and open it again from the link (in a browser tab, Ctrl+Shift+R).' : 'Use in game failed: see the right-hand panel.', j.ok ? 'ok' : 'warn');
+      });
     }).catch(function (e) { busy(''); say(String(e), 'warn'); });
   }
 
@@ -707,7 +754,14 @@
   }
 
   /* ---- keys ------------------------------------------------------------------------ */
-  function typing() { var a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA') && a.type !== 'checkbox' && a.type !== 'range'; }
+  /* Keys belong to a text box while one has the focus, and to the question
+   * box while it is up: Delete with "Use in game?" on the screen must not
+   * delete the part behind it. */
+  function typing() {
+    if ($('ask').open) return true;
+    var a = document.activeElement;
+    return a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA') && a.type !== 'checkbox' && a.type !== 'range';
+  }
   /* Arrow keys move along the floor relative to the camera, snapped to the
    * world axis nearest to where the camera is looking, so "up" on the
    * keyboard is "away from me" whichever way round the station you are. */
