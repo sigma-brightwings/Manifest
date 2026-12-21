@@ -40,6 +40,63 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-21, a station's berths are rooms of the station)
+
+Astra: "Treat the interior of stations as walkable - do not spawn a
+walkable berth around the ship once it lands; station berths should
+already be walkable and with either an elevator or sliding door access the
+rest of the station. Berths should be labeled with whose ship is docked
+there, or if it is empty, when on foot. Ship ID number, and the name of
+the captain."
+
+- Until now the deck you walk was built from the ships that happened to be
+  in. Your berth was a hangar cut to your hull, any other ship was a small
+  room with a hatch in its wall, and a berth's number was its place in that
+  list. An empty berth did not exist, and "Hangar 1" was wherever you were.
+- Now a port on foot has every berth it has in the sky, in the same order.
+  Berth 3 on the deck is the berth 3 you were cleared to. Each is a bay
+  with a painted stand, the same size and behind the same door whether your
+  ship is on it, a stranger's, or nobody's. You can walk into an empty one.
+- **Sliding doors.** Every berth is behind a door on the spine that opens
+  as you walk up to it and shuts behind you (red lamp shut, green open).
+  The people on the deck open them too.
+- **Berth lifts.** Real bays are big, so six of them are half a kilometre
+  of spine. A panel beside the door inside every bay takes you to a lobby
+  off the cargo hall, and the lobby has a panel for every berth. `E` at a
+  panel, a couple of seconds in the dark, and you are there. No new key.
+- **Signs.** Over each berth's door on the spine, and again large inside
+  the bay: the berth number, the ship's ID, her name and her captain, or
+  EMPTY. Cyan is yours, amber is somebody else's, green is free. The room's
+  title and the lift panel say the same. They are letters on the wall, so
+  they are also there from the seat and the chase camera.
+- **The other ships are in their berths.** A moored ship stands on her
+  stand in her own model at the length the sky draws her, and is solid. You
+  board her from astern, as you boarded at her hatch before, and you step
+  back off into her berth.
+- **Who is where.** You are in the berth the port gave you. Ships of yours
+  laid up here each keep a berth. The port's timetable fills the rest, and
+  the signs change as ships sail and arrive without the building changing.
+  A ship is never berthed on top of you: one due into the bay you are
+  standing in waits until you have left it.
+- **Sizes, measured.** A port has one large bay, the one its timetable
+  already books large hulls into, and the rest are small. The stand in each
+  is cut to every hull that can be sent there: the yards' catalogue and
+  that port's own timetable. Over kawartha a small bay comes out about
+  160 m by 140 m and the large one 380 m by 200 m. A wall of the station's
+  own model within 60 m of the stand is the bay's wall; a yard's half
+  kilometre of open bay is not walked.
+- A long hull of yours (the Crawler, a Capital, a Carrier) cleared to a
+  small berth makes that berth large while she is in it. It is the one case
+  where the ship changes the room.
+- Ground ports with sheds get the same berths. Sea platforms keep their
+  domed pads and rock pads their quarters; neither is touched.
+- The in-game help (`H`) has a new section, ON FOOT AT A PORT.
+- Not seen on a real GPU yet. In the cloud's software renderer the bays,
+  signs, doors, lobby and a moored ship were looked at in a browser at
+  Threshold Dock, on foot, from the seat and from the chase camera.
+- `test/stationberths.test.js` (view group): 73 checks at three modelled
+  stations, on the whole game booted headless.
+
 ### Fixed (2026-12-21, she flew down the hub lift's shaft instead of riding it)
 
 Astra, from her berth at Threshold Dock: "cargo elevators still have the
@@ -640,6 +697,12 @@ the stations?"*
 
 ### Saves
 
+- **Saves (station berths):** unaffected. Nothing new is saved: a port's
+  berths are measured from the port and its timetable each time you step
+  out, and which berth a moored ship is in is worked out from the same
+  timetable. The save version is unchanged. One thing can differ after a
+  reload: where two timetabled ships want the same berth, the one seen
+  there first this visit keeps it, and a reload forgets who was first.
 - **Saves (the radio):** unaffected. Nothing new is saved: the radio's window is not
   part of a save, and the room is built from the hull as every other room
   is. The save version is unchanged.
