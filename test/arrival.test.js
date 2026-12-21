@@ -61,6 +61,34 @@ console.log('--- the brake ---');
   check('time before the rift is the moment of it', Slip.arrivalBrake(-5).u === 1);
 })();
 
+/* THE BRAKE BY DRAG FACTOR (2026-12-21). Astra: "can we have the shields
+ * turned up higher for faster braking". The shield pips she holds as she
+ * comes out scale the drag (shieldbrake.js has the table and the price);
+ * here the curve itself: factor 1 is the curve as it was, value for value,
+ * and the five factors stop her when tools/measure-brake.js said they do. */
+console.log('--- the brake by drag factor ---');
+(function () {
+  var same = true;
+  for (var t = 0; t <= 18; t += 0.37) {
+    var a = Slip.arrivalBrake(t), b = Slip.arrivalBrake(t, 1);
+    if (a.u !== b.u || a.T !== b.T || a.run !== b.run || a.band !== b.band || a.done !== b.done) same = false;
+  }
+  check('factor 1 is the curve as it was', same);
+  function peak(f) { var m = 0; for (var t = 0; t < 20; t += 0.05) m = Math.max(m, Slip.arrivalBrake(t, f).T); return m; }
+  var want = [[0.4, 16.3], [0.65, 13.5], [1, 11.3], [1.5, 9.5], [2.2, 8.0]];
+  want.forEach(function (w) {
+    var s = Slip.arrivalStop(w[0]);
+    check('drag x' + w[0] + ' stops her at ' + w[1] + ' s', Math.abs(s - w[1]) <= 0.1, s.toFixed(2));
+    check('drag x' + w[0] + ': stopped means u is 0', Slip.arrivalBrake(s + 0.05, w[0]).u === 0);
+    check('drag x' + w[0] + ': still moving just before', Slip.arrivalBrake(s - 0.3, w[0]).u > 0);
+    var end = Slip.arrivalSeconds(w[0]), b = Slip.arrivalBrake(end, w[0]);
+    check('drag x' + w[0] + ': done at arrivalSeconds, and cold', b.done && b.band === 'cold', end + ' s ' + Math.round(b.T) + ' K');
+    check('drag x' + w[0] + ': not done before she has stopped', !Slip.arrivalBrake(s - 0.1, w[0]).done);
+  });
+  check('a harder brake burns hotter', peak(2.2) > peak(1) && peak(1) > peak(0.4), [peak(0.4), peak(1), peak(2.2)].map(Math.round).join(' '));
+  check('the plain length is unchanged', Slip.arrivalSeconds(1) === Slip.ARRIVAL_SECONDS && Slip.arrivalSeconds() === Slip.ARRIVAL_SECONDS);
+})();
+
 console.log('--- the rift ---');
 (function () {
   var r = Slip.arrivalRift(0.4);
@@ -135,6 +163,30 @@ console.log('--- the shell takes the heat ---');
   fills = [];
   Render.drawShellField(ctx, cam, frame, 0.03, 'fighter', 1, 0.45, [], 0, heat, { k: 0.8, dir: { x: 1, y: 0, z: 0 } });
   check('a working field shows its heat, not the wind', fills.every(function (f) { return f.indexOf('rgba(153,97,255,') === 0; }));
+})();
+
+/* THE TABLES ARE COUNTED (2026-12-21, review). A part-paid brake gives a
+ * factor anywhere between 1 and the full one, and the jump page asks for
+ * its stopping time every frame while the shield recharges: six hundred
+ * frames made six hundred tables, 20 MB of them. The factor is now taken
+ * to the nearest twentieth, which keeps the five on the table exact
+ * (0.4, 0.65, 1, 1.5, 2.2) and means there are at most 77 tables ever. */
+console.log('--- the tables are counted ---');
+(function () {
+  var seen = {}, n = 0;
+  for (var i = 0; i < 600; i++) {
+    var st = Slip.arrivalStop(1 + 1.2 * i / 599);
+    if (!seen[st]) { seen[st] = true; n++; }
+  }
+  check('six hundred factors between 1 and 2.2 make at most 25 curves', n <= 25, n + ' distinct stopping times');
+  check('and still more than a handful, so a part-paid brake is a part brake', n >= 20, String(n));
+  check('a factor a hair off a step is that step', Slip.arrivalStop(1.51) === Slip.arrivalStop(1.5) && Slip.arrivalBrake(3, 1.51).T === Slip.arrivalBrake(3, 1.5).T);
+  var exact = [[0.4, 16.3], [0.65, 13.5], [1, 11.3], [1.5, 9.5], [2.2, 8.0]];
+  check('the five on the table stop when they did', exact.every(function (e) { return Math.abs(Slip.arrivalStop(e[0]) - e[1]) < 0.06; }),
+        exact.map(function (e) { return Slip.arrivalStop(e[0]).toFixed(2); }).join(' '));
+  var prev = Infinity, mono = true;
+  for (var f = 0.2; f <= 4.0001; f += 0.05) { var sv = Slip.arrivalStop(f); if (sv > prev + 1e-9) mono = false; prev = sv; }
+  check('a harder brake never stops later', mono);
 })();
 
 console.log(pass + ' passed, ' + fail + ' failed');

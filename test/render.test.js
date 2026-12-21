@@ -4795,6 +4795,24 @@ console.log('--- the arrival watch, ?start=arrival (2026-12-17) ---');
   check('the arrival ends', !G.arrival);
   var nextAt = G.watch.next;
   check('and the next is queued a few seconds out', nextAt > performance.now() / 1000 + 1, nextAt);
+  /* THE HOLD CAN OUTLAST THE GLOW (2026-12-21, the shield brake). The glow
+   * runs on the wall clock and the hold counts frames, so setting the clock
+   * back above ends one and not the other: the same thing a phone does when
+   * the tab is hidden for a while. The first whole-suite run on the brake
+   * found the watch counting a jump the drive had refused ("jumps 2", no
+   * corridor) and then waiting its full minute. It has to wait the hold out
+   * like the glow, and count nothing. */
+  check('her drives are still held after the glow is gone', G.corridorHold > 0, G.corridorHold);
+  G.watch.next = 0;
+  frames(1);
+  check('no jump is fired or counted while she is held', !G.hyper && G.watch.jumps === 1,
+        'hyper ' + !!G.hyper + ', jumps ' + G.watch.jumps);
+  /* Against the time it had just queued, not against a clock: the game's
+   * clock here is not this file's stepped one. A held frame queues the
+   * usual few seconds again; the fault queued a minute. */
+  check('and the watch looks again in seconds, not a minute',
+        G.watch.next - nextAt < 10, (G.watch.next - nextAt).toFixed(1) + ' s later');
+  G.corridorHold = 0;
   G.watch.next = 0;
   frames(1);
   check('then it goes again', !!G.hyper && G.watch.jumps === 2, 'jumps ' + G.watch.jumps);
