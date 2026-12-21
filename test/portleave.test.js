@@ -64,13 +64,23 @@ function setDown() { for (var k = 0; k < 60 * 120 && s.padHold; k++) H.frame(16)
 console.log('port: ' + port.name + ' on ' + world.name + ', ' + (Sim.surfaceG(world) * 1000).toFixed(2) + ' m/s²');
 
 console.log('--- U on the market screen goes out the way the flight U does ---');
+/* Since 2026-12-20 asking for the car is asking for launch (Astra:
+ * "requesting to be taken to the launch bay also grants launch
+ * clearance"): U no longer stops at shut doors and sends her to F4. A
+ * port that will not have her leave still keeps her, and says why. */
 dockHere();
 G.market = { port: port, sel: 0 };
+var wantedWas = G.wanted;
+G.wanted = {}; G.wanted[port.faction || 'civil'] = 1e9;
 H.key('u');
-check('without launch clearance the doors stay shut', s.docked === port.id && !s.arrival && /doors are shut/i.test(said()), said());
-Combat.requestLaunch(G, port, null);
+check('a wanted pilot\'s U on the market is refused in the port\'s words, still in her berth',
+      s.docked === port.id && !s.arrival && !s.crashed && /DENIED/.test(said()), said());
+G.wanted = wantedWas;
+dockHere();
+G.market = { port: port, sel: 0 };
+check('docked, no launch clearance asked for', !Combat.launchCleared(G, port));
 H.key('u');
-check('with it, U on the market starts the transfer to the exit pad', !s.docked && !!(s.arrival && s.arrival.reverse), said());
+check('U on the market asks for launch itself and starts the transfer to the exit pad', !s.docked && !!(s.arrival && s.arrival.reverse), said());
 check('and puts the market away', !G.market);
 rideOut();
 check('the car brings her out above the ground, not into the shaft', !s.arrival && alt() > 0 && !s.crashed, alt().toFixed(0) + ' m');
@@ -79,8 +89,7 @@ console.log('--- the transfer sets her down on the launch pad, and R lifts her -
 /* Astra chose this on 2026-12-16: on the pad, level on her gear, drive
  * cold, R to start and R to lift - as off open ground and a rock's pad. */
 dockHere();
-Combat.requestLaunch(G, port, null);
-H.key('u');
+H.key('u');                       // the cockpit's U, nothing asked on F4 first
 rideOut();
 check('the rail ends in the car\'s hold, over the pad', !!s.padHold && !s.landed && !s.crashed && alt() > 0, alt().toFixed(0) + ' m');
 /* THE KEYS THAT USED TO DROP HER. The old hold let go on any of them and
