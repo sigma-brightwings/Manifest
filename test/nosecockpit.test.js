@@ -116,6 +116,19 @@ Object.keys(SD.RAISED).forEach(function (id) {
           (!runsOn && Math.abs(b[k][3] - a[k][3]) > 1e-6)) moved.push(k + ' ' + JSON.stringify(a[k]) + ' -> ' + JSON.stringify(b[k]));
       return;
     }
+    /* The radio room (2026-12-19) is last down the starboard wall, aft of
+     * whatever else stands there; on an S hull that is her service
+     * crawlspace, which is planned off the COCKPIT and so goes with it
+     * when the cockpit is moved into her nose (the Wren's 1.8 m forward,
+     * the Bollard's 0.45 aft). So hers follows it fore and aft: held to
+     * its walls athwartships, its floor and its length, not to where
+     * along the passage it stands. On M and up nothing it stands aft of
+     * moves, and it is held like every other room. */
+    if (k === 'radio' && d.plan.life && d.plan.life.crawl) {
+      if ([0, 1, 4].some(function (q) { return Math.abs(a[k][q] - b[k][q]) > 1e-6; }) ||
+          Math.abs((a[k][3] - a[k][2]) - (b[k][3] - b[k][2])) > 1e-6) moved.push(k + ' ' + JSON.stringify(a[k]) + ' -> ' + JSON.stringify(b[k]));
+      return;
+    }
     if (same.some(function (q) { return Math.abs(a[k][q] - b[k][q]) > 1e-6; })) moved.push(k + ' ' + JSON.stringify(a[k]) + ' -> ' + JSON.stringify(b[k]));
   });
   check(id + ': every other room is where it was in her', !moved.length, moved.slice(0, 3).join('; '));

@@ -128,7 +128,15 @@ TOWERS.forEach(function (id) {
     var dB = SD.doorById(p, 'bridge');
     return Math.abs(v[2] - (dB.wall[1] + 0.012)) < 1e-6;
   });
-  check(id + ': and the aft bulkhead either side of the door', aftPanes.length >= 12, aftPanes.length / 6 + ' panes');
+  /* Either side of the door until 2026-12-19; to starboard of it since.
+   * The radio room stands off the lift lobby's port wall, half a metre aft
+   * of this bulkhead, and the port pane looked straight at the back of it
+   * (shipdeck.js towerGlass, `keepOut`): left out, so a pane here is
+   * either to starboard or outboard of the radio room's outboard wall. */
+  var rdT = SD.roomById(p, 'radio');
+  check(id + ': and the aft bulkhead to starboard of the door, and to port wherever the radio room is not behind it',
+        aftPanes.filter(function (v) { return v[0] > 0; }).length >= 6 &&
+        !!rdT && !aftPanes.some(function (v) { return v[0] < 0 && v[0] > rdT.x0 + 1e-6; }), aftPanes.length / 6 + ' panes');
   var lowGlass = d.meshes.portals.v.some(function (v) { return v[1] < p.floorY - 1; });
   check(id + ': no glass on the decks below', !lowGlass);
 

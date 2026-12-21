@@ -305,6 +305,35 @@
    * holding the console": see CRAWL below. */
   var LS = { M: [2.2, 2.0], L: [2.6, 2.8], XL: [2.8, 3.2] };              // width, length
   var LS_H = 2.25;
+  /* THE RADIO ROOM (2026-12-19). Astra, of the FTL radio: "an instrument
+   * you interact with on the top deck", and "make sure it is a reachable
+   * room on all models". So every hull has one, and it is never left out
+   * (it is not in FIT_DROP): only narrowed, to no less than 1.1 m.
+   *
+   * MEASURED FIRST (doctrine 6, that day): a throwaway copy of the planner
+   * was given this room and run over all 23 hulls through
+   * Render.shipInterior and the real hull fitter.
+   *   - The five lift hulls (capital, carrier, meridian, leviathan,
+   *     crawler): the bridge deck, off the PORT wall of the lift lobby,
+   *     running aft beside the lift car. Her top deck, as she asked.
+   *   - The other 18: the main deck (the only one a walker stands up on),
+   *     off the STARBOARD wall of the passage, aft of everything else to
+   *     starboard - the crawlspace on an S, life support on an M or L,
+   *     the reactor block on a hull that has one.
+   *   - 23 of 23 placed, inside the hull, reached upright from where you
+   *     stand up out of the seat; nothing omitted, nothing misfit.
+   *   - What gave way: the Crawler's radio room itself, narrowed to 1.9;
+   *     and on the Sump and the Heavy Tug, with no free wall, the passage
+   *     grows by the room's length and the hold's deckhead comes down
+   *     from 2.9 to 2.7. On the other 20 nothing that was there moves.
+   * It takes NO random draw: it is placed by the rooms already there, so
+   * no seed's ship changes anywhere but in having it (doctrine 2).
+   *
+   * The S booth is 1.8 m long, not the spec's "about 1.2": with a console
+   * on the aft wall and a body 0.3 m from every wall, anything shorter
+   * cannot be stepped into through its own door. */
+  var RADIO = { S: [1.3, 1.8], M: [1.6, 1.8], L: [2.0, 2.0], XL: [2.2, 2.2] };   // width, length
+  var RADIO_H = 2.25;
   /* THE CRAWLSPACE. Not through the bulkhead behind you: aft of it is the
    * passage and its wall, and the only part of an S cockpit's aft wall
    * that is not in front of one or the other is 0.3-0.6 m wide (a Wren's
@@ -693,6 +722,15 @@
      * it - see `lsd` above - rather than one built through the block. */
     if (block) stbdNeed = BLOCK_CTL + WALL_T + BLOCK_RL;
     else if (lsd) stbdNeed += (med || eng ? SIDE_GAP + WALL_T : 0) + lsd[1];
+    /* The radio room (RADIO, 2026-12-19), aft of all of that. On a lift
+     * hull it is up off the lobby and asks nothing of this wall; on an S
+     * the passage is not sized by its side rooms at all (`big`) and the
+     * booth takes what wall is there. This is the only thing the radio
+     * room can lengthen, and measured it does so on two hulls (the Sump
+     * and the Heavy Tug). No draw is taken for it. */
+    var rdo = RADIO[size].slice();
+    rdo[0] = W('radio', rdo[0]);
+    if (big && !decked) stbdNeed += SIDE_GAP + WALL_T + rdo[1];
     var len = PASSAGE_LEN[size] * (0.9 + 0.2 * rng.next());
     if (crewed) len = Math.max(len, qLen + 0.6);
     len = Math.max(len, portNeed + 0.6);
@@ -757,14 +795,19 @@
 
     /* A room off the passage, its door at its forward end, as the
      * quarters' is. `side` -1 for port, 1 for starboard; `z1` its forward
-     * wall. The door's box spans the wall's thickness, as every door's does. */
-    function sideRoom(id, kind, side, z1, width, length, h, label, doorLabel) {
-      var xin = side * (PASSAGE_HW + WALL_T);
+     * wall. The door's box spans the wall's thickness, as every door's does.
+     * `host`, `hostHW` (2026-12-19): the room it hangs off and that room's
+     * half-width, when that is not the passage - the radio room of a lift
+     * hull is off her lift lobby. */
+    function sideRoom(id, kind, side, z1, width, length, h, label, doorLabel, host, hostHW) {
+      host = host || passage;
+      var HW = hostHW > 0 ? hostHW : PASSAGE_HW;
+      var xin = side * (HW + WALL_T);
       var x0 = side < 0 ? xin - width : xin, x1 = side < 0 ? xin : xin + width;
       var r = room(id, kind, x0, x1, z1 - length, z1, h, label);
       var zc = z1 - 0.7;
-      var wall = side < 0 ? [xin, -PASSAGE_HW] : [PASSAGE_HW, xin];
-      doors.push({ id: id, a: passage.id, b: r.id, axis: 'x', at: side * PASSAGE_HW, w: DOOR_HW * 2, h: DOOR_H,
+      var wall = side < 0 ? [xin, -HW] : [HW, xin];
+      doors.push({ id: id, a: host.id, b: r.id, axis: 'x', at: side * HW, w: DOOR_HW * 2, h: DOOR_H,
                    x0: wall[0] - 0.8, x1: wall[1] + 0.8, z0: zc - DOOR_HW, z1: zc + DOOR_HW, zc: zc,
                    wall: wall, side: side, slide: true, open: 0, shut: true, label: doorLabel });
       r.side = side;
@@ -1233,6 +1276,39 @@
       }
     }
 
+    /* THE RADIO ROOM (2026-12-19, RADIO above). Made here, after the S
+     * crawlspace and not with the other side rooms, because on an S hull it
+     * has to stand clear of a crawlspace that is fitted late (crawlPlan,
+     * just above), and on a block hull clear of a reactor block that is
+     * built after the airlock. */
+    var radioRoom = null;
+    if (decked) {
+      /* Off the lift lobby's port wall, its forward wall a door-jamb aft
+       * of the lobby's own, running aft beside the lift car (which is
+       * narrower than the lobby: CAR_HW, and the room starts a wall's
+       * thickness outboard of LOBBY_HW). */
+      radioRoom = sideRoom('radio', 'radio', -1, lobby.z1 - SIDE_GAP, rdo[0], rdo[1], RADIO_H, 'Radio room', 'Radio room door', lobby, LOBBY_HW);
+      itemDeck = 'bridge';
+    } else {
+      /* Last down the starboard wall: aft of every room already made that
+       * stands to starboard of the passage alongside it, whatever it is. */
+      var rz1 = pTop - SIDE_GAP;
+      rooms.forEach(function (q) {
+        if (q.x0 >= PASSAGE_HW && q.z1 > p0) rz1 = Math.min(rz1, q.z0 - SIDE_GAP - WALL_T);
+      });
+      radioRoom = sideRoom('radio', 'radio', 1, rz1, rdo[0], rdo[1], RADIO_H, 'Radio room', 'Radio room door');
+      itemDeck = 'main';
+    }
+    /* The set, across the aft wall on the room's centre line, facing
+     * forward at whoever came in by the door at the forward end: a desk to
+     * `desk`, a raked face to `top` (meshes, radioRoomMesh). What E does
+     * there is another file's: the `radio` item is what that one looks
+     * for, exactly one a ship, as with `lifesupport`. */
+    var rcx = (radioRoom.x0 + radioRoom.x1) / 2;
+    var radioCon = item('radio', rcx, radioRoom.z0 + 0.25, 'FTL radio', { yaw: Math.PI,
+                        counter: [rcx - 0.4, radioRoom.z0, rcx + 0.4, radioRoom.z0 + 0.45], desk: 0.84, top: 1.6 });
+    itemDeck = 'bridge';
+
     /* ---- THE DECKS (2026-10-25) ---------------------------------------------
      * The car is a room on every deck at the same x/z; each deck's landing
      * door is on the side that deck lies (forward for the bridge, aft for the
@@ -1333,11 +1409,15 @@
      * follow when she has them. */
     var ORDER = { cockpit: 0, passage: 1, airlock: 2, bridgedeck: 3, quarters: 4,
                   turret: 5, medbay: 6, engine: 7, cargo: 8, lobby: 9, lift: 10,
-                  platform: 11, tramway: 12, hangar: 13, naval: 14, lifesupport: 15 };
+                  platform: 11, tramway: 12, hangar: 13, naval: 14, lifesupport: 15,
+                  /* Last (2026-12-19), so no index a caller holds moves. */
+                  radio: 16 };
     rooms.sort(function (a, b) { return ORDER[a.kind] - ORDER[b.kind]; });
 
     /* Every room, door and item knows its deck. */
-    var BRIDGE_KINDS = { cockpit: 1, bridgedeck: 1, lobby: 1 };
+    /* `radio`: only a lift hull's is asked (`decked`); every other hull's is
+     * on her main deck, with the passage it is off. */
+    var BRIDGE_KINDS = { cockpit: 1, bridgedeck: 1, lobby: 1, radio: 1 };
     var JUNCTION_KINDS = { platform: 1, tramway: 1 };
     rooms.forEach(function (r) {
       if (r.deck) return;
@@ -1368,7 +1448,9 @@
       ramp: rampSpec,
       /* Life support (2026-11-09): its room's id, the console item, and
        * what meshes() dresses it with. */
-      life: life
+      life: life,
+      /* The radio room (2026-12-19): its room's id and the console item. */
+      radio: { room: radioRoom.id, console: radioCon }
     };
     var deckAll = deckOrder;
     if (blockOut) {
@@ -2786,7 +2868,11 @@
   var FIT_MIN_W = { quarters: BUNK_W + 0.9, turret: 1.5, medbay: 2.0, engine: 2.4, airlock: 0 };
   var FIT_MIN_W = { quarters: BUNK_W + 0.9, turret: 1.5, medbay: 2.0, engine: 2.4, airlock: 0,
                     /* The scrubbers' 0.6 m and a 0.8 m console beside them. */
-                    lifesupport: 1.7 };
+                    lifesupport: 1.7,
+                    /* The radio room (2026-12-19): its 0.8 m console and a
+                     * body's 0.3 m from the wall beside it. Not in FIT_DROP:
+                     * "a reachable room on all models". */
+                    radio: 1.1 };
   var FIT_MIN_CARGO_HW = 1.4, FIT_MIN_CARGO_L = 2.6, FIT_MIN_SPINE = 4;
   var FIT_DROP = { turret: 1, engine: 1, medbay: 1, quarters: 1, cargo: 1 };
   var FIT_MARGIN = 0.12;
@@ -3533,7 +3619,7 @@
       /* A hazard line down the middle of the deck: the way aft. */
       quad(room, [-0.03, fy + 0.004, dzs], [0.03, fy + 0.004, dzs], [0.03, fy + 0.004, deck.z1], [-0.03, fy + 0.004, deck.z1], pal.hazard);
       p.stations.forEach(function (st) { if (!st.cockpit) station(room, pal, fy, g.sideX, st); });
-      if (p.tower) towerGlass(room, portals, pal, fy, cy, deck, dB, true);
+      if (p.tower) towerGlass(room, portals, pal, fy, cy, deck, dB, true, p.radio && p.decks && p.carZ ? roomById(p, p.radio.room) : null);
       if (rs) {
         var cyS = stairMesh(room, pal, g, fy, cy, rs, dHatch);
         dyMain = -rs.rise;
@@ -3562,12 +3648,25 @@
      * bridge's height like every other leaf. */
     if (p.decks && p.carZ) {
       var lob = roomByKind(p, 'lobby'), dLB = doorById(p, 'lift-bridge');
-      boxRoom(room, lob.x0, fy, lob.z0, lob.x1, fy + PASSAGE_H, lob.z1, pal.passWall, pal.passFloor, pal.ceil, ['z0', 'z1']);
+      /* THE RADIO ROOM of a lift hull (2026-12-19) is off the lobby's port
+       * wall, up here on the bridge deck (Astra: "an instrument you
+       * interact with on the top deck"). So that wall has its doorway cut
+       * here, and the room is built into the bridge's mesh before `room`
+       * becomes the main deck's and everything after is moved down a deck. */
+      var rdL = p.radio ? roomById(p, p.radio.room) : null, dRL = rdL ? doorById(p, 'radio') : null;
+      if (dRL && dRL.a !== lob.id) { rdL = null; dRL = null; }
+      boxRoom(room, lob.x0, fy, lob.z0, lob.x1, fy + PASSAGE_H, lob.z1, pal.passWall, pal.passFloor, pal.ceil,
+              dRL ? ['z0', 'z1', 'x0'] : ['z0', 'z1']);
+      if (dRL) {
+        wallDoors(room, -LOBBY_HW, lob.z0, lob.z1, fy, fy + PASSAGE_H, [dRL.zc], pal.passWall);
+        sideDoorFrame(room, pal, fy, dRL.wall[0], dRL.wall[1], dRL.zc);
+        radioRoomMesh(room, pal, fy, rdL, dRL, p);
+      }
       lightRun(room, [-0.06, fy + PASSAGE_H - 0.01, lob.z0 + 0.3], [0.06, fy + PASSAGE_H - 0.01, lob.z0 + 0.3],
            [0.06, fy + PASSAGE_H - 0.01, lob.z1 - 0.3], [-0.06, fy + PASSAGE_H - 0.01, lob.z1 - 0.3], pal.light, pal.ceil);
       bulkhead(room, pal, fy, dLB.wall[1], LOBBY_HW, fy + PASSAGE_H, dLB.wall[0], CAR_HW, fy + CAR_H, false, [pal.passWall, pal.lockWall]);
       liftSign(room, pal, fy, dLB.wall[1] + 0.006, 1, 'bridge', p);
-      if (p.tower) towerGlass(room, portals, pal, fy, fy + PASSAGE_H, lob, null, false);
+      if (p.tower) towerGlass(room, portals, pal, fy, fy + PASSAGE_H, lob, null, false, rdL);
       dyMain = p.deckY.main - fy; CUR_DY = dyMain;
       room = mesh(); portals = mesh();
       /* The main deck's landing: the passage's forward wall, the car's
@@ -3588,8 +3687,10 @@
      * turret's to port, the medbay's and the engine room's to starboard. */
     /* Her own deck's side doors (the naval decks' are navalMesh's), and
      * not the S crawlspace's hatch, which is through the cockpit's wall:
-     * built with the crawlspace, below. */
-    var sideDoors = p.doors.filter(function (d) { return d.axis === 'x' && !d.naval && !d.hatch; });
+     * built with the crawlspace, below. Nor (2026-12-19) a lift hull's
+     * radio room door, which is through her LOBBY's wall a deck up: cut
+     * into the passage's it would be a doorway onto nothing. */
+    var sideDoors = p.doors.filter(function (d) { return d.axis === 'x' && !d.naval && !d.hatch && d.a !== 'lobby'; });
     var portZ = sideDoors.filter(function (d) { return d.wall[1] <= 0; }).map(function (d) { return d.zc; });
     var stbdZ = sideDoors.filter(function (d) { return d.wall[0] >= 0; }).map(function (d) { return d.zc; });
     var skipP = dC ? ['z0', 'z1'] : ['z1'];
@@ -3706,6 +3807,16 @@
       crawlMesh(shipRoom, pal, fy, g, p, dHatch);
       hatchLeaves = sideLeaves(dHatch);
     }
+    /* THE RADIO ROOM (2026-12-19): off the passage on every hull but the
+     * five with a lift, whose own is built with her lobby, above. Its
+     * leaves are wanted either way; the lobby's door is not one of
+     * `sideDoors`, so they are made here. */
+    var dRadio = p.radio ? doorById(p, 'radio') : null, radioLeaves = null;
+    if (dRadio) {
+      var rdR = roomById(p, p.radio.room);
+      if (rdR && dRadio.a !== 'lobby') radioRoomMesh(room, pal, fy, rdR, dRadio, p);
+      if (sideDoors.indexOf(dRadio) < 0) radioLeaves = sideLeaves(dRadio);
+    }
     /* And an S cockpit's fittings: the second seat and the medical
      * supplies. Their own mesh, drawn over the room as the pilot's seat is
      * — a co-pilot's seat stands between you and the starboard glass, as it
@@ -3795,6 +3906,7 @@
         sideDoors.forEach(function (d) { lv[d.id] = sideLeaves(d); });
         if (p.naval) { var nl = navalLeaves(pal, p, fy); for (var nk in nl) lv[nk] = nl[nk]; }
         if (hatchLeaves) lv[dHatch.id] = hatchLeaves;
+        if (radioLeaves) lv[dRadio.id] = radioLeaves;
         return lv;
       })()
     };
@@ -4528,6 +4640,104 @@
     var lx = (r.x0 + (dr ? dr.x0 : r.x1)) / 2;
     lightRun(m, [lx - 0.05, top - 0.006, r.z0 + 0.3], [lx + 0.05, top - 0.006, r.z0 + 0.3],
          [lx + 0.05, top - 0.006, r.z1 - 0.3], [lx - 0.05, top - 0.006, r.z1 - 0.3], pal.light, pal.ceil);
+  }
+
+  /* ---- THE RADIO ROOM'S MESHES (2026-12-19) --------------------------------
+   * What it is at a glance: a set on the aft wall with a lit screen and a
+   * microphone on a stalk, and down the outboard wall a rack of three more
+   * sets, each with its row of lamps, their cables gathered into a trunk
+   * that goes up through the deckhead to an aerial nobody inside ever
+   * sees. Every part stands on the floor or the desk, or hangs off the
+   * wall it touches (the rule life support's meshes keep: nothing in the
+   * air).
+   *
+   * THE RACK IS NOT A COUNTER. A radio room can be fitted as narrow as
+   * 1.1 m (FIT_MIN_W) and a body stands 0.3 m off every wall, so a rack
+   * that took floor would shut the room. It is drawn 0.3 m deep where the
+   * room is 1.5 m wide or more - never past where a body's edge comes -
+   * and no deeper than 0.12 m in anything narrower.
+   *
+   * The lamps are amber whoever's ship she is: the carrier lamp of a set
+   * that is listening. The screen wears her own colour (LS_SCREEN), as
+   * every console aboard does. What the screen SAYS is not drawn here:
+   * the radio's window is its own (Astra: "its own window which you can't
+   * really easily get to from the F 1-F12 menus"), opened by E at the
+   * `radio` item. lifeSupportScreen(item, fy) gives this screen's corners
+   * too, the item being shaped as that console's is. */
+  var RADIOCOL = { glass: '!#06161a', lamp: '!#e8b04a', set: '#2c333b', dial: '#8a7a52', cable: '#1b1e22' };
+  function radioConsole(m, pal, fy, it, glow) {
+    var c = it.counter, x0 = c[0], x1 = c[2];
+    var dy = fy + it.desk, ty = fy + it.top, zf = c[3], zb = c[1] + 0.06;
+    box(m, x0, fy, c[1], x1, dy, zf, pal.console);
+    quad(m, [x0, dy, zf], [x1, dy, zf], [x1, ty, zb], [x0, ty, zb], pal.console);
+    [x0, x1].forEach(function (x) {
+      tri(m, [x, dy, zf], [x, ty, zb], [x, dy, c[1]], pal.console);
+      tri(m, [x, dy, c[1]], [x, ty, zb], [x, ty, c[1]], pal.console);
+    });
+    /* Its top, back to the wall (no back face: that is the wall's). */
+    quad(m, [x0, ty, c[1]], [x1, ty, c[1]], [x1, ty, zb], [x0, ty, zb], pal.console);
+    /* The screen: dark glass, and on it a carrier's trace - a row of bars
+     * rising to a peak off-centre and falling away - rather than a slab
+     * of the lit colour (life support's lesson, 2026-11-09: a full-bright
+     * quad filled the view). Static: the live window is E's. */
+    var sg = lifeSupportScreen(it, fy, 0.006), sr = lifeSupportScreen(it, fy, 0.009);
+    quad(m, sg[0], sg[1], sg[2], sg[3], RADIOCOL.glass);
+    var lerp3 = function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+    var at = function (u, v) { return lerp3(lerp3(sr[0], sr[1], u), lerp3(sr[3], sr[2], u), v); };   // u across, v down
+    var bars = [0.12, 0.2, 0.16, 0.34, 0.62, 0.8, 0.48, 0.26, 0.3, 0.18, 0.14, 0.1];
+    bars.forEach(function (h, i) {
+      var u0 = 0.08 + i * 0.07, u1 = u0 + 0.045;
+      quad(m, at(u0, 0.86 - h * 0.7), at(u1, 0.86 - h * 0.7), at(u1, 0.86), at(u0, 0.86), glow);
+    });
+    quad(m, at(0.08, 0.9), at(0.92, 0.9), at(0.92, 0.93), at(0.08, 0.93), glow);
+    /* Dials along the desk's front edge, a kick-plate under it. */
+    for (var k = 0; k < 5; k++) {
+      var kx = x0 + 0.1 + k * (x1 - x0 - 0.2) / 4;
+      quad(m, [kx - 0.03, dy - 0.07, zf + 0.003], [kx + 0.03, dy - 0.07, zf + 0.003], [kx + 0.03, dy - 0.02, zf + 0.003], [kx - 0.03, dy - 0.02, zf + 0.003],
+           k === 2 ? RADIOCOL.lamp : RADIOCOL.dial);
+    }
+    quad(m, [x0, fy + 0.002, zf + 0.002], [x1, fy + 0.002, zf + 0.002], [x1, fy + 0.08, zf + 0.002], [x0, fy + 0.08, zf + 0.002], pal.hazardDark);
+    /* The microphone: a stalk standing on the desk at its starboard end,
+     * a head on it leaning toward whoever sits down to talk. */
+    var mx = x1 - 0.09, mz = zf - 0.07;
+    box(m, mx - 0.012, dy, mz - 0.012, mx + 0.012, dy + 0.22, mz + 0.012, pal.rib);
+    box(m, mx - 0.03, dy + 0.2, mz - 0.02, mx + 0.03, dy + 0.26, mz + 0.05, RADIOCOL.set);
+  }
+  function radioRoomMesh(m, pal, fy, r, door, p) {
+    var top = fy + RADIO_H, it = p.radio.console, c = it.counter, s = r.side < 0 ? -1 : 1;
+    var glow = LS_SCREEN[p.palette] || LS_SCREEN.civil;
+    sideShell(m, pal, fy, r, door, top, pal.lockWall, pal.passFloor);
+    var lx = (r.x0 + r.x1) / 2;
+    lightRun(m, [lx - 0.05, top - 0.006, r.z0 + 0.3], [lx + 0.05, top - 0.006, r.z0 + 0.3],
+         [lx + 0.05, top - 0.006, r.z1 - 0.3], [lx - 0.05, top - 0.006, r.z1 - 0.3], pal.light, pal.ceil);
+    radioConsole(m, pal, fy, it, glow);
+    /* The rack, on the outboard wall forward of the console (THE RACK IS
+     * NOT A COUNTER, above). */
+    var xOut = s > 0 ? r.x1 : r.x0, dep = (r.x1 - r.x0) < 1.5 ? 0.12 : 0.3;
+    var rz0 = c[3] + 0.12, rz1 = r.z1 - 0.15;
+    if (rz1 - rz0 >= 0.5) {
+      var xa = Math.min(xOut, xOut - s * dep), xb = Math.max(xOut, xOut - s * dep);
+      /* The frame, floor to head height; the three sets a finger proud of it. */
+      box(m, xa, fy, rz0, xb, fy + 1.86, rz1, pal.locker);
+      var xf = xOut - s * (dep + 0.02), xl = xf - s * 0.003;
+      [0.42, 0.9, 1.38].forEach(function (y0, ti) {
+        var ya = fy + y0, yb = ya + 0.4;
+        box(m, Math.min(xOut, xf), ya, rz0 + 0.04, Math.max(xOut, xf), yb, rz1 - 0.04, RADIOCOL.set);
+        /* A dark dial window, and a row of lamps: one of hers, lit in her
+         * colour, on the set that is tuned; the rest amber. */
+        quad(m, [xl, ya + 0.2, rz0 + 0.1], [xl, ya + 0.2, rz1 - 0.1], [xl, ya + 0.33, rz1 - 0.1], [xl, ya + 0.33, rz0 + 0.1], RADIOCOL.glass);
+        var n = Math.max(3, Math.min(8, Math.floor((rz1 - rz0 - 0.2) / 0.14)));
+        for (var i = 0; i < n; i++) {
+          var zc = rz0 + 0.14 + i * (rz1 - rz0 - 0.28) / Math.max(1, n - 1);
+          quad(m, [xl, ya + 0.07, zc - 0.025], [xl, ya + 0.07, zc + 0.025], [xl, ya + 0.12, zc + 0.025], [xl, ya + 0.12, zc - 0.025],
+               i === ti ? glow : (i + ti) % 3 === 2 ? pal.trim : RADIOCOL.lamp);
+        }
+      });
+      /* The cable trunk: off the top of the rack, up the wall, through the
+       * deckhead. Never deeper than the rack it comes out of. */
+      var tzc = (rz0 + rz1) / 2, td = Math.min(dep, 0.1);
+      box(m, Math.min(xOut, xOut - s * td), fy + 1.86, tzc - 0.07, Math.max(xOut, xOut - s * td), top, tzc + 0.07, RADIOCOL.cable);
+    }
   }
 
   /* ---- LIFE SUPPORT'S MESHES (2026-11-09) ----------------------------------
@@ -5692,8 +5902,16 @@
    * flight deck or the stern behind you. The panes are portals like the
    * windscreen's — depth-only, EPS inside the wall — so the wall behind
    * each is the frame round it, and a console against the wall still
-   * stands in front of the glass. */
-  function towerGlass(room, portals, pal, fy, cy, r, aftDoor, aft) {
+   * stands in front of the glass.
+   *
+   * `keepOut` (2026-12-19): the radio room, or null. It stands off the
+   * lobby's port wall and runs aft beside the lift, so a pane in that wall
+   * would be a window onto the back of its bulkhead (and, being a portal,
+   * would punch the sky through the room behind it); and the port panes of
+   * the bridge's aft bulkhead looked straight at its forward wall, half a
+   * metre off. Each pane it would stand behind is left out; the wall is
+   * simply wall there. */
+  function towerGlass(room, portals, pal, fy, cy, r, aftDoor, aft, keepOut) {
     var y0 = fy + GLASS_SILL, y1 = cy - GLASS_HEAD;
     if (y1 < y0 + 0.4) return;
     function run(a0, a1, put) {
@@ -5705,8 +5923,9 @@
         put(s0, s1);
       }
     }
-    [r.x0 + EPS, r.x1 - EPS].forEach(function (x) {
+    [r.x0 + EPS, r.x1 - EPS].forEach(function (x, xi) {
       run(r.z0 + 0.3, r.z1 - 0.3, function (z0, z1) {
+        if (keepOut && xi === 0 && z0 < keepOut.z1 && z1 > keepOut.z0) return;
         quad(portals, [x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0], '#000000');
       });
     });
@@ -5716,6 +5935,7 @@
       var z = aftDoor.wall[1] + EPS, gap = LOBBY_HW + 0.12;
       run(gap, r.x1 - 0.12, function (a, b) {
         quad(portals, [a, y0, z], [b, y0, z], [b, y1, z], [a, y1, z], '#000000');
+        if (keepOut && -b < keepOut.x1 + WALL_T && -a > keepOut.x0) return;
         quad(portals, [-a, y0, z], [-b, y0, z], [-b, y1, z], [-a, y1, z], '#000000');
       });
     }
@@ -5778,7 +5998,7 @@
     paletteFor: paletteFor, plan: plan, planFitted: planFitted, updateDoors: updateDoors, leafTravel: leafTravel,
     meshes: meshes, frame: frame,
     stationScreen: stationScreen, STATION_SCREEN_PX: STATION_SCREEN_PX,
-    lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
+    lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, RADIO: RADIO, RADIO_H: RADIO_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
     DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME,
     CAR_H: CAR_H, HANGAR: HANGAR,
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,
