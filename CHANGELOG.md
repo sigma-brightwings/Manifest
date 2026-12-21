@@ -40,6 +40,68 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-21, the shield brake)
+
+Astra: "for the braking can we have the shields turned up higher for faster
+braking, but at the cost of brightening or lengthening the amount of time
+the shields respond to being impinged upon by solar wind?" Asked whether
+that was for the look or should matter in play: "Matter in play". Asked
+what it should cost: "Paid in shield".
+
+Coming out of slipspace, the power you hold on the shields channel
+(`Shift+3`) now sets how hard the exit field brakes you:
+
+| Shield pips | Drives are yours after | Shield charge spent | Shield rings for |
+|---|---|---|---|
+| 0 | 16.3 s | none | no |
+| 1 | 13.5 s | none | no |
+| 2 (balanced) | 11.3 s | none | no |
+| 3 | 9.5 s | 10 of 40 | 12 s |
+| 4 | 8.0 s | 20 of 40 | 24 s |
+
+- **The hold is new, and it is on every arrival.** Until the brake has
+  stopped you, the cruise drive, a new jump and the intercept assist refuse,
+  and say how many seconds are left ("Still shedding the corridor, 6 s to
+  go"). Before this they answered the instant you were out. Thrusters and
+  guns are yours throughout. A pause does not run the wait down and time
+  warp does not shorten it. An autopilot that wants the cruise drive waits
+  for it without a word.
+- **A rung shield.** After a brake harder than balanced the shield rings:
+  it does not recharge, it gives no cover for silent running (asking for it
+  is refused, with the seconds left), and it glows brighter in a star's
+  wind. The ring runs down in game time, and slower the harder the wind
+  blows, so close to a star it lasts up to twice as long. The STATUS panel
+  shows it on the shield row ("20 / 40 ring 18s").
+- **No generator, no choice.** A hull with no shield generator always
+  brakes balanced, whatever its pips: the drive's own exit field does the
+  work and there is nothing to turn up. A shield too low to cover the price
+  pays what it has and brakes only as much harder as it paid for. Jumping
+  again while still ringing leaves the longer ring, not the two added.
+- **Quoted before you pay.** The slipspace drive page (`F8`) has a seventh
+  line, "shield brake", with the wait and the price at the pips you hold
+  now, in amber when it costs.
+- **What it does not do.** A hard brake does not bring you out nearer the
+  world. I proposed that, then measured it over 88 systems
+  (`tools/measure-arrival.js`): the difference is about 1.7 seconds of
+  cruise, so it was dropped. What the brake buys is being free sooner,
+  which matters when something is waiting at the exit.
+- **The numbers.** The waits are measured from the brake's own curve
+  (`tools/measure-brake.js`). The prices and ring times are a first table,
+  not yet flown by a person. The glow's strength was set from pictures on a
+  software renderer and has not been seen on a real GPU.
+- Only your own ship. Everyone else arrives on the plain curve.
+
+Code: `src/shieldbrake.js` (the rules), `src/slipspace.js` (the curve takes
+a drag factor), `src/main.js` (the hold, the glow), `src/combat.js` (the
+ring holds the recharge and the cover), `src/screens.js` (the quote).
+Tests: `test/shieldbrake.test.js`, `test/shieldbrakeplay.test.js` (the whole
+game, with a real jump at four pips), and additions to `arrival`,
+`saveroundtrip` and `textoverlap`.
+
+**Saves:** one number is added to the ship (seconds of ring left). The save
+version does not change; a save from before loads as not ringing. The hold
+itself is not saved: load in mid-brake and the drives are yours.
+
 ### Fixed (2026-12-21, every jump gave you back a stock Talon)
 
 Found while testing the shield brake: a Talon with a shield generator

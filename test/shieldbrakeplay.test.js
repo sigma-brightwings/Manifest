@@ -153,6 +153,24 @@ var soft = G.arrivalNow();
 check('half a second out, a four-pip brake burns hotter than a no-pip one', hot && soft && hot.brake.T > soft.brake.T + 500, hot && soft ? hot.brake.T.toFixed(0) + ' K against ' + soft.brake.T.toFixed(0) + ' K' : 'none');
 check('and has shed more of her speed', hot.brake.u < soft.brake.u, hot.brake.u.toFixed(3) + ' against ' + soft.brake.u.toFixed(3));
 
+console.log('--- she is told before she jumps, and while it rings ---');
+free(); openSpace();
+function texts() { return (H.texts || []).join(' | '); }
+H.key('F6'); frames(1); H.key('F8'); frames(2);
+setPips(4); s.shieldHp = CAP; s.shieldRing = 0; frames(2);
+check('the jump page has a shield brake line', /shield brake/.test(texts()), texts().slice(0, 200));
+check('at four pips, full: what it costs and how long it rings', texts().indexOf('8 s, costs 20 shield, rings 24 s') >= 0);
+setPips(2); frames(2);
+check('moving the pips changes the line on the next frame', texts().indexOf('11 s, no cost') >= 0 && texts().indexOf('costs 20') < 0);
+Combat.unfitItem(s, 'internal0');
+frames(2);
+check('with no generator it says so', !s.shield && texts().indexOf('11 s (no shield to drive it)') >= 0, 'shield ' + s.shield);
+Combat.fitItem(s, 'shield', 'internal0'); s.shieldHp = CAP;
+G.panel = 0; frames(2);
+check('at rest the status panel shows the plain shield', texts().indexOf(CAP + ' / ' + CAP) >= 0 && !/ring \d+s/.test(texts()));
+arrive(4); G.arrival = null; G.corridorHold = 0; frames(2);
+check('ringing, it says so and for how long', /20 \/ 40 ring 2[34]s/.test(texts()), (texts().match(/\d+ \/ 40[^|]*/) || [''])[0]);
+
 console.log('--- a whole jump at four pips ---');
 free(); openSpace();
 setPips(4); s.shieldHp = CAP; s.shieldRing = 0;

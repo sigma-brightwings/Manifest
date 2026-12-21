@@ -2,9 +2,31 @@
 
 Date: 2026-12-21. Status: **approved by Astra, 2026-12-21** ("Approve brake design", answering
 whether a faster brake should free the cruise and jump drives sooner, with every arrival held
-until she has stopped). No code is written. Build plan:
+until she has stopped). **Built the same day** to the plan at
 `docs/superpowers/plans/2026-12-21-shield-brake.md`. Astra the same day: it goes out with
 everything else unreleased as 1.9.0.
+
+### Built (2026-12-21): what the build found and decided
+
+- **A jump did not carry the ship.** The first whole jump in the play test came out on the
+  plain brake at four pips. On master every jump handed back a factory Talon with only
+  credits, fuel, reaction mass and cargo copied onto it, so there were no pips and no shield
+  to read. Fixed on its own branch (`fix/jump-keeps-ship`, `test/jumpkeeps.test.js`) and
+  merged into this one; the brake cannot work without it.
+- **Read from the game:** the hold is 11.3 s balanced, 8.0 s at four pips, 16.3 s at none.
+- **The glow, measured** (software renderer, a Talon 0.8 AU from Mirven, wind 0.51; mean
+  light over the shell beside the hull): idle 64.6; ringing 24 s, 82.0 at `RING_LIT` 0.25 and
+  88.1 at 0.40; ringing 12 s, 74.4 and 77.6. `RING_LIT` is 0.40, `RING_WIND` 1.5. What shows
+  is mostly the wind's rose, so far from a star the field barely changes.
+- **So the STATUS panel says it too** (not in the plan): the shield row reads
+  "20 / 40 ring 18s" in amber while it rings. A shield that will not recharge has to say why
+  somewhere she is already looking.
+- **The autopilot's refusal was every frame, not every second.** Without the guard the
+  auto-dock approach was refused aloud 313 times in five seconds of the hold; with it, none.
+- **The jump page's seventh row is covered by the overlap test** at three screen sizes with
+  its longest text.
+- **Still to do, and needing a person:** the three play checks below, and a look on a real
+  GPU. The prices and ring times stay a first table until then.
 
 ## Intent
 

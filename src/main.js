@@ -20663,8 +20663,15 @@
     row('hull', Math.max(0, Math.round(G.ship.hullHp)) + ' / ' + G.ship.hullMax,
         hullFrac < 0.25 ? '#ff5a5a' : hullFrac < 0.6 ? '#ffb86b' : '#7dffb0');
     if (G.ship.shield) {
-      row('shield', Math.round(G.ship.shieldHp) + ' / ' + Combat.MODULES.shield.cap,
-          G.ship.shieldHp > 5 ? '#7dfaff' : '#ffb86b');
+      /* RINGING FROM THE BRAKE (2026-12-21, shieldbrake.js): said on the
+       * same row, with the seconds left, in amber. A shield that is not
+       * recharging and will not give cover has to say why somewhere she is
+       * already looking; in deep space, with no wind to light the field,
+       * this is the only place it shows. Same row, not a new one: the
+       * panel is full and a new row would push FRAME off the bottom. */
+      var ringS = global.ShieldBrake && global.ShieldBrake.ringing(G.ship) ? Math.ceil(G.ship.shieldRing) : 0;
+      row('shield', Math.round(G.ship.shieldHp) + ' / ' + Combat.MODULES.shield.cap + (ringS ? ' ring ' + ringS + 's' : ''),
+          ringS ? '#ffb86b' : G.ship.shieldHp > 5 ? '#7dfaff' : '#ffb86b');
     }
     /* Gear, but only when it is DOWN. An indicator that is always lit is
      * wallpaper; one that appears only in the state you might have
@@ -24073,10 +24080,18 @@
   /* A SHIELD STILL RINGING FROM THE BRAKE (2026-12-21) glows brighter at
    * rest and answers the wind harder: Astra's "brightening ... the shields
    * respond to being impinged upon by solar wind". Both scale with how
-   * much ring is left (ShieldBrake.ringGlow, 1 at a full 24 s). Chosen by
-   * eye to sit plainly above idle and plainly below a hit; see the
-   * commit's pictures. */
-  var RING_LIT = 0.25, RING_WIND = 1.5;
+   * much ring is left (ShieldBrake.ringGlow, 1 at a full 24 s).
+   *
+   * MEASURED, not guessed (doctrine 6), on the software renderer, a Talon
+   * 0.8 AU from Mirven (wind 0.51), mean light over the shell beside the
+   * hull: idle 64.6; ringing 24 s, 82.0 at RING_LIT 0.25 and 88.1 at 0.40;
+   * ringing 12 s, 74.4 and 77.6. So 0.40: a third brighter than idle at a
+   * full ring, a fifth at half. What shows is mostly the wind's rose, which
+   * RING_WIND takes to its cap near a star; the floor alone (deep space, no
+   * wind) barely shows, which is why the STATUS panel also says she is
+   * ringing. A hit still out-shines it: a hit has its ripples, and fades
+   * the rose out. Not yet seen on a real GPU. */
+  var RING_LIT = 0.40, RING_WIND = 1.5;
   function playerShieldShell(ctx, cam) {
     var s = G.ship;
     var cap = s.shield ? Combat.MODULES.shield.cap : 0;
