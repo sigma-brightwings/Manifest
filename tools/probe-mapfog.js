@@ -37,7 +37,7 @@ out.push(hit.b.name + ' inCloud ' + hit.wx.inCloud.toFixed(2) + ' gloom ' + hit.
 G.panel = 0; G.viewMode = 'cockpit';
 await wait(1500);
 await shot('mapfog-cockpit');
-G.panel = 1;
+G.viewMode = 'orbit'; G.panel = 1;
 await wait(1500);
 await shot('mapfog-orbits');
 return out.join('\n');
