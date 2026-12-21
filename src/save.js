@@ -442,6 +442,10 @@
         sys: s.sys || {}, air: s.air != null ? s.air : 1,
         pips: s.pips || null, repairJob: s.repairJob || null,
         paxHypoxia: s.paxHypoxia || 0,
+        /* Additive (stellar.js, 2026-12-16): the pilot's radiation dose and
+         * the passengers' shared one, Sv. Each crew member's rides on their own
+         * record in `crew`. Absent reads as none, which an older save was. */
+        dose: s.dose || 0, paxDose: s.paxDose || 0,
         /* Additive: the outside a hull is wearing, when it is not its own. */
         meshKind: s.meshKind || null,
         /* The four legacy fields are still written, and deliberately so:
@@ -561,6 +565,24 @@
        * none and every system reads exactly its generated baseline, which
        * is the correct answer for a pilot who never bribed anyone. */
       corruptionShift: G.corruptionShift || {},
+      /* Every bribe, dated, by star (Combat.bumpCorruption, 2026-12-19):
+       * what wars.js and growth.js replay their histories from. Additive:
+       * an older career loads with none and reads its one record a star,
+       * exactly as it did. */
+      corruptionLog: G.corruptionLog || {},
+      /* THE PINNED PAST (wars-with-faces design section 8, 2026-12-20).
+       * Every act of the player's in a war, dated, in the order done:
+       * Wars.addDeed is the one way in and nothing rewrites an entry, so
+       * a deed today can change only wars that have not ended. wars.js
+       * replays its history from this list and the bribes above; with it
+       * empty the history is the one every seed had before. Additive: an
+       * older career loads with none.
+       * `warsHeard` is which wars the player has been told of and how
+       * much ({ warId: { t, beat, d } }, Warstory.hear) - the one thing
+       * about a war that cannot be worked out again, because it depends
+       * on where they happened to dock. */
+      warDeeds: G.warDeeds || [],
+      warsHeard: G.warsHeard || {},
       missions: G.missions || [],
       /* THE TWO AUTHORED CHAINS AND THE CHOICE BETWEEN THEM. `allegiance`
        * is set exactly once, when a third chapter is taken, and nothing
@@ -718,6 +740,18 @@
       recordLegacy: G.recordLegacy || null,
       hearsay: G.hearsay || [],
       rumourSeq: G.rumourSeq || 0,
+      /* THE FTL RADIO (radio.js, 2026-12-20). Three additive fields and no
+       * version bump. `mail` is the dated, append-only list of letters
+       * (read / deleted / answered are flags laid on a letter, never a
+       * rewrite); `callsigns` is the book of captains and registrations you
+       * have learned; `ftl` is the little the radio has to remember between
+       * sessions - replies still on their way, a call that was ringing, who
+       * your rival is. An older career loads with an empty inbox and an
+       * empty book, which is the truth: nobody had written to it. The open
+       * window (G.radio) is never saved. */
+      mail: Array.isArray(G.mail) ? G.mail : [],
+      callsigns: G.callsigns || {},
+      ftl: G.ftl || null,
       ledger: G.ledgerLog || []
     };
   }
@@ -769,13 +803,16 @@
     ['surveys', 'claims', 'extracted', 'licences', 'marks', 'markCredited', 'suspended', 'patron',
      'powers', 'milsats', 'digs', 'people', 'tithe', 'turncoats', 'workoff', 'onTheTake', 'sabotage',
      'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'heardLore', 'handsTaken', 'deadPanels', 'npcDrones', 'protectionSeen',
-     'queueJumps', 'troublemaker', 'corruptionShift'].forEach(function (k) { G[k] = {}; });
+     'queueJumps', 'troublemaker', 'corruptionShift', 'corruptionLog', 'warsHeard'].forEach(function (k) { G[k] = {}; });
+    G.warDeeds = [];
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
     /* And the pass a pip was in the middle of (claims.js resetPips). */
     if (global.Claims && global.Claims.resetPips) global.Claims.resetPips();
     ['crewOffer', 'grudge', 'expelled', 'outside', 'firms', 'pendingReport', 'allegiance', 'pilotName',
      '_favourSlot', '_rumourSlot'].forEach(function (k) { G[k] = null; });
     G.crewRep = 0; G.forgedBlanks = 0; G.torpRefund = 0;
+    /* The FTL radio's mail, book and memory (radio.js): a new career has none. */
+    G.mail = []; G.callsigns = {}; G.ftl = null; G.radio = null; G._radioSwept = null; G._radioUnread = null;
     G.carto = { paid: 0, given: 0, frontier: {}, nodded: {} };
   }
 
@@ -986,6 +1023,8 @@
     s.pips = (d.pips && typeof d.pips === 'object') ? d.pips : null;
     s.repairJob = (typeof d.repairJob === 'string') ? d.repairJob : null;
     s.paxHypoxia = d.paxHypoxia > 0 ? d.paxHypoxia : 0;
+    s.dose = d.dose > 0 ? d.dose : 0;
+    s.paxDose = d.paxDose > 0 ? d.paxDose : 0;
     if (d.meshKind) s.meshKind = d.meshKind;
     s.conv = (d.conv && Array.isArray(d.conv.list)) ? d.conv : null;
     s.gun = d.gun; s.turret = d.turret; s.shield = d.shield;
@@ -1053,6 +1092,13 @@
     G.expelled = data.expelled || null;
     G.corruptionShift = (data.corruptionShift && typeof data.corruptionShift === 'object')
       ? data.corruptionShift : {};
+    G.corruptionLog = (data.corruptionLog && typeof data.corruptionLog === 'object')
+      ? data.corruptionLog : {};
+    /* An array or nothing: a save with anything else here is treated as
+     * a career that never touched a war, which is the history it had. */
+    G.warDeeds = Array.isArray(data.warDeeds) ? data.warDeeds : [];
+    G.warsHeard = (data.warsHeard && typeof data.warsHeard === 'object' && !Array.isArray(data.warsHeard))
+      ? data.warsHeard : {};
     G.missions = data.missions || [];
     G.powers = data.powers || {};
     G.allegiance = data.allegiance || null;
@@ -1131,6 +1177,15 @@
     G.hearsay = Array.isArray(data.hearsay) ? data.hearsay : [];
     G.rumourSeq = data.rumourSeq || 0;
     G._rumourSlot = null;
+    /* The FTL radio (radio.js). Defaulted, so a save from before it loads
+     * clean; and a parked ship from before 2026-12-20 learns which star it
+     * is at, where that can be known (Radio.fillStars says how). */
+    G.mail = Array.isArray(data.mail) ? data.mail : [];
+    G.callsigns = (data.callsigns && typeof data.callsigns === 'object') ? data.callsigns : {};
+    G.ftl = (data.ftl && typeof data.ftl === 'object') ? data.ftl : null;
+    if (G.ftl && !Array.isArray(G.ftl.outbox)) G.ftl.outbox = [];
+    G.radio = null; G._radioSwept = null; G._radioUnread = null;
+    if (global.Radio && global.Radio.fillStars) global.Radio.fillStars(G, G.sys);
     G.ledgerLog = data.ledger || [];
 
     /* Before she is stood anywhere: the ground under her may be a site a

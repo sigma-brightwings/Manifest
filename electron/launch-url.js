@@ -6,20 +6,24 @@
  * as it always has.
  */
 'use strict';
-const STARTS = ['normal', 'mining', 'showcase', 'arrival'];
+/* 'dev' is the test range (src/devlaunch.js): the form that starts you in
+ * any ship, with any crew, fit and money, anywhere. */
+const STARTS = ['normal', 'mining', 'showcase', 'arrival', 'dev'];
 const DESIGNS = ['ground', 'orbit', 'floating', 'ship'];
 
 function launchUrl(o) {
   o = o || {};
   const q = [];
-  if (o.dev) q.push('dev=1');
+  /* The game ignores ?start=dev without ?dev, and would open an ordinary
+   * career instead, so the test range always carries both. */
+  if (o.dev || o.start === 'dev') q.push('dev=1');
   if (o.design) {
     if (DESIGNS.indexOf(o.design) < 0) throw new Error('there is no "' + o.design + '" designer - it is ground, orbit, floating or ship');
     q.push('design=' + o.design);
     if (o.plan) q.push('plan=' + encodeURIComponent(o.plan));
   } else {
     const start = o.start || 'normal';
-    if (STARTS.indexOf(start) < 0) throw new Error('there is no "' + start + '" start - it is normal, mining, showcase or arrival');
+    if (STARTS.indexOf(start) < 0) throw new Error('there is no "' + start + '" start - it is normal, mining, showcase, arrival or dev');
     if (start !== 'normal') q.push('start=' + start);
   }
   return 'game://psg/index.html' + (q.length ? '?' + q.join('&') : '') + '#' + encodeURIComponent(o.seed || 'kawartha');
@@ -33,6 +37,7 @@ function wantLauncher(o) {
   /* --launcher asks for it outright, so a probe can look at it too. */
   if ((o.argv || []).indexOf('--launcher') >= 0) return true;
   if (o.env && o.env.MANIFEST_PROBE_USERDATA) return false;
-  return !(o.argv || []).some(a => a === '--showcase' || a === '--no-launcher' || a.indexOf('--seed=') === 0);
+  return !(o.argv || []).some(a => a === '--showcase' || a === '--no-launcher' || a === '--workshop' ||
+    a.indexOf('--seed=') === 0 || a.indexOf('--scenario=') === 0);
 }
 module.exports = { STARTS, DESIGNS, launchUrl, wantLauncher };

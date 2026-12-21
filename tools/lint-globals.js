@@ -30,8 +30,8 @@ var fs = require('fs');
 var path = require('path');
 
 /* The names each src file publishes onto `global`. */
-var MODULES = ['V', 'RNG', 'Kepler', 'Economy', 'Gen', 'Galaxy', 'Sim',
-               'Combat', 'Intercept', 'Missions', 'Arcs', 'Sound', 'Save', 'Hulls', 'Fleet', 'Crew', 'ShipSystems', 'Holdings', 'ShipTrade', 'Captains', 'ShipAI', 'Appeal', 'Messages', 'Favours', 'Rumours', 'Construction', 'Walk', 'Dressing', 'ShipDeck', 'Airlock', 'Tithe', 'TradeAnalyser', 'TradingFirm', 'Boarding', 'Eva', 'Upkeep', 'Journal', 'Recap', 'Concourse', 'Fixer', 'Outposts', 'Digs', 'Comsats', 'Icons', 'Scars', 'Milsats', 'Tutorial', 'CargoKit', 'CargoKitData', 'HullFit', 'Npc', 'NpcModel', 'NpcGL', 'CaptainStories', 'Start',
+var MODULES = ['V', 'RNG', 'Kepler', 'Economy', 'Gen', 'Galaxy', 'Sim', 'Stellar',
+               'Combat', 'Intercept', 'Missions', 'Arcs', 'Sound', 'Save', 'Hulls', 'Fleet', 'Crew', 'ShipSystems', 'Holdings', 'ShipTrade', 'Captains', 'ShipAI', 'Appeal', 'Reader', 'Messages', 'Favours', 'Rumours', 'Construction', 'Walk', 'Dressing', 'ShipDeck', 'Airlock', 'Tithe', 'TradeAnalyser', 'TradingFirm', 'Boarding', 'Eva', 'Upkeep', 'Journal', 'Recap', 'Concourse', 'Fixer', 'Outposts', 'Digs', 'Comsats', 'Icons', 'Scars', 'Milsats', 'Tutorial', 'CargoKit', 'CargoKitData', 'HullFit', 'Npc', 'NpcModel', 'NpcGL', 'CaptainStories', 'Start', 'Warstory', 'DevLaunch',
                'Render', 'GLWorld', 'StarSurface', 'Screens', 'Slipspace', 'Logo', 'Weather', 'Game'];
 
 var srcDir = path.resolve(__dirname, '..', 'src');

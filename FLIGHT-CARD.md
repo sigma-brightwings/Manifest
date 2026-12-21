@@ -50,6 +50,7 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `Shift`+`F2` | Manoeuvre planning |
 | `Shift`+`F3` | Planetary scanner — also F5 → **SURVEY** tab, the same screen |
 | `Shift`+`M` | **Survey instruments on / off** (scanner, gravimeter, magnetometer, sounder — one switch). Off by default: nothing maps and warp is free. On, they spin up for a few seconds (*SURVEY ON* on the HUD), draw reactor power, and hold time warp at **500×** ("warp capped at 500× — survey running"). Also a button on the scanner and the F5 SURVEY tab |
+| `Enter` *on the scanner* | **Field sweep** — the magnetometer pointed out at the system instead of down at a world. The coil charges for about six seconds (longer on a tight reactor), then reports every powered source it can hear; one on no chart joins the nav list as **UNKNOWN SOURCE** until you close enough to fix it. Also the **FIELD SWEEP** button beside the survey switch. Only on the scanner (Shift+F3, or F5 → SURVEY): in the seat `Q` and `E` are roll and nothing else |
 
 `1`–`0` do the same thing, for browsers with opinions about F1 and F5. `Esc`
 always comes back to the cockpit. **The icon bar along the bottom is clickable,
@@ -125,7 +126,9 @@ the game and has been there since the beginning.
 
 **6. Lock a station, `T`, then `T` again.** First press assigns the docking clamp,
 second engages auto-dock. It should wind the clock up, fly the approach, wind it
-back down and latch on. Any manual burn takes control back.
+back down and latch on. At a station it stops in front of the doors of the berth
+you were given, going round the hull first if it has to (the readout says
+AROUND), and the port draws you in from there. Any manual burn takes control back.
 
 **From anywhere, now.** It used to refuse past 300,000 km, which made it a
 parking assistant. It now spins the cruise drive up itself for the long leg,
@@ -248,6 +251,15 @@ than "Starport" so you know before you arrive. Lock one, fly it, or `T`-`T` to l
 auto-dock line up over the mouth and take you straight down — same capture-and-land
 as any pad, just tighter (2.4x radius, 18 m/s) because you are landing inside a
 wall on every side rather than in the open. Undocking climbs back up the same shaft.
+
+**Leaving a ground port.** `U` (or *Request transfer to exit pad* on `F4`) asks
+for launch and the car in one: granted, the car carries her up the shaft and sets
+her down on the launch pad, and `R` lifts her straight up. That is `R` in the SHIP
+frame: in the ORBITAL frame `R` is across your orbit the moment she is off the
+ground, so press `/` first (the pad's line says so when it applies). Refused, the
+port says why. **`Shift+G` aborts**: on the car, in its last metres, or standing on the pad
+before you lift, the gear turns the launch round and the car takes her back down
+to her berth. Once she is off the pad, `Shift+G` is the gear again.
 
 **11b'. Land on a sea platform.** On an ocean world (and on a few twilight worlds
 whose living band is all water) the port is a rig on the open sea: a hub with the
@@ -493,6 +505,12 @@ lasers, the dock clunk — and unmutes on your first keypress.
   the life support under 60% the air drains, your crew and passengers suffer,
   and any port takes you in without clearance and without a fine. The numbers
   (the 3% most of all) are first guesses and want your opinion.
+- **The FTL radio.** Every ship has a radio room: the last door to starboard
+  along the passage, or on a ship with a lift, a door in the port wall of
+  the lift lobby on the bridge deck. Get up (**O**), walk there and press
+  **E** at the set. It opens a window of its own, with an inbox and a call
+  list (**Tab** changes between them, **Enter** opens a line, **Esc** or
+  **E** leaves). No F-key opens it. Nothing can be called yet.
 - **Combat balance.** 875 automated tests pin the mechanisms — witness logic,
   missile guidance, trade-in maths — but whether a pirate fight is FUN at these
   numbers is a judgement no test can make. Damage, ranges and prices all live at

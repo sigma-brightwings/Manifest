@@ -95,6 +95,12 @@
   /* A berth's airlock room, by the size of ship it serves. */
   var BERTH_ROOM = { L: { w: 12, d: 12, h: 5 }, M: { w: 9, d: 9, h: 4 }, S: { w: 7, d: 7, h: 3.4 } };
   var SPINE_W = 4, SPINE_H = 3.4;
+  /* Where the berths are the station's own (layout, `opts.berths`). */
+  var BAY_SPINE_H = 4.8;       // m: the spine, with a four-line sign over each berth's door
+  var LOBBY_D = 6;             // m: the berth lifts' lobby, out from the cargo hall's wall
+  var BAY_TILE = 8;            // m: a bay's floor and wall plates (a room's are TILE)
+  var DOOR_REACH_M = 3.4;      // m: a sliding door opens for a body this close
+  var DOOR_TIME_S = 0.9;       // s: shut to open
 
   function sizeClass(hullSize) { return hullSize === 'S' ? 'S' : hullSize === 'M' ? 'M' : 'L'; }
 
@@ -157,6 +163,29 @@
     /* Largest nearest the L port, as Astra laid stations out (2026-10-20),
      * unless the station rules turn it round. */
     (RK && RK.largestNearEntry === false ? ['S', 'M', 'L'] : ['L', 'M', 'S']).forEach(function (sz) { for (var i = 0; i < count[sz]; i++) order.push(sz); });
+    /* THE STATION'S OWN BERTHS (2026-12-21). Astra: "do not spawn a
+     * walkable berth around the ship once it lands; station berths should
+     * already be walkable and with either an elevator or sliding door
+     * access the rest of the station."
+     *
+     * Everything above this line is the old answer, and it is what she is
+     * describing: the deck grew a berth for each ship that happened to be
+     * in, the one you flew was sized to her hull, and its number was its
+     * place in that list - so the same port was a different building every
+     * visit, and "Hangar 1" was wherever you were. With `opts.berths` the
+     * list is the PORT's (main.js walkBerths: one entry per berth the
+     * station really has, in the station's own order, each with the floor
+     * measured off its walls and the stand painted on it), and nothing
+     * about a room depends on who is in it. Berth 3 is the same room, the
+     * same size, behind the same door, whether it holds your ship, a
+     * stranger's, or nobody's; you can walk into it empty.
+     *
+     * Without `opts.berths` (the deck tests, and anything that has no
+     * station to ask) the old list stands, untouched: the rng below is
+     * asked the same questions either way, so no plan that exists moved. */
+    var bays = (opts.berths && opts.berths.length) ? opts.berths : null;
+    var mineAt = bays ? (((opts.berth | 0) % bays.length) + bays.length) % bays.length : -1;
+    if (bays) order = bays.map(function (b) { return b.size || 'L'; });
 
     /* THE HANGAR (2026-10-31). Astra: "we want to be able to get into our
      * ship, not walk into a room and use a door. I want the inside of the
@@ -179,9 +208,13 @@
     var west = [], east = [];
     var berthRooms = [];
     for (var i = 0; i < order.length; i++) {
-      var sz = order[i], dim = BERTH_ROOM[sz];
-      var isHangar = !!(hs && !hangarDone && sz === hangarSize);
-      if (isHangar) { dim = hangarDims(hs.hangar); hangarDone = true; }
+      var sz = order[i], dim = BERTH_ROOM[sz] || BERTH_ROOM.L;
+      var bay = bays ? bays[i] : null;
+      var isHangar = bay ? !!(hs && i === mineAt) : !!(hs && !hangarDone && sz === hangarSize);
+      /* A station's berth is as big as it is; only the old list sizes one
+       * to the hull in it. */
+      if (bay) { dim = bayDims(bay.floor); if (isHangar) hangarDone = true; }
+      else if (isHangar) { dim = hangarDims(hs.hangar); hangarDone = true; }
       var side = (i % 2 === 0) ? -1 : 1;
       var list = side < 0 ? west : east;
       var zc = (list.length ? list[list.length - 1].zEnd + 1 : 2) + dim.d / 2;
@@ -189,19 +222,28 @@
       var br = room('berth' + i, 'berth', x0, x0 + dim.w, zc - dim.d / 2, zc + dim.d / 2, dim.h,
                     'Berth ' + (i + 1) + '  ·  ' + sz);
       br.size = sz; br.side = side; br.index = i;
-      if (isHangar) hangar = placeShip(br, hs.hangar);
+      if (bay) placeBay(br, bay);
+      if (isHangar) hangar = placeShip(br, bay ? bayHangar(hs.hangar, bay) : hs.hangar);
       list.push({ zEnd: zc + dim.d / 2 });
       berthRooms.push(br);
     }
     var westEnd = west.length ? west[west.length - 1].zEnd : 0;
     var eastEnd = east.length ? east[east.length - 1].zEnd : 0;
     spineLen = Math.max(westEnd, eastEnd) + 2;
-    var spine = room('spine', 'corridor', -SPINE_W / 2, SPINE_W / 2, 0, spineLen, SPINE_H, 'Spine');
+    /* Taller where the berths are the station's own: each door carries a
+     * sign over it saying whose ship is behind it (signQuads), and four
+     * lines of that want more wall than 3.4 m leaves over a door. */
+    var spine = room('spine', 'corridor', -SPINE_W / 2, SPINE_W / 2, 0, spineLen, bays ? BAY_SPINE_H : SPINE_H, 'Spine');
     door(lport, spine, 'z', 0, 0, BIG_DOOR_W > SPINE_W ? SPINE_W - 0.4 : BIG_DOOR_W, DOOR_H + 0.4);
     berthRooms.forEach(function (br) {
       var wallX = br.side < 0 ? br.x1 : br.x0;
       /* A hangar's door is wide enough to bring a cargo cart through. */
-      door(spine, br, 'x', wallX, (br.z0 + br.z1) / 2, br.hangar ? 3.2 : DOOR_W + (br.size === 'L' ? 1.2 : 0), DOOR_H + 0.3);
+      var bd = door(spine, br, 'x', wallX, (br.z0 + br.z1) / 2, (br.hangar || br.bay) ? 3.2 : DOOR_W + (br.size === 'L' ? 1.2 : 0), DOOR_H + 0.3);
+      /* A SLIDING DOOR, where the berth is the station's own: shut until
+       * somebody walks up to it (updateDoors), so a bay is a room of its
+       * own and not a hole in the corridor wall - and so a bay a hundred
+       * metres across is not drawn through every doorway on the spine. */
+      if (br.bay) { bd.id = br.id + '-door'; bd.slide = true; bd.open = 0; bd.shut = true; bd.berth = br.index; br.door = bd; }
     });
 
     /* THE CARGO HALL (2026-10-31). Astra: "there should be a central cargo
@@ -213,6 +255,22 @@
     var cargo = room('cargo', 'cargohall', -CARGO_W / 2, CARGO_W / 2, spineLen, spineLen + CARGO_D, 9, 'Cargo hall');
     door(spine, cargo, 'z', spineLen, 0, SPINE_W - 0.4, DOOR_H + 0.4);
     var hub = spineLen + CARGO_D;
+    /* THE BERTH LIFTS. Real bays are big - measured over kawartha's
+     * stations, 50 m to 150 m of spine each once the stand and its apron
+     * are in - so six of them are a third of a kilometre of corridor and
+     * ten are half of one: a minute and a half at a run to reach the bar
+     * from the far berth. The spine and its doors are still the walked way
+     * (and the only way a body on the deck goes); the lift is the quick
+     * one. A lobby off the cargo hall's west wall with a call panel for
+     * every berth, and a panel beside the door inside every bay. */
+    var lobby = null;
+    if (bays) {
+      var pitch = Math.min(1.6, (CARGO_D - 2) / bays.length), lobbyLen = Math.max(6, pitch * bays.length + 1.6);
+      var lz0 = spineLen + (CARGO_D - lobbyLen) / 2;
+      lobby = room('lifts', 'liftlobby', -CARGO_W / 2 - LOBBY_D, -CARGO_W / 2, lz0, lz0 + lobbyLen, 3.6, 'Berth lifts');
+      door(lobby, cargo, 'x', -CARGO_W / 2, lz0 + lobbyLen / 2, 2.6, DOOR_H + 0.2);
+      lobby.pitch = pitch;
+    }
 
     /* The concourse, north of the cargo hall, and what is in it. */
     var cw = 26, cd = 20;
@@ -257,9 +315,24 @@
     boards.push({ id: 'notices', kind: 'notices', room: conc.id, x0: -7.4, x1: -4.4, y0: 0.95, y1: 2.45, z: hub + 0.1 });
     item('notices', -5.9, hub + 1.3, 'Noticeboard', { board: 'notices', labelY: 2.95 });
 
+    /* The lift panels: fixed things, in the plan before the dressing so
+     * the dressing leaves them room. Whose ship each one names is written
+     * on it afterwards (setBerth). */
+    if (bays) {
+      berthRooms.forEach(function (br, k) {
+        var into = br.side < 0 ? -1 : 1, zc = (br.z0 + br.z1) / 2;
+        var wallX = br.side < 0 ? br.x1 : br.x0;
+        br.liftItem = item('berthlift', wallX + into * 0.7, zc - 3.6, '\u25B2  Lift  \u00B7  cargo hall and concourse',
+                           { berth: br.id, lift: 'hub', wall: into < 0 ? 'x1' : 'x0', arrive: { x: wallX + into * 2.2, z: zc - 3.6, yaw: into < 0 ? -Math.PI / 2 : Math.PI / 2 } });
+        var pz = lobby.z0 + 0.8 + lobby.pitch * (k + 0.5);
+        br.callItem = item('berthlift', lobby.x0 + 0.7, pz, '\u25BC  Berth ' + (k + 1),
+                           { berth: br.id, lift: 'berth', aim: true, wall: 'x0', arrive: { x: lobby.x0 + 2.2, z: pz, yaw: Math.PI / 2 } });
+      });
+    }
+
     /* Your ships into berths of their size, the current one first. */
     var ships = (opts.ships || []).slice().sort(function (a, b) { return (b.current ? 1 : 0) - (a.current ? 1 : 0); });
-    var free = berthRooms.slice();
+    var free = bays ? [] : berthRooms.slice();
     var spawn = null;
     ships.forEach(function (s) {
       var want = sizeClass(s.size);
@@ -305,6 +378,7 @@
 
     var plan = { portId: portId, rooms: rooms, doors: doors, items: items, spawn: spawn, boards: boards };
     if (hangar) plan.hangar = hangar;
+    if (bays) { plan.bays = berthRooms; plan.lobby = lobby; plan.mineAt = mineAt; }
     /* Whose port it is (generate.js stampLiveries: civ, navy or syn, and
      * pir should one ever fly it): the walls' colours here, and the whole
      * of the dressing's style. */
@@ -315,6 +389,11 @@
      * own seeded stream, so this changes nothing above. */
     if (global.Dressing && global.Dressing.apply) global.Dressing.apply(plan, opts.seed || '', { livery: plan.livery, outfitter: opts.outfitter || null });
     placeTradeTerminal(plan, opts.seed || '');
+    /* WHO IS IN, LAST - after the dressing, as the trade terminal is, and
+     * for the same reason: a berth's crates and lamps must not move
+     * because somebody berthed in it. Everything setBerth writes is inside
+     * the painted stand, which the dressing keeps clear for whoever comes. */
+    if (bays) occupyBays(plan, opts);
     return plan;
   }
 
@@ -870,11 +949,168 @@
     /* Her hull's footprint on this floor, for the dressing to keep clear. */
     var hb = hg.hull || b, cs = [[hb[0], hb[1]], [hb[2], hb[1]], [hb[2], hb[3]], [hb[0], hb[3]]].map(function (q) { return toStation(H, q[0], q[1]); });
     br.hangar = true;
+    /* A station's own berth keeps its name and its painted stand: the
+     * room is not hers, she is only in it (placeBay). */
+    if (br.bay) return H;
     br.hullBox = [Math.min.apply(null, cs.map(function (q) { return q.x; })), Math.min.apply(null, cs.map(function (q) { return q.z; })),
                   Math.max.apply(null, cs.map(function (q) { return q.x; })), Math.max.apply(null, cs.map(function (q) { return q.z; }))];
     br.rampFoot = H.foot;
     br.label = br.label.replace(/^Berth/, 'Hangar');
     return H;
+  }
+
+  /* ---- A STATION'S OWN BERTH (2026-12-21) ----------------------------------
+   * `bay` is main.js's measure of one berth of the port (walkBerths), in
+   * the PARK FRAME: metres from the point a berthed hull's own position
+   * comes to rest at, x to her starboard and z out along her nose - the
+   * frame every hull parks in, whichever hull it is.
+   *   floor  { box: [x0, z0, x1, z1], h }   the walkable floor, wall to wall
+   *   stand  { box: [x0, z0, x1, z1], h }   the box every hull the berth
+   *                                         takes stands inside
+   * The room is the floor; a hull in it stands on the park point, nose
+   * away from the spine, exactly as placeShip stands yours (the same
+   * rotation and shift, kept on the room as `park`) - which is what lets
+   * main.js draw a stranger's hull in her berth and yours in yours by the
+   * one rule. */
+  function bayDims(floor) {
+    var y = floor.box;
+    return { w: y[3] - y[1], d: y[2] - y[0], h: Math.max(4, floor.h || 8) };
+  }
+  function boxTo(T, b) {
+    var cs = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(function (q) { return toStation(T, q[0], q[1]); });
+    return [Math.min.apply(null, cs.map(function (q) { return q.x; })), Math.min.apply(null, cs.map(function (q) { return q.z; })),
+            Math.max.apply(null, cs.map(function (q) { return q.x; })), Math.max.apply(null, cs.map(function (q) { return q.z; }))];
+  }
+  function placeBay(br, bay) {
+    var th = br.side < 0 ? -Math.PI / 2 : Math.PI / 2, c = Math.cos(th), s = Math.sin(th);
+    var fb = bay.floor.box, hcx = (fb[0] + fb[2]) / 2, hcz = (fb[1] + fb[3]) / 2;
+    var RX = (br.x0 + br.x1) / 2, RZ = (br.z0 + br.z1) / 2;
+    br.bay = bay;
+    br.park = { theta: th, cos: c, sin: s, X0: RX - (hcx * c + hcz * s), Z0: RZ - (-hcx * s + hcz * c) };
+    br.stand = boxTo(br.park, bay.stand.box);
+    /* What the dressing keeps clear (dressing.js reads hullBox): the whole
+     * stand, whoever is or is not on it. */
+    br.hullBox = br.stand;
+  }
+  /* Your hull's measure with this berth's floor in it, in the frame the
+   * measure is in (her cockpit's metres, `origin` being where her own
+   * position is): placeShip then centres the room on the BERTH's floor,
+   * and she stands on the park point like anyone. */
+  function bayHangar(hg, bay) {
+    var o = hg.origin || { x: 0, z: 0 }, fb = bay.floor.box, out = {};
+    for (var k in hg) out[k] = hg[k];
+    out.bay = { box: [fb[0] + o.x, fb[1] + o.z, fb[2] + o.x, fb[3] + o.z], h: bay.floor.h };
+    return out;
+  }
+
+  /* WHO IS IN A BERTH - the one thing about it that changes. `occ` is null
+   * (empty) or { kind: 'mine' | 'fleet' | 'other', name, reg, captain,
+   * ship | other, park: { hull: [x0, z0, x1, z1], foot: { x, z } } (her
+   * footprint and her ramp's foot in the park frame) }. Writes what the
+   * deck says about her and nothing else: the room's title, the sign over
+   * its door (signQuads), the lift panels that name her, where her hull
+   * stops you, and the one item at her stern you board her by. Called by
+   * layout for everyone in when the plan is built, and by main.js after,
+   * as ships come and go (the roster is the port's timetable; the plan is
+   * not rebuilt for it). */
+  function fontOnly(str) { return String(str || '').toUpperCase().replace(/[^A-Z0-9' -]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function setBerth(plan, n, occ) {
+    var br = plan.bays && plan.bays[n];
+    if (!br) return;
+    var it = br.hatchItem;
+    if (!it) {
+      it = br.hatchItem = { kind: 'berthhatch', x: (br.stand[0] + br.stand[2]) / 2, z: (br.stand[1] + br.stand[3]) / 2, label: '', silent: true, berth: br.id, bay: true };
+      plan.items.push(it);
+    }
+    var num = 'Berth ' + (n + 1);
+    br.occ = occ || null; br.ship = null; br.other = null; br.block = null;
+    /* Six panels a pace and a half apart: what floats over each is its
+     * number, and the whole of it is said when you are at it. */
+    br.callItem.tag = '\u25BC  ' + (n + 1);
+    it.kind = 'berthhatch'; it.silent = true; it.label = ''; it.ship = null; it.other = null;
+    if (!occ) {
+      br.label = num + '  \u00B7  empty';
+      br.sign = { lines: ['BERTH ' + (n + 1), 'EMPTY'], col: '#5aff9c' };
+      br.callItem.label = '\u25BC  ' + num + '  \u00B7  empty';
+    } else {
+      var cap = occ.captain || 'master not listed', id = occ.reg || 'no ID shown';
+      br.label = num + '  \u00B7  ' + id + '  \u00B7  ' + cap;
+      br.sign = { lines: ['BERTH ' + (n + 1), fontOnly(id), fontOnly(occ.name).slice(0, 22), fontOnly(cap).slice(0, 24)].filter(Boolean),
+                  col: occ.kind === 'other' ? '#ffb43f' : '#3ff0ff' };
+      br.callItem.label = '\u25BC  ' + num + '  \u00B7  ' + (occ.kind === 'mine' ? 'your ship' : (occ.name || 'ship')) + '  \u00B7  ' + id;
+      if (occ.kind === 'other') br.other = occ.other; else br.ship = occ.ship;
+      var H = occ.kind === 'mine' && plan.hangar && plan.hangar.room === br.id ? plan.hangar : null;
+      if (H) {
+        /* Yours, with her ramp down: the ramp is the way aboard, walked,
+         * and her own clearance is what stops you (armHangar). */
+        it.kind = 'mine'; it.x = H.foot.x; it.z = H.foot.z; it.ship = occ.ship;
+        it.label = 'Your ship  -  ' + (occ.name || 'ship');
+      } else if (occ.park) {
+        var hb = occ.park.hull, ft = occ.park.foot || { x: (hb[0] + hb[2]) / 2, z: hb[1] };
+        br.block = boxTo(br.park, hb);
+        /* Astern of her, a pace clear of the plating, in line with her
+         * ramp: the stern is the end toward the spine door. */
+        var at = toStation(br.park, Math.max(hb[0] + 0.5, Math.min(hb[2] - 0.5, ft.x)), hb[1] - 1.1);
+        it.x = at.x; it.z = at.z; it.silent = false;
+        it.kind = occ.kind; it.ship = occ.kind === 'other' ? null : occ.ship; it.other = occ.kind === 'other' ? occ.other : null;
+        it.label = (occ.kind === 'mine' ? 'Your ship' : 'Board') + '  \u00B7  ' + (occ.name || 'ship');
+      }
+    }
+    plan._live = null;
+  }
+  /* Everyone in when the plan is built: yours in the berth the port gave
+   * her, the rest of your fleet and the port's own traffic in the berths
+   * main.js found them (each carries `berth`). First come keeps a berth;
+   * a ship with none (more moored than there are berths - a timetable does
+   * not queue) is in port and not on this deck, as before. */
+  function occupyBays(plan, opts) {
+    for (var n = 0; n < plan.bays.length; n++) setBerth(plan, n, null);
+    (opts.ships || []).forEach(function (sh) {
+      var n = sh.current ? plan.mineAt : sh.berth;
+      if (typeof n !== 'number' || !plan.bays[n] || plan.bays[n].occ) return;
+      setBerth(plan, n, { kind: sh.current ? 'mine' : 'fleet', ship: sh, name: sh.name, reg: sh.reg, captain: sh.captain, park: sh.park, stub: sh.stub });
+    });
+    (opts.others || []).forEach(function (o) {
+      if (typeof o.berth !== 'number' || !plan.bays[o.berth] || plan.bays[o.berth].occ) return;
+      setBerth(plan, o.berth, { kind: 'other', other: o, name: o.name, reg: o.reg, captain: o.captain, park: o.park, stub: o.stub });
+    });
+    /* A hull that is not yours is solid where it stands. */
+    plan.blocked = function (X, Z) {
+      for (var i = 0; i < plan.bays.length; i++) {
+        var b = plan.bays[i].block;
+        if (b && X > b[0] - RADIUS && X < b[2] + RADIUS && Z > b[1] - RADIUS && Z < b[3] + RADIUS) return true;
+      }
+      return false;
+    };
+    /* Where you step out: the foot of your own ramp, as ever; the stern
+     * of a ship of yours with no ramp to walk; the lift lobby if you have
+     * no ship on this deck at all. */
+    var mine = plan.bays[plan.mineAt], mi = mine && mine.occ && mine.occ.kind === 'mine' ? mine.hatchItem : null;
+    var away = mine && mine.side < 0 ? 1 : -1;
+    if (mi) plan.spawn = { x: mi.x + away * 1.6, z: mi.z, yaw: away > 0 ? Math.PI / 2 : -Math.PI / 2 };
+    else if (plan.lobby) plan.spawn = { x: plan.lobby.x1 - 1.5, z: (plan.lobby.z0 + plan.lobby.z1) / 2, yaw: Math.PI / 2 };
+  }
+
+  /* THE SLIDING DOORS, every frame (a station's; a ship's are shipdeck.js
+   * updateDoors, and this keeps its rules): open while a walker is within
+   * reach, or while somebody on the deck is holding it (`hold`, by door
+   * id: npc.js asks for the door it is walking at), shut otherwise; eased
+   * on the wall clock, and a way through only once most of the way open.
+   * Toward what is wanted and held there, so an open door does not shiver. */
+  function updateDoors(plan, w, dt, hold) {
+    var moved = false, step = Math.max(0, dt || 0) / DOOR_TIME_S;
+    for (var i = 0; i < plan.doors.length; i++) {
+      var d = plan.doors[i];
+      if (!d.slide) continue;
+      var cx = d.axis === 'x' ? d.at : (d.x0 + d.x1) / 2, cz = d.axis === 'x' ? (d.z0 + d.z1) / 2 : d.at;
+      var near = w ? Math.hypot(w.x - cx, w.z - cz) < DOOR_REACH_M : false;
+      var want = (near || (hold && hold[d.id])) ? 1 : 0;
+      var o = want ? Math.min(1, d.open + step) : Math.max(0, d.open - step);
+      if (o !== d.open) moved = true;
+      d.open = o; d.shut = o < 0.85;
+    }
+    if (moved) plan._live = null;
+    return moved;
   }
   /* HER HULL IS SOLID ON THE HANGAR FLOOR (2026-10-31; moved here from
    * main.js 2026-11-03 so walk.test.js arms the same plan the game does).
@@ -885,7 +1121,11 @@
     var H = plan.hangar;
     if (!H || plan._hangarArmed) return;
     var room = plan.rooms.filter(function (r) { return r.id === H.room; })[0];
+    /* Over whatever the plan already refuses (the other hulls on a
+     * station's own berths, occupyBays), not instead of it. */
+    var before = plan.blocked;
     plan.blocked = function (X, Z) {
+      if (before && before(X, Z)) return true;
       if (!room || X < room.x0 || X > room.x1 || Z < room.z0 || Z > room.z1) return false;
       var op = opOf();
       if (!op) return false;
@@ -1001,7 +1241,9 @@
     /* Cut in rock and lived in (rockLayout): sprayed walls the colour of
      * the stone behind them, and a warm floor somebody chose. */
     quarters:  { floor: '#8a6f55', wall: '#b9ad9a', ceil: '#8d867b', trim: '#d8a53a' },
-    rocklift:  { floor: '#565e66', wall: '#8b949d', ceil: '#59616a', trim: '#d9a521' }
+    rocklift:  { floor: '#565e66', wall: '#8b949d', ceil: '#59616a', trim: '#d9a521' },
+    /* The berth lifts' lobby (layout, `opts.berths`): a lit, plain place. */
+    liftlobby: { floor: '#343a42', wall: '#55606c', ceil: '#262b32', trim: '#4dff7a' }
   };
   /* WHOSE PORT IT IS (2026-10-31, Astra: "stations should vary by
    * faction"). The Navy keeps its ports clean, light and bright; the
@@ -1094,12 +1336,17 @@
     });
     if (at < a1) spans.push([at, a1, 0, h]);
     var lit = side === 'x0' || side === 'z1' ? 0.92 : 0.78;
+    /* A station's own bay is plated in bigger plates (BAY_TILE): a floor
+     * 150 m square in 2 m tiles is 5,600 quads a berth, and a yard has
+     * ten. Up a wall the first band is still a room's, so the scuffed
+     * foot of it (v < 0.3) reads as it does everywhere else. */
+    var T = room.bay ? BAY_TILE : TILE;
     spans.forEach(function (s) {
       if (s[3] - s[2] < 0.01) return;
-      for (var u = s[0]; u < s[1] - 1e-6; u += TILE) {
-        var u1 = Math.min(s[1], u + TILE);
-        for (var v = s[2]; v < s[3] - 1e-6; v += TILE) {
-          var v1 = Math.min(s[3], v + TILE);
+      for (var u = s[0]; u < s[1] - 1e-6; u += T) {
+        var u1 = Math.min(s[1], u + T);
+        for (var v = s[2]; v < s[3] - 1e-6; v += (v < TILE - 1e-6 ? TILE : T)) {
+          var v1 = Math.min(s[3], v + (v < TILE - 1e-6 ? TILE : T));
           var q = axis === 'x'
             ? [[fixed, v, u], [fixed, v, u1], [fixed, v1, u1], [fixed, v1, u]]
             : [[u, v, fixed], [u1, v, fixed], [u1, v1, fixed], [u, v1, fixed]];
@@ -1117,12 +1364,12 @@
   }
 
   function roomQuads(plan, room, out) {
-    var pal = palFor(plan, room);
-    for (var x = room.x0; x < room.x1 - 1e-6; x += TILE) {
-      var x1 = Math.min(room.x1, x + TILE);
-      for (var z = room.z0; z < room.z1 - 1e-6; z += TILE) {
-        var z1 = Math.min(room.z1, z + TILE);
-        var chk = (Math.floor(x / TILE) + Math.floor(z / TILE)) % 2 ? 1 : 0.9;
+    var pal = palFor(plan, room), FT = room.bay ? BAY_TILE : TILE;
+    for (var x = room.x0; x < room.x1 - 1e-6; x += FT) {
+      var x1 = Math.min(room.x1, x + FT);
+      for (var z = room.z0; z < room.z1 - 1e-6; z += FT) {
+        var z1 = Math.min(room.z1, z + FT);
+        var chk = (Math.floor(x / FT) + Math.floor(z / FT)) % 2 ? 1 : 0.9;
         out.push({ pts: [[x, 0, z], [x1, 0, z], [x1, 0, z1], [x, 0, z1]], col: shade(pal.floor, chk) });
         out.push({ pts: [[x, room.y1, z], [x, room.y1, z1], [x1, room.y1, z1], [x1, room.y1, z]], col: pal.ceil });
       }
@@ -1284,6 +1531,9 @@
     var show = {};
     function open(id) {
       plan.doors.forEach(function (d) {
+        /* A sliding door that is shut is a wall: nothing shows through
+         * it (and a bay behind one is a great many plates to sort). */
+        if (d.slide && d.open < 0.02) return;
         if (d.a === id) show[d.b] = true;
         if (d.b === id) show[d.a] = true;
       });
@@ -1300,12 +1550,15 @@
       if (!r || !show[r.id]) return;
       if (it.term) termQuads(it, quads);
       else if (it.counter && !it.prop) boxQuads(it.counter, 0, 1.05, it.kind === 'bar' ? '#6b4a33' : '#3f5560', quads);
-      if (it.ship || it.other) hatchQuads(it, r, quads);
+      if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
+      if (it.kind === 'berthlift') liftQuads(it, quads);
     });
     if (plan.dress) Object.keys(show).forEach(function (id) {
       var dq = plan.dress[id];
       if (dq) for (var di = 0; di < dq.length; di++) quads.push(dq[di]);
     });
+    /* The door leaves and the berth signs (liveQuads), room by room. */
+    if (plan.bays) liveQuads(plan).forEach(function (q) { if (show[q.room]) quads.push(q); });
     if (extra) for (var e = 0; e < extra.length; e++) quads.push(extra[e]);
     /* Far to near. */
     quads.forEach(function (q) {
@@ -1345,10 +1598,10 @@
       if (!p || cs.d < 0.3 || cs.d > 30) return;
       ctx.fillStyle = it === w.near ? '#ffe9a8' : 'rgba(180,240,255,0.75)';
       /* Clear of the title band and the use-prompt (labelClear). */
-      var ly = labelClear(p[0].x, p[0].y, ctx.measureText(it.label).width, walkReserved(W, H, w.near));
+      var ly = labelClear(p[0].x, p[0].y, ctx.measureText((it !== w.near && it.tag || it.label)).width, walkReserved(W, H, w.near));
       ctx.strokeStyle = 'rgba(4,10,14,0.85)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
-      ctx.strokeText(it.label, p[0].x, ly);
-      ctx.fillText(it.label, p[0].x, ly);
+      ctx.strokeText((it !== w.near && it.tag || it.label), p[0].x, ly);
+      ctx.fillText((it !== w.near && it.tag || it.label), p[0].x, ly);
     });
     ctx.textAlign = 'left';
     /* A dot where you are looking. */
@@ -1454,7 +1707,10 @@
       if (!r) return;
       if (it.term) termQuads(it, quads);
       else if (it.counter && !it.prop) boxQuads(it.counter, 0, 1.05, it.kind === 'bar' ? '#6b4a33' : '#3f5560', quads);
-      if (it.ship || it.other) hatchQuads(it, r, quads);
+      /* A station's own berth has no hatch in its wall: the ship is in
+       * the room (and who that is changes; this mesh is built once). */
+      if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
+      if (it.kind === 'berthlift') liftQuads(it, quads);
     });
     if (plan.dress) Object.keys(plan.dress).forEach(function (id) {
       plan.dress[id].forEach(function (q) { quads.push(q); });
@@ -1463,6 +1719,10 @@
      * own quad it is in metres - u along the quad's first edge, v across
      * it, and the quad's width and height - so the shader lays a plank,
      * a tile or a booth's buttons on the quad itself. */
+    plan._mesh = quadsToMesh(quads);
+    return plan._mesh;
+  }
+  function quadsToMesh(quads) {
     var m = { v: [], f: [], c: [], mat: [], uvq: [] };
     quads.forEach(function (q) {
       /* A pane is a window, not a plate: see tubeQuads and panesFor. */
@@ -1477,8 +1737,139 @@
       else quadUV(q.pts).forEach(function (t) { m.uvq.push(t); });
       for (var i = 1; i + 1 < q.pts.length; i++) { m.f.push([n, n + i, n + i + 1]); m.c.push((lit ? '!' : '') + col); m.mat.push(mc); }
     });
-    plan._mesh = m;
     return m;
+  }
+
+  /* ---- WHAT CHANGES ON A STATION'S OWN BERTHS (2026-12-21) ------------------
+   * The deck's mesh is built once per plan and is the building. Three
+   * things on it move, and they are kept out of it: the leaves of the
+   * sliding doors, the sign over each berth's door, and nothing else.
+   * liveQuads builds them (each tagged with the room it is seen from, for
+   * the 2D painter), liveMesh hands them to the GPU; both are cached until
+   * a door moves or a berth changes hands (plan._live = null).
+   *
+   * THE SIGN. Astra: "Berths should be labeled with whose ship is docked
+   * there, or if it is empty, when on foot. Ship ID number, and the name
+   * of the captain." Written on the wall in the deck's own stroke letters
+   * (dressing.js FONT), not as words floated over the view: a sign on a
+   * wall is hidden by what stands in front of it and is still there from
+   * the seat and the chase camera, which words on the 2D canvas are not.
+   * Twice a berth: over its door on the spine, where you choose a door,
+   * and over the same door inside, large enough to read from the stand. */
+  function strokeText(out, P, str, u, v, h, d, col, room) {
+    var F = global.Dressing && global.Dressing.FONT;
+    if (!F) return;
+    var cw = h * 0.95, k = h / 6, wd = h * 0.11, x = u - (str.length * cw - h * 0.28) / 2;
+    for (var i = 0; i < str.length; i++, x += cw) {
+      var g = F[str.charAt(i)];
+      if (!g) continue;
+      g.split('|').forEach(function (line) {
+        var pts = line.split(' ').map(function (p) { var xy = p.split(','); return [x + xy[0] * k * 0.68, v + xy[1] * k]; });
+        for (var j = 0; j + 1 < pts.length; j++) {
+          var a = pts[j], b = pts[j + 1], du = b[0] - a[0], dv = b[1] - a[1], L = Math.hypot(du, dv) || 1;
+          /* Square ends, a half-width past each point, so a corner closes. */
+          var eu = du / L * wd / 2, ev = dv / L * wd / 2, nu = -dv / L * wd / 2, nv = du / L * wd / 2;
+          out.push({ pts: [P(a[0] - eu + nu, a[1] - ev + nv, d), P(b[0] + eu + nu, b[1] + ev + nv, d),
+                           P(b[0] + eu - nu, b[1] + ev - nv, d), P(a[0] - eu - nu, a[1] - ev - nv, d)],
+                     col: col, lit: true, bias: -0.05, room: room });
+        }
+      });
+    }
+  }
+  /* A wall seen from the room it faces, as dressing.js wallPoint has it:
+   * u along it left to right, v up, d out into the room. */
+  function wallP(wallX, into, z0) {
+    return into > 0 ? function (u, v, d) { return [wallX + d, v, z0 + u]; }
+                    : function (u, v, d) { return [wallX - d, v, z0 - u]; };
+  }
+  function signOn(out, P, lines, col, top, h, room) {
+    var gap = h * 0.55, wide = 0;
+    lines.forEach(function (ln, i) { wide = Math.max(wide, ln.length * (i ? h : h * 1.25) * 0.95); });
+    var tall = h * 1.25 + (lines.length - 1) * (h + gap) + gap * 2;
+    out.push({ pts: [P(-wide / 2 - h, top - tall, 0.05), P(wide / 2 + h, top - tall, 0.05), P(wide / 2 + h, top, 0.05), P(-wide / 2 - h, top, 0.05)],
+               col: '#0b0d10', bias: -0.02, room: room });
+    /* A rule of the sign's own colour along its foot: lit, so an empty
+     * berth's green and a stranger's amber read from further off than
+     * their letters do. */
+    out.push({ pts: [P(-wide / 2 - h, top - tall, 0.06), P(wide / 2 + h, top - tall, 0.06), P(wide / 2 + h, top - tall + h * 0.14, 0.06), P(-wide / 2 - h, top - tall + h * 0.14, 0.06)],
+               col: col, lit: true, bias: -0.05, room: room });
+    var y = top - gap;
+    lines.forEach(function (ln, i) {
+      var lh = i ? h : h * 1.25;
+      y -= lh;
+      strokeText(out, P, ln, 0, y, lh, 0.07, i ? col : '#f2f6fa', room);
+      y -= gap;
+    });
+  }
+  function liveQuads(plan) {
+    if (plan._live) return plan._live;
+    var out = [];
+    (plan.bays || []).forEach(function (br) {
+      var d = br.door;
+      if (!d) return;
+      var into = br.side < 0 ? -1 : 1, zc = (d.z0 + d.z1) / 2;
+      if (br.sign) {
+        /* Over the door on the spine (the spine is on the side the bay is
+         * not), and over it inside, where a bay has the height. */
+        signOn(out, wallP(d.at, -into, zc), br.sign.lines, br.sign.col, BAY_SPINE_H - 0.12, 0.2, d.a === br.id ? d.b : d.a);
+        var big = Math.max(0.45, Math.min(1.0, (br.y1 - d.h - 1.2) / 7));
+        signOn(out, wallP(d.at, into, zc), br.sign.lines, br.sign.col, Math.min(br.y1 - 0.4, d.h + 0.8 + big * 7), big, br.id);
+      }
+      doorLeaves(out, d);
+    });
+    plan._live = out;
+    plan._liveMesh = null;
+    return out;
+  }
+  /* Two leaves that part from the middle into the wall, a hazard band
+   * across each and a lamp strip down its meeting edge: red shut, green
+   * once it is a way through. Drawn as thin slabs proud of both walls,
+   * tagged for both rooms. */
+  function doorLeaves(out, d) {
+    if (d.open >= 0.999) return;
+    var g0 = d.axis === 'x' ? d.z0 : d.x0, g1 = d.axis === 'x' ? d.z1 : d.x1, half = (g1 - g0) / 2, vis = half * (1 - d.open);
+    var T = 0.09, lamp = d.shut ? '#ff5a4a' : '#4dff7a';
+    function Q(al, y, off) { return d.axis === 'x' ? [d.at + off, y, al] : [al, y, d.at + off]; }
+    [[g0, g0 + vis, 1], [g1 - vis, g1, -1]].forEach(function (lf) {
+      [[T, d.a], [-T, d.b], [-T, d.a], [T, d.b]].forEach(function (f, k) {
+        /* Each face twice, once for each room's list: the painter shows a
+         * quad only with its room, and both rooms see both leaves. The GPU
+         * takes the first pair (liveMesh). */
+        var dup = k > 1, off = f[0];
+        out.push({ pts: [Q(lf[0], 0, off), Q(lf[1], 0, off), Q(lf[1], d.h, off), Q(lf[0], d.h, off)], col: '#3a4048', room: f[1], dup: dup });
+        out.push({ pts: [Q(lf[0], 1.0, off * 1.1), Q(lf[1], 1.0, off * 1.1), Q(lf[1], 1.25, off * 1.1), Q(lf[0], 1.25, off * 1.1)],
+                   col: '#d9a521', bias: -0.02, room: f[1], dup: dup });
+        var e = lf[2] > 0 ? lf[1] : lf[0];
+        out.push({ pts: [Q(e - lf[2] * 0.12, 0.2, off * 1.15), Q(e, 0.2, off * 1.15), Q(e, d.h - 0.2, off * 1.15), Q(e - lf[2] * 0.12, d.h - 0.2, off * 1.15)],
+                   col: lamp, lit: true, bias: -0.05, room: f[1], dup: dup });
+      });
+      /* The meeting edge, seen once the leaves have parted. */
+      var ed = lf[2] > 0 ? lf[1] : lf[0];
+      out.push({ pts: [Q(ed, 0, -T), Q(ed, 0, T), Q(ed, d.h, T), Q(ed, d.h, -T)], col: '#262b31', room: d.a });
+    });
+  }
+  function liveMesh(plan) {
+    if (!plan.bays) return null;
+    var q = liveQuads(plan);
+    if (!plan._liveMesh) plan._liveMesh = quadsToMesh(q.filter(function (x) { return !x.dup; }));
+    return plan._liveMesh.f.length ? plan._liveMesh : null;
+  }
+  /* A lift's doorway on the wall behind its panel: a dark recess in a lit
+   * frame, the colour of the way it goes (green up to the hub, red down
+   * to a berth - the deck lifts' own rule). Not a way through; E at the
+   * panel is the ride (main.js berthLift). */
+  function liftQuads(it, out) {
+    var up = it.lift === 'hub', col = up ? '#4dff7a' : '#ff5a4a';
+    var P = it.wall === 'x0' ? function (u, v, d) { return [it.x - 0.7 + d, v, it.z + u]; }
+                             : function (u, v, d) { return [it.x + 0.7 - d, v, it.z - u]; };
+    function plate(u0, v0, u1, v1, d, c, lit, bias) {
+      out.push({ pts: [P(u0, v0, d), P(u1, v0, d), P(u1, v1, d), P(u0, v1, d)], col: c, lit: !!lit, bias: bias });
+    }
+    plate(-0.62, 0, 0.62, 2.3, 0.02, '#14181d', false, -0.02);
+    plate(-0.02, 0, 0.02, 2.3, 0.03, '#2b3138', false, -0.03);
+    plate(-0.74, 0, -0.62, 2.42, 0.03, col, true, -0.05);
+    plate(0.62, 0, 0.74, 2.42, 0.03, col, true, -0.05);
+    plate(-0.74, 2.3, 0.74, 2.42, 0.03, col, true, -0.05);
   }
 
   /* ---- your own body (2026-10-31) -------------------------------------
@@ -1648,6 +2039,8 @@
     CROUCH_PASS: CROUCH_PASS, LOW_RADIUS: LOW_RADIUS, lowAt: lowAt,
     hangarToShip: toShip, hangarToStation: toStation, HANGAR_MARGIN: HANGAR_MARGIN, armHangar: armHangar,
     layout: layout, standable: standable, roomAt: roomAt,
+    setBerth: setBerth, updateDoors: updateDoors, liveMesh: liveMesh, liveQuads: liveQuads,
+    BAY_SPINE_H: BAY_SPINE_H, DOOR_REACH_M: DOOR_REACH_M,
     start: start, step: step, look: look, facing: facing, draw: draw,
     sizeClass: sizeClass, meshFor: meshFor, panesFor: panesFor,
     placeTradeTerminal: placeTradeTerminal, SURF_MAT: SURF_MAT, quadUV: quadUV

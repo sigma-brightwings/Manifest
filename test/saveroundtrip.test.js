@@ -309,6 +309,45 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
   var Gn = bareCareer(t); Gn.pips = [{ stale: 1 }];
   Save.blank(Gn);
   check('a new career has no pips', Array.isArray(Gn.pips) && Gn.pips.length === 0);
+
+  /* The dated list of bribes (2026-12-19): wars.js and growth.js replay
+   * their histories from it, so losing it on a reload would rewrite every
+   * war and every port the pilot ever leaned on. */
+  var Gb = bareCareer(t); Gb.t = 5 * 86400; Gb.here = star;
+  global.Combat.bumpCorruption(Gb, 40);
+  Gb.t = 90 * 86400;
+  global.Combat.bumpCorruption(Gb, 40);
+  var log = Gb.corruptionLog && Gb.corruptionLog[star.id];
+  check('two bribes at a star are two dated entries', Array.isArray(log) && log.length === 2 && log[0].t === 5 * 86400 && log[1].t === 90 * 86400);
+  var Gb2 = bareCareer(t);
+  Save.restore(Gb2, Save.snapshot(Gb), {});
+  check('the dated bribes come back', JSON.stringify(Gb2.corruptionLog) === JSON.stringify(Gb.corruptionLog) && !!log);
+  var Gb3 = bareCareer(t);
+  var old = Save.snapshot(Gb); delete old.corruptionLog;
+  Save.restore(Gb3, old, {});
+  check('an older save loads with none, as an empty list', Gb3.corruptionLog && Object.keys(Gb3.corruptionLog).length === 0);
+  Save.blank(Gb);
+  check('a new career has no bribes behind it', Object.keys(Gb.corruptionLog).length === 0 && Object.keys(Gb.corruptionShift).length === 0);
+
+  /* The pinned past and the wars heard of (2026-12-20, wars with faces):
+   * wars.js replays from G.warDeeds, so a reload that dropped it would
+   * put back every war the pilot had moved; and G.warsHeard is the one
+   * thing about a war that cannot be worked out again. Plain data, no
+   * module needed to carry it. */
+  var Gw = bareCareer(t);
+  Gw.warDeeds = [{ t: 400 * 86400, kind: 'relief', empire: 'gf0', v: 200, what: 'relief', owed: 'house-gf0-1' },
+                 { t: 500 * 86400, kind: 'deed', war: 'gf0>s1@20', what: 'evacuated', who: 'dock' }];
+  Gw.warsHeard = { 'gf0>s1@20': { t: 450 * 86400, beat: 'eve', d: 2 } };
+  var Gw2 = bareCareer(t);
+  Save.restore(Gw2, JSON.parse(JSON.stringify(Save.snapshot(Gw))), {});
+  check('war deeds come back, in order and whole', JSON.stringify(Gw2.warDeeds) === JSON.stringify(Gw.warDeeds));
+  check('and the wars heard of', JSON.stringify(Gw2.warsHeard) === JSON.stringify(Gw.warsHeard));
+  var oldW = Save.snapshot(Gw); delete oldW.warDeeds; delete oldW.warsHeard;
+  var Gw3 = bareCareer(t);
+  Save.restore(Gw3, oldW, {});
+  check('an older save loads with neither: no deeds, nothing heard', Array.isArray(Gw3.warDeeds) && Gw3.warDeeds.length === 0 && Object.keys(Gw3.warsHeard).length === 0);
+  Save.blank(Gw);
+  check('a new career has done nothing in any war', Gw.warDeeds.length === 0 && Object.keys(Gw.warsHeard).length === 0);
 })();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

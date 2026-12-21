@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Manifest: developer's launcher</title>
+<!-- The developer's launcher is the game's own page with ?dev=1&start=dev
+     (src/devlaunch.js, src/devharness.js); this file is only the door to it,
+     so it has an address you can remember: /launcher.html from `npm run
+     serve`. A #seed here is passed through. Not packaged:
+     package.json's build.files does not list it, and the released game has
+     no ?dev to honour it with anyway. -->
+<script>
+  location.replace('index.html?dev=1&start=dev' + (location.hash || ''));
+</script>
+</head>
+<body style="background:#04060c;color:#cfe0ff;font:13px Consolas,monospace">
+<p><a href="index.html?dev=1&amp;start=dev" style="color:#7fd6c0">Open the developer's launcher</a></p>
+</body>
+</html>

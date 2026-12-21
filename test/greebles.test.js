@@ -106,5 +106,74 @@ L.mule.blocks.forEach(function (b) { sizes.push(b.rad); });
 check('no fitting is bigger than a panel', Math.max.apply(null, sizes) < 0.22,
       'largest half-diagonal ' + (Math.max.apply(null, sizes) * 100).toFixed(1) + ' cm');
 
+/* ---- THE LAMPS THAT SAY NOTHING ARE QUIET (2026-12-20) -------------------
+ * Astra: "cockpit textures that are not actually conveying information to
+ * the player blink too often, are too bright, and there are too many of
+ * them."
+ *
+ * Measured before the change, over 23 hulls and three ships of each: a
+ * cockpit carried 1,249 lamps on average, 33 of them reading the ship; 531
+ * were at full brightness at any moment and a lamp changed 1,238 times a
+ * second (the Mule: 1,742 lamps, 749 lit, 1,604 changes a second). The
+ * numbers held here are Astra's three complaints, in her order. */
+console.log('--- the lamps that say nothing are quiet ---');
+function says(i) { return i.mode === 'level' || i.mode === 'caution'; }
+var quiet = hulls.map(function (h) {
+  var s0 = ship(h), read = R.greebleReadings(s0);
+  var deco = L[h].items.filter(function (i) { return i.led && !says(i); });
+  var prev = deco.map(function (i) { return R.ledLevel(i, 0, read); });
+  var changes = 0, litSum = 0, steps = 0, peak = 0, hashLit = 0;
+  for (var t = 0.05; t <= 60.0001; t += 0.05) {
+    steps++;
+    for (var k = 0; k < deco.length; k++) {
+      var v = R.ledLevel(deco[k], t, read);
+      if (Math.abs(v - prev[k]) > 0.2) changes++;
+      prev[k] = v;
+      if (v >= 0.3) litSum++;
+      if (v > peak) peak = v;
+      if (steps % 200 === 0) { var c = R.ledColour(deco[k], t, read); if (c && c.charAt(0) === '#') hashLit++; }
+    }
+  }
+  var fastest = Infinity;
+  deco.forEach(function (i) { if (i.mode === 'blink' || i.mode === 'activity' || i.mode === 'chase') fastest = Math.min(fastest, i.period); });
+  return { h: h, deco: deco.length, lit: litSum / steps, cps: changes / 60, peak: peak, fastest: fastest, hashLit: hashLit };
+});
+var qd = quiet.map(function (q) { return q.h + ' ' + q.lit.toFixed(0) + ' of ' + q.deco + ' lit, ' + q.cps.toFixed(1) + '/s, peak ' + q.peak.toFixed(2); }).join('; ');
+check('too often: across the whole room a lamp changes fewer than five times a second',
+      quiet.every(function (q) { return q.cps < 5; }), qd);
+check('and nothing that changes does so in under a second',
+      quiet.every(function (q) { return q.fastest >= 1; }), quiet.map(function (q) { return q.h + ' ' + (isFinite(q.fastest) ? q.fastest.toFixed(2) + ' s' : 'none'); }).join(', '));
+check('too bright: none of them is ever above half strength',
+      quiet.every(function (q) { return q.peak <= 0.5 + 1e-9; }));
+check('and none is drawn as a full colour, so none throws a glow on its panel',
+      quiet.every(function (q) { return q.hashLit === 0; }));
+check('too many: fewer than one in six is lit at a time',
+      quiet.every(function (q) { return q.lit < q.deco / 6; }));
+check('but the room is not dead: every hull keeps some lit and something that changes',
+      quiet.every(function (q) { return q.lit >= 20 && q.cps > 0.2; }));
+/* The lamps that DO say something are left exactly as they were. */
+var full = ship('mule'), fr = R.greebleReadings(full);
+var bars = L.mule.items.filter(function (i) { return i.mode === 'level'; });
+var litBars = bars.filter(function (i) { return R.ledLevel(i, 0, fr) === 1; });
+check('the bars that read the ship are at full strength, in a full colour',
+      litBars.length > 0 && litBars.every(function (i) { return R.ledColour(i, 0, fr).charAt(0) === '#'; }),
+      litBars.length + ' of ' + bars.length + ' pips lit');
+var hurt = ship('mule'); hurt.hull = hurt.hullMax * 0.5;
+var cau = L.mule.items.filter(function (i) { return i.mode === 'caution'; })[0];
+check('master caution still flashes at full strength when something is wrong',
+      !!cau && R.ledLevel(cau, 0.1, R.greebleReadings(hurt)) === 1 && R.ledLevel(cau, 0.1, fr) < 0.2);
+/* And nothing moved: the calming re-reads what the layout already drew from
+ * its seed and draws nothing more from it, so every fitting is where it
+ * was. Counts and a position sum taken on the tree before the change. */
+var PIN = { dart: [787, 491, -94411.012505], talon: [1062, 757, -127011.239814],
+            peregrine: [1608, 1204, -143929.845589], mule: [2323, 1742, -159502.619722] };
+var movedF = hulls.filter(function (h) {
+  var sum = 0;
+  L[h].items.forEach(function (it, k) { it.pts.forEach(function (p) { sum += (p[0] * 3 + p[1] * 5 + p[2] * 7) * ((k % 13) + 1); }); });
+  return L[h].items.length !== PIN[h][0] || L[h].items.filter(function (i) { return i.led; }).length !== PIN[h][1] ||
+         Math.abs(sum - PIN[h][2]) > 1e-4;
+});
+check('no fitting moved and none was added or taken away', movedF.length === 0, movedF.join(', '));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

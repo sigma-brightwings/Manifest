@@ -72,6 +72,36 @@ var moved = 0, stale = 0;
 check('nobody’s own name changes as the years pass', moved === 0, moved + ' changed');
 check('and they name whoever heads the house now', stale === 0, stale + ' out of date');
 
+/* TEMPERS (2026-12-20, wars with faces). "Drawn from the house's own new
+ * stream", and the design's constraint: "no existing name, border,
+ * captain or war may move". test/houses-pin.json is the book the
+ * houses.js BEFORE tempers gave - every house, its head, spouse, heir,
+ * children and ties on five dates, sixty kin a power, six seeds
+ * (tools/pin-houses.cjs says how it was taken). The check is run after
+ * tempers, kinOf and weddings have all been asked for, so drawing them
+ * cannot have moved anything either. */
+console.log('--- what a house wants ---');
+var Pin = require('../tools/pin-houses.cjs'), pinned = require('./houses-pin.json');
+var tps = all.map(function (h) { return H.temper(g, h.id); });
+check('every house has a want, a fear and a grudge', tps.every(function (t) { return t && t.want.say && t.fear.say && t.grudge.say && typeof t.want.war === 'number'; }));
+check('the grudge is against another house you could meet', tps.every(function (t, i) { return t.grudge.against && t.grudge.against !== all[i].id && byId[t.grudge.against]; }));
+check('the same every time, and not all alike', JSON.stringify(all.map(function (h) { return H.temper(g, h.id); })) === JSON.stringify(tps) &&
+      new Set(tps.map(function (t) { return t.want.id; })).size >= 4, tps.slice(0, 3).map(function (t) { return t.want.id + '/' + t.fear.id + '/' + t.grudge.id; }).join(' '));
+check('a temper is the family’s, whoever heads it', JSON.stringify(H.temper(g, all[0].id)) === JSON.stringify(tps[0]) && H.at(g, all[0].id, 0).head.id !== H.at(g, all[0].id, 90 * YEAR).head.id);
+var ko = H.kinOf(g, all[1].id, 'commander|0', 0), ko2 = H.kinOf(g, all[1].id, 'commander|0', 40 * YEAR), ko3 = H.kinOf(g, all[1].id, 'commander|1', 0);
+check('somebody of a named house, by key: always that house, the same name every year', ko.houseId === all[1].id && ko.name.indexOf(all[1].surname) >= 0 && ko.name === ko2.name && ko.name !== ko3.name, ko.name + ' / ' + ko3.name);
+var weds = H.weddings(g, emp[0] && of(emp[0].id)[0].id), nowHead = H.at(g, of(emp[0].id)[0].id, 30 * YEAR);
+check('the weddings of a line have dates, and agree with who is married to whom', weds.length > 3 && weds.every(function (w, i) { return !i || weds[i - 1].t < w.t; }) &&
+      weds.some(function (w) { return w.name === nowHead.head.name && w.mate.name === nowHead.spouse.name; }));
+var movedBook = [];
+Pin.SEEDS.forEach(function (seed) {
+  var gg = Galaxy.build(seed);
+  H.list(gg).forEach(function (h) { H.temper(gg, h.id); H.kinOf(gg, h.id, 'x', 0); H.weddings(gg, h.id); });
+  var now = Pin.pinOf(H, seed);
+  if (!pinned.seeds[seed] || now.sha !== pinned.seeds[seed].sha) movedBook.push(seed + ': ' + now.names.filter(function (n, i) { return n !== (pinned.seeds[seed] || { names: [] }).names[i]; }).slice(0, 2).join('; '));
+});
+check('and giving houses tempers moved no name, marriage or succession', movedBook.length === 0, movedBook.length ? movedBook.join(' // ') : Pin.SEEDS.length + ' seeds, the whole book');
+
 console.log('--- the encyclopedia ---');
 var fam = global.Lore.groups(null, g).filter(function (x) { return x.id === 'families'; })[0];
 check('a page for every house', !!fam && fam.items.length === all.length);

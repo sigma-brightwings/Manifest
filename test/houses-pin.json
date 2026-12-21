@@ -1,0 +1,142 @@
+{
+ "seeds": {
+  "kawartha": {
+   "houses": 18,
+   "sha": "ec654794d7552b94e86d4a1e2732d4a2b7381d58",
+   "names": [
+    "house-gf0-0 Lorimer Emeric Sorenar Lorimer = Corvane Sabine",
+    "house-gf0-1 Amberley Bastian Linnar Amberley = Delphine Aurelar Lorimer",
+    "house-gf0-2 Mandrake Noor Noorar Mandrake = Leilani Joaquinar Lorimer",
+    "house-gf1-0 Brandesh Petra vos Brandesh = Delphine Ulricar Lorimer",
+    "house-gf1-1 Strand Leilani vos Strand = Beatriz vos Brandesh",
+    "house-gf1-2 Sarkany Rosalind vos Sarkany = Oriel vos Brandesh",
+    "house-gf2-0 Corvane Corvane Halvard = Vesna vos Brandesh",
+    "house-gf2-1 Rookwood Rookwood Soren = Corvane Rosalind",
+    "house-gf2-2 Tessaly Tessaly Cyprian = Corvane Priya",
+    "house-gm0-0 Goldacre Mattias Ulricar Goldacre = Marisol Rosalindar Lorimer",
+    "house-gm1-0 Hallorane Kasimir vos Hallorane = Imre vos Sarkany",
+    "house-gm2-0 Pellegrine Pellegrine Rafael = Corvane Rafael",
+    "house-outlaw-0 Wexcombe Yewande “Quiet” Wexcombe = Kenji Vance",
+    "house-outlaw-1 Valcourt Rafael “Velvet” Valcourt = Delphine Moreau",
+    "house-outlaw-2 Voss Bastian “Ledger” Voss = Adaeze Moreau",
+    "house-pb0-0 Eskeland Marisol “Ledger” Eskeland = Greer “Saint” Valcourt",
+    "house-pb1-0 Orsino Priya “Saint” Orsino = Emeric “Ledger” Voss",
+    "house-pb2-0 Marchetane Greer “Penny” Marchetane = Ilse “Quiet” Wexcombe"
+   ]
+  },
+  "driftwood": {
+   "houses": 18,
+   "sha": "b38dd423c7c58499b253bf47d484c1034566db2c",
+   "names": [
+    "house-gf0-0 Jessamy Aurelio Jessamy of Beta Cyuun = Ximena Orielar Ilvane",
+    "house-gf0-1 Hallorane Oriel Hallorane of Beta Cyuun = Rosalind Ravenel of Beta Cyuun",
+    "house-gf0-2 Ravenel Halvard Ravenel of Beta Cyuun = Esme Jessamy of Beta Cyuun",
+    "house-gf1-0 Northcote Delphine vos Northcote = Farid Jessamy of Beta Cyuun",
+    "house-gf1-1 Thornquist Emeric vos Thornquist = Greer Northcote",
+    "house-gf1-2 Sarkany Rosalind vos Sarkany = Ines vos Thornquist",
+    "house-gf2-0 Ilvane Kenji Sorenar Ilvane = Esme Jessamy of Beta Cyuun",
+    "house-gf2-1 Penhallow Petra Halvardar Penhallow = Aurelio Adaezar Kestevan",
+    "house-gf2-2 Kestevan Ximena Beatrizar Kestevan = Ulric Delphinar Penhallow",
+    "house-gm0-0 Veyne Oskar vos Veyne = Yewande vos Thornquist",
+    "house-gm1-0 Aldermoor Talia Faridar Aldermoor = Adaeze Sorenar Penhallow",
+    "house-gm2-0 Pellegrine Esme Pellegrine of Beta Aeleth = Yusuf Jessamy of Beta Cyuun",
+    "house-outlaw-0 Trevanion Imre “Anchor” Trevanion = Tariq Abara",
+    "house-outlaw-1 Lorimer Mattias “Glass” Lorimer = Rosalind Mbeki",
+    "house-outlaw-2 Mandrake Priya “Anchor” Mandrake = Rosalind Kowal",
+    "house-pb0-0 Umberland Cyprian “Anchor” Umberland = Rosalind “Candle” Mandrake",
+    "house-pb1-0 Osterholt Ulric “Quiet” Osterholt = Farid “Crow” Lorimer",
+    "house-pb2-0 Amberley Mattias “Ledger” Amberley = Cyprian “Quiet” Mandrake"
+   ]
+  },
+  "manifest": {
+   "houses": 15,
+   "sha": "cb5c4db61d6385ebc2903860526a9a0218ff83de",
+   "names": [
+    "house-gf0-0 Yarrow Noor Sorenar Yarrow = Ilse vos Marchetane",
+    "house-gf0-1 Veyne Ilse Esmar Veyne = Tariq Bastianar Yarrow",
+    "house-gf0-2 Eskeland Priya Tariqar Eskeland = Ines Inesar Veyne",
+    "house-gf1-0 Marchetane Dorian vos Marchetane = Signe Emericar Yarrow",
+    "house-gf1-1 Strand Halvard vos Strand = Kenji vos Mandrake",
+    "house-gf1-2 Mandrake Celeste vos Mandrake = Petra vos Marchetane",
+    "house-gm0-0 Thornquist Zora Leilanar Thornquist = Vesna Zorar Eskeland",
+    "house-gm1-0 Wexcombe Tomasz vos Wexcombe = Noor vos Mandrake",
+    "house-gm2-0 Orsino Bastian vos Orsino = Nikolai vos Mandrake",
+    "house-outlaw-0 Tessaly Oriel “Uncle” Tessaly = Adaeze Vance",
+    "house-outlaw-1 Goldacre Kenji “Ledger” Goldacre = Petra Ruiz",
+    "house-outlaw-2 Brandesh Aurelio “Ledger” Brandesh = Cyprian Albescu",
+    "house-pb0-0 Silverlode Kasimir “Velvet” Silverlode = Rosalind “Saint” Tessaly",
+    "house-pb1-0 Kestevan Bastian “Crow” Kestevan = Noor “Winter” Goldacre",
+    "house-pb2-0 Osterholt Oriel “Anchor” Osterholt = Beatriz “Quiet” Tessaly"
+   ]
+  },
+  "beaverton": {
+   "houses": 18,
+   "sha": "4a9e88d573287d738749aced6b799cf3a094c08e",
+   "names": [
+    "house-gf0-0 Kestevan Dorian Kestevan of Mirvena = Mandrake Joaquin",
+    "house-gf0-1 Harrowgate Imre Harrowgate of Mirvena = Yusuf Dusk of Mirvena",
+    "house-gf0-2 Dusk Beatriz Dusk of Mirvena = Greer Harrowgate of Mirvena",
+    "house-gf1-0 Yarrow Talia vos Yarrow = Yusuf Kestevan of Mirvena",
+    "house-gf1-1 Eskeland Ilse vos Eskeland = Celeste vos Osterholt",
+    "house-gf1-2 Osterholt Rosalind vos Osterholt = Delphine vos Eskeland",
+    "house-gf2-0 Mandrake Mandrake Cyprian = Anouk vos Yarrow",
+    "house-gf2-1 Valcourt Valcourt Tariq = Mandrake Priya",
+    "house-gf2-2 Lorimer Lorimer Anouk = Valcourt Anouk",
+    "house-gm0-0 Goldacre Ilse vos Goldacre = Joaquin vos Eskeland",
+    "house-gm1-0 Orsino Orsino Halvard = Mandrake Rosalind",
+    "house-gm2-0 Wexcombe Aurelio Wexcombe of Beta Kaaq = Kasimir Dusk of Mirvena",
+    "house-outlaw-0 Ravenel Yewande “Winter” Ravenel = Tomasz Ruiz",
+    "house-outlaw-1 Northcote Ulric “Nine” Northcote = Anouk Achterberg",
+    "house-outlaw-2 Isembard Beatriz “Quiet” Isembard = Ilse Lindqvist",
+    "house-pb0-0 Strand Leilani “Winter” Strand = Rafael “Velvet” Isembard",
+    "house-pb1-0 Karrow Tariq “Velvet” Karrow = Rosalind “Candle” Northcote",
+    "house-pb2-0 Penhallow Aurelio “Glass” Penhallow = Oriel “Uncle” Northcote"
+   ]
+  },
+  "alpha": {
+   "houses": 15,
+   "sha": "bd66280d6482164988dd4d4b90a7f884b88eda8e",
+   "names": [
+    "house-gf0-0 Lorimer Lorimer Cyprian = Yusuf Voss of Cyoraor",
+    "house-gf0-1 Amberley Amberley Ulric = Karrow Yewande",
+    "house-gf0-2 Karrow Karrow Soren = Amberley Bastian",
+    "house-gf1-0 Voss Ximena Voss of Cyoraor = Lorimer Marisol",
+    "house-gf1-1 Kestevan Petra Kestevan of Cyoraor = Aurelio Voss of Cyoraor",
+    "house-gf1-2 Marchetane Joaquin Marchetane of Cyoraor = Soren Kestevan of Cyoraor",
+    "house-gm0-0 Wexcombe Wexcombe Greer = Lorimer Emeric",
+    "house-gm1-0 Thornquist Marisol Thornquist of Beta Zuis = Yusuf Kestevan of Cyoraor",
+    "house-gm2-0 Strand Strand Noor = Amberley Marisol",
+    "house-outlaw-0 Tessaly Oriel “Nine” Tessaly = Esme Petrakis",
+    "house-outlaw-1 Umberland Yusuf “Ledger” Umberland = Emeric Ibarra",
+    "house-outlaw-2 Orsino Kasimir “Saint” Orsino = Linnea Ruiz",
+    "house-pb0-0 Aldermoor Signe “Penny” Aldermoor = Celeste “Velvet” Orsino",
+    "house-pb1-0 Northcote Cyprian “Anchor” Northcote = Oriel “Winter” Tessaly",
+    "house-pb2-0 Veyne Oriel “Crow” Veyne = Linnea “Quiet” Orsino"
+   ]
+  },
+  "halden": {
+   "houses": 18,
+   "sha": "6c66dc26f0d99ce07c3aa7d7021bf16dd59b1dc5",
+   "names": [
+    "house-gf0-0 Goldacre Yewande Goldacre-Thornquist = Joaquin Petrar Tessaly",
+    "house-gf0-1 Voss Ilse Voss-Brandesh = Joaquin Brandesh",
+    "house-gf0-2 Brandesh Bastian Brandesh-Goldacre = Tariq Voss",
+    "house-gf1-0 Tessaly Bastian Signar Tessaly = Joaquin vos Thornquist",
+    "house-gf1-1 Dusk Farid Tariqar Dusk = Aurelio Leilanar Lazarene",
+    "house-gf1-2 Lazarene Beatriz Rafaelar Lazarene = Nikolai Priyar Tessaly",
+    "house-gf2-0 Thornquist Ines vos Thornquist = Ilse Nikolar Tessaly",
+    "house-gf2-1 Amberley Kenji vos Amberley = Kasimir vos Thornquist",
+    "house-gf2-2 Mandrake Oriel vos Mandrake = Celeste vos Amberley",
+    "house-gm0-0 Wexcombe Sabine Wexcombe-Brandesh = Zora Brandesh",
+    "house-gm1-0 Isembard Delphine vos Isembard = Bastian vos Amberley",
+    "house-gm2-0 Carrowmore Adaeze Priyar Carrowmore = Imre Petrar Dusk",
+    "house-outlaw-0 Umberland Oriel “Nine” Umberland = Cyprian Ibarra",
+    "house-outlaw-1 Trevanion Greer “Crow” Trevanion = Aurelio Mbeki",
+    "house-outlaw-2 Silverlode Yewande “Winter” Silverlode = Delphine Ostrander",
+    "house-pb0-0 Fenwarden Delphine “Velvet” Fenwarden = Signe “Winter” Umberland",
+    "house-pb1-0 Quillon Linnea “Candle” Quillon = Greer “Penny” Trevanion",
+    "house-pb2-0 Penhallow Tariq “Velvet” Penhallow = Beatriz “Nine” Silverlode"
+   ]
+  }
+ }
+}

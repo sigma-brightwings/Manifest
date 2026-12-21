@@ -160,14 +160,77 @@ so under its own heading each time.
 npm install
 npm start          # Electron desktop build
 npm run serve      # browser, via a local server on http://localhost:8080
+npm run workshop   # the station workshop, in a window of its own (Electron)
+npm run launcher   # the developer's launcher: a form instead of the title card (Electron)
 npm test           # the full test suite
 ```
 
 `npm run serve` rather than opening `index.html` directly: the game needs a
 real origin, not `file://`.
 
+**The developer's launcher** (`npm run launcher`, or any run from source)
+opens a window before the game: seed, start, the designers, the tests. Its
+TEST RANGE button (or `/launcher.html` from `npm run serve`) opens a form
+instead of the title card: seed, star, where
+(docked, in orbit, off a rock, near a body), standing aboard or on the
+station deck, any hull with any fit, crew, money, cargo, the clock and the
+view. LAUNCH puts you there; nothing a launch does is saved. Scenarios keep
+by name, copy as links, and export as files that `electron . --scenario=<file>`
+launches directly. In a run, Ctrl+\` is the developer's panel (Relaunch, Keep
+as scenario); plain \` stays the station cutaway.
+
+The **station workshop** is for changing port models by hand: pick a
+model from `ref/ports`, click a part, drag it or type numbers, and with
+collision on it stops at the first part it would go into. **Check** runs
+the converter and the game's own lift-pit and parking code on the edited
+model and draws what the game made of it (routes, lift rides, berths, and
+why a pit was or was not cut); **Use in game** converts it for real. Save
+a new design under a name of your own (`my-dock-m`) and no port wears it
+until it is assigned. `?` in the page lists the controls. `npm run
+workshop` opens it in an Electron window (a development checkout only: the
+packaged game carries neither the tools nor the models); `npm run
+workshop:serve` is the same thing as a local server for a browser, on
+http://127.0.0.1:8733/.
+
 **If you are playtesting, hard-reload.** A cached bundle will happily show
 you the previous build and let you conclude the wrong thing.
+
+### On the Crawler
+
+`tools\crawler-play.cmd` is one double-click from "an agent pushed" to the
+feature on screen in Electron, with no browser in the way (2026-12-21). In
+the test checkout, `X:\Shared_AI\manifest-test`, it:
+
+1. refuses to run anywhere else — above all `X:\Manifest`, which is never
+   pulled into — unless given `--here`;
+2. `git pull --ff-only` (stopping, with the reason, on a dirty tree or a
+   pull that will not fast-forward; it never resets or discards);
+3. `npm install`, only if `package-lock.json` changed since the last launch;
+4. `npm run unpack`, and `npm run models` once if the reader model is not
+   staged (if that fails the game runs on the phrase matcher, and it says so);
+5. launches Electron with `--dev`, and about 12 s in prints which GPU the
+   page actually got — **loudly if it is the Intel chip rather than the
+   RX 540** — the reader model's stage, and any new `crash.log` lines.
+
+| Flag | |
+|---|---|
+| `--branch <name>` | fetch that branch from origin and switch to it first |
+| `--no-pull` | leave git alone |
+| `--career` | play on the real career instead of the test profile |
+| `--here` | run in a checkout that is not the test one |
+| `--dry-run` | print the steps and stop |
+| anything else | goes to the game: `--seed=kawartha:s349`, `--showcase` |
+
+**The test profile.** By default the game's storage is
+`.crawler-profile\` inside the checkout, kept between runs, so test saves
+never touch the career in `%APPDATA%\Manifest`. `--career` uses the real
+one and says so. `MANIFEST_TEST_DIR` moves the test checkout.
+
+**Pinning it.** Right-click `tools\crawler-play.cmd` → *Show more options* →
+*Send to* → *Desktop (create shortcut)*. To put it on the taskbar, edit that
+shortcut's *Target* to `cmd.exe /c "X:\Shared_AI\manifest-test\tools\crawler-play.cmd"`
+(the taskbar will not pin a bare `.cmd`), then right-click it → *Pin to
+taskbar*. Add flags at the end of the target, e.g. `--branch main`.
 
 ## Building desktop binaries
 
@@ -201,6 +264,7 @@ src/            the game, one module per concern, no bundler
   main.js       the loop, input, and everything that ties together
 test/           node test scripts, no framework
 tools/          dev server, icon builder, glb -> hull converter
+  workshop/     the station workshop: edit port models with collision
 ref/glb/        source ship models, consumed by tools/glb2hulls.js
 ref/station-lab/  standalone sketch for station geometry, not wired in yet
 electron/       desktop shell

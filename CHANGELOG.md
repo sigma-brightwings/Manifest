@@ -40,6 +40,767 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-21, one launcher)
+
+- Two developer launchers were built on two branches, both opened by
+  `--launcher`. They are one now: the launcher window opens first, and its
+  **TEST RANGE** button opens the form that starts you in any ship, with
+  any crew, fit, money and place. `--scenario=<file>` and `--workshop`
+  still open what they name, with no launcher in the way.
+
+### Changed (2026-12-21, a station's berths are rooms of the station)
+
+Astra: "Treat the interior of stations as walkable - do not spawn a
+walkable berth around the ship once it lands; station berths should
+already be walkable and with either an elevator or sliding door access the
+rest of the station. Berths should be labeled with whose ship is docked
+there, or if it is empty, when on foot. Ship ID number, and the name of
+the captain."
+
+- Until now the deck you walk was built from the ships that happened to be
+  in. Your berth was a hangar cut to your hull, any other ship was a small
+  room with a hatch in its wall, and a berth's number was its place in that
+  list. An empty berth did not exist, and "Hangar 1" was wherever you were.
+- Now a port on foot has every berth it has in the sky, in the same order.
+  Berth 3 on the deck is the berth 3 you were cleared to. Each is a bay
+  with a painted stand, the same size and behind the same door whether your
+  ship is on it, a stranger's, or nobody's. You can walk into an empty one.
+- **Sliding doors.** Every berth is behind a door on the spine that opens
+  as you walk up to it and shuts behind you (red lamp shut, green open).
+  The people on the deck open them too.
+- **Berth lifts.** Real bays are big, so six of them are half a kilometre
+  of spine. A panel beside the door inside every bay takes you to a lobby
+  off the cargo hall, and the lobby has a panel for every berth. `E` at a
+  panel, a couple of seconds in the dark, and you are there. No new key.
+- **Signs.** Over each berth's door on the spine, and again large inside
+  the bay: the berth number, the ship's ID, her name and her captain, or
+  EMPTY. Cyan is yours, amber is somebody else's, green is free. The room's
+  title and the lift panel say the same. They are letters on the wall, so
+  they are also there from the seat and the chase camera.
+- **The other ships are in their berths.** A moored ship stands on her
+  stand in her own model at the length the sky draws her, and is solid. You
+  board her from astern, as you boarded at her hatch before, and you step
+  back off into her berth.
+- **Who is where.** You are in the berth the port gave you. Ships of yours
+  laid up here each keep a berth. The port's timetable fills the rest, and
+  the signs change as ships sail and arrive without the building changing.
+  A ship is never berthed on top of you: one due into the bay you are
+  standing in waits until you have left it.
+- **Sizes, measured.** A port has one large bay, the one its timetable
+  already books large hulls into, and the rest are small. The stand in each
+  is cut to every hull that can be sent there: the yards' catalogue and
+  that port's own timetable. Over kawartha a small bay comes out about
+  160 m by 140 m and the large one 380 m by 200 m. A wall of the station's
+  own model within 60 m of the stand is the bay's wall; a yard's half
+  kilometre of open bay is not walked.
+- A long hull of yours (the Crawler, a Capital, a Carrier) cleared to a
+  small berth makes that berth large while she is in it. It is the one case
+  where the ship changes the room.
+- Ground ports with sheds get the same berths. Sea platforms keep their
+  domed pads and rock pads their quarters; neither is touched.
+- The in-game help (`H`) has a new section, ON FOOT AT A PORT.
+- Not seen on a real GPU yet. In the cloud's software renderer the bays,
+  signs, doors, lobby and a moored ship were looked at in a browser at
+  Threshold Dock, on foot, from the seat and from the chase camera.
+- `test/stationberths.test.js` (view group): 73 checks at three modelled
+  stations, on the whole game booted headless.
+
+### Fixed (2026-12-21, she flew down the hub lift's shaft instead of riding it)
+
+Astra, from her berth at Threshold Dock: "cargo elevators still have the
+ship fly down through them once the ship could technically reach the exit
+of the station - the elevator's travel must complete before the ship can
+move off it, and the slab cargo lifts need to sit flush with the floor
+plate at the top or bottom of the shaft."
+
+- At the three spine stations, the way between the heavy bay and the lower
+  bays takes two lifts: the hub lift (a flat slab) and hoist D. A route
+  rode one of them. The other was a corner of the drive: leaving berth 1 at
+  Threshold Dock she rode hoist D up, drove 36 m, and then sank 84 m down
+  the hub lift's shaft in five and a half seconds with the slab lying on
+  the hall floor under her. Arriving was the same thing upwards.
+- The slab was never drawn moving for anyone. Even where the hub lift was
+  the route's ride (the two near bays of the large spine) the ship rose and
+  the slab stayed down.
+- Now every lift on the way is ridden. She drives to the middle of the
+  slab, stops, the slab carries her the whole of its run, she stops again,
+  and only then drives off. Each lift is sent ahead to be waiting for her
+  and goes home after her. The same holds on the way in and on the way out.
+- At the foot of its run the hub slab lies flush in the hall floor. Where
+  she leaves it for the hoist, its deck stops level with the hoist's.
+- At the large spine's two near bays she now rides hoist D for the whole
+  of its run. Before, she rode the hub lift 30 m past the hoist's head,
+  flew down the hoist's bore over its car with up to 155 m of air under
+  her, and stepped off sideways part-way down.
+- The ride from the pad to berth 1 at Threshold Dock takes 87 s where it
+  took 76 s. The eleven seconds are the lift.
+- Measured on all 15 routed berths of the three spines, four times a
+  second: 8 of them call two lifts, 23 rides in all, and on every one she
+  is at rest on the deck from the moment it starts to the moment it stops
+  (`test/liftcarry.test.js`).
+- **Corrected the same day, about the skimmers** (Anchor Yard is one). This
+  entry first said the way to the bays beyond the sort hall "crosses the
+  sort lift's open shaft level". That was wrong. Casts through the model
+  show the sort hall is one open room, 436 m from its floor to the deck
+  above at 1.32 km, with no shaft walls round the slab. The ship flies the
+  hall to the shelf bays, 56 to 183 m over the floor, as she does on
+  master. The first cut of this fix had turned one of those flights (the
+  large skimmer's bay 5) into a ride on a slab that rose 183 m to meet her
+  in mid-air and let go of her 132 m higher. A slab ride must now start or
+  end at an end of the slab's run, and the skimmers' rails are the same as
+  before the fix.
+- **Large stations, the same day.** Stations run from 1.32 to 6.70 km
+  (measured over ten systems). The router keeps the hull's clearance in
+  metres, so at 3.5 km and up the way climbs beside the hub slab, not over
+  it: up to 0.008 radii outside its edge. The fix looked only inside the
+  slab's footprint, so at those sizes she still flew the shaft (455 m of
+  it at 6.7 km). A climb within 0.02 radii of the slab now counts as its
+  shaft and she is carried to the slab's middle first. Nothing else plumb
+  on any spine or skimmer comes nearer a slab than 0.087 radii. The test
+  now runs at both ends of the range: 56 routed rails, 72 rides.
+- An older test (`test/lanes.test.js`) read one lift's car against another
+  lift's phase once a way had two lifts, and went red on the large spine.
+  Each phase now names the lift it belongs to and the test holds each lift
+  to its own clock.
+
+### Changed (2026-12-20, the transfer to the launch pad ends on the pad)
+
+Astra: "\"move to launch pad\" should also grant launch permission and
+release control to the ship at the moment the doors have opened."
+
+- At a station, "Request transfer to exit pad" (F4) was the arrival run
+  backwards to its first frame: it carried her across to the pad, on out
+  through the doors, shut them in front of her and held her three seconds
+  more. Measured on the home system's stations, she got her controls back
+  15 to 34 seconds after reaching the pad, outside, with the launch flown
+  for her.
+- Now the ride ends on the pad, inside the outer doors, and lets go the
+  moment they are open (within a tenth of a second on all 68 berths of the
+  ten stations measured; the doors have usually run back long before she
+  gets there, so there is no wait). She is at rest, the doors stay open for
+  as long as she sits there, and she is hers to fly out.
+- The launch is granted with the ride. The port says "Transfer to the
+  launch pad. Hands off until the doors are open." when it starts and
+  "Doors are open ahead. You are cleared to launch. She is yours." when it
+  lets go. At a ring station the pad is the floor of the hub well and the
+  port says "overhead": lift straight up. A pilot the port would not clear
+  (wanted there, or hostile) is still carried and let go, because leaving
+  a station is free; the port only leaves out "cleared".
+- A berth with its own door and no lift between (most of them) had no ride:
+  the transfer pushed her off the clamp at 3 m/s at doors that had not
+  begun to open. It now holds her on the stand while the lock cycles and
+  lets go when the doors are back.
+- The launch is spent once she is out of the station, as a ground port's
+  always was. On the pad, the F4 row still reads "cleared".
+- The plain undock (U) is unchanged: the rail carries her all the way out,
+  as before. If you would rather U also ended on the pad, say so.
+
+### Fixed (2026-12-20, told off by the port that was seeing her out)
+
+- A ship beside a berth with no docking clearance is told "You are in a bay
+  you have not been given. Request clearance". A ship the port had just
+  undocked, sitting where the port put her, was told the same every eight
+  seconds until she left. Not while she is on her way out.
+
+### Changed (2026-12-20, the cockpit's lamps that say nothing)
+
+Astra: "cockpit textures that are not actually conveying information to the
+player blink too often, are too bright, and there are too many of them."
+
+- Measured first, over 23 hulls and three ships of each: a cockpit carried
+  1,249 lamps on average and 33 of them read the ship. About 531 of the
+  rest were at full brightness at any moment, and a lamp changed 1,238
+  times a second (the Mule: 1,742 lamps, 749 lit, 1,604 changes a second).
+- Now, measured the same way: 129 lit, each at half strength, and 1.7
+  changes a second across the whole room (the Mule 175 and 2.0). About one
+  steady lamp in four stays lit and one bar pip in eleven; one blinker in
+  ten still blinks, eight times slower; nothing changes in under a second;
+  a button's backlight is under half what it was. A lit lamp that says
+  nothing no longer throws a glow on its panel.
+- The bars that read the ship (throttle, fuel, reaction mass, hull, shield)
+  and master caution are untouched, so they are now the brightest things on
+  the panels.
+- No fitting moved: the calming (`calmGreebles` in `src/render.js`) decides
+  from what each lamp's seed already gave it and draws nothing more from
+  the layout's stream. `test/greebles.test.js` pins the places and holds
+  the three complaints as numbers. The dials are the `DECOR_*` constants.
+
+### Fixed (2026-12-20, a hoist car standing in its shaft mouth)
+
+Astra, with a picture from Anchor Yard: "this thing should not block the
+entry to the elevator shaft itself, it needs to continue past the middle of
+the room and embed flush with the deck plate".
+
+- The floor recess was already there and a ride already went down into it,
+  but a hoist car nobody had sent for was still drawn where the art left
+  it, part-way up its run. Measured on the library: on all twelve recessed
+  hoists (spine, skimmer, cradle) the deck stood 72 to 240 m over the floor
+  it should be part of, with the wedge under the deck filling the shaft
+  mouth, and on the spine and the cradle one blast door was held open
+  around it.
+- A car's home is now its stop at the foot: bedded in its recess, or at its
+  landing where the foot could not be sunk (the cylinders' arm bores, the
+  Syndicate skimmer). `Sim` seatRide's `rideHome` and `Render.moverPose`'s
+  rest pose are the same stop, so a called car leaves from where it was
+  drawn and goes back there. Cars with neither keep the art's pose.
+- At rest in a recess both shaft doors are shut. A ride that starts at the
+  head waits for the car to come the whole run; the hold at the door was
+  already sized from the distance.
+- `test/liftrecess.test.js` section 5 and two checks in
+  `test/liftgates.test.js`, each seen failing first.
+
+### Fixed (2026-12-20, text printed through text)
+
+Astra, with a picture of the ordnance page: "text should never clip over
+itself. It should always sit in a frame with a scroll bar if there's not
+enough space for all characters to be readable without overlapping."
+
+Held as a rule for every page now, by `test/textoverlap.test.js`: the
+headless harness keeps where each piece of text lands, and every
+function-key page, every ship tab, every yard tab and the two pages off
+the keys are drawn docked and flying at 1600x900, 1280x720 and 1100x640
+and compared pair by pair (111 pages, about 5,000 pieces of text). It
+failed on 14 of the first 84 pages, which were these:
+
+- **Ordnance (F5).** With no charges aboard, "No rock torpedoes aboard."
+  and the two lines after it were drawn without moving the line down, so
+  the four notes were printed through all three. The longest note also
+  ran 9 px into the NOSE column. The column's words now sit in a 340 px
+  frame, wrapped to it.
+- **Mission board (F7).** A row's lines were budgeted in characters and
+  the budget was 64 px too generous: "no berths - a habitation unit
+  trades hold for people" ran under DETAILS and ACCEPT. Lines are cut by
+  measure short of the buttons, and a refusal is never the line that is
+  cut: when it does not fit beside the pay it takes its own line under
+  it and the row grows.
+- **Galaxy map (F6).** On a window under about 800 px tall the chart's
+  panel was drawn across the page's title bar and its "H help" line; it
+  is centred under the header now. The header's key list is cut short of
+  the title. The "N stars · here · range" line stops at the chart's
+  column instead of running under TERRITORY. The marks key gives way to
+  the scale bar on a small plot. And the readout on the right, whose
+  length is the system's, is a frame that scrolls: it used to run down
+  through the two lines of keys and out of the panel, at 1600x900 as
+  well. The wheel over the readout turns it; over the plot it still
+  zooms.
+
+New in `src/screens.js` for any page: `fitText` (one line cut to a width
+in pixels), `wrapPx`, `textFrame` (lines in a box, with a scroll bar and
+the wheel when they do not fit) and `scrollView` (the same for a column
+of mixed rows and paragraphs).
+
+Not yet under the rule: the status line ("Docked at ...") is still a
+plate drawn over the foot of whatever page is open, and the labels in
+the 3D view are placed by the camera.
+
+### Fixed (2026-12-20, a truss through a berth door)
+
+- **An outwork's truss no longer runs in through a bay door.** Astra, on
+  the rail into Anchor Yard (the skimmer at Mirven VI): "there's a cargo
+  thing sticking out of the doors into a station". The stations' outworks
+  (tank farms, container stacks, solar wings on a truss) were kept clear
+  of the doors by where the outwork itself stood, and nobody asked the
+  truss that ties it back: at Anchor Yard a container stack stood 913 m
+  from berth 0's portal and its truss landed on the portal's leaf and ran
+  115 m in through the doorway. The truss is now checked too, against
+  every doorway and every berth's rail. Over 381 stations, 63 of 1106
+  trusses went through a doorway and 16 crossed a rail closely enough to
+  be flown through; now none do. A station none of whose trusses offended
+  looks exactly as it did; at the others the offending outwork stands
+  somewhere else on the hull (three stations carry one fewer). Saves are
+  untouched: outworks are drawn from the port, never stored.
+
+### Fixed (2026-12-21, the launch pad's words)
+
+Found comparing the first takeoff fix (PR 10, which went to the retired
+`mining-test` branch) against master, to see that nothing it did was left
+behind. Nothing was; these two were the old hold's words, still spoken.
+
+- **The car's last metres no longer tell you to thrust.** Asked for cruise,
+  a jump or the intercept assist while the car was setting her down on the
+  launch pad, the refusal read *"The pad is holding you — thrust to take
+  the stick"*. That was the old hold's way out; since 2026-12-18 the car
+  sets her down whatever the keys, so it named a remedy that did nothing.
+  It now says *"The car is setting you down on the pad"*.
+- **"R lifts her straight up" says which frame.** R is up in the SHIP
+  frame. In the ORBITAL frame it lifts her off the ground and is then
+  across her orbit, level with the ground, and the frame is not reset by
+  docking. Measured off the pad at Groundside Bunker (`kawartha`,
+  8.8 m/s²) with R held: 6.9 km up in 38 s in the SHIP frame; in ORBITAL,
+  36 m up, 90 m sideways in ten seconds, lost at 67 m/s. Set down on the
+  pad in the ORBITAL frame, the line now reads *"/ for the SHIP frame
+  first, then R starts the drive and lifts her straight up"*, and any
+  lift-off off the ground in ORBITAL says *"ORBITAL frame: R is across
+  your orbit now, not up. / for SHIP"*. Halloway's climb lesson gave W as
+  the reason to leave the ORBITAL frame; the lesson is on R, and now says
+  R. **Words only: the keys do what they did.** Whether a lift-off should
+  change the frame itself is not decided.
+- **Saves:** unaffected; nothing new is stored.
+- **Tests:** `portleave.test.js` (37 checks) asks for cruise in the car's
+  last metres and reads the refusal, sets her down and lifts her in the
+  ORBITAL frame and reads both lines; `tutorial.test.js` reads the climb
+  lesson in each frame.
+
+
+### Changed (2026-12-21, leaving a ground port)
+
+Astra: *"requesting to be taken to the launch bay also grants launch
+clearance, and allows for using the landing gear to abort the launch."*
+
+- **U at a ground port asks for launch and the car in one.** It used to
+  stop at "The doors are shut. Request launch on F4." and send you to ask
+  for the permission the transfer was about to ask for anyway. Now U (in
+  the cockpit or the market) requests launch on your behalf; granted, the
+  car takes you up, and refused, the port says why as before. The F4
+  *Request launch permission* line still works for a pilot who wants the
+  doors open before deciding. The tutorial's launch lessons say so.
+- **Shift+G aborts the launch.** On the car, in its last metres, or stood
+  on the launch pad before you lift, the gear turns the launch round and
+  the car takes her back down to her berth. On the car the ride simply
+  reverses from where she is, so nothing jumps; on the pad it is the same
+  ride a landing gets. The launch permission is given back and the port
+  clears you in, so going back is not docking unannounced. Off the pad,
+  Shift+G is the gear again. (`Sim.abortTransfer`, main.js `toggleGear`)
+- **Saves:** unaffected; nothing new is stored.
+- **Tests:** `launchabort.test.js` boots the game at Harrow Hold
+  (`kawartha`): U from the berth with no clearance starts the car; Shift+G
+  on the car reverses it with no jump in the port's frame and docks her
+  back with no citation; U again, and Shift+G stood on the pad brings her
+  back down; a wanted pilot's U is refused with the port's reason.
+
+### Fixed (2026-12-20, Q and E are roll and nothing else)
+
+Astra: *"we have Q and E as roll controls on keyboard. One of them is
+trying to run the magnetometer also. That should be from a science station
+only, a room on board the ship or a panel on the MFD."*
+
+- **Q no longer runs the magnetometer.** Q has always been roll-left. The
+  field sweep added in 1.3.1 was put on the same key in the seat, so every
+  roll to port also charged the coil, and a ship with no magnetometer said
+  "No magnetometer fitted" at a pilot who had only banked. In the seat, Q
+  and E now roll the ship and do nothing else.
+- **The field sweep is run from the planetary scanner** (Shift+F3, or the
+  SURVEY tab on F5): a **FIELD SWEEP** button beside the survey switch,
+  or **Enter** on that screen. The button says what the coil is doing, or
+  why it will not run: no magnetometer, at a berth, charging and for how
+  long. The sweep itself is unchanged: the same six seconds, the same
+  reach, the same contacts on the nav list.
+- This is the panel half of what she asked for. No hull has a science
+  station room yet; that is not built.
+- The flight card had never listed the sweep's key at all. It does now.
+- `test/sweepkey.test.js` (43 checks, `ground` group) drives the real
+  keys: Q and E in the seat start nothing and say nothing about a coil,
+  held they roll her about her own nose; Enter and the button on the
+  scanner charge the coil and it hears the system; the button lies on no
+  other button from 1920 px wide down to 900. `tools/probe-blacksite.js`
+  runs its sweep from the scanner.
+- **Saves:** unaffected. Nothing here is saved.
+
+### Fixed (2026-12-16, station lifts and launch bays)
+
+- **The inclined station lifts come down to the floor.** Their shafts
+  used to stick out of the foot room's wall and stop in mid-air, the car's
+  lowest stop 40 to 120 m over the floor. Now the car rides on down its
+  line into a recess cut in the floor, its deck flush with the floor
+  (within 0.13 m), so a ship drives straight forward onto it and straight
+  off it, level. The pit under it has a steel bed, rails, side walls and
+  a hazard-striped rim. Spine, skimmer and cradle stations, in every
+  livery. (`Render liftRecesses`, `Sim seatRide`)
+- **Off the lift at the floor, she has room and goes straight out.** The
+  level step off the car is proved clear for the whole hull, not just its
+  middle line (spine-m's had her stand half inside the far wall), and the
+  model's old turning point up by the old stop is dropped, so she no longer
+  climbs 85 m and doubles back over the pit to leave (cradle-m, spine-s,
+  skimmer-s).
+- **In a bay that opens upward or downward, the ship stands on her landing
+  gear.** "Nose out" stood her on her tail on the ring stations' launch
+  bay floor (and rode her down the launch lift that way), and on her nose
+  in the Syndicate yards' floor throats. Now she comes in level, belly to
+  the deck, and parks on the stand like everywhere else. Through a ring's
+  launch bay she already faces the way she will park, so nothing turns her
+  on the way. Every other bay faces exactly as before.
+  (`Sim berthFacing`, `Gen.berthOffset` `vertical`)
+
+### Added (2026-12-19, station lifts)
+
+- **Blast doors make every inclined lift an airlock.** Each lift shaft now
+  has a toothed blast door at each end, the same interleaved pair the
+  berths' inner gates use. A door stands upright across the bore just
+  inside the car's stop and parts sideways into a housing beside it. It
+  opens ahead of the car and shuts behind it, driven by the car's place on
+  its run, so a car never meets a shut door and the two doors are never
+  open together. At the bottom the head door is shut, in transit both are,
+  at the top the foot door is. The skimmer stations' hoists (not the
+  Syndicate's) get none: their shaft is too short to hold the car between
+  two doors, and `lib.liftGates` says so for each one.
+  (`Render liftGates`, `liftGateOpen`)
+- **Where a lift's foot can't be sunk into the floor, a landing is built
+  out from the wall.** The cylinder stations' arms B and C and the
+  Syndicate skimmer's hoist used to stop in mid-air. Now the bore is cut
+  back to its foot door, the car rides on out of the door until the door's
+  head is a hull's height over its deck (34 to 57 m on the cylinder arms,
+  13 m on the hoist), and a level steel landing 79 m long runs on from the
+  car's edge, flush with its deck, on columns down to the floor (or braces
+  where there is none). The ship lines up out past the landing's end,
+  comes in level along it and drives straight onto the car (and leaves the
+  same way). On the Syndicate hoist the room's floor was in
+  the car's way out, so the car rides down into a pit cut there.
+  (`Render liftLandings`, `Sim seatRide`)
+- **A pit that would break through the station's hull is closed as a
+  housing** under the hull instead of being refused.
+
+### Not built (station lifts)
+
+- **The cylinder stations' arm A lifts still end in mid-air.** Arm A's bore
+  runs on past its foot through open space, so a landing there would be
+  outside the station. `lib.landings` says so for each one. It wants the
+  art changed.
+- **The widest hulls ride with one side in the bore wall on the
+  cylinders' arms B and C.** Those bores are rolled and sit off the car's
+  middle, and at hull height the low side wall is about 7 m from her
+  middle against a 12.5 m half-span. This is in the art and was there
+  before; the level step onto the landing is judged from where she comes
+  clear of it.
+
+### Added (2026-12-16 to 19, stars as engines)
+
+- **Stars throw storms.** Every star's activity now follows from its
+  physics: how deep its convective envelope goes, how fast it spins, and
+  so how hard its dynamo runs (the Sun moderate, a fast red dwarf
+  saturated, an A star with no dynamo at all). An active star's flux loops
+  snap and set their neighbours off in cascades; the big snaps flare and
+  throw particle storms out through the system. Same star, same storms,
+  every visit. The stranger suns join in: a red giant's deep, slow
+  envelope snaps rarely but big; a white dwarf and a B star are near-quiet
+  but bright in the ultraviolet; a pulsar has no loops left, only a hard
+  glow and its wind. (`src/stellar.js`)
+- **Storms are dangerous even through a shield.** A shield takes most of a
+  storm and drains doing it, a fifth always gets through, and a big one
+  outlasts any shield. The worst storm a habitable zone sees is a few
+  sieverts through a shield; its light warns you 18-30 hours ahead, time
+  warp holds for it, and a port is the safe place to wait it out.
+- **Radiation dose.** The pilot, each crew member and the passengers carry
+  a dose that heals with a fortnight's half-life. Warnings at 0.25, 1, 2,
+  4 and 6 Sv; crew die past about 4.5 Sv, the pilot past 8, and the ship
+  goes to a salvage claim. The HUD shows the rate and what to fit.
+- **Three filters at the yard.** A UV-C/B canopy coat; a photochromic
+  canopy (both UV bands, and it darkens against the glare); and a hard
+  X-ray/gamma laminate for an internal slot. The canopy takes one
+  treatment. A white dwarf's or a B star's inner worlds want a canopy; a
+  pulsar's and a magnetar's want the laminate.
+- **Magnetars, six to a galaxy, out on the frontier.** Each hangs a hop
+  off a star nobody holds. Nobody holds a magnetar either, and nobody has
+  built there, but each has a remnant belt of supernova metal and fissiles
+  that surveys richer than anything in claimed space. Its field snaps
+  dozens of times a day; its hard glow kills anyone who lives at the belt
+  unfiltered, and with the laminate fitted it is a working trip, not a
+  home. A jump into one comes out at the belt, about 0.03 Sv/h bare.
+- **The stars 1.8.2 leaves plain get drawn.** A white dwarf, a pulsar and
+  a magnetar have no surface model, so they now draw through a shader of
+  their own: a white dwarf's hard little disc, a pulsar's spark, and a
+  magnetar's spark inside the glow of its field, with field loops that
+  snap when its storms do. Every other star keeps the 1.8.2 surface.
+- The system page names the star's activity and the filters it wants; the
+  encyclopedia has pages for all five stranger kinds.
+
+### Added (2026-12-19, the tank farms are worn and marked)
+
+- **Station tanks weather.** The tanks round a refinery or a fuel depot
+  were each one flat colour, which is all you can see of them from the
+  dock. Now every plate on a tank is its own shade. The side of a farm that
+  faces the traffic is sooted by thruster exhaust, stains run along each
+  tank from the valves at its ends, the welds under the bands are darker,
+  and there are hand marks round the hatch. Now and then a plate has been
+  replaced and is still clean, and now and then a whole tank is new.
+  Nothing runs downhill, because in orbit nothing does.
+- **And they are marked.** A ring round the outer end says what the tank
+  holds, in pipe-code colours: red hydrogen, blue oxygen, orange methane,
+  green water, charcoal nitrogen. Tanks holding anything that burns or
+  feeds a fire carry a band of diagonal yellow and black hazard stripes
+  round the inner end. Each tank's number is stencilled on its flank, and
+  the tanks in a farm are numbered in a run (31, 32, 33). On a Syndicate
+  station, where the tanks go black, so do the numbers.
+
+### Fixed (2026-12-19)
+
+- **The tank dressing from 1.7.2 was drawing in the wrong colour.** Its
+  darker end caps, weld seams and hatches all came out the renderer's
+  fallback blue-grey, because a second function further down the file had
+  the same name and quietly replaced the one they called. The same fault
+  hit the side of the lift car's wedge and the seal strips on the bay
+  doors, which now show the darker shade they were meant to.
+- **Saves:** unaffected. Nothing here is saved, and every station keeps the
+  outworks it had, where it had them.
+
+### Fixed (2026-12-18, takeoff, boarding and deck lifts)
+
+- **Leaving a ground port sets you down on the launch pad, and R lifts you
+  straight up.** The car used to hand you over hovering nose to the sky
+  45 m or more over the pad. R, the key every ground message calls "lift
+  straight up", pushed you sideways out of that hold and into the ground,
+  and any other key, or two idle minutes, let go and dropped you. Now the
+  car's last metres carry you to the pad and stand you on your gear, level,
+  drive cold: R starts the drive and lifts, as on any ground. The tutorial's
+  launch and climb lessons follow.
+- **U in a ground port's market no longer drops you down the shaft.** It
+  undocked straight off the berth with no clearance and no car; it now asks
+  for the doors and rides the car up like the cockpit's U.
+- **A hop off the pad that settles back lands on the pad.** It used to fall
+  the length of the port's shaft and the ship was lost.
+- **Back on the pad, the screen says so (2026-12-20).** A hop that settled
+  back read "Touchdown on" the world, as if on open ground beside the port;
+  it now reads "Back on the pad at" the port, and says R lifts straight up
+  from there. And the path plotted on the way down, with its "impact in"
+  mark still counting, no longer stays drawn under a ship that has landed,
+  on a pad or anywhere else.
+- **Boarding ramps, stairs and lifts ride smoothly.** Ramps and stairs were
+  drawn in 20 steps (the Tallyman's stair jumped 0.29 m at a time), and an
+  open door shivered every other frame. Every ride now eases in and out with
+  no jolt and takes 1.25x as long (Tallyman stair 8.1 s, Crawler lift
+  16.5 s). Tested on every hull at a berth, in flight and landed.
+- **Deck lifts are closed in at every landing.** On the Carrier's,
+  Capital's, Meridian's and Leviathan's lower decks the landing doorway had
+  no sill, jambs or head, so stopped there you saw space through slits beside
+  the car. The car doors' centre seam and the shaft's guide rails no longer
+  shimmer. The Crawler's shaft and airlock fixes from 1.7.1 are now held by
+  a test.
+
+- The station lifts (recesses, landings, blast doors, belly-down
+  vertical bays) come in their own change.
+- **Saves:** unaffected. A career saved on the car or in the old hold
+  loads docked at the port, as before; one saved on a pad loads standing
+  on it.
+
+### Added (2026-12-19, scorch marks that stay)
+
+Astra: *"Let's do some lasting scorch marks for ships until repair."*
+
+- **Soot where a hull was hit.** Until now a hot spot that never opened
+  into a breach left nothing once it had cooled, so a ship that had been
+  through a long fight looked clean a minute later. Now every spot that
+  took a real hit keeps a dark, ragged scorch with soft streaks thrown out
+  from the strike and a faint ring of heat tint (straw going to blue) at
+  its edge, the colours steel takes when it has been hot.
+  - How dark and how wide it is comes from how much damage that spot took,
+    not how long ago: soot does not fade. One pulse from a light gun on a
+    light hull is enough to mark it (1% of the hull into one spot); glancing
+    pecks on a big freighter leave nothing until they add up. Full darkness
+    at 8% of the hull.
+  - It sits under the glow, so a fresh hit still looks hot and cools into
+    the scorch, and a breach is scorched round its lip.
+  - **Until repair:** a hull repaired to full is clean again, as before.
+    Stations scorch the same way, and their crews still patch a cold scar
+    after two days.
+  - **Room for fresh hits:** still at most ten marks on one hull. A new hit
+    always gets drawn; it pushes out a bare cold spot first, then the
+    faintest soot, and a breach outlives them all.
+  - Not drawn when it would be a pixel or two across, so a distant ship
+    does not look as if it has dead pixels on it.
+- **Tests:** `test/scars.test.js` (41 checks, 14 new). `tools/probe-scars.js`
+  now puts two cold scorch marks on your hull.
+
+- **Saves:** unaffected. Scars are still not saved: a reload shows a
+  patched hull.
+
+### Added (2026-12-19, the developer's launcher)
+
+Astra: *"I want that developer harness app as a launcher for the game so that
+I can give myself any ship, collection of components, orbit, etc."* And, of
+the station work: *"where does it show things like the point of view inside
+the stations?"*
+
+- **A launcher for developer's runs** (`src/devlaunch.js`, its form in
+  `src/devharness.js`). `npm run launcher`, or `/launcher.html` from
+  `npm run serve`, opens it instead of the title card. It describes a test
+  as a **scenario** and LAUNCH puts you in it from scratch:
+  - **World:** seed, and any star, found by name, with its worlds listed
+    (radius, gravity, air, habitable), its ports and its belt fields.
+  - **Where:** docked at any port; in orbit round any world at a height in
+    radii or km, with an inclination, or polar against the world's own spin
+    axis, at a phase; off any rock of any belt field; held so many km off any
+    body, sunward and matched, nose on. Docked, you can be in the seat,
+    standing aboard her (in a room you name: "reactor", "bridge", "n2"), or
+    **on the station deck in a room** (concourse, bar, crew hall, cargo hall,
+    spine, launch port), standing at one end of it and looking down it.
+  - **Ship:** any hull, the Crawler in any livery, the reactor block A or B.
+    **Fit:** the standard kit and her stock outfit as switches, then any
+    equipment, with the power, fit mass and slots added up as you go and
+    every refusal in the yard's own words. *Fit anyway* puts an over-budget
+    item in a free slot of its kind and says so. Seekers and drones.
+  - **Crew:** nobody, what she needs (crewNeeded, with you flying), or so
+    many of each role, at a rating. Named from the game's own name lists.
+  - **State and view:** credits, fuel, hull %, cargo by commodity, the clock
+    in days (orbits, traffic and markets all move to that day), cockpit or
+    the outside camera, the station cutaway on or off.
+  - **A port model** from `src/ports.js` to dress the port you dock at, for
+    that run only (`Render.assignPort`, before the berth is chosen, so she
+    parks by the model's own bay). The station workshop links here with
+    `?dev=1&start=dev&portModel=<id>`.
+- **Scenarios keep:** by name on this machine, as a link (the address
+  carries the scenario, so reloading launches it again), or as a JSON file
+  that `electron . --scenario=<file>` launches with no form at all. Ready-made
+  ones: the showcase, the mining start, the six Easy and Normal starts, the
+  Threshold Dock concourse on foot, the cutaway of a Talon in her bay, and a
+  crewed navy Capital with you standing aboard. Each built from the start it
+  names (`Start.SHOWCASE`, `Start.plan`), never a copy of its fit.
+- **In a run** the developer's panel has *Launcher*, *Relaunch* (the same
+  scenario again from nothing, which is the point of writing a test down)
+  and *Keep as scenario*, which writes where you are now: docked where you
+  are, or the exact position and velocity against the body pulling hardest.
+- Every part goes through the game's own functions: `Start.outfit`,
+  `Sim.circularOrbit` and `polarOrbit`, `Sim.dockShip`, `startWalk`. Crew
+  names come from their own substream (`fork('devlaunch-crew')`), so a launch
+  moves no draw the universe relies on.
+- **Only in a developer's run.** `?start=dev` does nothing without `?dev`,
+  which the released game never has.
+
+### Fixed (2026-12-19)
+
+- **The station cutaway key works in a developer's run.** The developer's
+  panel took the backtick key before the game could hear it, so since
+  1.6.0 every developer's run (`npm start` from a checkout) could only
+  reach the cutaway through Options. The panel is now **Ctrl+\`**, and plain
+  \` is the cutaway again, as it is for players.
+
+- **Saves:** unaffected. Nothing a launch does is saved (it is the
+  showcase's kind of start, which `Save.store` refuses), the save version
+  is unchanged, and scenarios live in their own localStorage key, never in
+  a save slot.
+
+### Added (2026-12-19, the FTL radio's room)
+
+- **Every ship has a radio room.** All 23 hulls have one, with a desk, a
+  set on the aft wall and a rack of spares. You walk to it: get up (**O**),
+  go down the passage and it is the last door to starboard. On the five
+  ships with a lift (Capital, Carrier, Meridian, Leviathan, Crawler) it is
+  on the bridge deck instead, through a door in the port wall of the lift
+  lobby. A small ship gets a booth 1.3 m wide; the biggest get 2.2 m.
+- **E at the set opens the radio's own window.** It has an inbox and a
+  call list. No F-key opens it and no panel number does: you go to the
+  radio room to use the radio. While it is up the keyboard belongs to it,
+  so **Tab** changes between inbox and call, **Enter** opens a line, and
+  **Esc** or **E** puts you back on your feet where you stood. The mouse
+  is its as well: a click on the F-key bar under it does nothing. Aboard
+  somebody else's ship her radio is her master's, and it says so.
+- **Nothing can be called yet.** The inbox says "No mail" and the call list
+  says "No call signs on file". This is the room and the window only.
+  Calling a relay or one of your own ships, letters, and the rival who
+  writes to you come next, one at a time.
+
+### Changed (2026-12-19, the FTL radio's room)
+
+- **Sump and Heavy Tug are 2.2 m longer inside.** Neither had a free
+  stretch of wall for the door, so the passage grew (8.5 m to 10.7 m) and
+  the hold's deckhead came down from 2.9 m to 2.7 m to stay inside the
+  hull. Their holds carry what they carried. One with a turret fitted
+  does not change: her passage was already 11.0 m and her hold 2.7 m.
+- **The Capital and the Carrier lose two panes of tower glass each, both
+  to port.** The radio room stands off the port side of the lift lobby,
+  behind the port half of the bridge's aft bulkhead: the lobby's port
+  pane and the bridge's port-aft pane are now plating. The starboard
+  panes still look out. (First written here as one pane; the branch's
+  review counted two, 2026-12-20.)
+- **On the Crawler the radio room is 1.9 m wide**, not 2.2, which is what
+  fits beside her lift.
+
+### Saves
+
+- **Saves (station berths):** unaffected. Nothing new is saved: a port's
+  berths are measured from the port and its timetable each time you step
+  out, and which berth a moored ship is in is worked out from the same
+  timetable. The save version is unchanged. One thing can differ after a
+  reload: where two timetabled ships want the same berth, the one seen
+  there first this visit keeps it, and a reload forgets who was first.
+- **Saves (the radio):** unaffected. Nothing new is saved: the radio's window is not
+  part of a save, and the room is built from the hull as every other room
+  is. The save version is unchanged.
+
+### Fixed (2026-12-19, a bribe no longer rewrites the past)
+
+- **Bribing a place twice changed wars that were already over.** The game
+  kept one record of your bribes for each star, and a new bribe there
+  replaced it. The wars between the empires are worked out from the start
+  of the calendar every time they are asked for, so the earlier bribe
+  dropped out of every month before the later one. On `kawartha`, a bribe
+  in month 12 brought an empire's first war forward four months, turned a
+  win into a loss and changed three wars; bribing again at year five put
+  the old history back, and a star that had changed hands changed back on
+  the chart.
+- **The same fault moved ports.** A port's building history read the same
+  record, so a second bribe could change who had built a piece that was
+  already standing.
+- Every bribe is now kept, dated, in order. A bribe can change only what
+  has not happened yet.
+- A pilot who never bribed anyone sees no difference: every seed's wars
+  and every port are exactly what they were.
+
+### Fixed (2026-12-20, auto-dock stops in front of the doors that open)
+
+- **Auto-dock lined up on the wrong side of the station.** The autopilot
+  flew at the station's middle from whichever side it was on and stopped
+  there. It never asked which berth you were being given, so at a station
+  with doors on more than one face it could stop in front of a row that
+  stays shut, and the port's tug then carried you round the hull to the
+  row that opens. Out of cruise it always arrived off the same face, so
+  at some stations this happened every visit. At Threshold Dock
+  (`kawartha`) you came to rest 157 degrees round the station from your
+  own doors and were carried 4.7 km to them.
+- Auto-dock now flies to your own berth's approach line, the one its
+  lamps mark, and stops there. The port takes hold of you in front of the
+  doors you will go through and draws you straight in.
+- If you hand over on the wrong side of a station, the autopilot flies
+  round the hull itself, well clear of it, before it lines up. It shows
+  AROUND while it does. It is no longer taken by the port the moment it
+  sits still inside the docking envelope on the wrong side.
+- The cruise leg now ends ahead of the station or behind it on its orbit,
+  whichever end your doors face, so the last stretch is a straight line.
+- The stop is also kept clear of the station's own structure. The old one
+  sat inside the reach of the small cylinder's hull.
+- Flying in by hand is unchanged: stop anywhere inside the envelope and
+  the tug comes for you.
+- **Saves:** unaffected. Nothing new is saved.
+
+### Saves
+
+- **Unaffected.** The save version is unchanged. An older career has one
+  record for each star it bribed; that record becomes the first entry of
+  the new list the next time you bribe there, so nothing it did is lost.
+  What an older save cannot get back is any bribe that was already
+  overwritten before this fix.
+
+### Changed (2026-12-20, cockpit glare toned down)
+
+- **The canopy glare is much gentler.** Astra: "cockpit glare was still
+  too high." A flare's white flash used to fill the glass at the same
+  strength anywhere in the system, several times a day; it now goes with
+  how much light the flare adds where you are, so it is a flicker at the
+  habitable zone, a real flash only near the inner worlds and nothing at
+  the outer moons. The haze round a bright star starts nearer the star
+  (inside about 0.55 AU of a Sun-like one, not 0.7) and stops well short
+  of a whiteout, and the canopy's own bloom fades with distance instead of
+  being as bright at the edge of a system as next to the star. All the
+  numbers are in one place (`Stellar.canopyGlare`) to tune further.
+
+### Not built (stars as engines)
+
+- What you see and what hits you are still two schedules. The flares on a
+  1.8.2 surface (`StarSurface.nextFlares`) are not the snaps that throw
+  storms (`Stellar`), so a storm's warning can come with no flare on the
+  disc, and a flare on the disc may throw nothing. They should become one.
+
+### Saves (stars as engines)
+
+Survive. The dose fields are added and read as zero on an older save; the
+save version is unchanged. Every 1.8.0 star, stranger sun, border and port
+is where it was: the magnetars are appended after them from their own
+stream.
+
+### Saves (station lifts)
+
+- **Saves survive.** Nothing saved changed; the save version is untouched.
+  A career saved docked in a ring's launch bay or a Syndicate yard throat
+  loads with her standing level (loading docks her again).
+
 ### Added (2026-12-19)
 
 - **The developer launcher.** On a developer's run (from source, or the
@@ -76,6 +837,8 @@ before they update.
   bakes the finished ones into `src/station-plans.js`. Walk it puts you on
   foot in the plan.
 
+---
+
 ## 1.8.3 "Great Stellated Icosahedron" (2026-12-18)
 
 Everything since 1.8.0 in one release: the downloads you can check
@@ -84,6 +847,24 @@ Everything since 1.8.0 in one release: the downloads you can check
 tags and branches before the work was together, so the next free number
 is 1.8.3. Call the jump an ID-10-T error at the source. Same name, as
 point releases have always kept it.
+
+### Added (2026-12-18, a star up close from the galaxy map)
+- **V on the galaxy map shows the selected star up close**, and Shift+V
+  shows your own. It opens the star viewer on that system's real stars:
+  the game's own mass, radius, temperature, colour and [Fe/H], the age
+  and surface the game gives it, and the game's clock. So the flare it is
+  winding up to in the viewer is the same flare it is winding up to out
+  there, and a pair or triple shows each of its stars. Everything the
+  viewer could already do still works: the age slider (with a tick at the
+  real age), the light filters, the magnetic field view, the spectrum and
+  the next-flare jump. Move the age and the star evolves away from what
+  it is; "the real star, now" puts it back. Esc returns to the map.
+- The viewer is the star-surface test page, moved from
+  `tools/star-surface.html` to `src/starview.html` so that it ships with
+  the game. The old address still leads to it, and opened on its own it
+  is the test page as before. The game and the viewer read a star from
+  the same function (`StarSurface.gameParams`), so the two cannot drift
+  apart.
 
 - **Saves:** unaffected. The save version is unchanged and every 1.8.x
   save loads.

@@ -97,6 +97,28 @@ const START_SEED = SEED_ARG ? SEED_ARG.slice('--seed='.length) : 'kawartha';
 /* `--showcase` opens the showcase start (src/start.js SHOWCASE, 2026-12-12):
  * the same ?start=showcase the browser build takes. */
 const SHOWCASE = process.argv.includes('--showcase');
+/* `--launcher` opens the developer's launcher, and makes the run a
+ * developer's (as --dev does). Two launchers were built on 2026-12-19, on
+ * two branches, both on this flag: the window (launcher.html: seed, start,
+ * designers, tests) and the test range (src/devlaunch.js, ?start=dev: any
+ * ship, crew, fit and place). Joined 2026-12-21: the flag opens the
+ * window, and its TEST RANGE button opens the other.
+ * `--scenario=<file.json>` launches a scenario kept as a file — what the
+ * launcher's Export writes — straight into the game, so a test can be a
+ * desktop shortcut. `npm run launcher` is the first of these. */
+const LAUNCHER = process.argv.includes('--launcher');
+const SCENARIO_ARG = process.argv.find(a => a.startsWith('--scenario='));
+function scenarioQuery() {
+  if (!SCENARIO_ARG) return '';
+  try {
+    const text = fs.readFileSync(SCENARIO_ARG.slice('--scenario='.length), 'utf8');
+    JSON.parse(text);                        // a broken file is said here, not as a blank launch
+    return 'scn=' + Buffer.from(text, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch (e) {
+    console.error('--scenario: ' + e.message);
+    return '';
+  }
+}
 
 /* Old integrated GPUs — the kind in the laptops this is meant to run on —
  * are sometimes on Chromium's blocklist for drivers that are in fact fine.
@@ -151,16 +173,17 @@ function serveGameScheme() {
   });
 }
 
-/* A developer's run: not packaged, or started with --dev. It opens the
+/* A developer's run: not packaged, or started with --dev,
+ * --launcher or --scenario=. It opens the
  * page with ?dev (devharness.js), and (2026-12-19) it alone gets the plans
  * bridge (game-preload.js) and the launcher. */
-const DEV = !app.isPackaged || process.argv.includes('--dev');
+const DEV = !app.isPackaged || process.argv.includes('--dev') || LAUNCHER || !!SCENARIO_ARG;
 
 /* The one game window. The launcher's Play and designer buttons reuse it
  * when it is open, rather than stacking games up. */
 let gameWin = null;
 
-function createWindow(url) {
+function createWindow(opts) {
   const win = new BrowserWindow({
     /* Full screen from the first frame: a cockpit with a title bar above it
      * is a cockpit in a box. F11 gets the desktop back. The width/height
@@ -211,7 +234,12 @@ function createWindow(url) {
    * either a bug or something unwelcome. Links open in the real browser;
    * the window itself never leaves the game. */
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/.test(url)) shell.openExternal(url);
+    /* One address opens a window of the shell's own: the station workshop
+     * (electron/workshop.js, 2026-12-20). That lets a page of the game,
+     * the developer's panel say, offer the workshop as a plain link
+     * without the renderer being handed Node to start it with. */
+    if (url === WORKSHOP_URL) openWorkshop();
+    else if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (event, url) => {
@@ -227,20 +255,35 @@ function createWindow(url) {
    * lines put the reason in a file you can read afterwards. */
   watchForCrashes(win);
 
+  /* The first game window is the one the launcher reuses (openGame). */
+  if (!gameWin) {
+    gameWin = win;
+    win.on('closed', () => { if (gameWin === win) gameWin = null; });
+  }
+
+  /* A game window the station workshop or the launcher asked for opens on the address it
+   * named: the game with a model the workshop has just converted, to be
+   * looked at where it will be flown. Only ever the game's own page. */
+  if (opts && opts.url && opts.url.startsWith('game://psg/index.html')) {
+    win.loadURL(opts.url);
+    if (process.env.MANIFEST_REPORT) scheduleLaunchReport(win, process.env.MANIFEST_REPORT);
+    return win;
+  }
+
   /* A developer's run (not packaged, or started with --dev) opens the
    * page with ?dev, which turns on the developer's panel (devharness.js).
    * The protocol handler reads only the path, so the query is harmless. */
-  const dev = DEV;
-  const query = [dev ? 'dev=1' : '', SHOWCASE ? 'start=showcase' : ''].filter(Boolean).join('&');
-  win.loadURL(url || ('game://psg/index.html' + (query ? '?' + query : '') + '#' + encodeURIComponent(START_SEED)));
-  gameWin = win;
-  win.on('closed', () => { if (gameWin === win) gameWin = null; });
+  const scn = scenarioQuery();
+  const query = [DEV ? 'dev=1' : '', SHOWCASE ? 'start=showcase' : scn ? 'start=dev' : '', scn]
+    .filter(Boolean).join('&');
+  win.loadURL('game://psg/index.html' + (query ? '?' + query : '') + '#' + encodeURIComponent(START_SEED));
+  if (process.env.MANIFEST_REPORT) scheduleLaunchReport(win, process.env.MANIFEST_REPORT);
   return win;
 }
 
 function openGame(url) {
   if (gameWin && !gameWin.isDestroyed()) { gameWin.loadURL(url); gameWin.show(); gameWin.focus(); return gameWin; }
-  return createWindow(url);
+  return createWindow({ url });
 }
 
 /* ---- THE LAUNCHER (2026-12-19) ------------------------------------------
@@ -305,6 +348,97 @@ function launcherIpc() {
   });
 }
 
+/* ---- THE LAUNCH REPORT (2026-12-21) ------------------------------------
+ *
+ * Opt-in, and only ever asked for by tools/crawler-play.cjs, which names
+ * the file in MANIFEST_REPORT. Astra, 2026-12-21: "I need the electron
+ * launcher for the Crawler so that I can test the features without the
+ * browser overhead." A test run is only worth something if it says what
+ * it ran on, and two things about this machine cannot be seen from the
+ * window:
+ *
+ *   - WHICH GPU. The Crawler has an RX 540 beside the Intel UHD 620, and
+ *     the switch above is a request Windows may overrule. CLAUDE.md: a
+ *     dual-GPU laptop will happily run Electron on the integrated chip,
+ *     and nothing measured is worth trusting until that has been checked.
+ *     WEBGL_debug_renderer_info is the page's own answer, which is the one
+ *     that matters — it is the adapter the game's context actually got.
+ *   - WHETHER THE READER MODEL LOADED (src/embedder.js's window.__reader).
+ *     Without it the game quietly reads typed messages with the phrase
+ *     matcher, which looks like a working game and is a different one.
+ *
+ * About twelve seconds after the page loads, so the reader has had time to
+ * get somewhere. EVERYTHING HERE IS IN A TRY/CATCH: a report is a nicety,
+ * and a nicety that throws in the main process is a game that will not run.
+ * MANIFEST_REPORT_DELAY_MS shortens the wait for a headless check. */
+function readGitCommit() {
+  try {
+    const git = path.join(ROOT, '.git');
+    const head = fs.readFileSync(path.join(git, 'HEAD'), 'utf8').trim();
+    if (!head.startsWith('ref: ')) return head;          // detached: HEAD is the hash
+    const ref = head.slice(5);
+    const loose = path.join(git, ref);
+    if (fs.existsSync(loose)) return fs.readFileSync(loose, 'utf8').trim() + ' (' + ref + ')';
+    const packed = fs.readFileSync(path.join(git, 'packed-refs'), 'utf8').split('\n')
+      .find(l => l.endsWith(' ' + ref));
+    return packed ? packed.split(' ')[0] + ' (' + ref + ')' : null;
+  } catch (e) { return null; }                           // a packaged build has no .git
+}
+
+function scheduleLaunchReport(win, file) {
+  try {
+    const delay = Math.max(0, Number(process.env.MANIFEST_REPORT_DELAY_MS) || 12000);
+    win.webContents.once('did-finish-load', () => {
+      const loadedAt = Date.now();
+      setTimeout(async () => {
+        const report = { at: new Date().toISOString(), version: app.getVersion(),
+                         commit: process.env.MANIFEST_COMMIT || readGitCommit(),
+                         userData: app.getPath('userData'), msAfterLoad: 0 };
+        try {
+          if (win.isDestroyed()) throw new Error('the window closed before the report was taken');
+          /* The page half. Its own canvas, not the game's, and the context
+           * is thrown away at once, so asking costs the game nothing. */
+          report.page = await win.webContents.executeJavaScript(`(function () {
+            var out = { gpu: null, reader: null };
+            try {
+              var c = document.createElement('canvas');
+              var gl = c.getContext('webgl2') || c.getContext('webgl');
+              if (!gl) out.gpu = { error: 'no WebGL context at all' };
+              else {
+                var ext = gl.getExtension('WEBGL_debug_renderer_info');
+                out.gpu = {
+                  vendor: String(ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR)),
+                  renderer: String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
+                  unmasked: !!ext
+                };
+                var lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+              }
+            } catch (e) { out.gpu = { error: String(e && e.message || e) }; }
+            try { var r = window.__reader; out.reader = r ? { stage: r.stage, ms: r.ms, error: r.error ? String(r.error) : null } : null; }
+            catch (e) { out.reader = { error: String(e && e.message || e) }; }
+            return out;
+          })()`, true);
+          /* The main process's view as well: which devices Chromium saw
+           * and which it made active. Where the page's answer is the
+           * adapter, this is the evidence for why. */
+          try { report.gpuInfo = await app.getGPUInfo('basic'); } catch (e) { report.gpuInfo = { error: e.message }; }
+          try { report.gpuFeatures = app.getGPUFeatureStatus(); } catch (e) { /* optional */ }
+        } catch (e) {
+          report.error = String(e && e.message || e);
+        }
+        try {
+          report.msAfterLoad = Date.now() - loadedAt;
+          fs.writeFileSync(file, JSON.stringify(report, null, 2));
+          console.log('launch report: ' + JSON.stringify({ gpu: report.page && report.page.gpu,
+                      reader: report.page && report.page.reader, error: report.error || null }));
+        } catch (e) { console.error('could not write the launch report: ' + e.message); }
+      }, delay);
+    });
+  } catch (e) {
+    console.error('launch report not scheduled: ' + e.message);
+  }
+}
+
 function crashLog(line) {
   try {
     fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'),
@@ -349,10 +483,23 @@ function plansIpc() {
   ipcMain.handle('launcher:open', () => { if (typeof openLauncher === 'function') openLauncher(); return { ok: true }; });
 }
 
+/* THE STATION WORKSHOP (2026-12-20). `--workshop` (npm run workshop) opens
+ * the port-model editor in a window of its own instead of the game, and a
+ * page can ask for it by opening WORKSHOP_URL. Everything about it is in
+ * electron/workshop.js, required only here, when it is wanted: the
+ * packaged game does not carry the workshop's tools and must not trip
+ * over their absence at startup. The workshop is handed the way to open a
+ * game window, so there is still one place that builds one. */
+const WORKSHOP_URL = 'game://psg/workshop';
+function openWorkshop() {
+  require('./workshop.js').open({ openGame: (url) => createWindow({ url }) });
+}
+
 app.whenReady().then(() => {
   serveGameScheme();
   if (DEV) { plansIpc(); launcherIpc(); }
-  if (wantLauncher({ dev: DEV, argv: process.argv, env: process.env })) openLauncher();
+  if (process.argv.includes('--workshop')) openWorkshop();
+  else if (wantLauncher({ dev: DEV, argv: process.argv, env: process.env })) openLauncher();
   else createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

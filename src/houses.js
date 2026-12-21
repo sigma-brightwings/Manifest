@@ -21,8 +21,18 @@
  * stored, and nothing here draws from a stream anybody else uses, so no
  * name, border or captain that existed before moved.
  *
- * Not done, on purpose: houses do not start wars, offer work or remember
- * you. They are who people are, so far, and not yet what they do. */
+ * Not done, on purpose: houses do not offer work, and successions, feuds
+ * and weddings are not stories of their own. That is a later design.
+ *
+ * (Until 2026-12-20 this line read "houses do not start wars, offer work
+ * or remember you. They are who people are, so far, and not yet what they
+ * do." Two of the three have moved, and neither moved in here: a house
+ * now has a TEMPER below - what it wants, fears and has not forgiven - and
+ * warstory.js reads the tempers to say which house wanted each war and
+ * which stood to lose by it; and what a house holds for or against the
+ * player is on the player's own record, Wars.standingWith. A house still
+ * DOES nothing: the wars come from ore and bought law (wars.js) exactly
+ * as they did, and the house that "wanted" one is the one it suited.) */
 (function (global) {
   'use strict';
   var RNG = global.RNG || (typeof require !== 'undefined' ? require('./rng.js') : null);
@@ -197,7 +207,112 @@
     return 'Yes, that ' + k.surname + '. ' + (now ? now.head.name : k.head) + ' heads the house; I am a ' + k.relation + '.';
   }
 
-  var Houses = { list: list, at: at, ties: ties, kin: kin, words: words, WAYS: WAYS, SURNAMES: SURNAMES };
+  /* ---- TEMPERS (wars-with-faces design section 2, 2026-12-20) -------------
+   * "Factions want nothing. A faction is an id, a name, a colour and a
+   * capital." So each house gets a want, a fear and a grudge, from short
+   * tables - enough that when a war comes there is a house it suits and a
+   * house it costs, and they can be told apart on the dock.
+   *
+   * `war` on a want is how well a war serves it, +1 to -1: warstory.js
+   * calls the house of an attacking empire with the highest the hawk and
+   * the one with the lowest the dove. The grudge is against another house
+   * the book already has - one of its own power's, or a ruler it could
+   * have married - so it is somebody the player can meet.
+   *
+   * FROM THE HOUSE'S OWN NEW STREAM ('temper|seed|house'). book() and
+   * lineOf() are read here and never drawn from, so no surname, marriage
+   * or succession moved: test/houses.test.js holds the whole book, every
+   * head, spouse, heir and kin, to what the file before this gave. */
+  var WANTS = [
+    { id: 'mines',   war: 1.0,  say: 'the mines kept full, whoever has to be asked twice' },
+    { id: 'border',  war: 0.9,  say: 'the old border back' },
+    { id: 'fleet',   war: 0.8,  say: 'a fleet worth the name, and somewhere to send it' },
+    { id: 'name',    war: 0.5,  say: 'its name said first' },
+    { id: 'seat',    war: 0.3,  say: 'the ruling seat, when it comes free' },
+    { id: 'law',     war: -0.2, say: 'the law to mean what it says again' },
+    { id: 'matches', war: -0.5, say: 'its children married well, on both sides of the line' },
+    { id: 'books',   war: -0.6, say: 'to be left alone with its accounts' },
+    { id: 'lanes',   war: -0.9, say: 'the lanes open and the tariffs low' }
+  ];
+  var FEARS = [
+    { id: 'dry',     say: 'the mines running dry in its own lifetime' },
+    { id: 'levy',    say: 'a levy on its ships' },
+    { id: 'peace',   say: 'a long peace with nothing to show for it' },
+    { id: 'blame',   say: 'being the house that lost' },
+    { id: 'heir',    say: 'what its heir will do with it' },
+    { id: 'debt',    say: 'its creditors comparing notes' },
+    { id: 'table',   say: 'the Syndicate at its table' },
+    { id: 'others',  say: 'the other houses agreeing for once' }
+  ];
+  var GRUDGES = [
+    { id: 'betrothal', say: 'a betrothal broken in the last week' },
+    { id: 'post',      say: 'a governor’s post that went to them instead' },
+    { id: 'cargo',     say: 'a cargo seized two generations ago and never paid for' },
+    { id: 'son',       say: 'a child sent to serve with them who did not come back' },
+    { id: 'inquiry',   say: 'an inquiry that named the wrong house' },
+    { id: 'debt',      say: 'a debt they will not admit to' },
+    { id: 'ships',     say: 'six ships sold out from under it in a bad year' },
+    { id: 'toast',     say: 'a toast nobody has forgotten' }
+  ];
+  var TEMPERS = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  /* What a house wants, fears and has not forgiven. Fixed for the house:
+   * a temper is the family's, not the present head's. Three draws, cached
+   * with the galaxy. */
+  function temper(galaxy, houseId) {
+    var b = book(galaxy), h = b && b.byId[houseId];
+    if (!h) return null;
+    var c = TEMPERS && TEMPERS.get(galaxy);
+    if (!c && TEMPERS) TEMPERS.set(galaxy, (c = {}));
+    if (c && c[houseId]) return c[houseId];
+    var rng = new RNG('temper|' + galaxy.seed + '|' + houseId);
+    var want = rng.pick(WANTS), fear = rng.pick(FEARS), gr = rng.pick(GRUDGES);
+    /* Own power first: three houses in one capital have had the time. */
+    var near = b.list.filter(function (o) { return o.id !== h.id && o.powerId === h.powerId; });
+    var pool = near.length ? near : matches(b, h, galaxy);
+    var against = pool.length ? pool[rng.int(0, pool.length - 1)] : null;
+    var out = { want: want, fear: fear,
+                grudge: { id: gr.id, say: gr.say, against: against ? against.id : null, againstName: against ? 'House ' + against.surname : null } };
+    if (c) c[houseId] = out;
+    return out;
+  }
+
+  /* SOMEBODY OF THIS HOUSE, by name. kin() above answers "is this officer
+   * anybody's cousin?" and picks the house; a war needs the other way
+   * round - the hawk's own commander, the defending house's own governor -
+   * so this takes the house and always answers. Its own stream ('kinof'),
+   * and the name is built exactly as kin() builds one, so a commander met
+   * on the band and the same commander in a letter are spelled alike.
+   * `t` only decides which head they name; their own name never changes. */
+  function kinOf(galaxy, houseId, key, t) {
+    var b = book(galaxy), h = b && b.byId[houseId];
+    if (!h) return null;
+    var rng = new RNG('kinof|' + galaxy.seed + '|' + houseId + '|' + key);
+    var given = rng.pick(GIVEN), now = at(galaxy, h.id, t || 0);
+    var mates = matches(b, h, galaxy), other = mates.length ? rng.pick(mates).surname : now.spouse.surname;
+    return { houseId: h.id, surname: h.surname, given: given, relation: rng.pick(RELATION), head: now.head.name,
+             name: WAYS[h.way].name({ given: given, surname: h.surname, other: other, parent: rng.pick(GIVEN), seat: h.seat, byname: rng.pick(BYNAMES) }) };
+  }
+
+  /* EVERY WEDDING IN A LINE, oldest first, with its date - which at()
+   * never gave, because nothing asked. The old war (warstory.js) asks:
+   * "the reason the two rulers were married off to each other" has to be
+   * a wedding the family page already shows, not a second one invented
+   * beside it. Read only; no draws. */
+  function weddings(galaxy, houseId) {
+    var b = book(galaxy), h = b && b.byId[houseId];
+    if (!h) return [];
+    var L = lineOf(galaxy, b, h);
+    return L.map(function (p, i) {
+      var m = p.mate;
+      return { t: p.wed, k: p.k, born: p.born, dies: p.dies, name: named(h, p, L[i - 1] || null), given: p.given,
+               mate: { houseId: m.houseId, surname: m.surname, given: m.given,
+                       name: m.houseId ? WAYS[m.way].name({ given: m.given, surname: m.surname, other: null, parent: m.parent, seat: m.seat, byname: m.byname }) : m.given + ' ' + m.surname } };
+    });
+  }
+  function byId(galaxy, houseId) { var b = book(galaxy); return (b && b.byId[houseId]) || null; }
+
+  var Houses = { list: list, at: at, ties: ties, kin: kin, words: words, WAYS: WAYS, SURNAMES: SURNAMES,
+                 temper: temper, kinOf: kinOf, weddings: weddings, byId: byId, WANTS: WANTS, FEARS: FEARS, GRUDGES: GRUDGES };
   global.Houses = Houses;
   if (typeof module !== 'undefined' && module.exports) module.exports = Houses;
 })(typeof window !== 'undefined' ? window : globalThis);

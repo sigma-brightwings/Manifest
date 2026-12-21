@@ -15,8 +15,11 @@
   "main": "electron/main.js",
   "scripts": {
     "start": "electron .",
+    "launcher": "electron . --launcher",
     "icon": "node tools/make-icon.js",
     "serve": "node tools/serve.js",
+    "workshop": "electron . --workshop",
+    "workshop:serve": "node tools/workshop/serve.js",
     "lint": "node tools/lint-globals.js",
     "pack": "node tools/pack.cjs pack",
     "unpack": "node tools/pack.cjs unpack",

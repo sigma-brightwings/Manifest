@@ -1,6 +1,6 @@
 /* probe-scars.js - for tools/electron-probe.cjs: what weapon fire leaves on
  * a hull (scars.js, 2026-11-20). Your own ship from outside with hot spots,
- * an arcing breach and a venting one; a trader alongside, worked over; and
+ * two cold scorch marks (2026-12-19), an arcing breach and a venting one; a trader alongside, worked over; and
  * a station's plating after a burst of real beam-path hits (portOnRay with
  * the renderer's exact test).
  *
@@ -39,10 +39,12 @@ breach(s, side(-0.2, 1, -0.3), 'vent', 'me-v');
 Sc.add(s, s, side(0.6, 0.5, 0.6), 0.16, G.t, 'me-h1');       // white-hot
 Sc.add(s, s, side(0.8, -0.2, -0.6), 0.05, G.t - 20, 'me-h2'); // orange, cooling
 Sc.add(s, s, side(0.2, 0.9, 0.5), 0.04, G.t - 60, 'me-h3');   // dull red
+Sc.add(s, s, side(-0.7, 0.3, 0.6), 0.06, G.t - 600, 'me-s1'); // long cold: soot only
+Sc.add(s, s, side(-0.6, -0.4, -0.5), 0.02, G.t - 900, 'me-s2'); // a lighter scorch
 /* Both breaches where the camera will see them, whatever the hash gave. */
 if (s.scars[0]) { s.scars[0].kind = 'arc'; }
 if (s.scars[1]) { s.scars[1].kind = 'vent'; s.scars[1].n = { x: 0.3, y: 0.95, z: 0.1 }; s.scars[1]._pk = null; }
-out.push('my scars: ' + s.scars.map(x => (x.kind || 'hot') + ' ' + Sc.heatAt(x, G.t).toFixed(2)).join(', '));
+out.push('my scars: ' + s.scars.map(x => (x.kind || 'hot') + ' ' + Sc.heatAt(x, G.t).toFixed(2) + ' soot ' + Sc.sootAt(x).toFixed(2)).join(', '));
 G.viewMode = 'orbit';
 G.followShip = true; G.focus = null;
 G.cam.dist = 0.06; G.cam.pitch = 0.35;

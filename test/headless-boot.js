@@ -8,14 +8,94 @@ var path = require('path');
 var ROOT = path.resolve(__dirname, '..').replace(/\\/g, '/');
 var listeners = {}, rafQueue = [], H = { clock: 0, calls: {} };
 function noop() {}
+/* WHERE THE TEXT LANDS (2026-12-20). Astra, of the ordnance page: "text
+ * should never clip over itself". H.texts only ever held the strings, so
+ * nothing could ask whether two of them were drawn on top of each other.
+ * With H.boxes = true (set before the frame) every fillText is also kept
+ * as a rectangle in canvas pixels - H.textBoxes: { s, x0, y0, x1, y1, px,
+ * zone } - through the same translate/scale, rectangular clip and
+ * save/restore a browser would apply, and a later opaque fillRect or
+ * clearRect takes away what it covers, as paint does. A glyph is taken as
+ * 0.6 em wide (Menlo and DejaVu Mono; Consolas is 0.55), and with H.boxes
+ * on, measureText answers by the same rule, so a line the page wrapped to
+ * fit is not then reported as too wide. Off, nothing here changes what the
+ * stub did before: the tests that count calls and read H.texts see the
+ * same numbers. Rotated text is not boxed (its rectangle would be a lie). */
+var GLYPH = 0.6;
+var draw = { tx: 0, ty: 0, sx: 1, sy: 1, rot: false, clip: null, path: null, stack: [] };
+function fontPx(f) { var m = /(\d+(?:\.\d+)?)px/.exec(String(f || '')); return m ? +m[1] : 10; }
+function devRect(x, y, w, h) {
+  var x0 = draw.tx + x * draw.sx, y0 = draw.ty + y * draw.sy, x1 = draw.tx + (x + w) * draw.sx, y1 = draw.ty + (y + h) * draw.sy;
+  return { x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) };
+}
+function opaque(t) {
+  if (!((t.globalAlpha === undefined ? 1 : t.globalAlpha) > 0.6)) return false;
+  var c = String(t.fillStyle || '');
+  var m = /rgba\([^)]*,\s*([0-9.]+)\s*\)/.exec(c);
+  if (m) return +m[1] > 0.6;
+  if (/^#[0-9a-f]{8}$/i.test(c)) return parseInt(c.slice(7), 16) > 153;
+  return /^#|^rgb\(/.test(c);
+}
+/* Paint over: a box wholly under the rectangle goes; one it crosses the
+ * full height or width of is cut back to what still shows. */
+function cover(r) {
+  if (!H.textBoxes) return;
+  H.textBoxes = H.textBoxes.filter(function (b) {
+    if (r.x1 <= b.x0 || r.x0 >= b.x1 || r.y1 <= b.y0 || r.y0 >= b.y1) return true;
+    var fullH = r.y0 <= b.y0 + 0.5 && r.y1 >= b.y1 - 0.5, fullW = r.x0 <= b.x0 + 0.5 && r.x1 >= b.x1 - 0.5;
+    if (fullH && fullW) return false;
+    if (fullH) { if (r.x0 <= b.x0) b.x0 = r.x1; else if (r.x1 >= b.x1) b.x1 = r.x0; else return true; }
+    else if (fullW) { if (r.y0 <= b.y0) b.y0 = r.y1; else if (r.y1 >= b.y1) b.y1 = r.y0; else return true; }
+    return b.x1 - b.x0 > 1 && b.y1 - b.y0 > 1;
+  });
+}
+function boxText(t, s, x, y) {
+  s = String(s);
+  if (draw.rot || !s.trim() || !((t.globalAlpha === undefined ? 1 : t.globalAlpha) > 0.05)) return;
+  var px = fontPx(t.font), w = s.length * px * GLYPH, al = t.textAlign || 'start', bl = t.textBaseline || 'alphabetic';
+  var lx = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
+  var ty = bl === 'top' || bl === 'hanging' ? y : bl === 'middle' ? y - px * 0.5 : bl === 'bottom' || bl === 'ideographic' ? y - px : y - px * 0.8;
+  var b = devRect(lx, ty, w, px);
+  if (draw.clip) {
+    b.x0 = Math.max(b.x0, draw.clip.x0); b.y0 = Math.max(b.y0, draw.clip.y0);
+    b.x1 = Math.min(b.x1, draw.clip.x1); b.y1 = Math.min(b.y1, draw.clip.y1);
+    if (b.x1 - b.x0 < 1 || b.y1 - b.y0 < 1) return;
+  }
+  b.s = s; b.px = px * Math.abs(draw.sy); b.zone = H.zone || null;
+  (H.textBoxes = H.textBoxes || []).push(b);
+}
+var KEPT = ['font', 'textAlign', 'textBaseline', 'globalAlpha', 'fillStyle'];
+var boxOps = {
+  save: function (t) { var o = { tx: draw.tx, ty: draw.ty, sx: draw.sx, sy: draw.sy, rot: draw.rot, clip: draw.clip, p: {} };
+    KEPT.forEach(function (k) { o.p[k] = t[k]; }); draw.stack.push(o); },
+  restore: function (t) { var o = draw.stack.pop(); if (!o) return;
+    draw.tx = o.tx; draw.ty = o.ty; draw.sx = o.sx; draw.sy = o.sy; draw.rot = o.rot; draw.clip = o.clip;
+    KEPT.forEach(function (k) { t[k] = o.p[k]; }); },
+  translate: function (t, x, y) { draw.tx += x * draw.sx; draw.ty += y * draw.sy; },
+  scale: function (t, x, y) { draw.sx *= x; draw.sy *= (y === undefined ? x : y); },
+  rotate: function (t, a) { if (a) draw.rot = true; },
+  setTransform: function (t, a, b, c, d, e, f) {
+    if (typeof a === 'object' && a) { f = a.f; e = a.e; d = a.d; c = a.c; b = a.b; a = a.a; }
+    draw.sx = a === undefined ? 1 : a; draw.sy = d === undefined ? 1 : d; draw.tx = e || 0; draw.ty = f || 0; draw.rot = !!(b || c); },
+  resetTransform: function () { draw.sx = draw.sy = 1; draw.tx = draw.ty = 0; draw.rot = false; },
+  beginPath: function () { draw.path = null; },
+  rect: function (t, x, y, w, h) { draw.path = draw.path === null ? devRect(x, y, w, h) : false; },
+  clip: function () { var r = draw.path; if (!r) return;
+    draw.clip = draw.clip ? { x0: Math.max(r.x0, draw.clip.x0), y0: Math.max(r.y0, draw.clip.y0), x1: Math.min(r.x1, draw.clip.x1), y1: Math.min(r.y1, draw.clip.y1) } : r; },
+  fillRect: function (t, x, y, w, h) { if (opaque(t) && !draw.rot) cover(devRect(x, y, w, h)); },
+  clearRect: function (t, x, y, w, h) { if (!draw.rot) cover(devRect(x, y, w, h)); }
+};
 var ctxStub = new Proxy({ globalAlpha: 1, canvas: null }, {
   get: function (t, k) {
     if (k in t) return t[k];
-    if (k === 'measureText') return function (s) { return { width: String(s).length * 6.2 }; };
+    if (k === 'measureText') return function (s) { return { width: String(s).length * (H.boxes ? fontPx(t.font) * GLYPH : 6.2) }; };
     if (k === 'createLinearGradient' || k === 'createRadialGradient') return function () { return { addColorStop: noop }; };
     if (k === 'createPattern') return function () { return null; };
-    if (k === 'fillText') return function (s) { (H.texts = H.texts || []).push(String(s)); };
-    return function () { H.calls[k] = (H.calls[k] || 0) + 1; };
+    if (k === 'fillText') return function (s, x, y) { (H.texts = H.texts || []).push(String(s)); if (H.boxes) boxText(t, s, x, y); };
+    return function () {
+      H.calls[k] = (H.calls[k] || 0) + 1;
+      if (H.boxes && boxOps[k]) boxOps[k].apply(null, [t].concat([].slice.call(arguments)));
+    };
   },
   set: function (t, k, v) { t[k] = v; return true; }
 });
@@ -40,7 +120,7 @@ var mods = ('logo,release,vec3,rng,slipspace,kepler,rings,rockshelf,rockwalk,sur
 try { require(ROOT + '/src/ports.js'); } catch (e) {}
 require(ROOT + '/src/main.js');
 H.W = global.window; H.G = H.W.Game; H.listeners = listeners;
-H.frame = function (dt) { H.clock += (dt === undefined ? 16 : dt); var fn = rafQueue.pop(); rafQueue.length = 0; if (!fn) throw new Error('no raf'); H.texts = []; H.calls = {}; fn(H.clock); };
+H.frame = function (dt) { H.clock += (dt === undefined ? 16 : dt); var fn = rafQueue.pop(); rafQueue.length = 0; if (!fn) throw new Error('no raf'); H.texts = []; H.calls = {}; H.textBoxes = []; draw.tx = draw.ty = 0; draw.sx = draw.sy = 1; draw.rot = false; draw.clip = null; draw.path = null; draw.stack = []; if (H.boxes) ctxStub.globalAlpha = 1; fn(H.clock); };
 H.key = function (k, shift) { listeners.keydown.forEach(function (f) { f({ key: k, shiftKey: !!shift, preventDefault: noop, stopPropagation: noop }); }); };
 H.keyup = function (k) { (listeners.keyup || []).forEach(function (f) { f({ key: k, shiftKey: false, preventDefault: noop }); }); };
 H.start = function (seed) { H.G.newGame(seed || 'kawartha'); H.frame(); H.G.title = null; H.G.menu = null; H.G.panel = 0; H.G.paused = false; };

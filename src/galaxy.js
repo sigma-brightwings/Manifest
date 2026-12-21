@@ -193,6 +193,10 @@
      * their own stream, so every star above keeps its place, its name, its
      * flag and its system. opts.noExotics builds the galaxy as it was. */
     if (!opts.noExotics) appendExotics(rootSeed, stars, radius, thickness, seen, factions);
+    /* And the magnetars after them (2026-12-16, stellar.js): their own
+     * stream, appended, so every stranger sun above is where 1.8.0 put it.
+     * opts.noMagnetars builds the galaxy as 1.8.0 had it. */
+    if (!opts.noExotics && !opts.noMagnetars) appendMagnetars(rootSeed, stars, radius, seen);
 
     var galaxy = {
       seed: rootSeed, stars: stars, radius: radius,
@@ -275,6 +279,50 @@
       seen[pre.name]++;
     } else {
       seen[pre.name] = 1;
+    }
+  }
+
+  /* ---- THE MAGNETARS (2026-12-16; generate.js EXOTIC_KINDS.mag) ----------
+   * MAGNETARS_PER_MAP of them, ids continuing the list, seeds tagged 'mag'
+   * the way the stranger suns are tagged, so Gen.exoticKind knows one from
+   * its seed alone.
+   *
+   * WHERE. Hung off a star nobody holds (the frontier, which starts 21+ ly
+   * from home in every seed measured) at 2.5-5.5 ly, so each is a hop from
+   * somewhere and never stranded (MAX_HOP_LY); never inside 1.5 x
+   * MIN_SEPARATION of anything, and never outside the cluster's radius (a
+   * frontier star near the rim would otherwise throw one off the map, and
+   * the map, the long-range scan and galaxy.test all stop at the rim). The
+   * anchor is never another exotic: a
+   * magnetar beside a pulsar would be a remnant cluster nobody asked for.
+   * Nobody holds one, and nothing claims one later: a magnetar is no
+   * empire's. */
+  var MAGNETARS_PER_MAP = 6, MAGNETAR_HOP = [2.5, 5.5];
+  function appendMagnetars(rootSeed, stars, radius, seen) {
+    var xr = new RNG('galaxy-magnetar|' + rootSeed);
+    var frontier = stars.filter(function (st) {
+      return !st.factionId && !st.restricted && !st.blackSite && !st.exotic && st.id !== 's0';
+    });
+    if (!frontier.length) return;
+    for (var i = 0; i < MAGNETARS_PER_MAP; i++) {
+      var placed = null;
+      for (var tries = 0; tries < 60 && !placed; tries++) {
+        var anchor = frontier[xr.int(0, frontier.length - 1)];
+        var d = xr.range(MAGNETAR_HOP[0], MAGNETAR_HOP[1]);
+        var th = xr.angle(), u = xr.range(-0.35, 0.35);
+        var c = Math.sqrt(1 - u * u);
+        var p = { x: anchor.x + d * c * Math.cos(th), y: anchor.y + d * c * Math.sin(th), z: anchor.z + d * u };
+        var ok = Math.hypot(p.x, p.y) <= radius;
+        for (var j = 0; ok && j < stars.length; j++) {
+          if (distance3(stars[j], p) < MIN_SEPARATION * 1.5) { ok = false; break; }
+        }
+        if (ok) placed = p;
+      }
+      if (!placed) continue;
+      var id = 's' + stars.length;
+      var st = makeStar(id, Gen.exoticSeed(rootSeed + ':' + id, 'mag'), placed.x, placed.y, placed.z);
+      nameStar(st, seen);
+      stars.push(st);
     }
   }
 
@@ -1266,6 +1314,7 @@
     FRONTIER_OUTPOSTS: FRONTIER_OUTPOSTS,
     DEFAULT_STARS: DEFAULT_STARS,
     EXOTIC_PER: EXOTIC_PER, EXOTIC_REACH: EXOTIC_REACH, EXOTIC_CLAIM_LY: EXOTIC_CLAIM_LY,
+    MAGNETARS_PER_MAP: MAGNETARS_PER_MAP, MAGNETAR_HOP: MAGNETAR_HOP,
     CLUSTER_RADIUS: CLUSTER_RADIUS,
     FUEL_PER_LY_PER_TONNE: FUEL_PER_LY_PER_TONNE,
     HOURS_PER_LY: HOURS_PER_LY,
