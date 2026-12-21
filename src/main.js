@@ -2371,6 +2371,14 @@
   }
 
   /* ---- THE FTL RADIO'S WINDOW (radio.js; wired in 2026-12-21) -------------
+   * Astra, 2026-12-19: "FTL radio should be an instrument you interact with
+   * on the top deck, and it's basically an email inbox and live-chat
+   * between your ship and a rival or other ships", and "the console opens
+   * its own window which you can't really easily get to from the F 1-F12
+   * menus." (Slice 1, merged 2026-12-19, wired the empty window here
+   * first; this is the full one in its place, the two made one on
+   * 2026-12-21 with slice 1's guards kept: the key that arrives after the
+   * deck has gone, and a held E that comes to rest on the set.)
    * Astra, 2026-12-21, of the radio room as built (it costs the Capital and
    * the Carrier the lobby's port window): "Keep it there, wire the radio
    * window in next."
@@ -2973,6 +2981,10 @@
        * fresh press, and inside the set Enter and Esc never repeat — they
        * are decisions. Every other key still repeats: Backspace held still
        * deletes, an arrow held still walks the list. */
+      /* Shut first if the deck it was opened on is gone (slice 1, 2026-12-19):
+       * update() does that on the next frame, and a key can arrive before
+       * one - and then it is the game's key, not a hidden window's. */
+      if (G.radio && !radioMayStay()) closeRadio();
       if (radioHeld && e.repeat && e.key.toLowerCase() === radioHeld) { e.preventDefault(); return; }
       if (!e.repeat) radioHeld = null;
       if (G.radio && !G.hyper && global.Radio) {
@@ -3173,7 +3185,10 @@
           G.keys.crouch = true; e.preventDefault(); return;
         }
         G.keys[wk] = true;
-        if (wk === 'e' || wk === 'enter') { e.preventDefault(); walkUse(); if (G.radio) radioHeld = wk; }
+        /* A repeat is passed on as `held` (slice 1's guard, 2026-12-20): a
+         * held E that comes to rest on the set must not open it, even
+         * with no press of its own to have set radioHeld. */
+        if (wk === 'e' || wk === 'enter') { e.preventDefault(); walkUse(!!e.repeat); if (G.radio) radioHeld = wk; }
         return;
       }
       /* O stands you up — into your own ship now, not onto the station deck
@@ -3670,7 +3685,10 @@
        * foot is over the icon bar: a click there turned the page or the
        * power board under the window, out of sight — the F-keys by another
        * road. The set has no buttons of its own, so while it is up a click
-       * is nobody's. */
+       * is nobody's. (Slice 1 found the same on 2026-12-20 and emptied
+       * G.hotspots in drawRadio instead; when the two radios became one,
+       * 2026-12-21, this was kept: it stops the click itself, where that
+       * stopped only what the click could find.) */
       if (G.radio && !G.hyper) return;
       /* The pointer is hidden and captured on foot: it is not over anything,
        * whatever its last on-screen position was. */
@@ -18089,7 +18107,9 @@
     ctx.restore();
   }
 
-  function walkUse() {
+  /* `held`: the key is repeating, not pressed. Only the radio asks: the
+   * same E shuts its window, so a held one must not open it again. */
+  function walkUse(held) {
     var w = G.walk, it = w && w.near;
     if (!it) return;
     /* Under way, your pilot is IN the seat, so the seat is behind her: E
@@ -18143,8 +18163,10 @@
       }
       if (it.kind === 'galley') { say('Her galley  —  somebody else\'s coffee', 3); return; }
       if (it.kind === 'lifesupport') { say('Her life support  —  her air, and her engineers\' to patch', 4); return; }
-      /* Her radio is her master's (radio.js, 2026-12-21): your window opens
-       * only at your own set, so nothing you type goes out under her name. */
+      /* Her radio is her master's (radio.js, 2026-12-19; wired 2026-12-21):
+       * your window opens only at your own set, so nothing you type goes
+       * out under her name. Aboard her it stays shut, and she says why
+       * (doctrine 5). */
       if (it.kind === 'radio') { say('Her radio  —  her master\'s set, not yours', 4); return; }
       return;
     }
@@ -18203,9 +18225,11 @@
       /* THE LIFE SUPPORT CONSOLE (systems.js, 2026-11-09): every system's
        * health, the air, the patch in hand, and the power board. */
       if (it.kind === 'lifesupport') { openLsConsole(); return; }
-      /* THE FTL RADIO (radio.js, wired 2026-12-21): its own window, and the
-       * only way to it is on foot. */
-      if (it.kind === 'radio') { openRadio(); return; }
+      /* THE FTL RADIO (radio.js, 2026-12-19; wired 2026-12-21). Astra: "an
+       * instrument you interact with on the top deck". This line is the
+       * ONLY way its window opens: no F-key, no panel number, no hotkey.
+       * Not on a held E (`held`): the same E shuts it. */
+      if (it.kind === 'radio') { if (!held) openRadio(); return; }
       if (it.kind === 'medcab' || it.kind === 'medkit') {
         say(it.kind === 'medkit' ? 'Medical supplies  —  dressings, a splint, a trauma kit, and the auto-injectors'
                                  : 'The medical cabinet  —  stocked, sealed, and checked at every port', 5);
@@ -27857,13 +27881,27 @@
 
     /* ?start=showcase (start.js SHOWCASE): its own seed, and no save read
      * or written — see there. */
-    var asked = (/[?&]start=(showcase|mining|arrival)(?:&|$)/.exec(location.search || '') || [])[1];
+    var asked = (/[?&]start=(showcase|mining|arrival|dev)(?:&|$)/.exec(location.search || '') || [])[1];
     var showcase = global.Start && (asked === 'showcase' || asked === 'arrival' ? global.Start.SHOWCASE
                                   : asked === 'mining' ? global.Start.MINING_START : null);
+    /* ?start=dev (devlaunch.js, 2026-12-19): the developer's launcher. Only
+     * in a developer's run — the released game has no ?dev, so the same
+     * address there is an ordinary boot. A scenario in the address is
+     * launched; none opens the launcher's form over a scratch career. Never
+     * a save read or written, on the showcase's terms (G.showcase). */
+    var devAsk = asked === 'dev' && global.DevHarness && global.DevHarness.on && global.DevLaunch ? true : false;
+    var devScn = devAsk ? global.DevLaunch.fromLocation(location) : null;
     var seed = showcase ? showcase.seed
+             : devScn ? devScn.seed
              : decodeURIComponent((location.hash || '').replace(/^#/, '')) || 'kawartha';
     newGame(seed);
     if (showcase) { if (asked === 'mining') miningStart(); else if (asked === 'arrival') arrivalWatchStart(); else showcaseStart(); }
+    if (devAsk) {
+      /* The form's scratch career is not a career either: no lessons. */
+      G.showcase = true;
+      G.tutorial = null;
+      if (devScn) global.DevLaunch.apply(G, devScn, global.GameDev, { fresh: false });
+    }
 
     /* If this seed has a career saved, pick it up where it left off. The
      * universe regenerated identically from the seed a moment ago; the save
@@ -27871,7 +27909,7 @@
      * the main menu, New career — no longer a letter key. */
     var restored = null;
     if (global.Save) {
-      var saved = showcase ? null : global.Save.load(seed);
+      var saved = showcase || devAsk ? null : global.Save.load(seed);
       if (saved) {
         try {
           global.Save.restore(G, saved, { enterSystem: enterSystem });
@@ -27910,7 +27948,9 @@
      * row and it is already selected, so getting in is one key. */
     /* ...except the arrival watch, which is for a phone with no keys to
      * press Resume on: it goes straight to the sky. */
-    G.title = G.watch ? null : { sel: 0, edit: null, note: restored };
+    /* ...and so does a developer's launch: the launcher is its own card. */
+    G.title = G.watch || devAsk ? null : { sel: 0, edit: null, note: restored };
+    if (devAsk && !devScn && global.DevHarness.launcher) global.DevHarness.launcher(true);
 
     var last = performance.now();
     (function frame(now) {
@@ -28021,8 +28061,10 @@
   global.Game = G;
   /* The developer's panel (devharness.js) gets to stand you up and talk
    * through the same functions the game does; nothing else of main.js's
-   * insides is lent out. */
-  global.GameDev = { startShipWalk: startShipWalk, say: say, deckLabel: deckLabel };
+   * insides is lent out. The launcher (devlaunch.js) also needs the chase
+   * camera's distance for the hull it has just built, as showcaseStart
+   * does. */
+  global.GameDev = { startShipWalk: startShipWalk, say: say, deckLabel: deckLabel, chaseDist: chaseDist };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();

@@ -1,22 +1,33 @@
-/* radio.test.js — the FTL radio's window: its rules, apart from the screen.
+/* radio.test.js — the FTL radio's window: its rules, apart from the screen
+ * (radio.js, 2026-12-19).
  *
  *     node test/radio.test.js
  *
  * Plan Task 3 of docs/superpowers/plans/2026-12-19-ftl-radio-room-and-window.md,
- * verbatim as the base: the window opens on the inbox, says so when a list
- * is empty, refuses in words, keeps every key while it is up, will not open
- * in slipspace, and lists whatever a source hands it. The letters, the
- * calls and the reader each have a file of their own (radiomail,
- * radiocalls, radioread).
+ * verbatim as the base. Pinned:
+ *   - it opens on the inbox; an empty inbox and an empty call list each
+ *     say so in words;
+ *   - Enter on nothing refuses in words, and the window shows the refusal;
+ *   - Tab swaps inbox and call list; the arrows stop at a list's ends;
+ *   - every key is the console's while it is up (so no F-key and no walk
+ *     key gets past it); Esc and E leave;
+ *   - in slipspace it will not open, and says why;
+ *   - the seam the later slices fill: a source's rows are listed, a ready
+ *     row opens, a row that is not ready says why in its own words.
+ * The letters, the calls and the reader each have a file of their own
+ * (radiomail, radiocalls, radioread). Both radio branches wrote this file
+ * from the same plan; they were one file again on 2026-12-21.
  */
 'use strict';
 var pass = 0, fail = 0;
-function check(name, cond, detail) {
-  if (cond) { pass++; console.log('  ok   ' + name); }
-  else { fail++; console.log('  FAIL ' + name + (detail !== undefined ? '   ' + detail : '')); }
+function check(n, c, d) {
+  if (c) { pass++; console.log('  ok   ' + n + (d ? '   ' + d : '')); }
+  else { fail++; console.log('  FAIL  ' + n + (d !== undefined ? '   ' + d : '')); }
 }
 
 var Radio = require('../src/radio.js');
+
+console.log('--- the radio\'s window ---');
 var G = { t: 0, hyper: null };
 check('it opens on the inbox', Radio.open(G).ok === true && G.radio.tab === 'inbox' && G.radio.sel === 0);
 var v = Radio.view(G);
@@ -55,6 +66,20 @@ check('nothing is waiting on a ship nobody has written to',
       Radio.waiting(G).mail === 0 && Radio.waiting(G).calls === 0 && Radio.waiting(G).line === null);
 Radio.close(G);
 check('a key with the window shut is taken and does nothing', Radio.key(G, 'Enter') === true && !G.radio);
+
+/* The seam's own promises (master's radio.js, slice 1): addSource says
+ * whether it took the source, and a source that throws does not take the
+ * window down - its rows are simply not listed that frame. */
+check('addSource says yes to a list it knows, no to one it does not',
+      Radio.addSource('calls', function () { return []; }) === true && Radio.addSource('nonsense', function () { return []; }) === false &&
+      Radio.addSource('inbox', 'not a function') === false);
+Radio.addSource('inbox', function () { throw new Error('a broken source'); });
+Radio.addSource('inbox', function () { return [null, { from: 'A friend', subject: 'Still here', when: 'now', unread: true }]; });
+Radio.open(G);
+var vb = null; try { vb = Radio.view(G); } catch (e) { vb = null; }
+check('a source that throws is passed over, and a null row is not listed',
+      !!vb && vb.inbox.rows.length === 1 && vb.inbox.rows[0].from === 'A friend');
+Radio._reset(); Radio.close(G);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

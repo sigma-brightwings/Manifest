@@ -501,6 +501,12 @@ lasers, the dock clunk — and unmutes on your first keypress.
   the life support under 60% the air drains, your crew and passengers suffer,
   and any port takes you in without clearance and without a fine. The numbers
   (the 3% most of all) are first guesses and want your opinion.
+- **The FTL radio.** Every ship has a radio room: the last door to starboard
+  along the passage, or on a ship with a lift, a door in the port wall of
+  the lift lobby on the bridge deck. Get up (**O**), walk there and press
+  **E** at the set. It opens a window of its own, with an inbox and a call
+  list (**Tab** changes between them, **Enter** opens a line, **Esc** or
+  **E** leaves). No F-key opens it. Nothing can be called yet.
 - **Combat balance.** 875 automated tests pin the mechanisms — witness logic,
   missile guidance, trade-in maths — but whether a pirate fight is FUN at these
   numbers is a judgement no test can make. Damage, ranges and prices all live at

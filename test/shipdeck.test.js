@@ -145,10 +145,10 @@ check('the same ship is the same inside every time',
  * "perpendicular to the ramp is another airlock door"). */
 var tl = t.plan.rooms[2], tp = t.plan.rooms[1];
 /* ...and since 2026-11-09 her service crawlspace (life support) after
- * them: the first three are still those three, which callers index. */
+ * them: the first three are still those three, which callers index.
+ * 2026-12-19: and her radio room, last of all, and nothing else. */
 check('cockpit, passage, airlock: the cockpit forward, the airlock off the passage\'s port side',
       t.plan.rooms.slice(0, 3).map(function (r) { return r.kind; }).join(',') === 'cockpit,passage,airlock' &&
-      /* ...and since 2026-12-19 her radio room after that, last. */
       t.plan.rooms.slice(3).every(function (r) { return r.kind === 'lifesupport' || r.kind === 'radio'; }) &&
       t.plan.rooms.filter(function (r) { return r.kind === 'radio'; }).length === 1 && t.plan.rooms[t.plan.rooms.length - 1].kind === 'radio' &&
       t.plan.rooms[0].z0 > tp.z0 && tl.x1 <= tp.x0 + 1e-9 && tl.z1 <= tp.z1 && tl.z0 >= tp.z0 - 1e-9);
@@ -601,12 +601,12 @@ decked.forEach(function (id) {
    * no deck is ever seen from another but through the lift. */
   /* The naval decks' rooms are closed compartments the length of her, so
    * this holds for her own (shipdeck.js) rooms. */
-  /* But for the radio room (2026-12-19), which is off the lobby's port
-   * wall and runs aft BESIDE the car, outboard of the shaft's own wall:
-   * held to that, and never to reaching aft of the car. */
+  /* 2026-12-19: but for the radio room, which is off the lobby's port wall
+   * and runs aft BESIDE the car, outboard of its wall and never past its
+   * aft end - so it is over nothing of the deck below, which starts there. */
   p.decks.bridge.rooms.forEach(function (r) {
     if (r.kind === 'radio') {
-      if (r.x1 > -SD.CAR_HW - 0.1 + 1e-6 || r.z0 < p.carZ[0] - 1e-6) badDeck.push(id + ' radio room in the lift shaft or aft of it');
+      if (r.z0 < p.carZ[0] - 1e-6 || r.x1 > -SD.CAR_HW - SD.SHAFT_GAP + 1e-6) badDeck.push(id + ' radio room over the lift shaft or past its aft end');
       return;
     }
     if (r.kind !== 'lift' && r.z0 < p.carZ[1] - 1e-6) badDeck.push(id + ' bridge room ' + r.kind + ' aft of the car');
@@ -849,42 +849,51 @@ check('and from her airlock its console can be walked to (crouching, on an S hul
       !unreachable.some(function (u) { return /:(lifesupport)$/.test(u); }), unreachable.filter(function (u) { return /lifesupport/.test(u); }).join(', '));
 
 /* THE RADIO ROOM (2026-12-19). Astra: "an instrument you interact with on
- * the top deck"; "make sure it is a reachable room on all models". One on
- * every hull, never left out: the five lift hulls have it off the lift
- * lobby on the bridge deck, the other 18 last down the starboard wall of
- * the passage (docs/superpowers/specs/2026-12-19-ftl-radio-design.md).
- * The sizes below are the ones measured against the real fitter over all
- * 23 hulls that day; what these checks cannot see is whether the room
- * reads as a radio room - that is looked at, hull by hull. */
+ * the top deck"; "make sure it is a reachable room on all models". One room,
+ * one FTL radio in it, on every hull: off the lift lobby on the bridge deck
+ * of a hull that has a lift, the last room down the starboard wall of the
+ * passage on every other. The sizes below are the ones measured against
+ * the real fitter over all 23 hulls that day
+ * (docs/superpowers/specs/2026-12-19-ftl-radio-design.md); what these
+ * checks cannot see is whether the room reads as a radio room - that is
+ * looked at, hull by hull. */
 console.log('--- the radio room ---');
 var LIFT = { capital: 1, carrier: 1, meridian: 1, leviathan: 1, crawler: 1 };
 var RW = { S: 1.3, M: 1.6, L: 2.0, XL: 2.2 }, RL = { S: 1.8, M: 1.8, L: 2.0, XL: 2.2 };
 function radioOf(shp) {
   var d = R.shipInterior(shp), p = d.plan;
-  return { d: d, p: p, bp: p.decks ? p.decks.bridge : p,
+  var rooms = p.rooms.filter(function (r) { return r.kind === 'radio'; });
+  /* The deck it is on: the bridge deck of a lift hull, the main deck of a
+   * hull whose only other deck is an engineering flat. */
+  return { d: d, p: p, bp: p.decks ? p.decks[rooms.length ? rooms[0].deck : 'bridge'] : p,
            its: p.items.filter(function (i) { return i.kind === 'radio'; }),
-           rooms: p.rooms.filter(function (r) { return r.kind === 'radio'; }), dr: SD.doorById(p, 'radio') };
+           rooms: rooms, dr: SD.doorById(p, 'radio') };
 }
 function radioFaults(shp, tag) {
   var o = radioOf(shp), out = [];
   if (o.its.length !== 1 || o.rooms.length !== 1 || !o.dr || !o.dr.slide) return [tag + ' has ' + o.its.length + ' consoles, ' + o.rooms.length + ' rooms'];
   var it = o.its[0];
-  /* The deck the room is on: the bridge deck's view on a lift hull, the
-   * main deck's on an L hull with an engineering flat under her (she has
-   * `decks` too, and her bridge and passage are both on `main`). */
-  var dp = o.p.decks ? o.p.decks[o.rooms[0].deck] : o.p;
-  var has = fill(dp, o.p.spawn, true);              // upright, from where you stand up out of the seat
-  /* Anywhere a body stands to work it, not one point: on a hull with a
-   * reactor block `fill` floods at 20 cm (her block's rooms are naval
-   * ones), and the one point 0.35 m off the desk rounded to a cell 0.25
-   * off it, inside a body's radius, on the Peregrine and on every other
-   * Tanker - reported as cut off with the room flooded wall to wall. */
+  var has = fill(o.bp, o.p.spawn, true);            // upright, from where you stand up out of the seat
+  /* The fill's grid is 20 cm on a hull with naval compartments (the
+   * reactor block), so one point 5 cm clear of the desk can fall in a cell
+   * that is not: any of the floor in front of the desk will do, and the
+   * exact place E is pressed from is asked of the walker itself. */
+  var rr = o.rooms[0], got = false;
+  for (var gx = rr.x0 + 0.3; gx <= rr.x1 - 0.3 + 1e-9; gx += 0.05)
+    for (var gz = it.counter[3] + 0.3; gz <= rr.z1 - 0.3 + 1e-9; gz += 0.05) if (has(gx, gz)) got = true;
+  if (!got) out.push(tag + ' cut off');
+  /* And the floor a body works the set from, not only the room: the flood
+   * reaching some corner of it and the one point at the set being
+   * standable did not, together, say the two were joined. (2026-12-21,
+   * the merge's review: this branch's check, which the merge had dropped
+   * for the one above; both are kept.) */
   var stood = false;
   for (var sz = it.counter[3] + 0.3; sz <= it.counter[3] + 0.75 && !stood; sz += 0.05)
     for (var sx = it.x - 0.2; sx <= it.x + 0.2 + 1e-9 && !stood; sx += 0.05) stood = has(sx, sz);
-  if (!stood) out.push(tag + ' cut off');
-  dp.doors.forEach(function (d0) { if (d0.slide) { d0.open = 0; d0.shut = true; } });
-  var w = Walk.start({ rooms: dp.rooms, doors: dp.doors, items: dp.items, spawn: { x: it.x, z: it.counter[3] + 0.4, yaw: Math.PI } });
+  if (!stood) out.push(tag + ' cannot reach the set');
+  if (!Walk.standable(o.bp, it.x, it.counter[3] + 0.4, false)) out.push(tag + ' cannot stand at the set');
+  o.bp.doors.forEach(function (d0) { if (d0.slide) { d0.open = 0; d0.shut = true; } });
+  var w = Walk.start({ rooms: o.bp.rooms, doors: o.bp.doors, items: o.bp.items, spawn: { x: it.x, z: it.counter[3] + 0.4, yaw: Math.PI } });
   if (Walk.facing(w) !== it) out.push(tag + ' E is not the radio');
   return out;
 }
@@ -920,12 +929,20 @@ ids.forEach(function (id) {
    * Counted from the room's own walls outboard, not 2 cm inboard of them:
    * the frame of a door cut in the passage wall ends on the room's inboard
    * wall, and with nothing of the room drawn at all those corners alone
-   * passed this on 18 hulls. */
+   * passed this on 18 hulls. (2026-12-21: both radio branches found that;
+   * this one also asks for the outboard wall and the desk by name, below.) */
   var xi0 = rr.side < 0 ? rr.x0 - 0.02 : rr.x0 + 0.02, xi1 = rr.side < 0 ? rr.x1 - 0.02 : rr.x1 + 0.02;
   var inBox = o.d.meshes.room.v.filter(function (v) {
     return v[0] > xi0 && v[0] < xi1 && v[2] > rr.z0 - 0.02 && v[2] < rr.z1 + 0.02 && v[1] > fy - 0.02 && v[1] < fy + SD.RADIO_H + 0.02;
   }).length;
   if (inBox < 24) rdMesh.push(id + ' only ' + inBox + ' corners in the room');
+  /* The doorway's own frame is some of those, so the count alone passed
+   * on 18 hulls with no room drawn: the wall across from the door and the
+   * top of the desk are asked for by name. */
+  var outb = rr.side > 0 ? rr.x1 : rr.x0;
+  function inRoom(v) { return v[0] > rr.x0 - 0.02 && v[0] < rr.x1 + 0.02 && v[2] > rr.z0 - 0.02 && v[2] < rr.z1 + 0.02 && v[1] > fy - 0.02 && v[1] < fy + SD.RADIO_H + 0.02; }
+  if (o.d.meshes.room.v.filter(function (v) { return inRoom(v) && Math.abs(v[0] - outb) < 0.02; }).length < 4) rdMesh.push(id + ' no outboard wall');
+  if (o.d.meshes.room.v.filter(function (v) { return inRoom(v) && Math.abs(v[1] - (fy + it.desk)) < 0.005 && v[2] < it.counter[3] + 0.01; }).length < 4) rdMesh.push(id + ' no desk');
 });
 check('every hull has one radio room, one FTL radio in it, reached on foot from the seat, and E there is the radio', !rdOne.length, rdOne.join(', '));
 check('lift hulls: off the lobby to port on the bridge deck; every other hull: last down the starboard wall of the passage', !rdPlace.length, rdPlace.join(', '));
@@ -933,6 +950,20 @@ check('sized for her class, and never fitted narrower than 1.1 m', !rdSize.lengt
 check('every radio room is inside her hull, floor to deckhead', !rdHull.length, rdHull.join(', '));
 check('and it cost no hull a room', !rdCost.length, rdCost.join(', '));
 check('its door has its leaves, its meshes are finite, and it is drawn in its own room at its own deck', !rdMesh.length, rdMesh.join(', '));
+/* The Capital's and the Carrier's lobby and bridge are glazed: not where the radio room now stands. */
+var rdGlass = [];
+['capital', 'carrier'].forEach(function (id) {
+  var o = radioOf(ship(id)), rr = o.rooms[0], P = o.d.meshes.portals, fy = o.p.deckY.bridge;
+  if (!rr) { rdGlass.push(id + ' no room'); return; }
+  P.f.forEach(function (f) {
+    var xs = f.map(function (i) { return P.v[i][0]; }), zs = f.map(function (i) { return P.v[i][2]; }), ys = f.map(function (i) { return P.v[i][1]; });
+    var hit = Math.min.apply(null, xs) < rr.x1 + SD.WALL_T + 0.05 && Math.max.apply(null, xs) > rr.x0 &&
+              Math.min.apply(null, zs) < rr.z1 + 0.6 && Math.max.apply(null, zs) > rr.z0 &&
+              Math.min.apply(null, ys) < fy + SD.RADIO_H && Math.max.apply(null, ys) > fy;
+    if (hit) rdGlass.push(id);
+  });
+});
+check('no window of a glazed bridge looks into the radio room\'s wall', !rdGlass.length, rdGlass.slice(0, 2).join(', '));
 /* Review focus 1: not the default of her hull. */
 var rdVar = [];
 ids.forEach(function (id) {
@@ -948,20 +979,6 @@ var rdBare = [];
   if (pb.rooms.filter(function (r) { return r.kind === 'radio'; }).length !== 1 || !pb.radio) rdBare.push(sz);
 });
 check('a plan made with no hull to fit to still has its radio room', !rdBare.length, rdBare.join(', '));
-/* The Capital's and the Carrier's lobby and bridge are glazed: not where the radio room now stands. */
-var rdGlass = [];
-['capital', 'carrier'].forEach(function (id) {
-  var o = radioOf(ship(id)), rr = o.rooms[0], P = o.d.meshes.portals, fy = o.p.deckY.bridge;
-  if (!rr) { rdGlass.push(id + ' no room'); return; }
-  P.f.forEach(function (f) {
-    var xs = f.map(function (i) { return P.v[i][0]; }), zs = f.map(function (i) { return P.v[i][2]; }), ys = f.map(function (i) { return P.v[i][1]; });
-    var hit = Math.min.apply(null, xs) < rr.x1 + SD.WALL_T + 0.05 && Math.max.apply(null, xs) > rr.x0 &&
-              Math.min.apply(null, zs) < rr.z1 + 0.6 && Math.max.apply(null, zs) > rr.z0 &&
-              Math.min.apply(null, ys) < fy + SD.RADIO_H && Math.max.apply(null, ys) > fy;
-    if (hit) rdGlass.push(id);
-  });
-});
-check('no window of a glazed bridge looks into the radio room\'s wall', !rdGlass.length, rdGlass.slice(0, 2).join(', '));
 
 /* The walker: upright, the hatch refuses you and says why; crouched, in
  * you go, and in there you stay down until you are out. */

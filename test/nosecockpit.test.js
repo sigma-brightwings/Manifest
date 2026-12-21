@@ -123,7 +123,9 @@ Object.keys(SD.RAISED).forEach(function (id) {
      * the Bollard's 0.45 aft). So hers follows it fore and aft: held to
      * its walls athwartships, its floor and its length, not to where
      * along the passage it stands. On M and up nothing it stands aft of
-     * moves, and it is held like every other room. */
+     * moves, and it is held like every other room. (2026-12-21: the
+     * other radio branch freed it on every hull; this, the narrower of
+     * the two, is the one kept.) */
     if (k === 'radio' && d.plan.life && d.plan.life.crawl) {
       if ([0, 1, 4].some(function (q) { return Math.abs(a[k][q] - b[k][q]) > 1e-6; }) ||
           Math.abs((a[k][3] - a[k][2]) - (b[k][3] - b[k][2])) > 1e-6) moved.push(k + ' ' + JSON.stringify(a[k]) + ' -> ' + JSON.stringify(b[k]));

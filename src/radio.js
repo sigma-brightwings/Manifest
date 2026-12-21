@@ -3,9 +3,9 @@
  *
  * Astra, 2026-12-19, in three messages:
  *   "increase ways for the game to interact or convey information to the
- *    player. Perhaps your ship has an FTL radio which can 'call' other star
- *    systems if you have another ship of yours there, and you can always
- *    call a communications/market sat"
+ *    player. Perhaps your ship has an FTL radio which can "call" other
+ *    star systems if you have another ship of yours there, and you can
+ *    always call a communications/market sat"
  *   "FTL radio should be an instrument you interact with on the top deck,
  *    and it's basically an email inbox and live-chat between your ship and
  *    a rival or other ships."
@@ -21,6 +21,13 @@
  * The design is docs/superpowers/specs/2026-12-19-ftl-radio-design.md (with
  * its "Amended 2026-12-20" section). This file is build-order items 1 (the
  * window's rules only), 2, 3 and 4, and the amendment.
+ *
+ * So the radio is a place (shipdeck.js RADIO: a room on every hull, a set
+ * on its aft wall) and this is the window E opens there. NOTHING ELSE
+ * OPENS IT: there is no F-key, no panel number and no hotkey, and that is
+ * the design, not an omission - you go to the radio room to use the radio.
+ * (What reaches you away from it is a lamp, a chime and a line on F4 that
+ * say something is WAITING there: `waiting` below. None of them opens it.)
  *
  * WHY THIS IS NOT IN main.js. It has to be testable under plain node, and
  * four slices land here. So: no DOM, no canvas, no clock of its own. The
@@ -133,6 +140,13 @@
  * new RNG('radio|' + seed + '|...'), so nothing here moves a number any
  * other module was relying on. Nothing is added to the save version: three
  * additive fields (G.mail, G.callsigns, G.ftl), defaulted on load.
+ *
+ * WHAT IS NOT SAVED (slice 1's rule, kept 2026-12-21): `G.radio` is the
+ * open window - which tab, which line, the call or letter in front of
+ * you, the last refusal - and it is never written to a save (save.js
+ * snapshots named fields, and this is not one of them). A call in
+ * progress is gone on a reload, as a call is when the line drops; the
+ * mail, the book and the set's own state are the three fields above.
  */
 (function (global) {
   'use strict';
@@ -1375,7 +1389,7 @@
     var key = GEN + '|' + Math.floor(t / CACHE_S) + '|' + ((G.ftl && G.ftl.ring) ? 1 : 0) + '|' + Math.round(credits(G));
     if (R && R._c && R._c.key === key) return R._c.rows;
     var rows = ringRow(G).concat(shipRows(G), captainRows(G, t), powerRows(G), syndicateRows(G), relayRows(G));
-    SOURCES.calls.forEach(function (fn) { rows = rows.concat(fn(G) || []); });
+    rows = rows.concat(sourceRows(G, 'calls'));
     rows = rows.concat(regRow(G));
     if (R) R._c = { key: key, rows: rows };
     return rows;
@@ -1385,8 +1399,20 @@
       return { id: L.id, from: L.from, place: L.place, subject: L.subject, when: age(L.t, t), date: fmtDate(L.t),
                unread: !L.read, open: function (GG) { return openLetter(GG, L.id); } };
     });
-    SOURCES.inbox.forEach(function (fn) { rows = rows.concat(fn(G) || []); });
-    return rows;
+    return rows.concat(sourceRows(G, 'inbox'));
+  }
+  /* What the registered sources add (addSource). Slice 1's promise, kept
+   * when the two radio branches were made one (2026-12-21): a source that
+   * throws must not take the window down with it - its rows are simply
+   * not listed that frame - and a null row is not a line. */
+  function sourceRows(G, kind) {
+    var out = [];
+    SOURCES[kind].forEach(function (fn) {
+      var rows = null;
+      try { rows = fn(G); } catch (e) { rows = null; }
+      if (rows && rows.length) for (var i = 0; i < rows.length; i++) if (rows[i]) out.push(rows[i]);
+    });
+    return out;
   }
   function rowsOf(G, tab) { return tab === 'calls' ? callRows(G) : inboxRows(G); }
 
@@ -2194,7 +2220,7 @@
   function refuse(G, why) { if (G.radio) G.radio.note = why; return { ok: false, why: why }; }
 
   function act(G) {
-    var R = G.radio;
+    var R = G && G.radio;
     if (!R) return { ok: false, why: 'The set is off' };
     var rows = rowsOf(G, R.tab), row = rows[R.sel];
     if (!rows.length || !row) return refuse(G, 'Nothing to open');
@@ -2448,7 +2474,13 @@
     return v;
   }
 
-  function addSource(kind, fn) { if (SOURCES[kind] && typeof fn === 'function') { SOURCES[kind].push(fn); bump(null); } }
+  /* Says whether it took the source (slice 1's signature): a kind it
+   * does not know, or something that is not a function, is a no. */
+  function addSource(kind, fn) {
+    if (!SOURCES[kind] || typeof fn !== 'function') return false;
+    SOURCES[kind].push(fn); bump(null);
+    return true;
+  }
   function addNews(fn) { if (typeof fn === 'function') NEWS.push(fn); }
   function addCalendar(fn) { if (typeof fn === 'function') CALENDAR.push(fn); }
   function addRivalTopic(fn) { if (typeof fn === 'function') RIVAL_TOPICS.push(fn); }

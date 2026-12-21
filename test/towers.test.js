@@ -137,6 +137,28 @@ TOWERS.forEach(function (id) {
   check(id + ': and the aft bulkhead to starboard of the door, and to port wherever the radio room is not behind it',
         aftPanes.filter(function (v) { return v[0] > 0; }).length >= 6 &&
         !!rdT && !aftPanes.some(function (v) { return v[0] < 0 && v[0] > rdT.x0 + 1e-6; }), aftPanes.length / 6 + ' panes');
+  /* Either side of the door, as it was first held (`>= 12` corners), until
+   * the radio room came to stand just behind this bulkhead to port
+   * (2026-12-19, shipdeck.js RADIO). Glass there would show the stern
+   * through a room, so a port pane is left out where the room is behind it,
+   * and ONLY there: to starboard nothing changes, and to port every pane
+   * the starboard side has is either there or has the room behind it. On
+   * the Capital and the Carrier the bulkhead is one pane a side, so that
+   * leaves one. */
+  var rr = p.rooms.filter(function (q) { return q.kind === 'radio'; })[0];
+  var stbdV = aftPanes.filter(function (v) { return v[0] > 0; }), portV = aftPanes.filter(function (v) { return v[0] < 0; });
+  var hidden = 0, wrong = 0;
+  for (var pi = 0; pi < stbdV.length; pi += 6) {
+    var pxs = stbdV.slice(pi, pi + 6).map(function (v) { return v[0]; });
+    var a0 = Math.min.apply(null, pxs), a1 = Math.max.apply(null, pxs);
+    var behind = !!rr && -a1 < rr.x1 + SD.WALL_T && -a0 > rr.x0;
+    var there = portV.some(function (v) { return Math.abs(v[0] + a0) < 1e-6; }) && portV.some(function (v) { return Math.abs(v[0] + a1) < 1e-6; });
+    if (behind) hidden++;
+    if (behind === there) wrong++;
+  }
+  check(id + ': and the aft bulkhead to starboard of the door', stbdV.length >= 6, stbdV.length / 6 + ' panes');
+  check(id + ': and to port of it, except where the radio room stands behind the glass', wrong === 0 && portV.length === stbdV.length - hidden * 6,
+        portV.length / 6 + ' panes, ' + hidden + ' left out for the radio room');
   var lowGlass = d.meshes.portals.v.some(function (v) { return v[1] < p.floorY - 1; });
   check(id + ': no glass on the decks below', !lowGlass);
 
