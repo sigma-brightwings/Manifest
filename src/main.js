@@ -22467,7 +22467,7 @@
              * (Sim moverAt, 2026-11-09). */
             if (Render.setMoverStates) {
               var ap0 = G.arrivalPose;
-              Render.setMoverStates(ap0 && ap0.mover && G.ship && G.ship.arrival && G.ship.arrival.port === b.id ? [ap0.mover] : []);
+              Render.setMoverStates(ap0 && ap0.mover && G.ship && G.ship.arrival && G.ship.arrival.port === b.id ? (ap0.movers || [ap0.mover]) : []);
             }
           }
           /* A sea platform's mesh is in kilometres (Render.seaPlatformMesh),

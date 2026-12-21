@@ -160,11 +160,21 @@ console.log('--- the legs inside the station ---');
              * against its deck, so the carriage itself is asked about her
              * step in its own frame (where it was a quarter second ago),
              * and the rest of the station about her step through it. */
-            if (hit && cg && pose.ride === 'ride' && hit.part === path.carriage && prevCar !== null) {
+            /* AND A SLAB (2026-12-21): the spines' hub lift is ridden now
+             * (Sim extraRides) and drawn under her, so it is the same
+             * question - the car she stands on, a quarter second on, is not
+             * something she has flown through. Its run is the renderer's
+             * fitted one. */
+            var rideD = null;
+            if (hit && pose.ride === 'ride' && pose.car && hit.part === pose.car.node && prevCar !== null) {
+              if (cg && hit.part === path.carriage) rideD = cg.d;
+              else ((Render.portDoors(id) || {}).cars || []).forEach(function (cq) { if (cq.node === hit.part && cq.d) rideD = cq.d; });
+            }
+            if (rideD) {
               var df = pose.car.f - prevCar;
-              var a2 = [a[0] + cg.d[0] * df, a[1] + cg.d[1] * df, a[2] + cg.d[2] * df];
+              var a2 = [a[0] + rideD[0] * df, a[1] + rideD[1] * df, a[2] + rideD[2] * df];
               var h2 = Render.portSegmentHit(id, a2, b, doors);
-              if (!h2 || h2.part !== path.carriage) hit = null;
+              if (!h2 || h2.part !== hit.part) hit = null;
             }
             if (hit) { hits++; break; }
           }

@@ -40,6 +40,43 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-21, she flew down the hub lift's shaft instead of riding it)
+
+Astra, from her berth at Threshold Dock: "cargo elevators still have the
+ship fly down through them once the ship could technically reach the exit
+of the station - the elevator's travel must complete before the ship can
+move off it, and the slab cargo lifts need to sit flush with the floor
+plate at the top or bottom of the shaft."
+
+- At the three spine stations, the way between the heavy bay and the lower
+  bays takes two lifts: the hub lift (a flat slab) and hoist D. A route
+  rode one of them. The other was a corner of the drive: leaving berth 1 at
+  Threshold Dock she rode hoist D up, drove 36 m, and then sank 84 m down
+  the hub lift's shaft in five and a half seconds with the slab lying on
+  the hall floor under her. Arriving was the same thing upwards.
+- The slab was never drawn moving for anyone. Even where the hub lift was
+  the route's ride (the two near bays of the large spine) the ship rose and
+  the slab stayed down.
+- Now every lift on the way is ridden. She drives to the middle of the
+  slab, stops, the slab carries her the whole of its run, she stops again,
+  and only then drives off. Each lift is sent ahead to be waiting for her
+  and goes home after her. The same holds on the way in and on the way out.
+- At the foot of its run the hub slab lies flush in the hall floor. Where
+  she leaves it for the hoist, its deck stops level with the hoist's.
+- At the large spine's two near bays she now rides hoist D for the whole
+  of its run. Before, she rode the hub lift 30 m past the hoist's head,
+  flew down the hoist's bore over its car with up to 155 m of air under
+  her, and stepped off sideways part-way down.
+- The ride from the pad to berth 1 at Threshold Dock takes 87 s where it
+  took 76 s. The eleven seconds are the lift.
+- Measured on all 15 routed berths of the three spines, four times a
+  second: 8 of them call two lifts, 23 rides in all, and on every one she
+  is at rest on the deck from the moment it starts to the moment it stops
+  (`test/liftcarry.test.js`).
+- **Still open at the skimmers** (Anchor Yard is one): the way to the bays
+  beyond the sort hall crosses the sort lift's open shaft level, 56 to
+  183 m above the slab, for one and a half to two and a half seconds.
+
 ### Changed (2026-12-20, the transfer to the launch pad ends on the pad)
 
 Astra: "\"move to launch pad\" should also grant launch permission and
