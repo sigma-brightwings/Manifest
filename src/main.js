@@ -318,6 +318,11 @@
     G.title = null;
     G.menu = null;
     G.seed = seed;
+    /* Nobody starts a career still shedding a corridor (2026-12-21, review):
+     * the hold and the brake's glow belong to the arrival that made them,
+     * and neither is in a save, so a new career or a load (loadSlot comes
+     * through here first) took the last session's with it. */
+    G.corridorHold = 0; G.arrival = null;
     G.showcase = false;            // showcaseStart sets it, after this
     G.watch = null;                // arrivalWatchStart sets it, after this
     G.startLine = null; G.startLineIn = 0;
@@ -575,8 +580,15 @@
     var w = G.watch;
     if (!w || !G.ship || G.ship.crashed) return;
     /* Still in the corridor, or still glowing: the next jump waits until
-     * the last arrival is over, so each one is seen whole. */
-    if (G.hyper || G.arrival) { w.next = nowSeconds() + WATCH_GAP; return; }
+     * the last arrival is over, so each one is seen whole.
+     *
+     * OR STILL HELD (2026-12-21, the shield brake). The glow ends on the
+     * wall clock and the hold counts frames, so after a hidden tab the glow
+     * is gone and the drives are still held. The watch then counted a jump
+     * that doJump refused and sat out its full minute with nothing on
+     * screen (render.test.js, "then it goes again": jumps 2, no corridor).
+     * A held ship is still arriving. */
+    if (G.hyper || G.arrival || G.corridorHold > 0) { w.next = nowSeconds() + WATCH_GAP; return; }
     if (nowSeconds() < w.next) return;
     /* A lane with traffic on it is a corridor you FLY (openCorridor), and
      * that crossing runs for minutes with throttle and contacts to handle —
@@ -720,6 +732,31 @@
       if (mp) return { star: near[i].st, port: mp };
     }
     return null;
+  }
+
+  /* Set the ship that jumped down where the arrival orbit put a factory
+   * hull (enterSystem, THE SHIP THAT JUMPS IS THE SHIP THAT ARRIVES). She
+   * keeps everything that is hers; she takes the place, the motion and the
+   * facing; and what tied her to the system she left is let go. */
+  function carryAcross(keep, at) {
+    if (!keep || !at) return at || keep;
+    keep.pos = at.pos; keep.vel = at.vel;
+    keep.fwd = at.fwd; keep.up = at.up; keep.right = at.right;
+    keep.thrust = V.zero(); keep.throttle = 0;
+    keep.angRate = { pitch: 0, yaw: 0, roll: 0 };
+    keep.landed = false; keep.landedOn = null; keep.landedAt = null;
+    keep.docked = null; keep.dockOffset = null;
+    keep.arrival = null; keep.padHold = null; keep.departed = null;
+    keep.cleared = {}; keep.launchOk = null;
+    /* AND THREE MORE (2026-12-21, review). Keeping the whole ship kept
+     * these, which the factory hull never had: a tow cable, whose far end
+     * is a port id (measured: the cable hauled her onto the rail of
+     * whatever "b26" is in the new system, and the cruise drive was then
+     * refused for a port she had never called); a liner's boarding tube;
+     * and a bay a port had lent her. Jumping off a cable leaves the cable
+     * behind, as it did before this fix. */
+    keep.tow = null; keep.tether = null; keep.lentBay = null;
+    return keep;
   }
 
   function enterSystem(star, opts) {
@@ -885,10 +922,25 @@
         }
       }
       if (!arrived) G.ship = Sim.circularOrbit(host, G.sys, G.t, host.radius * 5.5, 0.12, 1.1);
-      G.ship.credits = keep.credits;
-      G.ship.fuel = keep.fuel;
-      G.ship.thrusterFuel = keep.thrusterFuel;
-      G.ship.cargo = keep.cargo;
+      /* THE SHIP THAT JUMPS IS THE SHIP THAT ARRIVES (2026-12-21). The
+       * orbits above come from Sim.circularOrbit, which is Sim.makeShip: a
+       * factory hull. Since October this copied four things onto it from
+       * the ship that jumped (credits, fuel, reaction mass, cargo) and
+       * flew the factory hull from then on, so every jump gave back a
+       * stock Talon. Measured on master with the real game under node
+       * (test/jumpkeeps.test.js): a Mule arrived a Talon; a fitted shield
+       * generator and loaded missiles were gone; hull damage was mended;
+       * the radiation dose, the systems' wear, the air, the registration
+       * and the power pips were as new. Found because the shield brake
+       * reads her shield pips as she comes out, and there were never any.
+       *
+       * So it is turned round: the factory hull is only WHERE she comes
+       * out and which way she faces, and the ship that jumped is kept
+       * whole and set down there. What is cleared is what belonged to the
+       * system she left, because port ids are per system ("b26" is some
+       * other body here): her clearances, her departure record, her launch
+       * grant, anything of a port's rail. */
+      G.ship = carryAcross(keep, G.ship);
       Sim.refreshShip(G.ship);
       G.dockTarget = null;
       G.dockStatus = null;
@@ -1846,6 +1898,10 @@
       : host.radius * 0.55;
     if (startAlt < host.radius * 0.06) startAlt = host.radius * 0.25;
 
+    /* A new hull is not mid-brake (2026-12-21, review): crash or die inside
+     * the hold and the replacement, parked above the home port, was refused
+     * cruise for a corridor she never flew. */
+    G.corridorHold = 0; G.arrival = null;
     var prev = keepShip ? G.ship : null;
     G.ship = Sim.circularOrbit(host, G.sys, atTime, startAlt,
                                station ? station.orbit.inc : 0.05, 0.6);
@@ -4734,6 +4790,13 @@
      * exists: a pilot told to thrust, thrusting, and still refused. It
      * says what is happening; the callers say what comes after. */
     if (G.ship.padHold) return 'The car is setting you down on the pad';
+    /* AND WHILE SHE SHEDS THE CORRIDOR (2026-12-21, the shield brake). Not
+     * the port's hold, but the same answer from the same four callers: the
+     * cruise drive, a new jump and the intercept assist wait until the exit
+     * field has stopped her, and say how long that is. Thrusters and guns
+     * are hers throughout. How long depends on her shield pips as she came
+     * out (startArrival). */
+    if (G.corridorHold > 0) return 'Still shedding the corridor, ' + Math.ceil(G.corridorHold) + ' s to go';
     return '';
   }
 
@@ -5634,7 +5697,11 @@
          * on under thrust, slowly, which still gets there. */
         if (!ad.cruiseTry || ad.elapsed - ad.cruiseTry > 1) {
           ad.cruiseTry = ad.elapsed;
-          if (cruiseLock().can && G.ship.thrusterFuel > 0.5) toggleCruise(true);
+          /* Not while the port or the corridor has her (2026-12-21):
+           * toggleCruise would refuse aloud, once a second, at a pilot who
+           * asked for nothing. The approach waits in silence and tries
+           * again. */
+          if (!portHasYou() && cruiseLock().can && G.ship.thrusterFuel > 0.5) toggleCruise(true);
         }
       }
       if (G.cruise) return V.zero();
@@ -8901,6 +8968,12 @@
       }
       return;
     }
+    /* THE CORRIDOR HOLD RUNS DOWN (2026-12-21, startArrival). In REAL
+     * seconds, like the glow it goes with: time warp does not shorten it,
+     * or warp would be the way out of a wait that is the price of the
+     * brake. And not while paused (or in the menu, above), so a pause
+     * cannot be sat through either. */
+    if (G.corridorHold > 0 && !G.paused) G.corridorHold = Math.max(0, G.corridorHold - dtReal);
     /* Route this system's station berths ahead of any arrival, 3 ms a frame
      * (Sim.warmTransfers): the first routed arrival at a berth used to pay
      * its whole route search in the frame the rail first asked. The port
@@ -9242,6 +9315,18 @@
        * long in-system crossing is exactly where an unshielded ship meets
        * her grain. Cruise runs on real time, so that is the step. */
       if (!G.paused) stepShipSystems(dtReal);
+      /* AND THE RING RUNS DOWN (2026-12-21, review). This branch returns
+       * before Combat.update, which is where the brake's ring is stepped,
+       * so a ship that came out hard and went straight into cruise (the
+       * very thing a fast brake is for) was still ringing a full 24 s
+       * however far she flew. Cruise runs on real time, so that is the
+       * step, in the wind where she is now. Recharge does not run in
+       * cruise and never did; that is not changed here. */
+      var SBc = global.ShieldBrake;
+      if (SBc && SBc.ringing(G.ship)) {
+        var wc = SBc.windAt(G.ship.pos, G.sys, G.t);
+        SBc.stepRing(G.ship, wc ? wc.k : 0, dtReal);
+      }
       if (Eco) Eco.update(G.sys, G.t, G.ship.pos, Sim.bodyPosition);
       G.cam.target = V.clone(G.ship.pos);
       G.trajectory = null;
@@ -12671,16 +12756,33 @@
    * absolute one would also be carried off by whatever orbit she came out
    * into. The cloud the rift leaves is the arrival wake leaveOwnWake already
    * put farther back. */
+  /* THE SHIELD SETS THE BRAKE (2026-12-21, shieldbrake.js). Astra: "for
+   * the braking can we have the shields turned up higher for faster
+   * braking, but at the cost of brightening or lengthening the amount of
+   * time the shields respond to being impinged upon by solar wind?", to
+   * "matter in play", "paid in shield". The shield pips she holds at this
+   * moment scale the drag (`f`), the price comes off the shield here, once,
+   * and the drives are held until she has stopped (`G.corridorHold`, real
+   * seconds: see portHasYou and update). Measured, a harder brake does not
+   * bring her out usefully nearer the world (about 1.7 s of cruise), so
+   * what it buys is being free of the corridor sooner: 8.0 s at four pips
+   * against 11.3 balanced and 16.3 at none. The look reads the same factor,
+   * so what she sees is the brake she got. The hold is not saved: a reload
+   * mid-brake comes back free, as the glow comes back gone. */
   function startArrival() {
     if (!G.ship) return;
-    G.arrival = { at: nowSeconds(), fwd: V.clone(G.ship.fwd), up: V.clone(G.ship.up) };
+    var SBk = global.ShieldBrake;
+    var q = SBk ? SBk.apply(G.ship) : { factor: 1, stopS: Slip.arrivalStop(1) };
+    G.arrival = { at: nowSeconds(), fwd: V.clone(G.ship.fwd), up: V.clone(G.ship.up),
+                  f: q.factor, stopS: q.stopS };
+    G.corridorHold = q.stopS;
   }
   function arrivalNow() {
     var a = G.arrival;
     if (!a || !G.ship) return null;
     var sec = nowSeconds() - a.at;
     if (sec < 0) return null;
-    var brake = Slip.arrivalBrake(sec), rift = Slip.arrivalRift(sec);
+    var brake = Slip.arrivalBrake(sec, a.f || 1), rift = Slip.arrivalRift(sec);
     if (brake.done && rift.done) { G.arrival = null; return null; }
     var glow = Render.arrivalGlow(brake.T, Slip.ARRIVAL_T0);
     return { sec: sec, brake: brake, rift: rift,
@@ -20941,8 +21043,15 @@
     row('hull', Math.max(0, Math.round(G.ship.hullHp)) + ' / ' + G.ship.hullMax,
         hullFrac < 0.25 ? '#ff5a5a' : hullFrac < 0.6 ? '#ffb86b' : '#7dffb0');
     if (G.ship.shield) {
-      row('shield', Math.round(G.ship.shieldHp) + ' / ' + Combat.MODULES.shield.cap,
-          G.ship.shieldHp > 5 ? '#7dfaff' : '#ffb86b');
+      /* RINGING FROM THE BRAKE (2026-12-21, shieldbrake.js): said on the
+       * same row, with the seconds left, in amber. A shield that is not
+       * recharging and will not give cover has to say why somewhere she is
+       * already looking; in deep space, with no wind to light the field,
+       * this is the only place it shows. Same row, not a new one: the
+       * panel is full and a new row would push FRAME off the bottom. */
+      var ringS = global.ShieldBrake && global.ShieldBrake.ringing(G.ship) ? Math.ceil(G.ship.shieldRing) : 0;
+      row('shield', Math.round(G.ship.shieldHp) + ' / ' + Combat.MODULES.shield.cap + (ringS ? ' ring ' + ringS + 's' : ''),
+          ringS ? '#ffb86b' : G.ship.shieldHp > 5 ? '#7dfaff' : '#ffb86b');
     }
     /* Gear, but only when it is DOWN. An indicator that is always lit is
      * wallpaper; one that appears only in the state you might have
@@ -24341,22 +24450,28 @@
    * harder as the square root of its light (a soft lean, not a law - mass
    * loss does not follow luminosity tidily). Nought in deep space, nought
    * past where it would be invisible. Nearest star in the system wins. */
-  var WIND_K_AU = 0.6;
+  /* 2026-12-21: the rule itself moved to shieldbrake.js (windAt), unchanged,
+   * because the shield's ring now runs down by the same wind and the rules
+   * and the drawing must not disagree about what the wind is. WIND_K_AU
+   * went with it. */
   function stellarWind(pos) {
-    var stars = G.sys && (G.sys.stars || (G.sys.root ? [G.sys.root] : null));
-    if (!stars || !pos) return null;
-    var best = null;
-    for (var i = 0; i < stars.length; i++) {
-      var st = stars[i];
-      if (!st || st.kind !== 'star') continue;
-      var sp = Sim.bodyState(st, G.sys, G.t).pos;
-      var d = V.dist(pos, sp) / AU;
-      if (!(d > 0)) continue;
-      var k = WIND_K_AU * Math.sqrt(st.luminosity || 1) / (d * d);
-      if (!best || k > best.k) best = { k: Math.min(1, k), dir: V.scale(V.sub(sp, pos), 1 / (d * AU)) };
-    }
-    return best && best.k > 0.004 ? best : null;
+    return global.ShieldBrake ? global.ShieldBrake.windAt(pos, G.sys, G.t) : null;
   }
+  /* A SHIELD STILL RINGING FROM THE BRAKE (2026-12-21) glows brighter at
+   * rest and answers the wind harder: Astra's "brightening ... the shields
+   * respond to being impinged upon by solar wind". Both scale with how
+   * much ring is left (ShieldBrake.ringGlow, 1 at a full 24 s).
+   *
+   * MEASURED, not guessed (doctrine 6), on the software renderer, a Talon
+   * 0.8 AU from Mirven (wind 0.51), mean light over the shell beside the
+   * hull: idle 64.6; ringing 24 s, 82.0 at RING_LIT 0.25 and 88.1 at 0.40;
+   * ringing 12 s, 74.4 and 77.6. So 0.40: a third brighter than idle at a
+   * full ring, a fifth at half. What shows is mostly the wind's rose, which
+   * RING_WIND takes to its cap near a star; the floor alone (deep space, no
+   * wind) barely shows, which is why the STATUS panel also says she is
+   * ringing. A hit still out-shines it: a hit has its ripples, and fades
+   * the rose out. Not yet seen on a real GPU. */
+  var RING_LIT = 0.40, RING_WIND = 1.5;
   function playerShieldShell(ctx, cam) {
     var s = G.ship;
     var cap = s.shield ? Combat.MODULES.shield.cap : 0;
@@ -24399,7 +24514,9 @@
      * The ripple is an ordinary impact pointed down the nose: the same
      * spot-spread-dissipate curve, so it reads as the field, not a new
      * effect. */
-    lit = Math.max(lit, SHIELD_IDLE_LIT);
+    var ring = global.ShieldBrake ? global.ShieldBrake.ringGlow(s) : 0;
+    var idleLit = SHIELD_IDLE_LIT + RING_LIT * ring;
+    lit = Math.max(lit, idleLit);
     var hitLit = lit;
     var pulseAge = nowS - shieldWatch.pulseAt;
     if (pulseAge >= 0 && pulseAge <= Render.SHIELD_FLASH_LIFE) {
@@ -24412,7 +24529,10 @@
       /* The rose of the star's wind on a field at rest (render.js WIND_ROSE),
        * fading out while a hit has it lit in its own colour. */
       var wind = stellarWind(s.pos);
-      if (wind) wind.k *= 1 - Math.max(0, (hitLit - SHIELD_IDLE_LIT) / (1 - SHIELD_IDLE_LIT));
+      if (wind) {
+        wind.k = Math.min(1, wind.k * (1 + RING_WIND * ring));
+        wind.k *= 1 - Math.max(0, (hitLit - idleLit) / (1 - idleLit));
+      }
       Render.drawShellField(ctx, cam, s, shipLen(s), 'hull:' + (s.hullId || 'talon'),
                             s.shieldHp / cap, lit, live, nowS, heat, wind);
     } else {
@@ -25093,8 +25213,14 @@
       ctx.font = 'bold 12px ui-monospace, monospace';
       var hf = Math.min(1, (G.ship.heat || 0) / Sim.HEAT_LIMIT);
       var broke = !G.ship.silent;
+      /* 2026-12-21 (review): a shield ringing from a hard brake out of
+       * slipspace drops cover too (combat.js), and this strip had no word
+       * for it: she came out dark, the strip went amber and said nothing
+       * at all for twenty-four seconds. A refusal carries its reason. */
+      var ringing = global.ShieldBrake && global.ShieldBrake.ringing(G.ship);
       var why = G.ecmOn ? 'ECM IS ON' : (G.t < (G.silentBreakUntil || 0)) ? 'COVER BROKEN ' + Math.ceil(G.silentBreakUntil - G.t) + ' s'
-              : ((G.ship.throttle || 0) > Combat.SILENT.throttle) ? 'BURNING TOO HARD' : '';
+              : ((G.ship.throttle || 0) > Combat.SILENT.throttle) ? 'BURNING TOO HARD'
+              : ringing ? 'SHIELD RINGING ' + Math.ceil(G.ship.shieldRing) + ' s' : '';
       var sl = (broke ? why : 'SILENT RUNNING') + '  ·  heat ' + Math.round((G.ship.heat || 0)) + ' / ' + Sim.HEAT_LIMIT + '  ·  [SHIFT+X]';
       var sw2 = ctx.measureText(sl).width + 24, sx2 = (w - sw2) / 2, sy2 = h / 2 + 92;
       panel(ctx, sx2, sy2, sw2, 24, false);
@@ -28563,6 +28689,10 @@
   /* The F4 row's "transfer to exit pad", for the console and for
    * padrelease.test, which drives it the way the row does. */
   G.exitTransfer = exitTransfer;
+  /* For shieldbrakeplay.test.js: coming out of the corridor without flying
+   * a whole jump each time, and reading the brake she is on. */
+  G.startArrival = startArrival;
+  G.arrivalNow = arrivalNow;
   G.miningStart = miningStart;   // crewoffer.test.js boots the link and counts who is aboard
   G.arrivalWatchStart = arrivalWatchStart;
   G.noGroundHere = noGroundHere;
