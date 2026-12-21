@@ -160,14 +160,16 @@ function walk(seed) {
   offScreen(function () { for (k = 0; k < 4000 && tut.step === 'launch'; k++) frame(); });
   moved(tut, 'launch', seed);
 
-  /* CLIMB, on a ground start: hold W in the SHIP frame. */
+  /* CLIMB, on a ground start: the car has set her down on the pad
+   * (2026-12-18), so hold R - it starts the drive, then lifts her. */
   if (tut.surfaceStart) {
     check(seed + ': a ground start climbs next', tut.step === 'climb', tut.step);
+    check(seed + ': standing on the launch pad', !!G.ship.landed && !!G.ship.landedAt && G.ship.landedAt.pad === home.id);
     holds(tut, seed);
     offScreen(function () {
-      G.keys.w = true;
+      G.keys.r = true;
       for (k = 0; k < 20000 && tut.step === 'climb'; k++) frame();
-      G.keys.w = false;
+      G.keys.r = false;
     });
     moved(tut, 'climb', seed);
     check(seed + ': ...and climbed, not crashed', !G.ship.crashed);
