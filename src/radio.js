@@ -463,6 +463,24 @@
     'order.goto': { say: 'an ORDER to move her', ask: 'as an order to move her' },
     'order.recall': { say: 'an ORDER to stand her down', ask: 'as an order to stand her down' }
   };
+  /* WEIGHT THAT DEPENDS ON WHO HEARS IT (review, 2026-12-21). To the
+   * Syndicate an apology IS a payment — syndicateReply settles the
+   * hunters' price on it, credits leaving — so the model alone reading
+   * "an apology" on that line paid a debt on one Enter. Everywhere else
+   * an apology costs nothing, and stays light. */
+  var WEIGHTY_AT = {
+    syndicate: { apologise: { say: 'an apology, which the Syndicate takes as PAYMENT', ask: 'as an offer to pay' } }
+  };
+  function weightOf(intent, context) {
+    var at = context && WEIGHTY_AT[context.kind];
+    return (at && at[intent]) || WEIGHTY[intent] || null;
+  }
+  /* The words for a read already marked weighty, which carries no context. */
+  function weightWords(intent) {
+    if (WEIGHTY[intent]) return WEIGHTY[intent];
+    for (var k in WEIGHTY_AT) if (WEIGHTY_AT[k][intent]) return WEIGHTY_AT[k][intent];
+    return { say: 'something that cannot be taken back', ask: 'as it stands' };
+  }
   function Rd() { return global.Reader; }
 
   var NEGATORS = { not: 1, no: 1, never: 1, without: 1, wont: 1 };
@@ -651,7 +669,7 @@
     }
     if (intent === 'order.report' && context && context.kind !== 'ship') intent = 'unknown';
     var out = { intent: intent, slots: slots, readAs: readAs(intent, slots), score: top, by: 'phrase matcher',
-                anchored: top > 0, weighty: !!WEIGHTY[intent] };
+                anchored: top > 0, weighty: !!weightOf(intent, context) };
     for (var dn in denied) { out.denied = denied; break; }
     /* RULE 5: a line the matcher could not place is offered back as the
      * two readings its words come nearest to, never acted on as either. */
@@ -760,10 +778,10 @@
       if (opts.mode !== 'hybrid' && lex.intent !== 'unknown' && lex.score >= 2) return lex;
       if (margin && top.s - second < margin) return unsureOf();
       var intent = top.intent;
-      if (WEIGHTY[intent] && top.s < opts.tau + (opts.weighty || 0)) return unsureOf();
+      if (weightOf(intent, context) && top.s < opts.tau + (opts.weighty || 0)) return unsureOf();
       if (intent === 'order.goto' && !lex.slots.place && lex.intent !== 'unknown') return lex;
       return { intent: intent, slots: lex.slots, readAs: readAs(intent, lex.slots), score: top.s,
-               by: MODEL.name || 'model', byModel: true, anchored: false, weighty: !!WEIGHTY[intent],
+               by: MODEL.name || 'model', byModel: true, anchored: false, weighty: !!weightOf(intent, context),
                denied: lex.denied };
     });
   }
@@ -795,11 +813,17 @@
       var embed = MODEL.embed, protos = MODEL.protos;
       var run = function () { return embedRead(j.text, embed, protos, context); };
       var apply = function (r) { d.read = r; d.reader = r.by === 'phrase matcher' && r.unsureBy ? r.unsureBy : r.by; d.choice = -1; };
-      if (J) J.refine(d, function () { return holder.draft === d; }, run, apply);
+      /* A reading the player CHOSE is not overwritten (review, 2026-12-21):
+       * Up/Down and Enter work while the model is reading, and its answer
+       * landing after a choice replaced the player's pick with its own —
+       * the game picking for them after all (rule 5). A choice closes the
+       * window, as a send does. */
+      var live = function () { return holder.draft === d && !(d.read && d.read.chosen); };
+      if (J) J.refine(d, live, run, apply);
       else {
         d.pending = true;
         run().then(function (r) {
-          if (holder.draft !== d) return;
+          if (!live()) return;
           apply(r); d.pending = false;
         }, function () { if (holder.draft === d) d.pending = false; });
       }
@@ -813,9 +837,14 @@
   }
   /* Rule 6: what the second confirmation says, or null if none is owed. */
   function confirmOf(d) {
-    var J = Rd();
-    if (!d || !J || !J.needsConfirm(d.read) || d.confirmed) return null;
-    var w = WEIGHTY[d.read.intent];
+    /* Without reader.js the same test, inline (review, 2026-12-21): this
+     * returned null whenever Reader was missing, so a model installed
+     * bare sent a model-alone THREAT on one Enter. Rule 6 is not the
+     * guard's to give or take. */
+    var J = Rd(), rd = d && d.read;
+    var need = J ? J.needsConfirm(rd) : !!(rd && rd.weighty && rd.byModel && !rd.anchored && !rd.chosen);
+    if (!d || !need || d.confirmed) return null;
+    var w = weightWords(rd.intent);
     return 'Read as ' + w.say + '. Send it ' + w.ask + '?';
   }
   /* Take rule 5's choice n (0 or 1) as the reading of the draft. */
@@ -823,6 +852,7 @@
     var d = holder && holder.draft, ch = choicesOf(d);
     if (!ch[n]) return { ok: false, why: 'There is no reading ' + (n + 1) + ' to choose' };
     d.read = chosenRead(d.read, ch[n].intent); d.reader = 'your choice'; d.choice = -1;
+    d.pending = false;                   // the choice ends the model's window
     return { ok: true, readAs: d.read.readAs };
   }
   /* A generative writer, if one is ever wanted (the amendment's open

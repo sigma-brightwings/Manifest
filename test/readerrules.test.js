@@ -627,6 +627,98 @@ radioItems.forEach(function (it) { ORACLE[it.text] = it.intent; });
   Radio.say(G12, 'price of grain');
   check('a price asked is its own stated fee, on a send the player confirmed', c1 - G12.ship.credits === Radio.PRICE_FEE, c1 - G12.ship.credits);
 
+  section('--- review, 2026-12-21: what the adversarial pass broke ---');
+  /* RULE 11, multi-byte. The limit counts UTF-16 units, and a character
+   * outside the basic plane straddling 400 with no space near was cut in
+   * half, leaving a lone surrogate in the draft and in the save. */
+  var astral = new Array(400).join('a') + '\ud83d\ude00 and the rest';
+  var ja = Reader.junk(astral), lastA = ja.text.charCodeAt(ja.text.length - 1);
+  check('a cut never leaves half a character', ja.cut && !(lastA >= 0xd800 && lastA <= 0xdbff) && ja.text.length <= Reader.MAX_CHARS,
+        ja.text.length + ' ' + lastA.toString(16));
+  var jb = Reader.junk(new Array(399).join('b') + '\ud83d\ude00' + new Array(20).join('c'));
+  check('and a whole one that fits is kept', jb.text.slice(-2) === '\ud83d\ude00', jb.text.length);
+
+  /* RULE 5: a choice made inside the model's window stands. The matcher's
+   * "did not follow" rows are there at once; the model answering after a
+   * pick used to replace it with its own reading. */
+  fresh();
+  var slowR = radioFake('agree', { oracle: { 'what happening': 'greet' }, delay: 100 });
+  await installRadio(slowR, 'slow-model');
+  var Gc = K.makeG('kawartha', stars[0]);
+  Radio.open(Gc); openRow(Gc, function (r) { return r.kind === 'relay'; });
+  K.type(Gc, 'what happening'); enter(Gc);
+  check('(the matcher offers a reading while the model is still at it)', Radio.view(Gc).call.pending === true && Radio.choices(Gc).length > 0,
+        JSON.stringify(Radio.choices(Gc)));
+  Radio.key(Gc, 'ArrowDown'); enter(Gc);          // take the first offered reading
+  var chosenAs = Radio.view(Gc).call.readAs;
+  advance(100); await settle();
+  var vc = Radio.view(Gc).call;
+  check('Radio: the model\'s answer after a choice does not overwrite it', vc.readAs === chosenAs && vc.readAs === 'asking the news', vc.readAs);
+  check('and the draft is not left "reading"', vc.pending === false);
+  fresh();
+  /* The wrong model, answering 100 ms late. */
+  var slowM = (function (inner) {
+    var f = function (texts) {
+      var p = inner(texts);
+      if (texts.every(function (t) { return M_PROTO[t] != null; })) return p;
+      return p.then(function (v) { return new Promise(function (res) { Reader.configure().setTimeout(function () { res(v); }, 100); }); });
+    };
+    return f;
+  })(msgFake('wrong', { wrong: 'cargo|contraband' }));
+  await installMsg(slowM, 'slow-model');
+  var Gm = K.makeG('kawartha', stars[0]);
+  var dm = M.draft(Gm, Gm.sys, Gm.t, 'message', 'zorp the hold', null);
+  await settle();                                 // the model is asked; its answer is 100 ms off
+  check('(Messages: the matcher offers readings at once)', dm.pending === true && dm.unsure && dm.unsure.choices.length === 2);
+  M.choose(Gm, dm, 0);
+  var chosenM = JSON.stringify(dm.claims.cargo);
+  advance(100); await settle();
+  check('Messages: the model\'s answer after a choice does not overwrite it', JSON.stringify(dm.claims.cargo) === chosenM && dm.claims.cargo.by === 'your choice',
+        JSON.stringify(dm.claims.cargo));
+  check('and the draft is not left "reading"', dm.pending === false);
+
+  /* RULE 6, in a hail. A scanning captain records a hail's lie, so a lie
+   * that rests on the model's reading alone asks first, as a distress
+   * call's does. */
+  fresh();
+  await installMsg(msgFake('wrong', { wrong: 'cargo|contraband' }), 'wrong-model');
+  var Gh = K.makeG('kawartha', stars[0]);
+  var dh = M.draft(Gh, Gh.sys, Gh.t, 'message', 'zorp the hold', null);
+  await settle(); advance(1); await settle();
+  check('Messages: a hail whose lie the model alone read asks a second time',
+        dh.claims.cargo && dh.claims.cargo.by === 'model' && /^Read as a LIE: cargo/.test(dh.confirm || ''), dh.confirm);
+  var saidH = [], sh = M.sendMessage(Gh, Gh.sys, Gh.t, {}, dh, { say: function (m) { saidH.push(m); } });
+  check('and is not sent unconfirmed — refused in words', sh && sh.ok === false && /^Not sent/.test(sh.why) && /^Not sent/.test(saidH[0] || ''),
+        sh && sh.why);
+  var dh2 = M.draft(Gh, Gh.sys, Gh.t, 'message', 'Carrying narcotics', null);
+  check('a lie in the player\'s own words asks nothing', dh2.claims.cargo && dh2.claims.cargo.by !== 'model' && !dh2.confirm,
+        JSON.stringify(dh2.claims.cargo) + ' ' + dh2.confirm);
+
+  /* RULE 6, where weight depends on the listener: to the Syndicate an
+   * apology IS a payment (syndicateReply settles on it). */
+  fresh();
+  await installRadio(radioFake('wrong', { wrong: 'apologise' }), 'wrong-model');
+  var Gs = K.makeG('kawartha', stars[0]);
+  Gs.grudge = { v: K.Hunters.GRUDGE_AT + 1, since: Gs.t };
+  Radio.update(Gs, Gs.sys, Gs.t, { now: 0 });
+  Radio.open(Gs);
+  var os = Radio.openCall(Gs, { kind: 'syndicate' });
+  check('(a Syndicate line, with a grudge to square)', os.ok, os.why);
+  var cs0 = Gs.ship.credits;
+  K.type(Gs, 'zorp'); enter(Gs); await settle(); advance(1); await settle();
+  var ns = Radio.view(Gs).call.lines.length;
+  enter(Gs);
+  var vs = Radio.view(Gs);
+  check('an apology the model alone read on the Syndicate line asks first: it is a payment there',
+        vs.call.lines.length === ns && Gs.ship.credits === cs0 && /PAYMENT/.test(vs.note || ''), vs.note);
+  enter(Gs);
+  check('and the second Enter pays', Gs.ship.credits < cs0 && !Gs.grudge, Gs.ship.credits + ' ' + cs0);
+  var raC = Radio.read('sorry', { kind: 'captain', places: [], people: [] });
+  var raS = Radio.read('sorry', { kind: 'syndicate', places: [], people: [] });
+  check('an apology to anyone else stays light; to the Syndicate it is weighty',
+        raC.intent === 'apologise' && raC.weighty === false && raS.intent === 'apologise' && raS.weighty === true,
+        raC.intent + ' ' + raC.weighty + ' / ' + raS.weighty);
+
   section('--- the readers without reader.js at all ---');
   /* Messages and Radio look Reader up when they use it: with it gone they
    * read as they did before the rules (the matcher; an unguarded model). */
@@ -640,6 +732,19 @@ radioItems.forEach(function (it) { ORACLE[it.text] = it.intent; });
   check('and names its reader', Radio.readerLine() === 'reading by phrase');
   var d0 = M.draft(G0, G0.sys, G0.t, 'distress', 'drive failure', null);
   check('Messages still reads', d0.claims.situation && d0.claims.situation.value === 'drive' && !d0.unsure);
+  /* Rule 6 is not the guard's to give or take (review, 2026-12-21): a
+   * model installed bare, with no reader.js, still asks before a weighty
+   * read it reached alone goes out. */
+  var bare = radioFake('wrong', { wrong: 'order.recall' });
+  Radio.useEmbedder(bare, await Radio.preparePrototypes(bare), 'bare-model');
+  var Gb = K.makeG('kawartha', stars[0]);
+  K.parkedShip(Gb, 'Ninepin', 0);
+  Radio.open(Gb); openRow(Gb, function (r) { return r.kind === 'ship' && /Ninepin/.test(r.name); });
+  K.type(Gb, 'zorp the lot'); enter(Gb); await settle(); await settle();
+  var nb = Radio.view(Gb).call.lines.length;
+  enter(Gb);
+  check('a weighty read by a bare model still asks before it is sent', Radio.view(Gb).call.lines.length === nb &&
+        /ORDER/.test(Radio.view(Gb).note || ''), Radio.view(Gb).note + ' ' + Radio.view(Gb).call.readAs);
   global.Reader = saved;
 
   K.done();

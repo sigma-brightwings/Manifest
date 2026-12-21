@@ -294,9 +294,10 @@
    * embedRead's measured reading is unchanged:
    *   unsure  rule 5: a slot the model filled whose top two values are
    *           nearer than this is "did not follow", both offered;
-   *   weighty rule 6: a distress call carrying a lie is the weighty thing
-   *           this reader sends — a lie that rests on a model-read claim
-   *           needs tau + this, and asks twice even then;
+   *   weighty rule 6: a lie is the weighty thing this reader sends — in
+   *           a distress call, and (review, 2026-12-21) in a hail, where a
+   *           scanning captain records it — a lie that rests on a
+   *           model-read claim needs tau + this, and asks twice even then;
    *   near    rule 5: a value within this under tau is offered, never
    *           acted on, when nothing in the message could be read. */
   var FALLBACK = { unsure: 0.02, weighty: 0.06, near: 0.1 };
@@ -668,7 +669,8 @@
    *   unsure   rule 5: null | { say: 'did not follow', choices: [{ slot,
    *            value, label, score }] } — up to two readings to offer
    *   confirm  rule 6: null | 'Read as a LIE ... Send it anyway?' — a
-   *            distress call whose lie rests on the model's reading alone
+   *            distress call or hail whose lie rests on the model's
+   *            reading alone
    *   confirmed set by Messages.confirm(d), the second yes
    *
    * HOW screens.js SHOULD SHOW THEM (not wired here: screens.js belongs
@@ -681,7 +683,7 @@
    *     `Messages.choose(G, d, i)` — then the rows rebuild as usual;
    *   - when `d.confirm && !d.confirmed`, the Send row becomes
    *     `d.confirm` and its fn `Messages.confirm(d)` (the rows rebuild with
-   *     an ordinary Send); only then does Send call sendDistress;
+   *     an ordinary Send); only then does Send call sendDistress (or sendMessage);
    *   - when `d.refused`, a disabled row saying it, and only Edit/Cancel. */
   function claimWords(slot, value) { return WORDS[slot] && WORDS[slot][value] || value; }
   /* Rule 5 and rule 6, applied to the model's reading once it is in. */
@@ -707,9 +709,10 @@
         c[slot] = null;
         return;
       }
-      /* Rule 6: a lie in a distress call, on the model's word alone, must
+      /* Rule 6: a lie in a distress call or a hail (a hail since review,
+       * 2026-12-21 — see confirmFor), on the model's word alone, must
        * clear a higher bar; below it, it is offered, not read. */
-      if (kind === 'distress' && !truthOf(G, sys, t, slot, cl) && cl.score < EMBED.tau + FALLBACK.weighty) {
+      if ((kind === 'distress' || kind === 'message') && !truthOf(G, sys, t, slot, cl) && cl.score < EMBED.tau + FALLBACK.weighty) {
         offer(slot, cl.value, cl.score);
         c[slot] = null;
       }
@@ -742,8 +745,14 @@
   /* Rule 6: what to ask when a distress call's lie rests on a claim only
    * the model read — no anchor phrase, so no exact words of the player's
    * say it. Null when nothing needs asking. */
+  /* HAILS TOO (review, 2026-12-21). This asked only of distress calls,
+   * but a hail's lie costs as well: a lawful captain close enough to scan
+   * your hold records it as a lie, or as exploitation (sendMessage), and
+   * the lies count goes up. Sent on the model's word alone, that lie was
+   * never a conscious one — and "every lie in this game is a conscious
+   * one" (the head of this file; rule 12). */
   function confirmFor(d) {
-    if (!d || d.kind !== 'distress' || !d.check) return null;
+    if (!d || (d.kind !== 'distress' && d.kind !== 'message') || !d.check) return null;
     var byModel = d.check.lies.filter(function (l) {
       var c = l.slot !== 'distress' && d.claims[l.slot];
       return c && c.by === 'model';
@@ -778,11 +787,18 @@
         d.reader = MODEL.name;
         d.confirm = confirmFor(d);
       };
-      if (R) R.refine(d, function () { return G.msgDraft === d; }, run, apply);
+      /* A READING THE PLAYER CHOSE IS NOT OVERWRITTEN (review, 2026-12-21).
+       * The matcher's "did not follow" rows are on screen at once, so a
+       * player can pick one inside the 250 ms window; the model's answer
+       * landing after that replaced their choice with its own reading —
+       * the game picking for them after all (rule 5). A choice closes the
+       * window, as a send does. */
+      var live = function () { return G.msgDraft === d && !playerChose(d); };
+      if (R) R.refine(d, live, run, apply);
       else {
         d.pending = true;
         run().then(function (c) {
-          if (G.msgDraft !== d) return;
+          if (!live()) return;
           apply(c); d.pending = false;
         }, function () {
           if (G.msgDraft === d) d.pending = false;   // the matcher's reading stands
@@ -802,7 +818,16 @@
     d.check = check(G, G.sys || null, G.t, d.claims, d.kind);
     d.unsure = null;
     d.confirm = confirmFor(d);
+    /* The yes stands for the question it answered and no other, as in
+     * sendRefusal; and a choice ends the model's window (draft, above),
+     * so nothing is left saying "reading". */
+    d.confirmed = !!d.confirm && d.confirm === d.confirmedAsk;
+    d.pending = false;
     return { ok: true, readAs: describeClaims(d.claims) };
+  }
+  function playerChose(d) {
+    var c = d && d.claims;
+    return !!(c && ['cargo', 'situation', 'threat'].some(function (s) { return c[s] && c[s].by === 'your choice'; }));
   }
   /* Rule 6's second yes. */
   function confirm(d) {
@@ -827,8 +852,8 @@
   function sendRefusal(d, G, sys, t) {
     if (!d) return 'Nothing to send.';
     if (d.refused) return d.refused;
-    if (G && d.kind === 'distress' && d.claims) {
-      d.check = check(G, sys, t, d.claims, 'distress');
+    if (G && (d.kind === 'distress' || d.kind === 'message') && d.claims) {
+      d.check = check(G, sys, t, d.claims, d.kind);
       var ask = confirmFor(d);
       /* The yes stands for the question it answered (`confirmedAsk`),
        * and for no other. */
@@ -1286,7 +1311,7 @@
   function sendMessage(G, sys, t, contact, d, hooks) {
     var Cap = global.Captains;
     function say(m, secs) { if (hooks && hooks.say) hooks.say(m, secs || 8); }
-    var no = sendRefusal(d);
+    var no = sendRefusal(d, G, sys, t);
     if (no) { say(no, 6); return { ok: false, why: no, refused: true }; }
     d.sent = true;
     G.msgDraft = null;

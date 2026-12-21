@@ -229,6 +229,14 @@
     if (s.length <= MAX_CHARS) return { ok: true, text: s, cut: false, note: null, why: null };
     var cut = s.slice(0, MAX_CHARS), sp = cut.lastIndexOf(' ');
     if (sp > MAX_CHARS - 40) cut = cut.slice(0, sp);
+    /* NEVER HALF A CHARACTER (review, 2026-12-21). The limit counts
+     * UTF-16 code units, so a character outside the basic plane — an
+     * emoji, a rare CJK ideograph — straddling 400 with no space near was
+     * cut in half: the draft ended in a lone high surrogate, which draws
+     * as a replacement box and is saved as one. The half is dropped; the
+     * text is one unit shorter than the limit, never longer. */
+    var last = cut.charCodeAt(cut.length - 1);
+    if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
     return { ok: true, text: cut, cut: true, note: 'cut at ' + MAX_CHARS + ' characters', why: null };
   }
 
