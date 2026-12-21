@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Station workshop — Manifest</title>
+<style>
+  :root { --bg: #0e1217; --panel: #151b22; --line: #26303b; --text: #d6dde6; --dim: #8592a1; --accent: #e0a63a; --warn: #e5704f; --ok: #6cc28a; --blue: #5aa9ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.35 system-ui, "Segoe UI", sans-serif; overflow: hidden; }
+  button { background: #1f2832; color: var(--text); border: 1px solid #33404d; border-radius: 4px; padding: 4px 9px; font: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { background: #283442; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.on { background: #3a2f17; border-color: var(--accent); color: #ffd48a; }
+  button.primary { border-color: #5a7a9b; }
+  input, select { background: #0f141a; color: var(--text); border: 1px solid #33404d; border-radius: 4px; padding: 3px 6px; font: inherit; }
+  input[type=number] { width: 74px; }
+  label { color: var(--dim); }
+  #app { display: grid; grid-template-columns: 260px 1fr 320px; grid-template-rows: 42px 1fr 26px; height: 100%; }
+  #top { grid-column: 1 / 4; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #top .title { font-weight: 600; letter-spacing: 0.02em; margin-right: 6px; }
+  #top .title small { color: var(--dim); font-weight: 400; }
+  #top .grow { flex: 1; }
+  #modelSel { max-width: 230px; }
+  #left, #right { background: var(--panel); overflow: auto; }
+  #left { border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+  #right { border-left: 1px solid var(--line); padding: 8px 10px 30px; }
+  #viewWrap { position: relative; overflow: hidden; }
+  #gl, #ov { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #ov { pointer-events: none; }
+  #status { grid-column: 1 / 4; display: flex; gap: 14px; align-items: center; padding: 0 10px; background: #10161c; border-top: 1px solid var(--line); color: var(--dim); white-space: nowrap; overflow: hidden; }
+  #status .msg { color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+  #status .msg.warn { color: var(--warn); }
+  #status .msg.ok { color: var(--ok); }
+  h3 { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); font-weight: 600; }
+  h3:first-child { margin-top: 2px; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 4px 0; flex-wrap: wrap; }
+  .row label.w { width: 44px; }
+  .crumbs { font-size: 12px; color: var(--dim); word-break: break-all; }
+  .crumbs a { color: var(--blue); cursor: pointer; text-decoration: none; }
+  .crumbs a:hover { text-decoration: underline; }
+  .note { color: var(--dim); font-size: 12px; margin: 4px 0; overflow-wrap: anywhere; }
+  .note.warn { color: var(--warn); }
+  #partSearch { margin: 8px; }
+  #tree { flex: 1; overflow: auto; padding: 0 0 20px; font-size: 12px; }
+  .tn { padding: 1px 6px 1px 0; white-space: nowrap; cursor: pointer; color: #c3ccd6; }
+  .tn:hover { background: #1c2530; }
+  .tn.sel { background: #3a2f17; color: #ffd48a; }
+  .tn.hid { opacity: 0.45; }
+  .tn .tw { display: inline-block; width: 14px; text-align: center; color: var(--dim); }
+  .tn .mesh { color: var(--dim); font-size: 10px; margin-left: 4px; }
+  #results { font-size: 12px; }
+  #results .line { margin: 2px 0; white-space: pre-wrap; word-break: break-word; }
+  #results .line.bad { color: var(--warn); }
+  #results .line.good { color: var(--ok); }
+  #results table { border-collapse: collapse; width: 100%; margin: 4px 0; }
+  #results td { padding: 2px 4px; border-bottom: 1px solid #1f2731; vertical-align: top; }
+  .legend span { display: inline-block; margin-right: 10px; }
+  .sw { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 4px; }
+  #help { position: absolute; right: 10px; top: 10px; background: rgba(14,18,23,0.92); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font-size: 12px; max-width: 330px; display: none; }
+  #help.show { display: block; }
+  #help kbd { background: #222b35; border: 1px solid #36434f; border-radius: 3px; padding: 0 4px; font: 11px ui-monospace, monospace; }
+  #help td { padding: 1px 6px 1px 0; vertical-align: top; }
+  #busy { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: rgba(20,26,33,0.95); border: 1px solid var(--accent); border-radius: 5px; padding: 6px 14px; display: none; }
+  #busy.show { display: block; }
+  /* The page's own question box (app.js ask). */
+  #ask { background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: 6px; padding: 14px 16px; max-width: 460px; }
+  #ask::backdrop { background: rgba(4, 6, 12, 0.6); }
+  #askMsg { white-space: pre-wrap; margin: 0 0 10px; }
+  #askInput { width: 100%; margin: 0 0 10px; }
+  #ask .row { justify-content: flex-end; }
+  #hint { position: absolute; left: 12px; bottom: 10px; color: var(--dim); font-size: 12px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <span class="title">Station workshop <small>Manifest</small></span>
+    <select id="modelSel" title="Every model in ref/ports"></select>
+    <button id="btnSave" title="Write this model back to ref/ports (Ctrl+S)">Save</button>
+    <button id="btnSaveAs" title="Save under a new name: a design of your own">Save as…</button>
+    <span class="grow"></span>
+    <button id="btnUndo" title="Undo (Ctrl+Z)">Undo</button>
+    <button id="btnRedo" title="Redo (Ctrl+Y)">Redo</button>
+    <button id="btnCheck" class="primary" title="Convert this model and ask the game what it makes of it. Changes nothing in the repo.">Check</button>
+    <button id="btnGame" title="Draw the model as the game builds it: lift pits, level pads, thickened sheets (needs a check)">As the game builds it</button>
+    <button id="btnUse" title="Save, convert at full resolution and put it in the game's library">Use in game</button>
+    <button id="btnHelp" title="Controls">?</button>
+  </div>
+  <div id="left">
+    <input id="partSearch" placeholder="Find a part by name…" spellcheck="false">
+    <div id="tree"></div>
+  </div>
+  <div id="viewWrap">
+    <canvas id="gl"></canvas>
+    <canvas id="ov"></canvas>
+    <div id="busy"></div>
+    <div id="hint"></div>
+    <div id="help">
+      <table>
+        <tr><td><b>Look</b></td><td>left-drag orbits · right-drag looks around · middle-drag or Shift+left-drag pans · wheel zooms</td></tr>
+        <tr><td><b>Fly</b></td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <kbd>Q</kbd><kbd>E</kbd>, <kbd>Shift</kbd> faster</td></tr>
+        <tr><td><b>Pick</b></td><td>click a surface · <kbd>P</kbd> its parent group · <kbd>F</kbd> frame it · <kbd>Home</kbd> whole model</td></tr>
+        <tr><td><b>Move</b></td><td>drag an arrow · <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> along the floor (camera-relative) · <kbd>PgUp</kbd><kbd>PgDn</kbd> up/down · <kbd>Shift</kbd> ×10</td></tr>
+        <tr><td><b>Resize</b></td><td><kbd>R</kbd>, then drag a face's square: that face moves, the opposite one stays · <kbd>M</kbd> back to move</td></tr>
+        <tr><td><b>Collision</b></td><td>on: a part stops where it first presses into another · hold <kbd>Alt</kbd> to push through · <kbd>K</kbd> toggles</td></tr>
+        <tr><td><b>Parts</b></td><td><kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate · <kbd>Del</kbd> delete · <kbd>H</kbd> hide · <kbd>Shift</kbd>+<kbd>H</kbd> show all</td></tr>
+        <tr><td><b>Section</b></td><td><kbd>X</kbd> cut through the selected part, across your view · <kbd>C</kbd> cut on/off · slider and axis on the right</td></tr>
+        <tr><td><b>Files</b></td><td><kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo/redo</td></tr>
+      </table>
+    </div>
+  </div>
+  <div id="right">
+    <h3>Selected part</h3>
+    <div id="selPanel"><div class="note">Click a surface to select it.</div></div>
+    <h3>Tools</h3>
+    <div class="row">
+      <button id="toolMove" class="on" title="M">Move</button>
+      <button id="toolResize" title="R">Resize</button>
+      <button id="btnCollide" class="on" title="K: a part stops where it first presses into another">Collision on</button>
+    </div>
+    <div class="row">
+      <label>Step</label>
+      <select id="stepSel"><option>0.01</option><option>0.05</option><option>0.1</option><option selected>0.5</option><option>1</option><option>5</option><option>10</option></select>
+      <label>m</label>
+      <label><input type="checkbox" id="snapChk" checked> snap drags</label>
+      <label><input type="checkbox" id="partAxesChk"> part's axes</label>
+    </div>
+    <h3>Section</h3>
+    <div class="row">
+      <label><input type="checkbox" id="clipChk"> cut open</label>
+      <button id="clipX" class="on">X</button><button id="clipY">Y</button><button id="clipZ">Z</button>
+      <label><input type="checkbox" id="clipFlip"> flip</label>
+      <button id="clipHere" title="X: cut through the selected part, across the way you are looking, and take away the half nearer you">Cut here</button>
+    </div>
+    <div class="row"><input type="range" id="clipPos" min="0" max="1000" value="500" style="width:100%"></div>
+    <h3>Check <span id="checkAge" class="note"></span></h3>
+    <div class="legend note">
+      <span><i class="sw" style="background:#5aa9ff"></i>route in</span>
+      <span><i class="sw" style="background:#58d36b"></i>lift ride</span>
+      <span><i class="sw" style="background:#e0a63a"></i>car low</span>
+      <span><i class="sw" style="background:#e5504f"></i>car high</span>
+      <span><i class="sw" style="background:#f2e06a"></i>berth</span>
+    </div>
+    <div id="results"><div class="note">Check converts this model on its own and runs the game's code on it: berths, routes in, lift rides, the pits the game cuts and why it refused any. Nothing in the repo changes.</div></div>
+  </div>
+  <div id="status"><span id="stModel"></span><span class="msg" id="stMsg">Loading…</span><span id="stHover"></span></div>
+</div>
+<dialog id="ask">
+  <form method="dialog">
+    <p id="askMsg"></p>
+    <input id="askInput" type="text" spellcheck="false" autocomplete="off">
+    <!-- Cancel is a plain button on purpose. Enter in the text field presses the
+         form's FIRST submit button in document order, and with Cancel as a submit
+         button that was Cancel: Save as swallowed the name and saved nothing. -->
+    <div class="row"><button id="askNo" type="button">Cancel</button><button id="askYes" value="yes" type="submit" class="on">OK</button></div>
+  </form>
+</dialog>
+<script src="glb.js"></script>
+<script src="collide.js"></script>
+<script src="view.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
