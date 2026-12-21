@@ -73,9 +73,30 @@ plate at the top or bottom of the shaft."
   second: 8 of them call two lifts, 23 rides in all, and on every one she
   is at rest on the deck from the moment it starts to the moment it stops
   (`test/liftcarry.test.js`).
-- **Still open at the skimmers** (Anchor Yard is one): the way to the bays
-  beyond the sort hall crosses the sort lift's open shaft level, 56 to
-  183 m above the slab, for one and a half to two and a half seconds.
+- **Corrected the same day, about the skimmers** (Anchor Yard is one). This
+  entry first said the way to the bays beyond the sort hall "crosses the
+  sort lift's open shaft level". That was wrong. Casts through the model
+  show the sort hall is one open room, 436 m from its floor to the deck
+  above at 1.32 km, with no shaft walls round the slab. The ship flies the
+  hall to the shelf bays, 56 to 183 m over the floor, as she does on
+  master. The first cut of this fix had turned one of those flights (the
+  large skimmer's bay 5) into a ride on a slab that rose 183 m to meet her
+  in mid-air and let go of her 132 m higher. A slab ride must now start or
+  end at an end of the slab's run, and the skimmers' rails are the same as
+  before the fix.
+- **Large stations, the same day.** Stations run from 1.32 to 6.70 km
+  (measured over ten systems). The router keeps the hull's clearance in
+  metres, so at 3.5 km and up the way climbs beside the hub slab, not over
+  it: up to 0.008 radii outside its edge. The fix looked only inside the
+  slab's footprint, so at those sizes she still flew the shaft (455 m of
+  it at 6.7 km). A climb within 0.02 radii of the slab now counts as its
+  shaft and she is carried to the slab's middle first. Nothing else plumb
+  on any spine or skimmer comes nearer a slab than 0.087 radii. The test
+  now runs at both ends of the range: 56 routed rails, 72 rides.
+- An older test (`test/lanes.test.js`) read one lift's car against another
+  lift's phase once a way had two lifts, and went red on the large spine.
+  Each phase now names the lift it belongs to and the test holds each lift
+  to its own clock.
 
 ### Changed (2026-12-20, the transfer to the launch pad ends on the pad)
 

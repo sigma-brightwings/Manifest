@@ -7055,6 +7055,17 @@
   /* Where along the walked polyline the hull is, `t` seconds into the
    * transfer leg of a riding route. */
   function ridePoint(ph, t) {
+    var g = ridePointOf(ph, t);
+    /* WHOSE PHASE IT IS (2026-12-21). With more than one lift on the way,
+     * 'board' may be her getting onto the hub slab while the hoist beyond
+     * it is still running up to meet her - which is what sending a car
+     * ahead means. `node` is the car the phase belongs to, so nothing
+     * reads another lift's travel as this one moving under her
+     * (lanes.test did, the day the second lift was first ridden). */
+    if (g && g.node === undefined) g.node = ph.node || null;
+    return g;
+  }
+  function ridePointOf(ph, t) {
     var pl = ph.pl, k = ph.k;
     function walk(i0, i1, u) {
       var sub = pl.slice(i0, i1 + 1).map(function (p) { return { e: p.x, n: p.y, u: p.z }; });
@@ -7429,6 +7440,7 @@
    * part-way is not made right by riding it part-way (see liftcarry.test's
    * sweep for where that still happens). */
   var EXTRA_RIDE_MIN = 0.02;       // radii of travel: less is a step, not a ride
+  var SLAB_NEAR = 0.02;            // radii round a slab that are still its shaft (measured, see below)
   function extraRides(port, p10) {
     p10.rides = null;
     if (!p10 || !p10.through || p10.car || p10.carriage) return;
@@ -7439,7 +7451,7 @@
     if (!cars || !cars.length) return;
     var g = Gen && Gen.bayGeometry ? Gen.bayGeometry(port) : null;
     var lift = (g && g.standoff) || 0;
-    var T = ROUTED_TRANSFER_LEG, TOL = 0.004;
+    var T = ROUTED_TRANSFER_LEG;
     var pl = [p10[T]].concat(p10.through, [p10[T + 1]]);
     var found = [];
     for (var i = 1; i + 2 < pl.length; i++) {
@@ -7450,10 +7462,33 @@
       for (var c = 0; c < cars.length; c++) {
         var slab = slabLift(port, cars[c] && cars[c].node);
         if (!slab || slab.node === p10.rideMover) continue;
-        if (A.x < slab.min[0] - TOL || A.x > slab.max[0] + TOL || A.y < slab.min[1] - TOL || A.y > slab.max[1] + TOL) continue;
+        /* IN ITS SHAFT, WHICH IS WIDER THAN THE SLAB (2026-12-21, the same
+         * day). The first cut asked for the leg inside the slab's own
+         * footprint, and was measured at 1.32 km, Threshold Dock's size,
+         * where the way up stands 0.011 to 0.031 radii inside the edge. The
+         * router keeps a hull's clearance in metres, so in a bigger station
+         * it hugs the corner it is going round: at 3.5 km and up the climb
+         * stands 0.004 to 0.008 radii OUTSIDE the slab, in the gap between
+         * it and the hoist's head (spine-s from 3.5 km, spine-m at 6.7),
+         * and she flew 455 m of shaft beside the lift. Nothing else plumb
+         * on any spine's way, at five sizes from 1.32 to 6.7 km, is nearer
+         * a slab than 0.087. */
+        if (A.x < slab.min[0] - SLAB_NEAR || A.x > slab.max[0] + SLAB_NEAR || A.y < slab.min[1] - SLAB_NEAR || A.y > slab.max[1] + SLAB_NEAR) continue;
         var sg = slab.d[2] > 0 ? 1 : -1, trav = Math.abs(slab.d[2]);
         var sA = (A.z - lift - slab.max[2]) * sg, sB = (B.z - lift - slab.max[2]) * sg;
         if (Math.min(sA, sB) < -SLAB_SNAP || Math.max(sA, sB) > trav + SLAB_SNAP) continue;
+        /* ONE OF ITS STOPS IS AN END OF ITS RUN (2026-12-21, the same day).
+         * The first cut took any climb over a slab for a ride, and at
+         * skimmer-l bay 5 that was wrong: the sort lift stands in the floor
+         * of an open hall 436 m high that the ways to the shelf bays fly
+         * (measured: nothing between z 0.32 and 0.635 round the slab, no
+         * shaft, no deck), and the slab came 183 m up off the floor to
+         * meet her in mid-air and let her go in mid-air 132 m higher. A
+         * lift picks up or sets down at a deck. A climb that touches
+         * neither end of the run is flight in a room, and is left as the
+         * route had it. (The hub lift's ride starts on the hall floor, its
+         * rest.) */
+        if (Math.min(sA, sB) > SLAB_SNAP && Math.max(sA, sB) < trav - SLAB_SNAP) continue;
         found.push({ i: i, slab: slab });
         break;
       }
