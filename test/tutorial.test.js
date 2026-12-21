@@ -225,6 +225,21 @@ check('AUTODOCK\'s words say the autopilot asks for clearance itself',
       /clearance herself/.test(T.LESSONS.autodock.words(G, tut)));
 check('AUTODOCK shows when the autopilot is holding',
       /holding for a berth/.test(T.LESSONS.autodock.progress(G, tut, env(G, { autodock: true, autodockPhase: 'hold' }))));
+/* CLIMB names the key it teaches when it sends her out of the ORBITAL
+ * frame (2026-12-21). The lesson has been on R since the car set her down
+ * on the pad (2026-12-18), and these words still gave W as the reason. R
+ * is the one that costs a hull there: it lifts her and is then across her
+ * orbit (36 m up, 90 m sideways, lost at 67 m/s off Groundside Bunker). */
+(function () {
+  var was = G.flightMode;
+  G.flightMode = 'orbital';
+  var cw = T.LESSONS.climb.words(G, tut), cg = T.LESSONS.climb.goal(G, tut);
+  check('CLIMB in the ORBITAL frame says R is not up there, and sends her to the SHIP frame first',
+        /ORBITAL frame, where R /.test(cw) && /SHIP frame first/.test(cw) && !/where W /.test(cw) && /SHIP frame/.test(cg), cw.slice(0, 120));
+  G.flightMode = 'ship';
+  check('and in the SHIP frame it says nothing about frames', !/ORBITAL/.test(T.LESSONS.climb.words(G, tut)));
+  G.flightMode = was;
+})();
 
 /* A blown contract goes back to the board. */
 G.missions = G.missions.filter(function (m) { return m.id !== 'm1'; });

@@ -4374,7 +4374,13 @@
   function portHasYou() {
     if (!G.ship) return '';
     if (Sim.arrivalActive(G.ship)) return 'The port has you on its rail';
-    if (G.ship.padHold) return 'The pad is holding you — thrust to take the stick';
+    /* THE CAR'S LAST METRES, NOT A HOLD TO THRUST OUT OF (2026-12-21). This
+     * said "thrust to take the stick" from the days the hold let go on a
+     * key. Since 2026-12-18 it sets her down whatever the keys
+     * (Sim.stepPadHold), so the refusal named a way out that no longer
+     * exists: a pilot told to thrust, thrusting, and still refused. It
+     * says what is happening; the callers say what comes after. */
+    if (G.ship.padHold) return 'The car is setting you down on the pad';
     return '';
   }
 
@@ -8300,9 +8306,23 @@
     if (!r.holding && G.ship.landed && G.ship.landedAt && G.ship.landedAt.pad) {
       var pp = G.sys.byId[G.ship.landedAt.pad];
       G.wLevelWarned = false; G.liftWarned = false;
-      say('On the pad' + (pp ? ' at ' + pp.name : '') + '  —  R starts the drive and lifts her straight up', 6);
+      say('On the pad' + (pp ? ' at ' + pp.name : '') + '  —  ' + shipFrameFirst() + 'R starts the drive and lifts her straight up', 6);
     }
     return !!r.holding;
+  }
+
+  /* R IS ONLY "STRAIGHT UP" IN THE SHIP FRAME (2026-12-21). On the ground R
+   * starts the drive and lifts her in either frame, but the moment she is
+   * off it the ORBITAL frame has R across her orbit, level with the ground.
+   * Measured off the pad at Groundside Bunker (kawartha, 8.8 m/s²) with R
+   * held: 6.9 km up in 38 s in the SHIP frame; in ORBITAL she peaked at
+   * 36 m, went 90 m sideways in ten seconds and was lost at 67 m/s. The
+   * frame is not reset by a landing, a docking or a new career (see the
+   * climb lesson in tutorial.js, which lost a test ship to the same thing
+   * on W), so a pilot who flew her burns in ORBITAL arrives on the pad in
+   * it. The words that promise "straight up" say which frame first. */
+  function shipFrameFirst() {
+    return G.flightMode === 'orbital' ? '/ for the SHIP frame first, then ' : '';
   }
 
   /* Is the pilot asking for thrust this frame? (Kept for the hold's
@@ -8987,7 +9007,12 @@
           G.ship.drive = null;
           G.ship.settled = false;
           G.warpIndex = 0;
-          say('Lift-off', 3);
+          /* Off the ground in the ORBITAL frame, R stops being up this
+           * frame (shipFrameFirst has the measurement). Said here because
+           * this is every lift-off - a pad, open ground, a rock - and the
+           * one moment the warning can still be acted on. */
+          if (G.flightMode === 'orbital') say('Lift-off  —  ORBITAL frame: R is across your orbit now, not up. / for SHIP', 6);
+          else say('Lift-off', 3);
         } else if (lo.g && !G.liftWarned) {
           G.liftWarned = true;
           say(lo.max > lo.g
