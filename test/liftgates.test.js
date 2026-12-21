@@ -223,8 +223,10 @@ try {
 
   /* ---- 3. SHE SETS DOWN ON IT AND DRIVES ON ----------------------------- */
   console.log('--- she sets down on the landing and drives straight on ---');
-  let rides = 0, perched = [], tilted = [], offPlate = [], underCar = [];
+  let rides = 0, perched = [], tilted = [], offPlate = [], underCar = [], awayHome = [], adrift = [];
   const seen = {};
+  R.setMoverStates([]);
+  R.setMoverRiders([]);
   PLAIN.forEach(function (id) {
     R.assignPort(role, id);
     if (R.portModelFor(st) !== id) return;
@@ -241,6 +243,8 @@ try {
       seen[key] = 1;
       rides++;
       const Ld = mv.landing, F = frame(mv), L = mv.level;
+      if (Math.abs(p.rideHome - Ld.s) > 1e-9) awayHome.push(id + ' b' + b + ' ' + p.rideMover);
+      if (Math.abs(R.moverPose(mv, null, RAD) - Ld.s) > 1e-9) adrift.push(id + ' ' + p.rideMover);
       const k = p.rideAt, pl = [p[p.length - 2]].concat(p.through, [p[p.length - 1]]);
       const S = p.rideFoot === 1 ? pl[k + 1] : pl[k];
       const C = p.rideFoot === 1 ? pl[k + 2] : pl[k - 1];
@@ -265,6 +269,10 @@ try {
   check('on and off the landing is level', tilted.length === 0, tilted.join(', '));
   check('the stub ends with her wholly on the platform', offPlate.length === 0, offPlate.join(', '));
   check('nothing of the old climb up under the car is left before it', underCar.length === 0, underCar.join(', '));
+  /* 2026-12-20, with the recesses (liftrecess.test section 5): a car's home
+   * is its stop at the foot, deck level with what she drives on to. */
+  check('a car nobody has sent for stands at its landing', adrift.length === 0, adrift.join(', '));
+  check('and a ride sends for it from there and back there', awayHome.length === 0, awayHome.join(', '));
 
   /* ---- 4. THE SAME MODEL, THE SAME DOORS AND LANDINGS ------------------- */
   console.log('--- the same model builds the same doors and landings ---');

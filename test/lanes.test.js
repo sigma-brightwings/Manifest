@@ -45,14 +45,28 @@ Object.keys(lib).forEach(function (id) {
     if (!Gen.berthRoute(fx, i)) continue;
     var p = Sim.arrivalPath(fx, i);
     if (!p || !p.rideMover || !p.rideS) continue;
-    var ph = Sim.routePhases(p, fx.radius);
-    if (!ph) continue;
+    var ph0 = Sim.routePhases(p, fx.radius);
+    if (!ph0) continue;
+    /* EVERY LIFT ON THE WAY, EACH ON ITS OWN CLOCK (2026-12-21). A way may
+     * now ride more than one (the spines: the hub slab, then hoist D), and
+     * routePhases nests them: `pre` is the whole of the drive to this car's
+     * door and starts when this block does, `post` the whole of the drive
+     * away. Each block is a ride like the one this suite always held, so
+     * each is held the same way, against its own car - and a phase counts
+     * only when it is that car's (ridePoint's `node`): the first run with
+     * two lifts read hoist D running up to meet her, while she was getting
+     * onto the hub slab, as the car moving under her. */
+    var blocks = [];
+    (function gather(q) { if (!q) return; gather(q.pre); blocks.push(q); gather(q.post); })(ph0);
+   for (var bi = 0; bi < blocks.length; bi++) {
+    var ph = blocks[bi], node = ph.node || p.rideMover;
+    if (!ph.S) continue;
     rides++;
-    var tag = id + ' b' + i;
+    var tag = id + ' b' + i + (blocks.length > 1 ? ' ' + node : '');
     /* The index entry has the car's box and axis; the built library its deck. */
-    var mv = (m.movers || []).filter(function (q) { return q.node === p.rideMover; })[0];
-    var mvB = ((lm && lm.movers) || []).filter(function (q) { return q.node === p.rideMover; })[0];
-    if (!mv) { unseated.push(tag + ' rides ' + p.rideMover + ', which the model does not have'); continue; }
+    var mv = (m.movers || []).filter(function (q) { return q.node === node; })[0];
+    var mvB = ((lm && lm.movers) || []).filter(function (q) { return q.node === node; })[0];
+    if (!mv) { unseated.push(tag + ' rides ' + node + ', which the model does not have'); continue; }
     var deck = mvB && typeof mvB.deck === 'number' ? mvB.deck : mv.max[2];
     var ax = mv ? mv.axis : [0, 0, 1];
 
@@ -73,6 +87,8 @@ Object.keys(lib).forEach(function (id) {
     for (var t = 0; t <= ph.total + 1e-9; t += dt) {
       var s = Sim.moverAt(ph, t), rp = Sim.ridePoint(ph, t);
       if (prevS !== null && Math.abs(s - prevS) > 0.02) { jumped.push(tag + ' t' + t.toFixed(2)); break; }
+      /* Another lift's phase is, for this car, her being somewhere else. */
+      if (rp.node && ph.node && rp.node !== ph.node) rp = { loc: rp.loc, phase: 'elsewhere' };
       /* Within the phase: the first sample of `alight` follows the last of
        * `ride`, which moved, by construction. */
       if ((rp.phase === 'board' || rp.phase === 'alight') && prevPh === rp.phase && Math.abs(s - prevS) > 1e-9) { moved.push(tag + ' ' + rp.phase); break; }
@@ -96,6 +112,7 @@ Object.keys(lib).forEach(function (id) {
       if (on0 && Math.abs(on1.z - on0.z) * fx.radius * 1000 > 0.5) tilted.push(tag + ' on ' + ((on1.z - on0.z) * fx.radius * 1000).toFixed(1) + ' m');
       if (off1 && Math.abs(off1.z - off0.z) * fx.radius * 1000 > 0.5) tilted.push(tag + ' off ' + ((off1.z - off0.z) * fx.radius * 1000).toFixed(1) + ' m');
     }
+   }
   }
 });
 Render.portModelFor = keep;
