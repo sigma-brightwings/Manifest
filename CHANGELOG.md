@@ -602,6 +602,196 @@ the stations?"*
   is unchanged, and scenarios live in their own localStorage key, never in
   a save slot.
 
+### Added (2026-12-20 to 21, the FTL radio: mail and calls)
+
+Astra, 2026-12-20: *"This should integrate a basic language model to allow
+the FTL radio to let you stay in contact with other captains you have met,
+other polities, or even the Syndicate. Any ship with a known ship ID number
+as registered with the hull can be sent a message."* And on 2026-12-21, of
+the room as built: *"Keep it there, wire the radio window in next."*
+
+- **The call list has people on it now.** In this order: a call that is
+  ringing, your own ships, the captains whose call signs you hold (your
+  rival first), the powers' offices, the Syndicate, the relays, and a last
+  line, *Send to a registration*. A line that cannot be called is drawn dim
+  with the reason under it, and Enter on it says the same reason.
+- **Relays.** The public relay of every inhabited star you have visited or
+  charted: the nearest eight, plus wherever one of your ships lies and the
+  star you are at. A relay gives you up to three lines of what is said
+  there (a warrant on your registration, how many stories go round its
+  docks about you, one hint of what is dear, in words), and answers a
+  typed question. A dark uplink, or an empty star, is refused and says so.
+- **The fees.** A relay call is **60 cr** in your own system and **120 cr
+  plus 12 cr a light year** anywhere else, rounded to ten and capped at
+  **480 cr**, charged when it connects. **Each price you ask is 40 cr
+  more**, so reading a whole board that way is over a thousand credits:
+  the radio is for news and decisions, and the standing price feed stays
+  the com-sat chain's. Measured first (doctrine 6, `tools/measure-economy.cjs
+  runs 20 64`): the best run a new pilot can afford clears a median 4,054 cr,
+  so a call is three to twelve percent of a first run. Calls to your own
+  ships, captains, the offices and the Syndicate cost nothing, nor does a
+  letter.
+- **Your own ships.** Any ship of your fleet with somebody aboard answers
+  with her report, from whatever star she is at. Typed orders are the ones
+  the fleet already takes, now from anywhere: *make for* a port in her
+  system, *stand down*, *hold*, *report*. Every refusal is the fleet's own,
+  in its own words. She writes when she comes alongside at a far port and
+  when she has stood down.
+- **Captains.** A captain's registration goes in your book when you lock or
+  scan her ship, and captains you have dealt with are swept in on their own.
+  The call sign, the line on the list, comes from knowing them: three fair
+  dealings with the same captain, or keeping your word to them, answering
+  their distress, saving their ship, a favour owed, or flying with you.
+  (Measured on simulated careers: at one fair trade a two-year trader ended
+  with a median 75 call signs, a phone book; at three it is 1 / 2 / 5.)
+  One who is angry with you will not pick up, and says why. One whose ship
+  you saved writes to say their set is open to you.
+- **The rival.** The captain with the most against you who saw it done
+  (feeling at -8 or worse, from at least three acts they were there for):
+  one at a time, kept until it is made right. They call, two days after the
+  place is taken and then about every twenty, with only things that
+  happened. You can apologise, ask what you owe (**600 cr a point** of
+  grievance) and pay it, or ask for a truce of thirty days.
+- **The powers and the Syndicate.** Each power's office answers at
+  its capital, if you have been in its space, with your standing and its
+  notices; marked or posted hostile, it will not take the call. The
+  Syndicate picks up for somebody who has done its work, is in its chain,
+  or has a grudge it can be paid for; to anyone else it is dead air, and
+  the list says which. When it has a grudge it writes once, with the price
+  and two answers: pay, or let them come.
+- **Mail by registration.** *Send to a registration*, type the code
+  (AB-1234), then the message. Any hull whose registration you hold can be
+  written to: your own ships, and any you have met, scanned or been given.
+  The answer comes back by letter, after an hour a hop each way at eight
+  light years a hop and half a day on the far desk; the line says how long
+  before you send. A captain who will not hear from you returns it unopened
+  with the reason. A star's name in place of a code opens its relay.
+- **The inbox.** Letters, each with its date and how old it is. Enter opens
+  one; a letter that asks something lists its answers (**Up/Down**, Enter);
+  **C** calls back whoever wrote; **X** deletes.
+- **A call rings.** It rings for as long as it takes to walk from the seat
+  to the set on that hull, plus twenty seconds to notice it, get up and
+  find the row: 23 to 35 s of real time, measured on all 23 hulls. **It
+  drops time warp to 1x and holds it there while it rings**, the way an
+  encounter does. It is answered at the console, the top line of the call
+  list. A call that rings out, or is cut off by a jump or a reload, becomes
+  a letter, *Called, no answer*, that can be called back. Nothing rings in
+  slipspace; a call due there is a letter when you drop out.
+- **You know something is waiting without being there.** A **lamp** on the
+  right of the screen (bottom right in flight, above the footer hint; top
+  right on foot aboard your own ship): amber and
+  steady while letters or a call wait, red and blinking with the seconds
+  left while a call rings. A **chime**: the two-note bell for a call, a
+  blip when the unread count grows. And **one line on F4**, at the foot of
+  the contact list: *RADIO 1 call, 2 letters* and from whom. None of them
+  opens the radio. You still walk to it.
+- **Not built:** the wars do not speak through it yet (a relay asked about
+  the war says no fighting is reported), and the houses do not write.
+  `Radio.addNews` and `Radio.addCalendar` are where they will.
+
+### Added (2026-12-20 to 21, the reader, and its rules for when it is wrong)
+
+Astra, 2026-12-21: *"come up with a set of basic rules for when the
+embedded model doesn't work right."* The rules are
+`docs/superpowers/specs/2026-12-21-reader-fallback-rules.md`; `src/reader.js`
+keeps them in one place for both readers of typed text, the radio and F4's
+hails and distress calls.
+
+- **You type a sentence; a model reads it; the game answers in its own
+  lines.** The model is the sentence-embedding reader the game already
+  ships (MiniLM-L12, offline), with the phrase matcher always running
+  beside it. It decides what you meant, never the facts: names, numbers,
+  goods, registrations and stars are read by the matcher's word lists. The
+  answer is chosen from the game's own lines by who is answering and what
+  they think of you. No model writes a reply.
+- **Nothing counts until it has been shown.** Enter shows what your line
+  was read as; Enter again, with the line unchanged, sends it. The model
+  has 250 ms to refine that read and none after it is sent.
+- **"Did not follow" is said, not guessed,** and the two nearest readings
+  are offered (**Up/Down** pick one, Enter takes it, **Esc** edits). **It
+  is free** (Astra, 2026-12-21; she first chose "Cost patience", then
+  minutes later: "wait / it should stay free"): a captain who has to hear
+  it twice thinks no less of you.
+- **A weighty read asks twice.** A threat, a confession, accepting terms,
+  paying, an order that moves a ship: when the model alone reached it, with
+  none of the matcher's own words, it asks once more ("Read as a THREAT.
+  Send it as a threat?") and the second Enter is the yes.
+- **The reader is named in the footer** of the window, always: the model's
+  name, or *reading by phrase* and why. Two failed calls (a throw, a
+  timeout of two seconds, a bad vector) switch the model off for the
+  session, and the footer says so.
+- **Junk is refused in words.** Empty: "Nothing to send." Over 400
+  characters: cut, and the read says it was cut.
+- **The record keeps the read, not the text.** A sent line is saved with
+  what it was read as, and every consequence is worked out from that, so a
+  save taken on the Crawler with the model and loaded in a browser without
+  it has the same history.
+
+### Added (2026-12-20 to 21, wars with faces: the engine)
+
+Astra, 2026-12-18: *"Players should be able to get invested in what happens
+next because they care about the factions."* The design is
+`docs/superpowers/specs/2026-12-19-wars-with-faces-design.md`; this is
+`src/warstory.js`, its first slice's engine. What it found: in nine wars
+out of ten the two ruling houses were married into each other on the day
+it began. The game has been fighting family wars and not saying so.
+
+- **A war is a story in six beats:** the lean years, hunger, the eve, the
+  war, the fall or the relief, and after. **The lean years come first**
+  (Astra, 2026-12-21, shown the measurement: *"Earlier 'lean years' stage
+  matches reality."*): reserve figures no longer posted, short shifts
+  called maintenance, before any house says "war". Measured on 24 seeds,
+  the first lean empire in a galaxy is at month 5 to 7 (median 7), where
+  the first hungry one was at 9 to 12, so it halves the stretch of a
+  career with no war story live.
+- **A cast with faces,** worked out per war and never stored: the hawk and
+  the dove of the attacking empire's houses, the commander (the same one
+  until a war is lost), the governor of the star fought over, and, where
+  the rulers are in-laws (89% of wars), the envoy who married across. Each
+  empire has a creed, each house a temper, and there is an old war from
+  before the game began. News of a war travels and has an age.
+- **Deeds.** `Warstory.deed` builds one (a report to one side, a lie, an
+  envoy delivered or delayed, relief, an evacuation) with who owes you for
+  it and who holds it against you; `Wars.addDeed` pins it, dated, in
+  order. A deed can change only a war that has not ended, as with the
+  bribes.
+- **Not yet heard, felt or yours.** Nothing in the game calls the engine:
+  **the wars do not yet speak through the dock, talk, the journal, the
+  recap, the chart or the radio**, and no job files a deed. Until one
+  does, every seed's wars are exactly what they were.
+
+### Added (2026-12-21, the Crawler launcher)
+
+Astra, 2026-12-21: *"I need the electron launcher for the Crawler so that I
+can test the features without the browser overhead."*
+
+- **`tools\crawler-play.cmd`**, one double-click from "an agent pushed" to
+  the feature on screen (a `.cmd`, because PowerShell refuses unsigned
+  scripts there). It pulls the test checkout fast-forward only, runs `npm
+  install` only when the lock file changed, unpacks the station geometry,
+  stages the reader model once if it is missing, and launches Electron on
+  a test profile of its own, so a test autosave never lands on the career.
+  Then it says which GPU the page actually got, loudly if it is the Intel
+  chip, the reader's stage, and any new crash lines.
+- **It never touches `X:\Manifest`,** Astra's own working copy: run there it
+  refuses, and with `--here` it plays that copy as it stands, with git never
+  run. A dirty tree or a pull that will not fast-forward stops it with the
+  reason; it never resets, stashes or discards. `--dry-run` prints the
+  steps; `--career` plays on the real profile.
+
+### Saves (the radio, the reader and the wars)
+
+- **Unaffected, and the save version is unchanged.** Five additive fields:
+  `mail` (the letters, append-only), `callsigns` (the book of captains and
+  registrations), `ftl` (replies on their way, a call that was ringing,
+  your rival), `warDeeds` (every deed, dated, in order) and `warsHeard`
+  (which wars you have been told of). An older career loads with an empty
+  inbox, an empty book and no deeds, which is the truth; its captains at
+  other stars get their names the first times the set is opened.
+- **`G.radio`, the open window, is never saved:** which tab, which line,
+  the call in front of you. A call in progress is gone on a reload, as a
+  call is when the line drops; one that was ringing becomes a letter.
+
 ### Added (2026-12-19, the FTL radio's room)
 
 - **Every ship has a radio room.** All 23 hulls have one, with a desk, a
@@ -621,6 +811,10 @@ the stations?"*
   says "No call signs on file". This is the room and the window only.
   Calling a relay or one of your own ships, letters, and the rival who
   writes to you come next, one at a time.
+  *(True on 2026-12-19. Since 2026-12-20 and 21 they are built and wired:
+  see "the FTL radio: mail and calls" above. In a call or a letter the
+  keyboard is a line of text, so there **E** types an E and **Esc** backs
+  out one step at a time; **E** still leaves from the lists.)*
 
 ### Changed (2026-12-19, the FTL radio's room)
 
@@ -643,6 +837,9 @@ the stations?"*
 - **Saves (the radio):** unaffected. Nothing new is saved: the radio's window is not
   part of a save, and the room is built from the hull as every other room
   is. The save version is unchanged.
+  *(True of the room. Since 2026-12-20 the radio saves three additive
+  fields, `mail`, `callsigns` and `ftl`, and the window, `G.radio`, is still
+  never saved: see "Saves (the radio, the reader and the wars)" above.)*
 
 ### Fixed (2026-12-19, a bribe no longer rewrites the past)
 
