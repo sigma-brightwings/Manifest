@@ -10538,9 +10538,17 @@
     return global.ShipSystems ? global.ShipSystems.yardCost(ship) : 0;
   }
 
+  /* SCARS UNTIL A YARD (2026-12-21). Astra: "ship scars remain until
+   * repairs are done at a space port." A hull her crew mended from outside
+   * is sound and still scorched, so the yard has something to bill for:
+   * stripping and refinishing the plating (Scars.refinishCost). Nothing is
+   * added while the hull itself needs repair, since that bill covers it. */
+  function refinishCost(ship) {
+    return global.Scars ? global.Scars.refinishCost(ship, ship.hullHp, ship.hullMax) : 0;
+  }
   function repairCost(ship, G) {
     return Math.round((ship.hullMax - ship.hullHp) * 9) + deadPanelCount(G) * PANEL_REPAIR +
-           systemsRepairCost(ship);
+           systemsRepairCost(ship) + refinishCost(ship);
   }
 
   function repair(G) {
@@ -10550,6 +10558,7 @@
     G.ship.credits -= cost;
     patronFor(G, cost, 'repairs');
     G.ship.hullHp = G.ship.hullMax;
+    if (global.Scars) global.Scars.clear(G.ship);   // the yard strips the soot with the damage
     G.deadPanels = {};                 // the screens come back with the hull
     G.hullWarned = false;
     if (global.ShipSystems) {
@@ -10934,6 +10943,7 @@
     s.cargoCap = to.cargoCap;
     s.hullMax = to.hullMax;
     s.hullHp = to.hullMax;         // a new hull arrives whole
+    s.scars = []; s.scarSeq = 0;   // and unmarked; the old one's scars went with her (Fleet.record)
     s.sys = {}; s.repairJob = null;    // and so do her systems (systems.js)
     s.fit = moved.fit;             // the gear came across, replanned
     remapGroups(s, moved.moved);   // and so did which trigger it answers to
@@ -11205,6 +11215,8 @@
     s.cargoCap = h.cargoCap;
     s.hullMax = h.hullMax;
     s.hullHp = Math.min(rec.hullHp != null ? rec.hullHp : h.hullMax, h.hullMax);
+    /* Her scars are hers (scars.js): parked scorched, still scorched. */
+    if (global.Scars) global.Scars.unpack(s, rec.scars);
     /* Her conversions before her fit: the fit is keyed to them. */
     s.conv = rec.conv ? JSON.parse(JSON.stringify(rec.conv)) : null;
     /* Her systems are hers (systems.js): a ship parked with a cracked
@@ -11262,6 +11274,7 @@
     ship.thrusterCap = h.thrusterCap; ship.fuelCap = h.fuelCap;
     ship.cargoCap = h.cargoCap;
     ship.hullMax = h.hullMax; ship.hullHp = h.hullMax;
+    ship.scars = []; ship.scarSeq = 0;                    // and her plating unmarked (scars.js)
     ship.sys = {}; ship.repairJob = null; ship.air = 1;   // a new hull's systems (systems.js)
     /* And then the same kit a ship leaves the yard with — hand-written here
      * until it fell out of step with the yard and took piracy with it. See
@@ -11470,7 +11483,7 @@
     standoff: standoff, standoffOdds: standoffOdds, standoffPrice: standoffPrice, REPEL_S: REPEL_S,
     pushCargo: pushCargo, tickPushes: tickPushes, PUSH_S: PUSH_S,
     driveHit: driveHit, roll01: roll01, DRIVE_FAIL: DRIVE_FAIL, SURRENDER_RANGE_KM: SURRENDER_RANGE_KM,
-    repairCost: repairCost, repair: repair, deadPanelCount: deadPanelCount,
+    repairCost: repairCost, repair: repair, deadPanelCount: deadPanelCount, refinishCost: refinishCost,
     buyOutfit: buyOutfit, buyHull: buyHull,
     refitCockpit: refitCockpit, cockpitRefitCost: cockpitRefitCost, cockpitChoice: cockpitChoice,
     stripForRespawn: stripForRespawn
