@@ -55,9 +55,47 @@ async function start() {
     at('embedding prototypes');
     const embed = async (texts) => (await ext(texts, { pooling: POOLING, normalize: true })).tolist();
     const protos = await M.preparePrototypes(embed);
+    /* THE FALLBACK RULES (2026-12-21, reader.js; Astra: "come up with a
+     * set of basic rules for when the embedded model doesn't work right").
+     * A model whose very first answers are nonsense — NaN, the wrong
+     * length, not normalised — is a model that never loaded, and is
+     * treated as one: the throw lands below, `failed at checking
+     * prototypes`, and the console says so. Past this point each call
+     * goes through Reader.guard inside useEmbedder: a timeout, the same
+     * vector check, and two strikes and the model is off for the
+     * session, `window.__reader.stage` saying so. Messages and the radio
+     * are handed the SAME function, so they share one guard: a model
+     * that breaks reading a distress call is not asked by the radio. */
+    const Rd = window.Reader;
+    const check = (p) => {
+      const bad = Rd && Rd.validate(p.map((x) => x.v), p.length, p[0] && p[0].v ? p[0].v.length : 0);
+      if (bad) throw new Error('prototype vectors: ' + bad);
+    };
+    at('checking prototypes');
+    check(protos);
     M.useEmbedder(embed, protos, MODEL);
-    at('ready');
-    console.info('[reader] ' + MODEL + ' ready in ' + status.ms + ' ms');
+    /* THE FTL RADIO reads with the same model (radio.js, 2026-12-20; Astra:
+     * "integrate a basic language model"). Its own prototypes, the same
+     * seam. After Messages, and inside the same try: if the radio's
+     * prototypes fail to embed, the band keeps its model and the radio
+     * keeps its phrase matcher. */
+    const R = window.Radio;
+    if (R && R.useEmbedder && R.preparePrototypes) {
+      try { const rp = await R.preparePrototypes(embed); check(rp); R.useEmbedder(embed, rp, MODEL); }
+      catch (e2) { console.warn('[reader] radio prototypes failed, radio reads with the phrase matcher: ' + (e2 && e2.message)); }
+    }
+    /* Messages has been reading with the model since useEmbedder above,
+     * while the radio's prototypes were embedding — so it can already have
+     * struck out (reader.js writes 'off: ...' here). Writing 'ready' over
+     * that would leave the probe saying ready about a model that is off
+     * for the session (review, 2026-12-21; rule 8 says __reader records
+     * the stage and the error). */
+    if (/^off/.test(String(status.stage))) {
+      console.warn('[reader] ' + MODEL + ' loaded but was switched off before it was ready: ' + status.error);
+    } else {
+      at('ready');
+      console.info('[reader] ' + MODEL + ' ready in ' + status.ms + ' ms');
+    }
   } catch (e) {
     status.error = (e && (e.stack || e.message)) || String(e);
     at('failed at ' + status.stage);

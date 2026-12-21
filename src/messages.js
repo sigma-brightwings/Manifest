@@ -287,13 +287,44 @@
    * without it. One anecdote does not outvote the measurement. */
   var EMBED = { tau: 0.44, margin: 0, mode: 'hybrid', share: 0, skipFilled: false };
 
+  /* THE FALLBACK RULES' NUMBERS (2026-12-21, reader.js; Astra: "come up
+   * with a set of basic rules for when the embedded model doesn't work
+   * right"). Claude's, NOT measured — the benchmark above tuned `tau` and
+   * `margin` for accuracy, and these sit on top of it, at the draft, so
+   * embedRead's measured reading is unchanged:
+   *   unsure  rule 5: a slot the model filled whose top two values are
+   *           nearer than this is "did not follow", both offered;
+   *   weighty rule 6: a distress call carrying a lie is the weighty thing
+   *           this reader sends — a lie that rests on a model-read claim
+   *           needs tau + this, and asks twice even then;
+   *   near    rule 5: a value within this under tau is offered, never
+   *           acted on, when nothing in the message could be read. */
+  var FALLBACK = { unsure: 0.02, weighty: 0.06, near: 0.1 };
+  function Rd() { return global.Reader; }
+
   /* The live model, once embedder.js has one. Null means the matcher
-   * reads alone — always true under node unless a test injects one. */
-  var MODEL = { embed: null, protos: null, name: null };
+   * reads alone — always true under node unless a test injects one.
+   * With reader.js loaded, `embed` is the model behind its guard: a
+   * timeout per call, a check of every vector, and two strikes and it is
+   * off for the session (rules 7 and 8). */
+  var MODEL = { embed: null, protos: null, name: null, guard: null };
   function useEmbedder(embed, protos, name) {
-    MODEL.embed = embed; MODEL.protos = protos; MODEL.name = name || 'model';
+    var R = Rd(), dim = protos && protos[0] && protos[0].v ? protos[0].v.length : 0;
+    var g = embed && R ? R.guard(embed, { name: name || 'model', dim: dim }) : null;
+    MODEL.guard = g;
+    MODEL.embed = g ? g.embed : (embed || null);
+    MODEL.protos = protos || null;
+    MODEL.name = embed ? (name || 'model') : null;
   }
-  function readerName() { return MODEL.embed ? MODEL.name : 'phrase matcher'; }
+  function modelLive() { return !!(MODEL.embed && (!MODEL.guard || !MODEL.guard.off)); }
+  function readerName() { return modelLive() ? MODEL.name : 'phrase matcher'; }
+  /* RULE 9, for the comms page (screens.js) to put under the Read-as rows:
+   * 'reader: <model>' or 'reading by phrase: <why>'. */
+  function readerLine() {
+    var R = Rd();
+    if (R) return R.line(MODEL.guard);
+    return modelLive() ? 'reader: ' + MODEL.name : 'reading by phrase';
+  }
 
   function cosine(a, b) {
     var s = 0;
@@ -343,7 +374,11 @@
    *
    *  - WHO WINS WHEN THEY DISAGREE is a measured choice (`mode`): the
    *    matcher first, the model first, or the model only when it is sure. */
-  function embedRead(text, embed, protos, opts) {
+  /* `seen`, if given, is filled with every value's best score per slot
+   * ({ cargo: { contraband: 0.61, ... }, ... }) — what the draft needs for
+   * the fallback rules' "unsure" and "weighty" tests (2026-12-21). It does
+   * not change what is returned. */
+  function embedRead(text, embed, protos, opts, seen) {
     opts = opts || EMBED;
     var share = opts.share == null ? 0.04 : opts.share;
     var cl = clauses(text);
@@ -359,6 +394,10 @@
           var s = cosine(vecs[c], pr.v);
           var slotTab = per[pr.slot] || (per[pr.slot] = {});
           if (!(slotTab[pr.value] >= s)) slotTab[pr.value] = s;
+          if (seen) {
+            var sn = seen[pr.slot] || (seen[pr.slot] = {});
+            if (!(sn[pr.value] >= s)) sn[pr.value] = s;
+          }
         }
         /* `skipFilled` (off — see EMBED): in hybrid mode, do not let a
          * clause spend itself on a slot the matcher already filled. Kept
@@ -617,30 +656,186 @@
    * A draft is what the player has typed and what it was read as, waiting
    * on the confirmation. It lives on G so the comms page can show it as a
    * modal set of rows; it is never saved — an unsent message is not a
-   * career fact. */
+   * career fact.
+   *
+   * THE FALLBACK RULES (2026-12-21, reader.js; the spec is
+   * docs/superpowers/specs/2026-12-21-reader-fallback-rules.md). What a
+   * draft carries for them, all plain data:
+   *   refused  rule 11: 'Nothing to send.' — empty or punctuation only;
+   *            sendDistress and sendMessage will not send it
+   *   cut,note rule 11: over 400 characters, cut, and the note says so
+   *   pending  rule 7: true for at most 250 ms while the model reads
+   *   unsure   rule 5: null | { say: 'did not follow', choices: [{ slot,
+   *            value, label, score }] } — up to two readings to offer
+   *   confirm  rule 6: null | 'Read as a LIE ... Send it anyway?' — a
+   *            distress call whose lie rests on the model's reading alone
+   *   confirmed set by Messages.confirm(d), the second yes
+   *
+   * HOW screens.js SHOULD SHOW THEM (not wired here: screens.js belongs
+   * to another piece of work; until it is, the rules still hold, because
+   * sendDistress refuses what has not been confirmed and says why):
+   *   - under the READ AS row, `d.note` when `d.cut` ("cut at 400
+   *     characters"), and `Messages.readerLine()` as a dim last row;
+   *   - when `d.unsure`, a row "Did not follow" and one enabled row per
+   *     choice, labelled `slot: label`, whose fn is
+   *     `Messages.choose(G, d, i)` — then the rows rebuild as usual;
+   *   - when `d.confirm && !d.confirmed`, the Send row becomes
+   *     `d.confirm` and its fn `Messages.confirm(d)` (the rows rebuild with
+   *     an ordinary Send); only then does Send call sendDistress;
+   *   - when `d.refused`, a disabled row saying it, and only Edit/Cancel. */
+  function claimWords(slot, value) { return WORDS[slot] && WORDS[slot][value] || value; }
+  /* Rule 5 and rule 6, applied to the model's reading once it is in. */
+  function settleModelRead(G, sys, t, kind, c, seen) {
+    var choices = [], R = Rd();
+    function sorted(slot) {
+      var tab = (seen && seen[slot]) || {};
+      return Object.keys(tab).map(function (v) { return { value: v, score: tab[v] }; })
+        .sort(function (x, y) { return (y.score - x.score) || (x.value < y.value ? -1 : 1); });
+    }
+    function offer(slot, value, score) {
+      if (choices.some(function (ch) { return ch.slot === slot && ch.value === value; })) return;
+      choices.push({ slot: slot, value: value, label: claimWords(slot, value), score: score });
+    }
+    ['cargo', 'situation', 'threat'].forEach(function (slot) {
+      var cl = c[slot];
+      if (!cl || cl.by !== 'model') return;       // the exact word stands (rule 4)
+      var vals = sorted(slot), mine = (seen && seen[slot] && seen[slot][cl.value]) || cl.score;
+      var other = vals.filter(function (v) { return v.value !== cl.value; })[0];
+      /* Rule 5: two values nearly tied — the model is not sure which. */
+      if (other && mine - other.score < FALLBACK.unsure) {
+        offer(slot, cl.value, mine); offer(slot, other.value, other.score);
+        c[slot] = null;
+        return;
+      }
+      /* Rule 6: a lie in a distress call, on the model's word alone, must
+       * clear a higher bar; below it, it is offered, not read. */
+      if (kind === 'distress' && !truthOf(G, sys, t, slot, cl) && cl.score < EMBED.tau + FALLBACK.weighty) {
+        offer(slot, cl.value, cl.score);
+        c[slot] = null;
+      }
+    });
+    /* Rule 5 and 11: nothing readable at all, and the model not sure of
+     * anything — the nearest readings under the bar are offered. */
+    if (!c.cargo && !c.situation && !c.threat && !choices.length) {
+      var all = [];
+      ['cargo', 'situation', 'threat'].forEach(function (slot) {
+        sorted(slot).forEach(function (v) { if (v.score >= EMBED.tau - FALLBACK.near) all.push({ slot: slot, value: v.value, score: v.score }); });
+      });
+      all.sort(function (x, y) { return y.score - x.score; });
+      all.slice(0, 2).forEach(function (x) { offer(x.slot, x.value, x.score); });
+    }
+    return choices.length && R ? R.unsure(choices) : (choices.length ? { say: 'did not follow', choices: choices.slice(0, 2) } : null);
+  }
+  /* Rule 5 for the matcher alone: nothing read, so offer the two claims
+   * whose anchor words the message comes nearest to. */
+  function matcherUnsure(text, claims) {
+    var R = Rd();
+    if (!R || claims.cargo || claims.situation || claims.threat) return null;
+    var stems = tokens(text).map(function (x) { return x.s; });
+    var keys = R.nearest(stems, anchors().map(function (a) { return { key: a.slot + '|' + a.value, toks: a.toks }; }), null, 2);
+    if (!keys.length) return null;
+    return R.unsure(keys.map(function (k) {
+      var sv = k.split('|');
+      return { slot: sv[0], value: sv[1], label: claimWords(sv[0], sv[1]), score: 0 };
+    }));
+  }
+  /* Rule 6: what to ask when a distress call's lie rests on a claim only
+   * the model read — no anchor phrase, so no exact words of the player's
+   * say it. Null when nothing needs asking. */
+  function confirmFor(d) {
+    if (!d || d.kind !== 'distress' || !d.check) return null;
+    var byModel = d.check.lies.filter(function (l) {
+      var c = l.slot !== 'distress' && d.claims[l.slot];
+      return c && c.by === 'model';
+    });
+    if (!byModel.length) return null;
+    return 'Read as a LIE: ' + byModel.map(function (l) { return l.slot + ' — ' + (l.neg ? 'NOT ' : '') + l.label; }).join(', ') +
+           '. The model read it, not your exact words. Send it anyway?';
+  }
   function draft(G, sys, t, kind, text, target) {
-    var claims = read(text);
-    var d = G.msgDraft = { kind: kind, text: text, claims: claims,
+    var R = Rd(), j = R ? R.junk(text) : { ok: true, text: String(text == null ? '' : text), cut: false, note: null };
+    var said = j.ok ? j.text : '';
+    var claims = read(said);
+    var d = G.msgDraft = { kind: kind, text: j.ok ? said : String(text == null ? '' : text), typed: text, claims: claims,
                            check: check(G, sys, t, claims, kind),
                            target: target ? (target.name || null) : null,
-                           targetRef: target || null, at: t, reader: 'phrase matcher' };
+                           targetRef: target || null, at: t, reader: 'phrase matcher',
+                           refused: j.ok ? null : j.why, cut: !!j.cut, note: j.note || null,
+                           unsure: j.ok ? matcherUnsure(said, claims) : null, confirm: null, confirmed: false };
     /* WITH THE MODEL, the draft is held as "reading" for the few
      * milliseconds the model takes, then replaced with its reading. If the
      * player has moved on (a newer draft, or cancelled) the late answer is
-     * dropped rather than resurrecting a message they abandoned. */
-    if (MODEL.embed) {
-      d.pending = true;
-      embedRead(text, MODEL.embed, MODEL.protos).then(function (c) {
-        if (G.msgDraft !== d) return;
+     * dropped rather than resurrecting a message they abandoned. Since
+     * 2026-12-21 "a few milliseconds" has a ceiling: 250 ms, then the
+     * matcher's reading is the reading (rule 7). */
+    if (modelLive() && j.ok) {
+      var embed = MODEL.embed, protos = MODEL.protos, seen = {};
+      var run = function () { return embedRead(said, embed, protos, EMBED, seen); };
+      var apply = function (c) {
+        d.unsure = settleModelRead(G, sys, G.t, kind, c, seen) || matcherUnsure(said, c);
         d.claims = c;
         d.check = check(G, sys, G.t, c, kind);
         d.reader = MODEL.name;
-        d.pending = false;
-      }, function () {
-        if (G.msgDraft === d) d.pending = false;   // the matcher's reading stands
-      });
+        d.confirm = confirmFor(d);
+      };
+      if (R) R.refine(d, function () { return G.msgDraft === d; }, run, apply);
+      else {
+        d.pending = true;
+        run().then(function (c) {
+          if (G.msgDraft !== d) return;
+          apply(c); d.pending = false;
+        }, function () {
+          if (G.msgDraft === d) d.pending = false;   // the matcher's reading stands
+        });
+      }
     }
     return d;
+  }
+  /* Rule 5: take offered reading i as that slot's claim. The player chose
+   * it, so it is theirs and asks nothing more (rule 6 is for the model's
+   * reading, not the player's). */
+  function choose(G, d, i) {
+    var ch = d && d.unsure && d.unsure.choices[i];
+    if (!ch) return { ok: false, why: 'There is no reading ' + ((i || 0) + 1) + ' to choose' };
+    d.claims = { cargo: d.claims.cargo, situation: d.claims.situation, threat: d.claims.threat };
+    d.claims[ch.slot] = { value: ch.value, label: ch.label, neg: false, score: ch.score, by: 'your choice' };
+    d.check = check(G, G.sys || null, G.t, d.claims, d.kind);
+    d.unsure = null;
+    d.confirm = confirmFor(d);
+    return { ok: true, readAs: describeClaims(d.claims) };
+  }
+  /* Rule 6's second yes. */
+  function confirm(d) {
+    if (!d || !d.confirm) return { ok: false, why: 'Nothing about this message needs confirming' };
+    d.confirmed = true;
+    d.confirmedAsk = d.confirm;
+    return { ok: true };
+  }
+  /* Why a draft may not be sent yet, in words, or null.
+   *
+   * With G given (sendDistress gives it), rule 6's question is asked
+   * again of the ship AS IT IS NOW, not as it was when the model read the
+   * line. The truth moves under a draft — the comms page re-checks every
+   * frame because "if the drive dies while you are reading it back, drive
+   * failure stops being a lie" — and it moves both ways. Found in review,
+   * 2026-12-21: "zorp aboard" read by the model as people in the hold,
+   * TRUE with three passengers aboard so nothing was asked, then the
+   * passengers gone before Send — and the lie went out on the model's
+   * word alone, never confirmed. Now a changed question unconfirms the
+   * draft, and a question that has gone away (the lie became true) no
+   * longer holds the call back. */
+  function sendRefusal(d, G, sys, t) {
+    if (!d) return 'Nothing to send.';
+    if (d.refused) return d.refused;
+    if (G && d.kind === 'distress' && d.claims) {
+      d.check = check(G, sys, t, d.claims, 'distress');
+      var ask = confirmFor(d);
+      /* The yes stands for the question it answered (`confirmedAsk`),
+       * and for no other. */
+      if (ask !== d.confirm) { d.confirm = ask; d.confirmed = !!ask && ask === d.confirmedAsk; }
+    }
+    if (d.confirm && !d.confirmed) return 'Not sent. ' + d.confirm;
+    return null;
   }
 
   /* ---- who answers a distress call ----------------------------------------
@@ -716,10 +911,22 @@
   function sendDistress(G, sys, t, d, hooks) {
     var Cap = global.Captains, Sim = global.Sim, Combat = global.Combat;
     function say(m, secs) { if (hooks && hooks.say) hooks.say(m, secs || 7); }
+    /* The fallback rules (2026-12-21): junk is not sent, and a lie the
+     * model alone read is not sent until it has been confirmed. Refused
+     * in words, on the HUD and in what this returns. */
+    var no = sendRefusal(d, G, sys, t);
+    if (no) { say(no, 6); return { ok: false, why: no, refused: true }; }
+    d.sent = true;
     var chk = check(G, sys, t, d.claims, 'distress');
     var b = {
       id: 'b' + Math.round(t) + '-' + (RNG.hashString(d.text) % 1000),
       at: t, star: G.here ? G.here.id : null,
+      /* RULE 10: the read is stored with the call — `claims` always was;
+       * since 2026-12-21 also the line it was shown as, who read it, and
+       * whether its lie was confirmed. arrive() works from these, and
+       * never reads `text` again, so a career saved with the model and
+       * loaded without it finds the same lies. */
+      readAs: describeClaims(d.claims), reader: d.reader || 'phrase matcher', confirmed: !!d.confirmed,
       pos: V.clone(G.ship.pos), text: d.text, claims: d.claims,
       lies: chk.lies.map(function (l) { return { slot: l.slot, value: l.value, label: l.label, neg: l.neg }; }),
       weight: chk.weight, ident: Cap.identity(G).key, responders: []
@@ -1079,6 +1286,9 @@
   function sendMessage(G, sys, t, contact, d, hooks) {
     var Cap = global.Captains;
     function say(m, secs) { if (hooks && hooks.say) hooks.say(m, secs || 8); }
+    var no = sendRefusal(d);
+    if (no) { say(no, 6); return { ok: false, why: no, refused: true }; }
+    d.sent = true;
     G.msgDraft = null;
     var op = Cap.opinion(G, sys, contact);
     if (!op) { say(contact.name + ' does not answer.', 4); return null; }
@@ -1182,7 +1392,8 @@
 
   var Messages = {
     read: read, describeClaims: describeClaims, embedRead: embedRead,
-    useEmbedder: useEmbedder, readerName: readerName,
+    useEmbedder: useEmbedder, readerName: readerName, readerLine: readerLine,
+    choose: choose, confirm: confirm, sendRefusal: sendRefusal, FALLBACK: FALLBACK,
     preparePrototypes: preparePrototypes, clauses: clauses, PROTOTYPES: PROTOTYPES, EMBED: EMBED, check: check, truthOf: truthOf,
     weighLie: weighLie, compose: compose, draft: draft,
     sendDistress: sendDistress, sendMessage: sendMessage, askCargo: askCargo,
