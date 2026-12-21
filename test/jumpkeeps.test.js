@@ -48,7 +48,9 @@ s.hullHp = s.hullMax - 7;
 s.shieldHp = 31;
 s.dose = 0.25;
 s.reg = s.reg || 'TEST-REG';
-s.pips = { wep: 1, eng: 2, shd: 4, sys: 1 };
+/* Off balance, but with the shields channel left at two: the shield brake
+ * (2026-12-21) charges a shield for coming out on more. */
+s.pips = { wep: 3, eng: 1, shd: 2, sys: 2 };
 s.cleared = {}; s.cleared[port0 || 'b26'] = true;
 s.departed = { port: port0 || 'b26', berth: 3 };
 /* A system that is not the reactor (a worn reactor trims the pips). */
@@ -100,6 +102,9 @@ check('no departure record carried over', !t.departed, JSON.stringify(t.departed
 check('no launch grant carried over', !t.launchOk);
 
 console.log('--- and she flies ---');
+/* Twenty seconds on: past the exit, and past the hold the shield brake
+ * keeps on the drives while she sheds the corridor. */
+frames(Math.round(20000 / 16));
 H.key('z'); frames(2);
 check('the cruise drive engages', !!G.cruise, said());
 H.key('z'); frames(2);
