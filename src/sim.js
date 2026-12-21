@@ -8453,6 +8453,21 @@
 
   /* One frame of it. Returns the pose so the caller can read `enclosed`
    * and the gate poses without recomputing them. */
+  /* How far into an ARRIVAL at this berth the outer doors start to close
+   * behind her: the start of `settle`. A departure is the arrival run
+   * backwards, so this is where its outer doors have just finished
+   * opening (stepArrival's release on the pad). Null where the table has
+   * no such leg. */
+  var PAD_RELEASE_WAIT = 30;       // s held on the pad for a door before the rail runs on
+  function padReleaseAt(port, berth) {
+    var L = legsFor(port, berth), acc = 0;
+    for (var i = 0; i < L.length; i++) {
+      if (L[i].id === 'settle') return acc;
+      acc += L[i].dur;
+    }
+    return null;
+  }
+
   function stepArrival(ship, sys, t) {
     if (!ship || !ship.arrival) return null;
     var port = sys.byId[ship.arrival.port];
@@ -8469,6 +8484,67 @@
      * bay's doors, to its hold, and only then lets go. See undockShip. */
     if (ship.arrival.reverse) {
       var dur = ship.arrival.dur;
+      /* THE TRANSFER TO THE PAD ENDS ON THE PAD (2026-12-20). Astra: "'move
+       * to launch pad' should also grant launch permission and release
+       * control to the ship at the moment the doors have opened."
+       *
+       * At a station the transfer was the arrival run backwards to its
+       * first frame: across to the stand inside the outer doors (the pad),
+       * the doors run back, and then the rail went on - out through the
+       * throat, the doors shut in front of her, three seconds' hold - and
+       * only then let go. Measured in the home system, that was 15 to 34 s
+       * after the doors had opened, outside, the launch flown for her.
+       *
+       * So a rail that was ASKED for as a transfer (undockShip's
+       * opts.transfer; a plain undock still rides the whole way out) stops
+       * where the `settle` leg begins, which run backwards is the moment
+       * the outer doors are back: she is on the pad, at rest in the
+       * station's frame, and from here it is hers. If the airlock is still
+       * cycling when she gets there (a short rail from the heavy bay's own
+       * stand) she is held on the pad until the doors really are open, the
+       * same doors the collision test reads. `departed` keeps them open
+       * over her for as long as she is inside, as for any leaving ship.
+       * main.js says so and grants the launch (exitTransfer). */
+      if (ship.arrival.toPad && !port.surface && !port.seaPlatform) {
+        var tPad = padReleaseAt(port, ship.arrival.berth);
+        /* The backstop: half a minute held on the pad and the rail runs on
+         * as it always did, rather than hold her for ever on a door that
+         * will not open. */
+        if (tPad !== null && dur - el <= tPad && dur - el > tPad - PAD_RELEASE_WAIT) {
+          var poseP = shipArrivalPose(ship, port, sys, t, ship.arrival.berth, tPad);
+          if (poseP) {
+            ship.pos = poseP.pos; ship.vel = poseP.vel;
+            ship.fwd = poseP.fwd; ship.up = poseP.up; ship.right = poseP.right;
+            var doorsP = stationDoorState(port, sys, t, ship);
+            if (doorsP && doorsP.open < 0.999) return poseP;
+            var entryP = ship.arrival.entry;
+            ship.departed = { port: port.id, berth: typeof entryP === 'number' ? entryP : (ship.arrival.berth || 0) };
+            /* WHICH WAY IS OUT, for the port's words (main.js). Most pads
+           * leave her nose at the doors; a ring's is the floor of its hub
+           * well and a carrier's is its deck, and there the doors are over
+           * her head (measured 2026-12-20: nose on the way out at 1.00 on
+           * eight of the home system's ten stations, 0.00 with her roof at
+           * 1.00 on the two rings). Read off the rail itself: where it
+           * would have carried her next. */
+          var wayP = null;
+          var nextP = shipArrivalPose(ship, port, sys, t, ship.arrival.berth, Math.max(0, tPad - 1.5));
+          if (nextP) {
+            var goP = V.sub(nextP.pos, poseP.pos);
+            var lenP = V.len(goP);
+            if (lenP > 1e-9) {
+              goP = V.scale(goP, 1 / lenP);
+              if (V.dot(poseP.fwd, goP) > 0.7) wayP = 'ahead';
+              else if (V.dot(poseP.up, goP) > 0.7) wayP = 'overhead';
+            }
+          }
+          ship.padReleased = { port: port.id, at: t, way: wayP };
+            ship.arrival = null;
+            ship.thrust = V.zero();
+            ship.throttle = 0;
+            return null;
+          }
+        }
+      }
       if (el >= dur) {
         var endPose = shipArrivalPose(ship, port, sys, t, ship.arrival.berth, 0);
         var entry = ship.arrival.entry;
@@ -8784,7 +8860,8 @@
       ship.dockOffset = null;
       ship.departed = { port: target.id, berth: rtR.entry };
       ship.arrival = { port: target.id, berth: bR, at: t, lead: 0, reverse: true,
-                       entry: rtR.entry, dur: arrivalTotal(target, bR) };
+                       entry: rtR.entry, dur: arrivalTotal(target, bR),
+                       toPad: !!(opts && opts.transfer) };
       ship.thrust = V.zero();
       ship.throttle = 0;
       return target;
@@ -8806,13 +8883,21 @@
      * hall floor, level out through the doorway, and away. The push below
      * runs along the bay's normal from where she stands, which from a stand
      * on the floor inside is through the wall under the sill. */
+    /* AND TO THE PAD FROM A BERTH WITH ITS OWN DOOR AND NOTHING BETWEEN
+     * (2026-12-20): most berths, and every one at the home station. Asked
+     * for a transfer they fell through to the push below, which lets go at
+     * once, 3 m/s at doors the airlock has not yet begun to open. The same
+     * short rail now takes her off the stand while the lock cycles and
+     * lets go when the outer doors are back (stepArrival's `toPad`). A
+     * plain undock from such a berth is the push it always was. */
     var pathO = (!target.surface && !target.seaPlatform) ? arrivalPath(target, bR) : null;
-    if (pathO && pathO.through && pathO.length === ORBITAL_LEGS.length) {
+    if (pathO && (pathO.through || (opts && opts.transfer)) && pathO.length === ORBITAL_LEGS.length) {
       ship.docked = null;
       ship.dockOffset = null;
       ship.departed = { port: target.id, berth: bR };
       ship.arrival = { port: target.id, berth: bR, at: t, lead: 0, reverse: true,
-                       entry: bR, dur: arrivalTotal(target, bR) };
+                       entry: bR, dur: arrivalTotal(target, bR),
+                       toPad: !!(opts && opts.transfer) };
       ship.thrust = V.zero();
       ship.throttle = 0;
       return target;

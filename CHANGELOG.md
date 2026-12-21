@@ -40,6 +40,45 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-20, the transfer to the launch pad ends on the pad)
+
+Astra: "\"move to launch pad\" should also grant launch permission and
+release control to the ship at the moment the doors have opened."
+
+- At a station, "Request transfer to exit pad" (F4) was the arrival run
+  backwards to its first frame: it carried her across to the pad, on out
+  through the doors, shut them in front of her and held her three seconds
+  more. Measured on the home system's stations, she got her controls back
+  15 to 34 seconds after reaching the pad, outside, with the launch flown
+  for her.
+- Now the ride ends on the pad, inside the outer doors, and lets go the
+  moment they are open (within a tenth of a second on all 68 berths of the
+  ten stations measured; the doors have usually run back long before she
+  gets there, so there is no wait). She is at rest, the doors stay open for
+  as long as she sits there, and she is hers to fly out.
+- The launch is granted with the ride. The port says "Transfer to the
+  launch pad. Hands off until the doors are open." when it starts and
+  "Doors are open ahead. You are cleared to launch. She is yours." when it
+  lets go. At a ring station the pad is the floor of the hub well and the
+  port says "overhead": lift straight up. A pilot the port would not clear
+  (wanted there, or hostile) is still carried and let go, because leaving
+  a station is free; the port only leaves out "cleared".
+- A berth with its own door and no lift between (most of them) had no ride:
+  the transfer pushed her off the clamp at 3 m/s at doors that had not
+  begun to open. It now holds her on the stand while the lock cycles and
+  lets go when the doors are back.
+- The launch is spent once she is out of the station, as a ground port's
+  always was. On the pad, the F4 row still reads "cleared".
+- The plain undock (U) is unchanged: the rail carries her all the way out,
+  as before. If you would rather U also ended on the pad, say so.
+
+### Fixed (2026-12-20, told off by the port that was seeing her out)
+
+- A ship beside a berth with no docking clearance is told "You are in a bay
+  you have not been given. Request clearance". A ship the port had just
+  undocked, sitting where the port put her, was told the same every eight
+  seconds until she left. Not while she is on her way out.
+
 ### Changed (2026-12-20, the cockpit's lamps that say nothing)
 
 Astra: "cockpit textures that are not actually conveying information to the

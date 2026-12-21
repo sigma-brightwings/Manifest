@@ -2347,12 +2347,16 @@
       });
       /* AND THE RIDE OUT (Astra, 24-09): back the way you came in — off the
        * stand, up the cargo lift, out to the pad. At a ground port it asks
-       * for launch on the way if you have not; see main.js exitTransfer. */
+       * for launch on the way if you have not; see main.js exitTransfer.
+       * At a station (2026-12-20) it grants the launch with the ride and
+       * lets go on the pad inside the outer doors, the moment they are
+       * open; the note used to read "back out the way you came", which
+       * was true of the rail and said nothing about who flies her out. */
       opts.push({
         label: 'Request transfer to exit pad',
         enabled: docked,
         note: !docked ? 'only from a berth'
-            : !c.obj.surface ? 'back out the way you came'
+            : !c.obj.surface ? 'to the pad inside the doors — cleared and yours when they open'
             : launchOk ? 'cleared — ride up to the pad'
             : 'asks for launch first',
         fn: function () { if (exitTransfer) exitTransfer(c.obj); }

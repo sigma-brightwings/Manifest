@@ -7267,6 +7267,16 @@
       var r = Combat.requestLaunch(G, port, HOOKS);
       if (!r || !r.granted) return false;
     }
+    /* AT A STATION THE TRANSFER CARRIES THE LAUNCH WITH IT (2026-12-20).
+     * Astra: "\"move to launch pad\" should also grant launch permission
+     * and release control to the ship at the moment the doors have
+     * opened." Asked without the port's words (no hooks), because the
+     * words that matter are the ones on the pad, and never a refusal: a
+     * station's clamps are open and leaving one is free (see the U key),
+     * so a port that will not clear you still lets you ride out, it only
+     * does not say you are cleared. Ground ports keep the rule above:
+     * no launch, no ride. Spent in update() once she is out of the doors. */
+    if (!port.surface && !Combat.launchCleared(G, port)) Combat.requestLaunch(G, port, null);
     G.padHoldSaid = false;
     var left = Sim.undockShip(G.ship, G.sys, G.t, 0.003, { transfer: true });
     G.dockTarget = null;
@@ -7274,6 +7284,10 @@
     HOOKS.sound('undock');
     if (port.surface && G.ship.arrival) {
       say(port.name + ': "Transfer to the exit pad. Stay on the car — we set you down on the pad."', 6);
+    } else if (!port.surface && G.ship.arrival) {
+      /* Was "Undocked from …", which is what U says and is not what is
+       * happening: she is being carried, and will be for some seconds. */
+      say(port.name + ': "Transfer to the launch pad. Hands off until the doors are open."', 6);
     } else {
       if (port.surface) Combat.spendLaunch(G);
       say('Undocked from ' + left.name + '  (T to re-target)', 4);
@@ -7488,6 +7502,13 @@
     for (var i = 0; i < ports.length; i++) {
       var p = ports[i];
       if (!p || p.surface || !p.docking || Combat.isCleared(G, p)) continue;
+      /* NOT A SHIP THE PORT IS SEEING OUT (2026-12-20). Let go on the pad
+       * inside the doors (the transfer), or pushed off an open clamp (U),
+       * she is beside a berth with no docking clearance by the port's own
+       * doing, and was told "You are in a bay you have not been given"
+       * seconds after "She is yours". `departed` is the flag the doors
+       * read for the same ship (Sim.stationDoorState); docking clears it. */
+      if (G.ship.departed && G.ship.departed.port === p.id) continue;
       if (V.dist(G.ship.pos, Sim.bodyPosition(p, G.sys, G.t)) > (p.radius || 1) * 2) continue;
       var n = Math.max(1, Gen.bayGeometry(p).berths), near = false;
       for (var b = 0; b < n && !near; b++) {
@@ -8609,6 +8630,24 @@
       G.t += G.lastDtSim;
       G.warpIndex = 0;
       G.arrivalPose = Sim.stepArrival(G.ship, G.sys, G.t);
+      /* LET GO ON THE PAD (2026-12-20; Sim.stepArrival's `toPad`). The
+       * rail has just ended inside the outer doors with the doors open,
+       * and the pilot has to be TOLD, or she sits there waiting for a
+       * ride that is over. The port only says "cleared" if it did clear
+       * her (exitTransfer asks; a wanted pilot is let out, not cleared). */
+      if (G.ship.padReleased) {
+        var padPort = G.sys.byId[G.ship.padReleased.port];
+        /* Ahead or overhead: a ring's pad is the floor of its well, and a
+         * pilot told only "open" there pushes her nose into the wall. */
+        var padWay = G.ship.padReleased.way ? ' ' + G.ship.padReleased.way : '';
+        delete G.ship.padReleased;
+        if (padPort) {
+          say(padPort.name + ': "Doors are open' + padWay + (Combat.launchCleared(G, padPort)
+            ? '. You are cleared to launch. She is yours."'
+            : '. She is yours."'), 7);
+          HOOKS.sound('click');
+        }
+      }
     } else if (!G.paused && G.ship.padHold &&
                padHoldStep(dtReal)) {
       /* THE CAR'S LAST METRES (Sim.stepPadHold; since 2026-12-18 it
@@ -8922,6 +8961,17 @@
           }
         }
       }
+    }
+
+    /* A STATION'S LAUNCH IS SPENT ON THE WAY OUT (2026-12-20). A ground
+     * port's always was (Sim.stepArrival and the U key); a station's had
+     * nothing to spend until the transfer to the pad began granting one.
+     * "Out" is out of the hull, not off the clamp: on the pad, inside the
+     * doors, she still holds it, and the F4 row still reads "cleared". */
+    if (G.ship.launchOk && !G.ship.docked && !Sim.arrivalActive(G.ship)) {
+      var heldAt = G.sys.byId[G.ship.launchOk];
+      if (heldAt && !heldAt.surface && !heldAt.seaPlatform &&
+          Sim.insideStation(G.ship.pos, G.sys, G.t) !== heldAt) Combat.spendLaunch(G);
     }
 
     /* Arriving at a port — orbital or on the ground — settles the
@@ -27397,6 +27447,9 @@
   }
 
   G.newGame = newGame;
+  /* The F4 row's "transfer to exit pad", for the console and for
+   * padrelease.test, which drives it the way the row does. */
+  G.exitTransfer = exitTransfer;
   G.miningStart = miningStart;   // crewoffer.test.js boots the link and counts who is aboard
   G.arrivalWatchStart = arrivalWatchStart;
   G.noGroundHere = noGroundHere;
