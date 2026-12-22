@@ -40,18 +40,19 @@ before they update.
 
 ## Unreleased
 
-### Fixed (2026-12-22, the deck no longer appears round you as you dock)
+### Fixed (2026-12-22, nothing of the station appears round you as you dock)
 
 Astra: "the exterior of the ship in berth lands and a concourse just appears
-around it". The rail drew her in through the station model's bay, and the
-walking deck's hangar (its walls, signs, lamps, the other hulls and the
-people) replaced it in the single frame the rail ended, built from scratch
-on a first visit. The hand-over now happens on the rail: the deck is built
-while she sits on her stand and the outer doors close, and drawn from the
-moment they are shut, which is the same room in the same place (measured:
-at all 630 berths of the orbital models, docking parks her exactly where the
-rail leaves her). A berth reached through a heavy bay still hands over at
-the end of its transfer. Not yet looked at in game.
+around it". The rail drew her in through the station model's bay, and in the
+single frame it ended the deck was put in round her: the walking deck's
+hangar in place of the bay before PR #31, the deck's fittings in the bay
+(each berth's lock, sign and lift panel) since. On a first visit the deck
+was also built from scratch in that frame. The hand-over now happens on the
+rail: the deck is built while she sits on her stand and the outer doors
+close, and shown from the moment they are shut, in the same place
+(measured: at all 630 berths of the orbital models, docking parks her
+exactly where the rail leaves her). A berth reached through a heavy bay
+still hands over at the end of its transfer. Not yet looked at in game.
 
 - **Saves:** untouched.
 ### Added (2026-12-21, the star's field, and the wind off it)
