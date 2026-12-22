@@ -40,6 +40,91 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-22, crews give each other room)
+
+Astra, after a playtest on a capital ship: "there's only one very narrow
+hallway from the like flight deck all the way to the back of the ship ...
+it causes the NPCs to sort of stack up and mill about in an unnatural
+looking way". Asked whether to redraw the hull or make crew pathing
+smarter: "Both", "anything that makes the crew pathing smarter, is like we
+want that", and "if the capital ship has that problem, then basically every
+ship will. Because they're all built around the same structure."
+
+Why they stacked up, measured: nobody ever stepped round anybody. Every walk
+ran door centre to door centre down the middle of the passage, so people
+going either way walked one line through each other; a stretch in the
+passage was always its dead centre; and the galley, a guard's room and the
+lift each had one spot that the whole crew was sent to. Only the player was
+given way to, by stopping dead.
+
+What crews do now (npc.js, on every ship and on station decks):
+
+- **Keep to the right** in any passage or corridor, back to the middle only
+  for a door, so two people pass shoulder to shoulder in a 1.3 m passage.
+- **Look ahead**: follow someone going the same way, pass someone coming
+  the other way on the right, go round someone standing; with no room to go
+  round, wait, and an idle hand in a passage steps aside to the wall. You
+  are gone round the same way before anyone stops for you.
+- **One at a time through a door**: the nearer goes first.
+- **Spread out**: a spot someone else has is moved along (shoulder to
+  shoulder at the galley, apart in a guard room); a stretch in a passage is
+  taken against the wall; each person has their own part of the lift car.
+- **Never stuck**: a walk that makes no headway for four seconds goes
+  straight through, as walks always used to.
+
+Time people spent standing or walking in each other, half an hour aboard
+(test/crowds.test.js, before and after):
+
+| Ship | Before | After |
+|---|---|---|
+| Carrier, her own crew | 22.0 % | 0.2 % |
+| Capital, her own crew | 15.4 % | 1.3 % |
+| Meridian, Leviathan, Crawler, own crew | 11.2 % | 0.1 % |
+| Trader, boarded | 20.2 % | 2.8 % |
+| Runner, boarded | 17.7 % | 2.2 % |
+| Capital, boarded | 8.3 % | 0.4 % |
+
+Cost: crew were never a measurable part of the frame, and still are not:
+about 3 microseconds a tick aboard a ship, 28 on a station deck of 34 people
+(0.03 ms of a 16 ms frame). Door and seat lookups are now indexed rather than
+searched each tick. This does not make the game faster on the Crawler; the
+graphics work does that.
+
+### Added (2026-12-22, twin passageways on the Capital and the Carrier)
+
+Every way from a lift landing, or from her own deck, across to her decks'
+band was one passageway, 1.3 m wide and up to 34 m long: the whole crew's
+way to her engine rooms, single file both ways. A run 8 m or longer is now
+two passageways side by side with a bulkhead between (navaldeck.js
+passRun), each with its own doors, and each walked one way: out along the
+forward one, back along the aft one, by the keep-to-the-right rule. Built
+only where both fit clear of every other room with a door's width of wall
+at each end; elsewhere it is the one passageway it was. Built on the
+Capital (main, second and fourth decks) and the Carrier (main, second,
+third and fourth). The other hulls share shipdeck's one main passage; it
+stays as it is (see below).
+
+A wider main passage on every hull was tried and measured first: at 1.9 m
+it pushed the side rooms out of the skin on four hulls (the Samaritan and
+the Tanker lost their quarters, the Trader its engine room, the Crawler her
+medbay). With crews keeping right, the 1.3 m passage carries two lanes.
+
+### Fixed (2026-12-22)
+
+- **The door from the hold onto the Capital's and the Carrier's decks was
+  solid wall.** The hold was walled all round but forward, so the naval
+  door in its side (navalize's join) was plating from both sides; you, and
+  her crew, walked through it. The hold's walls are now cut for every naval
+  door through them.
+- **With cargo aboard, that door was behind a stack of crates.** No stack
+  goes in front of it now; the load fills the slots that are left.
+
+### Saves (2026-12-22)
+
+Saves survive. Nothing saved names a room; the decks are built from the
+hull each time.
+
+
 ### Added (2026-12-21, the shield brake)
 
 Astra: "for the braking can we have the shields turned up higher for faster
