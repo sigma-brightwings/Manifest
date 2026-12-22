@@ -81,7 +81,8 @@ disturbance."*
   holding her, so that the wind cannot break what that thing is doing:
   docked, landed, in slipspace, in air, under tow, joined by a transfer
   tube, in cruise (the drive sets her velocity outright), on a port's
-  arrival car or held by a launch pad, while her pilot is outside on a
+  arrival car or held by a launch pad, while the slipspace exit field is
+  still stopping her, while her pilot is outside on a
   safety line, and in the lee of a station, within 1.8 of its radii. The
   last is there because a station is not pushed: a wind on the ship alone
   would shove her at the wall of the bay she is berthing in, by hand or on
@@ -132,6 +133,423 @@ occurs. Not even in the X-ray."*
   software rendering only: the viewer's flash, the STAR layer at
   1440 by 900, the panel page and the HUD line. In the cockpit the flash
   on the disc itself is behind the canopy glare.
+
+### Added (2026-12-21, the shield brake)
+
+Astra: "for the braking can we have the shields turned up higher for faster
+braking, but at the cost of brightening or lengthening the amount of time
+the shields respond to being impinged upon by solar wind?" Asked whether
+that was for the look or should matter in play: "Matter in play". Asked
+what it should cost: "Paid in shield".
+
+Coming out of slipspace, the power you hold on the shields channel
+(`Shift+3`) now sets how hard the exit field brakes you:
+
+| Shield pips | Drives are yours after | Shield charge spent | Shield rings for |
+|---|---|---|---|
+| 0 | 16.3 s | none | no |
+| 1 | 13.5 s | none | no |
+| 2 (balanced) | 11.3 s | none | no |
+| 3 | 9.5 s | 10 of 40 | 12 s |
+| 4 | 8.0 s | 20 of 40 | 24 s |
+
+- **The hold is new, and it is on every arrival.** Until the brake has
+  stopped you, the cruise drive, a new jump and the intercept assist refuse,
+  and say how many seconds are left ("Still shedding the corridor, 6 s to
+  go"). Before this they answered the instant you were out. Thrusters and
+  guns are yours throughout. A pause does not run the wait down and time
+  warp does not shorten it. An autopilot that wants the cruise drive waits
+  for it without a word.
+- **A rung shield.** After a brake harder than balanced the shield rings:
+  it does not recharge, it gives no cover for silent running, and it glows
+  brighter in a star's wind. Asking for silent running is refused, with the
+  seconds left; if you were already dark when you came out, cover drops,
+  the strip under the reticle reads "SHIELD RINGING 18 s", and cover comes
+  back by itself when the ring is out. The ring runs down in game time, in
+  cruise as well as out of it, and slower the harder the wind blows, so
+  close to a star it lasts up to twice as long. The STATUS panel shows it
+  on the shield row ("20 / 40 ring 18s").
+- **No generator, no choice.** A hull with no shield generator always
+  brakes balanced, whatever its pips: the drive's own exit field does the
+  work and there is nothing to turn up. A shield too low to cover the price
+  pays what it has and brakes only as much harder as it paid for. Jumping
+  again while still ringing leaves the longer ring, not the two added.
+- **Quoted before you pay.** The slipspace drive page (`F8`) has a seventh
+  line, "shield brake", with the wait and the price at the pips you hold
+  now, in amber when it costs.
+- **What it does not do.** A hard brake does not bring you out nearer the
+  world. I proposed that, then measured it over 88 systems
+  (`tools/measure-arrival.js`): the difference is about 1.7 seconds of
+  cruise, so it was dropped. What the brake buys is being free sooner,
+  which matters when something is waiting at the exit.
+- **The numbers.** The waits are measured from the brake's own curve
+  (`tools/measure-brake.js`). The prices and ring times are a first table,
+  not yet flown by a person. The glow's strength was set from pictures on a
+  software renderer and has not been seen on a real GPU.
+- Only your own ship. Everyone else arrives on the plain curve.
+
+Code: `src/shieldbrake.js` (the rules), `src/slipspace.js` (the curve takes
+a drag factor), `src/main.js` (the hold, the glow), `src/combat.js` (the
+ring holds the recharge and the cover), `src/screens.js` (the quote).
+Tests: `test/shieldbrake.test.js`, `test/shieldbrakeplay.test.js` (the whole
+game, with a real jump at four pips), and additions to `arrival`,
+`saveroundtrip` and `textoverlap`.
+
+**Saves:** one number is added to the ship (seconds of ring left). The save
+version does not change; a save from before loads as not ringing. The hold
+itself is not saved: load in mid-brake and the drives are yours. A new
+career, a load and a replacement hull all start with no hold.
+
+**After review (2026-12-21).** A second reader flew the branch and found
+four faults, each fixed with a test that failed first: silent running
+dropped during the ring without the strip saying why; the ring did not run
+down in cruise; the jump page made a new brake curve every frame while a
+part-paid shield recharged (600 frames, 20 MB), so the drag factor is now
+taken to the nearest twentieth; and the hold outlived the career it began
+in. Known and left for a ruling: time warp runs the ring and the recharge
+at warp speed while the hold stays in real seconds, so at 100x the price of
+a hard brake is gone before the hold is.
+
+**After the whole-suite run (2026-12-21).** The first run of every test
+group on the finished branch was red in one place: the arrival watch
+(`?start=arrival`, the phone demo). Its glow ends on the wall clock and the
+new hold counts frames, so after a hidden tab the glow was gone with the
+drives still held; the watch counted a jump the drive had refused and sat
+a minute with nothing happening. It now waits the hold out the way it
+waits the glow out. `render.test.js` failed on it first (1 failed), then
+with three checks written for it (3 failed), and passes now (1194).
+
+### Fixed (2026-12-21, every jump gave you back a stock Talon)
+
+Found while testing the shield brake: a Talon with a shield generator
+fitted came out of a jump with none. The arrival in a new system built a
+factory hull at the place she comes out and copied four things onto it from
+the ship that jumped: credits, fuel, reaction mass and cargo. Everything
+else was the factory's. Measured on master, with the real game run under
+node (`test/jumpkeeps.test.js`):
+
+- a Mule arrived as a Talon, with a Talon's hold and a Talon's fittings;
+- a fitted shield generator, loaded missiles and their racks were gone;
+- hull damage was mended, and worn systems were whole again;
+- the radiation dose, the air, the registration and the power pips were as
+  new.
+
+The note over that code has said since October what was meant: "Keep the
+ship and everything in it - the hull crossed the gap". Now it does. The
+factory hull is only where she comes out and which way she faces; the ship
+that jumped is kept whole and set down there. What is let go is what
+belonged to the system she left, because port ids are per system: her
+docking clearances, her departure record, her launch grant, a tow cable, a
+liner's boarding tube and a bay a port had lent her.
+
+This changes play, and is meant to: a jump no longer repairs you, and what
+you bought stays bought. It also no longer forgives: the crew you hired,
+what they are paid up to, passengers aboard, the marks on hot cargo and a
+harbour lien against the hull all lived on the ship and were wiped with
+her; they cross now. A tear-out into deep space never replaced the ship
+and is unchanged.
+
+After review (2026-12-21): the first cut of this fix kept a tow cable
+across the jump, and the cable then hauled her to whatever port carried
+the same id in the new system. Fixed with a failing test first; a jump
+leaves the cable behind, as it always did.
+
+**Saves:** nothing in a save changes. A career saved after a jump under the
+old code holds the stock Talon it was given; that cannot be put back.
+
+### Changed (2026-12-21, a station's berths are rooms of the station)
+
+Astra: "Treat the interior of stations as walkable - do not spawn a
+walkable berth around the ship once it lands; station berths should
+already be walkable and with either an elevator or sliding door access the
+rest of the station. Berths should be labeled with whose ship is docked
+there, or if it is empty, when on foot. Ship ID number, and the name of
+the captain."
+
+- Until now the deck you walk was built from the ships that happened to be
+  in. Your berth was a hangar cut to your hull, any other ship was a small
+  room with a hatch in its wall, and a berth's number was its place in that
+  list. An empty berth did not exist, and "Hangar 1" was wherever you were.
+- Now a port on foot has every berth it has in the sky, in the same order.
+  Berth 3 on the deck is the berth 3 you were cleared to. Each is a bay
+  with a painted stand, the same size and behind the same door whether your
+  ship is on it, a stranger's, or nobody's. You can walk into an empty one.
+- **Sliding doors.** Every berth is behind a door on the spine that opens
+  as you walk up to it and shuts behind you (red lamp shut, green open).
+  The people on the deck open them too.
+- **Berth lifts.** Real bays are big, so six of them are half a kilometre
+  of spine. A panel beside the door inside every bay takes you to a lobby
+  off the cargo hall, and the lobby has a panel for every berth. `E` at a
+  panel, a couple of seconds in the dark, and you are there. No new key.
+- **Signs.** Over each berth's door on the spine, and again large inside
+  the bay: the berth number, the ship's ID, her name and her captain, or
+  EMPTY. Cyan is yours, amber is somebody else's, green is free. The room's
+  title and the lift panel say the same. They are letters on the wall, so
+  they are also there from the seat and the chase camera.
+- **The other ships are in their berths.** A moored ship stands on her
+  stand in her own model at the length the sky draws her, and is solid. You
+  board her from astern, as you boarded at her hatch before, and you step
+  back off into her berth.
+- **Who is where.** You are in the berth the port gave you. Ships of yours
+  laid up here each keep a berth. The port's timetable fills the rest, and
+  the signs change as ships sail and arrive without the building changing.
+  A ship is never berthed on top of you: one due into the bay you are
+  standing in waits until you have left it.
+- **Sizes, measured.** A port has one large bay, the one its timetable
+  already books large hulls into, and the rest are small. The stand in each
+  is cut to every hull that can be sent there: the yards' catalogue and
+  that port's own timetable. Over kawartha a small bay comes out about
+  160 m by 140 m and the large one 380 m by 200 m. A wall of the station's
+  own model within 60 m of the stand is the bay's wall; a yard's half
+  kilometre of open bay is not walked.
+- A long hull of yours (the Crawler, a Capital, a Carrier) cleared to a
+  small berth makes that berth large while she is in it. It is the one case
+  where the ship changes the room.
+- Ground ports with sheds get the same berths. Sea platforms keep their
+  domed pads and rock pads their quarters; neither is touched.
+- The in-game help (`H`) has a new section, ON FOOT AT A PORT.
+- Not seen on a real GPU yet. In the cloud's software renderer the bays,
+  signs, doors, lobby and a moored ship were looked at in a browser at
+  Threshold Dock, on foot, from the seat and from the chase camera.
+- `test/stationberths.test.js` (view group): 73 checks at three modelled
+  stations, on the whole game booted headless.
+
+### Fixed (2026-12-21, she flew down the hub lift's shaft instead of riding it)
+
+Astra, from her berth at Threshold Dock: "cargo elevators still have the
+ship fly down through them once the ship could technically reach the exit
+of the station - the elevator's travel must complete before the ship can
+move off it, and the slab cargo lifts need to sit flush with the floor
+plate at the top or bottom of the shaft."
+
+- At the three spine stations, the way between the heavy bay and the lower
+  bays takes two lifts: the hub lift (a flat slab) and hoist D. A route
+  rode one of them. The other was a corner of the drive: leaving berth 1 at
+  Threshold Dock she rode hoist D up, drove 36 m, and then sank 84 m down
+  the hub lift's shaft in five and a half seconds with the slab lying on
+  the hall floor under her. Arriving was the same thing upwards.
+- The slab was never drawn moving for anyone. Even where the hub lift was
+  the route's ride (the two near bays of the large spine) the ship rose and
+  the slab stayed down.
+- Now every lift on the way is ridden. She drives to the middle of the
+  slab, stops, the slab carries her the whole of its run, she stops again,
+  and only then drives off. Each lift is sent ahead to be waiting for her
+  and goes home after her. The same holds on the way in and on the way out.
+- At the foot of its run the hub slab lies flush in the hall floor. Where
+  she leaves it for the hoist, its deck stops level with the hoist's.
+- At the large spine's two near bays she now rides hoist D for the whole
+  of its run. Before, she rode the hub lift 30 m past the hoist's head,
+  flew down the hoist's bore over its car with up to 155 m of air under
+  her, and stepped off sideways part-way down.
+- The ride from the pad to berth 1 at Threshold Dock takes 87 s where it
+  took 76 s. The eleven seconds are the lift.
+- Measured on all 15 routed berths of the three spines, four times a
+  second: 8 of them call two lifts, 23 rides in all, and on every one she
+  is at rest on the deck from the moment it starts to the moment it stops
+  (`test/liftcarry.test.js`).
+- **Corrected the same day, about the skimmers** (Anchor Yard is one). This
+  entry first said the way to the bays beyond the sort hall "crosses the
+  sort lift's open shaft level". That was wrong. Casts through the model
+  show the sort hall is one open room, 436 m from its floor to the deck
+  above at 1.32 km, with no shaft walls round the slab. The ship flies the
+  hall to the shelf bays, 56 to 183 m over the floor, as she does on
+  master. The first cut of this fix had turned one of those flights (the
+  large skimmer's bay 5) into a ride on a slab that rose 183 m to meet her
+  in mid-air and let go of her 132 m higher. A slab ride must now start or
+  end at an end of the slab's run, and the skimmers' rails are the same as
+  before the fix.
+- **Large stations, the same day.** Stations run from 1.32 to 6.70 km
+  (measured over ten systems). The router keeps the hull's clearance in
+  metres, so at 3.5 km and up the way climbs beside the hub slab, not over
+  it: up to 0.008 radii outside its edge. The fix looked only inside the
+  slab's footprint, so at those sizes she still flew the shaft (455 m of
+  it at 6.7 km). A climb within 0.02 radii of the slab now counts as its
+  shaft and she is carried to the slab's middle first. Nothing else plumb
+  on any spine or skimmer comes nearer a slab than 0.087 radii. The test
+  now runs at both ends of the range: 56 routed rails, 72 rides.
+- An older test (`test/lanes.test.js`) read one lift's car against another
+  lift's phase once a way had two lifts, and went red on the large spine.
+  Each phase now names the lift it belongs to and the test holds each lift
+  to its own clock.
+
+### Changed (2026-12-20, the transfer to the launch pad ends on the pad)
+
+Astra: "\"move to launch pad\" should also grant launch permission and
+release control to the ship at the moment the doors have opened."
+
+- At a station, "Request transfer to exit pad" (F4) was the arrival run
+  backwards to its first frame: it carried her across to the pad, on out
+  through the doors, shut them in front of her and held her three seconds
+  more. Measured on the home system's stations, she got her controls back
+  15 to 34 seconds after reaching the pad, outside, with the launch flown
+  for her.
+- Now the ride ends on the pad, inside the outer doors, and lets go the
+  moment they are open (within a tenth of a second on all 68 berths of the
+  ten stations measured; the doors have usually run back long before she
+  gets there, so there is no wait). She is at rest, the doors stay open for
+  as long as she sits there, and she is hers to fly out.
+- The launch is granted with the ride. The port says "Transfer to the
+  launch pad. Hands off until the doors are open." when it starts and
+  "Doors are open ahead. You are cleared to launch. She is yours." when it
+  lets go. At a ring station the pad is the floor of the hub well and the
+  port says "overhead": lift straight up. A pilot the port would not clear
+  (wanted there, or hostile) is still carried and let go, because leaving
+  a station is free; the port only leaves out "cleared".
+- A berth with its own door and no lift between (most of them) had no ride:
+  the transfer pushed her off the clamp at 3 m/s at doors that had not
+  begun to open. It now holds her on the stand while the lock cycles and
+  lets go when the doors are back.
+- The launch is spent once she is out of the station, as a ground port's
+  always was. On the pad, the F4 row still reads "cleared".
+- The plain undock (U) is unchanged: the rail carries her all the way out,
+  as before. If you would rather U also ended on the pad, say so.
+
+### Fixed (2026-12-20, told off by the port that was seeing her out)
+
+- A ship beside a berth with no docking clearance is told "You are in a bay
+  you have not been given. Request clearance". A ship the port had just
+  undocked, sitting where the port put her, was told the same every eight
+  seconds until she left. Not while she is on her way out.
+
+### Changed (2026-12-20, the cockpit's lamps that say nothing)
+
+Astra: "cockpit textures that are not actually conveying information to the
+player blink too often, are too bright, and there are too many of them."
+
+- Measured first, over 23 hulls and three ships of each: a cockpit carried
+  1,249 lamps on average and 33 of them read the ship. About 531 of the
+  rest were at full brightness at any moment, and a lamp changed 1,238
+  times a second (the Mule: 1,742 lamps, 749 lit, 1,604 changes a second).
+- Now, measured the same way: 129 lit, each at half strength, and 1.7
+  changes a second across the whole room (the Mule 175 and 2.0). About one
+  steady lamp in four stays lit and one bar pip in eleven; one blinker in
+  ten still blinks, eight times slower; nothing changes in under a second;
+  a button's backlight is under half what it was. A lit lamp that says
+  nothing no longer throws a glow on its panel.
+- The bars that read the ship (throttle, fuel, reaction mass, hull, shield)
+  and master caution are untouched, so they are now the brightest things on
+  the panels.
+- No fitting moved: the calming (`calmGreebles` in `src/render.js`) decides
+  from what each lamp's seed already gave it and draws nothing more from
+  the layout's stream. `test/greebles.test.js` pins the places and holds
+  the three complaints as numbers. The dials are the `DECOR_*` constants.
+
+### Fixed (2026-12-20, a hoist car standing in its shaft mouth)
+
+Astra, with a picture from Anchor Yard: "this thing should not block the
+entry to the elevator shaft itself, it needs to continue past the middle of
+the room and embed flush with the deck plate".
+
+- The floor recess was already there and a ride already went down into it,
+  but a hoist car nobody had sent for was still drawn where the art left
+  it, part-way up its run. Measured on the library: on all twelve recessed
+  hoists (spine, skimmer, cradle) the deck stood 72 to 240 m over the floor
+  it should be part of, with the wedge under the deck filling the shaft
+  mouth, and on the spine and the cradle one blast door was held open
+  around it.
+- A car's home is now its stop at the foot: bedded in its recess, or at its
+  landing where the foot could not be sunk (the cylinders' arm bores, the
+  Syndicate skimmer). `Sim` seatRide's `rideHome` and `Render.moverPose`'s
+  rest pose are the same stop, so a called car leaves from where it was
+  drawn and goes back there. Cars with neither keep the art's pose.
+- At rest in a recess both shaft doors are shut. A ride that starts at the
+  head waits for the car to come the whole run; the hold at the door was
+  already sized from the distance.
+- `test/liftrecess.test.js` section 5 and two checks in
+  `test/liftgates.test.js`, each seen failing first.
+
+### Fixed (2026-12-20, text printed through text)
+
+Astra, with a picture of the ordnance page: "text should never clip over
+itself. It should always sit in a frame with a scroll bar if there's not
+enough space for all characters to be readable without overlapping."
+
+Held as a rule for every page now, by `test/textoverlap.test.js`: the
+headless harness keeps where each piece of text lands, and every
+function-key page, every ship tab, every yard tab and the two pages off
+the keys are drawn docked and flying at 1600x900, 1280x720 and 1100x640
+and compared pair by pair (111 pages, about 5,000 pieces of text). It
+failed on 14 of the first 84 pages, which were these:
+
+- **Ordnance (F5).** With no charges aboard, "No rock torpedoes aboard."
+  and the two lines after it were drawn without moving the line down, so
+  the four notes were printed through all three. The longest note also
+  ran 9 px into the NOSE column. The column's words now sit in a 340 px
+  frame, wrapped to it.
+- **Mission board (F7).** A row's lines were budgeted in characters and
+  the budget was 64 px too generous: "no berths - a habitation unit
+  trades hold for people" ran under DETAILS and ACCEPT. Lines are cut by
+  measure short of the buttons, and a refusal is never the line that is
+  cut: when it does not fit beside the pay it takes its own line under
+  it and the row grows.
+- **Galaxy map (F6).** On a window under about 800 px tall the chart's
+  panel was drawn across the page's title bar and its "H help" line; it
+  is centred under the header now. The header's key list is cut short of
+  the title. The "N stars · here · range" line stops at the chart's
+  column instead of running under TERRITORY. The marks key gives way to
+  the scale bar on a small plot. And the readout on the right, whose
+  length is the system's, is a frame that scrolls: it used to run down
+  through the two lines of keys and out of the panel, at 1600x900 as
+  well. The wheel over the readout turns it; over the plot it still
+  zooms.
+
+New in `src/screens.js` for any page: `fitText` (one line cut to a width
+in pixels), `wrapPx`, `textFrame` (lines in a box, with a scroll bar and
+the wheel when they do not fit) and `scrollView` (the same for a column
+of mixed rows and paragraphs).
+
+Not yet under the rule: the status line ("Docked at ...") is still a
+plate drawn over the foot of whatever page is open, and the labels in
+the 3D view are placed by the camera.
+
+### Fixed (2026-12-20, a truss through a berth door)
+
+- **An outwork's truss no longer runs in through a bay door.** Astra, on
+  the rail into Anchor Yard (the skimmer at Mirven VI): "there's a cargo
+  thing sticking out of the doors into a station". The stations' outworks
+  (tank farms, container stacks, solar wings on a truss) were kept clear
+  of the doors by where the outwork itself stood, and nobody asked the
+  truss that ties it back: at Anchor Yard a container stack stood 913 m
+  from berth 0's portal and its truss landed on the portal's leaf and ran
+  115 m in through the doorway. The truss is now checked too, against
+  every doorway and every berth's rail. Over 381 stations, 63 of 1106
+  trusses went through a doorway and 16 crossed a rail closely enough to
+  be flown through; now none do. A station none of whose trusses offended
+  looks exactly as it did; at the others the offending outwork stands
+  somewhere else on the hull (three stations carry one fewer). Saves are
+  untouched: outworks are drawn from the port, never stored.
+
+### Fixed (2026-12-21, the launch pad's words)
+
+Found comparing the first takeoff fix (PR 10, which went to the retired
+`mining-test` branch) against master, to see that nothing it did was left
+behind. Nothing was; these two were the old hold's words, still spoken.
+
+- **The car's last metres no longer tell you to thrust.** Asked for cruise,
+  a jump or the intercept assist while the car was setting her down on the
+  launch pad, the refusal read *"The pad is holding you — thrust to take
+  the stick"*. That was the old hold's way out; since 2026-12-18 the car
+  sets her down whatever the keys, so it named a remedy that did nothing.
+  It now says *"The car is setting you down on the pad"*.
+- **"R lifts her straight up" says which frame.** R is up in the SHIP
+  frame. In the ORBITAL frame it lifts her off the ground and is then
+  across her orbit, level with the ground, and the frame is not reset by
+  docking. Measured off the pad at Groundside Bunker (`kawartha`,
+  8.8 m/s²) with R held: 6.9 km up in 38 s in the SHIP frame; in ORBITAL,
+  36 m up, 90 m sideways in ten seconds, lost at 67 m/s. Set down on the
+  pad in the ORBITAL frame, the line now reads *"/ for the SHIP frame
+  first, then R starts the drive and lifts her straight up"*, and any
+  lift-off off the ground in ORBITAL says *"ORBITAL frame: R is across
+  your orbit now, not up. / for SHIP"*. Halloway's climb lesson gave W as
+  the reason to leave the ORBITAL frame; the lesson is on R, and now says
+  R. **Words only: the keys do what they did.** Whether a lift-off should
+  change the frame itself is not decided.
+- **Saves:** unaffected; nothing new is stored.
+- **Tests:** `portleave.test.js` (37 checks) asks for cruise in the car's
+  last metres and reads the refusal, sets her down and lifts her in the
+  ORBITAL frame and reads both lines; `tutorial.test.js` reads the climb
+  lesson in each frame.
+
 
 ### Changed (2026-12-21, leaving a ground port)
 
@@ -338,6 +756,12 @@ only, a room on board the ship or a panel on the MFD."*
   for the doors and rides the car up like the cockpit's U.
 - **A hop off the pad that settles back lands on the pad.** It used to fall
   the length of the port's shaft and the ship was lost.
+- **Back on the pad, the screen says so (2026-12-20).** A hop that settled
+  back read "Touchdown on" the world, as if on open ground beside the port;
+  it now reads "Back on the pad at" the port, and says R lifts straight up
+  from there. And the path plotted on the way down, with its "impact in"
+  mark still counting, no longer stays drawn under a ship that has landed,
+  on a pad or anywhere else.
 - **Boarding ramps, stairs and lifts ride smoothly.** Ramps and stairs were
   drawn in 20 steps (the Tallyman's stair jumped 0.29 m at a time), and an
   open door shivered every other frame. Every ride now eases in and out with
@@ -490,6 +914,12 @@ the stations?"*
 
 ### Saves
 
+- **Saves (station berths):** unaffected. Nothing new is saved: a port's
+  berths are measured from the port and its timetable each time you step
+  out, and which berth a moored ship is in is worked out from the same
+  timetable. The save version is unchanged. One thing can differ after a
+  reload: where two timetabled ships want the same berth, the one seen
+  there first this visit keeps it, and a reload forgets who was first.
 - **Saves (the radio):** unaffected. Nothing new is saved: the radio's window is not
   part of a save, and the room is built from the hull as every other room
   is. The save version is unchanged.
@@ -513,6 +943,32 @@ the stations?"*
 - A pilot who never bribed anyone sees no difference: every seed's wars
   and every port are exactly what they were.
 
+### Fixed (2026-12-20, auto-dock stops in front of the doors that open)
+
+- **Auto-dock lined up on the wrong side of the station.** The autopilot
+  flew at the station's middle from whichever side it was on and stopped
+  there. It never asked which berth you were being given, so at a station
+  with doors on more than one face it could stop in front of a row that
+  stays shut, and the port's tug then carried you round the hull to the
+  row that opens. Out of cruise it always arrived off the same face, so
+  at some stations this happened every visit. At Threshold Dock
+  (`kawartha`) you came to rest 157 degrees round the station from your
+  own doors and were carried 4.7 km to them.
+- Auto-dock now flies to your own berth's approach line, the one its
+  lamps mark, and stops there. The port takes hold of you in front of the
+  doors you will go through and draws you straight in.
+- If you hand over on the wrong side of a station, the autopilot flies
+  round the hull itself, well clear of it, before it lines up. It shows
+  AROUND while it does. It is no longer taken by the port the moment it
+  sits still inside the docking envelope on the wrong side.
+- The cruise leg now ends ahead of the station or behind it on its orbit,
+  whichever end your doors face, so the last stretch is a straight line.
+- The stop is also kept clear of the station's own structure. The old one
+  sat inside the reach of the small cylinder's hull.
+- Flying in by hand is unchanged: stop anywhere inside the envelope and
+  the tug comes for you.
+- **Saves:** unaffected. Nothing new is saved.
+
 ### Saves
 
 - **Unaffected.** The save version is unchanged. An older career has one
@@ -520,6 +976,19 @@ the stations?"*
   the new list the next time you bribe there, so nothing it did is lost.
   What an older save cannot get back is any bribe that was already
   overwritten before this fix.
+
+### Changed (2026-12-20, cockpit glare toned down)
+
+- **The canopy glare is much gentler.** Astra: "cockpit glare was still
+  too high." A flare's white flash used to fill the glass at the same
+  strength anywhere in the system, several times a day; it now goes with
+  how much light the flare adds where you are, so it is a flicker at the
+  habitable zone, a real flash only near the inner worlds and nothing at
+  the outer moons. The haze round a bright star starts nearer the star
+  (inside about 0.55 AU of a Sun-like one, not 0.7) and stops well short
+  of a whiteout, and the canopy's own bloom fades with distance instead of
+  being as bright at the edge of a system as next to the star. All the
+  numbers are in one place (`Stellar.canopyGlare`) to tune further.
 
 ### Not built (stars as engines)
 

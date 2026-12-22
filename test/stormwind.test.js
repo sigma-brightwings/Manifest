@@ -231,12 +231,13 @@ section('--- 6. main.js applies it, and knows where it does not ---');
   check('the frame step asks what the storm is doing to her', /var wnd = St\.windOn \? St\.windOn\(s, ex\) : null;/.test(body));
   check('and kicks her velocity by it, after the pause check', body.indexOf('s.vel.x += wnd.acc.x * dt') > body.indexOf('if (G.paused || !(dt > 0)) return cap;'));
   check('docked and landed never reach it', body.indexOf('if (s.docked || s.landed) return cap;') < body.indexOf('St.windOn'));
-  var ws = src.slice(src.indexOf('function windSheltered(s)'), src.indexOf('function windSheltered(s)') + 260);
+  var ws = src.slice(src.indexOf('function windSheltered(s)'), src.indexOf('function windSheltered(s)') + 700);
   check('nor a ship in air, under tow or on a tube', /s\.tow \|\| tubed\(\)/.test(ws) && /Sim\.atmosphereContext\(s\.pos, G\.sys, G\.t\)/.test(ws));
   /* fieldview.test.js flies the lee of a station; these are the hands
    * that cannot be put on her without the whole of what they belong to. */
   check('nor one in cruise, on a port\'s car, held by a pad, or with her pilot outside on a line',
         /G\.cruise \|\| s\.arrival \|\| s\.padHold \|\| G\.eva/.test(ws));
+  check('nor one the slipspace exit field is still stopping', /G\.corridorHold > 0\) return true/.test(ws));
   check('the HUD has the wind line and the marker', src.indexOf("'INTO THE WIND'") > 0 && src.indexOf("l3 = 'WIND ' + fmtWindAcc(wd.a)") > 0);
   check('and the storm call reads the leak off the ship', src.indexOf("Math.round(leakNow * 100) + '% getting through'") > 0 && src.indexOf("a fifth getting through'") < 0);
   check('no save field was added for it', !/radWind/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'save.js'), 'utf8')));

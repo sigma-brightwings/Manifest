@@ -141,6 +141,42 @@
   var SUN_BLUE_UVA = 0.215, SUN_UVBC = 0.037;      // the blackbody at 5778 K, near enough
   var GLARE_K = 0.3 / SUN_BLUE_UVA;
   var UV_K = 1.5e-4 / SUN_UVBC;
+
+  /* ---- the glare on the glass (main.js drawCanopyGlare, render.js
+   * drawGlass) --------------------------------------------------------------
+   * Every number the canopy is lit by, in one place, as a pure function of
+   * what got through the filters, so it can be measured and pinned.
+   * Astra, 2026-12-20: "cockpit glare was still too high." Measured over
+   * 673 ports in 12 galaxies: median port glare 0.07, 6% over 0.6, 3% over
+   * 1.5; arrival 0.02. What was wrong was not the steady light but:
+   *   - the flare flash, a white fill up to 0.5 alpha at the same strength
+   *     anywhere in the system, on 2% of the time at a typical habitable
+   *     zone and up to 13% (far more under time warp);
+   *   - the veil starting at 0.6 (inside 0.7 AU of the Sun) and reaching a
+   *     0.9-alpha bloom, which read as whiteout well before it should;
+   *   - the canopy's own bloom (drawGlass, from 2026-11) at 0.30 alpha
+   *     whatever the distance, as bright at Neptune as at Earth.
+   * So, from here:
+   *   veil   from glare 1.0 (inside ~0.55 AU of the Sun), over 6, capped
+   *          at 0.55 - a bright haze near the inner worlds, never a wall;
+   *   flash  the flare's own light here (exposure.flareGlare) x 0.15, cap
+   *          0.3: a flicker at the habitable zone, a real flash close in,
+   *          nothing at the outer moons;
+   *   bloom  the old canopy bloom's strength, 0.2 + glare up to 1: half
+   *          its old brightness at the habitable zone, full only close in;
+   *   dark   the photochromic layer, unchanged: as hard as the RAW light. */
+  var GLARE_VEIL_FROM = 1.0, GLARE_VEIL_SPAN = 6, GLARE_VEIL_MAX = 0.55;
+  var GLARE_FLASH_K = 0.15, GLARE_FLASH_MAX = 0.3;
+  var FLARE_GLARE = 1;           // a big flare at most doubles the star's blue light, at first
+  function canopyGlare(seen, flareSeen, raw, filtered) {
+    seen = seen || 0;
+    return {
+      veil: clamp((seen - GLARE_VEIL_FROM) / GLARE_VEIL_SPAN, 0, GLARE_VEIL_MAX),
+      flash: Math.min(GLARE_FLASH_MAX, GLARE_FLASH_K * (flareSeen || 0)),
+      bloom: clamp(0.2 + seen, 0.2, 1),
+      dark: filtered ? clamp(((raw || 0) - 0.4) * 0.12, 0, 0.42) : 0
+    };
+  }
   /* Chromospheric UV: on an active star the hot layer above the surface
    * outshines the photosphere in the far UV by orders of magnitude. Scaled
    * off the X-ray ratio, which is the same field doing the heating. */
@@ -1004,8 +1040,10 @@
    *   storms the storms you are inside, for the HUD: {star, e, eta: 0}
    *   coming the storms that will reach you, launched and on their way,
    *          whose cone you are in: {star, e, eta (s), peak (P)}
-   *   flare  the flare light arriving now, as a share of its peak, for the
-   *          canopy flash
+   *   flare  the flare light arriving now, as a share of its peak: what
+   *          the HUD calls a flare by, wherever you are
+   *   flareGlare  the blue and UV-A light that flare adds HERE, in glare's
+   *          units - what the canopy flashes by (canopyGlare)
    *   wind   the storms you are inside as one vector, P, pointing the way
    *          they blow (out from their star): what pushes on a shield
    *
@@ -1014,7 +1052,7 @@
    * reaches you, which is the earliest anyone could know. */
   var STORM_REACH_P = 0.003;     // below this a storm is not worth carrying
   function exposureAt(sys, pos, t, opts) {
-    var out = { glare: 0, uv: 0, hard: 0, storm: 0, flare: 0, storms: [], coming: [],
+    var out = { glare: 0, uv: 0, hard: 0, storm: 0, flare: 0, flareGlare: 0, storms: [], coming: [],
                 wind: { x: 0, y: 0, z: 0 } };
     if (!sys) return out;
     var Sim = global.Sim;
@@ -1067,6 +1105,13 @@
             /* The flash, by the flare's size against the star's own: a red
              * dwarf's big flare whites out the glass as well as the Sun's. */
             var fl = shape * Math.min(1, rel / 10);
+            /* ...but what the GLASS sees is that flare's light here, which
+             * falls with distance like the star's own: a big one at most
+             * doubles the star's blue light for a moment. The first cut
+             * flashed the canopy by fl alone, the same white flash at the
+             * outer moons as at the inner world, several times a day. */
+            var fg = fl * FLARE_GLARE * GLARE_K * p.lum * (p.bands.blue + p.bands.uva) * inv2;
+            if (fg > out.flareGlare) out.flareGlare = fg;
             if (fl > out.flare) {
               out.flare = fl;
               /* The brightest flare in view, by name, so the cockpit can
@@ -1157,6 +1202,7 @@
     var f = filtersOf(ship);
     return {
       glare: ex.glare * (f.blue ? 1 - FILTER_CUT.blue : 1),
+      flareGlare: (ex.flareGlare || 0) * (f.blue ? 1 - FILTER_CUT.blue : 1),
       uv: ex.uv * (f.uvbc ? 1 - FILTER_CUT.uvbc : 1),
       hard: ex.hard * (f.hard ? 1 - FILTER_CUT.hard : 1),
       stormMul: f.hard ? 1 - HARD_STORM_CUT : 1
@@ -1284,12 +1330,12 @@
   /* The rates aboard, assuming the shield holds - for the HUD, which wants
    * to say what you are taking now without spending anything. */
   function ratesFor(ship, ex) {
-    if (!ex || !ship || ship.docked || ship.landed) return { glare: 0, uv: 0, hard: 0, stormIn: 0, pilotRate: 0, crewRate: 0 };
+    if (!ex || !ship || ship.docked || ship.landed) return { glare: 0, flareGlare: 0, uv: 0, hard: 0, stormIn: 0, pilotRate: 0, crewRate: 0 };
     var b = behindFilters(ship, ex);
     var up = shieldUp(ship);
     var pen = (ex.storm || 0) * (up ? SHIELD_LEAK / braceOf(ship) : 1);
     var stormSv = pen * P_SV_H * b.stormMul;
-    return { glare: b.glare, uv: b.uv, hard: b.hard, stormIn: pen,
+    return { glare: b.glare, flareGlare: b.flareGlare, uv: b.uv, hard: b.hard, stormIn: pen,
              pilotRate: b.uv + b.hard + stormSv,
              crewRate: CREW_UV_SHARE * b.uv + b.hard + stormSv };
   }
@@ -1422,6 +1468,7 @@
     loopsAt: loopsAt, loopShape: loopShape, visibleLoops: visibleLoops,
     bigBucket: bigBucket, fineBucket: fineBucket,
     exposureAt: exposureAt, starToWorld: starToWorld, spinAngle: spinAngle,
+    canopyGlare: canopyGlare, GLARE_VEIL_FROM: GLARE_VEIL_FROM, GLARE_VEIL_MAX: GLARE_VEIL_MAX,
     drawnRadius: drawnRadius, visual: visual, KIND_OF: KIND_OF, kindOf: kindOf,
     MAG_HARD_K: MAG_HARD_K, MAG_ARRIVE_REL: MAG_ARRIVE_REL,
     applyDose: applyDose, behindFilters: behindFilters, ratesFor: ratesFor,

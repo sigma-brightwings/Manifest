@@ -250,7 +250,99 @@ function createWindow(opts) {
   const query = [dev ? 'dev=1' : '', SHOWCASE ? 'start=showcase' : (LAUNCHER || scn) ? 'start=dev' : '', scn]
     .filter(Boolean).join('&');
   win.loadURL('game://psg/index.html' + (query ? '?' + query : '') + '#' + encodeURIComponent(START_SEED));
+  if (process.env.MANIFEST_REPORT) scheduleLaunchReport(win, process.env.MANIFEST_REPORT);
   return win;
+}
+
+/* ---- THE LAUNCH REPORT (2026-12-21) ------------------------------------
+ *
+ * Opt-in, and only ever asked for by tools/crawler-play.cjs, which names
+ * the file in MANIFEST_REPORT. Astra, 2026-12-21: "I need the electron
+ * launcher for the Crawler so that I can test the features without the
+ * browser overhead." A test run is only worth something if it says what
+ * it ran on, and two things about this machine cannot be seen from the
+ * window:
+ *
+ *   - WHICH GPU. The Crawler has an RX 540 beside the Intel UHD 620, and
+ *     the switch above is a request Windows may overrule. CLAUDE.md: a
+ *     dual-GPU laptop will happily run Electron on the integrated chip,
+ *     and nothing measured is worth trusting until that has been checked.
+ *     WEBGL_debug_renderer_info is the page's own answer, which is the one
+ *     that matters — it is the adapter the game's context actually got.
+ *   - WHETHER THE READER MODEL LOADED (src/embedder.js's window.__reader).
+ *     Without it the game quietly reads typed messages with the phrase
+ *     matcher, which looks like a working game and is a different one.
+ *
+ * About twelve seconds after the page loads, so the reader has had time to
+ * get somewhere. EVERYTHING HERE IS IN A TRY/CATCH: a report is a nicety,
+ * and a nicety that throws in the main process is a game that will not run.
+ * MANIFEST_REPORT_DELAY_MS shortens the wait for a headless check. */
+function readGitCommit() {
+  try {
+    const git = path.join(ROOT, '.git');
+    const head = fs.readFileSync(path.join(git, 'HEAD'), 'utf8').trim();
+    if (!head.startsWith('ref: ')) return head;          // detached: HEAD is the hash
+    const ref = head.slice(5);
+    const loose = path.join(git, ref);
+    if (fs.existsSync(loose)) return fs.readFileSync(loose, 'utf8').trim() + ' (' + ref + ')';
+    const packed = fs.readFileSync(path.join(git, 'packed-refs'), 'utf8').split('\n')
+      .find(l => l.endsWith(' ' + ref));
+    return packed ? packed.split(' ')[0] + ' (' + ref + ')' : null;
+  } catch (e) { return null; }                           // a packaged build has no .git
+}
+
+function scheduleLaunchReport(win, file) {
+  try {
+    const delay = Math.max(0, Number(process.env.MANIFEST_REPORT_DELAY_MS) || 12000);
+    win.webContents.once('did-finish-load', () => {
+      const loadedAt = Date.now();
+      setTimeout(async () => {
+        const report = { at: new Date().toISOString(), version: app.getVersion(),
+                         commit: process.env.MANIFEST_COMMIT || readGitCommit(),
+                         userData: app.getPath('userData'), msAfterLoad: 0 };
+        try {
+          if (win.isDestroyed()) throw new Error('the window closed before the report was taken');
+          /* The page half. Its own canvas, not the game's, and the context
+           * is thrown away at once, so asking costs the game nothing. */
+          report.page = await win.webContents.executeJavaScript(`(function () {
+            var out = { gpu: null, reader: null };
+            try {
+              var c = document.createElement('canvas');
+              var gl = c.getContext('webgl2') || c.getContext('webgl');
+              if (!gl) out.gpu = { error: 'no WebGL context at all' };
+              else {
+                var ext = gl.getExtension('WEBGL_debug_renderer_info');
+                out.gpu = {
+                  vendor: String(ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR)),
+                  renderer: String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
+                  unmasked: !!ext
+                };
+                var lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+              }
+            } catch (e) { out.gpu = { error: String(e && e.message || e) }; }
+            try { var r = window.__reader; out.reader = r ? { stage: r.stage, ms: r.ms, error: r.error ? String(r.error) : null } : null; }
+            catch (e) { out.reader = { error: String(e && e.message || e) }; }
+            return out;
+          })()`, true);
+          /* The main process's view as well: which devices Chromium saw
+           * and which it made active. Where the page's answer is the
+           * adapter, this is the evidence for why. */
+          try { report.gpuInfo = await app.getGPUInfo('basic'); } catch (e) { report.gpuInfo = { error: e.message }; }
+          try { report.gpuFeatures = app.getGPUFeatureStatus(); } catch (e) { /* optional */ }
+        } catch (e) {
+          report.error = String(e && e.message || e);
+        }
+        try {
+          report.msAfterLoad = Date.now() - loadedAt;
+          fs.writeFileSync(file, JSON.stringify(report, null, 2));
+          console.log('launch report: ' + JSON.stringify({ gpu: report.page && report.page.gpu,
+                      reader: report.page && report.page.reader, error: report.error || null }));
+        } catch (e) { console.error('could not write the launch report: ' + e.message); }
+      }, delay);
+    });
+  } catch (e) {
+    console.error('launch report not scheduled: ' + e.message);
+  }
 }
 
 function crashLog(line) {

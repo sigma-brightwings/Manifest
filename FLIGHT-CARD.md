@@ -128,7 +128,9 @@ the game and has been there since the beginning.
 
 **6. Lock a station, `T`, then `T` again.** First press assigns the docking clamp,
 second engages auto-dock. It should wind the clock up, fly the approach, wind it
-back down and latch on. Any manual burn takes control back.
+back down and latch on. At a station it stops in front of the doors of the berth
+you were given, going round the hull first if it has to (the readout says
+AROUND), and the port draws you in from there. Any manual burn takes control back.
 
 **From anywhere, now.** It used to refuse past 300,000 km, which made it a
 parking assistant. It now spins the cruise drive up itself for the long leg,
@@ -232,6 +234,13 @@ six times lightspeed and a turn takes seconds.
 drive screen engages it. Seven seconds of tunnel, and days of game time pass. Check
 the market has moved when you arrive.
 
+Coming out, the exit field has to stop you before the cruise drive, another jump or
+the intercept assist will answer: about 11 seconds on balanced power. Your **shield
+pips** (`Shift+3`) as you come out set it: none, 16 s; four, 8 s, paid for with half
+the shield's charge, which then *rings* for 24 s, or up to twice that close to a
+star (no recharge and no silent running until it stops). No generator, always 11 s. The drive screen quotes it
+before you go; thrusters and guns are yours throughout.
+
 **11. Find a surface starport.** Habitable worlds have them; high-gravity worlds are
 not allowed any, because a laden ship could not take off again. Landing on a pad is
 a dock, not a crash.
@@ -254,8 +263,10 @@ wall on every side rather than in the open. Undocking climbs back up the same sh
 
 **Leaving a ground port.** `U` (or *Request transfer to exit pad* on `F4`) asks
 for launch and the car in one: granted, the car carries her up the shaft and sets
-her down on the launch pad, and `R` lifts her straight up. Refused, the port says
-why. **`Shift+G` aborts**: on the car, in its last metres, or standing on the pad
+her down on the launch pad, and `R` lifts her straight up. That is `R` in the SHIP
+frame: in the ORBITAL frame `R` is across your orbit the moment she is off the
+ground, so press `/` first (the pad's line says so when it applies). Refused, the
+port says why. **`Shift+G` aborts**: on the car, in its last metres, or standing on the pad
 before you lift, the gear turns the launch round and the car takes her back down
 to her berth. Once she is off the pad, `Shift+G` is the gear again.
 

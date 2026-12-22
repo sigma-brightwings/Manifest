@@ -328,6 +328,51 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
   check('an older save loads with none, as an empty list', Gb3.corruptionLog && Object.keys(Gb3.corruptionLog).length === 0);
   Save.blank(Gb);
   check('a new career has no bribes behind it', Object.keys(Gb.corruptionLog).length === 0 && Object.keys(Gb.corruptionShift).length === 0);
+
+  /* The pinned past and the wars heard of (2026-12-20, wars with faces):
+   * wars.js replays from G.warDeeds, so a reload that dropped it would
+   * put back every war the pilot had moved; and G.warsHeard is the one
+   * thing about a war that cannot be worked out again. Plain data, no
+   * module needed to carry it. */
+  var Gw = bareCareer(t);
+  Gw.warDeeds = [{ t: 400 * 86400, kind: 'relief', empire: 'gf0', v: 200, what: 'relief', owed: 'house-gf0-1' },
+                 { t: 500 * 86400, kind: 'deed', war: 'gf0>s1@20', what: 'evacuated', who: 'dock' }];
+  Gw.warsHeard = { 'gf0>s1@20': { t: 450 * 86400, beat: 'eve', d: 2 } };
+  var Gw2 = bareCareer(t);
+  Save.restore(Gw2, JSON.parse(JSON.stringify(Save.snapshot(Gw))), {});
+  check('war deeds come back, in order and whole', JSON.stringify(Gw2.warDeeds) === JSON.stringify(Gw.warDeeds));
+  check('and the wars heard of', JSON.stringify(Gw2.warsHeard) === JSON.stringify(Gw.warsHeard));
+  var oldW = Save.snapshot(Gw); delete oldW.warDeeds; delete oldW.warsHeard;
+  var Gw3 = bareCareer(t);
+  Save.restore(Gw3, oldW, {});
+  check('an older save loads with neither: no deeds, nothing heard', Array.isArray(Gw3.warDeeds) && Gw3.warDeeds.length === 0 && Object.keys(Gw3.warsHeard).length === 0);
+  Save.blank(Gw);
+  check('a new career has done nothing in any war', Gw.warDeeds.length === 0 && Object.keys(Gw.warsHeard).length === 0);
+})();
+
+
+/* THE SHIELD'S RING (2026-12-21, the shield brake). One added number on the
+ * ship, seconds of ring left; a save from before it loads as not ringing,
+ * and the version does not move (doctrine 4). */
+(function () {
+  console.log('\n--- the shield ring ---');
+  var G = bareCareer(100);
+  G.ship.shieldRing = 17.5;
+  var snap = JSON.parse(JSON.stringify(Save.snapshot(G)));
+  var G2 = bareCareer(100);
+  Save.restore(G2, snap, {});
+  check('a ring of 17.5 s saves and loads', G2.ship.shieldRing === 17.5, String(G2.ship.shieldRing));
+  var old = JSON.parse(JSON.stringify(snap));
+  (function strip(o) {
+    if (!o || typeof o !== 'object') return;
+    if ('shieldRing' in o) delete o.shieldRing;
+    Object.keys(o).forEach(function (k) { strip(o[k]); });
+  })(old);
+  var G3 = bareCareer(100);
+  G3.ship.shieldRing = 9;
+  Save.restore(G3, old, {});
+  check('a save from before the ring loads as not ringing', G3.ship.shieldRing === 0, String(G3.ship.shieldRing));
+  check('the save version is still 6 (ring)', require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'save.js'), 'utf8').indexOf('var VERSION = 6;') > 0);
 })();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

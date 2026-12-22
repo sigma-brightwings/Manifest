@@ -34,6 +34,7 @@ the variable this removes.
     npm run dist:win     both Windows artifacts
     npm run dist:linux   the Linux tarball
     npm start            run the shell without packaging, for iteration
+    tools\crawler-play.cmd  on the Crawler: pull the test checkout, then npm start on a test profile (README, "On the Crawler")
 
 `npm test` still runs all nine suites and does not need any of this.
 

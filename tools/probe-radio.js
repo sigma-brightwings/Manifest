@@ -12,6 +12,10 @@
  *   radio-<id>-2-in       in the doorway, looking in
  *   radio-<id>-3-console  at the set
  *   radio-<id>-4-window   the same, with the window E opens
+ *   radio-<id>-4b-call    a relay called, a line typed and Enter pressed:
+ *                         the read-as under it (2026-12-21, when the full
+ *                         radio - mail, calls, the reader - came in under
+ *                         this probe; the window was empty until then)
  *   radio-<id>-5-back     from the set, looking back at the door
  *
  * and one more on the four hulls where something else gave way for it:
@@ -35,7 +39,9 @@
  * one hull id, or a list, to photograph fewer.
  */
 const G = window.Game, Combat = window.Combat, SD = window.ShipDeck;
+const Radio = window.Radio;
 G.title = null; G.tutorial = null; G.menu = null;
+G.ship.credits = 1000000;                      // a relay call is paid for when it connects
 const notes = [];
 async function standUp() {
   G.walk = null;
@@ -85,7 +91,27 @@ for (const id of want) {
   await wait(700);
   notes.push(id + ': window ' + (G.radio ? 'open, tab ' + G.radio.tab : 'DID NOT OPEN'));
   await shot(tag + '4-window');
-  await key('Escape');
+  /* The call list is never empty now (the relays), so a call is made:
+   * Tab, the first relay that is ready, a line, Enter to read it back. */
+  if (G.radio) {
+    await key('Tab');
+    const rows = Radio.view(G).calls.rows, ri = rows.findIndex(q => q.kind === 'relay' && q.ready);
+    if (ri < 0) notes.push(id + ': no relay ready: ' + rows.map(q => q.name + ' ' + (q.why || '')).join(' | '));
+    else {
+      for (let k = 0; k < ri; k++) await key('ArrowDown');
+      await key('Enter');
+      for (const ch of 'Any news from the core?') await key(ch);
+      await key('Enter');
+      await wait(400);
+      const cv = Radio.view(G).call;
+      notes.push(id + ': call ' + (G.radio && G.radio.mode) + ' input "' + (cv && cv.input) + '" read as ' + (cv && cv.readAs));
+    }
+    await shot(tag + '4b-call');
+  }
+  /* Esc backs out one step at a time (the read-back, the line, the call,
+   * the set): four from a call, one from the list. Never past it into the
+   * menu - that is a finding. */
+  for (let k = 0; k < 6 && G.radio; k++) { await key('Escape'); await wait(150); }
   await wait(400);
   if (G.radio || G.menu) notes.push(id + ': Esc left radio=' + !!G.radio + ' menu=' + !!G.menu);
   G.radio = null; G.menu = null;

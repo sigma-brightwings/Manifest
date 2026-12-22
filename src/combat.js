@@ -8947,8 +8947,13 @@
     }
     var s = G.ship;
     /* Silent, for Sim (heat, who notices you) and for the law (no ID). */
+    /* 2026-12-21: and not while the shield is still ringing from a hard
+     * brake out of slipspace (shieldbrake.js). A rung field is bright, and
+     * bright is the opposite of dark. The switch stays where she left it,
+     * so cover comes back by itself when the ring is out. */
     s.silent = !!(G.silentOn && hasShroud(s) && !s.docked && !s.landed && !G.ecmOn &&
-                  t >= (G.silentBreakUntil || 0) && !((s.throttle || 0) > SILENT.throttle));
+                  t >= (G.silentBreakUntil || 0) && !((s.throttle || 0) > SILENT.throttle) &&
+                  !(global.ShieldBrake && global.ShieldBrake.ringing(s)));
     /* Loud, for Sim.updateEncounters and the scan: a jammer is the
      * brightest thing on every scope in the system, with no ID code. */
     s.ecmLoud = !!(G.ecmOn && hasEcm(s) && !s.docked && !s.landed);
@@ -9027,6 +9032,12 @@
   }
   function toggleSilent(G, hooks) {
     if (!hasShroud(G.ship)) { if (hooks && hooks.say) hooks.say('No shroud suite fitted', 3); return false; }
+    /* Turning it ON while the shield rings from the brake is refused, with
+     * the reason and the wait (doctrine 5). Turning it off never is. */
+    if (!G.silentOn && global.ShieldBrake && global.ShieldBrake.ringing(G.ship)) {
+      if (hooks && hooks.say) hooks.say('Shield still ringing from the brake, no cover for ' + Math.ceil(G.ship.shieldRing) + ' s', 4);
+      return false;
+    }
     G.silentOn = !G.silentOn;
     if (G.silentOn) G.ecmOn = false;
     if (hooks && hooks.say) {
@@ -9283,6 +9294,22 @@
 
     // Shield regen, once things have been quiet for a moment.
     var s = G.ship;
+    /* A SHIELD RUNG BY THE BRAKE (2026-12-21, shieldbrake.js). Astra asked
+     * for a harder brake out of slipspace "at the cost of brightening or
+     * lengthening the amount of time the shields respond to being impinged
+     * upon by solar wind", and for the cost to be "Paid in shield". While
+     * the ring lasts the shield does not recharge. The ring runs down here,
+     * in game time, slower the harder the wind blows on her. The quiet
+     * count below is NOT reset by the ring and goes on counting through
+     * it, so the recharge starts as the ring ends (or when the quiet delay
+     * is served, whichever is later), not a second delay after it. */
+    var SBk = global.ShieldBrake;
+    var rung = !!(SBk && SBk.ringing(s));
+    if (rung) {
+      var wnd = SBk.windAt(s.pos, sys, t);
+      SBk.stepRing(s, wnd ? wnd.k : 0, Math.max(0, dtSim || 0));
+      rung = SBk.ringing(s);
+    }
     if (s.shield && s.shieldHp < MODULES.shield.cap) {
       /* QUIET IS COUNTED IN GAME TIME (2026-12-12 clock hunt). The delay
        * was read off the wall clock (`lastHitAt` is real milliseconds, for
@@ -9293,7 +9320,7 @@
        * quiet since is added up here, in the time the world ran. */
       if (s._shieldHitSeen !== s.lastHitAt) { s._shieldHitSeen = s.lastHitAt; s.shieldQuiet = 0; }
       s.shieldQuiet = (s.shieldQuiet || 0) + Math.max(0, dtSim || 0);
-      if (s.shieldQuiet > MODULES.shield.regenDelay) {
+      if (s.shieldQuiet > MODULES.shield.regenDelay && !rung) {
         /* Times the shields channel and the generator's health
          * (systems.js): 1 whole and balanced, nothing at all from a
          * generator under a fifth. */

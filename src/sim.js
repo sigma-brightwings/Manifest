@@ -6929,7 +6929,24 @@
     var T = ROUTED_TRANSFER_LEG;
     if (path.length !== ORBITAL_ROUTED_LEGS.length + 1) return null;
     var pl = [path[T]].concat(path.through, [path[T + 1]]);
-    var k = path.rideAt;
+    /* EVERY LIFT ON THE WAY (2026-12-21, see extraRides): the route's own
+     * ride, and any other lift the routed way goes up or down. */
+    var rides = [{ k: path.rideAt, S: path.rideS, home: path.rideHome || 0, node: path.rideMover || null,
+                   slab: path.rideSlab || 0, run: path.rideRun || null }];
+    (path.rides || []).forEach(function (e) {
+      rides.push({ k: e.at, S: e.S, home: e.home || 0, node: e.node, slab: e.slab || 0, run: e.run || null });
+    });
+    return phasesFor(pl, rides, 0, r, false);
+  }
+  /* The phases round ride `pv` of `rides` on polyline `pl`. A ride before
+   * it is the whole of its drive up to the door (`pre`), walked the same
+   * way: to that lift's door, a hold if its car is still coming, on, the
+   * run, off. A ride after it is the whole of its drive away (`post`). So
+   * however many lifts a way takes, she stops on each, each runs its whole
+   * travel with her at rest on it, and each is sent ahead to meet her.
+   * With one ride this is what it always was, to the number. */
+  function phasesFor(pl, rides, pv, r, isPre) {
+    var rd = rides[pv], k = rd.k;
     if (k + 1 >= pl.length) return null;
     function len(i0, i1) {
       var s = 0;
@@ -6956,22 +6973,49 @@
      * round: the car comes from home to her end while she waits on the
      * stand or drives up, and is there before she reaches the door. */
     var dA = k >= 1 ? k - 1 : 0, dB = Math.min(pl.length - 1, k + 2);
+    /* The other rides, either side. One that ends on this car's boarding
+     * corner, or starts on its alighting one, leaves no drive between: she
+     * steps from deck to deck. */
+    var before = [], after = [];
+    rides.forEach(function (q, qi) {
+      if (qi === pv) return;
+      if (q.k < k) { before.push(q); if (q.k + 1 > dA) dA = k; }
+      else { after.push(q); if (q.k < dB) dB = k + 1; }
+    });
+    var pre = before.length ? phasesFor(pl.slice(0, dA + 1), before, before.length - 1, r, true) : null;
+    var post = after.length ? phasesFor(pl.slice(dB), after.map(function (q) {
+      return { k: q.k - dB, S: q.S, home: q.home, node: q.node, slab: q.slab, run: q.run };
+    }), 0, r, false) : null;
     var d1a = k >= 1 ? clamp(len(0, dA) / THREAD_SPEED, DRIVE_DUR) : 0;
-    var d1b = clamp(len(dA, k) / THREAD_SPEED, [1.0, DRIVE_DUR[1]]);
+    var d1b = dA < k || !before.length ? clamp(len(dA, k) / THREAD_SPEED, [1.0, DRIVE_DUR[1]]) : 0;
     var d2a = dB > k + 1 ? clamp(len(k + 1, dB) / THREAD_SPEED, [1.0, DRIVE_DUR[1]]) : 0;
     var d2b = dB < pl.length - 1 ? clamp(len(dB, pl.length - 1) / THREAD_SPEED, DRIVE_DUR) : 0;
     if (dA === 0) d1a = 0;
-    var S = path.rideS, home = path.rideHome || 0, carGo = 0, carBack = 0;
+    if (pre) d1a = pre.total;
+    if (post) d2b = post.total;
+    var S = rd.S, home = rd.home || 0, carGo = 0, carBack = 0;
     if (S) {
       carGo = Math.abs(S[0] - home) > 1e-9 ? clamp(Math.abs(S[0] - home) * r / RIDE_SPEED, RIDE_DUR) : 0;
       carBack = Math.abs(S[1] - home) > 1e-9 ? clamp(Math.abs(S[1] - home) * r / RIDE_SPEED, RIDE_DUR) : 0;
     }
     var wait = Math.max(0, carGo + CAR_EARLY - d1a);
-    var tail = Math.max(0, carBack + CAR_EARLY - d2b);
-    var d1 = d1a + wait + d1b, d2 = d2a + d2b + tail;
+    var d1 = d1a + wait + d1b;
+    /* When every car she has called is home again, on this block's clock:
+     * her own after she is through its far door, an earlier lift's on its
+     * own schedule, a later one's on its own from where its block starts.
+     * The leg holds her on the stand until then (`tail`) - except a block
+     * that is only the way to a later lift, whose car goes home while she
+     * rides on and is the outer block's to wait for. */
+    var tPost = d1 + RIDE_SETTLE + run + RIDE_SETTLE + d2a;
+    var homeBy = tPost + CAR_EARLY + carBack;
+    if (pre && pre.homeBy > homeBy) homeBy = pre.homeBy;
+    if (post && tPost + post.homeBy > homeBy) homeBy = tPost + post.homeBy;
+    var tail = isPre ? 0 : Math.max(0, homeBy - (tPost + d2b));
+    var d2 = d2a + d2b + tail;
     return { pl: pl, k: k, dA: dA, dB: dB, d1a: d1a, wait: wait, d1b: d1b, d1: d1,
              run: run, d2a: d2a, d2b: d2b, tail: tail, d2: d2,
              carGo: carGo, carBack: carBack, S: S, home: home,
+             node: rd.node, slab: rd.slab, runDir: rd.run, pre: pre, post: post, tPost: tPost, homeBy: homeBy,
              total: d1 + RIDE_SETTLE + run + RIDE_SETTLE + d2 };
   }
   var CAR_EARLY = 1.5;             // s the car is at her end before she reaches its door
@@ -6996,9 +7040,32 @@
     return S[1] + (home - S[1]) * ease(Math.min(1, (t - tOut) / ph.carBack));
   }
 
+  /* Every car this leg has called, and where each is: [{ node, s, slab }],
+   * `slab` its whole travel when the renderer keeps it as a car (drawn by
+   * a fraction of that) and 0 for a hoist (drawn by `s`). */
+  function carsAt(ph, t, out) {
+    if (!ph) return out;
+    if (ph.pre) carsAt(ph.pre, t, out);
+    var s = moverAt(ph, t);
+    if (ph.node && s !== null) out.push({ node: ph.node, s: s, slab: ph.slab || 0 });
+    if (ph.post) carsAt(ph.post, t - ph.tPost, out);
+    return out;
+  }
+
   /* Where along the walked polyline the hull is, `t` seconds into the
    * transfer leg of a riding route. */
   function ridePoint(ph, t) {
+    var g = ridePointOf(ph, t);
+    /* WHOSE PHASE IT IS (2026-12-21). With more than one lift on the way,
+     * 'board' may be her getting onto the hub slab while the hoist beyond
+     * it is still running up to meet her - which is what sending a car
+     * ahead means. `node` is the car the phase belongs to, so nothing
+     * reads another lift's travel as this one moving under her
+     * (lanes.test did, the day the second lift was first ridden). */
+    if (g && g.node === undefined) g.node = ph.node || null;
+    return g;
+  }
+  function ridePointOf(ph, t) {
     var pl = ph.pl, k = ph.k;
     function walk(i0, i1, u) {
       var sub = pl.slice(i0, i1 + 1).map(function (p) { return { e: p.x, n: p.y, u: p.z }; });
@@ -7009,7 +7076,7 @@
      * to), onto the car; the ride; off it and through the far door, on to
      * the stand, and a hold on the stand while the car goes home (if it
      * has to). Each drive starts and ends at rest. */
-    if (t < ph.d1a) return { loc: walk(0, ph.dA, ease(t / ph.d1a)), phase: 'drive' };
+    if (t < ph.d1a) return ph.pre ? ridePoint(ph.pre, t) : { loc: walk(0, ph.dA, ease(t / ph.d1a)), phase: 'drive' };
     t -= ph.d1a;
     if (t < ph.wait) return { loc: pl[ph.dA], phase: 'wait' };
     t -= ph.wait;
@@ -7023,7 +7090,7 @@
     t -= RIDE_SETTLE;
     if (t < ph.d2a) return { loc: walk(k + 1, ph.dB, ease(t / ph.d2a)), phase: 'drive' };
     t -= ph.d2a;
-    if (ph.d2b > 0 && t < ph.d2b) return { loc: walk(ph.dB, pl.length - 1, ease(t / ph.d2b)), phase: 'drive' };
+    if (ph.d2b > 0 && t < ph.d2b) return ph.post ? ridePoint(ph.post, t) : { loc: walk(ph.dB, pl.length - 1, ease(t / ph.d2b)), phase: 'drive' };
     return { loc: pl[pl.length - 1], phase: ph.tail > 0 ? 'wait' : 'drive' };
   }
 
@@ -7058,13 +7125,21 @@
     if (!(off > 0)) return 0;
     return 1 - ease((t - b) / off);
   }
-  function rideAlong(fwd, basis, run, ph, t, legDur, fE, fD) {
+  /* On every car of the way that runs on a slope (2026-12-21): each
+   * block's own clock, `t0` where it starts on the leg's. */
+  function headOnCars(fwd, basis, ph, t, t0, legDur, fE, fD) {
+    if (ph.pre) fwd = headOnCars(fwd, basis, ph.pre, t, t0, legDur, fE, fD);
+    if (ph.runDir) fwd = rideAlong(fwd, basis, ph.runDir, ph, t, legDur, fE, fD, t0);
+    if (ph.post) fwd = headOnCars(fwd, basis, ph.post, t - ph.tPost, t0 + ph.tPost, legDur, fE, fD);
+    return fwd;
+  }
+  function rideAlong(fwd, basis, run, ph, t, legDur, fE, fD, t0) {
     var w = rideWeight(ph, t);
     if (!(w > 0)) return fwd;
     var hx = run[0], hy = run[1];
     var along = V.norm(V.addScaled(V.scale(basis.east, hx), basis.north, hy));
     /* Which end: the blend she would have had in the middle of the ride. */
-    var tMid = ph.d1 + RIDE_SETTLE + ph.run / 2;
+    var tMid = (t0 || 0) + ph.d1 + RIDE_SETTLE + ph.run / 2;
     var uMid = ease(legDur > 0 ? tMid / legDur : 1);
     var mid = V.add(V.scale(fE, 1 - uMid), V.scale(fD, uMid));
     if (V.dot(mid, along) < 0) along = V.scale(along, -1);
@@ -7291,6 +7366,259 @@
     return b && b.node ? R.carriageFor(R.portModelFor(port), b.node) : null;
   }
 
+  /* THE SLAB LIFTS ARE LIFTS (2026-12-21). Astra, from her berth at
+   * Threshold Dock: "cargo elevators still have the ship fly down through
+   * them once the ship could technically reach the exit of the station -
+   * the elevator's travel must complete before the ship can move off it,
+   * and the slab cargo lifts need to sit flush with the floor plate at the
+   * top or bottom of the shaft."
+   *
+   * Measured on every spine: the way from the heavy bay to the lower bays
+   * goes UP the hub lift off the hall floor and then DOWN hoist D, and a
+   * route rode one lift, the one Gen.berthRoute names. The other was a
+   * corner of the drive: at spine-m 85 m straight up the hub shaft at
+   * drive speed, and on the way out the same 85 m down it, with the slab
+   * lying on the hall floor the whole time. Two things were missing, and
+   * neither was the art's:
+   *   - the slab had no pose to be drawn at. Render keeps the art's
+   *     upright cars as `cars` (the ring's platform, the spines' hub lift,
+   *     the skimmers' sort lift), fits each one's run to the decks at its
+   *     two ends (fitCarRuns: at rest its top is flush with the floor it
+   *     lies in) and draws it by the pose's `car` - which only the ring's
+   *     platform ever was. Even where the hub lift WAS the route's ride
+   *     (spine-l's two near bays) she rose and the slab stayed down;
+   *   - and nothing knew the routed way climbed a second lift.
+   * So: a slab is seated on the renderer's fitted run, not the art's
+   * (slabLift, slabSeat); every lift the routed way goes up or down is
+   * found and ridden (extraRides, phasesFor); and the pose carries every
+   * car it has called (arrivalPose `car`, `movers`).
+   *
+   * The fitted car definitions are Render's (portDoors().cars); with no
+   * renderer, the art's. Null for anything that is not an upright car. */
+  function slabLift(port, node) {
+    var R = global.Render;
+    var id = (R && R.portModelFor) ? R.portModelFor(port) : null;
+    if (!id || !node) return null;
+    var doors = R.portDoors ? R.portDoors(id) : null;
+    var list = (doors && doors.cars) || (global.PortLib && global.PortLib[id] && global.PortLib[id].cars) || [];
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (!c || c.node !== node || !c.min || !c.max || !c.d || c.carriage) continue;
+      if (Math.abs(c.d[0]) + Math.abs(c.d[1]) > 1e-9 || !c.d[2]) continue;
+      return c;
+    }
+    return null;
+  }
+  /* Where a slab stops to carry a hull that the route has at `P`: its deck
+   * under her keel, `lift` (the standoff every stand holds a hull at)
+   * below her. AT AN END OF ITS RUN IT STOPS ON THE END: a route crosses a
+   * hall at the height the heavy bay's stand holds her, measured 0.0081,
+   * 0.0086 and 0.0099 radii over the three hubs' slabs at rest (8 to 13 m
+   * at their sizes), and a slab that came up that far to meet her would
+   * stand that far proud of its floor. So within SLAB_SNAP of either end
+   * the stop IS the end, flush with the deck there, and she sets down on
+   * it (or lifts off it) by that much. Anywhere else along the run it
+   * stops where she is - level with whatever she is stepping to, which is
+   * where the route got that height from. */
+  var SLAB_SNAP = 0.015;           // radii
+  function slabSeat(slab, P, lift) {
+    var sg = slab.d[2] > 0 ? 1 : -1, trav = Math.abs(slab.d[2]);
+    var s = Math.max(0, Math.min(trav, (P.z - lift - slab.max[2]) * sg));
+    if (s < SLAB_SNAP) s = 0;
+    else if (trav - s < SLAB_SNAP) s = trav;
+    return { s: s, at: { x: P.x, y: P.y, z: slab.max[2] + sg * s + lift } };
+  }
+
+  /* EVERY OTHER LIFT THE ROUTED WAY TAKES (2026-12-21). The route's own
+   * ride is seated before the way is routed (seatRide); this reads the
+   * routed way afterwards. A leg of it that runs along a slab's travel,
+   * inside its footprint, on its run, is a ride on that slab: its two ends
+   * are seated on the slab's stops (slabSeat), a corner added where the
+   * stop is not where the route had her - she comes to the lift at the
+   * hall's height, stops over it, and sets down - and it is recorded in
+   * `rides` for phasesFor to walk as a ride. Slabs only: a hoist flown
+   * part-way is not made right by riding it part-way (see liftcarry.test's
+   * sweep for where that still happens). */
+  var EXTRA_RIDE_MIN = 0.02;       // radii of travel: less is a step, not a ride
+  var SLAB_NEAR = 0.02;            // radii round a slab that are still its shaft (measured, see below)
+  function extraRides(port, p10) {
+    p10.rides = null;
+    if (!p10 || !p10.through || p10.car || p10.carriage) return;
+    var R = global.Render, Gen = global.Gen;
+    var id = (R && R.portModelFor) ? R.portModelFor(port) : null;
+    var doors = id && R.portDoors ? R.portDoors(id) : null;
+    var cars = doors && doors.cars;
+    if (!cars || !cars.length) return;
+    var g = Gen && Gen.bayGeometry ? Gen.bayGeometry(port) : null;
+    var lift = (g && g.standoff) || 0;
+    var T = ROUTED_TRANSFER_LEG;
+    var pl = [p10[T]].concat(p10.through, [p10[T + 1]]);
+    var found = [];
+    for (var i = 1; i + 2 < pl.length; i++) {
+      if (i === p10.rideAt) continue;
+      var A = pl[i], B = pl[i + 1];
+      var dz = B.z - A.z;
+      if (Math.abs(dz) < EXTRA_RIDE_MIN || Math.abs(B.x - A.x) + Math.abs(B.y - A.y) > 1e-4) continue;
+      for (var c = 0; c < cars.length; c++) {
+        var slab = slabLift(port, cars[c] && cars[c].node);
+        if (!slab || slab.node === p10.rideMover) continue;
+        /* IN ITS SHAFT, WHICH IS WIDER THAN THE SLAB (2026-12-21, the same
+         * day). The first cut asked for the leg inside the slab's own
+         * footprint, and was measured at 1.32 km, Threshold Dock's size,
+         * where the way up stands 0.011 to 0.031 radii inside the edge. The
+         * router keeps a hull's clearance in metres, so in a bigger station
+         * it hugs the corner it is going round: at 3.5 km and up the climb
+         * stands 0.004 to 0.008 radii OUTSIDE the slab, in the gap between
+         * it and the hoist's head (spine-s from 3.5 km, spine-m at 6.7),
+         * and she flew 455 m of shaft beside the lift. Nothing else plumb
+         * on any spine's way, at five sizes from 1.32 to 6.7 km, is nearer
+         * a slab than 0.087. */
+        if (A.x < slab.min[0] - SLAB_NEAR || A.x > slab.max[0] + SLAB_NEAR || A.y < slab.min[1] - SLAB_NEAR || A.y > slab.max[1] + SLAB_NEAR) continue;
+        var sg = slab.d[2] > 0 ? 1 : -1, trav = Math.abs(slab.d[2]);
+        var sA = (A.z - lift - slab.max[2]) * sg, sB = (B.z - lift - slab.max[2]) * sg;
+        if (Math.min(sA, sB) < -SLAB_SNAP || Math.max(sA, sB) > trav + SLAB_SNAP) continue;
+        /* ONE OF ITS STOPS IS AN END OF ITS RUN (2026-12-21, the same day).
+         * The first cut took any climb over a slab for a ride, and at
+         * skimmer-l bay 5 that was wrong: the sort lift stands in the floor
+         * of an open hall 436 m high that the ways to the shelf bays fly
+         * (measured: nothing between z 0.32 and 0.635 round the slab, no
+         * shaft, no deck), and the slab came 183 m up off the floor to
+         * meet her in mid-air and let her go in mid-air 132 m higher. A
+         * lift picks up or sets down at a deck. A climb that touches
+         * neither end of the run is flight in a room, and is left as the
+         * route had it. (The hub lift's ride starts on the hall floor, its
+         * rest.) */
+        if (Math.min(sA, sB) > SLAB_SNAP && Math.max(sA, sB) < trav - SLAB_SNAP) continue;
+        found.push({ i: i, slab: slab });
+        break;
+      }
+    }
+    if (!found.length) return;
+    var rides = [];
+    /* From the far end back, so a corner added does not move one not yet
+     * looked at. `i` indexes the polyline; through[i - 1] is the same corner. */
+    for (var f = found.length - 1; f >= 0; f--) {
+      var fi = found[f].i, sl = found[f].slab;
+      var th = p10.through;
+      var PA = th[fi - 1], PB = th[fi];
+      var seA = slabSeat(sl, PA, lift), seB = slabSeat(sl, PB, lift);
+      /* IN THE MIDDLE OF THE SLAB. The routed way climbs the shaft by the
+       * side nearest where it is going next (measured 0.011 radii in from
+       * the edge at spine-m and 0.012 at spine-l, on slabs 0.069 and 0.057
+       * long): a hull as wide as the fleet's widest riding with one side
+       * over the edge. She crosses to the slab's middle at the height she
+       * came in at, is set down, rides, and crosses to where the way goes
+       * on at the height it goes on at. Both crossings are inside the
+       * slab's own footprint, over its own run - the one column of the
+       * station that is clear by construction. */
+      var cx = (sl.min[0] + sl.max[0]) / 2, cy = (sl.min[1] + sl.max[1]) / 2;
+      var seq = [PA];
+      function add(P) {
+        var L0 = seq[seq.length - 1];
+        if (Math.abs(L0.x - P.x) + Math.abs(L0.y - P.y) + Math.abs(L0.z - P.z) > 1e-5) seq.push(P);
+      }
+      add({ x: cx, y: cy, z: PA.z });
+      add({ x: cx, y: cy, z: seA.at.z });
+      var board = seq.length - 1;                  // of seq: the boarding corner
+      seq.push({ x: cx, y: cy, z: seB.at.z });
+      add({ x: cx, y: cy, z: PB.z });
+      add(PB);
+      var added = seq.length - 2;
+      th.splice.apply(th, [fi - 1, 2].concat(seq));
+      rides.forEach(function (q) { q.at += added; });
+      if (p10.rideAt > fi) p10.rideAt += added;
+      rides.unshift({ at: fi + board, node: sl.node, S: [seA.s, seB.s], home: 0, slab: Math.abs(sl.d[2]), run: null });
+    }
+    /* A way with no ride of its own takes the first as its own. */
+    if (!(p10.rideAt >= 1) || !p10.rideS) {
+      var first = rides.shift();
+      p10.rideAt = first.at; p10.rideMover = first.node; p10.rideS = first.S; p10.rideHome = 0;
+      p10.rideSlab = first.slab; p10.rideRun = null; p10.rideFoot = -1;
+    }
+    p10.rides = rides.length ? rides : null;
+  }
+
+  /* THE HOIST IS THE RIDE THAT IS SEATED (2026-12-21). A route names one
+   * ride. Where the way takes a slab and then a hoist, the converter named
+   * the hoist at most bays (the spines' far ones: the routed way then finds
+   * the slab's shaft by itself, and extraRides rides it) and the slab at
+   * spine-l's two near ones - and there the hoist's leg was a corner of the
+   * drive like any other: she rode the hub lift 30 m past the hoist's
+   * head, flew down the hoist's bore over its car to two thirds of the way
+   * (measured 24 to 155 m of air under her keel), stepped off sideways in
+   * mid-bore and dropped 21 m to the bay floor. The same fault Astra saw at
+   * the hub lift, the other way round.
+   *
+   * A hoist wants what seatRide does for it and a slab does not: its foot
+   * in its recess, the level approaches at each end, the shaft's heading.
+   * So where the named ride is a slab's and another leg of the route lies
+   * along a hoist's run, the hoist's leg becomes the ride, the slab's two
+   * corners go (they were the art's stops for it, 30 m off the hoist's
+   * head; the routed way puts them where they are wanted) and so does any
+   * corner after the hoist that is still over its run, which was the
+   * converter's way down the bore past where the art's travel stopped. */
+  function preferHoist(port, p10, stand) {
+    var R = global.Render;
+    var id = (R && R.portModelFor) ? R.portModelFor(port) : null;
+    var lib = id && global.PortLib ? global.PortLib[id] : null;
+    var mvs = lib && lib.movers;
+    if (!mvs || !mvs.length) return;
+    var th = p10.through, k = p10.rideAt;
+    var pl = [p10[ROUTED_TRANSFER_LEG]].concat(th, [stand]);
+    if (k + 1 >= pl.length - 1) return;
+    var A = pl[k], B = pl[k + 1];
+    if (Math.abs(B.x - A.x) + Math.abs(B.y - A.y) > 1e-4) return;
+    var slab = null;
+    (lib.cars || []).forEach(function (c) {
+      var sl = slab ? null : slabLift(port, c && c.node);
+      if (sl && A.x > sl.min[0] - 0.01 && A.x < sl.max[0] + 0.01 && A.y > sl.min[1] - 0.01 && A.y < sl.max[1] + 0.01) slab = sl;
+    });
+    if (!slab) return;
+    var lm = R.libPort ? R.libPort(id) : null;
+    var best = null;
+    for (var j = 1; j + 1 < pl.length; j++) {
+      if (j === k) continue;
+      var P = pl[j], Q = pl[j + 1];
+      var dx = Q.x - P.x, dy = Q.y - P.y, dz = Q.z - P.z, dl = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dl < EXTRA_RIDE_MIN) continue;
+      for (var i = 0; i < mvs.length; i++) {
+        var mv = mvs[i], ax = mv && mv.axis;
+        if (!ax || !mv.mid || !mv.range || mv.node === slab.node || Math.abs(ax[2]) > 0.95) continue;
+        if (Math.abs((dx * ax[0] + dy * ax[1] + dz * ax[2]) / dl) < 0.9) continue;
+        var rng = mv.range;
+        (lm && lm.movers || []).forEach(function (m2) { if (m2.node === mv.node && m2.range) rng = m2.range; });
+        var mx = (P.x + Q.x) / 2 - mv.mid[0], my = (P.y + Q.y) / 2 - mv.mid[1], mz = (P.z + Q.z) / 2 - mv.mid[2];
+        var al = mx * ax[0] + my * ax[1] + mz * ax[2];
+        var ox = mx - ax[0] * al, oy = my - ax[1] * al, oz = mz - ax[2] * al;
+        var span = Math.max(mv.max[0] - mv.min[0], mv.max[1] - mv.min[1], mv.max[2] - mv.min[2]);
+        if (Math.sqrt(ox * ox + oy * oy + oz * oz) > span * 2 || al < rng[0] || al > rng[1]) continue;
+        if (!best || dl > best.dl) best = { j: j, dl: dl, mv: mv, rng: rng };
+      }
+    }
+    if (!best) return;
+    /* Corners of `th` to keep: all but the slab's two, and those after the
+     * hoist's leg that stand over its run (the stand is not in `th`). */
+    var mvB = best.mv, axB = mvB.axis, keep = [], newAt = -1;
+    function overRun(C) {
+      var s0 = (C.x - mvB.mid[0]) * axB[0] + (C.y - mvB.mid[1]) * axB[1] + (C.z - mvB.mid[2]) * axB[2];
+      var sc = Math.max(best.rng[0], Math.min(best.rng[1], s0));
+      return C.x > mvB.min[0] + axB[0] * sc && C.x < mvB.max[0] + axB[0] * sc &&
+             C.y > mvB.min[1] + axB[1] * sc && C.y < mvB.max[1] + axB[1] * sc;
+    }
+    var past = true;
+    for (var q = 0; q < th.length; q++) {
+      var pi = q + 1;                               // its index in pl
+      if (pi === k || pi === k + 1) continue;
+      if (pi > best.j + 1 && past && overRun(th[q])) continue;
+      if (pi > best.j + 1) past = false;
+      if (pi === best.j) newAt = keep.length + 1;
+      keep.push(th[q]);
+    }
+    if (newAt < 1) return;
+    p10.through = keep;
+    p10.rideAt = newAt;
+  }
+
   function seatRide(port, p10, stand, berth) {
     var R = global.Render, Gen = global.Gen;
     var id = (R && R.portModelFor) ? R.portModelFor(port) : null;
@@ -7321,6 +7649,20 @@
       best = mv; bestOff = off;
     }
     if (!best) return;
+    /* A SLAB (2026-12-21): see slabLift. Its stops are its own. */
+    var slab = slabLift(port, best.node);
+    if (slab) {
+      var seA = slabSeat(slab, A, lift), seB = slabSeat(slab, B, lift);
+      if (k >= 1 && k - 1 < p10.through.length) p10.through[k - 1] = seA.at;
+      if (k < p10.through.length) p10.through[k] = seB.at;
+      p10.rideFoot = -1;
+      p10.rideMover = best.node;
+      p10.rideRun = null;
+      p10.rideS = [seA.s, seB.s];
+      p10.rideHome = 0;
+      p10.rideSlab = Math.abs(slab.d[2]);
+      return;
+    }
     var ax2 = best.axis;
     /* On the car's DECK (Render.libPort's movers carry it, 2026-11-03), not
      * the top of its box: an inclined car's box stands far above its deck,
@@ -7377,7 +7719,21 @@
      * and otherwise leave it where the art put it — the pad at the top of
      * the shaft while she drove up to its foot). See moverAt. */
     p10.rideS = [seatS(A, 0), seatS(B, 1)];
-    p10.rideHome = Math.max(rng[0], Math.min(rng[1], 0));
+    /* HOME IS THE FOOT (2026-12-20). Home was where the art left the car,
+     * `0` along its run, and for an inclined hoist that is part-way up:
+     * measured on the library, deck 72 to 240 m over the floor of its foot
+     * room, the wedge under the deck standing in the room like a wall, and
+     * on the spine and the cradle one of the shaft's blast doors held open
+     * around it. Astra, with a picture of Anchor Yard's: "this thing
+     * should not block the entry to the elevator shaft itself, it needs to
+     * continue past the middle of the room and embed flush with the deck
+     * plate". So a car with a recess, or a landing where it could not be
+     * sunk, is called from that stop and goes back to it (Render.moverPose
+     * rests it there too, when no one has called it). A car with neither
+     * keeps the art's pose. A ride that starts at the head now waits for
+     * the car to come the whole run rather than half of it; the hold at
+     * the door (`wait` in routePhases) is already sized from the distance. */
+    p10.rideHome = low ? low.s : Math.max(rng[0], Math.min(rng[1], 0));
 
     /* ON AND OFF AN INCLINED CAR ALONG ITS RAILS (2026-11-04). A car in a
      * 45-degree bore (the cylinders' arms) stops at the bore's mouth, inside
@@ -7706,6 +8062,7 @@
     if (p10.rideAt >= 1) p10.rideAt = hit.rideAt;
     p10.blocked = hit.blocked;
     p10.offAxis = hit.offAxis || 0;
+    return true;
   }
   function nowMs() {
     return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -7875,6 +8232,7 @@
          * corner as an index into the transfer leg's polyline
          * [foot].concat(through, [stand]), so via index i is polyline i + 1. */
         p10.rideAt = (!ride && route.ride && typeof route.ride[0] === 'number') ? route.ride[0] + 1 : -1;
+        if (p10.rideAt >= 1) preferHoist(port, p10, stand);
         if (p10.rideAt >= 1) seatRide(port, p10, stand, berth);
         /* A YARD CARRIAGE (2026-11-03): the bay IS the car. Its run, fitted
          * to the hall floor (Render.carriageFor), ends at the stand on its
@@ -7921,7 +8279,7 @@
           p10.carriage = cg.node;
         }
         if (!cg) padLanding(port, berth || 0, p10.through, Ls, stand);
-        clearTransfer(port, berth || 0, p10);
+        if (clearTransfer(port, berth || 0, p10)) extraRides(port, p10);
         return p10;
       }
     }
@@ -7944,14 +8302,8 @@
        * hull's half-length (DOOR_CLEAR) outboard of the leaves on that same
        * line, and the run in from there to the stand, which crosses the
        * door plane in its middle. The lamps read the same function. */
-      var dp = berthDoor(port, berth || 0);
-      var along = function (d) {
-        return { x: dp.door[0] + dp.entry[0] * d, y: dp.door[1] + dp.entry[1] * d,
-                 z: dp.door[2] + dp.entry[2] * d };
-      };
-      var thr = along(doorClear(port));
-      var bentE = dp.bent ? (ap.exit || 1) : 0;
-      var hold = along(Math.max(doorClear(port) * 2, bentE + holdLead(port)));
+      var outside = railOutside(port, berth || 0, ap, g);
+      var dp = outside.dp, thr = outside.thr, hold = outside.hold;
       var standO = { x: off.x, y: off.y, z: z };
       var p5 = [hold, thr, thr, standO, standO];
       /* LEVEL THROUGH THE DOOR, THEN DOWN (2026-11-04). A high wall door's
@@ -7967,11 +8319,43 @@
     }
 
     /* No modelled berth: in through the hatch. */
-    if (!(g.mouthZ > 0)) return null;
-    var mouth = { x: 0, y: 0, z: g.mouthZ };
-    var lead = { x: 0, y: 0, z: g.mouthZ + holdLead(port) };
+    var hatch = railOutside(port, berth || 0, ap, g);
+    if (!hatch) return null;
+    var mouth = hatch.thr;
+    var lead = hatch.hold;
     var stand = { x: off.x, y: off.y, z: z };
     return [lead, mouth, mouth, stand, stand];
+  }
+
+  /* THE OUTSIDE OF THE RAIL, on its own (lifted out of orbitalPath
+   * 2026-12-20, unchanged): the hold, and the threshold the hull waits at
+   * while the doors open - the first two slots of every station path, and
+   * for a berth reached through a heavy bay, of that bay's. Out here so
+   * that Sim.approachGate can ask where a berth's lamp line is without
+   * asking for the whole route in behind it, which for a routed berth is a
+   * carrier search and the triangle index with it. One function, so the
+   * autopilot's gate and the rail's first leg cannot come to disagree
+   * about which line that is.
+   *
+   * `ap` and `g` are the caller's own berthApertures and bayGeometry when
+   * it already has them. Null: no modelled berth and no hatch either. */
+  function railOutside(port, berth, ap, g) {
+    var Gen = global.Gen;
+    if (ap === undefined) ap = Gen.berthApertures ? Gen.berthApertures(port, berth || 0) : null;
+    if (ap && ap.normal && typeof ap.gate === 'number') {
+      var dp = berthDoor(port, berth || 0);
+      var along = function (d) {
+        return { x: dp.door[0] + dp.entry[0] * d, y: dp.door[1] + dp.entry[1] * d,
+                 z: dp.door[2] + dp.entry[2] * d };
+      };
+      var thr = along(doorClear(port));
+      var bentE = dp.bent ? (ap.exit || 1) : 0;
+      var hold = along(Math.max(doorClear(port) * 2, bentE + holdLead(port)));
+      return { dp: dp, thr: thr, hold: hold };
+    }
+    g = g || Gen.bayGeometry(port);
+    if (!(g.mouthZ > 0)) return null;
+    return { dp: null, thr: { x: 0, y: 0, z: g.mouthZ }, hold: { x: 0, y: 0, z: g.mouthZ + holdLead(port) } };
   }
 
   /* Where the hull is, and which way it is pointing, `el` seconds in.
@@ -8084,9 +8468,9 @@
         if (V.len(mixed) < 1e-6) mixed = V.add(V.scale(fE, 1 - k2), V.scale(basis.up, 0.2));
         fwd = V.norm(mixed);
         /* ...EXCEPT ON THE CAR (2026-12-12): along the shaft. See rideAlong. */
-        if (phs && path.rideRun && leg === ROUTED_TRANSFER_LEG) {
-          fwd = rideAlong(fwd, basis, path.rideRun, phs, Math.max(0, el - acc), L.dur, fE,
-                          berthFacing(basis, Gen.berthOffset(port, berth || 0)));
+        if (phs && leg === ROUTED_TRANSFER_LEG) {
+          fwd = headOnCars(fwd, basis, phs, Math.max(0, el - acc), 0, L.dur, fE,
+                           berthFacing(basis, Gen.berthOffset(port, berth || 0)));
         }
       }
     } else if (Math.abs(dx) + Math.abs(dy) > 1e-6) {
@@ -8119,6 +8503,21 @@
     if (V.len(right) < 1e-9) return null;
     right = V.norm(right);
 
+    /* The cars this way has called, and where each is: at home on every
+     * leg but the transfer, on their schedules on that (carsAt). */
+    var called = [], slabCar = null, hoists = [];
+    if (path.rideMover && path.rideS && !path.car && !path.carriage) {
+      if (phs && leg === ROUTED_TRANSFER_LEG) carsAt(phs, Math.max(0, el - acc), called);
+      else {
+        called.push({ node: path.rideMover, s: path.rideHome || 0, slab: path.rideSlab || 0 });
+        (path.rides || []).forEach(function (e) { called.push({ node: e.node, s: e.home || 0, slab: e.slab || 0 }); });
+      }
+      called.forEach(function (cq) {
+        if (cq.slab > 0) { if (!slabCar) slabCar = { node: cq.node, f: Math.max(0, Math.min(1, cq.s / cq.slab)) }; }
+        else hoists.push({ node: cq.node, s: cq.s });
+      });
+    }
+
     return {
       pos: pos, vel: V.clone(basis.entrance.vel),
       fwd: fwd, up: V.norm(V.cross(right, fwd)), right: right,
@@ -8133,7 +8532,7 @@
        * (0 top, 1 bottom) — the renderer draws the car there. Same leg and
        * same eased u as the hull, so the two cannot part company. */
       car: path.car ? { node: path.car, f: carAt(leg, u) }
-         : (path.carriage ? { node: path.carriage, f: carriageAt(phs, leg, u, el - acc) } : null),
+         : (path.carriage ? { node: path.carriage, f: carriageAt(phs, leg, u, el - acc) } : slabCar),
       /* The lift ridden on the way across, and where along its own axis
        * (model units) it is: sent ahead to meet her, never following her
        * (moverAt). Render.setMoverStates draws it there. */
@@ -8141,6 +8540,10 @@
         ? { node: path.rideMover,
             s: (phs && leg === ROUTED_TRANSFER_LEG) ? moverAt(phs, Math.max(0, el - acc)) : (path.rideHome || 0) }
         : null,
+      /* Every hoist this way has called (2026-12-21): `mover` is the
+       * route's own ride and stays for whoever reads one; this is the list
+       * the renderer is handed. A slab is not in it - it is `car` above. */
+      movers: hoists,
       enclosed: leg >= enclosedFrom(port),
       /* The mechanism poses, 0 open and 1 sealed, matching the model's own
        * setApronDoors/setInnerGate/setLift/setBayGates. Interpolated within
@@ -8268,6 +8671,244 @@
       want -= L[i];
     }
     return pts[pts.length - 1];
+  }
+
+  /* ---- THE GATE: WHERE AN AUTOPILOT STOPS FOR THE PORT (2026-12-20) --------
+   *
+   * Astra: "in some auto-dock configurations, the ship lines itself up with
+   * one side of the station, only to then fly to the other side of it and
+   * enter doors which are mirrored there. This is a bug. The ship should
+   * not need to stop in front of doors that don't open."
+   *
+   * The autopilot aimed at the station's MIDDLE, from whichever side it
+   * happened to be on, and stopped 0.35 capture radii out. Nothing in it
+   * knew which berth the port would give her, so where she stopped had
+   * nothing to do with where she was going - and cruise drops her ahead of
+   * the station on its orbit, the +north face, every time, while a spine
+   * opens two opposed rows. Measured at Threshold Dock (kawartha, spine-m)
+   * out of cruise: at rest at (0.59, 1.22, 0) radii, 157 degrees round the
+   * station from her hold at (-0.07, -1.43, -0.07), in front of the row
+   * that stays shut; the pull-in then carried her 4.7 km round the hull in
+   * twelve seconds, through four corners. Nothing collided - the pull-in is
+   * a rail - which is why no test minded.
+   *
+   * So the stop is a GATE: a point on her own door's approach line - the
+   * line the lamps mark and the rail's first leg flies (berthDoor) - run
+   * outward from the hold until it is as far from the middle as she used to
+   * stop. The port takes hold of her THERE, and the pull-in is one straight
+   * run down the lamps.
+   *
+   * HOW FAR OUT is measured, not chosen (doctrine 6). Over the 63 orbital
+   * designs at 1.3, 3, 6 and 11 km: the collision mesh reaches 1.01 (the
+   * large spine) to 1.48 radii (the small cylinder) from the middle, so the
+   * old stop at 1.4 was INSIDE the reach of two designs and within a tenth
+   * of a radius of fourteen more; the holds sit 0.46 to 1.56 radii out; and
+   * every one of 496 entry lines points outward (its radial part is 0.62 or
+   * better), so the line always leaves any sphere, the run back down it to
+   * the hold only ever closes on the middle, and none of those runs touches
+   * the mesh. Hence: the gate is no nearer than the old stop, and no nearer
+   * than the mesh's own reach plus room for a hull and for the guidance to
+   * be a little wide (every hull is 25 m; GATE_PAD is four of them).
+   *
+   * Everything here is in the port's frame, in station radii, origin at the
+   * station's middle - the frame arrivalPath speaks. It is static per
+   * (design, size, berth). Finding the BERTH is not cheap - assignBerth
+   * costs 0.3-10 ms, measured - so the caller keeps what it is given and
+   * only approachAim below runs every frame. */
+  var APPROACH_STOP = 0.35;       // of the capture radius: where the old law stopped
+  var GATE_PAD_KM = 0.1;          // clear of the mesh by this much...
+  var GATE_PAD_R = 0.06;          // ...or this many radii, whichever is more
+  var GATE_ROUND = 1.2;           // gate radii: how far out she goes round
+  var GATE_LOOK = 0.61;           // rad, ~35 deg: how far ahead round the hull she aims
+  var GATE_TOL_R = 0.05;          // of the gate's radius: "on the line" is within 3 deg of it...
+  var GATE_TOL_KM = 0.05;         // ...and never tighter than two hull lengths
+  var GATE_REACH_UNBUILT = 1.5;   // radii: a mesh that is loaded but not yet measured
+
+  /* How far from its own middle a design's collision mesh reaches, in
+   * radii: Render.portReach, which the triangle index measures as it is
+   * built.
+   *
+   * THREE ANSWERS, because there are three states. Indexed: the measured
+   * reach. No art at all - ports.js absent, a fetch that failed, geometry
+   * still on its way - and the procedural hall is what is drawn and
+   * nothing is solid: its nominal radius, 1, which leaves the gate where
+   * the autopilot always stopped. And art that is loaded but NOT indexed,
+   * which will be solid the moment anything flies near it: further out
+   * than any design in the library reaches (1.48, measured;
+   * approachgate.test.js holds every design under this). That third state
+   * is a guard and not a path anything takes today - approachGate asks
+   * where the doors are first (Gen.berthApertures), and on a cold design
+   * that is what builds the index, as it always was for the arrival; the
+   * warm-up (warmTransfers) exists to have paid it already. gateSource is
+   * how the caller knows any of this has changed since. */
+  function meshReach(role) {
+    var R = global.Render;
+    var got = (role && R && R.portReach) ? R.portReach(role) : null;
+    if (typeof got === 'number' && got > 0) return got;
+    var PG = global.PortGeo;
+    if (got === undefined && role && PG && PG.loaded && PG.loaded(role)) return GATE_REACH_UNBUILT;
+    return 1;
+  }
+
+  /* What a gate was worked out FROM, as one comparable word: the design the
+   * port wears, whether its art has arrived, whether its mesh has been
+   * measured. Station art is fetched after the system is entered and
+   * indexed a slice a frame after that, so a gate asked for early is the
+   * unmodelled hall's - one mouth on the orbit's axis - at a station that
+   * turns out to be a spine; the autopilot compares this every couple of
+   * seconds and asks again when it differs. */
+  function gateSource(port) {
+    var R = global.Render, PG = global.PortGeo;
+    var role = (R && R.portModelFor) ? R.portModelFor(port) : null;
+    if (!role) return '-';
+    return role + '|' + ((PG && PG.loaded && PG.loaded(role)) ? 1 : 0) + '|' +
+           ((R.portReach && typeof R.portReach(role) === 'number') ? 1 : 0);
+  }
+
+  /* Null wherever there is no door to line up on: a port on a world (the
+   * ground plan owns that), a sea platform, a port with no rail. The caller
+   * then flies the old law, which is still right for those. */
+  function approachGate(port, berth) {
+    var Gen = global.Gen;
+    if (!port || port.surface || port.underground || port.seaPlatform || !Gen || !Gen.bayGeometry) return null;
+    /* The outside of the rail and no more of it (railOutside): the hold
+     * and the threshold are the entry bay's, for a berth reached through
+     * one, exactly as orbitalPath has them. */
+    var rt = Gen.berthRoute ? Gen.berthRoute(port, berth || 0) : null;
+    var outside = railOutside(port, rt ? rt.entry : (berth || 0));
+    if (!outside) return null;
+    var r = port.radius || 1;
+    var H = outside.hold, T = outside.thr;
+    var ox = H.x - T.x, oy = H.y - T.y, oz = H.z - T.z, ol = Math.sqrt(ox * ox + oy * oy + oz * oz);
+    var hr = Math.sqrt(H.x * H.x + H.y * H.y + H.z * H.z);
+    /* A hold with no line through it (a fixture, a hatch): straight out
+     * from the middle through the hold is the only direction it has. */
+    if (!(ol > 1e-9)) {
+      if (!(hr > 1e-9)) return null;
+      ox = H.x; oy = H.y; oz = H.z; ol = hr;
+    }
+    ox /= ol; oy /= ol; oz /= ol;
+
+    var R = global.Render;
+    var role = (R && R.portModelFor) ? R.portModelFor(port) : null;
+    var reach = meshReach(role);
+    var solidR = reach + Math.max(GATE_PAD_R, GATE_PAD_KM / r);
+    var stopR = ((port.dockCaptureRadius || 0) * APPROACH_STOP) / r;
+    var gateR = Math.max(stopR, solidR * 1.06);
+    /* A gate the port could not catch her at is no gate. */
+    if (port.dockCaptureRadius && gateR * r > port.dockCaptureRadius * 0.95) return null;
+
+    /* Out along the entry line from the hold to that sphere; a hold already
+     * beyond it is its own gate. */
+    var gx = H.x, gy = H.y, gz = H.z;
+    if (hr < gateR) {
+      var b = H.x * ox + H.y * oy + H.z * oz;
+      var s = -b + Math.sqrt(Math.max(0, b * b - (hr * hr - gateR * gateR)));
+      gx += ox * s; gy += oy * s; gz += oz * s;
+    }
+    return {
+      berth: berth || 0, source: gateSource(port),
+      hold: { x: H.x, y: H.y, z: H.z },
+      out: { x: ox, y: oy, z: oz },
+      gate: { x: gx, y: gy, z: gz },
+      reach: reach, solidR: solidR, gateR: Math.max(gateR, hr),
+      /* The sphere no leg of hers may enter. A little inside the gate's
+       * own, so the last leg can arrive at the gate from one side of it,
+       * and still outside everything solid. */
+      keepR: gateR * 0.97,
+      roundR: gateR * GATE_ROUND,
+      shellR: gateR * GATE_ROUND / Math.cos(GATE_LOOK),
+      tol: Math.max(GATE_TOL_R * gateR, GATE_TOL_KM / r)
+    };
+  }
+
+  /* IS SHE WHERE THE PORT MAY TAKE HER: on her own door's line, anywhere
+   * from the hold out to the gate, within the tolerance. Not only AT the
+   * gate - a hull that has just been set down at the hold by the exit
+   * transfer and asks to come straight back in is already in front of the
+   * right doors, and sending her out to the gate to be drawn back down the
+   * same line would be the autopilot stopping at a place for no reason,
+   * which is the bug this exists to end. */
+  function atGate(g, p) {
+    var H = g.hold, o = g.out, G = g.gate;
+    var rx = p.x - H.x, ry = p.y - H.y, rz = p.z - H.z;
+    var s = rx * o.x + ry * o.y + rz * o.z;
+    var run = Math.sqrt((G.x - H.x) * (G.x - H.x) + (G.y - H.y) * (G.y - H.y) + (G.z - H.z) * (G.z - H.z));
+    if (s < -g.tol || s > run + g.tol) return false;
+    var px = rx - o.x * s, py = ry - o.y * s, pz = rz - o.z * s;
+    return px * px + py * py + pz * pz <= g.tol * g.tol;
+  }
+
+  /* WHERE TO POINT, from where she is: `p` and the answer in the gate's own
+   * frame and units. Pure arithmetic - this is the half that runs every
+   * frame.
+   *
+   * The straight line to the gate when it stays outside the keep sphere,
+   * and `direct` says so. Otherwise ROUND, not through: a point on a wider
+   * shell, GATE_LOOK radians on from where she is toward the gate's side.
+   * Re-asked every frame that point keeps moving ahead of her, so she flies
+   * an arc rather than a polygon, and the arc settles at shellR*cos(LOOK) =
+   * roundR - where the chord to the point ahead is square to her own
+   * radius. Further out than that the chord leans in, nearer it leans out,
+   * and at no radius does it pass inside the smaller of where she is and
+   * roundR. (pullRoute's secants, re-planned every frame, do not have that
+   * property: they converge on the keep sphere itself, with no margin.)
+   *
+   * Inside the keep sphere - engaged hard against the hull - straight out
+   * first, which is what the old law did from anywhere. */
+  function approachAim(g, p) {
+    var G = g.gate, keep = g.keepR;
+    var pr = Math.sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+    var gr = Math.sqrt(G.x * G.x + G.y * G.y + G.z * G.z);
+    if (!(pr > 1e-9) || !(gr > 1e-9)) return { aim: { x: G.x, y: G.y, z: G.z }, direct: true, round: 0 };
+    var ux = p.x / pr, uy = p.y / pr, uz = p.z / pr;
+    var dx = G.x - p.x, dy = G.y - p.y, dz = G.z - p.z, l2 = dx * dx + dy * dy + dz * dz;
+    if (pr >= keep) {
+      var tq = l2 > 1e-18 ? Math.max(0, Math.min(1, -(p.x * dx + p.y * dy + p.z * dz) / l2)) : 0;
+      var cx = p.x + dx * tq, cy = p.y + dy * tq, cz = p.z + dz * tq;
+      if (cx * cx + cy * cy + cz * cz >= keep * keep) {
+        return { aim: { x: G.x, y: G.y, z: G.z }, direct: true, round: 0 };
+      }
+    } else if (l2 < Math.pow(g.gateR * 0.05, 2)) {
+      /* All but on the gate, a hair inside its sphere: an overshoot of a
+       * metre is not a reason to climb out and come back. */
+      return { aim: { x: G.x, y: G.y, z: G.z }, direct: true, round: 0 };
+    } else {
+      return { aim: { x: ux * g.gateR, y: uy * g.gateR, z: uz * g.gateR }, direct: false, round: 0, climb: true };
+    }
+    var vx = G.x / gr, vy = G.y / gr, vz = G.z / gr;
+    var c = Math.max(-1, Math.min(1, ux * vx + uy * vy + uz * vz));
+    var togo = Math.acos(c);
+    var tx = vx - ux * c, ty = vy - uy * c, tz = vz - uz * c, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+    if (tl < 1e-6) {
+      /* Dead opposite the gate, where every way round is as long as every
+       * other: any one of them, but the same one every frame. */
+      if (Math.abs(uz) < 0.9) { tx = -uy; ty = ux; tz = 0; } else { tx = 1; ty = 0; tz = 0; }
+      var td = tx * ux + ty * uy + tz * uz;
+      tx -= ux * td; ty -= uy * td; tz -= uz * td;
+      tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+    }
+    tx /= tl; ty /= tl; tz /= tl;
+    var step = Math.min(GATE_LOOK, togo), cs = Math.cos(step), sn = Math.sin(step), sr = g.shellR;
+    return { aim: { x: (ux * cs + tx * sn) * sr, y: (uy * cs + ty * sn) * sr, z: (uz * cs + tz * sn) * sr },
+             direct: false, round: togo };
+  }
+
+  /* THE BERTH SHE WILL BE GIVEN, before she has been given it. Cleared, it
+   * is assignBerth's answer and that is the end of it. Not yet hailed, the
+   * port's answer depends on who is in its bays at the time - a full row of
+   * small berths and the heavy one free is the heavy bay, lent
+   * (berthStatus) - so ask the way the hail will, and the autopilot can
+   * pick its side of the station on the way in rather than after. A guess
+   * that the traffic then overturns costs her a trip round the hull under
+   * her own power, which is what a pilot would do too. */
+  function berthOnOffer(ship, port, sys, t) {
+    if (!ship || !port) return 0;
+    if (ship.cleared && ship.cleared[port.id]) return assignBerth(ship, port);
+    var bs = berthStatus(port, sys, t, ship);
+    var asked = Object.create(ship);
+    asked.lentBay = (bs && bs.lend) ? port.id : null;
+    return assignBerth(asked, port);
   }
 
   /* ---- the tow ------------------------------------------------------------
@@ -8439,6 +9080,21 @@
 
   /* One frame of it. Returns the pose so the caller can read `enclosed`
    * and the gate poses without recomputing them. */
+  /* How far into an ARRIVAL at this berth the outer doors start to close
+   * behind her: the start of `settle`. A departure is the arrival run
+   * backwards, so this is where its outer doors have just finished
+   * opening (stepArrival's release on the pad). Null where the table has
+   * no such leg. */
+  var PAD_RELEASE_WAIT = 30;       // s held on the pad for a door before the rail runs on
+  function padReleaseAt(port, berth) {
+    var L = legsFor(port, berth), acc = 0;
+    for (var i = 0; i < L.length; i++) {
+      if (L[i].id === 'settle') return acc;
+      acc += L[i].dur;
+    }
+    return null;
+  }
+
   function stepArrival(ship, sys, t) {
     if (!ship || !ship.arrival) return null;
     var port = sys.byId[ship.arrival.port];
@@ -8455,6 +9111,67 @@
      * bay's doors, to its hold, and only then lets go. See undockShip. */
     if (ship.arrival.reverse) {
       var dur = ship.arrival.dur;
+      /* THE TRANSFER TO THE PAD ENDS ON THE PAD (2026-12-20). Astra: "'move
+       * to launch pad' should also grant launch permission and release
+       * control to the ship at the moment the doors have opened."
+       *
+       * At a station the transfer was the arrival run backwards to its
+       * first frame: across to the stand inside the outer doors (the pad),
+       * the doors run back, and then the rail went on - out through the
+       * throat, the doors shut in front of her, three seconds' hold - and
+       * only then let go. Measured in the home system, that was 15 to 34 s
+       * after the doors had opened, outside, the launch flown for her.
+       *
+       * So a rail that was ASKED for as a transfer (undockShip's
+       * opts.transfer; a plain undock still rides the whole way out) stops
+       * where the `settle` leg begins, which run backwards is the moment
+       * the outer doors are back: she is on the pad, at rest in the
+       * station's frame, and from here it is hers. If the airlock is still
+       * cycling when she gets there (a short rail from the heavy bay's own
+       * stand) she is held on the pad until the doors really are open, the
+       * same doors the collision test reads. `departed` keeps them open
+       * over her for as long as she is inside, as for any leaving ship.
+       * main.js says so and grants the launch (exitTransfer). */
+      if (ship.arrival.toPad && !port.surface && !port.seaPlatform) {
+        var tPad = padReleaseAt(port, ship.arrival.berth);
+        /* The backstop: half a minute held on the pad and the rail runs on
+         * as it always did, rather than hold her for ever on a door that
+         * will not open. */
+        if (tPad !== null && dur - el <= tPad && dur - el > tPad - PAD_RELEASE_WAIT) {
+          var poseP = shipArrivalPose(ship, port, sys, t, ship.arrival.berth, tPad);
+          if (poseP) {
+            ship.pos = poseP.pos; ship.vel = poseP.vel;
+            ship.fwd = poseP.fwd; ship.up = poseP.up; ship.right = poseP.right;
+            var doorsP = stationDoorState(port, sys, t, ship);
+            if (doorsP && doorsP.open < 0.999) return poseP;
+            var entryP = ship.arrival.entry;
+            ship.departed = { port: port.id, berth: typeof entryP === 'number' ? entryP : (ship.arrival.berth || 0) };
+            /* WHICH WAY IS OUT, for the port's words (main.js). Most pads
+           * leave her nose at the doors; a ring's is the floor of its hub
+           * well and a carrier's is its deck, and there the doors are over
+           * her head (measured 2026-12-20: nose on the way out at 1.00 on
+           * eight of the home system's ten stations, 0.00 with her roof at
+           * 1.00 on the two rings). Read off the rail itself: where it
+           * would have carried her next. */
+          var wayP = null;
+          var nextP = shipArrivalPose(ship, port, sys, t, ship.arrival.berth, Math.max(0, tPad - 1.5));
+          if (nextP) {
+            var goP = V.sub(nextP.pos, poseP.pos);
+            var lenP = V.len(goP);
+            if (lenP > 1e-9) {
+              goP = V.scale(goP, 1 / lenP);
+              if (V.dot(poseP.fwd, goP) > 0.7) wayP = 'ahead';
+              else if (V.dot(poseP.up, goP) > 0.7) wayP = 'overhead';
+            }
+          }
+          ship.padReleased = { port: port.id, at: t, way: wayP };
+            ship.arrival = null;
+            ship.thrust = V.zero();
+            ship.throttle = 0;
+            return null;
+          }
+        }
+      }
       if (el >= dur) {
         var endPose = shipArrivalPose(ship, port, sys, t, ship.arrival.berth, 0);
         var entry = ship.arrival.entry;
@@ -8825,7 +9542,8 @@
       ship.dockOffset = null;
       ship.departed = { port: target.id, berth: rtR.entry };
       ship.arrival = { port: target.id, berth: bR, at: t, lead: 0, reverse: true,
-                       entry: rtR.entry, dur: arrivalTotal(target, bR) };
+                       entry: rtR.entry, dur: arrivalTotal(target, bR),
+                       toPad: !!(opts && opts.transfer) };
       ship.thrust = V.zero();
       ship.throttle = 0;
       return target;
@@ -8847,13 +9565,21 @@
      * hall floor, level out through the doorway, and away. The push below
      * runs along the bay's normal from where she stands, which from a stand
      * on the floor inside is through the wall under the sill. */
+    /* AND TO THE PAD FROM A BERTH WITH ITS OWN DOOR AND NOTHING BETWEEN
+     * (2026-12-20): most berths, and every one at the home station. Asked
+     * for a transfer they fell through to the push below, which lets go at
+     * once, 3 m/s at doors the airlock has not yet begun to open. The same
+     * short rail now takes her off the stand while the lock cycles and
+     * lets go when the outer doors are back (stepArrival's `toPad`). A
+     * plain undock from such a berth is the push it always was. */
     var pathO = (!target.surface && !target.seaPlatform) ? arrivalPath(target, bR) : null;
-    if (pathO && pathO.through && pathO.length === ORBITAL_LEGS.length) {
+    if (pathO && (pathO.through || (opts && opts.transfer)) && pathO.length === ORBITAL_LEGS.length) {
       ship.docked = null;
       ship.dockOffset = null;
       ship.departed = { port: target.id, berth: bR };
       ship.arrival = { port: target.id, berth: bR, at: t, lead: 0, reverse: true,
-                       entry: bR, dur: arrivalTotal(target, bR) };
+                       entry: bR, dur: arrivalTotal(target, bR),
+                       toPad: !!(opts && opts.transfer) };
       ship.thrust = V.zero();
       ship.throttle = 0;
       return target;
@@ -10111,6 +10837,8 @@
     updateDockedShip: updateDockedShip,
     controlState: controlState, controlInRange: controlInRange,
     beginArrival: beginArrival, stepArrival: stepArrival,
+    approachGate: approachGate, approachAim: approachAim, atGate: atGate, gateSource: gateSource, berthOnOffer: berthOnOffer,
+    APPROACH_STOP: APPROACH_STOP, GATE_REACH_UNBUILT: GATE_REACH_UNBUILT,
     arrivalActive: arrivalActive, arrivalPose: arrivalPose, shipArrivalPose: shipArrivalPose, standLiftKm: standLiftKm,
     stepPadHold: stepPadHold, PAD_HOLD_CLEAR: PAD_HOLD_CLEAR, PAD_HOLD_MAX: PAD_HOLD_MAX,
     setDownOnPad: setDownOnPad, padReturn: padReturn, abortTransfer: abortTransfer, padStandKm: padStandKm,

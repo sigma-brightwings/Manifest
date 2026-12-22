@@ -852,7 +852,12 @@ check('and from her airlock its console can be walked to (crouching, on an S hul
  * the top deck"; "make sure it is a reachable room on all models". One room,
  * one FTL radio in it, on every hull: off the lift lobby on the bridge deck
  * of a hull that has a lift, the last room down the starboard wall of the
- * passage on every other. */
+ * passage on every other. The sizes below are the ones measured against
+ * the real fitter over all 23 hulls that day
+ * (docs/superpowers/specs/2026-12-19-ftl-radio-design.md); what these
+ * checks cannot see is whether the room reads as a radio room - that is
+ * looked at, hull by hull. */
+console.log('--- the radio room ---');
 var LIFT = { capital: 1, carrier: 1, meridian: 1, leviathan: 1, crawler: 1 };
 var RW = { S: 1.3, M: 1.6, L: 2.0, XL: 2.2 }, RL = { S: 1.8, M: 1.8, L: 2.0, XL: 2.2 };
 function radioOf(shp) {
@@ -877,6 +882,15 @@ function radioFaults(shp, tag) {
   for (var gx = rr.x0 + 0.3; gx <= rr.x1 - 0.3 + 1e-9; gx += 0.05)
     for (var gz = it.counter[3] + 0.3; gz <= rr.z1 - 0.3 + 1e-9; gz += 0.05) if (has(gx, gz)) got = true;
   if (!got) out.push(tag + ' cut off');
+  /* And the floor a body works the set from, not only the room: the flood
+   * reaching some corner of it and the one point at the set being
+   * standable did not, together, say the two were joined. (2026-12-21,
+   * the merge's review: this branch's check, which the merge had dropped
+   * for the one above; both are kept.) */
+  var stood = false;
+  for (var sz = it.counter[3] + 0.3; sz <= it.counter[3] + 0.75 && !stood; sz += 0.05)
+    for (var sx = it.x - 0.2; sx <= it.x + 0.2 + 1e-9 && !stood; sx += 0.05) stood = has(sx, sz);
+  if (!stood) out.push(tag + ' cannot reach the set');
   if (!Walk.standable(o.bp, it.x, it.counter[3] + 0.4, false)) out.push(tag + ' cannot stand at the set');
   o.bp.doors.forEach(function (d0) { if (d0.slide) { d0.open = 0; d0.shut = true; } });
   var w = Walk.start({ rooms: o.bp.rooms, doors: o.bp.doors, items: o.bp.items, spawn: { x: it.x, z: it.counter[3] + 0.4, yaw: Math.PI } });
@@ -911,9 +925,15 @@ ids.forEach(function (id) {
   var lv = o.d.meshes.leaves.radio;
   if (!lv || lv.length !== 2) rdMesh.push(id + ' leaves');
   if (o.d.meshes.room.v.some(function (v) { return !v.every(isFinite); })) rdMesh.push(id + ' NaN');
-  /* Drawn where the plan says, at her own deck's height: a shell and a console are at least 24 corners. */
+  /* Drawn where the plan says, at her own deck's height: a shell and a console are at least 24 corners.
+   * Counted from the room's own walls outboard, not 2 cm inboard of them:
+   * the frame of a door cut in the passage wall ends on the room's inboard
+   * wall, and with nothing of the room drawn at all those corners alone
+   * passed this on 18 hulls. (2026-12-21: both radio branches found that;
+   * this one also asks for the outboard wall and the desk by name, below.) */
+  var xi0 = rr.side < 0 ? rr.x0 - 0.02 : rr.x0 + 0.02, xi1 = rr.side < 0 ? rr.x1 - 0.02 : rr.x1 + 0.02;
   var inBox = o.d.meshes.room.v.filter(function (v) {
-    return v[0] > rr.x0 - 0.02 && v[0] < rr.x1 + 0.02 && v[2] > rr.z0 - 0.02 && v[2] < rr.z1 + 0.02 && v[1] > fy - 0.02 && v[1] < fy + SD.RADIO_H + 0.02;
+    return v[0] > xi0 && v[0] < xi1 && v[2] > rr.z0 - 0.02 && v[2] < rr.z1 + 0.02 && v[1] > fy - 0.02 && v[1] < fy + SD.RADIO_H + 0.02;
   }).length;
   if (inBox < 24) rdMesh.push(id + ' only ' + inBox + ' corners in the room');
   /* The doorway's own frame is some of those, so the count alone passed
@@ -934,6 +954,7 @@ check('its door has its leaves, its meshes are finite, and it is drawn in its ow
 var rdGlass = [];
 ['capital', 'carrier'].forEach(function (id) {
   var o = radioOf(ship(id)), rr = o.rooms[0], P = o.d.meshes.portals, fy = o.p.deckY.bridge;
+  if (!rr) { rdGlass.push(id + ' no room'); return; }
   P.f.forEach(function (f) {
     var xs = f.map(function (i) { return P.v[i][0]; }), zs = f.map(function (i) { return P.v[i][2]; }), ys = f.map(function (i) { return P.v[i][1]; });
     var hit = Math.min.apply(null, xs) < rr.x1 + SD.WALL_T + 0.05 && Math.max.apply(null, xs) > rr.x0 &&

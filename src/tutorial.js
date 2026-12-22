@@ -319,9 +319,15 @@
        * prograde — level with the ground at the top of the shaft — so held
        * W flew her sideways off the pad and into it at 178 m/s. So the
        * frame is read, and the lesson says which one you need. */
+      /* AND THE KEY IT NAMES IS THE KEY THE LESSON TEACHES (2026-12-21).
+       * Since the car sets her down on the pad (2026-12-18) the climb is
+       * on R, and these words still gave W as the reason to leave the
+       * ORBITAL frame. R is the one that bites there: it lifts her off
+       * and is then across her orbit, level with the ground (main.js
+       * shipFrameFirst: 36 m up, 90 m sideways, lost at 67 m/s). */
       words: function (G) {
         return (G.flightMode === 'orbital'
-          ? 'You\'re in the ORBITAL frame, where W is along your orbit, not your nose. Press / for the SHIP frame first. '
+          ? 'You\'re in the ORBITAL frame, where R pushes across your orbit, not up, once she\'s off the ground. Press / for the SHIP frame first. '
           : '') +
           'You\'re on the pad, level on your gear. R is straight up: the first press starts the drive, ' +
           'and held, it lifts her off once the drive is hot. Keep climbing on R, and don\'t let her settle ' +
@@ -335,7 +341,7 @@
         if (G.ship.landed && G.ship.crashed) return 'wrecked — B for a new hull in orbit';
         var alt = altitudeOverHome(G, tut, env);
         return alt === null ? null : 'altitude ' + km(Math.max(0, alt)) + ' of ' + CLIMB_KM + ' km' +
-          (G.flightMode === 'orbital' ? '  ·  ORBITAL frame — W is not up here' : '');
+          (G.flightMode === 'orbital' ? '  ·  ORBITAL frame — R is not up here' : '');
       }
     },
 

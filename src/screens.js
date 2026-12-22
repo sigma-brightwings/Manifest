@@ -143,7 +143,9 @@
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#5d8fa4';
     ctx.textAlign = 'right';
-    ctx.fillText(hint || 'Esc or F1 returns to the cockpit', w - 16, 20);
+    /* Cut short of the title (2026-12-20): at 1100 px the chart's seven
+     * keys ran leftward through "GALAXY MAP & COURSE PLOTTER". */
+    ctx.fillText(fitText(ctx, hint || 'Esc or F1 returns to the cockpit', w - 32 - G.modeTitleRight - 8), w - 16, 20);
     ctx.textAlign = 'left';
 
     /* The two things the flight footer carried that a mode still needs. It
@@ -312,6 +314,12 @@
   }
 
   function wheelAt(px, py, deltaY) {
+    /* A text frame under the pointer first: it is the smaller thing, and
+     * it may sit inside the page's list. */
+    for (var f = FRAMES.length - 1; f >= 0; f--) {
+      var fr = FRAMES[f];
+      if (px >= fr.x && px <= fr.x + fr.w && py >= fr.y && py <= fr.y + fr.h) { fr.scrollBy(deltaY > 0 ? 1 : -1); return true; }
+    }
     if (!SCROLL) return false;
     if (px < SCROLL.x || px > SCROLL.x + SCROLL.w) return false;
     if (py < SCROLL.y || py > SCROLL.y + SCROLL.h) return false;
@@ -340,6 +348,130 @@
     if (ty - y > 2) hot(x, y, w, ty - y, function () { setPos(pos - perPage); }, 'page up');
     var belowY = ty + thumbH, belowH = y + h - belowY;
     if (belowH > 2) hot(x, belowY, w, belowH, function () { setPos(pos + perPage); }, 'page down');
+  }
+
+  /* ---- TEXT STAYS IN ITS FRAME (2026-12-20) ------------------------------
+   * Astra, with a picture of the ordnance page, three lines of "No rock
+   * torpedoes aboard." printed through the four lines of notes under them:
+   * "text should never clip over itself. It should always sit in a frame
+   * with a scroll bar if there's not enough space for all characters to be
+   * readable without overlapping."
+   *
+   * Three tools, and test/textoverlap.test.js to hold every page to the
+   * rule. They MEASURE: the character budgets this file grew up on
+   * (`(rw - 130) / 6.16` and the like) were each right for one type size on
+   * one machine, and a budget that is a little generous is exactly a line
+   * that runs under the button beside it.
+   *
+   *   fitText    one line, cut with an ellipsis to a width in pixels - for
+   *              a label, where the rest is no loss.
+   *   wrapPx     greedy word wrap to a width in pixels.
+   *   textFrame  lines of text in a box: drawn plainly when they fit, and
+   *              when they do not, clipped to the box with a scroll bar
+   *              and the wheel - never drawn past the box's foot.
+   *   scrollView the same for a column that is more than lines (labelled
+   *              rows, headings, paragraphs): the caller draws as it always
+   *              did and the view finds the foot of what was drawn. */
+  function fitText(ctx, s, maxW) {
+    s = String(s === undefined || s === null ? '' : s);
+    if (!(maxW > 0)) return '';
+    var full = ctx.measureText(s).width;
+    if (full <= maxW || !s.length) return s;
+    var keep = Math.max(0, Math.min(s.length - 1, Math.floor(maxW / (full / s.length)) - 1));
+    while (keep > 0 && ctx.measureText(s.slice(0, keep) + '…').width > maxW) keep--;
+    return keep > 0 ? s.slice(0, keep).replace(/[\s·,;:\-—]+$/, '') + '…' : '';
+  }
+
+  function wrapPx(ctx, s, maxW) {
+    var words = String(s || '').split(/\s+/).filter(function (x) { return x; }), out = [], line = '';
+    for (var i = 0; i < words.length; i++) {
+      var next = line ? line + ' ' + words[i] : words[i];
+      if (line && ctx.measureText(next).width > maxW) { out.push(line); line = words[i]; }
+      else line = next;
+    }
+    if (line) out.push(line);
+    /* One word wider than the box is cut, not left to run out of it. */
+    return out.map(function (l) { return ctx.measureText(l).width > maxW ? fitText(ctx, l, maxW) : l; });
+  }
+
+  /* Where each frame has been scrolled to, by the name its page gave it.
+   * Kept between frames and never saved: it is where you were looking. */
+  var FRAME_POS = {};
+  /* Wheel regions for frames, beside the one list a page may also have. */
+  var FRAMES = [];
+  function frameState(id) { return FRAME_POS[id] || (FRAME_POS[id] = { pos: 0, over: false }); }
+  function frameBar(ctx, st, x, y, w, h, total) {
+    st.over = total > h + 0.5;
+    if (!st.over) { st.pos = 0; return; }
+    var max = total - h;
+    st.pos = Math.max(0, Math.min(max, st.pos));
+    drawScrollbar(ctx, x + w - 8, y, 8, h, total, h, st.pos,
+                  function (p) { st.pos = Math.max(0, Math.min(max, p)); });
+    FRAMES.push({ x: x, y: y, w: w, h: h, scrollBy: function (d) {
+      st.pos = Math.max(0, Math.min(max, st.pos + d * 39));
+    } });
+  }
+
+  /* items: [{ s, font, color, lh, before }] - each wrapped to the frame.
+   * Returns the y under what was drawn (never past the frame's foot). */
+  function textFrame(ctx, id, x, y, w, h, items) {
+    var st = frameState(id);
+    function lay(width) {
+      var out = [], yy = 0;
+      items.forEach(function (it) {
+        if (!it || !it.s) return;
+        ctx.font = it.font || 'bold 11px ui-monospace, monospace';
+        yy += it.before || 0;
+        var px = parseFloat((/(\d+(?:\.\d+)?)px/.exec(ctx.font) || [0, 11])[1]);
+        var lh = it.lh || Math.round(px * 1.36);
+        wrapPx(ctx, it.s, width).forEach(function (l) {
+          out.push({ s: l, y: yy + px, font: ctx.font, color: it.color });
+          yy += lh;
+        });
+      });
+      out.total = yy;
+      return out;
+    }
+    ctx.save();
+    var lines = lay(w);
+    if (lines.total > h + 0.5) lines = lay(w - 14);
+    var scroll = lines.total > h + 0.5;
+    if (scroll) { ctx.beginPath(); ctx.rect(x, y, w - 12, h); ctx.clip(); }
+    var off = scroll ? Math.max(0, Math.min(lines.total - h, st.pos)) : 0;
+    lines.forEach(function (l) {
+      if (l.y - off < -2 || l.y - off > h + 14) return;
+      ctx.font = l.font; ctx.fillStyle = l.color || MFD_DIM;
+      ctx.fillText(l.s, x, y + l.y - off);
+    });
+    ctx.restore();
+    frameBar(ctx, st, x, y, w, h, lines.total);
+    return y + Math.min(lines.total, h);
+  }
+
+  /* drawFn(innerW) draws from y downward exactly as if there were no
+   * frame. The view clips it, slides it by where the frame is scrolled,
+   * and learns how far down the text went by watching fillText - so a
+   * column with six branches cannot forget to report its own foot. No
+   * buttons inside one: a hotspot would stay where it was drawn. */
+  function scrollView(ctx, id, x, y, w, h, drawFn) {
+    var st = frameState(id);
+    /* A browser's context has fillText on its prototype, so the watcher is
+     * an own property to delete afterwards; a context that carries its own
+     * (render.test.js's stand-in does) gets its own put back instead. */
+    var foot = y, real = ctx.fillText, own = Object.prototype.hasOwnProperty.call(ctx, 'fillText');
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x - 2, y, w + 4, h); ctx.clip();
+    ctx.translate(0, -st.pos);
+    ctx.fillText = function (s, tx, ty) {
+      if (String(s).trim() && ty > foot) foot = ty;
+      return real.apply(ctx, arguments);
+    };
+    try { drawFn(st.over ? w - 14 : w); }
+    finally {
+      if (own) ctx.fillText = real; else delete ctx.fillText;
+      ctx.restore();
+    }
+    frameBar(ctx, st, x, y, w, h, foot + 6 - y);
   }
 
   function btn(ctx, x, y, w, h, label, fn, opts) {
@@ -1175,7 +1307,13 @@
     var bandShown = Math.min(5, bandRows.length);
     /* A header, the rows, and the one-line readout under them. */
     var bandH = bandShown ? (bandShown * 16 + 26) : 0;
-    var rowH = 18, avail = Math.floor((colH - 40 - bandH) / rowH);
+    /* THE FTL RADIO'S LINE (2026-12-21; the spec's section 6): how many
+     * letters and calls wait at the set, and from whom. One line at the
+     * foot of the list, above the open band, and it opens nothing — the
+     * radio is walked to (Astra, 2026-12-19: a window "which you can't
+     * really easily get to from the F 1-F12 menus"). */
+    var radioLine = global.Radio && global.Radio.waiting ? global.Radio.waiting(G).line : null;
+    var rowH = 18, avail = Math.floor((colH - 40 - bandH) / rowH) - (radioLine ? 1 : 0);
     var first = Math.max(0, Math.min(Math.max(0, contacts.length - avail),
                                      G.commsSel - Math.floor(avail / 2)));
     ctx.save();
@@ -1221,6 +1359,15 @@
       })(idx));
     }
     ctx.restore();
+
+    if (radioLine) {
+      ctx.save();
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.fillStyle = '#ffd36b';
+      ctx.fillText(clipText(radioLine + '  ·  at the set', Math.floor((listW - 20) / (ctx.measureText('M').width || 6.6))),
+                   pad + 10, top + pad + colH - bandH - (bandH ? 20 : 16));
+      ctx.restore();
+    }
 
     if (bandShown) {
       var bandTop = top + pad + colH - bandH + 4;
@@ -1341,7 +1488,8 @@
       if (opts[i].note) {
         ctx.save();
         ctx.font = 'bold 11px ui-monospace, monospace';
-        ctx.fillStyle = 'rgba(160,185,220,0.6)';
+        /* Rule 6's question is red, as the radio draws it (2026-12-21). */
+        ctx.fillStyle = opts[i].warn ? 'rgba(255,107,90,0.95)' : 'rgba(160,185,220,0.6)';
         var nx = rx + 24 + bw, room = rx + rw - 12 - nx;
         var nChars = Math.floor(room / (ctx.measureText('M').width || 6.6));
         if (nChars >= 6) ctx.fillText(clipText(opts[i].note, nChars), nx, oy + bh / 2 + 4);
@@ -1603,6 +1751,40 @@
     d.check = chk;
     opts.push({ label: 'READ AS', enabled: false, note: clipText('"' + d.text + '"', 58),
                 fn: function () {} });
+    /* THE READER'S FALLBACK RULES, on this page too (2026-12-21; the spec
+     * is docs/superpowers/specs/2026-12-21-reader-fallback-rules.md, and
+     * messages.js says above draft() what each field is). The radio draws
+     * the same rules; a misread has to look the same wherever it happens. */
+    var noop = function () {};
+    /* Rule 9: which reader read it, and why the phrase matcher if it is
+     * standing in. The last row, dim, on every draft. */
+    var readerRow = { label: 'Reader', enabled: false, note: M.readerLine ? M.readerLine() : 'phrase matcher', fn: noop };
+    /* Rule 11: cut at the limit, and saying so. */
+    if (d.cut) opts.push({ label: 'Cut', enabled: false, note: d.note || 'cut at the limit', fn: noop });
+    /* Rule 11 too: nothing to send is refused in words, and Edit and
+     * Cancel are all that is left. */
+    if (d.refused) {
+      opts.push({ label: d.refused, enabled: false, note: 'type what you want to say, or cancel', fn: noop });
+      opts.push({ label: 'Edit', enabled: true, note: 'change the words',
+                  fn: function () { var keep = d; G.msgDraft = null; beginMsgEdit(keep.kind, keep.target ? { name: keep.target } : null, keep.text); } });
+      opts.push({ label: 'Cancel', enabled: true, fn: function () { G.msgDraft = null; } });
+      opts.push(readerRow);
+      return opts;
+    }
+    /* Rule 5: unsure is said, not guessed. The readings it came nearest
+     * to, as rows you can take (a click, or the arrows and Enter), and
+     * none of them marked until you mark it. Free: asking again costs
+     * nothing (Astra, 2026-12-21: "it should stay free"). */
+    var unsure = d.unsure && d.unsure.choices && d.unsure.choices.length ? d.unsure : null;
+    if (unsure) {
+      opts.push({ label: 'Did not follow', enabled: false, note: '↑↓ pick a reading, Enter takes it  ·  or Edit', fn: noop });
+      unsure.choices.forEach(function (ch, ci) {
+        var on = d.pick === ci;
+        opts.push({ label: (on ? '▸ ' : '') + ch.slot.charAt(0).toUpperCase() + ch.slot.slice(1) + ': ' + clipText(ch.label, 22),
+                    enabled: true, note: on ? 'Enter takes this reading' : 'take this reading',
+                    fn: function () { M.choose(G, d, ci); d.pick = -1; } });
+      });
+    }
     var any = false;
     chk.items.forEach(function (it) {
       if (it.slot === 'distress') {
@@ -1619,7 +1801,7 @@
         fn: function () {}
       });
     });
-    if (!any) {
+    if (!any && !unsure) {
       opts.push({ label: 'Nothing readable', enabled: false,
                   note: 'nobody will know what you mean — edit it', fn: function () {} });
     }
@@ -1632,6 +1814,21 @@
       }
     }
     var reachable = d.kind === 'distress' || (target && target.range <= Combat.HAIL_RANGE_KM);
+    /* Rule 6: a lie the model read without your exact words asks once
+     * more, in red, before Send is offered. Asked of the ship as she is
+     * NOW (sendRefusal re-checks the truth, and unconfirms a yes given to
+     * a different question). */
+    if (M.sendRefusal) M.sendRefusal(d, G, G.sys, G.t);
+    if (d.confirm && !d.confirmed) {
+      opts.push({ label: 'Yes, send it as read', enabled: !!reachable, warn: true,
+                  note: !reachable ? 'they are out of range now' : d.confirm + '  (Enter)',
+                  fn: function () { M.confirm(d); } });
+      opts.push({ label: 'Edit', enabled: true, note: 'change the words',
+                  fn: function () { var keep = d; G.msgDraft = null; beginMsgEdit(keep.kind, keep.target ? { name: keep.target } : null, keep.text); } });
+      opts.push({ label: 'Cancel', enabled: true, fn: function () { G.msgDraft = null; } });
+      opts.push(readerRow);
+      return opts;
+    }
     opts.push({
       label: chk.honest ? 'Send' : 'Send anyway — knowingly false',
       enabled: !!reachable && (any || d.kind === 'message'),
@@ -1640,6 +1837,10 @@
           : chk.weight.event === 'exploited' ? 'the worst kind of lie there is'
           : 'if they find out, they will remember',
       fn: function () {
+        /* A refusal keeps the draft and says why (doctrine 5), rather than
+         * dropping what you typed. */
+        var why = M.sendRefusal ? M.sendRefusal(d, G, G.sys, G.t) : null;
+        if (why) { say(why, 5); return; }
         if (d.kind === 'distress') M.sendDistress(G, G.sys, G.t, d, hooksFor());
         else if (target) M.sendMessage(G, G.sys, G.t, target.obj, d, hooksFor());
         G.msgDraft = null;
@@ -1651,6 +1852,7 @@
                   beginMsgEdit(keep.kind, keep.target ? { name: keep.target } : null, keep.text);
                 } });
     opts.push({ label: 'Cancel', enabled: true, fn: function () { G.msgDraft = null; } });
+    opts.push(readerRow);
     return opts;
   }
 
@@ -2216,12 +2418,16 @@
       });
       /* AND THE RIDE OUT (Astra, 24-09): back the way you came in — off the
        * stand, up the cargo lift, out to the pad. At a ground port it asks
-       * for launch on the way if you have not; see main.js exitTransfer. */
+       * for launch on the way if you have not; see main.js exitTransfer.
+       * At a station (2026-12-20) it grants the launch with the ride and
+       * lets go on the pad inside the outer doors, the moment they are
+       * open; the note used to read "back out the way you came", which
+       * was true of the rail and said nothing about who flies her out. */
       opts.push({
         label: 'Request transfer to exit pad',
         enabled: docked,
         note: !docked ? 'only from a berth'
-            : !c.obj.surface ? 'back out the way you came'
+            : !c.obj.surface ? 'to the pad inside the doors — cleared and yours when they open'
             : launchOk ? 'cleared — ride up to the pad'
             : 'asks for launch first',
         fn: function () { if (exitTransfer) exitTransfer(c.obj); }
@@ -2714,6 +2920,8 @@
           /* speak, not greeting: the captain remembers having said it, so
            * the next hail is a different line (captains.js RECALL). */
           var g = Cap ? Cap.speak(G, G.sys, c.obj, G.t) : null;
+          /* Her registration into the FTL radio's book (radio.js, 2026-12-21). */
+          if (global.Radio && global.Radio.learn) global.Radio.learn(G, G.sys, c.obj, G.t);
           if (!g) { say(c.name + ' acknowledges.', 4); return; }
           say(g.speaker + ', ' + c.name + ': "' + g.text + '"', 9);
         }
@@ -3005,13 +3213,6 @@
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText('ROCK CHARGE RACKS', x + 16, y + 26);
     var ry = y + 50;
-    if (!kinds.length) {
-      ctx.font = 'bold 12px ui-monospace, monospace';
-      ctx.fillStyle = MFD_DIM;
-      ctx.fillText('No rock torpedoes aboard.', x + 16, ry);
-      ctx.fillText('The Mining Guild sells them at its halls;', x + 16, ry + 18);
-      ctx.fillText('the Syndicate sells them where it is the landlord.', x + 16, ry + 36);
-    }
     kinds.forEach(function (k) {
       var on = G.torpPick === k, m = MS[k];
       ctx.fillStyle = on ? '#12414f' : '#081419';
@@ -3024,19 +3225,31 @@
       hot(x + 14, ry - 16, 330, 26, function () { G.torpPick = k; G.torpCover = false; }, 'pick');
       ry += 34;
     });
-    ry += 8;
-    ctx.font = 'bold 11px ui-monospace, monospace';
-    ctx.fillStyle = MFD_DIM;
+    /* THE WORDS OF THIS COLUMN, IN A FRAME (2026-12-20). With no charges
+     * aboard the three "No rock torpedoes" lines were drawn at ry, ry + 18
+     * and ry + 36 and ry was never moved past them, so the four notes
+     * started 8 px under the first of them and were printed through all
+     * three - Astra's picture, and her rule: "text should never clip over
+     * itself. It should always sit in a frame with a scroll bar if
+     * there's not enough space". The frame is the column's width, 340 px,
+     * the same as a rack row: the longest note used to run 9 px into NOSE. */
+    var note12 = 'bold 12px ui-monospace, monospace', note11 = 'bold 11px ui-monospace, monospace';
+    var words = [];
+    if (!kinds.length) {
+      words.push({ s: 'No rock torpedoes aboard.', font: note12, lh: 18 });
+      words.push({ s: 'The Mining Guild sells them at its halls; the Syndicate sells them where it is the landlord.', font: note12, lh: 18 });
+    }
     [ 'Dumb charge: 200 m/s down the nose, no seeker.',
       'Arms 500 m out. Self-destructs after 5 minutes.',
       'Blast 1 km - keep clear. Near a station it is sabotage.',
-      'Never carry one home: a berth scan seizes it.' ].forEach(function (l) {
-      ctx.fillText(l, x + 16, ry); ry += 15;
+      'Never carry one home: a berth scan seizes it.' ].forEach(function (l, i) {
+      words.push({ s: l, font: note11, lh: 15, before: (i === 0 && words.length) ? 10 : 0 });
     });
     if ((G.torpRefund || 0) > 0) {
-      ctx.fillStyle = '#7dffb0';
-      ctx.fillText('Guild refund owed: ' + Math.round(G.torpRefund) + ' cr, any desk', x + 16, ry + 6);
+      words.push({ s: 'Guild refund owed: ' + Math.round(G.torpRefund) + ' cr, any desk', font: note11, lh: 15, color: '#7dffb0', before: 6 });
     }
+    var wordsTop = ry - (kinds.length ? 4 : 12);
+    textFrame(ctx, 'ordnance-notes', x + 16, wordsTop, 340, Math.max(30, y + ph - 14 - wordsTop), words);
 
     /* Middle: what the nose is on, read before you commit. */
     var mx = x + 370;
@@ -6740,9 +6953,9 @@
   /* --- F6: the chart ----------------------------------------------------- */
   function drawGalaxyScreen(ctx, w, bottom) {
     if (!G.starMap) G.starMap = { sel: 0, list: jumpCandidates() };
-    modeFrame(ctx, w, bottom, 'GALAXY MAP & COURSE PLOTTER',
+    var top = modeFrame(ctx, w, bottom, 'GALAXY MAP & COURSE PLOTTER',
               'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   V up close   ·   Enter lays in the course   ·   F8 engages');
-    drawStarMap(ctx, w, bottom);
+    drawStarMap(ctx, w, bottom, top);
   }
 
   /* --- F7: missions ------------------------------------------------------
@@ -7145,26 +7358,38 @@
                     : (off.type === 'sweep' || off.type === 'recovery') ? '#9cd8e8'
                     : (off.type === 'watch' || off.type === 'walkin') ? '#e8a0c8'
                     : off.hop ? '#e8d89c' : MFD_INK;
-      ctx.fillText((off.campaign ? '★ ' : '') +
-                   clipText(off.text, Math.floor((rw - 130) / 7.7)), rx + 16, oy + 14);
+      /* SHORT OF THE BUTTONS, BY MEASURE (2026-12-20). The budget was
+       * `(rw - 130) / 6.16` characters, which let a line run to 114 px
+       * from the panel's edge when DETAILS begins 178 px from it: "no
+       * berths - a habitation unit trades..." was printed under DETAILS
+       * and on under ACCEPT. And a refusal is the one line here that must
+       * not be cut to fit (doctrine 5: a refusal says why), so when it
+       * does not fit beside the pay it takes lines of its own under it
+       * and the row grows by them. */
+      var textW = rw - 16 - (off.desc ? 186 : 104);
+      ctx.fillText(fitText(ctx, (off.campaign ? '★ ' : '') + off.text, textW), rx + 16, oy + 14);
       ctx.font = 'bold 11px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
       if (noPass) ctx.fillStyle = '#ffb86b';
-      ctx.fillText(clipText('pays ' + fmtCredits(off.pay) + '   ·   due ' +
-                            fmtTime(off.deadline - G.t) + '   ·   ' +
-                            (noPass ? noPass
-                               : off.type === 'passage' ? (off.souls + ' berths')
-                               : (global.Fieldwork && Fieldwork.demand && Fieldwork.demand(off))
-                                 ? Fieldwork.demand(off)
-                               : (global.Intel && Intel.demand && Intel.demand(off))
-                                 ? Intel.demand(off)
-                               : off.tonnes + 't of hold'),
-                            Math.floor((rw - 130) / 6.16)), rx + 16, oy + 28);
+      var payLine = 'pays ' + fmtCredits(off.pay) + '   ·   due ' + fmtTime(off.deadline - G.t);
+      var asks = noPass ? noPass
+               : off.type === 'passage' ? (off.souls + ' berths')
+               : (global.Fieldwork && Fieldwork.demand && Fieldwork.demand(off))
+                 ? Fieldwork.demand(off)
+               : (global.Intel && Intel.demand && Intel.demand(off))
+                 ? Intel.demand(off)
+               : off.tonnes + 't of hold';
+      var whyLines = [];
+      if (noPass && ctx.measureText(payLine + '   ·   ' + asks).width > textW) whyLines = wrapPx(ctx, asks, textW);
+      else payLine += '   ·   ' + asks;
+      ctx.fillText(fitText(ctx, payLine, textW), rx + 16, oy + 28);
+      var underY = oy + 41;
+      whyLines.forEach(function (wl) { ctx.fillText(wl, rx + 16, underY); underY += 13; });
       /* HOW FAR (2026-11-18): live, from where you are docked now. */
       var offReach = Missions.reach ? Missions.reach(G, off) : null;
       if (offReach) {
         ctx.fillStyle = '#9fd0e0';
-        ctx.fillText(clipText(offReach.text, Math.floor((rw - 130) / 6.16)), rx + 16, oy + 41);
+        ctx.fillText(fitText(ctx, offReach.text, textW), rx + 16, underY);
       }
       ctx.restore();
       btn(ctx, rx + rw - 96, oy + 6, 80, 28, 'ACCEPT',
@@ -7185,7 +7410,7 @@
               return function () { G.missionDesc = (G.missionDesc === id) ? null : id; };
             })(off.id), { font: 10 });
       }
-      oy += offReach ? 60 : 48;
+      oy += (offReach ? 60 : 48) + whyLines.length * 13;
 
       if (openHere && off.desc) {
         var lines = wrapText(off.desc, Math.floor((rw - 44) / 6.49));
@@ -7287,6 +7512,18 @@
     if (cmr) { ctx.fillStyle = metallicityColor(cmr); ctx.fillText(clipText(cmr.line, 60), px + 30, py + 108); }
     ctx.restore();
 
+    /* THE SHIELD BRAKE, QUOTED BEFORE IT IS PAID (2026-12-21, shieldbrake.js;
+     * doctrine 5). Her shield pips as she comes out set how hard the field
+     * brakes her out of the corridor, and harder than balanced is paid for
+     * in shield charge and leaves it ringing. This is where she is looking
+     * when she decides to go, so this is where it says how long the drives
+     * will be held and what it will cost at the pips she holds now. Amber
+     * when it costs. */
+    var SBk = global.ShieldBrake, brakeRow = [];
+    if (SBk) {
+      var bq = SBk.quote(G.ship);
+      brakeRow = [['shield brake', SBk.line(G.ship), bq.paid > 0 ? '#ffb86b' : '#cfe0ff']];
+    }
     rows(ctx, px + 30, py + 126, [
       ['distance', fmtLy(course.distance)],
       ['propellant', course.fuel.toFixed(2) + ' t',
@@ -7296,9 +7533,9 @@
         (G.ship.fuel - course.fuel) < 2 ? '#ffb86b' : '#cfe0ff'],
       ['transit', fmtTime(course.seconds), '#ffb86b'],
       ['arrive', fmtEpoch(G.t + course.seconds)]
-    ], '#7e93b3', '#cfe0ff', Math.min(420, pw - 60));
+    ].concat(brakeRow), '#7e93b3', '#cfe0ff', Math.min(420, pw - 60));
 
-    var by = py + 126 + 6 * 20 + 24;
+    var by = py + 126 + (6 + brakeRow.length) * 20 + 24;
     if (!course.possible) {
       ctx.save();
       ctx.font = 'bold 13px ui-monospace, monospace';
@@ -11192,15 +11429,21 @@
     return -1;
   }
 
-  function drawStarMap(ctx, w, h) {
+  function drawStarMap(ctx, w, h, top) {
     var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     var m = G.starMap;
     m.list = jumpCandidates();
     if (m.sel >= m.list.length) m.sel = Math.max(0, m.list.length - 1);
     var plan = m.list[m.sel];
 
-    var pw = Math.min(1080, w - 40), ph = Math.min(700, h - 40);
-    var px = (w - pw) / 2, py = (h - ph) / 2;
+    /* UNDER THE PAGE'S HEADER, NOT OVER IT (2026-12-20). The panel was
+     * centred on the whole page, and on a window shorter than about 800 px
+     * that put its top edge 20 px down: across the title bar, and over all
+     * of "H help · Esc back to the cockpit" but its first six letters. It
+     * is centred in what the header leaves now. */
+    top = top || 0;
+    var pw = Math.min(1080, w - 40), ph = Math.min(700, h - top - (top ? 12 : 40));
+    var px = (w - pw) / 2, py = top + (h - top - ph) / 2;
     panel(ctx, px, py, pw, ph, true);
 
     /* Twelve pixels shorter than it was, for the second line of keys under
@@ -11266,9 +11509,12 @@
     ctx.fillText('SLIPSPACE CHART', px + 24, py + 30);
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#7fd6c0';
-    ctx.fillText(G.galaxy.stars.length + ' stars   ·   here: ' + G.here.name +
+    /* Kept to the chart's own column: at 1100 px it ran on under TERRITORY
+     * and through the first power's name. */
+    ctx.fillText(fitText(ctx, G.galaxy.stars.length + ' stars   ·   here: ' + G.here.name +
                  '   ·   range ' + fmtLy(Galaxy.maxRange(G.ship)) +
                  ' on ' + G.ship.fuel.toFixed(1) + ' t at ' + Sim.shipMass(G.ship).toFixed(0) + ' t all-up',
+                 dw > 140 ? plotSize + 20 : pw - 48),
                  px + 24, py + 48);
     ctx.restore();
 
@@ -11456,7 +11702,15 @@
     var bar = chartScaleBar(scale);
     var bx0 = plot.x0 + 12, by0 = plot.y0 + plotSize - 14;
     var barBox = { bx: bx0 - 6, by: by0 - 20, bw: Math.max(bar.px, 90) + 70, bh: 28 };
-    var keyW = 52 * chartCharW(10);
+    /* The key gives way to the scale bar (2026-12-20): on a plot under
+     * about 540 px its 52 characters reached back across the zoom figure
+     * beside the bar. It says the same in fewer words there, and nothing
+     * at all before it would be printed through "x1.0". */
+    var keyRoom = plotSize - 8 - (6 + barBox.bw) - 10;
+    var keyText = 'green ring = visited  ·  dashed circle = your reach';
+    if (keyText.length * chartCharW(10) > keyRoom) keyText = 'ring = visited  ·  dashes = reach';
+    if (keyText.length * chartCharW(10) > keyRoom) keyText = '';
+    var keyW = keyText.length * chartCharW(10);
     var blocked = dotBoxes.concat([
       barBox,
       { bx: plot.x0 + plotSize - 8 - keyW, by: plot.y0 + plotSize - 18, bw: keyW, bh: 12 },
@@ -11561,15 +11815,14 @@
     ctx.save();
     /* Backed like the scale bar once zoomed: a star whose dot sits under
      * the key otherwise has the words printed across it. */
-    if (zoomed) {
+    if (zoomed && keyText) {
       ctx.fillStyle = 'rgba(6,14,22,0.75)';
       ctx.fillRect(plot.x0 + plotSize - 12 - keyW, plot.y0 + plotSize - 19, keyW + 8, 15);
     }
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(160,185,220,0.6)';
     ctx.textAlign = 'right';
-    ctx.fillText('green ring = visited  ·  dashed circle = your reach',
-                 plot.x0 + plotSize - 8, plot.y0 + plotSize - 8);
+    if (keyText) ctx.fillText(keyText, plot.x0 + plotSize - 8, plot.y0 + plotSize - 8);
     ctx.textAlign = 'left';
     ctx.restore();
 
@@ -11619,7 +11872,7 @@
       ctx.fillStyle = warList.length ? '#ff7a6a' : '#9fb4d0';
       /* Under the chart's own header line: the right column's length
        * depends on the system described, the bottom belongs to the keys. */
-      ctx.fillText(clipText(news, Math.floor((plotSize + 20) / 7.3)), px + 24, py + 66);
+      ctx.fillText(fitText(ctx, news, plotSize + 20), px + 24, py + 66);
       ctx.restore();
     }
 
@@ -11630,6 +11883,18 @@
       // offset that would only be right for one particular faction count.
       var legendBottom = py + 48 + Math.max(0, chartedFactions().length - 1) * 16 + 14;
       var dyy = Math.max(py + 70, legendBottom + 16);
+      /* THE READOUT IS A FRAME THAT SCROLLS (2026-12-20). Its length is the
+       * system's: a surveyed star with two living worlds writes more lines
+       * than any window has, and they were drawn on down through the two
+       * lines of keys and out of the bottom of the panel - on a 1600x900
+       * window as well as a small one. "It should always sit in a frame
+       * with a scroll bar if there's not enough space" (Astra). The wheel
+       * over the readout turns it; over the plot it still zooms. A new
+       * star starts at its top. Everything from here to the end of this
+       * `if` is drawn inside the view, and `dw` in there is the view's. */
+      var readout = frameState('chart-readout');
+      if (readout.star !== plan.to.id) { readout.star = plan.to.id; readout.pos = 0; }
+      scrollView(ctx, 'chart-readout', dx, dyy - 18, dw, py + ph - 40 - (dyy - 18), function (dw) {
       ctx.save();
       ctx.font = 'bold 16px ui-monospace, monospace';
       ctx.fillStyle = plan.to.color;
@@ -11859,6 +12124,7 @@
         });
         ctx.restore();
       }
+      });   // the readout's view
     }
 
     ctx.save();
@@ -11867,11 +12133,11 @@
     /* Two lines now: the zoom keys are new and they are the ones nobody
      * will guess, so they get a line of their own rather than being
      * squeezed onto the end of the list keys. */
-    ctx.fillText('↑↓ or click a star · PgUp/PgDn ten · Home nearest · ' +
-                 'Enter lays in the course · F8 engages · V the star up close',
+    ctx.fillText(fitText(ctx, '↑↓ or click a star · PgUp/PgDn ten · Home nearest · ' +
+                 'Enter lays in the course · F8 engages · V the star up close', pw - 48),
                  px + 24, py + ph - 24);
-    ctx.fillText('wheel or + / − zoom · drag turns · shift-drag or right-drag pans ' +
-                 '· L levels · K height · C centres on you · Shift+C on the selection',
+    ctx.fillText(fitText(ctx, 'wheel or + / − zoom · drag turns · shift-drag or right-drag pans ' +
+                 '· L levels · K height · C centres on you · Shift+C on the selection', pw - 48),
                  px + 24, py + ph - 10);
     ctx.restore();
     var t1 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -11888,6 +12154,7 @@
      * the panel that made it and go on eating the wheel from a screen
      * nobody is looking at. */
     SCROLL = null;
+    FRAMES.length = 0;
     /* The same for the chart's plot: only the frame that drew the chart
      * leaves one behind, so F8 — which keeps G.starMap but draws no plot —
      * cannot have its clicks taken by a chart that is not on the screen. */
@@ -12000,6 +12267,8 @@
     exportNotes: exportNotes, scrollNotesLog: scrollNotesLog,
     /* main.js routes the wheel here before the camera zoom sees it. */
     wheelAt: wheelAt,
+    /* The text tools, for the pages main.js draws and for the tests. */
+    fitText: fitText, wrapPx: wrapPx, textFrame: textFrame, scrollView: scrollView,
     /* The F6 chart's zoom and pan (2026-11-03): the wheel, the pointer and
      * the keys, routed from main.js; `chart` is the pure transform the
      * tests check, and chartStat what the last frame drew and what it cost. */

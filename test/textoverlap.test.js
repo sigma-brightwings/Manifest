@@ -1,0 +1,156 @@
+/* textoverlap.test.js - no text is drawn over other text (2026-12-20).
+ *
+ *     node test/textoverlap.test.js
+ *
+ * Astra, with a picture of the ordnance page, its "No rock torpedoes
+ * aboard." lines printed through the four lines of notes under them:
+ * "text should never clip over itself. It should always sit in a frame
+ * with a scroll bar if there's not enough space for all characters to be
+ * readable without overlapping."
+ *
+ * So the rule is held for every page at once, not for the one she found.
+ * headless-boot.js keeps each fillText as a rectangle (H.boxes): where it
+ * landed after the page's own transforms and clips, less whatever was
+ * painted over it afterwards. Every function-key page, every tab of the
+ * ship's page, docked and flying, at three window sizes, is drawn and its
+ * rectangles compared pair by pair. Two overlap when they share more than
+ * 2 px across and more than a quarter of the smaller type's height - lines
+ * set a little tighter than their type are not a fault, lines printed
+ * through each other are. The same string twice within 3 px is one label
+ * drawn twice (a glow), not two.
+ *
+ * Only what Screens.draw draws is held here; the labels in the 3D view
+ * are placed by the camera and are another rule's business.
+ */
+'use strict';
+var H = require('./headless-boot.js');
+var G = H.G, Sc = global.Screens;
+var pass = 0, fail = 0;
+function ok(n, c, d) {
+  if (c) { pass++; console.log('  ok   ' + n + (d !== undefined ? '   ' + d : '')); }
+  else { fail++; console.log('  FAIL  ' + n + (d !== undefined ? '   ' + d : '')); }
+}
+H.boxes = true;
+var draw0 = Sc.draw;
+Sc.draw = function () { H.zone = 'screen'; try { return draw0.apply(this, arguments); } finally { H.zone = null; } };
+H.start(); G.tutorial = null;
+for (var i = 0; i < 8; i++) H.frame(200);
+
+function overlaps() {
+  var bs = (H.textBoxes || []).filter(function (b) { return b.zone === 'screen'; }), out = [];
+  for (var i = 0; i < bs.length; i++) for (var j = i + 1; j < bs.length; j++) {
+    var a = bs[i], b = bs[j];
+    var ow = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oh = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+    if (ow <= 2 || oh <= 0.25 * Math.min(a.px, b.px)) continue;
+    if (a.s === b.s && Math.abs(a.x0 - b.x0) < 3 && Math.abs(a.y0 - b.y0) < 3) continue;
+    out.push('"' + a.s.slice(0, 34) + '" over "' + b.s.slice(0, 34) + '" (' + Math.round(ow) + 'x' + Math.round(oh) + ' px)');
+  }
+  return { n: bs.length, hits: out };
+}
+var cv = global.document.getElementById('canvas');
+function size(w, h) {
+  cv.width = w; cv.height = h; global.innerWidth = w; global.innerHeight = h;
+  (H.listeners.resize || []).forEach(function (f) { f({}); });
+  H.frame(16);
+}
+var pages = 0, drawn = 0;
+function page(tag) {
+  for (var q = 0; q < 4; q++) H.frame(200);
+  var o = overlaps();
+  pages++; drawn += o.n;
+  ok(tag + ': no text over text', o.n > 0 && o.hits.length === 0, o.n + ' pieces' + (o.hits.length ? ', ' + o.hits.length + ' overlapping: ' + o.hits.slice(0, 2).join('; ') : ''));
+}
+
+/* The recorder itself, on two lines it must tell apart. */
+(function () {
+  var c = cv.getContext('2d');
+  H.textBoxes = []; H.zone = 'screen';
+  c.save(); c.font = 'bold 12px ui-monospace, monospace';
+  c.fillText('first line of two', 20, 100); c.fillText('second line, 18 px down', 20, 118);
+  var apart = overlaps().hits.length;
+  c.fillText('printed through the second', 20, 124);
+  var through = overlaps().hits.length;
+  c.fillStyle = '#000000'; c.fillRect(0, 80, 600, 80);
+  var wiped = overlaps().n;
+  c.restore(); H.zone = null;
+  ok('the recorder: lines 18 px apart in 12 px type are apart', apart === 0);
+  ok('the recorder: a line 6 px under another is through it', through === 1);
+  ok('the recorder: paint over text takes it away', wiped === 0);
+})();
+
+/* The frame itself: eight lines in a box that holds three. */
+(function () {
+  var c = cv.getContext('2d'), items = [];
+  for (var k = 1; k <= 8; k++) items.push({ s: 'line number ' + k + ' of eight', font: 'bold 11px ui-monospace, monospace', lh: 15 });
+  function drawIt(h) {
+    H.textBoxes = []; H.zone = 'screen';
+    Sc.draw(c, 800, 600, 'none');           // a new frame: last frame's wheel regions go
+    H.zone = 'screen';
+    var foot = Sc.textFrame(c, 'test-frame', 40, 200, 300, h, items);
+    H.zone = null;
+    return { foot: foot, boxes: H.textBoxes.filter(function (b) { return /line number/.test(b.s); }) };
+  }
+  var roomy = drawIt(200);
+  ok('a frame with room draws every line and takes no wheel', roomy.boxes.length === 8 && !Sc.wheelAt(60, 210, 1), roomy.boxes.length + ' lines');
+  var tight = drawIt(45);
+  var inside = tight.boxes.every(function (b) { return b.y0 >= 200 - 0.5 && b.y1 <= 245 + 0.5 && b.x1 <= 340 - 8; });
+  ok('a frame too short keeps every drawn line inside itself, clear of its bar', tight.boxes.length >= 3 && tight.boxes.length < 8 && inside, tight.boxes.length + ' lines showing');
+  ok('and reports its own foot, not the text\'s', tight.foot === 245, 'foot ' + tight.foot);
+  var first = tight.boxes[0].s;
+  ok('the wheel over it is taken', Sc.wheelAt(60, 210, 1) === true);
+  var after = drawIt(45);
+  ok('and turns the text', after.boxes.length && after.boxes[0].s !== first, '"' + first + '" then "' + (after.boxes[0] || {}).s + '"');
+  for (var q = 0; q < 20; q++) { Sc.wheelAt(60, 210, 1); drawIt(45); }
+  var end = drawIt(45);
+  ok('it stops at the last line', /8 of eight/.test(end.boxes[end.boxes.length - 1].s) && end.boxes[end.boxes.length - 1].y1 <= 245.5);
+  var cut = Sc.fitText(c, 'a label a good deal longer than the room it has', 120);
+  c.font = 'bold 11px ui-monospace, monospace';
+  ok('fitText cuts to the width and says so', c.measureText(cut).width <= 120 && /…$/.test(cut), '"' + cut + '"');
+  ok('fitText leaves a line that fits alone', Sc.fitText(c, 'short', 120) === 'short');
+})();
+
+var SIZES = [[1600, 900], [1280, 720], [1100, 640]];
+var TABS = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet'];
+var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
+['docked', 'flying'].forEach(function (state) {
+  if (state === 'flying') { G.ship.docked = null; G.ship.dockOffset = null; H.frame(16); }
+  SIZES.forEach(function (dim) {
+    size(dim[0], dim[1]);
+    for (var n = 3; n <= 10; n++) {
+      H.key('F' + n);
+      var tag = state + ' ' + dim[0] + 'x' + dim[1] + ' F' + n;
+      if (G.panel === 4) TABS.forEach(function (tab) {
+        G.shipTab = tab;
+        /* In a berth the status tab is the yard as well, and the yard has
+         * tabs of its own. */
+        if (tab === 'status' && state === 'docked') YARD.forEach(function (yt) { G.yardTab = yt; page(tag + ' ' + tab + ' yard-' + yt); });
+        else page(tag + ' ' + tab);
+      });
+      else page(tag);
+    }
+    /* The chart's readout is longer than the panel at every one of these
+     * sizes for a star with worlds: it must be a frame that takes the wheel. */
+    H.key('F6'); for (var g = 0; g < 3; g++) H.frame(200);
+    var cp = Sc.chartPlot();
+    if (cp) ok(state + ' ' + dim[0] + 'x' + dim[1] + ' F6: the wheel over the readout scrolls it, and over the plot does not',
+               Sc.wheelAt(cp.x0 + cp.size + 120, cp.y0 + cp.size / 2, 1) === true && Sc.wheelAt(cp.cx, cp.cy, 1) === false);
+    /* The two pages that are off the function keys (Shift+F2, the scanner). */
+    [10, 11].forEach(function (idx) { G.panel = idx; page(state + ' ' + dim[0] + 'x' + dim[1] + ' page ' + idx); });
+    /* THE JUMP PAGE WITH ITS LONGEST LINE (2026-12-21, the shield brake):
+     * a course plotted, a shield fitted and four shield pips, so the
+     * seventh row reads "8 s, costs 20 shield, rings 24 s". */
+    if (state === 'flying') {
+      var Cb = global.Combat, sh = G.ship;
+      if (!sh.shield) Cb.fitItem(sh, 'shield', 'internal0');
+      sh.shieldHp = Cb.MODULES.shield.cap; sh.shieldRing = 0;
+      sh.pips = { wep: 2, eng: 1, shd: 4, sys: 1 };
+      H.key('F6'); H.frame(200); H.key('F8'); H.frame(200);
+      ok(state + ' ' + dim[0] + 'x' + dim[1] + ' F8 shows the shield brake at its longest',
+         (H.texts || []).indexOf('8 s, costs 20 shield, rings 24 s') >= 0, (H.texts || []).filter(function (t) { return /shield|costs/.test(t); }).join(' | '));
+      page(state + ' ' + dim[0] + 'x' + dim[1] + ' F8 with the shield brake quoted');
+    }
+  });
+});
+console.log('  (' + pages + ' pages, ' + drawn + ' pieces of text)');
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

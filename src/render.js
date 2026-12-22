@@ -3496,8 +3496,22 @@
   }
 
   /* Where along its run a car should be: where a transit has sent it, else
-   * under the first rider found inside its ride, else where the art left
-   * it. In model units along `axis`. */
+   * under the first rider found inside its ride, else at rest. In model
+   * units along `axis`.
+   *
+   * AT REST (2026-12-20): in its recess, or at its landing, where it has
+   * one (liftRecesses' `foot`, liftLandings' `landing`), and only
+   * otherwise where the art left it. The art leaves an inclined hoist
+   * part-way up its run, which once the foot was sunk meant a deck 72 to
+   * 240 m over the floor and the car's wedge standing in the foot room.
+   * Astra: "this thing should not block the entry to the elevator shaft
+   * itself, it needs to continue past the middle of the room and embed
+   * flush with the deck plate". Sim seatRide's rideHome is the same stop,
+   * so a called car leaves from where it was drawn. */
+  function moverRest(mv) {
+    var low = mv.foot || mv.landing;
+    return low && typeof low.s === 'number' ? low.s : 0;
+  }
   function moverPose(mv, frame, radiusKm) {
     if (!mv.axis || !(mv.range[1] - mv.range[0] > 1e-6)) return 0;
     if (typeof MOVER_STATES[mv.node] === 'number') {
@@ -3529,7 +3543,7 @@
       else s = along;
       return Math.max(mv.range[0], Math.min(mv.range[1], s));
     }
-    return 0;
+    return moverRest(mv);
   }
 
   function drawMovers(ctx, cam, frame, radiusKm, sunDir, model, tint) {
@@ -8569,6 +8583,54 @@
     return best;
   }
 
+  /* HOW MUCH ROOM A TRUSS LEAVES A RAIL, in station radii. Not a hull's
+   * width guessed: a bay's. The widest thing a rail carries has to fit the
+   * bay at its end, and the bays measure 56 m across at a 1.32 km spine
+   * (0.021 radii a side). 0.05 is that with room to spare - 65 m at the
+   * smallest station, 90 m at Anchor Yard - and turns away 45 of the 1106
+   * trusses measured (4%), so the outworks stay as thick on the hull as
+   * they were. */
+  var OUTWORK_LANE = 0.05;
+
+  /* Closest approach of segments p1..q1 and p2..q2 (Ericson, Real-Time
+   * Collision Detection 5.1.9), in the units they are given in. */
+  function segSegDist(p1, q1, p2, q2) {
+    function cl(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+    var d1 = [q1[0] - p1[0], q1[1] - p1[1], q1[2] - p1[2]], d2 = [q2[0] - p2[0], q2[1] - p2[1], q2[2] - p2[2]];
+    var r = [p1[0] - p2[0], p1[1] - p2[1], p1[2] - p2[2]];
+    var a = dot3(d1, d1), e = dot3(d2, d2), f = dot3(d2, r), sp = 0, tp = 0;
+    if (a > 1e-12 && e > 1e-12) {
+      var c = dot3(d1, r), b = dot3(d1, d2), den = a * e - b * b;
+      sp = den > 1e-12 ? cl((b * f - c * e) / den) : 0;
+      tp = (b * sp + f) / e;
+      if (tp < 0) { tp = 0; sp = cl(-c / a); } else if (tp > 1) { tp = 1; sp = cl((b - c) / a); }
+    } else if (a > 1e-12) sp = cl(-dot3(d1, r) / a);
+    else if (e > 1e-12) tp = cl(f / e);
+    var dx = p1[0] + d1[0] * sp - p2[0] - d2[0] * tp, dy = p1[1] + d1[1] * sp - p2[1] - d2[1] * tp, dz = p1[2] + d1[2] * sp - p2[2] - d2[2] * tp;
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
+  /* Does segment a..c pass through a doorway: the aperture's rectangle
+   * (`basis`, `hb`), from behind its plane by the vestibule's depth
+   * (`along`, and 0.05 for the inner gate's own run) to 0.02 outside its
+   * gate. A slab clip along the door's three axes. */
+  function segInDoor(a, c, ap) {
+    var axes = [[ap.normal, -((ap.along || 0) + 0.05), (ap.along || 0) + 0.02],
+                [ap.basis[0], -ap.hb[0], ap.hb[0]], [ap.basis[1], -ap.hb[1], ap.hb[1]]];
+    var t0 = 0, t1 = 1;
+    for (var i = 0; i < 3; i++) {
+      var ax = axes[i][0], lo = axes[i][1], hi = axes[i][2];
+      var pa = (a[0] - ap.mid[0]) * ax[0] + (a[1] - ap.mid[1]) * ax[1] + (a[2] - ap.mid[2]) * ax[2];
+      var pc = (c[0] - ap.mid[0]) * ax[0] + (c[1] - ap.mid[1]) * ax[1] + (c[2] - ap.mid[2]) * ax[2];
+      var d = pc - pa;
+      if (Math.abs(d) < 1e-12) { if (pa < lo || pa > hi) return false; continue; }
+      var u0 = (lo - pa) / d, u1 = (hi - pa) / d;
+      t0 = Math.max(t0, Math.min(u0, u1)); t1 = Math.min(t1, Math.max(u0, u1));
+      if (t0 > t1) return false;
+    }
+    return true;
+  }
+
   function stationOutworks(port, model) {
     var key = model + '|' + port.id;
     if (port._outworks && port._outworks.key === key) return port._outworks.mesh;
@@ -8599,6 +8661,58 @@
         var dl = vlen(d);
         if (dl < 0.45) return false;
         if ((d[0] * ko.dir[0] + d[1] * ko.dir[1] + d[2] * ko.dir[2]) / dl > 0.766) return false;   // cos 40°
+      }
+      return true;
+    }
+
+    /* THE TIE AS WELL AS THE OUTWORK (2026-12-20). Astra, on the rail into
+     * Anchor Yard, a skimmer at Mirven VI: "there's a cargo thing sticking
+     * out of the doors into a station". `clear` above only ever asked
+     * where the OUTWORK stood: a container stack 913 m from berth 0's
+     * portal and 57 degrees off its axis passed it. But the truss that
+     * ties it back runs for the hub, not along the door's axis, and its
+     * foot is put just inside "the outermost face this way" - which was
+     * the portal's own leaf. So the truss landed on the door and ran 115 m
+     * in through the doorway, in the way of everything the door is for.
+     *
+     * So the truss is asked too, as a segment from its foot to the
+     * outwork, against two things. THE DOORWAYS: each aperture's own
+     * rectangle (portDoors), from behind its plane by the vestibule's
+     * depth to just outside its gate; a truss that passes through that
+     * box is in a door. THE RAILS: every berth's arrival path (the same
+     * corners the ship is flown down, inside the hull and out); a truss
+     * within OUTWORK_LANE of one is in a ship's way. Measured over the 381
+     * orbital ports test/outworks.test.js sweeps, 1106 trusses: 63 went
+     * through a doorway, 16 passed within 0.02 radii of a rail (8 m at
+     * the worst - flown straight through) and 45 within 0.05.
+     *
+     * A try that fails is skipped exactly as one `clear` turns away, so a
+     * port none of whose trusses offended keeps every outwork where it
+     * was; the others draw on down the same stream and stand somewhere
+     * else. Visual only: nothing in the sim reads an outwork. */
+    var doorBoxes = [], rails = [];
+    var pdoors = portDoors(model);
+    ((pdoors && pdoors.apertures) || []).forEach(function (ap) {
+      if (ap && ap.mid && ap.normal && ap.basis && ap.hb) doorBoxes.push(ap);
+    });
+    var SimLib = global.Sim;
+    if (SimLib && SimLib.arrivalPath) {
+      for (var rb = 0; rb < nb.length; rb++) {
+        var rpath = null;
+        try { rpath = SimLib.arrivalPath(port, rb); } catch (e) { rpath = null; }
+        if (!rpath) continue;
+        var rpts = [];
+        for (var rk = 0; rk < rpath.length; rk++) {
+          if (rk === 9 && rpath.through) for (var rt2 = 0; rt2 < rpath.through.length; rt2++) rpts.push([rpath.through[rt2].x, rpath.through[rt2].y, rpath.through[rt2].z]);
+          if (rpath[rk]) rpts.push([rpath[rk].x, rpath[rk].y, rpath[rk].z]);
+        }
+        if (rpts.length > 1) rails.push(rpts);
+      }
+    }
+    function tieClear(a, c) {
+      for (var k = 0; k < doorBoxes.length; k++) if (segInDoor(a, c, doorBoxes[k])) return false;
+      for (var r = 0; r < rails.length; r++) {
+        for (var q = 0; q + 1 < rails[r].length; q++) if (segSegDist(a, c, rails[r][q], rails[r][q + 1]) < OUTWORK_LANE) return false;
       }
       return true;
     }
@@ -8639,8 +8753,10 @@
         if (vlen(dq) < 0.5) { crowded = true; break; }
       }
       if (crowded) continue;
+      var foot = reach * 0.97 - 0.04;
+      if (!tieClear([out[0] * foot, out[1] * foot, out[2] * foot], p)) continue;
       placed.push(p);
-      ties.push({ dir: out, dist: dist, reach: reach, inner: reach * 0.97 - 0.04, R: R });
+      ties.push({ dir: out, dist: dist, reach: reach, inner: foot, R: R });
       var az = vnorm(out);
       var ref = Math.abs(az[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
       var ax = vnorm(vcross(ref, az)), ay = vcross(az, ax);
@@ -13068,6 +13184,7 @@
     var d0 = portDoors(role);
     var tri = [], keys = ['shell', 'interior', 'spin'];
     var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    var far2 = 0;                        // the furthest vertex from the middle, squared (portReach)
     var runs = [];                       // which bucket each run of tri is (a sweep's question)
     for (var k = 0; k < keys.length; k++) {
       var m = (keys[k] === 'shell' && d0) ? d0.hull : (yield* openBucketJob(role, keys[k]));
@@ -13086,6 +13203,11 @@
             if (mn < lo[ax]) lo[ax] = mn;
             if (mx > hi[ax]) hi[ax] = mx;
           }
+          var da = a[0] * a[0] + a[1] * a[1] + a[2] * a[2], db = b[0] * b[0] + b[1] * b[1] + b[2] * b[2],
+              dc = c[0] * c[0] + c[1] * c[1] + c[2] * c[2];
+          if (da > far2) far2 = da;
+          if (db > far2) far2 = db;
+          if (dc > far2) far2 = dc;
         }
       }
     }
@@ -13122,9 +13244,22 @@
       }
     }
     TRIDEX[role] = { n: N, lo: lo, inv: inv, tri: tri, bins: bins, mark: 0, runs: runs,
-                     seen: new Int32Array(tri.length / 3) };
+                     seen: new Int32Array(tri.length / 3), reach: Math.sqrt(far2) };
     delete TRI_JOBS[role];
     return TRIDEX[role];
+  }
+
+  /* HOW FAR THE COLLISION MESH REACHES from the model's own middle, in its
+   * radii (2026-12-20) - "radius 1" is the converter's normalisation, not a
+   * bound, and the designs reach 1.01 to 1.48 of it. For Sim.approachGate,
+   * which stops an autopilot clear of the metal.
+   *
+   * ONLY IF THE INDEX IS ALREADY BUILT: this reads what the build measured
+   * and never starts one (portTriangles drains the whole job, 30-150 ms).
+   * undefined: not built yet. null: asked for, and there is no mesh. */
+  function portReach(role) {
+    var ix = TRIDEX[role];
+    return ix ? ix.reach : ix;
   }
 
   /* ---- a door is solid where it actually is ------------------------------
@@ -19790,8 +19925,74 @@
         }
       }
     }
+    calmGreebles(items);
     spec._greebles = { items: items, blocks: blocks, style: style };
     return spec._greebles;
+  }
+
+  /* THE LAMPS THAT SAY NOTHING ARE QUIET (2026-12-20). Astra: "cockpit
+   * textures that are not actually conveying information to the player
+   * blink too often, are too bright, and there are too many of them."
+   *
+   * Measured first, over 23 hulls and three ships of each (the layout
+   * above as it was wired on 2026-10-15): a cockpit carried 1,249 lamps on
+   * average and 33 of them read the ship. Of the rest about 531 were at
+   * full brightness at any moment, and a lamp somewhere changed 1,238
+   * times a second: the "activity" and "chase" pips re-rolled every 0.12
+   * to 0.4 s each, and they are over half of all the lamps. The Mule was
+   * the worst at 1,742 lamps, 749 lit, 1,604 changes a second.
+   *
+   * So the wiring is kept and most of it is switched off. This pass reads
+   * what the layout drew (each lamp's place, colour, mode and phase) and
+   * decides from a hash of the phase the seed already gave it, and its
+   * place in the list, which lamps stay lit. It draws NOTHING from the
+   * layout's rng: one more draw there would shift every fitting after it
+   * on every ship anyone has flown. greebles.test pins the places.
+   *
+   *   too many     about one steady lamp in four stays lit; one bar pip in
+   *                eleven; the rest are dark plastic. A button keeps its
+   *                backlight, at less than half what it was.
+   *   too often    one blinker in ten still blinks, eight times slower
+   *                (6 to 32 s a cycle); three pips in a hundred still
+   *                change, sixty times slower for a readout's (7 to 24 s)
+   *                and twelve for a chase's. Nothing changes in under a
+   *                second.
+   *   too bright   a lit one is drawn at half strength (DECOR_LEVEL), as a
+   *                translucent colour, so it no longer feeds the additive
+   *                glow on its panel either.
+   *
+   * The bars that read the ship ("level") and master caution are not
+   * touched: full colour, full strength, as they were. Measured after, the
+   * same way: 129 lit at half strength (from 531 at full) and 1.7 changes
+   * a second in the whole room (from 1,238); the Mule 175 lit and 2.0.
+   *
+   * `wired` keeps what the layout chose, for anyone turning these dials. */
+  var DECOR_LEVEL = 0.5;            // strength of a lit lamp that says nothing
+  var DECOR_BACKLIGHT = 0.10;       // a button's backlight (was 0.22)
+  var DECOR_KEEP_STEADY = 0.28;     // share of steady lamps left lit
+  var DECOR_KEEP_BLINK = 0.10, DECOR_BLINK_SLOW = 8;
+  var DECOR_PIP_LIT = 0.09;         // share of bar pips left lit, steadily
+  var DECOR_PIP_LIVE = 0.03, DECOR_ACTIVITY_SLOW = 60, DECOR_CHASE_SLOW = 12;
+  function calmGreebles(items) {
+    for (var k = 0; k < items.length; k++) {
+      var it = items[k];
+      if (!it.led || it.mode === 'level' || it.mode === 'caution') continue;
+      it.wired = it.mode;
+      var h = gHash(it.phase || 0, k), h2 = gHash(k, (it.phase || 0) + 3.7);
+      if (it.mode === 'steady') {
+        if (h >= DECOR_KEEP_STEADY) it.mode = 'off';
+      } else if (it.mode === 'dim') {
+        it.dim = DECOR_BACKLIGHT;
+      } else if (it.mode === 'blink') {
+        if (it.dim) it.dim = DECOR_BACKLIGHT;
+        if (h < DECOR_KEEP_BLINK) it.period *= DECOR_BLINK_SLOW;
+        else it.mode = it.dim ? 'dim' : 'off';       // a button falls back to its backlight
+      } else if (it.mode === 'activity' || it.mode === 'chase') {
+        if (h < DECOR_PIP_LIVE) it.period *= it.mode === 'chase' ? DECOR_CHASE_SLOW : DECOR_ACTIVITY_SLOW;
+        else it.mode = h2 < DECOR_PIP_LIT ? 'steady' : 'off';
+      }
+      if (it.on) it.glow = hexA(it.on, DECOR_LEVEL);
+    }
   }
 
   /* What the bound bars read, 0..1. */
@@ -19818,21 +20019,48 @@
   }
   function gHash(a, b) { var x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); }
 
+  /* How strongly one LED is lit this frame, 0 dark to 1 full. The same
+   * rules as ledColour, as a number, so a test can count what is lit and
+   * how often it changes (greebles.test). */
+  function ledLevel(it, now, read) {
+    var t = now + (it.phase || 0);
+    switch (it.mode) {
+      case 'steady': return DECOR_LEVEL;
+      case 'off': return 0;
+      case 'dim': return it.dim || 0.2;
+      case 'blink': return ((t / it.period) % 1) < it.duty ? DECOR_LEVEL : (it.dim || 0.08);
+      case 'chase': {
+        var head = Math.floor(t / it.period) % it.count;
+        return (it.index - head + it.count) % it.count < 2 ? DECOR_LEVEL : 0.07;
+      }
+      case 'activity':
+        return gHash(it.index + it.phase * 13, Math.floor(t / it.period)) < 0.45 ? DECOR_LEVEL : 0.06;
+      case 'level':
+        return it.index < Math.round((read[it.bind] || 0) * it.count) ? 1 : 0.07;
+      case 'caution':
+        return (read.caution && (now * 1.5) % 1 < 0.55) ? 1 : it.dim;
+    }
+    return 1;
+  }
+
   /* Colour of one LED this frame, or null for dark. */
   function ledColour(it, now, read) {
     var on = it.on, t = now + (it.phase || 0);
+    /* A lamp that says nothing is lit at DECOR_LEVEL (see calmGreebles):
+     * `glow` is its colour at that strength, made once. */
+    var lit = it.glow || on;
     switch (it.mode) {
-      case 'steady': return on;
+      case 'steady': return lit;
       case 'off': return null;
       case 'dim': return hexA(on, it.dim || 0.2);
-      case 'blink': return ((t / it.period) % 1) < it.duty ? on : hexA(on, it.dim || 0.08);
+      case 'blink': return ((t / it.period) % 1) < it.duty ? lit : hexA(on, it.dim || 0.08);
       case 'chase': {
         var head = Math.floor(t / it.period) % it.count;
         var d = (it.index - head + it.count) % it.count;
-        return d < 2 ? on : hexA(on, 0.07);
+        return d < 2 ? lit : hexA(on, 0.07);
       }
       case 'activity':
-        return gHash(it.index + it.phase * 13, Math.floor(t / it.period)) < 0.45 ? on : hexA(on, 0.06);
+        return gHash(it.index + it.phase * 13, Math.floor(t / it.period)) < 0.45 ? lit : hexA(on, 0.06);
       case 'level': {
         var f = read[it.bind] || 0;
         var lit = it.index < Math.round(f * it.count);
@@ -20472,17 +20700,22 @@
         var s = opts.starScreen;
         if (s.x > b.minX - b.w && s.x < b.maxX + b.w &&
             s.y > b.minY - b.h && s.y < b.maxY + b.h) {
+          /* As bright as the star is from here: opts.starGlare is 0.2-1
+           * (Stellar.canopyGlare's bloom), half at a habitable zone and
+           * full only near the inner worlds. Missing, the full 2026-11
+           * strength, which was the same at Neptune as at Earth. */
+          var gk = opts.starGlare != null ? Math.max(0, Math.min(1, opts.starGlare)) : 1;
           var bloomR = Math.max(b.w, b.h) * 0.45;
           var bloom = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, bloomR);
-          bloom.addColorStop(0, 'rgba(255,244,214,0.30)');
-          bloom.addColorStop(0.25, 'rgba(255,226,170,0.10)');
+          bloom.addColorStop(0, 'rgba(255,244,214,' + (0.30 * gk).toFixed(3) + ')');
+          bloom.addColorStop(0.25, 'rgba(255,226,170,' + (0.10 * gk).toFixed(3) + ')');
           bloom.addColorStop(1, 'rgba(255,214,150,0)');
           ctx.fillStyle = bloom;
           ctx.fillRect(b.minX, b.minY, b.w, b.h);
 
           var streak = ctx.createLinearGradient(s.x - bloomR * 1.6, 0, s.x + bloomR * 1.6, 0);
           streak.addColorStop(0, 'rgba(255,230,180,0)');
-          streak.addColorStop(0.5, 'rgba(255,238,200,0.13)');
+          streak.addColorStop(0.5, 'rgba(255,238,200,' + (0.13 * gk).toFixed(3) + ')');
           streak.addColorStop(1, 'rgba(255,230,180,0)');
           ctx.fillStyle = streak;
           ctx.fillRect(b.minX, s.y - 2.5, b.w, 5);
@@ -22426,7 +22659,7 @@
     mfdEnd: mfdEnd,
     glassBegin: glassBegin,
     setGlassGlow: setGlassGlow,
-    greebleLayout: greebleLayout,
+    greebleLayout: greebleLayout, ledLevel: ledLevel, ledColour: ledColour,
     greebleReadings: greebleReadings,
     GREEBLE_HULLS: GREEBLE_HULLS,
     glassEnd: glassEnd,
@@ -22451,7 +22684,7 @@
     drawPortDressing: drawPortDressing,
     drawStationLights: drawStationLights,
     drawStationOutworks: drawStationOutworks,
-    stationOutworks: stationOutworks, hullReach: hullReach, outworkPart: outworkPart,
+    stationOutworks: stationOutworks, hullReach: hullReach, outworkPart: outworkPart, OUTWORK_LANE: OUTWORK_LANE,
     drawPortLamps: drawPortLamps,
     drawPortDoors: drawPortDoors,
     /* How far a leaf slides, in PAD RADII, for anything that needs to
@@ -22548,7 +22781,7 @@
     sectionAt: sectionAt,
     roomAt: roomAt,
     partState: partState,
-    portTriangles: portTriangles,
+    portTriangles: portTriangles, portReach: portReach,
     portSegmentHit: portSegmentHit,
     clearRoute: clearRoute,
     routeLegClear: routeLegClear,

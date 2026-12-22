@@ -129,5 +129,98 @@ seeds.forEach(function (seed) {
   }
 });
 
+/* ---- THE PINNED PAST (wars-with-faces design section 8, 2026-12-20) -------
+ * "With an empty list the history must be identical to today's, war for
+ * war, and a test says so." Written FIRST, before a line of the deeds:
+ * test/wars-pin.json is the history the wars.js of the commit before gave,
+ * ten seeds out to year thirteen (tools/pin-wars.cjs says how it was
+ * taken), and the engine with nothing on the player's record is held to
+ * it - every war, every owner, every quarterly reading. */
+console.log('--- with nothing done, the wars every seed had ---');
+var Pin = require('../tools/pin-wars.cjs'), pinned = require('./wars-pin.json');
+var movedSeeds = [];
+Pin.SEEDS.forEach(function (seed) {
+  W._reset();
+  var now = Pin.pinOf(seed), was = pinned.seeds[seed];
+  if (!was || now.sha !== was.sha) movedSeeds.push(seed + ': ' + (was ? now.list.filter(function (l, i) { return l !== was.list[i]; }).slice(0, 2).join('; ') || 'same wars, other fields' : 'not pinned'));
+});
+check('war for war, on ten seeds, thirteen years', movedSeeds.length === 0 && pinned.years >= 12, movedSeeds.length ? movedSeeds.join(' // ') : Object.keys(pinned.seeds).map(function (k) { return pinned.seeds[k].wars; }).join('+') + ' wars');
+
+console.log('--- the player\'s hand ---');
+W._reset();
+var galK = Galaxy.build('kawartha'), T = 12 * Y, M = W.MONTH;
+var base = JSON.parse(JSON.stringify(W.history(galK, {}, T).wars));
+function warsOf(G) { return W.history(galK, G, T).wars; }
+function sig(ws) { return ws.map(function (w) { return w.id + '@' + Math.round(w.t0 / M) + '-' + Math.round(w.t1 / M) + (w.won ? 'W' : 'L'); }).join(' '); }
+function hash01(s) { var h = 2166136261 >>> 0; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h ^= h >>> 15; return (h >>> 0) / 4294967296; }
+check('an empty list, and a list of deeds that move nothing, are the same history',
+      JSON.stringify(warsOf({ warDeeds: [] })) === JSON.stringify(base) &&
+      JSON.stringify(warsOf({ warDeeds: [{ t: Y, kind: 'deed', war: base[0].id, what: 'evacuated' }] })) === JSON.stringify(base));
+
+/* ODDS. A war is won when its roll is under its odds: one whose roll is
+ * within the cap can be turned, one further off cannot be, whatever is
+ * spent on it. */
+var roll = function (w) { return hash01(galK.seed + '|win|' + w.id); };
+var close = base.filter(function (w) { var d = roll(w) - w.odds; return Math.abs(d) < W.ODDS_CAP - 0.01 && Math.abs(d) > 0.005; })[0];
+var farW = base.filter(function (w) { return Math.abs(roll(w) - w.odds) > W.ODDS_CAP + 0.02; })[0];
+var toward = function (w, flip) { return (w.won === flip) ? w.def : w.att; };
+var Go = {}; 
+for (var k = 0; k < 3; k++) W.addDeed(Go, { t: close.t0 + (k + 1) * 86400, kind: 'odds', star: close.star, side: toward(close, true), v: 0.04, war: close.id, what: 'report' });
+var turned = warsOf(Go).filter(function (w) { return w.id === close.id; })[0];
+check('three reports turn a war that was close', !!turned && turned.won !== close.won && Math.abs(turned.shift) <= W.ODDS_CAP + 1e-9 && turned.odds === close.odds,
+      close.starName + ': odds ' + close.odds.toFixed(2) + ', roll ' + roll(close).toFixed(2) + ', shift ' + (turned && turned.shift));
+check('and the odds as they stand are the odds with the hand on them', Math.abs(W.oddsOf(turned) - (close.odds + turned.shift)) < 1e-9 && W.oddsOf(close) === close.odds);
+var Gf = {};
+for (k = 0; k < 20; k++) W.addDeed(Gf, { t: farW.t0 + (k + 1) * 3600, kind: 'odds', star: farW.star, side: toward(farW, true), v: 0.12 });
+var notTurned = warsOf(Gf).filter(function (w) { return w.id === farW.id; })[0];
+check('twenty cannot turn one that was not: the push is capped', notTurned.won === farW.won && Math.abs(Math.abs(notTurned.shift) - W.ODDS_CAP) < 1e-9, 'cap ' + W.ODDS_CAP + ', roll ' + roll(farW).toFixed(2) + ' against ' + farW.odds.toFixed(2));
+var Gb2 = {};
+W.addDeed(Gb2, { t: close.t0 + 86400, kind: 'odds', star: close.star, side: close.att, v: 0.1 });
+W.addDeed(Gb2, { t: close.t0 + 2 * 86400, kind: 'odds', star: close.star, side: close.def, v: 0.1 });
+check('told to both sides, it moves nothing', sig(warsOf(Gb2)) === sig(base));
+
+/* THE PAST STAYS PUT, for deeds as for bribes. */
+var cut = base[Math.floor(base.length / 2)].t1 + 86400, Gp2 = {};
+base.forEach(function (w) { W.addDeed(Gp2, { t: cut, kind: 'odds', star: w.star, side: w.def, v: 0.12 }); });
+galK.factions.forEach(function (f) { W.addDeed(Gp2, { t: cut, kind: 'relief', empire: f.id, v: 6 * W.RELIEF_T }); W.addDeed(Gp2, { t: cut, kind: 'delay', empire: f.id, v: 3 }); });
+var after = warsOf(Gp2), endedBefore = base.filter(function (w) { return w.t1 <= cut; });
+check('a deed today changes nothing that had ended', endedBefore.length > 5 && endedBefore.every(function (w) { return after.some(function (x) { return JSON.stringify(x) === JSON.stringify(w); }); }), endedBefore.length + ' wars over by then, all as they were');
+check('and does change what had not', sig(after) !== sig(base));
+check('the list is append-only: a deed dated before the last is refused, with the reason', (function () { var r = W.addDeed(Gp2, { t: cut - 86400, kind: 'delay', empire: 'gf0', v: 1 }); return !r.ok && /pinned/.test(r.why); })());
+check('and an entry cannot be edited afterwards', (function () { try { Gp2.warDeeds[0].v = 9; } catch (e) { /* strict mode throws */ } return Gp2.warDeeds[0].v === 0.12; })());
+check('refusals say why', [W.addDeed({}, null), W.addDeed({}, { kind: 'odds', v: 0.1 }), W.addDeed({}, { kind: 'relief', v: 100 }), W.addDeed({}, { kind: 'delay', empire: 'gf0', v: 0 })]
+      .every(function (r) { return !r.ok && typeof r.why === 'string' && r.why.length > 20; }));
+
+/* DELAY and RELIEF. The same war, later: same id, same length. */
+var attK = base[0].att, mine = base.filter(function (w) { return w.att === attK; }), w1 = mine[0], w2 = mine[1];
+var Gd = {}; W.addDeed(Gd, { t: w2.t0 - M, kind: 'delay', empire: attK, v: 2 });
+var d2 = warsOf(Gd).filter(function (w) { return w.att === attK; })[1];
+check('an envoy\'s two months: the same war, two months late', d2.id === w2.id && Math.round((d2.t0 - w2.t0) / M) === 2 && d2.delayed === 2 && d2.t1 - d2.t0 === w2.t1 - w2.t0,
+      w2.starName + ' month ' + Math.round(w2.t0 / M) + ' -> ' + Math.round(d2.t0 / M));
+var Gr = {}; W.addDeed(Gr, { t: w1.t1 + 2 * M, kind: 'relief', empire: attK, v: 3 * W.RELIEF_T });
+var r2 = warsOf(Gr).filter(function (w) { return w.att === attK; })[1];
+check('ore landed in the truce lengthens it, a month for every ' + W.RELIEF_T + ' t', r2.id === w2.id && Math.round((r2.t0 - w2.t0) / M) === 3);
+var Gr1 = {}; W.addDeed(Gr1, { t: w1.t0 - 3 * M, kind: 'relief', empire: attK, v: 6 * W.RELIEF_T });
+var r1 = warsOf(Gr1).filter(function (w) { return w.att === attK; })[0];
+check('before its first war, relief lowers the pressure and the war comes later', r1.id === w1.id && r1.t0 > w1.t0 && W.reliefAt(Gr1, attK, w1.t0 - 2 * M) > 0.1 && W.reliefAt(Gr1, attK, w1.t0 + 2 * Y) === 0,
+      'month ' + Math.round(w1.t0 / M) + ' -> ' + Math.round(r1.t0 / M));
+var Gc = {};
+for (k = 0; k < 6; k++) W.addDeed(Gc, { t: w2.t0 - 2 * M + k * 86400, kind: 'delay', empire: attK, v: 3 });
+W.addDeed(Gc, { t: w2.t0 - M, kind: 'relief', empire: attK, v: 50 * W.RELIEF_T });
+var c2 = warsOf(Gc).filter(function (w) { return w.att === attK; })[1];
+check('a war can be put off, never stopped: ' + W.HOLD_CAP_M + ' months at most', c2.id === w2.id && Math.round((c2.t0 - w2.t0) / M) === W.HOLD_CAP_M);
+check('a delay is spent on the war it delayed, not the one after', (function () { var third = warsOf(Gd).filter(function (w) { return w.att === attK; })[2], b3 = mine[2];
+  return !third || !b3 || Math.round((third.t0 - d2.t1) / M) === 12; })());
+var before = sig(warsOf(Gd)); W.addDeed(Gd, { t: T - Y, kind: 'delay', empire: attK, v: 1 });
+check('a new deed is a new history without anybody resetting the cache', sig(warsOf(Gd)) !== before || warsOf(Gd).some(function (w) { return w.delayed === 1; }));
+
+/* YOUR THREAD. */
+var Gt = {};
+W.addDeed(Gt, { t: Y, kind: 'deed', war: 'x', what: 'evacuated', owed: 'house-a' });
+W.addDeed(Gt, { t: 2 * Y, kind: 'delay', empire: 'gf0', v: 1, war: 'y', what: 'envoy-delivered', owed: ['house-a', 'house-b'], grudge: 'house-c' });
+check('who owes you and who holds what against you', W.standingWith(Gt, 'house-a').owes.length === 2 && W.standingWith(Gt, 'house-b').net === 1 && W.standingWith(Gt, 'house-c').net === -1 &&
+      W.standingWith(Gt, 'house-z').net === 0 && W.deedsFor(Gt, 'y').length === 1 && W.deedsFor(Gt, 'y')[0].what === 'envoy-delivered');
+check('a deed is dated now unless it says otherwise', (function () { var G5 = { t: 777 }; return W.addDeed(G5, { kind: 'deed', what: 'left' }).deed.t === 777; })());
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
