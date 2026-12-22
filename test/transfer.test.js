@@ -453,7 +453,14 @@ console.log('--- the airlock, then the lift ---');
     if (sh.landed && !sh.crashed && sh.landedAt && sh.landedAt.pad === port.id) onPad++;
     if (V.dot(sh.up, gb.up) > 0.999 && Math.abs(V.dot(sh.fwd, gb.up)) < 1e-3) level++;
     var hgt = V.dot(V.sub(sh.pos, gb.entrance.pos), gb.up);
-    worstStand = Math.max(worstStand, Math.abs(hgt - Sim.padStandKm(sh)));
+    /* Her gear on the PAD, which is not the datum (2026-12-21). This asked
+     * for her gear's height over the port's ground level, and so pinned
+     * the thing that was wrong: at these sites that is under a pad's deck
+     * or in the air over a mountain's apron. The pad is where the car had
+     * her (Sim.padSpotOf); padspot.test.js asks where that is, site by
+     * site, and this asks that she is held exactly there. */
+    var spot7 = sh.landedAt && sh.landedAt.padAt;
+    worstStand = Math.max(worstStand, spot7 ? Math.abs(hgt - spot7.u) : 1);
     /* R, with a drive that beats the world: off, straight up, and the pad
      * does not take her back as she clears it. */
     sh.maxAccel = 1; sh.throttle = 1;
@@ -474,7 +481,7 @@ console.log('--- the airlock, then the lift ---');
   check('which sets her down whatever keys are held, and never lets go into the air', keyed === n7, keyed + '/' + n7);
   check('landed on the launch pad, on this port', onPad === n7, onPad + '/' + n7);
   check('level on her gear: up is the ground\'s, the nose flat', level === n7, level + '/' + n7);
-  check('at her own standing height', worstStand < 1e-4, (worstStand * 1000).toFixed(2) + ' m worst');
+  check('standing at the height of the pad the car had her on', worstStand < 1e-4, (worstStand * 1000).toFixed(2) + ' m worst');
   check('R (liftOff) takes her off the pad', lifted === n7, lifted + '/' + n7);
   check('straight up', straight === n7, straight + '/' + n7);
   check('and the pad she left does not take her straight back', kept === n7, kept + '/' + n7);
