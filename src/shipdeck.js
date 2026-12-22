@@ -1687,7 +1687,7 @@
    *
    *        bow
    *         ▲     ┌──────────────┐
-   *               │   BERTH 1    │  a platform, 26 x 38 m, over its well
+   *               │   BERTH 1    │  a platform, 28 x 38 m, over its well
    *               ├──────────────┤
    *   hangar bay ═╪═  gallery  ▣ │  ▣ the hoist, between the berths
    *               ├──────────────┤

@@ -40,8 +40,11 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `F2` | Orbit map — the boot view: system from outside, orbit lines on. **Manoeuvre nodes are planned here:** `I` place / cycle axis, `−` `=` adjust (Shift fine, Ctrl coarse), `;` `'` snap to peri / apo, `\` fly it (again to stand down), `Shift+I` clear |
 | `F3` | Local navigation — contacts, lock, scope, autopilot |
 | `F4` | Comms |
-| `F5` | Ship status & inventory. `Tab` walks its tabs: status, guns, ordnance, panels, notes, survey, **fleet** |
+| `F5` | Ship status & inventory. `Tab` walks its tabs: status, guns, ordnance, panels, notes, survey, fleet, **decks** |
 | F5 → **FLEET** | Every ship you own, read-only: the one you are flying (marked), then each other hull's name, where she is (port and star, or under way), hull %, crew, hold and what she is doing (stored, on orders, working). *Berthed here* means she is on a clamp at this port — walk to her hatch and `E` to take command. Selling and taking command stay where she is: at her hatch, or the yard's FLEET tab |
+| F5 → **DECKS** | Your ship's deck map. Her decks top to bottom down the left (`↑` `↓` or a click picks one, a dot marks the one you are on), the picked deck drawn from above on the right, bow up, each room named where its name fits. On foot an arrow is you, pointing the way you face |
+| *On foot:* `E` at a lift's buttons | Opens the **lift panel**: every deck she stops at, top to bottom, ▲ or ▼ for the way the car goes, your deck marked. `↑` `↓` or `W` `S` choose, `E` or `Enter` go, `1`-`9` pick a row, `Esc` closes. On the Carrier the **hoist** between her two berths has the same panel, with each deck once a berth: the arrow beside it is the gate you step out of, forward onto Berth 1 or aft onto Berth 2 |
+| *On foot, Carrier:* `E` at a berth's console | Sends that berth's elevator down to stowage, or brings it up to the launch deck, with whatever stands on it. The launch deck is through the doorway in the port wall of her middle hangar bay |
 | `F6` | Galaxy map & course plotter. **The chart zooms:** wheel over the plot (anchored on the pointer), `=` / `-` (or `+`, numpad included) or the on-chart `+` `−` buttons, `WHOLE` to come back out; drag pans; `C` centres on your star, `Shift+C` on the selection. Off the plot, the selection and your own star each get an arrow on the plot's edge pointing at them. Zoom and pan last the session |
 | `F7` | Mission status |
 | `F8` | Jump to hyperspace |
