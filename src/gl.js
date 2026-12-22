@@ -1951,7 +1951,10 @@
      * sea toward a low sun is a white patch". Under the ground sky the deck
      * is taken off the ground below 3 km of eye height and back by 10 km,
      * where you are looking down on it. (The sky pass has no clouds in it,
-     * so from under them an overcast day now reads clear; noted.) */
+     * so from under them an overcast day now reads clear; noted.)
+     * drawBodies asks the same question once per draw (2026-12-22,
+     * cloudsHiddenBelowDeck) and below 3 km skips this whole block by
+     * sending uCloud 0: change the 3.0 here and change DECK_OFF_KM too. */
     '    float offG = uSkyA.w > 0.0 ? smoothstep(3.0, 10.0, sqrt(dot(oc, oc)) - uWorldRadius) : 1.0;',
     '    mask *= offG;',
     /* LIT FROM ABOVE (2026-11-22). Astra: "the sun properly lighting the
@@ -5542,7 +5545,18 @@
       gl.uniform4f(uni.uAurA, au ? au.a[0] : 0, au ? au.a[1] : 0, au ? au.a[2] : 0, au ? au.a[3] : 0);
       gl.uniform4f(uni.uAurB, au ? au.b[0] : 0, au ? au.b[1] : 0, au ? au.b[2] : 0, au ? au.b[3] : 0);
       gl.uniform1f(uni.uAurT, (Date.now() / 1000) % 3600);
-      gl.uniform1f(uni.uCloud, at ? at.cloud : 0);
+      /* NO CLOUD WORK UNDER THE DECK (2026-12-22). Under this world's own
+       * sky the shader takes the deck off the ground below 3 km of eye
+       * height (offG, in the cloud block): every cloud term is multiplied
+       * by it, so down there the whole block - four layers of fbm, the
+       * cyclones, the climate, the storms - is worked out for every pixel
+       * and then multiplied by zero. About 30% of a planet's cost from the
+       * ground. The same test is made here, once per draw, and the block is
+       * skipped by its own `uCloud > 0.001` gate instead. The picture is the
+       * same to the bit: with offG at zero every term the block adds is
+       * zero. Keep the two in step - if offG's 3 km ever moves, this moves
+       * with it (cloudsHiddenBelowDeck). */
+      gl.uniform1f(uni.uCloud, (at && !cloudsHiddenBelowDeck(b, q)) ? at.cloud : 0);
       var terr = terrainOf(b);
       var sc = rgb(terr.sea, [0, 0, 0]);
       /* Gas and ice giants render as latitude bands, not terrain. The
@@ -6510,6 +6524,21 @@
     var sk = skyFor(tint, air, sunUp);
     return wx ? overcastSky(sk, overcastFor(wx, sunUp), tint, air) : sk;
   };
+  /* The body shader's offG, asked once per draw instead of per pixel: is
+   * this world's cloud deck taken off the ground entirely? Only for the
+   * world the ground sky is over and only with air in that sky (uSkyA.w,
+   * which setSkyUniforms writes from sk.air), with the eye within 3 km of
+   * the surface: the shader's smoothstep(3.0, 10.0, eye height) is zero
+   * there. Strictly below 3, so a frame on the boundary keeps its clouds -
+   * at 3 km the smoothstep is still zero, so nothing is lost either way. */
+  var DECK_OFF_KM = 3.0;
+  function cloudsHiddenBelowDeck(b, q) {
+    if (!groundSky || groundSky.bodyId !== b.id || !(groundSky.air > 0)) return false;
+    var r = q.rel;
+    var eyeH = Math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z) - (b.radius || 1);
+    return eyeH < DECK_OFF_KM;
+  }
+  GL._cloudsHiddenBelowDeck = cloudsHiddenBelowDeck;   // for test/render.test.js
   function setSkyUniforms(u, sk) {
     gl.uniform4f(u.uSkyA, sk.tint[0], sk.tint[1], sk.tint[2], sk.air);
     gl.uniform3f(u.uSkyUp, sk.up.x, sk.up.y, sk.up.z);
