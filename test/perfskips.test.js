@@ -71,5 +71,19 @@ console.log('--- a star up close: the corners cost one test ---');
         m.indexOf('if (hit) {') > lp && m.indexOf('return;', m.indexOf('if (hit) {')) < m.indexOf('float g = exp(-(rr - 1.0)'));
 })();
 
+console.log('--- the chart nobody sees, on foot ---');
+(function () {
+  var fs = require('fs'), path = require('path');
+  var main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
+  var at = main.indexOf('function offscreenCtx(');
+  var body = main.slice(at, main.indexOf('\n  }\n', at));
+  check('offscreenCtx is still there', at > 0);
+  check('its canvas is one pixel and never grown to the window',
+        /offCanvas\.width = 1; offCanvas\.height = 1;/.test(body) && !/Math\.ceil\(w \* ps\)/.test(body));
+  /* Lossless only while nothing reads it back. */
+  check('nothing draws it anywhere or reads it back', (main.match(/offCanvas/g) || []).length === 6,
+        (main.match(/offCanvas/g) || []).length + ' mentions');
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

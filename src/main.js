@@ -11614,11 +11614,19 @@
 
   /* The canvas the chart is drawn to while you are standing outside
    * (draw, 2026-10-26): kept, never shown. */
+  /* ONE PIXEL, NOT THE WINDOW (2026-12-22). It was sized to match the
+   * screen, so on foot outside the game kept a second full-size backing
+   * store - 8 MB at 1080p, more on a sharp screen - and filled the chart
+   * into it every frame for nobody. Nothing ever reads it back (no
+   * drawImage, no getImageData, nothing asks ctx.canvas for a size), so
+   * the draw calls still run, still queue their GL meshes and still
+   * register what they register, but the canvas they paint into is
+   * clipped to one pixel and the fill costs nothing. `w`, `h` and `ps`
+   * are kept in the signature so the transform the chart is drawn
+   * through is the one it always was. */
   var mainCtx = null, offCanvas = null;
   function offscreenCtx(w, h, ps) {
-    if (!offCanvas) offCanvas = document.createElement('canvas');
-    if (offCanvas.width !== Math.ceil(w * ps)) offCanvas.width = Math.ceil(w * ps);
-    if (offCanvas.height !== Math.ceil(h * ps)) offCanvas.height = Math.ceil(h * ps);
+    if (!offCanvas) { offCanvas = document.createElement('canvas'); offCanvas.width = 1; offCanvas.height = 1; }
     var c = offCanvas.getContext('2d');
     c.setTransform(ps, 0, 0, ps, 0, 0);
     return c;
