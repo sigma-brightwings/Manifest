@@ -424,6 +424,31 @@
   var TOWER_GLASS = { capital: true, carrier: true };
   var GLASS_SILL = 0.85, GLASS_HEAD = 0.25;
   function liftSpeed(hullId) { return LIFT_FAST[hullId] || LIFT_SPEED; }
+  /* THE LIFT'S STOPS, as its panel lists them (main.js drawLiftPanel,
+   * 2026-12-22): every deck the car stops at, top to bottom, by the name
+   * the deck readout uses, `here` on the one `at` names. A plan with
+   * `liftSides` (a deck where the car opens on two berths, fore and aft)
+   * lists that deck once a side, `side` +1 forward and -1 aft. */
+  function liftStops(plan, at) {
+    if (!plan || !plan.deckOrder || !plan.deckY) return [];
+    var names = plan.deckName || {};
+    var order = plan.deckOrder.slice().sort(function (a, b) { return plan.deckY[b] - plan.deckY[a]; });
+    var out = [];
+    order.forEach(function (dk) {
+      var nm = names[dk] || DECK_NAME[dk] || dk, sides = plan.liftSides && plan.liftSides[dk];
+      if (sides && sides.length) {
+        sides.forEach(function (sd) {
+          out.push({ to: dk, side: sd.side, name: nm + '  ·  ' + sd.name, y: plan.deckY[dk], here: dk === at && sd.side === (plan.liftAt || {})[dk] });
+        });
+      } else out.push({ to: dk, name: nm, y: plan.deckY[dk], here: dk === at });
+    });
+    /* At a two-sided deck, "here" is the side you walked in on; with none
+     * known, the first. */
+    if (at && !out.some(function (r) { return r.here; })) {
+      for (var i = 0; i < out.length; i++) if (out[i].to === at) { out[i].here = true; break; }
+    }
+    return out;
+  }
   var DECK_H = 3.2;                        // main deck to the junction below it
   var PLAT_L = 3.2, PLAT_HW = 1.8;         // tram platforms
   var TRAM_HW = 1.3, TRAM_L = 3.0, TRAM_SPEED = 8.0;
@@ -6033,7 +6058,7 @@
     meshes: meshes, frame: frame,
     stationScreen: stationScreen, STATION_SCREEN_PX: STATION_SCREEN_PX,
     lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, RADIO: RADIO, RADIO_H: RADIO_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
-    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME,
+    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, liftStops: liftStops, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME,
     CAR_H: CAR_H, HANGAR: HANGAR,
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,
     doorById: doorById, roomByKind: roomByKind,

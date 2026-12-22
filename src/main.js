@@ -2246,6 +2246,164 @@
     return true;                     // everything else is the console's too
   }
 
+  /* ---- THE LIFT'S PANEL (2026-12-22) ---------------------------------------
+   * Astra: "The internal lifts for walking around will need to be given a
+   * panel that has you select which deck of the ship", and then "'deck
+   * select lifts' works for any ship with multiple decks". The car's wall
+   * held a button per stop, picked by looking at it: seven of them 0.2 m
+   * apart on a Carrier. So E at any of them now opens this panel instead,
+   * with that button's deck already picked: every stop she has, top to
+   * bottom, an arrow saying which way the car will go, the deck you are on
+   * marked, and the shaft drawn beside the list. ↑↓ (or W S) to choose,
+   * E or Enter to go, 1-9 to pick a row, Esc to close. A stop can be a
+   * deck and a SIDE: where the car opens on two berths at one deck (the
+   * Carrier's launch deck), each berth is a row of its own. The rows come
+   * from ShipDeck.liftStops, so the panel and the car always agree. */
+  function liftRows(ship, here) {
+    var SD = global.ShipDeck;
+    if (SD && SD.liftStops) return SD.liftStops(ship, here);
+    return (ship.deckOrder || []).map(function (dk) {
+      return { to: dk, name: deckLabel(ship, dk), y: ship.deckY[dk], here: dk === here };
+    });
+  }
+  function openLiftPanel(it) {
+    var w = G.walk, p = w && w.plan, ship = p && p.ship;
+    if (!ship || !ship.decks) { startRide('lift', it); return; }
+    var rows = liftRows(ship, p.deck);
+    var sel = 0;
+    rows.forEach(function (r, i) { if (r.to === it.to && (it.side === undefined || r.side === it.side)) sel = i; });
+    if (rows[sel] && rows[sel].here) rows.forEach(function (r, i) { if (!r.here && rows[sel].here) sel = i; });
+    G.keys = {};                  // a W held on the way in is not a step once the panel is up
+    G.liftPanel = { ship: ship, plan: p, rows: rows, sel: sel };
+    HOOKS.sound('click');
+  }
+  function closeLiftPanel() { G.liftPanel = null; }
+  /* Up only while you stand in her car, on the deck it was opened on. */
+  function liftPanelMayStay() {
+    var m = G.liftPanel, w = G.walk;
+    return !!(m && w && w.ship && !w.ride && w.plan === m.plan && !G.hyper);
+  }
+  function liftPanelGo(i) {
+    var m = G.liftPanel;
+    if (!m) return;
+    var r = m.rows[i];
+    if (!r) return;
+    if (r.here) { say('The lift is at ' + r.name + ' already', 2); return; }
+    closeLiftPanel();
+    startRide('lift', { to: r.to, side: r.side });
+  }
+  function handleLiftPanelKey(e) {
+    var m = G.liftPanel, n = m.rows.length, k = e.key.toLowerCase();
+    e.preventDefault();
+    /* A held key is one press: the E that opened it must not ride. */
+    if (e.repeat && (k === 'e' || k === 'enter' || k === 'escape')) return true;
+    if (k === 'escape') { closeLiftPanel(); return true; }
+    if (k === 'arrowup' || k === 'w') { m.sel = (m.sel + n - 1) % n; return true; }
+    if (k === 'arrowdown' || k === 's') { m.sel = (m.sel + 1) % n; return true; }
+    if (k === 'e' || k === 'enter') { liftPanelGo(m.sel); return true; }
+    if (/^[1-9]$/.test(e.key) && parseInt(e.key, 10) <= n) { m.sel = parseInt(e.key, 10) - 1; return true; }
+    return true;                     // everything else is the panel's too
+  }
+  /* An arrow for a berth's side, as Astra asked for direction in anything
+   * on screen: drawn, never a word. `side` +1 is forward of the car, -1 aft
+   * of it (the plan's z), and the map is drawn bow up. */
+  function sideArrow(ctx, x, y, side, col) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    if (side > 0) { ctx.moveTo(x, y - 6); ctx.lineTo(x + 5, y + 2); ctx.lineTo(x - 5, y + 2); }
+    else { ctx.moveTo(x, y + 4); ctx.lineTo(x + 5, y - 4); ctx.lineTo(x - 5, y - 4); }
+    ctx.closePath();
+    ctx.fill();
+  }
+  function drawLiftPanel(ctx, w, h) {
+    if (!liftPanelMayStay()) { closeLiftPanel(); return; }
+    var m = G.liftPanel, rows = m.rows, ship = m.ship;
+    var rowH = 24, listH = rows.length * rowH;
+    var pw = Math.min(560, w - 32), ph = Math.min(h - 40, Math.max(260, listH + 120));
+    var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
+    panel(ctx, px, py, pw, ph, true);
+    ctx.save();
+    ctx.textAlign = 'left';
+    var x0 = px + 20, y = py + 30;
+    ctx.font = 'bold 15px ui-monospace, monospace';
+    ctx.fillStyle = '#ffe6a8';
+    ctx.fillText('LIFT', x0, y);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillStyle = '#9fb6d4';
+    var HL = global.Combat && global.Combat.HULLS, base = ship.hullId && HL && HL[ship.hullId];
+    var who = (G.ship && G.walk && !G.aboard ? G.ship.shipName : null) || (base ? base.name : 'her lift');
+    ctx.fillText(clipText(String(who), 34), px + pw - 20, y);
+    ctx.textAlign = 'left';
+
+    /* The shaft, beside the list: one tick a stop at its true height, the
+     * car where it is, a line to the stop you have picked. */
+    var shaftX = px + pw - 44, sTop = py + 56, sBot = py + 56 + Math.max(rowH, listH - rowH);
+    var ys = rows.map(function (r) { return r.y; });
+    var yHi = Math.max.apply(null, ys), yLo = Math.min.apply(null, ys);
+    var sy = function (yy) { return yHi - yLo < 1e-6 ? (sTop + sBot) / 2 : sTop + (yHi - yy) / (yHi - yLo) * (sBot - sTop); };
+    ctx.fillStyle = 'rgba(120,160,220,0.18)';
+    ctx.fillRect(shaftX - 3, sTop - 6, 6, sBot - sTop + 12);
+    var hereRow = rows.filter(function (r) { return r.here; })[0];
+
+    var list0 = py + 56;
+    var cw = (ctx.measureText('M').width || 7.2);
+    rows.forEach(function (r, i) {
+      var ry = list0 + i * rowH, on = i === m.sel;
+      if (on) { ctx.fillStyle = 'rgba(127,214,255,0.10)'; ctx.fillRect(px + 10, ry - 16, shaftX - px - 30, rowH - 2); }
+      (function (idx) { hot(px + 10, ry - 16, shaftX - px - 30, rowH - 2, function () { liftPanelGo(idx); }, null); })(i);
+      /* ▲ up, ▼ down, ● here: the way the car goes, not a word. */
+      var dir = r.here ? 0 : !hereRow ? 0 : r.y > hereRow.y + 1e-3 ? 1 : r.y < hereRow.y - 1e-3 ? -1 : 0;
+      var col = r.here ? '#9fb6d4' : dir > 0 ? '#7dffb0' : dir < 0 ? '#ff8a76' : '#ffd36b';
+      ctx.fillStyle = col;
+      if (r.here) { ctx.beginPath(); ctx.arc(x0 + 6, ry - 5, 4, 0, Math.PI * 2); ctx.fill(); }
+      else if (dir) {
+        ctx.beginPath();
+        if (dir > 0) { ctx.moveTo(x0 + 6, ry - 11); ctx.lineTo(x0 + 12, ry - 1); ctx.lineTo(x0, ry - 1); }
+        else { ctx.moveTo(x0 + 6, ry + 1); ctx.lineTo(x0 + 12, ry - 9); ctx.lineTo(x0, ry - 9); }
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.font = on ? 'bold 13px ui-monospace, monospace' : '13px ui-monospace, monospace';
+      ctx.fillStyle = r.here ? '#7e93b3' : on ? '#ffe9a8' : '#cfe0f5';
+      var tx = x0 + 22, room = Math.floor((shaftX - 60 - tx) / cw);
+      var label = (i < 9 ? (i + 1) + '  ' : '   ') + r.name;
+      ctx.fillText(clipText(label, Math.max(8, room - (r.side ? 4 : 0) - (r.here ? 12 : 0))), tx, ry);
+      var ex = tx + Math.min(ctx.measureText(label).width, room * cw) + 12;
+      if (r.side) sideArrow(ctx, ex + 2, ry - 5, r.side, on ? '#ffe9a8' : '#9fb6d4');
+      if (r.here) {
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.fillStyle = '#7e93b3';
+        ctx.fillText('you are here', ex + (r.side ? 14 : 0), ry);
+      }
+      /* Its tick on the shaft. */
+      var ty = sy(r.y);
+      ctx.fillStyle = on ? '#ffe9a8' : 'rgba(180,200,230,0.55)';
+      ctx.fillRect(shaftX - 9, ty - 1, 18, 2);
+      if (r.side) sideArrow(ctx, shaftX + 16, ty, r.side, on ? '#ffe9a8' : 'rgba(180,200,230,0.55)');
+    });
+    /* The car, and the way it would go. */
+    if (hereRow) {
+      var cy = sy(hereRow.y), ty2 = sy(rows[m.sel].y);
+      if (Math.abs(ty2 - cy) > 2) {
+        ctx.strokeStyle = 'rgba(255,233,168,0.6)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(shaftX, cy); ctx.lineTo(shaftX, ty2); ctx.stroke();
+      }
+      ctx.fillStyle = '#7fd6ff';
+      ctx.fillRect(shaftX - 6, cy - 6, 12, 12);
+    }
+    /* Bow up, where a berth's arrow needs saying which way is forward. */
+    if (rows.some(function (r) { return r.side; })) {
+      ctx.font = '11px ui-monospace, monospace';
+      ctx.fillStyle = '#7e93b3';
+      sideArrow(ctx, x0 + 6, py + ph - 34, 1, '#7e93b3');
+      ctx.fillText('bow', x0 + 18, py + ph - 30);
+    }
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillStyle = '#56687f';
+    ctx.fillText('↑↓ or W S choose   ·   E or Enter go   ·   1-' + Math.min(9, rows.length) + ' pick   ·   Esc close', x0, py + ph - 12);
+    ctx.restore();
+  }
+
   function lsColor(h) {
     return h >= 0.95 ? '#7dffb0' : h >= ShipSystems.LS_OK ? '#ffd36b' : '#ff6b5a';
   }
@@ -3052,6 +3210,10 @@
         return;
       }
 
+      /* THE LIFT'S PANEL takes the keyboard while it is up (2026-12-22). */
+      if (G.liftPanel && !liftPanelMayStay()) closeLiftPanel();
+      if (G.liftPanel) { handleLiftPanelKey(e); return; }
+
       /* THE CATALOGUE sits in front of the flight controls while it is open
        * (2026-11-12). It has to: the arrow keys walk its list, and the same
        * four keys pitch and yaw the ship. It takes only what it uses, so
@@ -3091,7 +3253,7 @@
       if (e.key === 'Tab' && !G.hyper && !G.market && !G.analyser && modeId() === 'ship') {
         e.preventDefault();
         /* FLEET last (2026-12-12): every ship you own, read-only. */
-        var st = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet'];
+        var st = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet', 'decks'];
         var si = st.indexOf(G.shipTab);
         G.shipTab = st[(si < 0 ? 0 : si + 1) % st.length];
         return;
@@ -4510,6 +4672,9 @@
          * F5, so it answers the scanner's own keys - Shift+M, the survey
          * switch, among them. */
         if (G.shipTab === 'survey') return global.Screens.scannerKey(key, e);
+        /* THE DECKS TAB (2026-12-22): ↑↓ pick the deck drawn, and nothing
+         * else of the inventory's (Del here must not throw cargo out). */
+        if (G.shipTab === 'decks') return global.Screens.deckMapKey ? global.Screens.deckMapKey(key) : false;
         /* THE NOTES TAB (journal.js). Its own keys, and NOT the inventory's:
          * Del here must not throw cargo out of a hold you cannot see. While
          * the notepad is being written in it has the whole keyboard (above),
@@ -6912,8 +7077,8 @@
   }
   function walkLookWanted() {
     if (G.freeLook && G.viewMode === 'cockpit' && !G.walk && flying() && !menuOpen() &&
-        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.radio && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
-    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.rockOutpostPanel);
+        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
+    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel);
   }
   /* `ask` only from inside an input event; every frame only ever lets go. */
   function syncPointerLock(ask) {
@@ -18809,7 +18974,7 @@
      * whose they are; her hold says what is really in it (her manifest). */
     if (w.ship && G.aboard) {
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
-      if (it.kind === 'liftbtn') { startRide('lift', it); return; }
+      if (it.kind === 'liftbtn') { if (!held) openLiftPanel(it); return; }
       if (it.kind === 'tram') { startRide('tram', it); return; }
       if (it.kind === 'climb') { startRide('climb', it); return; }
       var her = G.aboard.ship.shipName;
@@ -18906,7 +19071,7 @@
                  : 'Cargo manifest  —  the hold is empty', 5);
         return;
       }
-      if (it.kind === 'liftbtn') { startRide('lift', it); return; }
+      if (it.kind === 'liftbtn') { if (!held) openLiftPanel(it); return; }
       if (it.kind === 'tram') { startRide('tram', it); return; }
       if (it.kind === 'climb') { startRide('climb', it); return; }
       if (it.kind === 'hangardoor') { say('The hangar doors  —  they open for craft, not for people on foot', 4); return; }
@@ -19235,6 +19400,8 @@
     if (G.lsConsole) drawLsConsole(ctx, w, h);
     /* And the FTL radio's (2026-12-21). */
     if (G.radio) drawRadio(ctx, w, h);
+    /* And the lift's panel (2026-12-22). */
+    if (G.liftPanel) drawLiftPanel(ctx, w, h);
     drawRockPanel(ctx, w, h - FBAR_H);
     if (G.walk && G.walk.habitat) drawLiftFade(ctx, w, h - FBAR_H);
   }
