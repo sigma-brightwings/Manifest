@@ -1487,8 +1487,9 @@
       }
       /* The Carrier's launch deck and stowage (launchBay, 2026-12-22). */
       if (nv && LAUNCH[opts.hullId]) {
-        var lbay = launchBay({ hullId: opts.hullId, deckY: deckY, rooms: rooms, doors: doors, items: items });
-        if (lbay) {
+        var lbay = launchBay({ hullId: opts.hullId, deckY: deckY, rooms: rooms, doors: doors, items: items, fit: opts.fit });
+        if (lbay && lbay.refused) out.launchRefused = lbay.refused;
+        else if (lbay) {
           out.launch = lbay;
           out.deckName = out.deckName || {};
           for (var lk in lbay.deckName) out.deckName[lk] = lbay.deckName[lk];
@@ -1725,9 +1726,66 @@
    * panel and the placards call them. */
   var BERTH_NAME = ['Berth 1', 'Berth 2'];
 
+  /* FITTED TO HER (2026-12-22). Astra, asked whether the Carrier keeps her
+   * 300 m: "Do something in between." Her size may change again, so the
+   * bay is not a set of numbers for one length: it is measured into her
+   * hull (`fit`, render.js hullFitter) wherever she is drawn - her port
+   * plating, her keel and her deck plating, sampled along the bay's
+   * length - opposite her middle hangar bay, beside her deck band. The
+   * numbers in LAUNCH are the fallback with no fitter (they are what this
+   * measures at 300 m). Too small for an M hull, and there is no bay: the
+   * plan says why (`launchRefused`). */
+  var M_HULL_MIN = { width: 14.9, height: 8.7 };   // the narrowest and lowest M hull (Sump, Hawser)
+  function launchFit(c, base) {
+    var L = {}, k;
+    for (k in base) L[k] = base[k];
+    L.hoist = { x: base.hoist.x, hw: base.hoist.hw };
+    var bay = c.rooms.filter(function (r) {
+      return r.deck === 'main' && r.kind === 'naval' && r.sub === 'hangar';
+    }).sort(function (a, b) { return a.z0 - b.z0; });
+    var mid = bay[Math.floor(bay.length / 2)];
+    if (!mid) return { why: 'no hangar bay to walk in from' };
+    L.zMid = (mid.z0 + mid.z1) / 2;
+    L.x1 = mid.x0 - 0.35;
+    var fit = c.fit;
+    if (fit && fit.inside) {
+      var fy = c.deckY.main, half = L.gallery / 2 + L.gap + L.berthL + L.edge;
+      var zs = [], xs = [L.x1 - 2, L.x1 - 8, L.x1 - 14];
+      for (var z = L.zMid - half; z <= L.zMid + half + 1e-6; z += half / 4) zs.push(z);
+      /* Her keel and deck plating over the bay: the highest bottom and the
+       * lowest top found, a hand's width in. */
+      var bot = -Infinity, top = Infinity, port = -Infinity;
+      zs.forEach(function (zz) {
+        xs.forEach(function (xx) {
+          var lo = null, hi = null;
+          for (var y = fy - 20; y <= fy + 20; y += 0.05) if (fit.inside(xx, y, zz)) { if (lo === null) lo = y; hi = y; }
+          if (lo === null || lo > fy || hi < fy) { bot = Infinity; return; }
+          bot = Math.max(bot, lo); top = Math.min(top, hi);
+        });
+        /* Her port plating, at the keel, the floor and the deckhead. */
+        [fy - 8, fy, fy + 8].forEach(function (yy) {
+          var xo = null;
+          for (var x = L.x1; x > L.x1 - 60; x -= 0.05) { if (fit.inside(x, yy, zz)) xo = x; else if (xo !== null) break; }
+          port = Math.max(port, xo === null ? Infinity : xo);
+        });
+      });
+      if (!isFinite(bot) || !isFinite(top) || !isFinite(port)) return { why: 'her hull is not round the bay' };
+      L.x0 = port + 0.4;
+      L.drop = Math.round((fy - (bot + PLATFORM_T + 0.05)) * 100) / 100;
+      L.head = Math.round((top - 0.4 - fy) * 100) / 100;
+    }
+    L.hoist.x = (L.x0 + L.x1) / 2;
+    var w = L.x1 - L.x0 - 2 * L.edge, stow = L.drop - L.slab;
+    if (w < M_HULL_MIN.width) return { why: 'her hull leaves ' + w.toFixed(1) + ' m beside her decks for a berth, and an M hull needs ' + M_HULL_MIN.width };
+    if (stow < M_HULL_MIN.height || L.head < M_HULL_MIN.height) return { why: 'her hull leaves ' + Math.min(stow, L.head).toFixed(1) + ' m over a berth, and an M hull needs ' + M_HULL_MIN.height };
+    return { L: L };
+  }
   function launchBay(c) {
-    var L = LAUNCH[c.hullId];
-    if (!L) return null;
+    var base = LAUNCH[c.hullId];
+    if (!base) return null;
+    var lf = launchFit(c, base);
+    if (!lf.L) return { refused: lf.why };
+    var L = lf.L;
     var rooms = c.rooms, doors = c.doors, items = c.items, deckY = c.deckY;
     var fy = deckY.main, sy = fy - L.drop;
     var gz0 = L.zMid - L.gallery / 2, gz1 = L.zMid + L.gallery / 2;
