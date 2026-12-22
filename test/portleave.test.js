@@ -111,6 +111,18 @@ check('standing level on her gear', V.dot(s.up, up0) > 0.99 && Math.abs(V.dot(s.
 check('over the pad she rode up through', V.len(V.addScaled(off0, gb0.up, -V.dot(off0, gb0.up))) < 0.01 && alt() > 0 && alt() < 20,
       alt().toFixed(1) + ' m over the ground');
 check('and told so, with the key that lifts her', /On the pad/.test(said()) && /\bR\b/.test(said()), said());
+/* ON THE PAD'S OWN DECK, AND STILL THERE AFTER A LOAD (2026-12-21). The pad
+ * is where the car stood her (Sim.padSpotOf; padspot.test.js has every
+ * kind of site), which at this port is the shaft's lid, proud of the
+ * ground - and a load settles a landed ship afresh (settleLanded), which
+ * stood her at the world's radius whatever she was standing on. */
+var aSet = alt(), deck0 = global.Gen.bayGeometry(port).lift * port.radius;
+check('her gear is on the pad\'s deck, not sunk to the ground under it',
+      s.landedAt && s.landedAt.padAt && Math.abs(s.landedAt.padAt.u - Sim.padStandKm(s) - deck0) < 0.001 && deck0 > 0.002,
+      'feet ' + ((s.landedAt.padAt.u - Sim.padStandKm(s)) * 1000).toFixed(1) + ' m over the ground, the deck ' + (deck0 * 1000).toFixed(1));
+s.settled = false; frames(3);
+check('settled again, as after a load, she stands exactly where she stood', s.landed && s.settled && Math.abs(alt() - aSet) < 0.05,
+      aSet.toFixed(2) + ' -> ' + alt().toFixed(2) + ' m');
 check('in the SHIP frame, where R is up, the line sends her nowhere first', !/SHIP frame/.test(said()), said());
 ['w', 's', 'a', 'd', 'f', 'q', 'e'].forEach(function (k) {
   var a0 = alt();
