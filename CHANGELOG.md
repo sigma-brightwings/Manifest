@@ -366,6 +366,38 @@ player blink too often, are too bright, and there are too many of them."
   the layout's stream. `test/greebles.test.js` pins the places and holds
   the three complaints as numbers. The dials are the `DECOR_*` constants.
 
+### Changed (2026-12-22, planets keep their terrain in a texture)
+
+Astra's pick, for the Crawler's RX 540 (Dec 22): bake planet terrain. A
+world's continents and the upwind height its climate reads were worked out
+fresh for every pixel of every planet on every frame: four noise sums, 128
+hashes a pixel, for a pattern that belongs to the world and never changes.
+Now each world draws them once into a texture on the graphics card and
+reads them back with one lookup.
+
+- **What it looks like:** the same. The bake is drawn by the planet
+  shader's own lines, so it is the same field, kept as 512 samples a cube
+  face. Measured on 4,000 points across 8 generated worlds
+  (test/terrainbake.test.js), the shore's colour moves by about one 255th
+  of the step from land to sea at the 99th percentile (2.6 at worst), and
+  the marsh edge, the sharpest edge the terrain drives, by about four. The
+  texture is only read where one of its samples covers two pixels or
+  fewer; closer than that, as on the ground at your feet, the terrain is
+  worked out live exactly as before.
+- **When:** a world at least 120 pixels across its radius is baked one
+  sixth a frame, so it takes six frames, and reads the bake from then on.
+  Three worlds are kept at once (6.3 MB of video memory each); a fourth
+  takes the place of the one not drawn for the longest, once that one has
+  gone unseen for 120 frames (two seconds at 60 frames a second).
+- **Gas and ice giants** have no terrain and are untouched.
+- **A card that cannot draw into half-float textures**, or a driver that
+  refuses one, gets the planet shader as it was and loses nothing.
+
+Not yet seen on the Crawler itself: tested with the GLSL reference compiler
+and a pretend graphics card, not real hardware.
+
+**Saves:** unaffected. Nothing here is saved.
+
 ### Fixed (2026-12-20, a hoist car standing in its shaft mouth)
 
 Astra, with a picture from Anchor Yard: "this thing should not block the
