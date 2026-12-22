@@ -16821,6 +16821,83 @@
     }
   }
 
+  /* THE FILAMENTS, BATCHED (2026-12-22). Astra, on the Crawler's RX 540:
+   * "the slip space effect is very expensive ... I expect it is the number
+   * of particles on screen during the jump." It was: not the pixels (the
+   * streaks paint about a third of the screen) but the calls. Each of the
+   * 460 streaks was stroked twice on its own, 920 canvas strokes a frame,
+   * each with a colour string built and parsed, and a canvas pays for every
+   * stroke whether it is long or one pixel. That was three quarters of the
+   * tunnel's drawing.
+   *
+   * So the streaks are sorted into buckets that share a look, and each
+   * bucket is one path and one stroke. A streak's place on screen is
+   * exactly where it was; only its colour, alpha and width are snapped to
+   * its bucket's: FIL_DEPTH_BINS steps of depth (what drives the colour
+   * flip, the fade-in and the swelling), three widths and two hues (each
+   * streak's own, fixed for the tunnel). Every step of depth is closer
+   * than the eye can tell in a streak that is moving, and additive
+   * blending is the same in any order, so drawing them by bucket instead
+   * of one by one changes nothing else. The halo pass ignores hue: at its
+   * alpha the difference is a few levels of red. Worst case ~108 strokes. */
+  var FIL_DEPTH_BINS = 12, FIL_WIDTHS = 3, FIL_HUES = 2;
+  var FIL_BUCKETS = null;
+  function filamentClass(s) {
+    if (s.wc === undefined) {
+      var wf = (s.width - 0.7) / 2.1;
+      s.wc = Math.max(0, Math.min(FIL_WIDTHS - 1, Math.floor(wf * FIL_WIDTHS)));
+      s.hc = Math.max(0, Math.min(FIL_HUES - 1, Math.floor(s.hue * FIL_HUES)));
+    }
+  }
+  function drawFilaments(ctx, cx, cy, maxR, T, I, stars, spin) {
+    var nb = FIL_DEPTH_BINS * FIL_WIDTHS * FIL_HUES, b, i;
+    if (!FIL_BUCKETS) { FIL_BUCKETS = []; for (b = 0; b < nb; b++) FIL_BUCKETS.push([]); }
+    for (b = 0; b < nb; b++) FIL_BUCKETS[b].length = 0;
+    for (i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      var fu = (s.z + T * s.speed * 0.26) % 1;
+      var fu2 = Math.min(1, fu + 0.03 + 0.14 * s.speed);
+      var r0 = hyperRadius(fu, maxR), r1 = hyperRadius(fu2, maxR);
+      if (r1 < 1.5) continue;
+      filamentClass(s);
+      var an = s.a + spin * (1 + s.twist * 0.5) + fu * 0.45 * s.twist;
+      var ca = Math.cos(an), sa = Math.sin(an);
+      var db = Math.min(FIL_DEPTH_BINS - 1, Math.floor(fu * FIL_DEPTH_BINS));
+      FIL_BUCKETS[(db * FIL_WIDTHS + s.wc) * FIL_HUES + s.hc]
+        .push(cx + ca * r0, cy + sa * r0, cx + ca * r1, cy + sa * r1);
+    }
+    ctx.lineCap = 'round';
+    for (var pass = 0; pass < 2; pass++) {
+      for (var d = 0; d < FIL_DEPTH_BINS; d++) {
+        var fuc = (d + 0.5) / FIL_DEPTH_BINS;
+        var al = Math.min(1, 0.2 + fuc * 1.1) * I * (pass ? 0.75 : 0.18);
+        if (al <= 0.001) continue;
+        for (var wc = 0; wc < FIL_WIDTHS; wc++) {
+          var wid = (0.7 + 2.1 * (wc + 0.5) / FIL_WIDTHS) * (0.4 + fuc * 1.4) * (pass ? 1 : 3);
+          var started = false;
+          for (var hc = 0; hc < FIL_HUES; hc++) {
+            var seg = FIL_BUCKETS[(d * FIL_WIDTHS + wc) * FIL_HUES + hc];
+            if (!seg.length) continue;
+            /* The core pass strokes each hue on its own; the halo pass
+             * gathers both hues into one path (see above). */
+            if (!started || pass) {
+              if (started) ctx.stroke();
+              ctx.strokeStyle = riftFilament(fuc, pass ? (hc + 0.5) / FIL_HUES : 0.5, al);
+              ctx.lineWidth = wid;
+              ctx.beginPath();
+              started = true;
+            }
+            for (var k = 0; k < seg.length; k += 4) {
+              ctx.moveTo(seg[k], seg[k + 1]);
+              ctx.lineTo(seg[k + 2], seg[k + 3]);
+            }
+          }
+          if (started) ctx.stroke();
+        }
+      }
+    }
+  }
+
   function drawHyperspace(ctx, w, h, hyper, overlay) {
     var cx = w / 2, cy = h / 2;
     var maxR = Math.hypot(w, h) * 0.62;
@@ -16899,26 +16976,9 @@
       /* Lightning ON the walls (2026-10-21) — see tunnelWallBolts. */
       drawTunnelWallBolts(ctx, cx, cy, maxR, T, I);
       ctx.globalCompositeOperation = 'lighter';
-      /* The filaments, streaming past: soft, two passes each. */
-      ctx.lineCap = 'round';
-      for (var i = 0; i < stars.length; i++) {
-        var s = stars[i];
-        var fu = (s.z + T * s.speed * 0.26) % 1;
-        var fu2 = Math.min(1, fu + 0.03 + 0.14 * s.speed);
-        var r0 = hyperRadius(fu, maxR), r1 = hyperRadius(fu2, maxR);
-        if (r1 < 1.5) continue;
-        var an = s.a + spin * (1 + s.twist * 0.5) + fu * 0.45 * s.twist;
-        var ca = Math.cos(an), sa = Math.sin(an);
-        var al = Math.min(1, 0.2 + fu * 1.1) * I;
-        for (var pass = 0; pass < 2; pass++) {
-          ctx.strokeStyle = riftFilament(fu, s.hue, al * (pass ? 0.75 : 0.18));
-          ctx.lineWidth = s.width * (0.4 + fu * 1.4) * (pass ? 1 : 3);
-          ctx.beginPath();
-          ctx.moveTo(cx + ca * r0, cy + sa * r0);
-          ctx.lineTo(cx + ca * r1, cy + sa * r1);
-          ctx.stroke();
-        }
-      }
+      /* The filaments, streaming past: soft, two passes each, batched
+       * (drawFilaments). */
+      drawFilaments(ctx, cx, cy, maxR, T, I, stars, spin);
       ctx.globalCompositeOperation = 'source-over';
       /* THE WAY OUT: blue, growing at the far end through the last of the
        * tunnel, and gaping through the first third of the exit. */
@@ -22671,6 +22731,8 @@
     CRUISE_SKY_BETA: CRUISE_SKY_BETA, CRUISE_TOP_BETA: CRUISE_TOP_BETA, C_KMS: C_KMS,
     hyperStars: hyperStars,
     hyperRadius: hyperRadius,
+    drawFilaments: drawFilaments,
+    FIL_DEPTH_BINS: FIL_DEPTH_BINS,
     drawHoloTarget: drawHoloTarget,
     queueHoloTarget: queueHoloTarget, drawHoloTargets: drawHoloTargets, placeHoloLabels: placeHoloLabels,
     freeSpot: freeSpot,

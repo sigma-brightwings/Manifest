@@ -4993,6 +4993,38 @@ console.log('--- the tunnel, drawn ---');
     check('drawHyperspace still takes its old arguments', k1 >= 4);
   })();
 
+  /* THE FILAMENTS, BATCHED (2026-12-22): the tunnel's 460 streaks used to
+   * be 920 strokes a frame, which is what made the jump expensive on the
+   * Crawler's RX 540. They are now drawn a bucket at a time; every streak
+   * must still be drawn, in the same place, in far fewer strokes. */
+  (function () {
+    var R = W.Render, stars = R.hyperStars();
+    function fil() {
+      var c = { strokes: 0, segs: 0, widths: [], styles: [] };
+      c.beginPath = function () {}; c.lineTo = function () {};
+      c.moveTo = function () { c.segs++; };
+      c.stroke = function () { c.strokes++; c.widths.push(c.lineWidth); c.styles.push(String(c.strokeStyle)); };
+      return c;
+    }
+    var worst = 0, allDrawn = true, sane = true;
+    [0, 0.37, 1.9, 4.2, 9.75].forEach(function (T) {
+      var maxR = Math.hypot(1600, 900) * 0.62, want = 0;
+      stars.forEach(function (s) {
+        var fu = (s.z + T * s.speed * 0.26) % 1, fu2 = Math.min(1, fu + 0.03 + 0.14 * s.speed);
+        if (R.hyperRadius(fu2, maxR) >= 1.5) want++;
+      });
+      var c = fil();
+      R.drawFilaments(c, 800, 450, maxR, T, 1, stars, T * 0.10);
+      worst = Math.max(worst, c.strokes);
+      if (c.segs !== want * 2) allDrawn = false;      // a halo and a core each
+      c.widths.forEach(function (w) { if (!(w > 0 && w < 40)) sane = false; });
+      c.styles.forEach(function (st) { if (!/^rgba\(\d+,\d+,\d+,[0-9.]+\)$/.test(st)) sane = false; });
+    });
+    check('every tunnel streak is still drawn, halo and core', allDrawn);
+    check('the streaks take a few dozen strokes, not 920', worst > 0 && worst <= 120, worst + ' strokes');
+    check('their widths and colours are ordinary canvas values', sane);
+  })();
+
   // The streaks belong to the tunnel, not to the frame: same set every time.
   var a = W.Render.hyperStars(), b = W.Render.hyperStars();
   check('the tunnel is the same tunnel every jump', a === b && a.length > 100,

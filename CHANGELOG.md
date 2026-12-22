@@ -40,6 +40,28 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-22, the slipspace tunnel draws in far fewer strokes)
+
+Astra, on the Crawler's RX 540: "the slip space effect is very expensive.
+I expect it is the number of particles on screen during the jump."
+
+- It was the streaks, but not their pixels: all 460 of them together paint
+  about a third of the screen. Each was stroked twice on its own, 920
+  canvas strokes a frame, and the canvas pays for every stroke however
+  short. That was 920 of the tunnel's 1,157 strokes.
+- Now streaks that look alike are drawn together, one stroke for each
+  group: 108 strokes at most, 339 for the whole tunnel (the vein web is
+  most of the rest). Every streak is in the same place as before; its
+  colour, brightness and width are rounded to its group's, in 12 steps of
+  depth, three widths and two tints. Side by side the frames differ by
+  under 2 levels of 255 on average.
+- Not measured on a real graphics card: there is none where this was made.
+  Worth watching on the Crawler: the frame rate in the tunnel, and whether
+  the streaks still swell and turn from violet to red as smoothly as they
+  pass you.
+
+**Saves:** unaffected.
+
 ### Added (2026-12-21, the shield brake)
 
 Astra: "for the braking can we have the shields turned up higher for faster
