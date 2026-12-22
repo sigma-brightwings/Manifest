@@ -9406,6 +9406,14 @@
       G.t += G.lastDtSim;
       G.warpIndex = 0;
       G.arrivalPose = Sim.stepArrival(G.ship, G.sys, G.t);
+      /* BUILT BEFORE IT IS SHOWN (2026-12-22): on her stand with the outer
+       * doors still closing, the deck she is about to be drawn in is laid
+       * out and meshed now, so the frame the view changes in builds
+       * nothing (restingArrivalPort). A no-op once cached. */
+      if (glLive() && !seaBerth() && restingArrivalPort(false) && hangarHere(false)) {
+        var warm = hangarPlan();
+        if (warm && warm.hangar && global.Walk.meshFor) global.Walk.meshFor(warm);
+      }
       /* LET GO ON THE PAD (2026-12-20; Sim.stepArrival's `toPad`). The
        * rail has just ended inside the outer doors with the doors open,
        * and the pilot has to be TOLD, or she sits there waiting for a
@@ -15514,8 +15522,9 @@
     var hullOf = function (id) { return (Combat.HULLS && Combat.HULLS[id]) || {}; };
     var me = hullOf(s.hullId || 'talon');
     out.push({ id: 'current', size: me.size || 'S', name: s.shipName || me.name || 'your ship', current: true });
+    var here = hangarPortId();
     (G.fleet || []).forEach(function (r) {
-      if (r.port !== s.docked) return;
+      if (r.port !== here) return;
       if (r.star && G.here && r.star !== G.here.id) return;
       out.push({ id: r.id, size: hullOf(r.hullId).size || 'M', name: r.name || hullOf(r.hullId).name || 'ship' });
     });
@@ -15727,8 +15736,9 @@
                      /* Under a false transponder the board has a false name
                       * for her and none for her master. */
                      captain: idn && idn.disguised ? null : 'Captain ' + (G.pilotName || 'unnamed') });
+    var hereId = hangarPortId();
     (G.fleet || []).forEach(function (rec) {
-      if (rec.port !== s.docked) return;
+      if (rec.port !== hereId) return;
       if (rec.star && G.here && rec.star !== G.here.id) return;
       var stub = { hullId: rec.hullId, paint: rec.paint }, park = parkOf(stub);
       var k = seat('f|' + rec.id, RNG.hashString('berth|' + rec.id) % n, park);
@@ -15918,14 +15928,86 @@
     var op = Render.outsidePlan(s);
     return !!(op && op.ramp);
   }
+  /* ON HER STAND, NOT YET DOCKED (2026-12-22). Astra: "the exterior of the
+   * ship in berth lands and a concourse just appears around it". The rail
+   * draws her in through the STATION MODEL's bay; the moment it ends,
+   * dockShip sets `docked`, berthHangar turns true, and in that one frame
+   * the model is dropped (drawBody's hangarChase skip) and the walking
+   * deck's hangar - its own walls, signs, lamps, the other hulls in their
+   * berths and the people - is drawn round her instead. On a first visit
+   * the deck was also built in that frame, so the swap came with a hitch.
+   *
+   * The rail's last stretch is already the berth she will be docked in:
+   * measured over 960 berths (every orbital model, arrival-sweep), the pose
+   * dockShip parks her at is the rail's end pose to the millimetre, and on
+   * a straight berth she is there, at rest, from the start of `settle`.
+   * So the hand-over can happen on the rail instead of at its end:
+   *
+   *   AT REST  - she is where she will be docked (any doors). The deck is
+   *              BUILT now, while the outer doors close, so nothing is
+   *              built in the frame the view changes.
+   *   SEALED   - at rest with the outer doors shut behind her. The deck is
+   *              DRAWN from here, in place of the model, exactly as it is
+   *              once docked: same room, same frame, behind shut doors, so
+   *              no opening the model has and the deck has not goes away.
+   *
+   * A berth reached through a heavy bay is only at rest at the very end of
+   * its transfer, so it hands over where it always did. Null otherwise.
+   * Compared in the station's own frame (her end pose is cached per
+   * arrival, in metres off the entrance), because the station moves. */
+  var REST_M = 0.05;                      // five centimetres off her park point
+  var restCache = { key: null, at: null };
+  function restingArrivalPort(sealed) {
+    var s = G.ship, a = s && s.arrival, ap = G.arrivalPose;
+    if (!a || a.reverse || !ap || !G.sys || s.docked || G.aboard || G.walk || G.eva) return null;
+    var port = G.sys.byId[a.port];
+    if (!port || port.surface || port.seaPlatform || !Sim.portBasis || !Sim.shipArrivalPose || !Sim.arrivalTotal) return null;
+    if (sealed && !(ap.gates && ap.gates.apron >= 0.999)) return null;
+    var basis = Sim.portBasis(port, G.sys, G.t);
+    if (!basis || !basis.entrance) return null;
+    function local(pos) {
+      var d = V.sub(pos, basis.entrance.pos);
+      return [V.dot(d, basis.east), V.dot(d, basis.north), V.dot(d, basis.up)];
+    }
+    var key = port.id + '|' + a.berth + '|' + a.at;
+    if (restCache.key !== key) {
+      var end = Sim.shipArrivalPose(s, port, G.sys, G.t, a.berth, Sim.arrivalTotal(port, a.berth));
+      restCache = { key: key, at: end ? local(end.pos) : null };
+    }
+    if (!restCache.at || !s.pos) return null;
+    var q = local(s.pos), e = restCache.at;
+    var off = Math.hypot(q[0] - e[0], q[1] - e[1], q[2] - e[2]) * 1000;
+    return off <= REST_M ? port : null;
+  }
+  /* The port her hangar is in: where she is docked, or the one whose stand
+   * she is resting on at the end of the rail (restingArrivalPort). The
+   * fleet and the berth roster read it, so the deck built on the rail is
+   * the deck she docks into - the same key, not a second build. */
+  function hangarPortId() {
+    var s = G.ship;
+    if (s && s.docked && s.docked !== 'tube') return s.docked;
+    var rp = restingArrivalPort(false);
+    return rp ? rp.id : null;
+  }
+  /* Her hangar, berthed or resting on her stand (`sealed`: only once the
+   * outer doors are shut; see restingArrivalPort). The walking code keeps
+   * asking berthHangar, which is about being docked. */
+  function hangarHere(sealed) {
+    if (berthHangar()) return true;
+    var s = G.ship;
+    if (!s || (s.tether && s.tether.joined) || !restingArrivalPort(sealed)) return false;
+    if (!global.Walk || !global.Walk.hangarToShip || !Render.outsidePlan) return false;
+    var op = Render.outsidePlan(s);
+    return !!(op && op.ramp);
+  }
   /* Her measure, in her cockpit's metres (render.js hangarSpec, moved
    * there 2026-11-03 so walk.test.js builds the same hangar). */
   function hangarSpec(ship) { return Render.hangarSpec ? Render.hangarSpec(ship) : null; }
   /* The deck plan for this port with her hangar in it, built once per
    * port and ship (and per fleet here) and kept while she is berthed. */
   function hangarPlan() {
-    if (!berthHangar()) { hangarCache = null; return null; }
-    var s = G.ship, port = G.sys && G.sys.byId ? G.sys.byId[s.docked] : null;
+    if (!hangarHere(false)) { hangarCache = null; return null; }
+    var s = G.ship, port = G.sys && G.sys.byId ? G.sys.byId[hangarPortId()] : null;
     if (!port) return null;
     var ships = walkShips();
     var key = port.id + '|' + (port.livery || 'civ') + '|' + (s.hullId || '') + '|' + ships.map(function (x) { return x.id + x.size; }).join(',') +
@@ -16197,7 +16279,7 @@
   function hangarChaseRaw() {
     if (G.viewMode === 'cockpit' || G.walk || G.focus && !G.followShip) return null;
     if (typeof mapMode === 'function' && mapMode()) return null;
-    if (!glLive() || !berthHangar() || seaBerth()) return null;
+    if (!glLive() || !hangarHere(true) || seaBerth()) return null;
     var hp = hangarPlan();
     return hp && hp.hangar ? hp : null;
   }
@@ -16208,7 +16290,7 @@
   function hangarSeat() {
     if (G.viewMode !== 'cockpit' || G.walk || G.eva) return null;
     if (typeof mapMode === 'function' && mapMode()) return null;
-    if (!glLive() || !berthHangar() || seaBerth()) return null;
+    if (!glLive() || !hangarHere(true) || seaBerth()) return null;
     var hp = hangarPlan();
     return hp && hp.hangar ? hp : null;
   }
@@ -23513,7 +23595,11 @@
      * is nothing of the rest of the station to see either. Zoomed out past
      * its wall (G.hangarOut, 2026-11-02) hangarChase is null and the
      * station is drawn again — that, cut away round her, is the outside. */
-    if (b.kind === 'station' && G.ship.docked === b.id && (hangarChase() || hangarSeat() || hangarAboard())) return;
+    /* And on her stand at the end of the rail, doors shut behind her: the
+     * same room, handed over before dockShip rather than at it
+     * (restingArrivalPort, 2026-12-22). */
+    if (b.kind === 'station' && (G.ship.docked === b.id || (G.ship.arrival && G.ship.arrival.port === b.id)) &&
+        (hangarChase() || hangarSeat() || hangarAboard())) return;
 
     if (b.kind === 'station') {
       /* Same scale rule as everything else: real geometry once it would

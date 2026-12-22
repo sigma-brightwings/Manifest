@@ -64,7 +64,7 @@ var GROUPS = {
     'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/stationlift.test.js', 'test/liftrecess.test.js',
     'test/liftgates.test.js', 'test/textoverlap.test.js', 'test/stationberths.test.js'
   ],
-  berths: ['test/berths.test.js', 'test/interiors.test.js'],
+  berths: ['test/berths.test.js', 'test/interiors.test.js', 'test/arrivalrest.test.js'],
   ships: [
     'test/outside.test.js',
     'test/ships.test.js', 'test/shipyard.test.js', 'test/start.test.js', 'test/showcase.test.js', 'test/devlaunch.test.js',
