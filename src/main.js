@@ -21400,7 +21400,9 @@
       ctx.font = 'bold 12px ui-monospace, monospace';
       /* The ID in the ship's own colour, so the line you are reading and
        * the dot on the radar are the same ship without a lookup. */
-      ctx.fillStyle = L.phase === 'moored' ? MFD_DIM : '#9fd4ff';
+      /* A port's controller in amber and a ship in a fight in red, so the
+       * door and the trouble stand out from the traffic (2026-12-22). */
+      ctx.fillStyle = L.fight ? '#ff6b6b' : L.control ? '#ffd36b' : L.phase === 'moored' ? MFD_DIM : '#9fd4ff';
       ctx.fillText(L.id, 12, y);
       ctx.fillStyle = MFD_INK;
       ctx.fillText(clipText(L.text, Math.max(8, Math.floor((msgRight - msgX) / chW))), msgX, y);

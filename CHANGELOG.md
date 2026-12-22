@@ -40,6 +40,46 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-22, ships that fight and ships that queue)
+
+Astra, on a call: "we're gonna need some rudimentary AI for the NPC ships.
+Because I haven't seen a single NPC ship firing upon another nor have I
+actually seen one like waiting in line for docking permission."
+
+Both already existed under the hood and neither could be seen. NPC fights
+(aggression.js) only ever started inside the 3,000 km bubble round you,
+with a pirate awake there and prey no cutter was near; measured with
+`tools/measure-npc-fights.cjs`, a pirate was awake near the player in none
+of the sampled runs. The berth queue (`bookVisit`, since 2026-11-03) held
+ships in the roads, but the channel said "waiting on a slot" whether a ship
+was next in or would never get a berth.
+
+- **Robberies you can find.** The economy already decides which arrivals a
+  pirate system's ships make robbed (`Economy.raidedArrival`). Each of those
+  robberies now has a time and a place: a seeded point mid-crossing, where
+  her timetable has her. It goes out on the open band for 20 minutes
+  ("calling for help - under attack"). Within 3,000 km of her while it is
+  on, it is staged for real: one of the system's pirates is woken alongside
+  her and the existing fight plays out, demand, her answer, guns, stripping,
+  and any cutter close enough to see it (`src/raids.js`). About one robbery
+  per game day in a typical pirate system, four or more in the worst.
+- **Fights on the channel.** Ships in a fight now talk on the CHATTER page,
+  in red: "heave to and cut your drive", "mayday, returning fire", "cut your
+  drive and stand by to be boarded", "breaking off, we have what we came
+  for".
+- **The door, out loud.** In the last tenth of her crossing a ship calls the
+  port for clearance, then has her answer: cleared in, told to hold for so
+  long, or no berth this visit. Holding, she says her place in the line
+  ("number 3 for Low Vault, holding in the roads"), which is the order the
+  bookings let ships in. Each port in range has a controller line, in amber:
+  who it just cleared, who is holding, and who is next in.
+
+Nothing here is stored: it is all read off the timetable and the clock.
+
+### Saves (2026-12-22)
+
+Unaffected. No new saved fields.
+
 ### Added (2026-12-21, the shield brake)
 
 Astra: "for the braking can we have the shields turned up higher for faster
