@@ -40,6 +40,38 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-22, the cylinders' arm A lift rides flush at both ends)
+
+Astra, before 1.9.0: "Right now its head stops 37 m down inside a third
+opening in the hall floor, and its foot is a tube through open space ...
+The ship should ride arm A the whole way, flush at both ends, like arms B
+and C."
+
+- **Arm A's head comes up flush into the hall floor.** The car used to stop
+  with its deck 42 m (cylinder-m; 46 m on the L, 57 m on the S) under an
+  opening in the hall floor, with the bore's roof standing 12 m proud of
+  the floor at one end. Now the car rides on up until its deck is level
+  with the floor, the opening is plated with the floor's own slab around
+  the car, and what of the bore stood over the floor is cut off level with
+  it. At the top she drives straight off the car onto the hall floor. The
+  car's rails carry on up under it where the bore's floor stopped short,
+  and the top blast door stays under the floor. When nobody has sent for
+  the car it rests up there, so the hall floor is whole.
+  (`Render liftHeads`, `Sim seatRide`)
+- **Arm A's foot stops at a landing in the room over the pod.** The bore
+  comes down through the pod's roof into a roofed room, open to the pod
+  below, and the car used to hang there in the air with nothing to drive
+  onto. Now the car comes down a little further, until there is a hull's
+  height between its deck and that room's roof, and a landing is built
+  flush with its deck, held by beams to the room's walls. She sets down on
+  it and drives straight onto the car, and leaves the same way. The tube
+  is not cut back, since past its door it is the station's outer skin.
+  (`Render chamberPlan`, `liftLandings`)
+- Every other lift was checked: none has the same fault. The cradle's
+  hoist head still stands 20 m under a small opening (79 x 93 m), too small
+  for its car to come up through, and it says so in `lib.heads`.
+- Saves are untouched.
+
 ### Changed (2026-12-21, the Capital and the Carrier are smaller, with fewer rooms)
 
 Astra, aboard the Capital: "There are too many rooms for how little stuff
@@ -99,9 +131,7 @@ inside of so it is flush with the floor."
   and the car was left on a landing on columns 60 m over the floor. The
   opening is now plated with the floor's own slab and the recess cut
   through the plate (test/liftmouth.test.js).
-- Not fixed: the cylinders' arm A, whose head stops 37 m down inside a
-  third opening in the hall floor and whose foot is a tube through open
-  space. It still says why in `lib.recesses` and `lib.landings`.
+- The cylinders' arm A was fixed on 2026-12-22 (see above).
 - Saves are untouched.
 
 ### Changed (2026-12-21, your scars last until a yard)
@@ -656,10 +686,9 @@ only, a room on board the ship or a panel on the MFD."*
 
 ### Not built (station lifts)
 
-- **The cylinder stations' arm A lifts still end in mid-air.** Arm A's bore
-  runs on past its foot through open space, so a landing there would be
-  outside the station. `lib.landings` says so for each one. It wants the
-  art changed.
+- ~~The cylinder stations' arm A lifts still end in mid-air.~~ Fixed on
+  2026-12-22: its head is flush with the hall floor and its foot stops at a
+  landing in the room over the pod.
 - **The widest hulls ride with one side in the bore wall on the
   cylinders' arms B and C.** Those bores are rolled and sit off the car's
   middle, and at hull height the low side wall is about 7 m from her
