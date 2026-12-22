@@ -12260,6 +12260,8 @@
     /* The rift she just came out of is hers, not the timetable's: not on the
      * traffic toggle. */
     if (!inside) drawArrivalRift(ctx, cam);
+    /* A magnetic field you can see, and the storm that lights it up. */
+    if (!inside) drawFieldLines(ctx, cam);
 
     if (G.showTraffic && !inside) drawTraffic(ctx, cam);
 
@@ -12941,6 +12943,104 @@
       Render.drawBolts2D(ctx, bolts, Render.BOLT_TINT_ARRIVE);
     }
     arr.a.screen = { p: p, H: H, along: along };
+  }
+
+  /* ---- A FIELD YOU CAN SEE (2026-12-22, fieldlines.js) --------------------
+   * Astra: "when flying near anything with a strong magnetic field, you
+   * should be able to see the field lines ... apparent during a CME flare
+   * which interacts with the magnetic field of a planet, similar to ship
+   * shields." And: the ship "should need magnetometer grade 1 at least to
+   * view the field, but the other effects like aurorae getting brighter have
+   * to be visible without one installed."
+   *
+   * Two halves, then. EVERY world with a field and air learns how hard a
+   * storm is pressing on it (FieldLines.setStorm), which gl.js's aurorae read
+   * whether or not anything is fitted. The lines themselves are drawn only
+   * with a magnetometer, as glowing strokes on the world layer: the half of
+   * each line on the near side of the world at its near limb's depth, the far
+   * half behind the world, so the planet covers what it should.
+   *
+   * The storm is Stellar.exposureAt at the world's own position, the same
+   * schedule that drains a ship's shield, so a world and a ship beside it
+   * light up together. Asked a few times a second, wall clock, not per frame. */
+  var FIELD_STORM_EVERY = 0.3;   // s, wall clock
+  var fieldStormAt = 0, fieldStormSys = null;
+  function updateFieldStorms(cam, nowS) {
+    var FL = global.FieldLines, St = global.Stellar;
+    if (!FL || !G.sys) return;
+    if (fieldStormSys !== G.sys) { FL.clearStorms(); fieldStormSys = G.sys; fieldStormAt = 0; }
+    if (nowS - fieldStormAt < FIELD_STORM_EVERY) return;
+    fieldStormAt = nowS;
+    if (!St || !St.exposureAt) return;
+    for (var i = 0; i < G.sys.bodies.length; i++) {
+      var b = G.sys.bodies[i];
+      if (b.kind === 'star' || !b.magnetosphere) continue;
+      var pos = Sim.bodyPosition(b, G.sys, G.t);
+      /* Only a world big enough on screen to show its aurorae or its lines
+       * is worth the question; the rest keep their last answer, which a
+       * storm passing them unseen does not matter to. */
+      var q = cam.project(pos), d = V.dist(cam.eye, pos);
+      var px = q ? q.scale * FL.standoff(b.radius, b.magnetosphere.strength, 0) : 0;
+      if (px < 8 && d > b.radius * 4) continue;
+      var ex = St.exposureAt(G.sys, pos, G.t);
+      FL.setStorm(b, FL.stormLevel(ex.storm));
+    }
+  }
+  function drawFieldLines(ctx, cam) {
+    var FL = global.FieldLines;
+    if (!FL || !G.sys || G.hyper) return;
+    var nowS = performance.now() / 1000;
+    updateFieldStorms(cam, nowS);
+    var C = global.Combat;
+    if (!(C && C.magLevel && C.magLevel(G.ship) >= 1)) return;
+    var list = FL.candidates(G.sys);
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i], b = c.body;
+      var pos = Sim.bodyPosition(b, G.sys, G.t);
+      var storm = c.star ? 1 : FL.stormOf(b);
+      var q = cam.project(pos);
+      var d = V.dist(cam.eye, pos);
+      var rmp = FL.standoff(c.R, c.strength, storm);
+      var px = q ? q.scale * rmp : (d < rmp * 3 ? 1e4 : 0);
+      var I = FL.intensity(px, storm);
+      if (I <= 0.01) continue;
+      var axis, GLm = global.GLWorld;
+      var sp = GLm && GLm.spinOf ? GLm.spinOf(b, G.t) : { ax: { x: 0, y: 0, z: 1 }, phase: 0 };
+      var magDef = c.star ? { tilt: 0.5, az: 0 } : b.magnetosphere;
+      axis = GLm && GLm.magAxis ? GLm.magAxis(magDef, sp.ax, sp.phase) : sp.ax;
+      var sun = c.star ? V.norm(V.sub(cam.eye, pos)) : V.norm(V.sub(primaryStarPos(pos), pos));
+      var lines = FL.lines(c.R, c.strength, axis, sun, storm);
+      var toEye = V.norm(V.sub(cam.eye, pos));
+      var front = [], back = [];
+      var col = FL.colourOf(b);
+      /* A storm shimmers: each line flickers a little on its own beat, as a
+       * shield's skin does under the same storm. */
+      for (var j = 0; j < lines.length; j++) {
+        var ln = lines[j], lvl = I * ln.w * (storm > 0.05 ? 0.85 + 0.15 * Math.sin(nowS * 3.1 + j * 1.7) : 1);
+        var core = 0.6 + 0.6 * storm, halo = 2.2 + 3 * storm;
+        var seg = null, segFront = null;
+        for (var k = 0; k < ln.pts.length; k++) {
+          var p = ln.pts[k];
+          var s = cam.project({ x: pos.x + p.x, y: pos.y + p.y, z: pos.z + p.z });
+          var isFront = V.dot(p, toEye) >= 0;
+          if (!s || (seg && isFront !== segFront)) {
+            if (seg && seg.length > 1) (segFront ? front : back).push({ pts: seg, core: core, halo: halo, I: lvl });
+            seg = null;
+            if (!s) continue;
+          }
+          if (!seg) { seg = []; segFront = isFront; }
+          seg.push([s.x, s.y]);
+        }
+        if (seg && seg.length > 1) (segFront ? front : back).push({ pts: seg, core: core, halo: halo, I: lvl });
+      }
+      if (glLive() && global.GLWorld.queueBolts) {
+        var near = Math.max(0.001, d - c.R);
+        if (back.length) global.GLWorld.queueBolts(back, col, d + c.R * 0.2);
+        if (front.length) global.GLWorld.queueBolts(front, col, near);
+      } else if (front.length) {
+        Render.drawBolts2D(ctx, front, col);
+      }
+    }
   }
   /* The arcs from the rift's lips to her shield while she is still close
    * enough to be reached. Rebuilt every few hundredths of a second, so they

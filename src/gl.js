@@ -6047,10 +6047,18 @@
     var c1 = rgb(cols[0], [0.3, 1, 0.6]), c2 = rgb(cols[1], [1, 0.3, 0.5]);
     var vis = mag.strength * Math.min(1, 0.3 + airAmount / 0.6 * 0.7);
     var colat = 0.36 + 0.10 * (mag.activity - 0.5) - 0.06 * (mag.strength - 0.5);
+    /* A STORM ON THE WORLD (2026-12-22, fieldlines.js): a CME pressing on the
+     * field drives the aurorae brighter and pushes the ovals toward the
+     * equator, the way a big storm puts them over places that never see
+     * them. Seen by everyone, magnetometer or not (Astra). */
+    var FL = global.FieldLines, st = FL && FL.stormOf ? FL.stormOf(b) : 0;
+    var act = mag.activity;
+    if (st > 0) { vis *= 1 + 2.5 * st; colat += 0.10 * st; act = Math.min(1, act + 0.5 * st); }
     return { mag: [ax.x, ax.y, ax.z, vis],
              a: [c1[0], c1[1], c1[2], colat],
-             b: [c2[0], c2[1], c2[2], mag.activity] };
+             b: [c2[0], c2[1], c2[2], act] };
   }
+  GL.auroraUniforms = auroraUniforms;
 
   var ATMO_TINT = {
     molten:   '#ff9a5c', desert: '#e8c79a', terran: '#8fc4ff',

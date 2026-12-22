@@ -753,6 +753,39 @@ only, a room on board the ship or a panel on the MFD."*
   runs its sweep from the scanner.
 - **Saves:** unaffected. Nothing here is saved.
 
+### Added (2026-12-22, a magnetic field you can see)
+
+Astra: "when flying near anything with a strong magnetic field, you should
+be able to see the field lines. This should be apparent during a CME flare
+which interacts with the magnetic field of a planet, similar to ship
+shields." And: the ship "should need magnetometer grade 1 at least to view
+the field, but the other effects like aurorae getting brighter have to be
+visible without one installed."
+
+- **Field lines, with a magnetometer fitted.** Near a world with a strong
+  field (every gas and ice giant, and the rocks with a stirring core) or a
+  magnetar or pulsar, its dipole is drawn as glowing lines in the world's
+  aurora colour. They leave the ground where the auroral ovals burn, the
+  world covers the half behind it, and they show once the field stands a
+  fair size on screen. (`src/fieldlines.js`, `main.js drawFieldLines`)
+- **The solar wind shapes them.** The side facing the star is pressed in to
+  the magnetopause, which stands off about 12 radii for an Earth-like field
+  and 30 to 40 for a strong giant; the far side is dragged out into a tail.
+  Lines that would cross the magnetopause on the day side are open and are
+  cut there.
+- **A CME lights them up.** When a storm's front is passing the world (the
+  same schedule that drains your shield, `Stellar.exposureAt` at the world's
+  own position), the magnetopause is pushed in, the tail stretches, and the
+  lines burn several times brighter and shimmer.
+- **Aurorae brighten in a storm, for everyone.** The same storm drives a
+  world's aurorae up to three and a half times brighter and pushes the ovals
+  toward the equator. That needs no instrument.
+
+### Saves (a magnetic field you can see)
+
+Unaffected. Nothing is stored: each world's storm is asked again from the
+clock a few times a second.
+
 ### Fixed (2026-12-16, station lifts and launch bays)
 
 - **The inclined station lifts come down to the floor.** Their shafts
