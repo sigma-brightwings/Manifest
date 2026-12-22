@@ -134,6 +134,33 @@ occurs. Not even in the X-ray."*
   1440 by 900, the panel page and the HUD line. In the cockpit the flash
   on the disc itself is behind the canopy glare.
 
+### Changed (2026-12-22, star streaks in cruise, not a blur)
+
+Astra: "There's a weird graphical thing that happens when you rotate the
+camera during a cruise drive jump. It's a weird blurring effect of only the
+starlight ... we just sort of wanted the star track look where you're
+moving fast through space, not the blurry look ... it's very, very heavy on
+the graphics card."
+
+- **Looking round in cruise no longer smears the stars.** Each streak used
+  to be stretched toward where its star had been on screen over the last
+  third of a second, so swinging the camera dragged the whole starfield into
+  a soft blur up to half the screen long. Now a streak hangs off its star
+  along the ship's own motion and stays put in the sky: turning the camera
+  turns the streaks with everything else. Turning the ship still swings
+  them, because the heading moves.
+- **Thinner, crisper streaks.** A flat line with a one-pixel soft edge
+  instead of a gaussian smudge about twice as wide. Lengths are unchanged:
+  longest beside you, none dead ahead, longer with speed.
+- **Lighter on the graphics card.** Measured on 1,600 stars at 1920×1080,
+  the streak quads covered 0.42 to 0.71 of a screen during a 90°/s camera
+  turn and now cover 0.04 to 0.22, turning or not. Still one draw call;
+  no pass added or removed. The per-frame camera history and a string
+  split per star are gone from the CPU side too.
+- **The colour is untouched:** blue-white ahead, red astern.
+
+**Saves:** unaffected. Nothing here is saved.
+
 ### Changed (2026-12-21, your scars last until a yard)
 
 Astra: *"ship scars remain until repairs are done at a space port."*

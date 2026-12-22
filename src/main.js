@@ -4797,7 +4797,6 @@
    *     falling straight into it, so dropping out hands you the local
    *     circular velocity instead.
    */
-  var CRUISE_TAIL_S = 0.35;         // s of wall clock a star's trail remembers
   var CRUISE_MIN = 60;              // km/s
   /* 2000c (2026-10-19). It was 2.0e6 km/s, about 6.7c, and Astra measured
    * what that meant: "That gas giant is 27 minutes flight time from
@@ -11996,25 +11995,15 @@
     /* Cruise smears the sky over the top of the real one. The system stays
      * drawn underneath — you still need to see the planet you are aiming
      * at — which is the difference between this and hyperspace. */
-    /* The trails are where each star APPEARED over the last CRUISE_TAIL_S
-     * seconds of wall clock, so the history keeps the camera, heading and
-     * speed of every recent frame — newest first — and is dropped the
-     * moment cruise ends, so the next one starts clean. Wall clock, not sim
-     * time: a trail is something your eye sees, and time warp should not
-     * stretch it. See Render.drawCruiseWarp. */
+    /* The streaks hang off each star along the ship's motion, in the sky,
+     * so turning the camera turns them with the picture. They used to also
+     * remember where each star sat on screen over the last 0.35 s, which
+     * smeared the whole starfield on every free-look swing (2026-12-22,
+     * Astra: "not the blurry look"). See Render.cruiseTrails. */
     if (G.cruise && !buried && !inside) {
-      var tNow = nowSeconds();
-      var tail = G.cruiseTrail || (G.cruiseTrail = []);
       Render.drawCruiseWarp(ctx, cam, G.stars, G.ship.fwd,
                             G.cruise.speed / Math.max(G.cruise.maxSpeed, 1), w, h,
-                            cruiseBeta, gpuSky, tail);
-      tail.unshift({ r: V.clone(cam.r), u: V.clone(cam.u), f: V.clone(cam.f),
-                     flen: cam.flen, cx: cam.cx, cy: cam.cy,
-                     head: V.clone(G.ship.fwd), beta: cruiseBeta, t: tNow });
-      while (tail.length && tNow - tail[tail.length - 1].t > CRUISE_TAIL_S) tail.pop();
-      if (tail.length > 240) tail.length = 240;
-    } else {
-      G.cruiseTrail = null;
+                            cruiseBeta, gpuSky, null);
     }
 
     /* The star the 2D terminator leans toward: the brightest one from the

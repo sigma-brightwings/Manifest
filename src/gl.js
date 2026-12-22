@@ -2788,9 +2788,12 @@
     'in vec2 vUV;',
     'out vec4 frag;',
     /* x across the quad (-1..1), y along it (0 at the star, 1 at the tail):
-     * a gaussian cross-section for the blur, and a tail that fades out. */
+     * a flat core with a short antialiased edge, and a tail that fades out.
+     * It was a gaussian over a quad 2.2 times the streak's width — a blur,
+     * and most of its fragments were the faint skirt (2026-12-22, see
+     * Render.cruiseTrails' NO CAMERA HISTORY). */
     'void main() {',
-    '  float across = exp(-vUV.x * vUV.x * 3.2);',
+    '  float across = 1.0 - smoothstep(0.45, 1.0, abs(vUV.x));',
     '  float along = pow(1.0 - clamp(vUV.y, 0.0, 1.0), 1.4);',
     '  frag = vec4(vC.rgb, vC.a * across * along);',
     '}'
@@ -4331,6 +4334,16 @@
    * trails, never the rest of the world layer. Returns whether it drew. */
   var trailProg = null, trailUni = null, trailVao = null, trailBuf = null;
   var trailBroken = false, trailData = null;
+  /* Half-width of a trail quad: this times the streak's width, plus px. */
+  var TRAIL_HW_K = 0.5, TRAIL_HW_PX = 0.75;
+  GL.TRAIL_HW_K = TRAIL_HW_K; GL.TRAIL_HW_PX = TRAIL_HW_PX;
+  /* One vertex into trailData, no array literal per segment. */
+  function trailVert(o, x, y, u, v, r, g, b, a) {
+    trailData[o] = x; trailData[o + 1] = y;
+    trailData[o + 2] = r; trailData[o + 3] = g; trailData[o + 4] = b; trailData[o + 5] = a;
+    trailData[o + 6] = u; trailData[o + 7] = v;
+    return o + 8;
+  }
   GL.drawTrails = function (segs) {
     if (!gl || trailBroken || !segs || !segs.length) return false;
     if (!trailProg) {
@@ -4365,18 +4378,18 @@
       var ax = segs[k], ay = segs[k + 1], bx = segs[k + 2], by = segs[k + 3];
       var dx = bx - ax, dy = by - ay, L = Math.sqrt(dx * dx + dy * dy);
       if (!(L > 1e-3)) continue;
-      /* Feathered: the quad is wider than the streak so the gaussian in
-       * FRAG_TRAIL has room to fall off — a soft smear, not a ruled line. */
-      var hw = segs[k + 8] * 0.5 * 2.2 + 1.0;
+      /* The quad is the streak's own width plus about a pixel of edge for
+       * FRAG_TRAIL to antialias in: a track of light, not a smear. (It was
+       * 2.2 times the width plus two pixels, for a gaussian blur.) */
+      var hw = segs[k + 8] * TRAIL_HW_K + TRAIL_HW_PX;
       var nx = -dy / L * hw, ny = dx / L * hw;
       var r = segs[k + 4] / 255, g = segs[k + 5] / 255, b = segs[k + 6] / 255, a = segs[k + 7];
-      var quad = [ax + nx, ay + ny, 1, 0,  ax - nx, ay - ny, -1, 0,  bx + nx, by + ny, 1, 1,
-                  bx + nx, by + ny, 1, 1,  ax - nx, ay - ny, -1, 0,  bx - nx, by - ny, -1, 1];
-      for (var q = 0; q < 24; q += 4) {
-        trailData[o++] = quad[q]; trailData[o++] = quad[q + 1];
-        trailData[o++] = r; trailData[o++] = g; trailData[o++] = b; trailData[o++] = a;
-        trailData[o++] = quad[q + 2]; trailData[o++] = quad[q + 3];
-      }
+      o = trailVert(o, ax + nx, ay + ny, 1, 0, r, g, b, a);
+      o = trailVert(o, ax - nx, ay - ny, -1, 0, r, g, b, a);
+      o = trailVert(o, bx + nx, by + ny, 1, 1, r, g, b, a);
+      o = trailVert(o, bx + nx, by + ny, 1, 1, r, g, b, a);
+      o = trailVert(o, ax - nx, ay - ny, -1, 0, r, g, b, a);
+      o = trailVert(o, bx - nx, by - ny, -1, 1, r, g, b, a);
     }
     if (!o) return true;
     gl.disable(gl.DEPTH_TEST);

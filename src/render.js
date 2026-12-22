@@ -17106,14 +17106,12 @@
     var c = function (x) { return Math.max(0, Math.min(255, x | 0)); };
     return (K2RGB[key] = c(r) + ',' + c(g) + ',' + c(b));
   }
-
-  /* Camera.projectDir, for a camera remembered as plain numbers. */
-  function projectWith(c, d) {
-    var depth = d.x * c.f.x + d.y * c.f.y + d.z * c.f.z;
-    if (depth <= 1e-6) return null;
-    var k = c.flen / depth;
-    return { x: c.cx + (d.x * c.r.x + d.y * c.r.y + d.z * c.r.z) * k,
-             y: c.cy - (d.x * c.u.x + d.y * c.u.y + d.z * c.u.z) * k };
+  /* The same colour as three numbers, cached, so the cruise sky does not
+   * split a string for every star on every frame. */
+  var K2RGB_ARR = {};
+  function k2rgbArr(T) {
+    var key = Math.round(Math.max(1000, Math.min(40000, T)) / 100);
+    return K2RGB_ARR[key] || (K2RGB_ARR[key] = k2rgb(T).split(',').map(Number));
   }
 
   /* THE STREAKS, as geometry: a flat list, nine numbers a segment (ax, ay
@@ -17130,12 +17128,25 @@
    * direction swung back toward the heading by STREAK_REACH(f) radians'
    * worth — which is radial about the vanishing point when you look ahead,
    * converging on the anti-point when you look back, and longest beside
-   * you, all from one rule and wherever the camera is. A turn adds where
-   * the star was on screen at the oldest remembered frame (`trail`, see
-   * main.js), so the streaks swing through a yaw. */
+   * you, all from one rule and wherever the camera is.
+   *
+   * NO CAMERA HISTORY (2026-12-22). Until now a turn also added where the
+   * star had been on screen 0.35 s earlier, so a free-look swing dragged
+   * every star into a long soft smear the width of half the screen — a
+   * motion blur of the starlight and nothing else. Astra: "we just sort of
+   * wanted the star track look where you're moving fast through space, not
+   * the blurry look", and it cost the most exactly when you looked round.
+   * So a streak is now fixed in the SKY: it hangs off the star along the
+   * ship's own motion, and turning the camera only turns the picture, the
+   * way it turns the planets. `trail` is still accepted and ignored. The
+   * streaks are thinner and crisper too (STREAK_WIDTH_*; gl.js
+   * FRAG_TRAIL), a track of light rather than a smudge. The colour —
+   * blue ahead, red astern — is the star pass's and is untouched. */
   var STREAK_REACH_MIN = 0.015;    // radians of sky a streak spans at the slowest
   var STREAK_REACH_MAX = 0.60;     // ... and at the cap
   var STREAK_MAX_SCREEN = 0.55;    // longest streak, as a fraction of the larger screen side
+  var STREAK_WIDTH_MIN = 0.9;      // streak width over the star's own size, at the slowest
+  var STREAK_WIDTH_GAIN = 0.6;     // ... plus this much at the cap (was 1.1 + 1.6, a smear)
 
   function cruiseTrails(cam, stars, headDir, w, h, beta, trail) {
     var segs = [], dots = [];
@@ -17143,7 +17154,6 @@
     if (!f) return { segs: segs, dots: dots };
     var reach = STREAK_REACH_MIN + (STREAK_REACH_MAX - STREAK_REACH_MIN) * f * f;
     var maxLen = Math.max(w, h) * STREAK_MAX_SCREEN;
-    var oldest = trail && trail.length ? trail[trail.length - 1] : null;
     var hx = headDir.x, hy = headDir.y, hz = headDir.z;
     for (var i = 0; i < stars.length; i++) {
       var st = stars[i], d = st.d;
@@ -17153,8 +17163,7 @@
       var sky = cruiseSky(ct, beta);
       var bright = st.b * sky.lum;
       if (bright < 0.03) continue;
-      var base = k2rgb(starTemp(st)).split(',').map(Number);
-      var rgb = skyColour(base, sky);
+      var rgb = skyColour(k2rgbArr(starTemp(st)), sky);
       var a0 = Math.min(1, bright);
 
       /* Where it was: the direction swung toward the heading. */
@@ -17165,13 +17174,9 @@
         var q = cam.projectDir({ x: px / pl, y: py / pl, z: pz / pl });
         if (q) { tx = q.x - p.x; ty = q.y - p.y; }
       }
-      if (oldest) {
-        var hp = projectWith(oldest, d);
-        if (hp) { tx += hp.x - p.x; ty += hp.y - p.y; }
-      }
       var L = Math.sqrt(tx * tx + ty * ty);
       if (L > maxLen) { tx *= maxLen / L; ty *= maxLen / L; L = maxLen; }
-      var width = st.size * (1.1 + 1.6 * f);
+      var width = st.size * (STREAK_WIDTH_MIN + STREAK_WIDTH_GAIN * f);
       if (L >= 0.6) segs.push(p.x, p.y, p.x + tx, p.y + ty, rgb[0], rgb[1], rgb[2], a0 * 0.85, width);
       dots.push(p.x, p.y, rgb[0], rgb[1], rgb[2], a0, st.size * (1 + 0.5 * sky.s));
     }
@@ -17201,7 +17206,7 @@
         for (var pass = 0; pass < 2; pass++) {
           ctx.strokeStyle = 'rgba(' + sg[i + 4] + ',' + sg[i + 5] + ',' + sg[i + 6] + ',' +
                             (sg[i + 7] * (pass ? 0.7 : 0.25)).toFixed(3) + ')';
-          ctx.lineWidth = sg[i + 8] * (pass ? 1 : 2.6);
+          ctx.lineWidth = sg[i + 8] * (pass ? 1 : 1.6);
           ctx.beginPath();
           ctx.moveTo(sg[i], sg[i + 1]);
           ctx.lineTo(sg[i + 2], sg[i + 3]);
