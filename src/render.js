@@ -3624,8 +3624,38 @@
     var want = {};
     sys.ports.forEach(function (p) { var id = portModelFor(p); if (id) want[id] = true; });
     var ids = Object.keys(want).filter(function (id) { return global.PortLib && global.PortLib[id]; });
+    evictPortModelsExcept(ids);
     global.PortGeo.prefetch(ids);
     return ids.length;
+  }
+
+  /* ---- THE STATIONS YOU LEFT BEHIND (2026-12-22) --------------------------
+   * Astra, on the Crawler: "anything that will speed up the game ... is
+   * something we want to do." Every station model ever visited stayed
+   * loaded all session: its triangles, the copies built from them (the
+   * shell with its cars lifted out, the thickened sheets, the doors, the
+   * collision grid) and its buffers on the graphics card - tens of
+   * megabytes a model, never given back.
+   *
+   * On arriving in a system, every model that none of ITS ports wear is
+   * unloaded (PortGeo.unload) and forgotten here by portGeometryArrived,
+   * the same forgetting a late arrival gets: every cache keyed by that
+   * model drops its entry, so nothing still points at the old geometry.
+   * What render.js drops, the collector takes, and gl.js gives the card's
+   * copy back as it goes. Coming back to a model is its first visit again:
+   * prefetched while the jump tunnel is on screen, as it always was, and
+   * built the same, because none of it is random. */
+  function evictPortModelsExcept(keep) {
+    var PG = global.PortGeo;
+    if (!PG || !PG.unload || !PG.unloadable) return 0;
+    var stay = {};
+    (keep || []).forEach(function (id) { stay[id] = true; });
+    var gone = 0;
+    PG.unloadable().forEach(function (id) {
+      if (stay[id]) return;
+      if (PG.unload(id)) { portGeometryArrived(id); gone++; }
+    });
+    return gone;
   }
 
   /* ---- which model a port wears, and it is ONE rule ----------------------
@@ -6387,7 +6417,11 @@
   var ACCENT_MAX_LIGHT = 0.62;
 
   var accentColor = null;
-  var ACCENT_CACHE = (typeof Map === 'function') ? new Map() : null;
+  /* A WeakMap (2026-12-22), not a Map: keyed by the mesh it recoloured, so
+   * a mesh nobody else holds any more can be collected with its recolours,
+   * and its buffers on the card given back (gl.js GIVEN BACK). A Map held
+   * every station mesh ever accented, for the session. */
+  var ACCENT_CACHE = (typeof WeakMap === 'function') ? new WeakMap() : null;
 
   /* Set around one station's meshes and cleared after — exactly the shape
    * setIndoors has, and for exactly the same reason: every paint path a
@@ -22738,7 +22772,7 @@
     portModelFor: portModelFor, STATION_MODELS: STATION_MODELS,
     portRole: portRole, assignPort: assignPort, PORT_ASSIGN: PORT_ASSIGN,
     portLivery: portLivery, ROLE_PATTERNS: ROLE_PATTERNS, PORT_HELD_BACK: PORT_HELD_BACK,
-    prefetchPorts: prefetchPorts, portGeometryArrived: portGeometryArrived,
+    prefetchPorts: prefetchPorts, portGeometryArrived: portGeometryArrived, evictPortModelsExcept: evictPortModelsExcept,
     setMoverRiders: setMoverRiders, setMoverStates: setMoverStates, moverPose: moverPose, splitMovers: splitMovers,
     liftGateOpen: liftGateOpen, GATE_CLEAR: GATE_CLEAR, GATE_RUN: GATE_RUN,
     drawPortCity: drawPortCity, citySpot: citySpot, cityFrame: cityFrame, splitCity: splitCity,

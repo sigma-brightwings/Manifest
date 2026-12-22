@@ -4653,8 +4653,28 @@
     gl.bindVertexArray(null);
 
     mesh._gl = { vao: vaoM, count: tris * 3, id: ++meshSeq, bufs: bufs };
+    if (MESH_FREE) MESH_FREE.register(mesh, { ctx: gl, vao: vaoM, bufs: bufs }, mesh);
     return mesh._gl;
   }
+
+  /* GIVEN BACK WHEN NOBODY HOLDS IT (2026-12-22). A mesh's buffers live on
+   * the card for as long as the mesh object does - and longer: a WebGL
+   * buffer is not freed when the object that named it is collected, so a
+   * mesh dropped by any cache (ARMED_CACHE lets its oldest go at 96, the
+   * station models go when you leave their system) left its five buffers on
+   * the card for the session. Each upload is registered against its mesh,
+   * and when the mesh is collected its buffers and vertex array are
+   * deleted. releaseMesh, which frees them on purpose, takes the mesh off
+   * the register first. Where the engine has no FinalizationRegistry,
+   * nothing changes. */
+  var MESH_FREE = (typeof FinalizationRegistry !== 'undefined')
+    ? new FinalizationRegistry(function (h) {
+        if (!gl || h.ctx !== gl) return;
+        for (var i = 0; i < h.bufs.length; i++) gl.deleteBuffer(h.bufs[i]);
+        gl.deleteVertexArray(h.vao);
+        GL.meshesFreed = (GL.meshesFreed || 0) + 1;
+      })
+    : null;
 
   /* GIVE A MESH'S VIDEO MEMORY BACK. Every other mesh in the game is built
    * once and lives for the session, so nothing ever needed this. The cut
@@ -4663,6 +4683,7 @@
    * the wheel would leave five buffers behind on the card for good. */
   GL.releaseMesh = function (mesh) {
     if (!gl || !mesh || !mesh._gl) return;
+    if (MESH_FREE) MESH_FREE.unregister(mesh);
     var g = mesh._gl;
     for (var i = 0; g.bufs && i < g.bufs.length; i++) gl.deleteBuffer(g.bufs[i]);
     gl.deleteVertexArray(g.vao);
