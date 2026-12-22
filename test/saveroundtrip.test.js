@@ -29,6 +29,7 @@ global.window = global.window || global;
 require('../src/combat.js');
 require('../src/hulls.js');
 require('../src/outside.js');
+require('../src/scars.js');
 var Galaxy = require('../src/galaxy.js');
 var Save = require('../src/save.js');
 
@@ -350,6 +351,24 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
   check('a new career has done nothing in any war', Gw.warDeeds.length === 0 && Object.keys(Gw.warsHeard).length === 0);
 })();
 
+/* YOUR SCARS LAST UNTIL A YARD (2026-12-21). Astra: "ship scars remain
+ * until repairs are done at a space port" - so a reload is not a repair. */
+(function () {
+  var Sc = global.Scars, F = { right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
+  var Gs = bareCareer(1000);
+  Sc.add(Gs.ship, F, { x: 0, y: 1, z: 0 }, 0.2, 900, 'me');
+  Sc.add(Gs.ship, F, { x: 1, y: 0, z: 0 }, 0.05, 950, 'me');
+  var Gs2 = bareCareer(1000);
+  Save.restore(Gs2, JSON.parse(JSON.stringify(Save.snapshot(Gs))), {});
+  var a = Gs.ship.scars, b = Gs2.ship.scars;
+  check('your scars come back with the hull', b && b.length === 2 && b[0].kind === a[0].kind && b[1].dose === a[1].dose &&
+        Sc.sootAt(b[1]) === Sc.sootAt(a[1]), JSON.stringify(b && b.map(function (x) { return x.kind || x.dose; })));
+  var old = Save.snapshot(Gs); delete old.ship.scars;
+  var Gs3 = bareCareer(1000);
+  Gs3.ship.scars = [{ n: { x: 0, y: 1, z: 0 }, dose: 0.1 }];
+  Save.restore(Gs3, old, {});
+  check('an older save loads with a clean hull', Array.isArray(Gs3.ship.scars) && Gs3.ship.scars.length === 0);
+})();
 
 /* THE SHIELD'S RING (2026-12-21, the shield brake). One added number on the
  * ship, seconds of ring left; a save from before it loads as not ringing,

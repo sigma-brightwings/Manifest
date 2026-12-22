@@ -47,8 +47,13 @@
  * (main.js portHitTest), because a wheel is mostly empty space and a
  * scorch mark floating between the spokes would be a lie.
  *
- * Not saved. A hull at full strength has no scars (cleared on repair, the
- * soot with them), and a reload is a fresh look at a ship that has been patched or not. */
+ * YOUR SHIP KEEPS HERS UNTIL A YARD (2026-12-21). Astra: "ship scars remain
+ * until repairs are done at a space port." A ship of yours is scarred until
+ * a port repairs her (Combat.repair), and her scars are saved (pack /
+ * unpack) and go with her when she is parked. Her crew mending the hull
+ * from outside (outside.js) makes her sound, not clean: that is plating
+ * bolted over the wound, not a yard. A new hull has none. Anyone else's
+ * ship, and a station, is still clean once its hull is full (reconcile). */
 (function (global) {
   'use strict';
 
@@ -164,6 +169,58 @@
     if (target && target.scars && target.scars.length && hullMax > 0 && hullHp >= hullMax - 1e-6) clear(target);
   }
 
+  /* For a save or a parked ship: plain copies, without the renderer's
+   * cached placement (_p, _n, _pk), which is the hull's business and is
+   * worked out again. Null when there is nothing to keep. */
+  function pack(target) {
+    var list = target && target.scars;
+    if (!list || !list.length) return null;
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var sc = list[i];
+      if (!sc || !sc.n) continue;
+      out.push({ n: { x: +sc.n.x || 0, y: +sc.n.y || 0, z: +sc.n.z || 0 },
+                 p: Array.isArray(sc.p) ? sc.p.slice(0, 3) : null,
+                 heat: +sc.heat || 0, ht: +sc.ht || 0, dose: +sc.dose || 0,
+                 kind: sc.kind === 'arc' || sc.kind === 'vent' ? sc.kind : null,
+                 openAt: typeof sc.openAt === 'number' ? sc.openAt : null,
+                 seq: sc.seq | 0 });
+    }
+    return out.length ? { list: out, seq: (target.scarSeq | 0) } : null;
+  }
+  /* And back. Anything missing or malformed reads as an unmarked hull. */
+  function unpack(target, data) {
+    if (!target) return;
+    target.scars = [];
+    target.scarSeq = 0;
+    if (!data || !Array.isArray(data.list)) return;
+    var packed = pack({ scars: data.list, scarSeq: data.seq });
+    if (!packed) return;
+    var seq = packed.seq;
+    for (var i = 0; i < packed.list.length && i < MAX_SCARS; i++) {
+      var sc = packed.list[i], n = norm(sc.n);
+      if (!n) continue;
+      sc.n = n;
+      if (sc.seq > seq) seq = sc.seq;
+      target.scars.push(sc);
+    }
+    target.scarSeq = seq;
+  }
+
+  /* What a yard charges to strip and refinish plating that is sound but
+   * still scorched (a hull mended from outside): a tenth of a credit per
+   * point of hull per mark, scaled by how marked each is, ten at least.
+   * Zero when the hull itself still needs repair, because that bill
+   * already covers the plating it replaces. */
+  function refinishCost(target, hullHp, hullMax) {
+    var list = target && target.scars;
+    if (!list || !list.length || !(hullMax > 0) || hullHp < hullMax - 1e-6) return 0;
+    var s = 0;
+    for (var i = 0; i < list.length; i++) s += sootAt(list[i]);
+    if (!(s > 0)) return 0;
+    return Math.max(10, Math.round(s * hullMax * 0.1));
+  }
+
   /* The colour metal glows at a heat, 0..HEAT_MAX: dull cherry, orange,
    * yellow, then white. [r, g, b, alpha]. Blackbody in spirit. */
   function heatRGB(h) {
@@ -191,6 +248,7 @@
     BREACH_DOSE: BREACH_DOSE, VENT_LIFE: VENT_LIFE, ARC_FADE: ARC_FADE, MAX_SCARS: MAX_SCARS,
     SOOT_MIN_DOSE: SOOT_MIN_DOSE, SOOT_FULL_DOSE: SOOT_FULL_DOSE,
     add: add, heatAt: heatAt, sootAt: sootAt, ventAt: ventAt, arcAt: arcAt, clear: clear, reconcile: reconcile,
+    pack: pack, unpack: unpack, refinishCost: refinishCost,
     heatRGB: heatRGB, visible: visible, toLocal: toLocal, hash01: hash01
   };
   global.Scars = Scars;
