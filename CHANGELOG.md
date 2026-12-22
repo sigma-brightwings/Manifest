@@ -235,6 +235,9 @@ other berth in view was bare plating with nothing to say it was one.
 
 Saves: nothing saved changes.
 
+
+### Changed (2026-12-21, your scars last until a yard)
+
 ### Fixed (2026-12-21, the launch pad is where the car had her)
 
 The transfer to the launch pad ended with her "landed on the pad" at her
