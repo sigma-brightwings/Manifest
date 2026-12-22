@@ -18,7 +18,8 @@
  *     else of the hull standing in them;
  *   - the frame the rooms are drawn in reads the ship's live attitude and
  *     shares her rooms (the same doors, the same lift);
- *   - the bridge deck and lobby are glazed all round, the decks below not;
+ *   - the bridge deck and lobby are glazed all round, the decks below not
+ *     (but for the hull-side windows of her outboard lounges, hullwindows.js);
  *   - each crew station on the bridge deck has a screen that is an MFD;
  *   - the drop to the main deck is the tower's, and the lift is quick.
  */
@@ -159,8 +160,18 @@ TOWERS.forEach(function (id) {
   check(id + ': and the aft bulkhead to starboard of the door', stbdV.length >= 6, stbdV.length / 6 + ' panes');
   check(id + ': and to port of it, except where the radio room stands behind the glass', wrong === 0 && portV.length === stbdV.length - hidden * 6,
         portV.length / 6 + ' panes, ' + hidden + ' left out for the radio room');
-  var lowGlass = d.meshes.portals.v.some(function (v) { return v[1] < p.floorY - 1; });
-  check(id + ': no glass on the decks below', !lowGlass);
+  /* Except the windows of her outboard lounges (hullwindows.js,
+   * 2026-12-22), which are meant to be there: each pane's glass is flat in
+   * its rectangle at her skin. */
+  var HWm = global.HullWindows, IN = HWm ? HWm.IN_SKIN : 0;
+  var paneOf = function (v) {
+    return (p.hullWindows || []).some(function (w) {
+      return !w.dropped && Math.abs(v[0] - (w.x + w.side * (w.gin - IN))) < 1e-6 &&
+             v[1] >= w.oy0 - 1e-6 && v[1] <= w.oy1 + 1e-6 && v[2] >= w.oz0 - 1e-6 && v[2] <= w.oz1 + 1e-6;
+    });
+  };
+  var lowGlass = d.meshes.portals.v.some(function (v) { return v[1] < p.floorY - 1 && !paneOf(v); });
+  check(id + ': no glass on the decks below but her hull-side windows', !lowGlass);
 
   /* The stations' screens (MFDs, configurable on F5 → PANELS). */
   var sts = p.stations.filter(function (st) { return !st.cockpit; });
