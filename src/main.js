@@ -14394,7 +14394,10 @@
   function drawShipScars(ctx, cam, s, kind, lenKm, holder) {
     var spec = holder || s.spec || s;
     if (!spec || !spec.scars || !spec.scars.length || !global.Scars) return 0;
-    global.Scars.reconcile(spec, spec.hullHp, spec.hullMax);
+    /* Yours keep theirs until a yard repairs her (Combat.repair), however
+     * whole her crew have made her from outside. Anyone else's is clean
+     * once her hull is full. */
+    if (spec !== G.ship) global.Scars.reconcile(spec, spec.hullHp, spec.hullMax);
     var frame = s.live && s.live.fwd ? s.live : s;
     if (!frame.fwd) return 0;
     return drawScars(ctx, cam, frame, lenKm, spec.scars, function (sc) {

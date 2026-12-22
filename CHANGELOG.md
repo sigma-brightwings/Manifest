@@ -85,6 +85,32 @@ and lifts off as it did before. New `test/padspot.test.js` (ground group,
 `transfer.test.js` had a check that pinned the old height; `portleave.test.js`
 gains two (her gear on the deck, and unmoved by a second settling).
 
+### Changed (2026-12-21, your scars last until a yard)
+
+Astra: *"ship scars remain until repairs are done at a space port."*
+
+- **Your ship stays scarred until a port repairs her.** Before, her scorch
+  marks, hot spots and holes vanished the moment her hull read full by any
+  route, and a reload wiped them. Now:
+  - **Only a yard repair at a port clears them** (the repair row on the
+    station screen).
+  - **Your crew mending the hull from outside makes her sound, not
+    clean.** That is plating bolted over the wound. If the hull is full
+    but still scorched, the yard row reads **REFINISH HULL** and charges
+    for stripping the plating: a tenth of a credit per point of hull per
+    mark, scaled by how dark each mark is, ten credits at least. A hull
+    that still needs repair pays only for the repair, which covers the
+    plating it replaces.
+  - **They are saved,** so a reload keeps them, and **they go with her
+    when you park her**, so you find her as you left her.
+  - **A new hull is unmarked**, whether bought or after a loss.
+  - Other ships and stations are unchanged: clean once the hull is full,
+    and station crews still patch a cold scar after two days.
+- **Saves:** additive. The save version is unchanged; an older save loads
+  with a clean hull, as it would have before.
+- **Tests:** `test/scars.test.js` (13 new checks), and new checks in
+  `test/saveroundtrip.test.js` and `test/fleet.test.js`.
+
 ### Added (2026-12-21, the shield brake)
 
 Astra: "for the braking can we have the shields turned up higher for faster

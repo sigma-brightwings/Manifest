@@ -64,6 +64,9 @@
       /* Her milfuel tank goes with her (2026-11-09, Slip.milFuelCap). */
       milFuel: ship.milFuel || 0,
       hullHp: ship.hullHp,
+      /* And her scars (scars.js, 2026-12-21): they last until a yard
+       * repairs her, wherever she is parked. */
+      scars: global.Scars ? global.Scars.pack(ship) : null,
       /* And the state of her systems (systems.js), so a ship you park
        * damaged is damaged when you come back to her. */
       sys: ship.sys ? JSON.parse(JSON.stringify(ship.sys)) : null,
