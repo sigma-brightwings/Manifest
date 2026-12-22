@@ -113,6 +113,17 @@ gal.stars.slice(0, 40).forEach(function (st) {
 check('every giant is drawn', giants > 0 && giantsIn === giants, giantsIn + ' of ' + giants);
 check('a world with no field never is', noneIn === 0);
 check('a trace of a field is left out', weakIn === 0);
+/* An Ap star or a magnetic white dwarf (the odder suns, once generate.js
+ * marks them) shows its own fossil field, tilted as its chart says. */
+(function () {
+  var fake = { bodies: [{ id: 'b0', kind: 'star', radius: 1.4e6, variant: 'Ap', variantData: { fieldG: 3000, tilt: 60, az: 90 } },
+                        { id: 'b1', kind: 'star', radius: 8e3, variant: 'magwd', variantData: { fieldG: 4e7, tilt: 30, az: 0 } },
+                        { id: 'b2', kind: 'star', radius: 7e5, variant: 'subgiant', variantData: { past: 0.02 } }] };
+  var c = FL.candidates(fake), by = {};
+  c.forEach(function (x) { by[x.body.id] = x; });
+  check('an Ap star and a magnetic white dwarf show their fields; a subgiant does not',
+        by.b0 && by.b1 && !by.b2 && Math.abs(by.b0.tilt - Math.PI / 3) < 1e-9 && by.b1.strength > by.b0.strength);
+})();
 
 /* ---- the aurorae ---------------------------------------------------------- */
 var sys0 = null, world = null;

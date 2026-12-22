@@ -171,6 +171,12 @@
         if (kind === 'magnetar' || kind === 'pulsar') {
           var Rd = Stellar.drawnRadius ? Stellar.drawnRadius(b) : b.radius;
           out.push({ body: b, R: Rd, strength: kind === 'magnetar' ? 1 : 0.8, star: kind });
+        } else if ((b.variant === 'Ap' || b.variant === 'magwd') && b.variantData) {
+          /* The odder suns (generate.js VARIANTS): an Ap star's fossil field
+           * and a magnetic white dwarf's, tilted as the chart says. */
+          var vd = b.variantData;
+          out.push({ body: b, R: b.radius, strength: b.variant === 'magwd' ? 0.9 : 0.6, star: b.variant,
+                     tilt: (vd.tilt || 30) * Math.PI / 180, az: (vd.az || 0) * Math.PI / 180 });
         }
         continue;
       }

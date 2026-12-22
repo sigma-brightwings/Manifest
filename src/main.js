@@ -12997,7 +12997,7 @@
     for (var i = 0; i < list.length; i++) {
       var c = list[i], b = c.body;
       var pos = Sim.bodyPosition(b, G.sys, G.t);
-      var storm = c.star ? 1 : FL.stormOf(b);
+      var storm = c.tilt !== undefined ? 0.5 : c.star ? 1 : FL.stormOf(b);
       var q = cam.project(pos);
       var d = V.dist(cam.eye, pos);
       var rmp = FL.standoff(c.R, c.strength, storm);
@@ -13006,7 +13006,7 @@
       if (I <= 0.01) continue;
       var axis, GLm = global.GLWorld;
       var sp = GLm && GLm.spinOf ? GLm.spinOf(b, G.t) : { ax: { x: 0, y: 0, z: 1 }, phase: 0 };
-      var magDef = c.star ? { tilt: 0.5, az: 0 } : b.magnetosphere;
+      var magDef = c.tilt !== undefined ? { tilt: c.tilt, az: c.az } : c.star ? { tilt: 0.5, az: 0 } : b.magnetosphere;
       axis = GLm && GLm.magAxis ? GLm.magAxis(magDef, sp.ax, sp.phase) : sp.ax;
       var sun = c.star ? V.norm(V.sub(cam.eye, pos)) : V.norm(V.sub(primaryStarPos(pos), pos));
       var lines = FL.lines(c.R, c.strength, axis, sun, storm);
