@@ -489,7 +489,23 @@
    * flaring loop meet the surface. A row of them along an arcade is a
    * flare ribbon. */
   var FL_MAX = 16;
-  function flareBuf() { return { k: new Float32Array(FL_MAX * 4), n: 0, sum: 0, now: [], cmes: 0 }; }
+  /* THE FLASHES (2026-12-21): one point of light per flaring region, where
+   * the kernels above are two per loop. `f` is [x, y, z, strength] each,
+   * star frame, at the middle of the region's lit feet; `fn` how many.
+   * The shader's flareFlash draws them. Separate from the kernels because
+   * a flash's size must be the flare's, not the number of loops the region
+   * happens to have - the first cut summed the kernels and a three-loop C5
+   * came out the size an X3 should be. */
+  var FLASH_MAX = 4;
+  function flareBuf() {
+    return { k: new Float32Array(FL_MAX * 4), n: 0, sum: 0, now: [], cmes: 0,
+             f: new Float32Array(FLASH_MAX * 4), fn: 0 };
+  }
+  /* How bright a flare's flash is at its peak, from its class: 1 for an
+   * M1, and half a decade for every decade of flux - C1 0.32, X1 3.2,
+   * X10 10 (held at 8). Compressed on purpose: the real range is ten
+   * thousand to one and a screen has about a hundred. */
+  function flashPeak(logF) { return clamp(Math.pow(10, 0.5 * (logF + 5)), 0.08, 8); }
   function addKernel(fl, p, w) {
     if (!fl || w < 0.01) return;
     fl.sum += w;
@@ -500,8 +516,8 @@
   function loopTexture(loops, T, buf, fl) {
     buf = buf || new Float32Array(LOOP_W * LOOP_MAX * 4);
     buf.fill(0);
-    if (fl) { fl.k.fill(0); fl.n = 0; fl.sum = 0; fl.now = []; fl.cmes = 0; }
-    var regs = loops.regions || [], rs = [], prevCme = [];
+    if (fl) { fl.k.fill(0); fl.n = 0; fl.sum = 0; fl.now = []; fl.cmes = 0; if (fl.f) { fl.f.fill(0); fl.fn = 0; } }
+    var regs = loops.regions || [], rs = [], prevCme = [], lit = [];
     for (var g = 0; g < regs.length; g++) {
       rs.push(regionState(regs[g], T));
       prevCme.push(regionState(regs[g], T - regs[g].Tc).cme);
@@ -566,6 +582,11 @@
       if (F > 0.01 || (st && st.post > 0.01)) {
         var fw = F + (st ? 0.25 * st.post : 0);
         addKernel(fl, A, fw); addKernel(fl, B, fw);
+        /* Where this region's flash stands: the middle of its lit feet. */
+        if (fl && fl.f && R) {
+          var lg = lit[L.reg] || (lit[L.reg] = [0, 0, 0]);
+          lg[0] += A[0] + B[0]; lg[1] += A[1] + B[1]; lg[2] += A[2] + B[2];
+        }
       }
       var h = L.h * hMul, cx = 0, cy = 0, cz = 0, pts = [];
       for (var j = 0; j <= LOOP_SEG; j++) {
@@ -591,6 +612,17 @@
       buf[b] = cx; buf[b + 1] = cy; buf[b + 2] = cz; buf[b + 3] = rad + w * 4;
       buf[b + 4] = w; buf[b + 5] = twist; buf[b + 6] = L.bright * bMul; buf[b + 7] = L.kind;
       buf[b + 8] = (T / L.spin) % 4096; buf[b + 9] = L.id; buf[b + 10] = L.flow; buf[b + 11] = Math.min(F, 4);
+    }
+    /* One flash a flaring region. Its curve is the flare's own (st.F over
+     * st.amp is the 0-1 rise and decay), plus a few percent for the
+     * post-flare arcade, which goes on glowing in X-rays for hours. */
+    if (fl && fl.f) for (g = 0; g < regs.length && fl.fn < FLASH_MAX; g++) {
+      var lc = lit[g], sg = rs[g];
+      if (!lc || sg.phase === 'winding') continue;
+      var fs = flashPeak(sg.logF) * (sg.F + 0.04 * sg.post) / sg.amp;
+      if (fs < 0.004) continue;
+      var lu = unit(lc), fo = fl.fn * 4;
+      fl.f[fo] = lu[0]; fl.f[fo + 1] = lu[1]; fl.f[fo + 2] = lu[2]; fl.f[fo + 3] = fs; fl.fn++;
     }
     return buf;
   }
@@ -778,6 +810,10 @@ uniform vec4 uDR;
 uniform vec4 uFlare[16];
 uniform int uFlareN;
 uniform float uFlareW;
+/* The flashes (2026-12-21): one per flaring region, star frame, w its
+ * strength - 1 is an M1 at its peak (loopTexture, flashPeak). */
+uniform vec4 uFlashAt[4];
+uniform int uFlashN;
 uniform float uFlareSum;            // polar-cap heating factor           // umbra temperature over the photosphere's          // camera height above the surface, radii
 uniform highp sampler2D uLoops;
 uniform int uLoopN;
@@ -1260,6 +1296,84 @@ vec3 offLimb(vec3 qn, float hh, float footR) {
   float inside = smoothstep(uChromoH * 0.6, uChromoH * 2.5, uCamAlt);
   return tint * (uMode == 3 ? 0.75 : 0.4) * spic * inside * uChromo + tint * 0.012 * exp(-hh * 8.0);
 }
+
+/* THE FLASH (2026-12-21). Astra, of the viewer: "there is no 'flash' when
+ * a flare occurs. Not even in the X-ray." She was right, and it was the
+ * model's doing rather than a bug in it: a flare was two ribbons of
+ * kernels 0.008 of a radius wide at the loops' feet (flareAt), a tenth
+ * hotter than the photosphere, and loops 2.5 times brighter. From any
+ * height that shows the star that is a few pixels changing shade. What
+ * was missing is the thing a flare IS to anyone watching - the light
+ * itself, far brighter than its footprint, swamping what is round it.
+ *
+ * So: at every flaring region (uFlashAt, one each), light added to the
+ * picture by how close this pixel's line of sight passes it. A core that
+ * saturates, and a wide skirt (1 + d^2/h^2)^-1.5 - light scattered in the
+ * eye, the glass and the instrument, which is what "flash" means. Neither
+ * is ever smaller than a few pixels, so the flare of a star seen from an
+ * orbit is still a point of light on its disc rather than nothing.
+ *
+ * By band:
+ *   soft X-ray   where flares are measured, and where a detector gives
+ *                up: the core burns out, the skirt covers the region, and
+ *                a four-armed cross stands on it, longer the bigger the
+ *                flare. The cross is the telescope's, not the star's -
+ *                the mesh that holds an X-ray filter diffracts a bright
+ *                point into it, and every real flare picture has one. A
+ *                little of the light fogs the whole frame.
+ *   white light  a real flare on a Sun is all but invisible against the
+ *                disc, and on a red dwarf it can double the star. So the
+ *                flash goes as the strength to the 3/2 here (a C flare is
+ *                a bright point, an X flare is a flash) and as (5772/T)^3
+ *                (the same blue-white kernel against a dimmer, redder
+ *                star). Blue-white, 10,000 K. The power also drops the
+ *                post-flare glow, which white light never showed. (It
+ *                was the square at first, and a C5 on a Sun came out a
+ *                point too faint to call a flash from a full-disc view -
+ *                true to the Sun, and no answer to what was asked.)
+ *   Ca K, H-a    the ribbons were already the picture; they get a bloom.
+ *   near-IR      barely: the photosphere wins at 1.6 microns.
+ *   Doppler, field   none. Those are measurements, not light.
+ *
+ * Shared by the viewer's main() and the game's, so the star out of the
+ * canopy flashes where the viewer says it does. World frame, in radii:
+ * ro the eye, rd this pixel's ray, pixAng a pixel's angle. */
+vec3 flareFlash(vec3 ro, vec3 rd, float pixAng) {
+  if (uFlashN <= 0 || uKind > 0 || uMode == 4 || uMode == 6) return vec3(0.0);
+  float core = 0.0, halo = 0.0, spike = 0.0, sum = 0.0;
+  float rc = 2.5 * uFlareW, rh = 7.0 * uFlareW;
+  for (int i = 0; i < 4; i++) {
+    if (i >= uFlashN) break;
+    float w = uFlashAt[i].w;
+    if (uMode == 0) w *= sqrt(w);
+    /* v * M is transpose(M) * v: out of the star's frame, and lifted to
+     * the loop tops, where the light is. */
+    vec3 k = (uFlashAt[i].xyz * uSpin) * 1.015;
+    vec3 toEye = ro - k;
+    float dist = length(toEye);
+    /* Round the limb it fades over a few degrees, not at a line: the
+     * loops stand above the surface and are seen a little past it. */
+    w *= smoothstep(-0.06, 0.10, dot(k, toEye) / dist);
+    float tk = dot(k - ro, rd);
+    if (w < 0.002 || tk <= 0.0) continue;
+    vec3 dv = ro + tk * rd - k;                 // this ray's miss, radii
+    float d2 = dot(dv, dv), px = pixAng * dist;
+    core += w * exp(-d2 / (rc * rc + 4.0 * px * px));
+    halo += w / pow(1.0 + d2 / (rh * rh + 36.0 * px * px), 1.5);
+    if (uMode == 5) {
+      float dx = dot(dv, uRight), dy = dot(dv, uUp);
+      float a = (dx + dy) * 0.7071, b = (dx - dy) * 0.7071;
+      float th = max(0.3 * rc, 1.2 * px), len = rh * (1.5 + 2.5 * min(w, 4.0));
+      spike += w * 0.5 * (exp(-b * b / (th * th)) * exp(-abs(a) / len) + exp(-a * a / (th * th)) * exp(-abs(b) / len));
+    }
+    sum += w;
+  }
+  if (sum <= 0.0) return vec3(0.0);
+  if (uMode == 5) return TINT_X * (3.0 * core + 0.8 * halo + 1.1 * spike + 0.012 * min(sum, 12.0));
+  if (uMode == 0) return vec3(0.80, 0.88, 1.0) * clamp(pow(5772.0 / uTeff, 3.0), 0.4, 10.0) * (1.1 * core + 0.14 * halo);
+  if (uMode == 1) return TINT_NIR * 0.25 * core;
+  return (uMode == 3 ? TINT_HA : TINT_CAK) * uChromo * (1.4 * core + 0.3 * halo);
+}
 `;
 
   /* The game's main(): the same impostor quad the planets use (gl.js
@@ -1303,6 +1417,7 @@ void main() {
     vec3 cOld = mix(uColor, vec3(1.0), pow(mu, 1.6) * 0.85);
     vec3 col = cOld * s;
     col = composeLoops(col, L, true);
+    col += flareFlash(ro, rd, pixAng);             // the flash itself (2026-12-21)
     gl_FragDepth = encodeDepth(dot(rd * t * uRkm, uFwd));
     frag = vec4(col, 1.0) * (1.0 - uVeil);         // premultiplied (gl.js blends ONE, 1 - alpha)
     return;
@@ -1312,6 +1427,7 @@ void main() {
   /* The corona the game always drew (colour g over 1 - g), plus whatever
    * loops and prominences stand here, added on top. */
   vec3 E = composeLoops(uColor * g * g, L, false);
+  E += flareFlash(ro, rd, pixAng);                 // and its skirt, off the limb
   if (max(E.r, max(E.g, E.b)) < 0.002) discard;
   gl_FragDepth = encodeDepth(dot(uRelKm, uFwd));
   frag = vec4(E, g) * (1.0 - uVeil);
@@ -1446,7 +1562,7 @@ void main() {
     buildLoops: buildLoops, metalFromSeed: metalFromSeed, isotopesFromSeed: isotopesFromSeed, isotopeLeft: isotopeLeft,
     fossilFromSeed: fossilFromSeed, fossilLoops: fossilLoops,
     GLSL_CORE: GLSL_CORE, GLSL_GAME_MAIN: GLSL_GAME_MAIN, forBody: forBody, gameParams: gameParams, deriveGame: deriveGame, loopsFor: loopsFor, frameFor: frameFor,
-    diffAlpha: diffAlpha, spinY: spinY, regionState: regionState, flareClass: flareClass, nextFlares: nextFlares, flareBuf: flareBuf, FL_MAX: FL_MAX, spectrumLines: spectrumLines, loopTexture: loopTexture, LOOP_MAX: LOOP_MAX, LOOP_SEG: LOOP_SEG, LOOP_W: LOOP_W
+    diffAlpha: diffAlpha, spinY: spinY, regionState: regionState, flareClass: flareClass, nextFlares: nextFlares, flareBuf: flareBuf, FL_MAX: FL_MAX, FLASH_MAX: FLASH_MAX, flashPeak: flashPeak, spectrumLines: spectrumLines, loopTexture: loopTexture, LOOP_MAX: LOOP_MAX, LOOP_SEG: LOOP_SEG, LOOP_W: LOOP_W
   };
   global.StarSurface = Star;
   if (typeof module !== 'undefined' && module.exports) module.exports = Star;
