@@ -52,13 +52,13 @@ spaces, like crew quarters."*
   of panes down their side wall. Stores, holds, engine rooms and reactors
   get none.
 - **From inside** the wall is cut round the pane and a reveal runs out to
-  her skin, splayed outward where the wall is deep (up to 4.5 m on the
+  her skin, splayed outward where the wall is deep (about 4 m on the
   Meridian), so you look out through a window set in a thick hull rather
   than down a tube. The glass works as the cockpit's does: what is
   outside is what you see.
 - **From outside** each window is a lit pane in a dark frame on her skin,
   where the room is.
-- **Who has them today:** the Meridian (20 panes: cabins, lounges, the
+- **Who has them today:** the Meridian (18 panes: cabins, lounges, the
   dining room, the quarters), the Leviathan (8), the Coldwater Tanker (2)
   and the Naval Cutter (1). **The Capital and the Carrier have none**:
   their decks run down the middle of the hull, and the nearest living

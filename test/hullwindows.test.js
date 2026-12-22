@@ -14,8 +14,9 @@
  *     the room is in the way before the glass, and the glass (a portal)
  *     is there; a hand's width past the pane's edge, the wall is still
  *     there;
- *   - from outside, every lit pane lies on her skin, a few centimetres
- *     proud of it, never floating off her or sunk into her;
+ *   - from inside, the glass is at the nearest of her skin across the
+ *     pane; from outside, the lit pane is on the furthest, a few
+ *     centimetres proud of it, and never further off her than SPREAD;
  *   - the same ship planned twice has the same panes;
  * and it prints, per hull, how many panes and how much they add, which
  * is the cost on the Crawler (the laptop). Blind to how it looks, as
@@ -73,11 +74,11 @@ ids.forEach(function (id) {
     if (!r) { bad.push(tag + ' no room'); return; }
     if (!(r.kind === 'quarters' || (r.kind === 'naval' && HW.LIVING[r.sub]))) bad.push(tag + ' not a living room (' + r.kind + '/' + r.sub + ')');
     if (w.dropped) bad.push(tag + ' dropped: ' + w.dropped);
-    if (w.g.some(function (g) { return !(g > 0) || g > HW.DEPTH; })) bad.push(tag + ' skin out of reach');
+    if (!(w.gin > 0) || w.gout > HW.DEPTH || w.gout - w.gin > HW.SPREAD) bad.push(tag + ' skin out of reach or uneven');
     if (!(w.oy0 <= w.y0 && w.oy1 >= w.y1 && w.oz0 <= w.z0 && w.oz1 >= w.z1)) bad.push(tag + ' glass smaller than the hole in the wall');
     if (Math.abs(w.x - (w.side < 0 ? r.x0 : r.x1)) > 1e-9) bad.push(tag + ' not in her side wall');
     /* The box from the wall to her skin: no other room in it. */
-    var far = Math.max.apply(null, w.g), xa = Math.min(w.x, w.x + w.side * far), xb = Math.max(w.x, w.x + w.side * far);
+    var far = w.gout, xa = Math.min(w.x, w.x + w.side * far), xb = Math.max(w.x, w.x + w.side * far);
     p.rooms.forEach(function (q) {
       if (q === r) return;
       var fy = p.deckY && p.deckY[q.deck] !== undefined ? p.deckY[q.deck] : p.floorY;
@@ -91,16 +92,16 @@ ids.forEach(function (id) {
     var hitRoom = rayHit(d.meshes.room, eye, out), hitGlass = rayHit(d.meshes.portals, eye, out);
     if (hitGlass === null) bad.push(tag + ' no glass');
     else if (hitRoom !== null && hitRoom < hitGlass - 1e-4) bad.push(tag + ' something of the room before the glass at ' + hitRoom.toFixed(3) + ' m (glass ' + hitGlass.toFixed(3) + ')');
-    else if (Math.abs(hitGlass - (back + w.g.reduce(function (a, b) { return a + b; }) / 4 - HW.IN_SKIN)) > 0.6) bad.push(tag + ' glass not at her skin');
+    else if (Math.abs(hitGlass - (back + w.gin - HW.IN_SKIN)) > 0.01) bad.push(tag + ' glass not at her skin');
     /* A hand's width past its aft edge, the wall is still there. */
     var eye2 = [eye[0], yc, w.z0 - 0.12];
     var h2 = rayHit(d.meshes.room, eye2, out);
     if (h2 === null || Math.abs(h2 - back) > 0.02) bad.push(tag + ' wall missing beside the pane (' + h2 + ')');
     /* From outside: on her skin. */
-    var gx = w.x + w.side * (w.gc + HW.ON_SKIN);
+    var gx = w.x + w.side * (w.gout + HW.ON_SKIN);
     var inward = ray(gx, yc, zc, -w.side);
-    if (inward === null || inward > HW.ON_SKIN + 0.06 || inward < 0.01) bad.push(tag + ' lit pane not on her skin (' + inward + ')');
-    if (fit && fit.inside(gx + w.side * 0.3, yc, zc)) bad.push(tag + ' lit pane looks into her, not out of her');
+    if (inward === null || inward > HW.SPREAD + HW.ON_SKIN + 0.02 || inward < 0.01) bad.push(tag + ' lit pane not on her skin (' + inward + ')');
+    if (fit && fit.inside(gx + w.side * 1.0, yc, zc)) bad.push(tag + ' lit pane looks into her, not out of her');
   });
   check(id + ' (' + hull.size + '): ' + panes.length + ' panes, each against her skin, cut and glazed', !bad.length, bad.slice(0, 4).join('; '));
   var ext = R.hullWindowsOutside(s, d);
@@ -112,8 +113,8 @@ ids.forEach(function (id) {
   var byKind = {};
   panes.forEach(function (w) { byKind[w.kind] = (byKind[w.kind] || 0) + 1; });
   rows.push(id + ' ' + hull.size + ': ' + panes.length + ' panes ' + JSON.stringify(byKind) +
-            (panes.length ? ', depth ' + Math.min.apply(null, panes.map(function (w) { return Math.min.apply(null, w.g); })).toFixed(2) + '-' +
-              Math.max.apply(null, panes.map(function (w) { return Math.max.apply(null, w.g); })).toFixed(2) + ' m' : '') +
+            (panes.length ? ', depth ' + Math.min.apply(null, panes.map(function (w) { return w.gin; })).toFixed(2) + '-' +
+              Math.max.apply(null, panes.map(function (w) { return w.gout; })).toFixed(2) + ' m' : '') +
             ', room ' + d.meshes.room.f.length + ' tris, outside +' + (ext ? ext.f.length : 0) + ' tris');
 });
 /* Hulls that a big ship's crew live in: some of them have glass. */

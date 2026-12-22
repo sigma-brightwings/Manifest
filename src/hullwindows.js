@@ -15,9 +15,9 @@
  *
  * WHICH WALLS. A room's port or starboard wall, wherever her own skin is
  * close outside it: every corner of the pane must reach her skin within
- * DEPTH (4.5 m) straight out, the four corners within SPREAD of each
- * other (her skin is not raked so hard there that the glass would lie
- * along it), open space beyond the skin, and nothing of hers - no other
+ * DEPTH (4.5 m) straight out, the four corners within SPREAD (0.5 m) of
+ * each other (her skin is not raked or stepped so hard there that flat
+ * glass would stand off it), open space beyond the skin, and nothing of hers - no other
  * room on any deck - in the way between. Measured 2026-12-22 (test/
  * hullwindows.test.js prints it): on the Capital and the Carrier the
  * decks are laid in a band down her middle (navaldeck.js NAVAL `hw`), and
@@ -48,7 +48,7 @@
   'use strict';
 
   var DEPTH = 4.5;            // furthest her skin may be from the wall
-  var SPREAD = 0.3;           // most her skin may differ between corners
+  var SPREAD = 0.5;           // most her skin may differ between corners
   var BEYOND = 1.5;           // open space needed outside the skin
   var IN_SKIN = 0.03;         // the portal stands this far inside her skin
   var ON_SKIN = 0.05;         // the lit pane, this far outside it
@@ -156,15 +156,20 @@
     }
     return d;
   }
+  /* ...asked at the four corners first (the reveal's), then across the
+   * glass on a 5 by 3 grid, so a strip of her that stands proud in the
+   * middle of it is found too: `gin` the nearest, `gout` the furthest. */
   function paneSkin(probe, X, side, o) {
-    var corners = [[o.y0, o.z0], [o.y0, o.z1], [o.y1, o.z1], [o.y1, o.z0], [(o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2]], g = [];
-    for (var i = 0; i < corners.length; i++) {
-      var d = skinAt(probe, X, corners[i][0], corners[i][1], side);
+    var pts = [[o.y0, o.z0], [o.y0, o.z1], [o.y1, o.z1], [o.y1, o.z0]], g = [];
+    for (var a = 0; a < 3; a++) for (var b = 0; b < 5; b++) pts.push([o.y0 + (o.y1 - o.y0) * (a + 0.5) / 3, o.z0 + (o.z1 - o.z0) * (b + 0.5) / 5]);
+    for (var i = 0; i < pts.length; i++) {
+      var d = skinAt(probe, X, pts[i][0], pts[i][1], side);
       if (!(d > IN_SKIN + 0.01) || d > DEPTH) return null;
       g.push(d);
     }
-    if (Math.max.apply(null, g) - Math.min.apply(null, g) > SPREAD) return null;
-    return g.slice(0, 4);
+    var lo = Math.min.apply(null, g), hi = Math.max.apply(null, g);
+    if (hi - lo > SPREAD) return null;
+    return { g: g.slice(0, 4), gin: lo, gout: hi };
   }
 
   /* THE PANES. `probe` is her hull, asked in plan metres:
@@ -205,13 +210,13 @@
           for (var ti = 0; ti < tries.length; ti++) {
             var gz = tries[ti], gy = Math.min(dc * SPLAY, MAX_GROW) * (gz > 0 ? 1 : 0);
             var o = { y0: c.y0 - gy, y1: c.y1 + gy, z0: c.z0 - gz, z1: c.z1 + gz };
-            var g = paneSkin(probe, X, side, o);
-            if (!g) { why((gz ? 'splayed: ' : '') + 'skin uneven or out of reach at the corners'); continue; }
-            var hi = Math.max.apply(null, g);
+            var sk = paneSkin(probe, X, side, o);
+            if (!sk) { why((gz ? 'splayed: ' : '') + 'skin uneven or out of reach across the glass'); continue; }
+            var g = sk.g, hi = sk.gout;
             if (!tunnelClear(p, r, X, side, hi, o)) { why((gz ? 'splayed: ' : '') + 'another room in the way'); continue; }
             panes.push({ room: r.id, kind: kind, deck: r.deck, side: side, x: X,
                          y0: c.y0, y1: c.y1, z0: c.z0, z1: c.z1,
-                         oy0: o.y0, oy1: o.y1, oz0: o.z0, oz1: o.z1, g: g, gc: dc, bunk: !!c.bunk });
+                         oy0: o.y0, oy1: o.y1, oz0: o.z0, oz1: o.z1, g: g, gin: sk.gin, gout: sk.gout, gc: dc, bunk: !!c.bunk });
             return;
           }
         });
@@ -301,8 +306,10 @@
       room.f = nf; room.c = nc;
       /* The reveal, wall to skin: sill, head and jambs. */
       var P = [[X, w.y0, w.z0], [X, w.y0, w.z1], [X, w.y1, w.z1], [X, w.y1, w.z0]];
-      var O = [[w.oy0, w.oz0], [w.oy0, w.oz1], [w.oy1, w.oz1], [w.oy1, w.oz0]];
-      var Q = O.map(function (q, k) { return [X + s * (w.g[k] - IN_SKIN), q[0], q[1]]; });
+      /* The glass flat, at the nearest of her skin across it: everything
+       * past that is her, and from inside nothing of her is drawn. */
+      var O = [[w.oy0, w.oz0], [w.oy0, w.oz1], [w.oy1, w.oz1], [w.oy1, w.oz0]], gin = w.gin;
+      var Q = O.map(function (q) { return [X + s * (gin - IN_SKIN), q[0], q[1]]; });
       quad(room, P[0], P[1], Q[1], Q[0], sillCol);
       quad(room, P[3], P[2], Q[2], Q[3], reveal);
       quad(room, P[0], P[3], Q[3], Q[0], reveal);
@@ -335,8 +342,11 @@
     var m = { v: [], f: [], c: [] };
     ((p && p.hullWindows) || []).forEach(function (w) {
       if (w.dropped) return;
-      var s = w.side, X = w.x;
-      var at = function (k, y, z, off) { return [X + s * (w.g[k] + off), y, z]; };
+      /* Flat, on the furthest of her skin across it: where her side
+       * carries the model's own window strips proud of the plate (the
+       * Meridian's), the pane is laid on their faces, never under them. */
+      var s = w.side, X = w.x, gout = w.gout;
+      var at = function (k, y, z, off) { return [X + s * (gout + off), y, z]; };
       var e = FRAME_OUT, o1 = ON_SKIN - 0.012, o2 = ON_SKIN;
       quad(m, at(0, w.oy0 - e, w.oz0 - e, o1), at(1, w.oy0 - e, w.oz1 + e, o1), at(2, w.oy1 + e, w.oz1 + e, o1), at(3, w.oy1 + e, w.oz0 - e, o1), FRAME_COL);
       quad(m, at(0, w.oy0, w.oz0, o2), at(1, w.oy0, w.oz1, o2), at(2, w.oy1, w.oz1, o2), at(3, w.oy1, w.oz0, o2), GLASS_LIT);
