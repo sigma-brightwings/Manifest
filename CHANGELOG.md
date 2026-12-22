@@ -58,15 +58,23 @@ spaces, like crew quarters."*
   outside is what you see.
 - **From outside** each window is a lit pane in a dark frame on her skin,
   where the room is.
-- **Who has them today:** the Meridian (18 panes: cabins, lounges, the
-  dining room, the quarters), the Leviathan (8), the Coldwater Tanker (2)
-  and the Naval Cutter (1). **The Capital and the Carrier have none**:
-  their decks run down the middle of the hull, and the nearest living
-  room (her quarters) is 15 m from her side on the Carrier and 12 m on
-  the Capital, and their berthing 16 m and 28 m, so no room touches her
-  skin. The Peregrine, the Longhaul and the Crawler
+- **Who has them today:** the Meridian (22 panes: cabins, lounges, the
+  dining room, the mess, berthing, the quarters), the Leviathan (10), the
+  Coldwater Tanker (2), the Naval Cutter (1), and the Capital and the
+  Carrier (6 each, in their new lounges, below). The Peregrine, the
+  Longhaul and the Crawler
   have none either: what is outside their quarters' walls is more of
   her, not space.
+- **Outboard lounges on the Capital and the Carrier.** Their decks run
+  down the middle of the hull, and their nearest living room was 12 to
+  15 m from her side, so no room had a wall to put glass in. Astra:
+  *"these ships should have windows on rooms that would logically have
+  them."* So off two officers' offices on each ship (one to port, one to
+  starboard: the Capital's main deck, the Carrier's gallery deck), a
+  door in the outboard wall opens onto a passageway out through her side
+  spaces to an **Officers' lounge**, 6 by 9 m, against her skin, with
+  three windows. The crew's berthing stays where it was, deep inside her,
+  as a real carrier's is. The passageways are 21 to 33 m long.
 - **Cost:** worked out once when her rooms are planned, never per frame.
   A pane adds about 30 triangles inside and 4 outside, and a hull with
   windows draws one more small mesh beside her. No textures, no new pass.

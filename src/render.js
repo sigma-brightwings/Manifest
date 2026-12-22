@@ -21094,8 +21094,11 @@
      * hull, panes in the living rooms whose walls stand close to her skin,
      * found once here against her own model. */
     if (global.HullWindows && hull && global.HullWindows.SIZES[hull.size]) {
-      var rayX = hullRayX(ship);
-      plan.hullWindows = rayX ? global.HullWindows.plan(plan, { ray: rayX, inside: popts.fit && popts.fit.inside }, { size: hull.size }) : [];
+      var rayX = hullRayX(ship), probe = { ray: rayX, inside: popts.fit && popts.fit.inside };
+      /* On the warships, lounges out at her side off the officers' rooms
+       * first (hullwindows.js OUTBOARD LOUNGES), so the panes find them. */
+      if (rayX && OUTBOARD_LOUNGES[ship.hullId] && SD.DOOR_HW) plan.outboard = global.HullWindows.outboard(plan, probe, { doorHW: SD.DOOR_HW, doorH: SD.DOOR_H });
+      plan.hullWindows = rayX ? global.HullWindows.plan(plan, probe, { size: hull.size }) : [];
     }
     /* The spec too (2026-11-09): the screens' mounts are built from the
      * same mfdCorners(mount, grow, spec) the screens are drawn at. */
@@ -21179,6 +21182,9 @@
    * point is in her; this says where her side is, to the centimetre, which
    * a window laid on her skin needs. */
   var HULL_RAYX = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  /* The hulls whose decks run down her middle, far from her side, that get
+   * lounges built out to it (hullwindows.js OUTBOARD LOUNGES). */
+  var OUTBOARD_LOUNGES = { capital: true, carrier: true };
   function hullRayBins(mesh) {
     var ix = HULL_RAYX && HULL_RAYX.get(mesh);
     if (ix) return ix;

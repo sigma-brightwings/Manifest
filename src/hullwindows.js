@@ -23,7 +23,8 @@
  * decks are laid in a band down her middle (navaldeck.js NAVAL `hw`), and
  * the nearest living room (her quarters) is 15 m from her side on the
  * Carrier and 12 m on the Capital, her berthing 16 m and 28 m: neither
- * has a room against her skin to put glass in.
+ * has a room against her skin to put glass in. So those two get rooms
+ * built out to it (OUTBOARD LOUNGES, below), and the glass goes there.
  *
  * HOW IT IS SEEN. From inside: the wall is cut round the pane, a reveal
  * (sill, head and jambs) runs from the wall out to her skin, and at the
@@ -147,11 +148,11 @@
    * centimetres to half a metre past the first. The outermost of a run of
    * faces that close together is her outside. */
   var PLATE = 0.5;
-  function skinAt(probe, X, y, z, side) {
-    var d = probe.ray(X, y, z, side);
+  function skinAt(probe, X, y, z, side, plate) {
+    var d = probe.ray(X, y, z, side), pl = plate || PLATE;
     for (var k = 0; k < 4 && d !== null && d !== undefined; k++) {
       var more = probe.ray(X + side * (d + 0.01), y, z, side);
-      if (more === null || more === undefined || more > PLATE) break;
+      if (more === null || more === undefined || more > pl) break;
       d += 0.01 + more;
     }
     return d;
@@ -159,6 +160,19 @@
   /* ...asked at the four corners first (the reveal's), then across the
    * glass on a 5 by 3 grid, so a strip of her that stands proud in the
    * middle of it is found too: `gin` the nearest, `gout` the furthest. */
+  /* Her outside for good: the last face of her along the line, with
+   * nothing of her beyond it. Her model has faces inside her (the
+   * Carrier's hangar and island walls) that a first hit stops on. */
+  function outerSkin(probe, X, y, z, side) {
+    var d = probe.ray(X, y, z, side), last = null;
+    for (var k = 0; k < 24 && d !== null && d !== undefined; k++) {
+      last = d;
+      var more = probe.ray(X + side * (d + 0.01), y, z, side);
+      if (more === null || more === undefined) break;
+      d += 0.01 + more;
+    }
+    return last;
+  }
   function paneSkin(probe, X, side, o) {
     var pts = [[o.y0, o.z0], [o.y0, o.z1], [o.y1, o.z1], [o.y1, o.z0]], g = [];
     for (var a = 0; a < 3; a++) for (var b = 0; b < 5; b++) pts.push([o.y0 + (o.y1 - o.y0) * (a + 0.5) / 3, o.z0 + (o.z1 - o.z0) * (b + 0.5) / 5]);
@@ -199,7 +213,12 @@
           if (past !== null && past !== undefined && past < BEYOND) return why('more of her ' + past.toFixed(2) + ' m past the skin');
           /* ...and what the ray met was her outside, not a plate of her
            * insides: just past it, and a metre past it, is out of her. */
-          if (probe.inside && (probe.inside(X + side * (dc + 0.35), yc, zc) || probe.inside(X + side * (dc + 1.0), yc, zc))) return why('still inside her past the skin');
+          /* Where nothing at all of her lies further out along the line,
+           * that is open space even under something of hers overhead (the
+           * Carrier's flight deck over her gallery deck), which the column
+           * test would call inside her. */
+          var openOut = past === null || past === undefined;
+          if (!openOut && probe.inside && (probe.inside(X + side * (dc + 0.35), yc, zc) || probe.inside(X + side * (dc + 1.0), yc, zc))) return why('still inside her past the skin');
           /* How far it may open out before it meets its neighbour's. */
           var room = MAX_GROW;
           if (ci > 0) room = Math.min(room, (c.z0 - cs[ci - 1].z1) / 2 - 0.1);
@@ -223,6 +242,118 @@
       });
     });
     return panes;
+  }
+
+  /* ---- OUTBOARD LOUNGES ON THE WARSHIPS (2026-12-22) ------------------
+   * Astra, told that the Capital's and the Carrier's living rooms all sit
+   * 12 m and more inside their hulls: "Do something in between, and yeah
+   * these ships should have windows on rooms that would logically have
+   * them." Not every crew room moved out to her side, then, but the ones
+   * a warship would give a view: off the officers' rooms (the wardroom,
+   * the offices that are officers' country), a passageway runs out
+   * through her side spaces to a lounge against her skin, and the lounge
+   * has the windows. Two at most each side, the shortest walks first.
+   *
+   * Laid on whatever deck plan she has, after navaldeck.js and shipdeck.js
+   * navalize have built it, so it follows any change to her decks: a host
+   * is an officers' room with nothing of hers outboard of it on its deck;
+   * the passageway and the lounge must stand inside her, clear of every
+   * other room on any deck, with her side straight beside the lounge.
+   * Rooms and doors are the naval decks' own kinds, so shipdeck.js walls,
+   * lights and doors them, walk.js walks them and the windows above find
+   * them like any other room. */
+  var OUTBOARD = { hosts: { wardroom: "Wardroom lounge", office: "Officers' lounge" },
+                   depth: 6.0, len: 9.0, skin: 0.8, gap: 0.2, passW: 1.3, minPass: 2.0, maxReach: 42, perSide: 2 };
+  function outboard(p, probe, opts) {
+    opts = opts || {};
+    var O = OUTBOARD, made = [];
+    if (!p || !probe || !probe.ray || !probe.inside || !p.naval || !p.decks) return made;
+    var DHW = opts.doorHW || 0.45, DH = opts.doorH || 2.0;
+    function clearOf(box, deck, skip) {
+      var by0 = box.y0, by1 = box.y1;
+      return !p.rooms.some(function (q) {
+        if (skip && skip.indexOf(q) >= 0) return false;
+        var ys = roomY(p, q);
+        if (ys[1] <= by0 || ys[0] >= by1) return false;
+        return q.x1 + 0.15 > box.x0 && q.x0 - 0.15 < box.x1 && q.z1 + 0.15 > box.z0 && q.z0 - 0.15 < box.z1;
+      });
+    }
+    function allInside(box) {
+      var ys = [box.y0 + 0.1, box.y1 - 0.1];
+      for (var x = box.x0 + 0.1; x <= box.x1 - 0.1 + 1e-9; x += Math.max(0.5, (box.x1 - box.x0 - 0.2) / 8)) {
+        for (var z = box.z0 + 0.1; z <= box.z1 - 0.1 + 1e-9; z += Math.max(0.5, (box.z1 - box.z0 - 0.2) / 6)) {
+          for (var k = 0; k < 2; k++) if (!probe.inside(x, ys[k], z)) return false;
+        }
+      }
+      return true;
+    }
+    var cands = [];
+    p.rooms.forEach(function (h) {
+      if (h.kind !== 'naval' || !O.hosts[h.sub] || h.walk === false) return;
+      var ys = roomY(p, h);
+      [-1, 1].forEach(function (side) {
+        var X = side < 0 ? h.x0 : h.x1;
+        /* Nothing of hers outboard of it on this deck, across its length. */
+        var outb = p.rooms.some(function (q) {
+          if (q === h || q.deck !== h.deck) return false;
+          if (q.z1 <= h.z0 || q.z0 >= h.z1) return false;
+          return side < 0 ? q.x1 <= h.x0 + 1e-6 : q.x0 >= h.x1 - 1e-6;
+        });
+        if (outb) return;
+        var zc = (h.z0 + h.z1) / 2, y = ys[0] + 1.4;
+        /* Her outside for good, through whatever of her stands between
+         * (the Carrier's side has a slab of her 1.75 m past her inner
+         * plating under the flight deck): the lounge goes out to it. */
+        var D = outerSkin(probe, X, y, zc, side);
+        if (!(D > O.depth + O.skin + O.gap * 2 + O.minPass) || D > O.maxReach) {
+          if (opts.why) opts.why.push(h.id + ' ' + (side < 0 ? 'port' : 'stbd') + ': her side ' + (D === null ? 'not met' : D.toFixed(1) + ' m out'));
+          return;
+        }
+        cands.push({ h: h, side: side, X: X, zc: zc, D: D, ys: ys });
+      });
+    });
+    cands.sort(function (a, b) { return a.D - b.D || a.zc - b.zc; });
+    var bySide = { '-1': 0, '1': 0 };
+    cands.forEach(function (c) {
+      if (bySide[c.side] >= O.perSide) return;
+      var s = c.side, X = c.X, ys = c.ys, h = c.h;
+      var lzOut = X + s * (c.D - O.skin), lzIn = lzOut - s * O.depth;
+      var pIn = X + s * O.gap, pOut = lzIn - s * O.gap;
+      var z0 = Math.max(h.z0 + DHW + 0.3, Math.min(h.z1 - DHW - 0.3, c.zc));
+      var lounge = { x0: Math.min(lzIn, lzOut), x1: Math.max(lzIn, lzOut), z0: z0 - O.len / 2, z1: z0 + O.len / 2, y0: ys[0], y1: ys[1] };
+      var pass = { x0: Math.min(pIn, pOut), x1: Math.max(pIn, pOut), z0: z0 - O.passW / 2, z1: z0 + O.passW / 2, y0: ys[0], y1: ys[1] };
+      var no = function (w) { if (opts.why) opts.why.push(h.id + ' ' + (s < 0 ? 'port' : 'stbd') + ': ' + w); };
+      if (Math.abs(pOut - pIn) < O.minPass) return no('too close for a passageway');
+      if (!allInside(lounge) || !allInside(pass)) return no('not inside her');
+      if (!clearOf(lounge, h.deck) || !clearOf(pass, h.deck)) return no('another room in the way');
+      /* Her side straight beside the lounge: within a metre at its ends. */
+      var sk = [lounge.z0 + 0.5, lounge.z1 - 0.5].map(function (z) { return outerSkin(probe, lzOut, ys[0] + 1.4, z, s); });
+      if (sk.some(function (d) { return !(d > 0.2) || d > 1.8; })) return no('her side not straight there (' + sk.map(function (d) { return d === null ? '-' : d.toFixed(2); }).join(', ') + ')');
+      /* Not where something stands against the host's wall. */
+      if ((p.items || []).some(function (it) {
+        var cn = it.counter;
+        return cn && it.deck === h.deck && cn[1] < z0 + DHW + 0.8 && cn[3] > z0 - DHW - 0.8 &&
+               (s > 0 ? cn[2] > X - 1.0 : cn[0] < X + 1.0) && cn[0] < h.x1 && cn[2] > h.x0;
+      })) return no('something against the wall');
+      var n = made.length + 1, deck = h.deck, h0 = h.y1;
+      var P = { id: h.id + '-out' + n + 'p', kind: 'naval', sub: 'passage', x0: pass.x0, x1: pass.x1, z0: pass.z0, z1: pass.z1,
+                y0: 0, y1: h0, label: 'Passageway', deck: deck, outboard: true };
+      var L = { id: h.id + '-out' + n, kind: 'naval', sub: 'lounge', x0: lounge.x0, x1: lounge.x1, z0: lounge.z0, z1: lounge.z1,
+                y0: 0, y1: h0, label: O.hosts[h.sub], deck: deck, outboard: true };
+      var yOff = (p.deckY && p.deckY[deck] !== undefined ? p.deckY[deck] : p.floorY) - p.floorY;
+      function door(id, A, B) {
+        var Lr = A.x1 <= B.x0 + 1e-6 ? A : B, Rr = Lr === A ? B : A;
+        return { id: id, a: A.id, b: B.id, w: DHW * 2, h: DH, slide: true, open: 0, shut: true, deck: deck, naval: true,
+                 axis: 'x', wall: [Lr.x1, Rr.x0], at: (Lr.x1 + Rr.x0) / 2, zc: z0,
+                 x0: Lr.x1 - 0.8, x1: Rr.x0 + 0.8, z0: z0 - DHW, z1: z0 + DHW, label: '', yOff: yOff, outboard: true };
+      }
+      var d1 = door(P.id + '-in', h, P), d2 = door(L.id + '-door', P, L);
+      [P, L].forEach(function (r) { p.rooms.push(r); if (p.decks[deck] && p.decks[deck].rooms !== p.rooms) p.decks[deck].rooms.push(r); });
+      [d1, d2].forEach(function (d) { p.doors.push(d); if (p.decks[deck] && p.decks[deck].doors !== p.doors) p.decks[deck].doors.push(d); });
+      bySide[s]++;
+      made.push({ host: h.id, lounge: L.id, passage: P.id, side: s, reach: c.D, deck: deck });
+    });
+    return made;
   }
 
   /* ---- the inside ---------------------------------------------------- */
@@ -357,6 +488,7 @@
   var HullWindows = {
     DEPTH: DEPTH, SPREAD: SPREAD, BEYOND: BEYOND, IN_SKIN: IN_SKIN, ON_SKIN: ON_SKIN,
     PANE: PANE, BUNK_PANE: BUNK_PANE, SPLAY: SPLAY, MAX_GROW: MAX_GROW, LIVING: LIVING, SIZES: SIZES,
+    OUTBOARD: OUTBOARD, outboard: outboard,
     plan: plan, cut: cut, exterior: exterior, minusRect: minusRect
   };
   global.HullWindows = HullWindows;

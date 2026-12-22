@@ -18,6 +18,9 @@
  *     pane; from outside, the lit pane is on the furthest, a few
  *     centimetres proud of it, and never further off her than SPREAD;
  *   - the same ship planned twice has the same panes;
+ *   - on the Capital and the Carrier, the outboard lounges off the
+ *     officers' rooms can be walked to, stand inside her, clear of every
+ *     other room, and have windows;
  * and it prints, per hull, how many panes and how much they add, which
  * is the cost on the Crawler (the laptop). Blind to how it looks, as
  * every suite here is.
@@ -101,7 +104,8 @@ ids.forEach(function (id) {
     var gx = w.x + w.side * (w.gout + HW.ON_SKIN);
     var inward = ray(gx, yc, zc, -w.side);
     if (inward === null || inward > HW.SPREAD + HW.ON_SKIN + 0.02 || inward < 0.01) bad.push(tag + ' lit pane not on her skin (' + inward + ')');
-    if (fit && fit.inside(gx + w.side * 1.0, yc, zc)) bad.push(tag + ' lit pane looks into her, not out of her');
+    var further = ray(gx, yc, zc, w.side);
+    if (further !== null && (further < HW.BEYOND || (fit && fit.inside(gx + w.side * 1.0, yc, zc)))) bad.push(tag + ' lit pane looks into her, not out of her');
   });
   check(id + ' (' + hull.size + '): ' + panes.length + ' panes, each against her skin, cut and glazed', !bad.length, bad.slice(0, 4).join('; '));
   var ext = R.hullWindowsOutside(s, d);
@@ -122,6 +126,50 @@ ids.forEach(function (id) {
   var d = R.shipInterior(ship(id));
   check(id + ' has hull-side windows', d && d.plan.hullWindows && d.plan.hullWindows.length > 0);
 });
+/* THE WARSHIPS' OUTBOARD LOUNGES (2026-12-22): on the Capital and the
+ * Carrier, off an officers' room, a passageway out through her side to a
+ * lounge against her skin, with windows; walked from the room to the
+ * lounge with the doors open, inside her all the way, and clear of every
+ * other room. */
+['capital', 'carrier'].forEach(function (id) {
+  var s = ship(id), d = R.shipInterior(s), p = d.plan, fit = R.hullFitter(s);
+  var made = p.outboard || [], bad = [];
+  var byId = {};
+  p.rooms.forEach(function (r) { byId[r.id] = r; });
+  made.forEach(function (o) {
+    var L = byId[o.lounge], P = byId[o.passage], h = byId[o.host], dv = p.decks[o.deck];
+    if (!L || !P || !h || !dv) { bad.push(o.lounge + ' missing a room or its deck'); return; }
+    if (HW.OUTBOARD.hosts[h.sub] === undefined) bad.push(o.lounge + ' off a ' + h.sub);
+    if (dv.rooms.indexOf(L) < 0 || dv.rooms.indexOf(P) < 0) bad.push(o.lounge + ' not on its deck\'s walk plan');
+    var ds = dv.doors.filter(function (x) { return x.outboard && (x.a === P.id || x.b === P.id); });
+    if (ds.length !== 2) { bad.push(o.lounge + ' has ' + ds.length + ' doors'); return; }
+    ds.forEach(function (x) { x.shut = false; });
+    var zc = ds[0].zc, xa = (h.x0 + h.x1) / 2, xb = (L.x0 + L.x1) / 2, stuck = 0;
+    for (var i = 0; i <= 300; i++) if (!W.Walk.standable(dv, xa + (xb - xa) * i / 300, zc)) stuck++;
+    ds.forEach(function (x) { x.shut = true; });
+    if (stuck) bad.push(o.lounge + ': ' + stuck + ' of 301 steps from the ' + h.sub + ' blocked');
+    var fy = p.deckY[o.deck];
+    [L, P].forEach(function (r) {
+      for (var x = r.x0 + 0.1; x <= r.x1 - 0.1; x += 0.5) for (var z = r.z0 + 0.1; z <= r.z1 - 0.1; z += 0.5) {
+        if (!fit.inside(x, fy + 0.1, z) || !fit.inside(x, fy + r.y1 - 0.1, z)) { bad.push(r.id + ' leaves her at ' + x.toFixed(1) + ',' + z.toFixed(1)); return; }
+      }
+      p.rooms.forEach(function (q) {
+        if (q === r || q === h || q === L || q === P) return;
+        var qy = (p.deckY[q.deck] !== undefined ? p.deckY[q.deck] : p.floorY);
+        if (qy + (q.y1 || 2.4) <= fy || qy >= fy + r.y1) return;
+        if (q.x1 > r.x0 && q.x0 < r.x1 && q.z1 > r.z0 && q.z0 < r.z1) bad.push(r.id + ' overlaps ' + q.id);
+      });
+    });
+    var panes = (p.hullWindows || []).filter(function (w) { return w.room === L.id && !w.dropped; });
+    if (!panes.length) bad.push(o.lounge + ' has no windows');
+  });
+  check(id + ': ' + made.length + ' outboard lounges, walked to, inside her, glazed', made.length >= 1 && !bad.length, bad.slice(0, 4).join('; '));
+});
+check('no other hull gets outboard lounges', ids.every(function (id) {
+  if (id === 'capital' || id === 'carrier') return true;
+  var d = R.shipInterior(ship(id));
+  return !d || !(d.plan.outboard && d.plan.outboard.length);
+}));
 /* minusRect: a square less a hole in the middle is the square's area less the hole's. */
 (function () {
   var t1 = [[0, 0, 0], [0, 0, 4], [0, 2, 4]], t2 = [[0, 0, 0], [0, 2, 4], [0, 2, 0]];
