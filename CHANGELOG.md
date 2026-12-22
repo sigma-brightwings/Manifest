@@ -40,6 +40,42 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-22, glass in the rooms against a big ship's side)
+
+Astra: *"larger ships should have glass windows in hull-side internal
+spaces, like crew quarters."*
+
+- **Windows in the living rooms of L and XL hulls, where the room stands
+  against her skin.** Crew quarters get a porthole beside each lower bunk
+  on the outboard wall; berthing, cabins, lounges, dining rooms, messes,
+  the wardroom, the galley, sick bay, offices and ready rooms get a row
+  of panes down their side wall. Stores, holds, engine rooms and reactors
+  get none.
+- **From inside** the wall is cut round the pane and a reveal runs out to
+  her skin, splayed outward where the wall is deep (up to 4.5 m on the
+  Meridian), so you look out through a window set in a thick hull rather
+  than down a tube. The glass works as the cockpit's does: what is
+  outside is what you see.
+- **From outside** each window is a lit pane in a dark frame on her skin,
+  where the room is.
+- **Who has them today:** the Meridian (20 panes: cabins, lounges, the
+  dining room, the quarters), the Leviathan (8), the Coldwater Tanker (2)
+  and the Naval Cutter (1). **The Capital and the Carrier have none**:
+  their decks run down the middle of the hull, and the nearest living
+  room (her quarters) is 15 m from her side on the Carrier and 12 m on
+  the Capital, and their berthing 16 m and 28 m, so no room touches her
+  skin. The Peregrine, the Longhaul and the Crawler
+  have none either: what is outside their quarters' walls is more of
+  her, not space.
+- **Cost:** worked out once when her rooms are planned, never per frame.
+  A pane adds about 30 triangles inside and 4 outside, and a hull with
+  windows draws one more small mesh beside her. No textures, no new pass.
+
+### Saves (2026-12-22)
+
+- **Unaffected.** Nothing new is saved; the windows come from the deck
+  plan and her model each time.
+
 ### Changed (2026-12-21, your scars last until a yard)
 
 Astra: *"ship scars remain until repairs are done at a space port."*
