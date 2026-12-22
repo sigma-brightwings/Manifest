@@ -58,7 +58,7 @@ var GROUPS = {
   ],
   render: ['test/render.test.js'],
   view: [
-    'test/cockpit.test.js', 'test/panels.test.js', 'test/greebles.test.js', 'test/dressing.test.js',
+    'test/meshpack.test.js', 'test/cockpit.test.js', 'test/panels.test.js', 'test/greebles.test.js', 'test/dressing.test.js',
     'test/hangar.test.js', 'test/berthlift.test.js', 'test/liftpanel.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js',
     'test/tear.test.js', 'test/arrival.test.js', 'test/shieldbrake.test.js', 'test/exotics.test.js', 'test/groundport-look.test.js', 'test/outworks.test.js',
     'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/stationlift.test.js', 'test/liftrecess.test.js',

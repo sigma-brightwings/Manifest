@@ -4560,14 +4560,43 @@
    * render.js (LIB_CACHE, SHIP_MESHES) so object identity is stable, which
    * makes the mesh its own cache key and saves inventing an id scheme for
    * something that already has one. */
-  function uploadMesh(mesh) {
-    if (mesh._gl) return mesh._gl;
+  /* PACKED, NOT ELEVEN FLOATS A CORNER (2026-12-22). Every corner used to
+   * carry its position, normal and colour as three floats each and its
+   * glow and opacity as one more each: 44 bytes, 132 a triangle, and a
+   * station of 94k triangles held 12 MB on the card for that alone. Only
+   * the position needs a float. The rest is packed into one 12-byte
+   * record per corner:
+   *
+   *   bytes 0-3   the normal, 10 bits a component (INT_2_10_10_10_REV,
+   *               normalised): steps of 1/511, a fifth of a percent, which
+   *               the lighting cannot show. The shaders normalise it.
+   *   bytes 4-6   the colour, a byte a channel. Face colours are #rrggbb,
+   *               so a byte is exactly what they were; per-corner colours
+   *               (vcol, the pit wall's rock beds) are rounded to 1/255.
+   *   byte 7      the opacity: glass is h/15, and h/15 is 17h/255 exactly.
+   *   byte 8      glow, 0 or 1 - exact.
+   *   bytes 9-11  padding, so each record starts on four bytes.
+   *
+   * 24 bytes a corner in all, 45% less on the card, and the same picture.
+   * The shaders do not change: a normalised byte or 10-bit field arrives
+   * in the vertex shader as the float it stands for. Astra, 2026-12-22,
+   * of the RX 540's 4 GB: "anything that will speed up the game". */
+  var CORNER_BYTES = 12;
+  function packNormal(x, y, z) {
+    function q(v) { return Math.round(Math.max(-1, Math.min(1, v)) * 511) & 0x3ff; }
+    return (q(x) | (q(y) << 10) | (q(z) << 20)) >>> 0;
+  }
+  function packUnit(v) { return Math.round(Math.max(0, Math.min(1, v)) * 255); }
+  GL._packNormal = packNormal;      // for test/meshpack.test.js
+  GL._packUnit = packUnit;
+  GL._CORNER_BYTES = CORNER_BYTES;
+  /* The packing as plain arrays, with no GL: what uploadMesh puts on the
+   * card, so a test can read it back. */
+  function packMeshCorners(mesh) {
     var tris = mesh.f.length;
     var pos = new Float32Array(tris * 9);
-    var nrm = new Float32Array(tris * 9);
-    var col = new Float32Array(tris * 9);
-    var emi = new Float32Array(tris * 3);
-    var alp = new Float32Array(tris * 3);
+    var rec = new ArrayBuffer(tris * 3 * CORNER_BYTES);
+    var rw = new Uint32Array(rec), rb = new Uint8Array(rec);
 
     for (var i = 0; i < tris; i++) {
       var f = mesh.f[i];
@@ -4597,29 +4626,39 @@
         raw = raw.slice(1);
       }
       var rgbv = rgb(raw);
+      var faceN = packNormal(nx, ny, nz);
+      var faceR = packUnit(rgbv[0]), faceG = packUnit(rgbv[1]), faceB = packUnit(rgbv[2]);
+      var alpha8 = packUnit(fa);
 
       var tri = [a, b, c];
       for (var k = 0; k < 3; k++) {
-        var o = i * 9 + k * 3;
+        var o = i * 9 + k * 3, corner = i * 3 + k, bo = corner * CORNER_BYTES;
         pos[o] = tri[k][0]; pos[o + 1] = tri[k][1]; pos[o + 2] = tri[k][2];
         /* A mesh may carry its own per-vertex normals (`vn`, parallel to
          * `v`) for a curved surface that should shade smoothly rather than
          * by facet — the ground-port pit wall, whose 48 flat facets read as
          * spokes radiating from the ship (2026-11-02, third round). */
         var vnk = mesh.vn ? mesh.vn[f[k]] : null;
-        if (vnk) { nrm[o] = vnk[0]; nrm[o + 1] = vnk[1]; nrm[o + 2] = vnk[2]; }
-        else { nrm[o] = nx; nrm[o + 1] = ny; nrm[o + 2] = nz; }
+        rw[bo >> 2] = vnk ? packNormal(vnk[0], vnk[1], vnk[2]) : faceN;
         /* And its own per-vertex colours (`vcol`, [r, g, b] 0..1 parallel
          * to `v`), so a colour can change across a face rather than at its
          * edge: the pit wall's rock beds, which coloured by face stepped
          * round the pit like a staircase. */
         var vck = mesh.vcol ? mesh.vcol[f[k]] : null;
-        if (vck) { col[o] = vck[0]; col[o + 1] = vck[1]; col[o + 2] = vck[2]; }
-        else { col[o] = rgbv[0]; col[o + 1] = rgbv[1]; col[o + 2] = rgbv[2]; }
-        emi[i * 3 + k] = lit ? 1 : 0;
-        alp[i * 3 + k] = fa;
+        if (vck) { rb[bo + 4] = packUnit(vck[0]); rb[bo + 5] = packUnit(vck[1]); rb[bo + 6] = packUnit(vck[2]); }
+        else { rb[bo + 4] = faceR; rb[bo + 5] = faceG; rb[bo + 6] = faceB; }
+        rb[bo + 7] = alpha8;
+        rb[bo + 8] = lit ? 255 : 0;
       }
     }
+    return { pos: pos, rec: rec };
+  }
+  GL._packMeshCorners = packMeshCorners;
+
+  function uploadMesh(mesh) {
+    if (mesh._gl) return mesh._gl;
+    var tris = mesh.f.length;
+    var packed = packMeshCorners(mesh);
 
     var vaoM = gl.createVertexArray();
     var bufs = [];
@@ -4632,9 +4671,20 @@
       var l = gl.getAttribLocation(meshProg, name);
       if (l >= 0) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); }
     }
-    attr(pos, 'aPos', 3); attr(nrm, 'aNrm', 3);
-    attr(col, 'aCol', 3); attr(emi, 'aEmis', 1);
-    attr(alp, 'aAlpha', 1);
+    attr(packed.pos, 'aPos', 3);
+    /* The packed record: one buffer, four attributes read out of it. */
+    var rbuf = gl.createBuffer();
+    bufs.push(rbuf);
+    gl.bindBuffer(gl.ARRAY_BUFFER, rbuf);
+    gl.bufferData(gl.ARRAY_BUFFER, packed.rec, gl.STATIC_DRAW);
+    function field(name, n, type, offset) {
+      var l = gl.getAttribLocation(meshProg, name);
+      if (l >= 0) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, type, true, CORNER_BYTES, offset); }
+    }
+    field('aNrm', 4, gl.INT_2_10_10_10_REV, 0);   // the shader reads .xyz of it
+    field('aCol', 3, gl.UNSIGNED_BYTE, 4);
+    field('aAlpha', 1, gl.UNSIGNED_BYTE, 7);
+    field('aEmis', 1, gl.UNSIGNED_BYTE, 8);
     /* A face's material and its quad's own metres (walk.js meshFor), for
      * SURF_GLSL surfMat. Only meshes that carry them pay for them: with the
      * arrays left off, the shader reads 0 and plates the face as before. */

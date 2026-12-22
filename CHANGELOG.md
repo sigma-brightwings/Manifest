@@ -125,6 +125,22 @@ a minute with nothing happening. It now waits the hold out the way it
 waits the glow out. `render.test.js` failed on it first (1 failed), then
 with three checks written for it (3 failed), and passes now (1194).
 
+### Changed (2026-12-22, ships and stations take less room on the graphics card)
+
+Astra, on the Crawler's RX 540 and its 4 GB: "anything that will speed up
+the game ... is something we want to do." Every corner of every ship and
+station mesh used to go to the graphics card as eleven floats, 44 bytes.
+Only its position needs a float; its normal, colour, glass opacity and glow
+now go in a 12-byte record beside it, 24 bytes in all. That is 45% less
+graphics memory for every hull and station in the session, about 5 MB less
+for the largest station alone.
+
+The picture is the same: colours are the same bytes they were written in,
+glass opacity and glow are exact, and a surface's direction is kept to a
+fifth of a percent, which lighting cannot show.
+
+**Saves:** unaffected. Nothing here is saved.
+
 ### Fixed (2026-12-21, every jump gave you back a stock Talon)
 
 Found while testing the shield brake: a Talon with a shield generator
