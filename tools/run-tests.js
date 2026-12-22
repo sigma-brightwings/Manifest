@@ -55,7 +55,7 @@ var GROUPS = {
     'test/turningground.test.js', 'test/stars.test.js', 'test/starsurface.test.js', 'test/habitable.test.js', 'test/multiples.test.js',
     'test/saveroundtrip.test.js', 'test/stellar.test.js', 'test/magnetars.test.js',
     'test/crawlerplay.test.js', 'test/workshop.test.js',
-    'test/cloudskip.test.js'
+    'test/perfskips.test.js'
   ],
   render: ['test/render.test.js'],
   view: [

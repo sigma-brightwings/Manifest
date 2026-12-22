@@ -1,6 +1,8 @@
-/* cloudskip.test.js — no cloud work under the deck (2026-12-22).
+/* perfskips.test.js — work the RX 540 was doing that nobody saw (2026-12-22).
  *
- *     node test/cloudskip.test.js
+ *     node test/perfskips.test.js
+ *
+ * Each section pins one skip to the thing that makes it lossless.
  *
  * Astra, 2026-12-22, on the Crawler's RX 540: "anything that will speed up
  * the game ... is something we want to do. Especially if it barely changes
@@ -57,6 +59,17 @@ check('the low layer carries offG', /lowM = smoothstep\(cutL, cutL \+ [^;]*, low
 check('the storms ride on the mask', /float storm = smoothstep\([^;]*\* mask;/.test(src));
 check('uCloud is read nowhere else outside the block',
       (src.match(/uCloud/g) || []).length === 4, (src.match(/uCloud/g) || []).length + ' uses');
+
+console.log('--- a star up close: the corners cost one test ---');
+(function () {
+  var SS = require('../src/starsurface.js');
+  var m = SS.GLSL_GAME_MAIN || '';
+  var cut = m.indexOf('if (!hit && rr > uPad) discard;'), lp = m.indexOf('loops(uSpin * ro');
+  check('the game\'s star main is reachable', m.length > 0);
+  check('past the corona a miss is discarded before the loops are traced', cut > 0 && lp > cut);
+  check('a hit still returns before the corona test, as it always did',
+        m.indexOf('if (hit) {') > lp && m.indexOf('return;', m.indexOf('if (hit) {')) < m.indexOf('float g = exp(-(rr - 1.0)'));
+})();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

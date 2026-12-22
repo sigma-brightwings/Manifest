@@ -1294,6 +1294,12 @@ void main() {
   float t = -b - sqrt(max(disc, 0.0));
   bool hit = disc > 0.0 && t > 0.0;
   if (c < 0.0) discard;                           // inside the star: nothing sensible to draw
+  /* Past the corona's edge a ray that misses the disc is thrown away -
+   * and it used to be thrown away only AFTER every loop had been traced
+   * along it, below. Asked first (2026-12-22), so the corners of the
+   * square the star is drawn on cost one test each instead of the loop
+   * march. Same picture: nothing below runs for these pixels anyway. */
+  if (!hit && rr > uPad) discard;
   vec4 L = uLoopN > 0 ? loops(uSpin * ro, uSpin * rd, hit ? t : 1e6, pixAng) : vec4(0.0);
   if (hit) {
     vec3 n = normalize(ro + t * rd);
