@@ -72,6 +72,10 @@
      * Set from storage at boot (see loadRenderScale) and cycled with ` —
      * a property of this machine's GPU, so it is not part of a career. */
     renderScale: 1,
+    /* Auto resolution (2026-12-22): the Options row's fourth choice. On,
+     * renderScale is moved for you between the three steps by how fast
+     * the frames are coming (autoRenderTick). Stored with renderScale. */
+    renderAuto: false,
     viewMode: 'orbit',    // 'orbit' (exterior, mouse-orbited) or 'cockpit'
     cockpitFov: 68 * DEG, // the canopy's field of view; zooming narrows it
     /* The pause menu and the title screen. Both stop time while they are up
@@ -27444,14 +27448,19 @@
        * checks exactly that — it drives Right down every row and asserts a
        * setting changed — and it caught this the first time as row 8. */
       { kind: 'choice', label: 'Render scale', key: '',
+        /* Auto last, so the three steps keep the places they had. */
         options: RENDER_SCALES.map(function (s) {
           return Math.round(s * 100) + '%' + (s === 1 ? ' — native' : ' — softer, faster');
-        }),
+        }).concat(['Auto — drops to 75% or 50% when frames are slow']),
         get: function () {
+          if (G.renderAuto) return RENDER_SCALES.length;
           var i = RENDER_SCALES.indexOf(G.renderScale);
           return i < 0 ? RENDER_SCALES.indexOf(1) : i;
         },
-        set: function (i) { setRenderScale(RENDER_SCALES[i]); } },
+        set: function (i) {
+          if (i === RENDER_SCALES.length) setRenderAuto();
+          else setRenderScale(RENDER_SCALES[i]);
+        } },
       /* Astra asked for the cutaway to be toggleable. Two ways since
        * 2026-10-30, when the furnished edge went: the laser cut, or no
        * hole at all. Stored as before (0 cut, 2 off; an old 1, "clean
@@ -28469,8 +28478,12 @@
   var SCALE_KEY = 'psg1|renderScale';
 
   function loadRenderScale() {
+    G.renderAuto = false;
     try {
-      var v = parseFloat(localStorage.getItem(SCALE_KEY));
+      var raw = localStorage.getItem(SCALE_KEY);
+      /* 'auto' starts at native and comes down if it has to. */
+      if (raw === 'auto') { G.renderAuto = true; return 1; }
+      var v = parseFloat(raw);
       if (RENDER_SCALES.indexOf(v) >= 0) return v;
     } catch (e) { /* storage can be absent or refuse */ }
     return 1;
@@ -28483,12 +28496,88 @@
   function setRenderScale(v) {
     if (RENDER_SCALES.indexOf(v) < 0) return;
     G.renderScale = v;
+    G.renderAuto = false;
     try { localStorage.setItem(SCALE_KEY, String(v)); } catch (e) {}
     resize();
     var pct = Math.round(v * 100);
     say('Render scale ' + pct + '%' +
         (v === 1 ? ' — native' : ' — everything upscaled, instruments included'), 3);
   }
+
+  /* ---- AUTO RESOLUTION (2026-12-22) -------------------------------------
+   * Astra's pick, for the Crawler (a Latitude 5424 with an RX 540): let the
+   * game choose the render scale. The same three steps as the row, chosen
+   * by how fast the frames come rather than by hand.
+   *
+   * WHAT IT WATCHES. The time between frames, smoothed over about a dozen
+   * (AUTO_EASE), and only while the world is on screen (flying, on foot,
+   * the orbit map): a page or the title card draws almost nothing, and
+   * judging the machine there would only send the scale up for the next
+   * time you fly. A frame more than half a second late is a load, not a
+   * slow machine, and starts the count again.
+   *
+   * WHEN IT MOVES. Slower than AUTO_SLOW (48 frames a second) for
+   * AUTO_DOWN seconds: one step down. Faster than AUTO_FAST (56, which a
+   * 60 Hz screen's own pace clears) for the wait: one step back up. The
+   * wait starts at AUTO_UP seconds and doubles, up to AUTO_UP_MAX, every
+   * time a step up turns out too much (slow again within AUTO_RETRY
+   * seconds), so a machine on the edge of a step settles below it instead
+   * of going up and down. Between the two speeds nothing moves. For
+   * AUTO_SETTLE seconds after a move the frames are not judged: the new
+   * size is still being set up.
+   *
+   * It is the same resize() a choice on the row makes, so the instruments
+   * soften with the world, as they do by hand. Nothing is announced: the
+   * point is that you should not have to think about it. */
+  var AUTO_SLOW = 1 / 48, AUTO_FAST = 1 / 56, AUTO_EASE = 0.08;
+  var AUTO_DOWN = 1.5, AUTO_UP = 8, AUTO_UP_MAX = 120, AUTO_RETRY = 4, AUTO_SETTLE = 0.75, AUTO_HITCH = 0.5;
+  var autoRes = null;
+  function autoResReset() {
+    autoRes = { ema: 0, slow: 0, fast: 0, settle: AUTO_SETTLE, wait: AUTO_UP, sinceUp: 1e9, moves: 0 };
+  }
+  autoResReset();
+  function setRenderAuto() {
+    G.renderAuto = true;
+    autoResReset();
+    try { localStorage.setItem(SCALE_KEY, 'auto'); } catch (e) {}
+    say('Render scale auto — ' + Math.round(G.renderScale * 100) + '% for now, moved for you as the frames allow', 3);
+  }
+  function autoResStep(v) {
+    G.renderScale = v;
+    autoRes.slow = 0; autoRes.fast = 0; autoRes.ema = 0;
+    autoRes.settle = AUTO_SETTLE;
+    autoRes.moves++;
+    resize();
+  }
+  /* `dt` is the time since the last frame, in seconds, unclamped. */
+  function autoRenderTick(dt) {
+    if (!G.renderAuto) return;
+    var a = autoRes;
+    var judging = !G.title && (flying() || mapMode());
+    if (!judging || !(dt > 0) || dt > AUTO_HITCH) { a.slow = 0; a.fast = 0; a.ema = 0; return; }
+    a.sinceUp += dt;
+    if (a.settle > 0) { a.settle -= dt; return; }
+    a.ema = a.ema ? a.ema + (dt - a.ema) * AUTO_EASE : dt;
+    if (a.ema > AUTO_SLOW) { a.slow += dt; a.fast = 0; }
+    else if (a.ema < AUTO_FAST) { a.fast += dt; a.slow = 0; }
+    else { a.slow = 0; a.fast = 0; }
+    var i = RENDER_SCALES.indexOf(G.renderScale);
+    if (i < 0) i = 0;
+    if (a.slow >= AUTO_DOWN && i < RENDER_SCALES.length - 1) {
+      if (a.sinceUp < AUTO_RETRY) a.wait = Math.min(AUTO_UP_MAX, a.wait * 2);
+      autoResStep(RENDER_SCALES[i + 1]);
+    } else if (a.fast >= a.wait && i > 0) {
+      autoResStep(RENDER_SCALES[i - 1]);
+      a.sinceUp = 0;
+    }
+  }
+  /* For test/autores.test.js. */
+  G.autoRes = {
+    tick: autoRenderTick,
+    state: function () { var o = {}; for (var k in autoRes) o[k] = autoRes[k]; return o; },
+    K: { SLOW: AUTO_SLOW, FAST: AUTO_FAST, DOWN: AUTO_DOWN, UP: AUTO_UP, UP_MAX: AUTO_UP_MAX,
+         RETRY: AUTO_RETRY, SETTLE: AUTO_SETTLE, HITCH: AUTO_HITCH, SCALES: RENDER_SCALES }
+  };
 
   /* HOW MANY REAL PIXELS A CSS PIXEL IS WORTH, in one place.
    *
@@ -28664,6 +28753,7 @@
     var last = performance.now();
     (function frame(now) {
       var dt = Math.min((now - last) / 1000, 0.1);
+      autoRenderTick((now - last) / 1000);
       last = now;
       G.fps = G.fps * 0.9 + (1 / Math.max(dt, 1e-4)) * 0.1;
       try {
@@ -28692,6 +28782,8 @@
   /* The F4 row's "transfer to exit pad", for the console and for
    * padrelease.test, which drives it the way the row does. */
   G.exitTransfer = exitTransfer;
+  /* For test/autores.test.js: the Options page's rows, as the page builds them. */
+  G.optionRows = optionRows;
   /* For shieldbrakeplay.test.js: coming out of the corridor without flying
    * a whole jump each time, and reading the brake she is on. */
   G.startArrival = startArrival;
