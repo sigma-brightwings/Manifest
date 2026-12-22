@@ -269,8 +269,20 @@
     var O = OUTBOARD, made = [];
     if (!p || !probe || !probe.ray || !probe.inside || !p.naval || !p.decks) return made;
     var DHW = opts.doorHW || 0.45, DH = opts.doorH || 2.0;
+    /* Spaces of hers that are not rooms: the Carrier's launch deck, if
+     * she has one (draft PR 49's plan.launch: its berths' wells run from
+     * stowage up to the launch deckhead, and only the gallery between them
+     * is a room). */
+    var keep = [];
+    var lb = p.launch;
+    if (lb && lb.spec && lb.hall && isFinite(lb.stowY) && isFinite(lb.ceilY)) {
+      keep.push({ x0: lb.spec.x0, x1: lb.spec.x1 + 0.16, z0: lb.hall.z0, z1: lb.hall.z1, y0: lb.stowY - 0.5, y1: lb.ceilY + 0.5 });
+    }
     function clearOf(box, deck, skip) {
       var by0 = box.y0, by1 = box.y1;
+      if (keep.some(function (k) {
+        return k.y1 > by0 && k.y0 < by1 && k.x1 + 0.15 > box.x0 && k.x0 - 0.15 < box.x1 && k.z1 + 0.15 > box.z0 && k.z0 - 0.15 < box.z1;
+      })) return false;
       return !p.rooms.some(function (q) {
         if (skip && skip.indexOf(q) >= 0) return false;
         var ys = roomY(p, q);
