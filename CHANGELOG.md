@@ -67,6 +67,12 @@ posted on the ship at all so maybe that can go under the F5 window."*
   Your fleet's M hulls berthed at the port she is docked at stand on the
   berths, at their own length, and ride with them. Every M hull fits but
   the Corsair Runner and the Syndicate Heavy, which are too wide.
+- **The bay is measured into her hull**, so it follows her if she is
+  resized. Astra, on her length: *"Do something in between."* At 270 m, the
+  shortest length that still keeps six M hulls, it fits with 10.1 m of
+  stowage and a 10.7 m launch deck; the Heron Heavy Shuttle and the
+  Enforcer no longer fit. Below about 255 m only the two narrowest do. Too
+  small for any M hull, she has no bay and the plan says why.
 - **The hoist.** An open lift in the middle of the gallery, between the
   berths, down to stowage. Its panel lists each deck once a berth, with an
   arrow for the gate you step out of: forward onto Berth 1, aft onto

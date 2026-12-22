@@ -1709,9 +1709,10 @@
    * All of it in the plan's metres off her own airlock deck's floor
    * (`deckY.main`, which is the hangar deck's): `x0`..`x1` the bay's walls
    * (her plating is at x -72.4 at the keel, the band's port wall at
-   * -43.4), so a platform is 28 m across: every M hull but the Corsair
-   * Runner (40 m over her wings) and the Syndicate Heavy (30 m) stands on
-   * one. `zMid` the gallery's middle, opposite her middle hangar bay;
+   * -43.4), so at 300 m a platform is 28 m across: every M hull but the
+   * Corsair Runner (40 m over her wings) and the Syndicate Heavy (30 m)
+   * stands on one. At 270 m (measured 2026-12-22, her length asked for)
+   * it is 23.8 m and six do: the Heron and the Enforcer go too. `zMid` the gallery's middle, opposite her middle hangar bay;
    * `drop` from the launch deck's floor to the stowage floor (her keel is
    * 11.12 m under it: 0.3 m of floor between), `head` from the launch
    * deck's floor to its deckhead (her deck plating 13.1 m over it). */

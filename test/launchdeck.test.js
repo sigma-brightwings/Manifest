@@ -12,8 +12,8 @@
  *     there (berthStep) without overshooting either end;
  *   - the whole bay inside her plating (her hull fitter), and clear of
  *     every room of her other decks;
- *   - room for the M hulls: platforms at least 25 x 37 m, stowage and
- *     launch deck taller than the M hulls that fit on them;
+ *   - room for the M hulls: platforms at least 37 m long with six or more
+ *     M hulls fitting, stowage and launch deck taller than those hulls;
  *   - walking: in from the middle hangar bay, the gallery is floor, the
  *     wells never are, and the hoist's square only while the hoist is
  *     there;
@@ -108,7 +108,10 @@ Mh.forEach(function (id) {
     if (hy > L.drop - L.slab - 0.05 || hy > L.head - 1) wide.push(id + ' ' + hy.toFixed(1) + ' m tall');
   }
 });
-check('platforms 27.5 x 37 m or more, and most M hulls fit on one', pw >= 27.5 && pl >= 37 && fits.length >= Mh.length - 2,
+/* At 300 m eight of the ten fit; at 270 m, the length chosen for her
+ * (2026-12-22, "do something in between"), six: the bay follows her size
+ * (launchFit), so this asks for what she must keep at either. */
+check('platforms 37 m long or more, and at least six M hulls fit on one', pl >= 37 && fits.length >= 6,
       pw.toFixed(1) + ' x ' + pl.toFixed(1) + ' m; fit: ' + fits.join(', ') + '; too wide: ' +
       Mh.filter(function (id) { return fits.indexOf(id) < 0; }).join(', '));
 check('...and every one that fits clears the stowage deckhead and the launch deckhead', !wide.length, wide.join('; '));
