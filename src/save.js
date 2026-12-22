@@ -436,6 +436,9 @@
          * save without it loads as "not lent", which it was. */
         lentBay: s.lentBay || null,
         hullId: s.hullId, hullHp: s.hullHp,
+        /* Additive (scars.js, 2026-12-21): her scars last until a yard
+         * repairs her, so a reload keeps them. Absent reads as unmarked. */
+        scars: global.Scars ? global.Scars.pack(s) : null,
         /* Additive (systems.js, 2026-11-09): what is broken, the air left,
          * where the power is, and the patch in hand. All absent from older
          * saves, and absent reads as a whole ship on balanced pips. */
@@ -1015,6 +1018,7 @@
     s.hotDrones = d.hotDrones || 0;
     s.passengers = d.passengers || 0;
     s.hullId = d.hullId; s.hullHp = d.hullHp;
+    if (global.Scars) global.Scars.unpack(s, d.scars); else { s.scars = []; s.scarSeq = 0; }
     /* Systems (systems.js). Missing = whole, balanced, full air. */
     s.sys = (d.sys && typeof d.sys === 'object') ? d.sys : {};
     s.air = (d.air >= 0 && d.air <= 1) ? d.air : 1;
