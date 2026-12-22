@@ -11555,6 +11555,14 @@
     pushBox(m, o, f, r, u, -padA, 0, barC + kerbH, kerbW, padB, kerbH, KERB);
     pushBox(m, o, f, r, u, 0,  padB, barC + kerbH, padA, kerbW, kerbH, KERB);
     pushBox(m, o, f, r, u, 0, -padB, barC + kerbH, padA, kerbW, kerbH, KERB);
+    /* THE STAND, FOR WHOEVER WALKS ON IT (2026-12-21, main.js bayFit): its
+     * middle, its two level axes and its half-extents in the model's own
+     * units, the kerb's half-width, how tall the kerb stands over the
+     * plate, and the plate's top - which is where a hull's feet are
+     * (standTopKm is this same sum). On foot the berth is this plate
+     * inside this kerb; nothing about it is measured a second time. */
+    m.stand = { o: [o[0], o[1], o[2] + padC + padT], f: f, r: r, a: padA, b: padB, kerb: kerbW,
+                kerbTop: barC + kerbH * 2 - (padC + padT), level: !!padOf };
 
     /* Hazard bars along the kerbs, which is what tells you which way round
      * the stand is before you can read anything on it. */
@@ -11929,6 +11937,30 @@
     return { f: 0, hidden: false };
   }
 
+  /* The stand of every berth but `mine` (the caller draws that one, with
+   * its hoardings). */
+  /* `section`: only the stands standing in that compartment. One
+   * compartment is drawn at a time while docked (below), and a stand
+   * drawn for a compartment that is not is a lit plate hung in the dark.
+   * Which compartment a stand is in is asked of where it stands
+   * (sectionAt), not of its number: sections are sorted by position and
+   * berths are in the model's own order. */
+  var STAND_SEC = {};
+  function paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, section) {
+    var lib = libPort(model), mb = lib && lib.anchors && lib.anchors.berths;
+    if (!mb) return;
+    for (var k = 0; k < mb.length; k++) {
+      if (k === mine) continue;
+      var dm = berthDressing(model, k, radiusKm);
+      if (!dm) continue;
+      if (typeof section === 'number') {
+        var key = model + '|' + k;
+        if (STAND_SEC[key] === undefined) STAND_SEC[key] = dm.stand ? sectionAt(model, dm.stand.o) : -1;
+        if (STAND_SEC[key] !== section) continue;
+      }
+      paintPart(ctx, cam, frame, dm, radiusKm, sunDir, tint);
+    }
+  }
   function drawStationModel(ctx, cam, frame, radiusKm, sunDir, model, tint, doors, section) {
     /* The cars first, whichever way the hull is drawn below: they are not
      * part of any compartment's hull, and a floor that vanished with its
@@ -11968,6 +12000,15 @@
          * the compartment rather than with the hull because that is what it
          * belongs to: shut the blast door on this section and its deck
          * furniture goes with it. */
+        /* AND ANY OTHER STAND IN THIS COMPARTMENT (2026-12-21, see
+         * below): on foot in somebody else's berth it is that berth's
+         * compartment that is drawn, and its stand is not `mine`. */
+        /* With the inner gate off its seat the rest of the station is in
+         * view and so is every stand in it: that is the view on foot in
+         * another berth, where a filter by compartment took the plate out
+         * from under the ship you had walked up to (seen at Coldwater
+         * Terminal, a yard, whose ten berths share one open bay). */
+        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, innerOpen ? undefined : section);
         if (mine !== null) {
           paintPart(ctx, cam, frame, berthDressing(model, mine, radiusKm),
                     radiusKm, sunDir, tint);
@@ -11987,6 +12028,17 @@
           paintPart(ctx, cam, frame, berthDressing(model, mine, radiusKm),
                     radiusKm, sunDir, tint);
         }
+        /* AND EVERY OTHER BERTH HAS ITS STAND TOO (2026-12-21). Astra:
+         * "These berths spawn in around the ship once it is moved on rail
+         * to its destination ... station's other berths aren't marked
+         * properly either." The stand - the plate, the kerb, the lamps,
+         * the board with the berth's number - was drawn at ONE berth, the
+         * one you were cleared into (the note above: it "goes with the
+         * ship"), so every other berth of the station was a bare bay with
+         * no number on it, and yours was dressed because you were in it.
+         * A stand is part of the station. Each is a few hundred boxes,
+         * built once and cached (DRESS). */
+        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint);
       }
       for (var i = 0; i < d.leaves.length; i++) {
         var lf = d.leaves[i];
