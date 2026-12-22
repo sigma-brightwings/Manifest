@@ -5025,6 +5025,34 @@ console.log('--- the tunnel, drawn ---');
     check('their widths and colours are ordinary canvas values', sane);
   })();
 
+  /* THE TEAR AS SHATTERED GLASS (2026-12-22): the jump's own red and blue
+   * tears are flat rings and shards now, with the lightning kept, and no
+   * longer hand the world layer a veil to boil in the opening. */
+  (function () {
+    function rec() {
+      var c = { fills: 0, strokes: 0, styles: [] };
+      ['save', 'restore', 'beginPath', 'moveTo', 'lineTo', 'closePath', 'fillRect'].forEach(function (m) { c[m] = function () {}; });
+      c.fill = function () { c.fills++; c.styles.push(String(c.fillStyle)); };
+      c.stroke = function () { c.strokes++; };
+      c.createRadialGradient = function () { return { addColorStop: function () {} }; };
+      return c;
+    }
+    var ok = true, calls = 0, veil = false, faces = true;
+    [['charge', 0.2], ['charge', 0.6], ['charge', 0.9], ['tunnel', 0.95], ['exit', 0.1], ['exit', 0.25]].forEach(function (ph) {
+      var c = rec(), hy = { phase: ph[0], u: ph[1], time: 2, intensity: 1, flash: 0, gpuTears: true };
+      try { W.Render.drawHyperspace(c, 1600, 900, hy, ph[0] === 'charge'); } catch (e) { ok = false; }
+      if (hy.gpuTear) veil = true;
+      if (ph[0] === 'charge') {
+        calls = Math.max(calls, c.fills + c.strokes);
+        if (ph[1] >= 0.6 && c.fills < 4) faces = false;      // three rings and at least one tone of shards
+      }
+    });
+    check('the jump tear draws at every stage', ok);
+    check('the jump tear is flat faces: rings and shards', faces);
+    check('the jump tear no longer asks the world layer for a veil', !veil);
+    check('the opening tear stays a few dozen canvas calls', calls > 0 && calls <= 60, calls + ' calls');
+  })();
+
   // The streaks belong to the tunnel, not to the frame: same set every time.
   var a = W.Render.hyperStars(), b = W.Render.hyperStars();
   check('the tunnel is the same tunnel every jump', a === b && a.length > 100,

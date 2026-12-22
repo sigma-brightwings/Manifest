@@ -16534,6 +16534,8 @@
   function hyperNow() {
     return (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) / 1000;
   }
+  /* (Not drawn since 2026-12-22, when the jump's tears became shattered
+   * glass: drawShardTear. Kept so the old look is one line away.) */
   function drawTearRift(ctx, cx, cy, H, W, alpha, t, hyper, arrival) {
     if (H < 1 || alpha <= 0.002) return;
     var pal = arrival ? RIFT_BLUE : RIFT_RED;
@@ -16569,6 +16571,140 @@
     drawBolts2D(ctx, tearBolts(arrival ? 'slip-exit' : 'slip-entry', hyperNow(),
                                { x: cx, y: cy, W: W, H: H, roll: [1, 0], arrival: arrival,
                                  open: 1, glow: Math.min(1, alpha) }),
+                arrival ? BOLT_TINT_ARRIVE : BOLT_TINT_DEPART);
+  }
+
+  /* THE TEAR AS SHATTERED GLASS (2026-12-22). Astra: the tear on entering
+   * slipspace was "too sci-fi looking for the low poly style of game", and
+   * of the three ways offered she picked this one, "but maybe just *less*
+   * bloom. I like how the arcing energy licks across the ship as it enters
+   * the thing."
+   *
+   * So the jump's own two tears, the red one you fly into and the blue one
+   * you come out of, are built out of flat faces like everything else in
+   * the game: the opening is the same seeded lens (riftShape) without its
+   * shimmer, filled as a funnel of three flat rings of colour (dark at the
+   * middle going in, lit from inside coming out), and broken into shards
+   * of space along both lips that fold back as it opens. The glow round it
+   * is kept, softer; the lips keep a thin hot edge; the lightning across
+   * the gap is exactly what it was. The boiling veil the world layer drew
+   * in the opening is no longer used for these two (it is still what every
+   * other ship's wake is made of), which also takes a full-screen noise
+   * shader off the graphics card while the tear gapes. Shards are filled a
+   * tone at a time: about a dozen canvas calls in all. */
+  var SHARDS = null;
+  function shardSet() {
+    if (SHARDS) return SHARDS;
+    var rng = new RNG('slipspace-shards'), pts = riftShape(), out = [];
+    for (var side = -1; side <= 1; side += 2) {
+      for (var i = 1; i + 3 < pts.length; i += 3) {
+        out.push({ side: side, i0: i, i1: i + 3, reach: rng.range(0.25, 0.8),
+                   slide: rng.range(-0.45, 0.45), tone: rng.int(0, 3), lag: rng.range(0, 0.4) });
+      }
+    }
+    SHARDS = out;
+    return out;
+  }
+  function lipAt(p, cx, cy, H, W, side, kw, kh) {
+    var hw = W * kw * Math.sin(Math.PI * p.s) * (side < 0 ? p.wl : p.wr);
+    return [cx + p.x * H * 0.35 + side * hw, cy + (p.s * 2 - 1) * H * kh];
+  }
+  function lensPath(ctx, cx, cy, H, W, kw, kh) {
+    var pts = riftShape(), i, q;
+    ctx.beginPath();
+    for (i = 0; i < pts.length; i++) {
+      q = lipAt(pts[i], cx, cy, H, W, -1, kw, kh);
+      if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]);
+    }
+    for (i = pts.length - 1; i >= 0; i--) {
+      q = lipAt(pts[i], cx, cy, H, W, 1, kw, kh);
+      ctx.lineTo(q[0], q[1]);
+    }
+    ctx.closePath();
+  }
+  var SHARD_LOOK = {
+    depart: { rings: [[150, 26, 20], [72, 9, 11], [16, 2, 6]],
+              tones: [[110, 28, 24], [150, 44, 34], [80, 18, 18], [182, 62, 44]],
+              glow: 0.14 },
+    arrive: { rings: [[38, 78, 168], [78, 126, 218], [128, 172, 242]],
+              tones: [[50, 86, 160], [74, 116, 196], [36, 62, 120], [104, 146, 220]],
+              glow: 0.20 }
+  };
+  var SHARD_RINGS = [[1, 1], [0.62, 0.84], [0.30, 0.62]];    // width, height of each ring
+  function drawShardTear(ctx, cx, cy, H, W, alpha, t, hyper, arrival) {
+    if (H < 1 || alpha <= 0.002) return;
+    var pal = arrival ? RIFT_BLUE : RIFT_RED, look = arrival ? SHARD_LOOK.arrive : SHARD_LOOK.depart;
+    var a = Math.min(1, alpha), k, i;
+    ctx.save();
+    /* The glow round it: one soft wash, about half what it was. */
+    var gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, H * 1.5);
+    gr.addColorStop(0, rgba(pal.edge, look.glow * a));
+    gr.addColorStop(1, rgba(pal.edge, 0));
+    ctx.fillStyle = gr;
+    ctx.fillRect(cx - H * 1.5, cy - H * 1.5, H * 3, H * 3);
+    /* The opening: a funnel of flat rings toward the far end. */
+    ctx.globalCompositeOperation = 'source-over';
+    for (k = 0; k < SHARD_RINGS.length; k++) {
+      lensPath(ctx, cx, cy, H, W, SHARD_RINGS[k][0], SHARD_RINGS[k][1]);
+      ctx.fillStyle = rgba(look.rings[k], 0.94 * a);
+      ctx.fill();
+    }
+    /* The shards: triangles of broken space along both lips, folding back
+     * as the tear opens. Each one's base is on the lip, its point out. */
+    var pts = riftShape(), set = shardSet();
+    var open = smooth01(W / Math.max(1, H) * 3);         // a sliver has nothing to fold back
+    var reachPx = (W * 0.4 + H * 0.08) * open;
+    var tris = [[], [], [], []];
+    for (i = 0; i < set.length; i++) {
+      var sh = set[i], fold = Math.max(0, open - sh.lag) / (1 - sh.lag);
+      if (fold <= 0.01) continue;
+      var b0 = lipAt(pts[sh.i0], cx, cy, H, W, sh.side, 1, 1);
+      var b1 = lipAt(pts[sh.i1], cx, cy, H, W, sh.side, 1, 1);
+      var len = reachPx * sh.reach * fold, dn = Math.sqrt(1 + sh.slide * sh.slide);
+      tris[sh.tone].push(b0, b1, [(b0[0] + b1[0]) / 2 + sh.side * len / dn,
+                                  (b0[1] + b1[1]) / 2 + sh.slide * len / dn]);
+    }
+    var edges = [];
+    for (k = 0; k < tris.length; k++) {
+      if (!tris[k].length) continue;
+      ctx.beginPath();
+      for (i = 0; i < tris[k].length; i += 3) {
+        ctx.moveTo(tris[k][i][0], tris[k][i][1]);
+        ctx.lineTo(tris[k][i + 1][0], tris[k][i + 1][1]);
+        ctx.lineTo(tris[k][i + 2][0], tris[k][i + 2][1]);
+        ctx.closePath();
+        edges.push(tris[k][i], tris[k][i + 1], tris[k][i + 2]);
+      }
+      ctx.fillStyle = rgba(look.tones[k], 0.85 * a);
+      ctx.fill();
+    }
+    /* Their cracked edges and the lips: thin and hot, a little light. */
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'miter';
+    if (edges.length) {
+      ctx.beginPath();
+      for (i = 0; i < edges.length; i += 3) {
+        ctx.moveTo(edges[i + 2][0], edges[i + 2][1]);
+        ctx.lineTo(edges[i][0], edges[i][1]);
+        ctx.moveTo(edges[i + 2][0], edges[i + 2][1]);
+        ctx.lineTo(edges[i + 1][0], edges[i + 1][1]);
+      }
+      ctx.strokeStyle = rgba(pal.hot, 0.45 * a);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    lensPath(ctx, cx, cy, H, W, 1, 1);
+    ctx.strokeStyle = rgba(pal.edge, 0.22 * a);
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = rgba(pal.hot, 0.9 * a);
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+    /* The lightning across the gap, untouched. */
+    drawBolts2D(ctx, tearBolts(arrival ? 'slip-exit' : 'slip-entry', hyperNow(),
+                               { x: cx, y: cy, W: W, H: H, roll: [1, 0], arrival: arrival,
+                                 open: 1, glow: a }),
                 arrival ? BOLT_TINT_ARRIVE : BOLT_TINT_DEPART);
   }
 
@@ -16930,8 +17066,8 @@
       /* The world reddens around it as it widens. */
       ctx.fillStyle = 'rgba(70,6,4,' + (0.35 * smooth01((u - 0.5) / 0.5)).toFixed(3) + ')';
       ctx.fillRect(0, 0, w, h);
-      if (hyper.gpuTears) drawTearRift(ctx, cx, cy, H, Wd, 0.25 + 0.75 * o, T, hyper, false);
-      else drawRift(ctx, cx, cy, H, Wd, RIFT_RED, 0.25 + 0.75 * o, T);
+      /* Shattered glass, not a light show (drawShardTear). */
+      drawShardTear(ctx, cx, cy, H, Wd, 0.25 + 0.75 * o, T, hyper, false);
     } else if (phase === 'tunnel' || (phase === 'exit' && !overlay)) {
       /* INSIDE. Not space: dark wine at the walls, a violet depth ahead. */
       var bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
@@ -16987,8 +17123,7 @@
       if (ex > 0) {
         var eH = S * (0.04 + 0.42 * ex);
         var eW = S * 0.05 * ex + (ex > 0.7 ? S * 3.2 * Math.pow((ex - 0.7) / 0.3, 2.2) : 0);
-        if (hyper.gpuTears) drawTearRift(ctx, cx, cy, eH, eW, Math.min(1, ex * 3), T, hyper, true);
-        else drawRift(ctx, cx, cy, eH, eW, RIFT_BLUE, Math.min(1, ex * 3), T);
+        drawShardTear(ctx, cx, cy, eH, eW, Math.min(1, ex * 3), T, hyper, true);
       }
     } else {
       /* OUT, with the real sky back underneath: a blue wash dying away
@@ -22768,6 +22903,7 @@
     tearBolts: tearBolts,
     drawBolts2D: drawBolts2D,
     drawRift: drawRift,
+    drawShardTear: drawShardTear,
     RIFT_BLUE: RIFT_BLUE,
     BOLT_TINT_DEPART: BOLT_TINT_DEPART,
     BOLT_TINT_ARRIVE: BOLT_TINT_ARRIVE,

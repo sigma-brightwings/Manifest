@@ -40,6 +40,27 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-22, the jump's tear is shattered glass)
+
+Astra: the tear on entering slipspace was "too sci-fi looking for the low
+poly style of game." Of three ways offered she picked shattered glass, "but
+maybe just *less* bloom. I like how the arcing energy licks across the ship
+as it enters the thing."
+
+- The red tear you fly into and the blue one you come out of are now flat
+  faces like the rest of the game: the same jagged opening, filled as a
+  funnel of three flat rings (dark at the middle going in, lit from inside
+  coming out), with shards of broken space along both lips that fold back
+  as it opens.
+- The glow round it is kept at about half its old strength, the lips are a
+  thin hot edge, and the lightning across the gap is unchanged.
+- The boiling cloud the world layer drew inside these two tears is gone
+  from them, which also takes a full-screen noise shader off the graphics
+  card while the tear gapes. Other ships' wakes and the rift behind you
+  after you arrive still look as they did.
+
+**Saves:** unaffected.
+
 ### Changed (2026-12-22, the slipspace tunnel draws in far fewer strokes)
 
 Astra, on the Crawler's RX 540: "the slip space effect is very expensive.
