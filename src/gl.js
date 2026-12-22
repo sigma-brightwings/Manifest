@@ -5355,7 +5355,7 @@
   var SS_UNI = ['uCenterPx', 'uQuadPx', 'uViewportPx', 'uFwd', 'uRight', 'uUp', 'uSpin',
     'uTeff', 'uGranN', 'uSupN', 'uAmp', 'uConv', 'uAct', 'uChromoH', 'uChromo', 'uPhase', 'uSupPhase',
     'uSpotPhase', 'uSeedOff', 'uSpotBand', 'uMode', 'uColMode', 'uGameCol', 'uEnhance', 'uCamAlt',
-    'uSpotK', 'uFeh', 'uKind', 'uLensU', 'uMagAxis', 'uCapT', 'uDR', 'uFlare', 'uFlareN', 'uFlareW',
+    'uSpotK', 'uFeh', 'uKind', 'uLensU', 'uMagAxis', 'uCapT', 'uDR', 'uFlare', 'uFlareN', 'uFlareW', 'uFlashAt', 'uFlashN',
     'uFlareSum', 'uLoops', 'uLoopN', 'uScreenPx', 'uFlen', 'uRelKm', 'uRkm', 'uPad', 'uColor', 'uVeil',
     'uNear', 'uInvLogRange'];
   function initStarSurface() {
@@ -5431,6 +5431,37 @@
     if (ss.fl.n) gl.uniform4fv(u.uFlare, ss.fl.k);
     gl.uniform1f(u.uFlareW, f.flareW);
     gl.uniform1f(u.uFlareSum, f.flareSum);
+    /* The flash of each flaring region (starsurface.js flareFlash,
+     * 2026-12-21): what makes a flare a flash from an orbit away. */
+    var fN = ss.fl.fn || 0, fAt = ss.fl.f;
+    /* And the snaps that throw storms (stellar.js flashesAt): the hazard
+     * model's own, first, since those are the ones a pilot must not miss;
+     * the surface model's small ones keep what room is left. Its light is
+     * as old as the distance, the same as the scanner's STAR page shows
+     * it, so the two never disagree about whether it has gone. The spin
+     * matrix takes a world direction into the shader's frame, which the
+     * shader then takes back out: the flash is where the storm leaves
+     * from, whatever the drawn surface under it is doing. */
+    var St = global.Stellar;
+    if (St && St.flashesAt && St.profile) {
+      var hz = St.flashesAt(St.profile(b), q.t - rl / 299792.458, SS.FLASH_MAX);
+      if (hz.length) {
+        var mg = ss.flMerged || (ss.flMerged = new Float32Array(4 * SS.FLASH_MAX)), M = f.spinM, n = 0, i;
+        for (i = 0; i < hz.length && n < SS.FLASH_MAX; i++, n++) {
+          var d = hz[i].dir;
+          mg[4 * n] = M[0] * d.x + M[3] * d.y + M[6] * d.z;
+          mg[4 * n + 1] = M[1] * d.x + M[4] * d.y + M[7] * d.z;
+          mg[4 * n + 2] = M[2] * d.x + M[5] * d.y + M[8] * d.z;
+          mg[4 * n + 3] = hz[i].w;
+        }
+        for (i = 0; i < fN && n < SS.FLASH_MAX; i++, n++) {
+          mg[4 * n] = fAt[4 * i]; mg[4 * n + 1] = fAt[4 * i + 1]; mg[4 * n + 2] = fAt[4 * i + 2]; mg[4 * n + 3] = fAt[4 * i + 3];
+        }
+        fN = n; fAt = mg;
+      }
+    }
+    gl.uniform1i(u.uFlashN, fN);
+    if (fN) gl.uniform4fv(u.uFlashAt, fAt);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, ssTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SS.LOOP_W, SS.LOOP_MAX, gl.RGBA, gl.FLOAT, ss.buf);

@@ -40,6 +40,99 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-21, the star's field, and the wind off it)
+
+Astra: *"we need a way in game for a pilot to view the star's twisting
+magnetic field lines to know that you are gonna have to brace your ship
+with higher power to shields, and turn into the wind to minimize course
+disturbance."*
+
+- **STAR, on the scanner: J.** A new layer of the planetary scanner
+  (Shift+F3, or F5 → SURVEY; also a STAR button on the layer row). The
+  star's disc, north up, as old as its light, with every active region on
+  the near side drawn as an arcade of loops: blue and slack, amber and
+  wound tight, red and pulsing once it can go at any moment. Shear bends
+  the loops into an S as the strain comes on. A dashed ring marks where a
+  region has to stand for its storm to reach you. Beside it, each region's
+  strain and what it would send you **if it went this minute**, then what
+  to do. Nothing on the page says *when* a region will go: you are given
+  what an observer has. `[` `]` walk the suns of a multiple. It needs no
+  instrument and no world locked; a magnetometer adds the figures (class,
+  strain to the percent, the odds it erupts, storm strength in P and the
+  hours it would take to cross). (`fieldview.js`)
+- **STAR, as a cockpit page.** F5 → PANELS can put the same picture on any
+  console screen: the disc, the two worst regions, and one line of what
+  the worst would do.
+- **Storms have a past.** Every big snap in the hazard schedule is now the
+  end of a region's winding, hours long on a sun (never past two days),
+  which is what the STAR page draws. Nothing in the schedule moved: the
+  same seed throws the same storms at the same times from the same places.
+  The wind-up, the threshold and the flare's length are functions of
+  events the schedule already held. (`Stellar.regionOf`, `regionsAt`,
+  `forecastAt`)
+- **A storm pushes.** Storms dosed a ship and never moved her. Now the
+  storm's wind accelerates her away from the star: 1 mm/s² for each P of
+  storm, beam-on, on a balanced board. Measured over 751 storms round 240
+  stars (`tools/measure-stormwind.cjs`): a typical storm leaves a ship
+  1.5 m/s off her course, one in ten 14 m/s or more, the worst 268 m/s;
+  one storm in 751 would bring a 400 km orbit down if nothing were done.
+  The trajectory predictor does not forecast it.
+- **Where the wind does not reach.** Anywhere something else is flying or
+  holding her, so that the wind cannot break what that thing is doing:
+  docked, landed, in slipspace, in air, under tow, joined by a transfer
+  tube, in cruise (the drive sets her velocity outright), on a port's
+  arrival car or held by a launch pad, while her pilot is outside on a
+  safety line, and in the lee of a station, within 1.8 of its radii. The
+  last is there because a station is not pushed: a wind on the ship alone
+  would shove her at the wall of the bay she is berthing in, by hand or on
+  the auto-dock. The dose is not sheltered by any of these.
+- **Brace.** Shield power (Shift+3) now matters to a storm. A shield let a
+  fixed fifth through whatever its power; it now lets through a fifth over
+  the shield channel's worth, so four pips is 16% and none is 28%, and the
+  wind's push is divided the same way. A balanced board takes exactly the
+  dose it took before.
+- **Turn into the wind.** Nose to the star she shows the storm a quarter
+  of what she shows beam-on, tail to it a half. A bare hull (no shield, or
+  one knocked down) takes 15% of the push and all of the dose.
+- **On the HUD.** In a storm the RAD panel says how much is getting in and
+  gains a line: the wind in mm/s², how much of herself she is showing it,
+  and the drift it has given her so far. An INTO THE WIND arrow points the
+  way to turn. One call per storm when the wind is worth turning for.
+- **In the help.** H gains a section, THE STAR AND ITS STORMS, and the
+  flight card two rows.
+
+### Fixed (2026-12-21, a flare had no flash)
+
+Astra: *"in the current star viewer, there is no "flash" when a flare
+occurs. Not even in the X-ray."*
+
+- **A flare flashes.** A flaring region lit two ribbons eight thousandths
+  of a radius wide, which is under a pixel from any distance that shows
+  the whole star. Each flaring region now has a flash of its own, as
+  bright as its class: in X-ray a saturated core with a diffraction cross
+  and a fogged frame, in white light a blue-white point (stronger on a
+  cool star, as a real one is against a dim photosphere), a bloom in Ca K
+  and H-alpha. In the viewer (`starview.html`) and on the star in flight.
+- **The star in flight flashes for the storms that matter.** It flashed
+  only for the surface model's own small regions; a snap that threw a
+  storm at you showed nothing on the disc. It now flashes where that
+  region stands, when its light arrives. The loops drawn standing on the
+  star in flight are still the surface model's own and are not yet the
+  regions the STAR page shows.
+
+- **Saves:** unaffected. Nothing new is stored and the version is not
+  bumped; the drift shown on the HUD is forgotten on load.
+- **Tests:** `stormwind.test.js` (55: the wind-up, the schedule unmoved,
+  the forecast equal to the storm delivered, the wind, bracing and dose,
+  the flash), `fieldview.test.js` (50: what the page says and does not,
+  no figures without the instrument, the advice against the ship's own
+  shield, the panel's line lengths, J and the button at six window
+  widths), 11 more in `starsurface.test.js`.
+- **Not looked at on real hardware.** Looked at in a headless browser on
+  software rendering only: the viewer's flash, the STAR layer at
+  1440 by 900, the panel page and the HUD line. In the cockpit the flash
+  on the disc itself is behind the canopy glare.
+
 ### Changed (2026-12-21, leaving a ground port)
 
 Astra: *"requesting to be taken to the launch bay also grants launch
