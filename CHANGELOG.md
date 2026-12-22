@@ -220,6 +220,19 @@ the captain."
 - `test/stationberths.test.js` (view group): 73 checks at three modelled
   stations, on the whole game booted headless.
 
+### Changed (2026-12-22, the people you meet are not all kept)
+
+Astra, of the Crawler: "anything that will speed up the game ... is
+something we want to do." Every person drawn on a deck has their own
+painted skin, about a megabyte, and another megabyte or more on the
+graphics card. Until now everyone you had ever met was kept for the whole
+session. Now the most recent 64 are kept, and the rest are let go once
+nobody on the deck you are on is using them; their memory on the card is
+given back when they are. Somebody you meet again is made again from their
+name, so they look exactly as they did.
+
+**Saves:** unaffected. Nothing here is saved.
+
 ### Fixed (2026-12-21, she flew down the hub lift's shaft instead of riding it)
 
 Astra, from her berth at Threshold Dock: "cargo elevators still have the
