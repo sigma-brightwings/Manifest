@@ -4279,7 +4279,11 @@
     var repCost = Combat.repairCost(s, G);
     if (repCost) {
       var deadScreens = Combat.deadPanelCount(G);
-      row('REPAIR HULL — ' + repCost + ' cr',
+      /* Sound but scorched (scars.js): the bill is the refinish alone. */
+      var refin = Combat.refinishCost ? Combat.refinishCost(s) : 0;
+      var marks = (s.scars || []).filter(function (x) { return global.Scars && global.Scars.sootAt(x) > 0; }).length;
+      row((refin && refin === repCost ? 'REFINISH HULL — ' : 'REPAIR HULL — ') + repCost + ' cr',
+          (refin ? marks + ' scorch mark' + (marks === 1 ? '' : 's') + '   ·   ' : '') +
           Math.round(s.hullHp) + ' / ' + s.hullMax +
           (deadScreens ? '   ·   ' + deadScreens + ' screen' +
            (deadScreens > 1 ? 's' : '') + ' out' : ''),
