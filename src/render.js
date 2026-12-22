@@ -22041,6 +22041,34 @@
     return out;
   }
 
+  /* YOUR CRAFT ON THE CARRIER'S BERTHS (2026-12-22). Astra: "launch 2x M
+   * hulls at a time". The M hulls of your fleet berthed at the port she is
+   * docked at, as hangarCraft's S hulls are, one to a berth, forward first:
+   * each in her own model at her own fitted length, stood on her gear on
+   * the platform, nose forward, and carried up and down with it. */
+  function berthCraft(ship, plan) {
+    var G = global.Game, out = [];
+    if (!G || !G.fleet || !ship.docked || !plan.launch) return out;
+    var HL = global.Combat && global.Combat.HULLS, F = global.HullFit || {};
+    var here = G.fleet.filter(function (r) {
+      var h = HL && HL[r.hullId];
+      return r.port === ship.docked && h && h.size === 'M';
+    });
+    here.slice(0, plan.launch.berths.length).forEach(function (r) {
+      var h = HL[r.hullId], lib = libHull(HULL_ASSIGN[h.mesh] || HULL_ASSIGN.courier);
+      if (!lib) { out.push(null); return; }
+      var len = (F[r.hullId] && F[r.hullId].len) || CRAFT_LEN;
+      lib._berth = lib._berth || {};
+      if (!lib._berth[len]) {
+        var minY = Infinity;
+        lib.v.forEach(function (v) { if (v[1] < minY) minY = v[1]; });
+        lib._berth[len] = { v: lib.v.map(function (v) { return [v[0] * len, (v[1] - minY) * len, v[2] * len]; }), f: lib.f, c: lib.c };
+      }
+      out.push({ mesh: lib._berth[len], hullId: r.hullId, id: r.id });
+    });
+    return out;
+  }
+
   /* THE RAMP'S COLOURS (2026-12-12, Astra's Crawler airlock playtest).
    * `plan.palette` is the palette's NAME ('civil', 'navy', ...), and the
    * ramp was handed that string as its palette: every `pal.x` on it was
@@ -22142,6 +22170,19 @@
       var tp = d.plan.tram;
       if (tp) parts.push({ mesh: d.meshes.tram, off: [tp.x || 0, d.plan.deckY[tp.deck || 'junction'], tz] });
       if (d.plan.hangarPads) hangarCraft(ship, d.plan).forEach(function (pc) { parts.push(pc); });
+      /* THE LAUNCH DECK (shipdeck.js launchBay, 2026-12-22): each berth's
+       * platform where its elevator has it, what stands on it with it, and
+       * the hoist where it is. */
+      if (d.plan.launch && d.meshes.launch && SD.berthTop) {
+        var lb = d.plan.launch, craft = berthCraft(ship, d.plan);
+        lb.berths.forEach(function (b, bi) {
+          var by = SD.berthTop(d.plan, bi);
+          parts.push({ mesh: d.meshes.launch.platforms[bi], off: [0, by, 0] });
+          var bc = craft[bi];
+          if (bc) parts.push({ mesh: bc.mesh, off: [(b.x0 + b.x1) / 2, by, (b.z0 + b.z1) / 2] });
+        });
+        parts.push({ mesh: d.meshes.launch.hoist, off: [0, SD.hoistY(d.plan), 0] });
+      }
     }
     /* THE WAYS INTO ANOTHER SPACE (2026-12-12, Astra's tram playtest): the
      * tram platforms' gates and the escape trunks' hatches as open as they
@@ -22838,7 +22879,7 @@
     BOLT_MIN_W: BOLT_MIN_W, BOLT_MAX_W: BOLT_MAX_W, BOLT_SEGS: BOLT_SEGS,
     SHIP_LEN: SHIP_LEN, TRUE_LEN: TRUE_LEN, hullLength: hullLength,
     BRIDGE: BRIDGE, bridgeSpec: bridgeSpec, bridgeFrame: bridgeFrame, bridgeCutMesh: bridgeCutMesh,
-    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, LIFT_HEAD: LIFT_HEAD, liftHeadMesh: liftHeadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
+    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, LIFT_HEAD: LIFT_HEAD, liftHeadMesh: liftHeadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, berthCraft: berthCraft, groundPatch: groundPatch,
     OUTSIDE_CROUCH: OUTSIDE_CROUCH,
     drawAttitudeLadder: unblurred(drawAttitudeLadder),
     drawFlightPathMarker: drawFlightPathMarker,

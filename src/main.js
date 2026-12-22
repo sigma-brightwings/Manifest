@@ -2259,6 +2259,16 @@
    * deck and a SIDE: where the car opens on two berths at one deck (the
    * Carrier's launch deck), each berth is a row of its own. The rows come
    * from ShipDeck.liftStops, so the panel and the car always agree. */
+  /* A BERTH'S CONSOLE (2026-12-22): sends its platform down to stowage,
+   * or brings it up to the launch deck, with whatever stands on it. */
+  function berthUse(it) {
+    var w = G.walk, ship = w && w.plan && w.plan.ship, SD = global.ShipDeck;
+    if (!ship || !ship.launch || !SD || !SD.berthSend) return;
+    var st = SD.berthState(ship, it.berth);
+    var r = SD.berthSend(ship, it.berth, st.t >= 0.5 ? 0 : 1);
+    say(r.ok ? r.say + '  ·  ' + Math.round(SD.berthSecs(ship, it.berth)) + ' s' : r.why, 4);
+    if (r.ok) HOOKS.sound('click');
+  }
   function liftRows(ship, here) {
     var SD = global.ShipDeck;
     if (SD && SD.liftStops) return SD.liftStops(ship, here);
@@ -2269,12 +2279,15 @@
   function openLiftPanel(it) {
     var w = G.walk, p = w && w.plan, ship = p && p.ship;
     if (!ship || !ship.decks) { startRide('lift', it); return; }
-    var rows = liftRows(ship, p.deck);
+    var SDk = global.ShipDeck, hoist = it.kind === 'hoistbtn' && SDk && SDk.hoistStops;
+    var rows = hoist ? SDk.hoistStops(ship, p.deck, it.side) : liftRows(ship, p.deck);
     var sel = 0;
     rows.forEach(function (r, i) { if (r.to === it.to && (it.side === undefined || r.side === it.side)) sel = i; });
     if (rows[sel] && rows[sel].here) rows.forEach(function (r, i) { if (!r.here && rows[sel].here) sel = i; });
     G.keys = {};                  // a W held on the way in is not a step once the panel is up
-    G.liftPanel = { ship: ship, plan: p, rows: rows, sel: sel };
+    /* From the hoist's post, start on the other deck, the same berth. */
+    if (hoist) rows.forEach(function (r, i) { if (r.to !== p.deck && r.side === it.side) sel = i; });
+    G.liftPanel = { ship: ship, plan: p, rows: rows, sel: sel, hoist: !!hoist, side: it.side };
     HOOKS.sound('click');
   }
   function closeLiftPanel() { G.liftPanel = null; }
@@ -2289,8 +2302,9 @@
     var r = m.rows[i];
     if (!r) return;
     if (r.here) { say('The lift is at ' + r.name + ' already', 2); return; }
+    var wasHoist = m.hoist;
     closeLiftPanel();
-    startRide('lift', { to: r.to, side: r.side });
+    startRide(wasHoist ? 'hoist' : 'lift', { to: r.to, side: r.side });
   }
   function handleLiftPanelKey(e) {
     var m = G.liftPanel, n = m.rows.length, k = e.key.toLowerCase();
@@ -2327,7 +2341,7 @@
     var x0 = px + 20, y = py + 30;
     ctx.font = 'bold 15px ui-monospace, monospace';
     ctx.fillStyle = '#ffe6a8';
-    ctx.fillText('LIFT', x0, y);
+    ctx.fillText(m.hoist ? 'HOIST' : 'LIFT', x0, y);
     ctx.textAlign = 'right';
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#9fb6d4';
@@ -9190,6 +9204,8 @@
         if (flying()) {
           /* Riding the lift or the tram, the keys do nothing: you are being
            * carried (advanceRide below). */
+          if (G.walk.ship && G.walk.plan && G.walk.plan.ship && G.walk.plan.ship.launch && global.ShipDeck.berthStep)
+            global.ShipDeck.berthStep(G.walk.plan.ship, dtReal);
           if (G.walk.ride) advanceRide(dtReal, npcHold);
           else {
             global.Walk.step(G.walk, G.keys, dtReal);
@@ -16889,6 +16905,21 @@
       /* Into the middle of the car, facing the way you will step out. */
       w.x = 0; w.z = (ship.carZ[0] + ship.carZ[1]) / 2;
       say((dy > 0 ? '▲  ' : '▼  ') + deckLabel(ship, it.to), 3);
+    } else if (kind === 'hoist') {
+      /* THE CARRIER'S HOIST (shipdeck.js launchBay, 2026-12-22): an open
+       * platform between her berths. Fetched first if it is at the other
+       * deck (you wait at its gate), then you ride it, and step off facing
+       * the berth you picked. */
+      var hdest = ship.decks[it.to], lb = ship.launch;
+      if (!hdest || !lb) return;
+      var hy0 = SD.hoistY(ship), hFrom = p.floorY, hTo = hdest.floorY;
+      var fetchS = Math.abs(hy0 - hFrom) > 0.01 ? Math.abs(hy0 - hFrom) / SD.HOIST_SPEED + 0.6 : 0;
+      var hsecs = Math.abs(hTo - hFrom) / SD.HOIST_SPEED;
+      w.ride = { kind: 'hoist', from: p, to: hdest, t: 0, fetch: fetchS ? { y0: hy0, y1: hFrom, dur: fetchS } : null,
+                 travel: hsecs, dur: 0.6 + hsecs + 0.6, dy: hTo - hFrom, side: it.side || 1 };
+      if (!fetchS) { w.x = lb.hoist.x; w.z = lb.hoist.z; }
+      say(fetchS ? 'The hoist is at the other deck  —  it is coming to you'
+                 : (hTo > hFrom ? '▲  ' : '▼  ') + deckLabel(ship, it.to), 3);
     } else if (kind === 'climb') {
       /* A LADDER, A SCUTTLE OR A TRUNK (naval decks, 2026-11-23): you climb
        * from where you stand to where it lands you on the other deck — up a
@@ -16953,6 +16984,28 @@
         w.ride = null;
         w.yaw = r.to.deck === 'bridge' ? 0 : Math.PI;
         say(deckLabel(ship, r.to.deck), 2);
+      }
+    } else if (r.kind === 'hoist') {
+      var hs = r.from.ship, hl = hs.launch.hoist;
+      if (r.fetch) {
+        var vf2 = ease(r.t / Math.max(0.01, r.fetch.dur - 0.3));
+        setLive(hs, { hoistY: r.fetch.y0 + (r.fetch.y1 - r.fetch.y0) * vf2 });
+        if (r.t < r.fetch.dur) return;
+        setLive(hs, { hoistY: r.fetch.y1 });
+        r.fetch = null; r.t = 0;
+        w.x = hl.x; w.z = hl.z;
+        say((r.dy > 0 ? '▲  ' : '▼  ') + deckLabel(hs, r.to.deck), 3);
+        return;
+      }
+      var uh = (r.t - 0.6) / Math.max(0.01, r.travel);
+      w.rideDy = r.dy * ease(uh);
+      setLive(hs, { hoistY: r.from.floorY + w.rideDy });
+      if (r.t >= r.dur) {
+        w.plan = r.to; w.rideDy = 0; w.deck = r.to.deck; w.ride = null;
+        setLive(hs, { hoistY: r.to.floorY });
+        /* At the gate on the side picked, facing out of it. */
+        w.x = hl.x; w.z = hl.z + r.side * (hl.z1 - hl.z - 0.45); w.yaw = r.side > 0 ? 0 : Math.PI;
+        say(deckLabel(hs, r.to.deck) + '  ·  ' + (r.side > 0 ? global.ShipDeck.BERTH_NAME[0] : global.ShipDeck.BERTH_NAME[1]), 3);
       }
     } else if (r.kind === 'climb') {
       var uc = ease(r.t / r.dur);
@@ -18974,7 +19027,8 @@
      * whose they are; her hold says what is really in it (her manifest). */
     if (w.ship && G.aboard) {
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
-      if (it.kind === 'liftbtn') { if (!held) openLiftPanel(it); return; }
+      if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
+      if (it.kind === 'berthctl') { say('Her berth\'s elevator  —  her crew\'s to work, not yours', 4); return; }
       if (it.kind === 'tram') { startRide('tram', it); return; }
       if (it.kind === 'climb') { startRide('climb', it); return; }
       var her = G.aboard.ship.shipName;
@@ -19071,7 +19125,8 @@
                  : 'Cargo manifest  —  the hold is empty', 5);
         return;
       }
-      if (it.kind === 'liftbtn') { if (!held) openLiftPanel(it); return; }
+      if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
+      if (it.kind === 'berthctl') { if (!held) berthUse(it); return; }
       if (it.kind === 'tram') { startRide('tram', it); return; }
       if (it.kind === 'climb') { startRide('climb', it); return; }
       if (it.kind === 'hangardoor') { say('The hangar doors  —  they open for craft, not for people on foot', 4); return; }
