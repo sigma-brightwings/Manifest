@@ -163,6 +163,22 @@ leaves the cable behind, as it always did.
 **Saves:** nothing in a save changes. A career saved after a jump under the
 old code holds the stock Talon it was given; that cannot be put back.
 
+### Changed (2026-12-22, nothing off the screen is drawn)
+
+Astra, on the Crawler's RX 540: "anything that will speed up the game ...
+is something we want to do." A station's model is up to 94,000 triangles,
+and with a station beside you or behind you every one of them still went
+through the graphics card to be thrown away at the edge of the screen. Now
+each ship, station and station part is checked against the edges of the
+view first, and one that lies wholly outside it is skipped. Nothing on the
+screen changes, because nothing skipped could have reached it.
+
+Two cases still draw everything, as before: while a tear in the sky bends
+light (it can bring something from the side into view), and the panes of a
+room seen from inside it.
+
+**Saves:** unaffected. Nothing here is saved.
+
 ### Changed (2026-12-21, a station's berths are rooms of the station)
 
 Astra: "Treat the interior of stations as walkable - do not spawn a
