@@ -266,6 +266,9 @@
     door(cargo, conc, 'z', hub, 0, 4.4, DOOR_H + 0.8);
     var bar = room('bar', 'bar', -cw / 2 - 12, -cw / 2, hub + 4, hub + 16, 3.6, 'The bar');
     door(conc, bar, 'x', -cw / 2, hub + 10, 2.4, DOOR_H);
+    /* THE BAR'S WINDOW (2026-12-22): at a station in orbit, where there is
+     * a planet under the deck to look at. See barView. */
+    if (opts.view) bar.view = barView(bar, -cw / 2 - 10);
     var hall = room('crewhall', 'crewhall', cw / 2, cw / 2 + 10, hub + 3, hub + 13, 3.4, 'Crew hall');
     door(conc, hall, 'x', cw / 2, hub + 8, 2.0, DOOR_H);
 
@@ -1351,8 +1354,84 @@
     });
   }
 
+  /* ---- THE BAR'S WINDOW ONTO THE PLANET (2026-12-22) ------------------------
+   * Astra: "what would it take to be able to view out a window at the bar
+   * into open space, maybe set up so the bar has a good view of the nearby
+   * planet below it". And, asked whether a glass floor or an angled bay:
+   * "Angled bay".
+   *
+   * WHY ANGLED, AND WHY ITS FOOT IS ON THE FLOOR. A station's frame is
+   * radial (sim.js stationBasis: up is away from the planet) and the deck
+   * stands on a berthed hull's up, so the planet is straight under the
+   * floor. Measured over 268 stations in 30 seeds it is 5 to 95 degrees
+   * across, 26 typically, so its top edge is 42 to 87 degrees below level,
+   * 77 typically. A window in a wall cannot show that: through glass you
+   * see no lower than the glass's lowest edge, and from a standing eye a
+   * pane down to a sill at 0.55 m tops out near 69 degrees (the first cut
+   * of this, measured from the walker's closest stand). So the glass leans
+   * out over the floor from the wall at 2.7 m and comes down to the floor
+   * itself, 0.75 m into the room: walk up to it and look down past your
+   * feet, and the deepest view is about 80 degrees - the planet's limb for
+   * any planet over about 20 degrees across, with the stars over it.
+   * 0.75 m because the bar's tables (dressing.js) put no chair nearer the
+   * far wall than 0.8 m: nothing of the bar stands behind the glass.
+   *
+   * HOW IT IS A WINDOW. As the sea platform's tube is (tubeQuads, panesFor,
+   * GLWorld.queueWindows): the pane is left out of the deck's mesh and
+   * handed to main.js on its own, drawn depth-only over a world drawn from
+   * the walker's eye, and the wall and sill behind it are further than the
+   * glass, so they are not drawn there and the world shows. A sloped pane
+   * sitting INSIDE the room is what makes that work without cutting a hole:
+   * everything behind it is room, and nobody may stand there.
+   *
+   * On the wall the booth and the counter leave free (dressing.js dressBar:
+   * the counter's front, the booth at the far end of the same wall), and
+   * only where at least two metres are free. No draws: placed, not rolled,
+   * so no seed's bar changes but by the window itself. dressing.js dressBar
+   * makes the floor under the glass solid and keeps its wall ribs out from
+   * behind it. */
+  var VIEW_TOP = 2.7, VIEW_FOOT = 0.04, VIEW_OUT = 0.75;
+  function barView(room, counterFront) {
+    var bLen = Math.min(4, (room.x1 - room.x0) - 5.5);
+    var ua = counterFront + 1.2, ub = (bLen > 2 ? room.x1 - 1.0 - bLen : room.x1 - 1.5) - 0.5;
+    if (!(ub - ua >= 2)) return null;
+    return { side: 'z1', x0: ua, x1: ub, z: room.z1, top: VIEW_TOP, foot: VIEW_FOOT, out: VIEW_OUT };
+  }
+  /* The bay itself: the sloped pane (marked `pane`, so meshFor leaves it
+   * out and panesFor hands it over), a frame round it with a kick plate at
+   * its foot, and the two cheeks that close its ends against the wall. */
+  function viewQuads(room, out, pal) {
+    var v = room.view;
+    if (!v) return;
+    var zW = v.z - 0.02, zF = v.z - v.out, a = v.x0, b = v.x1, yT = v.top, yB = v.foot;
+    var frameC = shade(pal.wall, 0.45);
+    /* At height y, where the glass is across the room. */
+    function zAt(y) { return zF + (zW - zF) * (y - yB) / (yT - yB); }
+    var g = 0.06;                                    // the frame's width
+    out.push({ pts: [[a + g, yB + g, zAt(yB + g)], [b - g, yB + g, zAt(yB + g)], [b - g, yT - g, zAt(yT - g)], [a + g, yT - g, zAt(yT - g)]],
+               col: PANE_GLASS_2D, pane: true });
+    /* The frame, a centimetre into the room off the glass: the foot rail,
+     * the head rail, the two stiles, and a mullion every metre or so. */
+    function rail(x0, x1, y0, y1) {
+      var n = 0.012;
+      out.push({ pts: [[x0, y0, zAt(y0) - n], [x1, y0, zAt(y0) - n], [x1, y1, zAt(y1) - n], [x0, y1, zAt(y1) - n]], col: frameC });
+    }
+    rail(a, b, yB, yB + g); rail(a, b, yT - g, yT);
+    rail(a, a + g, yB, yT); rail(b - g, b, yB, yT);
+    var bays = Math.max(1, Math.round((b - a) / 1.1));
+    for (var k = 1; k < bays; k++) { var mx = a + (b - a) * k / bays; rail(mx - 0.025, mx + 0.025, yB, yT); }
+    /* A kick plate along the foot, where boots meet the frame. */
+    out.push({ pts: [[a, 0.002, zF - 0.1], [b, 0.002, zF - 0.1], [b, yB + 0.1, zF - 0.01], [a, yB + 0.1, zF - 0.01]], col: '#2b2f33' });
+    /* The cheeks: a triangle at each end, wall to glass, in the wall's
+     * colour, closing the bay along its length. */
+    [a, b].forEach(function (x) {
+      out.push({ pts: [[x, yB, zF], [x, yB, zW], [x, yT, zW]], col: shade(pal.wall, 0.8) });
+    });
+  }
+
   function roomQuads(plan, room, out) {
     var pal = palFor(plan, room), FT = room.bay ? BAY_TILE : TILE;
+    if (room.view) viewQuads(room, out, pal);
     for (var x = room.x0; x < room.x1 - 1e-6; x += FT) {
       var x1 = Math.min(room.x1, x + FT);
       for (var z = room.z0; z < room.z1 - 1e-6; z += FT) {
@@ -1472,9 +1551,10 @@
     if (plan._panes !== undefined) return plan._panes;
     var m = { v: [], f: [], c: [] };
     plan.rooms.forEach(function (r) {
-      if (r.kind !== 'tube' || !r.glazed) return;
+      if (!r.view && (r.kind !== 'tube' || !r.glazed)) return;
       var qs = [];
-      tubeQuads(r, qs, palFor(plan, r));
+      if (r.view) viewQuads(r, qs, palFor(plan, r));
+      else tubeQuads(r, qs, palFor(plan, r));
       qs.forEach(function (q) {
         if (!q.pane) return;
         var n = m.v.length;
