@@ -96,17 +96,64 @@ var checked = 0;
   /* Hulls on their stands, stands on their floors, strangers solid. */
   var off = plan.bays.filter(function (br) {
     var s = br.stand;
-    if (s[0] < br.x0 - 0.01 || s[2] > br.x1 + 0.01 || s[1] < br.z0 - 0.01 || s[3] > br.z1 + 0.01) return true;
+    /* A stand the station's own plate is too small for is CUT to it (the
+     * heavy berth's: a 200 m hull overhangs a 110 m plate at the real
+     * berth too), and says so; every other stand is inside its bay. */
+    if (!(br.bay && br.bay.cut) && (s[0] < br.x0 - 0.01 || s[2] > br.x1 + 0.01 || s[1] < br.z0 - 0.01 || s[3] > br.z1 + 0.01)) return true;
     var b = br.block;
     return !!(b && (b[0] < s[0] - 0.01 || b[2] > s[2] + 0.01 || b[1] < s[1] - 0.01 || b[3] > s[3] + 0.01));
   });
-  ok(off.length === 0, tag + 'every stand is inside its bay and every hull inside its stand');
+  ok(off.length === 0, tag + 'every stand is inside its bay (or cut to the station\'s plate) and every hull inside its stand');
   if (others.length) {
     var ob = others[0], bx = ob.block;
     ok(!Walk.standable(plan, (bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2), tag + 'a stranger\'s hull is solid where it stands');
     var hi = ob.hatchItem;
     ok(hi.kind === 'other' && !hi.silent && Walk.standable(plan, hi.x + (ob.side < 0 ? 1.4 : -1.4), hi.z), tag + 'and there is somewhere to stand astern of her to board');
   }
+
+  /* THE BAY IS THE STATION'S OWN (2026-12-21, Astra: "These berths spawn
+   * in around the ship once it is moved on rail to its destination").
+   * The deck no longer brings a room: a bay is the model's stand, the
+   * plate inside its kerb, with a lock stood on it. */
+  var role = Render.portModelFor(port);
+  var plated = 0;
+  var noPlate = plan.bays.filter(function (br) {
+    var st = (Render.berthDressing(role, br.index, port.radius || 1) || {}).stand, P = br.bay && br.bay.plate;
+    /* A berth the model gives no square stand (a ring's heavy bay) has a
+     * gangway laid from its lock to the ship instead. */
+    if (!P) return !(br.gangway && br.gangway.length);
+    plated++;
+    /* The dressing is in the model's units (station radii); the deck
+     * is in metres. A stand lies either way round to her nose. */
+    var km = (port.radius || 1) * 1000, big = st && Math.max(st.a, st.b) * km, small = st && Math.min(st.a, st.b) * km;
+    return !(st && P.x > 10 && P.z > 10 && Math.max(P.x, P.z) <= big && Math.min(P.x, P.z) <= small && br.bay.gate > 0 && br.bay.gate < Math.max(P.x, P.z));
+  });
+  ok(noPlate.length === 0 && plated > 0, tag + plated + ' of ' + cap + ' bays are the plate of the station\'s own stand, inside its kerb, with room on it for the lock; the rest have a gangway');
+  ok(plan.bays.every(function (br) {
+    var gw = !br.bay.plate && br.gangway[0];
+    return gw ? G.bayFloorOk(plan, br.index, (gw[0] + gw[2]) / 2, (gw[1] + gw[3]) / 2) : G.bayFloorOk(plan, br.index, (br.x0 + br.x1) / 2, (br.z0 + br.z1) / 2);
+  }), tag + 'and plate and gangway are floor');
+  /* Where the deck's bay is stood on the station. Yours is stood by her
+   * own hull (her ramp must meet it); any other by the berth's point.
+   * Asked both ways of your own berth, they must be the same place, or
+   * every other berth's lock is somewhere its ship is not. */
+  var T = mb.park, Mk = Render.M, V = global.V;
+  var parkOf = function (F) { return V.add(F.pos, V.scale(V.add(V.scale(F.right, T.X0), V.scale(F.fwd, T.Z0)), Mk)); };
+  var Fa = G.bayFrame(plan, plan.mineAt), keepMine = plan.mineAt;
+  plan.mineAt = -1;
+  var Fb = G.bayFrame(plan, keepMine);
+  plan.mineAt = keepMine;
+  var gapM = Fa && Fb ? V.len(V.sub(parkOf(Fa), parkOf(Fb))) / Mk : Infinity;
+  ok(Fa && Fb && Fa !== Fb && gapM < 0.05 && V.dot(Fa.up, Fb.up) > 0.9999 && V.dot(Fa.fwd, Fb.fwd) > 0.9999,
+     tag + 'the bay stands where her hull says and where the berth says: ' + gapM.toFixed(3) + ' m apart');
+  var vw = G.bayView(plan);
+  ok(vw.k === plan.mineAt && vw.inBay && vw.world, tag + 'stood in your bay, the view is stood on your berth with the station in it');
+  /* What is drawn of a bay is its fittings, not a room; and the deck
+   * behind the doors is drawn without the bays. */
+  var fit = Walk.bayMesh(plan, plan.mineAt), inner = Walk.meshFor(plan, 'interior'), whole = Walk.meshFor(plan);
+  ok(fit && fit.f.length > 0 && fit.f.length < 400 && Walk.bayMesh(plan, plan.mineAt) === fit, tag + 'a bay\'s own mesh is its lock and fittings (' + fit.f.length + ' faces), built once');
+  ok(inner.f.length > 0 && inner.f.length < whole.f.length, tag + 'the deck behind the doors is drawn without the bays');
+  ok(Walk.liveMesh(plan, plan.mineAt).f.length > 0 && Walk.liveMesh(plan, 'interior').f.length > 0, tag + 'each bay carries its own sign and door, and the spine its side of them');
 
   /* The doors. */
   ok(plan.bays.every(function (br) { return br.door && br.door.slide && br.door.shut; }), tag + 'every berth is behind a sliding door, shut');
@@ -117,9 +164,14 @@ var checked = 0;
   ok(!d.shut && d.open === 1 && Walk.standable(plan, d.at, dz), tag + 'it opens for you, and is a way through');
   var far = plan.bays.filter(function (br) { return br !== mb; })[0];
   ok(!far || far.door.shut, tag + 'and nobody else\'s opens with it');
+  var panes = Walk.doorPanes(plan);
+  ok(panes && panes.f.length > 0, tag + 'the open doorway is a pane the bay is seen through from the corridor');
   G.walk.x = 0; G.walk.z = dz + 12;
   for (i = 0; i < 40; i++) Walk.updateDoors(plan, G.walk, 0.05, {});
   ok(d.shut && d.open === 0, tag + 'it shuts behind you');
+  ok(!Walk.doorPanes(plan), tag + 'and with every door shut nothing of a bay shows in the corridor');
+  var vs = G.bayView(plan);
+  ok(!vs.inBay && !vs.world, tag + 'so none of the station outside is drawn from there');
   ok(reach(plan, mb.id, 'concourse') && reach(plan, mb.id, 'lifts'), tag + 'your berth connects to the concourse and to the berth lifts');
 
   /* The lift: out of your bay to the lobby, and into another berth. */

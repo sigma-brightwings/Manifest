@@ -581,7 +581,12 @@ console.log('--- standing orders: a timetable entry, not an agent ---');
   /* A medium hull: a large one off an ordinary floor is a different
    * transaction since shipyards (test/shipyard.test.js), and this is about
    * the contracts, not about where large hulls are sold. */
+  require('../src/scars.js');
+  global.Scars.add(buyer, { right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } },
+                   { x: 0, y: 1, z: 0 }, 0.06, 0, 'kept');
   var bought = Combat.buyHull(Gk, 'mule', true);
+  check('a kept hull keeps her scars, and the new one has none (scars.js)',
+        Gk.fleet[0] && Gk.fleet[0].scars && Gk.fleet[0].scars.list.length === 1 && buyer.scars.length === 0);
   check('the kept hull is in the book', bought.ok && Gk.fleet.length === 1, JSON.stringify(bought));
   check('with the contract marked as hers', Gk.missions[0].carrier === Gk.fleet[0].id);
   check('and the freight in her hold', Gk.fleet[0].cargo.grain === 6 && !buyer.cargo.grain);

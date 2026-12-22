@@ -3831,7 +3831,7 @@
                         : notes ? (NOTE ? 'Esc stops writing   ·   kept as you type'
                                         : 'Tab survey   ·   Enter writes   ·   E exports   ·   ↑↓ scroll the log')
                         : fleetTab ? 'Tab status   ·   read-only: to take command, walk to her hatch where she\'s berthed'
-                        : survey ? 'Tab fleet   ·   Shift+M survey on/off   ·   Enter field sweep   ·   R/M/B/G/I/K/W layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
+                        : survey ? 'Tab fleet   ·   Shift+M survey on/off   ·   Enter field sweep   ·   R/M/B/G/I/K/W/J layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
                              : (G.ship.docked ? 'Tab guns   ·   F4 trade   ·   ↑↓ select   ·   Del jettison'
                                               : 'Tab guns   ·   ↑↓ select   ·   Del jettison   ·   Shift+Del all' +
                                                 (G.ship.cargo && G.ship.cargo.hydrogen > 0 && G.ship.fuel < G.ship.fuelCap - 0.01 ? '   ·   Enter on hydrogen: to tanks' : '')));
@@ -4279,7 +4279,11 @@
     var repCost = Combat.repairCost(s, G);
     if (repCost) {
       var deadScreens = Combat.deadPanelCount(G);
-      row('REPAIR HULL — ' + repCost + ' cr',
+      /* Sound but scorched (scars.js): the bill is the refinish alone. */
+      var refin = Combat.refinishCost ? Combat.refinishCost(s) : 0;
+      var marks = (s.scars || []).filter(function (x) { return global.Scars && global.Scars.sootAt(x) > 0; }).length;
+      row((refin && refin === repCost ? 'REFINISH HULL — ' : 'REPAIR HULL — ') + repCost + ' cr',
+          (refin ? marks + ' scorch mark' + (marks === 1 ? '' : 's') + '   ·   ' : '') +
           Math.round(s.hullHp) + ' / ' + s.hullMax +
           (deadScreens ? '   ·   ' + deadScreens + ' screen' +
            (deadScreens > 1 ? 's' : '') + ' out' : ''),
@@ -9109,7 +9113,10 @@
    * drawFieldSweep keeps clear of it; test/sweepkey.test.js checks that no
    * button on the scanner lies on another, so a button added here without
    * moving this number is caught. */
-  var SCAN_LAYER_ROW_R = 552;
+  /* 604 since 2026-12-21, when STAR made it eight: the row ends 52 px
+   * further right, and the field sweep stays on the bottom row from about
+   * 1150 px wide rather than 1100 (the game's window opens at 1440). */
+  var SCAN_LAYER_ROW_R = 604;
   function drawScanLayerButtons(ctx, w, bottom, ui) {
     var bx = 44, by = bottom - 30;
     btn(ctx, bx, by, 80, 22, 'RESOURCES', function () { ui.layer = 'res'; }, { hot: ui.layer === 'res', bold: true, font: 10 }); bx += 84;
@@ -9118,7 +9125,53 @@
     btn(ctx, bx, by, 66, 22, 'GRAVITY', function () { ui.layer = 'grav'; }, { hot: ui.layer === 'grav', bold: true, font: 10 }); bx += 70;
     btn(ctx, bx, by, 74, 22, 'INTERIOR', function () { ui.layer = 'int'; }, { hot: ui.layer === 'int', bold: true, font: 10 }); bx += 78;
     btn(ctx, bx, by, 70, 22, 'CLIMATE', function () { ui.layer = 'clim'; }, { hot: ui.layer === 'clim', bold: true, font: 10 }); bx += 74;
-    btn(ctx, bx, by, 70, 22, 'WEATHER', function () { ui.layer = 'wx'; }, { hot: ui.layer === 'wx', bold: true, font: 10 });
+    btn(ctx, bx, by, 70, 22, 'WEATHER', function () { ui.layer = 'wx'; }, { hot: ui.layer === 'wx', bold: true, font: 10 }); bx += 74;
+    /* The star's field (fieldview.js, 2026-12-21). Last, because it is the
+     * one layer that is not about the world under you. */
+    btn(ctx, bx, by, 48, 22, 'STAR', function () { ui.layer = 'star'; }, { hot: ui.layer === 'star', bold: true, font: 10 });
+  }
+
+  /* THE STAR LAYER (2026-12-21). Astra: "we need a way in game for a pilot
+   * to view the star's twisting magnetic field lines to know that you are
+   * gonna have to brace your ship with higher power to shields, and turn
+   * into the wind to minimize course disturbance."
+   *
+   * Here, because this is the magnetometer's screen: its map is the MAGNETIC
+   * layer, its sweep is the button by the switch (Astra's rule, 2026-12-20:
+   * the instrument is worked from "a panel on the MFD"), and this is the
+   * same coil pointed at the star. It owns the page, as the gravity cut and
+   * the cutaway do - it is not a picture of the world under you, so it
+   * shares nothing with the map. And it needs no instrument to open: the
+   * picture is every pilot's, the figures are the magnetometer's, and
+   * fieldview.js says which you are getting.
+   *
+   * What is drawn and said is fieldview.js, which is plain data and tested
+   * under node. This hands it the ship, the place and the clock. */
+  function drawStarLayer(ctx, w, top, bottom) {
+    var FV = global.FieldView, Sv = global.Survey, ui = scanUI();
+    if (!FV || !global.Stellar) {
+      ctx.save();
+      ctx.font = 'bold 13px ui-monospace, monospace'; ctx.fillStyle = '#5d8fa4';
+      ctx.fillText('NO STAR MODEL LOADED — the field view needs stellar.js.', 16, top + 36);
+      ctx.restore();
+      return true;
+    }
+    if (G.hyper || !G.sys) {
+      ctx.save();
+      ctx.font = 'bold 13px ui-monospace, monospace'; ctx.fillStyle = '#5d8fa4';
+      ctx.fillText('NO STAR IN VIEW — there is nothing to read a field from in slipspace.', 16, top + 36);
+      ctx.restore();
+      return true;
+    }
+    ui.starPic = FV.drawLayer(ctx, w, top, bottom, {
+      sys: G.sys, pos: G.ship.pos, t: G.t, ship: G.ship,
+      lvl: Sv && Sv.magLevel ? Sv.magLevel(G.ship) : 0,
+      now: (typeof performance !== 'undefined' ? performance.now() : 0) / 1000,
+      star: ui.star == null ? null : ui.star,
+      wind: G.rad && G.rad.wind,
+      ink: { head: '#b4f0ff', sub: '#7fd6c0', dim: MFD_DIM }
+    });
+    return true;
   }
 
   /* THE SURVEY SWITCH, on the scanner (2026-12-12, Astra's playtest). The
@@ -9210,7 +9263,7 @@
   function drawScannerScreen(ctx, w, bottom, hostTop) {
     var top = hostTop != null ? hostTop
             : modeFrame(ctx, w, bottom, 'PLANETARY SCANNER',
-                        'R/M/B/G/I/K/W layer  ·  Shift+M survey on/off  ·  [ ] forecast  ·  V surface  ·  O globe  ·  1/2/3 slice plane  ·  S style  ·  T sweep  ·  wheel or +/- zoom  ·  arrows pan  ·  D drone  ·  E crewed pod  ·  F1 back');
+                        'R/M/B/G/I/K/W/J layer  ·  Shift+M survey on/off  ·  [ ] forecast  ·  V surface  ·  O globe  ·  1/2/3 slice plane  ·  S style  ·  T sweep  ·  wheel or +/- zoom  ·  arrows pan  ·  D drone  ·  E crewed pod  ·  F1 back');
     drawScannerBody(ctx, w, bottom, top);
     drawSurveySwitch(ctx, w, bottom);
     drawFieldSweep(ctx, w, bottom);
@@ -9227,6 +9280,11 @@
     if (ui.layer === 'grav') {
       var gT = scannerTarget();
       if (drawGravityLayer(ctx, w, top, bottom, gT)) { drawScanLayerButtons(ctx, w, bottom, ui); return; }
+    }
+    /* The star's field: its own page too, and open to a ship with no
+     * instrument at all, so it is asked before the gate as well. */
+    if (ui.layer === 'star') {
+      if (drawStarLayer(ctx, w, top, bottom)) { drawScanLayerButtons(ctx, w, bottom, ui); return; }
     }
     /* The cutaway, likewise its own page: a gravimeter or a magnetometer
      * alone is enough to open it, each saying what the other would add. */
@@ -9245,11 +9303,16 @@
     if (!lvl && !hasMag && !hasMet) {
       ctx.fillText('NO INSTRUMENT FITTED — a survey scanner maps the ground; a magnetometer maps the field; a sounder records the weather.', 16, top + 36);
       ctx.fillText('Yards sell all three where development is 0.20 or better.', 16, top + 56);
+      /* The one page here that needs none of them (2026-12-21). Without
+       * this line a ship with no instrument had no way to learn it: the
+       * layer buttons are not drawn on an empty page. */
+      ctx.fillText('J  —  the star\'s magnetic field can be watched with no instrument at all.', 16, top + 84);
       ctx.restore(); return;
     }
     if (!T) {
       ctx.fillText('Lock a world, or orbit within ' + Sv.RANGE_R + ' radii of one.', 16, top + 36);
       ctx.fillText('A polar orbit sweeps it pole to pole, one column a turn of the planet.', 16, top + 56);
+      ctx.fillText('J  —  the star\'s magnetic field needs no world locked.', 16, top + 84);
       ctx.restore(); return;
     }
     ctx.restore();
@@ -10402,6 +10465,18 @@
     if (key === 'i') { ui.layer = 'int'; return true; }
     if (key === 'k') { ui.layer = 'clim'; return true; }
     if (key === 'w') { ui.layer = 'wx'; return true; }
+    /* J: the star's field. Every likelier letter was spoken for (S is the
+     * style, T the sweep trail, H the help), and J unshifted is the one
+     * key the ship itself has no use for - Shift+J follows a wake, and
+     * still does, because only the bare key is taken here. */
+    if (key === 'j' && !(e && e.shiftKey)) { ui.layer = 'star'; return true; }
+    /* Which sun, where there is more than one: the brackets, which on the
+     * weather layer step the forecast and here have no other job. */
+    if (ui.layer === 'star' && (key === '[' || key === ']')) {
+      var nSt = ui.starPic ? ui.starPic.stars : 1;
+      if (nSt > 1) ui.star = (((ui.starPic.index + (key === ']' ? 1 : -1)) % nSt) + nSt) % nSt;
+      return true;
+    }
     /* The forecast, an hour a press, as far as the sounder says. */
     if (ui.layer === 'wx' && (key === '[' || key === ']')) {
       var mostK = global.Survey && global.Survey.skyAhead ? global.Survey.skyAhead(G.ship) : 0;

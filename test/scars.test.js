@@ -13,6 +13,9 @@
  *   - a spot that took a real hit keeps its soot once cool, sized by its
  *     dose, until repair; a glancing peck leaves none; a fresh hit always
  *     finds room on a hull full of old soot, and bare cold spots go first;
+ *   - yours keep them until a yard: they pack and unpack whole for a save
+ *     or a parked ship, a sound but scorched hull has a refinish on the
+ *     bill, and Combat.repair strips them (2026-12-21);
  *   - through Combat: an NPC shot from her right is scarred on her right;
  *     a shield that holds leaves nothing;
  *   - a station down the gun's line stops the shot, is scarred, and logs
@@ -117,6 +120,44 @@ check('the next hit pushes out the bare spot before it, still not the soot',
 var fresh3 = Sc.add(tf, frame, V.norm({ x: -0.3, y: -0.6, z: -0.75 }), 0.05, 9000, 'full');
 check('with only soot left, the faintest goes first',
       tf.scars.indexOf(fresh3) >= 0 && tf.scars.indexOf(fresh2) < 0 && tf.scars.length === Sc.MAX_SCARS);
+
+console.log('--- yours, until a yard ---');
+var tp = {};
+Sc.add(tp, frame, { x: 0, y: 1, z: 0 }, 0.2, 50, 'mine');                       // a breach
+Sc.add(tp, frame, { x: 1, y: 0, z: 0 }, 0.05, 60, 'mine');                      // soot
+tp.scars[0]._p = [0, 1, 0]; tp.scars[0]._n = [0, 1, 0]; tp.scars[0]._pk = 'x';
+var packed = JSON.parse(JSON.stringify(Sc.pack(tp)));
+check('packing keeps what the hull carries', packed.list.length === 2 && packed.list[0].kind === tp.scars[0].kind &&
+      packed.list[1].dose === tp.scars[1].dose && packed.seq === tp.scarSeq);
+check('and not the renderer\'s cached placement', !('_p' in packed.list[0]) && !('_pk' in packed.list[0]));
+var tu = {};
+Sc.unpack(tu, packed);
+check('unpacked, the same wounds at the same heat',
+      tu.scars.length === 2 && tu.scars[0].kind === tp.scars[0].kind &&
+      Math.abs(Sc.heatAt(tu.scars[1], 70) - Sc.heatAt(tp.scars[1], 70)) < 1e-12 &&
+      Sc.sootAt(tu.scars[1]) === Sc.sootAt(tp.scars[1]));
+var n3 = Sc.add(tu, frame, { x: 0, y: 0, z: 1 }, 0.05, 80, 'mine');
+check('and a new hit after a reload is a new spot, not a reused number', n3.seq > packed.seq);
+var tx = {};
+Sc.unpack(tx, undefined); var ok1 = tx.scars.length === 0;
+Sc.unpack(tx, { list: [{ n: { x: 0, y: 0, z: 0 } }, null, { foo: 1 }] });
+check('nothing, or rubbish, unpacks as an unmarked hull', ok1 && tx.scars.length === 0);
+check('nothing to pack is null', Sc.pack({}) === null && Sc.pack({ scars: [] }) === null);
+check('a hull still damaged has no refinish on top', Sc.refinishCost(tp, 70, 100) === 0);
+var rf = Sc.refinishCost(tp, 100, 100);
+check('a sound but scorched hull has one, by how marked she is', rf >= 10 && rf > Sc.refinishCost({ scars: [tp.scars[1]] }, 100, 100), rf + ' cr');
+check('and a clean one has none', Sc.refinishCost({ scars: [] }, 100, 100) === 0);
+var Gy = { t: 100, deadPanels: {}, ship: { hullMax: 100, hullHp: 100, credits: 1000, scars: tp.scars.slice(), scarSeq: tp.scarSeq } };
+var bill = Combat.repairCost(Gy.ship, Gy);
+check('the yard bills the refinish', bill === Sc.refinishCost(Gy.ship, 100, 100) && bill > 0, bill + ' cr');
+var paidY = Combat.repair(Gy);
+check('and a yard repair strips them', paidY === bill && Gy.ship.scars.length === 0 && Gy.ship.credits === 1000 - bill);
+Sc.add(Gy.ship, frame, { x: 0, y: 1, z: 0 }, 0.05, 200, 'mine');
+Gy.ship.hullHp = 90;
+var b2 = Combat.repairCost(Gy.ship, Gy);
+check('a damaged hull is billed for the damage alone', b2 === 90, b2 + ' cr');
+Combat.repair(Gy);
+check('and repaired, it is clean', Gy.ship.scars.length === 0 && Gy.ship.hullHp === 100);
 
 console.log('--- through Combat ---');
 var G = { t: 500, ship: { pos: { x: 0, y: 0, z: 0 }, fwd: { x: 0, y: 0, z: 1 } }, wanted: {} };
