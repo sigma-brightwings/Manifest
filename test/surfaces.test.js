@@ -98,7 +98,7 @@ check('a ground port\'s dressing, lamps and doors',
       wrapped(main, 'Render.drawPortDoors(', 'Render.setSurface(b, skin)', 'Render.setSurface(null)'));
 check('her hangar seen from aboard, and her deck and rooms on foot',
       wrapped(main, 'global.Walk.meshFor(hp)', 'walkSurface(true)', 'walkSurface(false)') &&
-      wrapped(main, 'global.GLWorld.queueCockpit(cam, F, null, global.Walk.meshFor(p)', 'walkSurface(true)', 'walkSurface(false)'));
+      wrapped(main, 'global.GLWorld.queueCockpit(cam, F, panes, global.Walk.meshFor(p)', 'walkSurface(true)', 'walkSurface(false)'));
 ['function drawHullModel(', 'function drawShipModel(', 'function queueRoomsInPlace(', 'function queueCockpitRoom('].forEach(function (fn) {
   var at = render.indexOf(fn), end = render.indexOf('\n  function ', at + 10);
   var body = at >= 0 ? render.slice(at, end) : '';
