@@ -161,6 +161,53 @@ the graphics card."
 
 **Saves:** unaffected. Nothing here is saved.
 
+### Added (2026-12-22, five odder suns)
+
+Astra, picking from the star test page: the Ap star, the subgiant, the old
+halo star, the polluted white dwarf and the magnetic white dwarf.
+
+- **Five rarer versions of stars the galaxy already makes.** Each is drawn
+  in its own place in the seed, so the galaxy keeps its size: no new
+  systems, and no world, port or name anywhere moves. On the `kawartha`
+  map, 39 of 512 stars are one of them.
+  - **Ap star** (one A star in five): a fossil magnetic field of 300 to
+    30,000 gauss, frozen in since it formed and tilted to its spin. Its
+    close-up shows the dipole's field-line loops; other A stars now carry
+    only a weak field, so the close-up matches the chart.
+  - **Subgiant** (one F or G star in eight): core hydrogen spent, just
+    starting to swell. It keeps the size, temperature and light it had, so
+    no world's climate or port changes; its close-up is past the main
+    sequence.
+  - **Old halo star** (one G, K or M star in thirty-three): ten billion
+    years old and more, [Fe/H] -1.2 to -2.6. Its ground surveys poor in
+    metals, and the chart says why.
+  - **Polluted white dwarf** (three in ten): metal lines in its hydrogen
+    atmosphere, from rocky debris falling into it now.
+  - **Magnetic white dwarf** (three in twenty): 1 to 300 megagauss, every
+    Balmer line split in three in the close-up's spectrum.
+- **The star chart names them**: class Ap, magnetic; class G IV subgiant;
+  class sdK old halo star; class DAZ polluted white dwarf; class DAH
+  magnetic white dwarf, with a line on what each one is.
+- **The close-up viewer** shows each as the chart has it, and its presets
+  no longer mark any kind as not in the game.
+
+### Fixed (2026-12-22, the beach ball at the poles)
+
+- **The close-up's magnetic field view no longer cuts a star into wedges.**
+  The sign of an active region's field came from its longitude, so the
+  surface split into five sectors that all met at the poles, like a beach
+  ball. It now follows each region, leading half against following half
+  (Hale's law), and over the poles the network is one sign, north against
+  south, as the Sun's polar field is.
+
+### Saves (2026-12-22, five odder suns)
+
+- **Saves load unchanged.** Every system is regenerated from its seed as
+  before; the only differences are on these stars themselves. An old halo
+  star's systems survey poorer in metals than they did, because its metal
+  reading is now the halo's. The universe pin is unchanged: nothing a career
+  stands on moved.
+
 ### Changed (2026-12-21, your scars last until a yard)
 
 Astra: *"ship scars remain until repairs are done at a space port."*
