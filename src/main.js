@@ -2111,17 +2111,82 @@
    * the filters, and the rates aboard. Docked, landed or in slipspace there
    * is none. */
   var RAD_STORM_CALL_P = 0.05;       // a storm worth naming: 5 mSv/h on a bare hull
+  /* The wind worth a spoken call: half a P is 0.5 mm/s^2 beam-on, which
+   * over the six hours an ordinary storm lasts is 10 m/s - a correction
+   * burn. Below it the HUD line and the marker say it without a voice.
+   * (measure-stormwind: one storm in four over 0.05 P peaks past 0.5.) */
+  var RAD_WIND_CALL_P = 0.5;
+  /* Nose within about 25 degrees of the wind counts as into it: the sail
+   * is within a seventh of its least there (Stellar.sailOf, cos^2). */
+  var RAD_WIND_NOSE_OK = 0.9;
+  var RAD_WIND_MARK_A = 5e-8;        // km/s^2 beam-on: below it the marker stays off the glass
+
+  /* WHERE THE WIND DOES NOT REACH HER. Docked and landed are handled by
+   * the caller, and slipspace has no stars. Beyond those:
+   *   in air     a storm does not blow through an atmosphere, and a ship
+   *              flying a descent has enough to do without a side force
+   *              nothing on her glass explains;
+   *   under tow  the tug has her (and tow time is its own clock);
+   *   on a tube  she is held to the other ship, which rides a rail and
+   *              is not pushed - a wind on one end would part them.
+   * Each is somebody else's hand on her, which is the rule.
+   *
+   * And, asked the same day ("think about how one system could interact
+   * with or break another"), the other hands the first cut had missed:
+   *   in cruise  the bubble is kinematic and sets her velocity outright
+   *              every frame (advanceCruise): a push would be overwritten
+   *              and the HUD would still count it as drift;
+   *   on a car   a port's arrival ride or the pad's hold is flying her
+   *              along a path, and a wind would walk her off it;
+   *   on a line  a pilot outside in a suit is not pushed, so a ship that
+   *              was would drift off the end of their safety line;
+   *   in a lee   within reach of a station's hull (the 1.8 radii
+   *              Sim.insideStation itself tests within). The station is
+   *              on a rail and is not pushed, so a wind on her alone
+   *              would shove her at the wall of the bay she is being
+   *              berthed in, by hand or by the auto-dock. */
+  var RAD_WIND_LEE = 1.8;            // port radii
+  function windSheltered(s) {
+    if (s.tow || tubed() || G.cruise || s.arrival || s.padHold || G.eva) return true;
+    /* Shedding the corridor (the shield brake, merged the next day): the
+     * exit field is stopping her along its own curve for up to sixteen
+     * seconds, and a push across that would be the brake's to explain. */
+    if (G.corridorHold > 0) return true;
+    if (Sim.atmosphereContext && Sim.atmosphereContext(s.pos, G.sys, G.t)) return true;
+    var ports = G.sys.ports || [];
+    for (var i = 0; i < ports.length; i++) {
+      var p = ports[i];
+      if (!p || p.surface || !p.docking) continue;
+      if (V.dist(s.pos, Sim.bodyPosition(p, G.sys, G.t)) <= (p.radius || 1) * RAD_WIND_LEE) return true;
+    }
+    return false;
+  }
+
+  /* An acceleration in km/s^2 as a pilot reads it: mm/s^2 for a wind,
+   * m/s^2 if it ever got that far. */
+  function fmtWindAcc(a) {
+    var mm = a * 1e6;
+    return mm >= 1000 ? (mm / 1000).toFixed(2) + ' m/s²' : mm.toFixed(mm < 10 ? 2 : 1) + ' mm/s²';
+  }
+
   function stepRadiation(dt) {
     var St = global.Stellar, s = G.ship;
     G.rad = null;
     if (!St || !s || !G.sys || G.hyper || !G.sys.stars) return Infinity;
     var ex = St.exposureAt(G.sys, s.pos, G.t);
     var rates = St.ratesFor(s, ex);
-    G.rad = { ex: ex, rates: rates };
+    G.rad = { ex: ex, rates: rates, wind: null };
     var cap = Infinity;
     if (s.docked || s.landed) return cap;
     var calls = G.radCalls || (G.radCalls = {});
     var her = s.shipName || 'the ship';
+    /* THE WIND (2026-12-21). What the storm is doing to her course this
+     * frame (Stellar.windOn): null out of a storm, and null wherever
+     * something else is holding her - see windSheltered. Read by the HUD
+     * and the marker; applied at the bottom of this function. */
+    var wnd = St.windOn ? St.windOn(s, ex) : null;
+    if (wnd && windSheltered(s)) wnd = null;
+    G.rad.wind = wnd;
 
     /* STORMS ON THE WAY. Named once each, when the light of the snap that
      * threw them reaches you - the earliest anybody could know. */
@@ -2146,10 +2211,25 @@
       cap = Math.min(cap, Math.max(5, st.left / 30));
       if (calls['in' + st.id]) continue;
       calls['in' + st.id] = G.t;
+      /* "A fifth getting through" was the whole truth until 2026-12-21:
+       * the shield's pips now divide the leak (Stellar.braceOf), so the
+       * call reads the fraction off the ship rather than off a constant. */
+      var upNow = s.shield && s.shieldHp > 0;
+      var leakNow = St.SHIELD_LEAK / (St.braceOf ? St.braceOf(s) : 1);
       say('IN THE STORM  —  ' + st.flux.toFixed(st.flux < 1 ? 2 : 1) + ' P' +
-          (s.shield && s.shieldHp > 0 ? '  ·  shield taking it, a fifth getting through' : '  ·  no shield: all of it is getting through') +
+          (upNow ? '  ·  shield taking it, ' + Math.round(leakNow * 100) + '% getting through' : '  ·  no shield: all of it is getting through') +
           '  ·  clear in ' + fmtTime(st.left), 8);
       HOOKS.sound('warn');
+      /* And once a storm, what to do about the push - only when there is
+       * one worth a correction, and only if she is not already doing it. */
+      if (wnd && wnd.P >= RAD_WIND_CALL_P && !calls['w' + st.id]) {
+        calls['w' + st.id] = G.t;
+        var todo = [];
+        if (wnd.nose < RAD_WIND_NOSE_OK) todo.push('turn her nose into it');
+        if (wnd.shielded && wnd.brace < 1.1) todo.push('put more power to the shield');
+        if (todo.length) say('STORM WIND  —  pushing her off course at ' + fmtWindAcc(wnd.a) +
+            '  ·  ' + todo.join(', and ') + '. The marker on the glass is where it blows from.', 7);
+      }
     }
     /* THE FLARE. Light, at once, with no warning; called when it is big. */
     if (ex.flareId && (ex.flareE >= 1 || ex.flareGiant) && !calls['f' + ex.flareId]) {
@@ -2166,6 +2246,22 @@
     }
 
     if (G.paused || !(dt > 0)) return cap;
+    /* The push itself: a kick on her velocity, once a frame, after the
+     * integrator has moved her (advanceShip ran above). The warp hold
+     * this function returns keeps a storm's body to at least half a
+     * minute of the player's time, so a frame is never more than a few
+     * hundredths of a storm and one Euler kick a frame is honest. The
+     * trajectory predictor does not know about it - which is the point:
+     * the line on the map is where she would go in still space, and a
+     * pilot watching it creep is watching the wind. */
+    if (wnd) {
+      s.vel.x += wnd.acc.x * dt; s.vel.y += wnd.acc.y * dt; s.vel.z += wnd.acc.z * dt;
+      /* How far this storm has pushed her, for the HUD to total. Not
+       * saved: a storm reloaded into starts its count again, and the
+       * velocity it already gave her is in the save where it belongs. */
+      var acct = G.radWind && G.radWind.at > G.t - 3600 && G.radWind.at <= G.t ? G.radWind : (G.radWind = { dv: 0, at: G.t });
+      acct.dv += wnd.a * dt; acct.at = G.t;
+    }
     var out = St.applyDose(s, ex, dt);
     for (var d = 0; d < out.deaths.length; d++) {
       var dead = out.deaths[d];
@@ -20763,6 +20859,10 @@
     { id: 'guns',    title: 'GUNS',    draw: function (ctx) { drawGunsPage(ctx); } },
     { id: 'survey',  title: 'SURVEY',  draw: function (ctx) { drawSurveyPage(ctx); } },
     { id: 'relay',   title: 'RELAY',   draw: function (ctx) { drawRelayPage(ctx); } },
+    /* The star's field (fieldview.js, 2026-12-21): the scanner's STAR
+     * layer, small enough to fly beside. Assigned on F5 PANELS like any
+     * other; added after the rest so no panel anyone has set moves. */
+    { id: 'star',    title: 'STAR',    draw: function (ctx) { drawStarPage(ctx); } },
     { id: 'blank',   title: 'OFF',     draw: null }
   ];
   var DASH_PAGE_BY_ID = {};
@@ -21878,6 +21978,29 @@
       ? 'BROKEN at ' + firstBreak.name + ' - ' + to.name + ' is on the other chain; its news rides the freighters'
       : why + ', ' + to.name + ': ' + hops + ' hop' + (hops === 1 ? '' : 's') + ', ' + hops * Cs.HOP_H + ' h' +
         (Cs.liveSats(G, t).length ? '  ·  LIVE' : '  ·  no com-sat of yours: not read'), 74), 12, MFD_BODY_BOTTOM - 4);
+  }
+
+  /* THE STAR PAGE (2026-12-21): the star you are beside with its field
+   * drawn on it, the regions that are winding toward a storm, and in the
+   * strip the one line to act on - the storm she is in, else what the
+   * worst region would do. Astra asked for "a way in game for a pilot to
+   * view the star's twisting magnetic field lines"; the scanner's STAR
+   * layer is the full view and this is the one you leave up while flying.
+   * What it draws and says is fieldview.js, which is tested under node. */
+  function drawStarPage(ctx) {
+    var FV = global.FieldView, Sv = global.Survey;
+    if (!FV || !global.Stellar || G.hyper || !G.sys) {
+      mfdShell(ctx, 'STAR', G.hyper ? 'no star in slipspace' : 'no star model');
+      return;
+    }
+    var lvl = Sv && Sv.magLevel ? Sv.magLevel(G.ship) : 0;
+    var pic = FV.picture(G.sys, G.ship.pos, G.t, {});
+    var W = FV.words(pic, G.ship, lvl);
+    var wind = G.rad && G.rad.wind;
+    mfdShell(ctx, 'STAR  ·  FIELD' + (lvl ? '' : '  ·  no magnetometer: picture only'), clipText(FV.panelFoot(pic, W, wind), 62));
+    FV.drawPanel(ctx, MFD_W, { pic: pic, words: W, top: MFD_BODY_TOP, bottom: MFD_BODY_BOTTOM,
+                               now: performance.now() / 1000,
+                               ink: { head: MFD_INK, dim: MFD_DIM, hot: MFD_HOT } });
   }
 
   function drawSurveyPage(ctx) {
@@ -25425,8 +25548,14 @@
                  '  ·  DOSE ' + dose.toFixed(dose < 1 ? 2 : 1) + ' Sv';
         var l2, c2 = '#9fc4d4';
         if (rex.storm > 0.01) {
+          /* What the shield lets in is no longer a constant (2026-12-21:
+           * its pips divide the leak, Stellar.braceOf), so it is on the
+           * line - the one number that moves when power goes to it. */
+          var rSt = global.Stellar, rLeak = rSt.SHIELD_LEAK / (rSt.braceOf ? rSt.braceOf(G.ship) : 1);
           l2 = 'IN STORM ' + rex.storm.toFixed(rex.storm < 1 ? 2 : 1) + ' P  ·  ' +
-               (G.ship.shield && G.ship.shieldHp > 0 ? 'SHIELD ' + Math.round(100 * G.ship.shieldHp / Combat.MODULES.shield.cap) + '%' : 'NO SHIELD');
+               (G.ship.shield && G.ship.shieldHp > 0
+                 ? 'SHIELD ' + Math.round(100 * G.ship.shieldHp / Combat.MODULES.shield.cap) + '%  ·  ' + Math.round(rLeak * 100) + '% GETS IN'
+                 : 'NO SHIELD');
           c2 = '#ff7a6a';
         } else if (soon) {
           l2 = 'STORM INBOUND  ' + fmtTime(soon.eta) + '  ·  ' + soon.peak.toFixed(soon.peak < 1 ? 2 : 1) + ' P';
@@ -25438,15 +25567,75 @@
           var have = [rfl.uvbc && 'UV-C/B', rfl.blue && 'UV-A/BLUE', rfl.hard && 'X/GAMMA'].filter(Boolean);
           l2 = rate >= 0.002 && want ? want : have.length ? 'FILTERS  ' + have.join(' · ') : 'NO FILTERS FITTED';
         }
-        var rw = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 24;
-        var rx = w - rw - 14, ry = top - 104;
-        panel(ctx, rx, ry, rw, 46, false);
+        /* THE WIND (2026-12-21), a third line while a storm is pushing
+         * her: how hard, how much of herself she is showing it, and what
+         * it has added to her speed so far. Green with her nose into it. */
+        var wd = rad.wind, l3 = null, c3 = '#ffd27a';
+        if (wd && wd.P >= 0.01) {
+          var wdv = G.radWind && G.radWind.at > G.t - 3600 ? G.radWind.dv * 1000 : 0;
+          l3 = 'WIND ' + fmtWindAcc(wd.a) + '  ·  ' +
+               (wd.nose >= RAD_WIND_NOSE_OK ? 'NOSE INTO IT' : 'SHOWING ' + Math.round(wd.sail * 100) + '% TO IT') +
+               '  ·  DRIFT ' + wdv.toFixed(wdv < 10 ? 1 : 0) + ' m/s';
+          if (wd.nose >= RAD_WIND_NOSE_OK) c3 = '#7dffb0';
+        }
+        var rw = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width, l3 ? ctx.measureText(l3).width : 0) + 24;
+        var rx = w - rw - 14, ry = top - 104 - (l3 ? 20 : 0);
+        panel(ctx, rx, ry, rw, l3 ? 66 : 46, false);
         ctx.fillStyle = rate >= 0.1 ? '#ff7a6a' : rate >= 0.01 || dose >= 1 ? '#ffd27a' : '#7dffb0';
         ctx.fillText(l1, rx + 12, ry + 18);
         ctx.fillStyle = c2;
         ctx.fillText(l2, rx + 12, ry + 38);
+        if (l3) { ctx.fillStyle = c3; ctx.fillText(l3, rx + 12, ry + 58); }
         ctx.restore();
       }
+    }
+
+    /* --- into the wind (2026-12-21) ---
+     * Astra: "turn into the wind to minimize course disturbance". While a
+     * storm worth naming is pushing her and her nose is not on it, where
+     * the nose should go: the ram scoop's marker, for the same reason (a
+     * ring with ticks on the glass when the place is in view, an arrow to
+     * it from the crosshair when it is not). It is where the storm blows
+     * FROM, which is its star unless two are at it at once. The two
+     * markers cannot meet: there is no wind inside an atmosphere
+     * (windSheltered), and the scoop only works in one. */
+    /* Shown by what the push would be beam-on, not by the storm: a bare
+     * hull takes a seventh of what a shielded one does (it is a poor
+     * sail), so the same storm that is worth turning a shielded ship for
+     * is not worth marking for her. 0.05 mm/s^2 is the storm-call's own
+     * 0.05 P on a shielded ship. */
+    var hw = rad && rad.wind;
+    if (hw && hw.a / hw.sail >= RAD_WIND_MARK_A && hw.nose < 0.97 && flying()) {
+      ctx.save();
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      var wcol = hw.nose >= RAD_WIND_NOSE_OK ? '#7dffb0' : '#ffd27a';
+      var wf = hw.from;
+      var wax = V.dot(wf, G.cam.r), way = V.dot(wf, G.cam.u), wal = Math.hypot(wax, way);
+      var wdx = wal > 1e-6 ? wax / wal : 0, wdy = wal > 1e-6 ? -way / wal : -1;
+      var wcx = w / 2, wcy = h / 2, wlx, wly;
+      var wp = G.cam.project(V.add(G.cam.eye, V.scale(wf, 1e3)));
+      ctx.lineWidth = 2.5; ctx.strokeStyle = wcol;
+      if (wp && !wp.behindEye && wp.x > 40 && wp.x < w - 40 && wp.y > 40 && wp.y < deckTop(h) - 40) {
+        ctx.beginPath(); ctx.arc(wp.x, wp.y, 13, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(wp.x - 21, wp.y); ctx.lineTo(wp.x - 13, wp.y);
+        ctx.moveTo(wp.x + 13, wp.y); ctx.lineTo(wp.x + 21, wp.y);
+        ctx.moveTo(wp.x, wp.y - 21); ctx.lineTo(wp.x, wp.y - 13);
+        ctx.stroke();
+        ctx.setLineDash([5, 6]); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(wcx, wcy); ctx.lineTo(wp.x, wp.y); ctx.stroke();
+        ctx.setLineDash([]);
+        wlx = wp.x + 26; wly = wp.y - 16;
+      } else {
+        Render.drawArrow(ctx, wcx + wdx * 40, wcy + wdy * 40, wdx, wdy, 60, wcol, 3, 12);
+        wlx = wcx + wdx * 130 - 44; wly = wcy + wdy * 130 - 6;
+      }
+      var wl = 'INTO THE WIND';
+      ctx.fillStyle = 'rgba(4,10,14,0.78)';
+      ctx.fillRect(wlx - 4, wly - 12, ctx.measureText(wl).width + 8, 17);
+      ctx.fillStyle = wcol;
+      ctx.fillText(wl, wlx, wly);
+      ctx.restore();
     }
 
     /* --- the ram scoop (2026-10-18) ---
@@ -28705,6 +28894,19 @@
       ['Shift+T', 'match orbit with the lock (kill relative velocity)'],
       ['Shift+L', 'follow the lock and hold station off it'],
       ['Shift+M', 'survey instruments on / off  —  off by default; warp held to 500× while on'],
+      ['', ''],
+      ['THE STAR AND ITS STORMS', ''],
+      ['Shift+F3, then J', 'STAR — the star\'s magnetic field, on the scanner (and F5, SURVEY)'],
+      ['', 'needs no instrument; a magnetometer adds the figures'],
+      ['', 'loops wind from blue to red: red can go at any moment'],
+      ['', 'inside the dashed ring, a region is pointed at you'],
+      ['[ / ]  (on STAR)', 'the next sun, where there is more than one'],
+      ['F5, PANELS', 'STAR is a page any cockpit screen can show'],
+      ['Shift+3', 'BRACE — shield power: at four pips less of a storm gets in'],
+      ['', 'and less of its wind pushes you (Shift+5 balances)'],
+      ['turn nose to the star', 'a storm\'s wind pushes a quarter as hard as beam-on;'],
+      ['', 'the INTO THE WIND arrow on the HUD points the way'],
+      ['', ''],
       ['F11', 'full screen (in the desktop build)'],
       ['click a panel', 'change what that screen shows'],
       ['B', 'respawn above your start world after a crash'],
