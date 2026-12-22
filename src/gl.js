@@ -2788,9 +2788,12 @@
     'in vec2 vUV;',
     'out vec4 frag;',
     /* x across the quad (-1..1), y along it (0 at the star, 1 at the tail):
-     * a gaussian cross-section for the blur, and a tail that fades out. */
+     * a flat core with a short antialiased edge, and a tail that fades out.
+     * It was a gaussian over a quad 2.2 times the streak's width — a blur,
+     * and most of its fragments were the faint skirt (2026-12-22, see
+     * Render.cruiseTrails' NO CAMERA HISTORY). */
     'void main() {',
-    '  float across = exp(-vUV.x * vUV.x * 3.2);',
+    '  float across = 1.0 - smoothstep(0.45, 1.0, abs(vUV.x));',
     '  float along = pow(1.0 - clamp(vUV.y, 0.0, 1.0), 1.4);',
     '  frag = vec4(vC.rgb, vC.a * across * along);',
     '}'
@@ -4331,6 +4334,16 @@
    * trails, never the rest of the world layer. Returns whether it drew. */
   var trailProg = null, trailUni = null, trailVao = null, trailBuf = null;
   var trailBroken = false, trailData = null;
+  /* Half-width of a trail quad: this times the streak's width, plus px. */
+  var TRAIL_HW_K = 0.5, TRAIL_HW_PX = 0.75;
+  GL.TRAIL_HW_K = TRAIL_HW_K; GL.TRAIL_HW_PX = TRAIL_HW_PX;
+  /* One vertex into trailData, no array literal per segment. */
+  function trailVert(o, x, y, u, v, r, g, b, a) {
+    trailData[o] = x; trailData[o + 1] = y;
+    trailData[o + 2] = r; trailData[o + 3] = g; trailData[o + 4] = b; trailData[o + 5] = a;
+    trailData[o + 6] = u; trailData[o + 7] = v;
+    return o + 8;
+  }
   GL.drawTrails = function (segs) {
     if (!gl || trailBroken || !segs || !segs.length) return false;
     if (!trailProg) {
@@ -4365,18 +4378,18 @@
       var ax = segs[k], ay = segs[k + 1], bx = segs[k + 2], by = segs[k + 3];
       var dx = bx - ax, dy = by - ay, L = Math.sqrt(dx * dx + dy * dy);
       if (!(L > 1e-3)) continue;
-      /* Feathered: the quad is wider than the streak so the gaussian in
-       * FRAG_TRAIL has room to fall off — a soft smear, not a ruled line. */
-      var hw = segs[k + 8] * 0.5 * 2.2 + 1.0;
+      /* The quad is the streak's own width plus about a pixel of edge for
+       * FRAG_TRAIL to antialias in: a track of light, not a smear. (It was
+       * 2.2 times the width plus two pixels, for a gaussian blur.) */
+      var hw = segs[k + 8] * TRAIL_HW_K + TRAIL_HW_PX;
       var nx = -dy / L * hw, ny = dx / L * hw;
       var r = segs[k + 4] / 255, g = segs[k + 5] / 255, b = segs[k + 6] / 255, a = segs[k + 7];
-      var quad = [ax + nx, ay + ny, 1, 0,  ax - nx, ay - ny, -1, 0,  bx + nx, by + ny, 1, 1,
-                  bx + nx, by + ny, 1, 1,  ax - nx, ay - ny, -1, 0,  bx - nx, by - ny, -1, 1];
-      for (var q = 0; q < 24; q += 4) {
-        trailData[o++] = quad[q]; trailData[o++] = quad[q + 1];
-        trailData[o++] = r; trailData[o++] = g; trailData[o++] = b; trailData[o++] = a;
-        trailData[o++] = quad[q + 2]; trailData[o++] = quad[q + 3];
-      }
+      o = trailVert(o, ax + nx, ay + ny, 1, 0, r, g, b, a);
+      o = trailVert(o, ax - nx, ay - ny, -1, 0, r, g, b, a);
+      o = trailVert(o, bx + nx, by + ny, 1, 1, r, g, b, a);
+      o = trailVert(o, bx + nx, by + ny, 1, 1, r, g, b, a);
+      o = trailVert(o, ax - nx, ay - ny, -1, 0, r, g, b, a);
+      o = trailVert(o, bx - nx, by - ny, -1, 1, r, g, b, a);
     }
     if (!o) return true;
     gl.disable(gl.DEPTH_TEST);
@@ -5355,7 +5368,7 @@
   var SS_UNI = ['uCenterPx', 'uQuadPx', 'uViewportPx', 'uFwd', 'uRight', 'uUp', 'uSpin',
     'uTeff', 'uGranN', 'uSupN', 'uAmp', 'uConv', 'uAct', 'uChromoH', 'uChromo', 'uPhase', 'uSupPhase',
     'uSpotPhase', 'uSeedOff', 'uSpotBand', 'uMode', 'uColMode', 'uGameCol', 'uEnhance', 'uCamAlt',
-    'uSpotK', 'uFeh', 'uKind', 'uLensU', 'uMagAxis', 'uCapT', 'uDR', 'uFlare', 'uFlareN', 'uFlareW',
+    'uSpotK', 'uFeh', 'uKind', 'uLensU', 'uMagAxis', 'uCapT', 'uDR', 'uFlare', 'uFlareN', 'uFlareW', 'uFlashAt', 'uFlashN',
     'uFlareSum', 'uLoops', 'uLoopN', 'uScreenPx', 'uFlen', 'uRelKm', 'uRkm', 'uPad', 'uColor', 'uVeil',
     'uNear', 'uInvLogRange'];
   function initStarSurface() {
@@ -5431,6 +5444,37 @@
     if (ss.fl.n) gl.uniform4fv(u.uFlare, ss.fl.k);
     gl.uniform1f(u.uFlareW, f.flareW);
     gl.uniform1f(u.uFlareSum, f.flareSum);
+    /* The flash of each flaring region (starsurface.js flareFlash,
+     * 2026-12-21): what makes a flare a flash from an orbit away. */
+    var fN = ss.fl.fn || 0, fAt = ss.fl.f;
+    /* And the snaps that throw storms (stellar.js flashesAt): the hazard
+     * model's own, first, since those are the ones a pilot must not miss;
+     * the surface model's small ones keep what room is left. Its light is
+     * as old as the distance, the same as the scanner's STAR page shows
+     * it, so the two never disagree about whether it has gone. The spin
+     * matrix takes a world direction into the shader's frame, which the
+     * shader then takes back out: the flash is where the storm leaves
+     * from, whatever the drawn surface under it is doing. */
+    var St = global.Stellar;
+    if (St && St.flashesAt && St.profile) {
+      var hz = St.flashesAt(St.profile(b), q.t - rl / 299792.458, SS.FLASH_MAX);
+      if (hz.length) {
+        var mg = ss.flMerged || (ss.flMerged = new Float32Array(4 * SS.FLASH_MAX)), M = f.spinM, n = 0, i;
+        for (i = 0; i < hz.length && n < SS.FLASH_MAX; i++, n++) {
+          var d = hz[i].dir;
+          mg[4 * n] = M[0] * d.x + M[3] * d.y + M[6] * d.z;
+          mg[4 * n + 1] = M[1] * d.x + M[4] * d.y + M[7] * d.z;
+          mg[4 * n + 2] = M[2] * d.x + M[5] * d.y + M[8] * d.z;
+          mg[4 * n + 3] = hz[i].w;
+        }
+        for (i = 0; i < fN && n < SS.FLASH_MAX; i++, n++) {
+          mg[4 * n] = fAt[4 * i]; mg[4 * n + 1] = fAt[4 * i + 1]; mg[4 * n + 2] = fAt[4 * i + 2]; mg[4 * n + 3] = fAt[4 * i + 3];
+        }
+        fN = n; fAt = mg;
+      }
+    }
+    gl.uniform1i(u.uFlashN, fN);
+    if (fN) gl.uniform4fv(u.uFlashAt, fAt);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, ssTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SS.LOOP_W, SS.LOOP_MAX, gl.RGBA, gl.FLOAT, ss.buf);

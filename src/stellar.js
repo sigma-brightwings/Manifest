@@ -571,6 +571,15 @@
     return out;
   }
 
+  /* The odds that a snap of energy e opens the field above it and throws a
+   * storm. One copy: makeBig rolls against it, and the field view
+   * (regionOf, below) shows it to the pilot as the honest forecast - the
+   * roll itself is the one thing about a winding region nobody can read
+   * off the star beforehand. */
+  function eruptOdds(p, e) {
+    return p.cmeEscape * clamp(0.35 + 0.35 * Math.log(1 + e / p.e0) / Math.LN10, 0, 1);
+  }
+
   function makeBig(p, r, bucketT, bucketS, idTag, giant) {
     var t = bucketT + r.next() * bucketS;
     var lat = footLat(p, r), lon = TAU * r.next();
@@ -582,7 +591,7 @@
      * 800 times its floor while the Sun's stopped at 267: the cap belongs
      * to the star, like the floor. The draw count is unchanged. */
     var e = giant ? p.giantE * (0.5 + r.next()) : e0 * Math.min(267, Math.pow(Math.max(1e-6, r.next()), -1 / 0.8));
-    var escapes = r.next() < p.cmeEscape * clamp(0.35 + 0.35 * Math.log(1 + e / e0) / Math.LN10, 0, 1);
+    var escapes = r.next() < eruptOdds(p, e);
     /* Speed rises with size, as it does on the Sun (the fastest CMEs come
      * with the biggest flares). Drawn independently at first, which sent a
      * capped storm out at 300 km/s and had it sit on a habitable zone for
@@ -790,6 +799,237 @@
     return shapes;
   }
 
+  /* ---- THE WIND-UP: a storm seen coming (2026-12-21) -----------------------
+   * Astra: "we need a way in game for a pilot to view the star's twisting
+   * magnetic field lines to know that you are gonna have to brace your ship
+   * with higher power to shields, and turn into the wind to minimize course
+   * disturbance."
+   *
+   * Until this, a big snap came from nowhere. The hazard schedule (bigBucket)
+   * said WHEN and WHERE, and the first a pilot knew was the flare's light.
+   * What was drawn on the star was no help either: the surface model
+   * (starsurface.js) wound its own regions up on its own clock, about its
+   * own pole, so a tangle you could watch tightening had nothing to do with
+   * the storm that arrived a day later. Two schedules, and only one of them
+   * could hurt you.
+   *
+   * So the hazard schedule is the truth, and it now has a past. Every big
+   * snap is the END of a region's winding: for `windupS` before it, that
+   * place on the star holds an arcade of loops being sheared and twisted,
+   * tighter the nearer it is to letting go. regionsAt() is that list at t.
+   * The field view (fieldview.js) draws it, and exposureAt below still
+   * reads the same buckets - so the region you watch is the one that hits
+   * you, from the place you saw it, when its strain ran out. The star in
+   * the flight view flashes where and when one goes (flashesAt, below,
+   * through gl.js drawStarSurface). STILL OPEN: the loops that star draws
+   * standing on itself are starsurface.js's own small regions on their own
+   * clock - weather, with no storm behind it. Only the flash is tied.
+   *
+   * NOTHING IN THE SCHEDULE MOVED. No draw was added to a bucket's stream;
+   * the wind-up, the threshold and the flare's length are functions of an
+   * event the buckets already held (and one hash, salted by the star). The
+   * same seed throws the same storms it threw before this.
+   *
+   * WHAT A PILOT CAN AND CANNOT KNOW, because a forecast that is certain is
+   * a timetable:
+   *   strain   shown rising. A region lets go somewhere between 70% and
+   *            100% of what the instrument reads as full - its own limit,
+   *            hashed, which the pilot does not see. Past 70% it can go at
+   *            any time, and that is the honest thing to say about it.
+   *   size     the stored energy, as a flare class. Readable: it is how
+   *            much field is wound in.
+   *   erupts   whether the snap opens the field and throws a storm, or the
+   *            field above holds it down as a flare and nothing more. NOT
+   *            readable: the pilot gets the odds (eruptOdds), which are the
+   *            odds the schedule itself rolled against.
+   *   aim      where the storm would go. Readable: straight out from where
+   *            the region will be standing when it goes. */
+  var WIND_LIVES = 2;            // a small snap winds for two of the star's longest loop lives
+  var WIND_POW = 0.35;           // and a bigger one longer: more field takes longer to wind in
+  var WIND_MIN_S = 120, WIND_MAX_S = 48 * 3600;
+  var RELAX_SHARE = 0.25;        // the post-flare loops cool over a quarter of the wind-up
+  var STRAIN_FLOOR = 0.7;        // no region lets go below this
+
+  /* A snap's size against the star's own smallest big one, 1 to 267 (the
+   * cap makeBig holds an ordinary snap to; a giant flare is off that
+   * scale and is treated as the top of it). */
+  function relOf(p, ev) { return ev.giant ? 267 : clamp(ev.e / p.e0, 1, 267); }
+
+  /* How long a region winds before it lets go, seconds. The Sun's small
+   * ones about four hours, its largest a day and more; a saturated dwarf's
+   * under two hours; a magnetar's three minutes to twenty. */
+  function windupS(p, ev) {
+    return clamp(WIND_LIVES * p.loopLife[1] * Math.pow(relOf(p, ev), WIND_POW), WIND_MIN_S, WIND_MAX_S);
+  }
+  function maxWindupS(p) {
+    return clamp(WIND_LIVES * p.loopLife[1] * Math.pow(267, WIND_POW), WIND_MIN_S, WIND_MAX_S);
+  }
+  /* How long the flare itself shows: the same decay starEvents gives its
+   * light, held long enough to be seen and short enough to end. */
+  function flareShowS(p, ev) {
+    var tau = p.flareTau * (ev.giant ? 300 : Math.pow(Math.max(0.1, ev.e), 0.3));
+    return clamp(8 * tau, p.kind === 'magnetar' ? 20 : 300, 4 * 3600);
+  }
+
+  /* The flare class a snap of this size is, on the scale pilots already
+   * know from the Sun (C, M, X - each ten times the last), measured against
+   * the star's own: its smallest big snap is M1, its cap X27. A red dwarf's
+   * X-class is small in joules and reads X all the same, because against
+   * its own light it is. */
+  function flareClass(p, ev) {
+    var lf = Math.log(relOf(p, ev)) / Math.LN10;          // 0 .. 2.43
+    if (ev.giant) return 'GIANT';
+    if (lf < 1) return 'M' + Math.pow(10, lf).toFixed(1).replace(/\.0$/, '');
+    var x = Math.pow(10, lf - 1);
+    return 'X' + (x < 9.95 ? x.toFixed(1).replace(/\.0$/, '') : Math.round(x));
+  }
+
+  /* Region `ev` at t: where it is in its winding, or null if it has not
+   * begun or has finished. The shapes are starsurface.js regionState's own
+   * (a 1.3 power on the way up, a tenth of the flare rising and the rest
+   * falling, the relaxed loops fading), so the surface model can take one
+   * for the other. */
+  function regionOf(p, ev, t) {
+    var W = windupS(p, ev), t0 = ev.t - W, Df = flareShowS(p, ev), Rx = RELAX_SHARE * W;
+    if (t < t0 || t >= ev.t + Df + Rx) return null;
+    var thr = STRAIN_FLOOR + (1 - STRAIN_FLOOR) * h01(p.tag + '|thr|' + ev.id);
+    var r = { id: ev.id, ev: ev, lat: ev.lat, lon: ev.lon, e: ev.e, rel: relOf(p, ev), giant: !!ev.giant,
+              cls: flareClass(p, ev), odds: eruptOdds(p, ev.e), cme: !!ev.cme,
+              tSnap: ev.t, t0: t0, wind: W, flareS: Df, relaxS: Rx, thr: thr,
+              speed: ev.speed, halfWidth: ev.halfWidth, dirSnap: ev.dir,
+              u: 1, x: 0, F: 0, post: 0 };
+    if (t < ev.t) {
+      r.phase = 'winding'; r.u = (t - t0) / W; r.x = r.u;
+      r.strain = thr * Math.pow(r.u, 1.3);
+    } else if (t < ev.t + Df) {
+      r.phase = 'flare'; r.x = (t - ev.t) / Df;
+      r.F = r.x < 0.1 ? r.x / 0.1 : Math.exp(-(r.x - 0.1) / 0.28);
+      r.strain = thr * (1 - 0.7 * smooth(0, 0.4, r.x));
+      r.post = smooth(0.05, 0.5, r.x);
+    } else {
+      r.phase = 'relaxing'; r.x = (t - ev.t - Df) / Rx;
+      r.strain = 0.3 * thr * (1 - smooth(0, 1, r.x));
+      r.post = 1 - smooth(0, 1, r.x);
+    }
+    /* Where it stands now, in the world: the star has turned since it was
+     * born and will have turned again by the time it goes (dirSnap). */
+    r.dirNow = starToWorld(p, latLonDir(ev.lat, ev.lon), t);
+    return r;
+  }
+
+  /* Every region winding, flaring or relaxing on this star at t, the next
+   * to go first. One t is kept per star, so the view, the panel and the
+   * surface asking in the same frame pay once. */
+  var regionCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function regionsAt(p, t) {
+    if (!p || (p.bigPerDay <= 0 && p.giantPerDay <= 0)) return [];
+    var hit = regionCache && regionCache.get(p);
+    if (hit && hit.t === t) return hit.list;
+    var maxW = maxWindupS(p);
+    var k0 = Math.floor((t - 4 * 3600 - RELAX_SHARE * maxW) / BIG_S), k1 = Math.floor((t + maxW) / BIG_S);
+    var list = [];
+    for (var k = k0; k <= k1; k++) {
+      var bb = bigBucket(p, k);
+      for (var j = 0; j < bb.length; j++) {
+        var r = regionOf(p, bb[j], t);
+        if (r) list.push(r);
+      }
+    }
+    list.sort(function (a, b) { return a.tSnap - b.tSnap || (a.id < b.id ? -1 : 1); });
+    if (regionCache) regionCache.set(p, { t: t, list: list });
+    return list;
+  }
+
+  /* The flashes on this star's face at t, brightest first, at most `max`:
+   * [{ id, dir (world, unit), w }]. For the drawn star (gl.js), so that the
+   * flare a pilot sees out of the canopy is the snap the forecast was
+   * winding toward and the storm's first warning - before this the drawn
+   * star flashed only for the surface model's own regions, and a snap that
+   * threw a 5 P storm showed nothing. `w` is in starsurface.js flashPeak's
+   * units (1 an M1, about 3 an X1, capped at 8) times the light curve.
+   * The caller hands in the time the light left. */
+  function flashesAt(p, t, max) {
+    var list = regionsAt(p, t), out = [];
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (r.phase !== 'flare' || r.F <= 0.01) continue;
+      out.push({ id: r.id, dir: r.dirNow, w: clamp(r.giant ? 8 : Math.sqrt(r.rel), 0.08, 8) * r.F });
+    }
+    out.sort(function (a, b) { return b.w - a.w || (a.id < b.id ? -1 : 1); });
+    if (out.length > (max || 4)) out.length = max || 4;
+    return out;
+  }
+
+  /* A storm's peak flux, P, `ang` radians off its axis where the inverse
+   * square of the distance in AU is inv2: zero outside the cone, which has
+   * a soft edge (a storm is densest on its axis). starEvents' own figure,
+   * lifted out so the forecast quotes the number the storm will actually
+   * arrive with. */
+  function stormPeakAt(p, ev, inv2, ang) {
+    if (ang > ev.halfWidth * 1.15) return 0;
+    var cone = 1 - smooth(ev.halfWidth * 0.7, ev.halfWidth * 1.15, ang);
+    /* Steeper than the flare (1.2): a big eruption is faster and denser,
+     * and its shock accelerates more of what it sweeps up. */
+    return p.stormK * p.hazS * Math.pow(ev.e / p.e0, 1.2) * inv2 * cone;
+  }
+
+  /* THE FORECAST at a place: for each star, its regions with what each
+   * would mean HERE if it erupted - how far off its axis you are, the flux
+   * it would arrive with, and how long after the snap. `facing` is how
+   * squarely the region faces you now (1 at the middle of the disc you
+   * see, negative round the back). Nothing here says whether it WILL erupt
+   * (r.cme is carried for the surface model and for tests; a panel that
+   * printed it would be a timetable).
+   *
+   * TWO AIMS, and which one a panel may show matters. `aim`, `peak` and
+   * `inPath` are for where the region will be standing when it goes - the
+   * storm's real axis, which is what exposureAt will deliver, and which a
+   * test can hold the forecast to. But on a star that turns in half a day
+   * that place is hours of rotation ahead of where the region is, and
+   * printing it would print WHEN: the timetable again, by the back door.
+   * `aimNow`, `peakNow` and `inPathNow` answer the question a pilot can
+   * honestly be answered - "if it went this minute, would it reach me?" -
+   * and at the moment it does go the two are the same thing.
+   *
+   * `seen`: as the place sees it, which is late by the light's flight (eight
+   * minutes at a habitable zone). An instrument cannot do better, and a
+   * flare's light and the news of its snap then arrive together. */
+  function forecastAt(sys, pos, t, seen) {
+    var out = [];
+    if (!sys) return out;
+    var Sim = global.Sim;
+    var stars = sys.stars || (sys.root && sys.root.kind === 'star' ? [sys.root] : []);
+    for (var i = 0; i < stars.length; i++) {
+      var star = stars[i];
+      if (!star || star.kind !== 'star') continue;
+      var p = profile(star);
+      var sp = Sim && Sim.bodyPosition && sys._cache ? Sim.bodyPosition(star, sys, t) : { x: 0, y: 0, z: 0 };
+      var rel = V.sub(pos, sp);
+      var rKm = Math.max(V.len(rel), (star.radius || 1) * 1.0001);
+      var rAU = rKm / AU_KM, dir = V.scale(rel, 1 / rKm);
+      var light = seen ? rKm / C_KMS : 0, tt = t - light;
+      var regs = regionsAt(p, tt), rows = [];
+      for (var j = 0; j < regs.length; j++) {
+        var r = regs[j], d = r.dirSnap, n = r.dirNow;
+        var aim = Math.acos(clamp(dir.x * d.x + dir.y * d.y + dir.z * d.z, -1, 1));
+        var peak = stormPeakAt(p, r.ev, 1 / (rAU * rAU), aim);
+        var row = {};
+        for (var key in r) row[key] = r[key];
+        row.aim = aim;
+        row.inPath = peak >= STORM_REACH_P;
+        row.peak = peak;
+        row.facing = dir.x * n.x + dir.y * n.y + dir.z * n.z;
+        row.aimNow = Math.acos(clamp(row.facing, -1, 1));
+        row.peakNow = stormPeakAt(p, r.ev, 1 / (rAU * rAU), row.aimNow);
+        row.inPathNow = row.peakNow >= STORM_REACH_P;
+        row.flight = Math.max(0, rKm - star.radius) / r.speed;
+        rows.push(row);
+      }
+      out.push({ star: star, p: p, pos: sp, rKm: rKm, rAU: rAU, dir: dir, regions: rows, t: tt, light: light });
+    }
+    return out;
+  }
+
   /* ---- exposure at a point --------------------------------------------------
    * Everything every star in the system is throwing at `pos` at time t:
    *
@@ -804,13 +1044,16 @@
    *          the HUD calls a flare by, wherever you are
    *   flareGlare  the blue and UV-A light that flare adds HERE, in glare's
    *          units - what the canopy flashes by (canopyGlare)
+   *   wind   the storms you are inside as one vector, P, pointing the way
+   *          they blow (out from their star): what pushes on a shield
    *
    * Light arrives at c: a flare is seen r/c after the snap, and a storm's
    * warning is honest about it - you are told when the light of the snap
    * reaches you, which is the earliest anyone could know. */
   var STORM_REACH_P = 0.003;     // below this a storm is not worth carrying
   function exposureAt(sys, pos, t, opts) {
-    var out = { glare: 0, uv: 0, hard: 0, storm: 0, flare: 0, flareGlare: 0, storms: [], coming: [] };
+    var out = { glare: 0, uv: 0, hard: 0, storm: 0, flare: 0, flareGlare: 0, storms: [], coming: [],
+                wind: { x: 0, y: 0, z: 0 } };
     if (!sys) return out;
     var Sim = global.Sim;
     var stars = sys.stars || (sys.root && sys.root.kind === 'star' ? [sys.root] : []);
@@ -883,11 +1126,8 @@
         var cosA = dir.x * ev.dir.x + dir.y * ev.dir.y + dir.z * ev.dir.z;
         var ang = Math.acos(clamp(cosA, -1, 1));
         if (ang > ev.halfWidth * 1.15) continue;
-        var cone = 1 - smooth(ev.halfWidth * 0.7, ev.halfWidth * 1.15, ang);
         var reach = star.radius + ev.speed * (t - ev.t);
-        /* Steeper than the flare (1.2): a big eruption is faster and
-         * denser, and its shock accelerates more of what it sweeps up. */
-        var peakHere = p.stormK * p.hazS * Math.pow(ev.e / p.e0, 1.2) * inv2 * cone;
+        var peakHere = stormPeakAt(p, ev, inv2, ang);
         if (peakHere < STORM_REACH_P) continue;
         if (reach < rKm) {
           /* On its way. Worth a warning once its light has reached you. */
@@ -902,6 +1142,10 @@
          * through the body of the storm. */
         var f = peakHere * Math.exp(-behind / (0.3 * thick));
         out.storm += f;
+        /* And which way it is blowing: straight out from its star. Summed
+         * as a vector, in P, so two stars' storms at once push the way
+         * their sum does (windOn, below). */
+        out.wind.x += f * dir.x; out.wind.y += f * dir.y; out.wind.z += f * dir.z;
         out.storms.push({ star: star, e: ev.e, flux: f, id: ev.id, giant: ev.giant,
                           left: (thick - behind) / ev.speed });
       }
@@ -973,14 +1217,123 @@
     return 'reactor';
   }
 
+  /* ---- BRACING, AND THE WIND (2026-12-21) ----------------------------------
+   * Astra: "brace your ship with higher power to shields, and turn into the
+   * wind to minimize course disturbance." Neither existed: a storm took the
+   * same fifth through any shield however it was powered, and it pushed on
+   * nothing at all.
+   *
+   * BRACING is the power board's shields channel (systems.js). More power
+   * holds the field tighter to the hull: less of the storm scatters
+   * through it, and there is less of it for the storm to push on. It is
+   * shieldProtect, the number that already divides incoming fire - 1.28 at
+   * four pips, 0.72 at none, and exactly 1 on a balanced board, so a ship
+   * nobody has touched takes the fifth she always took.
+   *
+   * THE WIND is the storm's ram pressure on the field. A shield holding off
+   * a charged-particle flux is a sail whether its owner wants one or not
+   * (it is the same physics as a magnetic sail, which is a real proposal
+   * for a spacecraft with no propellant), so a shielded ship in a storm is
+   * pushed straight away from the star, harder the stronger the storm. How
+   * hard also depends on how much field she shows it:
+   *
+   *   nose to the star   a quarter of the push. The field is drawn out
+   *                      along the hull, so end-on it is a small target.
+   *   tail to the star   half. The drive bells are the open end of the
+   *                      field, and the storm gets a grip there.
+   *   on the beam        all of it.
+   *
+   * and the shield's own load goes the same way, because what drains it is
+   * the flux it has to turn, and that is the flux through the area it
+   * shows. Nose-on, a shield holds four times the storm.
+   *
+   * A bare hull is a poor sail: most of a storm goes straight through it
+   * (which is the dose), and what little it stops is a seventh of what a
+   * field would. So dropping the shield does stop the drift - and lets
+   * the whole storm into the crew. That trade is meant.
+   *
+   * THE SAME FOR EVERY HULL. A real force would go as the field's area over
+   * the ship's mass, and measured off the models (Sim.hullBox) that ratio
+   * runs 1.7 to 18 m^2 a tonne with a Capital at the kite end of it - an
+   * accident of masses that were never chosen with area in mind. Until
+   * they are, the push is the storm's and the attitude's and nothing
+   * else's, which is also a rule a pilot can learn once.
+   *
+   * WIND_KMS2_PER_P was chosen from a distribution, not a feeling
+   * (tools/measure-stormwind.cjs 30 30, doctrine 6). 751 storms over
+   * 0.05 P crossed the habitable zones of 240 main-sequence stars in a
+   * month each: peak 0.19 P at the median, 2.25 at the ninth decile,
+   * 19.4 the worst; six hours inside at the median, 28 at the ninth
+   * decile. What a push is proportional to is the storm summed over its
+   * passage - 1,480 P.s at the median, 13,800 at the ninth decile,
+   * 268,000 the worst. At 1 mm/s^2 a P that leaves a shielded ship,
+   * beam-on on balanced pips, with
+   *     1.5 m/s   from an ordinary storm      (0.4 with her nose to it)
+   *     14 m/s    from one in ten             (3.5)
+   *     103 m/s   from one in a hundred       (26)
+   *     268 m/s   from the worst of the 751   (67)
+   * and a 400 km parking orbit loses 2 km, 18 km and 355 km off its low
+   * point to the first, second and last of those (a steady push from one
+   * side pumps eccentricity by 1.5 dv/v): one storm of the 751 brings
+   * that orbit down beam-on, none does with her nose to it - and that one
+   * is a storm whose dose says leave long before its wind does. So an
+   * ordinary storm is a correction burn and the turn is worth making,
+   * which is what was asked for. A tenth of this (the first number tried)
+   * left 0.15 m/s from an ordinary storm and nobody would have turned. */
+  var WIND_KMS2_PER_P = 1e-6;        // km/s^2 per P on the beam: 1 mm/s^2
+  var SAIL_NOSE = 0.25, SAIL_TAIL = 0.5, SAIL_BARE = 0.15;
+
+  /* How much of herself a ship shows a wind coming from `from` (a unit
+   * vector toward its source): 1 on the beam, down to SAIL_NOSE with her
+   * nose on it. A ship with no attitude (a record, a test's bare object)
+   * shows all of it, which is what every storm assumed before this. */
+  function sailOf(ship, from) {
+    var f = ship && ship.fwd;
+    if (!f || !from) return 1;
+    var c = clamp(f.x * from.x + f.y * from.y + f.z * from.z, -1, 1);
+    return 1 - (1 - (c >= 0 ? SAIL_NOSE : SAIL_TAIL)) * c * c;
+  }
+
+  function shieldUp(ship) {
+    var SS = global.ShipSystems;
+    return !!(ship && ship.shield && (SS ? SS.shielded(ship) : ship.shieldHp > 0));
+  }
+  /* The shields channel's worth against a storm: 1 with the field down
+   * (there is nothing to brace) and on a balanced board. */
+  function braceOf(ship) {
+    var SS = global.ShipSystems;
+    return shieldUp(ship) && SS && SS.shieldProtect ? SS.shieldProtect(ship) : 1;
+  }
+
+  /* The storm wind on a ship, from an exposure: null in still space.
+   *   P      the flux, and `dir` the way it blows (unit, out from the star)
+   *   from   where to put the nose (unit, toward the star)
+   *   sail   how much of herself she is showing it, SAIL_NOSE..1
+   *   nose   the cosine between her nose and `from`: 1 is into the wind
+   *   acc    what it does to her, km/s^2, a vector - for the caller to
+   *          apply; this file moves nothing. `a` is its size. */
+  function windOn(ship, ex) {
+    var w = ex && ex.wind;
+    if (!w || !ship) return null;
+    var P = Math.sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
+    if (!(P > 1e-9)) return null;
+    var dir = { x: w.x / P, y: w.y / P, z: w.z / P };
+    var from = { x: -dir.x, y: -dir.y, z: -dir.z };
+    var sail = sailOf(ship, from), up = shieldUp(ship), brace = braceOf(ship);
+    var a = WIND_KMS2_PER_P * P * sail * (up ? 1 / brace : SAIL_BARE);
+    var f = ship.fwd;
+    return { P: P, dir: dir, from: from, sail: sail, shielded: up, brace: brace,
+             nose: f ? clamp(f.x * from.x + f.y * from.y + f.z * from.z, -1, 1) : 0,
+             a: a, acc: { x: dir.x * a, y: dir.y * a, z: dir.z * a } };
+  }
+
   /* The rates aboard, assuming the shield holds - for the HUD, which wants
    * to say what you are taking now without spending anything. */
   function ratesFor(ship, ex) {
     if (!ex || !ship || ship.docked || ship.landed) return { glare: 0, flareGlare: 0, uv: 0, hard: 0, stormIn: 0, pilotRate: 0, crewRate: 0 };
     var b = behindFilters(ship, ex);
-    var SS = global.ShipSystems;
-    var up = ship.shield && (SS ? SS.shielded(ship) : ship.shieldHp > 0);
-    var pen = (ex.storm || 0) * (up ? SHIELD_LEAK : 1);
+    var up = shieldUp(ship);
+    var pen = (ex.storm || 0) * (up ? SHIELD_LEAK / braceOf(ship) : 1);
     var stormSv = pen * P_SV_H * b.stormMul;
     return { glare: b.glare, flareGlare: b.flareGlare, uv: b.uv, hard: b.hard, stormIn: pen,
              pilotRate: b.uv + b.hard + stormSv,
@@ -1003,17 +1356,22 @@
 
     var b = behindFilters(ship, ex);
     out.glare = b.glare;
-    /* The storm, through the shield. */
+    /* The storm, through the shield. Braced by the shields channel (the
+     * leak), and loaded by how much of the field she shows the wind (the
+     * drain): see BRACING, above. Both are exactly what they were for a
+     * ship on a balanced board with no attitude to speak of. */
     var P = ex.storm || 0, pen = P;
     var SS = global.ShipSystems;
-    if (P > 0 && ship.shield && (SS ? SS.shielded(ship) : ship.shieldHp > 0)) {
-      var held = P * (1 - SHIELD_LEAK);
-      var drain = held * SHIELD_DRAIN_PER_P * dt;
+    if (P > 0 && shieldUp(ship)) {
+      var leak = SHIELD_LEAK / braceOf(ship);
+      var wnd = windOn(ship, ex);
+      var held = P * (1 - leak);
+      var drain = held * SHIELD_DRAIN_PER_P * (wnd ? wnd.sail : 1) * dt;
       var took = Math.min(ship.shieldHp, drain);
       ship.shieldHp -= took;
       /* What the shield could not pay for this step gets in with the leak. */
       var frac = drain > 0 ? took / drain : 1;
-      pen = P * SHIELD_LEAK + held * (1 - frac);
+      pen = P * leak + held * (1 - frac);
       out.held = held * frac;
     }
     out.stormIn = pen;
@@ -1114,6 +1472,13 @@
     drawnRadius: drawnRadius, visual: visual, KIND_OF: KIND_OF, kindOf: kindOf,
     MAG_HARD_K: MAG_HARD_K, MAG_ARRIVE_REL: MAG_ARRIVE_REL,
     applyDose: applyDose, behindFilters: behindFilters, ratesFor: ratesFor,
+    /* the wind-up, the forecast, bracing and the wind (2026-12-21) */
+    windupS: windupS, maxWindupS: maxWindupS, regionOf: regionOf, regionsAt: regionsAt, flashesAt: flashesAt,
+    forecastAt: forecastAt, flareClass: flareClass, eruptOdds: eruptOdds, stormPeakAt: stormPeakAt,
+    latLonDir: latLonDir, STRAIN_FLOOR: STRAIN_FLOOR, STORM_REACH_P: STORM_REACH_P,
+    windOn: windOn, sailOf: sailOf, braceOf: braceOf,
+    WIND_KMS2_PER_P: WIND_KMS2_PER_P, SAIL_NOSE: SAIL_NOSE, SAIL_TAIL: SAIL_TAIL, SAIL_BARE: SAIL_BARE,
+    SHIELD_DRAIN_PER_P: SHIELD_DRAIN_PER_P,
     FILTER_CUT: FILTER_CUT, SHIELD_LEAK: SHIELD_LEAK, P_SV_H: P_SV_H,
     CREW_LETHAL_SV: CREW_LETHAL_SV, PAX_LETHAL_SV: PAX_LETHAL_SV,
     PILOT_LETHAL_SV: PILOT_LETHAL_SV, PILOT_WARN_SV: PILOT_WARN_SV,
