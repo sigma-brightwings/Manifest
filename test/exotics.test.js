@@ -139,7 +139,9 @@ check('a pulsar\'s worlds are bare rock', nsBare);
 check('an exotic stands alone', !WD.sys.stars || WD.sys.stars.length <= 1);
 
 console.log('--- metallicity ---');
-var fe = g.stars.slice(0, nOrig).map(function (s) { return s.metallicity; });
+/* The old halo stars (starvariants.test.js) are visitors from outside the
+ * neighbourhood by design, so the neighbourhood's spread is read without them. */
+var fe = g.stars.slice(0, nOrig).filter(function (s) { return s.variant !== 'halo'; }).map(function (s) { return s.metallicity; });
 var mean = fe.reduce(function (x, y) { return x + y; }, 0) / fe.length;
 var sd = Math.sqrt(fe.reduce(function (x, y) { return x + (y - mean) * (y - mean); }, 0) / fe.length);
 check('every star has one', g.stars.every(function (s) { return typeof s.metallicity === 'number'; }));
