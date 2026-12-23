@@ -412,7 +412,10 @@
    * onto the passage's aft end). Rooms sharing a side go aft in order. */
   var HOSTED = { capital: { quarters: { zone: 2, side: -1 }, turret: { zone: 2, side: -1 }, medbay: { zone: 2, side: 1 },
                             lifesupport: { zone: 2, side: 1 }, cargo: { zone: 2, side: 0 } } };
-  var HOST_JOIN = 1.8;
+  /* The passage's length aft of the airlock, for the way onto her decks
+   * (navalize's join). 3.0 m since 2026-12-23: 1.8 held one door, and the
+   * twin passageways master built for a long run need two side by side. */
+  var HOST_JOIN = 3.0;
   TOWER.carrier = 43.6;
   /* 0.6 of that (2026-12-21, render.js TRUE_LEN): both hulls shrank, and
    * the drops were re-measured to put her airlock deck under her plating
@@ -1070,6 +1073,15 @@
     if (cargo) {
       /* Crates in stacks down both walls, one or two high (CRATE_STACK),
        * the aisle clear; the manifest terminal by the door. */
+      /* THE WAY ON TO HER DECKS (2026-12-22): on a Navy hull the door from
+       * the hold to the rest of her (navalize's join, two of them side by
+       * side since the twin passageways) is in the middle of her hold's
+       * wall on the side her decks are; with cargo aboard, the stacks down
+       * that wall stood in front of it and the way was shut. No stack
+       * there: the hold's load goes in the slots it has (opts.load below). */
+      var NVd = decked && global.NavalDeck && global.NavalDeck.NAVAL && global.NavalDeck.NAVAL[opts.hullId];
+      var gapSide = NVd && NVd.style !== 'merchant' ? (NVd.cx < 0 ? -1 : 1) : 0;
+      var gz = (cargo.z0 + cargo.z1) / 2, JOIN_CLEAR = 1.6;
       for (var cz = cargo.z0 + 0.3; cz + 1.1 <= cargo.z1 - 1.3; cz += 1.3) {
         [-1, 1].forEach(function (sd) {
           /* Every draw is still taken, loaded hold or not, so the rest of
@@ -1077,6 +1089,7 @@
           var skip = rng2.next() < 0.15;
           var x0c = sd < 0 ? cargo.x0 + 0.1 : cargo.x1 - 1.2, cr = { x0: x0c, x1: x0c + 1.1, z0: cz, z1: cz + 1.1,
                high: Math.min(CRATE_STACK, 1 + Math.floor(rng2.next() * 3)), tint: rng2.next() };
+          if (sd === gapSide && cz < gz + JOIN_CLEAR && cz + 1.1 > gz - JOIN_CLEAR) return;
           if (!skip || opts.load) crates.push(cr);
         });
       }
@@ -1655,7 +1668,7 @@
     for (var i = items.length - 1; i >= 0; i--) if (items[i].kind === 'climb' && gone[items[i].link]) items.splice(i, 1);
   }
   /* HOSTED: move her own rooms into the compartments left for them. */
-  function hostRooms(host, nd, mineRoom, rooms, doors, items, merge, jo) {
+  function hostRooms(host, nd, mineRoom, rooms, doors, items, merge, jo, out) {
     var byNd = function (kind, zone, side) {
       return nd.rooms.filter(function (r) { return r.kind === kind && r.deck === merge && r.zone === zone && (side === undefined || r.side === side); })[0];
     };
@@ -1717,12 +1730,24 @@
         if (it.counter) it.counter = [it.counter[0] + dx, it.counter[1] + dz, it.counter[2] + dx, it.counter[3] + dz];
         if (typeof it.wallX === 'number') it.wallX += dx;
       });
+      /* AND THE BOXES THAT ARE NOT ITEMS (2026-12-23). The bunks people lie
+       * in (bunkAt), the medbay's beds and the hold's crates are kept as
+       * boxes of their own beside the items, for npc.js and meshes(), and
+       * were left where the room was built: master's crowds test caught
+       * two of her crew walking out of the hull to lie down on a bunk in
+       * the air at the tower's foot. They go where their room goes. */
+      var BOXES = { quarters: 'bunkAt', medbay: 'beds', cargo: 'crates' };
+      if (out && BOXES[m.kind]) (out[BOXES[m.kind]] || []).forEach(function (bx) {
+        bx.x0 += dx; bx.x1 += dx; bx.z0 += dz; bx.z1 += dz;
+      });
       r.x0 += dx; r.x1 += dx; r.z0 += dz; r.z1 += dz; r.hosted = true;
       if (d) {
         d.a = a.id;
         d.x0 += dx; d.x1 += dx; d.z0 += dz; d.z1 += dz;
         if (d.axis === 'x') { d.at += dx; if (d.wall) d.wall = [d.wall[0] + dx, d.wall[1] + dx]; if (typeof d.zc === 'number') d.zc += dz; }
-        else { d.at += dz; if (d.wall) d.wall = [d.wall[0] + dz, d.wall[1] + dz]; if (typeof d.xc === 'number') d.xc += dx; }
+        /* An end door with no `xc` is on her centre line (every reader takes
+         * 0 for it); moved off it, it has to say where it is now. */
+        else { d.at += dz; if (d.wall) d.wall = [d.wall[0] + dz, d.wall[1] + dz]; d.xc = (typeof d.xc === 'number' ? d.xc : 0) + dx; }
       }
     });
   }
@@ -1736,12 +1761,19 @@
     var naval = N.NAVAL[hullId];
     if (!naval || !aftMost) return null;
     var merchant = naval.style === 'merchant';
-    var jo = merchant ? { x: 0, z: aftMost.z0, axis: 'z' }
-                      : { x: naval.cx < 0 ? aftMost.x0 : aftMost.x1, z: (aftMost.z0 + aftMost.z1) / 2, axis: 'x' };
-    /* Hosted: off the passage, in the part of it aft of the airlock. */
+    /* `across`: how much of her own room's wall the join has, for twin
+     * passageways (navaldeck.js passRun) to find their doors in. */
+    var jo = merchant ? { x: 0, z: aftMost.z0, axis: 'z', across: aftMost.x1 - aftMost.x0 }
+                      : { x: naval.cx < 0 ? aftMost.x0 : aftMost.x1, z: (aftMost.z0 + aftMost.z1) / 2, axis: 'x',
+                          across: aftMost.z1 - aftMost.z0 };
+    /* Hosted: off the passage, in the part of it aft of the airlock, whose
+     * wall there is HOST_JOIN long - room for a twin's two doors (passRun
+     * wants 2.46 m of it, and the pair stands 2.76 m wide) without either
+     * landing in the lock. The run is 21 m: one passageway that long was
+     * what master's twins were built to end (test/crowds.test.js). */
     if (host && !merchant) {
       var hp = rooms.filter(function (r) { return r.kind === 'passage' && r.deck === 'main'; })[0];
-      if (hp) { aftMost = hp; jo = { x: naval.cx < 0 ? hp.x0 : hp.x1, z: hp.z0 + HOST_JOIN / 2, axis: 'x' }; }
+      if (hp) { aftMost = hp; jo = { x: naval.cx < 0 ? hp.x0 : hp.x1, z: hp.z0 + HOST_JOIN / 2, axis: 'x', across: HOST_JOIN }; }
     }
     var nd = N.layout(hullId, {
       bridgeY: geom.floorY, mainY: main, mergeDeck: merge, noAirlock: true,
@@ -1777,11 +1809,13 @@
                 y0: 0, y1: r.y1 - r.y0, label: r.label + (r.comp && !merchant ? '   ' + r.comp : ''), deck: id[r.deck],
                 comp: r.comp };
       if (r.walk === false) m.walk = false;
+      /* A twin passageway's one way (npc.js keeps to it). */
+      if (r.flow) { m.flow = { axis: r.flow.axis, dir: r.flow.dir }; m.twin = true; }
       rooms.push(m);
       mineRoom[r.id] = m;
     });
     var dName = function (d) { return deckName[d] || DECK_NAME[d] || d; };
-    if (host) hostRooms(host, nd, mineRoom, rooms, doors, items, merge, jo);
+    if (host) hostRooms(host, nd, mineRoom, rooms, doors, items, merge, jo, out);
 
     /* FITTED TO HER (Astra, 2026-10-31: shrink, then drop). An outboard
      * room that leaves her skin is narrowed from its outboard side, down to
@@ -1943,7 +1977,16 @@
       stops.push(dk);
     });
     /* Her own airlock deck to the band: through her hold's wall. */
-    if (nd.join && mineRoom[nd.join.room]) door(aftMost, mineRoom[nd.join.room], { id: 'join', x: nd.join.x, z: nd.join.z, type: 'door' });
+    /* Into each passageway of the join: two of them, side by side, where
+     * the run is long enough to be built twin (navaldeck.js passRun). */
+    if (nd.join) {
+      var jr = (nd.join.rooms && nd.join.rooms.length ? nd.join.rooms : [nd.join.room]).filter(function (id) { return mineRoom[id]; });
+      jr.forEach(function (id, i) {
+        var m = mineRoom[id], jx = nd.join.axis === 'z' && jr.length > 1 ? (m.x0 + m.x1) / 2 : nd.join.x;
+        var jz = nd.join.axis === 'x' && jr.length > 1 ? (m.z0 + m.z1) / 2 : nd.join.z;
+        door(aftMost, m, { id: i ? 'join' + (i + 1) : 'join', x: jx, z: jz, type: 'door' });
+      });
+    }
 
     var deckAll = ['bridge', 'main'];
     nd.decks.forEach(function (d) { var m = id[d.id]; if (deckAll.indexOf(m) < 0) deckAll.push(m); });
@@ -3880,6 +3923,12 @@
      * a plain wall on a small hull (2026-10-26: the airlock used to be
      * through here; it is off the port side now). */
     var dC = doorById(p, 'cargo'), cg = roomByKind(p, 'cargo');
+    /* A hold hosted in the Navy's decks (2026-12-23, hostRooms) is not aft
+     * of this passage: its door is off a naval passageway 20 m away, and
+     * the bulkhead below, drawn from this passage's end to the hold's side,
+     * was a wall 24 m long standing across her airlock (lockroom.test.js).
+     * The passage ends in a wall of its own, as on a hull with no hold. */
+    if (cg && cg.hosted) dC = null;
 
     /* THE PASSAGE: ribs every metre and a bit, a light down the ceiling,
      * lockers along the starboard wall, a hazard edge to the floor. */
@@ -3892,7 +3941,20 @@
     /* Nor (2026-12-19) a lift hull's radio room door, which is through the
      * LOBBY's wall a deck up: cut and framed there, above. Its leaves are
      * still made with the others' (the `leaves` map at the end). */
-    var sideDoors = p.doors.filter(function (d) { return d.axis === 'x' && !d.naval && !d.hatch && d.a !== 'lobby'; });
+    /* AND BY WHERE ITS WALL IS (2026-12-23). On the Capital her quarters,
+     * turret, medbay and life support are hosted in the Navy's decks
+     * (hostRooms): their doors stay hers but open off a naval passageway,
+     * nowhere near this one. And the way onto her decks is a naval door
+     * through THIS wall, aft of the airlock (navalize's join, HOSTED), not
+     * through her hold's as on every other Navy hull - and was a solid
+     * wall, walked through (test/crowds.test.js's rays), as the hold's was
+     * before cargoMesh cut its own. So: a door is cut here if, and only if,
+     * its wall is one of the passage's side walls. */
+    var onPass = function (d) { return d.wall && (Math.abs(d.wall[1] - ps.x0) < 1e-3 || Math.abs(d.wall[0] - ps.x1) < 1e-3) &&
+                                       d.zc > ps.z0 - 1e-3 && d.zc < ps.z1 + 1e-3; };
+    var sideDoors = p.doors.filter(function (d) {
+      return d.axis === 'x' && !d.hatch && d.a !== 'lobby' && onPass(d) && (!d.naval || d.a === ps.id || d.b === ps.id);
+    });
     var portZ = sideDoors.filter(function (d) { return d.wall[1] <= 0; }).map(function (d) { return d.zc; });
     var stbdZ = sideDoors.filter(function (d) { return d.wall[0] >= 0; }).map(function (d) { return d.zc; });
     var skipP = dC ? ['z0', 'z1'] : ['z1'];
@@ -4102,6 +4164,15 @@
         var lv = dB.naval ? {} : { bridge: leaves(dB.wall[0], dB.wall[1]) };
         if (dC) lv.cargo = leaves(dC.wall[0], dC.wall[1]);
         sideDoors.forEach(function (d) { lv[d.id] = sideLeaves(d); });
+        /* The doors of rooms hosted in the Navy's decks (2026-12-23) are
+         * not cut in this passage's walls any more (sideDoors, above), but
+         * they are still hers, and still close: their leaves, where they
+         * stand now. */
+        p.doors.forEach(function (d) {
+          if (lv[d.id] || !d.wall) return;
+          var hr = p.rooms.filter(function (r) { return r.id === d.b && r.hosted; })[0];
+          if (hr) lv[d.id] = d.axis === 'x' ? sideLeaves(d) : leaves(d.wall[0], d.wall[1]);
+        });
         /* The lobby's radio room door was kept out of sideDoors. */
         var dRd = doorById(p, 'radio');
         if (dRd && !lv.radio) lv.radio = sideLeaves(dRd);
@@ -5437,7 +5508,36 @@
    * of the aisle, lights in rows, the manifest terminal by the door. */
   function cargoMesh(m, pal, fy, r, p) {
     var top = fy + (r.y1 || CARGO_H);
-    boxRoom(m, r.x0, fy, r.z0, r.x1, top, r.z1, pal.lockWall, pal.passFloor, pal.ceil, ['z1']);
+    /* THE WAY ON TO HER DECKS (2026-12-22). On the Capital and the Carrier
+     * the hold is where her own deck meets the Navy's (navalize, the
+     * join), through a door in its side; and the hold was walled all round
+     * but forward, so that door was a solid wall from both sides - you, and
+     * her crew, walked through plating (found casting rays through every
+     * naval doorway, test/navaldeck.test.js's twin passageways). Each wall
+     * a naval door goes through is cut for it, as navalMesh cuts its own. */
+    var cut = { x0: [], x1: [], z0: [], z1: [] };
+    /* Hosted in the Navy's decks (2026-12-23, hostRooms), her forward wall
+     * is not the passage's bulkhead any more - that is 20 m away - and her
+     * own door is in it, onto a naval cross-passage: drawn here, cut. */
+    if (r.hosted) (p.doors || []).forEach(function (d) {
+      if (d.b === r.id && d.axis === 'z' && d.wall && Math.abs(d.wall[0] - r.z1) < 1e-3) cut.z1.push(d.xc !== undefined ? d.xc : 0);
+    });
+    (p.doors || []).forEach(function (d) {
+      if (!d.naval || !d.wall || (d.a !== r.id && d.b !== r.id)) return;
+      if (d.axis === 'x') {
+        if (Math.abs(d.wall[1] - r.x0) < 1e-4) cut.x0.push(d.zc);
+        else if (Math.abs(d.wall[0] - r.x1) < 1e-4) cut.x1.push(d.zc);
+      } else if (Math.abs(d.wall[1] - r.z0) < 1e-4) cut.z0.push(d.xc !== undefined ? d.xc : 0);
+    });
+    var skipC = ['z1'];
+    ['x0', 'x1', 'z0', 'z1'].forEach(function (side) {
+      if (!cut[side].length) return;
+      if (skipC.indexOf(side) < 0) skipC.push(side);
+      var holes = cut[side].map(function (c) { return { u0: c - DOOR_HW, u1: c + DOOR_HW, v0: fy, v1: fy + DOOR_H }; });
+      if (side === 'z0' || side === 'z1') wallHoles(m, function (u, v) { return [u, v, r[side]]; }, r.x0, r.x1, fy, top, holes, pal.lockWall);
+      else wallHoles(m, function (u, v) { return [r[side], v, u]; }, r.z0, r.z1, fy, top, holes, pal.lockWall);
+    });
+    boxRoom(m, r.x0, fy, r.z0, r.x1, top, r.z1, pal.lockWall, pal.passFloor, pal.ceil, skipC);
     var CRATE = ['#4a5a4a', '#5a4e3a', '#3e4c5e', '#5e3e36'];
     /* THE CONTAINERS (2026-10-30): one kind per kind of cargo, from Claude
      * Design's sheet (cargokit.js) — a cryo tank of hydrogen, a hopper of

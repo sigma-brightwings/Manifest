@@ -135,8 +135,14 @@
       airlock: { deck: '1', zone: 2 },
       reactors: { axis: 'h', n: 2 }
     },
+    /* z0 -97, not -99 (2026-12-23): six zones of 24 m put a zone's end at
+     * z -3, a metre aft of her lift's landing, and the cross-passage's
+     * room there stood in the starboard one of the twin passageways from
+     * the landing to the band on the second deck - built single, 10 m long
+     * (test/crowds.test.js). Two metres off her aft end moves that end to
+     * -2.3, clear of the pair. z1 stays at 45 for the tram. */
     carrier: {
-      style: 'navy', military: true, cx: -17.64, hw: 13, z0: -99, z1: 45, B: 24, zBow: 63.8, dc: '2',
+      style: 'navy', military: true, cx: -17.64, hw: 13, z0: -97, z1: 45, B: 24, zBow: 63.8, dc: '2',
       decks: [
         { id: 'bridge', num: '09', name: 'Navigation bridge', role: 'stub', y: -1.2, h: 2.4 },
         { id: '08', num: '08', name: 'Flag bridge', role: 'super', y: -4.5, h: 2.6, rooms: ['flagplot'] },
@@ -648,9 +654,7 @@
             var ez = fwd ? tz.z1 : tz.z0, gz = fwd ? land.z0 - ez : ez - land.z1;
             if (gz > 0.6) {
               var lz0 = fwd ? ez + WALL : land.z1 + WALL, lz1 = fwd ? land.z0 - WALL : ez - WALL;
-              var lbz = room(p, dk, 'lobby', lf.x - PASS_W / 2, lf.x + PASS_W / 2, lz0, lz1);
-              link(p, 'door', land, lbz, null, [lf.x, fwd ? lz1 : lz0]);
-              link(p, 'door', lbz, tz, null, [lf.x, ez]);
+              passRun(p, dk, 'z', lz0, lz1, lf.x, fwd ? tz : land, fwd ? land : tz);
             } else link(p, 'door', land, tz, null, [lf.x, ez]);
           }
         } else {
@@ -663,9 +667,7 @@
             if (gap > 0.6) {
               var lx0 = lf.x > cx ? edge + WALL : lf.x + LANDING / 2 + WALL;
               var lx1 = lf.x > cx ? lf.x - LANDING / 2 - WALL : edge - WALL;
-              var lob = room(p, dk, 'lobby', lx0, lx1, lf.z - PASS_W / 2, lf.z + PASS_W / 2);
-              link(p, 'door', land, lob, null, [lf.x > cx ? lx1 : lx0, lf.z]);
-              link(p, 'door', lob, target, null, [edge, lf.z]);
+              passRun(p, dk, 'x', lx0, lx1, lf.z, lf.x > cx ? target : land, lf.x > cx ? land : target);
             } else link(p, 'door', land, target, null, [edge, lf.z]);
           }
         }
@@ -713,15 +715,17 @@
       if (J.axis === 'z') {
         jt = jh.pass.c[nz - 1] || jh.zoneRoom[nz - 1];
         var gz0 = jt.z1 + WALL, gz1 = J.z - WALL;
-        var jl = gz1 - gz0 > 0.3 ? room(p, jd, 'lobby', J.x - PASS_W / 2, J.x + PASS_W / 2, gz0, gz1) : null;
-        if (jl) link(p, 'door', jl, jt, null, [J.x, jt.z1]);
-        p.join = { room: jl ? jl.id : jt.id, x: J.x, z: J.z, axis: 'z', deck: opts.mergeDeck };
+        /* Her own deck's end (opts.join) is shipdeck's room, which is not
+         * in this plan: the run is given only the band's end, and shipdeck
+         * makes a door into each passageway of it (navalize). */
+        var jls = gz1 - gz0 > 0.3 ? passRun(p, jd, 'z', gz0, gz1, J.x, jt, null, J.across) : [];
+        p.join = { room: jls.length ? jls[0].id : jt.id, rooms: jls.map(function (r) { return r.id; }),
+                   x: J.x, z: J.z, axis: 'z', deck: opts.mergeDeck };
       } else {
         var e2 = J.x > cx ? jt.x1 : jt.x0;
         var gx0 = J.x > cx ? e2 + WALL : J.x + WALL, gx1 = J.x > cx ? J.x - WALL : e2 - WALL;
-        var jl2 = room(p, jd, 'lobby', gx0, gx1, J.z - PASS_W / 2, J.z + PASS_W / 2);
-        link(p, 'door', jl2, jt, null, [e2, J.z]);
-        p.join = { room: jl2.id, x: J.x, z: J.z, axis: 'x', deck: opts.mergeDeck };
+        var jl2 = passRun(p, jd, 'x', gx0, gx1, J.z, J.x > cx ? jt : null, J.x > cx ? null : jt, J.across);
+        p.join = { room: jl2[0].id, rooms: jl2.map(function (r) { return r.id; }), x: J.x, z: J.z, axis: 'x', deck: opts.mergeDeck };
       }
       if (!p.airlock) p.airlock = p.join.room;
     }
@@ -730,6 +734,60 @@
     labelAll(p, spec);
     p.seed = rnd();
     return p;
+  }
+
+  /* TWIN PASSAGEWAYS (2026-12-22). Astra, on a capital ship: "only one
+   * very narrow hallway from the flight deck all the way to the back of
+   * the ship", where her crew stacked up. Every way from a lift landing, or
+   * from her own deck, across to the decks' band was ONE passageway, 1.3 m
+   * wide and as much as 34 m long - the whole crew's way to her engine
+   * rooms, both ways, single file. A run as long as TWIN_MIN is now two
+   * passageways side by side, a bulkhead between them, each with its own
+   * door at both ends, and each walked one way (`flow`, which npc.js keeps
+   * to): keep to the right, so out along one and back along the other.
+   * Only where both will go: clear of every other room on the deck, and
+   * with a door's width of wall to spare at each end; anywhere else it is
+   * the one passageway it was.
+   *
+   * `lo` is the room at the run's low end (a0), `hi` at its high end; one
+   * of them may be null, for a run whose other end is shipdeck's (her own
+   * deck), which makes those doors itself. `across`, if given, is how wide
+   * that missing end's wall is across the run, centred on `c`. Returns the
+   * passageways, one or two. */
+  var TWIN_MIN = 8;                      // m: a run this long is two passageways
+  var TWIN_OFF = PASS_W / 2 + WALL / 2;  // each one's centre line off the run's
+  var DOOR_SPAN = 1.0;                   // m of shared wall a door needs: its width and a little
+  function passRun(p, dk, axis, a0, a1, c, lo, hi, across) {
+    function box(cc) {
+      return axis === 'x' ? { x0: a0, x1: a1, z0: cc - PASS_W / 2, z1: cc + PASS_W / 2 }
+                          : { x0: cc - PASS_W / 2, x1: cc + PASS_W / 2, z0: a0, z1: a1 };
+    }
+    function shared(b, e) {
+      return axis === 'x' ? Math.min(b.z1, e.z1) - Math.max(b.z0, e.z0) : Math.min(b.x1, e.x1) - Math.max(b.x0, e.x0);
+    }
+    function clear(b) {
+      return !p.rooms.some(function (r) {
+        return r.deck === dk.id && !r.within && b.x0 < r.x1 - 1e-6 && r.x0 < b.x1 - 1e-6 && b.z0 < r.z1 - 1e-6 && r.z0 < b.z1 - 1e-6;
+      });
+    }
+    var twin = a1 - a0 >= TWIN_MIN;
+    if (twin) {
+      twin = [box(c - TWIN_OFF), box(c + TWIN_OFF)].every(function (b) {
+        if (!clear(b)) return false;
+        if ((!lo || !hi) && !(across >= 2 * TWIN_OFF + DOOR_SPAN)) return false;
+        return [lo, hi].every(function (e) { return !e || shared(b, e) >= DOOR_SPAN; });
+      });
+    }
+    return (twin ? [c - TWIN_OFF, c + TWIN_OFF] : [c]).map(function (cc, i) {
+      var b = box(cc), extra = null;
+      /* Keep right: along her length the starboard one (+x) runs forward;
+       * athwartships the forward one (+z) runs to port. */
+      if (twin) extra = { twin: true, flow: { axis: axis, dir: axis === 'z' ? (i ? 1 : -1) : (i ? -1 : 1) } };
+      var r = room(p, dk, 'lobby', b.x0, b.x1, b.z0, b.z1, extra);
+      if (lo) link(p, 'door', lo, r, null, axis === 'x' ? [a0, cc] : [cc, a0]);
+      if (hi) link(p, 'door', r, hi, null, axis === 'x' ? [a1, cc] : [cc, a1]);
+      return r;
+    });
   }
 
   /* The reactor zone: control forward, the reactor aft of a bulkhead with

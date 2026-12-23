@@ -313,7 +313,20 @@
    * the body: 'f', 'm', or null with no bodies loaded. */
   function sexOf(key, name, liv) { var b = bodyFor(key, name, liv); return !b || b === 'mannequin' ? null : /female/i.test(b) ? 'f' : 'm'; }
 
-  var CACHE = {};
+  /* The same rule as npcmodel.js's cache (2026-12-22): the PEOPLE_KEEP most
+   * recently asked for are held, and the rest are let go to the garbage
+   * collector once nobody on a deck holds them. Each holds its body's skin
+   * canvas and, on the card, its kit and a texture. Rebuilt the same when
+   * asked for again: every choice here is hashed from the name. */
+  var PEOPLE_KEEP = 64;
+  var CACHE = {}, CACHE_ORDER = [];
+  function remember(key, person) {
+    CACHE[key] = person;
+    var at = CACHE_ORDER.indexOf(key);
+    if (at >= 0) CACHE_ORDER.splice(at, 1);
+    CACHE_ORDER.push(key);
+    while (CACHE_ORDER.length > PEOPLE_KEEP) delete CACHE[CACHE_ORDER.shift()];
+  }
   function build(key, name, liv, gear) {
     var M = NM(), R = RG();
     if (!M || !R) return null;
@@ -321,11 +334,11 @@
     var old = M.build(key, name, liv, gear); if (!old) return null;
     var bust = bustFor(key, name, bname, liv);
     var ck = bname + '|' + bust + '|' + key + '|' + name + '|' + (old.liv || '') + '|' + (old.gear || '');
-    if (CACHE[ck]) return CACHE[ck];
+    if (CACHE[ck]) { remember(ck, CACHE[ck]); return CACHE[ck]; }
     var f = fit(bname, bust);
     var person = { kind: 'rig', key: key, name: name, bodyName: bname, fit: f, body: f.body, mesh: f.uv, kit: liftKit(old, f),
                    canvas: old.canvas, old: old, scale: (old.look ? old.look.h : 1) * 1.78 / Math.max(1.5, f.body.height) };
-    CACHE[ck] = person;
+    remember(ck, person);
     return person;
   }
 
@@ -346,7 +359,8 @@
     return L;
   }
 
-  var People = { build: build, fit: fit, layers: layers, bodyFor: bodyFor, bustFor: bustFor, sexOf: sexOf, BUSTS: BUSTS, P_MALE: P_MALE, FIGHTERS: FIGHTERS, maleOdds: maleOdds, _clear: function () { CACHE = {}; FIT = {}; } };
+  var People = { build: build, fit: fit, layers: layers, bodyFor: bodyFor, bustFor: bustFor, sexOf: sexOf, BUSTS: BUSTS, P_MALE: P_MALE, FIGHTERS: FIGHTERS, maleOdds: maleOdds, _clear: function () { CACHE = {}; CACHE_ORDER = []; FIT = {}; },
+                 PEOPLE_KEEP: PEOPLE_KEEP, cached: function () { return CACHE_ORDER.length; } };
   global.People = People;
   if (typeof module !== 'undefined' && module.exports) module.exports = People;
 })(typeof window !== 'undefined' ? window : globalThis);

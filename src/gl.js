@@ -1951,7 +1951,10 @@
      * sea toward a low sun is a white patch". Under the ground sky the deck
      * is taken off the ground below 3 km of eye height and back by 10 km,
      * where you are looking down on it. (The sky pass has no clouds in it,
-     * so from under them an overcast day now reads clear; noted.) */
+     * so from under them an overcast day now reads clear; noted.)
+     * drawBodies asks the same question once per draw (2026-12-22,
+     * cloudsHiddenBelowDeck) and below 3 km skips this whole block by
+     * sending uCloud 0: change the 3.0 here and change DECK_OFF_KM too. */
     '    float offG = uSkyA.w > 0.0 ? smoothstep(3.0, 10.0, sqrt(dot(oc, oc)) - uWorldRadius) : 1.0;',
     '    mask *= offG;',
     /* LIT FROM ABOVE (2026-11-22). Astra: "the sun properly lighting the
@@ -2530,6 +2533,131 @@
       '  if (uTearN > 0) frag.rgb = dopplerTint(frag.rgb, tearShift(rd0, length(uCenterRel)));\n' +
       '}\n';
   })(FRAG_BODY);
+
+  /* ---- BAKED TERRAIN (2026-12-22) ---------------------------------------
+   *
+   * Astra's call, for the Crawler (a Latitude 5424 with an RX 540): the
+   * planet's continents are two fbm, and its climate's upwind elevation is
+   * two more - 128 hashes a pixel, every pixel of every world, every frame,
+   * for a field that never changes. Both belong to the world, not to the
+   * hour: body-fixed, seeded, the same every visit. So they are drawn ONCE,
+   * by the same lines of GLSL, into a cube map (RG16F, 512 a face: elevation
+   * in r, the upwind elevation in g), and the planet reads them back with
+   * one texture fetch.
+   *
+   * WHY IT LOOKS THE SAME. A texel is a sample; between samples the cube
+   * map interpolates in straight lines, and everything the field drives is
+   * a soft threshold of it. test/terrainbake.test.js measures what that
+   * costs on the worlds the generator makes: at 512 a face, in half floats,
+   * the field is out by 2e-4 at the 99th percentile (the rounding is most
+   * of it; full floats would halve the median and not the tail, for twice
+   * the memory), which moves the shore's blend from land to sea by about
+   * one 255th and the marsh edge, the sharpest, by about four. Straight
+   * lines between samples would show as corners in a coast drawn big, so
+   * the bake is read only where a texel covers no more than BAKE_K = 2
+   * pixels, and closer than that the shader works the field out live,
+   * exactly as before. From orbit, and over the far ground to the horizon,
+   * that is every pixel; standing on a world, the ground at your feet is
+   * live.
+   *
+   * WHAT IT COSTS. 6.3 MB of video memory a world, BAKE_KEEP = 3 worlds at
+   * once (the least recently drawn one goes), and one face per frame while
+   * a world is baked: a sixth of a 512 cube is less work than drawing a
+   * planet that fills the screen once. Only a world drawn at least
+   * BAKE_MIN_PX across its radius is worth baking; a smaller one is cheap
+   * live, and reads a bake it already has.
+   *
+   * WHAT IF IT CANNOT. No float render targets, a bake shader that will not
+   * link, a framebuffer the driver will not take: the planet program is
+   * linked without any of this and draws as it always has. */
+  var BAKE_N = 512, BAKE_K = 2, BAKE_KEEP = 3, BAKE_MIN_PX = 120, BAKE_UNIT = 7;
+  /* A texel's angle at the middle of a face (its largest), over the pixels
+   * one may cover: the shader reads the bake where a pixel spans at least
+   * this many radians of the world. */
+  var BAKE_MIN_RAD = (2 / BAKE_N) / BAKE_K;
+
+  function bakeSlice(src, from, to, label) {
+    var a = src.indexOf(from), b = a < 0 ? -1 : src.indexOf(to, a + from.length);
+    if (a < 0 || b < 0) throw new Error('gl.js: terrain bake cannot find ' + label + ' in the planet shader');
+    return src.slice(a, b);
+  }
+  function bakeSwap(src, find, put, label) {
+    var a = src.indexOf(find);
+    if (a < 0 || src.indexOf(find, a + 1) >= 0) throw new Error('gl.js: terrain bake hook ' + label + ' is not in the planet shader exactly once');
+    return src.slice(0, a) + put + src.slice(a + find.length);
+  }
+
+  /* The planet shader that reads the bake. Made from the finished planet
+   * shader by three swaps, so the field it falls back to is the field, not
+   * a copy that could drift. */
+  var BAKE_ELEV_LIVE = '  float elev = fbm(sp);\n  elev = mix(elev, fbm(sp * 0.55 + elev * 1.4), 0.45);\n';
+  var FRAG_BODY_BAKED = null, FRAG_TERRAIN_BAKE = null;
+  try {
+    FRAG_BODY_BAKED = (function (src) {
+      src = bakeSwap(src, 'precision highp int;\n',
+        'precision highp int;\n' +
+        'uniform highp samplerCube uTerrain;\n' +
+        'uniform vec2 uTerrK;\n', 'precision');
+      src = bakeSwap(src, BAKE_ELEV_LIVE,
+        /* A pixel's footprint on the world, in radians: the ray's length
+         * over the focal length is its width in km, stretched by how
+         * grazing the ground is, over the radius. */
+        '  bool tBake = uTerrK.x > 0.5 && tHit > 0.0 &&\n' +
+        '    tHit / (uFlen * max(abs(dot(n, rd)), 0.02) * uWorldRadius) >= uTerrK.y;\n' +
+        '  vec2 tTab = vec2(0.0);\n' +
+        '  float elev;\n' +
+        '  if (tBake) { tTab = textureLod(uTerrain, (sp - uSeed) / 2.6, 0.0).rg; elev = tTab.x; }\n' +
+        '  else {\n' + BAKE_ELEV_LIVE.replace('  float elev = ', '  elev = ') + '  }\n', 'elevation');
+      src = bakeSwap(src, 'cUp = elevFixed(', 'cUp = tBake ? tTab.y : elevFixed(', 'upwind');
+      return src;
+    })(FRAG_BODY);
+
+    /* The bake itself: one cube face a draw, every texel the planet
+     * shader's own lines at that texel's direction. */
+    FRAG_TERRAIN_BAKE = [
+      '#version 300 es',
+      'precision highp float;',
+      'precision highp int;',
+      'uniform float uSeed;',
+      'uniform vec3 uSpinAxis;',
+      'uniform int uFace;',
+      'uniform float uSize;',
+      'out vec4 frag;',
+      bakeSlice(FRAG_BODY, 'float hash13(vec3 p) {', 'float clBand(', 'the noise'),
+      /* A face and its (s, t) in -1..1 back to the direction it stands
+       * for: the GL cube map's face table read backwards (GL._bakeFaceDir
+       * is this function in JS, and the test reads it forwards again). */
+      'vec3 bakeDir(int f, float s, float t) {',
+      '  if (f == 0) return vec3(1.0, -t, -s);',
+      '  if (f == 1) return vec3(-1.0, -t, s);',
+      '  if (f == 2) return vec3(s, 1.0, t);',
+      '  if (f == 3) return vec3(s, -1.0, -t);',
+      '  if (f == 4) return vec3(s, -t, 1.0);',
+      '  return vec3(-s, -t, -1.0);',
+      '}',
+      'void main() {',
+      '  vec2 st = gl_FragCoord.xy / uSize * 2.0 - 1.0;',
+      '  vec3 cNbf = normalize(bakeDir(uFace, st.x, st.y));',
+      '  vec3 sp = cNbf * 2.6 + uSeed;',
+      bakeSlice(FRAG_BODY, BAKE_ELEV_LIVE, '  float elevBase = elev;', 'the elevation'),
+      '  float elevBase = elev;',
+      '  float cLat = 0.0, cUp = elevBase;',
+      bakeSlice(FRAG_BODY, '    float cSl = clamp(', '    cSea = ', 'the latitude'),
+      bakeSlice(FRAG_BODY, '    vec3 ee = cross(', '    climY = climateWet(', 'the upwind step'),
+      '  frag = vec4(elevBase, cUp, 0.0, 1.0);',
+      '}'
+    ].join('\n');
+  } catch (e) {
+    if (global.console) console.warn(e.message);
+    FRAG_BODY_BAKED = null; FRAG_TERRAIN_BAKE = null;
+  }
+  /* One triangle that covers the face, made from the vertex number. */
+  var VERT_TERRAIN_BAKE = [
+    '#version 300 es',
+    'void main() {',
+    '  gl_Position = vec4(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID & 2) * 2 - 1), 0.0, 1.0);',
+    '}'
+  ].join('\n');
 
   /* ---- THE TEAR ITSELF: cloud, veil and lips (2026-10-21) ---------------
    *
@@ -4009,6 +4137,7 @@
   var post = null;
   var glowOn = true;
   var queue = [], vw = 0, vh = 0;
+  var terrainBake = null;   // BAKED TERRAIN: null when this card or build cannot
   var starProg = null, starUni = null, starVao = null, starCount = 0;
   /* A star up close (1.8.2): its own program, see starsurface.js. Null if
    * starsurface.js is missing or its shader would not build, and then
@@ -4069,7 +4198,23 @@
     } catch (e) { GL.adapter = null; }
 
     try {
-      prog = link(gl, VERT_BODY, FRAG_BODY, 'body');
+      /* The planet program that reads the terrain bake, if it links and
+       * the card can render to half floats; otherwise the one it was
+       * made from, which never needs either (BAKED TERRAIN). */
+      prog = null; terrainBake = null;
+      if (FRAG_BODY_BAKED && FRAG_TERRAIN_BAKE && gl.getExtension('EXT_color_buffer_float')) {
+        try {
+          prog = link(gl, VERT_BODY, FRAG_BODY_BAKED, 'body (baked terrain)');
+          var bp = link(gl, VERT_TERRAIN_BAKE, FRAG_TERRAIN_BAKE, 'terrain bake');
+          terrainBake = { prog: bp, uni: uniforms(gl, bp, ['uSeed', 'uSpinAxis', 'uFace', 'uSize']),
+                          vao: gl.createVertexArray(), fbo: gl.createFramebuffer(),
+                          blank: null, worlds: {}, order: [], faces: 0, frame: 0, failed: false };
+        } catch (e) {
+          if (global.console) console.warn(e.message + '\n(planets work out their terrain live)');
+          prog = null; terrainBake = null;
+        }
+      }
+      if (!prog) prog = link(gl, VERT_BODY, FRAG_BODY, 'body');
       starProg = link(gl, VERT_STARS, FRAG_STARS, 'stars');
       starUni = uniforms(gl, starProg, ['uRight', 'uUp', 'uFwd', 'uFlen',
                                         'uCenterPx', 'uViewportPx', 'uHead', 'uBeta',
@@ -4109,7 +4254,21 @@
                               'uBoxO', 'uBoxA', 'uBoxB', 'uBoxU', 'uBoxD', 'uBoxTop',
                               'uGdOn', 'uGdAnchorRel', 'uGdCell', 'uGdFrac', 'uGdCq', 'uBio',
                               'uTear', 'uTearK', 'uTearN',
-                              'uMag', 'uAurA', 'uAurB', 'uAurT', 'uHaloH']);
+                              'uMag', 'uAurA', 'uAurB', 'uAurT', 'uHaloH',
+                              'uTerrain', 'uTerrK']);
+    if (terrainBake) {
+      gl.useProgram(prog);
+      gl.uniform1i(uni.uTerrain, BAKE_UNIT);
+      /* A sampler with nothing on its unit draws, but warns; a 1x1 blank
+       * stands in on the worlds with no bake (uTerrK.x = 0 never reads it). */
+      terrainBake.blank = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + BAKE_UNIT);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, terrainBake.blank);
+      gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, gl.RG16F, 1, 1);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.activeTexture(gl.TEXTURE0);
+    }
 
     /* The pit wall (GL.queueGroundWall): one full-screen pass. */
     try {
@@ -4573,14 +4732,43 @@
    * render.js (LIB_CACHE, SHIP_MESHES) so object identity is stable, which
    * makes the mesh its own cache key and saves inventing an id scheme for
    * something that already has one. */
-  function uploadMesh(mesh) {
-    if (mesh._gl) return mesh._gl;
+  /* PACKED, NOT ELEVEN FLOATS A CORNER (2026-12-22). Every corner used to
+   * carry its position, normal and colour as three floats each and its
+   * glow and opacity as one more each: 44 bytes, 132 a triangle, and a
+   * station of 94k triangles held 12 MB on the card for that alone. Only
+   * the position needs a float. The rest is packed into one 12-byte
+   * record per corner:
+   *
+   *   bytes 0-3   the normal, 10 bits a component (INT_2_10_10_10_REV,
+   *               normalised): steps of 1/511, a fifth of a percent, which
+   *               the lighting cannot show. The shaders normalise it.
+   *   bytes 4-6   the colour, a byte a channel. Face colours are #rrggbb,
+   *               so a byte is exactly what they were; per-corner colours
+   *               (vcol, the pit wall's rock beds) are rounded to 1/255.
+   *   byte 7      the opacity: glass is h/15, and h/15 is 17h/255 exactly.
+   *   byte 8      glow, 0 or 1 - exact.
+   *   bytes 9-11  padding, so each record starts on four bytes.
+   *
+   * 24 bytes a corner in all, 45% less on the card, and the same picture.
+   * The shaders do not change: a normalised byte or 10-bit field arrives
+   * in the vertex shader as the float it stands for. Astra, 2026-12-22,
+   * of the RX 540's 4 GB: "anything that will speed up the game". */
+  var CORNER_BYTES = 12;
+  function packNormal(x, y, z) {
+    function q(v) { return Math.round(Math.max(-1, Math.min(1, v)) * 511) & 0x3ff; }
+    return (q(x) | (q(y) << 10) | (q(z) << 20)) >>> 0;
+  }
+  function packUnit(v) { return Math.round(Math.max(0, Math.min(1, v)) * 255); }
+  GL._packNormal = packNormal;      // for test/meshpack.test.js
+  GL._packUnit = packUnit;
+  GL._CORNER_BYTES = CORNER_BYTES;
+  /* The packing as plain arrays, with no GL: what uploadMesh puts on the
+   * card, so a test can read it back. */
+  function packMeshCorners(mesh) {
     var tris = mesh.f.length;
     var pos = new Float32Array(tris * 9);
-    var nrm = new Float32Array(tris * 9);
-    var col = new Float32Array(tris * 9);
-    var emi = new Float32Array(tris * 3);
-    var alp = new Float32Array(tris * 3);
+    var rec = new ArrayBuffer(tris * 3 * CORNER_BYTES);
+    var rw = new Uint32Array(rec), rb = new Uint8Array(rec);
 
     for (var i = 0; i < tris; i++) {
       var f = mesh.f[i];
@@ -4610,29 +4798,39 @@
         raw = raw.slice(1);
       }
       var rgbv = rgb(raw);
+      var faceN = packNormal(nx, ny, nz);
+      var faceR = packUnit(rgbv[0]), faceG = packUnit(rgbv[1]), faceB = packUnit(rgbv[2]);
+      var alpha8 = packUnit(fa);
 
       var tri = [a, b, c];
       for (var k = 0; k < 3; k++) {
-        var o = i * 9 + k * 3;
+        var o = i * 9 + k * 3, corner = i * 3 + k, bo = corner * CORNER_BYTES;
         pos[o] = tri[k][0]; pos[o + 1] = tri[k][1]; pos[o + 2] = tri[k][2];
         /* A mesh may carry its own per-vertex normals (`vn`, parallel to
          * `v`) for a curved surface that should shade smoothly rather than
          * by facet — the ground-port pit wall, whose 48 flat facets read as
          * spokes radiating from the ship (2026-11-02, third round). */
         var vnk = mesh.vn ? mesh.vn[f[k]] : null;
-        if (vnk) { nrm[o] = vnk[0]; nrm[o + 1] = vnk[1]; nrm[o + 2] = vnk[2]; }
-        else { nrm[o] = nx; nrm[o + 1] = ny; nrm[o + 2] = nz; }
+        rw[bo >> 2] = vnk ? packNormal(vnk[0], vnk[1], vnk[2]) : faceN;
         /* And its own per-vertex colours (`vcol`, [r, g, b] 0..1 parallel
          * to `v`), so a colour can change across a face rather than at its
          * edge: the pit wall's rock beds, which coloured by face stepped
          * round the pit like a staircase. */
         var vck = mesh.vcol ? mesh.vcol[f[k]] : null;
-        if (vck) { col[o] = vck[0]; col[o + 1] = vck[1]; col[o + 2] = vck[2]; }
-        else { col[o] = rgbv[0]; col[o + 1] = rgbv[1]; col[o + 2] = rgbv[2]; }
-        emi[i * 3 + k] = lit ? 1 : 0;
-        alp[i * 3 + k] = fa;
+        if (vck) { rb[bo + 4] = packUnit(vck[0]); rb[bo + 5] = packUnit(vck[1]); rb[bo + 6] = packUnit(vck[2]); }
+        else { rb[bo + 4] = faceR; rb[bo + 5] = faceG; rb[bo + 6] = faceB; }
+        rb[bo + 7] = alpha8;
+        rb[bo + 8] = lit ? 255 : 0;
       }
     }
+    return { pos: pos, rec: rec };
+  }
+  GL._packMeshCorners = packMeshCorners;
+
+  function uploadMesh(mesh) {
+    if (mesh._gl) return mesh._gl;
+    var tris = mesh.f.length;
+    var packed = packMeshCorners(mesh);
 
     var vaoM = gl.createVertexArray();
     var bufs = [];
@@ -4645,9 +4843,20 @@
       var l = gl.getAttribLocation(meshProg, name);
       if (l >= 0) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); }
     }
-    attr(pos, 'aPos', 3); attr(nrm, 'aNrm', 3);
-    attr(col, 'aCol', 3); attr(emi, 'aEmis', 1);
-    attr(alp, 'aAlpha', 1);
+    attr(packed.pos, 'aPos', 3);
+    /* The packed record: one buffer, four attributes read out of it. */
+    var rbuf = gl.createBuffer();
+    bufs.push(rbuf);
+    gl.bindBuffer(gl.ARRAY_BUFFER, rbuf);
+    gl.bufferData(gl.ARRAY_BUFFER, packed.rec, gl.STATIC_DRAW);
+    function field(name, n, type, offset) {
+      var l = gl.getAttribLocation(meshProg, name);
+      if (l >= 0) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, type, true, CORNER_BYTES, offset); }
+    }
+    field('aNrm', 4, gl.INT_2_10_10_10_REV, 0);   // the shader reads .xyz of it
+    field('aCol', 3, gl.UNSIGNED_BYTE, 4);
+    field('aAlpha', 1, gl.UNSIGNED_BYTE, 7);
+    field('aEmis', 1, gl.UNSIGNED_BYTE, 8);
     /* A face's material and its quad's own metres (walk.js meshFor), for
      * SURF_GLSL surfMat. Only meshes that carry them pay for them: with the
      * arrays left off, the shader reads 0 and plates the face as before. */
@@ -4666,8 +4875,28 @@
     gl.bindVertexArray(null);
 
     mesh._gl = { vao: vaoM, count: tris * 3, id: ++meshSeq, bufs: bufs };
+    if (MESH_FREE) MESH_FREE.register(mesh, { ctx: gl, vao: vaoM, bufs: bufs }, mesh);
     return mesh._gl;
   }
+
+  /* GIVEN BACK WHEN NOBODY HOLDS IT (2026-12-22). A mesh's buffers live on
+   * the card for as long as the mesh object does - and longer: a WebGL
+   * buffer is not freed when the object that named it is collected, so a
+   * mesh dropped by any cache (ARMED_CACHE lets its oldest go at 96, the
+   * station models go when you leave their system) left its five buffers on
+   * the card for the session. Each upload is registered against its mesh,
+   * and when the mesh is collected its buffers and vertex array are
+   * deleted. releaseMesh, which frees them on purpose, takes the mesh off
+   * the register first. Where the engine has no FinalizationRegistry,
+   * nothing changes. */
+  var MESH_FREE = (typeof FinalizationRegistry !== 'undefined')
+    ? new FinalizationRegistry(function (h) {
+        if (!gl || h.ctx !== gl) return;
+        for (var i = 0; i < h.bufs.length; i++) gl.deleteBuffer(h.bufs[i]);
+        gl.deleteVertexArray(h.vao);
+        GL.meshesFreed = (GL.meshesFreed || 0) + 1;
+      })
+    : null;
 
   /* GIVE A MESH'S VIDEO MEMORY BACK. Every other mesh in the game is built
    * once and lives for the session, so nothing ever needed this. The cut
@@ -4676,10 +4905,12 @@
    * the wheel would leave five buffers behind on the card for good. */
   GL.releaseMesh = function (mesh) {
     if (!gl || !mesh || !mesh._gl) return;
+    if (MESH_FREE) MESH_FREE.unregister(mesh);
     var g = mesh._gl;
     for (var i = 0; g.bufs && i < g.bufs.length; i++) gl.deleteBuffer(g.bufs[i]);
     gl.deleteVertexArray(g.vao);
     mesh._gl = null;
+    mesh._bs = null;        // and its bounding sphere (meshSphere), with it
   };
 
   /* Queue one hull. `frame` is the renderer's own {pos, right, up, fwd} —
@@ -5490,11 +5721,126 @@
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   }
 
+  /* ---- BAKED TERRAIN: the bakes -----------------------------------------
+   * One face a frame, for the first world on screen big enough to be worth
+   * it, then that world reads its bake until it has gone unseen for a while
+   * and a fourth one wants the room. A world is only thrown out when it has
+   * not been drawn for BAKE_IDLE frames, so four big worlds in one view
+   * share three bakes rather than each throwing out the next forever. */
+  var BAKE_IDLE = 120;
+  function bakeWants(q) {
+    var b = q.body;
+    return b.kind !== 'star' && b.type !== 'gasGiant' && b.type !== 'iceGiant' && q.r >= BAKE_MIN_PX;
+  }
+  function bakeTouch(tb, id) {
+    var i = tb.order.indexOf(id);
+    if (i >= 0) tb.order.splice(i, 1);
+    tb.order.push(id);
+    tb.worlds[id].used = tb.frame;
+  }
+  function bakeDrop(tb, id) {
+    var w = tb.worlds[id];
+    if (!w) return;
+    gl.deleteTexture(w.tex);
+    delete tb.worlds[id];
+    var i = tb.order.indexOf(id);
+    if (i >= 0) tb.order.splice(i, 1);
+  }
+  /* A bake is the world's seed (its id) and its pole, which the upwind
+   * step turns on: two worlds that share an id but not a pole are two
+   * bakes. */
+  function bakeKey(b, ax) {
+    return b.id + '|' + ax.x.toFixed(6) + ',' + ax.y.toFixed(6) + ',' + ax.z.toFixed(6);
+  }
+  /* The finished bake of a world, or null (drawn live). */
+  function terrainBakeOf(b, ax) {
+    var tb = terrainBake;
+    if (!tb || tb.failed) return null;
+    var key = bakeKey(b, ax), w = tb.worlds[key];
+    if (!w || w.face < 6) return null;
+    bakeTouch(tb, key);
+    return w;
+  }
+  function bakeStep() {
+    var tb = terrainBake;
+    if (!tb || tb.failed) return;
+    tb.frame++;
+    var q = null, key = null, ax = null;
+    for (var i = 0; i < queue.length && !q; i++) {
+      if (!bakeWants(queue[i])) continue;
+      ax = spinOf(queue[i].body, 0).ax;
+      key = bakeKey(queue[i].body, ax);
+      var have = tb.worlds[key];
+      if (!have || have.face < 6) q = queue[i];
+    }
+    if (!q) return;
+    var b = q.body, w = tb.worlds[key];
+    if (!w) {
+      if (tb.order.length >= BAKE_KEEP) {
+        var old = tb.worlds[tb.order[0]];
+        if (tb.frame - old.used < BAKE_IDLE) return;
+        bakeDrop(tb, tb.order[0]);
+      }
+      w = { tex: gl.createTexture(), face: 0, used: tb.frame, seed: hashSeed(b.id), axis: ax };
+      gl.activeTexture(gl.TEXTURE0 + BAKE_UNIT);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, w.tex);
+      gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, gl.RG16F, BAKE_N, BAKE_N);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, tb.blank);
+      gl.activeTexture(gl.TEXTURE0);
+      tb.worlds[key] = w;
+    }
+    bakeTouch(tb, key);
+
+    var drawFb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    var readFb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+    var vp = gl.getParameter(gl.VIEWPORT);
+    var blend = gl.isEnabled(gl.BLEND), scis = gl.isEnabled(gl.SCISSOR_TEST), cull = gl.isEnabled(gl.CULL_FACE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, tb.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
+                            gl.TEXTURE_CUBE_MAP_POSITIVE_X + w.face, w.tex, 0);
+    var ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (ok) {
+      gl.viewport(0, 0, BAKE_N, BAKE_N);
+      gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.SCISSOR_TEST); gl.disable(gl.CULL_FACE);
+      gl.colorMask(true, true, true, true);
+      gl.useProgram(tb.prog);
+      gl.bindVertexArray(tb.vao);
+      gl.uniform1f(tb.uni.uSeed, w.seed);
+      gl.uniform3f(tb.uni.uSpinAxis, w.axis.x, w.axis.y, w.axis.z);
+      gl.uniform1i(tb.uni.uFace, w.face);
+      gl.uniform1f(tb.uni.uSize, BAKE_N);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      w.face++;
+      tb.faces++;
+    }
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X, null, 0);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, drawFb);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readFb);
+    gl.viewport(vp[0], vp[1], vp[2], vp[3]);
+    if (blend) gl.enable(gl.BLEND);
+    if (scis) gl.enable(gl.SCISSOR_TEST);
+    if (cull) gl.enable(gl.CULL_FACE);
+    /* A driver that will not render to the format gets no more tries,
+     * and every world goes back to working its terrain out live. */
+    if (!ok) {
+      tb.failed = true;
+      for (var id in tb.worlds) bakeDrop(tb, id);
+      if (global.console) console.warn('gl.js: terrain bake framebuffer incomplete; planets work out their terrain live');
+    }
+  }
+
   function drawBodies() {
     /* Planets, atmospheres and stars blend over one another, and left alone
      * that blending would write their alpha into the glow mask. A world
      * is lit by the sun, not by itself, so it must not glow — see POST. */
     if (!queue.length) return;
+    bakeStep();
     gl.colorMask(true, true, true, false);
     /* Still sorted far to near even though there is now a depth buffer:
      * the atmosphere halo is blended, and blended fragments have to arrive
@@ -5586,7 +5932,18 @@
       gl.uniform4f(uni.uAurA, au ? au.a[0] : 0, au ? au.a[1] : 0, au ? au.a[2] : 0, au ? au.a[3] : 0);
       gl.uniform4f(uni.uAurB, au ? au.b[0] : 0, au ? au.b[1] : 0, au ? au.b[2] : 0, au ? au.b[3] : 0);
       gl.uniform1f(uni.uAurT, (Date.now() / 1000) % 3600);
-      gl.uniform1f(uni.uCloud, at ? at.cloud : 0);
+      /* NO CLOUD WORK UNDER THE DECK (2026-12-22). Under this world's own
+       * sky the shader takes the deck off the ground below 3 km of eye
+       * height (offG, in the cloud block): every cloud term is multiplied
+       * by it, so down there the whole block - four layers of fbm, the
+       * cyclones, the climate, the storms - is worked out for every pixel
+       * and then multiplied by zero. About 30% of a planet's cost from the
+       * ground. The same test is made here, once per draw, and the block is
+       * skipped by its own `uCloud > 0.001` gate instead. The picture is the
+       * same to the bit: with offG at zero every term the block adds is
+       * zero. Keep the two in step - if offG's 3 km ever moves, this moves
+       * with it (cloudsHiddenBelowDeck). */
+      gl.uniform1f(uni.uCloud, (at && !cloudsHiddenBelowDeck(b, q)) ? at.cloud : 0);
       var terr = terrainOf(b);
       var sc = rgb(terr.sea, [0, 0, 0]);
       /* Gas and ice giants render as latitude bands, not terrain. The
@@ -5614,6 +5971,14 @@
       gl.uniform4f(uni.uBio, bpar ? bpar.mix : 0, bpar ? bpar.moist : 0, bpar ? bpar.warm : 0, bpar ? bpar.marsh : 0);
       gl.uniform1f(uni.uSeed, hashSeed(b.id));
       var sp2 = spinOf(b, q.t);
+      /* BAKED TERRAIN: this world's bake, or the blank and live terrain. */
+      if (terrainBake) {
+        var tw = (isStar || banded) ? null : terrainBakeOf(b, sp2.ax);
+        gl.activeTexture(gl.TEXTURE0 + BAKE_UNIT);
+        gl.bindTexture(gl.TEXTURE_CUBE_MAP, tw ? tw.tex : terrainBake.blank);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform2f(uni.uTerrK, tw ? 1 : 0, BAKE_MIN_RAD);
+      }
       gl.uniform3f(uni.uSpinAxis, sp2.ax.x, sp2.ax.y, sp2.ax.z);
       gl.uniform1f(uni.uSpinPhase, sp2.phase);
       uploadGroundDetail(b, q, sp2, isStar || banded);
@@ -5769,7 +6134,85 @@
     return true;
   }
 
+  /* ---- A MESH WHOLLY OFF THE SCREEN IS NOT DRAWN (2026-12-22) -----------
+   * Astra, on the Crawler's RX 540: "anything that will speed up the
+   * game". A station's model is up to 94k triangles, and when it stood
+   * beside you or behind you every one of its corners still went through
+   * the vertex shader to be clipped away. Now each mesh's bounding sphere
+   * (worked out once, from its own vertices, and kept on it like _gl) is
+   * tested against the four sides of the view, and one that is entirely
+   * outside is skipped. The view is the pyramid through the eye and the
+   * edges of the canvas (vw, vh), so its four planes together also say
+   * "in front of the eye": a sphere wholly behind you fails them too.
+   *
+   * Lossless by construction - a skipped mesh has no corner that could
+   * land on a pixel - with two places where that would not hold, which
+   * keep drawing everything: a tear in the sky moves each corner to where
+   * its image is seen (TEAR_GLSL), so an object off to the side can be
+   * lensed onto the screen; and a depth-only pane belongs to a room, not
+   * to the view. The sphere is padded by 2% and a pixel, for the edge
+   * antialiasing. Only the world's mesh pass is culled: the cockpit has
+   * its own pass and its own eye. */
+  var CULL_PAD = 1.02;
+  function meshSphere(mesh) {
+    if (mesh._bs) return mesh._bs;
+    var v = mesh.v, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], i, k;
+    /* Only the corners a face uses: a vertex nobody draws cannot widen what
+     * is seen, and must not shrink it either. */
+    for (i = 0; i < mesh.f.length; i++) {
+      for (k = 0; k < 3; k++) {
+        var p = v[mesh.f[i][k]];
+        if (p[0] < lo[0]) lo[0] = p[0]; if (p[0] > hi[0]) hi[0] = p[0];
+        if (p[1] < lo[1]) lo[1] = p[1]; if (p[1] > hi[1]) hi[1] = p[1];
+        if (p[2] < lo[2]) lo[2] = p[2]; if (p[2] > hi[2]) hi[2] = p[2];
+      }
+    }
+    var c = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2], r2 = 0;
+    for (i = 0; i < mesh.f.length; i++) {
+      for (k = 0; k < 3; k++) {
+        var q = v[mesh.f[i][k]], dx = q[0] - c[0], dy = q[1] - c[1], dz = q[2] - c[2];
+        var d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > r2) r2 = d2;
+      }
+    }
+    mesh._bs = { c: c, r: Math.sqrt(r2) };
+    return mesh._bs;
+  }
+  /* `m` is a mesh-queue entry, `cam` the camera its pass is drawn through
+   * (cx, cy, flen, r, u, f), `w` and `h` the viewport in CSS px. */
+  function meshOffscreen(m, cam, w, h) {
+    if (!m.mesh || !m.mesh.f || !m.mesh.f.length || !cam || !(cam.flen > 0)) return false;
+    var bs = meshSphere(m.mesh), sc = m.scale || 0;
+    /* The frame's axes, as long as they are (a frame is unit length in
+     * practice; the longest is taken so a stretched one is never cut). */
+    var lr = Math.sqrt(m.r.x * m.r.x + m.r.y * m.r.y + m.r.z * m.r.z);
+    var lu = Math.sqrt(m.u.x * m.u.x + m.u.y * m.u.y + m.u.z * m.u.z);
+    var lf = Math.sqrt(m.f.x * m.f.x + m.f.y * m.f.y + m.f.z * m.f.z);
+    var cx = bs.c[0] * sc, cy = bs.c[1] * sc, cz = bs.c[2] * sc;
+    var px = m.rel.x + m.r.x * cx + m.u.x * cy + m.f.x * cz;
+    var py = m.rel.y + m.r.y * cx + m.u.y * cy + m.f.y * cz;
+    var pz = m.rel.z + m.r.z * cx + m.u.z * cy + m.f.z * cz;
+    var R = bs.r * sc * Math.max(lr, lu, lf) * CULL_PAD;
+    /* Into the camera's own axes. */
+    var X = px * cam.r.x + py * cam.r.y + pz * cam.r.z;
+    var Y = px * cam.u.x + py * cam.u.y + pz * cam.u.z;
+    var Z = px * cam.f.x + py * cam.f.y + pz * cam.f.z;
+    var F = cam.flen, L = cam.cx + 1, Rt = (w - cam.cx) + 1, T = cam.cy + 1, B = (h - cam.cy) + 1;
+    /* screen x = cx + F X / Z, screen y = cy - F Y / Z; each edge is a
+     * plane through the eye, and a sphere further than R outside any one
+     * of them is off the screen. */
+    if ((F * X + L * Z) / Math.sqrt(F * F + L * L) < -R) return true;      // past the left edge
+    if ((Rt * Z - F * X) / Math.sqrt(F * F + Rt * Rt) < -R) return true;   // past the right
+    if ((T * Z - F * Y) / Math.sqrt(F * F + T * T) < -R) return true;      // above the top
+    if ((F * Y + B * Z) / Math.sqrt(F * F + B * B) < -R) return true;      // below the bottom
+    return false;
+  }
+  GL._meshOffscreen = meshOffscreen;    // for test/meshcull.test.js
+  GL._meshSphere = meshSphere;
+  GL.culledMeshes = 0;                  // last frame's count, for a probe
+
   function drawMeshes() {
+    GL.culledMeshes = 0;
     if (!meshQueue.length) return;
     /* Depth-tested against the planets already in the buffer — which is
      * what lets a ship pass behind a world instead of being painter-sorted
@@ -5811,6 +6254,7 @@
         gl.colorMask(true, true, true, true);
         continue;
       }
+      if (!tearN && meshOffscreen(mq, mq.cam, vw, vh)) { GL.culledMeshes++; continue; }
       drawQueuedMesh(mq);
     }
     gl.bindVertexArray(null);
@@ -6562,6 +7006,21 @@
     var sk = skyFor(tint, air, sunUp);
     return wx ? overcastSky(sk, overcastFor(wx, sunUp), tint, air) : sk;
   };
+  /* The body shader's offG, asked once per draw instead of per pixel: is
+   * this world's cloud deck taken off the ground entirely? Only for the
+   * world the ground sky is over and only with air in that sky (uSkyA.w,
+   * which setSkyUniforms writes from sk.air), with the eye within 3 km of
+   * the surface: the shader's smoothstep(3.0, 10.0, eye height) is zero
+   * there. Strictly below 3, so a frame on the boundary keeps its clouds -
+   * at 3 km the smoothstep is still zero, so nothing is lost either way. */
+  var DECK_OFF_KM = 3.0;
+  function cloudsHiddenBelowDeck(b, q) {
+    if (!groundSky || groundSky.bodyId !== b.id || !(groundSky.air > 0)) return false;
+    var r = q.rel;
+    var eyeH = Math.sqrt(r.x * r.x + r.y * r.y + r.z * r.z) - (b.radius || 1);
+    return eyeH < DECK_OFF_KM;
+  }
+  GL._cloudsHiddenBelowDeck = cloudsHiddenBelowDeck;   // for test/render.test.js
   function setSkyUniforms(u, sk) {
     gl.uniform4f(u.uSkyA, sk.tint[0], sk.tint[1], sk.tint[2], sk.air);
     gl.uniform3f(u.uSkyUp, sk.up.x, sk.up.y, sk.up.z);
@@ -6976,6 +7435,29 @@
    * from weather.js — the drift that would matter is a threshold nudged in
    * one of the two languages and not the other. */
   GL.planetShaderSource = function () { return FRAG_BODY; };
+  GL.planetBakedShaderSource = function () { return FRAG_BODY_BAKED; };
+  GL.terrainBakeShaderSource = function () { return FRAG_TERRAIN_BAKE; };
+  GL.terrainBakeVertexSource = function () { return VERT_TERRAIN_BAKE; };
+  /* BAKED TERRAIN, for test/terrainbake.test.js: the numbers, the face
+   * table backwards (the GLSL bakeDir), and what has been baked so far. */
+  GL._terrainBake = {
+    N: BAKE_N, K: BAKE_K, KEEP: BAKE_KEEP, MIN_PX: BAKE_MIN_PX, MIN_RAD: BAKE_MIN_RAD, IDLE: BAKE_IDLE,
+    faceDir: function (f, s, t) {
+      return f === 0 ? [1, -t, -s] : f === 1 ? [-1, -t, s] : f === 2 ? [s, 1, t]
+           : f === 3 ? [s, -1, -t] : f === 4 ? [s, -t, 1] : [-s, -t, -1];
+    },
+    state: function () {
+      if (!terrainBake) return null;
+      var out = { failed: terrainBake.failed, faces: terrainBake.faces, worlds: {} };
+      for (var id in terrainBake.worlds) out.worlds[id] = terrainBake.worlds[id].face;
+      return out;
+    },
+    /* How many faces of this world are baked (undefined: none kept). */
+    facesOf: function (b) {
+      var w = terrainBake && terrainBake.worlds[bakeKey(b, spinOf(b, 0).ax)];
+      return w ? w.face : undefined;
+    }
+  };
   /* Same reason, for the ring: test/rings.test.js checks every constant in
    * the ring's optical depth matches Rings.ringDensity, the CPU twin. */
   GL.ringShaderSource = function () { return FRAG_RING; };
