@@ -175,5 +175,151 @@ var movedF = hulls.filter(function (h) {
 });
 check('no fitting moved and none was added or taken away', movedF.length === 0, movedF.join(', '));
 
+/* ---- NOBODY WEARS THE CONSOLE (2026-12-23) ---------------------------------
+ * Astra's playtest: the switch panels were drawn across the pilot's helmet
+ * and the back of the chair. The fittings were on the 2D canvas, which lies
+ * on top of the GPU's, and the room and the people are on the GPU's. With
+ * the room there, every one of them has to go to gl.js's depth-tested pass
+ * and nothing may be painted up here - only erased. */
+console.log('--- in the room, not on the glass (2026-12-23) ---');
+require('../src/crew.js');
+require('../src/walk.js');
+require('../src/shipdeck.js');
+(function () {
+  var layer = 'mark', rec = [], started = 0;
+  var fit = {
+    layer: function (n) { layer = n; },
+    poly: function (p, c) { rec.push({ l: layer, k: 'poly', p: p, c: c }); },
+    line: function (a, b, c, px, light) { rec.push({ l: layer, k: 'line', p: [a, b], c: c, px: px, light: light }); },
+    outline: function (p, c) { rec.push({ l: layer, k: 'outline', p: p, c: c }); },
+    dot: function (p, px, c) { rec.push({ l: layer, k: 'dot', p: [p], c: c }); },
+    glow: function (c, u, v, r, css) { rec.push({ l: layer, k: 'glow', p: [c, u, v, [r, r, r]], c: css }); }
+  };
+  var painted, erased;
+  function ink(ctx) { if (ctx.globalCompositeOperation === 'destination-out') erased++; else painted++; }
+  function context() {
+    var ctx = { globalCompositeOperation: 'source-over' }, stack = [];
+    ['beginPath', 'moveTo', 'lineTo', 'closePath', 'arc', 'rect', 'clip'].forEach(function (k) { ctx[k] = function () {}; });
+    ctx.save = function () { stack.push(ctx.globalCompositeOperation); };
+    ctx.restore = function () { ctx.globalCompositeOperation = stack.pop() || 'source-over'; };
+    ctx.fill = ctx.stroke = ctx.fillRect = function () { ink(ctx); };
+    ctx.createRadialGradient = ctx.createLinearGradient = function () { return { addColorStop: function () {} }; };
+    return ctx;
+  }
+  function camera(yaw, pitch) {
+    var f = { x: Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: Math.cos(yaw) * Math.cos(pitch) };
+    var r = { x: Math.cos(yaw), y: 0, z: -Math.sin(yaw) };
+    var u = { x: f.y * r.z - f.z * r.y, y: f.z * r.x - f.x * r.z, z: f.x * r.y - f.y * r.x };
+    var c = { eye: { x: 0, y: 0, z: 0 }, r: r, u: u, f: f, flen: 400, cx: 640, cy: 360, look: { yaw: yaw } };
+    c.project = function (p) {
+      var d = p.x * f.x + p.y * f.y + p.z * f.z;
+      if (d < 1e-4) return null;
+      var k = c.flen / d;
+      return { x: 640 + k * (p.x * r.x + p.y * r.y + p.z * r.z), y: 360 - k * (p.x * u.x + p.y * u.y + p.z * u.z), depth: d, scale: k };
+    };
+    return c;
+  }
+  var LOOKS = [[0, 0], [1.2, -0.4], [-1.2, -0.4], [Math.PI, 0], [0, 0.9], [2.6, 0.5], [-2.6, 0.5], [2.6, -0.4], [-2.6, -0.4]];
+  function draw(s, world, opts) {
+    rec = []; painted = erased = started = 0;
+    global.GLWorld = world;
+    LOOKS.forEach(function (l) {
+      var c = camera(l[0], l[1]);
+      if (world.available) R.queueCockpitRoom(c, s, {});
+      R.drawCockpitInterior(context(), c, s, 1280, 720, opts);
+    });
+  }
+  function placed(id) {
+    var s = ship(id);
+    s.pos = { x: 0, y: 0, z: 0 }; s.right = { x: 1, y: 0, z: 0 }; s.up = { x: 0, y: 1, z: 0 }; s.fwd = { x: 0, y: 0, z: 1 };
+    s.fuel = 2; s.docked = true; s.capGlow = { fitted: true, k: 0.6 };
+    return s;
+  }
+  var gpu = { available: true, panels: true, queueCockpit: function () { return true; }, fittings: function () { started++; return fit; } };
+  var had = global.GLWorld;
+
+  var m = placed('mule');
+  draw(m, gpu);
+  check('with the room on the GPU nothing is painted on the canvas in front of it', painted === 0 && erased > 20,
+        painted + ' painted, ' + erased + ' erased, ' + rec.length + ' in the room');
+  var sigs = {};
+  rec.forEach(function (r) { sigs[r.k + JSON.stringify(r.p)] = r; });
+  var missing = R.greebleLayout(m, R.cockpitSpec(m)).items.filter(function (i) { return !sigs['poly' + JSON.stringify(i.pts)]; });
+  check('every fitting is in the room', missing.length === 0, missing.length + ' missing');
+  check('and every seam', R.greebleLayout(m, R.cockpitSpec(m)).items.every(function (i) { return !i.line || sigs['outline' + JSON.stringify(i.pts)]; }));
+  function some(f) { return rec.some(f); }
+  check('and the lit lamps and the light they spill', some(function (r) { return r.k === 'poly' && r.c === '#7dffb0'; }) &&
+        some(function (r) { return r.k === 'glow' && r.c.indexOf('255,255,255') > 0; }));
+  check('and the glow of the live bars', some(function (r) { return r.k === 'glow' && r.c.indexOf('255,255,255') < 0 && r.c.indexOf('255,70,40') < 0; }));
+  check('and the accent strips, as light, at the widths they had',
+        some(function (r) { return r.k === 'line' && r.light && r.px === 6; }) && some(function (r) { return r.k === 'line' && r.light && r.px === 1.4; }));
+  check('and the four screws and the stalks\' bolts', some(function (r) { return r.k === 'dot' && r.l === 'wide'; }) && some(function (r) { return r.k === 'dot' && r.l === 'trim'; }));
+  check('and the cannon\'s capacitors, hot, with their glow', some(function (r) { return r.c === '#262c33'; }) && some(function (r) { return r.k === 'glow' && r.c.indexOf('255,70,40') > 0; }));
+  check('the housings and stalks are solid: they hide what is behind them',
+        some(function (r) { return r.l === 'solid' && r.c === '#0a0f16'; }) && some(function (r) { return r.l === 'solid' && r.c === '#141c27'; }));
+  check('every corner is a number', rec.every(function (r) { return r.p.every(function (p) { return p.length === 3 && p.every(isFinite); }); }));
+
+  draw(m, gpu, { clip: [], walking: true });
+  check('with the bridge door shut on you none of it is drawn at all', started === 0 && rec.length === 0);
+  draw(m, { available: true, panels: true, queueCockpit: function () { return true; } });
+  check('a gl.js without the pass still gets the painted panels', painted > 200 && rec.length === 0, painted + ' painted');
+  draw(m, { available: false });
+  check('and so does a machine without WebGL', painted > 200 && rec.length === 0, painted + ' painted');
+
+  /* NOTHING SUNK IN ITS SLAB. On the 2D canvas a fitting a little inside its
+   * console still showed; in the room's depth it is gone. So from the seat,
+   * and from standing behind it, no surface of the room may be found just in
+   * front of a fitting. One behind something else altogether - the bulkhead
+   * behind an aft screen - is hidden, and ought to be. */
+  var BIAS = { solid: 1.001, trim: 0.9995, mark: 0.997, wide: 0.975 };
+  function hit(e, d, t) {
+    var a = t[0], b = t[1], c = t[2];
+    var e0 = b[0] - a[0], e1 = b[1] - a[1], e2 = b[2] - a[2], g0 = c[0] - a[0], g1 = c[1] - a[1], g2 = c[2] - a[2];
+    var p0 = d[1] * g2 - d[2] * g1, p1 = d[2] * g0 - d[0] * g2, p2 = d[0] * g1 - d[1] * g0, det = e0 * p0 + e1 * p1 + e2 * p2;
+    if (Math.abs(det) < 1e-12) return Infinity;
+    var s0 = e[0] - a[0], s1 = e[1] - a[1], s2 = e[2] - a[2], u = (s0 * p0 + s1 * p1 + s2 * p2) / det;
+    if (u < 0 || u > 1) return Infinity;
+    var q0 = s1 * e2 - s2 * e1, q1 = s2 * e0 - s0 * e2, q2 = s0 * e1 - s1 * e0, v = (d[0] * q0 + d[1] * q1 + d[2] * q2) / det;
+    if (v < 0 || u + v > 1) return Infinity;
+    return (g0 * q0 + g1 * q1 + g2 * q2) / det;
+  }
+  var sunk = [], looked = 0, nh = 0;
+  Object.keys(Combat.HULLS).forEach(function (id) {
+    var s = placed(id), d = R.shipInterior(s);
+    if (!d) return;
+    nh++;
+    draw(s, gpu);
+    var g = d.geom, tris = [], uniq = {}, k = 0;
+    ['room', 'fittings'].forEach(function (n) {
+      var me = d.meshes[n];
+      if (me) me.f.forEach(function (f) {
+        var ix = f.i || f.v || f;
+        for (var j = 1; j + 1 < ix.length; j++) {
+          var t = [me.v[ix[0]], me.v[ix[j]], me.v[ix[j + 1]]];
+          if (Math.max(t[0][2], t[1][2], t[2][2]) > g.bulkZ - 0.3) tris.push(t);
+        }
+      });
+    });
+    rec.forEach(function (r) { if (r.k !== 'glow' && r.k !== 'outline') uniq[r.l + JSON.stringify(r.p)] = r; });
+    Object.keys(uniq).forEach(function (key) {
+      var r = uniq[key];
+      if (r.l === 'mark' && k++ % 9) return;                       // one in nine is plenty of plates
+      var mid = [0, 1, 2].map(function (a) { return r.p.reduce(function (z, p) { return z + p[a]; }, 0) / r.p.length; });
+      [[0, 0, 0], [0, g.floorY + 1.65, g.bulkZ + 0.35]].forEach(function (e) {
+        var dir = mid.map(function (v, a) { return v - e[a]; }), len = Math.hypot(dir[0], dir[1], dir[2]), near = Infinity;
+        tris.forEach(function (t) { var x = hit(e, dir, t); if (x > 0.05 && x < near) near = x; });
+        looked++;
+        if (near < BIAS[r.l] && (1 - near) * len < 0.04) sunk.push(id + ' ' + r.l + ' ' + mid.map(function (v) { return v.toFixed(2); }));
+      });
+    });
+  });
+  /* The Bollard has a box standing against the bulkhead, its top on a line with
+   * a strip of one panel: hidden from above, and it is behind it. */
+  var real = sunk.filter(function (x) { return !/^bollard mark .*-1\.38$/.test(x); });
+  check('no fitting on any hull is sunk in the slab it is mounted on', nh > 20 && !real.length,
+        nh + ' hulls, ' + looked + ' sight lines; ' + real.slice(0, 4).join('  '));
+  global.GLWorld = had;
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
