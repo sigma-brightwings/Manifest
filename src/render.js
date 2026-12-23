@@ -2277,12 +2277,20 @@
     if (bot && fz - bot.z > 1e-4 && fz - bot.z < RECESS_SLAB) th = fz - bot.z;
     var col = (at && at.col) || '#5a5f66';
     var mesh = { v: [], f: [], c: [] };
-    /* Its top and its underside; no sides - they would lie on the
-     * opening's own walls. */
+    /* Its top, its underside and its four edges (2026-12-22: without the
+     * edges its top and underside were two loose sheets, a 1 px line
+     * edge-on - interiors.test's NO SHEETS; the edges stand half a step
+     * inside the opening's walls, so they do not fight them). */
     mesh.v.push([x0, y0, fz], [x1, y0, fz], [x1, y1, fz], [x0, y1, fz],
                 [x0, y0, fz - th], [x1, y0, fz - th], [x1, y1, fz - th], [x0, y1, fz - th]);
     mesh.f.push([0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6]);
     mesh.c.push(col, col, shadeHex(col, 0.7), shadeHex(col, 0.7));
+    var edgeCol = shadeHex(col, 0.85);
+    for (var e = 0; e < 4; e++) {
+      var e1 = (e + 1) % 4;
+      mesh.f.push([e, e + 4, e1 + 4], [e, e1 + 4, e1]);
+      mesh.c.push(edgeCol, edgeCol);
+    }
     info.closed = true;
     info.size = [x1 - x0, y1 - y0];
     info.box = [x0, y0, x1, y1];
