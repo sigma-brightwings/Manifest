@@ -653,6 +653,25 @@ plate at the top or bottom of the shaft."
   Each phase now names the lift it belongs to and the test holds each lift
   to its own clock.
 
+### Changed (2026-12-22, the stations you left behind are let go)
+
+Astra, of the Crawler: "anything that will speed up the game ... is
+something we want to do." Every station model you had ever visited stayed
+loaded for the whole session, with everything built from it and its copy on
+the graphics card: tens of megabytes for each of the big ones. Now, when you
+arrive in a system, the models none of its stations use are let go, and
+their memory on the graphics card is given back. Coming back to one is like
+the first visit: it is fetched again while the jump tunnel is on screen, and
+it is the same station.
+
+Two leaks went with it. A ship or station mesh that any part of the game
+stopped using kept its buffers on the graphics card for the session (a
+ship's guns, for one, are rebuilt when you change them); those are now given
+back when the mesh is gone. And the cache of recoloured station meshes no
+longer holds on to every station it ever recoloured.
+
+**Saves:** unaffected. Nothing here is saved.
+
 ### Changed (2026-12-20, the transfer to the launch pad ends on the pad)
 
 Astra: "\"move to launch pad\" should also grant launch permission and
