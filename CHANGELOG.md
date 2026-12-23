@@ -40,6 +40,26 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-23, the cradles' hoist comes up flush into the hall floor)
+
+Astra, before 1.9.0, wanted the lifts fixed before any release.
+
+- **The cradle hoist's head comes up flush into the hall floor.** On every
+  cradle the hoist stopped 18-21 m under its opening in the hall floor. Its
+  car's level pad was drawn 85 m wide (cradle-m) where the car is 66 m,
+  because a sill of the station's under the car at rest was taken for part
+  of the car, and an 85 m pad would not fit the 79 m opening, so the lift
+  head fix for arm A refused it. The pad now takes its width from the car
+  alone, and the hoist rides up until its deck is level with the floor, the
+  opening plated round it like arm A's. An empty car still rests down in
+  its recess behind the blast doors.
+- **Arm A's pad on the cylinders is the car's width too** (64 m on the M,
+  was 82 m), for the same reason: a face under the car widened it.
+
+### Saves
+
+Unaffected.
+
 ### Fixed (2026-12-22, the cylinders' arm A lift rides flush at both ends)
 
 Astra, before 1.9.0: "Right now its head stops 37 m down inside a third

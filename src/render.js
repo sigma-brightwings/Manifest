@@ -1730,7 +1730,26 @@
     var px = -uy, py = ux;                                // across
     /* The footprint off the car's own vertices along its run and across it:
      * the cylinder's side bores run on a bearing, and an axis-aligned box
-     * round a car on a bearing is half again too wide. */
+     * round a car on a bearing is half again too wide.
+     *
+     * NOT A STATION FACE'S CORNERS (2026-12-23). splitMovers takes a face
+     * for the car by its centre, so a face of the station whose centre falls
+     * in the car's box comes with all its corners: on every cradle a sill
+     * across the hoist's bore under the car at rest reaches 9.7 m past the
+     * box each side (cradle-m), and the pad came out 85 m wide where the car
+     * is 66 m - wider than its 76 m bore, and than the 79 m opening in the
+     * hall floor its head comes up into, so the hoist stopped 18-21 m short
+     * of that floor (liftHeads: "the car's deck at the floor would not fit
+     * inside the opening"). Measured on every inclined car (59 of them):
+     * the art's own corners stand at most 0.7 m past the box (2% of it,
+     * rounding); the cradles' sill and a face under each cylinder's arm A
+     * car 9-10 m (15%); a face on the cylinders' arms B and C 5-6 m (6-7%).
+     * A corner more than STRAY_PAST of the box past it in plan is not the
+     * car's, and is left out. Arms B and C keep theirs for now: their bore
+     * mouths (boreMouth) look for the bore's walls within GATE_WIDE of the
+     * pad's half-width, measured with it, and a 3% cut lost them. */
+    var STRAY_PAST = 0.10;
+    var past = Math.max(mv.max[0] - mv.min[0], mv.max[1] - mv.min[1]) * STRAY_PAST;
     var hl = 0, hw = 0, seen = {};
     (carMesh && carMesh.f || []).forEach(function (fc) {
       for (var q = 0; q < fc.length; q++) {
@@ -1738,6 +1757,8 @@
         seen[fc[q]] = 1;
         var pv = carMesh.v[fc[q]];
         if (!pv) continue;
+        if (pv[0] < mv.min[0] - past || pv[0] > mv.max[0] + past ||
+            pv[1] < mv.min[1] - past || pv[1] > mv.max[1] + past) continue;
         var dx = pv[0] - mv.mid[0], dy = pv[1] - mv.mid[1];
         hl = Math.max(hl, Math.abs(dx * ux + dy * uy));
         hw = Math.max(hw, Math.abs(dx * px + dy * py));
@@ -4248,9 +4269,11 @@
    * flush with the deck plate". Sim seatRide's rideHome is the same stop,
    * so a called car leaves from where it was drawn. */
   function moverRest(mv) {
-    /* Flush into the floor at its head first (liftHeads, 2026-12-22): its
-     * empty slot would be a hole in that floor (Sim seatRide's rideHome). */
-    var low = mv.head || mv.foot || mv.landing;
+    /* Flush into the floor at its head (liftHeads, 2026-12-22): its empty
+     * slot would be a hole in that floor (Sim seatRide's rideHome). But a
+     * car with a recess at its foot behind blast doors rests down there, as
+     * it always has (the cradles' hoist, 2026-12-23: liftrecess.test). */
+    var low = mv.foot || mv.head || mv.landing;
     return low && typeof low.s === 'number' ? low.s : 0;
   }
   function moverPose(mv, frame, radiusKm) {

@@ -1,6 +1,9 @@
 /* lifthead.test.js - the cylinders' arm A rides flush at both ends: its
  * head comes up into the hall floor, and its foot stops at a landing in
- * the room under its mouth.
+ * the room under its mouth. The cradles' hoist comes up flush at its head
+ * too (2026-12-23): it stopped 18-21 m under its opening in the hall floor,
+ * because its pad was drawn wider than the opening (Render levelPad, a
+ * station face's corners taken for the car's).
  *
  *     node test/lifthead.test.js
  *
@@ -112,9 +115,9 @@ try {
       const info = (lib.heads || []).filter(function (r) { return r.node === mv.node; })[0];
       const tag = id + ' ' + mv.node;
       if (!info || !(info.built || (typeof info.why === 'string' && info.why.length > 8))) { mute.push(tag); return; }
-      if (/armBoreA/.test(mv.node) && !info.built) silentA.push(tag + ': ' + info.why);
+      if ((/armBoreA/.test(mv.node) || /^cradle-/.test(id)) && !info.built) silentA.push(tag + ': ' + info.why);
       if (!info.built) return;
-      if (!/armBoreA/.test(mv.node)) others.push(tag);
+      if (!/armBoreA/.test(mv.node) && !(/^cradle-/.test(id) && mv.node === 'hoistCar')) others.push(tag);
       headed.push(tag + ' +' + (info.rise * M).toFixed(0) + ' m');
       const L = mv.level, F = frame(mv), H = mv.head, fz = H.floor;
       const deck = L.top + mv.axis[2] * H.s;
@@ -151,6 +154,9 @@ try {
   check('every cylinder\'s arm A is', silentA.length === 0 &&
         ['cylinder-s', 'cylinder-m', 'cylinder-l'].every(function (id) { return headed.some(function (t) { return t.indexOf(id + ' armBoreACar') === 0; }); }),
         headed.join('; ') + (silentA.length ? '; not: ' + silentA.join('; ') : ''));
+  check('so is every cradle\'s hoist', ['cradle-s', 'cradle-m', 'cradle-l'].every(function (id) {
+    return headed.some(function (t) { return t.indexOf(id + ' hoistCar') === 0; });
+  }), headed.filter(function (t) { return /^cradle-/.test(t); }).join('; '));
   check('and no other lift (their heads are where the art meant)', others.length === 0, others.join(', '));
   check('its deck at the top is the floor\'s height', notFlush.length === 0, notFlush.join(', '));
   check('round the car the whole opening has floor', gaps.length === 0, gaps.join('; '));
@@ -197,21 +203,26 @@ try {
   let rides = 0, perched = [], tilted = [], offFloor = [], away = [], drawn = [];
   R.setMoverStates([]);
   R.setMoverRiders([]);
-  ['cylinder-s', 'cylinder-m', 'cylinder-l'].forEach(function (id) {
+  const rodeOn = {};
+  ['cylinder-s', 'cylinder-m', 'cylinder-l', 'cradle-s', 'cradle-m', 'cradle-l'].forEach(function (id) {
     R.assignPort(role, id);
     if (R.portModelFor(st) !== id) return;
     const lib = R.libPort(id), g = Gen.bayGeometry(st), n = Math.max(1, g.berths);
-    const mv = lib.movers.filter(function (m) { return /armBoreA/.test(m.node); })[0];
+    const mv = lib.movers.filter(function (m) { return /armBoreA/.test(m.node) || (/^cradle-/.test(id) && m.node === 'hoistCar'); })[0];
     if (!mv || !mv.head) return;
     const F = frame(mv), fz = mv.head.floor, L = mv.level;
-    if (Math.abs(R.moverPose(mv, null, st.radius) - mv.head.s) > 1e-9) drawn.push(id);
+    /* At rest: in the floor at its head, or behind its blast doors where
+     * its foot is a recess (the cradles' hoist; liftrecess.test). */
+    const restS = mv.foot ? mv.foot.s : mv.head.s;
+    if (Math.abs(R.moverPose(mv, null, st.radius) - restS) > 1e-9) drawn.push(id);
     for (let b = 0; b < n; b++) {
       if (!Gen.berthRoute(st, b)) continue;
       const p = Sim.arrivalPath(st, b);
       if (!p || p.rideMover !== mv.node) continue;
       rides++;
+      rodeOn[id.split('-')[0]] = (rodeOn[id.split('-')[0]] || 0) + 1;
       const tag = id + ' b' + b;
-      if (Math.abs(p.rideHome - mv.head.s) > 1e-9) away.push(tag);
+      if (Math.abs(p.rideHome - restS) > 1e-9) away.push(tag);
       /* The head end is the one that is not the foot. */
       const head = p.rideFoot === 1 ? 0 : 1;
       const k = p.rideAt, pl = [p[p.length - 2]].concat(p.through, [p[p.length - 1]]);
@@ -223,11 +234,12 @@ try {
       if (!(aC > F.k * mv.head.s + L.hlUp)) offFloor.push(tag + ' ' + ((aC - F.k * mv.head.s - L.hlUp) * M).toFixed(0) + ' m short of the car\'s end');
     }
   });
-  check('there are rides on arm A', rides > 0, rides + '');
+  check('there are rides on arm A', (rodeOn.cylinder || 0) > 0, (rodeOn.cylinder || 0) + '');
+  check('and on the cradles\' hoist', (rodeOn.cradle || 0) > 0, (rodeOn.cradle || 0) + '');
   check('at the top she stands a standoff over the hall floor', perched.length === 0, perched.join(', '));
   check('on and off the car at the top is level', tilted.length === 0, tilted.join(', '));
   check('and her stub off it ends on the floor past the car', offFloor.length === 0, offFloor.join(', '));
-  check('a car nobody has sent for rests flush in the floor', drawn.length === 0, drawn.join(', '));
+  check('a car nobody has sent for rests flush in the floor (a cradle\'s behind its doors)', drawn.length === 0, drawn.join(', '));
   check('and a ride sends for it from there', away.length === 0, away.join(', '));
 
   /* ---- 4. THE SAME MODEL, THE SAME HEAD AND LANDING --------------------- */

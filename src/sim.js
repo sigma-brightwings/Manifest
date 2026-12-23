@@ -7969,7 +7969,10 @@
      * rides: at the cylinders' arm A the foot is a landing in a room of
      * its own, and an empty car slot is in the hall floor (Render
      * moverRest, the same stop). */
-    var home = (lmv && lmv.head) || low;
+    /* ...unless its foot is a recess behind blast doors (the cradles'
+     * hoist, also brought up flush at its head on 2026-12-23): it rests
+     * down there, doors shut, as it always has (Render moverRest). */
+    var home = (lmv && lmv.foot) || (lmv && lmv.head) || low;
     p10.rideHome = home ? home.s : Math.max(rng[0], Math.min(rng[1], 0));
 
     /* ON AND OFF AN INCLINED CAR ALONG ITS RAILS (2026-11-04). A car in a
