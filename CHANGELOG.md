@@ -95,6 +95,31 @@ posted on the ship at all so maybe that can go under the F5 window."*
   checks in `test/liftshaft.test.js`, `test/fleettab.test.js` and
   `test/render.test.js`.
 
+### Fixed (2026-12-23, the planet in the bar's window at every station)
+
+Filming the 1.9.0-a video found the planet in the bar's window at only a
+few stations. A station's up is its orbit normal, not the way out from the
+planet, so the planet sits on the deck's horizon, and the window, on
+whatever wall the deck plan put it, mostly looked the other way (the bar
+window's own notes had taken the frame to be radial). The deck plan is not
+laid inside the station model, so the bar is now taken to be on the side of
+the hull that faces the planet: the world drawn behind the glass is turned
+(walk.js viewSky, main.js barSkyFrame) so the planet stands straight out of
+the window, its top edge ten degrees under level, with the stars over it.
+The turn is the smallest that does it, and the planet's lit side is where
+the star really puts it. Only the world seen through the bar's glass is
+turned, from a camera of its own: the deck, the ship, the berths, the lifts
+and the doors are drawn exactly as before.
+
+Measured over every station in orbit in the `kawartha` galaxy (1,723 in 512
+systems): the planet's top edge and the stars over it come through the
+glass at all 1,723, against the planet showing at all at about 1,050
+before. Its centre is in the glass at all but 13, where the planet is so
+close it fills more than the window. test/barsky.test.js holds 107 of them
+in 15 systems. Looked at headless at Threshold Dock, Tessellate Terminal,
+Longshore Station, Lantern Station (Pertar's 110-degree giant) and Kestrel
+Yard (round a moon). Not played on the Crawler. Saves unaffected.
+
 ## 1.9.0-a "Small Stellated Dodecahedron" (2026-12-22)
 
 Astra, 2026-12-22: "we're calling this v1.9.0a". The number is written
