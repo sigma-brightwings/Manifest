@@ -348,6 +348,12 @@ function deckStarts(whole) {
   whole.items.forEach(function (it) {
     if (it.kind === 'climb' && whole.decks[it.to]) out.push([whole.decks[it.to], { x: it.tx, z: it.tz }]);
   });
+  /* The Carrier's hoist (shipdeck.js launchBay, 2026-12-22): you step off
+   * it at either gate, on either of its decks. */
+  if (whole.launch) whole.launch.hoist.stops.forEach(function (dk) {
+    var hz = whole.launch.hoist;
+    [hz.z1 + 0.6, hz.z0 - 0.6].forEach(function (z) { out.push([whole.decks[dk], { x: hz.x, z: z }]); });
+  });
   return out;
 }
 var lowUpright = [];

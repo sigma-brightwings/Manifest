@@ -22327,6 +22327,47 @@
     return out;
   }
 
+  /* YOUR CRAFT ON THE CARRIER'S BERTHS (2026-12-22). Astra: "launch 2x M
+   * hulls at a time". The M hulls of your fleet berthed at the port she is
+   * docked at, as hangarCraft's S hulls are, one to a berth, forward first:
+   * each in her own model at her own fitted length, stood on her gear on
+   * the platform, nose forward, and carried up and down with it. */
+  function berthCraft(ship, plan) {
+    var G = global.Game, out = [];
+    if (!G || !G.fleet || !ship.docked || !plan.launch) return out;
+    var HL = global.Combat && global.Combat.HULLS;
+    var lb = plan.launch, b0 = lb.berths[0], L = lb.spec || {};
+    var room = { w: b0.x1 - b0.x0, l: b0.z1 - b0.z0, h: Math.min(L.head || Infinity, (L.drop || Infinity) - (L.slab || 0)) - 0.05 };
+    G.fleet.forEach(function (r) {
+      var h = HL && HL[r.hullId];
+      if (out.length >= lb.berths.length || r.port !== ship.docked || !h || h.size !== 'M') return;
+      var st = berthMesh(r.hullId);
+      /* Folded (ShipDeck.stowMesh) she still has to fit the berth: one
+       * that is narrower than the widest folded M hull leaves her out. */
+      if (!st || st.size.w > room.w || st.size.l > room.l || st.size.h > room.h) return;
+      out.push({ mesh: st.mesh, hullId: r.hullId, id: r.id });
+    });
+    return out;
+  }
+  /* An M hull as she stands on a berth: at her own length, her gear's
+   * feet at y 0, folded for stowage (2026-12-23, ShipDeck.STOW), and her
+   * size so. Cached on her model per hull, since two hulls can share one. */
+  function berthMesh(hullId) {
+    var HL = global.Combat && global.Combat.HULLS, h = HL && HL[hullId], F = global.HullFit || {}, SD = global.ShipDeck;
+    var lib = h && libHull(HULL_ASSIGN[h.mesh] || HULL_ASSIGN.courier);
+    if (!lib) return null;
+    var len = (F[hullId] && F[hullId].len) || CRAFT_LEN, key = hullId + '@' + len;
+    lib._berth = lib._berth || {};
+    if (!lib._berth[key]) {
+      var minY = Infinity;
+      lib.v.forEach(function (v) { if (v[1] < minY) minY = v[1]; });
+      var m = { v: lib.v.map(function (v) { return [v[0] * len, (v[1] - minY) * len, v[2] * len]; }), f: lib.f, c: lib.c };
+      if (SD && SD.stowMesh) m = SD.stowMesh(m, hullId);
+      lib._berth[key] = { mesh: m, size: SD && SD.meshSize ? SD.meshSize(m) : { w: 0, h: 0, l: 0 } };
+    }
+    return lib._berth[key];
+  }
+
   /* THE RAMP'S COLOURS (2026-12-12, Astra's Crawler airlock playtest).
    * `plan.palette` is the palette's NAME ('civil', 'navy', ...), and the
    * ramp was handed that string as its palette: every `pal.x` on it was
@@ -22428,6 +22469,19 @@
       var tp = d.plan.tram;
       if (tp) parts.push({ mesh: d.meshes.tram, off: [tp.x || 0, d.plan.deckY[tp.deck || 'junction'], tz] });
       if (d.plan.hangarPads) hangarCraft(ship, d.plan).forEach(function (pc) { parts.push(pc); });
+      /* THE LAUNCH DECK (shipdeck.js launchBay, 2026-12-22): each berth's
+       * platform where its elevator has it, what stands on it with it, and
+       * the hoist where it is. */
+      if (d.plan.launch && d.meshes.launch && SD.berthTop) {
+        var lb = d.plan.launch, craft = berthCraft(ship, d.plan);
+        lb.berths.forEach(function (b, bi) {
+          var by = SD.berthTop(d.plan, bi);
+          parts.push({ mesh: d.meshes.launch.platforms[bi], off: [0, by, 0] });
+          var bc = craft[bi];
+          if (bc) parts.push({ mesh: bc.mesh, off: [(b.x0 + b.x1) / 2, by, (b.z0 + b.z1) / 2] });
+        });
+        parts.push({ mesh: d.meshes.launch.hoist, off: [0, SD.hoistY(d.plan), 0] });
+      }
     }
     /* THE WAYS INTO ANOTHER SPACE (2026-12-12, Astra's tram playtest): the
      * tram platforms' gates and the escape trunks' hatches as open as they
@@ -23127,7 +23181,7 @@
     BOLT_MIN_W: BOLT_MIN_W, BOLT_MAX_W: BOLT_MAX_W, BOLT_SEGS: BOLT_SEGS,
     SHIP_LEN: SHIP_LEN, TRUE_LEN: TRUE_LEN, hullLength: hullLength,
     BRIDGE: BRIDGE, bridgeSpec: bridgeSpec, bridgeFrame: bridgeFrame, bridgeCutMesh: bridgeCutMesh,
-    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, LIFT_HEAD: LIFT_HEAD, liftHeadMesh: liftHeadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
+    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, LIFT_HEAD: LIFT_HEAD, liftHeadMesh: liftHeadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, berthCraft: berthCraft, berthMesh: berthMesh, groundPatch: groundPatch,
     OUTSIDE_CROUCH: OUTSIDE_CROUCH,
     drawAttitudeLadder: unblurred(drawAttitudeLadder),
     drawFlightPathMarker: drawFlightPathMarker,
