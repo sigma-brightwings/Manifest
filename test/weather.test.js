@@ -685,6 +685,11 @@ console.log('--- a sky in flight ---');
   check('no flight sky through a shed roof', /if \(flySky && rock\) \{ flySky = null; groundSkyNow = null; \}/.test(msrc));
   check('the dark wash is light under plain overcast, heavy in a storm',
         /wx\.gloom \* \(0\.30 \+ 0\.45 \* Math\.min\(1, wx\.storm \/ 0\.8\)\)/.test(msrc));
+  /* 2026-12-21: the murk was laid over the F2 chart while the hull sat in
+   * a cloud deck ("launching from a foggy planet causes this"). */
+  var body = function (name) { var i = msrc.indexOf('function ' + name + '('); return msrc.slice(i, msrc.indexOf('\n  }', i)); };
+  check('no weather over the orbit map, from outside', /mapMode\(\)\) return;/.test(body('drawOutsideWeather')));
+  check('nor through the canopy in the map', /mapMode\(\)\) return;/.test(body('drawCanopyWeather')));
 })();
 
 /* ---- whose sun (2026-12-16) ----------------------------------------------

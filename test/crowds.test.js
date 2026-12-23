@@ -252,14 +252,28 @@ function cast(S, o, d) {
     var d = R.shipInterior({ hullId: id, bornId: id + '-1', dryMass: h.dryMass, cargo: ld[1] }), p = d.plan;
     var S = soup(d.meshes.room), cg = p.rooms.filter(function (r) { return r.kind === 'cargo'; })[0];
     var joins = p.doors.filter(function (dd) { return /^nv-join/.test(dd.id); }), shut = [], blocked = [];
+    /* AT HER SMALLER SIZE (2026-12-23; Astra: "make the ships smaller too").
+     * Two doors where the run from the hold to her decks is long enough to
+     * be built twin (navaldeck.js passRun, TWIN_MIN 8 m); at 180 m the
+     * Carrier's is under 2 m, one passageway by passRun's own rule. And the
+     * Capital's join is off her passage, aft of the airlock, not through a
+     * hold (her hold is hosted in the decks, shipdeck.js HOSTED): its way
+     * is still cast both ways, but there is no hold for cargo to block. */
+    var runOf = function (dd) {
+      var lb = p.rooms.filter(function (r) { return r.id === (dd.a === (cg && cg.id) || dd.a === 'passage' ? dd.b : dd.a); })[0];
+      return lb ? Math.max(lb.x1 - lb.x0, lb.z1 - lb.z0) : 0;
+    };
+    var wantJoins = joins.length && runOf(joins[0]) >= 8 ? 2 : 1;
+    var viaHold = joins.length && cg && (joins[0].a === cg.id || joins[0].b === cg.id);
     joins.forEach(function (dd) {
       var y = p.deckY[dd.deck] + 1.2, o = [dd.wall[0] - 0.6, y, dd.zc], need = dd.wall[1] - o[0] + 0.3;
       var far = [o[0] + need + 0.3, y, dd.zc];
       if (!(cast(S, o, [1, 0, 0]) > need) || !(cast(S, far, [-1, 0, 0]) > need)) shut.push(dd.id);
       var inX = Math.abs(dd.wall[1] - cg.x0) < 1e-3 ? function (o2) { return cg.x0 + o2; } : function (o2) { return cg.x1 - o2; };
-      if (![0.4, 0.8, 1.2].every(function (o2) { return Walk.standable(p.decks.main, inX(o2), dd.zc); })) blocked.push(dd.id);
+      if (viaHold && ![0.4, 0.8, 1.2].every(function (o2) { return Walk.standable(p.decks.main, inX(o2), dd.zc); })) blocked.push(dd.id);
     });
-    if (ld[0] === 'empty') check(id + ': two doors from the hold onto her decks', joins.length === 2, joins.length + '');
+    if (ld[0] === 'empty') check(id + ': ' + (wantJoins === 2 ? 'two doors' : 'a door') + ' from ' + (viaHold ? 'the hold' : 'her deck') + ' onto her decks',
+                                 joins.length === wantJoins, joins.length + ' (run ' + (joins.length ? runOf(joins[0]).toFixed(1) : '-') + ' m)');
     check(id + ' (' + ld[0] + '): each is a doorway through the wall, from both sides', joins.length && !shut.length, shut.join(', '));
     check(id + ' (' + ld[0] + '): and no cargo stands in front of it', joins.length && !blocked.length, blocked.join(', '));
   });

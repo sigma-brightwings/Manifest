@@ -112,10 +112,16 @@ Object.keys(N.FLATS).forEach(function (h) {
 });
 check('exactly one stair between the flat and the deck over it, on every hull with a flat', !pairBad.length,
       Object.keys(N.FLATS).join(', ') + (pairBad.length ? ': ' + pairBad.join(', ') : ''));
-var landBad = [], landings = 0;
+/* 2026-12-23: her flat is deck 1 under the cockpit now, on the lift
+ * (shipdeck.js STACK, Astra's "three decks, one of which is the reactor
+ * room"), and nothing climbs to it: the lift is the way in, and every
+ * livery's flat has the lift's landing. Any stair, ladder or trunk put back
+ * one day is held to the same rules as before. */
+var landBad = [], landings = 0, stacked = !!SD.STACK.crawler;
 ['civ', 'syn', 'navy'].forEach(function (liv) {
   var p = R.shipInterior(ship('crawler', { livery: liv })).plan;
   if (!p.decks || !p.decks.flat) { landBad.push(liv + ' no flat'); return; }
+  if (stacked && !p.decks.flat.doors.some(function (d) { return d.id === 'lift-flat' && d.lift; })) landBad.push(liv + ' no lift landing on the flat');
   p.items.filter(function (it) { return it.kind === 'climb'; }).forEach(function (it) {
     var dp = p.decks[it.deck];
     landings++;
@@ -139,8 +145,8 @@ var landBad = [], landings = 0;
     });
   });
 });
-check('no landing of the Crawler\'s stairs, ladders, scuttles or trunks stands in a doorway, on furniture, or at the glass',
-      landings > 0 && !landBad.length, landings + ' landings' + (landBad.length ? ': ' + landBad.slice(0, 6).join('; ') : ''));
+check('no landing of the Crawler\'s stairs, ladders, scuttles or trunks stands in a doorway, on furniture, or at the glass (her flat on the lift)',
+      (stacked || landings > 0) && !landBad.length, landings + ' landings' + (landBad.length ? ': ' + landBad.slice(0, 6).join('; ') : ''));
 /* Every room of the flat still reached with one stair and the trunks, at
  * sea, at GQ, and at GQ with the tram out (devharness checkDecks). */
 var reachBad = [];
@@ -273,7 +279,9 @@ console.log('--- the tram runs clear of the lift\'s well (2026-12-16) ---');
     });
     if (!Walk.standable(deckPlan, tx, t.offA) || !Walk.standable(deckPlan, tx, t.offB)) offBad.push(id);
   });
-  check('there are trams to look at, the Crawler\'s among them', hulls.indexOf('crawler') >= 0, hulls.join(', '));
+  /* Not the Crawler's since 2026-12-23: nothing of hers is far enough aft
+   * to ride to (shipdeck.js STACK). */
+  check('there are trams to look at', hulls.length > 0 && (SD.STACK.crawler ? hulls.indexOf('crawler') < 0 : hulls.indexOf('crawler') >= 0), hulls.join(', '));
   check('at no point of its run is a tram car in a lift\'s well', !inWell.length, inWell.join('; '));
   check('every tram gate is centred on its tramway and inside it', !gateBad.length, gateBad.join('; '));
   check('each platform\'s end wall opens exactly onto the tramway', !mouthBad.length, mouthBad.slice(0, 6).join('; '));
