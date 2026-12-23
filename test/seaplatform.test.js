@@ -653,9 +653,11 @@ console.log('--- each hull on the deck, under her dome ---');
         if (/^!/.test(rig.c[ri]) || hi - lo > 1e-7 || ah < a0 || al > a1 || bhi < -bh || bl > bh) return;
         var dz = lo - L.deck;
         if (Math.abs(dz - zMin) < 0.00005) lie.push('pad ' + (p.k + 1) + ' at ' + (dz * 1000).toFixed(2) + ' m');
-        /* Between the hub's edge and the pad's own deck, what the walker's floor is
-         * laid on must be under it by enough for the depth buffer. */
-        if (al > L.hub + 0.002 && ah < p.ring - p.dome * 1.11 && dz > -0.0005 && dz < zMin) proud++;
+        /* The girder the tube rides on, hub wall to drum (over half the tube
+         * long, and nothing else in the span is): under the walker's floor
+         * by enough for the depth buffer, and not proud of it, where the
+         * cut would open it into a trough. */
+        if (al > L.hub - 0.001 && ah < p.ring - p.dome * 0.95 && ah - al > L.tube / 2 && dz > -0.0005 && dz < 0.002) proud++;
       });
     });
     check('no level face of the rig lies in the plane it starts at', lie.length === 0, lie.slice(0, 4).join('; '));
@@ -811,6 +813,16 @@ console.log('--- each hull on the deck, under her dome ---');
     Walk.armHangar(plan, function () { return op; });
     var sp = plan.spawn, q = Walk.hangarToShip(plan.hangar, sp.x, sp.z), foot = plan.hangar.foot;
     if (!Walk.standable(plan, sp.x, sp.z)) stuck.push(id);
+    /* WITH HER RAMP UP, which is when it caught you: the old place was on
+     * the ramp, or the lift, and that is floor only while it is down. The
+     * first draft of this asked with it down and passed on the old spawn. */
+    if (op.ramp && q.x > op.ramp.x0 && q.x < op.ramp.x1 && q.z > op.footZ && q.z < op.ramp.hinge) stuck.push(id + ' on her own ' + op.ramp.mode);
+    s.airlock.ramp = 0;
+    var wu = Walk.start(plan), ux = wu.x, uz = wu.z;
+    if (!Walk.standable(plan, ux, uz)) stuck.push(id + ' with her ramp up');
+    for (var ku = 0; ku < 30; ku++) Walk.step(wu, { w: true }, 1 / 30);
+    if (Math.hypot(wu.x - ux, wu.z - uz) < 1) stuck.push(id + ' cannot walk forward with her ramp up');
+    s.airlock.ramp = 1;
     if (op.headroom(q.x, q.z) < op.STAND_CLEAR) under.push(id);
     if (Math.hypot(sp.x - foot.x, sp.z - foot.z) > 12) far.push(id + ' ' + Math.hypot(sp.x - foot.x, sp.z - foot.z).toFixed(1) + ' m');
     /* Forward, as you are facing: the first thing anybody presses. */

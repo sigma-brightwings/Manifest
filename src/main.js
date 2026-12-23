@@ -9921,6 +9921,12 @@
       G.t += G.lastDtSim;
       G.arrivalPose = null;
       Sim.updateDockedShip(G.ship, G.sys, G.t);
+      /* And the ship you are visiting, at the same instant (2026-12-23).
+       * The walk posed her before the clock moved, and a planet goes some
+       * hundreds of metres in a frame: in a station's bay, drawn in her own
+       * frame, nobody could tell, but out of her windows at a sea platform
+       * the rig stood half a kilometre off and shook. */
+      if (G.aboard && G.aboard.how === 'berth') poseVisitor();
     } else if (!G.paused && G.ship.landed && !G.ship.crashed && G.ship.landedAt) {
       /* ON THE GROUND, ON PURPOSE (2026-10-16). A clean touchdown on open
        * ground is a place on the world now, riding its spin, with the clock
@@ -13805,6 +13811,12 @@
       /* The ship you are spacewalking to is drawn as a ship, with her ramp
        * and her rooms (drawEvaView), not as traffic. */
       if (s.spec && ((G.eva && G.eva.tg && s.spec === G.eva.tg.spec) || (G.aboard && G.aboard.spec === s.spec))) continue;
+      /* Nor the ship you are aboard of on a sea pad (2026-12-23): she is
+       * drawn as the hull you are walking, and since she is walked on her
+       * own pad (boardAtBerth) the traffic's copy of her stood exactly in
+       * the same place, its plating across her windows. */
+      if (G.aboard && G.aboard.how === 'berth' && G.aboard.port && G.aboard.port.seaPlatform &&
+          s.route && s.route.id === G.aboard.route.id) continue;
       var sp = cam.project(s.pos);
       /* CLOSE ENOUGH TO TOUCH (the spacewalk, 2026-10-31): a hull you are
        * floating beside fills the view while her middle is off screen or

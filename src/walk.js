@@ -1191,10 +1191,9 @@
    * reach over that. So it is looked for, now that there is a hull to ask:
    * the nearest place to the foot of her ramp where you can stand up
    * straight, off the ramp, with three metres to walk, and FROM WHICH THERE
-   * IS A WAY TO THE TUBE - the floor is flooded from the tube's door, half a
-   * metre a step. The first draft only looked for open floor, and put you
-   * behind the Crawler's lift, in the pit her skirts close on every side but
-   * forward. Of two places about as near, the one on the side away from the
+   * IS A WAY TO THE TUBE, looked for half a metre a step. The first draft
+   * only looked for open floor, and put you behind the Crawler's lift, in
+   * the pit her skirts close on every side but forward. Of two places about as near, the one on the side away from the
    * hub, which is the side she is open on. Facing as near toward the hub as
    * the three metres allow. */
   var STEP_OUT_MIN_M = 1.6, STEP_OUT_MAX_M = 20, STEP_OUT_RUN_M = 3, STEP_OUT_GRID_M = 0.5;
@@ -1222,23 +1221,43 @@
       }
       return null;
     }
-    var ox = room.x1, oz = (way.z0 + way.z1) / 2, seen = { '0,0': 1 }, queue = [[0, 0]], near = [];
-    for (var n = 0; n < queue.length; n++) {
-      var i0 = queue[n][0], j0 = queue[n][1], X0 = ox + i0 * g, Z0 = oz + j0 * g;
-      var dx = X0 - foot.x, dz = Z0 - foot.z, far = Math.sqrt(dx * dx + dz * dz);
-      if (far >= STEP_OUT_MIN_M && far <= STEP_OUT_MAX_M) near.push([far + 0.5 * dx / far, X0, Z0]);
-      for (var k = 0; k < 4; k++) {
-        var i = i0 + (k === 0 ? 1 : k === 1 ? -1 : 0), j = j0 + (k === 2 ? 1 : k === 3 ? -1 : 0), key = i + ',' + j;
-        if (i > 2 || seen[key]) continue;
+    /* The way to the tube is walked from the place, not the whole pad from
+     * the tube: nearest the door first, a few hundred steps find it,
+     * where flooding the big pads was up to half a second in the frame she
+     * docks. What a search has been over without finding the door is
+     * `seen`, and no place in there is asked again. */
+    var ox = room.x1, oz = (way.z0 + way.z1) / 2, seen = {}, near = [];
+    function toTube(i0, j0) {
+      /* Cells waiting, by how many steps off the door each would be with
+       * nothing in the way; always on from the nearest. */
+      var wait = [], low = Infinity;
+      function ask(i, j) {
+        var key = i + ',' + j, d = Math.abs(i) + Math.abs(j);
+        if (i > 2 || seen[key]) return;
         seen[key] = 1;
-        if (floor(ox + i * g, oz + j * g)) queue.push([i, j]);
+        if (d && !floor(ox + i * g, oz + j * g)) return;
+        (wait[d] = wait[d] || []).push([i, j]);
+        low = Math.min(low, d);
       }
+      ask(i0, j0);
+      while (low < wait.length) {
+        if (!wait[low] || !wait[low].length) { low++; continue; }
+        if (!low) return true;
+        var at = wait[low].pop();
+        ask(at[0] + 1, at[1]); ask(at[0] - 1, at[1]); ask(at[0], at[1] + 1); ask(at[0], at[1] - 1);
+      }
+      return false;
+    }
+    var ci = Math.round((foot.x - ox) / g), cj = Math.round((foot.z - oz) / g), rn = Math.ceil(STEP_OUT_MAX_M / g) + 1;
+    for (var i1 = ci - rn; i1 <= Math.min(2, ci + rn); i1++) for (var j1 = cj - rn; j1 <= cj + rn; j1++) {
+      var dx = ox + i1 * g - foot.x, dz = oz + j1 * g - foot.z, far = Math.sqrt(dx * dx + dz * dz);
+      if (far >= STEP_OUT_MIN_M && far <= STEP_OUT_MAX_M) near.push([far + 0.5 * dx / far, foot.x + dx, foot.z + dz, i1, j1]);
     }
     near.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]; });
     for (var c = 0; c < near.length; c++) {
       if (!clear(near[c][1], near[c][2])) continue;
       var yaw = heading(near[c][1], near[c][2]);
-      if (yaw === null) continue;
+      if (yaw === null || seen[near[c][3] + ',' + near[c][4]] || !toTube(near[c][3], near[c][4])) continue;
       plan.spawn = { x: near[c][1], z: near[c][2], yaw: yaw };
       return;
     }
