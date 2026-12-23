@@ -528,7 +528,34 @@ lasers, the dock clunk — and unmutes on your first keypress.
   the lift lobby on the bridge deck. Get up (**O**), walk there and press
   **E** at the set. It opens a window of its own, with an inbox and a call
   list (**Tab** changes between them, **Enter** opens a line, **Esc** or
-  **E** leaves). No F-key opens it. Nothing can be called yet.
+  **E** leaves). No F-key opens it. (2026-12-21: it is wired, and there is
+  somebody to call.)
+  - **The lists.** **Tab** inbox / call, **▲ ▼** pick, **Enter** opens,
+    **X** deletes a letter, **Esc** or **E** leaves. A dim line says under
+    it why it cannot be called.
+  - **A letter.** **Enter** gives the answer picked with **▲ ▼**, **C** calls
+    back whoever wrote, **X** deletes, **Esc** back to the inbox.
+  - **A call** is a line of text: type, **Backspace** deletes, **Enter**
+    shows what it was read as, **Enter** again sends. **Esc** clears the
+    read, then the line, then hangs up. When it says *did not follow*,
+    **▲ ▼** picks one of the two readings offered and **Enter** takes it,
+    or edit the line; that costs nothing. A weighty read (a threat, paying,
+    an order to a ship) the model reached on its own asks once more: **Enter**
+    is yes, **Esc** edits. The footer always says which reader is reading.
+  - **Send to a registration** (the last line of the call list): type the
+    code, AB-1234, **Enter**, then the message, **Enter** to read it and
+    **Enter** to send. The answer comes back as a letter. **Esc** steps back.
+  - **What it costs.** A relay is 60 cr here, 120 cr plus 12 cr a light
+    year elsewhere (at most 480), and 40 cr each price you ask. Your own
+    ships, captains, the offices, the Syndicate and letters are free.
+  - **Knowing it is waiting.** A lamp on the right of the screen (bottom
+    right in flight, top right on foot aboard): amber while letters or a
+    call wait, red and blinking with the seconds left while a call rings.
+    A chime with it, and a **RADIO** line at the foot of the **F4** contact
+    list. A ringing call drops time warp to 1× and holds it there; walk to
+    the set and **Enter** on the top line of the call list picks up. Left
+    to ring out, it becomes a letter you can call back. None of the three
+    opens the radio.
 - **Combat balance.** 875 automated tests pin the mechanisms — witness logic,
   missile guidance, trade-in maths — but whether a pirate fight is FUN at these
   numbers is a judgement no test can make. Damage, ranges and prices all live at

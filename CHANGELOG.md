@@ -40,6 +40,50 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-21, one launcher)
+
+- Two developer launchers were built on two branches, both opened by
+  `--launcher`. They are one now: the launcher window opens first, and its
+  **TEST RANGE** button opens the form that starts you in any ship, with
+  any crew, fit, money and place. `--scenario=<file>` and `--workshop`
+  still open what they name, with no launcher in the way.
+
+### Added (2026-12-19)
+
+- **The developer launcher.** On a developer's run (from source, or the
+  built app started with `--dev`) a launcher opens before the game: seed,
+  start (normal, mining, showcase, arrival), the developer panel, Play,
+  the four designers, the plans folder, Run tests with its output, and the
+  crash log. A release still opens the game directly.
+  `tools/make-dev-shortcut.ps1` makes a "Manifest (dev)" desktop shortcut.
+- **The station and ship designers.** Ground, Orbit, Floating (water or
+  cloud) and Ship, inside the game. Pieces come in Astra's groups (entry,
+  berths, elevators, concourses, interstitial, crew ways) and from the game
+  itself: every hull type is a berth, every module kind and every
+  subsystem is a section, and a console belongs to its room type (the
+  survey room serves stellar cartography and geophysics alike). Stamps lay
+  down the usual arrangements: a berth row, a concourse block, a lift core.
+  The 45-degree angled cargo elevator, the vertical pad lift, cargo and
+  passenger lifts, stairs and inclined ladders join decks; doors come as
+  doors, blast doors (wall-wide, as the bays have), airlocks and hatches.
+- **Checks in words.** Every room reachable from the entry; every berth
+  flyable by a ship of its size (berths and gaps sized from the measured
+  hulls); crew elevators and catwalks only once the entry and the ship
+  paths pass. **The power flow chart**: power runs from the reactor
+  outward through the hallways, and an instrument with no powered path, or
+  no mount on the hull edge, is carried, not usable, with the reason.
+- **Rule settings that work together.** Berth counts by size and their
+  order, read by the generator for orbital and ground ports, each from its
+  own kind's rules; the defaults are the old numbers, so no station has
+  moved. One share per kind says how often a plan stands in. The market
+  desk, crew hall and bar are not switches: hiring, trade and talk depend
+  on them, so every station plan must have them, and the check says why.
+  Plans say which roles and sizes they suit.
+- **Plans are files** in `data/stations/`, saved through a bridge that only
+  a developer's run has and that reaches that one folder. `npm run plans`
+  bakes the finished ones into `src/station-plans.js`. Walk it puts you on
+  foot in the plan.
+
 ### Fixed (2026-12-23, the planet in the bar's window at every station)
 
 Filming the 1.9.0-a video found the planet in the bar's window at only a
@@ -65,6 +109,150 @@ in 15 systems. Looked at headless at Threshold Dock, Tessellate Terminal,
 Longshore Station, Lantern Station (Pertar's 110-degree giant) and Kestrel
 Yard (round a moon). Not played on the Crawler. Saves unaffected.
 
+### Changed (2026-12-23, the Crawler's three decks)
+
+Astra: "The Crawler is a station that has engines on it and ships whole
+station modules for assembly; it should be large. There's only two or three
+decks though, and it also has a pilot's seat and can be flown from the
+cockpit. Three decks, one of which is the reactor room and below that, the
+crew quarters, FTL-radio room, an OPS section for engineering." She chose
+reactor, crew, holds, and to keep her at 164 m.
+
+- **Under her cockpit, on the lift, three decks.** Deck 1 is her reactor:
+  reactor control, the reactor, its tunnel and the auxiliary machinery,
+  with the lift's landing into control. Deck 2 is her crew: quarters,
+  medbay, life support, the radio room and **OPS** (where her drive is run
+  from; it used to be the engine room at the far end of the tram), all off
+  a passage of its own. Deck 3 is the holds and the airlock. The cockpit,
+  the bridge and the pilot's seat are where they were.
+- **No junction, no tram, no stair.** Nothing of hers is far enough aft to
+  ride to any more, and the lift is the way to every deck.
+  (`shipdeck.js` `STACK`, `stackFlat`, `stackMesh`.)
+- **An escape trunk out of the reactor deck.** Asked whether the reactor
+  deck needed a second way out, Astra: "Add escape trunk". It drops from the
+  aft end of the auxiliary machinery room into OPS, on deck 2, beside the
+  walkway. It is the same cage, hatch, signs and lamps as every other
+  trunk.
+- Her bunks and beds are her crew deck's, so nobody aboard walks to a bunk
+  on the holds deck.
+- **`src/hullfit.js` was edited by hand for her ramp:** her airlock deck is
+  5.2 m lower in her, so `drop` is 40.778 (it was 45.978) and `dropRoom` is
+  41. `tools/fit-hulls.js crawler`, run against the new decks, keeps her
+  164 m but would move her cockpit 3.5 m up and 2.5 m forward in her model.
+  At the old place every room still sits inside her, so the old place is
+  kept. Rerunning the whole tool will move it.
+- Tests: `test/crawlerstack.test.js` is new (ships group). `shipdeck` and
+  `crawlerdecks` hold her new stack where they held the junction and tram.
+
+**Saves:** unaffected. Her decks are built from her hull every time, and no
+save records them.
+
+### Fixed (2026-12-23, the smaller Capital and Carrier, against 1.9.0-a)
+
+Merging 1.9.0-a's crowds and twin passageways into the smaller ships found
+what moving the Capital's rooms into her decks had left behind:
+
+- **Her crew no longer walk out of the hull to go to bed.** The bunks people
+  lie in, the medbay's beds and the hold's crates are boxes of their own,
+  and stayed where their rooms were built when the rooms moved; two of her
+  crew walked to bunks in mid-air at the tower's foot.
+- **The way onto her decks is a doorway, not plating**, and two of them:
+  the join is through her passage's wall, aft of the airlock, and that wall
+  had no hole (the hold's had the same fault, fixed in 1.9.0-a). The wall
+  is now 3 m long, room for the twin passageways a 21 m run is built as.
+- **No wall across her airlock.** The bulkhead between the passage and a
+  hold aft of it was still drawn, 24 m long, to the hold in the decks
+  (`lockroom.test.js` had been red since the Capital shrank).
+- **Her hold has a door you can walk through**, onto the cross-passage
+  forward of it, from both sides.
+- **The Carrier's second-deck passage is a pair again**, on its own sides:
+  her aft end moved in 2 m so a compartment's end is clear of it.
+- `crowds.test.js` asks for two doors from the hold only where the run is
+  long enough to be built twin, and for no cargo in front of a join that
+  is not through a hold.
+
+**Saves:** unaffected. Interiors are generated, never saved.
+
+### Changed (2026-12-23, warships at their hulls' own lengths)
+
+Astra: "make the ships smaller too they don't need to be that fuckin'
+big", and, asked whether freight shrinks with them, "Shrink warships only".
+
+- Warships and service ships in the sky are drawn at the length their
+  hull is fitted at, not 1.5 to 6.5 times it: the naval cutter 240 m to
+  37 m, a capital 520 m to 150 m (the length you walk her decks; an L
+  capital is 195 m), interceptors 55 to 33, mercenaries 70 to 34, pirates
+  62 to 40, rescue tenders 95 to 29, port tugs 70 to 25, the Syndicate
+  heavy 130 to 31.
+- Freighters, tankers, waste haulers, liners and bulk carriers are as they
+  were: their size is their hold, and the economy reads it.
+- A cutter and a tender no longer queue for a station's large bay; a
+  capital still does.
+- No seed moves: each ship's size draw is still taken.
+- `test/patrolsize.test.js` (ships group) holds each class to its hull.
+
+**Saves:** unaffected. A ship's size is generated, never saved.
+
+### Changed (2026-12-21, the Capital and the Carrier are smaller, with fewer rooms)
+
+Astra, aboard the Capital: "There are too many rooms for how little stuff
+there is in those rooms", then "Cut the room count", then "make the ships
+smaller too they don't need to be that fuckin' big".
+
+- The Capital is 150 m long (was 250) and the Carrier 180 m (was 300).
+  Everything about them shrinks with them: the bridge up the tower, the
+  drop to the ground, the bay a port needs to take her.
+- Deck heights stay as they were, so each ship now has fewer compartments,
+  not smaller ones. The Capital has four decks of four compartments where
+  she had seven; she went from 124 rooms to 77. The Carrier went from 208
+  to 97.
+- The Carrier is only 14 m deep inside at her new size, so her gallery
+  deck is gone. Its catapult machinery and ready rooms are at the ends of
+  her hangar deck, and her CIC is on her second deck. The hangar sits
+  straight under the flight deck, in two bays, 6.8 m high.
+- The Capital's CIC is beside the lift landing, where her narrower tower
+  has room for it.
+- The Capital's crew quarters, turret seat, medbay, life support and hold
+  are now in her main deck, in the compartment by the way in from her
+  tower's foot. The foot of the tower keeps the lift and the airlock. At
+  150 m her hull steps in just aft of the tower, and those rooms would
+  have stood out of her side.
+
+### Saves (2026-12-21)
+
+- Survive. Nothing saved records where a room is.
+
+### Fixed (2026-12-21, the station's deck before the lock, and the cylinders' lifts)
+
+Astra: "interior of station spawns at the moment your ship is locked on
+the pad", and "Cylinder stations have weird elevators which are all broken
+completely, and elevator shafts still protrude past the wall they carry a
+ship through, and the recessed space for the elevator platform to fit
+inside of so it is flush with the floor."
+
+- **The berth you walk is there as you come in.** Fixed on master in
+  1.9.0-a by the hand-over at rest on the stand, behind shut doors
+  (`restingArrivalPort`), which this branch now uses; its own earlier
+  door-time hand-over and `test/arrivaldeck.test.js` were dropped in the
+  merge rather than run two hand-overs at once.
+- **A lift's bore stops at the wall it comes through.** Where an inclined
+  lift's tube stood free in a room (the cylinders' arms B and C ran 340 m
+  down through the hall's air; the spine's, cradle's and Navy skimmer's
+  stood 20-85 m proud), the free part is taken away and the car runs on an
+  open track bed, on columns, from the wall down into its recess. The foot
+  door hangs at the new mouth. A bore cut back so far that its airlock
+  would no longer fit keeps its stub (the spine's up hoist, 21 m).
+- **The cylinders' arms B and C are sunk into the hall floor**, flush, like
+  every other lift. Their run came down over a 167 x 109 m opening in the
+  hall floor, open 310 m down to the deck below, so no recess could be cut
+  and the car was left on a landing on columns 60 m over the floor. The
+  opening is now plated with the floor's own slab and the recess cut
+  through the plate (test/liftmouth.test.js).
+- Not fixed: the cylinders' arm A, whose head stops 37 m down inside a
+  third opening in the hall floor and whose foot is a tube through open
+  space. It still says why in `lib.recesses` and `lib.landings`.
+- Saves are untouched.
+
 ### Added (2026-12-22, glass in the rooms against a big ship's side)
 
 Astra: *"larger ships should have glass windows in hull-side internal
@@ -85,21 +273,21 @@ spaces, like crew quarters."*
   where the room is.
 - **Who has them today:** the Meridian (22 panes: cabins, lounges, the
   dining room, the mess, berthing, the quarters), the Leviathan (10), the
-  Coldwater Tanker (2), the Naval Cutter (1), and the Capital and the
-  Carrier (6 each, in their new lounges, below). The Peregrine, the
-  Longhaul and the Crawler
-  have none either: what is outside their quarters' walls is more of
-  her, not space.
+  Coldwater Tanker (2), the Naval Cutter (1), the Capital (3) and the
+  Carrier (6), the last two in their new lounges, below. The Peregrine,
+  the Longhaul and the Crawler have none: what is outside their
+  quarters' walls is more of her, not space.
 - **Outboard lounges on the Capital and the Carrier.** Their decks run
-  down the middle of the hull, and their nearest living room was 12 to
-  15 m from her side, so no room had a wall to put glass in. Astra:
-  *"these ships should have windows on rooms that would logically have
-  them."* So off two officers' offices on each ship (one to port, one to
-  starboard: the Capital's main deck, the Carrier's gallery deck), a
-  door in the outboard wall opens onto a passageway out through her side
-  spaces to an **Officers' lounge**, 6 by 9 m, against her skin, with
-  three windows. The crew's berthing stays where it was, deep inside her,
-  as a real carrier's is. The passageways are 21 to 33 m long.
+  down the middle of the hull, and no living room stood against her side,
+  so no room had a wall to put glass in. Astra: *"these ships should have
+  windows on rooms that would logically have them."* So off an officers'
+  office on her main deck, a door in the outboard wall opens onto a
+  passageway out through her side spaces to an **Officers' lounge**, 6 by
+  9 m, against her skin, with three windows. The Carrier has two, one to
+  port and one to starboard, each down a 6 m passage; the Capital has
+  one, to port, down 14 m, since her deck rebuild all her officers'
+  rooms are on that side. The crew's berthing stays where it was, deep
+  inside her, as a real carrier's is.
 - **Cost:** worked out once when her rooms are planned, never per frame.
   A pane adds about 30 triangles inside and 4 outside, and a hull with
   windows draws one more small mesh beside her. No textures, no new pass.
@@ -1640,6 +1828,10 @@ the stations?"*
   says "No call signs on file". This is the room and the window only.
   Calling a relay or one of your own ships, letters, and the rival who
   writes to you come next, one at a time.
+  *(True on 2026-12-19. Since 2026-12-20 and 21 they are built and wired:
+  see "the FTL radio: mail and calls" above. In a call or a letter the
+  keyboard is a line of text, so there **E** types an E and **Esc** backs
+  out one step at a time; **E** still leaves from the lists.)*
 
 #### Changed (2026-12-19, the FTL radio's room)
 
@@ -1668,6 +1860,9 @@ the stations?"*
 - **Saves (the radio):** unaffected. Nothing new is saved: the radio's window is not
   part of a save, and the room is built from the hull as every other room
   is. The save version is unchanged.
+  *(True of the room. Since 2026-12-20 the radio saves three additive
+  fields, `mail`, `callsigns` and `ftl`, and the window, `G.radio`, is still
+  never saved: see "Saves (the radio, the reader and the wars)" above.)*
 
 #### Fixed (2026-12-19, a bribe no longer rewrites the past)
 
@@ -2257,8 +2452,8 @@ playtesting.
 
 ### Changed (2026-12-16)
 
-- **Grab arms are for building stations.** The Bollard and the Hawser no
-  longer take a mining laser. One already fitted stays. The Normal mining
+- **Grab arms are for building stations.** The Bollard and the Hawser
+  carry one mining laser at most; their arms do the rest. The Normal mining
   start flies a Talon instead, worth the same in all, with three times the
   hold.
 

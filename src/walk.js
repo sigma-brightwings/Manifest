@@ -149,13 +149,25 @@
      * — the rng below is asked the same questions either way. */
     var needOthers = { L: 0, M: 0, S: 0 };
     (opts.others || []).slice(0, 6).forEach(function (o) { needOthers[sizeClass(o.size)]++; });
+    /* How many of each (2026-12-19): the station rules the designer sets
+     * (StationPlans.rules), whose defaults are the numbers that were here -
+     * L one, M two or three, S two to four. The rng is asked the same
+     * questions in the same order as before, so with the defaults every
+     * deck is what it was; L draws only when its range is a range. */
+    /* By the port's kind (2026-12-19, "make sure the rules actually work
+     * with one another"): this builds orbital and ground ports, and each
+     * reads its own. A port with no kind is orbital, as before. */
+    var RK = (global.StationPlans && global.StationPlans.rules) ? global.StationPlans.rules(opts.kind === 'ground' ? 'ground' : 'orbit') : null;
+    var BR = RK ? RK.berths : { L: [1, 1], M: [2, 3], S: [2, 4] };
     var count = {
-      L: Math.max(1, need.L + needOthers.L),
-      M: Math.max(rng.int(2, 3), need.M + needOthers.M),
-      S: Math.max(rng.int(2, 4), need.S + needOthers.S)
+      L: Math.max(BR.L[0] === BR.L[1] ? BR.L[0] : rng.int(BR.L[0], BR.L[1]), need.L + needOthers.L),
+      M: Math.max(rng.int(BR.M[0], BR.M[1]), need.M + needOthers.M),
+      S: Math.max(rng.int(BR.S[0], BR.S[1]), need.S + needOthers.S)
     };
     var order = [];
-    ['L', 'M', 'S'].forEach(function (sz) { for (var i = 0; i < count[sz]; i++) order.push(sz); });
+    /* Largest nearest the L port, as Astra laid stations out (2026-10-20),
+     * unless the station rules turn it round. */
+    (RK && RK.largestNearEntry === false ? ['S', 'M', 'L'] : ['L', 'M', 'S']).forEach(function (sz) { for (var i = 0; i < count[sz]; i++) order.push(sz); });
     /* THE STATION'S OWN BERTHS (2026-12-21). Astra: "do not spawn a
      * walkable berth around the ship once it lands; station berths should
      * already be walkable and with either an elevator or sliding door

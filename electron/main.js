@@ -21,11 +21,15 @@
  */
 'use strict';
 
-const { app, BrowserWindow, Menu, protocol, net, shell } = require('electron');
+const { app, BrowserWindow, Menu, protocol, net, shell, ipcMain, dialog } = require('electron');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { readPacked, typeOf: packedType } = require('./packed.js');
+const plansfs = require('./plansfs.js');
+const prefs = require('./prefs.js');
+const { launchUrl, wantLauncher } = require('./launch-url.js');
 
 /* ---- THE RENAME CARRIES THE SAVES ------------------------------------
  *
@@ -93,9 +97,12 @@ const START_SEED = SEED_ARG ? SEED_ARG.slice('--seed='.length) : 'kawartha';
 /* `--showcase` opens the showcase start (src/start.js SHOWCASE, 2026-12-12):
  * the same ?start=showcase the browser build takes. */
 const SHOWCASE = process.argv.includes('--showcase');
-/* `--launcher` opens the developer's launcher (src/devlaunch.js,
- * 2026-12-19) instead of the title card: ?start=dev, which only a
- * developer's run honours, so the flag makes the run one (as --dev does).
+/* `--launcher` opens the developer's launcher, and makes the run a
+ * developer's (as --dev does). Two launchers were built on 2026-12-19, on
+ * two branches, both on this flag: the window (launcher.html: seed, start,
+ * designers, tests) and the test range (src/devlaunch.js, ?start=dev: any
+ * ship, crew, fit and place). Joined 2026-12-21: the flag opens the
+ * window, and its TEST RANGE button opens the other.
  * `--scenario=<file.json>` launches a scenario kept as a file — what the
  * launcher's Export writes — straight into the game, so a test can be a
  * desktop shortcut. `npm run launcher` is the first of these. */
@@ -166,6 +173,16 @@ function serveGameScheme() {
   });
 }
 
+/* A developer's run: not packaged, or started with --dev,
+ * --launcher or --scenario=. It opens the
+ * page with ?dev (devharness.js), and (2026-12-19) it alone gets the plans
+ * bridge (game-preload.js) and the launcher. */
+const DEV = !app.isPackaged || process.argv.includes('--dev') || LAUNCHER || !!SCENARIO_ARG;
+
+/* The one game window. The launcher's Play and designer buttons reuse it
+ * when it is open, rather than stacking games up. */
+let gameWin = null;
+
 function createWindow(opts) {
   const win = new BrowserWindow({
     /* Full screen from the first frame: a cockpit with a title bar above it
@@ -187,7 +204,11 @@ function createWindow(opts) {
       contextIsolation: true,
       sandbox: true,
       backgroundThrottling: false,
-      spellcheck: false
+      spellcheck: false,
+      /* The station designer's plans bridge: on a developer's run only,
+       * and it reaches one folder (plansfs.js). There is still no Node in
+       * the page and, in a release, no preload at all. */
+      preload: DEV ? path.join(__dirname, 'game-preload.js') : undefined
     }
   });
 
@@ -234,11 +255,18 @@ function createWindow(opts) {
    * lines put the reason in a file you can read afterwards. */
   watchForCrashes(win);
 
-  /* A game window the station workshop asked for opens on the address it
+  /* The first game window is the one the launcher reuses (openGame). */
+  if (!gameWin) {
+    gameWin = win;
+    win.on('closed', () => { if (gameWin === win) gameWin = null; });
+  }
+
+  /* A game window the station workshop or the launcher asked for opens on the address it
    * named: the game with a model the workshop has just converted, to be
    * looked at where it will be flown. Only ever the game's own page. */
   if (opts && opts.url && opts.url.startsWith('game://psg/index.html')) {
     win.loadURL(opts.url);
+    if (process.env.MANIFEST_REPORT) scheduleLaunchReport(win, process.env.MANIFEST_REPORT);
     return win;
   }
 
@@ -246,12 +274,78 @@ function createWindow(opts) {
    * page with ?dev, which turns on the developer's panel (devharness.js).
    * The protocol handler reads only the path, so the query is harmless. */
   const scn = scenarioQuery();
-  const dev = !app.isPackaged || process.argv.includes('--dev') || LAUNCHER || !!scn;
-  const query = [dev ? 'dev=1' : '', SHOWCASE ? 'start=showcase' : (LAUNCHER || scn) ? 'start=dev' : '', scn]
+  const query = [DEV ? 'dev=1' : '', SHOWCASE ? 'start=showcase' : scn ? 'start=dev' : '', scn]
     .filter(Boolean).join('&');
   win.loadURL('game://psg/index.html' + (query ? '?' + query : '') + '#' + encodeURIComponent(START_SEED));
   if (process.env.MANIFEST_REPORT) scheduleLaunchReport(win, process.env.MANIFEST_REPORT);
   return win;
+}
+
+function openGame(url) {
+  if (gameWin && !gameWin.isDestroyed()) { gameWin.loadURL(url); gameWin.show(); gameWin.focus(); return gameWin; }
+  return createWindow({ url });
+}
+
+/* ---- THE LAUNCHER (2026-12-19) ------------------------------------------
+ * Astra: "I need that to have an electron based launcher and developer
+ * harness." On a developer's run it opens before the game (launch-url.js
+ * wantLauncher: not for a release, not for the probes, not when the
+ * command line already says what to start). */
+let launcherWin = null;
+function openLauncher() {
+  if (launcherWin && !launcherWin.isDestroyed()) { launcherWin.show(); launcherWin.focus(); return launcherWin; }
+  launcherWin = new BrowserWindow({
+    width: 760, height: 860, minWidth: 640, minHeight: 600, backgroundColor: '#04060c', title: 'Manifest - launcher',
+    autoHideMenuBar: true,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true,
+                      preload: path.join(__dirname, 'launcher-preload.js') }
+  });
+  launcherWin.loadFile(path.join(__dirname, 'launcher.html'));
+  launcherWin.on('closed', () => { launcherWin = null; });
+  return launcherWin;
+}
+
+function launcherIpc() {
+  const ud = () => app.getPath('userData');
+  const root = () => prefs.plansRoot(ud(), ROOT, app.isPackaged);
+  ipcMain.handle('launcher:prefs', () => Object.assign(prefs.read(ud()), { plansRoot: root() }));
+  ipcMain.handle('launcher:setPrefs', (e, p) => prefs.write(ud(), p));
+  ipcMain.handle('launcher:play', (e, o) => {
+    try { openGame(launchUrl(o)); return { ok: true }; } catch (err) { return { ok: false, why: err.message }; }
+  });
+  ipcMain.handle('launcher:design', (e, mode) => {
+    const p = prefs.read(ud());
+    try { openGame(launchUrl({ seed: p.seed, dev: true, design: mode })); return { ok: true }; }
+    catch (err) { return { ok: false, why: err.message }; }
+  });
+  ipcMain.handle('launcher:pickFolder', async () => {
+    const r = await dialog.showOpenDialog(launcherWin, { title: 'The repo the plans go in', properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths.length) return { ok: false };
+    prefs.write(ud(), { plansFolder: r.filePaths[0] });
+    return { ok: true, folder: r.filePaths[0] };
+  });
+  ipcMain.handle('launcher:crashLog', async () => {
+    const f = path.join(ud(), 'crash.log');
+    if (!fs.existsSync(f)) return { ok: false, why: 'no crash log - nothing has crashed on this machine' };
+    const err = await shell.openPath(f);
+    return err ? { ok: false, why: err } : { ok: true };
+  });
+  ipcMain.handle('launcher:runTests', (e, group) => {
+    const send = (line) => { if (launcherWin && !launcherWin.isDestroyed()) launcherWin.webContents.send('launcher:testLine', line); };
+    const cwd = root();
+    if (!fs.existsSync(path.join(cwd, 'tools', 'run-tests.js'))) return { ok: false, why: 'no tools/run-tests.js in ' + cwd + ' - set the plans folder to the repo' };
+    const args = ['tools/run-tests.js'].concat(group ? [group] : []);
+    let child;
+    try { child = spawn('node', args, { cwd: cwd, shell: process.platform === 'win32' }); }
+    catch (err) { return { ok: false, why: 'node could not be started: ' + err.message }; }
+    send('$ node ' + args.join(' ') + '   (in ' + cwd + ')');
+    let buf = '';
+    const feed = (d) => { buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop(); lines.forEach(send); };
+    child.stdout.on('data', feed); child.stderr.on('data', feed);
+    child.on('error', (err) => send('node could not be started - is Node.js installed and on the PATH? (' + err.message + ')'));
+    child.on('close', (code) => { if (buf) send(buf); send('-- finished, exit ' + code); });
+    return { ok: true };
+  });
 }
 
 /* ---- THE LAUNCH REPORT (2026-12-21) ------------------------------------
@@ -376,6 +470,19 @@ app.on('child-process-gone', (event, details) => {
            ' (exit ' + details.exitCode + ')' + (details.name ? ' ' + details.name : ''));
 });
 
+/* The plans bridge's other end (2026-12-19), registered on a developer's
+ * run only. The folder is the launcher's setting (prefs.js plansRoot). */
+function plansIpc() {
+  const root = () => prefs.plansRoot(app.getPath('userData'), ROOT, app.isPackaged);
+  ipcMain.handle('plans:folder', () => ({ ok: true, folder: root() }));
+  ipcMain.handle('plans:list', (e, kind) => plansfs.list(root(), kind));
+  ipcMain.handle('plans:load', (e, kind, name) => plansfs.load(root(), kind, name));
+  ipcMain.handle('plans:save', (e, kind, name, text) => plansfs.save(root(), kind, name, text));
+  ipcMain.handle('plans:loadRules', () => plansfs.loadRules(root()));
+  ipcMain.handle('plans:saveRules', (e, text) => plansfs.saveRules(root(), text));
+  ipcMain.handle('launcher:open', () => { if (typeof openLauncher === 'function') openLauncher(); return { ok: true }; });
+}
+
 /* THE STATION WORKSHOP (2026-12-20). `--workshop` (npm run workshop) opens
  * the port-model editor in a window of its own instead of the game, and a
  * page can ask for it by opening WORKSHOP_URL. Everything about it is in
@@ -390,7 +497,9 @@ function openWorkshop() {
 
 app.whenReady().then(() => {
   serveGameScheme();
+  if (DEV) { plansIpc(); launcherIpc(); }
   if (process.argv.includes('--workshop')) openWorkshop();
+  else if (wantLauncher({ dev: DEV, argv: process.argv, env: process.env })) openLauncher();
   else createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -52,8 +52,9 @@ var LIB = { capital: 'capital-l', carrier: 'carrier-l' };
 var BAND = { capital: [0.145, 0.158], carrier: [0.063, 0.081] };
 
 console.log('--- true length ---');
-check('the Capital is 250 m', Math.abs(R.hullLength('capital') - 0.250) < 1e-9);
-check('the Carrier is 300 m', Math.abs(R.hullLength(ship('carrier')) - 0.300) < 1e-9);
+/* 0.6 of that since 2026-12-21: Astra, "make the ships smaller too". */
+check('the Capital is 150 m', Math.abs(R.hullLength('capital') - 0.150) < 1e-9);
+check('the Carrier is 180 m', Math.abs(R.hullLength(ship('carrier')) - 0.180) < 1e-9);
 var others = Object.keys(Combat.HULLS).filter(function (id) { return TOWERS.indexOf(id) < 0; });
 /* 2026-10-26: not 25 m any more, but each at the length her rooms need
  * (tools/fit-hulls.js, src/hullfit.js) — and never shorter than she was. */
@@ -61,7 +62,7 @@ check('every other hull is at her fitted length, never under 25 m', others.every
   return Math.abs(R.hullLength(id) * 1000 - global.HullFit[id].len) < 1e-6 && R.hullLength(id) >= R.SHIP_LEN - 1e-12;
 }), others.length + ' hulls');
 var capBox = Sim.hullBox(ship('capital')).map(function (v) { return v * 1000; });
-check('the Capital is measured for a bay at her own size', capBox[2] > 249 && capBox[2] < 251 && capBox[0] > 60,
+check('the Capital is measured for a bay at her own size', capBox[2] > 149 && capBox[2] < 151 && capBox[0] > 36,
       capBox.map(function (v) { return v.toFixed(0); }).join(' × ') + ' m');
 
 console.log('--- berths ---');
@@ -74,7 +75,7 @@ function withBerths(boxesM, fn) {
 }
 var port = { id: 'p', radius: 1, market: { role: 'highport' } };
 check('a bay big enough takes her', withBerths([[140, 120, 280]], function () { return Sim.berthFitsHull(ship('capital'), port); }));
-check('a bay too small does not', !withBerths([[280, 176, 94], [60, 60, 120]], function () { return Sim.berthFitsHull(ship('capital'), port); }));
+check('a bay too small does not', !withBerths([[140, 120, 60], [60, 60, 120]], function () { return Sim.berthFitsHull(ship('capital'), port); }));
 check('a port with no modelled bays takes her, as before', withBerths([], function () { return Sim.berthFitsHull(ship('carrier'), port); }));
 check('a 25 m hull fits the small bay', withBerths([[60, 60, 120]], function () { return Sim.berthFitsHull(ship('talon'), port); }));
 var refused = withBerths([[60, 60, 120]], function () { return Combat.dockRefusal({ ship: ship('carrier') }, port); });

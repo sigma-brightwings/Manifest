@@ -23,6 +23,7 @@
     "lint": "node tools/lint-globals.js",
     "pack": "node tools/pack.cjs pack",
     "unpack": "node tools/pack.cjs unpack",
+    "plans": "node tools/bake-plans.js",
     "test": "node tools/run-tests.js",
     "test:list": "node tools/run-tests.js --list",
     "test:core": "node tools/run-tests.js core",
