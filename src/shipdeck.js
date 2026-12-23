@@ -2296,6 +2296,28 @@
                      counter: [tf.x0, tf.z0, tf.x1, tf.zb] });
       }
     });
+    /* HER ESCAPE TRUNK (2026-12-23). Asked whether her reactor deck should
+     * have a second way out than the lift, Astra: "Add escape trunk". Down,
+     * not up: over the reactor deck is nothing but the cockpit pod, forward
+     * of the car, and under its auxiliary machinery's aft end is OPS. So the
+     * trunk drops from there into OPS, to starboard of OPS's walkway,
+     * clear of its drive trunks and a body's length aft of its door; both
+     * ends are its items, as the old trunk up to her tram deck's were, and
+     * the hatch, signs and lamps come with them (cueGates). */
+    var aux = rooms.filter(function (r) { return r.deck === 'flat' && r.sub === 'aux'; })[0];
+    var ops = rooms.filter(function (r) { return r.kind === 'engine' && r.ops; })[0];
+    if (aux && ops) {
+      var za = Math.max(aux.z0, ops.z0) + 0.9, zb = Math.min(aux.z1, ops.z1) - 1.5;
+      if (zb > za) {
+        var tz = (za + zb) / 2, tx = Math.min(1.0, ops.x1 - 1.2 - TRUNK_HW - 0.1, aux.x1 - TRUNK_HW - 0.3);
+        var tdy = deckY.flat - deckY.crew, tName = function (d) { return STACK_NAME[d]; };
+        [['crew', 'flat', true], ['flat', 'crew', false]].forEach(function (e) {
+          items.push({ kind: 'climb', x: tx, z: tz, deck: e[0], to: e[1], tx: tx, tz: tz, up: e[2], dy: e[2] ? tdy : -tdy,
+                       link: 'escape', via: 'trunk', fit: navy ? 'Z' : null, rule: null, side: 0, aim: true,
+                       label: (e[2] ? '▲  Escape trunk up to ' : '▼  Escape trunk down to ') + tName(e[1]) });
+        });
+      }
+    }
     doors.forEach(function (d) { if (d.deck === 'flat') d.yOff = deckY.flat - c.geom.floorY; });
     var deckAll = Object.keys(deckY).sort(function (p1, p2) { return deckY[p2] - deckY[p1]; });
     var deckName = {};
@@ -2312,8 +2334,9 @@
     var stubY = c.decked ? c.deckY.junction : out.floorY;
     /* HER REACTOR UNDER THE COCKPIT (STACK, 2026-12-23): not under a deck
      * of hers but at deck 1, on the lift - its forward room against the
-     * car, at the height the stack gives it. No ladder or trunk up to
-     * anything: the lift is the way in. */
+     * car, at the height the stack gives it. No stair or trunk up to
+     * anything: the lift is the way in, and her escape trunk down into OPS
+     * the way out if the lift is lost (stackFlat). */
     if (c.stack) return stackFlat(c);
     if (stubY === undefined) return null;
     var up = rooms.filter(function (r) { return r.deck === under && r.walk !== false && r.kind !== 'cockpit'; });

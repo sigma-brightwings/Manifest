@@ -23,7 +23,10 @@
  *   - the lift's buttons name the decks as she does;
  *   - every room of every deck is inside her model, at 164 m;
  *   - a bunk is on the deck its quarters are, so nobody walks to one on
- *     the deck below.
+ *     the deck below;
+ *   - her reactor deck has a second way out than the lift (Astra, asked:
+ *     "Add escape trunk"): a trunk from the auxiliary machinery down into
+ *     OPS, both ends standable, signed, with its hatch.
  */
 global.window = global.window || global;
 ['vec3', 'rng', 'kepler', 'economy', 'generate', 'sim'].forEach(function (m) { require('../src/' + m + '.js'); });
@@ -50,7 +53,7 @@ function kinds(p, dk) {
   return p.rooms.filter(function (r) { return r.deck === dk; }).map(function (r) { return r.kind === 'naval' ? r.sub : r.kind; });
 }
 
-var stops = [], flat = [], crew = [], holds = [], seat = [], names = [], hull = [], bunks = [];
+var stops = [], flat = [], crew = [], holds = [], seat = [], names = [], hull = [], bunks = [], trunk = [];
 LIV.forEach(function (liv) {
   var shp = ship(liv), d = R.shipInterior(shp), p = d.plan;
   var order = p.deckOrder || [];
@@ -105,6 +108,18 @@ LIV.forEach(function (liv) {
   });
   if (out.length) hull.push(liv + ': ' + out.join(', '));
 
+  var tr = p.items.filter(function (it) { return it.kind === 'climb' && it.via === 'trunk'; });
+  var tUp = tr.filter(function (it) { return it.up && it.deck === 'crew' && it.to === 'flat'; })[0];
+  var tDn = tr.filter(function (it) { return !it.up && it.deck === 'flat' && it.to === 'crew'; })[0];
+  if (!tUp || !tDn) trunk.push(liv + ' no trunk between the reactor deck and the crew deck');
+  else {
+    var rLo = Walk.roomAt(p.decks.crew, tUp.x, tUp.z), rHi = Walk.roomAt(p.decks.flat, tDn.x, tDn.z);
+    if (!rLo || rLo.kind !== 'engine') trunk.push(liv + ' foot in ' + (rLo ? rLo.kind : 'nothing'));
+    if (!rHi || rHi.sub !== 'aux') trunk.push(liv + ' head in ' + (rHi ? rHi.sub : 'nothing'));
+    if (!Walk.standable(p.decks.crew, tUp.x, tUp.z) || !Walk.standable(p.decks.flat, tDn.x, tDn.z)) trunk.push(liv + ' an end not standable');
+    var cs = (p.cues || []).filter(function (c) { return c.kind === 'trunk' && c.link === tUp.link; });
+    if (cs.length !== 2 || !(p.gates || []).some(function (g) { return g.gate === 'trunk' && g.link === tUp.link; })) trunk.push(liv + ' unsigned or no hatch');
+  }
   var main = p.decks.main, cr = p.decks.crew;
   if ((main.bunkAt || []).length) bunks.push(liv + ' ' + main.bunkAt.length + ' bunks on the holds deck');
   if (!(cr.bunkAt || []).length) bunks.push(liv + ' no bunks on the crew deck');
@@ -117,6 +132,7 @@ check('she is still flown from her cockpit, its seat on the bridge', !seat.lengt
 check('the lift\'s buttons name her decks', !names.length, names.slice(0, 6).join('; '));
 check('164 m, and every room of every deck inside her', !hull.length, hull.join('; '));
 check('her bunks are on the crew deck and only there', !bunks.length, bunks.join('; '));
+check('an escape trunk from the reactor deck down into OPS, both ends standable, signed and hatched', !trunk.length, trunk.join('; '));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -59,6 +59,11 @@ reactor, crew, holds, and to keep her at 164 m.
 - **No junction, no tram, no stair.** Nothing of hers is far enough aft to
   ride to any more, and the lift is the way to every deck.
   (`shipdeck.js` `STACK`, `stackFlat`, `stackMesh`.)
+- **An escape trunk out of the reactor deck.** Asked whether the reactor
+  deck needed a second way out, Astra: "Add escape trunk". It drops from the
+  aft end of the auxiliary machinery room into OPS, on deck 2, beside the
+  walkway. It is the same cage, hatch, signs and lamps as every other
+  trunk.
 - Her bunks and beds are her crew deck's, so nobody aboard walks to a bunk
   on the holds deck.
 - **`src/hullfit.js` was edited by hand for her ramp:** her airlock deck is
