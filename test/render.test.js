@@ -8106,6 +8106,13 @@ console.log('--- the drive on the ground ---');
   /* Whatever the sections above left standing — a screen, a walk, the
    * title — the band is the flight view's, so the flight view it is. */
   G.title = null; G.panel = 0; G.walk = null; G.eva = null; G.talk = null;
+  /* And no vector assist. An earlier section leaves G.vector on, which did
+   * nothing here while she flew in the ORBITAL frame ("ship frame only").
+   * Since lift-off switches to the SHIP frame (2026-12-23) the first lift
+   * below engages it, HOVER holds her 20 m up, and every later down()
+   * never reaches the ground: three reds in the full run that a run of
+   * this section alone could not show. */
+  G.vector = false;
   var s = G.ship;
   var b = G.sys.bodies.filter(function (x) {
     return (x.kind === 'planet' || x.kind === 'moon') && x.radius > 100 && !x.gas && x.type !== 'gas';
