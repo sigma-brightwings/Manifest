@@ -491,6 +491,41 @@ does not depend on them.
 - Tests: each stage with play tests under `test/headless-boot.js` and rule tests a ship at a
   time, in the existing groups.
 
+## Stage 1 as built (2026-12-23)
+
+Stage 1 is on branch `follow-me-stage-1`. Where building it changed or
+sharpened something above, this is what it does. The plan is
+`docs/superpowers/plans/2026-12-23-follow-me-stage-1-on-your-wing.md`.
+
+- **Orbit radius (3a).** About a world: its radius plus the smaller of half a radius plus
+  50 km and 1,000 km. Off a port: 50 km plus one and a half of its radii. The first figure
+  written (1.5 R + 50) put a waiting ship outside waking range at a big world.
+- **Rent (3a).** Waived only while she is off a berth (flying, or in orbit). A ship that is
+  following but still on her clamp pays as before.
+- **Lifting (3).** From a berth she lifts once you are more than 1 km clear of the port's
+  hull, and comes out 200 m off its hull on your side.
+- **Docking (3a).** She flies in and berths when she reaches the port; she is not put there
+  the frame you dock. An XL hull at a port that takes none lies off that port, rather than
+  orbiting the port's world.
+- **Closing speed (3).** Whatever she can still brake from (the hunter law's
+  `sqrt(2 a d 0.8)`), with no fixed cap. The 1.5 km/s cap first written could not make up
+  the thousands of km a burn leaves between you.
+- **Falling behind (2, 3).** Out of place by more than twice the distance of her own slot
+  (never under 1 km) for more than 5 s. Measured: your own half turn puts her twice her
+  slot's distance out, so anything nearer would flag her for your turn. A Capital behind a
+  Talon is flagged about 38 s into a full burn, not the 30 s first asked for.
+- **Time warp (3).** Above 5 s of game time a frame she is held in her slot (measured:
+  25 s steps put a Talon 6.8 km out of a 2 km slot).
+- **Damage (8).** Until stage 2 nothing damages her, another ship's fire included. A stray
+  hit otherwise ran the whole of an NPC's answer on her, and at no hull left a wreck of a
+  ship still in the fleet.
+- **Her channel (2).** On F4 a ship on your wing has two rows, "Raise the bridge" and "Hold
+  here", in place of the rows for a stranger.
+- **One thing found and left:** on the Fleet tab in flight the arrow keys also turn your
+  ship, as on every F5 list. Left and Right for the formation are therefore a small yaw as
+  well. A different pair of keys, or stopping the arrows from steering while a list is open,
+  is Astra's call.
+
 ## Later ideas, not in this design
 
 - **The aperture as a weapon (Astra, 2026-12-23):** "put that one down as a possible weapon

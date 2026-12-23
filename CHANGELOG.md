@@ -40,6 +40,79 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-23, Follow me: a ship of yours on your wing)
+
+Astra: "we want to be able to issue orders to our fleet ships without being
+onboard", and of this order: "they should fly beside you, and either above,
+behind or alongside, flying in formation that the ship attempts to keep,
+regardless of pilot maneuvering". This is the first of five stages of that
+design (`docs/superpowers/specs/2026-12-23-fleet-follow-me-design.md`): a
+ship that is already near you follows you.
+
+- **The Fleet tab sends orders.** F5, FLEET. Up and Down choose one of your
+  ships. Under the chosen one is her own report and the one thing you can
+  tell her: **Enter** sends Follow me, **Backspace** (or Delete) sends Hold.
+  A ship that may not follow says why in the place the key would be, before
+  you press anything: nobody aboard, nobody who can helm her, held for
+  berthing owed, on another order, at another star, or too far off. Up to
+  three ships follow at once. Every action is also a click on its words.
+- **Formations.** A FORMATIONS frame on the same tab: Astern, Abeam to
+  starboard, Abeam to port, Above and Echelon. Left and Right choose one.
+  PageUp and PageDown move the keep-off distance a tenth of a kilometre at a
+  time, from the least safe distance up to 20 km; the second ship flies at
+  twice the keep-off and the third at three times. The least is worked out
+  from the hulls (her length and the biggest hull in the formation) and is
+  shown beside the figure; a big ship told to follow raises the keep-off for
+  everyone and says so.
+- **She is a real ship.** A ship berthed with you lifts when you leave the
+  port and takes her place. She flies on her own thrust, her hull's engines
+  over what she weighs loaded: a ship with your thrust or better stays in
+  her slot through your full burn; a Leviathan or a Capital is left behind
+  by a Talon and works back when you ease off. Her slot is in your frame,
+  so it turns when you turn, and she flies round to it. Cruise carries her
+  with you. On F4 she is on the list as "on your wing", and her channel is
+  her own bridge: her report, and Hold.
+- **When you stop.** Dock, and she flies in and berths with you; a hull too
+  big for that port lies off it instead. Land, and she takes up orbit above
+  and comes down to you when you lift. Tell her to hold while she is flying
+  and she takes station off the nearest body. Jump, and she waits where she
+  is, and says so: following a jump comes later.
+- **Falling behind.** When she is further out of place than any turn of
+  yours could put her (twice her slot's distance) for more than five
+  seconds, the tab says "falling behind" and how far. Measured, not chosen:
+  `tools/measure-wing.js` prints the tables, and they are in the comments
+  beside the numbers.
+- **Time warp.** A ship on your wing never holds time warp down and is not
+  an encounter. Above 5 seconds of game time a frame (500x and up) she
+  cannot be flown by thrust and is held in her slot; below it she is flown.
+- **Off a berth she pays none.** A ship flying with you or waiting in orbit
+  is charged no berth rent, and the first dock afterwards does not bill the
+  gap. She can be given a port order from the orbit she is waiting in.
+
+Not here yet, each with a later stage of the same design: calling a ship
+that is not near you (in the same system, or across the stars with a fuel
+stop); following you through a jump; fighting beside you; missiles chosen by
+their seeker. In this stage nothing can hurt a ship on your wing, yours or
+anyone's fire, and nothing aims at her: how she is hit and lost is part of
+the fighting.
+
+One thing to know: on the Fleet tab in flight the arrow keys also turn your
+ship, as they do on every F5 list.
+
+### Fixed (2026-12-23)
+
+- **Delete on the Fleet tab threw cargo overboard.** The keys under the
+  Fleet tab were still the cargo list's, on a tab that shows no cargo: the
+  arrows moved a selection you could not see and Delete or Backspace
+  jettisoned a tonne of it. The tab has its own keys now.
+
+### Saves (2026-12-23)
+
+Existing careers load unchanged; the save version is still 6. Three fields
+are new and all are additive: a ship's `follow` and `orbit`, and the
+career's `formation`. A save made here and opened by an older build reads a
+following or orbiting ship as berthed at her last port, with no error.
+
 ## 1.9.0-a "Small Stellated Dodecahedron" (2026-12-22)
 
 Astra, 2026-12-22: "we're calling this v1.9.0a". The number is written
