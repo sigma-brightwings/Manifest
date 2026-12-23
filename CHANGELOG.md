@@ -84,6 +84,46 @@ before they update.
   bakes the finished ones into `src/station-plans.js`. Walk it puts you on
   foot in the plan.
 
+### Added (2026-12-23, more to ask over the FTL radio)
+
+Astra: "ftl radio needs some more commands like "what is in demand there?"
+for the most scarce commodity (or what is priced the highest for each
+incoming unit) and just, more actual details you can get off other ships or
+stations".
+
+- **"What is in demand?"** On a relay, for the price of one quote (40 cr),
+  you get the three scarcest goods in that system, each at the port that
+  pays most for it, in credits a tonne and how far over the usual price.
+  Ranking by what pays the most credits alone would name AI cores almost
+  everywhere, so the list goes by scarcity. The good that pays the most
+  per tonne still gets its own line when the list leaves it out. Add a
+  port's name to ask about that port alone.
+- **"What is cheap?"** The other side: the goods sold furthest under their
+  usual price, and where. Same fee.
+- **The lanes, free.** "Is it safe?", "any pirates?" and "how busy?" get
+  the ship and patrol counts, who governs, how often raiders are heard of,
+  and the busiest berth. The raid wording is banded on its measured spread
+  over 104 systems.
+- **A port by name.** "Tell me about Harrow Station" now says what the
+  station is, whose flag it flies, what it makes and what it is short of,
+  in words, then any news filed under its name.
+- **Your own ships read you their board.** A ship of yours alongside a port
+  answers price, demand and cheap questions from that port's board, free,
+  from any distance. Under way, she says she has no board to read. Until
+  now she refused to quote prices at all.
+- **Captains.** A captain who is glad of you or better gives you numbers
+  for their home port. A warm one names the good but not the number, and
+  anyone colder sends you to the relay, the same bar as a price. Neutral
+  or better will tell you about their lanes.
+- **The Syndicate** will tell you what the back rooms pay for in the
+  system you are in. That is contraband, which a public relay never reads
+  out.
+- Naming a good beside "demand" ("is there demand for grain") still asks
+  that good's price. The reader's held-out score is unchanged at 49/54.
+
+Saves: unaffected. Nothing new is stored; every answer is worked out from
+the market and the system when you ask.
+
 ### Fixed (2026-12-23, the planet in the bar's window at every station)
 
 Filming the 1.9.0-a video found the planet in the bar's window at only a
