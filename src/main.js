@@ -360,6 +360,10 @@
     G.missions = [];
     /* A new career owns one ship, and it is the one you are in. */
     G.fleet = [];
+    /* The last career's formation and the Fleet tab's chosen row are not
+     * this one's (wing.js; newcareer.test.js caught `formation` red,
+     * 2026-12-23). An untouched career has no `formation` at all. */
+    delete G.formation; G.fleetSel = 0;
     G.orders = [];                 // hulls on the slips — Combat.commission
     G.stationModules = [];         // station modules, ordered or carried — construction.js
     G.stations = [];               // stations you founded - stations.js
