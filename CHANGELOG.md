@@ -40,6 +40,26 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-23, warships at their hulls' own lengths)
+
+Astra: "make the ships smaller too they don't need to be that fuckin'
+big", and, asked whether freight shrinks with them, "Shrink warships only".
+
+- Warships and service ships in the sky are drawn at the length their
+  hull is fitted at, not 1.5 to 6.5 times it: the naval cutter 240 m to
+  37 m, a capital 520 m to 150 m (the length you walk her decks; an L
+  capital is 195 m), interceptors 55 to 33, mercenaries 70 to 34, pirates
+  62 to 40, rescue tenders 95 to 29, port tugs 70 to 25, the Syndicate
+  heavy 130 to 31.
+- Freighters, tankers, waste haulers, liners and bulk carriers are as they
+  were: their size is their hold, and the economy reads it.
+- A cutter and a tender no longer queue for a station's large bay; a
+  capital still does.
+- No seed moves: each ship's size draw is still taken.
+- `test/patrolsize.test.js` (ships group) holds each class to its hull.
+
+**Saves:** unaffected. A ship's size is generated, never saved.
+
 ### Changed (2026-12-21, the Capital and the Carrier are smaller, with fewer rooms)
 
 Astra, aboard the Capital: "There are too many rooms for how little stuff
