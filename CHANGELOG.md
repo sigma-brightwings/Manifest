@@ -40,7 +40,99 @@ before they update.
 
 ## Unreleased
 
-### Added (2026-12-22, ships that fight and ships that queue)
+## 1.9.0-a "Small Stellated Dodecahedron" (2026-12-22)
+
+Astra, 2026-12-22: "we're calling this v1.9.0a". The number is written
+1.9.0-a because electron-builder's latest.yml sorts on semver and "1.9.0a"
+does not parse as one; 1.9.0-a sorts after 1.8.3 and before a later 1.9.0.
+Everything below was under Unreleased since 1.8.3 (1.8.4 never shipped on
+its own). The overview comes first, section by section, one line each; the
+full notes for every change follow it, as they were written.
+None of this release has been played on the Crawler yet.
+
+### Added
+
+- **Stars:** a star's magnetic field and the wind off it, which push on your
+  ship and call for shields and a heading into it; field lines you can see
+  with a magnetometer, lit up by a CME, and storm-bright aurorae; five odder
+  suns (Ap stars, subgiants, old halo stars, polluted and magnetic white
+  dwarfs); stars as engines (storms that follow each star's own physics).
+- **Ships:** the shield brake (shields used to brake against the stellar
+  wind); twin passageways on the Capital and the Carrier.
+- **Traffic:** NPC ships that rob and fight each other where you can hear and
+  find it, and a docking queue that talks on the channel.
+- **Stations:** a sloped window in the bar of every orbital station, onto the
+  planet below; blast doors on every inclined lift and landings where a lift
+  can't reach the floor; tank farms that are worn and marked.
+- **Radio:** the FTL radio's room on every ship, mail and calls to captains
+  you have met, the reader that turns typed text into orders, and wars with
+  faces (its first engine).
+- **Damage:** scorch marks that stay where a hull was hit.
+- **Options:** Auto resolution, a fourth Render scale choice that steps
+  between 100, 75 and 50 per cent by frame rate (off by default).
+- **For testing:** the developer's launcher, and the Crawler launcher (one
+  double-click from a pushed change to the game on screen).
+
+### Changed
+
+- **Stars and jumps:** star streaks in cruise instead of a blur; the
+  slipspace tunnel in far fewer strokes; the jump's tear as shattered glass
+  with less bloom.
+- **Ships:** crews give each other room in the passages; far fewer, dimmer
+  and slower cockpit lamps, and the canopy glare is gentler.
+- **Stations:** a berth is a room of the station, the station's own bay;
+  your scars last until a yard repairs them (REFINISH HULL).
+- **Leaving port:** the transfer to the launch pad ends on the pad, and U at
+  a ground port asks for launch and the car in one.
+- **Performance (for the RX 540):** ships and stations packed into less
+  graphics memory; nothing off the screen is drawn; less work under covered
+  screens, on foot and near a star; the people you meet are not all kept;
+  stations you left behind are let go; planets keep their terrain in a
+  texture.
+
+### Fixed
+
+- **Docking:** nothing of the station appears round you as you dock: the
+  deck is built while you sit on your stand, and the berth's lock, sign and
+  lift panel come in as the outer doors shut, not on the frame you dock.
+- **Lifts and bays:** station lifts and launch bays; a hoist car standing in
+  its shaft mouth; your ship flying down the hub lift's shaft; a truss
+  through a berth door.
+- **Launching:** the launch pad is where the car left you; the pad's words;
+  takeoff, boarding and deck lifts; being told off by the port seeing you
+  out.
+- **Ships:** every jump gave you back a stock Talon; the door from the hold on
+  the Capital and the Carrier was solid wall.
+- **Stars:** a flare had no flash; the beach-ball sectors at a star's poles in
+  the field view.
+- **Controls and pages:** Q and E are roll and nothing else; text printed
+  through text; the station cutaway key in a developer's run; auto-dock lines
+  up in front of the doors that open.
+- **Economy:** a second bribe no longer rewrites wars already over; tank
+  dressing drawn in the right colour.
+
+### Saves
+
+- **Survive, and the save version is unchanged.** The radio adds five fields
+  that read as empty on an older career, the dose fields read as zero, and
+  your ship's scars are saved from now on. Nothing saved names a room, so the
+  twin passageways load as they are. A career saved in a ring's launch bay
+  loads level.
+
+### Not built, or not in this release
+
+- The cylinder stations' arm A lifts still end in mid-air (open PR #46).
+- What a star shows and what hits you are still two schedules.
+- Open PR #29 is not in this release: the desktop icon, the docs caught up
+  with the radio, the smaller Capital and Carrier, the deck before the lock at
+  hangar ports and warships at their hulls' own lengths. One of its airlock
+  tests (test/lockroom.test.js) fails on the smaller Capital, so it needs
+  another pass first. The radio, reader, wars and Crawler launcher it
+  documents are already in the game; their notes are copied in below.
+
+### The full notes
+
+#### Added (2026-12-22, ships that fight and ships that queue)
 
 Astra, on a call: "we're gonna need some rudimentary AI for the NPC ships.
 Because I haven't seen a single NPC ship firing upon another nor have I
@@ -76,11 +168,11 @@ was next in or would never get a berth.
 
 Nothing here is stored: it is all read off the timetable and the clock.
 
-### Saves (2026-12-22)
+#### Saves (2026-12-22)
 
 Unaffected. No new saved fields.
 
-### Changed (2026-12-22, crews give each other room)
+#### Changed (2026-12-22, crews give each other room)
 
 Astra, after a playtest on a capital ship: "there's only one very narrow
 hallway from the like flight deck all the way to the back of the ship ...
@@ -130,7 +222,7 @@ about 3 microseconds a tick aboard a ship, 28 on a station deck of 34 people
 searched each tick. This does not make the game faster on the Crawler; the
 graphics work does that.
 
-### Added (2026-12-22, twin passageways on the Capital and the Carrier)
+#### Added (2026-12-22, twin passageways on the Capital and the Carrier)
 
 Every way from a lift landing, or from her own deck, across to her decks'
 band was one passageway, 1.3 m wide and up to 34 m long: the whole crew's
@@ -149,7 +241,7 @@ it pushed the side rooms out of the skin on four hulls (the Samaritan and
 the Tanker lost their quarters, the Trader its engine room, the Crawler her
 medbay). With crews keeping right, the 1.3 m passage carries two lanes.
 
-### Fixed (2026-12-22)
+#### Fixed (2026-12-22)
 
 - **The door from the hold onto the Capital's and the Carrier's decks was
   solid wall.** The hold was walled all round but forward, so the naval
@@ -159,12 +251,12 @@ medbay). With crews keeping right, the 1.3 m passage carries two lanes.
 - **With cargo aboard, that door was behind a stack of crates.** No stack
   goes in front of it now; the load fills the slots that are left.
 
-### Saves (2026-12-22)
+#### Saves (2026-12-22)
 
 Saves survive. Nothing saved names a room; the decks are built from the
 hull each time.
 
-### Fixed (2026-12-22, nothing of the station appears round you as you dock)
+#### Fixed (2026-12-22, nothing of the station appears round you as you dock)
 
 Astra: "the exterior of the ship in berth lands and a concourse just appears
 around it". The rail drew her in through the station model's bay, and in the
@@ -180,7 +272,7 @@ still hands over at the end of its transfer. Not yet looked at in game.
 
 - **Saves:** untouched.
 
-### Added (2026-12-22, a window in the bar onto the planet)
+#### Added (2026-12-22, a window in the bar onto the planet)
 
 Astra: "what would it take to be able to view out a window at the bar into
 open space, maybe set up so the bar has a good view of the nearby planet
@@ -201,7 +293,7 @@ sea platforms have no bar window. Not yet looked at in game.
 - **Saves:** untouched. No bar changes but by the window: the same name,
   tables and seats in every seed.
 
-### Changed (2026-12-22, the jump's tear is shattered glass)
+#### Changed (2026-12-22, the jump's tear is shattered glass)
 
 Astra: the tear on entering slipspace was "too sci-fi looking for the low
 poly style of game." Of three ways offered she picked shattered glass, "but
@@ -222,7 +314,7 @@ as it enters the thing."
 
 **Saves:** unaffected.
 
-### Changed (2026-12-22, the slipspace tunnel draws in far fewer strokes)
+#### Changed (2026-12-22, the slipspace tunnel draws in far fewer strokes)
 
 Astra, on the Crawler's RX 540: "the slip space effect is very expensive.
 I expect it is the number of particles on screen during the jump."
@@ -244,7 +336,7 @@ I expect it is the number of particles on screen during the jump."
 
 **Saves:** unaffected.
 
-### Added (2026-12-21, the star's field, and the wind off it)
+#### Added (2026-12-21, the star's field, and the wind off it)
 
 Astra: *"we need a way in game for a pilot to view the star's twisting
 magnetic field lines to know that you are gonna have to brace your ship
@@ -306,7 +398,7 @@ disturbance."*
 - **In the help.** H gains a section, THE STAR AND ITS STORMS, and the
   flight card two rows.
 
-### Fixed (2026-12-21, a flare had no flash)
+#### Fixed (2026-12-21, a flare had no flash)
 
 Astra: *"in the current star viewer, there is no "flash" when a flare
 occurs. Not even in the X-ray."*
@@ -338,7 +430,7 @@ occurs. Not even in the X-ray."*
   1440 by 900, the panel page and the HUD line. In the cockpit the flash
   on the disc itself is behind the canopy glare.
 
-### Changed (2026-12-22, star streaks in cruise, not a blur)
+#### Changed (2026-12-22, star streaks in cruise, not a blur)
 
 Astra: "There's a weird graphical thing that happens when you rotate the
 camera during a cruise drive jump. It's a weird blurring effect of only the
@@ -365,7 +457,7 @@ the graphics card."
 
 **Saves:** unaffected. Nothing here is saved.
 
-### Added (2026-12-22, five odder suns)
+#### Added (2026-12-22, five odder suns)
 
 Astra, picking from the star test page: the Ap star, the subgiant, the old
 halo star, the polluted white dwarf and the magnetic white dwarf.
@@ -395,7 +487,7 @@ halo star, the polluted white dwarf and the magnetic white dwarf.
 - **The close-up viewer** shows each as the chart has it, and its presets
   no longer mark any kind as not in the game.
 
-### Fixed (2026-12-22, the beach ball at the poles)
+#### Fixed (2026-12-22, the beach ball at the poles)
 
 - **The close-up's magnetic field view no longer cuts a star into wedges.**
   The sign of an active region's field came from its longitude, so the
@@ -404,7 +496,7 @@ halo star, the polluted white dwarf and the magnetic white dwarf.
   (Hale's law), and over the poles the network is one sign, north against
   south, as the Sun's polar field is.
 
-### Saves (2026-12-22, five odder suns)
+#### Saves (2026-12-22, five odder suns)
 
 - **Saves load unchanged.** Every system is regenerated from its seed as
   before; the only differences are on these stars themselves. An old halo
@@ -412,7 +504,7 @@ halo star, the polluted white dwarf and the magnetic white dwarf.
   reading is now the halo's. The universe pin is unchanged: nothing a career
   stands on moved.
 
-### Changed (2026-12-21, your scars last until a yard)
+#### Changed (2026-12-21, your scars last until a yard)
 
 Astra: *"ship scars remain until repairs are done at a space port."*
 
@@ -438,7 +530,7 @@ Astra: *"ship scars remain until repairs are done at a space port."*
 - **Tests:** `test/scars.test.js` (13 new checks), and new checks in
   `test/saveroundtrip.test.js` and `test/fleet.test.js`.
 
-### Changed (2026-12-21, a berth is the station's own bay)
+#### Changed (2026-12-21, a berth is the station's own bay)
 
 Astra, the same afternoon the berths below went in: "These berths spawn in
 around the ship once it is moved on rail to its destination. The interiors
@@ -486,7 +578,7 @@ other berth in view was bare plating with nothing to say it was one.
 
 Saves: nothing saved changes.
 
-### Fixed (2026-12-21, the launch pad is where the car had her)
+#### Fixed (2026-12-21, the launch pad is where the car had her)
 
 The transfer to the launch pad ended with her "landed on the pad" at her
 gear's height over the port's ground level - and no site's own pad is at
@@ -531,7 +623,7 @@ and lifts off as it did before. New `test/padspot.test.js` (ground group,
 `transfer.test.js` had a check that pinned the old height; `portleave.test.js`
 gains two (her gear on the deck, and unmoved by a second settling).
 
-### Added (2026-12-21, the shield brake)
+#### Added (2026-12-21, the shield brake)
 
 Astra: "for the braking can we have the shields turned up higher for faster
 braking, but at the cost of brightening or lengthening the amount of time
@@ -616,7 +708,7 @@ a minute with nothing happening. It now waits the hold out the way it
 waits the glow out. `render.test.js` failed on it first (1 failed), then
 with three checks written for it (3 failed), and passes now (1194).
 
-### Changed (2026-12-22, ships and stations take less room on the graphics card)
+#### Changed (2026-12-22, ships and stations take less room on the graphics card)
 
 Astra, on the Crawler's RX 540 and its 4 GB: "anything that will speed up
 the game ... is something we want to do." Every corner of every ship and
@@ -632,7 +724,7 @@ fifth of a percent, which lighting cannot show.
 
 **Saves:** unaffected. Nothing here is saved.
 
-### Fixed (2026-12-21, every jump gave you back a stock Talon)
+#### Fixed (2026-12-21, every jump gave you back a stock Talon)
 
 Found while testing the shield brake: a Talon with a shield generator
 fitted came out of a jump with none. The arrival in a new system built a
@@ -670,7 +762,7 @@ leaves the cable behind, as it always did.
 **Saves:** nothing in a save changes. A career saved after a jump under the
 old code holds the stock Talon it was given; that cannot be put back.
 
-### Changed (2026-12-22, nothing off the screen is drawn)
+#### Changed (2026-12-22, nothing off the screen is drawn)
 
 Astra, on the Crawler's RX 540: "anything that will speed up the game ...
 is something we want to do." A station's model is up to 94,000 triangles,
@@ -686,7 +778,7 @@ room seen from inside it.
 
 **Saves:** unaffected. Nothing here is saved.
 
-### Changed (2026-12-21, a station's berths are rooms of the station)
+#### Changed (2026-12-21, a station's berths are rooms of the station)
 
 Astra: "Treat the interior of stations as walkable - do not spawn a
 walkable berth around the ship once it lands; station berths should
@@ -743,7 +835,7 @@ the captain."
 - `test/stationberths.test.js` (view group): 73 checks at three modelled
   stations, on the whole game booted headless.
 
-### Changed (2026-12-22, the people you meet are not all kept)
+#### Changed (2026-12-22, the people you meet are not all kept)
 
 Astra, of the Crawler: "anything that will speed up the game ... is
 something we want to do." Every person drawn on a deck has their own
@@ -756,7 +848,7 @@ name, so they look exactly as they did.
 
 **Saves:** unaffected. Nothing here is saved.
 
-### Fixed (2026-12-21, she flew down the hub lift's shaft instead of riding it)
+#### Fixed (2026-12-21, she flew down the hub lift's shaft instead of riding it)
 
 Astra, from her berth at Threshold Dock: "cargo elevators still have the
 ship fly down through them once the ship could technically reach the exit
@@ -814,7 +906,7 @@ plate at the top or bottom of the shaft."
   Each phase now names the lift it belongs to and the test holds each lift
   to its own clock.
 
-### Changed (2026-12-22, the stations you left behind are let go)
+#### Changed (2026-12-22, the stations you left behind are let go)
 
 Astra, of the Crawler: "anything that will speed up the game ... is
 something we want to do." Every station model you had ever visited stayed
@@ -833,7 +925,7 @@ longer holds on to every station it ever recoloured.
 
 **Saves:** unaffected. Nothing here is saved.
 
-### Changed (2026-12-20, the transfer to the launch pad ends on the pad)
+#### Changed (2026-12-20, the transfer to the launch pad ends on the pad)
 
 Astra: "\"move to launch pad\" should also grant launch permission and
 release control to the ship at the moment the doors have opened."
@@ -865,7 +957,7 @@ release control to the ship at the moment the doors have opened."
 - The plain undock (U) is unchanged: the rail carries her all the way out,
   as before. If you would rather U also ended on the pad, say so.
 
-### Changed (2026-12-22, less work for the graphics card)
+#### Changed (2026-12-22, less work for the graphics card)
 
 Astra, on the Crawler's RX 540: "anything that will speed up the game ...
 is something we want to do. Especially if it barely changes the look of
@@ -892,14 +984,14 @@ or painted over.
 
 **Saves:** unaffected. Nothing here is saved.
 
-### Fixed (2026-12-20, told off by the port that was seeing her out)
+#### Fixed (2026-12-20, told off by the port that was seeing her out)
 
 - A ship beside a berth with no docking clearance is told "You are in a bay
   you have not been given. Request clearance". A ship the port had just
   undocked, sitting where the port put her, was told the same every eight
   seconds until she left. Not while she is on her way out.
 
-### Changed (2026-12-20, the cockpit's lamps that say nothing)
+#### Changed (2026-12-20, the cockpit's lamps that say nothing)
 
 Astra: "cockpit textures that are not actually conveying information to the
 player blink too often, are too bright, and there are too many of them."
@@ -922,7 +1014,7 @@ player blink too often, are too bright, and there are too many of them."
   the layout's stream. `test/greebles.test.js` pins the places and holds
   the three complaints as numbers. The dials are the `DECOR_*` constants.
 
-### Changed (2026-12-22, planets keep their terrain in a texture)
+#### Changed (2026-12-22, planets keep their terrain in a texture)
 
 Astra's pick, for the Crawler's RX 540 (Dec 22): bake planet terrain. A
 world's continents and the upwind height its climate reads were worked out
@@ -954,7 +1046,7 @@ and a pretend graphics card, not real hardware.
 
 **Saves:** unaffected. Nothing here is saved.
 
-### Fixed (2026-12-20, a hoist car standing in its shaft mouth)
+#### Fixed (2026-12-20, a hoist car standing in its shaft mouth)
 
 Astra, with a picture from Anchor Yard: "this thing should not block the
 entry to the elevator shaft itself, it needs to continue past the middle of
@@ -978,7 +1070,7 @@ the room and embed flush with the deck plate".
 - `test/liftrecess.test.js` section 5 and two checks in
   `test/liftgates.test.js`, each seen failing first.
 
-### Added (2026-12-22, auto resolution)
+#### Added (2026-12-22, auto resolution)
 
 Astra's pick, for the Crawler's RX 540 (Dec 22): auto resolution. The
 Render scale row in Options has a fourth choice, **Auto**, after 100%, 75%
@@ -1007,7 +1099,7 @@ frames timed by the test (test/autores.test.js).
 **Saves:** unaffected. The choice is a setting of this machine, kept apart
 from careers, as the render scale always was.
 
-### Fixed (2026-12-20, text printed through text)
+#### Fixed (2026-12-20, text printed through text)
 
 Astra, with a picture of the ordnance page: "text should never clip over
 itself. It should always sit in a frame with a scroll bar if there's not
@@ -1051,7 +1143,7 @@ Not yet under the rule: the status line ("Docked at ...") is still a
 plate drawn over the foot of whatever page is open, and the labels in
 the 3D view are placed by the camera.
 
-### Fixed (2026-12-20, a truss through a berth door)
+#### Fixed (2026-12-20, a truss through a berth door)
 
 - **An outwork's truss no longer runs in through a bay door.** Astra, on
   the rail into Anchor Yard (the skimmer at Mirven VI): "there's a cargo
@@ -1068,7 +1160,7 @@ the 3D view are placed by the camera.
   somewhere else on the hull (three stations carry one fewer). Saves are
   untouched: outworks are drawn from the port, never stored.
 
-### Fixed (2026-12-21, the launch pad's words)
+#### Fixed (2026-12-21, the launch pad's words)
 
 Found comparing the first takeoff fix (PR 10, which went to the retired
 `mining-test` branch) against master, to see that nothing it did was left
@@ -1102,7 +1194,7 @@ the car had her*, above. These two were the old hold's words, still spoken.
   lesson in each frame.
 
 
-### Changed (2026-12-21, leaving a ground port)
+#### Changed (2026-12-21, leaving a ground port)
 
 Astra: *"requesting to be taken to the launch bay also grants launch
 clearance, and allows for using the landing gear to abort the launch."*
@@ -1128,7 +1220,7 @@ clearance, and allows for using the landing gear to abort the launch."*
   back with no citation; U again, and Shift+G stood on the pad brings her
   back down; a wanted pilot's U is refused with the port's reason.
 
-### Fixed (2026-12-20, Q and E are roll and nothing else)
+#### Fixed (2026-12-20, Q and E are roll and nothing else)
 
 Astra: *"we have Q and E as roll controls on keyboard. One of them is
 trying to run the magnetometer also. That should be from a science station
@@ -1156,7 +1248,7 @@ only, a room on board the ship or a panel on the MFD."*
   runs its sweep from the scanner.
 - **Saves:** unaffected. Nothing here is saved.
 
-### Added (2026-12-22, a magnetic field you can see)
+#### Added (2026-12-22, a magnetic field you can see)
 
 Astra: "when flying near anything with a strong magnetic field, you should
 be able to see the field lines. This should be apparent during a CME flare
@@ -1184,12 +1276,12 @@ visible without one installed."
   world's aurorae up to three and a half times brighter and pushes the ovals
   toward the equator. That needs no instrument.
 
-### Saves (a magnetic field you can see)
+#### Saves (a magnetic field you can see)
 
 Unaffected. Nothing is stored: each world's storm is asked again from the
 clock a few times a second.
 
-### Fixed (2026-12-16, station lifts and launch bays)
+#### Fixed (2026-12-16, station lifts and launch bays)
 
 - **The inclined station lifts come down to the floor.** Their shafts
   used to stick out of the foot room's wall and stop in mid-air, the car's
@@ -1214,7 +1306,7 @@ clock a few times a second.
   on the way. Every other bay faces exactly as before.
   (`Sim berthFacing`, `Gen.berthOffset` `vertical`)
 
-### Added (2026-12-19, station lifts)
+#### Added (2026-12-19, station lifts)
 
 - **Blast doors make every inclined lift an airlock.** Each lift shaft now
   has a toothed blast door at each end, the same interleaved pair the
@@ -1242,7 +1334,7 @@ clock a few times a second.
 - **A pit that would break through the station's hull is closed as a
   housing** under the hull instead of being refused.
 
-### Not built (station lifts)
+#### Not built (station lifts)
 
 - **The cylinder stations' arm A lifts still end in mid-air.** Arm A's bore
   runs on past its foot through open space, so a landing there would be
@@ -1255,7 +1347,7 @@ clock a few times a second.
   before; the level step onto the landing is judged from where she comes
   clear of it.
 
-### Added (2026-12-16 to 19, stars as engines)
+#### Added (2026-12-16 to 19, stars as engines)
 
 - **Stars throw storms.** Every star's activity now follows from its
   physics: how deep its convective envelope goes, how fast it spins, and
@@ -1296,7 +1388,7 @@ clock a few times a second.
 - The system page names the star's activity and the filters it wants; the
   encyclopedia has pages for all five stranger kinds.
 
-### Added (2026-12-19, the tank farms are worn and marked)
+#### Added (2026-12-19, the tank farms are worn and marked)
 
 - **Station tanks weather.** The tanks round a refinery or a fuel depot
   were each one flat colour, which is all you can see of them from the
@@ -1314,7 +1406,7 @@ clock a few times a second.
   the tanks in a farm are numbered in a run (31, 32, 33). On a Syndicate
   station, where the tanks go black, so do the numbers.
 
-### Fixed (2026-12-19)
+#### Fixed (2026-12-19)
 
 - **The tank dressing from 1.7.2 was drawing in the wrong colour.** Its
   darker end caps, weld seams and hatches all came out the renderer's
@@ -1325,7 +1417,7 @@ clock a few times a second.
 - **Saves:** unaffected. Nothing here is saved, and every station keeps the
   outworks it had, where it had them.
 
-### Fixed (2026-12-18, takeoff, boarding and deck lifts)
+#### Fixed (2026-12-18, takeoff, boarding and deck lifts)
 
 - **Leaving a ground port sets you down on the launch pad, and R lifts you
   straight up.** The car used to hand you over hovering nose to the sky
@@ -1364,7 +1456,7 @@ clock a few times a second.
   loads docked at the port, as before; one saved on a pad loads standing
   on it.
 
-### Added (2026-12-19, scorch marks that stay)
+#### Added (2026-12-19, scorch marks that stay)
 
 Astra: *"Let's do some lasting scorch marks for ships until repair."*
 
@@ -1395,7 +1487,7 @@ Astra: *"Let's do some lasting scorch marks for ships until repair."*
 - **Saves:** unaffected. Scars are still not saved: a reload shows a
   patched hull.
 
-### Added (2026-12-19, the developer's launcher)
+#### Added (2026-12-19, the developer's launcher)
 
 Astra: *"I want that developer harness app as a launcher for the game so that
 I can give myself any ship, collection of components, orbit, etc."* And, of
@@ -1447,7 +1539,7 @@ the stations?"*
 - **Only in a developer's run.** `?start=dev` does nothing without `?dev`,
   which the released game never has.
 
-### Fixed (2026-12-19)
+#### Fixed (2026-12-19)
 
 - **The station cutaway key works in a developer's run.** The developer's
   panel took the backtick key before the game could hear it, so since
@@ -1460,7 +1552,7 @@ the stations?"*
   is unchanged, and scenarios live in their own localStorage key, never in
   a save slot.
 
-### Added (2026-12-19, the FTL radio's room)
+#### Added (2026-12-19, the FTL radio's room)
 
 - **Every ship has a radio room.** All 23 hulls have one, with a desk, a
   set on the aft wall and a rack of spares. You walk to it: get up (**O**),
@@ -1480,7 +1572,7 @@ the stations?"*
   Calling a relay or one of your own ships, letters, and the rival who
   writes to you come next, one at a time.
 
-### Changed (2026-12-19, the FTL radio's room)
+#### Changed (2026-12-19, the FTL radio's room)
 
 - **Sump and Heavy Tug are 2.2 m longer inside.** Neither had a free
   stretch of wall for the door, so the passage grew (8.5 m to 10.7 m) and
@@ -1496,7 +1588,7 @@ the stations?"*
 - **On the Crawler the radio room is 1.9 m wide**, not 2.2, which is what
   fits beside her lift.
 
-### Saves
+#### Saves
 
 - **Saves (station berths):** unaffected. Nothing new is saved: a port's
   berths are measured from the port and its timetable each time you step
@@ -1508,7 +1600,7 @@ the stations?"*
   part of a save, and the room is built from the hull as every other room
   is. The save version is unchanged.
 
-### Fixed (2026-12-19, a bribe no longer rewrites the past)
+#### Fixed (2026-12-19, a bribe no longer rewrites the past)
 
 - **Bribing a place twice changed wars that were already over.** The game
   kept one record of your bribes for each star, and a new bribe there
@@ -1527,7 +1619,7 @@ the stations?"*
 - A pilot who never bribed anyone sees no difference: every seed's wars
   and every port are exactly what they were.
 
-### Fixed (2026-12-20, auto-dock stops in front of the doors that open)
+#### Fixed (2026-12-20, auto-dock stops in front of the doors that open)
 
 - **Auto-dock lined up on the wrong side of the station.** The autopilot
   flew at the station's middle from whichever side it was on and stopped
@@ -1553,7 +1645,7 @@ the stations?"*
   the tug comes for you.
 - **Saves:** unaffected. Nothing new is saved.
 
-### Saves
+#### Saves
 
 - **Unaffected.** The save version is unchanged. An older career has one
   record for each star it bribed; that record becomes the first entry of
@@ -1561,7 +1653,7 @@ the stations?"*
   What an older save cannot get back is any bribe that was already
   overwritten before this fix.
 
-### Changed (2026-12-20, cockpit glare toned down)
+#### Changed (2026-12-20, cockpit glare toned down)
 
 - **The canopy glare is much gentler.** Astra: "cockpit glare was still
   too high." A flare's white flash used to fill the glass at the same
@@ -1574,27 +1666,217 @@ the stations?"*
   being as bright at the edge of a system as next to the star. All the
   numbers are in one place (`Stellar.canopyGlare`) to tune further.
 
-### Not built (stars as engines)
+#### Not built (stars as engines)
 
 - What you see and what hits you are still two schedules. The flares on a
   1.8.2 surface (`StarSurface.nextFlares`) are not the snaps that throw
   storms (`Stellar`), so a storm's warning can come with no flare on the
   disc, and a flare on the disc may throw nothing. They should become one.
 
-### Saves (stars as engines)
+#### Saves (stars as engines)
 
 Survive. The dose fields are added and read as zero on an older save; the
 save version is unchanged. Every 1.8.0 star, stranger sun, border and port
 is where it was: the magnetars are appended after them from their own
 stream.
 
-### Saves (station lifts)
+#### Saves (station lifts)
 
 - **Saves survive.** Nothing saved changed; the save version is untouched.
   A career saved docked in a ring's launch bay or a Syndicate yard throat
   loads with her standing level (loading docks her again).
 
 ---
+
+#### Added (2026-12-20 to 21, the FTL radio: mail and calls)
+
+Astra, 2026-12-20: *"This should integrate a basic language model to allow
+the FTL radio to let you stay in contact with other captains you have met,
+other polities, or even the Syndicate. Any ship with a known ship ID number
+as registered with the hull can be sent a message."* And on 2026-12-21, of
+the room as built: *"Keep it there, wire the radio window in next."*
+
+- **The call list has people on it now.** In this order: a call that is
+  ringing, your own ships, the captains whose call signs you hold (your
+  rival first), the powers' offices, the Syndicate, the relays, and a last
+  line, *Send to a registration*. A line that cannot be called is drawn dim
+  with the reason under it, and Enter on it says the same reason.
+- **Relays.** The public relay of every inhabited star you have visited or
+  charted: the nearest eight, plus wherever one of your ships lies and the
+  star you are at. A relay gives you up to three lines of what is said
+  there (a warrant on your registration, how many stories go round its
+  docks about you, one hint of what is dear, in words), and answers a
+  typed question. A dark uplink, or an empty star, is refused and says so.
+- **The fees.** A relay call is **60 cr** in your own system and **120 cr
+  plus 12 cr a light year** anywhere else, rounded to ten and capped at
+  **480 cr**, charged when it connects. **Each price you ask is 40 cr
+  more**, so reading a whole board that way is over a thousand credits:
+  the radio is for news and decisions, and the standing price feed stays
+  the com-sat chain's. Measured first (doctrine 6, `tools/measure-economy.cjs
+  runs 20 64`): the best run a new pilot can afford clears a median 4,054 cr,
+  so a call is three to twelve percent of a first run. Calls to your own
+  ships, captains, the offices and the Syndicate cost nothing, nor does a
+  letter.
+- **Your own ships.** Any ship of your fleet with somebody aboard answers
+  with her report, from whatever star she is at. Typed orders are the ones
+  the fleet already takes, now from anywhere: *make for* a port in her
+  system, *stand down*, *hold*, *report*. Every refusal is the fleet's own,
+  in its own words. She writes when she comes alongside at a far port and
+  when she has stood down.
+- **Captains.** A captain's registration goes in your book when you lock or
+  scan her ship, and captains you have dealt with are swept in on their own.
+  The call sign, the line on the list, comes from knowing them: three fair
+  dealings with the same captain, or keeping your word to them, answering
+  their distress, saving their ship, a favour owed, or flying with you.
+  (Measured on simulated careers: at one fair trade a two-year trader ended
+  with a median 75 call signs, a phone book; at three it is 1 / 2 / 5.)
+  One who is angry with you will not pick up, and says why. One whose ship
+  you saved writes to say their set is open to you.
+- **The rival.** The captain with the most against you who saw it done
+  (feeling at -8 or worse, from at least three acts they were there for):
+  one at a time, kept until it is made right. They call, two days after the
+  place is taken and then about every twenty, with only things that
+  happened. You can apologise, ask what you owe (**600 cr a point** of
+  grievance) and pay it, or ask for a truce of thirty days.
+- **The powers and the Syndicate.** Each power's office answers at
+  its capital, if you have been in its space, with your standing and its
+  notices; marked or posted hostile, it will not take the call. The
+  Syndicate picks up for somebody who has done its work, is in its chain,
+  or has a grudge it can be paid for; to anyone else it is dead air, and
+  the list says which. When it has a grudge it writes once, with the price
+  and two answers: pay, or let them come.
+- **Mail by registration.** *Send to a registration*, type the code
+  (AB-1234), then the message. Any hull whose registration you hold can be
+  written to: your own ships, and any you have met, scanned or been given.
+  The answer comes back by letter, after an hour a hop each way at eight
+  light years a hop and half a day on the far desk; the line says how long
+  before you send. A captain who will not hear from you returns it unopened
+  with the reason. A star's name in place of a code opens its relay.
+- **The inbox.** Letters, each with its date and how old it is. Enter opens
+  one; a letter that asks something lists its answers (**Up/Down**, Enter);
+  **C** calls back whoever wrote; **X** deletes.
+- **A call rings.** It rings for as long as it takes to walk from the seat
+  to the set on that hull, plus twenty seconds to notice it, get up and
+  find the row: 23 to 35 s of real time, measured on all 23 hulls. **It
+  drops time warp to 1x and holds it there while it rings**, the way an
+  encounter does. It is answered at the console, the top line of the call
+  list. A call that rings out, or is cut off by a jump or a reload, becomes
+  a letter, *Called, no answer*, that can be called back. Nothing rings in
+  slipspace; a call due there is a letter when you drop out.
+- **You know something is waiting without being there.** A **lamp** on the
+  right of the screen (bottom right in flight, above the footer hint; top
+  right on foot aboard your own ship): amber and
+  steady while letters or a call wait, red and blinking with the seconds
+  left while a call rings. A **chime**: the two-note bell for a call, a
+  blip when the unread count grows. And **one line on F4**, at the foot of
+  the contact list: *RADIO 1 call, 2 letters* and from whom. None of them
+  opens the radio. You still walk to it.
+- **Not built:** the wars do not speak through it yet (a relay asked about
+  the war says no fighting is reported), and the houses do not write.
+  `Radio.addNews` and `Radio.addCalendar` are where they will.
+
+#### Added (2026-12-20 to 21, the reader, and its rules for when it is wrong)
+
+Astra, 2026-12-21: *"come up with a set of basic rules for when the
+embedded model doesn't work right."* The rules are
+`docs/superpowers/specs/2026-12-21-reader-fallback-rules.md`; `src/reader.js`
+keeps them in one place for both readers of typed text, the radio and F4's
+hails and distress calls.
+
+- **You type a sentence; a model reads it; the game answers in its own
+  lines.** The model is the sentence-embedding reader the game already
+  ships (MiniLM-L12, offline), with the phrase matcher always running
+  beside it. It decides what you meant, never the facts: names, numbers,
+  goods, registrations and stars are read by the matcher's word lists. The
+  answer is chosen from the game's own lines by who is answering and what
+  they think of you. No model writes a reply.
+- **Nothing counts until it has been shown.** Enter shows what your line
+  was read as; Enter again, with the line unchanged, sends it. The model
+  has 250 ms to refine that read and none after it is sent.
+- **"Did not follow" is said, not guessed,** and the two nearest readings
+  are offered (**Up/Down** pick one, Enter takes it, **Esc** edits). **It
+  is free** (Astra, 2026-12-21; she first chose "Cost patience", then
+  minutes later: "wait / it should stay free"): a captain who has to hear
+  it twice thinks no less of you.
+- **A weighty read asks twice.** A threat, a confession, accepting terms,
+  paying, an order that moves a ship: when the model alone reached it, with
+  none of the matcher's own words, it asks once more ("Read as a THREAT.
+  Send it as a threat?") and the second Enter is the yes.
+- **The reader is named in the footer** of the window, always: the model's
+  name, or *reading by phrase* and why. Two failed calls (a throw, a
+  timeout of two seconds, a bad vector) switch the model off for the
+  session, and the footer says so.
+- **Junk is refused in words.** Empty: "Nothing to send." Over 400
+  characters: cut, and the read says it was cut.
+- **The record keeps the read, not the text.** A sent line is saved with
+  what it was read as, and every consequence is worked out from that, so a
+  save taken on the Crawler with the model and loaded in a browser without
+  it has the same history.
+
+#### Added (2026-12-20 to 21, wars with faces: the engine)
+
+Astra, 2026-12-18: *"Players should be able to get invested in what happens
+next because they care about the factions."* The design is
+`docs/superpowers/specs/2026-12-19-wars-with-faces-design.md`; this is
+`src/warstory.js`, its first slice's engine. What it found: in nine wars
+out of ten the two ruling houses were married into each other on the day
+it began. The game has been fighting family wars and not saying so.
+
+- **A war is a story in six beats:** the lean years, hunger, the eve, the
+  war, the fall or the relief, and after. **The lean years come first**
+  (Astra, 2026-12-21, shown the measurement: *"Earlier 'lean years' stage
+  matches reality."*): reserve figures no longer posted, short shifts
+  called maintenance, before any house says "war". Measured on 24 seeds,
+  the first lean empire in a galaxy is at month 5 to 7 (median 7), where
+  the first hungry one was at 9 to 12, so it halves the stretch of a
+  career with no war story live.
+- **A cast with faces,** worked out per war and never stored: the hawk and
+  the dove of the attacking empire's houses, the commander (the same one
+  until a war is lost), the governor of the star fought over, and, where
+  the rulers are in-laws (89% of wars), the envoy who married across. Each
+  empire has a creed, each house a temper, and there is an old war from
+  before the game began. News of a war travels and has an age.
+- **Deeds.** `Warstory.deed` builds one (a report to one side, a lie, an
+  envoy delivered or delayed, relief, an evacuation) with who owes you for
+  it and who holds it against you; `Wars.addDeed` pins it, dated, in
+  order. A deed can change only a war that has not ended, as with the
+  bribes.
+- **Not yet heard, felt or yours.** Nothing in the game calls the engine:
+  **the wars do not yet speak through the dock, talk, the journal, the
+  recap, the chart or the radio**, and no job files a deed. Until one
+  does, every seed's wars are exactly what they were.
+
+#### Added (2026-12-21, the Crawler launcher)
+
+Astra, 2026-12-21: *"I need the electron launcher for the Crawler so that I
+can test the features without the browser overhead."*
+
+- **`tools\crawler-play.cmd`**, one double-click from "an agent pushed" to
+  the feature on screen (a `.cmd`, because PowerShell refuses unsigned
+  scripts there). It pulls the test checkout fast-forward only, runs `npm
+  install` only when the lock file changed, unpacks the station geometry,
+  stages the reader model once if it is missing, and launches Electron on
+  a test profile of its own, so a test autosave never lands on the career.
+  Then it says which GPU the page actually got, loudly if it is the Intel
+  chip, the reader's stage, and any new crash lines.
+- **It never touches `X:\Manifest`,** Astra's own working copy: run there it
+  refuses, and with `--here` it plays that copy as it stands, with git never
+  run. A dirty tree or a pull that will not fast-forward stops it with the
+  reason; it never resets, stashes or discards. `--dry-run` prints the
+  steps; `--career` plays on the real profile.
+
+#### Saves (the radio, the reader and the wars)
+
+- **Unaffected, and the save version is unchanged.** Five additive fields:
+  `mail` (the letters, append-only), `callsigns` (the book of captains and
+  registrations), `ftl` (replies on their way, a call that was ringing,
+  your rival), `warDeeds` (every deed, dated, in order) and `warsHeard`
+  (which wars you have been told of). An older career loads with an empty
+  inbox, an empty book and no deeds, which is the truth; its captains at
+  other stars get their names the first times the set is opened.
+- **`G.radio`, the open window, is never saved:** which tab, which line,
+  the call in front of you. A call in progress is gone on a reload, as a
+  call is when the line drops; one that was ringing becomes a letter.
 
 ## 1.8.3 "Great Stellated Icosahedron" (2026-12-18)
 
