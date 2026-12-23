@@ -640,7 +640,7 @@
    * body nearest her, with the order standing and `why` as the reason the
    * tab gives. `line(rec)` words what is said for each one that was
    * flying. */
-  function waitAll(G, sys, t, why, line, quiet) {
+  function waitAll(G, sys, t, why, line) {
     var lines = [];
     followers(G).forEach(function (rec) {
       if (rec.star && G.here && rec.star !== G.here.id) return;
@@ -648,7 +648,7 @@
       if (spec && spec.live) {
         var b = nearestBody(sys, spec.live.pos, t);
         stow(G, sys, rec, b ? { body: b.id, why: why } : { port: rec.port });
-        if (rec !== quiet) lines.push(line(rec));
+        lines.push(line(rec));
       } else if (spec) {
         drop(sys, spec);
       }
@@ -662,13 +662,21 @@
       return rec.name + ' cannot follow a jump yet: she waits ' + waitWords(rec);
     });
   }
-  /* `rescuer` is the record the pod is about to board (below): she is put
-   * away like the rest, so her hull points go home to her record, but
-   * nothing is said of her holding. */
+  /* `rescuer` is the record the pod is about to board (below). Then ONLY
+   * she is put away, so that her hull points go home to her record before
+   * it becomes your ship, and nothing is said: you have not gone
+   * anywhere, so the rest of the wing has nothing to hold for and forms
+   * on her from the next frame. (The first cut, the same day, put them
+   * all in orbit about the nearest body; the review found a Kestrel 4 km
+   * off sent 627 million km away, 5 AU out, with you alive beside her.)
+   * Without a rescuer every follower holds. Today any follower that is
+   * flying can take the pod, so that branch waits for a wing ship that
+   * cannot: it is the rule Astra gave first, kept for that day. */
   function onLost(G, sys, t, rescuer) {
+    if (rescuer) { stow(G, sys, rescuer, { body: homeBody(rescuer) }); return []; }
     return waitAll(G, sys, t, LOST, function (rec) {
       return rec.name + ' holds where you were lost: she waits ' + waitWords(rec);
-    }, rescuer);
+    });
   }
   /* WHO TAKES THE POD (Astra, 2026-12-23: "Pod boards her"). The first
    * ship on your wing, in the order they were told to follow, that is
@@ -680,10 +688,23 @@
     var S = global.Sim, V = global.V, list = followersHere(G);
     for (var i = 0; i < list.length; i++) {
       var rec = list[i], spec = specOf(sys, rec);
-      if (spec && spec.live) return { rec: rec, pos: V.clone(spec.live.pos), vel: V.clone(spec.live.vel) };
+      if (spec && spec.live) return { rec: rec, flying: true, pos: V.clone(spec.live.pos), vel: V.clone(spec.live.vel) };
       if (!rec.orbit || !G.ship) continue;
       var ps = parkedState(rec, sys, t, G.ship.pos);
-      if (ps && V.dist(ps.pos, G.ship.pos) <= S.WAKE_RANGE) return { rec: rec, pos: V.clone(ps.pos), vel: V.clone(ps.vel) };
+      if (!ps || !(V.dist(ps.pos, G.ship.pos) <= S.WAKE_RANGE)) continue;
+      /* A record in orbit is a point on a rail, at rest over the ground
+       * (parkedState gives the BODY's velocity). That is no state to hand
+       * a ship that is flown: the review found you boarded 1,000 km up at
+       * no speed, and back on the surface at 4.9 km/s seven minutes
+       * later. About a world she is given the circular orbit at her own
+       * radius, as a new ship is (main.js spawnShip). Lying off a port
+       * she keeps the port's own motion, which IS an orbit. */
+      var b = ps.body, alt = b ? orbitRadiusKm(b) - b.radius : 0;
+      if (b && !rec.orbit.off && b.mu > 0 && alt > 0) {
+        var co = S.circularOrbit(b, sys, t, alt, 0.05, 0.6);
+        return { rec: rec, flying: false, about: b.name, pos: co.pos, vel: co.vel };
+      }
+      return { rec: rec, flying: false, about: b ? b.name : null, pos: V.clone(ps.pos), vel: V.clone(ps.vel) };
     }
     return null;
   }

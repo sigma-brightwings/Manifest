@@ -11333,18 +11333,29 @@
    * the free Talon above your home world. `s` is the fresh ship object
    * the respawn made, credits already carried over (main.js spawnShip).
    * What was in the lost hull is lost as it always was; what is in HER is
-   * hers: hold, people, riders, the contracts she carries. Hands of yours
-   * set down at an outpost were not in the lost hull and stay on the
-   * books, as stripForRespawn keeps them. No dock rules apply (lien,
-   * arrears, clamp): this is a rescue, not a purchase or a berth. */
-  function boardFromPod(G, rec) {
-    var F = global.Fleet, s = G.ship, ml = G.missions || [];
-    for (var mi = 0; mi < ml.length; mi++) if (ml[mi] && ml[mi].carrier === rec.id) delete ml[mi].carrier;
-    var ashore = (s.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
+   * hers: hold, people, riders, the contracts she carries. `ashore` is
+   * your hands set down at an outpost, who were not in the lost hull;
+   * main.js hands them over because `s` is a new object and no longer
+   * has them. No dock rules apply (lien, arrears, clamp): this is a
+   * rescue, not a purchase or a berth. */
+  function boardFromPod(G, rec, ashore, hooks) {
+    var F = global.Fleet, s = G.ship, ml, mi;
+    /* The passages that were in the lost hull fail BEFORE hers become
+     * yours, or theirs would be settled out of her people (missions.js
+     * lostWithHull). */
+    if (global.Missions && global.Missions.lostWithHull) global.Missions.lostWithHull(G, hooks);
+    ml = G.missions || [];
+    for (mi = 0; mi < ml.length; mi++) if (ml[mi] && ml[mi].carrier === rec.id) delete ml[mi].carrier;
     var cargo = {};
     for (var c in (rec.cargo || {})) cargo[c] = rec.cargo[c];
     if (F) F.remove(G, rec.id);
-    assumeHull(s, rec, cargo, ashore.concat(rec.crew || []), rec.passengers || 0);
+    assumeHull(s, rec, cargo, (ashore || []).concat(rec.crew || []), rec.passengers || 0);
+    /* Her people are paid from HER clock, not from the moment of the
+     * rescue: the respawn set wagesTo to now, which forgave them what
+     * they were owed since she was last settled. Rent she owed a harbour
+     * (rec.arrears) IS let go: there is no clamp here to settle it at,
+     * and nothing in a ship under way to carry it. */
+    if (rec.wagesTo != null) s.wagesTo = rec.wagesTo;
     return { name: rec.name, hull: HULLS[rec.hullId] };
   }
 
@@ -11365,6 +11376,10 @@
      * NOT THE ONES WHO WERE NOT IN IT (2026-12-13): a hand set down at an
      * outpost is on this ship's books and a star system away from her. */
     ship.crew = (ship.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
+    /* (2026-12-23: that filter had been reading an EMPTY roster since it
+     * was written. main.js makes a new ship object before it calls this,
+     * so the hand at the outpost was lost with the rest. spawnShip now
+     * carries those hands onto the new object, and this line keeps them.) */
     ship.shieldHp = 0;
     ship.heatShed = 0;
     ship.missiles = 0;

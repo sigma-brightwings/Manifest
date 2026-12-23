@@ -117,33 +117,59 @@ ship, as they do on every F5 list.
   plating or under the ground, unharmed (no steered ship in the game
   collides with a port or a world). It waits on a ruling.
 
-### Changed (2026-12-23, she holds where you were lost)
+### Changed (2026-12-23, lose your ship and the pod boards your wing)
 
-- Astra: "Hold where I died". When your ship is destroyed (hull, lethal
-  dose, or a crash you respawn from), a ship on your wing goes into orbit
-  about the body nearest her and the order stands: "Mule holds where you
-  were lost: she waits in orbit about ...". The Fleet tab reads "following:
-  waiting: you lost your ship". She rejoins when you come back within
-  3,000 km, as after a jump (`Wing.onLost`, called before the new hull is
-  made).
-- Before, nothing told her. She burned after your new hull from wherever
-  she was (766 million km in the probe, about 91 hours at 1x), the tab
-  read "falling behind", and time-warp of 500x or more put her straight
-  into her slot across the system.
-- **The pod boards her.** Astra, the same day: "and then defend me or let
-  me board", then "Pod boards her". If a ship of yours was on your wing
-  when you were lost, the pod goes to the first of them and you have her,
-  where it happened, at her speed: her hull and its damage, her fit, her
-  crew, her hold, the contracts she carries. There is no free Talon that
-  time. What was in the lost ship is lost as before; credits, reputation
-  and hands set down at an outpost stay. "SHIP DESTROYED — your pod
-  reached the Mule. You have her: ...". The rest of the wing holds as
-  above. After a crash you respawn from, the ship that took orbit about
-  that world takes you off the wreck the same way. With nobody on your
-  wing the old rule stands (`Wing.rescuer`, `Combat.boardFromPod`;
-  `takeCommand`'s hull lines are now `assumeHull`, shared by both).
+Three rulings from Astra in one evening: "Hold where I died", then "and
+then defend me or let me board", then "Pod boards her".
+
+- **The pod boards her.** If a ship of yours is on your wing when your
+  ship is lost, the pod goes to the first of them and you have her, where
+  it happened, at her speed: her hull and its damage, her fit, her crew,
+  her hold, the contracts she carries. There is no free Talon that time.
+  What was in the lost ship is lost as before; credits and reputation
+  stay. "SHIP DESTROYED — your pod reached the Mule. You have her: ...".
+- **The rest of the wing stays with you** and forms on her; the next in
+  line moves up to first place.
+- **After a crash you respawn from**, the ship that took orbit about that
+  world takes you off the wreck, and you come aboard her in a circular
+  orbit at her height: "The Lark took you off the wreck. You have her:
+  ..., in orbit about ...".
+- **A lethal dose** with a ship on your wing: she takes you off, and the
+  message says she is still in the field and to get clear. (The clinic
+  above your home world took you out of it; she does not.)
+- **Passengers who were in the lost hull did not arrive.** Their passage
+  fails as you board, at the cost a dock charges for people who did not
+  arrive: "PASSAGE FAILED — 3 of 3 were lost with the ship". Freight
+  contracts stand, as they did in the free Talon.
+- **Her crew's wages run from her own clock.** Rent she owed a harbour is
+  let go: there is no clamp to settle it at.
+- With nobody on your wing who can reach you, the old rule stands: a new
+  Talon above your home world. A ship of yours at another star, or waiting
+  out of reach, is not touched.
+- "Hold where I died" (`Wing.onLost` putting the wing in orbit) was built
+  first and is kept for a wing ship that cannot take the pod; today every
+  flying one can, so it is not reached. Before any of this, nothing told
+  the wing: they burned after your new hull from wherever they were (766
+  million km in the probe), and time-warp of 500x or more put them
+  straight into their slots across the system.
 - Defending you is not built: she cannot fight until the fighting stage
   of Follow me.
+- `Wing.rescuer`, `Wing.onLost`, `Combat.boardFromPod`,
+  `Missions.lostWithHull`; `takeCommand`'s hull lines are now
+  `assumeHull`, shared by both.
+
+Found by the review of the first cut and fixed before it was played:
+boarding from an orbit left you at rest 1,000 km up and on the ground
+again in seven minutes; the lost hull's passage was paid out of the
+rescuer's passengers; and 5 AU out the rest of the wing was sent to an
+orbit 627 million km away with you alive beside them.
+
+### Fixed (2026-12-23, the hand at the outpost was lost with every ship)
+
+- Losing your ship is meant to keep the hands you had set down at an
+  outpost (`Combat.stripForRespawn`, 2026-12-13: "not the ones who were
+  not in it"). It never did: the filter ran on the new ship's empty
+  roster. `spawnShip` now carries them onto the new ship, boarded or not.
 
 ### Fixed (2026-12-23)
 

@@ -234,35 +234,102 @@ H.frame(16); H.frame(16);
 var specK = Wing.specOf(G.sys, kes);
 check('Mule first, Kestrel second, both flying', Wing.followers(G)[0] === mule && !!specK && !!specK.live && !!specB.live);
 mule.cargo = {}; mule.cargo[cid] = 2;
-var muleCrew = mule.crew.slice(), muleHp = specB.hullHp, mulePos = V.clone(specB.live.pos), muleId = mule.id;
+/* Damaged, so "her hull points" cannot pass on the hull's maximum. */
+specB.hullHp -= 30;
+mule.wagesTo = G.t - 5;
+var muleCrew = mule.crew.slice(), muleHp = specB.hullHp, muleId = mule.id, muleWages = mule.wagesTo;
+var mulePos = V.clone(specB.live.pos), muleVel = V.clone(specB.live.vel);
 var oldShip = G.ship, credits0 = G.ship.credits;
 G.ship.cargo = {}; G.ship.cargo[cid2] = 3;
+/* A hand set down at an outpost was not in the hull. */
+var ashore = global.Crew.make('ashore1', 'engineer', 2); ashore.out = 'outpost';
+G.ship.crew = (G.ship.crew || []).concat([ashore]);
+/* Two passages: three souls in the hull you lose, two aboard the Mule. */
+var fac = (G.sys.byId[mule.port] || {}).faction || 'free';
+G.missions = [
+  { id: 'mLost', type: 'passage', souls: 3, faction: fac, deadline: G.t + 1e7, toPortId: 'nowhere', pay: 100 },
+  { id: 'mMule', type: 'passage', souls: 2, faction: fac, deadline: G.t + 1e7, toPortId: 'nowhere', pay: 100, carrier: mule.id }
+];
+G.ship.passengers = 3; mule.passengers = 2;
 T.forget();
 G.ship.hullHp = 1;
 Combat.damagePlayer(G, 99999, G.hooks, 'hull');
 var n = G.ship;
 check('your ship was destroyed', n !== oldShip && T.said(/SHIP DESTROYED/));
 check('you have the Mule, not a new Talon', n.hullId === 'mule' && n.shipName === 'Mule', n.hullId + ' / ' + n.shipName);
-check('where she was, at her speed', V.dist(n.pos, mulePos) < 1 && !n.docked && !n.landed, V.dist(n.pos, mulePos).toFixed(3));
-check('with her crew, her hold and her hull points', n.crew.length === muleCrew.length && n.crew[0] === muleCrew[0] &&
-      n.cargo[cid] === 2 && !n.cargo[cid2] && n.hullHp === muleHp, JSON.stringify(n.cargo) + ' hp ' + n.hullHp);
+check('where she was', V.dist(n.pos, mulePos) < 1 && !n.docked && !n.landed, V.dist(n.pos, mulePos).toFixed(3));
+check('at her speed', V.dist(n.vel, muleVel) < 1e-3, V.dist(n.vel, muleVel).toFixed(4));
+check('with her crew, her hold and her damage', n.crew.indexOf(muleCrew[0]) >= 0 &&
+      n.cargo[cid] === 2 && !n.cargo[cid2] && n.hullHp === muleHp && muleHp < n.hullMax, JSON.stringify(n.cargo) + ' hp ' + n.hullHp + '/' + n.hullMax);
+check('her crew\'s wages run on from her own clock', n.wagesTo === muleWages, n.wagesTo + ' / ' + muleWages);
+check('the hand at the outpost is still on your books', n.crew.indexOf(ashore) >= 0 && n.crew.length === muleCrew.length + 1);
 check('your credits came with you', n.credits === credits0);
 check('she is your ship now, not a fleet record', !Fleet.byId(G, muleId) && !Wing.specOf(G.sys, mule));
 check('the game says the pod reached her', T.said(/pod reached the Mule/), (G.msgLog || []).slice(-3).map(function (l) { return l.text; }).join(' | '));
-check('Kestrel is no longer flying', !Wing.specOf(G.sys, kes));
-check('she holds in orbit, and the order stands', !!kes.orbit && !!kes.follow && !kes.follow.live, JSON.stringify([kes.orbit, kes.follow]));
-check('the game says so', T.said(/Kestrel holds where you were lost: she waits /));
-var w7 = Wing.words(G, kes, G.sys, G.t);
-check('the tab says why she waits', /waiting: you lost your ship/.test(w7.doing), w7.doing);
-for (fr = 0; fr < 20; fr++) H.frame(50);
+var ids7 = G.missions.map(function (m) { return m.id + ':' + (m.carrier || ''); }).join(',');
+check('the three who were in the lost hull did not arrive: that passage has failed', ids7 === 'mMule:' && !!G.doneMissions.mLost && T.said(/PASSAGE FAILED/), ids7);
+/* (Her passenger count is not asserted: this Mule has no seats fitted.) */
+/* You have not gone anywhere, so the rest of the wing has nothing to hold
+ * for: they stay flying and form on her. (Before 2026-12-23's review they
+ * were put in orbit about the nearest body, which 5 AU out is 627 million
+ * km from where you sit.) */
+for (fr = 0; fr < 40; fr++) H.frame(50);
+var specK2 = Wing.specOf(G.sys, kes);
+check('Kestrel is still on your wing, forming on the Mule', !!specK2 && !!specK2.live && !kes.orbit && V.dist(specK2.live.pos, n.pos) < 10,
+      specK2 && specK2.live ? V.dist(specK2.live.pos, n.pos).toFixed(2) : JSON.stringify(kes.orbit));
+check('and nothing said she holds', !T.said(/Kestrel holds/));
+check('she moved up to first place', specK2 && Math.abs(Math.abs(specK2.slot.off[0]) + Math.abs(specK2.slot.off[1]) + Math.abs(specK2.slot.off[2]) - Wing.formation(G).keepKm) < 1e-6, specK2 && specK2.slot.off.join(','));
 check('the game still runs with you aboard her', G.ship === n && n.hullHp === muleHp && isFinite(n.pos.x));
 
-/* NOBODY ON YOUR WING: the old rule, a new Talon above your home world. */
+/* NOBODY WHO CAN REACH YOU: the old rule, a new Talon above your home
+ * world. A ship of yours at another star, or one still told to follow but
+ * waiting out of reach, is no rescuer and is not touched. */
 console.log('\n8. with nobody on your wing, losing your ship is what it was');
-G.fleet = []; T.forget();
+Wing.hold(G, kes, G.sys, G.t);
+var away = { id: 'away1', name: 'Faraway', hullId: 'talon', star: 'some-other-star', port: 'p1', follow: { t0: 0 }, crew: [] };
+G.fleet = [kes, away];
+kes.follow = { t0: G.t };          // told to follow, waiting in an orbit far from here
+var kesOrbit = JSON.stringify(kes.orbit);
+var ashore8 = global.Crew.make('ashore8', 'engineer', 2); ashore8.out = 'outpost';
+G.ship.crew = (G.ship.crew || []).concat([ashore8]);
+T.forget();
 var ship8 = G.ship; G.ship.hullHp = 1;
 Combat.damagePlayer(G, 99999, G.hooks, 'hull');
 check('a new Talon, and the pod was recovered', G.ship !== ship8 && G.ship.hullId === 'talon' && T.said(/pod recovered above/));
+check('neither far ship was touched', G.fleet.length === 2 && JSON.stringify(kes.orbit) === kesOrbit && !!kes.follow && !!away.follow);
+/* Found 2026-12-23: stripForRespawn kept "the ones who were not in it",
+ * but filtered the NEW ship's empty roster, so the hand was lost. */
+check('the hand at the outpost is still on your books', G.ship.crew.indexOf(ashore8) >= 0, String(G.ship.crew.length));
+
+/* A CRASH YOU RESPAWN FROM. Landing puts the wing in orbit about that
+ * world (sync), so the one that takes you off the wreck is a record on a
+ * rail, at rest over the ground. You must come aboard her in a real
+ * orbit: the review found you left hanging 1,000 km up at no speed, and
+ * falling back onto the world in seven minutes. */
+console.log('\n9. a crash: the ship in orbit takes you off the wreck, into a real orbit');
+G.fleet = []; G.missions = [];
+var s9 = G.ship, home9 = G.homeStation.id;
+var lark = T.park('talon', 'Lark', undefined, home9);
+var pl = G.sys.bodies.filter(function (b) { return b.kind === 'planet' && b.radius > 2000; })[0];
+var o9 = Sim.circularOrbit(pl, G.sys, G.t, 400, 0.1, 0);
+s9.pos = o9.pos; s9.vel = o9.vel; s9.landed = false; s9.landedOn = null; s9.docked = null; s9.crashed = false;
+G.viewMode = 'cockpit'; G.panel = 0; G.menu = null; G.market = null; G.keys = {};
+lark.follow = { t0: G.t, live: true };
+H.frame(16); H.frame(16);
+check('Lark is on your wing over ' + pl.name, !!Wing.specOf(G.sys, lark));
+var bs9 = Sim.bodyState(pl, G.sys, G.t);
+s9.pos = V.addScaled(bs9.pos, V.norm(V.sub(s9.pos, bs9.pos)), pl.radius); s9.vel = V.clone(bs9.vel);
+s9.landed = true; s9.crashed = true; s9.landedOn = pl.id;
+H.frame(16); H.frame(16);
+check('you are down, and she took orbit', G.ship.landed && G.ship.crashed && !!lark.orbit && !Wing.specOf(G.sys, lark), JSON.stringify(lark.orbit));
+T.forget();
+H.key('b'); H.keyup('b');
+var n9 = G.ship, b9 = Sim.bodyState(pl, G.sys, G.t);
+var r9 = V.dist(n9.pos, b9.pos), v9 = V.len(V.sub(n9.vel, b9.vel)), circ9 = Math.sqrt(pl.mu / r9);
+check('you have the Lark, off the wreck', n9 !== s9 && n9.shipName === 'Lark' && !n9.landed && !n9.crashed && T.said(/Lark took you off the wreck/));
+check('above the ground', r9 > pl.radius + 50, (r9 - pl.radius).toFixed(0) + ' km');
+check('in a circular orbit, not hanging', Math.abs(v9 - circ9) < 0.02 * circ9, v9.toFixed(3) + ' km/s, circular is ' + circ9.toFixed(3));
+check('the message does not say "where it happened"', !T.said(/where it happened/));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

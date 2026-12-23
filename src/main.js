@@ -1927,6 +1927,11 @@
       G.ship.credits = prev.credits;
       G.ship.fuel = Math.max(prev.fuel * 0.5, G.ship.fuelCap * 0.35);
       G.ship.thrusterFuel = G.ship.thrusterCap;
+      /* And the hands set down at an outpost, who were not in the hull
+       * (2026-12-23). Combat.stripForRespawn has meant to keep them since
+       * 2026-12-13, but it filters the roster of THIS new object, which
+       * had none: they were lost with every ship. */
+      G.ship.crew = (prev.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
     }
     Combat.initShip(G.ship);
     /* Your own registration, painted on the hull of every ship you will
@@ -1965,9 +1970,17 @@
   }
   function boardRescuer(pod) {
     if (!pod) return null;
-    var got = Combat.boardFromPod(G, pod.rec);
+    /* spawnShip has put your hands at an outpost on the new object. */
+    var got = Combat.boardFromPod(G, pod.rec, G.ship.crew || [], HOOKS);
     G.ship.pos = pod.pos; G.ship.vel = pod.vel;
+    got.flying = pod.flying; got.about = pod.about;
     return got;
+  }
+
+  /* Said of where you now are: beside the wreck if she was flying with
+   * you, else on the orbit she was keeping (up to 3,000 km off). */
+  function boardedWhere(b) {
+    return b.flying ? 'where it happened' : (b.about ? 'in orbit about ' + b.about : 'where she was waiting');
   }
 
   /* Bring the ship back after a crash. There is no "undo" for a decayed
@@ -1985,7 +1998,7 @@
     if (!wingBoardedR) Combat.stripForRespawn(G.ship);
     G.deadPanels = {};
     if (wingBoardedR) say('The ' + wingBoardedR.name + ' took you off the wreck. You have her: ' + wingBoardedR.hull.name +
-                          ' — the lost ship\'s cargo and fittings are gone', 7);
+                          ', ' + boardedWhere(wingBoardedR) + ' — the lost ship\'s cargo and fittings are gone', 7);
     else say('Respawned above ' + G.spawnHost.name + ' — cargo lost, hull replaced', 5);
     for (var whr = 0; whr < wingHeldR.length; whr++) say(wingHeldR[whr], 7);
   }
@@ -2029,16 +2042,19 @@
     G.autodock = null;
     G.cruise = null;
     if (wingBoarded) say(rad
-      ? 'LETHAL DOSE — you blacked out at the controls. The ' + wingBoarded.name + ' took you off and brought you back. ' +
-        'The ship was left adrift, cargo and fittings with her; credits and reputation intact. You have the ' + wingBoarded.name + '.'
-      : 'SHIP DESTROYED — your pod reached the ' + wingBoarded.name + '. You have her: ' + wingBoarded.hull.name +
-        ', where it happened. Cargo and fittings of the lost ship are gone; credits and reputation intact.', 10);
+      ? 'LETHAL DOSE — you blacked out at the controls. The ' + wingBoarded.name + ' took you off and brought you round. ' +
+        'The ship was left adrift, cargo and fittings with her; credits and reputation intact. You have the ' +
+        wingBoarded.name + ', and she is still in it: get clear.'
+      : 'SHIP DESTROYED — your pod reached the ' + wingBoarded.name + '. You have her: ' + wingBoarded.hull.name + ', ' +
+        boardedWhere(wingBoarded) + '. Cargo and fittings of the lost ship are gone; credits and reputation intact.', 10);
     else say(rad
       ? 'LETHAL DOSE — you blacked out at the controls. A salvage tender found the ship adrift and a clinic above ' +
         G.spawnHost.name + ' brought you back. The salvage claim took the ship, cargo and fittings; credits and reputation intact.'
       : 'SHIP DESTROYED — pod recovered above ' + G.spawnHost.name +
         '. Cargo and fittings lost; credits and reputation intact.', 10);
-    if (rad && global.Journal) global.Journal.add(G, 'travel', 'Blacked out from a lethal radiation dose; the ship was lost to salvage');
+    if (rad && global.Journal) global.Journal.add(G, 'travel', wingBoarded
+      ? 'Blacked out from a lethal radiation dose; the ' + wingBoarded.name + ' took me off and the ship was left adrift'
+      : 'Blacked out from a lethal radiation dose; the ship was lost to salvage');
     for (var whi = 0; whi < wingHeld.length; whi++) say(wingHeld[whi], 7);
   }
 
