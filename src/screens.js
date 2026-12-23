@@ -3761,13 +3761,40 @@
    * did; it was listed only at a shipyard's FLEET tab, so from the seat it
    * was invisible. This is the same book read from anywhere. The rows are
    * Fleet.overview's, the yard's own rule for "berthed here" included, so
-   * the two lists cannot drift apart. Nothing here is a button: selling
-   * and taking command happen where she is, and the tab says so in words
-   * rather than offering a greyed control that will not explain itself. */
+   * the two lists cannot drift apart. Selling and taking command still
+   * happen where she is, and the tab says so in words rather than offering
+   * a greyed control that will not explain itself.
+   *
+   * A SHIP IS CHOSEN HERE (2026-12-23, wing.js). It was "nothing here is a
+   * button" until Astra asked for the tab to send orders: "The "Fleet" tab
+   * on the F5 menu should allow you to send an FTL radio message and have
+   * the ship come to you". Up and Down choose one of your ships
+   * (G.fleetSel, an index into the overview's rows); she is marked with a
+   * chevron. The keys are the tab's own (fleetKey): before this they were
+   * the cargo list's, on a tab that shows no cargo. */
+  function fleetRows() {
+    var F = global.Fleet;
+    return F && F.overview ? F.overview(G, G.sys, G.t).ships : [];
+  }
+  function clampFleetSel(n) {
+    G.fleetSel = Math.max(0, Math.min(n - 1, G.fleetSel | 0));
+    return G.fleetSel;
+  }
+  /* True when the key was the tab's. Backspace and Delete are taken and do
+   * nothing yet: what they must never do here is reach the hold. */
+  function fleetKey(key) {
+    var n = fleetRows().length;
+    if (key === 'arrowdown') { G.fleetSel = (G.fleetSel | 0) + 1; clampFleetSel(n); return true; }
+    if (key === 'arrowup') { G.fleetSel = (G.fleetSel | 0) - 1; clampFleetSel(n); return true; }
+    if (key === 'backspace' || key === 'delete') return true;
+    return false;
+  }
+
   function drawFleetTab(ctx, pad, top, w, bottom) {
     var F = global.Fleet;
     if (!F || !F.overview) return;
     var ov = F.overview(G, G.sys, G.t);
+    var sel = clampFleetSel(ov.ships.length);
     var x = pad, y0 = top + 4, pw = Math.min(w - pad * 2, 980), ph = bottom - y0 - pad;
     var y = notesPanel(ctx, x, y0, pw, ph, 'FLEET  ·  ' + (ov.ships.length + 1) + ' ship' + (ov.ships.length ? 's' : '') +
                        (ov.slips.length ? ' and ' + ov.slips.length + ' on the slips' : ''), false);
@@ -3798,8 +3825,8 @@
     for (var i = 0; i < ov.ships.length; i++) {
       var r = ov.ships[i];
       if (y + lh * 4 > yMax) break;
-      line(r.name.toUpperCase() + '  ·  ' + r.hullName + (r.berthedHere ? '  ·  BERTHED HERE' : ''),
-           r.berthedHere ? '#7fd6c0' : '#b4f0ff', true);
+      line((i === sel ? '› ' : '') + r.name.toUpperCase() + '  ·  ' + r.hullName + (r.berthedHere ? '  ·  BERTHED HERE' : ''),
+           i === sel ? '#ffffff' : r.berthedHere ? '#7fd6c0' : '#b4f0ff', true);
       line('   ' + r.where + '  ·  ' + cond(r.condition) + '  ·  ' + (r.crew ? r.crew + ' crew' : 'no crew') +
            '  ·  ' + r.hold, MFD_INK);
       line('   ' + r.doing, MFD_DIM);
@@ -12266,7 +12293,7 @@
     bind: bind,
     rockOutpostRows: rockOutpostRows, drawRockOutpost: drawRockOutpost, pressRockOutpost: pressRockOutpost,
     draw: draw,
-    scannerKey: scannerKey, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
+    scannerKey: scannerKey, fleetKey: fleetKey, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
     scanGlobeView: scanGlobeView, intContactClash: intContactClash, INT_CONTACT_INK: INT_CONTACT_INK, SCAN_ZOOMS: ZOOMS,
     globeProject: scanGlobeProject, globeUnproject: scanGlobeUnproject,
     commsContacts: commsContacts, trackInk: trackInk, markAt: markAt, TRACK: TRACK,

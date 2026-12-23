@@ -4610,6 +4610,11 @@
          * F5, so it answers the scanner's own keys - Shift+M, the survey
          * switch, among them. */
         if (G.shipTab === 'survey') return global.Screens.scannerKey(key, e);
+        /* THE FLEET TAB (2026-12-23, wing.js). Its own keys, for the same
+         * reason the notes tab has its own: on master the arrows here moved
+         * the cargo selection of a list this tab does not show, and Delete
+         * or Backspace threw a tonne of it overboard unseen. */
+        if (G.shipTab === 'fleet') return global.Screens.fleetKey(key, e);
         /* THE NOTES TAB (journal.js). Its own keys, and NOT the inventory's:
          * Del here must not throw cargo out of a hold you cannot see. While
          * the notepad is being written in it has the whole keyboard (above),
