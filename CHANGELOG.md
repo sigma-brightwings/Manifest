@@ -164,6 +164,22 @@ medbay). With crews keeping right, the 1.3 m passage carries two lanes.
 Saves survive. Nothing saved names a room; the decks are built from the
 hull each time.
 
+### Fixed (2026-12-22, nothing of the station appears round you as you dock)
+
+Astra: "the exterior of the ship in berth lands and a concourse just appears
+around it". The rail drew her in through the station model's bay, and in the
+single frame it ended the deck was put in round her: the walking deck's
+hangar in place of the bay before PR #31, the deck's fittings in the bay
+(each berth's lock, sign and lift panel) since. On a first visit the deck
+was also built from scratch in that frame. The hand-over now happens on the
+rail: the deck is built while she sits on her stand and the outer doors
+close, and shown from the moment they are shut, in the same place
+(measured: at all 630 berths of the orbital models, docking parks her
+exactly where the rail leaves her). A berth reached through a heavy bay
+still hands over at the end of its transfer. Not yet looked at in game.
+
+- **Saves:** untouched.
+
 ### Changed (2026-12-22, the jump's tear is shattered glass)
 
 Astra: the tear on entering slipspace was "too sci-fi looking for the low
