@@ -8302,6 +8302,7 @@
    * most 5 to a side, nearest first, each leg judged as clearRoute judges
    * one; and the segment routed again with it in, kept only if that is
    * clear. A route that was clear never comes here, so none moved. */
+  var LINEUP_TRIES = 8;
   function* lineUpJob(role, pts, side, seat, half, rdoors, R) {
     var n = pts.length;
     var flip = side < 0, P = flip ? pts.slice().reverse() : pts;
@@ -8310,7 +8311,7 @@
     var dx = stub[0] - seat[0], dy = stub[1] - seat[1], dl = Math.sqrt(dx * dx + dy * dy);
     if (!(dl > 1e-9)) return null;
     dx /= dl; dy /= dl;
-    var w = half.w, from = P[n - 2];
+    var w = half.w, from = P[n - 2], tries = 0;
     var outs = [], sides = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5];
     for (var t = 3; t <= 60; t += 1.5) outs.push(t);
     for (var si = 0; si < sides.length; si++) {
@@ -8320,6 +8321,10 @@
         var Q = [stub[0] + dx * tt - dy * o, stub[1] + dy * tt + dx * o, stub[2]];
         if (!R.routeLegClear(role, Q, stub, half, rdoors)) continue;
         if (!R.routeLegClear(role, from, Q, half, rdoors)) continue;
+        /* A budget: the search runs only where routing already failed, and
+         * where nothing lines up (a route blocked for another reason) a
+         * full re-route per candidate is minutes of grid search. */
+        if (++tries > LINEUP_TRIES) return null;
         var tryP = P.slice(0, n - 1).concat([Q, stub]);
         var routed = (R.clearRouteJob ? (yield* R.clearRouteJob(role, tryP, half, rdoors)) : R.clearRoute(role, tryP, half, rdoors)) || tryP;
         if (routed.blocked) continue;
