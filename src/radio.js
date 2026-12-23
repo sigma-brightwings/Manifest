@@ -375,11 +375,12 @@
                 'what do they need', 'what are they short', 'what sells', 'sells best', 'what pays',
                 'pays best', 'best price', 'best prices', 'what should i bring', 'what to bring',
                 'worth bringing', 'worth hauling', 'what is wanted', 'crying out for', 'hungry for',
-                'running low', 'running out', 'what do they import', 'imports', 'top price', 'dearest'],
+                'running low', 'running out', 'what do they import', 'imports', 'top price', 'dearest',
+                'short supply', 'low on', 'what do they want', 'what should i haul', 'most expensive'],
     supply:    ['cheap', 'cheapest', 'bargain', 'bargains', 'surplus', 'glut', 'what can i buy',
                 'what do they sell', 'what is for sale', 'for sale', 'what to buy', 'what should i buy',
                 'overstocked', 'what do they make', 'what do they export', 'exports', 'buy low',
-                'load up on', 'what is going cheap'],
+                'load up on', 'what is going cheap', 'too much of', 'what do they produce', 'low priced'],
     traffic:   ['traffic', 'how busy', 'busy', 'pirates', 'pirate', 'raiders', 'raider', 'raids',
                 'is it safe', 'how safe', 'safe to', 'dangerous', 'danger', 'patrols', 'patrol',
                 'police', 'security', 'what ships', 'who is about', 'the lanes', 'lanes clear',
@@ -427,8 +428,8 @@
    * with a consequence beats the pleasantry beside it ("hello, what
    * news?" is a question; "thanks, goodbye" is thanks). */
   var PRIORITY = ['order.goto', 'order.recall', 'order.hold', 'order.report', 'settle', 'apologise',
-                  'truce', 'threaten', 'price', 'supply', 'demand', 'war', 'traffic', 'work', 'where',
-                  'standing', 'news',
+                  'truce', 'threaten', 'price', 'supply', 'demand', 'war', 'work', 'where',
+                  'standing', 'traffic', 'news',
                   'thank', 'greet', 'bye'];
 
   /* Sentences that DESCRIBE each intent, for the embedding model — written
@@ -675,6 +676,7 @@
     return true;
   }
 
+  var ASKS = { demand: 1, supply: 1, traffic: 1 };
   /* text, context -> { intent, slots, readAs, score, by }.
    * context: { kind: 'relay'|'ship'|'captain'|'power'|'syndicate'|'letter',
    *            commodities?, places?: [{id,name}], people?: [{key,name,family}] } */
@@ -689,9 +691,23 @@
       /* RULE 3 (2026-12-21): a denial is the matcher's call, and it is
        * remembered, so the model cannot read "I am not going to kill you"
        * back into the threat the anchor list just refused (see embedRead). */
-      if (!NEG_OK[a.phrase] && negatedAt(toks, at)) { denied[a.intent] = true; continue; }
+      /* A question about a market or the lanes is still that question with
+       * a "no" in it ("no pirates out there?"): only acts can be denied. */
+      if (!ASKS[a.intent] && !NEG_OK[a.phrase] && negatedAt(toks, at)) { denied[a.intent] = true; continue; }
       if (!(best[a.intent] >= a.toks.length)) best[a.intent] = a.toks.length;
     }
+    /* THE NEW QUESTIONS GIVE WAY (2026-12-23, found by review). Their
+     * anchors are descriptive — "the lanes", "is it safe", "best price",
+     * "pirates" — and turn up as passing words in lines that are really
+     * something else: "thanks for the tip on the pirates", "I offer a
+     * truce, the lanes are dangerous enough", "any work for a pirate
+     * hunter", "is there a warrant out for me with the police". So when
+     * any older intent but a pleasantry is anchored too, it wins, however
+     * long the descriptive anchor was. "Hello, what is in demand?" is
+     * still a demand question: a greeting is not an act. */
+    var other = false;
+    for (var ok in best) if (!ASKS[ok] && ok !== 'greet' && ok !== 'bye') { other = true; break; }
+    if (other) for (var ak in ASKS) delete best[ak];
     var slots = {
       commodity: commodityIn(text, context),
       place: nameIn(text, context && context.places, false),
@@ -710,6 +726,14 @@
     if (slots.commodity && soft && intent !== 'bye') intent = 'price';
     /* "Is there demand for grain?" wants grain's price, not a list. */
     else if (slots.commodity && (intent === 'demand' || intent === 'supply')) intent = 'price';
+    /* A price with no good named, asked as a superlative, is the list:
+     * Astra's own "what is priced the highest", "what pays the most",
+     * "what is the lowest price there". */
+    if (intent === 'price' && !slots.commodity) {
+      var nt = norm(text);
+      if (/\b(most|highest|best|top|dearest)\b/.test(nt)) intent = 'demand';
+      else if (/\b(low|lowest|cheap|cheapest|least)\b/.test(nt)) intent = 'supply';
+    }
     else if (slots.person && soft) intent = 'person';
     else if (slots.place && soft && intent !== 'news') {
       intent = (context && context.kind === 'ship' && intent === 'unknown' && /\b(to|for)\b/.test(norm(text))) ? 'order.goto' : 'place';
@@ -1541,6 +1565,8 @@
    * price feed; a paid one with three lines is a tip, not a terminal). */
   /* A good's name mid-sentence: lower case, but "AI cores" keeps its AI. */
   function lc(name) { return String(name).replace(/\b([A-Z])([a-z])/g, function (m, a, b) { return a.toLowerCase() + b; }); }
+  function atWhere(w) { return w === 'here' ? 'here' : 'at ' + w; }
+  function an(word) { return (/^[aeiou]/i.test(word) ? 'an ' : 'a ') + word; }
   function overUsual(r) {
     var pc = Math.round(Math.abs(r - 1) * 100);
     return r >= 1 ? pc + '% over the usual' : pc + '% under the usual';
@@ -1574,7 +1600,13 @@
     var E = Eco();
     if (!E || !sys) return ['No market feed from ' + where + ' just now.'];
     var sc = scan(G, sys, t, opts), n = opts.n || 3, out = [];
-    if (!sc.rows.length) return [opts.contraband ? 'Nobody at ' + where + ' is buying under the counter.' : 'No market at ' + where + ' lists anything to buy.'];
+    /* Only what is paid OVER the usual is "short": a single port, or the
+     * back rooms, can have nothing that is (found by review: 'Short of'
+     * beside '12% under the usual'). */
+    var rows = sc.rows.filter(function (r) { return r.ratio > 1; });
+    if (!sc.rows.length) return [opts.contraband ? 'Nobody ' + atWhere(where) + ' is buying under the counter.' : 'No market ' + atWhere(where) + ' lists anything to buy.'];
+    if (!rows.length) return ['Nobody ' + atWhere(where) + ' is paying over the usual for anything' + (opts.contraband ? ' under the counter' : '') + ' just now.'];
+    sc.rows = rows;
     sc.rows.slice(0, n).forEach(function (r, i) {
       out.push((i ? r.com.name : (opts.contraband ? 'Under the counter, ' : 'Short of ') + lc(r.com.name)) + ': ' + r.port.name +
                ' pays ' + cr(r.v) + ' cr a tonne, ' + overUsual(r.ratio) + '.');
@@ -1588,7 +1620,9 @@
     var E = Eco();
     if (!E || !sys) return ['No market feed from ' + where + ' just now.'];
     var sc = scan(G, sys, t, { supply: true, portId: opts.portId }), n = opts.n || 3, out = [];
-    if (!sc.rows.length) return ['Nobody at ' + where + ' has anything to sell.'];
+    if (!sc.rows.length) return ['Nobody ' + atWhere(where) + ' has anything to sell.'];
+    sc.rows = sc.rows.filter(function (r) { return r.ratio < 1; });
+    if (!sc.rows.length) return ['Nothing ' + atWhere(where) + ' is going under the usual price just now.'];
     sc.rows.slice(0, n).forEach(function (r, i) {
       out.push((i ? r.com.name : 'Going cheap: ' + lc(r.com.name)) + ' at ' + r.port.name + ', ' + cr(r.v) +
                ' cr a tonne, ' + overUsual(r.ratio) + '.');
@@ -1611,11 +1645,23 @@
     opts = opts || {};
     var where = (star && star.name) || 'there';
     if (!sys || !(sys.ports || []).length) return ['Nobody holds ' + where + '. No port, no law, no traffic on the wire.'];
-    var out = [], tr = sys.traffic || [], pa = sys.patrols || [];
+    /* sys.patrols is every contact off the timetable — tugs, tenders,
+     * meets, the pirates themselves — so only the law is counted as a
+     * patrol: generate.js's own test of lawful (found by review: Mirven's
+     * "10 patrols" were 7 police, a tug, a pirate and a bent cop). */
+    var out = [], tr = sys.traffic || [], pa = (sys.patrols || []).filter(function (c) {
+      return !c.outlaw && c.faction && c.faction !== 'outlaw' && (c.kind === 'police' || c.kind === 'navy' || c.kind === 'capital');
+    });
     out.push(tr.length + ' ships on the ' + where + ' runs, ' + pa.length + (pa.length === 1 ? ' patrol' : ' patrols') + ' out.');
     var gov = sys.government && sys.government.name, f = facOf(G, (star && star.factionId) || null);
-    if (sys.pirateHeld) out.push('Pirates hold ' + where + '. No patrol there will come for you.');
-    else if (gov) out.push(gov + (f && f.name ? ', under the ' + f.name : '') + '.');
+    /* pirateHeld is true of a Syndicate hold too; heldBy tells them apart,
+     * as dialogue.js and aggression.js already do. A Syndicate hold keeps
+     * its government and may keep a patrol, so neither is denied. */
+    if (sys.pirateHeld && sys.heldBy === 'pirate') out.push('Pirates hold ' + where + '. ' + (pa.length ? 'Do not count on the patrol.' : 'No patrol there will come for you.'));
+    else {
+      if (sys.pirateHeld) out.push('The Syndicate holds ' + where + '. Its collectors take their cut.');
+      if (gov) out.push(gov + (f && f.name ? ', under the ' + f.name : '') + '.');
+    }
     out.push(raidWords(sys.raidOdds));
     if (!opts.short) {
       var by = {}, top = null;
@@ -1632,7 +1678,7 @@
    * news filed under its name. */
   function portLines(G, sys, port, t) {
     var E = Eco(), out = [], f = facOf(G, port.faction);
-    out.push(port.name + ': ' + (port.typeName ? 'a ' + port.typeName.toLowerCase() : 'a port') +
+    out.push(port.name + ': ' + (port.typeName ? an(port.typeName.toLowerCase()) : 'a port') +
              (f && f.name ? ', ' + f.name + ' flag' : '') + '.');
     if (!E || !port.market || !port.market.rows) { out.push('No market there.'); return out; }
     var makes = [], sc = scan(G, sys, t, { portId: port.id });
@@ -1801,10 +1847,15 @@
        * you the numbers at THEIR port; warm gets the good's name and no
        * number, which is dock talk and not a feed; colder gets the relay. */
       var ds = sysAt(G, e.star), dp = ds && e.homeId && ds.byId ? ds.byId[e.homeId] : null;
-      if (!good(rg.band) || !dp) { lines.push(capLine(G, e, 'priceCold', t, n)); break; }
+      if (!good(rg.band)) { lines.push(capLine(G, e, 'priceCold', t, n)); break; }
+      if (!dp) { lines.push('I have no port of my own to read you. Ask the relay.'); break; }
+      if (rd.slots.place && !rd.slots.place.star && rd.slots.place.id !== dp.id) {
+        lines.push('I know the board at ' + dp.name + ', not at ' + rd.slots.place.name + '. Ask the relay.'); break;
+      }
       var dl = (rd.intent === 'demand' ? demandLines : supplyLines)(G, ds, t, dp.name, { portId: dp.id, n: 2 });
       if (rg.band === 'glad' || rg.band === 'grateful') { lines = lines.concat(dl); lines.push('For you, no charge.'); break; }
       var top = scan(G, ds, t, { portId: dp.id, supply: rd.intent === 'supply' }).rows[0];
+      if (top && (rd.intent === 'supply' ? top.ratio >= 1 : top.ratio <= 1)) top = null;
       lines.push(!top ? 'Nothing worth the run at ' + dp.name + ' just now.'
                : rd.intent === 'demand' ? dp.name + ' is crying out for ' + lc(top.com.name) + '. I will not put a number on it over the air.'
                : dp.name + ' has ' + lc(top.com.name) + ' going cheap. Ask the board what cheap means.');
@@ -1860,6 +1911,7 @@
     return { lines: written({ kind: 'captain', speaker: speakerOf(e), intent: rd.intent, slots: rd.slots, band: rg.band }, lines), end: end };
   }
 
+  function elsewhere(rd, st) { return !!(rd.slots.place && rd.slots.place.star && st && rd.slots.place.id !== 'star:' + st.id); }
   function relayReply(G, call, rd, t) {
     var st = starOf(G, call.star), lines = [], end = false;
     switch (rd.intent) {
@@ -1876,13 +1928,21 @@
       if (!lines.length) lines.push('The relay carries traffic, not gossip. Nothing on the wire under that name.');
       break;
     case 'demand': case 'supply':
+      /* A relay reads its own system's net. A star named that is not this
+       * one is refused BEFORE the fee, with the relay to call instead
+       * (found by review: it used to read its own board, charge, and let
+       * the player take the answer for the other system's). */
+      if (elsewhere(rd, st)) { lines.push('This relay reads the ' + st.name + ' net. Raise the ' + rd.slots.place.name + ' relay for that.'); break; }
       if (G.ship && credits(G) < PRICE_FEE) { lines.push('A market read is ' + PRICE_FEE + ' cr and you have ' + cr(credits(G)) + '.'); break; }
       charge(G, PRICE_FEE);
       var at = rd.slots.place && !rd.slots.place.star ? rd.slots.place : null;
       lines = (rd.intent === 'demand' ? demandLines : supplyLines)(G, call.sys, t, at ? at.name : st.name, { portId: at && at.id });
       lines.push('(' + PRICE_FEE + ' cr)');
       break;
-    case 'traffic': lines = trafficLines(G, call.sys, st); break;
+    case 'traffic':
+      if (elsewhere(rd, st)) { lines.push('This relay carries ' + st.name + '. Raise the ' + rd.slots.place.name + ' relay for its lanes.'); break; }
+      lines = trafficLines(G, call.sys, st);
+      break;
     case 'price':
       if (!rd.slots.commodity) { lines.push('The price of what? Name the good.'); break; }
       if (G.ship && credits(G) < PRICE_FEE) { lines.push('A quote is ' + PRICE_FEE + ' cr and you have ' + cr(credits(G)) + '.'); break; }
@@ -1907,6 +1967,9 @@
     return { lines: lines, end: end };
   }
 
+  /* Her lines one to a line, quoted, her name on the first: three market
+   * sentences in one quote ran past 230 characters (found by review). */
+  function inVoice(who, ls) { return ls.map(function (l, i) { return (i ? '"' : who + ': "') + l + '"'; }); }
   function shipReply(G, call, rd, t) {
     var F = Flt(), rec = F ? F.byId(G, call.id) : null, lines = [], end = false;
     if (!rec) return { lines: ['No carrier. She is not on your book any more.'], end: true };
@@ -1946,18 +2009,28 @@
        * reads you that port's board, free — one port, wherever she is,
        * which is what owning ships in other systems should buy you. Under
        * way she has no board to read. */
-      var bp = !rec.order && rec.port && call.sys && call.sys.byId ? call.sys.byId[rec.port] : null;
-      if (!bp) { lines.push(who + ': "' + (rec.order ? 'Under way for ' + rec.order.toName + '. No board till we are alongside.' : 'No board where we lie. Call the relay.') + '"'); break; }
+      /* AWAY IS AWAY: an order, a trading leg, or a work loop that is not
+       * turning round at her port all mean she is not alongside the board
+       * (found by review: a ship on a skimming run read "her" port's board
+       * from the far side of the system). */
+      var Fx = Flt(), wp = rec.work && Fx && Fx.workPhase ? Fx.workPhase(rec.work, t) : '';
+      var away = rec.order ? rec.order.toName : rec.trade && rec.trade.leg ? rec.trade.leg.toName
+               : rec.work && !/^turning round/.test(wp) ? rec.work.siteName : null;
+      var bp = !away && rec.port && call.sys && call.sys.byId ? call.sys.byId[rec.port] : null;
+      if (!bp) { lines.push(who + ': "' + (away ? 'Under way for ' + away + '. No board till we are alongside.' : 'No board where we lie. Call the relay.') + '"'); break; }
+      if (rd.slots.place && !rd.slots.place.star && rd.slots.place.id !== bp.id) {
+        lines.push(who + ': "We are alongside ' + bp.name + ', not ' + rd.slots.place.name + '. Call the relay for that board."'); break;
+      }
       if (rd.intent === 'price') {
         if (!rd.slots.commodity) { lines.push(who + ': "The price of what?"'); break; }
         var E2 = Eco(), q2 = E2 && bp.market && bp.market.rows && bp.market.rows[rd.slots.commodity.id] ? E2.price(bp, rd.slots.commodity.id, t) : null;
         lines.push(who + ': "' + (!q2 ? bp.name + ' does not list ' + rd.slots.commodity.name.toLowerCase() + '.'
-          : 'Board at ' + bp.name + ': they pay ' + cr(q2.sell) + ' a tonne' + (q2.buy != null ? ', and sell at ' + cr(q2.buy) : ', and have none to sell') + '.') + '"');
+          : 'Board at ' + bp.name + ': they pay ' + cr(q2.sell) + ' cr a tonne' + (q2.buy != null ? ', and sell at ' + cr(q2.buy) + ' cr' : ', and have none to sell') + '.') + '"');
         break;
       }
-      lines.push(who + ': "' + (rd.intent === 'demand' ? demandLines : supplyLines)(G, call.sys, t, bp.name, { portId: bp.id, n: 2 }).join(' ') + '"');
+      lines = lines.concat(inVoice(who, (rd.intent === 'demand' ? demandLines : supplyLines)(G, call.sys, t, bp.name, { portId: bp.id, n: 2 })));
       break;
-    case 'traffic': lines = trafficLines(G, call.sys, starOf(G, call.star), { short: true }); break;
+    case 'traffic': lines = lines.concat(inVoice(who, trafficLines(G, call.sys, starOf(G, call.star), { short: true }))); break;
     case 'thank': lines.push(who + ': "Thank you."'); break;
     case 'bye': lines.push(who + ': "' + rec.name + ' out."'); end = true; break;
     case 'unknown': lines.push(who + ': "Say again? I did not follow."'); break;
@@ -2029,7 +2102,7 @@
     case 'demand':
       /* What the relay will not read out: what the back rooms pay for, in
        * the system you are in. The Syndicate knows its own customers. */
-      lines = demandLines(G, G.sys, t, 'here', { contraband: true, n: 2 });
+      lines = demandLines(G, G.sys, t, (G.here && G.here.name) || 'here', { contraband: true, n: 2 });
       break;
     case 'traffic': lines.push(G.sys && G.sys.pirateHeld ? 'Our friends hold this system. Behave and so will they.' : 'The patrols are not our concern. Where they are not looking is.'); break;
     case 'war': lines.push('Wars are good for business and bad for talking about.'); break;

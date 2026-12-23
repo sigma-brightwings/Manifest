@@ -49,6 +49,32 @@ section('--- reading the new questions ---');
   check('a port named narrows it to that port, and says so', r.intent === 'demand' && r.readAs === 'asking what is in demand at Harrow Station', r.readAs);
   check('the old price phrasings did not move', Radio.read('what are they paying for ore', c).intent === 'price' &&
         Radio.read('is water dear at the moment', c).intent === 'price' && Radio.read('what does it sell for there', c).intent === 'price');
+  /* FOUND BY REVIEW (2026-12-23): lines that read right before these
+   * intents existed and were taken over by their descriptive anchors.
+   * Each must read as it did; the new intents give way to any act. */
+  [['any work for a pirate hunter', 'captain', 'work'], ['any patrol jobs', 'captain', 'work'],
+   ['i need work hunting raiders', 'captain', 'work'], ['any work dodging the police', 'syndicate', 'work'],
+   ['is there a warrant out for me with the police', 'power', 'standing'],
+   ['does the government have a warrant on me', 'power', 'standing'],
+   ['where are you, is it safe there', 'captain', 'where'], ['sorry for the trouble on the lanes', 'captain', 'apologise'],
+   ['i offer a truce, the lanes are dangerous enough', 'captain', 'truce'], ['any battle on the lanes', 'relay', 'war'],
+   ['is it safe, with the war on', 'relay', 'war'], ['much obliged, that was the best price', 'captain', 'thank'],
+   ['thanks, good to know what is cheap', 'relay', 'thank'], ['thanks for the tip on the pirates', 'captain', 'thank'],
+   ['grateful for the warning about the raiders', 'captain', 'thank'], ['any rumours of pirates', 'relay', 'news'],
+   ['what is water selling for, and is it safe', 'relay', 'price'], ['i am looking for work, the lanes are quiet', 'captain', 'work']
+  ].forEach(function (p) {
+    var r = Radio.read(p[0], { kind: p[1], places: [], people: [] });
+    check('"' + p[0] + '" is still ' + p[2], r.intent === p[2], r.intent);
+  });
+  /* And phrasings of the new questions the first anchors missed. */
+  [['what is priced the highest', 'demand'], ['what are they paying the most for', 'demand'],
+   ['what fetches the most', 'demand'], ['what is in short supply', 'demand'], ['what are they low on', 'demand'],
+   ['what do they want', 'demand'], ['hello, what is in demand?', 'demand'], ['what do they have too much of', 'supply'],
+   ['what do they produce', 'supply'], ['what is low priced', 'supply'], ['no pirates out there?', 'traffic'],
+   ['is it not safe there?', 'traffic']].forEach(function (p) {
+    var r = Radio.read(p[0], c);
+    check('"' + p[0] + '" is ' + p[1], r.intent === p[1], r.intent + ' / ' + r.readAs);
+  });
   check('every new intent has prototypes for the model', ['demand', 'supply', 'traffic'].every(function (k) { return (Radio.PROTOTYPES[k] || []).length >= 3; }));
 })();
 
@@ -105,7 +131,10 @@ section('--- a relay: what is in demand, what is cheap, the lanes ---');
   Radio.say(G, 'is it safe out there? any pirates');
   said = themSince(G, k);
   console.log('       ' + said.join('\n       '));
-  check('the lanes: ships and patrols, counted', said[0] === sys.traffic.length + ' ships on the ' + stars[1].name + ' runs, ' + sys.patrols.length + ' patrols out.', said[0]);
+  /* Only the law is a patrol: tugs, meets and pirates are in sys.patrols too. */
+  var law = sys.patrols.filter(function (p) { return !p.outlaw && p.faction && p.faction !== 'outlaw' && /^(police|navy|capital)$/.test(p.kind); }).length;
+  check('there is something besides the law in sys.patrols to leave out', law < sys.patrols.length, law + ' of ' + sys.patrols.length);
+  check('the lanes: ships and lawful patrols, counted', said[0] === sys.traffic.length + ' ships on the ' + stars[1].name + ' runs, ' + law + (law === 1 ? ' patrol' : ' patrols') + ' out.', said[0]);
   check('who governs, and how often raiders are heard of', said.some(function (l) { return l.indexOf(sys.government.name) === 0; }) &&
         said.some(function (l) { return /raid/i.test(l); }), said.join(' | '));
   check('the lanes are free', G.ship.credits === before);
@@ -121,6 +150,13 @@ section('--- a relay: what is in demand, what is cheap, the lanes ---');
   said = themSince(G, k);
   check('demand at one named port names only that port', said.length >= 1 && said.filter(function (l) { return /cr a tonne/.test(l); })
         .every(function (l) { return l.indexOf(port.name) >= 0; }), said.join(' | '));
+
+  var other = G.galaxy.stars.filter(function (x) { return x.factionId && x.id !== stars[1].id; })[0];
+  G.charted[other.id] = true;
+  k = Radio.view(G).call.lines.length; before = G.ship.credits;
+  Radio.say(G, 'what is in demand at ' + other.name);
+  said = themSince(G, k);
+  check('another star named: refused before the fee, with the relay to raise', /^This relay reads the .* net\. Raise the /.test(said[0]) && G.ship.credits === before, said[0]);
 
   G.ship.credits = Radio.PRICE_FEE - 1;
   k = Radio.view(G).call.lines.length;
@@ -140,15 +176,26 @@ section('--- your own ship reads you her own port\'s board ---');
   Radio.say(G, 'what is in demand there');
   var said = themSince(G, k);
   console.log('       ' + said.join('\n       '));
-  check('demand at HER port, in her voice, free', /^Ada Vance: "Short of /.test(said[0]) && said[0].indexOf(rec.portName) >= 0 && G.ship.credits === before, said[0]);
+  check('demand at HER port, in her voice, free', /^Ada Vance: "(Short of |Nobody at )/.test(said[0]) && said[0].indexOf(rec.portName) >= 0 && G.ship.credits === before, said[0]);
+  check('one sentence to a line, each quoted', said.every(function (l) { return /"$/.test(l) && l.length < 160; }), said.join(' | '));
+  var elsewhere = K.systemFor('kawartha', stars[0]).ports.filter(function (p) { return p.market && p.id !== rec.port; })[0];
+  k = Radio.view(G).call.lines.length;
+  Radio.say(G, 'what is in demand at ' + elsewhere.name);
+  said = themSince(G, k);
+  check('another port named: she says she is not there', /We are alongside .*, not /.test(said[0]), said[0]);
   k = Radio.view(G).call.lines.length;
   Radio.say(G, 'price of fusion cells');
   said = themSince(G, k);
-  check('a price off her board, or that the board does not list it', /Board at .*they pay \d|does not list fusion cells/.test(said[0]), said[0]);
+  check('a price off her board, in cr, or that the board does not list it', /Board at .*they pay [\d,]+ cr a tonne|does not list fusion cells/.test(said[0]), said[0]);
   k = Radio.view(G).call.lines.length;
   Radio.say(G, 'any pirates out there');
   said = themSince(G, k);
-  check('the lanes where she lies', /ships on the .* runs/.test(said[0]), said[0]);
+  check('the lanes where she lies, in her voice', /^Ada Vance: "\d+ ships on the .* runs/.test(said[0]), said[0]);
+  rec.order = { toName: 'Somewhere Else' };
+  k = Radio.view(G).call.lines.length;
+  Radio.say(G, 'what is in demand');
+  check('under way: no board to read', /Under way for Somewhere Else\. No board/.test(themSince(G, k)[0]), themSince(G, k)[0]);
+  rec.order = null;
 })();
 
 K.done();

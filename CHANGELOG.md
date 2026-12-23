@@ -101,9 +101,11 @@ stations".
 - **"What is cheap?"** The other side: the goods sold furthest under their
   usual price, and where. Same fee.
 - **The lanes, free.** "Is it safe?", "any pirates?" and "how busy?" get
-  the ship and patrol counts, who governs, how often raiders are heard of,
-  and the busiest berth. The raid wording is banded on its measured spread
-  over 104 systems.
+  the ship count, the lawful patrols (police and navy, not the tugs and
+  pirates the system also lists), who governs, whether pirates or the
+  Syndicate hold the system, how often raiders are heard of, and the
+  busiest berth. The raid wording is banded on its measured spread over
+  104 systems.
 - **A port by name.** "Tell me about Harrow Station" now says what the
   station is, whose flag it flies, what it makes and what it is short of,
   in words, then any news filed under its name.
@@ -119,7 +121,17 @@ stations".
   system you are in. That is contraband, which a public relay never reads
   out.
 - Naming a good beside "demand" ("is there demand for grain") still asks
-  that good's price. The reader's held-out score is unchanged at 49/54.
+  that good's price. "What is priced the highest" asks what is in demand.
+- **The new questions give way.** Their words ("the lanes", "pirates",
+  "best price") turn up in lines that are really something else, so when a
+  line also thanks, apologises, offers a truce, asks for work or asks about
+  a warrant, that wins. "Thanks for the tip on the pirates" is thanks. A
+  "no" does not cancel a question ("no pirates out there?"). The reader's
+  held-out score is unchanged at 49/54.
+- **Refusals say why.** A relay asked about another star refuses before
+  taking the fee and names the relay to call. A ship or captain asked about
+  a port that is not theirs says so. A ship away on an order, a trading leg
+  or a work run has no board to read.
 
 Saves: unaffected. Nothing new is stored; every answer is worked out from
 the market and the system when you ask.
