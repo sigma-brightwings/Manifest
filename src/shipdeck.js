@@ -45,6 +45,10 @@
   if (!global.NavalDeck && typeof require === 'function') {
     try { require('./navaldeck.js'); } catch (e) { /* without it, the decks are as they were */ }
   }
+  /* Her hull-side windows (hullwindows.js, 2026-12-22), the same way. */
+  if (!global.HullWindows && typeof require === 'function') {
+    try { require('./hullwindows.js'); } catch (e) { /* without it, no hull-side glass */ }
+  }
 
   /* ---- its own seeded stream, as walk.js has, so nothing else moves ---- */
   function hash(str) {
@@ -4151,6 +4155,10 @@
     /* Last, with every deck in place: nothing of hers stands in her lift's
      * well (liftWellClear). */
     liftWellClear(room, pal, p);
+    /* HER HULL-SIDE WINDOWS (2026-12-22, hullwindows.js): the walls cut
+     * round each pane on the finished mesh, a reveal out to her skin and
+     * the glass there, depth-only like the windscreen's. */
+    if (p.hullWindows && p.hullWindows.length && global.HullWindows) global.HullWindows.cut(room, portals, pal, p);
 
     return {
       cues: cues,

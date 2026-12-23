@@ -241,6 +241,50 @@ without any spaceport around it."*
 - **Saves (orbit autopilot):** unaffected. Nothing new is saved, and
   the save version is unchanged.
 
+### Added (2026-12-22, glass in the rooms against a big ship's side)
+
+Astra: *"larger ships should have glass windows in hull-side internal
+spaces, like crew quarters."*
+
+- **Windows in the living rooms of L and XL hulls, where the room stands
+  against her skin.** Crew quarters get a porthole beside each lower bunk
+  on the outboard wall; berthing, cabins, lounges, dining rooms, messes,
+  the wardroom, the galley, sick bay, offices and ready rooms get a row
+  of panes down their side wall. Stores, holds, engine rooms and reactors
+  get none.
+- **From inside** the wall is cut round the pane and a reveal runs out to
+  her skin, splayed outward where the wall is deep (about 4 m on the
+  Meridian), so you look out through a window set in a thick hull rather
+  than down a tube. The glass works as the cockpit's does: what is
+  outside is what you see.
+- **From outside** each window is a lit pane in a dark frame on her skin,
+  where the room is.
+- **Who has them today:** the Meridian (22 panes: cabins, lounges, the
+  dining room, the mess, berthing, the quarters), the Leviathan (10), the
+  Coldwater Tanker (2), the Naval Cutter (1), and the Capital and the
+  Carrier (6 each, in their new lounges, below). The Peregrine, the
+  Longhaul and the Crawler
+  have none either: what is outside their quarters' walls is more of
+  her, not space.
+- **Outboard lounges on the Capital and the Carrier.** Their decks run
+  down the middle of the hull, and their nearest living room was 12 to
+  15 m from her side, so no room had a wall to put glass in. Astra:
+  *"these ships should have windows on rooms that would logically have
+  them."* So off two officers' offices on each ship (one to port, one to
+  starboard: the Capital's main deck, the Carrier's gallery deck), a
+  door in the outboard wall opens onto a passageway out through her side
+  spaces to an **Officers' lounge**, 6 by 9 m, against her skin, with
+  three windows. The crew's berthing stays where it was, deep inside her,
+  as a real carrier's is. The passageways are 21 to 33 m long.
+- **Cost:** worked out once when her rooms are planned, never per frame.
+  A pane adds about 30 triangles inside and 4 outside, and a hull with
+  windows draws one more small mesh beside her. No textures, no new pass.
+
+### Saves (2026-12-22)
+
+- **Unaffected.** Nothing new is saved; the windows come from the deck
+  plan and her model each time.
+
 ## 1.9.0-a "Small Stellated Dodecahedron" (2026-12-22)
 
 Astra, 2026-12-22: "we're calling this v1.9.0a". The number is written

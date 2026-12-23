@@ -7953,7 +7953,27 @@
      * hull's re-entry glow would light them up before the nose. */
     drawHullGear(ctx, cam, ship, mesh, L, sunDir, tint, gearTravelOf(ship));
     popSurface(prevS);
+    /* Her hull-side windows, lit, on her skin (hullwindows.js): for a hull
+     * whose rooms are already planned - this view's (`win`) or one built
+     * before - never planned here for the sake of them. */
+    if (gpuWorld() && !(opts && opts.fromBridge)) {
+      var hw = hullWindowsOutside(ship, win);
+      if (hw) global.GLWorld.queueMesh(cam, ship, hw, L, sunDir, 0, null);
+    }
     if (win) queueRoomsInPlace(cam, ship, win, sunDir);
+  }
+  /* Her lit panes in her model's units, made once per interior and length. */
+  function hullWindowsOutside(ship, win) {
+    var HW = global.HullWindows;
+    if (!HW || !ship || !ship.hullId) return null;
+    var d = win || (ship._cockpit && ship._cockpit._deck);
+    if (!d || !d.plan || !d.plan.hullWindows || !d.plan.hullWindows.length) return null;
+    var Lm = hullLength(ship) * 1000;
+    if (d.hullWinOut && d.hullWinOut.Lm === Lm) return d.hullWinOut.mesh;
+    var m = HW.exterior(d.plan), at = cockpitAt(ship) || [0, 0, 0];
+    if (m) m.v = m.v.map(function (v) { return [(at[0] + v[0]) / Lm, (at[1] + v[1]) / Lm, (at[2] + v[2]) / Lm]; });
+    d.hullWinOut = { Lm: Lm, mesh: m };
+    return m;
   }
 
   /* HER CANOPY WELL. A hull model's glass is a dark panel on her skin, and
@@ -22040,6 +22060,16 @@
       }
     }
     plan.barColour = bars;
+    /* HER HULL-SIDE WINDOWS (2026-12-22, hullwindows.js): on an L or XL
+     * hull, panes in the living rooms whose walls stand close to her skin,
+     * found once here against her own model. */
+    if (global.HullWindows && hull && global.HullWindows.SIZES[hull.size]) {
+      var rayX = hullRayX(ship), probe = { ray: rayX, inside: popts.fit && popts.fit.inside };
+      /* On the warships, lounges out at her side off the officers' rooms
+       * first (hullwindows.js OUTBOARD LOUNGES), so the panes find them. */
+      if (rayX && OUTBOARD_LOUNGES[ship.hullId] && SD.DOOR_HW) plan.outboard = global.HullWindows.outboard(plan, probe, { doorHW: SD.DOOR_HW, doorH: SD.DOOR_H });
+      plan.hullWindows = rayX ? global.HullWindows.plan(plan, probe, { size: hull.size }) : [];
+    }
     /* The spec too (2026-11-09): the screens' mounts are built from the
      * same mfdCorners(mount, grow, spec) the screens are drawn at. */
     spec._deck = { spec: spec, geom: g, plan: plan, meshes: SD.meshes(g, plan, spec), libId: libId, turret: tur, loadKey: load.key,
@@ -22112,6 +22142,58 @@
         return one(x, y, z) || one(x + 0.031, y, z + 0.037) || one(x - 0.029, y, z - 0.033) ||
                one(x, y, z + 0.25) || one(x, y, z - 0.25);
       }
+    };
+  }
+  /* HOW FAR TO HER SKIN, STRAIGHT OUT (2026-12-22, hullwindows.js). From
+   * a point of the plan (metres), along x to port (dir -1) or starboard
+   * (+1): the distance to the first face of her model, or null if there is
+   * none. Her triangles are binned by z once per mesh, so a ray looks at
+   * one bin's worth, not all of her. hullFitter's `inside` says whether a
+   * point is in her; this says where her side is, to the centimetre, which
+   * a window laid on her skin needs. */
+  var HULL_RAYX = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  /* The hulls whose decks run down her middle, far from her side, that get
+   * lounges built out to it (hullwindows.js OUTBOARD LOUNGES). */
+  var OUTBOARD_LOUNGES = { capital: true, carrier: true };
+  function hullRayBins(mesh) {
+    var ix = HULL_RAYX && HULL_RAYX.get(mesh);
+    if (ix) return ix;
+    var N = 256, bins = [];
+    for (var i = 0; i < N; i++) bins.push([]);
+    var bin = function (z) { return Math.max(0, Math.min(N - 1, Math.floor((z + 0.55) / 1.1 * N))); };
+    mesh.f.forEach(function (f) {
+      for (var k = 1; k + 1 < f.length; k++) {
+        var a = mesh.v[f[0]], b = mesh.v[f[k]], c = mesh.v[f[k + 1]];
+        /* In the (y, z) plane: a face seen edge-on from the side is no wall. */
+        var d = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+        if (Math.abs(d) < 1e-14) continue;
+        var t = { a: a, b: b, c: c, d: d, y0: Math.min(a[1], b[1], c[1]), y1: Math.max(a[1], b[1], c[1]) };
+        for (var bz = bin(Math.min(a[2], b[2], c[2])), bz1 = bin(Math.max(a[2], b[2], c[2])); bz <= bz1; bz++) bins[bz].push(t);
+      }
+    });
+    ix = { bins: bins, bin: bin };
+    if (HULL_RAYX) HULL_RAYX.set(mesh, ix);
+    return ix;
+  }
+  function hullRayX(ship) {
+    var mesh = ship && ship.hullId ? hullPreviewMesh(ship.hullId, ship) : null;
+    if (!mesh || !mesh.f) return null;
+    var ix = hullRayBins(mesh), Lm = hullLength(ship) * 1000, at = cockpitAt(ship) || [0, 0, 0];
+    return function (x, y, z, dir) {
+      var mx = (at[0] + x) / Lm, my = (at[1] + y) / Lm, mz = (at[2] + z) / Lm;
+      var list = ix.bins[ix.bin(mz)], best = null;
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i];
+        if (my < t.y0 || my > t.y1) continue;
+        var a = t.a, b = t.b, c = t.c;
+        var l1 = ((b[1] - my) * (c[2] - mz) - (b[2] - mz) * (c[1] - my)) / t.d;
+        var l2 = ((c[1] - my) * (a[2] - mz) - (c[2] - mz) * (a[1] - my)) / t.d;
+        var l3 = 1 - l1 - l2;
+        if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+        var hx = l1 * a[0] + l2 * b[0] + l3 * c[0], dist = (hx - mx) * dir * Lm;
+        if (dist > 1e-4 && (best === null || dist < best)) best = dist;
+      }
+      return best;
     };
   }
   function widestHold(ship, plan, cg, lo, hi) {
@@ -23944,7 +24026,7 @@
     BOLT_MIN_W: BOLT_MIN_W, BOLT_MAX_W: BOLT_MAX_W, BOLT_SEGS: BOLT_SEGS,
     SHIP_LEN: SHIP_LEN, TRUE_LEN: TRUE_LEN, hullLength: hullLength,
     BRIDGE: BRIDGE, bridgeSpec: bridgeSpec, bridgeFrame: bridgeFrame, bridgeCutMesh: bridgeCutMesh,
-    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, LIFT_HEAD: LIFT_HEAD, liftHeadMesh: liftHeadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
+    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, LIFT_HEAD: LIFT_HEAD, liftHeadMesh: liftHeadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, hullRayX: hullRayX, hullWindowsOutside: hullWindowsOutside, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
     OUTSIDE_CROUCH: OUTSIDE_CROUCH,
     drawAttitudeLadder: unblurred(drawAttitudeLadder),
     drawFlightPathMarker: drawFlightPathMarker,
