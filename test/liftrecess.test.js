@@ -28,7 +28,10 @@
  *      Held here: in every bay whose normal is within 45 degrees of the
  *      frame's axis she arrives and parks level, belly to the deck, with
  *      room for her bow, stern and wings; every other bay faces exactly as
- *      it did.
+ *      it did. And the STAND under her lies the way she does (2026-12-23):
+ *      Render.berthDressing went on laying it along the normal, so the
+ *      ring's was a sheet with no thickness, 110 m tall, on edge across the
+ *      lift car, and Astra photographed it.
  *   4. Same model, same recess: built again from the same library it comes
  *      out the same, to the triangle.
  *   5. A car nobody has sent for rests in its recess, deck flush with the
@@ -198,6 +201,14 @@ try {
   /* ---- 3. GEAR ON THE DECK IN A BAY THAT OPENS UP OR DOWN --------------- */
   console.log('--- in a bay that opens up or down she stands on her gear ---');
   let vertical = 0, through = 0, wrongFlag = [], notLevel = [], rollIn = [], noDeck = [], noRoom = [], moved = [];
+  let stands = 0, across = [], sheets = [], tipped = [], buried = [], doorsOf = [];
+  /* How square a box is: 1, or 0 for a sheet. */
+  const boxy = function (v, i) {
+    const e = [v[i + 1], v[i + 2], v[i + 4]].map(function (q) { return [q[0] - v[i][0], q[1] - v[i][1], q[2] - v[i][2]]; });
+    const det = e[0][0] * (e[1][1] * e[2][2] - e[1][2] * e[2][1]) - e[0][1] * (e[1][0] * e[2][2] - e[1][2] * e[2][0]) +
+                e[0][2] * (e[1][0] * e[2][1] - e[1][1] * e[2][0]);
+    return Math.abs(det) / (Math.hypot.apply(null, e[0]) * Math.hypot.apply(null, e[1]) * Math.hypot.apply(null, e[2]));
+  };
   ORBITAL.forEach(function (id) {
     R.assignPort(role, id);
     if (R.portModelFor(st) !== id) return;
@@ -212,6 +223,29 @@ try {
       const bs = Sim.berthState(st, sys, 0, b);
       if (!bs) continue;
       const up = bs.basis.up, want = Sim.berthFacing(bs.basis, off);
+      /* THE STAND LIES THE WAY SHE LIES, asked of every berth there is and
+       * not that every plate is flat: six of the Syndicate yards' throats
+       * lean ten degrees, and so does the ship in them. */
+      const dress = R.berthDressing(id, b, r), sf = dress && dress.stand && dress.stand.f, sr = sf && dress.stand.r;
+      if (sf) {
+        stands++;
+        const nose = V.norm(V.addScaled(V.addScaled(V.scale(bs.basis.east, sf[0]), bs.basis.north, sf[1]), up, sf[2]));
+        if (!(V.dot(nose, want) > 0.99999) || Math.abs(sf[0] * sr[0] + sf[1] * sr[1] + sf[2] * sr[2]) > 1e-6) across.push(id + ' b' + b);
+        for (let q = 0; q + 8 <= dress.v.length; q += 8) if (!(boxy(dress.v, q) > 0.1)) { sheets.push(id + ' b' + b); break; }
+        if (off.vertical && Math.abs(sf[2]) + Math.abs(sr[2]) > 1e-9) tipped.push(id + ' b' + b);
+        if (dress.onDoorsOf !== null) doorsOf.push(id + ' b' + dress.onDoorsOf);
+        /* A level plate over a throat's sloping floor, between its walls:
+         * from over its middle to every edge and corner of it, a metre up,
+         * nothing of the station is in the way. */
+        if (off.vertical) {
+          const S = dress.stand, over = 1 / (r * 1000);
+          for (let i = 0; i < 9; i++) {
+            const da = (i % 3 - 1) * S.a, db = (Math.floor(i / 3) - 1) * S.b;
+            if (i !== 4 && R.portSegmentHit(id, [S.o[0], S.o[1], S.o[2] + over],
+                [S.o[0] + sf[0] * da + sr[0] * db, S.o[1] + sf[1] * da + sr[1] * db, S.o[2] + over])) { buried.push(id + ' b' + b); break; }
+          }
+        }
+      } else across.push(id + ' b' + b + ' (no stand)');
       if (!off.vertical) {
         /* Everything else faces exactly as before: the normal, or its level
          * part on a level pad. */
@@ -270,6 +304,11 @@ try {
   check('she comes in level the whole way, down through the bay or into it', through > 0 && rollIn.length === 0,
         through + ' arrivals' + (rollIn.length ? ': ' + rollIn.join(', ') : ''));
   check('every other bay faces exactly as it did', moved.length === 0, moved.join(', '));
+  check('every berth\'s stand lies along the nose of the ship on it', stands > 300 && across.length === 0, stands + ' stands ' + across.join(', '));
+  check('level where she is laid level', tipped.length === 0, tipped.join(', '));
+  check('clear of the floor and the walls it lies between, at the smallest station', buried.length === 0, buried.join(', '));
+  check('a stand on its own doors knows it: the Syndicate yards\' six throats and no other', doorsOf.length === 6 && doorsOf.every(function (q) { return /^yard-syn/.test(q); }), doorsOf.join(', '));
+  check('and no box of any stand is a sheet', sheets.length === 0, sheets.join(', '));
 
   /* ---- 5. AT REST THE CAR IS IN ITS RECESS -------------------------------
    * Astra, 2026-12-20, with a picture of Anchor Yard's hoist car standing

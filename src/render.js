@@ -12306,9 +12306,42 @@
           : bx.normal ? [bx.normal[0], bx.normal[1], bx.normal[2]] : [1, 0, 0];
     var fl = Math.sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]) || 1;
     f = [f[0] / fl, f[1] / fl, f[2] / fl];
+    /* IN A BAY THAT OPENS UP OR DOWN THE STAND LIES LEVEL, UNDER HER
+     * (2026-12-23, Astra's playtest: a grey sheet standing on edge across
+     * the ring station's lift car, with yellow speckle down its sides). It
+     * was this stand. A comment here said no model in the library opens
+     * straight up; every ring's heavy bay does. So f was u, two of the
+     * three axes were one, and every box collapsed into a plane 70 m wide
+     * and 110 m tall, from 49 m under the deck to 61 m over it, its kerbs
+     * and hazard bars fighting each other for the same surface. The
+     * Syndicate yards' floor throats, ten degrees off straight, had plates
+     * standing nearly upright.
+     *
+     * Sim.berthFacing has laid the SHIP level in those bays since
+     * 2026-12-16 (Gen.berthOffset `vertical`), and this is its rule, number
+     * for number: the normal's level part where it has one, else north, and
+     * only over 0.7. Not lower, and not "every bay without a pad": six
+     * other yard throats lean ten degrees and the ship in them leans too,
+     * so a plate laid level there would leave her nose and tail 4 m up and
+     * down off it. liftrecess.test.js asks every berth of every model
+     * whether the two still agree. */
+    var steep = !padOf && Math.abs(f[2]) > 0.7;
+    var fallA = 0;               // how much the floor under it rises per unit along f
+    var onDoors = false;
+    if (steep) {
+      var fh = Math.sqrt(f[0] * f[0] + f[1] * f[1]);
+      /* THE FLOOR OF A THROAT IS ITS OWN SHUT DOORS, square to the normal,
+       * and so ten degrees off level under a level plate. Every one of the
+       * six stands at the end of its box the bay opens toward; the ring's
+       * is at the other end, on its hall floor, hatch far overhead. */
+      onDoors = (deck - bx.mid[2]) * f[2] > 0;
+      if (fh > 0.05) {
+        fallA = -fh / f[2];
+        f = [f[0] / fh, f[1] / fh, 0];
+      } else f = [0, 1, 0];
+    }
     var u = [0, 0, 1];
-    /* r = f x u, normalised. If the berth opens straight up — no model in
-     * the library does, but a hand-made one could — fall back to model x. */
+    /* r = f x u, normalised. */
     var r = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
     var rl = Math.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
     r = rl > 1e-9 ? [r[0] / rl, r[1] / rl, r[2] / rl] : [1, 0, 0];
@@ -12346,6 +12379,18 @@
      * stand's 110 m would hang off its edge. */
     var padLim = padOf ? padOf.half * 0.92 : Infinity;
     padA = Math.min(padA, padLim); padB = Math.min(padB, padLim);
+    /* In a throat, no longer than the sloping floor leaves clear and no
+     * wider than the throat, masts and all. Full size and level, the floor
+     * came up through its uphill end 38 m out and stood 4 m over the plate
+     * at the edge, and at the smallest yards (1.3 km) the side walls, 22 to
+     * 26 m off, cut through a plate 35 m to a side. */
+    if (steep && fallA) {
+      padA = Math.min(padA, 0.85 * lift / Math.abs(fallA));
+      if (bx.min && bx.max) {
+        var thr = Math.abs(f[0]) > 0.5 ? bx.max[1] - bx.min[1] : bx.max[0] - bx.min[0];
+        padB = Math.min(padB, thr / 2 - 0.25 * L);
+      }
+    }
     /* The pad sits ON the deck, not in it: half its thickness up, plus a
      * skin, or it z-fights the plate it is bolted to at every distance. */
     var padC = padT + 0.004 * L;
@@ -12354,6 +12399,17 @@
      * itself, not structure with plating over it, and a plate hung a lift
      * over the pad with nothing between read as floating. */
     if (padOf) pushBox(m, o, f, r, u, 0, 0, -lift / 2, padA * 0.9, padB * 0.9, lift / 2, KERB);
+    /* The same under a throat's, for the same reason, its foot cut to the
+     * slope it stands on: nothing at the uphill end, twice the lift at the
+     * other. */
+    if (steep && fallA) {
+      var foot = m.v.length;
+      pushBox(m, o, f, r, u, 0, 0, -lift / 2, padA * 0.9, padB * 0.9, lift / 2, KERB);
+      for (var ft = foot; ft < m.v.length; ft++) {
+        var fv = m.v[ft];
+        if (fv[2] < o[2] - lift / 2) fv[2] += ((fv[0] - o[0]) * f[0] + (fv[1] - o[1]) * f[1]) * fallA;
+      }
+    }
 
     /* A KERB ROUND ALL FOUR SIDES. One rectangle the eye can find is worth
      * more than any amount of surface detail: it is what turns "floor" into
@@ -12466,8 +12522,9 @@
     }
     /* Not on a level pad: the gallery and lift shafts stand against the
      * back of a level bay, measured off its box, and in a bay tilted 22-60
-     * degrees that is a wall of windows hung in the air. */
-    if (boxR > 0 && boxU > 0 && boxA > 0 && !padOf) {
+     * degrees that is a wall of windows hung in the air. Nor in a bay that
+     * opens up or down: its back is under the stand, not behind it. */
+    if (boxR > 0 && boxU > 0 && boxA > 0 && !padOf && !steep) {
       var back = -boxA * 0.94;                      // the wall behind the stand
       var gallH = Math.min(boxU * 0.22, 1.1 * L);
       var gallC = deckRel + gallH * 0.5 + 0.9 * L;  // above head height off the deck
@@ -12587,6 +12644,16 @@
      * floor rather than re-deriving the cast and agreeing with itself. */
     m.padLift = lift;
     m.deckZ = deck;
+    /* The lift platform this stand is standing on, if it is on one
+     * (standAway). Upright cars only: a yard's `carriage` runs up a slope
+     * with the bay on it, and is no shaft under the plate. */
+    m.overCar = null;
+    ((global.PortLib && global.PortLib[role] && global.PortLib[role].cars) || []).forEach(function (c) {
+      if (!c.carriage && c.min && c.max && bx.mid[0] > c.min[0] && bx.mid[0] < c.max[0] &&
+          bx.mid[1] > c.min[1] && bx.mid[1] < c.max[1]) m.overCar = c.node;
+    });
+    /* And the berth whose own outer doors it stands on, or null. */
+    m.onDoorsOf = onDoors ? k : null;
     /* Not livery — see accented(). The stand keeps its floodlit grey and
      * its yellow hazard bars at a dock of any colour. */
     m.noAccent = true;
@@ -12747,6 +12814,25 @@
     return { f: 0, hidden: false };
   }
 
+  /* A STAND ON A LIFT IS AWAY WHILE THE LIFT IS IN USE (2026-12-23). The
+   * ring's heavy bay is its lift head: the way to every other berth comes
+   * down through that bay on the platform its stand stands on. As a sheet
+   * on edge (see berthDressing) the stand merely looked wrong there; laid
+   * level it is a plate across the shaft, and the ship would sink through
+   * it. `doors.car` names the car for the whole of a journey that uses it
+   * (Sim.arrivalPose `car`), so the stand does not come and go between the
+   * legs.
+   *
+   * AND A STAND ON ITS OWN DOORS IS AWAY WHILE THEY ARE OPEN: the
+   * Syndicate yards' floor throats, whose shut leaves are the deck. She
+   * comes in up through them; the plate, now that it lies flat, lay over
+   * the open hole in her way. It is back once they have shut under her. */
+  function standAway(dress, doors) {
+    if (!dress || !doors) return false;
+    if (dress.overCar && doors.car && doors.car.node === dress.overCar) return true;
+    return typeof dress.onDoorsOf === 'number' && doors.berth === dress.onDoorsOf && doors.open > 0.02;
+  }
+
   /* The stand of every berth but `mine` (the caller draws that one, with
    * its hoardings). */
   /* `section`: only the stands standing in that compartment. One
@@ -12756,13 +12842,13 @@
    * (sectionAt), not of its number: sections are sorted by position and
    * berths are in the model's own order. */
   var STAND_SEC = {};
-  function paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, section) {
+  function paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, doors, section) {
     var lib = libPort(model), mb = lib && lib.anchors && lib.anchors.berths;
     if (!mb) return;
     for (var k = 0; k < mb.length; k++) {
       if (k === mine) continue;
       var dm = berthDressing(model, k, radiusKm);
-      if (!dm) continue;
+      if (!dm || standAway(dm, doors)) continue;
       if (typeof section === 'number') {
         var key = model + '|' + k;
         if (STAND_SEC[key] === undefined) STAND_SEC[key] = dm.stand ? sectionAt(model, dm.stand.o) : -1;
@@ -12785,6 +12871,8 @@
     if (d) {
       var open = doors && doors.open > 0 ? Math.min(1, doors.open) : 0;
       var mine = doors && typeof doors.berth === 'number' ? doors.berth : null;
+      var myStand = mine !== null ? berthDressing(model, mine, radiusKm) : null;
+      if (standAway(myStand, doors)) myStand = null;
       /* ONE COMPARTMENT AT A TIME when the caller names one. Astra's design:
        * the blast doors mean the renderer only ever has to draw the section
        * around the ship. Measured on spine-s, that is 27,808 faces down to
@@ -12818,10 +12906,9 @@
          * another berth, where a filter by compartment took the plate out
          * from under the ship you had walked up to (seen at Coldwater
          * Terminal, a yard, whose ten berths share one open bay). */
-        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, innerOpen ? undefined : section);
-        if (mine !== null) {
-          paintPart(ctx, cam, frame, berthDressing(model, mine, radiusKm),
-                    radiusKm, sunDir, tint);
+        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, doors, innerOpen ? undefined : section);
+        if (myStand) {
+          paintPart(ctx, cam, frame, myStand, radiusKm, sunDir, tint);
           /* And whatever is on the hoardings this minute. */
           var nowS = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
           paintPart(ctx, cam, frame, berthAds(model, mine, radiusKm, adSlot(nowS)),
@@ -12834,10 +12921,7 @@
          * berth — until the cutaway let you see one through the hull from
          * outside, and the hull, parked on a pad that was not being drawn,
          * hung six metres over a bare deck. */
-        if (mine !== null) {
-          paintPart(ctx, cam, frame, berthDressing(model, mine, radiusKm),
-                    radiusKm, sunDir, tint);
-        }
+        if (myStand) paintPart(ctx, cam, frame, myStand, radiusKm, sunDir, tint);
         /* AND EVERY OTHER BERTH HAS ITS STAND TOO (2026-12-21). Astra:
          * "These berths spawn in around the ship once it is moved on rail
          * to its destination ... station's other berths aren't marked
@@ -12848,7 +12932,7 @@
          * no number on it, and yours was dressed because you were in it.
          * A stand is part of the station. Each is a few hundred boxes,
          * built once and cached (DRESS). */
-        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint);
+        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, doors);
       }
       for (var i = 0; i < d.leaves.length; i++) {
         var lf = d.leaves[i];
@@ -23935,7 +24019,7 @@
     drawStationModel: drawStationModel,
     drawSeaDomes: drawSeaDomes, seaPlatformMesh: seaPlatformMesh, seaPetalMesh: seaPetalMesh, seaPosts: seaPosts,
     SEA_DRUM_KM: SEA_DRUM_KM, SEA_PETALS: SEA_PETALS, SEA_PETAL_OPEN: SEA_PETAL_OPEN, SEA_MESH_SCALE: SEA_MESH_SCALE,
-    berthDressing: berthDressing, berthAds: berthAds, adSlot: adSlot,
+    berthDressing: berthDressing, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
     ADS: ADS, AD_SECONDS: AD_SECONDS,
     drawPortDressing: drawPortDressing,
     drawStationLights: drawStationLights,
