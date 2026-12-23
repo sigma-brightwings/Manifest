@@ -220,25 +220,49 @@ check('nobody witnesses what you do out here', wit === null, wit && (wit.name + 
 var roster = Captains.rosterOf(G, G.sys).filter(function (r) { return /wing|fleet/.test(r.key) || r.ref.kind === 'fleet'; });
 check('she is not on the captains\' roster', roster.length === 0, roster.map(function (r) { return r.key; }).join(', '));
 
-/* YOU LOSE YOUR SHIP (Astra, 2026-12-23: "Hold where I died"). Nothing
- * told her: she burned after your new hull from wherever she was (766
- * million km in the probe), the tab read "falling behind", and time-warp
- * put her straight into her slot across the system. Now she holds in
- * orbit where you died, the order stands, and she rejoins by the usual
- * rule when you come back within reach. */
-console.log('\n7. your ship is destroyed: she holds where you died');
-var diedAt = V.clone(s.pos), oldShip = G.ship;
+/* YOU LOSE YOUR SHIP (Astra, 2026-12-23: "Hold where I died", then "and
+ * then defend me or let me board", then "Pod boards her"). Nothing used
+ * to tell the wing: they burned after your new hull from wherever they
+ * were (766 million km in the probe), the tab read "falling behind", and
+ * time-warp put them straight into their slots across the system. Now
+ * the pod goes to the first ship on your wing and you have her, where it
+ * happened, with no free Talon; the others hold in orbit with the order
+ * standing. */
+console.log('\n7. your ship is destroyed: the pod boards the first ship on your wing');
+kes.follow = { t0: G.t, live: true }; delete kes.orbit;
+H.frame(16); H.frame(16);
+var specK = Wing.specOf(G.sys, kes);
+check('Mule first, Kestrel second, both flying', Wing.followers(G)[0] === mule && !!specK && !!specK.live && !!specB.live);
+mule.cargo = {}; mule.cargo[cid] = 2;
+var muleCrew = mule.crew.slice(), muleHp = specB.hullHp, mulePos = V.clone(specB.live.pos), muleId = mule.id;
+var oldShip = G.ship, credits0 = G.ship.credits;
+G.ship.cargo = {}; G.ship.cargo[cid2] = 3;
 T.forget();
 G.ship.hullHp = 1;
 Combat.damagePlayer(G, 99999, G.hooks, 'hull');
-check('your ship was destroyed and replaced', G.ship !== oldShip && T.said(/SHIP DESTROYED/));
-check('she is no longer flying', !Wing.specOf(G.sys, mule));
-check('she holds in orbit, and the order stands', !!mule.orbit && !!mule.follow && !mule.follow.live, JSON.stringify([mule.orbit, mule.follow]));
-check('the game says so', T.said(/Mule holds where you were lost: she waits /), (G.msgLog || []).slice(-3).map(function (l) { return l.text; }).join(' | '));
-for (fr = 0; fr < 20; fr++) H.frame(50);
-check('she does not chase your new ship across the system', !Wing.specOf(G.sys, mule) && V.dist(G.ship.pos, diedAt) > 3000);
-var w7 = Wing.words(G, mule, G.sys, G.t);
+var n = G.ship;
+check('your ship was destroyed', n !== oldShip && T.said(/SHIP DESTROYED/));
+check('you have the Mule, not a new Talon', n.hullId === 'mule' && n.shipName === 'Mule', n.hullId + ' / ' + n.shipName);
+check('where she was, at her speed', V.dist(n.pos, mulePos) < 1 && !n.docked && !n.landed, V.dist(n.pos, mulePos).toFixed(3));
+check('with her crew, her hold and her hull points', n.crew.length === muleCrew.length && n.crew[0] === muleCrew[0] &&
+      n.cargo[cid] === 2 && !n.cargo[cid2] && n.hullHp === muleHp, JSON.stringify(n.cargo) + ' hp ' + n.hullHp);
+check('your credits came with you', n.credits === credits0);
+check('she is your ship now, not a fleet record', !Fleet.byId(G, muleId) && !Wing.specOf(G.sys, mule));
+check('the game says the pod reached her', T.said(/pod reached the Mule/), (G.msgLog || []).slice(-3).map(function (l) { return l.text; }).join(' | '));
+check('Kestrel is no longer flying', !Wing.specOf(G.sys, kes));
+check('she holds in orbit, and the order stands', !!kes.orbit && !!kes.follow && !kes.follow.live, JSON.stringify([kes.orbit, kes.follow]));
+check('the game says so', T.said(/Kestrel holds where you were lost: she waits /));
+var w7 = Wing.words(G, kes, G.sys, G.t);
 check('the tab says why she waits', /waiting: you lost your ship/.test(w7.doing), w7.doing);
+for (fr = 0; fr < 20; fr++) H.frame(50);
+check('the game still runs with you aboard her', G.ship === n && n.hullHp === muleHp && isFinite(n.pos.x));
+
+/* NOBODY ON YOUR WING: the old rule, a new Talon above your home world. */
+console.log('\n8. with nobody on your wing, losing your ship is what it was');
+G.fleet = []; T.forget();
+var ship8 = G.ship; G.ship.hullHp = 1;
+Combat.damagePlayer(G, 99999, G.hooks, 'hull');
+check('a new Talon, and the pod was recovered', G.ship !== ship8 && G.ship.hullId === 'talon' && T.said(/pod recovered above/));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

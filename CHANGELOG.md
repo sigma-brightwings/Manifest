@@ -130,10 +130,20 @@ ship, as they do on every F5 list.
   she was (766 million km in the probe, about 91 hours at 1x), the tab
   read "falling behind", and time-warp of 500x or more put her straight
   into her slot across the system.
-- Not built yet, asked for the same day: "and then defend me or let me
-  board". Defending needs the fighting stage of Follow me; boarding her
-  from the pod is a change to what losing a ship costs, and waits on
-  Astra's ruling.
+- **The pod boards her.** Astra, the same day: "and then defend me or let
+  me board", then "Pod boards her". If a ship of yours was on your wing
+  when you were lost, the pod goes to the first of them and you have her,
+  where it happened, at her speed: her hull and its damage, her fit, her
+  crew, her hold, the contracts she carries. There is no free Talon that
+  time. What was in the lost ship is lost as before; credits, reputation
+  and hands set down at an outpost stay. "SHIP DESTROYED — your pod
+  reached the Mule. You have her: ...". The rest of the wing holds as
+  above. After a crash you respawn from, the ship that took orbit about
+  that world takes you off the wreck the same way. With nobody on your
+  wing the old rule stands (`Wing.rescuer`, `Combat.boardFromPod`;
+  `takeCommand`'s hull lines are now `assumeHull`, shared by both).
+- Defending you is not built: she cannot fight until the fighting stage
+  of Follow me.
 
 ### Fixed (2026-12-23)
 

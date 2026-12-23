@@ -11275,7 +11275,17 @@
     var crew = (mode === 'keep' ? [] : (s.crew || [])).concat(rec.crew || []);
     var riders = (mode === 'keep' ? 0 : (s.passengers || 0)) + (rec.passengers || 0);
     F.remove(G, rec.id);
+    assumeHull(s, rec, cargo, crew, riders);
+    return { ok: true, mode: mode, parked: parked, credit: credit, name: rec.name, hull: h };
+  }
 
+  /* `s` BECOMES HER: hull, fit, systems, scars, name and paint from the
+   * record; hold, people and riders as the caller worked them out. Split
+   * out of takeCommand (2026-12-23) so that the pod that boards a ship on
+   * your wing (boardFromPod) makes you her captain by the same lines a
+   * step across the clamp does. */
+  function assumeHull(s, rec, cargo, crew, riders) {
+    var h = HULLS[rec.hullId];
     s.disguise = null;
     s.hullId = rec.hullId;
     s.bornId = rec.bornId || null;
@@ -11315,7 +11325,27 @@
     s.craftBay = rec.craftBay || null;
     syncLegacy(s);
     if (global.Sim && global.Sim.refreshShip) global.Sim.refreshShip(s);
-    return { ok: true, mode: mode, parked: parked, credit: credit, name: rec.name, hull: h };
+  }
+
+  /* THE POD BOARDS HER (Astra, 2026-12-23: "and then defend me or let me
+   * board", then "Pod boards her"). You lost your ship with one of your
+   * own on your wing: the pod goes to her and you have her, instead of
+   * the free Talon above your home world. `s` is the fresh ship object
+   * the respawn made, credits already carried over (main.js spawnShip).
+   * What was in the lost hull is lost as it always was; what is in HER is
+   * hers: hold, people, riders, the contracts she carries. Hands of yours
+   * set down at an outpost were not in the lost hull and stay on the
+   * books, as stripForRespawn keeps them. No dock rules apply (lien,
+   * arrears, clamp): this is a rescue, not a purchase or a berth. */
+  function boardFromPod(G, rec) {
+    var F = global.Fleet, s = G.ship, ml = G.missions || [];
+    for (var mi = 0; mi < ml.length; mi++) if (ml[mi] && ml[mi].carrier === rec.id) delete ml[mi].carrier;
+    var ashore = (s.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
+    var cargo = {};
+    for (var c in (rec.cargo || {})) cargo[c] = rec.cargo[c];
+    if (F) F.remove(G, rec.id);
+    assumeHull(s, rec, cargo, ashore.concat(rec.crew || []), rec.passengers || 0);
+    return { name: rec.name, hull: HULLS[rec.hullId] };
   }
 
   /* ---- death ------------------------------------------------------------ */
@@ -11537,7 +11567,7 @@
     outfitOver: outfitOver, floorQuote: floorQuote, addHullStandard: addHullStandard,
     commission: commission, quoteCommission: quoteCommission, buildDays: buildDays,
     orders: orders, orderEta: orderEta, deliverOrders: deliverOrders,
-    takeCommand: takeCommand, commandRefusal: commandRefusal, tradeInValue: tradeInValue,
+    takeCommand: takeCommand, boardFromPod: boardFromPod, commandRefusal: commandRefusal, tradeInValue: tradeInValue,
     BUILD_DAYS: BUILD_DAYS, BUILD_DAYS_CAPITAL: BUILD_DAYS_CAPITAL, HANDOVER_GRACE: HANDOVER_GRACE,
     defaultOrderFit: defaultOrderFit, PAINTS: PAINTS, PAINT_BY_ID: PAINT_BY_ID,
     liveryRefusal: liveryRefusal, repaintLivery: repaintLivery, LIVERY_HULLS: LIVERY_HULLS,

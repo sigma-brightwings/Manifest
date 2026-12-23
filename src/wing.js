@@ -640,7 +640,7 @@
    * body nearest her, with the order standing and `why` as the reason the
    * tab gives. `line(rec)` words what is said for each one that was
    * flying. */
-  function waitAll(G, sys, t, why, line) {
+  function waitAll(G, sys, t, why, line, quiet) {
     var lines = [];
     followers(G).forEach(function (rec) {
       if (rec.star && G.here && rec.star !== G.here.id) return;
@@ -648,7 +648,7 @@
       if (spec && spec.live) {
         var b = nearestBody(sys, spec.live.pos, t);
         stow(G, sys, rec, b ? { body: b.id, why: why } : { port: rec.port });
-        lines.push(line(rec));
+        if (rec !== quiet) lines.push(line(rec));
       } else if (spec) {
         drop(sys, spec);
       }
@@ -662,10 +662,30 @@
       return rec.name + ' cannot follow a jump yet: she waits ' + waitWords(rec);
     });
   }
-  function onLost(G, sys, t) {
+  /* `rescuer` is the record the pod is about to board (below): she is put
+   * away like the rest, so her hull points go home to her record, but
+   * nothing is said of her holding. */
+  function onLost(G, sys, t, rescuer) {
     return waitAll(G, sys, t, LOST, function (rec) {
       return rec.name + ' holds where you were lost: she waits ' + waitWords(rec);
-    });
+    }, rescuer);
+  }
+  /* WHO TAKES THE POD (Astra, 2026-12-23: "Pod boards her"). The first
+   * ship on your wing, in the order they were told to follow, that is
+   * here: flying with you, or holding in orbit within waking range (a
+   * crash puts her in orbit about that world before you respawn). Asked
+   * BEFORE onLost, while she is still flying; the place and speed are
+   * hers, and become yours. Null when there is nobody. */
+  function rescuer(G, sys, t) {
+    var S = global.Sim, V = global.V, list = followersHere(G);
+    for (var i = 0; i < list.length; i++) {
+      var rec = list[i], spec = specOf(sys, rec);
+      if (spec && spec.live) return { rec: rec, pos: V.clone(spec.live.pos), vel: V.clone(spec.live.vel) };
+      if (!rec.orbit || !G.ship) continue;
+      var ps = parkedState(rec, sys, t, G.ship.pos);
+      if (ps && V.dist(ps.pos, G.ship.pos) <= S.WAKE_RANGE) return { rec: rec, pos: V.clone(ps.pos), vel: V.clone(ps.vel) };
+    }
+    return null;
   }
 
   global.Wing = {
@@ -675,7 +695,7 @@
     orbitOf: orbitOf, homeBody: homeBody, orbitRadiusKm: orbitRadiusKm, parkedState: parkedState,
     canFollow: canFollow, follow: follow, hold: hold, words: words,
     specOf: specOf, specFor: specFor, outOfPlaceKm: outOfPlaceKm, nearestBody: nearestBody,
-    stow: stow, sync: sync, carry: carry, onJump: onJump, onLost: onLost,
+    stow: stow, sync: sync, carry: carry, onJump: onJump, onLost: onLost, rescuer: rescuer,
     BEHIND_KM: BEHIND_KM, BEHIND_S: BEHIND_S, fallingBehind: fallingBehind,
     followersHere: followersHere
   };

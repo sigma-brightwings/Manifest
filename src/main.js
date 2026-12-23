@@ -1953,6 +1953,23 @@
     if (n) say(n + ' station crate' + (n > 1 ? 's' : '') + ' went down with her', 6);
   }
 
+  /* THE POD BOARDS A SHIP ON YOUR WING (Astra, 2026-12-23: "Pod boards
+   * her"). podRescuer is asked first, while she still flies and G.ship.pos
+   * is still where you were lost; boardRescuer runs after spawnShip has
+   * made the fresh ship object and carried the credits over, and makes
+   * that object HER, at her place and speed, instead of the free Talon.
+   * Null from either means the old rule stands. */
+  function podRescuer() {
+    var W = global.Wing;
+    return W && W.rescuer && Combat.boardFromPod ? W.rescuer(G, G.sys, G.t) : null;
+  }
+  function boardRescuer(pod) {
+    if (!pod) return null;
+    var got = Combat.boardFromPod(G, pod.rec);
+    G.ship.pos = pod.pos; G.ship.vel = pod.vel;
+    return got;
+  }
+
   /* Bring the ship back after a crash. There is no "undo" for a decayed
    * orbit or a bad burn — you get a fresh start above the same world you
    * spawned at, at the CURRENT simulation time, not a reload. */
@@ -1960,12 +1977,16 @@
     if (!G.ship.landed || !G.ship.crashed) { say('Not crashed — nothing to respawn from', 2); return; }
     /* A ship on your wing holds where you were lost (wing.js onLost),
      * while G.ship.pos is still that place. */
-    var wingHeldR = global.Wing && global.Wing.onLost ? global.Wing.onLost(G, G.sys, G.t) : [];
+    var wingPodR = podRescuer();
+    var wingHeldR = global.Wing && global.Wing.onLost ? global.Wing.onLost(G, G.sys, G.t, wingPodR && wingPodR.rec) : [];
     loseModulesAboard();
     spawnShip(G.spawnHost, G.homeStation, G.t, true);
-    Combat.stripForRespawn(G.ship);
+    var wingBoardedR = boardRescuer(wingPodR);
+    if (!wingBoardedR) Combat.stripForRespawn(G.ship);
     G.deadPanels = {};
-    say('Respawned above ' + G.spawnHost.name + ' — cargo lost, hull replaced', 5);
+    if (wingBoardedR) say('The ' + wingBoardedR.name + ' took you off the wreck. You have her: ' + wingBoardedR.hull.name +
+                          ' — the lost ship\'s cargo and fittings are gone', 7);
+    else say('Respawned above ' + G.spawnHost.name + ' — cargo lost, hull replaced', 5);
     for (var whr = 0; whr < wingHeldR.length; whr++) say(wingHeldR[whr], 7);
   }
 
@@ -1996,16 +2017,23 @@
     }
     /* A ship on your wing holds where you were lost (wing.js onLost),
      * while G.ship.pos is still that place. */
-    var wingHeld = global.Wing && global.Wing.onLost ? global.Wing.onLost(G, G.sys, G.t) : [];
+    var wingPod = podRescuer();
+    var wingHeld = global.Wing && global.Wing.onLost ? global.Wing.onLost(G, G.sys, G.t, wingPod && wingPod.rec) : [];
     loseModulesAboard();
     spawnShip(G.spawnHost, G.homeStation, G.t, true);
-    Combat.stripForRespawn(G.ship);
+    var wingBoarded = boardRescuer(wingPod);
+    if (!wingBoarded) Combat.stripForRespawn(G.ship);
     G.hullWarned = false;
     G.deadPanels = {};              // a new hull comes with working screens
     G.navTarget = null;
     G.autodock = null;
     G.cruise = null;
-    say(rad
+    if (wingBoarded) say(rad
+      ? 'LETHAL DOSE — you blacked out at the controls. The ' + wingBoarded.name + ' took you off and brought you back. ' +
+        'The ship was left adrift, cargo and fittings with her; credits and reputation intact. You have the ' + wingBoarded.name + '.'
+      : 'SHIP DESTROYED — your pod reached the ' + wingBoarded.name + '. You have her: ' + wingBoarded.hull.name +
+        ', where it happened. Cargo and fittings of the lost ship are gone; credits and reputation intact.', 10);
+    else say(rad
       ? 'LETHAL DOSE — you blacked out at the controls. A salvage tender found the ship adrift and a clinic above ' +
         G.spawnHost.name + ' brought you back. The salvage claim took the ship, cargo and fittings; credits and reputation intact.'
       : 'SHIP DESTROYED — pod recovered above ' + G.spawnHost.name +
