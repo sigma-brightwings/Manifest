@@ -1978,6 +1978,7 @@
         if (solidT !== trimmed && lib.solidShell) for (var k1 in lib.solidShell) if (!(k1 in solidT)) solidT[k1] = lib.solidShell[k1];
         lib.shell = trimmed;
         lib.solidShell = solidT;
+        lib.boreTrimmed = true;
         solid = null;                  // the next car is judged against this
       }
       if (hole && hole.mesh) {
@@ -2006,6 +2007,20 @@
     }
     var same = lib.solidShell === lib.shell;
     lib.shell = cut(lib.shell);
+    /* A BORE TAKEN BACK TO ITS WALL LEAVES SHEETS (2026-12-23). boreTrim
+     * clips every face across the cut on its own, so a wall libPort had
+     * already thickened into a slab (thickenSheets) comes out as its top
+     * and its underside with nothing joining them: two loose sheets, a 1 px
+     * line edge-on again. interiors.test's NO SHEETS found four on
+     * skimmer-l. Thickened once more, only where a bore was trimmed. */
+    if (lib.boreTrimmed) {
+      var th = thickenSheets(lib.shell);
+      if (th) {
+        for (var tk in lib.shell) if (!(tk in th)) th[tk] = lib.shell[tk];
+        lib.shell = th;
+        lib.sheetsThickened = (lib.sheetsThickened || 0) + th.thickened;
+      }
+    }
     lib.solidShell = same ? lib.shell : (lib.solidShell ? cut(lib.solidShell) : lib.shell);
     appendToShell(lib, add);
   }
