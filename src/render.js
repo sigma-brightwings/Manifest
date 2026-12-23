@@ -12296,6 +12296,14 @@
     pushBox(m, o, f, r, u, -padA, 0, barC + kerbH, kerbW, padB, kerbH, KERB);
     pushBox(m, o, f, r, u, 0,  padB, barC + kerbH, padA, kerbW, kerbH, KERB);
     pushBox(m, o, f, r, u, 0, -padB, barC + kerbH, padA, kerbW, kerbH, KERB);
+    /* THE STAND, FOR WHOEVER WALKS ON IT (2026-12-21, main.js bayFit): its
+     * middle, its two level axes and its half-extents in the model's own
+     * units, the kerb's half-width, how tall the kerb stands over the
+     * plate, and the plate's top - which is where a hull's feet are
+     * (standTopKm is this same sum). On foot the berth is this plate
+     * inside this kerb; nothing about it is measured a second time. */
+    m.stand = { o: [o[0], o[1], o[2] + padC + padT], f: f, r: r, a: padA, b: padB, kerb: kerbW,
+                kerbTop: barC + kerbH * 2 - (padC + padT), level: !!padOf };
 
     /* Hazard bars along the kerbs, which is what tells you which way round
      * the stand is before you can read anything on it. */
@@ -12670,6 +12678,30 @@
     return { f: 0, hidden: false };
   }
 
+  /* The stand of every berth but `mine` (the caller draws that one, with
+   * its hoardings). */
+  /* `section`: only the stands standing in that compartment. One
+   * compartment is drawn at a time while docked (below), and a stand
+   * drawn for a compartment that is not is a lit plate hung in the dark.
+   * Which compartment a stand is in is asked of where it stands
+   * (sectionAt), not of its number: sections are sorted by position and
+   * berths are in the model's own order. */
+  var STAND_SEC = {};
+  function paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, section) {
+    var lib = libPort(model), mb = lib && lib.anchors && lib.anchors.berths;
+    if (!mb) return;
+    for (var k = 0; k < mb.length; k++) {
+      if (k === mine) continue;
+      var dm = berthDressing(model, k, radiusKm);
+      if (!dm) continue;
+      if (typeof section === 'number') {
+        var key = model + '|' + k;
+        if (STAND_SEC[key] === undefined) STAND_SEC[key] = dm.stand ? sectionAt(model, dm.stand.o) : -1;
+        if (STAND_SEC[key] !== section) continue;
+      }
+      paintPart(ctx, cam, frame, dm, radiusKm, sunDir, tint);
+    }
+  }
   function drawStationModel(ctx, cam, frame, radiusKm, sunDir, model, tint, doors, section) {
     /* The cars first, whichever way the hull is drawn below: they are not
      * part of any compartment's hull, and a floor that vanished with its
@@ -12709,6 +12741,15 @@
          * the compartment rather than with the hull because that is what it
          * belongs to: shut the blast door on this section and its deck
          * furniture goes with it. */
+        /* AND ANY OTHER STAND IN THIS COMPARTMENT (2026-12-21, see
+         * below): on foot in somebody else's berth it is that berth's
+         * compartment that is drawn, and its stand is not `mine`. */
+        /* With the inner gate off its seat the rest of the station is in
+         * view and so is every stand in it: that is the view on foot in
+         * another berth, where a filter by compartment took the plate out
+         * from under the ship you had walked up to (seen at Coldwater
+         * Terminal, a yard, whose ten berths share one open bay). */
+        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, innerOpen ? undefined : section);
         if (mine !== null) {
           paintPart(ctx, cam, frame, berthDressing(model, mine, radiusKm),
                     radiusKm, sunDir, tint);
@@ -12728,6 +12769,17 @@
           paintPart(ctx, cam, frame, berthDressing(model, mine, radiusKm),
                     radiusKm, sunDir, tint);
         }
+        /* AND EVERY OTHER BERTH HAS ITS STAND TOO (2026-12-21). Astra:
+         * "These berths spawn in around the ship once it is moved on rail
+         * to its destination ... station's other berths aren't marked
+         * properly either." The stand - the plate, the kerb, the lamps,
+         * the board with the berth's number - was drawn at ONE berth, the
+         * one you were cleared into (the note above: it "goes with the
+         * ship"), so every other berth of the station was a bare bay with
+         * no number on it, and yours was dressed because you were in it.
+         * A stand is part of the station. Each is a few hundred boxes,
+         * built once and cached (DRESS). */
+        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint);
       }
       for (var i = 0; i < d.leaves.length; i++) {
         var lf = d.leaves[i];
@@ -17275,6 +17327,8 @@
   function hyperNow() {
     return (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) / 1000;
   }
+  /* (Not drawn since 2026-12-22, when the jump's tears became shattered
+   * glass: drawShardTear. Kept so the old look is one line away.) */
   function drawTearRift(ctx, cx, cy, H, W, alpha, t, hyper, arrival) {
     if (H < 1 || alpha <= 0.002) return;
     var pal = arrival ? RIFT_BLUE : RIFT_RED;
@@ -17310,6 +17364,140 @@
     drawBolts2D(ctx, tearBolts(arrival ? 'slip-exit' : 'slip-entry', hyperNow(),
                                { x: cx, y: cy, W: W, H: H, roll: [1, 0], arrival: arrival,
                                  open: 1, glow: Math.min(1, alpha) }),
+                arrival ? BOLT_TINT_ARRIVE : BOLT_TINT_DEPART);
+  }
+
+  /* THE TEAR AS SHATTERED GLASS (2026-12-22). Astra: the tear on entering
+   * slipspace was "too sci-fi looking for the low poly style of game", and
+   * of the three ways offered she picked this one, "but maybe just *less*
+   * bloom. I like how the arcing energy licks across the ship as it enters
+   * the thing."
+   *
+   * So the jump's own two tears, the red one you fly into and the blue one
+   * you come out of, are built out of flat faces like everything else in
+   * the game: the opening is the same seeded lens (riftShape) without its
+   * shimmer, filled as a funnel of three flat rings of colour (dark at the
+   * middle going in, lit from inside coming out), and broken into shards
+   * of space along both lips that fold back as it opens. The glow round it
+   * is kept, softer; the lips keep a thin hot edge; the lightning across
+   * the gap is exactly what it was. The boiling veil the world layer drew
+   * in the opening is no longer used for these two (it is still what every
+   * other ship's wake is made of), which also takes a full-screen noise
+   * shader off the graphics card while the tear gapes. Shards are filled a
+   * tone at a time: about a dozen canvas calls in all. */
+  var SHARDS = null;
+  function shardSet() {
+    if (SHARDS) return SHARDS;
+    var rng = new RNG('slipspace-shards'), pts = riftShape(), out = [];
+    for (var side = -1; side <= 1; side += 2) {
+      for (var i = 1; i + 3 < pts.length; i += 3) {
+        out.push({ side: side, i0: i, i1: i + 3, reach: rng.range(0.25, 0.8),
+                   slide: rng.range(-0.45, 0.45), tone: rng.int(0, 3), lag: rng.range(0, 0.4) });
+      }
+    }
+    SHARDS = out;
+    return out;
+  }
+  function lipAt(p, cx, cy, H, W, side, kw, kh) {
+    var hw = W * kw * Math.sin(Math.PI * p.s) * (side < 0 ? p.wl : p.wr);
+    return [cx + p.x * H * 0.35 + side * hw, cy + (p.s * 2 - 1) * H * kh];
+  }
+  function lensPath(ctx, cx, cy, H, W, kw, kh) {
+    var pts = riftShape(), i, q;
+    ctx.beginPath();
+    for (i = 0; i < pts.length; i++) {
+      q = lipAt(pts[i], cx, cy, H, W, -1, kw, kh);
+      if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]);
+    }
+    for (i = pts.length - 1; i >= 0; i--) {
+      q = lipAt(pts[i], cx, cy, H, W, 1, kw, kh);
+      ctx.lineTo(q[0], q[1]);
+    }
+    ctx.closePath();
+  }
+  var SHARD_LOOK = {
+    depart: { rings: [[150, 26, 20], [72, 9, 11], [16, 2, 6]],
+              tones: [[110, 28, 24], [150, 44, 34], [80, 18, 18], [182, 62, 44]],
+              glow: 0.14 },
+    arrive: { rings: [[38, 78, 168], [78, 126, 218], [128, 172, 242]],
+              tones: [[50, 86, 160], [74, 116, 196], [36, 62, 120], [104, 146, 220]],
+              glow: 0.20 }
+  };
+  var SHARD_RINGS = [[1, 1], [0.62, 0.84], [0.30, 0.62]];    // width, height of each ring
+  function drawShardTear(ctx, cx, cy, H, W, alpha, t, hyper, arrival) {
+    if (H < 1 || alpha <= 0.002) return;
+    var pal = arrival ? RIFT_BLUE : RIFT_RED, look = arrival ? SHARD_LOOK.arrive : SHARD_LOOK.depart;
+    var a = Math.min(1, alpha), k, i;
+    ctx.save();
+    /* The glow round it: one soft wash, about half what it was. */
+    var gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, H * 1.5);
+    gr.addColorStop(0, rgba(pal.edge, look.glow * a));
+    gr.addColorStop(1, rgba(pal.edge, 0));
+    ctx.fillStyle = gr;
+    ctx.fillRect(cx - H * 1.5, cy - H * 1.5, H * 3, H * 3);
+    /* The opening: a funnel of flat rings toward the far end. */
+    ctx.globalCompositeOperation = 'source-over';
+    for (k = 0; k < SHARD_RINGS.length; k++) {
+      lensPath(ctx, cx, cy, H, W, SHARD_RINGS[k][0], SHARD_RINGS[k][1]);
+      ctx.fillStyle = rgba(look.rings[k], 0.94 * a);
+      ctx.fill();
+    }
+    /* The shards: triangles of broken space along both lips, folding back
+     * as the tear opens. Each one's base is on the lip, its point out. */
+    var pts = riftShape(), set = shardSet();
+    var open = smooth01(W / Math.max(1, H) * 3);         // a sliver has nothing to fold back
+    var reachPx = (W * 0.4 + H * 0.08) * open;
+    var tris = [[], [], [], []];
+    for (i = 0; i < set.length; i++) {
+      var sh = set[i], fold = Math.max(0, open - sh.lag) / (1 - sh.lag);
+      if (fold <= 0.01) continue;
+      var b0 = lipAt(pts[sh.i0], cx, cy, H, W, sh.side, 1, 1);
+      var b1 = lipAt(pts[sh.i1], cx, cy, H, W, sh.side, 1, 1);
+      var len = reachPx * sh.reach * fold, dn = Math.sqrt(1 + sh.slide * sh.slide);
+      tris[sh.tone].push(b0, b1, [(b0[0] + b1[0]) / 2 + sh.side * len / dn,
+                                  (b0[1] + b1[1]) / 2 + sh.slide * len / dn]);
+    }
+    var edges = [];
+    for (k = 0; k < tris.length; k++) {
+      if (!tris[k].length) continue;
+      ctx.beginPath();
+      for (i = 0; i < tris[k].length; i += 3) {
+        ctx.moveTo(tris[k][i][0], tris[k][i][1]);
+        ctx.lineTo(tris[k][i + 1][0], tris[k][i + 1][1]);
+        ctx.lineTo(tris[k][i + 2][0], tris[k][i + 2][1]);
+        ctx.closePath();
+        edges.push(tris[k][i], tris[k][i + 1], tris[k][i + 2]);
+      }
+      ctx.fillStyle = rgba(look.tones[k], 0.85 * a);
+      ctx.fill();
+    }
+    /* Their cracked edges and the lips: thin and hot, a little light. */
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'miter';
+    if (edges.length) {
+      ctx.beginPath();
+      for (i = 0; i < edges.length; i += 3) {
+        ctx.moveTo(edges[i + 2][0], edges[i + 2][1]);
+        ctx.lineTo(edges[i][0], edges[i][1]);
+        ctx.moveTo(edges[i + 2][0], edges[i + 2][1]);
+        ctx.lineTo(edges[i + 1][0], edges[i + 1][1]);
+      }
+      ctx.strokeStyle = rgba(pal.hot, 0.45 * a);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    lensPath(ctx, cx, cy, H, W, 1, 1);
+    ctx.strokeStyle = rgba(pal.edge, 0.22 * a);
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = rgba(pal.hot, 0.9 * a);
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+    /* The lightning across the gap, untouched. */
+    drawBolts2D(ctx, tearBolts(arrival ? 'slip-exit' : 'slip-entry', hyperNow(),
+                               { x: cx, y: cy, W: W, H: H, roll: [1, 0], arrival: arrival,
+                                 open: 1, glow: a }),
                 arrival ? BOLT_TINT_ARRIVE : BOLT_TINT_DEPART);
   }
 
@@ -17562,6 +17750,83 @@
     }
   }
 
+  /* THE FILAMENTS, BATCHED (2026-12-22). Astra, on the Crawler's RX 540:
+   * "the slip space effect is very expensive ... I expect it is the number
+   * of particles on screen during the jump." It was: not the pixels (the
+   * streaks paint about a third of the screen) but the calls. Each of the
+   * 460 streaks was stroked twice on its own, 920 canvas strokes a frame,
+   * each with a colour string built and parsed, and a canvas pays for every
+   * stroke whether it is long or one pixel. That was three quarters of the
+   * tunnel's drawing.
+   *
+   * So the streaks are sorted into buckets that share a look, and each
+   * bucket is one path and one stroke. A streak's place on screen is
+   * exactly where it was; only its colour, alpha and width are snapped to
+   * its bucket's: FIL_DEPTH_BINS steps of depth (what drives the colour
+   * flip, the fade-in and the swelling), three widths and two hues (each
+   * streak's own, fixed for the tunnel). Every step of depth is closer
+   * than the eye can tell in a streak that is moving, and additive
+   * blending is the same in any order, so drawing them by bucket instead
+   * of one by one changes nothing else. The halo pass ignores hue: at its
+   * alpha the difference is a few levels of red. Worst case ~108 strokes. */
+  var FIL_DEPTH_BINS = 12, FIL_WIDTHS = 3, FIL_HUES = 2;
+  var FIL_BUCKETS = null;
+  function filamentClass(s) {
+    if (s.wc === undefined) {
+      var wf = (s.width - 0.7) / 2.1;
+      s.wc = Math.max(0, Math.min(FIL_WIDTHS - 1, Math.floor(wf * FIL_WIDTHS)));
+      s.hc = Math.max(0, Math.min(FIL_HUES - 1, Math.floor(s.hue * FIL_HUES)));
+    }
+  }
+  function drawFilaments(ctx, cx, cy, maxR, T, I, stars, spin) {
+    var nb = FIL_DEPTH_BINS * FIL_WIDTHS * FIL_HUES, b, i;
+    if (!FIL_BUCKETS) { FIL_BUCKETS = []; for (b = 0; b < nb; b++) FIL_BUCKETS.push([]); }
+    for (b = 0; b < nb; b++) FIL_BUCKETS[b].length = 0;
+    for (i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      var fu = (s.z + T * s.speed * 0.26) % 1;
+      var fu2 = Math.min(1, fu + 0.03 + 0.14 * s.speed);
+      var r0 = hyperRadius(fu, maxR), r1 = hyperRadius(fu2, maxR);
+      if (r1 < 1.5) continue;
+      filamentClass(s);
+      var an = s.a + spin * (1 + s.twist * 0.5) + fu * 0.45 * s.twist;
+      var ca = Math.cos(an), sa = Math.sin(an);
+      var db = Math.min(FIL_DEPTH_BINS - 1, Math.floor(fu * FIL_DEPTH_BINS));
+      FIL_BUCKETS[(db * FIL_WIDTHS + s.wc) * FIL_HUES + s.hc]
+        .push(cx + ca * r0, cy + sa * r0, cx + ca * r1, cy + sa * r1);
+    }
+    ctx.lineCap = 'round';
+    for (var pass = 0; pass < 2; pass++) {
+      for (var d = 0; d < FIL_DEPTH_BINS; d++) {
+        var fuc = (d + 0.5) / FIL_DEPTH_BINS;
+        var al = Math.min(1, 0.2 + fuc * 1.1) * I * (pass ? 0.75 : 0.18);
+        if (al <= 0.001) continue;
+        for (var wc = 0; wc < FIL_WIDTHS; wc++) {
+          var wid = (0.7 + 2.1 * (wc + 0.5) / FIL_WIDTHS) * (0.4 + fuc * 1.4) * (pass ? 1 : 3);
+          var started = false;
+          for (var hc = 0; hc < FIL_HUES; hc++) {
+            var seg = FIL_BUCKETS[(d * FIL_WIDTHS + wc) * FIL_HUES + hc];
+            if (!seg.length) continue;
+            /* The core pass strokes each hue on its own; the halo pass
+             * gathers both hues into one path (see above). */
+            if (!started || pass) {
+              if (started) ctx.stroke();
+              ctx.strokeStyle = riftFilament(fuc, pass ? (hc + 0.5) / FIL_HUES : 0.5, al);
+              ctx.lineWidth = wid;
+              ctx.beginPath();
+              started = true;
+            }
+            for (var k = 0; k < seg.length; k += 4) {
+              ctx.moveTo(seg[k], seg[k + 1]);
+              ctx.lineTo(seg[k + 2], seg[k + 3]);
+            }
+          }
+          if (started) ctx.stroke();
+        }
+      }
+    }
+  }
+
   function drawHyperspace(ctx, w, h, hyper, overlay) {
     var cx = w / 2, cy = h / 2;
     var maxR = Math.hypot(w, h) * 0.62;
@@ -17594,8 +17859,8 @@
       /* The world reddens around it as it widens. */
       ctx.fillStyle = 'rgba(70,6,4,' + (0.35 * smooth01((u - 0.5) / 0.5)).toFixed(3) + ')';
       ctx.fillRect(0, 0, w, h);
-      if (hyper.gpuTears) drawTearRift(ctx, cx, cy, H, Wd, 0.25 + 0.75 * o, T, hyper, false);
-      else drawRift(ctx, cx, cy, H, Wd, RIFT_RED, 0.25 + 0.75 * o, T);
+      /* Shattered glass, not a light show (drawShardTear). */
+      drawShardTear(ctx, cx, cy, H, Wd, 0.25 + 0.75 * o, T, hyper, false);
     } else if (phase === 'tunnel' || (phase === 'exit' && !overlay)) {
       /* INSIDE. Not space: dark wine at the walls, a violet depth ahead. */
       var bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
@@ -17640,26 +17905,9 @@
       /* Lightning ON the walls (2026-10-21) — see tunnelWallBolts. */
       drawTunnelWallBolts(ctx, cx, cy, maxR, T, I);
       ctx.globalCompositeOperation = 'lighter';
-      /* The filaments, streaming past: soft, two passes each. */
-      ctx.lineCap = 'round';
-      for (var i = 0; i < stars.length; i++) {
-        var s = stars[i];
-        var fu = (s.z + T * s.speed * 0.26) % 1;
-        var fu2 = Math.min(1, fu + 0.03 + 0.14 * s.speed);
-        var r0 = hyperRadius(fu, maxR), r1 = hyperRadius(fu2, maxR);
-        if (r1 < 1.5) continue;
-        var an = s.a + spin * (1 + s.twist * 0.5) + fu * 0.45 * s.twist;
-        var ca = Math.cos(an), sa = Math.sin(an);
-        var al = Math.min(1, 0.2 + fu * 1.1) * I;
-        for (var pass = 0; pass < 2; pass++) {
-          ctx.strokeStyle = riftFilament(fu, s.hue, al * (pass ? 0.75 : 0.18));
-          ctx.lineWidth = s.width * (0.4 + fu * 1.4) * (pass ? 1 : 3);
-          ctx.beginPath();
-          ctx.moveTo(cx + ca * r0, cy + sa * r0);
-          ctx.lineTo(cx + ca * r1, cy + sa * r1);
-          ctx.stroke();
-        }
-      }
+      /* The filaments, streaming past: soft, two passes each, batched
+       * (drawFilaments). */
+      drawFilaments(ctx, cx, cy, maxR, T, I, stars, spin);
       ctx.globalCompositeOperation = 'source-over';
       /* THE WAY OUT: blue, growing at the far end through the last of the
        * tunnel, and gaping through the first third of the exit. */
@@ -17668,8 +17916,7 @@
       if (ex > 0) {
         var eH = S * (0.04 + 0.42 * ex);
         var eW = S * 0.05 * ex + (ex > 0.7 ? S * 3.2 * Math.pow((ex - 0.7) / 0.3, 2.2) : 0);
-        if (hyper.gpuTears) drawTearRift(ctx, cx, cy, eH, eW, Math.min(1, ex * 3), T, hyper, true);
-        else drawRift(ctx, cx, cy, eH, eW, RIFT_BLUE, Math.min(1, ex * 3), T);
+        drawShardTear(ctx, cx, cy, eH, eW, Math.min(1, ex * 3), T, hyper, true);
       }
     } else {
       /* OUT, with the real sky back underneath: a blue wash dying away
@@ -17795,14 +18042,12 @@
     var c = function (x) { return Math.max(0, Math.min(255, x | 0)); };
     return (K2RGB[key] = c(r) + ',' + c(g) + ',' + c(b));
   }
-
-  /* Camera.projectDir, for a camera remembered as plain numbers. */
-  function projectWith(c, d) {
-    var depth = d.x * c.f.x + d.y * c.f.y + d.z * c.f.z;
-    if (depth <= 1e-6) return null;
-    var k = c.flen / depth;
-    return { x: c.cx + (d.x * c.r.x + d.y * c.r.y + d.z * c.r.z) * k,
-             y: c.cy - (d.x * c.u.x + d.y * c.u.y + d.z * c.u.z) * k };
+  /* The same colour as three numbers, cached, so the cruise sky does not
+   * split a string for every star on every frame. */
+  var K2RGB_ARR = {};
+  function k2rgbArr(T) {
+    var key = Math.round(Math.max(1000, Math.min(40000, T)) / 100);
+    return K2RGB_ARR[key] || (K2RGB_ARR[key] = k2rgb(T).split(',').map(Number));
   }
 
   /* THE STREAKS, as geometry: a flat list, nine numbers a segment (ax, ay
@@ -17819,12 +18064,25 @@
    * direction swung back toward the heading by STREAK_REACH(f) radians'
    * worth — which is radial about the vanishing point when you look ahead,
    * converging on the anti-point when you look back, and longest beside
-   * you, all from one rule and wherever the camera is. A turn adds where
-   * the star was on screen at the oldest remembered frame (`trail`, see
-   * main.js), so the streaks swing through a yaw. */
+   * you, all from one rule and wherever the camera is.
+   *
+   * NO CAMERA HISTORY (2026-12-22). Until now a turn also added where the
+   * star had been on screen 0.35 s earlier, so a free-look swing dragged
+   * every star into a long soft smear the width of half the screen — a
+   * motion blur of the starlight and nothing else. Astra: "we just sort of
+   * wanted the star track look where you're moving fast through space, not
+   * the blurry look", and it cost the most exactly when you looked round.
+   * So a streak is now fixed in the SKY: it hangs off the star along the
+   * ship's own motion, and turning the camera only turns the picture, the
+   * way it turns the planets. `trail` is still accepted and ignored. The
+   * streaks are thinner and crisper too (STREAK_WIDTH_*; gl.js
+   * FRAG_TRAIL), a track of light rather than a smudge. The colour —
+   * blue ahead, red astern — is the star pass's and is untouched. */
   var STREAK_REACH_MIN = 0.015;    // radians of sky a streak spans at the slowest
   var STREAK_REACH_MAX = 0.60;     // ... and at the cap
   var STREAK_MAX_SCREEN = 0.55;    // longest streak, as a fraction of the larger screen side
+  var STREAK_WIDTH_MIN = 0.9;      // streak width over the star's own size, at the slowest
+  var STREAK_WIDTH_GAIN = 0.6;     // ... plus this much at the cap (was 1.1 + 1.6, a smear)
 
   function cruiseTrails(cam, stars, headDir, w, h, beta, trail) {
     var segs = [], dots = [];
@@ -17832,7 +18090,6 @@
     if (!f) return { segs: segs, dots: dots };
     var reach = STREAK_REACH_MIN + (STREAK_REACH_MAX - STREAK_REACH_MIN) * f * f;
     var maxLen = Math.max(w, h) * STREAK_MAX_SCREEN;
-    var oldest = trail && trail.length ? trail[trail.length - 1] : null;
     var hx = headDir.x, hy = headDir.y, hz = headDir.z;
     for (var i = 0; i < stars.length; i++) {
       var st = stars[i], d = st.d;
@@ -17842,8 +18099,7 @@
       var sky = cruiseSky(ct, beta);
       var bright = st.b * sky.lum;
       if (bright < 0.03) continue;
-      var base = k2rgb(starTemp(st)).split(',').map(Number);
-      var rgb = skyColour(base, sky);
+      var rgb = skyColour(k2rgbArr(starTemp(st)), sky);
       var a0 = Math.min(1, bright);
 
       /* Where it was: the direction swung toward the heading. */
@@ -17854,13 +18110,9 @@
         var q = cam.projectDir({ x: px / pl, y: py / pl, z: pz / pl });
         if (q) { tx = q.x - p.x; ty = q.y - p.y; }
       }
-      if (oldest) {
-        var hp = projectWith(oldest, d);
-        if (hp) { tx += hp.x - p.x; ty += hp.y - p.y; }
-      }
       var L = Math.sqrt(tx * tx + ty * ty);
       if (L > maxLen) { tx *= maxLen / L; ty *= maxLen / L; L = maxLen; }
-      var width = st.size * (1.1 + 1.6 * f);
+      var width = st.size * (STREAK_WIDTH_MIN + STREAK_WIDTH_GAIN * f);
       if (L >= 0.6) segs.push(p.x, p.y, p.x + tx, p.y + ty, rgb[0], rgb[1], rgb[2], a0 * 0.85, width);
       dots.push(p.x, p.y, rgb[0], rgb[1], rgb[2], a0, st.size * (1 + 0.5 * sky.s));
     }
@@ -17890,7 +18142,7 @@
         for (var pass = 0; pass < 2; pass++) {
           ctx.strokeStyle = 'rgba(' + sg[i + 4] + ',' + sg[i + 5] + ',' + sg[i + 6] + ',' +
                             (sg[i + 7] * (pass ? 0.7 : 0.25)).toFixed(3) + ')';
-          ctx.lineWidth = sg[i + 8] * (pass ? 1 : 2.6);
+          ctx.lineWidth = sg[i + 8] * (pass ? 1 : 1.6);
           ctx.beginPath();
           ctx.moveTo(sg[i], sg[i + 1]);
           ctx.lineTo(sg[i + 2], sg[i + 3]);
@@ -23488,6 +23740,8 @@
     CRUISE_SKY_BETA: CRUISE_SKY_BETA, CRUISE_TOP_BETA: CRUISE_TOP_BETA, C_KMS: C_KMS,
     hyperStars: hyperStars,
     hyperRadius: hyperRadius,
+    drawFilaments: drawFilaments,
+    FIL_DEPTH_BINS: FIL_DEPTH_BINS,
     drawHoloTarget: drawHoloTarget,
     queueHoloTarget: queueHoloTarget, drawHoloTargets: drawHoloTargets, placeHoloLabels: placeHoloLabels,
     freeSpot: freeSpot,
@@ -23523,6 +23777,7 @@
     tearBolts: tearBolts,
     drawBolts2D: drawBolts2D,
     drawRift: drawRift,
+    drawShardTear: drawShardTear,
     RIFT_BLUE: RIFT_BLUE,
     BOLT_TINT_DEPART: BOLT_TINT_DEPART,
     BOLT_TINT_ARRIVE: BOLT_TINT_ARRIVE,

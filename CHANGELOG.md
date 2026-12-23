@@ -134,6 +134,217 @@ inside of so it is flush with the floor."
 - The cylinders' arm A was fixed on 2026-12-22 (see above).
 - Saves are untouched.
 
+### Changed (2026-12-22, the jump's tear is shattered glass)
+
+Astra: the tear on entering slipspace was "too sci-fi looking for the low
+poly style of game." Of three ways offered she picked shattered glass, "but
+maybe just *less* bloom. I like how the arcing energy licks across the ship
+as it enters the thing."
+
+- The red tear you fly into and the blue one you come out of are now flat
+  faces like the rest of the game: the same jagged opening, filled as a
+  funnel of three flat rings (dark at the middle going in, lit from inside
+  coming out), with shards of broken space along both lips that fold back
+  as it opens.
+- The glow round it is kept at about half its old strength, the lips are a
+  thin hot edge, and the lightning across the gap is unchanged.
+- The boiling cloud the world layer drew inside these two tears is gone
+  from them, which also takes a full-screen noise shader off the graphics
+  card while the tear gapes. Other ships' wakes and the rift behind you
+  after you arrive still look as they did.
+
+**Saves:** unaffected.
+
+### Changed (2026-12-22, the slipspace tunnel draws in far fewer strokes)
+
+Astra, on the Crawler's RX 540: "the slip space effect is very expensive.
+I expect it is the number of particles on screen during the jump."
+
+- It was the streaks, but not their pixels: all 460 of them together paint
+  about a third of the screen. Each was stroked twice on its own, 920
+  canvas strokes a frame, and the canvas pays for every stroke however
+  short. That was 920 of the tunnel's 1,157 strokes.
+- Now streaks that look alike are drawn together, one stroke for each
+  group: 108 strokes at most, 339 for the whole tunnel (the vein web is
+  most of the rest). Every streak is in the same place as before; its
+  colour, brightness and width are rounded to its group's, in 12 steps of
+  depth, three widths and two tints. Side by side the frames differ by
+  under 2 levels of 255 on average.
+- Not measured on a real graphics card: there is none where this was made.
+  Worth watching on the Crawler: the frame rate in the tunnel, and whether
+  the streaks still swell and turn from violet to red as smoothly as they
+  pass you.
+
+**Saves:** unaffected.
+
+### Added (2026-12-21, the star's field, and the wind off it)
+
+Astra: *"we need a way in game for a pilot to view the star's twisting
+magnetic field lines to know that you are gonna have to brace your ship
+with higher power to shields, and turn into the wind to minimize course
+disturbance."*
+
+- **STAR, on the scanner: J.** A new layer of the planetary scanner
+  (Shift+F3, or F5 → SURVEY; also a STAR button on the layer row). The
+  star's disc, north up, as old as its light, with every active region on
+  the near side drawn as an arcade of loops: blue and slack, amber and
+  wound tight, red and pulsing once it can go at any moment. Shear bends
+  the loops into an S as the strain comes on. A dashed ring marks where a
+  region has to stand for its storm to reach you. Beside it, each region's
+  strain and what it would send you **if it went this minute**, then what
+  to do. Nothing on the page says *when* a region will go: you are given
+  what an observer has. `[` `]` walk the suns of a multiple. It needs no
+  instrument and no world locked; a magnetometer adds the figures (class,
+  strain to the percent, the odds it erupts, storm strength in P and the
+  hours it would take to cross). (`fieldview.js`)
+- **STAR, as a cockpit page.** F5 → PANELS can put the same picture on any
+  console screen: the disc, the two worst regions, and one line of what
+  the worst would do.
+- **Storms have a past.** Every big snap in the hazard schedule is now the
+  end of a region's winding, hours long on a sun (never past two days),
+  which is what the STAR page draws. Nothing in the schedule moved: the
+  same seed throws the same storms at the same times from the same places.
+  The wind-up, the threshold and the flare's length are functions of
+  events the schedule already held. (`Stellar.regionOf`, `regionsAt`,
+  `forecastAt`)
+- **A storm pushes.** Storms dosed a ship and never moved her. Now the
+  storm's wind accelerates her away from the star: 1 mm/s² for each P of
+  storm, beam-on, on a balanced board. Measured over 751 storms round 240
+  stars (`tools/measure-stormwind.cjs`): a typical storm leaves a ship
+  1.5 m/s off her course, one in ten 14 m/s or more, the worst 268 m/s;
+  one storm in 751 would bring a 400 km orbit down if nothing were done.
+  The trajectory predictor does not forecast it.
+- **Where the wind does not reach.** Anywhere something else is flying or
+  holding her, so that the wind cannot break what that thing is doing:
+  docked, landed, in slipspace, in air, under tow, joined by a transfer
+  tube, in cruise (the drive sets her velocity outright), on a port's
+  arrival car or held by a launch pad, while the slipspace exit field is
+  still stopping her, while her pilot is outside on a
+  safety line, and in the lee of a station, within 1.8 of its radii. The
+  last is there because a station is not pushed: a wind on the ship alone
+  would shove her at the wall of the bay she is berthing in, by hand or on
+  the auto-dock. The dose is not sheltered by any of these.
+- **Brace.** Shield power (Shift+3) now matters to a storm. A shield let a
+  fixed fifth through whatever its power; it now lets through a fifth over
+  the shield channel's worth, so four pips is 16% and none is 28%, and the
+  wind's push is divided the same way. A balanced board takes exactly the
+  dose it took before.
+- **Turn into the wind.** Nose to the star she shows the storm a quarter
+  of what she shows beam-on, tail to it a half. A bare hull (no shield, or
+  one knocked down) takes 15% of the push and all of the dose.
+- **On the HUD.** In a storm the RAD panel says how much is getting in and
+  gains a line: the wind in mm/s², how much of herself she is showing it,
+  and the drift it has given her so far. An INTO THE WIND arrow points the
+  way to turn. One call per storm when the wind is worth turning for.
+- **In the help.** H gains a section, THE STAR AND ITS STORMS, and the
+  flight card two rows.
+
+### Fixed (2026-12-21, a flare had no flash)
+
+Astra: *"in the current star viewer, there is no "flash" when a flare
+occurs. Not even in the X-ray."*
+
+- **A flare flashes.** A flaring region lit two ribbons eight thousandths
+  of a radius wide, which is under a pixel from any distance that shows
+  the whole star. Each flaring region now has a flash of its own, as
+  bright as its class: in X-ray a saturated core with a diffraction cross
+  and a fogged frame, in white light a blue-white point (stronger on a
+  cool star, as a real one is against a dim photosphere), a bloom in Ca K
+  and H-alpha. In the viewer (`starview.html`) and on the star in flight.
+- **The star in flight flashes for the storms that matter.** It flashed
+  only for the surface model's own small regions; a snap that threw a
+  storm at you showed nothing on the disc. It now flashes where that
+  region stands, when its light arrives. The loops drawn standing on the
+  star in flight are still the surface model's own and are not yet the
+  regions the STAR page shows.
+
+- **Saves:** unaffected. Nothing new is stored and the version is not
+  bumped; the drift shown on the HUD is forgotten on load.
+- **Tests:** `stormwind.test.js` (55: the wind-up, the schedule unmoved,
+  the forecast equal to the storm delivered, the wind, bracing and dose,
+  the flash), `fieldview.test.js` (50: what the page says and does not,
+  no figures without the instrument, the advice against the ship's own
+  shield, the panel's line lengths, J and the button at six window
+  widths), 11 more in `starsurface.test.js`.
+- **Not looked at on real hardware.** Looked at in a headless browser on
+  software rendering only: the viewer's flash, the STAR layer at
+  1440 by 900, the panel page and the HUD line. In the cockpit the flash
+  on the disc itself is behind the canopy glare.
+
+### Changed (2026-12-22, star streaks in cruise, not a blur)
+
+Astra: "There's a weird graphical thing that happens when you rotate the
+camera during a cruise drive jump. It's a weird blurring effect of only the
+starlight ... we just sort of wanted the star track look where you're
+moving fast through space, not the blurry look ... it's very, very heavy on
+the graphics card."
+
+- **Looking round in cruise no longer smears the stars.** Each streak used
+  to be stretched toward where its star had been on screen over the last
+  third of a second, so swinging the camera dragged the whole starfield into
+  a soft blur up to half the screen long. Now a streak hangs off its star
+  along the ship's own motion and stays put in the sky: turning the camera
+  turns the streaks with everything else. Turning the ship still swings
+  them, because the heading moves.
+- **Thinner, crisper streaks.** A flat line with a one-pixel soft edge
+  instead of a gaussian smudge about twice as wide. Lengths are unchanged:
+  longest beside you, none dead ahead, longer with speed.
+- **Lighter on the graphics card.** Measured on 1,600 stars at 1920×1080,
+  the streak quads covered 0.42 to 0.71 of a screen during a 90°/s camera
+  turn and now cover 0.04 to 0.22, turning or not. Still one draw call;
+  no pass added or removed. The per-frame camera history and a string
+  split per star are gone from the CPU side too.
+- **The colour is untouched:** blue-white ahead, red astern.
+
+**Saves:** unaffected. Nothing here is saved.
+
+### Added (2026-12-22, five odder suns)
+
+Astra, picking from the star test page: the Ap star, the subgiant, the old
+halo star, the polluted white dwarf and the magnetic white dwarf.
+
+- **Five rarer versions of stars the galaxy already makes.** Each is drawn
+  in its own place in the seed, so the galaxy keeps its size: no new
+  systems, and no world, port or name anywhere moves. On the `kawartha`
+  map, 39 of 512 stars are one of them.
+  - **Ap star** (one A star in five): a fossil magnetic field of 300 to
+    30,000 gauss, frozen in since it formed and tilted to its spin. Its
+    close-up shows the dipole's field-line loops; other A stars now carry
+    only a weak field, so the close-up matches the chart.
+  - **Subgiant** (one F or G star in eight): core hydrogen spent, just
+    starting to swell. It keeps the size, temperature and light it had, so
+    no world's climate or port changes; its close-up is past the main
+    sequence.
+  - **Old halo star** (one G, K or M star in thirty-three): ten billion
+    years old and more, [Fe/H] -1.2 to -2.6. Its ground surveys poor in
+    metals, and the chart says why.
+  - **Polluted white dwarf** (three in ten): metal lines in its hydrogen
+    atmosphere, from rocky debris falling into it now.
+  - **Magnetic white dwarf** (three in twenty): 1 to 300 megagauss, every
+    Balmer line split in three in the close-up's spectrum.
+- **The star chart names them**: class Ap, magnetic; class G IV subgiant;
+  class sdK old halo star; class DAZ polluted white dwarf; class DAH
+  magnetic white dwarf, with a line on what each one is.
+- **The close-up viewer** shows each as the chart has it, and its presets
+  no longer mark any kind as not in the game.
+
+### Fixed (2026-12-22, the beach ball at the poles)
+
+- **The close-up's magnetic field view no longer cuts a star into wedges.**
+  The sign of an active region's field came from its longitude, so the
+  surface split into five sectors that all met at the poles, like a beach
+  ball. It now follows each region, leading half against following half
+  (Hale's law), and over the poles the network is one sign, north against
+  south, as the Sun's polar field is.
+
+### Saves (2026-12-22, five odder suns)
+
+- **Saves load unchanged.** Every system is regenerated from its seed as
+  before; the only differences are on these stars themselves. An old halo
+  star's systems survey poorer in metals than they did, because its metal
+  reading is now the halo's. The universe pin is unchanged: nothing a career
+  stands on moved.
+
 ### Changed (2026-12-21, your scars last until a yard)
 
 Astra: *"ship scars remain until repairs are done at a space port."*
@@ -159,6 +370,99 @@ Astra: *"ship scars remain until repairs are done at a space port."*
   with a clean hull, as it would have before.
 - **Tests:** `test/scars.test.js` (13 new checks), and new checks in
   `test/saveroundtrip.test.js` and `test/fleet.test.js`.
+
+### Changed (2026-12-21, a berth is the station's own bay)
+
+Astra, the same afternoon the berths below went in: "These berths spawn in
+around the ship once it is moved on rail to its destination. The interiors
+of stations have no actual geometry which is walkable. Perhaps once the
+ship is in its berthed area, you can have a door OPEN to the market/rest
+of station. station's other berths aren't marked properly either."
+
+She was right on both counts. The bays below were permanent in the deck's
+plan, but what you SAW was still a dark box drawn round your ship the
+moment the rail set her down, with the station's own modelled berth
+switched off to make room for it. And the station only ever drew a stand
+(plate, kerb, lamps, number board) under the berth you were in, so every
+other berth in view was bare plating with nothing to say it was one.
+
+- **The bay is the station's.** With the GPU, nothing is drawn round her
+  any more. Seated, in the chase view, walking aboard and on foot, the
+  berth is the station model's own: its stand under her, its walls and
+  the rest of the yard round her. The chase camera is held by the
+  station's walls as it is in flight, and the wheel zooms out through the
+  cutaway as it does there.
+- **A lock on every stand.** Each berth has a lock stood on its stand
+  with its back to the kerb: a sliding door (red lamp shut, green open),
+  the berth lift's panel beside it, and the berth's sign on posts over
+  it, large enough to read from the ramp. The door opens as you walk up
+  and the corridor, the lifts, the cargo hall and the market are behind
+  it. From the corridor an open door shows the real bay and the real ship.
+- **Every berth has its stand and its sign**, not only yours: the plate,
+  kerb, lamps and number board are drawn at every berth of the station,
+  and every lock carries BERTH n, the ship's ID, her name and her captain,
+  or EMPTY.
+- **What you can walk on is what is there.** On a station's stand, the
+  plate inside its kerb. Where a berth has no stand (ground pads, a
+  ring's heavy bay), a gangway is laid from the lock to the ship and you
+  are kept to it and to whatever plating the model really has at that
+  level. The old rule let you walk a rectangle of empty air.
+- Only the nearest berth door opens for you (two in reach used to).
+- What is still generated: the corridors behind the door. The station
+  models are shells with no interior decks, so the spine, lobby, cargo
+  hall and concourse are the deck plan as before; they are now reached
+  through a door in the station's bay instead of replacing it.
+- The 2D painter (no GPU) still draws the bay as the deck's own room.
+- Known: a hull longer than a stand (110 m by 70 m) overhangs it, as she
+  does in the sky. An underground port's cavern is sparse, so a berth
+  there is a gangway in the dark. Not yet seen on a real GPU.
+
+Saves: nothing saved changes.
+
+### Fixed (2026-12-21, the launch pad is where the car had her)
+
+The transfer to the launch pad ended with her "landed on the pad" at her
+gear's height over the port's ground level - and no site's own pad is at
+ground level. Every test asked whether she was landed and level and none
+asked where, so it took a running build to see it (Larkspur Resort wearing
+each site model in turn), and sixty `kawartha` systems to measure it:
+
+- **A mountain door.** The car hands her over on the apron at the foot of
+  the face, 34 to 67 m below ground level. She was then raised 45 to 81 m
+  out of the pit and left *ON THE GROUND* in mid-air over it.
+- **A runway.** Handed over on the deck by the door, her gear 6 to 14 m up;
+  she was lowered through the deck and stood under it, out of sight.
+- **A large pad, and the plain shaft's lid** (Harrow Deep and the rest of
+  the home system). 4 to 9 m under the pad the car had just had her on.
+- **A small pad.** Within a few metres, either way.
+
+She now stands where the car stood her: at a pad site, on the pad the lift
+came up through, and the car still brings her down to it from the lift's
+head; at a mountain door or a runway, where she is handed over, with no
+ride up or down at all. The first takeoff fix (PR 10) did this and it was
+lost when the fix was rebuilt for master.
+
+With it, because a pad can now be under ground level:
+
+- **The air over the pad is air.** Lifted off a mountain's apron she was
+  caught again at once - to the game anything below ground level and
+  outside the shaft is inside the planet. The 40 m round the pad she has
+  just left is open sky now, down to the pad (40 m is the narrowest clear
+  sky over any mountain apron, by the art's own collision).
+- **A hop comes back down on the same pad**, at the pad's height, where she
+  came down on it. It used to be the shaft's catch only, at ground level.
+- **A load does not move her.** A landed ship is settled afresh after a
+  load, at the world's radius; on a pad she keeps the pad's height.
+- **"On the pad - R lifts her straight up" is said at a mountain door and
+  a runway too.** With nowhere to carry her, the car's hold ended inside
+  the rail's last step and the line was never spoken.
+
+Saves: additive (`padHold.e1/n1/u1`, `landedAt.padAt`, `departed.pad`). A
+save made on the old car's hold, or standing on a pad the old way, ends
+and lifts off as it did before. New `test/padspot.test.js` (ground group,
+19 checks, one port of every site model and plain shaft in sixty systems);
+`transfer.test.js` had a check that pinned the old height; `portleave.test.js`
+gains two (her gear on the deck, and unmoved by a second settling).
 
 ### Added (2026-12-21, the shield brake)
 
@@ -549,7 +853,9 @@ the 3D view are placed by the camera.
 
 Found comparing the first takeoff fix (PR 10, which went to the retired
 `mining-test` branch) against master, to see that nothing it did was left
-behind. Nothing was; these two were the old hold's words, still spoken.
+behind. ~~Nothing was~~ One thing was, found the same afternoon by riding
+out of each kind of site in a running build: see *the launch pad is where
+the car had her*, above. These two were the old hold's words, still spoken.
 
 - **The car's last metres no longer tell you to thrust.** Asked for cruise,
   a jump or the intercept assist while the car was setting her down on the
@@ -630,6 +936,39 @@ only, a room on board the ship or a panel on the MFD."*
   other button from 1920 px wide down to 900. `tools/probe-blacksite.js`
   runs its sweep from the scanner.
 - **Saves:** unaffected. Nothing here is saved.
+
+### Added (2026-12-22, a magnetic field you can see)
+
+Astra: "when flying near anything with a strong magnetic field, you should
+be able to see the field lines. This should be apparent during a CME flare
+which interacts with the magnetic field of a planet, similar to ship
+shields." And: the ship "should need magnetometer grade 1 at least to view
+the field, but the other effects like aurorae getting brighter have to be
+visible without one installed."
+
+- **Field lines, with a magnetometer fitted.** Near a world with a strong
+  field (every gas and ice giant, and the rocks with a stirring core) or a
+  magnetar or pulsar, its dipole is drawn as glowing lines in the world's
+  aurora colour. They leave the ground where the auroral ovals burn, the
+  world covers the half behind it, and they show once the field stands a
+  fair size on screen. (`src/fieldlines.js`, `main.js drawFieldLines`)
+- **The solar wind shapes them.** The side facing the star is pressed in to
+  the magnetopause, which stands off about 12 radii for an Earth-like field
+  and 30 to 40 for a strong giant; the far side is dragged out into a tail.
+  Lines that would cross the magnetopause on the day side are open and are
+  cut there.
+- **A CME lights them up.** When a storm's front is passing the world (the
+  same schedule that drains your shield, `Stellar.exposureAt` at the world's
+  own position), the magnetopause is pushed in, the tail stretches, and the
+  lines burn several times brighter and shimmer.
+- **Aurorae brighten in a storm, for everyone.** The same storm drives a
+  world's aurorae up to three and a half times brighter and pushes the ovals
+  toward the equator. That needs no instrument.
+
+### Saves (a magnetic field you can see)
+
+Unaffected. Nothing is stored: each world's storm is asked again from the
+clock a few times a second.
 
 ### Fixed (2026-12-16, station lifts and launch bays)
 
