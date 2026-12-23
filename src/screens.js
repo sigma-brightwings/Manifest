@@ -1190,8 +1190,11 @@
        * pretends otherwise. See generate.js buildRunners. */
       var runner = !!(s.route && s.route.runner);
       var f2 = G.sys.factionById && G.sys.factionById[runner ? s.route.flag : s.faction];
+      /* One of yours, flying on your wing (wing.js), says so. */
+      var onWing = !!(s.spec && s.spec.follower);
       out.push({ kind: 'ship', obj: s, name: s.name, range: r2,
-                 who: (s.className || 'Ship') + (runner ? '  \u00b7  Syndicate runner' : ''),
+                 who: (s.className || 'Ship') + (runner ? '  \u00b7  Syndicate runner' : '') +
+                      (onWing ? '  \u00b7  on your wing' : ''),
                  hostile: s.hostile,
                  color: s.hostile ? '#ff8a76' : (f2 ? f2.color : '#8fe36a') });
     }
@@ -2394,6 +2397,29 @@
           });
         });
       }
+      return opts;
+    }
+    /* YOUR OWN SHIP, ON YOUR WING (wing.js, 2026-12-23). Her channel is her
+     * own bridge. Without this she fell through to the rows for a stranger:
+     * directions and gossip from your own pilot, an offer to trade with
+     * your own hold, and under Talk the piracy rows, which would have had
+     * you demand your own cargo and board your own ship. */
+    var wingSpec = (c.kind === 'ship' && c.obj && c.obj.spec && c.obj.spec.follower) ? c.obj.spec : null;
+    var wingRec = (wingSpec && Fleet) ? Fleet.byId(G, wingSpec.fleetId) : null;
+    if (wingRec) {
+      opts.push({
+        label: 'Raise the bridge', enabled: true,
+        note: 'she is yours — ask how she is doing',
+        fn: function () { say(Fleet.report(G, wingRec, G.t), 9); }
+      });
+      opts.push({
+        label: 'Hold here', enabled: true,
+        note: 'she stops following and takes station off the nearest body',
+        fn: function () {
+          var hr = global.Wing.hold(G, wingRec, G.sys, G.t);
+          say(hr.ok ? wingRec.name + ' holds, ' + hr.at : 'No: ' + hr.why, 6);
+        }
+      });
       return opts;
     }
     if (c.kind === 'station') {

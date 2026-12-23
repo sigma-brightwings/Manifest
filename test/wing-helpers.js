@@ -48,15 +48,17 @@ function fleetTab() {
   H.frame(16);
 }
 
-/* What the game has said since forget(): say() writes G.message, so the
- * helper keeps every distinct line it sees there. Call seen() after
- * anything that might speak. */
-var heard = [], last = null;
-function seen() {
-  if (G.message && G.message !== last) { last = G.message; heard.push(String(G.message)); }
+/* What the game has said since forget(). Read from the comms log (say()
+ * writes every line there), not from G.message, which holds only the last
+ * line of a frame that said several. seen() is kept for callers that pump
+ * frames; it has nothing to do now. */
+function seen() {}
+function said(re) {
+  var log = (G.msgLog || []).map(function (l) { return String(l.text); });
+  if (G.message) log.push(String(G.message));
+  return log.some(function (x) { return re.test(x); });
 }
-function said(re) { seen(); return heard.some(function (s) { return re.test(s); }); }
-function forget() { seen(); heard = []; }
+function forget() { G.msgLog = []; G.message = null; }
 
 module.exports = { H: H, G: G, person: person, shipOf: shipOf, park: park, totalCargo: totalCargo,
                    fleetTab: fleetTab, said: said, forget: forget, seen: seen };

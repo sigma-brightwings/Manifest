@@ -187,6 +187,8 @@
     if (rec.orbit) return (rec.orbit.off ? 'lying off ' : 'in orbit about ') + rec.orbit.name;
     return rec.portName || 'her berth';
   }
+  /* The same, after "she waits": at a berth it wants its preposition. */
+  function waitWords(rec) { return rec.orbit ? placeWords(rec) : 'at ' + placeWords(rec); }
   function fmtKm(d) {
     if (d >= 1e6) return (d / 1e6).toFixed(1) + ' million km';
     return String(Math.round(d)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' km';
@@ -244,6 +246,14 @@
   function hold(G, rec, sys, t) {
     if (!rec) return { ok: false, why: 'no such ship' };
     if (!rec.follow) return { ok: false, why: 'she is not following you' };
+    /* On your wing she stops where she is: off the nearest body, which
+     * beside a port is the port. (Astra's design, section 3a: "she takes
+     * up orbit about the nearest body".) */
+    var spec = sys ? specOf(sys, rec) : null;
+    if (spec && spec.live) {
+      var b = nearestBody(sys, spec.live.pos, t);
+      stow(G, sys, rec, b ? { body: b.id } : { port: rec.port });
+    }
     delete rec.follow;
     return { ok: true, at: placeWords(rec) };
   }
@@ -273,11 +283,287 @@
              say: 'on the clamp at ' + placeWords(rec) + ', ready to lift with you' };
   }
 
+  /* ---- on your wing: the record as a ship in the sky ------------------------
+   *
+   * THE LIVE SHIP. While she flies with you she is a spec in sys.patrols
+   * with no rail (`rail.type: 'lifted'`, the shape hunters.js gives a
+   * squad that drops out of slipspace), so everything that draws, lists
+   * or ranges ships sees her with no change of its own. `follower: true`
+   * is what the few places that must treat her differently read: Sim
+   * steers her to her slot and nothing else; your weapons pass her by.
+   *
+   * She exists only while she is flying. Berthed or in orbit she is her
+   * record and nothing is stepped for her; `rec.follow.live` says she was
+   * in the sky when the game was saved, so a load puts her back in her
+   * slot rather than at a port she left an hour ago.
+   *
+   * HER THRUST IS HER OWN: her hull's kN over what she weighs loaded
+   * (Fleet.massOf), the same figure her port orders are flown on, so a
+   * Meridian is left behind by a Talon's full burn and catches up after.
+   * Stage 1 gives her hull points and thrust; her shield, guns and what
+   * her gunner can do come with the fighting (stage 2). */
+  function specOf(sys, rec) {
+    var ps = (sys && sys.patrols) || [], id = 'wing|' + rec.id;
+    for (var i = 0; i < ps.length; i++) if (ps[i].follower && ps[i].id === id) return ps[i];
+    return null;
+  }
+
+  function specFor(G, rec, sys, st) {
+    var C = global.Combat, F = global.Fleet, V = global.V;
+    var hull = (C && C.HULLS && C.HULLS[rec.hullId]) || {};
+    var you = G.ship || {};
+    var fwd = st.fwd || you.fwd || { x: 1, y: 0, z: 0 }, up = st.up || you.up || { x: 0, y: 0, z: 1 };
+    var spec = {
+      id: 'wing|' + rec.id, kind: 'fleet', follower: true, owned: true, fleetId: rec.id,
+      name: rec.name, reg: rec.reg || undefined,
+      /* The mesh the yard drew when you bought her, as Fleet.routeFor
+       * gives a ship on a port order. */
+      cls: hull.mesh || 'courier', className: hull.name || rec.hullId,
+      sizeLetter: hull.size ? hull.size.toLowerCase() : 's',
+      /* Drawn at her true length (render.js reads `size` as km of hull). */
+      size: hullLenKm(rec.hullId),
+      color: '#ffd27f', faction: null,
+      accel: (hull.thrustKN || 2000) / F.massOf(rec) / 1000,          // km/s²
+      hullHp: rec.hullHp === undefined || rec.hullHp === null ? hull.hullMax : rec.hullHp,
+      hullMax: hull.hullMax,
+      rail: { type: 'lifted' }, mode: 'formation', modeSince: 0,
+      slot: { off: [0, 0, 0], flip: false },
+      live: { pos: V.clone(st.pos), vel: V.clone(st.vel), fwd: V.clone(fwd), up: V.clone(up),
+              right: V.cross(fwd, up), phase: 'live' }
+    };
+    var L = spec.live;
+    L.spec = spec; L.kind = 'fleet'; L.id = spec.id; L.name = spec.name; L.cls = spec.cls;
+    L.className = spec.className; L.size = spec.size; L.sizeLetter = spec.sizeLetter;
+    L.color = spec.color; L.faction = null; L.mode = 'formation'; L.owned = true; L.fleetId = rec.id;
+    if (spec.reg) L.reg = spec.reg;
+    return spec;
+  }
+
+  function slotWorld(ship, off) {
+    var V = global.V;
+    return V.add(ship.pos, V.add(V.add(V.scale(ship.right, off[0]), V.scale(ship.up, off[1])), V.scale(ship.fwd, off[2])));
+  }
+  /* How far she is from her place, km. */
+  function outOfPlaceKm(G, spec) {
+    return global.V.dist(spec.live.pos, slotWorld(G.ship, spec.slot.off));
+  }
+
+  /* The body whose surface is nearest a point: worlds, moons, stars and
+   * ports alike. */
+  function nearestBody(sys, pos, t) {
+    var S = global.Sim, V = global.V, best = null, bd = Infinity;
+    ((sys && sys.bodies) || []).forEach(function (b) {
+      if (!b || b.fieldRef || b.rockRef) return;
+      var d = V.dist(S.bodyState(b, sys, t).pos, pos) - (b.radius || 0);
+      if (d < bd) { bd = d; best = b; }
+    });
+    return best;
+  }
+
+  function drop(sys, spec) {
+    var ps = sys.patrols || [], i = ps.indexOf(spec);
+    if (i >= 0) ps.splice(i, 1);
+    spec.live = null;
+    sys._ships = null;
+  }
+
+  function lift(G, sys, rec, st) {
+    var spec = specFor(G, rec, sys, st);
+    /* PLACED AT THIS INSTANT. Sim steers a flown ship on the footing that
+     * her position is a frame older than yours (steerNpc, "HER CLOCK
+     * FIRST") and coasts her a step before it aims. One put down beside
+     * you now is not a frame old: stepped, she stood a frame of travel
+     * ahead of her slot, 180 m at 5 AU (measured, 2026-12-23). Sim skips
+     * her first step on this mark. */
+    spec.fresh = true;
+    (sys.patrols = sys.patrols || []).push(spec);
+    sys._ships = null;
+    rec.follow.live = true;
+    delete rec.follow.why;
+    delete rec.orbit;
+    return spec;
+  }
+
+  /* BACK TO A RECORD. `where` is { port: id } for a berth or { body: id,
+   * why } for an orbit. Her hull points go home with her; a berth starts
+   * her rent clock there and then, so the time she flew is never billed. */
+  function stow(G, sys, rec, where) {
+    var F = global.Fleet, spec = specOf(sys, rec);
+    if (spec) { if (spec.live) rec.hullHp = spec.hullHp; drop(sys, spec); }
+    if (rec.follow) delete rec.follow.live;
+    var p = where.port ? sys.byId[where.port] : null;
+    if (p) {
+      rec.port = p.id; rec.portName = p.name;
+      rec.portFaction = F && F.flagOf ? F.flagOf(sys, p.id) : rec.portFaction;
+      rec.berthTo = G.t;
+      delete rec.orbit;
+      if (rec.follow) delete rec.follow.why;
+      return;
+    }
+    rec.orbit = orbitOf(sys, where.body) || rec.orbit;
+    if (rec.follow) { if (where.why) rec.follow.why = where.why; else delete rec.follow.why; }
+  }
+
+  /* Can this port take her hull? The yard's own rule (Combat.takesXL): an
+   * XL hull berths only where there is a slip for one. */
+  function fits(rec, port) {
+    var C = global.Combat, hull = C && C.HULLS ? C.HULLS[rec.hullId] : null;
+    if (!hull || hull.size !== 'XL') return true;
+    return !!(C.takesXL && C.takesXL(port));
+  }
+
+  /* You have stopped (docked or landed): where does she go? */
+  function stopFor(G, sys, rec) {
+    var ship = G.ship;
+    if (ship.docked && sys.byId[ship.docked]) {
+      var p = sys.byId[ship.docked];
+      /* A port that cannot take her: she lies off it, as the heavies that
+       * never take a berth do. */
+      return fits(rec, p) ? { port: p.id } : { body: p.id };
+    }
+    var on = ship.landedOn && typeof ship.landedOn === 'object' ? ship.landedOn.id : ship.landedOn;
+    if (on && sys.byId[on]) return { body: on };
+    var b = nearestBody(sys, ship.pos, G.t);
+    return b ? { body: b.id } : { port: rec.port };
+  }
+
+  /* How far from a port you must be before a ship berthed there lifts to
+   * join you: clear of its hull and its mouth, so she is not conjured
+   * beside you in the passage. And how far off its hull she appears. */
+  var LIFT_CLEAR_KM = 1.0, LIFT_OUT_KM = 0.2;
+  /* When you dock, a follower berths once she is this close to the port,
+   * past its hull and her own place in the formation; one further off
+   * keeps flying in and berths when she gets there. */
+  var BERTH_KM = 5;
+
+  /* EVERY FRAME YOU ARE NOT IN CRUISE, before Sim steps the ships. Keeps
+   * each follower at this star in the right shape: lifts a waiting one
+   * when you are flying and she is in reach, gives a flying one her slot,
+   * and puts her away when you dock or land. Returns lines to say. */
+  function sync(G, sys, t) {
+    var lines = [], ship = G && G.ship, V = global.V, S = global.Sim;
+    if (!ship || !sys || !ship.pos) return lines;
+    var fs = followers(G);
+    /* A ship in the sky whose record is no longer following (sold, taken
+     * for a lien, a career swapped under her) goes with it. */
+    var ps0 = sys.patrols || [];
+    for (var o = ps0.length - 1; o >= 0; o--) {
+      if (!ps0[o].follower) continue;
+      var owner = null;
+      for (var q = 0; q < fs.length; q++) if (fs[q].id === ps0[o].fleetId) owner = fs[q];
+      if (!owner) drop(sys, ps0[o]);
+    }
+    if (!fs.length) return lines;
+    var f = formation(G), keep = Math.max(f.keepKm, leastFor(G));
+    var stopped = !!(ship.docked || ship.landed);
+    var idx = 0;
+    for (var i = 0; i < fs.length; i++) {
+      var rec = fs[i];
+      if (rec.star && G.here && rec.star !== G.here.id) continue;
+      if (rec.order || rec.work || rec.trade) continue;
+      var place = idx++;
+      var spec = specOf(sys, rec);
+      /* Put to sleep under us (Sim.sleepAll): she is not in the sky. */
+      if (spec && !spec.live) { drop(sys, spec); spec = null; }
+      if (spec) {
+        rec.hullHp = spec.hullHp;
+        spec.slot.off = slotOff(f.id, place, keep);
+        /* She flies formation and nothing else, whatever some other
+         * module has decided for a ship in sys.patrols. */
+        spec.mode = 'formation'; spec.target = null; spec.threat = null; spec.defendTarget = null;
+        /* Out of the cruise bubble she has your velocity, not its last. */
+        if (spec.carryOff) { spec.live.vel = V.clone(ship.vel); delete spec.carryOff; }
+        if (ship.docked) {
+          var p = sys.byId[ship.docked];
+          var reach = (p ? (p.radius || 0) : 0) + keep * (place + 1) + BERTH_KM;
+          if (!p || V.dist(spec.live.pos, S.bodyState(p, sys, t).pos) <= reach) stow(G, sys, rec, stopFor(G, sys, rec));
+        } else if (ship.landed) {
+          if (V.dist(spec.live.pos, ship.pos) <= S.WAKE_RANGE) stow(G, sys, rec, stopFor(G, sys, rec));
+        }
+        continue;
+      }
+      if (stopped) {
+        /* A save made while she was still flying in to you. */
+        if (rec.follow.live) stow(G, sys, rec, stopFor(G, sys, rec));
+        continue;
+      }
+      if (rec.follow.live) {
+        /* A LOADED SAVE: she was on your wing, so she is on your wing. */
+        lift(G, sys, rec, { pos: slotWorld(ship, slotOff(f.id, place, keep)), vel: ship.vel, fwd: ship.fwd, up: ship.up })
+          .slot.off = slotOff(f.id, place, keep);
+        continue;
+      }
+      var ps = parkedState(rec, sys, t, ship.pos);
+      if (!ps) continue;
+      var d = V.dist(ps.pos, ship.pos);
+      if (d > S.WAKE_RANGE) continue;
+      var from = ps.pos;
+      if (!rec.orbit) {
+        /* From a berth: once you are clear of the port, she comes out of
+         * it on your side. */
+        var R = ps.body.radius || 0;
+        if (d < R + LIFT_CLEAR_KM) continue;
+        from = V.addScaled(ps.pos, V.scale(V.sub(ship.pos, ps.pos), 1 / d), R + LIFT_OUT_KM);
+      }
+      var toYou = V.sub(ship.pos, from), tl = V.len(toYou);
+      lift(G, sys, rec, { pos: from, vel: ps.vel, fwd: tl > 1e-6 ? V.scale(toYou, 1 / tl) : ship.fwd, up: ship.up })
+        .slot.off = slotOff(f.id, place, keep);
+    }
+    return lines;
+  }
+
+  /* IN CRUISE the bubble carries the formation: each ship keeps the place
+   * she had, in your frame, when it formed, and turns as you turn. Nothing
+   * in cruise is flown by thrust, hers included. */
+  /* Called twice a cruise frame (main.js): with `markOnly` before the
+   * drive moves you, to take each ship's place while it is still true,
+   * and again after, to put her in it. */
+  function carry(G, sys, markOnly) {
+    var ship = G && G.ship, V = global.V, ps = (sys && sys.patrols) || [];
+    for (var i = 0; i < ps.length; i++) {
+      var spec = ps[i];
+      if (!spec.follower || !spec.live) continue;
+      var L = spec.live;
+      if (!spec.carryOff) {
+        var d = V.sub(L.pos, ship.pos);
+        spec.carryOff = [V.dot(d, ship.right), V.dot(d, ship.up), V.dot(d, ship.fwd)];
+      }
+      if (markOnly) continue;
+      L.pos = slotWorld(ship, spec.carryOff);
+      L.vel = V.clone(ship.vel);
+      L.fwd = V.clone(ship.fwd); L.up = V.clone(ship.up); L.right = V.cross(L.fwd, L.up);
+      L.throttle = 0;
+    }
+  }
+
+  /* YOU JUMP. She cannot yet (stage 5): she waits off the nearest body and
+   * the order stands, so she rejoins you when you come back for her. */
+  var NO_JUMP = 'she cannot follow a jump yet';
+  function onJump(G, sys, t) {
+    var lines = [];
+    followers(G).forEach(function (rec) {
+      if (rec.star && G.here && rec.star !== G.here.id) return;
+      var spec = specOf(sys, rec);
+      if (spec && spec.live) {
+        var b = nearestBody(sys, spec.live.pos, t);
+        stow(G, sys, rec, b ? { body: b.id, why: NO_JUMP } : { port: rec.port });
+        lines.push(rec.name + ' cannot follow a jump yet: she waits ' + waitWords(rec));
+      } else if (spec) {
+        drop(sys, spec);
+      }
+      delete rec.follow.live;
+      rec.follow.why = NO_JUMP;
+    });
+    return lines;
+  }
+
   global.Wing = {
     FORMATIONS: FORMATIONS, MAX: MAX, DEFAULT: DEFAULT, KEEP_STEP: KEEP_STEP, KEEP_MAX: KEEP_MAX,
     hullLenKm: hullLenKm, leastKm: leastKm, followers: followers, leastFor: leastFor,
     formation: formation, setFormation: setFormation, slotOff: slotOff,
     orbitOf: orbitOf, homeBody: homeBody, orbitRadiusKm: orbitRadiusKm, parkedState: parkedState,
-    canFollow: canFollow, follow: follow, hold: hold, words: words
+    canFollow: canFollow, follow: follow, hold: hold, words: words,
+    specOf: specOf, specFor: specFor, outOfPlaceKm: outOfPlaceKm, nearestBody: nearestBody,
+    stow: stow, sync: sync, carry: carry, onJump: onJump
   };
 })(typeof window !== 'undefined' ? window : globalThis);

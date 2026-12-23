@@ -3671,7 +3671,18 @@
      * target that keeps accelerating by accel/w^2 - about 250 km for a
      * pirate's drive - so a cutter on it never came within gun range;
      * flying the approach, a faster drive closes. */
-    if (spec.mode === 'alongside' || spec.mode === 'chase') {
+    /* FORMATION (2026-12-23, wing.js): a ship of yours holding a place in
+     * your frame. Astra: "flying in formation that the ship attempts to
+     * keep, regardless of pilot maneuvering". The same flown approach,
+     * since holding a slot is coming alongside one that keeps moving, with
+     * three differences, each marked below: she falls as a chase does
+     * (her slot may be tens of km from you, and over a world that is a
+     * different pull); her thrust is her own with no floor under it, so a
+     * heavy hull is left behind by a light one's burn; and her closing
+     * speed is whatever she can still brake from, with no docking cap,
+     * because she may have a thousand km to make up. */
+    if (spec.mode === 'alongside' || spec.mode === 'chase' || spec.mode === 'formation') {
+      var formation = spec.mode === 'formation';
       /* HER CLOCK FIRST (2026-10-29). This runs after your ship has taken
        * this frame's step, so her position is a frame older than yours.
        * Steering from that and stepping afterwards settled her exactly one
@@ -3696,7 +3707,7 @@
       }
       /* A chase falls as well: near a world, the ship she is after is
        * pulled faster than her drive could make up per step. */
-      if (spec.mode === 'chase') live.vel = V.addScaled(live.vel, acceleration(live.pos, sys, t), dtA);
+      if (spec.mode === 'chase' || formation) live.vel = V.addScaled(live.vel, acceleration(live.pos, sys, t), dtA);
       live.pos = V.addScaled(live.pos, live.vel, dtA);
       /* And a ship she is chasing may not have taken this step yet (she
        * comes later in the list): aim where she will be, not where she
@@ -3721,9 +3732,14 @@
         aimA = V.addScaled(tgtPos, brg, standoff);
       }
       var offA = V.sub(aimA, live.pos), dA = V.len(offA);
-      var aMax = Math.max(accelOf(spec) || 0, 0.03);
-      /* 0.4 km/s is a docking approach; a chase closes at up to 1.5. */
-      var vClose = Math.min(spec.mode === 'chase' ? 1.5 : 0.4, Math.sqrt(2 * aMax * dA));
+      /* The 0.03 floor is for a hauler asked alongside, who must be able to
+       * get there; a follower flies on what her hull gives her. */
+      var aMax = formation ? Math.max(accelOf(spec) || 0, 1e-4) : Math.max(accelOf(spec) || 0, 0.03);
+      /* 0.4 km/s is a docking approach; a chase closes at up to 1.5. In
+       * formation, the speed she can stop from, with the hunter law's 0.8
+       * in hand for the size of a step (see HUNTER_NEAR_KM's law below). */
+      var vClose = formation ? Math.sqrt(2 * aMax * dA * 0.8)
+                 : Math.min(spec.mode === 'chase' ? 1.5 : 0.4, Math.sqrt(2 * aMax * dA));
       var wantV = dA > 1e-9 ? V.addScaled(ship.vel, offA, vClose / dA) : V.clone(ship.vel);
       var dvA = V.sub(wantV, live.vel), dvL = V.len(dvA), lim = aMax * Math.max(dtSim, 1e-6);
       if (dvL > lim) dvA = V.scale(dvA, lim / dvL);
@@ -3881,6 +3897,18 @@
 
     for (var i = 0; i < patrols.length; i++) {
       var spec = patrols[i];
+      /* A SHIP OF YOURS ON YOUR WING (wing.js, 2026-12-23) is steered to
+       * her slot and is nothing else to this loop: not woken or slept by
+       * range or by your docking (wing.js puts her away), not an
+       * encounter, not the "closest" anything. Astra's design: "A follower
+       * does not count toward the 500x cap." */
+      if (spec.follower) {
+        /* Put in the sky this frame, she is already at this instant
+         * (wing.js lift): her first step is no step. */
+        if (spec.fresh) { delete spec.fresh; if (spec.live) spec.live._stepT = t; continue; }
+        if (spec.live) { steerNpc(spec, sys, t, dtSim, ship); spec.live._stepT = t; spec.modeSince += dtSim; }
+        continue;
+      }
       var state = patrolState(spec, sys, t);
       if (!state) continue;              // a lifted trader between sleep and reap
       var range = V.dist(state.pos, ship.pos);

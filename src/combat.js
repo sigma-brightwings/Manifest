@@ -4987,6 +4987,16 @@
    * crime, the captain's memory - is skipped, and the victim answers HER
    * attacker rather than you (aggression.js). */
   function damageNpc(sys, G, spec, dmg, t, hooks, delivery, from, by) {
+    /* NOTHING HURTS A SHIP ON YOUR OWN WING YET (wing.js, 2026-12-23).
+     * Stage 1 of Follow me has her fly beside you and no more. Your own
+     * fire (no `by`: a gun, a missile, a rocket, a torpedo's blast) passes
+     * her by, and so does another ship's (`by`): nobody aims at her, and
+     * a stray hit would otherwise run the whole of an NPC's answer on her
+     * (aggression.js onNpcHit turns her to chase the one who fired; at no
+     * hull, killNpc leaves a wreck and loot of a ship that is still a
+     * record in your fleet). How she is hit, fights and is lost is stage
+     * 2, with Astra's rulings on it: the crew's pod, and who is to blame. */
+    if (spec && spec.follower) return 0;
     if (by) return damageNpcBy(sys, G, spec, dmg, t, hooks, delivery, from, by);
     npcHull(spec);
     npcShield(spec);
@@ -8022,6 +8032,9 @@
     for (var i = 0; i < ships.length; i++) {
       var s = ships[i];
       if (s.route && s.route.suppressed) continue;
+      /* A ship on your own wing is not something your guns stop at: the
+       * shot goes by her to what it was aimed at (wing.js, 2026-12-23). */
+      if (s.spec && s.spec.follower) continue;
       var d = V.dist(s.pos, G.ship.pos);
       if (d < range) out.push({ state: s, range: d });
     }
@@ -8555,7 +8568,9 @@
     var patrols = sys.patrols || [];
     for (var i = 0; i < patrols.length; i++) {
       var sp = patrols[i];
-      if (!sp.live || !sp.hostileToPlayer || sp.dead) continue;
+      /* Never one of your own (wing.js): she is not hostile today, and
+       * the turret must not be the first to learn it if that changes. */
+      if (!sp.live || !sp.hostileToPlayer || sp.dead || sp.follower) continue;
       var d = V.dist(sp.live.pos, s.pos);
       if (d < bestD) { best = sp; bestD = d; }
     }
@@ -8654,6 +8669,11 @@
           if (ships[j].id === G.navTarget.id) { target = liftTrader(sys, ships[j], t); break; }
         }
       }
+    }
+    /* A ship on your own wing is not a lock (wing.js, 2026-12-23). */
+    if (target && target.follower) {
+      if (hooks && hooks.say) hooks.say('The ' + target.name + ' is one of yours - no launch', 3);
+      return;
     }
     var m = MISSILES[s.missileId || 'hawk'] || MISSILES.hawk;
     /* A rocket needs no lock: it goes where the nose points. A lock it is
@@ -9071,7 +9091,9 @@
     var cands = [];
     if (ms.target && ms.target.live && !ms.target.dead) cands.push(ms.target);
     (sys.patrols || []).forEach(function (sp) {
-      if (sp && !sp.dead && sp.live && sp !== ms.target) cands.push(sp);
+      /* Not a ship on your own wing (wing.js): "does not know whose side
+       * anyone is on" was written when nobody was on yours. */
+      if (sp && !sp.dead && sp.live && sp !== ms.target && !sp.follower) cands.push(sp);
     });
     var left = dt, guard = 0;
     while (left > 1e-9 && guard++ < 200) {

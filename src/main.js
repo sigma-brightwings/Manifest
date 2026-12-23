@@ -1441,6 +1441,13 @@
      * NPC back on its rail. Skipping this would fold a stale live stock
      * level into the ledger against a timestamp days in the future. */
     if (Eco) Eco.update(G.sys, G.t, null, Sim.bodyPosition);
+    /* A ship on your wing cannot follow a jump yet (wing.js, stage 5): she
+     * is put in orbit here, by her own rule, before everything else in
+     * this sky goes back on its rail. */
+    if (global.Wing && global.Wing.onJump) {
+      var wingLeft = global.Wing.onJump(G, G.sys, G.t);
+      for (var wli = 0; wli < wingLeft.length; wli++) say(wingLeft[wli], 7);
+    }
     Sim.sleepAll(G.sys);
     HOOKS.sound('jump');
 
@@ -9405,6 +9412,10 @@
      * the bubble — but steering still works, so attitude is integrated
      * before the drive moves you along the nose. */
     if (G.cruise) {
+      /* Where your wing stands in your frame, taken BEFORE the drive
+       * moves you: one frame of cruise is a million kilometres, and an
+       * offset measured after it is the distance you just left her by. */
+      if (global.Wing && global.Wing.carry) global.Wing.carry(G, G.sys, true);
       /* P PAUSES THE CRUISE DRIVE TOO (2026-12-12 clock hunt). This branch
        * returns before the pause test below it ever ran: measured, 4.8 s
        * "paused" in cruise moved the ship 4.47e8 km and burned 0.67 t of
@@ -9423,6 +9434,10 @@
       /* steerAutoCruise can drop us out of cruise on arrival, and the
        * kinematics must not then run against a bubble that is gone. */
       if (G.cruise) advanceCruise(dtReal);
+      /* And so does your wing: this branch returns before the ships are
+       * stepped, so the bubble carries them (wing.js). On the frame cruise
+       * ends too, or they would be left where it began. */
+      if (global.Wing && global.Wing.carry) global.Wing.carry(G, G.sys);
       /* The air and the dust ride along in cruise too (systems.js) — the
        * long in-system crossing is exactly where an unshielded ship meets
        * her grain. Cruise runs on real time, so that is the step. */
@@ -10054,6 +10069,12 @@
       G.sys.tithe = global.Tithe.status(G, G.sys, G.t);
       var titheTick = global.Tithe.tick(G, G.sys, G.t);
       if (titheTick) { say(titheTick.say, 8); G.sys.tithe = global.Tithe.status(G, G.sys, G.t); }
+    }
+    /* YOUR WING (wing.js, 2026-12-23): lift, slot or berth each ship that
+     * is following you, before Sim steps the sky she is part of. */
+    if (global.Wing && global.Wing.sync) {
+      var wingSaid = global.Wing.sync(G, G.sys, G.t);
+      for (var wsi = 0; wsi < wingSaid.length; wsi++) say(wingSaid[wsi], 6);
     }
     G.encounter = Sim.updateEncounters(G.sys, G.t, G.lastDtSim || 0, G.ship);
     /* Radiation: the stars' light and storms, into the ship (stellar.js).
