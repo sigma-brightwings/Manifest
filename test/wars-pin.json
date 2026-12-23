@@ -1,10 +1,10 @@
 {
- "from": "head/wars.js",
+ "from": "a129a54/wars.js",
  "years": 13,
  "seeds": {
   "kawartha": {
    "wars": 27,
-   "sha": "097e3d2c8074f7aade58ca2e0479c0adbfb4e21c",
+   "sha": "f8dff3bfb88f7ce62efe25b5d4bb1f53e1a9f56c",
    "list": [
     "gf2>s74@16 16-19 0.498270 W",
     "gf0>s367@23 23-29 0.579439 W",
@@ -37,7 +37,7 @@
   },
   "driftwood": {
    "wars": 26,
-   "sha": "27dadf9a74e3e5822fb10b92a58d8337482bbacd",
+   "sha": "2bb6fcc93bdc69161a502d4e23050d4a323dbcee",
    "list": [
     "gf2>s387@15 15-21 0.416404 L",
     "gf0>s321@26 26-30 0.628378 W",
@@ -69,7 +69,7 @@
   },
   "manifest": {
    "wars": 18,
-   "sha": "442ce125407759d02aeafcec0ef6f1b659d0bc34",
+   "sha": "c6b6aea0f7b154f1594a531651583dd743644f39",
    "list": [
     "gf1>s129@19 19-21 0.598698 L",
     "gf0>s317@26 26-30 0.495413 L",
@@ -93,7 +93,7 @@
   },
   "beaverton": {
    "wars": 27,
-   "sha": "696d6c741fb445a79c448042850c941f979574f8",
+   "sha": "4c90c8d6f73b08bf3e9c36aeddd46357da987fec",
    "list": [
     "gf2>s304@16 16-19 0.492187 W",
     "gf1>s221@24 24-28 0.416404 L",
@@ -126,7 +126,7 @@
   },
   "alpha": {
    "wars": 17,
-   "sha": "a38d7752b2979277500468d0a4225e6098717047",
+   "sha": "989e24e137ed4649b32e49772892c76c1bbd28f5",
    "list": [
     "gf1>s188@17 17-23 0.412417 L",
     "gf0>s28@30 30-35 0.647887 L",
@@ -149,7 +149,7 @@
   },
   "halden": {
    "wars": 26,
-   "sha": "83f130493f63d7fffc69378d7429924a30e7e9bc",
+   "sha": "83408216eba4ef99e7a46eace89ae28a64d2bf6d",
    "list": [
     "gf2>s221@17 17-21 0.454545 W",
     "gf1>s84@25 25-27 0.478528 L",
@@ -181,7 +181,7 @@
   },
   "orrery": {
    "wars": 25,
-   "sha": "cc237d739de74d15311ddc85066964f8e9e33b86",
+   "sha": "758c0c56c0c00a6d2f2de90bcc4e0fbea21d0ce6",
    "list": [
     "gf2>s184@17 17-22 0.451411 L",
     "gf0>s249@26 26-31 0.632588 W",
@@ -212,7 +212,7 @@
   },
   "tallyman": {
    "wars": 18,
-   "sha": "a7dd41dc758e6e3d4c785fe81b7b6397d8ab238e",
+   "sha": "eded52082d8119e846eed8bdd72eb9c33056985b",
    "list": [
     "gf1>s27@17 17-21 0.472050 W",
     "gf0>s27@25 25-30 0.577465 L",
@@ -236,7 +236,7 @@
   },
   "sydorai": {
    "wars": 17,
-   "sha": "49c459434a21f03ecc4a1a80f23143e3a06e7287",
+   "sha": "18848cb36a188991d277626b35b96b41bcdc227f",
    "list": [
     "gf1>s162@18 18-24 0.476744 W",
     "gf0>s188@29 29-33 0.597458 W",
@@ -259,7 +259,7 @@
   },
   "wren": {
    "wars": 26,
-   "sha": "d7fee5d6dfdd7ccdd8550a0610c8b5636184c3b6",
+   "sha": "b4680a0ac0abb8b7900f5018a11d68c46c2df0d4",
    "list": [
     "gf2>s10@17 17-23 0.411765 L",
     "gf1>s233@24 24-27 0.451411 L",
