@@ -85,6 +85,9 @@ Crawler yet.
   to bed, the way onto her decks is a doorway, no wall across her airlock.
 - **The intercept assist's orbits about moons hold,** in the world's plane,
   and flight assist no longer brakes an orbit about a small moon.
+- **Two arm C berths have a way in again** (cylinder-l berth 7, cylinder-m
+  berth 5): with the arm feet plated flush, she lines up behind the car's
+  stub and drives straight on, instead of finding no open route.
 - A lift bore taken back to its wall no longer leaves its floor plates as
   sheets with no thickness.
 - **The planet is in the bar's window at every station in orbit** (PR #58),
@@ -109,6 +112,20 @@ Crawler yet.
 - The Rock-walk outpost branch was already in master before 1.9.0-a.
 
 ### The full notes
+
+#### Fixed (2026-12-23, two arm C berths found no way in)
+
+Merging #46 into 1.9.0 left two berths of the cylinders with no open route
+from the bay you enter by to the car of arm C: cylinder-l berth 7 (in by
+bay 6) and cylinder-m berth 5 (in by bay 4). #46 plates the floor where
+arms B and C come down, so the car now stops flush with that floor and the
+level stub she drives on from is down on it. The straight leg to the stub
+grazes the hall's wall, and the route search, which turns only along the
+station's own axes, found nothing else. Now, only where it found nothing,
+she comes up behind the stub along the line from the car, a little to one
+side, and drives straight on, as she does onto the car itself. Routes that
+were already clear are unchanged (`Sim lineUpJob`; `interiors.test`: 166
+berths, every one routed). Saves unaffected.
 
 #### Fixed (2026-12-23, the planet in the bar's window at every station)
 
