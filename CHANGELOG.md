@@ -60,6 +60,7 @@ to be read and acted on in the second she leaves the ground is a poor guard.
 - No key changes. `/` swaps frames as before, in flight too.
 
 Saves: nothing in a save changes.
+
 ### Changed (2026-12-21, one launcher)
 
 - Two developer launchers were built on two branches, both opened by
