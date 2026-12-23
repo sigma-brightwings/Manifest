@@ -72,8 +72,20 @@
   function starClassLine(st) {
     var L = st.luminosity || 0;
     var lum = L >= 100 ? L.toFixed(0) : L >= 0.1 ? L.toFixed(2) : L.toPrecision(2);
-    return 'class ' + st.cls + (st.exoticLabel ? ' ' + st.exoticLabel : '') +
-           '   ·   ' + st.temp + ' K   ·   ' + lum + ' L☉';
+    return starKindText(st) + '   ·   ' + st.temp + ' K   ·   ' + lum + ' L☉';
+  }
+  /* "class G", "class D white dwarf", or for one of the odder suns
+   * (generate.js VARIANTS) its own spectral class and name: "class Ap,
+   * magnetic", "class G IV subgiant", "class sdK old halo star", "class DAZ
+   * polluted white dwarf", "class DAH magnetic white dwarf". */
+  function starKindText(st) {
+    if (st.variantCls) return 'class ' + st.variantCls + (st.variantLabel ? ' ' + st.variantLabel : '');
+    return 'class ' + st.cls + (st.exoticLabel ? ' ' + st.exoticLabel : '');
+  }
+  /* What a spectrograph says an odder sun is, ahead of the system's note. */
+  function withVariantNote(st, note) {
+    var v = st && st.variant && Gen && Gen.VARIANT_NOTES ? Gen.VARIANT_NOTES[st.variant] : '';
+    return v ? (note ? v + ' ' + note : v) : note;
   }
   /* The ground the spectrum promises (survey.js metallicityReading), or null
    * where the survey module is not loaded. */
@@ -7651,7 +7663,7 @@
     ctx.fillText(course.to.name, px + 30, py + 68);
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.fillStyle = MFD_DIM;
-    ctx.fillText('class ' + course.to.cls + (course.to.exoticLabel ? ' ' + course.to.exoticLabel : '') +
+    ctx.fillText(starKindText(course.to) +
                  '   ·   ' + course.to.temp + ' K   ·   ' +
                  (G.visited[course.to.id] ? 'surveyed' : 'unsurveyed'), px + 30, py + 90);
     var cmr = metallicityOfStar(course.to);
@@ -12167,13 +12179,14 @@
          * many worlds, how many are giants, how many are habitable, how
          * much port infrastructure exists), not the violence/corruption
          * axis the rows above already cover. */
-        if (known.systemNote) {
+        var knownNote = withVariantNote(plan.to, known.systemNote);
+        if (knownNote) {
           var noteY = sy + 20 + infoH + 14;
           ctx.save();
           ctx.font = 'bold 11px ui-monospace, monospace';
           ctx.fillStyle = 'rgba(200,220,245,0.7)';
           var noteCols = Math.max(20, Math.floor(dw / 6.49));
-          wrapText(known.systemNote, noteCols).forEach(function (ln) {
+          wrapText(knownNote, noteCols).forEach(function (ln) {
             ctx.fillText(ln, dx, noteY);
             noteY += 13;
           });
@@ -12215,12 +12228,13 @@
          * that note, this one is keyed off the generated bodies (world
          * count, giants, habitable count) rather than the government axis,
          * so it can honestly be said before a visit reveals who runs it. */
-        if (preview && preview.systemNote) {
+        var previewNote = withVariantNote(plan.to, preview && preview.systemNote);
+        if (previewNote) {
           ctx.save();
           ctx.font = 'bold 11px ui-monospace, monospace';
           ctx.fillStyle = 'rgba(200,220,245,0.7)';
           var sysCols = Math.max(20, Math.floor(dw / 6.49));
-          wrapText(preview.systemNote, sysCols).forEach(function (ln) {
+          wrapText(previewNote, sysCols).forEach(function (ln) {
             ctx.fillText(ln, dx, noteBaseY);
             noteBaseY += 13;
           });
