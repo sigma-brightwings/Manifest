@@ -259,7 +259,7 @@ check('round the shaft, no two faces of different colours share a plane', !shimm
 /* ---- riding it, in the running game ------------------------------------- */
 console.log('--- riding the lift: its doors are shut whenever it is between decks ---');
 H.start('kawartha');
-var rode = [], openWhileMoving = [], shutAtStop = [], neverMoved = [];
+var rode = [], openWhileMoving = [], shutAtStop = [], neverMoved = [], panelPick = [];
 ids.forEach(function (id) {
   var s = G.ship, h = Combat.HULLS[id];
   G.walk = null; G.talk = null; G.eva = null; G.aboard = null;
@@ -279,7 +279,13 @@ ids.forEach(function (id) {
     G.walk.x = 0; G.walk.z = (p.carZ[0] + p.carZ[1]) / 2; G.walk.yaw = 0;
     H.frame();
     G.walk.near = btn;
+    /* E at a button opens the lift's panel with its deck picked
+     * (main.js openLiftPanel, 2026-12-22); Enter rides. */
     H.key('e');
+    if (!G.liftPanel) { rode.push(id + ' ' + leg[0] + ': E did not open the lift panel'); return; }
+    var pick = G.liftPanel.rows[G.liftPanel.sel];
+    if (!pick || pick.to !== leg[1]) panelPick.push(id + ' ' + leg[0] + ': picked ' + (pick && pick.to) + ' not ' + leg[1]);
+    H.key('Enter');
     var ride = G.walk && G.walk.ride;
     if (!ride || ride.kind !== 'lift') { rode.push(id + ' ' + leg[0] + '->' + leg[1] + ' did not start'); return; }
     var live = ride.from.ship.live = ride.from.ship.live || {}, moved = false;
@@ -294,6 +300,7 @@ ids.forEach(function (id) {
     if (live.moving || Math.abs(live.carY - p.deckY[leg[1]]) > 0.005) shutAtStop.push(id + ' at ' + leg[1] + ' moving ' + live.moving + ' y ' + live.carY);
   });
 });
+check('E at a button opens the panel with that button\'s deck picked', !panelPick.length, panelPick.join('; '));
 check('every lift hull\'s car rides top to bottom and back', !rode.length && !neverMoved.length, rode.concat(neverMoved).join('; '));
 check('between decks the car\'s doors are drawn shut (live.moving), every frame', !openWhileMoving.length, openWhileMoving.slice(0, 6).join('; '));
 check('at the stop it is not moving, and is at the deck', !shutAtStop.length, shutAtStop.slice(0, 6).join('; '));

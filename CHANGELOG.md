@@ -285,6 +285,61 @@ spaces, like crew quarters."*
 - **Unaffected.** Nothing new is saved; the windows come from the deck
   plan and her model each time.
 
+### Added (2026-12-22, the Carrier's launch deck, the lift panel and a deck map)
+
+Astra: *"On the carrier, there is supposed to be an internal flight deck
+with 2 berths which carry the ship down an elevator and into the ship
+interior for storage. The idea is to be able to launch 2x M hulls at a
+time. The internal lifts for walking around will need to be given a panel
+that has you select which deck of the ship (and since that lift can be on
+either side of the launch decks, which berth.)"* Then: *"'deck select
+lifts' works for any ship with multiple decks. There isn't really a map
+posted on the ship at all so maybe that can go under the F5 window."*
+
+- **The lift panel, on every ship with a deck lift.** `E` at any of the
+  car's buttons now opens a panel: every deck she stops at, top to bottom,
+  ▲ or ▼ for the way the car goes, the deck you are on marked, and the
+  shaft drawn beside the list. `↑` `↓` (or `W` `S`) choose, `E` or `Enter`
+  rides, `1`-`9` pick a row, `Esc` closes. A held `E` does not ride.
+- **F5 → DECKS: your ship's deck map.** Every hull, one deck or seven. Her
+  decks down the left, the picked one drawn from above, bow up, rooms
+  named where the name fits, an arrow for you when you are on that deck.
+- **The Carrier's launch deck.** Through a doorway in the port wall of her
+  middle hangar bay: a gallery between two berths, Berth 1 forward and
+  Berth 2 aft, each a 28 x 38 m elevator platform. Up, a platform is flush
+  with the launch deck's floor; down, with the stowage floor 10.8 m under
+  it. A console at each well sends it down or brings it up (about 8 s).
+  Your fleet's M hulls berthed at the port she is docked at stand on the
+  berths, at their own length, and ride with them.
+- **The bay is measured into her hull**, so it follows her if she is
+  resized. Astra, on her length: *"Do something in between."* At 270 m, the
+  shortest length that still keeps six M hulls, it fits with 10.1 m of
+  stowage and a 10.7 m launch deck. Below about 255 m only the two
+  narrowest M hulls fit. Too small for any M hull, she has no bay and the
+  plan says why.
+- **The wide M hulls fold for the berths** (2026-12-23). Astra: *"make the
+  ones that don't fit like the F35C or FA18 navy variant with folding or
+  telescoping surfaces to fit into the space of the M class berths."* On a
+  berth the Heron Heavy Shuttle, the Enforcer and the Syndicate Heavy fold
+  their outer wings straight up, like a carrier jet; the Corsair Runner's
+  wings are too long to fold under a deckhead, so they telescope in three
+  sections and the pod on her starboard wing moves in. All ten M hulls
+  now stand on a berth no wider than the Mule's 23.3 m, which fits a
+  270 m Carrier's 23.8 m berths. Only what stands on a berth changes:
+  they fly and dock as before, and M stays one class.
+- **The hoist.** An open lift in the middle of the gallery, between the
+  berths, down to stowage. Its panel lists each deck once a berth, with an
+  arrow for the gate you step out of: forward onto Berth 1, aft onto
+  Berth 2. Called from the other deck, it comes to you first.
+- **Not yet:** nothing flies off the berths. The launch doors in her port
+  side are drawn shut; launching the craft on them is the next step.
+- **Saves:** unchanged and additive; nothing new is saved. A berth starts
+  stowed and the hoist on the launch deck each time you board.
+- **Tests:** `test/deckselect.test.js` (11 checks) and
+  `test/launchdeck.test.js` (24 checks), both in the ships group; new
+  checks in `test/liftshaft.test.js`, `test/fleettab.test.js` and
+  `test/render.test.js`.
+
 ## 1.9.0-a "Small Stellated Dodecahedron" (2026-12-22)
 
 Astra, 2026-12-22: "we're calling this v1.9.0a". The number is written
