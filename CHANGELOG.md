@@ -40,7 +40,75 @@ before they update.
 
 ## Unreleased
 
-### Added (2026-12-19, merged 2026-12-23: the launcher window and the station and ship designers, plan 1 of 3)
+## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
+
+Astra, 2026-12-23: "we're releasing 1.9.0 tonight, and since its the day
+before christmas eve, we'll call this release something shape-related
+which fits that general theme". The great stellated dodecahedron is the
+small stellated one of 1.9.0-a grown up: the same twelve-pointed star,
+stellated as far as it will go, and the shape of the star on top of the
+tree. 1.9.0 sorts after 1.9.0-a. Everything below was under Unreleased
+since 1.9.0-a: the open pull requests #46, #48, #49, #52 and #53, and the
+Crawler's station designer branch. The overview comes first; the full notes
+follow, as they were written. None of this release has been played on the
+Crawler yet.
+
+### Added
+
+- **Station and ship designers** (plan 1 of 3): Ground, Orbit, Floating and
+  Ship, in the game, with checks in words, the power flow chart, rule
+  settings the generator reads (defaults unchanged, so no station moved)
+  and plans as files; and a **launcher window** on developer's runs, beside
+  the in-page scenario launcher of 1.9.0-a.
+- **T flies you into orbit about any world** with no port: lock it, T to
+  hear the orbit, T again to fly there.
+- **The Carrier's launch deck:** two berths and a hoist that take M hulls
+  down into her; **a lift panel** on every ship with a deck lift, to choose
+  the deck; and a deck map.
+- **Glass in the rooms** that stand against a big ship's side.
+
+### Changed
+
+- **Lift-off is flown in the SHIP frame,** so R is up all the way. HOVER, if
+  you left it on, now holds her after lift-off.
+- **Warships at their hulls' own lengths:** the Capital is 150 m with fewer
+  rooms; **the Carrier keeps her 300 m**, so her launch deck fits.
+- **The tugs with grab arms take one mining laser** again, never two.
+
+### Fixed
+
+- **The cylinders' arm A lift rides flush at both ends:** up into the hall
+  floor and down onto a landing over the pod.
+- **The station's deck is there before the lock,** and the cylinders' lifts
+  are no longer cut short or left proud of their walls.
+- **The smaller Capital and Carrier:** crew no longer walk out of the hull
+  to bed, the way onto her decks is a doorway, no wall across her airlock.
+- **The intercept assist's orbits about moons hold,** in the world's plane,
+  and flight assist no longer brakes an orbit about a small moon.
+- A lift bore taken back to its wall no longer leaves its floor plates as
+  sheets with no thickness.
+- `wars.test` no longer fails on the Crawler alone: the pin is hashed at
+  nine significant figures, so a last-bit difference in Windows' maths
+  library is not a moved war.
+
+### Saves
+
+- **Survive, and the save version is unchanged.** Nothing new is saved by
+  any of it: interiors, windows, the launch deck and the lift panel are
+  generated, the orbit autopilot keeps nothing, and the designer's plans
+  are files, not saves.
+
+### Not built, or not in this release
+
+- The designers' plans 2 and 3: the game building stations from plans, and
+  cloud stations at gas giants.
+- Open PR #29's last two commits (the Crawler's three decks and her escape
+  trunk) are not in this release; the rest of it came in with #46.
+- The Rock-walk outpost branch was already in master before 1.9.0-a.
+
+### The full notes
+
+#### Added (2026-12-19, merged 2026-12-23: the launcher window and the station and ship designers, plan 1 of 3)
 
 - **The developer launcher.** On a developer's run (from source, or the
   built app started with `--dev`) a launcher opens before the game: seed,
@@ -81,7 +149,7 @@ before they update.
   bakes the finished ones into `src/station-plans.js`. Walk it puts you on
   foot in the plan.
 
-### Changed (2026-12-19, merged 2026-12-23: one mining laser on the arms)
+#### Changed (2026-12-19, merged 2026-12-23: one mining laser on the arms)
 
 Astra: "let them fit mining lasers again, but one mining laser, not
 multiple".
@@ -93,7 +161,7 @@ multiple".
 **Saves:** unaffected. Plans are files, not saves, and the designer reads
 or writes no save while it is open.
 
-### Changed (2026-12-23, the Carrier keeps her 300 m)
+#### Changed (2026-12-23, the Carrier keeps her 300 m)
 
 Astra, asked how 1.9.0 should hold the Carrier's launch deck against the
 smaller Carrier: "Carrier keeps her old size". At 180 m she had 13 m of
@@ -109,7 +177,7 @@ before anything folds, so the launch deck was refused. At 300 m she has
 
 **Saves:** unaffected. Interiors are generated, never saved.
 
-### Fixed (2026-12-22, the cylinders' arm A lift rides flush at both ends)
+#### Fixed (2026-12-22, the cylinders' arm A lift rides flush at both ends)
 
 Astra, before 1.9.0: "Right now its head stops 37 m down inside a third
 opening in the hall floor, and its foot is a tube through open space ...
@@ -141,7 +209,7 @@ and C."
   for its car to come up through, and it says so in `lib.heads`.
 - Saves are untouched.
 
-### Fixed (2026-12-23, the smaller Capital and Carrier, against 1.9.0-a)
+#### Fixed (2026-12-23, the smaller Capital and Carrier, against 1.9.0-a)
 
 Merging 1.9.0-a's crowds and twin passageways into the smaller ships found
 what moving the Capital's rooms into her decks had left behind:
@@ -167,7 +235,7 @@ what moving the Capital's rooms into her decks had left behind:
 
 **Saves:** unaffected. Interiors are generated, never saved.
 
-### Changed (2026-12-23, warships at their hulls' own lengths)
+#### Changed (2026-12-23, warships at their hulls' own lengths)
 
 Astra: "make the ships smaller too they don't need to be that fuckin'
 big", and, asked whether freight shrinks with them, "Shrink warships only".
@@ -187,7 +255,7 @@ big", and, asked whether freight shrinks with them, "Shrink warships only".
 
 **Saves:** unaffected. A ship's size is generated, never saved.
 
-### Changed (2026-12-21, the Capital and the Carrier are smaller, with fewer rooms)
+#### Changed (2026-12-21, the Capital and the Carrier are smaller, with fewer rooms)
 
 Astra, aboard the Capital: "There are too many rooms for how little stuff
 there is in those rooms", then "Cut the room count", then "make the ships
@@ -212,11 +280,11 @@ smaller too they don't need to be that fuckin' big".
   150 m her hull steps in just aft of the tower, and those rooms would
   have stood out of her side.
 
-### Saves (2026-12-21)
+#### Saves (2026-12-21)
 
 - Survive. Nothing saved records where a room is.
 
-### Fixed (2026-12-21, the station's deck before the lock, and the cylinders' lifts)
+#### Fixed (2026-12-21, the station's deck before the lock, and the cylinders' lifts)
 
 Astra: "interior of station spawns at the moment your ship is locked on
 the pad", and "Cylinder stations have weird elevators which are all broken
@@ -245,7 +313,7 @@ inside of so it is flush with the floor."
 - The cylinders' arm A was fixed on 2026-12-22 (see above).
 - Saves are untouched.
 
-### Changed (2026-12-23, lift-off is flown in the SHIP frame)
+#### Changed (2026-12-23, lift-off is flown in the SHIP frame)
 
 Astra's choice: *"Lift-off switches to SHIP frame"*. `R` is up in the SHIP
 frame only. In the ORBITAL frame it lifts her off the ground and is then
@@ -266,7 +334,7 @@ to be read and acted on in the second she leaves the ground is a poor guard.
 
 Saves: nothing in a save changes.
 
-### Added (2026-12-22, T flies you into orbit about any world)
+#### Added (2026-12-22, T flies you into orbit about any world)
 
 Astra: *"There is no mechanism for autopiloting in to orbit a planet
 without any spaceport around it."*
@@ -289,7 +357,7 @@ without any spaceport around it."*
   so; that burns reaction mass (about half a tonne an hour over Mirven I a
   in a Talon).
 
-### Fixed (2026-12-22)
+#### Fixed (2026-12-22)
 
 - **The intercept assist's orbit about a moon fell apart.** It let go at
   1.25 keep-outs whatever the moon, and round 7 of the first 11 moons
@@ -305,12 +373,12 @@ without any spaceport around it."*
   used to tilt to whatever line you came in on, so arriving from above
   the plane gave you a polar orbit.
 
-### Saves
+#### Saves
 
 - **Saves (orbit autopilot):** unaffected. Nothing new is saved, and
   the save version is unchanged.
 
-### Added (2026-12-22, glass in the rooms against a big ship's side)
+#### Added (2026-12-22, glass in the rooms against a big ship's side)
 
 Astra: *"larger ships should have glass windows in hull-side internal
 spaces, like crew quarters."*
@@ -349,12 +417,12 @@ spaces, like crew quarters."*
   A pane adds about 30 triangles inside and 4 outside, and a hull with
   windows draws one more small mesh beside her. No textures, no new pass.
 
-### Saves (2026-12-22)
+#### Saves (2026-12-22)
 
 - **Unaffected.** Nothing new is saved; the windows come from the deck
   plan and her model each time.
 
-### Added (2026-12-22, the Carrier's launch deck, the lift panel and a deck map)
+#### Added (2026-12-22, the Carrier's launch deck, the lift panel and a deck map)
 
 Astra: *"On the carrier, there is supposed to be an internal flight deck
 with 2 berths which carry the ship down an elevator and into the ship
