@@ -48,7 +48,7 @@ var GROUPS = {
     'tools/lint-globals.js', 'test/packed.test.js', 'test/packed-browser.test.js',
     'test/self.test.js', 'test/release.test.js', 'test/physics.test.js',
     'test/nodes.test.js', 'test/galaxy.test.js', 'test/universe-pin.test.js', 'test/weather.test.js', 'test/winds.test.js', 'test/climate.test.js', 'test/precip.test.js',
-    'test/blacksites.test.js', 'test/intel.test.js', 'test/perfskips.test.js',
+    'test/blacksites.test.js', 'test/intel.test.js', 'test/perfskips.test.js', 'test/glquiet.test.js',
     'test/orbitline.test.js', 'test/heading.test.js', 'test/airdata.test.js',
     'test/twilight.test.js', 'test/polar.test.js', 'test/rings.test.js', 'test/terrainbake.test.js',
     'test/magnetosphere.test.js', 'test/magnetometer.test.js', 'test/fieldlines.test.js',
@@ -58,7 +58,7 @@ var GROUPS = {
   ],
   render: ['test/render.test.js'],
   view: [
-    'test/meshpack.test.js', 'test/cockpit.test.js', 'test/panels.test.js', 'test/greebles.test.js', 'test/dressing.test.js',
+    'test/meshpack.test.js', 'test/cockpit.test.js', 'test/panels.test.js', 'test/greebles.test.js', 'test/dressing.test.js', 'test/barwindow.test.js',
     'test/hangar.test.js', 'test/berthlift.test.js', 'test/liftpanel.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js',
     'test/tear.test.js', 'test/arrival.test.js', 'test/shieldbrake.test.js', 'test/exotics.test.js', 'test/groundport-look.test.js', 'test/outworks.test.js',
     'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/stationlift.test.js', 'test/liftrecess.test.js',

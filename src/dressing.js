@@ -292,6 +292,11 @@
     var c = counterIt && counterIt.counter;
     var neonA = rng.pick(NEON), neonB = rng.pick(NEON.filter(function (n) { return n !== neonA; }));
     var warm = rng.pick(['#ffbf6e', '#ffcf87', '#ffad5c']);
+    /* The window onto the planet, where the deck has one (walk.js barView):
+     * the floor under its glass is solid. No draws: the rest of the bar
+     * rolls as before. */
+    var view = room.view || null;
+    if (view) solids.push([view.x0, view.z - view.out, view.x1, view.z]);
 
     /* The doors into this room, so nothing is put in front of one. */
     var doors = plan.doors.filter(function (d) { return d.a === room.id || d.b === room.id; });
@@ -316,6 +321,9 @@
         var a = P(u - 0.07, 0, 0), b = P(u + 0.07, H, 0.1);
         var bx0 = Math.min(a[0], b[0]), bx1 = Math.max(a[0], b[0]), bz0 = Math.min(a[2], b[2]), bz1 = Math.max(a[2], b[2]);
         var hit = doors.some(function (d) { return bx1 > d.x0 - 0.2 && bx0 < d.x1 + 0.2 && bz1 > d.z0 - 0.2 && bz0 < d.z1 + 0.2; });
+        /* Not behind the window (walk.js barView): a rib there would stand
+         * up through the glass where it leans back to the wall. */
+        if (view && side === view.side && bx1 > view.x0 - 0.2 && bx0 < view.x1 + 0.2) hit = true;
         if (!hit) K.box(bx0, 0, bz0, bx1, H, bz1, S.rib || '#3b2e25');
       }
     });

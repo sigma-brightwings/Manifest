@@ -180,6 +180,27 @@ still hands over at the end of its transfer. Not yet looked at in game.
 
 - **Saves:** untouched.
 
+### Added (2026-12-22, a window in the bar onto the planet)
+
+Astra: "what would it take to be able to view out a window at the bar into
+open space, maybe set up so the bar has a good view of the nearby planet
+below it". Asked whether a glass floor or an angled bay: "Angled bay".
+
+At a station in orbit the bar has a sloped window on its far wall, between
+the counter and the booth: the glass leans out over the floor from just
+under the ceiling down to the floor, 3.3 m wide. A station's deck stands
+with the planet straight under it, so the window looks out and down: walk
+up to it and look down past your feet and you see about 78 degrees below
+level, which takes in the limb of any planet over about 20 degrees across
+(most stations' planets, measured over 268 stations) with the stars above
+it. From the bar, only: the sky and the planet are drawn while you stand
+in the bar, as through the sea platforms' tube windows, and nowhere else
+on the deck. The station itself is left out of that view. Ground ports and
+sea platforms have no bar window. Not yet looked at in game.
+
+- **Saves:** untouched. No bar changes but by the window: the same name,
+  tables and seats in every seed.
+
 ### Changed (2026-12-22, the jump's tear is shattered glass)
 
 Astra: the tear on entering slipspace was "too sci-fi looking for the low

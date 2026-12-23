@@ -11320,6 +11320,8 @@
     /* On foot at a sea platform the deck is the room, and the world is
      * outside its windows (seaWalkWorld): not a shed to suppress it. */
     if (p && p.seaPlatform && seaWalkWorld()) return null;
+    /* And in a station's bar, the planet is outside its window (barViewWorld). */
+    if (p && barViewWorld()) return null;
     /* And with the cut off and the camera out past her walls, the station
      * is seen from outside, whole (see the cut-off branch below). */
     if (p && G.viewOutside === p) return null;
@@ -11850,11 +11852,11 @@
      * for the cockpit view behind its dimming. The title card is the one
      * exception: it is not anywhere. The menus clear the hotspots as they
      * draw, so nothing on the deck behind them can be clicked. */
-    var seaWalk = !!(G.walk && flying() && !G.title && seaWalkWorld());
+    var seaWalk = !!(G.walk && flying() && !G.title && walkWorld());
     /* A STATION'S OWN BAY (2026-12-21): the same, for the same reason. In
      * a bay, or in the spine with a berth's door open, the station is
      * drawn first from the walker's eye and the deck's part goes over it
-     * (bayWalkWorld). */
+     * (bayWalkWorld). In the bar, its window (barViewWorld) comes first. */
     var bayWalk = !!(!seaWalk && G.walk && flying() && !G.title && bayWalkWorld());
     if (seaWalk || bayWalk) buildSeaWalkCam(cam, w, h);
     if (G.walk && flying() && !G.title && global.Walk && !shipWalkGpu() && !seaWalk && !bayWalk) {
@@ -16358,7 +16360,7 @@
       ships: bo ? bo.ships : walkShips(),
       others: bo ? bo.others : walkOthers(port),
       berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0,
-      sea: seaWalkSpec(port)
+      sea: seaWalkSpec(port), view: !port.surface && !port.seaPlatform
     });
     armBayFloor(plan);
     syncBerths(plan, true);
@@ -16534,7 +16536,8 @@
       yard: !!(Combat.isShipyard && Combat.isShipyard(port)),
       livery: port.livery || 'civ', outfitter: outfitterFor(port),
       ships: bo ? bo.ships : ships, others: bo ? bo.others : walkOthers(port),
-      berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0, sea: seaWalkSpec(port)
+      berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0, sea: seaWalkSpec(port),
+      view: !port.surface && !port.seaPlatform
     });
     if (!plan.hangar) return null;
     armHangar(plan);
@@ -19254,6 +19257,32 @@
     var p = dockedPort();
     return !!(p && p.seaPlatform);
   }
+  /* ==== THE BAR'S WINDOW ONTO THE PLANET (2026-12-22, walk.js barView) ====
+   * Astra picked an angled bay for it. The sea platform's trick again, in
+   * one room: standing in the bar of a station in orbit, draw() builds the
+   * walker's eye first, draws the world from it - the sky, the star, the
+   * planet under the station - and the deck over it, with the bay's pane
+   * as the window (GLWorld.queueWindows). Only in the bar: anywhere else
+   * on the deck nothing outside can be seen, so nothing outside is drawn,
+   * and the deck costs what it always did.
+   *
+   * What is left out of that world is THIS station. The deck plan is not
+   * laid inside the model (it stands in her hangar's frame, hangarFrame),
+   * so the model drawn from the walker's eye would be a shell between the
+   * pane and the planet; a bar is on the outside of the hull and looks
+   * away from it. Its traffic and outworks go with it (drawBody). The
+   * planet is tens of thousands of kilometres off, so the few hundred
+   * metres between the deck's frame and the real bar's place change
+   * nothing about where it is in the glass. */
+  function barViewWorld() {
+    if (!stationWalkGpu() || G.walk.plan.sea || !global.GLWorld.queueWindows || !global.Walk.panesFor) return false;
+    var p = dockedPort();
+    if (!p || p.surface || p.seaPlatform) return false;
+    var here = global.Walk.roomAt(G.walk.plan, G.walk.x, G.walk.z);
+    return !!(here && here.view);
+  }
+  /* The deck and the world through its glass, either kind. */
+  function walkWorld() { return seaWalkWorld() || barViewWorld(); }
   /* ==== A STATION'S OWN BAY: THE STATION ROUND YOU (2026-12-21) ====
    * The sea tube's trick the other way about. On foot in a bay the room
    * IS the world - the station model's own berth, drawn from the walker's
@@ -19294,9 +19323,13 @@
     if (p.bays && !p.sea && global.Walk.bayMesh) { drawBayWalk(ctx, cam, w, h, p, F, !!world); return; }
     /* The tube's panes, over the world draw() has just drawn: see
      * seaWalkWorld. Before the deck, which is tested against them. */
-    var panes = seaWalkWorld() ? global.Walk.panesFor(p) : null;
-    if (panes) global.GLWorld.queueWindows(cam, F, panes, Render.M);
-    if (p.hangar && berthHangar()) {
+    var panes = walkWorld() ? global.Walk.panesFor(p) : null;
+    var inHangarPass = !!(p.hangar && berthHangar());
+    /* In the mesh pass when the deck is (her hangar's plan); without a
+     * hangar the deck takes the cockpit pass, whose portals are the same
+     * depth-only windows (the bar's, barViewWorld). */
+    if (panes && inHangarPass) global.GLWorld.queueWindows(cam, F, panes, Render.M);
+    if (inHangarPass) {
       /* Her hangar: the deck, her, and her rooms through her open ramp -
        * all lit as a room. The deck goes through the mesh pass here, since
        * her rooms take the cockpit pass. */
@@ -19312,7 +19345,7 @@
     } else {
       /* Her rooms, on foot: the cockpit pass, with her surface. */
       walkSurface(true);
-      global.GLWorld.queueCockpit(cam, F, null, global.Walk.meshFor(p), [], Render.M);
+      global.GLWorld.queueCockpit(cam, F, panes, global.Walk.meshFor(p), [], Render.M);
       walkSurface(false);
     }
     queueNpcs(cam);
@@ -19338,7 +19371,9 @@
     }
     if (!bv.inBay) {
       /* From the spine: the bay through the open doorway, then the deck. */
-      var panes = world ? W.doorPanes(p) : null;
+      /* Or, in the bar, its window onto the planet (barViewWorld): the
+       * world behind it was drawn without this station. */
+      var panes = world ? W.doorPanes(p) : (barViewWorld() ? W.panesFor(p) : null);
       if (panes) global.GLWorld.queueWindows(cam, F, panes, M);
       Render.setIndoors(true);
       walkSurface(true);
@@ -24190,6 +24225,9 @@
      * is nothing of the rest of the station to see either. Zoomed out past
      * its wall (G.hangarOut, 2026-11-02) hangarChase is null and the
      * station is drawn again — that, cut away round her, is the outside. */
+    /* Seen from her own bar's window, the station you are in is not drawn:
+     * see barViewWorld. */
+    if (b.kind === 'station' && G.ship.docked === b.id && barViewWorld()) return;
     /* And on her stand at the end of the rail, doors shut behind her: the
      * same room, handed over before dockShip rather than at it
      * (restingArrivalPort, 2026-12-22). */
