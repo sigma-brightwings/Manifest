@@ -163,8 +163,9 @@ Astra was shown these on 2026-12-23 with A recommended, and approved the design 
 - Any owned ship that is yours to command: not a partner's ship, not lent to a trading house,
   not on a work loop. A ship already on a port-to-port order can be told to follow; the old
   order is dropped when the new one is accepted.
-- She needs a pilot aboard and someone to answer the set, as orders do now. Your ship needs
-  an FTL radio set fitted. Arrears refuse it, as they refuse orders now.
+- She needs a pilot aboard and someone to answer the set, as orders do now. Arrears refuse
+  it, as they refuse orders now. (Every hull has a radio room since 2026-12-19, so there is
+  no "no set fitted" refusal to write.)
 - The order is stored on the record as `rec.follow = { t0 }` and stands until you send Hold.
   It is saved. A record without the field is not following. The formation is not on the
   record: it belongs to the career (section 2).
@@ -174,10 +175,15 @@ Astra was shown these on 2026-12-23 with A recommended, and approved the design 
 
 ### 2. The Fleet tab
 
-The tab becomes a page you can act on. Up and Down select a ship. `F` sends Follow me, `H`
-sends Hold, `R` asks for a report; each is also a click. While the tab is open its keys are
-its own, which also ends the hidden-jettison fault. The page keeps its present lines for
-each ship and adds, for the selected one, what Follow me would do before you send it.
+The tab becomes a page you can act on. Up and Down select a ship. **Enter** sends Follow me
+and **Backspace or Delete** sends Hold; each is also a click. The selected ship's report is
+shown under her, so it needs no key. While the tab is open its keys are its own, which also
+ends the hidden-jettison fault. The page keeps its present lines for each ship and adds, for
+the selected one, what Follow me would do before you send it.
+
+*Corrected while planning stage 1 (2026-12-23):* the first draft put Follow me, Hold and
+Report on F, H and R. Those are thruster keys, and Astra's standing rule is that F "must
+reach the ship from every screen". The mock below still shows the first draft's letters.
 
 ```
 FLEET                                         FORMATIONS
@@ -237,9 +243,10 @@ FLEET                                         FORMATIONS
 A record has a port and no position, and legs are planned from one body to another. A
 follower spends time at neither a berth nor your side, so the record gains one state:
 
-- **`rec.follow.at`** names a body in her star (a world, a moon or a port) that she is in
-  orbit about. It is set whenever she stops being live away from a berth. Legs are planned
-  from it exactly as they are planned from a port.
+- **`rec.orbit`** names a body in her star (a world, a moon or a port) that she is in orbit
+  about. It is set whenever she stops being live away from a berth. Legs are planned from it
+  exactly as they are planned from a port. (First drafted as `rec.follow.at`; moved off
+  `follow` while planning stage 1, because Hold clears `follow` and she is still in orbit.)
 - **`rec.port` always names a real port**: the last one she lay at. An older build reads her
   as berthed there. That is wrong by a leg and harms nothing, and it keeps the save readable.
 - **You pull away from her** (she falls asleep beyond waking range): she takes up orbit about
