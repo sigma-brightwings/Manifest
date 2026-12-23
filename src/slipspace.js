@@ -1666,35 +1666,86 @@
   var ARRIVAL_STRETCH = 1.5;         // real seconds per curve second
   var ARRIVAL_SIM = 11;              // curve seconds, by when she is cold
   var ARRIVAL_SECONDS = ARRIVAL_SIM * ARRIVAL_STRETCH;
-  var ARRIVAL_TABLE = null;
-  function arrivalTable() {
-    if (ARRIVAL_TABLE) return ARRIVAL_TABLE;
-    var n = ARRIVAL_SIM * 100 + 2, u = new Float64Array(n), th = new Float64Array(n), ds = new Float64Array(n);
+  /* THE DRAG TAKES A FACTOR (2026-12-21). Astra: "for the braking can we have
+   * the shields turned up higher for faster braking, but at the cost of
+   * brightening or lengthening the amount of time the shields respond to
+   * being impinged upon by solar wind?" The shield pips she holds as she
+   * comes out scale the v-squared term (shieldbrake.js has the table and the
+   * price). The constant field term is left alone: it is the drive's, not
+   * the shield's. P0 is left alone too, so a harder brake swallows more
+   * power and burns hotter, and a softer one runs longer and redder.
+   *
+   * Factor 1 is the curve as it was, value for value: same table, same
+   * length. Any other factor gets its own table, kept by factor, and runs
+   * until she has both stopped and gone cold (under 800 K, where
+   * arrivalBand stops drawing), because a soft brake outlasts the eleven
+   * curve seconds the plain one was cut to: measured (tools/measure-brake.js)
+   * x0.4 stops at 16.3 s and is cold at 18.5, x2.2 at 8.0 and 11.6. Capped
+   * at fourteen curve seconds, and the factor at 0.2 to 4, so no caller can
+   * ask for an endless table. */
+  var ARRIVAL_SIM_MAX = 14, ARRIVAL_F_MIN = 0.2, ARRIVAL_F_MAX = 4;
+  var ARRIVAL_TABLES = {};
+  /* TO THE NEAREST TWENTIETH (2026-12-21, review). The cap above bounds one
+   * table, not how many: a part-paid brake has a factor anywhere between 1
+   * and the full one, the jump page asks for its stopping time every frame,
+   * and a shield recharging under it made a new table each time. Measured,
+   * 600 frames left 600 tables and 20 MB. Steps of 0.05 keep the five
+   * factors on the brake table exact and leave at most 77 tables; the
+   * coarsest step moves the stopping time by about a tenth of a second,
+   * which the jump page rounds away. */
+  var ARRIVAL_F_STEP = 0.05;
+  function arrivalFactor(f) {
+    if (!(typeof f === 'number' && f > 0)) return 1;
+    f = Math.round(f / ARRIVAL_F_STEP) * ARRIVAL_F_STEP;
+    /* 13 x 0.05 is 0.6500000000000001: name each step once, as the short
+     * decimal, so 0.65 and its neighbours in floating point share a table. */
+    f = Math.round(f * 100) / 100;
+    return Math.max(ARRIVAL_F_MIN, Math.min(ARRIVAL_F_MAX, f));
+  }
+  function arrivalTable(f) {
+    f = arrivalFactor(f);
+    if (ARRIVAL_TABLES[f]) return ARRIVAL_TABLES[f];
+    var cap = (f === 1 ? ARRIVAL_SIM : ARRIVAL_SIM_MAX) * 100 + 2;
+    var u = new Float64Array(cap), th = new Float64Array(cap), ds = new Float64Array(cap);
     var uu = 1, tt = 0, dd = 0, k = 0, dt = 0.0005, P0 = ARRIVAL_K + ARRIVAL_B;
+    var stop = null, n = cap;
     for (var i = 0; k < n; i++) {
-      if (i * dt >= k * 0.01 - 1e-9) { u[k] = uu; th[k] = tt; ds[k] = dd; k++; }
-      var a = uu > 0 ? ARRIVAL_K * uu * uu + ARRIVAL_B : 0;
+      if (i * dt >= k * 0.01 - 1e-9) {
+        u[k] = uu; th[k] = tt; ds[k] = dd; k++;
+        /* Any factor but 1: the table ends a fifth of a curve second after
+         * she is stopped and cold. */
+        if (f !== 1 && n === cap && uu <= 0 && tt * ARRIVAL_T0 < 800) n = Math.min(cap, k + 20);
+      }
+      var a = uu > 0 ? f * ARRIVAL_K * uu * uu + ARRIVAL_B : 0;
       var P = uu > 0 ? uu * a / P0 : 0;
       dd += uu * dt;
       uu = Math.max(0, uu - a * dt);
+      if (stop === null && uu <= 0) stop = (i + 1) * dt;
       tt = Math.max(0, tt + dt * (ARRIVAL_LAG * (P - tt * tt * tt * tt) - ARRIVAL_SINK * tt));
     }
-    ARRIVAL_TABLE = { u: u, th: th, ds: ds, n: n };
-    return ARRIVAL_TABLE;
+    var tb = { u: u, th: th, ds: ds, n: n,
+               stop: (stop === null ? (n - 2) / 100 : stop) * ARRIVAL_STRETCH,
+               seconds: f === 1 ? ARRIVAL_SECONDS : (n - 2) / 100 * ARRIVAL_STRETCH };
+    ARRIVAL_TABLES[f] = tb;
+    return tb;
   }
+  /* Real seconds until she has stopped, and until it is over, at a factor. */
+  function arrivalStop(f) { return arrivalTable(f).stop; }
+  function arrivalSeconds(f) { return arrivalTable(f).seconds; }
   /* `sec` is real seconds since she came out of the rift. Returns how much
    * of her exit speed is left (u, 1 to 0), the shield's temperature in
    * kelvin, how far she has run in units of (exit speed x one curve second),
-   * the band her emission peaks in, and whether it is over. */
-  function arrivalBrake(sec) {
-    var tb = arrivalTable();
+   * the band her emission peaks in, and whether it is over. `f` is the drag
+   * factor (2026-12-21, above); left out, it is 1. */
+  function arrivalBrake(sec, f) {
+    var tb = arrivalTable(f);
     var x = Math.max(0, sec || 0) / ARRIVAL_STRETCH * 100;
     if (!(x < tb.n - 1.001)) x = tb.n - 1.001;
-    var i = Math.floor(x), f = x - i;
-    var lerp = function (arr) { return arr[i] * (1 - f) + arr[i + 1] * f; };
+    var i = Math.floor(x), fr = x - i;
+    var lerp = function (arr) { return arr[i] * (1 - fr) + arr[i + 1] * fr; };
     var T = lerp(tb.th) * ARRIVAL_T0;
     return { u: lerp(tb.u), T: T, run: lerp(tb.ds), band: arrivalBand(T),
-             done: !(sec < ARRIVAL_SECONDS) };
+             done: !(sec < tb.seconds) };
   }
   /* Where a blackbody at T peaks (Wien: 2.898e6 nm K / T), named. The edges
    * are the edges of what an eye sees, 380 and 750 nm; 800 K is about where
@@ -1725,6 +1776,8 @@
     ARRIVAL_T0: ARRIVAL_T0,
     ARRIVAL_SECONDS: ARRIVAL_SECONDS,
     arrivalBrake: arrivalBrake,
+    arrivalStop: arrivalStop,
+    arrivalSeconds: arrivalSeconds,
     arrivalBand: arrivalBand,
     arrivalRift: arrivalRift,
     HULL_CLASSES: HULL_CLASSES,

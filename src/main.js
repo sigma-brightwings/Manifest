@@ -72,6 +72,10 @@
      * Set from storage at boot (see loadRenderScale) and cycled with ` —
      * a property of this machine's GPU, so it is not part of a career. */
     renderScale: 1,
+    /* Auto resolution (2026-12-22): the Options row's fourth choice. On,
+     * renderScale is moved for you between the three steps by how fast
+     * the frames are coming (autoRenderTick). Stored with renderScale. */
+    renderAuto: false,
     viewMode: 'orbit',    // 'orbit' (exterior, mouse-orbited) or 'cockpit'
     cockpitFov: 68 * DEG, // the canopy's field of view; zooming narrows it
     /* The pause menu and the title screen. Both stop time while they are up
@@ -318,6 +322,11 @@
     G.title = null;
     G.menu = null;
     G.seed = seed;
+    /* Nobody starts a career still shedding a corridor (2026-12-21, review):
+     * the hold and the brake's glow belong to the arrival that made them,
+     * and neither is in a save, so a new career or a load (loadSlot comes
+     * through here first) took the last session's with it. */
+    G.corridorHold = 0; G.arrival = null;
     G.showcase = false;            // showcaseStart sets it, after this
     G.watch = null;                // arrivalWatchStart sets it, after this
     G.startLine = null; G.startLineIn = 0;
@@ -575,8 +584,15 @@
     var w = G.watch;
     if (!w || !G.ship || G.ship.crashed) return;
     /* Still in the corridor, or still glowing: the next jump waits until
-     * the last arrival is over, so each one is seen whole. */
-    if (G.hyper || G.arrival) { w.next = nowSeconds() + WATCH_GAP; return; }
+     * the last arrival is over, so each one is seen whole.
+     *
+     * OR STILL HELD (2026-12-21, the shield brake). The glow ends on the
+     * wall clock and the hold counts frames, so after a hidden tab the glow
+     * is gone and the drives are still held. The watch then counted a jump
+     * that doJump refused and sat out its full minute with nothing on
+     * screen (render.test.js, "then it goes again": jumps 2, no corridor).
+     * A held ship is still arriving. */
+    if (G.hyper || G.arrival || G.corridorHold > 0) { w.next = nowSeconds() + WATCH_GAP; return; }
     if (nowSeconds() < w.next) return;
     /* A lane with traffic on it is a corridor you FLY (openCorridor), and
      * that crossing runs for minutes with throttle and contacts to handle —
@@ -720,6 +736,31 @@
       if (mp) return { star: near[i].st, port: mp };
     }
     return null;
+  }
+
+  /* Set the ship that jumped down where the arrival orbit put a factory
+   * hull (enterSystem, THE SHIP THAT JUMPS IS THE SHIP THAT ARRIVES). She
+   * keeps everything that is hers; she takes the place, the motion and the
+   * facing; and what tied her to the system she left is let go. */
+  function carryAcross(keep, at) {
+    if (!keep || !at) return at || keep;
+    keep.pos = at.pos; keep.vel = at.vel;
+    keep.fwd = at.fwd; keep.up = at.up; keep.right = at.right;
+    keep.thrust = V.zero(); keep.throttle = 0;
+    keep.angRate = { pitch: 0, yaw: 0, roll: 0 };
+    keep.landed = false; keep.landedOn = null; keep.landedAt = null;
+    keep.docked = null; keep.dockOffset = null;
+    keep.arrival = null; keep.padHold = null; keep.departed = null;
+    keep.cleared = {}; keep.launchOk = null;
+    /* AND THREE MORE (2026-12-21, review). Keeping the whole ship kept
+     * these, which the factory hull never had: a tow cable, whose far end
+     * is a port id (measured: the cable hauled her onto the rail of
+     * whatever "b26" is in the new system, and the cruise drive was then
+     * refused for a port she had never called); a liner's boarding tube;
+     * and a bay a port had lent her. Jumping off a cable leaves the cable
+     * behind, as it did before this fix. */
+    keep.tow = null; keep.tether = null; keep.lentBay = null;
+    return keep;
   }
 
   function enterSystem(star, opts) {
@@ -885,10 +926,25 @@
         }
       }
       if (!arrived) G.ship = Sim.circularOrbit(host, G.sys, G.t, host.radius * 5.5, 0.12, 1.1);
-      G.ship.credits = keep.credits;
-      G.ship.fuel = keep.fuel;
-      G.ship.thrusterFuel = keep.thrusterFuel;
-      G.ship.cargo = keep.cargo;
+      /* THE SHIP THAT JUMPS IS THE SHIP THAT ARRIVES (2026-12-21). The
+       * orbits above come from Sim.circularOrbit, which is Sim.makeShip: a
+       * factory hull. Since October this copied four things onto it from
+       * the ship that jumped (credits, fuel, reaction mass, cargo) and
+       * flew the factory hull from then on, so every jump gave back a
+       * stock Talon. Measured on master with the real game under node
+       * (test/jumpkeeps.test.js): a Mule arrived a Talon; a fitted shield
+       * generator and loaded missiles were gone; hull damage was mended;
+       * the radiation dose, the systems' wear, the air, the registration
+       * and the power pips were as new. Found because the shield brake
+       * reads her shield pips as she comes out, and there were never any.
+       *
+       * So it is turned round: the factory hull is only WHERE she comes
+       * out and which way she faces, and the ship that jumped is kept
+       * whole and set down there. What is cleared is what belonged to the
+       * system she left, because port ids are per system ("b26" is some
+       * other body here): her clearances, her departure record, her launch
+       * grant, anything of a port's rail. */
+      G.ship = carryAcross(keep, G.ship);
       Sim.refreshShip(G.ship);
       G.dockTarget = null;
       G.dockStatus = null;
@@ -1846,6 +1902,10 @@
       : host.radius * 0.55;
     if (startAlt < host.radius * 0.06) startAlt = host.radius * 0.25;
 
+    /* A new hull is not mid-brake (2026-12-21, review): crash or die inside
+     * the hold and the replacement, parked above the home port, was refused
+     * cruise for a corridor she never flew. */
+    G.corridorHold = 0; G.arrival = null;
     var prev = keepShip ? G.ship : null;
     G.ship = Sim.circularOrbit(host, G.sys, atTime, startAlt,
                                station ? station.orbit.inc : 0.05, 0.6);
@@ -2055,17 +2115,82 @@
    * the filters, and the rates aboard. Docked, landed or in slipspace there
    * is none. */
   var RAD_STORM_CALL_P = 0.05;       // a storm worth naming: 5 mSv/h on a bare hull
+  /* The wind worth a spoken call: half a P is 0.5 mm/s^2 beam-on, which
+   * over the six hours an ordinary storm lasts is 10 m/s - a correction
+   * burn. Below it the HUD line and the marker say it without a voice.
+   * (measure-stormwind: one storm in four over 0.05 P peaks past 0.5.) */
+  var RAD_WIND_CALL_P = 0.5;
+  /* Nose within about 25 degrees of the wind counts as into it: the sail
+   * is within a seventh of its least there (Stellar.sailOf, cos^2). */
+  var RAD_WIND_NOSE_OK = 0.9;
+  var RAD_WIND_MARK_A = 5e-8;        // km/s^2 beam-on: below it the marker stays off the glass
+
+  /* WHERE THE WIND DOES NOT REACH HER. Docked and landed are handled by
+   * the caller, and slipspace has no stars. Beyond those:
+   *   in air     a storm does not blow through an atmosphere, and a ship
+   *              flying a descent has enough to do without a side force
+   *              nothing on her glass explains;
+   *   under tow  the tug has her (and tow time is its own clock);
+   *   on a tube  she is held to the other ship, which rides a rail and
+   *              is not pushed - a wind on one end would part them.
+   * Each is somebody else's hand on her, which is the rule.
+   *
+   * And, asked the same day ("think about how one system could interact
+   * with or break another"), the other hands the first cut had missed:
+   *   in cruise  the bubble is kinematic and sets her velocity outright
+   *              every frame (advanceCruise): a push would be overwritten
+   *              and the HUD would still count it as drift;
+   *   on a car   a port's arrival ride or the pad's hold is flying her
+   *              along a path, and a wind would walk her off it;
+   *   on a line  a pilot outside in a suit is not pushed, so a ship that
+   *              was would drift off the end of their safety line;
+   *   in a lee   within reach of a station's hull (the 1.8 radii
+   *              Sim.insideStation itself tests within). The station is
+   *              on a rail and is not pushed, so a wind on her alone
+   *              would shove her at the wall of the bay she is being
+   *              berthed in, by hand or by the auto-dock. */
+  var RAD_WIND_LEE = 1.8;            // port radii
+  function windSheltered(s) {
+    if (s.tow || tubed() || G.cruise || s.arrival || s.padHold || G.eva) return true;
+    /* Shedding the corridor (the shield brake, merged the next day): the
+     * exit field is stopping her along its own curve for up to sixteen
+     * seconds, and a push across that would be the brake's to explain. */
+    if (G.corridorHold > 0) return true;
+    if (Sim.atmosphereContext && Sim.atmosphereContext(s.pos, G.sys, G.t)) return true;
+    var ports = G.sys.ports || [];
+    for (var i = 0; i < ports.length; i++) {
+      var p = ports[i];
+      if (!p || p.surface || !p.docking) continue;
+      if (V.dist(s.pos, Sim.bodyPosition(p, G.sys, G.t)) <= (p.radius || 1) * RAD_WIND_LEE) return true;
+    }
+    return false;
+  }
+
+  /* An acceleration in km/s^2 as a pilot reads it: mm/s^2 for a wind,
+   * m/s^2 if it ever got that far. */
+  function fmtWindAcc(a) {
+    var mm = a * 1e6;
+    return mm >= 1000 ? (mm / 1000).toFixed(2) + ' m/s²' : mm.toFixed(mm < 10 ? 2 : 1) + ' mm/s²';
+  }
+
   function stepRadiation(dt) {
     var St = global.Stellar, s = G.ship;
     G.rad = null;
     if (!St || !s || !G.sys || G.hyper || !G.sys.stars) return Infinity;
     var ex = St.exposureAt(G.sys, s.pos, G.t);
     var rates = St.ratesFor(s, ex);
-    G.rad = { ex: ex, rates: rates };
+    G.rad = { ex: ex, rates: rates, wind: null };
     var cap = Infinity;
     if (s.docked || s.landed) return cap;
     var calls = G.radCalls || (G.radCalls = {});
     var her = s.shipName || 'the ship';
+    /* THE WIND (2026-12-21). What the storm is doing to her course this
+     * frame (Stellar.windOn): null out of a storm, and null wherever
+     * something else is holding her - see windSheltered. Read by the HUD
+     * and the marker; applied at the bottom of this function. */
+    var wnd = St.windOn ? St.windOn(s, ex) : null;
+    if (wnd && windSheltered(s)) wnd = null;
+    G.rad.wind = wnd;
 
     /* STORMS ON THE WAY. Named once each, when the light of the snap that
      * threw them reaches you - the earliest anybody could know. */
@@ -2090,10 +2215,25 @@
       cap = Math.min(cap, Math.max(5, st.left / 30));
       if (calls['in' + st.id]) continue;
       calls['in' + st.id] = G.t;
+      /* "A fifth getting through" was the whole truth until 2026-12-21:
+       * the shield's pips now divide the leak (Stellar.braceOf), so the
+       * call reads the fraction off the ship rather than off a constant. */
+      var upNow = s.shield && s.shieldHp > 0;
+      var leakNow = St.SHIELD_LEAK / (St.braceOf ? St.braceOf(s) : 1);
       say('IN THE STORM  —  ' + st.flux.toFixed(st.flux < 1 ? 2 : 1) + ' P' +
-          (s.shield && s.shieldHp > 0 ? '  ·  shield taking it, a fifth getting through' : '  ·  no shield: all of it is getting through') +
+          (upNow ? '  ·  shield taking it, ' + Math.round(leakNow * 100) + '% getting through' : '  ·  no shield: all of it is getting through') +
           '  ·  clear in ' + fmtTime(st.left), 8);
       HOOKS.sound('warn');
+      /* And once a storm, what to do about the push - only when there is
+       * one worth a correction, and only if she is not already doing it. */
+      if (wnd && wnd.P >= RAD_WIND_CALL_P && !calls['w' + st.id]) {
+        calls['w' + st.id] = G.t;
+        var todo = [];
+        if (wnd.nose < RAD_WIND_NOSE_OK) todo.push('turn her nose into it');
+        if (wnd.shielded && wnd.brace < 1.1) todo.push('put more power to the shield');
+        if (todo.length) say('STORM WIND  —  pushing her off course at ' + fmtWindAcc(wnd.a) +
+            '  ·  ' + todo.join(', and ') + '. The marker on the glass is where it blows from.', 7);
+      }
     }
     /* THE FLARE. Light, at once, with no warning; called when it is big. */
     if (ex.flareId && (ex.flareE >= 1 || ex.flareGiant) && !calls['f' + ex.flareId]) {
@@ -2110,6 +2250,22 @@
     }
 
     if (G.paused || !(dt > 0)) return cap;
+    /* The push itself: a kick on her velocity, once a frame, after the
+     * integrator has moved her (advanceShip ran above). The warp hold
+     * this function returns keeps a storm's body to at least half a
+     * minute of the player's time, so a frame is never more than a few
+     * hundredths of a storm and one Euler kick a frame is honest. The
+     * trajectory predictor does not know about it - which is the point:
+     * the line on the map is where she would go in still space, and a
+     * pilot watching it creep is watching the wind. */
+    if (wnd) {
+      s.vel.x += wnd.acc.x * dt; s.vel.y += wnd.acc.y * dt; s.vel.z += wnd.acc.z * dt;
+      /* How far this storm has pushed her, for the HUD to total. Not
+       * saved: a storm reloaded into starts its count again, and the
+       * velocity it already gave her is in the save where it belongs. */
+      var acct = G.radWind && G.radWind.at > G.t - 3600 && G.radWind.at <= G.t ? G.radWind : (G.radWind = { dv: 0, at: G.t });
+      acct.dv += wnd.a * dt; acct.at = G.t;
+    }
     var out = St.applyDose(s, ex, dt);
     for (var d = 0; d < out.deaths.length; d++) {
       var dead = out.deaths[d];
@@ -4657,7 +4813,6 @@
    *     falling straight into it, so dropping out hands you the local
    *     circular velocity instead.
    */
-  var CRUISE_TAIL_S = 0.35;         // s of wall clock a star's trail remembers
   var CRUISE_MIN = 60;              // km/s
   /* 2000c (2026-10-19). It was 2.0e6 km/s, about 6.7c, and Astra measured
    * what that meant: "That gas giant is 27 minutes flight time from
@@ -4746,6 +4901,13 @@
      * exists: a pilot told to thrust, thrusting, and still refused. It
      * says what is happening; the callers say what comes after. */
     if (G.ship.padHold) return 'The car is setting you down on the pad';
+    /* AND WHILE SHE SHEDS THE CORRIDOR (2026-12-21, the shield brake). Not
+     * the port's hold, but the same answer from the same four callers: the
+     * cruise drive, a new jump and the intercept assist wait until the exit
+     * field has stopped her, and say how long that is. Thrusters and guns
+     * are hers throughout. How long depends on her shield pips as she came
+     * out (startArrival). */
+    if (G.corridorHold > 0) return 'Still shedding the corridor, ' + Math.ceil(G.corridorHold) + ' s to go';
     return '';
   }
 
@@ -5646,7 +5808,11 @@
          * on under thrust, slowly, which still gets there. */
         if (!ad.cruiseTry || ad.elapsed - ad.cruiseTry > 1) {
           ad.cruiseTry = ad.elapsed;
-          if (cruiseLock().can && G.ship.thrusterFuel > 0.5) toggleCruise(true);
+          /* Not while the port or the corridor has her (2026-12-21):
+           * toggleCruise would refuse aloud, once a second, at a pilot who
+           * asked for nothing. The approach waits in silence and tries
+           * again. */
+          if (!portHasYou() && cruiseLock().can && G.ship.thrusterFuel > 0.5) toggleCruise(true);
         }
       }
       if (G.cruise) return V.zero();
@@ -8913,6 +9079,12 @@
       }
       return;
     }
+    /* THE CORRIDOR HOLD RUNS DOWN (2026-12-21, startArrival). In REAL
+     * seconds, like the glow it goes with: time warp does not shorten it,
+     * or warp would be the way out of a wait that is the price of the
+     * brake. And not while paused (or in the menu, above), so a pause
+     * cannot be sat through either. */
+    if (G.corridorHold > 0 && !G.paused) G.corridorHold = Math.max(0, G.corridorHold - dtReal);
     /* Route this system's station berths ahead of any arrival, 3 ms a frame
      * (Sim.warmTransfers): the first routed arrival at a berth used to pay
      * its whole route search in the frame the rail first asked. The port
@@ -9056,6 +9228,14 @@
     s.up = V.norm(V.cross(s.right, s.fwd));
     var fit = Render.hullFit ? Render.hullFit(s) : null;
     var stand = fit ? -fit.ground / 1000 : (Render.hullLength ? Render.hullLength(s) * 0.2 : 0.005);
+    /* ON A PORT'S PAD SHE KEEPS THE PAD'S HEIGHT (2026-12-21). A site's pad
+     * is not at the world's radius - a mountain door's apron is tens of
+     * metres under it, a runway's deck ten over (Sim.padSpotOf) - and this
+     * runs again after a load, so standing her at the radius here put a
+     * loaded game back in the air over the pit, or under the deck. */
+    var la = s.landedAt;
+    var padEl = (!face && la && la.pad && la.padAt && la.body === b.id && typeof la.elevation === 'number') ? la.elevation : null;
+    if (padEl !== null) stand = padEl;
     s.pos = face ? V.add(bp, V.addScaled(face.pos, n, stand)) : V.add(bp, V.scale(n, b.radius + stand));
     /* The GROUND's velocity under her, not the world's centre (2026-11-03):
      * on a fast equator those differ by up to 2 km/s, and the centre's is
@@ -9255,6 +9435,18 @@
        * long in-system crossing is exactly where an unshielded ship meets
        * her grain. Cruise runs on real time, so that is the step. */
       if (!G.paused) stepShipSystems(dtReal);
+      /* AND THE RING RUNS DOWN (2026-12-21, review). This branch returns
+       * before Combat.update, which is where the brake's ring is stepped,
+       * so a ship that came out hard and went straight into cruise (the
+       * very thing a fast brake is for) was still ringing a full 24 s
+       * however far she flew. Cruise runs on real time, so that is the
+       * step, in the wind where she is now. Recharge does not run in
+       * cruise and never did; that is not changed here. */
+      var SBc = global.ShieldBrake;
+      if (SBc && SBc.ringing(G.ship)) {
+        var wc = SBc.windAt(G.ship.pos, G.sys, G.t);
+        SBc.stepRing(G.ship, wc ? wc.k : 0, dtReal);
+      }
       if (Eco) Eco.update(G.sys, G.t, G.ship.pos, Sim.bodyPosition);
       G.cam.target = V.clone(G.ship.pos);
       G.trajectory = null;
@@ -9334,6 +9526,14 @@
       G.t += G.lastDtSim;
       G.warpIndex = 0;
       G.arrivalPose = Sim.stepArrival(G.ship, G.sys, G.t);
+      /* BUILT BEFORE IT IS SHOWN (2026-12-22): on her stand with the outer
+       * doors still closing, the deck she is about to be drawn in is laid
+       * out and meshed now, so the frame the view changes in builds
+       * nothing (restingArrivalPort). A no-op once cached. */
+      if (glLive() && !seaBerth() && restingArrivalPort(false) && hangarHere(false)) {
+        var warm = hangarPlan();
+        if (warm && warm.hangar && global.Walk.meshFor) global.Walk.meshFor(warm);
+      }
       /* LET GO ON THE PAD (2026-12-20; Sim.stepArrival's `toPad`). The
        * rail has just ended inside the outer doors with the doors open,
        * and the pilot has to be TOLD, or she sits there waiting for a
@@ -11133,6 +11333,8 @@
     /* On foot at a sea platform the deck is the room, and the world is
      * outside its windows (seaWalkWorld): not a shed to suppress it. */
     if (p && p.seaPlatform && seaWalkWorld()) return null;
+    /* And in a station's bar, the planet is outside its window (barViewWorld). */
+    if (p && barViewWorld()) return null;
     /* And with the cut off and the camera out past her walls, the station
      * is seen from outside, whole (see the cut-off branch below). */
     if (p && G.viewOutside === p) return null;
@@ -11542,18 +11744,63 @@
 
   /* The canvas the chart is drawn to while you are standing outside
    * (draw, 2026-10-26): kept, never shown. */
+  /* ONE PIXEL, NOT THE WINDOW (2026-12-22). It was sized to match the
+   * screen, so on foot outside the game kept a second full-size backing
+   * store - 8 MB at 1080p, more on a sharp screen - and filled the chart
+   * into it every frame for nobody. Nothing ever reads it back (no
+   * drawImage, no getImageData, nothing asks ctx.canvas for a size), so
+   * the draw calls still run, still queue their GL meshes and still
+   * register what they register, but the canvas they paint into is
+   * clipped to one pixel and the fill costs nothing. `w`, `h` and `ps`
+   * are kept in the signature so the transform the chart is drawn
+   * through is the one it always was. */
   var mainCtx = null, offCanvas = null;
   function offscreenCtx(w, h, ps) {
-    if (!offCanvas) offCanvas = document.createElement('canvas');
-    if (offCanvas.width !== Math.ceil(w * ps)) offCanvas.width = Math.ceil(w * ps);
-    if (offCanvas.height !== Math.ceil(h * ps)) offCanvas.height = Math.ceil(h * ps);
+    if (!offCanvas) { offCanvas = document.createElement('canvas'); offCanvas.width = 1; offCanvas.height = 1; }
     var c = offCanvas.getContext('2d');
     c.setTransform(ps, 0, 0, ps, 0, 0);
     return c;
   }
 
+  /* ---- NOTHING FOR THE GRAPHICS CARD UNDER A COVERED SCREEN (2026-12-22)
+   * Astra, on the Crawler's RX 540: "anything that will speed up the game
+   * ... is something we want to do." The title card is opaque (Logo.drawSky
+   * paints every pixel) and a full-screen page is 98.5% opaque top to
+   * bottom, yet behind both the whole world was still drawn - every planet,
+   * the glow pass - sixty times a second, for nobody. The title even walked
+   * the HUD and the cockpit first, to paint over them.
+   *
+   * Now the first covered frame is drawn as it always was (a full page
+   * clears the world layer to its sky and flushes it; the title clears it),
+   * and every covered frame after it leaves the world layer alone. A WebGL
+   * canvas nobody draws to keeps showing its last picture, so what is under
+   * the page is exactly what was under it on that first frame - the same
+   * cleared sky, now still instead of drawn again. The key carries the
+   * canvas size and the render scale, because a resize or a new scale
+   * resets the canvas, and the next frame then draws once more.
+   *
+   * glFlush is the one exit, as GLWorld.end was: frame() and G.step call
+   * it, and a frame that was not covered forgets the key, so the next
+   * covered one draws its first frame again. */
+  var glQuietKey = null, glCovered = false, glSkipEnd = false;
+  function glQuietFrame(w, h, ps) {
+    glCovered = true;
+    var key = w + 'x' + h + '@' + ps;
+    if (glQuietKey === key) { glSkipEnd = true; return true; }
+    glQuietKey = key;
+    return false;
+  }
+  function glFlush() {
+    if (!glLive()) return;
+    if (!glCovered) glQuietKey = null;
+    glCovered = false;
+    if (glSkipEnd) { glSkipEnd = false; return; }
+    global.GLWorld.end();
+  }
+
   function draw() {
     if (mainCtx) { ctx = mainCtx; mainCtx = null; }
+    glCovered = false; glSkipEnd = false;      // a frame that threw leaves neither behind
     /* The boxes drawn over the view last frame, for the HUD to keep clear
      * of this one (Render.claimOverlay, `panel` below). */
     if (Render.overlayFrame) Render.overlayFrame();
@@ -11595,6 +11842,16 @@
     else cam.build(w, h);
 
     ctx.setTransform(ps, 0, 0, ps, 0, 0);
+    /* THE TITLE CARD IS THE WHOLE SCREEN (2026-12-22): nothing behind it is
+     * drawn - see glQuietFrame. It was the last thing drawConsole painted,
+     * over the world, the HUD and the menu, and it clears the hotspots as
+     * it draws, so this is the frame it always produced. */
+    if (G.title) {
+      if (glLive() && !glQuietFrame(w, h, ps)) global.GLWorld.begin();
+      drawTitleScreen(ctx, w, h);
+      drawCursor(ctx);
+      return;
+    }
     /* On foot the station is the whole screen. The GL world is cleared to
      * rock so nothing outside shows through the 2D layer's floor. Your own
      * ship, with the GPU room, is drawn as the world it sits in instead —
@@ -11608,9 +11865,19 @@
      * for the cockpit view behind its dimming. The title card is the one
      * exception: it is not anywhere. The menus clear the hotspots as they
      * draw, so nothing on the deck behind them can be clicked. */
-    var seaWalk = !!(G.walk && flying() && !G.title && seaWalkWorld());
-    if (seaWalk) buildSeaWalkCam(cam, w, h);
-    if (G.walk && flying() && !G.title && global.Walk && !shipWalkGpu() && !seaWalk) {
+    var seaWalk = !!(G.walk && flying() && !G.title && walkWorld());
+    /* A STATION'S OWN BAY (2026-12-21): the same, for the same reason. In
+     * a bay, or in the spine with a berth's door open, the station is
+     * drawn first from the walker's eye and the deck's part goes over it
+     * (bayWalkWorld). In the bar, its window (barViewWorld) comes first. */
+    var bayWalk = !!(!seaWalk && G.walk && flying() && !G.title && bayWalkWorld());
+    /* In the bar the world is drawn from a camera of its own, turned to put
+     * the planet in the glass (buildSeaWalkCam), and the deck from G.cam:
+     * GLWorld keeps the camera each body was queued with until GL.end, so
+     * the two cannot be one object rebuilt in between. */
+    var walkCam = null;
+    if (seaWalk || bayWalk) { walkCam = cam; cam = buildSeaWalkCam(cam, w, h); }
+    if (G.walk && flying() && !G.title && global.Walk && !shipWalkGpu() && !seaWalk && !bayWalk) {
       if (glLive()) { ctx.clearRect(0, 0, w, h); global.GLWorld.begin(ROCK_CLEAR); }
       /* With the GPU the station deck is drawn on the world layer like your
        * ship's rooms, so the people on it can stand in it (2026-10-25). */
@@ -11686,14 +11953,20 @@
     /* In a shed the shed is the world: no flight sky through its roof. */
     if (flySky && rock) { flySky = null; groundSkyNow = null; }
 
+    var hyperOwns = G.hyper && (G.hyper.phase === 'tunnel' ||
+                                (G.hyper.phase === 'exit' && !((G.hyper.u || 0) >= 0.3 && G.hyper.swapped)));
+    /* A full-screen page this frame (the early return below): the world
+     * layer is drawn on the first such frame and left alone after it. */
+    var pageOnly = !hyperOwns && !flying() && !mapMode();
     if (glLive()) {
       ctx.clearRect(0, 0, w, h);
-      global.GLWorld.begin(rock ? ROCK_CLEAR : groundSkyNow);
+      var glQuiet = pageOnly && glQuietFrame(w, h, ps);
+      if (!glQuiet) global.GLWorld.begin(rock ? ROCK_CLEAR : groundSkyNow);
       /* THE SKY OVER THE PORT, AS A SKY (2026-11-02, third round): a
        * gradient pass behind everything, and the same sky handed to the
        * planet pass for the haze that makes the horizon. See GLWorld.skyAt.
        * Its own lines, apart from the ground's shading, on purpose. */
-      if (groundSkyNow && global.GLWorld.setGroundSky) {
+      if (!glQuiet && groundSkyNow && global.GLWorld.setGroundSky) {
         if (flySky) {
           global.GLWorld.setGroundSky(flySky.body, flySky.up, flySky.sun, flySky.wx, flySky.thin);
         } else {
@@ -11713,7 +11986,7 @@
        * chart, not a view. */
       /* (Not down the stair into a cockpit below her deck: shipdeck.js RAISED.) */
       var downStr = G.walk && G.walk.plan && G.walk.plan.raised && global.ShipDeck.floorAt(G.walk.plan, G.walk.x, G.walk.z) < -0.05;
-      if ((G.walk && (G.walk.outside || (G.walk.ship && (G.walk.dy || 0) < -0.3 && !downStr))) || G.eva || seaWalk) { mainCtx = ctx; ctx = offscreenCtx(w, h, ps); }
+      if ((G.walk && (G.walk.outside || (G.walk.ship && (G.walk.dy || 0) < -0.3 && !downStr))) || G.eva || seaWalk || bayWalk) { mainCtx = ctx; ctx = offscreenCtx(w, h, ps); }
       /* HOW MUCH LIGHTNING TO DRAW, decided by the clock rather than by
        * the weather. A stroke lasts about a tenth of a second; at warp the
        * frames are seconds or minutes apart, so sampling it would give
@@ -11755,8 +12028,7 @@
      * Before that — the charge, the red tear opening — and after, as the
      * blue wash clears, the real world is drawn and the rift is laid over
      * it at the end of this function. */
-    var hyperOwns = G.hyper && (G.hyper.phase === 'tunnel' ||
-                                (G.hyper.phase === 'exit' && !((G.hyper.u || 0) >= 0.3 && G.hyper.swapped)));
+    /* (hyperOwns is worked out above, before the world layer is begun.) */
     if (hyperOwns) {
       drawHyperTear(ctx, w, h, false);
       if (G.viewMode === 'cockpit') drawCockpitView(ctx, cam, w, h);
@@ -11815,25 +12087,15 @@
     /* Cruise smears the sky over the top of the real one. The system stays
      * drawn underneath — you still need to see the planet you are aiming
      * at — which is the difference between this and hyperspace. */
-    /* The trails are where each star APPEARED over the last CRUISE_TAIL_S
-     * seconds of wall clock, so the history keeps the camera, heading and
-     * speed of every recent frame — newest first — and is dropped the
-     * moment cruise ends, so the next one starts clean. Wall clock, not sim
-     * time: a trail is something your eye sees, and time warp should not
-     * stretch it. See Render.drawCruiseWarp. */
+    /* The streaks hang off each star along the ship's motion, in the sky,
+     * so turning the camera turns them with the picture. They used to also
+     * remember where each star sat on screen over the last 0.35 s, which
+     * smeared the whole starfield on every free-look swing (2026-12-22,
+     * Astra: "not the blurry look"). See Render.cruiseTrails. */
     if (G.cruise && !buried && !inside) {
-      var tNow = nowSeconds();
-      var tail = G.cruiseTrail || (G.cruiseTrail = []);
       Render.drawCruiseWarp(ctx, cam, G.stars, G.ship.fwd,
                             G.cruise.speed / Math.max(G.cruise.maxSpeed, 1), w, h,
-                            cruiseBeta, gpuSky, tail);
-      tail.unshift({ r: V.clone(cam.r), u: V.clone(cam.u), f: V.clone(cam.f),
-                     flen: cam.flen, cx: cam.cx, cy: cam.cy,
-                     head: V.clone(G.ship.fwd), beta: cruiseBeta, t: tNow });
-      while (tail.length && tNow - tail[tail.length - 1].t > CRUISE_TAIL_S) tail.pop();
-      if (tail.length > 240) tail.length = 240;
-    } else {
-      G.cruiseTrail = null;
+                            cruiseBeta, gpuSky, null);
     }
 
     /* The star the 2D terminator leans toward: the brightest one from the
@@ -12090,6 +12352,8 @@
     /* The rift she just came out of is hers, not the timetable's: not on the
      * traffic toggle. */
     if (!inside) drawArrivalRift(ctx, cam);
+    /* A magnetic field you can see, and the storm that lights it up. */
+    if (!inside) drawFieldLines(ctx, cam);
 
     if (G.showTraffic && !inside) drawTraffic(ctx, cam);
 
@@ -12123,7 +12387,7 @@
 
     if (mainCtx) { ctx = mainCtx; mainCtx = null; }
     /* On foot at a sea platform: the deck, over the world just drawn. */
-    if (seaWalk) { drawStationWalkGpu(ctx, cam, w, h); if (G.menu) drawPauseMenu(ctx, w, h); return; }
+    if (seaWalk || bayWalk) { drawStationWalkGpu(ctx, walkCam || cam, w, h, bayWalk); if (G.menu) drawPauseMenu(ctx, w, h); return; }
     /* In the suit: your own ship from outside, the hatches marked, and the
      * suit's own readout in place of the flight HUD (eva.js). */
     /* Each of these early returns skips drawHUD, which is where the menu is
@@ -12136,6 +12400,9 @@
       /* And the people on it (2026-10-31): the station's scene is the
        * hangar deck's while you watch her there (npcSceneNow). */
       if (hangarChase()) { queueHangarFromShip(cam); queueNpcs(cam); }
+      /* In a station's own bay: its lock, its gangway and its sign, and
+       * every other berth's, in the station as it is (bayBerthed). */
+      else if (!G.walk && !G.eva && bayBerthed()) queueHangarFromShip(cam, ctx);
       /* Zoomed out of it (2026-11-02): still her hangar round her, but cut
        * by the station's own cut, so from outside you look in through the
        * opening at her standing on its deck rather than at a ship hanging
@@ -12684,16 +12951,33 @@
    * absolute one would also be carried off by whatever orbit she came out
    * into. The cloud the rift leaves is the arrival wake leaveOwnWake already
    * put farther back. */
+  /* THE SHIELD SETS THE BRAKE (2026-12-21, shieldbrake.js). Astra: "for
+   * the braking can we have the shields turned up higher for faster
+   * braking, but at the cost of brightening or lengthening the amount of
+   * time the shields respond to being impinged upon by solar wind?", to
+   * "matter in play", "paid in shield". The shield pips she holds at this
+   * moment scale the drag (`f`), the price comes off the shield here, once,
+   * and the drives are held until she has stopped (`G.corridorHold`, real
+   * seconds: see portHasYou and update). Measured, a harder brake does not
+   * bring her out usefully nearer the world (about 1.7 s of cruise), so
+   * what it buys is being free of the corridor sooner: 8.0 s at four pips
+   * against 11.3 balanced and 16.3 at none. The look reads the same factor,
+   * so what she sees is the brake she got. The hold is not saved: a reload
+   * mid-brake comes back free, as the glow comes back gone. */
   function startArrival() {
     if (!G.ship) return;
-    G.arrival = { at: nowSeconds(), fwd: V.clone(G.ship.fwd), up: V.clone(G.ship.up) };
+    var SBk = global.ShieldBrake;
+    var q = SBk ? SBk.apply(G.ship) : { factor: 1, stopS: Slip.arrivalStop(1) };
+    G.arrival = { at: nowSeconds(), fwd: V.clone(G.ship.fwd), up: V.clone(G.ship.up),
+                  f: q.factor, stopS: q.stopS };
+    G.corridorHold = q.stopS;
   }
   function arrivalNow() {
     var a = G.arrival;
     if (!a || !G.ship) return null;
     var sec = nowSeconds() - a.at;
     if (sec < 0) return null;
-    var brake = Slip.arrivalBrake(sec), rift = Slip.arrivalRift(sec);
+    var brake = Slip.arrivalBrake(sec, a.f || 1), rift = Slip.arrivalRift(sec);
     if (brake.done && rift.done) { G.arrival = null; return null; }
     var glow = Render.arrivalGlow(brake.T, Slip.ARRIVAL_T0);
     return { sec: sec, brake: brake, rift: rift,
@@ -12751,6 +13035,104 @@
       Render.drawBolts2D(ctx, bolts, Render.BOLT_TINT_ARRIVE);
     }
     arr.a.screen = { p: p, H: H, along: along };
+  }
+
+  /* ---- A FIELD YOU CAN SEE (2026-12-22, fieldlines.js) --------------------
+   * Astra: "when flying near anything with a strong magnetic field, you
+   * should be able to see the field lines ... apparent during a CME flare
+   * which interacts with the magnetic field of a planet, similar to ship
+   * shields." And: the ship "should need magnetometer grade 1 at least to
+   * view the field, but the other effects like aurorae getting brighter have
+   * to be visible without one installed."
+   *
+   * Two halves, then. EVERY world with a field and air learns how hard a
+   * storm is pressing on it (FieldLines.setStorm), which gl.js's aurorae read
+   * whether or not anything is fitted. The lines themselves are drawn only
+   * with a magnetometer, as glowing strokes on the world layer: the half of
+   * each line on the near side of the world at its near limb's depth, the far
+   * half behind the world, so the planet covers what it should.
+   *
+   * The storm is Stellar.exposureAt at the world's own position, the same
+   * schedule that drains a ship's shield, so a world and a ship beside it
+   * light up together. Asked a few times a second, wall clock, not per frame. */
+  var FIELD_STORM_EVERY = 0.3;   // s, wall clock
+  var fieldStormAt = 0, fieldStormSys = null;
+  function updateFieldStorms(cam, nowS) {
+    var FL = global.FieldLines, St = global.Stellar;
+    if (!FL || !G.sys) return;
+    if (fieldStormSys !== G.sys) { FL.clearStorms(); fieldStormSys = G.sys; fieldStormAt = 0; }
+    if (nowS - fieldStormAt < FIELD_STORM_EVERY) return;
+    fieldStormAt = nowS;
+    if (!St || !St.exposureAt) return;
+    for (var i = 0; i < G.sys.bodies.length; i++) {
+      var b = G.sys.bodies[i];
+      if (b.kind === 'star' || !b.magnetosphere) continue;
+      var pos = Sim.bodyPosition(b, G.sys, G.t);
+      /* Only a world big enough on screen to show its aurorae or its lines
+       * is worth the question; the rest keep their last answer, which a
+       * storm passing them unseen does not matter to. */
+      var q = cam.project(pos), d = V.dist(cam.eye, pos);
+      var px = q ? q.scale * FL.standoff(b.radius, b.magnetosphere.strength, 0) : 0;
+      if (px < 8 && d > b.radius * 4) continue;
+      var ex = St.exposureAt(G.sys, pos, G.t);
+      FL.setStorm(b, FL.stormLevel(ex.storm));
+    }
+  }
+  function drawFieldLines(ctx, cam) {
+    var FL = global.FieldLines;
+    if (!FL || !G.sys || G.hyper) return;
+    var nowS = performance.now() / 1000;
+    updateFieldStorms(cam, nowS);
+    var C = global.Combat;
+    if (!(C && C.magLevel && C.magLevel(G.ship) >= 1)) return;
+    var list = FL.candidates(G.sys);
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i], b = c.body;
+      var pos = Sim.bodyPosition(b, G.sys, G.t);
+      var storm = c.tilt !== undefined ? 0.5 : c.star ? 1 : FL.stormOf(b);
+      var q = cam.project(pos);
+      var d = V.dist(cam.eye, pos);
+      var rmp = FL.standoff(c.R, c.strength, storm);
+      var px = q ? q.scale * rmp : (d < rmp * 3 ? 1e4 : 0);
+      var I = FL.intensity(px, storm);
+      if (I <= 0.01) continue;
+      var axis, GLm = global.GLWorld;
+      var sp = GLm && GLm.spinOf ? GLm.spinOf(b, G.t) : { ax: { x: 0, y: 0, z: 1 }, phase: 0 };
+      var magDef = c.tilt !== undefined ? { tilt: c.tilt, az: c.az } : c.star ? { tilt: 0.5, az: 0 } : b.magnetosphere;
+      axis = GLm && GLm.magAxis ? GLm.magAxis(magDef, sp.ax, sp.phase) : sp.ax;
+      var sun = c.star ? V.norm(V.sub(cam.eye, pos)) : V.norm(V.sub(primaryStarPos(pos), pos));
+      var lines = FL.lines(c.R, c.strength, axis, sun, storm);
+      var toEye = V.norm(V.sub(cam.eye, pos));
+      var front = [], back = [];
+      var col = FL.colourOf(b);
+      /* A storm shimmers: each line flickers a little on its own beat, as a
+       * shield's skin does under the same storm. */
+      for (var j = 0; j < lines.length; j++) {
+        var ln = lines[j], lvl = I * ln.w * (storm > 0.05 ? 0.85 + 0.15 * Math.sin(nowS * 3.1 + j * 1.7) : 1);
+        var core = 0.6 + 0.6 * storm, halo = 2.2 + 3 * storm;
+        var seg = null, segFront = null;
+        for (var k = 0; k < ln.pts.length; k++) {
+          var p = ln.pts[k];
+          var s = cam.project({ x: pos.x + p.x, y: pos.y + p.y, z: pos.z + p.z });
+          var isFront = V.dot(p, toEye) >= 0;
+          if (!s || (seg && isFront !== segFront)) {
+            if (seg && seg.length > 1) (segFront ? front : back).push({ pts: seg, core: core, halo: halo, I: lvl });
+            seg = null;
+            if (!s) continue;
+          }
+          if (!seg) { seg = []; segFront = isFront; }
+          seg.push([s.x, s.y]);
+        }
+        if (seg && seg.length > 1) (segFront ? front : back).push({ pts: seg, core: core, halo: halo, I: lvl });
+      }
+      if (glLive() && global.GLWorld.queueBolts) {
+        var near = Math.max(0.001, d - c.R);
+        if (back.length) global.GLWorld.queueBolts(back, col, d + c.R * 0.2);
+        if (front.length) global.GLWorld.queueBolts(front, col, near);
+      } else if (front.length) {
+        Render.drawBolts2D(ctx, front, col);
+      }
+    }
   }
   /* The arcs from the rift's lips to her shield while she is still close
    * enough to be reached. Rebuilt every few hundredths of a second, so they
@@ -13661,7 +14043,7 @@
    * canopy, or it falls cheerfully across the instrument panel and the
    * inside of the hull. */
   function drawCanopyWeather(ctx, cam, w, h) {
-    if (!Weather || !Weather.aloft) return;
+    if (!Weather || !Weather.aloft || mapMode()) return;
     var wx = Weather.aloft(G.ship, G.sys, G.t);
     if (!wx) return;
     /* Without the glass's glow: a shadow blur on a full-screen fill is a
@@ -13678,8 +14060,14 @@
    *
    * Drawn AFTER the ship and before the HUD, so the rain is in front of her
    * hull and behind the instruments. */
+  /* NOT OVER THE CHART (2026-12-21). F2 falls through draw() to the ship
+   * path like any other view, and Weather.aloft asks where the HULL is, not
+   * where the eye is - so sitting in a cloud deck on a foggy world, the
+   * murk's full-screen fill was laid over the whole system map. Astra:
+   * "launching from a foggy planet causes this". The map is a chart, seen
+   * from nowhere (see `inside` in draw); there is no weather on a chart. */
   function drawOutsideWeather(ctx, cam, w, h) {
-    if (!Weather || !Weather.aloft || G.hyper) return;
+    if (!Weather || !Weather.aloft || G.hyper || mapMode()) return;
     var wx = Weather.aloft(G.ship, G.sys, G.t);
     if (!wx) return;
     weatherFall(ctx, cam, w, h, wx);
@@ -14297,7 +14685,10 @@
   function drawShipScars(ctx, cam, s, kind, lenKm, holder) {
     var spec = holder || s.spec || s;
     if (!spec || !spec.scars || !spec.scars.length || !global.Scars) return 0;
-    global.Scars.reconcile(spec, spec.hullHp, spec.hullMax);
+    /* Yours keep theirs until a yard repairs her (Combat.repair), however
+     * whole her crew have made her from outside. Anyone else's is clean
+     * once her hull is full. */
+    if (spec !== G.ship) global.Scars.reconcile(spec, spec.hullHp, spec.hullMax);
     var frame = s.live && s.live.fwd ? s.live : s;
     if (!frame.fwd) return 0;
     return drawScars(ctx, cam, frame, lenKm, spec.scars, function (sc) {
@@ -15425,8 +15816,9 @@
     var hullOf = function (id) { return (Combat.HULLS && Combat.HULLS[id]) || {}; };
     var me = hullOf(s.hullId || 'talon');
     out.push({ id: 'current', size: me.size || 'S', name: s.shipName || me.name || 'your ship', current: true });
+    var here = hangarPortId();
     (G.fleet || []).forEach(function (r) {
-      if (r.port !== s.docked) return;
+      if (r.port !== here) return;
       if (r.star && G.here && r.star !== G.here.id) return;
       out.push({ id: r.id, size: hullOf(r.hullId).size || 'M', name: r.name || hullOf(r.hullId).name || 'ship' });
     });
@@ -15547,11 +15939,103 @@
     standMemo[key] = { small: small, large: large };
     return standMemo[key];
   }
+  /* ---- THE BERTH AS THE STATION HAS IT (2026-12-21, the same day) --------
+   * Astra, of the permanent bays above: "These berths spawn in around the
+   * ship once it is moved on rail to its destination. The interiors of
+   * stations have no actual geometry which is walkable. Perhaps once the
+   * ship is in its berthed area, you can have a door OPEN to the
+   * market/rest of station."
+   *
+   * She was right: the bay was permanent, but it was still a box of the
+   * deck's, drawn IN PLACE OF the station model's own berth from the
+   * moment she docked (hangarChase, hangarSeat, hangarAboard and the walk
+   * all left the model out). So with the GPU the box is gone and the
+   * model stays: seated, from the chase camera, aboard and on foot, a
+   * berth is the bay the rail carried her into. What the deck still owns
+   * is behind the door - the spine, the cargo hall, the concourse (a
+   * station model is a shell with nothing modelled inside it) - and what
+   * it bolts to each berth to get you there (walk.js bayFitQuads): a lock
+   * with the sliding door and the berth's sign, a gangway to the stand,
+   * the lift's panel.
+   *
+   * WHERE THE LOCK GOES IS MEASURED (doctrine 6). The first plan was a
+   * door in the bay's back wall. Cast astern of every berth of kawartha's
+   * nine station models, at head height: most have no wall within 300 m
+   * (Threshold Dock's five small berths, the ring's, the yard's eight of
+   * ten), because a bay is an open volume with a pad in it; and where
+   * there is one it can be nearer than a hull is long (10 m at a ground
+   * pad site, 40 m in the spine's heavy bay against a stand of 150). So
+   * the lock is a module of its own at the stand's edge, on the first
+   * side of the stand with room for it - astern, then either beam, then
+   * ahead - and where no side has, on the roomiest, with the stand cut
+   * back to it (the roster then seats there only a hull that fits).
+   * The model's own floor is measured too: a pad some 20-25 m across
+   * under most small berths, nothing at all under the cradle's or under
+   * any heavy bay (the hull hangs in its clamps). Hence the gangway, and
+   * hence bayFloorOk: on foot you stand on the gangway or on plating the
+   * model really has, and nowhere else. */
+  var GATE_GAP_M = 3;          // m of gangway between the stand's edge and the lock's door
+  var BAY_WALK_M = 15;         // m past the stand a bay's floor box runs on a side with no wall near
+  var GANG_HALF_M = 3;         // m: half a gangway's width
+  var GATE_CAST_M = 400;       // m: how far a side is looked along for a wall
+  var ARM_REACH_M = 600, ARM_STUB_M = 60;
+  /* A berth's park frame in the model's own: metres x to starboard, y up
+   * off the deck, z along the nose, to the model's normalised point. Null
+   * where there is no model to ask. */
+  function berthAxes(port, i) {
+    var off = Gen.berthOffset(port, i) || {}, nrm = off.normal || [0, off.facing || 1, 0];
+    var f = [nrm[0], nrm[1], 0], L = Math.hypot(f[0], f[1]);
+    if (!(L > 0.05)) { f = [0, 1, 0]; L = 1; }          // a bay that opens straight up or down: she lies north (berthFacing)
+    f = [f[0] / L, f[1] / L, 0];
+    var rt = [f[1], -f[0], 0];                           // fwd x up, as Sim.updateDockedShip has her right
+    var role = Render.portModelFor ? Render.portModelFor(port) : null, km = (port.radius || 1) * 1000;
+    var solid = !!(role && Render.portTriangles && Render.portSegmentHit && Render.portTriangles(role));
+    /* WHERE HER FEET ARE, which is not the cast deck (Render.berthDeck).
+     * The first cut of this measured everything from that, and stood the
+     * lock six metres under the ship: an orbital berth's hull stands on
+     * the STAND the station draws over the deck (Render.berthDressing),
+     * and Gen.berthOffset's z is the deck, that stand's top and the
+     * berth's standoff together. Taking the standoff off again gives the
+     * level every hull's gear rests at, with a stand or without one. */
+    var g = Gen.bayGeometry ? Gen.bayGeometry(port) : null;
+    var dk = (off.z || 0) - ((g && g.standoff) || 0);
+    /* The stand itself, where there is one: the plate inside its kerb,
+     * as half-extents in the park frame's metres. It is drawn square to
+     * the berth, so the park frame's axes are its own. */
+    var dr = (solid && !port.surface && Render.berthDressing) ? Render.berthDressing(role, i, port.radius || 1) : null;
+    var st = dr && dr.stand, plate = null;
+    if (st) {
+      var d2 = function (p, q) { return Math.abs(p[0] * q[0] + p[1] * q[1]); }, kb = st.kerb * km;
+      plate = { x: (d2(rt, st.f) * st.a + d2(rt, st.r) * st.b) * km - kb, z: (d2(f, st.f) * st.a + d2(f, st.r) * st.b) * km - kb };
+      if (!(plate.x > 6 && plate.z > 6)) plate = null;
+    }
+    return { off: off, f: f, rt: rt, role: role, km: km, dk: dk, solid: solid, plate: plate,
+             at: function (x, y, z) { return [(off.x || 0) + (rt[0] * x + f[0] * z) / km, (off.y || 0) + (rt[1] * x + f[1] * z) / km, dk + y / km]; } };
+  }
+  /* How far from a to b (park frame, metres) before the model is hit. */
+  function bayCast(ax, a, b) {
+    if (!ax.solid) return Infinity;
+    var h = Render.portSegmentHit(ax.role, ax.at(a[0], a[1], a[2]), ax.at(b[0], b[1], b[2]));
+    return h ? h.t * Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) : Infinity;
+  }
+  /* The clear run along a level direction from the park point: the
+   * nearest thing a body's width either side and from shin to over a
+   * door's head. */
+  function bayClear(ax, dx, dz) {
+    var m = Infinity;
+    [-GANG_HALF_M, 0, GANG_HALF_M].forEach(function (l) {
+      [1, 2.5, 4.5].forEach(function (h) {
+        var a = [-dz * l, h, dx * l];
+        m = Math.min(m, bayCast(ax, a, [a[0] + dx * GATE_CAST_M, h, a[2] + dz * GATE_CAST_M]));
+      });
+    });
+    return m;
+  }
   function walkBerths(port, mineAt, minePark) {
     if (!port || port.seaPlatform || !Sim.berthCapacity || !Gen.berthOffset) return null;
     var n = Sim.berthCapacity(port);
     if (!(n > 0)) return null;
-    var S = berthStands(port), role = Render.portModelFor ? Render.portModelFor(port) : null, r = port.radius || 1, list = [];
+    var S = berthStands(port), list = [];
     for (var i = 0; i < n; i++) {
       var off = Gen.berthOffset(port, i) || {}, big = !!off.large;
       var stand = big ? { box: S.large.box.slice(), h: S.large.h } : { box: S.small.box.slice(), h: S.small.h };
@@ -15562,40 +16046,194 @@
        * can be cleared to any of them.) The one case where who is in
        * changes a room, and it is the same room every time she is. */
       if (i === mineAt && minePark && !inBox(minePark.hull, stand.box)) { stand = growBox(stand, minePark); big = true; }
-      list.push({ n: i, size: 'L', heavy: big, stand: stand, floor: bayFloor(port, role, r, i, stand) });
+      var fit = bayFit(port, i, stand);
+      fit.n = i; fit.size = 'L'; fit.heavy = big;
+      list.push(fit);
     }
     return list;
   }
-  /* A berth's floor, wall to wall. MEASURED OFF THE WALLS, as berthBay
-   * below measured the one you were in (2026-11-18; its note says why no
-   * box the model carries will do): Render.boomLimit, the station's own
-   * triangles cast from the berth's stand, along the way a hull parks
-   * there (Sim.berthFacing's rule, in the model's own axes). A wall
-   * within BAY_REACH_M of the stand is the bay's wall. One further off -
-   * a yard's bay is half a kilometre across, a ring's launch bay a
-   * kilometre and a half tall - is not walked to: the floor ends
-   * BAY_OPEN_M past the stand, the old rule for a side open to space. And
-   * a wall NEARER than the stand (Threshold Dock's are 25 m from the
-   * park point; a liner is 27 m to her wingtip) cannot be the floor's
-   * edge, so the floor is the stand and a walkway round it. */
-  function bayFloor(port, role, r, i, stand) {
-    var off = Gen.berthOffset(port, i) || {}, nrm = off.normal || [0, off.facing || 1, 0];
-    var f = [nrm[0], nrm[1], 0], L = Math.hypot(f[0], f[1]);
-    if (!(L > 0.05)) { f = [0, 1, 0]; L = 1; }          // a bay that opens straight up or down: she lies north (berthFacing)
-    f = [f[0] / L, f[1] / L, 0];
-    var rt = [f[1], -f[0], 0];                           // fwd x up, as Sim.updateDockedShip has her right
-    function wall(d) {
-      var v = (role && Render.boomLimit) ? Render.boomLimit(role, i, d) : Infinity;
-      return isFinite(v) && v > 0 ? v * r * 1000 : Infinity;
+  /* One berth: its stand (cut back where the lock has to stand inside
+   * it), which side the lock is on and how far out, the floor box the
+   * walker is kept to, the gangways and the arm. A pure function of the
+   * port's model and the stand. */
+  function bayFit(port, i, stand) {
+    var ax = berthAxes(port, i), b = stand.box.slice(), GD = (global.Walk.GATE_D || 4.3) + 1;
+    if (ax.plate) return standFit(ax, stand);
+    var sides = [{ d: [0, -1], turn: 0, k: 1, sg: -1 }, { d: [-1, 0], turn: -Math.PI / 2, k: 0, sg: -1 },
+                 { d: [1, 0], turn: Math.PI / 2, k: 2, sg: 1 }, { d: [0, 1], turn: Math.PI, k: 3, sg: 1 }];
+    sides.forEach(function (sd) { sd.clear = bayClear(ax, sd.d[0], sd.d[1]); sd.edge = sd.sg * b[sd.k]; sd.room = sd.clear - GD; });
+    var gate = sides.filter(function (sd) { return sd.room >= sd.edge + GATE_GAP_M; })[0];
+    if (!gate) {
+      gate = sides.slice().sort(function (p, q) { return q.room - p.room; })[0];
+      gate.cut = true;
     }
-    function side(d, edge) {
-      var w = wall(d);
-      if (w < edge + 3) return edge + BAY_TIGHT_M;
-      return w <= edge + BAY_REACH_M ? w : edge + BAY_OPEN_M;
+    var G0 = gate.cut ? Math.max(6, gate.room) : gate.edge + GATE_GAP_M;
+    if (gate.cut) { gate.edge = Math.max(3, G0 - GATE_GAP_M); b[gate.k] = gate.sg * gate.edge; }
+    function ext(sd) {
+      if (sd === gate) return G0;
+      if (sd.clear < sd.edge + 3) return sd.edge + BAY_TIGHT_M;
+      return sd.clear <= sd.edge + BAY_REACH_M ? sd.clear : sd.edge + BAY_WALK_M;
     }
-    var b = stand.box, up = wall([0, 0, 1]);
-    return { box: [-side([-rt[0], -rt[1], 0], -b[0]), -side([-f[0], -f[1], 0], -b[1]), side(rt, b[2]), side(f, b[3])],
-             h: (up >= stand.h + 3 && up <= stand.h + BAY_REACH_M) ? up : stand.h + BAY_HEAD_M };
+    var up = bayCast(ax, [0, 2, 0], [0, 2 + GATE_CAST_M, 0]);
+    var floor = { box: [-ext(sides[1]), -ext(sides[0]), ext(sides[2]), ext(sides[3])],
+                  h: (up >= stand.h + 3 && up <= stand.h + BAY_REACH_M) ? up + 2 : stand.h + BAY_HEAD_M };
+    /* The keel gangway: from the stand's stern edge (or as far astern as
+     * the model leaves clear) to a little ahead of the park point - so
+     * the foot of any hull's ramp is on it - and on to the lock where the
+     * lock is astern or ahead; one across to it where it is on a beam. */
+    var za = gate === sides[0] ? G0 : Math.max(4, Math.min(sides[0].edge, sides[0].clear - 1));
+    var zf = gate === sides[3] ? G0 : GANG_HALF_M;
+    var gang = [[-GANG_HALF_M, -za, GANG_HALF_M, zf]];
+    if (gate === sides[1]) gang.push([-G0, -GANG_HALF_M, 0, GANG_HALF_M]);
+    if (gate === sides[2]) gang.push([0, -GANG_HALF_M, G0, GANG_HALF_M]);
+    /* The arm: from the lock's back to the nearest of the station's own
+     * structure - straight on, down, up, or a diagonal of those - and a
+     * stub straight on where there is none in reach. */
+    var gd = gate.d, o = [gd[0] * (G0 + GD), 2.3, gd[1] * (G0 + GD)], arm = null, q = Math.SQRT1_2;
+    [[gd[0], 0, gd[1]], [gd[0] * q, -q, gd[1] * q], [0, -1, 0], [gd[0] * q, q, gd[1] * q], [0, 1, 0]].forEach(function (c) {
+      var t = bayCast(ax, o, [o[0] + c[0] * ARM_REACH_M, o[1] + c[1] * ARM_REACH_M, o[2] + c[2] * ARM_REACH_M]);
+      if (isFinite(t) && (!arm || t < arm.len)) arm = { dir: c, len: t };
+    });
+    if (!arm) arm = { dir: [gd[0], 0, gd[1]], len: ARM_STUB_M, stub: true };
+    else arm.len += GD / 2 + 1.5;
+    return { stand: { box: b, h: stand.h }, floor: floor, turn: gate.turn, gate: G0, gateDir: gd, cut: !!gate.cut,
+             gangway: gang, arm: arm, solid: ax.solid };
+  }
+  /* ON THE STATION'S OWN STAND (an orbital berth: Render.berthDressing's
+   * plate, 110 m by 70 m at most, inside a kerb two and a half metres
+   * tall). The stand is the floor and the kerb is its wall, so the bay's
+   * box is the plate, and the lock stands on it with its back to the
+   * kerb: astern of the hull where the berth's stand box leaves room,
+   * else on a beam, else astern anyway with the stand box cut back to it.
+   * No gangway and no arm: the plate is there to walk on, and the lock
+   * goes down into the stand it is standing on. */
+  function standFit(ax, stand) {
+    var b = stand.box.slice(), P = ax.plate, GD = (global.Walk.GATE_D || 4.3) + 0.15;
+    var sides = [{ d: [0, -1], turn: 0, k: 1, sg: -1, half: P.z }, { d: [-1, 0], turn: -Math.PI / 2, k: 0, sg: -1, half: P.x },
+                 { d: [1, 0], turn: Math.PI / 2, k: 2, sg: 1, half: P.x }, { d: [0, 1], turn: Math.PI, k: 3, sg: 1, half: P.z }];
+    sides.forEach(function (sd) { sd.edge = sd.sg * b[sd.k]; sd.room = sd.half - GD; });
+    var gate = sides.filter(function (sd) { return sd.room >= sd.edge + 1.5; })[0], cut = !gate;
+    if (!gate) { gate = sides[0]; b[gate.k] = gate.sg * Math.max(3, gate.room - 1.5); }
+    var fl = [-P.x, -P.z, P.x, P.z];
+    fl[gate.k] = gate.sg * gate.room;
+    return { stand: { box: b, h: stand.h }, floor: { box: fl, h: stand.h + BAY_HEAD_M }, turn: gate.turn, gate: gate.room, gateDir: gate.d,
+             cut: cut, gangway: [], arm: null, solid: true, plate: { x: P.x, z: P.z } };
+  }
+  /* MAY A BODY STAND HERE, in bay `k` of a deck plan? On a gangway; on
+   * plating the model has within a step of the pad's level; within a pace
+   * of the foot of your own ramp. Asked of the model's own triangles, a
+   * cast or two a step, and remembered on the plan by the half metre.
+   * True everywhere where there is no model to ask (an unmodelled port,
+   * and node, where the suites walk a bay as a room). */
+  var BAY_STEP_M = 0.45;
+  function bayFloorOk(plan, k, X, Z) {
+    var br = plan.bays[k], bay = br && br.bay;
+    if (!bay || !bay.solid || bay.plate) return true;      // a stand's plate is the bay's whole box
+    var g = br.gangway || [];
+    for (var i = 0; i < g.length; i++) if (X >= g[i][0] && X <= g[i][2] && Z >= g[i][1] && Z <= g[i][3]) return true;
+    var H = plan.hangar;
+    if (H && H.room === br.id && H.foot && Math.hypot(X - H.foot.x, Z - H.foot.z) < 2.5) return true;
+    var memo = plan._floorMemo || (plan._floorMemo = {}), key = k + '|' + Math.round(X * 2) + '|' + Math.round(Z * 2);
+    if (memo[key] !== undefined) return memo[key];
+    var port = G.sys && G.sys.byId ? G.sys.byId[plan.portId] : null, ok = true;
+    if (port) {
+      var ax = plan._bayAx && plan._bayAx[k];
+      if (!ax) { plan._bayAx = plan._bayAx || {}; ax = plan._bayAx[k] = berthAxes(port, k); }
+      var q = global.Walk.hangarToShip(br.park, X, Z);
+      var t = bayCast(ax, [q.x, 1.2, q.z], [q.x, -BAY_STEP_M, q.z]);
+      ok = isFinite(t) && Math.abs(1.2 - t) <= BAY_STEP_M;
+    }
+    memo[key] = ok;
+    return ok;
+  }
+  /* Over whatever the plan already refuses (the hulls; hers, armHangar).
+   * Only with the GPU: the 2D painter still draws a bay as the deck's own
+   * box, floor and all, and the whole of that floor is there to walk. */
+  function armBayFloor(plan) {
+    if (!plan || !plan.bays || plan._bayArmed) return;
+    var before = plan.blocked;
+    plan.blocked = function (X, Z) {
+      if (before && before(X, Z)) return true;
+      if (!glLive()) return false;
+      for (var i = 0; i < plan.bays.length; i++) {
+        var r = plan.bays[i];
+        if (X >= r.x0 && X <= r.x1 && Z >= r.z0 && Z <= r.z1) return !bayFloorOk(plan, i, X, Z);
+      }
+      return false;
+    };
+    plan._bayArmed = true;
+  }
+  /* THE FRAME THAT STANDS BAY `k` OF THE DECK ON THE REAL BERTH `k`. The
+   * deck is one flat plan with its bays in a row down a spine; the
+   * station's berths are wherever its model has them. Nothing can be
+   * drawn that reconciles the two at once - and nothing has to be: from
+   * inside a bay, or through its open door, only that bay is in view, so
+   * the plan is stood where THAT bay's stand is the real berth's
+   * (her park point on the model's deck, her nose along the berth's own
+   * facing), and each other berth's fittings are drawn in a frame of
+   * their own. Yours is her hangar's frame, made from the hull herself
+   * (hangarFrame), so her ramp and the deck cannot disagree. */
+  function bayFrame(plan, k) {
+    var br = plan.bays && plan.bays[k];
+    if (!br) return null;
+    if (k === plan.mineAt && plan.hangar && berthHangar()) return hangarFrame(plan.hangar);
+    var port = G.sys && G.sys.byId ? G.sys.byId[plan.portId] : null;
+    var bs = port ? Sim.berthState(port, G.sys, G.t, k) : null;
+    if (!bs || !bs.basis || !bs.basis.up) return null;
+    var basis = bs.basis, r = port.radius || 1, T = br.park, M = Render.M;
+    var ax = plan._bayAx && plan._bayAx[k];
+    if (!ax) { plan._bayAx = plan._bayAx || {}; ax = plan._bayAx[k] = berthAxes(port, k); }
+    /* The deck under the berth's point: the model's own plate (berthDeck),
+     * in the frame berthState stands the hull in. */
+    var P = V.addScaled(bs.pos, basis.up, (ax.dk - (bs.off.z || 0)) * r);
+    var fwd = Sim.berthFacing(basis, bs.off), up = basis.up, right = V.cross(fwd, up);
+    var Fr = V.norm(V.add(V.scale(right, T.cos), V.scale(fwd, T.sin)));
+    var Ff = V.norm(V.add(V.scale(right, -T.sin), V.scale(fwd, T.cos)));
+    return { pos: V.sub(P, V.scale(V.add(V.scale(Fr, T.X0), V.scale(Ff, T.Z0)), M)), right: Fr, up: up, fwd: Ff };
+  }
+  /* Which bay the view is stood on (bayFrame): the one you are in; from
+   * the spine, the one whose door is open; otherwise whichever it was
+   * last (nothing of a bay is in view, and a frame that does not jump is
+   * all that is wanted). `world`: whether any of the station outside the
+   * deck is in view at all. */
+  function bayView(plan) {
+    var w = G.walk, here = (w && !w.ship && w.plan === plan) ? global.Walk.roomAt(plan, w.x, w.z) : null;
+    if (here && here.bay) { plan._viewK = here.index; return { k: here.index, inBay: true, world: true }; }
+    if (here) {
+      for (var i = 0; i < plan.bays.length; i++) {
+        var d = plan.bays[i].door;
+        if (d && d.open > 0.02) { plan._viewK = i; return { k: i, inBay: false, world: true }; }
+      }
+    }
+    var k = typeof plan._viewK === 'number' ? plan._viewK : plan.mineAt;
+    return { k: k, inBay: false, world: false };
+  }
+  /* The fittings of every berth, each on its own berth, and the hulls
+   * standing in them (not yours: whoever draws the view draws her). On
+   * the world layer, tested against the station the world pass drew. */
+  function queueBayFittings(ctx, cam, plan) {
+    if (!glLive() || !plan || !plan.bays || !global.Walk.bayMesh) return;
+    var W = global.Walk, M = Render.M;
+    Render.setIndoors(true);
+    for (var k = 0; k < plan.bays.length; k++) {
+      var F = bayFrame(plan, k);
+      if (!F) continue;
+      walkSurface(true);
+      var bm = W.bayMesh(plan, k), lm = W.liveMesh(plan, k);
+      if (bm) global.GLWorld.queueMesh(cam, F, bm, M, F.up, 0);
+      if (lm) global.GLWorld.queueMesh(cam, F, lm, M, F.up, 0);
+      walkSurface(false);
+      var br = plan.bays[k], o = br.occ;
+      if (ctx && o && o.stub && o.park && o.kind !== 'mine') {
+        var T = br.park, s = o.stub;
+        s.fwd = V.norm(V.add(V.scale(F.right, T.sin), V.scale(F.fwd, T.cos)));
+        s.right = V.norm(V.add(V.scale(F.right, T.cos), V.scale(F.fwd, -T.sin)));
+        s.up = F.up;
+        s.pos = V.add(F.pos, V.scale(V.add(V.add(V.scale(F.right, T.X0), V.scale(F.up, o.park.y)), V.scale(F.fwd, T.Z0)), M));
+        Render.drawShipModel(ctx, cam, s, F.up, null);
+      }
+    }
+    Render.setIndoors(false);
   }
 
   /* WHO IS IN WHICH BERTH. You are where the port put you. A ship of
@@ -15638,8 +16276,9 @@
                      /* Under a false transponder the board has a false name
                       * for her and none for her master. */
                      captain: idn && idn.disguised ? null : 'Captain ' + (G.pilotName || 'unnamed') });
+    var hereId = hangarPortId();
     (G.fleet || []).forEach(function (rec) {
-      if (rec.port !== s.docked) return;
+      if (rec.port !== hereId) return;
       if (rec.star && G.here && rec.star !== G.here.id) return;
       var stub = { hullId: rec.hullId, paint: rec.paint }, park = parkOf(stub);
       var k = seat('f|' + rec.id, RNG.hashString('berth|' + rec.id) % n, park);
@@ -15704,26 +16343,6 @@
       global.Walk.setBerth(plan, i, want[i] || null);
     }
   }
-  /* THE OTHER HULLS, STANDING IN THEIR BERTHS. Each is her own model at
-   * her own length on the stand's park point, nose away from the spine as
-   * yours is (walk.js placeBay keeps the turn and the shift as `park`),
-   * drawn in the deck's frame. Only the ones you could see: the bay you
-   * are in, and one whose door is open. */
-  function drawBayHulls(ctx, cam, p, F) {
-    if (!p.bays || !G.walk) return;
-    var M = Render.M, here = global.Walk.roomAt(p, G.walk.x, G.walk.z);
-    p.bays.forEach(function (br) {
-      var o = br.occ;
-      if (!o || !o.stub || !o.park || o.kind === 'mine') return;
-      if (here !== br && !(br.door && br.door.open > 0.02)) return;
-      var T = br.park, s = o.stub;
-      s.fwd = V.norm(V.add(V.scale(F.right, T.sin), V.scale(F.fwd, T.cos)));
-      s.right = V.norm(V.add(V.scale(F.right, T.cos), V.scale(F.fwd, -T.sin)));
-      s.up = F.up;
-      s.pos = V.add(F.pos, V.scale(V.add(V.add(V.scale(F.right, T.X0), V.scale(F.up, o.park.y)), V.scale(F.fwd, T.Z0)), M));
-      Render.drawShipModel(ctx, cam, s, F.up, null);
-    });
-  }
   /* THE BERTH LIFT (walk.js layout: a panel inside every bay, and one for
    * every bay in the lobby off the cargo hall). E at a panel; nothing new
    * to learn. The car is not modelled: the view goes dark as its doors
@@ -15766,8 +16385,9 @@
       ships: bo ? bo.ships : walkShips(),
       others: bo ? bo.others : walkOthers(port),
       berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0,
-      sea: seaWalkSpec(port)
+      sea: seaWalkSpec(port), view: !port.surface && !port.seaPlatform
     });
+    armBayFloor(plan);
     syncBerths(plan, true);
     G.walk = Walk.start(plan);
     if (atBerth) {
@@ -15830,14 +16450,86 @@
     var op = Render.outsidePlan(s);
     return !!(op && op.ramp);
   }
+  /* ON HER STAND, NOT YET DOCKED (2026-12-22). Astra: "the exterior of the
+   * ship in berth lands and a concourse just appears around it". The rail
+   * draws her in through the STATION MODEL's bay; the moment it ends,
+   * dockShip sets `docked`, berthHangar turns true, and in that one frame
+   * the model is dropped (drawBody's hangarChase skip) and the walking
+   * deck's hangar - its own walls, signs, lamps, the other hulls in their
+   * berths and the people - is drawn round her instead. On a first visit
+   * the deck was also built in that frame, so the swap came with a hitch.
+   *
+   * The rail's last stretch is already the berth she will be docked in:
+   * measured over 960 berths (every orbital model, arrival-sweep), the pose
+   * dockShip parks her at is the rail's end pose to the millimetre, and on
+   * a straight berth she is there, at rest, from the start of `settle`.
+   * So the hand-over can happen on the rail instead of at its end:
+   *
+   *   AT REST  - she is where she will be docked (any doors). The deck is
+   *              BUILT now, while the outer doors close, so nothing is
+   *              built in the frame the view changes.
+   *   SEALED   - at rest with the outer doors shut behind her. The deck is
+   *              DRAWN from here, in place of the model, exactly as it is
+   *              once docked: same room, same frame, behind shut doors, so
+   *              no opening the model has and the deck has not goes away.
+   *
+   * A berth reached through a heavy bay is only at rest at the very end of
+   * its transfer, so it hands over where it always did. Null otherwise.
+   * Compared in the station's own frame (her end pose is cached per
+   * arrival, in metres off the entrance), because the station moves. */
+  var REST_M = 0.05;                      // five centimetres off her park point
+  var restCache = { key: null, at: null };
+  function restingArrivalPort(sealed) {
+    var s = G.ship, a = s && s.arrival, ap = G.arrivalPose;
+    if (!a || a.reverse || !ap || !G.sys || s.docked || G.aboard || G.walk || G.eva) return null;
+    var port = G.sys.byId[a.port];
+    if (!port || port.surface || port.seaPlatform || !Sim.portBasis || !Sim.shipArrivalPose || !Sim.arrivalTotal) return null;
+    if (sealed && !(ap.gates && ap.gates.apron >= 0.999)) return null;
+    var basis = Sim.portBasis(port, G.sys, G.t);
+    if (!basis || !basis.entrance) return null;
+    function local(pos) {
+      var d = V.sub(pos, basis.entrance.pos);
+      return [V.dot(d, basis.east), V.dot(d, basis.north), V.dot(d, basis.up)];
+    }
+    var key = port.id + '|' + a.berth + '|' + a.at;
+    if (restCache.key !== key) {
+      var end = Sim.shipArrivalPose(s, port, G.sys, G.t, a.berth, Sim.arrivalTotal(port, a.berth));
+      restCache = { key: key, at: end ? local(end.pos) : null };
+    }
+    if (!restCache.at || !s.pos) return null;
+    var q = local(s.pos), e = restCache.at;
+    var off = Math.hypot(q[0] - e[0], q[1] - e[1], q[2] - e[2]) * 1000;
+    return off <= REST_M ? port : null;
+  }
+  /* The port her hangar is in: where she is docked, or the one whose stand
+   * she is resting on at the end of the rail (restingArrivalPort). The
+   * fleet and the berth roster read it, so the deck built on the rail is
+   * the deck she docks into - the same key, not a second build. */
+  function hangarPortId() {
+    var s = G.ship;
+    if (s && s.docked && s.docked !== 'tube') return s.docked;
+    var rp = restingArrivalPort(false);
+    return rp ? rp.id : null;
+  }
+  /* Her hangar, berthed or resting on her stand (`sealed`: only once the
+   * outer doors are shut; see restingArrivalPort). The walking code keeps
+   * asking berthHangar, which is about being docked. */
+  function hangarHere(sealed) {
+    if (berthHangar()) return true;
+    var s = G.ship;
+    if (!s || (s.tether && s.tether.joined) || !restingArrivalPort(sealed)) return false;
+    if (!global.Walk || !global.Walk.hangarToShip || !Render.outsidePlan) return false;
+    var op = Render.outsidePlan(s);
+    return !!(op && op.ramp);
+  }
   /* Her measure, in her cockpit's metres (render.js hangarSpec, moved
    * there 2026-11-03 so walk.test.js builds the same hangar). */
   function hangarSpec(ship) { return Render.hangarSpec ? Render.hangarSpec(ship) : null; }
   /* The deck plan for this port with her hangar in it, built once per
    * port and ship (and per fleet here) and kept while she is berthed. */
   function hangarPlan() {
-    if (!berthHangar()) { hangarCache = null; return null; }
-    var s = G.ship, port = G.sys && G.sys.byId ? G.sys.byId[s.docked] : null;
+    if (!hangarHere(false)) { hangarCache = null; return null; }
+    var s = G.ship, port = G.sys && G.sys.byId ? G.sys.byId[hangarPortId()] : null;
     if (!port) return null;
     var ships = walkShips();
     var key = port.id + '|' + (port.livery || 'civ') + '|' + (s.hullId || '') + '|' + ships.map(function (x) { return x.id + x.size; }).join(',') +
@@ -15870,10 +16562,12 @@
       yard: !!(Combat.isShipyard && Combat.isShipyard(port)),
       livery: port.livery || 'civ', outfitter: outfitterFor(port),
       ships: bo ? bo.ships : ships, others: bo ? bo.others : walkOthers(port),
-      berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0, sea: seaWalkSpec(port)
+      berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0, sea: seaWalkSpec(port),
+      view: !port.surface && !port.seaPlatform
     });
     if (!plan.hangar) return null;
     armHangar(plan);
+    armBayFloor(plan);
     hangarCache = { key: key, plan: plan };
     return plan;
   }
@@ -15951,6 +16645,8 @@
   /* The frame a station deck plan is drawn in: her hangar's when the plan
    * has her in it, the docked ship's otherwise (as before). */
   function stationFrameFor(p) {
+    /* A station's own bays: the frame of the bay in view (bayFrame). */
+    if (p && p.bays) { var bf = bayFrame(p, bayView(p).k); if (bf) return bf; }
     if (p && p.hangar && berthHangar()) return hangarFrame(p.hangar);
     var s = G.ship;
     return { pos: s.pos, right: s.right, up: s.up, fwd: s.fwd };
@@ -16071,11 +16767,14 @@
     var p = on && G.ship && G.ship.docked && G.sys && G.sys.byId ? G.sys.byId[G.ship.docked] : null;
     Render.setSurface(p || null, p ? stationSkin(p) : null, 'y');
   }
-  function queueHangarFromShip(cam) {
+  function queueHangarFromShip(cam, ctx) {
     if (!glLive() || !global.GLWorld || !global.GLWorld.queueMesh) return;
     if (seaBerth()) return;
     var hp = hangarPlan();
     if (!hp) return;
+    /* A station's own bay is the station model's (2026-12-21): only what
+     * the deck bolts to each berth is drawn into it. */
+    if (hp.bays) { queueBayFittings(ctx, cam, hp); return; }
     var F = hangarFrame(hp.hangar);
     Render.setIndoors(true);
     walkSurface(true);
@@ -16085,9 +16784,24 @@
     walkSurface(false);
     Render.setIndoors(false);
   }
-  function queueLive(cam, F, p) {
-    var lm = p.bays && global.Walk.liveMesh ? global.Walk.liveMesh(p) : null;
+  function queueLive(cam, F, p, sel) {
+    var lm = p.bays && global.Walk.liveMesh ? global.Walk.liveMesh(p, sel) : null;
     if (lm && lm.f.length) global.GLWorld.queueMesh(cam, F, lm, Render.M, F.up, 0);
+  }
+  /* BERTHED IN ONE OF THE STATION'S OWN BAYS (2026-12-21): the plan, where
+   * the view from her is the station model's berth with the deck's
+   * fittings in it, and none of hangarChase, hangarSeat or hangarAboard
+   * below applies - each of them means "the deck's hangar is the room and
+   * the model is left out", which is what Astra saw appear round her. The
+   * boom is clamped by the station's own walls again, as it is in flight,
+   * and the wheel zooms out through the cutaway as it does there. */
+  /* And on her stand at the end of the rail with the outer doors shut
+   * (restingArrivalPort, 2026-12-22): the fittings are there before she
+   * docks, not put in round her the frame she does. */
+  function bayBerthed() {
+    if (!glLive() || !hangarHere(true) || seaBerth()) return null;
+    var hp = hangarPlan();
+    return hp && hp.bays ? hp : null;
   }
 
   /* ---- THE CHASE CAMERA IN HER HANGAR (2026-10-31) -------------------------
@@ -16110,9 +16824,9 @@
   function hangarChaseRaw() {
     if (G.viewMode === 'cockpit' || G.walk || G.focus && !G.followShip) return null;
     if (typeof mapMode === 'function' && mapMode()) return null;
-    if (!glLive() || !berthHangar() || seaBerth()) return null;
+    if (!glLive() || !hangarHere(true) || seaBerth()) return null;
     var hp = hangarPlan();
-    return hp && hp.hangar ? hp : null;
+    return hp && hp.hangar && !hp.bays ? hp : null;
   }
   /* SEATED IN HER, BERTHED (2026-10-31). The same hangar out of her
    * windows: the view from the seat was still the station MODEL's bay, a
@@ -16121,9 +16835,9 @@
   function hangarSeat() {
     if (G.viewMode !== 'cockpit' || G.walk || G.eva) return null;
     if (typeof mapMode === 'function' && mapMode()) return null;
-    if (!glLive() || !berthHangar() || seaBerth()) return null;
+    if (!glLive() || !hangarHere(true) || seaBerth()) return null;
     var hp = hangarPlan();
-    return hp && hp.hangar ? hp : null;
+    return hp && hp.hangar && !hp.bays ? hp : null;
   }
   /* WALKING ABOARD HER, BERTHED (2026-11-18). Astra: "the ramp into the
    * station has flickering textures when looking down it from inside the
@@ -16139,7 +16853,7 @@
     if (!G.walk || G.eva) return null;
     if (!glLive() || !berthHangar() || seaBerth()) return null;
     var hp = hangarPlan();
-    return hp && hp.hangar ? hp : null;
+    return hp && hp.hangar && !hp.bays ? hp : null;
   }
 
   /* The longest boom, along the camera's own direction, that keeps the eye
@@ -16797,7 +17511,7 @@
     }
     /* Berthed: the hangar she stands in, down her ramp and out of her
      * windows. */
-    if (berthHangar()) queueHangarFromShip(cam);
+    if (berthHangar()) queueHangarFromShip(cam, ctx);
     var p = G.walk.plan, clip = shipWalkClip(cam);
     queueNpcs(cam);
     queueSelf(cam);
@@ -16830,7 +17544,7 @@
     /* In her hangar the floor is the hangar's, not a world's. */
     var gp = berthHangar() ? null : (Render.groundPatch ? Render.groundPatch(s) : null);
     if (gp && glLive()) global.GLWorld.queueMesh(cam, s, gp, Render.hullLength(s), sunDir, 0, null);
-    if (berthHangar()) queueHangarFromShip(cam);
+    if (berthHangar()) queueHangarFromShip(cam, ctx);
     if (roomQueued) Render.queueCockpitRoom(cam, cockpitShip(), { noPortals: true });
     queueSelf(cam);
     var p = G.walk.plan;
@@ -18481,7 +19195,7 @@
 
   /* Hand this frame's bodies to the GPU, in the docked ship's frame — the
    * frame both your own rooms and a station deck are drawn in. */
-  function queueNpcs(cam) {
+  function queueNpcs(cam, only) {
     var sc = npcScene, NG = global.NpcGL, s = G.ship;
     if (!sc || !NG || !glLive() || !global.Npc || !s) return;
     /* Your own crew are in your rooms, which on a tower hull are up in the
@@ -18493,8 +19207,12 @@
     var hpE = (!G.walk && sc.kind !== 'ship' && sc.plan && sc.plan.hangar) ? sc.plan.hangar : null;
     var eye = G.walk ? { x: G.walk.x, z: G.walk.z }
             : hpE && hpE.foot ? { x: hpE.foot.x, z: hpE.foot.z } : { x: 0, z: 0 };
+    /* `only`: which of them (drawBayWalk: the ones on your side of a
+     * berth's door - the rest are not where this frame would stand them). */
+    var scv = sc;
+    if (only && sc.people) { scv = Object.create(sc); scv.people = sc.people.filter(only); }
     NG.queue(cam, { pos: s.pos, right: s.right, up: s.up, fwd: s.fwd }, Render.M,
-             global.Npc.figures(sc, eye, 2));
+             global.Npc.figures(scv, eye, 2));
   }
 
   /* YOUR OWN BODY (2026-10-31): walk.js poses it (Walk.selfFigure) and it
@@ -18565,8 +19283,79 @@
     var p = dockedPort();
     return !!(p && p.seaPlatform);
   }
+  /* ==== THE BAR'S WINDOW ONTO THE PLANET (2026-12-22, walk.js barView) ====
+   * Astra picked an angled bay for it. The sea platform's trick again, in
+   * one room: standing in the bar of a station in orbit, draw() builds the
+   * walker's eye first, draws the world from it - the sky, the star, the
+   * planet under the station - and the deck over it, with the bay's pane
+   * as the window (GLWorld.queueWindows). Only in the bar: anywhere else
+   * on the deck nothing outside can be seen, so nothing outside is drawn,
+   * and the deck costs what it always did.
+   *
+   * What is left out of that world is THIS station. The deck plan is not
+   * laid inside the model (it stands in her hangar's frame, hangarFrame),
+   * so the model drawn from the walker's eye would be a shell between the
+   * pane and the planet; a bar is on the outside of the hull and looks
+   * away from it. Its traffic and outworks go with it (drawBody). The
+   * planet is tens of thousands of kilometres off, so the few hundred
+   * metres between the deck's frame and the real bar's place change
+   * nothing about where it is in the glass. */
+  function barViewWorld() {
+    if (!stationWalkGpu() || G.walk.plan.sea || !global.GLWorld.queueWindows || !global.Walk.panesFor) return false;
+    var p = dockedPort();
+    if (!p || p.surface || p.seaPlatform) return false;
+    var here = global.Walk.roomAt(G.walk.plan, G.walk.x, G.walk.z);
+    return !!(here && here.view);
+  }
+  /* The deck and the world through its glass, either kind. */
+  function walkWorld() { return seaWalkWorld() || barViewWorld(); }
+  /* ==== A STATION'S OWN BAY: THE STATION ROUND YOU (2026-12-21) ====
+   * The sea tube's trick the other way about. On foot in a bay the room
+   * IS the world - the station model's own berth, drawn from the walker's
+   * eye exactly as the seat sees it - and the deck adds its fittings to
+   * it (queueBayFittings). In the spine with a berth's door open, the
+   * open doorway is a pane (walk.js doorPanes) and the bay is seen
+   * through it. With every door shut there is nothing of the station in
+   * view and the deck is drawn alone, as it always was. */
+  function bayWalkWorld() {
+    if (!stationWalkGpu() || !G.walk.plan.bays || G.walk.plan.sea || !global.Walk.bayMesh) return false;
+    var p = dockedPort();
+    if (!p || p.seaPlatform || G.walk.plan.portId !== p.id) return false;
+    return bayView(G.walk.plan).world;
+  }
   function buildSeaWalkCam(cam, w, h) {
-    cam.buildWalker(stationFrameFor(G.walk.plan), G.walk, (G.walk.dy || 0) + (G.walk.eyeDy || 0), w, h - FBAR_H);
+    var F = stationFrameFor(G.walk.plan), eyeY = (G.walk.dy || 0) + (G.walk.eyeDy || 0);
+    cam.buildWalker(F, G.walk, eyeY, w, h - FBAR_H);
+    /* In the bar, the world behind its glass is drawn from a second camera,
+     * turned to put the planet in it (barSkyFrame), and that is the one
+     * handed back for the world pass. Only the way it looks is turned: the
+     * eye stays where the deck puts it. Anywhere else, `cam` itself. */
+    var sky = barViewWorld() ? barSkyFrame(F) : null;
+    if (!sky) return cam;
+    var turned = Object.assign(Object.create(Object.getPrototypeOf(cam)), cam);
+    turned.buildWalker(sky, G.walk, eyeY, w, h - FBAR_H);
+    turned.eye = cam.eye;
+    return turned;
+  }
+  /* THE PLANET IN THE BAR'S WINDOW, AT EVERY STATION (2026-12-23). A
+   * station's up is its orbit normal (Sim.stationBasis), so the planet is
+   * on the deck's horizon, and the window, on whichever wall the deck
+   * plan put it, saw it at about one station in nine. The deck is not
+   * laid in the model, so the bar is taken to be on the side of the hull
+   * that faces the planet: the world drawn behind its glass is the deck's
+   * frame turned (Walk.viewSky) so that the planet stands out of the
+   * window with its top edge just under level and the stars over it.
+   * Nothing on the deck moves. Null where there is no planet to turn to:
+   * a station round a star stays as it was rather than stare at the sun. */
+  function barSkyFrame(F) {
+    var plan = G.walk && G.walk.plan, p = dockedPort(), host = p && p.parentBody;
+    if (!plan || !host || host.kind === 'star' || !(host.radius > 0) || !global.Walk.viewSky) return null;
+    var room = global.Walk.roomAt(plan, G.walk.x, G.walk.z);
+    if (!room || !room.view) return null;
+    var ss = Sim.bodyState(p, G.sys, G.t), hs = Sim.bodyState(host, G.sys, G.t);
+    var to = V.sub(hs.pos, ss.pos), d = V.len(to);
+    if (!(d > host.radius)) return null;
+    return global.Walk.viewSky(F, room, to, Math.asin(host.radius / d));
   }
   /* Your pad's tube, as the shader's cut box (gl.js uBoxO): from the
    * hub's wall to just inside the drum, wider than the tube's collars and
@@ -18584,15 +19373,20 @@
   }
   /* ==== end of the sea platform's tube ==== */
 
-  function drawStationWalkGpu(ctx, cam, w, h) {
+  function drawStationWalkGpu(ctx, cam, w, h, world) {
     var p = G.walk.plan, F = stationFrameFor(p);
     /* On her ramp you are above the floor; under her belly, ducked. */
     cam.buildWalker(F, G.walk, (G.walk.dy || 0) + (G.walk.eyeDy || 0), w, h - FBAR_H);
+    if (p.bays && !p.sea && global.Walk.bayMesh) { drawBayWalk(ctx, cam, w, h, p, F, !!world); return; }
     /* The tube's panes, over the world draw() has just drawn: see
      * seaWalkWorld. Before the deck, which is tested against them. */
-    var panes = seaWalkWorld() ? global.Walk.panesFor(p) : null;
-    if (panes) global.GLWorld.queueWindows(cam, F, panes, Render.M);
-    if (p.hangar && berthHangar()) {
+    var panes = walkWorld() ? global.Walk.panesFor(p) : null;
+    var inHangarPass = !!(p.hangar && berthHangar());
+    /* In the mesh pass when the deck is (her hangar's plan); without a
+     * hangar the deck takes the cockpit pass, whose portals are the same
+     * depth-only windows (the bar's, barViewWorld). */
+    if (panes && inHangarPass) global.GLWorld.queueWindows(cam, F, panes, Render.M);
+    if (inHangarPass) {
       /* Her hangar: the deck, her, and her rooms through her open ramp -
        * all lit as a room. The deck goes through the mesh pass here, since
        * her rooms take the cockpit pass. */
@@ -18603,25 +19397,57 @@
       queueLive(cam, F, p);
       walkSurface(false);
       Render.drawShipModel(ctx, cam, G.ship, F.up, null);
-      drawBayHulls(ctx, cam, p, F);
       Render.setIndoors(false);
       if (Render.queueCockpitRoom && Render.cockpitGpu && Render.cockpitGpu()) Render.queueCockpitRoom(cam, cockpitShip(), { noPortals: true });
     } else {
       /* Her rooms, on foot: the cockpit pass, with her surface. */
       walkSurface(true);
-      global.GLWorld.queueCockpit(cam, F, null, global.Walk.meshFor(p), [], Render.M);
-      if (p.bays) {
-        Render.setIndoors(true);
-        queueLive(cam, F, p);
-        walkSurface(false);
-        drawBayHulls(ctx, cam, p, F);
-        Render.setIndoors(false);
-      }
+      global.GLWorld.queueCockpit(cam, F, panes, global.Walk.meshFor(p), [], Render.M);
       walkSurface(false);
     }
     queueNpcs(cam);
     queueSelf(cam);
     var room = global.Walk.roomAt(p, G.walk.x, G.walk.z);
+    drawInfoBoards(ctx, cam, p, room, F);
+    drawWalkLabels(ctx, cam, p, room, w, h, F, 2.4 + (G.walk.dy || 0));
+    drawWalkOverlay(ctx, w, h, room);
+  }
+  /* On a deck whose berths are the station's own (bayWalkWorld). `world`:
+   * the station has been drawn behind this, from the same eye. */
+  function drawBayWalk(ctx, cam, w, h, p, F, world) {
+    var W = global.Walk, M = Render.M, bv = bayView(p), room = W.roomAt(p, G.walk.x, G.walk.z);
+    if (world) {
+      /* In the station, tested against it: every berth's fittings and
+       * hulls, and yours with her rooms up her ramp. */
+      queueBayFittings(ctx, cam, p);
+      if (berthHangar() && dockedPort() && p.portId === dockedPort().id) {
+        Render.setIndoors(true);
+        Render.drawShipModel(ctx, cam, G.ship, G.ship.up, null);
+        Render.setIndoors(false);
+      }
+    }
+    if (!bv.inBay) {
+      /* From the spine: the bay through the open doorway, then the deck. */
+      /* Or, in the bar, its window onto the planet (barViewWorld): the
+       * world behind it was drawn without this station. */
+      var panes = world ? W.doorPanes(p) : (barViewWorld() ? W.panesFor(p) : null);
+      if (panes) global.GLWorld.queueWindows(cam, F, panes, M);
+      Render.setIndoors(true);
+      walkSurface(true);
+      global.GLWorld.queueMesh(cam, F, W.meshFor(p, 'interior'), M, F.up, 0);
+      queueLive(cam, F, p, 'interior');
+      walkSurface(false);
+      Render.setIndoors(false);
+    } else if (bv.k === p.mineAt && p.hangar && berthHangar() && Render.queueCockpitRoom && Render.cockpitGpu && Render.cockpitGpu()) {
+      Render.queueCockpitRoom(cam, cockpitShip(), { noPortals: true });
+    }
+    /* The people on this side of the door: in a bay, that bay's; in the
+     * spine, everybody who is not in one. */
+    queueNpcs(cam, function (person) {
+      var r = W.roomAt(p, person.x, person.z);
+      return bv.inBay ? r === room : !(r && r.bay);
+    });
+    queueSelf(cam);
     drawInfoBoards(ctx, cam, p, room, F);
     drawWalkLabels(ctx, cam, p, room, w, h, F, 2.4 + (G.walk.dy || 0));
     drawWalkOverlay(ctx, w, h, room);
@@ -19432,6 +20258,7 @@
     drawOwnHullFromBridge(ctx, cam);
     /* Berthed: her hangar out of the glass (hangarSeat). */
     if (hangarSeat()) { queueHangarFromShip(cam); }
+    else if (!G.walk && !G.eva && bayBerthed()) queueHangarFromShip(cam, ctx);
     var shell = G.showCockpitFrame ? Render.drawCockpitShell(ctx, cam, cockpitShip(), w, h, { furnitureLater: true }) : null;
     /* Your crew at their stations, behind you on the bridge deck. */
     if (shell && Render.cockpitGpu && Render.cockpitGpu()) queueNpcs(cam);
@@ -20362,6 +21189,10 @@
     { id: 'guns',    title: 'GUNS',    draw: function (ctx) { drawGunsPage(ctx); } },
     { id: 'survey',  title: 'SURVEY',  draw: function (ctx) { drawSurveyPage(ctx); } },
     { id: 'relay',   title: 'RELAY',   draw: function (ctx) { drawRelayPage(ctx); } },
+    /* The star's field (fieldview.js, 2026-12-21): the scanner's STAR
+     * layer, small enough to fly beside. Assigned on F5 PANELS like any
+     * other; added after the rest so no panel anyone has set moves. */
+    { id: 'star',    title: 'STAR',    draw: function (ctx) { drawStarPage(ctx); } },
     { id: 'blank',   title: 'OFF',     draw: null }
   ];
   var DASH_PAGE_BY_ID = {};
@@ -20956,8 +21787,15 @@
     row('hull', Math.max(0, Math.round(G.ship.hullHp)) + ' / ' + G.ship.hullMax,
         hullFrac < 0.25 ? '#ff5a5a' : hullFrac < 0.6 ? '#ffb86b' : '#7dffb0');
     if (G.ship.shield) {
-      row('shield', Math.round(G.ship.shieldHp) + ' / ' + Combat.MODULES.shield.cap,
-          G.ship.shieldHp > 5 ? '#7dfaff' : '#ffb86b');
+      /* RINGING FROM THE BRAKE (2026-12-21, shieldbrake.js): said on the
+       * same row, with the seconds left, in amber. A shield that is not
+       * recharging and will not give cover has to say why somewhere she is
+       * already looking; in deep space, with no wind to light the field,
+       * this is the only place it shows. Same row, not a new one: the
+       * panel is full and a new row would push FRAME off the bottom. */
+      var ringS = global.ShieldBrake && global.ShieldBrake.ringing(G.ship) ? Math.ceil(G.ship.shieldRing) : 0;
+      row('shield', Math.round(G.ship.shieldHp) + ' / ' + Combat.MODULES.shield.cap + (ringS ? ' ring ' + ringS + 's' : ''),
+          ringS ? '#ffb86b' : G.ship.shieldHp > 5 ? '#7dfaff' : '#ffb86b');
     }
     /* Gear, but only when it is DOWN. An indicator that is always lit is
      * wallpaper; one that appears only in the state you might have
@@ -21306,7 +22144,9 @@
       ctx.font = 'bold 12px ui-monospace, monospace';
       /* The ID in the ship's own colour, so the line you are reading and
        * the dot on the radar are the same ship without a lookup. */
-      ctx.fillStyle = L.phase === 'moored' ? MFD_DIM : '#9fd4ff';
+      /* A port's controller in amber and a ship in a fight in red, so the
+       * door and the trouble stand out from the traffic (2026-12-22). */
+      ctx.fillStyle = L.fight ? '#ff6b6b' : L.control ? '#ffd36b' : L.phase === 'moored' ? MFD_DIM : '#9fd4ff';
       ctx.fillText(L.id, 12, y);
       ctx.fillStyle = MFD_INK;
       ctx.fillText(clipText(L.text, Math.max(8, Math.floor((msgRight - msgX) / chW))), msgX, y);
@@ -21470,6 +22310,29 @@
       ? 'BROKEN at ' + firstBreak.name + ' - ' + to.name + ' is on the other chain; its news rides the freighters'
       : why + ', ' + to.name + ': ' + hops + ' hop' + (hops === 1 ? '' : 's') + ', ' + hops * Cs.HOP_H + ' h' +
         (Cs.liveSats(G, t).length ? '  ·  LIVE' : '  ·  no com-sat of yours: not read'), 74), 12, MFD_BODY_BOTTOM - 4);
+  }
+
+  /* THE STAR PAGE (2026-12-21): the star you are beside with its field
+   * drawn on it, the regions that are winding toward a storm, and in the
+   * strip the one line to act on - the storm she is in, else what the
+   * worst region would do. Astra asked for "a way in game for a pilot to
+   * view the star's twisting magnetic field lines"; the scanner's STAR
+   * layer is the full view and this is the one you leave up while flying.
+   * What it draws and says is fieldview.js, which is tested under node. */
+  function drawStarPage(ctx) {
+    var FV = global.FieldView, Sv = global.Survey;
+    if (!FV || !global.Stellar || G.hyper || !G.sys) {
+      mfdShell(ctx, 'STAR', G.hyper ? 'no star in slipspace' : 'no star model');
+      return;
+    }
+    var lvl = Sv && Sv.magLevel ? Sv.magLevel(G.ship) : 0;
+    var pic = FV.picture(G.sys, G.ship.pos, G.t, {});
+    var W = FV.words(pic, G.ship, lvl);
+    var wind = G.rad && G.rad.wind;
+    mfdShell(ctx, 'STAR  ·  FIELD' + (lvl ? '' : '  ·  no magnetometer: picture only'), clipText(FV.panelFoot(pic, W, wind), 62));
+    FV.drawPanel(ctx, MFD_W, { pic: pic, words: W, top: MFD_BODY_TOP, bottom: MFD_BODY_BOTTOM,
+                               now: performance.now() / 1000,
+                               ink: { head: MFD_INK, dim: MFD_DIM, hot: MFD_HOT } });
   }
 
   function drawSurveyPage(ctx) {
@@ -23419,7 +24282,14 @@
      * is nothing of the rest of the station to see either. Zoomed out past
      * its wall (G.hangarOut, 2026-11-02) hangarChase is null and the
      * station is drawn again — that, cut away round her, is the outside. */
-    if (b.kind === 'station' && G.ship.docked === b.id && (hangarChase() || hangarSeat() || hangarAboard())) return;
+    /* Seen from her own bar's window, the station you are in is not drawn:
+     * see barViewWorld. */
+    if (b.kind === 'station' && G.ship.docked === b.id && barViewWorld()) return;
+    /* And on her stand at the end of the rail, doors shut behind her: the
+     * same room, handed over before dockShip rather than at it
+     * (restingArrivalPort, 2026-12-22). */
+    if (b.kind === 'station' && (G.ship.docked === b.id || (G.ship.arrival && G.ship.arrival.port === b.id)) &&
+        (hangarChase() || hangarSeat() || hangarAboard())) return;
 
     if (b.kind === 'station') {
       /* Same scale rule as everything else: real geometry once it would
@@ -24356,22 +25226,28 @@
    * harder as the square root of its light (a soft lean, not a law - mass
    * loss does not follow luminosity tidily). Nought in deep space, nought
    * past where it would be invisible. Nearest star in the system wins. */
-  var WIND_K_AU = 0.6;
+  /* 2026-12-21: the rule itself moved to shieldbrake.js (windAt), unchanged,
+   * because the shield's ring now runs down by the same wind and the rules
+   * and the drawing must not disagree about what the wind is. WIND_K_AU
+   * went with it. */
   function stellarWind(pos) {
-    var stars = G.sys && (G.sys.stars || (G.sys.root ? [G.sys.root] : null));
-    if (!stars || !pos) return null;
-    var best = null;
-    for (var i = 0; i < stars.length; i++) {
-      var st = stars[i];
-      if (!st || st.kind !== 'star') continue;
-      var sp = Sim.bodyState(st, G.sys, G.t).pos;
-      var d = V.dist(pos, sp) / AU;
-      if (!(d > 0)) continue;
-      var k = WIND_K_AU * Math.sqrt(st.luminosity || 1) / (d * d);
-      if (!best || k > best.k) best = { k: Math.min(1, k), dir: V.scale(V.sub(sp, pos), 1 / (d * AU)) };
-    }
-    return best && best.k > 0.004 ? best : null;
+    return global.ShieldBrake ? global.ShieldBrake.windAt(pos, G.sys, G.t) : null;
   }
+  /* A SHIELD STILL RINGING FROM THE BRAKE (2026-12-21) glows brighter at
+   * rest and answers the wind harder: Astra's "brightening ... the shields
+   * respond to being impinged upon by solar wind". Both scale with how
+   * much ring is left (ShieldBrake.ringGlow, 1 at a full 24 s).
+   *
+   * MEASURED, not guessed (doctrine 6), on the software renderer, a Talon
+   * 0.8 AU from Mirven (wind 0.51), mean light over the shell beside the
+   * hull: idle 64.6; ringing 24 s, 82.0 at RING_LIT 0.25 and 88.1 at 0.40;
+   * ringing 12 s, 74.4 and 77.6. So 0.40: a third brighter than idle at a
+   * full ring, a fifth at half. What shows is mostly the wind's rose, which
+   * RING_WIND takes to its cap near a star; the floor alone (deep space, no
+   * wind) barely shows, which is why the STATUS panel also says she is
+   * ringing. A hit still out-shines it: a hit has its ripples, and fades
+   * the rose out. Not yet seen on a real GPU. */
+  var RING_LIT = 0.40, RING_WIND = 1.5;
   function playerShieldShell(ctx, cam) {
     var s = G.ship;
     var cap = s.shield ? Combat.MODULES.shield.cap : 0;
@@ -24414,7 +25290,9 @@
      * The ripple is an ordinary impact pointed down the nose: the same
      * spot-spread-dissipate curve, so it reads as the field, not a new
      * effect. */
-    lit = Math.max(lit, SHIELD_IDLE_LIT);
+    var ring = global.ShieldBrake ? global.ShieldBrake.ringGlow(s) : 0;
+    var idleLit = SHIELD_IDLE_LIT + RING_LIT * ring;
+    lit = Math.max(lit, idleLit);
     var hitLit = lit;
     var pulseAge = nowS - shieldWatch.pulseAt;
     if (pulseAge >= 0 && pulseAge <= Render.SHIELD_FLASH_LIFE) {
@@ -24427,7 +25305,10 @@
       /* The rose of the star's wind on a field at rest (render.js WIND_ROSE),
        * fading out while a hit has it lit in its own colour. */
       var wind = stellarWind(s.pos);
-      if (wind) wind.k *= 1 - Math.max(0, (hitLit - SHIELD_IDLE_LIT) / (1 - SHIELD_IDLE_LIT));
+      if (wind) {
+        wind.k = Math.min(1, wind.k * (1 + RING_WIND * ring));
+        wind.k *= 1 - Math.max(0, (hitLit - idleLit) / (1 - idleLit));
+      }
       Render.drawShellField(ctx, cam, s, shipLen(s), 'hull:' + (s.hullId || 'talon'),
                             s.shieldHp / cap, lit, live, nowS, heat, wind);
     } else {
@@ -25006,8 +25887,14 @@
                  '  ·  DOSE ' + dose.toFixed(dose < 1 ? 2 : 1) + ' Sv';
         var l2, c2 = '#9fc4d4';
         if (rex.storm > 0.01) {
+          /* What the shield lets in is no longer a constant (2026-12-21:
+           * its pips divide the leak, Stellar.braceOf), so it is on the
+           * line - the one number that moves when power goes to it. */
+          var rSt = global.Stellar, rLeak = rSt.SHIELD_LEAK / (rSt.braceOf ? rSt.braceOf(G.ship) : 1);
           l2 = 'IN STORM ' + rex.storm.toFixed(rex.storm < 1 ? 2 : 1) + ' P  ·  ' +
-               (G.ship.shield && G.ship.shieldHp > 0 ? 'SHIELD ' + Math.round(100 * G.ship.shieldHp / Combat.MODULES.shield.cap) + '%' : 'NO SHIELD');
+               (G.ship.shield && G.ship.shieldHp > 0
+                 ? 'SHIELD ' + Math.round(100 * G.ship.shieldHp / Combat.MODULES.shield.cap) + '%  ·  ' + Math.round(rLeak * 100) + '% GETS IN'
+                 : 'NO SHIELD');
           c2 = '#ff7a6a';
         } else if (soon) {
           l2 = 'STORM INBOUND  ' + fmtTime(soon.eta) + '  ·  ' + soon.peak.toFixed(soon.peak < 1 ? 2 : 1) + ' P';
@@ -25019,15 +25906,75 @@
           var have = [rfl.uvbc && 'UV-C/B', rfl.blue && 'UV-A/BLUE', rfl.hard && 'X/GAMMA'].filter(Boolean);
           l2 = rate >= 0.002 && want ? want : have.length ? 'FILTERS  ' + have.join(' · ') : 'NO FILTERS FITTED';
         }
-        var rw = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 24;
-        var rx = w - rw - 14, ry = top - 104;
-        panel(ctx, rx, ry, rw, 46, false);
+        /* THE WIND (2026-12-21), a third line while a storm is pushing
+         * her: how hard, how much of herself she is showing it, and what
+         * it has added to her speed so far. Green with her nose into it. */
+        var wd = rad.wind, l3 = null, c3 = '#ffd27a';
+        if (wd && wd.P >= 0.01) {
+          var wdv = G.radWind && G.radWind.at > G.t - 3600 ? G.radWind.dv * 1000 : 0;
+          l3 = 'WIND ' + fmtWindAcc(wd.a) + '  ·  ' +
+               (wd.nose >= RAD_WIND_NOSE_OK ? 'NOSE INTO IT' : 'SHOWING ' + Math.round(wd.sail * 100) + '% TO IT') +
+               '  ·  DRIFT ' + wdv.toFixed(wdv < 10 ? 1 : 0) + ' m/s';
+          if (wd.nose >= RAD_WIND_NOSE_OK) c3 = '#7dffb0';
+        }
+        var rw = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width, l3 ? ctx.measureText(l3).width : 0) + 24;
+        var rx = w - rw - 14, ry = top - 104 - (l3 ? 20 : 0);
+        panel(ctx, rx, ry, rw, l3 ? 66 : 46, false);
         ctx.fillStyle = rate >= 0.1 ? '#ff7a6a' : rate >= 0.01 || dose >= 1 ? '#ffd27a' : '#7dffb0';
         ctx.fillText(l1, rx + 12, ry + 18);
         ctx.fillStyle = c2;
         ctx.fillText(l2, rx + 12, ry + 38);
+        if (l3) { ctx.fillStyle = c3; ctx.fillText(l3, rx + 12, ry + 58); }
         ctx.restore();
       }
+    }
+
+    /* --- into the wind (2026-12-21) ---
+     * Astra: "turn into the wind to minimize course disturbance". While a
+     * storm worth naming is pushing her and her nose is not on it, where
+     * the nose should go: the ram scoop's marker, for the same reason (a
+     * ring with ticks on the glass when the place is in view, an arrow to
+     * it from the crosshair when it is not). It is where the storm blows
+     * FROM, which is its star unless two are at it at once. The two
+     * markers cannot meet: there is no wind inside an atmosphere
+     * (windSheltered), and the scoop only works in one. */
+    /* Shown by what the push would be beam-on, not by the storm: a bare
+     * hull takes a seventh of what a shielded one does (it is a poor
+     * sail), so the same storm that is worth turning a shielded ship for
+     * is not worth marking for her. 0.05 mm/s^2 is the storm-call's own
+     * 0.05 P on a shielded ship. */
+    var hw = rad && rad.wind;
+    if (hw && hw.a / hw.sail >= RAD_WIND_MARK_A && hw.nose < 0.97 && flying()) {
+      ctx.save();
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      var wcol = hw.nose >= RAD_WIND_NOSE_OK ? '#7dffb0' : '#ffd27a';
+      var wf = hw.from;
+      var wax = V.dot(wf, G.cam.r), way = V.dot(wf, G.cam.u), wal = Math.hypot(wax, way);
+      var wdx = wal > 1e-6 ? wax / wal : 0, wdy = wal > 1e-6 ? -way / wal : -1;
+      var wcx = w / 2, wcy = h / 2, wlx, wly;
+      var wp = G.cam.project(V.add(G.cam.eye, V.scale(wf, 1e3)));
+      ctx.lineWidth = 2.5; ctx.strokeStyle = wcol;
+      if (wp && !wp.behindEye && wp.x > 40 && wp.x < w - 40 && wp.y > 40 && wp.y < deckTop(h) - 40) {
+        ctx.beginPath(); ctx.arc(wp.x, wp.y, 13, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(wp.x - 21, wp.y); ctx.lineTo(wp.x - 13, wp.y);
+        ctx.moveTo(wp.x + 13, wp.y); ctx.lineTo(wp.x + 21, wp.y);
+        ctx.moveTo(wp.x, wp.y - 21); ctx.lineTo(wp.x, wp.y - 13);
+        ctx.stroke();
+        ctx.setLineDash([5, 6]); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(wcx, wcy); ctx.lineTo(wp.x, wp.y); ctx.stroke();
+        ctx.setLineDash([]);
+        wlx = wp.x + 26; wly = wp.y - 16;
+      } else {
+        Render.drawArrow(ctx, wcx + wdx * 40, wcy + wdy * 40, wdx, wdy, 60, wcol, 3, 12);
+        wlx = wcx + wdx * 130 - 44; wly = wcy + wdy * 130 - 6;
+      }
+      var wl = 'INTO THE WIND';
+      ctx.fillStyle = 'rgba(4,10,14,0.78)';
+      ctx.fillRect(wlx - 4, wly - 12, ctx.measureText(wl).width + 8, 17);
+      ctx.fillStyle = wcol;
+      ctx.fillText(wl, wlx, wly);
+      ctx.restore();
     }
 
     /* --- the ram scoop (2026-10-18) ---
@@ -25108,8 +26055,14 @@
       ctx.font = 'bold 12px ui-monospace, monospace';
       var hf = Math.min(1, (G.ship.heat || 0) / Sim.HEAT_LIMIT);
       var broke = !G.ship.silent;
+      /* 2026-12-21 (review): a shield ringing from a hard brake out of
+       * slipspace drops cover too (combat.js), and this strip had no word
+       * for it: she came out dark, the strip went amber and said nothing
+       * at all for twenty-four seconds. A refusal carries its reason. */
+      var ringing = global.ShieldBrake && global.ShieldBrake.ringing(G.ship);
       var why = G.ecmOn ? 'ECM IS ON' : (G.t < (G.silentBreakUntil || 0)) ? 'COVER BROKEN ' + Math.ceil(G.silentBreakUntil - G.t) + ' s'
-              : ((G.ship.throttle || 0) > Combat.SILENT.throttle) ? 'BURNING TOO HARD' : '';
+              : ((G.ship.throttle || 0) > Combat.SILENT.throttle) ? 'BURNING TOO HARD'
+              : ringing ? 'SHIELD RINGING ' + Math.ceil(G.ship.shieldRing) + ' s' : '';
       var sl = (broke ? why : 'SILENT RUNNING') + '  ·  heat ' + Math.round((G.ship.heat || 0)) + ' / ' + Sim.HEAT_LIMIT + '  ·  [SHIFT+X]';
       var sw2 = ctx.measureText(sl).width + 24, sx2 = (w - sw2) / 2, sy2 = h / 2 + 92;
       panel(ctx, sx2, sy2, sw2, 24, false);
@@ -27330,14 +28283,19 @@
        * checks exactly that — it drives Right down every row and asserts a
        * setting changed — and it caught this the first time as row 8. */
       { kind: 'choice', label: 'Render scale', key: '',
+        /* Auto last, so the three steps keep the places they had. */
         options: RENDER_SCALES.map(function (s) {
           return Math.round(s * 100) + '%' + (s === 1 ? ' — native' : ' — softer, faster');
-        }),
+        }).concat(['Auto — drops to 75% or 50% when frames are slow']),
         get: function () {
+          if (G.renderAuto) return RENDER_SCALES.length;
           var i = RENDER_SCALES.indexOf(G.renderScale);
           return i < 0 ? RENDER_SCALES.indexOf(1) : i;
         },
-        set: function (i) { setRenderScale(RENDER_SCALES[i]); } },
+        set: function (i) {
+          if (i === RENDER_SCALES.length) setRenderAuto();
+          else setRenderScale(RENDER_SCALES[i]);
+        } },
       /* Astra asked for the cutaway to be toggleable. Two ways since
        * 2026-10-30, when the furnished edge went: the laser cut, or no
        * hole at all. Stored as before (0 cut, 2 off; an old 1, "clean
@@ -28280,6 +29238,19 @@
       ['Shift+T', 'match orbit with the lock (kill relative velocity)'],
       ['Shift+L', 'follow the lock and hold station off it'],
       ['Shift+M', 'survey instruments on / off  —  off by default; warp held to 500× while on'],
+      ['', ''],
+      ['THE STAR AND ITS STORMS', ''],
+      ['Shift+F3, then J', 'STAR — the star\'s magnetic field, on the scanner (and F5, SURVEY)'],
+      ['', 'needs no instrument; a magnetometer adds the figures'],
+      ['', 'loops wind from blue to red: red can go at any moment'],
+      ['', 'inside the dashed ring, a region is pointed at you'],
+      ['[ / ]  (on STAR)', 'the next sun, where there is more than one'],
+      ['F5, PANELS', 'STAR is a page any cockpit screen can show'],
+      ['Shift+3', 'BRACE — shield power: at four pips less of a storm gets in'],
+      ['', 'and less of its wind pushes you (Shift+5 balances)'],
+      ['turn nose to the star', 'a storm\'s wind pushes a quarter as hard as beam-on;'],
+      ['', 'the INTO THE WIND arrow on the HUD points the way'],
+      ['', ''],
       ['F11', 'full screen (in the desktop build)'],
       ['click a panel', 'change what that screen shows'],
       ['B', 'respawn above your start world after a crash'],
@@ -28355,8 +29326,12 @@
   var SCALE_KEY = 'psg1|renderScale';
 
   function loadRenderScale() {
+    G.renderAuto = false;
     try {
-      var v = parseFloat(localStorage.getItem(SCALE_KEY));
+      var raw = localStorage.getItem(SCALE_KEY);
+      /* 'auto' starts at native and comes down if it has to. */
+      if (raw === 'auto') { G.renderAuto = true; return 1; }
+      var v = parseFloat(raw);
       if (RENDER_SCALES.indexOf(v) >= 0) return v;
     } catch (e) { /* storage can be absent or refuse */ }
     return 1;
@@ -28369,12 +29344,88 @@
   function setRenderScale(v) {
     if (RENDER_SCALES.indexOf(v) < 0) return;
     G.renderScale = v;
+    G.renderAuto = false;
     try { localStorage.setItem(SCALE_KEY, String(v)); } catch (e) {}
     resize();
     var pct = Math.round(v * 100);
     say('Render scale ' + pct + '%' +
         (v === 1 ? ' — native' : ' — everything upscaled, instruments included'), 3);
   }
+
+  /* ---- AUTO RESOLUTION (2026-12-22) -------------------------------------
+   * Astra's pick, for the Crawler (a Latitude 5424 with an RX 540): let the
+   * game choose the render scale. The same three steps as the row, chosen
+   * by how fast the frames come rather than by hand.
+   *
+   * WHAT IT WATCHES. The time between frames, smoothed over about a dozen
+   * (AUTO_EASE), and only while the world is on screen (flying, on foot,
+   * the orbit map): a page or the title card draws almost nothing, and
+   * judging the machine there would only send the scale up for the next
+   * time you fly. A frame more than half a second late is a load, not a
+   * slow machine, and starts the count again.
+   *
+   * WHEN IT MOVES. Slower than AUTO_SLOW (48 frames a second) for
+   * AUTO_DOWN seconds: one step down. Faster than AUTO_FAST (56, which a
+   * 60 Hz screen's own pace clears) for the wait: one step back up. The
+   * wait starts at AUTO_UP seconds and doubles, up to AUTO_UP_MAX, every
+   * time a step up turns out too much (slow again within AUTO_RETRY
+   * seconds), so a machine on the edge of a step settles below it instead
+   * of going up and down. Between the two speeds nothing moves. For
+   * AUTO_SETTLE seconds after a move the frames are not judged: the new
+   * size is still being set up.
+   *
+   * It is the same resize() a choice on the row makes, so the instruments
+   * soften with the world, as they do by hand. Nothing is announced: the
+   * point is that you should not have to think about it. */
+  var AUTO_SLOW = 1 / 48, AUTO_FAST = 1 / 56, AUTO_EASE = 0.08;
+  var AUTO_DOWN = 1.5, AUTO_UP = 8, AUTO_UP_MAX = 120, AUTO_RETRY = 4, AUTO_SETTLE = 0.75, AUTO_HITCH = 0.5;
+  var autoRes = null;
+  function autoResReset() {
+    autoRes = { ema: 0, slow: 0, fast: 0, settle: AUTO_SETTLE, wait: AUTO_UP, sinceUp: 1e9, moves: 0 };
+  }
+  autoResReset();
+  function setRenderAuto() {
+    G.renderAuto = true;
+    autoResReset();
+    try { localStorage.setItem(SCALE_KEY, 'auto'); } catch (e) {}
+    say('Render scale auto — ' + Math.round(G.renderScale * 100) + '% for now, moved for you as the frames allow', 3);
+  }
+  function autoResStep(v) {
+    G.renderScale = v;
+    autoRes.slow = 0; autoRes.fast = 0; autoRes.ema = 0;
+    autoRes.settle = AUTO_SETTLE;
+    autoRes.moves++;
+    resize();
+  }
+  /* `dt` is the time since the last frame, in seconds, unclamped. */
+  function autoRenderTick(dt) {
+    if (!G.renderAuto) return;
+    var a = autoRes;
+    var judging = !G.title && (flying() || mapMode());
+    if (!judging || !(dt > 0) || dt > AUTO_HITCH) { a.slow = 0; a.fast = 0; a.ema = 0; return; }
+    a.sinceUp += dt;
+    if (a.settle > 0) { a.settle -= dt; return; }
+    a.ema = a.ema ? a.ema + (dt - a.ema) * AUTO_EASE : dt;
+    if (a.ema > AUTO_SLOW) { a.slow += dt; a.fast = 0; }
+    else if (a.ema < AUTO_FAST) { a.fast += dt; a.slow = 0; }
+    else { a.slow = 0; a.fast = 0; }
+    var i = RENDER_SCALES.indexOf(G.renderScale);
+    if (i < 0) i = 0;
+    if (a.slow >= AUTO_DOWN && i < RENDER_SCALES.length - 1) {
+      if (a.sinceUp < AUTO_RETRY) a.wait = Math.min(AUTO_UP_MAX, a.wait * 2);
+      autoResStep(RENDER_SCALES[i + 1]);
+    } else if (a.fast >= a.wait && i > 0) {
+      autoResStep(RENDER_SCALES[i - 1]);
+      a.sinceUp = 0;
+    }
+  }
+  /* For test/autores.test.js. */
+  G.autoRes = {
+    tick: autoRenderTick,
+    state: function () { var o = {}; for (var k in autoRes) o[k] = autoRes[k]; return o; },
+    K: { SLOW: AUTO_SLOW, FAST: AUTO_FAST, DOWN: AUTO_DOWN, UP: AUTO_UP, UP_MAX: AUTO_UP_MAX,
+         RETRY: AUTO_RETRY, SETTLE: AUTO_SETTLE, HITCH: AUTO_HITCH, SCALES: RENDER_SCALES }
+  };
 
   /* HOW MANY REAL PIXELS A CSS PIXEL IS WORTH, in one place.
    *
@@ -28564,6 +29615,7 @@
     var last = performance.now();
     (function frame(now) {
       var dt = Math.min((now - last) / 1000, 0.1);
+      autoRenderTick((now - last) / 1000);
       last = now;
       G.fps = G.fps * 0.9 + (1 / Math.max(dt, 1e-4)) * 0.1;
       try {
@@ -28580,7 +29632,9 @@
          * flush. Out here there is exactly one exit and it cannot be
          * missed. Ordering within the frame does not matter: the GL canvas
          * is composited by the DOM, not by draw order. */
-        if (glLive()) global.GLWorld.end();
+        /* (glFlush is GLWorld.end, except on a covered frame that left the
+         * world layer alone: see glQuietFrame.) */
+        glFlush();
       } catch (err) {
         console.error(err);
         ctx.fillStyle = '#ff8080';
@@ -28595,6 +29649,12 @@
   /* The F4 row's "transfer to exit pad", for the console and for
    * padrelease.test, which drives it the way the row does. */
   G.exitTransfer = exitTransfer;
+  /* For test/autores.test.js: the Options page's rows, as the page builds them. */
+  G.optionRows = optionRows;
+  /* For shieldbrakeplay.test.js: coming out of the corridor without flying
+   * a whole jump each time, and reading the brake she is on. */
+  G.startArrival = startArrival;
+  G.arrivalNow = arrivalNow;
   G.miningStart = miningStart;   // crewoffer.test.js boots the link and counts who is aboard
   G.arrivalWatchStart = arrivalWatchStart;
   G.noGroundHere = noGroundHere;
@@ -28641,6 +29701,14 @@
   G.startWalk = startWalk;
   /* stationberths.test.js: the port's own berths and who is in them. */
   G.walkBerths = walkBerths;
+  /* And where each bay of that deck stands on the station itself, and
+   * what of it is floor (the bays are the model's own: 2026-12-21). */
+  G.bayFrame = bayFrame;
+  G.stationFrameFor = stationFrameFor;
+  G.barSkyFrame = barSkyFrame;
+  G.barViewWorld = barViewWorld;
+  G.bayView = bayView;
+  G.bayFloorOk = bayFloorOk;
   G.berthRoster = berthRoster;
   G.syncBerths = syncBerths;
   G.openAnalyser = openAnalyser;
@@ -28666,7 +29734,7 @@
    * from them was the probe, not the game. */
   G.step = function (dt) {
     update(dt || 0.016); draw();
-    if (glLive()) global.GLWorld.end();
+    glFlush();
   };
   /* The same object combat and missions are handed. Exposed so a test — or
    * a console — can put the ship through something the game would do to it

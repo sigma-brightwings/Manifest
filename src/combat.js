@@ -8955,8 +8955,13 @@
     }
     var s = G.ship;
     /* Silent, for Sim (heat, who notices you) and for the law (no ID). */
+    /* 2026-12-21: and not while the shield is still ringing from a hard
+     * brake out of slipspace (shieldbrake.js). A rung field is bright, and
+     * bright is the opposite of dark. The switch stays where she left it,
+     * so cover comes back by itself when the ring is out. */
     s.silent = !!(G.silentOn && hasShroud(s) && !s.docked && !s.landed && !G.ecmOn &&
-                  t >= (G.silentBreakUntil || 0) && !((s.throttle || 0) > SILENT.throttle));
+                  t >= (G.silentBreakUntil || 0) && !((s.throttle || 0) > SILENT.throttle) &&
+                  !(global.ShieldBrake && global.ShieldBrake.ringing(s)));
     /* Loud, for Sim.updateEncounters and the scan: a jammer is the
      * brightest thing on every scope in the system, with no ID code. */
     s.ecmLoud = !!(G.ecmOn && hasEcm(s) && !s.docked && !s.landed);
@@ -9035,6 +9040,12 @@
   }
   function toggleSilent(G, hooks) {
     if (!hasShroud(G.ship)) { if (hooks && hooks.say) hooks.say('No shroud suite fitted', 3); return false; }
+    /* Turning it ON while the shield rings from the brake is refused, with
+     * the reason and the wait (doctrine 5). Turning it off never is. */
+    if (!G.silentOn && global.ShieldBrake && global.ShieldBrake.ringing(G.ship)) {
+      if (hooks && hooks.say) hooks.say('Shield still ringing from the brake, no cover for ' + Math.ceil(G.ship.shieldRing) + ' s', 4);
+      return false;
+    }
     G.silentOn = !G.silentOn;
     if (G.silentOn) G.ecmOn = false;
     if (hooks && hooks.say) {
@@ -9291,6 +9302,22 @@
 
     // Shield regen, once things have been quiet for a moment.
     var s = G.ship;
+    /* A SHIELD RUNG BY THE BRAKE (2026-12-21, shieldbrake.js). Astra asked
+     * for a harder brake out of slipspace "at the cost of brightening or
+     * lengthening the amount of time the shields respond to being impinged
+     * upon by solar wind", and for the cost to be "Paid in shield". While
+     * the ring lasts the shield does not recharge. The ring runs down here,
+     * in game time, slower the harder the wind blows on her. The quiet
+     * count below is NOT reset by the ring and goes on counting through
+     * it, so the recharge starts as the ring ends (or when the quiet delay
+     * is served, whichever is later), not a second delay after it. */
+    var SBk = global.ShieldBrake;
+    var rung = !!(SBk && SBk.ringing(s));
+    if (rung) {
+      var wnd = SBk.windAt(s.pos, sys, t);
+      SBk.stepRing(s, wnd ? wnd.k : 0, Math.max(0, dtSim || 0));
+      rung = SBk.ringing(s);
+    }
     if (s.shield && s.shieldHp < MODULES.shield.cap) {
       /* QUIET IS COUNTED IN GAME TIME (2026-12-12 clock hunt). The delay
        * was read off the wall clock (`lastHitAt` is real milliseconds, for
@@ -9301,7 +9328,7 @@
        * quiet since is added up here, in the time the world ran. */
       if (s._shieldHitSeen !== s.lastHitAt) { s._shieldHitSeen = s.lastHitAt; s.shieldQuiet = 0; }
       s.shieldQuiet = (s.shieldQuiet || 0) + Math.max(0, dtSim || 0);
-      if (s.shieldQuiet > MODULES.shield.regenDelay) {
+      if (s.shieldQuiet > MODULES.shield.regenDelay && !rung) {
         /* Times the shields channel and the generator's health
          * (systems.js): 1 whole and balanced, nothing at all from a
          * generator under a fifth. */
@@ -10546,9 +10573,17 @@
     return global.ShipSystems ? global.ShipSystems.yardCost(ship) : 0;
   }
 
+  /* SCARS UNTIL A YARD (2026-12-21). Astra: "ship scars remain until
+   * repairs are done at a space port." A hull her crew mended from outside
+   * is sound and still scorched, so the yard has something to bill for:
+   * stripping and refinishing the plating (Scars.refinishCost). Nothing is
+   * added while the hull itself needs repair, since that bill covers it. */
+  function refinishCost(ship) {
+    return global.Scars ? global.Scars.refinishCost(ship, ship.hullHp, ship.hullMax) : 0;
+  }
   function repairCost(ship, G) {
     return Math.round((ship.hullMax - ship.hullHp) * 9) + deadPanelCount(G) * PANEL_REPAIR +
-           systemsRepairCost(ship);
+           systemsRepairCost(ship) + refinishCost(ship);
   }
 
   function repair(G) {
@@ -10558,6 +10593,7 @@
     G.ship.credits -= cost;
     patronFor(G, cost, 'repairs');
     G.ship.hullHp = G.ship.hullMax;
+    if (global.Scars) global.Scars.clear(G.ship);   // the yard strips the soot with the damage
     G.deadPanels = {};                 // the screens come back with the hull
     G.hullWarned = false;
     if (global.ShipSystems) {
@@ -10942,6 +10978,7 @@
     s.cargoCap = to.cargoCap;
     s.hullMax = to.hullMax;
     s.hullHp = to.hullMax;         // a new hull arrives whole
+    s.scars = []; s.scarSeq = 0;   // and unmarked; the old one's scars went with her (Fleet.record)
     s.sys = {}; s.repairJob = null;    // and so do her systems (systems.js)
     s.fit = moved.fit;             // the gear came across, replanned
     remapGroups(s, moved.moved);   // and so did which trigger it answers to
@@ -11213,6 +11250,8 @@
     s.cargoCap = h.cargoCap;
     s.hullMax = h.hullMax;
     s.hullHp = Math.min(rec.hullHp != null ? rec.hullHp : h.hullMax, h.hullMax);
+    /* Her scars are hers (scars.js): parked scorched, still scorched. */
+    if (global.Scars) global.Scars.unpack(s, rec.scars);
     /* Her conversions before her fit: the fit is keyed to them. */
     s.conv = rec.conv ? JSON.parse(JSON.stringify(rec.conv)) : null;
     /* Her systems are hers (systems.js): a ship parked with a cracked
@@ -11270,6 +11309,7 @@
     ship.thrusterCap = h.thrusterCap; ship.fuelCap = h.fuelCap;
     ship.cargoCap = h.cargoCap;
     ship.hullMax = h.hullMax; ship.hullHp = h.hullMax;
+    ship.scars = []; ship.scarSeq = 0;                    // and her plating unmarked (scars.js)
     ship.sys = {}; ship.repairJob = null; ship.air = 1;   // a new hull's systems (systems.js)
     /* And then the same kit a ship leaves the yard with — hand-written here
      * until it fell out of step with the yard and took piracy with it. See
@@ -11478,7 +11518,7 @@
     standoff: standoff, standoffOdds: standoffOdds, standoffPrice: standoffPrice, REPEL_S: REPEL_S,
     pushCargo: pushCargo, tickPushes: tickPushes, PUSH_S: PUSH_S,
     driveHit: driveHit, roll01: roll01, DRIVE_FAIL: DRIVE_FAIL, SURRENDER_RANGE_KM: SURRENDER_RANGE_KM,
-    repairCost: repairCost, repair: repair, deadPanelCount: deadPanelCount,
+    repairCost: repairCost, repair: repair, deadPanelCount: deadPanelCount, refinishCost: refinishCost,
     buyOutfit: buyOutfit, buyHull: buyHull,
     refitCockpit: refitCockpit, cockpitRefitCost: cockpitRefitCost, cockpitChoice: cockpitChoice,
     stripForRespawn: stripForRespawn

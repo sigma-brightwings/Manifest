@@ -29,6 +29,7 @@ global.window = global.window || global;
 require('../src/combat.js');
 require('../src/hulls.js');
 require('../src/outside.js');
+require('../src/scars.js');
 var Galaxy = require('../src/galaxy.js');
 var Save = require('../src/save.js');
 
@@ -348,6 +349,49 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
   check('an older save loads with neither: no deeds, nothing heard', Array.isArray(Gw3.warDeeds) && Gw3.warDeeds.length === 0 && Object.keys(Gw3.warsHeard).length === 0);
   Save.blank(Gw);
   check('a new career has done nothing in any war', Gw.warDeeds.length === 0 && Object.keys(Gw.warsHeard).length === 0);
+})();
+
+/* YOUR SCARS LAST UNTIL A YARD (2026-12-21). Astra: "ship scars remain
+ * until repairs are done at a space port" - so a reload is not a repair. */
+(function () {
+  var Sc = global.Scars, F = { right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
+  var Gs = bareCareer(1000);
+  Sc.add(Gs.ship, F, { x: 0, y: 1, z: 0 }, 0.2, 900, 'me');
+  Sc.add(Gs.ship, F, { x: 1, y: 0, z: 0 }, 0.05, 950, 'me');
+  var Gs2 = bareCareer(1000);
+  Save.restore(Gs2, JSON.parse(JSON.stringify(Save.snapshot(Gs))), {});
+  var a = Gs.ship.scars, b = Gs2.ship.scars;
+  check('your scars come back with the hull', b && b.length === 2 && b[0].kind === a[0].kind && b[1].dose === a[1].dose &&
+        Sc.sootAt(b[1]) === Sc.sootAt(a[1]), JSON.stringify(b && b.map(function (x) { return x.kind || x.dose; })));
+  var old = Save.snapshot(Gs); delete old.ship.scars;
+  var Gs3 = bareCareer(1000);
+  Gs3.ship.scars = [{ n: { x: 0, y: 1, z: 0 }, dose: 0.1 }];
+  Save.restore(Gs3, old, {});
+  check('an older save loads with a clean hull', Array.isArray(Gs3.ship.scars) && Gs3.ship.scars.length === 0);
+})();
+
+/* THE SHIELD'S RING (2026-12-21, the shield brake). One added number on the
+ * ship, seconds of ring left; a save from before it loads as not ringing,
+ * and the version does not move (doctrine 4). */
+(function () {
+  console.log('\n--- the shield ring ---');
+  var G = bareCareer(100);
+  G.ship.shieldRing = 17.5;
+  var snap = JSON.parse(JSON.stringify(Save.snapshot(G)));
+  var G2 = bareCareer(100);
+  Save.restore(G2, snap, {});
+  check('a ring of 17.5 s saves and loads', G2.ship.shieldRing === 17.5, String(G2.ship.shieldRing));
+  var old = JSON.parse(JSON.stringify(snap));
+  (function strip(o) {
+    if (!o || typeof o !== 'object') return;
+    if ('shieldRing' in o) delete o.shieldRing;
+    Object.keys(o).forEach(function (k) { strip(o[k]); });
+  })(old);
+  var G3 = bareCareer(100);
+  G3.ship.shieldRing = 9;
+  Save.restore(G3, old, {});
+  check('a save from before the ring loads as not ringing', G3.ship.shieldRing === 0, String(G3.ship.shieldRing));
+  check('the save version is still 6 (ring)', require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'save.js'), 'utf8').indexOf('var VERSION = 6;') > 0);
 })();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

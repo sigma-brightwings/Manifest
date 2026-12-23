@@ -100,6 +100,11 @@
   var LOBBY_D = 6;             // m: the berth lifts' lobby, out from the cargo hall's wall
   var BAY_TILE = 8;            // m: a bay's floor and wall plates (a room's are TILE)
   var DOOR_REACH_M = 3.4;      // m: a sliding door opens for a body this close
+  /* A berth's lock module (bayFitQuads): the stretch of the spine behind
+   * a berth's door, as it stands in the station's own bay. */
+  var GATE_LEN = 12;           // m along the spine
+  var GATE_WALL = 0.3;         // m of plating round it
+  var GATE_SIGN_UP = 0.6;      // m from its roof to the foot of the berth's sign
   var DOOR_TIME_S = 0.9;       // s: shut to open
 
   function sizeClass(hullSize) { return hullSize === 'S' ? 'S' : hullSize === 'M' ? 'M' : 'L'; }
@@ -213,7 +218,7 @@
       var isHangar = bay ? !!(hs && i === mineAt) : !!(hs && !hangarDone && sz === hangarSize);
       /* A station's berth is as big as it is; only the old list sizes one
        * to the hull in it. */
-      if (bay) { dim = bayDims(bay.floor); if (isHangar) hangarDone = true; }
+      if (bay) { dim = bayDims(bay.floor, bay.turn); if (isHangar) hangarDone = true; }
       else if (isHangar) { dim = hangarDims(hs.hangar); hangarDone = true; }
       var side = (i % 2 === 0) ? -1 : 1;
       var list = side < 0 ? west : east;
@@ -238,7 +243,11 @@
     berthRooms.forEach(function (br) {
       var wallX = br.side < 0 ? br.x1 : br.x0;
       /* A hangar's door is wide enough to bring a cargo cart through. */
-      var bd = door(spine, br, 'x', wallX, (br.z0 + br.z1) / 2, (br.hangar || br.bay) ? 3.2 : DOOR_W + (br.size === 'L' ? 1.2 : 0), DOOR_H + 0.3);
+      /* A bay's door is on the line of its stand (2026-12-21): the gangway
+       * from it runs straight to the park point, wherever in the bay's
+       * floor that is. */
+      var dAlong = br.bay ? Math.max(br.z0 + 2.2, Math.min(br.z1 - 2.2, br.park.Z0)) : (br.z0 + br.z1) / 2;
+      var bd = door(spine, br, 'x', wallX, dAlong, (br.hangar || br.bay) ? 3.2 : DOOR_W + (br.size === 'L' ? 1.2 : 0), DOOR_H + 0.3);
       /* A SLIDING DOOR, where the berth is the station's own: shut until
        * somebody walks up to it (updateDoors), so a bay is a room of its
        * own and not a hole in the corridor wall - and so a bay a hundred
@@ -278,6 +287,9 @@
     door(cargo, conc, 'z', hub, 0, 4.4, DOOR_H + 0.8);
     var bar = room('bar', 'bar', -cw / 2 - 12, -cw / 2, hub + 4, hub + 16, 3.6, 'The bar');
     door(conc, bar, 'x', -cw / 2, hub + 10, 2.4, DOOR_H);
+    /* THE BAR'S WINDOW (2026-12-22): at a station in orbit, where there is
+     * a planet under the deck to look at. See barView. */
+    if (opts.view) bar.view = barView(bar, -cw / 2 - 10);
     var hall = room('crewhall', 'crewhall', cw / 2, cw / 2 + 10, hub + 3, hub + 13, 3.4, 'Crew hall');
     door(conc, hall, 'x', cw / 2, hub + 8, 2.0, DOOR_H);
 
@@ -320,10 +332,14 @@
      * on it afterwards (setBerth). */
     if (bays) {
       berthRooms.forEach(function (br, k) {
-        var into = br.side < 0 ? -1 : 1, zc = (br.z0 + br.z1) / 2;
+        /* Beside the door, on the lock's face, and you step out of it
+         * onto the gangway (within its 3 m either side of the door's
+         * line): the bay's own floor is the station's, and it is not
+         * everywhere (main.js bayFloorOk). */
+        var into = br.side < 0 ? -1 : 1, zc = br.door ? (br.door.z0 + br.door.z1) / 2 : (br.z0 + br.z1) / 2;
         var wallX = br.side < 0 ? br.x1 : br.x0;
-        br.liftItem = item('berthlift', wallX + into * 0.7, zc - 3.6, '\u25B2  Lift  \u00B7  cargo hall and concourse',
-                           { berth: br.id, lift: 'hub', wall: into < 0 ? 'x1' : 'x0', arrive: { x: wallX + into * 2.2, z: zc - 3.6, yaw: into < 0 ? -Math.PI / 2 : Math.PI / 2 } });
+        br.liftItem = item('berthlift', wallX + into * 0.7, zc - 2.5, '\u25B2  Lift  \u00B7  cargo hall and concourse',
+                           { berth: br.id, lift: 'hub', wall: into < 0 ? 'x1' : 'x0', arrive: { x: wallX + into * 2.2, z: zc - 1.6, yaw: into < 0 ? -Math.PI / 2 : Math.PI / 2 } });
         var pz = lobby.z0 + 0.8 + lobby.pitch * (k + 0.5);
         br.callItem = item('berthlift', lobby.x0 + 0.7, pz, '\u25BC  Berth ' + (k + 1),
                            { berth: br.id, lift: 'berth', aim: true, wall: 'x0', arrive: { x: lobby.x0 + 2.2, z: pz, yaw: Math.PI / 2 } });
@@ -932,7 +948,10 @@
    * than her box - see seaLayout, where the plan has to stand on the rig. */
   function placeShip(br, hg) {
     var out = br.side < 0 ? -Math.PI / 2 : Math.PI / 2;
-    var th = br.noseIn ? -out : out, c = Math.cos(th), s = Math.sin(th);
+    var th = br.noseIn ? -out : out;
+    /* In a station's own bay she is turned as the bay is (placeBay). */
+    if (br.bay) th += br.bay.turn || 0;
+    var c = Math.cos(th), s = Math.sin(th);
     var b = hg.box, hcx = (b[0] + b[2]) / 2, hcz = (b[1] + b[3]) / 2;
     if (br.noseIn && hg.origin) { hcx = hg.origin.x; hcz = hg.origin.z; }
     /* In a real berth the room's middle is the BERTH's middle, so she
@@ -972,9 +991,10 @@
    * rotation and shift, kept on the room as `park`) - which is what lets
    * main.js draw a stranger's hull in her berth and yours in yours by the
    * one rule. */
-  function bayDims(floor) {
-    var y = floor.box;
-    return { w: y[3] - y[1], d: y[2] - y[0], h: Math.max(4, floor.h || 8) };
+  function bayDims(floor, turn) {
+    var y = floor.box, q = Math.abs(Math.sin(turn || 0)) > 0.5;
+    return q ? { w: y[2] - y[0], d: y[3] - y[1], h: Math.max(4, floor.h || 8) }
+             : { w: y[3] - y[1], d: y[2] - y[0], h: Math.max(4, floor.h || 8) };
   }
   function boxTo(T, b) {
     var cs = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(function (q) { return toStation(T, q[0], q[1]); });
@@ -982,7 +1002,11 @@
             Math.max.apply(null, cs.map(function (q) { return q.x; })), Math.max.apply(null, cs.map(function (q) { return q.z; }))];
   }
   function placeBay(br, bay) {
-    var th = br.side < 0 ? -Math.PI / 2 : Math.PI / 2, c = Math.cos(th), s = Math.sin(th);
+    /* `bay.turn` (2026-12-21): which side of the stand the station's lock
+     * is on - 0 astern of her, a quarter turn either way for a lock on her
+     * beam, a half for one ahead of her nose. The door is always on the
+     * spine's side of the room; it is the hull that is turned. */
+    var th = (br.side < 0 ? -Math.PI / 2 : Math.PI / 2) + (bay.turn || 0), c = Math.round(Math.cos(th)), s = Math.round(Math.sin(th));
     var fb = bay.floor.box, hcx = (fb[0] + fb[2]) / 2, hcz = (fb[1] + fb[3]) / 2;
     var RX = (br.x0 + br.x1) / 2, RZ = (br.z0 + br.z1) / 2;
     br.bay = bay;
@@ -991,6 +1015,8 @@
     /* What the dressing keeps clear (dressing.js reads hullBox): the whole
      * stand, whoever is or is not on it. */
     br.hullBox = br.stand;
+    /* The gangways (main.js walkBerths), on this floor. */
+    br.gangway = (bay.gangway || []).map(function (g) { return boxTo(br.park, g); });
   }
   /* Your hull's measure with this berth's floor in it, in the frame the
    * measure is in (her cockpit's metres, `origin` being where her own
@@ -1086,8 +1112,10 @@
      * of a ship of yours with no ramp to walk; the lift lobby if you have
      * no ship on this deck at all. */
     var mine = plan.bays[plan.mineAt], mi = mine && mine.occ && mine.occ.kind === 'mine' ? mine.hatchItem : null;
-    var away = mine && mine.side < 0 ? 1 : -1;
-    if (mi) plan.spawn = { x: mi.x + away * 1.6, z: mi.z, yaw: away > 0 ? Math.PI / 2 : -Math.PI / 2 };
+    /* A pace and a half astern of it, facing aft, whichever way the bay
+     * has her turned (placeBay's `turn`): on the gangway under her keel. */
+    var T = mine && mine.park;
+    if (mi && T) plan.spawn = { x: mi.x - T.sin * 1.6, z: mi.z - T.cos * 1.6, yaw: Math.PI + T.theta };
     else if (plan.lobby) plan.spawn = { x: plan.lobby.x1 - 1.5, z: (plan.lobby.z0 + plan.lobby.z1) / 2, yaw: Math.PI / 2 };
   }
 
@@ -1099,11 +1127,24 @@
    * Toward what is wanted and held there, so an open door does not shiver. */
   function updateDoors(plan, w, dt, hold) {
     var moved = false, step = Math.max(0, dt || 0) / DOOR_TIME_S;
-    for (var i = 0; i < plan.doors.length; i++) {
-      var d = plan.doors[i];
+    /* ONE BERTH'S DOOR AT A TIME, for the walker (2026-12-21): through an
+     * open one you see that berth's bay as the station really has it
+     * (main.js bayWalkWorld), and the view can be stood in only one bay's
+     * place. Two doors that face each other across the spine both used to
+     * open as you passed between them; now it is the nearer. */
+    var only = null, od = Infinity, i, d, cx, cz;
+    for (i = 0; w && i < plan.doors.length; i++) {
+      d = plan.doors[i];
+      if (!d.slide || d.berth === undefined) continue;
+      cx = d.axis === 'x' ? d.at : (d.x0 + d.x1) / 2; cz = d.axis === 'x' ? (d.z0 + d.z1) / 2 : d.at;
+      var dd = Math.hypot(w.x - cx, w.z - cz);
+      if (dd < DOOR_REACH_M && dd < od) { od = dd; only = d; }
+    }
+    for (i = 0; i < plan.doors.length; i++) {
+      d = plan.doors[i];
       if (!d.slide) continue;
-      var cx = d.axis === 'x' ? d.at : (d.x0 + d.x1) / 2, cz = d.axis === 'x' ? (d.z0 + d.z1) / 2 : d.at;
-      var near = w ? Math.hypot(w.x - cx, w.z - cz) < DOOR_REACH_M : false;
+      cx = d.axis === 'x' ? d.at : (d.x0 + d.x1) / 2; cz = d.axis === 'x' ? (d.z0 + d.z1) / 2 : d.at;
+      var near = w ? (d.berth !== undefined ? d === only : Math.hypot(w.x - cx, w.z - cz) < DOOR_REACH_M) : false;
       var want = (near || (hold && hold[d.id])) ? 1 : 0;
       var o = want ? Math.min(1, d.open + step) : Math.max(0, d.open - step);
       if (o !== d.open) moved = true;
@@ -1363,8 +1404,87 @@
     });
   }
 
+  /* ---- THE BAR'S WINDOW ONTO THE PLANET (2026-12-22) ------------------------
+   * Astra: "what would it take to be able to view out a window at the bar
+   * into open space, maybe set up so the bar has a good view of the nearby
+   * planet below it". And, asked whether a glass floor or an angled bay:
+   * "Angled bay".
+   *
+   * WHY ANGLED, AND WHY ITS FOOT IS ON THE FLOOR. This was written taking
+   * a station's frame to be radial, up away from the planet, so that the
+   * planet was straight under the floor. It is not (sim.js stationBasis:
+   * up is the orbit normal), and the sky behind the glass is now turned so
+   * the planet sits out of the window and below it whatever way the deck
+   * faces (viewSky, 2026-12-23); the angled glass is what lets that view
+   * reach low. The figures that follow are from the first reading. Measured over 268 stations in 30 seeds it is 5 to 95 degrees
+   * across, 26 typically, so its top edge is 42 to 87 degrees below level,
+   * 77 typically. A window in a wall cannot show that: through glass you
+   * see no lower than the glass's lowest edge, and from a standing eye a
+   * pane down to a sill at 0.55 m tops out near 69 degrees (the first cut
+   * of this, measured from the walker's closest stand). So the glass leans
+   * out over the floor from the wall at 2.7 m and comes down to the floor
+   * itself, 0.75 m into the room: walk up to it and look down past your
+   * feet, and the deepest view is about 80 degrees - the planet's limb for
+   * any planet over about 20 degrees across, with the stars over it.
+   * 0.75 m because the bar's tables (dressing.js) put no chair nearer the
+   * far wall than 0.8 m: nothing of the bar stands behind the glass.
+   *
+   * HOW IT IS A WINDOW. As the sea platform's tube is (tubeQuads, panesFor,
+   * GLWorld.queueWindows): the pane is left out of the deck's mesh and
+   * handed to main.js on its own, drawn depth-only over a world drawn from
+   * the walker's eye, and the wall and sill behind it are further than the
+   * glass, so they are not drawn there and the world shows. A sloped pane
+   * sitting INSIDE the room is what makes that work without cutting a hole:
+   * everything behind it is room, and nobody may stand there.
+   *
+   * On the wall the booth and the counter leave free (dressing.js dressBar:
+   * the counter's front, the booth at the far end of the same wall), and
+   * only where at least two metres are free. No draws: placed, not rolled,
+   * so no seed's bar changes but by the window itself. dressing.js dressBar
+   * makes the floor under the glass solid and keeps its wall ribs out from
+   * behind it. */
+  var VIEW_TOP = 2.7, VIEW_FOOT = 0.04, VIEW_OUT = 0.75;
+  function barView(room, counterFront) {
+    var bLen = Math.min(4, (room.x1 - room.x0) - 5.5);
+    var ua = counterFront + 1.2, ub = (bLen > 2 ? room.x1 - 1.0 - bLen : room.x1 - 1.5) - 0.5;
+    if (!(ub - ua >= 2)) return null;
+    return { side: 'z1', x0: ua, x1: ub, z: room.z1, top: VIEW_TOP, foot: VIEW_FOOT, out: VIEW_OUT };
+  }
+  /* The bay itself: the sloped pane (marked `pane`, so meshFor leaves it
+   * out and panesFor hands it over), a frame round it with a kick plate at
+   * its foot, and the two cheeks that close its ends against the wall. */
+  function viewQuads(room, out, pal) {
+    var v = room.view;
+    if (!v) return;
+    var zW = v.z - 0.02, zF = v.z - v.out, a = v.x0, b = v.x1, yT = v.top, yB = v.foot;
+    var frameC = shade(pal.wall, 0.45);
+    /* At height y, where the glass is across the room. */
+    function zAt(y) { return zF + (zW - zF) * (y - yB) / (yT - yB); }
+    var g = 0.06;                                    // the frame's width
+    out.push({ pts: [[a + g, yB + g, zAt(yB + g)], [b - g, yB + g, zAt(yB + g)], [b - g, yT - g, zAt(yT - g)], [a + g, yT - g, zAt(yT - g)]],
+               col: PANE_GLASS_2D, pane: true });
+    /* The frame, a centimetre into the room off the glass: the foot rail,
+     * the head rail, the two stiles, and a mullion every metre or so. */
+    function rail(x0, x1, y0, y1) {
+      var n = 0.012;
+      out.push({ pts: [[x0, y0, zAt(y0) - n], [x1, y0, zAt(y0) - n], [x1, y1, zAt(y1) - n], [x0, y1, zAt(y1) - n]], col: frameC });
+    }
+    rail(a, b, yB, yB + g); rail(a, b, yT - g, yT);
+    rail(a, a + g, yB, yT); rail(b - g, b, yB, yT);
+    var bays = Math.max(1, Math.round((b - a) / 1.1));
+    for (var k = 1; k < bays; k++) { var mx = a + (b - a) * k / bays; rail(mx - 0.025, mx + 0.025, yB, yT); }
+    /* A kick plate along the foot, where boots meet the frame. */
+    out.push({ pts: [[a, 0.002, zF - 0.1], [b, 0.002, zF - 0.1], [b, yB + 0.1, zF - 0.01], [a, yB + 0.1, zF - 0.01]], col: '#2b2f33' });
+    /* The cheeks: a triangle at each end, wall to glass, in the wall's
+     * colour, closing the bay along its length. */
+    [a, b].forEach(function (x) {
+      out.push({ pts: [[x, yB, zF], [x, yB, zW], [x, yT, zW]], col: shade(pal.wall, 0.8) });
+    });
+  }
+
   function roomQuads(plan, room, out) {
     var pal = palFor(plan, room), FT = room.bay ? BAY_TILE : TILE;
+    if (room.view) viewQuads(room, out, pal);
     for (var x = room.x0; x < room.x1 - 1e-6; x += FT) {
       var x1 = Math.min(room.x1, x + FT);
       for (var z = room.z0; z < room.z1 - 1e-6; z += FT) {
@@ -1484,9 +1604,10 @@
     if (plan._panes !== undefined) return plan._panes;
     var m = { v: [], f: [], c: [] };
     plan.rooms.forEach(function (r) {
-      if (r.kind !== 'tube' || !r.glazed) return;
+      if (!r.view && (r.kind !== 'tube' || !r.glazed)) return;
       var qs = [];
-      tubeQuads(r, qs, palFor(plan, r));
+      if (r.view) viewQuads(r, qs, palFor(plan, r));
+      else tubeQuads(r, qs, palFor(plan, r));
       qs.forEach(function (q) {
         if (!q.pane) return;
         var n = m.v.length;
@@ -1496,6 +1617,65 @@
     });
     plan._panes = m.f.length ? m : null;
     return plan._panes;
+  }
+
+  /* ---- THE SKY THROUGH THE BAR'S GLASS, TURNED TO THE PLANET (2026-12-23) ----
+   * Filming 1.9.0-a found the planet in the bar's window at about 15 of 139
+   * stations. The reason is in sim.js stationBasis: a station's up is its
+   * ORBIT NORMAL, not the way out from the planet (the note on barView
+   * above had that wrong), so the planet lies on the deck's horizon, and
+   * which way round the horizon depends on how the berth's deck is turned.
+   * At most stations the window looked the other way.
+   *
+   * The deck plan is not laid inside the station model (main.js
+   * barViewWorld leaves the model out of the world behind the glass for
+   * exactly that reason), so where the bar is on the hull is ours to say:
+   * it is on the side that faces the planet. That is done by turning the
+   * world drawn behind the glass, not the deck: the frame handed back here
+   * is the deck's frame turned so that the planet's centre is straight out
+   * of the window and below it, its top edge VIEW_LIMB under level, stars
+   * above. Nothing else on the deck moves - not the ship, the lifts, the
+   * berths or the doors - and only the world seen through this pane uses
+   * it. The turn is the smallest one that does it, so the rest of the sky
+   * is moved as little as it can be, and it holds as the station orbits
+   * (the planet keeps its place in the station's frame).
+   *
+   * `F` is the deck's frame ({ pos, right, up, fwd }, deck x, y, z), `room`
+   * the bar (room.view, barView), `toPlanet` the direction from the station
+   * to the planet's centre in world axes, `angR` the planet's angular
+   * radius from there. Pure arithmetic, so it is tested without a screen. */
+  var VIEW_LIMB = 10 * Math.PI / 180;
+  function viewOut(v) {
+    return v.side === 'z0' ? [0, 0, -1] : v.side === 'x1' ? [1, 0, 0] : v.side === 'x0' ? [-1, 0, 0] : [0, 0, 1];
+  }
+  function viewSky(F, room, toPlanet, angR) {
+    var v = room && room.view;
+    if (!v || !F || !toPlanet) return null;
+    function vec(o) { return [o.x, o.y, o.z]; }
+    function obj(a) { return { x: a[0], y: a[1], z: a[2] }; }
+    function norm(a) { var l = Math.hypot(a[0], a[1], a[2]); return l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : null; }
+    function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+    function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+    var R = vec(F.right), U = vec(F.up), Fw = vec(F.fwd);
+    function world(d) { return [R[0] * d[0] + U[0] * d[1] + Fw[0] * d[2], R[1] * d[0] + U[1] * d[1] + Fw[1] * d[2], R[2] * d[0] + U[2] * d[1] + Fw[2] * d[2]]; }
+    /* Out of the window and down: the planet's centre this far below level
+     * puts its top edge VIEW_LIMB below it; straight down at the most. */
+    var o = viewOut(v), dip = Math.min(Math.PI / 2, Math.max(0, angR || 0) + VIEW_LIMB);
+    var t = norm(world([o[0] * Math.cos(dip), -Math.sin(dip), o[2] * Math.cos(dip)]));
+    var p = norm(vec(toPlanet));
+    if (!t || !p) return null;
+    var k = cross(t, p), s = Math.hypot(k[0], k[1], k[2]), c = dot(t, p);
+    var ang;
+    if (s < 1e-9) {
+      if (c > 0) return { pos: F.pos, right: F.right, up: F.up, fwd: F.fwd };
+      k = R; ang = Math.PI;                          // straight behind: any axis across it
+    } else { k = [k[0] / s, k[1] / s, k[2] / s]; ang = Math.atan2(s, c); }
+    var cs = Math.cos(ang), sn = Math.sin(ang);
+    function turn(a) {                               // Rodrigues, about k
+      var kx = cross(k, a), kd = dot(k, a) * (1 - cs);
+      return [a[0] * cs + kx[0] * sn + k[0] * kd, a[1] * cs + kx[1] * sn + k[1] * kd, a[2] * cs + kx[2] * sn + k[2] * kd];
+    }
+    return { pos: F.pos, right: obj(turn(R)), up: obj(turn(U)), fwd: obj(turn(Fw)) };
   }
 
   function boxQuads(b, y0, y1, col, out) {
@@ -1648,8 +1828,14 @@
     uv.forEach(function (t) { u0 = Math.min(u0, t[0]); u1 = Math.max(u1, t[0]); v0 = Math.min(v0, t[1]); v1 = Math.max(v1, t[1]); });
     return uv.map(function (t) { return [t[0] - u0, t[1] - v0, u1 - u0, v1 - v0]; });
   }
-  function meshFor(plan) {
-    if (plan._mesh) return plan._mesh;
+  /* `part` 'interior' (2026-12-21): everything but the station's own bays
+   * - their floors, walls, panels and dressing. With the GPU a bay is the
+   * station model's own (main.js bayWalkWorld) and only its fittings are
+   * the deck's (bayMesh); the 2D painter still draws the box. */
+  function meshFor(plan, part) {
+    var inner = part === 'interior' && plan.bays;
+    if (inner && plan._meshIn) return plan._meshIn;
+    if (!inner && plan._mesh) return plan._mesh;
     var quads = [];
     /* The trim stripe lies ON its wall. The painter's sort kept it in front
      * with a bias; a depth buffer needs it actually in front, so it is
@@ -1674,6 +1860,7 @@
       return null;
     };
     plan.rooms.forEach(function (r) {
+      if (inner && r.bay) return;
       var from = quads.length;
       roomQuads(plan, r, quads);
       /* The room's own floor, in its own material (gl.js surfMat): tiles
@@ -1704,7 +1891,7 @@
     });
     plan.items.forEach(function (it) {
       var r = roomAt(plan, it.x, it.z);
-      if (!r) return;
+      if (!r || (inner && r.bay)) return;
       if (it.term) termQuads(it, quads);
       else if (it.counter && !it.prop) boxQuads(it.counter, 0, 1.05, it.kind === 'bar' ? '#6b4a33' : '#3f5560', quads);
       /* A station's own berth has no hatch in its wall: the ship is in
@@ -1712,13 +1899,17 @@
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
       if (it.kind === 'berthlift') liftQuads(it, quads);
     });
+    var bayIds = {};
+    if (inner) plan.bays.forEach(function (b) { bayIds[b.id] = true; });
     if (plan.dress) Object.keys(plan.dress).forEach(function (id) {
+      if (bayIds[id]) return;
       plan.dress[id].forEach(function (q) { quads.push(q); });
     });
     /* Each face's material (gl.js surfMat) and, per vertex, where on its
      * own quad it is in metres - u along the quad's first edge, v across
      * it, and the quad's width and height - so the shader lays a plank,
      * a tile or a booth's buttons on the quad itself. */
+    if (inner) { plan._meshIn = quadsToMesh(quads); return plan._meshIn; }
     plan._mesh = quadsToMesh(quads);
     return plan._mesh;
   }
@@ -1782,6 +1973,7 @@
     return into > 0 ? function (u, v, d) { return [wallX + d, v, z0 + u]; }
                     : function (u, v, d) { return [wallX - d, v, z0 - u]; };
   }
+  function signTall(lines, h) { return h * 1.25 + (lines.length - 1) * (h + h * 0.55) + h * 0.55 * 2; }
   function signOn(out, P, lines, col, top, h, room) {
     var gap = h * 0.55, wide = 0;
     lines.forEach(function (ln, i) { wide = Math.max(wide, ln.length * (i ? h : h * 1.25) * 0.95); });
@@ -1812,13 +2004,23 @@
         /* Over the door on the spine (the spine is on the side the bay is
          * not), and over it inside, where a bay has the height. */
         signOn(out, wallP(d.at, -into, zc), br.sign.lines, br.sign.col, BAY_SPINE_H - 0.12, 0.2, d.a === br.id ? d.b : d.a);
-        var big = Math.max(0.45, Math.min(1.0, (br.y1 - d.h - 1.2) / 7));
-        signOn(out, wallP(d.at, into, zc), br.sign.lines, br.sign.col, Math.min(br.y1 - 0.4, d.h + 0.8 + big * 7), big, br.id);
+        /* The one in the bay stands on the roof of the berth's lock
+         * (bayFitQuads; GATE_SIGN_UP over it, on two posts), its foot at
+         * one height whatever it says: letters 0.7 m tall, the size that
+         * was read across Threshold Dock's bay from the next berth's
+         * stand. It used to hang as high as the bay's box was tall; the
+         * box is not drawn any more and the lock is what it is fixed to. */
+        var big = 0.7, from = out.length;
+        signOn(out, wallP(d.at, into, zc), br.sign.lines, br.sign.col, BAY_SPINE_H + GATE_WALL + GATE_SIGN_UP + signTall(br.sign.lines, big), big, br.id);
+        for (var q = from; q < out.length; q++) out[q].bay = br.index;
       }
+      var lf = out.length;
       doorLeaves(out, d);
+      for (var q2 = lf; q2 < out.length; q2++) out[q2].leaf = br.index;
     });
     plan._live = out;
     plan._liveMesh = null;
+    plan._liveSel = {};
     return out;
   }
   /* Two leaves that part from the middle into the wall, a hazard band
@@ -1848,11 +2050,159 @@
       out.push({ pts: [Q(ed, 0, -T), Q(ed, 0, T), Q(ed, d.h, T), Q(ed, d.h, -T)], col: '#262b31', room: d.a });
     });
   }
-  function liveMesh(plan) {
+  /* `sel`: nothing for all of it (the old deck); 'interior' for what is
+   * seen from the spine (its signs, every door's leaves); a berth's index
+   * for what is seen from in that bay (its sign, its door's leaves). */
+  function liveMesh(plan, sel) {
     if (!plan.bays) return null;
-    var q = liveQuads(plan);
-    if (!plan._liveMesh) plan._liveMesh = quadsToMesh(q.filter(function (x) { return !x.dup; }));
-    return plan._liveMesh.f.length ? plan._liveMesh : null;
+    var q = liveQuads(plan), m;
+    if (sel === undefined) {
+      if (!plan._liveMesh) plan._liveMesh = quadsToMesh(q.filter(function (x) { return !x.dup; }));
+      m = plan._liveMesh;
+    } else {
+      m = plan._liveSel[sel];
+      if (!m) m = plan._liveSel[sel] = quadsToMesh(q.filter(function (x) {
+        if (x.dup) return false;
+        return sel === 'interior' ? x.bay === undefined : (x.bay === sel || x.leaf === sel);
+      }));
+    }
+    return m.f.length ? m : null;
+  }
+  /* ---- A BERTH'S FITTINGS IN THE STATION'S OWN BAY (2026-12-21) ----------
+   * Astra, the day the permanent bays went in: "These berths spawn in
+   * around the ship once it is moved on rail to its destination. The
+   * interiors of stations have no actual geometry which is walkable.
+   * Perhaps once the ship is in its berthed area, you can have a door OPEN
+   * to the market/rest of station."
+   *
+   * The bay was permanent but it was still a box of the deck's, drawn in
+   * place of the station model's berth the moment she docked. So with the
+   * GPU the box is not drawn at all (meshFor 'interior'): the berth is the
+   * model's, the one the rail carried her into. What the deck adds to it
+   * is what a station would bolt to a berth, the same at every berth
+   * whoever is in it:
+   *   the lock     the 12 m of spine behind the berth's door, as a module
+   *                standing at the edge of the stand, the sliding door in
+   *                its face, the berth's sign on its roof, the lift panel
+   *                beside the door;
+   *   the gangway  a deck from that door to the park point and along the
+   *                stand's keel line, because the model's own floor is a
+   *                pad some 20 m across at most berths and nothing at all
+   *                at others (measured: main.js walkBerths);
+   *   the arm      the lock's trunk back to the station's structure.
+   * MEASURED FIRST (doctrine 6): cast astern of every berth of kawartha's
+   * nine station models, most have NO wall within 300 m - a bay is an open
+   * volume with a pad in it - so "a door in the bay's wall" does not exist
+   * to be opened; and where there is a wall (a ground pad site's, 10 m
+   * astern) it is nearer than a hull is long. Hence a module of its own,
+   * on whichever side of the stand has the room (bay.turn).
+   * One mesh per berth, in the plan's metres; main.js draws each in the
+   * frame that stands its bay on the real berth (bayFrame). */
+  function bayFitQuads(plan, br, out) {
+    var d = br.door;
+    if (!d) return;
+    var into = br.side < 0 ? -1 : 1, wx = d.at, zc = (d.z0 + d.z1) / 2, hw = (d.z1 - d.z0) / 2;
+    var z0 = zc - GATE_LEN / 2, z1 = zc + GATE_LEN / 2, H = BAY_SPINE_H + GATE_WALL, lo = -0.45;
+    var far = wx - into * SPINE_W, back = far - into * GATE_WALL;
+    var spine = plan.rooms.filter(function (r) { return r.id === d.a || r.id === d.b; }).filter(function (r) { return r !== br; })[0];
+    var pal = palFor(plan, spine || br), shell = '#4d565f', dark = '#2c3238';
+    function X(x, y, za, zb, yb) { return [[x, y, za], [x, y, zb], [x, yb, zb], [x, yb, za]]; }
+    function Zq(z, xa, xb, y, yb) { return [[xa, y, z], [xb, y, z], [xb, yb, z], [xa, yb, z]]; }
+    function Yq(y, xa, xb, za, zb) { return [[xa, y, za], [xb, y, za], [xb, y, zb], [xa, y, zb]]; }
+    /* The shell: its face to the bay with the doorway in it, the ends, the
+     * back, the roof and the skirt under it. */
+    out.push({ pts: X(wx, lo, z0, zc - hw, H), col: shell });
+    out.push({ pts: X(wx, lo, zc + hw, z1, H), col: shell });
+    out.push({ pts: X(wx, d.h, zc - hw, zc + hw, H), col: shell });
+    out.push({ pts: X(wx, lo, zc - hw, zc + hw, 0), col: dark });
+    out.push({ pts: X(back, lo, z0, z1, H), col: shade(shell, 0.8) });
+    out.push({ pts: Zq(z0, wx, back, lo, H), col: shade(shell, 0.9) });
+    out.push({ pts: Zq(z1, wx, back, lo, H), col: shade(shell, 0.9) });
+    out.push({ pts: Yq(H, wx, back, z0, z1), col: shade(shell, 1.1) });
+    out.push({ pts: Yq(lo, wx, back, z0, z1), col: dark });
+    /* A hazard frame round the doorway and a lit strip over it, a
+     * centimetre and a half proud of the face. */
+    var pf = wx + into * 0.015;
+    [[zc - hw - 0.22, zc - hw, 0, d.h + 0.22], [zc + hw, zc + hw + 0.22, 0, d.h + 0.22], [zc - hw, zc + hw, d.h, d.h + 0.22]].forEach(function (f) {
+      out.push({ pts: X(pf, f[2], f[0], f[1], f[3]), col: '#d9a521', bias: -0.02 });
+    });
+    out.push({ pts: X(pf, d.h + 0.34, zc - hw, zc + hw, d.h + 0.46), col: '#e8f4ff', lit: true, bias: -0.05 });
+    /* Inside it, what the open door shows: the spine's own floor, far
+     * wall and deckhead in the spine's colours, its light, and the
+     * corridor going on dark either way. */
+    var e = 0.02;
+    out.push({ pts: Yq(e, wx, far, z0 + e, z1 - e), col: pal.floor });
+    out.push({ pts: Yq(BAY_SPINE_H, wx, far, z0 + e, z1 - e), col: pal.ceil });
+    out.push({ pts: X(far + into * e, 0, z0 + e, z1 - e, BAY_SPINE_H), col: shade(pal.wall, 0.85) });
+    out.push({ pts: Zq(z0 + e, wx, far, 0, BAY_SPINE_H), col: shade(pal.wall, 0.35) });
+    out.push({ pts: Zq(z1 - e, wx, far, 0, BAY_SPINE_H), col: shade(pal.wall, 0.35) });
+    var mx = wx - into * SPINE_W / 2;
+    out.push({ pts: Yq(BAY_SPINE_H - 0.02, mx - 0.25, mx + 0.25, z0 + 1, z1 - 1), col: '#e8f4ff', lit: true, bias: -0.05 });
+    /* The sign's two posts, roof to the sign's foot. */
+    [zc - 1.6, zc + 1.6].forEach(function (pz) {
+      boxQuads([Math.min(wx, wx - into * 0.16), pz - 0.08, Math.max(wx, wx - into * 0.16), pz + 0.08], H, H + GATE_SIGN_UP + 0.1, dark, out);
+    });
+    /* The lift's panel, on the face beside the door. */
+    if (br.liftItem) liftQuads(br.liftItem, out);
+    /* The gangways: a deck 3 cm over the pad's level (the model's own pad
+     * is at 0 where it has one, and two faces at one height fight), each
+     * a hair over the last where two cross, a kerb light down each side. */
+    (br.gangway || []).forEach(function (g, i) {
+      var y = 0.03 + i * 0.004, wide = (g[2] - g[0]) < (g[3] - g[1]);
+      out.push({ pts: Yq(y, g[0], g[2], g[1], g[3]), col: '#59626b' });
+      out.push({ pts: Yq(lo + 0.1, g[0], g[2], g[1], g[3]), col: dark });
+      out.push({ pts: X(g[0], lo + 0.1, g[1], g[3], y), col: shade('#59626b', 0.7) });
+      out.push({ pts: X(g[2], lo + 0.1, g[1], g[3], y), col: shade('#59626b', 0.7) });
+      out.push({ pts: Zq(g[1], g[0], g[2], lo + 0.1, y), col: shade('#59626b', 0.7) });
+      out.push({ pts: Zq(g[3], g[0], g[2], lo + 0.1, y), col: shade('#59626b', 0.7) });
+      var k = 0.14, ky = y + 0.004;
+      if (wide) {
+        out.push({ pts: Yq(ky, g[0] + 0.1, g[0] + 0.1 + k, g[1], g[3]), col: '#d9a521', lit: true, bias: -0.05 });
+        out.push({ pts: Yq(ky, g[2] - 0.1 - k, g[2] - 0.1, g[1], g[3]), col: '#d9a521', lit: true, bias: -0.05 });
+      } else {
+        out.push({ pts: Yq(ky, g[0], g[2], g[1] + 0.1, g[1] + 0.1 + k), col: '#d9a521', lit: true, bias: -0.05 });
+        out.push({ pts: Yq(ky, g[0], g[2], g[3] - 0.1 - k, g[3] - 0.1), col: '#d9a521', lit: true, bias: -0.05 });
+      }
+    });
+    /* The arm: a square trunk from the lock's back to where the station's
+     * own structure is (bay.arm: a direction in the park frame, y up, and
+     * a length; main.js casts for it). */
+    var arm = br.bay && br.bay.arm;
+    if (arm && arm.len > 1) {
+      var T = br.park, a = [arm.dir[0] * T.cos + arm.dir[2] * T.sin, arm.dir[1], -arm.dir[0] * T.sin + arm.dir[2] * T.cos];
+      var u = Math.abs(a[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+      var v = [a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]];
+      var vl = Math.hypot(v[0], v[1], v[2]) || 1; v = [v[0] / vl, v[1] / vl, v[2] / vl];
+      u = [v[1] * a[2] - v[2] * a[1], v[2] * a[0] - v[0] * a[2], v[0] * a[1] - v[1] * a[0]];
+      var o = [(wx + back) / 2, H / 2 - 0.2, zc], hs = 1.5;
+      var at = function (su, sv, t) { return [o[0] + u[0] * su + v[0] * sv + a[0] * t, o[1] + u[1] * su + v[1] * sv + a[1] * t, o[2] + u[2] * su + v[2] * sv + a[2] * t]; };
+      [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]].forEach(function (f, n) {
+        out.push({ pts: [at(f[0] * hs, f[1] * hs, 0), at(f[2] * hs, f[3] * hs, 0), at(f[2] * hs, f[3] * hs, arm.len), at(f[0] * hs, f[1] * hs, arm.len)],
+                   col: shade('#3f474f', n % 2 ? 0.8 : 1) });
+      });
+    }
+  }
+  function bayMesh(plan, k) {
+    var br = plan.bays && plan.bays[k];
+    if (!br) return null;
+    plan._bayMesh = plan._bayMesh || {};
+    if (!plan._bayMesh[k]) { var q = []; bayFitQuads(plan, br, q); plan._bayMesh[k] = quadsToMesh(q); }
+    return plan._bayMesh[k].f.length ? plan._bayMesh[k] : null;
+  }
+  /* The open part of every berth's doorway, as panes (the mesh panesFor
+   * gives for a sea tube's glazing): from the spine, the bay is the world
+   * drawn first and seen through them (main.js, GLWorld.queueWindows).
+   * Null while every one is shut. */
+  function doorPanes(plan) {
+    var m = { v: [], f: [], c: [] };
+    (plan.bays || []).forEach(function (br) {
+      var d = br.door;
+      if (!d || !(d.open > 0.02)) return;
+      var half = (d.z1 - d.z0) / 2, vis = half * (1 - d.open), n = m.v.length;
+      m.v.push([d.at, 0, d.z0 + vis], [d.at, 0, d.z1 - vis], [d.at, d.h, d.z1 - vis], [d.at, d.h, d.z0 + vis]);
+      m.f.push([n, n + 1, n + 2], [n, n + 2, n + 3]); m.c.push('#000000', '#000000');
+    });
+    return m.f.length ? m : null;
   }
   /* A lift's doorway on the wall behind its panel: a dark recess in a lit
    * frame, the colour of the way it goes (green up to the hub, red down
@@ -2040,9 +2390,10 @@
     hangarToShip: toShip, hangarToStation: toStation, HANGAR_MARGIN: HANGAR_MARGIN, armHangar: armHangar,
     layout: layout, standable: standable, roomAt: roomAt,
     setBerth: setBerth, updateDoors: updateDoors, liveMesh: liveMesh, liveQuads: liveQuads,
+    bayMesh: bayMesh, doorPanes: doorPanes, GATE_D: SPINE_W + GATE_WALL,
     BAY_SPINE_H: BAY_SPINE_H, DOOR_REACH_M: DOOR_REACH_M,
     start: start, step: step, look: look, facing: facing, draw: draw,
-    sizeClass: sizeClass, meshFor: meshFor, panesFor: panesFor,
+    sizeClass: sizeClass, meshFor: meshFor, panesFor: panesFor, viewSky: viewSky, VIEW_LIMB: VIEW_LIMB,
     placeTradeTerminal: placeTradeTerminal, SURF_MAT: SURF_MAT, quadUV: quadUV
   };
 

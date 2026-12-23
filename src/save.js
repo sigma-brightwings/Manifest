@@ -436,6 +436,9 @@
          * save without it loads as "not lent", which it was. */
         lentBay: s.lentBay || null,
         hullId: s.hullId, hullHp: s.hullHp,
+        /* Additive (scars.js, 2026-12-21): her scars last until a yard
+         * repairs her, so a reload keeps them. Absent reads as unmarked. */
+        scars: global.Scars ? global.Scars.pack(s) : null,
         /* Additive (systems.js, 2026-11-09): what is broken, the air left,
          * where the power is, and the patch in hand. All absent from older
          * saves, and absent reads as a whole ship on balanced pips. */
@@ -453,7 +456,7 @@
          * backwards, and they cost four strings. `fit` is the truth. */
         gun: s.gun, turret: s.turret, shield: s.shield,
         heatshield: s.heatshield,
-        shieldHp: s.shieldHp, missiles: s.missiles, sinks: s.sinks, decoys: s.decoys || 0,
+        shieldHp: s.shieldHp, shieldRing: s.shieldRing || 0, missiles: s.missiles, sinks: s.sinks, decoys: s.decoys || 0,
         fit: s.fit || {},
         /* Which trigger each hardpoint answers to. Additive, and absent
          * from every save written before fire groups existed — groupOf()
@@ -1017,6 +1020,7 @@
     s.hotDrones = d.hotDrones || 0;
     s.passengers = d.passengers || 0;
     s.hullId = d.hullId; s.hullHp = d.hullHp;
+    if (global.Scars) global.Scars.unpack(s, d.scars); else { s.scars = []; s.scarSeq = 0; }
     /* Systems (systems.js). Missing = whole, balanced, full air. */
     s.sys = (d.sys && typeof d.sys === 'object') ? d.sys : {};
     s.air = (d.air >= 0 && d.air <= 1) ? d.air : 1;
@@ -1030,6 +1034,10 @@
     s.gun = d.gun; s.turret = d.turret; s.shield = d.shield;
     s.heatshield = d.heatshield || null;
     s.shieldHp = d.shieldHp || 0; s.missiles = d.missiles || 0;
+    /* Seconds the shield still rings from a hard brake out of slipspace
+     * (2026-12-21, shieldbrake.js). Added, not versioned: a save from
+     * before it has none and loads as not ringing. */
+    s.shieldRing = d.shieldRing > 0 ? d.shieldRing : 0;
     s.sinks = d.sinks || 0;
     s.decoys = d.decoys || 0;
     if (d.reg) s.reg = d.reg;

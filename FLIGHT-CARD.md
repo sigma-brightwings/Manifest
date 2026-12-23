@@ -51,6 +51,8 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `Shift`+`F3` | Planetary scanner — also F5 → **SURVEY** tab, the same screen |
 | `Shift`+`M` | **Survey instruments on / off** (scanner, gravimeter, magnetometer, sounder — one switch). Off by default: nothing maps and warp is free. On, they spin up for a few seconds (*SURVEY ON* on the HUD), draw reactor power, and hold time warp at **500×** ("warp capped at 500× — survey running"). Also a button on the scanner and the F5 SURVEY tab |
 | `Enter` *on the scanner* | **Field sweep** — the magnetometer pointed out at the system instead of down at a world. The coil charges for about six seconds (longer on a tight reactor), then reports every powered source it can hear; one on no chart joins the nav list as **UNKNOWN SOURCE** until you close enough to fix it. Also the **FIELD SWEEP** button beside the survey switch. Only on the scanner (Shift+F3, or F5 → SURVEY): in the seat `Q` and `E` are roll and nothing else |
+| `J` *on the scanner* | **STAR — the star's magnetic field.** Every active region on the side facing you, drawn as loops standing on the disc: blue and slack, amber and wound tight, red when it can go at any moment. Inside the dashed ring a region is pointed at you. The list beside it gives each one's strain, and what its storm would do **if it went this minute**; nothing says *when* it will. Needs no instrument and no world locked; a magnetometer adds the figures (class, strain to the percent, odds of an eruption, storm strength and hours to cross). `[` `]` walk the suns of a multiple. Also the **STAR** button on the layer row, and a **STAR** page for any cockpit screen on F5 → PANELS |
+| `Shift`+`3`, and your nose | **Brace, and turn into the wind.** A storm now pushes the ship as well as dosing it. Shield power is the brace: at four pips 16% of a storm gets in instead of 20%, and its wind pushes that much less. Nose (or tail) to the star shows it a quarter (a half) of what beam-on does. In a storm the HUD's RAD panel gains a **WIND** line, and an **INTO THE WIND** arrow points where to turn. No wind in cruise, in air, or within 1.8 radii of a station (its lee), so a storm does not spoil a docking; the dose still gets in |
 
 `1`–`0` do the same thing, for browsers with opinions about F1 and F5. `Esc`
 always comes back to the cockpit. **The icon bar along the bottom is clickable,
@@ -231,6 +233,13 @@ six times lightspeed and a turn takes seconds.
 **10. `F6`, then `F8`.** The chart lays in a course (`Enter`, or click a star); the
 drive screen engages it. Seven seconds of tunnel, and days of game time pass. Check
 the market has moved when you arrive.
+
+Coming out, the exit field has to stop you before the cruise drive, another jump or
+the intercept assist will answer: about 11 seconds on balanced power. Your **shield
+pips** (`Shift+3`) as you come out set it: none, 16 s; four, 8 s, paid for with half
+the shield's charge, which then *rings* for 24 s, or up to twice that close to a
+star (no recharge and no silent running until it stops). No generator, always 11 s. The drive screen quotes it
+before you go; thrusters and guns are yours throughout.
 
 **11. Find a surface starport.** Habitable worlds have them; high-gravity worlds are
 not allowed any, because a laden ship could not take off again. Landing on a pad is
@@ -492,6 +501,15 @@ lasers, the dock clunk — and unmutes on your first keypress.
 
 ## What is new and least tested
 
+- **The star's field, and storm wind (2026-12-21).** On the scanner
+  (**Shift+F3**, or F5 → SURVEY) press **J**: the star, its active regions as
+  loops that wind up from blue to red, and what each would send you if it
+  went now. When one goes, its flare is the same flash you see on the star,
+  and the storm that follows pushes the ship: about 1 mm/s² at 1 P beam-on.
+  A typical storm leaves a balanced ship 1 to 2 m/s off course, one in ten
+  14 m/s or more. **Shift+3** to brace, nose to the star to cut the push to a
+  quarter. Least tested: whether the push is the right size to matter, and
+  whether the loops read as wound or slack at a glance.
 - **Power, systems and the air (2026-11-09).** **Shift+1** weapons, **Shift+2**
   drive, **Shift+3** shields, **Shift+4** subsystems each push a pip of the
   reactor's eight into that channel; **Shift+5** balances. Four pips is +28%
@@ -510,7 +528,34 @@ lasers, the dock clunk — and unmutes on your first keypress.
   the lift lobby on the bridge deck. Get up (**O**), walk there and press
   **E** at the set. It opens a window of its own, with an inbox and a call
   list (**Tab** changes between them, **Enter** opens a line, **Esc** or
-  **E** leaves). No F-key opens it. Nothing can be called yet.
+  **E** leaves). No F-key opens it. (2026-12-21: it is wired, and there is
+  somebody to call.)
+  - **The lists.** **Tab** inbox / call, **▲ ▼** pick, **Enter** opens,
+    **X** deletes a letter, **Esc** or **E** leaves. A dim line says under
+    it why it cannot be called.
+  - **A letter.** **Enter** gives the answer picked with **▲ ▼**, **C** calls
+    back whoever wrote, **X** deletes, **Esc** back to the inbox.
+  - **A call** is a line of text: type, **Backspace** deletes, **Enter**
+    shows what it was read as, **Enter** again sends. **Esc** clears the
+    read, then the line, then hangs up. When it says *did not follow*,
+    **▲ ▼** picks one of the two readings offered and **Enter** takes it,
+    or edit the line; that costs nothing. A weighty read (a threat, paying,
+    an order to a ship) the model reached on its own asks once more: **Enter**
+    is yes, **Esc** edits. The footer always says which reader is reading.
+  - **Send to a registration** (the last line of the call list): type the
+    code, AB-1234, **Enter**, then the message, **Enter** to read it and
+    **Enter** to send. The answer comes back as a letter. **Esc** steps back.
+  - **What it costs.** A relay is 60 cr here, 120 cr plus 12 cr a light
+    year elsewhere (at most 480), and 40 cr each price you ask. Your own
+    ships, captains, the offices, the Syndicate and letters are free.
+  - **Knowing it is waiting.** A lamp on the right of the screen (bottom
+    right in flight, top right on foot aboard): amber while letters or a
+    call wait, red and blinking with the seconds left while a call rings.
+    A chime with it, and a **RADIO** line at the foot of the **F4** contact
+    list. A ringing call drops time warp to 1× and holds it there; walk to
+    the set and **Enter** on the top line of the call list picks up. Left
+    to ring out, it becomes a letter you can call back. None of the three
+    opens the radio.
 - **Combat balance.** 875 automated tests pin the mechanisms — witness logic,
   missile guidance, trade-in maths — but whether a pirate fight is FUN at these
   numbers is a judgement no test can make. Damage, ranges and prices all live at

@@ -4134,6 +4134,177 @@
     'wide load, give us room'
   ];
 
+  /* ---- AT THE DOOR: asking for a berth, and the line (2026-12-22) -------
+   * Astra: "I haven't actually seen one waiting in line for docking
+   * permission." The line has existed since 2026-11-03 - bookVisit books
+   * every visit a berth by priority, and a ship with none free yet holds
+   * in the roads or alongside, 'anchored', until hers starts - but nothing
+   * on the channel ever said so. A ship called "waiting on a slot" whether
+   * she was next in or would never get one.
+   *
+   * So the channel now carries the exchange, read straight off the
+   * bookings and nothing else:
+   *
+   *   CALLING   the last CLEAR_CALL_U of her crossing, she asks the port;
+   *   ANSWERED  from CLEAR_ANSWER_U, she has her answer - straight in, hold
+   *             for so long, or no berth this visit (the lighters work her);
+   *   HOLDING   anchored, she says her place in the line: ships holding for
+   *             the same port, in the order their berths come free;
+   *   CONTROL   the port answers too, one line per port in range: who it
+   *             has just cleared, who it is holding, who is next in.
+   *
+   * Pure function of the timetable and the clock, like every other line
+   * here. The place in the line is the order of `anchoredUntil`, which IS
+   * the order the bookings let them in, so "number three" is true. */
+  var CLEAR_CALL_U = 0.9;               // of the crossing: she calls the port
+  var CLEAR_ANSWER_U = 0.95;            // ...and has her answer
+
+  function isPortBody(sys, b) {
+    if (!b || !sys) return false;
+    var ps = sys.ports || [];
+    for (var i = 0; i < ps.length; i++) if (ps[i] === b) return true;
+    return false;
+  }
+
+  /* Who is holding for each port at t, in the order they go in. Built once
+   * per t from the same memoised trafficAll the radar uses. */
+  function queueAt(sys, t) {
+    if (sys._queue && sys._queue.t === t) return sys._queue.byPort;
+    var byPort = {}, list = trafficAll(sys, t);
+    for (var i = 0; i < list.length; i++) {
+      var st = list[i];
+      if (!st || st.phase !== 'anchored' || !st.to || !(st.anchoredUntil > -Infinity)) continue;
+      /* A ship with no berth this visit is not in the line: she is lying
+       * off until she is due out, and "next in" must never name her. */
+      var vh = visitOf(sys, st, t);
+      if (vh && !vh.berth) continue;
+      (byPort[st.to.id] = byPort[st.to.id] || []).push(st);
+    }
+    for (var k in byPort) byPort[k].sort(function (a, b) { return a.anchoredUntil - b.anchoredUntil; });
+    sys._queue = { t: t, byPort: byPort };
+    return byPort;
+  }
+  /* Her place in that line, counted rather than looked up, so a state made
+   * outside trafficAll (a test, the legends sampler) still has one. */
+  function queuePlace(sys, t, st) {
+    var q = (st.to && queueAt(sys, t)[st.to.id]) || [], n = 1;
+    for (var i = 0; i < q.length; i++) {
+      if (q[i].route !== st.route && q[i].anchoredUntil < st.anchoredUntil) n++;
+    }
+    return { place: n, of: Math.max(q.length, n) };
+  }
+  /* The booking of the visit she is on, if the queue books it. */
+  function visitOf(sys, st, t) {
+    var r = st.route, dst = st.to;
+    if (!r || !dst || !bookable(r, dst) || !(r.period > 0)) return null;
+    var k = Math.floor((t - r.t0) / r.period);
+    try { return visitHold(sys, r, k, !!st.outbound); } catch (e) { return null; }
+  }
+  function waitWords(s) {
+    if (s < 90) return 'a minute';
+    if (s < 5400) return Math.round(s / 60) + ' min';
+    return (s / 3600).toFixed(s < 36000 ? 1 : 0) + ' h';
+  }
+  function clearanceText(sys, st, t) {
+    var dst = st.to, name = dst ? dst.name : 'the port';
+    var u = st.progress || 0;
+    var ground = !!(dst && (dst.surface || dst.underground));
+    if (st.phase === 'anchored') {
+      var vh0 = visitOf(sys, st, t);
+      if (vh0 && !vh0.berth) {
+        return ground ? 'holding over ' + name + ', no pad till we are due out'
+                      : 'lying off ' + name + ', no berth this visit, lighters working us';
+      }
+      var qp = queuePlace(sys, t, st);
+      if (qp.place <= 1) return ground ? 'holding over ' + name + ', next down' : 'holding off ' + name + ', next in';
+      return 'number ' + qp.place + ' for ' + name + ', holding' + (ground ? ' in the roads' : '');
+    }
+    if ((st.phase === 'cruise' || st.phase === 'approach') && u >= CLEAR_CALL_U && isPortBody(sys, dst) &&
+        !st.route.oneWay && !st.route.outboard) {
+      if (u < CLEAR_ANSWER_U) return name + ', ' + st.reg + ' inbound, requesting clearance';
+      var vh = visitOf(sys, st, t);
+      if (!vh) return ground ? 'cleared down to ' + name : 'cleared in to ' + name;
+      if (!vh.berth) return 'no berth at ' + name + ' this visit, we will lie off';
+      if (vh.inAt <= 60 || (ground && vh.inAt <= FINAL_DESCENT_S + 60)) {
+        return ground ? 'cleared down to ' + name : 'cleared in to ' + name + ', berth assigned';
+      }
+      var wait = vh.inAt - (ground ? FINAL_DESCENT_S : 0);
+      return 'told to hold for ' + name + ', about ' + waitWords(wait);
+    }
+    return null;
+  }
+
+  /* What the port says: one line for its whole door. */
+  function controlLine(sys, t, port, list) {
+    var holding = queueAt(sys, t)[port.id] || [];
+    var caller = null, cleared = null, called = 0;
+    for (var i = 0; i < list.length; i++) {
+      var st = list[i];
+      if (!st || st.to !== port) continue;
+      var u = st.progress || 0;
+      if ((st.phase === 'cruise' || st.phase === 'approach') && u >= CLEAR_CALL_U &&
+          !st.route.oneWay && !st.route.outboard) {
+        called++;
+        if (!caller || u > (caller.progress || 0)) caller = st;
+      }
+      if (st.phase === 'descent' && (!cleared || (st.landing || 0) < (cleared.landing || 0))) cleared = st;
+    }
+    var text = null;
+    if (caller && (caller.progress || 0) >= CLEAR_ANSWER_U) {
+      var vh = visitOf(sys, caller, t);
+      if (vh && !vh.berth) text = caller.reg + ', no berth this visit, lie off for the lighters';
+      else if (vh && vh.inAt > 60 + ((port.surface || port.underground) ? FINAL_DESCENT_S : 0)) {
+        text = caller.reg + ', hold, ' + (holding.length ? 'you are number ' + (holding.length + 1) : 'you are next in');
+      } else text = caller.reg + ', cleared in';
+    } else if (caller) {
+      text = caller.reg + ', stand by';
+    } else if (cleared) {
+      text = cleared.reg + ', cleared to land, ' + (port.surface || port.underground ? 'pad' : 'berth') + ' is yours';
+    }
+    if (holding.length) {
+      text = (text ? text + '. ' : '') + holding.length + ' holding, next in ' + holding[0].reg;
+    }
+    if (!text) return null;
+    return { id: 'CTRL', name: port.name + ' control', cls: 'control', text: text, souls: 0,
+             dest: port.name, phase: 'control', control: true, port: port, calling: called };
+  }
+
+  /* ---- WHO IS SHOOTING AT WHOM (2026-12-22) ------------------------------
+   * aggression.js has narrated fights through the message line since
+   * October; the channel - the thing you look at to see what the system is
+   * doing - never heard them, because it listed the timetable and a ship in
+   * a fight is off it. These are the woken ships in a fight, in the words
+   * they would use on an open channel. */
+  function liveAlive(sp) { return !!(sp && !sp.dead && sp.live && sp.live.pos); }
+  function fightLine(sp) {
+    if (!liveAlive(sp) || sp.hostileToPlayer) return null;
+    var tg = liveAlive(sp.target) ? sp.target : null;
+    var th = liveAlive(sp.threat) ? sp.threat : null;
+    var nm = function (x) { return (x && x.name) || 'that ship'; };
+    var text = null;
+    if (sp.kind === 'pirate' || sp.raider) {
+      if (liveAlive(sp.fugitive)) text = 'running, ' + nm(sp.fugitive) + ' on us';
+      else if (tg && tg.disabled) text = 'alongside the ' + nm(tg).replace(/^the /i, '') + ', taking what she has';
+      else if (tg && (tg.refused || sp.raider)) text = 'weapons free on ' + nm(tg);
+      else if (tg) text = nm(tg) + ', heave to and cut your drive';
+      else if (sp.loot && th) text = 'breaking off, we have what we came for';
+    } else if ((sp.kind === 'police' || sp.kind === 'navy') && tg) {
+      if (sp.skirmish) text = 'engaging ' + nm(tg);
+      else if (sp.pursuing && (tg.disabled || tg.surrendered)) text = 'alongside ' + nm(tg) + ', boarding';
+      else if (sp.pursuing) text = nm(tg) + ', cut your drive and stand by to be boarded';
+    } else if (th) {
+      if (sp.robbed) text = 'robbed by ' + nm(th) + ', limping in';
+      else if (sp.disabled) text = 'mayday, drive out, ' + nm(th) + ' alongside';
+      else if (sp.fugitive === th) text = null;
+      else if (sp.target === th) text = 'turning on ' + nm(th) + ', we will not be taken';
+      else if (sp.defendTarget === th) text = 'mayday, returning fire on ' + nm(th);
+      else text = 'mayday, ' + nm(th) + ' on us, running for it';
+    }
+    if (!text) return null;
+    return { id: sp.reg || sp.live.reg || regCode(sp.id), name: sp.name, cls: sp.className || sp.cls,
+             text: text, souls: 0, dest: '—', phase: 'fight', fight: true, pos: sp.live.pos };
+  }
+
   function chatterFor(st, sys, t) {
     if (!st || !st.route) return null;
     var dst = st.to, src = st.from;
@@ -4161,9 +4332,20 @@
     var souls = st.route.souls || 0;
 
     var text;
-    if (st.phase === 'adrift') {
+    /* Being robbed right now, off stage (raids.js): it is all she says. */
+    var Rd = global.Raids;
+    var raid = Rd && Rd.onRoute ? Rd.onRoute(sys, t, st.route.id) : null;
+    var door = (st.phase === 'anchored' || st.phase === 'cruise' || st.phase === 'approach')
+      ? clearanceText(sys, st, t) : null;
+    if (raid && st.phase === 'cruise') {
+      text = 'mayday, ' + (raid.pirate ? raid.pirate : 'pirates') + ' on us, ' +
+             ((h >>> 4) % 2 ? 'cutting our drive' : 'anyone near');
+    } else if (st.phase === 'adrift') {
       /* A dead tank (upkeep.js) is the only thing she has to say. */
       text = 'adrift, tank gone — anyone with mass to spare';
+    } else if (door) {
+      /* At the door: calling, answered, or her place in the line. */
+      text = door;
     } else if (souls > 0 && st.phase !== 'moored' && (h >>> 5) % 2 === 0) {
       text = souls + ' aboard for ' + (dst ? dst.name : 'onward');
     } else if (st.phase === 'anchored') {
@@ -4222,6 +4404,28 @@
       if (!line) continue;
       line.range = d;
       out.push(line);
+    }
+    /* The ports' own controllers, for the ports in range. */
+    var ports = sys.ports || [];
+    for (var p = 0; p < ports.length; p++) {
+      var pp = bodyPosition(ports[p], sys, t);
+      if (!pp) continue;
+      var dp = V.dist(pp, pos);
+      if (dp > maxRange) continue;
+      var cl = controlLine(sys, t, ports[p], list);
+      if (!cl) continue;
+      cl.pos = pp; cl.range = dp;
+      out.push(cl);
+    }
+    /* And the ships in a fight, which are off the timetable. */
+    var pat = sys.patrols || [];
+    for (var j = 0; j < pat.length; j++) {
+      var fl = fightLine(pat[j]);
+      if (!fl) continue;
+      var df = V.dist(fl.pos, pos);
+      if (df > maxRange) continue;
+      fl.range = df;
+      out.push(fl);
     }
     out.sort(function (a, b) { return a.range - b.range; });
     return out;
@@ -5720,6 +5924,14 @@
       }
     }
 
+    /* THE PAD SHE HAS JUST LEFT IS STILL A PAD (2026-12-21). Over it she is
+     * in the air, even where it stands under the datum; down on it she is
+     * landed on it again, at its own height. */
+    /* (Asked for a ghost only once it is under a world's radius, below:
+     * the port's frame is a Kepler solve, and the predictor runs this
+     * hundreds of times a frame.) */
+    var well = allowDock ? padWell(ship, sys, t) : undefined;
+    if (well && well.rel.u <= well.spot.u && padReturn(ship, sys, t, well.host, well)) return well.host;
     for (var i = 0; i < sys.bodies.length; i++) {
       var b = sys.bodies[i];
       if (b.kind === 'station') continue; // docking, not impact — handled elsewhere
@@ -5730,6 +5942,10 @@
          * descending, berthed, or climbing back out — is inside the body's
          * radius on purpose. Without this the first metre of a launch is
          * a crash into the planet you are standing in a hangar inside. */
+        /* The air over a pad that stands under the datum (a mountain
+         * door's apron) is air: see padWell. */
+        if (well === undefined) well = padWell(ship, sys, t);
+        if (well && well.host === b && well.rel.u > well.spot.u) continue;
         if (allowDock && padReturn(ship, sys, t, b)) return b;
         if (insideShaft(ship, sys, t, b)) continue;
         return groundContact(ship, b, sys, t, bp);
@@ -6150,7 +6366,11 @@
     ship.padLeft = offPad ? offPad.id : null;
     /* Off a port's launch pad: the pad is left behind, not landed on
      * again the moment she clears it (setDownOnPad, 2026-12-18). */
-    if (at.pad && sys.byId[at.pad]) ship.departed = { port: at.pad, berth: 0, surface: true };
+    if (at.pad && sys.byId[at.pad]) {
+      ship.departed = { port: at.pad, berth: 0, surface: true };
+      /* And where the pad is, so the air over it is air (padWell). */
+      if (at.padAt) ship.departed.pad = { e: at.padAt.e, n: at.padAt.n, u: at.padAt.u };
+    }
     ship.pos = V.add(ship.pos, V.scale(up, 0.03));
     ship.vel = V.add(ship.vel, V.scale(up, 0.004));
     ship.landed = false; ship.landedOn = null; ship.landedAt = null;
@@ -9200,10 +9420,12 @@
            * met the ground at 125 m/s. Q, E, A, D and F let go and dropped
            * her too, and an empty cockpit was dropped after two minutes.
            *
-           * So the car's last act is the pad: the hold still carries a hull
-           * handed over under the ground (a mountain portal's door, 73 m
-           * down) up to the surface, level, and then SETS HER DOWN on her
-           * gear like any landing (setDownOnPad). From there it is the same
+           * So the car's last act is the pad: the hold carries her, level,
+           * to it and then SETS HER DOWN on her gear like any landing
+           * (setDownOnPad). (Until 2026-12-21 "the pad" was ground level,
+           * and a hull handed over at a mountain door, 73 m down, was
+           * carried up to it and left over the pit: see padSpotOf.) From
+           * there it is the same
            * ground every other landing is: R starts the drive and lifts her
            * straight up (main.js's open-ground branch and Sim.liftOff), and
            * `departed` keeps the pad from taking her straight back in. */
@@ -9214,7 +9436,16 @@
             if (V.len(lvl) < 1e-6) lvl = gb.north;
             ship.padHold = { port: port.id, at: t, e: offH.e, n: offH.n, h0: offH.u,
                              fwd: toPortFrame(gb, V.norm(lvl)) };
-            stepPadHold(ship, sys, t, false);
+            /* ...AND THE PAD IS WHERE THE CAR HAD HER, NOT GROUND LEVEL AT
+             * THE PORT'S MIDDLE (2026-12-21). See padSpotOf. */
+            var onPad = padSpotOf(ship, port, sys, t, fromBerth, offH);
+            if (onPad) { ship.padHold.e1 = onPad.e; ship.padHold.n1 = onPad.n; ship.padHold.u1 = onPad.u; }
+            /* At a portal the hold has nowhere to take her, and stepped
+             * here it would end inside this very call: the game's own step
+             * of it (main.js padHoldStep) would never see it end, and that
+             * is where "On the pad - R lifts her" is said. So a hold that is
+             * already there is left for the next step to finish. */
+            if (!onPad || Math.abs(onPad.u - offH.u) > 1e-6) stepPadHold(ship, sys, t, false);
           }
           return null;
         }
@@ -9318,21 +9549,91 @@
     var port = sys.byId[ph.port];
     var gb = port ? (groundBasis(port, sys, t) || portBasis(port, sys, t)) : null;
     if (!gb) { ship.padHold = null; return { holding: false, released: 'lost' }; }
-    var stand = padStandKm(ship);
+    /* Where it ends: the pad the car had her on (u1, with e1 and n1; see
+     * padSpotOf), or - a hold from a save made before 2026-12-21, which has
+     * none - her gear's height over the ground, straight under her. */
+    var has = typeof ph.u1 === 'number';
+    var stand = has ? ph.u1 : padStandKm(ship);
+    var e1 = has && typeof ph.e1 === 'number' ? ph.e1 : ph.e;
+    var n1 = has && typeof ph.n1 === 'number' ? ph.n1 : ph.n;
     var el = Math.max(0, t - ph.at);
     var go = PAD_HOLD_RISE * el;
     var h = ph.h0 < stand ? Math.min(stand, ph.h0 + go) : Math.max(stand, ph.h0 - go);
     if (Math.abs(h - stand) < 1e-6 || el > PAD_HOLD_MAX) {
       ship.padHold = null;
-      setDownOnPad(ship, port, sys, t, ph.e, ph.n, ph.fwd);
+      setDownOnPad(ship, port, sys, t, e1, n1, ph.fwd, has ? stand : undefined);
       return { holding: false, released: 'pad', height: stand, landed: !!ship.landed };
     }
-    ship.pos = V.add(gb.entrance.pos, fromPortFrame(gb, { e: ph.e, n: ph.n, u: h }));
+    /* The few metres a lift's line leans between its head and the pad are
+     * taken on the way, so she comes down ON the pad and is not slid there
+     * at the end. */
+    var span = Math.abs(stand - ph.h0), k = span > 1e-9 ? Math.abs(h - ph.h0) / span : 1;
+    ship.pos = V.add(gb.entrance.pos, fromPortFrame(gb, { e: ph.e + (e1 - ph.e) * k, n: ph.n + (n1 - ph.n) * k, u: h }));
     ship.vel = V.addScaled(gb.entrance.vel, gb.up, ph.h0 < stand ? PAD_HOLD_RISE : -PAD_HOLD_RISE);
     padLevel(ship, gb, ph.fwd);
     ship.thrust = V.zero();
     return { holding: true, height: h };
   }
+
+  /* WHERE THE PAD IS: WHERE THE CAR HAD HER (2026-12-21).
+   *
+   * The 2026-12-18 set-down stood her at her gear's height over GROUND
+   * LEVEL, on the line she was handed over on. Ground level is the port's
+   * datum, the sphere through its entrance - and no site's own pad is
+   * there. Seen in a running build, Larkspur Resort wearing each model in
+   * turn, and measured over 60 kawartha systems (a Talon, feet 4.8 m under
+   * her centre):
+   *
+   *   a mountain door   the car hands her over on the apron at the foot of
+   *                     the face, 34 to 67 m BELOW the datum. She was
+   *                     raised 45 to 81 m out of the pit and left "ON THE
+   *                     GROUND" in the air over it.
+   *   a runway          handed over on the deck by the door, feet 6 to 14 m
+   *                     over the datum; she was lowered through the deck
+   *                     and stood under it, out of sight.
+   *   a large pad       the pad is 5 to 9 m over the datum: under it again.
+   *   a small pad       within a few metres, either way.
+   *
+   * The suites could not see it: they asked whether she was landed and
+   * level, never where. The rail is the one thing that knows where the
+   * site's pad is - it is the line the art's own anchors draw, and the car
+   * was just standing her on it - so that is what is asked:
+   *
+   *   a PAD site (the rail's first leg comes straight down onto it)
+   *       the rail's own pose at the foot of that leg. The hold still
+   *       brings her down from the lift's head to it, at its own pace.
+   *   a PORTAL (the last leg is level: a mountain door, a runway's end)
+   *       where she is handed over. The car has her stood on the apron
+   *       already, so the hold has nowhere to take her.
+   *
+   * The collision triangles were tried first and are NOT the answer: a
+   * runway's drawn deck is not in them at all (Render.portSegmentHit finds
+   * the datum 10 m under her feet there).
+   *
+   * Returns { e, n, u } in the port's ground frame, u her centre's height. */
+  function padSpotOf(ship, port, sys, t, berth, hand) {
+    var spot = { e: hand.e, n: hand.n, u: hand.u };
+    var path = arrivalPath(port, berth);
+    var L = path ? legsFor(port, berth) : null;
+    if (!path || path.length < 2 || !L || !L.length) return spot;
+    var dz = path[0].z - path[1].z;
+    var dh = Math.sqrt(Math.pow(path[0].x - path[1].x, 2) + Math.pow(path[0].y - path[1].y, 2));
+    if (!(dz > 0 && dz >= 2 * dh)) return spot;                  // a portal
+    var gb = groundBasis(port, sys, t);
+    var pose = gb ? shipArrivalPose(ship, port, sys, t, berth, L[0].dur) : null;
+    if (!pose) return spot;
+    var at = toPortFrame(gb, V.sub(pose.pos, gb.entrance.pos));
+    /* A shaft with no pad over it (the procedural shed: the first leg runs
+     * on down the duct) has its pad at its mouth, which is the datum. */
+    var stand = padStandKm(ship);
+    if (at.u < stand - PAD_SUNK) return { e: hand.e, n: hand.n, u: stand };
+    return at;
+  }
+  /* How far under the datum a pad may be and still be a pad and not the
+   * inside of a shaft. Measured 2026-12-21 over the site models in 60
+   * systems: the lowest pad a vertical leg ends on has her feet 3.8 m
+   * under (pad-site-s); a duct's first corner is tens of metres down. */
+  var PAD_SUNK = 0.012;            // km
 
   /* How high her centre stands over the ground on her own gear - the same
    * number main.js settleLanded stands her at (hullFit's `ground`), so the
@@ -9362,11 +9663,13 @@
    * is a special case of flying. `landedAt.pad` names the port, so leaving
    * it re-arms `departed` (liftOff) even after a save and a load, and the
    * pad does not swallow her the moment she is off it. */
-  function setDownOnPad(ship, port, sys, t, e, n, fwdL) {
+  function setDownOnPad(ship, port, sys, t, e, n, fwdL, u) {
     var host = port && port.parentBody;
     var gb = port ? groundBasis(port, sys, t) : null;
     if (!host || !gb) return false;
-    var stand = padStandKm(ship);
+    /* `u`: her centre's height on this site's pad (padSpotOf). Without
+     * one, her gear's height over the datum, as it was before 2026-12-21. */
+    var stand = typeof u === 'number' ? u : padStandKm(ship);
     ship.pos = V.add(gb.entrance.pos, fromPortFrame(gb, { e: e || 0, n: n || 0, u: stand }));
     padLevel(ship, gb, fwdL);
     ship.arrival = null; ship.padHold = null;
@@ -9375,10 +9678,17 @@
     ship.gear = true;
     ship.landed = true; ship.crashed = false; ship.landedOn = host;
     ship.drive = 'cold'; ship.spool = 0;
-    ship.departed = { port: port.id, berth: (ship.departed && ship.departed.port === port.id) ? ship.departed.berth : 0, surface: true };
+    ship.departed = { port: port.id, berth: (ship.departed && ship.departed.port === port.id) ? ship.departed.berth : 0, surface: true,
+                      pad: { e: e || 0, n: n || 0, u: stand } };
     var spot = landSpot(host, sys, t, ship.pos);
-    spot.elevation = stand;
+    /* Her true height over the world's own radius, which is what
+     * updateLandedShip holds her at: under a mountain's apron it is
+     * negative. `padAt` keeps the spot in the port's frame, so a hop that
+     * comes back down is put back on the same pad (padReturn) and a load
+     * does not stand her at the datum again (main.js settleLanded). */
+    spot.elevation = V.dist(ship.pos, bodyState(host, sys, t).pos) - host.radius;
     spot.pad = port.id;
+    spot.padAt = { e: e || 0, n: n || 0, u: stand };
     spot.fwdB = bodyFixedDir(host, t, ship.fwd, true);
     ship.landedAt = spot;
     /* `settled` true: she is already stood on her gear at the height
@@ -9389,6 +9699,40 @@
     return true;
   }
 
+  /* THE AIR OVER THE PAD SHE STOOD ON (2026-12-21). A mountain door's
+   * apron is 34 to 67 m under the port's datum, and to checkImpact anything
+   * under the datum and outside the shaft is inside the planet: lifted off
+   * the apron (Sim.liftOff puts her 30 m up) she was "landed" again at
+   * once, in the air at ground level, or - where the shed happens to reach
+   * under the apron - taken for a hull falling down the shaft. Measured on
+   * master at every mountain site: caught at every height from the apron
+   * up to the datum, free only above it.
+   *
+   * So while she is `departed` from a pad whose spot is known, the column
+   * over that spot is open: not ground, not shaft. At or under the spot's
+   * own height she is down on the pad again (checkImpact, padReturn).
+   *
+   * PAD_WELL_R is the column's reach, and it is MEASURED, not chosen: the
+   * narrowest open sky over a hand-over spot at any mountain site, by the
+   * art's own collision triangles in 60 kawartha systems, is 40 m (the
+   * face behind her at mountain-site-s; 55 and 60 m at -l and -m, open
+   * past 200 m on the other bearings). Runways have their tower 45 m off.
+   * Returns { port, host, rel, spot } or null. */
+  var PAD_WELL_R = 0.04;           // km
+  function padWell(ship, sys, t) {
+    var d = ship && ship.departed;
+    if (!d || !d.surface || !d.pad || ship.arrival || ship.docked || ship.landed) return null;
+    var p = sys.byId[d.port];
+    if (!p || !p.surface || p.seaPlatform || !p.parentBody) return null;
+    var gb = groundBasis(p, sys, t);
+    if (!gb) return null;
+    var rel = toPortFrame(gb, V.sub(ship.pos, gb.entrance.pos));
+    if (Math.pow(rel.e - d.pad.e, 2) + Math.pow(rel.n - d.pad.n, 2) > PAD_WELL_R * PAD_WELL_R) return null;
+    /* Far under the pad is not over it. */
+    if (rel.u < d.pad.u - PAD_WELL_R) return null;
+    return { port: p, host: p.parentBody, rel: rel, spot: d.pad };
+  }
+
   /* BACK DOWN ON THE PAD, NOT DOWN THE SHAFT (2026-12-18). A hop off the
    * pad that settles back is still `departed` from it, so padCapture skips
    * it - and under the ground there, insideShaft says she is in the port's
@@ -9397,10 +9741,10 @@
    * here. A hull that comes down into the shaft of a port she has just left,
    * not riding its car, is set down on its pad and charged for the landing
    * as a pad charges. Returns the port, or null. */
-  function padReturn(ship, sys, t, host) {
+  function padReturn(ship, sys, t, host, well) {
     var d = ship && ship.departed;
     if (!d || !d.surface || ship.arrival || ship.docked) return null;
-    var p = insideShaft(ship, sys, t, host);
+    var p = well ? well.port : insideShaft(ship, sys, t, host);
     if (!p || p.id !== d.port || p.seaPlatform) return null;
     var gb = groundBasis(p, sys, t);
     if (!gb) return null;
@@ -9412,7 +9756,20 @@
     var lim = g ? g.mouthR * r : 0;
     var e = Math.max(-lim, Math.min(lim, rel.e)), n = Math.max(-lim, Math.min(lim, rel.n));
     var fl = toPortFrame(gb, ship.fwd || gb.north);
-    setDownOnPad(ship, p, sys, t, e, n, fl);
+    /* ON THE PAD SHE LEFT, AT ITS OWN HEIGHT (2026-12-21). `d.pad` is where
+     * the car stood her (padSpotOf). Down within the pad's reach of it she
+     * stands where she came down; anywhere else in the shaft - under a
+     * mountain's door the shed is a hundred metres from the apron - she is
+     * put back on the spot itself, which is the one place there known to be
+     * a pad. A departure from before this has no spot and is stood at the
+     * mouth, at the datum, as it was. */
+    var u;
+    if (d.pad) {
+      var off = Math.sqrt(Math.pow(rel.e - d.pad.e, 2) + Math.pow(rel.n - d.pad.n, 2));
+      if (off <= PAD_WELL_R) { e = rel.e; n = rel.n; } else { e = d.pad.e; n = d.pad.n; }
+      u = d.pad.u;
+    }
+    setDownOnPad(ship, p, sys, t, e, n, fl, u);
     if (dmg > 0) {
       ship.hullHp -= dmg;
       ship.lastLandingHit = { dmg: dmg, speed: speed, gearDown: !!ship.gear, t: t };
@@ -10841,7 +11198,7 @@
     APPROACH_STOP: APPROACH_STOP, GATE_REACH_UNBUILT: GATE_REACH_UNBUILT,
     arrivalActive: arrivalActive, arrivalPose: arrivalPose, shipArrivalPose: shipArrivalPose, standLiftKm: standLiftKm,
     stepPadHold: stepPadHold, PAD_HOLD_CLEAR: PAD_HOLD_CLEAR, PAD_HOLD_MAX: PAD_HOLD_MAX,
-    setDownOnPad: setDownOnPad, padReturn: padReturn, abortTransfer: abortTransfer, padStandKm: padStandKm,
+    setDownOnPad: setDownOnPad, padReturn: padReturn, padSpotOf: padSpotOf, padWell: padWell, PAD_WELL_R: PAD_WELL_R, abortTransfer: abortTransfer, padStandKm: padStandKm,
     beginTow: beginTow, stepTow: stepTow, towActive: towActive,
     cancelTow: cancelTow, TOW_EASE: TOW_EASE,
     arrivalPath: arrivalPath, arrivalTotal: arrivalTotal,
@@ -10940,6 +11297,8 @@
     needsLargeBerth: needsLargeBerth,
     nearestTraffic: nearestTraffic,
     chatterFor: chatterFor, chatterNear: chatterNear, SAY_WINDOW: SAY_WINDOW,
+    clearanceText: clearanceText, controlLine: controlLine, fightLine: fightLine, queueAt: queueAt,
+    CLEAR_CALL_U: CLEAR_CALL_U, CLEAR_ANSWER_U: CLEAR_ANSWER_U,
     bodyStateAt: bodyStateAt,
     patrolState: patrolState, railState: railState, wakeNpc: wakeNpc,
     RESCUE_HANDOFF: RESCUE_HANDOFF, RESCUE_STANDOFF: RESCUE_STANDOFF,

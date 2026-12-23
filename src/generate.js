@@ -437,7 +437,7 @@
     var massSol = sr.range(klass.mass[0], klass.mass[1]);
     var name = makeName(sr);
     var temp = Math.round(sr.range(klass.temp[0], klass.temp[1]));
-    return {
+    return withVariant(seed, {
       seed: seed, name: name, cls: klass.cls, color: klass.color,
       massSol: massSol, mass: massSol * M_SUN,
       luminosity: Math.pow(massSol, 3.5),
@@ -445,7 +445,7 @@
       temp: temp,
       exotic: null,
       metallicity: metallicityOf(seed, null)
-    };
+    });
   }
 
   /* ---- THE STRANGER SUNS (2026-12-17) ------------------------------------
@@ -538,13 +538,13 @@
     var lum = kind === 'B' ? Math.pow(massSol, 3.5) : rSol * rSol * tq * tq * tq * tq;
     var cls = E.cls;
     if (kind === 'giant') cls = temp >= 3900 ? 'K III' : 'M III';
-    return {
+    return withVariant(seed, {
       seed: seed, name: name, cls: cls, color: E.color,
       massSol: massSol, mass: massSol * M_SUN,
       luminosity: lum, radius: R_SUN * rSol, temp: temp,
       exotic: kind, exoticLabel: E.label,
       metallicity: metallicityOf(seed, kind)
-    };
+    });
   }
 
   /* WHERE AN OLD SUN'S WORLDS ARE (2026-12-17). A giant and a white dwarf
@@ -615,6 +615,111 @@
     var f = mr.gauss(FEH_BIAS[kind] || 0, FEH_SIGMA);
     f = Math.max(FEH_MIN, Math.min(FEH_MAX, f));
     return (Math.round(f * 100) / 100) || 0;     // never -0, which prints as "-0.00"
+  }
+
+  /* ---- THE ODDER SUNS (2026-12-22) ---------------------------------------
+   * Astra picked five stars from the star test page to be generated in the
+   * game: the Ap star, the subgiant, the old halo star, the polluted white
+   * dwarf and the magnetic white dwarf. Each is a rarer VERSION of a star
+   * the game already makes, not a new system, so the galaxy keeps its size
+   * and nothing about polities or trade needs rebalancing. The draw is its
+   * own fork, 'variant', taken after everything else, so no star, world,
+   * name or port that exists in any seed moves. The mix is richer than the
+   * sky's, as the stranger suns' is:
+   *
+   *   Ap        AP STAR             one A star in five (about one in ten in
+   *                                 the sky). A strong fossil field frozen in
+   *                                 since birth, 300 to 30,000 gauss, tilted
+   *                                 to the spin; slow rotation; strontium,
+   *                                 chromium and europium piled up in spots
+   *                                 on the surface by that field.
+   *   subgiant  SUBGIANT            one F or G star in eight: hydrogen gone
+   *                                 from the core, just starting to swell on
+   *                                 its way to being a giant. It keeps the
+   *                                 size, temperature and light the galaxy
+   *                                 already gave it: a real subgiant would be
+   *                                 bigger and brighter, but that would move
+   *                                 the climate, and so the ports, of worlds
+   *                                 that exist, and trip the universe pin
+   *                                 (test/universe-pin.test.js). Its close-up
+   *                                 is just past the main sequence.
+   *   halo      OLD HALO STAR       one G, K or M star in thirty-three: a
+   *                                 visitor from the galaxy's old halo, ten
+   *                                 billion years and more, [Fe/H] -1.2 to
+   *                                 -2.6. Its ground is poor in metals, which
+   *                                 is what the survey reads off it.
+   *   polluted  POLLUTED WD         three white dwarfs in ten: metal lines
+   *                                 in a hydrogen atmosphere, which can only
+   *                                 mean it is swallowing rocky debris now.
+   *   magwd     MAGNETIC WD         three in twenty: a field of 1 to 300
+   *                                 megagauss, every line Zeeman-split.
+   *
+   * Only stars that have something to say carry `variant`; every other star
+   * is the same object it was, key for key. */
+  var VARIANTS = [
+    { key: 'Ap',       label: 'Ap star',              of: { A: 1 },             share: 0.20 },
+    { key: 'subgiant', label: 'subgiant',             of: { F: 1, G: 1 },       share: 0.125 },
+    { key: 'halo',     label: 'old halo star',        of: { G: 1, K: 1, M: 1 }, share: 0.03 },
+    { key: 'polluted', label: 'polluted white dwarf', of: { wd: 1 },            share: 0.30 },
+    { key: 'magwd',    label: 'magnetic white dwarf', of: { wd: 1 },            share: 0.15 }
+  ];
+  var VARIANT_NOTES = {
+    Ap: 'An Ap star: a fossil magnetic field frozen in since it formed, strong enough to pile strontium, ' +
+        'chromium and europium into patches on its surface. It turns slowly.',
+    subgiant: 'A subgiant: the hydrogen in its core is spent and it is swelling toward being a giant.',
+    halo: 'An old halo star, ten billion years and more, from before the galaxy had made much metal. ' +
+          'The ground round it is poor.',
+    polluted: 'A polluted white dwarf: metal lines in its hydrogen atmosphere. Something rocky is falling ' +
+              'into it right now.',
+    magwd: 'A magnetic white dwarf: a field of millions of gauss, every line in its spectrum split in three.'
+  };
+  function variantFor(seed, pre) {
+    var key = pre.exotic || pre.cls;
+    var vr = new RNG(seed).fork('variant');
+    var u = vr.next(), cum = 0, V = null;
+    for (var i = 0; i < VARIANTS.length; i++) {
+      if (!VARIANTS[i].of[key]) continue;
+      cum += VARIANTS[i].share;
+      if (u < cum) { V = VARIANTS[i]; break; }
+    }
+    if (!V) return null;
+    var out = { key: V.key, label: V.label, data: {} };
+    /* the spectral class a chart prints for it */
+    out.cls = V.key === 'Ap' ? 'Ap,' : V.key === 'subgiant' ? pre.cls + ' IV' : V.key === 'halo' ? 'sd' + pre.cls
+            : V.key === 'polluted' ? 'DAZ' : 'DAH';
+    if (V.key === 'Ap') out.label = 'magnetic';
+    if (V.key === 'Ap' || V.key === 'magwd') {
+      out.data.fieldG = V.key === 'Ap' ? Math.round(300 * Math.pow(100, vr.next())) : Math.round(Math.pow(10, 6 + 2.5 * vr.next()));
+      out.data.tilt = Math.round((15 + 75 * vr.next()) * 10) / 10;   // degrees from the spin axis
+      out.data.az = Math.round(360 * vr.next());
+    } else if (V.key === 'subgiant') {
+      out.data.past = Math.round((0.005 + 0.035 * vr.next()) * 1000) / 1000;   // how far past the main sequence, of its lifetime
+    } else if (V.key === 'halo') {
+      out.data.feh = Math.round((-1.2 - 1.4 * vr.next()) * 100) / 100;
+      out.data.ageGyr = Math.round((10 + 3 * vr.next()) * 10) / 10;
+    }
+    return out;
+  }
+  /* Tests switch the odder suns off to prove that, with them on, nothing
+   * but the star itself changed (test/starvariants.test.js). */
+  var variantsOn = true;
+  function setVariants(on) { variantsOn = !!on; }
+  function withVariant(seed, pre) {
+    var v = variantsOn ? variantFor(seed, pre) : null;
+    if (!v) return pre;
+    pre.variant = v.key; pre.variantLabel = v.label; pre.variantCls = v.cls; pre.variantData = v.data;
+    if (v.key === 'halo') {
+      pre.metallicity = v.data.feh;
+    }
+    return pre;
+  }
+  /* Put a preview's variant on a star body: generateSystem, the galaxy map
+   * and the binary builder all call this, so none can drop it. */
+  function stampVariant(star, pre) {
+    if (!pre.variant) return star;
+    star.variant = pre.variant; star.variantLabel = pre.variantLabel; star.variantCls = pre.variantCls;
+    star.variantData = JSON.parse(JSON.stringify(pre.variantData));
+    return star;
   }
 
   /* ---- MORE THAN ONE SUN (stars plan stage 3, 2026-11-20) ----------------
@@ -766,6 +871,12 @@
       var sa = mkStar('b0a', A, MB, aKm * MB / Mt, 0); letter = 'B';
       var sb = mkStar('b0b', B, MA, aKm * MA / Mt, Math.PI);
       star.kind = 'barycentre';
+      /* An odder sun's variant is the brighter star's, not the empty point
+       * they turn about (THE ODDER SUNS). */
+      if (star.variant) {
+        stampVariant(sa, star);
+        delete star.variant; delete star.variantLabel; delete star.variantCls; delete star.variantData;
+      }
       /* `type` stays the chart's class (galaxy.test holds the map preview to
        * the system); Sim.starLabel prints the pair from sys.stars. */
       star.pairType = A.cls + '+' + B.cls;
@@ -1027,6 +1138,7 @@
     /* Only where there is something to say, so a main-sequence star is the
      * same object it always was, key for key. */
     if (pre.exotic) { star.exotic = pre.exotic; star.exoticLabel = pre.exoticLabel; }
+    stampVariant(star, pre);
     star.metallicity = pre.metallicity;
     id = 1;
 
@@ -1885,6 +1997,7 @@
       luminosity: pre.luminosity, orbit: null, children: []
     };
     if (pre.exotic) { sun.exotic = pre.exotic; sun.exoticLabel = pre.exoticLabel; }
+    stampVariant(sun, pre);
     sun.metallicity = pre.metallicity;
 
     var sys = finalize({
@@ -4312,11 +4425,26 @@
    * real Talon now, and these five numbers moved by the same 1.5 the
    * hulls did so that the straddle survives it. The capital is the one
    * that did not: it does not chase anything, which is the whole of what
-   * makes it frightening. */
+   * makes it frightening.
+   *
+   * AT THEIR HULLS' OWN LENGTHS (2026-12-23). Astra: "make the ships
+   * smaller too they don't need to be that fuckin' big", and, asked
+   * whether freight shrinks with them, "Shrink warships only". These were
+   * drawn at 1.5 to 6.5 times the hull they fly: a 240 m cutter whose
+   * model is fitted at 37 m, a 520 m capital that is 150 m when you walk
+   * her decks. Each size is now its hull's fitted length (src/hullfit.js,
+   * through Combat.HULLS' mesh key: police dart 33, merc peregrine 34,
+   * pirate runner 40, navy cutter 37, capital 150, tender samaritan 29,
+   * tug bollard 25; the Syndicate heavy below, enforcerheavy 31). The
+   * per-ship jitter draw is still taken, so no seed moves; a ship drawn
+   * under her hull's length is drawn at it (Render.hullLength). Freight,
+   * liners and the bulk carriers are left as they were: their size is
+   * what their hold is, and the economy reads it. test/patrolsize.test.js
+   * holds each class to its hull. */
   var PATROL_CLASSES = {
-    police: { size: 0.055, color: '#8fd0ff', accel: 0.0315, label: 'interceptor' },
-    merc:   { size: 0.070, color: '#d8b0ff', accel: 0.0285, label: 'mercenary' },
-    pirate: { size: 0.062, color: '#ff8a76', accel: 0.0255, label: 'pirate' },
+    police: { size: 0.033, color: '#8fd0ff', accel: 0.0315, label: 'interceptor' },
+    merc:   { size: 0.034, color: '#d8b0ff', accel: 0.0285, label: 'mercenary' },
+    pirate: { size: 0.040, color: '#ff8a76', accel: 0.0255, label: 'pirate' },
     /* A faction's own warship. Slow — it does not chase, it ARRIVES, and
      * anything that wants to run from one can. What makes it frightening is
      * that it is enormous and it does not negotiate, not that it is quick.
@@ -4324,26 +4452,26 @@
      * For now it only patrols: hunting the player on notoriety is a
      * separate piece of work, and a navy that merely EXISTS in the sky of
      * well-governed systems is worth having on its own. */
-    navy:   { size: 0.240, color: '#b8c6d8', accel: 0.0090, label: 'naval cutter' },
+    navy:   { size: 0.037, color: '#b8c6d8', accel: 0.0090, label: 'naval cutter' },
     /* THE ONE YOU RUN FROM. The cutter above is what gets dispatched after
      * you; this is what does not have to be dispatched, because it is
-     * already where it intends to be. Twice the cutter's size and a third
-     * of its acceleration: a capital does not chase anything, and the
+     * already where it intends to be. Four times the cutter's length and a
+     * quarter of its acceleration: a capital does not chase anything, and the
      * reason that is not a weakness is that it does not need to.
      *
      * Astra: "There are ships for the capital class." There are — capital-l
      * has been in the library since the September drop with nothing flying
      * it, which is a hull nobody ever sees. */
-    capital: { size: 0.520, color: '#c4d2e4', accel: 0.0022, label: 'capital ship' },
+    capital: { size: 0.150, color: '#c4d2e4', accel: 0.0022, label: 'capital ship' },
     /* A rescue tender. Unarmed on purpose — its protection is that
      * shooting one is an unusually serious crime, not that it can fight
      * back. Present now so the hull is in the sky before the mechanic
      * that calls one exists; being able to SEE the service is half of
      * knowing you can use it. */
-    tender: { size: 0.095, color: '#ffd36b', accel: 0.0188, label: 'rescue tender' },
+    tender: { size: 0.029, color: '#ffd36b', accel: 0.0188, label: 'rescue tender' },
     /* A port tug. Slower than a tender and it does not need to be quick:
      * it is never going anywhere except the far side of its own berth. */
-    tug:    { size: 0.070, color: '#ffc46b', accel: 0.0120, label: 'port tug' }
+    tug:    { size: 0.025, color: '#ffc46b', accel: 0.0120, label: 'port tug' }
   };
   var NAVY_NAMES = ['Resolute', 'Intransigent', 'Adamant', 'Sovereign', 'Implacable',
                     'Vigilant', 'Unyielding', 'Redoubt'];
@@ -5016,7 +5144,7 @@
    * own id prefix ('e'). Nothing already in the sky moves: not a draw, not
    * a patrol id — and patrol ids matter, because capital and tender sizes
    * are hashed off them. */
-  var HEAVY_SPEC = { size: 0.130, accel: 0.0200, label: 'heavy enforcer' };
+  var HEAVY_SPEC = { size: 0.031, accel: 0.0200, label: 'heavy enforcer' };
   /* MEASURED across six galaxies (216 holds), not guessed. Every hold has
    * at least two Syndicate ports and the median has nine — holds are big,
    * busy places — so a port-count gate alone would put a heavy in all of
@@ -6838,11 +6966,12 @@
     STAR_CLASSES: STAR_CLASSES,
     EXOTIC_KINDS: EXOTIC_KINDS, EXOTIC_ORDER: EXOTIC_ORDER, EXOTIC_SHARE: EXOTIC_SHARE, EXOTIC_TAG: EXOTIC_TAG,
     MAGNETAR_NOTE: MAGNETAR_NOTE,
+    VARIANTS: VARIANTS, VARIANT_NOTES: VARIANT_NOTES, variantFor: variantFor, stampVariant: stampVariant, setVariants: setVariants,
     exoticKind: exoticKind, exoticSeed: exoticSeed, metallicityOf: metallicityOf,
     FEH_BIAS: FEH_BIAS, FEH_SIGMA: FEH_SIGMA,
     ATMOSPHERES: ATMOSPHERES,
     SHIP_CLASSES: SHIP_CLASSES, CLASS_HOLD: CLASS_HOLD, HOLD_FILL: HOLD_FILL, holdCapacity: holdCapacity,
-    PATROL_CLASSES: PATROL_CLASSES,
+    PATROL_CLASSES: PATROL_CLASSES, HEAVY_SPEC: HEAVY_SPEC,
     OUTLAW: OUTLAW,
     SHIP_SPEC: SHIP_SPEC,
     LIFT_MARGIN: LIFT_MARGIN,

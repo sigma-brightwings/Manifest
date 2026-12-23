@@ -100,6 +100,27 @@ var quiet = SS.flareBuf(), quietT = nx.t - 0.4 * regs[nx.reg].Tc;
 SS.loopTexture(sun.loops, quietT, null, quiet);
 var anyOther = SS.nextFlares(sun.loops, quietT).some(function (f) { return f.t < quietT; });
 check('between flares the region is dark', !anyOther && quiet.now.filter(function (f) { return f.reg === nx.reg; }).length === 0);
+/* THE FLASH (2026-12-21). Astra: "in the current star viewer, there is no
+ * 'flash' when a flare occurs. Not even in the X-ray." A flare was ribbons
+ * a few pixels wide and nothing else. Now each flaring region carries one
+ * point of light for the shader's flareFlash, sized by the flare's class. */
+var peakT = nx.t + 0.1 * at.fd * regs[nx.reg].Tc, pk = SS.flareBuf();
+SS.loopTexture(sun.loops, peakT, null, pk);
+var fAt = [pk.f[0], pk.f[1], pk.f[2]], rc = regs[nx.reg].c;
+check('a flaring region carries a flash', pk.fn >= 1 && pk.f[3] > 0, pk.fn + ' ' + pk.f[3]);
+check('standing on the star, over the region that flared',
+      Math.abs(Math.hypot(fAt[0], fAt[1], fAt[2]) - 1) < 1e-4 && fAt[0] * rc[0] + fAt[1] * rc[1] + fAt[2] * rc[2] > 0.97,
+      (fAt[0] * rc[0] + fAt[1] * rc[1] + fAt[2] * rc[2]).toFixed(4));
+check('at its peak it is the size its class says', Math.abs(pk.f[3] - SS.flashPeak(at.logF)) < 0.06 * SS.flashPeak(at.logF),
+      pk.f[3].toFixed(3) + ' vs ' + SS.flashPeak(at.logF).toFixed(3));
+check('one flash a region, however many loops it has', pk.fn <= SS.FLASH_MAX && pk.fn <= regs.length && pk.n >= 2, pk.fn + ' flashes, ' + pk.n + ' kernels');
+check('between flares there is none', quiet.fn === 0, quiet.fn);
+var late = SS.flareBuf();
+SS.loopTexture(sun.loops, nx.t + 0.9 * at.fd * regs[nx.reg].Tc, null, late);
+check('it dies away well before the ribbons do', late.fn === 0 || late.f[3] < 0.15 * pk.f[3], late.fn ? (late.f[3] / pk.f[3]).toFixed(3) : 'gone');
+check('an X flare flashes ten times a C flare, an M1 is the unit',
+      Math.abs(SS.flashPeak(-5) - 1) < 1e-9 && Math.abs(SS.flashPeak(-4) / SS.flashPeak(-6) - 10) < 1e-6 && SS.flashPeak(-1) === 8,
+      [SS.flashPeak(-6), SS.flashPeak(-5), SS.flashPeak(-4)].map(function (x) { return x.toFixed(2); }).join(' '));
 var m = SS.forBody({ kind: 'star', name: 'Testdwarf', mass: 0.3 * 1.98892e30, radius: 696340 * Math.pow(0.3, 0.8), temp: 3200, color: '#ff7a52' });
 var mSun = regs.map(function (r) { return r.Tc; }), mDw = (m.loops.regions || []).map(function (r) { return r.Tc; });
 check('an active red dwarf flares more often than the Sun', mDw.length && Math.min.apply(null, mDw) < Math.min.apply(null, mSun),
@@ -169,6 +190,16 @@ var mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'main.js'), 'utf8');
 check('the galaxy map opens it on V, from the system\'s own stars', /key === 'v'[\s\S]{0,200}openStarView/.test(mainSrc) && mainSrc.indexOf("'src/starview.html#star='") >= 0 && mainSrc.indexOf('sys.stars') >= 0);
 var html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 check('index.html loads it before gl.js', html.indexOf('src/starsurface.js') > 0 && html.indexOf('src/starsurface.js') < html.indexOf('src/gl.js'));
+
+/* The flash is one function, shared: the viewer's main and the game's both
+ * call it, and both renderers hand it the flashes. */
+check('the shader draws the flash, in X-rays with the telescope\'s cross',
+      SS.GLSL_CORE.indexOf('vec3 flareFlash(vec3 ro, vec3 rd, float pixAng)') > 0 && SS.GLSL_CORE.indexOf('uniform vec4 uFlashAt[4]') > 0 &&
+      /if \(uMode == 5\) \{[\s\S]{0,400}spike \+=/.test(SS.GLSL_CORE));
+check('the game\'s star flashes too, on the disc and off the limb', (SS.GLSL_GAME_MAIN.match(/flareFlash\(ro, rd, pixAng\)/g) || []).length === 2);
+check('the viewer adds it last and is handed the flashes', /col \+= flareFlash\(ro, rd, pixAng\);\s*frag = vec4/.test(page) && page.indexOf('gl.uniform4fv(U.uFlashAt, flares.f)') > 0 && page.indexOf("'uFlashAt', 'uFlashN'") > 0);
+var glSrc = fs.readFileSync(path.join(ROOT, 'src', 'gl.js'), 'utf8');
+check('and so is the game\'s renderer', glSrc.indexOf("'uFlashAt', 'uFlashN'") > 0 && glSrc.indexOf('fAt = ss.fl.f') > 0 && glSrc.indexOf('gl.uniform4fv(u.uFlashAt, fAt)') > 0);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

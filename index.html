@@ -107,6 +107,15 @@
      ship. After sim.js, whose bodyPosition it reads; pure, so nothing
      before it depends on it. -->
 <script src="src/stellar.js"></script>
+<!-- A star's field drawn for a pilot (2026-12-21): the regions that are
+     winding up to a storm, what each would do to you, and what to do
+     about it. Reads stellar.js's forecast; drawn by the scanner's STAR
+     layer (screens.js) and a cockpit panel page (main.js). -->
+<script src="src/fieldview.js"></script>
+<!-- The field lines you can see with a magnetometer, and the storm on each
+     world that brightens its aurorae. After stellar.js, whose storms it reads;
+     before gl.js and main.js, which draw it. -->
+<script src="src/fieldlines.js"></script>
 <!-- What weapon fire leaves on a hull: hot metal, breaches (scars.js). -->
 <script src="src/scars.js"></script>
 <script src="src/combat.js"></script>
@@ -125,6 +134,10 @@
      crew.js, whose records it moves between the ship and the dark. -->
 <script src="src/outside.js"></script>
 <script src="src/systems.js"></script>
+<!-- The shield as a brake out of slipspace (2026-12-21): the table, the
+     price and the ring. After slipspace.js, combat.js and systems.js, which
+     it reads at call time; before main.js, save.js's use and the screens. -->
+<script src="src/shieldbrake.js"></script>
 <script src="src/fleet.js"></script>
 <script src="src/construction.js"></script>
 <script src="src/dressing.js"></script>
@@ -220,6 +233,7 @@
 <script src="src/milsats.js"></script>
 <!-- Who hunts whom: NPCs that rob, chase, arrest and skirmish (Phase 9). -->
 <script src="src/aggression.js"></script>
+<script src="src/raids.js"></script>
 <script src="src/hunters.js"></script>
 <script src="src/sound.js"></script>
 <script src="src/save.js"></script>

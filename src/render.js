@@ -392,7 +392,16 @@
    * hull keeps SHIP_LEN. (The traffic classes already carried their own
    * sizes — a naval cutter is 240 m, the NPC capital ship 520 m; this is
    * the hull YOU fly.) */
-  var TRUE_LEN = { capital: 0.250, carrier: 0.300 };
+  var TRUE_LEN = { capital: 0.150, carrier: 0.180 };
+  /* SMALLER (2026-12-21). Astra, aboard the Capital: "There are too many
+   * rooms for how little stuff there is in those rooms", and then "make
+   * the ships smaller too they don't need to be that fuckin' big". Asked,
+   * she chose about 40 % off: the Capital 250 -> 150 m, the Carrier 300 ->
+   * 180 m. Everything measured off the models in metres (the bridge eye
+   * below, the tower drops in shipdeck.js, navaldeck.js's specs) was
+   * scaled by the same 0.6, except the decks' own heights: people are not
+   * 40 % shorter, so the stack is re-laid in her smaller envelope and
+   * holds fewer compartments rather than smaller ones. */
   /* ---- AND NOW EVERY HULL HAS A SIZE OF HER OWN (2026-10-26) --------------
    * Astra: "resize all ships to be large enough that you can climb into
    * them from the ramp, up and into a room which seals the ramp", and "if
@@ -503,7 +512,11 @@
    * starboard, y up, z forward — placed in the Capital's observation
    * gallery (its window band 36.3–39.5 m up, the glass ahead of the helm at
    * its forward face) and in the Carrier's island cab (glass 18.9–24.3 m up,
-   * the cab's forward face). `cut` is the part of the model the bridge
+   * the cab's forward face). Those were at 250 and 300 m; at 150 and 180
+   * (TRUE_LEN, 2026-12-21) every figure is 0.6 of it, and the Capital's eye
+   * is 0.8 m further aft than that, because her bridge's rooms are drawn at
+   * full size and her glass front stood 0.6 m forward of the gallery's
+   * face (test/towers.test.js). `cut` is the part of the model the bridge
    * replaces, in the hull's unit-length frame: from inside, the gallery or
    * cab's own walls and roof are left out of the outside hull so the room
    * and its glass are what you see — its floor stays, a platform round the
@@ -511,8 +524,8 @@
    * terraces, mast, the flight deck — is the view. Measured off the models
    * (capital-l observationGallery, carrier-l bridgeCab). */
   var BRIDGE = {
-    capital: { at: [44.25, 37.9, 60.8],  cut: [0.125, 0.1395, 0.143, 0.230, 0.168, 0.258] },
-    carrier: { at: [29.4, 20.5, 40.66],  cut: [0.057, 0.0575, 0.012, 0.139, 0.093, 0.155] }
+    capital: { at: [26.55, 22.74, 35.68],  cut: [0.125, 0.1395, 0.143, 0.230, 0.168, 0.258] },
+    carrier: { at: [17.64, 12.3, 24.4],  cut: [0.057, 0.0575, 0.012, 0.139, 0.093, 0.155] }
   };
   function bridgeSpec(x) {
     var id = typeof x === 'string' ? x : (x && x.hullId);
@@ -1927,14 +1940,49 @@
   function liftRecesses(role, lib) {
     var list = lib.movers;
     if (!list || !list.length || !lib.shell) return;
-    var add = { v: [], f: [], c: [] }, cuts = [], report = [], solid = null;
+    var add = { v: [], f: [], c: [] }, cuts = [], report = [], solid = null, plates = { v: [], f: [], c: [] };
+    /* The cars where the art left them, which a trim of the solid shell
+     * leaves whole (by splitMovers' own rule, as liftLandings does). */
+    var cars = list.map(function (m2) {
+      if (!m2 || !m2.min || !m2.max) return null;
+      var e = [0, 1, 2].map(function (k) { return (m2.max[k] - m2.min[k]) * 0.02 + 1e-4; });
+      return { lo: [0, 1, 2].map(function (k) { return m2.min[k] - e[k]; }), hi: [0, 1, 2].map(function (k) { return m2.max[k] + e[k]; }) };
+    }).filter(Boolean);
     for (var i = 0; i < list.length; i++) {
       var mv = list[i];
       if (!mv || !mv.level || !mv.axis) continue;
       if (!solid) solid = solidGrid(lib.solidShell || lib.shell, lib.interior);
-      var got = liftRecess(mv, lib.shell, add, solid);
+      /* THE BORE ENDS AT THE WALL, AND THE FLOOR IS WHOLE WHERE IT COMES
+       * DOWN (2026-12-21; boreMouth and floorOpening below). Both are only
+       * kept if the recess is then built: judged first against a copy. */
+      var mouth = boreMouth(mv, lib.shell), judged = lib.shell, trimmed = null;
+      if (mouth) {
+        trimmed = boreTrim(lib.shell, mouth.T, []);
+        for (var k0 in lib.shell) if (!(k0 in trimmed)) trimmed[k0] = lib.shell[k0];
+        judged = trimmed;
+        mv.mouthA = mouth.a;
+      }
+      var hole = floorOpening(mv, judged);
+      if (hole && hole.mesh) judged = withFaces(judged, hole.mesh);
+      var got = liftRecess(mv, judged, add, solid);
+      if (mouth) { got.info.mouth = mouth.info; }
+      if (hole) got.info.opening = hole.info;
       report.push(got.info);
-      if (!got.ok) continue;
+      if (!got.ok) { delete mv.mouthA; continue; }
+      if (trimmed) {
+        var sameS = lib.solidShell === lib.shell;
+        var solidT = sameS ? trimmed : (lib.solidShell ? boreTrim(lib.solidShell, mouth.T, [], cars) : trimmed);
+        if (solidT !== trimmed && lib.solidShell) for (var k1 in lib.solidShell) if (!(k1 in solidT)) solidT[k1] = lib.solidShell[k1];
+        lib.shell = trimmed;
+        lib.solidShell = solidT;
+        solid = null;                  // the next car is judged against this
+      }
+      if (hole && hole.mesh) {
+        var pb = plates.v.length;
+        hole.mesh.v.forEach(function (p) { plates.v.push(p); });
+        hole.mesh.f.forEach(function (f) { plates.f.push(f.map(function (q) { return q + pb; })); });
+        hole.mesh.c.forEach(function (c) { plates.c.push(c); });
+      }
       cuts.push(got.cut);
       /* A new array: `range` is the index's own until now, and the index
        * must keep saying where the ART's travel ends. */
@@ -1945,6 +1993,9 @@
     }
     lib.recesses = report;
     if (!cuts.length) return;
+    /* The plates over the art's openings go in before the pits are cut,
+     * so each pit is cut through its plate like any other floor. */
+    appendToShell(lib, plates);
     function cut(m) {
       var cm = recessCut(m, cuts);
       for (var key in m) if (!(key in cm)) cm[key] = m[key];
@@ -1954,6 +2005,268 @@
     lib.shell = cut(lib.shell);
     lib.solidShell = same ? lib.shell : (lib.solidShell ? cut(lib.solidShell) : lib.shell);
     appendToShell(lib, add);
+  }
+
+  /* ---- THE BORE STOPS AT THE WALL IT COMES THROUGH (2026-12-21) ---------
+   *
+   * Astra, after the recesses went in: "elevator shafts still protrude past
+   * the wall they carry a ship through". The recess carried the car on down
+   * to the floor, but the art's tube was left where it was: out through the
+   * foot room's wall and on into the room's air, a closed bore hanging over
+   * the floor the car now drives out onto. Measured, the worst are the
+   * cylinders' arms B and C: they come through the hall's side wall 230 m
+   * up and run down through 470 m of the hall's air to a mouth 60 m over
+   * its floor.
+   *
+   * So the part of the bore that stands free in a room is taken away, roof,
+   * walls and floor, from its mouth back to the wall it comes through, and
+   * the car runs down from that wall on an open track bed (liftRecess's,
+   * carried up to the wall) into its recess. "Free" is measured, not
+   * guessed: at each step up the bore a ray out of its middle to either
+   * side and over its roof goes through the bore's own wall and then has
+   * open room for MOUTH_FREE before anything; where any of the three meets
+   * metal within that, the bore is in the wall. `mouth.a` is where the tube
+   * now starts (along the car's run, as liftGates measures it), and the
+   * foot door is hung there (liftGatePair reads `mv.mouthA`).
+   *
+   * Null when nothing of the bore stands free, or the bore cannot be
+   * measured (each refusal is the recess's to report). Model units. */
+  var MOUTH_STEP = 0.004;         // the march up the bore
+  var MOUTH_WALL = 0.008;         // a bore's wall is no thicker than this
+  var MOUTH_FREE = 0.02;          // and open room beside it at least this
+  var MOUTH_REACH = 0.9;          // how far up the bore it will look for the wall
+  function boreMouth(mv, shell) {
+    var L = mv.level, ax = mv.axis, az = ax[2], hz = Math.hypot(ax[0], ax[1]);
+    if (!(hz > 1e-6) || !(Math.abs(az) > 1e-6)) return null;
+    var sg = az > 0 ? 1 : -1, k = sg * hz, tan = L.tan, hw = L.hw;
+    var ux = L.uphill[0], uy = L.uphill[1], px = -uy, py = ux, ox = mv.mid[0], oy = mv.mid[1];
+    function P(a, c, z) { return [ox + ux * a + px * c, oy + uy * a + py * c, z]; }
+    function incline(a) { return L.floorMid + tan * a; }
+    var sArt = sg > 0 ? mv.range[0] : mv.range[1], sTop = sg > 0 ? mv.range[1] : mv.range[0];
+    var aEnd = k * sArt - L.hlDn, aTop = k * sTop + L.hlUp;
+    var aLo = aEnd - 0.08, aHi = Math.min(aTop, aEnd + MOUTH_REACH);
+    var cHi = hw * GATE_WIDE + MOUTH_WALL + MOUTH_FREE + 0.02;
+    var near = [];
+    for (var i = 0; i < shell.f.length; i++) {
+      var f = shell.f[i];
+      for (var j = 1; j + 1 < f.length; j++) {
+        var A = shell.v[f[0]], B = shell.v[f[j]], C = shell.v[f[j + 1]];
+        if (!A || !B || !C) continue;
+        var qa = [(A[0] - ox) * ux + (A[1] - oy) * uy, (A[0] - ox) * px + (A[1] - oy) * py];
+        var qb = [(B[0] - ox) * ux + (B[1] - oy) * uy, (B[0] - ox) * px + (B[1] - oy) * py];
+        var qc = [(C[0] - ox) * ux + (C[1] - oy) * uy, (C[0] - ox) * px + (C[1] - oy) * py];
+        if (Math.max(qa[0], qb[0], qc[0]) < aLo - cHi || Math.min(qa[0], qb[0], qc[0]) > aHi + cHi) continue;
+        if (Math.max(qa[1], qb[1], qc[1]) < -cHi || Math.min(qa[1], qb[1], qc[1]) > cHi) continue;
+        near.push([A, B, C]);
+      }
+    }
+    function hits(o, d, max) {
+      var out = [];
+      for (var q = 0; q < near.length; q++) {
+        var h = boomHit(o, d, near[q][0], near[q][1], near[q][2]);
+        if (h > 0 && h < max) out.push(h);
+      }
+      return out.sort(function (p, q2) { return p - q2; });
+    }
+    /* The bore round the car's line at `a`: its roof over the incline and
+     * its two walls, or null where there is none (as liftGatePair's
+     * `section`, without the comparison to the middle). */
+    function section(a) {
+      var zF = incline(a);
+      var up = hits(P(a, 0, zF + 0.004), [0, 0, 1], GATE_ROOF)[0];
+      if (!(up > 0)) return null;
+      var roof = 0.004 + up, zm = zF + roof * 0.5;
+      var wl = hits(P(a, 0, zm), [-px, -py, 0], hw * GATE_WIDE)[0];
+      var wr = hits(P(a, 0, zm), [px, py, 0], hw * GATE_WIDE)[0];
+      if (!(wl > 0) || !(wr > 0)) return null;
+      return { roof: roof, zm: zm, wl: wl, wr: wr };
+    }
+    /* Through its wall, then open room for MOUTH_FREE. */
+    function opensOut(o, d) {
+      var h = hits(o, d, Infinity);
+      if (!h.length) return true;
+      var wallEnd = h[0];
+      for (var q = 1; q < h.length; q++) {
+        if (h[q] - h[0] <= MOUTH_WALL) { wallEnd = h[q]; continue; }
+        return h[q] - wallEnd > MOUTH_FREE;
+      }
+      return true;
+    }
+    function free(a, sec) {
+      var o = P(a, 0, sec.zm);
+      return opensOut(o, [-px, -py, 0]) && opensOut(o, [px, py, 0]) &&
+             opensOut(P(a, 0, incline(a) + 0.004), [0, 0, 1]);
+    }
+    /* Up from below the art's mouth to the first bore round the line... */
+    var a = aLo, sec = null;
+    for (; a <= aHi; a += MOUTH_STEP) { sec = section(a); if (sec) break; }
+    if (!sec) return null;
+    var aStart = a;
+    /* ...then on up while it stands free. */
+    var last = sec;
+    for (; a <= aHi; a += MOUTH_STEP) {
+      var s2 = section(a);
+      if (!s2) return null;                 // it opened into a room: not a bore through a wall
+      if (!free(a, s2)) break;
+      last = s2;
+    }
+    if (!(a <= aHi)) return null;           // free the whole way: never reaches a wall
+    if (!(a - aStart > MOUTH_STEP * 1.5)) return null;   // it comes straight out of the wall
+    var aWall = a;
+    /* WHAT IS LEFT MUST STILL HOLD AN AIRLOCK. The foot door is hung at
+     * the new mouth (liftGatePair), and a chamber shorter than the car and
+     * both leaves' runs is a tube, not a lock. Measured: the spine's up
+     * hoist stands 21 m free of its wall, and cut back to the wall its bore
+     * is 86 m against the 91 m its lock needs - so it keeps its stub and
+     * its doors (2026-12-21). */
+    var need = L.hlDn + L.hlUp + 2 * (GATE_CLEAR + GATE_RUN) + 4 * GATE_INSET;
+    if (!(aTop - L.hlUp - aWall > need - L.hlUp + GATE_STEP * 2)) return null;
+    var halfA = (last.wl + last.wr) / 2, cA = (last.wr - last.wl) / 2;
+    var T = { ox: ox, oy: oy, ux: ux, uy: uy, px: px, py: py,
+              /* From under its mouth (the rim past the art's foot door, 25 m
+               * at cylinder-m's arm C, goes with it) to just short of the
+               * wall's face, so the tube's end is the wall. */
+              a0: aStart - 0.04, a1: aWall - MOUTH_STEP * 0.5, cA: cA,
+              /* A wall's thickness wider and higher than the door trim
+               * takes: what is cut here was measured to stand free, with
+               * nothing but its own wall within MOUTH_FREE of its middle,
+               * and the rolled bores' roof corners are a metre or two past
+               * the door trim's box (cylinder-s's arm B: 1.8 m - one
+               * sliver along the whole bore, left standing in the hall). */
+              cHalf: halfA * (1 + TRIM_EAVE) + TRIM_MARGIN + MOUTH_WALL,
+              floorMid: L.floorMid, tan: tan, axis: ax,
+              hHi: last.roof + TRIM_MARGIN + MOUTH_WALL + halfA * TRIM_ROLL,
+              /* Twice the margin under it: the floor goes too, and the
+               * walls of a rolled bore reach under its floor's middle by
+               * the roll (cylinder-m's arm B, 25 degrees: its left wall's
+               * foot is 36 m under the incline, a metre past the door
+               * trim's reach, and that one sliver stood 340 m long in the
+               * hall after the rest had gone). */
+              hLo: -2 * TRIM_MARGIN - halfA * TRIM_ROLL,
+              /* Its floor too: the car runs on liftRecess's track bed. */
+              floor: -Infinity };
+    return { a: aWall, T: T, info: { free: aWall - aStart } };
+  }
+
+  /* A mesh with more faces on it (a new one; the old is left as it was). */
+  function withFaces(m, add) {
+    var base = m.v.length;
+    var o = { v: m.v.concat(add.v), f: m.f.concat(add.f.map(function (f) { return f.map(function (q) { return q + base; }); })),
+              c: (m.c || []).concat(add.c) };
+    if (m.oi) o.oi = m.oi.concat(add.f.map(function () { return -1; }));
+    for (var key in m) if (!(key in o)) o[key] = m[key];
+    return o;
+  }
+
+  /* ---- AN OPENING IN THE FLOOR WHERE THE CAR COMES DOWN (2026-12-21) -----
+   *
+   * Astra: "Cylinder stations have weird elevators which are all broken
+   * completely", and "the recessed space for the elevator platform to fit
+   * inside of so it is flush with the floor". Measured on cylinder-m: arms
+   * B and C run down their incline toward the middle of the hall, and the
+   * hall's floor has a rectangular opening (167 x 109 m) exactly where
+   * each one's deck would come down to it - the art's place for the car to
+   * sink into, but open 310 m down to the deck under it. So the recess
+   * refused ("the floor under its run ends before the car comes down to
+   * it"), and the car was left on a landing on columns 60 m over the floor.
+   *
+   * So where the car's deck comes down to the height of the floor it last
+   * crossed, and there is no floor under it at that height, the opening is
+   * measured - out from under the pad along the model's x and y until the
+   * floor is met, and only taken if it is a closed rectangle - and a plate
+   * the floor's own thickness and colour is laid over it. The recess is
+   * then cut through that plate like any other floor: the pit is the car's
+   * shape and the rest of the opening is floor. Returns { mesh, info }, or
+   * null where there is no opening to close; { info } alone with a reason
+   * where there is one and it cannot be closed. */
+  var OPEN_REACH = 0.25;          // the furthest an opening's edge may be from the pad
+  var OPEN_STEP = 0.0005;
+  function floorOpening(mv, shell) {
+    var L = mv.level, ax = mv.axis, az = ax[2], hz = Math.hypot(ax[0], ax[1]);
+    if (!(hz > 1e-6) || !(Math.abs(az) > 1e-6)) return null;
+    var sg = az > 0 ? 1 : -1, down = -sg, k = sg * hz;
+    var ux = L.uphill[0], uy = L.uphill[1], ox = mv.mid[0], oy = mv.mid[1];
+    var sArt = down > 0 ? mv.range[1] : mv.range[0];
+    var flats = [];
+    for (var i = 0; i < shell.f.length; i++) {
+      var f = shell.f[i];
+      for (var j = 1; j + 1 < f.length; j++) {
+        var A = shell.v[f[0]], B = shell.v[f[j]], C = shell.v[f[j + 1]];
+        if (!A || !B || !C) continue;
+        var e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+        var nz = e1[0] * e2[1] - e1[1] * e2[0];
+        var nl = Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], nz);
+        if (nl > 0 && Math.abs(nz / nl) > RECESS_FLAT) flats.push({ a: A, b: B, c: C, col: shell.c ? shell.c[i] : null });
+      }
+    }
+    /* The highest flat face at (x, y) no higher than z: { z, col } or null. */
+    function under(x, y, z) {
+      var best = null;
+      for (var q = 0; q < flats.length; q++) {
+        var t = flats[q], h = boomHit([x, y, z], [0, 0, -1], t.a, t.b, t.c);
+        if (h > 0 && (!best || z - h > best.z)) best = { z: z - h, col: t.col };
+      }
+      return best;
+    }
+    function floorAt(x, y, fz) {
+      var u = under(x, y, fz + RECESS_TOL);
+      return !!(u && Math.abs(u.z - fz) <= RECESS_TOL);
+    }
+    /* The floor under the car's middle as it comes down past its foot: the
+     * first one seen is the room's, and the car is carried on until its
+     * deck reaches that height. */
+    var fz = null, sN = null;
+    for (var st = 1; st * RECESS_STEP <= RECESS_REACH + 1e-9; st++) {
+      var s = sArt + down * st * RECESS_STEP, a0 = k * s, zd = L.top + az * s;
+      if (fz !== null) {
+        if (zd - RECESS_PROUD <= fz) { sN = (fz + RECESS_PROUD - L.top) / az; break; }
+        continue;
+      }
+      var u0 = under(ox + ux * a0, oy + uy * a0, zd + 1e-5);
+      if (u0) fz = u0.z;
+    }
+    if (sN === null) return null;
+    var aN = k * sN, cx = ox + ux * aN, cy = oy + uy * aN;
+    if (floorAt(cx, cy, fz)) return null;              // a floor there: the recess's own business
+    var info = { floor: fz, closed: false, why: null };
+    function edge(dx, dy) {
+      for (var t = OPEN_STEP; t <= OPEN_REACH; t += OPEN_STEP) if (floorAt(cx + dx * t, cy + dy * t, fz)) return t;
+      return null;
+    }
+    var ex1 = edge(1, 0), ex0 = edge(-1, 0), ey1 = edge(0, 1), ey0 = edge(0, -1);
+    if (ex1 === null || ex0 === null || ey1 === null || ey0 === null) {
+      info.why = 'the opening in the floor where it comes down has no edge within ' + OPEN_REACH + ' radii';
+      return { info: info };
+    }
+    var x0 = cx - ex0 + OPEN_STEP * 0.5, x1 = cx + ex1 - OPEN_STEP * 0.5, y0 = cy - ey0 + OPEN_STEP * 0.5, y1 = cy + ey1 - OPEN_STEP * 0.5;
+    /* A CLOSED RECTANGLE: open all through, floor all round just outside. */
+    var M = 6;
+    for (var gi = 0; gi <= M; gi++) {
+      var fx = x0 + (x1 - x0) * (0.02 + 0.96 * gi / M), fy = y0 + (y1 - y0) * (0.02 + 0.96 * gi / M);
+      for (var gj = 0; gj <= M; gj++) {
+        if (floorAt(fx, y0 + (y1 - y0) * (0.02 + 0.96 * gj / M), fz)) { info.why = 'the opening in the floor where it comes down is not a rectangle'; return { info: info }; }
+      }
+      if (!floorAt(fx, y0 - OPEN_STEP * 2, fz) || !floorAt(fx, y1 + OPEN_STEP * 2, fz) ||
+          !floorAt(x0 - OPEN_STEP * 2, fy, fz) || !floorAt(x1 + OPEN_STEP * 2, fy, fz)) {
+        info.why = 'the opening in the floor where it comes down is not closed all round'; return { info: info };
+      }
+    }
+    /* The floor's own thickness and colour, from its edge. */
+    var at = under(x1 + OPEN_STEP * 2, (y0 + y1) / 2, fz + RECESS_TOL), th = 0.0027;
+    var bot = under(x1 + OPEN_STEP * 2, (y0 + y1) / 2, fz - 1e-5);
+    if (bot && fz - bot.z > 1e-4 && fz - bot.z < RECESS_SLAB) th = fz - bot.z;
+    var col = (at && at.col) || '#5a5f66';
+    var mesh = { v: [], f: [], c: [] };
+    /* Its top and its underside; no sides - they would lie on the
+     * opening's own walls. */
+    mesh.v.push([x0, y0, fz], [x1, y0, fz], [x1, y1, fz], [x0, y1, fz],
+                [x0, y0, fz - th], [x1, y0, fz - th], [x1, y1, fz - th], [x0, y1, fz - th]);
+    mesh.f.push([0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6]);
+    mesh.c.push(col, col, shadeHex(col, 0.7), shadeHex(col, 0.7));
+    info.closed = true;
+    info.size = [x1 - x0, y1 - y0];
+    info.box = [x0, y0, x1, y1];
+    return { mesh: mesh, info: info };
   }
 
   /* One car's recess: { ok, s, floor, sArt, down, cut, info }, its meshes
@@ -2109,6 +2422,11 @@
       var h3 = castDown(near, P(ab, 0, incline(ab) + 0.002));
       if (isFinite(h3) && Math.abs(h3 - 0.002) < 0.002) aBed = ab; else break;
     }
+    /* Where boreMouth took the bore back to its wall (2026-12-21), the bed
+     * runs on up to the wall's face and a hair into the bore, so the car
+     * comes out of the wall onto it and down it to the floor. */
+    var mouthed = typeof mv.mouthA === 'number' && mv.mouthA > aBed;
+    if (mouthed) aBed = mv.mouthA + RECESS_GAP;
     /* THE MESHES. The bed and the pit's bottom are one strip on the incline,
      * a hair under it so the wedge's own underside is never fought for. */
     var sink = L.tan * 0.0004 + 0.0003, bedT = 0.003, cB = cF;
@@ -2137,6 +2455,44 @@
       var c0 = fc * L.hw - 0.0005, c1 = fc * L.hw + 0.0005, rz = 0.0004;
       quad(P(loA, c0, zb(loA) + rz), P(hiA, c0, zb(hiA) + rz), P(hiA, c1, zb(hiA) + rz), P(loA, c1, zb(loA) + rz), rail);
     });
+    /* COLUMNS under a bed that runs out from a wall through a room's air
+     * (2026-12-21): a 340 m ramp hung from nothing but its two ends reads
+     * as broken. Pairs at even steps from where the bed clears the floor
+     * by a car's height to the wall, each standing on the room's floor -
+     * and only where the floor is there under it (a column is never put
+     * down into an opening). */
+    if (mouthed) {
+      var flatAll = [];
+      var colAt = [];
+      var aC0 = aX + (L.hlDn + L.hlUp) * 0.6, aC1 = aBed - RECESS_GAP - 0.01;
+      var nC = Math.floor((aC1 - aC0) / 0.045);
+      for (var ci = 0; ci <= nC && aC1 > aC0; ci++) colAt.push(aC0 + (aC1 - aC0) * (nC ? ci / nC : 0.5));
+      if (colAt.length) {
+        for (var fi = 0; fi < shell.f.length; fi++) {
+          var ff = shell.f[fi];
+          for (var fj = 1; fj + 1 < ff.length; fj++) {
+            var FA = shell.v[ff[0]], FB = shell.v[ff[fj]], FC = shell.v[ff[fj + 1]];
+            if (!FA || !FB || !FC) continue;
+            if (Math.abs(FA[2] - floor) > RECESS_TOL || Math.abs(FB[2] - floor) > RECESS_TOL || Math.abs(FC[2] - floor) > RECESS_TOL) continue;
+            flatAll.push({ a: FA, b: FB, c: FC });
+          }
+        }
+      }
+      var colW = 0.0035, colCol = '#555b62';
+      colAt.forEach(function (ac) {
+        var zTopC = zb(ac) - bedT;
+        if (!(zTopC - floor > 0.01)) return;
+        [-1, 1].forEach(function (side) {
+          var cc = side * (cB - colW);
+          var base = P(ac, cc, floor);
+          var under = castDown(flatAll, [base[0], base[1], floor + 0.001]);
+          if (!(Math.abs(under - 0.001) < RECESS_TOL)) return;
+          var hh = (zTopC - floor) / 2;
+          pushBox(add, P(ac, cc, floor + hh), [ux, uy, 0], [px, py, 0], [0, 0, 1], 0, 0, 0, colW, colW, hh, colCol);
+        });
+      });
+      info.columns = colAt.length;
+    }
     /* The pit: the deep end's wall and the two sides, floor line down to
      * the incline (the incline comes up to meet the floor at aX). */
     quad(P(a0F, cF, floor), P(a0F, -cF, floor), P(a0F, -cF, zb(a0F) - bedT), P(a0F, cF, zb(a0F) - bedT), pitWall);
@@ -2381,6 +2737,13 @@
     var sFoot = mv.foot ? mv.foot.art : (sg > 0 ? range[0] : range[1]);
     var sHead = sg > 0 ? range[1] : range[0];
     var aFoot0 = k * sFoot - L.hlDn + GATE_INSET, aHead0 = k * sHead + L.hlUp - GATE_INSET;
+    /* Where boreMouth took the free-standing end of the bore away
+     * (2026-12-21), its tube now starts at the wall: the foot door is
+     * sought from there, and the middle the bore is judged by is the
+     * middle of what is left of it - the art's own middle can be in the
+     * room's air now. */
+    var mouthed = typeof mv.mouthA === 'number' && mv.mouthA > aFoot0;
+    if (mouthed) aFoot0 = mv.mouthA + GATE_INSET;
     /* The faces along the whole run, once. */
     var aLo = Math.min(aFoot0, aHead0) - 0.05, aHi = Math.max(aFoot0, aHead0) + 0.05;
     var cHi = hw * (GATE_WIDE + 1.5) + 0.02;
@@ -2442,7 +2805,7 @@
       }
       return { a: a, zF: zF, zR: zF + roof, roof: roof, drop: drop, wl: side[0], wr: side[1], side: side };
     }
-    var ref = section(k * (sFoot + sHead) / 2, null);
+    var ref = section(mouthed ? (aFoot0 + aHead0) / 2 : k * (sFoot + sHead) / 2, null);
     if (!ref || !isFinite(ref.drop)) return none('no bore round the middle of its run');
     function bore(a) { return section(a, ref); }
     /* Each end: start inside the car's end at its stop, step inward until
@@ -2751,7 +3114,9 @@
       var aLo = Math.min(q[0][0], q[1][0], q[2][0]), aHi = Math.max(q[0][0], q[1][0], q[2][0]);
       if (aHi <= T.a0 || aLo >= T.a1) { keep(fc, col, o); continue; }
       var inside = q.every(function (r) { return Math.abs(r[1] - T.cA) <= T.cHalf && r[2] <= T.hHi && r[2] >= T.hLo; });
-      if (!inside || Math.max(q[0][2], q[1][2], q[2][2]) < TRIM_FLOOR) { keep(fc, col, o); continue; }
+      /* `T.floor`: the bore's floor is kept under its door (TRIM_FLOOR), and
+       * taken too where the whole tube goes (boreMouth, 2026-12-21). */
+      if (!inside || Math.max(q[0][2], q[1][2], q[2][2]) < (typeof T.floor === 'number' ? T.floor : TRIM_FLOOR)) { keep(fc, col, o); continue; }
       var A = pts[0], B = pts[1], C = pts[2];
       var e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
       var n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
@@ -3624,8 +3989,38 @@
     var want = {};
     sys.ports.forEach(function (p) { var id = portModelFor(p); if (id) want[id] = true; });
     var ids = Object.keys(want).filter(function (id) { return global.PortLib && global.PortLib[id]; });
+    evictPortModelsExcept(ids);
     global.PortGeo.prefetch(ids);
     return ids.length;
+  }
+
+  /* ---- THE STATIONS YOU LEFT BEHIND (2026-12-22) --------------------------
+   * Astra, on the Crawler: "anything that will speed up the game ... is
+   * something we want to do." Every station model ever visited stayed
+   * loaded all session: its triangles, the copies built from them (the
+   * shell with its cars lifted out, the thickened sheets, the doors, the
+   * collision grid) and its buffers on the graphics card - tens of
+   * megabytes a model, never given back.
+   *
+   * On arriving in a system, every model that none of ITS ports wear is
+   * unloaded (PortGeo.unload) and forgotten here by portGeometryArrived,
+   * the same forgetting a late arrival gets: every cache keyed by that
+   * model drops its entry, so nothing still points at the old geometry.
+   * What render.js drops, the collector takes, and gl.js gives the card's
+   * copy back as it goes. Coming back to a model is its first visit again:
+   * prefetched while the jump tunnel is on screen, as it always was, and
+   * built the same, because none of it is random. */
+  function evictPortModelsExcept(keep) {
+    var PG = global.PortGeo;
+    if (!PG || !PG.unload || !PG.unloadable) return 0;
+    var stay = {};
+    (keep || []).forEach(function (id) { stay[id] = true; });
+    var gone = 0;
+    PG.unloadable().forEach(function (id) {
+      if (stay[id]) return;
+      if (PG.unload(id)) { portGeometryArrived(id); gone++; }
+    });
+    return gone;
   }
 
   /* ---- which model a port wears, and it is ONE rule ----------------------
@@ -6387,7 +6782,11 @@
   var ACCENT_MAX_LIGHT = 0.62;
 
   var accentColor = null;
-  var ACCENT_CACHE = (typeof Map === 'function') ? new Map() : null;
+  /* A WeakMap (2026-12-22), not a Map: keyed by the mesh it recoloured, so
+   * a mesh nobody else holds any more can be collected with its recolours,
+   * and its buffers on the card given back (gl.js GIVEN BACK). A Map held
+   * every station mesh ever accented, for the session. */
+  var ACCENT_CACHE = (typeof WeakMap === 'function') ? new WeakMap() : null;
 
   /* Set around one station's meshes and cleared after — exactly the shape
    * setIndoors has, and for exactly the same reason: every paint path a
@@ -11555,6 +11954,14 @@
     pushBox(m, o, f, r, u, -padA, 0, barC + kerbH, kerbW, padB, kerbH, KERB);
     pushBox(m, o, f, r, u, 0,  padB, barC + kerbH, padA, kerbW, kerbH, KERB);
     pushBox(m, o, f, r, u, 0, -padB, barC + kerbH, padA, kerbW, kerbH, KERB);
+    /* THE STAND, FOR WHOEVER WALKS ON IT (2026-12-21, main.js bayFit): its
+     * middle, its two level axes and its half-extents in the model's own
+     * units, the kerb's half-width, how tall the kerb stands over the
+     * plate, and the plate's top - which is where a hull's feet are
+     * (standTopKm is this same sum). On foot the berth is this plate
+     * inside this kerb; nothing about it is measured a second time. */
+    m.stand = { o: [o[0], o[1], o[2] + padC + padT], f: f, r: r, a: padA, b: padB, kerb: kerbW,
+                kerbTop: barC + kerbH * 2 - (padC + padT), level: !!padOf };
 
     /* Hazard bars along the kerbs, which is what tells you which way round
      * the stand is before you can read anything on it. */
@@ -11929,6 +12336,30 @@
     return { f: 0, hidden: false };
   }
 
+  /* The stand of every berth but `mine` (the caller draws that one, with
+   * its hoardings). */
+  /* `section`: only the stands standing in that compartment. One
+   * compartment is drawn at a time while docked (below), and a stand
+   * drawn for a compartment that is not is a lit plate hung in the dark.
+   * Which compartment a stand is in is asked of where it stands
+   * (sectionAt), not of its number: sections are sorted by position and
+   * berths are in the model's own order. */
+  var STAND_SEC = {};
+  function paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, section) {
+    var lib = libPort(model), mb = lib && lib.anchors && lib.anchors.berths;
+    if (!mb) return;
+    for (var k = 0; k < mb.length; k++) {
+      if (k === mine) continue;
+      var dm = berthDressing(model, k, radiusKm);
+      if (!dm) continue;
+      if (typeof section === 'number') {
+        var key = model + '|' + k;
+        if (STAND_SEC[key] === undefined) STAND_SEC[key] = dm.stand ? sectionAt(model, dm.stand.o) : -1;
+        if (STAND_SEC[key] !== section) continue;
+      }
+      paintPart(ctx, cam, frame, dm, radiusKm, sunDir, tint);
+    }
+  }
   function drawStationModel(ctx, cam, frame, radiusKm, sunDir, model, tint, doors, section) {
     /* The cars first, whichever way the hull is drawn below: they are not
      * part of any compartment's hull, and a floor that vanished with its
@@ -11968,6 +12399,15 @@
          * the compartment rather than with the hull because that is what it
          * belongs to: shut the blast door on this section and its deck
          * furniture goes with it. */
+        /* AND ANY OTHER STAND IN THIS COMPARTMENT (2026-12-21, see
+         * below): on foot in somebody else's berth it is that berth's
+         * compartment that is drawn, and its stand is not `mine`. */
+        /* With the inner gate off its seat the rest of the station is in
+         * view and so is every stand in it: that is the view on foot in
+         * another berth, where a filter by compartment took the plate out
+         * from under the ship you had walked up to (seen at Coldwater
+         * Terminal, a yard, whose ten berths share one open bay). */
+        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, innerOpen ? undefined : section);
         if (mine !== null) {
           paintPart(ctx, cam, frame, berthDressing(model, mine, radiusKm),
                     radiusKm, sunDir, tint);
@@ -11987,6 +12427,17 @@
           paintPart(ctx, cam, frame, berthDressing(model, mine, radiusKm),
                     radiusKm, sunDir, tint);
         }
+        /* AND EVERY OTHER BERTH HAS ITS STAND TOO (2026-12-21). Astra:
+         * "These berths spawn in around the ship once it is moved on rail
+         * to its destination ... station's other berths aren't marked
+         * properly either." The stand - the plate, the kerb, the lamps,
+         * the board with the berth's number - was drawn at ONE berth, the
+         * one you were cleared into (the note above: it "goes with the
+         * ship"), so every other berth of the station was a bare bay with
+         * no number on it, and yours was dressed because you were in it.
+         * A stand is part of the station. Each is a few hundred boxes,
+         * built once and cached (DRESS). */
+        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint);
       }
       for (var i = 0; i < d.leaves.length; i++) {
         var lf = d.leaves[i];
@@ -16534,6 +16985,8 @@
   function hyperNow() {
     return (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) / 1000;
   }
+  /* (Not drawn since 2026-12-22, when the jump's tears became shattered
+   * glass: drawShardTear. Kept so the old look is one line away.) */
   function drawTearRift(ctx, cx, cy, H, W, alpha, t, hyper, arrival) {
     if (H < 1 || alpha <= 0.002) return;
     var pal = arrival ? RIFT_BLUE : RIFT_RED;
@@ -16569,6 +17022,140 @@
     drawBolts2D(ctx, tearBolts(arrival ? 'slip-exit' : 'slip-entry', hyperNow(),
                                { x: cx, y: cy, W: W, H: H, roll: [1, 0], arrival: arrival,
                                  open: 1, glow: Math.min(1, alpha) }),
+                arrival ? BOLT_TINT_ARRIVE : BOLT_TINT_DEPART);
+  }
+
+  /* THE TEAR AS SHATTERED GLASS (2026-12-22). Astra: the tear on entering
+   * slipspace was "too sci-fi looking for the low poly style of game", and
+   * of the three ways offered she picked this one, "but maybe just *less*
+   * bloom. I like how the arcing energy licks across the ship as it enters
+   * the thing."
+   *
+   * So the jump's own two tears, the red one you fly into and the blue one
+   * you come out of, are built out of flat faces like everything else in
+   * the game: the opening is the same seeded lens (riftShape) without its
+   * shimmer, filled as a funnel of three flat rings of colour (dark at the
+   * middle going in, lit from inside coming out), and broken into shards
+   * of space along both lips that fold back as it opens. The glow round it
+   * is kept, softer; the lips keep a thin hot edge; the lightning across
+   * the gap is exactly what it was. The boiling veil the world layer drew
+   * in the opening is no longer used for these two (it is still what every
+   * other ship's wake is made of), which also takes a full-screen noise
+   * shader off the graphics card while the tear gapes. Shards are filled a
+   * tone at a time: about a dozen canvas calls in all. */
+  var SHARDS = null;
+  function shardSet() {
+    if (SHARDS) return SHARDS;
+    var rng = new RNG('slipspace-shards'), pts = riftShape(), out = [];
+    for (var side = -1; side <= 1; side += 2) {
+      for (var i = 1; i + 3 < pts.length; i += 3) {
+        out.push({ side: side, i0: i, i1: i + 3, reach: rng.range(0.25, 0.8),
+                   slide: rng.range(-0.45, 0.45), tone: rng.int(0, 3), lag: rng.range(0, 0.4) });
+      }
+    }
+    SHARDS = out;
+    return out;
+  }
+  function lipAt(p, cx, cy, H, W, side, kw, kh) {
+    var hw = W * kw * Math.sin(Math.PI * p.s) * (side < 0 ? p.wl : p.wr);
+    return [cx + p.x * H * 0.35 + side * hw, cy + (p.s * 2 - 1) * H * kh];
+  }
+  function lensPath(ctx, cx, cy, H, W, kw, kh) {
+    var pts = riftShape(), i, q;
+    ctx.beginPath();
+    for (i = 0; i < pts.length; i++) {
+      q = lipAt(pts[i], cx, cy, H, W, -1, kw, kh);
+      if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]);
+    }
+    for (i = pts.length - 1; i >= 0; i--) {
+      q = lipAt(pts[i], cx, cy, H, W, 1, kw, kh);
+      ctx.lineTo(q[0], q[1]);
+    }
+    ctx.closePath();
+  }
+  var SHARD_LOOK = {
+    depart: { rings: [[150, 26, 20], [72, 9, 11], [16, 2, 6]],
+              tones: [[110, 28, 24], [150, 44, 34], [80, 18, 18], [182, 62, 44]],
+              glow: 0.14 },
+    arrive: { rings: [[38, 78, 168], [78, 126, 218], [128, 172, 242]],
+              tones: [[50, 86, 160], [74, 116, 196], [36, 62, 120], [104, 146, 220]],
+              glow: 0.20 }
+  };
+  var SHARD_RINGS = [[1, 1], [0.62, 0.84], [0.30, 0.62]];    // width, height of each ring
+  function drawShardTear(ctx, cx, cy, H, W, alpha, t, hyper, arrival) {
+    if (H < 1 || alpha <= 0.002) return;
+    var pal = arrival ? RIFT_BLUE : RIFT_RED, look = arrival ? SHARD_LOOK.arrive : SHARD_LOOK.depart;
+    var a = Math.min(1, alpha), k, i;
+    ctx.save();
+    /* The glow round it: one soft wash, about half what it was. */
+    var gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, H * 1.5);
+    gr.addColorStop(0, rgba(pal.edge, look.glow * a));
+    gr.addColorStop(1, rgba(pal.edge, 0));
+    ctx.fillStyle = gr;
+    ctx.fillRect(cx - H * 1.5, cy - H * 1.5, H * 3, H * 3);
+    /* The opening: a funnel of flat rings toward the far end. */
+    ctx.globalCompositeOperation = 'source-over';
+    for (k = 0; k < SHARD_RINGS.length; k++) {
+      lensPath(ctx, cx, cy, H, W, SHARD_RINGS[k][0], SHARD_RINGS[k][1]);
+      ctx.fillStyle = rgba(look.rings[k], 0.94 * a);
+      ctx.fill();
+    }
+    /* The shards: triangles of broken space along both lips, folding back
+     * as the tear opens. Each one's base is on the lip, its point out. */
+    var pts = riftShape(), set = shardSet();
+    var open = smooth01(W / Math.max(1, H) * 3);         // a sliver has nothing to fold back
+    var reachPx = (W * 0.4 + H * 0.08) * open;
+    var tris = [[], [], [], []];
+    for (i = 0; i < set.length; i++) {
+      var sh = set[i], fold = Math.max(0, open - sh.lag) / (1 - sh.lag);
+      if (fold <= 0.01) continue;
+      var b0 = lipAt(pts[sh.i0], cx, cy, H, W, sh.side, 1, 1);
+      var b1 = lipAt(pts[sh.i1], cx, cy, H, W, sh.side, 1, 1);
+      var len = reachPx * sh.reach * fold, dn = Math.sqrt(1 + sh.slide * sh.slide);
+      tris[sh.tone].push(b0, b1, [(b0[0] + b1[0]) / 2 + sh.side * len / dn,
+                                  (b0[1] + b1[1]) / 2 + sh.slide * len / dn]);
+    }
+    var edges = [];
+    for (k = 0; k < tris.length; k++) {
+      if (!tris[k].length) continue;
+      ctx.beginPath();
+      for (i = 0; i < tris[k].length; i += 3) {
+        ctx.moveTo(tris[k][i][0], tris[k][i][1]);
+        ctx.lineTo(tris[k][i + 1][0], tris[k][i + 1][1]);
+        ctx.lineTo(tris[k][i + 2][0], tris[k][i + 2][1]);
+        ctx.closePath();
+        edges.push(tris[k][i], tris[k][i + 1], tris[k][i + 2]);
+      }
+      ctx.fillStyle = rgba(look.tones[k], 0.85 * a);
+      ctx.fill();
+    }
+    /* Their cracked edges and the lips: thin and hot, a little light. */
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'miter';
+    if (edges.length) {
+      ctx.beginPath();
+      for (i = 0; i < edges.length; i += 3) {
+        ctx.moveTo(edges[i + 2][0], edges[i + 2][1]);
+        ctx.lineTo(edges[i][0], edges[i][1]);
+        ctx.moveTo(edges[i + 2][0], edges[i + 2][1]);
+        ctx.lineTo(edges[i + 1][0], edges[i + 1][1]);
+      }
+      ctx.strokeStyle = rgba(pal.hot, 0.45 * a);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    lensPath(ctx, cx, cy, H, W, 1, 1);
+    ctx.strokeStyle = rgba(pal.edge, 0.22 * a);
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = rgba(pal.hot, 0.9 * a);
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+    /* The lightning across the gap, untouched. */
+    drawBolts2D(ctx, tearBolts(arrival ? 'slip-exit' : 'slip-entry', hyperNow(),
+                               { x: cx, y: cy, W: W, H: H, roll: [1, 0], arrival: arrival,
+                                 open: 1, glow: a }),
                 arrival ? BOLT_TINT_ARRIVE : BOLT_TINT_DEPART);
   }
 
@@ -16821,6 +17408,83 @@
     }
   }
 
+  /* THE FILAMENTS, BATCHED (2026-12-22). Astra, on the Crawler's RX 540:
+   * "the slip space effect is very expensive ... I expect it is the number
+   * of particles on screen during the jump." It was: not the pixels (the
+   * streaks paint about a third of the screen) but the calls. Each of the
+   * 460 streaks was stroked twice on its own, 920 canvas strokes a frame,
+   * each with a colour string built and parsed, and a canvas pays for every
+   * stroke whether it is long or one pixel. That was three quarters of the
+   * tunnel's drawing.
+   *
+   * So the streaks are sorted into buckets that share a look, and each
+   * bucket is one path and one stroke. A streak's place on screen is
+   * exactly where it was; only its colour, alpha and width are snapped to
+   * its bucket's: FIL_DEPTH_BINS steps of depth (what drives the colour
+   * flip, the fade-in and the swelling), three widths and two hues (each
+   * streak's own, fixed for the tunnel). Every step of depth is closer
+   * than the eye can tell in a streak that is moving, and additive
+   * blending is the same in any order, so drawing them by bucket instead
+   * of one by one changes nothing else. The halo pass ignores hue: at its
+   * alpha the difference is a few levels of red. Worst case ~108 strokes. */
+  var FIL_DEPTH_BINS = 12, FIL_WIDTHS = 3, FIL_HUES = 2;
+  var FIL_BUCKETS = null;
+  function filamentClass(s) {
+    if (s.wc === undefined) {
+      var wf = (s.width - 0.7) / 2.1;
+      s.wc = Math.max(0, Math.min(FIL_WIDTHS - 1, Math.floor(wf * FIL_WIDTHS)));
+      s.hc = Math.max(0, Math.min(FIL_HUES - 1, Math.floor(s.hue * FIL_HUES)));
+    }
+  }
+  function drawFilaments(ctx, cx, cy, maxR, T, I, stars, spin) {
+    var nb = FIL_DEPTH_BINS * FIL_WIDTHS * FIL_HUES, b, i;
+    if (!FIL_BUCKETS) { FIL_BUCKETS = []; for (b = 0; b < nb; b++) FIL_BUCKETS.push([]); }
+    for (b = 0; b < nb; b++) FIL_BUCKETS[b].length = 0;
+    for (i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      var fu = (s.z + T * s.speed * 0.26) % 1;
+      var fu2 = Math.min(1, fu + 0.03 + 0.14 * s.speed);
+      var r0 = hyperRadius(fu, maxR), r1 = hyperRadius(fu2, maxR);
+      if (r1 < 1.5) continue;
+      filamentClass(s);
+      var an = s.a + spin * (1 + s.twist * 0.5) + fu * 0.45 * s.twist;
+      var ca = Math.cos(an), sa = Math.sin(an);
+      var db = Math.min(FIL_DEPTH_BINS - 1, Math.floor(fu * FIL_DEPTH_BINS));
+      FIL_BUCKETS[(db * FIL_WIDTHS + s.wc) * FIL_HUES + s.hc]
+        .push(cx + ca * r0, cy + sa * r0, cx + ca * r1, cy + sa * r1);
+    }
+    ctx.lineCap = 'round';
+    for (var pass = 0; pass < 2; pass++) {
+      for (var d = 0; d < FIL_DEPTH_BINS; d++) {
+        var fuc = (d + 0.5) / FIL_DEPTH_BINS;
+        var al = Math.min(1, 0.2 + fuc * 1.1) * I * (pass ? 0.75 : 0.18);
+        if (al <= 0.001) continue;
+        for (var wc = 0; wc < FIL_WIDTHS; wc++) {
+          var wid = (0.7 + 2.1 * (wc + 0.5) / FIL_WIDTHS) * (0.4 + fuc * 1.4) * (pass ? 1 : 3);
+          var started = false;
+          for (var hc = 0; hc < FIL_HUES; hc++) {
+            var seg = FIL_BUCKETS[(d * FIL_WIDTHS + wc) * FIL_HUES + hc];
+            if (!seg.length) continue;
+            /* The core pass strokes each hue on its own; the halo pass
+             * gathers both hues into one path (see above). */
+            if (!started || pass) {
+              if (started) ctx.stroke();
+              ctx.strokeStyle = riftFilament(fuc, pass ? (hc + 0.5) / FIL_HUES : 0.5, al);
+              ctx.lineWidth = wid;
+              ctx.beginPath();
+              started = true;
+            }
+            for (var k = 0; k < seg.length; k += 4) {
+              ctx.moveTo(seg[k], seg[k + 1]);
+              ctx.lineTo(seg[k + 2], seg[k + 3]);
+            }
+          }
+          if (started) ctx.stroke();
+        }
+      }
+    }
+  }
+
   function drawHyperspace(ctx, w, h, hyper, overlay) {
     var cx = w / 2, cy = h / 2;
     var maxR = Math.hypot(w, h) * 0.62;
@@ -16853,8 +17517,8 @@
       /* The world reddens around it as it widens. */
       ctx.fillStyle = 'rgba(70,6,4,' + (0.35 * smooth01((u - 0.5) / 0.5)).toFixed(3) + ')';
       ctx.fillRect(0, 0, w, h);
-      if (hyper.gpuTears) drawTearRift(ctx, cx, cy, H, Wd, 0.25 + 0.75 * o, T, hyper, false);
-      else drawRift(ctx, cx, cy, H, Wd, RIFT_RED, 0.25 + 0.75 * o, T);
+      /* Shattered glass, not a light show (drawShardTear). */
+      drawShardTear(ctx, cx, cy, H, Wd, 0.25 + 0.75 * o, T, hyper, false);
     } else if (phase === 'tunnel' || (phase === 'exit' && !overlay)) {
       /* INSIDE. Not space: dark wine at the walls, a violet depth ahead. */
       var bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
@@ -16899,26 +17563,9 @@
       /* Lightning ON the walls (2026-10-21) — see tunnelWallBolts. */
       drawTunnelWallBolts(ctx, cx, cy, maxR, T, I);
       ctx.globalCompositeOperation = 'lighter';
-      /* The filaments, streaming past: soft, two passes each. */
-      ctx.lineCap = 'round';
-      for (var i = 0; i < stars.length; i++) {
-        var s = stars[i];
-        var fu = (s.z + T * s.speed * 0.26) % 1;
-        var fu2 = Math.min(1, fu + 0.03 + 0.14 * s.speed);
-        var r0 = hyperRadius(fu, maxR), r1 = hyperRadius(fu2, maxR);
-        if (r1 < 1.5) continue;
-        var an = s.a + spin * (1 + s.twist * 0.5) + fu * 0.45 * s.twist;
-        var ca = Math.cos(an), sa = Math.sin(an);
-        var al = Math.min(1, 0.2 + fu * 1.1) * I;
-        for (var pass = 0; pass < 2; pass++) {
-          ctx.strokeStyle = riftFilament(fu, s.hue, al * (pass ? 0.75 : 0.18));
-          ctx.lineWidth = s.width * (0.4 + fu * 1.4) * (pass ? 1 : 3);
-          ctx.beginPath();
-          ctx.moveTo(cx + ca * r0, cy + sa * r0);
-          ctx.lineTo(cx + ca * r1, cy + sa * r1);
-          ctx.stroke();
-        }
-      }
+      /* The filaments, streaming past: soft, two passes each, batched
+       * (drawFilaments). */
+      drawFilaments(ctx, cx, cy, maxR, T, I, stars, spin);
       ctx.globalCompositeOperation = 'source-over';
       /* THE WAY OUT: blue, growing at the far end through the last of the
        * tunnel, and gaping through the first third of the exit. */
@@ -16927,8 +17574,7 @@
       if (ex > 0) {
         var eH = S * (0.04 + 0.42 * ex);
         var eW = S * 0.05 * ex + (ex > 0.7 ? S * 3.2 * Math.pow((ex - 0.7) / 0.3, 2.2) : 0);
-        if (hyper.gpuTears) drawTearRift(ctx, cx, cy, eH, eW, Math.min(1, ex * 3), T, hyper, true);
-        else drawRift(ctx, cx, cy, eH, eW, RIFT_BLUE, Math.min(1, ex * 3), T);
+        drawShardTear(ctx, cx, cy, eH, eW, Math.min(1, ex * 3), T, hyper, true);
       }
     } else {
       /* OUT, with the real sky back underneath: a blue wash dying away
@@ -17054,14 +17700,12 @@
     var c = function (x) { return Math.max(0, Math.min(255, x | 0)); };
     return (K2RGB[key] = c(r) + ',' + c(g) + ',' + c(b));
   }
-
-  /* Camera.projectDir, for a camera remembered as plain numbers. */
-  function projectWith(c, d) {
-    var depth = d.x * c.f.x + d.y * c.f.y + d.z * c.f.z;
-    if (depth <= 1e-6) return null;
-    var k = c.flen / depth;
-    return { x: c.cx + (d.x * c.r.x + d.y * c.r.y + d.z * c.r.z) * k,
-             y: c.cy - (d.x * c.u.x + d.y * c.u.y + d.z * c.u.z) * k };
+  /* The same colour as three numbers, cached, so the cruise sky does not
+   * split a string for every star on every frame. */
+  var K2RGB_ARR = {};
+  function k2rgbArr(T) {
+    var key = Math.round(Math.max(1000, Math.min(40000, T)) / 100);
+    return K2RGB_ARR[key] || (K2RGB_ARR[key] = k2rgb(T).split(',').map(Number));
   }
 
   /* THE STREAKS, as geometry: a flat list, nine numbers a segment (ax, ay
@@ -17078,12 +17722,25 @@
    * direction swung back toward the heading by STREAK_REACH(f) radians'
    * worth — which is radial about the vanishing point when you look ahead,
    * converging on the anti-point when you look back, and longest beside
-   * you, all from one rule and wherever the camera is. A turn adds where
-   * the star was on screen at the oldest remembered frame (`trail`, see
-   * main.js), so the streaks swing through a yaw. */
+   * you, all from one rule and wherever the camera is.
+   *
+   * NO CAMERA HISTORY (2026-12-22). Until now a turn also added where the
+   * star had been on screen 0.35 s earlier, so a free-look swing dragged
+   * every star into a long soft smear the width of half the screen — a
+   * motion blur of the starlight and nothing else. Astra: "we just sort of
+   * wanted the star track look where you're moving fast through space, not
+   * the blurry look", and it cost the most exactly when you looked round.
+   * So a streak is now fixed in the SKY: it hangs off the star along the
+   * ship's own motion, and turning the camera only turns the picture, the
+   * way it turns the planets. `trail` is still accepted and ignored. The
+   * streaks are thinner and crisper too (STREAK_WIDTH_*; gl.js
+   * FRAG_TRAIL), a track of light rather than a smudge. The colour —
+   * blue ahead, red astern — is the star pass's and is untouched. */
   var STREAK_REACH_MIN = 0.015;    // radians of sky a streak spans at the slowest
   var STREAK_REACH_MAX = 0.60;     // ... and at the cap
   var STREAK_MAX_SCREEN = 0.55;    // longest streak, as a fraction of the larger screen side
+  var STREAK_WIDTH_MIN = 0.9;      // streak width over the star's own size, at the slowest
+  var STREAK_WIDTH_GAIN = 0.6;     // ... plus this much at the cap (was 1.1 + 1.6, a smear)
 
   function cruiseTrails(cam, stars, headDir, w, h, beta, trail) {
     var segs = [], dots = [];
@@ -17091,7 +17748,6 @@
     if (!f) return { segs: segs, dots: dots };
     var reach = STREAK_REACH_MIN + (STREAK_REACH_MAX - STREAK_REACH_MIN) * f * f;
     var maxLen = Math.max(w, h) * STREAK_MAX_SCREEN;
-    var oldest = trail && trail.length ? trail[trail.length - 1] : null;
     var hx = headDir.x, hy = headDir.y, hz = headDir.z;
     for (var i = 0; i < stars.length; i++) {
       var st = stars[i], d = st.d;
@@ -17101,8 +17757,7 @@
       var sky = cruiseSky(ct, beta);
       var bright = st.b * sky.lum;
       if (bright < 0.03) continue;
-      var base = k2rgb(starTemp(st)).split(',').map(Number);
-      var rgb = skyColour(base, sky);
+      var rgb = skyColour(k2rgbArr(starTemp(st)), sky);
       var a0 = Math.min(1, bright);
 
       /* Where it was: the direction swung toward the heading. */
@@ -17113,13 +17768,9 @@
         var q = cam.projectDir({ x: px / pl, y: py / pl, z: pz / pl });
         if (q) { tx = q.x - p.x; ty = q.y - p.y; }
       }
-      if (oldest) {
-        var hp = projectWith(oldest, d);
-        if (hp) { tx += hp.x - p.x; ty += hp.y - p.y; }
-      }
       var L = Math.sqrt(tx * tx + ty * ty);
       if (L > maxLen) { tx *= maxLen / L; ty *= maxLen / L; L = maxLen; }
-      var width = st.size * (1.1 + 1.6 * f);
+      var width = st.size * (STREAK_WIDTH_MIN + STREAK_WIDTH_GAIN * f);
       if (L >= 0.6) segs.push(p.x, p.y, p.x + tx, p.y + ty, rgb[0], rgb[1], rgb[2], a0 * 0.85, width);
       dots.push(p.x, p.y, rgb[0], rgb[1], rgb[2], a0, st.size * (1 + 0.5 * sky.s));
     }
@@ -17149,7 +17800,7 @@
         for (var pass = 0; pass < 2; pass++) {
           ctx.strokeStyle = 'rgba(' + sg[i + 4] + ',' + sg[i + 5] + ',' + sg[i + 6] + ',' +
                             (sg[i + 7] * (pass ? 0.7 : 0.25)).toFixed(3) + ')';
-          ctx.lineWidth = sg[i + 8] * (pass ? 1 : 2.6);
+          ctx.lineWidth = sg[i + 8] * (pass ? 1 : 1.6);
           ctx.beginPath();
           ctx.moveTo(sg[i], sg[i + 1]);
           ctx.lineTo(sg[i + 2], sg[i + 3]);
@@ -21134,6 +21785,10 @@
    * a ceiling, so an open ramp shows a room at the top of it and not the
    * inside of a model. The ramp itself is shipdeck's, in the same units. */
   var RAMP_CUT = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  /* The ramp's housing (rampExterior, 2026-12-21): how far its floor stands
+   * below the lowest of her skin under it, and how far it reaches past the
+   * well on every side - the hazard band's quarter-metre and a rim beyond. */
+  var RAMP_POD_DEPTH = 0.30, RAMP_POD_RIM = 0.36;
   /* A RAMP ON THE MOVE IS BUILT FOR THE FRAME (2026-12-18). Its poses
    * used to be cached at twentieths of the travel and drawn at the nearest
    * one - the stair that came down in jerks (rampExterior). Now a pose
@@ -21173,6 +21828,11 @@
       var a = U(rp.x0, fy, rp.foot), b = U(rp.x1, fy, rp.hinge);
       var x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[2], b[2]), z1 = Math.max(a[2], b[2]);
       var yTop = a[1], hull = {}, k, low = yTop, skinVotes = {};
+      /* HER RAMP'S OWN FAIRING (2026-12-21) needs the lowest skin not just
+       * over the well but under the whole housing round it - see `pod`
+       * below. Its footprint, a little wider, in model units. */
+      var podM = (RAMP_POD_RIM + 0.05) / Lm, lowAround = yTop;
+      var ex0 = x0 - podM, ex1 = x1 + podM, ez0 = z0 - podM, ez1 = z1 + podM;
       for (k in mesh) if (k.charAt(0) !== '_') hull[k] = mesh[k];
       hull.f = []; hull.c = mesh.c ? [] : null;
       /* CUT EXACTLY (2026-10-31). The well used to drop only the faces
@@ -21211,6 +21871,15 @@
           var v = mesh.v[f[j]];
           bx0 = Math.min(bx0, v[0]); bx1 = Math.max(bx1, v[0]); bz0 = Math.min(bz0, v[2]); bz1 = Math.max(bz1, v[2]); by0 = Math.min(by0, v[1]);
         }
+        /* The skin under the housing, clipped to its footprint and to the
+         * deck, so a long sloping plate counts only where it is. */
+        if (!(bx1 <= ex0 || bx0 >= ex1 || bz1 <= ez0 || bz0 >= ez1 || by0 >= yTop)) {
+          var pc = f.map(function (ix) { return mesh.v[ix]; });
+          pc = split(pc, 0, ex0).hi; if (pc) pc = split(pc, 0, ex1).lo;
+          if (pc) pc = split(pc, 2, ez0).hi; if (pc) pc = split(pc, 2, ez1).lo;
+          if (pc) pc = split(pc, 1, yTop).lo;
+          if (pc) pc.forEach(function (q) { lowAround = Math.min(lowAround, q[1]); });
+        }
         /* Nowhere near the well, or wholly above the deck: as it was. */
         if (bx1 <= x0 || bx0 >= x1 || bz1 <= z0 || bz0 >= z1 || by0 >= yTop) {
           hull.f.push(f);
@@ -21241,7 +21910,41 @@
       /* The bay: walls from her lowest cut skin to the deck, and the
        * airlock's box over it. In the plan's metres, then to the model. */
       var pal = rampPalette(p), bay = { v: [], f: [], c: [] };
-      var lowM = low * Lm - at[1] - 0.05;
+      /* THE HOUSING (2026-12-21). Astra, under a hull with her ramp shut:
+       * "there's still some gfx distortion on the ramp. ramp needs to come
+       * out of its own protrusion from the hull." The doors and their
+       * hazard band were laid a centimetre under the lowest skin INSIDE
+       * the well - and the band runs a quarter-metre outside it, over
+       * plating that slopes, steps and greebles lower than that. Wherever
+       * it did, the hull came through the stripes, and the two fought.
+       *
+       * So the ramp has a fairing of its own: a shallow box standing
+       * RAMP_POD_DEPTH proud of the lowest skin anywhere under it, its
+       * walls running up into her, and the doors and the stripes on its
+       * floor. Nothing of her hull can reach below that floor - it is
+       * below all of it by construction - so there is nothing left to
+       * fight. A hull that sits on her belly (no gear: hullFit's ground is
+       * her skin) gets as much of a housing as her floor leaves room for,
+       * and never less than a few centimetres, which is enough to clear. */
+      var hfit = hullFit(ship);
+      var skinLow = Math.min(low, lowAround) * Lm - at[1];
+      var podFloor = skinLow - RAMP_POD_DEPTH;
+      /* And never down onto a standing head where there was room for
+       * one: the Crawler's people walk off her lift under this rim, with
+       * 1.93 m over them and STAND_CLEAR + 5 cm the least airlock.test.js
+       * allows. So the housing is drawn only, never walked into (it is not
+       * in the bay mesh outsidePlan takes as solid), and this clamp is what
+       * keeps that honest: nowhere it reaches is lower than a head can go,
+       * unless her own skin already was. */
+      if (hfit && typeof hfit.ground === 'number') {
+        var gY = hfit.ground - at[1];
+        podFloor = Math.max(podFloor, gY + 0.02, Math.min(skinLow, gY + STAND_CLEAR + 0.10));
+      }
+      podFloor = Math.min(podFloor, skinLow - 0.03);
+      /* Kept so the doors (at lowM + 0.04) sit exactly on the housing's
+       * floor - lowM is what everything below the deck is measured from:
+       * the well's walls, the lift's reach, hatchModel's skin. */
+      var lowM = podFloor - 0.04;
       function q4(A, B, C, D, col) {
         var n = bay.v.length;
         [A, B, C, D].forEach(function (P) { bay.v.push(U(P[0], P[1], P[2])); });
@@ -21253,6 +21956,28 @@
       q4([rp.x0, lowM, rp.hinge], [rp.x1, lowM, rp.hinge], [rp.x1, fy, rp.hinge], [rp.x0, fy, rp.hinge], wc);
       q4([rp.x0, lowM, rp.foot], [rp.x0, lowM, rp.hinge], [rp.x0, fy, rp.hinge], [rp.x0, fy, rp.foot], wc);
       q4([rp.x1, lowM, rp.foot], [rp.x1, lowM, rp.hinge], [rp.x1, fy, rp.hinge], [rp.x1, fy, rp.foot], wc);
+      /* The housing: a rim round the well on its floor, and four walls
+       * from that floor up into her. In her skin's colour, the one she was
+       * painted where the well was cut. */
+      var podCol = null, podN = 0;
+      for (var pv in skinVotes) if (skinVotes[pv] > podN) { podN = skinVotes[pv]; podCol = pv; }
+      podCol = podCol || '#5d6670';
+      var pod = { v: [], f: [], c: [] };
+      var qp = function (A, B, C, D, col) {
+        var n = pod.v.length;
+        [A, B, C, D].forEach(function (P) { pod.v.push(U(P[0], P[1], P[2])); });
+        pod.f.push([n, n + 1, n + 2], [n, n + 2, n + 3]); pod.c.push(col, col);
+      };
+      var R = RAMP_POD_RIM, pzf = Math.min(rp.foot, rp.hinge), pzh = Math.max(rp.foot, rp.hinge);
+      var px0 = rp.x0 - R, px1 = rp.x1 + R, pz0 = pzf - R, pz1 = pzh + R, py = podFloor;
+      qp([px0, py, pz0], [px1, py, pz0], [px1, py, pzf], [px0, py, pzf], podCol);
+      qp([px0, py, pzh], [px1, py, pzh], [px1, py, pz1], [px0, py, pz1], podCol);
+      qp([px0, py, pzf], [rp.x0, py, pzf], [rp.x0, py, pzh], [px0, py, pzh], podCol);
+      qp([rp.x1, py, pzf], [px1, py, pzf], [px1, py, pzh], [rp.x1, py, pzh], podCol);
+      qp([px0, py, pz0], [px1, py, pz0], [px1, fy, pz0], [px0, fy, pz0], podCol);
+      qp([px0, py, pz1], [px1, py, pz1], [px1, fy, pz1], [px0, fy, pz1], podCol);
+      qp([px0, py, pz0], [px0, py, pz1], [px0, fy, pz1], [px0, fy, pz0], podCol);
+      qp([px1, py, pz0], [px1, py, pz1], [px1, fy, pz1], [px1, fy, pz0], podCol);
       /* The well's walls alone, for when the airlock over them is the
        * room itself, drawn in place (rampParts). */
       var well = { v: bay.v, f: bay.f.slice(), c: bay.c.slice() };
@@ -21263,7 +21988,6 @@
        * Astra wants small signage by every control, so first the control:
        * a post where the counter is, lettered RAMP (LIFT for a lift). In
        * the bay's mesh, so it is drawn with her and cached with her cut. */
-      var hfit = hullFit(ship);
       if (SD.controlPost && hfit && hfit.ground !== undefined) {
         var rLen = rp.mode === 'lift' ? rp.len : rp.len * Math.cos(rp.angle);
         var pz = rp.hinge - rLen - 0.6, pm0 = { v: [], f: [], c: [] };
@@ -21306,7 +22030,7 @@
         z0: at[2] + Math.min(lockR.z0, lzf) - 0.03, z1: at[2] + Math.max(lockR.z1, lzh) + 0.03,
         y0: at[1] + fy - 0.03, y1: at[1] + top + 0.03
       } : null;
-      c = per[key] = { hull: hull, bay: bay, well: well, ramps: {}, plats: {}, lowM: lowM, skin: skinCol, lockBox: lockBox };
+      c = per[key] = { hull: hull, bay: bay, well: well, pod: pod, ramps: {}, plats: {}, lowM: lowM, skin: skinCol, lockBox: lockBox };
     }
     /* The ramp where it IS, not at the nearest twentieth of its travel
      * (2026-12-18). It was drawn in twenty cached poses, so a ramp or a
@@ -21394,7 +22118,7 @@
       };
       plat = moving ? liveRamp(ship._base || ship, c.liveId + '|plat', t, buildPlat) : (c.plats[t] || (c.plats[t] = buildPlat()));
     }
-    return { hull: c.hull, bay: c.bay, well: c.well, ramp: rm, platform: plat, platformOff: null, lowM: c.lowM, lockBox: c.lockBox };
+    return { hull: c.hull, bay: c.bay, well: c.well, pod: c.pod, ramp: rm, platform: plat, platformOff: null, lowM: c.lowM, lockBox: c.lockBox };
   }
   /* WHAT OF HER RAMP IS DRAWN WITH HER, as parts ({ mesh, off }, model
    * units). The bay carries its own copy of the airlock over the well, so
@@ -21411,6 +22135,9 @@
     if (!ext) return [];
     var out = [];
     if (!(opts && opts.windows)) out.push({ mesh: opts && opts.roomInPlace ? ext.well : ext.bay });
+    /* Her ramp's housing, outside her: drawn with her always (not in the
+     * bay, which outsidePlan walks into as solid - see rampExterior). */
+    if (!(opts && opts.windows) && ext.pod) out.push({ mesh: ext.pod });
     out.push({ mesh: ext.ramp });
     if (ext.platform) out.push({ mesh: ext.platform, off: ext.platformOff });
     return out.filter(function (pt) { return pt.mesh && pt.mesh.f && pt.mesh.f.length; });
@@ -22671,6 +23398,8 @@
     CRUISE_SKY_BETA: CRUISE_SKY_BETA, CRUISE_TOP_BETA: CRUISE_TOP_BETA, C_KMS: C_KMS,
     hyperStars: hyperStars,
     hyperRadius: hyperRadius,
+    drawFilaments: drawFilaments,
+    FIL_DEPTH_BINS: FIL_DEPTH_BINS,
     drawHoloTarget: drawHoloTarget,
     queueHoloTarget: queueHoloTarget, drawHoloTargets: drawHoloTargets, placeHoloLabels: placeHoloLabels,
     freeSpot: freeSpot,
@@ -22706,6 +23435,7 @@
     tearBolts: tearBolts,
     drawBolts2D: drawBolts2D,
     drawRift: drawRift,
+    drawShardTear: drawShardTear,
     RIFT_BLUE: RIFT_BLUE,
     BOLT_TINT_DEPART: BOLT_TINT_DEPART,
     BOLT_TINT_ARRIVE: BOLT_TINT_ARRIVE,
@@ -22738,7 +23468,7 @@
     portModelFor: portModelFor, STATION_MODELS: STATION_MODELS,
     portRole: portRole, assignPort: assignPort, PORT_ASSIGN: PORT_ASSIGN,
     portLivery: portLivery, ROLE_PATTERNS: ROLE_PATTERNS, PORT_HELD_BACK: PORT_HELD_BACK,
-    prefetchPorts: prefetchPorts, portGeometryArrived: portGeometryArrived,
+    prefetchPorts: prefetchPorts, portGeometryArrived: portGeometryArrived, evictPortModelsExcept: evictPortModelsExcept,
     setMoverRiders: setMoverRiders, setMoverStates: setMoverStates, moverPose: moverPose, splitMovers: splitMovers,
     liftGateOpen: liftGateOpen, GATE_CLEAR: GATE_CLEAR, GATE_RUN: GATE_RUN,
     drawPortCity: drawPortCity, citySpot: citySpot, cityFrame: cityFrame, splitCity: splitCity,
