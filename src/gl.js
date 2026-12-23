@@ -2534,6 +2534,131 @@
       '}\n';
   })(FRAG_BODY);
 
+  /* ---- BAKED TERRAIN (2026-12-22) ---------------------------------------
+   *
+   * Astra's call, for the Crawler (a Latitude 5424 with an RX 540): the
+   * planet's continents are two fbm, and its climate's upwind elevation is
+   * two more - 128 hashes a pixel, every pixel of every world, every frame,
+   * for a field that never changes. Both belong to the world, not to the
+   * hour: body-fixed, seeded, the same every visit. So they are drawn ONCE,
+   * by the same lines of GLSL, into a cube map (RG16F, 512 a face: elevation
+   * in r, the upwind elevation in g), and the planet reads them back with
+   * one texture fetch.
+   *
+   * WHY IT LOOKS THE SAME. A texel is a sample; between samples the cube
+   * map interpolates in straight lines, and everything the field drives is
+   * a soft threshold of it. test/terrainbake.test.js measures what that
+   * costs on the worlds the generator makes: at 512 a face, in half floats,
+   * the field is out by 2e-4 at the 99th percentile (the rounding is most
+   * of it; full floats would halve the median and not the tail, for twice
+   * the memory), which moves the shore's blend from land to sea by about
+   * one 255th and the marsh edge, the sharpest, by about four. Straight
+   * lines between samples would show as corners in a coast drawn big, so
+   * the bake is read only where a texel covers no more than BAKE_K = 2
+   * pixels, and closer than that the shader works the field out live,
+   * exactly as before. From orbit, and over the far ground to the horizon,
+   * that is every pixel; standing on a world, the ground at your feet is
+   * live.
+   *
+   * WHAT IT COSTS. 6.3 MB of video memory a world, BAKE_KEEP = 3 worlds at
+   * once (the least recently drawn one goes), and one face per frame while
+   * a world is baked: a sixth of a 512 cube is less work than drawing a
+   * planet that fills the screen once. Only a world drawn at least
+   * BAKE_MIN_PX across its radius is worth baking; a smaller one is cheap
+   * live, and reads a bake it already has.
+   *
+   * WHAT IF IT CANNOT. No float render targets, a bake shader that will not
+   * link, a framebuffer the driver will not take: the planet program is
+   * linked without any of this and draws as it always has. */
+  var BAKE_N = 512, BAKE_K = 2, BAKE_KEEP = 3, BAKE_MIN_PX = 120, BAKE_UNIT = 7;
+  /* A texel's angle at the middle of a face (its largest), over the pixels
+   * one may cover: the shader reads the bake where a pixel spans at least
+   * this many radians of the world. */
+  var BAKE_MIN_RAD = (2 / BAKE_N) / BAKE_K;
+
+  function bakeSlice(src, from, to, label) {
+    var a = src.indexOf(from), b = a < 0 ? -1 : src.indexOf(to, a + from.length);
+    if (a < 0 || b < 0) throw new Error('gl.js: terrain bake cannot find ' + label + ' in the planet shader');
+    return src.slice(a, b);
+  }
+  function bakeSwap(src, find, put, label) {
+    var a = src.indexOf(find);
+    if (a < 0 || src.indexOf(find, a + 1) >= 0) throw new Error('gl.js: terrain bake hook ' + label + ' is not in the planet shader exactly once');
+    return src.slice(0, a) + put + src.slice(a + find.length);
+  }
+
+  /* The planet shader that reads the bake. Made from the finished planet
+   * shader by three swaps, so the field it falls back to is the field, not
+   * a copy that could drift. */
+  var BAKE_ELEV_LIVE = '  float elev = fbm(sp);\n  elev = mix(elev, fbm(sp * 0.55 + elev * 1.4), 0.45);\n';
+  var FRAG_BODY_BAKED = null, FRAG_TERRAIN_BAKE = null;
+  try {
+    FRAG_BODY_BAKED = (function (src) {
+      src = bakeSwap(src, 'precision highp int;\n',
+        'precision highp int;\n' +
+        'uniform highp samplerCube uTerrain;\n' +
+        'uniform vec2 uTerrK;\n', 'precision');
+      src = bakeSwap(src, BAKE_ELEV_LIVE,
+        /* A pixel's footprint on the world, in radians: the ray's length
+         * over the focal length is its width in km, stretched by how
+         * grazing the ground is, over the radius. */
+        '  bool tBake = uTerrK.x > 0.5 && tHit > 0.0 &&\n' +
+        '    tHit / (uFlen * max(abs(dot(n, rd)), 0.02) * uWorldRadius) >= uTerrK.y;\n' +
+        '  vec2 tTab = vec2(0.0);\n' +
+        '  float elev;\n' +
+        '  if (tBake) { tTab = textureLod(uTerrain, (sp - uSeed) / 2.6, 0.0).rg; elev = tTab.x; }\n' +
+        '  else {\n' + BAKE_ELEV_LIVE.replace('  float elev = ', '  elev = ') + '  }\n', 'elevation');
+      src = bakeSwap(src, 'cUp = elevFixed(', 'cUp = tBake ? tTab.y : elevFixed(', 'upwind');
+      return src;
+    })(FRAG_BODY);
+
+    /* The bake itself: one cube face a draw, every texel the planet
+     * shader's own lines at that texel's direction. */
+    FRAG_TERRAIN_BAKE = [
+      '#version 300 es',
+      'precision highp float;',
+      'precision highp int;',
+      'uniform float uSeed;',
+      'uniform vec3 uSpinAxis;',
+      'uniform int uFace;',
+      'uniform float uSize;',
+      'out vec4 frag;',
+      bakeSlice(FRAG_BODY, 'float hash13(vec3 p) {', 'float clBand(', 'the noise'),
+      /* A face and its (s, t) in -1..1 back to the direction it stands
+       * for: the GL cube map's face table read backwards (GL._bakeFaceDir
+       * is this function in JS, and the test reads it forwards again). */
+      'vec3 bakeDir(int f, float s, float t) {',
+      '  if (f == 0) return vec3(1.0, -t, -s);',
+      '  if (f == 1) return vec3(-1.0, -t, s);',
+      '  if (f == 2) return vec3(s, 1.0, t);',
+      '  if (f == 3) return vec3(s, -1.0, -t);',
+      '  if (f == 4) return vec3(s, -t, 1.0);',
+      '  return vec3(-s, -t, -1.0);',
+      '}',
+      'void main() {',
+      '  vec2 st = gl_FragCoord.xy / uSize * 2.0 - 1.0;',
+      '  vec3 cNbf = normalize(bakeDir(uFace, st.x, st.y));',
+      '  vec3 sp = cNbf * 2.6 + uSeed;',
+      bakeSlice(FRAG_BODY, BAKE_ELEV_LIVE, '  float elevBase = elev;', 'the elevation'),
+      '  float elevBase = elev;',
+      '  float cLat = 0.0, cUp = elevBase;',
+      bakeSlice(FRAG_BODY, '    float cSl = clamp(', '    cSea = ', 'the latitude'),
+      bakeSlice(FRAG_BODY, '    vec3 ee = cross(', '    climY = climateWet(', 'the upwind step'),
+      '  frag = vec4(elevBase, cUp, 0.0, 1.0);',
+      '}'
+    ].join('\n');
+  } catch (e) {
+    if (global.console) console.warn(e.message);
+    FRAG_BODY_BAKED = null; FRAG_TERRAIN_BAKE = null;
+  }
+  /* One triangle that covers the face, made from the vertex number. */
+  var VERT_TERRAIN_BAKE = [
+    '#version 300 es',
+    'void main() {',
+    '  gl_Position = vec4(float((gl_VertexID & 1) * 4 - 1), float((gl_VertexID & 2) * 2 - 1), 0.0, 1.0);',
+    '}'
+  ].join('\n');
+
   /* ---- THE TEAR ITSELF: cloud, veil and lips (2026-10-21) ---------------
    *
    * The mockup's look, in a screen-facing quad at the tear's own depth so a
@@ -4012,6 +4137,7 @@
   var post = null;
   var glowOn = true;
   var queue = [], vw = 0, vh = 0;
+  var terrainBake = null;   // BAKED TERRAIN: null when this card or build cannot
   var starProg = null, starUni = null, starVao = null, starCount = 0;
   /* A star up close (1.8.2): its own program, see starsurface.js. Null if
    * starsurface.js is missing or its shader would not build, and then
@@ -4072,7 +4198,23 @@
     } catch (e) { GL.adapter = null; }
 
     try {
-      prog = link(gl, VERT_BODY, FRAG_BODY, 'body');
+      /* The planet program that reads the terrain bake, if it links and
+       * the card can render to half floats; otherwise the one it was
+       * made from, which never needs either (BAKED TERRAIN). */
+      prog = null; terrainBake = null;
+      if (FRAG_BODY_BAKED && FRAG_TERRAIN_BAKE && gl.getExtension('EXT_color_buffer_float')) {
+        try {
+          prog = link(gl, VERT_BODY, FRAG_BODY_BAKED, 'body (baked terrain)');
+          var bp = link(gl, VERT_TERRAIN_BAKE, FRAG_TERRAIN_BAKE, 'terrain bake');
+          terrainBake = { prog: bp, uni: uniforms(gl, bp, ['uSeed', 'uSpinAxis', 'uFace', 'uSize']),
+                          vao: gl.createVertexArray(), fbo: gl.createFramebuffer(),
+                          blank: null, worlds: {}, order: [], faces: 0, frame: 0, failed: false };
+        } catch (e) {
+          if (global.console) console.warn(e.message + '\n(planets work out their terrain live)');
+          prog = null; terrainBake = null;
+        }
+      }
+      if (!prog) prog = link(gl, VERT_BODY, FRAG_BODY, 'body');
       starProg = link(gl, VERT_STARS, FRAG_STARS, 'stars');
       starUni = uniforms(gl, starProg, ['uRight', 'uUp', 'uFwd', 'uFlen',
                                         'uCenterPx', 'uViewportPx', 'uHead', 'uBeta',
@@ -4112,7 +4254,21 @@
                               'uBoxO', 'uBoxA', 'uBoxB', 'uBoxU', 'uBoxD', 'uBoxTop',
                               'uGdOn', 'uGdAnchorRel', 'uGdCell', 'uGdFrac', 'uGdCq', 'uBio',
                               'uTear', 'uTearK', 'uTearN',
-                              'uMag', 'uAurA', 'uAurB', 'uAurT', 'uHaloH']);
+                              'uMag', 'uAurA', 'uAurB', 'uAurT', 'uHaloH',
+                              'uTerrain', 'uTerrK']);
+    if (terrainBake) {
+      gl.useProgram(prog);
+      gl.uniform1i(uni.uTerrain, BAKE_UNIT);
+      /* A sampler with nothing on its unit draws, but warns; a 1x1 blank
+       * stands in on the worlds with no bake (uTerrK.x = 0 never reads it). */
+      terrainBake.blank = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + BAKE_UNIT);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, terrainBake.blank);
+      gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, gl.RG16F, 1, 1);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.activeTexture(gl.TEXTURE0);
+    }
 
     /* The pit wall (GL.queueGroundWall): one full-screen pass. */
     try {
@@ -5565,11 +5721,126 @@
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   }
 
+  /* ---- BAKED TERRAIN: the bakes -----------------------------------------
+   * One face a frame, for the first world on screen big enough to be worth
+   * it, then that world reads its bake until it has gone unseen for a while
+   * and a fourth one wants the room. A world is only thrown out when it has
+   * not been drawn for BAKE_IDLE frames, so four big worlds in one view
+   * share three bakes rather than each throwing out the next forever. */
+  var BAKE_IDLE = 120;
+  function bakeWants(q) {
+    var b = q.body;
+    return b.kind !== 'star' && b.type !== 'gasGiant' && b.type !== 'iceGiant' && q.r >= BAKE_MIN_PX;
+  }
+  function bakeTouch(tb, id) {
+    var i = tb.order.indexOf(id);
+    if (i >= 0) tb.order.splice(i, 1);
+    tb.order.push(id);
+    tb.worlds[id].used = tb.frame;
+  }
+  function bakeDrop(tb, id) {
+    var w = tb.worlds[id];
+    if (!w) return;
+    gl.deleteTexture(w.tex);
+    delete tb.worlds[id];
+    var i = tb.order.indexOf(id);
+    if (i >= 0) tb.order.splice(i, 1);
+  }
+  /* A bake is the world's seed (its id) and its pole, which the upwind
+   * step turns on: two worlds that share an id but not a pole are two
+   * bakes. */
+  function bakeKey(b, ax) {
+    return b.id + '|' + ax.x.toFixed(6) + ',' + ax.y.toFixed(6) + ',' + ax.z.toFixed(6);
+  }
+  /* The finished bake of a world, or null (drawn live). */
+  function terrainBakeOf(b, ax) {
+    var tb = terrainBake;
+    if (!tb || tb.failed) return null;
+    var key = bakeKey(b, ax), w = tb.worlds[key];
+    if (!w || w.face < 6) return null;
+    bakeTouch(tb, key);
+    return w;
+  }
+  function bakeStep() {
+    var tb = terrainBake;
+    if (!tb || tb.failed) return;
+    tb.frame++;
+    var q = null, key = null, ax = null;
+    for (var i = 0; i < queue.length && !q; i++) {
+      if (!bakeWants(queue[i])) continue;
+      ax = spinOf(queue[i].body, 0).ax;
+      key = bakeKey(queue[i].body, ax);
+      var have = tb.worlds[key];
+      if (!have || have.face < 6) q = queue[i];
+    }
+    if (!q) return;
+    var b = q.body, w = tb.worlds[key];
+    if (!w) {
+      if (tb.order.length >= BAKE_KEEP) {
+        var old = tb.worlds[tb.order[0]];
+        if (tb.frame - old.used < BAKE_IDLE) return;
+        bakeDrop(tb, tb.order[0]);
+      }
+      w = { tex: gl.createTexture(), face: 0, used: tb.frame, seed: hashSeed(b.id), axis: ax };
+      gl.activeTexture(gl.TEXTURE0 + BAKE_UNIT);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, w.tex);
+      gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, gl.RG16F, BAKE_N, BAKE_N);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, tb.blank);
+      gl.activeTexture(gl.TEXTURE0);
+      tb.worlds[key] = w;
+    }
+    bakeTouch(tb, key);
+
+    var drawFb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    var readFb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+    var vp = gl.getParameter(gl.VIEWPORT);
+    var blend = gl.isEnabled(gl.BLEND), scis = gl.isEnabled(gl.SCISSOR_TEST), cull = gl.isEnabled(gl.CULL_FACE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, tb.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
+                            gl.TEXTURE_CUBE_MAP_POSITIVE_X + w.face, w.tex, 0);
+    var ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (ok) {
+      gl.viewport(0, 0, BAKE_N, BAKE_N);
+      gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.SCISSOR_TEST); gl.disable(gl.CULL_FACE);
+      gl.colorMask(true, true, true, true);
+      gl.useProgram(tb.prog);
+      gl.bindVertexArray(tb.vao);
+      gl.uniform1f(tb.uni.uSeed, w.seed);
+      gl.uniform3f(tb.uni.uSpinAxis, w.axis.x, w.axis.y, w.axis.z);
+      gl.uniform1i(tb.uni.uFace, w.face);
+      gl.uniform1f(tb.uni.uSize, BAKE_N);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
+      w.face++;
+      tb.faces++;
+    }
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X, null, 0);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, drawFb);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readFb);
+    gl.viewport(vp[0], vp[1], vp[2], vp[3]);
+    if (blend) gl.enable(gl.BLEND);
+    if (scis) gl.enable(gl.SCISSOR_TEST);
+    if (cull) gl.enable(gl.CULL_FACE);
+    /* A driver that will not render to the format gets no more tries,
+     * and every world goes back to working its terrain out live. */
+    if (!ok) {
+      tb.failed = true;
+      for (var id in tb.worlds) bakeDrop(tb, id);
+      if (global.console) console.warn('gl.js: terrain bake framebuffer incomplete; planets work out their terrain live');
+    }
+  }
+
   function drawBodies() {
     /* Planets, atmospheres and stars blend over one another, and left alone
      * that blending would write their alpha into the glow mask. A world
      * is lit by the sun, not by itself, so it must not glow — see POST. */
     if (!queue.length) return;
+    bakeStep();
     gl.colorMask(true, true, true, false);
     /* Still sorted far to near even though there is now a depth buffer:
      * the atmosphere halo is blended, and blended fragments have to arrive
@@ -5700,6 +5971,14 @@
       gl.uniform4f(uni.uBio, bpar ? bpar.mix : 0, bpar ? bpar.moist : 0, bpar ? bpar.warm : 0, bpar ? bpar.marsh : 0);
       gl.uniform1f(uni.uSeed, hashSeed(b.id));
       var sp2 = spinOf(b, q.t);
+      /* BAKED TERRAIN: this world's bake, or the blank and live terrain. */
+      if (terrainBake) {
+        var tw = (isStar || banded) ? null : terrainBakeOf(b, sp2.ax);
+        gl.activeTexture(gl.TEXTURE0 + BAKE_UNIT);
+        gl.bindTexture(gl.TEXTURE_CUBE_MAP, tw ? tw.tex : terrainBake.blank);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform2f(uni.uTerrK, tw ? 1 : 0, BAKE_MIN_RAD);
+      }
       gl.uniform3f(uni.uSpinAxis, sp2.ax.x, sp2.ax.y, sp2.ax.z);
       gl.uniform1f(uni.uSpinPhase, sp2.phase);
       uploadGroundDetail(b, q, sp2, isStar || banded);
@@ -7156,6 +7435,29 @@
    * from weather.js — the drift that would matter is a threshold nudged in
    * one of the two languages and not the other. */
   GL.planetShaderSource = function () { return FRAG_BODY; };
+  GL.planetBakedShaderSource = function () { return FRAG_BODY_BAKED; };
+  GL.terrainBakeShaderSource = function () { return FRAG_TERRAIN_BAKE; };
+  GL.terrainBakeVertexSource = function () { return VERT_TERRAIN_BAKE; };
+  /* BAKED TERRAIN, for test/terrainbake.test.js: the numbers, the face
+   * table backwards (the GLSL bakeDir), and what has been baked so far. */
+  GL._terrainBake = {
+    N: BAKE_N, K: BAKE_K, KEEP: BAKE_KEEP, MIN_PX: BAKE_MIN_PX, MIN_RAD: BAKE_MIN_RAD, IDLE: BAKE_IDLE,
+    faceDir: function (f, s, t) {
+      return f === 0 ? [1, -t, -s] : f === 1 ? [-1, -t, s] : f === 2 ? [s, 1, t]
+           : f === 3 ? [s, -1, -t] : f === 4 ? [s, -t, 1] : [-s, -t, -1];
+    },
+    state: function () {
+      if (!terrainBake) return null;
+      var out = { failed: terrainBake.failed, faces: terrainBake.faces, worlds: {} };
+      for (var id in terrainBake.worlds) out.worlds[id] = terrainBake.worlds[id].face;
+      return out;
+    },
+    /* How many faces of this world are baked (undefined: none kept). */
+    facesOf: function (b) {
+      var w = terrainBake && terrainBake.worlds[bakeKey(b, spinOf(b, 0).ax)];
+      return w ? w.face : undefined;
+    }
+  };
   /* Same reason, for the ring: test/rings.test.js checks every constant in
    * the ring's optical depth matches Rings.ringDensity, the CPU twin. */
   GL.ringShaderSource = function () { return FRAG_RING; };
