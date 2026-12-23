@@ -80,6 +80,49 @@ Nothing here is stored: it is all read off the timetable and the clock.
 
 Unaffected. No new saved fields.
 
+### Changed (2026-12-22, the jump's tear is shattered glass)
+
+Astra: the tear on entering slipspace was "too sci-fi looking for the low
+poly style of game." Of three ways offered she picked shattered glass, "but
+maybe just *less* bloom. I like how the arcing energy licks across the ship
+as it enters the thing."
+
+- The red tear you fly into and the blue one you come out of are now flat
+  faces like the rest of the game: the same jagged opening, filled as a
+  funnel of three flat rings (dark at the middle going in, lit from inside
+  coming out), with shards of broken space along both lips that fold back
+  as it opens.
+- The glow round it is kept at about half its old strength, the lips are a
+  thin hot edge, and the lightning across the gap is unchanged.
+- The boiling cloud the world layer drew inside these two tears is gone
+  from them, which also takes a full-screen noise shader off the graphics
+  card while the tear gapes. Other ships' wakes and the rift behind you
+  after you arrive still look as they did.
+
+**Saves:** unaffected.
+
+### Changed (2026-12-22, the slipspace tunnel draws in far fewer strokes)
+
+Astra, on the Crawler's RX 540: "the slip space effect is very expensive.
+I expect it is the number of particles on screen during the jump."
+
+- It was the streaks, but not their pixels: all 460 of them together paint
+  about a third of the screen. Each was stroked twice on its own, 920
+  canvas strokes a frame, and the canvas pays for every stroke however
+  short. That was 920 of the tunnel's 1,157 strokes.
+- Now streaks that look alike are drawn together, one stroke for each
+  group: 108 strokes at most, 339 for the whole tunnel (the vein web is
+  most of the rest). Every streak is in the same place as before; its
+  colour, brightness and width are rounded to its group's, in 12 steps of
+  depth, three widths and two tints. Side by side the frames differ by
+  under 2 levels of 255 on average.
+- Not measured on a real graphics card: there is none where this was made.
+  Worth watching on the Crawler: the frame rate in the tunnel, and whether
+  the streaks still swell and turn from violet to red as smoothly as they
+  pass you.
+
+**Saves:** unaffected.
+
 ### Added (2026-12-21, the star's field, and the wind off it)
 
 Astra: *"we need a way in game for a pilot to view the star's twisting
