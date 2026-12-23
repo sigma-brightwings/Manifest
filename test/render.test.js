@@ -4993,6 +4993,66 @@ console.log('--- the tunnel, drawn ---');
     check('drawHyperspace still takes its old arguments', k1 >= 4);
   })();
 
+  /* THE FILAMENTS, BATCHED (2026-12-22): the tunnel's 460 streaks used to
+   * be 920 strokes a frame, which is what made the jump expensive on the
+   * Crawler's RX 540. They are now drawn a bucket at a time; every streak
+   * must still be drawn, in the same place, in far fewer strokes. */
+  (function () {
+    var R = W.Render, stars = R.hyperStars();
+    function fil() {
+      var c = { strokes: 0, segs: 0, widths: [], styles: [] };
+      c.beginPath = function () {}; c.lineTo = function () {};
+      c.moveTo = function () { c.segs++; };
+      c.stroke = function () { c.strokes++; c.widths.push(c.lineWidth); c.styles.push(String(c.strokeStyle)); };
+      return c;
+    }
+    var worst = 0, allDrawn = true, sane = true;
+    [0, 0.37, 1.9, 4.2, 9.75].forEach(function (T) {
+      var maxR = Math.hypot(1600, 900) * 0.62, want = 0;
+      stars.forEach(function (s) {
+        var fu = (s.z + T * s.speed * 0.26) % 1, fu2 = Math.min(1, fu + 0.03 + 0.14 * s.speed);
+        if (R.hyperRadius(fu2, maxR) >= 1.5) want++;
+      });
+      var c = fil();
+      R.drawFilaments(c, 800, 450, maxR, T, 1, stars, T * 0.10);
+      worst = Math.max(worst, c.strokes);
+      if (c.segs !== want * 2) allDrawn = false;      // a halo and a core each
+      c.widths.forEach(function (w) { if (!(w > 0 && w < 40)) sane = false; });
+      c.styles.forEach(function (st) { if (!/^rgba\(\d+,\d+,\d+,[0-9.]+\)$/.test(st)) sane = false; });
+    });
+    check('every tunnel streak is still drawn, halo and core', allDrawn);
+    check('the streaks take a few dozen strokes, not 920', worst > 0 && worst <= 120, worst + ' strokes');
+    check('their widths and colours are ordinary canvas values', sane);
+  })();
+
+  /* THE TEAR AS SHATTERED GLASS (2026-12-22): the jump's own red and blue
+   * tears are flat rings and shards now, with the lightning kept, and no
+   * longer hand the world layer a veil to boil in the opening. */
+  (function () {
+    function rec() {
+      var c = { fills: 0, strokes: 0, styles: [] };
+      ['save', 'restore', 'beginPath', 'moveTo', 'lineTo', 'closePath', 'fillRect'].forEach(function (m) { c[m] = function () {}; });
+      c.fill = function () { c.fills++; c.styles.push(String(c.fillStyle)); };
+      c.stroke = function () { c.strokes++; };
+      c.createRadialGradient = function () { return { addColorStop: function () {} }; };
+      return c;
+    }
+    var ok = true, calls = 0, veil = false, faces = true;
+    [['charge', 0.2], ['charge', 0.6], ['charge', 0.9], ['tunnel', 0.95], ['exit', 0.1], ['exit', 0.25]].forEach(function (ph) {
+      var c = rec(), hy = { phase: ph[0], u: ph[1], time: 2, intensity: 1, flash: 0, gpuTears: true };
+      try { W.Render.drawHyperspace(c, 1600, 900, hy, ph[0] === 'charge'); } catch (e) { ok = false; }
+      if (hy.gpuTear) veil = true;
+      if (ph[0] === 'charge') {
+        calls = Math.max(calls, c.fills + c.strokes);
+        if (ph[1] >= 0.6 && c.fills < 4) faces = false;      // three rings and at least one tone of shards
+      }
+    });
+    check('the jump tear draws at every stage', ok);
+    check('the jump tear is flat faces: rings and shards', faces);
+    check('the jump tear no longer asks the world layer for a veil', !veil);
+    check('the opening tear stays a few dozen canvas calls', calls > 0 && calls <= 60, calls + ' calls');
+  })();
+
   // The streaks belong to the tunnel, not to the frame: same set every time.
   var a = W.Render.hyperStars(), b = W.Render.hyperStars();
   check('the tunnel is the same tunnel every jump', a === b && a.length > 100,
