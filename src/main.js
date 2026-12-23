@@ -1798,7 +1798,7 @@
    * (an iframe) rather than a third copy of the shader in the game: it
    * keeps its own WebGL context, its controls and its spectrum, and the
    * game's renderer is untouched. */
-  var starView = null;
+  var starView = null, starViewBack = null;
   function starViewOpen() { return !!(starView && starView.parentNode); }
   function openStarView(star) {
     if (typeof document === 'undefined' || !star || !global.StarSurface) return false;
@@ -1813,11 +1813,25 @@
     f.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:60;background:#05060a';
     document.body.appendChild(f);
     starView = f;
+    /* The game's own way back, above the page: whatever becomes of the
+     * page inside (no WebGL 2, a shader that will not compile, a file
+     * that never loads), this button is the game's and always closes it.
+     * Escape on the page closes it too, but only a page that ran far
+     * enough to listen; see starview.html. */
+    var back = document.createElement('button');
+    back.textContent = '\u2715 close star view';
+    back.title = 'Back to the galaxy map (Esc)';
+    back.style.cssText = 'position:fixed;right:12px;top:10px;z-index:61;background:rgba(14,17,26,0.85);color:#cfd6e4;border:1px solid #2a3346;border-radius:14px;padding:5px 12px;font:12px monospace;cursor:pointer';
+    back.addEventListener('click', function () { closeStarView(); });
+    document.body.appendChild(back);
+    starViewBack = back;
     G.keys = {};
     f.addEventListener('load', function () { try { f.contentWindow.focus(); } catch (e) { /* cross-origin: it focuses itself on click */ } });
     return true;
   }
   function closeStarView() {
+    if (starViewBack && starViewBack.parentNode) starViewBack.parentNode.removeChild(starViewBack);
+    starViewBack = null;
     if (!starViewOpen()) { starView = null; return; }
     starView.parentNode.removeChild(starView);
     starView = null;
