@@ -19373,10 +19373,11 @@
 
   /* The departures and arrivals board, written over the screen dressing.js
    * hung on the wall (plan.boards). Drawn in 2D over the GPU view the way
-   * the item labels are, through an affine map of the screen's corners, so
-   * it is in perspective and stays on the wall as you move. Only from the
-   * room it is in and in front of it. Known limit: it is drawn over a
-   * person standing between you and the board. */
+   * the item labels are, each word through the wall's own perspective at
+   * that word (Concourse.wallMap; until 2026-12-23 one affine map did the
+   * whole board, and it skewed). Only from the room it is in and in front
+   * of it. A word behind a hanging sign is not written. Known limit: it is
+   * drawn over a person standing between you and the board. */
   /* 3.4 m, not the first draft's 2.9: the concourse kiosk's canopy stands
    * above 2.9 and the rows were written over it from mid-room. */
   var boardCache = { at: 0, key: '', sch: null }, BOARD_OCCLUDE_Y = 3.4;
@@ -19401,6 +19402,51 @@
       if (ok && t0 < 0.97 && eyeY + (cy - eyeY) * t0 < BOARD_OCCLUDE_Y) return false;
     }
     return true;
+  }
+
+  /* What stands in front of a board: its room's dressing (the hanging
+   * signs, the shop canopies), less what lies on the board's own wall.
+   * Gathered once a plan. */
+  function boardOccluders(p, b) {
+    if (!p.dress || !p.dress[b.room]) return [];
+    var memo = p._boardOcc || (p._boardOcc = {});
+    if (!memo[b.id]) memo[b.id] = p.dress[b.room].filter(function (q) {
+      return q.pts.some(function (v) { return v[2] > b.z + 0.25; });
+    });
+    return memo[b.id];
+  }
+  /* Writing on board `b`: { quad, text, dot } in units of W by H over the
+   * rectangle `r`, each piece placed by its own point's perspective. */
+  function boardPen(ctx, proj, r, W, H, p, b) {
+    var C = global.Concourse, map = C.wallMap(proj, r, W, H), occ = boardOccluders(p, b);
+    var eye = [G.walk.x, 1.7 + (G.walk.dy || 0), G.walk.z];
+    function seen(u, v) {
+      return !C.sightBlocked(eye, [r.x1 + (r.x0 - r.x1) * u / W, r.y1 + (r.y0 - r.y1) * v / H, r.z], occ);
+    }
+    function place(u, v, ang, half, fn) {
+      var m = map.at(u, v, ang, half);
+      if (!m || !seen(u, v)) return;
+      ctx.save(); ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]); fn(); ctx.restore();
+    }
+    return {
+      place: place, seen: seen,
+      quad: function (pts) {
+        var q = pts.map(function (t) { return map.pt(t[0], t[1]); });
+        if (q.some(function (t) { return !t; })) return;
+        ctx.beginPath();
+        q.forEach(function (t, i) { if (i) ctx.lineTo(t.x, t.y); else ctx.moveTo(t.x, t.y); });
+        ctx.closePath(); ctx.fill();
+      },
+      /* A line of writing from (u, v), a word at a time. */
+      text: function (str, u, v, ang) {
+        var c = Math.cos(ang || 0), sn = Math.sin(ang || 0), at = 0, sp = ctx.measureText(' ').width;
+        String(str).split(' ').forEach(function (word) {
+          var ww = ctx.measureText(word).width, mid = at + ww / 2;
+          if (word) place(u + c * mid, v + sn * mid, ang, Math.max(4, ww / 2), function () { ctx.fillText(word, -ww / 2, 0); });
+          at += ww + sp;
+        });
+      }
+    };
   }
 
   /* What the noticeboard has pinned to it: this port's contract board as
@@ -19429,26 +19475,32 @@
    * fee, pinned a little crooked. Written only within reading distance;
    * from across the room they are blank paper, as paper is. */
   function drawNotices(ctx, proj, b, port, p) {
-    var TL = proj(b.x1 - 0.06, b.y1 - 0.06, b.z + 0.02), TR = proj(b.x0 + 0.06, b.y1 - 0.06, b.z + 0.02),
-        BL = proj(b.x1 - 0.06, b.y0 + 0.06, b.z + 0.02);
-    if (!TL || !TR || !BL || TL.d > 16) return;
+    var r0 = { x0: b.x0 + 0.06, x1: b.x1 - 0.06, y0: b.y0 + 0.06, y1: b.y1 - 0.06, z: b.z + 0.02 };
+    var far = Math.hypot(G.walk.x - (b.x0 + b.x1) / 2, G.walk.z - b.z);
+    if (far > 16) return;
     if (!boardSightClear(p, (b.x0 + b.x1) / 2, b.z, (b.y0 + b.y1) / 2)) return;
     var list = noticesFor(port).slice(0, 9);
-    var W = 1000, H = W * (b.y1 - b.y0 - 0.12) / (b.x1 - b.x0 - 0.12);
+    var W = 1000, H = W * (r0.y1 - r0.y0) / (r0.x1 - r0.x0);
+    var pen = boardPen(ctx, proj, r0, W, H, p, b);
     ctx.save();
-    ctx.transform((TR.x - TL.x) / W, (TR.y - TL.y) / W, (BL.x - TL.x) / H, (BL.y - TL.y) / H, TL.x, TL.y);
-    var cols = 3, rowsN = 3, gw = W / cols, gh = H / rowsN, near = TL.d < 4.5;
+    var cols = 3, rowsN = 3, gw = W / cols, gh = H / rowsN, near = far < 4.5;
     for (var i = 0; i < list.length; i++) {
       var o = list[i], c = i % cols, r = Math.floor(i / cols);
       var h = 0; for (var k = 0; k < o.id.length; k++) h = (h * 31 + o.id.charCodeAt(k)) >>> 0;
-      var sw = gw * 0.84, sh = gh * 0.84, ox = c * gw + gw * 0.08, oy = r * gh + gh * 0.08;
-      ctx.save();
-      ctx.translate(ox + sw / 2, oy + sh / 2);
-      ctx.rotate(((h % 9) - 4) * 0.012);
+      var sw = gw * 0.84, sh = gh * 0.84;
+      var mu = c * gw + gw * 0.5, mv = r * gh + gh * 0.5, ang = ((h % 9) - 4) * 0.012;
+      var ca = Math.cos(ang), sa = Math.sin(ang);
+      /* A point of the slip, from its middle, to the board: it is pinned a
+       * little crooked. */
+      var on = function (x, y) { return [mu + ca * x - sa * y, mv + sa * x + ca * y]; };
+      var bar = function (x, y, w2, h2) { pen.quad([on(x, y), on(x + w2, y), on(x + w2, y + h2), on(x, y + h2)]); };
+      var write = function (str, x, y) { var t = on(x, y); pen.text(str, t[0], t[1], ang); };
+      if (!pen.seen(mu, mv)) continue;   // a lantern or a sign hangs in front of this one
       ctx.fillStyle = (h & 1) ? '#efe6cf' : '#f3edde';
-      ctx.fillRect(-sw / 2, -sh / 2, sw, sh);
+      bar(-sw / 2, -sh / 2, sw, sh);
       ctx.fillStyle = '#c0392b';
-      ctx.beginPath(); ctx.arc(0, -sh / 2 + 12, 7, 0, Math.PI * 2); ctx.fill();
+      var pin = on(0, -sh / 2 + 12);
+      pen.place(pin[0], pin[1], ang, 7, function () { ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); });
       if (near) {
         ctx.fillStyle = '#2a2520';
         /* Small handwriting, not a headline: the slip holds at most three
@@ -19473,24 +19525,23 @@
         lines.forEach(function (ln, li) {
           var s = ln;
           while (s.length > 1 && ctx.measureText(s).width > maxW) s = s.slice(0, -1);
-          ctx.fillText(s, -sw / 2 + 12, -sh / 2 + 24 + li * lh);
+          write(s, -sw / 2 + 12, -sh / 2 + 24 + li * lh);
         });
         ctx.fillStyle = '#7a2a1a';
         ctx.font = 'bold ' + (fs * 0.95).toFixed(1) + 'px ui-monospace, monospace';
         ctx.textBaseline = 'bottom';
-        ctx.fillText((o.pay || 0).toLocaleString('en-US') + ' cr', -sw / 2 + 12, sh / 2 - 8);
+        write((o.pay || 0).toLocaleString('en-US') + ' cr', -sw / 2 + 12, sh / 2 - 8);
       } else {
         /* Lines of writing too far off to read. */
         ctx.fillStyle = 'rgba(42,37,32,0.45)';
-        for (var ln = 0; ln < 4; ln++) ctx.fillRect(-sw / 2 + 10, -sh / 2 + 30 + ln * sh * 0.15, sw * (0.55 + ((h >> ln) & 3) * 0.1), sh * 0.05);
+        for (var ln = 0; ln < 4; ln++) bar(-sw / 2 + 10, -sh / 2 + 30 + ln * sh * 0.15, sw * (0.55 + ((h >> ln) & 3) * 0.1), sh * 0.05);
       }
-      ctx.restore();
     }
-    if (!list.length && TL.d < 4.5) {
+    if (!list.length && near) {
       ctx.fillStyle = '#f3edde';
       ctx.font = 'bold 40px ui-serif, Georgia, serif';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Nothing posted today.', 40, H / 2);
+      pen.text('Nothing posted today.', 40, H / 2, 0);
     }
     ctx.restore();
   }
@@ -19519,11 +19570,10 @@
       if (b.kind === 'notices') { drawNotices(ctx, proj, b, port, p); return; }
       /* The rows' area: under the headers, the screen's left edge at x1. */
       var top = b.y1 - 0.58, bot = b.y0 + 0.12;
-      var TL = proj(b.x1 - 0.12, top, b.z + 0.02), TR = proj(b.x0 + 0.12, top, b.z + 0.02), BL = proj(b.x1 - 0.12, bot, b.z + 0.02);
-      if (!TL || !TR || !BL || TL.d > 28) return;
+      if (Math.hypot(G.walk.x - (b.x0 + b.x1) / 2, G.walk.z - b.z) > 28) return;
       var W = 1000, H = W * (top - bot) / (b.x1 - b.x0 - 0.24);
+      var pen = boardPen(ctx, proj, { x0: b.x0 + 0.12, x1: b.x1 - 0.12, y0: bot, y1: top, z: b.z + 0.02 }, W, H, p, b);
       ctx.save();
-      ctx.transform((TR.x - TL.x) / W, (TR.y - TL.y) / W, (BL.x - TL.x) / H, (BL.y - TL.y) / H, TL.x, TL.y);
       /* Sized off the columns, not the rows: each half is 500 units and
        * holds 5 + 14 + 12 + 9 characters with gaps, and a monospace glyph
        * is 0.6 of the font size. The first draft sized by row height and
@@ -19540,12 +19590,12 @@
         var xName = x0 + 6 + cwid * 6, xPlace = xName + cwid * 15, xStat = xPlace + cwid * 13;
         for (var i = 0; i < rows && i < list.length; i++) {
           var r = list[i], y = rh * (i + 0.6);
-          ctx.fillStyle = '#ffe9b0'; ctx.fillText(C.clock(r.at), x0 + 6, y);
-          ctx.fillStyle = '#d8ecf6'; ctx.fillText(cut(r.name, 14), xName, y);
-          ctx.fillStyle = '#9fc4d4'; ctx.fillText(cut(r[placeKey], 12), xPlace, y);
-          ctx.fillStyle = statusCol(r.status); ctx.fillText(cut(r.status, 9), xStat, y);
+          ctx.fillStyle = '#ffe9b0'; pen.text(C.clock(r.at), x0 + 6, y);
+          ctx.fillStyle = '#d8ecf6'; pen.text(cut(r.name, 14), xName, y);
+          ctx.fillStyle = '#9fc4d4'; pen.text(cut(r[placeKey], 12), xPlace, y);
+          ctx.fillStyle = statusCol(r.status); pen.text(cut(r.status, 9), xStat, y);
         }
-        if (!list.length) { ctx.fillStyle = '#6a7d92'; ctx.fillText('NONE TODAY', x0 + 8, rh * 0.6); }
+        if (!list.length) { ctx.fillStyle = '#6a7d92'; pen.text('NONE TODAY', x0 + 8, rh * 0.6); }
       }
       /* A column is written only if nothing solid stands between you and
        * it: the rows are 2D over the 3D view, and would otherwise print on
@@ -19564,11 +19614,11 @@
        * half, and only where that half is in view. */
       var owed = C.bountyHere(G, port), fy = rh * (rows + 0.75);
       ctx.fillStyle = '#6a7d92';
-      if (seeL) ctx.fillText('STATION TIME ' + C.clock(G.t), 8, fy);
+      if (seeL) pen.text('STATION TIME ' + C.clock(G.t), 8, fy);
       if (owed && seeR) {
         ctx.fillStyle = '#ff8a7a';
         var who = C.shipCalled(G).replace(/^(the|a) /, '').replace(/ in port$/, '');
-        ctx.fillText(cut('SECURITY NOTICE: ' + who + ' - ' + owed.toLocaleString('en-US') + ' CR OWED', 44), W / 2 + 6, fy);
+        pen.text(cut('SECURITY NOTICE: ' + who + ' - ' + owed.toLocaleString('en-US') + ' CR OWED', 44), W / 2 + 6, fy);
       }
       ctx.restore();
     });

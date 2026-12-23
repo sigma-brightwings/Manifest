@@ -88,6 +88,12 @@ Crawler yet.
   to bed, the way onto her decks is a doorway, no wall across her airlock.
 - **The intercept assist's orbits about moons hold,** in the world's plane,
   and flight assist no longer brakes an orbit about a small moon.
+- **"View star" on the galaxy map can always be closed.** It could leave a
+  page over the game with no way back.
+- **The departures and contracts boards stay flat on their wall** as you
+  turn, and are no longer printed across a sign hanging in front of them.
+- **Walking and running are faster:** 2.8 and 6 m/s, from 1.7 and 3.6.
+- **The survey map has a zoom-out button.**
 - **Two arm C berths have a way in again** (cylinder-l berth 7, cylinder-m
   berth 5): with the arm feet plated flush, she lines up behind the car's
   stub and drives straight on, instead of finding no open route.
@@ -113,6 +119,33 @@ Crawler yet.
 - The Rock-walk outpost branch was already in master before 1.9.0-a.
 
 ### The full notes
+
+#### Fixed (2026-12-23, from Astra's playtest of 1.9.0 on the Crawler)
+
+- **"View star" softlocked the game.** The close-up is a page over the game
+  that holds the keyboard, and its Escape and back button were wired last,
+  after the graphics context and the star shader. If either failed there
+  was no way out. They are wired first now, and the game puts a close
+  button of its own above the page. Checked with the graphics context
+  refused; why it failed on the Crawler is not known.
+- **The concourse's boards skewed as you turned.** Each was drawn through
+  one map of three of its corners, which cannot hold perspective: turned
+  40 degrees, writing was up to 205 px from its place. Each word now goes
+  through the wall's own perspective at that word, within 1.5 px
+  (`Concourse.wallMap`, `concourse.test.js`). A word or a slip behind a
+  hanging sign or a lantern is not drawn (`Concourse.sightBlocked`).
+- **The survey's ZOOM only went in.** There is a minus beside it.
+
+#### Changed (2026-12-23, the pace on foot)
+
+- Astra: "in many places it feels like walk is like a slow walk, and run is
+  at walking pace." Walking is 2.8 m/s and running 6, from 1.7 and 3.6, in
+  ships and stations. Crouching and walking on rocks are as they were. A
+  long step on a slow frame is taken in pieces, so a run cannot carry you
+  through a wall. The radio rings for less time before it gives up, since
+  it allows for the walk to it.
+
+**Saves:** unaffected.
 
 #### Changed (2026-12-21, one launcher)
 
