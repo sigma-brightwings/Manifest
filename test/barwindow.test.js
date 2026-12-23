@@ -6,7 +6,8 @@
  * the bar has a good view of the nearby planet below it", and picked an
  * angled bay over a glass floor. walk.js barView places it, viewQuads
  * builds it, panesFor hands its pane to main.js as the window, and
- * dressing.js keeps its sill solid. What can be checked without a screen:
+ * dressing.js keeps its sill solid, and viewSky turns the sky behind the
+ * glass to the planet (2026-12-23). What can be checked without a screen:
  * it is there only when asked for (a station in orbit), it leans out and
  * DOWN (the planet is under the deck), its pane is a window and not a
  * plate, nobody stands in its sill, and it takes no draw - the same bar,
@@ -117,6 +118,56 @@ console.log('--- it takes no draw ---');
     if (bar(a).name === bar(b).name && seatsA === seatsB && ka.every(k => kb.has(k)) && ka.length < kb.size + 1) same++;
   }
   ok(same === withV.length, 'the same bar either way, but for the ribs behind the glass', same + '/' + withV.length);
+}
+
+
+console.log('--- the sky behind the glass, turned to the planet (viewSky) ---');
+{
+  /* A station's up is its orbit normal (sim.js stationBasis), so the planet
+   * is on the deck's horizon, round whichever way the berth faces. viewSky
+   * turns the frame the world behind the glass is drawn in so the planet's
+   * centre is out of the window and below it, its top edge VIEW_LIMB under
+   * level. Checked on frames and planets thrown at random. */
+  let s = 12345;
+  const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+  const unit = () => { for (;;) { const a = [rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1], l = Math.hypot(a[0], a[1], a[2]); if (l > 0.1 && l < 1) return a.map(x => x / l); } };
+  const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const o = q => ({ x: q[0], y: q[1], z: q[2] }), a3 = q => [q.x, q.y, q.z];
+  const room = bar(withV[0]);
+  let placed = 0, square = 0, least = 0, still = 0, N = 400;
+  for (let i = 0; i < N; i++) {
+    const up = unit(); let fw = cr(up, unit()); const l = Math.hypot(fw[0], fw[1], fw[2]); fw = fw.map(x => x / l);
+    const right = cr(fw, up);                                   // right = fwd x up, as render.js has it
+    const F = { pos: { x: 1, y: 2, z: 3 }, right: o(right), up: o(up), fwd: o(fw) };
+    const to = unit(), angR = (2 + rnd() * 55) * Math.PI / 180;
+    const S = W.viewSky(F, room, o(to.map(x => x * 5e4)), angR);
+    const R = a3(S.right), U = a3(S.up), Fw = a3(S.fwd);
+    /* Where the planet is in the turned frame's deck axes. */
+    const dip = Math.asin(-dt(to, U)), side = Math.atan2(dt(to, R), dt(to, Fw));
+    if (Math.abs(dip - (angR + W.VIEW_LIMB)) < 1e-6 && Math.abs(side) < 1e-6) placed++;
+    if ([dt(R, R), dt(U, U), dt(Fw, Fw)].every(x => Math.abs(x - 1) < 1e-9) && Math.abs(dt(R, U)) < 1e-9 &&
+        Math.abs(dt(U, Fw)) < 1e-9 && dt(cr(Fw, U), R) > 0.999999 && S.pos === F.pos) square++;
+    /* The smallest turn: the axis it turns about is square to both the
+     * planet and where it is put, so nothing turns about the planet. */
+    const tgt = (function () { const d = angR + W.VIEW_LIMB; return [0, 1, 2].map(k => -up[k] * Math.sin(d) + fw[k] * Math.cos(d)); })();
+    const turnedTgt = [0, 1, 2].map(k => -U[k] * Math.sin(angR + W.VIEW_LIMB) + Fw[k] * Math.cos(angR + W.VIEW_LIMB));
+    const ang = Math.acos(Math.max(-1, Math.min(1, dt(tgt, to))));
+    const turnOfRight = Math.acos(Math.max(-1, Math.min(1, dt(right, R))));
+    if (dt(turnedTgt, to) > 0.999999 && turnOfRight <= ang + 1e-6) least++;
+    /* Already there: nothing turns. */
+    const S2 = W.viewSky(F, room, o(tgt), angR);
+    if (dt(a3(S2.fwd), fw) > 0.999999 && dt(a3(S2.up), up) > 0.999999) still++;
+  }
+  ok(placed === N, "the planet's centre goes straight out of the window, its top edge " + Math.round(W.VIEW_LIMB * 180 / Math.PI) + ' degrees under level', placed + '/' + N);
+  ok(square === N, 'the turned frame is still a frame, and stands where the deck does', square + '/' + N);
+  ok(least === N, 'by the smallest turn that does it', least + '/' + N);
+  ok(still === N, 'and no turn at all where the planet is there already', still + '/' + N);
+  /* A planet filling more than the view goes no lower than straight down. */
+  const F0 = { pos: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
+  const Sb = W.viewSky(F0, room, { x: 1, y: 0, z: 0 }, 1.5);
+  ok(Math.abs(a3(Sb.up)[0] + 1) < 1e-9, 'a planet over 160 degrees across sits straight under the floor', 'up ' + a3(Sb.up).map(x => x.toFixed(2)).join(','));
+  ok(W.viewSky(F0, { kind: 'bar' }, { x: 1, y: 0, z: 0 }, 0.2) === null, 'and a room without the window has no sky to turn');
 }
 
 console.log('\n' + pass + ' ok, ' + fail + ' FAIL');
