@@ -4733,6 +4733,7 @@
     for (var i = 0; g.bufs && i < g.bufs.length; i++) gl.deleteBuffer(g.bufs[i]);
     gl.deleteVertexArray(g.vao);
     mesh._gl = null;
+    mesh._bs = null;        // and its bounding sphere (meshSphere), with it
   };
 
   /* Queue one hull. `frame` is the renderer's own {pos, right, up, fwd} —
@@ -5833,7 +5834,85 @@
     return true;
   }
 
+  /* ---- A MESH WHOLLY OFF THE SCREEN IS NOT DRAWN (2026-12-22) -----------
+   * Astra, on the Crawler's RX 540: "anything that will speed up the
+   * game". A station's model is up to 94k triangles, and when it stood
+   * beside you or behind you every one of its corners still went through
+   * the vertex shader to be clipped away. Now each mesh's bounding sphere
+   * (worked out once, from its own vertices, and kept on it like _gl) is
+   * tested against the four sides of the view, and one that is entirely
+   * outside is skipped. The view is the pyramid through the eye and the
+   * edges of the canvas (vw, vh), so its four planes together also say
+   * "in front of the eye": a sphere wholly behind you fails them too.
+   *
+   * Lossless by construction - a skipped mesh has no corner that could
+   * land on a pixel - with two places where that would not hold, which
+   * keep drawing everything: a tear in the sky moves each corner to where
+   * its image is seen (TEAR_GLSL), so an object off to the side can be
+   * lensed onto the screen; and a depth-only pane belongs to a room, not
+   * to the view. The sphere is padded by 2% and a pixel, for the edge
+   * antialiasing. Only the world's mesh pass is culled: the cockpit has
+   * its own pass and its own eye. */
+  var CULL_PAD = 1.02;
+  function meshSphere(mesh) {
+    if (mesh._bs) return mesh._bs;
+    var v = mesh.v, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], i, k;
+    /* Only the corners a face uses: a vertex nobody draws cannot widen what
+     * is seen, and must not shrink it either. */
+    for (i = 0; i < mesh.f.length; i++) {
+      for (k = 0; k < 3; k++) {
+        var p = v[mesh.f[i][k]];
+        if (p[0] < lo[0]) lo[0] = p[0]; if (p[0] > hi[0]) hi[0] = p[0];
+        if (p[1] < lo[1]) lo[1] = p[1]; if (p[1] > hi[1]) hi[1] = p[1];
+        if (p[2] < lo[2]) lo[2] = p[2]; if (p[2] > hi[2]) hi[2] = p[2];
+      }
+    }
+    var c = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2], r2 = 0;
+    for (i = 0; i < mesh.f.length; i++) {
+      for (k = 0; k < 3; k++) {
+        var q = v[mesh.f[i][k]], dx = q[0] - c[0], dy = q[1] - c[1], dz = q[2] - c[2];
+        var d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > r2) r2 = d2;
+      }
+    }
+    mesh._bs = { c: c, r: Math.sqrt(r2) };
+    return mesh._bs;
+  }
+  /* `m` is a mesh-queue entry, `cam` the camera its pass is drawn through
+   * (cx, cy, flen, r, u, f), `w` and `h` the viewport in CSS px. */
+  function meshOffscreen(m, cam, w, h) {
+    if (!m.mesh || !m.mesh.f || !m.mesh.f.length || !cam || !(cam.flen > 0)) return false;
+    var bs = meshSphere(m.mesh), sc = m.scale || 0;
+    /* The frame's axes, as long as they are (a frame is unit length in
+     * practice; the longest is taken so a stretched one is never cut). */
+    var lr = Math.sqrt(m.r.x * m.r.x + m.r.y * m.r.y + m.r.z * m.r.z);
+    var lu = Math.sqrt(m.u.x * m.u.x + m.u.y * m.u.y + m.u.z * m.u.z);
+    var lf = Math.sqrt(m.f.x * m.f.x + m.f.y * m.f.y + m.f.z * m.f.z);
+    var cx = bs.c[0] * sc, cy = bs.c[1] * sc, cz = bs.c[2] * sc;
+    var px = m.rel.x + m.r.x * cx + m.u.x * cy + m.f.x * cz;
+    var py = m.rel.y + m.r.y * cx + m.u.y * cy + m.f.y * cz;
+    var pz = m.rel.z + m.r.z * cx + m.u.z * cy + m.f.z * cz;
+    var R = bs.r * sc * Math.max(lr, lu, lf) * CULL_PAD;
+    /* Into the camera's own axes. */
+    var X = px * cam.r.x + py * cam.r.y + pz * cam.r.z;
+    var Y = px * cam.u.x + py * cam.u.y + pz * cam.u.z;
+    var Z = px * cam.f.x + py * cam.f.y + pz * cam.f.z;
+    var F = cam.flen, L = cam.cx + 1, Rt = (w - cam.cx) + 1, T = cam.cy + 1, B = (h - cam.cy) + 1;
+    /* screen x = cx + F X / Z, screen y = cy - F Y / Z; each edge is a
+     * plane through the eye, and a sphere further than R outside any one
+     * of them is off the screen. */
+    if ((F * X + L * Z) / Math.sqrt(F * F + L * L) < -R) return true;      // past the left edge
+    if ((Rt * Z - F * X) / Math.sqrt(F * F + Rt * Rt) < -R) return true;   // past the right
+    if ((T * Z - F * Y) / Math.sqrt(F * F + T * T) < -R) return true;      // above the top
+    if ((F * Y + B * Z) / Math.sqrt(F * F + B * B) < -R) return true;      // below the bottom
+    return false;
+  }
+  GL._meshOffscreen = meshOffscreen;    // for test/meshcull.test.js
+  GL._meshSphere = meshSphere;
+  GL.culledMeshes = 0;                  // last frame's count, for a probe
+
   function drawMeshes() {
+    GL.culledMeshes = 0;
     if (!meshQueue.length) return;
     /* Depth-tested against the planets already in the buffer — which is
      * what lets a ship pass behind a world instead of being painter-sorted
@@ -5875,6 +5954,7 @@
         gl.colorMask(true, true, true, true);
         continue;
       }
+      if (!tearN && meshOffscreen(mq, mq.cam, vw, vh)) { GL.culledMeshes++; continue; }
       drawQueuedMesh(mq);
     }
     gl.bindVertexArray(null);
