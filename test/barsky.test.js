@@ -20,7 +20,10 @@
 'use strict';
 global.window = global;
 require('../src/ports.js');
-Object.keys(global.PortLib || {}).forEach(function (id) { try { global.PortGeo.load(id); } catch (e) {} });
+/* Real station art for the three models stationberths.test.js loads (the
+ * whole library peaks over 4 GB); the rest are the unmodelled hall, whose
+ * deck has its bar window all the same. */
+['spine-m', 'ring-m', 'yard-m'].forEach(function (id) { if (global.PortLib && global.PortLib[id]) global.PortGeo.load(id); });
 var H = require('./headless-boot.js');
 var G = H.G, Sim = global.Sim, Walk = global.Walk;
 
