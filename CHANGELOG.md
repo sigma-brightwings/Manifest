@@ -817,6 +817,35 @@ the room and embed flush with the deck plate".
 - `test/liftrecess.test.js` section 5 and two checks in
   `test/liftgates.test.js`, each seen failing first.
 
+### Added (2026-12-22, auto resolution)
+
+Astra's pick, for the Crawler's RX 540 (Dec 22): auto resolution. The
+Render scale row in Options has a fourth choice, **Auto**, after 100%, 75%
+and 50%. With it on, the game moves the render scale between those three
+steps for you, by how fast the frames are coming.
+
+- **Down** one step when the frames have been slower than 48 a second for
+  a second and a half. No lower than 50%.
+- **Back up** one step when they have been faster than 56 a second (which
+  a 60 Hz screen at its own pace is) for 8 seconds. If that step turns out
+  too much, it comes back down and the next wait is twice as long, up to
+  two minutes, so a machine on the edge of a step settles below it rather
+  than going up and down. Between 48 and 56 nothing moves.
+- **Judged only with the world on screen**: flying, on foot and the orbit
+  map. The title card and the full-screen pages draw almost nothing and
+  would only send it up for the next time you fly, and a frame more than
+  half a second late is a load, not a slow machine.
+- It is the same change the row makes by hand, so the instruments soften
+  with the world, and nothing is announced when it moves.
+- It starts at 100% and is off unless you choose it; the choice is kept
+  for this machine, like the other three.
+
+Not yet seen on the Crawler itself: the frame loop was run headless with
+frames timed by the test (test/autores.test.js).
+
+**Saves:** unaffected. The choice is a setting of this machine, kept apart
+from careers, as the render scale always was.
+
 ### Fixed (2026-12-20, text printed through text)
 
 Astra, with a picture of the ordnance page: "text should never clip over
