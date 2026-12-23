@@ -230,6 +230,17 @@ shortcut's *Target* to `cmd.exe /c "X:\Shared_AI\manifest-test\tools\crawler-pla
 (the taskbar will not pin a bare `.cmd`), then right-click it → *Pin to
 taskbar*. Add flags at the end of the target, e.g. `--branch main`.
 
+### An icon that just plays
+
+`tools\make-shortcut.cmd`, double-clicked once in your own checkout, puts a
+**Manifest** icon on the Desktop (`--start-menu` adds one there too). The
+icon is Electron on that checkout, the same as `npm start`: the real career,
+the station models unpacked in memory, and no git — after a pull it simply
+runs the new build. It needs `npm install` to have been run there once.
+Opening `index.html` by double-clicking it is the one way to get every port
+drawn as the old procedural stand-in: a `file://` page cannot read the packed
+station geometry until `npm run unpack` has written it out (2026-12-21).
+
 ## Building desktop binaries
 
 ```
