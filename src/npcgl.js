@@ -160,14 +160,37 @@
     return true;
   }
 
+  /* GIVING THE CARD'S COPY BACK (2026-12-22). npcmodel.js and people.js
+   * now let go of the bodies nobody has asked for in a while, and a body
+   * nobody holds is collected - but its buffers and its 512 x 512 skin on
+   * the card are WebGL objects, which the collector does not free on its
+   * own account. So each upload is registered against the body or person
+   * it belongs to, and when that object is collected its handles are
+   * deleted here. Where the engine has no FinalizationRegistry this does
+   * nothing, which is how it always was. The shared Quaternius body mesh
+   * (mesh._gl) is one per body type and kept. */
+  var GL_FREE = (typeof FinalizationRegistry !== 'undefined')
+    ? new FinalizationRegistry(function (h) {
+        if (!gl || h.ctx !== gl) return;
+        for (var i = 0; i < h.bufs.length; i++) gl.deleteBuffer(h.bufs[i]);
+        if (h.vao) gl.deleteVertexArray(h.vao);
+        if (h.tex) gl.deleteTexture(h.tex);
+        NpcGL.freed = (NpcGL.freed || 0) + 1;
+      })
+    : null;
+  function freeWhenGone(owner, vao, tex, bufs) {
+    if (GL_FREE && owner) GL_FREE.register(owner, { ctx: gl, vao: vao, tex: tex, bufs: bufs });
+  }
+
   /* The body's buffers and skin, made the first time it is drawn and kept
    * on the model (models are cached by npcmodel.js, so identity is stable). */
   function upload(model) {
     if (model._gl) return model._gl;
-    var vao = gl.createVertexArray();
+    var vao = gl.createVertexArray(), bufs = [];
     gl.bindVertexArray(vao);
     function attr(data, name, n) {
       var b = gl.createBuffer();
+      bufs.push(b);
       gl.bindBuffer(gl.ARRAY_BUFFER, b);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       var l = gl.getAttribLocation(prog, name);
@@ -194,13 +217,16 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     model._gl = { vao: vao, count: model.count, tex: tex };
+    freeWhenGone(model, vao, tex, bufs);
     return model._gl;
   }
 
   /* A Quaternius body's buffers, once per body (shared by everyone wearing
    * it); a person's kit buffers and atlas, once per person. */
+  var rBufs = null;          // set round a person's upload, so their kit buffers can be freed
   function attrR(data, name, n, type, norm) {
     var b = gl.createBuffer();
+    if (rBufs) rBufs.push(b);
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     var l = gl.getAttribLocation(progR, name);
@@ -223,6 +249,7 @@
       mesh._gl = { vao: vao, count: mesh.idx.length, type: mesh.idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT };
     }
     if (!person._gl) {
+      rBufs = [];
       var k = person.kit, kv = gl.createVertexArray();
       gl.bindVertexArray(kv);
       var kj = new Float32Array(k.count * 4), kw = new Float32Array(k.count * 4);
@@ -241,6 +268,8 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       person._gl = { vao: kv, count: k.count, tex: tex };
+      freeWhenGone(person, kv, tex, rBufs);
+      rBufs = null;
     }
     return person._gl;
   }

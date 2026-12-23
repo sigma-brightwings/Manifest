@@ -155,8 +155,16 @@
     return [a, { x: mid.x, z: mid.z, door: d.id }, b];
   }
 
-  /* Rooms to cross, breadth-first through doors. */
-  function roomRoute(plan, fromId, toId) {
+  /* Rooms to cross, breadth-first through doors.
+   *
+   * ONE WAY (2026-12-22): a passageway with a `flow` (navaldeck.js twin
+   * passageways, where a long run is built as two side by side) is walked
+   * one way only, so the two carry the traffic out and the traffic back
+   * and nobody meets anybody head on in either. It is only ever a
+   * preference: the room somebody starts in, and the room they are going
+   * to, are theirs whichever way it runs, and if keeping to the rule finds
+   * no way at all the search is run again without it. */
+  function roomRoute(plan, fromId, toId, loose) {
     if (fromId === toId) return [];
     var prev = {}, seen = {}, q = [fromId];
     seen[fromId] = true;
@@ -166,10 +174,11 @@
       for (var i = 0; i < plan.doors.length; i++) {
         var d = plan.doors[i], nx = d.a === id ? d.b : d.b === id ? d.a : null;
         if (!nx || seen[nx]) continue;
+        if (!loose && nx !== toId && againstFlow(plan, d, nx)) continue;
         seen[nx] = true; prev[nx] = { room: id, door: d }; q.push(nx);
       }
     }
-    if (!seen[toId]) return null;
+    if (!seen[toId]) return loose ? null : roomRoute(plan, fromId, toId, true);
     var hops = [];
     for (var at = toId; at !== fromId; at = prev[at].room) hops.unshift(prev[at]);
     return hops;
@@ -225,6 +234,237 @@
       out.push(p); at = p;
     });
     return out;
+  }
+
+  /* ---- LOOKUPS, kept per plan -----------------------------------------
+   * A door by its id and a room by its id, asked for every walker on every
+   * tick (a shut door is waited at) and on every step of a route search,
+   * were each a walk down the plan's whole list. Built once per plan, and
+   * built again if the plan's lists have changed length. The plan itself
+   * is never written to. */
+  var IX = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function ix(plan) {
+    var c = IX ? IX.get(plan) : plan._npcIx;
+    if (c && c.nd === plan.doors.length && c.nr === plan.rooms.length) return c;
+    c = { nd: plan.doors.length, nr: plan.rooms.length, door: {}, room: {}, seats: null };
+    plan.doors.forEach(function (d) { c.door[d.id] = d; });
+    plan.rooms.forEach(function (r) { if (!(r.id in c.room)) c.room[r.id] = r; });
+    if (IX) IX.set(plan, c); else plan._npcIx = c;
+    return c;
+  }
+  function doorOf(plan, id) { return ix(plan).door[id] || null; }
+  function hasSeat(plan) {
+    var c = ix(plan);
+    if (c.seats === null) c.seats = itemsOfKind(plan, 'seat').length;
+    return c.seats > 0;
+  }
+  /* Whether going through door `d` into room `nxId` walks it against its
+   * flow: a door at its low end (aft, or to port) goes in the + way. */
+  function againstFlow(plan, d, nxId) {
+    var r = ix(plan).room[nxId];
+    if (!r || !r.flow) return false;
+    var ax = r.flow.axis, pos;
+    var wallMid = d.wall ? (d.wall[0] + d.wall[1]) / 2 : d.at;
+    if (ax === 'x') pos = d.axis === 'x' ? wallMid : (d.x0 + d.x1) / 2;
+    else pos = d.axis === 'z' ? wallMid : (d.zc !== undefined ? d.zc : (d.z0 + d.z1) / 2);
+    var mid = ax === 'x' ? (r.x0 + r.x1) / 2 : (r.z0 + r.z1) / 2;
+    return (pos < mid ? 1 : -1) !== r.flow.dir;
+  }
+
+  /* ---- CROWDS (2026-12-22) ---------------------------------------------
+   *
+   * Astra, playtesting a capital ship: "there's only one very narrow
+   * hallway from the flight deck all the way to the back of the ship ...
+   * it causes the NPCs to sort of stack up and mill about in an unnatural
+   * looking way", and of the fix, "anything that makes the crew pathing
+   * smarter, is like we want that"; and, since every hull is built round
+   * the same passage, "if the capital ship has that problem, then
+   * basically every ship will".
+   *
+   * WHY THEY STACKED. Measured over an hour of every crewed hull
+   * (probe numbers in the CHANGELOG): nobody ever stepped round anybody.
+   * A walk went from door centre to door centre down the middle of the
+   * passage, so everybody going either way walked the same line through
+   * each other; a stretch in the passage was drawn with a 0.7 m margin in
+   * a 1.3 m passage, which is no choice at all - the dead centre, for
+   * everyone; and the galley, a guard's room and the lift each had one
+   * spot that the whole crew was sent to. Only the player was given way
+   * to, and then by stopping dead.
+   *
+   * WHAT THEY DO NOW, which is what people in a ship's passageway do:
+   *   - KEEP TO THE RIGHT. In a passage, corridor or passageway, a walker
+   *     keeps to the starboard side of their way, and comes back to the
+   *     middle only for a door. Two lanes in a 1.3 m passage, so two people
+   *     going opposite ways pass shoulder to shoulder.
+   *   - LOOK AHEAD. Somebody in the way going the same way is followed,
+   *     not walked through; somebody coming the other way is passed on the
+   *     right; somebody standing is gone round, and if there is no room to
+   *     go round, waited for - and a crewman standing idle in a passage
+   *     steps aside to the wall for them. The player is gone round the
+   *     same way before anybody stops for them.
+   *   - ONE AT A TIME THROUGH A DOOR. Two at the same doorway from either
+   *     side: the nearer goes first, the other waits on their side of it.
+   *   - SPREAD OUT. A place to stand that somebody else already has, or is
+   *     on their way to, is moved along: shoulder to shoulder at the
+   *     galley, apart in a guard room. In a passage, a stretch is taken
+   *     against the wall, facing across, and not in the middle of it.
+   *   - THE LIFT CAR has room for more than one: each person stands in
+   *     their own part of it.
+   * Every choice is still a function of who they are and where everybody
+   * is, never Math.random(), so the same deck is the same scene. */
+  var BODY = 0.5;          // m: two people's middles closer than this are in each other
+  var LOOK = 1.5;          // m: how far ahead a walker looks for somebody in the way
+  var STEP_ROUND = 0.5;    // m: how far off the line a walker steps to go round somebody
+  var WAIT_MAX = 3.5;      // s: the longest anybody waits before squeezing past
+  var SPREAD = 0.7;        // m: the nearest two people choose to stand
+  var CORRIDOR = { passage: 1, lobby: 1, corridor: 1, cross: 1, tunnel: 1 };
+  /* A room you walk along: a passage of any kind, longer than twice its
+   * width. `lane` is how far off its centre line the right-hand lane runs:
+   * half way to the wall, and never nearer than a body's half-width (walk.js
+   * RADIUS, 0.3 m) and a little to it. */
+  function corridorInfo(sc, r) {
+    if (!r) return null;
+    var c = sc._cor || (sc._cor = {});
+    var key = r.id + '|' + r.x0 + '|' + r.z0;
+    if (key in c) return c[key];
+    var info = null, kind = r.kind === 'naval' ? r.sub : r.kind;
+    var wx = r.x1 - r.x0, wz = r.z1 - r.z0, w = Math.min(wx, wz), L = Math.max(wx, wz);
+    if (CORRIDOR[kind] && w <= 4.5 && L >= 2 * w) {
+      var hw = w / 2, lane = Math.min(0.9, hw * 0.5, hw - 0.33);
+      info = { axis: wx < wz ? 'z' : 'x', c: wx < wz ? (r.x0 + r.x1) / 2 : (r.z0 + r.z1) / 2, hw: hw,
+               lane: lane > 0.08 ? lane : 0, room: r };
+    }
+    c[key] = info;
+    return info;
+  }
+  /* Where a walker heading for `wp` aims, in a corridor: a stride or so
+   * ahead along it, in their own lane; easing back to the waypoint's line over
+   * the last two metres, since a waypoint in a corridor is a door's or a
+   * place to stand. Right of the way you face: +x going forward (+z),
+   * -z going to starboard (+x). */
+  function laneTarget(sc, p, wp) {
+    var ci = corridorInfo(sc, roomAt(sc.plan, p.x, p.z));
+    if (!ci || !ci.lane) return wp;
+    var along = ci.axis === 'z' ? wp.z - p.z : wp.x - p.x, far = Math.abs(along);
+    if (far < 0.9) return wp;
+    var side = ci.axis === 'z' ? (along > 0 ? 1 : -1) : (along > 0 ? -1 : 1);
+    var lane = ci.c + side * ci.lane, own = ci.axis === 'z' ? wp.x : wp.z;
+    var k = Math.min(1, (far - 0.9) / 1.6), a = own + (lane - own) * k;
+    /* A point a stride or so ahead, not the far waypoint: aimed at a spot
+     * twenty metres down the passage, the lane was crept into over the
+     * whole of it, and two people met in the middle still in each other. */
+    var ahead = (along > 0 ? 1 : -1) * Math.min(far, 1.2);
+    return ci.axis === 'z' ? { x: a, z: p.z + ahead } : { x: p.x + ahead, z: a };
+  }
+  function headingOf(q) {
+    var w = q.path && q.path[0];
+    if (!w) return null;
+    var dx = w.x - q.x, dz = w.z - q.z, d = Math.hypot(dx, dz);
+    return d > 1e-4 ? { x: dx / d, z: dz / d } : null;
+  }
+  function walking(q) { return q.act === 'walk' && q.path && q.path.length > 0 && q.sit < 0.5 && q.lie < 0.5; }
+  /* Somebody standing about who can be asked to step aside: not at a
+   * console, a post, the helm or a held spot, and not sat or lying down. */
+  function idle(q) {
+    return q.act === 'stand' && q.sit < 0.3 && q.lie < 0.3 && !q.post && !q.holdAt && !q.helm &&
+           !(q.task && (q.task.station || q.task.helm || q.task.bunk));
+  }
+  /* The places other people have, or are on their way to. */
+  function claimsBesides(sc, p, task) {
+    var out = [];
+    sc.people.forEach(function (q) {
+      if (q === p || q.away || !q.task) return;
+      if (q.task.at && !elsewhere(sc, q.task)) out.push(q.task.at);
+      if (!walking(q)) out.push({ x: q.x, z: q.z });
+    });
+    return out;
+  }
+  function clearOf(pt, claims, r) {
+    for (var i = 0; i < claims.length; i++) if (Math.hypot(claims[i].x - pt.x, claims[i].z - pt.z) < r) return false;
+    return true;
+  }
+  /* A place to stand, moved along if it is taken (SPREAD OUT). Only a
+   * place somebody stands or works at freely: a seat, a bunk, the helm, a
+   * console or a post is one person's already. */
+  function spreadTask(sc, p, task, n) {
+    if (!task || !task.at || (task.act !== 'stand' && task.act !== 'work')) return task;
+    if (task.station || task.helm || task.bunk || p.post || p.holdAt || elsewhere(sc, task)) return task;
+    var plan = sc.plan, at = task.at, here = roomAt(plan, at.x, at.z);
+    if (!here) return task;
+    var claims = claimsBesides(sc, p, task), out = task;
+    function moved(pt, yaw) {
+      var t = {};
+      for (var k in task) t[k] = task[k];
+      t.at = pt;
+      if (yaw !== undefined) t.yaw = yaw;
+      return t;
+    }
+    function ok(pt) {
+      var r = roomAt(plan, pt.x, pt.z);
+      return r && r.id === here.id && standable(plan, pt.x, pt.z) && clearOf(pt, claims, SPREAD);
+    }
+    /* A stretch in a passage is taken against its wall, facing across. */
+    var ci = task.act === 'stand' ? corridorInfo(sc, here) : null;
+    if (ci && ci.lane) {
+      /* Either wall, here or a step or two along it. */
+      var wallSide = draw(p.id, n + '|wall') < 0.5 ? -1 : 1, inset = ci.hw - 0.34;
+      var alongs = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4];
+      for (var ai = 0; ai < alongs.length; ai++) {
+        for (var s = 0; s < 2; s++) {
+          var ws = s ? -wallSide : wallSide, al = alongs[ai];
+          var pt = ci.axis === 'z' ? { x: ci.c + ws * inset, z: at.z + al } : { x: at.x + al, z: ci.c + ws * inset };
+          var yaw = ci.axis === 'z' ? (ws > 0 ? -Math.PI / 2 : Math.PI / 2) : (ws > 0 ? Math.PI : 0);
+          if (ok(pt)) return moved(pt, yaw);
+        }
+      }
+      return task;
+    }
+    if (clearOf(at, claims, SPREAD)) return out;
+    /* Shoulder to shoulder first (square to the way they face, so a line at
+     * the galley faces the galley), then round about. */
+    var yw = out.yaw !== undefined ? out.yaw : draw(p.id, n + '|sy') * 6.28;
+    var sx = Math.cos(yw), sz = -Math.sin(yw), tries = [];
+    [0.65, -0.65, 1.3, -1.3].forEach(function (o) { tries.push({ x: at.x + sx * o, z: at.z + sz * o }); });
+    var a0 = draw(p.id, n + '|ring') * 6.28;
+    [0.75, 1.2, 1.7].forEach(function (rad) {
+      for (var i = 0; i < 8; i++) {
+        var a = a0 + i * Math.PI / 4;
+        tries.push({ x: at.x + Math.sin(a) * rad, z: at.z + Math.cos(a) * rad });
+      }
+    });
+    for (var j = 0; j < tries.length; j++) if (ok(tries[j])) return moved(tries[j]);
+    return out;
+  }
+  /* A standing crewman steps aside, to the wall away from the one who
+   * wants past - once, and not again for a while. */
+  function stepAside(sc, q, by, now) {
+    if (!idle(q) || (q.asideAt && now - q.asideAt < 6)) return false;
+    var plan = sc.plan, ci = corridorInfo(sc, roomAt(plan, q.x, q.z)), spots = [];
+    if (ci && ci.lane) {
+      var away = (ci.axis === 'z' ? q.x - by.x : q.z - by.z) >= 0 ? 1 : -1, inset = ci.hw - 0.34;
+      [away, -away].forEach(function (s) {
+        spots.push(ci.axis === 'z' ? { x: ci.c + s * inset, z: q.z } : { x: q.x, z: ci.c + s * inset });
+      });
+    } else {
+      var dx = q.x - by.x, dz = q.z - by.z, d = Math.hypot(dx, dz) || 1;
+      [1, -1].forEach(function (s) { spots.push({ x: q.x + s * dz / d * 0.7, z: q.z - s * dx / d * 0.7 }); });
+    }
+    for (var i = 0; i < spots.length; i++) {
+      var sp = spots[i];
+      if (Math.hypot(sp.x - q.x, sp.z - q.z) < 0.15 || !standable(plan, sp.x, sp.z)) continue;
+      var t = {};
+      for (var k in q.task) t[k] = q.task[k];
+      t.at = sp;
+      q.task = t; q.act = 'walk'; q.path = [sp]; q.asideAt = now;
+      return true;
+    }
+    return false;
+  }
+  /* Where in the lift car a person stands: their own part of it. */
+  function carSpot(sc, p) {
+    var c = sc.car, m = carMiddle(sc);
+    var hx = Math.max(0, (c.x1 - c.x0) / 2 - 0.4), hz = Math.max(0, (c.z1 - c.z0) / 2 - 0.4);
+    return { x: m.x + (draw(p.id, 'car|x') * 2 - 1) * hx, z: m.z + (draw(p.id, 'car|z') * 2 - 1) * hz };
   }
 
   /* A standable spot in a room, drawn from the person's stream. */
@@ -767,12 +1007,13 @@
     /* On another deck: not here, until their work brings them here. */
     p.away = elsewhere(sc, task);
     if (p.away && sc.car) {
-      var cm = carMiddle(sc);
+      var cm = carSpot(sc, p);
       p.x = cm.x; p.z = cm.z; p.yaw = 0; p.sit = 0; p.lie = 0;
       begin(p, task, 0);
       p.act = 'away';
       return;
     }
+    task = spreadTask(sc, p, task, 'start');
     p.x = task.at.x; p.z = task.at.z;
     if (!standable(sc.plan, p.x, p.z) && task.act !== 'sit' && task.act !== 'lie') {
       var r = roomAt(sc.plan, task.at.x, task.at.z) || sc.plan.rooms[0], s = spotIn(sc.plan, r, p.id, 'start');
@@ -801,13 +1042,14 @@
     Npc.lastScene = sc;
     talkingTo = ctx.talkTo || null;   // who the player is talking to, for the talking clips
     var plan = sc.plan, hold = {}, now = ctx.now || 0;
+    var helmPlan = plan.ship || plan, seated = sc.kind === 'ship' && hasSeat(helmPlan);
     sc.people.forEach(function (p) {
       /* A pilot sitting at the helm gets up when you want it back. */
       if (p.helm && !ctx.playerWalking) { p.task = null; p.until = 0; p.sit = 0; }
       /* And goes to it as soon as you leave it, not when the job in hand
        * is done — a seat nobody is in is the first thing a pilot sees. */
       if (sc.kind === 'ship' && p.role === 'pilot' && !p.helm && ctx.playerWalking && ctx.helmFree &&
-          p.task && !p.task.helm && itemsOfKind(plan.ship || plan, 'seat').length) { p.task = null; }
+          p.task && !p.task.helm && seated) { p.task = null; }
       if (!p.task || (p.act !== 'walk' && now >= p.until)) {
         var task = nextTask(sc, p, ctx.t || 0, ctx);
         begin(p, task, now);
@@ -816,11 +1058,12 @@
            * stay gone. */
           if (p.away) { p.act = 'away'; return; }
           p.leaving = true;
-          p.path = route(plan, { x: p.x, z: p.z }, carMiddle(sc));
+          p.path = route(plan, { x: p.x, z: p.z }, carSpot(sc, p));
         } else {
           /* Work here: out of the lift if they were away. */
-          if (p.away) { var cm = carMiddle(sc); p.x = cm.x; p.z = cm.z; p.away = false; p.sit = 0; p.lie = 0; }
+          if (p.away) { var cm = carSpot(sc, p); p.x = cm.x; p.z = cm.z; p.away = false; p.sit = 0; p.lie = 0; }
           p.leaving = false;
+          task = p.task = spreadTask(sc, p, task, p.n);
           p.path = route(plan, { x: p.x, z: p.z }, task.at);
         }
       }
@@ -848,27 +1091,121 @@
         }
         /* A shut door is waited at — and asked to open. */
         if (wp.door) {
-          var dd = null;
-          for (var i = 0; i < plan.doors.length; i++) if (plan.doors[i].id === wp.door) dd = plan.doors[i];
+          var dd = doorOf(plan, wp.door);
           if (dd && dd.slide) {
             hold[dd.id] = true;
             if (dd.shut && dist(p, wp) < 1.3) { p.gait *= 0.8; face(p, wp, dt); return; }
           }
         }
-        /* Give way to you: stop short rather than walk through you — for a
-         * couple of seconds, and then squeeze past, or a passage with you
-         * standing in it would hold them for ever. */
-        if (ctx.player && dist(p, ctx.player) < PERSONAL + 0.2) {
-          var ahead = (wp.x - p.x) * (ctx.player.x - p.x) + (wp.z - p.z) * (ctx.player.z - p.z);
-          if (ahead > 0 && (p.wait += dt) < 2.5) { p.gait *= 0.85; return; }
-        } else p.wait = 0;
-        var dx = wp.x - p.x, dz = wp.z - p.z, d = Math.hypot(dx, dz);
-        var sp = (p.role === 'tactical' && ctx.alarm) ? RUN_SPEED : WALK_SPEED;
-        var stepLen = Math.min(d, sp * dt);
-        if (d > 1e-4) { p.x += dx / d * stepLen; p.z += dz / d * stepLen; face(p, wp, dt); }
+        /* ONE AT A TIME THROUGH A DOOR (CROWDS): the door this walk goes
+         * through next, and anybody at it from the other side who is nearer
+         * it, or already in it. */
+        var nd = wp.door ? wp : (p.path[1] && p.path[1].door ? p.path[1] : null);
+        var giveWay = false, dP = nd ? dist(p, nd) : Infinity;
+        if (nd && dP < 1.6) {
+          for (var qi = 0; qi < sc.people.length && !giveWay; qi++) {
+            var q = sc.people[qi];
+            if (q === p || q.away || !walking(q)) continue;
+            var qn = q.path[0].door === nd.door ? q.path[0] : (q.path[1] && q.path[1].door === nd.door ? q.path[1] : null);
+            var dQ = Math.hypot(q.x - nd.x, q.z - nd.z);
+            var inIt = dQ < 0.5;
+            if (!qn && !inIt) continue;
+            if ((q.x - nd.x) * (p.x - nd.x) + (q.z - nd.z) * (p.z - nd.z) >= 0 && !inIt) continue;
+            if (inIt || dQ < dP - 0.05 || (Math.abs(dQ - dP) <= 0.05 && String(q.id) < String(p.id))) giveWay = true;
+          }
+          if (giveWay) p.doorWait = (p.doorWait || 0) + dt;
+          else p.doorWait = 0;
+        } else p.doorWait = 0;
+        /* NEVER STUCK (CROWDS). Giving way is only worth it while it gets
+         * somewhere: a walk that has not come 0.3 m nearer its next point in
+         * four seconds - a knot of people in a small room, each waiting on
+         * or going round the others - goes straight there for two seconds,
+         * through whoever is in the way, as every walk always used to. */
+        var dW0 = dist(p, wp);
+        if (!p.prog || p.prog.wp !== wp || dW0 < p.prog.d - 0.3) p.prog = { wp: wp, d: dW0, t: now };
+        else if (now - p.prog.t > 4) { p.ghost = now + 2; p.prog = { wp: wp, d: dW0, t: now }; }
+        var ghost = p.ghost && now < p.ghost;
+        if (ghost) p.doorWait = 0;
+        if (giveWay && !ghost && dP > 0.55 && p.doorWait < WAIT_MAX + 1) {
+          p.gait = Math.max(0, p.gait - dt * 4); face(p, nd, dt); return;
+        }
+        /* KEEP TO THE RIGHT, and LOOK AHEAD (CROWDS). */
+        var aim = laneTarget(sc, p, wp);
+        var ax = aim.x - p.x, az = aim.z - p.z, ad = Math.hypot(ax, az);
+        var ux = ad > 1e-4 ? ax / ad : 0, uz = ad > 1e-4 ? az / ad : 0;
+        var sp = (p.role === 'tactical' && ctx.alarm) ? RUN_SPEED : WALK_SPEED, speed = sp;
+        var block = null, bAhead = Infinity, bLat = 0, isYou = false;
+        var consider = function (q, you) {
+          var rx = q.x - p.x, rz = q.z - p.z;
+          if (Math.abs(rx) > LOOK || Math.abs(rz) > LOOK) return;
+          var ahead = rx * ux + rz * uz;
+          if (ahead <= 0.05 || ahead > LOOK || ahead > ad + 0.3) return;
+          var lat = rx * uz - rz * ux;              // + to the walker's right
+          if (Math.abs(lat) >= BODY || ahead >= bAhead) return;
+          block = q; bAhead = ahead; bLat = lat; isYou = !!you;
+        };
+        if (ad > 1e-4 && !ghost) {
+          for (var bi = 0; bi < sc.people.length; bi++) {
+            var o = sc.people[bi];
+            if (o !== p && !o.away && o.lie < 0.5) consider(o, false);
+          }
+          if (ctx.player) consider(ctx.player, true);
+        }
+        /* Somebody standing where this walk ends: stop beside them, rather
+         * than go round and round them. */
+        if (block && p.path.length === 1 && !walking(block) && Math.hypot(block.x - wp.x, block.z - wp.z) < SPREAD &&
+            dist(p, wp) < 1.0) { p.path.shift(); p.yield = 0; return; }
+        if (block) {
+          var bWalks = !isYou && walking(block), bh = bWalks ? headingOf(block) : null;
+          if (bh && bh.x * ux + bh.z * uz > 0.4) {
+            /* Going the same way: follow at a body's length. */
+            if (bAhead < 0.95) speed *= Math.max(0, (bAhead - 0.6) / 0.35);
+            p.yield = 0;
+          } else {
+            /* Coming the other way, or standing: go round them - to the
+             * right of one coming at you (they go to theirs), and to the
+             * side away from one standing. */
+            var side = bWalks && Math.abs(bLat) < 0.15 ? 1 : (bLat > 0 ? -1 : 1);
+            /* The side once chosen is kept a moment, or two people in each
+             * other's way each change their mind every frame. */
+            if (p.roundSide && now < p.roundUntil) side = p.roundSide;
+            var rxn = uz, rzn = -ux, round = null, fwd = Math.min(0.7, bAhead + 0.2);
+            /* As far off the line as the floor allows: half a metre in a
+             * room, less in a passage, where 0.35 m off its middle is
+             * already against the wall. */
+            for (var tryS = 0; tryS < 6 && !round; tryS++) {
+              var sd = tryS % 2 ? -side : side, off = [STEP_ROUND, STEP_ROUND, 0.36, 0.36, 0.26, 0.26][tryS];
+              var cx2 = p.x + ux * fwd + rxn * sd * off, cz2 = p.z + uz * fwd + rzn * sd * off;
+              if (standable(plan, cx2, cz2)) { round = { x: cx2, z: cz2 }; p.roundSide = sd; }
+            }
+            if (round) { aim = round; p.yield = 0; p.roundUntil = now + 0.8; }
+            else {
+              /* No room to go round: wait for them, and ask a crewman just
+               * standing there to step aside. Then squeeze past, or a
+               * passage with somebody in it would hold everybody for ever. */
+              p.yield = (p.yield || 0) + dt;
+              if (!isYou && p.yield > 0.8) stepAside(sc, block, p, now);
+              if (p.yield < (isYou ? 2.5 : WAIT_MAX)) { p.gait *= 0.85; face(p, wp, dt); return; }
+            }
+          }
+        } else p.yield = 0;
+        var dx = aim.x - p.x, dz = aim.z - p.z, d = Math.hypot(dx, dz), dW = dist(p, wp);
+        var stepLen = Math.min(d, speed * dt);
+        if (d > 1e-4 && stepLen > 0) {
+          var nx2 = p.x + dx / d * stepLen, nz2 = p.z + dz / d * stepLen;
+          /* Off the straight line only onto floor somebody can stand on; if
+           * not, the straight line, as it always was. */
+          if ((aim !== wp) && !standable(plan, nx2, nz2) && standable(plan, p.x, p.z)) {
+            var sl = Math.min(dW, speed * dt);
+            nx2 = p.x + (wp.x - p.x) / (dW || 1) * sl; nz2 = p.z + (wp.z - p.z) / (dW || 1) * sl;
+            stepLen = sl;
+          }
+          p.x = nx2; p.z = nz2;
+          face(p, aim, dt);
+        }
         p.phase += stepLen / STRIDE * 2 * Math.PI;
-        p.gait = Math.min(1, p.gait + dt * 4);
-        if (d < 0.06) p.path.shift();
+        p.gait = Math.min(1, p.gait + dt * 4) * (speed < sp ? 0.5 + 0.5 * speed / sp : 1);
+        if (dist(p, wp) < 0.06) p.path.shift();
       } else {
         p.gait = Math.max(0, p.gait - dt * 4);
         if (p.task && p.task.yaw !== undefined) turnTo(p, p.task.yaw, dt);

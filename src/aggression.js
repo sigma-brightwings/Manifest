@@ -226,7 +226,10 @@
       var q = Math.round((m.qty || m.tonnes || 0) * RAID_TAKE);
       if (!(q > 0)) return;
       took.push({ cid: m.cid, qty: q });
-      if (st && global.ShipTrade && global.ShipTrade.shortDelivery) {
+      /* A robbery raids.js staged is one the economy already booked
+       * (Economy.raidedArrival): her port is short of it on the closed
+       * form, and a second shortfall here would take it twice. */
+      if (st && !v.scheduledRaid && global.ShipTrade && global.ShipTrade.shortDelivery) {
         try { global.ShipTrade.shortDelivery(G, sys, st, m.cid, q, t); } catch (e) { /* no port for it */ }
       }
     });
@@ -1156,6 +1159,9 @@
     /* And arriving at a call that asked for one (band.js). */
     if (global.Band && global.Band.answer) global.Band.answer(G, sys, t, hooks);
     hostileOnSight(sys, G, t, hooks);
+    /* The robberies the economy books, on the band and - near you - staged
+     * for real (raids.js, 2026-12-22), before the pirates look round. */
+    if (global.Raids && global.Raids.update) global.Raids.update(sys, G, t, hooks);
     pirates(sys, G, t, hooks);
     runners(sys, G, t, hooks);
     raiders(sys, G, t, hooks);
