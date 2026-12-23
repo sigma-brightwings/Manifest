@@ -94,6 +94,50 @@ posted on the ship at all so maybe that can go under the F5 window."*
   `test/launchdeck.test.js` (24 checks), both in the ships group; new
   checks in `test/liftshaft.test.js`, `test/fleettab.test.js` and
   `test/render.test.js`.
+
+### Changed (2026-12-22, the jump's tear is shattered glass)
+
+Astra: the tear on entering slipspace was "too sci-fi looking for the low
+poly style of game." Of three ways offered she picked shattered glass, "but
+maybe just *less* bloom. I like how the arcing energy licks across the ship
+as it enters the thing."
+
+- The red tear you fly into and the blue one you come out of are now flat
+  faces like the rest of the game: the same jagged opening, filled as a
+  funnel of three flat rings (dark at the middle going in, lit from inside
+  coming out), with shards of broken space along both lips that fold back
+  as it opens.
+- The glow round it is kept at about half its old strength, the lips are a
+  thin hot edge, and the lightning across the gap is unchanged.
+- The boiling cloud the world layer drew inside these two tears is gone
+  from them, which also takes a full-screen noise shader off the graphics
+  card while the tear gapes. Other ships' wakes and the rift behind you
+  after you arrive still look as they did.
+
+**Saves:** unaffected.
+
+### Changed (2026-12-22, the slipspace tunnel draws in far fewer strokes)
+
+Astra, on the Crawler's RX 540: "the slip space effect is very expensive.
+I expect it is the number of particles on screen during the jump."
+
+- It was the streaks, but not their pixels: all 460 of them together paint
+  about a third of the screen. Each was stroked twice on its own, 920
+  canvas strokes a frame, and the canvas pays for every stroke however
+  short. That was 920 of the tunnel's 1,157 strokes.
+- Now streaks that look alike are drawn together, one stroke for each
+  group: 108 strokes at most, 339 for the whole tunnel (the vein web is
+  most of the rest). Every streak is in the same place as before; its
+  colour, brightness and width are rounded to its group's, in 12 steps of
+  depth, three widths and two tints. Side by side the frames differ by
+  under 2 levels of 255 on average.
+- Not measured on a real graphics card: there is none where this was made.
+  Worth watching on the Crawler: the frame rate in the tunnel, and whether
+  the streaks still swell and turn from violet to red as smoothly as they
+  pass you.
+
+**Saves:** unaffected.
+
 ### Added (2026-12-21, the star's field, and the wind off it)
 
 Astra: *"we need a way in game for a pilot to view the star's twisting
@@ -806,6 +850,39 @@ only, a room on board the ship or a panel on the MFD."*
   other button from 1920 px wide down to 900. `tools/probe-blacksite.js`
   runs its sweep from the scanner.
 - **Saves:** unaffected. Nothing here is saved.
+
+### Added (2026-12-22, a magnetic field you can see)
+
+Astra: "when flying near anything with a strong magnetic field, you should
+be able to see the field lines. This should be apparent during a CME flare
+which interacts with the magnetic field of a planet, similar to ship
+shields." And: the ship "should need magnetometer grade 1 at least to view
+the field, but the other effects like aurorae getting brighter have to be
+visible without one installed."
+
+- **Field lines, with a magnetometer fitted.** Near a world with a strong
+  field (every gas and ice giant, and the rocks with a stirring core) or a
+  magnetar or pulsar, its dipole is drawn as glowing lines in the world's
+  aurora colour. They leave the ground where the auroral ovals burn, the
+  world covers the half behind it, and they show once the field stands a
+  fair size on screen. (`src/fieldlines.js`, `main.js drawFieldLines`)
+- **The solar wind shapes them.** The side facing the star is pressed in to
+  the magnetopause, which stands off about 12 radii for an Earth-like field
+  and 30 to 40 for a strong giant; the far side is dragged out into a tail.
+  Lines that would cross the magnetopause on the day side are open and are
+  cut there.
+- **A CME lights them up.** When a storm's front is passing the world (the
+  same schedule that drains your shield, `Stellar.exposureAt` at the world's
+  own position), the magnetopause is pushed in, the tail stretches, and the
+  lines burn several times brighter and shimmer.
+- **Aurorae brighten in a storm, for everyone.** The same storm drives a
+  world's aurorae up to three and a half times brighter and pushes the ovals
+  toward the equator. That needs no instrument.
+
+### Saves (a magnetic field you can see)
+
+Unaffected. Nothing is stored: each world's storm is asked again from the
+clock a few times a second.
 
 ### Fixed (2026-12-16, station lifts and launch bays)
 
