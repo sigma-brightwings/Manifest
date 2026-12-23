@@ -30,6 +30,15 @@ designs and are not here.
   use, so we don't have ships firing their whole load of SARH missiles thinking that its
   trying to defeat some kind of countermeasure like flares or chaff; etc."
 
+- 2026-12-23, on three calls put to her. On racks: "missile racks go with the ship, not the
+  pilot. Missile count can be swapped". On losing a ship: "unless the attacker also blows up
+  their escape pod too, then everyone aboard is KIA. This is not considered your fault, but
+  they are your crew and not being able to save them should hit the player emotionally to
+  some extent." On police and hunters emptying a rack: "36 seconds of just missile after
+  missile is both a waste of missiles and not how pilots actually fight, and then it just
+  becomes a war of attrition over whose countermeasures last out the longest. That's why we
+  added different missile types."
+
 ## Why
 
 My reading, for Astra to correct: she wants a fleet that is with her, not a list of hulls
@@ -121,6 +130,12 @@ to matter, or buying a better gun for a second ship means nothing.
 - The HUD already compares firepower: `Combat.npcArmament` gives their damage a second over
   yours, and reads "out-guns you" above 1.25, "you out-gun them" below 0.8, "even" between.
 - No NPC deliberately fights for the player today.
+- People adrift already exist (`src/outside.js`): `G.adrift` holds a record for each hand,
+  and one cast off in a rescue pod (`castAdrift`, `pod: true`) makes its own air, shows as a
+  beacon you can steer at, and is brought in by flying to it (`pickupAt`, `recover`). Nothing
+  can shoot a pod today. An `escape_pod` hull is in the hull library, unshielded by rule
+  ("a pod that could be shielded would be a pod somebody argued about shooting"), and not
+  yet flown by anything.
 
 ## Approaches
 
@@ -334,12 +349,34 @@ Astra: "fight beside me if the ship has equal or better weapons aboard to use."
   yours: a crime she commits is booked to you, and a bounty she earns is paid to you.
 - **Taking damage.** Other ships can target her as they target any ship. Below 40 % hull she
   breaks off and stands clear (the figure pirates use now).
-- **Losing her.** If she is destroyed the ship, her cargo, her fit and anything in her craft
-  bay are gone and the record is removed. Her crew and any passengers take to the boats and
-  are landed at the nearest port, and a letter tells you. The crew are paid to that day and
-  discharged there, back on the hiring list; nothing in the game holds crew without a ship. A
-  passenger contract she was carrying fails as an undelivered one fails now. **This is a
-  real loss and worth Astra's eye.**
+- **Losing her (Astra's ruling, 2026-12-23).** If she is destroyed the ship, her cargo, her
+  fit and anything in her craft bay are gone and the record is removed. Everyone aboard
+  takes to the pod.
+- **The pod.** One pod for the ship, a real object where she died, carrying her crew and
+  passengers by name. It is the existing rescue pod of `outside.js` (a beacon, its own air,
+  brought in by flying to it), made into something that can be hit: it flies the
+  `escape_pod` hull, has a few hull points and no shield. It calls on the radio once: who it
+  is and how many are aboard.
+- **"Unless the attacker also blows up their escape pod".** The ship that killed her may
+  turn on the pod. *My calls on how:* only attackers who came to kill do it (hunters, the
+  syndicate, a faction at war with you); pirates want cargo and the law wants an arrest, so
+  neither fires on a pod. Whether a given attacker does is drawn from the combat stream, not
+  certain. It takes them a set time to come about and line up, to be measured so that a
+  player who acts has a real chance.
+- **Saving them.** Kill or drive off the attacker, draw its fire, or reach the pod and bring
+  it in. Crew brought aboard are yours still and ride with you to the next port. A pod
+  nobody shoots and nobody collects is picked up by a tender and landed at the nearest
+  port; those crew are paid to that day and wait there on the hiring list.
+- **If the pod is destroyed, everyone aboard is killed in action.** "This is not considered
+  your fault": no crime, no loss of standing, nothing against your record. The kill is
+  booked to the ship that did it, and a passenger contract aboard ends without the penalty
+  for failing one.
+- **It should be felt.** Astra: "they are your crew and not being able to save them should
+  hit the player emotionally to some extent." *My proposals:* the pod's last call comes over
+  the radio as it is fired on. The journal names each person lost, with how long they had
+  served and where they signed on. The career keeps a roll of the lost (`G.lost`, additive)
+  that the Fleet tab can show. The ship that did it is remembered by name, so meeting it
+  again means something.
 - Shots and kills by a follower are attributed to her, so nothing is booked twice.
 
 ### 9. Missiles by seeker
@@ -347,9 +384,13 @@ Astra: "fight beside me if the ship has equal or better weapons aboard to use."
 Astra: "Missile launch logic should follow the logic of the type of seeker head the missile
 will use."
 
-- **Racks live on the ship.** A record gains `rec.racks`. When you change hulls the racks
-  stay with the hull they are fitted to. Today they follow you; this changes that, and a
-  career saved before the change keeps its racks on the ship you are flying.
+- **Racks live on the ship (confirmed by Astra, 2026-12-23: "missile racks go with the
+  ship, not the pilot").** A record gains `rec.racks`. When you change hulls the racks stay
+  with the hull they are fitted to. Today they follow you; this changes that, and a career
+  saved before the change keeps its racks on the ship you are flying.
+- **"Missile count can be swapped."** *My reading:* the launchers belong to the hull, and the
+  rounds in them can be moved between two ships of yours lying at the same port, into racks
+  that take that round, from the ordnance page and at no charge.
 - **Any ship can launch a table missile at any ship.** A round knows who fired it. Damage,
   crime and credit go to the firer, where today every missile hit is booked to the player.
 - **Illumination belongs to the launcher.** A semi-active round needs **its own launcher**
@@ -369,8 +410,10 @@ will use."
   not chosen.
 - **Police and hunters use the same rule.** Their round gets a seeker (infrared, so that your
   decoys and flare still work against it as they do now) and goes through the same function.
-  They can no longer put a rack in the air in 36 s. **This changes how the law fights and is
-  worth Astra's eye.**
+  They can no longer put a rack in the air in 36 s. **This changes how the law fights.**
+  Confirmed by Astra, 2026-12-23: a rack emptied in 36 s is "a waste of missiles and not how
+  pilots actually fight", and it turns a fight into "a war of attrition over whose
+  countermeasures last out the longest".
 - **NPC decoys** are thrown only at rounds a decoy can lure.
 
 ## Stages
@@ -380,10 +423,10 @@ Each stage is its own plan and leaves the game playable.
 1. **On your wing.** Fleet tab you can act on (and the jettison fault), the Formations frame,
    a live ship from the record, slot keeping, cruise, warp, docking, write-back, saving. For
    a ship already near you.
-2. **Fights beside you**, with guns: fit weapons, the comparison, standing clear, damage and
-   loss.
-3. **Missiles by seeker:** racks on records, ship-to-ship missiles, the launch rule, police
-   on the same rule.
+2. **Fights beside you**, with guns: fit weapons, the comparison, standing clear, damage,
+   loss, the pod and what becomes of her people.
+3. **Missiles by seeker:** racks on records, swapping rounds between ships, ship-to-ship
+   missiles, the launch rule, police on the same rule.
 4. **Called from afar:** across the system, then across the stars with the route, the fuel,
    the stops and the arrival rift.
 5. **Follows your jumps.**
@@ -406,20 +449,29 @@ Each is a decision she did not make. Any can be changed before or after it is bu
 12. "Equal or better" is measured against the attacker (Astra's, 2026-12-23). That the line
     is the HUD's "even" or better is still my call.
 13. She does not fire on the law unless you have. Her crimes and bounties are yours.
-14. She breaks off below 40 % hull. Destroyed is gone; her crew survive.
-15. Racks stay with the hull they are fitted to. **This changes saved data.**
-16. Police and hunters follow the same launch rule and their round becomes infrared. **This
-    changes how the law fights.**
+14. She breaks off below 40 % hull. (That a destroyed ship is gone, and what becomes of her
+    people, is Astra's ruling; see 22 to 24 for the parts of it that are mine.)
+15. Racks stay with the hull they are fitted to: **Astra's, 2026-12-23.** That rounds are
+    swapped between two of your ships at the same port is my reading of "missile count can
+    be swapped".
+16. Police and hunters follow the same launch rule: **Astra's, 2026-12-23.** That their
+    round becomes infrared is still my call.
 17. Off your wing and off a berth she is "in orbit about" a named body; `rec.port` stays her
     last real port so older builds can read the save.
 18. A leg to you ends at you: she appears at waking range and flies in, as hunters do.
 19. Hold makes her stay where she is, or where her current leg ends.
 20. Loaded racks count in the comparison from stage 3. A ship with passengers never fights.
-21. A lost ship's crew are paid and discharged at the nearest port; her passenger contract
-    fails.
+21. Crew you bring in from the pod stay yours. Crew a tender lands are paid and wait on the
+    hiring list at that port.
+22. Only attackers who came to kill fire on a pod (hunters, the syndicate, a faction at
+    war), not pirates or the law; whether one does is a draw, and it takes them time.
+23. When a pod is lost, a passenger contract aboard ends without the usual penalty.
+24. How the loss is felt: the pod's last call, the journal naming each person, a roll of the
+    lost in the career, and the killer remembered by name.
 
-Calls 14, 15 and 16 are the three that are hard to take back. Stage 1 does not depend on
-them; stages 2 and 3 do.
+The three calls that were hard to take back (a destroyed ship is gone, racks stay with the
+hull, the law on the launch rule) were put to Astra and answered on 2026-12-23. Stage 1
+does not depend on them.
 
 ## Left to the builder
 
