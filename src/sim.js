@@ -7967,9 +7967,11 @@
     /* A car brought up flush into the floor at its head (Render liftHeads)
      * rests there instead, so the floor it fills is whole while no one
      * rides: at the cylinders' arm A the foot is a landing in a room of
-     * its own, and an empty car slot is in the hall floor (Render
-     * moverRest, the same stop). */
-    var home = (lmv && lmv.head) || low;
+     * its own, and an empty car slot is in the hall floor. The cradles'
+     * hoist too since 2026-12-23, when it got its head. The choice is
+     * Render's (moverHome, and REST_AT_HEAD beside it to turn it round),
+     * so a car is called from the stop it was drawn at. */
+    var home = lmv && R.moverHome ? R.moverHome(lmv) : null;
     p10.rideHome = home ? home.s : Math.max(rng[0], Math.min(rng[1], 0));
 
     /* ON AND OFF AN INCLINED CAR ALONG ITS RAILS (2026-11-04). A car in a
