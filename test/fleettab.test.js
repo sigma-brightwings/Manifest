@@ -143,7 +143,7 @@ check('doing: stored', /^stored/.test(r1.doing), r1.doing);
 check('BERTHED HERE, by the yard\'s own rule', r1.berthedHere === true && F.berthedWithYou(G, kes));
 check('...and the row says to walk to her hatch', /berthed here — walk to her hatch/.test(r1.command), r1.command);
 var d1 = fleetTexts();
-check('drawn: her row and BERTHED HERE', d1.errors.length === 0 && has(d1.texts, /^PEREGRINE .*BERTHED HERE/), d1.errors[0]);
+check('drawn: her row and BERTHED HERE', d1.errors.length === 0 && has(d1.texts, /^(› )?PEREGRINE .*BERTHED HERE/), d1.errors[0]);
 check('drawn: "walk to her hatch"', has(d1.texts, /walk to her hatch/));
 check('the tab is read-only: F5 FLEET takes command of nobody', G.ship.hullId === 'talon' && F.byId(G, kes.id));
 
@@ -168,7 +168,8 @@ check('Pilgrim is under way, on orders, with an ETA, and not "here"',
       !byName.Pilgrim.berthedHere, byName.Pilgrim.where + ' / ' + byName.Pilgrim.doing);
 var d3 = fleetTexts();
 check('drawn: all three, cleanly', d3.errors.length === 0 && ['PEREGRINE', 'WREN', 'PILGRIM'].every(function (n) {
-  return has(d3.texts, new RegExp('^' + n + ' '));
+  /* The chosen ship's row leads with a chevron (2026-12-23, wingtab.test.js). */
+  return has(d3.texts, new RegExp('^(› )?' + n + ' '));
 }), d3.errors[0]);
 check('drawn: only one BERTHED HERE', d3.texts.filter(function (t) { return /BERTHED HERE/.test(t); }).length === 1);
 
