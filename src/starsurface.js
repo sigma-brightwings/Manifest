@@ -938,6 +938,16 @@ vec3 hue(float h) { return clamp(abs(fract(h + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) 
 /* A magnetogram: field along the line of sight, as a real one is made, by
  * measuring the Zeeman splitting of one line point by point. Gold is field
  * pointing out of the star, blue into it. */
+/* The activity field that places spots and plage, before its latitude
+ * band: the same lookup surface() makes, so the magnetogram's polarity
+ * follows the regions it draws. */
+float spotField(vec3 p) {
+  float y2 = p.y * p.y;
+  float s1 = fbm3(spinY(p, uDR.x * y2) * 3.2 + uSeedOff * 0.013 + vec3(0.0, 0.0, uSpotPhase));
+  float s2 = fbm3(spinY(p, uDR.y * y2) * 3.2 + uSeedOff * 0.013 + vec3(17.3, 5.1, uSpotPhase));
+  float wq = uDR.z;
+  return 0.5 + (mix(s2, s1, wq) - 0.5) / sqrt(wq * wq + (1.0 - wq) * (1.0 - wq));
+}
 vec3 magnetogram(vec3 p, float mu, float foot, float net, float sid, float spP, float spU, float plage, float dG) {
   float Bz = 0.0;
   if (uKind == 0 && uConv > 0.1) {
@@ -947,9 +957,25 @@ vec3 magnetogram(vec3 p, float mu, float foot, float net, float sid, float spP, 
     Bz += net * frag * sgn * 0.8;
     /* Active regions: leading and following spots opposite (Hale's law),
      * the order reversed between hemispheres. */
-    float lon = atan(p.x, p.z);
-    float pol = sign(p.y + 1e-4) * sign(sin(lon * 5.0 + uSeedOff.x));
+    /* Which half of the region you are in decides the sign: the east-west
+     * slope of the same activity field that places the spots. (Reading it
+     * off the longitude cut the star into wedges that all met at the poles,
+     * like a beach ball; star test page, 2026-12-22.) Right over a pole east
+     * and west mean nothing, so there a region is simply mixed. */
+    vec3 west = cross(vec3(0.0, 1.0, 0.0), p);
+    float cl = length(west);
+    west *= 0.04 / max(cl, 1e-4);
+    vec3 sp = uSeedOff * 0.013 + vec3(0.0, 0.0, uSpotPhase);
+    float slope = spotField(normalize(p + west)) - spotField(normalize(p - west));
+    float hale = sign(p.y + 1e-4) * clamp(-slope * 60.0, -1.0, 1.0);
+    float mixed = clamp((fbm3(p * 6.4 + sp + 11.3) - fbm3(p * 6.4 + sp - 7.9)) * 10.0, -1.0, 1.0);
+    float pol = mix(mixed, hale, smoothstep(0.15, 0.5, cl));
     Bz += pol * (0.35 * plage + 0.5 * spP + 0.4 * spU);
+    /* The polar field: above about 60 degrees the network is all one sign,
+     * north against south, the open field of the polar coronal holes. */
+    float polar = smoothstep(0.82, 0.97, abs(p.y));
+    float knot = smoothstep(0.55, 0.8, vnoise(p * uSupN * 9.0 + uSeedOff.yzx));
+    Bz += polar * sign(p.y) * (sin(uSeedOff.x) > 0.0 ? 1.0 : -1.0) * (0.1 + 0.9 * knot) * 0.55;
     /* Loop footpoints: one end out, the other in. */
     for (int i = 0; i < 16; i++) {
       if (i >= uLoopN) break;
@@ -1408,6 +1434,12 @@ void main() {
   float t = -b - sqrt(max(disc, 0.0));
   bool hit = disc > 0.0 && t > 0.0;
   if (c < 0.0) discard;                           // inside the star: nothing sensible to draw
+  /* Past the corona's edge a ray that misses the disc is thrown away -
+   * and it used to be thrown away only AFTER every loop had been traced
+   * along it, below. Asked first (2026-12-22), so the corners of the
+   * square the star is drawn on cost one test each instead of the loop
+   * march. Same picture: nothing below runs for these pixels anyway. */
+  if (!hit && rr > uPad) discard;
   vec4 L = uLoopN > 0 ? loops(uSpin * ro, uSpin * rd, hit ? t : 1e6, pixAng) : vec4(0.0);
   if (hit) {
     vec3 n = normalize(ro + t * rd);
@@ -1467,6 +1499,20 @@ void main() {
       R: b.radius || R_SUN * Math.pow(m, 0.8), Tfix: b.temp || 0,
       feh: b.metallicity || 0, surface: surf, fossil: fossilFromSeed(seed)
     };
+    /* THE ODDER SUNS (2026-12-22, generate.js VARIANTS). The galaxy now
+     * says which stars are Ap stars, subgiants, old halo stars and which
+     * white dwarfs are polluted or magnetic, so the close-up follows it:
+     * only an Ap star carries a strong fossil field (the hash's own one in
+     * seven gave other A stars one the chart never mentioned); a subgiant
+     * is just past the main sequence; a halo star is as old as the chart
+     * says. No new draws, so every other star looks as it did. */
+    var vd = b.variantData || {};
+    if (b.variant === 'Ap') p.fossil = { B: vd.fieldG, tilt: vd.tilt * Math.PI / 180, az: vd.az * Math.PI / 180 };
+    else if (p.fossil.B > 100) p.fossil = { B: 0.5 + p.fossil.B % 20, tilt: p.fossil.tilt % (Math.PI / 6), az: p.fossil.az };
+    if (b.variant === 'subgiant') p.ageFrac = 1 + (vd.past || 0.02);
+    if (b.variant === 'halo') p.ageFrac = Math.min(0.95, vd.ageGyr / tMS);
+    if (b.exotic === 'wd') p.wd = { polluted: b.variant === 'polluted', B: b.variant === 'magwd' ? vd.fieldG : 0 };
+    if (b.variant) { p.variant = b.variant; p.variantLabel = b.variantLabel || ''; }
     /* A pulsar's spin: the game does not carry one, so the hash gives it,
      * after every draw above (30 ms to 8 s, log-even). */
     if (p.exotic === 'ns') {

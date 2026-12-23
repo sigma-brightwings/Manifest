@@ -274,6 +274,7 @@
      * metallicityOf, survey.js metalFactor): readable from the chart. */
     star.metallicity = pre.metallicity;
     if (pre.exotic) { star.exotic = pre.exotic; star.exoticLabel = pre.exoticLabel; }
+    if (Gen.stampVariant) Gen.stampVariant(star, pre);
     if (seen[pre.name] !== undefined) {
       star.name = STAR_PREFIX[seen[pre.name] % STAR_PREFIX.length] + ' ' + pre.name;
       seen[pre.name]++;
