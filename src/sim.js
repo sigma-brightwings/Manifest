@@ -4134,6 +4134,177 @@
     'wide load, give us room'
   ];
 
+  /* ---- AT THE DOOR: asking for a berth, and the line (2026-12-22) -------
+   * Astra: "I haven't actually seen one waiting in line for docking
+   * permission." The line has existed since 2026-11-03 - bookVisit books
+   * every visit a berth by priority, and a ship with none free yet holds
+   * in the roads or alongside, 'anchored', until hers starts - but nothing
+   * on the channel ever said so. A ship called "waiting on a slot" whether
+   * she was next in or would never get one.
+   *
+   * So the channel now carries the exchange, read straight off the
+   * bookings and nothing else:
+   *
+   *   CALLING   the last CLEAR_CALL_U of her crossing, she asks the port;
+   *   ANSWERED  from CLEAR_ANSWER_U, she has her answer - straight in, hold
+   *             for so long, or no berth this visit (the lighters work her);
+   *   HOLDING   anchored, she says her place in the line: ships holding for
+   *             the same port, in the order their berths come free;
+   *   CONTROL   the port answers too, one line per port in range: who it
+   *             has just cleared, who it is holding, who is next in.
+   *
+   * Pure function of the timetable and the clock, like every other line
+   * here. The place in the line is the order of `anchoredUntil`, which IS
+   * the order the bookings let them in, so "number three" is true. */
+  var CLEAR_CALL_U = 0.9;               // of the crossing: she calls the port
+  var CLEAR_ANSWER_U = 0.95;            // ...and has her answer
+
+  function isPortBody(sys, b) {
+    if (!b || !sys) return false;
+    var ps = sys.ports || [];
+    for (var i = 0; i < ps.length; i++) if (ps[i] === b) return true;
+    return false;
+  }
+
+  /* Who is holding for each port at t, in the order they go in. Built once
+   * per t from the same memoised trafficAll the radar uses. */
+  function queueAt(sys, t) {
+    if (sys._queue && sys._queue.t === t) return sys._queue.byPort;
+    var byPort = {}, list = trafficAll(sys, t);
+    for (var i = 0; i < list.length; i++) {
+      var st = list[i];
+      if (!st || st.phase !== 'anchored' || !st.to || !(st.anchoredUntil > -Infinity)) continue;
+      /* A ship with no berth this visit is not in the line: she is lying
+       * off until she is due out, and "next in" must never name her. */
+      var vh = visitOf(sys, st, t);
+      if (vh && !vh.berth) continue;
+      (byPort[st.to.id] = byPort[st.to.id] || []).push(st);
+    }
+    for (var k in byPort) byPort[k].sort(function (a, b) { return a.anchoredUntil - b.anchoredUntil; });
+    sys._queue = { t: t, byPort: byPort };
+    return byPort;
+  }
+  /* Her place in that line, counted rather than looked up, so a state made
+   * outside trafficAll (a test, the legends sampler) still has one. */
+  function queuePlace(sys, t, st) {
+    var q = (st.to && queueAt(sys, t)[st.to.id]) || [], n = 1;
+    for (var i = 0; i < q.length; i++) {
+      if (q[i].route !== st.route && q[i].anchoredUntil < st.anchoredUntil) n++;
+    }
+    return { place: n, of: Math.max(q.length, n) };
+  }
+  /* The booking of the visit she is on, if the queue books it. */
+  function visitOf(sys, st, t) {
+    var r = st.route, dst = st.to;
+    if (!r || !dst || !bookable(r, dst) || !(r.period > 0)) return null;
+    var k = Math.floor((t - r.t0) / r.period);
+    try { return visitHold(sys, r, k, !!st.outbound); } catch (e) { return null; }
+  }
+  function waitWords(s) {
+    if (s < 90) return 'a minute';
+    if (s < 5400) return Math.round(s / 60) + ' min';
+    return (s / 3600).toFixed(s < 36000 ? 1 : 0) + ' h';
+  }
+  function clearanceText(sys, st, t) {
+    var dst = st.to, name = dst ? dst.name : 'the port';
+    var u = st.progress || 0;
+    var ground = !!(dst && (dst.surface || dst.underground));
+    if (st.phase === 'anchored') {
+      var vh0 = visitOf(sys, st, t);
+      if (vh0 && !vh0.berth) {
+        return ground ? 'holding over ' + name + ', no pad till we are due out'
+                      : 'lying off ' + name + ', no berth this visit, lighters working us';
+      }
+      var qp = queuePlace(sys, t, st);
+      if (qp.place <= 1) return ground ? 'holding over ' + name + ', next down' : 'holding off ' + name + ', next in';
+      return 'number ' + qp.place + ' for ' + name + ', holding' + (ground ? ' in the roads' : '');
+    }
+    if ((st.phase === 'cruise' || st.phase === 'approach') && u >= CLEAR_CALL_U && isPortBody(sys, dst) &&
+        !st.route.oneWay && !st.route.outboard) {
+      if (u < CLEAR_ANSWER_U) return name + ', ' + st.reg + ' inbound, requesting clearance';
+      var vh = visitOf(sys, st, t);
+      if (!vh) return ground ? 'cleared down to ' + name : 'cleared in to ' + name;
+      if (!vh.berth) return 'no berth at ' + name + ' this visit, we will lie off';
+      if (vh.inAt <= 60 || (ground && vh.inAt <= FINAL_DESCENT_S + 60)) {
+        return ground ? 'cleared down to ' + name : 'cleared in to ' + name + ', berth assigned';
+      }
+      var wait = vh.inAt - (ground ? FINAL_DESCENT_S : 0);
+      return 'told to hold for ' + name + ', about ' + waitWords(wait);
+    }
+    return null;
+  }
+
+  /* What the port says: one line for its whole door. */
+  function controlLine(sys, t, port, list) {
+    var holding = queueAt(sys, t)[port.id] || [];
+    var caller = null, cleared = null, called = 0;
+    for (var i = 0; i < list.length; i++) {
+      var st = list[i];
+      if (!st || st.to !== port) continue;
+      var u = st.progress || 0;
+      if ((st.phase === 'cruise' || st.phase === 'approach') && u >= CLEAR_CALL_U &&
+          !st.route.oneWay && !st.route.outboard) {
+        called++;
+        if (!caller || u > (caller.progress || 0)) caller = st;
+      }
+      if (st.phase === 'descent' && (!cleared || (st.landing || 0) < (cleared.landing || 0))) cleared = st;
+    }
+    var text = null;
+    if (caller && (caller.progress || 0) >= CLEAR_ANSWER_U) {
+      var vh = visitOf(sys, caller, t);
+      if (vh && !vh.berth) text = caller.reg + ', no berth this visit, lie off for the lighters';
+      else if (vh && vh.inAt > 60 + ((port.surface || port.underground) ? FINAL_DESCENT_S : 0)) {
+        text = caller.reg + ', hold, ' + (holding.length ? 'you are number ' + (holding.length + 1) : 'you are next in');
+      } else text = caller.reg + ', cleared in';
+    } else if (caller) {
+      text = caller.reg + ', stand by';
+    } else if (cleared) {
+      text = cleared.reg + ', cleared to land, ' + (port.surface || port.underground ? 'pad' : 'berth') + ' is yours';
+    }
+    if (holding.length) {
+      text = (text ? text + '. ' : '') + holding.length + ' holding, next in ' + holding[0].reg;
+    }
+    if (!text) return null;
+    return { id: 'CTRL', name: port.name + ' control', cls: 'control', text: text, souls: 0,
+             dest: port.name, phase: 'control', control: true, port: port, calling: called };
+  }
+
+  /* ---- WHO IS SHOOTING AT WHOM (2026-12-22) ------------------------------
+   * aggression.js has narrated fights through the message line since
+   * October; the channel - the thing you look at to see what the system is
+   * doing - never heard them, because it listed the timetable and a ship in
+   * a fight is off it. These are the woken ships in a fight, in the words
+   * they would use on an open channel. */
+  function liveAlive(sp) { return !!(sp && !sp.dead && sp.live && sp.live.pos); }
+  function fightLine(sp) {
+    if (!liveAlive(sp) || sp.hostileToPlayer) return null;
+    var tg = liveAlive(sp.target) ? sp.target : null;
+    var th = liveAlive(sp.threat) ? sp.threat : null;
+    var nm = function (x) { return (x && x.name) || 'that ship'; };
+    var text = null;
+    if (sp.kind === 'pirate' || sp.raider) {
+      if (liveAlive(sp.fugitive)) text = 'running, ' + nm(sp.fugitive) + ' on us';
+      else if (tg && tg.disabled) text = 'alongside the ' + nm(tg).replace(/^the /i, '') + ', taking what she has';
+      else if (tg && (tg.refused || sp.raider)) text = 'weapons free on ' + nm(tg);
+      else if (tg) text = nm(tg) + ', heave to and cut your drive';
+      else if (sp.loot && th) text = 'breaking off, we have what we came for';
+    } else if ((sp.kind === 'police' || sp.kind === 'navy') && tg) {
+      if (sp.skirmish) text = 'engaging ' + nm(tg);
+      else if (sp.pursuing && (tg.disabled || tg.surrendered)) text = 'alongside ' + nm(tg) + ', boarding';
+      else if (sp.pursuing) text = nm(tg) + ', cut your drive and stand by to be boarded';
+    } else if (th) {
+      if (sp.robbed) text = 'robbed by ' + nm(th) + ', limping in';
+      else if (sp.disabled) text = 'mayday, drive out, ' + nm(th) + ' alongside';
+      else if (sp.fugitive === th) text = null;
+      else if (sp.target === th) text = 'turning on ' + nm(th) + ', we will not be taken';
+      else if (sp.defendTarget === th) text = 'mayday, returning fire on ' + nm(th);
+      else text = 'mayday, ' + nm(th) + ' on us, running for it';
+    }
+    if (!text) return null;
+    return { id: sp.reg || sp.live.reg || regCode(sp.id), name: sp.name, cls: sp.className || sp.cls,
+             text: text, souls: 0, dest: '—', phase: 'fight', fight: true, pos: sp.live.pos };
+  }
+
   function chatterFor(st, sys, t) {
     if (!st || !st.route) return null;
     var dst = st.to, src = st.from;
@@ -4161,9 +4332,20 @@
     var souls = st.route.souls || 0;
 
     var text;
-    if (st.phase === 'adrift') {
+    /* Being robbed right now, off stage (raids.js): it is all she says. */
+    var Rd = global.Raids;
+    var raid = Rd && Rd.onRoute ? Rd.onRoute(sys, t, st.route.id) : null;
+    var door = (st.phase === 'anchored' || st.phase === 'cruise' || st.phase === 'approach')
+      ? clearanceText(sys, st, t) : null;
+    if (raid && st.phase === 'cruise') {
+      text = 'mayday, ' + (raid.pirate ? raid.pirate : 'pirates') + ' on us, ' +
+             ((h >>> 4) % 2 ? 'cutting our drive' : 'anyone near');
+    } else if (st.phase === 'adrift') {
       /* A dead tank (upkeep.js) is the only thing she has to say. */
       text = 'adrift, tank gone — anyone with mass to spare';
+    } else if (door) {
+      /* At the door: calling, answered, or her place in the line. */
+      text = door;
     } else if (souls > 0 && st.phase !== 'moored' && (h >>> 5) % 2 === 0) {
       text = souls + ' aboard for ' + (dst ? dst.name : 'onward');
     } else if (st.phase === 'anchored') {
@@ -4222,6 +4404,28 @@
       if (!line) continue;
       line.range = d;
       out.push(line);
+    }
+    /* The ports' own controllers, for the ports in range. */
+    var ports = sys.ports || [];
+    for (var p = 0; p < ports.length; p++) {
+      var pp = bodyPosition(ports[p], sys, t);
+      if (!pp) continue;
+      var dp = V.dist(pp, pos);
+      if (dp > maxRange) continue;
+      var cl = controlLine(sys, t, ports[p], list);
+      if (!cl) continue;
+      cl.pos = pp; cl.range = dp;
+      out.push(cl);
+    }
+    /* And the ships in a fight, which are off the timetable. */
+    var pat = sys.patrols || [];
+    for (var j = 0; j < pat.length; j++) {
+      var fl = fightLine(pat[j]);
+      if (!fl) continue;
+      var df = V.dist(fl.pos, pos);
+      if (df > maxRange) continue;
+      fl.range = df;
+      out.push(fl);
     }
     out.sort(function (a, b) { return a.range - b.range; });
     return out;
@@ -11093,6 +11297,8 @@
     needsLargeBerth: needsLargeBerth,
     nearestTraffic: nearestTraffic,
     chatterFor: chatterFor, chatterNear: chatterNear, SAY_WINDOW: SAY_WINDOW,
+    clearanceText: clearanceText, controlLine: controlLine, fightLine: fightLine, queueAt: queueAt,
+    CLEAR_CALL_U: CLEAR_CALL_U, CLEAR_ANSWER_U: CLEAR_ANSWER_U,
     bodyStateAt: bodyStateAt,
     patrolState: patrolState, railState: railState, wakeNpc: wakeNpc,
     RESCUE_HANDOFF: RESCUE_HANDOFF, RESCUE_STANDOFF: RESCUE_STANDOFF,

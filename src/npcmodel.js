@@ -991,7 +991,29 @@
 
   /* One body, built once and cached by its key. `liv` only matters to the
    * ship-crew roles; the faction roles carry their own colours. */
-  var CACHE = {};
+  /* ...AND NOT FOREVER (2026-12-22). Every body carries its own 512 x 512
+   * painted skin, a megabyte here and more again as a texture on the card,
+   * and the cache kept every one ever built: two or three megabytes for
+   * every person met, all session. Astra, of the Crawler: "anything that
+   * will speed up the game ... is something we want to do."
+   *
+   * So the cache holds the NPC_KEEP most recently asked-for bodies and
+   * lets the oldest go. Letting go only drops the cache's own hold: a
+   * person standing on the deck keeps the body npc.js gave them (p.model)
+   * and is drawn exactly as before, and once nobody holds it the skin and
+   * its texture are garbage (npcgl.js gives the card's copy back when the
+   * body is collected). Asked for again, a body is built again, and built
+   * the same - every draw in build() is hashed from the person's name and
+   * role (doctrine 1) - so nobody comes back looking different. */
+  var NPC_KEEP = 64;
+  var CACHE = {}, CACHE_ORDER = [];
+  function remember(key, m) {
+    CACHE[key] = m;
+    var at = CACHE_ORDER.indexOf(key);
+    if (at >= 0) CACHE_ORDER.splice(at, 1);
+    CACHE_ORDER.push(key);
+    while (CACHE_ORDER.length > NPC_KEEP) delete CACHE[CACHE_ORDER.shift()];
+  }
   /* Who is under the helmet: the same draws build() makes, in the same
    * order, without building anything — what portrait.js draws from. */
   function lookOf(key, name) {
@@ -1018,7 +1040,7 @@
     if (!ch) return null;
     liv = LIVS[liv] ? liv : 'civ';
     var cacheKey = key + '|' + name + '|' + (ch.fac === 'crew' ? liv : '') + '|' + gearSig(gear);
-    if (CACHE[cacheKey]) return CACHE[cacheKey];
+    if (CACHE[cacheKey]) { remember(cacheKey, CACHE[cacheKey]); return CACHE[cacheKey]; }
     var pr = rng(hash(name + '|' + key));
     var c = { skin: pick(pr, SKIN), hair: pick(pr, HAIR), style: pick(pr, STYLES), facial: pr() < .3 ? 'stubble' : null,
               h: .96 + pr() * .08, flip: pr() < .5 ? -1 : 1, liv: liv };
@@ -1032,7 +1054,7 @@
     m.key = key; m.name = name; m.liv = liv; m.fac = ch.fac; m.role = ch.role;
     m.canvas = K.cv; m.hold = b.hold || {}; m.height = 1.78 * c.h * (key === 'heavy' ? 1.06 : 1);
     m.look = c; m.gear = gearSig(gear); m.spec = K.spec || null; m.bulk = (K.spec && K.spec.bulk) || 1;
-    CACHE[cacheKey] = m;
+    remember(cacheKey, m);
     return m;
   }
 
@@ -1096,7 +1118,10 @@
     ROLES: ROLES, LIVERIES: LIVERIES, BONES: BONES, ATLAS: S,
     build: build, lookOf: lookOf, suitOf: suitOf, REG: REG, ATLAS: S, TORSO: TORSO, KIT_SHOWN: KIT_SHOWN, HEAD_FIT: HEAD_FIT, skin: skin, posed: posed, faceColours: faceColours, SKIN: SKIN, HAIR: HAIR,
     rifleRules: function () { return RL.rules.map(function (r) { return { rule: r[0], ok: !!r[1] }; }); },
-    hash: hash
+    hash: hash,
+    NPC_KEEP: NPC_KEEP,
+    /* How many bodies the cache holds now (for test/npccache.test.js). */
+    cached: function () { return CACHE_ORDER.length; }
   };
 
   global.NpcModel = NpcModel;
