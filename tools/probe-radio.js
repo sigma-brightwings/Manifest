@@ -124,6 +124,13 @@ for (const id of want) {
     const br = p.rooms.find(q => q.kind === 'bridgedeck');
     if (br) await at(0.2, br.z0 + 2.6, Math.PI + 0.45, 0.0, tag + '6-glass');
     else notes.push(id + ': no bridge deck room to look aft from');
+    /* The lift lobby from its starboard wall, looking to port at the
+     * room's door (2026-12-21): the 1-door shot is close and angled, and
+     * this is the one that shows the whole port wall - the door in it, its
+     * frame, and nothing of the room or of space round its edges. */
+    const lob = p.rooms.find(q => q.kind === 'lobby');
+    if (lob) await at(-s * ((lob.x1 - lob.x0) / 2 - 0.25), d.zc, s * Math.PI / 2, -0.05, tag + '7-lobby');
+    else notes.push(id + ': no lobby to look to port from');
   }
   if (id === 'sump' || id === 'heavytug') {
     const hold = p.rooms.find(q => q.kind === 'cargo');
