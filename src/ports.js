@@ -56,12 +56,36 @@
     if (q >= 0) { GEO_VER = geoSrc.slice(q); geoSrc = geoSrc.slice(0, q); }
     GEO_BASE = geoSrc.replace(/[^\/]*$/, '') + 'ports/';
   }
+  /* What each arrival added to its index entry, so it can be taken away
+   * again (geoUnload). */
+  var GEO_KEYS = {};
   function geoMerge(id, d) {
     var m = global.PortLib && global.PortLib[id];
     if (!m || !d) return false;
-    for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) m[k] = d[k];
+    var added = [];
+    for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) { if (!(k in m)) added.push(k); m[k] = d[k]; }
     m.lazy = false;
     GEO_STATE[id] = 'loaded';
+    GEO_KEYS[id] = added;
+    return true;
+  }
+  /* PUT A MODEL BACK TO WHAT THE INDEX ALONE SAYS (2026-12-22). A model's
+   * triangles are the heavy part of it - tens of megabytes decoded, for the
+   * biggest stations - and once fetched they were kept for the session,
+   * every station ever visited. Unloading takes away exactly what geoMerge
+   * added and marks it lazy again, so the next load(id) fetches it as the
+   * first one did. Only a model that arrived through geoMerge can go: one
+   * the index carried whole from the start has nothing to give back.
+   * Render.evictPortModelsExcept decides which (the ports of the system you
+   * are in stay), and forgets what render.js had built from it. */
+  function geoUnload(id) {
+    var m = global.PortLib && global.PortLib[id];
+    var keys = GEO_KEYS[id];
+    if (!m || m.lazy || !keys) return false;
+    for (var i = 0; i < keys.length; i++) delete m[keys[i]];
+    m.lazy = true;
+    delete GEO_KEYS[id];
+    delete GEO_STATE[id];
     return true;
   }
   function geoTake(id) {
@@ -144,7 +168,10 @@
     state: function (id) { return GEO_STATE[id] || null; },
     onload: function (fn) { if (typeof fn === 'function') GEO_LISTENERS.push(fn); },
     onfail: function (fn) { if (typeof fn === 'function') GEO_FAIL_LISTENERS.push(fn); },
-    prefetch: function (ids) { (ids || []).forEach(function (id) { geoLoad(id); }); }
+    prefetch: function (ids) { (ids || []).forEach(function (id) { geoLoad(id); }); },
+    unload: geoUnload,
+    /* Which models are loaded and could be unloaded. */
+    unloadable: function () { return Object.keys(GEO_KEYS); }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.PortLib;
 })(typeof window !== 'undefined' ? window : globalThis);
