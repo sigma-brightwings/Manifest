@@ -40,6 +40,22 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-23, the Carrier keeps her 300 m)
+
+Astra, asked how 1.9.0 should hold the Carrier's launch deck against the
+smaller Carrier: "Carrier keeps her old size". At 180 m she had 13 m of
+hull to port of her decks, and the narrowest M hull is 14.9 m across even
+before anything folds, so the launch deck was refused. At 300 m she has
+29 m there, and every M hull stands on a berth once the wide ones fold.
+
+- **The Carrier is 300 m again**, with the five decks she had at that size
+  (her gallery deck, a 7.6 m hangar in three bays). The Capital stays at
+  150 m and the other warships at their hulls' own lengths.
+- Her launch deck, its two berths and the hoist are built
+  (`test/launchdeck.test.js`).
+
+**Saves:** unaffected. Interiors are generated, never saved.
+
 ### Fixed (2026-12-22, the cylinders' arm A lift rides flush at both ends)
 
 Astra, before 1.9.0: "Right now its head stops 37 m down inside a third

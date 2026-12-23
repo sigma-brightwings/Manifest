@@ -324,6 +324,18 @@
     "rampLen": 9,
     "miss": "6/548"
    },
-   "carrier": {"id":"carrier","len":180,"at":[17.64,12.3,24.4],"ground":-30.06,"drop":15.53,"dropRoom":15.75,"tower":true}
+   "carrier": {
+    "id": "carrier",
+    "len": 300,
+    "at": [
+     29.4,
+     20.5,
+     40.66
+    ],
+    "ground": -50.099999999999994,
+    "drop": 25.569999999999993,
+    "dropRoom": 25.75,
+    "tower": true
+   }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

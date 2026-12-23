@@ -425,7 +425,7 @@
    * the drops were re-measured to put her airlock deck under her plating
    * (navaldeck.js NAVAL): the Capital's main deck 25.3 m under her bridge,
    * the Carrier's hangar deck 25.4 m, now straight under her flight deck. */
-  TOWER.capital = 25.3; TOWER.carrier = 25.4;
+  TOWER.capital = 25.3;  /* The Carrier keeps her 43.6 m: she stays 300 m (2026-12-23). */
   var LOBBY_L = 1.8, LOBBY_HW = 1.0;
   /* A LONGER LOBBY WHERE THE SHAFT HAS TO GO FURTHER AFT (2026-11-02).
    * Astra: "fit the lift in the crawler to the hull". The car sits straight

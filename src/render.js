@@ -392,7 +392,7 @@
    * hull keeps SHIP_LEN. (The traffic classes already carried their own
    * sizes — a naval cutter is 240 m, the NPC capital ship 520 m; this is
    * the hull YOU fly.) */
-  var TRUE_LEN = { capital: 0.150, carrier: 0.180 };
+  var TRUE_LEN = { capital: 0.150, carrier: 0.300 };   // the Carrier back at 300 m on 2026-12-23: her launch deck needs the room (navaldeck.js)
   /* SMALLER (2026-12-21). Astra, aboard the Capital: "There are too many
    * rooms for how little stuff there is in those rooms", and then "make
    * the ships smaller too they don't need to be that fuckin' big". Asked,
@@ -525,7 +525,7 @@
    * (capital-l observationGallery, carrier-l bridgeCab). */
   var BRIDGE = {
     capital: { at: [26.55, 22.74, 35.68],  cut: [0.125, 0.1395, 0.143, 0.230, 0.168, 0.258] },
-    carrier: { at: [17.64, 12.3, 24.4],  cut: [0.057, 0.0575, 0.012, 0.139, 0.093, 0.155] }
+    carrier: { at: [29.4, 20.5, 40.66],  cut: [0.057, 0.0575, 0.012, 0.139, 0.093, 0.155] }
   };
   function bridgeSpec(x) {
     var id = typeof x === 'string' ? x : (x && x.hullId);
