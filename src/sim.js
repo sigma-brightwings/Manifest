@@ -3568,6 +3568,26 @@
    * POLICE_GUN): handed over at 200 km, the attack law parked her 47 km off
    * near a world, the spring too weak against the difference in gravity
    * between her and you. */
+  /* THE LONGEST STEP A SHIP IN FORMATION IS FLOWN OVER, seconds of
+   * simulated time in one frame (2026-12-23, tools/measure-wing.js table
+   * b: a Talon behind a Talon at 2.0 km, steady flight 5 AU out, 600
+   * frames at each warp step, 20 frames a second):
+   *
+   *        warp     step    worst error
+   *          1x   0.05 s        0 m
+   *          5x   0.25 s        1 m
+   *         25x   1.25 s       17 m
+   *        100x      5 s      271 m
+   *        500x     25 s      6.8 km
+   *       2500x    125 s      169 km
+   *      10000x    500 s    2,707 km
+   *
+   * The rule was set before the table was run: the largest measured step
+   * at which the error stays under 1 km (half the default keep-off).
+   * That is 5 s. Above it she is held in her slot (steerNpc). At 60
+   * frames a second 100x is a 1.7 s step and flown; 500x is 8.3 s and
+   * held. */
+  var FORMATION_SNAP_DT = 5;
   var HUNTER_NEAR_KM = 12;
 
   /* ---- WHAT IS AHEAD (2026-11-01) ----------------------------------------
@@ -3707,6 +3727,19 @@
       }
       /* A chase falls as well: near a world, the ship she is after is
        * pulled faster than her drive could make up per step. */
+      /* HELD IN HER SLOT AT HIGH WARP (FORMATION_SNAP_DT, measured). One
+       * step of this law is one coast and one burn; over a long step that
+       * is no longer flying, so above the measured step she is put in her
+       * place at your velocity and attitude, and flown again below it. */
+      if (formation && slot && dtSim > FORMATION_SNAP_DT) {
+        live.pos = V.add(ship.pos, V.add(V.add(V.scale(ship.right, slot.off[0]), V.scale(ship.up, slot.off[1])),
+                                         V.scale(ship.fwd, slot.off[2])));
+        live.vel = V.clone(ship.vel);
+        slotAttitude(live, ship, slot, 1);
+        live.mode = spec.mode; live.throttle = 0;
+        spec.slotErr = 0;
+        return V.dist(ship.pos, live.pos);
+      }
       if (spec.mode === 'chase' || formation) live.vel = V.addScaled(live.vel, acceleration(live.pos, sys, t), dtA);
       live.pos = V.addScaled(live.pos, live.vel, dtA);
       /* And a ship she is chasing may not have taken this step yet (she
@@ -3732,6 +3765,9 @@
         aimA = V.addScaled(tgtPos, brg, standoff);
       }
       var offA = V.sub(aimA, live.pos), dA = V.len(offA);
+      /* How far out of her place she is, with both of you at this instant:
+       * wing.js reads it to say "falling behind". */
+      if (formation) spec.slotErr = dA;
       /* The 0.03 floor is for a hauler asked alongside, who must be able to
        * get there; a follower flies on what her hull gives her. */
       var aMax = formation ? Math.max(accelOf(spec) || 0, 1e-4) : Math.max(accelOf(spec) || 0, 0.03);
@@ -11346,7 +11382,7 @@
     SINK_LIFE: SINK_LIFE, SINK_HALFLIFE: SINK_HALFLIFE,
     DEBRIS_LIFE: DEBRIS_LIFE, DEBRIS_MAX: DEBRIS_MAX,
     CANISTER_LIFE: CANISTER_LIFE,
-    WAKE_RANGE: WAKE_RANGE,
+    WAKE_RANGE: WAKE_RANGE, FORMATION_SNAP_DT: FORMATION_SNAP_DT,
     SLEEP_RANGE: SLEEP_RANGE,
     CLOSE_RANGE: CLOSE_RANGE
   };

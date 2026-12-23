@@ -268,6 +268,11 @@
     var F = global.Fleet;
     if (rec.follow && rec.follow.live) {
       var f = BY_ID[formation(G).id];
+      var spec = sys ? specOf(sys, rec) : null;
+      if (spec && fallingBehind(G, spec)) {
+        return { where: 'on your wing', doing: 'following: falling behind, ' + fmtKm(spec.slotErr || 0) + ' out of place',
+                 say: 'falling behind, ' + fmtKm(spec.slotErr || 0) + ' out of her place' };
+      }
       return { where: 'on your wing', doing: 'following: ' + f.name.toLowerCase(),
                say: 'on your wing, ' + f.name.toLowerCase() };
     }
@@ -346,6 +351,52 @@
   /* How far she is from her place, km. */
   function outOfPlaceKm(G, spec) {
     return global.V.dist(spec.live.pos, slotWorld(G.ship, spec.slot.off));
+  }
+
+  /* ---- falling behind --------------------------------------------------
+   *
+   * WHEN THE TAB SAYS "FALLING BEHIND" (2026-12-23). Measured, not chosen
+   * (CLAUDE.md doctrine 6): tools/measure-wing.js table (a), one ship
+   * following a Talon (18.9 m/s2) at 2.0 km through 20 s steady, 30 s of
+   * your full burn, 60 s coasting, a quarter turn and 40 s more.
+   *
+   *   hull       m/s2  burn 10s  burn 20s  burn 30s   worst  back<100m  turn worst  back<100m  past 4 km at    for
+   *   talon      28.4    0.00      0.00      0.00     0.00     0.1 s     2.83 km     18.3 s      never
+   *   mule       37.2    0.00      0.00      0.00     0.00     0.1 s     2.83 km     15.9 s      never
+   *   longhaul   25.2    0.00      0.00      0.00     0.00     0.1 s     2.83 km     19.4 s      never
+   *   leviathan  12.0    0.35      1.39      3.13     4.95    56.0 s     2.83 km     27.8 s     34.9 s    25.2 s
+   *   capital    11.4    0.38      1.52      3.42     5.71    > 60 s     3.01 km     26.4 s     32.8 s    34.6 s
+   *   (km; the Talon in each of the five formations read the same but
+   *   Above, whose slot does not move in a yaw.)
+   *
+   * What it shows: a hull with your thrust or better is never out of her
+   * place under your burn, but your TURN alone swings her slot away from
+   * her, 2.83 km for a quarter turn and twice her slot's distance for a
+   * half turn, and she takes about 20 s to fly round to it. So distance
+   * alone cannot mean "she cannot keep up". The limit is therefore twice
+   * the distance of her own slot, which is the most any turn of yours can
+   * put her out by, and never under BEHIND_KM (a 0.2 km slot would make
+   * the limit 400 m, inside ordinary settling); and she must stay past it
+   * for BEHIND_S, so one frame of a slot changing is not it.
+   *
+   * THE PLAN'S RULE, AND WHERE THE TABLE OVERRULED IT. The plan asked for
+   * "the smallest round pair for which a Talon following a Talon is never
+   * falling behind, and a Capital is within 30 s of the full burn", with
+   * the limit at twice the keep-off. Twice the keep-off is 4 km, and the
+   * Capital does not pass 4 km until 32.8 s. The limit is the principled
+   * part (anything nearer flags a ship for your own half turn), so it
+   * stands and the 30 s gave way: she is "falling behind" about 38 s into
+   * a full burn she cannot match. */
+  var BEHIND_KM = 1, BEHIND_S = 5;
+  function behindLimitKm(spec) {
+    var o = (spec.slot && spec.slot.off) || [0, 0, 0];
+    return Math.max(BEHIND_KM, 2 * Math.sqrt(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]));
+  }
+  /* `spec.slotErr` is Sim's, taken as it steers her (both of you at the
+   * same instant); `spec.behindSince` is when she last went past her
+   * limit, kept by sync. */
+  function fallingBehind(G, spec) {
+    return !!(spec && spec.live && spec.behindSince !== undefined && G.t - spec.behindSince > BEHIND_S);
   }
 
   /* The body whose surface is nearest a point: worlds, moons, stars and
@@ -472,7 +523,10 @@
          * module has decided for a ship in sys.patrols. */
         spec.mode = 'formation'; spec.target = null; spec.threat = null; spec.defendTarget = null;
         /* Out of the cruise bubble she has your velocity, not its last. */
-        if (spec.carryOff) { spec.live.vel = V.clone(ship.vel); delete spec.carryOff; }
+        if (spec.carryOff) { spec.live.vel = V.clone(ship.vel); delete spec.carryOff; delete spec.behindSince; spec.slotErr = 0; }
+        /* Past her limit: note when, for fallingBehind. */
+        if ((spec.slotErr || 0) > behindLimitKm(spec)) { if (spec.behindSince === undefined) spec.behindSince = t; }
+        else delete spec.behindSince;
         if (ship.docked) {
           var p = sys.byId[ship.docked];
           var reach = (p ? (p.radius || 0) : 0) + keep * (place + 1) + BERTH_KM;
@@ -564,6 +618,7 @@
     orbitOf: orbitOf, homeBody: homeBody, orbitRadiusKm: orbitRadiusKm, parkedState: parkedState,
     canFollow: canFollow, follow: follow, hold: hold, words: words,
     specOf: specOf, specFor: specFor, outOfPlaceKm: outOfPlaceKm, nearestBody: nearestBody,
-    stow: stow, sync: sync, carry: carry, onJump: onJump
+    stow: stow, sync: sync, carry: carry, onJump: onJump,
+    BEHIND_KM: BEHIND_KM, BEHIND_S: BEHIND_S, fallingBehind: fallingBehind
   };
 })(typeof window !== 'undefined' ? window : globalThis);

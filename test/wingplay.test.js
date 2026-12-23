@@ -21,7 +21,18 @@ function check(n, c, d) {
   if (c) { pass++; console.log('  ok   ' + n + (d !== undefined ? '   ' + d : '')); }
   else { fail++; console.log('  FAIL  ' + n + (d !== undefined ? '   ' + d : '')); }
 }
-function frames(n, dt) { for (var i = 0; i < n; i++) { H.frame(dt || 16); T.seen(); } }
+/* `watch` is a follower's record: every frame it is set, "was she ever
+ * falling behind?" is asked of her (section 2). */
+var watch = null, everBehind = false;
+function frames(n, dt) {
+  for (var i = 0; i < n; i++) {
+    H.frame(dt || 16); T.seen();
+    if (watch && global.Wing.fallingBehind) {
+      var ws = global.Wing.specOf(G.sys, watch);
+      if (ws && global.Wing.fallingBehind(G, ws)) everBehind = true;
+    }
+  }
+}
 /* Long waits run at 20 frames a second: a third of the frames of 60, so
  * the file runs in two minutes and not six, and it is the coarser step,
  * which is the harder one for a ship holding a place. */
@@ -104,6 +115,10 @@ check('thrown 30 km off, two minutes later she is within 100 m of her slot', off
 check('astern at 2 km: she is 2 km behind you', Math.abs(V.dot(V.sub(sp.live.pos, s.pos), s.fwd) + 2) < 0.1);
 check('lying the way you lie', V.dot(sp.live.fwd, s.fwd) > 0.99 && V.dot(sp.live.up, s.up) > 0.99, V.dot(sp.live.fwd, s.fwd).toFixed(3));
 check('her velocity is yours', V.dist(sp.live.vel, s.vel) < 0.005, (V.dist(sp.live.vel, s.vel) * 1000).toFixed(2) + ' m/s');
+check('thrown 30 km off she was falling behind, and in her slot she is not', typeof Wing.fallingBehind === 'function' && !Wing.fallingBehind(G, sp));
+/* From here to the end of the burn: steady flight, a quarter turn and 30 s
+ * of your full burn. A matched hull is never "falling behind" in any of it. */
+watch = rec; everBehind = false;
 /* You turn 90 degrees to starboard: her slot swings round with your stern. */
 var f0 = V.clone(s.fwd), r0 = V.clone(s.right);
 s.fwd = r0; s.right = V.scale(f0, -1);
@@ -116,6 +131,8 @@ H.key('w'); for (var b = 0; b < 30; b++) { seconds(1); worst = Math.max(worst, o
 check('a Talon behind a Talon holds within 500 m through 30 s of your full burn', worst < 0.5, worst.toFixed(3) + ' km');
 seconds(30);
 check('and is back inside 100 m after it', off(rec) < 0.1, off(rec).toFixed(3) + ' km');
+check('a matched hull through steady flight, your turn and your burn is never falling behind', !everBehind);
+watch = null;
 check('she is no encounter: nothing is "active", and she holds no time warp',
       G.encounter.active.indexOf(sp) < 0 && G.encounter.active.length === 0 && G.encounter.warpCap === Infinity,
       G.encounter.active.length + ' active, cap ' + G.encounter.warpCap);
@@ -154,8 +171,40 @@ check('she is slower than you, by her own hull and weight', hs.accel < s.maxAcce
 burn(30);
 check('a heavier ship is left behind under your full burn', off(heavy) > 1, off(heavy).toFixed(2) + ' km');
 check('while the matched one is still with you', off(rec) < 0.5, off(rec).toFixed(3));
-seconds(240);
+/* FALLING BEHIND (measured, tools/measure-wing.js): out of place by more
+ * than twice her slot's distance for more than Wing.BEHIND_S. She is in
+ * the second place, 4 km astern, so her limit is 8 km: 30 s of burn puts
+ * her about 3 km out and is not it; 20 s more is. */
+check('about 3 km out of an 8 km limit, she is not yet falling behind', !Wing.fallingBehind(G, hs), off(heavy).toFixed(2) + ' km');
+burn(20);
+seconds(Wing.BEHIND_S + 2);
+check('left further than any turn of yours could put her, she is falling behind', off(heavy) > 8 && Wing.fallingBehind(G, hs),
+      off(heavy).toFixed(2) + ' km out');
+var hrow = Fleet.overview(G, G.sys, G.t).ships.filter(function (r) { return r.id === heavy.id; })[0];
+check('and the tab says so', /falling behind/.test(hrow.doing), hrow.doing);
+check('the matched one is not', !Wing.fallingBehind(G, sp) &&
+      !/falling behind/.test(Fleet.overview(G, G.sys, G.t).ships.filter(function (r) { return r.id === rec.id; })[0].doing));
+seconds(300);
 check('and works back into place once you stop', off(heavy) < 0.1, off(heavy).toFixed(3) + ' km');
+check('in her slot again, she is no longer falling behind', !Wing.fallingBehind(G, hs));
+
+/* TIME WARP. Above Sim.FORMATION_SNAP_DT of simulated time a frame she
+ * cannot be flown (measured: 25 s steps put a Talon 6.8 km out of a 2 km
+ * slot) and is held in her place; at 1x she is flown again. */
+console.log('\n   time warp');
+check('the hold is a measured step, in seconds', Sim.FORMATION_SNAP_DT > 0 && Sim.FORMATION_SNAP_DT < 25, Sim.FORMATION_SNAP_DT);
+G.warpIndex = 9;
+var warpWorst = 0, warpDt = 0;
+for (var wf = 0; wf < 600; wf++) { H.frame(50); warpWorst = Math.max(warpWorst, off(rec), off(heavy)); warpDt = Math.max(warpDt, G.lastDtSim || 0); }
+check('600 frames at the highest warp really were warp', warpDt > Sim.FORMATION_SNAP_DT, warpDt.toFixed(0) + ' s a frame');
+check('at the highest warp both are still in their slots', warpWorst < 1, warpWorst.toFixed(4) + ' km at worst');
+check('and neither is "falling behind" for it', !Wing.fallingBehind(G, sp) && !Wing.fallingBehind(G, hs));
+G.warpIndex = 0; frames(3);
+sp.live.pos = V.addScaled(sp.live.pos, s.right, 5);
+frames(2);
+check('back at 1x she is flown again, not pinned: thrown 5 km off she is still off', off(rec) > 4, off(rec).toFixed(2) + ' km');
+seconds(60);
+check('and flies back', off(rec) < 0.1, off(rec).toFixed(3) + ' km');
 
 console.log('\n3. cruise');
 var before = V.dist(sp.live.pos, s.pos), pos0 = V.clone(s.pos);
