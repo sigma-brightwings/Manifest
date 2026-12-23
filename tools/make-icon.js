@@ -6,6 +6,16 @@
  * .ico and the Linux sizes from it at package time, so this one file is the
  * whole icon pipeline.
  *
+ *     node tools/make-icon.js --ico
+ *
+ * ALSO writes build/icon.ico, at 256x256 (2026-12-21). Astra: "what I want
+ * is an icon I can click which launches Manifest" - and a Windows shortcut
+ * (tools/make-shortcut.cmd) will only take its picture from an .ico or an
+ * .exe, never a .png. 256 because that is the largest an .ico entry can
+ * say it is (the size byte is 0 for 256); the PNG goes inside whole, which
+ * every Windows since Vista reads. Drawn at that size rather than shrunk
+ * from 1024, since the distance fields are exact at any size.
+ *
  * It is drawn in code for the same reason the galaxy is: a binary blob in
  * the tree is a thing nobody can edit or diff, and this is four shapes.
  * Everything is a signed distance field antialiased with smoothstep, which
@@ -19,7 +29,8 @@ var fs = require('fs');
 var path = require('path');
 var zlib = require('zlib');
 
-var N = 1024;
+var ICO = process.argv.indexOf('--ico') > 0;
+var N = ICO ? 256 : 1024;
 
 /* ---- palette, taken from the game's own ------------------------------- */
 var VOID   = [0x04, 0x06, 0x0c];
@@ -189,6 +200,25 @@ function png(width, height, rgba) {
 
 var outDir = path.resolve(__dirname, '..', 'build');
 fs.mkdirSync(outDir, { recursive: true });
-var out = path.join(outDir, 'icon.png');
-fs.writeFileSync(out, png(N, N, render()));
-console.log('wrote ' + out + '  (' + N + 'x' + N + ')');
+if (ICO) {
+  /* An .ico is a 6-byte header, one 16-byte entry per image, then the
+   * images. One entry, holding the PNG as it is. */
+  var img = png(N, N, render());
+  var head = Buffer.alloc(6 + 16);
+  head.writeUInt16LE(0, 0);            // reserved
+  head.writeUInt16LE(1, 2);            // type: icon
+  head.writeUInt16LE(1, 4);            // one image
+  head[6] = 0; head[7] = 0;            // 256 x 256 is written as 0 x 0
+  head[8] = 0; head[9] = 0;            // no palette, reserved
+  head.writeUInt16LE(1, 10);           // colour planes
+  head.writeUInt16LE(32, 12);          // bits per pixel
+  head.writeUInt32LE(img.length, 14);  // bytes of image data
+  head.writeUInt32LE(22, 18);          // where it starts: right after this
+  var ico = path.join(outDir, 'icon.ico');
+  fs.writeFileSync(ico, Buffer.concat([head, img]));
+  console.log('wrote ' + ico + '  (' + N + 'x' + N + ')');
+} else {
+  var out = path.join(outDir, 'icon.png');
+  fs.writeFileSync(out, png(N, N, render()));
+  console.log('wrote ' + out + '  (' + N + 'x' + N + ')');
+}

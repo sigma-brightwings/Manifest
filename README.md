@@ -168,8 +168,10 @@ npm test           # the full test suite
 `npm run serve` rather than opening `index.html` directly: the game needs a
 real origin, not `file://`.
 
-**The developer's launcher** (`npm run launcher`, or `/launcher.html` from
-`npm run serve`) opens a form instead of the title card: seed, star, where
+**The developer's launcher** (`npm run launcher`, or any run from source)
+opens a window before the game: seed, start, the designers, the tests. Its
+TEST RANGE button (or `/launcher.html` from `npm run serve`) opens a form
+instead of the title card: seed, star, where
 (docked, in orbit, off a rock, near a body), standing aboard or on the
 station deck, any hull with any fit, crew, money, cargo, the clock and the
 view. LAUNCH puts you there; nothing a launch does is saved. Scenarios keep
@@ -229,6 +231,17 @@ one and says so. `MANIFEST_TEST_DIR` moves the test checkout.
 shortcut's *Target* to `cmd.exe /c "X:\Shared_AI\manifest-test\tools\crawler-play.cmd"`
 (the taskbar will not pin a bare `.cmd`), then right-click it → *Pin to
 taskbar*. Add flags at the end of the target, e.g. `--branch main`.
+
+### An icon that just plays
+
+`tools\make-shortcut.cmd`, double-clicked once in your own checkout, puts a
+**Manifest** icon on the Desktop (`--start-menu` adds one there too). The
+icon is Electron on that checkout, the same as `npm start`: the real career,
+the station models unpacked in memory, and no git — after a pull it simply
+runs the new build. It needs `npm install` to have been run there once.
+Opening `index.html` by double-clicking it is the one way to get every port
+drawn as the old procedural stand-in: a `file://` page cannot read the packed
+station geometry until `npm run unpack` has written it out (2026-12-21).
 
 ## Building desktop binaries
 

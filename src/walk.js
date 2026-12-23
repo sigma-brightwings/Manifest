@@ -149,13 +149,25 @@
      * — the rng below is asked the same questions either way. */
     var needOthers = { L: 0, M: 0, S: 0 };
     (opts.others || []).slice(0, 6).forEach(function (o) { needOthers[sizeClass(o.size)]++; });
+    /* How many of each (2026-12-19): the station rules the designer sets
+     * (StationPlans.rules), whose defaults are the numbers that were here -
+     * L one, M two or three, S two to four. The rng is asked the same
+     * questions in the same order as before, so with the defaults every
+     * deck is what it was; L draws only when its range is a range. */
+    /* By the port's kind (2026-12-19, "make sure the rules actually work
+     * with one another"): this builds orbital and ground ports, and each
+     * reads its own. A port with no kind is orbital, as before. */
+    var RK = (global.StationPlans && global.StationPlans.rules) ? global.StationPlans.rules(opts.kind === 'ground' ? 'ground' : 'orbit') : null;
+    var BR = RK ? RK.berths : { L: [1, 1], M: [2, 3], S: [2, 4] };
     var count = {
-      L: Math.max(1, need.L + needOthers.L),
-      M: Math.max(rng.int(2, 3), need.M + needOthers.M),
-      S: Math.max(rng.int(2, 4), need.S + needOthers.S)
+      L: Math.max(BR.L[0] === BR.L[1] ? BR.L[0] : rng.int(BR.L[0], BR.L[1]), need.L + needOthers.L),
+      M: Math.max(rng.int(BR.M[0], BR.M[1]), need.M + needOthers.M),
+      S: Math.max(rng.int(BR.S[0], BR.S[1]), need.S + needOthers.S)
     };
     var order = [];
-    ['L', 'M', 'S'].forEach(function (sz) { for (var i = 0; i < count[sz]; i++) order.push(sz); });
+    /* Largest nearest the L port, as Astra laid stations out (2026-10-20),
+     * unless the station rules turn it round. */
+    (RK && RK.largestNearEntry === false ? ['S', 'M', 'L'] : ['L', 'M', 'S']).forEach(function (sz) { for (var i = 0; i < count[sz]; i++) order.push(sz); });
     /* THE STATION'S OWN BERTHS (2026-12-21). Astra: "do not spawn a
      * walkable berth around the ship once it lands; station berths should
      * already be walkable and with either an elevator or sliding door
@@ -1398,10 +1410,13 @@
    * planet below it". And, asked whether a glass floor or an angled bay:
    * "Angled bay".
    *
-   * WHY ANGLED, AND WHY ITS FOOT IS ON THE FLOOR. A station's frame is
-   * radial (sim.js stationBasis: up is away from the planet) and the deck
-   * stands on a berthed hull's up, so the planet is straight under the
-   * floor. Measured over 268 stations in 30 seeds it is 5 to 95 degrees
+   * WHY ANGLED, AND WHY ITS FOOT IS ON THE FLOOR. This was written taking
+   * a station's frame to be radial, up away from the planet, so that the
+   * planet was straight under the floor. It is not (sim.js stationBasis:
+   * up is the orbit normal), and the sky behind the glass is now turned so
+   * the planet sits out of the window and below it whatever way the deck
+   * faces (viewSky, 2026-12-23); the angled glass is what lets that view
+   * reach low. The figures that follow are from the first reading. Measured over 268 stations in 30 seeds it is 5 to 95 degrees
    * across, 26 typically, so its top edge is 42 to 87 degrees below level,
    * 77 typically. A window in a wall cannot show that: through glass you
    * see no lower than the glass's lowest edge, and from a standing eye a
@@ -1602,6 +1617,65 @@
     });
     plan._panes = m.f.length ? m : null;
     return plan._panes;
+  }
+
+  /* ---- THE SKY THROUGH THE BAR'S GLASS, TURNED TO THE PLANET (2026-12-23) ----
+   * Filming 1.9.0-a found the planet in the bar's window at about 15 of 139
+   * stations. The reason is in sim.js stationBasis: a station's up is its
+   * ORBIT NORMAL, not the way out from the planet (the note on barView
+   * above had that wrong), so the planet lies on the deck's horizon, and
+   * which way round the horizon depends on how the berth's deck is turned.
+   * At most stations the window looked the other way.
+   *
+   * The deck plan is not laid inside the station model (main.js
+   * barViewWorld leaves the model out of the world behind the glass for
+   * exactly that reason), so where the bar is on the hull is ours to say:
+   * it is on the side that faces the planet. That is done by turning the
+   * world drawn behind the glass, not the deck: the frame handed back here
+   * is the deck's frame turned so that the planet's centre is straight out
+   * of the window and below it, its top edge VIEW_LIMB under level, stars
+   * above. Nothing else on the deck moves - not the ship, the lifts, the
+   * berths or the doors - and only the world seen through this pane uses
+   * it. The turn is the smallest one that does it, so the rest of the sky
+   * is moved as little as it can be, and it holds as the station orbits
+   * (the planet keeps its place in the station's frame).
+   *
+   * `F` is the deck's frame ({ pos, right, up, fwd }, deck x, y, z), `room`
+   * the bar (room.view, barView), `toPlanet` the direction from the station
+   * to the planet's centre in world axes, `angR` the planet's angular
+   * radius from there. Pure arithmetic, so it is tested without a screen. */
+  var VIEW_LIMB = 10 * Math.PI / 180;
+  function viewOut(v) {
+    return v.side === 'z0' ? [0, 0, -1] : v.side === 'x1' ? [1, 0, 0] : v.side === 'x0' ? [-1, 0, 0] : [0, 0, 1];
+  }
+  function viewSky(F, room, toPlanet, angR) {
+    var v = room && room.view;
+    if (!v || !F || !toPlanet) return null;
+    function vec(o) { return [o.x, o.y, o.z]; }
+    function obj(a) { return { x: a[0], y: a[1], z: a[2] }; }
+    function norm(a) { var l = Math.hypot(a[0], a[1], a[2]); return l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : null; }
+    function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+    function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+    var R = vec(F.right), U = vec(F.up), Fw = vec(F.fwd);
+    function world(d) { return [R[0] * d[0] + U[0] * d[1] + Fw[0] * d[2], R[1] * d[0] + U[1] * d[1] + Fw[1] * d[2], R[2] * d[0] + U[2] * d[1] + Fw[2] * d[2]]; }
+    /* Out of the window and down: the planet's centre this far below level
+     * puts its top edge VIEW_LIMB below it; straight down at the most. */
+    var o = viewOut(v), dip = Math.min(Math.PI / 2, Math.max(0, angR || 0) + VIEW_LIMB);
+    var t = norm(world([o[0] * Math.cos(dip), -Math.sin(dip), o[2] * Math.cos(dip)]));
+    var p = norm(vec(toPlanet));
+    if (!t || !p) return null;
+    var k = cross(t, p), s = Math.hypot(k[0], k[1], k[2]), c = dot(t, p);
+    var ang;
+    if (s < 1e-9) {
+      if (c > 0) return { pos: F.pos, right: F.right, up: F.up, fwd: F.fwd };
+      k = R; ang = Math.PI;                          // straight behind: any axis across it
+    } else { k = [k[0] / s, k[1] / s, k[2] / s]; ang = Math.atan2(s, c); }
+    var cs = Math.cos(ang), sn = Math.sin(ang);
+    function turn(a) {                               // Rodrigues, about k
+      var kx = cross(k, a), kd = dot(k, a) * (1 - cs);
+      return [a[0] * cs + kx[0] * sn + k[0] * kd, a[1] * cs + kx[1] * sn + k[1] * kd, a[2] * cs + kx[2] * sn + k[2] * kd];
+    }
+    return { pos: F.pos, right: obj(turn(R)), up: obj(turn(U)), fwd: obj(turn(Fw)) };
   }
 
   function boxQuads(b, y0, y1, col, out) {
@@ -2319,7 +2393,7 @@
     bayMesh: bayMesh, doorPanes: doorPanes, GATE_D: SPINE_W + GATE_WALL,
     BAY_SPINE_H: BAY_SPINE_H, DOOR_REACH_M: DOOR_REACH_M,
     start: start, step: step, look: look, facing: facing, draw: draw,
-    sizeClass: sizeClass, meshFor: meshFor, panesFor: panesFor,
+    sizeClass: sizeClass, meshFor: meshFor, panesFor: panesFor, viewSky: viewSky, VIEW_LIMB: VIEW_LIMB,
     placeTradeTerminal: placeTradeTerminal, SURF_MAT: SURF_MAT, quadUV: quadUV
   };
 

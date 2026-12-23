@@ -37,7 +37,9 @@ check('each direction is a unit vector', Wing.FORMATIONS.every(function (f) {
 }));
 check('at most three on your wing', Wing.MAX === 3);
 check('a Talon behind a Talon: 0.2 km', Wing.leastKm('talon', 'talon') === 0.2, Wing.leastKm('talon', 'talon'));
-check('a Capital with a Carrier in the formation: 1.4 km', Wing.leastKm('capital', 'carrier') === 1.4,
+/* 0.9 km since master's smaller Capital (150 m) and Carrier (180 m),
+ * 2026-12-23; it was 1.4 km at their old lengths. The rule did not move. */
+check('a Capital with a Carrier in the formation: 0.9 km', Wing.leastKm('capital', 'carrier') === 0.9,
       Wing.leastKm('capital', 'carrier'));
 var ids = Object.keys(Combat.HULLS), bad = [];
 ids.forEach(function (a) { ids.forEach(function (b) {
@@ -177,7 +179,7 @@ check('her report says so', /ready to lift with you/.test(Fleet.report(G, kes, G
 Wing.setFormation(G, 'astern', 0.5);
 var cap = T.park('capital', 'Bastion');
 var fr2 = Wing.follow(G, cap, G.sys, G.t);
-check('a Capital joining raises a 0.5 km keep-off to her least', fr2.ok && fr2.raisedTo === 1.4 && G.formation.keepKm === 1.4,
+check('a Capital joining raises a 0.5 km keep-off to her least', fr2.ok && fr2.raisedTo === 0.9 && G.formation.keepKm === 0.9,
       fr2.raisedTo + ' / ' + (G.formation && G.formation.keepKm));
 check('and the formation chosen is kept', G.formation.id === 'astern');
 var hd = Wing.hold(G, kes, G.sys, G.t);
