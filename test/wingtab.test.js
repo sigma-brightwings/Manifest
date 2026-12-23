@@ -206,5 +206,19 @@ H.key('Backspace'); H.frame(16);
 check('Backspace in flight: she holds, off the nearest body', !kes.follow && !!kes.orbit && !Wing.specOf(G.sys, kes) && T.said(/Kestrel holds, /), G.message);
 check('and the one behind her moves up a place', (H.frame(16), Math.abs(specB.slot.off[0] - 2.1) < 1e-9), specB.slot.off.join(','));
 
+/* YOUR OWN SHIP IS NOT A WITNESS AGAINST YOU (found 2026-12-23, after the
+ * stage 1 review). A ship on your wing is an ordinary entry in
+ * Sim.shipsAll, and 5 AU out she was the only thing in witness range: one
+ * tonne of waste dumped there read "ILLEGAL DUMPING reported by Kestrel",
+ * and a crime offered to pay off your own ship. Nor does she join the
+ * roster NPC captains draw their friends and rivals from. */
+console.log('\n6. a ship on your wing does not inform on you');
+var Combat = global.Combat, Captains = global.Captains;
+check('the Mule is still on your wing, a few km off', !!Wing.specOf(G.sys, mule) && V.dist(specB.live.pos, s.pos) < 10);
+var wit = Combat.witnessNear(G.sys, G.t, s.pos, null, G);
+check('nobody witnesses what you do out here', wit === null, wit && (wit.name + ' kind=' + wit.kind));
+var roster = Captains.rosterOf(G, G.sys).filter(function (r) { return /wing|fleet/.test(r.key) || r.ref.kind === 'fleet'; });
+check('she is not on the captains\' roster', roster.length === 0, roster.map(function (r) { return r.key; }).join(', '));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

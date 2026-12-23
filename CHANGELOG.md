@@ -101,6 +101,23 @@ the fighting.
 One thing to know: on the Fleet tab in flight the arrow keys also turn your
 ship, as they do on every F5 list.
 
+
+### Fixed (2026-12-23, your own ship informed on you)
+
+- A ship on your wing counted as a witness. Far from any other ship or
+  station she was the only one in range, so dumping waste read "ILLEGAL
+  DUMPING reported by Kestrel" and raised a bounty, and a crime offered to
+  buy your own ship's silence. Ships of yours (kind `fleet`) are no longer
+  witnesses (`Combat.witnessNear`).
+- She was also on the roster NPC captains draw friends and rivals from, so
+  those ties changed with whether she was flying. She is off it
+  (`Captains.rosterOf`), as your ships on port orders already were.
+- Known and left alone, found by the same look: on your way in to dock or
+  land she flies straight to her slot and can pass through a station's
+  plating or under the ground, unharmed (no steered ship in the game
+  collides with a port or a world); and if your ship is destroyed she
+  flies after your new one from wherever she was. Both wait on a ruling.
+
 ### Fixed (2026-12-23)
 
 - **Delete on the Fleet tab threw cargo overboard.** The keys under the

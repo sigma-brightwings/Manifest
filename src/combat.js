@@ -6129,6 +6129,12 @@
       var s = ships[i];
       if (victim && (s.id === victim.id || (s.spec && s.spec === victim))) continue;
       if (s.kind === 'pirate') continue;                // pirates don't call the police
+      /* Nor do your own ships (2026-12-23). A ship on your wing is in this
+       * list like any other, and far from everything she was the ONLY
+       * candidate: dumping 5 AU out read "ILLEGAL DUMPING reported by
+       * Kestrel", and a crime offered to buy your own ship's silence. Kind
+       * 'fleet' is hers and that of a ship of yours flying a port order. */
+      if (s.kind === 'fleet') continue;
       if (V.dist(s.pos, scene) < WITNESS_RANGE) return s;
     }
     for (var j = 0; j < sys.bodies.length; j++) {
