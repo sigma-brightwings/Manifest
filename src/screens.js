@@ -707,7 +707,7 @@
    * this system are you going next. */
   function drawNavScreen(ctx, w, bottom) {
     var top = modeFrame(ctx, w, bottom, 'LOCAL NAVIGATION',
-                        '[ ] cycle   ·   T dock clamp   ·   Z cruise');
+                        '[ ] cycle   ·   T dock / orbit   ·   Z cruise');
     var pad = 14;
     var listW = Math.min(420, w * 0.34);
     var colH = bottom - top - pad * 2;

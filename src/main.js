@@ -134,6 +134,7 @@
     hyper: null,          // the jump sequence, while one is playing
     cruise: null,         // the cruise drive, while engaged
     autodock: null,       // auto-dock guidance, while flying it
+    orbitArm: null,       // world id T has set for orbit; T again flies it (orbitKey)
     market: null,         // open trade console: { port, rows, sel } or null
     analyser: null,       // the trade analyser's screen (TradeAnalyser), or null
     courseStar: null,     // star id last plotted on the chart, for the analyser's break-even
@@ -3588,6 +3589,15 @@
            * and where you are going. */
           var dockCand = null;
           var nav = navTargetState();
+          /* A WORLD ON THE LOCK: T flies you into orbit about it (2026-12-22,
+           * Astra: "There is no mechanism for autopiloting in to orbit a
+           * planet without any spaceport around it"). Same two presses as a
+           * dock — set, then go — so T-T is still the one gesture for "take
+           * me there", and a third T stands it down. orbitKey. */
+          if (nav && nav.kind === 'body' && nav.obj.kind !== 'station' && nav.obj.mu > 0) {
+            orbitKey(nav.obj);
+            break;
+          }
           if (nav && nav.kind === 'body' && nav.obj.kind === 'station') dockCand = nav.obj;
           /* A pad of yours on a rock is not a thing you dock at (startAutodock). */
           if (dockCand && dockCand.rockPad) { say(padWords(dockCand), 7); break; }
@@ -3616,7 +3626,7 @@
             G.dockTarget = dockCand;
             say('Docking clamp assigned: ' + dockCand.name + '  —  T again to auto-dock', 4);
           } else {
-            say('Lock a station first — [ ] cycles the nav list, then T', 3);
+            say('Lock a station to dock, or a planet or moon to orbit — [ ] cycles the nav list, then T', 4);
           }
           break;
         /* I IS THE INTERCEPT ASSIST (2026-11-03): engage it on the lock;
@@ -5643,6 +5653,43 @@
     return b.radius + clear;
   }
 
+  /* HOW FAR A WORLD'S OWN PULL REACHES before whatever it orbits takes
+   * over: the Hill radius, a(1-e)·∛(m/3M), the same formula generate.js
+   * places moons and stations inside. M is the mass its orbit is figured
+   * about (Sim.orbitMu less its own), which also covers a planet round a
+   * binary's barycentre. Infinity for anything on no orbit. */
+  function hillRadiusOf(b) {
+    if (!b || !b.orbit || !(b.mu > 0) || !b.orbit.a) return Infinity;
+    var central = (Sim.orbitMu ? Sim.orbitMu(b, G.sys) : 0) - b.mu;
+    if (!(central > 0)) return Infinity;
+    return b.orbit.a * (1 - (b.orbit.e || 0)) * Math.cbrt(b.mu / (3 * central));
+  }
+
+  /* Where the orbit autopilot parks you about a world (Intercept.parkingOrbit
+   * has the measurements). */
+  function worldParking(b) {
+    return Intercept.parkingOrbit(keepOutRadius(b), hillRadiusOf(b));
+  }
+
+  /* The pole of the world's own orbit about its parent, dt from now: the
+   * plane a parking orbit is flown in. The system's pole for a world on no
+   * orbit (a lone star), or one whose state cannot be had. */
+  function worldOrbitNormal(b, dt) {
+    var parent = b && b.orbit && G.sys.byId[b.orbit.parent];
+    if (parent) {
+      var bs = Sim.bodyStateAt(b, G.sys, G.t + (dt || 0)), ps = Sim.bodyStateAt(parent, G.sys, G.t + (dt || 0));
+      var n = V.cross(V.sub(bs.pos, ps.pos), V.sub(bs.vel, ps.vel)), nl = V.len(n);
+      if (nl > 1e-12) return V.scale(n, 1 / nl);
+    }
+    return { x: 0, y: 0, z: 1 };
+  }
+  /* What pulls a world's low orbits apart: what it orbits, by name. */
+  function worldTugName(b) {
+    var p = b && b.orbit && G.sys.byId[b.orbit.parent];
+    if (p && p.kind === 'barycentre') return 'its stars';
+    return (p && p.name) || 'its primary';
+  }
+
   function routeAround(from, aim, skip) {
     var seg = V.sub(aim, from);
     var segLen2 = V.dot(seg, seg);
@@ -6064,11 +6111,11 @@
    *   a SHIP or a POINT — 2 km, follow mode's floor (Shift+L);
    *   a GROUND PORT — straight above it at the altitude auto-dock's ground
    *     plan crosses a world at, which is the height its descent starts;
-   *   a WORLD (planet, moon, star) — a circular orbit at 1.25 keep-outs:
+   *   a WORLD (planet, moon, star) — a circular orbit, 1.25 keep-outs
+   *     wherever that holds (Intercept.parkingOrbit, worldParking):
    *     arriving "matched" to a world means in orbit about it, not hanging
    *     still over it until gravity takes you in. */
   var INTERCEPT_SHIP_STANDOFF = 2;     // km
-  var INTERCEPT_WORLD_ORBIT = 1.25;    // keep-out radii
   /* THE DRIVE IS TRIED BEYOND THIS, AND THE FASTER DRIVE WINS (2026-11-03).
    * It was 5,000 km, auto-dock's AUTO_CRUISE_MIN, and Astra found the pip
    * saying "thrusters, too close for the drive, 17 min" at 2,900 km off
@@ -6203,14 +6250,33 @@
     var side = V.sub(from, st.pos), sl = V.len(side);
     side = sl > 1e-9 ? V.scale(side, 1 / sl) : { x: 1, y: 0, z: 0 };
     if (rails.kind === 'world') {
-      R = keepOutRadius(b) * INTERCEPT_WORLD_ORBIT;
-      /* Prograde round the system's pole, so the orbit you are handed is a
-       * sensible one and the same one every time, not whichever way a
-       * nearly-radial approach velocity happened to lean. */
-      var pole = Math.abs(side.z) < 0.95 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 };
+      /* HOW HIGH, AND WHICH WAY ROUND (2026-12-22): Intercept.parkingOrbit,
+       * where the measurements are. 1.25 keep-outs as before wherever that
+       * orbit holds; nearer in, or retrograde, round a moon whose planet
+       * would pull it apart; and where none holds, a hold off the world. */
+      var park = worldParking(b);
+      R = park.radius;
+      /* In the world's own orbital plane, the way it goes round (or the
+       * other way, retrograde), so the orbit you are handed is a sensible
+       * one and the same one every time, not whichever way a nearly-radial
+       * approach velocity happened to lean. It used to be the system's
+       * pole crossed with the line you came in on, which put a ship that
+       * arrived from above the plane in a polar orbit. The aim is on that
+       * plane, under where you are. */
+      var pole = worldOrbitNormal(b, dt);
+      var flat = V.addScaled(side, pole, -V.dot(side, pole)), fl = V.len(flat);
+      if (fl > 1e-6) side = V.scale(flat, 1 / fl);
+      else side = V.norm(V.cross(pole, Math.abs(pole.x) < 0.9 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 }));
+      if (park.none) {
+        /* No orbit to hand over: hold over the world, moving with it, the
+         * way the assist holds alongside a ship, until you take over. */
+        return { aim: V.addScaled(st.pos, side, R), standoff: R, tol: Math.max(1, (R - b.radius) * 0.05),
+                 aimVel: st.vel, hold: true, park: park };
+      }
       var along = V.norm(V.cross(pole, side));
+      if (park.retrograde) along = V.scale(along, -1);
       return { aim: V.addScaled(st.pos, side, R), standoff: R, tol: Math.max(5, R * 0.02), orbit: true,
-               aimVel: V.addScaled(st.vel, along, Math.sqrt(b.mu / R)) };
+               aimVel: V.addScaled(st.vel, along, Math.sqrt(b.mu / R)), park: park };
     }
     var stand = rails.kind === 'station' ? Math.max(2, ((b && b.dockCaptureRadius) || 1.2) * 4)
               : INTERCEPT_SHIP_STANDOFF;
@@ -6461,6 +6527,45 @@
     startIntercept();
   }
 
+  /* T ON A WORLD (2026-12-22): the orbit autopilot. It is the intercept
+   * assist flying to a world, which has always meant arriving in orbit
+   * about it (interceptAim); what was missing was the key everybody tries
+   * first. The first press says where she will park, so the choice
+   * worldParking made is never a surprise; the second flies it; with it
+   * flying, T stands it down, as T stands auto-dock down. */
+  function orbitPlanWords(b, park) {
+    var up = fmtDist(Math.max(0, park.radius - b.radius));
+    if (park.none) return 'No orbit about ' + b.name + ' holds this close to ' + worldTugName(b) +
+                          ': T again to hold ' + up + ' over it on thrusters';
+    return 'Orbit set: ' + b.name + ', ' + up + ' up, ' +
+           (park.retrograde ? 'retrograde (' + worldTugName(b) + ' would pull a prograde orbit apart)' : 'prograde') +
+           '  —  T again to fly into it';
+  }
+  function orbitKey(b) {
+    if (b.kind === 'star') {
+      say('Too hot to park beside ' + b.name + ' — T flies you into orbit about planets and moons', 5);
+      return;
+    }
+    var ad = G.autodock;
+    if (interceptOn() && ad.lock && ad.lock.kind === 'body' && ad.lock.id === b.id) {
+      cancelAutodock(null); G.orbitArm = null;
+      say('Orbit autopilot stood down', 3);
+      return;
+    }
+    if (G.orbitArm !== b.id) {
+      G.orbitArm = b.id;
+      say(orbitPlanWords(b, worldParking(b)), 7);
+      return;
+    }
+    G.orbitArm = null;
+    startIntercept();                  // its refusals carry their own reasons
+    if (interceptOn()) {
+      var park = worldParking(b);
+      say((park.none ? 'Flying to hold over ' : 'Flying into orbit about ') + b.name +
+          '.  Any stick input takes over, I hands back, T stands down', 6);
+    }
+  }
+
   /* Every refusal says why (house rule 5). */
   function startIntercept() {
     if (G.ship.docked) { say('Undock first — the intercept assist flies from open space', 3); return; }
@@ -6558,14 +6663,26 @@
         /* A world: the velocity we arrived with IS the orbit. Let go. */
         G.autodock = null;
         G.ship.thrust = V.zero();
-        say('In orbit about ' + rails.name + ' — ' + fmtDist(gap) + ' off the planned orbit, ' +
-            fmtSpeed(dvRel) + ' off its speed', 6);
+        var retro = plan.park && plan.park.retrograde;
+        say('In ' + (retro ? 'a retrograde ' : '') + 'orbit about ' + rails.name + ', ' +
+            fmtDist(plan.standoff - rails.obj.radius) + ' up — ' + fmtDist(gap) + ' off the planned orbit, ' +
+            fmtSpeed(dvRel) + ' off its speed' +
+            (retro ? '.  Retrograde because ' + worldTugName(rails.obj) + ' would pull a prograde one apart this close' : ''), 7);
         return V.zero();
       }
-      say('Alongside ' + rails.name + ' — ' + fmtDist(V.dist(st.pos, G.ship.pos)) + ' off, ' +
-          fmtSpeed(dvRel) + ' relative' +
-          (rails.kind === 'station' || rails.kind === 'ground' ? '.  T docks from here' : '') +
-          '.  Holding until you take over', 7);
+      if (plan.hold) {
+        /* A moon too far inside its planet's pull to orbit: hold over it
+         * as the assist holds alongside a ship, and say why it is not an
+         * orbit — a hold burns reaction mass, and an orbit would not. */
+        say('Holding ' + fmtDist(plan.standoff - rails.obj.radius) + ' over ' + rails.name +
+            ' on thrusters — no orbit about it holds this close to ' + worldTugName(rails.obj) +
+            '.  Holding until you take over', 8);
+      } else {
+        say('Alongside ' + rails.name + ' — ' + fmtDist(V.dist(st.pos, G.ship.pos)) + ' off, ' +
+            fmtSpeed(dvRel) + ' relative' +
+            (rails.kind === 'station' || rails.kind === 'ground' ? '.  T docks from here' : '') +
+            '.  Holding until you take over', 7);
+      }
     }
     if (ad.phase !== 'alongside') ad.phase = detour ? (detour.phase === 'climb' ? 'climb' : 'around') : 'close';
 
@@ -8679,7 +8796,23 @@
       return Sim.bodyVelocity(G.dockTarget, G.sys, G.t);
     }
     var nav = navTargetState();
-    if (nav && nav.vel && nav.range <= ASSIST_RANGE) return nav.vel;
+    if (nav && nav.vel && nav.range <= ASSIST_RANGE) {
+      /* NOT AN ORBIT (2026-12-22). A world on the lock within range is a
+       * small moon you are low over, and the velocity this would kill as
+       * "drift" is the orbit itself: whatever of it is off the nose, which
+       * on a circle is all of it a quarter of the way round. Found when T
+       * handed a ship over in orbit 36 km above Orame I b (ip-1) and the
+       * assist flew her into the ground in a tenth of an orbit. Moving at
+       * half the circular speed or more, she is orbiting, not drifting,
+       * and the assist leaves it alone; slower than that (hanging over the
+       * moon, letting down onto it) it still holds her to the lock. */
+      var nb = nav.kind === 'body' && nav.obj;
+      if (nb && nb.kind !== 'station' && nb.mu > 0 && nav.pos) {
+        var rr = V.dist(G.ship.pos, nav.pos), rv = V.len(V.sub(G.ship.vel, nav.vel));
+        if (rr > 1e-6 && rv * rv > 0.25 * nb.mu / rr) return null;
+      }
+      return nav.vel;
+    }
     return null;
   }
 
@@ -21832,7 +21965,7 @@
 
   /* --- AUTO: cruise and auto-dock ---------------------------------------- */
   function drawAutoPage(ctx) {
-    mfdShell(ctx, 'AUTOPILOT', 'Z cruise    T clamp then T again to dock    any burn cancels');
+    mfdShell(ctx, 'AUTOPILOT', 'Z cruise    T then T again: dock or orbit    any burn cancels');
     var y = MFD_BODY_TOP + 16;
     var nav = navTargetState();
 
@@ -21851,12 +21984,15 @@
     }
 
     if (G.autodock) {
+      /* The intercept assist flying to a world is the orbit autopilot
+       * (orbitKey), so it says ORBIT: what it is for, not how it works. */
+      var toWorld = G.autodock.mode === 'intercept' && G.autodock.rails && G.autodock.rails.kind === 'world';
       var adMode = G.autodock.mode === 'match' ? 'MATCH ORBIT'
                  : G.autodock.mode === 'follow' ? 'FOLLOW'
-                 : G.autodock.mode === 'intercept' ? (G.autodock.standby ? 'INTERCEPT · YOU' : 'INTERCEPT · AUTO') : 'AUTO-DOCK';
+                 : G.autodock.mode === 'intercept' ? ((toWorld ? 'ORBIT' : 'INTERCEPT') + (G.autodock.standby ? ' · YOU' : ' · AUTO')) : 'AUTO-DOCK';
       mfdRow(ctx, y, 'mode', adMode, '#7dffb0');
       mfdRow(ctx, y + 16, 'phase', G.autodock.phase);
-      mfdRow(ctx, y + 32, G.autodock.mode === 'dock' ? 'station' : 'contact',
+      mfdRow(ctx, y + 32, G.autodock.mode === 'dock' ? 'station' : toWorld ? 'world' : 'contact',
              clipText(G.autodock.target.name || '—', 22), MFD_HOT);
       /* Match and follow have no docking status to report — they are not
        * going to a port — so they report the thing they are actually
@@ -21893,8 +22029,10 @@
      * (2026-10-19, found under "panels overlap"). */
     ctx.fillText('Z    engage cruise drive — crosses a', 10, y + 20);
     ctx.fillText('     whole system in minutes', 10, y + 33);
-    ctx.fillText('T    clamp, then T again to dock', 10, y + 50);
-    ctx.fillText('     (it will cruise the long leg itself)', 10, y + 63);
+    /* T is the one autopilot key: a station on the lock is a dock, a
+     * planet or moon is an orbit (orbitKey). Both cruise the long leg. */
+    ctx.fillText('T T  dock with a station, or orbit a', 10, y + 50);
+    ctx.fillText('     planet or moon (cruises the leg)', 10, y + 63);
     ctx.fillText('Shift+T  match orbit    Shift+L  follow', 10, y + 79);
     ctx.fillStyle = nav ? MFD_INK : '#ff8a76';
     ctx.fillText(nav ? ('locked: ' + clipText(nav.name, 26))

@@ -197,6 +197,50 @@ to be read and acted on in the second she leaves the ground is a poor guard.
 
 Saves: nothing in a save changes.
 
+### Added (2026-12-22, T flies you into orbit about any world)
+
+Astra: *"There is no mechanism for autopiloting in to orbit a planet
+without any spaceport around it."*
+
+- **Lock a planet or moon and press T, then T again.** The first press
+  says where she will park: the height, and whether the orbit is
+  prograde or retrograde. The second flies her there, cruising the long
+  leg, and hands the controls back in a circular orbit. A third T stands
+  it down, and any stick input takes over, as with the intercept assist
+  (it is the intercept assist, flying to a world). With nothing locked, T
+  now says it docks with a station or orbits a planet or moon. T on a
+  star refuses: too hot to park beside.
+- **The orbit is one that holds.** It lies in the world's own orbital
+  plane, at 1.25 times the keep-out height (the surface plus the air or a
+  clearance) where that is safe. A moon close in to its planet gets pulled
+  apart by the planet's tide, so there it is retrograde, which holds much
+  further out (measured on 109 moons: see `intercept.js`, THE PARKING
+  ORBIT). Where no orbit you could coast in is safe at all, about a third
+  of moons, she holds station over the moon on thrusters instead and says
+  so; that burns reaction mass (about half a tonne an hour over Mirven I a
+  in a Talon).
+
+### Fixed (2026-12-22)
+
+- **The intercept assist's orbit about a moon fell apart.** It let go at
+  1.25 keep-outs whatever the moon, and round 7 of the first 11 moons
+  tried she crashed or escaped within two orbits. Now it parks by the same
+  rule as T.
+- **Flight assist no longer brakes an orbit about a small moon.** With a
+  moon locked and under 150 km off its centre, the assist treated the
+  orbit as sideways drift and killed it, and flew one test ship into the
+  ground in a tenth of an orbit. Moving at half the circular speed or
+  more, she is orbiting, and the assist leaves it alone. Slower than that
+  it still holds her to the moon.
+- **An orbit the assist hands over is in the world's own plane.** It
+  used to tilt to whatever line you came in on, so arriving from above
+  the plane gave you a polar orbit.
+
+### Saves
+
+- **Saves (orbit autopilot):** unaffected. Nothing new is saved, and
+  the save version is unchanged.
+
 ## 1.9.0-a "Small Stellated Dodecahedron" (2026-12-22)
 
 Astra, 2026-12-22: "we're calling this v1.9.0a". The number is written

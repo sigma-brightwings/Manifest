@@ -142,6 +142,16 @@ relative velocity and stops — the manoeuvre that turns a flyby into a
 rendezvous), and **`Shift+L` follows** it and holds station off it until you
 cancel. Both work on ships as well as worlds.
 
+**6a. Lock a planet or moon, `T`, then `T` again — into orbit.** Any world,
+port or no port. The first press says where she will park: how high, and which
+way round. The second flies her there (cruising the long leg) and lets go in a
+circular orbit in the world's own plane. With it flying, `T` stands it down, `I`
+swaps who is flying, and any stick input takes over. Round a moon close in to
+its planet the orbit is **retrograde**, because the planet's pull tears a
+prograde one apart that close; where no orbit holds at all she **holds station
+over the moon on thrusters** instead, and says so (that burns reaction mass). `T`
+on a star refuses: too hot to park beside.
+
 **6b. The lead pip, and `I` — the intercept assist.** Lock anything (a
 station, a world, a ship) and a **pink ring** appears on the glass: the
 **pip**, where the target will be when you get there. A dashed line runs
