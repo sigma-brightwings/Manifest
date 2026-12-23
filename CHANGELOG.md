@@ -87,7 +87,9 @@ ship that is already near you follows you.
   cannot be flown by thrust and is held in her slot; below it she is flown.
 - **Off a berth she pays none.** A ship flying with you or waiting in orbit
   is charged no berth rent, and the first dock afterwards does not bill the
-  gap. She can be given a port order from the orbit she is waiting in.
+  gap. Whole weeks owed on the clamp she leaves are paid as she lifts (or
+  carried on her record if you cannot pay). Once told to hold, she can be
+  given a port order from the orbit she is in.
 
 Not here yet, each with a later stage of the same design: calling a ship
 that is not near you (in the same system, or across the stars with a fuel
@@ -111,7 +113,9 @@ ship, as they do on every F5 list.
 Existing careers load unchanged; the save version is still 6. Three fields
 are new and all are additive: a ship's `follow` and `orbit`, and the
 career's `formation`. A save made here and opened by an older build reads a
-following or orbiting ship as berthed at her last port, with no error.
+following or orbiting ship as berthed at her last port, with no error; it
+also bills her berth there from her last settling, since it knows nothing of
+orbits.
 
 ## 1.9.0-a "Small Stellated Dodecahedron" (2026-12-22)
 

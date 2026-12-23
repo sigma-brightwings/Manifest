@@ -133,6 +133,20 @@ fresh();
 ['One', 'Two', 'Three'].forEach(function (n, i) { T.park('talon', n).follow = { t0: i + 1 }; });
 var fourth = T.park('talon', 'Fourth');
 check('three is the formation: a fourth is refused', why(fourth) === 'three ships are on your wing already', why(fourth));
+/* The review's finding (2026-12-23): a jump leaves her waiting with the
+ * order standing, so three left at one star must not fill the wing at the
+ * next, nor a Capital waiting there widen the formation here. */
+fresh();
+['One', 'Two', 'Three'].forEach(function (n, i) {
+  var r = T.park(i ? 'talon' : 'capital', n); r.follow = { t0: i + 1 }; r.star = 'elsewhere'; r.starName = 'Elsewhere';
+});
+var fourthHere = T.park('talon', 'Fourth');
+check('three waiting at another star do not fill the wing here', Wing.canFollow(G, fourthHere, G.sys, G.t).ok === true, why(fourthHere));
+fourthHere.follow = { t0: 9 };
+check('nor does a Capital waiting there widen the formation here',
+      Wing.leastFor(G) === Wing.leastKm('talon', G.ship.hullId), Wing.leastFor(G));
+check('the ships on the wing here are the ones at this star',
+      Wing.followersHere(G).map(function (r) { return r.name; }).join() === 'Fourth');
 fresh();
 /* A port of this system far outside waking range of where you are docked. */
 var farPort = G.sys.ports.filter(function (p) {

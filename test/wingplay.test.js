@@ -84,10 +84,19 @@ var fr = Wing.follow(G, rec, G.sys, G.t);
 check('told to follow while berthed with you', fr.ok === true, fr.why);
 frames(3);
 check('on her clamp she is not in the sky', !spec(rec) && !rec.follow.live);
+/* The review's finding (2026-12-23): three weeks on the clamp, not yet
+ * settled, were forgiven the moment she lifted. The port is paid as she
+ * leaves it. */
+rec.berthTo = G.t - 3 * Fleet.BERTH_WEEK - 60;
+var owedAtLift = Fleet.berthDue(rec, G.t).cr, crAtLift = (s.credits = 50000);
+T.forget();
 offPort(port, 5);
 frames(3);
 var sp = spec(rec);
 check('she lifts when you do', !!sp && !!sp.live && rec.follow.live === true);
+check('the berth she leaves is paid as she lifts', owedAtLift > 0 && s.credits === crAtLift - owedAtLift && !(rec.arrears > 0),
+      'owed ' + owedAtLift + ', paid ' + (crAtLift - s.credits) + ', arrears ' + rec.arrears);
+check('and you are told', T.said(new RegExp('^Berth ' + owedAtLift + ' cr .*Kestrel')));
 if (!sp) { console.log('\n' + pass + ' passed, ' + (fail) + ' failed'); process.exit(1); }
 check('and is one of the ships in the sky', Sim.shipsAll(G.sys, G.t).some(function (x) { return x.spec === sp; }));
 check('she comes out at the port, not on top of you',

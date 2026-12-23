@@ -88,12 +88,23 @@
     });
   }
 
+  /* THE ONES AT THIS STAR (2026-12-23, from the review). A jump leaves a
+   * follower waiting with the order standing, so `followers` can hold
+   * ships a star away. The formation is the ships that can be in it: the
+   * cap of three and the least distance count these, or three left at one
+   * star refused a fourth at the next with "three ships are on your wing
+   * already" and nobody on your wing. */
+  function followersHere(G) {
+    var here = G && G.here && G.here.id;
+    return followers(G).filter(function (r) { return !(r.star && here && r.star !== here); });
+  }
+
   /* The least for the formation as it stands: the worst of the followers,
    * each against the longest hull present, yours included. One ship that
    * needs room widens it for all of them, because the slots are multiples
    * of one distance. */
   function leastFor(G) {
-    var fs = followers(G);
+    var fs = followersHere(G);
     if (!fs.length) return KEEP_FLOOR;
     var big = G.ship && G.ship.hullId, bigLen = hullLenKm(big);
     fs.forEach(function (r) { if (hullLenKm(r.hullId) > bigLen) { big = r.hullId; bigLen = hullLenKm(big); } });
@@ -217,7 +228,7 @@
     if (rec.star && G.here && rec.star !== G.here.id) {
       return { ok: false, why: 'she is at ' + (rec.starName || 'another star') + ': she cannot cross the stars to you yet' };
     }
-    if (followers(G).length >= MAX) return { ok: false, why: 'three ships are on your wing already' };
+    if (followersHere(G).length >= MAX) return { ok: false, why: 'three ships are on your wing already' };
     if (!F.berthedWithYou(G, rec)) {
       var ps = G.ship ? parkedState(rec, sys, t, G.ship.pos) : null;
       var d = ps ? V.dist(ps.pos, G.ship.pos) : Infinity;
@@ -418,6 +429,29 @@
     sys._ships = null;
   }
 
+  /* LEAVING A CLAMP, SHE PAYS FOR IT (2026-12-23, from the review). Off a
+   * berth no rent runs (Fleet.berthDue), so whole weeks owed and not yet
+   * settled were forgiven the moment she lifted: three weeks on the clamp,
+   * Follow me, and the port was never paid. The port is settled as she
+   * leaves, the way Fleet.settle does it at a desk: paid if you can, and
+   * carried as arrears on her record if you cannot. */
+  function leaveBerth(G, rec, lines) {
+    var F = global.Fleet, s = G.ship;
+    if (!F || !F.berthDue || F.offBerth(rec)) return;
+    var due = F.berthDue(rec, G.t);
+    rec.berthTo = due.berthTo;
+    var owe = (rec.arrears || 0) + due.cr;
+    if (!(owe > 0)) return;
+    if (s && s.credits >= owe) {
+      s.credits -= owe;
+      rec.arrears = 0;
+      lines.push('Berth ' + owe + ' cr  ·  ' + rec.name + ' leaving ' + (rec.portName || 'her clamp'));
+    } else {
+      rec.arrears = owe;
+      lines.push(rec.name + ' leaves ' + (rec.portName || 'her clamp') + ' owing ' + owe + ' cr berthing');
+    }
+  }
+
   function lift(G, sys, rec, st) {
     var spec = specFor(G, rec, sys, st);
     /* PLACED AT THIS INSTANT. Sim steers a flown ship on the footing that
@@ -560,6 +594,7 @@
         from = V.addScaled(ps.pos, V.scale(V.sub(ship.pos, ps.pos), 1 / d), R + LIFT_OUT_KM);
       }
       var toYou = V.sub(ship.pos, from), tl = V.len(toYou);
+      leaveBerth(G, rec, lines);
       lift(G, sys, rec, { pos: from, vel: ps.vel, fwd: tl > 1e-6 ? V.scale(toYou, 1 / tl) : ship.fwd, up: ship.up })
         .slot.off = slotOff(f.id, place, keep);
     }
@@ -619,6 +654,7 @@
     canFollow: canFollow, follow: follow, hold: hold, words: words,
     specOf: specOf, specFor: specFor, outOfPlaceKm: outOfPlaceKm, nearestBody: nearestBody,
     stow: stow, sync: sync, carry: carry, onJump: onJump,
-    BEHIND_KM: BEHIND_KM, BEHIND_S: BEHIND_S, fallingBehind: fallingBehind
+    BEHIND_KM: BEHIND_KM, BEHIND_S: BEHIND_S, fallingBehind: fallingBehind,
+    followersHere: followersHere
   };
 })(typeof window !== 'undefined' ? window : globalThis);
