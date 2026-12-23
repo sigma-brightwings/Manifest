@@ -237,6 +237,12 @@
     panel = el('div', { id: 'devh' }, [
       el('span', { 'class': 'tag', text: 'DEV' }),
       el('div', { text: 'Developer harness  ·  Ctrl+` to close' }),
+      /* Back to the launcher (2026-12-19), on the Electron dev run that has
+       * the plans bridge; a browser has no launcher to go back to. Named
+       * "window" since 2026-12-23: the LAUNCH section's "Launcher…" below
+       * is the other one, the in-page scenario form (devlaunch.js), and two
+       * buttons with one name is a coin toss. */
+      global.PlansBridge ? el('button', { text: 'Launcher window', title: 'seed, start, the four designers, tests and the crash log', on: { click: function () { global.PlansBridge.openLauncher(); } } }) : el('span'),
       st,
       el('h4', { text: 'LAUNCH' }),
       el('button', { text: 'Launcher…', on: { click: function () { toggle(); launcher(true); } } }),

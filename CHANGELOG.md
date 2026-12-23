@@ -40,6 +40,59 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-19, merged 2026-12-23: the launcher window and the station and ship designers, plan 1 of 3)
+
+- **The developer launcher.** On a developer's run (from source, or the
+  built app started with `--dev`) a launcher opens before the game: seed,
+  start (normal, mining, showcase, arrival), the developer panel, Play,
+  the four designers, the plans folder, Run tests with its output, and the
+  crash log. A release still opens the game directly. It stands aside
+  when the command line already says what to start: `--launcher` (the
+  in-page scenario launcher of 1.9.0-a, which kept that flag), `--scenario=`,
+  `--workshop`, `--seed=` or `--showcase`. `--launcher-window` asks for it
+  outright, `--no-launcher` refuses it. In the developer's panel it is
+  **Launcher window**, beside the scenario form's **Launcher…**.
+  `tools/make-dev-shortcut.ps1` makes a "Manifest (dev)" desktop shortcut.
+- **The station and ship designers.** Ground, Orbit, Floating (water or
+  cloud) and Ship, inside the game. Pieces come in Astra's groups (entry,
+  berths, elevators, concourses, interstitial, crew ways) and from the game
+  itself: every hull type is a berth, every module kind and every
+  subsystem is a section, and a console belongs to its room type (the
+  survey room serves stellar cartography and geophysics alike). Stamps lay
+  down the usual arrangements: a berth row, a concourse block, a lift core.
+  The 45-degree angled cargo elevator, the vertical pad lift, cargo and
+  passenger lifts, stairs and inclined ladders join decks; doors come as
+  doors, blast doors (wall-wide, as the bays have), airlocks and hatches.
+- **Checks in words.** Every room reachable from the entry; every berth
+  flyable by a ship of its size (berths and gaps sized from the measured
+  hulls); crew elevators and catwalks only once the entry and the ship
+  paths pass. **The power flow chart**: power runs from the reactor
+  outward through the hallways, and an instrument with no powered path, or
+  no mount on the hull edge, is carried, not usable, with the reason.
+- **Rule settings that work together.** Berth counts by size and their
+  order, read by the generator for orbital and ground ports, each from its
+  own kind's rules; the defaults are the old numbers, so no station has
+  moved. One share per kind says how often a plan stands in. The market
+  desk, crew hall and bar are not switches: hiring, trade and talk depend
+  on them, so every station plan must have them, and the check says why.
+  Plans say which roles and sizes they suit.
+- **Plans are files** in `data/stations/`, saved through a bridge that only
+  a developer's run has and that reaches that one folder. `npm run plans`
+  bakes the finished ones into `src/station-plans.js`. Walk it puts you on
+  foot in the plan.
+
+### Changed (2026-12-19, merged 2026-12-23: one mining laser on the arms)
+
+Astra: "let them fit mining lasers again, but one mining laser, not
+multiple".
+
+- **The two hulls with grab arms take one mining laser again**, and refuse
+  a second with the reason ("carries one mining laser at most - her arms
+  do the rest"). Swapping the one she has is a swap, not a second.
+
+**Saves:** unaffected. Plans are files, not saves, and the designer reads
+or writes no save while it is open.
+
 ### Changed (2026-12-23, the Carrier keeps her 300 m)
 
 Astra, asked how 1.9.0 should hold the Carrier's launch deck against the
@@ -2510,8 +2563,8 @@ playtesting.
 
 ### Changed (2026-12-16)
 
-- **Grab arms are for building stations.** The Bollard and the Hawser no
-  longer take a mining laser. One already fitted stays. The Normal mining
+- **Grab arms are for building stations.** The Bollard and the Hawser
+  carry one mining laser at most; their arms do the rest. The Normal mining
   start flies a Talon instead, worth the same in all, with three times the
   hold.
 
