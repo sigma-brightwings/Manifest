@@ -8845,7 +8845,7 @@
     if (!r.holding && G.ship.landed && G.ship.landedAt && G.ship.landedAt.pad) {
       var pp = G.sys.byId[G.ship.landedAt.pad];
       G.wLevelWarned = false; G.liftWarned = false;
-      say('On the pad' + (pp ? ' at ' + pp.name : '') + '  —  ' + shipFrameFirst() + 'R starts the drive and lifts her straight up', 6);
+      say('On the pad' + (pp ? ' at ' + pp.name : '') + '  —  ' + shipFrameFirst() + 'R starts the drive and lifts her straight up' + shipFrameNote(), 6);
     }
     return !!r.holding;
   }
@@ -8859,9 +8859,17 @@
    * frame is not reset by a landing, a docking or a new career (see the
    * climb lesson in tutorial.js, which lost a test ship to the same thing
    * on W), so a pilot who flew her burns in ORBITAL arrives on the pad in
-   * it. The words that promise "straight up" say which frame first. */
+   * it. The words that promise "straight up" said which frame first.
+   *
+   * Since 2026-12-23 lift-off switches to the SHIP frame itself (the landed
+   * branch below), so "R lifts her straight up" is true whatever frame she
+   * is standing in and there is nothing to press first. In ORBITAL the
+   * line says the frame will change, so the change is not a surprise. */
   function shipFrameFirst() {
-    return G.flightMode === 'orbital' ? '/ for the SHIP frame first, then ' : '';
+    return '';
+  }
+  function shipFrameNote() {
+    return G.flightMode === 'orbital' ? '  (lift-off switches to the SHIP frame)' : '';
   }
 
   /* Is the pilot asking for thrust this frame? (Kept for the hold's
@@ -9602,12 +9610,20 @@
           G.ship.drive = null;
           G.ship.settled = false;
           G.warpIndex = 0;
-          /* Off the ground in the ORBITAL frame, R stops being up this
-           * frame (shipFrameFirst has the measurement). Said here because
-           * this is every lift-off - a pad, open ground, a rock - and the
-           * one moment the warning can still be acted on. */
-          if (G.flightMode === 'orbital') say('Lift-off  —  ORBITAL frame: R is across your orbit now, not up. / for SHIP', 6);
-          else say('Lift-off', 3);
+          /* LIFT-OFF IS FLOWN IN THE SHIP FRAME (Astra, 2026-12-23:
+           * "Lift-off switches to SHIP frame"). Off the ground in the
+           * ORBITAL frame R stops being up this very frame - it is across
+           * her orbit, level with the ground (shipFrameFirst has the
+           * measurement: 36 m up, 90 m sideways, lost at 67 m/s). From
+           * 2026-12-21 that was only said, here and on the pad, and a
+           * warning that has to be read and acted on in the second she
+           * leaves the ground is a poor guard. So the frame is changed for
+           * her, on every lift-off - a pad, open ground, a rock - and she
+           * is told, with the key that takes her back when she is clear. */
+          if (G.flightMode === 'orbital') {
+            G.flightMode = 'ship';
+            say('Lift-off  —  SHIP frame: R is up. / for ORBITAL once you are clear', 6);
+          } else say('Lift-off', 3);
         } else if (lo.g && !G.liftWarned) {
           G.liftWarned = true;
           say(lo.max > lo.g

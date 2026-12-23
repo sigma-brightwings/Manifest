@@ -40,6 +40,27 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-23, lift-off is flown in the SHIP frame)
+
+Astra's choice: *"Lift-off switches to SHIP frame"*. `R` is up in the SHIP
+frame only. In the ORBITAL frame it lifts her off the ground and is then
+across her orbit, level with the ground, and the frame is not reset by a
+landing or a docking: measured off the pad at Groundside Bunker with `R`
+held, 36 m up, 90 m sideways in ten seconds, lost at 67 m/s. Since
+2026-12-21 that was said, on the pad and at lift-off, and a warning that has
+to be read and acted on in the second she leaves the ground is a poor guard.
+
+- **Leaving the ground in the ORBITAL frame switches her to the SHIP
+  frame**, on every lift-off (a launch pad, open ground, a rock), and says
+  *"Lift-off — SHIP frame: R is up. / for ORBITAL once you are clear"*.
+  The same run now: 2 km up in 20 s, 4 m aside.
+- The pad's line no longer asks for `/` first; in ORBITAL it adds
+  *"(lift-off switches to the SHIP frame)"*. Halloway's climb lesson says
+  the same and its goal is plain *"hold R"*.
+- No key changes. `/` swaps frames as before, in flight too.
+
+Saves: nothing in a save changes.
+
 ### Changed (2026-12-22, the jump's tear is shattered glass)
 
 Astra: the tear on entering slipspace was "too sci-fi looking for the low
