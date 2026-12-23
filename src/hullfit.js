@@ -213,8 +213,8 @@
      58.4
     ],
     "ground": -34.44,
-    "drop": 45.978,
-    "dropRoom": 46,
+    "drop": 40.778,
+    "dropRoom": 41,
     "mode": "lift",
     "rampLen": 2.6,
     "miss": "80/3050"

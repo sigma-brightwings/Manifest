@@ -572,18 +572,23 @@ check('the five XL hulls have a lift, and nothing else does', decked.join(',') =
 var multi = ids.filter(function (id) { return !!R.shipInterior(ship(id)).plan.decks; }).sort();
 check('the XL hulls have more than one deck; the Crawler an engineering flat as well', multi.join(',') === 'capital,carrier,crawler,leviathan,meridian', multi.join(','));
 var cw = R.shipInterior(ship('crawler')).plan;
-check('the Crawler\'s flat: a reactor, its control room and auxiliary machinery, under her junction',
+/* 2026-12-23, Astra: "Three decks, one of which is the reactor room and
+ * below that, the crew quarters, FTL-radio room, an OPS section for
+ * engineering" - and the holds under them. Her flat is deck 1 now, right
+ * under the cockpit, on the lift; no junction, no tram, no stair. */
+check('the Crawler\'s flat: a reactor, its control room and auxiliary machinery, deck 1 under her cockpit, on her lift',
       ['reactor', 'reactorctl', 'aux'].every(function (k) { return cw.rooms.some(function (r) { return r.deck === 'flat' && r.sub === k; }); }) &&
-      cw.deckY.flat < cw.deckY.junction && cw.items.some(function (it) { return it.kind === 'climb' && it.deck === 'junction' && it.to === 'flat'; }));
+      cw.deckOrder.join(',') === 'bridge,flat,crew,main' && cw.deckY.junction === undefined && !cw.tram &&
+      cw.doors.some(function (d) { return d.id === 'lift-flat' && d.lift; }));
 var badDeck = [];
 decked.forEach(function (id) {
   var p = R.shipInterior(ship(id)).plan, order = p.deckOrder;
   /* The naval decks (2026-11-23) stop at every deck the layout gives her
    * lift; the Crawler's stay as they were. */
-  var want = p.naval ? null : 'bridge,main,junction';
+  var want = SD.STACK[id] ? 'bridge,flat,crew,main' : p.naval ? null : 'bridge,main,junction';
   if (want && order.join(',') !== want) badDeck.push(id + ' stops ' + order.join(','));
   if (p.naval && (order[0] !== 'bridge' || order.indexOf('main') < 0 || order.length < 3)) badDeck.push(id + ' naval stops ' + order.join(','));
-  if (Math.abs(p.deckY.bridge - p.deckY.main - SD.TOWER[id]) > 1e-9) badDeck.push(id + ' tower');
+  if (Math.abs(p.deckY.bridge - p.deckY.main - (SD.STACK[id] ? SD.STACK[id].main : SD.TOWER[id])) > 1e-9) badDeck.push(id + ' tower');
   for (var i = 1; i < order.length; i++) if (!(p.deckY[order[i]] < p.deckY[order[i - 1]])) badDeck.push(id + ' order of floors');
   order.forEach(function (dk, hi) {
     var dp = p.decks[dk];
@@ -618,7 +623,10 @@ decked.forEach(function (id) {
    * on the naval decks, on her engineering deck with the tram. */
   var engs = p.rooms.filter(function (r) { return r.kind === 'engine'; });
   var nEng = p.rooms.filter(function (r) { return r.kind === 'naval' && r.sub === 'engine'; });
-  if (p.naval && !p.naval.flat) {
+  if (SD.STACK[id]) {
+    /* OPS, across her crew deck's passage's aft end. */
+    if (engs.length !== 1 || engs[0].deck !== 'crew' || !engs[0].ops) badDeck.push(id + ' OPS');
+  } else if (p.naval && !p.naval.flat) {
     if (!nEng.length || (p.tram && !nEng.every(function (r) { return r.deck === p.tram.deck; }))) badDeck.push(id + ' naval engine room');
   } else if (engs.length !== 1 || engs[0].deck !== 'junction' || !(engs[0].z1 <= p.tram.z0)) badDeck.push(id + ' engine room');
   /* A long spine, unless her hull is not there to hold one (shipdeck.js
@@ -628,7 +636,7 @@ decked.forEach(function (id) {
   var spineFit = p.fitted && p.fitted.shortened && p.fitted.shortened.spine;
   if (p.tram && !(p.tram.z1 - p.tram.z0 >= 30) && !spineFit) badDeck.push(id + ' spine ' + (p.tram.z1 - p.tram.z0));
   if (p.tram && spineFit && !(p.tram.z1 - p.tram.z0 >= 4)) badDeck.push(id + ' fitted spine ' + (p.tram.z1 - p.tram.z0));
-  if (!p.tram && !p.naval) badDeck.push(id + ' no tram');
+  if (!p.tram && !p.naval && !SD.STACK[id]) badDeck.push(id + ' no tram');
   if (!p.decks.main.items.some(function (it) { return it.kind === 'hatch'; })) badDeck.push(id + ' no hatch on the main deck');
   if (p.decks.main.rooms.some(function (r) { return r.kind === 'cockpit'; })) badDeck.push(id + ' cockpit below');
   /* Below the junction, the hangar clears it: its roof is under the
@@ -811,10 +819,13 @@ ids.forEach(function (id) {
   } else {
     /* Or, on a hull whose own rooms are hosted in her decks (shipdeck.js
      * HOSTED, 2026-12-21), off one of the band's starboard passageways. */
-    var offPass = dr.a === 'passage' || (home.hosted && /^nv-passage/.test(dr.a));
+    /* Or her crew deck's passage, on the Crawler (shipdeck.js STACK,
+     * 2026-12-23: "the crew quarters, FTL-radio room, an OPS section"). */
+    var stacked = !!SD.STACK[id];
+    var offPass = dr.a === 'passage' || (home.hosted && /^nv-passage/.test(dr.a)) || (stacked && dr.a === 'crew-passage');
     if (rooms.length !== 1 || home.low || home.label !== 'Life support' || dr.label !== 'Life support door' || !offPass || home.side !== 1)
       lsRoom.push(id + ' not a room off the passage to starboard');
-    if (p.decks && home.deck !== 'main') lsRoom.push(id + ' on the ' + home.deck + ' deck');
+    if (p.decks && home.deck !== (stacked ? 'crew' : 'main')) lsRoom.push(id + ' on the ' + home.deck + ' deck');
   }
   /* In front of it, facing aft (crouched in a crawlspace), E is it. */
   var dp = p.decks ? p.decks[it.deck] : p;
@@ -842,7 +853,7 @@ ids.forEach(function (id) {
   if (d.meshes.room.v.some(function (v) { return !v.every(isFinite); })) lsMesh.push(id + ' NaN');
 });
 check('every hull has exactly one life support console, facing into its room', !lsCount.length, lsCount.join(', '));
-check('M and up: a Life support room off the passage to starboard, its own sliding door, on the main deck of a decked hull', !lsRoom.length, lsRoom.join(', '));
+check('M and up: a Life support room off the passage to starboard, its own sliding door, on the main deck of a decked hull (the Crawler\'s crew deck)', !lsRoom.length, lsRoom.join(', '));
 check('S: a service crawlspace through a hatch in the cockpit, aft of the seat, on the cockpit floor, its deckhead between a crouched eye and a standing one',
       !lsS.length, lsS.join(', '));
 check('in front of the console, E is the console; and its screen faces whoever works it', !lsFace.length, lsFace.join(', '));
@@ -876,7 +887,11 @@ function radioFaults(shp, tag) {
   var o = radioOf(shp), out = [];
   if (o.its.length !== 1 || o.rooms.length !== 1 || !o.dr || !o.dr.slide) return [tag + ' has ' + o.its.length + ' consoles, ' + o.rooms.length + ' rooms'];
   var it = o.its[0];
-  var has = fill(o.bp, o.p.spawn, true);            // upright, from where you stand up out of the seat
+  /* From where you stand up out of the seat; on a deck the seat is not on
+   * (the Crawler's crew deck), from that deck's lift car, which the seat's
+   * deck reaches by its own lift (checked above, deck by deck). */
+  var lc = o.bp !== o.p && o.bp.floorY !== o.p.floorY ? o.bp.rooms.filter(function (r) { return r.kind === 'lift'; })[0] : null;
+  var has = fill(o.bp, lc ? { x: 0, z: (lc.z0 + lc.z1) / 2 } : o.p.spawn, true);
   /* The fill's grid is 20 cm on a hull with naval compartments (the
    * reactor block), so one point 5 cm clear of the desk can fall in a cell
    * that is not: any of the floor in front of the desk will do, and the
@@ -907,7 +922,10 @@ ids.forEach(function (id) {
   if (o.rooms.length !== 1 || o.its.length !== 1) return;
   var rr = o.rooms[0], it = o.its[0], pas = p.rooms[1];
   if (it.label !== 'FTL radio' || rr.label !== 'Radio room' || !p.radio || p.radio.room !== 'radio' || p.radio.console !== it) rdOne.push(id + ' names');
-  if (LIFT[id]) {
+  if (SD.STACK[id]) {
+    /* Her crew deck's, to port, off its passage (2026-12-23). */
+    if (rr.deck !== 'crew' || rr.side !== -1 || o.dr.a !== 'crew-passage') rdPlace.push(id + ' not off the crew passage to port');
+  } else if (LIFT[id]) {
     if (rr.deck !== 'bridge' || rr.side !== -1 || o.dr.a !== 'lobby') rdPlace.push(id + ' not off the lobby to port');
   } else {
     if (rr.side !== 1 || o.dr.a !== 'passage' || rr.low || (p.decks && rr.deck !== 'main')) rdPlace.push(id + ' not off the passage to starboard');
@@ -948,7 +966,7 @@ ids.forEach(function (id) {
   if (o.d.meshes.room.v.filter(function (v) { return inRoom(v) && Math.abs(v[1] - (fy + it.desk)) < 0.005 && v[2] < it.counter[3] + 0.01; }).length < 4) rdMesh.push(id + ' no desk');
 });
 check('every hull has one radio room, one FTL radio in it, reached on foot from the seat, and E there is the radio', !rdOne.length, rdOne.join(', '));
-check('lift hulls: off the lobby to port on the bridge deck; every other hull: last down the starboard wall of the passage', !rdPlace.length, rdPlace.join(', '));
+check('lift hulls: off the lobby to port on the bridge deck; the Crawler: off her crew deck\'s passage to port; every other hull: last down the starboard wall of the passage', !rdPlace.length, rdPlace.join(', '));
 check('sized for her class, and never fitted narrower than 1.1 m', !rdSize.length, rdSize.join(', '));
 check('every radio room is inside her hull, floor to deckhead', !rdHull.length, rdHull.join(', '));
 check('and it cost no hull a room', !rdCost.length, rdCost.join(', '));
