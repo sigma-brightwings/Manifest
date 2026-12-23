@@ -237,6 +237,31 @@ ok(checked >= 2, 'checked at ' + checked + ' modelled stations');
   ok(cars.length > 0 && !up.length && hid.join() === (id === 'ring-m' ? '2 ringLiftPlatform' : ''),
      id + ': ' + (id === 'ring-m' ? 'the heavy bay\'s stand is away while its lift platform is called, and only it, and only then' : 'no stand goes for a carriage'));
 });
+/* AND THE STATION IS DRAWN SO, not only judged so: standAway could be right
+ * with nothing asking it. What drawStationModel hands the graphics card,
+ * the stands picked out of it: from outside, and from in the heavy bay's
+ * compartment, whether the doors that run are the heavy bay's or another
+ * bay's. */
+(function () {
+  var had = global.GLWorld, seen;
+  var v3 = global.V.v3 || function (x, y, z) { return { x: x, y: y, z: z }; }, sun = v3(0, 0, 1);
+  var frame = { pos: v3(0, 0, 0), right: v3(1, 0, 0), up: v3(0, 1, 0), fwd: v3(0, 0, 1) };
+  global.GLWorld = { available: true, queueMesh: function (cam, frame, mesh) { seen.push(mesh); return true; } };
+  function drawn(doors, section) {
+    seen = [];
+    Render.drawStationModel(null, null, frame, 3, sun, 'ring-m', null, doors, section);
+    return [0, 1, 2, 3, 4].filter(function (k) { return seen.indexOf(Render.berthDressing('ring-m', k, 3)) >= 0; }).join();
+  }
+  var called = { node: 'ringLiftPlatform', f: 0 }, sec = Render.sectionAt('ring-m', Render.berthDressing('ring-m', 2, 3).stand.o);
+  try {
+    var still = [0, 2].map(function (b) { return drawn({ open: 0, inner: 0, berth: b, car: null }); });
+    var ride = [0, 2].map(function (b) { return drawn({ open: 0, inner: 0, berth: b, car: called }); });
+    ok(still.join('|') === '0,1,2,3,4|0,1,2,3,4' && ride.join('|') === '0,1,3,4|0,1,3,4', 'ring-m drawn whole: every stand, and all but the heavy bay\'s while its lift is called (' + still.join('|') + ' then ' + ride.join('|') + ')');
+    var inStill = [0, 2].map(function (b) { return drawn({ open: 0, inner: 0, berth: b, car: null }, sec).split(',').indexOf('2') >= 0; });
+    var inRide = [0, 2].map(function (b) { return drawn({ open: 0, inner: 0, berth: b, car: called }, sec).split(',').indexOf('2') >= 0; });
+    ok(sec >= 0 && inStill.join() === 'true,true' && inRide.join() === 'false,false', 'and the same drawn from in its own compartment');
+  } finally { global.GLWorld = had; }
+}());
 /* The Syndicate yards' floor throats: the stand lies on the bay's own
  * doors, and she comes in up through them. (Which stands do: liftrecess.) */
 var onDoors = { overCar: null, onDoorsOf: 2 };

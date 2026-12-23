@@ -201,7 +201,7 @@ try {
   /* ---- 3. GEAR ON THE DECK IN A BAY THAT OPENS UP OR DOWN --------------- */
   console.log('--- in a bay that opens up or down she stands on her gear ---');
   let vertical = 0, through = 0, wrongFlag = [], notLevel = [], rollIn = [], noDeck = [], noRoom = [], moved = [];
-  let stands = 0, across = [], sheets = [], tipped = [], buried = [], doorsOf = [];
+  let stands = 0, across = [], sheets = [], tipped = [], buried = [], doorsOf = [], carOf = [];
   /* How square a box is: 1, or 0 for a sheet. */
   const boxy = function (v, i) {
     const e = [v[i + 1], v[i + 2], v[i + 4]].map(function (q) { return [q[0] - v[i][0], q[1] - v[i][1], q[2] - v[i][2]]; });
@@ -234,6 +234,7 @@ try {
         for (let q = 0; q + 8 <= dress.v.length; q += 8) if (!(boxy(dress.v, q) > 0.1)) { sheets.push(id + ' b' + b); break; }
         if (off.vertical && Math.abs(sf[2]) + Math.abs(sr[2]) > 1e-9) tipped.push(id + ' b' + b);
         if (dress.onDoorsOf !== null) doorsOf.push(id + ' b' + dress.onDoorsOf);
+        if (dress.overCar) carOf.push(id + ' b' + b + ' ' + dress.overCar);
         /* A level plate over a throat's sloping floor, between its walls:
          * from over its middle to every edge and corner of it, a metre up,
          * nothing of the station is in the way. */
@@ -308,6 +309,9 @@ try {
   check('level where she is laid level', tipped.length === 0, tipped.join(', '));
   check('clear of the floor and the walls it lies between, at the smallest station', buried.length === 0, buried.join(', '));
   check('a stand on its own doors knows it: the Syndicate yards\' six throats and no other', doorsOf.length === 6 && doorsOf.every(function (q) { return /^yard-syn/.test(q); }), doorsOf.join(', '));
+  /* The stand goes while that car is called (Render.standAway), so a stand
+   * wrongly thought to be on one would blink out under a parked ship. */
+  check('a stand on a lift knows it: every ring\'s heavy bay and no other', carOf.length === 9 && carOf.every(function (q) { return /^ring-.* ringLiftPlatform$/.test(q); }), carOf.join(', '));
   check('and no box of any stand is a sheet', sheets.length === 0, sheets.join(', '));
 
   /* ---- 5. AT REST THE CAR IS IN ITS RECESS -------------------------------
