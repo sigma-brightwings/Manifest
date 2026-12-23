@@ -9559,7 +9559,12 @@
       [62, ui.globe ? 'GLOBE' : 'FLAT', function () { ui.globe = !ui.globe; }, { hot: !!ui.globe }],
       onRes ? [86, 'STYLE ' + SCAN_STYLES[ui.style | 0], function () { ui.style = ((ui.style | 0) + 1) % SCAN_STYLES.length; }, {}] : null,
       [94, 'SWEEP ' + SWEEPS[ui.sweep | 0], function () { ui.sweep = ((ui.sweep | 0) + 1) % SWEEPS.length; }, {}],
-      [58, 'ZOOM ' + vw.z + 'x', function () { scanZoom(1); }, { hot: vw.z > 1 }],
+      /* ZOOM OUT HAS A BUTTON TOO (2026-12-23). Astra: "the zoom button
+       * needs a zoom - button next to it". ZOOM only ever stepped in, and
+       * at the top step did nothing, so a pilot with no wheel and no
+       * reason to guess the - key was stuck in close. */
+      [66, 'ZOOM ' + vw.z + 'x +', function () { scanZoom(1); }, { hot: vw.z > 1 }],
+      [24, '\u2212', function () { scanZoom(-1); }, { hot: false }],
       onMag ? [70, ui.lines ? 'LINES on' : 'LINES off', function () { ui.lines = !ui.lines; }, { hot: ui.lines }] : null,
       onRes ? [104, fcid ? (Sv.NAMES[fcid] || fcid).toUpperCase().substr(0, 12) : 'ALL COMMODS',
                function () { ui.filter = (ui.filter + 1) % SCAN_FILTERS.length; }, {}] : null
