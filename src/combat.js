@@ -11161,6 +11161,16 @@
     /* On a trading firm's book (tradingfirm.js): her hold is the firm's
      * money, and stepping into her would walk off with it. */
     if (rec.trade) return 'the ' + rec.name + ' is trading for a firm — stand her down at their office first';
+    /* OFF A BERTH (2026-12-23, wing.js): flying with you, or in orbit. Her
+     * record still names her last port, and it may be this one, but there
+     * is no hatch on this clamp to step through. Each says how she gets
+     * to one. */
+    var Flt = global.Fleet;
+    if (Flt && Flt.offBerth && Flt.offBerth(rec)) {
+      if (rec.follow && rec.follow.live) return 'the ' + rec.name + ' is on your wing — dock, and she berths with you';
+      return 'the ' + rec.name + ' is ' + (rec.orbit.off ? 'lying off ' : 'in orbit about ') + rec.orbit.name +
+             ' — order her to a port first';
+    }
     if (!s || !s.docked || rec.port !== s.docked ||
         (rec.star && G.here && rec.star !== G.here.id)) {
       return 'the ' + rec.name + ' is at ' + (rec.portName || 'another port') +

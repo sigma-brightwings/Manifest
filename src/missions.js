@@ -1460,7 +1460,11 @@
     var Fleet = global.Fleet;
     if (!Fleet || !rec || !m) return 'no such ship';
     if (rec.order) return 'she is under way';
-    if (!port || rec.port !== port.id) return 'you have to be on the same clamp as her';
+    /* ...and she has to be ON it: a ship on your wing or in orbit still
+     * names her last port (Fleet.offBerth, 2026-12-23). */
+    if (!port || rec.port !== port.id || (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec))) {
+      return 'you have to be on the same clamp as her';
+    }
     if (rec.star && G.here && rec.star !== G.here.id) return 'she is at another star';
     if (m.carrier === rec.id) return 'already aboard her';
     if (m.carrier) return 'aboard another of your ships';
@@ -1530,7 +1534,11 @@
     var Sim = global.Sim, Combat = global.Combat;
     if (!rec || !m || m.carrier !== rec.id) return 'not aboard her';
     if (rec.order) return 'she is under way';
-    if (!port || rec.port !== port.id) return 'you have to be on the same clamp as her';
+    /* ...and she has to be ON it: a ship on your wing or in orbit still
+     * names her last port (Fleet.offBerth, 2026-12-23). */
+    if (!port || rec.port !== port.id || (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec))) {
+      return 'you have to be on the same clamp as her';
+    }
     if (m.type === 'passage') {
       var seats = Combat ? Combat.seatsFree(G.ship) : 0;
       if ((m.souls || 0) > seats) return 'needs ' + m.souls + ' berths, you have ' + seats + ' free';

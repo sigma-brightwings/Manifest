@@ -22308,6 +22308,9 @@
     var HL = global.Combat && global.Combat.HULLS;
     var here = G.fleet.filter(function (r) {
       var h = HL && HL[r.hullId];
+      /* Off a berth (on your wing, in orbit) she is not in the hangar. */
+      var FL = global.Fleet;
+      if (FL && FL.offBerth && FL.offBerth(r)) return false;
       return r.port === ship.docked && h && h.size === 'S';
     });
     here.slice(0, plan.hangarPads.length).forEach(function (r, i) {

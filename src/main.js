@@ -15800,6 +15800,9 @@
     var here = hangarPortId();
     (G.fleet || []).forEach(function (r) {
       if (r.port !== here) return;
+      /* On your wing or in orbit she is in no bay, though her record still
+       * names this port (Fleet.offBerth, 2026-12-23). */
+      if (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(r)) return;
       if (r.star && G.here && r.star !== G.here.id) return;
       out.push({ id: r.id, size: hullOf(r.hullId).size || 'M', name: r.name || hullOf(r.hullId).name || 'ship' });
     });
@@ -16260,6 +16263,7 @@
     var hereId = hangarPortId();
     (G.fleet || []).forEach(function (rec) {
       if (rec.port !== hereId) return;
+      if (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec)) return;   // not in a bay: see hangarShips
       if (rec.star && G.here && rec.star !== G.here.id) return;
       var stub = { hullId: rec.hullId, paint: rec.paint }, park = parkOf(stub);
       var k = seat('f|' + rec.id, RNG.hashString('berth|' + rec.id) % n, park);

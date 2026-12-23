@@ -127,9 +127,157 @@
     return [f.dir[0] * k + 0, f.dir[1] * k + 0, f.dir[2] * k + 0];
   }
 
+  /* ---- where she is when she is not at a berth -----------------------------
+   *
+   * A parked ship is at a port (rec.port). A ship that left a berth to fly
+   * with you and then stopped (you landed, you jumped, you told her to
+   * hold) is at no port: she is IN ORBIT, and `rec.orbit` says about what.
+   * It is its own field and not part of `rec.follow`, because Hold ends
+   * the following and she is still in orbit afterwards (the first draft of
+   * the design had it as `follow.at` and that could not survive a Hold).
+   *
+   * `rec.port` is left alone, as her last real port. A build that has
+   * never heard of this module reads her as berthed there, which is a
+   * kinder thing to find in an old save than a ship at no port at all.
+   *
+   * Two kinds, one field: about a WORLD she holds overhead, and off a PORT
+   * (`off: true`, one that could not take her hull) she lies fifty
+   * kilometres out, the way a heavy that never takes a berth does. */
+  function orbitOf(sys, bodyId) {
+    var b = sys && sys.byId ? sys.byId[bodyId] : null;
+    if (!b) return null;
+    var o = { body: b.id, name: b.name || 'a body' };
+    if (b.kind === 'station') o.off = true;
+    return o;
+  }
+  function homeBody(rec) { return rec ? (rec.orbit ? rec.orbit.body : rec.port) : null; }
+
+  /* How far from the body's centre she holds, km. Off a port: clear of
+   * its traffic. About a world: half a radius up, but never more than
+   * 1,000 km. PLAN CHANGE (2026-12-23): the plan said 1.5 radii + 50 flat.
+   * About a giant that is tens of thousands of km above anything you can
+   * be doing there, far outside the range she can rejoin you from
+   * (Sim.WAKE_RANGE, 3,000 km), so a ship left in orbit while you landed
+   * on a big world would never have come down to you again. */
+  var ORBIT_ALT_MAX = 1000, PORT_OFFING = 50;
+  function orbitRadiusKm(body) {
+    var R = body.radius || 0;
+    if (body.kind === 'station') return PORT_OFFING + 1.5 * R;
+    return R + Math.min(0.5 * R + 50, ORBIT_ALT_MAX);
+  }
+
+  /* Where a ship that is not live is, in this system: at her port, or in
+   * her orbit on the side of the body nearest `nearPos`. "Nearest you" is
+   * on purpose: she keeps station above wherever you are on that world,
+   * so the ship you left overhead is overhead when you lift, and not on
+   * the far side because the clock ran. Null if her body is not here. */
+  function parkedState(rec, sys, t, nearPos) {
+    var S = global.Sim, V = global.V;
+    var body = sys && sys.byId ? sys.byId[homeBody(rec)] : null;
+    if (!body || !S || !V) return null;
+    var bs = S.bodyState(body, sys, t);
+    if (!rec.orbit) return { pos: bs.pos, vel: bs.vel, body: body };
+    var dir = nearPos ? V.sub(nearPos, bs.pos) : null;
+    var len = dir ? V.len(dir) : 0;
+    dir = len > 1e-6 ? V.scale(dir, 1 / len) : { x: 1, y: 0, z: 0 };
+    return { pos: V.addScaled(bs.pos, dir, orbitRadiusKm(body)), vel: bs.vel, body: body };
+  }
+
+  function placeWords(rec) {
+    if (rec.orbit) return (rec.orbit.off ? 'lying off ' : 'in orbit about ') + rec.orbit.name;
+    return rec.portName || 'her berth';
+  }
+  function fmtKm(d) {
+    if (d >= 1e6) return (d / 1e6).toFixed(1) + ' million km';
+    return String(Math.round(d)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' km';
+  }
+
+  /* ---- the order ---------------------------------------------------------
+   *
+   * WHO MAY BE TOLD TO FOLLOW. The order of the refusals is the order a
+   * captain would ask the questions in: is she mine, is she free, is there
+   * anyone to fly her, is she held, can she reach me. Each is a sentence
+   * (CLAUDE.md doctrine 5), and the two that are limits of THIS STAGE say
+   * "yet" or "for now", so nobody takes them for the rule. */
+  function canFollow(G, rec, sys, t) {
+    var F = global.Fleet, S = global.Sim, V = global.V;
+    if (!rec) return { ok: false, why: 'no such ship' };
+    if (rec.partner) return { ok: false, why: rec.partner.name + '\'s ship: she is not yours to command' };
+    if (rec.follow) return { ok: false, why: 'she is following you already' };
+    if (rec.trade) return { ok: false, why: F.tradeWhy(G, rec) };
+    if (rec.work) return { ok: false, why: 'she is working ' + rec.work.siteName + ' - recall her first' };
+    /* Stage 4 lets Follow me replace a port order; until she can fly a leg
+     * that ends at you, the honest answer is to wait for the one she is on. */
+    if (rec.order) return { ok: false, why: 'she is under way for ' + rec.order.toName + ' - she can join you when she is alongside' };
+    if (!(rec.crew || []).length) return { ok: false, why: 'nobody is aboard to answer' };
+    if (!F.pilotOf(rec)) return { ok: false, why: 'nobody aboard can helm her' };
+    if (rec.arrears > 0) return { ok: false, why: 'the harbour will not release her — ' + rec.arrears + ' cr owed' };
+    if (rec.star && G.here && rec.star !== G.here.id) {
+      return { ok: false, why: 'she is at ' + (rec.starName || 'another star') + ': she cannot cross the stars to you yet' };
+    }
+    if (followers(G).length >= MAX) return { ok: false, why: 'three ships are on your wing already' };
+    if (!F.berthedWithYou(G, rec)) {
+      var ps = G.ship ? parkedState(rec, sys, t, G.ship.pos) : null;
+      var d = ps ? V.dist(ps.pos, G.ship.pos) : Infinity;
+      if (!(d <= S.WAKE_RANGE)) {
+        return { ok: false, why: 'she is at ' + placeWords(rec).replace(/^(in orbit about|lying off) /, '') +
+                                 (isFinite(d) ? ', ' + fmtKm(d) + ' off' : '') +
+                                 ': she can only join you from close by, for now' };
+      }
+    }
+    return { ok: true };
+  }
+
+  /* FOLLOW ME. One ship that needs more room widens the formation for all
+   * of them (leastFor), and the caller is told so it can say so. */
+  function follow(G, rec, sys, t) {
+    var can = canFollow(G, rec, sys, t);
+    if (!can.ok) return can;
+    rec.follow = { t0: t };
+    var f = formation(G), least = leastFor(G), raised = null;
+    if (least > f.keepKm + 1e-9) { G.formation = { id: f.id, keepKm: least }; raised = least; }
+    return { ok: true, raisedTo: raised };
+  }
+
+  /* HOLD. The following ends and she stays where she is: on her clamp, or
+   * in the orbit she was already waiting in. */
+  function hold(G, rec, sys, t) {
+    if (!rec) return { ok: false, why: 'no such ship' };
+    if (!rec.follow) return { ok: false, why: 'she is not following you' };
+    delete rec.follow;
+    return { ok: true, at: placeWords(rec) };
+  }
+
+  /* What the Fleet tab and her own report say of her, or null when this
+   * module has nothing to say (an ordinary parked ship, or one on a port
+   * order, a work order or a firm's book: those words are fleet.js's).
+   * `where: null` means "where the book already says she is". */
+  function words(G, rec, sys, t) {
+    if (!rec || rec.order || rec.work || rec.trade) return null;
+    if (!rec.follow && !rec.orbit) return null;
+    var F = global.Fleet;
+    if (rec.follow && rec.follow.live) {
+      var f = BY_ID[formation(G).id];
+      return { where: 'on your wing', doing: 'following: ' + f.name.toLowerCase(),
+               say: 'on your wing, ' + f.name.toLowerCase() };
+    }
+    if (rec.orbit) {
+      var w = placeWords(rec);
+      if (!rec.follow) return { where: w, doing: 'holding', say: w + ', holding' };
+      return { where: w, doing: 'following: waiting' + (rec.follow.why ? ': ' + rec.follow.why : ''),
+               say: w + ', waiting for you' };
+    }
+    var here = F && F.berthedWithYou(G, rec);
+    return { where: null,
+             doing: here ? 'following: she lifts when you do' : 'following: waiting at ' + placeWords(rec),
+             say: 'on the clamp at ' + placeWords(rec) + ', ready to lift with you' };
+  }
+
   global.Wing = {
     FORMATIONS: FORMATIONS, MAX: MAX, DEFAULT: DEFAULT, KEEP_STEP: KEEP_STEP, KEEP_MAX: KEEP_MAX,
     hullLenKm: hullLenKm, leastKm: leastKm, followers: followers, leastFor: leastFor,
-    formation: formation, setFormation: setFormation, slotOff: slotOff
+    formation: formation, setFormation: setFormation, slotOff: slotOff,
+    orbitOf: orbitOf, homeBody: homeBody, orbitRadiusKm: orbitRadiusKm, parkedState: parkedState,
+    canFollow: canFollow, follow: follow, hold: hold, words: words
   };
 })(typeof window !== 'undefined' ? window : globalThis);

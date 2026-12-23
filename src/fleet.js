@@ -127,8 +127,21 @@
     return add(G, rec);
   }
 
+  /* OFF A BERTH (2026-12-23, wing.js). A ship flying on your wing, or left
+   * in orbit when the flying stopped, is at no port; but `rec.port` still
+   * names her last one, so that a build without wing.js reads her as
+   * berthed there. Everything in THIS build that takes `rec.port` to mean
+   * "she is on that clamp" asks here first: the yard, the hangar, the
+   * berth board, the contract desk, taking command. Plain data, so it
+   * needs no Wing to answer. */
+  function offBerth(rec) {
+    return !!(rec && (rec.orbit || (rec.follow && rec.follow.live)));
+  }
+  /* The body a leg of hers starts from: the world she orbits, or her port. */
+  function homeBody(rec) { return rec.orbit ? rec.orbit.body : rec.port; }
+
   function at(G, portId) {
-    return list(G).filter(function (r) { return r.port === portId; });
+    return list(G).filter(function (r) { return r.port === portId && !offBerth(r); });
   }
 
   function byId(G, id) {
@@ -201,6 +214,10 @@
   /* Whole weeks only, remainder carried — the same reasoning as the
    * payroll: docking twice on a Tuesday is one week's rent, not two. */
   function berthDue(rec, t) {
+    /* Off a berth there is no clamp to pay for, and the clock runs on so
+     * the weeks away are never billed when she next takes one (wing.js).
+     * A following ship still ON her clamp pays for it like any other. */
+    if (offBerth(rec)) return { weeks: 0, cr: 0, berthTo: t };
     var from = (rec.berthTo == null) ? t : rec.berthTo;
     var weeks = Math.floor((t - from) / BERTH_WEEK);
     if (!(weeks > 0)) return { weeks: 0, cr: 0, berthTo: from };
@@ -515,17 +532,22 @@
   function canOrder(G, rec, sys, destId, remote) {
     if (!rec) return { ok: false, why: 'no such ship' };
     if (rec.order) return { ok: false, why: 'she is already under way' };
+    /* One order at a time: Follow me is ended by Hold, not overwritten by
+     * a port (wing.js, 2026-12-23). */
+    if (rec.follow) return { ok: false, why: 'she is following you - tell her to hold first' };
     if (rec.work) return { ok: false, why: 'she is working ' + rec.work.siteName + ' - recall her first' };
     if (rec.trade) return { ok: false, why: tradeWhy(G, rec) };
     if (!pilotOf(rec)) return { ok: false, why: 'nobody aboard can helm her' };
     if (!remote && rec.star && G && G.here && rec.star !== G.here.id) {
       return { ok: false, why: 'she is at ' + (rec.starName || 'another star') };
     }
-    if (!sys || !sys.byId || !sys.byId[rec.port]) {
+    if (!sys || !sys.byId || !sys.byId[homeBody(rec)]) {
       return { ok: false, why: 'her clamp is not in this system' };
     }
     if (!sys.byId[destId]) return { ok: false, why: 'no such port here' };
-    if (destId === rec.port) return { ok: false, why: 'she is already there' };
+    /* In orbit she is at no port, her last one included: sending her back
+     * in is an order like any other. */
+    if (destId === rec.port && !rec.orbit) return { ok: false, why: 'she is already there' };
     if (!(rec.thrusterFuel > 0)) return { ok: false, why: 'no reaction mass in her tanks' };
     /* THE HARBOUR HOLDS A HULL IN ARREARS. The clamp is the only leverage
      * the harbour master has, and a ship that could fly off owing rent is
@@ -577,12 +599,35 @@
 
   function planLeg(rec, sys, destId) {
     var Gen = global.Gen;
-    var A = sys.byId[rec.port], B = sys.byId[destId];
+    var A = sys.byId[homeBody(rec)], B = sys.byId[destId];
     var parent = Gen.commonParent(A, B, sys);
     var local = A.parentBody === B.parentBody;
     var ra = Gen.radiusAbout(A, parent, sys), rb = Gen.radiusAbout(B, parent, sys);
     var dist = local ? Math.max(Math.abs(ra - rb), (ra + rb) * 0.45)
                      : Math.sqrt(ra * ra + rb * rb);
+    /* FROM AN ORBIT (2026-12-23, wing.js). Two shapes the port-to-port
+     * arithmetic above has no answer for, because in both the origin is
+     * not a body going round the common parent:
+     *  - she orbits the very world the port belongs to. The world IS the
+     *    parent, and radiusAbout would hand back the world's own orbit of
+     *    its star: a hop of a few thousand km priced at an astronomical
+     *    unit. Her radius is her orbit's;
+     *  - she lies off the port she is being sent into. A and B are one
+     *    body, and the hop is her offing.
+     * Both are local. The route this makes is drawn from the centre of the
+     * body she orbits, since a route's ends are bodies; nobody is near
+     * enough to see that until stage 4 flies a leg from where she is. */
+    var W = global.Wing;
+    if (rec.orbit && W && W.orbitRadiusKm) {
+      if (A === B) {
+        local = true; parent = A.parentBody || sys.root;
+        dist = W.orbitRadiusKm(A);
+      } else if (A === parent) {
+        local = true;
+        ra = W.orbitRadiusKm(A);
+        dist = Math.max(Math.abs(ra - rb), (ra + rb) * 0.45);
+      }
+    }
     var lt = legTimes(rec, dist);
     return { from: A.id, to: B.id, toName: B.name, parentId: parent.id,
              local: local, distance: dist, accel: lt.accel, cruise: lt.cruise,
@@ -749,6 +794,10 @@
     if (rec.work) return { ok: false, why: 'she is already working ' + rec.work.siteName };
     if (rec.order) return { ok: false, why: 'she is already under way' };
     if (rec.trade) return { ok: false, why: tradeWhy(G, rec) };
+    /* A work loop runs out of a port and back to it (wing.js, 2026-12-23). */
+    if (rec.follow) return { ok: false, why: 'she is following you - tell her to hold first' };
+    if (rec.orbit) return { ok: false, why: 'she is ' + (rec.orbit.off ? 'lying off ' : 'in orbit about ') +
+                                             rec.orbit.name + ' - order her to a port first' };
     var p = pilotOf(rec);
     if (!p) return { ok: false, why: 'nobody aboard can helm her' };
     if (rec.star && G && G.here && rec.star !== G.here.id) {
@@ -1194,6 +1243,8 @@
        * not owed. */
       rec.berthTo = o.t0 + o.cruise;
       rec.order = null;
+      /* She is on a clamp again, whatever orbit she left for it (wing.js). */
+      rec.orbit = null;
       delete ROUTES[rec.id];
       var p = pilotOf(rec);
       lines.push(rec.name + ' is alongside at ' + o.toName +
@@ -1251,7 +1302,9 @@
     } else if (rec.order) {
       parts.push('for ' + rec.order.toName + ', alongside in ' + fmtEta(eta(rec, t)));
     } else {
-      parts.push('on the clamp at ' + (rec.portName || 'her berth'));
+      /* On your wing, in orbit, or ready to lift with you (wing.js). */
+      var Wr = global.Wing, wr = Wr && Wr.words ? Wr.words(G, rec, null, t) : null;
+      parts.push(wr ? wr.say : 'on the clamp at ' + (rec.portName || 'her berth'));
     }
     var tons = 0;
     for (var k in (rec.cargo || {})) tons += rec.cargo[k];
@@ -1322,6 +1375,7 @@
    * a ship under orders has left whatever clamp her record still names. */
   function berthedWithYou(G, rec) {
     return !!(G && G.ship && G.ship.docked && rec && rec.port === G.ship.docked && !rec.order &&
+              !offBerth(rec) &&
               !rec.work && !rec.trade && !(rec.star && G.here && rec.star !== G.here.id));
   }
 
@@ -1393,8 +1447,14 @@
           ? sys.byId[rec.port].name : (rec.portName || 'a port');
         doing = 'stored' + (rec.arrears > 0 ? ', ' + rec.arrears + ' cr berthing owed' : ', berth ' + berthFee(rec) + ' cr/week');
       }
+      /* Following you, or off a berth: wing.js has the words (2026-12-23).
+       * Null for every ship it has nothing to say about, and absent on a
+       * build without it, where she reads as berthed at her last port. */
+      var Wg = global.Wing, ww = Wg && Wg.words ? Wg.words(G, rec, sys, t) : null;
+      if (ww) { if (ww.where) where = ww.where; doing = ww.doing; }
       if (rec.starName) where += ', ' + rec.starName;
       var here = berthedWithYou(G, rec);
+      var off = offBerth(rec);
       out.ships.push({
         id: rec.id, name: rec.name, hullName: hull ? hull.name : rec.hullId,
         where: where, condition: hullPct(rec.hullHp, rec.hullId),
@@ -1405,6 +1465,8 @@
          * screen is not it. */
         command: rec.partner ? rec.partner.name + '\'s ship: she flies with you, but she is not yours to command'
                : here ? 'berthed here — walk to her hatch to take command'
+               : off && rec.follow ? 'to take command, dock: she berths with you'
+               : off ? 'to take command, order her to a port and walk to her hatch'
                : 'to take command, walk to her hatch where she\'s berthed'
       });
     });
@@ -1421,6 +1483,7 @@
   var Fleet = {
     berthedWithYou: berthedWithYou, overview: overview, fmtEta: fmtEta,
     record: record, list: list, add: add, park: park, at: at,
+    offBerth: offBerth, homeBody: homeBody, tradeWhy: tradeWhy,
     byId: byId, remove: remove, resale: resale, describe: describe,
     berthFee: berthFee, berthDue: berthDue, settle: settle, flagOf: flagOf,
     BERTH_WEEK: BERTH_WEEK, BERTH_CAP: BERTH_CAP,

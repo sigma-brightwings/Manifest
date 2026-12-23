@@ -1290,6 +1290,11 @@
       var where = (rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : '');
       if (rec.order) where = 'under way for ' + rec.order.toName + (rec.starName ? ', ' + rec.starName : '');
       else if (rec.work) where = 'working ' + rec.work.siteName + (rec.starName ? ', ' + rec.starName : '');
+      else {
+        /* On your wing or in orbit, she is not at her berth (wing.js). */
+        var Wg = global.Wing, ww = Wg && Wg.words ? Wg.words(G, rec, null, G.t) : null;
+        if (ww && ww.where) where = ww.where + (rec.starName ? ', ' + rec.starName : '');
+      }
       var why = null;
       if (!(rec.crew || []).length) why = 'nobody aboard to answer the set';
       else if (unplaced(G, rec)) why = UNPLACED;

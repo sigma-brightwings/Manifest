@@ -4898,7 +4898,8 @@
 
     /* WAITING AT THIS YARD, and on its slips. */
     var here = mine.filter(function (r) {
-      return !r.aboard && r.port === s.docked && (!r.star || !G.here || r.star === G.here.id);
+      return !r.aboard && r.port === s.docked && !(global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(r)) &&
+             (!r.star || !G.here || r.star === G.here.id);
     });
     if (here.length) {
       row('YOURS AT ' + (port.name || 'this yard').toUpperCase(),
@@ -5289,7 +5290,8 @@
          * same clamp — you cannot pass a crate to a ship across the
          * system any more than you can sell one to a market there. */
         var M = global.Missions, portHere = G.sys.byId[s.docked];
-        if (M && M.loadRefusal && portHere && rec.port === portHere.id) {
+        if (M && M.loadRefusal && portHere && rec.port === portHere.id &&
+            !(global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec))) {
           var held = G.missions || [];
           for (var mi = 0; mi < held.length; mi++) {
             (function (m) {
