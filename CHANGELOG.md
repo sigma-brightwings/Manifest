@@ -65,14 +65,23 @@ posted on the ship at all so maybe that can go under the F5 window."*
   with the launch deck's floor; down, with the stowage floor 10.8 m under
   it. A console at each well sends it down or brings it up (about 8 s).
   Your fleet's M hulls berthed at the port she is docked at stand on the
-  berths, at their own length, and ride with them. Every M hull fits but
-  the Corsair Runner and the Syndicate Heavy, which are too wide.
+  berths, at their own length, and ride with them.
 - **The bay is measured into her hull**, so it follows her if she is
   resized. Astra, on her length: *"Do something in between."* At 270 m, the
   shortest length that still keeps six M hulls, it fits with 10.1 m of
-  stowage and a 10.7 m launch deck; the Heron Heavy Shuttle and the
-  Enforcer no longer fit. Below about 255 m only the two narrowest do. Too
-  small for any M hull, she has no bay and the plan says why.
+  stowage and a 10.7 m launch deck. Below about 255 m only the two
+  narrowest M hulls fit. Too small for any M hull, she has no bay and the
+  plan says why.
+- **The wide M hulls fold for the berths** (2026-12-23). Astra: *"make the
+  ones that don't fit like the F35C or FA18 navy variant with folding or
+  telescoping surfaces to fit into the space of the M class berths."* On a
+  berth the Heron Heavy Shuttle, the Enforcer and the Syndicate Heavy fold
+  their outer wings straight up, like a carrier jet; the Corsair Runner's
+  wings are too long to fold under a deckhead, so they telescope in three
+  sections and the pod on her starboard wing moves in. All ten M hulls
+  now stand on a berth no wider than the Mule's 23.3 m, which fits a
+  270 m Carrier's 23.8 m berths. Only what stands on a berth changes:
+  they fly and dock as before, and M stays one class.
 - **The hoist.** An open lift in the middle of the gallery, between the
   berths, down to stowage. Its panel lists each deck once a berth, with an
   arrow for the gate you step out of: forward onto Berth 1, aft onto
@@ -82,7 +91,7 @@ posted on the ship at all so maybe that can go under the F5 window."*
 - **Saves:** unchanged and additive; nothing new is saved. A berth starts
   stowed and the hoist on the launch deck each time you board.
 - **Tests:** `test/deckselect.test.js` (11 checks) and
-  `test/launchdeck.test.js` (20 checks), both in the ships group; new
+  `test/launchdeck.test.js` (24 checks), both in the ships group; new
   checks in `test/liftshaft.test.js`, `test/fleettab.test.js` and
   `test/render.test.js`.
 ### Added (2026-12-21, the star's field, and the wind off it)

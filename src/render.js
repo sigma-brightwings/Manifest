@@ -22106,24 +22106,37 @@
   function berthCraft(ship, plan) {
     var G = global.Game, out = [];
     if (!G || !G.fleet || !ship.docked || !plan.launch) return out;
-    var HL = global.Combat && global.Combat.HULLS, F = global.HullFit || {};
-    var here = G.fleet.filter(function (r) {
+    var HL = global.Combat && global.Combat.HULLS;
+    var lb = plan.launch, b0 = lb.berths[0], L = lb.spec || {};
+    var room = { w: b0.x1 - b0.x0, l: b0.z1 - b0.z0, h: Math.min(L.head || Infinity, (L.drop || Infinity) - (L.slab || 0)) - 0.05 };
+    G.fleet.forEach(function (r) {
       var h = HL && HL[r.hullId];
-      return r.port === ship.docked && h && h.size === 'M';
-    });
-    here.slice(0, plan.launch.berths.length).forEach(function (r) {
-      var h = HL[r.hullId], lib = libHull(HULL_ASSIGN[h.mesh] || HULL_ASSIGN.courier);
-      if (!lib) { out.push(null); return; }
-      var len = (F[r.hullId] && F[r.hullId].len) || CRAFT_LEN;
-      lib._berth = lib._berth || {};
-      if (!lib._berth[len]) {
-        var minY = Infinity;
-        lib.v.forEach(function (v) { if (v[1] < minY) minY = v[1]; });
-        lib._berth[len] = { v: lib.v.map(function (v) { return [v[0] * len, (v[1] - minY) * len, v[2] * len]; }), f: lib.f, c: lib.c };
-      }
-      out.push({ mesh: lib._berth[len], hullId: r.hullId, id: r.id });
+      if (out.length >= lb.berths.length || r.port !== ship.docked || !h || h.size !== 'M') return;
+      var st = berthMesh(r.hullId);
+      /* Folded (ShipDeck.stowMesh) she still has to fit the berth: one
+       * that is narrower than the widest folded M hull leaves her out. */
+      if (!st || st.size.w > room.w || st.size.l > room.l || st.size.h > room.h) return;
+      out.push({ mesh: st.mesh, hullId: r.hullId, id: r.id });
     });
     return out;
+  }
+  /* An M hull as she stands on a berth: at her own length, her gear's
+   * feet at y 0, folded for stowage (2026-12-23, ShipDeck.STOW), and her
+   * size so. Cached on her model per hull, since two hulls can share one. */
+  function berthMesh(hullId) {
+    var HL = global.Combat && global.Combat.HULLS, h = HL && HL[hullId], F = global.HullFit || {}, SD = global.ShipDeck;
+    var lib = h && libHull(HULL_ASSIGN[h.mesh] || HULL_ASSIGN.courier);
+    if (!lib) return null;
+    var len = (F[hullId] && F[hullId].len) || CRAFT_LEN, key = hullId + '@' + len;
+    lib._berth = lib._berth || {};
+    if (!lib._berth[key]) {
+      var minY = Infinity;
+      lib.v.forEach(function (v) { if (v[1] < minY) minY = v[1]; });
+      var m = { v: lib.v.map(function (v) { return [v[0] * len, (v[1] - minY) * len, v[2] * len]; }), f: lib.f, c: lib.c };
+      if (SD && SD.stowMesh) m = SD.stowMesh(m, hullId);
+      lib._berth[key] = { mesh: m, size: SD && SD.meshSize ? SD.meshSize(m) : { w: 0, h: 0, l: 0 } };
+    }
+    return lib._berth[key];
   }
 
   /* THE RAMP'S COLOURS (2026-12-12, Astra's Crawler airlock playtest).
@@ -22936,7 +22949,7 @@
     BOLT_MIN_W: BOLT_MIN_W, BOLT_MAX_W: BOLT_MAX_W, BOLT_SEGS: BOLT_SEGS,
     SHIP_LEN: SHIP_LEN, TRUE_LEN: TRUE_LEN, hullLength: hullLength,
     BRIDGE: BRIDGE, bridgeSpec: bridgeSpec, bridgeFrame: bridgeFrame, bridgeCutMesh: bridgeCutMesh,
-    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, LIFT_HEAD: LIFT_HEAD, liftHeadMesh: liftHeadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, berthCraft: berthCraft, groundPatch: groundPatch,
+    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, LIFT_HEAD: LIFT_HEAD, liftHeadMesh: liftHeadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, outsidePlan: outsidePlan, hangarSpec: hangarSpec, berthCraft: berthCraft, berthMesh: berthMesh, groundPatch: groundPatch,
     OUTSIDE_CROUCH: OUTSIDE_CROUCH,
     drawAttitudeLadder: unblurred(drawAttitudeLadder),
     drawFlightPathMarker: drawFlightPathMarker,

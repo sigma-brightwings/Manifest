@@ -1712,7 +1712,8 @@
    * -43.4), so at 300 m a platform is 28 m across: every M hull but the
    * Corsair Runner (40 m over her wings) and the Syndicate Heavy (30 m)
    * stands on one. At 270 m (measured 2026-12-22, her length asked for)
-   * it is 23.8 m and six do: the Heron and the Enforcer go too. `zMid` the gallery's middle, opposite her middle hangar bay;
+   * it is 23.8 m and six do as they are; the other four fold for it
+   * (STOW, 2026-12-23). `zMid` the gallery's middle, opposite her middle hangar bay;
    * `drop` from the launch deck's floor to the stowage floor (her keel is
    * 11.12 m under it: 0.3 m of floor between), `head` from the launch
    * deck's floor to its deckhead (her deck plating 13.1 m over it). */
@@ -1726,6 +1727,125 @@
   /* The two berths' names, forward first: what the consoles, the hoist's
    * panel and the placards call them. */
   var BERTH_NAME = ['Berth 1', 'Berth 2'];
+
+  /* FOLDED FOR THE BERTHS (2026-12-23). At 270 m a berth is 23.8 m across
+   * and four M hulls are wider: the Heron Heavy Shuttle (27.3 m), the
+   * Enforcer (26.5), the Syndicate Heavy (30.3) and the Corsair Runner
+   * (40). Astra: "split the M class into M light or M heavy, or make the
+   * ones that don't fit like the F35C or FA18 navy variant with folding or
+   * telescoping surfaces to fit into the space of the M class berths."
+   * They fold: M stays one class, and only what stands on a berth changes.
+   *
+   * Per hull, in metres at her own length, steps taken in order, each on
+   * both sides of her:
+   *   { at: h, fold: deg }  everything outboard of |x| = h swings up `deg`
+   *                         about the top of her at that line: a carrier
+   *                         jet's wing fold. Thin wings that only stick out
+   *                         a little (the Heron, the Enforcer, the Heavy).
+   *   { at: h, slide: d }   everything outboard of |x| = h slides d inboard,
+   *                         into the panel inside it: a telescoping wing.
+   *                         The Runner's wings run 14 m out from her body,
+   *                         and folded up they would stand 15 m tall, over
+   *                         any deckhead: they telescope, in three sections
+   *                         (the same line twice), and the pod on her
+   *                         starboard wing moves in first.
+   * Every triangle crossing a hinge is cut on it first, so the fold is at
+   * the hinge and not a slope from her body to her tip. STOW_W is the
+   * widest any M hull stands stowed, the Mule's beam (she needs no
+   * folding), and the folded four come in under it: a berth narrower
+   * than it leaves one out (at 270 m it is 23.8). */
+  var STOW = {
+    heavyshuttle:  [{ at: 10.5, fold: 90 }],
+    enforcer:      [{ at: 9.0, fold: 90 }],
+    enforcerheavy: [{ at: 10.5, fold: 96 }],
+    runner:        [{ at: 7.5, slide: 1.3 }, { at: 11.25, slide: 3.7 }, { at: 11.25, slide: 3.7 }]
+  };
+  var STOW_W = 23.3;
+  /* Cut every triangle of `m` ({ v, f, c }) on the plane x = s * h. New
+   * vertices on an edge are shared by both sides' triangles. */
+  function stowCut(m, s, h) {
+    var v = m.v.slice(), f = [], c = [], edge = {};
+    function side(i) { var d = s * v[i][0] - h; return d > 1e-6 ? 1 : d < -1e-6 ? -1 : 0; }
+    function at(i, j) {
+      var key = i < j ? i + ',' + j : j + ',' + i;
+      if (edge[key] !== undefined) return edge[key];
+      var a = v[i], b = v[j], t = (s * h - a[0]) / (b[0] - a[0]);
+      v.push([s * h, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+      return (edge[key] = v.length - 1);
+    }
+    m.f.forEach(function (tri, k) {
+      var sd = tri.map(side);
+      if (Math.min.apply(null, sd) >= 0 || Math.max.apply(null, sd) <= 0) { f.push(tri); c.push(m.c[k]); return; }
+      [1, -1].forEach(function (want) {
+        var poly = [];
+        for (var q = 0; q < 3; q++) {
+          var i = tri[q], j = tri[(q + 1) % 3], si = sd[q], sj = sd[(q + 1) % 3];
+          if (si === want || si === 0) poly.push(i);
+          if (si * sj < 0) poly.push(at(i, j));
+        }
+        for (var r = 1; r + 1 < poly.length; r++) { f.push([poly[0], poly[r], poly[r + 1]]); c.push(m.c[k]); }
+      });
+    });
+    return { v: v, f: f, c: c };
+  }
+  /* One step on one side: cut, then move what is outboard (by its
+   * triangles: a vertex on the hinge is copied, the inboard side keeps it). */
+  function stowStep(m, st, s) {
+    var h = st.at;
+    m = stowCut(m, s, h);
+    var v = m.v, out = [], copy = {}, hy = -Infinity, near = -Infinity;
+    m.f.forEach(function (tri) {
+      var cx = (v[tri[0]][0] + v[tri[1]][0] + v[tri[2]][0]) / 3;
+      out.push(s * cx > h);
+    });
+    m.f.forEach(function (tri, k) {
+      if (!out[k]) return;
+      tri.forEach(function (i) {
+        if (Math.abs(s * v[i][0] - h) < 1e-6) hy = Math.max(hy, v[i][1]);
+        else if (s * v[i][0] - h < 1) near = Math.max(near, v[i][1]);
+      });
+    });
+    if (!isFinite(hy)) hy = near;
+    var th = (st.fold || 0) * Math.PI / 180, co = Math.cos(th), si = Math.sin(th);
+    function moved(p) {
+      if (st.slide) return [p[0] - s * st.slide, p[1] + 0.04, p[2]];
+      var a = s * p[0] - h, b = p[1] - hy;
+      return [s * (h + a * co - b * si), hy + a * si + b * co, p[2]];
+    }
+    var nv = v.slice();
+    var f = m.f.map(function (tri, k) {
+      if (!out[k]) return tri;
+      return tri.map(function (i) {
+        if (copy[i] === undefined) { nv.push(moved(v[i])); copy[i] = nv.length - 1; }
+        return copy[i];
+      });
+    });
+    return { v: nv, f: f, c: m.c };
+  }
+  /* Her mesh as she stands on a berth: `m` in metres at her own length
+   * ({ v, f, c }), returned folded (a new mesh; `m` is not touched), or `m`
+   * itself when she needs no folding. */
+  function stowMesh(m, hullId) {
+    var steps = STOW[hullId];
+    if (!steps) return m;
+    steps.forEach(function (st) { m = stowStep(stowStep(m, st, 1), st, -1); });
+    /* Only the vertices a triangle still uses: what was moved is left
+     * behind where it was, and would count in her size. */
+    var map = {}, v = [];
+    var f = m.f.map(function (tri) {
+      return tri.map(function (i) {
+        if (map[i] === undefined) { map[i] = v.length; v.push(m.v[i]); }
+        return map[i];
+      });
+    });
+    return { v: v, f: f, c: m.c };
+  }
+  /* Her extent, { w, h, l } in metres, of a mesh in metres. */
+  function meshSize(m) {
+    var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    m.v.forEach(function (p) { for (var k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; } });
+    return { w: hi[0] - lo[0], h: hi[1] - lo[1], l: hi[2] - lo[2] };
+  }
 
   /* FITTED TO HER (2026-12-22). Astra, asked whether the Carrier keeps her
    * 300 m: "Do something in between." Her size may change again, so the
@@ -6454,7 +6574,7 @@
     meshes: meshes, frame: frame,
     stationScreen: stationScreen, STATION_SCREEN_PX: STATION_SCREEN_PX,
     lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, RADIO: RADIO, RADIO_H: RADIO_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
-    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, liftStops: liftStops, hoistStops: hoistStops, hoistY: hoistY, berthTop: berthTop, berthSend: berthSend, berthStep: berthStep, berthSecs: berthSecs, berthState: berthState, LAUNCH: LAUNCH, BERTH_NAME: BERTH_NAME, HOIST_SPEED: HOIST_SPEED, PLATFORM_T: PLATFORM_T, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME,
+    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, liftStops: liftStops, hoistStops: hoistStops, hoistY: hoistY, berthTop: berthTop, berthSend: berthSend, berthStep: berthStep, berthSecs: berthSecs, berthState: berthState, LAUNCH: LAUNCH, BERTH_NAME: BERTH_NAME, STOW: STOW, STOW_W: STOW_W, stowMesh: stowMesh, meshSize: meshSize, HOIST_SPEED: HOIST_SPEED, PLATFORM_T: PLATFORM_T, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME,
     CAR_H: CAR_H, HANGAR: HANGAR,
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,
     doorById: doorById, roomByKind: roomByKind,

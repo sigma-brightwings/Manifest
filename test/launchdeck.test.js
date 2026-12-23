@@ -12,8 +12,10 @@
  *     there (berthStep) without overshooting either end;
  *   - the whole bay inside her plating (her hull fitter), and clear of
  *     every room of her other decks;
- *   - room for the M hulls: platforms at least 37 m long with six or more
- *     M hulls fitting, stowage and launch deck taller than those hulls;
+ *   - room for the M hulls: platforms at least 37 m long, and every M
+ *     hull fitting one, the four widest folded or telescoped (STOW), at
+ *     this length and at 270 m, under both deckheads; the fold cut at
+ *     its hinge;
  *   - walking: in from the middle hangar bay, the gallery is floor, the
  *     wells never are, and the hoist's square only while the hoist is
  *     there;
@@ -24,7 +26,7 @@
  *   - a berth's console sends its platform up and down in the running
  *     game, and the platform ends flush;
  *   - your fleet's M hulls berthed at her port stand on the berths
- *     (Render.berthCraft), at their own length.
+ *     (Render.berthCraft), at their own length, the wide ones folded.
  */
 var H = require('./headless-boot.js');
 var W = H.W, G = H.G, R = W.Render, Walk = W.Walk, Combat = W.Combat, SD = W.ShipDeck;
@@ -98,23 +100,66 @@ p.rooms.forEach(function (r) {
 check('no room of her other decks stands in it', !clash.length, clash.slice(0, 4).join('; '));
 var Mh = Object.keys(Combat.HULLS).filter(function (id) { return Combat.HULLS[id].size === 'M'; });
 var b0 = lb.berths[0], pw = b0.x1 - b0.x0, pl = b0.z1 - b0.z0;
-var fits = [], wide = [];
+var clear = Math.min(L.drop - L.slab - 0.05, L.head - 1);
+/* FOLDED (2026-12-23, ShipDeck.STOW). Astra, of the four M hulls too wide
+ * for a 270 m Carrier's berths: "make the ones that don't fit like the
+ * F35C or FA18 navy variant with folding or telescoping surfaces to fit
+ * into the space of the M class berths." Every M hull, folded where she
+ * folds, stands on a berth: no wider than STOW_W, and STOW_W no wider
+ * than her berths at this length nor at 270 m (23.8 m, measured
+ * 2026-12-22), no taller than either deckhead. */
+var BERTH_270 = 23.8;
+var tooBig = [], sizes = [];
 Mh.forEach(function (id) {
-  var m = R.hullPreviewMesh(id, null), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-  m.v.forEach(function (v) { for (var k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v[k]); hi[k] = Math.max(hi[k], v[k]); } });
-  var len = W.HullFit[id].len, wx = (hi[0] - lo[0]) * len, hy = (hi[1] - lo[1]) * len, lz = (hi[2] - lo[2]) * len;
-  if (wx <= pw && lz <= pl) {
-    fits.push(id);
-    if (hy > L.drop - L.slab - 0.05 || hy > L.head - 1) wide.push(id + ' ' + hy.toFixed(1) + ' m tall');
-  }
+  var st = R.berthMesh(id), z = st && st.size;
+  if (!z) { tooBig.push(id + ' has no mesh'); return; }
+  sizes.push(id + ' ' + z.w.toFixed(1));
+  if (z.w > SD.STOW_W + 1e-6) tooBig.push(id + ' ' + z.w.toFixed(1) + ' m wide stowed');
+  if (z.l > pl) tooBig.push(id + ' ' + z.l.toFixed(1) + ' m long');
+  if (z.h > clear) tooBig.push(id + ' ' + z.h.toFixed(1) + ' m tall');
 });
-/* At 300 m eight of the ten fit; at 270 m, the length chosen for her
- * (2026-12-22, "do something in between"), six: the bay follows her size
- * (launchFit), so this asks for what she must keep at either. */
-check('platforms 37 m long or more, and at least six M hulls fit on one', pl >= 37 && fits.length >= 6,
-      pw.toFixed(1) + ' x ' + pl.toFixed(1) + ' m; fit: ' + fits.join(', ') + '; too wide: ' +
-      Mh.filter(function (id) { return fits.indexOf(id) < 0; }).join(', '));
-check('...and every one that fits clears the stowage deckhead and the launch deckhead', !wide.length, wide.join('; '));
+check('platforms 37 m long or more', pl >= 37, pw.toFixed(1) + ' x ' + pl.toFixed(1) + ' m');
+check('every M hull, folded where she folds, fits a berth: no wider than STOW_W, no longer, under both deckheads',
+      !tooBig.length, tooBig.join('; ') + (tooBig.length ? '' : '   ' + sizes.join(', ')));
+check('...and STOW_W is no wider than her berths now (' + pw.toFixed(1) + ' m) or at 270 m (' + BERTH_270 + ' m)',
+      SD.STOW_W <= pw && SD.STOW_W <= BERTH_270);
+var foldBad = [];
+Mh.forEach(function (id) {
+  var plain = R.hullPreviewMesh(id, null), len = W.HullFit[id].len, minY = Infinity;
+  plain.v.forEach(function (v) { if (v[1] < minY) minY = v[1]; });
+  var m = { v: plain.v.map(function (v) { return [v[0] * len, (v[1] - minY) * len, v[2] * len]; }), f: plain.f, c: plain.c };
+  var sum0 = m.v.reduce(function (a, v) { return a + v[0] * 3 + v[1] * 5 + v[2] * 7; }, 0), nf0 = m.f.length;
+  var st = SD.stowMesh(m, id);
+  var sum1 = m.v.reduce(function (a, v) { return a + v[0] * 3 + v[1] * 5 + v[2] * 7; }, 0);
+  if (sum1 !== sum0 || m.f.length !== nf0) foldBad.push(id + ' touched the mesh it was given');
+  if (!SD.STOW[id]) { if (st !== m) foldBad.push(id + ' changed, and needs no folding'); return; }
+  if (st.f.length !== st.c.length) foldBad.push(id + ' ' + st.f.length + ' triangles, ' + st.c.length + ' colours');
+  if (st.v.length > m.v.length * 1.2 || st.f.length > m.f.length * 1.2) foldBad.push(id + ' grew to ' + st.f.length + ' triangles from ' + m.f.length);
+  var a = SD.meshSize(m), z = SD.meshSize(st);
+  if (Math.abs(z.l - a.l) > 0.05) foldBad.push(id + ' length ' + a.l.toFixed(1) + ' -> ' + z.l.toFixed(1));
+  if (z.w >= a.w - 1) foldBad.push(id + ' only ' + a.w.toFixed(1) + ' -> ' + z.w.toFixed(1) + ' m');
+});
+check('only the four that need it fold; each narrower, as long as she was, one colour a triangle, not much heavier, her model untouched',
+      !foldBad.length && Object.keys(SD.STOW).length === 4, foldBad.join('; '));
+var cutBad = [];
+(function () {
+  /* A square 10 m across, split by a hinge at 3: folded 90 degrees, what
+   * was outboard of the hinge stands straight up over it, and nothing
+   * inboard moves. */
+  var sq = { v: [[-5, 0, -5], [5, 0, -5], [5, 0, 5], [-5, 0, 5]], f: [[0, 1, 2], [0, 2, 3]], c: ['#a', '#b'] };
+  SD.STOW.__test = [{ at: 3, fold: 90 }];
+  var st = SD.stowMesh(sq, '__test');
+  delete SD.STOW.__test;
+  var xs = st.v.map(function (v) { return Math.abs(v[0]); }), ys = st.v.map(function (v) { return v[1]; });
+  if (Math.max.apply(null, xs) > 3 + 1e-9) cutBad.push('reaches x ' + Math.max.apply(null, xs).toFixed(2) + ', past the hinge');
+  if (Math.abs(Math.max.apply(null, ys) - 2) > 1e-9) cutBad.push('stands ' + Math.max.apply(null, ys).toFixed(2) + ' m, not 2');
+  st.f.forEach(function (t) {
+    var cx = (st.v[t[0]][0] + st.v[t[1]][0] + st.v[t[2]][0]) / 3, cy = (st.v[t[0]][1] + st.v[t[1]][1] + st.v[t[2]][1]) / 3;
+    if (Math.abs(cx) < 3 - 1e-9 && cy !== 0) cutBad.push('an inboard triangle moved');
+  });
+  if (st.f.length !== st.c.length) cutBad.push(st.f.length + ' triangles, ' + st.c.length + ' colours');
+})();
+check('a fold is cut at its hinge: inboard stays flat, outboard stands up over the hinge', !cutBad.length, cutBad.join('; '));
 
 console.log('--- walking ---');
 var mp = p.decks.main, st = p.decks.stowage, hz = lb.hoist;
@@ -233,6 +278,13 @@ var lens = bc.map(function (c) {
 check('the first two M hulls of yours at her port stand on the berths, at their own length',
       bc.length === 2 && bc.every(function (c, i) { return c && c.hullId === Mids[i] && Math.abs(lens[i] - W.HullFit[Mids[i]].len) < 0.5; }),
       bc.map(function (c, i) { return c ? c.hullId + ' ' + lens[i].toFixed(1) + ' m' : 'none'; }).join(', '));
+var wide = ['runner', 'enforcerheavy'];
+G.fleet = wide.map(function (id, i) { return { id: 'w' + i, hullId: id, port: s.docked }; });
+bc = R.berthCraft(s, gp);
+var bw = bc.map(function (c) { return c ? SD.meshSize(c.mesh).w : 0; });
+check('the Corsair Runner and the Syndicate Heavy stand on the berths folded, inside them',
+      bc.length === 2 && bc.every(function (c, i) { return c && c.hullId === wide[i] && bw[i] <= SD.STOW_W && bw[i] <= gp.launch.berths[i].x1 - gp.launch.berths[i].x0; }),
+      bc.map(function (c, i) { return c ? c.hullId + ' ' + bw[i].toFixed(1) + ' m' : 'none'; }).join(', '));
 G.fleet = [];
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
