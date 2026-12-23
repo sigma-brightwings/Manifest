@@ -220,5 +220,25 @@ check('nobody witnesses what you do out here', wit === null, wit && (wit.name + 
 var roster = Captains.rosterOf(G, G.sys).filter(function (r) { return /wing|fleet/.test(r.key) || r.ref.kind === 'fleet'; });
 check('she is not on the captains\' roster', roster.length === 0, roster.map(function (r) { return r.key; }).join(', '));
 
+/* YOU LOSE YOUR SHIP (Astra, 2026-12-23: "Hold where I died"). Nothing
+ * told her: she burned after your new hull from wherever she was (766
+ * million km in the probe), the tab read "falling behind", and time-warp
+ * put her straight into her slot across the system. Now she holds in
+ * orbit where you died, the order stands, and she rejoins by the usual
+ * rule when you come back within reach. */
+console.log('\n7. your ship is destroyed: she holds where you died');
+var diedAt = V.clone(s.pos), oldShip = G.ship;
+T.forget();
+G.ship.hullHp = 1;
+Combat.damagePlayer(G, 99999, G.hooks, 'hull');
+check('your ship was destroyed and replaced', G.ship !== oldShip && T.said(/SHIP DESTROYED/));
+check('she is no longer flying', !Wing.specOf(G.sys, mule));
+check('she holds in orbit, and the order stands', !!mule.orbit && !!mule.follow && !mule.follow.live, JSON.stringify([mule.orbit, mule.follow]));
+check('the game says so', T.said(/Mule holds where you were lost: she waits /), (G.msgLog || []).slice(-3).map(function (l) { return l.text; }).join(' | '));
+for (fr = 0; fr < 20; fr++) H.frame(50);
+check('she does not chase your new ship across the system', !Wing.specOf(G.sys, mule) && V.dist(G.ship.pos, diedAt) > 3000);
+var w7 = Wing.words(G, mule, G.sys, G.t);
+check('the tab says why she waits', /waiting: you lost your ship/.test(w7.doing), w7.doing);
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -115,8 +115,25 @@ ship, as they do on every F5 list.
 - Known and left alone, found by the same look: on your way in to dock or
   land she flies straight to her slot and can pass through a station's
   plating or under the ground, unharmed (no steered ship in the game
-  collides with a port or a world); and if your ship is destroyed she
-  flies after your new one from wherever she was. Both wait on a ruling.
+  collides with a port or a world). It waits on a ruling.
+
+### Changed (2026-12-23, she holds where you were lost)
+
+- Astra: "Hold where I died". When your ship is destroyed (hull, lethal
+  dose, or a crash you respawn from), a ship on your wing goes into orbit
+  about the body nearest her and the order stands: "Mule holds where you
+  were lost: she waits in orbit about ...". The Fleet tab reads "following:
+  waiting: you lost your ship". She rejoins when you come back within
+  3,000 km, as after a jump (`Wing.onLost`, called before the new hull is
+  made).
+- Before, nothing told her. She burned after your new hull from wherever
+  she was (766 million km in the probe, about 91 hours at 1x), the tab
+  read "falling behind", and time-warp of 500x or more put her straight
+  into her slot across the system.
+- Not built yet, asked for the same day: "and then defend me or let me
+  board". Defending needs the fighting stage of Follow me; boarding her
+  from the pod is a change to what losing a ship costs, and waits on
+  Astra's ruling.
 
 ### Fixed (2026-12-23)
 

@@ -628,22 +628,44 @@
   /* YOU JUMP. She cannot yet (stage 5): she waits off the nearest body and
    * the order stands, so she rejoins you when you come back for her. */
   var NO_JUMP = 'she cannot follow a jump yet';
-  function onJump(G, sys, t) {
+  /* YOU LOSE YOUR SHIP (2026-12-23). Nothing used to tell her: her slot
+   * simply moved to the new hull above your home world, so she burned
+   * after it from wherever she was (766 million km in the probe, 5 AU
+   * out), the tab read "falling behind", and at high warp the snap put
+   * her into her slot across the whole system. Astra: "Hold where I
+   * died". Called BEFORE the new ship is made, while G.ship.pos is still
+   * the place. */
+  var LOST = 'you lost your ship';
+  /* Every follower at this star goes back to a record in orbit about the
+   * body nearest her, with the order standing and `why` as the reason the
+   * tab gives. `line(rec)` words what is said for each one that was
+   * flying. */
+  function waitAll(G, sys, t, why, line) {
     var lines = [];
     followers(G).forEach(function (rec) {
       if (rec.star && G.here && rec.star !== G.here.id) return;
       var spec = specOf(sys, rec);
       if (spec && spec.live) {
         var b = nearestBody(sys, spec.live.pos, t);
-        stow(G, sys, rec, b ? { body: b.id, why: NO_JUMP } : { port: rec.port });
-        lines.push(rec.name + ' cannot follow a jump yet: she waits ' + waitWords(rec));
+        stow(G, sys, rec, b ? { body: b.id, why: why } : { port: rec.port });
+        lines.push(line(rec));
       } else if (spec) {
         drop(sys, spec);
       }
       delete rec.follow.live;
-      rec.follow.why = NO_JUMP;
+      rec.follow.why = why;
     });
     return lines;
+  }
+  function onJump(G, sys, t) {
+    return waitAll(G, sys, t, NO_JUMP, function (rec) {
+      return rec.name + ' cannot follow a jump yet: she waits ' + waitWords(rec);
+    });
+  }
+  function onLost(G, sys, t) {
+    return waitAll(G, sys, t, LOST, function (rec) {
+      return rec.name + ' holds where you were lost: she waits ' + waitWords(rec);
+    });
   }
 
   global.Wing = {
@@ -653,7 +675,7 @@
     orbitOf: orbitOf, homeBody: homeBody, orbitRadiusKm: orbitRadiusKm, parkedState: parkedState,
     canFollow: canFollow, follow: follow, hold: hold, words: words,
     specOf: specOf, specFor: specFor, outOfPlaceKm: outOfPlaceKm, nearestBody: nearestBody,
-    stow: stow, sync: sync, carry: carry, onJump: onJump,
+    stow: stow, sync: sync, carry: carry, onJump: onJump, onLost: onLost,
     BEHIND_KM: BEHIND_KM, BEHIND_S: BEHIND_S, fallingBehind: fallingBehind,
     followersHere: followersHere
   };

@@ -1958,11 +1958,15 @@
    * spawned at, at the CURRENT simulation time, not a reload. */
   function respawnShip() {
     if (!G.ship.landed || !G.ship.crashed) { say('Not crashed — nothing to respawn from', 2); return; }
+    /* A ship on your wing holds where you were lost (wing.js onLost),
+     * while G.ship.pos is still that place. */
+    var wingHeldR = global.Wing && global.Wing.onLost ? global.Wing.onLost(G, G.sys, G.t) : [];
     loseModulesAboard();
     spawnShip(G.spawnHost, G.homeStation, G.t, true);
     Combat.stripForRespawn(G.ship);
     G.deadPanels = {};
     say('Respawned above ' + G.spawnHost.name + ' — cargo lost, hull replaced', 5);
+    for (var whr = 0; whr < wingHeldR.length; whr++) say(wingHeldR[whr], 7);
   }
 
   /* Hull at zero. Same deal as a crash — the hull and everything bolted to
@@ -1990,6 +1994,9 @@
       });
       HOOKS.sound('explosion');
     }
+    /* A ship on your wing holds where you were lost (wing.js onLost),
+     * while G.ship.pos is still that place. */
+    var wingHeld = global.Wing && global.Wing.onLost ? global.Wing.onLost(G, G.sys, G.t) : [];
     loseModulesAboard();
     spawnShip(G.spawnHost, G.homeStation, G.t, true);
     Combat.stripForRespawn(G.ship);
@@ -2004,6 +2011,7 @@
       : 'SHIP DESTROYED — pod recovered above ' + G.spawnHost.name +
         '. Cargo and fittings lost; credits and reputation intact.', 10);
     if (rad && global.Journal) global.Journal.add(G, 'travel', 'Blacked out from a lethal radiation dose; the ship was lost to salvage');
+    for (var whi = 0; whi < wingHeld.length; whi++) say(wingHeld[whi], 7);
   }
 
   /* Everything the combat and mission modules are allowed to do back to
