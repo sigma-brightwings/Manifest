@@ -9,6 +9,13 @@
  * Pinned here:
  *   1. the tab's keys are its own: nothing is jettisoned, the hidden cargo
  *      selection does not move, and Up/Down choose a ship of yours.
+ *   2. the tab acts: Enter sends Follow me, Backspace or Delete sends Hold,
+ *      and a ship that may not follow says why before you press anything.
+ *   3. the FORMATIONS frame: Left/Right choose one, PageUp/PageDown move
+ *      the keep-off, which never goes under the least safe distance.
+ *   4. every action is also a click on its own words.
+ *   5. ships already in their slots move when the formation changes.
+ *   6. the flight keys still reach the ship from this tab.
  *
  *     node test/wingtab.test.js
  */
@@ -58,6 +65,146 @@ check('a selection past the end is brought back when drawn', G.fleetSel === 1, G
 G.shipTab = 'status'; G.invSel = 0; H.frame(16);
 H.key('Delete'); H.frame(16);
 check('on STATUS, Delete still jettisons one', T.totalCargo(G.ship) === before - 1, T.totalCargo(G.ship));
+
+
+var Wing = global.Wing, Sim = global.Sim, V = global.V;
+function texts(re) { return (H.texts || []).filter(function (x) { return re.test(x); }); }
+function rowOf(rec) {
+  var rows = Fleet.overview(G, G.sys, G.t).ships;
+  for (var i = 0; i < rows.length; i++) if (rows[i].id === rec.id) return i;
+  return -1;
+}
+function pick(rec) { T.fleetTab(); G.fleetSel = rowOf(rec); H.frame(16); }
+function spot(hint) { return (G.hotspots || []).filter(function (h) { return h.hint === hint; })[0]; }
+
+console.log('\n2. the tab acts');
+/* A ship at another star: she cannot come, and the tab says so. */
+var far = T.park('talon', 'Farthing');
+far.star = 'another-star'; far.starName = 'Corvane';
+var cargo0 = T.totalCargo(G.ship);
+pick(kes);
+check('her report is on the tab', texts(new RegExp('^\\s*' + kes.name + ' \\(')).length === 1, texts(/Kestrel \(/)[0]);
+check('a ship that may follow shows the key', texts(/ENTER\s+Follow me/).length === 1, texts(/Follow me/)[0]);
+check('the header no longer calls the tab read-only', texts(/read-only/).length === 0, texts(/read-only/)[0]);
+T.forget();
+H.key('Enter'); H.frame(16);
+check('Enter on a ship berthed with you sends Follow me', !!kes.follow && T.said(/Kestrel.*follow/i), G.message);
+check('and her action is now Hold', texts(/BACKSPACE\s+Hold/).length === 1 && texts(/ENTER\s+Follow me/).length === 0);
+pick(far);
+check('the reason is on the tab before you press anything', texts(/cannot follow: .*cannot cross the stars/).length === 1,
+      texts(/cannot follow/)[0]);
+T.forget();
+H.key('Enter'); H.frame(16);
+check('Enter on a ship that cannot follow says why and changes nothing', !far.follow && T.said(/cannot cross the stars/), G.message);
+pick(kes);
+T.forget();
+H.key('Backspace'); H.frame(16);
+check('Backspace sends Hold', !kes.follow && T.said(/Kestrel holds/), G.message);
+H.key('Enter'); H.frame(16);
+H.key('Delete'); H.frame(16);
+check('Delete sends Hold too', !kes.follow);
+T.forget();
+H.key('Backspace'); H.frame(16);
+check('Hold on a ship that is not following says so', T.said(/not following you/), G.message);
+check('and none of it reached the hold', T.totalCargo(G.ship) === cargo0, T.totalCargo(G.ship) + ' of ' + cargo0);
+
+console.log('\n3. the Formations frame');
+G.formation = null;
+pick(kes);
+check('the frame is drawn', texts(/^FORMATIONS/).length === 1);
+check('with all five, the chosen one marked', texts(/^\(o\) Astern/).length === 1 && texts(/^\( \) /).length === 4,
+      texts(/^\(.\) /).join(' | '));
+H.key('ArrowRight'); H.frame(16);
+check('Right steps the formation', Wing.formation(G).id === 'abeam-s', Wing.formation(G).id);
+H.key('ArrowLeft'); H.frame(16);
+H.key('ArrowLeft'); H.frame(16);
+check('Left steps it back, and wraps', Wing.formation(G).id === 'echelon', Wing.formation(G).id);
+check('the mark moves with it', texts(/^\(o\) Echelon/).length === 1 && texts(/^\(o\) /).length === 1);
+H.key('PageUp'); H.frame(16);
+check('PageUp widens keep-off by a tenth', Math.abs(Wing.formation(G).keepKm - 2.1) < 1e-9, Wing.formation(G).keepKm);
+check('and the frame shows it', texts(/keep off\s+2\.1 km/).length === 1, texts(/keep off/)[0]);
+for (var pd = 0; pd < 40; pd++) H.key('PageDown');
+H.frame(16);
+check('PageDown stops at the least', Wing.formation(G).keepKm === Wing.leastFor(G), Wing.formation(G).keepKm + ' / ' + Wing.leastFor(G));
+check('and the frame shows the least', texts(/least \d+\.\d km/).length === 1, texts(/least/)[0]);
+check('the keys are written on it', texts(/formation/).length >= 1 && texts(/PgUp\/PgDn/).length === 1);
+/* A ship that needs more room widens the formation, and says so. */
+var lev = T.park('leviathan', 'Leviathan');
+pick(lev);
+var keepWas = Wing.formation(G).keepKm;
+T.forget();
+H.key('Enter'); H.frame(16);
+check('a big ship told to follow raises the keep-off', !!lev.follow && Wing.formation(G).keepKm > keepWas,
+      keepWas + ' -> ' + Wing.formation(G).keepKm);
+check('and you are told why', T.said(/Leviathan's least is \d+\.\d km: keep-off raised for the formation/), G.message);
+H.key('Backspace'); H.frame(16);
+
+console.log('\n4. every action is also a click');
+G.formation = null;
+pick(kes);
+check('Follow me can be clicked', !!spot('fleet: follow'));
+spot('fleet: follow').fn(); H.frame(16);
+check('and the click sends it', !!kes.follow);
+check('Hold can be clicked', !!spot('fleet: hold') && !spot('fleet: follow'));
+spot('fleet: hold').fn(); H.frame(16);
+check('and the click sends it', !kes.follow);
+check('each formation can be clicked', Wing.FORMATIONS.every(function (f) { return !!spot('fleet: formation ' + f.id); }));
+spot('fleet: formation above').fn(); H.frame(16);
+check('and the click chooses it', Wing.formation(G).id === 'above');
+check('keep-off can be clicked wider and closer', !!spot('fleet: keep +') && !!spot('fleet: keep -'));
+spot('fleet: keep +').fn(); H.frame(16);
+check('and the click moves it', Math.abs(Wing.formation(G).keepKm - 2.1) < 1e-9, Wing.formation(G).keepKm);
+check('a click on a ship\'s name chooses her', !!spot('fleet: ship ' + mule.id));
+spot('fleet: ship ' + mule.id).fn(); H.frame(16);
+check('and she is the one marked', G.fleetSel === rowOf(mule) && texts(/^› MULE/).length === 1);
+check('Screens.fleetAct is the one door for keys and clicks', typeof global.Screens.fleetAct === 'function');
+
+console.log('\n6. the flight keys still reach the ship');
+pick(kes);
+G.keys = {};
+H.key('f'); H.frame(16);
+check('F on this tab is still the down thrusters', G.keys.f === true && !kes.follow);
+H.keyup('f');
+H.key('h'); H.key('r'); H.frame(16);
+check('H and R reach the ship too, and send nothing', G.keys.r === true && !kes.follow && !mule.follow);
+H.keyup('h'); H.keyup('r');
+
+/* Review Focus 3: CHANGING THE FORMATION WITH SHIPS IN THEIR SLOTS. They
+ * move to the new places; nobody is left flying the old one. */
+console.log('\n5. ships already on your wing move when the formation changes');
+var s = G.ship;
+G.fleet = G.fleet.filter(function (r) { return r === kes || r === mule; });
+G.formation = null;
+if (s.docked) Sim.undockShip(s, G.sys, G.t, 0.003);
+var star = (G.sys.stars || [G.sys.root])[0];
+var o = Sim.circularOrbit(star, G.sys, G.t, 5 * global.Gen.AU, 0.1, 0);
+s.pos = o.pos; s.vel = o.vel;
+s.arrival = null; s.departed = null; s.padHold = null; s.landed = false; s.landedOn = null; s.docked = null; s.crashed = false;
+G.market = null; G.keys = {}; G.aboard = null; G.walk = null; G.autodock = null; G.arrival = null; G.corridorHold = 0;
+G.warpIndex = 0; G.paused = false;
+kes.follow = { t0: G.t, live: true }; mule.follow = { t0: G.t + 1, live: true };
+G.panel = 0; H.frame(16); H.frame(16);
+var specA = Wing.specOf(G.sys, kes), specB = Wing.specOf(G.sys, mule);
+check('two ships are on your wing, astern at 2 and 4 km', !!specA && !!specB &&
+      Wing.outOfPlaceKm(G, specA) < 0.01 && Math.abs(V.dist(specB.live.pos, s.pos) - 4) < 0.01,
+      specB && V.dist(specB.live.pos, s.pos).toFixed(3));
+pick(kes);
+check('the tab works in flight, and she reads as on your wing', texts(/on your wing/).length >= 2 && texts(/BACKSPACE\s+Hold/).length === 1);
+H.key('ArrowRight'); H.key('PageUp'); H.frame(16);
+/* Let go: a held arrow is also the yaw. */
+H.keyup('ArrowRight'); H.keyup('PageUp');
+check('the formation and keep-off changed', Wing.formation(G).id === 'abeam-s' && Math.abs(Wing.formation(G).keepKm - 2.1) < 1e-9);
+check('their slots moved out from under them', Wing.outOfPlaceKm(G, specA) > 2 && Wing.outOfPlaceKm(G, specB) > 4,
+      Wing.outOfPlaceKm(G, specA).toFixed(2) + ', ' + Wing.outOfPlaceKm(G, specB).toFixed(2));
+for (var fr = 0; fr < 2400; fr++) H.frame(50);
+check('changing formation moves ships already on your wing', Wing.outOfPlaceKm(G, specA) < 0.1 && Wing.outOfPlaceKm(G, specB) < 0.1,
+      Wing.outOfPlaceKm(G, specA).toFixed(3) + ', ' + Wing.outOfPlaceKm(G, specB).toFixed(3) + ' km after 120 s');
+check('abeam to starboard at 2.1 and 4.2 km', Math.abs(V.dot(V.sub(specA.live.pos, s.pos), s.right) - 2.1) < 0.1 &&
+      Math.abs(V.dot(V.sub(specB.live.pos, s.pos), s.right) - 4.2) < 0.1);
+T.forget();
+H.key('Backspace'); H.frame(16);
+check('Backspace in flight: she holds, off the nearest body', !kes.follow && !!kes.orbit && !Wing.specOf(G.sys, kes) && T.said(/Kestrel holds, /), G.message);
+check('and the one behind her moves up a place', (H.frame(16), Math.abs(specB.slot.off[0] - 2.1) < 1e-9), specB.slot.off.join(','));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

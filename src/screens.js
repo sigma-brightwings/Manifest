@@ -3782,7 +3782,14 @@
     }
   }
 
-  /* --- F5 FLEET: every ship you own, read-only (2026-12-12) ---------------
+  /* --- F5 FLEET: every ship you own (2026-12-12) -------------------------
+   * IT SENDS FLEET ORDERS NOW (2026-12-23, wing.js). It was read-only
+   * until Astra asked for it to act: "The "Fleet" tab on the F5 menu should
+   * allow you to send an FTL radio message and have the ship come to you".
+   * Follow me and Hold are sent from here, and the FORMATIONS frame sets
+   * how the ships that follow fly. Typed calls and mail still open only
+   * from the set in the radio room: her rule of 2026-12-19, unchanged.
+   *
    * Astra, playing: "we're supposed to be able to have a fleet, right?" She
    * did; it was listed only at a shipyard's FLEET tab, so from the seat it
    * was invisible. This is the same book read from anywhere. The rows are
@@ -3806,32 +3813,99 @@
     G.fleetSel = Math.max(0, Math.min(n - 1, G.fleetSel | 0));
     return G.fleetSel;
   }
-  /* True when the key was the tab's. Backspace and Delete are taken and do
-   * nothing yet: what they must never do here is reach the hold. */
+  /* The ship the tab has chosen, as her fleet record. */
+  function fleetChosen() {
+    var rows = fleetRows(), F = global.Fleet;
+    var row = rows[clampFleetSel(rows.length)];
+    return (row && F && F.byId) ? F.byId(G, row.id) : null;
+  }
+  /* WHAT THE TAB DOES, for a key and for a click alike (2026-12-23):
+   * 'follow', 'hold', 'formation:<id>', 'keep:+', 'keep:-'. It says what
+   * came of it, a refusal's reason included (CLAUDE.md doctrine 5). True
+   * when the action was one of these. */
+  function fleetAct(action) {
+    var W = global.Wing;
+    if (!W) return false;
+    var rec = fleetChosen(), f = W.formation(G), r;
+    if (action === 'follow' || action === 'hold') {
+      if (!rec) { say('You own no other ship', 3); return true; }
+      if (action === 'follow') {
+        r = W.follow(G, rec, G.sys, G.t);
+        if (!r.ok) { say(rec.name + ' cannot follow: ' + r.why, 6); return true; }
+        var ww = W.words(G, rec, G.sys, G.t);
+        say(rec.name + ' will follow you' + (ww && ww.say ? ': ' + ww.say : '') +
+            (r.raisedTo ? '  ·  ' + rec.name + '\'s least is ' + r.raisedTo.toFixed(1) +
+                          ' km: keep-off raised for the formation' : ''), 7);
+        return true;
+      }
+      r = W.hold(G, rec, G.sys, G.t);
+      say(r.ok ? rec.name + (rec.orbit ? ' holds, ' : ' holds at ') + r.at : rec.name + ': ' + r.why, 5);
+      return true;
+    }
+    if (action.indexOf('formation:') === 0) {
+      r = W.setFormation(G, action.slice(10), f.keepKm);
+      if (!r.ok) say(r.why, 3);
+      return true;
+    }
+    if (action === 'keep:+' || action === 'keep:-') {
+      r = W.setFormation(G, f.id, f.keepKm + (action === 'keep:+' ? W.KEEP_STEP : -W.KEEP_STEP));
+      /* At either end it does not move, and says which end. */
+      if (r.ok && Math.abs(r.formation.keepKm - f.keepKm) < 1e-9) {
+        say(action === 'keep:-' ? 'No closer: ' + W.leastFor(G).toFixed(1) + ' km is the least safe distance for these hulls'
+                                : 'No wider: ' + W.KEEP_MAX + ' km is the most', 4);
+      }
+      return true;
+    }
+    return false;
+  }
+  /* True when the key was the tab's. Enter sends Follow me; Backspace and
+   * Delete send Hold (what they must never do here is reach the hold);
+   * Left and Right step the formation; PageUp and PageDown move the
+   * keep-off. None of them is a flight key: Astra's rule (main.js, case
+   * 'ship') is that F "must reach the ship from every screen", and W, A,
+   * S, D, Q, E, R, H and space with it. */
   function fleetKey(key) {
-    var n = fleetRows().length;
+    var n = fleetRows().length, W = global.Wing;
     if (key === 'arrowdown') { G.fleetSel = (G.fleetSel | 0) + 1; clampFleetSel(n); return true; }
     if (key === 'arrowup') { G.fleetSel = (G.fleetSel | 0) - 1; clampFleetSel(n); return true; }
-    if (key === 'backspace' || key === 'delete') return true;
+    if (key === 'backspace' || key === 'delete') { fleetAct('hold'); return true; }
+    if (!W) return false;
+    if (key === 'enter') return fleetAct('follow');
+    if (key === 'arrowright' || key === 'arrowleft') {
+      var ids = W.FORMATIONS.map(function (x) { return x.id; });
+      var at = ids.indexOf(W.formation(G).id);
+      return fleetAct('formation:' + ids[(at + (key === 'arrowright' ? 1 : ids.length - 1)) % ids.length]);
+    }
+    if (key === 'pageup') return fleetAct('keep:+');
+    if (key === 'pagedown') return fleetAct('keep:-');
     return false;
   }
 
   function drawFleetTab(ctx, pad, top, w, bottom) {
-    var F = global.Fleet;
+    var F = global.Fleet, W = global.Wing;
     if (!F || !F.overview) return;
     var ov = F.overview(G, G.sys, G.t);
     var sel = clampFleetSel(ov.ships.length);
     var x = pad, y0 = top + 4, pw = Math.min(w - pad * 2, 980), ph = bottom - y0 - pad;
     var y = notesPanel(ctx, x, y0, pw, ph, 'FLEET  ·  ' + (ov.ships.length + 1) + ' ship' + (ov.ships.length ? 's' : '') +
                        (ov.slips.length ? ' and ' + ov.slips.length + ' on the slips' : ''), false);
-    var cols = Math.max(20, Math.floor((pw - 28) / 7.4));
-    var lh = 15, yMax = y0 + ph - 10;
+    var lh = 15;
+    /* THE FORMATIONS FRAME stands beside the list on a wide panel and
+     * under it on a narrow one; either way the list gives up the room, so
+     * no row is ever printed through it. */
+    var FW = 300, FH = 9 * lh + 14;
+    var side = !!W && pw >= 760;
+    var listW = side ? pw - FW - 14 : pw;
+    var cols = Math.max(20, Math.floor((listW - 28) / 7.4));
+    var yMax = y0 + ph - 10 - (W && !side ? FH + 8 : 0);
+    var yTop = y;
     ctx.save();
-    function line(text, color, bold) {
+    function line(text, color, bold, fn, hint) {
       if (y + lh > yMax) return false;
       ctx.font = (bold ? 'bold ' : '') + '12px ui-monospace, monospace';
       ctx.fillStyle = color;
       ctx.fillText(clipText(text, cols), x + 14, y + 11);
+      if (fn) hot(x + 8, y, listW - 16, lh, fn, hint);
       y += lh;
       return true;
     }
@@ -3847,25 +3921,90 @@
       line('You own no other ship.', MFD_DIM, true);
       line('Buy a hull at a shipyard and choose KEEP HER, and the old one stays yours: she will be listed here.', MFD_DIM);
     }
-    var shown = 0;
-    for (var i = 0; i < ov.ships.length; i++) {
+    /* THE CHOSEN SHIP SAYS MORE: her own report, and the one thing you can
+     * tell her from here, with its key. When she may not follow, the reason
+     * stands where the key would, before anything is pressed. */
+    var chosen = (W && ov.ships.length) ? F.byId(G, ov.ships[sel].id) : null;
+    var extra = [];
+    if (chosen) {
+      wrapText(F.report(G, chosen, G.t), cols - 3).forEach(function (t) { extra.push({ t: t, c: MFD_INK }); });
+      if (chosen.follow) extra.push({ t: 'BACKSPACE  Hold', c: '#ffd27f', bold: true, act: 'hold' });
+      else {
+        var can = W.canFollow(G, chosen, G.sys, G.t);
+        if (can.ok) extra.push({ t: 'ENTER  Follow me', c: '#ffd27f', bold: true, act: 'follow' });
+        else wrapText('cannot follow: ' + can.why, cols - 3).forEach(function (t) { extra.push({ t: t, c: MFD_DIM }); });
+      }
+    }
+    /* The rows that fit, with the chosen one always among them: the list
+     * starts lower when she is further down than the panel is tall. */
+    var rowH = lh * 4 + 6;
+    var room = Math.max(1, Math.floor((yMax - y - extra.length * lh) / rowH));
+    var first = Math.max(0, Math.min(sel - room + 1, ov.ships.length - room));
+    if (first > 0) line('+ ' + first + ' above', MFD_DIM);
+    var last = first - 1;
+    for (var i = first; i < ov.ships.length; i++) {
       var r = ov.ships[i];
-      if (y + lh * 4 > yMax) break;
+      if (y + lh * 4 + (i === sel ? extra.length * lh : 0) > yMax) break;
       line((i === sel ? '› ' : '') + r.name.toUpperCase() + '  ·  ' + r.hullName + (r.berthedHere ? '  ·  BERTHED HERE' : ''),
-           i === sel ? '#ffffff' : r.berthedHere ? '#7fd6c0' : '#b4f0ff', true);
+           i === sel ? '#ffffff' : r.berthedHere ? '#7fd6c0' : '#b4f0ff', true,
+           (function (n) { return function () { G.fleetSel = n; }; })(i), 'fleet: ship ' + r.id);
       line('   ' + r.where + '  ·  ' + cond(r.condition) + '  ·  ' + (r.crew ? r.crew + ' crew' : 'no crew') +
            '  ·  ' + r.hold, MFD_INK);
       line('   ' + r.doing, MFD_DIM);
       line('   ' + r.command, r.berthedHere ? '#7fd6c0' : 'rgba(160,185,220,0.6)');
+      if (i === sel) {
+        for (var e = 0; e < extra.length; e++) {
+          line('   ' + extra[e].t, extra[e].c, extra[e].bold,
+               extra[e].act ? (function (a) { return function () { fleetAct(a); }; })(extra[e].act) : null,
+               extra[e].act ? 'fleet: ' + extra[e].act : null);
+        }
+      }
       y += 6;
-      shown++;
+      last = i;
     }
-    if (shown < ov.ships.length) line('+ ' + (ov.ships.length - shown) + ' more: the yard\'s FLEET tab lists them all', MFD_DIM);
+    if (last < ov.ships.length - 1) line('+ ' + (ov.ships.length - 1 - last) + ' more below: ↓ reaches them', MFD_DIM);
     for (var si = 0; si < ov.slips.length; si++) {
       var o = ov.slips[si];
       if (!line(o.name.toUpperCase() + '  ·  ON THE SLIP at ' + o.where +
                 (o.eta !== null ? '  ·  ready in ' + fmtLogAge(o.eta) : ''), '#b4f0ff')) break;
     }
+    if (W) drawFormationsFrame(ctx, side ? x + pw - FW - 10 : x + 10, side ? yTop : y0 + ph - 8 - FH, side ? FW : Math.min(FW + 40, pw - 20), FH, lh);
+    ctx.restore();
+  }
+
+  /* FORMATIONS (2026-12-23, wing.js). Astra: "Under the "Fleet" tab, there
+   * should be a frame called "Formations" - there are a few to choose from
+   * but basically you can tell it how far off the ship to maintain
+   * distance so we don't have any kersploded ships because of a slipspace
+   * aperture opening amidships." The least is the distance below which
+   * that could happen (Wing.leastFor); keep-off never goes under it. Every
+   * line that does something is a click as well as a key. */
+  function drawFormationsFrame(ctx, fx, fy, fw, fh, lh) {
+    var W = global.Wing, f = W.formation(G), least = W.leastFor(G);
+    ctx.save();
+    ctx.fillStyle = '#061016';
+    ctx.fillRect(fx, fy, fw, fh);
+    ctx.strokeStyle = MFD_EDGE; ctx.lineWidth = 1;
+    ctx.strokeRect(fx + 0.5, fy + 0.5, fw - 1, fh - 1);
+    var yy = fy + 6;
+    function fl(text, color, bold, fn, hint, dx, wpx) {
+      ctx.font = (bold ? 'bold ' : '') + '12px ui-monospace, monospace';
+      ctx.fillStyle = color;
+      ctx.fillText(text, fx + 12 + (dx || 0), yy + 11);
+      if (fn) hot(fx + 6 + (dx || 0), yy, wpx || fw - 12, lh, fn, hint);
+    }
+    fl('FORMATIONS', '#b4f0ff', true); yy += lh;
+    W.FORMATIONS.forEach(function (o) {
+      var on = o.id === f.id;
+      fl((on ? '(o) ' : '( ) ') + o.name, on ? '#ffffff' : MFD_INK, on,
+         function () { fleetAct('formation:' + o.id); }, 'fleet: formation ' + o.id);
+      yy += lh;
+    });
+    fl('keep off  ' + f.keepKm.toFixed(1) + ' km   least ' + least.toFixed(1) + ' km', '#ffd27f', true); yy += lh;
+    fl('− closer', MFD_INK, false, function () { fleetAct('keep:-'); }, 'fleet: keep -', 0, 110);
+    fl('+ wider', MFD_INK, false, function () { fleetAct('keep:+'); }, 'fleet: keep +', 124, 110);
+    yy += lh;
+    fl('←/→ formation   PgUp/PgDn distance', MFD_DIM); yy += lh;
     ctx.restore();
   }
 
@@ -3895,7 +4034,7 @@
                         : ordnance ? 'Tab panels   ·   ↑↓ charge   ·   C guard   ·   Enter launch   ·   D disarm   ·   X detonate'
                         : notes ? (NOTE ? 'Esc stops writing   ·   kept as you type'
                                         : 'Tab survey   ·   Enter writes   ·   E exports   ·   ↑↓ scroll the log')
-                        : fleetTab ? 'Tab status   ·   read-only: to take command, walk to her hatch where she\'s berthed'
+                        : fleetTab ? 'Tab status   ·   ↑↓ choose a ship   ·   Enter follow me   ·   Backspace hold'
                         : survey ? 'Tab fleet   ·   Shift+M survey on/off   ·   Enter field sweep   ·   R/M/B/G/I/K/W/J layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
                              : (G.ship.docked ? 'Tab guns   ·   F4 trade   ·   ↑↓ select   ·   Del jettison'
                                               : 'Tab guns   ·   ↑↓ select   ·   Del jettison   ·   Shift+Del all' +
@@ -3919,7 +4058,8 @@
                   * same drawScannerScreen, below this tab strip. */
                  { id: 'survey', label: 'SURVEY' },
                  /* THE FLEET TAB (2026-12-12, Astra's playtest): every
-                  * ship you own, read-only — drawFleetTab, above. */
+                  * ship you own — drawFleetTab, above. Read-only until
+                  * 2026-12-23, when it began to send Follow me and Hold. */
                  { id: 'fleet', label: 'FLEET' } ];
     var tx = pad;
     for (var ti = 0; ti < tabs.length; ti++) {
@@ -12321,7 +12461,7 @@
     bind: bind,
     rockOutpostRows: rockOutpostRows, drawRockOutpost: drawRockOutpost, pressRockOutpost: pressRockOutpost,
     draw: draw,
-    scannerKey: scannerKey, fleetKey: fleetKey, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
+    scannerKey: scannerKey, fleetKey: fleetKey, fleetAct: fleetAct, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
     scanGlobeView: scanGlobeView, intContactClash: intContactClash, INT_CONTACT_INK: INT_CONTACT_INK, SCAN_ZOOMS: ZOOMS,
     globeProject: scanGlobeProject, globeUnproject: scanGlobeUnproject,
     commsContacts: commsContacts, trackInk: trackInk, markAt: markAt, TRACK: TRACK,
