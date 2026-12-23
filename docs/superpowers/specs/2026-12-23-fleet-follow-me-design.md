@@ -1,6 +1,7 @@
 # Follow me — a fleet ship that flies and fights beside you — design
 
-Date: 2026-12-23. Status: **draft, waiting on Astra's approval. Nothing is built.** A fresh
+Date: 2026-12-23. Status: **approved by Astra on 2026-12-23 ("Approve Follow me design").
+Nothing is built yet; each stage gets its own plan.** A fresh
 reader checked it as a builder would on 2026-12-23; the five gaps they found are closed below
 (sections 1, 2, 3a, 4 and 8) or are in the list of calls for Astra.
 
@@ -153,8 +154,7 @@ never be true. Rejected for that.
 escorts do (`escortState`). Cheap and exact, but she is welded to the slot, which Astra's
 "attempts to keep" rules out, and a fight would be numbers. Rejected.
 
-Astra was shown these on 2026-12-23 with A recommended. **A is my pick on her standing
-permission to take decisions and offer the alternative; she has not yet said yes to it.**
+Astra was shown these on 2026-12-23 with A recommended, and approved the design built on A.
 
 ## The design
 
