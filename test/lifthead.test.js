@@ -29,12 +29,13 @@
  * that they do, and that no pad is wider than the bore it runs in.
  *
  *   1. Render liftHeads (the head). Held here: every cylinder's arm A and
- *      every cradle's hoist, liveries too, gets one and every other inclined lift says in words why not; the car's
- *      deck at its new top stop is the floor's height; round the car, over
- *      the whole opening, the floor is there and nothing of the bore stands
- *      over it; the car's own deck is cut out of the plate; the car's
- *      underside has its bed all the way up; and resting there it holds
- *      neither of its shaft's blast doors open.
+ *      every cradle's hoist, liveries too, gets one and every other
+ *      inclined lift says in words why not; the car's deck at its new top
+ *      stop is the floor's height; round the car, over the whole opening,
+ *      the floor is there and nothing of the bore stands over it; the car's
+ *      own deck is cut out of the plate; the car's underside has its bed
+ *      all the way up; and resting there it holds neither of its shaft's
+ *      blast doors open.
  *   2. Render chamberPlan (the foot). Held here: every arm A's landing is
  *      in that room, flush with the car's deck, a hull's height under the
  *      room's roof, held up by beams to the room's walls, not by columns
@@ -139,7 +140,9 @@ try {
        * through both walls until 2026-12-23. Width against width: the
        * cylinders' arms B and C are narrower than their bores but stand off
        * their centre line (cylinder-m 6 m to one wall, 56 to the other),
-       * which is its own matter and not held here. */
+       * which is its own matter and not held here. The lifts that come up
+       * into a floor are held to the nearer wall as well: width alone would
+       * pass a pad set to one side and through it. */
       const FP = frame(mv), Lp = mv.level, az = mv.axis[2];
       const Tp = nearFaces(lib.shell, mv.mid[0], mv.mid[1], (Math.abs(mv.range[0]) + Math.abs(mv.range[1]) + Lp.hlDn + Lp.hw) * 1.2);
       const walls = [-1, 1].map(function (sd) {
@@ -154,7 +157,9 @@ try {
       if (!isFinite(room)) unwalled.push(tag);
       else {
         if (room < tightest) { tightest = room; tightOn = tag; }
-        if (room < 0) wide.push(tag + ' ' + (-room * M).toFixed(1) + ' m wider');
+        if (comesUp(id, mv.node) && Math.min(walls[0], walls[1]) < Lp.hw) {
+          wide.push(tag + ' ' + ((Lp.hw - Math.min(walls[0], walls[1])) * M).toFixed(1) + ' m through its nearer wall');
+        } else if (room < 0) wide.push(tag + ' ' + (-room * M).toFixed(1) + ' m wider');
       }
       if (comesUp(id, mv.node) && !info.built) silentA.push(tag + ': ' + info.why);
       if (!info.built) return;
