@@ -51,9 +51,9 @@ var GROUPS = {
     'test/blacksites.test.js', 'test/intel.test.js',
     'test/orbitline.test.js', 'test/heading.test.js', 'test/airdata.test.js',
     'test/twilight.test.js', 'test/polar.test.js', 'test/rings.test.js',
-    'test/magnetosphere.test.js', 'test/magnetometer.test.js',
+    'test/magnetosphere.test.js', 'test/magnetometer.test.js', 'test/fieldlines.test.js',
     'test/turningground.test.js', 'test/stars.test.js', 'test/starsurface.test.js', 'test/habitable.test.js', 'test/multiples.test.js',
-    'test/saveroundtrip.test.js', 'test/stellar.test.js', 'test/magnetars.test.js', 'test/stormwind.test.js',
+    'test/saveroundtrip.test.js', 'test/stellar.test.js', 'test/magnetars.test.js', 'test/starvariants.test.js', 'test/stormwind.test.js',
     'test/crawlerplay.test.js', 'test/makeshortcut.test.js', 'test/workshop.test.js'
   ],
   render: ['test/render.test.js'],
