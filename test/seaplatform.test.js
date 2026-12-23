@@ -586,6 +586,258 @@ console.log('--- no hull stands on her tail at a rig (2026-11-03) ---');
   }
 })();
 
+/* ---- HER FEET, HER DOME AND YOURS (2026-12-23, Astra's playtest) ----------
+ * Astra, in the Sump at Farside Basin: riding her lift down, the deck was a
+ * long way under the platform, and the covered tube had the rig's own floor
+ * showing through its. A sea pad had kept the flat half metre over the
+ * fleet's one standoff when every other port went to each hull's own gear
+ * (Sim.standLiftKm, 2026-11-03: "nobody has measured her feet against its
+ * deck"). Measured: every hull but the smallest stood IN the deck, the Sump
+ * by 4.4 m, the Capital by 30. These measure it, and what follows from
+ * standing up: which hulls the domes shut over, and where you step out. */
+console.log('--- each hull on the deck, under her dome ---');
+(function () {
+  /* crew.js too: her rooms are planned round her bunks, and without it a
+   * hull's ramp is somewhere else. */
+  var C = require('../src/combat.js');
+  require('../src/crew.js');
+  require('../src/hulls.js');
+  require('../src/shipdeck.js');
+  var Walk = global.Walk, H = C.HULLS, ids = Object.keys(H), L = Gen.seaLayout();
+  var P = sampleSys.port, S = sampleSys.sys, t = 5000;
+  var byCls = {};
+  ids.forEach(function (id) { if (!byCls[H[id].mesh]) byCls[H[id].mesh] = id; });
+
+  /* FEET ON THE DECK. In the world, docked, against the deck the rig is
+   * drawn with - not against the number the lift is computed from. */
+  var bad = [], n = 0;
+  ids.forEach(function (id) {
+    var f = Rn.hullFit(id);
+    if (!f || !(f.ground < 0)) { bad.push(id + ' has no fit'); return; }
+    [0, 1, 7].forEach(function (k) {
+      n++;
+      var s = Sim.makeShip(V.zero(), V.zero());
+      s.hullId = id; s.dryMass = H[id].dryMass;
+      Sim.dockShip(s, P, S, t);
+      s.dockOffset.berth = k;
+      Sim.updateDockedShip(s, S, t);
+      var gb = Sim.groundBasis(P, S, t);
+      var z = V.dot(V.sub(s.pos, gb.entrance.pos), gb.up) - L.deck;
+      if (Math.abs(z * 1000 + f.ground) > 0.01) bad.push(id + ' on pad ' + (k + 1) + ' ' + (z * 1000 + f.ground).toFixed(2) + ' m');
+    });
+  });
+  check('every hull\'s feet are on the deck of a sea pad', bad.length === 0, n + ' cases; ' + bad.slice(0, 5).join('; '));
+
+  /* THE TUBE'S CUT HAS NO FLOOR OF THE RIG'S LEFT IN IT. The shader takes
+   * the rig out of the box main.js seaWalkTubeCut gives it, so you see the
+   * walking deck's own floor. Now that the plan's floor IS the rig's deck,
+   * a box that began under the deck cut the pad's deck away too, and a face
+   * lying in the box's bottom plane is cut or not by rounding: a floor that
+   * flickers. So the box starts over the deck, and no level face of the rig
+   * is within a hair of where it starts, on any of the eight pads. */
+  var src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  var mz = /aMin: L\.hub - ([\d.]+), aMax: sp\.ring - sp\.dome \* ([\d.]+) \+ ([\d.]+),\s*bHalf: ([\d.]+), zMin: L\.deck ([+-]) ([\d.]+)/.exec(src);
+  check('the tube\'s cut box can be read off main.js', !!mz);
+  if (mz) {
+    var zMin = (mz[5] === '-' ? -1 : 1) * +mz[6], rig = Rn.seaPlatformMesh(), lie = [], proud = 0;
+    check('it starts over the deck, not under it', zMin > 0 && zMin <= 0.0002, (zMin * 1000).toFixed(2) + ' m');
+    L.pads.forEach(function (p) {
+      var c = Math.cos(p.a), s = Math.sin(p.a), a0 = L.hub - mz[1], a1 = p.ring - p.dome * mz[2] + +mz[3], bh = +mz[4];
+      rig.f.forEach(function (f, ri) {              // its lamps aside: they stand on the deck
+        var lo = Infinity, hi = -Infinity, al = Infinity, ah = -Infinity, bl = Infinity, bhi = -Infinity;
+        f.forEach(function (i) {
+          var v = rig.v[i], a = v[0] * c + v[1] * s, b = -v[0] * s + v[1] * c;
+          lo = Math.min(lo, v[2]); hi = Math.max(hi, v[2]);
+          al = Math.min(al, a); ah = Math.max(ah, a); bl = Math.min(bl, b); bhi = Math.max(bhi, b);
+        });
+        if (/^!/.test(rig.c[ri]) || hi - lo > 1e-7 || ah < a0 || al > a1 || bhi < -bh || bl > bh) return;
+        var dz = lo - L.deck;
+        if (Math.abs(dz - zMin) < 0.00005) lie.push('pad ' + (p.k + 1) + ' at ' + (dz * 1000).toFixed(2) + ' m');
+        /* Between the hub's edge and the pad's own deck, what the walker's floor is
+         * laid on must be under it by enough for the depth buffer. */
+        if (al > L.hub + 0.002 && ah < p.ring - p.dome * 1.11 && dz > -0.0005 && dz < zMin) proud++;
+      });
+    });
+    check('no level face of the rig lies in the plane it starts at', lie.length === 0, lie.slice(0, 4).join('; '));
+    check('and the tube\'s own girder deck is under the walking floor, not in it', proud === 0, proud + ' faces');
+  }
+  /* The landing cross is paint: on the deck, not a slab you wade in. */
+  var thick = 0, sunk = 0, seen = 0;
+  L.pads.forEach(function (p) {
+    Rn.seaPlatformMesh().v.forEach(function (v) {
+      if (Math.hypot(v[0] - p.x, v[1] - p.y) > p.dome * 0.45 || v[2] < L.deck - 0.0002) return;
+      seen++;
+      var dz = v[2] - L.deck;
+      if (dz > 0.0001) thick++;
+      if (Math.abs(dz) < 0.000005) { var fl = Math.hypot(v[0] - p.x, v[1] - p.y); if (fl < p.dome * 0.45) sunk++; }
+    });
+  });
+  check('the painted cross is no more than a few centimetres of paint, and none of it lies in the deck\'s plane',
+        seen > 0 && thick === 0 && sunk === 0, thick + ' over 10 cm, ' + sunk + ' in the plane, of ' + seen);
+
+  /* THE HULL AGAINST THE DOME: the drawn hull, standing on the deck,
+   * against the drawn petals, shut - every corner of her against every
+   * facet of the inside skin, not against the rule the game uses. The rule
+   * must shut the dome over nothing that would come through it, and hold it
+   * open over nothing that fits with a metre to spare. */
+  function skinOf(p) {
+    var mesh = Rn.seaPetalMesh(p.dome, p.rise), R1 = [], N = Rn.SEA_PETALS;
+    /* The dome's clear radius at each height, by azimuth: the least over
+     * a facet is on its edges' chords, so the faces are sampled. */
+    mesh.f.forEach(function (f) {
+      var A = mesh.v[f[0]], B = mesh.v[f[1]], D = mesh.v[f[2]];
+      for (var i = 0; i <= 6; i++) for (var j = 0; i + j <= 6; j++) {
+        var u = i / 6, w = j / 6, q = 1 - u - w;
+        var y = A[1] * q + B[1] * u + D[1] * w + p.dome, x = A[0] * q + B[0] * u + D[0] * w, z = A[2] * q + B[2] * u + D[2] * w;
+        R1.push([Math.hypot(x, y), z + Rn.SEA_DRUM_KM]);
+      }
+    });
+    return R1;
+  }
+  /* A hull as [radius, height over the deck] corners; the ones nothing else
+   * of hers is both wider and higher than. */
+  function profile(id, lenKm) {
+    var x = lenKm ? { hullId: id, lengthKm: lenKm } : { hullId: id }, f = Rn.hullFit(x), m = Rn.hullPreviewMesh(id, null);
+    var Lk = Rn.hullLength(x), pts = m.v.map(function (v) { return [Math.hypot(v[0], v[2]) * Lk, v[1] * Lk - f.ground / 1000]; });
+    pts.sort(function (a, b) { return b[0] - a[0]; });
+    var out = [], top = -Infinity;
+    pts.forEach(function (q) { if (q[1] > top) { out.push(q); top = q[1]; } });
+    return out;
+  }
+  /* Least room, km: for each skin point, how far outside her it is, taken
+   * as "is any corner of hers both wider and higher than this point". */
+  function through(prof, skin) {
+    return skin.some(function (s) { return prof.some(function (q) { return q[0] >= s[0] && q[1] >= s[1]; }); });
+  }
+  var skins = { 0: skinOf(L.pads[0]), 1: skinOf(L.pads[1]) };
+  var wrongShut = [], wrongOpen = [], opens = [], none = [];
+  check('the rule is there to ask', typeof Sim.seaDomeFits === 'function');
+  if (typeof Sim.seaDomeFits !== 'function') return;
+  ids.forEach(function (id) {
+    var s = Sim.makeShip(V.zero(), V.zero());
+    s.hullId = id; s.dryMass = H[id].dryMass;
+    var b = Sim.assignBerth(s, P);
+    if (!(b >= 0 && b < Gen.SEA_PADS)) none.push(id);
+    var prof = profile(id), sk = skins[L.pads[b].large ? 0 : 1], thr = through(prof, sk);
+    var fits = Sim.seaDomeFits(s, b);
+    if (fits && thr) wrongShut.push(id);
+    if (!fits && !through(prof.map(function (q) { return [q[0] + 0.001, q[1] + 0.001]; }), sk)) wrongOpen.push(id);
+    if (!fits) opens.push(id);
+    Sim.dockShip(s, P, S, t);
+    s.dockOffset.berth = b;
+    var tg = Sim.seaDomeTargets(P, S, t, s, {})[b];
+    if (!fits && !(tg.open === 1 && /too (big|tall|long)/.test(tg.why))) wrongShut.push(id + ' berthed: ' + tg.why);
+    if (fits && tg.open === 1 && /^you/.test(tg.why)) wrongOpen.push(id + ' berthed: ' + tg.why);
+    /* Down the rail and to rest on it, and off again: her dome never
+     * starts across her. */
+    s.docked = null; s.arrival = { port: P.id, berth: b, at: t, dur: Sim.arrivalTotal(P, b) };
+    for (var el = 0; el <= s.arrival.dur; el += 0.5) {
+      var tr = Sim.seaDomeTargets(P, S, t + el, s, {})[b];
+      if (!fits && !(tr.rail === 1 && tr.open === 1)) { wrongShut.push(id + ' on the rail at ' + el + ' s'); break; }
+    }
+    s.arrival.reverse = true;
+    if (!fits && Sim.seaDomeTargets(P, S, t, s, {})[b].rail !== 1) wrongShut.push(id + ' leaving');
+  });
+  console.log('     the dome stays open over: ' + opens.join(', '));
+  check('no hull is refused a berth she had', none.length === 0, none.join(', '));
+  check('no dome is shut through a hull', wrongShut.length === 0, wrongShut.slice(0, 5).join('; '));
+  check('and none is held open over a hull it would cover', wrongOpen.length === 0 && opens.length < ids.length, wrongOpen.slice(0, 5).join('; '));
+  check('the small hulls and the Leviathan keep their dome; the Capital, the Crawler and the Carrier stand under an open one',
+        opens.slice().sort().join(',') === 'capital,carrier,crawler', opens.join(','));
+
+  /* THE TRAFFIC, by the same two rules: at its own length, feet on the
+   * deck and legs out, and no dome shut through it. */
+  var feet = [], gear = [], domes = [], moored = 0, held = 0, step = [];
+  platforms.slice(0, 40).forEach(function (x) {
+    (x.sys.traffic || []).forEach(function (rt) {
+      if ((rt.from !== x.p.id && rt.to !== x.p.id) || rt.outboard) return;
+      var stay = Sim.seaStay(rt, x.p, 90000, x.sys);
+      if (!stay || !isFinite(stay.d) || !isFinite(stay.a)) return;
+      var tm = (stay.a + stay.d) / 2, st = Sim.trafficState(rt, x.sys, tm), pad = Sim.seaTrafficPad(x.p, x.sys, tm, rt);
+      if (!st || !st.landed || pad === null || pad === Sim.SEA_OFF) return;
+      var hid = byCls[rt.cls];
+      if (!hid) return;
+      moored++;
+      var f = Rn.hullFit({ hullId: hid, lengthKm: rt.size }), gb = Sim.groundBasis(x.p, x.sys, tm);
+      var z = (V.dot(V.sub(st.pos, gb.entrance.pos), gb.up) - L.deck) * 1000 + f.ground;
+      if (Math.abs(z) > 0.01) feet.push(rt.name + ' ' + rt.cls + ' ' + z.toFixed(2) + ' m');
+      if (!st.gear) gear.push(rt.name);
+      if (tm < stay.a + Sim.SEA_SETTLE_S + 1 || tm > stay.d - Sim.SEA_DEPART_LEAD_S - 1) return;
+      var tgx = Sim.seaDomeTargets(x.p, x.sys, tm, null, {})[pad];
+      if (Sim.seaDomeFits(Sim.trafficHull(rt), pad) && tgx.open && tgx.why.indexOf(rt.name || rt.id) >= 0) domes.push(rt.name + ' fits and it is open');
+      if (through(profile(hid, rt.size), skins[L.pads[pad].large ? 0 : 1])) {
+        held++;
+        if (!tgx.open) domes.push(rt.name + ' ' + rt.cls + ' ' + (rt.size * 1000).toFixed(0) + ' m on pad ' + (pad + 1));
+      }
+      /* She does not jump at either end of her stay. */
+      [stay.a, stay.d].forEach(function (te) {
+        var p0 = Sim.trafficState(rt, x.sys, te - 0.05), p1 = Sim.trafficState(rt, x.sys, te + 0.05);
+        if (!p0 || !p1) return;
+        /* A broken-down ship is towed in between two instants (upkeep.js),
+         * as she always was: not a landing. */
+        if (p0.phase === 'adrift') return;
+        var b0 = Sim.groundBasis(x.p, x.sys, te - 0.05), b1 = Sim.groundBasis(x.p, x.sys, te + 0.05);
+        var j = Math.abs(V.dot(V.sub(p1.pos, b1.entrance.pos), b1.up) - V.dot(V.sub(p0.pos, b0.entrance.pos), b0.up)) * 1000;
+        if (j > 1) step.push(rt.name + ' ' + j.toFixed(1) + ' m');
+      });
+    });
+  });
+  check('ships in the traffic stand on the deck too, whatever their length', moored > 20 && feet.length === 0,
+        moored + ' berthed; ' + feet.length + ' off it: ' + feet.slice(0, 4).join('; '));
+  check('on their gear, not on their bellies over it', gear.length === 0, gear.length + ' with it up');
+  check('and no dome is shut through one', domes.length === 0, held + ' too big for theirs; shut on ' + domes.length + ': ' + domes.slice(0, 3).join('; '));
+  check('none jumps as she lands or lifts', step.length === 0, step.slice(0, 4).join('; '));
+
+  /* WHERE YOU STEP OUT. seaLayout put you 1.6 m to the hub side of her
+   * ramp's foot, and on a pad she stands nose to the hub: that is under
+   * her, inside the solid hull armHangar gives her. For all 23 hulls you
+   * began in a spot you could not stand on and could not walk off. Every
+   * hull, on the pad she is given, armed as the game arms it: you can
+   * stand there, head up, you are beside her and out of her, you can walk
+   * off in some direction, and there is a way from there to the tube and
+   * to her ramp. */
+  var stuck = [], under = [], lost = [], far = [], did = 0;
+  ids.forEach(function (id) {
+    var s = Sim.makeShip(V.zero(), V.zero());
+    s.hullId = id; s.dryMass = H[id].dryMass; s.bornId = id + '-1'; s.crew = []; s.cargo = {};
+    s.airlock = { side: 'out', ramp: 1, want: 1, hatch: 1 };
+    var hs = Rn.hangarSpec(s), op = Rn.outsidePlan(s);
+    if (!hs || !op) return;
+    did++;
+    var b = Sim.assignBerth(s, P);
+    var plan = Walk.layout('sea-spawn', { seed: 'kawartha', livery: 'civ',
+      sea: { tube: L.tube * 1000, dome: L.pads[b].dome * 1000, mine: b, pads: L.pads.map(function (p) { return { k: p.k, large: p.large, mine: p.k === b }; }) },
+      ships: [{ id: 'me', size: H[id].size, name: id, current: true, hangar: hs }], others: [] });
+    Walk.armHangar(plan, function () { return op; });
+    var sp = plan.spawn, q = Walk.hangarToShip(plan.hangar, sp.x, sp.z), foot = plan.hangar.foot;
+    if (!Walk.standable(plan, sp.x, sp.z)) stuck.push(id);
+    if (op.headroom(q.x, q.z) < op.STAND_CLEAR) under.push(id);
+    if (Math.hypot(sp.x - foot.x, sp.z - foot.z) > 12) far.push(id + ' ' + Math.hypot(sp.x - foot.x, sp.z - foot.z).toFixed(1) + ' m');
+    /* Forward, as you are facing: the first thing anybody presses. */
+    var w = Walk.start(plan), x0 = w.x, z0 = w.z;
+    for (var k = 0; k < 30; k++) Walk.step(w, { w: true }, 1 / 30);
+    if (Math.hypot(w.x - x0, w.z - z0) < 1) stuck.push(id + ' cannot walk forward');
+    /* Flood from there. */
+    var G = 0.5, seenF = {}, qu = [[0, 0]], tubeR = plan.rooms.filter(function (r) { return r.id === 'tube'; })[0], gotTube = false, gotRamp = false;
+    seenF['0,0'] = 1;
+    for (var qi = 0; qi < qu.length && !(gotTube && gotRamp); qi++) {
+      var X = sp.x + qu[qi][0] * G, Z = sp.z + qu[qi][1] * G;
+      if (X > tubeR.x0 + 1) gotTube = true;
+      if (Math.hypot(X - foot.x, Z - foot.z) < 1.5) gotRamp = true;
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+        var i = qu[qi][0] + d[0], j = qu[qi][1] + d[1], key = i + ',' + j;
+        if (seenF[key] || !Walk.standable(plan, sp.x + i * G, sp.z + j * G)) return;
+        seenF[key] = 1; qu.push([i, j]);
+      });
+    }
+    if (!gotTube || !gotRamp) lost.push(id + (gotTube ? '' : ' no way to the tube') + (gotRamp ? '' : ' no way to her ramp'));
+  });
+  check('at a sea pad you step out somewhere you can stand and walk, for every hull', did === ids.length && stuck.length === 0, did + ' hulls; ' + stuck.slice(0, 6).join('; '));
+  check('with room over your head to stand up', under.length === 0, under.join(', '));
+  check('by her ramp', far.length === 0, far.join(', '));
+  check('and there is a way from there to the tube and back up her ramp', lost.length === 0, lost.join('; '));
+})();
+
 module.exports = { platforms: platforms, sample: sampleSys };
 if (require.main === module) {
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

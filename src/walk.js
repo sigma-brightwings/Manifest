@@ -510,7 +510,7 @@
                     'Through the drum  ·  to the pad');
     door(tube, vest, 'x', tube.x0, tz, 3.2, TUBE_H - 0.2);
     var x1 = vest.x0, br = room('berth0', 'berth', x1 - dim.w, x1, tz - dim.d / 2, tz + dim.d / 2, dim.h,
-                                'Pad ' + ((sea.mine || 0) + 1) + '  ·  under the dome');
+                                'Pad ' + ((sea.mine || 0) + 1) + (sea.open ? '  ·  under the open dome' : '  ·  under the dome'));
     br.size = hs ? sizeClass(hs.size) : 'M'; br.side = -1; br.index = 0; br.dome = true; br.noseIn = true;
     door(vest, br, 'x', x1, tz, 3.2, TUBE_H - 0.2);
     /* Only your own tube is glazed. The stubs stand for tubes the rig runs
@@ -1179,6 +1179,69 @@
       return op.blocked(q.x, q.z);
     };
     plan._hangarArmed = true;
+    if (plan.sea) stepOutClear(plan, opOf());
+  }
+  /* WHERE YOU STEP OUT ON A SEA PAD (2026-12-23, Astra's playtest). The
+   * spawn was 1.6 m from her ramp's foot toward the way out, which on a
+   * station is open floor; on a pad she stands NOSE TO THE HUB, so the way
+   * out is under her. Once her hull was made solid here, every one of the 23
+   * hulls had you starting inside it, or on her own lift, on a spot
+   * `standable` refuses, where no key moves you. The mirror of it, 1.6 m
+   * the other way, is no good either: the Bollard's and the Lance's sterns
+   * reach over that. So it is looked for, now that there is a hull to ask:
+   * the nearest place to the foot of her ramp where you can stand up
+   * straight, off the ramp, with three metres to walk, and FROM WHICH THERE
+   * IS A WAY TO THE TUBE - the floor is flooded from the tube's door, half a
+   * metre a step. The first draft only looked for open floor, and put you
+   * behind the Crawler's lift, in the pit her skirts close on every side but
+   * forward. Of two places about as near, the one on the side away from the
+   * hub, which is the side she is open on. Facing as near toward the hub as
+   * the three metres allow. */
+  var STEP_OUT_MIN_M = 1.6, STEP_OUT_MAX_M = 20, STEP_OUT_RUN_M = 3, STEP_OUT_GRID_M = 0.5;
+  function stepOutClear(plan, op) {
+    var H = plan.hangar, foot = H && H.foot, rp = op && op.ramp, g = STEP_OUT_GRID_M;
+    var room = plan.rooms.filter(function (r) { return H && r.id === H.room; })[0];
+    var way = plan.doors.filter(function (d) { return room && d.axis === 'x' && Math.abs((d.x0 + d.x1) / 2 - room.x1) < 0.5; })[0];
+    if (!foot || !rp || !way || !op.headroom) return;
+    /* Off her ramp: it is floor only while it is down, and a lift takes
+     * whoever stands on it back up (main.js hangarWalk). */
+    function floor(X, Z) {
+      if (!standable(plan, X, Z)) return false;
+      var q = toShip(H, X, Z);
+      return !(q.x > rp.x0 - 0.5 && q.x < rp.x1 + 0.5 && q.z > op.footZ - 0.5 && q.z < rp.hinge + 0.5);
+    }
+    function clear(X, Z) {
+      var q = toShip(H, X, Z);
+      return floor(X, Z) && op.headroom(q.x, q.z) >= op.STAND_CLEAR;
+    }
+    function heading(X, Z) {
+      for (var i = 0; i <= 8; i++) for (var sg = 1; sg >= -1; sg -= 2) {
+        var y = Math.PI / 2 + sg * i * Math.PI / 8, ok = true;
+        for (var d = 0.25; ok && d <= STEP_OUT_RUN_M; d += 0.25) ok = clear(X + Math.sin(y) * d, Z + Math.cos(y) * d);
+        if (ok) return y;
+      }
+      return null;
+    }
+    var ox = room.x1, oz = (way.z0 + way.z1) / 2, seen = { '0,0': 1 }, queue = [[0, 0]], near = [];
+    for (var n = 0; n < queue.length; n++) {
+      var i0 = queue[n][0], j0 = queue[n][1], X0 = ox + i0 * g, Z0 = oz + j0 * g;
+      var dx = X0 - foot.x, dz = Z0 - foot.z, far = Math.sqrt(dx * dx + dz * dz);
+      if (far >= STEP_OUT_MIN_M && far <= STEP_OUT_MAX_M) near.push([far + 0.5 * dx / far, X0, Z0]);
+      for (var k = 0; k < 4; k++) {
+        var i = i0 + (k === 0 ? 1 : k === 1 ? -1 : 0), j = j0 + (k === 2 ? 1 : k === 3 ? -1 : 0), key = i + ',' + j;
+        if (i > 2 || seen[key]) continue;
+        seen[key] = 1;
+        if (floor(ox + i * g, oz + j * g)) queue.push([i, j]);
+      }
+    }
+    near.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]; });
+    for (var c = 0; c < near.length; c++) {
+      if (!clear(near[c][1], near[c][2])) continue;
+      var yaw = heading(near[c][1], near[c][2]);
+      if (yaw === null) continue;
+      plan.spawn = { x: near[c][1], z: near[c][2], yaw: yaw };
+      return;
+    }
   }
   function toStation(H, sx, sz) { return { x: sx * H.cos + sz * H.sin + H.X0, z: -sx * H.sin + sz * H.cos + H.Z0 }; }
   function toShip(H, X, Z) {
