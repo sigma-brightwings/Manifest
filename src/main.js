@@ -14025,7 +14025,7 @@
    * canopy, or it falls cheerfully across the instrument panel and the
    * inside of the hull. */
   function drawCanopyWeather(ctx, cam, w, h) {
-    if (!Weather || !Weather.aloft) return;
+    if (!Weather || !Weather.aloft || mapMode()) return;
     var wx = Weather.aloft(G.ship, G.sys, G.t);
     if (!wx) return;
     /* Without the glass's glow: a shadow blur on a full-screen fill is a
@@ -14042,8 +14042,14 @@
    *
    * Drawn AFTER the ship and before the HUD, so the rain is in front of her
    * hull and behind the instruments. */
+  /* NOT OVER THE CHART (2026-12-21). F2 falls through draw() to the ship
+   * path like any other view, and Weather.aloft asks where the HULL is, not
+   * where the eye is - so sitting in a cloud deck on a foggy world, the
+   * murk's full-screen fill was laid over the whole system map. Astra:
+   * "launching from a foggy planet causes this". The map is a chart, seen
+   * from nowhere (see `inside` in draw); there is no weather on a chart. */
   function drawOutsideWeather(ctx, cam, w, h) {
-    if (!Weather || !Weather.aloft || G.hyper) return;
+    if (!Weather || !Weather.aloft || G.hyper || mapMode()) return;
     var wx = Weather.aloft(G.ship, G.sys, G.t);
     if (!wx) return;
     weatherFall(ctx, cam, w, h, wx);

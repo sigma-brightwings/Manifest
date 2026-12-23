@@ -40,6 +40,142 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-22, the cylinders' arm A lift rides flush at both ends)
+
+Astra, before 1.9.0: "Right now its head stops 37 m down inside a third
+opening in the hall floor, and its foot is a tube through open space ...
+The ship should ride arm A the whole way, flush at both ends, like arms B
+and C."
+
+- **Arm A's head comes up flush into the hall floor.** The car used to stop
+  with its deck 42 m (cylinder-m; 46 m on the L, 57 m on the S) under an
+  opening in the hall floor, with the bore's roof standing 12 m proud of
+  the floor at one end. Now the car rides on up until its deck is level
+  with the floor, the opening is plated with the floor's own slab around
+  the car, and what of the bore stood over the floor is cut off level with
+  it. At the top she drives straight off the car onto the hall floor. The
+  car's rails carry on up under it where the bore's floor stopped short,
+  and the top blast door stays under the floor. When nobody has sent for
+  the car it rests up there, so the hall floor is whole.
+  (`Render liftHeads`, `Sim seatRide`)
+- **Arm A's foot stops at a landing in the room over the pod.** The bore
+  comes down through the pod's roof into a roofed room, open to the pod
+  below, and the car used to hang there in the air with nothing to drive
+  onto. Now the car comes down a little further, until there is a hull's
+  height between its deck and that room's roof, and a landing is built
+  flush with its deck, held by beams to the room's walls. She sets down on
+  it and drives straight onto the car, and leaves the same way. The tube
+  is not cut back, since past its door it is the station's outer skin.
+  (`Render chamberPlan`, `liftLandings`)
+- Every other lift was checked: none has the same fault. The cradle's
+  hoist head still stands 20 m under a small opening (79 x 93 m), too small
+  for its car to come up through, and it says so in `lib.heads`.
+- Saves are untouched.
+
+### Fixed (2026-12-23, the smaller Capital and Carrier, against 1.9.0-a)
+
+Merging 1.9.0-a's crowds and twin passageways into the smaller ships found
+what moving the Capital's rooms into her decks had left behind:
+
+- **Her crew no longer walk out of the hull to go to bed.** The bunks people
+  lie in, the medbay's beds and the hold's crates are boxes of their own,
+  and stayed where their rooms were built when the rooms moved; two of her
+  crew walked to bunks in mid-air at the tower's foot.
+- **The way onto her decks is a doorway, not plating**, and two of them:
+  the join is through her passage's wall, aft of the airlock, and that wall
+  had no hole (the hold's had the same fault, fixed in 1.9.0-a). The wall
+  is now 3 m long, room for the twin passageways a 21 m run is built as.
+- **No wall across her airlock.** The bulkhead between the passage and a
+  hold aft of it was still drawn, 24 m long, to the hold in the decks
+  (`lockroom.test.js` had been red since the Capital shrank).
+- **Her hold has a door you can walk through**, onto the cross-passage
+  forward of it, from both sides.
+- **The Carrier's second-deck passage is a pair again**, on its own sides:
+  her aft end moved in 2 m so a compartment's end is clear of it.
+- `crowds.test.js` asks for two doors from the hold only where the run is
+  long enough to be built twin, and for no cargo in front of a join that
+  is not through a hold.
+
+**Saves:** unaffected. Interiors are generated, never saved.
+
+### Changed (2026-12-23, warships at their hulls' own lengths)
+
+Astra: "make the ships smaller too they don't need to be that fuckin'
+big", and, asked whether freight shrinks with them, "Shrink warships only".
+
+- Warships and service ships in the sky are drawn at the length their
+  hull is fitted at, not 1.5 to 6.5 times it: the naval cutter 240 m to
+  37 m, a capital 520 m to 150 m (the length you walk her decks; an L
+  capital is 195 m), interceptors 55 to 33, mercenaries 70 to 34, pirates
+  62 to 40, rescue tenders 95 to 29, port tugs 70 to 25, the Syndicate
+  heavy 130 to 31.
+- Freighters, tankers, waste haulers, liners and bulk carriers are as they
+  were: their size is their hold, and the economy reads it.
+- A cutter and a tender no longer queue for a station's large bay; a
+  capital still does.
+- No seed moves: each ship's size draw is still taken.
+- `test/patrolsize.test.js` (ships group) holds each class to its hull.
+
+**Saves:** unaffected. A ship's size is generated, never saved.
+
+### Changed (2026-12-21, the Capital and the Carrier are smaller, with fewer rooms)
+
+Astra, aboard the Capital: "There are too many rooms for how little stuff
+there is in those rooms", then "Cut the room count", then "make the ships
+smaller too they don't need to be that fuckin' big".
+
+- The Capital is 150 m long (was 250) and the Carrier 180 m (was 300).
+  Everything about them shrinks with them: the bridge up the tower, the
+  drop to the ground, the bay a port needs to take her.
+- Deck heights stay as they were, so each ship now has fewer compartments,
+  not smaller ones. The Capital has four decks of four compartments where
+  she had seven; she went from 124 rooms to 77. The Carrier went from 208
+  to 97.
+- The Carrier is only 14 m deep inside at her new size, so her gallery
+  deck is gone. Its catapult machinery and ready rooms are at the ends of
+  her hangar deck, and her CIC is on her second deck. The hangar sits
+  straight under the flight deck, in two bays, 6.8 m high.
+- The Capital's CIC is beside the lift landing, where her narrower tower
+  has room for it.
+- The Capital's crew quarters, turret seat, medbay, life support and hold
+  are now in her main deck, in the compartment by the way in from her
+  tower's foot. The foot of the tower keeps the lift and the airlock. At
+  150 m her hull steps in just aft of the tower, and those rooms would
+  have stood out of her side.
+
+### Saves (2026-12-21)
+
+- Survive. Nothing saved records where a room is.
+
+### Fixed (2026-12-21, the station's deck before the lock, and the cylinders' lifts)
+
+Astra: "interior of station spawns at the moment your ship is locked on
+the pad", and "Cylinder stations have weird elevators which are all broken
+completely, and elevator shafts still protrude past the wall they carry a
+ship through, and the recessed space for the elevator platform to fit
+inside of so it is flush with the floor."
+
+- **The berth you walk is there as you come in.** Fixed on master in
+  1.9.0-a by the hand-over at rest on the stand, behind shut doors
+  (`restingArrivalPort`), which this branch now uses; its own earlier
+  door-time hand-over and `test/arrivaldeck.test.js` were dropped in the
+  merge rather than run two hand-overs at once.
+- **A lift's bore stops at the wall it comes through.** Where an inclined
+  lift's tube stood free in a room (the cylinders' arms B and C ran 340 m
+  down through the hall's air; the spine's, cradle's and Navy skimmer's
+  stood 20-85 m proud), the free part is taken away and the car runs on an
+  open track bed, on columns, from the wall down into its recess. The foot
+  door hangs at the new mouth. A bore cut back so far that its airlock
+  would no longer fit keeps its stub (the spine's up hoist, 21 m).
+- **The cylinders' arms B and C are sunk into the hall floor**, flush, like
+  every other lift. Their run came down over a 167 x 109 m opening in the
+  hall floor, open 310 m down to the deck below, so no recess could be cut
+  and the car was left on a landing on columns 60 m over the floor. The
+  opening is now plated with the floor's own slab and the recess cut
+  through the plate (test/liftmouth.test.js).
+- The cylinders' arm A was fixed on 2026-12-22 (see above).
+- Saves are untouched.
+
 ## 1.9.0-a "Small Stellated Dodecahedron" (2026-12-22)
 
 Astra, 2026-12-22: "we're calling this v1.9.0a". The number is written
@@ -1336,10 +1472,9 @@ clock a few times a second.
 
 #### Not built (station lifts)
 
-- **The cylinder stations' arm A lifts still end in mid-air.** Arm A's bore
-  runs on past its foot through open space, so a landing there would be
-  outside the station. `lib.landings` says so for each one. It wants the
-  art changed.
+- ~~The cylinder stations' arm A lifts still end in mid-air.~~ Fixed on
+  2026-12-22: its head is flush with the hall floor and its foot stops at a
+  landing in the room over the pod.
 - **The widest hulls ride with one side in the bore wall on the
   cylinders' arms B and C.** Those bores are rolled and sit off the car's
   middle, and at hull height the low side wall is about 7 m from her
@@ -1571,6 +1706,10 @@ the stations?"*
   says "No call signs on file". This is the room and the window only.
   Calling a relay or one of your own ships, letters, and the rival who
   writes to you come next, one at a time.
+  *(True on 2026-12-19. Since 2026-12-20 and 21 they are built and wired:
+  see "the FTL radio: mail and calls" above. In a call or a letter the
+  keyboard is a line of text, so there **E** types an E and **Esc** backs
+  out one step at a time; **E** still leaves from the lists.)*
 
 #### Changed (2026-12-19, the FTL radio's room)
 
@@ -1599,6 +1738,9 @@ the stations?"*
 - **Saves (the radio):** unaffected. Nothing new is saved: the radio's window is not
   part of a save, and the room is built from the hull as every other room
   is. The save version is unchanged.
+  *(True of the room. Since 2026-12-20 the radio saves three additive
+  fields, `mail`, `callsigns` and `ftl`, and the window, `G.radio`, is still
+  never saved: see "Saves (the radio, the reader and the wars)" above.)*
 
 #### Fixed (2026-12-19, a bribe no longer rewrites the past)
 

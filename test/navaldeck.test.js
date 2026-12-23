@@ -56,10 +56,17 @@ check('each deck\'s ceiling is a deck\'s thickness under the floor above', !stac
 check('the Capital is numbered as a US cruiser: 1, 2, 3, 4 below, 03 above',
       ['1', '2', '3', '4', '03'].every(function (n) { return plans.capital.decks.some(function (d) { return d.num === n; }); }));
 var cd = {}; plans.carrier.decks.forEach(function (d) { cd[d.num] = d; });
-check('the Carrier: hangar is deck 1, gallery 03, the island base 04 at the flight deck',
-      cd['1'] && cd['1'].role === 'hangar' && cd['03'] && cd['04'] && cd['03'].y < cd['04'].y && cd['1'].y < cd['03'].y);
-check('the Carrier\'s hangar is tall (7.6 m) and in three bays',
-      cd['1'].h >= 7 && plans.carrier.rooms.filter(function (r) { return r.kind === 'hangar'; }).length === 3);
+/* At 180 m (2026-12-21, navaldeck.js NAVAL) she is 14 m deep inside: no
+ * gallery deck, the hangar straight under the flight deck, two bays. */
+check('the Carrier: hangar is deck 1, under the island base 04 at the flight deck',
+      cd['1'] && cd['1'].role === 'hangar' && cd['04'] && !cd['03'] && cd['1'].y < cd['04'].y);
+check('the Carrier\'s hangar is tall (6.8 m) and in two bays',
+      cd['1'].h >= 6.5 && plans.carrier.rooms.filter(function (r) { return r.kind === 'hangar'; }).length === 2);
+/* Astra, 2026-12-21: "There are too many rooms for how little stuff there
+ * is in those rooms" - 124 on the Capital and 208 on the Carrier then. */
+check('fewer compartments: the Capital under 70, the Carrier under 90',
+      plans.capital.rooms.length < 70 && plans.carrier.rooms.length < 90,
+      plans.capital.rooms.length + ' / ' + plans.carrier.rooms.length);
 check('merchant hulls have lettered decks, not the Navy\'s',
       MERCHANT.every(function (h) { return plans[h].decks.every(function (d) { return !/^\d/.test(d.num); }); }));
 
@@ -79,9 +86,9 @@ check('every link joins two rooms that exist', HULLS.every(function (h) {
 }));
 check('the Capital has a CIC under her bridge, the Carrier a flag plot',
       plans.capital.rooms.some(function (r) { return r.kind === 'cic'; }) && plans.carrier.rooms.some(function (r) { return r.kind === 'flagplot'; }));
-check('the Carrier\'s gallery deck has ready rooms and her CIC',
-      plans.carrier.rooms.some(function (r) { return r.deck === '03' && r.kind === 'ready'; }) &&
-      plans.carrier.rooms.some(function (r) { return r.deck === '03' && r.kind === 'cic'; }));
+check('the Carrier has ready rooms off her hangar and her CIC on the second deck',
+      plans.carrier.rooms.some(function (r) { return r.deck === '1' && r.kind === 'ready'; }) &&
+      plans.carrier.rooms.some(function (r) { return r.deck === '2' && r.kind === 'cic'; }));
 check('the Capital carries missile magazines on her 3rd deck, fore and aft',
       plans.capital.rooms.filter(function (r) { return r.deck === '3' && r.kind === 'magazine'; }).length === 2);
 check('the damage-control deck has DC central and a sick bay', NAVY.every(function (h) {
@@ -216,7 +223,7 @@ NAVY.forEach(function (h) {
 check('below the damage-control deck, no door passes a main bulkhead', !pierced.length, pierced.join(' '));
 check('the main bulkheads carry frame numbers, rising aft', NAVY.every(function (h) {
   var b = plans[h].bulkheads.slice().sort(function (x, y) { return y.z - x.z; });
-  return b.length > 4 && b.every(function (x, i) { return i === 0 || x.frame > b[i - 1].frame; });
+  return b.length >= 3 && b.every(function (x, i) { return i === 0 || x.frame > b[i - 1].frame; });
 }));
 
 console.log('--- ladders ---');
@@ -237,14 +244,16 @@ check('ladders come in pairs at the ladder stations', NAVY.every(function (h) {
     var a = byId(p, l.a), b = byId(p, l.b);
     var k = a.deck + '/' + b.deck + '/' + Math.round(l.z); pairs[k] = (pairs[k] || 0) + (l.side > 0 ? 1 : 10);
   });
-  return count(pairs) >= 3 && Object.keys(pairs).every(function (k) { return pairs[k] === 11; });
+  return count(pairs) >= 2 && Object.keys(pairs).every(function (k) { return pairs[k] === 11; });
 }));
 /* A crewman going up from the 2nd deck to the main deck takes the
  * starboard ladder; coming down, the port one. */
 (function () {
   var p = plans.capital;
-  var lo = p.rooms.filter(function (r) { return r.deck === '2' && r.kind === 'cross'; })[3];
-  var hi = p.rooms.filter(function (r) { return r.deck === '1' && r.kind === 'cross'; })[3];
+  /* Zone 1, a ladder station (four zones since 2026-12-21; zone 3 has
+   * only the damage-control deck's single port ladder). */
+  var lo = p.rooms.filter(function (r) { return r.deck === '2' && r.kind === 'cross'; })[1];
+  var hi = p.rooms.filter(function (r) { return r.deck === '1' && r.kind === 'cross'; })[1];
   var up = N.route(p, lo.id, hi.id), down = N.route(p, hi.id, lo.id);
   var lu = up.steps.filter(function (s) { return s.link.type === 'ladder'; })[0];
   var ld = down.steps.filter(function (s) { return s.link.type === 'ladder'; })[0];
@@ -311,7 +320,9 @@ check('a large ship\'s reactor room is bigger than a small one\'s', (function ()
 console.log('--- fitted to her (stage 2) ---');
 (function () {
   var opts = { bridgeY: -0.9, mainY: -43.0, mergeDeck: '1', lift: { x: 0, z: -9 }, noAirlock: true,
-               join: { x: -2.5, z: -30, axis: 'x' } };
+               /* Zone 3, which has side rooms (since 2026-12-21 zone 2's
+                * are left for her own rooms, shipdeck.js HOSTED). */
+               join: { x: -2.5, z: -5, axis: 'x' } };
   var f = N.layout('capital', opts), d = {};
   f.decks.forEach(function (k) { d[k.id] = k; });
   check('fitted: her airlock deck lands on her own main deck, the stack with it', Math.abs(d['1'].y + 43.0) < 1e-6 &&

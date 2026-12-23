@@ -21,8 +21,9 @@
  *      bore cut back to its door, the car brought on out of it until a hull
  *      clears the door's head, and a platform flush with its deck. Held
  *      here: every such foot gets its landing or says why not; the
- *      cylinders' arms B and C and the Syndicate hoists get theirs, and arm
- *      A (a tube through open space) is refused for it; the platform is
+ *      Syndicate hoists get theirs (the cylinders' arms B and C did until
+ *      2026-12-21, when their feet were sunk into the plated hall floor
+ *      instead), and arm A gets one in the room under its mouth; the platform is
  *      flush with the deck, has nothing over it for a hull's height, and
  *      the door's head is a hull's height over that deck.
  *   3. Sim seatRide sets her down on the landing and drives her on.
@@ -211,10 +212,20 @@ try {
   check('each gets a landing, or says in words why not', quiet.length === 0,
         landed + ' landings' + (quiet.length ? '; silent: ' + quiet.join(', ') : '') +
         (notLanded.length ? '\n         none: ' + notLanded.join('\n               ') : ''));
-  check('the cylinders\' arms B and C and the Syndicate hoist get theirs',
-        ['cylinder armBoreBCar', 'cylinder armBoreCCar', 'skimmer-syn hoistCar'].every(function (k) { return landFam[k]; }),
+  /* 2026-12-21: the cylinders' arms B and C no longer need one. Their run
+   * comes down to the hall floor over an opening the art left in it, which
+   * liftRecesses now plates (Render floorOpening), so their foot is sunk
+   * flush with the floor like the spine's - liftrecess.test and
+   * liftmouth.test hold that. Only the Syndicate hoist still stands in the
+   * air over its room, and arm A's goes in the room under its mouth. */
+  check('the Syndicate hoist gets its landing', !!landFam['skimmer-syn hoistCar'], Object.keys(landFam).join(', '));
+  check('and the cylinders\' arms B and C are sunk instead (no landing)',
+        ['cylinder armBoreBCar', 'cylinder armBoreCCar'].every(function (k) { return !landFam[k]; }),
         Object.keys(landFam).join(', '));
-  check('arm A, a tube through open space, is refused for it', armA.length > 0 && armA.every(function (t) { return /open space/.test(t); }),
+  /* 2026-12-22 (Render chamberPlan): arm A's bore past its foot door is
+   * the station's skin, so it is not cut back; the landing goes in the
+   * roofed room the art's own foot stop hangs the car in, over the pod. */
+  check('arm A gets its landing in the room under its mouth', armA.length > 0 && armA.every(function (t) { return / BUILT$/.test(t); }),
         armA.join('; '));
   check('the landing is flush with the car\'s deck at its stop', notFlush.length === 0, notFlush.join(', '));
   check('nothing over it for a hull\'s height', roofed.length === 0, roofed.join(', '));
@@ -243,8 +254,11 @@ try {
       seen[key] = 1;
       rides++;
       const Ld = mv.landing, F = frame(mv), L = mv.level;
-      if (Math.abs(p.rideHome - Ld.s) > 1e-9) awayHome.push(id + ' b' + b + ' ' + p.rideMover);
-      if (Math.abs(R.moverPose(mv, null, RAD) - Ld.s) > 1e-9) adrift.push(id + ' ' + p.rideMover);
+      /* Home is the landing, or the head where the car comes up flush
+       * into the floor over it (Render liftHeads: lifthead.test). */
+      const home = mv.head ? mv.head.s : Ld.s;
+      if (Math.abs(p.rideHome - home) > 1e-9) awayHome.push(id + ' b' + b + ' ' + p.rideMover);
+      if (Math.abs(R.moverPose(mv, null, RAD) - home) > 1e-9) adrift.push(id + ' ' + p.rideMover);
       const k = p.rideAt, pl = [p[p.length - 2]].concat(p.through, [p[p.length - 1]]);
       const S = p.rideFoot === 1 ? pl[k + 1] : pl[k];
       const C = p.rideFoot === 1 ? pl[k + 2] : pl[k - 1];
@@ -271,7 +285,7 @@ try {
   check('nothing of the old climb up under the car is left before it', underCar.length === 0, underCar.join(', '));
   /* 2026-12-20, with the recesses (liftrecess.test section 5): a car's home
    * is its stop at the foot, deck level with what she drives on to. */
-  check('a car nobody has sent for stands at its landing', adrift.length === 0, adrift.join(', '));
+  check('a car nobody has sent for stands at its landing (or flush at its head)', adrift.length === 0, adrift.join(', '));
   check('and a ride sends for it from there and back there', awayHome.length === 0, awayHome.join(', '));
 
   /* ---- 4. THE SAME MODEL, THE SAME DOORS AND LANDINGS ------------------- */

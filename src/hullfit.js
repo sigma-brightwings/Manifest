@@ -203,19 +203,7 @@
     "rampLen": 2.6,
     "miss": "21/3162"
    },
-   "capital": {
-    "id": "capital",
-    "len": 250,
-    "at": [
-     44.25,
-     37.9,
-     60.8
-    ],
-    "ground": -52.5,
-    "drop": 47.47,
-    "dropRoom": 47.5,
-    "tower": true
-   },
+   "capital": {"id":"capital","len":150,"at":[26.55,22.74,35.68],"ground":-31.5,"drop":27.51,"dropRoom":27.75,"tower":true},
    "crawler": {
     "id": "crawler",
     "len": 164,
@@ -336,18 +324,6 @@
     "rampLen": 9,
     "miss": "6/548"
    },
-   "carrier": {
-    "id": "carrier",
-    "len": 300,
-    "at": [
-     29.4,
-     20.5,
-     40.66
-    ],
-    "ground": -50.099999999999994,
-    "drop": 25.569999999999993,
-    "dropRoom": 25.75,
-    "tower": true
-   }
+   "carrier": {"id":"carrier","len":180,"at":[17.64,12.3,24.4],"ground":-30.06,"drop":15.53,"dropRoom":15.75,"tower":true}
   };
 })(typeof window !== 'undefined' ? window : globalThis);

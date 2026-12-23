@@ -7916,7 +7916,18 @@
       var sLow = lowerB ? sB0 : sA0, artSpan = Math.abs(best.range[1] - best.range[0]);
       if (Math.abs(sLow - low.art) <= artSpan * 0.5) footAt = lowerB ? 1 : 0;
     }
-    function seatS(P, which) { return which === footAt ? low.s : along(P); }
+    /* ...AND OFF ITS HEAD FLUSH WITH THE FLOOR OVER IT (2026-12-22, Render
+     * liftHeads): a car brought up into the floor opening at its top -
+     * the cylinders' arm A - stops with its deck at the floor's height,
+     * and she drives straight off it there. Only when the ride goes up to
+     * that end, as for the foot. */
+    var high = lmv && lmv.head, headAt = -1;
+    if (high) {
+      var upperB = ax2[2] * sB0 > ax2[2] * sA0;
+      var sHigh = upperB ? sB0 : sA0, spanH = Math.abs(best.range[1] - best.range[0]);
+      if (Math.abs(sHigh - high.art) <= spanH * 0.5) headAt = upperB ? 1 : 0;
+    }
+    function seatS(P, which) { return which === footAt ? low.s : which === headAt ? high.s : along(P); }
     function seat(P, which) {
       var s = seatS(P, which);
       return { x: best.mid[0] + ax2[0] * s, y: best.mid[1] + ax2[1] * s,
@@ -7953,7 +7964,13 @@
      * keeps the art's pose. A ride that starts at the head now waits for
      * the car to come the whole run rather than half of it; the hold at
      * the door (`wait` in routePhases) is already sized from the distance. */
-    p10.rideHome = low ? low.s : Math.max(rng[0], Math.min(rng[1], 0));
+    /* A car brought up flush into the floor at its head (Render liftHeads)
+     * rests there instead, so the floor it fills is whole while no one
+     * rides: at the cylinders' arm A the foot is a landing in a room of
+     * its own, and an empty car slot is in the hall floor (Render
+     * moverRest, the same stop). */
+    var home = (lmv && lmv.head) || low;
+    p10.rideHome = home ? home.s : Math.max(rng[0], Math.min(rng[1], 0));
 
     /* ON AND OFF AN INCLINED CAR ALONG ITS RAILS (2026-11-04). A car in a
      * 45-degree bore (the cylinders' arms) stops at the bore's mouth, inside

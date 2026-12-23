@@ -809,7 +809,10 @@ ids.forEach(function (id) {
         Math.abs(SD.floorAt(p, (dr.wall[0] + dr.wall[1]) / 2, dr.zc) - rise) > 1e-9) lsS.push(id + ' not on the cockpit floor');
     if (Math.abs(home.y0 - rise) > 1e-9) lsS.push(id + ' y0');
   } else {
-    if (rooms.length !== 1 || home.low || home.label !== 'Life support' || dr.label !== 'Life support door' || dr.a !== 'passage' || home.side !== 1)
+    /* Or, on a hull whose own rooms are hosted in her decks (shipdeck.js
+     * HOSTED, 2026-12-21), off one of the band's starboard passageways. */
+    var offPass = dr.a === 'passage' || (home.hosted && /^nv-passage/.test(dr.a));
+    if (rooms.length !== 1 || home.low || home.label !== 'Life support' || dr.label !== 'Life support door' || !offPass || home.side !== 1)
       lsRoom.push(id + ' not a room off the passage to starboard');
     if (p.decks && home.deck !== 'main') lsRoom.push(id + ' on the ' + home.deck + ' deck');
   }
@@ -1073,6 +1076,30 @@ console.log('--- the bridge bulkhead is drawn once (2026-12-16) ---');
   });
   check('every hull\'s bridge bulkhead face is one colour wherever it is drawn', looked > 10 && !twice.length,
         looked + ' hulls' + (twice.length ? ': ' + twice.join(', ') : ''));
+})();
+
+/* ---- every compartment is marked (2026-12-21) -------------------------
+ * Astra, on the Capital: "there are no markings for rooms". Every naval
+ * room you can walk into - not a passageway - is named: over a door into
+ * it, or, below the damage-control deck where its bulkheads have none, on
+ * its own bulkheads inside (shipdeck.js navalPlacards). */
+(function () {
+  console.log('--- every compartment is marked ---');
+  var bare = [], counts = [];
+  ids.forEach(function (id) {
+    var p = R.shipInterior(ship(id)).plan, decks = p.decks || { main: p }, signed = null, n = 0;
+    for (var k in decks) if (decks[k].naval && decks[k].naval.placards) signed = decks[k].naval.placards;
+    for (var k2 in decks) {
+      decks[k2].rooms.forEach(function (r) {
+        if (r.kind !== 'naval' || /^(passage|cross|lobby|tramway)$/.test(r.sub)) return;
+        n++;
+        if (!signed || !signed[r.id]) bare.push(id + ' ' + k2 + ' ' + r.label);
+      });
+    }
+    if (n) counts.push(id + ' ' + n);
+  });
+  check('every naval room is named, over its door or on its bulkhead', !bare.length,
+        bare.length ? bare.slice(0, 6).join('; ') + (bare.length > 6 ? ' ... ' + bare.length : '') : counts.join(', '));
 })();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
