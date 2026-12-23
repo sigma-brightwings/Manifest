@@ -72,6 +72,75 @@ and C."
   for its car to come up through, and it says so in `lib.heads`.
 - Saves are untouched.
 
+### Changed (2026-12-21, one launcher)
+
+- Two developer launchers were built on two branches, both opened by
+  `--launcher`. They are one now: the launcher window opens first, and its
+  **TEST RANGE** button opens the form that starts you in any ship, with
+  any crew, fit, money and place. `--scenario=<file>` and `--workshop`
+  still open what they name, with no launcher in the way.
+
+### Added (2026-12-19)
+
+- **The developer launcher.** On a developer's run (from source, or the
+  built app started with `--dev`) a launcher opens before the game: seed,
+  start (normal, mining, showcase, arrival), the developer panel, Play,
+  the four designers, the plans folder, Run tests with its output, and the
+  crash log. A release still opens the game directly.
+  `tools/make-dev-shortcut.ps1` makes a "Manifest (dev)" desktop shortcut.
+- **The station and ship designers.** Ground, Orbit, Floating (water or
+  cloud) and Ship, inside the game. Pieces come in Astra's groups (entry,
+  berths, elevators, concourses, interstitial, crew ways) and from the game
+  itself: every hull type is a berth, every module kind and every
+  subsystem is a section, and a console belongs to its room type (the
+  survey room serves stellar cartography and geophysics alike). Stamps lay
+  down the usual arrangements: a berth row, a concourse block, a lift core.
+  The 45-degree angled cargo elevator, the vertical pad lift, cargo and
+  passenger lifts, stairs and inclined ladders join decks; doors come as
+  doors, blast doors (wall-wide, as the bays have), airlocks and hatches.
+- **Checks in words.** Every room reachable from the entry; every berth
+  flyable by a ship of its size (berths and gaps sized from the measured
+  hulls); crew elevators and catwalks only once the entry and the ship
+  paths pass. **The power flow chart**: power runs from the reactor
+  outward through the hallways, and an instrument with no powered path, or
+  no mount on the hull edge, is carried, not usable, with the reason.
+- **Rule settings that work together.** Berth counts by size and their
+  order, read by the generator for orbital and ground ports, each from its
+  own kind's rules; the defaults are the old numbers, so no station has
+  moved. One share per kind says how often a plan stands in. The market
+  desk, crew hall and bar are not switches: hiring, trade and talk depend
+  on them, so every station plan must have them, and the check says why.
+  Plans say which roles and sizes they suit.
+- **Plans are files** in `data/stations/`, saved through a bridge that only
+  a developer's run has and that reaches that one folder. `npm run plans`
+  bakes the finished ones into `src/station-plans.js`. Walk it puts you on
+  foot in the plan.
+
+### Fixed (2026-12-23, the planet in the bar's window at every station)
+
+Filming the 1.9.0-a video found the planet in the bar's window at only a
+few stations. A station's up is its orbit normal, not the way out from the
+planet, so the planet sits on the deck's horizon, and the window, on
+whatever wall the deck plan put it, mostly looked the other way (the bar
+window's own notes had taken the frame to be radial). The deck plan is not
+laid inside the station model, so the bar is now taken to be on the side of
+the hull that faces the planet: the world drawn behind the glass is turned
+(walk.js viewSky, main.js barSkyFrame) so the planet stands straight out of
+the window, its top edge ten degrees under level, with the stars over it.
+The turn is the smallest that does it, and the planet's lit side is where
+the star really puts it. Only the world seen through the bar's glass is
+turned, from a camera of its own: the deck, the ship, the berths, the lifts
+and the doors are drawn exactly as before.
+
+Measured over every station in orbit in the `kawartha` galaxy (1,723 in 512
+systems): the planet's top edge and the stars over it come through the
+glass at all 1,723, against the planet showing at all at about 1,050
+before. Its centre is in the glass at all but 13, where the planet is so
+close it fills more than the window. test/barsky.test.js holds 107 of them
+in 15 systems. Looked at headless at Threshold Dock, Tessellate Terminal,
+Longshore Station, Lantern Station (Pertar's 110-degree giant) and Kestrel
+Yard (round a moon). Not played on the Crawler. Saves unaffected.
+
 ### Changed (2026-12-23, the Crawler's three decks)
 
 Astra: "The Crawler is a station that has engines on it and ships whole
@@ -2368,8 +2437,8 @@ playtesting.
 
 ### Changed (2026-12-16)
 
-- **Grab arms are for building stations.** The Bollard and the Hawser no
-  longer take a mining laser. One already fitted stays. The Normal mining
+- **Grab arms are for building stations.** The Bollard and the Hawser
+  carry one mining laser at most; their arms do the rest. The Normal mining
   start flies a Talon instead, worth the same in all, with three times the
   hold.
 

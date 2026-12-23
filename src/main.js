@@ -3070,6 +3070,14 @@
 
   function bindInput() {
     window.addEventListener('keydown', function (e) {
+      /* The designer's keys while it has the screen (2026-12-19). */
+      if (G.designer && !G.walk && global.Designer) {
+        if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
+        global.Designer.key(G, e.key, e);
+        return;
+      }
+      /* Walking a plan from the designer: Escape is back to the drawing. */
+      if (G.designer && G.walk && G.walk.design && e.key === 'Escape') { G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
       /* The star close-up is a page of its own over the game, and while it
        * is up the game's keys are not the game's: it has the keyboard
        * (and Escape, here too, in case focus came back to the game). */
@@ -3831,6 +3839,7 @@
      * one-shot on the click: a beam is a trigger you lean on. */
     canvas.addEventListener('mousedown', function (e) {
       lastX = e.clientX; lastY = e.clientY;
+      if (G.designer && !G.walk && global.Designer) { designerMouse('down', e); return; }
 
       /* Buttons first, always. The icon bar and every control on a mode
        * screen live here, and a click that lands on one must never also
@@ -3921,6 +3930,7 @@
     });
     window.addEventListener('mouseup', function (e) {
       dragging = false;
+      if (G.designer && !G.walk && global.Designer) { designerMouse('up', e); return; }
       if (global.Screens && global.Screens.chartPointer) {
         var cr = canvas.getBoundingClientRect();
         global.Screens.chartPointer('up', e.clientX - cr.left, e.clientY - cr.top);
@@ -3954,6 +3964,7 @@
       /* Where the pointer is, for anything drawn that lights up under it
        * (the talk panel's replies, 2026-10-29). */
       G.mouseAt = { x: e.clientX, y: e.clientY };
+      if (G.designer && !G.walk && global.Designer) { designerMouse('move', e); return; }
       /* A drag on the chart pans the chart and nothing else. */
       if (global.Screens && global.Screens.chartPointer) {
         var cr = canvas.getBoundingClientRect();
@@ -4037,6 +4048,7 @@
      * was silently doing nothing at all in the seat. */
     canvas.addEventListener('wheel', function (e) {
       e.preventDefault();
+      if (G.designer && !G.walk && global.Designer) { designerMouse('wheel', e); return; }
       if (menuOpen()) return;
       /* The catalogue is a page of lists; rolling the wheel on it should
        * walk them rather than fly the camera out of the cockpit behind it. */
@@ -9116,7 +9128,8 @@
       /* ...or joined to another ship by her tube (boarding.js). */
       /* ...or under way, the helm handed over (standUpUnderway). */
       /* ...or under the pad she is standing on (startHabitat). */
-      var berthed = G.ship.docked || (G.walk.habitat && G.ship.landed && G.sys.byId[G.walk.habitat] && G.ship.landedOn === G.sys.byId[G.walk.habitat].parentBody) || (G.walk.ship && (G.ship.landed || tubed() || G.walk.underway));
+      /* ...or walking a plan in the station designer (2026-12-19). */
+      var berthed = (G.walk.design && G.designer) || G.ship.docked || (G.walk.habitat && G.ship.landed && G.sys.byId[G.walk.habitat] && G.ship.landedOn === G.sys.byId[G.walk.habitat].parentBody) || (G.walk.ship && (G.ship.landed || tubed() || G.walk.underway));
       if (!berthed || !global.Walk) G.walk = null;
       else {
         /* Aboard her, she is kept at her berth as the station turns. */
@@ -11858,7 +11871,12 @@
      * drawn first from the walker's eye and the deck's part goes over it
      * (bayWalkWorld). In the bar, its window (barViewWorld) comes first. */
     var bayWalk = !!(!seaWalk && G.walk && flying() && !G.title && bayWalkWorld());
-    if (seaWalk || bayWalk) buildSeaWalkCam(cam, w, h);
+    /* In the bar the world is drawn from a camera of its own, turned to put
+     * the planet in the glass (buildSeaWalkCam), and the deck from G.cam:
+     * GLWorld keeps the camera each body was queued with until GL.end, so
+     * the two cannot be one object rebuilt in between. */
+    var walkCam = null;
+    if (seaWalk || bayWalk) { walkCam = cam; cam = buildSeaWalkCam(cam, w, h); }
     if (G.walk && flying() && !G.title && global.Walk && !shipWalkGpu() && !seaWalk && !bayWalk) {
       if (glLive()) { ctx.clearRect(0, 0, w, h); global.GLWorld.begin(ROCK_CLEAR); }
       /* With the GPU the station deck is drawn on the world layer like your
@@ -12369,7 +12387,7 @@
 
     if (mainCtx) { ctx = mainCtx; mainCtx = null; }
     /* On foot at a sea platform: the deck, over the world just drawn. */
-    if (seaWalk || bayWalk) { drawStationWalkGpu(ctx, cam, w, h, bayWalk); if (G.menu) drawPauseMenu(ctx, w, h); return; }
+    if (seaWalk || bayWalk) { drawStationWalkGpu(ctx, walkCam || cam, w, h, bayWalk); if (G.menu) drawPauseMenu(ctx, w, h); return; }
     /* In the suit: your own ship from outside, the hatches marked, and the
      * suit's own readout in place of the flight HUD (eva.js). */
     /* Each of these early returns skips drawHUD, which is where the menu is
@@ -16361,6 +16379,7 @@
     var bo = bayOpts(port, null);
     var plan = hangarPlan() || Walk.layout(port.id, {
       seed: G.seed || (G.galaxy && G.galaxy.seed) || '',
+      kind: port.surface ? 'ground' : 'orbit',      // which station rules it reads (2026-12-19)
       yard: !!(Combat.isShipyard && Combat.isShipyard(port)),
       livery: port.livery || 'civ', outfitter: outfitterFor(port),
       ships: bo ? bo.ships : walkShips(),
@@ -16539,6 +16558,7 @@
     ships[0].hangar = hs;
     var plan = global.Walk.layout(port.id, {
       seed: G.seed || (G.galaxy && G.galaxy.seed) || '',
+      kind: port.surface ? 'ground' : 'orbit',      // as startWalk: the same deck, so the same rules
       yard: !!(Combat.isShipyard && Combat.isShipyard(port)),
       livery: port.livery || 'civ', outfitter: outfitterFor(port),
       ships: bo ? bo.ships : ships, others: bo ? bo.others : walkOthers(port),
@@ -19304,7 +19324,38 @@
     return bayView(G.walk.plan).world;
   }
   function buildSeaWalkCam(cam, w, h) {
-    cam.buildWalker(stationFrameFor(G.walk.plan), G.walk, (G.walk.dy || 0) + (G.walk.eyeDy || 0), w, h - FBAR_H);
+    var F = stationFrameFor(G.walk.plan), eyeY = (G.walk.dy || 0) + (G.walk.eyeDy || 0);
+    cam.buildWalker(F, G.walk, eyeY, w, h - FBAR_H);
+    /* In the bar, the world behind its glass is drawn from a second camera,
+     * turned to put the planet in it (barSkyFrame), and that is the one
+     * handed back for the world pass. Only the way it looks is turned: the
+     * eye stays where the deck puts it. Anywhere else, `cam` itself. */
+    var sky = barViewWorld() ? barSkyFrame(F) : null;
+    if (!sky) return cam;
+    var turned = Object.assign(Object.create(Object.getPrototypeOf(cam)), cam);
+    turned.buildWalker(sky, G.walk, eyeY, w, h - FBAR_H);
+    turned.eye = cam.eye;
+    return turned;
+  }
+  /* THE PLANET IN THE BAR'S WINDOW, AT EVERY STATION (2026-12-23). A
+   * station's up is its orbit normal (Sim.stationBasis), so the planet is
+   * on the deck's horizon, and the window, on whichever wall the deck
+   * plan put it, saw it at about one station in nine. The deck is not
+   * laid in the model, so the bar is taken to be on the side of the hull
+   * that faces the planet: the world drawn behind its glass is the deck's
+   * frame turned (Walk.viewSky) so that the planet stands out of the
+   * window with its top edge just under level and the stars over it.
+   * Nothing on the deck moves. Null where there is no planet to turn to:
+   * a station round a star stays as it was rather than stare at the sun. */
+  function barSkyFrame(F) {
+    var plan = G.walk && G.walk.plan, p = dockedPort(), host = p && p.parentBody;
+    if (!plan || !host || host.kind === 'star' || !(host.radius > 0) || !global.Walk.viewSky) return null;
+    var room = global.Walk.roomAt(plan, G.walk.x, G.walk.z);
+    if (!room || !room.view) return null;
+    var ss = Sim.bodyState(p, G.sys, G.t), hs = Sim.bodyState(host, G.sys, G.t);
+    var to = V.sub(hs.pos, ss.pos), d = V.len(to);
+    if (!(d > host.radius)) return null;
+    return global.Walk.viewSky(F, room, to, Math.asin(host.radius / d));
   }
   /* Your pad's tube, as the shader's cut box (gl.js uBoxO): from the
    * hub's wall to just inside the drum, wider than the tube's collars and
@@ -29393,6 +29444,13 @@
    *
    * Used by draw() as well, which must divide by the same number it
    * multiplied by or the whole frame is drawn at the wrong size. */
+  /* The designer's pointer, in the canvas's CSS pixels (what it draws in). */
+  function designerMouse(type, e) {
+    var cr = canvas.getBoundingClientRect(), ps = pixelScale();
+    global.Designer.mouse(G, { type: type, x: e.clientX - cr.left, y: e.clientY - cr.top, button: e.button, dy: e.deltaY, shift: e.shiftKey },
+                          canvas.width / ps, canvas.height / ps);
+  }
+
   function pixelScale() {
     return (window.devicePixelRatio || 1) * (G.renderScale || 1);
   }
@@ -29491,6 +29549,13 @@
              : decodeURIComponent((location.hash || '').replace(/^#/, '')) || 'kawartha';
     newGame(seed);
     if (showcase) { if (asked === 'mining') miningStart(); else if (asked === 'arrival') arrivalWatchStart(); else showcaseStart(); }
+    /* ?design=ground|orbit|floating|ship (&plan=name): the station and ship
+     * designer (designer.js, 2026-12-19), opened by the developer launcher.
+     * The seed boots as usual and the designer takes the screen; no save
+     * is read here or written while it is open (save.js store). */
+    var designMode = (/[?&]design=(ground|orbit|floating|ship)(?:&|$)/.exec(location.search || '') || [])[1];
+    var designPlan = (/[?&]plan=([^&]*)/.exec(location.search || '') || [])[1];
+    if (designMode && global.Designer) global.Designer.open(G, designMode, designPlan ? decodeURIComponent(designPlan) : null);
     if (devAsk) {
       /* The form's scratch career is not a career either: no lessons. */
       G.showcase = true;
@@ -29504,7 +29569,7 @@
      * the main menu, New career — no longer a letter key. */
     var restored = null;
     if (global.Save) {
-      var saved = showcase || devAsk ? null : global.Save.load(seed);
+      var saved = (showcase || devAsk || G.designer) ? null : global.Save.load(seed);
       if (saved) {
         try {
           global.Save.restore(G, saved, { enterSystem: enterSystem });
@@ -29544,7 +29609,7 @@
     /* ...except the arrival watch, which is for a phone with no keys to
      * press Resume on: it goes straight to the sky. */
     /* ...and so does a developer's launch: the launcher is its own card. */
-    G.title = G.watch || devAsk ? null : { sel: 0, edit: null, note: restored };
+    G.title = (G.watch || devAsk || G.designer) ? null : { sel: 0, edit: null, note: restored };
     if (devAsk && !devScn && global.DevHarness.launcher) global.DevHarness.launcher(true);
 
     var last = performance.now();
@@ -29554,6 +29619,9 @@
       last = now;
       G.fps = G.fps * 0.9 + (1 / Math.max(dt, 1e-4)) * 0.1;
       try {
+        /* The designer has the screen while it is open, unless you are
+         * walking the plan it made (Walk it). */
+        if (G.designer && !G.walk && global.Designer) { global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
         update(dt);
         syncPointerLock(false);
         draw();
@@ -29636,6 +29704,9 @@
   /* And where each bay of that deck stands on the station itself, and
    * what of it is floor (the bays are the model's own: 2026-12-21). */
   G.bayFrame = bayFrame;
+  G.stationFrameFor = stationFrameFor;
+  G.barSkyFrame = barSkyFrame;
+  G.barViewWorld = barViewWorld;
   G.bayView = bayView;
   G.bayFloorOk = bayFloorOk;
   G.berthRoster = berthRoster;
