@@ -11991,7 +11991,12 @@
      * drawn first from the walker's eye and the deck's part goes over it
      * (bayWalkWorld). In the bar, its window (barViewWorld) comes first. */
     var bayWalk = !!(!seaWalk && G.walk && flying() && !G.title && bayWalkWorld());
-    if (seaWalk || bayWalk) buildSeaWalkCam(cam, w, h);
+    /* In the bar the world is drawn from a camera of its own, turned to put
+     * the planet in the glass (buildSeaWalkCam), and the deck from G.cam:
+     * GLWorld keeps the camera each body was queued with until GL.end, so
+     * the two cannot be one object rebuilt in between. */
+    var walkCam = null;
+    if (seaWalk || bayWalk) { walkCam = cam; cam = buildSeaWalkCam(cam, w, h); }
     if (G.walk && flying() && !G.title && global.Walk && !shipWalkGpu() && !seaWalk && !bayWalk) {
       if (glLive()) { ctx.clearRect(0, 0, w, h); global.GLWorld.begin(ROCK_CLEAR); }
       /* With the GPU the station deck is drawn on the world layer like your
@@ -12502,7 +12507,7 @@
 
     if (mainCtx) { ctx = mainCtx; mainCtx = null; }
     /* On foot at a sea platform: the deck, over the world just drawn. */
-    if (seaWalk || bayWalk) { drawStationWalkGpu(ctx, cam, w, h, bayWalk); if (G.menu) drawPauseMenu(ctx, w, h); return; }
+    if (seaWalk || bayWalk) { drawStationWalkGpu(ctx, walkCam || cam, w, h, bayWalk); if (G.menu) drawPauseMenu(ctx, w, h); return; }
     /* In the suit: your own ship from outside, the hatches marked, and the
      * suit's own readout in place of the flight HUD (eva.js). */
     /* Each of these early returns skips drawHUD, which is where the menu is
@@ -19431,7 +19436,38 @@
     return bayView(G.walk.plan).world;
   }
   function buildSeaWalkCam(cam, w, h) {
-    cam.buildWalker(stationFrameFor(G.walk.plan), G.walk, (G.walk.dy || 0) + (G.walk.eyeDy || 0), w, h - FBAR_H);
+    var F = stationFrameFor(G.walk.plan), eyeY = (G.walk.dy || 0) + (G.walk.eyeDy || 0);
+    cam.buildWalker(F, G.walk, eyeY, w, h - FBAR_H);
+    /* In the bar, the world behind its glass is drawn from a second camera,
+     * turned to put the planet in it (barSkyFrame), and that is the one
+     * handed back for the world pass. Only the way it looks is turned: the
+     * eye stays where the deck puts it. Anywhere else, `cam` itself. */
+    var sky = barViewWorld() ? barSkyFrame(F) : null;
+    if (!sky) return cam;
+    var turned = Object.assign(Object.create(Object.getPrototypeOf(cam)), cam);
+    turned.buildWalker(sky, G.walk, eyeY, w, h - FBAR_H);
+    turned.eye = cam.eye;
+    return turned;
+  }
+  /* THE PLANET IN THE BAR'S WINDOW, AT EVERY STATION (2026-12-23). A
+   * station's up is its orbit normal (Sim.stationBasis), so the planet is
+   * on the deck's horizon, and the window, on whichever wall the deck
+   * plan put it, saw it at about one station in nine. The deck is not
+   * laid in the model, so the bar is taken to be on the side of the hull
+   * that faces the planet: the world drawn behind its glass is the deck's
+   * frame turned (Walk.viewSky) so that the planet stands out of the
+   * window with its top edge just under level and the stars over it.
+   * Nothing on the deck moves. Null where there is no planet to turn to:
+   * a station round a star stays as it was rather than stare at the sun. */
+  function barSkyFrame(F) {
+    var plan = G.walk && G.walk.plan, p = dockedPort(), host = p && p.parentBody;
+    if (!plan || !host || host.kind === 'star' || !(host.radius > 0) || !global.Walk.viewSky) return null;
+    var room = global.Walk.roomAt(plan, G.walk.x, G.walk.z);
+    if (!room || !room.view) return null;
+    var ss = Sim.bodyState(p, G.sys, G.t), hs = Sim.bodyState(host, G.sys, G.t);
+    var to = V.sub(hs.pos, ss.pos), d = V.len(to);
+    if (!(d > host.radius)) return null;
+    return global.Walk.viewSky(F, room, to, Math.asin(host.radius / d));
   }
   /* Your pad's tube, as the shader's cut box (gl.js uBoxO): from the
    * hub's wall to just inside the drum, wider than the tube's collars and
@@ -29768,6 +29804,9 @@
   /* And where each bay of that deck stands on the station itself, and
    * what of it is floor (the bays are the model's own: 2026-12-21). */
   G.bayFrame = bayFrame;
+  G.stationFrameFor = stationFrameFor;
+  G.barSkyFrame = barSkyFrame;
+  G.barViewWorld = barViewWorld;
   G.bayView = bayView;
   G.bayFloorOk = bayFloorOk;
   G.berthRoster = berthRoster;
