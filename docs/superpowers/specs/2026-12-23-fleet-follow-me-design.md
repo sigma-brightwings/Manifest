@@ -316,15 +316,14 @@ Astra: "fight beside me if the ship has equal or better weapons aboard to use."
   Mining lasers do not count as weapons.
 - **When a fight starts.** A fight starts when a ship is attacking you, or when you fire on a
   ship you have locked. She never starts one.
-- **"Equal or better" (my reading, for Astra to confirm).** Measured against the ship she
+- **"Equal or better" (confirmed by Astra, 2026-12-23: "Against the attacker").** Measured against the ship she
   would be fighting, with the comparison the HUD already makes for you: their damage a second
   over hers. At "even" or better for her (the ratio at or under 1.25) she fights. If she is
   out-gunned she **stands clear**: she opens to a set distance off the fight and holds there,
   and rejoins when it is over. The tab says which and why: "fighting" or "standing clear:
   out-gunned by the Navy cutter". Against several attackers she is compared with the one she
-  would engage. The other plain reading is "equal or better than **your** ship's": a fixed
-  test for each ship with no per-fight judgement. That is simpler to build, and it would
-  keep a well-armed escort out of every fight if you fly something heavier.
+  would engage. The other reading, "equal or better than **your** ship's", was put to Astra
+  and not chosen.
 - **Racks count.** The HUD's comparison adds up guns only. From stage 3 her loaded racks
   count in hers, or a ship armed mainly with missiles would always stand clear. How a rack is
   weighed against a gun is to be measured.
@@ -404,7 +403,8 @@ Each is a decision she did not make. Any can be changed before or after it is bu
 9. Fuel and repairs on the way are paid from your account; she waits if you cannot pay.
 10. She repairs on the way below 60 % hull or with a damaged drive.
 11. The order stands until Hold: if you have moved on she plans again.
-12. "Equal or better" is measured against the attacker, at the HUD's "even" or better.
+12. "Equal or better" is measured against the attacker (Astra's, 2026-12-23). That the line
+    is the HUD's "even" or better is still my call.
 13. She does not fire on the law unless you have. Her crimes and bounties are yours.
 14. She breaks off below 40 % hull. Destroyed is gone; her crew survive.
 15. Racks stay with the hull they are fitted to. **This changes saved data.**
