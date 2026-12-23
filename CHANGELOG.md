@@ -48,8 +48,8 @@ which fits that general theme". The great stellated dodecahedron is the
 small stellated one of 1.9.0-a grown up: the same twelve-pointed star,
 stellated as far as it will go, and the shape of the star on top of the
 tree. 1.9.0 sorts after 1.9.0-a. Everything below was under Unreleased
-since 1.9.0-a: the open pull requests #46, #48, #49, #52 and #53, the bar window of #58,
-and the Crawler's station designer branch. The overview comes first; the full notes
+since 1.9.0-a: the pull requests #46, #48, #49, #52 and #53, the bar window
+of #58, the Crawler's three decks of #29, and the station designer branch. The overview comes first; the full notes
 follow, as they were written. None of this release has been played on the
 Crawler yet.
 
@@ -58,8 +58,11 @@ Crawler yet.
 - **Station and ship designers** (plan 1 of 3): Ground, Orbit, Floating and
   Ship, in the game, with checks in words, the power flow chart, rule
   settings the generator reads (defaults unchanged, so no station moved)
-  and plans as files; and a **launcher window** on developer's runs, beside
-  the in-page scenario launcher of 1.9.0-a.
+  and plans as files; and **one developer launcher**, a window that opens
+  first on a developer's run, its TEST RANGE the scenario form of 1.9.0-a.
+- **The Crawler's three decks** under her cockpit: reactor, crew (with OPS
+  and the radio room) and holds, and an escape trunk from the reactor deck
+  down into OPS.
 - **T flies you into orbit about any world** with no port: lock it, T to
   hear the orbit, T again to fly there.
 - **The Carrier's launch deck:** two berths and a hoist that take M hulls
@@ -107,11 +110,55 @@ Crawler yet.
 
 - The designers' plans 2 and 3: the game building stations from plans, and
   cloud stations at gas giants.
-- Open PR #29's last two commits (the Crawler's three decks and her escape
-  trunk) are not in this release; the rest of it came in with #46.
 - The Rock-walk outpost branch was already in master before 1.9.0-a.
 
 ### The full notes
+
+#### Changed (2026-12-21, one launcher)
+
+- Two developer launchers were built on two branches, both opened by
+  `--launcher`. They are one now: the launcher window opens first, and its
+  **TEST RANGE** button opens the form that starts you in any ship, with
+  any crew, fit, money and place. `--scenario=<file>` and `--workshop`
+  still open what they name, with no launcher in the way.
+
+#### Changed (2026-12-23, the Crawler's three decks)
+
+Astra: "The Crawler is a station that has engines on it and ships whole
+station modules for assembly; it should be large. There's only two or three
+decks though, and it also has a pilot's seat and can be flown from the
+cockpit. Three decks, one of which is the reactor room and below that, the
+crew quarters, FTL-radio room, an OPS section for engineering." She chose
+reactor, crew, holds, and to keep her at 164 m.
+
+- **Under her cockpit, on the lift, three decks.** Deck 1 is her reactor:
+  reactor control, the reactor, its tunnel and the auxiliary machinery,
+  with the lift's landing into control. Deck 2 is her crew: quarters,
+  medbay, life support, the radio room and **OPS** (where her drive is run
+  from; it used to be the engine room at the far end of the tram), all off
+  a passage of its own. Deck 3 is the holds and the airlock. The cockpit,
+  the bridge and the pilot's seat are where they were.
+- **No junction, no tram, no stair.** Nothing of hers is far enough aft to
+  ride to any more, and the lift is the way to every deck.
+  (`shipdeck.js` `STACK`, `stackFlat`, `stackMesh`.)
+- **An escape trunk out of the reactor deck.** Asked whether the reactor
+  deck needed a second way out, Astra: "Add escape trunk". It drops from the
+  aft end of the auxiliary machinery room into OPS, on deck 2, beside the
+  walkway. It is the same cage, hatch, signs and lamps as every other
+  trunk.
+- Her bunks and beds are her crew deck's, so nobody aboard walks to a bunk
+  on the holds deck.
+- **`src/hullfit.js` was edited by hand for her ramp:** her airlock deck is
+  5.2 m lower in her, so `drop` is 40.778 (it was 45.978) and `dropRoom` is
+  41. `tools/fit-hulls.js crawler`, run against the new decks, keeps her
+  164 m but would move her cockpit 3.5 m up and 2.5 m forward in her model.
+  At the old place every room still sits inside her, so the old place is
+  kept. Rerunning the whole tool will move it.
+- Tests: `test/crawlerstack.test.js` is new (ships group). `shipdeck` and
+  `crawlerdecks` hold her new stack where they held the junction and tram.
+
+**Saves:** unaffected. Her decks are built from her hull every time, and no
+save records them.
 
 #### Fixed (2026-12-23, two arm C berths found no way in)
 
@@ -158,12 +205,8 @@ Yard (round a moon). Not played on the Crawler. Saves unaffected.
   built app started with `--dev`) a launcher opens before the game: seed,
   start (normal, mining, showcase, arrival), the developer panel, Play,
   the four designers, the plans folder, Run tests with its output, and the
-  crash log. A release still opens the game directly. It stands aside
-  when the command line already says what to start: `--launcher` (the
-  in-page scenario launcher of 1.9.0-a, which kept that flag), `--scenario=`,
-  `--workshop`, `--seed=` or `--showcase`. `--launcher-window` asks for it
-  outright, `--no-launcher` refuses it. In the developer's panel it is
-  **Launcher window**, beside the scenario form's **Launcher…**.
+  crash log. A release still opens the game directly. (Since joined with
+  1.9.0-a's scenario launcher: see "one launcher" above.)
   `tools/make-dev-shortcut.ps1` makes a "Manifest (dev)" desktop shortcut.
 - **The station and ship designers.** Ground, Orbit, Floating (water or
   cloud) and Ship, inside the game. Pieces come in Astra's groups (entry,
@@ -1817,9 +1860,10 @@ clock a few times a second.
 
 #### Not built (station lifts)
 
-- ~~The cylinder stations' arm A lifts still end in mid-air.~~ Fixed on
-  2026-12-22: its head is flush with the hall floor and its foot stops at a
-  landing in the room over the pod.
+- **The cylinder stations' arm A lifts still end in mid-air.** Arm A's bore
+  runs on past its foot through open space, so a landing there would be
+  outside the station. `lib.landings` says so for each one. It wants the
+  art changed.
 - **The widest hulls ride with one side in the bore wall on the
   cylinders' arms B and C.** Those bores are rolled and sit off the car's
   middle, and at hull height the low side wall is about 7 m from her

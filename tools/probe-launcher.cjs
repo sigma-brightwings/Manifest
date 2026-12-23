@@ -3,7 +3,7 @@
  *
  *     node tools/probe-launcher.cjs [outdir]
  *
- * Starts `electron . --launcher-window` with a scratch profile and a DevTools
+ * Starts `electron . --launcher` with a scratch profile and a DevTools
  * port, screenshots the launcher, runs the `design` tests from it and
  * waits for them to finish, then presses a designer button and reports the
  * game window's address. Closes the app at the end.
@@ -18,9 +18,12 @@ const PORT = 9335;
 const outdir = path.resolve(process.argv[2] || path.join(ROOT, 'Claude outputs', 'electron'));
 fs.mkdirSync(outdir, { recursive: true });
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher-probe-'));
-const exe = require('electron');
-const child = spawn(exe, ['.', '--launcher-window', '--remote-debugging-port=' + PORT],
-                    { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { MANIFEST_PROBE_USERDATA: scratch }) });
+/* PROBE_EXE=<built exe> looks at a built app instead, started with --dev
+ * as the "Manifest (dev)" shortcut starts it (2026-12-20). */
+const built = process.env.PROBE_EXE;
+const exe = built || require('electron');
+const child = spawn(exe, (built ? ['--dev'] : ['.']).concat(['--launcher', '--remote-debugging-port=' + PORT]),
+                    { cwd: built ? path.dirname(built) : ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { MANIFEST_PROBE_USERDATA: scratch }) });
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
 async function connect(match) {

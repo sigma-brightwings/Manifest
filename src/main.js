@@ -3243,14 +3243,6 @@
 
   function bindInput() {
     window.addEventListener('keydown', function (e) {
-      /* The star close-up is a page of its own over the game, and while it
-       * is up the game's keys are not the game's: it has the keyboard
-       * (and Escape, here too, in case focus came back to the game). */
-      if (starViewOpen()) {
-        if (e.key === 'Escape') closeStarView();
-        e.preventDefault();
-        return;
-      }
       /* The designer's keys while it has the screen (2026-12-19). */
       if (G.designer && !G.walk && global.Designer) {
         if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
@@ -3259,6 +3251,14 @@
       }
       /* Walking a plan from the designer: Escape is back to the drawing. */
       if (G.designer && G.walk && G.walk.design && e.key === 'Escape') { G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
+      /* The star close-up is a page of its own over the game, and while it
+       * is up the game's keys are not the game's: it has the keyboard
+       * (and Escape, here too, in case focus came back to the game). */
+      if (starViewOpen()) {
+        if (e.key === 'Escape') closeStarView();
+        e.preventDefault();
+        return;
+      }
       /* Space is the trigger, and left to itself a browser takes it as
        * "scroll the page" — which for a full-viewport canvas means a
        * gunfight that jiggles. */
@@ -29925,12 +29925,6 @@
              : decodeURIComponent((location.hash || '').replace(/^#/, '')) || 'kawartha';
     newGame(seed);
     if (showcase) { if (asked === 'mining') miningStart(); else if (asked === 'arrival') arrivalWatchStart(); else showcaseStart(); }
-    if (devAsk) {
-      /* The form's scratch career is not a career either: no lessons. */
-      G.showcase = true;
-      G.tutorial = null;
-      if (devScn) global.DevLaunch.apply(G, devScn, global.GameDev, { fresh: false });
-    }
     /* ?design=ground|orbit|floating|ship (&plan=name): the station and ship
      * designer (designer.js, 2026-12-19), opened by the developer launcher.
      * The seed boots as usual and the designer takes the screen; no save
@@ -29938,6 +29932,12 @@
     var designMode = (/[?&]design=(ground|orbit|floating|ship)(?:&|$)/.exec(location.search || '') || [])[1];
     var designPlan = (/[?&]plan=([^&]*)/.exec(location.search || '') || [])[1];
     if (designMode && global.Designer) global.Designer.open(G, designMode, designPlan ? decodeURIComponent(designPlan) : null);
+    if (devAsk) {
+      /* The form's scratch career is not a career either: no lessons. */
+      G.showcase = true;
+      G.tutorial = null;
+      if (devScn) global.DevLaunch.apply(G, devScn, global.GameDev, { fresh: false });
+    }
 
     /* If this seed has a career saved, pick it up where it left off. The
      * universe regenerated identically from the seed a moment ago; the save
@@ -29984,8 +29984,7 @@
      * row and it is already selected, so getting in is one key. */
     /* ...except the arrival watch, which is for a phone with no keys to
      * press Resume on: it goes straight to the sky. */
-    /* ...and so does a developer's launch: the launcher is its own card,
-     * and so is the designer. */
+    /* ...and so does a developer's launch: the launcher is its own card. */
     G.title = (G.watch || devAsk || G.designer) ? null : { sel: 0, edit: null, note: restored };
     if (devAsk && !devScn && global.DevHarness.launcher) global.DevHarness.launcher(true);
 

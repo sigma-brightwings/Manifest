@@ -168,8 +168,10 @@ npm test           # the full test suite
 `npm run serve` rather than opening `index.html` directly: the game needs a
 real origin, not `file://`.
 
-**The developer's launcher** (`npm run launcher`, or `/launcher.html` from
-`npm run serve`) opens a form instead of the title card: seed, star, where
+**The developer's launcher** (`npm run launcher`, or any run from source)
+opens a window before the game: seed, start, the designers, the tests. Its
+TEST RANGE button (or `/launcher.html` from `npm run serve`) opens a form
+instead of the title card: seed, star, where
 (docked, in orbit, off a rock, near a body), standing aboard or on the
 station deck, any hull with any fit, crew, money, cargo, the clock and the
 view. LAUNCH puts you there; nothing a launch does is saved. Scenarios keep

@@ -34,6 +34,10 @@ var t2 = null; try { LU.launchUrl({ seed: 'k', design: 'moon' }); } catch (e) { 
 check('a designer that is not one is refused', t2 && /moon/.test(t2), t2);
 check('an empty seed falls back to kawartha', /#kawartha$/.test(LU.launchUrl({ seed: '', start: 'normal' })));
 
+/* The test range (src/devlaunch.js) from the window, 2026-12-21. main.js
+ * ignores ?start=dev without ?dev, so the address always carries both. */
+check('the test range is a start, and is always a developer run', LU.launchUrl({ seed: 'k', start: 'dev', dev: false }) === base + '?dev=1&start=dev#k');
+
 console.log('when the launcher stands aside');
 check('on a developer run it opens first', LU.wantLauncher({ dev: true, argv: ['.'], env: {} }));
 check('not in a release', !LU.wantLauncher({ dev: false, argv: [], env: {} }));
@@ -42,12 +46,11 @@ check('not with --seed, --showcase or --no-launcher', ['--seed=x', '--showcase',
   return !LU.wantLauncher({ dev: true, argv: ['.', a], env: {} });
 }));
 
-check('--launcher-window asks for it, even for a probe', LU.wantLauncher({ dev: true, argv: ['.', '--launcher-window'], env: { MANIFEST_PROBE_USERDATA: 'x' } }));
-/* --launcher is the in-page scenario launcher's (src/devlaunch.js); it,
- * a scenario file and the workshop already say what to start. */
-check('not with --launcher, --scenario= or --workshop', ['--launcher', '--scenario=a.json', '--workshop'].every(function (a) {
+check('not with --scenario= or --workshop, which say what to open', ['--scenario=x.json', '--workshop'].every(function (a) {
   return !LU.wantLauncher({ dev: true, argv: ['.', a], env: {} });
 }));
+
+check('--launcher asks for it, even for a probe', LU.wantLauncher({ dev: true, argv: ['.', '--launcher'], env: { MANIFEST_PROBE_USERDATA: 'x' } }));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

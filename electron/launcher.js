@@ -25,6 +25,12 @@
     remember();
     window.Launcher.play(current()).then(r => msg(r.ok ? '' : r.why));
   });
+  /* The test range (src/devlaunch.js, joined 2026-12-21): the form that
+   * starts you in any ship, with any crew, fit and money, anywhere. */
+  $('range').addEventListener('click', () => {
+    remember();
+    window.Launcher.play({ seed: current().seed, start: 'dev', dev: true }).then(r => msg(r.ok ? '' : r.why));
+  });
   document.querySelectorAll('[data-design]').forEach(b => b.addEventListener('click', () => {
     remember();
     window.Launcher.design(b.dataset.design).then(r => msg(r.ok ? '' : r.why));
