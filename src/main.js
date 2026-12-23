@@ -11717,18 +11717,63 @@
 
   /* The canvas the chart is drawn to while you are standing outside
    * (draw, 2026-10-26): kept, never shown. */
+  /* ONE PIXEL, NOT THE WINDOW (2026-12-22). It was sized to match the
+   * screen, so on foot outside the game kept a second full-size backing
+   * store - 8 MB at 1080p, more on a sharp screen - and filled the chart
+   * into it every frame for nobody. Nothing ever reads it back (no
+   * drawImage, no getImageData, nothing asks ctx.canvas for a size), so
+   * the draw calls still run, still queue their GL meshes and still
+   * register what they register, but the canvas they paint into is
+   * clipped to one pixel and the fill costs nothing. `w`, `h` and `ps`
+   * are kept in the signature so the transform the chart is drawn
+   * through is the one it always was. */
   var mainCtx = null, offCanvas = null;
   function offscreenCtx(w, h, ps) {
-    if (!offCanvas) offCanvas = document.createElement('canvas');
-    if (offCanvas.width !== Math.ceil(w * ps)) offCanvas.width = Math.ceil(w * ps);
-    if (offCanvas.height !== Math.ceil(h * ps)) offCanvas.height = Math.ceil(h * ps);
+    if (!offCanvas) { offCanvas = document.createElement('canvas'); offCanvas.width = 1; offCanvas.height = 1; }
     var c = offCanvas.getContext('2d');
     c.setTransform(ps, 0, 0, ps, 0, 0);
     return c;
   }
 
+  /* ---- NOTHING FOR THE GRAPHICS CARD UNDER A COVERED SCREEN (2026-12-22)
+   * Astra, on the Crawler's RX 540: "anything that will speed up the game
+   * ... is something we want to do." The title card is opaque (Logo.drawSky
+   * paints every pixel) and a full-screen page is 98.5% opaque top to
+   * bottom, yet behind both the whole world was still drawn - every planet,
+   * the glow pass - sixty times a second, for nobody. The title even walked
+   * the HUD and the cockpit first, to paint over them.
+   *
+   * Now the first covered frame is drawn as it always was (a full page
+   * clears the world layer to its sky and flushes it; the title clears it),
+   * and every covered frame after it leaves the world layer alone. A WebGL
+   * canvas nobody draws to keeps showing its last picture, so what is under
+   * the page is exactly what was under it on that first frame - the same
+   * cleared sky, now still instead of drawn again. The key carries the
+   * canvas size and the render scale, because a resize or a new scale
+   * resets the canvas, and the next frame then draws once more.
+   *
+   * glFlush is the one exit, as GLWorld.end was: frame() and G.step call
+   * it, and a frame that was not covered forgets the key, so the next
+   * covered one draws its first frame again. */
+  var glQuietKey = null, glCovered = false, glSkipEnd = false;
+  function glQuietFrame(w, h, ps) {
+    glCovered = true;
+    var key = w + 'x' + h + '@' + ps;
+    if (glQuietKey === key) { glSkipEnd = true; return true; }
+    glQuietKey = key;
+    return false;
+  }
+  function glFlush() {
+    if (!glLive()) return;
+    if (!glCovered) glQuietKey = null;
+    glCovered = false;
+    if (glSkipEnd) { glSkipEnd = false; return; }
+    global.GLWorld.end();
+  }
+
   function draw() {
     if (mainCtx) { ctx = mainCtx; mainCtx = null; }
+    glCovered = false; glSkipEnd = false;      // a frame that threw leaves neither behind
     /* The boxes drawn over the view last frame, for the HUD to keep clear
      * of this one (Render.claimOverlay, `panel` below). */
     if (Render.overlayFrame) Render.overlayFrame();
@@ -11770,6 +11815,16 @@
     else cam.build(w, h);
 
     ctx.setTransform(ps, 0, 0, ps, 0, 0);
+    /* THE TITLE CARD IS THE WHOLE SCREEN (2026-12-22): nothing behind it is
+     * drawn - see glQuietFrame. It was the last thing drawConsole painted,
+     * over the world, the HUD and the menu, and it clears the hotspots as
+     * it draws, so this is the frame it always produced. */
+    if (G.title) {
+      if (glLive() && !glQuietFrame(w, h, ps)) global.GLWorld.begin();
+      drawTitleScreen(ctx, w, h);
+      drawCursor(ctx);
+      return;
+    }
     /* On foot the station is the whole screen. The GL world is cleared to
      * rock so nothing outside shows through the 2D layer's floor. Your own
      * ship, with the GPU room, is drawn as the world it sits in instead —
@@ -11866,14 +11921,20 @@
     /* In a shed the shed is the world: no flight sky through its roof. */
     if (flySky && rock) { flySky = null; groundSkyNow = null; }
 
+    var hyperOwns = G.hyper && (G.hyper.phase === 'tunnel' ||
+                                (G.hyper.phase === 'exit' && !((G.hyper.u || 0) >= 0.3 && G.hyper.swapped)));
+    /* A full-screen page this frame (the early return below): the world
+     * layer is drawn on the first such frame and left alone after it. */
+    var pageOnly = !hyperOwns && !flying() && !mapMode();
     if (glLive()) {
       ctx.clearRect(0, 0, w, h);
-      global.GLWorld.begin(rock ? ROCK_CLEAR : groundSkyNow);
+      var glQuiet = pageOnly && glQuietFrame(w, h, ps);
+      if (!glQuiet) global.GLWorld.begin(rock ? ROCK_CLEAR : groundSkyNow);
       /* THE SKY OVER THE PORT, AS A SKY (2026-11-02, third round): a
        * gradient pass behind everything, and the same sky handed to the
        * planet pass for the haze that makes the horizon. See GLWorld.skyAt.
        * Its own lines, apart from the ground's shading, on purpose. */
-      if (groundSkyNow && global.GLWorld.setGroundSky) {
+      if (!glQuiet && groundSkyNow && global.GLWorld.setGroundSky) {
         if (flySky) {
           global.GLWorld.setGroundSky(flySky.body, flySky.up, flySky.sun, flySky.wx, flySky.thin);
         } else {
@@ -11935,8 +11996,7 @@
      * Before that — the charge, the red tear opening — and after, as the
      * blue wash clears, the real world is drawn and the rift is laid over
      * it at the end of this function. */
-    var hyperOwns = G.hyper && (G.hyper.phase === 'tunnel' ||
-                                (G.hyper.phase === 'exit' && !((G.hyper.u || 0) >= 0.3 && G.hyper.swapped)));
+    /* (hyperOwns is worked out above, before the world layer is begun.) */
     if (hyperOwns) {
       drawHyperTear(ctx, w, h, false);
       if (G.viewMode === 'cockpit') drawCockpitView(ctx, cam, w, h);
@@ -29279,7 +29339,9 @@
          * flush. Out here there is exactly one exit and it cannot be
          * missed. Ordering within the frame does not matter: the GL canvas
          * is composited by the DOM, not by draw order. */
-        if (glLive()) global.GLWorld.end();
+        /* (glFlush is GLWorld.end, except on a covered frame that left the
+         * world layer alone: see glQuietFrame.) */
+        glFlush();
       } catch (err) {
         console.error(err);
         ctx.fillStyle = '#ff8080';
@@ -29374,7 +29436,7 @@
    * from them was the probe, not the game. */
   G.step = function (dt) {
     update(dt || 0.016); draw();
-    if (glLive()) global.GLWorld.end();
+    glFlush();
   };
   /* The same object combat and missions are handed. Exposed so a test — or
    * a console — can put the ship through something the game would do to it

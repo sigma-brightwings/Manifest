@@ -640,6 +640,33 @@ release control to the ship at the moment the doors have opened."
 - The plain undock (U) is unchanged: the rail carries her all the way out,
   as before. If you would rather U also ended on the pad, say so.
 
+### Changed (2026-12-22, less work for the graphics card)
+
+Astra, on the Crawler's RX 540: "anything that will speed up the game ...
+is something we want to do. Especially if it barely changes the look of
+planets at all." Four places where the card was doing work that nobody saw.
+Nothing looks different: each one skips work whose result was thrown away
+or painted over.
+
+- **Under the title card and the full-screen pages** (the galaxy map, the
+  market and the other F-key pages; not the orbit map), the world behind
+  them is no longer drawn. The first frame is drawn as before and then the
+  world layer is left showing it. The title card used to draw the whole
+  world, the cockpit and the HUD every frame before painting over all of
+  it.
+- **On the ground, under a world's own sky**, the planet's clouds are not
+  worked out below 3 km of height. They were already hidden there; the
+  shader worked them out for every pixel and then multiplied them by zero.
+  About a third of the planet's cost from the ground.
+- **A star up close**: the corners of the square it is drawn on, past the
+  corona, are thrown away before the loops and prominences are traced
+  along them rather than after.
+- **On foot outside**, the map overlay that is never shown is drawn into a
+  one-pixel canvas instead of a full-screen one, which frees about 8 MB at
+  1080p.
+
+**Saves:** unaffected. Nothing here is saved.
+
 ### Fixed (2026-12-20, told off by the port that was seeing her out)
 
 - A ship beside a berth with no docking clearance is told "You are in a bay
