@@ -98,18 +98,39 @@ console.log('--- the streaks ---');
   var rt = Render.cruiseTrails(back, [rear], fwd, 800, 600, 50, []);
   check('and those streaks are red', rt.segs[4] > rt.segs[6] + 100, rt.segs.slice(4, 7).join());
 
-  /* A turn: the camera and heading 6 degrees to the left a moment ago. A
-   * star above the heading would streak vertically when steady; a yaw adds
-   * a sideways component, so the trail swings with the turn. */
+  /* A turn (2026-12-22). Astra: "we just sort of wanted the star track
+   * look where you're moving fast through space, not the blurry look." A
+   * camera that was 6 degrees to the left a moment ago used to drag every
+   * streak sideways across the screen — a blur of the starlight. Now the
+   * history is ignored: the streak is the same with or without it. */
   var ang = 6 * Math.PI / 180;
   var oldF = { x: Math.cos(ang), y: Math.sin(ang), z: 0 };
   var oldCam = camLooking(oldF, up);
   var hist = [{ r: oldCam.r, u: up, f: oldF, flen: 600, cx: 400, cy: 300, head: oldF, beta: 50 }];
   var above = S({ x: 1, y: 0, z: 0.15 });
   var st0 = seg(cam, above, fwd, 50), st1 = seg(cam, above, fwd, 50, hist);
-  check('turning: the trail swings sideways with the turn',
-        st0 && st1 && Math.abs(st0.bx - st0.ax) < 1e-6 && Math.abs(st1.bx - st1.ax) > 20,
-        st1 ? 'sideways ' + (st1.bx - st1.ax).toFixed(1) + ' px' : 'none');
+  check('turning the camera does not smear the streak',
+        st0 && st1 && Math.abs(st1.bx - st0.bx) < 1e-9 && Math.abs(st1.by - st0.by) < 1e-9 &&
+        Math.abs(st1.bx - st1.ax) < 1e-6,
+        st1 ? 'sideways ' + (st1.bx - st1.ax).toFixed(3) + ' px' : 'none');
+
+  /* And the streak is fixed in the SKY: swing the camera, keep the ship's
+   * heading, and the tail lands on the same sky direction it did before —
+   * it turns with the picture, like the planets do. */
+  function unproject(c, x, y) {
+    var a = (x - c.cx) / c.flen, b = -(y - c.cy) / c.flen;
+    return norm({ x: c.f.x + c.r.x * a + c.u.x * b, y: c.f.y + c.r.y * a + c.u.y * b,
+                  z: c.f.z + c.r.z * a + c.u.z * b });
+  }
+  var swung = camLooking(norm({ x: 1, y: 0.25, z: 0 }), up);
+  var swung0 = seg(swung, far, fwd, 50), here0 = seg(cam, far, fwd, 50);
+  var tailA = unproject(cam, here0.bx, here0.by), tailB = unproject(swung, swung0.bx, swung0.by);
+  check('the tail stays on the same piece of sky when the camera turns',
+        Math.acos(Math.min(1, tailA.x * tailB.x + tailA.y * tailB.y + tailA.z * tailB.z)) < 1e-3);
+
+  /* Thin, not a smudge: at the cap a streak is under twice the star. */
+  var capW = seg(cam, far, fwd, 2000).w;
+  check('a streak at the cap is a track, not a smear', capW < 1.6, capW.toFixed(2) + ' px for a 1 px star');
 
   /* BEHIND THE PLANETS: with a world layer the streaks go to it; the
    * overlay gets only the edge darkening, never a stroke. */

@@ -437,7 +437,7 @@
     var massSol = sr.range(klass.mass[0], klass.mass[1]);
     var name = makeName(sr);
     var temp = Math.round(sr.range(klass.temp[0], klass.temp[1]));
-    return {
+    return withVariant(seed, {
       seed: seed, name: name, cls: klass.cls, color: klass.color,
       massSol: massSol, mass: massSol * M_SUN,
       luminosity: Math.pow(massSol, 3.5),
@@ -445,7 +445,7 @@
       temp: temp,
       exotic: null,
       metallicity: metallicityOf(seed, null)
-    };
+    });
   }
 
   /* ---- THE STRANGER SUNS (2026-12-17) ------------------------------------
@@ -538,13 +538,13 @@
     var lum = kind === 'B' ? Math.pow(massSol, 3.5) : rSol * rSol * tq * tq * tq * tq;
     var cls = E.cls;
     if (kind === 'giant') cls = temp >= 3900 ? 'K III' : 'M III';
-    return {
+    return withVariant(seed, {
       seed: seed, name: name, cls: cls, color: E.color,
       massSol: massSol, mass: massSol * M_SUN,
       luminosity: lum, radius: R_SUN * rSol, temp: temp,
       exotic: kind, exoticLabel: E.label,
       metallicity: metallicityOf(seed, kind)
-    };
+    });
   }
 
   /* WHERE AN OLD SUN'S WORLDS ARE (2026-12-17). A giant and a white dwarf
@@ -615,6 +615,111 @@
     var f = mr.gauss(FEH_BIAS[kind] || 0, FEH_SIGMA);
     f = Math.max(FEH_MIN, Math.min(FEH_MAX, f));
     return (Math.round(f * 100) / 100) || 0;     // never -0, which prints as "-0.00"
+  }
+
+  /* ---- THE ODDER SUNS (2026-12-22) ---------------------------------------
+   * Astra picked five stars from the star test page to be generated in the
+   * game: the Ap star, the subgiant, the old halo star, the polluted white
+   * dwarf and the magnetic white dwarf. Each is a rarer VERSION of a star
+   * the game already makes, not a new system, so the galaxy keeps its size
+   * and nothing about polities or trade needs rebalancing. The draw is its
+   * own fork, 'variant', taken after everything else, so no star, world,
+   * name or port that exists in any seed moves. The mix is richer than the
+   * sky's, as the stranger suns' is:
+   *
+   *   Ap        AP STAR             one A star in five (about one in ten in
+   *                                 the sky). A strong fossil field frozen in
+   *                                 since birth, 300 to 30,000 gauss, tilted
+   *                                 to the spin; slow rotation; strontium,
+   *                                 chromium and europium piled up in spots
+   *                                 on the surface by that field.
+   *   subgiant  SUBGIANT            one F or G star in eight: hydrogen gone
+   *                                 from the core, just starting to swell on
+   *                                 its way to being a giant. It keeps the
+   *                                 size, temperature and light the galaxy
+   *                                 already gave it: a real subgiant would be
+   *                                 bigger and brighter, but that would move
+   *                                 the climate, and so the ports, of worlds
+   *                                 that exist, and trip the universe pin
+   *                                 (test/universe-pin.test.js). Its close-up
+   *                                 is just past the main sequence.
+   *   halo      OLD HALO STAR       one G, K or M star in thirty-three: a
+   *                                 visitor from the galaxy's old halo, ten
+   *                                 billion years and more, [Fe/H] -1.2 to
+   *                                 -2.6. Its ground is poor in metals, which
+   *                                 is what the survey reads off it.
+   *   polluted  POLLUTED WD         three white dwarfs in ten: metal lines
+   *                                 in a hydrogen atmosphere, which can only
+   *                                 mean it is swallowing rocky debris now.
+   *   magwd     MAGNETIC WD         three in twenty: a field of 1 to 300
+   *                                 megagauss, every line Zeeman-split.
+   *
+   * Only stars that have something to say carry `variant`; every other star
+   * is the same object it was, key for key. */
+  var VARIANTS = [
+    { key: 'Ap',       label: 'Ap star',              of: { A: 1 },             share: 0.20 },
+    { key: 'subgiant', label: 'subgiant',             of: { F: 1, G: 1 },       share: 0.125 },
+    { key: 'halo',     label: 'old halo star',        of: { G: 1, K: 1, M: 1 }, share: 0.03 },
+    { key: 'polluted', label: 'polluted white dwarf', of: { wd: 1 },            share: 0.30 },
+    { key: 'magwd',    label: 'magnetic white dwarf', of: { wd: 1 },            share: 0.15 }
+  ];
+  var VARIANT_NOTES = {
+    Ap: 'An Ap star: a fossil magnetic field frozen in since it formed, strong enough to pile strontium, ' +
+        'chromium and europium into patches on its surface. It turns slowly.',
+    subgiant: 'A subgiant: the hydrogen in its core is spent and it is swelling toward being a giant.',
+    halo: 'An old halo star, ten billion years and more, from before the galaxy had made much metal. ' +
+          'The ground round it is poor.',
+    polluted: 'A polluted white dwarf: metal lines in its hydrogen atmosphere. Something rocky is falling ' +
+              'into it right now.',
+    magwd: 'A magnetic white dwarf: a field of millions of gauss, every line in its spectrum split in three.'
+  };
+  function variantFor(seed, pre) {
+    var key = pre.exotic || pre.cls;
+    var vr = new RNG(seed).fork('variant');
+    var u = vr.next(), cum = 0, V = null;
+    for (var i = 0; i < VARIANTS.length; i++) {
+      if (!VARIANTS[i].of[key]) continue;
+      cum += VARIANTS[i].share;
+      if (u < cum) { V = VARIANTS[i]; break; }
+    }
+    if (!V) return null;
+    var out = { key: V.key, label: V.label, data: {} };
+    /* the spectral class a chart prints for it */
+    out.cls = V.key === 'Ap' ? 'Ap,' : V.key === 'subgiant' ? pre.cls + ' IV' : V.key === 'halo' ? 'sd' + pre.cls
+            : V.key === 'polluted' ? 'DAZ' : 'DAH';
+    if (V.key === 'Ap') out.label = 'magnetic';
+    if (V.key === 'Ap' || V.key === 'magwd') {
+      out.data.fieldG = V.key === 'Ap' ? Math.round(300 * Math.pow(100, vr.next())) : Math.round(Math.pow(10, 6 + 2.5 * vr.next()));
+      out.data.tilt = Math.round((15 + 75 * vr.next()) * 10) / 10;   // degrees from the spin axis
+      out.data.az = Math.round(360 * vr.next());
+    } else if (V.key === 'subgiant') {
+      out.data.past = Math.round((0.005 + 0.035 * vr.next()) * 1000) / 1000;   // how far past the main sequence, of its lifetime
+    } else if (V.key === 'halo') {
+      out.data.feh = Math.round((-1.2 - 1.4 * vr.next()) * 100) / 100;
+      out.data.ageGyr = Math.round((10 + 3 * vr.next()) * 10) / 10;
+    }
+    return out;
+  }
+  /* Tests switch the odder suns off to prove that, with them on, nothing
+   * but the star itself changed (test/starvariants.test.js). */
+  var variantsOn = true;
+  function setVariants(on) { variantsOn = !!on; }
+  function withVariant(seed, pre) {
+    var v = variantsOn ? variantFor(seed, pre) : null;
+    if (!v) return pre;
+    pre.variant = v.key; pre.variantLabel = v.label; pre.variantCls = v.cls; pre.variantData = v.data;
+    if (v.key === 'halo') {
+      pre.metallicity = v.data.feh;
+    }
+    return pre;
+  }
+  /* Put a preview's variant on a star body: generateSystem, the galaxy map
+   * and the binary builder all call this, so none can drop it. */
+  function stampVariant(star, pre) {
+    if (!pre.variant) return star;
+    star.variant = pre.variant; star.variantLabel = pre.variantLabel; star.variantCls = pre.variantCls;
+    star.variantData = JSON.parse(JSON.stringify(pre.variantData));
+    return star;
   }
 
   /* ---- MORE THAN ONE SUN (stars plan stage 3, 2026-11-20) ----------------
@@ -766,6 +871,12 @@
       var sa = mkStar('b0a', A, MB, aKm * MB / Mt, 0); letter = 'B';
       var sb = mkStar('b0b', B, MA, aKm * MA / Mt, Math.PI);
       star.kind = 'barycentre';
+      /* An odder sun's variant is the brighter star's, not the empty point
+       * they turn about (THE ODDER SUNS). */
+      if (star.variant) {
+        stampVariant(sa, star);
+        delete star.variant; delete star.variantLabel; delete star.variantCls; delete star.variantData;
+      }
       /* `type` stays the chart's class (galaxy.test holds the map preview to
        * the system); Sim.starLabel prints the pair from sys.stars. */
       star.pairType = A.cls + '+' + B.cls;
@@ -1027,6 +1138,7 @@
     /* Only where there is something to say, so a main-sequence star is the
      * same object it always was, key for key. */
     if (pre.exotic) { star.exotic = pre.exotic; star.exoticLabel = pre.exoticLabel; }
+    stampVariant(star, pre);
     star.metallicity = pre.metallicity;
     id = 1;
 
@@ -1885,6 +1997,7 @@
       luminosity: pre.luminosity, orbit: null, children: []
     };
     if (pre.exotic) { sun.exotic = pre.exotic; sun.exoticLabel = pre.exoticLabel; }
+    stampVariant(sun, pre);
     sun.metallicity = pre.metallicity;
 
     var sys = finalize({
@@ -6838,6 +6951,7 @@
     STAR_CLASSES: STAR_CLASSES,
     EXOTIC_KINDS: EXOTIC_KINDS, EXOTIC_ORDER: EXOTIC_ORDER, EXOTIC_SHARE: EXOTIC_SHARE, EXOTIC_TAG: EXOTIC_TAG,
     MAGNETAR_NOTE: MAGNETAR_NOTE,
+    VARIANTS: VARIANTS, VARIANT_NOTES: VARIANT_NOTES, variantFor: variantFor, stampVariant: stampVariant, setVariants: setVariants,
     exoticKind: exoticKind, exoticSeed: exoticSeed, metallicityOf: metallicityOf,
     FEH_BIAS: FEH_BIAS, FEH_SIGMA: FEH_SIGMA,
     ATMOSPHERES: ATMOSPHERES,
