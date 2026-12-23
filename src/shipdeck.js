@@ -416,6 +416,29 @@
    * (navalize's join). 3.0 m since 2026-12-23: 1.8 held one door, and the
    * twin passageways master built for a long run need two side by side. */
   var HOST_JOIN = 3.0;
+  /* THE CRAWLER'S STACK (2026-12-23). Astra: "The Crawler is a station
+   * that has engines on it and ships whole station modules for assembly;
+   * it should be large. There's only two or three decks though, and it
+   * also has a pilot's seat and can be flown from the cockpit. Three decks,
+   * one of which is the reactor room and below that, the crew quarters,
+   * FTL-radio room, an OPS section for engineering." Asked how they stack,
+   * she chose reactor, then crew, then the holds, with the cockpit a pod
+   * over them all and not a deck; asked her size, "Keep 164 m".
+   *
+   * So under the cockpit and its lobby, on the lift: deck 1 her reactor
+   * (the engineering flat, moved up from under a tram deck she no longer
+   * has), deck 2 her crew (quarters, medbay, life support, the radio room
+   * and OPS, where the drive is run), deck 3 her holds and the airlock.
+   * Her hull is a spine about 5 m wide and solid 30 m down under the
+   * cockpit (measured, render.js hullFitter), so the decks stack in it.
+   * Each is how far its floor is under the bridge's: a deck's room height
+   * and a slab apart, the reactor's 3 m flat the tallest. Deck 3 keeps the
+   * id 'main' because everything about an airlock is the main deck's. */
+  var STACK = { crawler: { flat: 3.6, crew: 6.8, main: 10.2 } };
+  var STACK_NAME = { bridge: 'Cockpit', flat: 'Deck 1 · reactor', crew: 'Deck 2 · crew · OPS', main: 'Deck 3 · holds · airlock' };
+  /* The rooms her crew deck takes from the main deck, where every other
+   * hull has them off its one passage. */
+  var STACK_CREW = { quarters: 1, medbay: 1, lifesupport: 1, radio: 1, turret: 1 };
   TOWER.carrier = 43.6;
   /* 0.6 of that (2026-12-21, render.js TRUE_LEN): both hulls shrank, and
    * the drops were re-measured to put her airlock deck under her plating
@@ -717,6 +740,7 @@
      * and the turret to port, the medbay and the engine room to starboard. */
     var big = size !== 'S';
     var decked = !!(DECKED[opts.hullId] && opts.decks !== false);
+    var stack = decked && STACK[opts.hullId] && global.NavalDeck && opts.naval !== false ? STACK[opts.hullId] : null;
     var gunners = big && opts.turret && !omit.turret ? 1 : 0;
     var tLen = gunners ? 0.6 + gunners * TURRET_SEAT + 0.2 : 0;
     /* On a decked hull the engine room is far aft, down at the junction. */
@@ -1325,7 +1349,13 @@
      * other side rooms because on an S hull it has to stand clear of a
      * crawlspace that is only fitted just above. */
     var radioRoom = null, radio = null;
-    if (decked && lobby) {
+    if (stack) {
+      /* Her crew deck's, on the port side where the airlock is a deck
+       * below: built off the passage like any side room, moved up with the
+       * others (STACK). */
+      radioRoom = sideRoom('radio', 'radio', -1, lock.z1, rdo[0], rdo[1], RADIO_H, 'Radio room', 'Radio room door');
+      itemDeck = 'crew';
+    } else if (decked && lobby) {
       radioRoom = sideRoom('radio', 'radio', -1, lobby.z1 - SIDE_GAP, rdo[0], rdo[1], RADIO_H,
                            'Radio room', 'Radio room door', lobby, LOBBY_HW);
       itemDeck = 'bridge';
@@ -1356,9 +1386,10 @@
      * (Carrier only): one big bay aft of the car, pads marked on the floor. */
     var deckY = null, deckOrder = null, tram = null, hangarPads = null;
     if (decked) {
-      var mainY = geom.floorY - (TOWER[opts.hullId] || 6);
-      deckOrder = ['bridge', 'main', 'junction'];
-      deckY = { bridge: geom.floorY, main: mainY, junction: mainY - DECK_H };
+      var mainY = geom.floorY - (stack ? stack.main : (TOWER[opts.hullId] || 6));
+      deckOrder = stack ? ['bridge', 'flat', 'crew', 'main'] : ['bridge', 'main', 'junction'];
+      deckY = stack ? { bridge: geom.floorY, flat: geom.floorY - stack.flat, crew: geom.floorY - stack.crew, main: mainY }
+                    : { bridge: geom.floorY, main: mainY, junction: mainY - DECK_H };
       if (opts.hullId === 'carrier') {
         deckOrder.push('hangar');
         /* Below the junction by the bay's whole height, so its ceiling clears
@@ -1375,7 +1406,52 @@
       dlb.z0 = carZ[1] - 0.8; dlb.z1 = lobby.z0 + 0.8; dlb.wall = [carZ[1], lobby.z0]; dlb.deck = 'bridge'; dlb.lift = true;
       var dlm = slider('lift-main', cars.main, passage, carZ[0], 'Lift');
       dlm.z0 = p1 - 0.8; dlm.z1 = carZ[0] + 0.8; dlm.wall = [p1, carZ[0]]; dlm.deck = 'main'; dlm.lift = true;
+      if (stack) {
+        /* HER CREW DECK (STACK): a passage over the main deck's, the same
+         * length and in the same place, its landing door the same; the
+         * side rooms the main deck would have are moved up onto it below
+         * (roomDeck), and OPS is across its aft end, over her hold. */
+        var crewPas = room('crew-passage', 'naval', passage.x0, passage.x1, passage.z0, passage.z1, PASSAGE_H, 'Passage');
+        crewPas.sub = 'passage'; crewPas.deck = 'crew';
+        var dlc = slider('lift-crew', cars.crew, crewPas, carZ[0], 'Lift');
+        dlc.z0 = p1 - 0.8; dlc.z1 = carZ[0] + 0.8; dlc.wall = [p1, carZ[0]]; dlc.deck = 'crew'; dlc.lift = true; dlc.navalFrame = true;
+        rooms.forEach(function (r) {
+          if (!STACK_CREW[r.kind] || r.deck) return;
+          r.deck = 'crew';
+          doors.forEach(function (d) { if (d.b === r.id && d.a === passage.id) { d.a = crewPas.id; d.deck = 'crew'; } });
+        });
+        /* OPS: where her drive is run from, as an engine room is - the
+         * trunks down both walls, the console on the aft wall. */
+        var oz1 = passage.z0 - WALL_T;
+        var ops = room('engine', 'engine', -JUNCTION_ENGINE[0] / 2, JUNCTION_ENGINE[0] / 2, oz1 - JUNCTION_ENGINE[1], oz1, ENGINE_H, 'OPS · engineering');
+        ops.fwdDoor = true; ops.ops = true; ops.deck = 'crew';
+        var dop = slider('engine', crewPas, ops, passage.z0, 'OPS door');
+        dop.z0 = oz1 - 0.8; dop.z1 = passage.z0 + 0.8; dop.wall = [oz1, passage.z0]; dop.deck = 'crew';
+        engine = ops;
+        itemDeck = 'crew';
+        var oDep = 1.2;
+        drive = { x0: ops.x1 - oDep, x1: ops.x1, z0: ops.z0 + 0.3, z1: ops.z1 - 0.3, bands: 3 + Math.floor(rng2.next() * 3), both: true };
+        item('drive', ops.x1 - oDep / 2, (ops.z0 + ops.z1) / 2, '', { silent: true, counter: [drive.x0, drive.z0, drive.x1, drive.z1] });
+        item('drive', ops.x0 + oDep / 2, (ops.z0 + ops.z1) / 2, '', { silent: true, counter: [ops.x0, drive.z0, ops.x0 + oDep, drive.z1] });
+        item('engine', 0, ops.z0 + 0.3, 'OPS  —  drive console', { yaw: Math.PI, counter: [-0.7, ops.z0, 0.7, ops.z0 + 0.55] });
+        /* What was built on the main deck in a room that is now on hers
+         * goes up with it. */
+        /* By where it stands, and only where nothing of the main deck's is
+         * under it: the radio room is over the airlock, and the airlock's
+         * hatch and ramp controls went up into it (found by
+         * test/airlock.test.js). */
+        var upRooms = rooms.filter(function (r) { return r.deck === 'crew' && r !== crewPas && r !== ops; });
+        var downRooms = rooms.filter(function (r) { return !r.deck && r.kind !== 'lift'; });
+        var inR = function (it) { return function (r) { return it.x >= r.x0 - 1e-6 && it.x <= r.x1 + 1e-6 && it.z >= r.z0 - 1e-6 && it.z <= r.z1 + 1e-6; }; };
+        items.forEach(function (it) {
+          if (it.deck !== 'main') return;
+          if (upRooms.some(inR(it)) && !downRooms.some(inR(it))) it.deck = 'crew';
+        });
+        bunkAt.forEach(function (b) { b.deck = 'crew'; });
+        beds.forEach(function (b) { b.deck = 'crew'; });
+      }
       /* The junction: platform, tramway, platform, engine room. */
+      if (!stack) {
       var pa1 = carZ[0] - WALL_T;
       var platA = room('platform-fwd', 'platform', -PLAT_HW, PLAT_HW, pa1 - PLAT_L, pa1, CAR_H + 0.4, 'Tram platform');
       var dlj = slider('lift-junction', cars.junction, platA, carZ[0], 'Lift');
@@ -1403,6 +1479,7 @@
       item('drive', engJ.x1 - dDep / 2, (engJ.z0 + engJ.z1) / 2, '', { silent: true, counter: [drive.x0, drive.z0, drive.x1, drive.z1] });
       item('drive', engJ.x0 + dDep / 2, (engJ.z0 + engJ.z1) / 2, '', { silent: true, counter: [engJ.x0, drive.z0, engJ.x0 + dDep, drive.z1] });
       item('engine', 0, engJ.z0 + 0.3, 'Drive console', { yaw: Math.PI, counter: [-0.7, engJ.z0, 0.7, engJ.z0 + 0.55] });
+      }
       if (deckY.hangar !== undefined) {
         var hz1 = carZ[0] - WALL_T;
         var bay = room('hangar', 'hangar', -HANGAR[0] / 2, HANGAR[0] / 2, hz1 - HANGAR[1], hz1, HANGAR[2], 'Hangar');
@@ -1428,7 +1505,7 @@
         deckOrder.forEach(function (to, ti) {
           if (to === here) return;
           var arrow = ti < hi ? '▲' : '▼';
-          item('liftbtn', CAR_HW - 0.12, carZ[0] + 0.35 + n * btnStep(deckOrder.length - 1), arrow + '  ' + DECK_NAME[to], { to: to, aim: true });
+          item('liftbtn', CAR_HW - 0.12, carZ[0] + 0.35 + n * btnStep(deckOrder.length - 1), arrow + '  ' + (stack ? STACK_NAME : DECK_NAME)[to], { to: to, aim: true });
           n++;
         });
       });
@@ -1507,7 +1584,8 @@
      * trunks do. */
     var flat = null;
     if (FLAT_HULLS[opts.hullId] && global.NavalDeck && opts.naval !== false) {
-      flat = flatten({ out: out, geom: geom, opts: opts, decked: decked, deckY: deckY, rooms: rooms, doors: doors, items: items });
+      flat = flatten({ out: out, geom: geom, opts: opts, decked: decked, deckY: deckY, rooms: rooms, doors: doors, items: items,
+                       stack: stack, carZ: carZ });
       if (flat) {
         deckY = flat.deckY; deckAll = flat.deckAll; out.naval = flat.naval;
         out.deckName = flat.deckName;
@@ -1532,6 +1610,10 @@
         v.rooms = rooms.filter(function (r) { return r.deck === dk && r.walk !== false; });
         v.doors = doors.filter(function (d) { return d.deck === dk; });
         v.items = items.filter(function (it) { return it.deck === dk; });
+        /* A bunk or a bed that says which deck it is on (STACK: her crew
+         * deck's) is only that deck's; any other is every deck's, as before. */
+        v.bunkAt = (out.bunkAt || []).filter(function (b) { return !b.deck || b.deck === dk; });
+        v.beds = (out.beds || []).filter(function (b) { return !b.deck || b.deck === dk; });
         /* A trunk's hatch is one object shared by the deck views of both
          * its ends, so it opens to you from either and is still open when
          * you come out of the top. */
@@ -2166,10 +2248,73 @@
     if (opts.blockVariant === 'A' || opts.blockVariant === 'B') return opts.blockVariant;
     return hash('block|' + (opts.key || opts.hullId || '')) % 2 ? 'A' : 'B';
   }
+  function stackFlat(c) {
+    var N = global.NavalDeck, out = c.out, opts = c.opts, rooms = c.rooms, doors = c.doors, items = c.items;
+    var h = 3.0, flatY = c.deckY.flat, stubY = flatY + N.SLAB + h;
+    var z1 = c.carZ[0] - WALL_T, z0 = z1 - 14, hw = 2.6;
+    var nd = N.layout(opts.hullId, { libId: opts.libId, mainY: stubY, z0: z0, z1: z1, hw: hw, key: opts.key,
+                                     trunkAt: { aux: [0.4, z0 + 2] } });
+    if (!nd) return null;
+    var deckY = {}, k;
+    for (k in c.deckY) deckY[k] = c.deckY[k];
+    deckY.flat = nd.decks.filter(function (d) { return d.id === 'flat'; })[0].y;
+    var navy = nd.style === 'navy', mine = {};
+    nd.rooms.forEach(function (r) {
+      if (r.kind === 'stub') return;
+      var m = { id: 'nv-' + r.id, kind: 'naval', sub: r.kind, x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, y0: 0, y1: r.y1 - r.y0,
+                label: r.label + (navy ? '   ' + r.comp : ''), deck: 'flat', comp: r.comp };
+      rooms.push(m); mine[r.id] = m;
+    });
+    nd.links.forEach(function (l) {
+      var a = mine[l.a], b = mine[l.b];
+      if (!a || !b) return;
+      var A = a.z1 <= b.z0 + 1e-6 ? a : b, F = A === a ? b : a;
+      var xc = Math.max(Math.max(a.x0, b.x0) + DOOR_HW + 0.05, Math.min(Math.min(a.x1, b.x1) - DOOR_HW - 0.05, l.x));
+      doors.push({ id: 'nv-' + l.id, a: a.id, b: b.id, axis: 'z', at: (A.z1 + F.z0) / 2, w: DOOR_HW * 2, h: DOOR_H, xc: xc,
+                   x0: xc - DOOR_HW, x1: xc + DOOR_HW, z0: A.z1 - 0.8, z1: F.z0 + 0.8, wall: [A.z1, F.z0],
+                   slide: true, open: 0, shut: true, deck: 'flat', naval: true, fit: l.fit || null,
+                   label: l.reactorDoor ? 'Reactor door  (X)' : 'Watertight door' + (l.fit ? '  (' + l.fit + ')' : '') });
+    });
+    /* The lift's landing: into her forward room, reactor control. */
+    var fwd = rooms.filter(function (r) { return r.deck === 'flat' && r.kind === 'naval'; })
+                   .sort(function (p1, p2) { return p2.z1 - p1.z1; })[0];
+    if (fwd) doors.push({ id: 'lift-flat', a: 'lift-flat', b: fwd.id, axis: 'z', at: c.carZ[0], w: DOOR_HW * 2, h: DOOR_H,
+                          x0: -DOOR_HW, x1: DOOR_HW, z0: fwd.z1 - 0.8, z1: c.carZ[0] + 0.8, wall: [fwd.z1, c.carZ[0]],
+                          slide: true, open: 0, shut: true, label: 'Lift', deck: 'flat', lift: true, navalFrame: true });
+    nd.reactors.forEach(function (rx) {
+      var ctl = mine[rx.control];
+      if (!ctl) return;
+      /* By the glass, not in the door (flatten, 2026-12-11). */
+      var wc = rx.window ? (rx.window.x0 + rx.window.x1) / 2 : (ctl.x0 + ctl.x1) / 2;
+      var cxm = Math.max(ctl.x0 + 0.9, Math.min(ctl.x1 - 0.9, wc));
+      items.push({ kind: 'reactorctl', x: cxm, z: ctl.z0 + 0.6, deck: 'flat', label: 'Reactor control  —  the glass',
+                   counter: [cxm - 0.9, ctl.z0, cxm + 0.9, ctl.z0 + 0.45] });
+      var rrm = mine[rx.room];
+      if (rrm && rx.window) {
+        var tf = tankFoot(rrm, rx);
+        items.push({ kind: 'core', x: (tf.x0 + tf.x1) / 2, z: (tf.z0 + tf.zb) / 2, deck: 'flat', label: '', silent: true,
+                     counter: [tf.x0, tf.z0, tf.x1, tf.zb] });
+      }
+    });
+    doors.forEach(function (d) { if (d.deck === 'flat') d.yOff = deckY.flat - c.geom.floorY; });
+    var deckAll = Object.keys(deckY).sort(function (p1, p2) { return deckY[p2] - deckY[p1]; });
+    var deckName = {};
+    for (k in STACK_NAME) deckName[k] = STACK_NAME[k];
+    return {
+      deckY: deckY, deckAll: deckAll, deckName: deckName,
+      naval: { style: nd.style, cx: 0, hw: hw, flat: true, layout: nd, misfit: [], narrowed: [], dropped: [], lowered: [],
+               reactors: nd.reactors.map(function (r) { var o = {}; for (var q in r) o[q] = r[q]; o.room = 'nv-' + r.room; o.control = 'nv-' + r.control; return o; }) }
+    };
+  }
   function flatten(c) {
     var N = global.NavalDeck, out = c.out, opts = c.opts, rooms = c.rooms, doors = c.doors, items = c.items;
     var hullId = opts.hullId, under = c.decked ? 'junction' : 'main';
     var stubY = c.decked ? c.deckY.junction : out.floorY;
+    /* HER REACTOR UNDER THE COCKPIT (STACK, 2026-12-23): not under a deck
+     * of hers but at deck 1, on the lift - its forward room against the
+     * car, at the height the stack gives it. No ladder or trunk up to
+     * anything: the lift is the way in. */
+    if (c.stack) return stackFlat(c);
     if (stubY === undefined) return null;
     var up = rooms.filter(function (r) { return r.deck === under && r.walk !== false && r.kind !== 'cockpit'; });
     var pas = c.decked ? up.filter(function (r) { return r.id === 'platform-aft'; })[0] : up.filter(function (r) { return r.kind === 'passage'; })[0];
@@ -3811,6 +3956,8 @@
      * (below), on a raised cockpit (RAISED) the deck the stair comes down
      * to. Built at the cockpit's floor height like every leaf is. */
     var shipRoom = room, shipPortals = portals, dyMain = 0, rs = p.raised;
+    var crewSeg = null;
+    function deckSeg(r) { return crewSeg && r && r.deck === 'crew' ? crewSeg : room; }
     /* A wall of constant z from x0 to x1, a doorway through it at each xc. */
     function zWall(m2, x0, x1, z, y0, y1, xcs, col) {
       var at = x0, dh = y0 + DOOR_H;
@@ -3913,6 +4060,10 @@
       if (p.tower) towerGlass(room, portals, pal, fy, fy + PASSAGE_H, lob, null, false, rdL);
       dyMain = p.deckY.main - fy; CUR_DY = dyMain;
       room = mesh(); portals = mesh();
+      /* Her crew deck's side rooms (STACK, 2026-12-23) are built with the
+       * main deck's, at the bridge's height, into a mesh of their own that
+       * goes down to deck 2 instead. */
+      if (p.deckY.crew !== undefined) crewSeg = mesh();
       /* The main deck's landing: the passage's forward wall, the car's
        * door through it. */
       var dLM = doorById(p, 'lift-main');
@@ -3953,7 +4104,8 @@
     var onPass = function (d) { return d.wall && (Math.abs(d.wall[1] - ps.x0) < 1e-3 || Math.abs(d.wall[0] - ps.x1) < 1e-3) &&
                                        d.zc > ps.z0 - 1e-3 && d.zc < ps.z1 + 1e-3; };
     var sideDoors = p.doors.filter(function (d) {
-      return d.axis === 'x' && !d.hatch && d.a !== 'lobby' && onPass(d) && (!d.naval || d.a === ps.id || d.b === ps.id);
+      return d.axis === 'x' && !d.hatch && d.a !== 'lobby' && onPass(d) && (!d.naval || d.a === ps.id || d.b === ps.id) &&
+             (!d.deck || d.deck === 'main');
     });
     var portZ = sideDoors.filter(function (d) { return d.wall[1] <= 0; }).map(function (d) { return d.zc; });
     var stbdZ = sideDoors.filter(function (d) { return d.wall[0] >= 0; }).map(function (d) { return d.zc; });
@@ -3967,6 +4119,10 @@
     if (portZ.length) wallDoors(room, -PASSAGE_HW, ps.z0, ps.z1, fy, fy + PASSAGE_H, portZ, pal.passWall);
     if (stbdZ.length) wallDoors(room, PASSAGE_HW, ps.z0, ps.z1, fy, fy + PASSAGE_H, stbdZ, pal.passWall);
     sideDoors.forEach(function (d) { sideDoorFrame(room, pal, fy, d.wall[0], d.wall[1], d.zc); });
+    /* Her crew deck's side doors (STACK): framed the same, a deck up. Its
+     * passage is a naval room, so navalMesh cuts its walls for them. */
+    var crewDoors = crewSeg ? p.doors.filter(function (d) { return d.deck === 'crew' && d.axis === 'x' && d.a === 'crew-passage'; }) : [];
+    crewDoors.forEach(function (d) { sideDoorFrame(crewSeg, pal, fy, d.wall[0], d.wall[1], d.zc); });
     function nearDoor(zs, z, pad) { return zs.some(function (zc) { return Math.abs(z - zc) < DOOR_HW + pad; }); }
     var z;
     for (z = ps.z1 - 0.6; z > ps.z0 + 0.3; z -= 1.25) {
@@ -4028,7 +4184,7 @@
 
     /* THE QUARTERS, and the leaves of their door, which slide fore and
      * aft into the passage wall. */
-    if (dQ && qr) quartersMesh(room, pal, fy, qr, dQ, p);
+    if (dQ && qr) quartersMesh(deckSeg(qr), pal, fy, qr, dQ, p);
     if (p.block) p.items.forEach(function (it) {
       if (it.kind !== 'medcab') return;
       var c2 = it.counter;
@@ -4055,8 +4211,8 @@
 
     /* THE NEW ROOMS (2026-10-25). */
     var tr = roomByKind(p, 'turret'), mr = roomByKind(p, 'medbay'), er = roomByKind(p, 'engine');
-    if (tr) turretMesh(room, portals, pal, fy, tr, doorById(p, 'turret'), p);
-    if (mr) medbayMesh(room, pal, fy, mr, doorById(p, 'medbay'), p);
+    if (tr) turretMesh(deckSeg(tr), portals, pal, fy, tr, doorById(p, 'turret'), p);
+    if (mr) medbayMesh(deckSeg(mr), pal, fy, mr, doorById(p, 'medbay'), p);
     if (er && !er.fwdDoor) engineMesh(room, pal, fy, er, doorById(p, 'engine'), p);
     if (cg) cargoMesh(room, pal, fy, cg, p);
     /* LIFE SUPPORT (2026-11-09): from M up a room off the passage, in the
@@ -4068,11 +4224,11 @@
      * without a lift): in the deck's mesh like the other side rooms. */
     if (p.radio && !lobbyRadio(p)) {
       var rdR = roomById(p, p.radio.room), rdD = doorById(p, 'radio');
-      if (rdR && rdD) radioRoomMesh(room, pal, fy, rdR, rdD, p);
+      if (rdR && rdD) radioRoomMesh(deckSeg(rdR), pal, fy, rdR, rdD, p);
     }
     if (p.life && !p.life.crawl) {
       var lsR = roomById(p, p.life.room);
-      if (lsR) lifeRoomMesh(room, pal, fy, lsR, doorById(p, 'lifesupport'), p);
+      if (lsR) lifeRoomMesh(deckSeg(lsR), pal, fy, lsR, doorById(p, 'lifesupport'), p);
     } else if (p.life && p.life.crawl && dHatch) {
       crawlMesh(shipRoom, pal, fy, g, p, dHatch);
       hatchLeaves = sideLeaves(dHatch);
@@ -4128,10 +4284,12 @@
     if (p.decks && p.carZ) {
       CUR_DY = 0;
       merge(shipRoom, room, dyMain);
+      if (crewSeg) merge(shipRoom, crewSeg, p.deckY.crew - fy);
       merge(shipPortals, portals, dyMain);
       [lampOk, lampNo].forEach(function (lm) { lm.v = lm.v.map(function (v) { return [v[0], v[1] + dyMain, v[2]]; }); });
       room = shipRoom; portals = shipPortals;
       if (p.deckY.junction !== undefined) junctionMesh(room, pal, p);
+      if (p.deckY.crew !== undefined) stackMesh(room, pal, p);
       if (p.deckY.hangar !== undefined) hangarMesh(room, pal, p);
       if (p.naval) navalMesh(room, pal, p);
       car = carMesh(pal, p);
@@ -4163,7 +4321,7 @@
       leaves: (function () {
         var lv = dB.naval ? {} : { bridge: leaves(dB.wall[0], dB.wall[1]) };
         if (dC) lv.cargo = leaves(dC.wall[0], dC.wall[1]);
-        sideDoors.forEach(function (d) { lv[d.id] = sideLeaves(d); });
+        sideDoors.concat(crewDoors).forEach(function (d) { lv[d.id] = sideLeaves(d); });
         /* The doors of rooms hosted in the Navy's decks (2026-12-23) are
          * not cut in this passage's walls any more (sideDoors, above), but
          * they are still hers, and still close: their leaves, where they
@@ -5613,6 +5771,40 @@
   /* THE JUNCTION: the lift's landing, the forward platform, the tramway
    * with its rail and the lights strung down it (which is what makes the
    * ride read as a ride), the aft platform, and the engine room. */
+  /* HER CREW DECK'S AND DECK 1'S OWN (STACK, 2026-12-23), built in place:
+   * the passage and the reactor block are naval rooms (navalMesh walls
+   * them, cut for every door); here, the signs at their lift landings and
+   * OPS - the engine room the junction's was, across the passage's aft end,
+   * its door forward. */
+  function stackMesh(m, pal, p) {
+    ['flat', 'crew'].forEach(function (dk) {
+      var d = doorById(p, 'lift-' + dk);
+      if (d) liftSign(m, pal, deckFy(p, dk), d.wall[0] - 0.006, -1, dk, p);
+    });
+    var er = roomByKind(p, 'engine'), dE = doorById(p, 'engine');
+    if (!er || !er.ops || !dE || !p.drive) return;
+    var fy = deckFy(p, 'crew'), etop = fy + ENGINE_H;
+    boxRoom(m, er.x0, fy, er.z0, er.x1, etop, er.z1, pal.lockWall, pal.passFloor, pal.ceil, ['z1']);
+    wallHoles(m, function (u, v) { return [u, v, er.z1]; }, er.x0, er.x1, fy, etop,
+              [{ u0: -DOOR_HW, u1: DOOR_HW, v0: fy, v1: fy + DOOR_H }], pal.lockWall);
+    var glow = DRIVE_GLOW[p.palette] || DRIVE_GLOW.civil, dr = p.drive;
+    [[dr.x0, dr.x1, -1], [er.x0, er.x0 + (dr.x1 - dr.x0), 1]].forEach(function (t) {
+      box(m, t[0], fy, dr.z0, t[1], etop - 0.35, dr.z1, pal.bulk, pal.overhead);
+      var face = t[2] < 0 ? t[0] - 0.004 : t[1] + 0.004, span = dr.z1 - dr.z0;
+      for (var i = 0; i < dr.bands; i++) {
+        var zb = dr.z0 + span * (i + 1) / (dr.bands + 1);
+        quad(m, [face, fy + 0.3, zb - 0.06], [face, fy + 0.3, zb + 0.06], [face, etop - 0.6, zb + 0.06], [face, etop - 0.6, zb - 0.06], glow);
+      }
+    });
+    var con = p.items.filter(function (it) { return it.kind === 'engine' && it.deck === 'crew'; })[0];
+    if (con) {
+      var c = con.counter, dy = fy + 0.84;
+      box(m, c[0], fy, c[1], c[2], dy, c[3], pal.console);
+      quad(m, [c[0], dy, c[3]], [c[2], dy, c[3]], [c[2], fy + 1.6, c[1] + 0.06], [c[0], fy + 1.6, c[1] + 0.06], pal.console);
+      quad(m, [c[0] + 0.1, dy + 0.2, c[3] - 0.1], [c[2] - 0.1, dy + 0.2, c[3] - 0.1], [c[2] - 0.1, fy + 1.45, c[1] + 0.2], [c[0] + 0.1, fy + 1.45, c[1] + 0.2], glow);
+    }
+    lightRun(m, [-0.05, etop - 0.006, er.z0 + 0.4], [0.05, etop - 0.006, er.z0 + 0.4], [0.05, etop - 0.006, er.z1 - 0.4], [-0.05, etop - 0.006, er.z1 - 0.4], pal.light, pal.ceil);
+  }
   function junctionMesh(m, pal, p) {
     var fy = p.deckY.junction;
     var pa = p.rooms.filter(function (r) { return r.id === 'platform-fwd'; })[0];
@@ -6319,7 +6511,7 @@
     meshes: meshes, frame: frame,
     stationScreen: stationScreen, STATION_SCREEN_PX: STATION_SCREEN_PX,
     lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, RADIO: RADIO, RADIO_H: RADIO_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
-    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME,
+    DECKED: DECKED, TOWER: TOWER, STACK: STACK, STACK_NAME: STACK_NAME, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME,
     CAR_H: CAR_H, HANGAR: HANGAR,
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,
     doorById: doorById, roomByKind: roomByKind,

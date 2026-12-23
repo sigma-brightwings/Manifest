@@ -40,6 +40,39 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-23, the Crawler's three decks)
+
+Astra: "The Crawler is a station that has engines on it and ships whole
+station modules for assembly; it should be large. There's only two or three
+decks though, and it also has a pilot's seat and can be flown from the
+cockpit. Three decks, one of which is the reactor room and below that, the
+crew quarters, FTL-radio room, an OPS section for engineering." She chose
+reactor, crew, holds, and to keep her at 164 m.
+
+- **Under her cockpit, on the lift, three decks.** Deck 1 is her reactor:
+  reactor control, the reactor, its tunnel and the auxiliary machinery,
+  with the lift's landing into control. Deck 2 is her crew: quarters,
+  medbay, life support, the radio room and **OPS** (where her drive is run
+  from; it used to be the engine room at the far end of the tram), all off
+  a passage of its own. Deck 3 is the holds and the airlock. The cockpit,
+  the bridge and the pilot's seat are where they were.
+- **No junction, no tram, no stair.** Nothing of hers is far enough aft to
+  ride to any more, and the lift is the way to every deck.
+  (`shipdeck.js` `STACK`, `stackFlat`, `stackMesh`.)
+- Her bunks and beds are her crew deck's, so nobody aboard walks to a bunk
+  on the holds deck.
+- **`src/hullfit.js` was edited by hand for her ramp:** her airlock deck is
+  5.2 m lower in her, so `drop` is 40.778 (it was 45.978) and `dropRoom` is
+  41. `tools/fit-hulls.js crawler`, run against the new decks, keeps her
+  164 m but would move her cockpit 3.5 m up and 2.5 m forward in her model.
+  At the old place every room still sits inside her, so the old place is
+  kept. Rerunning the whole tool will move it.
+- Tests: `test/crawlerstack.test.js` is new (ships group). `shipdeck` and
+  `crawlerdecks` hold her new stack where they held the junction and tram.
+
+**Saves:** unaffected. Her decks are built from her hull every time, and no
+save records them.
+
 ### Fixed (2026-12-23, the smaller Capital and Carrier, against 1.9.0-a)
 
 Merging 1.9.0-a's crowds and twin passageways into the smaller ships found
