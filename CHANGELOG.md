@@ -40,6 +40,24 @@ before they update.
 
 ## Unreleased
 
+## 1.9.1 "Great Stellated Dodecahedron" (2026-12-24)
+
+Astra, 2026-12-24: "we're gonna call it 1.9 point like one. Because we've
+made some changes since the like last release." 1.9.0 was never tagged or
+published: the last build players got was 1.9.0-a, on Dec 22. So for a
+player updating from 1.9.0-a, everything in this section is new, and so is
+everything in the 1.9.0 section below it. The name stays the 1.9 line's,
+the way 1.7.1 to 1.7.3 kept 1.7.0's and 1.8.1 to 1.8.3 kept 1.8.0's.
+
+What is new since 1.9.0, in brief: the star view now runs inside the game
+from the galaxy map, reading what your ship has fitted (and the page it
+used to open over the game, which froze it, is gone); the slipspace tear
+is back to the old one, toned down; a cradle station's cargo lift comes up
+to its hall and waits at the bottom when empty; the rest of Astra's 1.9.0
+playtest fixes; and more to ask over the FTL radio. The full notes follow,
+as they were written. None of this release has been played on the Crawler
+yet.
+
 ### Added (2026-12-24, the star view, inside the game)
 
 Astra: "this star view should be incorporated into the game when you
