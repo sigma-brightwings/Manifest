@@ -1522,16 +1522,22 @@ section('the arrival rail');
     check('facing the same way, too', V.dot(sEnd.fwd, sSnap.fwd) > 0.999,
           'dot ' + V.dot(sEnd.fwd, sSnap.fwd).toFixed(5));
 
-    /* AND IT NEVER TURNS. A berthed hull faces the way it leaves, and the
-     * way it leaves is the way it came in, so a station draws a ship in
-     * stern-first and the nose never moves. If this ever fails, something
-     * has started animating a rotation that dockShip will then snap back. */
+    /* AND SHE GOES IN NOSE FIRST (2026-12-24, Astra: "the nose of the ship is
+     * pointed in the direction of travel, while on the rail"). This held the
+     * opposite - drawn in stern first, never turned - and what it was
+     * guarding still is: she has finished coming round before the rail ends,
+     * so there is no rotation left for dockShip to snap (the check above).
+     * railnose.test.js sweeps every design. */
     var sSpin = 0;
-    for (var sj = 0; sj <= 60; sj++) {
+    for (var sj = 1; sj <= 60; sj++) {
       var sq = Sim.arrivalPose(station, sys, t0, sBerth, sTotal * sj / 60);
-      if (sq) sSpin = Math.max(sSpin, 1 - V.dot(sq.fwd, sEnd.fwd));
+      var sq0 = Sim.arrivalPose(station, sys, t0, sBerth, sTotal * (sj - 1) / 60);
+      if (!sq || !sq0 || sq.turning || sq0.turning) continue;
+      var sGo = V.sub(sq.pos, sq0.pos), sUp = Sim.portBasis(station, sys, t0).up;
+      sGo = V.addScaled(sGo, sUp, -V.dot(sGo, sUp));          // up and down a shaft is nobody's heading
+      if (V.len(sGo) > 0.002) sSpin = Math.max(sSpin, 1 - V.dot(V.norm(sGo), sq.fwd));
     }
-    check('and the hull never turns on the way in', sSpin < 1e-6,
+    check('and the hull goes in nose first', sSpin < 0.05,
           'worst 1-dot ' + sSpin.toExponential(2));
 
     /* THE SKY GOES AWAY WHEN SOMETHING CLOSES OVER YOU, not when a flag
