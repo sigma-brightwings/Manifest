@@ -7343,7 +7343,7 @@ console.log('--- options ---');
      * caught it the hour the row was added, which is the whole point of
      * writing it this way round. */
     return JSON.stringify([G.soundVolume, G.soundMuted, G.showOrbits,
-                           G.showPrediction, G.showGrid, G.showTraffic,
+                           G.showPrediction, G.showGrid, G.showTraffic, G.fieldLines,
                            G.cockpitChrome, G.assist, G.vector, G.flightMode,
                            G.mouseAim, G.aimSens, G.showHelp, G.renderScale,
                            /* And G.glassGlow, the same way again (2026-10-15):

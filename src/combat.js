@@ -719,12 +719,15 @@
      * Reads a world's magnetic field - the planet's own dipole and the
      * ore bodies' local anomalies - along the same ground track a survey
      * scanner maps, in a coverage of its own. A utility slot; it fits
-     * beside a survey scanner (different group) - two readings, two slots. */
+     * beside a survey scanner (different group) - two readings, two slots.
+     * Every hull has a plain one built in, for its shield (Astra, 2026-12-24);
+     * that one draws the near field lines (fieldlines.js SIGHT) and does none
+     * of the rest, so magLevel still counts only what is bolted on. */
     magnetometer: { id: 'magnetometer', name: 'Magnetometer', slot: 'utility',
                     kind: 'magnet', magnet: 1, price: 4200, power: 0.6, mass: 1,
                     uniqueGroup: 'magnet',
                     minDev: 0.20, minStanding: -100, minCrime: 0, grey: false,
-                    pitch: 'Maps a world\'s magnetic field: its dipole, its poles, the anomalies over ore.' },
+                    pitch: 'Maps a world\'s field, its poles and the anomalies over ore. Field lines (Shift+V) system-wide, with arrows and figures.' },
 
     /* GRAVIMETERS (2026-11-12). The one instrument that does not care how
      * much rock is in the way: a spectrometer reads the surface, a
@@ -4487,7 +4490,7 @@
     return best;
   }
 
-  /* A magnetometer fitted: 0 or 1. */
+  /* A magnetometer FITTED: 0 or 1. 0 is still the hull's own (fieldlines.js). */
   function magLevel(ship) {
     var list = fittedList(ship);
     for (var i = 0; i < list.length; i++) if (list[i].item.kind === 'magnet') return 1;
