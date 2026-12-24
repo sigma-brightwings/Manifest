@@ -2808,6 +2808,7 @@
     'uniform vec2 uViewportPx;',
     'uniform vec3 uHead;',
     'uniform float uBeta;',
+    'uniform float uSkyK;',      // the cockpit filter's lean on temperature (glassview.js skyK)
     'out float vB;',
     'out vec3 vCol;',
     'vec3 k2rgb(float T) {',
@@ -2821,6 +2822,7 @@
     'uniform float uImage;',     // 0: each star's primary image; 1: its second image, if a tear makes one
     'void main() {',
     '  vec3 dir = aDir; float bright = aMag.x, size = aMag.y; vCol = vec3(1.0);',
+    '  if (uSkyK != 0.0) bright *= min(3.0, exp(uSkyK * (1e-4 - 1.0 / max(aMag.z, 1000.0))));',
     '  if (uBeta >= 0.02) {',
     '    float ct = dot(aDir, uHead);',
     '    float f = clamp(log(uBeta / 0.02) / log(2000.0 / 0.02), 0.0, 1.0);',
@@ -4222,6 +4224,60 @@
   ].join('\n');
 
   /* Scene + stepped halo, onto the canvas. */
+  /* THE COCKPIT FILTER (2026-12-24, glassview.js): the world, through one
+   * band of light. Drawn over the finished world and BEFORE the cockpit, so
+   * the filter is on the glass and not on your eyes: the seat, the panels
+   * and the crew keep their own light. It reads the resolved copy the glow
+   * pass already owns, so it costs no new buffer. */
+  var FRAG_GRADE = [
+    '#version 300 es',
+    'precision mediump float;',
+    'in vec2 vUV;',
+    'uniform sampler2D uScene;',
+    'uniform vec3 uW, uTint, uFloor;',
+    'uniform vec2 uGain;',          // x gain, y power
+    'out vec4 frag;',
+    'void main() {',
+    '  float l = dot(texture(uScene, vUV).rgb, uW);',
+    '  frag = vec4(uTint * (uGain.x * pow(max(l, 0.0), uGain.y)) + uFloor, 0.0);',
+    '}'
+  ].join('\n');
+
+  /* The lights a filter adds: a drive, a flash, a star's dose, a world's
+   * poles. One square each in screen pixels at its own depth, all in one
+   * draw, so whatever stands in front hides it. */
+  var VERT_GLOW = [
+    '#version 300 es',
+    'in vec4 aPos;',                // px x, y, depth 0..1, kind (0 glow, 1 disc, 2 glow with spikes)
+    'in vec2 aUV;',
+    'in vec3 aCol;',
+    'uniform vec2 uViewportPx;',
+    'out vec2 vP; out vec3 vCol; flat out float vKind;',
+    'void main() {',
+    '  vP = aUV; vCol = aCol; vKind = aPos.w;',
+    '  gl_Position = vec4(aPos.x / uViewportPx.x * 2.0 - 1.0, 1.0 - aPos.y / uViewportPx.y * 2.0, aPos.z * 2.0 - 1.0, 1.0);',
+    '}'
+  ].join('\n');
+  var FRAG_GLOW = [
+    '#version 300 es',
+    'precision mediump float;',
+    'in vec2 vP; in vec3 vCol; flat in float vKind;',
+    'out vec4 frag;',
+    'void main() {',
+    '  float r2 = dot(vP, vP); if (r2 >= 1.0) discard;',
+    '  float r = sqrt(r2), edge = 1.0 - r, a;',
+    '  if (vKind > 0.5 && vKind < 1.5) { a = smoothstep(0.0, 0.03, edge); frag = vec4(vCol * a, 0.0); return; }',
+    '  float core = exp(-r2 * 70.0), halo = edge * edge * edge * 0.6;',
+    '  a = core + halo;',
+    '  if (vKind > 1.5) {',
+    '    vec2 d = abs(vec2(vP.x + vP.y, vP.x - vP.y)) * 0.7071;',
+    '    a += 0.6 * edge * edge * (exp(-d.x * d.x * 900.0) + exp(-d.y * d.y * 900.0));',
+    '  }',
+    '  float top = max(vCol.r, max(vCol.g, vCol.b));',
+    '  frag = vec4(mix(vCol, vec3(top), core * 0.6) * a, 0.0);',
+    '}'
+  ].join('\n');
+
   var FRAG_COMPOSITE = [
     '#version 300 es',
     'precision mediump float;',
@@ -4441,6 +4497,8 @@
    * frame it draws. Put back to white by every GL.begin, so nothing else
    * ever inherits a filter. */
   var ssMode = 0;
+  /* The cockpit filter this frame, and what glows in it (glassview.js). */
+  var glass = null, glassProgs = null, glowQueue = [], glowData = null;
   var meshProg = null, meshUni = null, meshQueue = [], meshSeq = 0;
   var panelProg = null, panelUni = null, panelVao = null, panelBuf = null;
   var panelQueue = [], panelSlots = [];
@@ -4516,7 +4574,7 @@
       starProg = link(gl, VERT_STARS, FRAG_STARS, 'stars');
       starUni = uniforms(gl, starProg, ['uRight', 'uUp', 'uFwd', 'uFlen',
                                         'uCenterPx', 'uViewportPx', 'uHead', 'uBeta',
-                                        'uTear', 'uTearK', 'uTearN', 'uImage']);
+                                        'uTear', 'uTearK', 'uTearN', 'uImage', 'uSkyK']);
       meshProg = link(gl, VERT_MESH, FRAG_MESH, 'mesh');
       meshUni = uniforms(gl, meshProg, ['uModelRel', 'uRot', 'uScale',
                                         'uRight', 'uUp', 'uFwd', 'uFlen',
@@ -4884,6 +4942,7 @@
     gl.uniform3f(starUni.uHead, hd.x, hd.y, hd.z);
     gl.uniform1f(starUni.uBeta, (head && beta > 0) ? beta : 0);
     setTearUniforms(starUni);
+    gl.uniform1f(starUni.uSkyK, glass ? glass.skyK : 0);
     gl.uniform1f(starUni.uImage, 0);
     gl.drawArrays(gl.POINTS, 0, starCount);
     /* The second images, only when a tear is there to make them. */
@@ -5605,6 +5664,7 @@
    * paint, so the sky is unchanged on any frame that queues nothing. */
   GL.begin = function (bg) {
     ssMode = 0;
+    glass = null; glowQueue.length = 0;
     fit.cam = null; fit.n = 0; fit.nRuns = 0;
     queue.length = 0;
     meshQueue.length = 0;
@@ -5635,7 +5695,130 @@
   /* The star view's filter for this frame (starviewer.js): call after
    * GL.begin. 0 white light, 1 near infrared, 2 Ca II K, 3 H-alpha,
    * 4 Doppler, 5 soft X-ray, 6 magnetogram (starsurface.js). */
-  GL.setStarMode = function (m) { ssMode = (m >= 0 && m <= 6) ? (m | 0) : 0; };
+  GL.setStarMode = function (m) { ssMode = (m >= 0 && m <= 8) ? (m | 0) : 0; };
+
+  /* THE COCKPIT FILTER (2026-12-24): call after GL.begin and before
+   * drawStars with GlassView.gradeFor's answer, or not at all. The stars
+   * then draw in that filter, after the grade rather than under it, since
+   * the surface shader's answer is already in the filter's light.
+   * Compiled on first use: a pilot who never presses the key never pays. */
+  GL.setGlass = function (g) {
+    if (!gl || !g || !glassReady()) return false;
+    glass = g;
+    GL.setStarMode(g.mode);
+    return true;
+  };
+  function glassReady() {
+    if (glassProgs) return !glassProgs.broken;
+    glassProgs = { broken: false };
+    try {
+      var p = glassProgs;
+      p.grade = link(gl, VERT_POST, FRAG_GRADE, 'cockpit filter');
+      p.uGrade = uniforms(gl, p.grade, ['uScene', 'uW', 'uTint', 'uFloor', 'uGain']);
+      p.glow = link(gl, VERT_GLOW, FRAG_GLOW, 'filter glow');
+      p.uGlow = uniforms(gl, p.glow, ['uViewportPx']);
+      p.empty = gl.createVertexArray();
+      p.vao = gl.createVertexArray();
+      p.buf = gl.createBuffer();
+      gl.bindVertexArray(p.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, p.buf);
+      [['aPos', 4, 0], ['aUV', 2, 16], ['aCol', 3, 24]].forEach(function (a) {
+        var loc = gl.getAttribLocation(p.glow, a[0]);
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, a[1], gl.FLOAT, false, 36, a[2]);
+      });
+      gl.bindVertexArray(null);
+    } catch (e) {
+      if (global.console) console.warn('gl.js: cockpit filters off: ' + e.message);
+      glassProgs.broken = true;
+    }
+    return !glassProgs.broken;
+  }
+  /* o: { x, y, r (CSS px), depth (km), col [r,g,b], I, disc, spikes } */
+  var GLOW_CAP = 256;
+  GL.queueGlow = function (o) {
+    if (!gl || !glass || !o || !(o.r > 0) || !(o.I > 0) || glowQueue.length >= GLOW_CAP) return false;
+    glowQueue.push(o);
+    return true;
+  };
+  function drawGrade() {
+    var p = glassProgs, g = glass;
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.colorMask(true, true, true, false);         // the glow mask is not the filter's
+    if (postReady()) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, post.msFbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, post.scene.fbo);
+      gl.colorMask(true, true, true, true);
+      gl.blitFramebuffer(0, 0, post.w, post.h, 0, 0, post.w, post.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.colorMask(true, true, true, false);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, post.msFbo);
+      gl.disable(gl.BLEND);
+      gl.useProgram(p.grade);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, post.scene.tex);
+      gl.uniform1i(p.uGrade.uScene, 0);
+      gl.uniform3f(p.uGrade.uW, g.w[0], g.w[1], g.w[2]);
+      gl.uniform3f(p.uGrade.uTint, g.tint[0], g.tint[1], g.tint[2]);
+      gl.uniform3f(p.uGrade.uFloor, g.floor[0], g.floor[1], g.floor[2]);
+      gl.uniform2f(p.uGrade.uGain, g.gain, g.pow);
+      gl.bindVertexArray(p.empty);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    } else {
+      /* No offscreen copy to read (its buffers were refused): the same
+       * dimming by blending alone, colour by colour. The weights cannot be
+       * mixed this way, so worlds keep a little of their own hue. */
+      gl.enable(gl.BLEND);
+      gl.blendColor(g.tint[0] * g.gain * 0.8, g.tint[1] * g.gain * 0.8, g.tint[2] * g.gain * 0.8, 1);
+      gl.blendFunc(gl.ONE, gl.CONSTANT_COLOR);
+      gl.useProgram(p.grade);
+      gl.uniform3f(p.uGrade.uW, 0, 0, 0);
+      gl.uniform3f(p.uGrade.uTint, 0, 0, 0);
+      gl.uniform3f(p.uGrade.uFloor, g.floor[0], g.floor[1], g.floor[2]);
+      gl.uniform2f(p.uGrade.uGain, 0, 1);
+      gl.bindVertexArray(p.empty);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.colorMask(true, true, true, true);
+  }
+  var GLOW_UV = [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1];
+  function drawGlows() {
+    var n = glowQueue.length;
+    if (!n) return;
+    if (!glowData) glowData = new Float32Array(GLOW_CAP * 54);
+    for (var i = 0, o = 0; i < n; i++) {
+      var q = glowQueue[i], z = depth01(q.depth), kind = q.disc ? 1 : q.spikes ? 2 : 0;
+      for (var k = 0; k < 6; k++) {
+        var ux = GLOW_UV[k * 2], uy = GLOW_UV[k * 2 + 1];
+        glowData[o++] = q.x + ux * q.r; glowData[o++] = q.y + uy * q.r; glowData[o++] = z; glowData[o++] = kind;
+        glowData[o++] = ux; glowData[o++] = uy;
+        glowData[o++] = q.col[0] * q.I; glowData[o++] = q.col[1] * q.I; glowData[o++] = q.col[2] * q.I;
+      }
+    }
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(false);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.colorMask(true, true, true, false);
+    gl.useProgram(glassProgs.glow);
+    gl.uniform2f(glassProgs.uGlow.uViewportPx, vw, vh);
+    gl.bindVertexArray(glassProgs.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, glassProgs.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, glowData.subarray(0, n * 54), gl.DYNAMIC_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, n * 6);
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
+    gl.colorMask(true, true, true, true);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    glowQueue.length = 0;
+  }
   GL.starSurfaceReady = function () { return !!ssProg; };
 
   GL.queueBody = function (body, sp, rpx, cam, sunDir, t, worldPos) {
@@ -6095,6 +6278,15 @@
     drawBodies();
     drawMeshes();
     drawGroundWall();
+    /* THE COCKPIT FILTER, over the world and under everything that makes its
+     * own light. The rings first: they are lit by the sun like the rest. */
+    if (glass) {
+      drawRings();
+      ringQueue.length = 0;
+      drawGrade();
+      drawBodies(true);
+      drawGlows();
+    }
     /* Tears after the hulls, so a ship in front of one covers it, and the
      * lightning after its tear, added on top. */
     drawTears();
@@ -6149,6 +6341,14 @@
       ssProg = null; ssUni = null;
     }
   }
+  /* A star's own colour, or in a cockpit filter the filter's: a star seen
+   * through one line of light has no colour but that line's. Mostly white
+   * where the surface shader multiplies its own tint in. */
+  function starRGB(b) {
+    if (!glass) return rgb(b.color);
+    var t = glass.tint, k = global.StarSurface && global.StarSurface.forBody(b) ? 0.35 : 1;
+    return [1 - k + k * t[0], 1 - k + k * t[1], 1 - k + k * t[2]];
+  }
   function drawStarSurface(q, b, ss, quadPx, pad, cam) {
     var SS = global.StarSurface, D = ss.D, u = ssUni;
     var f = SS.frameFor(ss, q.t);
@@ -6164,7 +6364,7 @@
     gl.uniform3f(u.uRelKm, q.rel.x, q.rel.y, q.rel.z);
     gl.uniform1f(u.uRkm, D.R);
     gl.uniform1f(u.uPad, pad);
-    var c = rgb(b.color);
+    var c = starRGB(b);
     gl.uniform3f(u.uColor, c[0], c[1], c[2]);
     gl.uniform1f(u.uVeil, (groundSky && groundSky.over && groundSky.bodyId !== b.id) ? groundSky.over.veil : 0);
     gl.uniform1f(u.uNear, DEPTH_NEAR);
@@ -6361,12 +6561,14 @@
     }
   }
 
-  function drawBodies() {
+  /* `suns`: only the stars, which a cockpit filter draws after its grade
+   * (GL.end); without a filter there is one pass and it is all of them. */
+  function drawBodies(suns) {
     /* Planets, atmospheres and stars blend over one another, and left alone
      * that blending would write their alpha into the glow mask. A world
      * is lit by the sun, not by itself, so it must not glow — see POST. */
     if (!queue.length) return;
-    bakeStep();
+    if (!suns) bakeStep();
     gl.colorMask(true, true, true, false);
     /* Still sorted far to near even though there is now a depth buffer:
      * the atmosphere halo is blended, and blended fragments have to arrive
@@ -6387,6 +6589,7 @@
       var q = queue[i], b = q.body, cam = q.cam;
       var at = b.atmosphere;
       var isStar = b.kind === 'star' ? 1 : 0;
+      if (glass && !!isStar !== !!suns) continue;
       /* A star with a 1.8.2 surface model draws through that (below);
        * one without - a white dwarf, a pulsar, a magnetar - goes to
        * FRAG_STELLAR, and so does every star if the surface program failed
@@ -6441,7 +6644,7 @@
       gl.uniform3f(uni.uFwd, cam.f.x, cam.f.y, cam.f.z);
       gl.uniform3f(uni.uSunDir, q.sun.x, q.sun.y, q.sun.z);
 
-      var c = rgb(b.color);
+      var c = isStar ? starRGB(b) : rgb(b.color);
       gl.uniform3f(uni.uColor, c[0], c[1], c[2]);
       gl.uniform1f(uni.uIsStar, isStar);
       gl.uniform1f(uni.uAtmo, atmoStrength);
@@ -6636,7 +6839,7 @@
     gl.uniform3f(u.uFwd, cam.f.x, cam.f.y, cam.f.z);
     gl.uniform2f(u.uScreenPx, cam.cx, cam.cy);
     gl.uniform1f(u.uFlen, cam.flen);
-    var c = rgb(b.color);
+    var c = starRGB(b);
     gl.uniform3f(u.uColor, c[0], c[1], c[2]);
     gl.uniform3f(u.uCenterRel, q.rel.x, q.rel.y, q.rel.z);
     gl.uniform1f(u.uWorldRadius, R);

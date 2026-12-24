@@ -84,8 +84,8 @@ check('the same star reads the same every time', JSON.stringify(read(mStar, { sc
 section('--- 2. which filters each fit can draw it in ---');
 function modesFor(ship) { var g = SV.gearOf(ship); return SV.MODES.filter(function (m) { return SV.allowed(m, g); }).map(function (m) { return m.mode; }); }
 check('white light needs nothing', JSON.stringify(modesFor({})) === '[0]');
-check('a grade 1 scanner adds infrared, H-alpha and calcium K', JSON.stringify(modesFor({ scan: 1 })) === '[0,1,3,2]');
-check('grade 2 adds Doppler, grade 3 X-rays', modesFor({ scan: 2 }).indexOf(4) >= 0 && modesFor({ scan: 2 }).indexOf(5) < 0 && modesFor({ scan: 3 }).indexOf(5) >= 0);
+check('a grade 1 scanner adds infrared, H-alpha, H-gamma and calcium K', JSON.stringify(modesFor({ scan: 1 })) === '[0,1,3,7,2]');
+check('grade 2 adds Doppler, grade 3 ultraviolet and X-rays', modesFor({ scan: 2 }).indexOf(8) < 0 && modesFor({ scan: 3 }).indexOf(8) >= 0 && modesFor({ scan: 2 }).indexOf(4) >= 0 && modesFor({ scan: 2 }).indexOf(5) < 0 && modesFor({ scan: 3 }).indexOf(5) >= 0);
 check('the magnetogram is the magnetometer\'s', modesFor({ mag: 1 }).indexOf(6) >= 0 && modesFor({ scan: 3 }).indexOf(6) < 0);
 
 section('--- 3. what it would do to a crew ---');

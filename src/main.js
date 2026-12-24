@@ -105,6 +105,11 @@
     /* Magnetic field lines: 'auto', 'on' or 'off' (fieldlines.js FL.MODES).
      * A preference like the toggles above, kept with them. */
     fieldLines: 'auto',
+    /* The filter on the cockpit glass (glassview.js): the star view's mode
+     * number, 0 the bare eye. Not a preference: a new session starts seeing
+     * plainly. The key that steps it is one. */
+    glassView: 0,
+    viewKey: null,
     /* How the camera gets past a station wall: 0 burns a hole and furnishes
      * its edge (greebles), 1 burns a clean hole, 2 stops the boom at the
      * wall as it always used to. A setting, not career state — see
@@ -3639,6 +3644,13 @@
       if (e.key === 'Backspace' && G.hungSeeker && !G.hyper) {
         e.preventDefault();
         if (!e.repeat) Combat.jettisonRack(G, HOOKS);
+        return;
+      }
+      /* THE COCKPIT FILTERS (glassview.js, 2026-12-24), here for the same
+       * reasons as the mounts: the player chooses the key. */
+      if (global.GlassView && mountsLive() && global.GlassView.isKey(G, e)) {
+        e.preventDefault();
+        glassKey(!!e.repeat);
         return;
       }
       if (mountsLive()) {
@@ -12437,6 +12449,7 @@
   function draw() {
     if (mainCtx) { ctx = mainCtx; mainCtx = null; }
     glCovered = false; glSkipEnd = false;      // a frame that threw leaves neither behind
+    glassNow = 0;
     /* The boxes drawn over the view last frame, for the HUD to keep clear
      * of this one (Render.claimOverlay, `panel` below). */
     if (Render.overlayFrame) Render.overlayFrame();
@@ -12608,6 +12621,7 @@
       ctx.clearRect(0, 0, w, h);
       var glQuiet = pageOnly && glQuietFrame(w, h, ps);
       if (!glQuiet) global.GLWorld.begin(rock ? ROCK_CLEAR : groundSkyNow);
+      if (!glQuiet) glassNow = beginGlass();
       /* THE SKY OVER THE PORT, AS A SKY (2026-11-02, third round): a
        * gradient pass behind everything, and the same sky handed to the
        * planet pass for the haze that makes the horizon. See GLWorld.skyAt.
@@ -13000,6 +13014,7 @@
     if (!inside) drawArrivalRift(ctx, cam);
     /* A magnetic field you can see, and the storm that lights it up. */
     if (!inside) drawFieldLines(ctx, cam);
+    if (glassNow) queueGlassLights(cam, inside);
 
     if (G.showTraffic && !inside) drawTraffic(ctx, cam);
 
@@ -13787,6 +13802,185 @@
   }
   function cycleFieldLines() {
     if (global.FieldLines) setFieldLines(global.FieldLines.nextMode(G.fieldLines));
+  }
+
+  /* ---- THE COCKPIT FILTERS (glassview.js, 2026-12-24) -----------------------
+   * Astra: "you should be able to cycle through like the various like
+   * hydrogen alpha, hydrogen gamma line, the like um, shortwave, infrared".
+   * One key: a tap is the next filter this ship can show, and holding it
+   * goes straight back to plain sight, since eight taps to get out of
+   * something in a fight is a trap. On the glass only: outside there is no
+   * glass, and the key says so rather than changing something unseen. */
+  var glassNow = 0;                  // the filter this frame is drawn in, 0 none
+  function glassKey(held) {
+    var GV = global.GlassView;
+    if (held) {
+      if (G.glassView) { G.glassView = 0; say('Plain sight', 2); }
+      return;
+    }
+    if (G.viewMode !== 'cockpit') { say('The filters are on the cockpit glass  \u2014  Enter puts you back behind it', 4); return; }
+    if (!glLive()) { say('The filters need the graphics card, and this browser is drawing without it', 5); return; }
+    var n = GV.next(G);
+    if (!n && !GV.current(G)) {
+      say('Nothing aboard sees past plain light. In outfitting: ' + GV.missing(G.ship), 9);
+      return;
+    }
+    G.glassView = n;
+    var m = GV.modeOf(n), more = n ? '' : GV.missing(G.ship);
+    say(n ? m.label + '  \u2014  ' + GV.what(n) : 'Plain sight' + (more ? '  \u2014  ' + more : ''), n ? 4 : 6);
+    HOOKS.sound('click');
+  }
+  /* Asked once a frame, after GLWorld.begin. */
+  function beginGlass() {
+    var GV = global.GlassView;
+    if (!GV || !G.glassView || G.viewMode !== 'cockpit' || G.hyper || !flying() ||
+        G.walk || G.eva || G.station || shipWalkGpu()) return 0;
+    var mode = GV.current(G);
+    if (!mode) { G.glassView = 0; return 0; }        // what it needed is gone
+    var ex = G.rad && G.rad.ex;
+    return global.GLWorld.setGlass && global.GLWorld.setGlass(GV.gradeFor(mode, ex ? ex.storm : 0)) ? mode : 0;
+  }
+
+  /* Each star's dose at the ship, asked twice a second: exposureAt walks
+   * weeks of flares, and a flare lasts minutes. */
+  var glassDose = { at: -1, sys: null, list: [] };
+  function glassStars() {
+    var now = nowSeconds();
+    if (glassDose.sys === G.sys && now - glassDose.at < 0.5 && now >= glassDose.at) return glassDose.list;
+    glassDose.sys = G.sys; glassDose.at = now; glassDose.list = [];
+    var St = global.Stellar, stars = G.sys.stars || (G.sys.root.kind === 'star' ? [G.sys.root] : []);
+    if (!St) return glassDose.list;
+    stars.forEach(function (s) {
+      var one = Object.create(G.sys);
+      one.stars = [s];
+      var ex = St.exposureAt(one, G.ship.pos, G.t);
+      /* The corona's own steady X-rays, against the Sun's light at 1 AU:
+       * far too little to dose anybody, and the whole of what an X-ray
+       * picture of a quiet star is. */
+      var p = St.profile(s), au = Math.max(V.dist(G.ship.pos, Sim.bodyPosition(s, G.sys, G.t)), s.radius) / 1.495978707e8;
+      glassDose.list.push({ body: s, hard: ex.hard, uv: ex.uv, flare: ex.flare, soft: p.rx * p.lum / (au * au) });
+    });
+    return glassDose.list;
+  }
+  var glassPoint = null;             // the arrow's candidates, for drawGlassNote
+  function queueGlassLights(cam, inside) {
+    var GV = global.GlassView, GW = global.GLWorld, mode = glassNow, i;
+    glassPoint = [];
+    if (inside) return;
+    function put(o, pos, near) {
+      var g = GV.glowOf(mode, o);
+      if (!g) return null;
+      var p = cam.project(pos);
+      if (p && p.x > -g.r && p.y > -g.r && p.x < cam.w + g.r && p.y < cam.h + g.r) {
+        GW.queueGlow({ x: p.x, y: p.y, r: g.r, depth: Math.max(1e-4, p.depth - (near || 0)), col: g.col, I: g.I, disc: g.disc, spikes: g.spikes });
+      }
+      return g;
+    }
+    var worlds = [], bodies = G.sys.bodies;
+    for (i = 0; i < bodies.length; i++) {
+      var b = bodies[i];
+      if (b.kind !== 'planet' && b.kind !== 'moon') continue;
+      worlds.push({ body: b, pos: Sim.bodyPosition(b, G.sys, G.t), R: b.radius || 0 });
+    }
+
+    /* THE STARS, by what they are doing to you. */
+    glassStars().forEach(function (s) {
+      var pos = Sim.bodyPosition(s.body, G.sys, G.t);
+      var sq = cam.project(pos);
+      var g = put({ kind: 'star', px: sq ? s.body.radius * sq.scale : 0, hard: s.hard, soft: s.soft, uv: s.uv, flare: s.flare }, pos, s.body.radius);
+      /* Only where the filter is about what reaches you: in the rest, where
+       * the sun is, is no news. */
+      if (g && (mode === 5 || mode === 8) && !GV.hidden(cam.eye, pos, worlds)) glassPoint.push({ name: s.body.name, pos: pos, I: g.r });
+    });
+
+    /* THE WORLDS: how they move, how hot, which way their field runs. */
+    var C = mode === 6 && global.FieldLines ? fieldsSeen(true) : [];
+    worlds.forEach(function (wd) {
+      var p = cam.project(wd.pos);
+      if (!p) return;
+      var px = wd.R * p.scale;
+      if (px < 1.5 || px > 4000) return;
+      var T = global.Weather && global.Weather.terrainOf ? global.Weather.terrainOf(wd.body) : null;
+      var vr = 0;
+      if (mode === 4) {
+        var st = Sim.bodyState(wd.body, G.sys, G.t);
+        vr = V.dot(V.sub(G.ship.vel, st.vel), V.norm(V.sub(wd.pos, G.ship.pos)));
+      }
+      put({ kind: 'world', px: px, vr: vr, hot: T && T.lava ? 1 : 0 }, wd.pos, wd.R);
+    });
+    C.forEach(function (c) {
+      if (c.star) return;                             // a star's own surface shows its signs
+      var pos = Sim.bodyPosition(c.body, G.sys, G.t), p = cam.project(pos);
+      if (!p || p.scale * c.R < 3) return;
+      var ax = fieldAxis(c), k = GV.level(c.strength, 0.02, 20);
+      [1, -1].forEach(function (s) {
+        var at = V.addScaled(pos, ax, s * c.R);
+        /* Round the back it is the world's limb that hides it; the depth
+         * test would let the near half of the glow through. */
+        if (V.dot(V.sub(at, pos), V.sub(cam.eye, at)) < 0) return;
+        put({ kind: 'pole', north: s > 0, k: k, px: p.scale * c.R }, at, c.R * 0.3);
+      });
+    });
+
+    /* THE SHIPS, on the traffic's own toggle like their diamonds. */
+    if (G.showTraffic) {
+      var list = Sim.shipsAll(G.sys, G.t), nowS = nowSeconds();
+      for (i = 0; i < list.length; i++) {
+        var s = list[i], sp = cam.project(s.pos);
+        if (!sp) continue;
+        var spec = s.spec || s, hit = 0, imp = liveImpacts(spec, nowS);
+        for (var k = 0; k < imp.length; k++) hit = Math.max(hit, Render.shellFlare(1, nowS - imp[k].at));
+        var vrs = mode === 4 && s.vel ? V.dot(V.sub(G.ship.vel, s.vel), V.norm(V.sub(s.pos, G.ship.pos))) : 0;
+        put({ kind: 'ship', thr: s.phase === 'moored' ? 0 : s.throttle, px: (s.size || 0) * sp.scale, hit: hit, vr: vrs,
+              shield: spec.shieldMax > 0 ? spec.shieldHp / spec.shieldMax : 0, quiet: !!spec.silent }, s.pos, s.size || 0);
+      }
+    }
+    /* THE FIGHT, whatever the toggle says. */
+    var nowMs = performance.now();
+    (G.explosions || []).forEach(function (x) {
+      var age = (nowMs - x.at) / (x.life || 900);
+      if (!(age >= 0 && age < 1)) return;
+      var at = x.vel && x.t !== undefined ? V.addScaled(x.pos, x.vel, G.t - x.t) : x.pos, q = cam.project(at);
+      if (q) put({ kind: 'flash', k: 1 - age, px: 24 + (x.size || 1) * 40 * Math.min(1, q.scale) }, at, 0);
+    });
+    (G.sys.missiles || []).forEach(function (ms) { if (ms.pos) put({ kind: 'ship', thr: 1, px: 2 }, ms.pos, 0); });
+    (G.beams || []).forEach(function (bm) {
+      if (bm.fromShip || !bm.src || !bm.src.pos) return;     // your own muzzle is under the deck
+      put({ kind: 'flash', k: 0.8, px: 16 }, bm.src.pos, 0);
+    });
+  }
+  /* What you are looking through, on the glass, and where to look. */
+  function drawGlassNote(ctx, cam, aperture, w, floor) {
+    if (!glassNow) return;
+    var GV = global.GlassView, m = GV.modeOf(glassNow), t = GV.GRADE[glassNow].tint;
+    /* The windscreen's own shape, less what is off the screen or behind the
+     * band; the whole view with no frame drawn. */
+    var x0 = 0, y0 = 0, x1 = w, y1 = floor;
+    if (aperture && aperture.length > 2) {
+      x0 = y0 = Infinity; x1 = y1 = -Infinity;
+      aperture.forEach(function (q) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); });
+      x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(w, x1); y1 = Math.min(floor, y1);
+    }
+    if (!(x1 - x0 > 80 && y1 - y0 > 60)) return;      // looking away from it
+    var box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    var css = 'rgb(' + t.map(function (c) { return Math.round(110 + 145 * c); }).join(',') + ')';
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.fillStyle = css;
+    var lx = box.x + box.w / 2, ly = box.y + box.h - 14;
+    if (Math.abs(ly - (cam.h || floor) / 2 - 40) < 18) ly = box.y > 24 ? box.y - 7 : box.y + 16;      // a small screen: off the PITCH line, onto the frame
+    var note = m.label + '  \u00b7  ' + GV.words(G), nw = ctx.measureText(note).width + 16;
+    panel(ctx, lx - nw / 2, ly - 12, nw, 17, false);
+    ctx.fillStyle = css;
+    ctx.fillText(note, lx, ly);
+    var p = glassPoint && glassPoint.length ? GV.pointer(glassPoint, cam, box) : null;
+    if (p) {
+      drawEdgeArrow(ctx, p.x, p.y, p.dx, p.dy);
+      ctx.font = '11px ui-monospace, monospace';
+      ctx.fillText(p.name, Math.max(box.x + 60, Math.min(box.x + box.w - 60, p.x - p.dx * 34)), p.y - p.dy * 24 + 4);
+    }
+    ctx.restore();
   }
 
   function fieldAxis(c) {
@@ -21332,7 +21526,7 @@
         Render.drawGlass(ctx, apertures, w, h, {
           starScreen: cam.project(starPos),
           starVisible: V.dot(V.norm(starRel), cam.f) > 0,
-          starGlare: bloomK
+          starGlare: glassNow ? 0 : bloomK           // a flare on the glass is white light
         });
       }
       /* The window reveals and posts stand in front of the glass, so they
@@ -21490,6 +21684,7 @@
     drawCanopyHeat(ctx, cam, w, h);
     drawCanopyShieldRim(ctx, aperture, w, h);
     Render.glassEnd(ctx);
+    drawGlassNote(ctx, cam, aperture, w, Math.min(hv, deckTop(h)));
 
     if (shell) {
       /* Interior last, because the console is physically between the pilot
@@ -25756,7 +25951,7 @@
       return;
     }
 
-    if (b.kind === 'star') {
+    if (b.kind === 'star' && !glassNow) {     // through a filter, the filter's own (queueGlassLights)
       // Corona.
       var glow = ctx.createRadialGradient(sp.x, sp.y, rpx * 0.9, sp.x, sp.y, rpx * 5);
       glow.addColorStop(0, b.exotic ? hexToRgba(b.color, 0.45) : 'rgba(255,220,150,0.45)');
@@ -29408,6 +29603,10 @@
         show: function () { return G.aimSens.toFixed(2) + '×'; } },
       { kind: 'action', label: 'Missile mount keys', key: '',
         run: function () { G.menu.page = 'mounts'; G.menu.sel = 0; G.menu.capture = 0; } },
+      /* Enter, then the key you want on it. */
+      { kind: 'action', label: 'Cockpit filter key',
+        key: G.menu && G.menu.viewCapture ? 'press a key\u2026' : global.GlassView ? global.GlassView.words(G) : '',
+        run: function () { G.menu.viewCapture = true; G.menu.note = 'Press the key you want, with Shift or without. Esc leaves it as it was.'; } },
 
       { kind: 'head', label: 'REFERENCE' },
       { kind: 'action', label: 'Keybindings', key: 'H',
@@ -29491,6 +29690,7 @@
       assist: !!G.assist, vector: !!G.vector, flightMode: G.flightMode,
       mouseAim: !!G.mouseAim, aimSens: G.aimSens,
       mountKeys: global.Mounts ? global.Mounts.table(G) : undefined,
+      viewKey: G.viewKey || undefined,
       cockpitFov: G.cockpitFov
     });
   }
@@ -29515,6 +29715,7 @@
       if (p.flightMode === 'ship' || p.flightMode === 'orbital') G.flightMode = p.flightMode;
       if (typeof p.mouseAim === 'boolean') G.mouseAim = p.mouseAim;
       if (p.mountKeys && global.Mounts) G.mountKeys = global.Mounts.clean(p.mountKeys);
+      if (p.viewKey && global.GlassView) G.viewKey = global.GlassView.cleanKey(p.viewKey);
       if (typeof p.aimSens === 'number') G.aimSens = Math.max(0.25, Math.min(3, p.aimSens));
       if (typeof p.cockpitFov === 'number' && p.cockpitFov > 0) {
         G.cockpitFov = Math.max(FOV_MIN, Math.min(FOV_MAX, p.cockpitFov));
@@ -29591,6 +29792,17 @@
     /* THE MOUNT KEYS' PAGE. While a row waits, the next key is its answer,
      * whatever that key means elsewhere; Esc is the way out. */
     if (m.page === 'mounts') { mountsMenuKey(m, k, e); return; }
+    /* The cockpit filter's key, waiting on the options page. */
+    if (m.page === 'options' && m.viewCapture) {
+      if (k === 'escape') { m.viewCapture = false; return; }
+      if (e.repeat || k === 'shift' || k === 'control' || k === 'alt' || k === 'meta') {
+        m.note = 'Press the key you want, with Shift or without. Esc leaves it as it was.'; return;
+      }
+      var vr = global.GlassView.bindKey(G, e);
+      m.note = vr.why;
+      if (vr.ok) { m.viewCapture = false; storePrefs(); HOOKS.sound('click'); }
+      return;
+    }
 
     if (k === 'escape') {
       if (m.page === 'main') { closeMenu(); return; }
@@ -30210,6 +30422,9 @@
       ['C', 'track the ship'],
       ['Shift+V', 'magnetic field lines: auto, on, off  (a fitted magnetometer sees farther, and more)'],
       ['', 'on F2 they stand in 3D round the star or planet: drag to turn them'],
+      [global.GlassView ? global.GlassView.words(G) : '', 'cockpit filters: infrared, H-alpha, H-gamma, calcium, ultraviolet,'],
+      ['', 'Doppler, X-ray, field. Tap steps, hold goes back to plain sight. Scanners,'],
+      ['', 'a magnetometer or the X-ray/gamma laminate open them; the key is in Options'],
       ['', ''],
       ['SCREENS  (F1 flies; every other key takes the whole display)', ''],
       ['F1', 'Main view — press again to flip cockpit / exterior chase camera'],

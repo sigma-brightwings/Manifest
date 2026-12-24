@@ -53,9 +53,11 @@
    * order the buttons run, and what each needs fitted. */
   var MODES = [
     { mode: 0, label: 'WHITE', need: null, what: 'white light, what the eye sees' },
-    { mode: 1, label: 'IR 1.6\u00b5m', need: { scan: 1 }, what: 'near infrared, the deepest look into it' },
+    { mode: 1, label: 'IR 1.6\u00b5m', need: { scan: 1 }, what: 'shortwave infrared, 1.6 microns, the deepest look into it' },
     { mode: 3, label: 'H-ALPHA', need: { scan: 1 }, what: 'H-alpha, the loops and prominences' },
+    { mode: 7, label: 'H-GAMMA', need: { scan: 1 }, what: 'H-gamma, the same hydrogen lower down' },
     { mode: 2, label: 'Ca II K', need: { scan: 1 }, what: 'calcium K, its active regions' },
+    { mode: 8, label: 'UV 160nm', need: { scan: 3 }, what: 'far ultraviolet, the hot gas over its active regions' },
     { mode: 4, label: 'DOPPLER', need: { scan: 2 }, what: 'Doppler, the surface moving toward and away' },
     { mode: 5, label: 'X-RAY', need: { scan: 3 }, what: 'soft X-ray, its hot corona' },
     { mode: 6, label: 'FIELD', need: { mag: 1 }, what: 'magnetogram, the field\'s two signs' }
@@ -381,7 +383,7 @@
       v.speed = SPEEDS[(si + 1) % SPEEDS.length].k;
       return true;
     }
-    if (/^[1-7]$/.test(k)) { setMode(MODES[+k - 1]); return true; }
+    if (/^[1-9]$/.test(k)) { setMode(MODES[+k - 1]); return true; }
     return true;
   }
 
@@ -537,7 +539,7 @@
 
     /* Controls: filters, then turning, time and which star. */
     var cx = lay.ctl.x, cy = lay.ctl.y, cw = lay.ctl.w;
-    var bw = Math.max(52, Math.floor((cw - 6 * 4) / 7)), bh = 22;
+    var bw = Math.max(52, Math.floor((cw - (MODES.length - 1) * 4) / MODES.length)), bh = 22;
     var perRow = Math.max(1, Math.floor((cw + 4) / (bw + 4)));
     for (var i = 0; i < MODES.length; i++) {
       var m = MODES[i], ok = allowed(m, gear);
@@ -633,7 +635,7 @@
     if (lay.wide) {
       ctx.font = '10px ' + FONT;
       ctx.fillStyle = 'rgba(160,185,220,0.6)';
-      ctx.fillText('1-7 filters \u00b7 arrow keys or drag turn it \u00b7 T time' + (v.stars.length > 1 ? ' \u00b7 [ ] the other star' : '') + ' \u00b7 Esc or V back', 18, H - 10);
+      ctx.fillText('1-9 filters \u00b7 arrow keys or drag turn it \u00b7 T time' + (v.stars.length > 1 ? ' \u00b7 [ ] the other star' : '') + ' \u00b7 Esc or V back', 18, H - 10);
     }
   }
 
