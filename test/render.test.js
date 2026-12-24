@@ -5034,32 +5034,51 @@ console.log('--- the tunnel, drawn ---');
     check('their widths and colours are ordinary canvas values', sane);
   })();
 
-  /* THE TEAR AS SHATTERED GLASS (2026-12-22): the jump's own red and blue
-   * tears are flat rings and shards now, with the lightning kept, and no
-   * longer hand the world layer a veil to boil in the opening. */
+  /* THE BLEND (2026-12-24): the jump's own tears are the old tear with
+   * less bloom and a rim of dark shards. With the world layer the opening
+   * is cut and the veil asked for again, its glow turned down; without it
+   * the opening is painted dark. The lightning is drawn either way. */
   (function () {
     function rec() {
-      var c = { fills: 0, strokes: 0, styles: [] };
+      var c = { fills: 0, strokes: 0, ops: [] };
       ['save', 'restore', 'beginPath', 'moveTo', 'lineTo', 'closePath', 'fillRect'].forEach(function (m) { c[m] = function () {}; });
-      c.fill = function () { c.fills++; c.styles.push(String(c.fillStyle)); };
+      c.fill = function () { c.fills++; c.ops.push(c.globalCompositeOperation + ' ' + String(c.fillStyle)); };
       c.stroke = function () { c.strokes++; };
       c.createRadialGradient = function () { return { addColorStop: function () {} }; };
       return c;
     }
-    var ok = true, calls = 0, veil = false, faces = true;
+    var ok = true, calls = 0, veils = 0, softer = true, cut = true, dark = true, shards = true;
     [['charge', 0.2], ['charge', 0.6], ['charge', 0.9], ['tunnel', 0.95], ['exit', 0.1], ['exit', 0.25]].forEach(function (ph) {
-      var c = rec(), hy = { phase: ph[0], u: ph[1], time: 2, intensity: 1, flash: 0, gpuTears: true };
-      try { W.Render.drawHyperspace(c, 1600, 900, hy, ph[0] === 'charge'); } catch (e) { ok = false; }
-      if (hy.gpuTear) veil = true;
-      if (ph[0] === 'charge') {
+      [true, false].forEach(function (gpu) {
+        var c = rec(), hy = { phase: ph[0], u: ph[1], time: 2, intensity: 1, flash: 0, gpuTears: gpu };
+        try { W.Render.drawHyperspace(c, 1600, 900, hy, ph[0] === 'charge'); } catch (e) { ok = false; }
+        if (ph[0] !== 'charge') return;
         calls = Math.max(calls, c.fills + c.strokes);
-        if (ph[1] >= 0.6 && c.fills < 4) faces = false;      // three rings and at least one tone of shards
-      }
+        if (gpu) {
+          if (hy.gpuTear) { veils++; if (!(hy.gpuTear.glow < 0.7)) softer = false; }
+          if (!c.ops.some(function (o) { return o.indexOf('destination-out') === 0; })) cut = false;
+        } else {
+          if (hy.gpuTear) veils = -99;
+          if (!c.ops.some(function (o) { return o.indexOf('rgba(10,2,6,') >= 0; })) dark = false;
+        }
+        if (ph[1] >= 0.6 && c.fills < 3) shards = false;    // the opening and at least one tone of shards
+      });
     });
-    check('the jump tear draws at every stage', ok);
-    check('the jump tear is flat faces: rings and shards', faces);
-    check('the jump tear no longer asks the world layer for a veil', !veil);
+    check('the jump tear draws at every stage, with or without the world layer', ok);
+    check('with the world layer the opening is cut and the veil asked for, its glow turned down',
+          veils === 3 && softer && cut, veils + ' veils');
+    check('without the world layer the opening is painted dark and no veil is asked for', dark && veils >= 0);
+    check('the tear keeps a rim of shards', shards);
     check('the opening tear stays a few dozen canvas calls', calls > 0 && calls <= 60, calls + ' calls');
+    /* The veil's own shortcut (gl.js FRAG_TEAR): the glow alone away from
+     * the slit, decided before any noise is looked up. Node cannot run the
+     * shader, so this pins that the test is there and in the right place. */
+    var glsrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'gl.js'), 'utf8');
+    var tearSrc = glsrc.slice(glsrc.indexOf('var FRAG_TEAR'), glsrc.indexOf('var VERT_BOLT'));
+    var early = tearSrc.indexOf('frag = vec4(glow, 0.0); return;');
+    var firstNoise = tearSrc.indexOf('float jag = (vn(');
+    check('the tear veil returns its glow alone away from the slit, before any noise',
+          early > 0 && firstNoise > early && tearSrc.indexOf('3.6 * W') > 0 && tearSrc.indexOf('1.2 * H') > 0);
   })();
 
   // The streaks belong to the tunnel, not to the frame: same set every time.
