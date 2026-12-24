@@ -63,7 +63,12 @@
   /* ---- sizes ------------------------------------------------------------ */
   var EYE = 1.65;              // m, standing eye height
   var RADIUS = 0.3;            // m, how close you can stand to a wall
-  var WALK = 1.7, RUN = 3.6;   // m/s
+  /* THE PACE (2026-12-23). Astra: "in many places it feels like walk is
+   * like a slow walk, and run is at walking pace". They were 1.7 and 3.6,
+   * true to a person and wrong for a screen: with no body to feel and a
+   * narrow view, a true walk reads as a stroll, and a station's spine is
+   * a couple of hundred metres. */
+  var WALK = 2.8, RUN = 6.0;   // m/s
   var TURN = 2.2;              // rad/s, arrow keys
   var DOOR_W = 1.8, DOOR_H = 2.4, BIG_DOOR_W = 6, BIG_DOOR_H = 4.5;
   var REACH = 1.8;             // m, how far E reaches
@@ -1218,16 +1223,25 @@
       var sy = Math.sin(w.yaw), cy = Math.cos(w.yaw);
       var dx = (sy * f + cy * r) * sp, dz = (cy * f - sy * r) * sp;
       var down = w.crouch >= CROUCH_PASS;
-      if (standable(w.plan, w.x + dx, w.z, down)) w.x += dx;
-      else if (!down && standable(w.plan, w.x + dx, w.z, true)) w.needCrouch = true;
-      if (standable(w.plan, w.x, w.z + dz, down)) w.z += dz;
-      else if (!down && standable(w.plan, w.x, w.z + dz, true)) w.needCrouch = true;
+      /* In pieces no longer than half your own width: the test is of where
+       * you land, and at a run a slow frame's one stride landed on the far
+       * side of a wall. */
+      var bits = Math.max(1, Math.ceil(sp / (RADIUS * 0.5)));
+      dx /= bits; dz /= bits;
+      for (var bit = 0; bit < bits; bit++) {
+        if (standable(w.plan, w.x + dx, w.z, down)) w.x += dx;
+        else if (!down && standable(w.plan, w.x + dx, w.z, true)) w.needCrouch = true;
+        if (standable(w.plan, w.x, w.z + dz, down)) w.z += dz;
+        else if (!down && standable(w.plan, w.x, w.z + dz, true)) w.needCrouch = true;
+      }
     }
     /* The legs' clock: one stride per 1.4 m actually covered (a wall you
      * are pushing into does not walk you on the spot), and the gait eased
-     * in and out so a stop is not a freeze mid-step. */
+     * in and out so a stop is not a freeze mid-step. A faster pace is a
+     * longer stride as well as a quicker one, or a run is a blur of feet. */
     var moved = Math.hypot(w.x - x0, w.z - z0);
-    w.phase = ((w.phase || 0) + moved * Math.PI * 2 / 1.4) % (Math.PI * 2);
+    var stride = 1.4 + 0.3 * Math.max(0, moved / Math.max(dt, 1e-6) - 1.7);
+    w.phase = ((w.phase || 0) + moved * Math.PI * 2 / stride) % (Math.PI * 2);
     var gw = moved > 1e-5 ? Math.min(1, moved / Math.max(dt, 1e-6) / WALK) : 0;
     w.gait = (w.gait || 0) + (gw - (w.gait || 0)) * Math.min(1, dt * 8);
     w.near = facing(w);

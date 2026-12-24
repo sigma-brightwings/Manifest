@@ -1,8 +1,8 @@
 {
   "name": "manifest",
   "productName": "Manifest",
-  "version": "1.9.0-a",
-  "releaseName": "Small Stellated Dodecahedron",
+  "version": "1.9.0",
+  "releaseName": "Great Stellated Dodecahedron",
   "_comment_release": "Every release is named as well as numbered (pigeons from the rescue). src/release.js repeats both for the game, which cannot read this file; test/release.test.js fails if they drift. Bump all three together, and give the release its section in CHANGELOG.md.",
   "description": "Gravity, clockwork, cockpit and cargo.",
   "private": true,
@@ -36,6 +36,7 @@
     "test:economy": "node tools/run-tests.js economy",
     "test:ground": "node tools/run-tests.js ground",
     "test:story": "node tools/run-tests.js story",
+    "test:design": "node tools/run-tests.js design",
     "models": "node tools/fetch-models.mjs",
     "bench:reader": "node tools/bench-reader.mjs",
     "dist": "npm run icon && npm run models && electron-builder --win --linux",

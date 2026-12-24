@@ -183,6 +183,8 @@ G.shipTab = 'survey';
 key('Tab');
 check('Tab goes from SURVEY to FLEET', G.shipTab === 'fleet', G.shipTab);
 key('Tab');
+check('...then DECKS, her deck map (2026-12-22)', G.shipTab === 'decks', G.shipTab);
+key('Tab');
 check('...and round to STATUS', G.shipTab === 'status', G.shipTab);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

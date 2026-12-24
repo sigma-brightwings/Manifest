@@ -324,10 +324,14 @@
        * on R, and these words still gave W as the reason to leave the
        * ORBITAL frame. R is the one that bites there: it lifts her off
        * and is then across her orbit, level with the ground (main.js
-       * shipFrameFirst: 36 m up, 90 m sideways, lost at 67 m/s). */
+       * shipFrameFirst: 36 m up, 90 m sideways, lost at 67 m/s).
+       * Since 2026-12-23 lift-off switches to the SHIP frame itself (Astra's
+       * choice), so the words say that it will and ask for no key. A pilot
+       * who swaps back to ORBITAL in the climb still gets the progress
+       * line's warning. */
       words: function (G) {
         return (G.flightMode === 'orbital'
-          ? 'You\'re in the ORBITAL frame, where R pushes across your orbit, not up, once she\'s off the ground. Press / for the SHIP frame first. '
+          ? 'You\'re in the ORBITAL frame, where R pushes across your orbit, not up. Lift-off switches you to the SHIP frame, where R is up; / takes you back once you\'re clear. '
           : '') +
           'You\'re on the pad, level on your gear. R is straight up: the first press starts the drive, ' +
           'and held, it lifts her off once the drive is hot. Keep climbing on R, and don\'t let her settle ' +
@@ -335,7 +339,7 @@
           'when you let go.';
       },
       goal: function (G) {
-        return (G.flightMode === 'orbital' ? '/ for SHIP frame, then ' : '') + 'hold R  ·  climb to ' + CLIMB_KM + ' km';
+        return 'hold R  ·  climb to ' + CLIMB_KM + ' km';
       },
       progress: function (G, tut, env) {
         if (G.ship.landed && G.ship.crashed) return 'wrecked — B for a new hull in orbit';
