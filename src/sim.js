@@ -8042,7 +8042,8 @@
      * rests there instead, so the floor it fills is whole while no one
      * rides: at the cylinders' arm A the foot is a landing in a room of
      * its own, and an empty car slot is in the hall floor. The cradles'
-     * hoist too since 2026-12-23, when it got its head. The choice is
+     * hoist, which got its head on 2026-12-23, rests at its foot recess
+     * behind its doors (Astra, 2026-12-24: "Wait at the bottom"). The choice is
      * Render's (moverHome, and REST_AT_HEAD beside it to turn it round),
      * so a car is called from the stop it was drawn at. */
     var home = lmv && R.moverHome ? R.moverHome(lmv) : null;
