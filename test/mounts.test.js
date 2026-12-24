@@ -144,8 +144,8 @@ key('k', { code: 'KeyK' });
 check('a key with a job is refused, by name', G.menu.capture === 1 && /cockpit chrome/.test(G.menu.note), G.menu.note);
 key('5', { code: 'Digit5' });
 check('so is a page key', G.menu.capture === 1 && /pages/.test(G.menu.note), G.menu.note);
-key(';', { code: 'Semicolon' });
-check('a free one is taken', !G.menu.capture && Mounts.table(G)[0].key === 'Semicolon', G.menu.note);
+key('*', { code: 'NumpadMultiply' });
+check('a free one is taken', !G.menu.capture && Mounts.table(G)[0].key === 'NumpadMultiply', G.menu.note);
 key('Enter'); mouse(2);
 check('the right button is a fire group', G.menu.capture === 1 && /fire group B/.test(G.menu.note), G.menu.note);
 mouse(4);
@@ -153,12 +153,12 @@ check('a button another mount has is swapped', Mounts.table(G)[0].mouse === 4 &&
 key('Enter'); key('Escape');
 check('Esc leaves it as it was', G.menu && G.menu.page === 'mounts' && !G.menu.capture && Mounts.table(G)[0].mouse === 4);
 var prefs = global.Save.loadPrefs();
-if (prefs) check('and it is kept', prefs.mountKeys[0].key === 'Semicolon', JSON.stringify(prefs.mountKeys[0]));
+if (prefs) check('and it is kept', prefs.mountKeys[0].key === 'NumpadMultiply', JSON.stringify(prefs.mountKeys[0]));
 key('Escape'); check('Esc again is back to Options, on the same row', G.menu.page === 'options');
 G.menu = null; H.frame(16);
 rack({ starling: 6 });
 key('PageUp'); check('the old key is free', flying() === '');
-key(':', { code: 'Semicolon', shift: true }); check('the new one fires', flying() === 'starling', G.message);
+key('*', { code: 'NumpadMultiply', shift: true }); check('the new one fires', flying() === 'starling', G.message);
 fresh(); mouse(4); check('and the new button', flying() === 'starling');
 open(); G.menu.sel = 1; key('Backspace');
 check('Backspace clears a mount', !Mounts.table(G)[1].key && Mounts.table(G)[1].mouse === null);
@@ -209,7 +209,7 @@ function pressAll() {
 function aboard() { return Object.keys(s.racks).map(function (id) { return s.racks[id].n; }).join(' '); }
 loadAll(); var full = aboard();
 pressAll(); check('in the pilot\'s seat they fire', aboard() !== full, full + ' -> ' + aboard());
-key('o'); H.frame(16);
+key(';'); H.frame(16);
 check('up out of the seat', !!G.walk);
 loadAll(); pressAll(); check('on your feet nothing fires', aboard() === full && !G.torpGuard, aboard());
 function sit(role) {

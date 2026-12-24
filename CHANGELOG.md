@@ -40,6 +40,38 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-24, four things you could buy and not use)
+
+Astra asked for "any feature or component that the player should be able to
+activate but doesn't currently have a control for", and picked these four.
+
+- **`J` fires a heat sink.** The launcher and its charges were sold at every
+  yard and shown on two gauges, and nothing in the game set one off. A press
+  takes 60 units of heat out of the hull and soaks most of what you make for the
+  next 6 seconds. `Shift+J` still follows a wake. In the flight view only, and
+  not at a berth or on the ground, where the charge is kept.
+- **`O` fires a decoy and `Shift+O` works the ECM jammer, from the seat.** The
+  INCOMING warning has always named those keys, and in flight both stood you up
+  and left the controls.
+- **`Backspace` drops a hung missile's rack**, as its alarm has always said. It
+  answers on any screen, because the window is about two seconds.
+
+### Changed (2026-12-24, standing up)
+
+- **`;` gets you up out of the seat in flight.** At a berth or on the ground `O`
+  still does, and `;` does it there too. With no launcher or jammer fitted, `O`
+  says where standing up went.
+
+### Fixed (2026-12-24, hung missiles)
+
+- **The rack that is dropped is the one that is fouled.** When the last round of
+  a rack hung, the trigger had already moved to the next rack, and that clean one
+  would have been thrown out.
+- **A rack that cooks off stays gone.** Its rounds came back the next time the
+  racks were read.
+- The `H` list has all four, and no longer gives `J` for the star chart (`F6`) or
+  `Backspace` for ejecting waste (F5).
+
 ### Added (2026-12-24, a key for every missile mount)
 
 Astra: *"missiles, for example, should not have to be fired from a screen

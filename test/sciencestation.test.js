@@ -120,7 +120,7 @@ function ship(hull, items, crew) {
     fit: { standard: true, stock: true, items: items, force: true }, crew: { mode: 'none' } }), global.GameDev, { fresh: true });
   G.title = null; G.menu = null; G.tutorial = null; G.panel = 0; G.ship.crew = crew || []; G.sys.missiles = [];
   H.frame();
-  G.walk = null; G.station = null; G.viewMode = 'cockpit'; H.key('o'); H.frame();
+  G.walk = null; G.station = null; G.viewMode = 'cockpit'; H.key(';'); H.frame();
 }
 function goTo(role) {
   var it = null, plan = null, w = G.walk, S = w.plan.ship || w.plan;

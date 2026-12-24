@@ -549,7 +549,7 @@ lasers, the dock clunk — and unmutes on your first keypress.
   reactor's eight into that channel; **Shift+5** balances. Four pips is +28%
   gun damage, +28% shield protection, +35% thrust and cruise, or +28% for the
   subsystems (air, repairs, turret tracking). The strip above the
-  deck, bottom left, shows them and can be clicked. Get up (**O**) and press
+  deck, bottom left, shows them and can be clicked. Get up (**;**) and press
   **E** at the life support console (its own room on M/L/XL hulls, a crawlspace
   behind the seat on S hulls) to see every system's health and the cabin air,
   start a field patch (to 70%), and move power. Flying without a shield up
@@ -557,7 +557,7 @@ lasers, the dock clunk — and unmutes on your first keypress.
   the life support under 60% the air drains, your crew and passengers suffer,
   and any port takes you in without clearance and without a fine. The numbers
   (the 3% most of all) are first guesses and want your opinion.
-- **Crew stations you can sit at (2026-12-24).** Get up (**O**) and press **E**
+- **Crew stations you can sit at (2026-12-24).** Get up (**;**) and press **E**
   at a gunnery station on the bridge, or at the turret's own seat. With a
   turret fitted and the ship clear of the port, the console's window is the
   mount's own sight: **mouse** or arrows aim, **click** or **Space** fire,
@@ -579,7 +579,7 @@ lasers, the dock clunk — and unmutes on your first keypress.
   on the Crawler's own graphics card, since their screens are drawn by it.
 - **The FTL radio.** Every ship has a radio room: the last door to starboard
   along the passage (the last but one, if she has a science station), or on a ship with a lift, a door in the port wall of
-  the lift lobby on the bridge deck. Get up (**O**), walk there and press
+  the lift lobby on the bridge deck. Get up (**;**), walk there and press
   **E** at the set. It opens a window of its own, with an inbox and a call
   list (**Tab** changes between them, **Enter** opens a line, **Esc** or
   **E** leaves). No F-key opens it. (2026-12-21: it is wired, and there is

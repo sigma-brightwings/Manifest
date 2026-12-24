@@ -401,7 +401,7 @@
     ecm: { id: 'ecm', name: 'ECM jammer', slot: 'internal', kind: 'ecm',
            price: 6800, power: 2.5, mass: 2, unique: true,
            minDev: 0.5, minStanding: 0, minCrime: 0, grey: false,
-           pitch: 'Makes a seeker doubt itself. Runs hot doing it.' },
+           pitch: 'Makes a seeker doubt itself. Runs hot doing it. Shift+O switches it.' },
     shield: { id: 'shield', name: 'Shield generator', slot: 'internal',
               kind: 'shield', price: 4800, power: 2.0, mass: 4, unique: true,
               cap: 40, regen: 1.2, regenDelay: 6,
@@ -558,14 +558,14 @@
                     kind: 'sinkrack', price: 4800, power: 1.2, mass: 2,
                     unique: true, rack: 3,
                     minDev: 0.55, minStanding: 0, minCrime: 0, grey: false,
-                    pitch: 'Three chances to fire for longer than your hull agrees with.' },
+                    pitch: 'Three chances to fire for longer than your hull agrees with. J fires one.' },
 
     /* COUNTERMEASURES (2026-10-18) - see DECOY, below the missiles. */
     decoylauncher: { id: 'decoylauncher', name: 'Decoy launcher', slot: 'utility',
                      kind: 'decoyrack', price: 2600, power: 0.4, mass: 1,
                      unique: true, rack: 12,
                      minDev: 0.35, minStanding: -100, minCrime: 0, grey: false,
-                     pitch: 'Twelve hot little lies, fired aft. Best told at the last second.' },
+                     pitch: 'Twelve hot little lies, fired aft. Best told at the last second. O fires one.' },
 
     /* ---- scanners ---------------------------------------------------------
      * Two tiers of one question — how much fight is left in that ship — and
@@ -1183,8 +1183,8 @@
   function fireMount(sys, G, t, n, hooks) {
     var s = G.ship;
     function no(why) { if (hooks && hooks.say) hooks.say(why, 3); return false; }
-    /* Before the arming: jettisoning a hung rack throws out the ARMED one,
-     * and another mount's key must not change which that is. */
+    /* Before the arming: with a round stuck on a rail nothing else leaves,
+     * and a refused press must not change what the trigger is on. */
     if (G.hungSeeker) { fireMissile(sys, G, t, hooks); return false; }
     var list = mountsOf(s), r = list[n - 1];
     if (!r) {
@@ -5868,7 +5868,16 @@
       if (hooks && hooks.say) hooks.say('Sink rack empty', 3);
       return false;
     }
-    if (G.sink && G.sink.live) return false;
+    /* It is thrown overboard at the end, and there is no overboard at a
+     * berth. Said before the charge is spent, as the decoy's is. */
+    if (s.docked || s.landed) {
+      if (hooks && hooks.say) hooks.say('Not from a berth or the ground', 3);
+      return false;
+    }
+    if (G.sink && G.sink.live) {
+      if (hooks && hooks.say) hooks.say('A sink is already live', 2);
+      return false;
+    }
     if (t < (G.sinkCoolUntil || 0)) {
       if (hooks && hooks.say) {
         hooks.say('Launcher cycling — ' +
@@ -8899,7 +8908,7 @@
         G.hungSeeker = { until: t + HANG_WINDOW, rack: s.missiles, kind: m.id };
         if (hooks && hooks.say) {
           hooks.say('SEEKER HUNG — BACKSPACE TO JETTISON RACK (' +
-                    s.missiles + ' left)', HANG_WINDOW);
+                    (hr ? hr.n : 0) + ' left)', HANG_WINDOW);
         }
         if (hooks && hooks.sound) hooks.sound('warn');
         return;
@@ -8965,20 +8974,28 @@
   /* Dump the rack. Certain, total, and free of consequences beyond the
    * ordnance itself — which is exactly what makes riding it out a real
    * decision rather than a formality. */
+  /* Whose rail it is stuck on. Not simply the armed rack: firing the last
+   * round of one arms the next, so a hung last bootleg left clean Hawks
+   * under the trigger and it was the Hawks that went (2026-12-24, when a
+   * key first reached this). */
+  function hungRack(G) {
+    var racks = racksOf(G.ship), h = G.hungSeeker;
+    return (h && racks[h.kind]) || racks[G.ship.missileId] || null;
+  }
   function jettisonRack(G, hooks) {
     if (!G.hungSeeker) return false;
-    var lost = G.ship.missiles;
-    /* THE ARMED RACK GOES, not the whole magazine. With one rack those were
+    var hung = hungRack(G), lost = hung ? hung.n : G.ship.missiles;
+    /* THE FOULED RACK GOES, not the whole magazine. With one rack those were
      * the same sentence; with two they are not, and dumping a clean crate
      * of Hawks because a bootleg hung on the rail beside it would be the
      * game punishing the wrong decision. */
     var racks = racksOf(G.ship);
-    if (racks[G.ship.missileId]) delete racks[G.ship.missileId];
+    if (hung) delete racks[hung.id];
     syncRacks(G.ship);
     G.hungSeeker = null;
     if (hooks && hooks.say) {
-      hooks.say('Rack away — ' + lost + ' round' + (lost === 1 ? '' : 's') +
-                ' overboard, hull intact.', 5);
+      hooks.say(lost > 0 ? 'Rack away — ' + lost + ' round' + (lost === 1 ? '' : 's') + ' overboard, hull intact.'
+                         : 'Rack away, and the hung round with it. Hull intact.', 5);
     }
     if (hooks && hooks.sound) hooks.sound('click');
     return true;
@@ -8990,7 +9007,7 @@
    * MATTERS — cutting your burn during those two seconds is a real thing
    * you can do about it. */
   function resolveHungSeeker(sys, G, t, hooks) {
-    var h = G.hungSeeker;
+    var h = G.hungSeeker, hung = hungRack(G);
     if (!h || t < h.until) return;
     G.hungSeeker = null;
 
@@ -9003,9 +9020,11 @@
       return;
     }
 
-    var rounds = G.ship.missiles;
+    /* Off the rack itself. Zeroing only the counter gave the rounds back
+     * the next time anything read the racks. */
+    var rounds = hung ? hung.n : G.ship.missiles;
     var dmg = Math.max(COOKOFF_FLOOR, rounds * COOKOFF_PER_ROUND);
-    G.ship.missiles = 0;
+    if (hung) { hung.n = 0; syncRacks(G.ship); } else G.ship.missiles = 0;
     G.ship.hullHp = Math.max(0, (G.ship.hullHp || 0) - dmg);
     if (hooks && hooks.say) {
       hooks.say('RACK COOKED OFF — ' + Math.round(dmg) + ' hull, ' +
