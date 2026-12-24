@@ -187,7 +187,11 @@ check('the same star every time', JSON.stringify(SS.gameParams(bodies[0])) === J
 check('the viewer reads a real star from its hash and loads it', page.indexOf('[#&]star=') >= 0 && page.indexOf('S.deriveGame(st.real)') >= 0 && page.indexOf('if (GAME) loadGame(') >= 0);
 check('and hands Escape back to the game', page.indexOf("starview: 'close'") >= 0);
 var mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'main.js'), 'utf8');
-check('the galaxy map opens it on V, from the system\'s own stars', /key === 'v'[\s\S]{0,200}openStarView/.test(mainSrc) && mainSrc.indexOf("'src/starview.html#star='") >= 0 && mainSrc.indexOf('sys.stars') >= 0);
+/* Off the galaxy map until the game draws it itself (2026-12-24): the page
+ * over the game froze it. Nothing in the game may open the page. */
+check('the galaxy map does not open the page over the game', !/key === 'v'[\s\S]{0,200}openStarView/.test(mainSrc) && mainSrc.indexOf('starview.html#star=') < 0 && mainSrc.indexOf('openStarView(') < 0);
+var scrSrc = fs.readFileSync(path.join(ROOT, 'src', 'screens.js'), 'utf8');
+check('and its key hint no longer offers V', scrSrc.indexOf('V the star up close') < 0);
 var html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 check('index.html loads it before gl.js', html.indexOf('src/starsurface.js') > 0 && html.indexOf('src/starsurface.js') < html.indexOf('src/gl.js'));
 
