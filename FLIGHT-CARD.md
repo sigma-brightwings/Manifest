@@ -537,6 +537,18 @@ lasers, the dock clunk — and unmutes on your first keypress.
   the life support under 60% the air drains, your crew and passengers suffer,
   and any port takes you in without clearance and without a fine. The numbers
   (the 3% most of all) are first guesses and want your opinion.
+- **Crew stations you can sit at (2026-12-24).** Get up (**O**) and press **E**
+  at a gunnery station on the bridge, or at the turret's own seat. With a
+  turret fitted and the ship clear of the port, the console's window is the
+  mount's own sight: **mouse** or arrows aim, **click** or **Space** fire,
+  **right click** or **Z** magnify, **E** or **Esc** stand up. Anything after
+  you that is not in the glass has an arrow pointing the way to turn. Nobody
+  needs to be hired to it, and while you have it the hired gunner leaves the
+  mount alone. An engineering station opens the systems and power board; on a
+  bridge with one console (the Tallyman, the Mule, the Dart and the other
+  medium hulls) **Tab** there is the turret. If a hand is in the seat, **E**
+  has them get up and **T** talks to them. Least tested: whether the aim is
+  too quick or too slow for a mouse, and how a real fight feels from it.
 - **The FTL radio.** Every ship has a radio room: the last door to starboard
   along the passage, or on a ship with a lift, a door in the port wall of
   the lift lobby on the bridge deck. Get up (**O**), walk there and press

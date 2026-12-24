@@ -40,6 +40,41 @@ before they update.
 
 ## Unreleased
 
+### Added
+
+- **Sit at a crew station and work the turret yourself** (2026-12-24).
+  Astra: "The players should be able to sit at one of those consoles and
+  operate a turret remotely from that station, etc." **E** at a gunnery
+  station, or at the turret's own seat, sits you down and the console opens
+  on the mount's own sight: you see out of it, turn it with the mouse as
+  fast as a gunner can, and it fires when you say. The gun is the same gun
+  (damage, range, rate, heat); what changes is who picks the target. It
+  costs the graphics card nothing extra, because the one camera is carried
+  out to the mount rather than a second one drawn (`src/crewstation.js`,
+  `Combat.turretByHand`).
+  - Arrows round the sight point the way to turn for anything after you that
+    is not in it, seekers first. A seeker in the ring is hit nine times in
+    ten, against the automatic mount's 45%: finding it is your part.
+  - While you have the mount the hired gunner leaves it alone, gets up if
+    they were in the seat, and takes it back when you stand. A turret with
+    nobody hired to it fires for you.
+  - On the clamps, on the ground, or with no turret, the console still opens
+    and says why the sight is dark, with the forward guns and what your
+    gunners do for them.
+- **The engineering station opens the systems and power board**, and so does
+  the drive console aft. From the bridge it can send an engineer to patch
+  something; with none aboard it says where to go and do it yourself. On a
+  bridge with only that one console (the Tallyman and six other medium
+  hulls), **Tab** is the turret: a second station there would have pushed
+  the Tallyman's cargo bay out of her hull.
+- With one of your crew sitting at a station, **E** takes the seat from them
+  and **T** talks. It used to be that E only talked, so a station with
+  anybody on watch could not be reached.
+
+### Saves
+
+- Nothing new is saved. A load puts you in the pilot's seat, as before.
+
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
 Astra, 2026-12-23: "we're releasing 1.9.0 tonight, and since its the day
