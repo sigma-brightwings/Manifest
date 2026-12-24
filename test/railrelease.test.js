@@ -139,7 +139,11 @@ stations.forEach(function (s) {
   t = T0 + 10;
   const st = Sim.berthState(p, sys, t, mark.at);
   basis = Sim.portBasis(p, sys, t);
-  ship.pos = V.addScaled(st.pos, basis.east, 0.012);
+  /* On the mark itself, which is in the middle of the bay and not at the
+   * bay's own berth (Sim.layBy). */
+  const dk = mark.deck, r = p.radius;
+  ship.pos = V.addScaled(V.addScaled(V.addScaled(basis.entrance.pos, basis.east, dk.x * r + 0.012), basis.north, dk.y * r),
+                         basis.up, (dk.z + Gen.bayGeometry(p).standoff) * r);
   ship.vel = V.addScaled(st.vel, basis.up, -0.001);
   ship.fwd = V.scale(Sim.berthFacing(basis, Gen.berthOffset(p, mark.at)), 1);
   ship.up = V.clone(basis.up); ship.right = V.cross(ship.fwd, ship.up);
