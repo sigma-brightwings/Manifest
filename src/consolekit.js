@@ -80,6 +80,7 @@
     engineer: { ink: '#e6a03c', two: '#6fd092', main: 'table', side: 'plot' },
     gunner: { ink: '#e8574a', two: '#e8b04a', main: 'sight', side: 'scope' },
     science: { ink: '#58d8c8', two: '#86b6ff', main: 'terrain', side: 'scope' },
+    fleet: { ink: '#9ab4ff', two: '#f0d078', main: 'scope', side: 'table' },
     crew: { ink: '#5ab4dc', two: '#6fd092', main: 'scope', side: 'table' }
   };
 
@@ -321,9 +322,18 @@
 
   /* THE SCIENCE STATION: a wide desk across the aft wall with a kneehole,
    * the ground on the big screen, and the instruments round it; over it a
-   * shelf of the sets that feed them. */
-  function science(m, pal, o) {
-    var r = o.r, fy = o.fy, T = tones(pal), R = ROLE.science, W = o.hw * 2, H = o.hw, D = o.depth;
+   * shelf of the sets that feed them. THE FLEET ROOM's desk (2026-12-24) is
+   * the same joinery with its own glass in it: the plot in the middle, your
+   * ships listed either side, and on the wall the plot again for whoever is
+   * standing. `S` is what is on each screen. */
+  var DESK = {
+    science: { big: 'terrain', upA: 'scope', loA: 'dials', upB: 'spectrum', loB: 'plot', shelf: 'spectrum', wall: 'terrain', wallLow: 'table' },
+    fleet: { big: 'scope', upA: 'table', loA: 'keys', upB: 'table', loB: 'dials', shelf: 'table', wall: 'scope', wallLow: 'table' }
+  };
+  function science(m, pal, o) { desk(m, pal, o, ROLE.science, DESK.science); }
+  function fleet(m, pal, o) { desk(m, pal, o, ROLE.fleet, DESK.fleet); }
+  function desk(m, pal, o, R, S) {
+    var r = o.r, fy = o.fy, T = tones(pal), W = o.hw * 2, H = o.hw, D = o.depth;
     var P = atWall({ at: [o.it.x, r.z0], face: [0, -1] });
     var dy = fy + 0.76, ty = fy + 1.44, d1 = 0.10, dF = D - 0.17;
     /* Two pedestals, a drawer front and a grille on each. */
@@ -349,11 +359,11 @@
     F.patch(0, 1, 0, 1, 0, T.shell, 'panel');
     var b0 = 0.10, t0 = 0.93, wide = 0.56 * Math.min(1, 1.7 / W);
     var a0 = 0.5 - wide / 2, a1 = 0.5 + wide / 2;
-    F.block(a0, a1, b0, t0, 0.018, R.ink, 'terrain', T.dark);
-    F.block(0.03, a0 - 0.02, 0.50, t0, 0.014, R.two, 'scope', T.dark);
-    F.block(0.03, a0 - 0.02, b0, 0.46, 0.009, R.two, 'dials', T.dark);
-    F.block(a1 + 0.02, 0.97, 0.50, t0, 0.014, R.ink, 'spectrum', T.dark);
-    F.block(a1 + 0.02, 0.97, b0, 0.46, 0.014, R.ink, 'plot', T.dark);
+    F.block(a0, a1, b0, t0, 0.018, R.ink, S.big, T.dark);
+    F.block(0.03, a0 - 0.02, 0.50, t0, 0.014, R.two, S.upA, T.dark);
+    F.block(0.03, a0 - 0.02, b0, 0.46, 0.009, R.two, S.loA, T.dark);
+    F.block(a1 + 0.02, 0.97, 0.50, t0, 0.014, R.ink, S.upB, T.dark);
+    F.block(a1 + 0.02, 0.97, b0, 0.46, 0.014, R.ink, S.loB, T.dark);
     [-1, 1].forEach(function (k) {
       var a = k * W / 2, b = k * (H + 0.03);
       [a, b].forEach(function (u) { quad(m, P(u, dy, 0), P(u, dy, dF + 0.04), P(u, ty + 0.02, d1 + 0.05), P(u, ty + 0.02, 0), T.shell, 'panel'); });
@@ -367,7 +377,7 @@
       var ua = -H - 0.03 + i * sw + 0.008, ub = ua + sw - 0.016;
       box(m, P, ua, sy0, 0, ub, sy1, 0.21, T.panel, 'panel', { skip: 'bu' });
       quad(m, P(ua + 0.03, sy0 + 0.03, 0.214), P(ub - 0.03, sy0 + 0.03, 0.214), P(ub - 0.03, sy0 + 0.03 + (sy1 - sy0) * 0.42, 0.214), P(ua + 0.03, sy0 + 0.03 + (sy1 - sy0) * 0.42, 0.214), i === 1 ? R.two : T.panel, i === 1 ? 'dials' : 'grille');
-      quad(m, P(ua + 0.03, sy1 - 0.09, 0.214), P(ub - 0.03, sy1 - 0.09, 0.214), P(ub - 0.03, sy1 - 0.03, 0.214), P(ua + 0.03, sy1 - 0.03, 0.214), R.ink, i === 1 ? 'spectrum' : 'keys');
+      quad(m, P(ua + 0.03, sy1 - 0.09, 0.214), P(ub - 0.03, sy1 - 0.09, 0.214), P(ub - 0.03, sy1 - 0.03, 0.214), P(ua + 0.03, sy1 - 0.03, 0.214), R.ink, i === 1 ? S.shelf : 'keys');
     }
     /* The seat. */
     chair(m, P, T, fy, r.z0 !== undefined ? o.it.z - r.z0 : D + 0.34);
@@ -376,12 +386,34 @@
     var s = r.side < 0 ? -1 : 1, Q = atWall({ at: [s > 0 ? r.x1 : r.x0, (r.z0 + r.z1) / 2 + 0.35], face: [s, 0] });
     var cw = Math.min(0.55, (r.z1 - r.z0) / 2 - 0.5);
     if (cw > 0.25) {
-      box(m, Q, -cw, fy + 1.12, 0.012, cw, fy + 1.86, 0.04, T.dark, null, { skip: 'b', front: [R.ink, 'terrain'] });
-      box(m, Q, -cw, fy + 1.04, 0.012, cw, fy + 1.09, 0.05, T.dark, null, { skip: 'b', front: [R.two, 'table'] });
+      box(m, Q, -cw, fy + 1.12, 0.012, cw, fy + 1.86, 0.04, T.dark, null, { skip: 'b', front: [R.ink, S.wall] });
+      box(m, Q, -cw, fy + 1.04, 0.012, cw, fy + 1.09, 0.05, T.dark, null, { skip: 'b', front: [R.two, S.wallLow] });
     }
   }
 
-  var api = { MAT: MAT, ROLE: ROLE, mesh: mesh, station: station, bridge: bridge, lining: lining, turret: turret, turretRoom: turretRoom, science: science };
+  /* THE FLEET CONSOLE IN A COCKPIT'S WALL (shipdeck.js FLEET_WALL), where
+   * there is no space for a room: a cabinet beside the pilot's seat, low
+   * enough to be under the side glass, its face sloped up to whoever is
+   * sitting or standing over it. */
+  function fleetWall(m, pal, o) {
+    var T = tones(pal), R = ROLE.fleet, fy = o.fy, H = o.hl, D = o.d, W = H * 2;
+    var P = atWall({ at: [o.side * o.sideX, o.z], face: [o.side, 0] });
+    var lip = fy + 0.54, ty = fy + o.top;
+    box(m, P, -H + 0.03, fy + 0.002, 0, H - 0.03, fy + 0.08, D - 0.05, T.dark, null, { skip: 'btu' });
+    box(m, P, -H, fy + 0.08, 0, H, lip - 0.03, D - 0.01, T.shell, 'panel', { skip: 'bt' });
+    quad(m, P(-H + 0.03, fy + 0.12, D - 0.005), P(H - 0.03, fy + 0.12, D - 0.005), P(H - 0.03, fy + 0.26, D - 0.005), P(-H + 0.03, fy + 0.26, D - 0.005), T.panel, 'grille');
+    quad(m, P(-H + 0.03, fy + 0.29, D - 0.005), P(H - 0.03, fy + 0.29, D - 0.005), P(H - 0.03, lip - 0.06, D - 0.005), P(-H + 0.03, lip - 0.06, D - 0.005), T.panel, 'panel');
+    box(m, P, -H, lip - 0.03, 0, H, lip, D, T.edge, 'panel', { skip: 'b' });
+    quad(m, P(-H + 0.05, lip - 0.045, D - 0.004), P(H - 0.05, lip - 0.045, D - 0.004), P(H - 0.05, lip - 0.035, D - 0.004), P(-H + 0.05, lip - 0.035, D - 0.004), T.trim);
+    var F = face(m, P, W, D - 0.015, lip, 0.02, ty - 0.012);
+    F.patch(0, 1, 0, 1, 0, T.shell, 'panel');
+    F.block(0.05, 0.56, 0.26, 0.93, 0.008, R.ink, 'scope', T.dark);
+    F.block(0.60, 0.95, 0.26, 0.93, 0.008, R.two, 'table', T.dark);
+    F.block(0.05, 0.95, 0.05, 0.21, 0.006, R.ink, 'keys', T.dark);
+    [-1, 1].forEach(function (k) { tri(m, P(k * H, lip, 0), P(k * H, lip, D - 0.015), P(k * H, ty - 0.012, 0.02), T.shell, 'panel'); });
+  }
+
+  var api = { MAT: MAT, ROLE: ROLE, mesh: mesh, station: station, bridge: bridge, lining: lining, turret: turret, turretRoom: turretRoom, science: science, fleet: fleet, fleetWall: fleetWall };
   global.ConsoleKit = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

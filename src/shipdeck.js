@@ -361,6 +361,36 @@
    * takes no draw, so the same seed is the same ship round it. */
   var SCIENCE = { M: [2.2, 2.4], L: [2.6, 2.8], XL: [3.0, 3.2] };         // width, length
   var SCIENCE_H = 2.25, SCIENCE_D = 0.55;  // its height; how deep its console stands off the aft wall
+  /* THE FLEET ROOM (2026-12-24). Astra: "there should be a room on board
+   * any ship from which fleet management can be performed", and of the
+   * hulls with no space for one: "Console on small ships". A desk with the
+   * whole fleet on it (fleetdesk.js), down the passage with the rest.
+   *
+   * It goes in the way the science station does, `opts.fleet` being the
+   * side to try and `opts.fleetSize` a smaller floor where the usual one
+   * will not go; render.js shipInterior keeps the first that costs her
+   * nothing. The science station is settled before it, so nothing a ship
+   * had yesterday moves out for this. Where the two want the one space,
+   * the seat in it does both jobs (main.js stationPages).
+   *
+   * And where there is no space at all it is a console in the cockpit's
+   * side wall, `opts.fleetConsole`: every S hull, the Capital, whose
+   * passage is nothing but the way into her decks, and any hull whose
+   * fit fills her. The Carrier is on that list only until her command
+   * section is built: a plan with a { kind: 'station', role: 'fleet' }
+   * item of its own is one, whatever room it is in, so her plot room needs
+   * that item and her name taken off here. No draws: same seed, same ship. */
+  var FLEET = { M: [2.2, 2.4], L: [2.6, 2.8], XL: [3.0, 3.2] };           // width, length
+  /* What is tried where that will not go: a Meridian with no turret takes
+   * the first, half the Peregrines (the reactor block's longer layout, which
+   * is her seed's) only the second. */
+  var FLEET_SMALL = [[2.0, 2.0], [1.8, 1.8]];
+  var FLEET_H = 2.25, FLEET_D = 0.55;
+  var FLEET_COCKPIT = { capital: 1, carrier: 1 };
+  /* The console in the wall: half its length, how far it stands out, and
+   * its top, which is under the sill of every cockpit's side glass (0.81
+   * over the floor, measured on all 23 hulls and their three looks). */
+  var FLEET_WALL = { hl: 0.31, d: 0.26, top: 0.78 };
   /* THE CRAWLSPACE. Not through the bulkhead behind you: aft of it is the
    * passage and its wall, and the only part of an S cockpit's aft wall
    * that is not in front of one or the other is 0.3-0.6 m wide (a Wren's
@@ -461,7 +491,7 @@
   var STACK_NAME = { bridge: 'Cockpit', flat: 'Deck 1 · reactor', crew: 'Deck 2 · crew · OPS', main: 'Deck 3 · holds · airlock' };
   /* The rooms her crew deck takes from the main deck, where every other
    * hull has them off its one passage. */
-  var STACK_CREW = { quarters: 1, medbay: 1, lifesupport: 1, radio: 1, turret: 1, science: 1 };
+  var STACK_CREW = { quarters: 1, medbay: 1, lifesupport: 1, radio: 1, turret: 1, science: 1, fleet: 1 };
   TOWER.carrier = 43.6;
   /* 0.6 of that (2026-12-21, render.js TRUE_LEN): both hulls shrank, and
    * the drops were re-measured to put her airlock deck under her plating
@@ -837,6 +867,13 @@
       sci[0] = W('science', sci[0]);
       if (opts.science < 0) portNeed += SIDE_GAP + WALL_T + sci[1];
       else stbdNeed += (stbdNeed ? SIDE_GAP + WALL_T : 0) + sci[1];
+    }
+    /* The fleet room (FLEET), the same way. */
+    var flt = big && opts.fleet && !omit.fleet && !(decked && HOSTED[opts.hullId]) ? (opts.fleetSize || FLEET[size]).slice() : null;
+    if (flt) {
+      flt[0] = W('fleet', flt[0]);
+      if (opts.fleet < 0) portNeed += SIDE_GAP + WALL_T + flt[1];
+      else stbdNeed += (stbdNeed ? SIDE_GAP + WALL_T : 0) + flt[1];
     }
     var len = PASSAGE_LEN[size] * (0.9 + 0.2 * rng.next());
     if (crewed) len = Math.max(len, qLen + 0.6);
@@ -1436,22 +1473,57 @@
     /* THE SCIENCE STATION (SCIENCE above): aft of everything on its side of
      * the passage, placed the way the radio room is, by what is there and
      * not by name. Its console is across the aft wall and its seat faces
-     * it, so E finds it as it finds the turret's (`yaw`). */
-    var science = null;
-    if (sci) {
-      var ss = opts.science < 0 ? -1 : 1, sz1 = pTop - SIDE_GAP;
+     * it, so E finds it as it finds the turret's (`yaw`). The fleet room
+     * (FLEET) is the same room with another desk in it. */
+    function deskRoom(id, side, dim, h, depth, label, doorLabel, seat) {
+      var ss = side < 0 ? -1 : 1, sz1 = pTop - SIDE_GAP;
       rooms.forEach(function (q) {
         if (q.kind === 'platform' || q.kind === 'tramway' || q.kind === 'hangar') return;
         if ((ss > 0 ? q.x0 >= PASSAGE_HW : q.x1 <= -PASSAGE_HW) && q.z1 > p0) sz1 = Math.min(sz1, q.z0 - SIDE_GAP - WALL_T);
       });
-      var sroom = sideRoom('science', 'science', ss, sz1, sci[0], sci[1], SCIENCE_H, 'Science station', 'Science station door');
+      var sroom = sideRoom(id, id, ss, sz1, dim[0], dim[1], h, label, doorLabel);
       itemDeck = stack ? 'crew' : 'main';
-      var scx = (sroom.x0 + sroom.x1) / 2, shw = Math.min(1.05, sci[0] / 2 - 0.12);
-      item('console', scx, sroom.z0 + SCIENCE_D / 2, '', { silent: true, counter: [scx - shw, sroom.z0, scx + shw, sroom.z0 + SCIENCE_D] });
-      var ssz = sroom.z0 + SCIENCE_D + 0.34;
-      var scon2 = item('station', scx, ssz, 'Science station',
-                       { role: 'science', yaw: Math.PI, counter: [scx - 0.25, ssz - 0.25, scx + 0.25, ssz + 0.30] });
-      science = { room: sroom.id, console: scon2, hw: shw };
+      /* In the smallest room, 10 cm to the wall away from the door, so there
+       * is somewhere to stand between the doorway and the chair. */
+      var scx = (sroom.x0 + sroom.x1) / 2 + (dim[0] < 2 ? ss * 0.1 : 0), shw = Math.min(1.05, dim[0] / 2 - 0.12);
+      item('console', scx, sroom.z0 + depth / 2, '', { silent: true, counter: [scx - shw, sroom.z0, scx + shw, sroom.z0 + depth] });
+      var ssz = sroom.z0 + depth + 0.34;
+      var scon2 = item('station', scx, ssz, seat || label,
+                       { role: id, yaw: Math.PI, counter: [scx - 0.25, ssz - 0.25, scx + 0.25, ssz + 0.30] });
+      return { room: sroom.id, console: scon2, hw: shw };
+    }
+    var science = sci ? deskRoom('science', opts.science, sci, SCIENCE_H, SCIENCE_D, 'Science station', 'Science station door') : null;
+    var fleet = flt ? deskRoom('fleet', opts.fleet, flt, FLEET_H, FLEET_D, 'Fleet room', 'Fleet room door', 'Fleet desk') : null;
+    if (!fleet && opts.fleetConsole) fleet = fleetWall();
+    /* THE CONSOLE IN THE COCKPIT'S WALL (FLEET_WALL). To port if there is
+     * room, within the pilot's reach: as far forward as it will go behind
+     * the side console, clear of whatever else is there and of the
+     * crawlspace's hatch, with somewhere for a body to stand at it, and on
+     * the cockpit's own floor and not its stair. */
+    function fleetWall() {
+      var FW = FLEET_WALL, zLo = geom.bulkZ + 0.04, best = null;
+      var hatches = doors.filter(function (d) { return d.a === bridge.id && d.axis === 'x'; });
+      [-1, 1].some(function (s) {
+        var wall = s * geom.sideX, face = s * (geom.sideX - FW.d), at = s * (geom.sideX - FW.d - 0.32);
+        for (var zc = (geom.consoleZ0 || 0) - 0.05 - FW.hl; zc - FW.hl >= zLo - 1e-9; zc -= 0.05) {
+          var bx = [Math.min(wall, face), zc - FW.hl, Math.max(wall, face), zc + FW.hl];
+          if (hatches.some(function (d) { return d.side === s && bx[3] > d.z0 - 0.04 && bx[1] < d.z1 + 0.04; })) continue;
+          if (items.some(function (it) {
+            var c = it.counter;
+            if (!c || c[3] < zLo - 1 || (it.deck && it.deck !== 'bridge')) return false;
+            return (bx[2] > c[0] - 0.02 && bx[0] < c[2] + 0.02 && bx[3] > c[1] - 0.02 && bx[1] < c[3] + 0.02) ||
+                   (at > c[0] - 0.28 && at < c[2] + 0.28 && zc > c[1] - 0.28 && zc < c[3] + 0.28);
+          })) continue;
+          best = { s: s, zc: zc, bx: bx, at: at };
+          return true;
+        }
+        return false;
+      });
+      if (!best) return null;
+      itemDeck = 'bridge';
+      item('console', best.s * (geom.sideX - FW.d / 2), best.zc, '', { silent: true, counter: best.bx });
+      var it = item('station', best.at, best.zc, 'Fleet console', { role: 'fleet', cockpit: true, stand: true });
+      return { room: bridge.id, console: it, cockpit: true, side: best.s, zc: best.zc };
     }
 
     /* ---- THE DECKS (2026-10-25) ---------------------------------------------
@@ -1601,7 +1673,7 @@
      * follow when she has them. */
     var ORDER = { cockpit: 0, passage: 1, airlock: 2, bridgedeck: 3, quarters: 4,
                   turret: 5, medbay: 6, engine: 7, cargo: 8, lobby: 9, lift: 10,
-                  platform: 11, tramway: 12, hangar: 13, naval: 14, lifesupport: 15, radio: 16, science: 17 };
+                  platform: 11, tramway: 12, hangar: 13, naval: 14, lifesupport: 15, radio: 16, science: 17, fleet: 18 };
     rooms.sort(function (a, b) { return ORDER[a.kind] - ORDER[b.kind]; });
 
     /* Every room, door and item knows its deck. */
@@ -1643,7 +1715,11 @@
       radio: radio,
       /* The science station (2026-12-24), or null: its room's id, the
        * console's item, and its half-width. */
-      science: science
+      science: science,
+      /* The fleet's (2026-12-24, FLEET): { room, console } and `hw` in a
+       * room of its own, `shared` on the science station's seat, `cockpit`
+       * (with its `side` and `zc`) in the cockpit's wall. */
+      fleet: fleet
     };
     var deckAll = deckOrder;
     if (blockOut) {
@@ -4041,6 +4117,20 @@
     return lv;
   }
 
+  /* ONE SPACE, TWO JOBS (FLEET). A ship with a survey instrument and no
+   * second space free keeps her science station, and its seat is where the
+   * fleet is run from too. Said on the door and on the deck map. The plan
+   * itself does not change, so this is a note on it and not another plan. */
+  function shareFleet(p) {
+    if (!p || p.fleet || !p.science) return p;
+    var f = { room: p.science.room, console: p.science.console, shared: true };
+    p.science.console.label = 'Science and fleet station';
+    var r = roomById(p, p.science.room);
+    if (r) r.label = 'Science and fleet';
+    p.fleet = f;
+    if (p.decks) Object.keys(p.decks).forEach(function (k) { p.decks[k].fleet = f; });
+    return p;
+  }
   var FIT_MIN_W = { quarters: BUNK_W + 0.9, turret: 1.5, medbay: 2.0, engine: 2.4, airlock: 0 };
   var FIT_MIN_W = { quarters: BUNK_W + 0.9, turret: 1.5, medbay: 2.0, engine: 2.4, airlock: 0,
                     /* The scrubbers' 0.6 m and a 0.8 m console beside them. */
@@ -4049,9 +4139,9 @@
                      * (2026-12-19). Not in FIT_DROP: a ship has one. */
                     radio: 1.1,
                     /* A 1.4 m console and a hand's width each side. */
-                    science: 1.7 };
+                    science: 1.7, fleet: 1.7 };
   var FIT_MIN_CARGO_HW = 1.4, FIT_MIN_CARGO_L = 2.6, FIT_MIN_SPINE = 4;
-  var FIT_DROP = { science: 1, turret: 1, engine: 1, medbay: 1, quarters: 1, cargo: 1 };
+  var FIT_DROP = { fleet: 1, science: 1, turret: 1, engine: 1, medbay: 1, quarters: 1, cargo: 1 };
   var FIT_MARGIN = 0.12;
   function roomInside(fit, r, fy, x0, x1, z0, z1) {
     /* A low room (the S crawlspace) is on the cockpit's floor, `y0` over
@@ -5021,7 +5111,11 @@
     }
     if (p.science) {
       var scR = roomById(p, p.science.room), scD = doorById(p, 'science');
-      if (scR && scD) scienceRoomMesh(deckSeg(scR), pal, fy, scR, scD, p);
+      if (scR && scD) deskRoomMesh(deckSeg(scR), pal, fy, scR, scD, p.science.hw, SCIENCE_H, SCIENCE_D);
+    }
+    if (p.fleet && p.fleet.hw) {
+      var flR = roomById(p, p.fleet.room), flD = doorById(p, 'fleet');
+      if (flR && flD) deskRoomMesh(deckSeg(flR), pal, fy, flR, flD, p.fleet.hw, FLEET_H, FLEET_D);
     }
     if (p.life && !p.life.crawl) {
       var lsR = roomById(p, p.life.room);
@@ -5492,16 +5586,17 @@
     box(m, xs - 0.04, fy, zc - 0.04, xs + 0.04, fy + 0.28, zc + 0.04, pal.rib);
   }
 
-  /* THE SCIENCE STATION (SCIENCE): the shell and the lights. What is in it
-   * is consolekit.js's; without that file, a plain desk. */
-  function scienceRoomMesh(m, pal, fy, r, door, p) {
-    var top = fy + SCIENCE_H, cx = (r.x0 + r.x1) / 2, hw = p.science.hw;
+  /* THE SCIENCE STATION (SCIENCE) AND THE FLEET ROOM (FLEET): the shell and
+   * the lights. What is in them is consolekit.js's; without that file, a
+   * plain desk. */
+  function deskRoomMesh(m, pal, fy, r, door, hw, h, depth) {
+    var top = fy + h, cx = (r.x0 + r.x1) / 2;
     sideShell(m, pal, fy, r, door, top, pal.passWall, pal.passFloor);
     /* Forward of the console, so the light is on whoever sits at it and
      * not on the glass in front of them. */
     lightRun(m, [cx - 0.06, top - 0.006, r.z0 + 0.9], [cx + 0.06, top - 0.006, r.z0 + 0.9],
              [cx + 0.06, top - 0.006, r.z1 - 0.3], [cx - 0.06, top - 0.006, r.z1 - 0.3], pal.light, pal.ceil);
-    if (!global.ConsoleKit) box(m, cx - hw, fy, r.z0, cx + hw, fy + 0.8, r.z0 + SCIENCE_D, pal.console);
+    if (!global.ConsoleKit) box(m, cx - hw, fy, r.z0, cx + hw, fy + 0.8, r.z0 + depth, pal.console);
   }
 
   /* WHAT THE CREW SIT AT (2026-12-24): the bridge stations, the turret's
@@ -5538,6 +5633,15 @@
       var sr = roomById(p, p.science.room), sD = doorById(p, 'science'), sfy = fy + dyOf(sr);
       CK.lining(m, pal, { r: sr, fy: sfy, top: sfy + SCIENCE_H, door: sD, style: 'science', panes: panes(sr) });
       CK.science(m, pal, { r: sr, fy: sfy, top: sfy + SCIENCE_H, depth: SCIENCE_D, hw: p.science.hw, it: p.science.console, door: sD });
+    }
+    /* The fleet's desk in its room, or its console in the cockpit's wall,
+     * which is on the cockpit's own floor whatever the deck is at. */
+    if (p.fleet && p.fleet.hw) {
+      var fr = roomById(p, p.fleet.room), fD = doorById(p, 'fleet'), ffy = fy + dyOf(fr);
+      CK.lining(m, pal, { r: fr, fy: ffy, top: ffy + FLEET_H, door: fD, style: 'fleet', panes: panes(fr) });
+      CK.fleet(m, pal, { r: fr, fy: ffy, top: ffy + FLEET_H, depth: FLEET_D, hw: p.fleet.hw, it: p.fleet.console, door: fD });
+    } else if (p.fleet && p.fleet.cockpit) {
+      CK.fleetWall(m, pal, { side: p.fleet.side, z: p.fleet.zc, fy: fy, sideX: g.sideX, hl: FLEET_WALL.hl, d: FLEET_WALL.d, top: FLEET_WALL.top });
     }
     return m.f.length ? m : null;
   }
@@ -7375,6 +7479,7 @@
     doorById: doorById, roomByKind: roomByKind,
     RAISED: RAISED, raisedCockpit: raisedCockpit, floorAt: floorAt,
     rampShape: rampShape, rampMesh: rampMesh, controlPost: controlPost, rampFloor: rampFloor, rampPoint: rampPoint,
+    FLEET_SMALL: FLEET_SMALL, FLEET_COCKPIT: FLEET_COCKPIT, FLEET_WALL: FLEET_WALL, shareFleet: shareFleet,
     LOCK_W: LOCK_W, LOCK_LAND: LOCK_LAND, RAMP_MAX: RAMP_MAX, RAMP_SLOPE: RAMP_SLOPE, RAMP_CUT_SLOPE: RAMP_CUT_SLOPE
   };
 

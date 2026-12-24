@@ -116,6 +116,7 @@ var store = {};
 global.localStorage = { getItem: function (k) { return store[k] === undefined ? null : store[k]; },
   setItem: function (k, v) { store[k] = String(v); }, removeItem: function (k) { delete store[k]; } };
 var mods = ('logo,release,vec3,rng,slipspace,kepler,rings,rockshelf,rockwalk,survey,gravity,interior,claims,outposts,charts,wars,mining,economy,appeal,generate,galaxy,sim,scars,combat,intercept,start,massdriver,crew,outside,systems,shieldbrake,fleet,construction,dressing,walk,station-plans,stationplans,designer,cargokit-data,cargokit,navaldeck,consolekit,shipdeck,airlock,crewstation,tithe,tradeanalyser,tradingfirm,npcmodel,npc,portrait,people-data,rig,people,holdings,missions,fieldwork,intel,band,arcs,shiptrade,houses,captains,shipai,messages,favours,upkeep,journal,recap,legends,concourse,fixer,tutorial,rumours,dialogue,boarding,eva,arms,licence,stations,digs,comsats,milsats,aggression,hunters,sound,save,hulls,hullfit,port-sites,itemmodels,lore,catalogue,render,weather,icons,screens,captain-stories').split(',');
+mods.splice(mods.indexOf('crewstation') + 1, 0, 'fleetdesk');      // on its own line: the list above is one line that every new file edits
 (H.extra || []).concat(mods).forEach(function (m) { require(ROOT + '/src/' + m + '.js'); });
 try { require(ROOT + '/src/ports.js'); } catch (e) {}
 require(ROOT + '/src/main.js');
