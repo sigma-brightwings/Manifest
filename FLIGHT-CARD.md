@@ -551,14 +551,6 @@ lasers, the dock clunk — and unmutes on your first keypress.
   medium hulls) **Tab** there is the turret. If a hand is in the seat, **E**
   has them get up and **T** talks to them. Least tested: whether the aim is
   too quick or too slow for a mouse, and how a real fight feels from it.
-- **The science station (2026-12-24).** Fit any survey instrument (scanner,
-  gravimeter, magnetometer, weather sounder) to a medium hull or bigger and
-  she has a room for it: the last door along the passage, on the main deck.
-  **E** at the console opens the planetary scanner in its own window;
-  **Shift+M** switches the survey on, **Enter** runs the field sweep, **Esc**
-  stands you up. On the Capital, and a Meridian with no turret, it is on
-  **Tab** at an engineering station. Least tested: how the new consoles run
-  on the Crawler's own graphics card, since their screens are drawn by it.
 - **The fleet room (2026-12-24).** A place aboard to run your other ships
   from. Medium hulls and bigger have a room for it, off the passage on the
   main deck: get up (**O**), sit at the desk with **E**. The Talon, Wren,
@@ -569,11 +561,19 @@ lasers, the dock clunk — and unmutes on your first keypress.
   **E** stands up. Where a hull has one free space and a survey instrument,
   the science station and the fleet share the seat: **Tab** changes between
   them. She can be sent to a port, put to work, or called off, in the system
-  you are in; one at another star still takes the FTL radio. Least tested:
+  you are in; one at another star still takes the FTL radio. The radio room is then not
+  always the last door along the passage. Least tested:
   walking to it on the Crawler, and how you like the size of the text.
+- **The science station (2026-12-24).** Fit any survey instrument (scanner,
+  gravimeter, magnetometer, weather sounder) to a medium hull or bigger and
+  she has a room for it: the last door along the passage, on the main deck.
+  **E** at the console opens the planetary scanner in its own window;
+  **Shift+M** switches the survey on, **Enter** runs the field sweep, **Esc**
+  stands you up. On the Capital, and a Meridian with no turret, it is on
+  **Tab** at an engineering station. Least tested: how the new consoles run
+  on the Crawler's own graphics card, since their screens are drawn by it.
 - **The FTL radio.** Every ship has a radio room: the last door to starboard
-  along the passage (or near it, if she has a science station or a fleet
-  room there too), or on a ship with a lift, a door in the port wall of
+  along the passage (the last but one, if she has a science station), or on a ship with a lift, a door in the port wall of
   the lift lobby on the bridge deck. Get up (**O**), walk there and press
   **E** at the set. It opens a window of its own, with an inbox and a call
   list (**Tab** changes between them, **Enter** opens a line, **Esc** or
