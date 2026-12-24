@@ -7379,7 +7379,9 @@ console.log('--- options ---');
     press('ArrowRight');
     var atStop = (G.soundVolume === 0 || G.soundVolume === 1 ||
                   G.aimSens === 0.25 || G.aimSens === 3);
-    if (G.menu && settingsFingerprint() === before && !atStop) stuck.push(where);
+    /* A row that opens a page of its own (Missile mount keys, 2026-12-24)
+     * did something, the same as one that closed the menu. */
+    if (G.menu && G.menu.page === 'options' && settingsFingerprint() === before && !atStop) stuck.push(where);
   }
   openOptions();
   G.showHelp = false;
