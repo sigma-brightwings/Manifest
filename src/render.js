@@ -13228,12 +13228,14 @@
     ((lib && lib.movers) || []).forEach(function (mv) { (mv.gates || []).forEach(function (g) { g.leaves.forEach(leaf); }); });
     return out;
   }
-  function berthRail(role, radiusKm, ship, way) {
+  function berthRail(role, radiusKm, ship, way) { return drainJob(berthRailJob(role, radiusKm, ship, way)); }
+  function* berthRailJob(role, radiusKm, ship, way) {
     var BR = global.BerthRail;
     if (!BR || !way || !(radiusKm > 0) || !libPort(role)) return null;
     var R = radiusKm * 1000, L = hullLength(ship) * 1000, hull = ship && ship.hullId ? hullPreviewMesh(ship.hullId, ship) : null;
     var sp = (hull && hull.span) || [0.6, 0.3, 1];
-    return BR.build({ way: way, radius: R, halfL: sp[2] * L / 2, halfW: sp[0] * L / 2, gaps: doorSweeps(role, R),
+    return yield* BR.buildJob({ way: way, radius: R, halfL: sp[2] * L / 2, halfW: sp[0] * L / 2, tall: sp[1] * L,
+      gaps: doorSweeps(role, R),
       hit: function (a, b) {
         var h = portSegmentHit(role, [a[0] / R, a[1] / R, a[2] / R], [b[0] / R, b[1] / R, b[2] / R]);
         return h ? h.t : null;
@@ -24682,7 +24684,7 @@
     berthBoom: berthBoom,
     boomLimit: boomLimit,
     portDoors: portDoors,
-    berthRail: berthRail, drawBerthRail: drawBerthRail, doorSweeps: doorSweeps,
+    berthRail: berthRail, berthRailJob: berthRailJob, drawBerthRail: drawBerthRail, doorSweeps: doorSweeps,
     openBucket: openBucket,
     apertureCutCount: function (role) { portDoors(role); return CUT_COUNT[role] || 0; },
     carveThroat: carveThroat,

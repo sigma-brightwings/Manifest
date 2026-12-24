@@ -25748,6 +25748,11 @@
     }
     rideRail = null;
   }
+  var RAIL_BUDGET_MS = 3;
+  function* rideRailJob(ship, port, t, berth) {
+    var way = yield* Sim.rideWayJob(ship, port, G.sys, t, berth);
+    return way ? yield* Render.berthRailJob(Render.portModelFor(port), port.radius, ship, way) : null;
+  }
   function drawRideRail(ctx, cam, frame, port, sun, inside) {
     if (!Render.berthRail || !Sim.rideWay || !glLive()) return;
     var s = G.ship, a = s && s.arrival;
@@ -25755,10 +25760,17 @@
       var key = [port.id, Render.portModelFor(port), a.berth, s.hullId, s.lengthKm || 0].join('|');
       if (!rideRail || rideRail.key !== key) {
         dropRideRail();
-        var way = Sim.rideWay(s, port, G.sys, G.t, a.berth);
-        rideRail = { key: key, port: port.id, at: null, kit: way ? Render.berthRail(Render.portModelFor(port), port.radius, s, way) : null };
+        rideRail = { key: key, port: port.id, at: null, kit: null, job: rideRailJob(s, port, G.t, a.berth) };
       }
-      var now = rideRail.kit ? Sim.rideFeet(s, port, G.sys, G.t, a.berth, a.entry) : null;
+      /* Built over a run of frames, RAIL_BUDGET_MS of it in each: a long way
+       * is a tenth of a second's work, and she is still coming in from
+       * outside the doors while it is done. */
+      if (rideRail.job) {
+        var t0 = performance.now(), o;
+        do { o = rideRail.job.next(); } while (!o.done && performance.now() - t0 < RAIL_BUDGET_MS);
+        if (o.done) { rideRail.job = null; rideRail.kit = o.value; }
+      }
+      var now = rideRail.kit ? Sim.rideFeet(s, port, G.sys, G.t, a.berth, a.entry, G.arrivalPose) : null;
       if (now) rideRail.at = { p: now.p, f: now.f || (rideRail.at && rideRail.at.f) || [1, 0, 0], out: now.out };
     } else if (!rideRail || rideRail.port !== port.id) return;
     /* Not on it and not in there: it is behind the hull. */

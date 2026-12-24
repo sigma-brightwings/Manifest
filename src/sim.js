@@ -6817,8 +6817,11 @@
    * so no door to be inside of, and at every ground port, whose traverser
    * and lift are the port's own. */
   var RIDE_SAMPLES = 90, RIDE_BOW = 0.15;     // m off the straight that asks for another
+  var RIDE_TURN = Math.cos(8 * Math.PI / 180); // and a heading further round than this
   var DOOR_INSIDE_M = 6;                      // m past the door's plane before she counts as in
-  function rideWay(ship, port, sys, t, berth) {
+  function rideWay(ship, port, sys, t, berth) { var g = rideWayJob(ship, port, sys, t, berth), o; do { o = g.next(); } while (!o.done); return o.value; }
+  /* The same, a sample or two at a time (main.js drawRideRail). */
+  function* rideWayJob(ship, port, sys, t, berth) {
     var Gen = global.Gen, b = portBasis(port, sys, t), g = Gen && Gen.bayGeometry ? Gen.bayGeometry(port) : null;
     if (!b || !b.entrance || port.surface || !g) return null;
     var tot = arrivalTotal(port, berth), R = (port.radius || 1) * 1000;
@@ -6850,8 +6853,9 @@
       var q = [m.p[0] - a.p[0], m.p[1] - a.p[1], m.p[2] - a.p[2]];
       var k = l > 1e-6 ? Math.max(0, Math.min(1, (q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / (l * l))) : 0;
       var bow = Math.hypot(q[0] - d[0] * k, q[1] - d[1] * k, q[2] - d[2] * k);
-      /* A corner, or the place where one of the two flags changes. */
-      if (bow > RIDE_BOW || (l > 1 && (a.car !== c.car || a.out !== c.out))) {
+      /* A corner, a turn on the spot, or the place where one of the two
+       * flags changes. */
+      if (bow > RIDE_BOW || a.f[0] * c.f[0] + a.f[1] * c.f[1] < RIDE_TURN || (l > 1 && (a.car !== c.car || a.out !== c.out))) {
         between(a, m, deep + 1); out.push(m); between(m, c, deep + 1);
       }
     }
@@ -6861,21 +6865,24 @@
       if (!s) continue;
       if (prev) between(prev, s, 0);
       out.push(s); prev = s;
+      yield;
     }
     return some && out.length > 1 ? out : null;
   }
 
   /* Where her feet are this instant in the same frame, and her heading, for
    * the carriage that is under them; `out` while she is beyond the doors of
-   * the bay she is going in by. */
-  function rideFeet(ship, port, sys, t, berth, entry) {
+   * the bay she is going in by. `pose` is stepArrival's: it knows her for
+   * outside while she is drawn in round the far side of the station, which
+   * is on the inner side of the doors' plane too. */
+  function rideFeet(ship, port, sys, t, berth, entry, pose) {
     var Gen = global.Gen, b = portBasis(port, sys, t), g = Gen && Gen.bayGeometry ? Gen.bayGeometry(port) : null;
     if (!b || !b.entrance || !g || !ship || !ship.pos) return null;
     var R = (port.radius || 1) * 1000, drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * R;
     var d = V.sub(ship.pos, b.entrance.pos), x = V.dot(ship.fwd, b.east), y = V.dot(ship.fwd, b.north), l = Math.hypot(x, y);
     var p = [V.dot(d, b.east) * 1000, V.dot(d, b.north) * 1000, V.dot(d, b.up) * 1000 - drop];
     var dr = berthDoor(port, typeof entry === 'number' ? entry : (berth || 0));
-    var beyond = !dr || (p[0] / R - dr.door[0]) * dr.normal[0] + (p[1] / R - dr.door[1]) * dr.normal[1] +
+    var beyond = !dr || !(pose && pose.enclosed) || (p[0] / R - dr.door[0]) * dr.normal[0] + (p[1] / R - dr.door[1]) * dr.normal[1] +
                         ((p[2] + drop) / R - dr.door[2]) * dr.normal[2] > -DOOR_INSIDE_M / R;
     return { p: p, f: l > 1e-3 ? [x / l, y / l, 0] : null, out: beyond };
   }
@@ -11468,7 +11475,7 @@
     setDownOnPad: setDownOnPad, padReturn: padReturn, padSpotOf: padSpotOf, padWell: padWell, PAD_WELL_R: PAD_WELL_R, abortTransfer: abortTransfer, padStandKm: padStandKm,
     beginTow: beginTow, stepTow: stepTow, towActive: towActive,
     cancelTow: cancelTow, TOW_EASE: TOW_EASE,
-    arrivalPath: arrivalPath, arrivalTotal: arrivalTotal, rideWay: rideWay, rideFeet: rideFeet,
+    arrivalPath: arrivalPath, arrivalTotal: arrivalTotal, rideWay: rideWay, rideWayJob: rideWayJob, rideFeet: rideFeet,
     /* The transfer leg's phases, the hull along them and the car they send
      * for (2026-11-09) — for the tests that hold the car to its promise. */
     routePhases: routePhases, ridePoint: ridePoint, moverAt: moverAt, CAR_EARLY: CAR_EARLY, rideWeight: rideWeight,

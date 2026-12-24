@@ -40,6 +40,35 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-24, what carries her through a station)
+
+Astra, of the docking ride: "It's probably like the invisible rail the ship
+rides while taking um, being taken down an elevator shaft into a station."
+
+- **There is a rail now, and a carriage under her on it.** Nothing was hidden:
+  nothing had ever been modelled. The lifts were there and carried her, but
+  between them, for about half of a long ride, she crossed the station's halls
+  5 to 400 m over the floor on nothing. Now a track runs the whole way from
+  inside the doors to her stand: two rails on ties, lamps along it, pylons to
+  the floor or hangers to the roof, and striped ends where it stops at a lift.
+  Where the way climbs or drops with no lift, a guide rail runs up either side
+  of her instead. The carriage waits inside the doors, takes her as she comes
+  over it, and carries her out again.
+- **It follows the ride, whatever the ride does.** It is built from the path
+  she is carried along, so a change to that path moves the track with it. It
+  leaves out anything that would stand in her own way or in a door's.
+- **Every orbital station with modelled berths has one.** Comets and farms
+  have none modelled, so they have no track; ground ports have their own
+  traverser. Only your own way in is drawn, not the traffic's, and the track
+  is scenery: a ship let go inside a station can fly through it.
+- **Cost:** built once a ride, 3 ms of it a frame, before she is inside; then
+  up to four meshes a frame, 17,000 triangles at the longest. Not yet seen on
+  the Crawler. With no GPU it is not drawn.
+- **Saves:** untouched. No random draw is made.
+- **Tests:** `test/berthrail.test.js` (every berth of a medium station of seven
+  designs) and `test/berthrailplay.test.js` (in and out in the whole game), in
+  the berths group.
+
 ### Added (2026-12-24, you fold her wings)
 
 Astra, of the wide M hulls that fold for a Carrier's berths: "Features like
