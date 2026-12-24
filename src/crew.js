@@ -505,6 +505,12 @@
     var C = global.Combat;
     var has = !!(ship && ship.turret);
     if (!has) return { turret: false, mode: 'none', traverse: 0, rate: 0 };
+    /* You, at a gunnery station with the mount in your hands (main.js,
+     * crewstation.js, 2026-12-24). Never saved: a load puts you in the
+     * pilot's seat, where the mount is the crew's again. */
+    if (ship.turretByHand) {
+      return { turret: true, mode: 'hand', traverse: 1, rate: 1, why: 'you are on it' };
+    }
     if (!needsCrew(ship)) {
       return { turret: true, mode: 'pilot', traverse: 1, rate: 1,
                why: 'one seat, everything in reach' };

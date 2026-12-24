@@ -2338,7 +2338,18 @@
     return best;
   }
 
+  /* FROM THE BRIDGE (2026-12-24). An engineering station shows the same
+   * board, and can send an engineer to a system; it cannot be one. With no
+   * engineer aboard the panels have to come off in your own hands, at the
+   * life support console or the drive's. Null, or why not. */
+  function lsFromBridge() {
+    if (!G.station || ShipSystems.engineers(G.ship) > 0) return null;
+    var it = G.walk && G.walk.plan && (G.walk.plan.ship || G.walk.plan).items.filter(function (i) { return i.kind === 'lifesupport' || i.kind === 'engine'; })[0];
+    return it ? 'No engineer aboard to send  —  patch it yourself, at the life support or drive console aft' : null;
+  }
   function lsPatch(id) {
+    var far = lsFromBridge();
+    if (far) { say(far, 4); return; }
     var r = ShipSystems.startRepair(G.ship, id);
     if (!r.ok) { say(r.why, 3); return; }
     HOOKS.sound('click');
@@ -2352,13 +2363,194 @@
     var m = G.lsConsole, n = ShipSystems.SYSTEMS.length;
     var k = e.key.toLowerCase();
     e.preventDefault();
-    if (e.key === 'Escape' || k === 'e') { closeLsConsole(); return true; }
+    if (e.repeat && (e.key === 'Escape' || k === 'e' || e.key === 'Tab')) return true;
+    if (e.key === 'Escape' || k === 'e') { if (G.station) closeStation(); else closeLsConsole(); return true; }
+    if (e.key === 'Tab' && G.station) { stationPage(); return true; }
     if (e.key === 'ArrowUp') { m.sel = (m.sel + n - 1) % n; return true; }
     if (e.key === 'ArrowDown') { m.sel = (m.sel + 1) % n; return true; }
     if (e.key === 'Enter') { lsPatch(ShipSystems.SYSTEMS[m.sel].id); return true; }
     if (/^[1-5]$/.test(e.key)) { m.sel = parseInt(e.key, 10) - 1; return true; }
     if (k === 'b') { pipBalance(); return true; }
     return true;                     // everything else is the console's too
+  }
+
+  /* ---- A CREW STATION, SAT DOWN AT (2026-12-24) ---------------------------
+   * Astra: "The players should be able to sit at one of those consoles and
+   * operate a turret remotely from that station, etc." crewstation.js is
+   * the mount and the picture; this is the seat. `G.station` is
+   *   { kind: 'gunnery', item, plan, back: {x,z,yaw}, m (the mount),
+   *     trig, latch, zoomHeld, who }
+   * while you are in it, and null otherwise. Never saved: a save is taken
+   * from the pilot's seat.
+   *
+   * THE HIRED GUNNER. Two people cannot lay one gun, so while you have it
+   * the gunner does not (turretByHand in combat.js), and whoever was in the
+   * seat gets up and stands beside you. Get up and they sit back down and
+   * the mount goes back to picking its own targets, from wherever you left
+   * it pointing. With nobody hired the seat still works: that is the case
+   * it is most use in. */
+  function stationKind(it) {
+    if (!it) return null;
+    if (it.kind === 'turret' || (it.kind === 'station' && it.role === 'gunner')) return 'gunnery';
+    if (it.kind === 'station' && it.role === 'engineer' && global.ShipSystems) return 'systems';
+    return null;
+  }
+  /* What a station's console can show, first one first. The bridges with a
+   * single console (the Tallyman, the Mule, the Dart and the rest of the
+   * medium hulls that leave the yard unarmed) have no gunnery station, and
+   * fitting one is not free: measured, it lengthens the bridge deck and
+   * pushes the Tallyman's cargo bay out of her hull. So there the
+   * engineer's console works the mount as well, on Tab - which is who the
+   * game already says slaves it to the targeting (crew.js turretCrewing). */
+  function stationPages(it, plan) {
+    var kind = stationKind(it), W = plan.ship || plan;
+    var guns = W.items.some(function (i) { return i.kind === 'station' && i.role === 'gunner'; });
+    return kind === 'systems' && G.ship.turret && !guns ? ['systems', 'gunnery'] : [kind];
+  }
+  function stationShow(kind) {
+    var st = G.station;
+    st.kind = kind; st.trig = false; st.latch = false; G.keys = {};
+    G.turretHand = null; G.ship.turretByHand = false;
+    if (kind === 'systems') { openLsConsole(); G.lsConsole.title = 'ENGINEERING  ·  SYSTEMS & POWER'; }
+    else closeLsConsole();
+  }
+  function stationPage() {
+    var st = G.station, i = st.pages.indexOf(st.kind);
+    if (st.pages.length < 2) return;
+    stationShow(st.pages[(i + 1) % st.pages.length]);
+    HOOKS.sound('click');
+  }
+  function openStation(it) {
+    if (it && it.seat) it = it.seat;                    // through whoever is sitting in it (npcFacing)
+    var kind = stationKind(it), w = G.walk;
+    if (!kind || !w || !w.ship || G.aboard || !global.CrewStation) return false;
+    /* Whoever has the seat stands up out of it, aft of you and inboard. */
+    var who = null, seat = it;
+    if (npcScene && npcScene.kind === 'ship') npcScene.people.forEach(function (p) {
+      if (p.crew && (p.station === seat || p.turret === seat)) who = p;
+    });
+    if (who) {
+      var sd = it.yaw !== undefined ? 0 : it.x < 0 ? 1 : -1;
+      who.holdAt = { x: it.x + (sd || 1) * 0.62, z: it.z - 0.55, yaw: sd ? -sd * Math.PI / 2 : 0, deck: it.deck || null };
+      if (global.Walk.standable && !global.Walk.standable(w.plan, who.holdAt.x, who.holdAt.z)) { who.holdAt.x = w.x; who.holdAt.z = w.z; }
+      who.until = 0;
+    }
+    G.keys = {};
+    G.station = { kind: kind, pages: stationPages(it, w.plan), item: it, plan: w.plan, back: { x: w.x, z: w.z, yaw: w.yaw }, who: who, trig: false, latch: false,
+                  m: G.ship.turret ? global.CrewStation.begin(G.ship, G.turretAim) : null };
+    /* Into the chair: facing the console, or the way the turret's seat
+     * faces, and your eyes come down to where a seated person's are. */
+    w.x = it.x; w.z = it.z; w.pitch = 0;
+    w.yaw = it.yaw !== undefined ? it.yaw : it.x < 0 ? -Math.PI / 2 : Math.PI / 2;
+    w.eyeDy = -0.42;
+    stationShow(kind);
+    HOOKS.sound('click');
+    return true;
+  }
+  function closeStation() {
+    var st = G.station, w = G.walk;
+    if (st && st.kind === 'systems') closeLsConsole();
+    G.station = null; G.turretHand = null;
+    if (G.ship) G.ship.turretByHand = false;
+    if (!st) return;
+    if (st.who) { st.who.holdAt = null; st.who.until = 0; }
+    if (w && w.plan === st.plan) { w.x = st.back.x; w.z = st.back.z; w.yaw = st.back.yaw; w.eyeDy = 0; }
+    G.keys = {};
+  }
+  /* Up only while you are in the seat it was opened from. */
+  function stationMayStay() {
+    var st = G.station, w = G.walk;
+    return !!(st && w && w.ship && !w.ride && !w.outside && w.plan === st.plan && !G.aboard && !G.hyper && !G.ship.crashed);
+  }
+  /* Is the console's window the mount's sight, this frame? */
+  function gunSight() {
+    var st = G.station;
+    return !!(st && st.kind === 'gunnery' && st.m && G.walk && flying() && G.viewMode === 'cockpit' && !global.CrewStation.refusal(G.ship, G));
+  }
+  function stationStep(dt) {
+    var st = G.station, CS = global.CrewStation, k = G.keys;
+    if (st.kind !== 'gunnery') return;
+    /* A turret fitted or sold since you sat down. */
+    if (!!st.m !== !!G.ship.turret) st.m = G.ship.turret ? CS.begin(G.ship, G.turretAim) : null;
+    if (!gunSight() || menuOpen()) { st.trig = false; st.latch = false; G.turretHand = null; G.ship.turretByHand = !!(st.m && gunSight()); return; }
+    var kx = (k.arrowright ? 1 : 0) - (k.arrowleft ? 1 : 0), ky = (k.arrowup ? 1 : 0) - (k.arrowdown ? 1 : 0);
+    if (kx || ky) CS.look(st.m, kx * 0.9 * dt, ky * 0.9 * dt);
+    /* As fast as a full gunner turns it, and fire control's pips on top
+     * (combat.js updateTurret: the same product). */
+    CS.step(st.m, dt, Combat.TURRET_SLEW * (global.ShipSystems ? ShipSystems.turretAim(G.ship) : 1));
+    var v = CS.view(st.m, G.ship), h = G.turretHand || (G.turretHand = {});
+    h.dir = v.f; h.aimL = v.aimL; h.muz = v.muz;
+    h.fire = st.trig || !!k[' '];
+    if (st.latch) { h.latch = true; st.latch = false; }
+    /* The barrels take turns. */
+    if ((G.turretCoolUntil || 0) !== st.cool) { st.cool = G.turretCoolUntil || 0; st.m.side = -st.m.side; }
+    G.ship.turretByHand = true;
+  }
+  function handleStationKey(e) {
+    var st = G.station, k = e.key.toLowerCase();
+    e.preventDefault();
+    if (e.repeat && (k === 'e' || k === 'enter' || k === 'escape' || k === 'z')) return;
+    if (k === 'e' || k === 'escape' || k === 'enter') { closeStation(); HOOKS.sound('click'); return; }
+    if (k === 'tab') { if (!e.repeat) stationPage(); return; }
+    if (k === 'z' && st.m) { st.m.zoom = st.m.zoom ? 0 : 1; HOOKS.sound('click'); return; }
+    /* The one flight key a gunner needs: a shot at the wrong ship starts a
+     * witness's clock, and the line that says so says Shift+H. */
+    if (k === 'h' && e.shiftKey) { Combat.hushWitness(G.sys, G, G.t, HOOKS); return; }
+    if (k === ' ' && !e.repeat) st.latch = true;        // a tap is a shot, as the mouse's is
+    G.keys[k] = true;                                   // held: Space fires, the arrows turn it
+  }
+  function stationMouse(down, btn) {
+    var st = G.station;
+    if (!st || !st.m || st.kind !== 'gunnery') return;
+    if (btn === 0) { st.trig = down; if (down) st.latch = true; }
+    else if (btn === 2) st.m.zoom = down ? 1 : 0;
+  }
+  /* What her own instruments make of what is in the ring: a scanner's
+   * reading if she carries one (combat.js scanShip), nothing invented if
+   * she does not. */
+  function stationInfo(c) {
+    if (c.kind === 'seeker') return ['Hit it and it dies out there instead of in here'];
+    var out = [], obj = c.obj, spec = obj.spec || obj, scan = Combat.scanShip ? Combat.scanShip(G.ship, spec, G.sys) : null;
+    var fac = spec.faction || obj.faction;
+    out.push((c.hostile ? 'after you' : 'not after you: a shot at it is a crime') + (fac && c.hostile ? '  ·  ' + fac : ''));
+    if (scan) out.push('hull ' + Math.round(scan.hullFrac * 100) + '%' + (scan.shieldFrac !== undefined ? '  ·  shield ' + Math.round(scan.shieldFrac * 100) + '%' : ''));
+    return out;
+  }
+  function stationCrewLine() {
+    var tc = Crew && Crew.gunnery ? Crew.gunnery(G.ship).mounts[0] : null;
+    return tc ? tc.name + ' takes the mount back when you get up' : 'Nobody else to work it: the mount is cold when you get up';
+  }
+  function gunName() {
+    var hd = Combat.HULLS && Combat.HULLS[G.ship.hullId];
+    return G.ship.shipName || (hd && hd.name) || 'your ship';
+  }
+  function drawGunSight(ctx, cam, w, h) {
+    var s = G.ship, st = G.station, tur = Combat.TURRETS[s.turret], scap = (Combat.MODULES.shield && Combat.MODULES.shield.cap) || 1;
+    Render.drawShipModel(ctx, cam, s, sunDirAt(s.pos), null, {});
+    drawOutsideWeather(ctx, cam, w, h);
+    G.hotspots = [];
+    global.CrewStation.drawSight(ctx, {
+      m: st.m, cam: cam, w: w, h: h, name: gunName(), t: G.t, now: performance.now() / 1000, fmt: fmtDist, clip: clipText,
+      list: global.CrewStation.contacts(G.sys, s, G.t), info: stationInfo, last: G.turretHand && G.turretHand.last,
+      gun: { range: tur.range, cone: Combat.AIM_CONE, charge: 1 - Math.max(0, (G.turretCoolUntil || 0) - G.t) / tur.cooldown },
+      heat: (s.heat || 0) / Sim.HEAT_LIMIT, hull: s.hullMax ? s.hullHp / s.hullMax : 1, shield: s.shield ? Math.max(0, s.shieldHp || 0) / scap : null,
+      helm: G.walk.helm ? G.walk.helm + ' has the helm' : 'Nobody at the helm: she coasts', crew: stationCrewLine(),
+      message: G.message && performance.now() < G.messageUntil ? G.message : null, tab: st.pages.length > 1 ? 'systems' : null
+    });
+    drawIconBar(ctx, w, h);
+  }
+  function drawGunBoard(ctx, w, h) {
+    var s = G.ship, no = global.CrewStation.refusal(s, G) || { head: 'SIGHT DARK', why: 'Back to F1, the flight view, to use it.' };
+    var gq = Crew && Crew.gunnery ? Crew.gunnery(s) : null, lines = [];
+    if (gq && gq.mounts[0] && s.turret) lines.push('On the turret: ' + gq.mounts[0].name);
+    if (gq && gq.cool) lines.push(gq.cool.name + ', a cool hand: the forward guns run ' + Math.round((1 - gq.heatMul) * 100) + '% cooler and draw ' + Math.round((1 - gq.powerMul) * 100) + '% less');
+    if (gq && gq.mark) lines.push(gq.mark.name + ', a marksman: they hit ' + Math.round((gq.dmgMul - 1) * 100) + '% harder, in a ' + Math.round((gq.coneMul - 1) * 100) + '% wider cone');
+    if (!lines.length) lines.push('No gunner signed on. One here runs the forward guns cooler or truer, by their knack: hire at a crew hall.');
+    var cools = G.gunCool || {};
+    var guns = Combat.fittedList(s).filter(function (e) { return e.item.kind === 'gun'; }).slice(0, 6).map(function (e) {
+      return { name: e.item.name, group: String(Combat.groupOf ? Combat.groupOf(s, e.key) : 'a').toUpperCase(), k: 1 - Math.max(0, (cools[e.key] || 0) - G.t) / (e.item.cooldown || 1) };
+    });
+    global.CrewStation.drawBoard(ctx, { w: w, h: h, panel: panel, clip: clipText, name: gunName(), head: no.head, why: no.why, guns: guns, lines: lines, tab: G.station.pages.length > 1 ? 'systems' : null });
   }
 
   /* ---- THE LIFT'S PANEL (2026-12-22) ---------------------------------------
@@ -2546,7 +2738,7 @@
 
   function drawLsConsole(ctx, w, h) {
     var SS = global.ShipSystems, s = G.ship, m = G.lsConsole;
-    if (!SS || !s || !G.walk || !G.walk.ship || G.aboard) { closeLsConsole(); return; }
+    if (!SS || !s || !G.walk || !G.walk.ship || G.aboard) { if (G.station) closeStation(); closeLsConsole(); return; }
     var pw = Math.min(680, w - 32), ph = pw < 600 ? 470 : 450;   // the effects row wraps to three lines when narrow
     ph = Math.min(ph, h - 40);
     var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
@@ -2555,7 +2747,7 @@
     var x0 = px + 20, y = py + 30;
     ctx.font = 'bold 15px ui-monospace, monospace';
     ctx.fillStyle = '#ffe6a8';
-    ctx.fillText('LIFE SUPPORT & SYSTEMS', x0, y);
+    ctx.fillText(m.title || 'LIFE SUPPORT & SYSTEMS', x0, y);
     ctx.textAlign = 'right';
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#9fb6d4';
@@ -2707,7 +2899,7 @@
     var yc = SS.yardCost(s);
     ctx.font = '11px ui-monospace, monospace';
     ctx.fillStyle = '#6f84a3';
-    ctx.fillText(clipText('↑ ↓ pick  ·  Enter patch  ·  Esc close' +
+    ctx.fillText(clipText('↑ ↓ pick  ·  Enter patch  ·  Esc ' + (G.station ? 'stand up' : 'close') + (G.station && G.station.pages.length > 1 ? '  ·  Tab the turret' : '') +
                           (yc ? '  ·  the yard: ' + fmtCredits(yc) + ' to make it all whole' : ''), Math.floor((pw - 40) / 6.7)),
                  x0, py + ph - 14);
     ctx.restore();
@@ -3221,6 +3413,7 @@
    * on firing at nothing because the release never arrived is the worst
    * possible version of this bug. */
   function releaseTriggers() {
+    if (G.station) { G.station.trig = false; G.station.latch = false; }
     if (!G.trigger) return;
     G.trigger.a = false; G.trigger.b = false;
     /* Latches go too. Letting go because the window was lost or the mode
@@ -3336,6 +3529,7 @@
        * update() does that on the next frame, and a key can arrive before
        * one - and then it is the game's key, not a hidden window's. */
       if (G.radio && !radioMayStay()) closeRadio();
+    if (G.station && !stationMayStay()) closeStation();
       if (radioHeld && e.repeat && e.key.toLowerCase() === radioHeld) { e.preventDefault(); return; }
       if (!e.repeat) radioHeld = null;
       if (G.radio && !G.hyper && global.Radio) {
@@ -3450,7 +3644,7 @@
           /* F1 twice: already flying, so the second press flips between the
            * cockpit and the exterior chase camera. One key, both ways of
            * looking at your own ship. */
-          else if (fkIdx === 0 && flying()) toggleView();
+          else if (fkIdx === 0 && flying()) { if (!G.station) toggleView(); }     // in a station's seat the view is the console's
           else selectPanel(fkIdx);
         }
         return;
@@ -3469,6 +3663,8 @@
       /* The life support console takes the rest of the keyboard while it
        * is up, the number row included (1-5 pick a system). */
       if (G.lsConsole && !G.hyper) { handleLsConsoleKey(e); return; }
+      /* So does a crew station, while you are in its seat (2026-12-24). */
+      if (G.station && !G.hyper && flying()) { handleStationKey(e); return; }
       if (rockPanelOp()) { rockPanelKey(e); return; }
       /* The number row mirrors the function keys. 0 is the tenth mode
        * because it sits where a 10 key would if keyboards had one. */
@@ -3540,6 +3736,7 @@
           G.keys.crouch = true; e.preventDefault(); return;
         }
         G.keys[wk] = true;
+        if (wk === 't' && !e.repeat && G.walk.near && G.walk.near.talkTo && !G.talk) { openTalk(G.walk.near.talkTo); return; }
         /* A repeat is passed on as `held` (slice 1's guard, 2026-12-20): a
          * held E that comes to rest on the set must not open it, even
          * with no press of its own to have set radioHeld. */
@@ -4083,6 +4280,9 @@
       }
 
       var btn = mouseButton(e);
+      /* In a gunnery seat the buttons are that mount's: fire, and magnify.
+       * They must not also be the forward guns' second group. */
+      if (G.station && !G.lsConsole && flying() && !menuOpen()) { stationMouse(true, btn); return; }
       if (weaponsLive()) {
         /* The latch is what makes a TAP fire. Held state is read once per
          * frame, so a press and release inside one frame — a quick click,
@@ -4139,6 +4339,7 @@
        * used to catch the side button too, so launching a missile mid-burst
        * cut your own guns. */
       var up = mouseButton(e);
+      if (G.station) stationMouse(false, up);
       if (up === 2) G.trigger.b = false;
       else if (up === 0) G.trigger.a = false;
       if (G.nodeDrag) { G.nodeDrag = null; G.nodeStale = 0; }
@@ -4197,6 +4398,16 @@
       if (G.eva && flying() && !menuOpen() && global.Eva) {
         if (pointerLocked()) global.Eva.look(G.eva, (e.movementX || 0) * WALK_LOOK, -(e.movementY || 0) * WALK_LOOK);
         else if (dragging) global.Eva.look(G.eva, (e.clientX - lastX) * 0.0045, -(e.clientY - lastY) * 0.0045);
+        lastX = e.clientX; lastY = e.clientY;
+        return;
+      }
+      /* In a gunnery seat the mouse is the mount's. Finer than a head's
+       * turn, because what it is laid on is a few pixels across. */
+      if (G.station && flying() && !menuOpen()) {
+        if (gunSight()) {
+          if (pointerLocked()) global.CrewStation.look(G.station.m, (e.movementX || 0) * WALK_LOOK * 0.6, -(e.movementY || 0) * WALK_LOOK * 0.6);
+          else if (G.station.trig || dragging) global.CrewStation.look(G.station.m, (e.clientX - lastX) * 0.003, -(e.clientY - lastY) * 0.003);
+        }
         lastX = e.clientX; lastY = e.clientY;
         return;
       }
@@ -7334,7 +7545,7 @@
   function walkLookWanted() {
     if (G.freeLook && G.viewMode === 'cockpit' && !G.walk && flying() && !menuOpen() &&
         !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
-    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel);
+    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel && (!G.station || gunSight()));
   }
   /* `ask` only from inside an input event; every frame only ever lets go. */
   function syncPointerLock(ask) {
@@ -9473,8 +9684,12 @@
            * carried (advanceRide below). */
           if (G.walk.ship && G.walk.plan && G.walk.plan.ship && G.walk.plan.ship.launch && global.ShipDeck.berthStep)
             global.ShipDeck.berthStep(G.walk.plan.ship, dtReal);
+          if (G.station && !stationMayStay()) closeStation();
           if (G.walk.ride) advanceRide(dtReal, npcHold);
-          else {
+          else if (G.station) {
+            stationStep(dtReal);
+            if (global.ShipDeck) global.ShipDeck.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
+          } else {
             global.Walk.step(G.walk, G.keys, dtReal);
             if (G.walk.ship) { rampWalk(); rideLift(); stepWalk(); }
             else if (G.walk.plan.hangar) hangarWalk();
@@ -9519,6 +9734,7 @@
      * than Esc: you sat down, rode the lift, a load put you in the seat,
      * you boarded her, or the jump began (radioMayStay). */
     if (G.radio && !radioMayStay()) closeRadio();
+    if (G.station && !stationMayStay()) closeStation();
     /* (The airlock's step is above the walker now: 2026-12-12.) */
     updateTalk();
     /* In the seat, the bridge door slides shut behind you. */
@@ -12173,6 +12389,15 @@
        * ship's frame, through the same projection as the seat. */
       /* In the suit, the eye is your helmet's, in nobody's frame. */
       if (G.eva) cam.buildFree(G.eva.pos, G.eva.f, G.eva.u, w, h - FBAR_H);
+      /* In a gunnery seat with the sight live, it is the mount's. */
+      else if (gunSight()) {
+        var gv = global.CrewStation.view(G.station.m, G.ship);
+        cam.cockpitFov = 2 * Math.atan(Math.tan(cam.cockpitFov / 2) / gv.zoom);
+        cam.buildFree(gv.eye, gv.f, gv.u, w, h - FBAR_H);
+        /* The middle of the console's window, which is above the middle of
+         * the screen: the plate under it holds the dials. */
+        cam.cy -= Math.min(52, (h - FBAR_H) * 0.08);
+      }
       else if (shipWalkGpu()) cam.buildWalker(cockpitShip(), G.walk, G.walk.plan.floorY + (G.walk.rideDy || 0) +
                                          (G.walk.dy || 0) + (G.walk.eyeDy || 0), w, h - FBAR_H);
       else {
@@ -12227,7 +12452,8 @@
      * the two cannot be one object rebuilt in between. */
     var walkCam = null;
     if (seaWalk || bayWalk) { walkCam = cam; cam = buildSeaWalkCam(cam, w, h); }
-    if (G.walk && flying() && !G.title && global.Walk && !shipWalkGpu() && !seaWalk && !bayWalk) {
+    var gunCam = gunSight();
+    if (G.walk && flying() && !G.title && global.Walk && !shipWalkGpu() && !seaWalk && !bayWalk && !gunCam) {
       if (glLive()) { ctx.clearRect(0, 0, w, h); global.GLWorld.begin(ROCK_CLEAR); }
       /* With the GPU the station deck is drawn on the world layer like your
        * ship's rooms, so the people on it can stand in it (2026-10-25). */
@@ -12336,7 +12562,7 @@
        * chart, not a view. */
       /* (Not down the stair into a cockpit below her deck: shipdeck.js RAISED.) */
       var downStr = G.walk && G.walk.plan && G.walk.plan.raised && global.ShipDeck.floorAt(G.walk.plan, G.walk.x, G.walk.z) < -0.05;
-      if ((G.walk && (G.walk.outside || (G.walk.ship && (G.walk.dy || 0) < -0.3 && !downStr))) || G.eva || seaWalk || bayWalk) { mainCtx = ctx; ctx = offscreenCtx(w, h, ps); }
+      if ((G.walk && (G.walk.outside || (G.walk.ship && (G.walk.dy || 0) < -0.3 && !downStr))) || G.eva || seaWalk || bayWalk || gunCam) { mainCtx = ctx; ctx = offscreenCtx(w, h, ps); }
       /* HOW MUCH LIGHTNING TO DRAW, decided by the clock rather than by
        * the weather. A stroke lasts about a tenth of a second; at warp the
        * frames are seconds or minutes apart, so sampling it would give
@@ -12721,6 +12947,9 @@
 
     /* Weapons fire, missiles and explosions render regardless of the
      * traffic toggle: Y hides the timetable, not the fight. */
+    /* ...and the mount's sight is not a chart either, but the fight is the
+     * one thing in it: that much is drawn on the screen. */
+    if (gunCam && mainCtx) { ctx = mainCtx; mainCtx = null; }
     drawCombatFx(ctx, cam);
 
     /* The rift laid over the real sky — opening ahead in the charge,
@@ -12743,6 +12972,7 @@
     /* Each of these early returns skips drawHUD, which is where the menu is
      * drawn - so before 2026-11-19 the pause menu was open but invisible in
      * the suit and on foot aboard. They draw it themselves now. */
+    if (gunCam) { drawGunSight(ctx, cam, w, h - FBAR_H); if (G.menu) drawPauseMenu(ctx, w, h); return; }
     if (G.eva) { drawOutsideWeather(ctx, cam, w, h); drawEvaView(ctx, cam, w, h); if (G.menu) drawPauseMenu(ctx, w, h); return; }
     if (G.viewMode === 'cockpit') drawCockpitView(ctx, cam, w, h);
     else {
@@ -15825,6 +16055,7 @@
   }
 
   function drawCombatFx(ctx, cam) {
+    var gunCam = gunSight();                 // the turret's own sight: real muzzles, not the seat's
     var i, a, b;
     var nowS = performance.now() / 1000;
 
@@ -15848,7 +16079,8 @@
          * the barrel if the cockpit view drew a hull. Outside, the real
          * emitters are used — out there you can see the guns. */
         var mz = beam.muzzle;
-        if (beam.fromShip && mz && G.viewMode === 'cockpit') {
+        var fromSeat = G.viewMode === 'cockpit' && !gunCam;
+        if (beam.fromShip && mz && fromSeat) {
           /* Just below the instrument deck — deckTop() is already this
            * file's answer to "where the screen stops belonging to the
            * world", so the tracer emerges from behind the panels rather
@@ -15870,7 +16102,7 @@
          * 5-16 m past the nose on a small hull, 61 m on a Crawler (Astra's
          * screenshot, the beams meeting in clear air ahead of her), 84 m
          * on a Capital. */
-        var mzFrame = G.viewMode === 'cockpit' ? cockpitShip() : G.ship;
+        var mzFrame = fromSeat ? cockpitShip() : G.ship;
         var origin = (beam.fromShip && mz)
           ? Render.localToWorld(mzFrame, mz.r, mz.u, mz.f)
           : (beam.src && beam.src.pos) ? beam.src.pos
@@ -15888,6 +16120,11 @@
          * (combat.js fireOne, WHAT IT ENDED ON IS MOVING). */
         if (beam.target && beam.target.vel && beam.target.t0 !== undefined) {
           far = V.addScaled(beam.target.pos, beam.target.vel, G.t - beam.target.t0);
+        }
+        /* Laid by hand (combat.js turretByHand) it runs down the mount's own
+         * barrel, not down her nose. */
+        else if (beam.fromShip && beam.range && beam.aimL) {
+          far = Render.localToWorld({ pos: origin, right: G.ship.right, up: G.ship.up, fwd: G.ship.fwd }, beam.aimL.r * beam.range, beam.aimL.u * beam.range, beam.aimL.f * beam.range);
         }
         else if (beam.fromShip && beam.range) far = V.addScaled(origin, G.ship.fwd, beam.range);
         a = cam.project(origin); b = cam.project(far);
@@ -15989,7 +16226,7 @@
          * panels. Big enough that it spills up over the deck's edge and
          * lights the bottom of the glass, which is what a gun going off
          * under your feet looks like from inside. */
-        var seatFlash = (beam.fromShip && G.viewMode === 'cockpit') ? SEAT_FLASH_PX : 0;
+        var seatFlash = (beam.fromShip && fromSeat) ? SEAT_FLASH_PX : 0;
         var hitP = { x: ex, y: ey, scale: b.scale, depth: b.depth };
 
         if (beam.variety === 'beam') {
@@ -19096,6 +19333,18 @@
     if (!p) return;
     var it = G.walk.near, d = Math.hypot(p.x - G.walk.x, p.z - G.walk.z);
     if (it && Math.hypot(it.x - G.walk.x, it.z - G.walk.z) < d) return;
+    /* YOUR OWN HAND IN A SEAT YOU COULD TAKE (2026-12-24). They sit right
+     * on top of the station, so E only ever talked to them and the console
+     * could not be reached with anybody on watch - which is when it is most
+     * likely to matter. E takes the seat and they get up; T talks. */
+    var seatOf = p.crew && !G.aboard && p.task && p.task.station && p.sit > 0.3 ? (p.turret || p.station) : null;
+    if (seatOf && stationKind(seatOf)) {
+      var over = Object.create(seatOf);
+      over.label = seatOf.label + '  (' + p.name + ' gets up)     T  —  Talk to ' + p.name;
+      over.seat = seatOf; over.talkTo = p;
+      G.walk.near = over;
+      return;
+    }
     G.walk.near = { kind: 'npc', label: 'Talk to ' + p.name, npc: p, x: p.x, z: p.z };
   }
 
@@ -20042,37 +20291,17 @@
         say(took ? 'Back in the seat  —  you have her, ' + took + ' stands down' : 'Back in the seat', 3);
         return;
       }
-      /* A gunnery console says what the gunners on it are doing for the
-       * forward guns (crew.js gunnery, 2026-10-25). */
-      if (it.kind === 'station' && it.role === 'gunner' && Crew && Crew.gunnery) {
-        var gq = Crew.gunnery(G.ship), lines = [];
-        if (gq.cool) lines.push(gq.cool.name + ', a cool hand: guns run ' + Math.round((1 - gq.heatMul) * 100) + '% cooler and draw ' + Math.round((1 - gq.powerMul) * 100) + '% less');
-        if (gq.mark) lines.push(gq.mark.name + ', a marksman: ' + Math.round((gq.dmgMul - 1) * 100) + '% harder, a ' + Math.round((gq.coneMul - 1) * 100) + '% wider cone');
-        say(lines.length ? 'Gunnery  —  ' + lines.join('  ·  ')
-                         : (gq.mounts.length ? 'Gunnery  —  your gunner is on the turret; a second one would sit here'
-                                             : 'Gunnery  —  nobody on it; a gunner here runs the forward guns cooler or truer, by their knack'), 7);
-        return;
-      }
-      if (it.kind === 'station') {
-        var who = Crew && Crew.aboard ? Crew.aboard(G.ship).filter(function (c) { return c.role === it.role; }) : [];
-        say(who.length
-            ? (who.length === 1 ? who[0].name : who.length + ' ' + (Crew.ROLES && Crew.ROLES[it.role] ? Crew.ROLES[it.role].name.toLowerCase() + 's' : 'crew'))
-              + ' signed on for this station  —  they stand it when they are on watch'
-            : 'Nobody signed on to stand this watch  —  hire at a crew hall', 6);
-        return;
-      }
+      /* A gunnery station, or the turret's own seat: sit down at it
+       * (2026-12-24, openStation). What it used to say about the gunners
+       * (crew.js gunnery, 2026-10-25) is on its board. Not on a held E:
+       * the same E stands you up again. */
+      if (stationKind(it)) { if (!held) openStation(it); return; }
       /* The rooms added 2026-10-25. */
       var hands = function (role) { return Crew && Crew.present ? Crew.present(G.ship).filter(function (c) { return c.role === role; }) : []; };
       if (it.kind === 'copilot') {
         var cp = hands('pilot');
         say(cp.length ? cp[0].name + '\'s seat  —  they take the helm when you get up'
                       : 'The co-pilot\'s seat  —  empty; she flies with one, and a pilot from a crew hall would sit here', 6);
-        return;
-      }
-      if (it.kind === 'turret') {
-        var tc = Crew && Crew.turretCrewing ? Crew.turretCrewing(G.ship) : null;
-        say(tc && tc.who ? 'The turret  —  ' + tc.why
-                         : 'The turret  —  nobody on it; your best gunner sits here, or a good engineer can slave it from below', 6);
         return;
       }
       /* At a reactor's glass (shipdeck.js, the reactor block and the naval
@@ -20085,7 +20314,13 @@
                      : 'Reactor at ' + Math.round(rxP * 100) + ' %' + (rxBase.docked ? '  —  her hotel load, at the berth' : '  —  the rods follow the drive'), 5);
         return;
       }
-      if (it.kind === 'engine') { say('The drive console  —  reactor temperature, flow, and a log the engineers keep by hand', 5); return; }
+      /* THE DRIVE CONSOLE (2026-12-24) used to say it had a reactor's
+       * temperature on it and show nothing. It is the same board as life
+       * support's, and as good a place to take a panel off. */
+      if (it.kind === 'engine') {
+        if (global.ShipSystems) { openLsConsole(); G.lsConsole.title = 'DRIVE  ·  SYSTEMS & POWER'; }
+        return;
+      }
       /* THE LIFE SUPPORT CONSOLE (systems.js, 2026-11-09): every system's
        * health, the air, the patch in hand, and the power board. */
       if (it.kind === 'lifesupport') { openLsConsole(); return; }
@@ -20384,7 +20619,7 @@
     }
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    var it = (G.talk || bl) ? null : G.walk.near;
+    var it = (G.talk || bl || G.station) ? null : G.walk.near;
     if (it) {
       ctx.fillStyle = 'rgba(6,16,22,0.8)';
       var line = 'E  —  ' + it.label;
@@ -20410,7 +20645,7 @@
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText(title, w / 2, 22);
     ctx.fillStyle = 'rgba(180,240,255,0.55)';
-    ctx.fillText('WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
+    if (!G.station) ctx.fillText('WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
     if (G.message && performance.now() < G.messageUntil) {
       ctx.font = 'bold 14px ui-monospace, monospace';
       var mw = ctx.measureText(G.message).width;
@@ -20437,6 +20672,8 @@
     if (G.radio) drawRadio(ctx, w, h);
     /* And the lift's panel (2026-12-22). */
     if (G.liftPanel) drawLiftPanel(ctx, w, h);
+    /* And a crew station's console, where there is no sight to look down. */
+    if (G.station && G.station.kind === 'gunnery') drawGunBoard(ctx, w, h - FBAR_H);
     drawRockPanel(ctx, w, h - FBAR_H);
     if (G.walk && G.walk.habitat) drawLiftFade(ctx, w, h - FBAR_H);
   }

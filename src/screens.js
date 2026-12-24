@@ -4621,6 +4621,7 @@
       var head = man.mode === 'manned' ? 'TURRET MANNED'
                : man.mode === 'slaved' ? 'TURRET SLAVED — half traverse, two thirds rate'
                : man.mode === 'pilot'  ? 'TURRET WORKED FROM THE SEAT'
+               : man.mode === 'hand'   ? 'TURRET IN YOUR HANDS'
                : 'TURRET COLD — nobody on it';
       row(head, man.why, function () {}, true,
           { hot: man.mode === 'manned' || man.mode === 'pilot' });
