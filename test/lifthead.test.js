@@ -264,14 +264,17 @@ try {
     if (!mv || !mv.head) { headless.push(id); return; }
     const before = rides;
     const F = frame(mv), fz = mv.head.floor, L = mv.level;
-    if (Math.abs(R.moverPose(mv, null, st.radius) - mv.head.s) > 1e-9) drawn.push(id);
+    /* At rest: up in the floor at its head, or in its recess where its
+     * foot is one (the cradles; Astra, 2026-12-24: "Wait at the bottom"). */
+    const restS = mv.foot ? mv.foot.s : mv.head.s;
+    if (Math.abs(R.moverPose(mv, null, st.radius) - restS) > 1e-9) drawn.push(id);
     for (let b = 0; b < n; b++) {
       if (!Gen.berthRoute(st, b)) continue;
       const p = Sim.arrivalPath(st, b);
       if (!p || p.rideMover !== mv.node) continue;
       rides++;
       const tag = id + ' b' + b;
-      if (Math.abs(p.rideHome - mv.head.s) > 1e-9) away.push(tag);
+      if (Math.abs(p.rideHome - restS) > 1e-9) away.push(tag);
       /* The head end is the one that is not the foot. */
       const head = p.rideFoot === 1 ? 0 : 1;
       const k = p.rideAt, pl = [p[p.length - 2]].concat(p.through, [p[p.length - 1]]);
@@ -289,7 +292,7 @@ try {
   check('at the top she stands a standoff over the hall floor', perched.length === 0, perched.join(', '));
   check('on and off the car at the top is level', tilted.length === 0, tilted.join(', '));
   check('and her stub off it ends on the floor past the car', offFloor.length === 0, offFloor.join(', '));
-  check('a car nobody has sent for rests flush in the floor', drawn.length === 0, drawn.join(', '));
+  check('a car nobody has sent for rests flush in the floor (a cradle\'s in its recess)', drawn.length === 0, drawn.join(', '));
   check('and a ride sends for it from there', away.length === 0, away.join(', '));
 
   /* ---- 4. THE SAME MODEL, THE SAME HEAD AND LANDING --------------------- */

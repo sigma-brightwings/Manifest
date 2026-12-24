@@ -338,9 +338,13 @@ try {
    * where there is one. What 2026-12-20 asked for is held at either end:
    * flush with a floor, and neither blast door held open. Render
    * REST_AT_HEAD turns the rule round; if Astra does, `restAt` below is
-   * the line to turn with it. */
-  console.log('--- a car nobody has sent for rests flush in a floor: at its head if it has one, else in its recess ---');
-  const restAt = function (mv) { return mv.head || mv.foot; };
+   * the line to turn with it.
+   *
+   * 2026-12-24: Astra did, for the cradles: "Wait at the bottom". A car
+   * with a recess at its foot rests in it, head or no head (Render
+   * moverHome); only arm A, whose foot is a landing, waits at its head. */
+  console.log('--- a car nobody has sent for rests flush in its recess, behind shut doors, head or no head ---');
+  const restAt = function (mv) { return mv.foot; };
   const atHead = {}, atFoot = {};
   let rests = 0, proud = [], ajar = [], awayHome = [];
   let worstRest = 0;
@@ -379,7 +383,7 @@ try {
     }
   });
   check('there are recessed cars to look at', rests > 0, rests + '');
-  check('the cradles\' rest at their heads, the spines\' and the skimmers\' in their recesses',
+  check('the cradles have heads, the spines and the skimmers none; all rest in their recesses',
         !!atHead.cradle && !atFoot.cradle && !!atFoot.spine && !!atFoot.skimmer && !atHead.spine && !atHead.skimmer,
         'head: ' + Object.keys(atHead).join(', ') + '; recess: ' + Object.keys(atFoot).join(', '));
   check('at rest its deck is flush with the floor of the end it rests at', proud.length === 0,

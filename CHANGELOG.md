@@ -131,6 +131,14 @@ that looked worse was the tear, not the tunnel.
 
 The rest of Astra's playtest of 1.9.0 (2026-12-23).
 
+### Changed (2026-12-24)
+
+- **A cradle station's empty cargo lift waits at the bottom again,** in its
+  recess behind shut blast doors, as it did before 1.9.0's playtest fixes.
+  Astra: "Wait at the bottom". It still comes all the way up flush with the
+  hall floor when a ship rides it. The cylinders' arm A lift still waits up
+  in the hall floor. Saves are unaffected.
+
 ### Fixed
 
 - **A cradle station's cargo lift comes all the way up to its hall.** Astra:
