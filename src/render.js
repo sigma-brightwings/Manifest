@@ -7862,7 +7862,7 @@
     var f = frame && frame.hullId ? hullFit(frame) : null;
     return f && f.gearExt && lengthKm > 0 ? f.gearExt / (lengthKm * 1000) : 0;
   }
-  function drawHullGear(ctx, cam, frame, mesh, lengthKm, sunDir, tint, travel) {
+  function drawHullGear(ctx, cam, frame, mesh, lengthKm, sunDir, tint, travel, wing) {
     var parts = mesh && mesh.gear;
     if (!parts || !parts.length) return;
     tuckGear(mesh);
@@ -7870,7 +7870,7 @@
 
     for (var i = 0; i < parts.length; i++) {
       var p = parts[i];
-      var pose = gearPose(p, travel), ang = pose.ang, q = pose.piv;
+      var pose = gearPose(p, travel), ang = pose.ang, q = wing ? wingRide(frame.hullId, p, pose.piv, wing) : pose.piv;
 
       /* Pivot and axis are given in the hull's own axes, so both are
        * resolved against the ship's CURRENT attitude every frame rather
@@ -7944,13 +7944,13 @@
     gearMeshes(mesh, travel, extU).forEach(function (m) { for (var i = 0; i < m.v.length; i++) out.push(m.v[i]); });
     return out;
   }
-  function gearMeshes(mesh, travel, extU) {
+  function gearMeshes(mesh, travel, extU, hullId, wing) {
     var parts = mesh && mesh.gear, out = [];
     if (!parts || !parts.length) return out;
     tuckGear(mesh);
     for (var i = 0; i < parts.length; i++) {
       var p = parts[i];
-      var pose = gearPose(p, travel), ang = pose.ang, piv = pose.piv;
+      var pose = gearPose(p, travel), ang = pose.ang, piv = wing ? wingRide(hullId, p, pose.piv, wing) : pose.piv;
       var a = p.axis;
       var k = { x: a[0], y: a[1], z: a[2] };
       var c = Math.cos(ang), s = Math.sin(ang), kd = 1 - c;
@@ -7971,6 +7971,78 @@
       out.push({ v: vs, f: p.mesh.f || [] });
     }
     return out;
+  }
+
+  /* ---- HER WINGS, FOLDING (2026-12-24) ------------------------------------
+   * shipdeck.js wingRig cuts her up once; this draws the pieces where they
+   * are. `wingTravel` is what sim.js eases and `wingsFolded` the switch, as
+   * the gear has it, so a ship with neither - traffic, a wreck - has her
+   * wings open, and one parked folded in a berth reads as folded.
+   *
+   * With her wings OPEN nothing here runs: she is the one mesh she always
+   * was, so every hull that cannot fold, and every one that has not, costs
+   * exactly what it did. */
+  function wingTravelOf(ship) {
+    var SD = global.ShipDeck;
+    if (!ship || !SD || !SD.wingHow || !SD.wingHow(ship.hullId)) return 0;
+    if (typeof ship.wingTravel === 'number') return ship.wingTravel;
+    return ship.wingsFolded ? 1 : 0;
+  }
+  /* One rig per mesh she is drawn with (her guns, her ramp's well and her
+   * canopy's each make one), kept for as long as that mesh is: gl.js keeps
+   * a piece's buffers on the piece, so the pieces must be the same objects
+   * every frame. The fold's lines are at her own fitted length, and a ship
+   * drawn longer than that is folded at the same places of her model. */
+  var WING_RIGS = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function wingRigOf(mesh, hullId) {
+    var SD = global.ShipDeck, f = global.HullFit && global.HullFit[hullId];
+    if (!WING_RIGS || !SD || !SD.wingRig || !mesh || !f || !f.len) return null;
+    var per = WING_RIGS.get(mesh);
+    if (!per) { per = {}; WING_RIGS.set(mesh, per); }
+    if (per[hullId] === undefined) per[hullId] = SD.wingRig(mesh, hullId, f.len);
+    return per[hullId];
+  }
+  /* A leg's hinge, carried in by the wing it hangs from (wingCarry). */
+  function wingRide(hullId, part, piv, t) {
+    var SD = global.ShipDeck, f = global.HullFit && global.HullFit[hullId];
+    var dx = SD && SD.wingCarry && f && f.len ? SD.wingCarry(hullId, part.pivot[0] * f.len, t) / f.len : 0;
+    return dx ? [piv[0] + dx, piv[1], piv[2]] : piv;
+  }
+  function drawWings(ctx, cam, ship, rig, t, L, sunDir, tint, paint) {
+    var SD = global.ShipDeck, R = ship.right, U = ship.up;
+    for (var i = 0; i < rig.panels.length; i++) {
+      var q = rig.panels[i], p = SD.wingPose(rig.hullId, q.side, q.n, q.hinge, t);
+      var x = p.tx / rig.mPer * L, y = p.ty / rig.mPer * L;
+      /* A new frame each: gl.js keeps the vectors until it draws. */
+      var fr = { pos: V.addScaled(V.addScaled(ship.pos, R, x), U, y), fwd: ship.fwd,
+                 right: V.addScaled(V.scale(R, p.cos), U, p.sin), up: V.addScaled(V.scale(U, p.cos), R, -p.sin) };
+      if (gpuWorld() && global.GLWorld.queueMesh(cam, fr, q.mesh, L, sunDir, ship.reentryGlow || 0, ship.windDir, undefined, paint)) continue;
+      PAINT_NOW = paint;
+      try { paintMesh(ctx, cam, fr, q.mesh, L, sunDir, tint); }
+      finally { PAINT_NOW = null; }
+    }
+  }
+  /* The hull something solid meets, wings where they are to the nearer end:
+   * she is folded or she is open, and the six seconds between are nobody's
+   * footing. Kept on the rig. */
+  function wingSolidMesh(mesh, ship) {
+    if (!(wingTravelOf(ship) >= 0.5)) return mesh;
+    var rig = wingRigOf(mesh, ship.hullId);
+    if (!rig) return mesh;
+    return rig.folded || (rig.folded = global.ShipDeck.wingSolid(rig, 1));
+  }
+  /* Half her span as her wings are now, as a share of half her span open:
+   * where her wingtips leave the air (main.js stepContrails). */
+  function wingSpanShare(ship) {
+    var t = wingTravelOf(ship);
+    if (!(t > 0)) return 1;
+    var rig = wingRigOf(hullPreviewMesh(ship.hullId, null), ship.hullId);
+    if (!rig) return 1;
+    if (!rig.half) {
+      var far = function (m) { var x = 0; for (var i = 0; i < m.v.length; i++) x = Math.max(x, Math.abs(m.v[i][0])); return x; };
+      rig.half = [far(global.ShipDeck.wingSolid(rig, 0)), far(global.ShipDeck.wingSolid(rig, 1))];
+    }
+    return 1 + (rig.half[1] / rig.half[0] - 1) * t;
   }
 
   /* How far this ship's gear has actually travelled. `gearTravel` is what
@@ -8086,14 +8158,18 @@
      * ramp is out - the one you can look up into. */
     var cutBox = well ? wellBox(ship, well) : (ramp && ramp.lockBox && gpuWorld()) ? wellBox(ship, { well: ramp.lockBox }) : null;
     if (cutBox) global.GLWorld.setCutaway({ box: cutBox });
-    if (!(gpuWorld() && global.GLWorld.queueMesh(cam, ship, mesh, L, sunDir,
+    /* Her wings, if they are anywhere but open (wingRig): her body here,
+     * and each section of wing after it, painted as she is. */
+    var wt = wingTravelOf(ship), rig = wt > 0 ? wingRigOf(mesh, ship.hullId) : null, skin = rig ? rig.body : mesh;
+    if (!(gpuWorld() && global.GLWorld.queueMesh(cam, ship, skin, L, sunDir,
                                                  ship.reentryGlow || 0, ship.windDir,
                                                  undefined, pr))) {
       PAINT_NOW = pr;
-      try { paintMesh(ctx, cam, ship, mesh, L, sunDir, tint); }
+      try { paintMesh(ctx, cam, ship, skin, L, sunDir, tint); }
       finally { PAINT_NOW = null; }
     }
     if (cutBox) global.GLWorld.setCutaway(CUT_NOW);
+    if (rig) drawWings(ctx, cam, ship, rig, wt, L, sunDir, tint, pr);
     if (well) {
       if (well.glass.f.length) global.GLWorld.queueMesh(cam, ship, well.glass, L, sunDir, 0, null, HULL_GLASS_ALPHA);
     }
@@ -8101,7 +8177,7 @@
      * They are the coldest thing on the ship — the last part to see air on
      * the way down and the first thing a pad touches — and giving them the
      * hull's re-entry glow would light them up before the nose. */
-    drawHullGear(ctx, cam, ship, mesh, L, sunDir, tint, gearTravelOf(ship));
+    drawHullGear(ctx, cam, ship, mesh, L, sunDir, tint, gearTravelOf(ship), rig ? wt : 0);
     popSurface(prevS);
     /* Her hull-side windows, lit, on her skin (hullwindows.js): for a hull
      * whose rooms are already planned - this view's (`win`) or one built
@@ -23315,6 +23391,7 @@
         try { ext = rampExterior(Object.create(ship, { airlock: { value: { ramp: 1 } } }), mesh, L); } catch (e) { ext = null; }
         if (ext && ext.hull) mesh = ext.hull;
       }
+      mesh = wingSolidMesh(mesh, ship);
     } else {
       var kind = ship.hullClass || ship.cls, letter = ship.sizeLetter;
       if (letter) { var sw = hullIdForSpec({ cls: kind, sizeLetter: letter }); if (sw) mesh = libHull(sw); }
@@ -23685,7 +23762,10 @@
   function outsidePlan(ship) {
     var d = shipInterior(ship), SD = global.ShipDeck, f = hullFit(ship);
     if (!d || !d.plan.ramp || !SD || !f) return null;
-    if (d.outside) return d.outside;
+    /* One measure with her wings open and one folded (wingSolidMesh): the
+     * Runner's main legs stand 1.3 m further in with hers drawn in. */
+    var folded = wingTravelOf(ship) >= 0.5 ? 1 : 0, slot = folded ? 'outsideFolded' : 'outside';
+    if (d[slot]) return d[slot];
     var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     var at = cockpitAt(ship) || [0, 0, 0], rp = d.plan.ramp;
     var L = hullLength(ship), Lm = L * 1000;
@@ -23693,14 +23773,14 @@
     var fy = d.plan.decks ? d.plan.decks.main.floorY : d.plan.floorY;
     var mesh = hullPreviewMesh(ship.hullId, ship);
     var ext = rampExterior(Object.create(ship, { airlock: { value: { ramp: 1 } } }), mesh, L);
-    var hull = ext ? ext.hull : mesh;
+    var hull = wingSolidMesh(ext ? ext.hull : mesh, ship);
     /* Model units to the plan's metres, y above the floor. */
     var toPlan = function (v) { return [v[0] * Lm - at[0], v[1] * Lm - at[1] - gy, v[2] * Lm - at[2]]; };
     var lb = ext && ext.lockBox, box = lb ? { x0: lb.cx - lb.hw - at[0], x1: lb.cx + lb.hw - at[0], z0: lb.z0 - at[2], z1: lb.z1 - at[2],
                                               y0: lb.y0 - at[1] - gy, y1: lb.y1 - at[1] - gy } : null;
     var parts = [{ v: hull.v.map(toPlan), f: hull.f, box: box }];
     if (ext && ext.bay && ext.bay.f.length) parts.push({ v: ext.bay.v.map(toPlan), f: ext.bay.f });
-    gearMeshes(mesh, 1, (f.gearExt || 0) / Lm).forEach(function (m) { parts.push({ v: m.v.map(toPlan), f: m.f }); });
+    gearMeshes(mesh, 1, (f.gearExt || 0) / Lm, ship.hullId, folded).forEach(function (m) { parts.push({ v: m.v.map(toPlan), f: m.f }); });
     /* A quarter-metre cell on a hull you can walk round in a minute; half a
      * metre under the big ones, where the field is 400 cells a side. */
     var STEP = Lm > 60 ? 0.5 : 0.25, half = Lm * 0.6 + 2;
@@ -23800,7 +23880,7 @@
     };
     var t1 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     field.ms = t1 - t0;
-    d.outside = plan;
+    d[slot] = plan;
     return plan;
   }
 
@@ -24628,6 +24708,7 @@
     shipMeshes: shipMeshes,
     libHull: libHull,
     gearPhase: gearPhase, gearPose: gearPose, gearBounds: gearBounds, gearMeshes: gearMeshes, gearExtend: gearExtend, GEAR_LIFT: GEAR_LIFT, gearTravelOf: gearTravelOf,
+    wingTravelOf: wingTravelOf, wingRigOf: wingRigOf, wingSolidMesh: wingSolidMesh, wingSpanShare: wingSpanShare,
     hullIds: hullIds, assignHull: assignHull,
     HULL_ASSIGN: HULL_ASSIGN,
     hullSpan: hullSpan,
