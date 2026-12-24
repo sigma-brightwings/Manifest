@@ -3870,7 +3870,8 @@
    * ONE BUFFER, REUSED. A busy bridge is about ten thousand corners, every
    * frame, for as long as you fly. They are written into one typed array
    * that grows and is never thrown away, and the runs and the colours are
-   * kept too, so a frame allocates nothing.
+   * kept too, so this pass allocates nothing from one frame to the next
+   * (render.js still makes its corner lists and colour strings, as it did).
    *
    * FOUR LAYERS, because flat things lying on other flat things have to be
    * told apart by something:

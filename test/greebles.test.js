@@ -195,11 +195,15 @@ require('../src/shipdeck.js');
     dot: function (p, px, c) { rec.push({ l: layer, k: 'dot', p: [p], c: c }); },
     glow: function (c, u, v, r, css) { rec.push({ l: layer, k: 'glow', p: [c, u, v, [r, r, r]], c: css }); }
   };
-  var painted, erased;
-  function ink(ctx) { if (ctx.globalCompositeOperation === 'destination-out') erased++; else painted++; }
+  var painted, erased, path = [], holes = [];
+  function ink(ctx) {
+    if (ctx.globalCompositeOperation === 'destination-out') { erased++; holes.push(path); } else painted++;
+  }
   function context() {
     var ctx = { globalCompositeOperation: 'source-over' }, stack = [];
     ['beginPath', 'moveTo', 'lineTo', 'closePath', 'arc', 'rect', 'clip'].forEach(function (k) { ctx[k] = function () {}; });
+    ctx.beginPath = function () { path = []; };
+    ctx.moveTo = ctx.lineTo = function (x, y) { path.push([x, y]); };
     ctx.save = function () { stack.push(ctx.globalCompositeOperation); };
     ctx.restore = function () { ctx.globalCompositeOperation = stack.pop() || 'source-over'; };
     ctx.fill = ctx.stroke = ctx.fillRect = function () { ink(ctx); };
@@ -255,9 +259,55 @@ require('../src/shipdeck.js');
         some(function (r) { return r.k === 'line' && r.light && r.px === 6; }) && some(function (r) { return r.k === 'line' && r.light && r.px === 1.4; }));
   check('and the four screws and the stalks\' bolts', some(function (r) { return r.k === 'dot' && r.l === 'wide'; }) && some(function (r) { return r.k === 'dot' && r.l === 'trim'; }));
   check('and the cannon\'s capacitors, hot, with their glow', some(function (r) { return r.c === '#262c33'; }) && some(function (r) { return r.k === 'glow' && r.c.indexOf('255,70,40') > 0; }));
+  /* They asked for the Talon's dash whatever she was, which put them in the
+   * air or in the console of every other bridge. */
+  var offDash = Object.keys(Combat.HULLS).filter(function (id) {
+    var s = placed(id), g = R.cockpitGeometry(R.cockpitSpec(s)), keep = rec;
+    draw(s, gpu);
+    var cans = rec.filter(function (r) { return r.c === '#262c33'; });
+    rec = keep;
+    return !cans.length || cans.some(function (r) { return r.p.some(function (p) { return Math.abs(p[1] - g.deskY(p[2])) > 0.002; }); });
+  });
+  check('and they lie on each hull\'s own dash', !offDash.length, offDash.join(', '));
   check('the housings and stalks are solid: they hide what is behind them',
         some(function (r) { return r.l === 'solid' && r.c === '#0a0f16'; }) && some(function (r) { return r.l === 'solid' && r.c === '#141c27'; }));
   check('every corner is a number', rec.every(function (r) { return r.p.every(function (p) { return p.length === 3 && p.every(isFinite); }); }));
+
+  /* THE HUD AND THE TUNNEL ARE STILL UP HERE. A switch panel that hangs over
+   * the edge of the floor window has no slab of the console behind the part
+   * that hangs, so unless its own outline is cleared, slipspace on this
+   * canvas is drawn over it and cuts it in half. */
+  function inside(poly, x, y) {
+    var on = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var a = poly[i], b = poly[j];
+      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) on = !on;
+    }
+    return on;
+  }
+  var covered = [], hung = 0;
+  Object.keys(Combat.HULLS).forEach(function (id) {
+    var s = placed(id), g = R.cockpitGeometry(R.cockpitSpec(s)), M = 0.001;
+    [[0, -0.5], [0, -0.9]].forEach(function (l) {
+      var c = camera(l[0], l[1]);
+      rec = []; holes = []; global.GLWorld = gpu;
+      R.queueCockpitRoom(c, s, {});
+      R.drawCockpitInterior(context(), c, s, 1280, 720);
+      rec.forEach(function (r) {
+        if (r.k !== 'poly' || r.l !== 'mark') return;
+        var mid = [0, 1, 2].map(function (a) { return r.p.reduce(function (z, p) { return z + p[a]; }, 0) / r.p.length; });
+        if (Math.abs(mid[1] - g.deskY(mid[2])) > 0.01) return;               // not on the dash
+        r.p.forEach(function (p) {
+          var q = c.project({ x: (p[0] * 0.98 + mid[0] * 0.02) * M, y: (p[1] * 0.98 + mid[1] * 0.02) * M, z: (p[2] * 0.98 + mid[2] * 0.02) * M });
+          if (!q || q.x < 0 || q.x > 1280 || q.y < 0 || q.y > 720) return;
+          hung++;
+          if (!holes.some(function (h) { return inside(h, q.x, q.y); })) covered.push(id + ' ' + mid.map(function (v) { return v.toFixed(2); }));
+        });
+      });
+    });
+  });
+  check('the canvas in front is clear over every fitting on the dash, floor window and all', hung > 5000 && !covered.length,
+        hung + ' corners, ' + covered.length + ' under it: ' + covered.slice(0, 4).join('  '));
 
   draw(m, gpu, { clip: [], walking: true });
   check('with the bridge door shut on you none of it is drawn at all', started === 0 && rec.length === 0);
@@ -318,6 +368,77 @@ require('../src/shipdeck.js');
   var real = sunk.filter(function (x) { return !/^bollard mark .*-1\.38$/.test(x); });
   check('no fitting on any hull is sunk in the slab it is mounted on', nh > 20 && !real.length,
         nh + ' hulls, ' + looked + ' sight lines; ' + real.slice(0, 4).join('  '));
+  global.GLWorld = had;
+})();
+
+/* ---- AND GL.JS'S HALF OF IT --------------------------------------------------
+ * Node has no WebGL, so this is a context that writes down what it is told:
+ * enough to hold the order of the passes, which is the whole of the fix (a
+ * fitting drawn before the people would be behind nobody), and that the
+ * buffer is one buffer. */
+console.log('--- the pass itself (gl.js) ---');
+(function () {
+  var log = [], prog = null, up = [], fitted = false;
+  var fake = new Proxy({}, {
+    get: function (t, k) {
+      if (k in t) return t[k];
+      if (typeof k !== 'string') return undefined;
+      if (/^[A-Z0-9_]+$/.test(k)) return k;
+      if (k === 'getProgramParameter' || k === 'getShaderParameter') return function () { return true; };
+      if (k === 'getExtension') return function () { return null; };
+      if (k === 'getAttribLocation') return function () { return 0; };
+      if (/^create/.test(k)) return function () { return { made: k }; };
+      if (k === 'shaderSource') return function (s, src) { s.src = src; };
+      if (k === 'attachShader') return function (p, s) { p.src = (p.src || '') + s.src; };
+      if (k === 'useProgram') return function (p) { prog = p; };
+      if (k === 'depthMask') return function (on) { t.mask = on; };
+      if (k === 'bufferSubData') return function (a, b, data, c, n) { if (n !== undefined) up.push([data, n]); };
+      if (k === 'drawArrays') return function (mode, at, n) {
+        var me = prog && /uBias/.test(prog.src) ? 'fit' : prog && /uAlpha/.test(prog.src) && /uTex/.test(prog.src) ? 'glass' : 'other';
+        if (me !== 'other') log.push([me, mode, at, n, t.mask]);
+      };
+      return function () { return null; };
+    },
+    set: function (t, k, v) { t[k] = v; return true; }
+  });
+  var had = global.GLWorld, err = console.error, warn = console.warn;
+  global.GLWorld = undefined; console.error = console.warn = function () {};
+  require('../src/gl.js');
+  var GL = global.GLWorld, cv = { width: 0, height: 0, style: {}, getContext: function () { return fake; }, addEventListener: function () {} };
+  var ok = false; try { ok = GL.init(cv) !== false; GL.resize(800, 600, 1); } catch (e) { ok = String(e.stack); }
+  console.error = err; console.warn = warn;
+  GL.addPass(function () { log.push(['people']); });
+  var v = function (x, y, z) { return { x: x, y: y, z: z }; };
+  var cam = { eye: v(0, 0, 0), r: v(1, 0, 0), u: v(0, 1, 0), f: v(0, 0, 1), flen: 400, cx: 400, cy: 300 };
+  var ship = { pos: v(0, 0, 0), right: v(1, 0, 0), up: v(0, 1, 0), fwd: v(0, 0, 1) };
+  var sq = [[-1, -1, 2], [1, -1, 2], [1, 1, 2], [-1, 1, 2]];
+  function frame(on) {
+    log = []; up = [];
+    GL.begin(null);
+    if (on) {
+      var f = GL.fittings(cam, ship, 0.001); fitted = !!f;
+      f.layer('mark'); f.poly(sq, '#ff0000'); f.outline(sq, 'rgba(1,2,3,0.5)', 1);
+      f.layer('solid'); f.poly(sq, '#0a0f16');
+      f.layer('wide'); f.line(sq[0], sq[1], '#ffffff', 6, true);
+      for (var i = 0; i < 1000; i++) f.poly(sq, '#00ff00');
+      GL.queuePanel(cam, [v(-1, 1, 2), v(1, 1, 2), v(1, -1, 2), v(-1, -1, 2)], { width: 4, height: 4 }, 1, true);
+    }
+    GL.end();
+  }
+  if (ok === true) frame(true);
+  var kinds = log.map(function (l) { return l[0]; }), first = kinds.indexOf('fit'), last = kinds.lastIndexOf('fit');
+  check('gl.js draws them after the people and before the glass', ok === true && fitted && kinds.indexOf('people') >= 0 && kinds.indexOf('people') < first &&
+        last >= first && last < kinds.indexOf('glass'), ok === true ? kinds.join(' ') : ok);
+  var fits = log.filter(function (l) { return l[0] === 'fit'; });
+  check('housings first, writing depth; what lies on a slab after, writing none',
+        fits.length >= 4 && fits[0][4] === true && fits.slice(1).every(function (l) { return l[4] === false; }));
+  check('a one-pixel line is a line, a wide one is a quad', fits.some(function (l) { return l[1] === 'LINES' && l[3] === 8; }) && up.length === 1 && up[0][1] / 6 === 6 + 8 + 6 + 6 + 6000,
+        JSON.stringify(fits));
+  var arr = up[0] && up[0][0];
+  if (ok === true) frame(true);
+  check('the next frame writes into the same array', !!arr && up.length === 1 && up[0][0] === arr);
+  if (ok === true) frame(false);
+  check('and a frame with none draws none left over from the last', !!arr && !up.length && !log.some(function (l) { return l[0] === 'fit'; }));
   global.GLWorld = had;
 })();
 

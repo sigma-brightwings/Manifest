@@ -20720,6 +20720,7 @@
       var lq = [dashPoint(s0, 0.325, spec), dashPoint(s0 + 0.062, 0.325, spec),
                 dashPoint(s0 + 0.062, 0.385, spec), dashPoint(s0, 0.385, spec)];
       if (fit) {
+        if (overSlot(s0, s0 + 0.062, spec)) erasePoly(ctx, cam, ship, lq);
         fitPoly(fit, lq, lamps[i], 'rgba(10,14,20,0.85)');
         /* The same spill, lying on the dash: as far as the lamp's longer
          * side and six tenths of it again. */
@@ -20916,6 +20917,19 @@
                      (a[2] - b[2]) * (a[2] - b[2]));
   }
 
+  /* Does something from `s0` to `s1` across the dash stand over the slot for
+   * the floor window, even in part? The slabs drawCockpitInterior erases stop
+   * at the slot. While a fitting was painted on this canvas that did not
+   * matter; once it was in the room (2026-12-23, from Astra's playtest)
+   * whatever this canvas shows through that window - the slipspace tunnel,
+   * all of it - lay over the half of the switch panel that stands proud of
+   * the edge, and cut it on the slant. So those are cleared one by one
+   * (erasePoly). */
+  function overSlot(s0, s1, spec) {
+    var sl = (spec && spec.slot) || [SLOT_S0, SLOT_S1];
+    return s1 > sl[0] && s0 < sl[1];
+  }
+
   var BIND_SOURCES = ['throttle', 'fuel', 'mass', 'hull', 'shield'];
 
   /* The layout: a flat list of quads, each with how to colour it. Built once
@@ -20960,6 +20974,9 @@
                       rad: Math.max(dist3(cen, at(b[0], b[1])), dist3(cen, at(b[2], b[3])),
                                     dist3(cen, at(b[2], b[1])), dist3(cen, at(b[0], b[3]))),
                       colour: style.accent };
+        /* Hanging over the edge of the floor window: drawGreebles clears the
+         * 2D canvas under it, since no slab does. */
+        block.over = reg.surf === 'dash' && overSlot(b[0], b[2], spec);
         blocks.push(block);
 
         /* In block-local (a, b) in [0,1]^2. */
@@ -21314,6 +21331,9 @@
        * what is mounted on them, then the light they spill. */
       fit.layer('mark');
       var p, n, m, items, gi;
+      for (n = 0; n < visible.length; n++) {
+        if (visible[n].over) erasePoly(ctx, cam, ship, visible[n].items[0].pts);     // its back plate
+      }
       for (p = 0; p < 3; p++) {
         for (n = 0; n < visible.length; n++) {
           items = visible[n].items;
