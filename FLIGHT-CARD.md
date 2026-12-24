@@ -587,11 +587,13 @@ lasers, the dock clunk — and unmutes on your first keypress.
   - **Replies as mail (2026-12-24, a test, off by default).** `Esc`, Options,
     **FTL radio replies (test)**: *Live calls* is how it has been. *Mail,
     with a delay* sends what you type across to them and the answer comes
-    back as a letter: about 10 seconds for a neighbour, half a minute for
-    a middling star, over a minute right across the map. *Mail, written by
+    back as a letter: a couple of seconds inside your own system, about 10
+    seconds for the next star, 40 for a middling one, over a minute right
+    across the map. *Mail, written by
     a small model* is the same, and captains, offices and your own pilots
     answer talk the game has no line for, and add a word of their own under
-    the facts. The second Tab page is then **WRITE TO**, an arrow on the
+    the facts. A letter still being written is held for up to 45 seconds; in
+    your own system the screen says *writing back* meanwhile. The second Tab page is then **WRITE TO**, an arrow on the
     screen shows a letter going ▶ and its answer coming back ◀, and
     **Esc** leaves without losing anything: every answer is in the inbox.
     The model needs `npm run models:writer` once (1.1 GB). The footer says

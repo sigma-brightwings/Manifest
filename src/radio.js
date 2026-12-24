@@ -280,6 +280,7 @@
     return Math.floor(s / (365.25 * DAY)) + ' years ago';
   }
   function span(s) {
+    if (s <= 3) return 'a couple of seconds';
     if (s < 90) return Math.max(5, Math.round(s / 5) * 5) + ' seconds';
     if (s < 90 * 60) return Math.max(1, Math.round(s / 60)) + ' min';
     if (s < 2 * DAY) return Math.round(s / HOUR) + ' hours';
@@ -1733,11 +1734,17 @@
    * apart, median 62, and the nearest settled neighbours 5 to 8. At a
    * quarter of a second a light year each way that is about 3 s of crossing
    * to a neighbour, 31 s to a middling star and 70 s right across, and
-   * somebody has to read it and type. */
+   * somebody has to read it and type.
+   * Under your own star there is no distance to cross. Astra, the same day:
+   * "if you have only a basic radio, then if it's in system, you'll get
+   * pretty instant reply": NEAR_S there and back, reading it included.
+   * These are the figures fleet orders by mail use (its shipLag): 7 s and a
+   * quarter of a second a light year each way, 2 s under your own star. */
   var REPLIES = 0;
-  var LINK_S = 1, LY_S = 0.25;           // each way: the set, and a light year
+  var WAY_S = 1, LY_S = 0.25;            // each way: the set, and a light year
+  var NEAR_S = 2;                        // there and back under your own star
   var NOWHERE_LY = 40;                   // "no fixed address"
-  var DESK_MIN = 5, DESK_CHAR = 0.05, DESK_JITTER = 4, DESK_RELAY = 1;
+  var DESK_MIN = 2, DESK_CHAR = 0.05, DESK_JITTER = 4, DESK_RELAY = 1;
   /* A letter whose time has come but whose writer has not finished is held
    * this long, in REAL seconds, and then goes in the game's own words. */
   var HOLD_S = 45;
@@ -1750,9 +1757,19 @@
     GEN++;
     return REPLIES;
   }
-  function oneWay(G, star) {
+  function near(G, star) {
     var here = starOf(G, hereId(G));
-    return LINK_S + LY_S * (star ? ly(here, star) : NOWHERE_LY);
+    return !!(here && star && here.id === star.id);
+  }
+  function oneWay(G, star) {
+    if (near(G, star)) return NEAR_S / 4;
+    return WAY_S + LY_S * (star ? ly(starOf(G, hereId(G)), star) : NOWHERE_LY);
+  }
+  /* There and back, for saying how long an answer takes: 3 s is a line of
+   * ordinary length and the middle of the jitter. */
+  function tripOf(G, star, relay) {
+    if (near(G, star)) return NEAR_S;
+    return 2 * oneWay(G, star) + (relay ? DESK_RELAY : DESK_MIN + 3);
   }
   function threadOf(call) { return call.kind + ':' + (call.key || call.id || call.fac || call.star || 'none'); }
   function mailRoute(call) {
@@ -1762,9 +1779,9 @@
   /* Put an answer on its way. o: { text, lines, read, end, subject }. */
   function dispatch(G, call, o) {
     var s = state(G), t = G.t || 0, seq = ++s.seq, th = threadOf(call), id = 'mail|' + th + '|' + seq;
-    var way = oneWay(G, call.kind === 'syndicate' ? null : starOf(G, call.star));
+    var to = call.kind === 'syndicate' ? null : starOf(G, call.star), way = oneWay(G, to);
     var jit = draw(G, 'desk|' + th + '|' + seq);
-    var desk = call.kind === 'relay' ? DESK_RELAY : DESK_MIN + DESK_CHAR * (o.text || '').length + (jit ? jit.range(0, DESK_JITTER) : 0);
+    var desk = near(G, to) ? NEAR_S / 2 : call.kind === 'relay' ? DESK_RELAY : DESK_MIN + DESK_CHAR * (o.text || '').length + (jit ? jit.range(0, DESK_JITTER) : 0);
     var due = t + way + desk + way;
     /* Two letters to one desk are answered in the order they were sent. */
     s.outbox.forEach(function (e) { if (e.thread === th && e.due + 1 > due) due = e.due + 1; });
@@ -1861,14 +1878,15 @@
     var th = call.thread = threadOf(call), st = call.kind === 'syndicate' ? null : starOf(G, call.star);
     var d = st ? ly(starOf(G, hereId(G)), st) : null, opening = [], sets = [];
     call.lines.forEach(function (l) { if (l.who === 'them') opening.push(l.text); else sets.push(l); });
-    var trip = 2 * oneWay(G, st) + (call.kind === 'relay' ? DESK_RELAY : DESK_MIN + 3);
+    var trip = tripOf(G, st, call.kind === 'relay');
+    var writes = REPLIES === 2 && Wr() && Wr().coming() && call.kind !== 'relay' && call.kind !== 'syndicate';
     call.lines = pastOf(G, th, 3).concat(sets);
     setSays(call, (d == null ? 'No fixed address.' : d < 0.05 ? 'In this system.' : st.name + ' is ' + d.toFixed(1) + ' light years off.') +
-            ' An answer takes about ' + span(trip) + '.');
+            ' An answer takes ' + (trip > 3 ? 'about ' : '') + span(trip) + (writes && near(G, st) ? ', once it is written.' : '.'));
     /* A relay's bulletin is what the fee bought, so it is sent for at once.
      * Everybody else waits to be written to. */
     if (call.kind === 'relay') dispatch(G, call, { lines: opening, subject: 'Bulletin' });
-    if (REPLIES === 2 && Wr() && Wr().coming() && call.kind !== 'relay' && call.kind !== 'syndicate') call.hints = ['anything you like'].concat(call.hints || []);
+    if (writes) call.hints = ['anything you like'].concat(call.hints || []);
   }
   /* What is under way on this thread, as lines a monospace screen can draw:
    * an arrow crossing from YOU to them, and back. */
@@ -1881,6 +1899,8 @@
       if (a < e.out) return { leg: 'out', text: 'YOU ' + track(a / e.out, '▶') + ' ' + to + '   on its way' };
       if (home > e.back) return { leg: 'desk', text: 'YOU ' + track(1, '▪') + ' ' + to + '   being read' };
       if (home > 0) return { leg: 'back', text: 'YOU ' + track(home / e.back, '◀') + ' ' + to + '   answer on its way' };
+      /* Next door the crossing is over before the writing is. */
+      if (near(G, starOf(G, call.star))) return { leg: 'held', text: 'YOU ' + track(1, '▪') + ' ' + to + '   writing back' };
       return { leg: 'held', text: 'YOU ' + track(0, '◀') + ' ' + to + '   coming in' };
     });
   }
@@ -2385,7 +2405,7 @@
    * be sent a message." It is MAIL: typed, read back, sent, and answered
    * by a letter that arrives later. */
   function mailDelay(G, star) {
-    if (REPLIES) return 2 * oneWay(G, star) + DESK_MIN + 3;
+    if (REPLIES) return tripOf(G, star);
     var here = starOf(G, hereId(G));
     var hops = Math.max(1, Math.ceil(ly(here, star) / HOP_LY));
     if (here && star && here.id === star.id) hops = 1;

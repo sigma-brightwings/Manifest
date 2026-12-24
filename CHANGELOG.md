@@ -53,7 +53,10 @@ like radio, right?"
   small language model writing the human part of it.
 - In mail, what you send crosses to them, is read, and the answer crosses
   back: a quarter of a second a light year each way and a few seconds at the
-  desk. A neighbour is about 10 seconds, right across the map over a minute.
+  desk. Inside your own system it is near instant (2 seconds), the next star
+  is about 10 seconds, right across the map over a minute. When the model is
+  writing to you from your own system, the screen says "writing back" until
+  the letter is done.
   An arrow on the screen shows it going and coming back. Every answer is a
   letter in the inbox, so you can leave the set, and a thread shows the last
   few letters each way when you open it again. Letters by registration take

@@ -45,6 +45,10 @@ var ASK = 'what are they paying for grain at your port?', TALK = 'Do you like fl
 
   section('--- 2. mail ---');
   x = fresh(1); call(x);
+  function away(x) { x.e.star = stars[1].id; Radio.hangUp(x.G); call(x); }   // the captain is at the next star
+  x = fresh(0); call(x); away(x);
+  var farFacts = Radio.say(x.G, ASK).lines.slice();                          // what a live call there says
+  x = fresh(1); call(x); away(x);
   check('nobody says hello first: the thread waits for you', !Radio.view(x.G).call.lines.some(function (l) { return l.who === 'them'; }));
   r = Radio.say(x.G, ASK);
   check('sent, and not answered yet', r.mail && r.lines.length === 0 && r.delay > 5, String(r.delay));
@@ -56,8 +60,8 @@ var ASK = 'what are they paying for grain at your port?', TALK = 'Do you like fl
   check('then the answer coming back', Radio.view(x.G).call.transit[0].leg === 'back' && /◀/.test(Radio.view(x.G).call.transit[0].text));
   pass(x.G, 1);
   var them = Radio.view(x.G).call.lines.filter(function (l) { return l.who === 'them'; }).map(function (l) { return l.text; });
-  check('the answer is the game\'s, word for word', them.join('|') === facts.join('|'), them.join('|'));
-  check('it is in the inbox too, and already read', last(x.G).body[1] === facts[0] && last(x.G).read === true);
+  check('the answer is the game\'s, word for word', them.join('|') === farFacts.join('|'), them.join('|'));
+  check('it is in the inbox too, and already read', last(x.G).body[1] === farFacts[0] && last(x.G).read === true);
 
   Radio.say(x.G, 'where are you?'); Radio.hangUp(x.G); Radio.close(x.G);
   pass(x.G, 60);
@@ -77,7 +81,15 @@ var ASK = 'what are they paying for grain at your port?', TALK = 'Do you like fl
   function wait(star) { x.G.t = 0; return Radio.mailDelay(x.G, star); }
   var g = x.G.galaxy.stars, far = g.reduce(function (a, s) { return wait(s) > wait(a) ? s : a; }, g[0]);
   check('nearest neighbour: seconds', wait(stars[1]) < 20, String(wait(stars[1])));
-  check('right across: a minute or more, not five', wait(far) > 45 && wait(far) < 180, String(wait(far)));
+  check('the far side of the map: most of a minute or more, not five', wait(far) > 40 && wait(far) < 180, String(wait(far)));
+  var here = stars[0], d1 = Math.sqrt([0, 1, 2].reduce(function (a, i) { var k = 'xyz'[i]; return a + Math.pow((far[k] || 0) - (here[k] || 0), 2); }, 0));
+  check('7 s and a quarter of a second a light year each way, as fleet orders by mail have it', Math.abs(wait(far) - (7 + 0.5 * d1)) < 0.5, wait(far) + ' for ' + d1.toFixed(1) + ' ly');
+  check('under your own star it is near instant', wait(here) <= 2, String(wait(here)));
+
+  x = fresh(1); call(x); r = Radio.say(x.G, ASK);
+  check('and a captain in your system answers in two seconds', r.mail && r.delay <= 2 && Radio.view(x.G).call.lines.some(function (l) { return /a couple of seconds/.test(l.text); }), String(r.delay));
+  pass(x.G, 2);
+  check('with the game\'s facts', last(x.G).body.slice(1).join('|') === facts.join('|'));
 
   x = fresh(1);
   var c0 = x.G.ship.credits;
@@ -136,6 +148,7 @@ var ASK = 'what are they paying for grain at your port?', TALK = 'Do you like fl
   x = fresh(2, function () { return new Promise(function (res) { let_ = res; }); });
   call(x); Radio.say(x.G, TALK); await tick(5); pass(x.G, 40);
   check('a letter still being written is held', x.G.ftl.outbox.length === 1 && Radio.view(x.G).call.transit[0].leg === 'held');
+  check('and next door the screen says they are writing back', /writing back/.test(Radio.view(x.G).call.transit[0].text), Radio.view(x.G).call.transit[0].text);
   let_(GOOD); await tick(5); pass(x.G, 1);
   check('and goes the moment it is done', x.G.ftl.outbox.length === 0 && last(x.G).body[1] === GOOD);
   Radio.say(x.G, TALK); await tick(5); pass(x.G, 40); pass(x.G, Radio.HOLD_S + 1);
