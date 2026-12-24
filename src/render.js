@@ -2268,7 +2268,14 @@
      * boomHit's own slack (1e-6 of the face's edges) so nothing it would
      * have hit is left out, and a cell keeps its faces in their old order,
      * because of two faces at one height the first still wins. The answers
-     * are the same as before: every model's built shell hashes the same. */
+     * are the same as before on the stations there are: every model's built
+     * shell hashes the same, and 2.4 million probes of twelve real shells
+     * against the old loop differed nowhere. They are NOT the same in two
+     * corners nothing here reaches (reviewed 2026-12-24): a needle of a face
+     * ten or more radii long, where boomHit's own rounding used to report
+     * hits past the needle's ends (wrongly) and the box now refuses them,
+     * and a probe from z = Infinity. A model is about one radius across and
+     * every caller probes from a height on it. */
     var GN = 96, gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity, cells = null, gsx = 0, gsy = 0;
     for (var g = 0; g < flats.length; g++) {
       var ft = flats[g];
