@@ -70,7 +70,6 @@ exist in places where it would logically be."
   into a room: galleries and lounges, the hub, crew quarters, control cabs and
   towers. Those are geometry and show at any distance. On the ground, a pad or
   runway port's own buildings and its town keep their rows; its doors do not.
-- A sliver of the lamp beside a door no longer slides off with it.
 - On foot, a berth's title gives its real size. Every one used to say `L`.
 - This replaces September's glowing `BAY` and number, which only the inside of
   a door had.

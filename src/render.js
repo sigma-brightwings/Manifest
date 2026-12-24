@@ -10975,13 +10975,6 @@
       var o = owner[i];
       var col = shell.c ? shell.c[i] : null;
       if (o === -2) continue;                 // a car's or a hatch's; see above
-      /* A LAMP IS NOT PART OF A DOOR (2026-12-24). A leaf's box also holds
-       * a face or two of whatever lamp stands beside it, and on 60-odd
-       * leaves in the library a sliver of approach lamp or nav light went
-       * with the door: a small bright panel on it, sliding off with it.
-       * No leaf in the art has a light of its own, so self-lit faces stay
-       * with the hull. */
-      if (o >= 0 && typeof col === 'string' && col.charAt(0) === '!') o = -1;
       if (o < 0) { hullF.push(shell.f[i]); hullC.push(col); }
       else { leaves[o].f.push(shell.f[i]); leaves[o].c.push(col); }
     }
