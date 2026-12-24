@@ -255,6 +255,60 @@ check('with you out of the seat, the pilot takes the helm', pilot.helm && pilot.
 Npc.update(psc, 0.1, { now: pnow + 0.1, t: pnow, playerWalking: false });
 check('and gives it back when you sit down', !pilot.helm);
 
+/* ONE HELM, ONE PILOT, AND NOBODY SITS IN MID-AIR (2026-12-23, Astra's
+ * playtest: a crewman floating beside the pilot in the seated pose). Two
+ * faults. Every pilot aboard was sent to the one helm seat the moment you
+ * left it; and the stop-beside-them rule (2026-12-22) ended a walk short of
+ * a seat with somebody standing at it, so whoever was walking began to sit
+ * wherever they had got to. Measured before the fix: two pilots, wrong on
+ * 23 hulls of 23; ONE pilot, with you standing on the seat spot, also 23 of
+ * 23. */
+console.log('--- one helm, one pilot (2026-12-23) ---');
+(function () {
+  function run(id, np, off) {
+    var crew = [];
+    for (var i = 0; i < np; i++) crew.push({ id: 't' + i, name: 'P' + i, role: 'pilot', rating: i === 1 ? 5 : 3 });
+    var s = shipOf(id, crew), d = R.shipInterior(s);
+    if (!d) return null;
+    var plan = d.plan.decks ? d.plan.decks.bridge : d.plan, sc = Npc.shipScene(plan, s, { t: 0 });
+    var seat = (d.plan.items || plan.items).filter(function (it) { return it.kind === 'seat'; })[0];
+    var you = off ? { x: seat.x + off[0], z: (seat.sitZ !== undefined ? seat.sitZ : seat.z - 0.08) + off[1] } : { x: 0, z: -30 };
+    var o = { air: 0, two: 0, now: 0 };
+    for (var k = 0; k < 1200; k++) {
+      o.now += 0.1;
+      SD.updateDoors(plan, null, 0.1, Npc.update(sc, 0.1, { now: o.now, t: o.now, playerWalking: true, helmFree: true, player: you }));
+      if (sc.people.filter(function (p) { return p.helm; }).length > 1) o.two++;
+      sc.people.forEach(function (p) {
+        if (!p.away && (p.act === 'sit' || p.act === 'lie') && p.task) o.air = Math.max(o.air, Math.hypot(p.x - p.task.at.x, p.z - p.task.at.z));
+      });
+    }
+    var at = sc.people.filter(function (p) { return p.helm && p.act === 'sit' && p.sit > 0.9; });
+    o.seated = at.length; o.who = at[0] && at[0].name;
+    return o;
+  }
+  var all = Object.keys(Combat.HULLS);
+  [['one pilot, you well away', 1, null], ['one pilot, you on the seat spot', 1, [0, 0]],
+   ['one pilot, you beside the seat', 1, [0.45, -0.24]], ['one pilot, you in front of it', 1, [0, 0.45]],
+   ['two pilots, you well away', 2, null], ['two pilots, you on the seat spot', 2, [0, 0]],
+   ['three pilots', 3, null]].forEach(function (c) {
+    var air = [], two = [], none = [], who = [], n = 0;
+    all.forEach(function (id) {
+      var r = run(id, c[1], c[2]);
+      if (!r) return;
+      n++;
+      if (r.air > 0.1) air.push(id + ' ' + r.air.toFixed(2) + ' m');
+      if (r.two) two.push(id);
+      if (r.seated !== 1) none.push(id + ' ' + r.seated);
+      if (c[1] > 1 && r.who !== 'P1') who.push(id + ' ' + r.who);
+    });
+    check(c[0] + ': whoever sits, sits on the seat', n > 20 && !air.length, air.length + ' of ' + n + ' hulls ' + air.slice(0, 4).join(', '));
+    check(c[0] + ': exactly one of them has the helm, and is in it', !two.length && !none.length, 'two: ' + two.length + ', not one: ' + none.slice(0, 4).join(', '));
+    /* The best of them, whom main.js calls the one flying her (Crew.best):
+     * E at the pilot in the seat has to be E at the one with the conn. */
+    if (c[1] > 1) check(c[0] + ': it is the best pilot, the one the ship says has her', !who.length, who.slice(0, 4).join(', '));
+  });
+})();
+
 console.log('--- a station deck ---');
 var plan = Walk.layout('npc-test-port', { seed: 'kawartha', yard: true, ships: [{ id: 's', size: 'M', name: 'Abby', current: true }] });
 var port = { id: 'npc-test-port', name: 'Test Port', market: { dev: 0.5 }, livery: 'navy' };

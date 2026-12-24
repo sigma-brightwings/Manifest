@@ -352,5 +352,35 @@ var firstOpen = opens.indexOf(1);
 check('an open door stays open, frame after frame', firstOpen > 0 && opens.slice(firstOpen).every(function (o) { return o === 1; }),
       firstOpen < 0 ? 'never opened' : 'open at frame ' + firstOpen + ', then ' + opens.slice(firstOpen, firstOpen + 6).join(' '));
 
+/* ABOARD A VISITOR AT A SEA PLATFORM (2026-12-23). Up the hatch at the end
+ * of her pad's tube you are in the ship on THAT pad: she was put on the pad
+ * after yours, and, posed before the clock moved, half a kilometre from the
+ * rig drawn outside her windows (a planet's own speed, a frame of it). */
+var gal = W.Galaxy.build('kawartha'), rigStar = gal.stars.filter(function (st) { return st.id === 's91'; })[0];
+G.enterSystem(rigStar, null); frame();
+var rig = G.sys.ports.filter(function (p) { return p.seaPlatform; })[0], hatch = null;
+G.title = null; G.menu = null; G.panel = 0; G.paused = false;
+check('a sea platform to visit at', !!rig, rig && rig.name);
+if (rig) {
+  port = rig;
+  for (var hr = 0; hr < 60 && !hatch; hr++) {
+    G.t += 3600; setup('talon', 'berth'); G.startWalk();
+    /* Not the pad after yours, where she used to be put. */
+    hatch = G.walk.plan.items.filter(function (it) { return it.kind === 'other' && it.other.pad !== (G.ship.dockOffset.berth + 1) % W.Gen.SEA_PADS; })[0];
+  }
+  check('somebody berthed on another pad', !!hatch, hatch && hatch.label);
+  if (hatch) {
+    G.walk.near = hatch; G.walk.x = hatch.x; G.walk.z = hatch.z; pressE();
+    var ab = G.aboard, apart = [];
+    for (var vf = 0; vf < 4 && G.aboard; vf++) {
+      frame(vf % 2 ? 19 : 14);
+      var st = Sim.trafficState(ab.route, G.sys, G.t);
+      apart.push(W.V.dist(ab.ship.pos, st.pos) * 1000 + 100 * (1 - W.V.dot(ab.ship.fwd, st.fwd)));
+    }
+    check('boarded, you are where she is berthed, facing as she does, every frame', apart.length === 4 && Math.max.apply(null, apart) < 0.05,
+          apart.map(function (x) { return x.toFixed(2); }).join(' ') + ' m');
+  }
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
