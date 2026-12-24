@@ -48,7 +48,8 @@ as a second page over the game, with its own graphics context and a
 full-screen star shader. Astra: "remove the V key from the galaxy map
 until it will run it in game rather than open another thing on top of it."
 
-- V on the galaxy map does nothing now, and its key hint is gone. Nothing
+- V on the galaxy map does nothing now, and both its key hints are gone
+  (the page header's and the map's). Nothing
   else in the game opened the page. The page itself stays in the
   repository as the standalone test page.
 - V comes back with a star viewer drawn by the game's own renderer.

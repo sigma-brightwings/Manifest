@@ -7113,7 +7113,7 @@
   function drawGalaxyScreen(ctx, w, bottom) {
     if (!G.starMap) G.starMap = { sel: 0, list: jumpCandidates() };
     var top = modeFrame(ctx, w, bottom, 'GALAXY MAP & COURSE PLOTTER',
-              'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   V up close   ·   Enter lays in the course   ·   F8 engages');
+              'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   Enter lays in the course   ·   F8 engages');
     drawStarMap(ctx, w, bottom, top);
   }
 

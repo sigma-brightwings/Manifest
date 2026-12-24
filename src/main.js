@@ -3475,7 +3475,7 @@
        * the F5 ship tabs, Enter and C the torpedo panel, the F-keys and
        * Shift+digits the panels and the power board, and the number row
        * would follow — and in a call every one of those is a character
-       * somebody is typing. Below only the star close-up, the two Alts,
+       * somebody is typing. Below only the two Alts,
        * the title card and the menu, none of which is ever typed. */
       /* A HELD KEY IS ONE PRESS (review, 2026-12-21). E held a moment too
        * long opened the window, and its auto-repeat shut it (E leaves the

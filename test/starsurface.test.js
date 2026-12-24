@@ -191,7 +191,7 @@ var mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'main.js'), 'utf8');
  * over the game froze it. Nothing in the game may open the page. */
 check('the galaxy map does not open the page over the game', !/key === 'v'[\s\S]{0,200}openStarView/.test(mainSrc) && mainSrc.indexOf('starview.html#star=') < 0 && mainSrc.indexOf('openStarView(') < 0);
 var scrSrc = fs.readFileSync(path.join(ROOT, 'src', 'screens.js'), 'utf8');
-check('and its key hint no longer offers V', scrSrc.indexOf('V the star up close') < 0);
+check('and neither key hint offers V', scrSrc.indexOf('V the star up close') < 0 && scrSrc.indexOf('V up close') < 0);
 var html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 check('index.html loads it before gl.js', html.indexOf('src/starsurface.js') > 0 && html.indexOf('src/starsurface.js') < html.indexOf('src/gl.js'));
 
