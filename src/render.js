@@ -13199,6 +13199,69 @@
     paintPart(ctx, cam, frame, mesh || meshes.orbital, radiusKm, sunDir, tint);
   }
 
+  /* ---- WHAT CARRIES HER (2026-12-24) --------------------------------------
+   * berthrail.js builds the track and the carriage; this gives it the
+   * station: how big she is, where its walls are, and where its doors
+   * shut. `way` is Sim.rideWay's. */
+  function boxOf(m, slide, R) {
+    var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    m.f.forEach(function (f) {
+      for (var k = 0; k < f.length; k++) for (var x = 0; x < 3; x++) {
+        var q = m.v[f[k]][x], s = q + slide[x];
+        if (Math.min(q, s) < lo[x]) lo[x] = Math.min(q, s);
+        if (Math.max(q, s) > hi[x]) hi[x] = Math.max(q, s);
+      }
+    });
+    return { min: [lo[0] * R, lo[1] * R, lo[2] * R], max: [hi[0] * R, hi[1] * R, hi[2] * R] };
+  }
+  /* Where a door leaf stands or slides, in metres: every one, whichever
+   * berth's, because a door that shuts on a rail is wrong wherever it is.
+   * Shut to open: the whole of its sweep. */
+  function doorSweeps(role, R) {
+    var out = [], d = portDoors(role), lib = libPort(role);
+    function leaf(lf) {
+      if (!lf.mesh || !lf.mesh.f.length) return;
+      var t = lf.field ? 0 : lf.travel || 0, a = lf.axis || [0, 0, 0];
+      out.push(boxOf(lf.mesh, [a[0] * t, a[1] * t, a[2] * t], R));
+    }
+    (d ? d.leaves : []).forEach(function (lf) { if (!lf.car && !lf.hatch) leaf(lf); });
+    ((lib && lib.movers) || []).forEach(function (mv) { (mv.gates || []).forEach(function (g) { g.leaves.forEach(leaf); }); });
+    return out;
+  }
+  function berthRail(role, radiusKm, ship, way) {
+    var BR = global.BerthRail;
+    if (!BR || !way || !(radiusKm > 0) || !libPort(role)) return null;
+    var R = radiusKm * 1000, L = hullLength(ship) * 1000, hull = ship && ship.hullId ? hullPreviewMesh(ship.hullId, ship) : null;
+    var sp = (hull && hull.span) || [0.6, 0.3, 1];
+    return BR.build({ way: way, radius: R, halfL: sp[2] * L / 2, halfW: sp[0] * L / 2, gaps: doorSweeps(role, R),
+      hit: function (a, b) {
+        var h = portSegmentHit(role, [a[0] / R, a[1] / R, a[2] / R], [b[0] / R, b[1] / R, b[2] / R]);
+        return h ? h.t : null;
+      } });
+  }
+  /* The track where it was built, and the carriage under her feet: `feet` in
+   * metres in the station's frame, `nose` her heading there, `out` while she
+   * is still beyond the doors. Station parts, so they are painted in her
+   * livery and cut away with her. */
+  function drawBerthRail(ctx, cam, frame, radiusKm, sunDir, kit, feet, nose, out, tint) {
+    /* With the GPU only: the 2D painter sorts within one mesh, and a track
+     * run through a room it has already painted would lie over the walls. */
+    if (!kit || !gpuWorld()) return;
+    if (kit.track) paintPart(ctx, cam, frame, kit.track, radiusKm, sunDir, tint);
+    var c = global.BerthRail.at(kit, feet, out), R = radiusKm * 1000, p = [c.p[0] / R, c.p[1] / R, c.p[2] / R];
+    var here = shiftFrame(frame, p[0], p[1], p[2], radiusKm);
+    /* Turned about the station's up: y along `n`, x to the right of it. */
+    function turned(n) {
+      var w = function (x, y) { return { x: frame.right.x * x + frame.up.x * y, y: frame.right.y * x + frame.up.y * y, z: frame.right.z * x + frame.up.z * y }; };
+      return { pos: here.pos, right: w(n[1], -n[0]), up: w(n[0], n[1]), fwd: frame.fwd };
+    }
+    paintPart(ctx, cam, turned(nose), kit.deck, radiusKm, sunDir, tint);
+    /* On the track it is on its bogie; on a climb, between its guides; on a
+     * lift, a stand or a door's line, on what is under it. */
+    if (c.stretch && c.stretch.kind === 'track' && c.dir) paintPart(ctx, cam, turned(c.dir), kit.bogie, radiusKm, sunDir, tint);
+    if (c.stretch && c.stretch.arms) paintPart(ctx, cam, here, c.stretch.arms, radiusKm, sunDir, tint);
+  }
+
   function paintPart(ctx, cam, frame, mesh, radiusKm, sunDir, tint) {
     if (!mesh || !mesh.f || !mesh.f.length) return;
     mesh = accented(mesh);
@@ -24619,6 +24682,7 @@
     berthBoom: berthBoom,
     boomLimit: boomLimit,
     portDoors: portDoors,
+    berthRail: berthRail, drawBerthRail: drawBerthRail, doorSweeps: doorSweeps,
     openBucket: openBucket,
     apertureCutCount: function (role) { portDoors(role); return CUT_COUNT[role] || 0; },
     carveThroat: carveThroat,

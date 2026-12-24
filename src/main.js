@@ -25421,6 +25421,8 @@
            * and its domes are drawn on their own hinges after it. */
           Render.drawStationModel(ctx, cam, frame, b.seaPlatform ? Render.SEA_MESH_SCALE : b.radius, sun, model, b.color,
                                   stationDoors(b), indoors ? shipSection(b) : null);
+          /* And what is carrying her through it (berthrail.js, 2026-12-24). */
+          if (!b.surface) drawRideRail(ctx, cam, frame, b, sun, indoors || !!cut);
           /* Where it has been shot (scars.js): from outside only. */
           if (!indoors && b.scars && b.scars.length) drawPortScars(ctx, cam, frame, b);
           /* A city site's town, where this port's seed put it (Render.citySpot).
@@ -25730,6 +25732,41 @@
    * saves nor needs to: a door caught halfway when you quit is a door that
    * should be wherever your clearance says it is when you come back. */
   var DOOR_SECONDS = 12;
+
+  /* ---- WHAT CARRIES HER IN AND OUT (2026-12-24) ----------------------------
+   * Astra: "It's probably like the invisible rail the ship rides." The track
+   * and the carriage for the way she is on (berthrail.js), built when a
+   * ride at a station starts and kept until she is on another or has left:
+   * let go inside, or parked at the end of it, the track is still there and
+   * the carriage is where she got off it. One at a time, hers; the last
+   * one's video memory goes back when the next is built. */
+  var rideRail = null;
+  function dropRideRail() {
+    var k = rideRail && rideRail.kit, GLW = global.GLWorld;
+    if (k && GLW && GLW.releaseMesh) {
+      [k.track, k.deck, k.bogie].concat(k.stretches.map(function (s) { return s.arms; })).forEach(function (m) { if (m) GLW.releaseMesh(m); });
+    }
+    rideRail = null;
+  }
+  function drawRideRail(ctx, cam, frame, port, sun, inside) {
+    if (!Render.berthRail || !Sim.rideWay || !glLive()) return;
+    var s = G.ship, a = s && s.arrival;
+    if (a && a.port === port.id) {
+      var key = [port.id, Render.portModelFor(port), a.berth, s.hullId, s.lengthKm || 0].join('|');
+      if (!rideRail || rideRail.key !== key) {
+        dropRideRail();
+        var way = Sim.rideWay(s, port, G.sys, G.t, a.berth);
+        rideRail = { key: key, port: port.id, at: null, kit: way ? Render.berthRail(Render.portModelFor(port), port.radius, s, way) : null };
+      }
+      var now = rideRail.kit ? Sim.rideFeet(s, port, G.sys, G.t, a.berth, a.entry) : null;
+      if (now) rideRail.at = { p: now.p, f: now.f || (rideRail.at && rideRail.at.f) || [1, 0, 0], out: now.out };
+    } else if (!rideRail || rideRail.port !== port.id) return;
+    /* Not on it and not in there: it is behind the hull. */
+    else if (!inside) return;
+    if (rideRail.kit && rideRail.at) {
+      Render.drawBerthRail(ctx, cam, frame, port.radius, sun, rideRail.kit, rideRail.at.p, rideRail.at.f, rideRail.at.out, port.color);
+    }
+  }
 
   /* HOW FAR THIS STATION'S DOORS ARE OPEN, AND WHOSE.
    *

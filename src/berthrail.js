@@ -1,0 +1,371 @@
+/* berthrail.js - what carries her through a station (2026-12-24).
+ *
+ * Astra: "It's probably like the invisible rail the ship rides while taking
+ * um, being taken down an elevator shaft into a station."
+ *
+ * It was. The docking ride (Sim.arrivalPose) is a path, and on its lifts
+ * there is a car under her; but between the lifts, and down the throat from
+ * the doors to her stand, nothing had ever been modelled to carry her.
+ * Measured across the station designs, casting straight down from her keel
+ * all the way in: about half of every routed ride she crossed the
+ * station's halls 5 to 400 m over the floor with nothing under her at all.
+ *
+ * So the way in gets the thing it has always been called. Three parts:
+ *
+ *   THE TRACK, on every stretch that is level or nearly: two rails on ties
+ *   on a box beam, a lamp every so often, a pylon to the floor (or a pair of
+ *   hangers to the roof, whichever is nearer) wherever there is one in reach.
+ *   THE GUIDES, on every stretch that climbs or drops: a rail up either
+ *   side of the way she goes, clear of her wingtips, tied back to the wall.
+ *   THE CARRIAGE under her feet the whole way: a level deck with hazard
+ *   edges, on a bogie on the track, with an arm out to each guide between
+ *   them. It waits at the end of the track inside the doors, takes her as
+ *   she comes over it, and is under her until she is on her stand.
+ *
+ * NOTHING HERE DECIDES WHERE SHE GOES. The way is read off the ride itself
+ * (Sim.rideWay), so it is under her whatever the ride becomes, and a change
+ * to the ride moves the track with it. No random draw is made: the same way
+ * is the same track.
+ *
+ * WHERE THERE IS NO TRACK. On a lift: the car is what carries her, and it
+ * has its own shaft. Outside the doors. And in the line of every door leaf
+ * the way goes through (`gaps`), because a door has to shut across it.
+ *
+ * It is drawn, not solid: the ride never asks what it might hit, and a ship
+ * let go inside a station flies as she did.
+ *
+ * Built once a ride and then three or four meshes a frame. Metres,
+ * in the station's own frame - x east, y north, z up, off its middle - until
+ * the last step, which divides by the radius as every station mesh is kept.
+ */
+(function (global) {
+  'use strict';
+
+  /* Everything hangs off the plane her feet are on, and is under it. */
+  var SKIN = 0.02;                 // the deck's top over that plane: under her pads, never fighting a floor
+  var DECK_T = 0.5;                // the deck
+  var RAIL_TOP = -1.3, RAIL_H = 0.45, RAIL_W = 0.4, GAUGE = 4.4;
+  var TIE_H = 0.3, TIE_W = 0.7, BEAM_W = 1.8, BEAM_H = 1.5;
+  var UNDER = RAIL_TOP - RAIL_H - TIE_H - BEAM_H;          // the underside of it all
+  var STEEP = 0.14;                // a climb over 8 degrees rides the guides: a level deck on a track that steep would be in it
+  var SHORT = 6;                   // m: a stretch shorter than this gets nothing of its own
+  var TIE_EVERY = 11, TIES = 420;  // m between ties, and the most of them one way may have
+  var PYLON_EVERY = 64, PYLONS = 110, PYLON_MAX = 320, HANGER_MAX = 140;
+  var LAMP_EVERY = 44;
+  var BRACKET_EVERY = 72, BRACKET_MAX = 240;
+
+  var STEEL = '#8d97a3', DARK = '#5a626d', TIE = '#6a737e', PLATE = '#6b7480';
+  var YEL = '#d9a820', BLK = '#1a1b1d', LAMP = '!#ffc766', TAIL = '!#ff5a3c';
+
+  function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function mad(a, d, k) { return [a[0] + d[0] * k, a[1] + d[1] * k, a[2] + d[2] * k]; }
+  function len(a) { return Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
+  function unit(a) { var l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+
+  function mesh() { return { v: [], f: [], c: [] }; }
+  /* A box between two points, `w` across and `h` high, hung so that its top
+   * is `top` over the line. `s` is its sideways axis, square to the run. */
+  function bar(m, a, b, s, w, h, top, col) {
+    var d = unit(sub(b, a)), u = cross(s, d), n = m.v.length, i;
+    if (u[2] < 0 || (Math.abs(u[2]) < 1e-6 && top < 0 && dot(u, [0, 0, 1]) < 0)) u = [-u[0], -u[1], -u[2]];
+    [a, b].forEach(function (p) {
+      [[-1, 0], [1, 0], [1, -1], [-1, -1]].forEach(function (q) {
+        m.v.push(mad(mad(p, s, q[0] * w / 2), u, top + q[1] * h));
+      });
+    });
+    var Q = [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [0, 3, 2, 1], [4, 5, 6, 7]];
+    for (i = 0; i < 6; i++) {
+      m.f.push([n + Q[i][0], n + Q[i][1], n + Q[i][2]], [n + Q[i][0], n + Q[i][2], n + Q[i][3]]);
+      m.c.push(col, col);
+    }
+  }
+  /* An upright (or any strut) from a to b, square, `w` thick. */
+  function strut(m, a, b, w, col) {
+    var d = unit(sub(b, a)), s = Math.abs(d[2]) > 0.9 ? [1, 0, 0] : unit(cross(d, [0, 0, 1]));
+    s = unit(sub(s, mad([0, 0, 0], d, dot(s, d))));
+    bar(m, a, b, s, w, w, w / 2, col);
+  }
+  function flat(d) { var h = Math.hypot(d[0], d[1]); return h > 1e-6 ? [d[0] / h, d[1] / h, 0] : null; }
+
+  /* The way, cut into stretches: [{ kind: 'track' | 'guide', pts, side,
+   * off }], from its samples. A sample is { p: [x, y, z] of her feet, f and
+   * r: her nose and her right on the level, car, out }. */
+  function stretches(way) {
+    var out = [], cur = null, i;
+    for (i = 1; i < way.length; i++) {
+      var a = way[i - 1], b = way[i], d = sub(b.p, a.p), l = len(d);
+      if (l < 0.02) continue;
+      if (a.car || b.car || a.out || b.out) { cur = null; continue; }
+      var kind = Math.abs(d[2]) / l > STEEP ? 'guide' : 'track';
+      if (!cur || cur.kind !== kind) { cur = { kind: kind, pts: [a.p], from: a, len: 0, i0: i - 1 }; out.push(cur); }
+      cur.pts.push(b.p); cur.len += l; cur.i1 = i;
+    }
+    /* A dip or a rise too short to be a climb of its own belongs to the
+     * track either side of it. */
+    var keep = [];
+    out.forEach(function (s) {
+      var last = keep[keep.length - 1];
+      if (last && last.i1 === s.i0 && (s.len < SHORT || (last.kind === s.kind))) {
+        if (last.kind === 'track' && s.kind === 'track') { last.pts = last.pts.concat(s.pts.slice(1)); last.len += s.len; last.i1 = s.i1; return; }
+      }
+      if (s.len >= SHORT) keep.push(s);
+    });
+    keep.forEach(function (s) { s.pts = simplify(s.pts, 0.12); });
+    return keep;
+  }
+  /* The corners of a line, to `e` metres (Douglas-Peucker). */
+  function simplify(P, e) {
+    if (P.length < 3) return P.slice();
+    var a = P[0], b = P[P.length - 1], d = sub(b, a), l = len(d), far = 0, at = 0;
+    for (var i = 1; i < P.length - 1; i++) {
+      var q = sub(P[i], a), t = l > 1e-9 ? Math.max(0, Math.min(1, dot(q, d) / (l * l))) : 0;
+      var o = len(sub(q, mad([0, 0, 0], d, t)));
+      if (o > far) { far = o; at = i; }
+    }
+    if (far <= e) return [a, b];
+    return simplify(P.slice(0, at + 1), e).slice(0, -1).concat(simplify(P.slice(at), e));
+  }
+
+  function inBox(p, bx, pad) {
+    return p[0] > bx.min[0] - pad && p[0] < bx.max[0] + pad && p[1] > bx.min[1] - pad && p[1] < bx.max[1] + pad &&
+           p[2] > bx.min[2] - pad && p[2] < bx.max[2] + pad;
+  }
+  /* A straight run a-b less what of it is in the way of a door: [[a, b]...].
+   * `probe` is where across the run to ask (the rail lines, the beam). */
+  function clearOf(a, b, gaps, probe) {
+    var d = sub(b, a), l = len(d), out = [], open = null, n = Math.max(1, Math.ceil(l)), k;
+    var near = gaps.filter(function (g) {
+      for (var x = 0; x < 3; x++) if (Math.max(a[x], b[x]) < g.min[x] - 30 || Math.min(a[x], b[x]) > g.max[x] + 30) return false;
+      return true;
+    });
+    if (!near.length) return [[a, b]];
+    for (k = 0; k <= n; k++) {
+      var p = mad(a, d, k / n);
+      var shut = near.some(function (g) { return probe.some(function (o) { return inBox([p[0] + o[0], p[1] + o[1], p[2] + o[2]], g, 1.2); }); });
+      if (!shut && open === null) open = k;
+      if ((shut || k === n) && open !== null) {
+        var e = shut ? k - 1 : k;
+        if ((e - open) / n * l > 1) out.push([mad(a, d, open / n), mad(a, d, e / n)]);
+        open = null;
+      }
+    }
+    return out;
+  }
+
+  /* `spec`: way (above), radius (m), halfL and halfW (hers, m), gaps (boxes
+   * a door leaf stands in or sweeps, m), hit(a, b) -> the share of a-b to
+   * the station's nearest wall, or null for none. */
+  function build(spec) {
+    var S = stretches(spec.way), m = mesh(), gaps = spec.gaps || [], hit = spec.hit || function () { return null; };
+    if (!S.length) return null;
+    function reach(p, d, max) { var h = hit(p, mad(p, d, max)); return h === null ? Infinity : h * max; }
+    var total = 0, tracked = 0;
+    S.forEach(function (s) { total += s.len; if (s.kind === 'track') tracked += s.len; });
+    var tieEvery = Math.max(TIE_EVERY, tracked / TIES), pylEvery = Math.max(PYLON_EVERY, tracked / PYLONS);
+    var stats = { track: 0, guide: 0, pylons: 0, hangers: 0, brackets: 0, gaps: 0 };
+
+    /* Would an upright here stand in her way somewhere else on the ride? */
+    var wide = Math.max(spec.halfL, spec.halfW) + 3;
+    function crosses(x, y, z0, z1) {
+      return S.some(function (s) {
+        for (var i = 1; i < s.pts.length; i++) {
+          var a = s.pts[i - 1], d = sub(s.pts[i], a), hh = d[0] * d[0] + d[1] * d[1];
+          var t = hh > 1e-9 ? Math.max(0, Math.min(1, ((x - a[0]) * d[0] + (y - a[1]) * d[1]) / hh)) : 0;
+          if (Math.hypot(a[0] + d[0] * t - x, a[1] + d[1] * t - y) > wide) continue;
+          var lo = hh > 1e-9 ? a[2] + d[2] * t : Math.min(a[2], a[2] + d[2]), hi = hh > 1e-9 ? lo : Math.max(a[2], a[2] + d[2]);
+          if (hi > z0 + 2 && lo < z1 - 6) return true;
+        }
+        return false;
+      });
+    }
+
+    var home = null;               // where the first of it to be built begins
+    S.forEach(function (s) {
+      if (s.kind === 'track') track(s); else guide(s);
+    });
+
+    function track(s) {
+      var toTie = 0, toPyl = pylEvery * 0.4, toLamp = LAMP_EVERY * 0.5;
+      for (var i = 1; i < s.pts.length; i++) {
+        var a = s.pts[i - 1], b = s.pts[i], d = unit(sub(b, a)), h = flat(d), side = [-h[1], h[0], 0];
+        /* Run each length on a little into the next at a corner, so the
+         * outside of the turn is closed. */
+        var A = i > 1 ? mad(a, d, -0.6) : a, B = i < s.pts.length - 1 ? mad(b, d, 0.6) : b;
+        var half = GAUGE / 2;
+        var probe = [];
+        [-half, 0, half].forEach(function (k) { [RAIL_TOP, UNDER].forEach(function (z) { probe.push([side[0] * k, side[1] * k, z]); }); });
+        var runs = clearOf(A, B, gaps, probe);
+        stats.gaps += Math.max(0, runs.length - 1);
+        runs.forEach(function (r) {
+          var P = r[0], Q = r[1], L = len(sub(Q, P)), k;
+          if (!home) home = P;
+          stats.track += L;
+          [-half, half].forEach(function (o) { bar(m, mad(P, side, o), mad(Q, side, o), side, RAIL_W, RAIL_H, RAIL_TOP, STEEL); });
+          bar(m, P, Q, side, BEAM_W, BEAM_H, RAIL_TOP - RAIL_H - TIE_H, DARK);
+          for (k = toTie; k < L; k += tieEvery) bar(m, mad(P, d, Math.max(0, k - TIE_W / 2)), mad(P, d, Math.min(L, k + TIE_W / 2)), side, GAUGE + 1.6, TIE_H, RAIL_TOP - RAIL_H, TIE);
+          toTie = k - L;
+          for (k = toLamp; k < L; k += LAMP_EVERY) [-1, 1].forEach(function (g) {
+            var c = mad(mad(P, d, k), side, g * (half + 0.75));
+            bar(m, mad(c, d, -0.22), mad(c, d, 0.22), side, 0.3, 0.34, RAIL_TOP - RAIL_H + 0.34, LAMP);
+          });
+          toLamp = k - L;
+          for (k = toPyl; k < L; k += pylEvery) stand(mad(P, d, k), d, side);
+          toPyl = k - L;
+          /* Where it stops, at a door or a lift, the ends are striped. */
+          [[P, d], [Q, mad([0, 0, 0], d, -1)]].forEach(function (e) {
+            for (var q = 0; q < 6; q++) {
+              var o = (q - 2.5) * (GAUGE + 1.6) / 6, c = mad(e[0], side, o);
+              bar(m, mad(c, e[1], -0.05), mad(c, e[1], 0.5), side, (GAUGE + 1.6) / 6, 0.5, RAIL_TOP - RAIL_H + 0.1, q % 2 ? BLK : YEL);
+            }
+          });
+        });
+      }
+    }
+    /* Down to a floor or up to a roof, whichever is nearer. */
+    function stand(p, d, side) {
+      var top = [p[0], p[1], p[2] + UNDER];
+      var down = reach([p[0], p[1], top[2] - 0.3], [0, 0, -1], PYLON_MAX);
+      if (down < 0.6) return;                      // it is lying on the floor
+      if (gaps.some(function (g) { return inBox([p[0], p[1], Math.max(g.min[2], Math.min(g.max[2], top[2]))], g, 3); })) return;
+      var out = Math.max(spec.halfW, spec.halfL * 0.6) + 4;
+      var h0 = mad(p, side, out), h1 = mad(p, side, -out);
+      var up = Math.max(reach(h0, [0, 0, 1], HANGER_MAX), reach(h1, [0, 0, 1], HANGER_MAX));
+      if (down <= up && down < PYLON_MAX) {
+        var foot = [p[0], p[1], top[2] - 0.3 - down], w = Math.min(4.5, 1.3 + down * 0.012);
+        if (crosses(p[0], p[1], foot[2], top[2])) return;
+        strut(m, top, foot, w, STEEL);
+        bar(m, mad(foot, d, -w * 0.9), mad(foot, d, w * 0.9), side, w * 1.8, 0.4, 0.4, DARK);
+        /* A head to it, as wide as the track. */
+        bar(m, mad(top, d, -w / 2), mad(top, d, w / 2), side, GAUGE + 1.2, 0.8, 0, STEEL);
+        stats.pylons++;
+        return;
+      }
+      if (!(up < HANGER_MAX)) return;
+      if (reach(p, side, out) < out || reach(p, mad([0, 0, 0], side, -1), out) < out) return;   // a wall inboard of them
+      var z = p[2] + UNDER + 0.4;
+      bar(m, mad([p[0], p[1], z], d, -0.6), mad([p[0], p[1], z], d, 0.6), side, out * 2 + 1.2, 0.9, 0, STEEL);
+      [h0, h1].forEach(function (q) {
+        var u = reach([q[0], q[1], z], [0, 0, 1], HANGER_MAX + 20);
+        if (isFinite(u)) strut(m, [q[0], q[1], z], [q[0], q[1], z + u], 0.7, STEEL);
+      });
+      stats.hangers++;
+    }
+
+    /* A rail up each side of a climb. Which sides: hers, if there is room
+     * between her and the wall there, else fore and aft of her. */
+    function guide(s) {
+      var P = s.pts, a = P[0], b = P[P.length - 1], w = s.from, best = null;
+      var run = flat(sub(b, a)), level = Math.hypot(b[0] - a[0], b[1] - a[1]), rise = Math.abs(b[2] - a[2]);
+      /* On a slope the rails go up either side of the way itself. */
+      var tries = run && level > rise * 0.05 ? [[-run[1], run[0], 0]] : [w.r, w.f];
+      tries.forEach(function (sd) {
+        if (best || !sd) return;
+        var ext = Math.abs(dot(sd, w.r)) * spec.halfW + Math.abs(dot(sd, w.f)) * spec.halfL, room = Infinity;
+        for (var k = 0; k <= 10; k++) {
+          var t = 0.04 + 0.92 * k / 10, p = along(P, t);
+          room = Math.min(room, reach(p, sd, ext + 6), reach(p, mad([0, 0, 0], sd, -1), ext + 6));
+        }
+        var off = Math.min(ext + 2.5, room - 0.8);
+        if (off >= ext + 0.4) best = { side: sd, off: off };
+      });
+      if (!best) return;
+      s.side = best.side; s.off = best.off;
+      for (var i = 1; i < P.length; i++) {
+        var d = unit(sub(P[i], P[i - 1]));
+        [-1, 1].forEach(function (g) {
+          var A = mad(P[i - 1], s.side, g * s.off), B = mad(P[i], s.side, g * s.off);
+          var fwd = unit(cross(d, s.side));
+          clearOf(A, B, gaps, [[0, 0, 0]]).forEach(function (r) {
+            /* An I of three plates: a rail that reads as one end on. */
+            var P0 = r[0], P1 = r[1], L = len(sub(P1, P0));
+            if (!home) home = mad(P0, s.side, -g * s.off);
+            stats.guide += L;
+            bar(m, P0, P1, s.side, 0.35, 1.1, 0.55, STEEL);
+            [-0.55, 0.55].forEach(function (o) { bar(m, mad(P0, fwd, o), mad(P1, fwd, o), s.side, 0.9, 0.22, 0.11, DARK); });
+            for (var k = BRACKET_EVERY / 2; k < L; k += BRACKET_EVERY) {
+              var c = mad(P0, d, k), o = [s.side[0] * g, s.side[1] * g, 0], far = reach(mad(c, o, 0.5), o, BRACKET_MAX);
+              if (isFinite(far)) { strut(m, mad(c, o, 0.2), mad(c, o, 0.5 + far), Math.min(1.6, 0.5 + far * 0.008), DARK); stats.brackets++; }
+              var lm = mad(c, d, 3);
+              strut(m, lm, mad(lm, d, 0.8), 1.3, LAMP);
+            }
+          });
+        });
+      }
+    }
+
+    /* THE CARRIAGE. As big as her: a third of her length either way of her
+     * middle and most of the width her legs stand on. */
+    var hl = Math.max(4.5, Math.min(70, spec.halfL * 0.72)), hw = Math.max(3.2, Math.min(34, spec.halfW * 0.5));
+    var deck = mesh(), X = [1, 0, 0], q;
+    /* Its frame: x to her right, y along her nose, z up. */
+    bar(deck, [0, -hl, 0], [0, hl, 0], X, hw * 2, DECK_T, SKIN, PLATE);
+    var nS = Math.max(4, Math.round(hl / 1.6));
+    [-1, 1].forEach(function (g) {
+      for (q = 0; q < nS * 2; q++) {
+        var y0 = -hl + q * hl / nS;
+        bar(deck, [g * (hw + 0.2), y0, 0], [g * (hw + 0.2), y0 + hl / nS, 0], X, 0.4, DECK_T + 0.16, SKIN + 0.02, q % 2 ? BLK : YEL);
+      }
+      [-1, 1].forEach(function (e) {
+        bar(deck, [g * (hw - 0.5), e * hl, 0], [g * (hw - 0.5), e * (hl + 0.5), 0], X, 0.7, 0.45, 0, e > 0 ? LAMP : TAIL);
+      });
+    });
+    var bogie = mesh(), bl = Math.max(3, Math.min(hl * 0.8, 22));
+    /* The bogie turns with the track, not with her. */
+    bar(bogie, [0, -bl, 0], [0, bl, 0], X, GAUGE * 0.62, 0.55, -DECK_T + SKIN, DARK);
+    for (var e = -1; e <= 1; e += 2) {
+      for (var g = -1; g <= 1; g += 2) {
+        bar(bogie, [g * GAUGE / 2, e * bl * 0.72 - 1.1, 0], [g * GAUGE / 2, e * bl * 0.72 + 1.1, 0], X, 0.6, 0.8, RAIL_TOP + 0.8, BLK);
+      }
+    }
+    /* And an arm out to each guide, a pair for each climb. */
+    S.forEach(function (s) {
+      if (s.kind !== 'guide' || !s.side) return;
+      var am = mesh();
+      [-1, 1].forEach(function (g) {
+        var a = mad([0, 0, -0.35], s.side, g * Math.min(hw * 0.6, s.off * 0.3)), b = mad([0, 0, -0.35], s.side, g * (s.off - 0.5));
+        strut(am, a, b, 0.7, STEEL);
+        strut(am, mad(b, [0, 0, 1], -1.2), mad(b, [0, 0, 1], 1.2), 0.9, YEL);
+      });
+      s.arms = am;
+    });
+
+    var R = spec.radius;
+    function done(o) { return o.f.length ? { v: o.v.map(function (p) { return [p[0] / R, p[1] / R, p[2] / R]; }), f: o.f, c: o.c } : null; }
+    S.forEach(function (s) { if (s.arms) s.arms = done(s.arms); });
+    return { track: done(m), deck: done(deck), bogie: done(bogie), stretches: S, home: home || S[0].pts[0], stats: stats, length: total };
+  }
+  function along(P, t) {
+    var L = [], tot = 0, i;
+    for (i = 1; i < P.length; i++) { L.push(len(sub(P[i], P[i - 1]))); tot += L[i - 1]; }
+    t *= tot;
+    for (i = 0; i < L.length; i++) { if (t <= L[i] || i === L.length - 1) return mad(P[i], sub(P[i + 1], P[i]), L[i] > 0 ? Math.min(1, t / L[i]) : 0); t -= L[i]; }
+    return P[P.length - 1];
+  }
+
+  /* Where the carriage is for her feet at `p` (m): under her anywhere on the
+   * way, and waiting where the track begins, inside the doors, until she is
+   * over it: while she is out beyond them, and for the few metres in from
+   * them that are the doors' own. { p, dir (the track's way, or null),
+   * stretch } */
+  function at(kit, p, out) {
+    var s0 = kit.stretches[0].pts, d0 = sub(s0[1], s0[0]), l0 = len(d0);
+    var q0 = dot(sub(p, s0[0]), d0) / l0, h0 = dot(sub(kit.home, s0[0]), d0) / l0;
+    if (!out && q0 < h0 && len(sub(p, mad(s0[0], d0, q0 / l0))) < 3) out = true;
+    var here = out ? kit.home : p, best = null, bd = Infinity;
+    kit.stretches.forEach(function (s) {
+      for (var i = 1; i < s.pts.length; i++) {
+        var a = s.pts[i - 1], d = sub(s.pts[i], a), l = len(d), t = l > 0 ? Math.max(0, Math.min(1, dot(sub(here, a), d) / (l * l))) : 0;
+        var o = len(sub(here, mad(a, d, t)));
+        if (o < bd - 1e-6) { bd = o; best = { s: s, d: d }; }
+      }
+    });
+    var on = best && bd < 3;
+    return { p: here, dir: on ? flat(best.d) : null, stretch: on ? best.s : null, onTrack: !!on };
+  }
+
+  global.BerthRail = { build: build, at: at, stretches: stretches, simplify: simplify,
+                       UNDER: UNDER, RAIL_TOP: RAIL_TOP, SKIN: SKIN, STEEP: STEEP };
+  if (typeof module !== 'undefined' && module.exports) module.exports = global.BerthRail;
+})(typeof window !== 'undefined' ? window : globalThis);
