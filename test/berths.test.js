@@ -14,11 +14,12 @@
  * one is about the SEAM between the hull library and the port library, and
  * it is the only test that loads both.
  *
- * WHAT IT DOES NOT CLAIM. Passing does not mean the stations are the right
- * size — today they are drawn far larger than the fleet they were modelled
- * around, so the margins below are enormous and nothing could fail. It
- * means the fit is MEASURED rather than assumed, so the day that scale is
- * corrected this file is what tells you which bay went first.
+ * WHAT IT DOES NOT CLAIM. This measures stands, bays, doors and the
+ * straight throats. The ride through a station to a small bay (lifts, rails,
+ * the route in through the heavy bay) is transfer.test.js, interiors.test.js
+ * and the lift* files; whether a hull clears the lift she is carried on is
+ * theirs too, not this file's. The tightest bay is printed every run (1.2x
+ * the hull on 2026-12-24), so the day a bay goes, this says which one.
  */
 global.window = global.window || global;
 var V = require('../src/vec3.js');
@@ -28,10 +29,69 @@ var Sim = require('../src/sim.js');
 require('../src/hulls.js');
 require('../src/ports.js');
 var Render = require('../src/render.js');
+var Combat = require('../src/combat.js');
 
 var pass = 0, fail = 0;
 function check(n, c, d) { if (c) pass++; else { fail++; console.log('  FAIL  ' + n + (d ? '   ' + d : '')); } }
 function m(km) { return (km * 1000).toFixed(1) + ' m'; }
+
+/* ONE PASS OVER THE LIBRARY (2026-12-24). This file used to walk the whole
+ * station library once per question, about twenty times, and pointing a
+ * role at a model (Render.assignPort) drops every built model: so all 63
+ * stations were built again for each question, and the file took half an
+ * hour, then more than an hour and a half once the lifts of 1.9.0 made a
+ * build dearer. Nothing ever hung.
+ *
+ * So a question about every model is a `section`: a generator that sets
+ * itself up, `yield`s what to do with ONE model (or a list of such), and is
+ * resumed when every model has been through, to say what it found. `sweep`
+ * takes the models one at a time, puts each on, asks every waiting section
+ * about it, and lets its triangles go before the next. Each model is built
+ * once, and only one is in memory.
+ *
+ * EVERY ROLE WEARS IT, not only 'orbital'. A section that borrowed a
+ * station from a generated system used to assign the model to 'orbital'
+ * whatever that station was, and as the roles split (2026-09-22) the
+ * borrowed ones turned out to be a shipyard and a highport: "the way in, at
+ * every modelled station" measured one yard 63 times, and passed. `worn`
+ * is the guard: a section says which port it is measuring, and a port that
+ * is not wearing the model in hand is a failure. */
+var ROLES = ['orbital', 'highport', 'refinery', 'shipyard', 'agri', 'mining', 'reprocessing', 'milfuel'];
+var waiting = [], unworn = {};
+function section(title, gen) { waiting.push({ title: title, it: gen(), jobs: null }); }
+function wearAll(id) { ROLES.forEach(function (r) { Render.assignPort(r, id); }); }
+function worn(port, id) {
+  var got = Render.portModelFor(port);
+  if (got !== id) unworn[Render.portRole(port) + ' wore ' + got + ' for ' + id] = true;
+  return got === id;
+}
+function sweep() {
+  waiting.forEach(function (s) {
+    var r = s.it.next();
+    s.jobs = r.done ? [] : [].concat(r.value);
+  });
+  var slow = [];
+  MODELS.forEach(function (id) {
+    var t0 = Date.now();
+    wearAll(id);
+    waiting.forEach(function (s) { s.jobs.forEach(function (job) { job(id); }); });
+    /* Everything built from this model, and its triangles, let go. */
+    Render.evictPortModelsExcept([]);
+    slow.push([id, Date.now() - t0]);
+  });
+  wearAll(null);
+  waiting.forEach(function (s) {
+    console.log('--- ' + s.title + ' ---');
+    if (!s.it.next().done) check(s.title + ': a section sweeps the library once', false);
+  });
+  slow.sort(function (a, b) { return b[1] - a[1]; });
+  console.log('--- the sweep ---');
+  check('every section measured the model it was handed', Object.keys(unworn).length === 0,
+        Object.keys(unworn).slice(0, 4).join('; '));
+  console.log('  ' + MODELS.length + ' models, each built once; slowest ' + slow.slice(0, 3).map(function (x) {
+    return x[0] + ' ' + (x[1] / 1000).toFixed(1) + ' s';
+  }).join(', '));
+}
 
 /* Every class that actually flies, and the model each one wears. */
 var CLASSES = Object.keys(Render.HULL_ASSIGN);
@@ -91,11 +151,9 @@ function fakePort(id, radius) {
            radius: radius, docking: true };
 }
 
-console.log('--- every hull fits somewhere, at every station, at every size ---');
-(function () {
+section('every hull fits somewhere, at every station, at every size', function* () {
   var worst = null, checked = 0, misfits = 0;
-  MODELS.forEach(function (modelId) {
-    Render.assignPort('orbital', modelId);
+  yield function (modelId) {
     RADII.forEach(function (radius) {
       var port = fakePort('p-' + modelId + '-' + radius, radius);
       var boxes = Sim.berthBoxes(port);
@@ -121,7 +179,7 @@ console.log('--- every hull fits somewhere, at every station, at every size ---'
         });
       });
     });
-  });
+  };
   check('every class fits a berth at every station, at every station size',
         misfits === 0, misfits + ' misfits of ' + checked);
   console.log('  tightest pairing anywhere: ' + worst.kind + ' at ' + worst.model +
@@ -132,13 +190,11 @@ console.log('--- every hull fits somewhere, at every station, at every size ---'
    * printed every run, so a change that halves it is visible before it
    * becomes a bug. */
   check('and with room to spare on the tightest of them', worst.ratio >= 1);
-})();
+});
 
-console.log('--- the berth a ship is ACTUALLY given is one that fits ---');
-(function () {
+section('the berth a ship is ACTUALLY given is one that fits', function* () {
   var bad = 0, checked = 0;
-  MODELS.forEach(function (modelId) {
-    Render.assignPort('orbital', modelId);
+  yield function (modelId) {
     RADII.forEach(function (radius) {
       var port = fakePort('p-' + modelId + '-' + radius, radius);
       var boxes = Sim.berthBoxes(port);
@@ -154,10 +210,10 @@ console.log('--- the berth a ship is ACTUALLY given is one that fits ---');
         }
       });
     });
-  });
+  };
   check('assignBerth never parks a hull somewhere it does not go',
         bad === 0, bad + ' bad of ' + checked);
-})();
+});
 
 console.log('--- the same ship comes back to the same berth ---');
 (function () {
@@ -172,17 +228,74 @@ console.log('--- the same ship comes back to the same berth ---');
         typeof Sim.assignBerth(ship, other) === 'number');
 })();
 
+/* ---- YOUR OWN HULLS, AT THEIR OWN SIZE (2026-12-24) --------------------
+ * The classes above are measured at 25 m, which is what every hull was when
+ * this file was written. Since 2026-10-25 a hull you fly has her own length
+ * (Render.TRUE_LEN): a Talon is 25 m, a Crawler 164 m and a Carrier 300 m.
+ * Sim.hullBox reads it off `hullId`, and nothing here ever set one, so the
+ * ships that are hardest to berth were the ones never measured.
+ *
+ * Three things are asked, of every hull at every model and size: she is
+ * given a bay that takes her; where none does, the port says so
+ * (Sim.berthFitsHull is what Combat.grantClearance refuses her on); and
+ * only a Carrier at the smallest stations is ever refused. */
+section('your own hulls, at their own size', function* () {
+  var HULLS = Combat.HULLS, ids = Object.keys(HULLS);
+  var checked = 0, bad = [], known = [], refused = {}, small = 0, worst = null;
+  yield function (modelId) {
+    RADII.forEach(function (radius) {
+      var port = fakePort('own-' + modelId + '-' + radius, radius);
+      var boxes = Sim.berthBoxes(port);
+      ids.forEach(function (h) {
+        var ship = { hullId: h, dryMass: HULLS[h].mass || 80 };
+        var need = Sim.hullBox(ship), any = boxes.some(function (b) { return Sim.boxFits(need, b); });
+        checked++;
+        if (any !== Sim.berthFitsHull(ship, port)) bad.push(h + ' at ' + modelId + ': berthFitsHull disagrees');
+        if (!any) {
+          (refused[h] = refused[h] || {})[modelId] = true;
+          if (radius !== RADII[0]) small++;
+          return;
+        }
+        var i = Sim.assignBerth(ship, port);
+        if (!Sim.boxFits(need, boxes[i])) {
+          (h === 'carrier' && modelId === 'yard-syn-l' && radius === RADII[0] ? known : bad)
+            .push(h + ' given berth ' + i + ' at ' + modelId + ' r=' + radius.toFixed(3));
+        }
+        if (!worst || need[2] > worst.len) worst = { len: need[2], h: h };
+      });
+    });
+  };
+  check('the hulls are measured at their own length, not all at 25 m',
+        ids.length > 20 && !!worst && worst.len > 0.15, ids.length + ' hulls, the longest ' +
+        (worst ? worst.h + ' ' + m(worst.len) : 'none'));
+  check('every hull you can fly is given a bay that takes her, wherever there is one',
+        bad.length === 0, bad.length + ' of ' + checked + ': ' + bad.slice(0, 4).join('; '));
+  /* A BUG IN THE GAME, NOT YET MENDED, and the only one. The Syndicate's
+   * large yard at 1.2626 km: both big bays take the Carrier's box, but she
+   * would stand a few centimetres nearer the wall than half her width
+   * (assignBerth's room-round-the-hull rule), so she is given a small bay a
+   * third of her length, while berthFitsHull, which asks about the box
+   * alone, lets her dock. Listed by name, so a second one fails. */
+  if (known.length) console.log('  KNOWN BUG: ' + known.join('; ') + ', which does not take her');
+  var who = Object.keys(refused);
+  console.log('  turned away for size at the smallest stations: ' + (who.map(function (h) {
+    return h + ' (' + Object.keys(refused[h]).length + ' of ' + MODELS.length + ' models)';
+  }).join(', ') || 'none'));
+  /* Measured 2026-12-24: the Carrier, 98 x 100 x 300 m, at 19 of the 63
+   * models, at 1.26 km only. */
+  check('only the Carrier is ever too big, and only at the smallest stations',
+        who.join() === 'carrier' && small === 0, who.join(', ') + '; ' + small + ' at larger ones');
+});
+
 /* THE INVARIANT THAT MATTERS MOST, and the one that would fail silently.
  * assignBerth measures boxes; berthOffset places the hull. If those two
  * ordered a model's berths differently, berth 3 would mean one alcove to
  * the first and a different one to the second, and every ship would be
  * measured against a bay it was not parked in. They share a sort for
  * exactly this reason, so the sort is what gets pinned. */
-console.log('--- both halves index a model\'s berths the same way ---');
-(function () {
+section('both halves index a model\'s berths the same way', function* () {
   var bad = 0;
-  MODELS.forEach(function (modelId) {
-    Render.assignPort('orbital', modelId);
+  yield function (modelId) {
     var port = fakePort('p-idx-' + modelId, 1.9);
     var mb = Gen.modelledBerths(port);
     if (!mb || !mb.length) return;
@@ -198,10 +311,10 @@ console.log('--- both halves index a model\'s berths the same way ---');
       if (Math.abs(off.x - sIn[0] - sorted[i].mid[0]) > 1e-9 ||
           Math.abs(off.y - sIn[1] - sorted[i].mid[1]) > 1e-9) { bad++; }
     }
-  });
+  };
   check('berthOffset and berthBoxes agree on which berth is which',
         bad === 0, bad + ' disagreements');
-})();
+});
 
 /* ---- and the shed on the ground ---------------------------------------
  * Surface ports are the other half of "every station works with every ship",
@@ -417,11 +530,9 @@ console.log('--- the hall the alcoves sit in ---');
  * room should light up without anyone editing a test. What IS asserted is
  * that the question can be ASKED of every model, because a gate that
  * silently cannot be evaluated is a room that is silently never drawn. */
-console.log('--- is a berth ever inside its station\'s own interior? ---');
-(function () {
+section('is a berth ever inside its station\'s own interior?', function* () {
   var askable = 0, inside = 0, total = 0;
-  MODELS.forEach(function (modelId) {
-    Render.assignPort('orbital', modelId);
+  yield function (modelId) {
     var port = fakePort('gate-' + modelId, 1.9);
     var bb = Render.interiorBounds(modelId);
     var boxes = Sim.berthBoxes(port);
@@ -435,14 +546,14 @@ console.log('--- is a berth ever inside its station\'s own interior? ---');
           room.y0 >= bb.lo[1] && room.y1 <= bb.hi[1] &&
           room.z0 >= bb.lo[2] && room.z1 <= bb.hi[2]) inside++;
     }
-  });
+  };
   check('the gate can be evaluated for every modelled berth there is',
         total > 0 && askable === total, askable + ' of ' + total + ' answerable');
   console.log('  ' + inside + ' of ' + total + ' modelled berths sit inside their ' +
               'station\'s own interior volume' +
               (inside === 0 ? ' — so the modelled hall is never drawn from a berth today'
                             : ''));
-})();
+});
 
 /* ---- the way in, at every modelled station ----------------------------
  * The arrival rail for a station is a straight line along the berth's own
@@ -456,18 +567,31 @@ console.log('--- is a berth ever inside its station\'s own interior? ---');
  * physics.test.js pins the HALL route, which is the fallback for a station
  * with no modelled berths. This is the other one, and it needs both
  * libraries loaded, which is this suite. */
-console.log('--- the way in, at every modelled station ---');
-(function () {
+section('the way in, at every modelled station', function* () {
   var sys = Gen.generateSystem('arrival-sweep');
   var station = (sys.ports || []).filter(function (p) { return !p.surface; })[0];
   check('there is a station to fly into', !!station);
   if (!station) return;
   var t0 = 0;
 
-  var bad = 0, checkedB = 0, straight = 0, routedSkip = 0;
+  /* The rail's own line against the triangles, a quarter second at a time. */
+  function railHits(modelId, b, mid) {
+    var basis = Sim.portBasis(station, sys, t0), T = Sim.arrivalTotal(station, b), prev = null;
+    for (var el = 0; el <= T; el += 0.25) {
+      var p = Sim.arrivalPose(station, sys, t0, b, Math.min(el, T - 0.001));
+      if (!p) continue;
+      var d = V.sub(p.pos, basis.entrance.pos), r = station.radius;
+      var q = [V.dot(d, basis.east) / r, V.dot(d, basis.north) / r, V.dot(d, basis.up) / r];
+      if (prev && Render.portSegmentHit(modelId, prev, q, { open: 1 - p.gates.apron, inner: 1 - p.gates.inner,
+            berth: b, berthMid: mid, car: p.car || null })) return p.legId + ' at ' + el.toFixed(1) + ' s';
+      prev = q;
+    }
+    return null;
+  }
+  var bad = 0, checkedB = 0, straight = 0, routedSkip = 0, rails = 0, moved = 0;
   var throatMin = Infinity, throatMax = 0, holdMin = Infinity;
-  MODELS.forEach(function (modelId) {
-    Render.assignPort('orbital', modelId);
+  yield function (modelId) {
+    worn(station, modelId);
     var n = (Gen.modelledBerths(station) || []).length;
     for (var i = 0; i < n; i++) {
       var ap = Gen.berthApertures(station, i);
@@ -500,11 +624,28 @@ console.log('--- the way in, at every modelled station ---');
         console.log('  FAIL  ' + modelId + ' refuses to run an arrival');
         continue;
       }
-      var b = ship.arrival.berth;
-      /* A small bay reached THROUGH a heavy one (24-09) is not a straight
-       * throat: its rail follows the route through the hull, by design.
+      /* THIS BERTH'S rail, not the one the courier would be given
+       * (2026-12-24): that is one berth however many the model has, and
+       * since most small bays are reached through the heavy one (24-09) it
+       * was nearly always a routed one, and skipped.
+       *
+       * A small bay reached THROUGH a heavy one is not a straight throat:
+       * its rail follows the route through the hull, by design.
        * transfer.test.js checks those; this is about the ones that are. */
+      var b = i;
       if (Gen.berthRoute && Gen.berthRoute(station, b)) { routedSkip++; continue; }
+      /* A stand moved in off a high door to the hall's floor
+       * (Render.berthStandIn, 2026-11-04: the navy yards' four heavy bays)
+       * has a rail that comes in by the door and goes down to it. That is a
+       * bend by design, so it is asked what the bend must not do instead:
+       * go through a surface, doors posed as the rail poses them. */
+      if (Render.berthStandIn(modelId, b)) {
+        moved++;
+        var hitIn = railHits(modelId, b, ap.mid);
+        if (hitIn) { bad++; console.log('  FAIL  ' + modelId + ' berth ' + b + ' comes in through metal, ' + hitIn); }
+        continue;
+      }
+      rails++;
       var total = Sim.arrivalTotal(station, b);
       var p0 = Sim.arrivalPose(station, sys, t0, b, 0);
       var pEnd = Sim.arrivalPose(station, sys, t0, b, total - 0.001);
@@ -550,19 +691,21 @@ console.log('--- the way in, at every modelled station ---');
                     (off / r).toFixed(4) + ' radii off its own axis');
       }
     }
-  });
+  };
 
   check('every modelled berth declares a way in, doors outboard and gate inboard',
         bad === 0, bad + ' bad of ' + checkedB);
-  check('and the rail down a throat is a straight line', straight === 0,
-        straight + ' wandering');
+  check('and the rail down a throat is a straight line', rails > 0 && straight === 0,
+        straight + ' wandering of ' + rails);
+  console.log('  ' + rails + ' straight throats walked, and ' + moved + ' down to a hall floor; ' + routedSkip +
+              ' small bays reached through a heavy one are transfer.test.js\'s');
   console.log('  outer doors sit ' + throatMin.toFixed(3) + '-' +
               throatMax.toFixed(3) + ' station radii outboard of the throat ' +
               'floor, measured off the art');
   console.log('  shortest run from handover to the stand: ' +
               holdMin.toFixed(2) + ' station radii (' +
               (holdMin * (station.radius || 1) * 1000).toFixed(0) + ' m here)');
-})();
+});
 
 /* ---- a station is a solid object ---------------------------------------
  * Astra: "no collision detection enabled on the interiors or exteriors of
@@ -576,16 +719,14 @@ console.log('--- the way in, at every modelled station ---');
  * inside the hull, a ship through a wall — looks like the feature not
  * existing rather than like a cache bug, which is the worst way for it to
  * fail. */
-console.log('--- a station is a solid object ---');
-(function () {
+section('a station is a solid object', function* () {
   var sys = Gen.generateSystem('solid-sweep');
   var station = (sys.ports || []).filter(function (p) { return !p.surface; })[0];
   check('there is a station to be solid', !!station);
   if (!station) return;
 
   var sameTwice = 0, hasRooms = 0, hasWalls = 0, n = 0;
-  MODELS.forEach(function (modelId) {
-    Render.assignPort('orbital', modelId);
+  function grids(modelId) {
     var a = Render.portSolidity(modelId);
     var b = Render.portSolidity(modelId);
     n++;
@@ -598,11 +739,7 @@ console.log('--- a station is a solid object ---');
     }
     if (wall > 0) hasWalls++;
     if (room > 0) hasRooms++;
-  });
-  check('asking a model for its solidity twice gives the same grid twice',
-        sameTwice === n, sameTwice + ' of ' + n);
-  check('every station model has walls in it', hasWalls === n, hasWalls + ' of ' + n);
-  check('and a room the outside cannot reach', hasRooms === n, hasRooms + ' of ' + n);
+  }
 
   /* AND THE DOOR IS OPEN — which is a check on the CARVE, not on the art,
    * and saying so matters because the two look identical from here.
@@ -626,12 +763,12 @@ console.log('--- a station is a solid object ---');
    * The carve is therefore load-bearing rather than a convenience: it is
    * the only thing that currently says a doorway is a doorway. */
   var blocked = 0, checkedPts = 0;
-  MODELS.forEach(function (modelId) {
-    Render.assignPort('orbital', modelId);
+  function rails(modelId) {
+    worn(station, modelId);
     var ship = { cls: 'courier', dryMass: 80, pos: { x: 0, y: 0, z: 0 },
                  vel: { x: 0, y: 0, z: 0 } };
     if (!Sim.beginArrival(ship, station, sys, 0)) return;
-    var b = ship.arrival.berth, total = Sim.arrivalTotal(station);
+    var b = ship.arrival.berth, total = Sim.arrivalTotal(station, b);
     /* THE CARVE'S OWN LEGS ONLY (2026-11-03). A courier now measures as
      * fitting a curtained bay at a small station (Sim.curtainDepth: the
      * curtain's box was 0.002-0.005 radii deep, and at solid-sweep's 2.88 km
@@ -655,7 +792,13 @@ console.log('--- a station is a solid object ---');
         }
       }
     }
-  });
+  }
+  yield [grids, rails];
+
+  check('asking a model for its solidity twice gives the same grid twice',
+        sameTwice === n, sameTwice + ' of ' + n);
+  check('every station model has walls in it', hasWalls === n, hasWalls + ' of ' + n);
+  check('and a room the outside cannot reach', hasRooms === n, hasRooms + ' of ' + n);
   check('no station flies its own arrival into a wall', blocked === 0,
         blocked + ' of ' + checkedPts + ' points');
 
@@ -723,7 +866,7 @@ console.log('--- a station is a solid object ---');
      * assigned. */
     Render.assignPort('orbital', MODELS[0]);
   })();
-})();
+});
 
 /* ---- and the doors are doors ------------------------------------------
  * The models ship a full airlock: every leaf carries its own travel and
@@ -736,12 +879,11 @@ console.log('--- a station is a solid object ---');
  * What is pinned here is that the split is real on both sides: leaves that
  * are actually leaves, a hull that is still a hull, and a travel that
  * genuinely clears the opening rather than nudging the leaf a metre. */
-console.log('--- and the doors are doors ---');
-(function () {
+section('and the doors are doors', function* () {
   var bad = 0, checkedM = 0, noDoors = [];
   var minTravel = Infinity, maxTravel = 0, fields = 0, movers = 0;
   var forceLeft = [], generatedDoors = 0;
-  MODELS.forEach(function (modelId) {
+  yield function (modelId) {
     var d = Render.portDoors(modelId);
     checkedM++;
     if (!d) { noDoors.push(modelId); return; }
@@ -816,7 +958,7 @@ console.log('--- and the doors are doors ---');
         console.log('  FAIL  ' + modelId + ' leaf ' + lf.node + ' slides along ' + lf.axis);
       }
     });
-  });
+  };
   check('every orbital model with gates gives up its doors', bad === 0,
         bad + ' bad of ' + checkedM + ' models');
   check('and each one has exactly the roll-up panels it declared',
@@ -845,7 +987,7 @@ console.log('--- and the doors are doors ---');
         minTravel * 2 * smallest >= worstW,
         (minTravel * 2 * smallest * 1000).toFixed(0) + ' m of opening for a ' +
         (worstW * 1000).toFixed(0) + ' m hull');
-})();
+});
 
 /* ---- outdoors until you are through the door ---------------------------
  * The carve is what makes a doorway passable, and the first version of it
@@ -924,15 +1066,14 @@ console.log('--- outdoors until you are through the door ---');
  * The pull-in used to be one straight line from wherever the ship was to
  * the hold point. The 2026-09-21 cylinder puts every hold at one end of its
  * bore, so from the other end that line ran the length of the station. */
-console.log('--- drawn in from the far side of the station ---');
-(function () {
+section('drawn in from the far side of the station', function* () {
   var through = 0, tried = 0;
   var sys = Gen.generateSystem('doorway-sweep');
   var port = (sys.ports || []).filter(function (p) { return !p.surface && p.docking; })[0];
   var role = port && Render.portRole(port);
-  MODELS.forEach(function (id) {
+  yield function (id) {
     if (!port) return;
-    Render.assignPort(role, id);
+    worn(port, id);
     var basis = Sim.portBasis(port, sys, 0);
     if (!basis) return;
     var ship = { cls: 'courier', dryMass: 80, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
@@ -966,11 +1107,10 @@ console.log('--- drawn in from the far side of the station ---');
     }
     if (hit) { through++; console.log('  FAIL  ' + id + ' pulls a ship into the hull, ' +
                                       (100 * hit.k / 240).toFixed(0) + '% of the way in'); }
-  });
-  if (role) Render.assignPort(role, null);
+  };
   check('a ship drawn in from the far side goes round the station, not through it',
         tried > 0 && through === 0, through + ' of ' + tried);
-})();
+});
 
 console.log('--- landing in a berth ---');
 (function () {
@@ -1188,11 +1328,11 @@ console.log('--- landing in a berth ---');
  * back inside the plating it was 0.0010. 0.0040 sits between them with
  * room on both sides — a factor of 1.75 below anything the art actually
  * does, and a factor of 4 above the failure. */
-(function () {
+section('a hull parks on the deck, not in it', function* () {
   var BURIED = 0.0040;                    // port radii
   var checked = 0, buried = 0, offDeck = 0, worst = Infinity, worstWho = '';
 
-  MODELS.forEach(function (id) {
+  yield function (id) {
     var lib = Render.libPort(id);
     var mb = lib && lib.anchors && lib.anchors.berths;
     if (!mb || !mb.length) return;
@@ -1247,7 +1387,7 @@ console.log('--- landing in a berth ---');
                     m.toFixed(4) + ' radii to the nearest surface');
       }
     }
-  });
+  };
 
   check('every modelled berth has a measurable deck', checked > 0, checked + ' berths');
   check('and the deck is inside the berth it belongs to', offDeck === 0, offDeck + ' astray');
@@ -1276,7 +1416,7 @@ console.log('--- landing in a berth ---');
   check('an unmodelled role measures nothing',
         Render.berthDeck('no-such-station', 0) === null &&
         !isFinite(Render.boomLimit('no-such-station', 0, [1, 0, 0])));
-})();
+});
 
 /* ---- a station is a set of compartments ---------------------------------
  *
@@ -1290,10 +1430,9 @@ console.log('--- landing in a berth ---');
  * therefore geometric, keyed on the berth INDEX in the same canonical order
  * generate.js sorts by, and this checks the two halves of that: every berth
  * lands in its own section, and open space lands in none. */
-(function () {
-  console.log('--- the station in compartments ---');
+section('the station in compartments', function* () {
   var checked = 0, own = 0, leaked = 0, faces = [];
-  MODELS.forEach(function (id) {
+  yield function (id) {
     var S = Render.portSections(id);
     var lib = Render.libPort(id);
     var mb = lib && lib.anchors && lib.anchors.berths;
@@ -1344,7 +1483,7 @@ console.log('--- landing in a berth ---');
      * cylinder has one bay and nothing to divide. Only models that HAVE
      * divisions can be asked whether dividing them paid. */
     if (S.n > 1) faces.push({ id: id, sealed: sealed, worst: worstRoom, open: open });
-  });
+  };
 
   check('every berth is in its own compartment', own === checked,
         own + ' of ' + checked);
@@ -1373,7 +1512,7 @@ console.log('--- landing in a berth ---');
   /* Built once and cached — it is a second of work across the library. */
   check('the decomposition is cached', Render.portSections(MODELS[0]) ===
         Render.portSections(MODELS[0]));
-})();
+});
 
 /* ---- the blast doors are real -------------------------------------------
  *
@@ -1386,15 +1525,14 @@ console.log('--- landing in a berth ---');
  * Sim.stationDoorState says and the collision test makes solid what
  * Sim.stationDoorState says, so a door you can see is shut is a door you
  * cannot fly through. Two sources for that would drift within a week. */
-(function () {
-  console.log('--- the blast doors ---');
+section('the blast doors', function* () {
 
   /* ONE: a shut leaf is solid where it is, and an open one is not. The
    * collision index cannot hold this because the leaf MOVES — it is baked
    * at the closed position — so it is tested separately at its live
    * offset. */
   var solidShut = 0, clearOpen = 0, tried = 0;
-  MODELS.forEach(function (id) {
+  yield function (id) {
     var d = Render.portDoors(id);
     var lib = Render.libPort(id);
     var mb = lib && lib.anchors && lib.anchors.berths;
@@ -1402,11 +1540,18 @@ console.log('--- landing in a berth ---');
     var sorted = mb.slice().sort(function (a, b) {
       return a.mid[0] - b.mid[0] || a.mid[1] - b.mid[1] || a.mid[2] - b.mid[2];
     });
-    var b = sorted[0];
-    var mine = d.leaves.filter(function (l) {
-      return l.berthMid && Math.abs(l.berthMid[0] - b.mid[0]) < 1e-6 &&
-             Math.abs(l.berthMid[1] - b.mid[1]) < 1e-6 && !l.field && l.travel > 0;
-    });
+    /* THE FIRST BERTH WITH DOORS OF ITS OWN (2026-12-24), not berth 0: since
+     * the small bays are reached through the heavy one (24-09), berth 0 has
+     * no leaves at 30 of the 63 models, and those models were passed over. */
+    var b = null, mine = [];
+    for (var bi = 0; bi < sorted.length && !mine.length; bi++) {
+      b = sorted[bi];
+      mine = d.leaves.filter(function (l) {
+        return l.berthMid && Math.abs(l.berthMid[0] - b.mid[0]) < 1e-6 &&
+               Math.abs(l.berthMid[1] - b.mid[1]) < 1e-6 && Math.abs(l.berthMid[2] - b.mid[2]) < 1e-6 &&
+               !l.field && !l.car && !l.hatch && !l.fixed && l.travel > 0;
+      });
+    }
     if (!mine.length) return;
     var lf = mine[0], m = lf.mesh;
     var lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
@@ -1431,12 +1576,13 @@ console.log('--- landing in a berth ---');
     var B = [c[0] - n[0] * 0.015, c[1] - n[1] * 0.015, c[2] - n[2] * 0.015];
     tried++;
     if (Render.leafHit(id, A, B, { open: 0, berthMid: b.mid })) solidShut++;
-    else console.log('  FAIL  ' + id + ' berth 0 (' + b.node + ') shut leaf ' + (lf.node || '') + ' is not solid');
+    else console.log('  FAIL  ' + id + ' (' + b.node + ') shut leaf ' + (lf.node || '') + ' is not solid');
     /* THIS door, alone: on the large cylinder the neighbouring bays stand
      * so close that a stowed leaf of the next bay shares the pocket — an
      * art note (see the commit), not this door failing to open. */
     if (!Render.leafHit(id, A, B, { open: 1, berthMid: b.mid, onlyMine: true })) clearOpen++;
-  });
+  };
+  check('every model has a blast door to try', tried === MODELS.length, tried + ' of ' + MODELS.length);
   check('a shut blast door is solid', tried > 0 && solidShut === tried,
         solidShut + ' of ' + tried);
   check('and an open one is a hole', clearOpen === tried, clearOpen + ' of ' + tried);
@@ -1470,10 +1616,9 @@ console.log('--- landing in a berth ---');
   var back = Sim.airlockState(port, 0, t - 500, false, true);
   check('and a rewound clock does not throw the gates', back.inner > 0.9,
         back.inner.toFixed(2));
-})();
+});
 
-console.log('--- the doorway is a hole ---');
-(function () {
+section('the doorway is a hole', function* () {
   /* Astra, parked: "How about the transfer halls between the bay and the
    * doors to the outside? Currently it's 4 walls and no doors."
    *
@@ -1491,8 +1636,7 @@ console.log('--- the doorway is a hole ---');
    * own axis, through the collision index every hull test goes through.
    * Cut it in the art instead and this still passes. */
   var cutFaces = 0, clear = 0, total = 0, stillShut = [];
-  MODELS.forEach(function (modelId) {
-    Render.assignPort('orbital', modelId);
+  yield function (modelId) {
     cutFaces += Render.apertureCutCount(modelId);
     var d = Render.portDoors(modelId);
     if (!d || !d.apertures) return;
@@ -1522,8 +1666,7 @@ console.log('--- the doorway is a hole ---');
       if (blocked === null) clear++;
       else stillShut.push(modelId + ' berth ' + i);
     });
-  });
-  Render.assignPort('orbital', null);
+  };
 
   console.log('  the cut removes ' + cutFaces + ' faces across the library, and ' +
               clear + ' of ' + total + ' berths can now see out along their own axis');
@@ -1546,7 +1689,7 @@ console.log('--- the doorway is a hole ---');
    * here rather than being discovered from the cockpit. */
   check('every berth has a way out with the doors open', clear === total,
         clear + ' of ' + total);
-})();
+});
 
 /* ---- A DOOR THAT IS NOT A BERTH'S ------------------------------------------
  * The 2026-09-21 cradle has `leafGroup_liftWell_<side>`, an internal gate
@@ -1555,10 +1698,9 @@ console.log('--- the doorway is a hole ---');
  * never cut. That shows at cradle-l only, because in S and M the doorway probe
  * above stopped short of the sealed mouth. So this asks the question outright:
  * a leaf group whose name is not a berth belongs to no berth. */
-console.log('--- a door that is not a berth\'s ---');
-(function () {
+section('a door that is not a berth\'s', function* () {
   var internal = 0, misfiled = [];
-  MODELS.forEach(function (modelId) {
+  yield function (modelId) {
     var d = Render.portDoors(modelId);
     var bs = (global.PortLib[modelId].anchors.berths || []).map(function (b) { return b.node || ''; });
     ((d && d.leaves) || []).forEach(function (lf) {
@@ -1569,15 +1711,14 @@ console.log('--- a door that is not a berth\'s ---');
       internal++;
       if (lf.berthMid) misfiled.push(modelId + ' ' + lf.node);
     });
-  });
+  };
   console.log('  ' + internal + ' leaves across the library name something other than a berth');
   if (misfiled.length) console.log('  given to a berth anyway: ' + misfiled.slice(0, 4).join(', '));
   check('a leaf group that names no berth is nobody\'s door', misfiled.length === 0,
         misfiled.length + ' misfiled');
-})();
+});
 
-console.log('--- the floor of the room is the deck ---');
-(function () {
+section('the floor of the room is the deck', function* () {
   /* Astra, in the exterior view at a berth: "we're under the deck."
    *
    * berthRoom handed the camera clamp the ANCHOR BOX, and the artist hung
@@ -1596,8 +1737,7 @@ console.log('--- the floor of the room is the deck ---');
    * model re-exported the other way round would put it back. */
   var wrongFloor = 0, sunk = 0, noHead = 0, checked = 0;
   var worstSunk = Infinity, worstWho = '';
-  MODELS.forEach(function (modelId) {
-    Render.assignPort('orbital', modelId);
+  yield function (modelId) {
     var port = fakePort('room-' + modelId, 1.9);
     var g = Gen.bayGeometry(port);
     var n = Math.max(1, g.berths);
@@ -1616,8 +1756,7 @@ console.log('--- the floor of the room is the deck ---');
       if (gap <= 0) sunk++;
       if (!(room.z1 > room.z0)) noHead++;
     }
-  });
-  Render.assignPort('orbital', null);
+  };
   check('every modelled berth has a room to measure', checked > 0, checked + ' berths');
   check('the room\'s floor is the deck the ship is stood on, everywhere',
         wrongFloor === 0, wrongFloor + ' of ' + checked + ' disagree');
@@ -1627,7 +1766,7 @@ console.log('--- the floor of the room is the deck ---');
         noHead === 0, noHead + ' of ' + checked + ' inverted');
   console.log('  the hull clears its deck by ' + (worstSunk * 1.9 * 1000).toFixed(1) +
               ' m at the tightest berth in the library (' + worstWho + ')');
-})();
+});
 
 console.log('--- the stand under the ship ---');
 (function () {
@@ -1768,8 +1907,7 @@ console.log('--- the stand under the ship ---');
         Render.berthDressing(role, 0, 1.3) !== small);
 })();
 
-console.log('--- BAY 4 ---');
-(function () {
+section('BAY 4', function* () {
   /* Astra: "add the number for each berth on the doors for that berth. The
    * number should be high right and low left it says BAY, with each berth
    * having its number on it."
@@ -1779,8 +1917,7 @@ console.log('--- BAY 4 ---');
    * across a pair of leaves parts down the middle when they open. */
   var LEGEND = '!#7ed3ff', NUMERAL = '!#ffe6a8';
   var lettered = 0, models = 0;
-  MODELS.forEach(function (id) {
-    Render.assignPort('orbital', id);
+  yield function (id) {
     var d = Render.portDoors(id);
     if (!d) return;
     models++;
@@ -1793,8 +1930,7 @@ console.log('--- BAY 4 ---');
       });
     });
     if (word > 0 && num > 0) lettered++;
-  });
-  Render.assignPort('orbital', null);
+  };
   check('every model with doors has its bays lettered', lettered === models,
         lettered + ' of ' + models);
 
@@ -1827,7 +1963,7 @@ console.log('--- BAY 4 ---');
         count(d0.hull.c) <= count(raw.c),
         count(d0.hull.c) + ' on the hull against ' + count(raw.c) + ' in the art');
   Render.assignPort('orbital', null);
-})();
+});
 
 console.log('--- the bay is somewhere people work ---');
 (function () {
@@ -1889,8 +2025,7 @@ console.log('--- the bay is somewhere people work ---');
   Render.setAccent(null);
 })();
 
-console.log('--- leaving a berth ---');
-(function () {
+section('leaving a berth', function* () {
   /* THE TWO BUGS THAT WERE HIDING EACH OTHER.
    *
    * berthCapture refuses to close the clamps on a ship holding no
@@ -1912,7 +2047,7 @@ console.log('--- leaving a berth ---');
         station && station.name);
   if (!station) return;
 
-  Render.assignPort('orbital', MODELS[0]);
+  Render.assignPort(Render.portRole(station), MODELS[0]);
   var ship = { cls: 'courier', dryMass: 80, pos: { x: 0, y: 0, z: 0 },
                vel: { x: 0, y: 0, z: 0 }, thrust: V.zero(),
                fwd: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 },
@@ -1950,8 +2085,8 @@ console.log('--- leaving a berth ---');
    * than asserted, so a re-export that puts a berth on the side of a hull
    * shows up here as a number that moved. */
   var worst = 1, worstId = null;
-  MODELS.forEach(function (modelId) {
-    Render.assignPort('orbital', modelId);
+  yield function (modelId) {
+    worn(station, modelId);
     var g = Gen.bayGeometry(station);
     for (var bi = 0; bi < Math.max(1, g.berths); bi++) {
       var a2 = Gen.berthApertures(station, bi);
@@ -1962,8 +2097,8 @@ console.log('--- leaving a berth ---');
       var c = (a2.normal[0] * o2.x + a2.normal[1] * o2.y + a2.normal[2] * o2.z) / rl;
       if (c < worst) { worst = c; worstId = modelId + ' berth ' + bi; }
     }
-  });
-  Render.assignPort('orbital', MODELS[0]);
+  };
+  Render.assignPort(Render.portRole(station), MODELS[0]);
   console.log('  the least radial berth normal in the library: cos ' +
               worst.toFixed(3) + '  (' + worstId + ')');
   /* No longer an assumption. The cylinder's bays face its bore, so the
@@ -2022,9 +2157,7 @@ console.log('--- leaving a berth ---');
   /* And docking again ends it outright, whatever the geometry says. */
   Sim.dockShip(ship, station, sys, 0);
   check('docking clears the departure', !ship.departed);
-})();
-
-Render.assignPort('orbital', null);   // leave the library as we found it
+});
 
 /* IN THE ROADS (2026-11-01): a ship bound for a ground port holds over the
  * field before her final descent, and while she holds she is not in a
@@ -2095,8 +2228,7 @@ console.log('--- in the roads ---');
  *      these booms the old rule would have handed over in metal, and that
  *      every boom does reach open space within three station radii, so the
  *      cut-off view always has an outside to reach. */
-console.log('--- seeing her from outside, at every berth ---');
-(function () {
+section('seeing her from outside, at every berth', function* () {
   var sys = Gen.generateSystem('cut-sweep');
   var station = (sys.ports || []).filter(function (p) { return !p.surface && p.docking; })[0];
   check('there is a station to look into', !!station);
@@ -2120,9 +2252,8 @@ console.log('--- seeing her from outside, at every berth ---');
   }
   var models = 0, skipped = [], berths = 0, booms = 0;
   var inMetal = [], blocked = [], oldInMetal = 0, newInMetal = 0, noOutside = [];
-  MODELS.forEach(function (modelId) {
-    Render.assignPort(role, modelId);
-    if (Render.portModelFor(station) !== modelId) { skipped.push(modelId); return; }
+  yield function (modelId) {
+    if (!worn(station, modelId)) { skipped.push(modelId); return; }
     models++;
     var n = Math.max(1, Gen.bayGeometry(station).berths);
     for (var i = 0; i < n; i++) {
@@ -2181,8 +2312,7 @@ console.log('--- seeing her from outside, at every berth ---');
         if (reach < 0) noOutside.push(modelId + ' b' + i + ' dir' + di);
       });
     }
-  });
-  Render.assignPort(role, null);
+  };
   console.log('  ' + models + ' models, ' + berths + ' berths, ' + booms + ' booms' +
               (skipped.length ? '   (not assignable here: ' + skipped.join(', ') + ')' : ''));
   console.log('  the old "outside" rule would hand over with the eye in metal on ' +
@@ -2204,7 +2334,7 @@ console.log('--- seeing her from outside, at every berth ---');
         newInMetal + ' of ' + booms);
   check('and every boom reaches open space within three radii', noOutside.length === 0,
         noOutside.length + ': ' + noOutside.slice(0, 6).join('; '));
-})();
+});
 
 
 /* ---- ON THE BAY'S FLOOR, NOT ITS LINTEL (2026-11-03) ----------------------
@@ -2227,8 +2357,7 @@ console.log('--- seeing her from outside, at every berth ---');
  * every run and held to that count; none of them is at a spine, a ring, a
  * cradle, a refinery or a skimmer. 30 on 2026-11-04 after the fourth pass,
  * and 0 since each tilted bay got a level pad (Render levelPads). */
-console.log('--- on the bay\'s floor, not its lintel ---');
-(function () {
+section('on the bay\'s floor, not its lintel', function* () {
   var sys = Gen.generateSystem('cut-sweep');
   var st = sys.ports.filter(function (p) { return !p.surface && p.docking; })[0];
   var role = Render.portRole(st), R0 = st.radius;
@@ -2256,8 +2385,19 @@ console.log('--- on the bay\'s floor, not its lintel ---');
     return zs.sort(function (p, q) { return p - q; });
   }
   var n = 0, bad = [], lintel = [];
-  MODELS.forEach(function (id) {
-    Render.assignPort(role, id);
+  /* 30 since 2026-11-04 (40 before): the navy yards' heavy bays stand on
+   * their hall's floor inside the door (Render.berthStandIn; there was
+   * nothing under them for 613-700 m), and six Syndicate throats on their
+   * slot's floor, not its roof (the lintel band a fifth of the box, not a
+   * tenth). Every one left is a bay whose own frame is not level - the
+   * art's `up` is off +z: the cylinders' arm B and C pods, rolled 60
+   * degrees round the hub, and the Syndicate yards' garages, 22 degrees.
+   * Every hull stands +z up, so there is no level floor in them to find;
+   * that is the art's to mend, or a tilted stand's. A level-framed bay off
+   * its floor is a failure outright. */
+  var levelBad = [];
+  function floors(id) {
+    worn(st, id);
     var lib = Render.libPort(id);
     var sorted = lib.anchors.berths.slice().sort(function (a, b) {
       return a.mid[0] - b.mid[0] || a.mid[1] - b.mid[1] || a.mid[2] - b.mid[2];
@@ -2284,40 +2424,19 @@ console.log('--- on the bay\'s floor, not its lintel ---');
           break;
         }
       }
-      if (why.length) bad.push(id + ' b' + i + ': ' + why.join(', '));
+      if (!why.length) continue;
+      bad.push(id + ' b' + i + ': ' + why.join(', '));
+      if (!(b.up && b.up[2] < 0.99)) levelBad.push(bad[bad.length - 1]);
     }
-  });
-  Render.assignPort(role, null);
-  st.radius = R0;
-  console.log('  ' + n + ' berths, ' + bad.length + ' not on a level floor');
-  bad.forEach(function (s) { console.log('    ' + s); });
-  check('no hull is parked on a lintel at a spine, ring, cradle, refinery or skimmer',
-        lintel.length === 0, lintel.join('; '));
-  /* 30 since 2026-11-04 (40 before): the navy yards' heavy bays stand on
-   * their hall's floor inside the door (Render.berthStandIn; there was
-   * nothing under them for 613-700 m), and six Syndicate throats on their
-   * slot's floor, not its roof (the lintel band a fifth of the box, not a
-   * tenth). Every one left is a bay whose own frame is not level - the
-   * art's `up` is off +z: the cylinders' arm B and C pods, rolled 60
-   * degrees round the hub, and the Syndicate yards' garages, 22 degrees.
-   * Every hull stands +z up, so there is no level floor in them to find;
-   * that is the art's to mend, or a tilted stand's. A level-framed bay off
-   * its floor is a failure outright. */
-  var tilted = function (s) {
-    var mm = /^(\S+) b(\d+)/.exec(s), id = mm[1], i = +mm[2];
-    var bb = Render.libPort(id).anchors.berths.slice().sort(function (a, b) {
-      return a.mid[0] - b.mid[0] || a.mid[1] - b.mid[1] || a.mid[2] - b.mid[2];
-    })[i];
-    return !!(bb && bb.up && bb.up[2] < 0.99);
-  };
-  var levelBad = bad.filter(function (s) { return !tilted(s); });
+  }
+
   /* And out of a stand moved in off its door (berthStandIn), the way she
    * came: the push along the bay's normal from the hall floor is through
    * the wall under the sill, so undocking runs the rail backwards and
    * hands her over outside. */
   var inStands = 0, outBad = [];
-  ['yard-navy-s', 'yard-navy-m', 'yard-navy-l'].forEach(function (id) {
-    Render.assignPort(role, id);
+  function letOut(id) {
+    if (!/^yard-navy-/.test(id)) return;
     var nb = Math.max(1, Gen.bayGeometry(st).berths);
     for (var i = 0; i < nb; i++) {
       if (!Render.berthStandIn(id, i)) continue;
@@ -2329,26 +2448,15 @@ console.log('--- on the bay\'s floor, not its lintel ---');
       while (sh.arrival && tt < 400) { tt += 0.5; Sim.stepArrival(sh, sys, tt); }
       if (!ok || sh.arrival || !Sim.outsideStation(st, sh.pos, sys, tt)) outBad.push(id + ' b' + i);
     }
-  });
-  Render.assignPort(role, null);
-  /* Four: yard-navy-s and -l have one heavy garage each, -m two. */
-  check('every navy yard heavy bay stands her on the hall floor inside, and lets her out the way she came',
-        inStands === 4 && outBad.length === 0, inStands + ' stands moved in; ' + outBad.join('; '));
-  check('every level-framed berth stands on a real floor', levelBad.length === 0, levelBad.join('; '));
-  /* 0 since the level pads (2026-11-04, Astra: "for sloped interiors build
-   * a landing pad which extends out from the angle, making it as flat as
-   * any of the other"): every one of the 30 tilted bays above has a level
-   * slab built out from its slope on struts (Render levelPads), and the
-   * hull stands on it. */
-  check('no berth is off a level floor (30 in tilted bays before their pads, 40 before that)',
-        bad.length === 0, bad.length + '');
+  }
+
   /* THE PADS THEMSELVES. Every model's pads: level by construction, but
    * where they are is measured, so each is checked against the triangles
    * the same way as a floor - its top is the first surface under the hull,
    * the hull's clear height over it is open, and it stands on something
    * (struts to structure, at least two). */
   var pads = 0, padBad = [];
-  MODELS.forEach(function (id) {
+  function padsOf(id) {
     var lb = Render.libPort(id);
     (lb.pads || []).forEach(function (p) {
       if (p.none) { padBad.push(id + ' b' + p.berth + ': no pad fits (' + p.why + ')'); return; }
@@ -2360,11 +2468,28 @@ console.log('--- on the bay\'s floor, not its lintel ---');
       if (over.length) padBad.push(id + ' b' + p.berth + ': ' + m((over[0] - p.top) * 2.0) + ' of clear height');
       if (p.struts < 2) padBad.push(id + ' b' + p.berth + ': ' + p.struts + ' struts');
     });
-  });
+  }
+  yield [floors, letOut, padsOf];
+
+  console.log('  ' + n + ' berths, ' + bad.length + ' not on a level floor');
+  bad.forEach(function (s) { console.log('    ' + s); });
+  check('no hull is parked on a lintel at a spine, ring, cradle, refinery or skimmer',
+        lintel.length === 0, lintel.join('; '));
+  /* Four: yard-navy-s and -l have one heavy garage each, -m two. */
+  check('every navy yard heavy bay stands her on the hall floor inside, and lets her out the way she came',
+        inStands === 4 && outBad.length === 0, inStands + ' stands moved in; ' + outBad.join('; '));
+  check('every level-framed berth stands on a real floor', levelBad.length === 0, levelBad.join('; '));
+  /* 0 since the level pads (2026-11-04, Astra: "for sloped interiors build
+   * a landing pad which extends out from the angle, making it as flat as
+   * any of the other"): every one of the 30 tilted bays above has a level
+   * slab built out from its slope on struts (Render levelPads), and the
+   * hull stands on it. */
+  check('no berth is off a level floor (30 in tilted bays before their pads, 40 before that)',
+        bad.length === 0, bad.length + '');
   console.log('  ' + pads + ' level pads in tilted bays');
   check('every tilted bay with no floor has a level pad, open over it and standing on struts',
         pads >= 30 && padBad.length === 0, pads + ' pads; ' + padBad.join('; '));
-})();
+});
 
 /* ---- E: INDOORS AND BACK OUT (2026-11-04) ---------------------------------
  * An arrival that goes in through the doors and then comes out again before
@@ -2376,15 +2501,15 @@ console.log('--- on the bay\'s floor, not its lintel ---');
  * stands on their slots' roofs). After the fourth pass, the three tilted
  * garages whose own frame had no level floor (above), their stands
  * outdoors; since their level pads, none. */
-console.log('--- indoors and back out ---');
-(function () {
+section('indoors and back out', function* () {
   var sys = Gen.generateSystem('cut-sweep');
   var st = sys.ports.filter(function (p) { return !p.surface && p.docking; })[0];
   var role = Render.portRole(st), R0 = st.radius;
   st.radius = 4.184;
   var n = 0, bad = [];
-  MODELS.filter(function (id) { return /^(cradle|yard-syn)/.test(id); }).forEach(function (id) {
-    Render.assignPort(role, id);
+  yield function (id) {
+    if (!/^(cradle|yard-syn)/.test(id)) return;
+    worn(st, id);
     var nb = Math.max(1, Gen.bayGeometry(st).berths);
     for (var i = 0; i < nb; i++) {
       var dur = Sim.arrivalTotal(st, i);
@@ -2399,8 +2524,7 @@ console.log('--- indoors and back out ---');
       }
       if (after) bad.push(id + ' b' + i);
     }
-  });
-  Render.assignPort(role, null);
+  };
   st.radius = R0;
   console.log('  ' + n + ' arrivals, ' + bad.length + ' indoors and back out: ' + bad.join(', '));
   /* 0 since the level pads (2026-11-04): the three tilted garages' stands
@@ -2408,7 +2532,7 @@ console.log('--- indoors and back out ---');
    * on a pad built out from the wall just inside its door. */
   check('no cradle or Syndicate-yard arrival goes indoors and back out (24 on 2026-11-03, 3 on 2026-11-04)',
         n >= 60 && bad.length === 0, bad.join('; '));
-})();
+});
 
 /* ---- THE RAIL WAITS OUTSIDE THE DOORS, ON THE LAMPS' LINE (2026-11-03) ----
  * Astra at Waypoint Dock: "ship is not aligned with the navigation landing
@@ -2426,8 +2550,7 @@ console.log('--- indoors and back out ---');
  * drawn in) pass the hull's cross-section through no surface — shut leaves
  * included, posed exactly as the rail poses them. One model per family
  * (the navy and Syndicate liveries share the plain one's shell). */
-console.log('--- the rail waits outside the doors, on the lamps\' line ---');
-(function () {
+section('the rail waits outside the doors, on the lamps\' line', function* () {
   var sys = Gen.generateSystem('cut-sweep');
   var st = sys.ports.filter(function (p) { return !p.surface && p.docking; })[0];
   var role = Render.portRole(st), R0 = st.radius;
@@ -2458,8 +2581,9 @@ console.log('--- the rail waits outside the doors, on the lamps\' line ---');
     check(id + ': its door leaves are split out and slide', nl >= 4, nl + ' sliding leaves');
   });
   var berths = 0, offLine = [], inDoor = [], through = [];
-  plain.forEach(function (id) {
-    Render.assignPort(role, id);
+  yield function (id) {
+    if (plain.indexOf(id) < 0) return;
+    worn(st, id);
     var nb = Math.max(1, Gen.bayGeometry(st).berths);
     for (var i = 0; i < nb; i++) {
       var rt = Gen.berthRoute(st, i), entry = rt ? rt.entry : i;
@@ -2499,8 +2623,7 @@ console.log('--- the rail waits outside the doors, on the lamps\' line ---');
         prev = p0;
       }
     }
-  });
-  Render.assignPort(role, null);
+  };
   st.radius = R0;
   console.log('  ' + plain.length + ' models, ' + berths + ' berths with doors');
   check('the hold and the threshold are on the approach lamps\' line', offLine.length === 0,
@@ -2509,7 +2632,9 @@ console.log('--- the rail waits outside the doors, on the lamps\' line ---');
         inDoor.length + ': ' + inDoor.slice(0, 4).join('; '));
   check('lined up, doors opening and drawn in, the hull touches nothing', through.length === 0,
         through.length + ': ' + through.slice(0, 6).join('; '));
-})();
+});
+
+sweep();
 
 console.log('');
 console.log(pass + ' passed, ' + fail + ' failed');

@@ -40,6 +40,40 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-24, the station berths test finishes, and looks at every station again)
+
+Astra: "the station berths test may not ever finish, probably because we've
+made a bunch of changes to the way station berths work. But we haven't
+actually changed the tests for it." Both halves were so. Nothing in the game
+changes here; this is `test/berths.test.js` only.
+
+- **Why it never finished.** It was not stuck. It walked all 63 station models
+  once for each of its questions, and built every one again each time, about
+  twenty times over. It asks every question of one model now, lets that
+  model go and builds the next. It takes about five and a half minutes where
+  it had passed ninety, and about three and a half once stations build
+  quickly again (the floor grid, its own change).
+- **Three checks had gone blind.** They borrow a station from a made-up
+  system and put each model on it as an "orbital" station, but the ones they
+  borrow have been shipyards and a highport since the station kinds were
+  split in September. So "the way in, at every modelled station", "no station
+  flies its own arrival into a wall" and the way out of a berth measured one
+  station 63 times and passed. Every kind wears the model now, and a check
+  that is handed the wrong station fails.
+- **The way in is walked at every straight throat**, not only at the bay a
+  courier would be given, and the blast door check tries a door at every
+  model (30 of the 63 were passed over).
+- **Your own hulls are measured at their own length.** The test still had
+  every hull at 25 m. All 23 are now tried at every model and size, up to the
+  300 m Carrier. Each is given a bay that takes her; only the Carrier is ever
+  too big, at 19 models at the smallest stations, where the port says so.
+- **One fault found, not mended here.** At the Syndicate's large yard, at the
+  very smallest size a station comes in (1.26 km), a Carrier is cleared to
+  dock and then given a small bay. The port asks only whether the bay's box
+  takes her, and the berth picker also wants room round her, which she misses
+  by centimetres. The test names it, so a second one fails.
+- **Saves:** unaffected.
+
 ### Added (2026-12-24, you fold her wings)
 
 Astra, of the wide M hulls that fold for a Carrier's berths: "Features like
