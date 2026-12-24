@@ -54,7 +54,11 @@ ids.forEach(function (id) {
   /* And, since 2026-10-31, glass in the roof either side of the spine
    * (Render.canopyStyle): a fan of (corners - 2) triangles per pane,
    * counted off the geometry so a pane's shape can change. */
-  var seatPanes = d.geom.windows.reduce(function (n, w) { return n + w.length - 2; }, 0) + domes;
+  /* And, since 2026-12-22, two triangles for each hull-side window in
+   * a big hull's living rooms (hullwindows.js; hullwindows.test.js holds
+   * where they are). */
+  var hullWin = (d.plan.hullWindows || []).filter(function (w) { return !w.dropped; }).length * 2;
+  var seatPanes = d.geom.windows.reduce(function (n, w) { return n + w.length - 2; }, 0) + domes + hullWin;
   var nP = d.meshes.portals.f.length;
   if (d.geom.windows.length !== 8) badPanes.push(id + ': ' + d.geom.windows.length + ' panes, not 8');
   if (d.plan.tower ? nP <= seatPanes : nP !== seatPanes) badPanes.push(id + ':' + nP);
@@ -347,6 +351,12 @@ function deckStarts(whole) {
   }
   whole.items.forEach(function (it) {
     if (it.kind === 'climb' && whole.decks[it.to]) out.push([whole.decks[it.to], { x: it.tx, z: it.tz }]);
+  });
+  /* The Carrier's hoist (shipdeck.js launchBay, 2026-12-22): you step off
+   * it at either gate, on either of its decks. */
+  if (whole.launch) whole.launch.hoist.stops.forEach(function (dk) {
+    var hz = whole.launch.hoist;
+    [hz.z1 + 0.6, hz.z0 - 0.6].forEach(function (z) { out.push([whole.decks[dk], { x: hz.x, z: z }]); });
   });
   return out;
 }

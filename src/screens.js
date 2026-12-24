@@ -707,7 +707,7 @@
    * this system are you going next. */
   function drawNavScreen(ctx, w, bottom) {
     var top = modeFrame(ctx, w, bottom, 'LOCAL NAVIGATION',
-                        '[ ] cycle   ·   T dock clamp   ·   Z cruise');
+                        '[ ] cycle   ·   T dock / orbit   ·   Z cruise');
     var pad = 14;
     var listW = Math.min(420, w * 0.34);
     var colH = bottom - top - pad * 2;
@@ -4008,9 +4008,146 @@
     ctx.restore();
   }
 
+  /* THE DECKS TAB (2026-12-22). Astra: "There isn't really a map posted on
+   * the ship at all so maybe that can go under the F5 window." Your own
+   * ship's decks, top to bottom, down the left (↑↓ or a click picks one,
+   * a dot where you are standing); the picked deck drawn from above on the
+   * right, bow up, each room in her own outline and named where its name
+   * fits. The lift car is lit, and on foot an arrow is you, pointing the
+   * way you face. Read from the same plan you walk (Render.shipInterior),
+   * so it is never a second drawing of her that could disagree. */
+  var DECKMAP_FILL = {
+    passage: '#13232d', cross: '#13232d', lobby: '#13232d', landing: '#13232d', platform: '#13232d', tramway: '#13232d',
+    lift: '#1f5a70', hangar: '#1f2b22', berth: '#1f2b22', launch: '#2a3322', stowage: '#1f2b22',
+    engine: '#33261c', aux: '#33261c', reactor: '#3d2418', reactorctl: '#33261c', drive: '#33261c',
+    cockpit: '#203a4c', bridgedeck: '#203a4c', airlock: '#2c2a3c', cargo: '#262a1c'
+  };
+  function deckMapPlan() {
+    var R = global.Render;
+    if (!R || !R.shipInterior || !G.ship) return null;
+    var d = null;
+    try { d = R.shipInterior(G.ship); } catch (e) { d = null; }
+    return d && d.plan;
+  }
+  function deckMapOrder(p) {
+    if (!p.decks) return ['main'];
+    var all = (p.deckAll || p.deckOrder || Object.keys(p.decks)).filter(function (dk) { return p.decks[dk]; });
+    return all.slice().sort(function (a, b) { return (p.deckY[b] || 0) - (p.deckY[a] || 0); });
+  }
+  function deckMapHere(p) {
+    var w = G.walk;
+    if (w && w.ship && !G.aboard && w.plan) return w.plan.deck || 'main';
+    return p.decks ? (p.decks.bridge ? 'bridge' : 'main') : 'main';
+  }
+  function deckMapKey(key) {
+    var p = deckMapPlan();
+    if (!p) return false;
+    var order = deckMapOrder(p), i = order.indexOf(G.deckMapSel);
+    if (i < 0) i = Math.max(0, order.indexOf(deckMapHere(p)));
+    if (key === 'arrowup') { G.deckMapSel = order[Math.max(0, i - 1)]; return true; }
+    if (key === 'arrowdown') { G.deckMapSel = order[Math.min(order.length - 1, i + 1)]; return true; }
+    return false;
+  }
+  function deckMapRoomName(r) {
+    var l = String(r.label || '').split(/\s{2,}/)[0];
+    return l || r.kind || '';
+  }
+  function drawDecksTab(ctx, pad, top, w, bottom) {
+    var p = deckMapPlan();
+    var x0 = pad, y0 = top + 4, pw = Math.min(w - pad * 2, 1180), ph = bottom - y0 - pad;
+    var name = (G.ship && G.ship.shipName) || 'your ship';
+    var y = notesPanel(ctx, x0, y0, pw, ph, 'DECKS  ·  ' + String(name).toUpperCase(), false);
+    if (!p) return;
+    var order = deckMapOrder(p), here = deckMapHere(p);
+    if (order.indexOf(G.deckMapSel) < 0) G.deckMapSel = order.indexOf(here) >= 0 ? here : order[0];
+    var sel = G.deckMapSel;
+    var names = p.deckName || {}, SD = global.ShipDeck;
+    var nameOf = function (dk) { return names[dk] || (SD && SD.DECK_NAME && SD.DECK_NAME[dk]) || (dk === 'main' ? 'Main deck' : dk); };
+    ctx.save();
+    ctx.textAlign = 'left';
+    /* The list. */
+    var listW = Math.min(300, Math.floor(pw * 0.3)), lh = 20, ly = y + 6;
+    order.forEach(function (dk) {
+      var on = dk === sel;
+      if (on) { ctx.fillStyle = 'rgba(127,214,255,0.12)'; ctx.fillRect(x0 + 8, ly - 14, listW - 8, lh - 2); }
+      hot(x0 + 8, ly - 14, listW - 8, lh - 2, (function (id) { return function () { G.deckMapSel = id; }; })(dk), 'tab');
+      if (dk === here) { ctx.fillStyle = '#7fd6ff'; ctx.beginPath(); ctx.arc(x0 + 18, ly - 5, 4, 0, Math.PI * 2); ctx.fill(); }
+      ctx.font = (on ? 'bold ' : '') + '12px ui-monospace, monospace';
+      ctx.fillStyle = on ? '#ffe9a8' : MFD_INK;
+      ctx.fillText(clipText(nameOf(dk), Math.max(8, Math.floor((listW - 40) / 7.4))), x0 + 30, ly);
+      ly += lh;
+    });
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillStyle = MFD_DIM;
+    if (ly + 14 < y0 + ph - 8) {
+      ctx.fillStyle = '#7fd6ff'; ctx.beginPath(); ctx.arc(x0 + 18, ly + 4, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = MFD_DIM; ctx.fillText('you are here', x0 + 30, ly + 8);
+    }
+
+    /* The deck from above, bow up. */
+    var dp = p.decks ? p.decks[sel] : p;
+    var rooms = (dp && dp.rooms) || [];
+    var mx0 = x0 + listW + 16, mx1 = x0 + pw - 16, my0 = y + 4, my1 = y0 + ph - 14;
+    if (rooms.length && mx1 - mx0 > 60 && my1 - my0 > 60) {
+      var bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
+      rooms.forEach(function (r) { bx0 = Math.min(bx0, r.x0); bx1 = Math.max(bx1, r.x1); bz0 = Math.min(bz0, r.z0); bz1 = Math.max(bz1, r.z1); });
+      var k = Math.min((mx1 - mx0 - 40) / Math.max(1, bx1 - bx0), (my1 - my0) / Math.max(1, bz1 - bz0));
+      var cxm = (mx0 + mx1 - 40) / 2, cym = (my0 + my1) / 2, bxm = (bx0 + bx1) / 2, bzm = (bz0 + bz1) / 2;
+      var sx = function (x) { return cxm + (x - bxm) * k; }, sy = function (z) { return cym - (z - bzm) * k; };
+      ctx.lineWidth = 1;
+      rooms.forEach(function (r) {
+        var kind = r.sub || r.kind, rx = sx(r.x0), ry = sy(r.z1), rw = (r.x1 - r.x0) * k, rh = (r.z1 - r.z0) * k;
+        ctx.fillStyle = DECKMAP_FILL[kind] || '#18303a';
+        ctx.fillRect(rx, ry, Math.max(1, rw), Math.max(1, rh));
+        ctx.strokeStyle = kind === 'lift' ? '#7fd6ff' : 'rgba(120,180,200,0.45)';
+        ctx.strokeRect(rx + 0.5, ry + 0.5, Math.max(1, rw - 1), Math.max(1, rh - 1));
+      });
+      /* Names where they fit, longest rooms first so a passage's name never
+       * sits over a room's. Passages and landings are not named. */
+      ctx.font = '10px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      var QUIET = { passage: 1, cross: 1, lobby: 1, landing: 1, tramway: 1, lift: 1 };
+      rooms.forEach(function (r) {
+        var kind = r.sub || r.kind;
+        if (QUIET[kind]) return;
+        var nm = deckMapRoomName(r), rw = (r.x1 - r.x0) * k, rh = (r.z1 - r.z0) * k;
+        if (!nm || rh < 12) return;
+        var fit = Math.floor((rw - 4) / 6);
+        if (fit < 4) return;
+        ctx.fillStyle = '#a9c4d2';
+        ctx.fillText(clipText(nm, fit), sx((r.x0 + r.x1) / 2), sy((r.z0 + r.z1) / 2) + 4);
+      });
+      ctx.textAlign = 'left';
+      /* You, if you are on this deck. */
+      var wk = G.walk;
+      if (wk && wk.ship && !G.aboard && wk.plan && (wk.plan.deck || 'main') === sel) {
+        var ux = sx(wk.x), uy = sy(wk.z), a = wk.yaw || 0;
+        var fx = Math.sin(a), fz = Math.cos(a);
+        ctx.fillStyle = '#7fd6ff';
+        ctx.beginPath();
+        ctx.moveTo(ux + fx * 9, uy - fz * 9);
+        ctx.lineTo(ux - fx * 5 + fz * 5, uy + fz * 5 + fx * 5);
+        ctx.lineTo(ux - fx * 5 - fz * 5, uy + fz * 5 - fx * 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      /* Bow up: an arrow, not a word on its own. */
+      var ax = mx1 - 16, ay = my0 + 18;
+      ctx.fillStyle = MFD_DIM;
+      ctx.beginPath(); ctx.moveTo(ax, ay - 10); ctx.lineTo(ax + 7, ay + 2); ctx.lineTo(ax - 7, ay + 2); ctx.closePath(); ctx.fill();
+      ctx.fillRect(ax - 2, ay + 2, 4, 10);
+      ctx.font = '10px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('bow', ax, ay + 24);
+      ctx.textAlign = 'left';
+    }
+    ctx.restore();
+  }
+
   function drawShipScreen(ctx, w, bottom) {
     if (G.shipTab !== 'guns' && G.shipTab !== 'panels' && G.shipTab !== 'ordnance' && G.shipTab !== 'notes' &&
-        G.shipTab !== 'survey' && G.shipTab !== 'fleet') G.shipTab = 'status';
+        G.shipTab !== 'survey' && G.shipTab !== 'fleet' && G.shipTab !== 'decks') G.shipTab = 'status';
+    var decksTab = G.shipTab === 'decks';
     var survey = G.shipTab === 'survey';
     var fleetTab = G.shipTab === 'fleet';
     var guns = G.shipTab === 'guns';
@@ -4028,13 +4165,15 @@
                         : notes ? 'SHIP — NOTES'
                         : survey ? 'SHIP — SURVEY'
                         : fleetTab ? 'SHIP — FLEET'
+                        : decksTab ? 'SHIP — DECKS'
                         : 'SHIP STATUS & INVENTORY',
                         guns ? 'Tab ordnance   ·   space fires A   ·   shift+space fires B'
                         : panels ? 'Tab notes   ·   pick a mount, then pick a page'
                         : ordnance ? 'Tab panels   ·   ↑↓ charge   ·   C guard   ·   Enter launch   ·   D disarm   ·   X detonate'
                         : notes ? (NOTE ? 'Esc stops writing   ·   kept as you type'
                                         : 'Tab survey   ·   Enter writes   ·   E exports   ·   ↑↓ scroll the log')
-                        : fleetTab ? 'Tab status   ·   ↑↓ choose a ship   ·   Enter follow me   ·   Backspace hold'
+                        : fleetTab ? 'Tab decks   ·   ↑↓ choose a ship   ·   Enter follow me   ·   Backspace hold'
+                        : decksTab ? 'Tab status   ·   ↑↓ or a click picks a deck   ·   the dot is where you are'
                         : survey ? 'Tab fleet   ·   Shift+M survey on/off   ·   Enter field sweep   ·   R/M/B/G/I/K/W/J layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
                              : (G.ship.docked ? 'Tab guns   ·   F4 trade   ·   ↑↓ select   ·   Del jettison'
                                               : 'Tab guns   ·   ↑↓ select   ·   Del jettison   ·   Shift+Del all' +
@@ -4060,7 +4199,9 @@
                  /* THE FLEET TAB (2026-12-12, Astra's playtest): every
                   * ship you own — drawFleetTab, above. Read-only until
                   * 2026-12-23, when it began to send Follow me and Hold. */
-                 { id: 'fleet', label: 'FLEET' } ];
+                 { id: 'fleet', label: 'FLEET' },
+                 /* THE DECKS TAB (2026-12-22): her deck map, drawDecksTab. */
+                 { id: 'decks', label: 'DECKS' } ];
     var tx = pad;
     for (var ti = 0; ti < tabs.length; ti++) {
       var tw = tabs[ti].wide ? tabW : 90;
@@ -4083,6 +4224,7 @@
 
     if (survey) { drawScannerScreen(ctx, w, bottom, top - 4); return; }
     if (fleetTab) { drawFleetTab(ctx, pad, top, w, bottom); return; }
+    if (decksTab) { drawDecksTab(ctx, pad, top, w, bottom); return; }
     if (panels) { drawPanelsTab(ctx, pad, top, w, bottom); return; }
     if (notes) { drawNotesTab(ctx, pad, top, w, bottom); return; }
     if (ordnance) { drawOrdnanceTab(ctx, pad, top, w, bottom); return; }
@@ -9612,7 +9754,12 @@
       [62, ui.globe ? 'GLOBE' : 'FLAT', function () { ui.globe = !ui.globe; }, { hot: !!ui.globe }],
       onRes ? [86, 'STYLE ' + SCAN_STYLES[ui.style | 0], function () { ui.style = ((ui.style | 0) + 1) % SCAN_STYLES.length; }, {}] : null,
       [94, 'SWEEP ' + SWEEPS[ui.sweep | 0], function () { ui.sweep = ((ui.sweep | 0) + 1) % SWEEPS.length; }, {}],
-      [58, 'ZOOM ' + vw.z + 'x', function () { scanZoom(1); }, { hot: vw.z > 1 }],
+      /* ZOOM OUT HAS A BUTTON TOO (2026-12-23). Astra: "the zoom button
+       * needs a zoom - button next to it". ZOOM only ever stepped in, and
+       * at the top step did nothing, so a pilot with no wheel and no
+       * reason to guess the - key was stuck in close. */
+      [66, 'ZOOM ' + vw.z + 'x +', function () { scanZoom(1); }, { hot: vw.z > 1 }],
+      [24, '\u2212', function () { scanZoom(-1); }, { hot: false }],
       onMag ? [70, ui.lines ? 'LINES on' : 'LINES off', function () { ui.lines = !ui.lines; }, { hot: ui.lines }] : null,
       onRes ? [104, fcid ? (Sv.NAMES[fcid] || fcid).toUpperCase().substr(0, 12) : 'ALL COMMODS',
                function () { ui.filter = (ui.filter + 1) % SCAN_FILTERS.length; }, {}] : null
@@ -12461,7 +12608,7 @@
     bind: bind,
     rockOutpostRows: rockOutpostRows, drawRockOutpost: drawRockOutpost, pressRockOutpost: pressRockOutpost,
     draw: draw,
-    scannerKey: scannerKey, fleetKey: fleetKey, fleetAct: fleetAct, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
+    scannerKey: scannerKey, fleetKey: fleetKey, fleetAct: fleetAct, deckMapKey: deckMapKey, drawDecksTab: drawDecksTab, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
     scanGlobeView: scanGlobeView, intContactClash: intContactClash, INT_CONTACT_INK: INT_CONTACT_INK, SCAN_ZOOMS: ZOOMS,
     globeProject: scanGlobeProject, globeUnproject: scanGlobeUnproject,
     commsContacts: commsContacts, trackInk: trackInk, markAt: markAt, TRACK: TRACK,

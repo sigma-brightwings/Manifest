@@ -123,7 +123,7 @@ global.Wing.follow(G, wKes, G.sys, G.t);
 G.fleetSel = 1;
 
 var SIZES = [[1600, 900], [1280, 720], [1100, 640]];
-var TABS = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet'];
+var TABS = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet', 'decks'];
 var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
 ['docked', 'flying'].forEach(function (state) {
   if (state === 'flying') { G.ship.docked = null; G.ship.dockOffset = null; H.frame(16); }

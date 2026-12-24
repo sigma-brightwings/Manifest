@@ -7980,7 +7980,18 @@
       var sLow = lowerB ? sB0 : sA0, artSpan = Math.abs(best.range[1] - best.range[0]);
       if (Math.abs(sLow - low.art) <= artSpan * 0.5) footAt = lowerB ? 1 : 0;
     }
-    function seatS(P, which) { return which === footAt ? low.s : along(P); }
+    /* ...AND OFF ITS HEAD FLUSH WITH THE FLOOR OVER IT (2026-12-22, Render
+     * liftHeads): a car brought up into the floor opening at its top -
+     * the cylinders' arm A - stops with its deck at the floor's height,
+     * and she drives straight off it there. Only when the ride goes up to
+     * that end, as for the foot. */
+    var high = lmv && lmv.head, headAt = -1;
+    if (high) {
+      var upperB = ax2[2] * sB0 > ax2[2] * sA0;
+      var sHigh = upperB ? sB0 : sA0, spanH = Math.abs(best.range[1] - best.range[0]);
+      if (Math.abs(sHigh - high.art) <= spanH * 0.5) headAt = upperB ? 1 : 0;
+    }
+    function seatS(P, which) { return which === footAt ? low.s : which === headAt ? high.s : along(P); }
     function seat(P, which) {
       var s = seatS(P, which);
       return { x: best.mid[0] + ax2[0] * s, y: best.mid[1] + ax2[1] * s,
@@ -8017,7 +8028,13 @@
      * keeps the art's pose. A ride that starts at the head now waits for
      * the car to come the whole run rather than half of it; the hold at
      * the door (`wait` in routePhases) is already sized from the distance. */
-    p10.rideHome = low ? low.s : Math.max(rng[0], Math.min(rng[1], 0));
+    /* A car brought up flush into the floor at its head (Render liftHeads)
+     * rests there instead, so the floor it fills is whole while no one
+     * rides: at the cylinders' arm A the foot is a landing in a room of
+     * its own, and an empty car slot is in the hall floor (Render
+     * moverRest, the same stop). */
+    var home = (lmv && lmv.head) || low;
+    p10.rideHome = home ? home.s : Math.max(rng[0], Math.min(rng[1], 0));
 
     /* ON AND OFF AN INCLINED CAR ALONG ITS RAILS (2026-11-04). A car in a
      * 45-degree bore (the cylinders' arms) stops at the bore's mouth, inside
@@ -8313,6 +8330,16 @@
       if (sg0.route && got.length >= 2) {
         got = (R.clearRouteJob ? (yield* R.clearRouteJob(role, sg0.pts, half, rdoors))
                                : R.clearRoute(role, sg0.pts, half, rdoors)) || sg0.pts;
+        if (got.blocked && R.routeLegClear) {
+          /* Next to the boarding stop, or to the fixed level stub beside it. */
+          var nx1 = segs[pi + 1], nx2 = segs[pi + 2], pv1 = segs[pi - 1], pv2 = segs[pi - 2];
+          var seatSide = (nx1 && (nx1.board || (!nx1.route && nx2 && nx2.board))) ? 1
+                       : (pv1 && (pv1.board || (!pv1.route && pv2 && pv2.board))) ? -1 : 0;
+          if (seatSide) {
+            var alt = yield* lineUpJob(role, sg0.pts, seatSide, seatSide > 0 ? arr[k] : arr[k + 1], half, rdoors, R);
+            if (alt) got = alt;
+          }
+        }
         blocked += got.blocked || 0;
         if (R.axialRouteJob && got.length >= 2) {
           var ax2 = yield* R.axialRouteJob(role, got, half, rdoors, frames);
@@ -8322,6 +8349,55 @@
       for (var q = sg0.join ? 1 : 0; q < got.length; q++) outA.push(got[q]);
     }
     return { pts: outA, rideAt: rideAt, blocked: blocked, offAxis: offAxis };
+  }
+  /* LINED UP BEFORE THE STUB (2026-12-23). Since the feet of the
+   * cylinders' arms B and C are recessed flush with their plated floors
+   * (Render floorOpening, 1.9.0), the level stub she drives onto the car
+   * from is down on that floor, and the leg to it from the next bay along
+   * grazes the hall's wall: cylinder-l b7 and cylinder-m b5, entering by
+   * bays 6 and 4 and riding arm C, "no open route found". clearRoute's
+   * dog-legs are along the model's axes and its grid is coarser than the
+   * gap, but a clear way in was there all along: come up behind the stub,
+   * out along the line from the car through it, a little to one side, and
+   * then straight on to it - as she drives onto the car itself. So only
+   * where the routing found no open route, the stub's end of the segment
+   * (its last point before boarding, or its first after) is approached
+   * from such a point: out 3 to 60 hull half-widths behind the stub, at
+   * most 5 to a side, nearest first, each leg judged as clearRoute judges
+   * one; and the segment routed again with it in, kept only if that is
+   * clear. A route that was clear never comes here, so none moved. */
+  var LINEUP_TRIES = 8;
+  function* lineUpJob(role, pts, side, seat, half, rdoors, R) {
+    var n = pts.length;
+    var flip = side < 0, P = flip ? pts.slice().reverse() : pts;
+    var stub = P[n - 1];
+    if (!seat || !stub) return null;
+    var dx = stub[0] - seat[0], dy = stub[1] - seat[1], dl = Math.sqrt(dx * dx + dy * dy);
+    if (!(dl > 1e-9)) return null;
+    dx /= dl; dy /= dl;
+    var w = half.w, from = P[n - 2], tries = 0;
+    var outs = [], sides = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5];
+    for (var t = 3; t <= 60; t += 1.5) outs.push(t);
+    for (var si = 0; si < sides.length; si++) {
+      for (var ti = 0; ti < outs.length; ti++) {
+        yield 0;
+        var o = sides[si] * w, tt = outs[ti] * w;
+        var Q = [stub[0] + dx * tt - dy * o, stub[1] + dy * tt + dx * o, stub[2]];
+        if (!R.routeLegClear(role, Q, stub, half, rdoors)) continue;
+        if (!R.routeLegClear(role, from, Q, half, rdoors)) continue;
+        /* A budget: the search runs only where routing already failed, and
+         * where nothing lines up (a route blocked for another reason) a
+         * full re-route per candidate is minutes of grid search. */
+        if (++tries > LINEUP_TRIES) return null;
+        var tryP = P.slice(0, n - 1).concat([Q, stub]);
+        var routed = (R.clearRouteJob ? (yield* R.clearRouteJob(role, tryP, half, rdoors)) : R.clearRoute(role, tryP, half, rdoors)) || tryP;
+        if (routed.blocked) continue;
+        var outPts = flip ? routed.slice().reverse() : routed;
+        outPts.blocked = 0;
+        return outPts;
+      }
+    }
+    return null;
   }
   /* While warmTransfers is building a job it wants orbitalPath's polyline
    * and not the routing: set, clearTransfer hands p10 back here instead. */

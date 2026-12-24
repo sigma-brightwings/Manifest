@@ -200,7 +200,12 @@ console.log('--- what the port says while the car has her, and in the ORBITAL fr
  * is not reset by docking, and in ORBITAL R lifts her off the pad and is
  * then across her orbit: measured here with R held, 36 m up, 90 m sideways
  * in ten seconds, lost at 67 m/s. So the pad's line sends her to the SHIP
- * frame first, and a lift-off in ORBITAL says what R has just become. */
+ * frame first, and a lift-off in ORBITAL says what R has just become.
+ *
+ * 2026-12-23, Astra's choice ("Lift-off switches to SHIP frame"): the
+ * warning had to be read and acted on in the second she left the ground.
+ * Lift-off changes the frame itself now, says so, and R held from the pad
+ * in the ORBITAL frame takes her up like any other lift-off. */
 dockHere();
 H.key('u');
 rideOut();
@@ -209,13 +214,24 @@ check('asked to cruise in the car\'s last metres, the refusal says what is happe
       !!s.padHold && /setting you down on the pad/.test(said()) && !/thrust/i.test(said()), said());
 G.flightMode = 'orbital';
 setDown();
-check('set down in the ORBITAL frame, the pad\'s line sends her to the SHIP frame before R',
-      s.landed && /On the pad/.test(said()) && /SHIP frame first/.test(said()) && /\bR\b/.test(said()), said());
+check('set down in the ORBITAL frame, the pad\'s line says lift-off will switch to the SHIP frame, and asks for no key first',
+      s.landed && /On the pad/.test(said()) && /lift-off switches to the SHIP frame/.test(said()) && !/first/.test(said()) && /\bR\b/.test(said()), said());
+var aOrb = alt();
 G.keys['r'] = true;
 for (var f4 = 0; f4 < 60 * 8 && s.landed; f4++) H.frame(16);
+var saidAtLift = said();
+check('lift-off in it switches her to the SHIP frame, and says so with the key back',
+      !s.landed && !s.crashed && G.flightMode === 'ship' && /SHIP frame/.test(saidAtLift) && /R is up/.test(saidAtLift) && /\/ for ORBITAL/.test(saidAtLift), saidAtLift);
+/* The measurement that started this, run again: R held for 20 s. */
+var gbO = Sim.groundBasis(port, G.sys, G.t), offO = V.sub(s.pos, gbO.entrance.pos);
+var side0 = V.len(V.addScaled(offO, gbO.up, -V.dot(offO, gbO.up)));
+frames(60 * 20);
 G.keys['r'] = false;
-check('and a lift-off in it says R is no longer up, and which key changes the frame',
-      !s.landed && !s.crashed && /ORBITAL frame/.test(said()) && /not up/.test(said()) && /\/ for SHIP/.test(said()), said());
+gbO = Sim.groundBasis(port, G.sys, G.t); offO = V.sub(s.pos, gbO.entrance.pos);
+var upO = V.dot(offO, gbO.up) * 1000, sideO = (V.len(V.addScaled(offO, gbO.up, -V.dot(offO, gbO.up))) - side0) * 1000;
+check('and R held from the pad takes her up, not sideways into the ground',
+      !s.landed && !s.crashed && alt() > aOrb + 500 && Math.abs(sideO) < 0.2 * upO,
+      alt().toFixed(0) + ' m up, ' + sideO.toFixed(0) + ' m aside');
 G.flightMode = 'ship';
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
