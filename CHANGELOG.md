@@ -58,8 +58,32 @@ is back to the old one, toned down; a cradle station's cargo lift comes up
 to its hall and waits at the bottom when empty; the rest of Astra's 1.9.0
 playtest fixes; more to ask over the FTL radio; and the magnetic field
 lines on a switch (`Shift`+`V`: auto, on, off), also in 3D on the orbit
-map. The full notes follow, as they were written. None of this release has
-been played on the Crawler yet.
+map, which every ship can now see, with a fitted magnetometer adding range
+and detail. The full notes follow, as they were written. None of this
+release has been played on the Crawler yet.
+
+### Changed (2026-12-24, every ship can see field lines)
+
+Astra: "a ship would by definition have a magnetometer on it. It would need it
+in order to like control the plasma that forms the shield." This replaces the
+rule of 2026-12-22 that the lines need a grade 1 magnetometer.
+
+- **Every ship has a basic magnetometer built in**, and `Shift`+`V` works with
+  nothing fitted. It reads the field you are in: the world you are at and its
+  star, as a few plain lines and a word for how strong it is.
+- **A fitted magnetometer adds range and detail.** Range: every field in the
+  system, so the orbit map shows a world's before you go there. Detail: more
+  lines, arrowheads, N and S at the poles, the star's wound regions, and the
+  tilt and standoff in figures. One grade is sold, for 4,200 cr as before.
+- A field out of the built-in one's reach is said to be too far, on the map's
+  readout and when the switch is thrown.
+- Not changed: mapping a world's field, the field sweep, the interior
+  cutaway, the STAR layer's figures and the star view's field reading still
+  need the fitted one. (`src/fieldlines.js SIGHT`, `main.js fieldsSeen`)
+
+### Saves (every ship can see field lines)
+
+Nothing to do; careers and preferences are as they were.
 
 ### Added (2026-12-24, field lines on a switch, and in 3D)
 
@@ -82,9 +106,9 @@ polar orbits", are "things that the player should be able to control."
   lines dragged straight out past two and a half radii, and on it the wound
   regions the scanner's STAR layer lists, in the same colours. They are the
   ones your ship can see from where it is.
-- **It still needs a magnetometer**, grade 1, as Astra set on 2026-12-22, and
-  the switch says so if there is none. The aurorae need nothing, as before.
-  (`src/fieldlines.js`, `main.js drawFieldChart`)
+- The arrowheads, the poles and the star's wound regions need a fitted
+  magnetometer; the lines do not (next entry up). The aurorae need nothing,
+  as before. (`src/fieldlines.js`, `main.js drawFieldChart`)
 
 ### Fixed (2026-12-24, field lines on a switch)
 

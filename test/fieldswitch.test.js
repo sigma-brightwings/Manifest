@@ -8,8 +8,11 @@
  * "things that the player should be able to control". What this holds, with
  * the real main.js booted:
  *   - THE SWITCH: Shift+V steps AUTO, ON, OFF and round again, says which,
- *     and leaves plain V (the trajectory prediction) alone; without a
- *     magnetometer it refuses, in words, and changes nothing;
+ *     and leaves plain V (the trajectory prediction) alone;
+ *   - WHAT READS IT: every ship has the lines, with nothing fitted (Astra: "a
+ *     ship would by definition have a magnetometer on it"); the hull's own
+ *     reads the world it is at and that world's star, plainly, and a fitted
+ *     one adds every other field in the system, and the detail;
  *   - KEPT: it is a preference, saved and loaded, and an old one without it
  *     is AUTO;
  *   - WHAT IS DRAWN: OFF nothing, ON the world's own field in flight and on
@@ -60,8 +63,12 @@ check('it starts at AUTO, which is how it was', G.fieldLines === 'auto');
 G.ship.fit.utility0 = null;
 var pred = G.showPrediction;
 H.key('V', true);
-check('no magnetometer: it stays where it was', G.fieldLines === 'auto');
-check('and says why', /need a magnetometer/i.test(G.message || ''), G.message);
+check('nothing fitted: it still switches', C.magLevel(G.ship) === 0 && G.fieldLines === 'on', G.message);
+check('and names the field without figures', G.message.indexOf(world.name + ': ') >= 0 && /field/.test(G.message) &&
+      !/tilted|radii/.test(G.message));
+var plainFlight = drawn();
+check('and draws it', plainFlight > 5, plainFlight + ' strokes');
+G.fieldLines = 'auto';
 G.ship.fit.utility0 = 'magnetometer';
 check('fitted', C.magLevel(G.ship) === 1);
 H.key('V', true);
@@ -69,6 +76,7 @@ check('Shift+V: ON', G.fieldLines === 'on');
 check('it says what the local field is', /Field lines ON/.test(G.message) && G.message.indexOf(world.name) >= 0 && /radii/.test(G.message), G.message);
 var onFlight = drawn();
 check('in flight, ON draws the field', onFlight > 10, onFlight + ' strokes');
+check('and more of it than the built-in one', onFlight > plainFlight * 1.3, onFlight + ' > ' + plainFlight);
 H.key('V', true);
 check('Shift+V: OFF', G.fieldLines === 'off' && /OFF/.test(G.message));
 check('OFF draws none', drawn() === 0);
@@ -107,9 +115,39 @@ check('the words frame the field', G.focus === world && !G.followShip && G.cam.d
 G.hotspots.filter(function (h) { return /FIELD LINES/.test(h.hint || ''); })[0].fn();
 check('the button steps it on', G.fieldLines === 'off');
 check('and the map obeys', drawn() === 0);
+
+console.log('--- the built-in one, on the map ---');
+function readout() { H.textBoxes = []; var n = drawn(); return { n: n, s: H.textBoxes.map(function (b) { return b.s; }) }; }
+function lookAt(b, k) { G.followShip = false; G.focus = b; G.cam.dist = b.radius * k; for (var i = 0; i < 90; i++) H.frame(33); }
 G.ship.fit.utility0 = null; G.fieldLines = 'on';
-check('no magnetometer, no lines on the map either', drawn() === 0);
-H.boxes = false; G.ship.fit.utility0 = 'magnetometer'; G.fieldLines = 'on';
+var near0 = readout();
+check('the local field is there with nothing fitted', near0.n > 5, near0.n + ' strokes');
+check('with no N or S on it', near0.s.indexOf('N') < 0 && near0.s.indexOf('S') < 0);
+check('and the button does not complain', near0.s.some(function (s) { return /FIELD LINES\s+ON/.test(s); }) &&
+      !near0.s.some(function (s) { return /no magnetometer/i.test(s) && /FIELD/.test(s); }));
+var there = FL.candidates(G.sys, true).filter(function (c) { return !c.star && c.body !== world && c.body.kind !== 'moon'; })[0];
+check('there is another world with a field here', !!there, there && there.body.name);
+lookAt(there.body, 30);
+var far0 = readout(), word0 = far0.s.filter(function (s) { return s.indexOf(there.body.name.slice(0, 6)) === 0 && /: /.test(s); })[0];
+check('which the built-in one cannot reach, and says so', far0.n === 0 && /too far/.test(word0 || ''), far0.n + '  ' + word0);
+G.ship.fit.utility0 = 'magnetometer';
+var far1 = readout();
+check('and a fitted one can', far1.n > 10 && !far1.s.some(function (s) { return /too far/.test(s); }), far1.n + ' strokes');
+G.ship.fit.utility0 = null; lookAt(G.sys.root, 14);
+var sun0 = drawn();
+G.ship.fit.utility0 = 'magnetometer';
+check('the local star is in reach of the built-in one', sun0 > 5, sun0 + ' strokes');
+check('and plainer than a fitted one has it', drawn() > sun0 * 1.3, strokes + ' > ' + sun0);
+var station = G.sys.bodies.filter(function (b) { return b.kind === 'station' && b.orbit && G.sys.byId[b.orbit.parent] && G.sys.byId[b.orbit.parent].kind !== 'star'; })[0];
+check('around: a station\'s world and star, not the next world', !!station &&
+      FL.around(G.sys.byId[station.orbit.parent], station, G.sys) && FL.around(G.sys.root, station, G.sys) &&
+      !FL.around(there.body === G.sys.byId[station.orbit.parent] ? world : there.body, station, G.sys));
+var pair = { byId: { m: { id: 'm', kind: 'barycenter' } } }, sunA = { id: 'a', kind: 'star', orbit: { parent: 'm' } },
+    rock = { id: 'r', kind: 'planet', orbit: { parent: 'm' } }, other = { id: 'o', kind: 'planet', orbit: { parent: 'm' } };
+check('in a double, both suns are the world\'s own and the next world is not', FL.around(sunA, rock, pair) && !FL.around(other, rock, pair));
+check('no grade is worse than the one below it, and nonsense is the hull\'s own', FL.sight(1).chart > FL.sight(0).chart &&
+      FL.sight(1).meridians > FL.sight(0).meridians && FL.sight(9) === FL.sight(1) && FL.sight(undefined) === FL.sight(0));
+H.boxes = false; G.ship.fit.utility0 = 'magnetometer'; G.fieldLines = 'on'; G.focus = null; G.followShip = true;
 
 console.log('--- 3D ---');
 var R = world.radius, Z = { x: 0, y: 0, z: 1 }, SUN = { x: 1, y: 0, z: 0 };

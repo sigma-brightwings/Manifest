@@ -38,6 +38,8 @@
  * instrument's own chart of the field, star and planet alike, bright enough
  * to read and with arrows for the way it runs; OFF draws no lines. The F2
  * orbit map draws them through the camera you turn, which is the 3D view.
+ * Every ship has them; a fitted magnetometer sees farther and in more detail
+ * (FL.SIGHT).
  *
  * What ON adds that AUTO never had is the ORDINARY star. Its field is the
  * textbook one: closed loops out to the source surface, two and a half radii
@@ -221,15 +223,55 @@
   FL.modeOf = function (m) { return FL.MODES.indexOf(m) >= 0 ? m : 'auto'; };
   FL.nextMode = function (m) { return FL.MODES[(FL.MODES.indexOf(FL.modeOf(m)) + 1) % FL.MODES.length]; };
 
+  /* ---- WHAT READS IT (2026-12-24) -------------------------------------------
+   * Astra: "a ship would by definition have a magnetometer on it. It would
+   * need it in order to like control the plasma that forms the shield." So
+   * every hull has a plain one built in and every pilot has the lines; until
+   * today they took a grade 1 bought and fitted (Astra's rule of 2026-12-22,
+   * which this replaces). What a fitted one adds is range and detail.
+   *
+   * RANGE. The shield's own sensor reads the field the ship is in: the world
+   * it is at and that world's star. `far` reads every field in the system, so
+   * the map shows a world's before you have gone there. Not a distance in km:
+   * of 794 stations and moons round worlds with a field, half are inside a
+   * third of the standoff and none is past 3.4, so any figure a pilot would
+   * notice would cut across ordinary orbits, and "where you are" does not.
+   *
+   * DETAIL. The built-in one gives the shape and says strong, middling or
+   * weak. `full` is the rest: more lines, arrows for the way they run, N and S
+   * at the poles, a star's wound regions, and the figures.
+   *
+   * By grade fitted, 0 being nothing but the hull's own. The yards sell one
+   * grade; a better one would be another row here. */
+  FL.SIGHT = [
+    { far: false, full: false, chart: 3, meridians: 6, shells: [0.32, 0.72, 1.25] },
+    { far: true,  full: true,  chart: 5, meridians: FL.MERIDIANS, shells: FL.SHELLS }
+  ];
+  FL.sight = function (grade) {
+    return FL.SIGHT[clamp(Math.floor(grade) || 0, 0, FL.SIGHT.length - 1)];
+  };
+  /* Is this body's field one the ship is in? `at` is the body whose pull holds
+   * it; up from there by what orbits what: a station's world, a moon's planet,
+   * the star. In a double or a triple the worlds go round the pair's middle,
+   * which is no star, so the suns that circle it too are all this world's. */
+  FL.around = function (body, at, sys) {
+    for (var b = at, n = 0; b && n < 8; n++) {
+      if (b === body || (body.kind === 'star' && body.orbit && body.orbit.parent === b.id)) return true;
+      b = b.orbit && sys.byId ? sys.byId[b.orbit.parent] : null;
+    }
+    return false;
+  };
+
   /* The shells of the chart, in radii: even steps in ratio from just over the
    * ground to a little past the magnetopause. AUTO's are fractions of the
    * standoff, which for a strong giant puts the innermost ten radii up - fine
    * from outside, and nothing at all to see from an orbit or on a map framed
    * on the planet. In ratio there is a shell to read at every zoom. */
   FL.CHART_SHELLS = 5;
-  FL.chartRadii = function (R, strength, storm) {
+  FL.chartRadii = function (R, strength, storm, shells) {
+    var n = shells || FL.CHART_SHELLS;
     var top = Math.max(2.2, 1.25 * FL.standoff(R, strength, storm) / R), lo = 1.5, out = [];
-    for (var i = 0; i < FL.CHART_SHELLS; i++) out.push(lo * Math.pow(top / lo, i / (FL.CHART_SHELLS - 1)));
+    for (var i = 0; i < n; i++) out.push(lo * Math.pow(top / lo, i / (n - 1)));
     return out;
   };
 
@@ -382,9 +424,12 @@
   };
 
   /* What the field is, in a line: for the map's readout and the message when
-   * the switch is thrown. `c` a candidate or null. */
-  FL.words = function (c, storm) {
+   * the switch is thrown. `c` a candidate or null; `plain` for the built-in
+   * magnetometer, which has the kind of field and not its figures. */
+  FL.words = function (c, storm, plain) {
     if (!c) return 'no field to speak of';
+    if (plain && c.star === 'Ap') return 'a fossil field';
+    if (plain && c.star === 'magwd') return 'a very strong fossil field';
     if (c.star === 'magnetar') return 'a magnetar: the strongest field there is';
     if (c.star === 'pulsar') return 'a pulsar: a very strong field';
     if (c.star === 'Ap') return 'a fossil field, tilted ' + Math.round(c.tilt * 180 / Math.PI) + '°';
@@ -392,8 +437,9 @@
     if (c.star === 'sun') {
       return (c.strength > 0.75 ? 'very active' : c.strength > 0.5 ? 'active' : c.strength > 0.3 ? 'steady' : 'quiet') + ' field';
     }
-    var m = c.body.magnetosphere;
-    return (c.strength >= 0.7 ? 'strong' : c.strength >= 0.35 ? 'middling' : 'weak') + ' field, tilted ' +
+    var m = c.body.magnetosphere, how = c.strength >= 0.7 ? 'strong' : c.strength >= 0.35 ? 'middling' : 'weak';
+    if (plain) return how + ' field' + (storm > 0.05 ? ', in a storm' : '');
+    return how + ' field, tilted ' +
            Math.round((m.tilt || 0) * 180 / Math.PI) + '°, stands off ' +
            Math.round(FL.standoff(c.R, c.strength, storm) / c.R) + ' radii' + (storm > 0.05 ? ', in a storm' : '');
   };

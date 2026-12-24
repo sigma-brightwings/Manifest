@@ -13616,16 +13616,17 @@
    * Astra: "when flying near anything with a strong magnetic field, you
    * should be able to see the field lines ... apparent during a CME flare
    * which interacts with the magnetic field of a planet, similar to ship
-   * shields." And: the ship "should need magnetometer grade 1 at least to
-   * view the field, but the other effects like aurorae getting brighter have
-   * to be visible without one installed."
+   * shields." The lines took a grade 1 magnetometer until 2026-12-24, when
+   * Astra saw that a ship has one by definition, to shape the plasma of its
+   * own shield: every ship draws them now, and a fitted magnetometer adds
+   * range and detail (FieldLines.SIGHT).
    *
    * Two halves, then. EVERY world with a field and air learns how hard a
    * storm is pressing on it (FieldLines.setStorm), which gl.js's aurorae read
-   * whether or not anything is fitted. The lines themselves are drawn only
-   * with a magnetometer, as glowing strokes on the world layer: the half of
-   * each line on the near side of the world at its near limb's depth, the far
-   * half behind the world, so the planet covers what it should.
+   * whatever is fitted. The lines themselves are glowing strokes on the world
+   * layer: the half of each line on the near side of the world at its near
+   * limb's depth, the far half behind the world, so the planet covers what it
+   * should.
    *
    * The storm is Stellar.exposureAt at the world's own position, the same
    * schedule that drains a ship's shield, so a world and a ship beside it
@@ -13662,9 +13663,18 @@
    * orbit turns the field. OFF draws none, storm or no storm; the aurorae
    * are weather, not an instrument, and take no notice. */
   var FIELD_MODES = ['auto', 'on', 'off'];
-  function magFitted() {
+  /* What this ship's magnetometer makes of a field: the hull's own, or the
+   * better one bolted on. */
+  function fieldSight() {
     var C = global.Combat;
-    return !!(C && C.magLevel && C.magLevel(G.ship) >= 1);
+    return global.FieldLines.sight(C && C.magLevel ? C.magLevel(G.ship) : 0);
+  }
+  /* The fields it reaches from here, of FieldLines.candidates. */
+  function fieldsSeen(all) {
+    var FL = global.FieldLines, list = FL.candidates(G.sys, all);
+    if (fieldSight().far) return list;
+    var at = Sim.dominantBody(G.ship.pos, G.sys, G.t);
+    return list.filter(function (c) { return FL.around(c.body, at, G.sys); });
   }
   /* The body whose field "the local one" means: what the camera is on, or
    * else what the ship is nearest in gravity's terms; a station's world. */
@@ -13681,21 +13691,24 @@
     for (var i = 0; i < list.length; i++) if (list[i].body === b) return list[i];
     return null;
   }
+  /* The field there in words, as well as this ship can read it. A field out
+   * of the built-in one's reach is said to be, not called none (doctrine 5). */
+  function fieldWords(b) {
+    var FL = global.FieldLines, c = fieldOf(b), sight = fieldSight();
+    if (c && !sight.far && !FL.around(b, Sim.dominantBody(G.ship.pos, G.sys, G.t), G.sys)) {
+      return 'too far for the built-in magnetometer';
+    }
+    return FL.words(c, FL.stormOf(b), !sight.full);
+  }
   function setFieldLines(mode) {
     var FL = global.FieldLines;
     if (!FL) return;
-    /* Said, not silently eaten (doctrine 5). Astra's rule of 2026-12-22: the
-     * field needs a magnetometer to be seen at all. */
-    if (!magFitted()) {
-      say('Field lines need a magnetometer (grade 1) fitted  —  any shipyard with one, F5 while docked', 5);
-      return;
-    }
     G.fieldLines = FL.modeOf(mode);
     storePrefs();
     if (G.fieldLines === 'auto') { say('Field lines AUTO  —  near a strong field, and in a storm', 4); return; }
     if (G.fieldLines === 'off') { say('Field lines OFF', 3); return; }
     var b = fieldLocal();
-    say('Field lines ON' + (b ? '  —  ' + b.name + ': ' + FL.words(fieldOf(b), FL.stormOf(b)) : ''), 5);
+    say('Field lines ON' + (b ? '  —  ' + b.name + ': ' + fieldWords(b) : ''), 5);
   }
   function cycleFieldLines() {
     if (global.FieldLines) setFieldLines(global.FieldLines.nextMode(G.fieldLines));
@@ -13733,10 +13746,8 @@
     var nowS = performance.now() / 1000;
     updateFieldStorms(cam, nowS);
     if (G.fieldLines === 'off') return;
-    var C = global.Combat;
-    if (!(C && C.magLevel && C.magLevel(G.ship) >= 1)) return;
     if (G.fieldLines === 'on') { drawFieldChart(ctx, cam, nowS); return; }
-    var list = FL.candidates(G.sys);
+    var list = fieldsSeen(), sight = fieldSight();
     for (var i = 0; i < list.length; i++) {
       var c = list[i], b = c.body;
       var pos = Sim.bodyPosition(b, G.sys, G.t);
@@ -13749,7 +13760,8 @@
       if (I <= 0.01) continue;
       var toEye = V.norm(V.sub(cam.eye, pos));
       var sun = c.star ? toEye : V.norm(V.sub(primaryStarPos(pos), pos));
-      var lines = FL.linesKept(b.id, c.R, c.strength, fieldAxis(c), sun, storm);
+      var lines = FL.linesKept(b.id + '|' + sight.meridians, c.R, c.strength, fieldAxis(c), sun, storm,
+                               { shells: sight.shells, meridians: sight.meridians });
       /* A storm shimmers: each line flickers a little on its own beat, as a
        * shield's skin does under the same storm. */
       queueField(ctx, FL.project(lines, cam, pos, toEye, 1, null, {
@@ -13771,10 +13783,10 @@
    * layer lists, in that layer's colours (blue slack, amber, red ready to
    * go). Those are what the SHIP can see: swing the map round behind the
    * star and nothing is wound there, because nobody is there to read it. */
-  var SUN_CHART = null, SUN_CHART_S = 0.5;     // regions asked again every half second
+  var SUN_CHART = {}, SUN_CHART_S = 0.5;     // regions asked again every half second
   var REGIONS = { at: -1, sys: null, by: {} };
   function drawFieldChart(ctx, cam, nowS) {
-    var FL = global.FieldLines, list = FL.candidates(G.sys, true);
+    var FL = global.FieldLines, list = fieldsSeen(true), sight = fieldSight();
     for (var i = 0; i < list.length; i++) {
       var c = list[i], b = c.body, isSun = c.star === 'sun';
       var pos = Sim.bodyPosition(b, G.sys, G.t);
@@ -13792,20 +13804,20 @@
       var style = { core: 0.7 + 0.5 * storm, halo: 1.8 + 2.5 * storm, depth: 0.28,
                     /* Near and far as seen from here: out past the camera's own
                      * distance there is no "farther than far". */
-                    reach: Math.min(reach, d * 0.7), arrows: isSun ? 3 : 2, I: fieldShimmer(I, storm, nowS) };
+                    reach: Math.min(reach, d * 0.7), arrows: !sight.full ? 0 : isSun ? 3 : 2, I: fieldShimmer(I, storm, nowS) };
       if (isSun) {
-        SUN_CHART = SUN_CHART || FL.starLines();
-        queueField(ctx, FL.project(SUN_CHART, cam, pos, toEye, c.R, starTurn(c.p), style), col, deep, c.R);
-        drawStarRegions(ctx, cam, c, pos, toEye, deep, I, nowS);
+        var sunLines = SUN_CHART[sight.meridians] = SUN_CHART[sight.meridians] || FL.starLines({ meridians: sight.meridians });
+        queueField(ctx, FL.project(sunLines, cam, pos, toEye, c.R, starTurn(c.p), style), col, deep, c.R);
+        if (sight.full) drawStarRegions(ctx, cam, c, pos, toEye, deep, I, nowS);
         continue;
       }
       var sun = c.star ? { x: 1, y: 0, z: 0 } : V.norm(V.sub(primaryStarPos(pos), pos));
-      var opts = { radii: FL.chartRadii(c.R, c.strength, storm), samples: 56 };
+      var opts = { radii: FL.chartRadii(c.R, c.strength, storm, sight.chart), meridians: sight.meridians, samples: 56 };
       if (c.star) opts.still = true;
       var axis = fieldAxis(c);
-      queueField(ctx, FL.project(FL.linesKept(b.id + '|chart', c.R, c.strength, axis, sun, storm, opts),
+      queueField(ctx, FL.project(FL.linesKept(b.id + '|chart' + sight.meridians, c.R, c.strength, axis, sun, storm, opts),
                                  cam, pos, toEye, 1, null, style), col, deep, c.R);
-      if (mapMode() && b === fieldLocal()) drawFieldPoles(ctx, cam, pos, axis, c.R, toEye, col);
+      if (sight.full && mapMode() && b === fieldLocal()) drawFieldPoles(ctx, cam, pos, axis, c.R, toEye, col);
     }
   }
   /* The star's own frame into the world's, once a frame rather than once a
@@ -13906,26 +13918,26 @@
   function drawFieldSwitch(ctx, x0, x1, y) {
     var FL = global.FieldLines;
     if (!FL || x1 - x0 < 60) return;
-    var fit = magFitted(), mode = FL.modeOf(G.fieldLines);
-    var label = 'FIELD LINES  ' + (fit ? mode.toUpperCase() : 'no magnetometer');
+    var mode = FL.modeOf(G.fieldLines);
+    var label = 'FIELD LINES  ' + mode.toUpperCase();
     ctx.save();
     ctx.font = 'bold 11px ui-monospace, monospace';
     /* Phone width leaves it about twenty letters. */
     var room = Math.floor((x1 - x0 - 16) / 6.7);
-    if (label.length > room) label = fit ? 'FIELD ' + mode.toUpperCase() : 'NO MAGNETOMETER';
+    if (label.length > room) label = 'FIELD ' + mode.toUpperCase();
     label = clipText(label, room);
     var w = Math.ceil(ctx.measureText(label).width) + 20, cx = (x0 + x1) / 2, x = Math.round(cx - w / 2);
     ctx.fillStyle = 'rgba(4,10,14,0.82)';
     ctx.fillRect(x, y, w, 20);
-    ctx.strokeStyle = fit && mode === 'on' ? 'rgba(125,255,207,0.8)' : 'rgba(74,151,176,0.5)';
+    ctx.strokeStyle = mode === 'on' ? 'rgba(125,255,207,0.8)' : 'rgba(74,151,176,0.5)';
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 19);
-    ctx.fillStyle = !fit ? '#5d8fa4' : mode === 'on' ? '#7dffcf' : '#b4f0ff';
+    ctx.fillStyle = mode === 'on' ? '#7dffcf' : '#b4f0ff';
     ctx.textAlign = 'center';
     ctx.fillText(label, cx, y + 14);
     hot(x, y, w, 20, cycleFieldLines, 'FIELD LINES  (Shift+V)');
-    var b = fit && mode === 'on' ? fieldLocal() : null;
+    var b = mode === 'on' ? fieldLocal() : null;
     if (b) {
-      var c = fieldOf(b), text = clipText(b.name + ': ' + FL.words(c, FL.stormOf(b)), Math.floor((x1 - x0 - 8) / 6.7));
+      var c = fieldOf(b), text = clipText(b.name + ': ' + fieldWords(b), Math.floor((x1 - x0 - 8) / 6.7));
       var tw = ctx.measureText(text).width;
       ctx.fillStyle = 'rgba(4,10,14,0.7)';
       ctx.fillRect(cx - tw / 2 - 6, y + 23, tw + 12, 17);
@@ -29215,7 +29227,7 @@
         get: function () { return G.showTraffic; },
         set: function (v) { G.showTraffic = v; } },
       { kind: 'choice', label: 'Magnetic field lines', key: 'Shift+V',
-        options: ['Auto — near a strong field, or in a storm', 'On — star and planet, with arrows', 'Off'],
+        options: ['Auto — near a strong field, or in a storm', 'On — star and planet', 'Off'],
         get: function () { return Math.max(0, FIELD_MODES.indexOf(G.fieldLines)); },
         set: function (i) { G.fieldLines = FIELD_MODES[i] || 'auto'; } },
       /* Render scale came here off the backtick, which was the least
@@ -29997,7 +30009,7 @@
       ['+ / -', 'the same zoom on the keyboard (nudges a manoeuvre node while one is up)'],
       ['Tab / Shift+Tab', 'cycle camera focus through every body'],
       ['C', 'track the ship'],
-      ['Shift+V', 'magnetic field lines: auto, on, off  (needs a magnetometer)'],
+      ['Shift+V', 'magnetic field lines: auto, on, off  (a fitted magnetometer sees farther, and more)'],
       ['', 'on F2 they stand in 3D round the star or planet: drag to turn them'],
       ['', ''],
       ['SCREENS  (F1 flies; every other key takes the whole display)', ''],
