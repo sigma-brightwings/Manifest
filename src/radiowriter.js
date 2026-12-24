@@ -180,9 +180,11 @@
    * seeds, then the game's own words. Two failures of the engine itself (not
    * of a letter) switch it off for the session: reader.js's rule 8. */
   var TRIES = 3, MAX_TOKENS = 60, TIMEOUT_MS = 120000, STRIKES = 2;
-  var ENGINE = null, LOADING = null, STOP = null, NAME = null, STAGE = 'off', STRUCK = 0, LAST = null, STATS = { written: 0, refused: 0, gaveUp: 0, ms: 0 };
+  var ENGINE = null, LOADING = null, WANTED = false, STOP = null, NAME = null, STAGE = 'off', STRUCK = 0, LAST = null, STATS = { written: 0, refused: 0, gaveUp: 0, ms: 0 };
   var tail = Promise.resolve();
   function useEngine(fn, name, stop) {
+    /* Switched off while it was loading: let go of it and stay off. */
+    if (stop && !WANTED) { stop(); fn = null; stop = null; }
     STOP = stop || null;
     ENGINE = typeof fn === 'function' ? fn : null; NAME = ENGINE ? (name || 'model') : null;
     STRUCK = 0; STAGE = ENGINE ? 'ready' : 'off';
@@ -193,12 +195,14 @@
    * the model in the queue, and goes in the game's words if it never does. */
   function coming() { return !!(ENGINE || LOADING); }
   function load() {
+    WANTED = true;
     if (ENGINE || LOADING) return LOADING || Promise.resolve();
     if (!global.document) return Promise.resolve();
     STAGE = 'starting';
     /* import() and not a script tag: with the option off, nothing of the
      * writer's engine is even read from disk. */
-    LOADING = import(new URL('src/writermodel.js', document.baseURI).href).then(function (m) { return m.start(RadioWriter); })
+    LOADING = new Promise(function (ok) { ok(import(new URL('src/writermodel.js', document.baseURI).href)); })
+      .then(function (m) { return m.start(RadioWriter); })
       .then(function () { LOADING = null; }, function (e) {
         LOADING = null; LAST = (e && e.message) || String(e); STAGE = LAST;
         if (console.warn) console.warn('[radio writer] not running: ' + LAST);
@@ -206,6 +210,7 @@
     return LOADING;
   }
   function unload() {
+    WANTED = false;
     var stop = STOP; ENGINE = null; NAME = null; STOP = null; STAGE = 'off';
     if (stop) stop();
   }

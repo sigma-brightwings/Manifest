@@ -29312,7 +29312,7 @@
        * the model. */
       { kind: 'choice', label: 'FTL radio replies (test)', key: '',
         options: ['Live calls, answered at once', 'Mail, with a delay', 'Mail, written by a small model'],
-        get: function () { return global.Radio && global.Radio.replies ? global.Radio.replies() : 0; },
+        get: function () { return G.radioReplies || 0; },
         set: function (i) { setRadioReplies(i); } },
 
       { kind: 'head', label: 'FLIGHT' },
@@ -29357,15 +29357,14 @@
   /* This machine's, not the career's: the model is on this disk or it is not. */
   var REPLIES_KEY = 'psg1|radioReplies';
   function setRadioReplies(i) {
-    if (!global.Radio || !global.Radio.setReplies) return;
-    var n = global.Radio.setReplies(i);
-    try { localStorage.setItem(REPLIES_KEY, String(n)); } catch (e) {}
+    G.radioReplies = i === 1 || i === 2 ? i : 0;
+    if (global.Radio && global.Radio.setReplies) global.Radio.setReplies(G.radioReplies);
+    try { localStorage.setItem(REPLIES_KEY, String(G.radioReplies)); } catch (e) {}
   }
   function loadRadioReplies() {
-    if (!global.Radio || !global.Radio.setReplies) return;
     var v = 0;
     try { v = parseInt(localStorage.getItem(REPLIES_KEY), 10) || 0; } catch (e) {}
-    if (v) global.Radio.setReplies(v);
+    if (v) setRadioReplies(v);
   }
 
   /* See the note on GLASS_GLOW in render.js for what this costs. */
