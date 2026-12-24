@@ -149,7 +149,10 @@ check('a report that carries an error says it', /report error: the window closed
 
 console.log('--- electron/main.js writes the report, and cannot be taken down by it ---');
 var main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.js'), 'utf8');
-check('main.js only reports when MANIFEST_REPORT names a file', /if \(process\.env\.MANIFEST_REPORT\) scheduleLaunchReport\(/.test(main));
+/* Since the 1.9.0 merge (2026-12-23) the gate also holds the report to the
+ * first game window (the launcher can open more than one in a run), so the
+ * condition may carry `&& !reportScheduled`; MANIFEST_REPORT still gates it. */
+check('main.js only reports when MANIFEST_REPORT names a file', /if \(process\.env\.MANIFEST_REPORT( && !reportScheduled)?\) \{?[^\n]*scheduleLaunchReport\(/.test(main));
 var at = main.indexOf('function scheduleLaunchReport(');
 var body = at >= 0 ? main.slice(at, main.indexOf('\nfunction ', at + 10)) : '';
 check('the report function exists', body.length > 0);

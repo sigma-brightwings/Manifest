@@ -146,5 +146,36 @@ if (want) {
 var ap = C.approach(G0, port, sys, 86400 * 2, { id: 'stranger-1', role: 'hand' });
 check('someone with nothing on you still has a true tip, or does not come', ap === null || /cr|short|crying|enough|Security/.test(ap.text), ap && ap.text);
 
+console.log('--- the boards stay flat on their wall ---');
+/* A walker's camera at (0, 1.7, 0) turned `yaw` from the wall at z = -4. */
+function eyeAt(yaw) {
+  var c = Math.cos(yaw), s = Math.sin(yaw);
+  return function (x, y, z) {
+    var d = x * s - z * c;
+    return d < 0.3 ? null : { x: 800 + (x * c + z * s) * 700 / d, y: 450 - (y - 1.7) * 700 / d, d: d };
+  };
+}
+var RB = { x0: -1.5, x1: 1.5, y0: 0.95, y1: 2.45, z: -4 };
+var worstNew = 0, worstOld = 0, tried = 0;
+[-0.7, -0.35, 0, 0.35, 0.7].forEach(function (yaw) {
+  var pr = eyeAt(yaw), wm = C.wallMap(pr, RB, 1000, 500);
+  var TL = wm.pt(0, 0), TR = wm.pt(1000, 0), BL = wm.pt(0, 500);
+  for (var u = 100; u <= 900; u += 200) for (var v = 50; v <= 450; v += 100) {
+    /* The end of a 60-unit word, by its own map, against the truth. */
+    var m = wm.at(u, v, 0, 30), t = wm.pt(u + 30, v), all = wm.pt(u, v);
+    if (!m || !t) continue;
+    tried++;
+    worstNew = Math.max(worstNew, Math.hypot(m[4] + 30 * m[0] - t.x, m[5] + 30 * m[1] - t.y));
+    worstOld = Math.max(worstOld, Math.hypot(TL.x + (TR.x - TL.x) * u / 1000 + (BL.x - TL.x) * v / 500 - all.x,
+                                             TL.y + (TR.y - TL.y) * u / 1000 + (BL.y - TL.y) * v / 500 - all.y));
+  }
+});
+check('a word on a board falls within 1.5 px of true, however you are turned', tried === 125 && worstNew < 1.5,
+      worstNew.toFixed(2) + ' px; one map for the whole board was out by ' + worstOld.toFixed(0) + ' px');
+var plate = [{ pts: [[-1, 1, -2], [1, 1, -2], [1, 3, -2], [-1, 3, -2]] }];
+check('a sign hanging in front of a board hides what is behind it', C.sightBlocked([0, 1.7, 0], [0, 1.9, -4], plate));
+check('and nothing beside it', !C.sightBlocked([0, 1.7, 0], [3.5, 1.9, -4], plate));
+check('a sign behind the board hides nothing', !C.sightBlocked([0, 1.7, 0], [0, 1.9, -1.5], plate));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -23,11 +23,21 @@ var file = args.filter(function (a) { return a !== '--write'; })[0] || (S + 'war
 var W = require(path.resolve(file));
 var SEEDS = ['kawartha', 'driftwood', 'manifest', 'beaverton', 'alpha', 'halden', 'orrery', 'tallyman', 'sydorai', 'wren'];
 var YEARS = 13;
+/* Numbers are hashed at nine significant figures, not all seventeen
+ * (2026-12-23). The pin taken at full precision on Linux failed on the
+ * Crawler (Windows) with every war in the readable list matching: same ids,
+ * months, odds to six places and outcomes. A last-bit difference in a float
+ * from the maths library or the node build moved the sha1 while no war
+ * moved. Nine figures is far finer than anything a war is decided on and far
+ * coarser than a rounding ulp. The pin was retaken from the same a129a54
+ * wars.js under this rule. That changes how it is hashed, not what is
+ * pinned: it is not a re-pin in the sense the header warns of. */
+function sig9(k, v) { return typeof v === 'number' && isFinite(v) && v !== Math.round(v) ? +v.toPrecision(9) : v; }
 function pinOf(seed) {
   var gal = Galaxy.build(seed), h = W.history(gal, {}, YEARS * W.YEAR);
   var owner = Object.keys(h.owner).sort().map(function (k) { return k + '=' + h.owner[k]; }).join(',');
   return { wars: h.wars.length,
-           sha: crypto.createHash('sha1').update(JSON.stringify(h.wars) + '|' + owner + '|' + JSON.stringify(h.stats)).digest('hex'),
+           sha: crypto.createHash('sha1').update(JSON.stringify(h.wars, sig9) + '|' + owner + '|' + JSON.stringify(h.stats, sig9)).digest('hex'),
            /* Readable, so a failure says WHICH war moved and not only that one did. */
            list: h.wars.map(function (w) { return w.id + ' ' + Math.round(w.t0 / W.MONTH) + '-' + Math.round(w.t1 / W.MONTH) + ' ' + w.odds.toFixed(6) + (w.won ? ' W' : ' L'); }) };
 }

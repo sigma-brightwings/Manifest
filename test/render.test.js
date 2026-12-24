@@ -2114,6 +2114,14 @@ console.log('--- the guns panel ---');
   check('which draws cleanly, marking the ship you are flying', errorsSince(m5).length === 0 &&
         drawn.texts.slice(m5).some(function (t) { return /YOU ARE FLYING HER/.test(t); }),
         errorsSince(m5)[0] || drawn.texts.slice(m5).filter(function (t) { return /FLEET|FLYING/.test(t); }).join(' | ').slice(0, 160));
+  /* The DECKS tab (2026-12-22) is after FLEET: her deck map. */
+  press('Tab');
+  var m6 = drawn.texts.length;
+  frame();
+  check('Tab goes on to DECKS, her deck map', G.shipTab === 'decks');
+  check('which draws cleanly, with her name over it', errorsSince(m6).length === 0 &&
+        drawn.texts.slice(m6).some(function (t) { return /^DECKS  ·/.test(t); }),
+        errorsSince(m6)[0] || drawn.texts.slice(m6).filter(function (t) { return /DECKS/.test(t); }).join(' | ').slice(0, 160));
   press('Tab');
   check('and Tab comes round to STATUS again', G.shipTab === 'status');
   G.notes = ''; G.journal = [];
@@ -8098,6 +8106,13 @@ console.log('--- the drive on the ground ---');
   /* Whatever the sections above left standing — a screen, a walk, the
    * title — the band is the flight view's, so the flight view it is. */
   G.title = null; G.panel = 0; G.walk = null; G.eva = null; G.talk = null;
+  /* And no vector assist. An earlier section leaves G.vector on, which did
+   * nothing here while she flew in the ORBITAL frame ("ship frame only").
+   * Since lift-off switches to the SHIP frame (2026-12-23) the first lift
+   * below engages it, HOVER holds her 20 m up, and every later down()
+   * never reaches the ground: three reds in the full run that a run of
+   * this section alone could not show. */
+  G.vector = false;
   var s = G.ship;
   var b = G.sys.bodies.filter(function (x) {
     return (x.kind === 'planet' || x.kind === 'moon') && x.radius > 100 && !x.gas && x.type !== 'gas';

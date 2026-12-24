@@ -368,7 +368,63 @@
     return { kind: kind, text: lines.join(' '), fame: f };
   }
 
+  /* WRITING ON A WALL, IN TRUE PERSPECTIVE (2026-12-23). Astra: the
+   * departures and the contracts "do not remain a flat texture on the
+   * wall, for some reason their perspective skews when the pilot's view
+   * does". The rows were drawn through ONE affine map of three of the
+   * board's corners. An affine map keeps parallel lines parallel and
+   * perspective does not, so the fourth corner was wrong, and more wrong
+   * the further round you turned: the slips slid off the bottom of their
+   * own board. A 2D canvas has only affine maps; but the best affine map
+   * AT a point is right for anything small there, so each word is drawn
+   * through its own.
+   *
+   * proj(x, y, z) is the walker's camera: { x, y, d } or null behind it.
+   * u runs along the board from x1 to x0, v down it from y1, over W x H.
+   * pt(u, v) is where a point falls; at(u, v, ang, half) the affine map
+   * there, its axes turned by ang, measured over `half` units each side. */
+  function wallMap(proj, r, W, H) {
+    function pt(u, v) { return proj(r.x1 + (r.x0 - r.x1) * u / W, r.y1 + (r.y0 - r.y1) * v / H, r.z); }
+    function at(u, v, ang, half) {
+      var c = Math.cos(ang || 0), s = Math.sin(ang || 0), e = half || 10;
+      var o = pt(u, v), a = pt(u + c * e, v + s * e), b = pt(u - c * e, v - s * e),
+          d = pt(u - s * e, v + c * e), f = pt(u + s * e, v - c * e);
+      if (!o || !a || !b || !d || !f) return null;
+      return [(a.x - b.x) / (2 * e), (a.y - b.y) / (2 * e), (d.x - f.x) / (2 * e), (d.y - f.y) / (2 * e), o.x, o.y];
+    }
+    return { pt: pt, at: at };
+  }
+
+  /* Does any of `quads` (deck quads, { pts: [[x, y, z], ...] }, convex)
+   * stand across the line from `eye` to `to`? The writing is laid over
+   * the finished picture, so whatever hangs in front of a board has to be
+   * asked about: the BERTHS sign had the timetable printed across it. */
+  function sightBlocked(eye, to, quads) {
+    var dx = to[0] - eye[0], dy = to[1] - eye[1], dz = to[2] - eye[2];
+    for (var i = 0; i < quads.length; i++) {
+      var p = quads[i].pts;
+      for (var k = 1; k + 1 < p.length; k++) {
+        var a = p[0], b = p[k], c = p[k + 1];
+        var e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
+        var e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2];
+        var hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x;
+        var det = e1x * hx + e1y * hy + e1z * hz;
+        if (Math.abs(det) < 1e-12) continue;
+        var sx = eye[0] - a[0], sy = eye[1] - a[1], sz = eye[2] - a[2];
+        var u = (sx * hx + sy * hy + sz * hz) / det;
+        if (u < 0 || u > 1) continue;
+        var qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+        var v = (dx * qx + dy * qy + dz * qz) / det;
+        if (v < 0 || u + v > 1) continue;
+        var t = (e2x * qx + e2y * qy + e2z * qz) / det;
+        if (t > 0.001 && t < 0.98) return true;
+      }
+    }
+    return false;
+  }
+
   var Concourse = {
+    wallMap: wallMap, sightBlocked: sightBlocked,
     fame: fame, approachChance: approachChance, canApproach: canApproach, approach: approach, tip: tip,
     isLaw: isLaw, portFaction: portFaction,
     APPROACH_BASE: APPROACH_BASE, APPROACH_PER: APPROACH_PER, APPROACH_MAX: APPROACH_MAX,

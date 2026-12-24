@@ -135,29 +135,31 @@
       airlock: { deck: '1', zone: 2 },
       reactors: { axis: 'h', n: 2 }
     },
-    /* z0 -97, not -99 (2026-12-23): six zones of 24 m put a zone's end at
-     * z -3, a metre aft of her lift's landing, and the cross-passage's
-     * room there stood in the starboard one of the twin passageways from
-     * the landing to the band on the second deck - built single, 10 m long
-     * (test/crowds.test.js). Two metres off her aft end moves that end to
-     * -2.3, clear of the pair. z1 stays at 45 for the tram. */
+    /* THE CARRIER KEEPS HER SIZE (2026-12-23). Astra, asked how 1.9.0 should
+     * hold her launch deck (two M-hull berths to port of her decks, which
+     * want 15 m and more beside them) against the 180 m Carrier, which has
+     * 13: "Carrier keeps her old size". So she is 300 m again, with the
+     * decks she had at that size; the Capital stays at 150. */
     carrier: {
-      style: 'navy', military: true, cx: -17.64, hw: 13, z0: -97, z1: 45, B: 24, zBow: 63.8, dc: '2',
+      style: 'navy', military: true, cx: -29.4, hw: 14, z0: -165, z1: 85, B: 25, zBow: 106.3, dc: '2',
       decks: [
         { id: 'bridge', num: '09', name: 'Navigation bridge', role: 'stub', y: -1.2, h: 2.4 },
         { id: '08', num: '08', name: 'Flag bridge', role: 'super', y: -4.5, h: 2.6, rooms: ['flagplot'] },
-        { id: '04', num: '04', name: 'Island base · flight deck', role: 'super', y: -19.1, h: 2.8, rooms: ['flightdeckhatch'] },
-        { id: '1', num: '1', name: 'Hangar deck', role: 'hangar', y: -26.8, h: 6.8, bays: [2, 3],
-          centre: ['catapult', 'ready', null, null, 'ready', 'catapult'],
-          side: ['berthing', 'office', null, null, 'stores', 'berthing'] },
-        { id: '2', num: '2', name: 'Second deck', role: 'twin', y: -29.7, h: 2.6,
-          centre: ['mess', 'sickbay', 'cic', 'dccentral', 'mess', 'repair'],
-          side: ['berthing', 'stores', 'berthing', null, 'repair', 'berthing'] },
-        { id: '4', num: '4', name: 'Fourth deck · engineering', role: 'below', y: -33.4, h: 3.4,
-          zones: ['aux', 'engine', 'reactor', 'aux', 'reactor', 'magazine'], tram: true }
+        { id: '04', num: '04', name: 'Island base · flight deck', role: 'super', y: -31.9, h: 2.8, rooms: ['flightdeckhatch'] },
+        { id: '03', num: '03', name: 'Gallery deck', role: 'twin', y: -35.2, h: 2.6,
+          centre: ['catapult', 'ready', 'ready', 'cic', 'ready', 'ready', 'office', 'ready', 'catapult', 'stores'],
+          side: ['berthing', 'office', 'berthing', 'office', 'stores', 'berthing', 'office', 'berthing', 'stores', 'berthing'] },
+        { id: '1', num: '1', name: 'Hangar deck', role: 'hangar', y: -44.8, h: 7.6, bays: [3, 4, 5],
+          centre: ['stores', 'berthing', 'repair', null, null, null, 'repair', 'stores', 'berthing', 'stores'],
+          side: ['berthing', 'stores', 'berthing', null, null, null, 'berthing', 'stores', 'berthing', 'stores'] },
+        { id: '2', num: '2', name: 'Second deck', role: 'twin', y: -48.0, h: 2.6,
+          centre: ['mess', 'berthing', 'mess', 'sickbay', 'dccentral', 'mess', 'berthing', 'mess', 'repair', 'berthing'],
+          side: ['berthing', 'repair', 'berthing', 'stores', 'berthing', 'berthing', 'repair', 'berthing', 'stores', 'berthing'] },
+        { id: '4', num: '4', name: 'Fourth deck · engineering', role: 'below', y: -52.2, h: 3.6,
+          zones: ['aux', 'engine', 'engine', 'reactor', 'aux', 'reactor', 'engine', 'engine', 'aux', 'magazine'], tram: true }
       ],
-      lift: { x: 0, z: -4, stops: ['bridge', '08', '04', '1', '2', '4'] },
-      airlock: { deck: '1', zone: 3 },
+      lift: { x: 0, z: -6, stops: ['bridge', '08', '04', '03', '1', '2', '4'] },
+      airlock: { deck: '1', zone: 4 },
       reactors: { axis: 'h', n: 2 }
     },
     meridian: {

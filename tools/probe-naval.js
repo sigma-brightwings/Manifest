@@ -53,6 +53,9 @@ async function ride(to) {
   await wait(400);
   if (!G.walk.near || G.walk.near !== b) G.walk.near = b;
   await key('e');
+  /* E opens the lift's panel with this button's deck picked (2026-12-22). */
+  await wait(200);
+  if (G.liftPanel) await key('Enter');
   for (let i = 0; i < 40 && G.walk.ride; i++) await wait(300);
   await wait(600);
   return G.walk.plan.deck === to;

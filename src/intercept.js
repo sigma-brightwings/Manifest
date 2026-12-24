@@ -452,11 +452,70 @@
     };
   }
 
+  /* ---- THE PARKING ORBIT (2026-12-22) -------------------------------------
+   * Astra: "There is no mechanism for autopiloting in to orbit a planet
+   * without any spaceport around it." Half of it was there: the intercept assist
+   * already parked you in a circular orbit at 1.25 keep-outs about any
+   * world. But nobody pressing T at a bare planet was told so, and round a
+   * moon the orbit it handed you fell apart. Measured (scratch
+   * orbit-stability, 109 moons across ten seeds, RK4 on Sim.acceleration):
+   * the planet's tide pulls a moon's low orbits apart, and a moon close in
+   * to its planet has a Hill sphere only two or three of its own radii
+   * across. Coasting from the assist's old orbit, 7 of the first 11 moons
+   * tried crashed or escaped within two orbits.
+   *
+   * How far out an orbit survives, as a fraction of the Hill radius, from
+   * the same runs (prograde 8 periods, retrograde 15; the 0.36-0.45 row of
+   * retrograde from a second pass):
+   *     r / hill     0.30   0.35   0.40   0.45   0.50   0.60   0.70
+   *     prograde     14/17  19/23  18/24   9/30   1/33   0/38    -
+   *     retrograde   16/17  22/23  60/64  69/77  79/87  93/102 59/108
+   * Retrograde orbits hold a good deal further out, which is the textbook
+   * result (the tide's Coriolis term works for them, not against). So:
+   *   - prograde with the world's own orbit, at the usual 1.25 keep-outs,
+   *     when that height is inside PROGRADE_HILL: the orbit anyone would
+   *     choose, and every planet's case by far. Never squeezed lower to
+   *     fit: a prograde orbit pressed down to 1.05 keep-outs went under
+   *     the keep-out within two orbits on the slightest wobble (tried at a
+   *     0.25 cap: 48 of 56 held, against 52 of 56 without the squeeze);
+   *   - otherwise retrograde, as high as 1.25 keep-outs or RETRO_HILL
+   *     allows, and the assist says why;
+   *   - and where even 1.05 keep-outs is past RETRO_HILL, no orbit you
+   *     could coast in is safe, so the assist holds station over the world
+   *     on thrusters and says so, rather than hand over one that crashes.
+   * What that rule gives, coasting from a perfect circle (scratch
+   * orbit-rule, twelve seeds, 10 periods for moons and 3 for planets,
+   * failing = dipping under the keep-out): planets 109 of 109; moons 52 of
+   * 56 prograde, 36 of 38 retrograde, and 53 held over. The six that still
+   * fail go after 1.4 to 6.7 orbits, four of them prograde well inside
+   * a tenth of their Hill sphere, so something other than their planet
+   * (a sister moon, a companion star) is doing it. test/orbitassist.test.js
+   * pins the rule and flies it. */
+  var ORBIT_PREFER = 1.25;         // keep-out radii: the assist's own height
+  var ORBIT_FLOOR = 1.05;          // keep-out radii: never nearer than this
+  var ORBIT_PROGRADE_HILL = 0.3;   // of the Hill radius
+  var ORBIT_RETRO_HILL = 0.42;     // of the Hill radius
+
+  /* `keep` is the world's keep-out radius (surface plus air or clearance),
+   * `hill` its Hill radius about whatever it orbits (Infinity for none).
+   * Returns { radius, retrograde } for an orbit, or { none: true, radius }
+   * with the height to hold station at instead. */
+  function parkingOrbit(keep, hill) {
+    var want = keep * ORBIT_PREFER, floor = keep * ORBIT_FLOOR;
+    if (!(hill > 0)) hill = Infinity;
+    var pro = hill * ORBIT_PROGRADE_HILL, retro = hill * ORBIT_RETRO_HILL;
+    if (want <= pro) return { radius: want, retrograde: false };
+    if (floor <= retro) return { radius: Math.max(floor, Math.min(want, retro)), retrograde: true };
+    return { none: true, radius: want };
+  }
+
   var Intercept = {
     thrustLaw: thrustLaw, payThenSteer: payThenSteer,
     thrusterTime: thrusterTime, cruiseTime: cruiseTime, cruiseClosing: cruiseClosing,
     cruiseWaypoint: cruiseWaypoint,
-    solve: solve,
+    solve: solve, parkingOrbit: parkingOrbit,
+    ORBIT_PREFER: ORBIT_PREFER, ORBIT_FLOOR: ORBIT_FLOOR,
+    ORBIT_PROGRADE_HILL: ORBIT_PROGRADE_HILL, ORBIT_RETRO_HILL: ORBIT_RETRO_HILL,
     GAIN: GAIN, BRAKE: BRAKE, V_CAP: V_CAP, CRUISE_GAIN: CRUISE_GAIN, CRUISE_MIN: CRUISE_MIN,
     CRUISE_HANDOVER: CRUISE_HANDOVER, ARRIVE_DV: ARRIVE_DV
   };
