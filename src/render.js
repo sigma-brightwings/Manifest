@@ -9017,6 +9017,74 @@
     }
   }
 
+  /* LAND HERE (2026-12-24). Astra: "just a sort of glowing green outline for
+   * like land your ship here, and the elevator will take you to your berth."
+   *
+   * Laid on the deck of the bay a cleared pilot is to put her down in
+   * (Sim.landingMark says where, which way round and how big she is): her own
+   * size and a few metres over, a bright line with a dimmer one either side of
+   * it for the glow, heavier at the corners, and three chevrons running the
+   * way her nose should point. Lamps like the approach strings: '!' colours
+   * the light does not touch, one small mesh per mark, and the pulse is which
+   * of the prebuilt pieces is queued. */
+  var MARK_KITS = {}, MARK_MARGIN_KM = 0.005;
+  function landingMarkKit(mark, radiusKm) {
+    var key = [mark.port, mark.at, mark.a.toFixed(2), Math.round(mark.w * 1000), Math.round(mark.l * 1000), radiusKm].join('|');
+    if (MARK_KITS.key === key) return MARK_KITS.kit;
+    var r = radiusKm, c = Math.cos(mark.a), s = Math.sin(mark.a), D = mark.deck;
+    var hl = mark.l / 2 + MARK_MARGIN_KM, hw = mark.w / 2 + MARK_MARGIN_KM;
+    var line = Math.max(0.0004, hl * 0.018);              // half-width of the line
+    /* `along`/`side` in km on the deck; half-extents likewise. */
+    function bar(mesh, along, side, hAlong, hSide, up, high, color) {
+      addBox(mesh, [D.x + (c * along + s * side) / r, D.y + (s * along - c * side) / r, D.z + up / r],
+             [c * hAlong / r, s * hAlong / r, 0], [s * hSide / r, -c * hSide / r, 0], [0, 0, high / r], color);
+    }
+    function piece() { var m = emptyMesh(); m.c = []; return m; }
+    var glow = piece(), edge = piece(), bright = piece(), chev = [piece(), piece(), piece()];
+    [[glow, 3.2, 0.00008, 0.00006, '!#0b5a26'], [edge, 1, 0.0002, 0.0001, '!#22c653'], [bright, 1.15, 0.00025, 0.0001, '!#7dffa0']].forEach(function (q) {
+      var h = line * q[1];
+      [1, -1].forEach(function (e) {
+        bar(q[0], e * hl, 0, h, hw + h, q[2], q[3], q[4]);
+        bar(q[0], 0, e * hw, hl + h, h, q[2], q[3], q[4]);
+      });
+    });
+    [1, -1].forEach(function (e) {
+      [1, -1].forEach(function (f) {
+        [edge, bright].forEach(function (m, k) {
+          var col = k ? '!#b8ffcb' : '!#38ff6a';
+          bar(m, e * (hl - hl * 0.14), f * hw, hl * 0.14 + line, line * 2, 0.0004, 0.0003, col);
+          bar(m, e * hl, f * (hw - hw * 0.2), line * 2, hw * 0.2 + line, 0.0004, 0.0003, col);
+        });
+      });
+    });
+    /* A chevron: two bars meeting ahead of its middle. */
+    var arm = hw * 0.34, k = Math.SQRT1_2;
+    chev.forEach(function (m, i) {
+      var tip = hl * (-0.42 + i * 0.42) + arm * k;
+      [1, -1].forEach(function (f) {
+        var al = tip - arm * k, si = f * arm * k;
+        var ux = c * k - s * k * f, uy = s * k + c * k * f;      // along this arm, back to front
+        addBox(m, [D.x + (c * al + s * si) / r, D.y + (s * al - c * si) / r, D.z + 0.0002 / r],
+               [ux * arm / r, uy * arm / r, 0], [-uy * line * 1.6 / r, ux * line * 1.6 / r, 0], [0, 0, 0.0001 / r], '!#38ff6a');
+      });
+    });
+    MARK_KITS = { key: key, kit: { glow: glow, edge: edge, bright: bright, chev: chev } };
+    return MARK_KITS.kit;
+  }
+  function drawLandingMark(ctx, cam, frame, mark, radiusKm, sunDir, t) {
+    if (!mark || !mark.deck) return 0;
+    var kit = landingMarkKit(mark, radiusKm), n = 0;
+    var draw = function (m) {
+      n++;
+      if (gpuWorld() && global.GLWorld.queueMesh(cam, frame, m, radiusKm, sunDir)) return;
+      paintMesh(ctx, cam, frame, m, radiusKm, sunDir, '#38ff6a');
+    };
+    draw(kit.glow);
+    draw((t % 1.4) < 0.7 ? kit.bright : kit.edge);
+    draw(kit.chev[Math.floor(t * 3) % 3]);
+    return n;
+  }
+
   /* ---- BUSY SPACE: the small craft that live round a dock ----------------
    *
    * One of the four things Astra picked for the space near a station once
@@ -24511,7 +24579,7 @@
     portSignBoards: portSignBoards, signLines: signLines, signRight: signRight,
     lampSetFor: lampSetFor,
     drawExhaust: drawExhaust,
-    drawShipExhaust: drawShipExhaust, drawTurnJets: drawTurnJets, nozzlesOf: nozzlesOf,
+    drawShipExhaust: drawShipExhaust, drawTurnJets: drawTurnJets, drawLandingMark: drawLandingMark, landingMarkKit: landingMarkKit, nozzlesOf: nozzlesOf,
     drawWake: drawWake,
     lensImages: lensImages,
     lensSource: lensSource,
