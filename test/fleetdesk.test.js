@@ -41,7 +41,7 @@ console.log('--- where it is ---');
 var SEATS = 3, got = {}, none = [], lost = [], cut = [], spill = [], sill = [], stair = [], tight = [];
 Object.keys(C.HULLS).forEach(function (id) {
   for (var fit = 0; fit < 4; fit++) for (var look = 0; look < SEATS; look++) {
-    var her = { hullId: id, cockpitLook: look, turret: fit & 1 ? 'turret' : null, cargo: {}, crew: [], fwd: V.zero(), fit: fit & 2 ? { utility0: 'surveyscan' } : {} };
+    var her = { hullId: id, dryMass: C.HULLS[id].dryMass, cockpitLook: look, turret: fit & 1 ? 'turret' : null, cargo: {}, crew: [], fwd: V.zero(), fit: fit & 2 ? { utility0: 'surveyscan' } : {} };
     var tag = id + (fit & 1 ? ' turret' : '') + (fit & 2 ? ' survey' : '') + ' look ' + look;
     var d = R.shipInterior(her), p = d.plan, f = p.fleet;
     if (!f || !f.console) { none.push(tag); continue; }
@@ -71,7 +71,7 @@ Object.keys(C.HULLS).forEach(function (id) {
       if (!W.standable(dp, it.x, it.z)) tight.push(tag);
       if (Math.abs(SD.floorAt(p, it.x, it.z) - (p.raised ? p.raised.rise : 0)) > 1e-9) stair.push(tag);
       var g = d.geom, glass = g.sides && g.sides[f.side < 0 ? 0 : 1];
-      if (glass) { var lo = Math.min.apply(null, glass.map(function (v) { return v[1]; })); if (g.floorY + SD.FLEET_WALL.top > lo) sill.push(tag); }
+      if (glass) { var lo = Math.min.apply(null, glass.map(function (v) { return v[1]; })); if (g.floorY + SD.fleetWallTop(g) > lo) sill.push(tag); }
     }
     if (d.meshes.kit) {
       var bad = d.meshes.kit.v.filter(function (v) { return !v.every(isFinite) || !p.rooms.some(function (r) { return v[0] > r.x0 - 0.02 && v[0] < r.x1 + 0.02 && v[2] > r.z0 - 0.02 && v[2] < r.z1 + 0.02; }); });
@@ -83,7 +83,12 @@ function all(k) { return Object.keys(got).filter(function (id) { return got[id].
 check('every hull has somewhere to run the fleet from, however she is fitted', !none.length, none.slice(0, 4).join(', ') || undefined);
 check('the small ones, the Capital and (until her plot room) the Carrier: a console in the cockpit',
       all('cockpit').sort().join() === 'bollard,capital,carrier,fighter,talon,wren', all('cockpit').join(', '));
-check('every other hull has the room, turret or none', all('room').length === Object.keys(C.HULLS).length - 6, all('room').length + ' of ' + Object.keys(C.HULLS).length);
+/* The Sump and the Heavy Tug have the room, and give it up to a turret's
+ * position: with both, either would lose her hold. */
+var other = Object.keys(C.HULLS).filter(function (id) { return all('cockpit').indexOf(id) < 0; });
+check('every other hull has the room', other.length === 17 && other.every(function (id) { return got[id].slice(0, 3).join() === 'room,room,room'; }), other.length + ' of ' + Object.keys(C.HULLS).length);
+var gives = other.filter(function (id) { return got[id][3] !== 'room'; });
+check('and keeps it with a turret fitted, but for two whose hold it would cost', gives.sort().join() === 'heavytug,sump' && gives.every(function (id) { return got[id][3] === 'cockpit'; }), gives.join(', '));
 check('nothing of it stands outside her', !lost.length, lost.slice(0, 4).join(', ') || undefined);
 check('you can walk to it, and it is what E finds there', !cut.length, cut.slice(0, 6).join(', ') || undefined);
 check('at the console in the wall there is somewhere to stand, off the stair', !tight.length && !stair.length, tight.concat(stair).slice(0, 4).join(', ') || undefined);
@@ -93,9 +98,9 @@ check('what they are made of stays inside the rooms', !spill.length, spill.slice
 var keep = SD.FLEET_COCKPIT, worse = [];
 Object.keys(C.HULLS).forEach(function (id) {
   [null, 'turret'].forEach(function (tur) {
-    var a = R.shipInterior({ hullId: id, turret: tur, cargo: {}, crew: [], fwd: V.zero(), fit: {}, bornId: 'a' }).plan;
+    var a = R.shipInterior({ hullId: id, dryMass: C.HULLS[id].dryMass, turret: tur, cargo: {}, crew: [], fwd: V.zero(), fit: {}, bornId: 'a' }).plan;
     SD.FLEET_COCKPIT = null;
-    var b = R.shipInterior({ hullId: id, turret: tur, cargo: { grain: 3 }, crew: [], fwd: V.zero(), fit: {}, bornId: 'a' }).plan;
+    var b = R.shipInterior({ hullId: id, dryMass: C.HULLS[id].dryMass, turret: tur, cargo: { grain: 3 }, crew: [], fwd: V.zero(), fit: {}, bornId: 'a' }).plan;
     SD.FLEET_COCKPIT = keep;
     b.rooms.forEach(function (r) {
       var s = SD.roomById(a, r.id);
@@ -222,6 +227,38 @@ check('a big ship\'s tab gives none, and says where to go', !global.Screens.flee
 press('ArrowRight'); press('Enter'); H.frame();
 check('and its keys send nobody', !s3.order);
 
+/* No text over text (textoverlap.test.js's rule), with a long fleet, long
+ * names and a refusal two lines deep, at the sizes that test uses. */
+console.log('--- its page ---');
+board('longhaul');
+for (var fi = 0; fi < 14; fi++) {
+  var fr = owned(fi % 2 ? 'mule' : 'trader', 'The Long Way Home by Halden Yard ' + fi, G.sys.ports[fi % G.sys.ports.length], fi === 3 ? { crew: [] } : fi === 5 ? { star: 'x', starName: 'Somewhere a Long Way Off' } : {});
+  if (fi === 7) F.order(G, fr, G.sys, G.sys.ports[0].id, G.t);
+}
+var cx = global.document.getElementById('canvas').getContext('2d'), printed = [], pieces = 0;
+H.boxes = true;
+[[1600, 900], [1280, 720], [1100, 640]].forEach(function (dim) {
+  [0, 3, 5, 7, 13].forEach(function (at) {
+    ['ships', 'orders'].forEach(function (col) {
+      FD.pick(G, G.fleet[at].id); FD.ui(G).col = col;
+      FD.ui(G).note = { ok: false, text: 'needs 14.2 t of reaction mass, she has 0.3 t, and there is nobody at the yard who would sell her any more of it today' };
+      H.textBoxes = []; H.zone = 'screen';
+      global.Screens.drawFleetScreen(cx, dim[0], dim[1] - 40, 'Longhaul Freighter', null);
+      H.zone = null;
+      var bs = H.textBoxes.filter(function (b) { return b.zone === 'screen'; });
+      pieces += bs.length;
+      for (var i = 0; i < bs.length; i++) for (var j = i + 1; j < bs.length; j++) {
+        var a = bs[i], b = bs[j];
+        if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 2 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.25 * Math.min(a.px, b.px)) {
+          printed.push(dim[0] + ' ' + col + ' ' + at + ': "' + a.s.slice(0, 30) + '" over "' + b.s.slice(0, 30) + '"');
+        }
+      }
+    });
+  });
+});
+H.boxes = false;
+check('no text on it is printed over other text', pieces > 500 && !printed.length, pieces + ' pieces' + (printed.length ? ', ' + printed.length + ': ' + printed.slice(0, 3).join('; ') : ''));
+
 /* On every hull and every way she can be laid out there is somewhere to
  * stand from which E is the desk. The smallest room, on a Crawler with no
  * turret, first left a strip 5 cm wide between the doorway and the chair. */
@@ -229,7 +266,7 @@ var cramped = [], laid = 0;
 Object.keys(global.Combat.HULLS).forEach(function (id) {
   [0, 1, 2, 3].forEach(function (b) {
     ['A', 'B'].forEach(function (bv) {
-      var p = global.Render.shipInterior({ hullId: id, blockVariant: bv, turret: b & 1 ? 'turret' : null, cargo: {}, crew: [],
+      var p = global.Render.shipInterior({ hullId: id, dryMass: C.HULLS[id].dryMass, blockVariant: bv, turret: b & 1 ? 'turret' : null, cargo: {}, crew: [],
                                            fwd: global.V.zero(), fit: b & 2 ? { utility0: 'surveyscan' } : {} }).plan;
       laid++;
       var at = p.fleet && p.fleet.console;

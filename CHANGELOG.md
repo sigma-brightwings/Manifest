@@ -53,6 +53,8 @@ management can be performed." And of the hulls with no space for one:
   seat: the Talon, Wren, Bollard and Lance, which have no room to give, the
   Capital, whose decks have no free space, and the Carrier until her command
   section is built.
+- **The Sump and the Heavy Tug give the room up to a turret.** With one fitted
+  the room would cost either her hold, so the console goes in the cockpit.
 - **It gives real orders.** Pick a ship, then what she should do: go to a
   port (with how long it takes and what it burns), go to work on a body and
   sell or keep what she cuts, or stop working. Until now that took being

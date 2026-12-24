@@ -561,9 +561,9 @@ lasers, the dock clunk — and unmutes on your first keypress.
   **E** stands up. Where a hull has one free space and a survey instrument,
   the science station and the fleet share the seat: **Tab** changes between
   them. She can be sent to a port, put to work, or called off, in the system
-  you are in; one at another star still takes the FTL radio. The radio room is then not
-  always the last door along the passage. Least tested:
-  walking to it on the Crawler, and how you like the size of the text.
+  you are in; one at another star still takes the FTL radio. With a fleet
+  room aboard, the radio room is not always the last door along the passage.
+  Least tested: walking to it on the Crawler, and the size of the text.
 - **The science station (2026-12-24).** Fit any survey instrument (scanner,
   gravimeter, magnetometer, weather sounder) to a medium hull or bigger and
   she has a room for it: the last door along the passage, on the main deck.

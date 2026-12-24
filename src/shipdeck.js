@@ -388,9 +388,11 @@
   var FLEET_H = 2.25, FLEET_D = 0.55;
   var FLEET_COCKPIT = { capital: 1, carrier: 1 };
   /* The console in the wall: half its length, how far it stands out, and
-   * its top, which is under the sill of every cockpit's side glass (0.81
-   * over the floor, measured on all 23 hulls and their three looks). */
-  var FLEET_WALL = { hl: 0.31, d: 0.26, top: 0.78 };
+   * its top, which is under the sill of the side glass (0.81 over the floor
+   * in a cockpit of the Talon's size, measured in all three looks) and goes
+   * down with it in the smaller cabins of the Wren and the Lance (fleetWallTop). */
+  function fleetWallTop(g) { return FLEET_WALL.top * Math.min(1, (g && g.k) || 1); }
+  var FLEET_WALL = { hl: 0.31, d: 0.26, top: 0.78, slim: 0.21 };           // slim: how far out in a cabin too narrow for the other
   /* THE CRAWLSPACE. Not through the bulkhead behind you: aft of it is the
    * passage and its wall, and the only part of an S cockpit's aft wall
    * that is not in front of one or the other is 0.3-0.6 m wide (a Wren's
@@ -1501,10 +1503,13 @@
      * crawlspace's hatch, with somewhere for a body to stand at it, and on
      * the cockpit's own floor and not its stair. */
     function fleetWall() {
-      var FW = FLEET_WALL, zLo = geom.bulkZ + 0.04, best = null;
+      var FW = FLEET_WALL, zLo = geom.bulkZ + 0.04, best = null, D = FW.d;
       var hatches = doors.filter(function (d) { return d.a === bridge.id && d.axis === 'x'; });
-      [-1, 1].some(function (s) {
-        var wall = s * geom.sideX, face = s * (geom.sideX - FW.d), at = s * (geom.sideX - FW.d - 0.32);
+      /* The narrowest cabin (one look of the Lance's) leaves 5 cm too little
+       * between the full one and the seat, so there it is a slimmer one. */
+      [[-1, FW.d], [1, FW.d], [-1, FW.slim], [1, FW.slim]].some(function (q) {
+        var s = q[0]; D = q[1];
+        var wall = s * geom.sideX, face = s * (geom.sideX - D), at = s * (geom.sideX - D - 0.32);
         for (var zc = (geom.consoleZ0 || 0) - 0.05 - FW.hl; zc - FW.hl >= zLo - 1e-9; zc -= 0.05) {
           var bx = [Math.min(wall, face), zc - FW.hl, Math.max(wall, face), zc + FW.hl];
           if (hatches.some(function (d) { return d.side === s && bx[3] > d.z0 - 0.04 && bx[1] < d.z1 + 0.04; })) continue;
@@ -1521,9 +1526,9 @@
       });
       if (!best) return null;
       itemDeck = 'bridge';
-      item('console', best.s * (geom.sideX - FW.d / 2), best.zc, '', { silent: true, counter: best.bx });
+      item('console', best.s * (geom.sideX - D / 2), best.zc, '', { silent: true, counter: best.bx });
       var it = item('station', best.at, best.zc, 'Fleet console', { role: 'fleet', cockpit: true, stand: true });
-      return { room: bridge.id, console: it, cockpit: true, side: best.s, zc: best.zc };
+      return { room: bridge.id, console: it, cockpit: true, side: best.s, zc: best.zc, d: D };
     }
 
     /* ---- THE DECKS (2026-10-25) ---------------------------------------------
@@ -5641,7 +5646,7 @@
       CK.lining(m, pal, { r: fr, fy: ffy, top: ffy + FLEET_H, door: fD, style: 'fleet', panes: panes(fr) });
       CK.fleet(m, pal, { r: fr, fy: ffy, top: ffy + FLEET_H, depth: FLEET_D, hw: p.fleet.hw, it: p.fleet.console, door: fD });
     } else if (p.fleet && p.fleet.cockpit) {
-      CK.fleetWall(m, pal, { side: p.fleet.side, z: p.fleet.zc, fy: fy, sideX: g.sideX, hl: FLEET_WALL.hl, d: FLEET_WALL.d, top: FLEET_WALL.top });
+      CK.fleetWall(m, pal, { side: p.fleet.side, z: p.fleet.zc, fy: fy, sideX: g.sideX, hl: FLEET_WALL.hl, d: p.fleet.d, top: fleetWallTop(g) });
     }
     return m.f.length ? m : null;
   }
@@ -7479,7 +7484,7 @@
     doorById: doorById, roomByKind: roomByKind,
     RAISED: RAISED, raisedCockpit: raisedCockpit, floorAt: floorAt,
     rampShape: rampShape, rampMesh: rampMesh, controlPost: controlPost, rampFloor: rampFloor, rampPoint: rampPoint,
-    FLEET_SMALL: FLEET_SMALL, FLEET_COCKPIT: FLEET_COCKPIT, FLEET_WALL: FLEET_WALL, shareFleet: shareFleet,
+    FLEET_SMALL: FLEET_SMALL, FLEET_COCKPIT: FLEET_COCKPIT, fleetWallTop: fleetWallTop, FLEET_WALL: FLEET_WALL, shareFleet: shareFleet,
     LOCK_W: LOCK_W, LOCK_LAND: LOCK_LAND, RAMP_MAX: RAMP_MAX, RAMP_SLOPE: RAMP_SLOPE, RAMP_CUT_SLOPE: RAMP_CUT_SLOPE
   };
 

@@ -398,7 +398,7 @@
   function fleetWall(m, pal, o) {
     var T = tones(pal), R = ROLE.fleet, fy = o.fy, H = o.hl, D = o.d, W = H * 2;
     var P = atWall({ at: [o.side * o.sideX, o.z], face: [o.side, 0] });
-    var lip = fy + 0.54, ty = fy + o.top;
+    var lip = fy + o.top - 0.24, ty = fy + o.top;
     box(m, P, -H + 0.03, fy + 0.002, 0, H - 0.03, fy + 0.08, D - 0.05, T.dark, null, { skip: 'btu' });
     box(m, P, -H, fy + 0.08, 0, H, lip - 0.03, D - 0.01, T.shell, 'panel', { skip: 'bt' });
     quad(m, P(-H + 0.03, fy + 0.12, D - 0.005), P(H - 0.03, fy + 0.12, D - 0.005), P(H - 0.03, fy + 0.26, D - 0.005), P(-H + 0.03, fy + 0.26, D - 0.005), T.panel, 'grille');
