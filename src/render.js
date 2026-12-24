@@ -4335,14 +4335,22 @@
    * without asking Astra, who can overrule it: false here rests every such
    * car at its foot, drawn and scheduled both, because Sim seatRide asks
    * moverHome as well. (lifthead, liftrecess and liftgates tests hold the
-   * present choice and would say so.) */
+   * present choice and would say so.)
+   *
+   * A RECESS AT ITS FOOT COMES FIRST (2026-12-24). Astra, asked whether the
+   * cradles' empty car should keep waiting at the top: "Wait at the
+   * bottom". So a car whose foot is a recess behind blast doors (the
+   * cradles' hoist; the spines and skimmers have no head) rests down
+   * there, as it did from 2026-12-20, whatever REST_AT_HEAD says.
+   * REST_AT_HEAD now decides only a car whose foot is a landing (the
+   * cylinders' arm A), which stays up in the hall floor. */
   var REST_AT_HEAD = true;
   /* The stop a car nobody has sent for waits at, { s, ... }, or null for a
    * car with neither end built: the one rule, for the drawing and the
    * schedule both. */
   function moverHome(mv) {
     if (!mv) return null;
-    var low = mv.foot || mv.landing || null, home = REST_AT_HEAD ? mv.head || low : low || mv.head;
+    var home = mv.foot || (REST_AT_HEAD ? mv.head || mv.landing : mv.landing || mv.head) || null;
     return home && typeof home.s === 'number' ? home : null;
   }
   function moverRest(mv) {
