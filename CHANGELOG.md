@@ -69,6 +69,70 @@ before they update.
 
 Saves: unaffected. Nothing new is stored.
 
+### Added
+
+- **Sit at a crew station and work the turret yourself** (2026-12-24).
+  Astra: "The players should be able to sit at one of those consoles and
+  operate a turret remotely from that station, etc." **E** at a gunnery
+  station, or at the turret's own seat, sits you down and the console opens
+  on the mount's own sight: you see out of it, turn it with the mouse as
+  fast as a gunner can, and it fires when you say. The gun is the same gun
+  (damage, range, rate, heat); what changes is who picks the target. It
+  costs the graphics card nothing extra, because the one camera is carried
+  out to the mount rather than a second one drawn (`src/crewstation.js`,
+  `Combat.turretByHand`).
+  - Arrows round the sight point the way to turn for anything after you that
+    is not in it, seekers first. A seeker in the ring is hit nine times in
+    ten, against the automatic mount's 45%: finding it is your part.
+  - While you have the mount the hired gunner leaves it alone, gets up if
+    they were in the seat, and takes it back when you stand. A turret with
+    nobody hired to it fires for you.
+  - On the clamps, on the ground, or with no turret, the console still opens
+    and says why the sight is dark, with the forward guns and what your
+    gunners do for them.
+- **The engineering station opens the systems and power board**, and so does
+  the drive console aft. From the bridge it can send an engineer to patch
+  something; with none aboard it says where to go and do it yourself. On a
+  bridge with only that one console (the Tallyman and six other medium
+  hulls), **Tab** is the turret: a second station there would have pushed
+  the Tallyman's cargo bay out of her hull.
+- With one of your crew sitting at a station, **E** takes the seat from them
+  and **T** talks. It used to be that E only talked, so a station with
+  anybody on watch could not be reached.
+- **A science station** (2026-12-24). Astra: "There should be a dedicated
+  science station, for example, on a survey vessel." No hull is sold as a
+  survey vessel; the instrument is what makes her one. So fit a survey
+  scanner, gravimeter, magnetometer or weather sounder to anything from a
+  medium hull up and she has the room, off the passage on her main deck
+  (the crew deck on a Crawler); take it out and the space is wall again.
+  **E** at its console sits you down and opens the planetary scanner in its
+  own window, with the survey switch and the field sweep. **Esc** stands you
+  up.
+  - It is only built where it costs her nothing: measured on all 19 hulls,
+    with and without a turret, no other room is lost, moved outside her or
+    made smaller. Seventeen take it. On the Capital, and on a Meridian with
+    no turret, the survey console is a page of the engineering station
+    instead, on **Tab**. Small hulls keep the scanner on their panels, which
+    every ship still has (Shift+F3, F5).
+
+### Changed
+
+- **The crew's consoles, seats and rooms are drawn properly** (2026-12-24).
+  Astra: the stations were "very low quality in their textures ... These
+  should have proper textures for the room and the console." Each was a grey
+  box with two flat lit blocks. Now a console has a cabinet, a hood with a
+  lamp under it, set-in screens that move (a scope that sweeps, traces, a
+  gun sight, a survey map being swept), banks of keys and gauges; the chairs
+  are padded, with arms and a headrest; the turret's room has its sight on a
+  post, its feed cabinets and a status board; and the turret's and the
+  science station's walls and floors are lined. On a conning tower the live
+  MFD pages stay where they were, in the new housing.
+  - Drawn in the shader from where a pixel is on its own panel, with no
+    image files (`src/consolekit.js` the shapes, `consMat` in `src/gl.js`
+    the surfaces). One mesh a ship, at most 2,220 triangles against 3,100
+    and up for the rooms round it. The pictures on the screens are pictures:
+    the readings are in the window E opens.
+
 The rest of Astra's playtest of 1.9.0 (2026-12-23).
 
 ### Fixed
@@ -155,6 +219,7 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 
 ### Saves
 
+- Nothing new is saved. A load puts you in the pilot's seat, as before.
 - **Survive, and the save version is unchanged.** Nothing saved is touched
   and no seed changes.
 

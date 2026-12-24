@@ -34,6 +34,7 @@ var Combat = require(path.join(ROOT, 'src/combat.js'));
 require(path.join(ROOT, 'src/crew.js'));
 require(path.join(ROOT, 'src/hulls.js'));
 require(path.join(ROOT, 'src/walk.js'));
+require(path.join(ROOT, 'src/consolekit.js'));
 require(path.join(ROOT, 'src/shipdeck.js'));
 require(path.join(ROOT, 'src/airlock.js'));
 require(path.join(ROOT, 'src/render.js'));
@@ -67,6 +68,7 @@ function add(name, mesh, off) { if (mesh && mesh.f && mesh.f.length) parts.push(
 add('room', d.meshes.room);
 add('portals', d.meshes.portals);
 add('fittings', d.meshes.fittings);
+add('consoles', d.meshes.kit);
 if (d.meshes.car && p.deckY) Object.keys(p.deckY).forEach(function (dk) {
   if (!p.carZ) return;
   add('lift car @ ' + dk, d.meshes.car.body, [0, p.deckY[dk], 0]);

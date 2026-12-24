@@ -8201,6 +8201,7 @@
     var prevS = pushShipSurface(ship, 0, true);
     G2.queueMesh(cam, F, d.meshes.room, M, F.up, 0);
     if (d.meshes.fittings) G2.queueMesh(cam, F, d.meshes.fittings, M, F.up, 0);
+    if (d.meshes.kit) G2.queueMesh(cam, F, d.meshes.kit, M, F.up, 0);
     popSurface(prevS);
     setIndoors(false);
     if (d.meshes.portals) G2.queueMesh(cam, F, d.meshes.portals, M, sunDir, 0, null, WINDOW_ALPHA);
@@ -22295,6 +22296,9 @@
     /* A fitted turret puts a turret position aboard (shipdeck.js, 2026-10-25),
      * so fitting or pulling one rebuilds the room, as a repaint does. */
     var tur = !!ship.turret;
+    /* And a survey instrument a science station (2026-12-24, SCIENCE in
+     * shipdeck.js), the same way. */
+    var CB = global.Combat, sci = !!(hull && hull.size !== 'S' && CB && CB.surveyFitted && CB.surveyFitted(ship));
     /* What is in her hold (2026-10-28): the crates are stacked from it, so
      * the room is rebuilt when it changes — in tenths of a hold and by which
      * goods, not every tonne, so scooping a canister does not rebuild a
@@ -22307,7 +22311,7 @@
      * hers is her own seed's; `blockVariant` on the ship overrides it, for
      * the developer's panel and the tests. */
     var blockV = ship.blockVariant || null;
-    if (spec._deck && spec._deck.libId === libId && spec._deck.turret === tur &&
+    if (spec._deck && spec._deck.libId === libId && spec._deck.turret === tur && spec._deck.science === sci &&
         spec._deck.loadKey === load.key && spec._deck.bars === bars && spec._deck.blockV === blockV) return spec._deck;
     var g = cockpitGeometry(spec);
     /* Who works her, with you at the helm (crew.js), off the hull's own
@@ -22402,6 +22406,32 @@
     /* What the old cut left her, kept on the plan so airlock.test.js can
      * hold the longer ramp to it. */
     if (cutWant) plan.cutRooms = cutWant;
+    /* THE SCIENCE STATION, WHERE IT IS FREE (2026-12-24). Every room above
+     * is settled first, and then she is planned again with it to starboard,
+     * then to port. Kept only if everything she had is still there, still
+     * inside her, and no smaller: an instrument is a thing you bolt on, and
+     * bolting one on must not take her medbay or a slice of her hold. */
+    if (sci) {
+      var areas = function (pl) {
+        var a = {};
+        pl.rooms.forEach(function (r) { if (r.kind !== 'science' && r.kind !== 'passage') { a[r.id] = (r.x1 - r.x0) * (r.z1 - r.z0) * (r.y1 || 1); } });
+        return a;
+      };
+      var had = areas(plan), bad0 = ((plan.fitted || {}).misfit || []).length;
+      [1, -1].some(function (side) {
+        var so = {};
+        for (var sk in popts) so[sk] = popts[sk];
+        so.science = side;
+        var sp = (SD.planFitted || SD.plan)(g, so);
+        if (!sp.science || ((sp.fitted || {}).misfit || []).length > bad0) return false;
+        var got = areas(sp);
+        for (var id in had) if (!(got[id] > had[id] - 0.05)) return false;
+        if (plan.ramp && sp.ramp && (sp.ramp.mode !== plan.ramp.mode || sp.ramp.len < plan.ramp.len - 0.05)) return false;
+        if (cutWant) sp.cutRooms = cutWant;
+        plan = sp; popts = so;
+        return true;
+      });
+    }
     /* A ship bigger than her hull's fitted length (hullFit, `lengthKm`):
      * the same rooms, the cockpit at the same point of her model, and her
      * hold (or, with none, her passage) run on aft by however much further
@@ -22458,7 +22488,7 @@
     }
     /* The spec too (2026-11-09): the screens' mounts are built from the
      * same mfdCorners(mount, grow, spec) the screens are drawn at. */
-    spec._deck = { spec: spec, geom: g, plan: plan, meshes: SD.meshes(g, plan, spec), libId: libId, turret: tur, loadKey: load.key,
+    spec._deck = { spec: spec, geom: g, plan: plan, meshes: SD.meshes(g, plan, spec), libId: libId, turret: tur, science: sci, loadKey: load.key,
                    bars: bars, blockV: blockV,
                    /* What her hold takes, at the size it is drawn (her screens read it). */
                    holdCap: (ship.cargoCap || (hull && hull.cargoCap) || 0) * capScale };
@@ -23794,6 +23824,8 @@
     /* An S cockpit's second seat and medical kit (shipdeck.js, 2026-10-25):
      * always there, seated or not. */
     if (d.meshes.fittings) parts.push({ mesh: d.meshes.fittings });
+    /* The crew's consoles and seats (consolekit.js, 2026-12-24). */
+    if (d.meshes.kit) parts.push({ mesh: d.meshes.kit });
     /* From outside her (2026-10-26) there is no glass to see the world
      * through, only her own skin, so the panes are not drawn. */
     /* Her rooms and cockpit, in her surface at their own metres. */
