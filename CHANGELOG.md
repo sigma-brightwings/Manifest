@@ -54,6 +54,8 @@ rides while taking um, being taken down an elevator shaft into a station."
   Where the way climbs or drops with no lift, a guide rail runs up either side
   of her instead. The carriage waits inside the doors, takes her as she comes
   over it, and carries her out again.
+- **She no longer hangs over a lift.** A yard's lift rode 6.4 m under her the
+  whole way, and a ring's 2.3. The carriage puts jacks down to the car.
 - **It follows the ride, whatever the ride does.** It is built from the path
   she is carried along, so a change to that path moves the track with it. It
   leaves out anything that would stand in her own way or in a door's.

@@ -28,7 +28,8 @@
  * is the same track.
  *
  * WHERE THERE IS NO TRACK. On a lift: the car is what carries her, and it
- * has its own shaft. Outside the doors. And in the line of every door leaf
+ * has its own shaft; the carriage stands on the car, on jacks where the car
+ * is lower than her feet (render.js drawBerthRail). Outside the doors. And in the line of every door leaf
  * the way goes through (`gaps`), because a door has to shut across it.
  *
  * It is drawn, not solid: the ride never asks what it might hit, and a ship
@@ -399,10 +400,27 @@
       s.arms = am;
     });
 
+    /* Its own colours in every dock: hazard gold is gold whoever's flag is up
+     * (render.js accented, noAccent). */
     var R = spec.radius;
-    function done(o) { return o.f.length ? { v: o.v.map(function (p) { return [p[0] / R, p[1] / R, p[2] / R]; }), f: o.f, c: o.c } : null; }
+    function done(o) { return o.f.length ? { v: o.v.map(function (p) { return [p[0] / R, p[1] / R, p[2] / R]; }), f: o.f, c: o.c, noAccent: true } : null; }
     S.forEach(function (s) { if (s.arms) s.arms = done(s.arms); });
-    return { track: done(m), deck: done(deck), bogie: done(bogie), stretches: S, home: home || S[0].pts[0], stats: stats, length: total };
+    return { track: done(m), deck: done(deck), bogie: done(bogie), hl: hl, hw: hw, radius: R, stretches: S, home: home || S[0].pts[0], stats: stats, length: total };
+  }
+  /* The carriage's four jacks, down `drop` metres from her feet to the car
+   * it is standing on, in the deck's own frame. */
+  function jacks(kit, drop) {
+    var m = mesh(), x = kit.hw - 0.9, y = kit.hl * 0.78, R = kit.radius, w = Math.min(1.1, 0.5 + kit.hw * 0.04);
+    [-1, 1].forEach(function (g) {
+      [-1, 1].forEach(function (e) {
+        var c = [g * x, e * y, 0];
+        strut(m, mad(c, [0, 0, 1], SKIN - DECK_T), mad(c, [0, 0, 1], -drop), w, STEEL);
+        strut(m, mad(c, [0, 0, 1], SKIN - DECK_T), mad(c, [0, 0, 1], -Math.max(DECK_T, drop * 0.45)), w * 1.5, DARK);
+        bar(m, [c[0], c[1] - w, -drop], [c[0], c[1] + w, -drop], [1, 0, 0], w * 2, 0.2, 0.2, YEL);
+      });
+      if (drop > 3) strut(m, [g * x, -y, -drop * 0.8], [g * x, y, SKIN - DECK_T - 0.4], 0.4, DARK);
+    });
+    return { v: m.v.map(function (p) { return [p[0] / R, p[1] / R, p[2] / R]; }), f: m.f, c: m.c, drop: drop, noAccent: true };
   }
   function along(P, t) {
     var L = [], tot = 0, i;
@@ -433,7 +451,7 @@
     return { p: here, dir: on ? flat(best.d) : null, stretch: on ? best.s : null, onTrack: !!on };
   }
 
-  global.BerthRail = { build: build, buildJob: buildJob, at: at, stretches: stretches, simplify: simplify,
+  global.BerthRail = { build: build, buildJob: buildJob, jacks: jacks, at: at, stretches: stretches, simplify: simplify,
                        UNDER: UNDER, RAIL_TOP: RAIL_TOP, SKIN: SKIN, STEEP: STEEP };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.BerthRail;
 })(typeof window !== 'undefined' ? window : globalThis);

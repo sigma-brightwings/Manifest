@@ -25744,7 +25744,7 @@
   function dropRideRail() {
     var k = rideRail && rideRail.kit, GLW = global.GLWorld;
     if (k && GLW && GLW.releaseMesh) {
-      [k.track, k.deck, k.bogie].concat(k.stretches.map(function (s) { return s.arms; })).forEach(function (m) { if (m) GLW.releaseMesh(m); });
+      [k.track, k.deck, k.bogie, k.jacks].concat(k.stretches.map(function (s) { return s.arms; })).forEach(function (m) { if (m) GLW.releaseMesh(m); });
     }
     rideRail = null;
   }
@@ -25752,6 +25752,11 @@
   function* rideRailJob(ship, port, t, berth) {
     var way = yield* Sim.rideWayJob(ship, port, G.sys, t, berth);
     return way ? yield* Render.berthRailJob(Render.portModelFor(port), port.radius, ship, way) : null;
+  }
+  /* A lift has her: the ride's own leg, or a transfer's car, from when it
+   * takes her to when she is off it. */
+  function onLift(p) {
+    return !!p && (p.legId === 'lift' || p.legId === 'pad' || p.ride === 'board' || p.ride === 'ride' || p.ride === 'alight');
   }
   function drawRideRail(ctx, cam, frame, port, sun, inside) {
     if (!Render.berthRail || !Sim.rideWay || !glLive()) return;
@@ -25771,12 +25776,12 @@
         if (o.done) { rideRail.job = null; rideRail.kit = o.value; }
       }
       var now = rideRail.kit ? Sim.rideFeet(s, port, G.sys, G.t, a.berth, a.entry, G.arrivalPose) : null;
-      if (now) rideRail.at = { p: now.p, f: now.f || (rideRail.at && rideRail.at.f) || [1, 0, 0], out: now.out };
+      if (now) rideRail.at = { p: now.p, f: now.f || (rideRail.at && rideRail.at.f) || [1, 0, 0], out: now.out, lift: onLift(G.arrivalPose) };
     } else if (!rideRail || rideRail.port !== port.id) return;
     /* Not on it and not in there: it is behind the hull. */
     else if (!inside) return;
     if (rideRail.kit && rideRail.at) {
-      Render.drawBerthRail(ctx, cam, frame, port.radius, sun, rideRail.kit, rideRail.at.p, rideRail.at.f, rideRail.at.out, port.color);
+      Render.drawBerthRail(ctx, cam, frame, port.radius, sun, rideRail.kit, rideRail.at.p, rideRail.at.f, rideRail.at.out, port.color, rideRail.at.lift);
     }
   }
 

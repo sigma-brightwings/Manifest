@@ -4400,6 +4400,7 @@
       var s = moverPose(mv, frame, radiusKm);
       var fr = (s && mv.axis) ? shiftFrame(frame, mv.axis[0] * s, mv.axis[1] * s, mv.axis[2] * s, radiusKm) : frame;
       paintPart(ctx, cam, fr, mv.mesh, radiusKm, sunDir, tint);
+      CARS_DRAWN.push({ mesh: mv.mesh, frame: fr });
       /* Its shaft's blast doors (liftGates), run back by the same `s`. */
       for (var g = 0; mv.gates && g < mv.gates.length; g++) {
         var gt = mv.gates[g], gf = liftGateOpen(gt, s);
@@ -13069,7 +13070,9 @@
       paintPart(ctx, cam, frame, dm, radiusKm, sunDir, tint);
     }
   }
+  var CARS_DRAWN = [];      // the lift cars of the station drawn last, where they were put (drawBerthRail)
   function drawStationModel(ctx, cam, frame, radiusKm, sunDir, model, tint, doors, section) {
+    CARS_DRAWN.length = 0;
     /* The cars first, whichever way the hull is drawn below: they are not
      * part of any compartment's hull, and a floor that vanished with its
      * section door would be the same invisible pad again. */
@@ -13153,9 +13156,9 @@
           var ps = partState(lf, doors);
           if (ps.hidden) continue;
           var cs = lf.travel * ps.f;
-          paintPart(ctx, cam, cs > 1e-9
-            ? shiftFrame(frame, lf.axis[0] * cs, lf.axis[1] * cs, lf.axis[2] * cs, radiusKm)
-            : frame, lf.mesh, radiusKm, sunDir, tint);
+          var cf = cs > 1e-9 ? shiftFrame(frame, lf.axis[0] * cs, lf.axis[1] * cs, lf.axis[2] * cs, radiusKm) : frame;
+          paintPart(ctx, cam, cf, lf.mesh, radiusKm, sunDir, tint);
+          if (lf.car) CARS_DRAWN.push({ mesh: lf.mesh, frame: cf });
           continue;
         }
         var f = open;
@@ -13241,11 +13244,33 @@
         return h ? h.t : null;
       } });
   }
+  /* How far the top of the car she is on is over her feet, in metres (under
+   * them, negative), from the cars drawStationModel has just drawn, where it
+   * drew them. Null with none within reach. */
+  function carUnder(at, radiusKm) {
+    var S = radiusKm * 1000, best = null;
+    CARS_DRAWN.forEach(function (c) {
+      var f = c.frame, d = { x: at.pos.x - f.pos.x, y: at.pos.y - f.pos.y, z: at.pos.z - f.pos.z };
+      function on(a) { return (d.x * a.x + d.y * a.y + d.z * a.z) / radiusKm; }
+      /* A hand off her middle: a car's plate can be cut on its centre line. */
+      var x = on(f.right) + 0.31 / S, y = on(f.up) + 0.17 / S, z = on(f.fwd), V3 = c.mesh.v;
+      c.mesh.f.forEach(function (t) {
+        var A = V3[t[0]], B = V3[t[1]], C = V3[t[2]], D = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
+        if (Math.abs(D) < 1e-14) return;
+        var u = ((x - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (y - A[1])) / D, v = ((B[0] - A[0]) * (y - A[1]) - (x - A[0]) * (B[1] - A[1])) / D;
+        if (u < 0 || v < 0 || u + v > 1) return;
+        var h = (A[2] + u * (B[2] - A[2]) + v * (C[2] - A[2]) - z) * S;
+        if (h < 0.7 && h > -CAR_REACH_M && (best === null || h > best)) best = h;
+      });
+    });
+    return best;
+  }
+  var CAR_REACH_M = 12;
   /* The track where it was built, and the carriage under her feet: `feet` in
    * metres in the station's frame, `nose` her heading there, `out` while she
    * is still beyond the doors. Station parts, so they are painted in her
-   * livery and cut away with her. */
-  function drawBerthRail(ctx, cam, frame, radiusKm, sunDir, kit, feet, nose, out, tint) {
+   * livery and cut away with her. `lift`: a car is carrying her. */
+  function drawBerthRail(ctx, cam, frame, radiusKm, sunDir, kit, feet, nose, out, tint, lift) {
     /* With the GPU only: the 2D painter sorts within one mesh, and a track
      * run through a room it has already painted would lie over the walls. */
     if (!kit || !gpuWorld()) return;
@@ -13257,7 +13282,25 @@
       var w = function (x, y) { return { x: frame.right.x * x + frame.up.x * y, y: frame.right.y * x + frame.up.y * y, z: frame.right.z * x + frame.up.z * y }; };
       return { pos: here.pos, right: w(n[1], -n[0]), up: w(n[0], n[1]), fwd: frame.fwd };
     }
+    /* ON A LIFT, STANDING ON IT. The ride holds her as high over a car as
+     * over a berth's plate, and not every car comes that high: a yard's is
+     * 6.4 m under her the whole way up and a ring's 2.3 (measured), where
+     * she hung in the air over it. So the carriage puts its jacks down to
+     * the car; where a car's plate is a hand higher than her feet (0.3 m, a
+     * spine's), it stands on that instead of in it. Asked once a lift: the
+     * car keeps its distance. */
+    if (!lift) kit.car = undefined;
+    else if (kit.car === undefined || kit.car === null) kit.car = carUnder(here, radiusKm);
+    var low = lift ? kit.car : null;
+    if (low > 0.02) here = shiftFrame(here, 0, 0, Math.min(low, 0.6) / R, radiusKm);
     paintPart(ctx, cam, turned(nose), kit.deck, radiusKm, sunDir, tint);
+    if (low < -0.8) {
+      if (!kit.jacks || Math.abs(kit.jacks.drop + low) > 0.05) {
+        if (kit.jacks && global.GLWorld.releaseMesh) global.GLWorld.releaseMesh(kit.jacks);
+        kit.jacks = global.BerthRail.jacks(kit, -low);
+      }
+      paintPart(ctx, cam, turned(nose), kit.jacks, radiusKm, sunDir, tint);
+    }
     /* On the track it is on its bogie; on a climb, between its guides; on a
      * lift, a stand or a door's line, on what is under it. */
     if (c.stretch && c.stretch.kind === 'track' && c.dir) paintPart(ctx, cam, turned(c.dir), kit.bogie, radiusKm, sunDir, tint);

@@ -18,7 +18,8 @@
  *   - nothing is built where a door leaf stands or slides;
  *   - every face of it is a triangle with a colour (wholemesh.test.js has
  *     why), and it stays inside a budget;
- *   - the same ride builds the same track.
+ *   - the same ride builds the same track;
+ *   - on a lift the carriage stands on the car, on jacks where it is low.
  *
  * berthrailplay.test.js rides it in the whole game. What it LOOKS like is a
  * playtest. */
@@ -27,7 +28,7 @@ require('../src/ports.js');
 var DESIGNS = ['ring-m', 'spine-m', 'yard-m', 'cradle-m', 'refinery-m', 'skimmer-m', 'cylinder-m'];
 ['vec3', 'rng', 'kepler', 'economy', 'generate', 'sim', 'hulls', 'hullfit', 'berthrail'].forEach(function (m) { require('../src/' + m + '.js'); });
 require('../src/render.js');
-var Sim = global.Sim, Gen = global.Gen, Render = global.Render, BR = global.BerthRail;
+var V = global.V, Sim = global.Sim, Gen = global.Gen, Render = global.Render, BR = global.BerthRail;
 
 var pass = 0, fail = 0;
 function check(n, c, d) {
@@ -110,6 +111,39 @@ DESIGNS.forEach(function (id) {
   check(id + ': or a door\'s', !inDoor, inDoor ? inDoor + ' corners in a leaf\'s sweep' : '');
   check(id + ': all of it can be drawn, in budget', !notTri && most < TRI_MOST, most + ' triangles at most' + (notTri ? ', ' + notTri + ' bad faces' : ''));
   check(id + ': and is the same built twice', same);
+});
+
+/* ---- 2. on a lift, it stands on the car ------------------------------------
+ * Half way along the longest run of the way a lift has her, with the station
+ * drawn through a stand-in GPU: what is under the carriage must reach the
+ * car. A yard's car rides 6.4 m under her feet, a ring's 2.3, a cradle's is
+ * level with them. */
+console.log('--- on a lift ---');
+[['yard-m', 6.36], ['ring-m', 2.3], ['cradle-m', 0]].forEach(function (w) {
+  var id = w[0], had = global.GLWorld, drawn = [], cam = { eye: V.zero() }, sun = { x: 1, y: 0, z: 0 };
+  Render.assignPort(role0, id);
+  stn.id = 'berthrail-lift-' + id;
+  var ship = { hullId: 'talon' }, r = stn.radius, b = Sim.portBasis(stn, sys0, 0), way = Sim.rideWay(ship, stn, sys0, 0, 0), kit = Render.berthRail(id, r, ship, way);
+  var runs = [], cur = null;
+  way.forEach(function (s) { if (!s.car) cur = null; else { if (!cur) runs.push(cur = []); cur.push(s); } });
+  runs.sort(function (x, y) { return y[y.length - 1].el - y[0].el - (x[x.length - 1].el - x[0].el); });
+  if (!runs.length) return check(id + ': its first berth is reached by a lift', false);
+  var el = (runs[0][0].el + runs[0][runs[0].length - 1].el) / 2, p = Sim.shipArrivalPose(ship, stn, sys0, 0, 0, el);
+  var at = { pos: V.zero(), right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
+  var d = V.sub(p.pos, b.entrance.pos), pos = { x: V.dot(d, b.east), y: V.dot(d, b.north), z: V.dot(d, b.up) };
+  var drop = Sim.standLiftKm(ship, stn) + Gen.bayGeometry(stn).standoff * r, feet = [pos.x * 1000, pos.y * 1000, (pos.z - drop) * 1000];
+  global.GLWorld = { available: true, queueMesh: function (c, f, m) { drawn.push(m); return true; } };
+  try {
+    Render.setMoverRiders([{ pos: pos, keelKm: drop }]);
+    Render.setMoverStates(p.mover ? (p.movers || [p.mover]) : []);
+    Render.drawStationModel(null, cam, at, r, sun, id, null, { open: 1 - p.gates.apron, inner: 1 - p.gates.inner, berth: typeof p.entry === 'number' ? p.entry : 0, car: p.car || null }, null);
+    drawn = [];
+    Render.drawBerthRail(null, cam, at, r, sun, kit, feet, [1, 0, 0], false, null, true);
+  } finally { global.GLWorld = had; Render.setMoverRiders([]); Render.setMoverStates([]); }
+  var low = 0;
+  drawn.filter(function (m) { return m !== kit.track; }).forEach(function (m) { m.v.forEach(function (v) { low = Math.min(low, v[2] * r * 1000); }); });
+  check(id + ': the carriage reaches down to the car', kit.car !== null && Math.abs(kit.car + w[1]) < 0.4 && Math.abs(low + Math.max(w[1], 0.48)) < 0.6,
+        'car ' + (kit.car === null ? 'not found' : (-kit.car).toFixed(2) + ' m under her feet') + ', the carriage down to ' + (-low).toFixed(2));
 });
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
