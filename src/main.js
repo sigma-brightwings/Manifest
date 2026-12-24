@@ -3265,7 +3265,7 @@
   /* A message to a registration: the code, then the text. */
   function drawRadioCompose(ctx, m, x0, tw, top, bot, LH) {
     var out = [];
-    radioPush(ctx, out, 'A LETTER BY REGISTRATION', '#ffe9a8', true, 0, tw);
+    radioPush(ctx, out, m.own ? 'A LETTER TO YOUR SHIP' : 'A LETTER BY REGISTRATION', '#ffe9a8', true, 0, tw);
     if (m.step === 'text') {
       radioPush(ctx, out, 'To: ' + (m.to || m.code), '#cfe0f5', true, 0, tw);
       if (m.delay) radioPush(ctx, out, m.delay, '#7e93b3', false, 0, tw);

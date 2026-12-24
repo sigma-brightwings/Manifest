@@ -2995,9 +2995,9 @@
       var m = R.compose, tg = m.target, to = null, delay = null;
       if (tg && tg.own) { to = '"' + tg.own.name + '", your own' + (tg.own.starName ? ', at ' + tg.own.starName : ''); delay = shipLag(G, starOf(G, tg.own.star || hereId(G))); }
       else if (tg && tg.entry) { to = styled(tg.entry) + ', ' + (tg.entry.ship || 'ship') + ', ' + (tg.entry.starName || ''); delay = mailDelay(G, starOf(G, tg.entry.star)); }
-      v.compose = { step: m.step, code: m.code, text: m.text, to: to,
+      v.compose = { step: m.step, code: m.code, text: m.text, to: to, own: !!(tg && tg.own),
                     readAs: m.draft ? m.draft.read.readAs : null, pending: !!(m.draft && m.draft.pending),
-                    delay: delay != null ? 'an answer in about ' + span(delay) : null,
+                    delay: delay == null ? null : tg.own ? 'she has it in ' + span(delay / 2) + ', her answer is back in ' + span(delay) : 'an answer in about ' + span(delay),
                     prompt: m.step === 'code' ? 'Registration (AB-1234), or a star you know for its relay:'
                           : m.draft ? 'Enter again to send, or keep typing'
                           : tg && tg.own ? 'Your message, or an order (come to me, make for <port>, stand down, hold):' : 'Your message:',
