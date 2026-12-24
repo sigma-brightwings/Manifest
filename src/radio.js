@@ -2330,6 +2330,12 @@
     if (J) return J.stored(d.read, extra);
     return { intent: d.read.intent, readAs: d.read.readAs, by: d.read.by };
   }
+  /* With somebody there to answer it, a line that is no question the radio
+   * knows is not a miss: it is talk. */
+  function isTalk(call, rd) {
+    return REPLIES === 2 && !!call.thread && rd.intent === 'unknown' && !!Wr() && Wr().coming() &&
+      (call.kind === 'captain' || call.kind === 'ship' || call.kind === 'power');
+  }
   /* Send the draft: your line goes on the transcript with what it was read
    * as, then theirs. It sends what is SHOWN (rule 1): a draft the model is
    * still reading goes as the matcher read it, and the late answer is
@@ -2342,7 +2348,7 @@
     if (ask) return { ok: false, why: ask, confirm: true };
     d.sent = true;
     var rec = storedRead(d);
-    call.lines.push({ who: 'you', text: d.said, readAs: d.read.readAs + (d.cut ? ' (cut at the limit)' : ''), read: rec });
+    call.lines.push({ who: 'you', text: d.said, readAs: (isTalk(call, d.read) ? 'talk' : d.read.readAs) + (d.cut ? ' (cut at the limit)' : ''), read: rec });
     keepSaid(G, { t: t, to: call.name, kind: call.kind, text: d.said, read: rec });
     var r = replyTo(G, call, d.read, t);
     if (REPLIES && call.thread) {
@@ -2944,9 +2950,7 @@
       if (c.thread && !c.over) {
         v.call.transit = transitOf(G, c);
         if (v.call.keys === KEYS.call) v.call.keys = KEYS.mail;
-        /* With somebody there to answer it, a line that is no question the
-         * radio knows is not a miss: it is talk. */
-        if (REPLIES === 2 && Wr() && Wr().coming() && c.draft && c.draft.read.intent === 'unknown' && (c.kind === 'captain' || c.kind === 'ship' || c.kind === 'power')) {
+        if (c.draft && isTalk(c, c.draft.read)) {
           v.call.readAs = 'talk, to be answered in their own words';
           if (v.call.unsure) v.call.unsure.say = v.call.unsure.choices.length ? 'or did you mean' : 'send it as it stands';
         }

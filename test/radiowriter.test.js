@@ -119,6 +119,8 @@ var ASK = 'what are they paying for grain at your port?', TALK = 'Do you like fl
   check('the writer was told neither the price nor the question', said.length === 1 && !/110|101|tonne|grain/.test(said[0].slice(W.PREFIX.length)), said[0] && said[0].slice(W.PREFIX.length));
   Radio.say(x.G, TALK); await tick(5); pass(x.G, 60);
   check('talk the game has no line for is answered', last(x.G).body.slice(1).join('|') === GOOD, last(x.G).body.join('|'));
+  var mine = Radio.view(x.G).call.lines.filter(function (l) { return l.who === 'you' && l.text === TALK; });
+  check('and your line is down as talk, not as a miss', mine.length > 0 && mine[mine.length - 1].readAs === 'talk', JSON.stringify(mine));
   var n = said.length;
   Radio.say(x.G, 'what do I owe you?'); await tick(5); pass(x.G, 60);
   check('nothing is written about money owed', said.length === n);
