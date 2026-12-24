@@ -344,8 +344,6 @@ activate but doesn't currently have a control for", and picked these four.
 - The `H` list has all four, and no longer gives `J` for the star chart (`F6`) or
   `Backspace` for ejecting waste (F5).
 
-### Added (2026-12-24, a key for every missile mount)
-
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
 Astra, 2026-12-23: "we're releasing 1.9.0 tonight, and since its the day
