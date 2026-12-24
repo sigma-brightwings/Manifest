@@ -519,20 +519,23 @@ spaces, like crew quarters."*
 - **Who has them today:** the Meridian (22 panes: cabins, lounges, the
   dining room, the mess, berthing, the quarters), the Leviathan (10), the
   Coldwater Tanker (2), the Naval Cutter (1), and the Capital and the
-  Carrier (6 each, in their new lounges, below). The Peregrine, the
-  Longhaul and the Crawler
-  have none either: what is outside their quarters' walls is more of
-  her, not space.
+  Carrier (3 each, in their new lounges, below). The Peregrine, the
+  Longhaul and the Crawler have none: what is outside their quarters'
+  walls is more of her, not space.
 - **Outboard lounges on the Capital and the Carrier.** Their decks run
-  down the middle of the hull, and their nearest living room was 12 to
-  15 m from her side, so no room had a wall to put glass in. Astra:
-  *"these ships should have windows on rooms that would logically have
-  them."* So off two officers' offices on each ship (one to port, one to
-  starboard: the Capital's main deck, the Carrier's gallery deck), a
-  door in the outboard wall opens onto a passageway out through her side
-  spaces to an **Officers' lounge**, 6 by 9 m, against her skin, with
-  three windows. The crew's berthing stays where it was, deep inside her,
-  as a real carrier's is. The passageways are 21 to 33 m long.
+  down the middle of the hull, and no living room stood against her side,
+  so no room had a wall to put glass in. Astra: *"these ships should have
+  windows on rooms that would logically have them."* So off an officers'
+  office, a door in the outboard wall opens onto a passageway out through
+  her side spaces to an **Officers' lounge**, 6 by 9 m, against her skin,
+  with three windows. Each ship has one: the Capital's is to port, off
+  her main deck, down a 14 m passage (since the deck rebuild all her
+  officers' rooms are on that side); the Carrier's is to starboard, off
+  her gallery deck, down 24 m (her port side spaces are the launch deck).
+  The crew's berthing stays where it was, deep inside her, as a real
+  carrier's is. (Corrected 2026-12-24: these notes were written before
+  the deck rebuild and the launch deck merged, and said two lounges and
+  six windows each.)
 - **Cost:** worked out once when her rooms are planned, never per frame.
   A pane adds about 30 triangles inside and 4 outside, and a hull with
   windows draws one more small mesh beside her. No textures, no new pass.
