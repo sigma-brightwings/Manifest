@@ -5405,6 +5405,10 @@
    * the ramp's well. The controls on the outboard wall at the landing, with
    * their lamp as two little meshes (green: the room is at the outside's
    * pressure and the way out is yours; red: sealed to the ship). */
+  /* How far the hazard rim round the well stands off the floor, m. The
+   * well's walls come up to it too (render.js rampExterior), or the rim's
+   * edge shows under itself from down the ramp. */
+  var WELL_RIM = 0.004;
   function airlockMesh(m, pal, fy, r, door, rp) {
     var top = fy + LOCK_H;
     boxRoom(m, r.x0, fy, r.z0, r.x1, top, r.z1, pal.lockWall, pal.passFloor, pal.ceil, ['x1', 'floor']);
@@ -5416,12 +5420,14 @@
     if (rp.foot > r.z0) quad(m, [r.x0, y, r.z0], [r.x1, y, r.z0], [r.x1, y, rp.foot], [r.x0, y, rp.foot], F);
     if (rp.x0 > r.x0) quad(m, [r.x0, y, rp.foot], [rp.x0, y, rp.foot], [rp.x0, y, rp.hinge], [r.x0, y, rp.hinge], F);
     if (r.x1 > rp.x1) quad(m, [rp.x1, y, rp.foot], [r.x1, y, rp.foot], [r.x1, y, rp.hinge], [rp.x1, y, rp.hinge], F);
-    /* A hazard rim round the well, so its edge is the thing you see. */
-    var e = 0.07, yy = y + 0.004;
-    quad(m, [rp.x0 - e, yy, rp.hinge], [rp.x1 + e, yy, rp.hinge], [rp.x1 + e, yy, rp.hinge + e], [rp.x0 - e, yy, rp.hinge + e], pal.hazard);
-    quad(m, [rp.x0 - e, yy, rp.foot - e], [rp.x1 + e, yy, rp.foot - e], [rp.x1 + e, yy, rp.foot], [rp.x0 - e, yy, rp.foot], pal.hazard);
-    quad(m, [rp.x0 - e, yy, rp.foot], [rp.x0, yy, rp.foot], [rp.x0, yy, rp.hinge], [rp.x0 - e, yy, rp.hinge], pal.hazard);
-    quad(m, [rp.x1, yy, rp.foot], [rp.x1 + e, yy, rp.foot], [rp.x1 + e, yy, rp.hinge], [rp.x1, yy, rp.hinge], pal.hazard);
+    /* A hazard rim round the well, so its edge is the thing you see. It
+     * starts a hair (`k`) back from the well's edge: sharing that edge with
+     * the wall that hides it from below, single pixels of it leaked. */
+    var e = 0.07, k = 0.003, yy = y + WELL_RIM;
+    quad(m, [rp.x0 - e, yy, rp.hinge + k], [rp.x1 + e, yy, rp.hinge + k], [rp.x1 + e, yy, rp.hinge + e], [rp.x0 - e, yy, rp.hinge + e], pal.hazard);
+    quad(m, [rp.x0 - e, yy, rp.foot - e], [rp.x1 + e, yy, rp.foot - e], [rp.x1 + e, yy, rp.foot - k], [rp.x0 - e, yy, rp.foot - k], pal.hazard);
+    quad(m, [rp.x0 - e, yy, rp.foot - k], [rp.x0 - k, yy, rp.foot - k], [rp.x0 - k, yy, rp.hinge + k], [rp.x0 - e, yy, rp.hinge + k], pal.hazard);
+    quad(m, [rp.x1 + k, yy, rp.foot - k], [rp.x1 + e, yy, rp.foot - k], [rp.x1 + e, yy, rp.hinge + k], [rp.x1 + k, yy, rp.hinge + k], pal.hazard);
     /* Chevrons across the landing. */
     for (var i = 0; i < 3; i++) {
       var zc = rp.hinge + 0.25 + i * 0.4;
@@ -6481,9 +6487,11 @@
    * pair of inner leaves shown only while it moves, so the shaft is never
    * seen. */
   var LIFT_UP = '!#4dff7a', LIFT_DOWN = '!#ff4d3d';
-  /* Their words a paler tint of the arrow's colour: the arrow is the
-   * button, the word beside it is only its placard. */
-  var LIFT_UP_TAG = '!#a8ffbe', LIFT_DOWN_TAG = '!#ffa89e', LIFT_DECK_TAG = '!#d8e2ea';
+  /* The arrow is the button and carries the colour; the words round it are
+   * its placards, all in one plain white (2026-12-24, Astra: the colours
+   * are "meant for the buttons, not the text", and red text means you
+   * cannot). DOWN used to be lettered in a pale red. */
+  var LIFT_TAG = '!#d8e2ea';
   function carMesh(pal, p) {
     var m = mesh(), z0 = p.carZ[0], z1 = p.carZ[1], h = CAR_H, dh = DOOR_H;
     quad(m, [-CAR_HW, 0, z0], [CAR_HW, 0, z0], [CAR_HW, 0, z1], [-CAR_HW, 0, z1], pal.passFloor);
@@ -6515,7 +6523,7 @@
      * signage beside it - "up", "down". An arrow said which way, not to
      * what: on the Capital's six stops the second ▼ could be any of four
      * decks. So over each arrow the deck it goes to, and under it UP or
-     * DOWN, lettered on the panel in the arrow's own colour, sized to the
+     * DOWN, lettered on the panel (LIFT_TAG), sized to the
      * button pitch so a six-stop car's labels never run into each other. */
     var order = p.deckOrder || [], NIN = [-1, 0, 0];
     for (var hi = 0; hi <= n; hi++) {
@@ -6525,8 +6533,8 @@
         if (up) tri(bm, [bx, 1.18, zb - 0.07], [bx, 1.18, zb + 0.07], [bx, 1.32, zb], LIFT_UP);
         else tri(bm, [bx, 1.18, zb], [bx, 1.32, zb + 0.07], [bx, 1.32, zb - 0.07], LIFT_DOWN);
         var tag = deckTag(others[i]);
-        placard(bm, [bx - 0.001, 1.415, zb], NIN, tag, Math.min(0.012, bs * 0.85 / (tag.length * 4)), LIFT_DECK_TAG);
-        placard(bm, [bx - 0.001, 1.105, zb], NIN, up ? 'UP' : 'DOWN', Math.min(0.011, bs * 0.85 / 16), up ? LIFT_UP_TAG : LIFT_DOWN_TAG);
+        placard(bm, [bx - 0.001, 1.415, zb], NIN, tag, Math.min(0.012, bs * 0.85 / (tag.length * 4)), LIFT_TAG);
+        placard(bm, [bx - 0.001, 1.105, zb], NIN, up ? 'UP' : 'DOWN', Math.min(0.011, bs * 0.85 / 16), LIFT_TAG);
       }
       btns.push(bm);
     }
@@ -7075,7 +7083,7 @@
     reactorGlowMesh: reactorGlowMesh, reactorPower: reactorPower, scramReactor: scramReactor, restartReactor: restartReactor,
     reactorTank: reactorTank,
     reactorRods: reactorRods, trunkMesh: trunkMesh, TRUNK_HW: TRUNK_HW,
-    liftShaft: liftShaft, liftBtnSet: liftBtnSet, LIFT_UP: LIFT_UP, LIFT_DOWN: LIFT_DOWN, LIFT_UP_TAG: LIFT_UP_TAG, LIFT_DOWN_TAG: LIFT_DOWN_TAG, LIFT_DECK_TAG: LIFT_DECK_TAG, deckTag: deckTag, signMesh: signMesh, cueParts: cueParts, cueLamp: cueLamp, gateOpen: gateOpen, tramState: tramState,
+    liftShaft: liftShaft, liftBtnSet: liftBtnSet, LIFT_UP: LIFT_UP, LIFT_DOWN: LIFT_DOWN, LIFT_TAG: LIFT_TAG, WELL_RIM: WELL_RIM, deckTag: deckTag, signMesh: signMesh, cueParts: cueParts, cueLamp: cueLamp, gateOpen: gateOpen, tramState: tramState,
     GATE_HW: GATE_HW, GATE_H: GATE_H, SHAFT_GAP: SHAFT_GAP, CAR_HW: CAR_HW, TRAM_HW: TRAM_HW,
     PALETTES: PALETTES, FLAT_HULLS: FLAT_HULLS, BLOCK_HULLS: BLOCK_HULLS, blockVariant: blockVariant, SYNDICATE: SYNDICATE, NAVY: NAVY,
     CRATE_STACK: CRATE_STACK, CRATE_SCALE: CRATE_SCALE,

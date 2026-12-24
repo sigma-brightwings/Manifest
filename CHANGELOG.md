@@ -40,6 +40,37 @@ before they update.
 
 ## Unreleased
 
+### Changed
+
+- **Green and red are on the lift's buttons, not on its words.** Astra: "up
+  is usually green on an elevator and red is usually down, that's usually
+  meant for the buttons, not the text that describes what the item does, and
+  red text indicates inaccessible". Every prompt and label that led with an
+  arrow (lifts, ramps, ladders, escape trunks, berth lifts) was written in
+  that arrow's colour. They are the colour of any other label now, arrows
+  kept, and so are the words UP and DOWN on the car's panel. Red words mean
+  you cannot: the way out while it is sealed to the ship. (`main.js
+  labelColour`)
+
+### Fixed
+
+- **The broken yellow line as you go down through her belly.** Astra, in a
+  Tallyman: "a weird clipping artifacting glitch that looked like it was
+  something that was only 1 pixel wide". It was the hazard rim round the
+  airlock's well. It stands 4 mm off the floor, the well's walls stopped at
+  the floor, and from below its edge showed through the slit. It was on all
+  23 hulls, ramp, stair or lift. The walls come up to it now. (`Render
+  rampExterior`)
+- **The hazard band at her belly's mouth is whole from inside.** The well's
+  walls hung 3 cm past it and cut it to a ragged sliver as you came level.
+- **Her airlock is drawn once from a station's deck.** From the ramp it was
+  drawn twice in the same place, which doubled its ceiling light.
+  `test/bellymouth.test.js` holds all three, and the colours.
+
+### Saves
+
+- **Survive, and the save version is unchanged.** Nothing new is saved.
+
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
 Astra, 2026-12-23: "we're releasing 1.9.0 tonight, and since its the day

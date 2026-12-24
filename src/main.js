@@ -17566,6 +17566,9 @@
     if (!it || !AL) return;
     var a = AL.state(walkHull()), c = lockCtx();
     var lp = lockPlan(), lift = !!(lp && lp.ramp && lp.ramp.mode === 'lift');
+    /* Sealed to the ship, the way out is no use until you have cycled: the
+     * one label here that is about something shut (labelColour). */
+    if (it.kind === 'ramp') it.shut = a.side !== 'out' && !a.berth;
     if (it.kind === 'rampctl' && lift) {
       it.label = a.ramp > 0 || a.want > 0 ? '▲  Raise the lift' : '▼  Lower the lift';
       return;
@@ -17584,7 +17587,7 @@
     if (it.kind === 'ramp' && a.berth) { it.label = 'Ramp  -  down into the hangar'; return; }
     if (it.kind === 'hatch') it.label = belowOnLift(G.walk, a) ? 'Inner door  —  up in the airlock' : AL.panelLabel(walkHull(), c);
     else if (it.kind === 'ramp') {
-      it.label = a.side !== 'out' ? 'Ramp  —  sealed to the ship'
+      it.label = a.side !== 'out' ? (lift ? 'Lift' : 'Ramp') + '  —  sealed to the ship'
                : c.docked ? (a.hatch ? (c.tube ? (G.aboard ? 'Down the tube, back to your ship' : 'Down the tube to her') : (G.aboard ? 'Down onto the deck' : 'Down into your berth')) : 'Open the hatch')
                : a.ramp >= 0.999 ? 'Ramp  —  walk down it' : a.want > 0 ? 'Ramp  —  coming down' : 'Lower the ramp';
     } else if (it.kind === 'rampctl') {
@@ -19827,9 +19830,11 @@
       global.GLWorld.queueMesh(cam, F, global.Walk.meshFor(p), Render.M, F.up, 0);
       queueLive(cam, F, p);
       walkSurface(false);
-      Render.drawShipModel(ctx, cam, G.ship, F.up, null);
+      /* Her airlock once, not twice: see ONE AIRLOCK in drawBayWalk. */
+      var rooms = !!(Render.queueCockpitRoom && Render.cockpitGpu && Render.cockpitGpu());
+      Render.drawShipModel(ctx, cam, G.ship, F.up, null, { roomInPlace: rooms });
       Render.setIndoors(false);
-      if (Render.queueCockpitRoom && Render.cockpitGpu && Render.cockpitGpu()) Render.queueCockpitRoom(cam, cockpitShip(), { noPortals: true });
+      if (rooms) Render.queueCockpitRoom(cam, cockpitShip(), { noPortals: true });
     } else {
       /* Her rooms, on foot: the cockpit pass, with her surface. */
       walkSurface(true);
@@ -19847,13 +19852,23 @@
    * the station has been drawn behind this, from the same eye. */
   function drawBayWalk(ctx, cam, w, h, p, F, world) {
     var W = global.Walk, M = Render.M, bv = bayView(p), room = W.roomAt(p, G.walk.x, G.walk.z);
+    /* ONE AIRLOCK (2026-12-24). Astra, walking down out of her Tallyman:
+     * "a weird clipping artifacting glitch". Her ramp's bay carries a copy
+     * of the airlock over it, and in her own bay her rooms are drawn in
+     * place as well, so from the ramp every wall of the airlock was there
+     * twice and the two fought: a doubled ceiling light, and broken slivers
+     * of the door's trim. drawOutsideView has left the copy out since
+     * 2026-12-12; the station's decks never did. From the spine her rooms
+     * are not drawn, and there the copy is all there is, so it stays. */
+    var herRooms = !!(bv.inBay && bv.k === p.mineAt && p.hangar && berthHangar() &&
+                      Render.queueCockpitRoom && Render.cockpitGpu && Render.cockpitGpu());
     if (world) {
       /* In the station, tested against it: every berth's fittings and
        * hulls, and yours with her rooms up her ramp. */
       queueBayFittings(ctx, cam, p);
       if (berthHangar() && dockedPort() && p.portId === dockedPort().id) {
         Render.setIndoors(true);
-        Render.drawShipModel(ctx, cam, G.ship, G.ship.up, null);
+        Render.drawShipModel(ctx, cam, G.ship, G.ship.up, null, { roomInPlace: herRooms });
         Render.setIndoors(false);
       }
     }
@@ -19869,7 +19884,7 @@
       queueLive(cam, F, p, 'interior');
       walkSurface(false);
       Render.setIndoors(false);
-    } else if (bv.k === p.mineAt && p.hangar && berthHangar() && Render.queueCockpitRoom && Render.cockpitGpu && Render.cockpitGpu()) {
+    } else if (herRooms) {
       Render.queueCockpitRoom(cam, cockpitShip(), { noPortals: true });
     }
     /* The people on this side of the door: in a bay, that bay's; in the
@@ -19883,13 +19898,20 @@
     drawWalkLabels(ctx, cam, p, room, w, h, F, 2.4 + (G.walk.dy || 0));
     drawWalkOverlay(ctx, w, h, room);
   }
-  /* GREEN GOES UP, RED GOES DOWN (2026-12-12, Astra, of the lifts): any
-   * control whose label leads with an arrow - the deck lift's buttons, the
-   * boarding lift's raise and lower - is written in that arrow's colour,
-   * the same two the buttons in the car are lit in (shipdeck.js carMesh). */
-  function liftTint(label) {
-    var c = label ? label.charAt(0) : '';
-    return c === '\u25B2' ? '#4dff7a' : c === '\u25BC' ? '#ff5a4a' : null;
+  /* THE COLOUR IS THE BUTTON'S, NOT THE WORDS' (2026-12-24). Astra: "while
+   * up is usually green on an elevator and red is usually down, that's
+   * usually meant for the buttons, not the text that describes what the
+   * item does, and red text indicates inaccessible." From 2026-12-12 any
+   * label that led with an arrow was written in that arrow's colour, so
+   * every way down read as a way shut. Now a label is the colour of every
+   * other label, its arrow says which way, and green and red are left to
+   * the lit buttons in the car (shipdeck.js carMesh) and the lit frame of a
+   * berth's lift (walk.js liftQuads). Red words mean one thing: `shut`, set
+   * where the label is worded, for something you cannot use as things are. */
+  var LABEL_SHUT = '#ff6b5a';
+  function labelColour(it, near) {
+    if (it && it.shut) return near ? LABEL_SHUT : LABEL_SHUT + 'c0';
+    return near ? '#ffe9a8' : 'rgba(180,240,255,0.75)';
   }
 
   /* The things to use in the room you are in, labelled where they stand,
@@ -19915,10 +19937,7 @@
       if (dpt < 0.3 * M || dpt > 30 * M) return;
       var sx = cam.cx + (vx * cam.r.x + vy * cam.r.y + vz * cam.r.z) * cam.flen / dpt;
       var sy = cam.cy - (vx * cam.u.x + vy * cam.u.y + vz * cam.u.z) * cam.flen / dpt;
-      ctx.fillStyle = it === G.walk.near ? '#ffe9a8' : 'rgba(180,240,255,0.75)';
-      /* A lift's control is the colour of the way it goes (liftTint). */
-      var lt = liftTint(it.label);
-      if (lt) ctx.fillStyle = it === G.walk.near ? lt : lt + 'c0';
+      ctx.fillStyle = labelColour(it, it === G.walk.near);
       /* Off the room title and the use-prompt (walk.js labelClear): at the
        * trade terminal, looking down, the 2.4 m label sat on the title. */
       /* A short tag where a row of things stands too close for their
@@ -20359,7 +20378,7 @@
       var line = 'E  —  ' + it.label;
       var tw = ctx.measureText(line).width;
       ctx.fillRect(w / 2 - tw / 2 - 12, (h - FBAR_H) / 2 + 26, tw + 24, 24);
-      ctx.fillStyle = liftTint(it.label) || '#ffe9a8';
+      ctx.fillStyle = labelColour(it, true);
       ctx.fillText(line, w / 2, (h - FBAR_H) / 2 + 43);
     }
     /* THE ROOM'S NAME ON ITS OWN PLATE (2026-11-03). It was bare pale

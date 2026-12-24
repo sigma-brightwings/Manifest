@@ -701,28 +701,38 @@ check('the car\'s buttons are arrows: green up, red down, for the deck it is at'
  * control): over it the deck it goes to, under it UP or DOWN, every
  * letter on the panel's face and inside the panel, none on the next
  * button's. */
-var badTag = [];
+var badTag = [], badInk = [], ups = {}, downs = {};
 decked.forEach(function (id) {
   var d = R.shipInterior(ship(id)), p = d.plan, car = d.meshes.car, n = p.deckOrder.length;
   if (!car || !car.btns) return;
   var bs = Math.min(0.4, (1.9 - 0.7) / Math.max(1, n - 2));
   p.deckOrder.forEach(function (dk, hi) {
-    var bm = car.btns[hi], words = { up: 0, down: 0, deck: 0 };
+    /* Under each arrow, which of UP and DOWN is lettered there is told by
+     * how much lettering it takes: the colour no longer says (below). */
+    var bm = car.btns[hi], under = [], over = [], z0 = p.carZ[0] + 0.35;
+    for (var i = 0; i < n - 1; i++) { under.push(0); over.push(0); }
     bm.f.forEach(function (f, k) {
       var c = bm.c[k];
-      if (c === SD.LIFT_UP_TAG) words.up++; else if (c === SD.LIFT_DOWN_TAG) words.down++; else if (c === SD.LIFT_DECK_TAG) words.deck++;
-      else return;
+      if (c === SD.LIFT_UP || c === SD.LIFT_DOWN) return;
+      if (c !== SD.LIFT_TAG) { badInk.push(id + ':' + dk + ' ' + c); return; }
+      var my = 0, mz = 0;
       f.forEach(function (i) {
         var v = bm.v[i];
+        my += v[1] / f.length; mz += v[2] / f.length;
         if (v[1] < 1.0 || v[1] > 1.5) badTag.push(id + ':' + dk + ' letter off the panel at y ' + v[1].toFixed(2));
       });
+      (my < 1.25 ? under : over)[Math.max(0, Math.min(n - 2, Math.round((mz - z0) / bs)))]++;
     });
-    if ((hi > 0) !== (words.up > 0)) badTag.push(id + ':' + dk + ' UP placards ' + words.up);
-    if ((hi < n - 1) !== (words.down > 0)) badTag.push(id + ':' + dk + ' DOWN placards ' + words.down);
-    if (!words.deck) badTag.push(id + ':' + dk + ' no deck names');
+    under.forEach(function (c, i) { (i < hi ? ups : downs)[c] = 1; });
+    if (over.some(function (c) { return !c; })) badTag.push(id + ':' + dk + ' no deck names');
   });
 });
+var upN = Object.keys(ups).map(Number), downN = Object.keys(downs).map(Number);
+if (upN.length !== 1 || downN.length !== 1 || !(upN[0] > 0 && downN[0] > upN[0])) badTag.push('UP takes ' + upN + ' faces, DOWN ' + downN);
 check('every lift button has its placard: the deck over it, UP or DOWN under it', badTag.length === 0, badTag.slice(0, 4).join('; '));
+/* Astra, 2026-12-24: green and red are "meant for the buttons, not the
+ * text", and red text means you cannot. */
+check('green and red are the arrows\' alone: every word on the panel is the same plain white', badInk.length === 0, badInk.slice(0, 4).join('; '));
 
 console.log('--- two abreast (2026-11-22) ---');
 /* Astra: "the player doesn't have to be centered in every ship; some of

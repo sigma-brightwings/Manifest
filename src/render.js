@@ -22416,7 +22416,7 @@
       podFloor = Math.min(podFloor, skinLow - 0.03);
       /* Kept so the doors (at lowM + 0.04) sit exactly on the housing's
        * floor - lowM is what everything below the deck is measured from:
-       * the well's walls, the lift's reach, hatchModel's skin. */
+       * the hazard band, the lift's reach, hatchModel's skin. */
       var lowM = podFloor - 0.04;
       function q4(A, B, C, D, col) {
         var n = bay.v.length;
@@ -22424,11 +22424,23 @@
         bay.f.push([n, n + 1, n + 2]); bay.c.push(col);
         bay.f.push([n, n + 2, n + 3]); bay.c.push(col);
       }
+      /* THE WELL'S WALLS END AT ITS TWO EDGES (2026-12-24). Astra, walking
+       * down out of her Tallyman: "upon passing through the bottom ... a
+       * weird clipping artifacting glitch that looked like it was something
+       * that was only 1 pixel wide". Drawn frame by frame it was the
+       * airlock's hazard rim, which stands WELL_RIM (4 mm) off the floor
+       * these walls stopped at: from anywhere down the ramp you saw the
+       * rim's edge through that slit, a broken yellow line a pixel wide
+       * along both sides overhead. So they come up to the rim. And at the
+       * mouth they ran 3 cm on below the hazard band, a lip with no
+       * thickness that cut the band to a ragged sliver as your eye came
+       * level with it; they stop at the band now. */
       var wc = pal.lockWall || '#2e3640', top = fy + 2.3;
-      q4([rp.x0, lowM, rp.foot], [rp.x1, lowM, rp.foot], [rp.x1, fy, rp.foot], [rp.x0, fy, rp.foot], wc);
-      q4([rp.x0, lowM, rp.hinge], [rp.x1, lowM, rp.hinge], [rp.x1, fy, rp.hinge], [rp.x0, fy, rp.hinge], wc);
-      q4([rp.x0, lowM, rp.foot], [rp.x0, lowM, rp.hinge], [rp.x0, fy, rp.hinge], [rp.x0, fy, rp.foot], wc);
-      q4([rp.x1, lowM, rp.foot], [rp.x1, lowM, rp.hinge], [rp.x1, fy, rp.hinge], [rp.x1, fy, rp.foot], wc);
+      var wTop = fy + (SD.WELL_RIM || 0), wBot = lowM + 0.03;
+      q4([rp.x0, wBot, rp.foot], [rp.x1, wBot, rp.foot], [rp.x1, wTop, rp.foot], [rp.x0, wTop, rp.foot], wc);
+      q4([rp.x0, wBot, rp.hinge], [rp.x1, wBot, rp.hinge], [rp.x1, wTop, rp.hinge], [rp.x0, wTop, rp.hinge], wc);
+      q4([rp.x0, wBot, rp.foot], [rp.x0, wBot, rp.hinge], [rp.x0, wTop, rp.hinge], [rp.x0, wTop, rp.foot], wc);
+      q4([rp.x1, wBot, rp.foot], [rp.x1, wBot, rp.hinge], [rp.x1, wTop, rp.hinge], [rp.x1, wTop, rp.foot], wc);
       /* The housing: a rim round the well on its floor, and four walls
        * from that floor up into her. In her skin's colour, the one she was
        * painted where the well was cut. */
