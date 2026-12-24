@@ -40,6 +40,36 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-24, off the rail at the top of the lift, and a place to land)
+
+Astra: "once the elevators have carried them up, to like release the ship
+from the rail", and "just a sort of glowing green outline for like land your
+ship here, and the elevator will take you to your berth", because "right now
+there's just a little bit too much waiting, as much as I like the realism of
+the station transport system".
+
+- U on the rail out of a station lets go of the ship as soon as there is
+  somewhere to let go: at the top of the lift at a ring, in the launch bay
+  anywhere else, with her nose or her roof to the doors and the doors opening
+  for her. At a medium ring that is 38 s from the berth, against 82 s for the
+  whole ride. Over seventeen designs it saves 18 to 44 s of rail. U again
+  before then stays on it, and a pilot who never asks is carried all the way
+  as before. The cockpit says so when the moment comes.
+- A glowing green outline on the deck of the bay you are cleared into, her own
+  size and a few metres over, with chevrons running the way her nose should
+  point. Land on it by hand and the lift takes her from there to her berth;
+  where the bay is her berth, she is docked. At every station you can fly into.
+
+### Fixed (2026-12-24, the wrong doors)
+
+- A clearance opens the doors of the bay it is for. It opened berth 0's, which
+  at a ring is a small bay with no way to space, so the heavy bay stayed shut
+  in front of a pilot flying in by hand.
+- The transfer to the launch pad waited 2.5 s in front of doors already drawn
+  open. It lets go when they are.
+
+**Saves:** nothing stored changes.
+
 ### Changed (2026-12-24, nose first inside a station)
 
 Astra: "we need to be certain that the nose of the ship is not clipping
