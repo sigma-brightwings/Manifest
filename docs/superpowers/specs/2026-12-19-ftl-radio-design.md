@@ -341,3 +341,28 @@ This overrides two lines above:
   polity's office answers at its capital), the Syndicate, and **any ship
   whose registration you know**: type the code and send. A message to a
   registration is mail, not a live call: it is answered by letter.
+
+## Amended 2026-12-24 (Astra): a test of a writing model
+
+Astra said yes to a test version with a small model writing the replies, and
+gave the frame that makes it affordable: an FTL radio is still slow over
+interstellar distances, so a reply takes "a few seconds to a minute or more",
+and the set is "more like an email terminal than an actual like radio". The
+model writes while the letter is under way.
+
+It answers the three reasons above for leaving a writer out, as far as a test
+can. The measurements are on a 4-thread cloud machine, not the Crawler:
+
+- **Size.** 1.1 GB on disk. Still too much to ship by default, so it is a
+  separate download and not in the package.
+- **Speed.** Hidden by the delay; see the pull request for the figures.
+- **Not the same words twice.** The same seed, model and build gave the same
+  letter. Another machine need not, so what is kept is the letter's text:
+  a reply is saved when it lands and never written again.
+
+*Claude's calls, open for Astra:* the rate of the delay (`LY_S` in radio.js);
+that live calls become mail for everybody while the test is on; that relays
+and the Syndicate keep the game's words; and that the model never rewords a
+fact. That was tried first and dropped: the three smallest models bent some of
+the lines while keeping the figures right, and the 1.1 GB one in use handed
+them back almost unchanged.

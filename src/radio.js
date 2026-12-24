@@ -134,6 +134,7 @@
  *   Radio.addRivalTopic(fn(G, entry, t) -> line | null)
  *   Radio.addSource(kind, fn(G) -> rows[])   plan Task 3's seam, kept
  *   Radio.useWriter(fn)                   a generative writer; unused
+ *   Radio.setReplies(0|1|2)               MAIL MODE, a test (2026-12-24)
  * ===========================================================================
  *
  * DOCTRINE. No Math.random(). Every draw is from its own named stream,
@@ -279,6 +280,7 @@
     return Math.floor(s / (365.25 * DAY)) + ' years ago';
   }
   function span(s) {
+    if (s < 90) return Math.max(5, Math.round(s / 5) * 5) + ' seconds';
     if (s < 90 * 60) return Math.max(1, Math.round(s / 60)) + ' min';
     if (s < 2 * DAY) return Math.round(s / HOUR) + ' hours';
     return Math.round(s / DAY) + ' days';
@@ -1702,6 +1704,187 @@
     return ctx;
   }
 
+  /* =========================================================================
+   * MAIL MODE (2026-12-24) — a TEST, off by default
+   * =========================================================================
+   * Astra, 2026-12-24, on the replies being "less like talking to an old
+   * Sierra game": "light is really really slow, at like interstellar
+   * distances. So even an FTL radio would take a few seconds to a minute or
+   * more to get a response. And it's supposed to be more like an email
+   * terminal than an actual like radio, right?"
+   *
+   * REPLIES says how the far end answers (Options, "FTL radio replies"):
+   *   0  as it has been: a live call, answered at once
+   *   1  MAIL: what you send crosses to them, is read, and is answered by a
+   *      letter that crosses back; the game's own lines
+   *   2  the same mail, with radiowriter.js writing the human part of it
+   * 1 exists so that the delay can be judged apart from the model.
+   *
+   * WHAT DOES NOT CHANGE, on purpose: replyTo decides the answer when you
+   * send, exactly as a live call does (rule 10), so fees, a captain's dial,
+   * an order to a ship and a truce all happen at the same moment and by the
+   * same code. Only the telling is late. Every answer is a letter in G.mail,
+   * so walking away from the set loses nothing, and a save made with a
+   * letter on its way delivers it.
+   *
+   * THE DELAY. Seconds, not the hour a hop the com-sats and registration
+   * letters take: this is the test's reading of "a few seconds to a minute
+   * or more". Measured on kawartha (2026-12-24): stars are 3.9 to 141 ly
+   * apart, median 62, and the nearest settled neighbours 5 to 8. At a
+   * quarter of a second a light year each way that is about 3 s of crossing
+   * to a neighbour, 31 s to a middling star and 70 s right across, and
+   * somebody has to read it and type. */
+  var REPLIES = 0;
+  var LINK_S = 1, LY_S = 0.25;           // each way: the set, and a light year
+  var NOWHERE_LY = 40;                   // "no fixed address"
+  var DESK_MIN = 5, DESK_CHAR = 0.05, DESK_JITTER = 4, DESK_RELAY = 1;
+  /* A letter whose time has come but whose writer has not finished is held
+   * this long, in REAL seconds, and then goes in the game's own words. */
+  var HOLD_S = 45;
+  var PENDING = {};                      // letter id -> { due: real second it was wanted }; never saved
+  function Wr() { return global.RadioWriter; }
+  function setReplies(n) {
+    REPLIES = n === 1 || n === 2 ? n : 0;
+    var W = Wr();
+    if (W && W.load) { if (REPLIES === 2) W.load(); else W.unload(); }
+    GEN++;
+    return REPLIES;
+  }
+  function oneWay(G, star) {
+    var here = starOf(G, hereId(G));
+    return LINK_S + LY_S * (star ? ly(here, star) : NOWHERE_LY);
+  }
+  function threadOf(call) { return call.kind + ':' + (call.key || call.id || call.fac || call.star || 'none'); }
+  function mailRoute(call) {
+    return call.kind === 'captain' ? { kind: 'captain', key: call.key } : call.kind === 'ship' ? { kind: 'ship', id: call.id }
+         : call.kind === 'power' ? { kind: 'power', fac: call.fac } : call.kind === 'relay' ? { kind: 'relay', star: call.star } : { kind: call.kind };
+  }
+  /* Put an answer on its way. o: { text, lines, read, end, subject }. */
+  function dispatch(G, call, o) {
+    var s = state(G), t = G.t || 0, seq = ++s.seq, th = threadOf(call), id = 'mail|' + th + '|' + seq;
+    var way = oneWay(G, call.kind === 'syndicate' ? null : starOf(G, call.star));
+    var jit = draw(G, 'desk|' + th + '|' + seq);
+    var desk = call.kind === 'relay' ? DESK_RELAY : DESK_MIN + DESK_CHAR * (o.text || '').length + (jit ? jit.range(0, DESK_JITTER) : 0);
+    var due = t + way + desk + way;
+    /* Two letters to one desk are answered in the order they were sent. */
+    s.outbox.forEach(function (e) { if (e.thread === th && e.due + 1 > due) due = e.due + 1; });
+    var letter = { id: id, t: due, from: call.name, place: String(call.where || '').replace(/^at /, ''),
+                   subject: o.subject || 'Re: ' + (o.text.length > 44 ? o.text.slice(0, 42).replace(/\s+\S*$/, '') + '…' : o.text),
+                   body: (o.text ? ['You wrote: "' + o.text + '"'] : []).concat(o.lines), kind: 'reply',
+                   replyTo: mailRoute(call), data: { thread: th, ask: o.text || null } };
+    var e = { due: due, letter: letter, read: o.read || null, thread: th, t0: t, out: way, back: way, end: !!o.end };
+    s.outbox.push(e);
+    startWriting(G, e, writingFor(G, call, o.read, o.text, o.lines, id), o.lines);
+    return e;
+  }
+  /* WHAT THE WRITER IS ASKED FOR, or null for nothing. Talk the game has no
+   * line for is answered by the writer; under a letter of facts it may add a
+   * sentence; and anything that settles, refuses, orders or closes is the
+   * game's alone. A relay is a machine and the Syndicate does not chat. */
+  var TALK = { unknown: 1, greet: 1, thank: 1 };
+  var ASIDE = { news: 1, war: 1, place: 1, person: 1, price: 1, demand: 1, supply: 1, traffic: 1, where: 1, work: 1, 'order.report': 1 };
+  function writingFor(G, call, rd, text, lines, id) {
+    var W = Wr();
+    if (REPLIES !== 2 || !W || !W.coming() || !rd || !text) return null;
+    var talk = !!TALK[rd.intent], info = { id: (G.seed || '') + '|' + id, heard: text, facts: !talk }, key = threadOf(call);
+    if (!talk && !ASIDE[rd.intent]) return null;
+    if (call.kind === 'captain') {
+      var e = (G.callsigns || {})[call.key];
+      if (!e) return null;
+      var band = regard(G, e).band;
+      if (!talk && (band === 'furious' || band === 'angry' || band === 'cold')) return null;
+      info.who = e.name + ', a ' + (e.temper || 'gruff') + ' ' + (e.role === 'police' ? 'patrol captain' : e.role === 'navy' ? 'navy captain' : e.role === 'pirate' ? 'pirate captain' : 'freighter captain');
+      info.to = W.FEEL[band] || W.FEEL.neutral;
+    } else if (call.kind === 'power') {
+      if (!talk) return null;
+      var f = facOf(G, call.fac);
+      info.who = 'a clerk at the ' + ((f && f.name) || 'government') + ' office'; info.to = 'a member of the public'; key = null;
+    } else if (call.kind === 'ship') {
+      var F = Flt(), rec = F && F.byId(G, call.id), p = rec && F.pilotOf ? F.pilotOf(rec) : null;
+      if (!p) return null;
+      info.who = p.name + ', the pilot of a ship your boss owns'; info.to = 'your boss';
+    } else return null;
+    /* The thing that is true of them, under facts always, and in talk only
+     * when they are being asked about themselves: a captain who answers bad
+     * news with their tomatoes is worse than one with no tomatoes. */
+    if (key && (!talk || (/\byou\b/i.test(text) && W.seedOf(info.id) % 2 === 0))) info.about = W.aboutOf(G.seed, key);
+    info.names = [call.name, call.where, youAre(G)].concat(lines || []).join(' ');
+    return info;
+  }
+  function startWriting(G, e, info, lines) {
+    if (!info) return;
+    var id = e.letter.id, s = state(G), talk = !info.facts;
+    PENDING[id] = { due: null };
+    function wanted() { return G.ftl === s && s.outbox.indexOf(e) >= 0; }
+    Wr().write(info, wanted).then(function (text) {
+      delete PENDING[id];
+      if (!text || !wanted()) return;
+      var head = e.letter.body.slice(0, e.letter.body.length - lines.length);
+      e.letter.body = head.concat(talk ? [text] : lines.concat([text]));
+      if (e.letter.data) e.letter.data.written = true;
+    }, function () { delete PENDING[id]; });
+  }
+  /* Is this one still being written, and is there time left to wait? */
+  function held(e, hooks) {
+    var p = PENDING[e.letter.id];
+    if (!p) return false;
+    var now = nowReal(hooks);
+    if (p.due == null) p.due = now;
+    if (now - p.due < HOLD_S) return true;
+    delete PENDING[e.letter.id];
+    return false;
+  }
+  /* A letter lands: in the inbox always, and on the open thread if you are
+   * sitting at it, where it is read as it arrives. */
+  function land(G, e) {
+    var r = post(G, e.letter), R = G.radio, call = R && R.mode === 'call' ? R.call : null;
+    if (r.ok && e.thread && call && call.thread === e.thread) {
+      r.letter.read = true;
+      r.letter.body.slice(r.letter.data && r.letter.data.ask ? 1 : 0).forEach(function (l) { them(call, l); });
+      if (e.end) { call.over = true; setSays(call, 'They have closed the thread.'); }
+    }
+    return r.ok;
+  }
+  /* The thread as it stands when you open it: the last few letters each way. */
+  function pastOf(G, th, n) {
+    var out = [], m = (G.mail || []).filter(function (L) { return L.data && L.data.thread === th && !L.deleted; }).slice(-n);
+    m.forEach(function (L) {
+      out.push({ who: 'set', text: age(L.t, G.t || 0) });
+      if (L.data.ask) out.push({ who: 'you', text: L.data.ask });
+      L.body.slice(L.data.ask ? 1 : 0).forEach(function (l) { out.push({ who: 'them', text: l }); });
+      L.read = true;
+    });
+    ((G.ftl && G.ftl.outbox) || []).forEach(function (e) { if (e.thread === th && e.letter.data.ask) out.push({ who: 'you', text: e.letter.data.ask }); });
+    return out;
+  }
+  function makeThread(G, call) {
+    var th = call.thread = threadOf(call), st = call.kind === 'syndicate' ? null : starOf(G, call.star);
+    var d = st ? ly(starOf(G, hereId(G)), st) : null, opening = [], sets = [];
+    call.lines.forEach(function (l) { if (l.who === 'them') opening.push(l.text); else sets.push(l); });
+    var trip = 2 * oneWay(G, st) + (call.kind === 'relay' ? DESK_RELAY : DESK_MIN + 3);
+    call.lines = pastOf(G, th, 3).concat(sets);
+    setSays(call, (d == null ? 'No fixed address.' : d < 0.05 ? 'In this system.' : st.name + ' is ' + d.toFixed(1) + ' light years off.') +
+            ' An answer takes about ' + span(trip) + '.');
+    /* A relay's bulletin is what the fee bought, so it is sent for at once.
+     * Everybody else waits to be written to. */
+    if (call.kind === 'relay') dispatch(G, call, { lines: opening, subject: 'Bulletin' });
+    if (REPLIES === 2 && Wr() && Wr().coming() && call.kind !== 'relay' && call.kind !== 'syndicate') call.hints = ['anything you like'].concat(call.hints || []);
+  }
+  /* What is under way on this thread, as lines a monospace screen can draw:
+   * an arrow crossing from YOU to them, and back. */
+  function transitOf(G, call) {
+    var t = G.t || 0, W = 24, to = String(call.where || call.name).replace(/^at /, '');
+    if (call.kind === 'relay') to = call.name;
+    function track(f, ch) { var i = clamp(Math.round(f * (W - 1)), 0, W - 1); return new Array(i + 1).join('·') + ch + new Array(W - i).join('·'); }
+    return ((G.ftl && G.ftl.outbox) || []).filter(function (e) { return e.thread && e.thread === call.thread; }).map(function (e) {
+      var a = t - e.t0, home = e.due - t;
+      if (a < e.out) return { leg: 'out', text: 'YOU ' + track(a / e.out, '▶') + ' ' + to + '   on its way' };
+      if (home > e.back) return { leg: 'desk', text: 'YOU ' + track(1, '▪') + ' ' + to + '   being read' };
+      if (home > 0) return { leg: 'back', text: 'YOU ' + track(home / e.back, '◀') + ' ' + to + '   answer on its way' };
+      return { leg: 'held', text: 'YOU ' + track(0, '◀') + ' ' + to + '   coming in' };
+    });
+  }
+
   function openCall(G, spec) {
     var t = G.t || 0, call = null, R = G.radio;
     if (!R) return { ok: false, why: 'The set is off' };
@@ -1761,6 +1944,7 @@
       call.hints = ['any work', 'who is looking for me', 'what do I owe', 'goodbye'];
     } else return { ok: false, why: 'Nothing to open' };
     call.input = ''; call.draft = null; call.t0 = t;
+    if (REPLIES) makeThread(G, call);
     R.mode = 'call'; R.call = call;
     return { ok: true };
   }
@@ -2161,6 +2345,11 @@
     call.lines.push({ who: 'you', text: d.said, readAs: d.read.readAs + (d.cut ? ' (cut at the limit)' : ''), read: rec });
     keepSaid(G, { t: t, to: call.name, kind: call.kind, text: d.said, read: rec });
     var r = replyTo(G, call, d.read, t);
+    if (REPLIES && call.thread) {
+      var e = dispatch(G, call, { text: d.said, lines: r.lines, read: d.read, end: r.end });
+      call.draft = null; call.input = '';
+      return { ok: true, readAs: d.read.readAs, read: rec, lines: [], mail: true, due: e.due, delay: e.due - t, end: false };
+    }
     r.lines.forEach(function (l) { them(call, l); });
     call.draft = null; call.input = '';
     if (r.end) { call.over = true; setSays(call, 'Channel closed.'); }
@@ -2190,6 +2379,7 @@
    * be sent a message." It is MAIL: typed, read back, sent, and answered
    * by a letter that arrives later. */
   function mailDelay(G, star) {
+    if (REPLIES) return 2 * oneWay(G, star) + DESK_MIN + 3;
     var here = starOf(G, hereId(G));
     var hops = Math.max(1, Math.ceil(ly(here, star) / HOP_LY));
     if (here && star && here.id === star.id) hops = 1;
@@ -2227,7 +2417,7 @@
    * the model — delivers the same letter (rule 10). The outbox entry keeps
    * the read beside it. */
   function sendMessage(G, target, text, rd, t) {
-    var s = state(G), seq = ++s.seq, id, due, letter;
+    var s = state(G), seq = ++s.seq, id, due, letter, r = null;
     if (target.own) {
       var rec = target.own, F = Flt(), st = starOf(G, rec.star || hereId(G));
       due = t + mailDelay(G, st);
@@ -2245,14 +2435,18 @@
                    body: ['Your message to ' + styled(e) + ' of the ' + (e.ship || 'ship') + ' was refused at the set.',
                           'Reason given: ' + grievance(e, rg) + '.'], kind: 'reply' };
       } else {
-        var r = captainReply(G, e, rd, t, 'letter', seq);
+        r = captainReply(G, e, rd, t, 'letter', seq);
         letter = { id: id, t: due, from: styled(e), place: (e.ship ? e.ship + ', ' : '') + (e.starName || ''),
                    subject: 'Re: your message', body: ['You wrote: "' + text + '"'].concat(r.lines),
                    kind: 'reply', replyTo: { kind: 'captain', key: e.key } };
       }
     }
     var J = Rd(), rec = rd ? (J ? J.stored(rd) : { intent: rd.intent, readAs: rd.readAs, by: rd.by }) : null;
-    s.outbox.push({ due: due, letter: letter, read: rec });
+    var entry = { due: due, letter: letter, read: rec };
+    s.outbox.push(entry);
+    if (REPLIES === 2 && r) {
+      startWriting(G, entry, writingFor(G, { kind: 'captain', key: e.key, name: styled(e), where: e.starName }, rd, text, r.lines, id), r.lines);
+    }
     keepSaid(G, { t: t, to: target.own ? target.own.reg || target.own.name : (target.entry && target.entry.reg), kind: 'letter', text: text, read: rec });
     return { ok: true, due: due, delay: due - t, read: rec };
   }
@@ -2312,6 +2506,7 @@
     }
     r.lines.forEach(function (l) { them(call, l); });
     if (call.over) setSays(call, 'Channel closed.');
+    else if (REPLIES) call.thread = threadOf(call);
     call.input = ''; call.draft = null; call.t0 = G.t || 0;
     R.mode = 'call'; R.call = call;
     bump(G);
@@ -2421,10 +2616,10 @@
     }
     /* 4. Replies that have had time to come back. */
     if (s.outbox.length) {
-      for (i = s.outbox.length - 1; i >= 0; i--) {
-        if (s.outbox[i].due > t) continue;
-        if (post(G, s.outbox[i].letter).ok) out.posted++;
-        s.outbox.splice(i, 1);
+      for (i = 0; i < s.outbox.length; i++) {
+        if (s.outbox[i].due > t || held(s.outbox[i], hooks)) continue;
+        var landed = s.outbox.splice(i--, 1)[0];
+        if (land(G, landed)) out.posted++;
       }
     }
     /* 5. Letters from the seed and the calendar, written when their date
@@ -2691,6 +2886,7 @@
     inbox: '[Tab] inbox / call    [Enter] open    [X] delete    [Esc] leave',
     letter: '[Enter] answer    [C] call back    [X] delete    [Esc] back',
     call: '[Enter] read it back, again to send    [Esc] hang up',
+    mail: '[Enter] read it back, again to send    [Esc] leave: answers go to the inbox',
     unsure: '[Up/Down] pick a reading    [Enter] take it, or send as it stands    [Esc] edit',
     confirm: '[Enter] yes, send it    [Esc] no, edit it',
     over: '[Enter] close',
@@ -2725,7 +2921,8 @@
               ring: G ? ringing(G, t) : null, letter: null, call: null, compose: null,
               /* RULE 9: the footer names the reader, and when the phrase
                * matcher is standing in, why. Always present; draw it. */
-              reader: readerLine() };
+              reader: readerLine(), mail: REPLIES > 0 };
+    if (REPLIES === 2 && Wr()) v.reader += '   ·   ' + Wr().line();
     if (v.mode === 'letter') {
       var L = letterById(G, R.letter);
       if (L) {
@@ -2744,6 +2941,16 @@
                  reader: c.draft ? c.draft.reader : readerName(), hints: c.over ? [] : (c.hints || []),
                  over: !!c.over, keys: c.over ? KEYS.over : KEYS.call };
       draftView(v.call, c.draft);
+      if (c.thread && !c.over) {
+        v.call.transit = transitOf(G, c);
+        if (v.call.keys === KEYS.call) v.call.keys = KEYS.mail;
+        /* With somebody there to answer it, a line that is no question the
+         * radio knows is not a miss: it is talk. */
+        if (REPLIES === 2 && Wr() && Wr().coming() && c.draft && c.draft.read.intent === 'unknown' && (c.kind === 'captain' || c.kind === 'ship' || c.kind === 'power')) {
+          v.call.readAs = 'talk, to be answered in their own words';
+          if (v.call.unsure) v.call.unsure.say = v.call.unsure.choices.length ? 'or did you mean' : 'send it as it stands';
+        }
+      }
       v.keys = v.call.keys;
     } else if (v.mode === 'compose' && R.compose) {
       var m = R.compose, tg = m.target, to = null, delay = null;
@@ -2791,7 +2998,7 @@
    * registered source and stays. */
   function _reset() {
     SOURCES = { inbox: [], calls: [] };
-    NEWS = []; CALENDAR = []; RIVAL_TOPICS = []; WRITER = null; LIVE = {};
+    NEWS = []; CALENDAR = []; RIVAL_TOPICS = []; WRITER = null; LIVE = {}; REPLIES = 0; PENDING = {};
     MODEL = { embed: null, protos: null, name: null, guard: null };
     builtinAnswers();
     GEN++;
@@ -2827,6 +3034,8 @@
     }, said: function (G) { return (G && G.ftl && G.ftl.said) || []; },
     /* knowing a call is waiting */
     waiting: waiting, ringing: ringing, update: update,
+    /* mail mode (2026-12-24, a test) */
+    setReplies: setReplies, replies: function () { return REPLIES; }, HOLD_S: HOLD_S,
     /* seams */
     addNews: addNews, addCalendar: addCalendar, addRivalTopic: addRivalTopic, addAnswer: addAnswer,
     noteFleet: noteFleet, fillStars: fillStars, systemFor: null,
