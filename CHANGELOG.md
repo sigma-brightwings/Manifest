@@ -81,6 +81,34 @@ inside the station", with "the ship firing its thrusters to turn".
 **Saves:** nothing stored changes. A big hull docked in a berth she could not
 have been carried to stays there until she next leaves.
 
+### Added (2026-12-24, you fold her wings)
+
+Astra, of the wide M hulls that fold for a Carrier's berths: "Features like
+opening and closing the wings are things that the player should be able to
+control." They are now yours to work.
+
+- **`Shift`+`Y` in the seat folds her wings, and opens them again**, on the
+  four hulls that have the hinges: the Heron Heavy Shuttle, the Enforcer and
+  the Syndicate Heavy swing their outer wings up, and the Corsair Runner
+  draws hers in, tip section first. Six seconds each way; pressed again
+  part-way, they turn round where they are. There is a button for it on F5's
+  STATUS page too, with an arrow for the way they will go.
+- **Anywhere:** under way, on a clamp or on her gear. From the seat only: on
+  foot you could be standing under one.
+- **It changes her shape and nothing else.** Drag, speed, guns and the berth
+  she is given are the same folded or open; every gun on all four is inboard
+  of the fold. Her wingtip vapour leaves from where the tips are, a suit
+  bumps into the wing where it is, and the Runner's main legs, which hang
+  from the wing that slides, go in with it.
+- The instruments say `WINGS FOLDED` in flight, and nothing while they are
+  open. Any other hull says her wings are fixed, and names the four that fold.
+- **Cost:** a folding hull is cut into its sections once and the pieces are
+  moved, like her landing legs. No mesh is rebuilt while they swing, and a
+  hull with her wings open is drawn exactly as before.
+- **Saves:** additive. A save, and a ship you park, keep her wings as you left
+  them; an older save has them open.
+- **Tests:** `test/wingfold.test.js` (60 checks), in the ships group.
+
 ### Changed (2026-12-24, every ship can see field lines)
 
 Astra: "a ship would by definition have a magnetometer on it. It would need it
