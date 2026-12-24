@@ -2139,8 +2139,10 @@
   }
 
   /* An acceleration in km/s^2 as a pilot reads it: mm/s^2 for a wind,
-   * m/s^2 if it ever got that far. */
+   * m/s^2 if it ever got that far. A magnetar's storm at close quarters
+   * gets past any figure worth printing, like its dose (Stellar.rateText). */
   function fmtWindAcc(a) {
+    if (!(a < 1)) return 'over 1 km/s²';
     var mm = a * 1e6;
     return mm >= 1000 ? (mm / 1000).toFixed(2) + ' m/s²' : mm.toFixed(mm < 10 ? 2 : 1) + ' mm/s²';
   }
@@ -2174,7 +2176,7 @@
       if (calls[c.id]) continue;
       calls[c.id] = G.t;
       say((c.giant ? 'GIANT FLARE STORM' : 'PARTICLE STORM') + ' INBOUND from ' + (c.star.name || 'the star') +
-          '  —  arrives in ' + fmtTime(c.eta) + ', peak ' + c.peak.toFixed(c.peak < 1 ? 2 : 1) + ' P' +
+          '  —  arrives in ' + fmtTime(c.eta) + ', peak ' + St.fluxText(c.peak) +
           '  ·  dock, or get out of its path. A shield takes most of it, never all.', 10);
       HOOKS.sound('warn');
     }
@@ -2192,7 +2194,7 @@
        * call reads the fraction off the ship rather than off a constant. */
       var upNow = s.shield && s.shieldHp > 0;
       var leakNow = St.SHIELD_LEAK / (St.braceOf ? St.braceOf(s) : 1);
-      say('IN THE STORM  —  ' + st.flux.toFixed(st.flux < 1 ? 2 : 1) + ' P' +
+      say('IN THE STORM  —  ' + St.fluxText(st.flux) +
           (upNow ? '  ·  shield taking it, ' + Math.round(leakNow * 100) + '% getting through' : '  ·  no shield: all of it is getting through') +
           '  ·  clear in ' + fmtTime(st.left), 8);
       HOOKS.sound('warn');
@@ -26864,21 +26866,27 @@
         ctx.save();
         ctx.font = 'bold 12px ui-monospace, monospace';
         var rate = rr.pilotRate;
-        var l1 = 'RAD ' + (rate < 0.01 ? (rate * 1000).toFixed(1) + ' mSv/h' : rate.toFixed(rate < 1 ? 3 : 1) + ' Sv/h') +
+        var rSt = global.Stellar;
+        var l1 = 'RAD ' + rSt.rateText(rate) +
                  '  ·  DOSE ' + dose.toFixed(dose < 1 ? 2 : 1) + ' Sv';
         var l2, c2 = '#9fc4d4';
-        if (rex.storm > 0.01) {
+        if (rSt.offScale(rate)) {
+          /* Past the top of the instrument there is one thing to act on,
+           * and it is not a filter: this rate is already behind hers. */
+          l2 = 'LETHAL IN SECONDS  ·  NO FILTER STOPS THIS';
+          c2 = '#ff7a6a';
+        } else if (rex.storm > 0.01) {
           /* What the shield lets in is no longer a constant (2026-12-21:
            * its pips divide the leak, Stellar.braceOf), so it is on the
            * line - the one number that moves when power goes to it. */
-          var rSt = global.Stellar, rLeak = rSt.SHIELD_LEAK / (rSt.braceOf ? rSt.braceOf(G.ship) : 1);
-          l2 = 'IN STORM ' + rex.storm.toFixed(rex.storm < 1 ? 2 : 1) + ' P  ·  ' +
+          var rLeak = rSt.SHIELD_LEAK / (rSt.braceOf ? rSt.braceOf(G.ship) : 1);
+          l2 = 'IN STORM ' + rSt.fluxText(rex.storm) + '  ·  ' +
                (G.ship.shield && G.ship.shieldHp > 0
                  ? 'SHIELD ' + Math.round(100 * G.ship.shieldHp / Combat.MODULES.shield.cap) + '%  ·  ' + Math.round(rLeak * 100) + '% GETS IN'
                  : 'NO SHIELD');
           c2 = '#ff7a6a';
         } else if (soon) {
-          l2 = 'STORM INBOUND  ' + fmtTime(soon.eta) + '  ·  ' + soon.peak.toFixed(soon.peak < 1 ? 2 : 1) + ' P';
+          l2 = 'STORM INBOUND  ' + fmtTime(soon.eta) + '  ·  ' + rSt.fluxText(soon.peak);
           c2 = '#ffd27a';
         } else {
           /* Which filter would help, from what you are taking. */

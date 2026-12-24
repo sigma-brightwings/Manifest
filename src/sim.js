@@ -5506,12 +5506,25 @@
     var myL = R.hullLength ? R.hullLength(ship) : 0.03;
     var rad = myL * 0.12;
     var reach = V.dist(from, ship.pos) + myL;
-    var tether = ship.tether && (ship.tether.key || ship.tether.name);
+    var tether = ship.tether && (ship.tether.key || ship.tether.name), overPad;
     for (var i = 0; i < list.length; i++) {
       var o = list[i];
       if (!o || o.dead || !o.pos || !o.fwd || o.phase === 'jump') continue;
       var size = o.size || 0.03;
       if (V.dist(o.pos, ship.pos) > size + reach) continue;
+      /* SOMEBODY ELSE'S SHIP OVER THE PAD SHE IS LEAVING (2026-12-24). The
+       * timetable moors a ground port's traffic on the pad's own line, nose
+       * up, four tenths of a radius over it (dockPose) - straight above a
+       * hull set down there by the car. A rail ship cannot give way, so she
+       * was held under it for as long as its layover ran. The 30 m hop at
+       * lift-off sometimes carried her past and sometimes did not (Coldwater
+       * Packet at a farm-syn-m port: pinned at 38 m on master). In the
+       * column over her own pad (padWell) the timetable's ships let her by,
+       * until pads are shared out between them. */
+      if (o.route && !o.spec) {
+        if (overPad === undefined) overPad = !!padWell(ship, sys, t);
+        if (overPad) continue;
+      }
       if (skip && (o === skip || o.spec === skip)) continue;
       if (tether && ((o.route && o.route.id === tether) || o.name === tether)) continue;
       /* The ship on your arms is meant to be touching you. */
@@ -6359,15 +6372,15 @@
     if (alt < 0) { groundContact(ship, b, sys, t, bp); return { held: b, pad: pad, landed: true }; }   // arrived too fast to be turned: the rock is there
     return { held: b, pad: pad, alt: o.h };
   }
-  /* Off it: thirty metres up its own line and a walking pace more. The pad
+  /* Off it: up its own line at a walking pace (LIFT_GAP, below). The pad
    * lets go of her until she has been clear away (or drops and raises her
    * gear, or asks for the drive): without that it took her straight back. */
   function leavePad(ship, sys, t) {
     var p = onPad(ship, sys, t);
     if (!p) return null;
     updateLandedShip(ship, sys, t);
-    ship.pos = V.addScaled(ship.pos, ship.up, 0.03);
-    ship.vel = V.addScaled(ship.vel, ship.up, 0.004);
+    ship.pos = V.addScaled(ship.pos, ship.up, LIFT_GAP);
+    ship.vel = V.addScaled(ship.vel, ship.up, LIFT_CLIMB);
     ship.landed = false; ship.landedOn = null; ship.landedAt = null;
     ship.padLeft = p.id; ship.gravHold = null; ship.gravQuietUntil = t + GRAV_QUIET;
     return p;
@@ -6456,6 +6469,20 @@
   function surfaceG(body) {
     return 6.6743e-20 * body.mass / (body.radius * body.radius);     // km/s^2
   }
+  /* SHE LEAVES THE GROUND FROM WHERE SHE STANDS (2026-12-24). Both ways off
+   * a pad (liftOff below, leavePad above) used to put her thirty metres up
+   * in the frame she lifted: seen filming the 1.9.0-a video, and measured
+   * at every kind of ground and sea port, in every hull tried, as exactly
+   * 30.00 m in 16 ms. The thirty dates from when nothing else kept a
+   * lifting hull out of the ground she had just left. Since then `departed`
+   * holds the pad's catch off, padWell keeps the air over a sunk apron air,
+   * and padReturn sets a hop back down - so all she needs is to be clear of
+   * the height she stood at, by more than the rounding of a position in a
+   * wide system (2 mm at 100 AU). The rest of the climb is flown.
+   *
+   * LIFT_CLIMB is the walking pace she always left with: 6 cm in a frame. */
+  var LIFT_GAP = 0.00002;          // km: 2 cm
+  var LIFT_CLIMB = 0.004;          // km/s
   /* Up, if the drive can do it: { ok, accel, g } in km/s^2. */
   function liftOff(ship, sys, t) {
     var at = ship.landedAt, body = at && sys.byId[at.body];
@@ -6473,8 +6500,8 @@
       /* And where the pad is, so the air over it is air (padWell). */
       if (at.padAt) ship.departed.pad = { e: at.padAt.e, n: at.padAt.n, u: at.padAt.u };
     }
-    ship.pos = V.add(ship.pos, V.scale(up, 0.03));
-    ship.vel = V.add(ship.vel, V.scale(up, 0.004));
+    ship.pos = V.add(ship.pos, V.scale(up, LIFT_GAP));
+    ship.vel = V.add(ship.vel, V.scale(up, LIFT_CLIMB));
     ship.landed = false; ship.landedOn = null; ship.landedAt = null;
     /* A grav-drive left on would take her straight back down. */
     ship.gravQuietUntil = t + GRAV_QUIET;
@@ -9796,6 +9823,13 @@
    *       where she is handed over. The car has her stood on the apron
    *       already, so the hold has nowhere to take her.
    *
+   *   a SEA PLATFORM (2026-12-24)
+   *       the deck, where her berth is. Its first leg comes down only as
+   *       far as the open dome, so read as a pad site she was told she was
+   *       "on the pad" hanging over it: 36 m above the deck on an ordinary
+   *       pad and 57 m on a large one. The hold brings her down through
+   *       the dome, which stays open while she is in it (seaDomeTargets).
+   *
    * The collision triangles were tried first and are NOT the answer: a
    * runway's drawn deck is not in them at all (Render.portSegmentHit finds
    * the datum 10 m under her feet there).
@@ -9806,6 +9840,11 @@
     var path = arrivalPath(port, berth);
     var L = path ? legsFor(port, berth) : null;
     if (!path || path.length < 2 || !L || !L.length) return spot;
+    if (port.seaPlatform) {
+      var gbS = groundBasis(port, sys, t);
+      var deck = gbS ? shipArrivalPose(ship, port, sys, t, berth, L.reduce(function (d, l) { return d + l.dur; }, 0)) : null;
+      return deck ? toPortFrame(gbS, V.sub(deck.pos, gbS.entrance.pos)) : spot;
+    }
     var dz = path[0].z - path[1].z;
     var dh = Math.sqrt(Math.pow(path[0].x - path[1].x, 2) + Math.pow(path[0].y - path[1].y, 2));
     if (!(dz > 0 && dz >= 2 * dh)) return spot;                  // a portal
@@ -9892,7 +9931,7 @@
   /* THE AIR OVER THE PAD SHE STOOD ON (2026-12-21). A mountain door's
    * apron is 34 to 67 m under the port's datum, and to checkImpact anything
    * under the datum and outside the shaft is inside the planet: lifted off
-   * the apron (Sim.liftOff puts her 30 m up) she was "landed" again at
+   * the apron (Sim.liftOff put her 30 m up then) she was "landed" again at
    * once, in the air at ground level, or - where the shed happens to reach
    * under the apron - taken for a hull falling down the shaft. Measured on
    * master at every mountain site: caught at every height from the apron
@@ -9907,13 +9946,20 @@
    * art's own collision triangles in 60 kawartha systems, is 40 m (the
    * face behind her at mountain-site-s; 55 and 60 m at -l and -m, open
    * past 200 m on the other bearings). Runways have their tower 45 m off.
+   *
+   * AND A SEA PLATFORM'S DECK (2026-12-24). It was left out because a rig has
+   * no shaft to be lost down - but its deck stands 28 m over the water and
+   * is not ground to checkImpact either, so a hop that settled back went
+   * through the deck and into the sea under it (Kestrel Groundport: R
+   * tapped, 39 m/s into the water, ten points of hull). Its spot is known
+   * the same way, and the same reach is inside its smallest dome (50 m).
    * Returns { port, host, rel, spot } or null. */
   var PAD_WELL_R = 0.04;           // km
   function padWell(ship, sys, t) {
     var d = ship && ship.departed;
     if (!d || !d.surface || !d.pad || ship.arrival || ship.docked || ship.landed) return null;
     var p = sys.byId[d.port];
-    if (!p || !p.surface || p.seaPlatform || !p.parentBody) return null;
+    if (!p || !p.surface || !p.parentBody) return null;
     var gb = groundBasis(p, sys, t);
     if (!gb) return null;
     var rel = toPortFrame(gb, V.sub(ship.pos, gb.entrance.pos));
@@ -9935,7 +9981,7 @@
     var d = ship && ship.departed;
     if (!d || !d.surface || ship.arrival || ship.docked) return null;
     var p = well ? well.port : insideShaft(ship, sys, t, host);
-    if (!p || p.id !== d.port || p.seaPlatform) return null;
+    if (!p || p.id !== d.port || (p.seaPlatform && !well)) return null;
     var gb = groundBasis(p, sys, t);
     if (!gb) return null;
     var rel = toPortFrame(gb, V.sub(ship.pos, gb.entrance.pos));

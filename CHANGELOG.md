@@ -40,6 +40,44 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-24, lifting off, and the radiation panel by a magnetar)
+
+Two things seen while filming the 1.9.0-a video, and three more found looking.
+
+- **No jump at lift-off.** Leaving a pad, open ground or a rock put the ship
+  30 m up in a single frame. She climbs away from where she stands now, at the
+  walking pace she always had. The jump was straight up, at every kind of
+  ground and sea port; from a camera off to one side it reads as a jump across.
+  (`src/sim.js liftOff, leavePad, LIFT_GAP`)
+- **Another ship moored over your pad no longer holds you down.** A ground
+  port's traffic is moored on the pad's own line, above you. The jump
+  sometimes carried you past it, and sometimes you were pinned under it. Ships
+  on the timetable let you by while you are over the pad you are leaving.
+  You can still see them there. (`checkHullImpact`)
+- **A sea platform sets you on its deck.** You were told you were on the pad
+  while hanging over it: 36 m above the deck, 57 m on a large pad.
+  (`padSpotOf`)
+- **A hop off a sea platform comes back down on the deck**, not through it and
+  into the sea. (`padWell, padReturn`)
+- **The radiation panel has a top to its range.** At the surface of the magnetar
+  Ishranen it read `RAD 56560058323242048.0 Sv/h`. Past 10,000 Sv/h it now
+  reads `OFF SCALE`, with `LETHAL IN SECONDS · NO FILTER STOPS THIS` under it
+  in place of the advice to fit a filter. Storms past 100,000 P read the same
+  way, on the panel, in the calls and in the field view. The worst any
+  magnetar or pulsar does at its innermost world in a year, over three
+  galaxies, is a quarter of that, so everywhere you can visit still reads as a
+  number. (`src/stellar.js rateText, fluxText`)
+- **The dose is exactly what it was.** It was right: a magnetar still kills at
+  once from a million kilometres. Nothing changes for crew, shields or storms.
+
+**Tests:** `test/liftoff.test.js` (ground group) and
+`test/radreading.test.js` (core group).
+
+### Saves (lifting off, and the radiation panel)
+
+Nothing to do. A career saved hanging over a sea platform's deck stays there
+until it lifts off.
+
 ### Added (2026-12-24, you fold her wings)
 
 Astra, of the wide M hulls that fold for a Carrier's berths: "Features like
