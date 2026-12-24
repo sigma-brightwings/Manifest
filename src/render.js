@@ -20465,7 +20465,15 @@
    * eye can see shaded apart, and a foot plate - with thickness, an edge
    * as well as a top - and two bolts where it meets the dash. `h` is the
    * housing, corners as mfdCorners gives them. */
-  function drawMfdSupport(ctx, cam, ship, h, footY) {
+  /* `fit` (GLWorld.fittings, 2026-12-23), here and in the parts below: with
+   * the room on the GPU the same polygon goes to the world layer, where a
+   * head in front of it hides it, instead of onto this canvas, which is in
+   * front of every head. `solid` for what stands clear of the slab. */
+  function fitPoly(fit, pts, fill, line, solid) {
+    if (fill) { fit.layer(solid ? 'solid' : 'mark'); fit.poly(pts, fill); }
+    if (line) { fit.layer(solid ? 'trim' : 'mark'); fit.outline(pts, line, 1); }
+  }
+  function drawMfdSupport(ctx, cam, ship, h, footY, fit) {
     var bl = h[3], br = h[2];
     var mx = (bl[0] + br[0]) / 2, my = Math.min(bl[1], br[1]), mz = (bl[2] + br[2]) / 2;
     if (!(my - footY > 0.008)) return;                    // sitting on the dash already
@@ -20474,7 +20482,16 @@
     var nx = -az, nz = ax;                                // across it, toward the pilot or away
     if (nx * -mx + nz * -mz > 0) { nx = -nx; nz = -nz; }  // the back face is the one away from the eye
     var cw = 0.035, cd = 0.025, y1 = my, y0 = footY + 0.012;
-    function P(u, v, y) { return projLocal(cam, ship, [mx + ax * u + nx * v, y, mz + az * u + nz * v]); }
+    function P(u, v, y) {
+      var lp = [mx + ax * u + nx * v, y, mz + az * u + nz * v];
+      return fit ? lp : projLocal(cam, ship, lp);
+    }
+    /* On the world layer, and the HUD behind it cleared off this one. */
+    function face(pts, fill, line) {
+      if (!fit) { fillPoly(ctx, pts, fill, line); return; }
+      fitPoly(fit, pts, fill, line, true);
+      erasePoly(ctx, cam, ship, pts);
+    }
     function quad(pts) { return pts.every(function (p) { return !!p; }) ? pts : null; }
     var front = quad([P(-cw, -cd, y1), P(cw, -cd, y1), P(cw, -cd, y0), P(-cw, -cd, y0)]);
     var sideU = mx < 0 ? cw : -cw;                        // the side turned toward the centre line
@@ -20482,14 +20499,15 @@
     /* The foot: a plate 12 mm thick - its edge toward the eye, then its top. */
     var fb = footY, ft = footY + 0.012;
     var edge = quad([P(-0.08, -0.06, ft), P(0.08, -0.06, ft), P(0.08, -0.06, fb), P(-0.08, -0.06, fb)]);
-    if (edge) fillPoly(ctx, edge, '#0a0f15', 'rgba(140,175,215,0.22)');
+    if (edge) face(edge, '#0a0f15', 'rgba(140,175,215,0.22)');
     var foot = quad([P(-0.08, -0.06, ft), P(0.08, -0.06, ft), P(0.08, 0.06, ft), P(-0.08, 0.06, ft)]);
-    if (foot) fillPoly(ctx, foot, '#151d28', 'rgba(140,175,215,0.30)');
-    if (side) fillPoly(ctx, side, '#0b1118', 'rgba(140,175,215,0.18)');
-    if (front) fillPoly(ctx, front, '#141c27', 'rgba(140,175,215,0.28)');
+    if (foot) face(foot, '#151d28', 'rgba(140,175,215,0.30)');
+    if (side) face(side, '#0b1118', 'rgba(140,175,215,0.18)');
+    if (front) face(front, '#141c27', 'rgba(140,175,215,0.28)');
     [-0.055, 0.055].forEach(function (u) {
       var b = P(u, -0.03, ft + 0.001);
       if (!b) return;
+      if (fit) { fit.layer('trim'); fit.dot(b, 1.4, 'rgba(150,180,215,0.35)'); return; }
       ctx.fillStyle = 'rgba(150,180,215,0.35)';
       ctx.beginPath(); ctx.arc(b.x, b.y, 1.4, 0, K.TAU); ctx.fill();
     });
@@ -20516,6 +20534,17 @@
       ctx.lineWidth = 1;
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  /* Clear this canvas where something of the room's is in front of the glass
+   * (drawCockpitInterior: "the same polygons ERASE"). */
+  function erasePoly(ctx, cam, ship, pts) {
+    var poly = clipProject(cam, localPoly(ship, pts));
+    if (!poly) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    fillPoly(ctx, poly, '#000');
     ctx.restore();
   }
 
@@ -20705,14 +20734,28 @@
      * doing something, and when you actually need a number you drop your
      * eyes to the band. Scenery that happens to be true beats scenery. */
 
+    /* IN THE ROOM, NOT ON THE GLASS (2026-12-23, Astra's playtest: switch
+     * panels painted across the pilot's helmet). Everything from here to the
+     * screens went on this canvas whether the room was on the GPU or not,
+     * and this canvas is on top of the GPU's: whoever stood or sat in front
+     * of a console had its fittings drawn over them. With the room down
+     * there they go down there too (gl.js FITTINGS), in its depth buffer.
+     * Without it, or with a gl.js that has no such pass, this canvas has
+     * the whole room on it and painting in order is still right. With the
+     * bridge door shut between you and all of it, there is nothing to draw. */
+    var fit = gpu && global.GLWorld.fittings && !(opts.clip && !opts.clip.length)
+      ? global.GLWorld.fittings(cam, ship, M) : null;
+
     // Warning and status lamps, on the strip between the glare shield and
     // the screens. Every one of them is driven by the real ship.
-    lampRow(ctx, cam, ship, spec);
+    lampRow(ctx, cam, ship, spec, fit);
 
     // Screws down the fold of the glare shield: four dots, and the cheapest
     // thing in here that says "assembled" rather than "modelled".
     for (i = 0; i < 4; i++) {
-      var sp = projLocal(cam, ship, dashPoint(0.09 + i * 0.273, 0.028, spec));
+      var sl = dashPoint(0.09 + i * 0.273, 0.028, spec);
+      if (fit) { fit.layer('wide'); fit.dot(sl, 1.4, 'rgba(150,180,215,0.30)'); continue; }
+      var sp = projLocal(cam, ship, sl);
       if (!sp) continue;
       ctx.fillStyle = 'rgba(150,180,215,0.30)';
       ctx.beginPath(); ctx.arc(sp.x, sp.y, 1.4, 0, K.TAU); ctx.fill();
@@ -20721,9 +20764,9 @@
     /* Greebles and accent light, BEFORE the screens: every screen stands in
      * front of the slab behind it, so it must also be painted after what is
      * bolted to that slab. */
-    drawAccentStrips(ctx, cam, ship, spec);
-    drawGreebles(ctx, cam, ship, spec, w, h);
-    drawCapacitorBank(ctx, cam, ship);
+    drawAccentStrips(ctx, cam, ship, spec, fit);
+    drawGreebles(ctx, cam, ship, spec, w, h, fit);
+    drawCapacitorBank(ctx, cam, ship, spec, fit);
 
     var mfds = [], emitters = [];
     for (i = 0; i < MFD_MOUNTS.length; i++) {
@@ -20738,18 +20781,24 @@
        * (mfdLayout) is visibly held up, and none of them floats. */
       if (spec && Math.abs(mt.bearing) < 60 * Math.PI / 180) {
         var hs = mfdCorners(mt, 0.022, spec);
-        drawMfdSupport(ctx, cam, ship, hs, dashYAt(cockpitGeometry(spec), (hs[2][2] + hs[3][2]) / 2));
+        drawMfdSupport(ctx, cam, ship, hs, dashYAt(cockpitGeometry(spec), (hs[2][2] + hs[3][2]) / 2), fit);
       }
-      var bez = projQuad.apply(null,
-        [cam, ship].concat(mfdCorners(mt, 0.022, spec)));
-      if (bez) fillPoly(ctx, bez, '#0a0f16', 'rgba(140,175,215,0.30)');
+      var hc = mfdCorners(mt, 0.022, spec);
+      if (fit) {
+        fitPoly(fit, hc, '#0a0f16', 'rgba(140,175,215,0.30)', true);
+        erasePoly(ctx, cam, ship, hc);
+      } else {
+        var bez = projQuad.apply(null, [cam, ship].concat(hc));
+        if (bez) fillPoly(ctx, bez, '#0a0f16', 'rgba(140,175,215,0.30)');
+      }
 
       var quad = projQuad.apply(null, [cam, ship].concat(mfdCorners(mt, 0, spec)));
       if (!quad) continue;
 
       // Unlit backing, so a panel the caller declines to fill still reads as
       // a screen that is off rather than as a hole in the dashboard.
-      fillPoly(ctx, quad, '#050a0e');
+      if (fit) { fit.layer('trim'); fit.poly(mfdCorners(mt, 0, spec), '#050a0e'); }
+      else fillPoly(ctx, quad, '#050a0e');
 
       var b = polyBounds(quad);
       /* WORLD corners as well as screen ones. The GPU path needs the panel
@@ -20769,9 +20818,9 @@
        * would be hidden behind the console it is mounted in unless the
        * console has a hole where the screen goes. `destination-out` clears
        * the 2D layer to transparent inside the quad, and the textured quad
-       * shows through it. The housing, bezel and stalk above stay 2D: they
-       * are opaque furniture and were never the thing that skewed. */
-      if (mfdGpu(panel)) {
+       * shows through it. (With `fit` the housing is down there with the
+       * glass, and its whole outline has been cleared already.) */
+      if (mfdGpu(panel) && !fit) {
         ctx.save();
         ctx.globalCompositeOperation = 'destination-out';
         ctx.fillStyle = '#000';
@@ -20835,10 +20884,26 @@
     }
   }
 
+  /* Light spilt round a quad on the panel it lies on (gl.js FIT.glow). */
+  function fitGlow(fit, q, rad, css) {
+    var u = [0, 0, 0], v = [0, 0, 0], c = [0, 0, 0], k, lu = 0, lv = 0, d = 0;
+    for (k = 0; k < 3; k++) {
+      u[k] = q[1][k] - q[0][k]; v[k] = q[3][k] - q[0][k];
+      c[k] = (q[0][k] + q[1][k] + q[2][k] + q[3][k]) / 4; lu += u[k] * u[k];
+    }
+    lu = Math.sqrt(lu) || 1;
+    for (k = 0; k < 3; k++) { u[k] /= lu; d += u[k] * v[k]; }
+    for (k = 0; k < 3; k++) { v[k] -= u[k] * d; lv += v[k] * v[k]; }
+    lv = Math.sqrt(lv) || 1;
+    for (k = 0; k < 3; k++) v[k] /= lv;
+    fit.layer('mark');
+    fit.glow(c, u, v, rad, css);
+  }
+
   /* Eight lamps across the console, on the lip just behind the screens.
    * Colour is state, not decoration — a dark lamp means that system has
    * nothing to say. */
-  function lampRow(ctx, cam, ship, spec) {
+  function lampRow(ctx, cam, ship, spec, fit) {
     var fuelFrac = ship.fuelCap ? ship.fuel / ship.fuelCap : 1;
     var thrFrac = ship.thrusterCap ? ship.thrusterFuel / ship.thrusterCap : 1;
     var hullHurt = ship.hullMax ? ship.hull < ship.hullMax * 0.999 : false;
@@ -20863,9 +20928,17 @@
     ];
     for (var i = 0; i < lamps.length; i++) {
       var s0 = 0.055 + i * 0.114;
-      var q = projQuad(cam, ship,
-        dashPoint(s0, 0.325, spec), dashPoint(s0 + 0.062, 0.325, spec),
-        dashPoint(s0 + 0.062, 0.385, spec), dashPoint(s0, 0.385, spec));
+      var lq = [dashPoint(s0, 0.325, spec), dashPoint(s0 + 0.062, 0.325, spec),
+                dashPoint(s0 + 0.062, 0.385, spec), dashPoint(s0, 0.385, spec)];
+      if (fit) {
+        if (overSlot(s0, s0 + 0.062, spec)) erasePoly(ctx, cam, ship, lq);
+        fitPoly(fit, lq, lamps[i], 'rgba(10,14,20,0.85)');
+        /* The same spill, lying on the dash: as far as the lamp's longer
+         * side and six tenths of it again. */
+        if (lamps[i] !== OFF) fitGlow(fit, lq, 1.6 * Math.max(dist3(lq[0], lq[1]), dist3(lq[0], lq[3])), 'rgba(255,255,255,0.10)');
+        continue;
+      }
+      var q = projQuad(cam, ship, lq[0], lq[1], lq[2], lq[3]);
       if (!q) continue;
       fillPoly(ctx, q, lamps[i], 'rgba(10,14,20,0.85)');
       if (lamps[i] === OFF) continue;
@@ -20997,8 +21070,12 @@
 
   /* A surface as a function of (u, v), so a block can be laid out once in
    * flat coordinates and land on whichever slab it was given. Exactly ON
-   * the slab: the interior is painted in order on the 2D canvas, so a block
-   * drawn after its surface is in front of it with no depth to fight. */
+   * the slab. This used to say why that was safe: the interior was painted
+   * in order on the 2D canvas, with no depth to fight. That stopped being
+   * so when the room moved to the GPU, and the fittings stayed up here over
+   * everybody's heads for two months (2026-12-23). They are in the room's
+   * depth now, and what keeps them off the slab is gl.js's `mark` layer, a
+   * few millimetres of bias; the 2D path still paints in order. */
   /* The surfaces are the room's own (cockpitGeometry), so a greeble lands on
    * the slab the GPU draws, scaled with the hull. Without a spec, the
    * Talon's, as before. */
@@ -21051,6 +21128,19 @@
                      (a[2] - b[2]) * (a[2] - b[2]));
   }
 
+  /* Does something from `s0` to `s1` across the dash stand over the slot for
+   * the floor window, even in part? The slabs drawCockpitInterior erases stop
+   * at the slot. While a fitting was painted on this canvas that did not
+   * matter; once it was in the room (2026-12-23, from Astra's playtest)
+   * whatever this canvas shows through that window - the slipspace tunnel,
+   * all of it - lay over the half of the switch panel that stands proud of
+   * the edge, and cut it on the slant. So those are cleared one by one
+   * (erasePoly). */
+  function overSlot(s0, s1, spec) {
+    var sl = (spec && spec.slot) || [SLOT_S0, SLOT_S1];
+    return s1 > sl[0] && s0 < sl[1];
+  }
+
   var BIND_SOURCES = ['throttle', 'fuel', 'mass', 'hull', 'shield'];
 
   /* The layout: a flat list of quads, each with how to colour it. Built once
@@ -21095,6 +21185,9 @@
                       rad: Math.max(dist3(cen, at(b[0], b[1])), dist3(cen, at(b[2], b[3])),
                                     dist3(cen, at(b[2], b[1])), dist3(cen, at(b[0], b[3]))),
                       colour: style.accent };
+        /* Hanging over the edge of the floor window: drawGreebles clears the
+         * 2D canvas under it, since no slab does. */
+        block.over = reg.surf === 'dash' && overSlot(b[0], b[2], spec);
         blocks.push(block);
 
         /* In block-local (a, b) in [0,1]^2. */
@@ -21364,8 +21457,11 @@
    *     Anything straddling the eye plane falls back to clipProject.
    *   - ONE FILL PER COLOUR. Quads are gathered by colour into one path
    *     each, two layers deep (back plates, then what is on them), so a
-   *     frame costs a few dozen fills however many LEDs are lit. */
-  function drawGreebles(ctx, cam, ship, spec, w, h) {
+   *     frame costs a few dozen fills however many LEDs are lit.
+   *
+   * On the GPU (`fit`, 2026-12-23) only the first of the three is needed:
+   * the card projects, and a colour is four bytes on a corner. */
+  function drawGreebles(ctx, cam, ship, spec, w, h, fit) {
     var lay = greebleLayout(ship, spec);
     var now = (global.performance && global.performance.now) ? global.performance.now() / 1000 : 0;
     var read = greebleReadings(ship);
@@ -21413,6 +21509,7 @@
         bk._sx = null;
       }
       visible.push(bk);
+      if (fit) continue;
       for (var j = 0; j < bk.items.length; j++) {
         var it = bk.items[j];
         var poly = project(it.pts);
@@ -21423,6 +21520,51 @@
         (layer[fill] = layer[fill] || []).push(poly);
         if (it.line) (strokes[it.line] = strokes[it.line] || []).push(poly);
       }
+    }
+
+    /* THE SPILL is one additive wash per VISIBLE block, scaled by how much
+     * of it is lit this frame. Only a full colour counts as lit (see
+     * calmGreebles: a lamp that says nothing is drawn translucent). */
+    var a = 0;
+    function spill(b) {
+      if (!b.lit.length || b._sx === null) return null;
+      var litN = 0, colour = null;
+      for (var l = 0; l < b.lit.length; l++) {
+        var cl = b.lit[l]._lit;
+        if (cl && cl.charAt(0) === '#') { litN++; colour = colour || cl; }
+      }
+      a = Math.min(0.16, 0.04 + 0.12 * litN / b.lit.length);
+      return litN ? colour : null;
+    }
+
+    if (fit) {
+      /* The painter's order, in the room: every plate, every seam, then
+       * what is mounted on them, then the light they spill. */
+      fit.layer('mark');
+      var p, n, m, items, gi;
+      for (n = 0; n < visible.length; n++) {
+        if (visible[n].over) erasePoly(ctx, cam, ship, visible[n].items[0].pts);     // its back plate
+      }
+      for (p = 0; p < 3; p++) {
+        for (n = 0; n < visible.length; n++) {
+          items = visible[n].items;
+          for (m = 0; m < items.length; m++) {
+            gi = items[m];
+            if (p === 1) { if (gi.line) fit.outline(gi.pts, gi.line, 1); continue; }
+            if ((gi.layer === 0) !== (p === 0)) continue;
+            if (gi.led) gi._lit = ledColour(gi, now, read);
+            fit.poly(gi.pts, gi.led ? gi._lit || LED_OFF : gi.fill);
+          }
+        }
+      }
+      for (n = 0; n < visible.length; n++) {
+        var lb = visible[n], lc = spill(lb);
+        if (!lc) continue;
+        /* The 2D wash is held between 14 and 160 pixels across the block;
+         * the same here, in metres at this distance. */
+        fitGlow(fit, lb.items[0].pts, lb.rad * Math.max(14, Math.min(160, lb._rp * 1.5)) / Math.max(1e-6, lb._rp), hexA(lc, a.toFixed(3)));
+      }
+      return;
     }
 
     ctx.save();
@@ -21445,20 +21587,11 @@
       ctx.fillStyle = col; ctx.fill();
     }
 
-    /* The spill: one additive gradient per VISIBLE block, scaled by how much
-     * of it is lit this frame. */
     ctx.globalCompositeOperation = 'lighter';
     for (i = 0; i < visible.length; i++) {
-      var vb = visible[i];
-      if (!vb.lit.length || vb._sx === null) continue;
-      var litN = 0, colour = null;
-      for (var l = 0; l < vb.lit.length; l++) {
-        var cl = vb.lit[l]._lit;
-        if (cl && cl.charAt(0) === '#') { litN++; colour = colour || cl; }
-      }
-      if (!litN) continue;
+      var vb = visible[i], colour = spill(vb);
+      if (!colour) continue;
       var rad = Math.max(14, Math.min(160, vb._rp * 1.5));
-      var a = Math.min(0.16, 0.04 + 0.12 * litN / vb.lit.length);
       var gr = ctx.createRadialGradient(vb._sx, vb._sy, 0, vb._sx, vb._sy, rad);
       gr.addColorStop(0, hexA(colour, a));
       gr.addColorStop(1, hexA(colour, 0));
@@ -21471,8 +21604,22 @@
   /* An accent strip along the fold of the glare shield, in the hull's own
    * colour, split around the floor-window slot. The one bit of the new
    * lighting you can see looking straight ahead. */
-  function drawAccentStrips(ctx, cam, ship, spec) {
+  function drawAccentStrips(ctx, cam, ship, spec, fit) {
     var style = greebleStyle(ship);
+    if (fit) {
+      /* Light, so it adds, and wider than a pixel: thin quads (FIT.line). */
+      var slt = (spec && spec.slot) || [SLOT_S0, SLOT_S1];
+      fit.layer('wide');
+      [[0.02, slt[0] - 0.01], [slt[1] + 0.01, 0.98]].forEach(function (sp) {
+        var f0 = dashPoint(sp[0], 0.045, spec), f1 = dashPoint(sp[1], 0.045, spec);
+        fit.line(f0, f1, hexA(style.accent, 0.18), 6, true);
+        fit.line(f0, f1, hexA(style.accent, 0.75), 1.4, true);
+      });
+      slt.forEach(function (x) {
+        fit.line(dashPoint(x, 0.08, spec), dashPoint(x, 0.95, spec), hexA(style.accent, 0.5), 1.2, true);
+      });
+      return;
+    }
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
@@ -21511,7 +21658,10 @@
    * through a dull red to nothing over its three seconds, with the glow
    * spilling onto the panel round them. */
   var CAP_BANK = { s0: 0.855, s1: 0.965, t0: 0.50, t1: 0.66 };
-  function drawCapacitorBank(ctx, cam, ship) {
+  function capHeat(k) {
+    return 'rgba(255,' + Math.round(40 + 120 * k) + ',' + Math.round(20 + 30 * k) + ',' + (0.25 + 0.7 * k).toFixed(3) + ')';
+  }
+  function drawCapacitorBank(ctx, cam, ship, spec, fit) {
     var cg = ship && ship.capGlow;
     if (!cg || !cg.fitted) return;
     var k = Math.max(0, Math.min(1, cg.k || 0));
@@ -21520,16 +21670,26 @@
     var centres = [];
     for (var i = 0; i < cans; i++) {
       var s0 = CAP_BANK.s0 + ds * (i + 0.14), s1 = CAP_BANK.s0 + ds * (i + 0.86);
-      var pts = [dashPoint(s0, CAP_BANK.t0), dashPoint(s1, CAP_BANK.t0),
-                 dashPoint(s1, CAP_BANK.t1), dashPoint(s0, CAP_BANK.t1)];
+      /* On THIS hull's dash (2026-12-23). It asked for the Talon's
+       * whatever she was, which only ever put the cans a little off on the
+       * 2D canvas; in the room's depth they would be inside the console of
+       * every bigger bridge. */
+      var pts = [dashPoint(s0, CAP_BANK.t0, spec), dashPoint(s1, CAP_BANK.t0, spec),
+                 dashPoint(s1, CAP_BANK.t1, spec), dashPoint(s0, CAP_BANK.t1, spec)];
+      if (fit) {
+        fitPoly(fit, pts, '#262c33');
+        if (k > 0.01) fitPoly(fit, pts, capHeat(k));
+        fitPoly(fit, pts, null, 'rgba(140,160,190,0.35)');
+        if (k > 0.01) fitGlow(fit, pts, 1.3 * (dist3(pts[0], pts[1]) + dist3(pts[1], pts[2])), 'rgba(255,70,40,' + (0.35 * k).toFixed(3) + ')');
+        continue;
+      }
       var poly = clipProject(cam, localPoly(ship, pts));
       if (!poly || poly.length < 3) continue;
       /* The can, then its band of heat, then a strap across it. */
       ctx.fillStyle = '#262c33';
       ctx.beginPath(); tracePath(ctx, poly); ctx.fill();
       if (k > 0.01) {
-        ctx.fillStyle = 'rgba(255,' + Math.round(40 + 120 * k) + ',' + Math.round(20 + 30 * k) + ',' +
-                        (0.25 + 0.7 * k).toFixed(3) + ')';
+        ctx.fillStyle = capHeat(k);
         ctx.beginPath(); tracePath(ctx, poly); ctx.fill();
       }
       ctx.strokeStyle = 'rgba(140,160,190,0.35)';
