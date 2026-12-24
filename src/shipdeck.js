@@ -2111,16 +2111,191 @@
     var steps = STOW[hullId];
     if (!steps) return m;
     steps.forEach(function (st) { m = stowStep(stowStep(m, st, 1), st, -1); });
-    /* Only the vertices a triangle still uses: what was moved is left
-     * behind where it was, and would count in her size. */
-    var map = {}, v = [];
-    var f = m.f.map(function (tri) {
+    return usedOnly(m);
+  }
+  /* Only the vertices a triangle still uses: what was moved is left
+   * behind where it was, and would count in her size. */
+  function usedOnly(m) {
+    var map = {}, v = [], out = {}, k;
+    for (k in m) out[k] = m[k];
+    out.f = m.f.map(function (tri) {
       return tri.map(function (i) {
         if (map[i] === undefined) { map[i] = v.length; v.push(m.v[i]); }
         return map[i];
       });
     });
-    return { v: v, f: f, c: m.c };
+    out.v = v;
+    return out;
+  }
+  /* ---- AND FOLDED BY HER PILOT (2026-12-24) -------------------------------
+   * Astra, of the four hulls above: "Features like opening and closing the
+   * wings are things that the player should be able to control." So the same
+   * fold, on her own ship, at the pilot's word (main.js toggleWings,
+   * Shift+Y), and MOVING: a berth only ever wanted the two ends of it.
+   *
+   * stowMesh makes a new mesh, and a new mesh is a new upload to the card.
+   * Fine once for a hull on a platform; every frame of a wing in motion it
+   * is a hull's worth of triangles rebuilt and sent. So she is cut up ONCE,
+   * at every line the steps fold or slide on, into her body and a section
+   * per side per line, each a mesh that never changes again (wingRig). A
+   * wing part-way is those same meshes drawn at another place and angle
+   * (wingPose), the way her landing legs are.
+   *
+   * Every section stays in the HULL's axes rather than its hinge's, so the
+   * plating the shader lays on it (render.js pushShipSurface, off the
+   * mesh's own coordinates) runs across the cut unbroken with her wings
+   * open, and does not jump as they start to move.
+   *
+   * At full travel this is stowMesh's shape exactly (test/wingfold.test.js),
+   * so she looks the same flown folded as stood on a berth. */
+  var WING_CAP = '#23282e';              // the rib you see in an open hinge
+  function wingHow(hullId) {
+    var st = STOW[hullId];
+    return !st ? null : st[0].fold ? 'up' : 'in';
+  }
+  /* The lines she is cut on, in metres out from her middle AS SHE FLIES. A
+   * step's `at` is where the line is once the steps before it have moved:
+   * the Runner's second and third are both 11.25 m, with 1.3 and then 5.0 m
+   * of wing already slid in past it. */
+  function wingLines(hullId) {
+    var slid = 0;
+    return (STOW[hullId] || []).map(function (st) { var x = st.at + slid; slid += st.slide || 0; return x; });
+  }
+  function cutPoly(P, s, h) {
+    var lo = [], hi = [], on = [];
+    for (var i = 0; i < P.length; i++) {
+      var A = P[i], B = P[(i + 1) % P.length], a = s * A[0] - h, b = s * B[0] - h;
+      if (a <= 0) lo.push(A);
+      if (a >= 0) hi.push(A);
+      if ((a < 0 && b > 0) || (a > 0 && b < 0)) {
+        var t = a / (a - b), X = [s * h, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t];
+        lo.push(X); hi.push(X); on.push(X);
+      }
+    }
+    return { lo: lo.length > 2 ? lo : null, hi: hi.length > 2 ? hi : null, on: on };
+  }
+  /* The rib across a cut: the edges the hinge line made, joined end to end
+   * into outlines, each fanned from its middle (measured on all four hulls:
+   * every outline is a closed, four-cornered box). Without it an open hinge
+   * looks straight into a hollow wing. */
+  function capCut(m, edges) {
+    var left = edges.slice(), eps = 1e-6;
+    function near(a, b) { return Math.abs(a[1] - b[1]) < eps && Math.abs(a[2] - b[2]) < eps; }
+    while (left.length) {
+      var e = left.pop(), ring = [e[0], e[1]], grew = true;
+      while (grew && !near(ring[0], ring[ring.length - 1])) {
+        grew = false;
+        for (var i = 0; i < left.length; i++) {
+          var end = ring[ring.length - 1], f = left[i];
+          var nx = near(f[0], end) ? f[1] : near(f[1], end) ? f[0] : null;
+          if (nx) { ring.push(nx); left.splice(i, 1); grew = true; break; }
+        }
+      }
+      if (!near(ring[0], ring[ring.length - 1]) || ring.length < 4) continue;   // not an outline: leave it open
+      ring.pop();
+      var c = [ring[0][0], 0, 0], n = m.v.length;
+      ring.forEach(function (p) { c[1] += p[1] / ring.length; c[2] += p[2] / ring.length; });
+      m.v.push(c);
+      ring.forEach(function (p) { m.v.push(p); });
+      for (var k = 0; k < ring.length; k++) { m.f.push([n, n + 1 + k, n + 1 + (k + 1) % ring.length]); m.c.push(WING_CAP); }
+    }
+  }
+  /* `m` is a mesh in her own axes, `mPer` how many metres one of its units
+   * is (her length, for a model of unit length). Null for a hull whose
+   * wings are fixed. { body, panels: [{ side, n, hinge, mesh }], lines }:
+   * `n` how many of the steps move that section (its place out along the
+   * wing), `hinge` how high the fold line is (the top of the wing there, as
+   * stowStep has it), in metres. */
+  function wingRig(m, hullId, mPer) {
+    var lines = wingLines(hullId);
+    if (!lines.length || !m || !m.f) return null;
+    var body = { v: m.v.slice(), f: [], c: [] }, secs = {}, k;
+    for (k in m) if (k.charAt(0) !== '_' && !(k in body)) body[k] = m[k];
+    function sec(s, n) {
+      var id = s + '|' + n;
+      return secs[id] || (secs[id] = { side: s, n: n, hinge: null, mesh: { v: [], f: [], c: [] }, inner: [], outer: [] });
+    }
+    function put(to, P, col) {
+      var n = to.v.length;
+      P.forEach(function (p) { to.v.push(p); });
+      for (var i = 1; i + 1 < P.length; i++) { to.f.push([n, n + i, n + i + 1]); to.c.push(col); }
+    }
+    var root = { '1': [], '-1': [] }, first = lines[0] / mPer;
+    m.f.forEach(function (f, fi) {
+      var col = m.c ? m.c[fi] : null, P = f.map(function (i) { return m.v[i]; });
+      var far = 0;
+      P.forEach(function (p) { far = Math.max(far, Math.abs(p[0])); });
+      if (far <= first) { body.f.push(f); body.c.push(col); return; }
+      /* What is outboard of her first line, a side at a time; what is left
+       * is her body (a plate right across her is cut on both sides). */
+      [1, -1].forEach(function (s) {
+        if (!P) return;
+        var r = cutPoly(P, s, first), Q = r.hi;
+        P = r.lo;
+        if (r.on.length === 2) { root[s].push(r.on); sec(s, 1).inner.push(r.on); }
+        for (var n = 1; n < lines.length && Q; n++) {
+          var q = cutPoly(Q, s, lines[n] / mPer);
+          if (q.on.length === 2) { sec(s, n).outer.push(q.on); sec(s, n + 1).inner.push(q.on); }
+          if (q.lo) put(sec(s, n).mesh, q.lo, col);
+          Q = q.hi;
+        }
+        if (Q) put(sec(s, lines.length).mesh, Q, col);
+      });
+      if (P) put(body, P, col);
+    });
+    capCut(body, root[1]); capCut(body, root[-1]);
+    var panels = Object.keys(secs).sort().map(function (id) {
+      var q = secs[id], hy = -Infinity;
+      q.inner.forEach(function (e) { hy = Math.max(hy, e[0][1], e[1][1]); });
+      capCut(q.mesh, q.inner); capCut(q.mesh, q.outer);
+      return { side: q.side, n: q.n, hinge: isFinite(hy) ? hy * mPer : 0, mesh: q.mesh };
+    }).filter(function (q) { return q.mesh.f.length; });
+    return { hullId: hullId, body: usedOnly(body), panels: panels, lines: lines, mPer: mPer };
+  }
+  /* How far each step has gone at `t` of the whole travel, 0 to 1. Tips
+   * first: a telescoping wing draws its last section into the one inside
+   * it, and that pair into the next. Each starts when the one outboard of
+   * it is half way, and eases in and out, so nothing starts or stops dead. */
+  function wingPhase(count, i, t) {
+    var d = 2 / (count + 1), u = Math.max(0, Math.min(1, (t - (count - 1 - i) * d / 2) / d));
+    return u * u * (3 - 2 * u);
+  }
+  /* Where a section is at `t`: a point of her at (x, y) is drawn at
+   * (x cos - y sin + tx, x sin + y cos + ty), in metres. The steps in
+   * stowStep's order and its arithmetic, each as far as it has gone. */
+  function wingPose(hullId, side, n, hinge, t) {
+    var steps = STOW[hullId] || [], th = 0, tx = 0, ty = 0;
+    for (var i = 0; i < n && i < steps.length; i++) {
+      var st = steps[i], u = wingPhase(steps.length, i, t);
+      if (st.slide) { tx -= side * st.slide * u; ty += 0.04 * u; continue; }
+      var a = side * st.fold * Math.PI / 180 * u, co = Math.cos(a), si = Math.sin(a);
+      var px = side * st.at, dx = tx - px, dy = ty - hinge;
+      tx = px + dx * co - dy * si; ty = hinge + dx * si + dy * co; th += a;
+    }
+    return { ang: th, cos: Math.cos(th), sin: Math.sin(th), tx: tx, ty: ty };
+  }
+  /* Her whole mesh with her wings at `t`, as one mesh: what a suit bumps
+   * into and a walker ducks under. Never what is drawn. */
+  function wingSolid(rig, t) {
+    var out = { v: rig.body.v.slice(), f: rig.body.f.slice(), c: rig.body.c.slice() }, k;
+    for (k in rig.body) if (!(k in out)) out[k] = rig.body[k];
+    rig.panels.forEach(function (q) {
+      var p = wingPose(rig.hullId, q.side, q.n, q.hinge, t), n = out.v.length, x = p.tx / rig.mPer, y = p.ty / rig.mPer;
+      q.mesh.v.forEach(function (v) { out.v.push([v[0] * p.cos - v[1] * p.sin + x, v[0] * p.sin + v[1] * p.cos + y, v[2]]); });
+      q.mesh.f.forEach(function (f, i) { out.f.push([f[0] + n, f[1] + n, f[2] + n]); out.c.push(q.mesh.c[i]); });
+    });
+    return out;
+  }
+  /* A thing bolted to her at `x` metres out (a landing leg's hinge): how
+   * far it is carried sideways, in metres. The Runner's main legs hang
+   * from the section of wing that slides, 10.5 m out, so they ride in with
+   * it. Sideways only: the hand's breadth a section lifts to clear the
+   * one it slides into would hang her feet off the ground. A fold carries
+   * no legs, and says 0. */
+  function wingCarry(hullId, x, t) {
+    if (wingHow(hullId) !== 'in' || !(t > 0)) return 0;
+    var n = wingLines(hullId).filter(function (h) { return Math.abs(x) > h; }).length;
+    return n ? wingPose(hullId, x < 0 ? -1 : 1, n, 0, t).tx : 0;
   }
   /* Her extent, { w, h, l } in metres, of a mesh in metres. */
   function meshSize(m) {
@@ -7431,7 +7606,7 @@
     meshes: meshes, frame: frame,
     stationScreen: stationScreen, STATION_SCREEN_PX: STATION_SCREEN_PX,
     lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, RADIO: RADIO, RADIO_H: RADIO_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
-    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, liftStops: liftStops, hoistStops: hoistStops, hoistY: hoistY, berthTop: berthTop, berthSend: berthSend, berthStep: berthStep, berthSecs: berthSecs, berthState: berthState, stowState: stowState, stowSend: stowSend, stowTick: stowTick, stowSecs: stowSecs, stowWhere: stowWhere, STOW_SPEED: STOW_SPEED, CMD: CMD, fleetConsole: fleetConsole, fleetConsoleMesh: fleetConsoleMesh, LAUNCH: LAUNCH, BERTH_NAME: BERTH_NAME, STOW: STOW, STOW_W: STOW_W, stowMesh: stowMesh, meshSize: meshSize, HOIST_SPEED: HOIST_SPEED, PLATFORM_T: PLATFORM_T, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME, STACK: STACK, STACK_NAME: STACK_NAME,
+    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, liftStops: liftStops, hoistStops: hoistStops, hoistY: hoistY, berthTop: berthTop, berthSend: berthSend, berthStep: berthStep, berthSecs: berthSecs, berthState: berthState, stowState: stowState, stowSend: stowSend, stowTick: stowTick, stowSecs: stowSecs, stowWhere: stowWhere, STOW_SPEED: STOW_SPEED, CMD: CMD, fleetConsole: fleetConsole, fleetConsoleMesh: fleetConsoleMesh, LAUNCH: LAUNCH, BERTH_NAME: BERTH_NAME, STOW: STOW, STOW_W: STOW_W, stowMesh: stowMesh, wingHow: wingHow, wingLines: wingLines, wingRig: wingRig, wingPhase: wingPhase, wingPose: wingPose, wingSolid: wingSolid, wingCarry: wingCarry, meshSize: meshSize, HOIST_SPEED: HOIST_SPEED, PLATFORM_T: PLATFORM_T, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME, STACK: STACK, STACK_NAME: STACK_NAME,
     CAR_H: CAR_H, HANGAR: HANGAR,
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,
     doorById: doorById, roomByKind: roomByKind,
