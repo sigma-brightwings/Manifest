@@ -6180,8 +6180,13 @@
         var la = li / lamps * Math.PI * 2;
         merge(m, box(0.0011, 0.0011, 0.0005), p.x + Math.cos(la) * lr, p.y + Math.sin(la) * lr, D + 0.0005, 1, lc);
       }
-      mergeTurned(m, box(R * 0.42, R * 0.05, 0.0003), p.x, p.y, D + 0.0003, a, PAINT);
-      mergeTurned(m, box(R * 0.05, R * 0.42, 0.0003), p.x, p.y, D + 0.0003, a, PAINT);
+      /* PAINT, NOT A SLAB (2026-12-23, Astra's playtest): it was a box 60 cm
+       * thick, which nobody saw while hulls and walkers stood metres under
+       * the deck; standing on it you were in yellow to the knee. Four
+       * centimetres now, and its underside a centimetre off the deck so the
+       * two are never in one plane. */
+      mergeTurned(m, box(R * 0.42, R * 0.05, 0.00002), p.x, p.y, D + 0.00003, a, PAINT);
+      mergeTurned(m, box(R * 0.05, R * 0.42, 0.00002), p.x, p.y, D + 0.00003, a, PAINT);
 
       /* THE TUBE: from the hub's wall to the drum, a covered walkway on two
        * trestles standing in the sea, with a lit window strip down each
@@ -6199,7 +6204,10 @@
                   side, upv, dir, '!#d9b27a');
       });
       /* Its floor deck, the girder it rides on and the trestles. */
-      mergeAxes(m, box(SEA_TUBE_R * 1.2, 0.0012, len / 2), [c * mid, s * mid, D - 0.0006],
+      /* Its top 60 cm under the deck (2026-12-23): it was 60 cm over it, and
+       * the floor you walk in the tube is laid at the deck, where your ship
+       * stands - so the girder was the floor you saw. */
+      mergeAxes(m, box(SEA_TUBE_R * 1.2, 0.0012, len / 2), [c * mid, s * mid, D - 0.0018],
                 side, upv, dir, DARK);
       [0.33, 0.67].forEach(function (f) {
         var r0 = start + len * f, top = D - 0.0012, bot = -SEA_COL_DOWN, hz = (top - bot) / 2;
@@ -6295,6 +6303,44 @@
      * is measured from the top of the drum. */
     SEA_PETAL_CACHE[key] = m;
     return m;
+  }
+
+  /* HOW MUCH OF A SHUT DOME A SHIP FILLS, standing on the deck at the pad's
+   * middle: 1 is touching the inside skin (2026-12-23, Astra's playtest; see
+   * Sim.seaDomeFits). The skin is an ellipsoid on top of the drum, so for a
+   * point of hers r out and z over the drum it is hypot(r/R, z/h), and below
+   * the drum's top only r counts. That is convex, so her corners decide it
+   * and no face between them can be worse. Her mesh as it is drawn, less the
+   * legs, which stand inside its width.
+   *
+   * SEA_DOME_FULL is under 1 because the petals are flat plates, seven rows
+   * of four to a leaf: the middle of a plate is up to 1.1% inside the curve
+   * its corners are on. Null when there is no measured hull to ask about. */
+  var SEA_SKIN_IN_KM = 0.0012;     // seaPetalMesh's inner skin, inside the outer
+  var SEA_DOME_FULL = 0.985;
+  var DOME_EDGE = {};
+  /* The corners that can matter, unit length: [radius, y], widest first,
+   * each higher than every wider one. A few dozen of some thousands. */
+  function domeEdge(hullId) {
+    var mesh = hullPreviewMesh(hullId, null), e = DOME_EDGE[hullId];
+    if (e && e.mesh === mesh) return e.pts;
+    var all = mesh.v.map(function (v) { return [Math.sqrt(v[0] * v[0] + v[2] * v[2]), v[1]]; });
+    all.sort(function (a, b) { return b[0] - a[0]; });
+    var pts = [], top = -Infinity;
+    all.forEach(function (q) { if (q[1] > top) { pts.push(q); top = q[1]; } });
+    DOME_EDGE[hullId] = { mesh: mesh, pts: pts };
+    return pts;
+  }
+  function seaDomeUse(ship, pad) {
+    var f = hullFit(ship);
+    if (!pad || !f || !(f.ground < 0)) return null;
+    var pts = domeEdge(ship.hullId), L = hullLength(ship), g = -f.ground / 1000 - SEA_DRUM_KM;
+    var R = pad.dome - SEA_SKIN_IN_KM, h = pad.rise - SEA_SKIN_IN_KM, use = 0;
+    for (var i = 0; i < pts.length; i++) {
+      var r = pts[i][0] * L / R, z = Math.max(0, pts[i][1] * L + g) / h;
+      use = Math.max(use, Math.sqrt(r * r + z * z));
+    }
+    return use;
   }
 
   /* Every dome on the platform, posed. `domes[k]` is pad k's openness, 0
@@ -24099,7 +24145,7 @@
     drawHullModel: drawHullModel,
     drawStationModel: drawStationModel,
     drawSeaDomes: drawSeaDomes, seaPlatformMesh: seaPlatformMesh, seaPetalMesh: seaPetalMesh, seaPosts: seaPosts,
-    SEA_DRUM_KM: SEA_DRUM_KM, SEA_PETALS: SEA_PETALS, SEA_PETAL_OPEN: SEA_PETAL_OPEN, SEA_MESH_SCALE: SEA_MESH_SCALE,
+    seaDomeUse: seaDomeUse, SEA_DOME_FULL: SEA_DOME_FULL, SEA_DRUM_KM: SEA_DRUM_KM, SEA_PETALS: SEA_PETALS, SEA_PETAL_OPEN: SEA_PETAL_OPEN, SEA_MESH_SCALE: SEA_MESH_SCALE,
     berthDressing: berthDressing, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
     ADS: ADS, AD_SECONDS: AD_SECONDS,
     drawPortDressing: drawPortDressing,
