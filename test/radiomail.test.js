@@ -15,7 +15,10 @@
  *  - it SURVIVES A SAVE, and a save from before the radio loads to an
  *    empty inbox rather than an exception (doctrine 4: no version bump);
  *  - F4's line and the chime know when something is waiting;
- *  - the later slices' seams (addCalendar, addAnswer, addSource) work.
+ *  - the later slices' seams (addCalendar, addAnswer, addSource) work;
+ *  - a letter to your OWN ship answers what it asked, word for word as her
+ *    live call would, and an order by letter is refused in words and
+ *    moves nothing (2026-12-24).
  *
  * The letters-a-month count over a simulated career is in
  * radiocalls.test.js, beside the career it is measured over.
@@ -209,6 +212,68 @@ section('--- it survives a save, and an old save loads ---');
     Save.blank(G4);
     check('a new career starts with no mail, no book and the radio shut', G4.mail.length === 0 && Object.keys(G4.callsigns).length === 0 && !G4.radio && !(G4.ftl && G4.ftl.seq === 3));
   }
+})();
+
+section('--- a letter to your own ship answers what it asked ---');
+(function () {
+  /* Until 2026-12-24 every letter to her came back as her report, whatever
+   * it asked; a live call answered. The letter is now the call's answer. */
+  Radio._reset();
+  var stars = K.busyStars('kawartha', 2), G = K.makeG('kawartha', stars[0]);
+  var rec = K.parkedShip(G, 'Ninepin', 1);
+  K.go(G, stars[1]);
+  var target = Radio.lookupReg(G, rec.reg), ctx = Radio.letterContext(G, rec);
+  check('her registration finds her as your own', target.ok && target.own === rec);
+  function mailed(line) {
+    var rd = Radio.read(line, ctx);
+    Radio.sendMessage(G, target, line, rd, G.t);
+    var o = G.ftl.outbox[G.ftl.outbox.length - 1];
+    return { read: rd, body: o.letter.body.slice(1) };
+  }
+  function live(line) {
+    Radio.open(G);
+    var row = K.selectRow(G, 'calls', function (r) { return r.kind === 'ship' && /Ninepin/.test(r.name); });
+    if (!row || !Radio.act(G).ok) return null;
+    var r = Radio.say(G, line);
+    G.radio = null;
+    return r.lines;
+  }
+  var elsewhere = K.systemFor('kawartha', stars[0]).ports.filter(function (p) { return p.market && p.id !== rec.port; })[0];
+  ['what is in demand', 'what is cheap', 'price of fusion cells', 'is it safe there', 'what news',
+   'what is in demand at ' + elsewhere.name].forEach(function (line) {
+    var m = mailed(line), l = live(line);
+    check('"' + line + '" by letter is what her live call says', !!l && JSON.stringify(m.body) === JSON.stringify(l), m.body.join(' | ') + '  vs  ' + (l && l.join(' | ')));
+    check('  and is not her report', m.body.join(' ').indexOf(K.Fleet.report(G, rec, G.t)) < 0, m.body.join(' | '));
+  });
+  var dm = mailed('what is in demand');
+  check('demand by letter reads her own port\'s board, in her voice', /^Ada Vance: "/.test(dm.body[0]) && dm.body[0].indexOf(rec.portName) >= 0, dm.body[0]);
+
+  ['hello', 'report', 'where are you', 'thanks', 'zork the flange'].forEach(function (line) {
+    var m = mailed(line);
+    check('"' + line + '" by letter is still her report', m.body.length === 1 && m.body[0] === K.Fleet.report(G, rec, G.t), m.read.intent + ': ' + m.body.join(' | '));
+  });
+
+  /* ORDERS BY LETTER ARE REFUSED, in words (Astra, 2026-12-24). */
+  var port = K.systemFor('kawartha', stars[0]).ports.filter(function (p) { return p.id !== rec.port; })[0];
+  var before = JSON.stringify(rec);
+  [['make for ' + port.name, 'order.goto'], ['stand down', 'order.recall'], ['hold where you are', 'order.hold']].forEach(function (p) {
+    var m = mailed(p[0]);
+    check('"' + p[0] + '" is read as an order, not "not understood"', m.read.intent === p[1], m.read.intent + ' / ' + m.read.readAs);
+    check('  owes no second confirmation: it moves nothing', !m.read.weighty);
+    check('  she refuses it and says why, then reports', /Orders by voice, not by letter/.test(m.body[0]) && /Call us on the set/.test(m.body[0]) &&
+          m.body[1] === K.Fleet.report(G, rec, G.t), m.body.join(' | '));
+  });
+  check('and nothing about her changed', JSON.stringify(rec) === before);
+
+  /* End to end: the letter that lands is the one composed. */
+  G.ftl.outbox.length = 0;
+  var line = 'what is in demand', want = live(line);
+  Radio.sendMessage(G, target, line, Radio.read(line, ctx), G.t);
+  var due = G.ftl.outbox[0].due;
+  G.t = due + 1;
+  Radio.update(G, G.sys, G.t, { now: 0 });
+  var got = Radio.inbox(G).filter(function (L) { return L.kind === 'reply' && /Ninepin/.test(L.from); })[0];
+  check('delivered, it carries her board', !!got && JSON.stringify(Radio.letter(G, got.id).body.slice(1)) === JSON.stringify(want), got && Radio.letter(G, got.id).body.join(' | '));
 })();
 
 K.done();

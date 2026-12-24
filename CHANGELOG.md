@@ -254,6 +254,17 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 
 ### Fixed
 
+- **A letter to one of your own ships answers what it asked** (2026-12-24).
+  Whatever you wrote her ("what is in demand", "price of fusion cells", "is
+  it safe there"), the answer was always her status report, while the same
+  line on a live call read you her port's board. A letter now gets the
+  answer her live call would give, worked out from where she is when you
+  send it. A greeting, thanks, "report" or a line she does not follow still
+  gets her report. **Orders by letter are refused, and she says why:** "make
+  for", "stand down" and "hold" are read as orders now (before, they came
+  back as "not understood"), and she answers that orders come by voice, so
+  call her on the set. Nothing moves, and her report follows.
+  (`Radio.sendMessage`)
 - **A cradle station's cargo lift comes all the way up to its hall.** Astra:
   "this is the highest the cargo elevator takes my ship". It stopped 21 m
   down a walled well at Aubade Array and 72 m down at Coldwater Post, on
