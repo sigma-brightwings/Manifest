@@ -183,6 +183,53 @@ check('its page keys fire nothing', flying() === '');
 key('PageUp'); check('and turn back', pages < 2 || G.helpPage === pages - 2);
 key('h'); check('H closes it', !G.showHelp);
 
+console.log('--- not from a crew station ---');
+/* A gunnery station reads the same mouse and keyboard (crewstation.js,
+ * 2026-12-24). Your hands are on the turret there, or on the systems board
+ * or the scanner, and none of them is the missile trigger. */
+var DL = require('../src/devlaunch.js') && global.DevLaunch;
+DL.apply(G, DL.normalize({ seed: 'kawartha', where: { kind: 'orbit', radii: 1.7, pose: 'seat' },
+  ship: { hull: 'longhaul' }, fit: { standard: true, stock: true, items: ['turret'], force: true }, crew: { mode: 'none' } }), global.GameDev, { fresh: true });
+G.title = null; G.menu = null; G.tutorial = null; G.panel = 0; G.viewMode = 'cockpit'; Mounts.reset(G);
+s = G.ship; s.crew = []; H.frame(16);
+var slots = Combat.rackSlots(s);
+function loadAll() { rack(slots > 1 ? { starling: 6, rocktorp: 2 } : { starling: 6 }); }
+/* Every button and key a mount has, twice, which is what a torpedo takes. */
+function pressAll() {
+  var held = 0;
+  for (var turn = 0; turn < 2; turn++) {
+    Mounts.table(G).forEach(function (m) {
+      if (m.mouse !== null && !(mouse(m.mouse) > 0) && m.mouse > 2) held++;   // 3 and 4 are Back and Forward
+      if (m.key) key(m.key === 'Quote' ? "'" : m.key, { code: m.key });
+    });
+    H.frame(600);
+  }
+  return held;
+}
+function aboard() { return Object.keys(s.racks).map(function (id) { return s.racks[id].n; }).join(' '); }
+loadAll(); var full = aboard();
+pressAll(); check('in the pilot\'s seat they fire', aboard() !== full, full + ' -> ' + aboard());
+key('o'); H.frame(16);
+check('up out of the seat', !!G.walk);
+loadAll(); pressAll(); check('on your feet nothing fires', aboard() === full && !G.torpGuard, aboard());
+function sit(role) {
+  var it = G.walk.plan.items.filter(function (i) { return i.kind === 'station' && i.role === role; })[0];
+  if (!it) return null;
+  G.walk.x = it.x + (it.x < 0 ? 0.7 : -0.7); G.walk.z = it.z; G.walk.yaw = it.x < 0 ? -Math.PI / 2 : Math.PI / 2; G.walk.pitch = 0;
+  H.frame(16); key('e'); H.frame(16);
+  return G.station && G.station.kind;
+}
+['gunner', 'engineer'].forEach(function (role) {
+  var kind = sit(role); if (!kind) { check('there is a ' + role + ' station to sit at', false); return; }
+  loadAll(); G.turretCoolUntil = 0; G.beams = [];
+  var let_ = pressAll();
+  check('at the ' + kind + ' console nothing fires and you stay sat', aboard() === full && !G.torpGuard && G.station && G.station.kind === kind, aboard());
+  check('nor does the turret, from them', G.beams.length === 0);
+  check('and the browser is still kept from going back', let_ === 0);
+  key('Escape'); H.frame(16);
+  check('Esc stands you up', !G.station && !!G.walk);
+});
+
 
 console.log((fail ? 'FAILED ' : 'passed ') + pass + ' ok, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
