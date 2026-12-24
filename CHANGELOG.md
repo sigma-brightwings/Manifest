@@ -40,6 +40,47 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-24, the star view, inside the game)
+
+Astra: "this star view should be incorporated into the game when you
+click on a star in the galaxy map and then choose like view star", and
+"based on what you have installed on your ship, you can tell how
+magnetically active it is, if it's going to irradiate your crew to death,
+how much it flares", with the system's political, social and
+technological status, and an unexplored system nobody has seen "treated
+as a high value survey target".
+
+- VIEW STAR on the galaxy map's readout, or V (Shift+V for your own
+  system), opens the selected star in a page of the game's own. The star is
+  drawn by the game's renderer, with the star-surface program it already
+  compiled at start-up, in a window beside the readings: no second page, no
+  second graphics context, nothing new to compile. The world is paused
+  behind it, as it is in the station designer. Esc, V or BACK returns to
+  the map.
+- Filters along the bottom: white light always; near infrared, H-alpha and
+  calcium K with a scanner; Doppler with a grade 2 scanner; X-ray with
+  grade 3; the magnetogram with a magnetometer. The arrows turn the star,
+  and its clock runs at 1x, a minute or an hour a second. A system of more
+  than one star steps between them.
+- THE STAR, from its light alone: class, temperature, luminosity, mass,
+  size, age and metals, with what the metals mean for the ground.
+- ACTIVITY with a scanner: how active it is and how often it flares in
+  words at grade 1; its spin, spots and storms at grade 2; its X-rays at
+  grade 3.
+- MAGNETIC FIELD with a magnetometer: spot fields, an Ap star's fossil
+  field and its tilt, a magnetic white dwarf's, a magnetar's.
+- CREW RADIATION with a scanner: what its steady light would do to a crew
+  at its temperate orbit behind the filters you have fitted, what a big
+  flare's storm would do with and without a shield, and which filters it
+  still asks for.
+- THE SYSTEM: whose flag it is under. A system you have visited also gives
+  its government, factions, ports, technology (its development),
+  violence and corruption. One you have not gives only its flag and
+  whether any port beacon can be heard.
+- A system with nobody's flag, no beacon and no sheet of it in your hands
+  is a HIGH-VALUE SURVEY TARGET, with what the Cartographers pay for a
+  full sheet of an Earth-sized world there.
+
 ### Fixed (2026-12-24, the star close-up no longer opens over the game)
 
 Astra pressed V on the galaxy map and the game froze until Escape, then

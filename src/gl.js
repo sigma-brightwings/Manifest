@@ -4436,6 +4436,11 @@
    * starsurface.js is missing or its shader would not build, and then
    * stars are drawn as the plain discs they always were. */
   var ssProg = null, ssUni = null, ssTex = null;
+  /* Which light the surface is drawn in: 0 white light, the eye's view,
+   * except in the star view (starviewer.js), which picks a filter for the
+   * frame it draws. Put back to white by every GL.begin, so nothing else
+   * ever inherits a filter. */
+  var ssMode = 0;
   var meshProg = null, meshUni = null, meshQueue = [], meshSeq = 0;
   var panelProg = null, panelUni = null, panelVao = null, panelBuf = null;
   var panelQueue = [], panelSlots = [];
@@ -5596,6 +5601,7 @@
    * out of. Everything else takes the near-black the 2D layer used to
    * paint, so the sky is unchanged on any frame that queues nothing. */
   GL.begin = function (bg) {
+    ssMode = 0;
     fit.cam = null; fit.n = 0; fit.nRuns = 0;
     queue.length = 0;
     meshQueue.length = 0;
@@ -5623,6 +5629,12 @@
   /* Queue one body. `sp` is the projected centre and `rpx` the disc radius,
    * both already computed by the 2D layer's own camera — see the note at the
    * top about why they are passed in rather than recomputed. */
+  /* The star view's filter for this frame (starviewer.js): call after
+   * GL.begin. 0 white light, 1 near infrared, 2 Ca II K, 3 H-alpha,
+   * 4 Doppler, 5 soft X-ray, 6 magnetogram (starsurface.js). */
+  GL.setStarMode = function (m) { ssMode = (m >= 0 && m <= 6) ? (m | 0) : 0; };
+  GL.starSurfaceReady = function () { return !!ssProg; };
+
   GL.queueBody = function (body, sp, rpx, cam, sunDir, t, worldPos) {
     if (!gl || !(rpx > 0.5) || !worldPos) return false;
     /* Eye-to-centre, subtracted in double precision here so the shader
@@ -6168,7 +6180,7 @@
     gl.uniform1f(u.uSpotPhase, f.spotPhase);
     gl.uniform3f(u.uSeedOff, ss.surf[0], ss.surf[1], ss.surf[2]);
     gl.uniform2f(u.uSpotBand, D.spotBand[0], D.spotBand[1]);
-    gl.uniform1i(u.uMode, 0);                    // white light: the eye's view
+    gl.uniform1i(u.uMode, ssMode);               // white light, unless the star view chose a filter
     gl.uniform1i(u.uColMode, 0);
     gl.uniform3f(u.uGameCol, 1, 1, 1);           // relative to the disc centre; uColor tints it
     gl.uniform1f(u.uEnhance, 1);

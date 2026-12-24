@@ -1793,7 +1793,7 @@
    * "remove the V key from the galaxy map until it will run it in game
    * rather than open another thing on top of it." The page is still in the
    * repository as the standalone test page; nothing in the game opens it.
-   * V comes back with a viewer drawn by the game's own renderer. */
+   * V now opens starviewer.js, which the game draws itself. */
 
   function openStarMap() {
     if (G.ship.landed) { say('No slipspace drive alignment on the ground', 3); return; }
@@ -1832,6 +1832,13 @@
      * left you looking at the cluster from somewhere unhelpful. K steps
      * the depth exaggeration, which stretches the picture's height and
      * nothing else: every distance the game computes stays true. */
+    /* V: the selected star in the star view (starviewer.js), Shift+V your
+     * own. Drawn by the game itself, not a page over it (2026-12-24). */
+    if (key === 'v' && global.StarViewer) {
+      var vp = plottedCourse();
+      global.StarViewer.open(e.shiftKey ? G.here : (vp ? vp.to : G.here));
+      return true;
+    }
     if (Scr && Scr.chartLevelKey && key === 'l') { return Scr.chartLevelKey(); }
     if (Scr && Scr.chartDepthKey && key === 'k') { return Scr.chartDepthKey(e && e.shiftKey ? -1 : 1); }
     /* C centres on where you are, Shift+C on the selection. Except while
@@ -3420,6 +3427,13 @@
 
   function bindInput() {
     window.addEventListener('keydown', function (e) {
+      /* The star view's keys while it has the screen (2026-12-24): all
+       * of them, since the game is paused behind it. */
+      if (global.StarViewer && global.StarViewer.isOpen()) {
+        if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
+        global.StarViewer.key(e);
+        return;
+      }
       /* The designer's keys while it has the screen (2026-12-19). */
       if (G.designer && !G.walk && global.Designer) {
         if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
@@ -4218,6 +4232,7 @@
        * whatever its last on-screen position was. */
       var spot = pointerLocked() ? null : overHot(e.clientX, e.clientY);
       if (spot) { HOOKS.sound('click'); spot.fn(); return; }
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('down', e); return; }
       /* A press on the F6 chart's plot is a pan or a star click, and only
        * the release can say which — so it is the chart's, after the
        * buttons (its own zoom buttons sit on the plot) and before anything
@@ -4292,6 +4307,7 @@
     });
     window.addEventListener('mouseup', function (e) {
       dragging = false;
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('up', e); return; }
       if (G.designer && !G.walk && global.Designer) { designerMouse('up', e); return; }
       if (global.Screens && global.Screens.chartPointer) {
         var cr = canvas.getBoundingClientRect();
@@ -4327,6 +4343,7 @@
       /* Where the pointer is, for anything drawn that lights up under it
        * (the talk panel's replies, 2026-10-29). */
       G.mouseAt = { x: e.clientX, y: e.clientY };
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('move', e); return; }
       if (G.designer && !G.walk && global.Designer) { designerMouse('move', e); return; }
       /* A drag on the chart pans the chart and nothing else. */
       if (global.Screens && global.Screens.chartPointer) {
@@ -4422,6 +4439,7 @@
     canvas.addEventListener('wheel', function (e) {
       e.preventDefault();
       if (G.designer && !G.walk && global.Designer) { designerMouse('wheel', e); return; }
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('wheel', e); return; }
       if (menuOpen()) return;
       /* The catalogue is a page of lists; rolling the wheel on it should
        * walk them rather than fly the camera out of the cockpit behind it. */
@@ -4449,6 +4467,7 @@
     // Touch: one finger orbits, two fingers pinch to zoom.
     var pinch = 0;
     canvas.addEventListener('touchstart', function (e) {
+      if (global.StarViewer && global.StarViewer.isOpen() && e.touches.length === 1) svMouse('down', e.touches[0]);
       if (e.touches.length === 1) { dragging = true; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; }
       else if (e.touches.length === 2) {
         pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
@@ -4457,6 +4476,9 @@
     }, { passive: false });
     canvas.addEventListener('touchmove', function (e) {
       e.preventDefault();
+      if (global.StarViewer && global.StarViewer.isOpen() && e.touches.length === 1) {
+        svMouse('move', e.touches[0]); lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; return;
+      }
       if (e.touches.length === 1 && dragging) {
         var tdx = e.touches[0].clientX - lastX, tdy = e.touches[0].clientY - lastY;
         if (G.viewMode === 'cockpit') lookBy(tdx * 0.005, -tdy * 0.005);
@@ -4481,7 +4503,10 @@
     window.addEventListener('keydown', function () { syncPointerLock(true); });
     window.addEventListener('keyup', function () { syncPointerLock(true); });
     canvas.addEventListener('mousedown', function () { syncPointerLock(true); });
-    canvas.addEventListener('touchend', function () { dragging = false; pinch = 0; });
+    canvas.addEventListener('touchend', function () {
+      dragging = false; pinch = 0;
+      if (global.StarViewer && global.StarViewer.isOpen()) global.StarViewer.mouse('up', 0, 0);
+    });
   }
 
   /* ---- THE FIELD SWEEP, FROM THE SEAT (2026-11-10) ----------------------
@@ -30116,6 +30141,11 @@
    *
    * Used by draw() as well, which must divide by the same number it
    * multiplied by or the whole frame is drawn at the wrong size. */
+  /* The star view's pointer, the same way (2026-12-24). */
+  function svMouse(type, e) {
+    var cr = canvas.getBoundingClientRect();
+    global.StarViewer.mouse(type, e.clientX - cr.left, e.clientY - cr.top, e.deltaY || 0);
+  }
   /* The designer's pointer, in the canvas's CSS pixels (what it draws in). */
   function designerMouse(type, e) {
     var cr = canvas.getBoundingClientRect(), ps = pixelScale();
@@ -30155,6 +30185,7 @@
     /* Hand the screens module everything it is allowed to touch. One call,
      * one object, and the dependency points one way: screens.js never
      * reaches back into this file. */
+    if (global.StarViewer) global.StarViewer.bind({ G: G, hot: hot, systemFor: systemFor, say: say });
     global.Screens.bind({
       G: G,
       say: say, selectPanel: selectPanel, hot: hot,
@@ -30294,6 +30325,9 @@
         /* The designer has the screen while it is open, unless you are
          * walking the plan it made (Walk it). */
         if (G.designer && !G.walk && global.Designer) { global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
+        /* So does the star view (starviewer.js): it draws the star itself,
+         * through the world layer, and the world is paused behind it. */
+        if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt); requestAnimationFrame(frame); return; }
         update(dt);
         syncPointerLock(false);
         draw();
@@ -30405,6 +30439,8 @@
    * shots at 45 m and 813 m were the same GL picture, and the ship missing
    * from them was the probe, not the game. */
   G.step = function (dt) {
+    /* The star view as frame() runs it: paused world, its own drawing. */
+    if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt || 0.016); return; }
     update(dt || 0.016); draw();
     glFlush();
   };
