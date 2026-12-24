@@ -190,7 +190,9 @@ console.log('--- both halves index a model\'s berths the same way ---');
       return a.mid[0] - b.mid[0] || a.mid[1] - b.mid[1] || a.mid[2] - b.mid[2];
     });
     for (var i = 0; i < sorted.length; i++) {
-      var off = Gen.berthOffset(port, i);
+      /* The middle of the bay: a heavy one's own berth stands to one side of
+       * it (Sim.layBy, 2026-12-24), which baylane.test.js measures. */
+      var off = Gen.berthOffset(port, i, true);
       /* Less a stand moved in off a high wall door (Render.berthStandIn,
        * 2026-11-04): the navy yards' heavy bays stand on the hall floor
        * inside their doorway, by a shift the renderer says. */
