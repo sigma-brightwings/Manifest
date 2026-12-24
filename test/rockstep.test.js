@@ -97,7 +97,10 @@ function local() { return V.scale(on.d, rock.radius * Sim.rockFace(rock, on.d.x,
 last = local(); H.key('w');
 frames(3750, 16, function () { var p = local(); walkedM += V.dist(p, last) * 1000; last = p; worstFeet = Math.max(worstFeet, feetErrM()); });
 H.keyup('w');
-ok('60 s on W covers ground', walkedM > 90 && walkedM < 110, walkedM.toFixed(1) + ' m');
+/* A minute at the deck's walk (it was 90-110 m, at 1.7 m/s, until the pace
+ * went to 2.8 on 2026-12-23), within a tenth. */
+var minute = 60 * global.Walk.WALK;
+ok('60 s on W covers ground', walkedM > minute * 0.9 && walkedM < minute * 1.1, walkedM.toFixed(1) + ' m of ' + minute.toFixed(0));
 ok('and you are still on the rock', worstFeet < 0.5 && alt(G.eva.pos) > 0.5 && alt(G.eva.pos) < 2, 'eye ' + alt(G.eva.pos).toFixed(2) + ' m over it');
 var p0 = local(); frames(120, 16);
 ok('standing, you turn with it', V.dist(local(), p0) === 0 && V.dist(G.eva.vel, Sim.surfaceVelocity(rock, G.eva.pos, G.sys, G.t)) < 1e-9);
