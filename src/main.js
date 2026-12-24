@@ -8855,6 +8855,23 @@
     }
   }
 
+  /* HER WINGS (2026-12-24). Astra, of the hulls that fold for the Carrier's
+   * berths: "Features like opening and closing the wings are things that
+   * the player should be able to control." Shift+Y from the seat, and the
+   * button on F5's STATUS page. Anywhere she is: under way, on a clamp, on
+   * her gear (Sim.toggleWings says why there is no interlock). Pressed
+   * again part-way, they turn round where they are.
+   *
+   * From the seat only: on foot you may be standing under one, and the
+   * Runner's legs come in with hers. */
+  function toggleWings() {
+    if (G.walk || G.eva) { say('Her wings are worked from the seat', 3); return; }
+    var r = Sim.toggleWings(G.ship);
+    if (!r.ok) { say(r.why, 5); return; }
+    if (global.Sound) global.Sound.fx('click');
+    say(r.folded ? 'Wings FOLDING' : 'Wings OPENING', 3);
+  }
+
   /* Landing gear.
    *
    * Refused while docked or landed for the obvious reason: the gear is
@@ -8899,23 +8916,6 @@
      * FX table to choose between. One click until there is. */
     if (global.Sound) global.Sound.fx('click');
     say(s.gear ? 'Landing gear DOWN — locked' : 'Landing gear UP', 3);
-  }
-
-  /* HER WINGS (2026-12-24). Astra, of the hulls that fold for the Carrier's
-   * berths: "Features like opening and closing the wings are things that
-   * the player should be able to control." Shift+Y from the seat, and the
-   * button on F5's STATUS page. Anywhere she is: under way, on a clamp, on
-   * her gear (Sim.toggleWings says why there is no interlock). Pressed
-   * again part-way, they turn round where they are.
-   *
-   * From the seat only: on foot you may be standing under one, and the
-   * Runner's legs come in with hers. */
-  function toggleWings() {
-    if (G.walk || G.eva) { say('Her wings are worked from the seat', 3); return; }
-    var r = Sim.toggleWings(G.ship);
-    if (!r.ok) { say(r.why, 5); return; }
-    if (global.Sound) global.Sound.fx('click');
-    say(r.folded ? 'Wings FOLDING' : 'Wings OPENING', 3);
   }
 
   function jettisonWaste() {
