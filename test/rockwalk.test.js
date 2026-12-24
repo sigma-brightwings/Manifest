@@ -12,13 +12,17 @@ var path = require('path');
 var ROOT = path.resolve(__dirname, '..');
 global.window = global;
 function req(m) { return require(path.join(ROOT, 'src', m + '.js')); }
-['vec3', 'rng', 'rings', 'rockshelf', 'rockwalk'].forEach(req);
+['vec3', 'rng', 'rings', 'rockshelf', 'walk', 'rockwalk'].forEach(req);
 var V = global.V, Rings = global.Rings, RS = global.RockShelf, RW = global.RockWalk;
 var pass = 0, fail = 0;
 function ok(n, c, d) {
   if (c) { pass++; console.log('  ok   ' + n + (d ? '   ' + d : '')); }
   else { fail++; console.log('  FAIL  ' + n + (d ? '   ' + d : '')); }
 }
+/* The deck's two paces, m/s: a rock is walked at the same ones. They were
+ * written here as 1.7 and 3.6, and when the deck's went to 2.8 and 6.0
+ * (2026-12-23, Astra) the rock's stayed behind and this passed. */
+var WALK = global.Walk.WALK, RUN = global.Walk.RUN;
 var DT = 1 / 60, DEG = 180 / Math.PI;
 function rockGround(shape, R, shelf) {
   return function (x, y, z) {
@@ -58,7 +62,7 @@ function walk(w, g, keys, seconds, each) {
   return m;
 }
 
-var worstFootM = 0, worstTurn = 0, minClearM = Infinity, sp = [], rn = [], worstHop = 0;
+var worstFootM = 0, worstTurn = 0, minClearM = Infinity, sp = [], rn = [], worstHop = 0, runHop = 0, runTurn = 0;
 [0.10, 0.30].forEach(function (R) {
   for (var shape = 0; shape < 6; shape++) {
     var g = rockGround(shape, R), mesh = Rings.rockMesh(shape, 'stone', 2);
@@ -68,15 +72,19 @@ var worstFootM = 0, worstTurn = 0, minClearM = Infinity, sp = [], rn = [], worst
       var d = V.norm(f); worstFootM = Math.max(worstFootM, Math.abs(V.len(f) - cast(mesh, d) * R) * 1000);
     });
     sp.push(m.path * 1000 / 600); worstTurn = Math.max(worstTurn, m.turn); minClearM = Math.min(minClearM, m.clear * 1000); worstHop = Math.max(worstHop, m.hop * 1000);
-    rn.push(walk(w, g, { w: true, shift: true }, 120).path * 1000 / 120);
+    var mr = walk(w, g, { w: true, shift: true }, 120);
+    rn.push(mr.path * 1000 / 120); runHop = Math.max(runHop, mr.hop * 1000); runTurn = Math.max(runTurn, mr.turn); minClearM = Math.min(minClearM, mr.clear * 1000);
   }
 });
 function worstFrom(a, v) { return Math.max.apply(null, a.map(function (x) { return Math.abs(x - v); })); }
 ok('feet on the drawn ground', worstFootM < 0.001, (worstFootM * 1000).toFixed(4) + ' mm over twelve 10-minute walks');
-ok('walks at 1.7 m/s over lumps', worstFrom(sp, 1.7) < 0.1, sp.map(function (x) { return x.toFixed(2); }).join(' '));
-ok('runs at 3.6', worstFrom(rn, 3.6) < 0.2, rn.map(function (x) { return x.toFixed(2); }).join(' '));
+ok('walks at the deck\'s ' + WALK + ' m/s over lumps', worstFrom(sp, WALK) < 0.1, sp.map(function (x) { return x.toFixed(2); }).join(' '));
+ok('runs at the deck\'s ' + RUN, worstFrom(rn, RUN) < 0.2, rn.map(function (x) { return x.toFixed(2); }).join(' '));
 ok('the view never snaps', worstTurn < 6, worstTurn.toFixed(2) + ' deg in a frame');
 ok('nor jumps', worstHop < 0.25, (worstHop * 100).toFixed(1) + ' cm in a frame');
+/* A run's own step is 10 cm a frame of this; at the old pace, before the
+ * step was cut into strides (rockwalk.js STRIDE_KM), small rocks threw 57. */
+ok('nor at a run', runHop < 0.30 && runTurn < 6, (runHop * 100).toFixed(1) + ' cm, ' + runTurn.toFixed(2) + ' deg in a frame');
 ok('the eye is never in the rock', minClearM > 0.3, minClearM.toFixed(2) + ' m');
 
 /* All the way round a 100 m ball and back to the first step. */
@@ -102,7 +110,7 @@ walk(still, rockGround(1, 0.1), {}, 5);
 ok('standing still stands still', V.dist(still.d, d0) === 0);
 var held = RW.start('r', { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, gs), asked = null;
 var hm = RW.step(held, { w: true }, DT, gs, function (a, b) { asked = V.dist(a, b) * 1000; return true; });
-ok('blocked stops the step', hm.moved === 0 && held.d.x === 1 && asked > 0.02 && asked < 0.04);
+ok('blocked stops the step', hm.moved === 0 && held.d.x === 1 && Math.abs(asked - WALK * DT) < 0.005, asked.toFixed(3) + ' m asked');
 
 /* A levelled site has a wall round it. Down it, over the floor, up it. */
 var walls = 0, shelfClear = Infinity, shelfHop = 0, stuck = '', shelfTurn = 0;
