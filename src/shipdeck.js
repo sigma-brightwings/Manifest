@@ -342,6 +342,25 @@
    * already there, so no seed's ship changes but by having it. */
   var RADIO = { S: [1.3, 1.8], M: [1.6, 1.8], L: [2.0, 2.0], XL: [2.2, 2.2] };   // width, length
   var RADIO_H = 2.25;
+  /* THE SCIENCE STATION (2026-12-24). Astra: "There should be a dedicated
+   * science station, for example, on a survey vessel", and of the field
+   * sweep four days before: "That should be from a science station only, a
+   * room on board the ship or a panel on the MFD." No hull is sold as a
+   * survey vessel; what makes her one is the instrument bolted to her. So
+   * the room goes by the instrument, the way the turret's goes by the
+   * turret: fit a survey scanner, a gravimeter, a magnetometer or a weather
+   * sounder to anything from M up (Combat.surveyFitted) and she has one,
+   * sell it and the space is wall again.
+   *
+   * `opts.science` is the side of the passage to try, -1 port or 1
+   * starboard, aft of whatever is already there. render.js shipInterior
+   * tries both and keeps the first that costs her nothing: no other room
+   * left out, moved outside her or made smaller. Where neither side will
+   * take it, the console is a page of her engineering station instead
+   * (main.js stationPages). An S hull has neither, and keeps the panel. It
+   * takes no draw, so the same seed is the same ship round it. */
+  var SCIENCE = { M: [2.2, 2.4], L: [2.6, 2.8], XL: [3.0, 3.2] };         // width, length
+  var SCIENCE_H = 2.25, SCIENCE_D = 0.55;  // its height; how deep its console stands off the aft wall
   /* THE CRAWLSPACE. Not through the bulkhead behind you: aft of it is the
    * passage and its wall, and the only part of an S cockpit's aft wall
    * that is not in front of one or the other is 0.3-0.6 m wide (a Wren's
@@ -442,7 +461,7 @@
   var STACK_NAME = { bridge: 'Cockpit', flat: 'Deck 1 · reactor', crew: 'Deck 2 · crew · OPS', main: 'Deck 3 · holds · airlock' };
   /* The rooms her crew deck takes from the main deck, where every other
    * hull has them off its one passage. */
-  var STACK_CREW = { quarters: 1, medbay: 1, lifesupport: 1, radio: 1, turret: 1 };
+  var STACK_CREW = { quarters: 1, medbay: 1, lifesupport: 1, radio: 1, turret: 1, science: 1 };
   TOWER.carrier = 43.6;
   /* 0.6 of that (2026-12-21, render.js TRUE_LEN): both hulls shrank, and
    * the drops were re-measured to put her airlock deck under her plating
@@ -812,6 +831,13 @@
     var rdo = RADIO[size].slice();
     rdo[0] = W('radio', rdo[0]);
     if (big && !decked) stbdNeed += SIDE_GAP + WALL_T + rdo[1];
+    /* The science station (SCIENCE), where there is an instrument to work. */
+    var sci = big && opts.science && !omit.science && !(decked && HOSTED[opts.hullId]) ? SCIENCE[size].slice() : null;
+    if (sci) {
+      sci[0] = W('science', sci[0]);
+      if (opts.science < 0) portNeed += SIDE_GAP + WALL_T + sci[1];
+      else stbdNeed += (stbdNeed ? SIDE_GAP + WALL_T : 0) + sci[1];
+    }
     var len = PASSAGE_LEN[size] * (0.9 + 0.2 * rng.next());
     if (crewed) len = Math.max(len, qLen + 0.6);
     len = Math.max(len, portNeed + 0.6);
@@ -1407,6 +1433,27 @@
                     counter: [rcx - 0.4, radioRoom.z0, rcx + 0.4, radioRoom.z0 + 0.45], desk: 0.84, top: 1.6 });
     radio = { room: radioRoom.id, console: rcon };
 
+    /* THE SCIENCE STATION (SCIENCE above): aft of everything on its side of
+     * the passage, placed the way the radio room is, by what is there and
+     * not by name. Its console is across the aft wall and its seat faces
+     * it, so E finds it as it finds the turret's (`yaw`). */
+    var science = null;
+    if (sci) {
+      var ss = opts.science < 0 ? -1 : 1, sz1 = pTop - SIDE_GAP;
+      rooms.forEach(function (q) {
+        if (q.kind === 'platform' || q.kind === 'tramway' || q.kind === 'hangar') return;
+        if ((ss > 0 ? q.x0 >= PASSAGE_HW : q.x1 <= -PASSAGE_HW) && q.z1 > p0) sz1 = Math.min(sz1, q.z0 - SIDE_GAP - WALL_T);
+      });
+      var sroom = sideRoom('science', 'science', ss, sz1, sci[0], sci[1], SCIENCE_H, 'Science station', 'Science station door');
+      itemDeck = stack ? 'crew' : 'main';
+      var scx = (sroom.x0 + sroom.x1) / 2, shw = Math.min(1.05, sci[0] / 2 - 0.12);
+      item('console', scx, sroom.z0 + SCIENCE_D / 2, '', { silent: true, counter: [scx - shw, sroom.z0, scx + shw, sroom.z0 + SCIENCE_D] });
+      var ssz = sroom.z0 + SCIENCE_D + 0.34;
+      var scon2 = item('station', scx, ssz, 'Science station',
+                       { role: 'science', yaw: Math.PI, counter: [scx - 0.25, ssz - 0.25, scx + 0.25, ssz + 0.30] });
+      science = { room: sroom.id, console: scon2, hw: shw };
+    }
+
     /* ---- THE DECKS (2026-10-25) ---------------------------------------------
      * The car is a room on every deck at the same x/z; each deck's landing
      * door is on the side that deck lies (forward for the bridge, aft for the
@@ -1554,7 +1601,7 @@
      * follow when she has them. */
     var ORDER = { cockpit: 0, passage: 1, airlock: 2, bridgedeck: 3, quarters: 4,
                   turret: 5, medbay: 6, engine: 7, cargo: 8, lobby: 9, lift: 10,
-                  platform: 11, tramway: 12, hangar: 13, naval: 14, lifesupport: 15, radio: 16 };
+                  platform: 11, tramway: 12, hangar: 13, naval: 14, lifesupport: 15, radio: 16, science: 17 };
     rooms.sort(function (a, b) { return ORDER[a.kind] - ORDER[b.kind]; });
 
     /* Every room, door and item knows its deck. */
@@ -1593,7 +1640,10 @@
        * what meshes() dresses it with. */
       life: life,
       /* The radio room (2026-12-19): its room's id and the console item. */
-      radio: radio
+      radio: radio,
+      /* The science station (2026-12-24), or null: its room's id, the
+       * console's item, and its half-width. */
+      science: science
     };
     var deckAll = deckOrder;
     if (blockOut) {
@@ -3822,9 +3872,11 @@
                     lifesupport: 1.7,
                     /* The radio's 0.8 m desk and a hand's width each side
                      * (2026-12-19). Not in FIT_DROP: a ship has one. */
-                    radio: 1.1 };
+                    radio: 1.1,
+                    /* A 1.4 m console and a hand's width each side. */
+                    science: 1.7 };
   var FIT_MIN_CARGO_HW = 1.4, FIT_MIN_CARGO_L = 2.6, FIT_MIN_SPINE = 4;
-  var FIT_DROP = { turret: 1, engine: 1, medbay: 1, quarters: 1, cargo: 1 };
+  var FIT_DROP = { science: 1, turret: 1, engine: 1, medbay: 1, quarters: 1, cargo: 1 };
   var FIT_MARGIN = 0.12;
   function roomInside(fit, r, fy, x0, x1, z0, z1) {
     /* A low room (the S crawlspace) is on the cockpit's floor, `y0` over
@@ -4792,6 +4844,10 @@
       var rdR = roomById(p, p.radio.room), rdD = doorById(p, 'radio');
       if (rdR && rdD) radioRoomMesh(deckSeg(rdR), pal, fy, rdR, rdD, p);
     }
+    if (p.science) {
+      var scR = roomById(p, p.science.room), scD = doorById(p, 'science');
+      if (scR && scD) scienceRoomMesh(deckSeg(scR), pal, fy, scR, scD, p);
+    }
     if (p.life && !p.life.crawl) {
       var lsR = roomById(p, p.life.room);
       if (lsR) lifeRoomMesh(deckSeg(lsR), pal, fy, lsR, doorById(p, 'lifesupport'), p);
@@ -4887,6 +4943,7 @@
       car: car, tram: tramCar, lampDy: dyMain,
       launch: p.launch ? { platforms: p.launch.berths.map(function (b) { return berthPlatformMesh(pal, b); }), hoist: hoistMesh(pal, p.launch.hoist) } : null,
       fittings: fittings.f.length ? fittings : null,
+      kit: kitMesh(pal, p, g, fy, dyMain),
       /* The screens' mounts: per screen, its arms' ends (`from` on its
        * housing, `to` on the wall or deckhead) and which surface. */
       mounts: mounts,
@@ -5225,6 +5282,9 @@
     return [onFace(lu, top), onFace(ru, top), onFace(ru, bot), onFace(lu, bot)];
   }
   function station(m, pal, fy, sideX, st) {
+    /* consolekit.js draws them now (2026-12-24, kitMesh). This is what they
+     * were, kept for a tool that loads this file on its own. */
+    if (global.ConsoleKit) return;
     var s = st.side, zc = st.z;
     var xw = s * sideX, xc = s * (sideX - STATION_CON);
     var lo = Math.min(xw, xc), hi = Math.max(xw, xc);
@@ -5255,6 +5315,50 @@
     var xb = xs - s * 0.22, xb2 = xb - s * 0.08;
     box(m, Math.min(xb, xb2), fy + 0.46, zc - 0.22, Math.max(xb, xb2), fy + 1.12, zc + 0.22, pal.seat);
     box(m, xs - 0.04, fy, zc - 0.04, xs + 0.04, fy + 0.28, zc + 0.04, pal.rib);
+  }
+
+  /* THE SCIENCE STATION (SCIENCE): the shell and the lights. What is in it
+   * is consolekit.js's; without that file, a plain desk. */
+  function scienceRoomMesh(m, pal, fy, r, door, p) {
+    var top = fy + SCIENCE_H, cx = (r.x0 + r.x1) / 2, hw = p.science.hw;
+    sideShell(m, pal, fy, r, door, top, pal.passWall, pal.passFloor);
+    /* Forward of the console, so the light is on whoever sits at it and
+     * not on the glass in front of them. */
+    lightRun(m, [cx - 0.06, top - 0.006, r.z0 + 0.9], [cx + 0.06, top - 0.006, r.z0 + 0.9],
+             [cx + 0.06, top - 0.006, r.z1 - 0.3], [cx - 0.06, top - 0.006, r.z1 - 0.3], pal.light, pal.ceil);
+    if (!global.ConsoleKit) box(m, cx - hw, fy, r.z0, cx + hw, fy + 0.8, r.z0 + SCIENCE_D, pal.console);
+  }
+
+  /* WHAT THE CREW SIT AT (2026-12-24): the bridge stations, the turret's
+   * seat and sight, the science station, and the linings of the rooms they
+   * are in, all consolekit.js's, in one mesh for the ship. Its faces carry
+   * a material each, which costs a mesh two more buffers, so they are kept
+   * out of the big room mesh. A room built at the bridge's height and moved
+   * down to its deck at the end has its furniture moved the same distance. */
+  function kitMesh(pal, p, g, fy, dyMain) {
+    var CK = global.ConsoleKit;
+    if (!CK) return null;
+    var m = CK.mesh();
+    function dyOf(r) {
+      if (p.decks && p.carZ) return r.deck === 'bridge' || p.deckY[r.deck] === undefined ? 0 : p.deckY[r.deck] - fy;
+      return p.raised ? dyMain : 0;
+    }
+    function panes(r) { return (p.hullWindows || []).filter(function (w) { return !w.dropped && w.room === r.id; }); }
+    var deck = roomByKind(p, 'bridgedeck');
+    if (deck) CK.bridge(m, pal, { deck: deck, fy: fy, cy: g.ceilY, sideX: g.sideX, stations: p.stations.filter(function (st) { return !st.cockpit; }), con: STATION_CON, tower: !!p.tower });
+    p.stations.forEach(function (st) { CK.station(m, pal, { st: st, fy: fy, sideX: g.sideX, con: STATION_CON, seat: STATION_SEAT, live: !!p.tower && !st.cockpit }); });
+    var tr = roomByKind(p, 'turret'), tD = doorById(p, 'turret');
+    if (tr && tD) {
+      CK.lining(m, pal, { r: tr, fy: fy + dyOf(tr), top: fy + dyOf(tr) + QUARTERS_H, door: tD, style: 'gun', panes: panes(tr) });
+      if (p.turrets[0]) CK.turretRoom(m, pal, { r: tr, fy: fy + dyOf(tr), top: fy + dyOf(tr) + QUARTERS_H, it: p.turrets[0] });
+      p.turrets.forEach(function (it) { CK.turret(m, pal, { it: it, fy: fy + dyOf(tr) }); });
+    }
+    if (p.science) {
+      var sr = roomById(p, p.science.room), sD = doorById(p, 'science'), sfy = fy + dyOf(sr);
+      CK.lining(m, pal, { r: sr, fy: sfy, top: sfy + SCIENCE_H, door: sD, style: 'science', panes: panes(sr) });
+      CK.science(m, pal, { r: sr, fy: sfy, top: sfy + SCIENCE_H, depth: SCIENCE_D, hw: p.science.hw, it: p.science.console, door: sD });
+    }
+    return m.f.length ? m : null;
   }
 
   /* The crew quarters: an inside-out room whose inboard wall has the door,
@@ -5376,6 +5480,8 @@
         quad(m, [st.x + Math.cos(u0) * r0, top - 0.004, st.z + Math.sin(u0) * r0], [st.x + Math.cos(u1) * r0, top - 0.004, st.z + Math.sin(u1) * r0],
              [st.x + Math.cos(u1) * r1, top - 0.004, st.z + Math.sin(u1) * r1], [st.x + Math.cos(u0) * r1, top - 0.004, st.z + Math.sin(u0) * r1], pal.trim);
       }
+      at = b;
+      if (global.ConsoleKit) return;          // the seat and the sight are consolekit.js's (kitMesh)
       /* The seat on its post, facing forward. */
       var x = st.x, z = st.z;
       /* Seat height as the bridge stations', so a body sits in it the same. */
@@ -5389,7 +5495,6 @@
       quad(m, [x - 0.15, fy + 1.06, z + 0.376], [x + 0.15, fy + 1.06, z + 0.376], [x + 0.15, fy + 1.24, z + 0.376], [x - 0.15, fy + 1.24, z + 0.376], '!#c0392b');
       box(m, x - 0.30, fy + 0.86, z + 0.36, x - 0.20, fy + 0.98, z + 0.46, pal.seatPad);
       box(m, x + 0.20, fy + 0.86, z + 0.36, x + 0.30, fy + 0.98, z + 0.46, pal.seatPad);
-      at = b;
     });
     if (r.z1 > at + 1e-6) quad(m, [r.x0, top, at], [r.x1, top, at], [r.x1, top, r.z1], [r.x0, top, r.z1], pal.ceil);
     /* A strip of light along the inboard side, clear of the domes. */

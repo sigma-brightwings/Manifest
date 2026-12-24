@@ -70,6 +70,39 @@ before they update.
 - With one of your crew sitting at a station, **E** takes the seat from them
   and **T** talks. It used to be that E only talked, so a station with
   anybody on watch could not be reached.
+- **A science station** (2026-12-24). Astra: "There should be a dedicated
+  science station, for example, on a survey vessel." No hull is sold as a
+  survey vessel; the instrument is what makes her one. So fit a survey
+  scanner, gravimeter, magnetometer or weather sounder to anything from a
+  medium hull up and she has the room, off the passage on her main deck
+  (the crew deck on a Crawler); take it out and the space is wall again.
+  **E** at its console sits you down and opens the planetary scanner in its
+  own window, with the survey switch and the field sweep. **Esc** stands you
+  up.
+  - It is only built where it costs her nothing: measured on all 19 hulls,
+    with and without a turret, no other room is lost, moved outside her or
+    made smaller. Seventeen take it. On the Capital, and on a Meridian with
+    no turret, the survey console is a page of the engineering station
+    instead, on **Tab**. Small hulls keep the scanner on their panels, which
+    every ship still has (Shift+F3, F5).
+
+### Changed
+
+- **The crew's consoles, seats and rooms are drawn properly** (2026-12-24).
+  Astra: the stations were "very low quality in their textures ... These
+  should have proper textures for the room and the console." Each was a grey
+  box with two flat lit blocks. Now a console has a cabinet, a hood with a
+  lamp under it, set-in screens that move (a scope that sweeps, traces, a
+  gun sight, a survey map being swept), banks of keys and gauges; the chairs
+  are padded, with arms and a headrest; the turret's room has its sight on a
+  post, its feed cabinets and a status board; and the turret's and the
+  science station's walls and floors are lined. On a conning tower the live
+  MFD pages stay where they were, in the new housing.
+  - Drawn in the shader from where a pixel is on its own panel, with no
+    image files (`src/consolekit.js` the shapes, `consMat` in `src/gl.js`
+    the surfaces). One mesh a ship, at most 2,220 triangles against 3,100
+    and up for the rooms round it. The pictures on the screens are pictures:
+    the readings are in the window E opens.
 
 ### Saves
 
