@@ -516,8 +516,8 @@ shortwave, infrared, basically like all of the different star views".
   heat, hydrogen, ultraviolet and X-rays. Molten worlds glow in infrared, hot
   background stars stay bright in ultraviolet and red ones go out.
 - **Doppler** colours ships and worlds by whether they are coming (blue) or
-  going (red). **Field** marks a world's two magnetic poles and any raised
-  shield.
+  going (red). **Field** shows where a world's field comes out (gold) and goes
+  in (blue), and any raised shield.
 - In ultraviolet and X-rays an arrow on the edge of the glass points to the
   strongest star out of view, and a storm round the ship lifts the whole sky.
 - `Shift`+`V`, the field lines, is separate, and the lines draw over any filter.

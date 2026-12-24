@@ -126,6 +126,8 @@ check('a struck shield flashes in X-rays', I(5, { kind: 'ship', thr: 0, px: 20, 
 var near = GV.glowOf(4, { kind: 'ship', px: 10, vr: 2 }), away = GV.glowOf(4, { kind: 'ship', px: 10, vr: -2 });
 check('Doppler: blue coming, red going, nothing holding station', near.col[2] > near.col[0] && away.col[0] > away.col[2] && !GV.glowOf(4, { kind: 'ship', px: 10, vr: 0 }));
 check('the field view marks a raised shield and not a bare hull', I(6, { kind: 'ship', px: 10, shield: 1 }) > 0.3 && I(6, burn) === 0);
+var fd = GV.glowOf(6, { kind: 'field', k: 1, px: 40, axis: [0, -1, 0] });
+check('and a world\'s field, by its axis as the eye has it, in that view alone', fd.signed && fd.r === 40 && fd.col[1] === -1 && !GV.glowOf(5, { kind: 'field', k: 1, px: 40, axis: [0, -1, 0] }));
 var sun = I(5, { kind: 'star', px: 5, hard: 0, soft: 1.2e-6 }), mag = I(5, { kind: 'star', px: 5, hard: 200, soft: 110 });
 check('a quiet sun is dim in X-rays, a magnetar is not', sun < 0.7 && mag >= 1.2, sun.toFixed(2) + ' ' + mag.toFixed(2));
 check('hot stars keep their light in ultraviolet and red dwarfs lose it; infrared the other way', GV.skyK(8) > 0 && GV.skyK(1) < 0);

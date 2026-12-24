@@ -4248,7 +4248,7 @@
    * draw, so whatever stands in front hides it. */
   var VERT_GLOW = [
     '#version 300 es',
-    'in vec4 aPos;',                // px x, y, depth 0..1, kind (0 glow, 1 disc, 2 glow with spikes)
+    'in vec4 aPos;',                // px x, y, depth 0..1, kind (0 glow, 1 disc, 2 glow with spikes, 3 a dipole's face)
     'in vec2 aUV;',
     'in vec3 aCol;',
     'uniform vec2 uViewportPx;',
@@ -4267,6 +4267,14 @@
     '  float r2 = dot(vP, vP); if (r2 >= 1.0) discard;',
     '  float r = sqrt(r2), edge = 1.0 - r, a;',
     '  if (vKind > 0.5 && vKind < 1.5) { a = smoothstep(0.0, 0.03, edge); frag = vec4(vCol * a, 0.0); return; }',
+    /* A world's magnetogram: vCol is not a colour here but the magnetic axis
+     * as the eye sees it (right, down, toward you), as long as the field is
+     * strong. Gold where it comes out of the ground, blue where it goes in:
+     * the star's own magnetogram's rule and colours (starsurface.js). */
+    '  if (vKind > 2.5) {',
+    '    float b = dot(vec3(vP, sqrt(1.0 - r2)), vCol);',
+    '    frag = vec4((b > 0.0 ? vec3(1.0, 0.8, 0.3) : vec3(0.25, 0.6, 1.0)) * pow(abs(b), 0.8) * smoothstep(0.0, 0.03, edge), 0.0); return;',
+    '  }',
     '  float core = exp(-r2 * 70.0), halo = edge * edge * edge * 0.6;',
     '  a = core + halo;',
     '  if (vKind > 1.5) {',
@@ -5734,7 +5742,7 @@
     }
     return !glassProgs.broken;
   }
-  /* o: { x, y, r (CSS px), depth (km), col [r,g,b], I, disc, spikes } */
+  /* o: { x, y, r (CSS px), depth (km), col [r,g,b], I, disc, spikes, signed } */
   var GLOW_CAP = 256;
   GL.queueGlow = function (o) {
     if (!gl || !glass || !o || !(o.r > 0) || !(o.I > 0) || glowQueue.length >= GLOW_CAP) return false;
@@ -5793,7 +5801,7 @@
     if (!n) return;
     if (!glowData) glowData = new Float32Array(GLOW_CAP * 54);
     for (var i = 0, o = 0; i < n; i++) {
-      var q = glowQueue[i], z = depth01(q.depth), kind = q.disc ? 1 : q.spikes ? 2 : 0;
+      var q = glowQueue[i], z = depth01(q.depth), kind = q.signed ? 3 : q.disc ? 1 : q.spikes ? 2 : 0;
       for (var k = 0; k < 6; k++) {
         var ux = GLOW_UV[k * 2], uy = GLOW_UV[k * 2 + 1];
         glowData[o++] = q.x + ux * q.r; glowData[o++] = q.y + uy * q.r; glowData[o++] = z; glowData[o++] = kind;

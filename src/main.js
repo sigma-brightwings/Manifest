@@ -13894,7 +13894,7 @@
       if (!g) return null;
       var p = cam.project(pos);
       if (p && p.x > -g.r && p.y > -g.r && p.x < cam.w + g.r && p.y < cam.h + g.r) {
-        GW.queueGlow({ x: p.x, y: p.y, r: g.r, depth: Math.max(1e-4, p.depth - (near || 0)), col: g.col, I: g.I, disc: g.disc, spikes: g.spikes });
+        GW.queueGlow({ x: p.x, y: p.y, r: g.r, depth: Math.max(1e-4, p.depth - (near || 0)), col: g.col, I: g.I, disc: g.disc, spikes: g.spikes, signed: g.signed });
       }
       return g;
     }
@@ -13934,14 +13934,9 @@
       if (c.star) return;                             // a star's own surface shows its signs
       var pos = Sim.bodyPosition(c.body, G.sys, G.t), p = cam.project(pos);
       if (!p || p.scale * c.R < 3) return;
-      var ax = fieldAxis(c), k = GV.level(c.strength, 0.02, 20);
-      [1, -1].forEach(function (s) {
-        var at = V.addScaled(pos, ax, s * c.R);
-        /* Round the back it is the world's limb that hides it; the depth
-         * test would let the near half of the glow through. */
-        if (V.dot(V.sub(at, pos), V.sub(cam.eye, at)) < 0) return;
-        put({ kind: 'pole', north: s > 0, k: k, px: p.scale * c.R }, at, c.R * 0.3);
-      });
+      var ax = fieldAxis(c);
+      put({ kind: 'field', k: GV.level(c.strength, 0.02, 20), px: p.scale * c.R,
+            axis: [V.dot(ax, cam.r), -V.dot(ax, cam.u), -V.dot(ax, cam.f)] }, pos, c.R);
     });
 
     /* THE SHIPS, on the traffic's own toggle like their diamonds. */

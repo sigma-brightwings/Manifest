@@ -31,9 +31,10 @@
  *
  *   Two filters are measurements, not light. DOPPLER colours each ship and
  *   world by whether it is coming (blue) or going (red), which the star
- *   view already does to a star's surface. FIELD marks a world's two
- *   magnetic poles and any raised shield, since a shield is plasma held by
- *   a field.
+ *   view already does to a star's surface. FIELD draws a
+ *   world's magnetogram on its disc, gold where the field comes out and
+ *   blue where it goes in, and marks any raised shield, since a shield is
+ *   plasma held by a field.
  *
  * WHAT IT NEEDS is what the star view asks: scanner grades 1 to 3, or a
  * magnetometer. The laminate is the other way to the two at the hard end,
@@ -151,8 +152,7 @@
   var DRIVE = { 1: 0.9, 3: 1.0, 7: 0.55, 2: 0.25, 8: 0.7, 5: 0.75 };
   var FLASH = { 1: 0.5, 3: 0.35, 7: 0.35, 2: 0.4, 8: 0.9, 5: 1.0 };
   var BLUE = [0.15, 0.4, 1.0], RED = [1.0, 0.22, 0.12];
-  /* Gold for field coming out, blue for field going in: the magnetogram's. */
-  var OUT = [1.0, 0.8, 0.3], IN = [0.25, 0.6, 1.0];
+  var OUT = [1.0, 0.8, 0.3];                // the magnetogram's gold, for a shield's field
 
   /* Which way and how fast, -1 (going) to 1 (coming). Log again: a berth is
    * metres a second and an orbit is kilometres. `vr` is km/s, + closing. */
@@ -164,7 +164,7 @@
    *   flash   k 0..1, px
    *   star    px its disc, hard Sv/h, soft (its corona) and uv at the ship, flare 0..1
    *   world   px its disc, vr, hot 0..1 molten
-   *   pole    north, k 0..1, px */
+   *   field   px its disc, k 0..1, axis its magnetic axis as the eye has it */
   function glowOf(mode, o) {
     var g = GRADE[mode];
     if (!g || !o) return null;
@@ -209,9 +209,9 @@
       }
       if (mode === 1 && o.hot > 0) return { col: [1.0, 0.45, 0.16], I: 0.5 * o.hot, r: o.px, disc: true };
       return null;
-    } else if (o.kind === 'pole') {
+    } else if (o.kind === 'field') {
       if (mode !== 6) return null;
-      return { col: o.north ? OUT : IN, I: 0.35 + 0.65 * clamp(o.k, 0, 1), r: clamp((o.px || 0) * 0.45, 5, 260) };
+      return { col: o.axis, I: 0.25 + 0.6 * clamp(o.k, 0, 1), r: o.px, signed: true };
     }
     return I > 0.02 ? { col: col, I: I, r: r } : null;
   }
