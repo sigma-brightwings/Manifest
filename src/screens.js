@@ -3234,7 +3234,7 @@
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = on ? '#ffffff' : MFD_INK;
       ctx.fillText((on ? 'LOADED  ' : '        ') + m.name.toUpperCase() + '  x' + racks[k].n, x + 22, ry + 2);
-      hot(x + 14, ry - 16, 330, 26, function () { G.torpPick = k; G.torpCover = false; }, 'pick');
+      hot(x + 14, ry - 16, 330, 26, function () { G.torpPick = k; G.torpCover = false; G.torpGuard = null; }, 'pick');
       ry += 34;
     });
     /* THE WORDS OF THIS COLUMN, IN A FRAME (2026-12-20). With no charges
@@ -3407,7 +3407,7 @@
       ctx.fillStyle = live ? '#ffd27a' : '#8a7a50';
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillText(live ? 'LIFT GUARD (C)' : (G.torpPick ? 'NOT HERE' : 'EMPTY'), bx, gy + gh2 / 2 + 4);
-      if (live) hot(gx, gy, gw2, gh2, function () { G.torpCover = true; say('Launch guard up', 2); }, 'guard');
+      if (live) hot(gx, gy, gw2, gh2, function () { G.torpCover = true; G.torpGuard = null; say('Launch guard up', 2); }, 'guard');
     }
     ctx.textAlign = 'left';
     ctx.restore();
@@ -5679,6 +5679,13 @@
       for (var i = 0; i < racksNow.length; i++) if (racksNow[i].id === id) return racksNow[i];
       return null;
     }
+    /* Which button this rack is on, said where it is bought (mounts.js). */
+    function mountSay(r) {
+      if (!Combat.mountsOf || !global.Mounts) return '';
+      Combat.mountsOf(s);
+      var w = global.Mounts.words(G, r.mount);
+      return '  ·  mount ' + r.mount + (w ? ', ' + w : '');
+    }
     for (var mk in Combat.MISSILES) {
       (function (m) {
         /* Rock torpedoes are on the shelf only where somebody sells them:
@@ -5692,7 +5699,7 @@
         var full = have ? have.n >= m.rack : racksNow.length >= rackCap;
         var armed = s.missileId === m.id && s.missiles > 0;
         row(m.name.toUpperCase() + ' — ' + m.price + ' cr',
-            (have ? 'aboard ' + have.n + ' / ' + m.rack + (armed ? '  ·  ARMED' : '')
+            (have ? 'aboard ' + have.n + ' / ' + m.rack + (armed ? '  ·  ARMED' : '') + mountSay(have)
                   : 'no rack — ' + (racksNow.length < rackCap
                       ? (rackCap - racksNow.length) + ' free of ' + rackCap
                       : 'all ' + rackCap + ' racks in use')) +

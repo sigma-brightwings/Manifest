@@ -1127,7 +1127,113 @@
     }
     ship.missiles = armed ? armed.n : 0;
     ship.missileBatch = armed ? armed.batch : null;
+    mountsOf(ship);                 // a rack just started takes its mount now
     return ship;
+  }
+
+  /* ---- MOUNTS (2026-12-24, mounts.js) --------------------------------------
+   * A rack by NUMBER, so a key can be tied to it: mount 1 is whatever rack
+   * sits in mount 1, and one list per ship, one entry per rack she can
+   * carry, null where there is none.
+   *
+   * THE NUMBER STAYS WITH THE RACK. The obvious version - "the second one
+   * in rackList" - renumbers every rack the moment one runs dry, because
+   * rackList drops empties, and then the thumb that was firing Hawks fires
+   * the one Osprey you were saving. So `mount` is written on the rack when
+   * it starts and kept; an emptied rack holds its number until another kind
+   * needs it, which is also why restocking it comes back on the same key.
+   * Racks from before this (old saves, and start.js's kits) have none and
+   * are numbered the first time anything asks: seekers first, by id, rock
+   * charges after them. Additive in the save; an old build ignores it. */
+  function mountsOf(ship) {
+    var racks = racksOf(ship), slots = rackSlots(ship), out = [], i;
+    for (i = 0; i < slots; i++) out.push(null);
+    var torp = function (r) { return MISSILES[r.id] && MISSILES[r.id].torpedo ? 1 : 0; };
+    var all = Object.keys(racks).map(function (k) { return racks[k]; }).filter(Boolean);
+    var full = all.filter(function (r) { return r.n > 0; }).sort(function (a, b) {
+      return torp(a) - torp(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    });
+    var dry = all.filter(function (r) { return !(r.n > 0) && r.mount >= 1; });
+    var loose = [];
+    full.forEach(function (r) {
+      if (r.mount >= 1 && r.mount <= slots && !out[r.mount - 1]) out[r.mount - 1] = r;
+      else loose.push(r);
+    });
+    loose.forEach(function (r) {
+      var at = -1;
+      for (var pass = 0; pass < 2 && at < 0; pass++) {
+        for (var j = 0; j < out.length && at < 0; j++) {
+          if (out[j]) continue;
+          /* First a mount nothing has a claim on, then a dry rack's. */
+          if (pass === 0 && dry.some(function (d) { return d.mount === j + 1; })) continue;
+          at = j;
+        }
+      }
+      if (at < 0) { at = out.length; out.push(null); }   // over-full (a smaller hull): still reachable
+      out[at] = r;
+      r.mount = at + 1;
+    });
+    return out;
+  }
+
+  /* FIRE ONE MOUNT, straight from the seat (Astra, 2026-12-24). It arms the
+   * rack and pulls the ordinary trigger, so every rule about locks, hung
+   * seekers and crimes is fireMissile's and there is one copy of them, and
+   * B afterwards repeats the mount you last used. */
+  function fireMount(sys, G, t, n, hooks) {
+    var s = G.ship;
+    function no(why) { if (hooks && hooks.say) hooks.say(why, 3); return false; }
+    /* Before the arming: jettisoning a hung rack throws out the ARMED one,
+     * and another mount's key must not change which that is. */
+    if (G.hungSeeker) { fireMissile(sys, G, t, hooks); return false; }
+    var list = mountsOf(s), r = list[n - 1];
+    if (!r) {
+      if (!list.length) return no('This hull carries no missile mounts');
+      if (n > list.length) return no('No mount ' + n + ' on this hull - she has ' + list.length);
+      return no('Missile mount ' + n + ' is empty');
+    }
+    if (MISSILES[r.id] && MISSILES[r.id].torpedo) return torpedoFromSeat(sys, G, t, r, hooks);
+    armRack(s, r.id);
+    fireMissile(sys, G, t, hooks);
+    return true;
+  }
+
+  /* A ROCK TORPEDO FROM THE SEAT IS TWO PRESSES. Astra asked for the panel
+   * and its guard ("the player should have to use an internal panel,
+   * uncover the launch switch, then launch it") and then, 2026-12-24, that
+   * missiles should not be fired from a screen inside a menu. Both hold if
+   * the guard comes to the seat: the first press lifts it, the second
+   * launches, and it falls shut by itself. TORP_GUARD_GAP is there because a
+   * double-click is one decision, not two, and this one is nuclear. The
+   * panel on F5 works as it did. */
+  var TORP_GUARD_S = 6, TORP_GUARD_GAP = 0.4;
+  function torpedoFromSeat(sys, G, t, r, hooks) {
+    var s = G.ship, name = MISSILES[r.id].name;
+    function tell(w, d) { if (hooks && hooks.say) hooks.say(w, d || 4); return false; }
+    if (s.docked || s.landed) return tell('Not from a berth or the ground');
+    if (G.warpIndex > 0) return tell('Not under time compression');
+    /* `torpGuard` and not only the cover: a guard left up on the panel was
+     * lifted for the panel's switch, and must not make this key one press. */
+    if (!G.torpCover || !G.torpGuard || G.torpPick !== r.id) {
+      G.torpPick = r.id;
+      G.torpCover = true;
+      G.torpGuard = { at: t, until: t + TORP_GUARD_S };
+      if (hooks && hooks.sound) hooks.sound('warn');
+      return tell('LAUNCH GUARD UP  -  ' + name + '. Same key again to launch', TORP_GUARD_S);
+    }
+    if (G.torpGuard && t - G.torpGuard.at < TORP_GUARD_GAP) return false;
+    return launchTorpedo(sys, G, t, r.id, hooks).ok;
+  }
+  /* The guard a mount key lifted, falling shut. One lifted on the panel
+   * has no torpGuard and stays up until the panel drops it, as before. */
+  function stepTorpGuard(G, t, hooks) {
+    var g = G.torpGuard;
+    if (!g) return;
+    if (!G.torpCover) { G.torpGuard = null; return; }
+    if (t < g.until && t >= g.at) return;
+    G.torpGuard = null;
+    G.torpCover = false;
+    if (hooks && hooks.say) hooks.say('Launch guard down', 2);
   }
 
   /* Arm a rack by type. Returns what is now armed, or null if that rack is
@@ -1141,8 +1247,12 @@
   }
 
   /* The next rack with rounds in it, for the key that cycles them. */
+  /* ROCK CHARGES ARE STEPPED OVER (2026-12-24). They cannot be on this
+   * trigger - syncRacks hands it back to the first seeker - so with one
+   * aboard the cycle said "Guild rock torpedo armed" with a Hawk still on
+   * the rail, and any seeker sorted after the torpedo was never reached. */
   function nextRack(ship) {
-    var list = rackList(ship);
+    var list = rackList(ship).filter(function (r) { return !(MISSILES[r.id] && MISSILES[r.id].torpedo); });
     if (list.length < 2) return null;
     var at = 0;
     for (var i = 0; i < list.length; i++) if (list[i].id === ship.missileId) at = i;
@@ -8644,7 +8754,7 @@
      * So the missile key refuses it and says where the switch is. */
     var armedM = MISSILES[s.missileId];
     if (armedM && armedM.torpedo) {
-      if (hooks && hooks.say) hooks.say('Rock torpedoes launch from the ordnance panel - F5, ORDNANCE tab', 4);
+      if (hooks && hooks.say) hooks.say('Rock torpedoes launch from their own mount key, pressed twice, or the ordnance panel - F5, ORDNANCE tab', 5);
       return;
     }
     var target = null;
@@ -8741,6 +8851,7 @@
     if (rk.n <= 0) delete racksOf(s)[id];
     syncRacks(s);
     G.torpCover = false;
+    G.torpGuard = null;
     var tp = global.Mining.launchTorpedo(sys, G, t, m, hooks);
     if (hooks && hooks.sound) hooks.sound('missile');
     return { ok: true, torpedo: tp };
@@ -9299,6 +9410,7 @@
   /* ---- the per-frame tick ----------------------------------------------- */
   function update(sys, G, t, dtSim, hooks) {
     initShip(G.ship);
+    stepTorpGuard(G, t, hooks);
 
     // Shield regen, once things have been quiet for a moment.
     var s = G.ship;
@@ -11442,7 +11554,7 @@
     hasTransponder: hasTransponder,
     hailShip: hailShip, hailTrade: hailTrade, hailAssist: hailAssist,
     rackList: rackList, rackSlots: rackSlots, armRack: armRack,
-    nextRack: nextRack, syncRacks: syncRacks,
+    nextRack: nextRack, syncRacks: syncRacks, mountsOf: mountsOf, fireMount: fireMount,
     HAIL_RANGE_KM: HAIL_RANGE_KM,
     queueJumpsOf: queueJumpsOf,
     FREE_JUMPS: FREE_JUMPS,

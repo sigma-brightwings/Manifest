@@ -40,6 +40,45 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-24, a key for every missile mount)
+
+Astra: *"missiles, for example, should not have to be fired from a screen
+inside another menu. You could just set a key binding like mouse 3 or mouse 4 or
+mouse 5 for different types of missile mount. The keys for those mounts should
+be addressable."*
+
+- **Each missile mount fires on its own button, from the seat.** Mouse 3, 4 and
+  5 are mounts 1, 2 and 3; PgUp, PgDn and End are the same three on the
+  keyboard, for a trackpad; Del, Ins and `'` are a warship's 4 to 6. A mount
+  holds one kind of missile, so a key per mount is a key per type. The number
+  stays with the rack: one running dry does not move the others.
+- **The keys are yours to change:** Options, *Missile mount keys*. Enter, then
+  the key or button. One that is already used in flight is refused by name; one
+  another mount has is swapped. Kept with your settings, not the career.
+- **Rock torpedoes launch from the seat too, in two presses.** The first lifts
+  the launch guard, the second launches, and the guard falls shut after six
+  seconds. A double-click counts once. The panel on F5 is unchanged.
+- The WEAPONS panel, the box on the glass, the yard and `H` show each mount with
+  its button.
+
+### Changed (2026-12-24)
+
+- **Mouse 4 is mount 2.** It and the wheel click both fired whichever missile was
+  armed. `B` still does, and arms follow the mount you fired last.
+
+### Fixed (2026-12-24)
+
+- **`H` shows the whole control list.** It had two columns and dropped every row
+  past the bottom of the window: at 1080 lines nearly half, COMBAT with it. It has
+  pages now, and columns wide enough not to print over each other.
+- **`Shift+B` with a rock torpedo aboard** said the torpedo was armed when it was
+  not, and never reached a missile listed after it.
+
+### Saves (2026-12-24)
+
+- **Survive, and the version is unchanged.** A rack carries its mount number;
+  one without is numbered when first asked for.
+
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
 Astra, 2026-12-23: "we're releasing 1.9.0 tonight, and since its the day

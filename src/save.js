@@ -405,6 +405,8 @@
           for (var rk in src) {
             if (!src[rk] || !(src[rk].n > 0)) continue;
             out[rk] = { id: src[rk].id || rk, n: src[rk].n, batch: src[rk].batch };
+            /* Which mount it sits in (Combat.mountsOf), so its key survives a load. */
+            if (src[rk].mount >= 1) out[rk].mount = src[rk].mount;
           }
           return out;
         })(),
