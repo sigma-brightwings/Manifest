@@ -17,8 +17,8 @@
  *  - F4's line and the chime know when something is waiting;
  *  - the later slices' seams (addCalendar, addAnswer, addSource) work;
  *  - a letter to your OWN ship answers what it asked, word for word as her
- *    live call would, and an order by letter is refused in words and
- *    moves nothing (2026-12-24).
+ *    live call would (2026-12-24). An ORDER by letter is carried out when
+ *    it reaches her: that is fleetmail.test.js.
  *
  * The letters-a-month count over a simulated career is in
  * radiocalls.test.js, beside the career it is measured over.
@@ -252,18 +252,6 @@ section('--- a letter to your own ship answers what it asked ---');
     var m = mailed(line);
     check('"' + line + '" by letter is still her report', m.body.length === 1 && m.body[0] === K.Fleet.report(G, rec, G.t), m.read.intent + ': ' + m.body.join(' | '));
   });
-
-  /* ORDERS BY LETTER ARE REFUSED, in words (Astra, 2026-12-24). */
-  var port = K.systemFor('kawartha', stars[0]).ports.filter(function (p) { return p.id !== rec.port; })[0];
-  var before = JSON.stringify(rec);
-  [['make for ' + port.name, 'order.goto'], ['stand down', 'order.recall'], ['hold where you are', 'order.hold']].forEach(function (p) {
-    var m = mailed(p[0]);
-    check('"' + p[0] + '" is read as an order, not "not understood"', m.read.intent === p[1], m.read.intent + ' / ' + m.read.readAs);
-    check('  owes no second confirmation: it moves nothing', !m.read.weighty);
-    check('  she refuses it and says why, then reports', /Orders by voice, not by letter/.test(m.body[0]) && /Call us on the set/.test(m.body[0]) &&
-          m.body[1] === K.Fleet.report(G, rec, G.t), m.body.join(' | '));
-  });
-  check('and nothing about her changed', JSON.stringify(rec) === before);
 
   /* End to end: the letter that lands is the one composed. */
   G.ftl.outbox.length = 0;
