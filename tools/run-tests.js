@@ -73,7 +73,7 @@ var GROUPS = {
     'test/nosecockpit.test.js', 'test/walk.test.js', 'test/npc.test.js', 'test/crowds.test.js',
     'test/towers.test.js', 'test/patrolsize.test.js', 'test/airlock.test.js', 'test/rampride.test.js','test/hull-seal.test.js',
     'test/dialogue.test.js', 'test/boarding.test.js', 'test/boarding3.test.js',
-    'test/radioroom.test.js'
+    'test/radioroom.test.js', 'test/crewstation.test.js', 'test/sciencestation.test.js'
   ],
   /* The exit transfer runs every port's carrier route: 2.2 GB, a heavy
    * file in the same class as berths, so it stands alone too. */

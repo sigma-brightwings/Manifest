@@ -128,7 +128,7 @@
 
   /* The backdrop every mode sits on, plus its name. Solid, because a screen
    * you can see stars through is a screen you cannot read. */
-  function modeFrame(ctx, w, bottom, title, hint) {
+  function modeFrame(ctx, w, bottom, title, hint, sub) {
     ctx.save();
     var g = ctx.createLinearGradient(0, 0, 0, bottom);
     g.addColorStop(0, 'rgba(4,8,14,0.985)');
@@ -166,7 +166,7 @@
      * drew there. */
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(160,185,220,0.5)';
-    ctx.fillText('H help   ·   Esc back to the cockpit', 16, 44);
+    ctx.fillText(sub || 'H help   ·   Esc back to the cockpit', 16, 44);
     ctx.textAlign = 'right';
     ctx.fillText(Math.round(G.fps) + ' fps', w - 16, 44);
     ctx.textAlign = 'left';
@@ -4814,6 +4814,7 @@
       var head = man.mode === 'manned' ? 'TURRET MANNED'
                : man.mode === 'slaved' ? 'TURRET SLAVED — half traverse, two thirds rate'
                : man.mode === 'pilot'  ? 'TURRET WORKED FROM THE SEAT'
+               : man.mode === 'hand'   ? 'TURRET IN YOUR HANDS'
                : 'TURRET COLD — nobody on it';
       row(head, man.why, function () {}, true,
           { hot: man.mode === 'manned' || man.mode === 'pilot' });
@@ -9563,8 +9564,8 @@
    * It was Q on the flight controls, and Q is roll-left. Astra: "we have Q
    * and E as roll controls on keyboard. One of them is trying to run the
    * magnetometer also. That should be from a science station only, a room
-   * on board the ship or a panel on the MFD." No hull has a science room
-   * yet, so this is the panel: the screen that already carries the survey
+   * on board the ship or a panel on the MFD." This is the panel, and since
+   * 2026-12-24 the room's window too (drawScienceScreen): the screen that already carries the survey
    * switch and the magnetometer's own map carries the coil's control, and
    * no flight key does.
    *
@@ -9616,6 +9617,24 @@
     drawScannerBody(ctx, w, bottom, top);
     drawSurveySwitch(ctx, w, bottom);
     drawFieldSweep(ctx, w, bottom);
+  }
+  /* THE SCIENCE STATION'S WINDOW (2026-12-24): the same scanner, survey
+   * switch and field sweep, sat down at. Astra: "the console itself should
+   * have a window that opens upon interaction", and "There should be a
+   * dedicated science station". One instrument with two ways in, not two
+   * instruments: a map swept from the pilot's panel is the map here. */
+  function drawScienceScreen(ctx, w, bottom, ship, next) {
+    var top = modeFrame(ctx, w, bottom, 'SCIENCE STATION  ·  ' + ship,
+                        'Enter field sweep  ·  Shift+M survey on/off  ·  R/M/B/G/I/K/W/J layer  ·  V surface  ·  O globe  ·  wheel or +/- zoom  ·  arrows pan',
+                        'Esc stand up' + (next ? '   ·   Tab ' + next : ''));
+    drawScannerBody(ctx, w, bottom, top);
+    drawSurveySwitch(ctx, w, bottom);
+    drawFieldSweep(ctx, w, bottom);
+  }
+  /* Is a cell of the world on the scanner pinned? (Its E is the pod's.) */
+  function scannerPinned() {
+    var ui = scanUI(), T = ui.pin ? scannerTarget() : null;
+    return !!(T && ui.pin.key === T.key);
   }
   function drawScannerBody(ctx, w, bottom, top) {
     var Sv = global.Survey, ui = scanUI();
@@ -12608,7 +12627,7 @@
     bind: bind,
     rockOutpostRows: rockOutpostRows, drawRockOutpost: drawRockOutpost, pressRockOutpost: pressRockOutpost,
     draw: draw,
-    scannerKey: scannerKey, fleetKey: fleetKey, fleetAct: fleetAct, deckMapKey: deckMapKey, drawDecksTab: drawDecksTab, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
+    scannerKey: scannerKey, fleetKey: fleetKey, fleetAct: fleetAct, scannerPinned: scannerPinned, drawScienceScreen: drawScienceScreen, deckMapKey: deckMapKey, drawDecksTab: drawDecksTab, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
     scanGlobeView: scanGlobeView, intContactClash: intContactClash, INT_CONTACT_INK: INT_CONTACT_INK, SCAN_ZOOMS: ZOOMS,
     globeProject: scanGlobeProject, globeUnproject: scanGlobeUnproject,
     commsContacts: commsContacts, trackInk: trackInk, markAt: markAt, TRACK: TRACK,
