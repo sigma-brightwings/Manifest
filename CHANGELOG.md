@@ -186,6 +186,146 @@ career's `formation`. A save made here and opened by an older build reads a
 following or orbiting ship as berthed at her last port, with no error; it
 also bills her berth there from her last settling, since it knows nothing of
 orbits.
+The rest of Astra's playtest of 1.9.0 (2026-12-23).
+
+### Fixed
+
+- **A cradle station's cargo lift comes all the way up to its hall.** Astra:
+  "this is the highest the cargo elevator takes my ship". It stopped 21 m
+  down a walled well at Aubade Array and 72 m down at Coldwater Post, on
+  every cradle station, and the ship climbed the rest by herself. The part
+  of the game that carries a car up those last metres had refused the
+  cradles because the car would not fit the opening in the floor (noted in
+  1.9.0 as an opening too small for its car). The opening was never too
+  small. The car was drawn too wide, measured off a crossbar of the shaft
+  that had been swept up with it, and ran 4 to 6 m through both walls of its
+  own shaft. It is now no wider than the shaft and comes up flush, the floor
+  is closed round it, and she drives straight off. The cylinders' arm A was
+  too wide in the same way and is cured with it. (`Render levelPad`)
+- **On the smallest stations the way to the cradle's lift had no clear
+  route,** and she was carried through the structure; it is clear now.
+- **The blast door at the top of the shaft shuts while the car rests above
+  it.** On the cylinders' arm A it had stood most of the way open since
+  1.9.0, held by the resting car. It now hangs a little further down the
+  shaft, clear of the car. (`Render liftGatePair`)
+- **The grey sheet across the ring station's lift.** It was the heavy bay's
+  own landing stand. A stand was laid out along the way its bay opens, and a
+  ring's heavy bay opens straight up, so the whole thing (plate, kerb,
+  hazard bars, lamps) collapsed into a sheet with no thickness, 70 m wide
+  and 110 m tall. It lies flat under the ship now, on every ring. While the
+  lift under it is in use the stand is put away, so you do not ride down
+  through it. (`Render berthDressing`, `standAway`)
+- **The same in the Syndicate yards' floor bays**, where the stand stood
+  nearly upright. Those bays' floors are their own doors and slope ten
+  degrees, so the stand is cut to fit between the floor and the walls, has a
+  foot under it, and is away while the doors are open.
+- **On foot in those bays** you step out onto the stand, with the lift to the
+  concourse on it. In a ring's heavy bay there was only a gangway beside the
+  sheet, and in the Syndicate bays you stepped out where you could not stand.
+- **Sea platforms: ships stand on the deck.** Every hull on a sea pad was
+  sunk in it, the Talon by three metres, the Sump by four and a half, the
+  Capital by nearly thirty, and the hangar floor and the covered tube were
+  down there with her. Riding the lift down, you passed the pad's painted
+  cross on the way: that was the flicker at Farside Basin. Now each hull
+  stands on her own gear on the deck, the lift comes down onto the pad, and
+  the tube's windows look out over the deck at the sea and the other domes.
+  Ships in the traffic stand on it too, with their legs out.
+  (`Sim.standLiftKm`)
+- **The domes know what fits.** Standing up straight, the Capital, the
+  Crawler and the Carrier are too big for a dome to shut over, so theirs
+  stays open for as long as they are on the pad, and so do those of the
+  longer freighters and tankers in the traffic. It is measured from the hull
+  and the dome, and nobody loses a berth. (`Sim.seaDomeFits`)
+- **You step out beside your ship, not inside her.** At a sea platform you
+  started under your own hull, where no key would move you. You now start by
+  the foot of her ramp, on clear floor, with a way round to the tube, in
+  every hull. (`Walk.armHangar`)
+- **A ship you visit at a rig is on her own pad**, not the one after yours,
+  and the platform outside her windows is where it should be. It used to
+  stand some hundreds of metres off and shake.
+- **The cockpit's switches stay behind the pilot.** Walk up behind the chair
+  and the switch panels, screen housings and seams were painted across the
+  pilot's helmet and the seat. They were drawn on the flat canvas that lies
+  over the whole 3D picture, so nothing in the room could ever stand in front
+  of them. They are drawn in the room itself now, and a head, a chair or a
+  console in front of them hides them. Every panel keeps the layout it had.
+  Without WebGL they are painted the old way. (`GL.fittings`)
+- **The cannon's capacitors sit on your own dash.** They were placed by the
+  Talon's dash in every ship, so on a bigger bridge the cans were off their
+  place and the glow was beside them.
+- **One helm, one pilot.** With two pilots aboard both took the one seat, and
+  the second sat down on nothing beside it. The best rated pilot has the helm
+  now, and the other finds something else to do. Nor does a pilot stop short
+  and sit on air because you are standing at the chair.
+
+### Changed
+
+- **The cradle's lift waits at the top**, flush in the hall floor, as arm A's
+  does. Since 2026-12-20 it had waited in its recess at the bottom. Waiting
+  at the top means the hall has a floor and not an open pit while nobody
+  rides. It also means the recess below stands empty, and a ship starting at
+  the bottom waits for the car to come down. One switch turns this round for
+  every such lift (`REST_AT_HEAD` in `render.js`). On the small and medium
+  cradles the ride takes about 6 seconds longer.
+- **Walking on a belt rock is as quick as walking on a deck**: 2.8 metres a
+  second, 6 at a run.
+
+### Saves
+
+- **Survive, and the save version is unchanged.** Nothing saved is touched
+  and no seed changes.
+
+### Added (2026-12-23, more to ask over the FTL radio)
+
+Astra: "ftl radio needs some more commands like "what is in demand there?"
+for the most scarce commodity (or what is priced the highest for each
+incoming unit) and just, more actual details you can get off other ships or
+stations".
+
+- **"What is in demand?"** On a relay, for the price of one quote (40 cr),
+  you get the three scarcest goods in that system, each at the port that
+  pays most for it, in credits a tonne and how far over the usual price.
+  Ranking by what pays the most credits alone would name AI cores almost
+  everywhere, so the list goes by scarcity. The good that pays the most
+  per tonne still gets its own line when the list leaves it out. Add a
+  port's name to ask about that port alone.
+- **"What is cheap?"** The other side: the goods sold furthest under their
+  usual price, and where. Same fee.
+- **The lanes, free.** "Is it safe?", "any pirates?" and "how busy?" get
+  the ship count, the lawful patrols (police and navy, not the tugs and
+  pirates the system also lists), who governs, whether pirates or the
+  Syndicate hold the system, how often raiders are heard of, and the
+  busiest berth. The raid wording is banded on its measured spread over
+  104 systems.
+- **A port by name.** "Tell me about Harrow Station" now says what the
+  station is, whose flag it flies, what it makes and what it is short of,
+  in words, then any news filed under its name.
+- **Your own ships read you their board.** A ship of yours alongside a port
+  answers price, demand and cheap questions from that port's board, free,
+  from any distance. Under way, she says she has no board to read. Until
+  now she refused to quote prices at all.
+- **Captains.** A captain who is glad of you or better gives you numbers
+  for their home port. A warm one names the good but not the number, and
+  anyone colder sends you to the relay, the same bar as a price. Neutral
+  or better will tell you about their lanes.
+- **The Syndicate** will tell you what the back rooms pay for in the
+  system you are in. That is contraband, which a public relay never reads
+  out.
+- Naming a good beside "demand" ("is there demand for grain") still asks
+  that good's price. "What is priced the highest" asks what is in demand.
+- **The new questions give way.** Their words ("the lanes", "pirates",
+  "best price") turn up in lines that are really something else, so when a
+  line also thanks, apologises, offers a truce, asks for work or asks about
+  a warrant, that wins. "Thanks for the tip on the pirates" is thanks. A
+  "no" does not cancel a question ("no pirates out there?"). The reader's
+  held-out score is unchanged at 49/54.
+- **Refusals say why.** A relay asked about another star refuses before
+  taking the fee and names the relay to call. A ship or captain asked about
+  a port that is not theirs says so. A ship away on an order, a trading leg
+  or a work run has no board to read.
+
+Saves: unaffected. Nothing new is stored; every answer is worked out from
+the market and the system when you ask.
 
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
@@ -666,20 +806,23 @@ spaces, like crew quarters."*
 - **Who has them today:** the Meridian (22 panes: cabins, lounges, the
   dining room, the mess, berthing, the quarters), the Leviathan (10), the
   Coldwater Tanker (2), the Naval Cutter (1), and the Capital and the
-  Carrier (6 each, in their new lounges, below). The Peregrine, the
-  Longhaul and the Crawler
-  have none either: what is outside their quarters' walls is more of
-  her, not space.
+  Carrier (3 each, in their new lounges, below). The Peregrine, the
+  Longhaul and the Crawler have none: what is outside their quarters'
+  walls is more of her, not space.
 - **Outboard lounges on the Capital and the Carrier.** Their decks run
-  down the middle of the hull, and their nearest living room was 12 to
-  15 m from her side, so no room had a wall to put glass in. Astra:
-  *"these ships should have windows on rooms that would logically have
-  them."* So off two officers' offices on each ship (one to port, one to
-  starboard: the Capital's main deck, the Carrier's gallery deck), a
-  door in the outboard wall opens onto a passageway out through her side
-  spaces to an **Officers' lounge**, 6 by 9 m, against her skin, with
-  three windows. The crew's berthing stays where it was, deep inside her,
-  as a real carrier's is. The passageways are 21 to 33 m long.
+  down the middle of the hull, and no living room stood against her side,
+  so no room had a wall to put glass in. Astra: *"these ships should have
+  windows on rooms that would logically have them."* So off an officers'
+  office, a door in the outboard wall opens onto a passageway out through
+  her side spaces to an **Officers' lounge**, 6 by 9 m, against her skin,
+  with three windows. Each ship has one: the Capital's is to port, off
+  her main deck, down a 14 m passage (since the deck rebuild all her
+  officers' rooms are on that side); the Carrier's is to starboard, off
+  her gallery deck, down 24 m (her port side spaces are the launch deck).
+  The crew's berthing stays where it was, deep inside her, as a real
+  carrier's is. (Corrected 2026-12-24: these notes were written before
+  the deck rebuild and the launch deck merged, and said two lounges and
+  six windows each.)
 - **Cost:** worked out once when her rooms are planned, never per frame.
   A pane adds about 30 triangles inside and 4 outside, and a hull with
   windows draws one more small mesh beside her. No textures, no new pass.

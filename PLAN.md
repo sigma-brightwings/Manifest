@@ -23,29 +23,36 @@ quirks.
 
 ### Open from Astra's playtest of 1.9.0 (2026-12-23)
 
-Reported from the Crawler, with pictures. None of these is diagnosed unless
-it says so.
+Built since, and in the changelog under Unreleased: the cargo elevator that
+stopped short, the ring station's grey sheet, Farside Basin's lift and tube
+windows, and the cockpit panels drawn over the crew. Still open:
 
-- **The cargo elevator stops short**: the ship is left below the deck at the
-  top of its travel (seen near Threshold Dock).
-- **The ring station's central elevator**: a flat grey wall cuts across the
-  shaft and the ship, speckled at its edges.
-- **Farside Basin's lift** (Waste Hauler): a texture flickers as the car
-  clears the bottom of the hull.
-- **Farside Basin's tube windows**, beside the hub: they look into the rig's
-  hollow shell, not out to sea, and its floors speckle.
-- **The Waste Hauler's cockpit**: console panels show through the heads of
-  the seated crew, and a seat back stands through a body.
+- **The seat back in the cockpit**: the pilot's life-support pack shows
+  through the back of the chair. Astra is to see a picture first.
 - **Accessible ports**: a way to skip the walk between berth and hub, at
-  every port. Farside's is too long even at a run.
+  every port. Farside's is too long even at a run. Astra to approve a design.
 - **The slipspace tunnel's look**: Astra prefers the old one, with the glow
-  inside the corridor. Which change lost it is not settled (the web,
-  `01e181d`, or #43). The perspective shifts inside want checking too.
+  inside the corridor (it went on 2026-10-19, `ccdae69`). Perspective inside:
+  the tunnel stays centred on the screen whichever way you look, the veins
+  show seams, the forks are drawn upside down, and the speeds disagree.
 - **Flying the forks in slipspace**: "slipspace cannot be an 'on rails'
   experience; you have to be able to fly the merge points", with a fork you
   lack the fuel for refused or not shown. `Slip.corridorJunctions` already
-  places each fork and knows the star it leads to. Needs a design, and a
-  look at the Wren slipspace branch first.
+  places each fork and knows the star it leads to. Astra to approve a design;
+  look at the Wren slipspace documents first.
+
+Found while fixing those, and not cured:
+
+- The cylinders' lifts on arms B and C stand off the centre line of their
+  shafts, so on cylinder-m a car goes about 15 m through one wall. Curing it
+  means moving the ride.
+- The pad room on foot at a sea platform has a closed ceiling even under an
+  open dome, and the Carrier overhangs her pad there.
+- The two Syndicate yard bays that open upward still park a ship outside, on
+  top of their shut doors.
+- A visitor's ship parked in a ring's heavy bay is not checked for when you
+  ride the lift through it.
+- The docked Meridian has the station's wall through her left console.
 
 ## Status
 

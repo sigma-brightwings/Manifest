@@ -3789,8 +3789,10 @@
    * hidden behind the console it is mounted in — unless the console has a
    * hole where the screen goes. It does: render.js punches the glass out
    * with `destination-out` after drawing the housing, and this shows
-   * through it. The housing, the bezel and the stalk stay 2D, because they
-   * are opaque furniture and were never the thing that skewed. */
+   * through it. The housing, the bezel and the stalk stayed 2D, because they
+   * are opaque furniture and were never the thing that skewed - until
+   * 2026-12-23, when they moved down here too (FITTINGS, below): opaque
+   * furniture on the top canvas is in front of everybody's head. */
 
   var VERT_PANEL = [
     '#version 300 es',
@@ -3844,6 +3846,84 @@
      * over that would put the starfield through the middle of the readout.
      * So the panel is a surface: it covers what is behind it. */
     '  frag = vec4(c.rgb, c.a * uAlpha);',
+    '}'
+  ].join('\n');
+
+  /* ---- FITTINGS: what is bolted to the console, in the room (2026-12-23) --
+   *
+   * Astra's playtest, walking round their own cockpit with a crew aboard:
+   * the switch panels were painted over the pilot's helmet and across the
+   * back of the chair. Every switch bank, lamp, seam, screen housing and
+   * stalk was a flat polygon on the 2D canvas, and the 2D canvas is ON TOP
+   * of this one. That was right while the whole interior was 2D and painted
+   * in order; it stopped being right when the room (2026-10-24) and then
+   * the people (2026-10-25) moved down here and the fittings did not, but
+   * from the seat nobody is between you and your own console, so it took
+   * getting up to see it.
+   *
+   * So the same polygons are drawn here, in the room's own depth buffer,
+   * after the room and the people and before the screens' glass. The kit is
+   * laid out in the ship's metres, and that is what is uploaded: the frame
+   * goes in as three uniforms and the card does the arithmetic the 2D path
+   * does by hand, a corner at a time.
+   *
+   * ONE BUFFER, REUSED. A busy bridge is about ten thousand corners, every
+   * frame, for as long as you fly. They are written into one typed array
+   * that grows and is never thrown away, and the runs and the colours are
+   * kept too, so this pass allocates nothing from one frame to the next
+   * (render.js still makes its corner lists and colour strings, as it did).
+   *
+   * FOUR LAYERS, because flat things lying on other flat things have to be
+   * told apart by something:
+   *   solid   the housings and stalks: opaque things standing clear of the
+   *           dash. They write depth, so a near screen hides a far one, and
+   *           stand a hair FURTHER off than they are, so the glass, in the
+   *           same plane as its housing, wins.
+   *   trim    their edges and bolts; drawn with them, in order.
+   *   mark    what lies ON a slab: plates, seams, lamps. A few millimetres
+   *           nearer than they are, so they do not fight the slab. They
+   *           write no depth and are drawn in order, plate, seam, lamp,
+   *           exactly as the painter had it.
+   *   wide    lines and dots with a width in PIXELS, whose edges leave the
+   *           slab they lie on: nearer still, or the slab eats the lower
+   *           half of every one (and the Lance's dash the strip along its
+   *           fold, which lies a centimetre under it). 2.5 cm in a metre.
+   *
+   * Colours go in premultiplied, so a wash that ADDS light (alpha nought)
+   * and a plate that covers are one blend state and one draw. */
+  var VERT_FIT = [
+    '#version 300 es',
+    'in vec3 aPos;',           // the ship's own metres
+    'in vec2 aOff;',           // and then this many CSS px, right and down
+    'in vec4 aCol;',
+    'uniform vec3 uO, uX, uY, uZ;',   // her frame, km from the eye
+    'uniform vec3 uRight, uUp, uFwd;',
+    'uniform float uFlen;',
+    'uniform vec2 uCenterPx, uViewportPx;',
+    'uniform float uNear;',
+    'out vec4 vCol;',
+    'out float vDepth;',
+    'void main() {',
+    '  vCol = aCol;',
+    '  vec3 p = uO + uX * aPos.x + uY * aPos.y + uZ * aPos.z;',
+    '  float depth = dot(p, uFwd);',
+    '  vDepth = depth;',
+    '  vec2 c2 = (uCenterPx + aOff) * 2.0 / uViewportPx;',
+    '  vec2 span = vec2(dot(p, uRight), dot(p, uUp)) * (2.0 * uFlen) / uViewportPx;',
+    '  gl_Position = vec4((c2.x - 1.0) * depth + span.x, (1.0 - c2.y) * depth + span.y,',
+    '                     depth - 2.0 * uNear, depth);',
+    '}'
+  ].join('\n');
+  var FRAG_FIT = [
+    '#version 300 es',
+    'precision highp float;',
+    'in vec4 vCol;',
+    'in float vDepth;',
+    'uniform float uNear, uInvLogRange, uBias;',
+    'out vec4 frag;',
+    'void main() {',
+    '  gl_FragDepth = clamp(log2(max(uNear, vDepth * uBias) / uNear) * uInvLogRange, 0.0, 1.0);',
+    '  frag = vCol;',
     '}'
   ].join('\n');
 
@@ -4354,6 +4434,7 @@
       if (global.console) console.error(e2.message);
       panelProg = null;
     }
+    initFittings();
 
     try {
       post = {
@@ -5302,6 +5383,7 @@
    * out of. Everything else takes the near-black the 2D layer used to
    * paint, so the sky is unchanged on any frame that queues nothing. */
   GL.begin = function (bg) {
+    fit.cam = null; fit.n = 0; fit.nRuns = 0;
     queue.length = 0;
     meshQueue.length = 0;
     panelQueue.length = 0;
@@ -5364,6 +5446,220 @@
                       dirty: dirty !== false });
     return true;
   };
+
+  /* ---- FITTINGS, the JS half (2026-12-23): see VERT_FIT --------------- */
+  var FIT_STRIDE = 24;                       // 3 floats, 2 floats, 4 bytes
+  var FIT_BIAS = { solid: 1.001, trim: 0.9995, mark: 0.997, wide: 0.975 };
+  var fit = { prog: null, uni: null, vao: null, buf: null, bytes: 0,
+              f32: null, u32: null, n: 0, cap: 0, runs: [], nRuns: 0,
+              cam: null, frame: null, scale: 1, layer: 'mark',
+              ink: {}, light: {}, inks: 0 };
+
+  function initFittings() {
+    try {
+      fit.prog = link(gl, VERT_FIT, FRAG_FIT, 'fittings');
+      fit.uni = uniforms(gl, fit.prog, ['uO', 'uX', 'uY', 'uZ', 'uRight', 'uUp', 'uFwd', 'uFlen',
+                                        'uCenterPx', 'uViewportPx', 'uNear', 'uInvLogRange', 'uBias']);
+      fit.vao = gl.createVertexArray();
+      fit.buf = gl.createBuffer();
+      gl.bindVertexArray(fit.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, fit.buf);
+      [['aPos', 3, gl.FLOAT, false, 0], ['aOff', 2, gl.FLOAT, false, 12], ['aCol', 4, gl.UNSIGNED_BYTE, true, 20]].forEach(function (a) {
+        var loc = gl.getAttribLocation(fit.prog, a[0]);
+        if (loc < 0) return;
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, a[1], a[2], a[3], FIT_STRIDE, a[4]);
+      });
+      gl.bindVertexArray(null);
+      fit.bytes = 0;
+    } catch (e) {
+      /* The 2D path is still there: panels over heads beat no panels. */
+      if (global.console) console.error(e.message);
+      fit.prog = null;
+    }
+  }
+
+  function fitRoom(k) {
+    if (fit.n + k <= fit.cap) return;
+    var cap = Math.max(4096, fit.cap * 2, fit.n + k), ab = new ArrayBuffer(cap * FIT_STRIDE), old = fit.f32;
+    fit.f32 = new Float32Array(ab); fit.u32 = new Uint32Array(ab); fit.cap = cap;
+    if (old) fit.f32.set(old.subarray(0, fit.n * 6));
+  }
+  /* The run these corners go on: the last one, if it is the same layer and
+   * the same kind of thing, or the next record in the pool. */
+  function fitRun(lines, k) {
+    var r = fit.nRuns ? fit.runs[fit.nRuns - 1] : null;
+    if (!r || r.lines !== lines || r.layer !== fit.layer) {
+      r = fit.runs[fit.nRuns] || (fit.runs[fit.nRuns] = { lines: false, layer: '', at: 0, n: 0 });
+      fit.nRuns++;
+      r.lines = lines; r.layer = fit.layer; r.at = fit.n; r.n = 0;
+    }
+    fitRoom(k);
+    r.n += k;
+  }
+  function fitV(p, ox, oy, ink) {
+    var o = fit.n * 6, f = fit.f32;
+    f[o] = p[0]; f[o + 1] = p[1]; f[o + 2] = p[2]; f[o + 3] = ox; f[o + 4] = oy;
+    fit.u32[o + 5] = ink;
+    fit.n++;
+  }
+  /* '#rrggbb' or 'rgba(...)' to premultiplied bytes, once per colour.
+   * `light` adds instead of covering. A cooling capacitor asks for a new
+   * colour every frame, so the table is emptied rather than let grow. */
+  function fitInk(css, light) {
+    var tab = light ? fit.light : fit.ink, v = tab[css];
+    if (v !== undefined) return v;
+    var r, g, b, a = 1;
+    if (css.charAt(0) === '#') {
+      var h = parseInt(css.slice(1), 16);
+      r = (h >> 16) & 255; g = (h >> 8) & 255; b = h & 255;
+    } else {
+      var m = css.match(/[\d.]+/g) || [0, 0, 0, 0];
+      r = +m[0]; g = +m[1]; b = +m[2]; if (m[3] !== undefined) a = +m[3];
+    }
+    v = ((light ? 0 : Math.round(a * 255) << 24) | (Math.round(b * a) << 16) | (Math.round(g * a) << 8) | Math.round(r * a)) >>> 0;
+    if (++fit.inks > 4096) { fit.ink = {}; fit.light = {}; fit.inks = 0; tab = light ? fit.light : fit.ink; }
+    tab[css] = v;
+    return v;
+  }
+
+  /* A point's place in the camera, km: how far right, up and ahead. */
+  var fitA = [0, 0, 0], fitB = [0, 0, 0];
+  function fitCam(p, out) {
+    var c = fit.cam, w = fit.frame, k = fit.scale;
+    var x = w.pos.x - c.eye.x + (w.right.x * p[0] + w.up.x * p[1] + w.fwd.x * p[2]) * k;
+    var y = w.pos.y - c.eye.y + (w.right.y * p[0] + w.up.y * p[1] + w.fwd.y * p[2]) * k;
+    var z = w.pos.z - c.eye.z + (w.right.z * p[0] + w.up.z * p[1] + w.fwd.z * p[2]) * k;
+    out[0] = x * c.r.x + y * c.r.y + z * c.r.z;
+    out[1] = x * c.u.x + y * c.u.y + z * c.u.z;
+    out[2] = x * c.f.x + y * c.f.y + z * c.f.z;
+    return out;
+  }
+
+  var FIT = {
+    layer: function (name) { fit.layer = name; },
+    /* A flat convex polygon. */
+    poly: function (pts, css) {
+      var k = pts.length - 2, ink = fitInk(css, false);
+      if (k < 1) return;
+      fitRun(false, k * 3);
+      for (var i = 1; i <= k; i++) { fitV(pts[0], 0, 0, ink); fitV(pts[i], 0, 0, ink); fitV(pts[i + 1], 0, 0, ink); }
+    },
+    /* A line `px` CSS pixels wide. The hardware draws one DEVICE pixel and
+     * nothing else, whatever is asked, so that is used where it is what a
+     * pixel is; anything wider - and every line on a high-density screen -
+     * is a thin quad, its ends carried half a width past the points as a
+     * round cap would be. */
+    line: function (a, b, css, px, light) {
+      var ink = fitInk(css, light), wide = (px || 1) * (vw ? canvas.width / vw : 1) > 1.25;
+      if (!wide) { fitRun(true, 2); fitV(a, 0, 0, ink); fitV(b, 0, 0, ink); return; }
+      var A = fitCam(a, fitA), B = fitCam(b, fitB), near = DEPTH_NEAR * 1.2, t;
+      if (A[2] <= near && B[2] <= near) return;
+      if (A[2] < near) {
+        t = (near - A[2]) / (B[2] - A[2]);
+        a = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; A = fitCam(a, fitA);
+      } else if (B[2] < near) {
+        t = (near - B[2]) / (A[2] - B[2]);
+        b = [b[0] + (a[0] - b[0]) * t, b[1] + (a[1] - b[1]) * t, b[2] + (a[2] - b[2]) * t]; B = fitCam(b, fitB);
+      }
+      var dx = B[0] / B[2] - A[0] / A[2], dy = A[1] / A[2] - B[1] / B[2], l = Math.sqrt(dx * dx + dy * dy);
+      var h = (px || 1) / 2;
+      if (l > 1e-9) { dx *= h / l; dy *= h / l; } else { dx = h; dy = 0; }
+      fitRun(false, 6);
+      fitV(a, -dx - dy, -dy + dx, ink); fitV(a, -dx + dy, -dy - dx, ink); fitV(b, dx + dy, dy - dx, ink);
+      fitV(a, -dx - dy, -dy + dx, ink); fitV(b, dx + dy, dy - dx, ink); fitV(b, dx - dy, dy + dx, ink);
+    },
+    outline: function (pts, css, px) {
+      for (var i = 0; i < pts.length; i++) FIT.line(pts[i], pts[(i + 1) % pts.length], css, px);
+    },
+    /* A dot `px` pixels in radius, facing you: a screw head. */
+    dot: function (p, px, css) {
+      var ink = fitInk(css, false);
+      fitRun(false, 18);
+      for (var i = 0; i < 6; i++) {
+        fitV(p, 0, 0, ink);
+        fitV(p, px * FIT_COS[i * 2], px * FIT_SIN[i * 2], ink);
+        fitV(p, px * FIT_COS[i * 2 + 2], px * FIT_SIN[i * 2 + 2], ink);
+      }
+    },
+    /* Light spilt on the panel round something lit: a disc lying in the
+     * panel's own plane (`u` and `v` its two unit axes), `rad` metres,
+     * fading to nothing at the rim. The 2D path's is a circle facing the
+     * eye; in a room with depth in it that would stand half inside the
+     * console. */
+    glow: function (c, u, v, rad, css) {
+      var ink = fitInk(css, true), i, k;
+      fitRun(false, 36);
+      for (i = 0; i < 12; i++) {
+        fitV(c, 0, 0, ink);
+        for (k = i; k < i + 2; k++) {
+          var x = FIT_COS[k] * rad, y = FIT_SIN[k] * rad;
+          FIT_P[0] = c[0] + u[0] * x + v[0] * y; FIT_P[1] = c[1] + u[1] * x + v[1] * y; FIT_P[2] = c[2] + u[2] * x + v[2] * y;
+          fitV(FIT_P, 0, 0, 0);
+        }
+      }
+    }
+  };
+  var FIT_COS = [], FIT_SIN = [], FIT_P = [0, 0, 0];
+  for (var fi = 0; fi <= 12; fi++) { FIT_COS.push(Math.cos(fi * Math.PI / 6)); FIT_SIN.push(Math.sin(fi * Math.PI / 6)); }
+
+  /* Start this frame's fittings for a ship at `frame`, her points `scale`
+   * km to the unit. Null if they cannot be drawn here, and then the caller
+   * paints them on its own canvas as it always did. */
+  GL.fittings = function (cam, frame, scale) {
+    if (!gl || !fit.prog || !cam || !frame) return null;
+    fit.cam = cam; fit.frame = frame; fit.scale = scale;
+    fit.n = 0; fit.nRuns = 0; fit.layer = 'mark';
+    return FIT;
+  };
+
+  function drawFittings() {
+    var cam = fit.cam, w = fit.frame, k = fit.scale, u = fit.uni, i, r, pass;
+    fit.cam = null;
+    if (!cam || !fit.n || !fit.prog) return;
+    gl.useProgram(fit.prog);
+    gl.bindVertexArray(fit.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, fit.buf);
+    if (fit.bytes < fit.cap * FIT_STRIDE) {
+      fit.bytes = fit.cap * FIT_STRIDE;
+      gl.bufferData(gl.ARRAY_BUFFER, fit.bytes, gl.DYNAMIC_DRAW);
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, fit.f32, 0, fit.n * 6);
+    gl.uniform3f(u.uO, w.pos.x - cam.eye.x, w.pos.y - cam.eye.y, w.pos.z - cam.eye.z);
+    gl.uniform3f(u.uX, w.right.x * k, w.right.y * k, w.right.z * k);
+    gl.uniform3f(u.uY, w.up.x * k, w.up.y * k, w.up.z * k);
+    gl.uniform3f(u.uZ, w.fwd.x * k, w.fwd.y * k, w.fwd.z * k);
+    gl.uniform2f(u.uViewportPx, vw, vh);
+    gl.uniform2f(u.uCenterPx, cam.cx, cam.cy);
+    gl.uniform1f(u.uFlen, cam.flen);
+    gl.uniform3f(u.uRight, cam.r.x, cam.r.y, cam.r.z);
+    gl.uniform3f(u.uUp, cam.u.x, cam.u.y, cam.u.z);
+    gl.uniform3f(u.uFwd, cam.f.x, cam.f.y, cam.f.z);
+    gl.uniform1f(u.uNear, DEPTH_NEAR);
+    gl.uniform1f(u.uInvLogRange, INV_LOG_RANGE);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LESS);
+    gl.enable(gl.BLEND);
+    /* Alpha is the glow mask (POST): a fitting covers it, light spilt on a
+     * panel leaves it alone, and neither blooms - they never did. */
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    /* What stands clear of the consoles first, writing its depth; then what
+     * lies on them, which it can then be in front of. */
+    for (pass = 0; pass < 2; pass++) {
+      for (i = 0; i < fit.nRuns; i++) {
+        r = fit.runs[i];
+        if ((r.layer === 'solid' || r.layer === 'trim') !== (pass === 0)) continue;
+        gl.depthMask(r.layer === 'solid');
+        gl.uniform1f(u.uBias, FIT_BIAS[r.layer]);
+        gl.drawArrays(r.lines ? gl.LINES : gl.TRIANGLES, r.at, r.n);
+      }
+    }
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+  /* For a probe or the console: how much of it there was last frame. */
+  GL.fittingStats = function () { return { corners: fit.n, runs: fit.nRuns, cap: fit.cap }; };
 
   /* ONE TEXTURE PER SOURCE CANVAS, not per queue slot.
    *
@@ -5583,6 +5879,8 @@
     drawCockpit();
     /* The people (npcgl.js), standing in the room just drawn. */
     drawExtraPasses();
+    /* What is bolted to the consoles, behind whoever is in front of it. */
+    drawFittings();
     /* Last, so the screens are lit over a finished world rather than
      * competing with it — and after the hull, so a panel is depth-tested
      * against the cockpit it is mounted in. */

@@ -1,6 +1,7 @@
 /* lifthead.test.js - the cylinders' arm A rides flush at both ends: its
  * head comes up into the hall floor, and its foot stops at a landing in
- * the room under its mouth.
+ * the room under its mouth. And the cradles' hoist comes up flush into
+ * its hall floor the same way (2026-12-23).
  *
  *     node test/lifthead.test.js
  *
@@ -16,12 +17,25 @@
  * open to the pod below), and lib.landings refused it as "outside the
  * station" because it judged the landing at the door, beside the bore.
  *
- *   1. Render liftHeads (the head). Held here: every cylinder's arm A gets
- *      one and every other inclined lift says in words why not; the car's
- *      deck at its new top stop is the floor's height; round the car, over
- *      the whole opening, the floor is there and nothing of the bore stands
- *      over it; the car's own deck is cut out of the plate; the car's
- *      underside has its bed all the way up.
+ * Astra, 2026-12-23, from a playtest: a cradle station's cargo lift stops
+ * short of its hall. Measured at Aubade Array (cradle-m): the car's deck
+ * 21 m under the hall floor at its top stop, in a walled well, and 72 m at
+ * Coldwater Post, the same model worn bigger. liftHeads had refused all
+ * nine cradles ("the car's deck at the floor would not fit inside the
+ * opening") on a pad 89 m wide, where the opening is 83 and the art's own
+ * car 69: Render levelPad had measured the pad's width off a crossbar of
+ * the shaft, and the pad poked through both walls of its bore the whole
+ * ride. This file used to pin the cradles as having no head; it now holds
+ * that they do, and that no pad is wider than the bore it runs in.
+ *
+ *   1. Render liftHeads (the head). Held here: every cylinder's arm A and
+ *      every cradle's hoist, liveries too, gets one and every other
+ *      inclined lift says in words why not; the car's deck at its new top
+ *      stop is the floor's height; round the car, over the whole opening,
+ *      the floor is there and nothing of the bore stands over it; the car's
+ *      own deck is cut out of the plate; the car's underside has its bed
+ *      all the way up; and resting there it holds neither of its shaft's
+ *      blast doors open.
  *   2. Render chamberPlan (the foot). Held here: every arm A's landing is
  *      in that room, flush with the car's deck, a hull's height under the
  *      room's roof, held up by beams to the room's walls, not by columns
@@ -95,15 +109,22 @@ const ORBITAL = Object.keys(globalThis.PortLib || {}).filter(function (id) {
 });
 /* One per family, the liveries sharing the plain shell (as liftgates.test). */
 const PLAIN = ORBITAL.filter(function (id) { return !/-(navy|syn)-/.test(id) || /^skimmer-syn-/.test(id); });
+/* The cradles' liveries are looked at too: nine converted models, and all
+ * nine had the fault. */
+const LOOK = PLAIN.concat(ORBITAL.filter(function (id) { return /^cradle-(navy|syn)-/.test(id); }));
+/* The lifts whose art comes up into an opening in a hall floor. */
+const comesUp = function (id, node) { return /armBoreA/.test(node) || (/^cradle-/.test(id) && node === 'hoistCar'); };
 const CYL = ORBITAL.filter(function (id) { return /^cylinder-/.test(id); });
 
 const savedRoute = R.clearRoute;
 R.clearRoute = null;
 try {
   /* ---- 1. THE HEAD COMES UP FLUSH INTO THE HALL FLOOR ------------------- */
-  console.log('--- the head of arm A comes up flush into the hall floor ---');
-  let lifts = 0, mute = [], headed = [], others = [], notFlush = [], gaps = [], proud = [], plated = [], bedless = [], silentA = [];
-  PLAIN.forEach(function (id) {
+  console.log('--- the heads of arm A and the cradle hoist come up flush into the hall floor ---');
+  let lifts = 0, mute = [], headed = [], others = [], notFlush = [], gaps = [], proud = [], plated = [], bedless = [], silentA = [], wide = [], ajar = [];
+  const unwalled = [];
+  let tightest = Infinity, tightOn = '';
+  LOOK.forEach(function (id) {
     const lib = R.libPort(id);
     if (!lib || !lib.movers) return;
     lib.movers.forEach(function (mv) {
@@ -112,9 +133,37 @@ try {
       const info = (lib.heads || []).filter(function (r) { return r.node === mv.node; })[0];
       const tag = id + ' ' + mv.node;
       if (!info || !(info.built || (typeof info.why === 'string' && info.why.length > 8))) { mute.push(tag); return; }
-      if (/armBoreA/.test(mv.node) && !info.built) silentA.push(tag + ': ' + info.why);
+      /* THE PAD INSIDE ITS BORE: sideways from just over the deck, at
+       * seven places through the middle of the run, to the wall on each
+       * side; the middle one of the seven, so a doorway or a rail on the
+       * way does not decide it. The cradles' pads and arm A's were 4 to 6 m
+       * through both walls until 2026-12-23. Width against width: the
+       * cylinders' arms B and C are narrower than their bores but stand off
+       * their centre line (cylinder-m 6 m to one wall, 56 to the other),
+       * which is its own matter and not held here. The lifts that come up
+       * into a floor are held to the nearer wall as well: width alone would
+       * pass a pad set to one side and through it. */
+      const FP = frame(mv), Lp = mv.level, az = mv.axis[2];
+      const Tp = nearFaces(lib.shell, mv.mid[0], mv.mid[1], (Math.abs(mv.range[0]) + Math.abs(mv.range[1]) + Lp.hlDn + Lp.hw) * 1.2);
+      const walls = [-1, 1].map(function (sd) {
+        const ws = [];
+        for (let q = 0; q < 7; q++) {
+          const s = mv.range[0] + (mv.range[1] - mv.range[0]) * (0.25 + 0.5 * q / 6);
+          ws.push(cast(Tp, FP.P(FP.k * s, 0, Lp.top + az * s + 0.002), [-Lp.uphill[1] * sd, Lp.uphill[0] * sd, 0]));
+        }
+        return ws.sort(function (x, y) { return x - y; })[3];
+      });
+      const room = walls[0] + walls[1] - 2 * Lp.hw;
+      if (!isFinite(room)) unwalled.push(tag);
+      else {
+        if (room < tightest) { tightest = room; tightOn = tag; }
+        if (comesUp(id, mv.node) && Math.min(walls[0], walls[1]) < Lp.hw) {
+          wide.push(tag + ' ' + ((Lp.hw - Math.min(walls[0], walls[1])) * M).toFixed(1) + ' m through its nearer wall');
+        } else if (room < 0) wide.push(tag + ' ' + (-room * M).toFixed(1) + ' m wider');
+      }
+      if (comesUp(id, mv.node) && !info.built) silentA.push(tag + ': ' + info.why);
       if (!info.built) return;
-      if (!/armBoreA/.test(mv.node)) others.push(tag);
+      if (!comesUp(id, mv.node)) others.push(tag);
       headed.push(tag + ' +' + (info.rise * M).toFixed(0) + ' m');
       const L = mv.level, F = frame(mv), H = mv.head, fz = H.floor;
       const deck = L.top + mv.axis[2] * H.s;
@@ -144,12 +193,21 @@ try {
       const aUp = aN + L.hlUp - 0.003, inc = L.floorMid + L.tan * aUp;
       const bed = cast(T, F.P(aUp, 0, inc + 0.002), [0, 0, -1]);
       if (!(bed < 0.004)) bedless.push(tag);
+      /* Up in the floor it stands clear of both its shaft's doors. */
+      (mv.gates || []).forEach(function (g) {
+        const op = R.liftGateOpen(g, H.s);
+        if (op > 0) ajar.push(tag + ' ' + g.end + ' door ' + (op * 100).toFixed(0) + '% open');
+      });
     });
   });
-  check('there are inclined lifts to look at', lifts > 0, lifts + ' on ' + PLAIN.length + ' models');
+  check('there are inclined lifts to look at', lifts > 0, lifts + ' on ' + LOOK.length + ' models');
+  check('no car\'s pad is wider than the bore it runs in', wide.length === 0 && unwalled.length === 0,
+        wide.length || unwalled.length ? wide.join(', ') + (unwalled.length ? '; no walls found: ' + unwalled.join(', ') : '') : 'least room ' + (tightest * M).toFixed(1) + ' m, ' + tightOn);
   check('every one is brought up flush at its head, or says in words why not', mute.length === 0, mute.join(', '));
-  check('every cylinder\'s arm A is', silentA.length === 0 &&
-        ['cylinder-s', 'cylinder-m', 'cylinder-l'].every(function (id) { return headed.some(function (t) { return t.indexOf(id + ' armBoreACar') === 0; }); }),
+  check('every cylinder\'s arm A and every cradle\'s hoist is', silentA.length === 0 &&
+        ['cylinder-s', 'cylinder-m', 'cylinder-l'].every(function (id) { return headed.some(function (t) { return t.indexOf(id + ' armBoreACar') === 0; }); }) &&
+        ['cradle-s', 'cradle-m', 'cradle-l', 'cradle-navy-s', 'cradle-navy-m', 'cradle-navy-l', 'cradle-syn-s', 'cradle-syn-m', 'cradle-syn-l']
+          .every(function (id) { return headed.some(function (t) { return t.indexOf(id + ' hoistCar') === 0; }); }),
         headed.join('; ') + (silentA.length ? '; not: ' + silentA.join('; ') : ''));
   check('and no other lift (their heads are where the art meant)', others.length === 0, others.join(', '));
   check('its deck at the top is the floor\'s height', notFlush.length === 0, notFlush.join(', '));
@@ -157,6 +215,7 @@ try {
   check('and nothing of the bore stands over that floor', proud.length === 0, proud.join('; '));
   check('the car\'s own deck is cut out of the plate', plated.length === 0, plated.join(', '));
   check('and it rides on a bed all the way up', bedless.length === 0, bedless.join(', '));
+  check('up there it holds neither of its shaft\'s blast doors open', ajar.length === 0, ajar.join(', '));
 
   /* ---- 2. THE FOOT STOPS AT A LANDING IN THE ROOM UNDER ITS MOUTH ------- */
   console.log('--- the foot of arm A stops at a landing in the room under its mouth ---');
@@ -189,20 +248,21 @@ try {
   check('not by columns standing in the pod', towers.length === 0, towers.join(', '));
 
   /* ---- 3. SHE RIDES IT THE WHOLE WAY ------------------------------------ */
-  console.log('--- she rides arm A the whole way, flush at both ends ---');
+  console.log('--- she rides arm A and the cradle hoist all the way up, and drives off flush ---');
   const sys = Gen.generateSystem('cut-sweep');
   const st = sys.ports.filter(function (p) { return !p.surface && p.docking; })[0];
   const role = R.portRole(st);
   st.radius = 1.32;
-  let rides = 0, perched = [], tilted = [], offFloor = [], away = [], drawn = [];
+  let rides = 0, perched = [], tilted = [], offFloor = [], away = [], drawn = [], headless = [], unridden = [];
   R.setMoverStates([]);
   R.setMoverRiders([]);
-  ['cylinder-s', 'cylinder-m', 'cylinder-l'].forEach(function (id) {
+  ['cylinder-s', 'cylinder-m', 'cylinder-l', 'cradle-s', 'cradle-m', 'cradle-l'].forEach(function (id) {
     R.assignPort(role, id);
     if (R.portModelFor(st) !== id) return;
     const lib = R.libPort(id), g = Gen.bayGeometry(st), n = Math.max(1, g.berths);
-    const mv = lib.movers.filter(function (m) { return /armBoreA/.test(m.node); })[0];
-    if (!mv || !mv.head) return;
+    const mv = lib.movers.filter(function (m) { return comesUp(id, m.node); })[0];
+    if (!mv || !mv.head) { headless.push(id); return; }
+    const before = rides;
     const F = frame(mv), fz = mv.head.floor, L = mv.level;
     if (Math.abs(R.moverPose(mv, null, st.radius) - mv.head.s) > 1e-9) drawn.push(id);
     for (let b = 0; b < n; b++) {
@@ -222,8 +282,10 @@ try {
       const aC = F.a([C.x, C.y, C.z]);
       if (!(aC > F.k * mv.head.s + L.hlUp)) offFloor.push(tag + ' ' + ((aC - F.k * mv.head.s - L.hlUp) * M).toFixed(0) + ' m short of the car\'s end');
     }
+    if (rides === before) unridden.push(id);
   });
-  check('there are rides on arm A', rides > 0, rides + '');
+  check('there are rides up to every one of those heads', rides > 0 && !headless.length && !unridden.length,
+        rides + (headless.length ? '; no head: ' + headless.join(', ') : '') + (unridden.length ? '; no ride: ' + unridden.join(', ') : ''));
   check('at the top she stands a standoff over the hall floor', perched.length === 0, perched.join(', '));
   check('on and off the car at the top is level', tilted.length === 0, tilted.join(', '));
   check('and her stub off it ends on the floor past the car', offFloor.length === 0, offFloor.join(', '));
@@ -240,10 +302,11 @@ try {
       l: (lib.movers || []).map(function (m) { return m.landing ? [m.landing.s.toFixed(9), m.landing.len.toFixed(9)] : null; })
     });
   };
-  const first = ['cylinder-m'].map(sig);
+  const twice = ['cylinder-m', 'cradle-m'];
+  const first = twice.map(sig);
   if (R.reloadPorts) R.reloadPorts();
-  const again = ['cylinder-m'].map(sig);
-  check('built again from the same library, they come out the same', first[0] === again[0], 'cylinder-m');
+  const again = twice.map(sig);
+  check('built again from the same library, they come out the same', first.every(function (s, i) { return s === again[i]; }), twice.join(', '));
 } finally {
   R.clearRoute = savedRoute;
 }
