@@ -11101,6 +11101,7 @@
      * ship"), but under your own honest name it still carries your record. */
     s.disguise = null;
     s.hullId = to.id;
+    s.wingsFolded = false; s.wingTravel = 0;      // off the floor with her wings open
     /* THE COCKPIT YOU CHOSE (2026-11-21). Each hull comes with three
      * cockpit fits (Render.HULL_LOOKS: the HUD's colour and layout, the
      * window frame's reveal and posts), picked on the yard card when you
@@ -11379,6 +11380,7 @@
 
     s.disguise = null;
     s.hullId = rec.hullId;
+    s.wingsFolded = !!rec.wingsFolded; s.wingTravel = s.wingsFolded ? 1 : 0;   // as she was parked
     s.bornId = rec.bornId || null;
     s.dryMass = h.dryMass;
     s.thrustKN = h.thrustKN;
@@ -11443,6 +11445,7 @@
     /* Hull FIRST: slot keys are derived from it, so the kit has to be filed
      * against the hull it is going into. */
     ship.hullId = 'talon';
+    ship.wingsFolded = false; ship.wingTravel = 0;
     var h = HULLS.talon;
     ship.dryMass = h.dryMass; ship.thrustKN = h.thrustKN;
     ship.thrusterCap = h.thrusterCap; ship.fuelCap = h.fuelCap;

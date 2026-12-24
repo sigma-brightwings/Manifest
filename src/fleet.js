@@ -51,6 +51,8 @@
       liveryFaction: ship.liveryFaction || null,
       /* And the cockpit fit she was bought or refitted with (2026-11-21). */
       cockpitLook: ship.cockpitLook | 0,
+      /* And her wings, as her pilot left them (sim.js toggleWings). */
+      wingsFolded: !!ship.wingsFolded,
       /* And what her cargo cost (Economy.costBuy): the hold goes with her. */
       cargoCost: ship.cargoCost ? JSON.parse(JSON.stringify(ship.cargoCost)) : null,
       /* A Crawler's craft bay loadout goes with her (construction.js). */
