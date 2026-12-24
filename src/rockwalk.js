@@ -28,7 +28,18 @@
   'use strict';
 
   var EYE_M = 1.65;
-  var WALK_KMS = 0.0017, RUN_KMS = 0.0036;   // walk.js's own two paces
+  /* walk.js's own two paces: 2.8 and 6.0 since 2026-12-23 (Astra's playtest:
+   * "walk is like a slow walk, and run is at walking pace"), 1.7 and 3.6
+   * before. rockwalk.test holds the two files to the same numbers. */
+  var WALK_KMS = 0.0028, RUN_KMS = 0.0060;
+  /* No longer a step than this at once: the longest a frame ever took at
+   * the old run. Whether a rise is a stair or a wall is judged against the
+   * step (below), so a longer one takes a higher wall for a stair: at the
+   * new run the edge of a levelled site jumped the view 44 cm in a frame,
+   * and 81 at thirty frames a second, where 25 is
+   * the most a walk may. And nobody runs up a bank steeper than two in one:
+   * after a stride like that the rest of the frame's are not taken. */
+  var STRIDE_KM = 0.00006;
   var EASE = 6;                              // 1/s: how fast you stand up square to a new face
   /* ...and no faster than this, rad/s. Two faces can meet at sixty degrees,
    * and the ease alone swung the view six degrees in its first frame. */
@@ -73,9 +84,23 @@
   }
 
   function step(w, keys, dt, ground, blocked) {
-    var v = Vx();
     keys = keys || {}; dt = Math.max(0, dt || 0);
-    var r = v.cross(w.f, w.n), go = { x: 0, y: 0, z: 0 }, moved = 0, climbing = false;
+    var going = keys.w || keys.s || keys.a || keys.d;
+    var n = going ? Math.min(12, Math.max(1, Math.ceil((keys.shift ? RUN_KMS : WALK_KMS) * dt / STRIDE_KM - 1e-6))) : 1, moved = 0;
+    for (var i = 0; i < n; i++) {
+      var s = stride(w, keys, dt / n, ground, blocked);
+      moved += s.moved;
+      if (s.steep) {
+        /* The rest of the frame still passes: you go on standing up square. */
+        if (i + 1 < n) stride(w, {}, dt * (n - i - 1) / n, ground, blocked);
+        break;
+      }
+    }
+    return { moved: moved };
+  }
+  function stride(w, keys, dt, ground, blocked) {
+    var v = Vx();
+    var r = v.cross(w.f, w.n), go = { x: 0, y: 0, z: 0 }, moved = 0, climbing = false, steep = false;
     if (keys.w) go = v.add(go, w.f);
     if (keys.s) go = v.sub(go, w.f);
     if (keys.d) go = v.add(go, r);
@@ -108,6 +133,7 @@
       }
       if (to) {
         moved = v.dist(to.foot, from);
+        steep = Math.abs(up) > 2 * want;
         /* Over an edge your eyes stay where they are and come down after. */
         if (wall) w.rise = Math.max(0, w.rise - up);
         w.d = plain(to.d);
@@ -120,7 +146,7 @@
       w.f = plain(carry(w.f, w.n, nn));
       w.n = plain(nn);
     }
-    return { moved: moved };
+    return { moved: moved, steep: steep };
   }
 
   function foot(w, ground) { return Vx().scale(w.d, ground(w.d.x, w.d.y, w.d.z).r); }

@@ -2535,7 +2535,12 @@
          * descent flares to instead of to nose-up - a hull stood on her tail
          * would be taller than the dome over her. */
         var restS = berthFacing(bsS.basis, bsS.off);
-        return { pos: bsS.pos, vel: bsS.vel, up: bsS.basis.up,
+        /* ON HER OWN GEAR, AS YOURS STANDS (2026-12-23): berthState is
+         * where the berth is, and standLiftKm where this hull stands on it.
+         * Without it a tanker beside you was in the deck to her windows.
+         * Her descent and her lift-off run to this same point. */
+        var liftS = standLiftKm(trafficHull(route), dst);
+        return { pos: liftS ? V.addScaled(bsS.pos, bsS.basis.up, liftS) : bsS.pos, vel: bsS.vel, up: bsS.basis.up,
                  fwd: restS, rest: restS, landed: true, pad: padK };
       }
     }
@@ -2816,6 +2821,42 @@
     return got ? got.pad : padOrder(port, route)[0];
   }
 
+  /* THE HULL A SHIP IN THE TRAFFIC IS STOOD, WALKED AND DRAWN CLOSE TO AS
+   * (main.js hullForClass: the player hull of her class, at her route's own
+   * length), as standLiftKm and seaDomeFits want a ship. Null for a class no
+   * hull wears. Kept per class and length, not on the route: a route is
+   * compared and saved. (2026-12-23) */
+  var TRAFFIC_HULLS = {}, trafficHullN = 0;
+  function trafficHull(route) {
+    var H = global.Combat && global.Combat.HULLS, cls = route && (route.cls || route.className);
+    if (!H || !cls) return null;
+    var key = cls + '|' + (route.size || 0);
+    if (TRAFFIC_HULLS[key]) return TRAFFIC_HULLS[key];
+    for (var id in H) {
+      if (H[id].mesh !== cls) continue;
+      if (++trafficHullN > 4000) { TRAFFIC_HULLS = {}; trafficHullN = 1; }
+      var h = { hullId: id };
+      if (route.size > 0) h.lengthKm = route.size;
+      return (TRAFFIC_HULLS[key] = h);
+    }
+    return null;
+  }
+
+  /* WILL THE DOME OVER PAD k SHUT OVER THIS SHIP? (2026-12-23, Astra's
+   * playtest.) Until every hull was stood on the deck (standLiftKm) the big
+   * ones were sunk in it, up to thirty metres, and so happened to be under
+   * their domes. Standing up, the Capital, the Crawler and the Carrier come
+   * through the petals, and so do the longer ships in the traffic. Measured
+   * from the drawn hull at her own length and the dome's own two radii
+   * (Render.seaDomeUse), so a hull added or resized answers for herself.
+   * With nothing to measure (no models loaded) the dome shuts, as it did. */
+  function seaDomeFits(ship, k) {
+    var R = global.Render, Gen = global.Gen;
+    if (!ship || !R || !R.seaDomeUse || !Gen || !Gen.seaPad) return true;
+    var u = R.seaDomeUse(ship, Gen.seaPad(k));
+    return u === null || u <= R.SEA_DOME_FULL;
+  }
+
   /* WHICH DOMES SHOULD BE OPEN, now: an array of targets, 1 open and 0
    * shut, one per pad, each with the reason. Pure; main.js eases the
    * petals toward it on the wall clock (as it does the shed's doors).
@@ -2830,9 +2871,14 @@
    *     the guard that means a dome never shuts on a ship in the air,
    *     however it got there; on the rail, whatever the rail says (it is
    *     returned as `rail` so the caller can use the continuous value).
-   *   - Otherwise shut: berthed ships are what the domes are FOR. */
+   *   - Otherwise shut: berthed ships are what the domes are FOR.
+   *   - EXCEPT OVER A HULL THAT DOES NOT FIT (2026-12-23): it stays open for
+   *     as long as she is on the pad, yours or the traffic's (seaDomeFits,
+   *     measured). Nobody is turned away for it: the pad is hers as it was. */
   function seaDomeTargets(port, sys, t, ship, opts) {
     opts = opts || {};
+    /* The words for a dome held open over somebody (seaDomeFits). */
+    var TOO_BIG = ', too big for the dome to shut over';
     var Gen = global.Gen;
     if (!port || !port.seaPlatform || !Gen || !Gen.seaPad) return null;
     var n = Gen.SEA_PADS || 6, out = [], k;
@@ -2858,7 +2904,10 @@
       if (!stay || t < stay.a - SEA_ASK_LEAD_S) continue;
       var pad = seaTrafficPad(port, sys, t, route);
       if (pad === null || pad === SEA_OFF) continue;
-      if (t >= stay.a + SEA_SETTLE_S && t <= stay.d - SEA_DEPART_LEAD_S) continue;   // berthed: shut
+      if (t >= stay.a + SEA_SETTLE_S && t <= stay.d - SEA_DEPART_LEAD_S) {   // berthed: shut, if it will go over her
+        if (!seaDomeFits(trafficHull(route), pad)) set(pad, (route.name || route.id) + TOO_BIG);
+        continue;
+      }
       if (t >= stay.d - SEA_DEPART_LEAD_S && t <= stay.d) { set(pad, 'departing ' + (route.name || route.id)); continue; }
       /* Open ahead of her by the clock as well as by distance: on a short
        * hop the last three kilometres of her descent are seconds long. */
@@ -2881,10 +2930,14 @@
         if (ship.arrival.reverse) el = (ship.arrival.dur || 0) - (t - ship.arrival.at);
         var pose = arrivalPose(port, sys, t, ship.arrival.berth, Math.max(0, el));
         var dv = pose && pose.gates && typeof pose.gates.dome === 'number' ? pose.gates.dome : 1;
+        /* The rail shuts the dome once she is down and opens it before she
+         * lifts; over a hull it would come down on, it never moves. */
+        if (!seaDomeFits(ship, ship.arrival.berth)) dv = 1;
         out[ship.arrival.berth] = { open: dv > 0.5 ? 1 : 0, rail: dv, why: ship.arrival.reverse ? 'you, lifting off' : 'you, landing' };
       } else if (ship.docked === port.id) {
         var b = ship.dockOffset && typeof ship.dockOffset.berth === 'number' ? ship.dockOffset.berth : mine;
         if (opts.launch) set(b, 'you, cleared to lift');
+        else if (!seaDomeFits(ship, b)) set(b, 'you' + TOO_BIG);
       } else if (ship.pos) {
         if (opts.cleared && V.dist(ship.pos, padWorld(mine)) < Math.max(port.dockCaptureRadius || 2.5, SEA_ARRIVE_KM)) {
           set(mine, 'you, cleared to land');
@@ -2977,6 +3030,7 @@
                                 'moored', 1, src0, dst0, sd.outbound);
         tow.throttle = 0;
         tow.landed = !!pose0.landed;
+        if (seaLegsOut(pose0, tow.pos)) tow.gear = true;
         tow.inside = !!pose0.inside;
         tow.towed = true;
         return tow;
@@ -3079,6 +3133,7 @@
         fin.throttle = Math.max(0.25, 1 - fe * 0.75);
         fin.braking = true;
         fin.landing = fe;
+        if (seaLegsOut(dp, fpos)) fin.gear = true;
         /* Coming down to a berth that is hers: it is booked from here. */
         if (book && book.pool) fin.berthPool = book.pool;
         return fin;
@@ -3093,6 +3148,7 @@
       moor.throttle = waiting ? 0.05 : 0;   // parked, drives cold; or station-keeping
       if (waiting) moor.anchoredUntil = book.pool ? book.b : arrT + lay;
       moor.landed = !!pose.landed;
+      if (seaLegsOut(pose, moor.pos)) moor.gear = true;
       moor.inside = !!pose.inside;
       /* Which berth pool she is taking. A route the queue does not book (a
        * standing-order ship of yours, a sea pad) counts as it always did,
@@ -3200,7 +3256,16 @@
     st.throttle = phase === 'cruise' ? 1 : Math.max(0.25, 1 - landing * 0.75);
     st.braking = u > 0.5 && phase !== 'liftoff';
     st.landing = landing;
+    if (pose && seaLegsOut(pose, wpos)) st.gear = true;
     return st;
+  }
+
+  /* Her legs are out when she is on, or within a kilometre of, a sea pad:
+   * she stands on them there (dockPose), and a hull stood at her gear's
+   * height with the gear drawn stowed hangs over the deck (2026-12-23). A
+   * kilometre off, so they are not seen to appear. */
+  function seaLegsOut(pose, pos) {
+    return !!pose && typeof pose.pad === 'number' && V.dist(pos, pose.pos) < 1;
   }
 
   /* ---- ships that are not carrying anything ---------------------------
@@ -6671,10 +6736,19 @@
      * pitch are the world's until the first frame hands the boom to the
      * port's ground frame, and converted at that moment they pointed the
      * 5 m boom 70 degrees down, through the floor 2.3 m away. The test now
-     * sets its shot in the ground's frame. A SEA PAD keeps the half metre:
-     * its stand is the pad's own table (seaPath), not this standoff, and
-     * nobody has measured her feet against its deck. */
-    if (port.seaPlatform) return lift;
+     * sets its shot in the ground's frame.
+     *
+     * AND SEA PADS (2026-12-23, Astra's playtest). They kept the half metre
+     * for longer still - "nobody has measured her feet against its deck".
+     * Astra rode the Sump's lift down at Farside Basin and saw the deck's
+     * steel where the hangar floor should be, and the rig's own floor inside
+     * the covered tube. Measured: the pad's stand IS bayGeometry's standoff
+     * over the deck, as at any port, and every hull stood in the deck by the
+     * difference, the Talon 3 m, the Sump 4.4, the Capital 29. The drawn
+     * walk is laid from her feet, so it was under the rig's deck with her.
+     * What stood on the old error moved with it: the painted cross and the
+     * tube's girder deck (Render.seaPlatformMesh), the box the tube is cut
+     * from (main.js seaWalkTubeCut), and the domes (seaDomeFits). */
     var g = Gen.bayGeometry(port);
     if (!g || !(g.standoff > 0)) return lift;
     return -f.ground / 1000 - g.standoff * (port.radius || 1);
@@ -7967,9 +8041,11 @@
     /* A car brought up flush into the floor at its head (Render liftHeads)
      * rests there instead, so the floor it fills is whole while no one
      * rides: at the cylinders' arm A the foot is a landing in a room of
-     * its own, and an empty car slot is in the hall floor (Render
-     * moverRest, the same stop). */
-    var home = (lmv && lmv.head) || low;
+     * its own, and an empty car slot is in the hall floor. The cradles'
+     * hoist too since 2026-12-23, when it got its head. The choice is
+     * Render's (moverHome, and REST_AT_HEAD beside it to turn it round),
+     * so a car is called from the stop it was drawn at. */
+    var home = lmv && R.moverHome ? R.moverHome(lmv) : null;
     p10.rideHome = home ? home.s : Math.max(rng[0], Math.min(rng[1], 0));
 
     /* ON AND OFF AN INCLINED CAR ALONG ITS RAILS (2026-11-04). A car in a
@@ -11288,7 +11364,7 @@
     ORBITAL_ENCLOSED_FROM: ORBITAL_ENCLOSED_FROM,
     legsFor: legsFor,
     undockShip: undockShip,
-    seaDomeTargets: seaDomeTargets, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
+    seaDomeTargets: seaDomeTargets, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
     SEA_LEGS: SEA_LEGS, SEA_SETTLE_S: SEA_SETTLE_S, SEA_DEPART_LEAD_S: SEA_DEPART_LEAD_S,
     SEA_ARRIVE_KM: SEA_ARRIVE_KM, SEA_CLEAR_KM: SEA_CLEAR_KM,
     GEAR_DRAG_FACTOR: GEAR_DRAG_FACTOR,

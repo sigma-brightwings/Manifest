@@ -1796,6 +1796,46 @@
     var HULL_HALF = 0.012;                                // ~16 m at a 1.3 km station
     var tk = Math.max(hl * 2 * 0.015, 1e-5);             // the deck plate over the floor
     var top = Math.max(mid, floorMid + HULL_HALF * tan + tk);
+    /* NO WIDER THAN ITS BORE (2026-12-23). Astra, from a playtest: a cradle
+     * station's cargo lift stops short of its hall. It did, 21 m under the
+     * floor at Aubade Array and 72 m at Coldwater Post: liftHeads, which
+     * carries a car up those last metres, had refused all nine cradles
+     * because this pad would not go through the opening. It was 89 m wide,
+     * the opening 83, the art's own car 69. splitMovers takes a triangle
+     * into a car when its CENTRE is in the car's box, and that sweeps in a
+     * crossbar of the shaft lying just under the track; the half-width
+     * above was measured off the bar's ends. So the pad ran through both
+     * walls of its bore, 4 to 6 m a side, the whole ride - and the
+     * cylinders' arm A did the same.
+     *
+     * So where the measured width is more than the art car's own box, the
+     * walls are asked: sideways from just over the deck at the same seven
+     * places, the middle one of each side's, the nearer side of the two.
+     * The pad is brought in to the wall less its clearance, and never to
+     * less than the car the art drew. Not done in splitMovers: turning away
+     * triangles with a corner outside the box also took parts off lifts
+     * that were right (the comet and site lifts, the cylinders' arms B and
+     * C). Those arms' boxes are far wider than their cars (they run on a
+     * bearing), so they keep the width measured off the car. */
+    var boxHw = (Math.abs(px) * (mv.max[0] - mv.min[0]) + Math.abs(py) * (mv.max[1] - mv.min[1])) / 2;
+    if (hw > boxHw) {
+      var wallAt = Infinity;
+      [1, -1].forEach(function (sd) {
+        var ws = [];
+        for (var wk = 0; wk < 7; wk++) {
+          var w0 = r0 + (r1 - r0) * (0.25 + 0.5 * wk / 6), wb = Infinity;
+          var wo = [mv.mid[0] + ax[0] * w0, mv.mid[1] + ax[1] * w0, top + ax[2] * w0 + 0.002];
+          for (var wi = 0; wi < near.length; wi += 3) {
+            var wh = boomHit(wo, [px * sd, py * sd, 0], near[wi], near[wi + 1], near[wi + 2]);
+            if (wh > 0 && wh < wb) wb = wh;
+          }
+          ws.push(wb);
+        }
+        ws.sort(function (p, q) { return p - q; });
+        wallAt = Math.min(wallAt, ws[3]);
+      });
+      if (wallAt - RECESS_GAP < hw) hw = Math.max(boxHw, wallAt - RECESS_GAP);
+    }
     /* The pad runs from the downhill edge up to where the floor meets its
      * deck - past that the incline is above it, and a pad there would poke
      * up through the floor. */
@@ -2334,7 +2374,12 @@
    * carried on under the car where the art's bore floor stops short of its
    * new place. Only where the car's whole deck then lies inside the
    * opening; each refusal says why (lib.heads). Model units, as for the
-   * recesses. */
+   * recesses.
+   *
+   * THE CRADLES' HOIST TOO (2026-12-23, from Astra's playtest): the same
+   * art, a car stopping 19 to 22 m under an 83 m opening at a 1.38 km
+   * station and 72 m at the largest. It was refused here until the pad was
+   * drawn no wider than its bore (levelPad); nothing here changed. */
   var HEAD_REACH = 0.12;          // the floor over the art's top stop is looked for this high
   function liftHeads(role, lib) {
     var list = lib.movers;
@@ -3080,6 +3125,24 @@
     var bF = seat(aFoot0, 1), bH = seat(aHead0, -1);
     if (!bF) return none('no bore round the car at its foot to hang a door in');
     if (!bH) return none('no bore round the car at its head to hang a door in');
+    /* SHUT BEHIND A CAR UP IN THE FLOOR (2026-12-23, from the same playtest
+     * as the cradles' short lift). The art's top stop is where this door
+     * was sought from, and a car liftHeads carries on past it into the
+     * floor comes to rest only a few metres beyond the door's plane: too
+     * near for the leaves to have run home (GATE_CLEAR + GATE_RUN), so the
+     * door stood 86 to 95% open for as long as nobody rode - every cylinder
+     * arm A since 2026-12-22, and the cradles once they had their heads. A
+     * blast door held open by a resting car is one of the faults the rest
+     * position was changed for on 2026-12-20. So where the resting car
+     * would hold it, the door is sought again from a leaf's whole run below
+     * the car's downhill end; a door already clear of it is not moved. */
+    if (mv.head) {
+      var aClear = k * mv.head.s - L.hlDn - GATE_CLEAR - GATE_RUN - GATE_INSET;
+      if (bH.a > aClear) {
+        bH = seat(Math.min(aHead0, aClear), -1);
+        if (!bH) return none('no bore under the car at rest in the floor to hang a door in');
+      }
+    }
     /* THE CHAMBER: longer than the car and both doors' runs, or the two
      * would be open at once - a tube, not a lock. */
     var need = L.hlDn + L.hlUp + 2 * (GATE_CLEAR + GATE_RUN);
@@ -4262,11 +4325,29 @@
    * itself, it needs to continue past the middle of the room and embed
    * flush with the deck plate". Sim seatRide's rideHome is the same stop,
    * so a called car leaves from where it was drawn. */
+  /* WHICH END A CAR WITH BOTH RESTS AT (2026-12-23). true: up in the floor
+   * at its head. This was arm A's rule from 2026-12-22 and is now the
+   * cradles' too, which reverses where they have stood since 2026-12-20,
+   * in the recess at the foot. The reason is what is left behind: a car
+   * away from its head leaves an open pit in the station's main hall, a
+   * car away from its foot leaves one in the foot room below. It costs a
+   * ship starting at the foot the car's whole run in waiting. It was chosen
+   * without asking Astra, who can overrule it: false here rests every such
+   * car at its foot, drawn and scheduled both, because Sim seatRide asks
+   * moverHome as well. (lifthead, liftrecess and liftgates tests hold the
+   * present choice and would say so.) */
+  var REST_AT_HEAD = true;
+  /* The stop a car nobody has sent for waits at, { s, ... }, or null for a
+   * car with neither end built: the one rule, for the drawing and the
+   * schedule both. */
+  function moverHome(mv) {
+    if (!mv) return null;
+    var low = mv.foot || mv.landing || null, home = REST_AT_HEAD ? mv.head || low : low || mv.head;
+    return home && typeof home.s === 'number' ? home : null;
+  }
   function moverRest(mv) {
-    /* Flush into the floor at its head first (liftHeads, 2026-12-22): its
-     * empty slot would be a hole in that floor (Sim seatRide's rideHome). */
-    var low = mv.head || mv.foot || mv.landing;
-    return low && typeof low.s === 'number' ? low.s : 0;
+    var home = moverHome(mv);
+    return home ? home.s : 0;
   }
   function moverPose(mv, frame, radiusKm) {
     if (!mv.axis || !(mv.range[1] - mv.range[0] > 1e-6)) return 0;
@@ -6099,8 +6180,13 @@
         var la = li / lamps * Math.PI * 2;
         merge(m, box(0.0011, 0.0011, 0.0005), p.x + Math.cos(la) * lr, p.y + Math.sin(la) * lr, D + 0.0005, 1, lc);
       }
-      mergeTurned(m, box(R * 0.42, R * 0.05, 0.0003), p.x, p.y, D + 0.0003, a, PAINT);
-      mergeTurned(m, box(R * 0.05, R * 0.42, 0.0003), p.x, p.y, D + 0.0003, a, PAINT);
+      /* PAINT, NOT A SLAB (2026-12-23, Astra's playtest): it was a box 60 cm
+       * thick, which nobody saw while hulls and walkers stood metres under
+       * the deck; standing on it you were in yellow to the knee. Four
+       * centimetres now, and its underside a centimetre off the deck so the
+       * two are never in one plane. */
+      mergeTurned(m, box(R * 0.42, R * 0.05, 0.00002), p.x, p.y, D + 0.00003, a, PAINT);
+      mergeTurned(m, box(R * 0.05, R * 0.42, 0.00002), p.x, p.y, D + 0.00003, a, PAINT);
 
       /* THE TUBE: from the hub's wall to the drum, a covered walkway on two
        * trestles standing in the sea, with a lit window strip down each
@@ -6118,7 +6204,10 @@
                   side, upv, dir, '!#d9b27a');
       });
       /* Its floor deck, the girder it rides on and the trestles. */
-      mergeAxes(m, box(SEA_TUBE_R * 1.2, 0.0012, len / 2), [c * mid, s * mid, D - 0.0006],
+      /* Its top 60 cm under the deck (2026-12-23): it was 60 cm over it, and
+       * the floor you walk in the tube is laid at the deck, where your ship
+       * stands - so the girder was the floor you saw. */
+      mergeAxes(m, box(SEA_TUBE_R * 1.2, 0.0012, len / 2), [c * mid, s * mid, D - 0.0018],
                 side, upv, dir, DARK);
       [0.33, 0.67].forEach(function (f) {
         var r0 = start + len * f, top = D - 0.0012, bot = -SEA_COL_DOWN, hz = (top - bot) / 2;
@@ -6214,6 +6303,44 @@
      * is measured from the top of the drum. */
     SEA_PETAL_CACHE[key] = m;
     return m;
+  }
+
+  /* HOW MUCH OF A SHUT DOME A SHIP FILLS, standing on the deck at the pad's
+   * middle: 1 is touching the inside skin (2026-12-23, Astra's playtest; see
+   * Sim.seaDomeFits). The skin is an ellipsoid on top of the drum, so for a
+   * point of hers r out and z over the drum it is hypot(r/R, z/h), and below
+   * the drum's top only r counts. That is convex, so her corners decide it
+   * and no face between them can be worse. Her mesh as it is drawn, less the
+   * legs, which stand inside its width.
+   *
+   * SEA_DOME_FULL is under 1 because the petals are flat plates, seven rows
+   * of four to a leaf: the middle of a plate is up to 1.1% inside the curve
+   * its corners are on. Null when there is no measured hull to ask about. */
+  var SEA_SKIN_IN_KM = 0.0012;     // seaPetalMesh's inner skin, inside the outer
+  var SEA_DOME_FULL = 0.985;
+  var DOME_EDGE = {};
+  /* The corners that can matter, unit length: [radius, y], widest first,
+   * each higher than every wider one. A few dozen of some thousands. */
+  function domeEdge(hullId) {
+    var mesh = hullPreviewMesh(hullId, null), e = DOME_EDGE[hullId];
+    if (e && e.mesh === mesh) return e.pts;
+    var all = mesh.v.map(function (v) { return [Math.sqrt(v[0] * v[0] + v[2] * v[2]), v[1]]; });
+    all.sort(function (a, b) { return b[0] - a[0]; });
+    var pts = [], top = -Infinity;
+    all.forEach(function (q) { if (q[1] > top) { pts.push(q); top = q[1]; } });
+    DOME_EDGE[hullId] = { mesh: mesh, pts: pts };
+    return pts;
+  }
+  function seaDomeUse(ship, pad) {
+    var f = hullFit(ship);
+    if (!pad || !f || !(f.ground < 0)) return null;
+    var pts = domeEdge(ship.hullId), L = hullLength(ship), g = -f.ground / 1000 - SEA_DRUM_KM;
+    var R = pad.dome - SEA_SKIN_IN_KM, h = pad.rise - SEA_SKIN_IN_KM, use = 0;
+    for (var i = 0; i < pts.length; i++) {
+      var r = pts[i][0] * L / R, z = Math.max(0, pts[i][1] * L + g) / h;
+      use = Math.max(use, Math.sqrt(r * r + z * z));
+    }
+    return use;
   }
 
   /* Every dome on the platform, posed. `domes[k]` is pad k's openness, 0
@@ -12306,9 +12433,42 @@
           : bx.normal ? [bx.normal[0], bx.normal[1], bx.normal[2]] : [1, 0, 0];
     var fl = Math.sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]) || 1;
     f = [f[0] / fl, f[1] / fl, f[2] / fl];
+    /* IN A BAY THAT OPENS UP OR DOWN THE STAND LIES LEVEL, UNDER HER
+     * (2026-12-23, Astra's playtest: a grey sheet standing on edge across
+     * the ring station's lift car, with yellow speckle down its sides). It
+     * was this stand. A comment here said no model in the library opens
+     * straight up; every ring's heavy bay does. So f was u, two of the
+     * three axes were one, and every box collapsed into a plane 70 m wide
+     * and 110 m tall, from 49 m under the deck to 61 m over it, its kerbs
+     * and hazard bars fighting each other for the same surface. The
+     * Syndicate yards' floor throats, ten degrees off straight, had plates
+     * standing nearly upright.
+     *
+     * Sim.berthFacing has laid the SHIP level in those bays since
+     * 2026-12-16 (Gen.berthOffset `vertical`), and this is its rule, number
+     * for number: the normal's level part where it has one, else north, and
+     * only over 0.7. Not lower, and not "every bay without a pad": six
+     * other yard throats lean ten degrees and the ship in them leans too,
+     * so a plate laid level there would leave her nose and tail 4 m up and
+     * down off it. liftrecess.test.js asks every berth of every model
+     * whether the two still agree. */
+    var steep = !padOf && Math.abs(f[2]) > 0.7;
+    var fallA = 0;               // how much the floor under it rises per unit along f
+    var onDoors = false;
+    if (steep) {
+      var fh = Math.sqrt(f[0] * f[0] + f[1] * f[1]);
+      /* THE FLOOR OF A THROAT IS ITS OWN SHUT DOORS, square to the normal,
+       * and so ten degrees off level under a level plate. Every one of the
+       * six stands at the end of its box the bay opens toward; the ring's
+       * is at the other end, on its hall floor, hatch far overhead. */
+      onDoors = (deck - bx.mid[2]) * f[2] > 0;
+      if (fh > 0.05) {
+        fallA = -fh / f[2];
+        f = [f[0] / fh, f[1] / fh, 0];
+      } else f = [0, 1, 0];
+    }
     var u = [0, 0, 1];
-    /* r = f x u, normalised. If the berth opens straight up — no model in
-     * the library does, but a hand-made one could — fall back to model x. */
+    /* r = f x u, normalised. */
     var r = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
     var rl = Math.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
     r = rl > 1e-9 ? [r[0] / rl, r[1] / rl, r[2] / rl] : [1, 0, 0];
@@ -12346,6 +12506,18 @@
      * stand's 110 m would hang off its edge. */
     var padLim = padOf ? padOf.half * 0.92 : Infinity;
     padA = Math.min(padA, padLim); padB = Math.min(padB, padLim);
+    /* In a throat, no longer than the sloping floor leaves clear and no
+     * wider than the throat, masts and all. Full size and level, the floor
+     * came up through its uphill end 38 m out and stood 4 m over the plate
+     * at the edge, and at the smallest yards (1.3 km) the side walls, 22 to
+     * 26 m off, cut through a plate 35 m to a side. */
+    if (steep && fallA) {
+      padA = Math.min(padA, 0.85 * lift / Math.abs(fallA));
+      if (bx.min && bx.max) {
+        var thr = Math.abs(f[0]) > 0.5 ? bx.max[1] - bx.min[1] : bx.max[0] - bx.min[0];
+        padB = Math.min(padB, thr / 2 - 0.25 * L);
+      }
+    }
     /* The pad sits ON the deck, not in it: half its thickness up, plus a
      * skin, or it z-fights the plate it is bolted to at every distance. */
     var padC = padT + 0.004 * L;
@@ -12354,6 +12526,17 @@
      * itself, not structure with plating over it, and a plate hung a lift
      * over the pad with nothing between read as floating. */
     if (padOf) pushBox(m, o, f, r, u, 0, 0, -lift / 2, padA * 0.9, padB * 0.9, lift / 2, KERB);
+    /* The same under a throat's, for the same reason, its foot cut to the
+     * slope it stands on: nothing at the uphill end, twice the lift at the
+     * other. */
+    if (steep && fallA) {
+      var foot = m.v.length;
+      pushBox(m, o, f, r, u, 0, 0, -lift / 2, padA * 0.9, padB * 0.9, lift / 2, KERB);
+      for (var ft = foot; ft < m.v.length; ft++) {
+        var fv = m.v[ft];
+        if (fv[2] < o[2] - lift / 2) fv[2] += ((fv[0] - o[0]) * f[0] + (fv[1] - o[1]) * f[1]) * fallA;
+      }
+    }
 
     /* A KERB ROUND ALL FOUR SIDES. One rectangle the eye can find is worth
      * more than any amount of surface detail: it is what turns "floor" into
@@ -12466,8 +12649,9 @@
     }
     /* Not on a level pad: the gallery and lift shafts stand against the
      * back of a level bay, measured off its box, and in a bay tilted 22-60
-     * degrees that is a wall of windows hung in the air. */
-    if (boxR > 0 && boxU > 0 && boxA > 0 && !padOf) {
+     * degrees that is a wall of windows hung in the air. Nor in a bay that
+     * opens up or down: its back is under the stand, not behind it. */
+    if (boxR > 0 && boxU > 0 && boxA > 0 && !padOf && !steep) {
       var back = -boxA * 0.94;                      // the wall behind the stand
       var gallH = Math.min(boxU * 0.22, 1.1 * L);
       var gallC = deckRel + gallH * 0.5 + 0.9 * L;  // above head height off the deck
@@ -12587,6 +12771,16 @@
      * floor rather than re-deriving the cast and agreeing with itself. */
     m.padLift = lift;
     m.deckZ = deck;
+    /* The lift platform this stand is standing on, if it is on one
+     * (standAway). Upright cars only: a yard's `carriage` runs up a slope
+     * with the bay on it, and is no shaft under the plate. */
+    m.overCar = null;
+    ((global.PortLib && global.PortLib[role] && global.PortLib[role].cars) || []).forEach(function (c) {
+      if (!c.carriage && c.min && c.max && bx.mid[0] > c.min[0] && bx.mid[0] < c.max[0] &&
+          bx.mid[1] > c.min[1] && bx.mid[1] < c.max[1]) m.overCar = c.node;
+    });
+    /* And the berth whose own outer doors it stands on, or null. */
+    m.onDoorsOf = onDoors ? k : null;
     /* Not livery — see accented(). The stand keeps its floodlit grey and
      * its yellow hazard bars at a dock of any colour. */
     m.noAccent = true;
@@ -12747,6 +12941,25 @@
     return { f: 0, hidden: false };
   }
 
+  /* A STAND ON A LIFT IS AWAY WHILE THE LIFT IS IN USE (2026-12-23). The
+   * ring's heavy bay is its lift head: the way to every other berth comes
+   * down through that bay on the platform its stand stands on. As a sheet
+   * on edge (see berthDressing) the stand merely looked wrong there; laid
+   * level it is a plate across the shaft, and the ship would sink through
+   * it. `doors.car` names the car for the whole of a journey that uses it
+   * (Sim.arrivalPose `car`), so the stand does not come and go between the
+   * legs.
+   *
+   * AND A STAND ON ITS OWN DOORS IS AWAY WHILE THEY ARE OPEN: the
+   * Syndicate yards' floor throats, whose shut leaves are the deck. She
+   * comes in up through them; the plate, now that it lies flat, lay over
+   * the open hole in her way. It is back once they have shut under her. */
+  function standAway(dress, doors) {
+    if (!dress || !doors) return false;
+    if (dress.overCar && doors.car && doors.car.node === dress.overCar) return true;
+    return typeof dress.onDoorsOf === 'number' && doors.berth === dress.onDoorsOf && doors.open > 0.02;
+  }
+
   /* The stand of every berth but `mine` (the caller draws that one, with
    * its hoardings). */
   /* `section`: only the stands standing in that compartment. One
@@ -12756,13 +12969,13 @@
    * (sectionAt), not of its number: sections are sorted by position and
    * berths are in the model's own order. */
   var STAND_SEC = {};
-  function paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, section) {
+  function paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, doors, section) {
     var lib = libPort(model), mb = lib && lib.anchors && lib.anchors.berths;
     if (!mb) return;
     for (var k = 0; k < mb.length; k++) {
       if (k === mine) continue;
       var dm = berthDressing(model, k, radiusKm);
-      if (!dm) continue;
+      if (!dm || standAway(dm, doors)) continue;
       if (typeof section === 'number') {
         var key = model + '|' + k;
         if (STAND_SEC[key] === undefined) STAND_SEC[key] = dm.stand ? sectionAt(model, dm.stand.o) : -1;
@@ -12785,6 +12998,8 @@
     if (d) {
       var open = doors && doors.open > 0 ? Math.min(1, doors.open) : 0;
       var mine = doors && typeof doors.berth === 'number' ? doors.berth : null;
+      var myStand = mine !== null ? berthDressing(model, mine, radiusKm) : null;
+      if (standAway(myStand, doors)) myStand = null;
       /* ONE COMPARTMENT AT A TIME when the caller names one. Astra's design:
        * the blast doors mean the renderer only ever has to draw the section
        * around the ship. Measured on spine-s, that is 27,808 faces down to
@@ -12818,10 +13033,9 @@
          * another berth, where a filter by compartment took the plate out
          * from under the ship you had walked up to (seen at Coldwater
          * Terminal, a yard, whose ten berths share one open bay). */
-        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, innerOpen ? undefined : section);
-        if (mine !== null) {
-          paintPart(ctx, cam, frame, berthDressing(model, mine, radiusKm),
-                    radiusKm, sunDir, tint);
+        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, doors, innerOpen ? undefined : section);
+        if (myStand) {
+          paintPart(ctx, cam, frame, myStand, radiusKm, sunDir, tint);
           /* And whatever is on the hoardings this minute. */
           var nowS = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
           paintPart(ctx, cam, frame, berthAds(model, mine, radiusKm, adSlot(nowS)),
@@ -12834,10 +13048,7 @@
          * berth — until the cutaway let you see one through the hull from
          * outside, and the hull, parked on a pad that was not being drawn,
          * hung six metres over a bare deck. */
-        if (mine !== null) {
-          paintPart(ctx, cam, frame, berthDressing(model, mine, radiusKm),
-                    radiusKm, sunDir, tint);
-        }
+        if (myStand) paintPart(ctx, cam, frame, myStand, radiusKm, sunDir, tint);
         /* AND EVERY OTHER BERTH HAS ITS STAND TOO (2026-12-21). Astra:
          * "These berths spawn in around the ship once it is moved on rail
          * to its destination ... station's other berths aren't marked
@@ -12848,7 +13059,7 @@
          * no number on it, and yours was dressed because you were in it.
          * A stand is part of the station. Each is a few hundred boxes,
          * built once and cached (DRESS). */
-        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint);
+        paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, doors);
       }
       for (var i = 0; i < d.leaves.length; i++) {
         var lf = d.leaves[i];
@@ -20254,7 +20465,15 @@
    * eye can see shaded apart, and a foot plate - with thickness, an edge
    * as well as a top - and two bolts where it meets the dash. `h` is the
    * housing, corners as mfdCorners gives them. */
-  function drawMfdSupport(ctx, cam, ship, h, footY) {
+  /* `fit` (GLWorld.fittings, 2026-12-23), here and in the parts below: with
+   * the room on the GPU the same polygon goes to the world layer, where a
+   * head in front of it hides it, instead of onto this canvas, which is in
+   * front of every head. `solid` for what stands clear of the slab. */
+  function fitPoly(fit, pts, fill, line, solid) {
+    if (fill) { fit.layer(solid ? 'solid' : 'mark'); fit.poly(pts, fill); }
+    if (line) { fit.layer(solid ? 'trim' : 'mark'); fit.outline(pts, line, 1); }
+  }
+  function drawMfdSupport(ctx, cam, ship, h, footY, fit) {
     var bl = h[3], br = h[2];
     var mx = (bl[0] + br[0]) / 2, my = Math.min(bl[1], br[1]), mz = (bl[2] + br[2]) / 2;
     if (!(my - footY > 0.008)) return;                    // sitting on the dash already
@@ -20263,7 +20482,16 @@
     var nx = -az, nz = ax;                                // across it, toward the pilot or away
     if (nx * -mx + nz * -mz > 0) { nx = -nx; nz = -nz; }  // the back face is the one away from the eye
     var cw = 0.035, cd = 0.025, y1 = my, y0 = footY + 0.012;
-    function P(u, v, y) { return projLocal(cam, ship, [mx + ax * u + nx * v, y, mz + az * u + nz * v]); }
+    function P(u, v, y) {
+      var lp = [mx + ax * u + nx * v, y, mz + az * u + nz * v];
+      return fit ? lp : projLocal(cam, ship, lp);
+    }
+    /* On the world layer, and the HUD behind it cleared off this one. */
+    function face(pts, fill, line) {
+      if (!fit) { fillPoly(ctx, pts, fill, line); return; }
+      fitPoly(fit, pts, fill, line, true);
+      erasePoly(ctx, cam, ship, pts);
+    }
     function quad(pts) { return pts.every(function (p) { return !!p; }) ? pts : null; }
     var front = quad([P(-cw, -cd, y1), P(cw, -cd, y1), P(cw, -cd, y0), P(-cw, -cd, y0)]);
     var sideU = mx < 0 ? cw : -cw;                        // the side turned toward the centre line
@@ -20271,14 +20499,15 @@
     /* The foot: a plate 12 mm thick - its edge toward the eye, then its top. */
     var fb = footY, ft = footY + 0.012;
     var edge = quad([P(-0.08, -0.06, ft), P(0.08, -0.06, ft), P(0.08, -0.06, fb), P(-0.08, -0.06, fb)]);
-    if (edge) fillPoly(ctx, edge, '#0a0f15', 'rgba(140,175,215,0.22)');
+    if (edge) face(edge, '#0a0f15', 'rgba(140,175,215,0.22)');
     var foot = quad([P(-0.08, -0.06, ft), P(0.08, -0.06, ft), P(0.08, 0.06, ft), P(-0.08, 0.06, ft)]);
-    if (foot) fillPoly(ctx, foot, '#151d28', 'rgba(140,175,215,0.30)');
-    if (side) fillPoly(ctx, side, '#0b1118', 'rgba(140,175,215,0.18)');
-    if (front) fillPoly(ctx, front, '#141c27', 'rgba(140,175,215,0.28)');
+    if (foot) face(foot, '#151d28', 'rgba(140,175,215,0.30)');
+    if (side) face(side, '#0b1118', 'rgba(140,175,215,0.18)');
+    if (front) face(front, '#141c27', 'rgba(140,175,215,0.28)');
     [-0.055, 0.055].forEach(function (u) {
       var b = P(u, -0.03, ft + 0.001);
       if (!b) return;
+      if (fit) { fit.layer('trim'); fit.dot(b, 1.4, 'rgba(150,180,215,0.35)'); return; }
       ctx.fillStyle = 'rgba(150,180,215,0.35)';
       ctx.beginPath(); ctx.arc(b.x, b.y, 1.4, 0, K.TAU); ctx.fill();
     });
@@ -20305,6 +20534,17 @@
       ctx.lineWidth = 1;
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  /* Clear this canvas where something of the room's is in front of the glass
+   * (drawCockpitInterior: "the same polygons ERASE"). */
+  function erasePoly(ctx, cam, ship, pts) {
+    var poly = clipProject(cam, localPoly(ship, pts));
+    if (!poly) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    fillPoly(ctx, poly, '#000');
     ctx.restore();
   }
 
@@ -20494,14 +20734,28 @@
      * doing something, and when you actually need a number you drop your
      * eyes to the band. Scenery that happens to be true beats scenery. */
 
+    /* IN THE ROOM, NOT ON THE GLASS (2026-12-23, Astra's playtest: switch
+     * panels painted across the pilot's helmet). Everything from here to the
+     * screens went on this canvas whether the room was on the GPU or not,
+     * and this canvas is on top of the GPU's: whoever stood or sat in front
+     * of a console had its fittings drawn over them. With the room down
+     * there they go down there too (gl.js FITTINGS), in its depth buffer.
+     * Without it, or with a gl.js that has no such pass, this canvas has
+     * the whole room on it and painting in order is still right. With the
+     * bridge door shut between you and all of it, there is nothing to draw. */
+    var fit = gpu && global.GLWorld.fittings && !(opts.clip && !opts.clip.length)
+      ? global.GLWorld.fittings(cam, ship, M) : null;
+
     // Warning and status lamps, on the strip between the glare shield and
     // the screens. Every one of them is driven by the real ship.
-    lampRow(ctx, cam, ship, spec);
+    lampRow(ctx, cam, ship, spec, fit);
 
     // Screws down the fold of the glare shield: four dots, and the cheapest
     // thing in here that says "assembled" rather than "modelled".
     for (i = 0; i < 4; i++) {
-      var sp = projLocal(cam, ship, dashPoint(0.09 + i * 0.273, 0.028, spec));
+      var sl = dashPoint(0.09 + i * 0.273, 0.028, spec);
+      if (fit) { fit.layer('wide'); fit.dot(sl, 1.4, 'rgba(150,180,215,0.30)'); continue; }
+      var sp = projLocal(cam, ship, sl);
       if (!sp) continue;
       ctx.fillStyle = 'rgba(150,180,215,0.30)';
       ctx.beginPath(); ctx.arc(sp.x, sp.y, 1.4, 0, K.TAU); ctx.fill();
@@ -20510,9 +20764,9 @@
     /* Greebles and accent light, BEFORE the screens: every screen stands in
      * front of the slab behind it, so it must also be painted after what is
      * bolted to that slab. */
-    drawAccentStrips(ctx, cam, ship, spec);
-    drawGreebles(ctx, cam, ship, spec, w, h);
-    drawCapacitorBank(ctx, cam, ship);
+    drawAccentStrips(ctx, cam, ship, spec, fit);
+    drawGreebles(ctx, cam, ship, spec, w, h, fit);
+    drawCapacitorBank(ctx, cam, ship, spec, fit);
 
     var mfds = [], emitters = [];
     for (i = 0; i < MFD_MOUNTS.length; i++) {
@@ -20527,18 +20781,24 @@
        * (mfdLayout) is visibly held up, and none of them floats. */
       if (spec && Math.abs(mt.bearing) < 60 * Math.PI / 180) {
         var hs = mfdCorners(mt, 0.022, spec);
-        drawMfdSupport(ctx, cam, ship, hs, dashYAt(cockpitGeometry(spec), (hs[2][2] + hs[3][2]) / 2));
+        drawMfdSupport(ctx, cam, ship, hs, dashYAt(cockpitGeometry(spec), (hs[2][2] + hs[3][2]) / 2), fit);
       }
-      var bez = projQuad.apply(null,
-        [cam, ship].concat(mfdCorners(mt, 0.022, spec)));
-      if (bez) fillPoly(ctx, bez, '#0a0f16', 'rgba(140,175,215,0.30)');
+      var hc = mfdCorners(mt, 0.022, spec);
+      if (fit) {
+        fitPoly(fit, hc, '#0a0f16', 'rgba(140,175,215,0.30)', true);
+        erasePoly(ctx, cam, ship, hc);
+      } else {
+        var bez = projQuad.apply(null, [cam, ship].concat(hc));
+        if (bez) fillPoly(ctx, bez, '#0a0f16', 'rgba(140,175,215,0.30)');
+      }
 
       var quad = projQuad.apply(null, [cam, ship].concat(mfdCorners(mt, 0, spec)));
       if (!quad) continue;
 
       // Unlit backing, so a panel the caller declines to fill still reads as
       // a screen that is off rather than as a hole in the dashboard.
-      fillPoly(ctx, quad, '#050a0e');
+      if (fit) { fit.layer('trim'); fit.poly(mfdCorners(mt, 0, spec), '#050a0e'); }
+      else fillPoly(ctx, quad, '#050a0e');
 
       var b = polyBounds(quad);
       /* WORLD corners as well as screen ones. The GPU path needs the panel
@@ -20558,9 +20818,9 @@
        * would be hidden behind the console it is mounted in unless the
        * console has a hole where the screen goes. `destination-out` clears
        * the 2D layer to transparent inside the quad, and the textured quad
-       * shows through it. The housing, bezel and stalk above stay 2D: they
-       * are opaque furniture and were never the thing that skewed. */
-      if (mfdGpu(panel)) {
+       * shows through it. (With `fit` the housing is down there with the
+       * glass, and its whole outline has been cleared already.) */
+      if (mfdGpu(panel) && !fit) {
         ctx.save();
         ctx.globalCompositeOperation = 'destination-out';
         ctx.fillStyle = '#000';
@@ -20624,10 +20884,26 @@
     }
   }
 
+  /* Light spilt round a quad on the panel it lies on (gl.js FIT.glow). */
+  function fitGlow(fit, q, rad, css) {
+    var u = [0, 0, 0], v = [0, 0, 0], c = [0, 0, 0], k, lu = 0, lv = 0, d = 0;
+    for (k = 0; k < 3; k++) {
+      u[k] = q[1][k] - q[0][k]; v[k] = q[3][k] - q[0][k];
+      c[k] = (q[0][k] + q[1][k] + q[2][k] + q[3][k]) / 4; lu += u[k] * u[k];
+    }
+    lu = Math.sqrt(lu) || 1;
+    for (k = 0; k < 3; k++) { u[k] /= lu; d += u[k] * v[k]; }
+    for (k = 0; k < 3; k++) { v[k] -= u[k] * d; lv += v[k] * v[k]; }
+    lv = Math.sqrt(lv) || 1;
+    for (k = 0; k < 3; k++) v[k] /= lv;
+    fit.layer('mark');
+    fit.glow(c, u, v, rad, css);
+  }
+
   /* Eight lamps across the console, on the lip just behind the screens.
    * Colour is state, not decoration — a dark lamp means that system has
    * nothing to say. */
-  function lampRow(ctx, cam, ship, spec) {
+  function lampRow(ctx, cam, ship, spec, fit) {
     var fuelFrac = ship.fuelCap ? ship.fuel / ship.fuelCap : 1;
     var thrFrac = ship.thrusterCap ? ship.thrusterFuel / ship.thrusterCap : 1;
     var hullHurt = ship.hullMax ? ship.hull < ship.hullMax * 0.999 : false;
@@ -20652,9 +20928,17 @@
     ];
     for (var i = 0; i < lamps.length; i++) {
       var s0 = 0.055 + i * 0.114;
-      var q = projQuad(cam, ship,
-        dashPoint(s0, 0.325, spec), dashPoint(s0 + 0.062, 0.325, spec),
-        dashPoint(s0 + 0.062, 0.385, spec), dashPoint(s0, 0.385, spec));
+      var lq = [dashPoint(s0, 0.325, spec), dashPoint(s0 + 0.062, 0.325, spec),
+                dashPoint(s0 + 0.062, 0.385, spec), dashPoint(s0, 0.385, spec)];
+      if (fit) {
+        if (overSlot(s0, s0 + 0.062, spec)) erasePoly(ctx, cam, ship, lq);
+        fitPoly(fit, lq, lamps[i], 'rgba(10,14,20,0.85)');
+        /* The same spill, lying on the dash: as far as the lamp's longer
+         * side and six tenths of it again. */
+        if (lamps[i] !== OFF) fitGlow(fit, lq, 1.6 * Math.max(dist3(lq[0], lq[1]), dist3(lq[0], lq[3])), 'rgba(255,255,255,0.10)');
+        continue;
+      }
+      var q = projQuad(cam, ship, lq[0], lq[1], lq[2], lq[3]);
       if (!q) continue;
       fillPoly(ctx, q, lamps[i], 'rgba(10,14,20,0.85)');
       if (lamps[i] === OFF) continue;
@@ -20786,8 +21070,12 @@
 
   /* A surface as a function of (u, v), so a block can be laid out once in
    * flat coordinates and land on whichever slab it was given. Exactly ON
-   * the slab: the interior is painted in order on the 2D canvas, so a block
-   * drawn after its surface is in front of it with no depth to fight. */
+   * the slab. This used to say why that was safe: the interior was painted
+   * in order on the 2D canvas, with no depth to fight. That stopped being
+   * so when the room moved to the GPU, and the fittings stayed up here over
+   * everybody's heads for two months (2026-12-23). They are in the room's
+   * depth now, and what keeps them off the slab is gl.js's `mark` layer, a
+   * few millimetres of bias; the 2D path still paints in order. */
   /* The surfaces are the room's own (cockpitGeometry), so a greeble lands on
    * the slab the GPU draws, scaled with the hull. Without a spec, the
    * Talon's, as before. */
@@ -20840,6 +21128,19 @@
                      (a[2] - b[2]) * (a[2] - b[2]));
   }
 
+  /* Does something from `s0` to `s1` across the dash stand over the slot for
+   * the floor window, even in part? The slabs drawCockpitInterior erases stop
+   * at the slot. While a fitting was painted on this canvas that did not
+   * matter; once it was in the room (2026-12-23, from Astra's playtest)
+   * whatever this canvas shows through that window - the slipspace tunnel,
+   * all of it - lay over the half of the switch panel that stands proud of
+   * the edge, and cut it on the slant. So those are cleared one by one
+   * (erasePoly). */
+  function overSlot(s0, s1, spec) {
+    var sl = (spec && spec.slot) || [SLOT_S0, SLOT_S1];
+    return s1 > sl[0] && s0 < sl[1];
+  }
+
   var BIND_SOURCES = ['throttle', 'fuel', 'mass', 'hull', 'shield'];
 
   /* The layout: a flat list of quads, each with how to colour it. Built once
@@ -20884,6 +21185,9 @@
                       rad: Math.max(dist3(cen, at(b[0], b[1])), dist3(cen, at(b[2], b[3])),
                                     dist3(cen, at(b[2], b[1])), dist3(cen, at(b[0], b[3]))),
                       colour: style.accent };
+        /* Hanging over the edge of the floor window: drawGreebles clears the
+         * 2D canvas under it, since no slab does. */
+        block.over = reg.surf === 'dash' && overSlot(b[0], b[2], spec);
         blocks.push(block);
 
         /* In block-local (a, b) in [0,1]^2. */
@@ -21153,8 +21457,11 @@
    *     Anything straddling the eye plane falls back to clipProject.
    *   - ONE FILL PER COLOUR. Quads are gathered by colour into one path
    *     each, two layers deep (back plates, then what is on them), so a
-   *     frame costs a few dozen fills however many LEDs are lit. */
-  function drawGreebles(ctx, cam, ship, spec, w, h) {
+   *     frame costs a few dozen fills however many LEDs are lit.
+   *
+   * On the GPU (`fit`, 2026-12-23) only the first of the three is needed:
+   * the card projects, and a colour is four bytes on a corner. */
+  function drawGreebles(ctx, cam, ship, spec, w, h, fit) {
     var lay = greebleLayout(ship, spec);
     var now = (global.performance && global.performance.now) ? global.performance.now() / 1000 : 0;
     var read = greebleReadings(ship);
@@ -21202,6 +21509,7 @@
         bk._sx = null;
       }
       visible.push(bk);
+      if (fit) continue;
       for (var j = 0; j < bk.items.length; j++) {
         var it = bk.items[j];
         var poly = project(it.pts);
@@ -21212,6 +21520,51 @@
         (layer[fill] = layer[fill] || []).push(poly);
         if (it.line) (strokes[it.line] = strokes[it.line] || []).push(poly);
       }
+    }
+
+    /* THE SPILL is one additive wash per VISIBLE block, scaled by how much
+     * of it is lit this frame. Only a full colour counts as lit (see
+     * calmGreebles: a lamp that says nothing is drawn translucent). */
+    var a = 0;
+    function spill(b) {
+      if (!b.lit.length || b._sx === null) return null;
+      var litN = 0, colour = null;
+      for (var l = 0; l < b.lit.length; l++) {
+        var cl = b.lit[l]._lit;
+        if (cl && cl.charAt(0) === '#') { litN++; colour = colour || cl; }
+      }
+      a = Math.min(0.16, 0.04 + 0.12 * litN / b.lit.length);
+      return litN ? colour : null;
+    }
+
+    if (fit) {
+      /* The painter's order, in the room: every plate, every seam, then
+       * what is mounted on them, then the light they spill. */
+      fit.layer('mark');
+      var p, n, m, items, gi;
+      for (n = 0; n < visible.length; n++) {
+        if (visible[n].over) erasePoly(ctx, cam, ship, visible[n].items[0].pts);     // its back plate
+      }
+      for (p = 0; p < 3; p++) {
+        for (n = 0; n < visible.length; n++) {
+          items = visible[n].items;
+          for (m = 0; m < items.length; m++) {
+            gi = items[m];
+            if (p === 1) { if (gi.line) fit.outline(gi.pts, gi.line, 1); continue; }
+            if ((gi.layer === 0) !== (p === 0)) continue;
+            if (gi.led) gi._lit = ledColour(gi, now, read);
+            fit.poly(gi.pts, gi.led ? gi._lit || LED_OFF : gi.fill);
+          }
+        }
+      }
+      for (n = 0; n < visible.length; n++) {
+        var lb = visible[n], lc = spill(lb);
+        if (!lc) continue;
+        /* The 2D wash is held between 14 and 160 pixels across the block;
+         * the same here, in metres at this distance. */
+        fitGlow(fit, lb.items[0].pts, lb.rad * Math.max(14, Math.min(160, lb._rp * 1.5)) / Math.max(1e-6, lb._rp), hexA(lc, a.toFixed(3)));
+      }
+      return;
     }
 
     ctx.save();
@@ -21234,20 +21587,11 @@
       ctx.fillStyle = col; ctx.fill();
     }
 
-    /* The spill: one additive gradient per VISIBLE block, scaled by how much
-     * of it is lit this frame. */
     ctx.globalCompositeOperation = 'lighter';
     for (i = 0; i < visible.length; i++) {
-      var vb = visible[i];
-      if (!vb.lit.length || vb._sx === null) continue;
-      var litN = 0, colour = null;
-      for (var l = 0; l < vb.lit.length; l++) {
-        var cl = vb.lit[l]._lit;
-        if (cl && cl.charAt(0) === '#') { litN++; colour = colour || cl; }
-      }
-      if (!litN) continue;
+      var vb = visible[i], colour = spill(vb);
+      if (!colour) continue;
       var rad = Math.max(14, Math.min(160, vb._rp * 1.5));
-      var a = Math.min(0.16, 0.04 + 0.12 * litN / vb.lit.length);
       var gr = ctx.createRadialGradient(vb._sx, vb._sy, 0, vb._sx, vb._sy, rad);
       gr.addColorStop(0, hexA(colour, a));
       gr.addColorStop(1, hexA(colour, 0));
@@ -21260,8 +21604,22 @@
   /* An accent strip along the fold of the glare shield, in the hull's own
    * colour, split around the floor-window slot. The one bit of the new
    * lighting you can see looking straight ahead. */
-  function drawAccentStrips(ctx, cam, ship, spec) {
+  function drawAccentStrips(ctx, cam, ship, spec, fit) {
     var style = greebleStyle(ship);
+    if (fit) {
+      /* Light, so it adds, and wider than a pixel: thin quads (FIT.line). */
+      var slt = (spec && spec.slot) || [SLOT_S0, SLOT_S1];
+      fit.layer('wide');
+      [[0.02, slt[0] - 0.01], [slt[1] + 0.01, 0.98]].forEach(function (sp) {
+        var f0 = dashPoint(sp[0], 0.045, spec), f1 = dashPoint(sp[1], 0.045, spec);
+        fit.line(f0, f1, hexA(style.accent, 0.18), 6, true);
+        fit.line(f0, f1, hexA(style.accent, 0.75), 1.4, true);
+      });
+      slt.forEach(function (x) {
+        fit.line(dashPoint(x, 0.08, spec), dashPoint(x, 0.95, spec), hexA(style.accent, 0.5), 1.2, true);
+      });
+      return;
+    }
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
@@ -21300,7 +21658,10 @@
    * through a dull red to nothing over its three seconds, with the glow
    * spilling onto the panel round them. */
   var CAP_BANK = { s0: 0.855, s1: 0.965, t0: 0.50, t1: 0.66 };
-  function drawCapacitorBank(ctx, cam, ship) {
+  function capHeat(k) {
+    return 'rgba(255,' + Math.round(40 + 120 * k) + ',' + Math.round(20 + 30 * k) + ',' + (0.25 + 0.7 * k).toFixed(3) + ')';
+  }
+  function drawCapacitorBank(ctx, cam, ship, spec, fit) {
     var cg = ship && ship.capGlow;
     if (!cg || !cg.fitted) return;
     var k = Math.max(0, Math.min(1, cg.k || 0));
@@ -21309,16 +21670,26 @@
     var centres = [];
     for (var i = 0; i < cans; i++) {
       var s0 = CAP_BANK.s0 + ds * (i + 0.14), s1 = CAP_BANK.s0 + ds * (i + 0.86);
-      var pts = [dashPoint(s0, CAP_BANK.t0), dashPoint(s1, CAP_BANK.t0),
-                 dashPoint(s1, CAP_BANK.t1), dashPoint(s0, CAP_BANK.t1)];
+      /* On THIS hull's dash (2026-12-23). It asked for the Talon's
+       * whatever she was, which only ever put the cans a little off on the
+       * 2D canvas; in the room's depth they would be inside the console of
+       * every bigger bridge. */
+      var pts = [dashPoint(s0, CAP_BANK.t0, spec), dashPoint(s1, CAP_BANK.t0, spec),
+                 dashPoint(s1, CAP_BANK.t1, spec), dashPoint(s0, CAP_BANK.t1, spec)];
+      if (fit) {
+        fitPoly(fit, pts, '#262c33');
+        if (k > 0.01) fitPoly(fit, pts, capHeat(k));
+        fitPoly(fit, pts, null, 'rgba(140,160,190,0.35)');
+        if (k > 0.01) fitGlow(fit, pts, 1.3 * (dist3(pts[0], pts[1]) + dist3(pts[1], pts[2])), 'rgba(255,70,40,' + (0.35 * k).toFixed(3) + ')');
+        continue;
+      }
       var poly = clipProject(cam, localPoly(ship, pts));
       if (!poly || poly.length < 3) continue;
       /* The can, then its band of heat, then a strap across it. */
       ctx.fillStyle = '#262c33';
       ctx.beginPath(); tracePath(ctx, poly); ctx.fill();
       if (k > 0.01) {
-        ctx.fillStyle = 'rgba(255,' + Math.round(40 + 120 * k) + ',' + Math.round(20 + 30 * k) + ',' +
-                        (0.25 + 0.7 * k).toFixed(3) + ')';
+        ctx.fillStyle = capHeat(k);
         ctx.beginPath(); tracePath(ctx, poly); ctx.fill();
       }
       ctx.strokeStyle = 'rgba(140,160,190,0.35)';
@@ -23946,8 +24317,8 @@
     drawHullModel: drawHullModel,
     drawStationModel: drawStationModel,
     drawSeaDomes: drawSeaDomes, seaPlatformMesh: seaPlatformMesh, seaPetalMesh: seaPetalMesh, seaPosts: seaPosts,
-    SEA_DRUM_KM: SEA_DRUM_KM, SEA_PETALS: SEA_PETALS, SEA_PETAL_OPEN: SEA_PETAL_OPEN, SEA_MESH_SCALE: SEA_MESH_SCALE,
-    berthDressing: berthDressing, berthAds: berthAds, adSlot: adSlot,
+    seaDomeUse: seaDomeUse, SEA_DOME_FULL: SEA_DOME_FULL, SEA_DRUM_KM: SEA_DRUM_KM, SEA_PETALS: SEA_PETALS, SEA_PETAL_OPEN: SEA_PETAL_OPEN, SEA_MESH_SCALE: SEA_MESH_SCALE,
+    berthDressing: berthDressing, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
     ADS: ADS, AD_SECONDS: AD_SECONDS,
     drawPortDressing: drawPortDressing,
     drawStationLights: drawStationLights,
@@ -24008,7 +24379,7 @@
     portRole: portRole, assignPort: assignPort, PORT_ASSIGN: PORT_ASSIGN,
     portLivery: portLivery, ROLE_PATTERNS: ROLE_PATTERNS, PORT_HELD_BACK: PORT_HELD_BACK,
     prefetchPorts: prefetchPorts, portGeometryArrived: portGeometryArrived, evictPortModelsExcept: evictPortModelsExcept,
-    setMoverRiders: setMoverRiders, setMoverStates: setMoverStates, moverPose: moverPose, splitMovers: splitMovers,
+    setMoverRiders: setMoverRiders, setMoverStates: setMoverStates, moverPose: moverPose, moverHome: moverHome, splitMovers: splitMovers,
     liftGateOpen: liftGateOpen, GATE_CLEAR: GATE_CLEAR, GATE_RUN: GATE_RUN,
     drawPortCity: drawPortCity, citySpot: citySpot, cityFrame: cityFrame, splitCity: splitCity,
     citySite: citySite, cityBlocks: cityBlocks, cityParts: cityParts, cityLayout: cityLayout,
