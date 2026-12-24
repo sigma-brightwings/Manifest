@@ -4131,6 +4131,9 @@
          * flight the port you have locked. Refused in words without the
          * fitting, and the refusal names the terminal. */
         case 'y':
+          /* SHIFT+Y FOLDS HER WINGS (2026-12-24): the letter is the shape
+           * of her from ahead with them up. */
+          if (e.shiftKey) { toggleWings(); break; }
           openAnalyser('fitting');
           break;
         case 'u':
@@ -8887,6 +8890,23 @@
     }
   }
 
+  /* HER WINGS (2026-12-24). Astra, of the hulls that fold for the Carrier's
+   * berths: "Features like opening and closing the wings are things that
+   * the player should be able to control." Shift+Y from the seat, and the
+   * button on F5's STATUS page. Anywhere she is: under way, on a clamp, on
+   * her gear (Sim.toggleWings says why there is no interlock). Pressed
+   * again part-way, they turn round where they are.
+   *
+   * From the seat only: on foot you may be standing under one, and the
+   * Runner's legs come in with hers. */
+  function toggleWings() {
+    if (G.walk || G.eva) { say('Her wings are worked from the seat', 3); return; }
+    var r = Sim.toggleWings(G.ship);
+    if (!r.ok) { say(r.why, 5); return; }
+    if (global.Sound) global.Sound.fx('click');
+    say(r.folded ? 'Wings FOLDING' : 'Wings OPENING', 3);
+  }
+
   /* Landing gear.
    *
    * Refused while docked or landed for the obvious reason: the gear is
@@ -10747,6 +10767,8 @@
      * a berthed ship still has to READ as standing on its gear, and the
      * first frame after a load is where that gets decided. */
     Sim.updateGear(G.ship, G.paused ? 0 : (G.lastDtSim || 0));
+    /* And her wings, if she is a hull that folds them (Shift+Y). */
+    Sim.updateWings(G.ship, G.paused ? 0 : (G.lastDtSim || 0));
 
     /* Re-entry heating, on the live ship only — the predictor's ghosts run
      * the same integrator and must never bank heat of their own. */
@@ -17189,7 +17211,7 @@
     (G.fleet || []).forEach(function (rec) {
       if (rec.port !== hereId) return;
       if (rec.star && G.here && rec.star !== G.here.id) return;
-      var stub = { hullId: rec.hullId, paint: rec.paint }, park = parkOf(stub);
+      var stub = { hullId: rec.hullId, paint: rec.paint, wingsFolded: !!rec.wingsFolded }, park = parkOf(stub);
       var k = seat('f|' + rec.id, RNG.hashString('berth|' + rec.id) % n, park);
       out.ships.push({ id: rec.id, size: hullOf(rec.hullId).size || 'M', name: rec.name || hullOf(rec.hullId).name || 'ship',
                        berth: k, park: park, stub: stub, reg: rec.reg || (Sim.regCode ? Sim.regCode(rec.id) : null),
@@ -22831,6 +22853,10 @@
     if (G.ship.gear && !G.ship.docked && !G.ship.landed) {
       row('GEAR', 'DOWN', '#ffb86b');
     }
+    /* Her wings on the same terms: said only while they are not open. */
+    if (G.ship.wingTravel > 0 && !G.ship.docked && !G.ship.landed) {
+      row('WINGS', G.ship.wingTravel >= 1 ? 'FOLDED' : G.ship.wingsFolded ? 'FOLDING' : 'OPENING', '#ffb86b');
+    }
 
     /* Which way the thrust keys push, and whether anything is helping.
      * Always shown while flying: getting this wrong is the difference
@@ -25182,7 +25208,9 @@
       if (v) { vap[f.key] = v; seen[f.key] = 1; }
       if (!v || !(v.tip > TIP_MIN) || !f.ship.right || !f.ship.fwd) continue;
       var box = Sim.hullBox ? Sim.hullBox(f.spec || f.ship) : [0.02, 0.006, 0.025];
-      var half = box[0] * 0.5, aft = -box[2] * 0.25;
+      /* Folded, her tips are nearer in (Render.wingSpanShare; 1 for any
+       * hull whose wings are open, which is all of them but yours). */
+      var half = box[0] * 0.5 * (Render.wingSpanShare ? Render.wingSpanShare(f.ship) : 1), aft = -box[2] * 0.25;
       var tl = layPoint(f.key + ':tl', V.addScaled(V.addScaled(f.pos, f.ship.right, -half), f.ship.fwd, aft),
                         TIP_LIFE, drift, TIP_STEP);
       var trR = layPoint(f.key + ':tr', V.addScaled(V.addScaled(f.pos, f.ship.right, half), f.ship.fwd, aft),
@@ -30226,6 +30254,10 @@
       ['', 'on open ground without it writes the ship off at any speed'],
       ['', 'down it costs a third again in drag — free in vacuum, not in air'],
       ['', ''],
+      ['WINGS THAT FOLD  (Heron Heavy Shuttle, Enforcer, Syndicate Heavy, Corsair Runner)', ''],
+      ['Shift + Y', 'fold / open her wings, in flight, docked or landed  (also a button on F5)'],
+      ['', 'it changes her shape and nothing else: guns, drag and speed are the same'],
+      ['', ''],
       ['TRADE  (jump fuel is a commodity — reach depends where you buy it)', ''],
       ['M', 'open the trade console while docked'],
       ['↑ ↓ / ← →', 'select a commodity  ·  sell / buy one tonne'],
@@ -30551,7 +30583,7 @@
       G: G,
       say: say, selectPanel: selectPanel, hot: hot,
       navList: navList, navTargetState: navTargetState, navMark: navMark,
-      jettison: jettison, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
+      jettison: jettison, toggleWings: toggleWings, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,

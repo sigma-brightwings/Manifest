@@ -2194,6 +2194,43 @@
     return cur;
   }
 
+  /* ---- wings that fold (2026-12-24) ---------------------------------------
+   * Astra: "Features like opening and closing the wings are things that the
+   * player should be able to control." The four wide M hulls that fold for a
+   * Carrier's berths (shipdeck.js STOW) fold for their pilot too. The same
+   * shape as the gear above: `ship.wingsFolded` is the SWITCH,
+   * `ship.wingTravel` where they are, 0 open to 1 folded, on sim time.
+   *
+   * Neither is a permission. They fold in flight, docked and landed, at any
+   * speed, and for the gear's own reason there is no interlock: today
+   * nothing but her shape reads them - not her drag, her guns (every mount
+   * on all four is inboard of the fold, test/wingfold.test.js) or the berth
+   * she is given. A hull that cannot fold has no travel at all, whatever a
+   * save says. */
+  var WING_TRAVEL_TIME = 6;     // seconds, open to folded
+
+  function wingHow(ship) {
+    var SD = global.ShipDeck;
+    return (ship && SD && SD.wingHow && SD.wingHow(ship.hullId)) || null;
+  }
+  function toggleWings(ship) {
+    if (!wingHow(ship)) return { ok: false, why: 'Her wings are fixed  \u2014  the Heron Heavy Shuttle, Enforcer, Syndicate Heavy and Corsair Runner fold theirs' };
+    ship.wingsFolded = !ship.wingsFolded;
+    return { ok: true, folded: ship.wingsFolded };
+  }
+  function updateWings(ship, dt) {
+    if (!ship) return 0;
+    var want = ship.wingsFolded && wingHow(ship) ? 1 : 0;
+    var cur = typeof ship.wingTravel === 'number' ? ship.wingTravel : want;
+    if (!wingHow(ship)) cur = 0;
+    else if (dt > 0) {
+      var step = dt / WING_TRAVEL_TIME;
+      cur = cur < want ? Math.min(want, cur + step) : Math.max(want, cur - step);
+    }
+    ship.wingTravel = cur;
+    return cur;
+  }
+
   /* A sensible integration step: a fixed small fraction of the orbital period
    * at the current distance from whatever body dominates. Close to a moon
    * that means seconds; out between planets it means many minutes. */
@@ -11864,6 +11901,7 @@
     CORONA_TOP: CORONA_TOP, STAR_HEAT: STAR_HEAT,
     pulsarFlux: pulsarFlux, PULSAR_SAFE_AU: PULSAR_SAFE_AU,
     updateGear: updateGear, GEAR_TRAVEL_TIME: GEAR_TRAVEL_TIME,
+    wingHow: wingHow, toggleWings: toggleWings, updateWings: updateWings, WING_TRAVEL_TIME: WING_TRAVEL_TIME,
     HEAT_LIMIT: HEAT_LIMIT, ECM_REACH: ECM_REACH, SILENT_WAKE_KM: SILENT_WAKE_KM, SILENT_HEAT: SILENT_HEAT, ECM_CITE_KM: ECM_CITE_KM, ECM_CITE_S: ECM_CITE_S, BASE_HEAT_SHED: BASE_HEAT_SHED, SHIELD_HEAT_DRAIN: SHIELD_HEAT_DRAIN,
     heatLineAlt: heatLineAlt,
     predictTrajectory: predictTrajectory,
