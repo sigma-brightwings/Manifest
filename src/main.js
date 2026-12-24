@@ -9964,6 +9964,12 @@
       G.t += G.lastDtSim;
       G.arrivalPose = null;
       Sim.updateDockedShip(G.ship, G.sys, G.t);
+      /* And the ship you are visiting, at the same instant (2026-12-23).
+       * The walk posed her before the clock moved, and a planet goes some
+       * hundreds of metres in a frame: in a station's bay, drawn in her own
+       * frame, nobody could tell, but out of her windows at a sea platform
+       * the rig stood half a kilometre off and shook. */
+      if (G.aboard && G.aboard.how === 'berth') poseVisitor();
     } else if (!G.paused && G.ship.landed && !G.ship.crashed && G.ship.landedAt) {
       /* ON THE GROUND, ON PURPOSE (2026-10-16). A clean touchdown on open
        * ground is a place on the world now, riding its spin, with the clock
@@ -13848,6 +13854,12 @@
       /* The ship you are spacewalking to is drawn as a ship, with her ramp
        * and her rooms (drawEvaView), not as traffic. */
       if (s.spec && ((G.eva && G.eva.tg && s.spec === G.eva.tg.spec) || (G.aboard && G.aboard.spec === s.spec))) continue;
+      /* Nor the ship you are aboard of on a sea pad (2026-12-23): she is
+       * drawn as the hull you are walking, and since she is walked on her
+       * own pad (boardAtBerth) the traffic's copy of her stood exactly in
+       * the same place, its plating across her windows. */
+      if (G.aboard && G.aboard.how === 'berth' && G.aboard.port && G.aboard.port.seaPlatform &&
+          s.route && s.route.id === G.aboard.route.id) continue;
       var sp = cam.project(s.pos);
       /* CLOSE ENOUGH TO TOUCH (the spacewalk, 2026-10-31): a hull you are
        * floating beside fills the view while her middle is off screen or
@@ -16751,6 +16763,7 @@
     if (!port || !port.seaPlatform || !Gen.seaLayout) return null;
     var L = Gen.seaLayout(), mine = currentBerth();
     return { tube: L.tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
+             open: !!(Sim.seaDomeFits && !Sim.seaDomeFits(G.ship, mine)),   // too big for it to shut over her
              pads: L.pads.map(function (p) { return { k: p.k, large: p.large, mine: p.k === mine }; }) };
   }
   /* `atBerth`: the berth room to stand in, coming off another ship's hatch
@@ -18057,6 +18070,12 @@
     s.pos = bs ? (upL ? V.addScaled(bs.pos, bs.basis.up, upL) : bs.pos) : V.clone(G.ship.pos);
     s.vel = bs ? bs.vel : V.clone(G.ship.vel || V.zero());
     s.fwd = G.ship.fwd; s.up = G.ship.up; s.right = G.ship.right;
+    /* The pads stand round the hub and each hull faces it: hers is turned
+     * from yours by the angle between them, as the traffic draws her. */
+    if (bs && a.port.seaPlatform) {
+      s.fwd = Sim.berthFacing(bs.basis, bs.off); s.up = bs.basis.up;
+      s.right = V.norm(V.cross(s.fwd, s.up)); s.gear = true;
+    }
   }
   /* Who works her: the crew the concourse already showed you, as a contact
    * the comms page and ShipTrade understand (the moored ship off the same
@@ -18087,6 +18106,10 @@
     G.aboard = { ship: makeVisitor(o.route, port), route: o.route, port: port, how: 'berth', berthItem: it.berth };
     /* In the berth the deck has her in (berthRoster), where it says. */
     if (typeof o.berth === 'number') G.aboard.berth = o.berth;
+    /* AT A SEA PLATFORM, ON HER OWN PAD (2026-12-23). The deck names her pad
+     * as `pad` there (walkOthers), nothing read it, and she was walked on
+     * the pad after yours, whoever's that was. */
+    else if (port.seaPlatform && typeof o.pad === 'number' && o.pad >= 0) G.aboard.berth = o.pad;
     /* Her hold, as the crates in it will be stacked (shipdeck.js `load`). */
     var hv = G.aboard.ship, hd = (Combat.HULLS || {})[hv.hullId] || {};
     hv.cargoCap = hd.cargoCap || 0;
@@ -18309,6 +18332,7 @@
     }
     v.pos = s.pos; v.vel = s.vel || v.vel; v.fwd = s.fwd; v.up = s.up;
     v.right = s.right || V.norm(V.cross(s.fwd, s.up));
+    v.gear = !!s.gear;               // out on a sea pad (Sim.seaLegsOut)
     return v;
   }
   function drawTrafficHull(ctx, cam, s, sunDir, hullKey) {
@@ -19833,9 +19857,16 @@
   }
   /* Your pad's tube, as the shader's cut box (gl.js uBoxO): from the
    * hub's wall to just inside the drum, wider than the tube's collars and
-   * from under the walking deck's floor to over the tube's crown, in the
+   * from the walking deck's floor to over the tube's crown, in the
    * rig's frame (`frame`: right east, up north, fwd up, km). Null when
-   * you are not walking it. */
+   * you are not walking it.
+   *
+   * FROM TEN CENTIMETRES OVER THE DECK (2026-12-23, Astra's playtest). It
+   * began three metres under it, because the plan's floor was down there
+   * with her feet (Sim.standLiftKm); now the floor you walk on is at the
+   * rig's own deck, and a box begun under that took a hole out of the pad
+   * and the hub's edge to the sea. Nothing of the rig lies level at this
+   * height (seaplatform.test.js), so no plate of it is half cut. */
   function seaWalkTubeCut(b, frame) {
     if (!b.seaPlatform || !seaWalkWorld() || dockedPort() !== b || !Gen.seaLayout) return null;
     var L = Gen.seaLayout(), sp = Gen.seaPad(currentBerth()), c = Math.cos(sp.a), s = Math.sin(sp.a);
@@ -19843,7 +19874,7 @@
     var bb = V.norm(V.add(V.scale(frame.right, -s), V.scale(frame.up, c)));
     return { box: { origin: frame.pos, a: a, b: bb, u: frame.fwd,
                     aMin: L.hub - 0.0004, aMax: sp.ring - sp.dome * 0.98 + 0.0006,
-                    bHalf: 0.0060, zMin: L.deck - 0.0030, zMax: L.deck + 0.0120 } };
+                    bHalf: 0.0060, zMin: L.deck + 0.0001, zMax: L.deck + 0.0120 } };
   }
   /* ==== end of the sea platform's tube ==== */
 
