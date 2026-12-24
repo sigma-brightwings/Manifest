@@ -12092,11 +12092,16 @@
        * `if` is drawn inside the view, and `dw` in there is the view's. */
       var readout = frameState('chart-readout');
       if (readout.star !== plan.to.id) { readout.star = plan.to.id; readout.pos = 0; }
-      scrollView(ctx, 'chart-readout', dx, dyy - 18, dw, py + ph - 40 - (dyy - 18), function (dw) {
+      /* The star's name stays put, above the view (2026-12-24): VIEW STAR
+       * sits level with it, outside the view, and the readout scrolled up
+       * underneath the button. */
       ctx.save();
       ctx.font = 'bold 16px ui-monospace, monospace';
       ctx.fillStyle = plan.to.color;
       ctx.fillText(plan.to.name, dx, dyy);
+      ctx.restore();
+      scrollView(ctx, 'chart-readout', dx, dyy + 6, dw, py + ph - 40 - (dyy + 6), function (dw) {
+      ctx.save();
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = '#7e93b3';
       ctx.fillText(starClassLine(plan.to), dx, dyy + 18);

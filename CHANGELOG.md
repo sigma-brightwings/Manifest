@@ -524,6 +524,8 @@ shortwave, infrared, basically like all of the different star views".
 - The star view on the galaxy map has the two new filters too, H-gamma and
   ultraviolet, so there are nine there. (`src/glassview.js`, `src/gl.js
   setGlass`, `src/starsurface.js`)
+- On the galaxy map, a star's name stays put while its readout scrolls. The
+  readout used to slide up under the VIEW STAR button. (`src/screens.js`)
 
 ### Saves (filters on the cockpit glass)
 
