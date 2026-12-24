@@ -27,6 +27,23 @@
  *     game, and the platform ends flush;
  *   - your fleet's M hulls berthed at her port stand on the berths
  *     (Render.berthCraft), at their own length, the wide ones folded.
+ *
+ * ONE LIFT (2026-12-24). Astra: "Try one lift", then: "she gets the
+ * second ship back because she's a carrier. That's what the capital ship
+ * is for. Is for like doing fleet management stuff." At 275 m she has one
+ * berth (Berth 1); the aft well's place in stowage is PARKING, where her
+ * second M hull stands, and over it is her command section. So this also
+ * holds:
+ *   - the parked ship gets out: with Berth 1's platform down and empty,
+ *     the stowage console moves her onto it in stowSecs, and the platform
+ *     takes her up flush with the launch deck; while both places are
+ *     taken, or the platform is up, it says why and moves nothing; a
+ *     ship sent off on fleet orders has left them;
+ *   - the command section stands over parking, clear of the parked
+ *     ship's height: fleet plot and briefing room on the launch deck's
+ *     level, through a door from the gallery, and up a stair the flag
+ *     deck, survey & signals and the flag lounge, glazed on her port side;
+ *   - the plot's table is a fleet console, and E at it opens FLEET.
  */
 var H = require('./headless-boot.js');
 var W = H.W, G = H.G, R = W.Render, Walk = W.Walk, Combat = W.Combat, SD = W.ShipDeck;
@@ -41,7 +58,7 @@ var shipObj = { hullId: 'carrier', bornId: 'carrier-1', dryMass: h.dryMass };
 var d = R.shipInterior(shipObj), p = d.plan, lb = p.launch;
 
 console.log('--- the berths ---');
-check('the Carrier has a launch deck, two berths and a hoist', !!lb && lb.berths.length === 2 && !!lb.hoist);
+check('the Carrier has a launch deck, one berth, parking and a hoist', !!lb && lb.berths.length === 1 && !!lb.park && !!lb.hoist);
 if (!lb) { console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(1); }
 check('the stowage is a deck of her own, and the hoist stops at it and the launch deck',
       p.decks.stowage && p.deckY.stowage === lb.stowY && lb.hoist.stops.join() === 'main,stowage');
@@ -92,7 +109,7 @@ var L = lb.spec, hall = lb.hall;
 check('the bay, stowage floor to launch deckhead, is inside her plating', !out.length, out.length + ' points out, e.g. ' + out.slice(0, 3).join(' | '));
 var clash = [];
 p.rooms.forEach(function (r) {
-  if (r.kind === 'launch' || r.kind === 'stowage' || p.deckY[r.deck] === undefined) return;
+  if (r.kind === 'launch' || r.kind === 'stowage' || r.command || p.deckY[r.deck] === undefined) return;
   var y0 = p.deckY[r.deck], y1 = y0 + (r.y1 || 2.4);
   if (r.x1 > L.x0 && r.x0 < L.x1 + 0.16 && r.z1 > hall.z0 && r.z0 < hall.z1 && y1 > lb.stowY && y0 < lb.ceilY)
     clash.push(r.id + ' on ' + r.deck);
@@ -100,7 +117,11 @@ p.rooms.forEach(function (r) {
 check('no room of her other decks stands in it', !clash.length, clash.slice(0, 4).join('; '));
 var Mh = Object.keys(Combat.HULLS).filter(function (id) { return Combat.HULLS[id].size === 'M'; });
 var b0 = lb.berths[0], pw = b0.x1 - b0.x0, pl = b0.z1 - b0.z0;
-var clear = Math.min(L.drop - L.slab - 0.05, L.head - 1);
+/* Under the launch deck's deckhead with half a metre to spare, and under
+ * the stowage deckhead (the launch deck's slab) by 5 cm: at 275 m
+ * (2026-12-24) the Corsair Runner, 10.2 m to her mast tops, clears them by
+ * 0.64 m and 0.15 m (navaldeck.js NAVAL.carrier). */
+var clear = Math.min(L.drop - L.slab - 0.05, L.head - 0.5);
 /* FOLDED (2026-12-23, ShipDeck.STOW). Astra, of the four M hulls too wide
  * for a 270 m Carrier's berths: "make the ones that don't fit like the
  * F35C or FA18 navy variant with folding or telescoping surfaces to fit
@@ -187,9 +208,81 @@ lvp.hoistY = p.deckY.main;
 check('the hoist\'s square is floor only on the deck the hoist is at', hoistOk);
 check('stowage is floor under the wells, platform up or down', Walk.standable(st, (b0.x0 + b0.x1) / 2, (b0.z0 + b0.z1) / 2));
 var rows = SD.hoistStops(p, 'main', 1);
-check('the hoist\'s panel: both decks once a berth, the berth you stand by marked here',
+var names = rows.map(function (r) { return r.name; }).join(' | ');
+check('the hoist\'s panel: both decks at each gate, Berth 1 forward, fleet command and parking aft, the gate you stand by marked here',
       rows.length === 4 && rows.filter(function (r) { return r.here; }).length === 1 && rows[0].here && rows[0].side === 1 &&
-      rows.some(function (r) { return r.to === 'stowage' && r.side === -1; }), rows.map(function (r) { return r.name + (r.here ? '*' : ''); }).join(' | '));
+      names === 'Launch deck  ·  Berth 1 | Launch deck  ·  Fleet command | Stowage  ·  Berth 1 | Stowage  ·  Parking',
+      rows.map(function (r) { return r.name + (r.here ? '*' : ''); }).join(' | '));
+
+console.log('--- parking ---');
+var pk = lb.park;
+check('parking is as long and as wide as the berth, in stowage aft of it',
+      Math.abs((pk.z1 - pk.z0) - pl) < 1e-6 && Math.abs((pk.x1 - pk.x0) - pw) < 1e-6 && pk.z1 < b0.z0 && pk.z0 >= hall.z0);
+check('stowage is floor in parking', Walk.standable(st, (pk.x0 + pk.x1) / 2, (pk.z0 + pk.z1) / 2));
+function freshStow() { p.live.stow = null; var bs = SD.berthState(p, 0); bs.t = 1; bs.want = 1; return SD.stowState(p, ['a', 'b']); }
+var outBad = [];
+var so = freshStow();
+if (so.lift !== 'a' || so.park !== 'b') outBad.push('first craft not on the platform and second not in parking: ' + JSON.stringify(so));
+var r0 = SD.stowSend(p);
+if (r0.ok) outBad.push('moved with both places taken');
+SD.stowState(p, ['b']);                        // Berth 1's ship sent off on orders
+var bs0 = SD.berthState(p, 0);
+bs0.t = 0; bs0.want = 0;
+if (SD.stowSend(p).ok) outBad.push('moved with the platform up');
+bs0.t = 1; bs0.want = 1;
+var r1 = SD.stowSend(p);
+if (!r1.ok) outBad.push('refused with the platform down and empty: ' + r1.why);
+if (SD.berthSend(p, 0, 0).ok) outBad.push('platform went up while a ship was moving');
+var secs = 0, zLast = SD.stowWhere(p, 'b').z, mono = true;
+while (SD.berthStep(p, 1 / 30) && secs < 120) {
+  secs += 1 / 30;
+  var at = SD.stowWhere(p, 'b');
+  if (at.y !== lb.stowY && at.on === 'moving') mono = false;
+  if (at.z < zLast - 1e-9) mono = false;
+  zLast = at.z;
+}
+var onLift = SD.stowWhere(p, 'b');
+if (!onLift || onLift.on !== 'lift') outBad.push('ended ' + JSON.stringify(onLift));
+if (!mono) outBad.push('went back or off the floor on the way');
+if (Math.abs(secs - SD.stowSecs(p)) > 0.2) outBad.push('took ' + secs.toFixed(1) + ' s, not ' + SD.stowSecs(p).toFixed(1));
+var up = SD.berthSend(p, 0, 0);
+for (var f3 = 0; f3 < 2000 && SD.berthStep(p, 1 / 30); f3++);
+var top = SD.stowWhere(p, 'b');
+if (!up.ok || !top || top.y !== p.deckY.main) outBad.push('not carried up flush: ' + JSON.stringify(top));
+check('the parked ship gets out: moved onto Berth 1 when it is down and empty, then up flush with the launch deck',
+      !outBad.length, outBad.join('; ') || 'shuffle ' + SD.stowSecs(p).toFixed(1) + ' s, platform ' + SD.berthSecs(p, 0).toFixed(1) + ' s');
+p.live.stow = null; bs0.t = 1; bs0.want = 1;
+
+console.log('--- her command section ---');
+var cs = lb.command, cmdBad = [];
+if (!cs) cmdBad.push('none');
+else {
+  var want = { 'cmd-plot': 'main', 'cmd-brief': 'main', 'cmd-signals': 'flag', 'cmd-lounge': 'flag' };
+  Object.keys(want).forEach(function (id) {
+    var r = p.rooms.filter(function (q) { return q.id === id; })[0];
+    if (!r) { cmdBad.push(id + ' missing'); return; }
+    if (r.deck !== want[id]) cmdBad.push(id + ' on ' + r.deck);
+    if (r.z1 > lb.gallery.z0 || r.z0 < pk.z0 - L.edge - 1e-6 || r.x0 < L.x0 - 1e-6 || r.x1 > L.x1 + 1e-6) cmdBad.push(id + ' not over parking');
+    var y0 = p.deckY[r.deck];
+    if (y0 < lb.floorY - 1e-9 || y0 + r.y1 > lb.ceilY - 0.3) cmdBad.push(id + ' not between the launch deck and her deckhead');
+    if (!Walk.standable(p.decks[r.deck], (r.x0 + r.x1) / 2 + 3, (r.z0 + r.z1) / 2 + 3)) cmdBad.push(id + ' not floor');
+  });
+}
+check('fleet plot and briefing room over parking, survey & signals and the flag lounge over them, each walkable', !cmdBad.length, cmdBad.join('; '));
+check('the flag deck is a deck of her own, between the launch deck and her deckhead, and no lift stops there',
+      p.decks.flag && p.deckY.flag > lb.floorY && p.deckOrder.indexOf('flag') < 0);
+var cd = p.doors.filter(function (x) { return x.id === 'cmd-door'; })[0];
+var doorWalk = cd && Walk.standable(mp, cd.xc, lb.gallery.z0 + 0.5) && Walk.standable(mp, cd.xc, cd.wall[0] - 0.5);
+check('fleet command\'s door is in the gallery\'s aft bulkhead, floor both sides', !!doorWalk);
+var stair = p.items.filter(function (it) { return it.kind === 'climb' && it.link === 'cmd-stair'; });
+check('a stair goes up from the plot to the flag deck and back down',
+      stair.length === 2 && stair.some(function (it) { return it.deck === 'main' && it.to === 'flag' && it.up; }) &&
+      stair.some(function (it) { return it.deck === 'flag' && it.to === 'main' && !it.up; }) &&
+      stair.every(function (it) { return Walk.standable(p.decks[it.to], it.tx, it.tz); }));
+var fc = p.items.filter(function (it) { return it.kind === 'fleetconsole'; });
+check('the plot\'s table is a fleet console (ShipDeck.fleetConsole)', fc.length === 1 && fc[0].deck === 'main');
+var panes = (p.hullWindows || []).filter(function (w) { return w.room === 'cmd-lounge'; });
+check('the flag lounge has windows in her port plating', panes.length > 0 && panes.every(function (w) { return w.side === -1; }), panes.length + ' panes');
 
 console.log('--- in the running game ---');
 H.start('kawartha');
@@ -231,7 +324,7 @@ G.walk.near = post;
 H.key('e');
 var e1 = G.liftPanel && G.liftPanel.hoist ? rideTo(['stowage', -1]) : 'E did not open the hoist panel';
 check('from the launch deck\'s Berth 1 gate, the hoist takes you down to stowage', !e1, e1 || '');
-check('...ending flush with the stowage floor, you on it, facing Berth 2',
+check('...ending flush with the stowage floor, you on it, facing parking',
       gp.live.hoistY === gp.deckY.stowage && G.walk.plan === gp.decks.stowage && Math.abs(G.walk.yaw - Math.PI) < 1e-9 &&
       G.walk.z < hz.z && Walk.standable(G.walk.plan, G.walk.x, G.walk.z),
       'y ' + gp.live.hoistY + ' deck ' + G.walk.plan.deck + ' at ' + G.walk.x.toFixed(2) + ',' + G.walk.z.toFixed(2));
@@ -264,6 +357,14 @@ G.walk.near = ctl;
 H.key('e');
 for (f2 = 0; f2 < 1200 && st0.t !== st0.want; f2++) H.frame(33);
 check('E again sends it back down, flush with the stowage floor', SD.berthTop(gp, 0) === gp.deckY.stowage);
+/* The fleet plot's table, in the running game: E opens FLEET. */
+var fcon = gp.decks.main.items.filter(function (it) { return it.kind === 'fleetconsole'; })[0];
+G.shipTab = 'status';
+onDeck('main', fcon.x, fcon.counter[1] - 0.6, 0);
+G.walk.near = fcon;
+H.key('e');
+check('E at the fleet plot opens the FLEET screen', G.shipTab === 'fleet', 'tab ' + G.shipTab);
+G.panel = 0;
 
 console.log('--- your craft on the berths ---');
 s.docked = s.docked || 'test-port';
@@ -275,15 +376,19 @@ var lens = bc.map(function (c) {
   var z0 = Infinity, z1 = -Infinity; c.mesh.v.forEach(function (v) { z0 = Math.min(z0, v[2]); z1 = Math.max(z1, v[2]); });
   return z1 - z0;
 });
-check('the first two M hulls of yours at her port stand on the berths, at their own length',
+check('the first two M hulls of yours at her port are aboard (one on Berth 1, one in parking), at their own length',
       bc.length === 2 && bc.every(function (c, i) { return c && c.hullId === Mids[i] && Math.abs(lens[i] - W.HullFit[Mids[i]].len) < 0.5; }),
       bc.map(function (c, i) { return c ? c.hullId + ' ' + lens[i].toFixed(1) + ' m' : 'none'; }).join(', '));
+G.fleet[0].order = { to: 'elsewhere', t0: 0, cruise: 1e9 };
+var gone = R.berthCraft(s, gp);
+check('one sent off on fleet orders has left her', gone.length === 2 && gone.every(function (c) { return c.id !== 'f0'; }),
+      gone.map(function (c) { return c.id; }).join(', '));
 var wide = ['runner', 'enforcerheavy'];
 G.fleet = wide.map(function (id, i) { return { id: 'w' + i, hullId: id, port: s.docked }; });
 bc = R.berthCraft(s, gp);
 var bw = bc.map(function (c) { return c ? SD.meshSize(c.mesh).w : 0; });
-check('the Corsair Runner and the Syndicate Heavy stand on the berths folded, inside them',
-      bc.length === 2 && bc.every(function (c, i) { return c && c.hullId === wide[i] && bw[i] <= SD.STOW_W && bw[i] <= gp.launch.berths[i].x1 - gp.launch.berths[i].x0; }),
+check('the Corsair Runner and the Syndicate Heavy stand aboard folded, inside the berth and parking',
+      bc.length === 2 && bc.every(function (c, i) { return c && c.hullId === wide[i] && bw[i] <= SD.STOW_W && bw[i] <= gp.launch.berths[0].x1 - gp.launch.berths[0].x0; }),
       bc.map(function (c, i) { return c ? c.hullId + ' ' + bw[i].toFixed(1) + ' m' : 'none'; }).join(', '));
 G.fleet = [];
 

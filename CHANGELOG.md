@@ -40,6 +40,38 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-24, the Carrier: 275 m, one lift, a parked ship and a command section)
+
+Astra: "she gets the second ship back because she's a carrier. That's what the
+capital ship is for. Is for like doing fleet management stuff."
+
+- **The Carrier is 275 m** (300 m in 1.9.0). That is the shortest she can be and
+  still have a launch deck and stowage tall enough for the Corsair Runner, the
+  tallest M hull. Her decks all still fit; deck 03 sits 0.4 m over her hangar
+  deckhead now. Her ramp's drop was measured again.
+- **One launch lift, Berth 1.** Where the aft lift was, stowage has **Parking**:
+  her second M hull stands there. She still carries two M hulls.
+- **Getting the parked ship out.** The stowage console by the hoist's aft gate
+  moves a ship between Berth 1's platform and parking, about 33 s along the
+  hall. It works only while Berth 1's platform is down and still, and only into
+  the empty place. Then the platform takes her up to the launch deck in about
+  8 s. With both places full, Berth 1's ship has to leave first: a ship given
+  fleet orders leaves her. Launching through the launch doors is still not
+  built.
+- **Her command section**, over parking. On the launch deck's level, through a
+  door in the gallery's aft bulkhead: the **fleet plot** (its table is a fleet
+  console: E opens your FLEET screen) and the **briefing room** (its board
+  opens MISSIONS). Up a stair, a new **flag deck**: **survey & signals** (its
+  console opens SURVEY) and the **flag lounge**, with windows in her port side.
+  No lift stops at the flag deck. Her FTL radio stays in her radio room.
+- The hoist's panel names its aft gate **Fleet command** on the launch deck and
+  **Parking** in stowage.
+- `src/shipdeck.js launchBay, commandSection, fleetConsole, stowState`,
+  `navaldeck.js NAVAL.carrier`, `render.js TRUE_LEN, berthCraft`.
+
+**Saves:** a Carrier career loads. She is 25 m shorter, and if two of your
+M hulls were aboard, one is now in parking.
+
 ### Changed (2026-12-24, every ship can see field lines)
 
 Astra: "a ship would by definition have a magnetometer on it. It would need it

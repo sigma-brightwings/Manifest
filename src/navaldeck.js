@@ -139,26 +139,39 @@
      * hold her launch deck (two M-hull berths to port of her decks, which
      * want 15 m and more beside them) against the 180 m Carrier, which has
      * 13: "Carrier keeps her old size". So she is 300 m again, with the
-     * decks she had at that size; the Capital stays at 150. */
+     * decks she had at that size; the Capital stays at 150.
+     *
+     * 275 M, ONE LIFT AND A COMMAND SECTION (2026-12-24). Asked for a
+     * shorter Carrier, and shown that one lift saves no length (what sets it
+     * is two decks each tall enough for the 10.2 m Corsair Runner: the
+     * launch deck over stowage), Astra chose 275 m with one launch lift, a
+     * command section where the second berth was, and a second M hull
+     * parked in stowage (shipdeck.js launchBay). Every length here measured
+     * off her model (cx, the band, zBow, the island's base) is 275/300 of
+     * what it was; the decks' heights are not. Her hangar deck sits where
+     * the launch deck beside it clears the Runner by 0.6 m and stowage
+     * under it by 0.15 m (shipdeck.js TOWER.carrier). Her gallery deck
+     * keeps its rooms: the gap over the hangar's deckhead closes from 2.0 m
+     * to 0.4 m, and 0.4 m stays under the island's base. */
     carrier: {
-      style: 'navy', military: true, cx: -29.4, hw: 14, z0: -165, z1: 85, B: 25, zBow: 106.3, dc: '2',
+      style: 'navy', military: true, cx: -26.95, hw: 14, z0: -151.25, z1: 77.9, B: 25, zBow: 97.44, dc: '2',
       decks: [
         { id: 'bridge', num: '09', name: 'Navigation bridge', role: 'stub', y: -1.2, h: 2.4 },
         { id: '08', num: '08', name: 'Flag bridge', role: 'super', y: -4.5, h: 2.6, rooms: ['flagplot'] },
-        { id: '04', num: '04', name: 'Island base · flight deck', role: 'super', y: -31.9, h: 2.8, rooms: ['flightdeckhatch'] },
-        { id: '03', num: '03', name: 'Gallery deck', role: 'twin', y: -35.2, h: 2.6,
+        { id: '04', num: '04', name: 'Island base · flight deck', role: 'super', y: -29.24, h: 2.8, rooms: ['flightdeckhatch'] },
+        { id: '03', num: '03', name: 'Gallery deck', role: 'twin', y: -32.25, h: 2.6,
           centre: ['catapult', 'ready', 'ready', 'cic', 'ready', 'ready', 'office', 'ready', 'catapult', 'stores'],
           side: ['berthing', 'office', 'berthing', 'office', 'stores', 'berthing', 'office', 'berthing', 'stores', 'berthing'] },
-        { id: '1', num: '1', name: 'Hangar deck', role: 'hangar', y: -44.8, h: 7.6, bays: [3, 4, 5],
+        { id: '1', num: '1', name: 'Hangar deck', role: 'hangar', y: -40.25, h: 7.6, bays: [3, 4, 5],
           centre: ['stores', 'berthing', 'repair', null, null, null, 'repair', 'stores', 'berthing', 'stores'],
           side: ['berthing', 'stores', 'berthing', null, null, null, 'berthing', 'stores', 'berthing', 'stores'] },
-        { id: '2', num: '2', name: 'Second deck', role: 'twin', y: -48.0, h: 2.6,
+        { id: '2', num: '2', name: 'Second deck', role: 'twin', y: -43.45, h: 2.6,
           centre: ['mess', 'berthing', 'mess', 'sickbay', 'dccentral', 'mess', 'berthing', 'mess', 'repair', 'berthing'],
           side: ['berthing', 'repair', 'berthing', 'stores', 'berthing', 'berthing', 'repair', 'berthing', 'stores', 'berthing'] },
-        { id: '4', num: '4', name: 'Fourth deck · engineering', role: 'below', y: -52.2, h: 3.6,
+        { id: '4', num: '4', name: 'Fourth deck · engineering', role: 'below', y: -47.65, h: 3.6,
           zones: ['aux', 'engine', 'engine', 'reactor', 'aux', 'reactor', 'engine', 'engine', 'aux', 'magazine'], tram: true }
       ],
-      lift: { x: 0, z: -6, stops: ['bridge', '08', '04', '03', '1', '2', '4'] },
+      lift: { x: 0, z: -5.5, stops: ['bridge', '08', '04', '03', '1', '2', '4'] },
       airlock: { deck: '1', zone: 4 },
       reactors: { axis: 'h', n: 2 }
     },
