@@ -1288,7 +1288,7 @@
       var P = wallPoint(room, side), spans = wallSpans(plan, room, side);
       spans.forEach(function (sp) {
         if (S.trim) wallPlate(K, P, sp[0] - 0.4, 2.2, sp[1] + 0.4, 2.26, 0.025, S.trim, { bias: -0.022 });
-        if (S.banner && tall && sp[1] - sp[0] > 5 && rng.next() < 0.6) {
+        if (S.banner && tall && room.signWall !== side && sp[1] - sp[0] > 5 && rng.next() < 0.6) {
           var bu = sp[0] + 1.2 + rng.next() * (sp[1] - sp[0] - 2.4), top = room.y1 - 0.4, bw = 1.0, bh = Math.min(2.6, room.y1 - 3.0);
           if (bh < 1.2) return;
           wallPlate(K, P, bu - bw / 2, top - bh, bu + bw / 2, top, 0.06, S.banner.bg, { bias: -0.025, mat: 'cloth' });
@@ -1355,6 +1355,289 @@
     });
   }
 
+  /* ---- BEHIND THE SHOPS (2026-12-24, walk.js backRooms) ----------------------
+   * The service way, the reactor hall, the data center and the cable crawl.
+   * No neon and no adverts: nobody is being sold anything back here. What
+   * there is instead is the building's own guts, which the public side
+   * keeps behind panels - pipe, cable, plate, a stencil and an arrow. */
+  /* Pipes and a cable tray along one wall of a corridor, clear of its
+   * doors: a pipe that crosses a doorway is a pipe you walk through. */
+  function wallRuns(K, P, plan, room, side) {
+    wallSpans(plan, room, side).forEach(function (sp) {
+      if (sp[1] - sp[0] < 1) return;
+      [[0.42, 0.07, RUST], [0.64, 0.045, PIPE], [2.52, 0.05, PIPE]].forEach(function (r) {
+        var a = P(sp[0], r[0] - r[1], 0.05), b = P(sp[1], r[0] + r[1], 0.05 + r[1] * 2);
+        K.box(Math.min(a[0], b[0]), a[1], Math.min(a[2], b[2]), Math.max(a[0], b[0]), b[1], Math.max(a[2], b[2]), r[2], { under: 0.5 });
+      });
+      /* A bracket every three metres, and a valve wheel on the low pipe. */
+      for (var u = sp[0] + 0.6; u < sp[1] - 0.3; u += 3) wallPlate(K, P, u, 0.3, u + 0.08, 0.75, 0.2, '#2b2f33', { bias: -0.02 });
+      if (sp[1] - sp[0] > 4) {
+        var v = P((sp[0] + sp[1]) / 2, 0, 0.27);
+        K.box(v[0] - 0.13, 0.3, v[2] - 0.13, v[0] + 0.13, 0.55, v[2] + 0.13, '#8a2a2a');
+      }
+    });
+  }
+  function dressService(plan, room, rng) {
+    var K = Kit(), solids = [], H = room.y1, alongX = (room.x1 - room.x0) > (room.z1 - room.z0);
+    var cx = (room.x0 + room.x1) / 2, cz = (room.z0 + room.z1) / 2, L = alongX ? room.x1 - room.x0 : room.z1 - room.z0;
+    grime(K, rng, room, Math.round(L / 2), '#222527');
+    fixtures(K, room, alongX ? Math.max(2, Math.round(L / 6)) : 1, alongX ? 1 : Math.max(2, Math.round(L / 6)), '#ffe2b0');
+    /* A grating down the middle, its bars across the way you walk. */
+    for (var g = 0.4; g < L - 0.4; g += 0.4) {
+      var q = alongX ? [[room.x0 + g, cz - 0.6], [room.x0 + g + 0.16, cz + 0.6]] : [[cx - 0.6, room.z0 + g], [cx + 0.6, room.z0 + g + 0.16]];
+      K.quad([[q[0][0], 0.006, q[0][1]], [q[1][0], 0.006, q[0][1]], [q[1][0], 0.006, q[1][1]], [q[0][0], 0.006, q[1][1]]], '#1a1c1e', { bias: -0.012 });
+    }
+    (alongX ? ['z0', 'z1'] : ['x0', 'x1']).forEach(function (side) { wallRuns(K, wallPoint(room, side), plan, room, side); });
+    /* Which way to what. Each sign is read by somebody walking the way it
+     * faces, and points with an arrow (Astra's rule). */
+    var col = '#ffb43f';
+    if (room.id === 'service') {
+      hangingSign(K, room.x0 + 4, cz, 'x', 1, '^ REACTOR', '^ CARGO HALL', 0.22, col, null, H);
+      hangingSign(K, room.x0 + 9, cz, 'x', 1, '^ DATA', '^ CARGO HALL', 0.22, col, null, H);
+    }
+    if (room.id === 'service-e') {
+      plan.doors.forEach(function (d) {
+        if (d.b === 'datacenter') hangingSign(K, cx, d.z0 - 1.6, 'z', 1, 'DATA >', '^ CARGO HALL', 0.24, col, null, H);
+      });
+      hangingSign(K, cx, room.z1 - 5, 'z', 1, '^ REACTOR', '^ DATA', 0.24, col, null, H);
+    }
+    if (room.id === 'service-n') {
+      hangingSign(K, 11, cz, 'x', -1, 'REACTOR >', '^ DATA', 0.24, col, null, H);
+      hangingSign(K, 3.4, cz, 'x', 1, '< REACTOR', '^ CONCOURSE', 0.24, col, null, H);
+    }
+    return { quads: K.quads, solids: solids, seats: [], noStrip: true };
+  }
+
+  /* THE REACTOR HALL. The core stands in a well in the floor and runs on
+   * down through the bottom of the station: rings of magnets, and between
+   * them the plasma they hold, bright enough to light the well. Its colour
+   * is the livery's, so a Syndicate hall is lit by a sullen fire. */
+  var PLASMA = { civ: '#9fe0ff', navy: '#d6ecff', syn: '#ffb24a', pir: '#ff8a4a' };
+  function dressReactor(plan, room, rng) {
+    var K = Kit(), solids = [], H = room.y1, pit = room.pit, DEEP = -12;
+    var cx = (pit[0] + pit[2]) / 2, cz = (pit[1] + pit[3]) / 2, hot = PLASMA[plan.livery] || PLASMA.civ;
+    grime(K, rng, room, 8, '#22262a');
+    [[room.x0 + 2, room.z0 + 2], [room.x1 - 2.4, room.z0 + 2], [room.x0 + 2, room.z1 - 2], [room.x1 - 2.4, room.z1 - 2]].forEach(function (p) {
+      highBay(K, p[0], p[1], H, S.fixture || '#ffe2b0', false);
+    });
+    /* The well: its four sides, darker the deeper, and its floor. */
+    var bands = [[0, -3, '#3a4149'], [-3, -7, '#282d33'], [-7, DEEP, '#1a1d21']];
+    bands.forEach(function (b) {
+      K.quad([[pit[0], b[1], pit[1]], [pit[2], b[1], pit[1]], [pit[2], b[0], pit[1]], [pit[0], b[0], pit[1]]], b[2]);
+      K.quad([[pit[0], b[1], pit[3]], [pit[2], b[1], pit[3]], [pit[2], b[0], pit[3]], [pit[0], b[0], pit[3]]], b[2]);
+      K.quad([[pit[0], b[1], pit[1]], [pit[0], b[1], pit[3]], [pit[0], b[0], pit[3]], [pit[0], b[0], pit[1]]], shade(b[2], 0.88));
+      K.quad([[pit[2], b[1], pit[1]], [pit[2], b[1], pit[3]], [pit[2], b[0], pit[3]], [pit[2], b[0], pit[1]]], shade(b[2], 0.88));
+    });
+    K.quad([[pit[0], DEEP, pit[1]], [pit[2], DEEP, pit[1]], [pit[2], DEEP, pit[3]], [pit[0], DEEP, pit[3]]], shade(hot, 0.18), { lit: true });
+    /* The core. A ring, then the gap you see the plasma through, all the
+     * way up into the roof. */
+    var N = 12, y = DEEP, step = 2.4;
+    for (; y < H - 0.2; y += step) {
+      var yt = Math.min(H, y + 1.1), yg = Math.min(H, y + step);
+      K.prism(cx, cz, 1.9, 1.9, y, yt, N, '#59626c', { bottom: true });
+      K.prism(cx, cz, 1.98, 1.98, y + 0.42, Math.min(H, y + 0.68), N, S.trim || '#b5541f');
+      if (yg > yt) K.prism(cx, cz, 1.15, 1.15, yt, yg, N, hot, { litSide: true, openTop: true });
+      if (yg > yt) for (var r = 0; r < 4; r++) {          // the tie rods across each gap
+        var an = Math.PI / 4 + r * Math.PI / 2, tx = cx + Math.cos(an) * 1.6, tz = cz + Math.sin(an) * 1.6;
+        K.box(tx - 0.07, yt, tz - 0.07, tx + 0.07, yg, tz + 0.07, '#2b2f33');
+      }
+    }
+    /* Four coolant mains from the core to the walls, over your head, and
+     * four lower down in the well. */
+    [[5.1, 0.24], [-4.4, 0.3]].forEach(function (m) {
+      var far = m[0] > 0 ? [room.x0, room.x1, room.z0, room.z1] : [pit[0], pit[2], pit[1], pit[3]];
+      K.box(far[0], m[0] - m[1], cz - m[1], cx - 1.85, m[0] + m[1], cz + m[1], PIPE, { under: 0.5 });
+      K.box(cx + 1.85, m[0] - m[1], cz - m[1], far[1], m[0] + m[1], cz + m[1], PIPE, { under: 0.5 });
+      K.box(cx - m[1], m[0] - m[1], far[2], cx + m[1], m[0] + m[1], cz - 1.85, RUST, { under: 0.5 });
+      K.box(cx - m[1], m[0] - m[1], cz + 1.85, cx + m[1], m[0] + m[1], far[3], RUST, { under: 0.5 });
+    });
+    /* The rail round the well: a kerb, posts, two bars. The whole well is
+     * one solid to the walker. */
+    var R = 0.12, y2 = [0.55, 1.05];
+    [[pit[0] - R, pit[1] - R, pit[2] + R, pit[1]], [pit[0] - R, pit[3], pit[2] + R, pit[3] + R],
+     [pit[0] - R, pit[1], pit[0], pit[3]], [pit[2], pit[1], pit[2] + R, pit[3]]].forEach(function (b) {
+      K.box(b[0], 0, b[1], b[2], 0.14, b[3], '#d9a521');
+      y2.forEach(function (ry) {
+        K.box(b[0] + (b[2] - b[0] > 1 ? 0 : 0.03), ry - 0.03, b[1] + (b[3] - b[1] > 1 ? 0 : 0.03), b[2] - (b[2] - b[0] > 1 ? 0 : 0.03), ry + 0.03, b[3] - (b[3] - b[1] > 1 ? 0 : 0.03), '#d9a521', { under: 0.6 });
+      });
+    });
+    for (var pk = 0; pk <= 4; pk++) {
+      var t = pk / 4, pxs = pit[0] + (pit[2] - pit[0]) * t, pzs = pit[1] + (pit[3] - pit[1]) * t;
+      [[pxs, pit[1] - R / 2], [pxs, pit[3] + R / 2], [pit[0] - R / 2, pzs], [pit[2] + R / 2, pzs]].forEach(function (p) {
+        K.box(p[0] - 0.035, 0.14, p[1] - 0.035, p[0] + 0.035, 1.08, p[1] + 0.035, '#8a6a1a');
+      });
+    }
+    solids.push([pit[0] - R, pit[1] - R, pit[2] + R, pit[3] + R]);
+    /* Its light on the floor round the well. */
+    [[0.5, 0.42], [1.1, 0.3]].forEach(function (g, k) {
+      var o = R + g[0], c2 = shade(hot, g[1] * 0.75), yy = 0.009 - k * 0.003, i2 = k ? R + 0.5 : R;
+      [[pit[0] - o, pit[1] - o, pit[2] + o, pit[1] - i2], [pit[0] - o, pit[3] + i2, pit[2] + o, pit[3] + o],
+       [pit[0] - o, pit[1] - i2, pit[0] - i2, pit[3] + i2], [pit[2] + i2, pit[1] - i2, pit[2] + o, pit[3] + i2]].forEach(function (b) {
+        K.quad([[b[0], yy, b[1]], [b[2], yy, b[1]], [b[2], yy, b[3]], [b[0], yy, b[3]]], c2, { bias: -0.012 });
+      });
+    });
+    /* Heat exchangers down the far wall, breaker cabinets by the near one. */
+    for (var hx = room.x0 + 1.6; hx < room.x1 - 1.2; hx += 2.6) {
+      var hz = room.z1 - 1.2;
+      if (blockedNear(plan, room, hx, hz, 1.2)) continue;
+      K.prism(hx, hz, 0.78, 0.78, 0.25, 3.1, 10, rng.next() < 0.5 ? METAL : '#6b6f66');
+      K.prism(hx, hz, 0.78, 0.3, 3.1, 3.5, 10, '#59626c');
+      K.prism(hx, hz, 0.86, 0.86, 0, 0.25, 10, '#2b2f33');
+      K.box(hx - 0.09, 3.5, hz - 0.09, hx + 0.09, H, hz + 0.09, PIPE);
+      solids.push([hx - 0.86, hz - 0.86, hx + 0.86, hz + 0.86]);
+    }
+    var Pw = wallPoint(room, 'x0');
+    for (var u = 1.2; u < room.z1 - room.z0 - 4; u += 1.3) {
+      var a0 = Pw(u, 0, 0.02), b0 = Pw(u + 1.15, 0, 0.62);
+      if (blockedNear(plan, room, (a0[0] + b0[0]) / 2, (a0[2] + b0[2]) / 2, 0.9)) continue;
+      K.box(a0[0], 0, a0[2], b0[0], 2.2, b0[2], '#4a5259');
+      wallPlate(K, Pw, u + 0.12, 1.5, u + 1.03, 2.0, 0.63, '#20262c', { bias: -0.02 });
+      for (var l = 0; l < 4; l++) wallPlate(K, Pw, u + 0.2 + l * 0.2, 1.7, u + 0.3 + l * 0.2, 1.8, 0.64, rng.next() < 0.8 ? '#5aff9c' : '#ffb43f', { lit: true, bias: -0.04 });
+      wallPlate(K, Pw, u + 0.5, 0.7, u + 0.64, 1.25, 0.66, '#8a2a2a', { bias: -0.03 });
+      solids.push([a0[0], a0[2], b0[0], b0[2]]);
+    }
+    /* The word on the wall the core does not stand in front of as you come
+     * in: high on the side wall, over the crawl's hatch. */
+    room.signWall = 'x1';                    // and no banner hung across it
+    neonText(K, wallPoint(room, 'x1'), 'REACTOR', (room.z1 - room.z0) / 2, 6.6, 1.0, 0.06, S.adOut || '#3ff0ff');
+    consoleTop(K, plan, 'reactorctl', hot, rng);
+    return { quads: K.quads, solids: solids, seats: [], noStrip: true };
+  }
+  /* The screens on a console, tilted back over its desk, toward the spot
+   * you use it from (always its low-z side here). */
+  function consoleTop(K, plan, kind, col, rng) {
+    plan.items.forEach(function (it) {
+      if (it.kind !== kind || !it.counter) return;
+      var c = it.counter, n = Math.max(3, Math.round((c[2] - c[0]) / 0.8)), w = (c[2] - c[0]) / n;
+      K.box(c[0], 1.05, c[1] + 0.45, c[2], 1.1, c[3], '#2b2f33');
+      for (var i = 0; i < n; i++) {
+        var a = c[0] + i * w + 0.05, b = a + w - 0.1, z0 = c[1] + 0.4, z1 = c[1] + 0.62;
+        K.quad([[a - 0.03, 1.07, z0 + 0.01], [b + 0.03, 1.07, z0 + 0.01], [b + 0.03, 1.73, z1 + 0.01], [a - 0.03, 1.73, z1 + 0.01]], '#15191d');
+        K.quad([[a, 1.1, z0], [b, 1.1, z0], [b, 1.7, z1], [a, 1.7, z1]], shade(col, 0.32), { lit: true, bias: -0.04 });
+        /* The keys under it. */
+        for (var k = 0; k < 5; k++) {
+          var kx = a + 0.06 + k * (b - a - 0.12) / 5;
+          K.quad([[kx, 1.056, c[1] + 0.12], [kx + 0.07, 1.056, c[1] + 0.12], [kx + 0.07, 1.056, c[1] + 0.22], [kx, 1.056, c[1] + 0.22]],
+                 rng.pick(['#ffb43f', '#5aff9c', '#c9d8e0', '#c9d8e0']), { lit: true, bias: -0.03 });
+        }
+        for (var ln = 0; ln < 5; ln++) {
+          var v = 0.14 + ln * 0.16, yy = 1.1 + 0.6 * v, zz = z0 + (z1 - z0) * v - 0.012;
+          var le = a + 0.05 + (b - a - 0.1) * rng.range(0.3, 1);
+          K.quad([[a + 0.05, yy, zz], [le, yy, zz], [le, yy + 0.03, zz + 0.011], [a + 0.05, yy + 0.03, zz + 0.011]], col, { lit: true, bias: -0.05 });
+        }
+      }
+    });
+  }
+
+  /* THE DATA CENTER: racks in rows past the console, their lamps, the
+   * cable trays over them, and a cold floor. */
+  function dressData(plan, room, rng) {
+    var K = Kit(), solids = [], H = room.y1, cool = S.adOut || '#3ff0ff';
+    fixtures(K, room, 2, 3, '#cfe2ff');
+    [8.8, 11.4].forEach(function (oz) {
+      var z0 = room.z0 + oz, z1 = z0 + 0.95;
+      for (var x = room.x0 + 4.4; x + 0.8 < room.x1 - 0.7; x += 0.86) {
+        K.box(x, 0, z0, x + 0.8, 2.2, z1, '#23282e', { top: '#1a1e22' });
+        [[z0 - 0.01, -1], [z1 + 0.01, 1]].forEach(function (f) {
+          for (var v = 0; v < 5; v++) {
+            var y = 0.35 + v * 0.36, on = rng.next();
+            K.quad([[x + 0.08, y, f[0]], [x + 0.72, y, f[0]], [x + 0.72, y + 0.26, f[0]], [x + 0.08, y + 0.26, f[0]]], '#14181c', { bias: -0.02 });
+            var lx = x + 0.14 + on * 0.36, c = on < 0.12 ? '#ffb43f' : on < 0.6 ? '#5aff9c' : cool;
+            K.quad([[lx, y + 0.1, f[0] + f[1] * 0.008], [lx + 0.12, y + 0.1, f[0] + f[1] * 0.008], [lx + 0.12, y + 0.15, f[0] + f[1] * 0.008], [lx, y + 0.15, f[0] + f[1] * 0.008]], c, { lit: true, bias: -0.05 });
+          }
+        });
+      }
+      solids.push([room.x0 + 4.4, z0, room.x1 - 0.7, z1]);
+      /* A lit kerb along the foot of the row, the room's own light. */
+      K.quad([[room.x0 + 4.4, 0.012, z0 - 0.14], [room.x1 - 0.7, 0.012, z0 - 0.14], [room.x1 - 0.7, 0.012, z0 - 0.06], [room.x0 + 4.4, 0.012, z0 - 0.06]], shade(cool, 0.8), { lit: true, bias: -0.02 });
+      /* The tray over the row, and its drops. */
+      K.box(room.x0 + 0.2, 2.9, z0 + 0.25, room.x1 - 0.2, 3.0, z0 + 0.7, PIPE, { under: 0.5 });
+      for (var dx = room.x0 + 4.8; dx < room.x1 - 0.9; dx += 1.72) K.box(dx - 0.04, 2.2, z0 + 0.4, dx + 0.04, 2.9, z0 + 0.48, '#8a2a2a');
+    });
+    ceilingPipes(K, room, ['x0', 'x1'], H);
+    consoleTop(K, plan, 'admin', cool, rng);
+    return { quads: K.quads, solids: solids, seats: [], noStrip: true };
+  }
+
+  /* THE CABLE CRAWL: bundles down both sides, a hoop every metre and a
+   * bulkhead lamp every three. Nothing solid: it is narrow enough. */
+  function dressCrawl(plan, room, rng) {
+    var K = Kit(), alongX = (room.x1 - room.x0) > (room.z1 - room.z0), L = alongX ? room.x1 - room.x0 : room.z1 - room.z0, H = room.y1;
+    var B = function (u0, v0, w0, u1, v1, w1, col, o) {     // u along the crawl, w across it
+      if (alongX) K.box(room.x0 + u0, v0, room.z0 + w0, room.x0 + u1, v1, room.z0 + w1, col, o);
+      else K.box(room.x0 + w0, v0, room.z0 + u0, room.x0 + w1, v1, room.z0 + u1, col, o);
+    };
+    var W = alongX ? room.z1 - room.z0 : room.x1 - room.x0, cols = ['#8a2a2a', '#2f5f8a', '#b5541f', '#3a3f45', '#6b6f66'];
+    wallSpans(plan, room, alongX ? 'z0' : 'x0').forEach(function (sp) {
+      [0.95, 1.06, 1.17].forEach(function (y) { B(sp[0], y, 0.01, sp[1], y + 0.07, 0.08, rng.pick(cols), { under: 0.6 }); });
+    });
+    for (var u = 1; u < L - 0.6; u += 1) {
+      B(u, H - 0.05, 0, u + 0.06, H, W, '#4a5259', { under: 0.7 });
+      if (Math.round(u) % 3 === 1) B(u + 0.3, H - 0.1, W / 2 - 0.1, u + 0.55, H - 0.04, W / 2 + 0.1, '#ffb43f', { lit: true });
+    }
+    grime(K, rng, { x0: room.x0 - 0.2, x1: room.x1 + 0.6, z0: room.z0 - 0.2, z1: room.z1 + 0.6 }, 0, '#1c1e20');
+    return { quads: K.quads, solids: [], seats: [], noStrip: true };
+  }
+
+  /* A doorway cut in a wall that was dressed before it: what hung on that
+   * stretch of wall comes off, cut back to the jambs where only part of it
+   * is in the way. Only plates that lie on the wall (within half a metre,
+   * and standing up): the floor in front of it is still the floor. */
+  function clearDoorway(quads, room, d) {
+    var side = sideOfDoor(room, d), ax = d.axis === 'x' ? 0 : 2, al = ax ? 0 : 2, at = d.at;
+    var g0 = al ? d.z0 : d.x0, g1 = al ? d.z1 : d.x1, e = 0.05;
+    return quads.filter(function (q) {
+      var on = q.pts.every(function (p) { return Math.abs(p[ax] - at) < 0.5; });
+      if (!on) return true;
+      var a0 = Infinity, a1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      q.pts.forEach(function (p) { a0 = Math.min(a0, p[al]); a1 = Math.max(a1, p[al]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+      if (y1 - y0 < 0.02 || y0 >= d.h || a1 <= g0 - e || a0 >= g1 + e) return true;
+      if (a0 >= g0 - e && a1 <= g1 + e) return false;
+      if (a0 < g0 && a1 > g1) return false;
+      q.pts.forEach(function (p) { if (a0 < g0) p[al] = Math.min(p[al], g0 - e); else p[al] = Math.max(p[al], g1 + e); });
+      return true;
+    });
+  }
+  /* Dress the rooms walk.js backRooms added, and hang the word over each
+   * way in from the public side. Its own streams, after everything else. */
+  function applyBack(plan, seed, rooms) {
+    if (!plan.dress) return plan;
+    useStyle(plan.livery);
+    try {
+      plan.doors.forEach(function (d) {
+        if (!d.back || !d.word) return;
+        var pub = plan.rooms.filter(function (r) { return r.id === d.a; })[0], K = Kit();
+        if (!pub || !plan.dress[pub.id]) return;
+        plan.dress[pub.id] = clearDoorway(plan.dress[pub.id], pub, d);
+        var side = sideOfDoor(pub, d), P = wallPoint(pub, side), u = doorU(pub, side, d);
+        var w = textWidth(d.word, 0.2) / 2 + 0.16;
+        wallPlate(K, P, u - w, 2.34, u + w, 2.74, SIGN_D, '#1a1c1e', { bias: -0.025 });
+        neonText(K, P, d.word, u, 2.44, 0.2, SIGN_D + 0.015, '#ffb43f');
+        /* Its frame: two jambs and a head, in yellow. */
+        [[u - d.w / 2 - 0.12, 0, u - d.w / 2, d.h], [u + d.w / 2, 0, u + d.w / 2 + 0.12, d.h], [u - d.w / 2 - 0.12, d.h - 0.0, u + d.w / 2 + 0.12, d.h + 0.09]].forEach(function (b) {
+          wallPlate(K, P, b[0], b[1], b[2], b[3], 0.03, '#d9a521', { bias: -0.028 });
+        });
+        plan.dress[pub.id] = plan.dress[pub.id].concat(K.quads);
+      });
+      rooms.forEach(function (room) {
+        var fn = BACK[room.kind];
+        if (!fn) return;
+        var out = fn(plan, room, stream('dress|' + (seed || '') + '|' + plan.portId + '|' + room.id)), K = Kit();
+        if (out.noStrip) room.noStrip = true;
+        if (room.kind !== 'crawl') factionDetail(K, plan, room, stream('ads|' + (seed || '') + '|' + plan.portId + '|' + room.id));
+        infoBoards(K, plan, room);
+        plan.dress[room.id] = out.quads.concat(K.quads);
+        out.solids.forEach(function (b) {
+          plan.items.push({ kind: 'prop', prop: true, silent: true, counter: b, x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, label: '' });
+        });
+      });
+    } finally {
+      useStyle('civ');
+    }
+    return plan;
+  }
+  var BACK = { service: dressService, reactorhall: dressReactor, datacenter: dressData, crawl: dressCrawl };
+
   var DRESSERS = { bar: dressBar, concourse: dressConcourse, crewhall: dressCrewHall, corridor: dressSpine,
                    lport: dressLPort, berth: dressBerth, cargohall: dressCargoHall };
 
@@ -1416,7 +1699,7 @@
     return plan;
   }
 
-  var Dressing = { apply: apply, barName: barName, FONT: FONT, DRESSERS: DRESSERS, STYLES: STYLES, wallSpans: wallSpans };
+  var Dressing = { apply: apply, applyBack: applyBack, barName: barName, FONT: FONT, DRESSERS: DRESSERS, STYLES: STYLES, wallSpans: wallSpans };
   global.Dressing = Dressing;
   if (typeof module !== 'undefined' && module.exports) module.exports = Dressing;
 })(typeof window !== 'undefined' ? window : globalThis);

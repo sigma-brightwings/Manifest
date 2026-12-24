@@ -40,6 +40,49 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-24, behind a station's shops)
+
+Astra: "on stations I want there to be a bit more explorable geometry. We're
+gonna need that if like going into a station to sabotage it is going to be a
+like actual mission that can be completed." With "a reactor room", and "the
+computer console, slash data center", which "needs to keep track of all the
+comings and goings of the ships. And the markets and the like harbor master,
+and all of their staff."
+
+- **Two doors marked SERVICE**, one in the cargo hall by the freight office and
+  one in the concourse between the counters, at every orbital and ground
+  station. Between them runs the service way: pipes, gratings, and signs with
+  arrows for what is where.
+- **The reactor hall.** The core stands in a railed well and runs down out of
+  sight through the station. Its plasma is the port's own colour: blue-white at
+  a civilian port or the Navy's, amber at the Syndicate's. `E` at its console
+  reads the load: how many berths it feeds, how many have a ship on the supply,
+  the hydrogen in store, and, at a station somebody has holed, how long its
+  berths stay shut.
+- **The data center.** Racks, the departures and arrivals board again where the
+  people who keep it read it, and the station's administration console. `E`
+  turns its pages: traffic, arrivals, market, harbour master, staff. Everything
+  on both consoles is what the game already knows.
+- **The cable crawl** joins the two at crouch height, so either room can be left
+  without the service way. Nobody on the deck crouches, so nobody follows you.
+- A reactor engineer and the harbour master are on shift, one in each room.
+- Walking upright into a low hatch now says to crouch.
+- **Not in this:** nothing can be sabotaged on foot yet, and nobody minds you
+  being there. The plan for the mission, with what is still Astra's to choose, is
+  `docs/superpowers/specs/2026-12-24-station-sabotage-on-foot-design.md`. Sea
+  platforms and rock outposts are laid out on their own and are as they were.
+- **Cost:** about 3,700 plates on a deck of 14,000, in the one mesh the deck
+  already was, and two people. Not yet timed on the Crawler.
+- The rest of the deck is plate for plate what it was. (`src/walk.js backRooms`,
+  `src/dressing.js applyBack`, `src/concourse.js reactorLine adminPages`)
+- **Tests:** `test/backrooms.test.js` and `test/backroomsplay.test.js`, in the
+  view group.
+
+### Saves (behind a station's shops)
+
+Unaffected. The rooms are laid out from the port, and nothing about them is
+saved.
+
 ### Added (2026-12-24, you fold her wings)
 
 Astra, of the wide M hulls that fold for a Carrier's berths: "Features like

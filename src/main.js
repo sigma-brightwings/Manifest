@@ -9706,6 +9706,12 @@
             if (global.ShipDeck) global.ShipDeck.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
           } else {
             global.Walk.step(G.walk, G.keys, dtReal);
+            /* A low hatch walked into upright (walk.js needCrouch): a wall
+             * that is not there needs its reason said (doctrine 5). */
+            if (G.walk.needCrouch && !G.walk.ship) {
+              var lowNow = performance.now();
+              if (!(lowNow - (G.walk.lowSaid || -1e9) < 4000)) { G.walk.lowSaid = lowNow; say('Too low to stand in  -  hold Ctrl or C to crouch', 3); }
+            }
             if (G.walk.ship) { rampWalk(); rideLift(); stepWalk(); }
             else if (G.walk.plan.hangar) hangarWalk();
             /* Off the end of the ramp into open space, the walk is over
@@ -20654,6 +20660,20 @@
                       (nd && na ? '   ·   ' : '') +
                       (na ? 'next in: ' + na.name + ' from ' + na.from + ', ' + global.Concourse.inWords(na.at - G.t) : ''))
                    : 'Nothing scheduled in or out today.', 7);
+      return;
+    }
+    /* Behind the shops (walk.js backRooms): the reactor's console, and the
+     * administration console, a page to a press (concourse.js). */
+    if (it.kind === 'reactorctl' && global.Concourse) {
+      say(global.Concourse.reactorLine(G, dockedPort(), G.sys, G.t) || 'Reactor control', 9);
+      return;
+    }
+    if (it.kind === 'admin' && global.Concourse) {
+      if (held) return;
+      var pgs = global.Concourse.adminPages(G, dockedPort(), G.sys, G.t, npcScene && npcScene.kind === 'station' ? npcScene.people : []);
+      if (!pgs.length) return;
+      w.adminPage = ((w.adminPage === undefined ? -1 : w.adminPage) + 1) % pgs.length;
+      say(pgs[w.adminPage].title + ':  ' + pgs[w.adminPage].text + '     (E  -  next page, ' + (w.adminPage + 1) + ' of ' + pgs.length + ')', 11);
       return;
     }
     if (it.kind === 'yard') { G.yardTab = 'hulls'; selectPanel(idx('ship') >= 0 ? idx('ship') : 4); return; }

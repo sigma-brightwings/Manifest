@@ -56,9 +56,10 @@
   /* The station deck's rooms, by the kind walk.js gives them (measured at
    * Threshold Dock: lport, berth, corridor, cargohall, concourse, bar,
    * crewhall). Empty is where you step off your own ship. */
-  var DECK_ROOMS = ['', 'concourse', 'bar', 'crewhall', 'cargohall', 'corridor', 'lport'];
+  var DECK_ROOMS = ['', 'concourse', 'bar', 'crewhall', 'cargohall', 'corridor', 'lport', 'service', 'reactorhall', 'datacenter'];
   var DECK_ROOM_NAME = { '': 'where you step off', concourse: 'concourse', bar: 'bar', crewhall: 'crew hall',
-                         cargohall: 'cargo hall', corridor: 'spine corridor', lport: 'launch port' };
+                         cargohall: 'cargo hall', corridor: 'spine corridor', lport: 'launch port',
+                         service: 'service way', reactorhall: 'reactor hall', datacenter: 'data center' };
   var VIEWS = ['cockpit', 'orbit'];
 
   function defaults() {
