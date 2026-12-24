@@ -23,7 +23,7 @@
 
   /* Wired by main.js at boot. Unpacked to bare names so the moved code is
    * byte-for-byte the code that was tested in its old home. */
-  var refuelFromHold, milFuelFromHold, startFieldSweep;
+  var refuelFromHold, milFuelFromHold, startFieldSweep, toggleWings;
   var G, say, selectPanel, hot, navList, navTargetState, navMark, jettison,
       heldCargo, openMarket, plottedCourse, jumpCandidates, doJump, complyWithDemand,
       hailAuthority, payOutstanding, hailSelected, exitTransfer, shipDealTrade,
@@ -39,6 +39,7 @@
     navList = api.navList; navTargetState = api.navTargetState;
     navMark = api.navMark; jettison = api.jettison; heldCargo = api.heldCargo;
     refuelFromHold = api.refuelFromHold;
+    toggleWings = api.toggleWings;
     milFuelFromHold = api.milFuelFromHold;
     startFieldSweep = api.startFieldSweep;
     openMarket = api.openMarket;
@@ -4068,6 +4069,14 @@
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText('FITTED EQUIPMENT', pad + 10, eqY + 18);
     ctx.restore();
+    /* HER WINGS (2026-12-24), on a hull that folds them: the same switch as
+     * Shift+Y in the seat. The arrows are the way her wings will go. */
+    var how = Sim.wingHow ? Sim.wingHow(s) : null;
+    if (how) {
+      btn(ctx, pad + leftW - 110, eqY + 5, 102, 17,
+          (s.wingsFolded ? (how === 'up' ? '\u25bc' : '\u25c0\u25b6') : (how === 'up' ? '\u25b2' : '\u25b6\u25c0')) +
+          (s.wingsFolded ? ' OPEN WINGS' : ' FOLD WINGS'), toggleWings, { font: 10 });
+    }
 
     var fitted = fittedEquipment();
     ctx.save();
