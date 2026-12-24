@@ -50,7 +50,7 @@ changes here; this is `test/berths.test.js` only.
 - **Why it never finished.** It was not stuck. It walked all 63 station models
   once for each of its questions, and built every one again each time, about
   twenty times over. It asks every question of one model now, lets that
-  model go and builds the next. It takes about five and a half minutes where
+  model go and builds the next. It takes about six minutes where
   it had passed ninety, and about three and a half once stations build
   quickly again (the floor grid, its own change).
 - **Three checks had gone blind.** They borrow a station from a made-up
