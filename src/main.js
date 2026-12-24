@@ -2378,7 +2378,8 @@
    * Astra: "The players should be able to sit at one of those consoles and
    * operate a turret remotely from that station, etc." crewstation.js is
    * the mount and the picture; this is the seat. `G.station` is
-   *   { kind: 'gunnery', item, plan, back: {x,z,yaw}, m (the mount),
+   *   { kind: 'gunnery' | 'systems' | 'science', pages, item, plan,
+   *     back: {x,z,yaw}, m (the mount),
    *     trig, latch, zoomHeld, who }
    * while you are in it, and null otherwise. Never saved: a save is taken
    * from the pilot's seat.
@@ -2393,6 +2394,7 @@
     if (!it) return null;
     if (it.kind === 'turret' || (it.kind === 'station' && it.role === 'gunner')) return 'gunnery';
     if (it.kind === 'station' && it.role === 'engineer' && global.ShipSystems) return 'systems';
+    if (it.kind === 'station' && it.role === 'science') return 'science';
     return null;
   }
   /* What a station's console can show, first one first. The bridges with a
@@ -2401,11 +2403,22 @@
    * fitting one is not free: measured, it lengthens the bridge deck and
    * pushes the Tallyman's cargo bay out of her hull. So there the
    * engineer's console works the mount as well, on Tab - which is who the
-   * game already says slaves it to the targeting (crew.js turretCrewing). */
+   * game already says slaves it to the targeting (crew.js turretCrewing).
+   * The survey console is the same: a page here on a hull with instruments
+   * and nowhere to put a science station (shipdeck.js SCIENCE). */
   function stationPages(it, plan) {
     var kind = stationKind(it), W = plan.ship || plan;
-    var guns = W.items.some(function (i) { return i.kind === 'station' && i.role === 'gunner'; });
-    return kind === 'systems' && G.ship.turret && !guns ? ['systems', 'gunnery'] : [kind];
+    function has(role) { return W.items.some(function (i) { return i.kind === 'station' && i.role === role; }); }
+    var pages = [kind];
+    if (kind === 'systems' && G.ship.turret && !has('gunner')) pages.push('gunnery');
+    if (kind === 'systems' && Combat.surveyFitted(G.ship) && !has('science')) pages.push('science');
+    return pages;
+  }
+  /* What Tab goes to next, for the line that says so; null with one page. */
+  var PAGE_NAME = { systems: 'systems', gunnery: 'the turret', science: 'survey' };
+  function stationNext() {
+    var st = G.station, n = st ? st.pages.length : 0;
+    return n > 1 ? PAGE_NAME[st.pages[(st.pages.indexOf(st.kind) + 1) % n]] : null;
   }
   function stationShow(kind) {
     var st = G.station;
@@ -2490,6 +2503,16 @@
     var st = G.station, k = e.key.toLowerCase();
     e.preventDefault();
     if (e.repeat && (k === 'e' || k === 'enter' || k === 'escape' || k === 'z')) return;
+    /* THE SCIENCE STATION is the planetary scanner with its own keys, and
+     * two of them are spoken for elsewhere in a seat: Enter runs the field
+     * sweep there, and E sends a crewed pod to the cell you have pinned. So
+     * Esc is the way up, and E is too when nothing is pinned. */
+    if (st.kind === 'science') {
+      if (k === 'escape' || (k === 'e' && !global.Screens.scannerPinned())) { closeStation(); HOOKS.sound('click'); }
+      else if (k === 'tab') { if (!e.repeat) stationPage(); }
+      else global.Screens.scannerKey(k, e);
+      return;
+    }
     if (k === 'e' || k === 'escape' || k === 'enter') { closeStation(); HOOKS.sound('click'); return; }
     if (k === 'tab') { if (!e.repeat) stationPage(); return; }
     if (k === 'z' && st.m) { st.m.zoom = st.m.zoom ? 0 : 1; HOOKS.sound('click'); return; }
@@ -2535,7 +2558,7 @@
       gun: { range: tur.range, cone: Combat.AIM_CONE, charge: 1 - Math.max(0, (G.turretCoolUntil || 0) - G.t) / tur.cooldown },
       heat: (s.heat || 0) / Sim.HEAT_LIMIT, hull: s.hullMax ? s.hullHp / s.hullMax : 1, shield: s.shield ? Math.max(0, s.shieldHp || 0) / scap : null,
       helm: G.walk.helm ? G.walk.helm + ' has the helm' : 'Nobody at the helm: she coasts', crew: stationCrewLine(),
-      message: G.message && performance.now() < G.messageUntil ? G.message : null, tab: st.pages.length > 1 ? 'systems' : null
+      message: G.message && performance.now() < G.messageUntil ? G.message : null, tab: stationNext()
     });
     drawIconBar(ctx, w, h);
   }
@@ -2550,7 +2573,7 @@
     var guns = Combat.fittedList(s).filter(function (e) { return e.item.kind === 'gun'; }).slice(0, 6).map(function (e) {
       return { name: e.item.name, group: String(Combat.groupOf ? Combat.groupOf(s, e.key) : 'a').toUpperCase(), k: 1 - Math.max(0, (cools[e.key] || 0) - G.t) / (e.item.cooldown || 1) };
     });
-    global.CrewStation.drawBoard(ctx, { w: w, h: h, panel: panel, clip: clipText, name: gunName(), head: no.head, why: no.why, guns: guns, lines: lines, tab: G.station.pages.length > 1 ? 'systems' : null });
+    global.CrewStation.drawBoard(ctx, { w: w, h: h, panel: panel, clip: clipText, name: gunName(), head: no.head, why: no.why, guns: guns, lines: lines, tab: stationNext() });
   }
 
   /* ---- THE LIFT'S PANEL (2026-12-22) ---------------------------------------
@@ -2899,7 +2922,7 @@
     var yc = SS.yardCost(s);
     ctx.font = '11px ui-monospace, monospace';
     ctx.fillStyle = '#6f84a3';
-    ctx.fillText(clipText('↑ ↓ pick  ·  Enter patch  ·  Esc ' + (G.station ? 'stand up' : 'close') + (G.station && G.station.pages.length > 1 ? '  ·  Tab the turret' : '') +
+    ctx.fillText(clipText('↑ ↓ pick  ·  Enter patch  ·  Esc ' + (G.station ? 'stand up' : 'close') + (stationNext() ? '  ·  Tab ' + stationNext() : '') +
                           (yc ? '  ·  the yard: ' + fmtCredits(yc) + ' to make it all whole' : ''), Math.floor((pw - 40) / 6.7)),
                  x0, py + ph - 14);
     ctx.restore();
@@ -20674,6 +20697,8 @@
     if (G.liftPanel) drawLiftPanel(ctx, w, h);
     /* And a crew station's console, where there is no sight to look down. */
     if (G.station && G.station.kind === 'gunnery') drawGunBoard(ctx, w, h - FBAR_H);
+    /* The science station's is the planetary scanner, the whole of it. */
+    if (G.station && G.station.kind === 'science') global.Screens.drawScienceScreen(ctx, w, h - FBAR_H, gunName(), stationNext());
     drawRockPanel(ctx, w, h - FBAR_H);
     if (G.walk && G.walk.habitat) drawLiftFade(ctx, w, h - FBAR_H);
   }
