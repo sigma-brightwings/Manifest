@@ -56,9 +56,46 @@ from the galaxy map, reading what your ship has fitted (and the page it
 used to open over the game, which froze it, is gone); the slipspace tear
 is back to the old one, toned down; a cradle station's cargo lift comes up
 to its hall and waits at the bottom when empty; the rest of Astra's 1.9.0
-playtest fixes; and more to ask over the FTL radio. The full notes follow,
-as they were written. None of this release has been played on the Crawler
-yet.
+playtest fixes; more to ask over the FTL radio; and the magnetic field
+lines on a switch (`Shift`+`V`: auto, on, off), also in 3D on the orbit
+map. The full notes follow, as they were written. None of this release has
+been played on the Crawler yet.
+
+### Added (2026-12-24, field lines on a switch, and in 3D)
+
+Astra: opening and closing the wings, and "being able to view the like
+magnetic field lines of the local star or planet, and view those in 3D as
+well. Like because we have a 3D projection for like orbital tracking of the
+polar orbits", are "things that the player should be able to control."
+
+- **`Shift`+`V` switches the field lines: AUTO, ON, OFF.** AUTO is how it was
+  and how it starts: faint near a strong field, burning in a storm. ON draws
+  the field of the world and the star you are at whatever the weather. OFF
+  draws none, even in a storm. It is a preference: Options > DISPLAY has it
+  too, and it is remembered. Plain `V` is still the trajectory prediction.
+- **In 3D on the orbit map (F2).** The same camera you turn to read a polar
+  orbit turns the field: the far side of it is dimmer than the near side,
+  arrowheads show which way it runs, and N and S mark the magnetic poles.
+  A **FIELD LINES** button stands at the top of the map, and under it a line
+  on the field you are looking at; click that to frame it.
+- **Ordinary stars have a field to see.** Closed loops near the star, open
+  lines dragged straight out past two and a half radii, and on it the wound
+  regions the scanner's STAR layer lists, in the same colours. They are the
+  ones your ship can see from where it is.
+- **It still needs a magnetometer**, grade 1, as Astra set on 2026-12-22, and
+  the switch says so if there is none. The aurorae need nothing, as before.
+  (`src/fieldlines.js`, `main.js drawFieldChart`)
+
+### Fixed (2026-12-24, field lines on a switch)
+
+- Lines going round the back of a magnetic star were cut off a couple of
+  radii out, where its glow began. They now go all the way round, and only
+  the star hides them.
+- Field lines had a bright bead at every joint. They are smooth.
+
+### Saves (field lines on a switch)
+
+Unaffected. The setting is kept with the display preferences, not the career.
 
 ### Added (2026-12-24, the star view, inside the game)
 
