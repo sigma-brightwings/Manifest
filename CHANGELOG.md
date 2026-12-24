@@ -68,6 +68,65 @@ control." They are now yours to work.
   them; an older save has them open.
 - **Tests:** `test/wingfold.test.js` (60 checks), in the ships group.
 
+### Changed (2026-12-24, every ship can see field lines)
+
+Astra: "a ship would by definition have a magnetometer on it. It would need it
+in order to like control the plasma that forms the shield." This replaces the
+rule of 2026-12-22 that the lines need a grade 1 magnetometer.
+
+- **Every ship has a basic magnetometer built in**, and `Shift`+`V` works with
+  nothing fitted. It reads the field you are in: the world you are at and its
+  star, as a few plain lines and a word for how strong it is.
+- **A fitted magnetometer adds range and detail.** Range: every field in the
+  system, so the orbit map shows a world's before you go there. Detail: more
+  lines, arrowheads, N and S at the poles, the star's wound regions, and the
+  tilt and standoff in figures. One grade is sold, for 4,200 cr as before.
+- A field out of the built-in one's reach is said to be too far, on the map's
+  readout and when the switch is thrown.
+- Not changed: mapping a world's field, the field sweep, the interior
+  cutaway, the STAR layer's figures and the star view's field reading still
+  need the fitted one. (`src/fieldlines.js SIGHT`, `main.js fieldsSeen`)
+
+### Saves (every ship can see field lines)
+
+Nothing to do; careers and preferences are as they were.
+
+### Added (2026-12-24, field lines on a switch, and in 3D)
+
+Astra: opening and closing the wings, and "being able to view the like
+magnetic field lines of the local star or planet, and view those in 3D as
+well. Like because we have a 3D projection for like orbital tracking of the
+polar orbits", are "things that the player should be able to control."
+
+- **`Shift`+`V` switches the field lines: AUTO, ON, OFF.** AUTO is how it was
+  and how it starts: faint near a strong field, burning in a storm. ON draws
+  the field of the world and the star you are at whatever the weather. OFF
+  draws none, even in a storm. It is a preference: Options > DISPLAY has it
+  too, and it is remembered. Plain `V` is still the trajectory prediction.
+- **In 3D on the orbit map (F2).** The same camera you turn to read a polar
+  orbit turns the field: the far side of it is dimmer than the near side,
+  arrowheads show which way it runs, and N and S mark the magnetic poles.
+  A **FIELD LINES** button stands at the top of the map, and under it a line
+  on the field you are looking at; click that to frame it.
+- **Ordinary stars have a field to see.** Closed loops near the star, open
+  lines dragged straight out past two and a half radii, and on it the wound
+  regions the scanner's STAR layer lists, in the same colours. They are the
+  ones your ship can see from where it is.
+- The arrowheads, the poles and the star's wound regions need a fitted
+  magnetometer; the lines do not (next entry up). The aurorae need nothing,
+  as before. (`src/fieldlines.js`, `main.js drawFieldChart`)
+
+### Fixed (2026-12-24, field lines on a switch)
+
+- Lines going round the back of a magnetic star were cut off a couple of
+  radii out, where its glow began. They now go all the way round, and only
+  the star hides them.
+- Field lines had a bright bead at every joint. They are smooth.
+
+### Saves (field lines on a switch)
+
+Unaffected. The setting is kept with the display preferences, not the career.
+
 ### Added (2026-12-24, the star view, inside the game)
 
 Astra: "this star view should be incorporated into the game when you

@@ -4931,7 +4931,7 @@
     tearQueue.push(t);
     return true;
   };
-  /* polys: [{ pts: [[x, y], ...] CSS px, core, halo (px), I }]; tint [r,g,b] */
+  /* polys: [{ pts: [[x, y], ...] CSS px, core, halo (px), I, smooth }]; tint [r,g,b] */
   GL.queueBolts = function (polys, tint, depthKm) {
     if (!gl || !boltProg) return false;
     if (polys && polys.length) boltQueue.push({ polys: polys, tint: tint, depth: depthKm });
@@ -4993,8 +4993,11 @@
         for (var k = 0; k < pts.length - 1; k++) {
           var p0 = pts[k], p1 = pts[k + 1];
           var dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.sqrt(dx * dx + dy * dy) || 1e-6;
-          /* stretched a core's width past each end so joints do not gap */
-          var tx = dx / len * br.core, ty = dy / len * br.core;
+          /* stretched a core's width past each end so joints do not gap -
+           * lightning's joints, which are sharp. A field line's are not
+           * (`smooth`, fieldlines.js): there the overlap, added light on
+           * added light, was a bright bead at every sample along it. */
+          var over = br.smooth ? 0 : br.core, tx = dx / len * over, ty = dy / len * over;
           var nx = -dy / len * half, ny = dx / len * half;
           var ax = p0[0] - tx, ay = p0[1] - ty, bx = p1[0] + tx, by = p1[1] + ty;
           v.push(ax + nx, ay + ny, half, br.core, br.halo, br.I,
