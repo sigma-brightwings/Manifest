@@ -369,6 +369,27 @@
     return q.act === 'stand' && q.sit < 0.3 && q.lie < 0.3 && !q.post && !q.holdAt && !q.helm &&
            !(q.task && (q.task.station || q.task.helm || q.task.bunk));
   }
+  /* ONE HELM, ONE PILOT (2026-12-23, from Astra's playtest). "The pilot has
+   * the conn whenever you do not" was written when a ship had one pilot,
+   * and nothing asked whether the seat was taken: with two aboard both were
+   * sent to it, the second was stopped short of it by the first (see "where
+   * this walk ends" in update) and sat down in mid-air beside the chair, on
+   * all 23 hulls. So it is nobody else's while somebody has it, and among
+   * those free to take it, it is the best pilot's, the first of equals -
+   * the same choice as Crew.best, which is who main.js says is flying her
+   * and whose shoulder E takes her back from. */
+  function helmIsTheirs(sc, p) {
+    var before = true;
+    for (var i = 0; i < sc.people.length; i++) {
+      var q = sc.people[i];
+      if (q === p) { before = false; continue; }
+      if (q.role !== 'pilot') continue;
+      if (q.helm) return false;
+      var a = q.rating || 0, b = p.rating || 0;
+      if (a > b || (a === b && before)) return false;
+    }
+    return true;
+  }
   /* The places other people have, or are on their way to. */
   function claimsBesides(sc, p, task) {
     var out = [];
@@ -903,10 +924,11 @@
         var gr = roomsOfKind(W, p.guard)[0] || roomsOfKind(W, 'passage')[0];
         if (gr) return on({ at: spotIn(dp(gr), gr, p.id, n, 0.8), act: 'stand', hold: 8 + draw(p.id, n + 'g') * 14 }, gr.deck);
       }
-      /* The pilot has the conn whenever you do not. */
+      /* The pilot has the conn whenever you do not - one of them
+       * (helmIsTheirs); a second keeps their own watch, below. */
       if (p.role === 'pilot') {
         var seat = itemsOfKind(W, 'seat')[0];
-        if (ctx.playerWalking && seat && ctx.helmFree) {
+        if (ctx.playerWalking && seat && ctx.helmFree && helmIsTheirs(sc, p)) {
           return on({ at: { x: seat.x, z: seat.sitZ !== undefined ? seat.sitZ : seat.z - 0.08 }, act: 'sit', yaw: 0, hold: 600, helm: true }, seat.deck);
         }
       }
@@ -1049,7 +1071,7 @@
       /* And goes to it as soon as you leave it, not when the job in hand
        * is done — a seat nobody is in is the first thing a pilot sees. */
       if (sc.kind === 'ship' && p.role === 'pilot' && !p.helm && ctx.playerWalking && ctx.helmFree &&
-          p.task && !p.task.helm && seated) { p.task = null; }
+          p.task && !p.task.helm && seated && helmIsTheirs(sc, p)) { p.task = null; }
       if (!p.task || (p.act !== 'walk' && now >= p.until)) {
         var task = nextTask(sc, p, ctx.t || 0, ctx);
         begin(p, task, now);
@@ -1152,9 +1174,20 @@
           if (ctx.player) consider(ctx.player, true);
         }
         /* Somebody standing where this walk ends: stop beside them, rather
-         * than go round and round them. */
+         * than go round and round them.
+         *
+         * NOT AT A SEAT OR A BUNK (2026-12-23, from Astra's playtest). There
+         * is no beside: the walk ends and the next thing they do is sit, so
+         * a pilot whose seat you were standing at sat down on nothing 0.9 m
+         * from it, on every hull. A seat or a bunk is one person's own
+         * (spreadTask leaves both alone for the same reason), so they go
+         * the last step into it past whoever is there - which also ends the
+         * walk, as going round somebody who does not move would not. */
         if (block && p.path.length === 1 && !walking(block) && Math.hypot(block.x - wp.x, block.z - wp.z) < SPREAD &&
-            dist(p, wp) < 1.0) { p.path.shift(); p.yield = 0; return; }
+            dist(p, wp) < 1.0) {
+          if (p.act === 'walk' && !p.leaving && p.task && (p.task.act === 'sit' || p.task.act === 'lie')) block = null;
+          else { p.path.shift(); p.yield = 0; return; }
+        }
         if (block) {
           var bWalks = !isYou && walking(block), bh = bWalks ? headingOf(block) : null;
           if (bh && bh.x * ux + bh.z * uz > 0.4) {

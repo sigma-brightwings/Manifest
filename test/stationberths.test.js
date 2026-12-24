@@ -21,7 +21,8 @@
  *   - the lift takes you from a berth to the lobby and back to any berth;
  *   - no hull stands through a wall or off its stand, and a stranger's
  *     hull is solid;
- *   - the deck without a port to ask (the old list) is untouched. */
+ *   - the deck without a port to ask (the old list) is untouched;
+ *   - the stand over a lift is gone while the lift runs (2026-12-23). */
 global.window = global;
 require('../src/ports.js');
 ['spine-m', 'ring-m', 'yard-m'].forEach(function (id) { if (global.PortLib && global.PortLib[id]) global.PortGeo.load(id); });
@@ -119,8 +120,9 @@ var checked = 0;
   var plated = 0;
   var noPlate = plan.bays.filter(function (br) {
     var st = (Render.berthDressing(role, br.index, port.radius || 1) || {}).stand, P = br.bay && br.bay.plate;
-    /* A berth the model gives no square stand (a ring's heavy bay) has a
-     * gangway laid from its lock to the ship instead. */
+    /* A berth the model gives no square stand has a gangway laid from its
+     * lock to the ship instead. The ring's heavy bay was the one that did,
+     * for want of a stand that lay flat (2026-12-23): none of these does now. */
     if (!P) return !(br.gangway && br.gangway.length);
     plated++;
     /* The dressing is in the model's units (station radii); the deck
@@ -128,7 +130,7 @@ var checked = 0;
     var km = (port.radius || 1) * 1000, big = st && Math.max(st.a, st.b) * km, small = st && Math.min(st.a, st.b) * km;
     return !(st && P.x > 10 && P.z > 10 && Math.max(P.x, P.z) <= big && Math.min(P.x, P.z) <= small && br.bay.gate > 0 && br.bay.gate < Math.max(P.x, P.z));
   });
-  ok(noPlate.length === 0 && plated > 0, tag + plated + ' of ' + cap + ' bays are the plate of the station\'s own stand, inside its kerb, with room on it for the lock; the rest have a gangway');
+  ok(noPlate.length === 0 && plated === cap, tag + plated + ' of ' + cap + ' bays are the plate of the station\'s own stand, inside its kerb, with room on it for the lock');
   ok(plan.bays.every(function (br) {
     var gw = !br.bay.plate && br.gangway[0];
     return gw ? G.bayFloorOk(plan, br.index, (gw[0] + gw[2]) / 2, (gw[1] + gw[3]) / 2) : G.bayFloorOk(plan, br.index, (br.x0 + br.x1) / 2, (br.z0 + br.z1) / 2);
@@ -212,6 +214,60 @@ var checked = 0;
   }
 });
 ok(checked >= 2, 'checked at ' + checked + ' modelled stations');
+
+/* ---- THE STAND OVER A LIFT (2026-12-23, Astra's playtest: a grey sheet
+ * standing on edge across the ring station's lift car) ----------------------
+ *
+ * That was the heavy bay's stand, laid out along a normal that points
+ * straight up. That every stand lies the way the ship on it lies is held by
+ * liftrecess.test.js, which already builds every orbital model; here, that
+ * the levelled one is NOT IN THE LIFT'S WAY. The ring's heavy bay stands on
+ * its lift platform: level, the plate lies across the shaft and the ship
+ * would ride down through it. Gone while that car is called, there
+ * otherwise. */
+['ring-m', 'yard-m'].forEach(function (id) {
+  var cars = global.PortLib[id].cars || [], hid = [], up = [];
+  for (var k = 0; k < global.PortLib[id].anchors.berths.length; k++) {
+    var dm = Render.berthDressing(id, k, 3);
+    if (Render.standAway(dm, null) || Render.standAway(dm, { car: null }) || Render.standAway(dm, { car: { node: 'someOtherCar', f: 0.5 } })) up.push(k);
+    cars.forEach(function (c) { if (Render.standAway(dm, { car: { node: c.node, f: 0 } })) hid.push(k + ' ' + c.node); });
+  }
+  /* A yard's carriage runs up a slope with its berth's own bay on it: it is
+   * not a shaft under the plate. */
+  ok(cars.length > 0 && !up.length && hid.join() === (id === 'ring-m' ? '2 ringLiftPlatform' : ''),
+     id + ': ' + (id === 'ring-m' ? 'the heavy bay\'s stand is away while its lift platform is called, and only it, and only then' : 'no stand goes for a carriage'));
+});
+/* AND THE STATION IS DRAWN SO, not only judged so: standAway could be right
+ * with nothing asking it. What drawStationModel hands the graphics card,
+ * the stands picked out of it: from outside, and from in the heavy bay's
+ * compartment, whether the doors that run are the heavy bay's or another
+ * bay's. */
+(function () {
+  var had = global.GLWorld, seen;
+  var v3 = global.V.v3 || function (x, y, z) { return { x: x, y: y, z: z }; }, sun = v3(0, 0, 1);
+  var frame = { pos: v3(0, 0, 0), right: v3(1, 0, 0), up: v3(0, 1, 0), fwd: v3(0, 0, 1) };
+  global.GLWorld = { available: true, queueMesh: function (cam, frame, mesh) { seen.push(mesh); return true; } };
+  function drawn(doors, section) {
+    seen = [];
+    Render.drawStationModel(null, null, frame, 3, sun, 'ring-m', null, doors, section);
+    return [0, 1, 2, 3, 4].filter(function (k) { return seen.indexOf(Render.berthDressing('ring-m', k, 3)) >= 0; }).join();
+  }
+  var called = { node: 'ringLiftPlatform', f: 0 }, sec = Render.sectionAt('ring-m', Render.berthDressing('ring-m', 2, 3).stand.o);
+  try {
+    var still = [0, 2].map(function (b) { return drawn({ open: 0, inner: 0, berth: b, car: null }); });
+    var ride = [0, 2].map(function (b) { return drawn({ open: 0, inner: 0, berth: b, car: called }); });
+    ok(still.join('|') === '0,1,2,3,4|0,1,2,3,4' && ride.join('|') === '0,1,3,4|0,1,3,4', 'ring-m drawn whole: every stand, and all but the heavy bay\'s while its lift is called (' + still.join('|') + ' then ' + ride.join('|') + ')');
+    var inStill = [0, 2].map(function (b) { return drawn({ open: 0, inner: 0, berth: b, car: null }, sec).split(',').indexOf('2') >= 0; });
+    var inRide = [0, 2].map(function (b) { return drawn({ open: 0, inner: 0, berth: b, car: called }, sec).split(',').indexOf('2') >= 0; });
+    ok(sec >= 0 && inStill.join() === 'true,true' && inRide.join() === 'false,false', 'and the same drawn from in its own compartment');
+  } finally { global.GLWorld = had; }
+}());
+/* The Syndicate yards' floor throats: the stand lies on the bay's own
+ * doors, and she comes in up through them. (Which stands do: liftrecess.) */
+var onDoors = { overCar: null, onDoorsOf: 2 };
+ok(Render.standAway(onDoors, { berth: 2, open: 0.5 }) && Render.standAway(onDoors, { berth: 2, open: 1 }), 'a stand on its bay\'s own doors is away while they are open');
+ok(!Render.standAway(onDoors, { berth: 2, open: 0 }) && !Render.standAway(onDoors, { berth: 1, open: 1 }), 'and there when they are shut, or when it is another bay\'s that open');
+ok(!Render.standAway(null, { car: { node: 'ringLiftPlatform', f: 0 } }), 'a berth with no stand has none to take away');
 
 /* THE OLD LIST IS UNTOUCHED: a deck built with no port to ask is what it
  * was (walk.test.js, dressing.test.js and the rest build theirs so). */

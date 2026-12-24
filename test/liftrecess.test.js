@@ -28,11 +28,18 @@
  *      Held here: in every bay whose normal is within 45 degrees of the
  *      frame's axis she arrives and parks level, belly to the deck, with
  *      room for her bow, stern and wings; every other bay faces exactly as
- *      it did.
+ *      it did. And the STAND under her lies the way she does (2026-12-23):
+ *      Render.berthDressing went on laying it along the normal, so the
+ *      ring's was a sheet with no thickness, 110 m tall, on edge across the
+ *      lift car, and Astra photographed it.
  *   4. Same model, same recess: built again from the same library it comes
  *      out the same, to the triangle.
  *   5. A car nobody has sent for rests in its recess, deck flush with the
  *      floor and both shaft doors shut, and a ride calls it from there.
+ *      Unless it also has a head (Render liftHeads): then it rests there,
+ *      flush with the hall floor over the shaft. THE RULE CHANGED for the
+ *      cradles on 2026-12-23, when their hoist was first able to reach its
+ *      hall floor; until then they had only a foot to rest at.
  *
  * The rails are read without the transfer router (Render.clearRoute is set
  * aside, as stationlift.test does): a ride and a level stub are never
@@ -198,6 +205,14 @@ try {
   /* ---- 3. GEAR ON THE DECK IN A BAY THAT OPENS UP OR DOWN --------------- */
   console.log('--- in a bay that opens up or down she stands on her gear ---');
   let vertical = 0, through = 0, wrongFlag = [], notLevel = [], rollIn = [], noDeck = [], noRoom = [], moved = [];
+  let stands = 0, across = [], sheets = [], tipped = [], buried = [], doorsOf = [], carOf = [];
+  /* How square a box is: 1, or 0 for a sheet. */
+  const boxy = function (v, i) {
+    const e = [v[i + 1], v[i + 2], v[i + 4]].map(function (q) { return [q[0] - v[i][0], q[1] - v[i][1], q[2] - v[i][2]]; });
+    const det = e[0][0] * (e[1][1] * e[2][2] - e[1][2] * e[2][1]) - e[0][1] * (e[1][0] * e[2][2] - e[1][2] * e[2][0]) +
+                e[0][2] * (e[1][0] * e[2][1] - e[1][1] * e[2][0]);
+    return Math.abs(det) / (Math.hypot.apply(null, e[0]) * Math.hypot.apply(null, e[1]) * Math.hypot.apply(null, e[2]));
+  };
   ORBITAL.forEach(function (id) {
     R.assignPort(role, id);
     if (R.portModelFor(st) !== id) return;
@@ -212,6 +227,30 @@ try {
       const bs = Sim.berthState(st, sys, 0, b);
       if (!bs) continue;
       const up = bs.basis.up, want = Sim.berthFacing(bs.basis, off);
+      /* THE STAND LIES THE WAY SHE LIES, asked of every berth there is and
+       * not that every plate is flat: six of the Syndicate yards' throats
+       * lean ten degrees, and so does the ship in them. */
+      const dress = R.berthDressing(id, b, r), sf = dress && dress.stand && dress.stand.f, sr = sf && dress.stand.r;
+      if (sf) {
+        stands++;
+        const nose = V.norm(V.addScaled(V.addScaled(V.scale(bs.basis.east, sf[0]), bs.basis.north, sf[1]), up, sf[2]));
+        if (!(V.dot(nose, want) > 0.99999) || Math.abs(sf[0] * sr[0] + sf[1] * sr[1] + sf[2] * sr[2]) > 1e-6) across.push(id + ' b' + b);
+        for (let q = 0; q + 8 <= dress.v.length; q += 8) if (!(boxy(dress.v, q) > 0.1)) { sheets.push(id + ' b' + b); break; }
+        if (off.vertical && Math.abs(sf[2]) + Math.abs(sr[2]) > 1e-9) tipped.push(id + ' b' + b);
+        if (dress.onDoorsOf !== null) doorsOf.push(id + ' b' + dress.onDoorsOf);
+        if (dress.overCar) carOf.push(id + ' b' + b + ' ' + dress.overCar);
+        /* A level plate over a throat's sloping floor, between its walls:
+         * from over its middle to every edge and corner of it, a metre up,
+         * nothing of the station is in the way. */
+        if (off.vertical) {
+          const S = dress.stand, over = 1 / (r * 1000);
+          for (let i = 0; i < 9; i++) {
+            const da = (i % 3 - 1) * S.a, db = (Math.floor(i / 3) - 1) * S.b;
+            if (i !== 4 && R.portSegmentHit(id, [S.o[0], S.o[1], S.o[2] + over],
+                [S.o[0] + sf[0] * da + sr[0] * db, S.o[1] + sf[1] * da + sr[1] * db, S.o[2] + over])) { buried.push(id + ' b' + b); break; }
+          }
+        }
+      } else across.push(id + ' b' + b + ' (no stand)');
       if (!off.vertical) {
         /* Everything else faces exactly as before: the normal, or its level
          * part on a level pad. */
@@ -270,6 +309,14 @@ try {
   check('she comes in level the whole way, down through the bay or into it', through > 0 && rollIn.length === 0,
         through + ' arrivals' + (rollIn.length ? ': ' + rollIn.join(', ') : ''));
   check('every other bay faces exactly as it did', moved.length === 0, moved.join(', '));
+  check('every berth\'s stand lies along the nose of the ship on it', stands > 300 && across.length === 0, stands + ' stands ' + across.join(', '));
+  check('level where she is laid level', tipped.length === 0, tipped.join(', '));
+  check('clear of the floor and the walls it lies between, at the smallest station', buried.length === 0, buried.join(', '));
+  check('a stand on its own doors knows it: the Syndicate yards\' six throats and no other', doorsOf.length === 6 && doorsOf.every(function (q) { return /^yard-syn/.test(q); }), doorsOf.join(', '));
+  /* The stand goes while that car is called (Render.standAway), so a stand
+   * wrongly thought to be on one would blink out under a parked ship. */
+  check('a stand on a lift knows it: every ring\'s heavy bay and no other', carOf.length === 9 && carOf.every(function (q) { return /^ring-.* ringLiftPlatform$/.test(q); }), carOf.join(', '));
+  check('and no box of any stand is a sheet', sheets.length === 0, sheets.join(', '));
 
   /* ---- 5. AT REST THE CAR IS IN ITS RECESS -------------------------------
    * Astra, 2026-12-20, with a picture of Anchor Yard's hoist car standing
@@ -280,8 +327,21 @@ try {
    * (section 2), but a car nobody had sent for was still drawn where the
    * art left it, part-way up its run: measured on the library, its deck
    * 72 to 240 m over the floor it should be part of, and on the spine and
-   * the cradle one of its shaft's blast doors held open around it. */
-  console.log('--- a car nobody has sent for rests in its recess ---');
+   * the cradle one of its shaft's blast doors held open around it.
+   *
+   * 2026-12-23, from Astra's playtest: the cradles' hoist now comes up
+   * flush into its hall floor (lifthead.test), and a car that does that
+   * waits up there, as the cylinders' arm A has since 2026-12-22, so that
+   * the hall has a floor and not a pit while nobody rides. So a car is
+   * held here to the floor of the end it is supposed to rest at, and which
+   * end that is is stated here and not read back from the game: the head
+   * where there is one. What 2026-12-20 asked for is held at either end:
+   * flush with a floor, and neither blast door held open. Render
+   * REST_AT_HEAD turns the rule round; if Astra does, `restAt` below is
+   * the line to turn with it. */
+  console.log('--- a car nobody has sent for rests flush in a floor: at its head if it has one, else in its recess ---');
+  const restAt = function (mv) { return mv.head || mv.foot; };
+  const atHead = {}, atFoot = {};
   let rests = 0, proud = [], ajar = [], awayHome = [];
   let worstRest = 0;
   const noFrame = { pos: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
@@ -294,7 +354,8 @@ try {
       if (!mv.level || !mv.foot) return;
       rests++;
       const s = R.moverPose(mv, noFrame, RAD);
-      const off = Math.abs(mv.level.top + mv.axis[2] * s - mv.foot.floor);
+      (mv.head ? atHead : atFoot)[family(id)] = 1;
+      const off = Math.abs(mv.level.top + mv.axis[2] * s - restAt(mv).floor);
       worstRest = Math.max(worstRest, off);
       if (off > 0.0003) proud.push(id + ' ' + mv.node + ' ' + (off * M).toFixed(0) + ' m');
       (mv.gates || []).forEach(function (gt, i) {
@@ -313,11 +374,15 @@ try {
       if (!p || !p.rideMover) continue;
       const mv = lib.movers.filter(function (m) { return m.node === p.rideMover; })[0];
       if (!mv || !mv.foot) continue;
-      if (Math.abs(p.rideHome - mv.foot.s) > 1e-9) awayHome.push(id + ' b' + b + ' ' + p.rideMover + ' home ' + p.rideHome.toFixed(4) + ', recess ' + mv.foot.s.toFixed(4));
+      const rest = restAt(mv);
+      if (Math.abs(p.rideHome - rest.s) > 1e-9) awayHome.push(id + ' b' + b + ' ' + p.rideMover + ' home ' + p.rideHome.toFixed(4) + ', rests ' + rest.s.toFixed(4));
     }
   });
   check('there are recessed cars to look at', rests > 0, rests + '');
-  check('at rest its deck is flush with the floor of its foot room', proud.length === 0,
+  check('the cradles\' rest at their heads, the spines\' and the skimmers\' in their recesses',
+        !!atHead.cradle && !atFoot.cradle && !!atFoot.spine && !!atFoot.skimmer && !atHead.spine && !atHead.skimmer,
+        'head: ' + Object.keys(atHead).join(', ') + '; recess: ' + Object.keys(atFoot).join(', '));
+  check('at rest its deck is flush with the floor of the end it rests at', proud.length === 0,
         proud.length ? proud.join(', ') : 'worst ' + (worstRest * M).toFixed(2) + ' m');
   check('and both its shaft\'s blast doors are shut', ajar.length === 0, ajar.join(', '));
   check('a ride sends for it from there and sends it back there', awayHome.length === 0, awayHome.slice(0, 6).join(', '));
