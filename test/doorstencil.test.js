@@ -137,14 +137,14 @@ ids.forEach(function (id) {
   d.leaves.forEach(function (l) {
     if (l.car || l.hatch) return;
     var c = l.mesh.c || [];
-    /* No lit panel on a door. A leaf does take a few faces of the lamps at
+    /* No lit panel on a door. A leaf does take up to two corner lamps at
      * the edge of its opening with it (they stand inside the clear opening,
      * so left behind on the hull they stop a ship: tried, and thirteen
      * berths lost their way in, interiors.test.js), and no more. A ground port's
      * leaves have marker lamps of their own, by the art. */
     var glow = 0;
     for (var i = 0; i < c.length; i++) if (typeof c[i] === 'string' && c[i].charAt(0) === '!') glow += /^!#(f2e3a7|ff4639|46df6a)$/.test(c[i]) ? 1 : 99;
-    if (!site && glow > 8) bad.lit.push(id + ' ' + l.node + ' ' + glow);
+    if (!site && glow > 12) bad.lit.push(id + ' ' + l.node + ' ' + glow);
     if (!l.ink) return;
     /* On the plate, not off in space beside it: the ink's box inside the
      * leaf's own, give or take the paint's thickness. */
