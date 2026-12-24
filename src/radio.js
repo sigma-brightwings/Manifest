@@ -515,6 +515,9 @@
     syndicate: { apologise: { say: 'an apology, which the Syndicate takes as PAYMENT', ask: 'as an offer to pay' } }
   };
   function weightOf(intent, context) {
+    /* An order by letter moves nothing (ownLetterBody refuses it), so it
+     * owes no "are you sure" before it is sent. */
+    if (context && context.letter && intent.indexOf('order.') === 0) return null;
     var at = context && WEIGHTY_AT[context.kind];
     return (at && at[intent]) || WEIGHTY[intent] || null;
   }
@@ -2222,6 +2225,51 @@
     hits.sort(function (a, b) { return (b.at - a.at) || (a.key < b.key ? -1 : 1); });
     return { ok: true, code: code, entry: hits[0], others: hits.slice(1) };
   }
+  /* HER LETTER ANSWERS WHAT YOU ASKED (2026-12-24). Until today a letter
+   * to your own ship always came back as her status report, whatever it
+   * asked — "what is in demand" by mail got "Alongside Harrow, all
+   * secure", while the same line on a live call read you her port's
+   * board (found by the review of the demand/cheap/lanes questions). The
+   * answer is now shipReply's own, so the two can never drift apart: her
+   * board for price, demand and cheap goods, the lanes where she lies,
+   * the news she has heard. It is composed at sending, like every letter
+   * (rule 10), from where she is then.
+   *
+   * ORDERS BY LETTER ARE REFUSED, and say why (Astra, 2026-12-24, asked:
+   * refuse rather than carry out). A letter's answer is written when it is
+   * sent and lands later, so an order carried out by mail would have her
+   * under way before her answer said so — and a live call to her already
+   * takes the same order from anywhere. Nothing moves; she says to call.
+   * Her report follows, so a letter is never answered with nothing.
+   *
+   * What she cannot answer by letter (a greeting, thanks, a line she did
+   * not follow, anything outside ANSWERS_BY_MAIL) is her report, as it
+   * always was. */
+  var ANSWERS_BY_MAIL = { news: 1, war: 1, place: 1, person: 1, price: 1, demand: 1, supply: 1, traffic: 1 };
+  function ownLetterBody(G, rec, rd, t) {
+    var F = Flt();
+    if (!F) return ['All secure.'];
+    var report = F.report(G, rec, t), intent = rd && rd.intent;
+    if (intent === 'order.goto' || intent === 'order.recall' || intent === 'order.hold') {
+      var p = F.pilotOf ? F.pilotOf(rec) : null, who = p ? p.name : 'The deck';
+      return [who + ': "Orders by voice, not by letter: a letter is slow both ways. Call us on the set and we move at once. Nothing has moved on this one."', report];
+    }
+    if (!intent || !ANSWERS_BY_MAIL[intent]) return [report];
+    var call = { kind: 'ship', id: rec.id, star: rec.star || hereId(G) };
+    call.sys = sysAt(G, call.star);
+    return shipReply(G, call, rd, t).lines;
+  }
+  /* What a letter to her is read against: a ship's line, so an order is
+   * READ as an order (and refused in words above, rather than reaching
+   * her as "not understood"), and her system's ports, so "what is in
+   * demand at Harrow" can be told she is alongside somewhere else. */
+  function ownLetterContext(G, rec) {
+    var call = { kind: 'ship', star: rec.star || hereId(G) };
+    call.sys = sysAt(G, call.star);
+    var ctx = contextFor(G, call);
+    ctx.letter = true;
+    return ctx;
+  }
   /* `rd` is the read the player was shown and confirmed; the reply is
    * composed from it NOW and posted later, so a reload — with or without
    * the model — delivers the same letter (rule 10). The outbox entry keeps
@@ -2233,7 +2281,7 @@
       due = t + mailDelay(G, st);
       letter = { id: 'reg|' + rec.id + '|' + seq, t: due, from: (F && F.pilotOf && F.pilotOf(rec) ? F.pilotOf(rec).name : 'The deck') + ', "' + rec.name + '"',
                  place: (rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : ''), subject: 'Re: your message',
-                 body: ['You wrote: "' + text + '"', F ? F.report(G, rec, t) : 'All secure.'], kind: 'reply' };
+                 body: ['You wrote: "' + text + '"'].concat(ownLetterBody(G, rec, rd, t)), kind: 'reply' };
     } else {
       var e = target.entry, st2 = starOf(G, e.star), rg = regard(G, e);
       due = t + mailDelay(G, st2);
@@ -2652,7 +2700,8 @@
     }
     if (k === 'Enter') {
       if (!c.text.trim()) { R.note = 'Nothing to send. Write the message first.'; return true; }
-      if (draftEnter(R, c, 'text', { kind: 'letter', people: [], places: [] }) !== 'send') return true;
+      var lctx = c.target && c.target.own ? ownLetterContext(G, c.target.own) : { kind: 'letter', people: [], places: [] };
+      if (draftEnter(R, c, 'text', lctx) !== 'send') return true;
       c.draft.sent = true;
       var r = sendMessage(G, c.target, c.draft.said, c.draft.read, t);
       R.compose = null; R.mode = 'list';
@@ -2808,7 +2857,7 @@
     relayFee: relayFee, relayRefusal: relayRefusal, syndicateRefusal: syndicateRefusal, powerRefusal: powerRefusal,
     rows: rowsOf,
     /* the book, registrations, the rival */
-    learn: learn, sweep: sweep, regard: regard, lookupReg: lookupReg, sendMessage: sendMessage,
+    learn: learn, sweep: sweep, regard: regard, lookupReg: lookupReg, sendMessage: sendMessage, letterContext: ownLetterContext,
     mailDelay: mailDelay, rival: rivalOf, rivalCandidate: rivalCandidate, amendsPrice: amendsPrice,
     sharedEnemy: sharedEnemy,
     /* the reader */
