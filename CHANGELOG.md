@@ -480,6 +480,21 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 - **Survive, and the save version is unchanged.** Nothing saved is touched
   and no seed changes.
 
+### Added (2026-12-24, a warning when Windows picks the slow graphics chip)
+
+Astra: "for the game launcher, can we force the RX 540 to be used?"
+
+- **The desktop build tells you when it is on the wrong card.** It already
+  asks Windows for the faster one, but Windows has the last word and never
+  said which it gave. Now, if Manifest finds itself on the Intel chip in a
+  computer that also has an AMD or NVIDIA card, a box says so as the game
+  opens, gives the three steps that put it right, and has a button to the
+  Windows page where you do it. "Don't tell me again" is remembered. A
+  computer with only an Intel chip never sees it. (`electron/gpu-check.js`)
+- **The developer's launcher names the card it is on**, with the same
+  button when it is the wrong one.
+- Saves are untouched. Not yet seen on a real two-card computer.
+
 ### Added (2026-12-23, more to ask over the FTL radio)
 
 Astra: "ftl radio needs some more commands like "what is in demand there?"
