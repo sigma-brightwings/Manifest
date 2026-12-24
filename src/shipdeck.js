@@ -5345,8 +5345,14 @@
     }
     function panes(r) { return (p.hullWindows || []).filter(function (w) { return !w.dropped && w.room === r.id; }); }
     var deck = roomByKind(p, 'bridgedeck');
-    if (deck) CK.bridge(m, pal, { deck: deck, fy: fy, cy: g.ceilY, sideX: g.sideX, stations: p.stations.filter(function (st) { return !st.cockpit; }), con: STATION_CON, tower: !!p.tower });
-    p.stations.forEach(function (st) { CK.station(m, pal, { st: st, fy: fy, sideX: g.sideX, con: STATION_CON, seat: STATION_SEAT, live: !!p.tower && !st.cockpit }); });
+    /* The floor the stations stand on is the one your feet are on there. On
+     * a raised cockpit's hull that is the cockpit's (the Tallyman) or, with
+     * a reactor block, the deck at the foot of the stair (the Longhaul):
+     * taken for the cockpit's on both, her consoles stood 46 cm off the
+     * floor. */
+    var stF = p.raised && deck ? p.floorY + floorAt(p, 0, (deck.z0 + deck.z1) / 2) : fy;
+    if (deck) CK.bridge(m, pal, { deck: deck, fy: stF, cy: g.ceilY + (stF - fy), sideX: g.sideX, stations: p.stations.filter(function (st) { return !st.cockpit; }), con: STATION_CON, tower: !!p.tower });
+    p.stations.forEach(function (st) { CK.station(m, pal, { st: st, fy: st.cockpit ? fy : stF, sideX: g.sideX, con: STATION_CON, seat: STATION_SEAT, live: !!p.tower && !st.cockpit }); });
     var tr = roomByKind(p, 'turret'), tD = doorById(p, 'turret');
     if (tr && tD) {
       CK.lining(m, pal, { r: tr, fy: fy + dyOf(tr), top: fy + dyOf(tr) + QUARTERS_H, door: tD, style: 'gun', panes: panes(tr) });

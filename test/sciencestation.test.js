@@ -46,7 +46,7 @@ global.document.createElement = function () {
 };
 H.start('kawartha');
 console.log('--- which ships have one ---');
-var ids = Object.keys(C.HULLS), room = [], page = [], none = [], lost = [], cut = [], tooBig = [], spill = [], unknown = [], bare = [], kits = {};
+var ids = Object.keys(C.HULLS), room = [], page = [], none = [], lost = [], cut = [], tooBig = [], spill = [], unknown = [], bare = [], afloat = [], kits = {};
 var gl = fs.readFileSync(path.join(__dirname, '..', 'src', 'gl.js'), 'utf8'), known = {};
 gl.slice(gl.indexOf('vec3 consMat(')).replace(/mi == (\d+)/g, function (_, n) { known[n] = 1; return _; });
 known[CK.MAT.spectrum] = 1;                    // the last one is the `else`
@@ -84,6 +84,13 @@ ids.forEach(function (id) {
     if (m.f.length > dk.meshes.room.f.length) tooBig.push(tag);
     if (m.mat.length !== m.f.length || m.uvq.length !== m.v.length || m.c.length !== m.f.length) bare.push(tag + ' arrays');
     m.mat.forEach(function (x) { if (x && !known[Math.floor(x)]) unknown.push(tag + ' ' + x); });
+    /* On the floor your feet are on there: the lowest thing at a station is
+     * its mat, and a raised cockpit's hull has two floors to pick from. */
+    b.stations.forEach(function (st) {
+      var x = st.side * (dk.geom.sideX - 0.55), low = Infinity, foot = b.floorY + global.ShipDeck.floorAt(b, x, st.z);
+      m.v.forEach(function (v) { if (Math.abs(v[2] - st.z) < 0.4 && Math.abs(v[0] - x) < 0.5 && v[1] > foot - 1 && v[1] < foot + 1.6) low = Math.min(low, v[1]); });
+      if (Math.abs(low - foot) > 0.02) afloat.push(tag + ' ' + st.role + ' ' + (low - foot).toFixed(2));
+    });
     /* Every corner inside some room of hers. */
     var bad = m.v.filter(function (v) {
       return !v.every(isFinite) || !b.rooms.some(function (q2) { return v[0] > q2.x0 - 0.02 && v[0] < q2.x1 + 0.02 && v[2] > q2.z0 - 0.02 && v[2] < q2.z1 + 0.02; });
@@ -98,6 +105,7 @@ check('it can be walked to on every one', !cut.length, cut.join(', ') || undefin
 console.log('--- what they are made of ---');
 check('every hull from M up has its consoles', !bare.length, bare.slice(0, 4).join(', ') || undefined);
 check('every material is one the shader draws', !unknown.length && Object.keys(known).length >= 13, unknown.slice(0, 3).join(', ') || undefined);
+check('every station stands on the floor you do', !afloat.length, afloat.slice(0, 4).join(', ') || undefined);
 check('nothing of them is outside the rooms', !spill.length, spill.slice(0, 4).join('; ') || undefined);
 check('they are lighter than the room they stand in', !tooBig.length, 'most ' + Math.max.apply(null, Object.keys(kits).map(function (k) { return kits[k]; })) + ' triangles');
 check('two scopes side by side are not one scope twice', (function () {
