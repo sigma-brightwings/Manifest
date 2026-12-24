@@ -1786,62 +1786,14 @@
     return out;
   }
 
-  /* THE STAR CLOSE-UP (2026-12-18). Astra: "we're supposed to be able to
-   * view stars up close in the galaxy map using the protuberance generator
-   * and stellar age slider device thing, but so it shows the real data on
-   * actual stars." That device was the star-surface test page; it now
-   * lives at src/starview.html so it ships with the game, and V on the
-   * chart opens it over the game on the selected star's system (Shift+V on
-   * your own). It is handed every star of that system as the game built
-   * it, through StarSurface.gameParams, the same numbers the flight view
-   * draws its surface from, and the game's clock. A page of its own
-   * (an iframe) rather than a third copy of the shader in the game: it
-   * keeps its own WebGL context, its controls and its spectrum, and the
-   * game's renderer is untouched. */
-  var starView = null, starViewBack = null;
-  function starViewOpen() { return !!(starView && starView.parentNode); }
-  function openStarView(star) {
-    if (typeof document === 'undefined' || !star || !global.StarSurface) return false;
-    var sys = systemFor(star);
-    var stars = ((sys && sys.stars) || []).map(global.StarSurface.gameParams).filter(Boolean);
-    if (!stars.length) { say('No star to look at there', 3); return false; }
-    closeStarView();
-    var data = { stars: stars, t: G.t, sys: star.name, i: 0 };
-    var f = document.createElement('iframe');
-    f.src = 'src/starview.html#star=' + encodeURIComponent(JSON.stringify(data));
-    f.title = 'Star close-up';
-    f.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:60;background:#05060a';
-    document.body.appendChild(f);
-    starView = f;
-    /* The game's own way back, above the page: whatever becomes of the
-     * page inside (no WebGL 2, a shader that will not compile, a file
-     * that never loads), this button is the game's and always closes it.
-     * Escape on the page closes it too, but only a page that ran far
-     * enough to listen; see starview.html. */
-    var back = document.createElement('button');
-    back.textContent = '\u2715 close star view';
-    back.title = 'Back to the galaxy map (Esc)';
-    back.style.cssText = 'position:fixed;right:12px;top:10px;z-index:61;background:rgba(14,17,26,0.85);color:#cfd6e4;border:1px solid #2a3346;border-radius:14px;padding:5px 12px;font:12px monospace;cursor:pointer';
-    back.addEventListener('click', function () { closeStarView(); });
-    document.body.appendChild(back);
-    starViewBack = back;
-    G.keys = {};
-    f.addEventListener('load', function () { try { f.contentWindow.focus(); } catch (e) { /* cross-origin: it focuses itself on click */ } });
-    return true;
-  }
-  function closeStarView() {
-    if (starViewBack && starViewBack.parentNode) starViewBack.parentNode.removeChild(starViewBack);
-    starViewBack = null;
-    if (!starViewOpen()) { starView = null; return; }
-    starView.parentNode.removeChild(starView);
-    starView = null;
-    try { window.focus(); } catch (e) { /* nothing to give focus back to */ }
-  }
-  if (typeof window !== 'undefined' && window.addEventListener) {
-    window.addEventListener('message', function (e) {
-      if (e && e.data && e.data.starview === 'close' && starView && e.source === starView.contentWindow) closeStarView();
-    });
-  }
+  /* THE STAR CLOSE-UP is off the galaxy map for now (2026-12-24). V used
+   * to open src/starview.html as a page of its own over the game: a second
+   * graphics context with a full-screen star shader, which froze the game
+   * on Astra's machine until Escape and then for about a minute more. Astra:
+   * "remove the V key from the galaxy map until it will run it in game
+   * rather than open another thing on top of it." The page is still in the
+   * repository as the standalone test page; nothing in the game opens it.
+   * V comes back with a viewer drawn by the game's own renderer. */
 
   function openStarMap() {
     if (G.ship.landed) { say('No slipspace drive alignment on the ground', 3); return; }
@@ -1880,11 +1832,6 @@
      * left you looking at the cluster from somewhere unhelpful. K steps
      * the depth exaggeration, which stretches the picture's height and
      * nothing else: every distance the game computes stays true. */
-    if (key === 'v') {
-      var vp = plottedCourse();
-      openStarView(e.shiftKey ? G.here : (vp ? vp.to : G.here));
-      return true;
-    }
     if (Scr && Scr.chartLevelKey && key === 'l') { return Scr.chartLevelKey(); }
     if (Scr && Scr.chartDepthKey && key === 'k') { return Scr.chartDepthKey(e && e.shiftKey ? -1 : 1); }
     /* C centres on where you are, Shift+C on the selection. Except while
@@ -3481,14 +3428,6 @@
       }
       /* Walking a plan from the designer: Escape is back to the drawing. */
       if (G.designer && G.walk && G.walk.design && e.key === 'Escape') { G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
-      /* The star close-up is a page of its own over the game, and while it
-       * is up the game's keys are not the game's: it has the keyboard
-       * (and Escape, here too, in case focus came back to the game). */
-      if (starViewOpen()) {
-        if (e.key === 'Escape') closeStarView();
-        e.preventDefault();
-        return;
-      }
       /* Space is the trigger, and left to itself a browser takes it as
        * "scroll the page" — which for a full-viewport canvas means a
        * gunfight that jiggles. */
@@ -3536,7 +3475,7 @@
        * the F5 ship tabs, Enter and C the torpedo panel, the F-keys and
        * Shift+digits the panels and the power board, and the number row
        * would follow — and in a call every one of those is a character
-       * somebody is typing. Below only the star close-up, the two Alts,
+       * somebody is typing. Below only the two Alts,
        * the title card and the menu, none of which is ever typed. */
       /* A HELD KEY IS ONE PRESS (review, 2026-12-21). E held a moment too
        * long opened the window, and its auto-repeat shut it (E leaves the

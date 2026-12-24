@@ -7113,7 +7113,7 @@
   function drawGalaxyScreen(ctx, w, bottom) {
     if (!G.starMap) G.starMap = { sel: 0, list: jumpCandidates() };
     var top = modeFrame(ctx, w, bottom, 'GALAXY MAP & COURSE PLOTTER',
-              'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   V up close   ·   Enter lays in the course   ·   F8 engages');
+              'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   Enter lays in the course   ·   F8 engages');
     drawStarMap(ctx, w, bottom, top);
   }
 
@@ -12318,7 +12318,7 @@
      * will guess, so they get a line of their own rather than being
      * squeezed onto the end of the list keys. */
     ctx.fillText(fitText(ctx, '↑↓ or click a star · PgUp/PgDn ten · Home nearest · ' +
-                 'Enter lays in the course · F8 engages · V the star up close', pw - 48),
+                 'Enter lays in the course · F8 engages', pw - 48),
                  px + 24, py + ph - 24);
     ctx.fillText(fitText(ctx, 'wheel or + / − zoom · drag turns · shift-drag or right-drag pans ' +
                  '· L levels · K height · C centres on you · Shift+C on the selection', pw - 48),

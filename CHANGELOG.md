@@ -40,6 +40,20 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-24, the star close-up no longer opens over the game)
+
+Astra pressed V on the galaxy map and the game froze until Escape, then
+for about a minute more. V opened the star test page (src/starview.html)
+as a second page over the game, with its own graphics context and a
+full-screen star shader. Astra: "remove the V key from the galaxy map
+until it will run it in game rather than open another thing on top of it."
+
+- V on the galaxy map does nothing now, and both its key hints are gone
+  (the page header's and the map's). Nothing
+  else in the game opened the page. The page itself stays in the
+  repository as the standalone test page.
+- V comes back with a star viewer drawn by the game's own renderer.
+
 ### Changed (2026-12-24, the jump's tear: the old one, toned down)
 
 Astra flew the shattered-glass tear: "While it's cheaper, it is also much
