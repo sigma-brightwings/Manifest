@@ -134,6 +134,7 @@
     hyper: null,          // the jump sequence, while one is playing
     cruise: null,         // the cruise drive, while engaged
     autodock: null,       // auto-dock guidance, while flying it
+    orbitArm: null,       // world id T has set for orbit; T again flies it (orbitKey)
     market: null,         // open trade console: { port, rows, sel } or null
     analyser: null,       // the trade analyser's screen (TradeAnalyser), or null
     courseStar: null,     // star id last plotted on the chart, for the analyser's break-even
@@ -1797,7 +1798,7 @@
    * (an iframe) rather than a third copy of the shader in the game: it
    * keeps its own WebGL context, its controls and its spectrum, and the
    * game's renderer is untouched. */
-  var starView = null;
+  var starView = null, starViewBack = null;
   function starViewOpen() { return !!(starView && starView.parentNode); }
   function openStarView(star) {
     if (typeof document === 'undefined' || !star || !global.StarSurface) return false;
@@ -1812,11 +1813,25 @@
     f.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:60;background:#05060a';
     document.body.appendChild(f);
     starView = f;
+    /* The game's own way back, above the page: whatever becomes of the
+     * page inside (no WebGL 2, a shader that will not compile, a file
+     * that never loads), this button is the game's and always closes it.
+     * Escape on the page closes it too, but only a page that ran far
+     * enough to listen; see starview.html. */
+    var back = document.createElement('button');
+    back.textContent = '\u2715 close star view';
+    back.title = 'Back to the galaxy map (Esc)';
+    back.style.cssText = 'position:fixed;right:12px;top:10px;z-index:61;background:rgba(14,17,26,0.85);color:#cfd6e4;border:1px solid #2a3346;border-radius:14px;padding:5px 12px;font:12px monospace;cursor:pointer';
+    back.addEventListener('click', function () { closeStarView(); });
+    document.body.appendChild(back);
+    starViewBack = back;
     G.keys = {};
     f.addEventListener('load', function () { try { f.contentWindow.focus(); } catch (e) { /* cross-origin: it focuses itself on click */ } });
     return true;
   }
   function closeStarView() {
+    if (starViewBack && starViewBack.parentNode) starViewBack.parentNode.removeChild(starViewBack);
+    starViewBack = null;
     if (!starViewOpen()) { starView = null; return; }
     starView.parentNode.removeChild(starView);
     starView = null;
@@ -2344,6 +2359,178 @@
     if (/^[1-5]$/.test(e.key)) { m.sel = parseInt(e.key, 10) - 1; return true; }
     if (k === 'b') { pipBalance(); return true; }
     return true;                     // everything else is the console's too
+  }
+
+  /* ---- THE LIFT'S PANEL (2026-12-22) ---------------------------------------
+   * Astra: "The internal lifts for walking around will need to be given a
+   * panel that has you select which deck of the ship", and then "'deck
+   * select lifts' works for any ship with multiple decks". The car's wall
+   * held a button per stop, picked by looking at it: seven of them 0.2 m
+   * apart on a Carrier. So E at any of them now opens this panel instead,
+   * with that button's deck already picked: every stop she has, top to
+   * bottom, an arrow saying which way the car will go, the deck you are on
+   * marked, and the shaft drawn beside the list. ↑↓ (or W S) to choose,
+   * E or Enter to go, 1-9 to pick a row, Esc to close. A stop can be a
+   * deck and a SIDE: where the car opens on two berths at one deck (the
+   * Carrier's launch deck), each berth is a row of its own. The rows come
+   * from ShipDeck.liftStops, so the panel and the car always agree. */
+  /* A BERTH'S CONSOLE (2026-12-22): sends its platform down to stowage,
+   * or brings it up to the launch deck, with whatever stands on it. */
+  function berthUse(it) {
+    var w = G.walk, ship = w && w.plan && w.plan.ship, SD = global.ShipDeck;
+    if (!ship || !ship.launch || !SD || !SD.berthSend) return;
+    var st = SD.berthState(ship, it.berth);
+    var r = SD.berthSend(ship, it.berth, st.t >= 0.5 ? 0 : 1);
+    say(r.ok ? r.say + '  ·  ' + Math.round(SD.berthSecs(ship, it.berth)) + ' s' : r.why, 4);
+    if (r.ok) HOOKS.sound('click');
+  }
+  function liftRows(ship, here) {
+    var SD = global.ShipDeck;
+    if (SD && SD.liftStops) return SD.liftStops(ship, here);
+    return (ship.deckOrder || []).map(function (dk) {
+      return { to: dk, name: deckLabel(ship, dk), y: ship.deckY[dk], here: dk === here };
+    });
+  }
+  function openLiftPanel(it) {
+    var w = G.walk, p = w && w.plan, ship = p && p.ship;
+    if (!ship || !ship.decks) { startRide('lift', it); return; }
+    var SDk = global.ShipDeck, hoist = it.kind === 'hoistbtn' && SDk && SDk.hoistStops;
+    var rows = hoist ? SDk.hoistStops(ship, p.deck, it.side) : liftRows(ship, p.deck);
+    var sel = 0;
+    rows.forEach(function (r, i) { if (r.to === it.to && (it.side === undefined || r.side === it.side)) sel = i; });
+    if (rows[sel] && rows[sel].here) rows.forEach(function (r, i) { if (!r.here && rows[sel].here) sel = i; });
+    G.keys = {};                  // a W held on the way in is not a step once the panel is up
+    /* From the hoist's post, start on the other deck, the same berth. */
+    if (hoist) rows.forEach(function (r, i) { if (r.to !== p.deck && r.side === it.side) sel = i; });
+    G.liftPanel = { ship: ship, plan: p, rows: rows, sel: sel, hoist: !!hoist, side: it.side };
+    HOOKS.sound('click');
+  }
+  function closeLiftPanel() { G.liftPanel = null; }
+  /* Up only while you stand in her car, on the deck it was opened on. */
+  function liftPanelMayStay() {
+    var m = G.liftPanel, w = G.walk;
+    return !!(m && w && w.ship && !w.ride && w.plan === m.plan && !G.hyper);
+  }
+  function liftPanelGo(i) {
+    var m = G.liftPanel;
+    if (!m) return;
+    var r = m.rows[i];
+    if (!r) return;
+    if (r.here) { say('The lift is at ' + r.name + ' already', 2); return; }
+    var wasHoist = m.hoist;
+    closeLiftPanel();
+    startRide(wasHoist ? 'hoist' : 'lift', { to: r.to, side: r.side });
+  }
+  function handleLiftPanelKey(e) {
+    var m = G.liftPanel, n = m.rows.length, k = e.key.toLowerCase();
+    e.preventDefault();
+    /* A held key is one press: the E that opened it must not ride. */
+    if (e.repeat && (k === 'e' || k === 'enter' || k === 'escape')) return true;
+    if (k === 'escape') { closeLiftPanel(); return true; }
+    if (k === 'arrowup' || k === 'w') { m.sel = (m.sel + n - 1) % n; return true; }
+    if (k === 'arrowdown' || k === 's') { m.sel = (m.sel + 1) % n; return true; }
+    if (k === 'e' || k === 'enter') { liftPanelGo(m.sel); return true; }
+    if (/^[1-9]$/.test(e.key) && parseInt(e.key, 10) <= n) { m.sel = parseInt(e.key, 10) - 1; return true; }
+    return true;                     // everything else is the panel's too
+  }
+  /* An arrow for a berth's side, as Astra asked for direction in anything
+   * on screen: drawn, never a word. `side` +1 is forward of the car, -1 aft
+   * of it (the plan's z), and the map is drawn bow up. */
+  function sideArrow(ctx, x, y, side, col) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    if (side > 0) { ctx.moveTo(x, y - 6); ctx.lineTo(x + 5, y + 2); ctx.lineTo(x - 5, y + 2); }
+    else { ctx.moveTo(x, y + 4); ctx.lineTo(x + 5, y - 4); ctx.lineTo(x - 5, y - 4); }
+    ctx.closePath();
+    ctx.fill();
+  }
+  function drawLiftPanel(ctx, w, h) {
+    if (!liftPanelMayStay()) { closeLiftPanel(); return; }
+    var m = G.liftPanel, rows = m.rows, ship = m.ship;
+    var rowH = 24, listH = rows.length * rowH;
+    var pw = Math.min(560, w - 32), ph = Math.min(h - 40, Math.max(260, listH + 120));
+    var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
+    panel(ctx, px, py, pw, ph, true);
+    ctx.save();
+    ctx.textAlign = 'left';
+    var x0 = px + 20, y = py + 30;
+    ctx.font = 'bold 15px ui-monospace, monospace';
+    ctx.fillStyle = '#ffe6a8';
+    ctx.fillText(m.hoist ? 'HOIST' : 'LIFT', x0, y);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillStyle = '#9fb6d4';
+    var HL = global.Combat && global.Combat.HULLS, base = ship.hullId && HL && HL[ship.hullId];
+    var who = (G.ship && G.walk && !G.aboard ? G.ship.shipName : null) || (base ? base.name : 'her lift');
+    ctx.fillText(clipText(String(who), 34), px + pw - 20, y);
+    ctx.textAlign = 'left';
+
+    /* The shaft, beside the list: one tick a stop at its true height, the
+     * car where it is, a line to the stop you have picked. */
+    var shaftX = px + pw - 44, sTop = py + 56, sBot = py + 56 + Math.max(rowH, listH - rowH);
+    var ys = rows.map(function (r) { return r.y; });
+    var yHi = Math.max.apply(null, ys), yLo = Math.min.apply(null, ys);
+    var sy = function (yy) { return yHi - yLo < 1e-6 ? (sTop + sBot) / 2 : sTop + (yHi - yy) / (yHi - yLo) * (sBot - sTop); };
+    ctx.fillStyle = 'rgba(120,160,220,0.18)';
+    ctx.fillRect(shaftX - 3, sTop - 6, 6, sBot - sTop + 12);
+    var hereRow = rows.filter(function (r) { return r.here; })[0];
+
+    var list0 = py + 56;
+    var cw = (ctx.measureText('M').width || 7.2);
+    rows.forEach(function (r, i) {
+      var ry = list0 + i * rowH, on = i === m.sel;
+      if (on) { ctx.fillStyle = 'rgba(127,214,255,0.10)'; ctx.fillRect(px + 10, ry - 16, shaftX - px - 30, rowH - 2); }
+      (function (idx) { hot(px + 10, ry - 16, shaftX - px - 30, rowH - 2, function () { liftPanelGo(idx); }, null); })(i);
+      /* ▲ up, ▼ down, ● here: the way the car goes, not a word. */
+      var dir = r.here ? 0 : !hereRow ? 0 : r.y > hereRow.y + 1e-3 ? 1 : r.y < hereRow.y - 1e-3 ? -1 : 0;
+      var col = r.here ? '#9fb6d4' : dir > 0 ? '#7dffb0' : dir < 0 ? '#ff8a76' : '#ffd36b';
+      ctx.fillStyle = col;
+      if (r.here) { ctx.beginPath(); ctx.arc(x0 + 6, ry - 5, 4, 0, Math.PI * 2); ctx.fill(); }
+      else if (dir) {
+        ctx.beginPath();
+        if (dir > 0) { ctx.moveTo(x0 + 6, ry - 11); ctx.lineTo(x0 + 12, ry - 1); ctx.lineTo(x0, ry - 1); }
+        else { ctx.moveTo(x0 + 6, ry + 1); ctx.lineTo(x0 + 12, ry - 9); ctx.lineTo(x0, ry - 9); }
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.font = on ? 'bold 13px ui-monospace, monospace' : '13px ui-monospace, monospace';
+      ctx.fillStyle = r.here ? '#7e93b3' : on ? '#ffe9a8' : '#cfe0f5';
+      var tx = x0 + 22, room = Math.floor((shaftX - 60 - tx) / cw);
+      var label = (i < 9 ? (i + 1) + '  ' : '   ') + r.name;
+      ctx.fillText(clipText(label, Math.max(8, room - (r.side ? 4 : 0) - (r.here ? 12 : 0))), tx, ry);
+      var ex = tx + Math.min(ctx.measureText(label).width, room * cw) + 12;
+      if (r.side) sideArrow(ctx, ex + 2, ry - 5, r.side, on ? '#ffe9a8' : '#9fb6d4');
+      if (r.here) {
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.fillStyle = '#7e93b3';
+        ctx.fillText('you are here', ex + (r.side ? 14 : 0), ry);
+      }
+      /* Its tick on the shaft. */
+      var ty = sy(r.y);
+      ctx.fillStyle = on ? '#ffe9a8' : 'rgba(180,200,230,0.55)';
+      ctx.fillRect(shaftX - 9, ty - 1, 18, 2);
+      if (r.side) sideArrow(ctx, shaftX + 16, ty, r.side, on ? '#ffe9a8' : 'rgba(180,200,230,0.55)');
+    });
+    /* The car, and the way it would go. */
+    if (hereRow) {
+      var cy = sy(hereRow.y), ty2 = sy(rows[m.sel].y);
+      if (Math.abs(ty2 - cy) > 2) {
+        ctx.strokeStyle = 'rgba(255,233,168,0.6)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(shaftX, cy); ctx.lineTo(shaftX, ty2); ctx.stroke();
+      }
+      ctx.fillStyle = '#7fd6ff';
+      ctx.fillRect(shaftX - 6, cy - 6, 12, 12);
+    }
+    /* Bow up, where a berth's arrow needs saying which way is forward. */
+    if (rows.some(function (r) { return r.side; })) {
+      ctx.font = '11px ui-monospace, monospace';
+      ctx.fillStyle = '#7e93b3';
+      sideArrow(ctx, x0 + 6, py + ph - 34, 1, '#7e93b3');
+      ctx.fillText('bow', x0 + 18, py + ph - 30);
+    }
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillStyle = '#56687f';
+    ctx.fillText('↑↓ or W S choose   ·   E or Enter go   ·   1-' + Math.min(9, rows.length) + ' pick   ·   Esc close', x0, py + ph - 12);
+    ctx.restore();
   }
 
   function lsColor(h) {
@@ -3160,6 +3347,10 @@
         return;
       }
 
+      /* THE LIFT'S PANEL takes the keyboard while it is up (2026-12-22). */
+      if (G.liftPanel && !liftPanelMayStay()) closeLiftPanel();
+      if (G.liftPanel) { handleLiftPanelKey(e); return; }
+
       /* THE CATALOGUE sits in front of the flight controls while it is open
        * (2026-11-12). It has to: the arrow keys walk its list, and the same
        * four keys pitch and yaw the ship. It takes only what it uses, so
@@ -3199,7 +3390,7 @@
       if (e.key === 'Tab' && !G.hyper && !G.market && !G.analyser && modeId() === 'ship') {
         e.preventDefault();
         /* FLEET last (2026-12-12): every ship you own, read-only. */
-        var st = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet'];
+        var st = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet', 'decks'];
         var si = st.indexOf(G.shipTab);
         G.shipTab = st[(si < 0 ? 0 : si + 1) % st.length];
         return;
@@ -3596,6 +3787,15 @@
            * and where you are going. */
           var dockCand = null;
           var nav = navTargetState();
+          /* A WORLD ON THE LOCK: T flies you into orbit about it (2026-12-22,
+           * Astra: "There is no mechanism for autopiloting in to orbit a
+           * planet without any spaceport around it"). Same two presses as a
+           * dock — set, then go — so T-T is still the one gesture for "take
+           * me there", and a third T stands it down. orbitKey. */
+          if (nav && nav.kind === 'body' && nav.obj.kind !== 'station' && nav.obj.mu > 0) {
+            orbitKey(nav.obj);
+            break;
+          }
           if (nav && nav.kind === 'body' && nav.obj.kind === 'station') dockCand = nav.obj;
           /* A pad of yours on a rock is not a thing you dock at (startAutodock). */
           if (dockCand && dockCand.rockPad) { say(padWords(dockCand), 7); break; }
@@ -3624,7 +3824,7 @@
             G.dockTarget = dockCand;
             say('Docking clamp assigned: ' + dockCand.name + '  —  T again to auto-dock', 4);
           } else {
-            say('Lock a station first — [ ] cycles the nav list, then T', 3);
+            say('Lock a station to dock, or a planet or moon to orbit — [ ] cycles the nav list, then T', 4);
           }
           break;
         /* I IS THE INTERCEPT ASSIST (2026-11-03): engage it on the lock;
@@ -4622,6 +4822,9 @@
          * F5, so it answers the scanner's own keys - Shift+M, the survey
          * switch, among them. */
         if (G.shipTab === 'survey') return global.Screens.scannerKey(key, e);
+        /* THE DECKS TAB (2026-12-22): ↑↓ pick the deck drawn, and nothing
+         * else of the inventory's (Del here must not throw cargo out). */
+        if (G.shipTab === 'decks') return global.Screens.deckMapKey ? global.Screens.deckMapKey(key) : false;
         /* THE NOTES TAB (journal.js). Its own keys, and NOT the inventory's:
          * Del here must not throw cargo out of a hold you cannot see. While
          * the notepad is being written in it has the whole keyboard (above),
@@ -5655,6 +5858,43 @@
     return b.radius + clear;
   }
 
+  /* HOW FAR A WORLD'S OWN PULL REACHES before whatever it orbits takes
+   * over: the Hill radius, a(1-e)·∛(m/3M), the same formula generate.js
+   * places moons and stations inside. M is the mass its orbit is figured
+   * about (Sim.orbitMu less its own), which also covers a planet round a
+   * binary's barycentre. Infinity for anything on no orbit. */
+  function hillRadiusOf(b) {
+    if (!b || !b.orbit || !(b.mu > 0) || !b.orbit.a) return Infinity;
+    var central = (Sim.orbitMu ? Sim.orbitMu(b, G.sys) : 0) - b.mu;
+    if (!(central > 0)) return Infinity;
+    return b.orbit.a * (1 - (b.orbit.e || 0)) * Math.cbrt(b.mu / (3 * central));
+  }
+
+  /* Where the orbit autopilot parks you about a world (Intercept.parkingOrbit
+   * has the measurements). */
+  function worldParking(b) {
+    return Intercept.parkingOrbit(keepOutRadius(b), hillRadiusOf(b));
+  }
+
+  /* The pole of the world's own orbit about its parent, dt from now: the
+   * plane a parking orbit is flown in. The system's pole for a world on no
+   * orbit (a lone star), or one whose state cannot be had. */
+  function worldOrbitNormal(b, dt) {
+    var parent = b && b.orbit && G.sys.byId[b.orbit.parent];
+    if (parent) {
+      var bs = Sim.bodyStateAt(b, G.sys, G.t + (dt || 0)), ps = Sim.bodyStateAt(parent, G.sys, G.t + (dt || 0));
+      var n = V.cross(V.sub(bs.pos, ps.pos), V.sub(bs.vel, ps.vel)), nl = V.len(n);
+      if (nl > 1e-12) return V.scale(n, 1 / nl);
+    }
+    return { x: 0, y: 0, z: 1 };
+  }
+  /* What pulls a world's low orbits apart: what it orbits, by name. */
+  function worldTugName(b) {
+    var p = b && b.orbit && G.sys.byId[b.orbit.parent];
+    if (p && p.kind === 'barycentre') return 'its stars';
+    return (p && p.name) || 'its primary';
+  }
+
   function routeAround(from, aim, skip) {
     var seg = V.sub(aim, from);
     var segLen2 = V.dot(seg, seg);
@@ -6076,11 +6316,11 @@
    *   a SHIP or a POINT — 2 km, follow mode's floor (Shift+L);
    *   a GROUND PORT — straight above it at the altitude auto-dock's ground
    *     plan crosses a world at, which is the height its descent starts;
-   *   a WORLD (planet, moon, star) — a circular orbit at 1.25 keep-outs:
+   *   a WORLD (planet, moon, star) — a circular orbit, 1.25 keep-outs
+   *     wherever that holds (Intercept.parkingOrbit, worldParking):
    *     arriving "matched" to a world means in orbit about it, not hanging
    *     still over it until gravity takes you in. */
   var INTERCEPT_SHIP_STANDOFF = 2;     // km
-  var INTERCEPT_WORLD_ORBIT = 1.25;    // keep-out radii
   /* THE DRIVE IS TRIED BEYOND THIS, AND THE FASTER DRIVE WINS (2026-11-03).
    * It was 5,000 km, auto-dock's AUTO_CRUISE_MIN, and Astra found the pip
    * saying "thrusters, too close for the drive, 17 min" at 2,900 km off
@@ -6215,14 +6455,33 @@
     var side = V.sub(from, st.pos), sl = V.len(side);
     side = sl > 1e-9 ? V.scale(side, 1 / sl) : { x: 1, y: 0, z: 0 };
     if (rails.kind === 'world') {
-      R = keepOutRadius(b) * INTERCEPT_WORLD_ORBIT;
-      /* Prograde round the system's pole, so the orbit you are handed is a
-       * sensible one and the same one every time, not whichever way a
-       * nearly-radial approach velocity happened to lean. */
-      var pole = Math.abs(side.z) < 0.95 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 };
+      /* HOW HIGH, AND WHICH WAY ROUND (2026-12-22): Intercept.parkingOrbit,
+       * where the measurements are. 1.25 keep-outs as before wherever that
+       * orbit holds; nearer in, or retrograde, round a moon whose planet
+       * would pull it apart; and where none holds, a hold off the world. */
+      var park = worldParking(b);
+      R = park.radius;
+      /* In the world's own orbital plane, the way it goes round (or the
+       * other way, retrograde), so the orbit you are handed is a sensible
+       * one and the same one every time, not whichever way a nearly-radial
+       * approach velocity happened to lean. It used to be the system's
+       * pole crossed with the line you came in on, which put a ship that
+       * arrived from above the plane in a polar orbit. The aim is on that
+       * plane, under where you are. */
+      var pole = worldOrbitNormal(b, dt);
+      var flat = V.addScaled(side, pole, -V.dot(side, pole)), fl = V.len(flat);
+      if (fl > 1e-6) side = V.scale(flat, 1 / fl);
+      else side = V.norm(V.cross(pole, Math.abs(pole.x) < 0.9 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 }));
+      if (park.none) {
+        /* No orbit to hand over: hold over the world, moving with it, the
+         * way the assist holds alongside a ship, until you take over. */
+        return { aim: V.addScaled(st.pos, side, R), standoff: R, tol: Math.max(1, (R - b.radius) * 0.05),
+                 aimVel: st.vel, hold: true, park: park };
+      }
       var along = V.norm(V.cross(pole, side));
+      if (park.retrograde) along = V.scale(along, -1);
       return { aim: V.addScaled(st.pos, side, R), standoff: R, tol: Math.max(5, R * 0.02), orbit: true,
-               aimVel: V.addScaled(st.vel, along, Math.sqrt(b.mu / R)) };
+               aimVel: V.addScaled(st.vel, along, Math.sqrt(b.mu / R)), park: park };
     }
     var stand = rails.kind === 'station' ? Math.max(2, ((b && b.dockCaptureRadius) || 1.2) * 4)
               : INTERCEPT_SHIP_STANDOFF;
@@ -6473,6 +6732,45 @@
     startIntercept();
   }
 
+  /* T ON A WORLD (2026-12-22): the orbit autopilot. It is the intercept
+   * assist flying to a world, which has always meant arriving in orbit
+   * about it (interceptAim); what was missing was the key everybody tries
+   * first. The first press says where she will park, so the choice
+   * worldParking made is never a surprise; the second flies it; with it
+   * flying, T stands it down, as T stands auto-dock down. */
+  function orbitPlanWords(b, park) {
+    var up = fmtDist(Math.max(0, park.radius - b.radius));
+    if (park.none) return 'No orbit about ' + b.name + ' holds this close to ' + worldTugName(b) +
+                          ': T again to hold ' + up + ' over it on thrusters';
+    return 'Orbit set: ' + b.name + ', ' + up + ' up, ' +
+           (park.retrograde ? 'retrograde (' + worldTugName(b) + ' would pull a prograde orbit apart)' : 'prograde') +
+           '  —  T again to fly into it';
+  }
+  function orbitKey(b) {
+    if (b.kind === 'star') {
+      say('Too hot to park beside ' + b.name + ' — T flies you into orbit about planets and moons', 5);
+      return;
+    }
+    var ad = G.autodock;
+    if (interceptOn() && ad.lock && ad.lock.kind === 'body' && ad.lock.id === b.id) {
+      cancelAutodock(null); G.orbitArm = null;
+      say('Orbit autopilot stood down', 3);
+      return;
+    }
+    if (G.orbitArm !== b.id) {
+      G.orbitArm = b.id;
+      say(orbitPlanWords(b, worldParking(b)), 7);
+      return;
+    }
+    G.orbitArm = null;
+    startIntercept();                  // its refusals carry their own reasons
+    if (interceptOn()) {
+      var park = worldParking(b);
+      say((park.none ? 'Flying to hold over ' : 'Flying into orbit about ') + b.name +
+          '.  Any stick input takes over, I hands back, T stands down', 6);
+    }
+  }
+
   /* Every refusal says why (house rule 5). */
   function startIntercept() {
     if (G.ship.docked) { say('Undock first — the intercept assist flies from open space', 3); return; }
@@ -6570,14 +6868,26 @@
         /* A world: the velocity we arrived with IS the orbit. Let go. */
         G.autodock = null;
         G.ship.thrust = V.zero();
-        say('In orbit about ' + rails.name + ' — ' + fmtDist(gap) + ' off the planned orbit, ' +
-            fmtSpeed(dvRel) + ' off its speed', 6);
+        var retro = plan.park && plan.park.retrograde;
+        say('In ' + (retro ? 'a retrograde ' : '') + 'orbit about ' + rails.name + ', ' +
+            fmtDist(plan.standoff - rails.obj.radius) + ' up — ' + fmtDist(gap) + ' off the planned orbit, ' +
+            fmtSpeed(dvRel) + ' off its speed' +
+            (retro ? '.  Retrograde because ' + worldTugName(rails.obj) + ' would pull a prograde one apart this close' : ''), 7);
         return V.zero();
       }
-      say('Alongside ' + rails.name + ' — ' + fmtDist(V.dist(st.pos, G.ship.pos)) + ' off, ' +
-          fmtSpeed(dvRel) + ' relative' +
-          (rails.kind === 'station' || rails.kind === 'ground' ? '.  T docks from here' : '') +
-          '.  Holding until you take over', 7);
+      if (plan.hold) {
+        /* A moon too far inside its planet's pull to orbit: hold over it
+         * as the assist holds alongside a ship, and say why it is not an
+         * orbit — a hold burns reaction mass, and an orbit would not. */
+        say('Holding ' + fmtDist(plan.standoff - rails.obj.radius) + ' over ' + rails.name +
+            ' on thrusters — no orbit about it holds this close to ' + worldTugName(rails.obj) +
+            '.  Holding until you take over', 8);
+      } else {
+        say('Alongside ' + rails.name + ' — ' + fmtDist(V.dist(st.pos, G.ship.pos)) + ' off, ' +
+            fmtSpeed(dvRel) + ' relative' +
+            (rails.kind === 'station' || rails.kind === 'ground' ? '.  T docks from here' : '') +
+            '.  Holding until you take over', 7);
+      }
     }
     if (ad.phase !== 'alongside') ad.phase = detour ? (detour.phase === 'climb' ? 'climb' : 'around') : 'close';
 
@@ -7023,8 +7333,8 @@
   }
   function walkLookWanted() {
     if (G.freeLook && G.viewMode === 'cockpit' && !G.walk && flying() && !menuOpen() &&
-        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.radio && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
-    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.rockOutpostPanel);
+        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
+    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel);
   }
   /* `ask` only from inside an input event; every frame only ever lets go. */
   function syncPointerLock(ask) {
@@ -8691,7 +9001,23 @@
       return Sim.bodyVelocity(G.dockTarget, G.sys, G.t);
     }
     var nav = navTargetState();
-    if (nav && nav.vel && nav.range <= ASSIST_RANGE) return nav.vel;
+    if (nav && nav.vel && nav.range <= ASSIST_RANGE) {
+      /* NOT AN ORBIT (2026-12-22). A world on the lock within range is a
+       * small moon you are low over, and the velocity this would kill as
+       * "drift" is the orbit itself: whatever of it is off the nose, which
+       * on a circle is all of it a quarter of the way round. Found when T
+       * handed a ship over in orbit 36 km above Orame I b (ip-1) and the
+       * assist flew her into the ground in a tenth of an orbit. Moving at
+       * half the circular speed or more, she is orbiting, not drifting,
+       * and the assist leaves it alone; slower than that (hanging over the
+       * moon, letting down onto it) it still holds her to the lock. */
+      var nb = nav.kind === 'body' && nav.obj;
+      if (nb && nb.kind !== 'station' && nb.mu > 0 && nav.pos) {
+        var rr = V.dist(G.ship.pos, nav.pos), rv = V.len(V.sub(G.ship.vel, nav.vel));
+        if (rr > 1e-6 && rv * rv > 0.25 * nb.mu / rr) return null;
+      }
+      return nav.vel;
+    }
     return null;
   }
 
@@ -8861,7 +9187,7 @@
     if (!r.holding && G.ship.landed && G.ship.landedAt && G.ship.landedAt.pad) {
       var pp = G.sys.byId[G.ship.landedAt.pad];
       G.wLevelWarned = false; G.liftWarned = false;
-      say('On the pad' + (pp ? ' at ' + pp.name : '') + '  —  ' + shipFrameFirst() + 'R starts the drive and lifts her straight up', 6);
+      say('On the pad' + (pp ? ' at ' + pp.name : '') + '  —  ' + shipFrameFirst() + 'R starts the drive and lifts her straight up' + shipFrameNote(), 6);
     }
     return !!r.holding;
   }
@@ -8875,9 +9201,17 @@
    * frame is not reset by a landing, a docking or a new career (see the
    * climb lesson in tutorial.js, which lost a test ship to the same thing
    * on W), so a pilot who flew her burns in ORBITAL arrives on the pad in
-   * it. The words that promise "straight up" say which frame first. */
+   * it. The words that promise "straight up" said which frame first.
+   *
+   * Since 2026-12-23 lift-off switches to the SHIP frame itself (the landed
+   * branch below), so "R lifts her straight up" is true whatever frame she
+   * is standing in and there is nothing to press first. In ORBITAL the
+   * line says the frame will change, so the change is not a surprise. */
   function shipFrameFirst() {
-    return G.flightMode === 'orbital' ? '/ for the SHIP frame first, then ' : '';
+    return '';
+  }
+  function shipFrameNote() {
+    return G.flightMode === 'orbital' ? '  (lift-off switches to the SHIP frame)' : '';
   }
 
   /* Is the pilot asking for thrust this frame? (Kept for the hold's
@@ -9137,6 +9471,8 @@
         if (flying()) {
           /* Riding the lift or the tram, the keys do nothing: you are being
            * carried (advanceRide below). */
+          if (G.walk.ship && G.walk.plan && G.walk.plan.ship && G.walk.plan.ship.launch && global.ShipDeck.berthStep)
+            global.ShipDeck.berthStep(G.walk.plan.ship, dtReal);
           if (G.walk.ride) advanceRide(dtReal, npcHold);
           else {
             global.Walk.step(G.walk, G.keys, dtReal);
@@ -9627,12 +9963,20 @@
           G.ship.drive = null;
           G.ship.settled = false;
           G.warpIndex = 0;
-          /* Off the ground in the ORBITAL frame, R stops being up this
-           * frame (shipFrameFirst has the measurement). Said here because
-           * this is every lift-off - a pad, open ground, a rock - and the
-           * one moment the warning can still be acted on. */
-          if (G.flightMode === 'orbital') say('Lift-off  —  ORBITAL frame: R is across your orbit now, not up. / for SHIP', 6);
-          else say('Lift-off', 3);
+          /* LIFT-OFF IS FLOWN IN THE SHIP FRAME (Astra, 2026-12-23:
+           * "Lift-off switches to SHIP frame"). Off the ground in the
+           * ORBITAL frame R stops being up this very frame - it is across
+           * her orbit, level with the ground (shipFrameFirst has the
+           * measurement: 36 m up, 90 m sideways, lost at 67 m/s). From
+           * 2026-12-21 that was only said, here and on the pad, and a
+           * warning that has to be read and acted on in the second she
+           * leaves the ground is a poor guard. So the frame is changed for
+           * her, on every lift-off - a pad, open ground, a rock - and she
+           * is told, with the key that takes her back when she is clear. */
+          if (G.flightMode === 'orbital') {
+            G.flightMode = 'ship';
+            say('Lift-off  —  SHIP frame: R is up. / for ORBITAL once you are clear', 6);
+          } else say('Lift-off', 3);
         } else if (lo.g && !G.liftWarned) {
           G.liftWarned = true;
           say(lo.max > lo.g
@@ -17348,6 +17692,21 @@
       /* Into the middle of the car, facing the way you will step out. */
       w.x = 0; w.z = (ship.carZ[0] + ship.carZ[1]) / 2;
       say((dy > 0 ? '▲  ' : '▼  ') + deckLabel(ship, it.to), 3);
+    } else if (kind === 'hoist') {
+      /* THE CARRIER'S HOIST (shipdeck.js launchBay, 2026-12-22): an open
+       * platform between her berths. Fetched first if it is at the other
+       * deck (you wait at its gate), then you ride it, and step off facing
+       * the berth you picked. */
+      var hdest = ship.decks[it.to], lb = ship.launch;
+      if (!hdest || !lb) return;
+      var hy0 = SD.hoistY(ship), hFrom = p.floorY, hTo = hdest.floorY;
+      var fetchS = Math.abs(hy0 - hFrom) > 0.01 ? Math.abs(hy0 - hFrom) / SD.HOIST_SPEED + 0.6 : 0;
+      var hsecs = Math.abs(hTo - hFrom) / SD.HOIST_SPEED;
+      w.ride = { kind: 'hoist', from: p, to: hdest, t: 0, fetch: fetchS ? { y0: hy0, y1: hFrom, dur: fetchS } : null,
+                 travel: hsecs, dur: 0.6 + hsecs + 0.6, dy: hTo - hFrom, side: it.side || 1 };
+      if (!fetchS) { w.x = lb.hoist.x; w.z = lb.hoist.z; }
+      say(fetchS ? 'The hoist is at the other deck  —  it is coming to you'
+                 : (hTo > hFrom ? '▲  ' : '▼  ') + deckLabel(ship, it.to), 3);
     } else if (kind === 'climb') {
       /* A LADDER, A SCUTTLE OR A TRUNK (naval decks, 2026-11-23): you climb
        * from where you stand to where it lands you on the other deck — up a
@@ -17412,6 +17771,28 @@
         w.ride = null;
         w.yaw = r.to.deck === 'bridge' ? 0 : Math.PI;
         say(deckLabel(ship, r.to.deck), 2);
+      }
+    } else if (r.kind === 'hoist') {
+      var hs = r.from.ship, hl = hs.launch.hoist;
+      if (r.fetch) {
+        var vf2 = ease(r.t / Math.max(0.01, r.fetch.dur - 0.3));
+        setLive(hs, { hoistY: r.fetch.y0 + (r.fetch.y1 - r.fetch.y0) * vf2 });
+        if (r.t < r.fetch.dur) return;
+        setLive(hs, { hoistY: r.fetch.y1 });
+        r.fetch = null; r.t = 0;
+        w.x = hl.x; w.z = hl.z;
+        say((r.dy > 0 ? '▲  ' : '▼  ') + deckLabel(hs, r.to.deck), 3);
+        return;
+      }
+      var uh = (r.t - 0.6) / Math.max(0.01, r.travel);
+      w.rideDy = r.dy * ease(uh);
+      setLive(hs, { hoistY: r.from.floorY + w.rideDy });
+      if (r.t >= r.dur) {
+        w.plan = r.to; w.rideDy = 0; w.deck = r.to.deck; w.ride = null;
+        setLive(hs, { hoistY: r.to.floorY });
+        /* At the gate on the side picked, facing out of it. */
+        w.x = hl.x; w.z = hl.z + r.side * (hl.z1 - hl.z - 0.45); w.yaw = r.side > 0 ? 0 : Math.PI;
+        say(deckLabel(hs, r.to.deck) + '  ·  ' + (r.side > 0 ? global.ShipDeck.BERTH_NAME[0] : global.ShipDeck.BERTH_NAME[1]), 3);
       }
     } else if (r.kind === 'climb') {
       var uc = ease(r.t / r.dur);
@@ -18992,10 +19373,11 @@
 
   /* The departures and arrivals board, written over the screen dressing.js
    * hung on the wall (plan.boards). Drawn in 2D over the GPU view the way
-   * the item labels are, through an affine map of the screen's corners, so
-   * it is in perspective and stays on the wall as you move. Only from the
-   * room it is in and in front of it. Known limit: it is drawn over a
-   * person standing between you and the board. */
+   * the item labels are, each word through the wall's own perspective at
+   * that word (Concourse.wallMap; until 2026-12-23 one affine map did the
+   * whole board, and it skewed). Only from the room it is in and in front
+   * of it. A word behind a hanging sign is not written. Known limit: it is
+   * drawn over a person standing between you and the board. */
   /* 3.4 m, not the first draft's 2.9: the concourse kiosk's canopy stands
    * above 2.9 and the rows were written over it from mid-room. */
   var boardCache = { at: 0, key: '', sch: null }, BOARD_OCCLUDE_Y = 3.4;
@@ -19020,6 +19402,51 @@
       if (ok && t0 < 0.97 && eyeY + (cy - eyeY) * t0 < BOARD_OCCLUDE_Y) return false;
     }
     return true;
+  }
+
+  /* What stands in front of a board: its room's dressing (the hanging
+   * signs, the shop canopies), less what lies on the board's own wall.
+   * Gathered once a plan. */
+  function boardOccluders(p, b) {
+    if (!p.dress || !p.dress[b.room]) return [];
+    var memo = p._boardOcc || (p._boardOcc = {});
+    if (!memo[b.id]) memo[b.id] = p.dress[b.room].filter(function (q) {
+      return q.pts.some(function (v) { return v[2] > b.z + 0.25; });
+    });
+    return memo[b.id];
+  }
+  /* Writing on board `b`: { quad, text, dot } in units of W by H over the
+   * rectangle `r`, each piece placed by its own point's perspective. */
+  function boardPen(ctx, proj, r, W, H, p, b) {
+    var C = global.Concourse, map = C.wallMap(proj, r, W, H), occ = boardOccluders(p, b);
+    var eye = [G.walk.x, 1.7 + (G.walk.dy || 0), G.walk.z];
+    function seen(u, v) {
+      return !C.sightBlocked(eye, [r.x1 + (r.x0 - r.x1) * u / W, r.y1 + (r.y0 - r.y1) * v / H, r.z], occ);
+    }
+    function place(u, v, ang, half, fn) {
+      var m = map.at(u, v, ang, half);
+      if (!m || !seen(u, v)) return;
+      ctx.save(); ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]); fn(); ctx.restore();
+    }
+    return {
+      place: place, seen: seen,
+      quad: function (pts) {
+        var q = pts.map(function (t) { return map.pt(t[0], t[1]); });
+        if (q.some(function (t) { return !t; })) return;
+        ctx.beginPath();
+        q.forEach(function (t, i) { if (i) ctx.lineTo(t.x, t.y); else ctx.moveTo(t.x, t.y); });
+        ctx.closePath(); ctx.fill();
+      },
+      /* A line of writing from (u, v), a word at a time. */
+      text: function (str, u, v, ang) {
+        var c = Math.cos(ang || 0), sn = Math.sin(ang || 0), at = 0, sp = ctx.measureText(' ').width;
+        String(str).split(' ').forEach(function (word) {
+          var ww = ctx.measureText(word).width, mid = at + ww / 2;
+          if (word) place(u + c * mid, v + sn * mid, ang, Math.max(4, ww / 2), function () { ctx.fillText(word, -ww / 2, 0); });
+          at += ww + sp;
+        });
+      }
+    };
   }
 
   /* What the noticeboard has pinned to it: this port's contract board as
@@ -19048,26 +19475,32 @@
    * fee, pinned a little crooked. Written only within reading distance;
    * from across the room they are blank paper, as paper is. */
   function drawNotices(ctx, proj, b, port, p) {
-    var TL = proj(b.x1 - 0.06, b.y1 - 0.06, b.z + 0.02), TR = proj(b.x0 + 0.06, b.y1 - 0.06, b.z + 0.02),
-        BL = proj(b.x1 - 0.06, b.y0 + 0.06, b.z + 0.02);
-    if (!TL || !TR || !BL || TL.d > 16) return;
+    var r0 = { x0: b.x0 + 0.06, x1: b.x1 - 0.06, y0: b.y0 + 0.06, y1: b.y1 - 0.06, z: b.z + 0.02 };
+    var far = Math.hypot(G.walk.x - (b.x0 + b.x1) / 2, G.walk.z - b.z);
+    if (far > 16) return;
     if (!boardSightClear(p, (b.x0 + b.x1) / 2, b.z, (b.y0 + b.y1) / 2)) return;
     var list = noticesFor(port).slice(0, 9);
-    var W = 1000, H = W * (b.y1 - b.y0 - 0.12) / (b.x1 - b.x0 - 0.12);
+    var W = 1000, H = W * (r0.y1 - r0.y0) / (r0.x1 - r0.x0);
+    var pen = boardPen(ctx, proj, r0, W, H, p, b);
     ctx.save();
-    ctx.transform((TR.x - TL.x) / W, (TR.y - TL.y) / W, (BL.x - TL.x) / H, (BL.y - TL.y) / H, TL.x, TL.y);
-    var cols = 3, rowsN = 3, gw = W / cols, gh = H / rowsN, near = TL.d < 4.5;
+    var cols = 3, rowsN = 3, gw = W / cols, gh = H / rowsN, near = far < 4.5;
     for (var i = 0; i < list.length; i++) {
       var o = list[i], c = i % cols, r = Math.floor(i / cols);
       var h = 0; for (var k = 0; k < o.id.length; k++) h = (h * 31 + o.id.charCodeAt(k)) >>> 0;
-      var sw = gw * 0.84, sh = gh * 0.84, ox = c * gw + gw * 0.08, oy = r * gh + gh * 0.08;
-      ctx.save();
-      ctx.translate(ox + sw / 2, oy + sh / 2);
-      ctx.rotate(((h % 9) - 4) * 0.012);
+      var sw = gw * 0.84, sh = gh * 0.84;
+      var mu = c * gw + gw * 0.5, mv = r * gh + gh * 0.5, ang = ((h % 9) - 4) * 0.012;
+      var ca = Math.cos(ang), sa = Math.sin(ang);
+      /* A point of the slip, from its middle, to the board: it is pinned a
+       * little crooked. */
+      var on = function (x, y) { return [mu + ca * x - sa * y, mv + sa * x + ca * y]; };
+      var bar = function (x, y, w2, h2) { pen.quad([on(x, y), on(x + w2, y), on(x + w2, y + h2), on(x, y + h2)]); };
+      var write = function (str, x, y) { var t = on(x, y); pen.text(str, t[0], t[1], ang); };
+      if (!pen.seen(mu, mv)) continue;   // a lantern or a sign hangs in front of this one
       ctx.fillStyle = (h & 1) ? '#efe6cf' : '#f3edde';
-      ctx.fillRect(-sw / 2, -sh / 2, sw, sh);
+      bar(-sw / 2, -sh / 2, sw, sh);
       ctx.fillStyle = '#c0392b';
-      ctx.beginPath(); ctx.arc(0, -sh / 2 + 12, 7, 0, Math.PI * 2); ctx.fill();
+      var pin = on(0, -sh / 2 + 12);
+      pen.place(pin[0], pin[1], ang, 7, function () { ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); });
       if (near) {
         ctx.fillStyle = '#2a2520';
         /* Small handwriting, not a headline: the slip holds at most three
@@ -19092,24 +19525,23 @@
         lines.forEach(function (ln, li) {
           var s = ln;
           while (s.length > 1 && ctx.measureText(s).width > maxW) s = s.slice(0, -1);
-          ctx.fillText(s, -sw / 2 + 12, -sh / 2 + 24 + li * lh);
+          write(s, -sw / 2 + 12, -sh / 2 + 24 + li * lh);
         });
         ctx.fillStyle = '#7a2a1a';
         ctx.font = 'bold ' + (fs * 0.95).toFixed(1) + 'px ui-monospace, monospace';
         ctx.textBaseline = 'bottom';
-        ctx.fillText((o.pay || 0).toLocaleString('en-US') + ' cr', -sw / 2 + 12, sh / 2 - 8);
+        write((o.pay || 0).toLocaleString('en-US') + ' cr', -sw / 2 + 12, sh / 2 - 8);
       } else {
         /* Lines of writing too far off to read. */
         ctx.fillStyle = 'rgba(42,37,32,0.45)';
-        for (var ln = 0; ln < 4; ln++) ctx.fillRect(-sw / 2 + 10, -sh / 2 + 30 + ln * sh * 0.15, sw * (0.55 + ((h >> ln) & 3) * 0.1), sh * 0.05);
+        for (var ln = 0; ln < 4; ln++) bar(-sw / 2 + 10, -sh / 2 + 30 + ln * sh * 0.15, sw * (0.55 + ((h >> ln) & 3) * 0.1), sh * 0.05);
       }
-      ctx.restore();
     }
-    if (!list.length && TL.d < 4.5) {
+    if (!list.length && near) {
       ctx.fillStyle = '#f3edde';
       ctx.font = 'bold 40px ui-serif, Georgia, serif';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Nothing posted today.', 40, H / 2);
+      pen.text('Nothing posted today.', 40, H / 2, 0);
     }
     ctx.restore();
   }
@@ -19138,11 +19570,10 @@
       if (b.kind === 'notices') { drawNotices(ctx, proj, b, port, p); return; }
       /* The rows' area: under the headers, the screen's left edge at x1. */
       var top = b.y1 - 0.58, bot = b.y0 + 0.12;
-      var TL = proj(b.x1 - 0.12, top, b.z + 0.02), TR = proj(b.x0 + 0.12, top, b.z + 0.02), BL = proj(b.x1 - 0.12, bot, b.z + 0.02);
-      if (!TL || !TR || !BL || TL.d > 28) return;
+      if (Math.hypot(G.walk.x - (b.x0 + b.x1) / 2, G.walk.z - b.z) > 28) return;
       var W = 1000, H = W * (top - bot) / (b.x1 - b.x0 - 0.24);
+      var pen = boardPen(ctx, proj, { x0: b.x0 + 0.12, x1: b.x1 - 0.12, y0: bot, y1: top, z: b.z + 0.02 }, W, H, p, b);
       ctx.save();
-      ctx.transform((TR.x - TL.x) / W, (TR.y - TL.y) / W, (BL.x - TL.x) / H, (BL.y - TL.y) / H, TL.x, TL.y);
       /* Sized off the columns, not the rows: each half is 500 units and
        * holds 5 + 14 + 12 + 9 characters with gaps, and a monospace glyph
        * is 0.6 of the font size. The first draft sized by row height and
@@ -19159,12 +19590,12 @@
         var xName = x0 + 6 + cwid * 6, xPlace = xName + cwid * 15, xStat = xPlace + cwid * 13;
         for (var i = 0; i < rows && i < list.length; i++) {
           var r = list[i], y = rh * (i + 0.6);
-          ctx.fillStyle = '#ffe9b0'; ctx.fillText(C.clock(r.at), x0 + 6, y);
-          ctx.fillStyle = '#d8ecf6'; ctx.fillText(cut(r.name, 14), xName, y);
-          ctx.fillStyle = '#9fc4d4'; ctx.fillText(cut(r[placeKey], 12), xPlace, y);
-          ctx.fillStyle = statusCol(r.status); ctx.fillText(cut(r.status, 9), xStat, y);
+          ctx.fillStyle = '#ffe9b0'; pen.text(C.clock(r.at), x0 + 6, y);
+          ctx.fillStyle = '#d8ecf6'; pen.text(cut(r.name, 14), xName, y);
+          ctx.fillStyle = '#9fc4d4'; pen.text(cut(r[placeKey], 12), xPlace, y);
+          ctx.fillStyle = statusCol(r.status); pen.text(cut(r.status, 9), xStat, y);
         }
-        if (!list.length) { ctx.fillStyle = '#6a7d92'; ctx.fillText('NONE TODAY', x0 + 8, rh * 0.6); }
+        if (!list.length) { ctx.fillStyle = '#6a7d92'; pen.text('NONE TODAY', x0 + 8, rh * 0.6); }
       }
       /* A column is written only if nothing solid stands between you and
        * it: the rows are 2D over the 3D view, and would otherwise print on
@@ -19183,11 +19614,11 @@
        * half, and only where that half is in view. */
       var owed = C.bountyHere(G, port), fy = rh * (rows + 0.75);
       ctx.fillStyle = '#6a7d92';
-      if (seeL) ctx.fillText('STATION TIME ' + C.clock(G.t), 8, fy);
+      if (seeL) pen.text('STATION TIME ' + C.clock(G.t), 8, fy);
       if (owed && seeR) {
         ctx.fillStyle = '#ff8a7a';
         var who = C.shipCalled(G).replace(/^(the|a) /, '').replace(/ in port$/, '');
-        ctx.fillText(cut('SECURITY NOTICE: ' + who + ' - ' + owed.toLocaleString('en-US') + ' CR OWED', 44), W / 2 + 6, fy);
+        pen.text(cut('SECURITY NOTICE: ' + who + ' - ' + owed.toLocaleString('en-US') + ' CR OWED', 44), W / 2 + 6, fy);
       }
       ctx.restore();
     });
@@ -19545,7 +19976,8 @@
      * whose they are; her hold says what is really in it (her manifest). */
     if (w.ship && G.aboard) {
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
-      if (it.kind === 'liftbtn') { startRide('lift', it); return; }
+      if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
+      if (it.kind === 'berthctl') { say('Her berth\'s elevator  —  her crew\'s to work, not yours', 4); return; }
       if (it.kind === 'tram') { startRide('tram', it); return; }
       if (it.kind === 'climb') { startRide('climb', it); return; }
       var her = G.aboard.ship.shipName;
@@ -19642,7 +20074,8 @@
                  : 'Cargo manifest  —  the hold is empty', 5);
         return;
       }
-      if (it.kind === 'liftbtn') { startRide('lift', it); return; }
+      if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
+      if (it.kind === 'berthctl') { if (!held) berthUse(it); return; }
       if (it.kind === 'tram') { startRide('tram', it); return; }
       if (it.kind === 'climb') { startRide('climb', it); return; }
       if (it.kind === 'hangardoor') { say('The hangar doors  —  they open for craft, not for people on foot', 4); return; }
@@ -19971,6 +20404,8 @@
     if (G.lsConsole) drawLsConsole(ctx, w, h);
     /* And the FTL radio's (2026-12-21). */
     if (G.radio) drawRadio(ctx, w, h);
+    /* And the lift's panel (2026-12-22). */
+    if (G.liftPanel) drawLiftPanel(ctx, w, h);
     drawRockPanel(ctx, w, h - FBAR_H);
     if (G.walk && G.walk.habitat) drawLiftFade(ctx, w, h - FBAR_H);
   }
@@ -21867,7 +22302,7 @@
 
   /* --- AUTO: cruise and auto-dock ---------------------------------------- */
   function drawAutoPage(ctx) {
-    mfdShell(ctx, 'AUTOPILOT', 'Z cruise    T clamp then T again to dock    any burn cancels');
+    mfdShell(ctx, 'AUTOPILOT', 'Z cruise    T then T again: dock or orbit    any burn cancels');
     var y = MFD_BODY_TOP + 16;
     var nav = navTargetState();
 
@@ -21886,12 +22321,15 @@
     }
 
     if (G.autodock) {
+      /* The intercept assist flying to a world is the orbit autopilot
+       * (orbitKey), so it says ORBIT: what it is for, not how it works. */
+      var toWorld = G.autodock.mode === 'intercept' && G.autodock.rails && G.autodock.rails.kind === 'world';
       var adMode = G.autodock.mode === 'match' ? 'MATCH ORBIT'
                  : G.autodock.mode === 'follow' ? 'FOLLOW'
-                 : G.autodock.mode === 'intercept' ? (G.autodock.standby ? 'INTERCEPT · YOU' : 'INTERCEPT · AUTO') : 'AUTO-DOCK';
+                 : G.autodock.mode === 'intercept' ? ((toWorld ? 'ORBIT' : 'INTERCEPT') + (G.autodock.standby ? ' · YOU' : ' · AUTO')) : 'AUTO-DOCK';
       mfdRow(ctx, y, 'mode', adMode, '#7dffb0');
       mfdRow(ctx, y + 16, 'phase', G.autodock.phase);
-      mfdRow(ctx, y + 32, G.autodock.mode === 'dock' ? 'station' : 'contact',
+      mfdRow(ctx, y + 32, G.autodock.mode === 'dock' ? 'station' : toWorld ? 'world' : 'contact',
              clipText(G.autodock.target.name || '—', 22), MFD_HOT);
       /* Match and follow have no docking status to report — they are not
        * going to a port — so they report the thing they are actually
@@ -21928,8 +22366,10 @@
      * (2026-10-19, found under "panels overlap"). */
     ctx.fillText('Z    engage cruise drive — crosses a', 10, y + 20);
     ctx.fillText('     whole system in minutes', 10, y + 33);
-    ctx.fillText('T    clamp, then T again to dock', 10, y + 50);
-    ctx.fillText('     (it will cruise the long leg itself)', 10, y + 63);
+    /* T is the one autopilot key: a station on the lock is a dock, a
+     * planet or moon is an orbit (orbitKey). Both cruise the long leg. */
+    ctx.fillText('T T  dock with a station, or orbit a', 10, y + 50);
+    ctx.fillText('     planet or moon (cruises the leg)', 10, y + 63);
     ctx.fillText('Shift+T  match orbit    Shift+L  follow', 10, y + 79);
     ctx.fillStyle = nav ? MFD_INK : '#ff8a76';
     ctx.fillText(nav ? ('locked: ' + clipText(nav.name, 26))

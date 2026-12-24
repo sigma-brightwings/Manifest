@@ -40,8 +40,11 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `F2` | Orbit map — the boot view: system from outside, orbit lines on. **Manoeuvre nodes are planned here:** `I` place / cycle axis, `−` `=` adjust (Shift fine, Ctrl coarse), `;` `'` snap to peri / apo, `\` fly it (again to stand down), `Shift+I` clear |
 | `F3` | Local navigation — contacts, lock, scope, autopilot |
 | `F4` | Comms |
-| `F5` | Ship status & inventory. `Tab` walks its tabs: status, guns, ordnance, panels, notes, survey, **fleet** |
+| `F5` | Ship status & inventory. `Tab` walks its tabs: status, guns, ordnance, panels, notes, survey, fleet, **decks** |
 | F5 → **FLEET** | Every ship you own, read-only: the one you are flying (marked), then each other hull's name, where she is (port and star, or under way), hull %, crew, hold and what she is doing (stored, on orders, working). *Berthed here* means she is on a clamp at this port — walk to her hatch and `E` to take command. Selling and taking command stay where she is: at her hatch, or the yard's FLEET tab |
+| F5 → **DECKS** | Your ship's deck map. Her decks top to bottom down the left (`↑` `↓` or a click picks one, a dot marks the one you are on), the picked deck drawn from above on the right, bow up, each room named where its name fits. On foot an arrow is you, pointing the way you face |
+| *On foot:* `E` at a lift's buttons | Opens the **lift panel**: every deck she stops at, top to bottom, ▲ or ▼ for the way the car goes, your deck marked. `↑` `↓` or `W` `S` choose, `E` or `Enter` go, `1`-`9` pick a row, `Esc` closes. On the Carrier the **hoist** between her two berths has the same panel, with each deck once a berth: the arrow beside it is the gate you step out of, forward onto Berth 1 or aft onto Berth 2 |
+| *On foot, Carrier:* `E` at a berth's console | Sends that berth's elevator down to stowage, or brings it up to the launch deck, with whatever stands on it. The launch deck is through the doorway in the port wall of her middle hangar bay |
 | `F6` | Galaxy map & course plotter. **The chart zooms:** wheel over the plot (anchored on the pointer), `=` / `-` (or `+`, numpad included) or the on-chart `+` `−` buttons, `WHOLE` to come back out; drag pans; `C` centres on your star, `Shift+C` on the selection. Off the plot, the selection and your own star each get an arrow on the plot's edge pointing at them. Zoom and pan last the session |
 | `F7` | Mission status |
 | `F8` | Jump to hyperspace |
@@ -141,6 +144,16 @@ idea: **`Shift+T` matches orbit** with whatever you have locked (kills the
 relative velocity and stops — the manoeuvre that turns a flyby into a
 rendezvous), and **`Shift+L` follows** it and holds station off it until you
 cancel. Both work on ships as well as worlds.
+
+**6a. Lock a planet or moon, `T`, then `T` again — into orbit.** Any world,
+port or no port. The first press says where she will park: how high, and which
+way round. The second flies her there (cruising the long leg) and lets go in a
+circular orbit in the world's own plane. With it flying, `T` stands it down, `I`
+swaps who is flying, and any stick input takes over. Round a moon close in to
+its planet the orbit is **retrograde**, because the planet's pull tears a
+prograde one apart that close; where no orbit holds at all she **holds station
+over the moon on thrusters** instead, and says so (that burns reaction mass). `T`
+on a star refuses: too hot to park beside.
 
 **6b. The lead pip, and `I` — the intercept assist.** Lock anything (a
 station, a world, a ship) and a **pink ring** appears on the glass: the
@@ -263,9 +276,10 @@ wall on every side rather than in the open. Undocking climbs back up the same sh
 
 **Leaving a ground port.** `U` (or *Request transfer to exit pad* on `F4`) asks
 for launch and the car in one: granted, the car carries her up the shaft and sets
-her down on the launch pad, and `R` lifts her straight up. That is `R` in the SHIP
-frame: in the ORBITAL frame `R` is across your orbit the moment she is off the
-ground, so press `/` first (the pad's line says so when it applies). Refused, the
+her down on the launch pad, and `R` lifts her straight up. Lift-off is always
+flown in the SHIP frame: if you were in the ORBITAL frame, where `R` is across your
+orbit, leaving the ground switches you to SHIP and says so (`/` takes you back once
+you are clear). Refused, the
 port says why. **`Shift+G` aborts**: on the car, in its last metres, or standing on the pad
 before you lift, the gear turns the launch round and the car takes her back down
 to her berth. Once she is off the pad, `Shift+G` is the gear again.

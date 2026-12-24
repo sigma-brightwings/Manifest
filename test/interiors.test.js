@@ -378,14 +378,22 @@ console.log('--- the inclined bores are whole ---');
       la = [la[0] / ll, la[1] / ll, la[2] / ll];
       var lb = [ax[1] * la[2] - ax[2] * la[1], ax[2] * la[0] - ax[0] * la[2], ax[0] * la[1] - ax[1] * la[0]];
       var bins = [], r0 = m.range[0], r1 = m.range[1], ONLY = { open: 1, inner: 1, onlyMine: true, berthMid: [9, 9, 9] };
+      /* WHERE THE BORE WAS TAKEN BACK TO ITS WALL (Render boreMouth,
+       * 2026-12-21: "elevator shafts still protrude past the wall they carry
+       * a ship through"), the car rides an open bed in the room and there is
+       * no tube to have walls: arms B and C read [1 1 1 1 4 4 4 4] here, the
+       * one wall being the bed. `mouthA` is along the uphill run, a = k s,
+       * so only the run above it is asked; below it is marked '-'. */
+      var kA = (ax[2] > 0 ? 1 : -1) * Math.hypot(ax[0], ax[1]);
       for (var u = 0.15; u < 0.9; u += 0.1) {
         var sv = r0 + (r1 - r0) * u, o = [m.mid[0] + ax[0] * sv, m.mid[1] + ax[1] * sv, m.mid[2] + ax[2] * sv], walls = 0;
+        if (typeof m.mouthA === 'number' && kA * sv < m.mouthA) { bins.push('-'); continue; }
         [la, lb, [-la[0], -la[1], -la[2]], [-lb[0], -lb[1], -lb[2]]].forEach(function (d) {
           if (Render.portSegmentHit(id, o, [o[0] + d[0] * 0.06, o[1] + d[1] * 0.06, o[2] + d[2] * 0.06], ONLY)) walls++;
         });
         bins.push(walls);
       }
-      if (bins.some(function (w) { return w < 3; })) broken.push(id + ' ' + m.node + ' [' + bins.join(' ') + ']');
+      if (bins.some(function (w) { return w !== '-' && w < 3; })) broken.push(id + ' ' + m.node + ' [' + bins.join(' ') + ']');
     });
   });
   check('every arm bore has walls the whole length of its car\'s run', n >= 8 && broken.length === 0, n + ' bores; ' + broken.join('; '));

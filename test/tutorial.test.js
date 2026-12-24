@@ -234,8 +234,10 @@ check('AUTODOCK shows when the autopilot is holding',
   var was = G.flightMode;
   G.flightMode = 'orbital';
   var cw = T.LESSONS.climb.words(G, tut), cg = T.LESSONS.climb.goal(G, tut);
-  check('CLIMB in the ORBITAL frame says R is not up there, and sends her to the SHIP frame first',
-        /ORBITAL frame, where R /.test(cw) && /SHIP frame first/.test(cw) && !/where W /.test(cw) && /SHIP frame/.test(cg), cw.slice(0, 120));
+  /* 2026-12-23: lift-off switches to the SHIP frame itself, so the words
+   * say it will and the goal asks for no key first. */
+  check('CLIMB in the ORBITAL frame says R is not up there, and that lift-off switches her to the SHIP frame',
+        /ORBITAL frame, where R /.test(cw) && /Lift-off switches you to the SHIP frame/.test(cw) && !/where W /.test(cw) && !/first/.test(cw.slice(0, 200)) && /^hold R/.test(cg), cw.slice(0, 170));
   G.flightMode = 'ship';
   check('and in the SHIP frame it says nothing about frames', !/ORBITAL/.test(T.LESSONS.climb.words(G, tut)));
   G.flightMode = was;

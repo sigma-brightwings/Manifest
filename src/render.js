@@ -392,7 +392,7 @@
    * hull keeps SHIP_LEN. (The traffic classes already carried their own
    * sizes — a naval cutter is 240 m, the NPC capital ship 520 m; this is
    * the hull YOU fly.) */
-  var TRUE_LEN = { capital: 0.150, carrier: 0.180 };
+  var TRUE_LEN = { capital: 0.150, carrier: 0.300 };   // the Carrier back at 300 m on 2026-12-23: her launch deck needs the room (navaldeck.js)
   /* SMALLER (2026-12-21). Astra, aboard the Capital: "There are too many
    * rooms for how little stuff there is in those rooms", and then "make
    * the ships smaller too they don't need to be that fuckin' big". Asked,
@@ -525,7 +525,7 @@
    * (capital-l observationGallery, carrier-l bridgeCab). */
   var BRIDGE = {
     capital: { at: [26.55, 22.74, 35.68],  cut: [0.125, 0.1395, 0.143, 0.230, 0.168, 0.258] },
-    carrier: { at: [17.64, 12.3, 24.4],  cut: [0.057, 0.0575, 0.012, 0.139, 0.093, 0.155] }
+    carrier: { at: [29.4, 20.5, 40.66],  cut: [0.057, 0.0575, 0.012, 0.139, 0.093, 0.155] }
   };
   function bridgeSpec(x) {
     var id = typeof x === 'string' ? x : (x && x.hullId);
@@ -1428,6 +1428,9 @@
     /* And the foot of every inclined lift sunk into its floor (liftRecesses,
      * 2026-12-16), the same way: before anything reads the shell. */
     if (src.kind === 'orbital' && !src.entrances && !/-site-[sml]$/.test(role)) liftRecesses(role, out);
+    /* And the head of every inclined lift that stops under a floor opening
+     * brought up flush with that floor (liftHeads, 2026-12-22). */
+    if (src.kind === 'orbital' && !src.entrances && !/-site-[sml]$/.test(role)) liftHeads(role, out);
     /* And a blast door at each end of every inclined shaft (liftGates,
      * 2026-12-19), after the recess has set where each car's foot is. */
     if (src.kind === 'orbital' && !src.entrances && !/-site-[sml]$/.test(role)) liftGates(role, out);
@@ -1975,6 +1978,7 @@
         if (solidT !== trimmed && lib.solidShell) for (var k1 in lib.solidShell) if (!(k1 in solidT)) solidT[k1] = lib.solidShell[k1];
         lib.shell = trimmed;
         lib.solidShell = solidT;
+        lib.boreTrimmed = true;
         solid = null;                  // the next car is judged against this
       }
       if (hole && hole.mesh) {
@@ -2003,6 +2007,20 @@
     }
     var same = lib.solidShell === lib.shell;
     lib.shell = cut(lib.shell);
+    /* A BORE TAKEN BACK TO ITS WALL LEAVES SHEETS (2026-12-23). boreTrim
+     * clips every face across the cut on its own, so a wall libPort had
+     * already thickened into a slab (thickenSheets) comes out as its top
+     * and its underside with nothing joining them: two loose sheets, a 1 px
+     * line edge-on again. interiors.test's NO SHEETS found four on
+     * skimmer-l. Thickened once more, only where a bore was trimmed. */
+    if (lib.boreTrimmed) {
+      var th = thickenSheets(lib.shell);
+      if (th) {
+        for (var tk in lib.shell) if (!(tk in th)) th[tk] = lib.shell[tk];
+        lib.shell = th;
+        lib.sheetsThickened = (lib.sheetsThickened || 0) + th.thickened;
+      }
+    }
     lib.solidShell = same ? lib.shell : (lib.solidShell ? cut(lib.solidShell) : lib.shell);
     appendToShell(lib, add);
   }
@@ -2181,12 +2199,11 @@
    * where there is one and it cannot be closed. */
   var OPEN_REACH = 0.25;          // the furthest an opening's edge may be from the pad
   var OPEN_STEP = 0.0005;
-  function floorOpening(mv, shell) {
-    var L = mv.level, ax = mv.axis, az = ax[2], hz = Math.hypot(ax[0], ax[1]);
-    if (!(hz > 1e-6) || !(Math.abs(az) > 1e-6)) return null;
-    var sg = az > 0 ? 1 : -1, down = -sg, k = sg * hz;
-    var ux = L.uphill[0], uy = L.uphill[1], ox = mv.mid[0], oy = mv.mid[1];
-    var sArt = down > 0 ? mv.range[1] : mv.range[0];
+  /* The flat faces of a mesh, and the two questions floorOpening and
+   * liftHeads ask of them (shared, 2026-12-22): the highest flat face at
+   * (x, y) no higher than z ({ z, col } or null), and whether there is
+   * floor at height fz at (x, y). */
+  function floorProbe(shell) {
     var flats = [];
     for (var i = 0; i < shell.f.length; i++) {
       var f = shell.f[i];
@@ -2199,7 +2216,6 @@
         if (nl > 0 && Math.abs(nz / nl) > RECESS_FLAT) flats.push({ a: A, b: B, c: C, col: shell.c ? shell.c[i] : null });
       }
     }
-    /* The highest flat face at (x, y) no higher than z: { z, col } or null. */
     function under(x, y, z) {
       var best = null;
       for (var q = 0; q < flats.length; q++) {
@@ -2212,6 +2228,16 @@
       var u = under(x, y, fz + RECESS_TOL);
       return !!(u && Math.abs(u.z - fz) <= RECESS_TOL);
     }
+    return { under: under, floorAt: floorAt };
+  }
+
+  function floorOpening(mv, shell) {
+    var L = mv.level, ax = mv.axis, az = ax[2], hz = Math.hypot(ax[0], ax[1]);
+    if (!(hz > 1e-6) || !(Math.abs(az) > 1e-6)) return null;
+    var sg = az > 0 ? 1 : -1, down = -sg, k = sg * hz;
+    var ux = L.uphill[0], uy = L.uphill[1], ox = mv.mid[0], oy = mv.mid[1];
+    var sArt = down > 0 ? mv.range[1] : mv.range[0];
+    var probe = floorProbe(shell), under = probe.under, floorAt = probe.floorAt;
     /* The floor under the car's middle as it comes down past its foot: the
      * first one seen is the room's, and the car is carried on until its
      * deck reaches that height. */
@@ -2228,6 +2254,15 @@
     if (sN === null) return null;
     var aN = k * sN, cx = ox + ux * aN, cy = oy + uy * aN;
     if (floorAt(cx, cy, fz)) return null;              // a floor there: the recess's own business
+    return openingPlate(probe, cx, cy, fz, 'where it comes down');
+  }
+
+  /* The opening in the floor at height fz round (cx, cy), measured out
+   * along the model's x and y until the floor is met, and a plate over it
+   * the floor's own thickness and colour - only if it is a closed
+   * rectangle. { mesh, info }, or { info } with the reason it is not. */
+  function openingPlate(probe, cx, cy, fz, where) {
+    var under = probe.under, floorAt = probe.floorAt;
     var info = { floor: fz, closed: false, why: null };
     function edge(dx, dy) {
       for (var t = OPEN_STEP; t <= OPEN_REACH; t += OPEN_STEP) if (floorAt(cx + dx * t, cy + dy * t, fz)) return t;
@@ -2235,7 +2270,7 @@
     }
     var ex1 = edge(1, 0), ex0 = edge(-1, 0), ey1 = edge(0, 1), ey0 = edge(0, -1);
     if (ex1 === null || ex0 === null || ey1 === null || ey0 === null) {
-      info.why = 'the opening in the floor where it comes down has no edge within ' + OPEN_REACH + ' radii';
+      info.why = 'the opening in the floor ' + where + ' has no edge within ' + OPEN_REACH + ' radii';
       return { info: info };
     }
     var x0 = cx - ex0 + OPEN_STEP * 0.5, x1 = cx + ex1 - OPEN_STEP * 0.5, y0 = cy - ey0 + OPEN_STEP * 0.5, y1 = cy + ey1 - OPEN_STEP * 0.5;
@@ -2244,11 +2279,11 @@
     for (var gi = 0; gi <= M; gi++) {
       var fx = x0 + (x1 - x0) * (0.02 + 0.96 * gi / M), fy = y0 + (y1 - y0) * (0.02 + 0.96 * gi / M);
       for (var gj = 0; gj <= M; gj++) {
-        if (floorAt(fx, y0 + (y1 - y0) * (0.02 + 0.96 * gj / M), fz)) { info.why = 'the opening in the floor where it comes down is not a rectangle'; return { info: info }; }
+        if (floorAt(fx, y0 + (y1 - y0) * (0.02 + 0.96 * gj / M), fz)) { info.why = 'the opening in the floor ' + where + ' is not a rectangle'; return { info: info }; }
       }
       if (!floorAt(fx, y0 - OPEN_STEP * 2, fz) || !floorAt(fx, y1 + OPEN_STEP * 2, fz) ||
           !floorAt(x0 - OPEN_STEP * 2, fy, fz) || !floorAt(x1 + OPEN_STEP * 2, fy, fz)) {
-        info.why = 'the opening in the floor where it comes down is not closed all round'; return { info: info };
+        info.why = 'the opening in the floor ' + where + ' is not closed all round'; return { info: info };
       }
     }
     /* The floor's own thickness and colour, from its edge. */
@@ -2257,16 +2292,235 @@
     if (bot && fz - bot.z > 1e-4 && fz - bot.z < RECESS_SLAB) th = fz - bot.z;
     var col = (at && at.col) || '#5a5f66';
     var mesh = { v: [], f: [], c: [] };
-    /* Its top and its underside; no sides - they would lie on the
-     * opening's own walls. */
+    /* Its top, its underside and its four edges (2026-12-22: without the
+     * edges its top and underside were two loose sheets, a 1 px line
+     * edge-on - interiors.test's NO SHEETS; the edges stand half a step
+     * inside the opening's walls, so they do not fight them). */
     mesh.v.push([x0, y0, fz], [x1, y0, fz], [x1, y1, fz], [x0, y1, fz],
                 [x0, y0, fz - th], [x1, y0, fz - th], [x1, y1, fz - th], [x0, y1, fz - th]);
     mesh.f.push([0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6]);
     mesh.c.push(col, col, shadeHex(col, 0.7), shadeHex(col, 0.7));
+    var edgeCol = shadeHex(col, 0.85);
+    for (var e = 0; e < 4; e++) {
+      var e1 = (e + 1) % 4;
+      mesh.f.push([e, e + 4, e1 + 4], [e, e1 + 4, e1]);
+      mesh.c.push(edgeCol, edgeCol);
+    }
     info.closed = true;
     info.size = [x1 - x0, y1 - y0];
     info.box = [x0, y0, x1, y1];
+    info.thick = th;
     return { mesh: mesh, info: info };
+  }
+
+  /* ---- THE HEAD OF AN INCLINED LIFT FLUSH WITH THE FLOOR OVER IT --------
+   * (2026-12-22)
+   *
+   * Astra, before 1.9.0: arm A's "head stops 37 m down inside a third
+   * opening in the hall floor", and "the ship should ride arm A the whole
+   * way, flush at both ends, like arms B and C". Measured on all nine
+   * cylinders: arm A comes up out of the pod into the hall through a
+   * rectangular opening in the hall's floor (cylinder-m: 250 x 190 m), and
+   * the art's top stop leaves the car's deck 41 m under the floor, with the
+   * bore's roof standing 12 m proud of it at the downhill end of the slot.
+   * It is the arms B and C feet turned over (floorOpening): the art's place
+   * for the car to come up into, open down to the deck under it.
+   *
+   * So the car is carried on UP its incline until its deck is the floor's
+   * height, the opening is plated with the floor's own slab (openingPlate)
+   * and the car's deck cut out of the plate, so at the top she drives
+   * straight off the car onto the hall floor. What of the bore stands over
+   * the floor is taken off level with it (headTrim), and the track bed is
+   * carried on under the car where the art's bore floor stops short of its
+   * new place. Only where the car's whole deck then lies inside the
+   * opening; each refusal says why (lib.heads). Model units, as for the
+   * recesses. */
+  var HEAD_REACH = 0.12;          // the floor over the art's top stop is looked for this high
+  function liftHeads(role, lib) {
+    var list = lib.movers;
+    if (!list || !list.length || !lib.shell) return;
+    var report = [], plates = { v: [], f: [], c: [] }, beds = { v: [], f: [], c: [] }, cuts = [], trims = [];
+    for (var i = 0; i < list.length; i++) {
+      var mv = list[i];
+      if (!mv || !mv.level || !mv.axis) continue;
+      var got = liftHead(mv, lib.shell, beds);
+      report.push(got.info);
+      if (!got.ok) continue;
+      var pb = plates.v.length;
+      got.plate.v.forEach(function (p) { plates.v.push(p); });
+      got.plate.f.forEach(function (f) { plates.f.push(f.map(function (q) { return q + pb; })); });
+      got.plate.c.forEach(function (c) { plates.c.push(c); });
+      cuts.push(got.cut);
+      trims.push(got.trim);
+      var r = mv.range.slice();
+      r[got.up > 0 ? 1 : 0] = got.s;
+      mv.range = r;
+      mv.head = { s: got.s, floor: got.floor, art: got.sArt, thick: got.thick };
+    }
+    lib.heads = report;
+    if (!cuts.length) return;
+    var same = lib.solidShell === lib.shell;
+    function trimmed(m) {
+      var o = m;
+      trims.forEach(function (T) { o = headTrim(o, T); });
+      for (var key in m) if (!(key in o)) o[key] = m[key];
+      return o;
+    }
+    lib.shell = trimmed(lib.shell);
+    lib.solidShell = same ? lib.shell : (lib.solidShell ? trimmed(lib.solidShell) : lib.shell);
+    /* The plates go in, and then the cars' decks are cut out of them. */
+    appendToShell(lib, plates);
+    function cut(m) {
+      var cm = recessCut(m, cuts);
+      for (var key in m) if (!(key in cm)) cm[key] = m[key];
+      return cm;
+    }
+    same = lib.solidShell === lib.shell;
+    lib.shell = cut(lib.shell);
+    lib.solidShell = same ? lib.shell : (lib.solidShell ? cut(lib.solidShell) : lib.shell);
+    appendToShell(lib, beds);
+  }
+
+  function liftHead(mv, shell, beds) {
+    var L = mv.level, ax = mv.axis, az = ax[2], hz = Math.hypot(ax[0], ax[1]);
+    var info = { node: mv.node, built: false, why: null };
+    var fail = function (why) { info.why = why; return { ok: false, info: info }; };
+    if (!(hz > 1e-6) || !(Math.abs(az) > 1e-6)) return fail('not an incline');
+    var sg = az > 0 ? 1 : -1, up = sg, k = sg * hz, tan = L.tan, hw = L.hw;
+    var ux = L.uphill[0], uy = L.uphill[1], px = -uy, py = ux, ox = mv.mid[0], oy = mv.mid[1];
+    function P(a, c, z) { return [ox + ux * a + px * c, oy + uy * a + py * c, z]; }
+    function incline(a) { return L.floorMid + tan * a; }
+    var sArt = up > 0 ? mv.range[1] : mv.range[0];
+    var deckArt = L.top + az * sArt, aMid = k * sArt;
+    var probe = floorProbe(shell), under = probe.under, floorAt = probe.floorAt;
+    /* THE FLOOR OVER IT: out from the car's middle along the model's x and
+     * y, the first flat face higher than the deck and within reach - the
+     * opening's edge in that direction. Three of the four at one height. */
+    var cx = ox + ux * aMid, cy = oy + uy * aMid, seen = [];
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+      for (var t = OPEN_STEP; t <= OPEN_REACH; t += OPEN_STEP) {
+        var u = under(cx + d[0] * t, cy + d[1] * t, deckArt + HEAD_REACH);
+        if (u && u.z > deckArt + RECESS_TOL) { seen.push(u.z); return; }
+      }
+    });
+    var fz = null;
+    seen.forEach(function (z) {
+      var n = seen.filter(function (z2) { return Math.abs(z2 - z) <= RECESS_TOL; }).length;
+      if (n >= 3 && (fz === null || z > fz)) fz = z;
+    });
+    if (fz === null) return fail('no floor over its head within ' + HEAD_REACH + ' radii');
+    if (!(fz - deckArt > RECESS_TOL * 2)) return fail('already flush with the floor at its head');
+    var sN = (fz + RECESS_PROUD - L.top) / az, aN = k * sN;
+    info.rise = fz - deckArt;
+    /* The opening it comes up into, closed with a plate. */
+    var hx = ox + ux * aN, hy = oy + uy * aN;
+    if (floorAt(hx, hy, fz)) return fail('the floor is whole where the car would come up through it');
+    var hole = openingPlate(probe, hx, hy, fz, 'at its head');
+    info.opening = hole.info;
+    if (!hole.mesh) return fail(hole.info.why);
+    var box = hole.info.box;
+    /* The car's whole deck inside the opening, with its clearance. */
+    var corners = [[aN - L.hlDn, -hw], [aN + L.hlUp, -hw], [aN + L.hlUp, hw], [aN - L.hlDn, hw]];
+    for (var q = 0; q < corners.length; q++) {
+      var p = P(corners[q][0], corners[q][1] * (1 + RECESS_GAP / hw), fz);
+      if (p[0] < box[0] || p[0] > box[2] || p[1] < box[1] || p[1] > box[3]) return fail('the car\'s deck at the floor would not fit inside the opening');
+    }
+    /* The deck's hole in the plate (recessCut, through the plate's slab). */
+    var th = hole.info.thick || 0.0027;
+    var cut = { ox: ox, oy: oy, ux: ux, uy: uy, px: px, py: py,
+                a0: aN - L.hlDn - RECESS_GAP, a1: aN + L.hlUp + RECESS_GAP, c0: -hw - RECESS_GAP, c1: hw + RECESS_GAP,
+                z0: fz - th - RECESS_TOL, z1: fz + RECESS_TOL };
+    /* What of the bore stands over the floor: its own walls, in its own
+     * section, between the opening's edges. */
+    var trim = { ox: ox, oy: oy, ux: ux, uy: uy, px: px, py: py, fz: fz + RECESS_PROUD * 2, box: box,
+                 cHalf: hw * GATE_WIDE, axis: ax };
+    /* THE TRACK BED on under the car, uphill of where the art's bore floor
+     * stops, down to its new place: a slab along the incline. */
+    var aBed = null, aTopEnd = aN + L.hlUp, bedNear = [];
+    for (var fi = 0; fi < shell.f.length; fi++) {
+      var F = shell.f[fi], V = [shell.v[F[0]], shell.v[F[1]], shell.v[F[2]]];
+      if (!V[0] || !V[1] || !V[2]) continue;
+      var aa = V.map(function (v2) { return (v2[0] - ox) * ux + (v2[1] - oy) * uy; });
+      var cc = V.map(function (v2) { return (v2[0] - ox) * px + (v2[1] - oy) * py; });
+      if (Math.max.apply(null, aa) < aMid - 0.01 || Math.min.apply(null, aa) > aTopEnd + 0.01) continue;
+      if (Math.max.apply(null, cc) < -0.01 || Math.min.apply(null, cc) > 0.01) continue;
+      bedNear.push(V);
+    }
+    for (var bs = 0; bs <= 200; bs++) {
+      var ab = aMid + (aTopEnd - aMid) * bs / 200, o2 = P(ab, 0, incline(ab) + 0.002), hb = Infinity;
+      for (var nb = 0; nb < bedNear.length; nb++) {
+        var h2 = boomHit(o2, [0, 0, -1], bedNear[nb][0], bedNear[nb][1], bedNear[nb][2]);
+        if (h2 > 0 && h2 < hb) hb = h2;
+      }
+      if (Math.abs(hb - 0.002) < 0.002) aBed = ab; else if (aBed !== null) break;
+    }
+    if (aBed !== null && aTopEnd - aBed > RECESS_GAP) {
+      var bl = aTopEnd - aBed, slope = Math.sqrt(1 + tan * tan);
+      var bAlong = [ux / slope, uy / slope, tan / slope], bUp = [-ux * tan / slope, -uy * tan / slope, 1 / slope];
+      var bm = (aBed + aTopEnd) / 2, bz = incline(bm);
+      pushBox(beds, [ox + ux * bm - bUp[0] * LAND_THICK / 2, oy + uy * bm - bUp[1] * LAND_THICK / 2, bz - bUp[2] * LAND_THICK / 2],
+              bAlong, [px, py, 0], bUp, 0, 0, 0, bl * slope / 2, hw + RECESS_GAP, LAND_THICK / 2, '#5d6369');
+      info.bed = bl;
+    }
+    info.built = true;
+    info.floor = fz;
+    return { ok: true, info: info, s: sN, floor: fz, sArt: sArt, up: up, plate: hole.mesh, cut: cut, trim: trim, thick: th };
+  }
+
+  /* The bore's walls over the floor, taken off level with it: every face
+   * inside the opening's box, within the bore's reach of its line, that
+   * runs along the bore or across its end, is clipped to its part under
+   * the floor (colour and `oi` kept). */
+  function headTrim(m, T) {
+    var v = m.v.slice(), f = [], c = m.c ? [] : null;
+    var keepOi = !!m.oi, oi = keepOi ? [] : null;
+    function keep(fc, col, o) { f.push(fc); if (c) c.push(col); if (keepOi) oi.push(o); }
+    for (var i = 0; i < m.f.length; i++) {
+      var fc = m.f[i], col = m.c ? m.c[i] : null, o = keepOi ? m.oi[i] : -1;
+      var pts = fc.map(function (q) { return m.v[q]; });
+      if (!pts.every(function (p) { return !!p; }) || Math.max(pts[0][2], pts[1][2], pts[2][2]) <= T.fz) { keep(fc, col, o); continue; }
+      var A = pts[0], B = pts[1], C = pts[2];
+      var e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+      var n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      var nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+      if (!(nl > 0)) { keep(fc, col, o); continue; }
+      var along = Math.abs(n[0] * T.axis[0] + n[1] * T.axis[1] + n[2] * T.axis[2]) / nl;
+      if (!(along < TRIM_ALONG || along > TRIM_CAP)) { keep(fc, col, o); continue; }
+      /* Only where what stands over the floor is inside the opening and
+       * within the bore's reach of its line (a long wall face runs the
+       * bore's length; its part over the floor is at the slot). */
+      var over = [];
+      for (var q0 = 0; q0 < 3; q0++) {
+        var r0 = pts[q0], r1 = pts[(q0 + 1) % 3], g0 = r0[2] - T.fz, g1 = r1[2] - T.fz;
+        if (g0 > 0) over.push(r0);
+        if ((g0 < 0 && g1 > 0) || (g0 > 0 && g1 < 0)) {
+          var w = g0 / (g0 - g1);
+          over.push([r0[0] + (r1[0] - r0[0]) * w, r0[1] + (r1[1] - r0[1]) * w, T.fz]);
+        }
+      }
+      var inside = over.every(function (p) {
+        return p[0] >= T.box[0] && p[0] <= T.box[2] && p[1] >= T.box[1] && p[1] <= T.box[3] &&
+               Math.abs((p[0] - T.ox) * T.px + (p[1] - T.oy) * T.py) <= T.cHalf;
+      });
+      if (!inside) { keep(fc, col, o); continue; }
+      /* Keep the part with z <= fz. */
+      var poly = [];
+      for (var q = 0; q < 3; q++) {
+        var p0 = pts[q], p1 = pts[(q + 1) % 3], d0 = p0[2] - T.fz, d1 = p1[2] - T.fz;
+        if (d0 <= 0) poly.push(p0);
+        if ((d0 < 0 && d1 > 0) || (d0 > 0 && d1 < 0)) {
+          var u = d0 / (d0 - d1);
+          poly.push([p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u, T.fz]);
+        }
+      }
+      if (poly.length < 3) continue;
+      var base = v.length;
+      poly.forEach(function (p) { v.push(p); });
+      for (var t = 1; t + 1 < poly.length; t++) keep([base, base + t, base + t + 1], col, o);
+    }
+    var out = { v: v, f: f, c: c };
+    if (keepOi) out.oi = oi;
+    return out;
   }
 
   /* One car's recess: { ok, s, floor, sArt, down, cut, info }, its meshes
@@ -2841,6 +3095,10 @@
       var wl = Math.max(b.wl, hw + RECESS_GAP), wr = Math.max(b.wr, hw + RECESS_GAP);
       var halfA = (wl + wr) / 2, cA = (wr - wl) / 2;
       var zLo = b.zF - tan * GATE_THICK * 0.5 - RECESS_GAP, zHi = b.zR + RECESS_GAP * 0.5;
+      /* Under a head brought up into the floor (liftHeads, 2026-12-22) the
+       * roof over the door is the floor's plate: the door and its housings
+       * stay under the plate's underside, not up through the floor. */
+      if (pair[1] === 'head' && mv.head) zHi = Math.min(zHi, mv.head.floor - (mv.head.thick || 0.0027) - RECESS_GAP * 1.5);
       var halfU = (zHi - zLo) / 2, zM = (zHi + zLo) / 2;
       var n = [ux, uy, 0], across = [px, py, 0], up = [0, 0, 1];
       var o = P(b.a, cA, zM);
@@ -2935,12 +3193,23 @@
       for (var r = 0; r < rec.length; r++) if (rec[r].node === mv.node) why = rec[r].why;
       if (!why || /already flush/.test(why)) continue;
       if (!solid) solid = solidGrid(lib.solidShell || lib.shell, lib.interior);
-      var plan = landingPlan(mv), T = boreTrimSpec(mv, plan), took = [], mine = { v: [], f: [], c: [] };
-      var shell = T ? boreTrim(lib.shell, T, took) : lib.shell, solidM = null, got;
+      var plan = landingPlan(mv), took = [], mine = { v: [], f: [], c: [] }, outside = false;
+      /* A ROOM UNDER THE MOUTH (2026-12-22, chamberPlan): where the bore
+       * out past its door is the station's skin, the landing goes in the
+       * roofed room the art's own foot stop already hangs the car in - the
+       * cylinders' arm A - and nothing of the bore is cut. */
       if (solid && landingOutside(solid, plan, mv.level.hw)) {
+        var room = chamberPlan(mv, lib.shell);
+        if (room && !landingOutside(solid, room, mv.level.hw, room.roof - room.deck - RECESS_GAP)) plan = room;
+        else outside = true;
+      }
+      var T = plan.chamber ? null : boreTrimSpec(mv, plan);
+      var shell = T ? boreTrim(lib.shell, T, took) : lib.shell, solidM = null, got;
+      if (outside) {
         got = { ok: false, info: { node: mv.node, built: false,
                                    why: 'the bore runs on past its foot door through open space: a landing there would be outside the station' } };
       } else got = liftLanding(mv, shell, mine, plan);
+      if (plan.chamber) got.info.chamber = { roof: plan.roof - plan.deck, out: plan.out };
       got.info.trimmed = took.length;
       if (got.ok) {
         if (got.pit) shell = got.pit(shell);
@@ -3036,6 +3305,83 @@
              deck: L.top + az * s, deckDoor: deckDoor, foot: foot,
              ux: L.uphill[0], uy: L.uphill[1], px: -L.uphill[1], py: L.uphill[0],
              ox: mv.mid[0], oy: mv.mid[1] };
+  }
+
+  /* ---- A LANDING IN THE ROOM UNDER THE MOUTH (2026-12-22) ----------------
+   *
+   * Astra, before 1.9.0: "the cylinder stations' arm A lift still ends in
+   * mid-air", and "the ship should ride arm A the whole way, flush at both
+   * ends, like arms B and C". Measured on all nine cylinders: arm A comes
+   * down through the pod's roof, and the art's own foot stop already hangs
+   * the car out of its foot door in a roofed room over the pod (cylinder-m:
+   * 300 x 113 m, its roof 23 m over the car's deck and the pod's ceiling
+   * 40 m under it, open to the pod below). Nothing was built there:
+   * landingPlan pulls the car back to its door, where the landing would be
+   * beside the bore in open space, and the tube past the door is the
+   * station's skin, so it can never be cut back.
+   *
+   * So the car stays out of its door, where the art put it, and comes on
+   * down until its deck is a hull's height under that room's roof
+   * (LAND_HEAD), and the landing is built flush with it in the room. Only
+   * where the art already stands the car out of its door, and the roof is
+   * found level over the whole landing; null otherwise, and the old
+   * refusal stands. The rest - the landing's length, nothing over it, the
+   * car's way down - is liftLanding's, judged as for any other. */
+  var CHAMBER_ROOF = 0.12;       // the room's roof is found within this over the art's deck
+  function chamberPlan(mv, shell) {
+    var plan = landingPlan(mv), L = mv.level, az = mv.axis[2], k = plan.k;
+    var deckArt = L.top + az * plan.sArt, aArt = k * plan.sArt - L.hlDn;
+    if (!(aArt < plan.aDoor - LAND_FIX)) return null;
+    var ux = plan.ux, uy = plan.uy, px = plan.px, py = plan.py, ox = plan.ox, oy = plan.oy;
+    function P(a, c, z) { return [ox + ux * a + px * c, oy + uy * a + py * c, z]; }
+    /* As far down the incline as the car could go and a whole landing past
+     * it: the roof is wanted over all of that. */
+    var aFar = aArt - CHAMBER_ROOF / Math.max(L.tan, 1e-6) - LAND_MAX - 0.01;
+    var flat = [];
+    for (var i = 0; i < shell.f.length; i++) {
+      var f = shell.f[i];
+      for (var j = 1; j + 1 < f.length; j++) {
+        var A = shell.v[f[0]], B = shell.v[f[j]], C = shell.v[f[j + 1]];
+        if (!A || !B || !C) continue;
+        if (Math.max(A[2], B[2], C[2]) < deckArt || Math.min(A[2], B[2], C[2]) > deckArt + CHAMBER_ROOF) continue;
+        var e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+        var nz = e1[0] * e2[1] - e1[1] * e2[0];
+        var nl = Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], nz);
+        if (!(nl > 0) || Math.abs(nz / nl) <= RECESS_FLAT) continue;
+        var as = [A, B, C].map(function (v) { return (v[0] - ox) * ux + (v[1] - oy) * uy; });
+        if (Math.max.apply(null, as) < aFar || Math.min.apply(null, as) > aArt) continue;
+        flat.push([A, B, C]);
+      }
+    }
+    /* THE ROOF: straight up from the art's deck height, across the pad, at
+     * every step down the stretch until the room ends (no roof, or another
+     * height: its far wall). One level, and over the car's new place and a
+     * whole shortest landing past it. */
+    var roof = null, aEnd = aArt;
+    for (var a = aArt - 0.002; a >= aFar; a -= 0.004) {
+      var row = null, ok = true;
+      for (var fc = -1; fc <= 1 && ok; fc++) {
+        var o = P(a, fc * L.hw * 0.6, deckArt + 1e-5), best = Infinity;
+        for (var q = 0; q < flat.length; q++) {
+          var h = boomHit(o, [0, 0, 1], flat[q][0], flat[q][1], flat[q][2]);
+          if (h > 0 && h < best) best = h;
+        }
+        if (!isFinite(best)) { ok = false; break; }
+        var z = deckArt + 1e-5 + best;
+        if ((row !== null && Math.abs(z - row) > RECESS_TOL * 2) || (roof !== null && Math.abs(z - roof) > RECESS_TOL * 2)) ok = false;
+        else row = row === null ? z : Math.min(row, z);
+      }
+      if (!ok) break;
+      roof = roof === null ? row : Math.min(roof, row);
+      aEnd = a;
+    }
+    if (roof === null) return null;
+    var deck = Math.min(deckArt, roof - LAND_HEAD - RECESS_GAP);
+    var s = (deck - L.top) / az, aEdge = k * s - L.hlDn;
+    if (!(aEdge - LAND_MIN >= aEnd - 1e-9)) return null;
+    plan.s = s; plan.deck = deck; plan.aEdge = aEdge; plan.out = plan.aDoor - aEdge;
+    plan.chamber = true; plan.roof = roof; plan.deckArt = deckArt;
+    return plan;
   }
 
   /* The part of the bore taken away past its foot door: null where there
@@ -3154,10 +3500,12 @@
    * deck to 100 m over it (under the Syndicate's ceiling, 95 m up, and
    * the open space over arm A starts 40 m up), by which kind of open
    * cell is in the majority. */
-  function landingOutside(solid, plan, cW) {
-    var nOut = 0, nIn = 0;
+  /* `high`, where given, is how far over the deck to judge: a landing in
+   * a roofed room (chamberPlan) is judged under its roof, not through it. */
+  function landingOutside(solid, plan, cW, high) {
+    var nOut = 0, nIn = 0, H = typeof high === 'number' && high > 0 ? Math.min(high, 0.075) : 0.075;
     for (var fa = 0; fa <= 6; fa++) for (var fc = -2; fc <= 2; fc++) for (var fz = 0; fz <= 8; fz++) {
-      var a = plan.aEdge - LAND_MAX * fa / 6, c = cW * fc / 2, z = plan.deck + 0.075 * fz / 8;
+      var a = plan.aEdge - LAND_MAX * fa / 6, c = cW * fc / 2, z = plan.deck + H * fz / 8;
       var st = solidityAt(solid, plan.ox + plan.ux * a + plan.px * c, plan.oy + plan.uy * a + plan.py * c, z);
       if (st === SOLID_OUT) nOut++;
       else if (st === SOLID_IN) nIn++;
@@ -3173,7 +3521,8 @@
     var ox = plan.ox, oy = plan.oy, hw = L.hw;
     function P(a, c, z) { return [ox + ux * a + px * c, oy + uy * a + py * c, z]; }
     var s = plan.s, aEdge = plan.aEdge, deck = plan.deck, aDoor = plan.aDoor;
-    if (plan.out > LAND_OUT) return fail('the bore\'s roof is too low over the deck at its foot door: the car would stand ' +
+    /* (In a room under the mouth the art itself stands the car this far out.) */
+    if (!plan.chamber && plan.out > LAND_OUT) return fail('the bore\'s roof is too low over the deck at its foot door: the car would stand ' +
                                          Math.round(plan.out / LAND_OUT * 100) + '% of the most it may out of it');
     /* As wide as the pad and a margin, but no wider than the door it
      * comes out of: the bore's lip is left round the door. */
@@ -3233,7 +3582,14 @@
     var wayStep = 0.004, inWay = [];
     for (var wa = aEdge; wa < aDoor - 1e-9; wa += wayStep) {
       var wb = Math.min(aDoor, wa + wayStep);
-      var wayBox = { a0: wa, a1: wb, c0: -hw * 0.98, c1: hw * 0.98, z0: incline(wb) + RECESS_GAP, z1: plan.deckDoor + RECESS_GAP };
+      /* The deck at the door is the most the car ever stands over a slice.
+       * Coming down into a room under the mouth (chamberPlan) it is lower
+       * by the time it is over each one, and the art's own travel already
+       * took it as far as the art's foot stop: only the rest of the way,
+       * under that deck, is new (the bore's lip round the mouth, narrower
+       * than the car, is one the art's car has always run past). */
+      var wayTop = plan.chamber ? Math.min(plan.deckArt, plan.deckDoor - L.tan * (aDoor - wb)) : plan.deckDoor;
+      var wayBox = { a0: wa, a1: wb, c0: -hw * 0.98, c1: hw * 0.98, z0: incline(wb) + RECESS_GAP, z1: wayTop + RECESS_GAP };
       for (var w2 = 0; w2 < near.length; w2++) {
         if (inWay.indexOf(near[w2]) < 0 && !boreOwn(near[w2]) && recessTriBox(near[w2], wayBox)) inWay.push(near[w2]);
       }
@@ -3337,7 +3693,39 @@
     /* HELD UP: columns to a floor in reach under the outer corners, else a
      * brace from each outer corner back to under the mouth. */
     var base = deck - RECESS_PROUD - LAND_THICK, colW = Math.min(0.004, hw * 0.12), cols = 0;
-    [-1, 1].forEach(function (side) {
+    /* IN A ROOM UNDER THE MOUTH, BEAMS TO ITS WALLS (2026-12-22). Under
+     * the cylinders' arm A landing the floor is the pod's, 380 m down
+     * through the open ceiling: columns would be towers standing in the
+     * pod, a brace would hang from nothing. The room's side walls are a
+     * few metres past the plate's kerbs, so beams run across under the
+     * plate from wall to wall, at its outer end and its middle. Only
+     * where both walls are found close; otherwise as for any landing. */
+    var beams = 0;
+    if (plan.chamber) {
+      var reachW = Math.max(0.02, cW), spans = [];
+      [a0 + colW, (a0 + a1) / 2].forEach(function (aa) {
+        var w = [-1, 1].map(function (side) {
+          var o = P(aa, side * (cW - colW), base - colW), best = Infinity, d = [side * px, side * py, 0];
+          for (var t = 0; t < shell.f.length; t++) {
+            var F = shell.f[t];
+            for (var j2 = 1; j2 + 1 < F.length; j2++) {
+              var h = boomHit(o, d, shell.v[F[0]], shell.v[F[j2]], shell.v[F[j2 + 1]]);
+              if (h > 0 && h < best) best = h;
+            }
+          }
+          return best < reachW ? cW - colW + best : null;
+        });
+        if (w[0] !== null && w[1] !== null) spans.push([aa, w[0], w[1]]);
+      });
+      if (spans.length === 2) {
+        spans.forEach(function (sp) {
+          var cMid = (sp[2] - sp[1]) / 2, half = (sp[1] + sp[2]) / 2;
+          pushBox(add, P(sp[0], cMid, base - colW * 0.8), along, across, up, 0, 0, 0, colW, half, colW * 0.8, strut);
+          beams++;
+        });
+      }
+    }
+    if (!beams) [-1, 1].forEach(function (side) {
       var cc = side * (cW - colW), aa = a0 + colW;
       var o = P(aa, cc, base - 1e-5), best = Infinity;
       for (var t = 0; t < shell.f.length; t++) {
@@ -3365,6 +3753,7 @@
     info.len = len;
     info.out = plan.out;
     info.columns = cols;
+    info.beams = beams;
     return { ok: true, info: info, pit: pit,
              landing: { s: s, art: plan.sArt, deck: deck, a0: a0, a1: a1, len: len, hw: cW } };
   }
@@ -3874,7 +4263,9 @@
    * flush with the deck plate". Sim seatRide's rideHome is the same stop,
    * so a called car leaves from where it was drawn. */
   function moverRest(mv) {
-    var low = mv.foot || mv.landing;
+    /* Flush into the floor at its head first (liftHeads, 2026-12-22): its
+     * empty slot would be a hole in that floor (Sim seatRide's rideHome). */
+    var low = mv.head || mv.foot || mv.landing;
     return low && typeof low.s === 'number' ? low.s : 0;
   }
   function moverPose(mv, frame, radiusKm) {
@@ -22850,6 +23241,47 @@
     return out;
   }
 
+  /* YOUR CRAFT ON THE CARRIER'S BERTHS (2026-12-22). Astra: "launch 2x M
+   * hulls at a time". The M hulls of your fleet berthed at the port she is
+   * docked at, as hangarCraft's S hulls are, one to a berth, forward first:
+   * each in her own model at her own fitted length, stood on her gear on
+   * the platform, nose forward, and carried up and down with it. */
+  function berthCraft(ship, plan) {
+    var G = global.Game, out = [];
+    if (!G || !G.fleet || !ship.docked || !plan.launch) return out;
+    var HL = global.Combat && global.Combat.HULLS;
+    var lb = plan.launch, b0 = lb.berths[0], L = lb.spec || {};
+    var room = { w: b0.x1 - b0.x0, l: b0.z1 - b0.z0, h: Math.min(L.head || Infinity, (L.drop || Infinity) - (L.slab || 0)) - 0.05 };
+    G.fleet.forEach(function (r) {
+      var h = HL && HL[r.hullId];
+      if (out.length >= lb.berths.length || r.port !== ship.docked || !h || h.size !== 'M') return;
+      var st = berthMesh(r.hullId);
+      /* Folded (ShipDeck.stowMesh) she still has to fit the berth: one
+       * that is narrower than the widest folded M hull leaves her out. */
+      if (!st || st.size.w > room.w || st.size.l > room.l || st.size.h > room.h) return;
+      out.push({ mesh: st.mesh, hullId: r.hullId, id: r.id });
+    });
+    return out;
+  }
+  /* An M hull as she stands on a berth: at her own length, her gear's
+   * feet at y 0, folded for stowage (2026-12-23, ShipDeck.STOW), and her
+   * size so. Cached on her model per hull, since two hulls can share one. */
+  function berthMesh(hullId) {
+    var HL = global.Combat && global.Combat.HULLS, h = HL && HL[hullId], F = global.HullFit || {}, SD = global.ShipDeck;
+    var lib = h && libHull(HULL_ASSIGN[h.mesh] || HULL_ASSIGN.courier);
+    if (!lib) return null;
+    var len = (F[hullId] && F[hullId].len) || CRAFT_LEN, key = hullId + '@' + len;
+    lib._berth = lib._berth || {};
+    if (!lib._berth[key]) {
+      var minY = Infinity;
+      lib.v.forEach(function (v) { if (v[1] < minY) minY = v[1]; });
+      var m = { v: lib.v.map(function (v) { return [v[0] * len, (v[1] - minY) * len, v[2] * len]; }), f: lib.f, c: lib.c };
+      if (SD && SD.stowMesh) m = SD.stowMesh(m, hullId);
+      lib._berth[key] = { mesh: m, size: SD && SD.meshSize ? SD.meshSize(m) : { w: 0, h: 0, l: 0 } };
+    }
+    return lib._berth[key];
+  }
+
   /* THE RAMP'S COLOURS (2026-12-12, Astra's Crawler airlock playtest).
    * `plan.palette` is the palette's NAME ('civil', 'navy', ...), and the
    * ramp was handed that string as its palette: every `pal.x` on it was
@@ -22951,6 +23383,19 @@
       var tp = d.plan.tram;
       if (tp) parts.push({ mesh: d.meshes.tram, off: [tp.x || 0, d.plan.deckY[tp.deck || 'junction'], tz] });
       if (d.plan.hangarPads) hangarCraft(ship, d.plan).forEach(function (pc) { parts.push(pc); });
+      /* THE LAUNCH DECK (shipdeck.js launchBay, 2026-12-22): each berth's
+       * platform where its elevator has it, what stands on it with it, and
+       * the hoist where it is. */
+      if (d.plan.launch && d.meshes.launch && SD.berthTop) {
+        var lb = d.plan.launch, craft = berthCraft(ship, d.plan);
+        lb.berths.forEach(function (b, bi) {
+          var by = SD.berthTop(d.plan, bi);
+          parts.push({ mesh: d.meshes.launch.platforms[bi], off: [0, by, 0] });
+          var bc = craft[bi];
+          if (bc) parts.push({ mesh: bc.mesh, off: [(b.x0 + b.x1) / 2, by, (b.z0 + b.z1) / 2] });
+        });
+        parts.push({ mesh: d.meshes.launch.hoist, off: [0, SD.hoistY(d.plan), 0] });
+      }
     }
     /* THE WAYS INTO ANOTHER SPACE (2026-12-12, Astra's tram playtest): the
      * tram platforms' gates and the escape trunks' hatches as open as they
@@ -23650,7 +24095,7 @@
     BOLT_MIN_W: BOLT_MIN_W, BOLT_MAX_W: BOLT_MAX_W, BOLT_SEGS: BOLT_SEGS,
     SHIP_LEN: SHIP_LEN, TRUE_LEN: TRUE_LEN, hullLength: hullLength,
     BRIDGE: BRIDGE, bridgeSpec: bridgeSpec, bridgeFrame: bridgeFrame, bridgeCutMesh: bridgeCutMesh,
-    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, LIFT_HEAD: LIFT_HEAD, liftHeadMesh: liftHeadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, hullRayX: hullRayX, hullWindowsOutside: hullWindowsOutside, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch,
+    hullFit: hullFit, cockpitAt: cockpitAt, rampExterior: rampExterior, rampParts: rampParts, roomRamp: roomRamp, rampPalette: rampPalette, hatchModel: hatchModel, hullSegmentHit: hullSegmentHit, outpostMesh: outpostMesh, droneMesh: droneMesh, rockPadMesh: rockPadMesh, LIFT_HEAD: LIFT_HEAD, liftHeadMesh: liftHeadMesh, hullSolidOf: hullSolidOf, hullFitter: hullFitter, hullRayX: hullRayX, hullWindowsOutside: hullWindowsOutside, outsidePlan: outsidePlan, hangarSpec: hangarSpec, groundPatch: groundPatch, berthCraft: berthCraft, berthMesh: berthMesh,
     OUTSIDE_CROUCH: OUTSIDE_CROUCH,
     drawAttitudeLadder: unblurred(drawAttitudeLadder),
     drawFlightPathMarker: drawFlightPathMarker,

@@ -280,6 +280,23 @@ void main() {
   'use strict';
   var S = window.StarSurface;
   var $ = function (id) { return document.getElementById(id); };
+  /* THE WAY OUT COMES FIRST (2026-12-23). Opened over the game from the
+   * galaxy chart, this page holds the keyboard, so its own Escape and its
+   * back button are the only way back. They were wired near the end of
+   * this script, after the WebGL 2 context and the shader, and both of
+   * those return early when they fail: on the Crawler "view star" left a
+   * page with no button and a dead Escape over the game, and nothing to do
+   * but kill it. So they are wired before anything that can fail. */
+  function closeView() {
+    if (window.parent && window.parent !== window) window.parent.postMessage({ starview: 'close' }, '*');
+  }
+  if (window.parent && window.parent !== window) {
+    $('closeV').style.display = 'block';
+    $('closeV').onclick = closeView;
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !(e.target && e.target.tagName === 'INPUT' && e.target.type === 'text')) { e.preventDefault(); closeView(); }
+    });
+  }
   var canvas = $('c');
   var gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   function fail(msg) { var e = $('err'); e.style.display = 'flex'; e.textContent = msg; }
@@ -641,9 +658,6 @@ void main() {
     else note = '<b>' + st.real.name + '</b> as the game has it' + (GAME.sys ? ', in ' + GAME.sys : '') + '. Mass, size, temperature, metals and age are the real ones.';
     $('realNote').innerHTML = note;
   }
-  function closeView() {
-    if (window.parent && window.parent !== window) window.parent.postMessage({ starview: 'close' }, '*');
-  }
   if (GAME) {
     $('realBox').style.display = '';
     $('titleT').textContent = 'Star close-up';
@@ -655,13 +669,6 @@ void main() {
       $('realStars').appendChild(b);
     });
     $('realBack').onclick = function () { loadGame(realIx); };
-  }
-  if (window.parent && window.parent !== window) {
-    $('closeV').style.display = 'block';
-    $('closeV').onclick = closeView;
-    window.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !(e.target && e.target.tagName === 'INPUT' && e.target.type === 'text')) { e.preventDefault(); closeView(); }
-    });
   }
 
   /* ---- UI ---- */

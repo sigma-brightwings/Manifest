@@ -448,7 +448,7 @@
    * the drops were re-measured to put her airlock deck under her plating
    * (navaldeck.js NAVAL): the Capital's main deck 25.3 m under her bridge,
    * the Carrier's hangar deck 25.4 m, now straight under her flight deck. */
-  TOWER.capital = 25.3; TOWER.carrier = 25.4;
+  TOWER.capital = 25.3;  /* The Carrier keeps her 43.6 m: she stays 300 m (2026-12-23). */
   var LOBBY_L = 1.8, LOBBY_HW = 1.0;
   /* A LONGER LOBBY WHERE THE SHAFT HAS TO GO FURTHER AFT (2026-11-02).
    * Astra: "fit the lift in the crawler to the hull". The car sits straight
@@ -475,6 +475,31 @@
   var TOWER_GLASS = { capital: true, carrier: true };
   var GLASS_SILL = 0.85, GLASS_HEAD = 0.25;
   function liftSpeed(hullId) { return LIFT_FAST[hullId] || LIFT_SPEED; }
+  /* THE LIFT'S STOPS, as its panel lists them (main.js drawLiftPanel,
+   * 2026-12-22): every deck the car stops at, top to bottom, by the name
+   * the deck readout uses, `here` on the one `at` names. A plan with
+   * `liftSides` (a deck where the car opens on two berths, fore and aft)
+   * lists that deck once a side, `side` +1 forward and -1 aft. */
+  function liftStops(plan, at) {
+    if (!plan || !plan.deckOrder || !plan.deckY) return [];
+    var names = plan.deckName || {};
+    var order = plan.deckOrder.slice().sort(function (a, b) { return plan.deckY[b] - plan.deckY[a]; });
+    var out = [];
+    order.forEach(function (dk) {
+      var nm = names[dk] || DECK_NAME[dk] || dk, sides = plan.liftSides && plan.liftSides[dk];
+      if (sides && sides.length) {
+        sides.forEach(function (sd) {
+          out.push({ to: dk, side: sd.side, name: nm + '  ·  ' + sd.name, y: plan.deckY[dk], here: dk === at && sd.side === (plan.liftAt || {})[dk] });
+        });
+      } else out.push({ to: dk, name: nm, y: plan.deckY[dk], here: dk === at });
+    });
+    /* At a two-sided deck, "here" is the side you walked in on; with none
+     * known, the first. */
+    if (at && !out.some(function (r) { return r.here; })) {
+      for (var i = 0; i < out.length; i++) if (out[i].to === at) { out[i].here = true; break; }
+    }
+    return out;
+  }
   var DECK_H = 3.2;                        // main deck to the junction below it
   var PLAT_L = 3.2, PLAT_HW = 1.8;         // tram platforms
   var TRAM_HW = 1.3, TRAM_L = 3.0, TRAM_SPEED = 8.0;
@@ -1582,6 +1607,18 @@
         deckY = nv.deckY; deckOrder = nv.deckOrder; deckAll = nv.deckAll; tram = nv.tram; hangarPads = nv.hangarPads;
         out.naval = nv.naval; out.deckName = nv.deckName; out.hangarY = nv.hangarY; out.drive = null;
       }
+      /* The Carrier's launch deck and stowage (launchBay, 2026-12-22). */
+      if (nv && LAUNCH[opts.hullId]) {
+        var lbay = launchBay({ hullId: opts.hullId, deckY: deckY, rooms: rooms, doors: doors, items: items, fit: opts.fit });
+        if (lbay && lbay.refused) out.launchRefused = lbay.refused;
+        else if (lbay) {
+          out.launch = lbay;
+          out.deckName = out.deckName || {};
+          for (var lk in lbay.deckName) out.deckName[lk] = lbay.deckName[lk];
+          if (deckAll.indexOf('stowage') < 0) deckAll.push('stowage');
+          deckAll.sort(function (a, b) { return deckY[b] - deckY[a]; });
+        }
+      }
     }
     /* THE ENGINEERING FLAT (2026-11-23): the L hulls and the Crawler, a deck
      * under her own with her reactor. No lift goes there: ladders and
@@ -1628,6 +1665,13 @@
        * the seat onto her one deck, which walks as it always did (no deck
        * name: the cockpit is seen through its door from it, shipWalkClip). */
       if (!decked) { out.decks.bridge = out.decks.main; out.decks.main.deck = undefined; }
+      /* Her wells and her hoist's square are not floor (launchBlocked). */
+      if (out.launch) ['main', 'stowage'].forEach(function (dk) {
+        var v = out.decks[dk];
+        if (!v) return;
+        var prev = v.blocked, lbk = launchBlocked(out, dk);
+        v.blocked = function (x, z) { return !!(prev && prev(x, z)) || lbk(x, z); };
+      });
     }
     return out;
   }
@@ -1837,6 +1881,501 @@
       }
     });
   }
+  /* ---- THE CARRIER'S LAUNCH DECK (2026-12-22) -------------------------------
+   * Astra: "On the carrier, there is supposed to be an internal flight deck
+   * with 2 berths which carry the ship down an elevator and into the ship
+   * interior for storage. The idea is to be able to launch 2x M hulls at a
+   * time. The internal lifts for walking around will need to be given a
+   * panel that has you select which deck of the ship (and since that lift
+   * can be on either side of the launch decks, which berth.)"
+   *
+   * Her decks fill a 28 m band down her middle (navaldeck.js, hw 14), and
+   * her hangar deck is 7.6 m high: an M hull is 8-10 m on her gear and up
+   * to 27 m across, so none stands in it. Measured with her hull fitter,
+   * her plating runs on 28 m to port of that band, from her keel to her
+   * deck, the whole of her length, and nothing is built there. So the
+   * launch deck is there, on her hangar deck's level, and the stowage
+   * under it:
+   *
+   *        bow
+   *         ▲     ┌──────────────┐
+   *               │   BERTH 1    │  a platform, 28 x 38 m, over its well
+   *               ├──────────────┤
+   *   hangar bay ═╪═  gallery  ▣ │  ▣ the hoist, between the berths
+   *               ├──────────────┤
+   *               │   BERTH 2    │
+   *               └──────────────┘
+   *     (port side, launch doors in her side wall)
+   *
+   * Each berth is an elevator: its platform is flush with the launch
+   * deck's floor at the top of its travel and with the stowage floor at
+   * the bottom, and carries what stands on it. You walk in from the hangar
+   * bay through a doorway in its port wall onto the gallery between the
+   * two wells; a console at each well's edge sends its platform down or
+   * up; the HOIST in the middle of the gallery is the walking lift, its
+   * gates fore and aft, so its panel (main.js openLiftPanel) lists each
+   * deck once a side: which berth you step out facing. In stowage the
+   * floor is one hall, and you walk among what is stowed.
+   *
+   * All of it in the plan's metres off her own airlock deck's floor
+   * (`deckY.main`, which is the hangar deck's): `x0`..`x1` the bay's walls
+   * (her plating is at x -72.4 at the keel, the band's port wall at
+   * -43.4), so at 300 m a platform is 28 m across: every M hull but the
+   * Corsair Runner (40 m over her wings) and the Syndicate Heavy (30 m)
+   * stands on one. At 270 m (measured 2026-12-22, her length asked for)
+   * it is 23.8 m and six do as they are; the other four fold for it
+   * (STOW, 2026-12-23). `zMid` the gallery's middle, opposite her middle hangar bay;
+   * `drop` from the launch deck's floor to the stowage floor (her keel is
+   * 11.12 m under it: 0.3 m of floor between), `head` from the launch
+   * deck's floor to its deckhead (her deck plating 13.1 m over it). */
+  var LAUNCH = {
+    carrier: { x0: -72.0, x1: -43.75, zMid: -52.5, gallery: 7.0, berthL: 38, gap: 0.4, edge: 0.15,
+               drop: 10.82, head: 12.7, hoist: { x: -58.5, hw: 1.5 }, slab: 0.3 }
+  };
+  var BERTH_SPEED = 1.4;                   // m/s, a platform at full travel
+  var HOIST_SPEED = 2.0;                   // m/s, the hoist
+  var PLATFORM_T = 0.25;                   // a platform's thickness under its deck
+  /* The two berths' names, forward first: what the consoles, the hoist's
+   * panel and the placards call them. */
+  var BERTH_NAME = ['Berth 1', 'Berth 2'];
+
+  /* FOLDED FOR THE BERTHS (2026-12-23). At 270 m a berth is 23.8 m across
+   * and four M hulls are wider: the Heron Heavy Shuttle (27.3 m), the
+   * Enforcer (26.5), the Syndicate Heavy (30.3) and the Corsair Runner
+   * (40). Astra: "split the M class into M light or M heavy, or make the
+   * ones that don't fit like the F35C or FA18 navy variant with folding or
+   * telescoping surfaces to fit into the space of the M class berths."
+   * They fold: M stays one class, and only what stands on a berth changes.
+   *
+   * Per hull, in metres at her own length, steps taken in order, each on
+   * both sides of her:
+   *   { at: h, fold: deg }  everything outboard of |x| = h swings up `deg`
+   *                         about the top of her at that line: a carrier
+   *                         jet's wing fold. Thin wings that only stick out
+   *                         a little (the Heron, the Enforcer, the Heavy).
+   *   { at: h, slide: d }   everything outboard of |x| = h slides d inboard,
+   *                         into the panel inside it: a telescoping wing.
+   *                         The Runner's wings run 14 m out from her body,
+   *                         and folded up they would stand 15 m tall, over
+   *                         any deckhead: they telescope, in three sections
+   *                         (the same line twice), and the pod on her
+   *                         starboard wing moves in first.
+   * Every triangle crossing a hinge is cut on it first, so the fold is at
+   * the hinge and not a slope from her body to her tip. STOW_W is the
+   * widest any M hull stands stowed, the Mule's beam (she needs no
+   * folding), and the folded four come in under it: a berth narrower
+   * than it leaves one out (at 270 m it is 23.8). */
+  var STOW = {
+    heavyshuttle:  [{ at: 10.5, fold: 90 }],
+    enforcer:      [{ at: 9.0, fold: 90 }],
+    enforcerheavy: [{ at: 10.5, fold: 96 }],
+    runner:        [{ at: 7.5, slide: 1.3 }, { at: 11.25, slide: 3.7 }, { at: 11.25, slide: 3.7 }]
+  };
+  var STOW_W = 23.3;
+  /* Cut every triangle of `m` ({ v, f, c }) on the plane x = s * h. New
+   * vertices on an edge are shared by both sides' triangles. */
+  function stowCut(m, s, h) {
+    var v = m.v.slice(), f = [], c = [], edge = {};
+    function side(i) { var d = s * v[i][0] - h; return d > 1e-6 ? 1 : d < -1e-6 ? -1 : 0; }
+    function at(i, j) {
+      var key = i < j ? i + ',' + j : j + ',' + i;
+      if (edge[key] !== undefined) return edge[key];
+      var a = v[i], b = v[j], t = (s * h - a[0]) / (b[0] - a[0]);
+      v.push([s * h, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+      return (edge[key] = v.length - 1);
+    }
+    m.f.forEach(function (tri, k) {
+      var sd = tri.map(side);
+      if (Math.min.apply(null, sd) >= 0 || Math.max.apply(null, sd) <= 0) { f.push(tri); c.push(m.c[k]); return; }
+      [1, -1].forEach(function (want) {
+        var poly = [];
+        for (var q = 0; q < 3; q++) {
+          var i = tri[q], j = tri[(q + 1) % 3], si = sd[q], sj = sd[(q + 1) % 3];
+          if (si === want || si === 0) poly.push(i);
+          if (si * sj < 0) poly.push(at(i, j));
+        }
+        for (var r = 1; r + 1 < poly.length; r++) { f.push([poly[0], poly[r], poly[r + 1]]); c.push(m.c[k]); }
+      });
+    });
+    return { v: v, f: f, c: c };
+  }
+  /* One step on one side: cut, then move what is outboard (by its
+   * triangles: a vertex on the hinge is copied, the inboard side keeps it). */
+  function stowStep(m, st, s) {
+    var h = st.at;
+    m = stowCut(m, s, h);
+    var v = m.v, out = [], copy = {}, hy = -Infinity, near = -Infinity;
+    m.f.forEach(function (tri) {
+      var cx = (v[tri[0]][0] + v[tri[1]][0] + v[tri[2]][0]) / 3;
+      out.push(s * cx > h);
+    });
+    m.f.forEach(function (tri, k) {
+      if (!out[k]) return;
+      tri.forEach(function (i) {
+        if (Math.abs(s * v[i][0] - h) < 1e-6) hy = Math.max(hy, v[i][1]);
+        else if (s * v[i][0] - h < 1) near = Math.max(near, v[i][1]);
+      });
+    });
+    if (!isFinite(hy)) hy = near;
+    var th = (st.fold || 0) * Math.PI / 180, co = Math.cos(th), si = Math.sin(th);
+    function moved(p) {
+      if (st.slide) return [p[0] - s * st.slide, p[1] + 0.04, p[2]];
+      var a = s * p[0] - h, b = p[1] - hy;
+      return [s * (h + a * co - b * si), hy + a * si + b * co, p[2]];
+    }
+    var nv = v.slice();
+    var f = m.f.map(function (tri, k) {
+      if (!out[k]) return tri;
+      return tri.map(function (i) {
+        if (copy[i] === undefined) { nv.push(moved(v[i])); copy[i] = nv.length - 1; }
+        return copy[i];
+      });
+    });
+    return { v: nv, f: f, c: m.c };
+  }
+  /* Her mesh as she stands on a berth: `m` in metres at her own length
+   * ({ v, f, c }), returned folded (a new mesh; `m` is not touched), or `m`
+   * itself when she needs no folding. */
+  function stowMesh(m, hullId) {
+    var steps = STOW[hullId];
+    if (!steps) return m;
+    steps.forEach(function (st) { m = stowStep(stowStep(m, st, 1), st, -1); });
+    /* Only the vertices a triangle still uses: what was moved is left
+     * behind where it was, and would count in her size. */
+    var map = {}, v = [];
+    var f = m.f.map(function (tri) {
+      return tri.map(function (i) {
+        if (map[i] === undefined) { map[i] = v.length; v.push(m.v[i]); }
+        return map[i];
+      });
+    });
+    return { v: v, f: f, c: m.c };
+  }
+  /* Her extent, { w, h, l } in metres, of a mesh in metres. */
+  function meshSize(m) {
+    var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    m.v.forEach(function (p) { for (var k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; } });
+    return { w: hi[0] - lo[0], h: hi[1] - lo[1], l: hi[2] - lo[2] };
+  }
+
+  /* FITTED TO HER (2026-12-22). Astra, asked whether the Carrier keeps her
+   * 300 m: "Do something in between." Her size may change again, so the
+   * bay is not a set of numbers for one length: it is measured into her
+   * hull (`fit`, render.js hullFitter) wherever she is drawn - her port
+   * plating, her keel and her deck plating, sampled along the bay's
+   * length - opposite her middle hangar bay, beside her deck band. The
+   * numbers in LAUNCH are the fallback with no fitter (they are what this
+   * measures at 300 m). Too small for an M hull, and there is no bay: the
+   * plan says why (`launchRefused`). */
+  var M_HULL_MIN = { width: 14.9, height: 8.7 };   // the narrowest and lowest M hull (Sump, Hawser)
+  function launchFit(c, base) {
+    var L = {}, k;
+    for (k in base) L[k] = base[k];
+    L.hoist = { x: base.hoist.x, hw: base.hoist.hw };
+    var bay = c.rooms.filter(function (r) {
+      return r.deck === 'main' && r.kind === 'naval' && r.sub === 'hangar';
+    }).sort(function (a, b) { return a.z0 - b.z0; });
+    var mid = bay[Math.floor(bay.length / 2)];
+    if (!mid) return { why: 'no hangar bay to walk in from' };
+    L.zMid = (mid.z0 + mid.z1) / 2;
+    L.x1 = mid.x0 - 0.35;
+    var fit = c.fit;
+    if (fit && fit.inside) {
+      var fy = c.deckY.main, half = L.gallery / 2 + L.gap + L.berthL + L.edge;
+      var zs = [], xs = [L.x1 - 2, L.x1 - 8, L.x1 - 14];
+      for (var z = L.zMid - half; z <= L.zMid + half + 1e-6; z += half / 4) zs.push(z);
+      /* Her keel and deck plating over the bay: the highest bottom and the
+       * lowest top found, a hand's width in. */
+      var bot = -Infinity, top = Infinity, port = -Infinity;
+      zs.forEach(function (zz) {
+        xs.forEach(function (xx) {
+          var lo = null, hi = null;
+          for (var y = fy - 20; y <= fy + 20; y += 0.05) if (fit.inside(xx, y, zz)) { if (lo === null) lo = y; hi = y; }
+          if (lo === null || lo > fy || hi < fy) { bot = Infinity; return; }
+          bot = Math.max(bot, lo); top = Math.min(top, hi);
+        });
+        /* Her port plating, at the keel, the floor and the deckhead. */
+        [fy - 8, fy, fy + 8].forEach(function (yy) {
+          var xo = null;
+          for (var x = L.x1; x > L.x1 - 60; x -= 0.05) { if (fit.inside(x, yy, zz)) xo = x; else if (xo !== null) break; }
+          port = Math.max(port, xo === null ? Infinity : xo);
+        });
+      });
+      if (!isFinite(bot) || !isFinite(top) || !isFinite(port)) return { why: 'her hull is not round the bay' };
+      L.x0 = port + 0.4;
+      L.drop = Math.round((fy - (bot + PLATFORM_T + 0.05)) * 100) / 100;
+      L.head = Math.round((top - 0.4 - fy) * 100) / 100;
+    }
+    L.hoist.x = (L.x0 + L.x1) / 2;
+    var w = L.x1 - L.x0 - 2 * L.edge, stow = L.drop - L.slab;
+    if (w < M_HULL_MIN.width) return { why: 'her hull leaves ' + w.toFixed(1) + ' m beside her decks for a berth, and an M hull needs ' + M_HULL_MIN.width };
+    if (stow < M_HULL_MIN.height || L.head < M_HULL_MIN.height) return { why: 'her hull leaves ' + Math.min(stow, L.head).toFixed(1) + ' m over a berth, and an M hull needs ' + M_HULL_MIN.height };
+    return { L: L };
+  }
+  function launchBay(c) {
+    var base = LAUNCH[c.hullId];
+    if (!base) return null;
+    var lf = launchFit(c, base);
+    if (!lf.L) return { refused: lf.why };
+    var L = lf.L;
+    var rooms = c.rooms, doors = c.doors, items = c.items, deckY = c.deckY;
+    var fy = deckY.main, sy = fy - L.drop;
+    var gz0 = L.zMid - L.gallery / 2, gz1 = L.zMid + L.gallery / 2;
+    var bx0 = L.x0 + L.edge, bx1 = L.x1 - L.edge;
+    var fwd = { i: 0, side: 1, name: BERTH_NAME[0], x0: bx0, x1: bx1, z0: gz1 + L.gap, z1: gz1 + L.gap + L.berthL };
+    var aft = { i: 1, side: -1, name: BERTH_NAME[1], x0: bx0, x1: bx1, z0: gz0 - L.gap - L.berthL, z1: gz0 - L.gap };
+    var berths = [fwd, aft];
+    berths.forEach(function (b) { b.yUp = fy; b.yDown = sy; });
+    var hz0 = L.zMid - L.hoist.hw, hz1 = L.zMid + L.hoist.hw, hx0 = L.hoist.x - L.hoist.hw, hx1 = L.hoist.x + L.hoist.hw;
+    var hoist = { x0: hx0, x1: hx1, z0: hz0, z1: hz1, x: L.hoist.x, z: L.zMid, stops: ['main', 'stowage'], y: { main: fy, stowage: sy } };
+    /* The rooms you walk: the gallery on her hangar deck, the hall under it. */
+    var gal = { id: 'launch-gallery', kind: 'launch', x0: L.x0, x1: L.x1, z0: gz0, z1: gz1, y0: 0, y1: L.head, label: 'Launch deck', deck: 'main' };
+    var hall = { id: 'launch-stowage', kind: 'stowage', x0: L.x0, x1: L.x1, z0: aft.z0 - L.edge, z1: fwd.z1 + L.edge, y0: 0, y1: L.drop - L.slab,
+                 label: 'Stowage', deck: 'stowage' };
+    rooms.push(gal, hall);
+    /* In from the middle hangar bay, through its port wall. */
+    var bay = rooms.filter(function (r) {
+      return r.deck === 'main' && r.kind === 'naval' && r.sub === 'hangar' && r.z0 < L.zMid && r.z1 > L.zMid;
+    })[0];
+    if (bay) {
+      var zc = L.zMid;
+      doors.push({ id: 'launch-door', a: gal.id, b: bay.id, axis: 'x', wall: [gal.x1, bay.x0], at: (gal.x1 + bay.x0) / 2, zc: zc,
+                   x0: gal.x1 - 0.8, x1: bay.x0 + 0.8, z0: zc - DOOR_HW, z1: zc + DOOR_HW, w: DOOR_HW * 2, h: DOOR_H,
+                   arch: true, open: 1, shut: false, deck: 'main', label: 'Launch deck', launch: true });
+    }
+    /* The hoist's posts: one at each gate, on both decks. */
+    ['main', 'stowage'].forEach(function (dk) {
+      [1, -1].forEach(function (side) {
+        var pz = side > 0 ? hz1 + 0.35 : hz0 - 0.35, px = hx1 + 0.35;
+        items.push({ kind: 'hoistbtn', x: px, z: pz, deck: dk, side: side, label: 'Hoist  —  pick a deck and a berth', aim: true,
+                     counter: [px - 0.1, pz - 0.1, px + 0.1, pz + 0.1] });
+      });
+    });
+    /* A console at each well's edge on the launch deck, and under it in
+     * stowage: it sends that berth's platform down, or brings it up. */
+    berths.forEach(function (b) {
+      var ez = b.side > 0 ? gz1 - 0.35 : gz0 + 0.35, ex = L.x1 - 3.5;
+      items.push({ kind: 'berthctl', x: ex, z: ez, deck: 'main', berth: b.i, yaw: b.side > 0 ? 0 : Math.PI,
+                   label: b.name + '  —  its elevator', aim: true, counter: [ex - 0.5, ez - 0.2, ex + 0.5, ez + 0.2] });
+      var sz = b.side > 0 ? gz1 - 0.35 : gz0 + 0.35;
+      items.push({ kind: 'berthctl', x: L.x1 - 1.2, z: sz, deck: 'stowage', berth: b.i, yaw: b.side > 0 ? 0 : Math.PI,
+                   label: b.name + '  —  its elevator', aim: true, counter: [L.x1 - 1.6, sz - 0.2, L.x1 - 0.8, sz + 0.2] });
+    });
+    deckY.stowage = sy;
+    return { spec: L, berths: berths, hoist: hoist, gallery: gal, hall: hall, floorY: fy, stowY: sy, ceilY: fy + L.head,
+             deckName: { stowage: 'Stowage  ·  under the launch deck' } };
+  }
+
+  /* WHERE A PLATFORM IS: 0 at the top of its travel (flush with the launch
+   * deck), 1 at the bottom (flush with the stowage floor). Kept on the
+   * plan's `live`, eased at both ends. A berth starts stowed. */
+  function berthState(p, i) {
+    p = (p && p.ship) || p;
+    var lv = p.live = p.live || {};
+    lv.berths = lv.berths || [];
+    return lv.berths[i] || (lv.berths[i] = { t: 1, want: 1 });
+  }
+  function berthTop(p, i) {
+    p = (p && p.ship) || p;
+    var lb = p.launch, b = lb && lb.berths[i];
+    if (!b) return null;
+    var s = berthState(p, i), u = s.t;
+    var e = u * u * (3 - 2 * u);
+    return b.yUp + (b.yDown - b.yUp) * e;
+  }
+  /* Send berth i up (want 0) or down (want 1); refused in words while it
+   * is moving, or while you stand on it. Returns { ok, why|say }. */
+  function berthSend(p, i, want) {
+    p = (p && p.ship) || p;
+    var lb = p.launch, b = lb && lb.berths[i];
+    if (!b) return { ok: false, why: 'No such berth' };
+    var s = berthState(p, i);
+    if (s.t !== s.want) return { ok: false, why: b.name + ' is moving  —  wait for it to stop' };
+    if (want === s.t) return { ok: false, why: b.name + ' is ' + (want ? 'down in stowage' : 'up on the launch deck') + ' already' };
+    s.want = want;
+    return { ok: true, say: b.name + (want ? '  —  going down to stowage' : '  —  coming up to the launch deck') };
+  }
+  function berthStep(p, dt) {
+    p = (p && p.ship) || p;
+    var lb = p.launch;
+    if (!lb) return false;
+    var any = false;
+    lb.berths.forEach(function (b, i) {
+      var s = berthState(p, i);
+      if (s.t === s.want) return;
+      var du = dt * BERTH_SPEED / Math.max(0.1, b.yUp - b.yDown);
+      s.t = s.want > s.t ? Math.min(s.want, s.t + du) : Math.max(s.want, s.t - du);
+      any = true;
+    });
+    return any;
+  }
+  function berthSecs(p, i) {
+    p = (p && p.ship) || p;
+    var b = p.launch && p.launch.berths[i];
+    return b ? (b.yUp - b.yDown) / BERTH_SPEED : 0;
+  }
+  /* The hoist's stops for its panel: each deck once a side, the side the
+   * gate you step out of faces (+1 forward onto Berth 1, -1 aft onto
+   * Berth 2). `at` the deck you are on, `atSide` the gate you came to. */
+  function hoistStops(p, at, atSide) {
+    p = (p && p.ship) || p;
+    var lb = p.launch;
+    if (!lb) return [];
+    var out = [];
+    [['main', 'Launch deck'], ['stowage', 'Stowage']].forEach(function (d) {
+      lb.berths.forEach(function (b) {
+        out.push({ to: d[0], side: b.side, name: d[1] + '  ·  ' + b.name, y: lb.hoist.y[d[0]],
+                   here: d[0] === at && b.side === (atSide || 1), lift: 'hoist' });
+      });
+    });
+    return out;
+  }
+  /* Where the hoist is: its floor's y, kept on `live`, at the launch deck
+   * to begin with. */
+  function hoistY(p) {
+    p = (p && p.ship) || p;
+    var lb = p.launch, lv = p.live = p.live || {};
+    if (!lb) return null;
+    if (lv.hoistY === undefined) lv.hoistY = lb.hoist.y.main;
+    return lv.hoistY;
+  }
+  /* What may not be walked on, by deck: the wells on the launch deck
+   * (railed off: there is a platform with a ship on it, or a drop), and
+   * the hoist's square on either deck while the hoist is not there. */
+  function launchBlocked(p, dk) {
+    p = (p && p.ship) || p;
+    var lb = p.launch;
+    if (!lb) return null;
+    var h = lb.hoist;
+    return function (x, z) {
+      var hy = hoistY(p);
+      if (x > h.x0 - 0.05 && x < h.x1 + 0.05 && z > h.z0 - 0.05 && z < h.z1 + 0.05 && Math.abs(hy - lb.hoist.y[dk]) > 0.01) return true;
+      if (dk === 'main') {
+        for (var i = 0; i < lb.berths.length; i++) {
+          var b = lb.berths[i];
+          if (x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 - 0.1 && z < b.z1 + 0.1) return true;
+        }
+      }
+      return false;
+    };
+  }
+
+  /* THE LAUNCH DECK DRAWN (static, in her room mesh): the bay's walls from
+   * the stowage floor to the launch deck's deckhead, the gallery's slab
+   * between the wells with a hole for the hoist, rails along the wells,
+   * the launch doors in her side wall, the berths' placards and the
+   * doorway in from the hangar bay. */
+  function launchBayMesh(m, pal, p) {
+    var lb = p.launch;
+    if (!lb) return;
+    var L = lb.spec, fy = lb.floorY, sy = lb.stowY, cy = lb.ceilY, hall = lb.hall, g = lb.gallery, h = lb.hoist;
+    var x0 = L.x0, x1 = L.x1, z0 = hall.z0, z1 = hall.z1, wall = pal.lockWall;
+    /* The box: stowage floor to deckhead, one void over both wells. The
+     * starboard wall is cut where the doorway is (on the launch deck). */
+    flatQuad(m, x0, x1, z0, z1, sy, pal.passFloor, 'floor');
+    flatQuad(m, x0, x1, z0, z1, cy, pal.ceil, 'ceil');
+    quad(m, [x0, sy, z0], [x0, sy, z1], [x0, cy, z1], [x0, cy, z0], wall);
+    [z0, z1].forEach(function (z) { quad(m, [x0, sy, z], [x1, sy, z], [x1, cy, z], [x0, cy, z], wall); });
+    var dz = L.zMid;
+    wallHoles(m, function (u, v) { return [x1, v, u]; }, z0, z1, sy, cy, [{ u0: dz - DOOR_HW, u1: dz + DOOR_HW, v0: fy, v1: fy + DOOR_H }], wall);
+    /* The doorway's reveal, through to the hangar bay's wall. */
+    var dr = doorById(p, 'launch-door');
+    if (dr) {
+      var ra = dr.wall[0], rb = dr.wall[1];
+      flatQuad(m, ra, rb, dz - DOOR_HW, dz + DOOR_HW, fy, pal.passFloor, 'floor');
+      flatQuad(m, ra, rb, dz - DOOR_HW, dz + DOOR_HW, fy + DOOR_H, pal.ceil, 'ceil');
+      [dz - DOOR_HW, dz + DOOR_HW].forEach(function (z) { quad(m, [ra, fy, z], [rb, fy, z], [rb, fy + DOOR_H, z], [ra, fy + DOOR_H, z], pal.jamb || wall); });
+      plate(m, [rb + 0.012, fy + DOOR_H + 0.35, dz], [1, 0, 0], 'LAUNCH DECK', 0.014);
+      plate(m, [ra - 0.012, fy + DOOR_H + 0.35, dz], [-1, 0, 0], 'HANGAR', 0.014);
+    }
+    /* The gallery's slab, its top the launch deck's floor round the
+     * hoist's hole, its underside the stowage hall's deckhead. */
+    var holes = [{ u0: h.x0, u1: h.x1, v0: h.z0, v1: h.z1 }];
+    wallHoles(m, function (u, v) { return [u, fy, v]; }, x0, x1, g.z0, g.z1, holes, pal.passFloor);
+    wallHoles(m, function (u, v) { return [u, fy - L.slab, v]; }, x0, x1, g.z0, g.z1, holes, pal.ceil);
+    [g.z0, g.z1].forEach(function (z) { quad(m, [x0, fy - L.slab, z], [x1, fy - L.slab, z], [x1, fy, z], [x0, fy, z], pal.hazardDark); });
+    /* The hoist's hole lined through the slab, and its guide posts at the
+     * corners, stowage floor to over the launch deck's head. */
+    [[h.x0, 'x'], [h.x1, 'x']].forEach(function (s) { quad(m, [s[0], fy - L.slab, h.z0], [s[0], fy - L.slab, h.z1], [s[0], fy, h.z1], [s[0], fy, h.z0], pal.hazard); });
+    [h.z0, h.z1].forEach(function (z) { quad(m, [h.x0, fy - L.slab, z], [h.x1, fy - L.slab, z], [h.x1, fy, z], [h.x0, fy, z], pal.hazard); });
+    [[h.x0, h.z0], [h.x1, h.z0], [h.x0, h.z1], [h.x1, h.z1]].forEach(function (c) {
+      var sx = c[0] < h.x + 0 ? -1 : 1, sz = c[1] < h.z ? -1 : 1;
+      box(m, c[0] + sx * 0.02, sy + 0.003, c[1] + sz * 0.02, c[0] + sx * 0.14, fy + CAR_H + 0.4, c[1] + sz * 0.14, pal.rib);
+    });
+    /* A hazard edge round the wells and a rail along each, on the gallery. */
+    lb.berths.forEach(function (b) {
+      var ze = b.side > 0 ? g.z1 : g.z0, s = b.side;
+      quad(m, [x0, fy + 0.004, ze - s * 0.35], [x1, fy + 0.004, ze - s * 0.35], [x1, fy + 0.004, ze], [x0, fy + 0.004, ze], pal.hazard);
+      var zr = ze - s * 0.12;
+      box(m, x0 + 0.1, fy + 1.0, zr - 0.03, x1 - 0.1, fy + 1.06, zr + 0.03, pal.rib);
+      box(m, x0 + 0.1, fy + 0.5, zr - 0.02, x1 - 0.1, fy + 0.54, zr + 0.02, pal.rib);
+      for (var x = x0 + 0.6; x < x1 - 0.3; x += 2.2) box(m, x - 0.03, fy, zr - 0.03, x + 0.03, fy + 1.06, zr + 0.03, pal.rib);
+      /* Its launch doors, in her port side wall over the well, closed. */
+      var dz0 = b.z0 + 1, dz1 = b.z1 - 1, dy0 = fy + 0.4, dy1 = cy - 1.2, xd = x0 + 0.01, mz = (dz0 + dz1) / 2;
+      quad(m, [xd, dy0, dz0], [xd, dy0, mz - 0.05], [xd, dy1, mz - 0.05], [xd, dy1, dz0], pal.leaf);
+      quad(m, [xd, dy0, mz + 0.05], [xd, dy0, dz1], [xd, dy1, dz1], [xd, dy1, mz + 0.05], pal.leaf);
+      quad(m, [xd + 0.002, dy0, mz - 0.05], [xd + 0.002, dy0, mz + 0.05], [xd + 0.002, dy1, mz + 0.05], [xd + 0.002, dy1, mz - 0.05], pal.trim);
+      quad(m, [xd + 0.002, dy1 - 0.1, dz0], [xd + 0.002, dy1 - 0.1, dz1], [xd + 0.002, dy1, dz1], [xd + 0.002, dy1, dz0], pal.leafEdge);
+      plate(m, [x0 + 0.02, dy1 + 0.6, mz], [1, 0, 0], 'LAUNCH DOORS ' + (b.i + 1), 0.03);
+      /* Its name over the well, on the wall that faces you from the
+       * gallery, and down in stowage by its console. */
+      var zEnd = b.side > 0 ? b.z1 + L.edge - 0.012 : b.z0 - L.edge + 0.012, nrm = [0, 0, -b.side];
+      plate(m, [(x0 + x1) / 2, fy + 4, zEnd], nrm, b.name.toUpperCase(), 0.06);
+      plate(m, [(x0 + x1) / 2, sy + 3.2, zEnd], nrm, b.name.toUpperCase(), 0.05);
+      /* The well's walls between the two levels are the bay's own. Lights
+       * down each well's deckhead. */
+      for (var z = b.z0 + 3; z < b.z1 - 2; z += 7) {
+        [-7, 0, 7].forEach(function (dx) {
+          var lx = (x0 + x1) / 2 + dx;
+          lightRun(m, [lx - 0.7, cy - 0.01, z - 0.15], [lx + 0.7, cy - 0.01, z - 0.15], [lx + 0.7, cy - 0.01, z + 0.15], [lx - 0.7, cy - 0.01, z + 0.15], pal.light, pal.ceil);
+          lightRun(m, [lx - 0.6, fy - L.slab - 0.01 + 0, z - 0.12], [lx + 0.6, fy - L.slab - 0.01, z - 0.12], [lx + 0.6, fy - L.slab - 0.01, z + 0.12], [lx - 0.6, fy - L.slab - 0.01, z + 0.12], pal.light, pal.ceil);
+        });
+      }
+    });
+    /* The consoles and the hoist's posts. */
+    p.items.forEach(function (it) {
+      if (it.kind !== 'berthctl' && it.kind !== 'hoistbtn') return;
+      var y = it.deck === 'stowage' ? sy : fy;
+      if (it.kind === 'berthctl') {
+        var c = it.counter;
+        box(m, c[0], y, c[1], c[2], y + 1.0, c[3], pal.console);
+        var fz = it.yaw === 0 ? c[3] + 0.003 : c[1] - 0.003;
+        quad(m, [c[0] + 0.08, y + 0.75, fz], [c[2] - 0.08, y + 0.75, fz], [c[2] - 0.08, y + 0.95, fz], [c[0] + 0.08, y + 0.95, fz], pal.trim);
+      } else {
+        box(m, it.x - 0.08, y, it.z - 0.08, it.x + 0.08, y + 1.15, it.z + 0.08, pal.console);
+        box(m, it.x - 0.1, y + 1.15, it.z - 0.1, it.x + 0.1, y + 1.3, it.z + 0.1, pal.trim);
+      }
+    });
+    /* The hoist's sign over the gallery. */
+    plate(m, [h.x1 + 0.6, fy + 2.9, h.z], [1, 0, 0], 'HOIST', 0.025);
+  }
+  /* A berth's platform, its deck at y 0 (render.js draws it where
+   * berthTop says): the slab, a hazard edge, a centre line and tie-downs. */
+  function berthPlatformMesh(pal, b) {
+    var m = mesh(), t = PLATFORM_T, x0 = b.x0, x1 = b.x1, z0 = b.z0, z1 = b.z1;
+    box(m, x0, -t, z0, x1, 0, z1, pal.hazardDark, pal.passFloor);
+    var e = 0.6;
+    [[x0, x0 + e, z0, z1], [x1 - e, x1, z0, z1], [x0, x1, z0, z0 + e], [x0, x1, z1 - e, z1]].forEach(function (s) {
+      quad(m, [s[0], 0.004, s[2]], [s[1], 0.004, s[2]], [s[1], 0.004, s[3]], [s[0], 0.004, s[3]], pal.hazard);
+    });
+    var xm = (x0 + x1) / 2;
+    quad(m, [xm - 0.08, 0.005, z0 + 1.5], [xm + 0.08, 0.005, z0 + 1.5], [xm + 0.08, 0.005, z1 - 1.5], [xm - 0.08, 0.005, z1 - 1.5], pal.trim);
+    return m;
+  }
+  /* The hoist: an open platform with a rail on its two sides and gates
+   * fore and aft, its floor at y 0. */
+  function hoistMesh(pal, h) {
+    var m = mesh();
+    box(m, h.x0 + 0.02, -0.2, h.z0 + 0.02, h.x1 - 0.02, 0, h.z1 - 0.02, pal.hazardDark, pal.passFloor);
+    [h.x0 + 0.06, h.x1 - 0.06].forEach(function (x) {
+      box(m, x - 0.03, 1.0, h.z0 + 0.06, x + 0.03, 1.06, h.z1 - 0.06, pal.rib);
+      [h.z0 + 0.06, h.z1 - 0.06].forEach(function (z) { box(m, x - 0.03, 0, z - 0.03, x + 0.03, 1.06, z + 0.03, pal.rib); });
+    });
+    quad(m, [h.x0 + 0.1, 0.004, h.z0 + 0.1], [h.x1 - 0.1, 0.004, h.z0 + 0.1], [h.x1 - 0.1, 0.004, h.z0 + 0.3], [h.x0 + 0.1, 0.004, h.z0 + 0.3], pal.hazard);
+    quad(m, [h.x0 + 0.1, 0.004, h.z1 - 0.3], [h.x1 - 0.1, 0.004, h.z1 - 0.3], [h.x1 - 0.1, 0.004, h.z1 - 0.1], [h.x0 + 0.1, 0.004, h.z1 - 0.1], pal.hazard);
+    return m;
+  }
+
   function navalize(c) {
     var N = global.NavalDeck, out = c.out, geom = c.geom, opts = c.opts, carZ = c.carZ;
     var rooms = c.rooms, doors = c.doors, items = c.items;
@@ -4319,6 +4858,7 @@
       if (p.deckY.crew !== undefined) stackMesh(room, pal, p);
       if (p.deckY.hangar !== undefined) hangarMesh(room, pal, p);
       if (p.naval) navalMesh(room, pal, p);
+      if (p.launch) launchBayMesh(room, pal, p);
       car = carMesh(pal, p);
       tramCar = tramMesh(pal);
       liftShaftMesh(room, pal, p);
@@ -4345,6 +4885,7 @@
       cues: cues,
       room: room, portals: portals, seat: seat, lampOk: lampOk, lampNo: lampNo,
       car: car, tram: tramCar, lampDy: dyMain,
+      launch: p.launch ? { platforms: p.launch.berths.map(function (b) { return berthPlatformMesh(pal, b); }), hoist: hoistMesh(pal, p.launch.hoist) } : null,
       fittings: fittings.f.length ? fittings : null,
       /* The screens' mounts: per screen, its arms' ends (`from` on its
        * housing, `to` on the wall or deckhead) and which surface. */
@@ -6542,7 +7083,7 @@
     meshes: meshes, frame: frame,
     stationScreen: stationScreen, STATION_SCREEN_PX: STATION_SCREEN_PX,
     lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, RADIO: RADIO, RADIO_H: RADIO_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
-    DECKED: DECKED, TOWER: TOWER, STACK: STACK, STACK_NAME: STACK_NAME, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME,
+    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, liftStops: liftStops, hoistStops: hoistStops, hoistY: hoistY, berthTop: berthTop, berthSend: berthSend, berthStep: berthStep, berthSecs: berthSecs, berthState: berthState, LAUNCH: LAUNCH, BERTH_NAME: BERTH_NAME, STOW: STOW, STOW_W: STOW_W, stowMesh: stowMesh, meshSize: meshSize, HOIST_SPEED: HOIST_SPEED, PLATFORM_T: PLATFORM_T, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME, STACK: STACK, STACK_NAME: STACK_NAME,
     CAR_H: CAR_H, HANGAR: HANGAR,
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,
     doorById: doorById, roomByKind: roomByKind,

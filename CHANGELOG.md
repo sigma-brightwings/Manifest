@@ -40,7 +40,114 @@ before they update.
 
 ## Unreleased
 
-### Changed (2026-12-21, one launcher)
+## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
+
+Astra, 2026-12-23: "we're releasing 1.9.0 tonight, and since its the day
+before christmas eve, we'll call this release something shape-related
+which fits that general theme". The great stellated dodecahedron is the
+small stellated one of 1.9.0-a grown up: the same twelve-pointed star,
+stellated as far as it will go, and the shape of the star on top of the
+tree. 1.9.0 sorts after 1.9.0-a. Everything below was under Unreleased
+since 1.9.0-a: the pull requests #46, #48, #49, #52 and #53, the bar window
+of #58, the Crawler's three decks of #29, and the station designer branch. The overview comes first; the full notes
+follow, as they were written. None of this release has been played on the
+Crawler yet.
+
+### Added
+
+- **Station and ship designers** (plan 1 of 3): Ground, Orbit, Floating and
+  Ship, in the game, with checks in words, the power flow chart, rule
+  settings the generator reads (defaults unchanged, so no station moved)
+  and plans as files; and **one developer launcher**, a window that opens
+  first on a developer's run, its TEST RANGE the scenario form of 1.9.0-a.
+- **The Crawler's three decks** under her cockpit: reactor, crew (with OPS
+  and the radio room) and holds, and an escape trunk from the reactor deck
+  down into OPS.
+- **T flies you into orbit about any world** with no port: lock it, T to
+  hear the orbit, T again to fly there.
+- **The Carrier's launch deck:** two berths and a hoist that take M hulls
+  down into her; **a lift panel** on every ship with a deck lift, to choose
+  the deck; and a deck map.
+- **Glass in the rooms** that stand against a big ship's side.
+
+### Changed
+
+- **Lift-off is flown in the SHIP frame,** so R is up all the way. HOVER, if
+  you left it on, now holds her after lift-off.
+- **Warships at their hulls' own lengths:** the Capital is 150 m with fewer
+  rooms; **the Carrier keeps her 300 m**, so her launch deck fits.
+- **The tugs with grab arms take one mining laser** again, never two.
+
+### Fixed
+
+- **The cylinders' arm A lift rides flush at both ends:** up into the hall
+  floor and down onto a landing over the pod.
+- **The station's deck is there before the lock,** and the cylinders' lifts
+  are no longer cut short or left proud of their walls.
+- **The smaller Capital and Carrier:** crew no longer walk out of the hull
+  to bed, the way onto her decks is a doorway, no wall across her airlock.
+- **The intercept assist's orbits about moons hold,** in the world's plane,
+  and flight assist no longer brakes an orbit about a small moon.
+- **"View star" on the galaxy map can always be closed.** It could leave a
+  page over the game with no way back.
+- **The departures and contracts boards stay flat on their wall** as you
+  turn, and are no longer printed across a sign hanging in front of them.
+- **Walking and running are faster:** 2.8 and 6 m/s, from 1.7 and 3.6.
+- **The survey map has a zoom-out button.**
+- **Two arm C berths have a way in again** (cylinder-l berth 7, cylinder-m
+  berth 5): with the arm feet plated flush, she lines up behind the car's
+  stub and drives straight on, instead of finding no open route.
+- A lift bore taken back to its wall no longer leaves its floor plates as
+  sheets with no thickness.
+- **The planet is in the bar's window at every station in orbit** (PR #58),
+  not at about 1,050 of 1,723.
+- `wars.test` no longer fails on the Crawler alone: the pin is hashed at
+  nine significant figures, so a last-bit difference in Windows' maths
+  library is not a moved war.
+
+### Saves
+
+- **Survive, and the save version is unchanged.** Nothing new is saved by
+  any of it: interiors, windows, the launch deck and the lift panel are
+  generated, the orbit autopilot keeps nothing, and the designer's plans
+  are files, not saves.
+
+### Not built, or not in this release
+
+- The designers' plans 2 and 3: the game building stations from plans, and
+  cloud stations at gas giants.
+- The Rock-walk outpost branch was already in master before 1.9.0-a.
+
+### The full notes
+
+#### Fixed (2026-12-23, from Astra's playtest of 1.9.0 on the Crawler)
+
+- **"View star" softlocked the game.** The close-up is a page over the game
+  that holds the keyboard, and its Escape and back button were wired last,
+  after the graphics context and the star shader. If either failed there
+  was no way out. They are wired first now, and the game puts a close
+  button of its own above the page. Checked with the graphics context
+  refused; why it failed on the Crawler is not known.
+- **The concourse's boards skewed as you turned.** Each was drawn through
+  one map of three of its corners, which cannot hold perspective: turned
+  40 degrees, writing was up to 205 px from its place. Each word now goes
+  through the wall's own perspective at that word, within 1.5 px
+  (`Concourse.wallMap`, `concourse.test.js`). A word or a slip behind a
+  hanging sign or a lantern is not drawn (`Concourse.sightBlocked`).
+- **The survey's ZOOM only went in.** There is a minus beside it.
+
+#### Changed (2026-12-23, the pace on foot)
+
+- Astra: "in many places it feels like walk is like a slow walk, and run is
+  at walking pace." Walking is 2.8 m/s and running 6, from 1.7 and 3.6, in
+  ships and stations. Crouching and walking on rocks are as they were. A
+  long step on a slow frame is taken in pieces, so a run cannot carry you
+  through a wall. The radio rings for less time before it gives up, since
+  it allows for the walk to it.
+
+**Saves:** unaffected.
+
+#### Changed (2026-12-21, one launcher)
 
 - Two developer launchers were built on two branches, both opened by
   `--launcher`. They are one now: the launcher window opens first, and its
@@ -48,68 +155,7 @@ before they update.
   any crew, fit, money and place. `--scenario=<file>` and `--workshop`
   still open what they name, with no launcher in the way.
 
-### Added (2026-12-19)
-
-- **The developer launcher.** On a developer's run (from source, or the
-  built app started with `--dev`) a launcher opens before the game: seed,
-  start (normal, mining, showcase, arrival), the developer panel, Play,
-  the four designers, the plans folder, Run tests with its output, and the
-  crash log. A release still opens the game directly.
-  `tools/make-dev-shortcut.ps1` makes a "Manifest (dev)" desktop shortcut.
-- **The station and ship designers.** Ground, Orbit, Floating (water or
-  cloud) and Ship, inside the game. Pieces come in Astra's groups (entry,
-  berths, elevators, concourses, interstitial, crew ways) and from the game
-  itself: every hull type is a berth, every module kind and every
-  subsystem is a section, and a console belongs to its room type (the
-  survey room serves stellar cartography and geophysics alike). Stamps lay
-  down the usual arrangements: a berth row, a concourse block, a lift core.
-  The 45-degree angled cargo elevator, the vertical pad lift, cargo and
-  passenger lifts, stairs and inclined ladders join decks; doors come as
-  doors, blast doors (wall-wide, as the bays have), airlocks and hatches.
-- **Checks in words.** Every room reachable from the entry; every berth
-  flyable by a ship of its size (berths and gaps sized from the measured
-  hulls); crew elevators and catwalks only once the entry and the ship
-  paths pass. **The power flow chart**: power runs from the reactor
-  outward through the hallways, and an instrument with no powered path, or
-  no mount on the hull edge, is carried, not usable, with the reason.
-- **Rule settings that work together.** Berth counts by size and their
-  order, read by the generator for orbital and ground ports, each from its
-  own kind's rules; the defaults are the old numbers, so no station has
-  moved. One share per kind says how often a plan stands in. The market
-  desk, crew hall and bar are not switches: hiring, trade and talk depend
-  on them, so every station plan must have them, and the check says why.
-  Plans say which roles and sizes they suit.
-- **Plans are files** in `data/stations/`, saved through a bridge that only
-  a developer's run has and that reaches that one folder. `npm run plans`
-  bakes the finished ones into `src/station-plans.js`. Walk it puts you on
-  foot in the plan.
-
-### Fixed (2026-12-23, the planet in the bar's window at every station)
-
-Filming the 1.9.0-a video found the planet in the bar's window at only a
-few stations. A station's up is its orbit normal, not the way out from the
-planet, so the planet sits on the deck's horizon, and the window, on
-whatever wall the deck plan put it, mostly looked the other way (the bar
-window's own notes had taken the frame to be radial). The deck plan is not
-laid inside the station model, so the bar is now taken to be on the side of
-the hull that faces the planet: the world drawn behind the glass is turned
-(walk.js viewSky, main.js barSkyFrame) so the planet stands straight out of
-the window, its top edge ten degrees under level, with the stars over it.
-The turn is the smallest that does it, and the planet's lit side is where
-the star really puts it. Only the world seen through the bar's glass is
-turned, from a camera of its own: the deck, the ship, the berths, the lifts
-and the doors are drawn exactly as before.
-
-Measured over every station in orbit in the `kawartha` galaxy (1,723 in 512
-systems): the planet's top edge and the stars over it come through the
-glass at all 1,723, against the planet showing at all at about 1,050
-before. Its centre is in the glass at all but 13, where the planet is so
-close it fills more than the window. test/barsky.test.js holds 107 of them
-in 15 systems. Looked at headless at Threshold Dock, Tessellate Terminal,
-Longshore Station, Lantern Station (Pertar's 110-degree giant) and Kestrel
-Yard (round a moon). Not played on the Crawler. Saves unaffected.
-
-### Changed (2026-12-23, the Crawler's three decks)
+#### Changed (2026-12-23, the Crawler's three decks)
 
 Astra: "The Crawler is a station that has engines on it and ships whole
 station modules for assembly; it should be large. There's only two or three
@@ -147,7 +193,143 @@ reactor, crew, holds, and to keep her at 164 m.
 **Saves:** unaffected. Her decks are built from her hull every time, and no
 save records them.
 
-### Fixed (2026-12-23, the smaller Capital and Carrier, against 1.9.0-a)
+#### Fixed (2026-12-23, two arm C berths found no way in)
+
+Merging #46 into 1.9.0 left two berths of the cylinders with no open route
+from the bay you enter by to the car of arm C: cylinder-l berth 7 (in by
+bay 6) and cylinder-m berth 5 (in by bay 4). #46 plates the floor where
+arms B and C come down, so the car now stops flush with that floor and the
+level stub she drives on from is down on it. The straight leg to the stub
+grazes the hall's wall, and the route search, which turns only along the
+station's own axes, found nothing else. Now, only where it found nothing,
+she comes up behind the stub along the line from the car, a little to one
+side, and drives straight on, as she does onto the car itself. Routes that
+were already clear are unchanged (`Sim lineUpJob`; `interiors.test`: 166
+berths, every one routed). Saves unaffected.
+
+#### Fixed (2026-12-23, the planet in the bar's window at every station)
+
+Filming the 1.9.0-a video found the planet in the bar's window at only a
+few stations. A station's up is its orbit normal, not the way out from the
+planet, so the planet sits on the deck's horizon, and the window, on
+whatever wall the deck plan put it, mostly looked the other way (the bar
+window's own notes had taken the frame to be radial). The deck plan is not
+laid inside the station model, so the bar is now taken to be on the side of
+the hull that faces the planet: the world drawn behind the glass is turned
+(walk.js viewSky, main.js barSkyFrame) so the planet stands straight out of
+the window, its top edge ten degrees under level, with the stars over it.
+The turn is the smallest that does it, and the planet's lit side is where
+the star really puts it. Only the world seen through the bar's glass is
+turned, from a camera of its own: the deck, the ship, the berths, the lifts
+and the doors are drawn exactly as before.
+
+Measured over every station in orbit in the `kawartha` galaxy (1,723 in 512
+systems): the planet's top edge and the stars over it come through the
+glass at all 1,723, against the planet showing at all at about 1,050
+before. Its centre is in the glass at all but 13, where the planet is so
+close it fills more than the window. test/barsky.test.js holds 107 of them
+in 15 systems. Looked at headless at Threshold Dock, Tessellate Terminal,
+Longshore Station, Lantern Station (Pertar's 110-degree giant) and Kestrel
+Yard (round a moon). Not played on the Crawler. Saves unaffected.
+
+#### Added (2026-12-19, merged 2026-12-23: the launcher window and the station and ship designers, plan 1 of 3)
+
+- **The developer launcher.** On a developer's run (from source, or the
+  built app started with `--dev`) a launcher opens before the game: seed,
+  start (normal, mining, showcase, arrival), the developer panel, Play,
+  the four designers, the plans folder, Run tests with its output, and the
+  crash log. A release still opens the game directly. (Since joined with
+  1.9.0-a's scenario launcher: see "one launcher" above.)
+  `tools/make-dev-shortcut.ps1` makes a "Manifest (dev)" desktop shortcut.
+- **The station and ship designers.** Ground, Orbit, Floating (water or
+  cloud) and Ship, inside the game. Pieces come in Astra's groups (entry,
+  berths, elevators, concourses, interstitial, crew ways) and from the game
+  itself: every hull type is a berth, every module kind and every
+  subsystem is a section, and a console belongs to its room type (the
+  survey room serves stellar cartography and geophysics alike). Stamps lay
+  down the usual arrangements: a berth row, a concourse block, a lift core.
+  The 45-degree angled cargo elevator, the vertical pad lift, cargo and
+  passenger lifts, stairs and inclined ladders join decks; doors come as
+  doors, blast doors (wall-wide, as the bays have), airlocks and hatches.
+- **Checks in words.** Every room reachable from the entry; every berth
+  flyable by a ship of its size (berths and gaps sized from the measured
+  hulls); crew elevators and catwalks only once the entry and the ship
+  paths pass. **The power flow chart**: power runs from the reactor
+  outward through the hallways, and an instrument with no powered path, or
+  no mount on the hull edge, is carried, not usable, with the reason.
+- **Rule settings that work together.** Berth counts by size and their
+  order, read by the generator for orbital and ground ports, each from its
+  own kind's rules; the defaults are the old numbers, so no station has
+  moved. One share per kind says how often a plan stands in. The market
+  desk, crew hall and bar are not switches: hiring, trade and talk depend
+  on them, so every station plan must have them, and the check says why.
+  Plans say which roles and sizes they suit.
+- **Plans are files** in `data/stations/`, saved through a bridge that only
+  a developer's run has and that reaches that one folder. `npm run plans`
+  bakes the finished ones into `src/station-plans.js`. Walk it puts you on
+  foot in the plan.
+
+#### Changed (2026-12-19, merged 2026-12-23: one mining laser on the arms)
+
+Astra: "let them fit mining lasers again, but one mining laser, not
+multiple".
+
+- **The two hulls with grab arms take one mining laser again**, and refuse
+  a second with the reason ("carries one mining laser at most - her arms
+  do the rest"). Swapping the one she has is a swap, not a second.
+
+**Saves:** unaffected. Plans are files, not saves, and the designer reads
+or writes no save while it is open.
+
+#### Changed (2026-12-23, the Carrier keeps her 300 m)
+
+Astra, asked how 1.9.0 should hold the Carrier's launch deck against the
+smaller Carrier: "Carrier keeps her old size". At 180 m she had 13 m of
+hull to port of her decks, and the narrowest M hull is 14.9 m across even
+before anything folds, so the launch deck was refused. At 300 m she has
+29 m there, and every M hull stands on a berth once the wide ones fold.
+
+- **The Carrier is 300 m again**, with the five decks she had at that size
+  (her gallery deck, a 7.6 m hangar in three bays). The Capital stays at
+  150 m and the other warships at their hulls' own lengths.
+- Her launch deck, its two berths and the hoist are built
+  (`test/launchdeck.test.js`).
+
+**Saves:** unaffected. Interiors are generated, never saved.
+
+#### Fixed (2026-12-22, the cylinders' arm A lift rides flush at both ends)
+
+Astra, before 1.9.0: "Right now its head stops 37 m down inside a third
+opening in the hall floor, and its foot is a tube through open space ...
+The ship should ride arm A the whole way, flush at both ends, like arms B
+and C."
+
+- **Arm A's head comes up flush into the hall floor.** The car used to stop
+  with its deck 42 m (cylinder-m; 46 m on the L, 57 m on the S) under an
+  opening in the hall floor, with the bore's roof standing 12 m proud of
+  the floor at one end. Now the car rides on up until its deck is level
+  with the floor, the opening is plated with the floor's own slab around
+  the car, and what of the bore stood over the floor is cut off level with
+  it. At the top she drives straight off the car onto the hall floor. The
+  car's rails carry on up under it where the bore's floor stopped short,
+  and the top blast door stays under the floor. When nobody has sent for
+  the car it rests up there, so the hall floor is whole.
+  (`Render liftHeads`, `Sim seatRide`)
+- **Arm A's foot stops at a landing in the room over the pod.** The bore
+  comes down through the pod's roof into a roofed room, open to the pod
+  below, and the car used to hang there in the air with nothing to drive
+  onto. Now the car comes down a little further, until there is a hull's
+  height between its deck and that room's roof, and a landing is built
+  flush with its deck, held by beams to the room's walls. She sets down on
+  it and drives straight onto the car, and leaves the same way. The tube
+  is not cut back, since past its door it is the station's outer skin.
+  (`Render chamberPlan`, `liftLandings`)
+- Every other lift was checked: none has the same fault. The cradle's
+  hoist head still stands 20 m under a small opening (79 x 93 m), too small
+  for its car to come up through, and it says so in `lib.heads`.
+- Saves are untouched.
+
+#### Fixed (2026-12-23, the smaller Capital and Carrier, against 1.9.0-a)
 
 Merging 1.9.0-a's crowds and twin passageways into the smaller ships found
 what moving the Capital's rooms into her decks had left behind:
@@ -173,7 +355,7 @@ what moving the Capital's rooms into her decks had left behind:
 
 **Saves:** unaffected. Interiors are generated, never saved.
 
-### Changed (2026-12-23, warships at their hulls' own lengths)
+#### Changed (2026-12-23, warships at their hulls' own lengths)
 
 Astra: "make the ships smaller too they don't need to be that fuckin'
 big", and, asked whether freight shrinks with them, "Shrink warships only".
@@ -193,7 +375,7 @@ big", and, asked whether freight shrinks with them, "Shrink warships only".
 
 **Saves:** unaffected. A ship's size is generated, never saved.
 
-### Changed (2026-12-21, the Capital and the Carrier are smaller, with fewer rooms)
+#### Changed (2026-12-21, the Capital and the Carrier are smaller, with fewer rooms)
 
 Astra, aboard the Capital: "There are too many rooms for how little stuff
 there is in those rooms", then "Cut the room count", then "make the ships
@@ -218,11 +400,11 @@ smaller too they don't need to be that fuckin' big".
   150 m her hull steps in just aft of the tower, and those rooms would
   have stood out of her side.
 
-### Saves (2026-12-21)
+#### Saves (2026-12-21)
 
 - Survive. Nothing saved records where a room is.
 
-### Fixed (2026-12-21, the station's deck before the lock, and the cylinders' lifts)
+#### Fixed (2026-12-21, the station's deck before the lock, and the cylinders' lifts)
 
 Astra: "interior of station spawns at the moment your ship is locked on
 the pad", and "Cylinder stations have weird elevators which are all broken
@@ -248,12 +430,75 @@ inside of so it is flush with the floor."
   and the car was left on a landing on columns 60 m over the floor. The
   opening is now plated with the floor's own slab and the recess cut
   through the plate (test/liftmouth.test.js).
-- Not fixed: the cylinders' arm A, whose head stops 37 m down inside a
-  third opening in the hall floor and whose foot is a tube through open
-  space. It still says why in `lib.recesses` and `lib.landings`.
+- The cylinders' arm A was fixed on 2026-12-22 (see above).
 - Saves are untouched.
 
-### Added (2026-12-22, glass in the rooms against a big ship's side)
+#### Changed (2026-12-23, lift-off is flown in the SHIP frame)
+
+Astra's choice: *"Lift-off switches to SHIP frame"*. `R` is up in the SHIP
+frame only. In the ORBITAL frame it lifts her off the ground and is then
+across her orbit, level with the ground, and the frame is not reset by a
+landing or a docking: measured off the pad at Groundside Bunker with `R`
+held, 36 m up, 90 m sideways in ten seconds, lost at 67 m/s. Since
+2026-12-21 that was said, on the pad and at lift-off, and a warning that has
+to be read and acted on in the second she leaves the ground is a poor guard.
+
+- **Leaving the ground in the ORBITAL frame switches her to the SHIP
+  frame**, on every lift-off (a launch pad, open ground, a rock), and says
+  *"Lift-off — SHIP frame: R is up. / for ORBITAL once you are clear"*.
+  The same run now: 2 km up in 20 s, 4 m aside.
+- The pad's line no longer asks for `/` first; in ORBITAL it adds
+  *"(lift-off switches to the SHIP frame)"*. Halloway's climb lesson says
+  the same and its goal is plain *"hold R"*.
+- No key changes. `/` swaps frames as before, in flight too.
+
+Saves: nothing in a save changes.
+
+#### Added (2026-12-22, T flies you into orbit about any world)
+
+Astra: *"There is no mechanism for autopiloting in to orbit a planet
+without any spaceport around it."*
+
+- **Lock a planet or moon and press T, then T again.** The first press
+  says where she will park: the height, and whether the orbit is
+  prograde or retrograde. The second flies her there, cruising the long
+  leg, and hands the controls back in a circular orbit. A third T stands
+  it down, and any stick input takes over, as with the intercept assist
+  (it is the intercept assist, flying to a world). With nothing locked, T
+  now says it docks with a station or orbits a planet or moon. T on a
+  star refuses: too hot to park beside.
+- **The orbit is one that holds.** It lies in the world's own orbital
+  plane, at 1.25 times the keep-out height (the surface plus the air or a
+  clearance) where that is safe. A moon close in to its planet gets pulled
+  apart by the planet's tide, so there it is retrograde, which holds much
+  further out (measured on 109 moons: see `intercept.js`, THE PARKING
+  ORBIT). Where no orbit you could coast in is safe at all, about a third
+  of moons, she holds station over the moon on thrusters instead and says
+  so; that burns reaction mass (about half a tonne an hour over Mirven I a
+  in a Talon).
+
+#### Fixed (2026-12-22)
+
+- **The intercept assist's orbit about a moon fell apart.** It let go at
+  1.25 keep-outs whatever the moon, and round 7 of the first 11 moons
+  tried she crashed or escaped within two orbits. Now it parks by the same
+  rule as T.
+- **Flight assist no longer brakes an orbit about a small moon.** With a
+  moon locked and under 150 km off its centre, the assist treated the
+  orbit as sideways drift and killed it, and flew one test ship into the
+  ground in a tenth of an orbit. Moving at half the circular speed or
+  more, she is orbiting, and the assist leaves it alone. Slower than that
+  it still holds her to the moon.
+- **An orbit the assist hands over is in the world's own plane.** It
+  used to tilt to whatever line you came in on, so arriving from above
+  the plane gave you a polar orbit.
+
+#### Saves
+
+- **Saves (orbit autopilot):** unaffected. Nothing new is saved, and
+  the save version is unchanged.
+
+#### Added (2026-12-22, glass in the rooms against a big ship's side)
 
 Astra: *"larger ships should have glass windows in hull-side internal
 spaces, like crew quarters."*
@@ -273,29 +518,84 @@ spaces, like crew quarters."*
   where the room is.
 - **Who has them today:** the Meridian (22 panes: cabins, lounges, the
   dining room, the mess, berthing, the quarters), the Leviathan (10), the
-  Coldwater Tanker (2), the Naval Cutter (1), the Capital (3) and the
-  Carrier (6), the last two in their new lounges, below. The Peregrine,
-  the Longhaul and the Crawler have none: what is outside their
-  quarters' walls is more of her, not space.
+  Coldwater Tanker (2), the Naval Cutter (1), and the Capital and the
+  Carrier (6 each, in their new lounges, below). The Peregrine, the
+  Longhaul and the Crawler
+  have none either: what is outside their quarters' walls is more of
+  her, not space.
 - **Outboard lounges on the Capital and the Carrier.** Their decks run
-  down the middle of the hull, and no living room stood against her side,
-  so no room had a wall to put glass in. Astra: *"these ships should have
-  windows on rooms that would logically have them."* So off an officers'
-  office on her main deck, a door in the outboard wall opens onto a
-  passageway out through her side spaces to an **Officers' lounge**, 6 by
-  9 m, against her skin, with three windows. The Carrier has two, one to
-  port and one to starboard, each down a 6 m passage; the Capital has
-  one, to port, down 14 m, since her deck rebuild all her officers'
-  rooms are on that side. The crew's berthing stays where it was, deep
-  inside her, as a real carrier's is.
+  down the middle of the hull, and their nearest living room was 12 to
+  15 m from her side, so no room had a wall to put glass in. Astra:
+  *"these ships should have windows on rooms that would logically have
+  them."* So off two officers' offices on each ship (one to port, one to
+  starboard: the Capital's main deck, the Carrier's gallery deck), a
+  door in the outboard wall opens onto a passageway out through her side
+  spaces to an **Officers' lounge**, 6 by 9 m, against her skin, with
+  three windows. The crew's berthing stays where it was, deep inside her,
+  as a real carrier's is. The passageways are 21 to 33 m long.
 - **Cost:** worked out once when her rooms are planned, never per frame.
   A pane adds about 30 triangles inside and 4 outside, and a hull with
   windows draws one more small mesh beside her. No textures, no new pass.
 
-### Saves (2026-12-22)
+#### Saves (2026-12-22)
 
 - **Unaffected.** Nothing new is saved; the windows come from the deck
   plan and her model each time.
+
+#### Added (2026-12-22, the Carrier's launch deck, the lift panel and a deck map)
+
+Astra: *"On the carrier, there is supposed to be an internal flight deck
+with 2 berths which carry the ship down an elevator and into the ship
+interior for storage. The idea is to be able to launch 2x M hulls at a
+time. The internal lifts for walking around will need to be given a panel
+that has you select which deck of the ship (and since that lift can be on
+either side of the launch decks, which berth.)"* Then: *"'deck select
+lifts' works for any ship with multiple decks. There isn't really a map
+posted on the ship at all so maybe that can go under the F5 window."*
+
+- **The lift panel, on every ship with a deck lift.** `E` at any of the
+  car's buttons now opens a panel: every deck she stops at, top to bottom,
+  ▲ or ▼ for the way the car goes, the deck you are on marked, and the
+  shaft drawn beside the list. `↑` `↓` (or `W` `S`) choose, `E` or `Enter`
+  rides, `1`-`9` pick a row, `Esc` closes. A held `E` does not ride.
+- **F5 → DECKS: your ship's deck map.** Every hull, one deck or seven. Her
+  decks down the left, the picked one drawn from above, bow up, rooms
+  named where the name fits, an arrow for you when you are on that deck.
+- **The Carrier's launch deck.** Through a doorway in the port wall of her
+  middle hangar bay: a gallery between two berths, Berth 1 forward and
+  Berth 2 aft, each a 28 x 38 m elevator platform. Up, a platform is flush
+  with the launch deck's floor; down, with the stowage floor 10.8 m under
+  it. A console at each well sends it down or brings it up (about 8 s).
+  Your fleet's M hulls berthed at the port she is docked at stand on the
+  berths, at their own length, and ride with them.
+- **The bay is measured into her hull**, so it follows her if she is
+  resized. Astra, on her length: *"Do something in between."* At 270 m, the
+  shortest length that still keeps six M hulls, it fits with 10.1 m of
+  stowage and a 10.7 m launch deck. Below about 255 m only the two
+  narrowest M hulls fit. Too small for any M hull, she has no bay and the
+  plan says why.
+- **The wide M hulls fold for the berths** (2026-12-23). Astra: *"make the
+  ones that don't fit like the F35C or FA18 navy variant with folding or
+  telescoping surfaces to fit into the space of the M class berths."* On a
+  berth the Heron Heavy Shuttle, the Enforcer and the Syndicate Heavy fold
+  their outer wings straight up, like a carrier jet; the Corsair Runner's
+  wings are too long to fold under a deckhead, so they telescope in three
+  sections and the pod on her starboard wing moves in. All ten M hulls
+  now stand on a berth no wider than the Mule's 23.3 m, which fits a
+  270 m Carrier's 23.8 m berths. Only what stands on a berth changes:
+  they fly and dock as before, and M stays one class.
+- **The hoist.** An open lift in the middle of the gallery, between the
+  berths, down to stowage. Its panel lists each deck once a berth, with an
+  arrow for the gate you step out of: forward onto Berth 1, aft onto
+  Berth 2. Called from the other deck, it comes to you first.
+- **Not yet:** nothing flies off the berths. The launch doors in her port
+  side are drawn shut; launching the craft on them is the next step.
+- **Saves:** unchanged and additive; nothing new is saved. A berth starts
+  stowed and the hoist on the launch deck each time you board.
+- **Tests:** `test/deckselect.test.js` (11 checks) and
+  `test/launchdeck.test.js` (24 checks), both in the ships group; new
+  checks in `test/liftshaft.test.js`, `test/fleettab.test.js` and
+  `test/render.test.js`.
 
 ## 1.9.0-a "Small Stellated Dodecahedron" (2026-12-22)
 

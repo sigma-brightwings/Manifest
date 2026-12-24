@@ -54,7 +54,7 @@ var BAND = { capital: [0.145, 0.158], carrier: [0.063, 0.081] };
 console.log('--- true length ---');
 /* 0.6 of that since 2026-12-21: Astra, "make the ships smaller too". */
 check('the Capital is 150 m', Math.abs(R.hullLength('capital') - 0.150) < 1e-9);
-check('the Carrier is 180 m', Math.abs(R.hullLength(ship('carrier')) - 0.180) < 1e-9);
+check('the Carrier is 300 m (she kept her size, 2026-12-23)', Math.abs(R.hullLength(ship('carrier')) - 0.300) < 1e-9);
 var others = Object.keys(Combat.HULLS).filter(function (id) { return TOWERS.indexOf(id) < 0; });
 /* 2026-10-26: not 25 m any more, but each at the length her rooms need
  * (tools/fit-hulls.js, src/hullfit.js) — and never shorter than she was. */

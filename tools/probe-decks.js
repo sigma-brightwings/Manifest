@@ -52,6 +52,10 @@ async function pressFor(to) {
 const b1 = await pressFor('main');
 await shot2('decks-2-car-buttons');
 await key('e');
+/* E opens the lift's panel (2026-12-22): shown, then Enter rides. */
+await wait(400);
+await shot2('decks-2b-lift-panel');
+await key('Enter');
 await wait(1500);
 await shot2('decks-3-riding');
 await wait(6000);
@@ -60,6 +64,8 @@ await shot2('decks-4-main-deck');
 /* On down to the junction, and the tram. */
 await pressFor('junction');
 await key('e');
+await wait(200);
+await key('Enter');
 await wait(4000);
 const tramIt = G.walk.plan.items.find(it => it.kind === 'tram' && it.to === 'b');
 G.walk.x = 0.4; G.walk.z = tramIt.z + 0.9; G.walk.yaw = Math.PI; G.walk.pitch = -0.1;
