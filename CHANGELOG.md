@@ -40,6 +40,31 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-24, the jump's tear: the old one, toned down)
+
+Astra flew the shattered-glass tear: "While it's cheaper, it is also much
+less visually appealing. We need some compromise between the two." The part
+that looked worse was the tear, not the tunnel.
+
+- The old tear is back: the opening is cut again and the boiling cloud
+  shows through it (dark and smouldering going in, lit from inside coming
+  out), with the hot, narrow lips.
+- Its bloom is turned down, because the old one washed the whole screen
+  orange: the halo round it and the cloud's own glow are about two thirds
+  of what they were.
+- Short dark shards of broken space stand round the rim with hot cracks
+  along them, the part of the glass worth keeping. The lightning across the
+  gap is unchanged, and so is the cheaper tunnel.
+- The cloud used to work out its noise at every pixel of a square as wide
+  as the screen, for the whole jump. It now does that only near the rip
+  and gives the plain glow everywhere else, which is the same picture.
+  Measured on the shapes the jump draws: noise on 9 to 27% of the screen
+  while the tear opens, rising to 76 to 90% in the moment it swallows the
+  view, against 100% throughout before. Other ships' wakes use the same
+  shader and get the same saving. Not yet measured on a real graphics card.
+
+**Saves:** unaffected.
+
 ### Added
 
 - **Sit at a crew station and work the turret yourself** (2026-12-24).

@@ -2706,13 +2706,21 @@
     '  float x = dot(vLocal, uRoll), y = dot(vLocal, vec2(-uRoll.y, uRoll.x));',
     '  float th = length(vLocal);',
     '  float W = max(uW, 0.5), H = max(uH, 1.0);',
-    '  float jag = (vn(vec3(y / H * 4.0, uT * 0.3, 1.7)) - 0.5) * 1.2 + (vn(vec3(y / H * 11.0, uT * 0.6, 8.3)) - 0.5) * 0.45;',
-    '  float sx = (x - W * jag) / W, sy = y / H;',
     /* the glow */
     '  float rr = th / (uE * 2.4 + 2.0);',
     '  vec3 cIn = mix(vec3(1.0, 0.22, 0.10), vec3(0.25, 0.45, 1.0), uMode);',
     '  vec3 cHot = mix(vec3(1.0, 0.55, 0.30), vec3(0.65, 0.85, 1.0), uMode);',
     '  vec3 glow = uGlow * (cIn * exp(-rr * rr) * (0.75 + 0.35 * uMode) + cHot * exp(-rr * rr * 4.0) * (0.5 + 0.25 * uMode));',
+    /* THE GLOW ALONE, AWAY FROM THE RIP (2026-12-22). The quad is sized for
+     * the glow, which for the jump's own tear covers the whole screen, but
+     * the veil, the core and the lips can only be near the slit: jag is at
+     * most 0.825 and billow 0.45, so past 3.6 half-widths across (lips under
+     * 3e-7 there), past 1.2 half-heights along, and outside the core, all
+     * three are zero and the pixel is its glow. Same picture; five noise
+     * lookups a pixel skipped over most of the screen. */
+    '  if ((abs(x) > 3.6 * W || abs(y) > 1.2 * H) && th > 0.75 * max(uE, 0.5)) { frag = vec4(glow, 0.0); return; }',
+    '  float jag = (vn(vec3(y / H * 4.0, uT * 0.3, 1.7)) - 0.5) * 1.2 + (vn(vec3(y / H * 11.0, uT * 0.6, 8.3)) - 0.5) * 0.45;',
+    '  float sx = (x - W * jag) / W, sy = y / H;',
     /* the veil */
     /* The churn is measured in a capped width, so a rip gaping wider than
      * the screen (the jump itself) still boils instead of streaking. */
