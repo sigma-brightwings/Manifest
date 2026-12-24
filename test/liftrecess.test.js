@@ -33,6 +33,10 @@
  *      out the same, to the triangle.
  *   5. A car nobody has sent for rests in its recess, deck flush with the
  *      floor and both shaft doors shut, and a ride calls it from there.
+ *      Unless it also has a head (Render liftHeads): then it rests there,
+ *      flush with the hall floor over the shaft. THE RULE CHANGED for the
+ *      cradles on 2026-12-23, when their hoist was first able to reach its
+ *      hall floor; until then they had only a foot to rest at.
  *
  * The rails are read without the transfer router (Render.clearRoute is set
  * aside, as stationlift.test does): a ride and a level stub are never
@@ -280,8 +284,21 @@ try {
    * (section 2), but a car nobody had sent for was still drawn where the
    * art left it, part-way up its run: measured on the library, its deck
    * 72 to 240 m over the floor it should be part of, and on the spine and
-   * the cradle one of its shaft's blast doors held open around it. */
-  console.log('--- a car nobody has sent for rests in its recess ---');
+   * the cradle one of its shaft's blast doors held open around it.
+   *
+   * 2026-12-23, from Astra's playtest: the cradles' hoist now comes up
+   * flush into its hall floor (lifthead.test), and a car that does that
+   * waits up there, as the cylinders' arm A has since 2026-12-22, so that
+   * the hall has a floor and not a pit while nobody rides. So a car is
+   * held here to the floor of the end it is supposed to rest at, and which
+   * end that is is stated here and not read back from the game: the head
+   * where there is one. What 2026-12-20 asked for is held at either end:
+   * flush with a floor, and neither blast door held open. Render
+   * REST_AT_HEAD turns the rule round; if Astra does, `restAt` below is
+   * the line to turn with it. */
+  console.log('--- a car nobody has sent for rests flush in a floor: at its head if it has one, else in its recess ---');
+  const restAt = function (mv) { return mv.head || mv.foot; };
+  const atHead = {}, atFoot = {};
   let rests = 0, proud = [], ajar = [], awayHome = [];
   let worstRest = 0;
   const noFrame = { pos: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
@@ -294,7 +311,8 @@ try {
       if (!mv.level || !mv.foot) return;
       rests++;
       const s = R.moverPose(mv, noFrame, RAD);
-      const off = Math.abs(mv.level.top + mv.axis[2] * s - mv.foot.floor);
+      (mv.head ? atHead : atFoot)[family(id)] = 1;
+      const off = Math.abs(mv.level.top + mv.axis[2] * s - restAt(mv).floor);
       worstRest = Math.max(worstRest, off);
       if (off > 0.0003) proud.push(id + ' ' + mv.node + ' ' + (off * M).toFixed(0) + ' m');
       (mv.gates || []).forEach(function (gt, i) {
@@ -313,11 +331,15 @@ try {
       if (!p || !p.rideMover) continue;
       const mv = lib.movers.filter(function (m) { return m.node === p.rideMover; })[0];
       if (!mv || !mv.foot) continue;
-      if (Math.abs(p.rideHome - mv.foot.s) > 1e-9) awayHome.push(id + ' b' + b + ' ' + p.rideMover + ' home ' + p.rideHome.toFixed(4) + ', recess ' + mv.foot.s.toFixed(4));
+      const rest = restAt(mv);
+      if (Math.abs(p.rideHome - rest.s) > 1e-9) awayHome.push(id + ' b' + b + ' ' + p.rideMover + ' home ' + p.rideHome.toFixed(4) + ', rests ' + rest.s.toFixed(4));
     }
   });
   check('there are recessed cars to look at', rests > 0, rests + '');
-  check('at rest its deck is flush with the floor of its foot room', proud.length === 0,
+  check('the cradles\' rest at their heads, the spines\' and the skimmers\' in their recesses',
+        !!atHead.cradle && !atFoot.cradle && !!atFoot.spine && !!atFoot.skimmer && !atHead.spine && !atHead.skimmer,
+        'head: ' + Object.keys(atHead).join(', ') + '; recess: ' + Object.keys(atFoot).join(', '));
+  check('at rest its deck is flush with the floor of the end it rests at', proud.length === 0,
         proud.length ? proud.join(', ') : 'worst ' + (worstRest * M).toFixed(2) + ' m');
   check('and both its shaft\'s blast doors are shut', ajar.length === 0, ajar.join(', '));
   check('a ride sends for it from there and sends it back there', awayHome.length === 0, awayHome.slice(0, 6).join(', '));

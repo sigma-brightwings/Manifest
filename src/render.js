@@ -1796,6 +1796,46 @@
     var HULL_HALF = 0.012;                                // ~16 m at a 1.3 km station
     var tk = Math.max(hl * 2 * 0.015, 1e-5);             // the deck plate over the floor
     var top = Math.max(mid, floorMid + HULL_HALF * tan + tk);
+    /* NO WIDER THAN ITS BORE (2026-12-23). Astra, from a playtest: a cradle
+     * station's cargo lift stops short of its hall. It did, 21 m under the
+     * floor at Aubade Array and 72 m at Coldwater Post: liftHeads, which
+     * carries a car up those last metres, had refused all nine cradles
+     * because this pad would not go through the opening. It was 89 m wide,
+     * the opening 83, the art's own car 69. splitMovers takes a triangle
+     * into a car when its CENTRE is in the car's box, and that sweeps in a
+     * crossbar of the shaft lying just under the track; the half-width
+     * above was measured off the bar's ends. So the pad ran through both
+     * walls of its bore, 4 to 6 m a side, the whole ride - and the
+     * cylinders' arm A did the same.
+     *
+     * So where the measured width is more than the art car's own box, the
+     * walls are asked: sideways from just over the deck at the same seven
+     * places, the middle one of each side's, the nearer side of the two.
+     * The pad is brought in to the wall less its clearance, and never to
+     * less than the car the art drew. Not done in splitMovers: turning away
+     * triangles with a corner outside the box also took parts off lifts
+     * that were right (the comet and site lifts, the cylinders' arms B and
+     * C). Those arms' boxes are far wider than their cars (they run on a
+     * bearing), so they keep the width measured off the car. */
+    var boxHw = (Math.abs(px) * (mv.max[0] - mv.min[0]) + Math.abs(py) * (mv.max[1] - mv.min[1])) / 2;
+    if (hw > boxHw) {
+      var wallAt = Infinity;
+      [1, -1].forEach(function (sd) {
+        var ws = [];
+        for (var wk = 0; wk < 7; wk++) {
+          var w0 = r0 + (r1 - r0) * (0.25 + 0.5 * wk / 6), wb = Infinity;
+          var wo = [mv.mid[0] + ax[0] * w0, mv.mid[1] + ax[1] * w0, top + ax[2] * w0 + 0.002];
+          for (var wi = 0; wi < near.length; wi += 3) {
+            var wh = boomHit(wo, [px * sd, py * sd, 0], near[wi], near[wi + 1], near[wi + 2]);
+            if (wh > 0 && wh < wb) wb = wh;
+          }
+          ws.push(wb);
+        }
+        ws.sort(function (p, q) { return p - q; });
+        wallAt = Math.min(wallAt, ws[3]);
+      });
+      if (wallAt - RECESS_GAP < hw) hw = Math.max(boxHw, wallAt - RECESS_GAP);
+    }
     /* The pad runs from the downhill edge up to where the floor meets its
      * deck - past that the incline is above it, and a pad there would poke
      * up through the floor. */
@@ -2334,7 +2374,12 @@
    * carried on under the car where the art's bore floor stops short of its
    * new place. Only where the car's whole deck then lies inside the
    * opening; each refusal says why (lib.heads). Model units, as for the
-   * recesses. */
+   * recesses.
+   *
+   * THE CRADLES' HOIST TOO (2026-12-23, from Astra's playtest): the same
+   * art, a car stopping 19 to 22 m under an 83 m opening at a 1.38 km
+   * station and 72 m at the largest. It was refused here until the pad was
+   * drawn no wider than its bore (levelPad); nothing here changed. */
   var HEAD_REACH = 0.12;          // the floor over the art's top stop is looked for this high
   function liftHeads(role, lib) {
     var list = lib.movers;
@@ -3080,6 +3125,24 @@
     var bF = seat(aFoot0, 1), bH = seat(aHead0, -1);
     if (!bF) return none('no bore round the car at its foot to hang a door in');
     if (!bH) return none('no bore round the car at its head to hang a door in');
+    /* SHUT BEHIND A CAR UP IN THE FLOOR (2026-12-23, from the same playtest
+     * as the cradles' short lift). The art's top stop is where this door
+     * was sought from, and a car liftHeads carries on past it into the
+     * floor comes to rest only a few metres beyond the door's plane: too
+     * near for the leaves to have run home (GATE_CLEAR + GATE_RUN), so the
+     * door stood 86 to 95% open for as long as nobody rode - every cylinder
+     * arm A since 2026-12-22, and the cradles once they had their heads. A
+     * blast door held open by a resting car is one of the faults the rest
+     * position was changed for on 2026-12-20. So where the resting car
+     * would hold it, the door is sought again from a leaf's whole run below
+     * the car's downhill end; a door already clear of it is not moved. */
+    if (mv.head) {
+      var aClear = k * mv.head.s - L.hlDn - GATE_CLEAR - GATE_RUN - GATE_INSET;
+      if (bH.a > aClear) {
+        bH = seat(Math.min(aHead0, aClear), -1);
+        if (!bH) return none('no bore under the car at rest in the floor to hang a door in');
+      }
+    }
     /* THE CHAMBER: longer than the car and both doors' runs, or the two
      * would be open at once - a tube, not a lock. */
     var need = L.hlDn + L.hlUp + 2 * (GATE_CLEAR + GATE_RUN);
@@ -4262,11 +4325,29 @@
    * itself, it needs to continue past the middle of the room and embed
    * flush with the deck plate". Sim seatRide's rideHome is the same stop,
    * so a called car leaves from where it was drawn. */
+  /* WHICH END A CAR WITH BOTH RESTS AT (2026-12-23). true: up in the floor
+   * at its head. This was arm A's rule from 2026-12-22 and is now the
+   * cradles' too, which reverses where they have stood since 2026-12-20,
+   * in the recess at the foot. The reason is what is left behind: a car
+   * away from its head leaves an open pit in the station's main hall, a
+   * car away from its foot leaves one in the foot room below. It costs a
+   * ship starting at the foot the car's whole run in waiting. It was chosen
+   * without asking Astra, who can overrule it: false here rests every such
+   * car at its foot, drawn and scheduled both, because Sim seatRide asks
+   * moverHome as well. (lifthead, liftrecess and liftgates tests hold the
+   * present choice and would say so.) */
+  var REST_AT_HEAD = true;
+  /* The stop a car nobody has sent for waits at, { s, ... }, or null for a
+   * car with neither end built: the one rule, for the drawing and the
+   * schedule both. */
+  function moverHome(mv) {
+    if (!mv) return null;
+    var low = mv.foot || mv.landing || null, home = REST_AT_HEAD ? mv.head || low : low || mv.head;
+    return home && typeof home.s === 'number' ? home : null;
+  }
   function moverRest(mv) {
-    /* Flush into the floor at its head first (liftHeads, 2026-12-22): its
-     * empty slot would be a hole in that floor (Sim seatRide's rideHome). */
-    var low = mv.head || mv.foot || mv.landing;
-    return low && typeof low.s === 'number' ? low.s : 0;
+    var home = moverHome(mv);
+    return home ? home.s : 0;
   }
   function moverPose(mv, frame, radiusKm) {
     if (!mv.axis || !(mv.range[1] - mv.range[0] > 1e-6)) return 0;
@@ -23996,7 +24077,7 @@
     portRole: portRole, assignPort: assignPort, PORT_ASSIGN: PORT_ASSIGN,
     portLivery: portLivery, ROLE_PATTERNS: ROLE_PATTERNS, PORT_HELD_BACK: PORT_HELD_BACK,
     prefetchPorts: prefetchPorts, portGeometryArrived: portGeometryArrived, evictPortModelsExcept: evictPortModelsExcept,
-    setMoverRiders: setMoverRiders, setMoverStates: setMoverStates, moverPose: moverPose, splitMovers: splitMovers,
+    setMoverRiders: setMoverRiders, setMoverStates: setMoverStates, moverPose: moverPose, moverHome: moverHome, splitMovers: splitMovers,
     liftGateOpen: liftGateOpen, GATE_CLEAR: GATE_CLEAR, GATE_RUN: GATE_RUN,
     drawPortCity: drawPortCity, citySpot: citySpot, cityFrame: cityFrame, splitCity: splitCity,
     citySite: citySite, cityBlocks: cityBlocks, cityParts: cityParts, cityLayout: cityLayout,
