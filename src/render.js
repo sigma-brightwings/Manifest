@@ -2256,10 +2256,54 @@
         if (nl > 0 && Math.abs(nz / nl) > RECESS_FLAT) flats.push({ a: A, b: B, c: C, col: shell.c ? shell.c[i] : null });
       }
     }
+    /* A GRID OVER THE FLATS (2026-12-24). `under` asked every flat face of
+     * the station for every probe: a cylinder has some fifty thousand faces
+     * and liftHead steps out in half-thousandths, so one big cylinder took
+     * 6-7 s to build where it had taken 2.5 s before the lifts were brought
+     * up flush (measured, node, 9ec6c98 against d39346c), and berths.test,
+     * which rebuilds the library for each model, no longer finished in 90
+     * minutes. A ray straight down can only meet a face whose own box in x
+     * and y holds the point, so the faces are filed by the cells their box
+     * covers and a probe reads one cell. The box is padded by more than
+     * boomHit's own slack (1e-6 of the face's edges) so nothing it would
+     * have hit is left out, and a cell keeps its faces in their old order,
+     * because of two faces at one height the first still wins. The answers
+     * are the same as before: every model's built shell hashes the same. */
+    var GN = 96, gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity, cells = null, gsx = 0, gsy = 0;
+    for (var g = 0; g < flats.length; g++) {
+      var ft = flats[g];
+      var lx = Math.min(ft.a[0], ft.b[0], ft.c[0]), hx = Math.max(ft.a[0], ft.b[0], ft.c[0]);
+      var ly = Math.min(ft.a[1], ft.b[1], ft.c[1]), hy = Math.max(ft.a[1], ft.b[1], ft.c[1]);
+      var pad = 1e-4 * ((hx - lx) + (hy - ly)) + 1e-9;
+      ft.x0 = lx - pad; ft.x1 = hx + pad; ft.y0 = ly - pad; ft.y1 = hy + pad;
+      if (ft.x0 < gx0) gx0 = ft.x0; if (ft.x1 > gx1) gx1 = ft.x1;
+      if (ft.y0 < gy0) gy0 = ft.y0; if (ft.y1 > gy1) gy1 = ft.y1;
+    }
+    if (flats.length) {
+      gsx = GN / Math.max(gx1 - gx0, 1e-9); gsy = GN / Math.max(gy1 - gy0, 1e-9);
+      cells = [];
+      var cell = function (v, lo, sc) { var n = Math.floor((v - lo) * sc); return n < 0 ? 0 : n >= GN ? GN - 1 : n; };
+      for (var g2 = 0; g2 < flats.length; g2++) {
+        var fg = flats[g2];
+        var cx0 = cell(fg.x0, gx0, gsx), cx1 = cell(fg.x1, gx0, gsx), cy0 = cell(fg.y0, gy0, gsy), cy1 = cell(fg.y1, gy0, gsy);
+        for (var cy = cy0; cy <= cy1; cy++) for (var cx = cx0; cx <= cx1; cx++) {
+          var id = cy * GN + cx;
+          (cells[id] || (cells[id] = [])).push(fg);
+        }
+      }
+    }
     function under(x, y, z) {
-      var best = null;
-      for (var q = 0; q < flats.length; q++) {
-        var t = flats[q], h = boomHit([x, y, z], [0, 0, -1], t.a, t.b, t.c);
+      if (!cells || x < gx0 || x > gx1 || y < gy0 || y > gy1) return null;
+      var nx = Math.floor((x - gx0) * gsx), ny = Math.floor((y - gy0) * gsy);
+      if (nx >= GN) nx = GN - 1;
+      if (ny >= GN) ny = GN - 1;
+      var list = cells[ny * GN + nx];
+      if (!list) return null;
+      var best = null, o = [x, y, z], d = [0, 0, -1];
+      for (var q = 0; q < list.length; q++) {
+        var t = list[q];
+        if (x < t.x0 || x > t.x1 || y < t.y0 || y > t.y1) continue;
+        var h = boomHit(o, d, t.a, t.b, t.c);
         if (h > 0 && (!best || z - h > best.z)) best = { z: z - h, col: t.col };
       }
       return best;
