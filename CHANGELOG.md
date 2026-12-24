@@ -129,6 +129,58 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 - **Survive, and the save version is unchanged.** Nothing saved is touched
   and no seed changes.
 
+### Added (2026-12-23, more to ask over the FTL radio)
+
+Astra: "ftl radio needs some more commands like "what is in demand there?"
+for the most scarce commodity (or what is priced the highest for each
+incoming unit) and just, more actual details you can get off other ships or
+stations".
+
+- **"What is in demand?"** On a relay, for the price of one quote (40 cr),
+  you get the three scarcest goods in that system, each at the port that
+  pays most for it, in credits a tonne and how far over the usual price.
+  Ranking by what pays the most credits alone would name AI cores almost
+  everywhere, so the list goes by scarcity. The good that pays the most
+  per tonne still gets its own line when the list leaves it out. Add a
+  port's name to ask about that port alone.
+- **"What is cheap?"** The other side: the goods sold furthest under their
+  usual price, and where. Same fee.
+- **The lanes, free.** "Is it safe?", "any pirates?" and "how busy?" get
+  the ship count, the lawful patrols (police and navy, not the tugs and
+  pirates the system also lists), who governs, whether pirates or the
+  Syndicate hold the system, how often raiders are heard of, and the
+  busiest berth. The raid wording is banded on its measured spread over
+  104 systems.
+- **A port by name.** "Tell me about Harrow Station" now says what the
+  station is, whose flag it flies, what it makes and what it is short of,
+  in words, then any news filed under its name.
+- **Your own ships read you their board.** A ship of yours alongside a port
+  answers price, demand and cheap questions from that port's board, free,
+  from any distance. Under way, she says she has no board to read. Until
+  now she refused to quote prices at all.
+- **Captains.** A captain who is glad of you or better gives you numbers
+  for their home port. A warm one names the good but not the number, and
+  anyone colder sends you to the relay, the same bar as a price. Neutral
+  or better will tell you about their lanes.
+- **The Syndicate** will tell you what the back rooms pay for in the
+  system you are in. That is contraband, which a public relay never reads
+  out.
+- Naming a good beside "demand" ("is there demand for grain") still asks
+  that good's price. "What is priced the highest" asks what is in demand.
+- **The new questions give way.** Their words ("the lanes", "pirates",
+  "best price") turn up in lines that are really something else, so when a
+  line also thanks, apologises, offers a truce, asks for work or asks about
+  a warrant, that wins. "Thanks for the tip on the pirates" is thanks. A
+  "no" does not cancel a question ("no pirates out there?"). The reader's
+  held-out score is unchanged at 49/54.
+- **Refusals say why.** A relay asked about another star refuses before
+  taking the fee and names the relay to call. A ship or captain asked about
+  a port that is not theirs says so. A ship away on an order, a trading leg
+  or a work run has no board to read.
+
+Saves: unaffected. Nothing new is stored; every answer is worked out from
+the market and the system when you ask.
+
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
 Astra, 2026-12-23: "we're releasing 1.9.0 tonight, and since its the day
