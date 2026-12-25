@@ -2,8 +2,8 @@
  *
  *     node test/seatkeys.test.js
  *
- * Astra: "can you think of any feature or component that the player should
- * be able to activate but doesn't currently have a control for?" These are
+ * Astra asked on 2026-12-23 which features a player can own but has no
+ * control for, and on 2026-12-24 picked these to build first. They are
  * the four that were finished and only wanted a key:
  *  - the heat sink, which nothing armed (J);
  *  - the decoy and the ECM jammer, whose keys the INCOMING warning gives and

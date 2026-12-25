@@ -462,8 +462,8 @@ the player can change.
 
 ### Added (2026-12-24, four things you could buy and not use)
 
-Astra asked for "any feature or component that the player should be able to
-activate but doesn't currently have a control for", and picked these four.
+Astra asked on 2026-12-23 which features a player can own but has no control for,
+and on 2026-12-24 picked these four to build first.
 
 - **`J` fires a heat sink.** The launcher and its charges were sold at every
   yard and shown on two gauges, and nothing in the game set one off. A press
