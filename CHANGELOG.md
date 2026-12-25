@@ -870,6 +870,46 @@ the market and the system when you ask.
   cell. All 96 models build in 44 s, each one's shell is the same as before
   (hashed and compared), and the berths group runs in 32 minutes, all green.
 
+### Added (2026-12-24, a key for every missile mount)
+
+Astra asked on 2026-12-24 for missiles to fire from the seat instead of from a
+screen inside a menu, with a key and a mouse button for each missile mount that
+the player can change.
+
+- **Each missile mount fires on its own button, from the seat.** Mouse 3, 4 and
+  5 are mounts 1, 2 and 3; PgUp, PgDn and End are the same three on the
+  keyboard, for a trackpad; Del, Ins and `'` are a warship's 4 to 6. A mount
+  holds one kind of missile, so a key per mount is a key per type. The number
+  stays with the rack: one running dry does not move the others.
+- **The keys are yours to change:** Options, *Missile mount keys*. Enter, then
+  the key or button. One that is already used in flight is refused by name; one
+  another mount has is swapped. Kept with your settings, not the career.
+- **From the pilot's seat only.** On foot, or sat at a crew station, the same
+  buttons are the turret's or the console's and launch nothing.
+- **Rock torpedoes launch from the seat too, in two presses.** The first lifts
+  the launch guard, the second launches, and the guard falls shut after six
+  seconds. A double-click counts once. The panel on F5 is unchanged.
+- The WEAPONS panel, the box on the glass, the yard and `H` show each mount with
+  its button.
+
+### Changed (2026-12-24)
+
+- **Mouse 4 is mount 2.** It and the wheel click both fired whichever missile was
+  armed. `B` still does, and arms follow the mount you fired last.
+
+### Fixed (2026-12-24)
+
+- **`H` shows the whole control list.** It had two columns and dropped every row
+  past the bottom of the window: at 1080 lines nearly half, COMBAT with it. It has
+  pages now, and columns wide enough not to print over each other.
+- **`Shift+B` with a rock torpedo aboard** said the torpedo was armed when it was
+  not, and never reached a missile listed after it.
+
+### Saves (2026-12-24)
+
+- **Survive, and the version is unchanged.** A rack carries its mount number;
+  one without is numbered when first asked for.
+
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
 On 2026-12-23 Astra decided to release 1.9.0 that night and, as it was the day

@@ -3425,6 +3425,15 @@
            !G.hyper && !G.ship.docked && !G.ship.landed;
   }
 
+  /* Is the missile trigger under your hand? In the pilot's seat only: not on
+   * your feet, not outside, and not at a crew station, where the same mouse
+   * is the turret's or the console's. One answer for the keys and the
+   * buttons, or a side button launches from a console the keys refuse at. */
+  function mountsLive() {
+    return !!global.Mounts && flying() && !G.showHelp && !G.hyper && !G.market && !G.analyser && !G.walk && !G.eva &&
+           !G.station && !G.lsConsole && !G.showCatalogue;
+  }
+
   /* Mouse 1 is a trigger only where it is not already the camera. In the
    * exterior view, left-drag swings the view around the ship and that is
    * what the view is FOR, so out there the primary group stays on Space and
@@ -3601,7 +3610,7 @@
         if (kl === 'c') {
           e.preventDefault();
           if (G.ship.docked || G.ship.landed) { say('Not from a berth or the ground', 3); return; }
-          G.torpCover = !G.torpCover;
+          G.torpCover = !G.torpCover; G.torpGuard = null;
           say(G.torpCover ? 'Launch guard up' : 'Launch guard down', 2);
           return;
         }
@@ -3630,6 +3639,25 @@
             G.torpPick = tk[(tk.indexOf(G.torpPick) + 1) % tk.length];
             G.torpCover = false;
           }
+          return;
+        }
+      }
+
+      /* THE MISSILE MOUNTS (mounts.js, 2026-12-24). Astra asked for
+       * missiles to fire from the seat, on keys the player can change. Read
+       * here, above the pages and the flight letters, because the player
+       * chooses these keys; what they may choose is limited to keys nothing
+       * below answers to, so this takes nothing from anybody. ONLY IN THE
+       * SEAT, unlike B: on a screen PgUp and Del already mean scrolling and
+       * throwing out cargo. A held key is one missile, not a rack. */
+      if (G.showHelp && !G.hyper && (e.key === 'PageDown' || e.key === 'PageUp')) {
+        e.preventDefault(); helpTurn(e.key === 'PageDown' ? 1 : -1); return;
+      }
+      if (mountsLive()) {
+        var mountN = global.Mounts.forKey(G, e);
+        if (mountN) {
+          e.preventDefault();
+          if (!e.repeat) Combat.fireMount(G.sys, G, G.t, mountN, HOOKS);
           return;
         }
       }
@@ -3893,7 +3921,7 @@
         case 'h':
           if (e.shiftKey) { Combat.hushWitness(G.sys, G, G.t, HOOKS); break; }
           G.showHelp = !G.showHelp;
-          if (G.showHelp) G.showCatalogue = false;
+          if (G.showHelp) { G.showCatalogue = false; G.helpPage = 0; }
           break;
         /* Escape means "out of this" everywhere, and it already meant it on
          * every mode screen (modeKey sends you back to flight). In flight
@@ -4257,7 +4285,7 @@
      * The resolution is that mouse weapons are part of MOUSE-AIM MODE (F9).
      * With it on, the mouse is a stick and does not need a held button to
      * steer, so the buttons are free to be triggers: 1 fires group A, 2
-     * fires group B, and the middle button launches the selected missile —
+     * fires group B, and 3, 4 and 5 are the missile mounts (mounts.js) —
      * which is where missiles had to go once both main buttons became
      * triggers. With mouse-aim off, nothing below changes: left-drag looks
      * around exactly as it always did, and Space and B still shoot, because
@@ -4268,6 +4296,12 @@
     canvas.addEventListener('mousedown', function (e) {
       lastX = e.clientX; lastY = e.clientY;
       if (G.designer && !G.walk && global.Designer) { designerMouse('down', e); return; }
+      /* A mount row waiting for its input takes any button but the left,
+       * which is how you click on something else instead. */
+      if (G.menu && G.menu.capture) {
+        if (mouseButton(e) !== 0) { if (e.preventDefault) e.preventDefault(); captureMountMouse(mouseButton(e)); return; }
+        G.menu.capture = 0;
+      }
 
       /* Buttons first, always. The icon bar and every control on a mode
        * screen live here, and a click that lands on one must never also
@@ -4327,22 +4361,22 @@
           G.trigger.a = true; G.trigger.aLatch = true; return;
         }
         if (btn === 2) { G.trigger.b = true; G.trigger.bLatch = true; return; }
-        /* Missiles on the side button (mouse 4) and on the wheel click.
-         *
-         * Mouse 4 is the one you want: it is where a thumb already rests, it
-         * is not a button you press by accident, and clicking a scroll wheel
-         * hard enough to register tends to scroll at the same time. The wheel
-         * stays bound anyway because plenty of mice and every trackpad have
-         * no fourth button, and B works from the keyboard regardless — a
-         * binding nobody can reach is not a binding.
+        /* THE MISSILE MOUNTS, one to a button (Astra, 2026-12-24). The wheel
+         * click and the side button used to be one trigger, both launching
+         * whatever was armed; now they are mounts 1 and 2, and mouse 5, which
+         * did nothing, is 3 - or whatever the player set in Options. Every
+         * mount has a key as well, because plenty of mice and every trackpad
+         * have no side buttons, and a binding nobody can reach is not a
+         * binding.
          *
          * Deliberately NOT a held trigger like the guns. A missile is a
          * discrete thing you spend, and it needs a lock (fireMissile refuses
          * without one and says so), so leaning on the button would just
          * repeat the same refusal several times a second. */
-        if (btn === 3 || btn === 1) {
+        var mountB = btn !== 0 && mountsLive() ? global.Mounts.forMouse(G, btn) : 0;
+        if (mountB) {
           if (e.preventDefault) e.preventDefault();
-          Combat.fireMissile(G.sys, G, G.t, HOOKS);
+          Combat.fireMount(G.sys, G, G.t, mountB, HOOKS);
           return;
         }
       }
@@ -4389,6 +4423,15 @@
      * page still behaves like a page. */
     canvas.addEventListener('auxclick', function (e) {
       if (mouseButton(e) !== 0) e.preventDefault();
+    });
+    /* BACK AND FORWARD, ON THE PRESS AND THE RELEASE TOO (2026-12-24). Mouse
+     * 5 is Forward and is a trigger now, and which of the three events a
+     * browser hangs the navigation on is its own business: on the window,
+     * so a release that lands off the canvas is caught as well. */
+    ['mousedown', 'mouseup', 'auxclick'].forEach(function (kind) {
+      window.addEventListener(kind, function (e) {
+        if ((mouseButton(e) === 3 || mouseButton(e) === 4) && e.preventDefault) e.preventDefault();
+      });
     });
     /* A held trigger and a lost window is a ship that goes on firing at
      * nothing until you come back to it. Same reasoning as the keys reset
@@ -4496,6 +4539,13 @@
       if (G.designer && !G.walk && global.Designer) { designerMouse('wheel', e); return; }
       if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('wheel', e); return; }
       if (menuOpen()) return;
+      /* The controls page turns under the wheel, a page to a notch; a
+       * trackpad's many small ones are added up first. */
+      if (G.showHelp) {
+        helpRoll += e.deltaY;
+        if (Math.abs(helpRoll) >= 60) { helpTurn(helpRoll > 0 ? 1 : -1); helpRoll = 0; }
+        return;
+      }
       /* The catalogue is a page of lists; rolling the wheel on it should
        * walk them rather than fly the camera out of the cockpit behind it. */
       if (G.showCatalogue && global.Screens && global.Screens.catalogueWheel) {
@@ -5245,7 +5295,7 @@
     /* Dropping out of it must let go of the triggers, or the guns keep
      * firing on a button the mode no longer reads. */
     if (!G.mouseAim) releaseTriggers();
-    say(G.mouseAim ? 'Mouse aim ON — the mouse is the stick, 1 and 2 are the fire groups, middle launches'
+    say(G.mouseAim ? 'Mouse aim ON — the mouse is the stick, 1 and 2 are the fire groups, 3, 4 and 5 the missile mounts'
                    : 'Mouse aim off — drag turns your head, Space and B shoot', 4);
   }
 
@@ -21227,6 +21277,16 @@
    * it does not know: there is no cost basis kept for cargo yet, so the
    * freighter's panel prices the hold at the destination against here,
    * not against what you paid. Drawn by Render.drawRolePanel. */
+  /* One word for a kind of ordnance, and the button the armed rack is on. */
+  function ordnanceShort(id) {
+    var m = Combat.MISSILES[id] || { name: id };
+    return m.torpedo ? 'Torpedo' : m.name.split(' ')[0];
+  }
+  function armedKeyWords() {
+    var r = Combat.mountsOf && global.Mounts ? Combat.mountsOf(G.ship).filter(function (x) { return x && x.id === G.ship.missileId; })[0] : null;
+    var w = r ? global.Mounts.words(G, r.mount) : '';
+    return w ? w + ' fires' : 'B fires';
+  }
   function roleReadout() {
     var s = G.ship, role = (Render.HULL_ROLE && Render.HULL_ROLE[s.hullId]) || 'freight';
     var lines = [], title = '';
@@ -21254,9 +21314,15 @@
       var n = {}; list.forEach(function (e) { n[e.item.name] = (n[e.item.name] || 0) + 1; });
       return g.toUpperCase() + '  ' + Object.keys(n).map(function (k) { return (n[k] > 1 ? n[k] + '× ' : '') + k; }).join(', ');
     }
-    function missileLine() {
-      if (rack) return 'MSL ' + ((Combat.MISSILES[rack.id] || {}).name || rack.id) + ' ×' + rack.n;
-      return null;
+    /* EVERY LOADED MOUNT AND ITS BUTTON (2026-12-24), two to a line: with a
+     * trigger each, "which one is armed" stopped being the question and
+     * "which button is the Osprey on" became it. */
+    function mountLines() {
+      var bits = !Combat.mountsOf || !global.Mounts ? [] : Combat.mountsOf(s).filter(function (r) { return r && r.n > 0; })
+        .map(function (r) { return (global.Mounts.tag(G, r.mount).split(' ')[0] || '#' + r.mount) + ' ' + ordnanceShort(r.id) + ' ×' + r.n; });
+      var out = [];
+      for (var bi = 0; bi < bits.length; bi += 2) out.push(bits.slice(bi, bi + 2).join('  '));
+      return out;
     }
     function heatLine() {
       var k = Math.round(100 * (s.heat || 0) / (Sim.HEAT_LIMIT || 1));
@@ -21267,7 +21333,9 @@
       var ga = groupLine('a'), gb = groupLine('b');
       if (ga) add(ga); if (gb) add(gb);
       if (!ga && !gb) add('NO GUNS FITTED', 'warn');
-      add(missileLine() || 'NO MISSILES', rack ? null : 'dim');
+      var mls = mountLines();
+      if (!mls.length) add('NO MISSILES', 'dim');
+      mls.slice(0, 2).forEach(function (l) { add(l); });
       var hl = heatLine(); add(hl.t, hl.o);
       add(nav ? 'TGT ' + nav.name + '  ' + fmtDist(nav.range) : 'NO TARGET', nav ? (nav.hostile ? 'warn' : null) : 'dim');
     } else if (role === 'freight') {
@@ -21328,8 +21396,12 @@
       });
     }
     /* Gear the hull's role did not lead with gets a line of its own. */
-    if (role !== 'fight' && guns.length) add('GUNS ' + guns.length + (rack ? '  ·  ' + missileLine() : ''));
-    else if (role !== 'fight' && rack) add(missileLine());
+    if (role !== 'fight' && guns.length) {
+      var ml = mountLines()[0], gl = 'GUNS ' + guns.length;
+      if (ml && gl.length + ml.length < 32) add(gl + '  ·  ' + ml);
+      else { if (ml) add(ml); add(gl); }
+    }
+    else if (role !== 'fight' && rack) mountLines().slice(0, 1).forEach(function (l) { add(l); });
     if (role !== 'passage' && souls) add('PAX ' + souls + ' aboard');
     if ((role === 'fight' || role === 'passage') && cargo.length) add('HOLD ' + heldT + ' / ' + cap + ' t');
     if (role !== 'work' && global.Arms && Arms.hasArms(s)) add('ARMS ' + ((s.arms && s.arms.jaw > 0.5) ? 'OPEN' : 'STOWED'));
@@ -22951,7 +23023,7 @@
                      : ok ? 'GRANTED' : 'NOT REQUESTED',
           bar ? '#ff5a5a' : ok ? '#7dffb0' : '#ffb86b');
     }
-    if (G.ship.missiles > 0) row('missiles', G.ship.missiles + '  (B fires)');
+    if (G.ship.missiles > 0) row('missiles', G.ship.missiles + '  (' + armedKeyWords() + ')');
     /* FUGITIVE outranks the bounty line and sits above it. A bounty is a
      * number that is slowly getting worse; this is a thing happening to
      * you right now, and it should read that way. */
@@ -24635,7 +24707,7 @@
     var cools = G.gunCool || {};
     mfdShell(ctx, 'WEAPONS', G.warpIndex > 0
       ? 'guns inhibited under time compression'
-      : 'space A · shift+space B · B missile · shift+B rack');
+      : 'space A · shift+space B · B repeats the marked rack');
 
     /* ---- the thermometer, down the left side ---- */
     var limit = Sim.HEAT_LIMIT || 100;
@@ -24743,15 +24815,29 @@
     var my = by + bh + 14;
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.fillStyle = MFD_DIM;
-    ctx.fillText('MISSILE RACKS', rx, my);
-    var racks = Combat.rackList(s), nSlots = Combat.rackSlots(s);
-    var rowH = Math.min(18, 40 / Math.max(1, nSlots));
+    ctx.fillText('MISSILE MOUNTS', rx, my);
+    /* BY MOUNT, EACH WITH ITS KEY (2026-12-24, mounts.js): the row number is
+     * the one the trigger answers to, so an empty mount keeps its place. */
+    var racks = Combat.mountsOf(s).map(function (k, i) { return { rk: k, n: i + 1 }; });
+    /* Three rows is what the glass has room for in letters you can read. A
+     * warship's six mounts show the loaded ones, and count the rest. */
+    if (racks.length > 3) racks = racks.filter(function (m) { return m.rk && m.rk.n > 0; });
+    var over = Math.max(0, racks.length - 3);
+    if (over) {
+      racks = racks.slice(0, 3);
+      ctx.textAlign = 'right';
+      ctx.fillText('+' + over + ' more loaded', MFD_W - 10, my);
+      ctx.textAlign = 'left';
+    }
+    var nSlots = racks.length, rowH = Math.min(18, 40 / Math.max(1, nSlots));
+    var tagW = 46;
     for (var r = 0; r < nSlots; r++) {
-      var ry = my + 4 + r * rowH, rk = racks[r];
-      if (!rk) {
-        sysGlyph(ctx, 'missile', rx + 6, ry + rowH / 2, 12, null, 0, 0.3);
+      var ry = my + 4 + r * rowH, rk = racks[r].rk, mn = racks[r].n;
+      ctx.fillStyle = rk && rk.n > 0 ? SYS_COLOR.missile : MFD_DIM;
+      ctx.fillText(global.Mounts ? global.Mounts.tag(G, mn) : '#' + mn, rx + 2, ry + rowH / 2 + 4);
+      if (!rk || !(rk.n > 0)) {
         ctx.fillStyle = MFD_DIM;
-        ctx.fillText('empty rack', rx + 18, ry + rowH / 2 + 4);
+        ctx.fillText('mount ' + mn + ' empty', rx + 2 + tagW, ry + rowH / 2 + 4);
         continue;
       }
       var def = Combat.MISSILES[rk.id] || { name: rk.id, rack: rk.n };
@@ -24767,8 +24853,8 @@
         ctx.lineTo(rx - 8, ry + rowH - 3); ctx.closePath(); ctx.fill();
       }
       ctx.fillStyle = armed ? MFD_INK : MFD_DIM;
-      ctx.fillText(clipText(def.name.replace(' seeker', ''), 8), rx + 2, ry + rowH / 2 + 4);
-      var px = rx + 64, pw = rw - 64 - 30;
+      ctx.fillText(clipText(ordnanceShort(rk.id), 8), rx + 2 + tagW, ry + rowH / 2 + 4);
+      var px = rx + tagW + 60, pw = rw - tagW - 60 - 30;
       var step = Math.min(12, pw / Math.max(1, cap));
       for (var m = 0; m < cap; m++) {
         sysGlyph(ctx, 'missile', px + m * step + step / 2, ry + rowH / 2,
@@ -27406,7 +27492,7 @@
        * the ship. */
       var hint = G.viewMode === 'cockpit'
         ? 'H help   ·   ' + (G.freeLook ? 'FREE LOOK — release right Alt to fly'
-                             : G.mouseAim ? 'mouse aims · R-Alt looks · 1/2 fire · 4 launches'
+                             : G.mouseAim ? 'mouse aims · R-Alt looks · 1/2 fire · 3/4/5 missiles'
                                           : 'drag to look') +
           '   ·   wheel / +- zoom   ·   Esc menu   ·   Enter exterior   ·   '
         : 'H help   ·   drag to orbit   ·   wheel / +- zoom   ·   Esc menu   ·   Enter cockpit   ·   ' +
@@ -29541,10 +29627,12 @@
         set: function (v) { G.aimSens = Math.max(0.25, Math.min(3, v)); },
         step: 0.25,
         show: function () { return G.aimSens.toFixed(2) + '×'; } },
+      { kind: 'action', label: 'Missile mount keys', key: '',
+        run: function () { G.menu.page = 'mounts'; G.menu.sel = 0; G.menu.capture = 0; } },
 
       { kind: 'head', label: 'REFERENCE' },
       { kind: 'action', label: 'Keybindings', key: 'H',
-        run: function () { G.showHelp = true; G.showCatalogue = false; G.menu = null; } },
+        run: function () { G.showHelp = true; G.helpPage = 0; G.showCatalogue = false; G.menu = null; } },
       { kind: 'action', label: 'Catalogue', key: 'Shift+C',
         run: function () { G.showCatalogue = true; G.showHelp = false; G.menu = null; } }
     ];
@@ -29623,6 +29711,7 @@
       cutawayStyle: G.cutawayStyle || 0,
       assist: !!G.assist, vector: !!G.vector, flightMode: G.flightMode,
       mouseAim: !!G.mouseAim, aimSens: G.aimSens,
+      mountKeys: global.Mounts ? global.Mounts.table(G) : undefined,
       cockpitFov: G.cockpitFov
     });
   }
@@ -29646,6 +29735,7 @@
       if (typeof p.vector === 'boolean') G.vector = p.vector;
       if (p.flightMode === 'ship' || p.flightMode === 'orbital') G.flightMode = p.flightMode;
       if (typeof p.mouseAim === 'boolean') G.mouseAim = p.mouseAim;
+      if (p.mountKeys && global.Mounts) G.mountKeys = global.Mounts.clean(p.mountKeys);
       if (typeof p.aimSens === 'number') G.aimSens = Math.max(0.25, Math.min(3, p.aimSens));
       if (typeof p.cockpitFov === 'number' && p.cockpitFov > 0) {
         G.cockpitFov = Math.max(FOV_MIN, Math.min(FOV_MAX, p.cockpitFov));
@@ -29718,6 +29808,10 @@
       if (k === 'escape' || k === 'arrowleft' || k === 'backspace') { backFromPick(m); return; }
       return;
     }
+
+    /* THE MOUNT KEYS' PAGE. While a row waits, the next key is its answer,
+     * whatever that key means elsewhere; Esc is the way out. */
+    if (m.page === 'mounts') { mountsMenuKey(m, k, e); return; }
 
     if (k === 'escape') {
       if (m.page === 'main') { closeMenu(); return; }
@@ -29891,6 +29985,7 @@
   function drawPauseMenu(ctx, w, h) {
     var m = G.menu;
     if (m.page === 'options') return drawOptionsPage(ctx, w, h);
+    if (m.page === 'mounts') return drawMountsPage(ctx, w, h);
     if (m.page === 'save' || m.page === 'load') return drawSlotsPage(ctx, w, h);
     if (m.page === 'startpick') return drawStartPickPage(ctx, w, h);
     if (m.page === 'recap') return drawRecapPage(ctx, w, h);
@@ -30002,6 +30097,73 @@
     ctx.restore();
     if (m.note) drawMenuNote(ctx, box, m.note);
     if (m.edit) drawEditField(ctx, box, m.edit);
+  }
+
+  /* ---- the missile mount keys (mounts.js, 2026-12-24) ----------------------
+   * Six rows and a reset. All six are always here, including the ones this
+   * hull has no rack for, because the keys are the player's and outlive the
+   * ship: the dim ones say so rather than being missing. */
+  var MOUNT_RESET = 6;               // the row under the mounts
+  function mountRowIs(n) {
+    var list = G.ship ? Combat.mountsOf(G.ship) : [], r = list[n - 1];
+    if (r && r.n > 0) return ((Combat.MISSILES[r.id] || {}).name || r.id) + ' ×' + r.n;
+    return n > list.length ? 'not on this hull' : 'empty';
+  }
+  function backToOptions(m) {
+    m.page = 'options'; m.capture = 0; m.note = null;
+    var rows = optionRows();
+    for (var i = 0; i < rows.length; i++) if (rows[i].label === 'Missile mount keys') m.sel = i;
+  }
+  function pickMountRow(m, i) {
+    m.sel = i;
+    if (i === MOUNT_RESET) { global.Mounts.reset(G); storePrefs(); m.note = 'Mount keys back to the defaults.'; m.capture = 0; return; }
+    m.capture = i + 1;
+  }
+  function captured(m, r) {
+    m.note = r.why;
+    if (!r.ok) return;                // still waiting: the refusal said why
+    m.capture = 0;
+    storePrefs();
+    HOOKS.sound('click');
+  }
+  function captureMountMouse(button) { captured(G.menu, global.Mounts.bindMouse(G, G.menu.capture, button)); }
+  function mountsMenuKey(m, k, e) {
+    if (m.capture) {
+      if (k === 'escape') { m.capture = 0; m.note = null; return; }
+      if (e.repeat || k === 'shift' || k === 'control' || k === 'meta') return;   // on the way to a key, or left over from Enter
+      captured(m, global.Mounts.bindKey(G, m.capture, e));
+      return;
+    }
+    if (k === 'escape') { backToOptions(m); return; }
+    if (k === 'arrowup') { m.sel = (m.sel + MOUNT_RESET) % (MOUNT_RESET + 1); return; }
+    if (k === 'arrowdown') { m.sel = (m.sel + 1) % (MOUNT_RESET + 1); return; }
+    if (k === 'backspace' && m.sel < MOUNT_RESET) {
+      global.Mounts.clear(G, m.sel + 1); storePrefs();
+      m.note = 'Mount ' + (m.sel + 1) + ' has no key. B still fires the marked rack.';
+      return;
+    }
+    if (k === 'enter' || k === ' ') pickMountRow(m, m.sel);
+  }
+  function drawMountsPage(ctx, w, h) {
+    var m = G.menu, box = menuShell(ctx, w, h, 'MISSILE MOUNT KEYS', 'each mount fires straight from the seat', 7.5);
+    for (var i = 0; i <= MOUNT_RESET; i++) {
+      (function (i) {
+        var y = box.top + i * 26 + (i === MOUNT_RESET ? 10 : 0);
+        if (i === MOUNT_RESET) { menuRow(ctx, box, i, y, 'Back to the defaults', '›', m.sel === i, function () { pickMountRow(m, i); }); return; }
+        var what = mountRowIs(i + 1);
+        menuRow(ctx, box, i, y, 'Mount ' + (i + 1) + '   ' + what,
+                m.capture === i + 1 ? 'press a key or button…' : (global.Mounts.words(G, i + 1) || 'no key'),
+                m.sel === i, function () { pickMountRow(m, i); }, what === 'not on this hull');
+      })(i);
+    }
+    ctx.save();
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(160,185,220,0.55)';
+    ctx.fillText(m.capture ? 'a key or mouse 3, 4 or 5 sets it  ·  Esc leaves it as it was'
+                           : 'Enter sets a key  ·  Backspace clears it  ·  Esc back',
+                 box.x + 30, box.y + box.h - 20);
+    ctx.restore();
+    drawMenuNote(ctx, box, m.note);
   }
 
   function drawOptionsPage(ctx, w, h) {
@@ -30241,6 +30403,16 @@
     ctx.textAlign = was;
   }
 
+  /* The mounts this hull has, on the keys this player gave them. */
+  function mountHelp() {
+    if (!global.Mounts || !G.ship) return [];
+    var n = Combat.mountsOf(G.ship).length, out = [];
+    for (var i = 1; i <= n; i++) out.push([global.Mounts.words(G, i) || 'no key', 'fire missile mount ' + i + '  —  ' + mountRowIs(i)]);
+    out.push(['', n ? 'change these in Options, Missile mount keys. Rock torpedoes' : 'this hull carries no missile mounts']);
+    if (n) out.push(['', 'take two presses: the first lifts the launch guard']);
+    return out;
+  }
+
   function drawHelp(ctx, w, h) {
     var lines = [
       ['GAME', ''],
@@ -30315,9 +30487,11 @@
       ['COMBAT  (buy better at any shipyard — F5 while docked)', ''],
       ['Space', 'fire group A down the nose  —  hold it'],
       ['Shift+Space', 'fire group B  —  assign guns to it on F5, FIT'],
-      ['B', 'launch a missile at the locked ship  (respawns when crashed)'],
+    ].concat(mountHelp(), [
+      ['B', 'fire the marked rack again  (respawns when crashed)'],
+      ['Shift+B', 'mark the next rack'],
       ['', 'with F9 mouse aim on: mouse 1 and 2 are the two groups,'],
-      ['', 'the middle button launches, and the nose follows the mouse'],
+      ['', 'and the nose follows the mouse'],
       ['', 'a beam strips shields, a pulse opens hulls — carry both'],
       ['', 'every shot heats your own hull; a bare one sheds 18/s'],
       ['', 'the turret, once fitted, fires itself at hostiles'],
@@ -30485,46 +30659,79 @@
       ['', 'the market is on F4, the channel for the port you are docked at'],
       ['', 'the star map is F6; a new career is Esc, quit to menu'],
       ['', 'manoeuvre nodes — place, nudge, snap, burn — are on the F2 orbit map']
-    ];
-    /* Two columns once the list outgrows the window, split at a section
-     * break so a heading never ends up orphaned at the foot of a column.
-     * The card has grown every time the game has, and a controls list you
-     * have to scroll is a controls list nobody reads. */
-    var lineH = 16, chrome = 60;
-    var perCol = lines.length;
-    var cols = 1;
-    if (lines.length * lineH + chrome > h - 40) {
-      cols = 2;
-      perCol = Math.ceil(lines.length / 2);
-      // Slide the break to the next blank separator so headings stay put.
-      while (perCol < lines.length - 1 && lines[perCol][0] !== '') perCol++;
-    }
-    var colW = 520;
-    var pw = colW * cols, ph = Math.min(h - 24, perCol * lineH + chrome);
+    ]);
+    /* PAGES (2026-12-24). It was two columns split at the middle of the list,
+     * with a note that "a controls list you have to scroll is a controls
+     * list nobody reads" - and then the list went on growing, and every row
+     * past the foot of the card was skipped without a word. At 1080 lines
+     * nearly half of it was not on the screen, COMBAT with it, which is how a
+     * missile that had been on B since it was written came to look like
+     * something you fire from a menu. So: whole sections, in as many columns
+     * as fit side by side, and the rest on the next page, said at the top.
+     * The wheel or PgUp / PgDn turns it. */
+    ctx.save();
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    var longest = 0;
+    lines.forEach(function (l) { longest = Math.max(longest, ctx.measureText(l[1] ? l[1] : l[0]).width + (l[1] ? 180 : 0)); });
+    ctx.restore();
+    /* As wide as its longest line: at a fixed 520 the first column's words
+     * ran on under the second's keys. */
+    var lineH = 16, chrome = 60, colW = Math.min(w - 24, Math.ceil(longest) + 40);
+    var rowsPer = Math.max(8, Math.floor((h - 24 - chrome) / lineH));
+    var colsPer = Math.max(1, Math.min(3, Math.floor((w - 24) / colW)));
+    var columns = helpColumns(lines, rowsPer);
+    var pages = Math.ceil(columns.length / colsPer);
+    G.helpPages = pages;
+    var page = Math.max(0, Math.min(pages - 1, G.helpPage || 0));
+    G.helpPage = page;
+    var show = columns.slice(page * colsPer, (page + 1) * colsPer), tall = 0;
+    /* Every page the size of the tallest, so turning one does not move the card. */
+    columns.forEach(function (c) { tall = Math.max(tall, c.length); });
+    var pw = colW * Math.min(colsPer, columns.length), ph = Math.min(h - 24, tall * lineH + chrome);
     var px = (w - pw) / 2, py = (h - ph) / 2;
     panel(ctx, px, py, pw, ph, true);
     ctx.save();
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.fillStyle = '#ffe6a8';
-    ctx.fillText('CONTROLS', px + 18, py + 26);
+    ctx.fillText('CONTROLS' + (pages > 1 ? '   page ' + (page + 1) + ' of ' + pages + '  —  wheel or PgUp / PgDn turns it' : ''), px + 18, py + 26);
     ctx.font = 'bold 12px ui-monospace, monospace';
-    for (var i = 0; i < lines.length; i++) {
-      var col = Math.floor(i / perCol);
-      if (col >= cols) break;
-      var ox = px + col * colW;
-      var y = py + 48 + (i - col * perCol) * lineH;
-      if (y > py + ph - 8) continue;
-      if (!lines[i][1]) {
-        ctx.fillStyle = '#7fd6c0';
-        ctx.fillText(lines[i][0], ox + 18, y);
-      } else {
-        ctx.fillStyle = '#cfe0ff';
-        ctx.fillText(lines[i][0], ox + 18, y);
+    show.forEach(function (col, ci) {
+      var ox = px + ci * colW;
+      col.forEach(function (ln, i) {
+        var y = py + 48 + i * lineH;
+        ctx.fillStyle = ln[1] ? '#cfe0ff' : '#7fd6c0';
+        ctx.fillText(ln[0], ox + 18, y);
+        if (!ln[1]) return;
         ctx.fillStyle = '#8fa6c4';
-        ctx.fillText(lines[i][1], ox + 180, y);
-      }
-    }
+        ctx.fillText(ln[1], ox + 180, y);
+      });
+    });
     ctx.restore();
+  }
+
+  /* The list cut into columns of at most `rows`, between sections where one
+   * fits and between lines where a section is taller than a column. */
+  function helpColumns(lines, rows) {
+    var secs = [], cur = [];
+    lines.forEach(function (l) {
+      if (l[0] === '' && l[1] === '') { if (cur.length) secs.push(cur); cur = []; } else cur.push(l);
+    });
+    if (cur.length) secs.push(cur);
+    var cols = [[]];
+    secs.forEach(function (sec) {
+      var col = cols[cols.length - 1];
+      if (col.length && col.length + 1 + sec.length > rows) cols.push(col = []);
+      else if (col.length) col.push(['', '']);
+      sec.forEach(function (l) {
+        if (col.length >= rows) cols.push(col = []);
+        col.push(l);
+      });
+    });
+    return cols;
+  }
+  var helpRoll = 0;
+  function helpTurn(dir) {
+    G.helpPage = Math.max(0, Math.min((G.helpPages || 1) - 1, (G.helpPage || 0) + dir));
   }
 
   /* ---- boot ----------------------------------------------------------- */

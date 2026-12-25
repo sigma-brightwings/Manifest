@@ -405,16 +405,36 @@ a beam strips a shield and a pulse opens a hull, and carrying both is the point.
 Every gun starts on group A; **click a gun on `F5` to move it to B** — from the
 fitted list, in flight, not only at a yard. Then:
 
-| | Group A | Group B | Missile |
-|---|---|---|---|
-| Keyboard | `Space` | `Shift`+`Space` | `B` |
-| Cockpit, mouse aim (`F9`) | mouse 1 | mouse 2 | mouse 4, or the wheel click |
-| Exterior view | *(Space)* | mouse 2 | mouse 4, or the wheel click |
+| | Group A | Group B |
+|---|---|---|
+| Keyboard | `Space` | `Shift`+`Space` |
+| Cockpit, mouse aim (`F9`) | mouse 1 | mouse 2 |
+| Exterior view | *(Space)* | mouse 2 |
 
 Hold either; hold both. With mouse aim on, the mouse flies the ship with no
 button held, which is what frees the buttons up to be triggers. In the
 exterior view mouse 1 stays the camera, because swinging the view around
 the ship is what that view is for.
+
+**Missile mounts, one key each.** Most hulls have one to three racks and the
+two warships six, each holding one kind of missile, and each fires straight from
+the seat:
+
+| Mount | Mouse | Key |
+|---|---|---|
+| 1 | mouse 3 (the wheel click) | `PgUp` |
+| 2 | mouse 4 | `PgDn` |
+| 3 | mouse 5 | `End` |
+| 4, 5, 6 | | `Del`, `Ins`, `'` |
+
+**Change them in Options (`Esc`) → Missile mount keys:** `Enter` on a mount, then
+press the key or button you want. A key that already does something in flight is
+refused, and says what it does. The number stays with the rack, so one running
+dry never moves the others onto new buttons. The WEAPONS panel, the box on the
+glass and `H` all show which button is which. `B` fires the last mount again and
+`Shift`+`B` marks the next one. **A rock torpedo takes two presses:** the first
+lifts the launch guard, the second launches, and the guard falls shut after six
+seconds. Its panel on F5 → ORDNANCE still works.
 
 **Hold right `Alt` to look around** without letting go of the ship — the
 mouse turns your head instead of the nose, and releasing it puts the view
