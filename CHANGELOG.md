@@ -658,6 +658,25 @@ and Enter its own. The two are joined:
   her name on both screens.
 - From orbit, the desk can send a ship in to the port she last left.
 
+Found by review of that join, each shown in the running game first:
+
+- **Enter, Enter is Follow me again.** Entering a ship's orders, the
+  cursor starts on FOLLOW ME (or HOLD) when it can be given. It started on
+  the first port, so two Enters sent her there.
+- **A click is one order.** After Follow me or Hold the list changes, and
+  the second click of a double-click landed on whatever row had moved
+  under the pointer: a port 60 hours away, in the reviewer's run. For half
+  a second after such an order a click gives nothing.
+- Backspace Hold goes through the desk: her answer shows there and the
+  cursor returns to the ships. It works at the fleet room's desk too, as
+  do PgUp and PgDn, and the desk says the new keep-off.
+- No Hold is offered to a ship at another star or from slipspace.
+- The formations stay on the list while any ship of yours follows.
+- A big ship that raises the keep-off when she joins says so at the desk.
+- From a big ship's seat, the line that names the fleet room wraps
+  instead of running off the panel.
+- A held Enter or Backspace is one order, not the order and its refusal.
+
 ### Changed (2026-12-25, Follow me beside "come to me")
 
 "Come to me" and orders by FTL mail were built the same week as Follow me,

@@ -70,7 +70,7 @@
     if (rec.follow) {
       var ww = W.words ? W.words(G, rec, G.sys, t) : null;
       return [{ id: 'wing:hold', head: 'ON YOUR WING', label: 'HOLD', ok: true,
-                detail: (ww && ww.doing ? ww.doing + '; ' : '') + 'she stops following and stays where she is',
+                detail: (ww && ww.doing ? ww.doing + '; ' : '') + 'she stops following; in flight she takes station off the nearest body',
                 go: function (t1) {
                   var r = W.hold(G, rec, G.sys, t1);
                   return r.ok ? { ok: true, text: said(rec, 'Holding, ' + r.at + '.') } : r;
@@ -83,7 +83,10 @@
                 var r = W.follow(G, rec, G.sys, t1);
                 if (!r.ok) return r;
                 var w2 = W.words ? W.words(G, rec, G.sys, t1) : null;
-                return { ok: true, text: said(rec, 'Following you' + (w2 && w2.say ? ': ' + w2.say : '') + '.') };
+                /* A big hull needs more room, and the keep-off the row quoted
+                 * was raised for her: said here as the F5 tab says it. */
+                return { ok: true, text: said(rec, 'Following you' + (w2 && w2.say ? ': ' + w2.say : '') + '.') +
+                         (r.raisedTo ? '  Her least is ' + r.raisedTo.toFixed(1) + ' km: keep-off raised for the formation.' : '') };
               } }];
   }
   function formationOrders(G) {
@@ -117,11 +120,19 @@
     /* A ship that is away or busy has one line, which says why, and it
      * stays one line: she could not follow either, for the reason it gives.
      * One already following always has her Hold. */
-    var busy = !!reach(G, rec) || !!rec.trade || !!rec.work || (rec.order && !F().onStation(rec));
+    /* Out of reach (another star, slipspace) nothing is offered at all,
+     * Hold included: that is the radio's, as the line says (review,
+     * 2026-12-25: Hold was given free across the stars under a line that
+     * said no order could be). */
+    if (reach(G, rec)) return port;
+    var busy = !!rec.trade || !!rec.work || (rec.order && !F().onStation(rec));
     if (busy && !rec.follow) return port;
     var wing = wingOrders(G, rec, t);
-    /* The formation is offered where there is a wing to form. */
-    return port.concat(wing, wing.some(function (o) { return o.ok; }) ? formationOrders(G) : []);
+    /* The formation is offered where there is a wing to form: she can join
+     * it, or some ship of yours already follows. It is the wing's, not
+     * hers, so it does not go because she cannot follow. */
+    var formed = wing.some(function (o) { return o.ok; }) || (G.fleet || []).some(function (x) { return x && x.follow; });
+    return port.concat(wing, formed ? formationOrders(G) : []);
   }
   function portOrders(G, rec, t) {
     var Fl = F(), out = [], no = reach(G, rec);
@@ -202,7 +213,7 @@
   function current(G, t) {
     var u = ui(G), rec = u.ship ? F().byId(G, u.ship) : null;
     if (!rec) return [];
-    var key = [rec.id, rec.port, !!rec.order, !!(rec.order && rec.order.on), !!rec.work, rec.work && rec.work.stopAfter, !!rec.trade, !!rec.follow, rec.follow && rec.follow.live, rec.orbit && rec.orbit.body, global.Wing && global.Wing.formation ? global.Wing.formation(G).id + global.Wing.formation(G).keepKm : '', G.ship.docked, G.here && G.here.id, !!G.hyper].join('|');
+    var key = [rec.id, rec.port, !!rec.order, !!(rec.order && rec.order.on), !!rec.work, rec.work && rec.work.stopAfter, !!rec.trade, !!rec.follow, rec.follow && rec.follow.live, (G.fleet || []).filter(function (x) { return x && x.follow; }).length, (rec.crew || []).length, rec.orbit && rec.orbit.body, global.Wing && global.Wing.formation ? global.Wing.formation(G).id + global.Wing.formation(G).keepKm : '', G.ship.docked, G.here && G.here.id, !!G.hyper].join('|');
     if (!u.cache || u.cache.key !== key || now() - u.cache.at > REFRESH_MS || now() < u.cache.at) u.cache = { key: key, at: now(), list: orders(G, rec, t) };
     u.sel = Math.max(0, Math.min(u.sel, u.cache.list.length - 1));
     return u.cache.list;
@@ -221,6 +232,36 @@
     u.cache = null;
     return u.note;
   }
+  /* WHERE THE CURSOR STARTS in her orders (2026-12-25): on the wing order
+   * when it can be given, so Enter, Enter is Follow me (or Hold) as Enter
+   * alone was on the F5 tab before there was a desk. Otherwise the first
+   * order, as before. */
+  function enterOrders(G, t) {
+    var u = ui(G), l = current(G, t), at = -1;
+    l.forEach(function (o, i) { if (at < 0 && o.ok && /^wing:/.test(o.id)) at = i; });
+    u.col = 'orders'; u.sel = at < 0 ? 0 : at;
+  }
+  /* HOLD, for the picked ship, from one key (Backspace, Delete): the same
+   * order as the HOLD on her list, given through the desk so the answer
+   * and the cursor are the desk's. (Review, 2026-12-25: given past the
+   * desk, it left the cursor on a port order and the old answer up.) */
+  function holdPicked(G, t) {
+    var u = ui(G), rec = u.ship ? F().byId(G, u.ship) : null;
+    if (!rec) return null;
+    var l = current(G, t), at = l.map(function (o) { return o.id; }).indexOf('wing:hold');
+    if (at >= 0) return give(G, at, t);
+    u.note = { ok: false, text: reach(G, rec) || rec.name + ' is not following you.' };
+    return u.note;
+  }
+  /* The keep-off, a step wider or closer, from PgUp and PgDn. */
+  function stepKeep(G, t, wider) {
+    var u = ui(G), fo = formationOrders(G).filter(function (o) { return o.id === (wider ? 'form:wider' : 'form:closer'); })[0];
+    if (!fo) return null;
+    var r = fo.go(t);
+    u.note = { ok: r.ok, text: r.ok ? r.text : r.why };
+    u.cache = null;
+    return u.note;
+  }
 
   /* The keys, `k` lower case. True for one it used. */
   function key(G, k, t) {
@@ -233,13 +274,15 @@
       pick(G, l[(i + d + l.length) % l.length].id);
       return true;
     }
-    if (k === 'arrowright' || k === 'd') { if (n) u.col = 'orders'; return true; }
+    if (k === 'arrowright' || k === 'd') { if (n && u.col !== 'orders') enterOrders(G, t); return true; }
     if (k === 'arrowleft' || k === 'a') { u.col = 'ships'; return true; }
     if (k === 'enter') {
       if (!n) return true;
-      if (u.col === 'ships') u.col = 'orders'; else give(G, u.sel, t);
+      if (u.col === 'ships') enterOrders(G, t); else give(G, u.sel, t);
       return true;
     }
+    if (k === 'backspace' || k === 'delete') { holdPicked(G, t); return true; }
+    if (k === 'pageup' || k === 'pagedown') { stepKeep(G, t, k === 'pageup'); return true; }
     return false;
   }
 
@@ -254,7 +297,7 @@
     return { hand: false, text: (f.shared ? 'the science and fleet station (Tab there)' : 'the fleet room') + (dk ? ', ' + dk : '') };
   }
 
-  var api = { ui: ui, open: open, reach: reach, orders: orders, current: current, pick: pick, give: give, key: key, where: where };
+  var api = { ui: ui, open: open, reach: reach, orders: orders, current: current, pick: pick, give: give, key: key, holdPicked: holdPicked, where: where };
   global.FleetDesk = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

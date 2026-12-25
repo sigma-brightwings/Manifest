@@ -447,7 +447,7 @@ check('her order is then Hold', !!ord('wing:hold') && !ord('wing:follow'));
 check('and a port order says to hold first', FD.orders(G, gull, G.t).some(function (o) { return !o.ok && /tell her to hold first/.test(o.detail); }));
 T.forget();
 H.key('Backspace'); H.frame(16);
-check('Backspace is Hold for the ship the desk has picked', !gull.follow && T.said(/Gull holds/) && !!gull.orbit, JSON.stringify(gull.follow));
+check('Backspace is Hold for the ship the desk has picked', !gull.follow && G.fleetUI.note && /Holding/.test(G.fleetUI.note.text) && !!gull.orbit, JSON.stringify(gull.follow));
 var k12 = Wing.formation(G).keepKm, other12 = Wing.FORMATIONS.filter(function (o) { return o.id !== Wing.formation(G).id; })[0];
 var rf = ord('form:' + other12.id).go(G.t);
 check('a formation is set from the list', rf.ok && Wing.formation(G).id === other12.id, rf.text);
@@ -463,6 +463,66 @@ var r12 = Fleet.order(G, gull, G.sys, home9, G.t);
 check('from orbit she can be sent in to the port she last left', r12.ok && !!ord0, r12.why);
 var way12 = FD.orders(G, gull, G.t);
 check('under way she has one line, which says why', way12.length === 1 && !way12[0].ok && /under way/.test(way12[0].detail), way12.map(function (o) { return o.id; }).join(','));
+
+/* 13. WHAT THE REVIEW OF THE DESK JOIN FOUND (2026-12-25). */
+console.log('\n13. the desk join, as reviewed');
+G.fleet = []; G.missions = []; G.fleetUI = null; G.formation = null;
+var tern = T.park('talon', 'Tern', undefined, home9);
+tern.orbit = { body: pl.id, name: pl.name };
+T.fleetTab(); H.frame(16);
+function ids13() { return FD.current(G, G.t).map(function (o) { return o.id; }); }
+H.key('Enter'); H.frame(16);
+check('Enter on a ship that can follow lands on Follow me', G.fleetUI.col === 'orders' && ids13()[G.fleetUI.sel] === 'wing:follow', ids13()[G.fleetUI.sel]);
+H.key('Enter'); H.frame(16);
+check('so Enter, Enter is Follow me, and sends her to no port', !!tern.follow && !tern.order, G.fleetUI.note && G.fleetUI.note.text);
+H.key('Enter'); H.frame(16);
+check('and on a ship that follows, Enter lands on Hold', ids13()[G.fleetUI.sel] === 'wing:hold', ids13()[G.fleetUI.sel]);
+H.key('ArrowUp'); H.frame(16);
+var was13 = ids13()[G.fleetUI.sel];
+H.key('Backspace'); H.frame(16);
+check('Backspace holds through the desk: her answer is the desk\'s', !tern.follow && G.fleetUI.note && G.fleetUI.note.ok && /Holding/.test(G.fleetUI.note.text), G.fleetUI.note && G.fleetUI.note.text);
+check('and the cursor is back with the ships, on no port order', G.fleetUI.col === 'ships', G.fleetUI.col + ' ' + was13);
+H.key('Enter'); H.frame(16);
+check('Enter after it does not send her anywhere', !tern.order && G.fleetUI.col === 'orders');
+H.key('Backspace'); H.frame(16);
+check('Hold to a ship that is not following is refused in words on the desk', G.fleetUI.note && !G.fleetUI.note.ok && /not following/.test(G.fleetUI.note.text), G.fleetUI.note && G.fleetUI.note.text);
+var k13 = Wing.formation(G).keepKm;
+H.key('PageUp'); H.frame(16);
+check('PgUp steps the keep-off and the desk says so', Math.abs(Wing.formation(G).keepKm - k13 - Wing.KEEP_STEP) < 1e-9 && G.fleetUI.note && /Keep off/.test(G.fleetUI.note.text), G.fleetUI.note && G.fleetUI.note.text);
+/* A second ship that cannot follow, while one does: the formation is the wing's. */
+tern.follow = { t0: G.t, why: 'waiting' };
+var far13 = T.park('talon', 'Ruff', undefined, home9);
+var fl13 = FD.orders(G, far13, G.t);
+check('a ship that cannot follow still shows the formation while another follows',
+      fl13.some(function (o) { return o.id === 'wing:follow' && !o.ok; }) && fl13.some(function (o) { return /^form:/.test(o.id); }),
+      fl13.map(function (o) { return o.id; }).slice(-4).join(','));
+far13.follow = { t0: G.t }; far13.star = 'another-star'; far13.starName = 'Corvane';
+var away13 = FD.orders(G, far13, G.t);
+check('at another star no Hold is offered: that is the radio\'s', away13.length === 1 && !away13[0].ok && /FTL radio/.test(away13[0].detail), away13.map(function (o) { return o.id; }).join(','));
+delete tern.follow;
+var hd13 = FD.orders(G, tern, G.t);
+tern.follow = { t0: G.t, why: 'waiting' };
+var hold13 = FD.orders(G, tern, G.t).filter(function (o) { return o.id === 'wing:hold'; })[0];
+check('Hold does not promise she "stays where she is"', hold13 && !/stays where she is/.test(hold13.detail), hold13 && hold13.detail);
+/* A big ship raises the keep-off when she joins, and the desk says so. */
+delete tern.follow; G.fleet = []; G.fleetUI = null;
+Wing.setFormation(G, Wing.formation(G).id, Wing.KEEP_MIN || 0.2);
+var lev13 = T.park('leviathan', 'Levi', undefined, home9);
+lev13.orbit = { body: pl.id, name: pl.name };
+var kb13 = Wing.formation(G).keepKm;
+var fo13 = FD.orders(G, lev13, G.t).filter(function (o) { return o.id === 'wing:follow'; })[0];
+var rr13 = fo13 && fo13.ok ? fo13.go(G.t) : { text: fo13 && fo13.detail };
+check('a big ship that raises the keep-off says so at the desk', Wing.formation(G).keepKm <= kb13 || /keep-off raised|least is/.test(rr13.text || ''), kb13 + ' -> ' + Wing.formation(G).keepKm + ' | ' + rr13.text);
+/* The big seat's line about the fleet room is not cut short. */
+T.bigSeat(); T.fleetTab(); H.texts.length = 0; H.frame(16);
+check('from a big seat, nothing on the fleet-room line is cut off', !H.texts.some(function (x) { return /To give orders|Follow me and Hold/.test(x) && /…$/.test(x); }) && H.texts.some(function (x) { return /press E/.test(x); }),
+      H.texts.filter(function (x) { return /To give orders|Follow me and Hold|press E/.test(x); }).join(' / '));
+G.fleet = []; var auk = T.park('talon', 'Auk', undefined, home9); auk.orbit = { body: pl.id, name: pl.name };
+G.fleetSel = 0; H.frame(16); T.forget();
+H.key('Enter'); H.frame(16);
+var ev13 = { key: 'Enter', repeat: true, preventDefault: function () {} };
+check('a held Enter does not turn "will follow you" into a refusal', !!auk.follow && (global.Screens.fleetKey('enter', ev13), !T.said(/following you already/)));
+T.smallSeat();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

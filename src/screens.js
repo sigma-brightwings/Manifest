@@ -3868,18 +3868,18 @@
    * keep-off. None of them is a flight key: Astra's rule (main.js, case
    * 'ship') is that F "must reach the ship from every screen", and W, A,
    * S, D, Q, E, R, H and space with it. */
-  function fleetKey(key) {
+  function fleetKey(key, e) {
     var n = fleetRows().length, W = global.Wing;
     /* AT THE CONSOLE (2026-12-25) the arrows and Enter are the desk's
      * (main.js sends them there first), and Follow me, Hold and the
      * formations are orders on its list. Backspace stays Hold, so the
      * hint an order's refusal gives ("tell her to hold first") is one key. */
     if (fleetAtHand()) {
-      if (key === 'backspace' || key === 'delete') { fleetAct('hold'); return true; }
-      if (W && key === 'pageup') return fleetAct('keep:+');
-      if (W && key === 'pagedown') return fleetAct('keep:-');
+      if (/^(backspace|delete|pageup|pagedown)$/.test(key)) { if (!(e && e.repeat)) global.FleetDesk.key(G, key, G.t); return true; }
       return /^arrow|^enter$/.test(key);
     }
+    /* A held key is one order, not the order and then its refusal. */
+    if (e && e.repeat && /^(enter|backspace|delete)$/.test(key)) return true;
     if (key === 'arrowdown') { G.fleetSel = (G.fleetSel | 0) + 1; clampFleetSel(n); return true; }
     if (key === 'arrowup') { G.fleetSel = (G.fleetSel | 0) - 1; clampFleetSel(n); return true; }
     if (key === 'backspace' || key === 'delete') { fleetAct('hold'); return true; }
@@ -3937,7 +3937,12 @@
     }
     /* Follow me and Hold are a pilot's to give from the seat (wing.js); the
      * rest of her orders are the desk's (fleetdesk.js). */
-    if (desk) { line('▶ To give orders, go to ' + desk.text + ', and press E. Follow me and Hold are given from here too.', '#ffe9a8'); y += 6; }
+    /* Wrapped: beside the FORMATIONS frame the list is 86 characters wide,
+     * and a long deck name ran this off the end (review, 2026-12-25). */
+    if (desk) {
+      wrapText('▶ To give orders, go to ' + desk.text + ', and press E. Follow me and Hold are given from here too.', cols).forEach(function (t) { line(t, '#ffe9a8'); });
+      y += 6;
+    }
     if (!ov.ships.length) {
       line('You own no other ship.', MFD_DIM, true);
       line('Buy a hull at a shipyard and choose KEEP HER, and the old one stays yours: she will be listed here.', MFD_DIM);
@@ -4043,7 +4048,8 @@
   }
   function fleetKeys() {
     var u = global.FleetDesk.ui(G);
-    return u.col === 'orders' ? '↑↓ order   ·   Enter gives it   ·   ← her ships' : '↑↓ ship   ·   → or Enter her orders';
+    return (u.col === 'orders' ? '↑↓ order   ·   Enter gives it   ·   ← her ships' : '↑↓ ship   ·   → or Enter her orders') +
+           (global.Wing ? '   ·   Backspace hold   ·   PgUp/PgDn keep-off' : '');
   }
   function drawFleetBody(ctx, x, y0, w, h) {
     var FD = global.FleetDesk, F = global.Fleet, u = FD.ui(G), ov = F.overview(G, G.sys, G.t), list = FD.current(G, G.t);
@@ -4139,7 +4145,18 @@
         var picked = u.col === 'orders' && q.k === sel;
         if (picked) { ctx.fillStyle = 'rgba(127,214,255,0.20)'; ctx.fillRect(rx + 8, qy - 12, rw - 16, q.h - 3); }
         if (q.o.ok) {
-          hot(rx + 8, qy - 12, rw - 16, q.h - 3, (function (n) { return function () { u.sel = n; FD.give(G, n, G.t); }; })(q.k), 'order');
+          /* A CLICK IS ONE ORDER. After Follow me or Hold the list is a
+           * different list, and a second click of a double-click landed on
+           * whatever row had moved under the pointer: a port, 60 hours
+           * away (review, 2026-12-25). For a moment after an order that
+           * reshapes the list, a click gives nothing. Formation rows do
+           * not move, and are stepped as fast as you like. */
+          hot(rx + 8, qy - 12, rw - 16, q.h - 3, (function (n, id) { return function () {
+            var nowMs = global.performance ? performance.now() : Date.now();
+            if (u.clickLock && nowMs < u.clickLock && nowMs > u.clickLock - 600) return;
+            u.sel = n; var note = FD.give(G, n, G.t);
+            if (note && note.ok && !/^form:/.test(id)) u.clickLock = nowMs + 500;
+          }; })(q.k, q.o.id), 'order');
           ctx.fillStyle = picked ? '#ffe9a8' : '#5fb8c9'; ctx.beginPath();
           ctx.moveTo(rx + 25, qy - 4); ctx.lineTo(rx + 17, qy - 9); ctx.lineTo(rx + 17, qy + 1); ctx.closePath(); ctx.fill();
         }
@@ -4327,7 +4344,7 @@
                         : ordnance ? 'Tab panels   ·   ↑↓ charge   ·   C guard   ·   Enter launch   ·   D disarm   ·   X detonate'
                         : notes ? (NOTE ? 'Esc stops writing   ·   kept as you type'
                                         : 'Tab survey   ·   Enter writes   ·   E exports   ·   ↑↓ scroll the log')
-                        : fleetTab ? (fleetAtHand() ? 'Tab decks   ·   ' + fleetKeys() + '   ·   Backspace hold'
+                        : fleetTab ? (fleetAtHand() ? 'Tab decks   ·   ' + fleetKeys()
                                                     : 'Tab decks   ·   ↑↓ choose a ship   ·   Enter follow me   ·   Backspace hold')
                         : decksTab ? 'Tab status   ·   ↑↓ or a click picks a deck   ·   the dot is where you are'
                         : survey ? 'Tab fleet   ·   Shift+M survey on/off   ·   Enter field sweep   ·   R/M/B/G/I/K/W/J layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
