@@ -13181,6 +13181,15 @@
       return Math.abs(S.o[2] * R - h[2]) < 0.7 && Math.abs(x * S.f[0] + y * S.f[1]) < S.a && Math.abs(x * S.r[0] + y * S.r[1]) < S.b;
     });
   }
+  /* And where there is neither, the bay's own floor: she is put down in the
+   * middle of a heavy bay, and its stand can be to one side of that so that
+   * ships can pass (Sim.layBy), up to 270 m off. How far down, m, or null. */
+  function floorUnder(kit, radiusKm) {
+    var R = radiusKm * 1000, h = kit.home, x = (h[0] + 0.3) / R, y = (h[1] + 0.2) / R;
+    var hit = portSegmentHit(kit.role, [x, y, (h[2] + 0.5) / R], [x, y, (h[2] - FLOOR_REACH_M) / R]);
+    return hit ? 0.5 - hit.t * (FLOOR_REACH_M + 0.5) : null;
+  }
+  var FLOOR_REACH_M = 60;
   /* The track where it was built, and the carriage under her feet: `feet` in
    * metres in the station's frame, `nose` her heading there, `out` while she
    * is still beyond the doors. Station parts, so they are painted in her
@@ -13212,12 +13221,15 @@
       kit.carHeld = typeof was === 'number' && kit.car !== null && kit.car > -CAR_NEAR_M && Math.abs(kit.car - was) < 0.002;
     }
     var low = lift && !out ? kit.car : null;
-    /* WAITING FOR HER, on whatever is there to stand on: the bay's stand,
-     * or in a bay that is itself the head of a lift, where the stand is away
-     * while the lift is in use, the car. Over an open shaft there is nothing
-     * to wait on, and it comes up with the car. */
+    /* WAITING FOR HER, on whatever is there to stand on: the bay's stand;
+     * in a bay that is itself the head of a lift, where the stand is away
+     * while the lift is in use, the car; or the floor, on its jacks. */
     if (out) {
       low = standUnder(kit, radiusKm) ? 0 : carUnder(here, radiusKm);
+      if (low === null) {
+        if (kit.floor === undefined) kit.floor = floorUnder(kit, radiusKm);
+        low = kit.floor;
+      }
       if (low === null) return;
       nose = kit.nose;
     }

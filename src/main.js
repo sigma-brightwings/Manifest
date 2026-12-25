@@ -25784,7 +25784,7 @@
   /* A lift has her: the ride's own leg, or a transfer's car, from when it
    * takes her to when she is off it. */
   function onLift(p) {
-    return !!p && (p.legId === 'lift' || p.legId === 'pad' || p.ride === 'board' || p.ride === 'ride' || p.ride === 'alight');
+    return !!p && (p.legId === 'board' || p.legId === 'lift' || p.legId === 'pad' || p.ride === 'board' || p.ride === 'ride' || p.ride === 'alight');
   }
   function drawRideRail(ctx, cam, frame, port, sun, inside) {
     if (!Render.berthRail || !Sim.rideWay || !glLive()) return;
