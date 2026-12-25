@@ -40,6 +40,36 @@ before they update.
 
 ## Unreleased
 
+### Added
+
+- **Finer throttle control (2026-12-25).** Until now a burn key was the whole
+  engine, or a fixed 8% of it with `Shift`, with nothing between.
+  - **The fine burn has a strength.** `Shift`+`=` and `Shift`+`-` set it, from
+    1% to 50%. It stays where it is put and is kept with the preferences.
+  - **Held throttle, `Shift`+`.`** The engines keep firing the way you were
+    burning, at a level from 1% to 100%, with no key held. A burn key or `X`
+    cuts it.
+  - **Set speed, `Shift`+`,`** The ship keeps a speed against one named thing:
+    the station she is near, or else the world. Against a station she flies
+    where the nose points and never pushes harder than the fine burn. Against a
+    world it holds how fast she goes and leaves the orbit alone.
+  - `Shift`+`=` and `Shift`+`-` change whichever of the three is live, and the
+    top of the glass says what is firing and what the speed is against. Neither
+    mode survives a berth, a landing, the cruise drive, a jump, a dry tank or a
+    save, so no engine lights by itself. (`src/throttle.js`,
+    `test/throttle.test.js`)
+
+### Changed
+
+- **Zoom is `=` and `-` without `Shift` (2026-12-25).** With `Shift` they are the
+  throttle now. The number pad's `+` and `-`, the wheel and pinch zoom as before,
+  and so do the galaxy chart's keys.
+- **`X` also lets go of a held throttle or a set speed (2026-12-25).**
+
+### Saves
+
+- Careers are untouched. The fine burn's strength is a preference.
+
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
 Astra named this release 1.9.1, not 1.9.0, because changes went in after

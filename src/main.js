@@ -8,7 +8,8 @@
       Combat = global.Combat, Missions = global.Missions,
       Slip = global.Slipspace, Logo = global.Logo,
       Weather = global.Weather, Fleet = global.Fleet,
-      Crew = global.Crew, Intercept = global.Intercept, ShipSystems = global.ShipSystems;
+      Crew = global.Crew, Intercept = global.Intercept, ShipSystems = global.ShipSystems,
+      Throttle = global.Throttle;
   var DEG = Math.PI / 180;
   var AU = Gen.AU;
 
@@ -53,6 +54,13 @@
      * a way of docking. See vectorAssist. */
     vector: false,
     hoverAlt: null,
+    /* The finer throttle (throttle.js, 2026-12-25). `fine` is what Shift
+     * makes of a burn key, a preference like the assists. The two modes are
+     * not: an engine that lights itself because a save was loaded is the
+     * last thing a pilot expects, so neither is stored anywhere. */
+    fine: 0.08,
+    heldThrottle: null,   // { ship, level, mode, keys, from }
+    speedHold: null,      // { ship, ref, set, now, riding, along, short }
     focus: null,          // body we are looking at, or null for the ship
     followShip: true,
     cam: new Render.Camera(),
@@ -3875,6 +3883,11 @@
           }
           else G.warpIndex = Math.min(WARPS.length - 1, G.warpIndex + 1);
           break;
+        /* SHIFT WITH THE SAME TWO KEYS IS THE THROTTLE'S TWO MODES
+         * (2026-12-25, throttle.js). They were the throttle keys already, in
+         * the corridor and in cruise, and shifted they did nothing. */
+        case '<': if (!e.repeat) speedHoldKey(); break;
+        case '>': if (!e.repeat) heldThrottleKey(); break;
         case 'p': G.paused = !G.paused; break;
         /* K CYCLES THE COCKPIT CHROME — band, console, bare canopy.
          *
@@ -4229,8 +4242,11 @@
          * both the shifted and unshifted spellings because the two differ by
          * keyboard layout and nobody pressing "minus" cares which one the
          * browser reports. */
-        case '-': case '_': zoomBy(1.25, true); break;
-        case '=': case '+': zoomBy(1 / 1.25, true); break;
+        /* WITH SHIFT THEY ARE THE THROTTLE (2026-12-25): a bit more and a bit
+         * less of whichever is live (throttleStep). Asked of the Shift key
+         * and not of the character, so the number pad's own + still zooms. */
+        case '-': case '_': if (e.shiftKey) throttleStep(-1); else zoomBy(1.25, true); break;
+        case '=': case '+': if (e.shiftKey) throttleStep(1); else zoomBy(1 / 1.25, true); break;
 
         /* THE NODE KEYS LIVE ON THE ORBIT MAP (F2), not here. Tried on the
          * flight keyboard as \\ alone and found clumsy in play (Astra,
@@ -4812,7 +4828,9 @@
   function killRotation() {
     // Cancel thrust immediately.
     G.ship.thrust = V.zero();
-    say('Thrust cut');
+    /* And whatever was going to put it straight back (throttle.js). */
+    var was = letGoThrottle();
+    say(was ? 'Thrust cut  —  ' + was + ' off, she coasts' : 'Thrust cut');
   }
 
   /* ---- looking around ---------------------------------------------------
@@ -9323,25 +9341,27 @@
    * right vocabulary for a transfer burn and the manoeuvre-node system
    * speaks it, so it stays available on the same keys under a mode toggle
    * rather than being thrown away for the sake of one default. */
-  function shipFrameThrust(mag, active) {
+  function shipFrameThrust(mag, active, keys) {
+    keys = keys || G.keys;               // a held throttle has its own (heldThrottleKey)
     var s = G.ship, acc = V.zero();
-    if (G.keys['w']) { acc = V.addScaled(acc, s.fwd, mag); active.fore = 1; }
-    if (G.keys['s']) { acc = V.addScaled(acc, s.fwd, -mag); active.aft = 1; }
-    if (G.keys['d']) { acc = V.addScaled(acc, s.right, mag); active.stbd = 1; }
-    if (G.keys['a']) { acc = V.addScaled(acc, s.right, -mag); active.port = 1; }
-    if (G.keys['r']) { acc = V.addScaled(acc, s.up, mag); active.up = 1; }
-    if (G.keys['f']) { acc = V.addScaled(acc, s.up, -mag); active.down = 1; }
+    if (keys['w']) { acc = V.addScaled(acc, s.fwd, mag); active.fore = 1; }
+    if (keys['s']) { acc = V.addScaled(acc, s.fwd, -mag); active.aft = 1; }
+    if (keys['d']) { acc = V.addScaled(acc, s.right, mag); active.stbd = 1; }
+    if (keys['a']) { acc = V.addScaled(acc, s.right, -mag); active.port = 1; }
+    if (keys['r']) { acc = V.addScaled(acc, s.up, mag); active.up = 1; }
+    if (keys['f']) { acc = V.addScaled(acc, s.up, -mag); active.down = 1; }
     return acc;
   }
 
-  function orbitalFrameThrust(fr, mag, active) {
+  function orbitalFrameThrust(fr, mag, active, keys) {
+    keys = keys || G.keys;
     var acc = V.zero();
-    if (G.keys['w']) { acc = V.addScaled(acc, fr.prograde, mag); active.pro = 1; }
-    if (G.keys['s']) { acc = V.addScaled(acc, fr.prograde, -mag); active.ret = 1; }
-    if (G.keys['d']) { acc = V.addScaled(acc, fr.radial, mag); active.rout = 1; }
-    if (G.keys['a']) { acc = V.addScaled(acc, fr.radial, -mag); active.rin = 1; }
-    if (G.keys['r']) { acc = V.addScaled(acc, fr.normal, mag); active.nplus = 1; }
-    if (G.keys['f']) { acc = V.addScaled(acc, fr.normal, -mag); active.nminus = 1; }
+    if (keys['w']) { acc = V.addScaled(acc, fr.prograde, mag); active.pro = 1; }
+    if (keys['s']) { acc = V.addScaled(acc, fr.prograde, -mag); active.ret = 1; }
+    if (keys['d']) { acc = V.addScaled(acc, fr.radial, mag); active.rout = 1; }
+    if (keys['a']) { acc = V.addScaled(acc, fr.radial, -mag); active.rin = 1; }
+    if (keys['r']) { acc = V.addScaled(acc, fr.normal, mag); active.nplus = 1; }
+    if (keys['f']) { acc = V.addScaled(acc, fr.normal, -mag); active.nminus = 1; }
     return acc;
   }
 
@@ -9492,7 +9512,7 @@
 
   /* The thrust this mode wants, in km/s^2, or null. `manual` is what the
    * pilot is already spending, so the mode only ever offers what is left. */
-  function vectorAssist(manualAcc, dtA) {
+  function vectorAssist(manualAcc, dtA, steered) {
     var st = vectorState();
     if (st !== 'VECTOR' && st !== 'HOVER') return null;
     var s = G.ship;
@@ -9531,7 +9551,10 @@
        * be the computer arguing with the hand on the stick. */
       var horiz = V.addScaled(rel, up, -vUp);
       var manHoriz = V.len(V.addScaled(manualAcc, up, -V.dot(manualAcc, up)));
-      if (manHoriz < HOVER_STICK * 0.1) {
+      /* Nor while a set speed has the ground track (`steered`): it wants
+       * her moving, this wants her stopped, and at the speed it was given
+       * it pushes with nothing, which looks here like no hand at all. */
+      if (!steered && manHoriz < HOVER_STICK * 0.1) {
         want = V.addScaled(want, horiz, -HOVER_DAMP);
       }
     } else {
@@ -9599,16 +9622,310 @@
     return !!(k['w'] || k['s'] || k['a'] || k['d'] || k['r'] || k['f'] || k['q'] || k['e']);
   }
 
+  /* ---- THE FINER THROTTLE (throttle.js, 2026-12-25) -----------------------
+   * Three settings between "all of it" and "none": the strength of the fine
+   * burn, a throttle that stays where it is put, and a speed kept against one
+   * named thing. The steps, the law and the words are throttle.js's; this is
+   * who may use them, what the speed is measured against, and when they let go.
+   *
+   * THEY ARE THE PILOT'S HAND, not an autopilot: switching one on takes her
+   * back from whatever was flying, exactly as a burn key does, and switching
+   * an autopilot on puts both down. Only one of them is ever live.
+   *
+   * WHAT PUTS THEM DOWN is one list (throttleLoose), asked every frame before
+   * anything can fire: a berth, the ground, a rail or a tube, the cruise drive
+   * and the corridor, an empty tank, an empty seat, another ship. The rule is
+   * that they never come back by themselves: each is a drive lighting, and a
+   * drive lights when somebody says so. */
+  var SPEED_NEAR = 50;          // km: a station this close is what the speed is against
+  var SPEED_NEAR_KMS = 0.5;     // and passed no faster than this, or it is only scenery
+  var SPEED_FAR = 150;          // km: past this from the station, it lets go
+
+  function letGoThrottle() {
+    var was = G.speedHold ? 'set speed' : G.heldThrottle ? 'held throttle' : '';
+    if (!was) return '';
+    G.speedHold = null; G.heldThrottle = null;
+    if (G.ship) G.ship.thrust = V.zero();
+    return was;
+  }
+
+  /* Why neither may be on just now, in words, or ''. */
+  function throttleBar() {
+    var s = G.ship;
+    if (G.hyper) return 'You are in the corridor';
+    if (G.cruise) return 'The cruise drive has a speed of its own: , and .';
+    if (s.docked) return 'You are on the clamps  —  U to leave';
+    if (s.landed) return s.crashed ? 'She is not flying anywhere' : 'On the ground  —  R to lift off first';
+    if (Sim.arrivalActive(s) || s.padHold) return portHasYou();
+    if (tubed()) return 'You are tubed to another ship  —  U reels it in';
+    if ((s.thrusterFuel || 0) <= 0) return 'The thruster tank is dry';
+    return '';
+  }
+
+  /* Every frame, first thing. */
+  function throttleLoose() {
+    var on = G.speedHold || G.heldThrottle;
+    if (!on) return;
+    /* Another hull under you (a load, a new career, a fleet ship, the pod):
+     * hers was the throttle, and this one's has not been touched. */
+    if (on.ship !== G.ship || G.eva || (G.walk && !(G.walk.underway && G.walk.helm)) ||
+        autoFlying() || G.nodeBurn) { letGoThrottle(); return; }
+    if (throttleBar()) {
+      var dry = !G.ship.docked && !G.ship.landed && (G.ship.thrusterFuel || 0) <= 0;
+      var was = letGoThrottle();
+      /* A berth, the ground and the drives all say what happened in their own
+       * words. A tank running out under a burn nobody is touching does not. */
+      if (dry) say('Thruster tank dry  —  ' + was + ' off, she coasts', 6);
+      return;
+    }
+    if (G.speedHold) {
+      var r = speedRef(G.speedHold);
+      if (!r || (G.speedHold.ref.kind === 'station' && r.range > SPEED_FAR)) {
+        letGoThrottle();
+        say('Set speed off  —  ' + (r ? r.name + ' is ' + fmtDist(r.range) + ' away' : 'nothing to measure it against') + '. She coasts', 6);
+      }
+    }
+  }
+
+  /* Somebody is taking the engines: whatever was flying her stands down in
+   * the words it uses when a burn key does it. */
+  function takeEngines() {
+    if (interceptOn()) interceptStandby('you took the throttle');
+    if (autoFlying()) cancelAutodock('handed back to you');
+    cancelNodeBurn('handed back to you');
+  }
+
+  /* WHAT THE SPEED IS AGAINST, chosen once, when it is switched on, and kept.
+   * A reference that changed by itself would change the number with it, and
+   * the engines would fire to make it true. A station when there is one close
+   * by and she is not merely tearing past it (the locked one first), and
+   * otherwise the body the speed box is already read against, by its ground
+   * or its centre as the box has it at that moment. */
+  function pickSpeedRef() {
+    var best = null, bestD = SPEED_NEAR, nav = navTargetState();
+    var locked = G.dockTarget || (nav && nav.kind === 'body' ? nav.obj : null);
+    (G.sys.ports || []).forEach(function (p) {
+      if (p.kind !== 'station' || p.surface || p.seaPlatform) return;
+      var st = Sim.bodyState(p, G.sys, G.t), d = V.dist(st.pos, G.ship.pos);
+      if (d > SPEED_NEAR || V.dist(st.vel, G.ship.vel) > SPEED_NEAR_KMS) return;
+      if (p === locked) d = -1;
+      if (d < bestD) { bestD = d; best = p; }
+    });
+    if (best) return { kind: 'station', id: best.id };
+    var h = Sim.hudSpeed(G.ship, G.sys, G.t);
+    return h && h.body ? { kind: 'world', id: h.body.id, ground: h.frame !== 'orbit' } : null;
+  }
+
+  /* Where that is now and how it is moving, at her. */
+  function speedRef(sh) {
+    var b = G.sys.byId[sh.ref.id];
+    if (!b) return null;
+    var st = Sim.bodyState(b, G.sys, G.t), d = V.sub(G.ship.pos, st.pos), range = V.len(d);
+    var out = { body: b, name: b.name, pos: st.pos, vel: st.vel, range: range, pull: null };
+    if (sh.ref.kind === 'station') {
+      /* THE DECK, NOT THE MIDDLE OF THE STATION. She keeps one face to her
+       * world, so she turns once an orbit, and the wall beside a ship moves:
+       * 2 cm/s at Threshold Dock, 1.7 km out (measured), and faster the lower
+       * the orbit. "0 m/s" against the middle would walk a ship into it. Close
+       * in, the speed is against the structure beside her. Further out it
+       * eases back to the middle's, which is what the docking figures are
+       * read against. */
+      var host = b.parentBody, R = b.radius || 1;
+      var w = Math.max(0, Math.min(1, (4 * R - range) / (2 * R)));
+      if (host && w > 0) {
+        var hs = Sim.bodyState(host, G.sys, G.t);
+        var rp = V.sub(st.pos, hs.pos), om = V.scale(V.cross(rp, V.sub(st.vel, hs.vel)), w / Math.max(V.dot(rp, rp), 1e-9));
+        out.vel = V.add(st.vel, V.cross(om, d));
+      }
+      return out;
+    }
+    if (sh.ref.ground) { out.vel = Sim.surfaceVelocity(b, G.ship.pos, G.sys, G.t); out.name = b.name + ' ground'; }
+    /* Its own pull and nobody else's: what pulls on them both does not change
+     * the speed between them. */
+    if (b.mu > 0 && range > 1e-6) out.pull = V.scale(d, -b.mu / (range * range * range));
+    return out;
+  }
+
+  /* HOW HARD IT MAY PUSH, km/s^2. The one number to lower for anything that
+   * wants ships gentle somewhere. Against a station, the fine burn's strength;
+   * against a world she may be hanging on the engine, so all of it. */
+  function speedLimit(sh) {
+    return G.ship.maxAccel * (sh.ref.kind === 'station' ? G.fine : 1);
+  }
+
+  /* The nose leads against a station, and wherever the vector assist is on. */
+  function speedSteers(sh) { return sh.ref.kind === 'station' || vectorState() === 'VECTOR'; }
+
+  /* The speed she has, in the terms the setting is in. */
+  function speedNow(sh, r) {
+    var rel = V.sub(G.ship.vel, r.vel);
+    return speedSteers(sh) || vectorState() === 'HOVER' ? V.dot(rel, G.ship.fwd) : V.len(rel);
+  }
+
+  function speedHoldKey() {
+    if (G.speedHold) { letGoThrottle(); say('Set speed off  —  she coasts', 3); return; }
+    var bar = throttleBar();
+    if (bar) { say(bar, 4); return; }
+    var ref = pickSpeedRef();
+    if (!ref) { say('Nothing here to measure a speed against', 4); return; }
+    takeEngines();
+    letGoThrottle();
+    var sh = G.speedHold = { ship: G.ship, ref: ref, set: 0, now: 0, riding: false, along: false, short: false };
+    var r = speedRef(sh);
+    sh.now = speedNow(sh, r);
+    sh.set = tidySpeed(sh.now);
+    say('SET SPEED ' + speedWords(sh.set) + ' against ' + r.name +
+        '  —  Shift with + and − changes it, X lets go', 6);
+  }
+  function speedWords(v) { return v ? fmtSpeed(v) : '0 m/s'; }
+  /* Under half a metre a second is standing still. */
+  function tidySpeed(v) { return Math.abs(v) < 5e-4 ? 0 : v; }
+
+  /* The burn she is making, kept; with no key down, the main drive. */
+  function heldThrottleKey() {
+    if (G.heldThrottle) { letGoThrottle(); say('Engines cut  —  held throttle off, she coasts', 3); return; }
+    var bar = throttleBar();
+    if (bar) { say(bar, 4); return; }
+    takeEngines();
+    letGoThrottle();
+    var keys = {}, from = {}, any = false;
+    Throttle.BURN.forEach(function (k) { if (G.keys[k]) { keys[k] = from[k] = any = true; } });
+    if (!any) keys.w = true;
+    /* The frame is kept too: / part way through a long burn must not swing
+     * the push from prograde to wherever the nose is. `from` is the keys that
+     * were down when it was switched on. Letting go of those is not a new
+     * burn, and neither is not having let go of them yet. */
+    G.heldThrottle = { ship: G.ship, level: G.fine, mode: G.flightMode, keys: keys, from: from };
+    say('HELD THROTTLE ' + Throttle.pct(G.fine) + '  ' + Throttle.marks(keys, G.flightMode) +
+        '  —  Shift with + and − changes it, a burn key or X cuts it', 6);
+  }
+
+  /* A bit more, a bit less, of whichever is live. */
+  function throttleStep(dir) {
+    if (G.speedHold) {
+      var sh = G.speedHold, r = speedRef(sh);
+      sh.set = Throttle.nextSpeed(sh.set, dir, sh.ref.kind !== 'station');
+      sh.riding = false;
+      say('Set speed ' + speedWords(sh.set) + (r ? ' against ' + r.name : ''), 1.5);
+    } else if (G.heldThrottle) {
+      G.heldThrottle.level = Throttle.nextLevel(G.heldThrottle.level, dir, 1);
+      say('Held throttle ' + Throttle.pct(G.heldThrottle.level), 1.5);
+    } else {
+      G.fine = Throttle.nextLevel(G.fine, dir, Throttle.FINE_MAX);
+      storePrefs();
+      say('Fine burn ' + Throttle.pct(G.fine) + '  —  hold Shift with a burn key', 2);
+    }
+  }
+
+  /* Is the held throttle still what is firing? A fresh burn key ends it. */
+  function heldStands() {
+    var ht = G.heldThrottle;
+    if (!ht) return false;
+    for (var i = 0; i < Throttle.BURN.length; i++) {
+      var k = Throttle.BURN[i];
+      if (!G.keys[k]) delete ht.from[k];
+      else if (!ht.from[k]) { letGoThrottle(); say('Held throttle off  —  you have the burn', 3); return false; }
+    }
+    return true;
+  }
+
+  /* YOUR HAND ON THE BURN MOVES THE SETTING, as it moves the hover's height:
+   * W and S fly her to a new speed and she keeps the one you leave her at.
+   * Sideways and up or down against a station slides her while the key is
+   * down, and she stops sliding when it comes up. `manual` is the pilot's
+   * own push this frame. */
+  function speedHand(manual) {
+    var sh = G.speedHold;
+    if (!sh) return;
+    if (manual > 0) {
+      sh.riding = true;
+      if (G.keys['w'] || G.keys['s'] || G.flightMode === 'orbital') sh.along = true;
+    } else if (sh.riding) {
+      var r = speedRef(sh);
+      if (r && (sh.along || !speedSteers(sh))) sh.set = tidySpeed(speedNow(sh, r));
+      if (sh.ref.kind !== 'station' && sh.set < 0) sh.set = 0;
+      sh.riding = false; sh.along = false;
+    }
+  }
+
+  /* This frame's push, or null for none. */
+  function speedHoldThrust(dtReal) {
+    var sh = G.speedHold, r = sh && speedRef(sh);
+    if (!r) return null;
+    sh.now = speedNow(sh, r);
+    if (sh.riding || G.paused) { sh.short = false; return null; }
+    var hover = sh.ref.kind !== 'station' && vectorState() === 'HOVER';
+    var limit = speedLimit(sh);
+    /* The hover is holding her up on the same engine and goes second, so it
+     * is left what it needs to. */
+    if (hover) limit = Math.min(limit, 0.5 * Math.max(0, G.ship.maxAccel - (r.pull ? V.len(r.pull) : 0)));
+    var res = Throttle.hold({
+      rel: V.sub(G.ship.vel, r.vel), set: sh.set, fwd: G.ship.fwd,
+      steer: speedSteers(sh), flat: hover ? V.norm(V.sub(G.ship.pos, r.pos)) : null, pull: r.pull,
+      /* The step about to be taken, not the last one: warp wound up since
+       * then makes it many times as long. */
+      dt: Math.max(G.lastDtSim || 0, WARPS[G.warpIndex] * dtReal, 1e-3),
+      limit: limit
+    });
+    sh.short = res.short;
+    /* The number on the speed box changes over from the world's centre to its
+     * ground on the way down, and this does not follow it (pickSpeedRef). */
+    if (sh.ref.kind === 'world' && !sh.crossed) {
+      var h = Sim.hudSpeed(G.ship, G.sys, G.t);
+      if (h && h.body === r.body && (h.frame !== 'orbit') !== !!sh.ref.ground) {
+        sh.crossed = true;
+        say('Set speed is still against ' + (sh.ref.ground ? 'the ground' : r.name + '\'s centre') +
+            '  —  Shift+, twice takes it against ' + (sh.ref.ground ? r.body.name + '\'s centre' : 'the ground'), 7);
+      }
+    }
+    return res.acc;
+  }
+
+  /* WHAT IS FIRING WITH NOBODY'S HAND ON IT, at the top of the glass where
+   * the intercept assist says who is flying, and under that when both have
+   * something to say. */
+  function drawThrottleBadge(ctx, w) {
+    var sh = G.speedHold, ht = G.heldThrottle;
+    G.throttleBadge = null;
+    if (!sh && !ht) return;
+    var txt, col = '#7dffb0';
+    if (sh) {
+      var r = speedRef(sh);
+      if (!r) return;
+      txt = 'SET SPEED ' + speedWords(sh.set) + '   against ' + clipText(r.name, 24) + '   ' +
+            (sh.riding ? 'YOUR BURN' : 'now ' + speedWords(tidySpeed(sh.now)));
+      if (sh.riding) col = PIP_COL; else if (sh.short) col = '#ffb86b';
+    } else {
+      txt = 'HELD THROTTLE ' + Throttle.pct(ht.level) + '   ' + Throttle.marks(ht.keys, ht.mode);
+    }
+    /* With the band stowed the key hints are up here too. */
+    var y = G.interceptBadge || consoleScreensShown() ? 38 : 10;
+    ctx.save();
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    var tw = ctx.measureText(txt).width;
+    panel(ctx, (w - tw) / 2 - 14, y, tw + 28, 24);
+    ctx.fillStyle = col;
+    ctx.textAlign = 'center';
+    ctx.fillText(txt, w / 2, y + 16);
+    ctx.textAlign = 'left';
+    ctx.restore();
+    G.throttleBadge = { text: txt, y: y };
+  }
+
   function applyControls(dtReal) {
     var fr = orbitalFrame();
     var acc = V.zero();
-    var mag = G.ship.maxAccel * (G.keys['shift'] ? 0.08 : 1);
+    var mag = G.ship.maxAccel * (G.keys['shift'] ? G.fine : 1);
+    var ht = heldStands() ? G.heldThrottle : null;
     var active = {};
 
     if (!G.ship.docked) {
-      acc = (G.flightMode === 'orbital')
-        ? orbitalFrameThrust(fr, mag, active)
-        : shipFrameThrust(mag, active);
+      /* A held throttle is the pilot's own burn with the finger taken off
+       * it, so it goes in here and everything below counts it as theirs. */
+      if (ht) mag = G.ship.maxAccel * ht.level;
+      acc = ((ht ? ht.mode : G.flightMode) === 'orbital')
+        ? orbitalFrameThrust(fr, mag, active, ht && ht.keys)
+        : shipFrameThrust(mag, active, ht && ht.keys);
     }
 
     /* Everything below distinguishes PILOT input from computer input, and
@@ -9618,6 +9935,7 @@
      * every autopilot instantly concluded the pilot had grabbed the
      * controls and handed back. Auto-dock stopped docking entirely. */
     var manual = V.len(acc);
+    speedHand(manual);
 
     /* Auto-dock flies the ship the same way you do — by commanding thrust —
      * so it goes here, and any manual input on the burn keys takes it back.
@@ -9649,6 +9967,12 @@
       }
     }
 
+    /* THE SET SPEED (throttle.js). Never beside an autopilot: throttleLoose
+     * has put it down by here if one is flying. */
+    var shCmd = G.speedHold ? speedHoldThrust(dtReal) : null;
+    var shHas = !!G.speedHold && !G.speedHold.riding;
+    if (shCmd) { acc = V.add(acc, shCmd); active.assist = 1; }
+
     /* Flight assist, last: it spends whatever thrust the PILOT is not
      * using to kill sideways drift relative to whatever is locked, leaving
      * the along-nose component alone. Leaving the forward component
@@ -9658,8 +9982,9 @@
      *
      * Skipped entirely while an autopilot is flying: those already null
      * their own relative velocity, and two controllers pushing at the same
-     * target is how you get a ship that hunts instead of arriving. */
-    if (G.flightMode === 'ship' && G.assist && !G.vector &&
+     * target is how you get a ship that hunts instead of arriving. And
+     * while a set speed has her, for the same reason. */
+    if (G.flightMode === 'ship' && G.assist && !G.vector && !shHas &&
         !G.ship.docked && !G.ship.landed && !autoFlying() && !G.nodeBurn) {
       var rv = assistRefVelocity();
       if (rv) {
@@ -9683,10 +10008,11 @@
      * Both are thrust, and two controllers pushing at the same ship is how
      * you get one that hunts rather than arrives — the same rule that keeps
      * assist out of the autopilots' way. When this mode is flying, it is
-     * the one flying. */
-    if (G.vector) {
+     * the one flying. (A set speed steers for itself, but it does not hold
+     * her up: over ground the hover goes on doing that.) */
+    if (G.vector && (!shHas || (G.speedHold.ref.kind !== 'station' && vectorState() === 'HOVER'))) {
       var dtV = Math.max(G.lastDtSim || dtReal || 0.016, 1e-3);
-      var vcmd = vectorAssist(acc, dtV);
+      var vcmd = vectorAssist(acc, dtV, shHas);
       if (vcmd) {
         acc = V.add(acc, vcmd);
         active.assist = 1;
@@ -10120,6 +10446,9 @@
   }
 
   function updateWorld(dtReal) {
+    /* Before the corridor and the cruise drive return below: a held throttle
+     * that outlived either would light the engines on the way out of it. */
+    throttleLoose();
 
     /* In transit nothing else happens. No physics, no markets, no
      * encounters — you are not anywhere for them to happen in. The camera
@@ -18251,6 +18580,7 @@
     if (!pl) {
       cancelAutodock();
       cancelNodeBurn();
+      letGoThrottle();
       dropCruise('nobody at the helm');
       G.ship.thrust = V.zero();
     }
@@ -23132,7 +23462,9 @@
     ctx.font = 'bold 11px ui-monospace, monospace';
 
     ctx.fillStyle = MFD_DIM;
-    ctx.fillText('throttle  ' + Math.round((s.throttle || 0) * 100) + '%', bx, y + 46);
+    pair('throttle  ' + Math.round((s.throttle || 0) * 100) + '%',
+         G.speedHold ? 'SET ' + speedWords(G.speedHold.set) : G.heldThrottle ? 'HELD ' + Throttle.pct(G.heldThrottle.level)
+         : 'fine ' + Throttle.pct(G.fine), y + 46);
     bar(bx, y + 50, (s.throttle || 0), '#7dfaff');
 
     ctx.fillStyle = MFD_DIM;
@@ -27187,6 +27519,7 @@
     if (flying()) drawStationPointer(ctx, w, h);
     if (flying() || G.ship.landed) { drawDronePointers(ctx, w, h); drawRockDronePointers(ctx, w, h); }
     drawInterceptHud(ctx, w, h);
+    if (flying() && !G.eva) drawThrottleBadge(ctx, w);
     drawOverlays(ctx, w, h);
   }
 
@@ -27797,8 +28130,8 @@
         ? 'H help   ·   ' + (G.freeLook ? 'FREE LOOK — release right Alt to fly'
                              : G.mouseAim ? 'mouse aims · R-Alt looks · 1/2 fire · 3/4/5 missiles'
                                           : 'drag to look') +
-          '   ·   wheel / +- zoom   ·   Esc menu   ·   Enter exterior   ·   '
-        : 'H help   ·   drag to orbit   ·   wheel / +- zoom   ·   Esc menu   ·   Enter cockpit   ·   ' +
+          '   ·   wheel / = - zoom   ·   Esc menu   ·   Enter exterior   ·   '
+        : 'H help   ·   drag to orbit   ·   wheel / = - zoom   ·   Esc menu   ·   Enter cockpit   ·   ' +
           (G.ship && G.ship.docked ? '` cutaway ' + (G.cutawayStyle === 2 ? 'off' : 'on') + '   ·   ' : '');
       ctx.fillText(hint +
                    (G.gridStep ? 'grid ring ' + fmtDist(G.gridStep) + '   ·   ' : '') +
@@ -29063,7 +29396,7 @@
     rows(ctx, bx, by + 8, [
       ['throttle', Math.round((G.ship.throttle || 0) * 100) + '%'],
       ['accel', fmtSpeed(G.ship.maxAccel) + '²'],
-      ['fine', G.keys['shift'] ? 'on · 8%' : 'Shift']
+      ['fine', (G.keys['shift'] ? 'on · ' : 'Shift · ') + Throttle.pct(G.fine)]
     ], '#7e93b3', '#cfe0ff', 148);
 
     ctx.save();
@@ -30021,7 +30354,7 @@
       mouseAim: !!G.mouseAim, aimSens: G.aimSens,
       mountKeys: global.Mounts ? global.Mounts.table(G) : undefined,
       viewKey: G.viewKey || undefined,
-      cockpitFov: G.cockpitFov
+      cockpitFov: G.cockpitFov, fine: G.fine
     });
   }
 
@@ -30042,6 +30375,7 @@
       if (typeof p.cutawayStyle === 'number') G.cutawayStyle = p.cutawayStyle === 2 ? 2 : 0;
       if (typeof p.assist === 'boolean') G.assist = p.assist;
       if (typeof p.vector === 'boolean') G.vector = p.vector;
+      G.fine = Throttle.cleanFine(p.fine);
       if (p.flightMode === 'ship' || p.flightMode === 'orbital') G.flightMode = p.flightMode;
       if (typeof p.mouseAim === 'boolean') G.mouseAim = p.mouseAim;
       if (p.mountKeys && global.Mounts) G.mountKeys = global.Mounts.clean(p.mountKeys);
@@ -30747,7 +31081,7 @@
       ['Home', 'reset the view — centre your head, undo the zoom'],
       ['drag (outside)', 'orbit the exterior camera'],
       ['wheel / pinch', 'zoom — camera distance outside, canopy field of view in the seat'],
-      ['+ / -', 'the same zoom on the keyboard (nudges a manoeuvre node while one is up)'],
+      ['= / -', 'the same zoom on the keyboard, without Shift (nudges a node while one is up)'],
       ['Tab / Shift+Tab', 'cycle camera focus through every body'],
       ['C', 'track the ship'],
       ['Shift+V', 'magnetic field lines: auto, on, off  (a fitted magnetometer sees farther, and more)'],
@@ -30800,8 +31134,14 @@
       ['W / S', 'prograde / retrograde  —  raises or lowers the far side'],
       ['D / A', 'radial out / in'],
       ['R / F', 'normal + / −  —  changes inclination'],
-      ['Shift', 'hold for 8% fine thrust'],
-      ['X', 'cut thrust'],
+      ['Shift', 'hold for a fine burn, ' + Throttle.pct(G.fine) + ' now'],
+      ['Shift + =  /  Shift + -', 'fine burn stronger / weaker. It stays where you put it'],
+      ['Shift + .', 'held throttle on/off: the engines keep firing the way you were'],
+      ['', 'burning (or the nose), with no key down. A burn key or X cuts it'],
+      ['Shift + ,', 'set speed on/off: she keeps her speed against the station she'],
+      ['', 'is near, or else the world. W and S change it, and so do'],
+      ['', 'Shift + = and Shift + - while either of the two is on'],
+      ['X', 'cut thrust, and let go of both'],
       ['', ''],
       ['ATTITUDE  (where the nose points — independent of the burn above)', ''],
       ['Arrow Up / Down', 'pitch'],
@@ -30853,7 +31193,7 @@
       ['', 'It will spend the WHOLE thruster tank turning a big vector,'],
       ['', 'so watch thrust against gravity on the SHIP page.'],
       ['arrows / Q E', 'pitch and yaw  ·  roll'],
-      ['hold Shift', 'fine thrust, 8% — use it for the last few metres'],
+      ['hold Shift', 'fine thrust, ' + Throttle.pct(G.fine) + ' — use it for the last few metres'],
       ['', ''],
       ['THE LAW  (F4 — police channels are marked * at the top of the list)', ''],
       ['Enter', 'hail a police channel: what you owe, and your standing'],

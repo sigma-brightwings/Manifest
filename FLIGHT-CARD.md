@@ -129,9 +129,33 @@ what is ahead:** the ship or station nearest the line of your nose, within 25°.
 Press it again within four seconds to step to the next one out from the nose.
 
 **5. Fly manually.** `W`/`S` prograde and retrograde, `A`/`D` radial, `R`/`F` normal.
-Arrow keys and `Q`/`E` point the nose — attitude is independent of thrust. Watch for
+`X` cuts thrust. Arrow keys and `Q`/`E` point the nose — attitude is independent of thrust. Watch for
 the exhaust plume. `V` toggles the predicted trajectory, which is the best thing in
 the game and has been there since the beginning.
+
+**5b. The throttle.** A burn key is the whole engine; with `Shift` it is the **fine
+burn**. Two more modes sit on `Shift` with `,` and `.`, and one pair of keys changes
+whichever is live. A line at the top of the glass says what is firing.
+
+| | |
+|---|---|
+| `Shift`+`=` / `Shift`+`-` | A bit more, a bit less. With neither mode on, that is the fine burn's strength (1% to 50%, 8% to start with). It stays where you put it. Without `Shift` the same keys zoom |
+| `Shift`+`.` | **Held throttle.** The engines keep firing the way you were burning, or along the nose if no burn key is down, starting at the fine burn's strength. Up to 100%. Turning her turns the push. Any burn key cuts it, and so does `X` |
+| `Shift`+`,` | **Set speed.** She keeps the speed she has. `W` and `S` fly her to a new one, and she keeps the one you leave her at |
+
+**What the speed is against** is picked when you switch it on, named on the glass, and
+never changes by itself. It is a station within 50 km, unless you are only tearing past
+it, and otherwise the world, by its ground or its centre as the speed box has it.
+Against a **station** she goes where the nose points, and goes backwards below zero. Hold
+`A` `D` `R` `F` to slide; she stops sliding when you let go. It never pushes harder than
+your fine burn. Against a **world** it holds how fast and not where, so an orbit stays
+an orbit and a descent stays at the speed you gave it; with the vector assist
+(`Shift`+`]`) the nose leads there too. At **0** she stays where she is.
+
+Both let go at a berth, on the ground, on a rail, in cruise and in the corridor, with a
+dry tank, or when you leave the seat with no pilot to take her, and neither comes back
+by itself or with a save. Switching one on takes her back from an autopilot, and
+switching an autopilot on lets go of both.
 
 **6. Lock a station, `T`, then `T` again.** First press assigns the docking clamp,
 second engages auto-dock. It should wind the clock up, fly the approach, wind it

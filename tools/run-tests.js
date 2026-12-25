@@ -83,6 +83,7 @@ var GROUPS = {
   combat: [
     'test/mounts.test.js',
     'test/seatkeys.test.js',
+    'test/throttle.test.js',
     'test/glassview.test.js',
     'test/combat.test.js', 'test/renames.test.js', 'test/gunnery.test.js', 'test/frozenpoints.test.js', 'test/massdriver.test.js',
     'test/syndicate-fleet.test.js', 'test/aggression.test.js', 'test/band.test.js', 'test/npctraffic.test.js',
