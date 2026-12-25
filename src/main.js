@@ -17566,7 +17566,7 @@
     (G.fleet || []).forEach(function (rec) {
       if (rec.port !== hereId) return;
       if (rec.star && G.here && rec.star !== G.here.id) return;
-      var stub = { hullId: rec.hullId, paint: rec.paint, wingsFolded: !!rec.wingsFolded }, park = parkOf(stub);
+      var stub = { hullId: rec.hullId, paint: rec.paint, wingsFolded: Fleet && Fleet.wingsStowed ? Fleet.wingsStowed(rec) : !!rec.wingsFolded }, park = parkOf(stub);
       var k = seat('f|' + rec.id, RNG.hashString('berth|' + rec.id) % n, park);
       out.ships.push({ id: rec.id, size: hullOf(rec.hullId).size || 'M', name: rec.name || hullOf(rec.hullId).name || 'ship',
                        berth: k, park: park, stub: stub, reg: rec.reg || (Sim.regCode ? Sim.regCode(rec.id) : null),

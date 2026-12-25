@@ -40,6 +40,27 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-25, a hull that folds her wings stows them once she is parked)
+
+Astra decided that any hull able to fold her wings stows them once she is
+laid up aboard a station or a Carrier.
+
+- The Heron Heavy Shuttle, Enforcer, Syndicate Heavy and Corsair Runner are
+  parked with their wings folded, wherever they were left. A Carrier's berth
+  always drew them folded, and a station's drew them as they were left, so a
+  ship parked open on a Carrier could come back with her wings open and no
+  fold between. Now what is drawn and what is kept are the same.
+- Taken back, she is folded until you open her: `Shift`+`Y` takes its six
+  seconds, as it does in flight.
+- A hull with fixed wings is parked exactly as before. The ship you are
+  flying keeps her wings as you set them while she is docked.
+- Files: `src/fleet.js` record, foldsWings, wingsStowed; `src/combat.js`
+  takeCommand; `src/main.js` the hangar's laid-up ships;
+  `test/wingfold.test.js`.
+
+**Saves:** nothing stored changes. A ship parked with her wings open in an
+older save loads as she was saved, is drawn folded and comes back folded.
+
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
 Astra named this release 1.9.1, not 1.9.0, because changes went in after

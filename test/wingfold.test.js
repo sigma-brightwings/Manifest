@@ -21,8 +21,11 @@
  *     docked and landed, takes its six seconds, turns round part-way, and
  *     is refused in words on a hull with fixed wings and on foot; plain Y is
  *     still the trade analyser; F5 has the button, and it works;
- *   - she is left as she was left: a save, a ship parked and taken back;
- *     a new hull comes with her wings open.
+ *   - she is left as she was left: a save carries her wings; a new hull
+ *     comes with them open;
+ *   - parked, a hull that folds is laid up folded, at a station or on a
+ *     Carrier, and comes back folded until Shift+Y opens her; an older save
+ *     with one parked open loads and is read the same way.
  */
 var H = require('./headless-boot.js');
 var W = H.W, G = H.G, R = W.Render, SD = W.ShipDeck, Sim = W.Sim, Combat = W.Combat, F = W.HullFit;
@@ -285,6 +288,45 @@ W.Save.restore(G, snap);
 check('loaded, she is folded already, not on her way', G.ship.wingsFolded === true && G.ship.wingTravel === 1);
 delete snap.ship.wingsFolded; W.Save.restore(G, snap);
 check('a save from before has her wings open', G.ship.wingsFolded === false && G.ship.wingTravel === 0);
+
+console.log('--- parked, her wings are stowed (2026-12-25) ---');
+/* A Carrier's berth draws a folding hull folded whatever her switch says,
+ * so a ship parked open used to come back open with no fold between. Now a
+ * hull that folds is laid up folded, at a station or on a Carrier, comes
+ * back folded, and opens with Shift+Y over her six seconds. */
+function dockAt() {
+  var s = G.ship;
+  if (!s.docked) { Sim.dockShip(s, port, G.sys, G.t); G.wasDocked = true; H.frame(16); }
+}
+G.fleet = [];
+fly('runner'); dockAt();
+G.ship.wingsFolded = false; G.ship.wingTravel = 0;
+var parked = W.Fleet.park(G, G.ship, G.ship.docked, 'Open Runner');
+check('a folding hull parked with her wings open is laid up folded', parked.wingsFolded === true && W.Fleet.wingsStowed(parked));
+/* Into the ship you are in, then back to her. */
+var keepHull = G.ship.hullId;
+G.ship.hullId = 'mule'; G.ship.wingsFolded = false; G.ship.wingTravel = 0; Sim.refreshShip(G.ship);
+var took = Combat.takeCommand(G, parked.id, 'keep');
+check('and taken back she is', took.ok && G.ship.hullId === keepHull && G.ship.wingsFolded === true && G.ship.wingTravel === 1, took.why || '');
+var muleRec = W.Fleet.list(G).filter(function (r) { return r.hullId === 'mule'; })[0];
+check('a hull with fixed wings is parked as she was', !!muleRec && muleRec.wingsFolded === false && !W.Fleet.wingsStowed(muleRec));
+/* Then the pilot opens her, aboard, and it takes its time. */
+H.key('Y', true);
+check('Shift+Y opens her from there', G.ship.wingsFolded === false && /OPENING/.test(msg()), msg());
+H.frame(500);
+var mid = G.ship.wingTravel;
+var tOpen = secs(function () { return G.ship.wingTravel === 0; }, 12);
+check('over her six seconds, not at once', mid > 0.8 && mid < 1 && tOpen > 4.5 && tOpen < 7, mid.toFixed(2) + ' after 0.5 s, open ' + (tOpen + 0.5).toFixed(1) + ' s');
+/* A record from a save before this, laid up open. */
+var old = W.Fleet.record(G.ship, G.ship.docked, 'Old Runner');
+old.wingsFolded = false;
+var snap2 = JSON.parse(JSON.stringify(W.Save.snapshot(G)));
+snap2.fleet = (snap2.fleet || []).concat([old]);
+W.Save.restore(G, snap2);
+var back = W.Fleet.byId(G, old.id);
+check('an older save with one parked open loads', !!back && back.wingsFolded === false);
+check('and she is read as stowed: drawn folded at the station, folded when taken', W.Fleet.wingsStowed(back) && R.wingTravelOf({ hullId: back.hullId, wingsFolded: W.Fleet.wingsStowed(back) }) === 1);
+G.fleet = [];
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

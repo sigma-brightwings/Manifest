@@ -11508,7 +11508,7 @@
 
     s.disguise = null;
     s.hullId = rec.hullId;
-    s.wingsFolded = !!rec.wingsFolded; s.wingTravel = s.wingsFolded ? 1 : 0;   // as she was parked
+    s.wingsFolded = F.wingsStowed ? F.wingsStowed(rec) : !!rec.wingsFolded; s.wingTravel = s.wingsFolded ? 1 : 0;   // as she was parked: stowed, if she folds (fleet.js)
     s.bornId = rec.bornId || null;
     s.dryMass = h.dryMass;
     s.thrustKN = h.thrustKN;
