@@ -159,14 +159,5 @@ console.log('--- on a lift ---');
         'car ' + (kit.car === null ? 'not found' : (-kit.car).toFixed(2) + ' m under her feet') + ', the carriage down to ' + (-low).toFixed(2));
 });
 
-/* No floor in reach of its legs (a cylinder's bay, most skimmers'): an arm
- * out from the kerb of the bay's stand, all of it under her feet, since that
- * is where ships come by. */
-var fake = { hl: 9, hw: 3, radius: 1000 }, reach = global.BerthRail.arm(fake, [30, 40, 0]).v.map(function (v) { return [v[0] * -0.6 + v[1] * -0.8, v[2]]; });
-check('the arm goes from the stand to under the carriage, and stays under her feet',
-      Math.abs(Math.max.apply(null, reach.map(function (v) { return v[0]; })) * 1000 - 50) < 0.5 &&
-      Math.max.apply(null, reach.map(function (v) { return v[1]; })) < 0,
-      (Math.max.apply(null, reach.map(function (v) { return v[0]; })) * 1000).toFixed(1) + ' m of 50');
-
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -103,19 +103,20 @@ console.log('--- ridden in the whole game ---');
 /* FLOWN IN AND OUT BY HAND (2026-12-25). Astra's design: the rail
  * is in only if it works alongside early release, the player flying in and
  * out by hand, and the green outline to land on. So here she is let go early at a ring, flown out, back in, down on the outline
- * and carried on. A ring, because it lets go at the top of its lift, 12 m
- * under where the carriage waits. */
-console.log('--- let go early, and flown in to the green outline ---');
-(function () {
-  if (!Sim.landingMark || !Sim.railFreeIn) { console.log('  --   no early release or outline in this tree'); return; }
-  H.start('kawartha');
+ * and carried on. At a ring, because it lets go at the top of its lift, 12 m
+ * under where the carriage waits, and the carriage stands on the lift; and at
+ * a spine, where it stands on the bay's floor. */
+[['kawartha', 'ring'], ['beaverton', 'spine']].forEach(function (at) {
+  var kind = at[1];
+  console.log('--- let go early, and flown in to the green outline: a ' + kind + ' ---');
+  H.start(at[0]);
   G.tutorial = null;
   for (var i = 0; i < 3; i++) H.frame(16);
   var s = G.ship, port = G.sys.ports.filter(function (p) {
     var id = Render.portModelFor(p);
-    return !p.surface && !p.underground && p.docking && /^ring/.test(id || '') && global.PortGeo.loaded(id);
+    return !p.surface && !p.underground && p.docking && (id || '').indexOf(kind) === 0 && global.PortGeo.loaded(id);
   })[0];
-  check('kawartha has a ring station with its art loaded', !!port);
+  check(at[0] + ' has a ' + kind + ' station with its art loaded', !!port);
   if (!port) return;
   var had = global.GLWorld, build = BR.buildJob, kit = null, drawn = [];
   BR.buildJob = function* (spec) { kit = yield* build(spec); return kit; };
@@ -174,14 +175,14 @@ console.log('--- let go early, and flown in to the green outline ---');
     if (!isDrawn(kit.jacks)) legless++;
   }
   check('the carriage is waiting on the outline all the way down', seen > 20 && !late && !wrong, seen + ' frames, ' + late + ' without it, ' + wrong + ' out of place');
-  check('on its legs, on the lift', !legless, legless + ' frames without');
+  check('on its legs, on the lift or the floor', !legless, legless + ' frames without');
   check('put down there, the rail has her', !!s.arrival && s.arrival.berth === mark.berth);
   var without = 0, aside = 0;
   for (n = 0; s.arrival && n < 6000; n++) { step(); o = off(); if (!o) without++; else aside = Math.max(aside, o.aside); }
   check('and carries her to her berth with the carriage under her', s.docked === port.id && n > 100 && !without && aside < 0.1,
         n + ' frames, ' + without + ' without it, ' + aside.toFixed(2) + ' m off at most');
   global.GLWorld = had; BR.buildJob = build;
-})();
+});
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

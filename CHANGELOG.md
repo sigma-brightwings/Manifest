@@ -58,11 +58,11 @@ shows where to land to be taken to a deeper berth.
   are clear of track and guides, at every berth of every design tested.
 - **The green outline has something under it.** With the bay's stand moved to
   one side so that ships can pass, the outline and a ship put down on it were
-  12 to 50 m over the floor, or over no floor at all. The carriage waits there:
-  flat on the stand where there is one, on its own legs to the floor or the
-  lift, or on an arm out from the stand where there is no floor. Put her down
-  on it and it carries her on to her berth. Let go early on the way out,
-  it stays where she left it until she is out of the station.
+  6 m over the floor, and 13 over the lift at a medium ring. The carriage
+  waits there, flat on the stand where there is one and on its own legs to the
+  floor or the lift where not. Put her down on it and it carries her on to her
+  berth. Let go early on the way out, it stays where she left it until she is
+  out of the station.
 - **She no longer hangs over a lift.** A yard's lift rode 6.4 m under her the
   whole way, and a ring's 2.3. The carriage puts jacks down to the car.
 - **It follows the ride, whatever the ride does.** It is built from the path
