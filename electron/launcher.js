@@ -38,6 +38,17 @@
   $('pick').addEventListener('click', () => window.Launcher.pickPlansFolder().then(r => {
     if (r.ok) $('folder').textContent = r.folder; else if (r.why) msg(r.why);
   }));
+  /* Which card Windows gave us (gpu-check.js, 2026-12-24). The steps go in
+   * the message line once the settings page is open, where they are needed. */
+  window.Launcher.gpu().then(g => {
+    $('gpuLine').textContent = g.line;
+    $('gpu').classList.toggle('wrong', g.wrong);
+    $('gpuFix').hidden = !g.fixable;
+    $('gpuFix').addEventListener('click', () => {
+      window.Launcher.openGpuSettings();
+      msg('Find or add ' + g.program + ' there, choose High performance, then start Manifest again.');
+    });
+  });
   const log = $('log');
   window.Launcher.onTestLine(line => {
     log.textContent += line + '\n';
