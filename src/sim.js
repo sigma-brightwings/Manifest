@@ -950,7 +950,10 @@
         z = V.dot(rel, basis.up) / r;
 
     var sol = stationSolidity(port);
-    if (sol && R.solidityAt) return R.solidityAt(sol, x, y, z);
+    if (sol && R.solidityAt) {
+      var cell = R.solidityAt(sol, x, y, z);
+      return cell === R.SOLID_WALL && inLayBy(port, x, y, z) ? R.SOLID_IN : cell;
+    }
 
     /* NO MODEL TO VOXELISE — ports.js absent, or a station wearing nothing.
      * The constant table's hall is then the only room there is, and it is
@@ -7863,6 +7866,28 @@
   function layByReady(port, i) {
     var key = layKey(port, i);
     return !key || LAY[key] !== undefined;
+  }
+  /* IS THIS THE FLOOR A HEAVY HULL IS STOOD ASIDE ON (2026-12-25), or the way
+   * across to it from the middle of the bay. The cells the rooms are drawn in
+   * (stationSolidAt) are as big as a hull, and one with the deck passing
+   * through it is metal from top to bottom: at a small ring she stood 24 m
+   * over the deck in what read as a wall, so the sky came back over her in
+   * the bay. The place was found by asking the art itself, which is finer. */
+  var LAY_ROOM_KM = 0.04;
+  function inLayBy(port, x, y, z) {
+    var Gen = global.Gen, r = port.radius || 1;
+    if (!Gen || !Gen.bayGeometry || !Gen.berthOffset) return false;
+    var g = Gen.bayGeometry(port), n = g ? g.berths : 0;
+    for (var i = 0; i < n; i++) {
+      var key = layKey(port, i), by = key ? LAY[key] : null;
+      if (!by) continue;
+      var m = Gen.berthOffset(port, i, true), L2 = by.x * by.x + by.y * by.y;
+      var up = z - (m.z + by.z + (g.lift || 0));
+      if (Math.abs(up) * r > LAY_ROOM_KM || !(L2 > 0)) continue;
+      var u = Math.max(0, Math.min(1, ((x - m.x) * by.x + (y - m.y) * by.y) / L2));
+      if (Math.hypot(x - m.x - by.x * u, y - m.y - by.y * u) * r < LAY_ROOM_KM) return true;
+    }
+    return false;
   }
   /* What was planned for this berth while a place was being tried in it. */
   function forgetRail(port, i, role) {

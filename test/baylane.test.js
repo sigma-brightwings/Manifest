@@ -112,6 +112,22 @@ all.forEach(function (s) {
 });
 check('she stands on the floor drawn there, not in it and not over it', !floats.length, floats.join('; '));
 
+/* And indoors: the cells the rooms are kept in are as big as a hull, and one
+ * with the deck through it read as a wall with the sky over it. */
+const sky = [];
+all.forEach(function (s) {
+  if (!Sim.layBy(s.p, s.E)) return;
+  const tot = Sim.arrivalTotal(s.p, s.E);
+  let was = false;
+  for (let k = 0; k <= 60; k++) {
+    const q = Sim.arrivalPose(s.p, s.sys, 0, s.E, tot * k / 60), now = Sim.insideStation(q.pos, s.sys, 0) === s.p;
+    if (was && !now) { sky.push(name(s) + ' at ' + (tot * k / 60).toFixed(0) + ' s'); return; }
+    was = now;
+  }
+  if (!was) sky.push(name(s) + ' never indoors');
+});
+check('and once she is indoors on the way there she stays indoors', !sky.length, sky.join('; '));
+
 /* ---- 3. THE BERTH IS THERE, AND THE WAY THROUGH IS NOT --------------------- */
 console.log('--- the stand, the rail, the clamps and the mark go with the berth ---');
 const stand = [], ends = [], clamps = [], mark = [], middle = [], onLift = [], doors = [], drift = [];
