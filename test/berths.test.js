@@ -242,16 +242,34 @@ console.log('--- the same ship comes back to the same berth ---');
 section('your own hulls, at their own size', function* () {
   var HULLS = Combat.HULLS, ids = Object.keys(HULLS);
   var checked = 0, bad = [], known = [], refused = {}, small = 0, worst = null;
+  /* Can a bay her size be used: flown to from outside, by its own door or
+   * through a heavy bay that has one, and half her width clear all round
+   * where she parks. Worked out here and not asked of Sim, so a hull turned
+   * away from a bay that would take her is a failure. */
+  function takes(port, modelId, bi, need) {
+    var ap = Gen.berthApertures(port, bi), via = Gen.berthRoute(port, bi);
+    var door = via ? Gen.berthApertures(port, via.entry) : ap;
+    if (door && door.reachable === false) return false;
+    for (var q = 0; q < 24; q++) {
+      var a = q / 24 * Math.PI * 2;
+      if (Render.boomLimit(modelId, bi, [Math.cos(a), Math.sin(a), 0]) * port.radius < Math.max(need[0], need[1]) / 2) return false;
+    }
+    return true;
+  }
   yield function (modelId) {
     RADII.forEach(function (radius) {
       var port = fakePort('own-' + modelId + '-' + radius, radius);
       var boxes = Sim.berthBoxes(port);
       ids.forEach(function (h) {
         var ship = { hullId: h, dryMass: HULLS[h].mass || 80 };
-        var need = Sim.hullBox(ship), any = boxes.some(function (b) { return Sim.boxFits(need, b); });
+        var need = Sim.hullBox(ship), taken = Sim.berthFitsHull(ship, port), where = ' at ' + modelId + ' r=' + radius.toFixed(3);
+        var big = [];
+        boxes.forEach(function (b, bi) { if (Sim.boxFits(need, b)) big.push(bi); });
         checked++;
-        if (any !== Sim.berthFitsHull(ship, port)) bad.push(h + ' at ' + modelId + ': berthFitsHull disagrees');
-        if (!any) {
+        if (taken && !big.length) { bad.push(h + ' let in' + where + ', which has no bay her size'); return; }
+        if (!taken) {
+          var could = big.filter(function (bi) { return takes(port, modelId, bi, need); });
+          if (could.length) bad.push(h + ' turned away' + where + ', though berth ' + could[0] + ' takes her');
           (refused[h] = refused[h] || {})[modelId] = true;
           if (radius !== RADII[0]) small++;
           return;
@@ -259,7 +277,7 @@ section('your own hulls, at their own size', function* () {
         var i = Sim.assignBerth(ship, port);
         if (!Sim.boxFits(need, boxes[i])) {
           (h === 'carrier' && modelId === 'yard-syn-l' && radius === RADII[0] ? known : bad)
-            .push(h + ' given berth ' + i + ' at ' + modelId + ' r=' + radius.toFixed(3));
+            .push(h + ' given berth ' + i + where);
         }
         if (!worst || need[2] > worst.len) worst = { len: need[2], h: h };
       });
@@ -282,7 +300,7 @@ section('your own hulls, at their own size', function* () {
     return h + ' (' + Object.keys(refused[h]).length + ' of ' + MODELS.length + ' models)';
   }).join(', ') || 'none'));
   /* Measured 2026-12-24: the Carrier, 98 x 100 x 300 m, at 19 of the 63
-   * models, at 1.26 km only. */
+   * models (20 once the yard above turns her away), at 1.26 km only. */
   check('only the Carrier is ever too big, and only at the smallest stations',
         who.join() === 'carrier' && small === 0, who.join(', ') + '; ' + small + ' at larger ones');
 });
@@ -2032,9 +2050,45 @@ section('leaving a berth', function* () {
    * than asserted, so a re-export that puts a berth on the side of a hull
    * shows up here as a number that moved. */
   var worst = 1, worstId = null;
+  /* AND HOW SHE LEAVES EACH OF THEM (2026-12-24). Since the docking ride a
+   * ship in a heavy bay that is also other berths' way in stands to one side
+   * of it (Sim.layBy), where straight out is the wall beside the doors. She
+   * is taken back to the middle and out on her own arrival's rail instead of
+   * being pushed. So from every bay with a door of its own: pushed along the
+   * bay's normal, or railed out of that same bay, and never pushed from a
+   * stand that is not in front of its doors. The stand is in the bay whose
+   * number it has, too: berthOffset's third argument asks for the middle of
+   * the bay, which the index check above compares, and this is the other
+   * answer, where she really stands. */
+  var pushed = 0, railed = 0, wrongWay = [], astray = [];
   yield function (modelId) {
     worn(station, modelId);
-    var g = Gen.bayGeometry(station);
+    var g = Gen.bayGeometry(station), bays = Gen.modelledBerths(station).slice().sort(function (a, b) {
+      return a.mid[0] - b.mid[0] || a.mid[1] - b.mid[1] || a.mid[2] - b.mid[2];
+    });
+    for (var li = 0; li < g.berths; li++) {
+      if (Gen.berthRoute(station, li)) continue;       // out through the heavy bay: transfer.test.js
+      var stand = Gen.berthOffset(station, li), mid = Gen.berthOffset(station, li, true), bx = bays[li], id = modelId + ' b' + li;
+      var movedIn = !!Render.berthStandIn(modelId, li);
+      if (!movedIn && bx.min && (stand.x < bx.min[0] || stand.x > bx.max[0] || stand.y < bx.min[1] || stand.y > bx.max[1])) astray.push(id);
+      if (stand.lane && (Math.abs(stand.lane.x - mid.x) > 1e-9 || Math.abs(stand.lane.y - mid.y) > 1e-9)) astray.push(id + ' lane');
+      var out = { cls: 'courier', dryMass: 80, pos: V.zero(), vel: V.zero(), thrust: V.zero(),
+                  fwd: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, right: { x: 0, y: -1, z: 0 }, cleared: {} };
+      Sim.refreshShip(out);
+      Sim.dockShip(out, station, sys, 0, li);
+      Sim.undockShip(out, sys, 0, 0.003);
+      if (out.arrival) {
+        railed++;
+        if (!out.arrival.reverse || out.arrival.berth !== li || out.arrival.entry !== li) wrongWay.push(id + ' railed to berth ' + out.arrival.berth);
+        continue;
+      }
+      pushed++;
+      var apL = Gen.berthApertures(station, li), pbL = Sim.portBasis(station, sys, 0);
+      var nwL = V.addScaled(V.addScaled(V.scale(pbL.east, apL.normal[0]), pbL.north, apL.normal[1]), pbL.up, apL.normal[2]);
+      var cosL = V.dot(V.norm(V.sub(out.vel, ts.vel)), V.norm(nwL));
+      if (stand.lane || movedIn) wrongWay.push(id + ' pushed from beside its doors');
+      else if (!(cosL > 0.999)) wrongWay.push(id + ' pushed at cos ' + cosL.toFixed(4));
+    }
     for (var bi = 0; bi < Math.max(1, g.berths); bi++) {
       var a2 = Gen.berthApertures(station, bi);
       var o2 = Gen.berthOffset(station, bi);
@@ -2046,6 +2100,11 @@ section('leaving a berth', function* () {
     }
   };
   Render.assignPort(Render.portRole(station), MODELS[0]);
+  console.log('  ' + pushed + ' bays with their own doors push her straight out, ' + railed + ' rail her out from one side');
+  check('from every bay with its own doors she goes straight out of them, or is railed back to them first',
+        pushed > 20 && railed > 20 && wrongWay.length === 0, wrongWay.length + ': ' + wrongWay.slice(0, 4).join('; '));
+  check('and she stood in the bay that has her berth\'s number', astray.length === 0,
+        astray.length + ': ' + astray.slice(0, 4).join('; '));
   console.log('  the least radial berth normal in the library: cos ' +
               worst.toFixed(3) + '  (' + worstId + ')');
   /* No longer an assumption. The cylinder's bays face its bore, so the

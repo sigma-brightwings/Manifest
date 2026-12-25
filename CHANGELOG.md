@@ -484,7 +484,14 @@ never finished. Nothing in the game changes here; this is `test/berths.test.js` 
   dock and then given a small bay. The port asks only whether the bay's box
   takes her, and the berth picker also wants room round her, which she misses
   by centimetres. The test names it, so a second one fails.
+- **How a ship leaves her berth is checked at every bay with its own doors.**
+  The old check launched one ship from one bay and expected a push. Since the
+  docking ride, a ship stood to one side of a heavy bay is railed back to its
+  doors instead, which is right, and the old check failed on it. Every such
+  bay at every station is left now: straight out where she faces the doors,
+  by the rail where she does not.
 - **Saves:** unaffected.
+
 ### Fixed (2026-12-24, field lines on a switch)
 
 - Lines going round the back of a magnetic star were cut off a couple of
