@@ -42,14 +42,13 @@ before they update.
 
 ## 1.9.1 "Stellated Transmission" (2026-12-24)
 
-Astra, 2026-12-24: "we're gonna call it 1.9 point like one. Because we've
-made some changes since the like last release." 1.9.0 was never tagged or
-published: the last build players got was 1.9.0-a, on Dec 22. So for a
-player updating from 1.9.0-a, everything in this section is new, and so is
-everything in the 1.9.0 section below it. The name is Astra's: a
-"transmissions" theme, "because we've got the FTL radio stuff", with a
-Starset feel (Transmissions is that band's first album), kept on the star
-shapes the releases are named after.
+Astra named this release 1.9.1, not 1.9.0, because changes went in after
+the last build they tested. 1.9.0 was never tagged or published: the last
+build players got was 1.9.0-a, on Dec 22. So for a player updating from
+1.9.0-a, everything in this section is new, and so is everything in the
+1.9.0 section below it. The name is Astra's choice: a transmissions theme
+for the FTL radio work, with a nod to Starset's first album, kept on the
+star shapes the releases are named after.
 
 What is new since 1.9.0, in brief: the star view now runs inside the game
 from the galaxy map, reading what your ship has fitted (and the page it
@@ -63,7 +62,7 @@ and detail; and `Shift`+`Y` folds and opens the wings of the four hulls
 that have the hinges; you can sit at a crew station and work a turret by
 hand, or a science station if she carries survey gear, at consoles that
 are drawn properly now; every ship has a fleet room or a fleet console,
-and your other ships take orders by FTL mail, "come to me" among them,
+and your other ships take orders by FTL mail, come to me among them,
 with two better radios to buy; station doors carry their berth numbers in
 place of windows; and the holes in her skin beside the ramp are filled.
 The full notes follow, as they were written. None of this release has been
