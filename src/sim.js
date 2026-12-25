@@ -7815,10 +7815,9 @@
     return (RAIL_CLEAR[key] = ok);
   }
 
-  /* PAST A DOCKED L SHIP (2026-12-24). Astra: "some kind of rules to ensure
-   * that ... if it's getting docked inside a station, but there is still like
-   * ships using the L-size bay entrance to get in or out, that it be okay for
-   * those ships to pass by a docked L-size ship."
+  /* PAST A DOCKED L SHIP (2026-12-24). Astra's rule: ships using a
+   * station's L-size bay entrance can always get past an L-size ship that is
+   * docked in it.
    *
    * Most stations have one heavy bay, and it is the way in to every small
    * berth behind it. A heavy hull was stood in the middle of it: on the lift

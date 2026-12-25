@@ -42,10 +42,8 @@ before they update.
 
 ### Changed (2026-12-24, room to pass a docked L ship)
 
-Astra: "some kind of rules to ensure that ... if you've got an L-size ship,
-that if it's getting docked inside a station, but there is still like ships
-using the L-size bay entrance to get in or out, that it be okay for those
-ships to pass by a docked L-size ship."
+Astra's rule: ships using a station's L-size bay entrance can always get past
+an L-size ship that is docked in it.
 
 - A heavy bay that other berths are reached through has its own berth to one
   side of the way through: the hull, the stand, the number board and the green

@@ -2,10 +2,8 @@
  *
  *     node test/baylane.test.js
  *
- * Astra, 2026-12-24: "some kind of rules to ensure that ... if you've got an
- * L-size ship, that if it's getting docked inside a station, but there is
- * still like ships using the L-size bay entrance to get in or out, that it be
- * okay for those ships to pass by a docked L-size ship."
+ * Astra's rule, 2026-12-24: ships using a station's L-size bay entrance can
+ * always get past an L-size ship that is docked in it.
  *
  * A heavy bay is the way in to the small berths behind it, and its own berth
  * was in the middle of it. Held here, at every heavy bay other berths are
