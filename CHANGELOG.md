@@ -49,9 +49,9 @@ Two things seen while filming the 1.9.0-a video, and three more found looking.
   walking pace she always had. The jump was straight up, at every kind of
   ground and sea port; from a camera off to one side it reads as a jump across.
   (`src/sim.js liftOff, leavePad, LIFT_GAP`)
-- **Your pad is yours until you have cleared it.** Astra's
-  design: ships that want the pad you are using wait 100 m off its edge, so
-  that you have room to clear it. A ground port's traffic lands and lifts on one line down the
+- **Your pad is yours until you have cleared it.** Astra's design: ships that
+  want the pad you are using wait 100 m off its edge, so that you have room to
+  clear it. A ground port's traffic lands and lifts on one line down the
   middle of the port, so the old jump sometimes carried you past a ship
   standing there and sometimes you were pinned under it. Now, from when you
   come in to land until you are 3.3 km away or down in your berth, a ship
@@ -83,6 +83,25 @@ Two things seen while filming the 1.9.0-a video, and three more found looking.
 
 Nothing to do. A career saved hanging over a sea platform's deck stays there
 until it lifts off.
+
+### Security (2026-12-25, the game reaches nothing but its own files)
+
+Astra wants players to be able to trust what they run: the game takes
+nothing from outside its own files and nothing off the player's computer.
+A check of every shipped script found that already true. Now it is
+enforced as well.
+
+- The game page tells the browser to refuse any request to another address,
+  and to run no script from one.
+- The desktop app refuses the same requests itself, and refuses the camera,
+  microphone, location and notifications without asking.
+- The launcher's test button takes only a plain group name, and the local
+  test server no longer answers for a neighbouring folder whose name starts
+  the same. Neither could be reached from the released game.
+- The README says what the game can reach, and what has not been checked.
+- `test/offline.test.js` holds all of it, and CLAUDE.md has it as a rule.
+
+Saves are untouched.
 
 ### Changed (2026-12-24, room to pass a docked L ship)
 
