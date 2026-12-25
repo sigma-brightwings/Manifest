@@ -263,10 +263,8 @@ polar orbits", are "things that the player should be able to control."
 
 ### Fixed (2026-12-24, the station berths test finishes, and looks at every station again)
 
-Astra: "the station berths test may not ever finish, probably because we've
-made a bunch of changes to the way station berths work. But we haven't
-actually changed the tests for it." Both halves were so. Nothing in the game
-changes here; this is `test/berths.test.js` only.
+The station berths test had fallen behind the way station berths work, and it
+never finished. Nothing in the game changes here; this is `test/berths.test.js` only.
 
 - **Why it never finished.** It was not stuck. It walked all 63 station models
   once for each of its questions, and built every one again each time, about
