@@ -376,17 +376,19 @@
    * And where there is no space at all it is a console in the cockpit's
    * side wall, `opts.fleetConsole`: every S hull, the Capital, whose
    * passage is nothing but the way into her decks, and any hull whose
-   * fit fills her. The Carrier is on that list only until her command
-   * section is built: a plan with a { kind: 'station', role: 'fleet' }
-   * item of its own is one, whatever room it is in, so her plot room needs
-   * that item and her name taken off here. No draws: same seed, same ship. */
+   * fit fills her. The Carrier was on that list until her command section
+   * was built (2026-12-24, commandSection): her fleet plot's table is a
+   * { kind: 'station', role: 'fleet' } item, so she is in FLEET_OWN, which
+   * is neither tried for a room nor given the cockpit's console. No draws:
+   * same seed, same ship. */
   var FLEET = { M: [2.2, 2.4], L: [2.6, 2.8], XL: [3.0, 3.2] };           // width, length
   /* What is tried where that will not go: a Meridian with no turret takes
    * the first, half the Peregrines (the reactor block's longer layout, which
    * is her seed's) only the second. */
   var FLEET_SMALL = [[2.0, 2.0], [1.8, 1.8]];
   var FLEET_H = 2.25, FLEET_D = 0.55;
-  var FLEET_COCKPIT = { capital: 1, carrier: 1 };
+  var FLEET_COCKPIT = { capital: 1 };
+  var FLEET_OWN = { carrier: 1 };           // her fleet plot (commandSection) is her fleet room
   /* The console in the wall: half its length, how far it stands out, and
    * its top, which is under the sill of the side glass (0.81 over the floor
    * in a cockpit of the Talon's size, measured in all three looks) and goes
@@ -1752,6 +1754,8 @@
           for (var lk in lbay.deckName) out.deckName[lk] = lbay.deckName[lk];
           if (deckAll.indexOf('stowage') < 0) deckAll.push('stowage');
           if (lbay.command && deckAll.indexOf('flag') < 0) deckAll.push('flag');
+          /* Her fleet room is the plot (FLEET, FLEET_OWN). */
+          if (lbay.command) out.fleet = { room: 'cmd-plot', console: lbay.command.fleet, own: true };
           deckAll.sort(function (a, b) { return deckY[b] - deckY[a]; });
         }
       }
@@ -2569,18 +2573,18 @@
     mine.forEach(function (it) { if (it.kind !== 'climb') it.cmd = true; });
     wellCounters(mine, rooms, doors);
     mine.forEach(function (it) { items.push(it); });
-    return { rooms: [plot, brief, sig, lounge], stair: [up, dn], flagY: flagY, flagH: flagH, plotZ: [zp, zb] };
+    return { rooms: [plot, brief, sig, lounge], stair: [up, dn], flagY: flagY, flagH: flagH, plotZ: [zp, zb], fleet: mine[2] };
   }
-  /* A FLEET CONSOLE (2026-12-24): a table you stand at that opens your
-   * FLEET screen (F5, main.js walkUse 'fleetconsole'). The Carrier's fleet
-   * plot is the first; any ship's fleet-management room can use the same
-   * item and draw it with fleetConsoleMesh. (x, z) is the table's middle,
-   * `half` its half width and depth. */
+  /* A FLEET TABLE (2026-12-24): a table you stand at to run your fleet
+   * from. It is the fleet room's own kind of console, a { kind: 'station',
+   * role: 'fleet' } (FLEET), so E at it opens the fleet desk (fleetdesk.js,
+   * main.js stationKind), stood at, not sat at. (x, z) is the table's
+   * middle, `half` its half width and depth; you stand at its aft side,
+   * facing forward, which is where the item is. Drawn by fleetConsoleMesh. */
   function fleetConsole(x, z, deck, label, half) {
     var hw = (half && half[0]) || 0.6, hd = (half && half[1]) || 0.4;
-    /* You use it from its aft side: that is where the item is. */
-    return { kind: 'fleetconsole', x: x, z: z - hd, deck: deck, yaw: 0, aim: true, label: label || 'Fleet console  —  your ships and their orders',
-             counter: [x - hw, z - hd, x + hw, z + hd] };
+    return { kind: 'station', role: 'fleet', stand: true, table: true, x: x, z: z - hd - 0.35, deck: deck, yaw: 0, aim: true,
+             label: label || 'Fleet table  —  your ships and their orders', counter: [x - hw, z - hd, x + hw, z + hd] };
   }
   function fleetConsoleMesh(m, pal, it, y) {
     var c = it.counter;
@@ -2871,7 +2875,7 @@
     p.items.forEach(function (it) {
       var y = it.deck === 'stowage' ? sy : it.deck === 'flag' && lb.command ? lb.command.flagY : fy;
       if (it.cmd) {
-        if (it.kind === 'fleetconsole') { fleetConsoleMesh(m, pal, it, y); return; }
+        if (it.kind === 'station' && it.role === 'fleet') { fleetConsoleMesh(m, pal, it, y); return; }
         var k = it.counter, top = it.kind === 'briefing' ? y + 2.2 : y + 1.0;
         box(m, k[0], it.kind === 'briefing' ? y + 0.9 : y, k[1], k[2], top, k[3], pal.console);
         var fz2 = it.yaw === 0 ? k[3] + 0.003 : k[1] - 0.003;
@@ -7721,7 +7725,7 @@
     doorById: doorById, roomByKind: roomByKind,
     RAISED: RAISED, raisedCockpit: raisedCockpit, floorAt: floorAt,
     rampShape: rampShape, rampMesh: rampMesh, controlPost: controlPost, rampFloor: rampFloor, rampPoint: rampPoint,
-    FLEET_SMALL: FLEET_SMALL, FLEET_COCKPIT: FLEET_COCKPIT, fleetWallTop: fleetWallTop, FLEET_WALL: FLEET_WALL, shareFleet: shareFleet,
+    FLEET_SMALL: FLEET_SMALL, FLEET_COCKPIT: FLEET_COCKPIT, FLEET_OWN: FLEET_OWN, fleetWallTop: fleetWallTop, FLEET_WALL: FLEET_WALL, shareFleet: shareFleet,
     LOCK_W: LOCK_W, LOCK_LAND: LOCK_LAND, RAMP_MAX: RAMP_MAX, RAMP_SLOPE: RAMP_SLOPE, RAMP_CUT_SLOPE: RAMP_CUT_SLOPE
   };
 

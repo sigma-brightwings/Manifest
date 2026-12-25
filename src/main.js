@@ -20562,7 +20562,7 @@
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
       if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
       if (it.kind === 'berthctl' || it.kind === 'stowctl') { say('Her stowage  —  her crew\'s to work, not yours', 4); return; }
-      if (it.kind === 'fleetconsole' || it.kind === 'surveyconsole' || it.kind === 'briefing') { say('Her command section  —  her master\'s plot, not yours', 4); return; }
+      if (it.kind === 'surveyconsole' || it.kind === 'briefing') { say('Her command section  —  her master\'s plot, not yours', 4); return; }
       if (it.kind === 'tram') { startRide('tram', it); return; }
       if (it.kind === 'climb') { startRide('climb', it); return; }
       var her = G.aboard.ship.shipName;
@@ -20648,10 +20648,9 @@
       if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
       if (it.kind === 'berthctl') { if (!held) berthUse(it); return; }
       /* The Carrier's stowage console and her command section (shipdeck.js
-       * commandSection, 2026-12-24). The fleet console is any ship's way
-       * to her FLEET screen; the plot's table is the first of them. */
+       * commandSection, 2026-12-24). Her fleet plot's table is a fleet
+       * station (stationKind, above): the fleet desk. */
       if (it.kind === 'stowctl') { if (!held) stowUse(); return; }
-      if (it.kind === 'fleetconsole') { if (!held) openShipTab('fleet'); return; }
       if (it.kind === 'surveyconsole') { if (!held) openShipTab('survey'); return; }
       if (it.kind === 'briefing') { if (!held) selectPanel(modeIndex('missions') >= 0 ? modeIndex('missions') : 6); return; }
       if (it.kind === 'tram') { startRide('tram', it); return; }

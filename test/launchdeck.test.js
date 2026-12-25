@@ -43,7 +43,9 @@
  *     ship's height: fleet plot and briefing room on the launch deck's
  *     level, through a door from the gallery, and up a stair the flag
  *     deck, survey & signals and the flag lounge, glazed on her port side;
- *   - the plot's table is a fleet console, and E at it opens FLEET.
+ *   - the plot's table is her fleet station (the fleet room's console,
+ *     fleetdesk.js), her only one: no console in her cockpit; E at it
+ *     opens the fleet desk.
  */
 var H = require('./headless-boot.js');
 var W = H.W, G = H.G, R = W.Render, Walk = W.Walk, Combat = W.Combat, SD = W.ShipDeck;
@@ -279,8 +281,10 @@ check('a stair goes up from the plot to the flag deck and back down',
       stair.length === 2 && stair.some(function (it) { return it.deck === 'main' && it.to === 'flag' && it.up; }) &&
       stair.some(function (it) { return it.deck === 'flag' && it.to === 'main' && !it.up; }) &&
       stair.every(function (it) { return Walk.standable(p.decks[it.to], it.tx, it.tz); }));
-var fc = p.items.filter(function (it) { return it.kind === 'fleetconsole'; });
-check('the plot\'s table is a fleet console (ShipDeck.fleetConsole)', fc.length === 1 && fc[0].deck === 'main');
+var fc = p.items.filter(function (it) { return it.kind === 'station' && it.role === 'fleet'; });
+check('the plot\'s table is her one fleet station, and her fleet room is the plot (no console in her cockpit)',
+      fc.length === 1 && fc[0].deck === 'main' && !fc[0].cockpit && p.fleet && p.fleet.room === 'cmd-plot' && p.fleet.console === fc[0],
+      fc.map(function (it) { return it.deck + (it.cockpit ? ' cockpit' : ''); }).join(', '));
 var panes = (p.hullWindows || []).filter(function (w) { return w.room === 'cmd-lounge'; });
 check('the flag lounge has windows in her port plating', panes.length > 0 && panes.every(function (w) { return w.side === -1; }), panes.length + ' panes');
 
@@ -358,13 +362,15 @@ H.key('e');
 for (f2 = 0; f2 < 1200 && st0.t !== st0.want; f2++) H.frame(33);
 check('E again sends it back down, flush with the stowage floor', SD.berthTop(gp, 0) === gp.deckY.stowage);
 /* The fleet plot's table, in the running game: E opens FLEET. */
-var fcon = gp.decks.main.items.filter(function (it) { return it.kind === 'fleetconsole'; })[0];
-G.shipTab = 'status';
-onDeck('main', fcon.x, fcon.counter[1] - 0.6, 0);
+var fcon = gp.decks.main.items.filter(function (it) { return it.kind === 'station' && it.role === 'fleet'; })[0];
+G.station = null;
+onDeck('main', fcon.x, fcon.z - 0.3, 0);
 G.walk.near = fcon;
 H.key('e');
-check('E at the fleet plot opens the FLEET screen', G.shipTab === 'fleet', 'tab ' + G.shipTab);
-G.panel = 0;
+check('E at the fleet plot\'s table opens the fleet desk, stood at it', !!G.station && G.station.kind === 'fleet' && G.station.item === fcon,
+      G.station ? G.station.kind : 'no station');
+if (G.station) H.key('Escape');
+G.station = null; G.fleetUI = null; G.panel = 0;
 
 console.log('--- your craft on the berths ---');
 s.docked = s.docked || 'test-port';

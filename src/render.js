@@ -22557,7 +22557,9 @@
      * Last of all, so that on a ship run on aft (above) it is her longer
      * hold it must cost nothing. */
     if (SD.FLEET_COCKPIT) {
-      var wantRoom = hull && hull.size !== 'S' && !SD.FLEET_COCKPIT[ship.hullId];
+      /* A hull whose decks have a fleet room of their own (the Carrier's
+       * fleet plot, shipdeck.js FLEET_OWN) is given neither. */
+      var wantRoom = hull && hull.size !== 'S' && !SD.FLEET_COCKPIT[ship.hullId] && !(SD.FLEET_OWN && SD.FLEET_OWN[ship.hullId]);
       /* Which try took, kept on the cockpit's spec: the room is rebuilt
        * whenever her hold changes, and the answer is the same each time. */
       var fkey = [libId, tur, sci, blockV, fit && fit.scale].join('|');
@@ -22566,7 +22568,7 @@
       var took = -1;
       tries.some(function (q, i) { if (!tryRoom('fleet', q[0], q[1])) return false; took = i; return true; });
       if (!spec._fleetTry || spec._fleetTry.key !== fkey) spec._fleetTry = { key: fkey, at: took };
-      if (!plan.fleet && !plan.science) {
+      if (!plan.fleet && !plan.science && !(SD.FLEET_OWN && SD.FLEET_OWN[ship.hullId])) {
         popts.fleetConsole = true;
         plan = (SD.planFitted || SD.plan)(g, popts);
         if (cutWant) plan.cutRooms = cutWant;

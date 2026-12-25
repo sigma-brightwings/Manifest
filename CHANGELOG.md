@@ -59,14 +59,15 @@ capital ship is for. Is for like doing fleet management stuff."
   fleet orders leaves her. Launching through the launch doors is still not
   built.
 - **Her command section**, over parking. On the launch deck's level, through a
-  door in the gallery's aft bulkhead: the **fleet plot** (its table is a fleet
-  console: E opens your FLEET screen) and the **briefing room** (its board
+  door in the gallery's aft bulkhead: the **fleet plot** (its table is her
+  fleet room's desk: E there opens the fleet desk, stood at the table, and the
+  stopgap fleet console in her cockpit is gone) and the **briefing room** (its board
   opens MISSIONS). Up a stair, a new **flag deck**: **survey & signals** (its
   console opens SURVEY) and the **flag lounge**, with windows in her port side.
   No lift stops at the flag deck. Her FTL radio stays in her radio room.
 - The hoist's panel names its aft gate **Fleet command** on the launch deck and
   **Parking** in stowage.
-- `src/shipdeck.js launchBay, commandSection, fleetConsole, stowState`,
+- `src/shipdeck.js launchBay, commandSection, fleetConsole, stowState, FLEET_OWN`,
   `navaldeck.js NAVAL.carrier`, `render.js TRUE_LEN, berthCraft`.
 
 **Saves:** a Carrier career loads. She is 25 m shorter, and if two of your
@@ -238,9 +239,9 @@ management can be performed." And of the hulls with no space for one:
 - **Cost:** nothing per frame but the furniture's own faces, in the mesh her
   other consoles are in. Finding the space is done once for each layout and
   remembered. The order list is worked out once a second while it is open.
-- **For whoever builds the Carrier's plot room:** any `station` item with the
-  role `fleet` opens the desk. Take `carrier` out of `FLEET_COCKPIT`
-  (shipdeck.js) when hers is in.
+- **The Carrier's plot room** is in now (her 275 m command section): her
+  fleet plot's table is a `station` item with the role `fleet`, and she has
+  left `FLEET_COCKPIT` for `FLEET_OWN` (shipdeck.js).
 - **Saves:** nothing is saved, and nothing changes. An older career has the
   room the next time she is boarded.
 - **Tests:** `test/fleetdesk.test.js`, in the ships group.
