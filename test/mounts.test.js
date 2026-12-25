@@ -2,10 +2,9 @@
  *
  *     node test/mounts.test.js
  *
- * Astra: "missiles, for example, should not have to be fired from a screen
- * inside another menu. You could just set a key binding like mouse 3 or
- * mouse 4 or mouse 5 for different types of missile mount. The keys for
- * those mounts should be addressable."
+ * Astra asked on 2026-12-24 for missiles to fire from the seat instead of
+ * from a screen inside a menu, with a key and a mouse button for each mount
+ * that the player can change.
  *
  * Boots the real main.js and presses the real keys, because the handler and
  * what stands in front of it are the whole feature: the decoy key had a

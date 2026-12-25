@@ -1202,9 +1202,8 @@
   }
 
   /* A ROCK TORPEDO FROM THE SEAT IS TWO PRESSES. Astra asked for the panel
-   * and its guard ("the player should have to use an internal panel,
-   * uncover the launch switch, then launch it") and then, 2026-12-24, that
-   * missiles should not be fired from a screen inside a menu. Both hold if
+   * and its guard, so that a launch means uncovering a switch first, and then,
+   * 2026-12-24, for missiles to fire from outside the menus. Both hold if
    * the guard comes to the seat: the first press lifts it, the second
    * launches, and it falls shut by itself. TORP_GUARD_GAP is there because a
    * double-click is one decision, not two, and this one is nuclear. The
