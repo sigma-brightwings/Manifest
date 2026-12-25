@@ -5526,12 +5526,17 @@
       var berth = -1, bs = null, bd = BERTH_CAPTURE_KM;
       var count = Math.max(1, (Gen2 && Gen2.bayGeometry) ? Gen2.bayGeometry(p).berths : 1);
       var boxes = berthBoxes(p);
-      var need = hullBox(ship);
+      var need = hullBox(ship), stands = standLiftKm(ship, p), gm = Gen2 && Gen2.bayGeometry ? Gen2.bayGeometry(p) : null;
+      var deck0 = gm ? (gm.lift || 0) - (gm.standoff || 0) : 0;      // the deck's height over a berth's own
       for (var bi = 0; bi < count; bi++) {
         if (boxes && boxes[bi] && !boxFits(need, boxes[bi])) continue;
         var cand = berthState(p, sys, t, bi);
         if (!cand) continue;
-        var cd = V.dist(cand.pos, ship.pos);
+        /* From where she would be standing, not from the stand: the middle of
+         * a Carrier is 36 m over her own feet, so of the 40 m there were 4
+         * left for how far off the mark she was put down, where a Talon had
+         * all of them (2026-12-25). */
+        var cd = V.dist(V.addScaled(cand.pos, cand.basis.up, stands), ship.pos);
         /* Put down in the middle of a heavy bay whose own berth is to one
          * side (layBy): that is where the lift takes her from, if hers is
          * the berth behind it. */
@@ -5539,7 +5544,7 @@
           var lm = landingMark(ship, p), ln = cand.off.lane, o2 = cand.off;
           if (lm && lm.lift && lm.at === bi) {
             var mid = V.addScaled(V.addScaled(V.addScaled(cand.pos, cand.basis.east, (ln.x - o2.x) * r),
-                                  cand.basis.north, (ln.y - o2.y) * r), cand.basis.up, (ln.z - o2.z) * r);
+                                  cand.basis.north, (ln.y - o2.y) * r), cand.basis.up, (lm.deck.z - deck0 - o2.z) * r + stands);
             cd = V.dist(mid, ship.pos);
           }
         }

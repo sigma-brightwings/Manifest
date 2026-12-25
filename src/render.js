@@ -11042,6 +11042,11 @@
     return made;
   }
 
+  var SLAT_EDGE = 0.00055;                 // of a radius: the boxes are written to three places, so a face on one may be half of the last out
+  function onGateBox(bx, p) {
+    for (var k = 0; k < 3; k++) if (p[k] < bx.min[k] - SLAT_EDGE || p[k] > bx.max[k] + SLAT_EDGE) return false;
+    return true;
+  }
   function portDoors(role) {
     if (PORT_DOORS[role] !== undefined) return PORT_DOORS[role];
     PORT_DOORS[role] = null;
@@ -11077,6 +11082,15 @@
         var dx = px - bx.mid[0], dy = py - bx.mid[1], dz = pz - bx.mid[2];
         var d = dx * dx + dy * dy + dz * dz;
         if (d < bestD) { bestD = d; best = j; }
+      }
+      /* THE CLOSING EDGE OF A SLAT DOOR (2026-12-25). The two halves of the
+       * small navy yard's heavy door meet on faces that lie under half a
+       * thousandth of a radius outside their boxes, so they stayed behind when
+       * the door ran back: two strips the full height of the doorway, 190 m,
+       * down the middle of it, and every ship in went through them. A face
+       * every corner of which is on a slat goes with the slat. */
+      if (best < 0) for (j = 0; j < boxes.length && best < 0; j++) {
+        if (/Slat\d+$/i.test(boxes[j].node || '') && onGateBox(boxes[j], a) && onGateBox(boxes[j], b) && onGateBox(boxes[j], c)) best = j;
       }
       owner[i] = best;
     }

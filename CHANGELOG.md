@@ -78,6 +78,14 @@ flying straight into the L berth.
   on it, hung 6.4 m over the floor in most bays and 12.8 to 18.9 m over the
   lift at a ring, and a yard's lift rode 6.4 m under her. At every berth, lift
   and outline of 19 designs she is now within 0.6 m of what is drawn there.
+- **Every ship may be put down as far off the outline as any other.** The clamps
+  took a ship within 40 m of her place, measured to the middle of the hull,
+  which is a long way over a big ship's feet: a Carrier had 4 m to be off
+  centre in, a Crawler 28 and a Capital 31. All of them now have 39 or 40.
+- **Nothing is left standing in a navy or Syndicate yard's doorway.** Where the
+  two halves of a slatted door meet, their closing edges stayed behind when it
+  opened: two strips the height of the door, down the middle of it. They go
+  with the door now.
 - **A ride takes about as long as it did** at most stations. The longest are at
   the large cylinder, 144 s where it was 124, and the large skimmer, 128 where
   it was 112.

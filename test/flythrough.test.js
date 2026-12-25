@@ -17,7 +17,8 @@
  *      steps aside shorter than she is, and the middle of a turn;
  *   2. every L and XL hull is given a berth marked L that opens on to space;
  *   3. her feet are on a floor, a lift or a stand wherever she is set down;
- *   4. her thrusters push the way she is speeding up, and brake her.
+ *   4. her thrusters push the way she is speeding up, and brake her;
+ *   5. put down by hand, a Carrier has the room round the outline a Talon has.
  */
 'use strict';
 ['vec3', 'rng', 'slipspace', 'kepler', 'mining', 'economy', 'generate', 'galaxy', 'sim', 'combat', 'hulls']
@@ -210,6 +211,35 @@ check('they push the way she is gaining way, and are out on a lift', pushes > 60
   const plan = { a0: 0, p0: 0, turns: [{ by: 0, up: Math.PI / 2, dur: 4, at: 5 }] };
   const a = Sim.planHeading(plan, 5), z = Sim.planHeading(plan, 9), up = Sim.planHeading(plan, 3.2);
   check('a pitch is planned like any other turn', Math.abs(a.p - Math.PI / 4) < 1e-6 && Math.abs(z.p - Math.PI / 2) < 1e-9 && up.pjet > 0.5 && z.pjet === 0 && a.a === 0);
+}
+
+/* ---- 5. PUT DOWN BY HAND ------------------------------------------------- */
+console.log('--- how far off the outline she may be put down ---');
+/* The clamps take a ship standing within 40 m of where she would be parked.
+ * That was measured to the middle of the hull, which on a Carrier is 36 m
+ * over her feet, and left her 4 m; a Talon had 39. */
+{
+  const room = [];
+  stations.filter(function (s) { return s.m !== 'carrier'; }).slice(0, 6).forEach(function (s) {
+    const p = s.p, basis = Sim.portBasis(p, s.sys, 0), g = Gen.bayGeometry(p);
+    ['talon', 'capital', 'crawler', 'carrier'].forEach(function (id) {
+      const ship = shipOf(id);
+      ship.cleared[p.id] = 1; ship.gear = true; ship.vel = V.clone(basis.entrance.vel);
+      const m = Sim.landingMark(ship, p);
+      if (!m) return;
+      const rise = Sim.railHull(ship, p).rise, took = [30, 50].map(function (off) {
+        let q = V.addScaled(basis.entrance.pos, basis.up, (m.deck.z + (g.standoff || 0)) * p.radius + rise);
+        q = V.addScaled(q, basis.east, m.deck.x * p.radius - Math.sin(m.a) * off / 1000);
+        ship.pos = V.addScaled(q, basis.north, m.deck.y * p.radius + Math.cos(m.a) * off / 1000);
+        const c = Sim.berthCapture(ship, s.sys, 0);
+        return !!c && c.berth === m.at;
+      });
+      room.push({ ok: took[0] && !took[1], tag: s.m + ' ' + id });
+    });
+  });
+  const bad = room.filter(function (q) { return !q.ok; });
+  check('30 m to one side of it is on it for every hull, and 50 m is not', room.length > 16 && !bad.length,
+        room.length + ' landings' + (bad.length ? ': ' + bad.slice(0, 6).map(function (q) { return q.tag; }).join(', ') : ''));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
