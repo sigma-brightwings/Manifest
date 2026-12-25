@@ -42,8 +42,8 @@ before they update.
 
 ### Changed (2026-12-24, the Carrier: 275 m, one lift, a parked ship and a command section)
 
-Astra: "she gets the second ship back because she's a carrier. That's what the
-capital ship is for. Is for like doing fleet management stuff."
+Astra decided on 2026-12-24 that the Carrier keeps her second M hull, because
+she is a carrier, and that she is also the ship for running a fleet from.
 
 - **The Carrier is 275 m** (300 m in 1.9.0). That is the shortest she can be and
   still have a launch deck and stowage tall enough for the Corsair Runner, the

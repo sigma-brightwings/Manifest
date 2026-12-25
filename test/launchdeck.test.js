@@ -28,9 +28,9 @@
  *   - your fleet's M hulls berthed at her port stand on the berths
  *     (Render.berthCraft), at their own length, the wide ones folded.
  *
- * ONE LIFT (2026-12-24). Astra: "Try one lift", then: "she gets the
- * second ship back because she's a carrier. That's what the capital ship
- * is for. Is for like doing fleet management stuff." At 275 m she has one
+ * ONE LIFT (2026-12-24). Astra asked to try one lift, then decided on
+ * 2026-12-24 that she keeps her second M hull, as a carrier and the ship
+ * a fleet is run from. At 275 m she has one
  * berth (Berth 1); the aft well's place in stowage is PARKING, where her
  * second M hull stands, and over it is her command section. So this also
  * holds:

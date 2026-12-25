@@ -2073,13 +2073,12 @@
                drop: 10.82, head: 12.7, hoist: { x: -58.5, hw: 1.5 }, slab: 0.3,
                berths: 1, command: true }
   };
-  /* ONE LIFT, A PARKED SHIP AND A COMMAND SECTION (2026-12-24). Astra,
-   * asked for one lift: "Try one lift". Shown that one lift saves her no
-   * length (her depth sets 275 m either way): "otherwise, it might as well
-   * just be used as a carrier rather than like a command vessel", and
-   * then: "she gets the second ship back because she's a carrier. That's
-   * what the capital ship is for. Is for like doing fleet management
-   * stuff." So at 275 m she keeps ONE elevator (Berth 1, forward of the
+  /* ONE LIFT, A PARKED SHIP AND A COMMAND SECTION (2026-12-24). Astra
+   * asked to try one lift. Shown that one lift saves her no length (her
+   * depth sets 275 m either way), Astra decided she should be a command
+   * vessel with useful rooms, not only a carrier, and on 2026-12-24 that
+   * she keeps her second M hull, as the ship a fleet is run from. So at
+   * 275 m she keeps ONE elevator (Berth 1, forward of the
    * gallery). Aft of the gallery the well is gone: down in stowage that
    * space is PARKING, where her second M hull stands, and over it, on the
    * launch deck's level, is her command section - fleet command (the
