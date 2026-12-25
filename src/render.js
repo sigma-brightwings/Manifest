@@ -8565,9 +8565,8 @@
     return noz ? noz.length : 1;
   }
 
-  /* HER THRUSTERS TURNING HER ON A STATION'S RAIL (2026-12-24). Astra: "just
-   * having the ship firing its thrusters to turn, so that it's more
-   * believable". The rail carries her and Sim.railPlan turns her, and these
+  /* HER THRUSTERS TURNING HER ON A STATION'S RAIL (2026-12-24). Astra's
+   * design: her own thrusters are seen to turn her. The rail carries her and Sim.railPlan turns her, and these
    * are the jets that would: one at the bow and one at the stern on opposite
    * sides, each blowing away from where it pushes her, opening the turn and
    * then the other pair closing it. `jet` is the pose's own, -1 to 1,
@@ -9115,8 +9114,8 @@
     }
   }
 
-  /* LAND HERE (2026-12-24). Astra: "just a sort of glowing green outline for
-   * like land your ship here, and the elevator will take you to your berth."
+  /* LAND HERE (2026-12-24). Astra's design: a glowing green outline marks
+   * where to land, and the elevator takes her to her berth from there.
    *
    * Laid on the deck of the bay a cleared pilot is to put her down in
    * (Sim.landingMark says where, which way round and how big she is): her own
@@ -11732,8 +11731,8 @@
    * part of the station, not of the platform: so the platform went down and
    * the lamp stayed where it was modelled, a beam 37 by 8 m (72 by 15 at a
    * navy ring) across the middle of the shaft, and the hull riding down on
-   * the platform went through it nose, spine and all. Astra asked to be
-   * "certain that the nose of the ship is not clipping through" the lift.
+   * the platform went through it nose, spine and all. Astra's
+   * rule is that nothing of the ship passes through the lift.
    *
    * Told by where it is, not by its name, which does not survive the
    * conversion: a face wholly inside the footprint of a car that runs down,

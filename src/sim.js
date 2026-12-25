@@ -7521,10 +7521,9 @@
 
   /* ---- NOSE FIRST ON THE RAIL (2026-12-24) --------------------------------
    *
-   * Astra: the nose "pointed in the direction of travel, while on the rail
-   * inside the station", with "the ship firing its thrusters to turn, so that
-   * it's more believable", and "certain that the nose of the ship is not
-   * clipping through the wall of the elevator".
+   * Astra's design: on the rail inside a station her nose points the way she
+   * is travelling, her thrusters turn her, and no part of her passes through
+   * the elevator's walls.
    *
    * THE PLAN IS A LIST OF TURNS. The rail is walked once at a tenth of a
    * second and cut into runs, each a stretch in one level direction; between
@@ -9410,10 +9409,9 @@
     }
     var fwd, turning = null;
     if (orbital) {
-      /* NOSE FIRST (2026-12-24). Astra: "we also want to be certain that the
-       * nose of the ship is pointed in the direction of travel, while on the
-       * rail inside the station ... why would your ship be moving sideways
-       * when your view is pointed forwards?"
+      /* NOSE FIRST (2026-12-24). Astra's design: inside a station
+       * she faces the way she is travelling, so the view ahead is the view of
+       * where she is going.
        *
        * Until now she was drawn in stern-first and never turned at all, "the
        * way a truck backs onto a loading dock", because a berthed hull faces
@@ -10044,9 +10042,8 @@
     return true;
   }
 
-  /* LAND HERE (2026-12-24). Astra: "for like landing at such stations add just
-   * a sort of glowing green outline for like land your ship here, and the
-   * elevator will take you to your berth."
+  /* LAND HERE (2026-12-24). Astra's design: a glowing green outline marks
+   * where to land, and the elevator takes her to her berth from there.
    *
    * Where a cleared pilot flying in by hand is to put her down: the stand of
    * the bay whose doors are hers, and whether it is her berth or the lift to
@@ -10129,11 +10126,9 @@
     return null;
   }
 
-  /* LET GO ONCE THE LIFT IS UP (2026-12-24). Astra: "allow the player to like
-   * once they're in like once the elevators have carried them up, to like
-   * release the ship from the rail ... because right now there's just a
-   * little bit too much waiting, as much as I like the realism of the station
-   * transport system."
+  /* LET GO ONCE THE LIFT IS UP (2026-12-24). Astra's design: the player can
+   * release the ship from the rail once the elevator has carried her up, to
+   * cut the waiting without losing the ride.
    *
    * The moment on the arrival's clock from which a departure is safely the
    * pilot's: she is on the heavy bay's stand, in the lock, over or outside

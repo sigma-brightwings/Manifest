@@ -70,11 +70,10 @@ one side of it the next time the game is loaded.
 
 ### Added (2026-12-24, off the rail at the top of the lift, and a place to land)
 
-Astra: "once the elevators have carried them up, to like release the ship
-from the rail", and "just a sort of glowing green outline for like land your
-ship here, and the elevator will take you to your berth", because "right now
-there's just a little bit too much waiting, as much as I like the realism of
-the station transport system".
+Astra's design: a pilot can take the ship off the rail once the elevator has
+carried her up, and a glowing green outline shows where to land for the
+elevator to her berth. It cuts the waiting and keeps the station's transport
+as it is.
 
 - U on the rail out of a station lets go of the ship as soon as there is
   somewhere to let go: at the top of the lift at a ring, in the launch bay
@@ -100,10 +99,8 @@ the station transport system".
 
 ### Changed (2026-12-24, nose first inside a station)
 
-Astra: "we need to be certain that the nose of the ship is not clipping
-through the wall of the elevator, and we also want to be certain that the
-nose of the ship is pointed in the direction of travel, while on the rail
-inside the station", with "the ship firing its thrusters to turn".
+Astra's design: her nose stays clear of the elevator's walls and points the
+way she is travelling, and her own thrusters are seen to turn her.
 
 - On a station's rail she goes nose first, in and out. She used to keep one
   heading the whole way: 650 m stern first along a medium ring's spoke,
@@ -620,6 +617,21 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 - Nothing new is saved. A load puts you in the pilot's seat, as before.
 - **Survive, and the save version is unchanged.** Nothing saved is touched
   and no seed changes.
+
+### Added (2026-12-24, a warning when Windows picks the slow graphics chip)
+
+Astra: "for the game launcher, can we force the RX 540 to be used?"
+
+- **The desktop build tells you when it is on the wrong card.** It already
+  asks Windows for the faster one, but Windows has the last word and never
+  said which it gave. Now, if Manifest finds itself on the Intel chip in a
+  computer that also has an AMD or NVIDIA card, a box says so as the game
+  opens, gives the three steps that put it right, and has a button to the
+  Windows page where you do it. "Don't tell me again" is remembered. A
+  computer with only an Intel chip never sees it. (`electron/gpu-check.js`)
+- **The developer's launcher names the card it is on**, with the same
+  button when it is the wrong one.
+- Saves are untouched. Not yet seen on a real two-card computer.
 
 ### Added (2026-12-23, more to ask over the FTL radio)
 
