@@ -64,8 +64,11 @@ flying straight into the L berth.
   out of a turn; and two short climbs, under 20 m of them straight, where she
   could not get her nose up before she had to put it down again.
 - **L and XL ships go no deeper than the L berth.** They are given one that
-  opens on to space, at all 20 designs, and stay in it, stood to one side so
-  that others can pass, as before. The Long Haul, the Tanker, the Cutter and
+  opens on to space and stay in it, stood to one side so that others can pass,
+  as before. Asked of nine hulls at 82 stations, 732 of 738 are. The other six
+  are the Carrier, the Crawler and the Capital at medium civil yards under
+  2.7 km across, whose heavy bay has no room for them, so the yard's own lift
+  takes them down as it did. The Long Haul, the Tanker, the Cutter and
   the Peregrine used to be sent down to the small berths; they now wait for an
   L berth as the big hulls do.
 - **Nothing backs in.** The Carrier did at 14 designs of 20, because she needs

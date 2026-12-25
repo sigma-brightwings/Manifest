@@ -649,10 +649,14 @@
       return best < 0 ? 0 : best;
     }
 
-    /* An L or XL hull: the L berths, wherever one takes her. */
+    /* An L or XL hull: the L berths, wherever one takes her. One that has her
+     * in the metal does not: a civil yard of 2.2 to 2.7 km has room to one
+     * side of its heavy bay for a Capital and not for a Carrier, and she goes
+     * down on the yard's lift there, as she did (measured 2026-12-25). */
     if (isBigHull(ship) && port && !port.surface) {
-      var front = fits.filter(function (j) { return frontBay(port, j); });
-      if (front.length) fits = front;
+      var front = fits.filter(function (j) { return frontBay(port, j); }), hullF = front.length && front.length < fits.length ? railHull(ship, port) : null;
+      if (front.length && (!hullF || front.some(function (j) { return railClears(port, j, hullF); }) ||
+                           !fits.some(function (j) { return front.indexOf(j) < 0 && railClears(port, j, hullF); }))) fits = front;
     }
 
     /* UNLESS THE PORT LENT HER THE HEAVY BAY (2026-11-03): its small
