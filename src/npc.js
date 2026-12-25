@@ -277,13 +277,12 @@
 
   /* ---- CROWDS (2026-12-22) ---------------------------------------------
    *
-   * Astra, playtesting a capital ship: "there's only one very narrow
-   * hallway from the flight deck all the way to the back of the ship ...
-   * it causes the NPCs to sort of stack up and mill about in an unnatural
-   * looking way", and of the fix, "anything that makes the crew pathing
-   * smarter, is like we want that"; and, since every hull is built round
-   * the same passage, "if the capital ship has that problem, then
-   * basically every ship will".
+   * Astra, playtesting a capital ship, found only one very narrow hallway
+   * from the flight deck all the way to the back of the ship, which makes
+   * the NPCs stack up and mill about in an unnatural looking way. Astra
+   * wants anything that makes the crew pathing smarter, on every ship,
+   * since every hull is built round the same passage and will have the
+   * same problem.
    *
    * WHY THEY STACKED. Measured over an hour of every crewed hull
    * (probe numbers in the CHANGELOG): nobody ever stepped round anybody.

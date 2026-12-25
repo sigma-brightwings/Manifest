@@ -674,9 +674,8 @@
 
 
   /* ---- the trading house (tradingfirm.js, 2026-11-03) ----
-   * Astra: "another NPC type, they're kinda like the fixer, but civilian,
-   * and their job is a combination of economist and import/export
-   * company". Two services: a paid market READING, and an ACCOUNT — your
+   * Astra asked for another NPC type, like the fixer but civilian, whose
+   * job is a combination of economist and import/export company. Two services: a paid market READING, and an ACCOUNT — your
    * ships, a budget and a goods list, traded on the firm's book and
    * reviewed every quarter. Everything here is a call into TradingFirm,
    * which owns the money and the refusals; the talk is only the desk. */

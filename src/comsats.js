@@ -1,8 +1,8 @@
 /* comsats.js - the relay network, and your own com-sat (2026-11-20).
  *
  * Agreed with Astra (claude/orbital-infrastructure.md):
- *   - you can own a com-sat; it "keeps you updated with trade prices along
- *     the comsat's line of sight, basically, even across systems";
+ *   - you can own a com-sat; it keeps you updated with trade prices along
+ *     its line of sight, even across systems;
  *   - across systems, prices travel along a CHAIN of relays, 8 ly a hop
  *     and an hour a hop; a break puts the far side back on courier news;
  *   - a dead relay "turns a station into an island which gets its news by
