@@ -64,6 +64,9 @@ a rail that takes hold of the ship and moves her knows what she can hit.
   swing to the new direction in one frame, by up to 196 m/s; the most it now
   changes in a frame is about 28 m/s, and the curves are kept clear of the
   walls.
+- The track under her follows the same curves, and wears its yellow and black
+  stripes only where it ends. A curve is a dozen short lengths, and each of
+  them had stripes at both ends. (`src/berthrail.js`)
 - A station's walls are felt where they are drawn. Its frame leaned a little
   with the shape of its orbit, which put them up to 21 m out at the rim of a
   large one.
