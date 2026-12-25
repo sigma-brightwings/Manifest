@@ -1,9 +1,8 @@
 /* mounts.js - which key and which mouse button fires which missile mount.
  *
- * Astra, 2026-12-24: "Like missiles, for example, should not have to be
- * fired from a screen inside another menu. You could just set a key binding
- * like mouse 3 or mouse 4 or mouse 5 for different types of missile mount.
- * The keys for those mounts should be addressable."
+ * Astra asked on 2026-12-24 for missiles to fire from the seat instead of
+ * from a screen inside a menu, with a key and a mouse button for each mount
+ * that the player can change.
  *
  * What was here before was one trigger for every missile aboard: B, the
  * wheel click and the side button all fired whichever rack was ARMED, and

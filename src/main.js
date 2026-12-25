@@ -3619,14 +3619,13 @@
         }
       }
 
-      /* THE MISSILE MOUNTS (mounts.js, 2026-12-24). Astra: missiles "should
-       * not have to be fired from a screen inside another menu ... The keys
-       * for those mounts should be addressable." Read here, above the pages
-       * and the flight letters, because the player chooses these keys; what
-       * they may choose is limited to keys nothing below answers to, so
-       * this takes nothing from anybody. ONLY IN THE SEAT, unlike B: on a
-       * screen PgUp and Del already mean scrolling and throwing out cargo.
-       * A held key is one missile, not a rack. */
+      /* THE MISSILE MOUNTS (mounts.js, 2026-12-24). Astra asked for
+       * missiles to fire from the seat, on keys the player can change. Read
+       * here, above the pages and the flight letters, because the player
+       * chooses these keys; what they may choose is limited to keys nothing
+       * below answers to, so this takes nothing from anybody. ONLY IN THE
+       * SEAT, unlike B: on a screen PgUp and Del already mean scrolling and
+       * throwing out cargo. A held key is one missile, not a rack. */
       if (G.showHelp && !G.hyper && (e.key === 'PageDown' || e.key === 'PageUp')) {
         e.preventDefault(); helpTurn(e.key === 'PageDown' ? 1 : -1); return;
       }
