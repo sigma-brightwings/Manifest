@@ -1,8 +1,8 @@
 /* tithe.js — the overboss's tithe (2026-10-26).
  *
- * Astra: "why don't we incorporate bribes into the system; in Syndicate
- * controlled systems, paying a tithe to the overboss or whatever is a great
- * way to show you're not Navy or Police."
+ * Astra's design: bribes are part of the system. In Syndicate controlled
+ * systems, paying a tithe to the overboss is a great way to show you're not
+ * Navy or Police.
  *
  * Asked, she chose:
  *   - BOTH ways to pay: the overboss's collector hails you when you arrive

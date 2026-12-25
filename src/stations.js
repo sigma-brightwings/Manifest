@@ -1,6 +1,6 @@
 /* stations.js - founding a station from a Crawler (2026-10-31).
  *
- * Astra: "yeah, let's do that next", with her answers: a licence now
+ * Astra chose this as the next step, with her answers: a licence now
  * (licence.js), orbit AND surface, a full port with NPC traffic when she
  * opens, and the arms helping build her - her crew's tugs unpack at the
  * agreed cubes-a-day rate, and any crate you carry yourself to the frame

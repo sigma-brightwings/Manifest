@@ -3081,12 +3081,11 @@
    *   - WINDOWS outside: rows of them on the walls, a few lit, warm or cool.
    *     On a town's buildings only (2026-12-24). They used to be on every
    *     outside wall a station had: her hull, her tanks, the cargo hung on
-   *     her, and the doors a ship flies in by. Astra: "when approaching the
-   *     doors that open on a station, sometimes we get like windows just
-   *     popping into existence when you get close enough" (they fade in at
-   *     a third of a metre a pixel, a few hundred metres off), and "the
-   *     little glowing window panels should only really exist in places
-   *     where it would logically be". A pattern that knows only a wall's
+   *     her, and the doors a ship flies in by. Astra saw windows pop into
+   *     existence on a station's opening doors when coming close (they fade
+   *     in at a third of a metre a pixel, a few hundred metres off), and
+   *     wants the small glowing window panels only where windows would
+   *     logically be. A pattern that knows only a wall's
    *     slope cannot know what is behind it. The art does: her galleries,
    *     lounges, cabins and control rooms have windows modelled into them,
    *     seen at any distance, and those are the ones a station shows.

@@ -3,9 +3,8 @@
  *
  *     node test/npctraffic.test.js
  *
- * Astra: "we're gonna need some rudimentary AI for the NPC ships. Because
- * I haven't seen a single NPC ship firing upon another nor have I actually
- * seen one like waiting in line for docking permission." Pinned:
+ * Astra asked for some rudimentary AI for the NPC ships, not having seen a
+ * single one fire on another or wait in line for docking permission. Pinned:
  *  - raids.js: a robbery only on an arrival Economy.raidedArrival marks,
  *    mid-crossing, the same every time;
  *  - heard on the band from its start, by the ship's own lifted id, and

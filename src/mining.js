@@ -480,9 +480,9 @@
   }
 
   /* ---- refuelling from the hold (2026-10-24) -------------------------------
-   * Astra: "fuel that you have in the hold as like hydrogen can be used to
-   * refuel the ship so you skim and then choose to refuel from inside the
-   * ship menu or ship screen". Hydrogen is the jump drive's reaction mass,
+   * Astra's design: fuel held as hydrogen in the hold can be used to refuel
+   * the ship, so you skim and then choose to refuel from the ship menu or
+   * ship screen. Hydrogen is the jump drive's reaction mass,
    * so a tonne in the hold is a tonne the tank can take: as much as the
    * tank has room for, never the tonnes held under contract (`keep`) -
    * freight is not yours to burn. Anywhere, docked or not: it is a pump

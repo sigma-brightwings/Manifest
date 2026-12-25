@@ -2013,10 +2013,9 @@
    * how far along the road back you are. */
   /* ---- PATRONAGE: the standing you buy with business (2026-11-10) -------
    *
-   * Astra: "You should also gain faction level by bringing good trade to
-   * that faction, say an increase of 2 for every 100,000 cr in berth fees
-   * and fuel and stuff (equipment, ships and modules) you've bought from
-   * faction stations?"
+   * Astra's design: you gain faction level by bringing good trade to that
+   * faction, say an increase of 2 for every 100,000 cr in berth fees, fuel,
+   * equipment, ships and modules you have bought from its stations.
    *
    * SERVICES, NOT TRADE, and she chose that: berth fees, fuel, repairs,
    * outfitting, hulls. Money that lands in the power's pocket for something

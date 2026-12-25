@@ -1108,8 +1108,8 @@
   /* ---- the storm clock ---------------------------------------------------
    *
    * Astra, 2026-10-14: lightning should flash "at a more random-looking
-   * pace", on "a long enough pattern that isn't gonna be made out to repeat,
-   * but one which eventually does repeat", and it should "look more like a
+   * pace", on a pattern long enough that nobody makes out the repeat,
+   * though it does eventually repeat, and it should "look more like a
    * real storm".
    *
    * WHAT WAS WRONG WAS THE METRONOME. Time was cut into fixed 0.9 s slots

@@ -1708,7 +1708,7 @@
                      accel: 0.0160, label: 'light freighter' };
 
   /* ---- A STANDING ARRANGEMENT (2026-11-12) --------------------------------
-   * Astra: "We're gonna need NPC ships to both trade with each other."
+   * Astra asked for NPC ships that trade with each other.
    *
    * Two hulls, out of two different berths, that are both somewhere else
    * on the same afternoon - a long way out, around a body with no dock on
@@ -2828,10 +2828,10 @@
 
   /* ---- THE SEA PLATFORM (2026-11-02) --------------------------------------
    *
-   * Astra: "for ocean worlds, we want like a floating oil rig style of port,
-   * and it would be pads that have protected domes open and close to protect
-   * ships and their cargo from the waves, and a central bar, connected by
-   * covered tubes."
+   * Astra's design: a floating, oil rig style of port for ocean worlds,
+   * with pads under protective domes that open and close to keep the waves
+   * off ships and their cargo, and a central bar, connected by covered
+   * tubes.
    *
    * So a sea platform is a hub and eight pads, each its own semi-submersible
    * (columns standing on pontoons under the swell, a deck above it), joined
@@ -4439,9 +4439,9 @@
    * that did not: it does not chase anything, which is the whole of what
    * makes it frightening.
    *
-   * AT THEIR HULLS' OWN LENGTHS (2026-12-23). Astra: "make the ships
-   * smaller too they don't need to be that fuckin' big", and, asked
-   * whether freight shrinks with them, "Shrink warships only". These were
+   * AT THEIR HULLS' OWN LENGTHS (2026-12-23). Astra asked for the ships to
+   * be made smaller too, since they don't need to be that big, and, asked
+   * whether freight shrinks with them: "Shrink warships only". These were
    * drawn at 1.5 to 6.5 times the hull they fly: a 240 m cutter whose
    * model is fitted at 37 m, a 520 m capital that is 150 m when you walk
    * her decks. Each size is now its hull's fitted length (src/hullfit.js,
@@ -4874,8 +4874,8 @@
 
     /* A cutter PASSING THROUGH a hold.
      *
-     * "The ban would deny the navy a foothold, but in practice it's gonna
-     * be hard to keep them from passing through." So: no garrison above,
+     * The ban would deny the navy a foothold, but in practice it is hard
+     * to keep them from passing through. So: no garrison above,
      * and here a cutter on a transit leg between two of the system's ports
      * regardless of whose flag they fly — it is not based here, it is
      * crossing. Marked `passing` so the HUD can say so and so nothing
@@ -5225,11 +5225,11 @@
       if (!cr.chance(chance)) return;
       Eco.addBlackMarketRows(port, cr.fork('bm-' + port.id));
     });
-    /* A FENCE IN EVERY SYSTEM. Astra, 2026-10-18: "there should be a
-     * syndicate-friendly port in every system so that you don't have to
+    /* A FENCE IN EVERY SYSTEM. Astra, 2026-10-18: there should be a
+     * Syndicate-friendly port in every system, so that you don't have to
      * jump to another star system far away just to sell your stolen
-     * shit. Although jumping to a syndicate-only system gets you a
-     * higher price." Measured first: about one system in six with ports
+     * goods, although jumping to a Syndicate-only system gets you a
+     * higher price. Measured first: about one system in six with ports
      * had no back room outside a Guild hall. Those get one at the port
      * least worth watching - the lowest-development market that is not
      * the Guild's - on its own fork, so every back room above and every
