@@ -393,7 +393,7 @@ function build(size) {
 
   /* THE RADIATORS. A fab is a furnace that has to stay at room temperature,
    * so its heat leaves by two wings as wide as the rest of the station. */
-  var rz0 = end - 2, rz1 = -24, x0 = 47, x1 = 91, cells = 3;
+  var rz0 = end - 2, rz1 = -24, x0 = 47, x1 = 106, cells = 4;
   [-1, 1].forEach(function (e) {
     var nm = e < 0 ? 'A' : 'B';
     [0.22, 0.78].forEach(function (u, q2) {
@@ -458,12 +458,18 @@ function build(size) {
    * and along its sides, the cargo hall behind. */
   var g = S.g, z0g = LZ - 9, z1g = LZ + 9, depth = 35, bw = 9.2, open = 4.45, oh = 7.2;
   function hole(x) { return [x - open, x + open, POD - 0.3, POD + oh]; }
-  T.box('podDeck', 'stationPanel', -g, g, POD - 1.2, POD, z0g, z1g);
+  /* The deck runs out under the walls: the game reads the floor beside a
+   * lift to know where it stops, and beside this one is where they stand.
+   * It has no underside: the keel hides it, and it would lie across the foot
+   * of the ships' shaft. */
+  var dk = [[-g - 1, POD, z0g - 1], [g + 1, POD, z0g - 1], [g + 1, POD, z1g + 1], [-g - 1, POD, z1g + 1]];
+  dk = dk.concat(dk.map(function (v) { return [v[0], POD - 1.2, v[2]]; }));
+  T.solid('podDeck', 'stationPanel', dk, [[0, 1, 2, 3], [0, 4, 5, 1], [2, 6, 7, 3], [0, 3, 7, 4], [1, 5, 6, 2]].map(function (t) { return t.slice().reverse(); }));
   T.wall('podCrown', 'stationDeep', ['x', 'z', 'y'], -g, g, z0g, z1g, crown, crown + 1, [[-sx, sx, LZ - sx, LZ + sx]]);
-  T.wall('podFore', 'fabSkin', ['x', 'y', 'z'], -g - 1, g + 1, POD - 1.2, crown + 1, z1g, z1g + 1, S.front.map(hole));
-  T.wall('podAft', 'fabSkin', ['x', 'y', 'z'], -g - 1, g + 1, POD - 1.2, crown + 1, z0g - 1, z0g, S.back.map(hole));
+  T.wall('podFore', 'fabSkin', ['x', 'y', 'z'], -g - 1, g + 1, POD, crown + 1, z1g, z1g + 1, S.front.map(hole));
+  T.wall('podAft', 'fabSkin', ['x', 'y', 'z'], -g - 1, g + 1, POD, crown + 1, z0g - 1, z0g, S.back.map(hole));
   [-1, 1].forEach(function (e) {
-    T.wall('podEnd' + (e < 0 ? 'A' : 'B'), 'fabSkin', ['z', 'y', 'x'], z0g, z1g, POD - 1.2, crown + 1, e < 0 ? -g - 1 : g, e < 0 ? -g : g + 1, [hole(LZ)]);
+    T.wall('podEnd' + (e < 0 ? 'A' : 'B'), 'fabSkin', ['z', 'y', 'x'], z0g, z1g, POD, crown + 1, e < 0 ? -g - 1 : g, e < 0 ? -g : g + 1, [hole(LZ)]);
   });
   var berths = [{ x: -g - 0.5, z: LZ, a: 0 }, { x: g + 0.5, z: LZ, a: Math.PI }];
   S.front.forEach(function (x) { berths.push({ x: x, z: z1g + 0.5, a: Math.PI / 2 }); });
@@ -511,9 +517,11 @@ function build(size) {
     T.box('podUpperWin' + nm3, 'litPort', a0 + 1, a1 - 1, crown + 3.2, crown + 4.6, LZ - 7.65, LZ + 7.65);
     T.box('podUpperRoof' + nm3, 'stationPanel', a0 + 1.5, a1 - 1.5, crown + 7, crown + 8, LZ - 5.5, LZ + 5.5);
   });
+  /* No lid to the keel: it is closed by the deck over it, and a lid there
+   * would lie across the foot of the ships' shaft. */
   var kb = POD - 1.2, kv = [[-g - 22, kb, LZ - 6], [g + 22, kb, LZ - 6], [g + 22, kb, LZ + 6], [-g - 22, kb, LZ + 6],
                             [-g - 4, kb - 7, LZ - 3], [g + 4, kb - 7, LZ - 3], [g + 4, kb - 7, LZ + 3], [-g - 4, kb - 7, LZ + 3]];
-  T.solid('podKeel', 'stationPanel', kv, [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [2, 6, 7, 3], [0, 3, 7, 4], [1, 5, 6, 2]].map(function (t) { return t.slice().reverse(); }));
+  T.solid('podKeel', 'stationPanel', kv, [[4, 7, 6, 5], [0, 4, 5, 1], [2, 6, 7, 3], [0, 3, 7, 4], [1, 5, 6, 2]].map(function (t) { return t.slice().reverse(); }));
   T.box('podKeelBeacon', 'stationBeaconRed', -0.8, 0.8, kb - 8.6, kb - 7, LZ - 0.8, LZ + 0.8);
   /* Lit along the gallery's roof, either side of the shaft's mouth. */
   [-1, 1].forEach(function (e) {

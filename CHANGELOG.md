@@ -64,7 +64,9 @@ before they update.
   fab is a station of its own, added after everything else, so every port,
   orbit, patrol and sailing that was there is where it was
   (`test/microchips.test.js`, `test/universe-pin.test.js`). In about a third
-  of systems there is one more station than there used to be.
+  of systems there is one more station than there used to be. Wars are fought
+  over the same stars for the same reasons: they are worked out without the
+  fabs, so a war already under way does not change (`test/wars.test.js`).
 
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
