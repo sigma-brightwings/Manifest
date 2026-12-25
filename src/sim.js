@@ -8246,7 +8246,12 @@
     if (!m.mids) return;
     var need = { outer: 0, inner: 0, dest: 0 }, r = port.radius || 1;
     var k0 = Math.ceil((el - DOOR_RUN) / DOOR_DT) - 1, k1 = Math.floor((el + DOOR_RUN) / DOOR_DT) + 1;
-    for (var k = Math.max(0, k0); k <= k1 && k * DOOR_DT < m.tot + DOOR_DT; k++) {
+    /* A long hull is still coming round on her stand when the rail has
+     * stopped (railPlan), and is still across the gates while she does: at
+     * 275 m the Carrier turns for five seconds more at the medium spine, with
+     * the outer gate shutting on her all through it. */
+    var last = Math.max(m.tot, m.plan ? m.plan.tot : 0) + DOOR_DT;
+    for (var k = Math.max(0, k0); k <= k1 && k * DOOR_DT < last; k++) {
       if (m.saw[k] === undefined) {
         var q = railPoint(port, m.path, m.LEGS, Math.min(m.tot, k * DOOR_DT));
         var a = m.plan ? planHeading(m.plan, out ? m.plan.tot - k * DOOR_DT : k * DOOR_DT).a : m.face;

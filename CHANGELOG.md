@@ -56,6 +56,8 @@ a rail that takes hold of the ship and moves her knows what she can hit.
   measured a leaf ran through her, for a second at most hulls and up to six at
   the Capital, the Crawler and the Carrier; now none does. The ride itself is
   no longer and stops where it did.
+  That holds while a long hull is still coming round on her stand after the
+  rail has stopped, as the Carrier does at 275 m.
 - A ship too long for the lock she is docked in (the Carrier at most stations,
   the Capital and the Crawler at two) keeps the doors she is lying in open.
 - The inner gate a ride opened for you no longer shuts and opens again as you

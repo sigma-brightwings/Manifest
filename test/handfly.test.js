@@ -165,7 +165,10 @@ places.forEach(function (q) {
       rides++;
       const tag = id + ' at ' + q.m + ' b' + b + (rev ? ' out' : ' in');
       let hits = 0, was = null, fast = 0;
-      for (let t = 0; t <= tot; t += 0.2) {
+      /* The way in lasts until she has come round on her stand, which for a
+       * long hull is after the rail stops; the way out is the rail alone. */
+      const end = rev ? Sim.arrivalTotal(p, b) : tot;
+      for (let t = 0; t <= end; t += 0.2) {
         const z = Sim.shipArrivalPose(sh, p, q.sys, 0, b, t, rev), g = z.gates;
         if (was) fast = Math.max(fast, Math.abs(g.apron - was.apron), Math.abs(g.inner - was.inner));
         was = g;
