@@ -3,18 +3,16 @@
  *
  *     node test/bellymouth.test.js
  *
- * Astra: "upon passing through the bottom of my [Tallyman], I got a weird
- * clipping artifacting glitch that looked like it was something that was
- * only 1 pixel wide". Drawn frame by frame off the game's own draw list, it
+ * Going down through the bottom of a Tallyman, a broken line about a pixel
+ * wide showed overhead. Drawn frame by frame off the game's own draw list, it
  * was the hazard rim round the airlock's well: it stands 4 mm off a floor
  * the well's walls stopped at, and from down the ramp its edge showed
  * through that slit as a broken yellow line. On all 23 hulls. Beside it,
  * the walls hung 3 cm past the hazard band at her mouth, with no thickness;
  * and on a station's deck her airlock was drawn twice in the same place.
  *
- * And: "color of the control for going up or down ... that's usually meant
- * for the buttons, not the text that describes what the item does, and red
- * text indicates inaccessible".
+ * And the colours for up and down belong on the buttons, not in the words
+ * beside them: red words mean a thing you cannot use.
  *
  * Holds, for every hull with a way out through her belly:
  *   - from below her deck no part of the rim can be seen past the walls;

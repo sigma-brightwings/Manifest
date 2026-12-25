@@ -3079,6 +3079,17 @@
    *   - DECKS indoors: a fine grating, and painted lane lines every few
    *     panels.
    *   - WINDOWS outside: rows of them on the walls, a few lit, warm or cool.
+   *     On a town's buildings only (2026-12-24). They used to be on every
+   *     outside wall a station had: her hull, her tanks, the cargo hung on
+   *     her, and the doors a ship flies in by. Astra: "when approaching the
+   *     doors that open on a station, sometimes we get like windows just
+   *     popping into existence when you get close enough" (they fade in at
+   *     a third of a metre a pixel, a few hundred metres off), and "the
+   *     little glowing window panels should only really exist in places
+   *     where it would logically be". A pattern that knows only a wall's
+   *     slope cannot know what is behind it. The art does: her galleries,
+   *     lounges, cabins and control rooms have windows modelled into them,
+   *     seen at any distance, and those are the ones a station shows.
    *   - LIFE indoors: status lamps on the walls, some steady, some blinking
    *     on the station's own clock.
    *
@@ -3092,7 +3103,7 @@
    * tileable texture for one surface class can replace that term without
    * touching the rest. */
   var SURF_GLSL = [
-    'uniform vec4 uSurf;',        // on (0/1), seed, style (0 civil, 1 outlaw, 2 fleet), up (0 z, 1 y)
+    'uniform vec4 uSurf;',        // on (0/1, 2 a town's buildings), seed, style (0 civil, 1 outlaw, 2 fleet), up (0 z, 1 y)
     'uniform float uSurfT;',      // seconds, for the lamps that blink
     'uniform vec2 uSurfK;',       // 1 on a ship's hull or rooms; how far her plating is shrunk to her size
     'float sh1(vec2 p) {',
@@ -3121,7 +3132,7 @@
     /* `p` metres in the model frame, `n` its face normal turned to the eye,
      * `ind` indoors 0..1. Changes `base` in place and returns light the
      * surface gives off (windows, lamps). */
-    'vec3 surfDetail(vec3 p, vec3 n, float ind, float seed, float style, float t, float ship, inout vec3 base) {',
+    'vec3 surfDetail(vec3 p, vec3 n, float ind, float seed, float style, float t, float ship, float town, inout vec3 base) {',
     '  vec3 em = vec3(0.0);',
     '  vec3 an = abs(n);',
     '  vec2 uv; float isFloor = 0.0, isWall = 0.0;',
@@ -3264,8 +3275,9 @@
     '    base = mix(base, paint, lane * 0.55 * panelVis);',
     '  }',
     '  base *= mult;',
-    /* WINDOWS, outside, in every third row of panels */
-    '  if (ind < 0.5 && isWall > 0.5 && ship < 0.5) {',
+    /* WINDOWS, outside, in every third row of panels: a town's buildings
+     * (GL.setSurface `town`), never a station or a door */
+    '  if (town > 0.5 && ind < 0.5 && isWall > 0.5 && ship < 0.5) {',
     '    float winVis = 1.0 - smoothstep(0.12, 0.35, fw);',
     '    if (winVis > 0.0 && mod(floor(uv.y / S.y), 3.0) == 1.0 && hb > 0.25) {',
     '      vec2 wq = uv / vec2(1.6, 1.1), wc = floor(wq), wf = fract(wq);',
@@ -3877,7 +3889,7 @@
     '  if (uSurf.x > 0.5 && vEmis < 0.5 && vAlpha * uAlpha > 0.98) {',
     '    if (vMat > 19.5) sEm = consMat(floor(vMat), vQuad, uSurf.y + fract(vMat) * 131.0, uSurf.z, uSurfT, base);',
     '    else if (vMat > 0.5 && vQuad.z > 0.0) sEm = surfMat(vMat, vQuad, uSurf.y, uSurf.z, base);',
-    '    else sEm = surfDetail(sP, sN, min(uIndoors, 1.0), uSurf.y, uSurf.z, uSurfT, uSurfK.x, base);',
+    '    else sEm = surfDetail(sP, sN, min(uIndoors, 1.0), uSurf.y, uSurf.z, uSurfT, uSurfK.x, step(1.5, uSurf.x), base);',
     '  }',
     '  vec3 lit = base * (0.26 + 0.70 * lam * uSunK);',
     /* SKY FILL (2026-11-02): under a daylit ground sky the shade side of a
@@ -4436,6 +4448,11 @@
    * starsurface.js is missing or its shader would not build, and then
    * stars are drawn as the plain discs they always were. */
   var ssProg = null, ssUni = null, ssTex = null;
+  /* Which light the surface is drawn in: 0 white light, the eye's view,
+   * except in the star view (starviewer.js), which picks a filter for the
+   * frame it draws. Put back to white by every GL.begin, so nothing else
+   * ever inherits a filter. */
+  var ssMode = 0;
   var meshProg = null, meshUni = null, meshQueue = [], meshSeq = 0;
   var panelProg = null, panelUni = null, panelVao = null, panelBuf = null;
   var panelQueue = [], panelSlots = [];
@@ -4926,7 +4943,7 @@
     tearQueue.push(t);
     return true;
   };
-  /* polys: [{ pts: [[x, y], ...] CSS px, core, halo (px), I }]; tint [r,g,b] */
+  /* polys: [{ pts: [[x, y], ...] CSS px, core, halo (px), I, smooth }]; tint [r,g,b] */
   GL.queueBolts = function (polys, tint, depthKm) {
     if (!gl || !boltProg) return false;
     if (polys && polys.length) boltQueue.push({ polys: polys, tint: tint, depth: depthKm });
@@ -4988,8 +5005,11 @@
         for (var k = 0; k < pts.length - 1; k++) {
           var p0 = pts[k], p1 = pts[k + 1];
           var dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.sqrt(dx * dx + dy * dy) || 1e-6;
-          /* stretched a core's width past each end so joints do not gap */
-          var tx = dx / len * br.core, ty = dy / len * br.core;
+          /* stretched a core's width past each end so joints do not gap -
+           * lightning's joints, which are sharp. A field line's are not
+           * (`smooth`, fieldlines.js): there the overlap, added light on
+           * added light, was a bright bead at every sample along it. */
+          var over = br.smooth ? 0 : br.core, tx = dx / len * over, ty = dy / len * over;
           var nx = -dy / len * half, ny = dx / len * half;
           var ax = p0[0] - tx, ay = p0[1] - ty, bx = p1[0] + tx, by = p1[1] + ty;
           v.push(ax + nx, ay + ny, half, br.core, br.halo, br.I,
@@ -5228,10 +5248,12 @@
   var SURF_STYLE = { outlaw: 1, fleet: 2 };
   /* `ship` (2026-11-10): a hull, outside or in. Outside, `k` shrinks the
    * plating to her size (render.js shipSurface): a station's plate is 8 m,
-   * a courier's 2. No windows and no hexes on a hull; hatches instead. */
+   * a courier's 2. No windows and no hexes on a hull; hatches instead.
+   * `town` (2026-12-24): buildings on the ground, whose walls have rooms
+   * behind them. The only meshes that wear the window rows. */
   GL.setSurface = function (s) {
     surfFlag = s ? { seed: (s.seed || 0) % 1000, style: SURF_STYLE[s.style] || 0, up: s.up === 'y' ? 1 : 0,
-                     ship: s.ship ? 1 : 0, k: s.k > 0 ? s.k : 1 } : null;
+                     ship: s.ship ? 1 : 0, k: s.k > 0 ? s.k : 1, town: s.town ? 1 : 0 } : null;
   };
   /* What is set, and putting it back: a ship drawn in the middle of a
    * station's meshes restores the station's surface after her. */
@@ -5596,6 +5618,7 @@
    * out of. Everything else takes the near-black the 2D layer used to
    * paint, so the sky is unchanged on any frame that queues nothing. */
   GL.begin = function (bg) {
+    ssMode = 0;
     fit.cam = null; fit.n = 0; fit.nRuns = 0;
     queue.length = 0;
     meshQueue.length = 0;
@@ -5623,6 +5646,12 @@
   /* Queue one body. `sp` is the projected centre and `rpx` the disc radius,
    * both already computed by the 2D layer's own camera — see the note at the
    * top about why they are passed in rather than recomputed. */
+  /* The star view's filter for this frame (starviewer.js): call after
+   * GL.begin. 0 white light, 1 near infrared, 2 Ca II K, 3 H-alpha,
+   * 4 Doppler, 5 soft X-ray, 6 magnetogram (starsurface.js). */
+  GL.setStarMode = function (m) { ssMode = (m >= 0 && m <= 6) ? (m | 0) : 0; };
+  GL.starSurfaceReady = function () { return !!ssProg; };
+
   GL.queueBody = function (body, sp, rpx, cam, sunDir, t, worldPos) {
     if (!gl || !(rpx > 0.5) || !worldPos) return false;
     /* Eye-to-centre, subtracted in double precision here so the shader
@@ -6168,7 +6197,7 @@
     gl.uniform1f(u.uSpotPhase, f.spotPhase);
     gl.uniform3f(u.uSeedOff, ss.surf[0], ss.surf[1], ss.surf[2]);
     gl.uniform2f(u.uSpotBand, D.spotBand[0], D.spotBand[1]);
-    gl.uniform1i(u.uMode, 0);                    // white light: the eye's view
+    gl.uniform1i(u.uMode, ssMode);               // white light, unless the star view chose a filter
     gl.uniform1i(u.uColMode, 0);
     gl.uniform3f(u.uGameCol, 1, 1, 1);           // relative to the disc centre; uColor tints it
     gl.uniform1f(u.uEnhance, 1);
@@ -6892,7 +6921,7 @@
       }
       gl.uniform1f(meshUni.uIndoors, m.indoors);
       gl.uniform1f(meshUni.uSheen, m.sheen || 0);
-      if (m.surf) gl.uniform4f(meshUni.uSurf, 1, m.surf.seed, m.surf.style, m.surf.up || 0);
+      if (m.surf) gl.uniform4f(meshUni.uSurf, m.surf.town ? 2 : 1, m.surf.seed, m.surf.style, m.surf.up || 0);
       else gl.uniform4f(meshUni.uSurf, 0, 0, 0, 0);
       gl.uniform2f(meshUni.uSurfK, m.surf ? m.surf.ship || 0 : 0, m.surf ? m.surf.k || 1 : 1);
       /* Wall-clock seconds, wrapped so float32 keeps them exact enough for

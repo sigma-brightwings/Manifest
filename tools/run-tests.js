@@ -51,24 +51,25 @@ var GROUPS = {
     'test/blacksites.test.js', 'test/intel.test.js', 'test/perfskips.test.js', 'test/glquiet.test.js',
     'test/orbitline.test.js', 'test/heading.test.js', 'test/airdata.test.js',
     'test/twilight.test.js', 'test/polar.test.js', 'test/rings.test.js', 'test/terrainbake.test.js',
-    'test/magnetosphere.test.js', 'test/magnetometer.test.js', 'test/fieldlines.test.js',
+    'test/magnetosphere.test.js', 'test/magnetometer.test.js', 'test/fieldlines.test.js', 'test/fieldswitch.test.js',
     'test/turningground.test.js', 'test/stars.test.js', 'test/starsurface.test.js', 'test/habitable.test.js', 'test/multiples.test.js',
-    'test/saveroundtrip.test.js', 'test/stellar.test.js', 'test/magnetars.test.js', 'test/starvariants.test.js', 'test/stormwind.test.js',
-    'test/crawlerplay.test.js', 'test/makeshortcut.test.js', 'test/workshop.test.js'
+    'test/saveroundtrip.test.js', 'test/stellar.test.js', 'test/magnetars.test.js', 'test/starvariants.test.js', 'test/starviewer.test.js', 'test/stormwind.test.js',
+    'test/crawlerplay.test.js', 'test/gpucheck.test.js', 'test/makeshortcut.test.js', 'test/workshop.test.js'
   ],
   render: ['test/render.test.js'],
   view: [
     'test/meshpack.test.js', 'test/cockpit.test.js', 'test/panels.test.js', 'test/greebles.test.js', 'test/dressing.test.js', 'test/barwindow.test.js',
     'test/hangar.test.js', 'test/berthlift.test.js', 'test/liftpanel.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js',
     'test/tear.test.js', 'test/arrival.test.js', 'test/shieldbrake.test.js', 'test/exotics.test.js', 'test/groundport-look.test.js', 'test/outworks.test.js',
-    'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/stationlift.test.js', 'test/liftrecess.test.js',
+    'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/doorstencil.test.js', 'test/stationlift.test.js', 'test/liftrecess.test.js',
     'test/liftgates.test.js', 'test/textoverlap.test.js', 'test/stationberths.test.js', 'test/barsky.test.js',
-    'test/liftmouth.test.js', 'test/lifthead.test.js'
+    'test/liftmouth.test.js', 'test/lifthead.test.js', 'test/railnose.test.js'
   ],
   berths: ['test/berths.test.js', 'test/interiors.test.js', 'test/arrivalrest.test.js'],
   ships: [
-    'test/meshcull.test.js', 'test/outside.test.js',
+    'test/meshcull.test.js', 'test/outside.test.js', 'test/wingfold.test.js', 'test/wholemesh.test.js',
     'test/ships.test.js', 'test/shipyard.test.js', 'test/start.test.js', 'test/showcase.test.js', 'test/devlaunch.test.js',
+    'test/fleetdesk.test.js',
     'test/crew.test.js', 'test/hands.test.js', 'test/crewoffer.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/liftshaft.test.js', 'test/reactorglow.test.js', 'test/hullwindows.test.js', 'test/deckselect.test.js', 'test/launchdeck.test.js', 'test/crawlerstack.test.js',
     'test/nosecockpit.test.js', 'test/walk.test.js', 'test/npc.test.js', 'test/crowds.test.js',
     'test/towers.test.js', 'test/patrolsize.test.js', 'test/airlock.test.js', 'test/rampride.test.js', 'test/bellymouth.test.js', 'test/hull-seal.test.js',
@@ -77,7 +78,7 @@ var GROUPS = {
   ],
   /* The exit transfer runs every port's carrier route: 2.2 GB, a heavy
    * file in the same class as berths, so it stands alone too. */
-  transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/liftcarry.test.js',
+  transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/liftcarry.test.js',
              'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js'],
   combat: [
     'test/combat.test.js', 'test/renames.test.js', 'test/gunnery.test.js', 'test/frozenpoints.test.js', 'test/massdriver.test.js',
@@ -108,7 +109,7 @@ var GROUPS = {
     'test/messages.test.js', 'test/favours.test.js', 'test/rumours.test.js',
     'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/legends.test.js', 'test/houses.test.js', 'test/warstory.test.js', 'test/historypage.test.js', 'test/bartalk.test.js', 'test/groundports.test.js', 'test/launchabort.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/tutorialgate.test.js', 'test/newcareer.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
     'test/cruisedrive.test.js', 'test/intercept.test.js', 'test/autores.test.js',
-    'test/radio.test.js', 'test/radiomail.test.js', 'test/radiocalls.test.js', 'test/radioread.test.js', 'test/radiomarket.test.js',
+    'test/radio.test.js', 'test/radiomail.test.js', 'test/radiocalls.test.js', 'test/radioread.test.js', 'test/radiomarket.test.js', 'test/fleetmail.test.js',
     'test/readerrules.test.js', 'test/orbitassist.test.js'
   ]
 };

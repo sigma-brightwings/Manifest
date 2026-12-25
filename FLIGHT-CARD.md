@@ -41,10 +41,11 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `F3` | Local navigation — contacts, lock, scope, autopilot |
 | `F4` | Comms |
 | `F5` | Ship status & inventory. `Tab` walks its tabs: status, guns, ordnance, panels, notes, survey, fleet, **decks** |
-| F5 → **FLEET** | Every ship you own, read-only: the one you are flying (marked), then each other hull's name, where she is (port and star, or under way), hull %, crew, hold and what she is doing (stored, on orders, working). *Berthed here* means she is on a clamp at this port — walk to her hatch and `E` to take command. Selling and taking command stay where she is: at her hatch, or the yard's FLEET tab |
+| F5 → **FLEET** | Every ship you own, read-only on a ship with a fleet room (it says where that is), and live from the seat of a small ship, whose fleet console is beside you: the one you are flying (marked), then each other hull's name, where she is (port and star, or under way), hull %, crew, hold and what she is doing (stored, on orders, working). *Berthed here* means she is on a clamp at this port — walk to her hatch and `E` to take command. Selling and taking command stay where she is: at her hatch, or the yard's FLEET tab |
 | F5 → **DECKS** | Your ship's deck map. Her decks top to bottom down the left (`↑` `↓` or a click picks one, a dot marks the one you are on), the picked deck drawn from above on the right, bow up, each room named where its name fits. On foot an arrow is you, pointing the way you face |
 | *On foot:* `E` at a lift's buttons | Opens the **lift panel**: every deck she stops at, top to bottom, ▲ or ▼ for the way the car goes, your deck marked. `↑` `↓` or `W` `S` choose, `E` or `Enter` go, `1`-`9` pick a row, `Esc` closes. On the Carrier the **hoist** between her two berths has the same panel, with each deck once a berth: the arrow beside it is the gate you step out of, forward onto Berth 1 or aft onto Berth 2 |
 | *On foot, Carrier:* `E` at a berth's console | Sends that berth's elevator down to stowage, or brings it up to the launch deck, with whatever stands on it. The launch deck is through the doorway in the port wall of her middle hangar bay |
+| `Shift`+`Y` *in the seat* | **Fold her wings, or open them.** Four hulls have the hinges: the Heron Heavy Shuttle, Enforcer and Syndicate Heavy (▲ up) and the Corsair Runner (▶◀ in). Six seconds; press again part-way and they turn round. In flight, docked or landed. It changes her shape and nothing else. Also a button on F5 → STATUS |
 | `F6` | Galaxy map & course plotter. **The chart zooms:** wheel over the plot (anchored on the pointer), `=` / `-` (or `+`, numpad included) or the on-chart `+` `−` buttons, `WHOLE` to come back out; drag pans; `C` centres on your star, `Shift+C` on the selection. Off the plot, the selection and your own star each get an arrow on the plot's edge pointing at them. Zoom and pan last the session |
 | `F7` | Mission status |
 | `F8` | Jump to hyperspace |
@@ -55,6 +56,7 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `Shift`+`M` | **Survey instruments on / off** (scanner, gravimeter, magnetometer, sounder — one switch). Off by default: nothing maps and warp is free. On, they spin up for a few seconds (*SURVEY ON* on the HUD), draw reactor power, and hold time warp at **500×** ("warp capped at 500× — survey running"). Also a button on the scanner and the F5 SURVEY tab |
 | `Enter` *on the scanner* | **Field sweep** — the magnetometer pointed out at the system instead of down at a world. The coil charges for about six seconds (longer on a tight reactor), then reports every powered source it can hear; one on no chart joins the nav list as **UNKNOWN SOURCE** until you close enough to fix it. Also the **FIELD SWEEP** button beside the survey switch. Only on the scanner (Shift+F3, or F5 → SURVEY): in the seat `Q` and `E` are roll and nothing else |
 | `J` *on the scanner* | **STAR — the star's magnetic field.** Every active region on the side facing you, drawn as loops standing on the disc: blue and slack, amber and wound tight, red when it can go at any moment. Inside the dashed ring a region is pointed at you. The list beside it gives each one's strain, and what its storm would do **if it went this minute**; nothing says *when* it will. Needs no instrument and no world locked; a magnetometer adds the figures (class, strain to the percent, odds of an eruption, storm strength and hours to cross). `[` `]` walk the suns of a multiple. Also the **STAR** button on the layer row, and a **STAR** page for any cockpit screen on F5 → PANELS |
+| `Shift`+`V` | **Magnetic field lines: AUTO, ON, OFF.** AUTO is faint near a strong field and bright in a storm. ON draws the field of the world and the star you are at, in flight and **in 3D on the orbit map** (`F2`: drag to turn it, wheel to zoom), with arrowheads for the way it runs, N and S at the magnetic poles, and the far side dimmer than the near. The map has a **FIELD LINES** button too; click the line under it to frame the field. Every ship can do this: the magnetometer that shapes its shield reads the world and the star you are at. A **fitted magnetometer** reads every field in the system, and adds more lines, the arrowheads, the N and S, a star's wound regions and the figures. Plain `V` is still the trajectory prediction |
 | `Shift`+`3`, and your nose | **Brace, and turn into the wind.** A storm now pushes the ship as well as dosing it. Shield power is the brace: at four pips 16% of a storm gets in instead of 20%, and its wind pushes that much less. Nose (or tail) to the star shows it a quarter (a half) of what beam-on does. In a storm the HUD's RAD panel gains a **WIND** line, and an **INTO THE WIND** arrow points where to turn. No wind in cruise, in air, or within 1.8 radii of a station (its lee), so a storm does not spoil a docking; the dose still gets in |
 
 `1`–`0` do the same thing, for browsers with opinions about F1 and F5. `Esc`
@@ -283,6 +285,14 @@ you are clear). Refused, the
 port says why. **`Shift+G` aborts**: on the car, in its last metres, or standing on the pad
 before you lift, the gear turns the launch round and the car takes her back down
 to her berth. Once she is off the pad, `Shift+G` is the gear again.
+
+**Riding the rail out of a station.** `U` on the rail lets go of her as soon as
+there is room to: at the top of the lift, or once she is turned to the doors in a
+launch bay. The doors open for her and she is yours; at a medium ring that is 38 s
+from the berth against 82 s for the whole ride. `U` again before then keeps her on
+the rail. **Going in by hand**, once you are cleared a glowing green outline her own
+size lies on the deck she should land on, with chevrons running toward the nose.
+Land on it and the lift takes her down to her berth.
 
 **11b'. Land on a sea platform.** On an ocean world (and on a few twilight worlds
 whose living band is all water) the port is a rig on the open sea: a hub with the
@@ -549,6 +559,19 @@ lasers, the dock clunk — and unmutes on your first keypress.
   medium hulls) **Tab** there is the turret. If a hand is in the seat, **E**
   has them get up and **T** talks to them. Least tested: whether the aim is
   too quick or too slow for a mouse, and how a real fight feels from it.
+- **The fleet room (2026-12-24).** A place aboard to run your other ships
+  from. Medium hulls and bigger have a room for it, off the passage on the
+  main deck: get up (**O**), sit at the desk with **E**. The Talon, Wren,
+  Bollard and Lance have a console in the cockpit wall beside the seat, and
+  so, for now, do the Capital and the Carrier; from the seat of those, F5 →
+  FLEET works it too. **▲ ▼** pick a ship, **▶** or **Enter** her orders,
+  **Enter** again gives the one picked, **◀** back to the ships, **Esc** or
+  **E** stands up. Where a hull has one free space and a survey instrument,
+  the science station and the fleet share the seat: **Tab** changes between
+  them. She can be sent to a port, put to work, or called off, in the system
+  you are in; one at another star still takes the FTL radio. With a fleet
+  room aboard, the radio room is not always the last door along the passage.
+  Least tested: walking to it on the Crawler, and the size of the text.
 - **The science station (2026-12-24).** Fit any survey instrument (scanner,
   gravimeter, magnetometer, weather sounder) to a medium hull or bigger and
   she has a room for it: the last door along the passage, on the main deck.
@@ -579,6 +602,21 @@ lasers, the dock clunk — and unmutes on your first keypress.
   - **Send to a registration** (the last line of the call list): type the
     code, AB-1234, **Enter**, then the message, **Enter** to read it and
     **Enter** to send. The answer comes back as a letter. **Esc** steps back.
+  - **Your own ships.** Pick one in the call list: **Enter** calls her, **M**
+    writes her a letter. Either way she takes questions and orders: *come to
+    me*, *make for <port>* (a port where she is), *stand down*, *hold*.
+    Under your own star she acts at once. At another star the order has to
+    get there: about 10 s next door, 80 s right across the map, and the set
+    tells you when she has it and when her answer is back.
+  - **Come to me.** She comes to where you were when you sent it, in flight
+    or on a clamp, and holds 5 km behind you on your orbit until you send
+    her on. From another star she jumps on her own hydrogen, and her answer
+    says when she gets there (a jump is hours a light year, so think in
+    days). With too little in her tank she refuses, with the tonnes. She
+    does not fight for you.
+  - **A quicker radio.** Yards sell a **Fleet FTL set** (2.5 times the speed,
+    medium hulls and up) and a **Command FTL array** (8 times, large and up).
+    Utility slot, one at a time, on the ship you send from.
   - **What it costs.** A relay is 60 cr here, 120 cr plus 12 cr a light
     year elsewhere (at most 480), and 40 cr each price you ask. Your own
     ships, captains, the offices, the Syndicate and letters are free.

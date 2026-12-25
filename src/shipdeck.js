@@ -361,6 +361,38 @@
    * takes no draw, so the same seed is the same ship round it. */
   var SCIENCE = { M: [2.2, 2.4], L: [2.6, 2.8], XL: [3.0, 3.2] };         // width, length
   var SCIENCE_H = 2.25, SCIENCE_D = 0.55;  // its height; how deep its console stands off the aft wall
+  /* THE FLEET ROOM (2026-12-24). Astra: "there should be a room on board
+   * any ship from which fleet management can be performed", and of the
+   * hulls with no space for one: "Console on small ships". A desk with the
+   * whole fleet on it (fleetdesk.js), down the passage with the rest.
+   *
+   * It goes in the way the science station does, `opts.fleet` being the
+   * side to try and `opts.fleetSize` a smaller floor where the usual one
+   * will not go; render.js shipInterior keeps the first that costs her
+   * nothing. The science station is settled before it, so nothing a ship
+   * had yesterday moves out for this. Where the two want the one space,
+   * the seat in it does both jobs (main.js stationPages).
+   *
+   * And where there is no space at all it is a console in the cockpit's
+   * side wall, `opts.fleetConsole`: every S hull, the Capital, whose
+   * passage is nothing but the way into her decks, and any hull whose
+   * fit fills her. The Carrier is on that list only until her command
+   * section is built: a plan with a { kind: 'station', role: 'fleet' }
+   * item of its own is one, whatever room it is in, so her plot room needs
+   * that item and her name taken off here. No draws: same seed, same ship. */
+  var FLEET = { M: [2.2, 2.4], L: [2.6, 2.8], XL: [3.0, 3.2] };           // width, length
+  /* What is tried where that will not go: a Meridian with no turret takes
+   * the first, half the Peregrines (the reactor block's longer layout, which
+   * is her seed's) only the second. */
+  var FLEET_SMALL = [[2.0, 2.0], [1.8, 1.8]];
+  var FLEET_H = 2.25, FLEET_D = 0.55;
+  var FLEET_COCKPIT = { capital: 1, carrier: 1 };
+  /* The console in the wall: half its length, how far it stands out, and
+   * its top, which is under the sill of the side glass (0.81 over the floor
+   * in a cockpit of the Talon's size, measured in all three looks) and goes
+   * down with it in the smaller cabins of the Wren and the Lance (fleetWallTop). */
+  function fleetWallTop(g) { return FLEET_WALL.top * Math.min(1, (g && g.k) || 1); }
+  var FLEET_WALL = { hl: 0.31, d: 0.26, top: 0.78, slim: 0.21 };           // slim: how far out in a cabin too narrow for the other
   /* THE CRAWLSPACE. Not through the bulkhead behind you: aft of it is the
    * passage and its wall, and the only part of an S cockpit's aft wall
    * that is not in front of one or the other is 0.3-0.6 m wide (a Wren's
@@ -461,7 +493,7 @@
   var STACK_NAME = { bridge: 'Cockpit', flat: 'Deck 1 · reactor', crew: 'Deck 2 · crew · OPS', main: 'Deck 3 · holds · airlock' };
   /* The rooms her crew deck takes from the main deck, where every other
    * hull has them off its one passage. */
-  var STACK_CREW = { quarters: 1, medbay: 1, lifesupport: 1, radio: 1, turret: 1, science: 1 };
+  var STACK_CREW = { quarters: 1, medbay: 1, lifesupport: 1, radio: 1, turret: 1, science: 1, fleet: 1 };
   TOWER.carrier = 43.6;
   /* 0.6 of that (2026-12-21, render.js TRUE_LEN): both hulls shrank, and
    * the drops were re-measured to put her airlock deck under her plating
@@ -837,6 +869,13 @@
       sci[0] = W('science', sci[0]);
       if (opts.science < 0) portNeed += SIDE_GAP + WALL_T + sci[1];
       else stbdNeed += (stbdNeed ? SIDE_GAP + WALL_T : 0) + sci[1];
+    }
+    /* The fleet room (FLEET), the same way. */
+    var flt = big && opts.fleet && !omit.fleet && !(decked && HOSTED[opts.hullId]) ? (opts.fleetSize || FLEET[size]).slice() : null;
+    if (flt) {
+      flt[0] = W('fleet', flt[0]);
+      if (opts.fleet < 0) portNeed += SIDE_GAP + WALL_T + flt[1];
+      else stbdNeed += (stbdNeed ? SIDE_GAP + WALL_T : 0) + flt[1];
     }
     var len = PASSAGE_LEN[size] * (0.9 + 0.2 * rng.next());
     if (crewed) len = Math.max(len, qLen + 0.6);
@@ -1436,22 +1475,60 @@
     /* THE SCIENCE STATION (SCIENCE above): aft of everything on its side of
      * the passage, placed the way the radio room is, by what is there and
      * not by name. Its console is across the aft wall and its seat faces
-     * it, so E finds it as it finds the turret's (`yaw`). */
-    var science = null;
-    if (sci) {
-      var ss = opts.science < 0 ? -1 : 1, sz1 = pTop - SIDE_GAP;
+     * it, so E finds it as it finds the turret's (`yaw`). The fleet room
+     * (FLEET) is the same room with another desk in it. */
+    function deskRoom(id, side, dim, h, depth, label, doorLabel, seat) {
+      var ss = side < 0 ? -1 : 1, sz1 = pTop - SIDE_GAP;
       rooms.forEach(function (q) {
         if (q.kind === 'platform' || q.kind === 'tramway' || q.kind === 'hangar') return;
         if ((ss > 0 ? q.x0 >= PASSAGE_HW : q.x1 <= -PASSAGE_HW) && q.z1 > p0) sz1 = Math.min(sz1, q.z0 - SIDE_GAP - WALL_T);
       });
-      var sroom = sideRoom('science', 'science', ss, sz1, sci[0], sci[1], SCIENCE_H, 'Science station', 'Science station door');
+      var sroom = sideRoom(id, id, ss, sz1, dim[0], dim[1], h, label, doorLabel);
       itemDeck = stack ? 'crew' : 'main';
-      var scx = (sroom.x0 + sroom.x1) / 2, shw = Math.min(1.05, sci[0] / 2 - 0.12);
-      item('console', scx, sroom.z0 + SCIENCE_D / 2, '', { silent: true, counter: [scx - shw, sroom.z0, scx + shw, sroom.z0 + SCIENCE_D] });
-      var ssz = sroom.z0 + SCIENCE_D + 0.34;
-      var scon2 = item('station', scx, ssz, 'Science station',
-                       { role: 'science', yaw: Math.PI, counter: [scx - 0.25, ssz - 0.25, scx + 0.25, ssz + 0.30] });
-      science = { room: sroom.id, console: scon2, hw: shw };
+      /* In the smallest room, 10 cm to the wall away from the door, so there
+       * is somewhere to stand between the doorway and the chair. */
+      var scx = (sroom.x0 + sroom.x1) / 2 + (dim[0] < 2 ? ss * 0.1 : 0), shw = Math.min(1.05, dim[0] / 2 - 0.12);
+      item('console', scx, sroom.z0 + depth / 2, '', { silent: true, counter: [scx - shw, sroom.z0, scx + shw, sroom.z0 + depth] });
+      var ssz = sroom.z0 + depth + 0.34;
+      var scon2 = item('station', scx, ssz, seat || label,
+                       { role: id, yaw: Math.PI, counter: [scx - 0.25, ssz - 0.25, scx + 0.25, ssz + 0.30] });
+      return { room: sroom.id, console: scon2, hw: shw };
+    }
+    var science = sci ? deskRoom('science', opts.science, sci, SCIENCE_H, SCIENCE_D, 'Science station', 'Science station door') : null;
+    var fleet = flt ? deskRoom('fleet', opts.fleet, flt, FLEET_H, FLEET_D, 'Fleet room', 'Fleet room door', 'Fleet desk') : null;
+    if (!fleet && opts.fleetConsole) fleet = fleetWall();
+    /* THE CONSOLE IN THE COCKPIT'S WALL (FLEET_WALL). To port if there is
+     * room, within the pilot's reach: as far forward as it will go behind
+     * the side console, clear of whatever else is there and of the
+     * crawlspace's hatch, with somewhere for a body to stand at it, and on
+     * the cockpit's own floor and not its stair. */
+    function fleetWall() {
+      var FW = FLEET_WALL, zLo = geom.bulkZ + 0.04, best = null, D = FW.d;
+      var hatches = doors.filter(function (d) { return d.a === bridge.id && d.axis === 'x'; });
+      /* The narrowest cabin (one look of the Lance's) leaves 5 cm too little
+       * between the full one and the seat, so there it is a slimmer one. */
+      [[-1, FW.d], [1, FW.d], [-1, FW.slim], [1, FW.slim]].some(function (q) {
+        var s = q[0]; D = q[1];
+        var wall = s * geom.sideX, face = s * (geom.sideX - D), at = s * (geom.sideX - D - 0.32);
+        for (var zc = (geom.consoleZ0 || 0) - 0.05 - FW.hl; zc - FW.hl >= zLo - 1e-9; zc -= 0.05) {
+          var bx = [Math.min(wall, face), zc - FW.hl, Math.max(wall, face), zc + FW.hl];
+          if (hatches.some(function (d) { return d.side === s && bx[3] > d.z0 - 0.04 && bx[1] < d.z1 + 0.04; })) continue;
+          if (items.some(function (it) {
+            var c = it.counter;
+            if (!c || c[3] < zLo - 1 || (it.deck && it.deck !== 'bridge')) return false;
+            return (bx[2] > c[0] - 0.02 && bx[0] < c[2] + 0.02 && bx[3] > c[1] - 0.02 && bx[1] < c[3] + 0.02) ||
+                   (at > c[0] - 0.28 && at < c[2] + 0.28 && zc > c[1] - 0.28 && zc < c[3] + 0.28);
+          })) continue;
+          best = { s: s, zc: zc, bx: bx, at: at };
+          return true;
+        }
+        return false;
+      });
+      if (!best) return null;
+      itemDeck = 'bridge';
+      item('console', best.s * (geom.sideX - D / 2), best.zc, '', { silent: true, counter: best.bx });
+      var it = item('station', best.at, best.zc, 'Fleet console', { role: 'fleet', cockpit: true, stand: true });
+      return { room: bridge.id, console: it, cockpit: true, side: best.s, zc: best.zc, d: D };
     }
 
     /* ---- THE DECKS (2026-10-25) ---------------------------------------------
@@ -1601,7 +1678,7 @@
      * follow when she has them. */
     var ORDER = { cockpit: 0, passage: 1, airlock: 2, bridgedeck: 3, quarters: 4,
                   turret: 5, medbay: 6, engine: 7, cargo: 8, lobby: 9, lift: 10,
-                  platform: 11, tramway: 12, hangar: 13, naval: 14, lifesupport: 15, radio: 16, science: 17 };
+                  platform: 11, tramway: 12, hangar: 13, naval: 14, lifesupport: 15, radio: 16, science: 17, fleet: 18 };
     rooms.sort(function (a, b) { return ORDER[a.kind] - ORDER[b.kind]; });
 
     /* Every room, door and item knows its deck. */
@@ -1643,7 +1720,11 @@
       radio: radio,
       /* The science station (2026-12-24), or null: its room's id, the
        * console's item, and its half-width. */
-      science: science
+      science: science,
+      /* The fleet's (2026-12-24, FLEET): { room, console } and `hw` in a
+       * room of its own, `shared` on the science station's seat, `cockpit`
+       * (with its `side` and `zc`) in the cockpit's wall. */
+      fleet: fleet
     };
     var deckAll = deckOrder;
     if (blockOut) {
@@ -2090,16 +2171,191 @@
     var steps = STOW[hullId];
     if (!steps) return m;
     steps.forEach(function (st) { m = stowStep(stowStep(m, st, 1), st, -1); });
-    /* Only the vertices a triangle still uses: what was moved is left
-     * behind where it was, and would count in her size. */
-    var map = {}, v = [];
-    var f = m.f.map(function (tri) {
+    return usedOnly(m);
+  }
+  /* Only the vertices a triangle still uses: what was moved is left
+   * behind where it was, and would count in her size. */
+  function usedOnly(m) {
+    var map = {}, v = [], out = {}, k;
+    for (k in m) out[k] = m[k];
+    out.f = m.f.map(function (tri) {
       return tri.map(function (i) {
         if (map[i] === undefined) { map[i] = v.length; v.push(m.v[i]); }
         return map[i];
       });
     });
-    return { v: v, f: f, c: m.c };
+    out.v = v;
+    return out;
+  }
+  /* ---- AND FOLDED BY HER PILOT (2026-12-24) -------------------------------
+   * Astra, of the four hulls above: "Features like opening and closing the
+   * wings are things that the player should be able to control." So the same
+   * fold, on her own ship, at the pilot's word (main.js toggleWings,
+   * Shift+Y), and MOVING: a berth only ever wanted the two ends of it.
+   *
+   * stowMesh makes a new mesh, and a new mesh is a new upload to the card.
+   * Fine once for a hull on a platform; every frame of a wing in motion it
+   * is a hull's worth of triangles rebuilt and sent. So she is cut up ONCE,
+   * at every line the steps fold or slide on, into her body and a section
+   * per side per line, each a mesh that never changes again (wingRig). A
+   * wing part-way is those same meshes drawn at another place and angle
+   * (wingPose), the way her landing legs are.
+   *
+   * Every section stays in the HULL's axes rather than its hinge's, so the
+   * plating the shader lays on it (render.js pushShipSurface, off the
+   * mesh's own coordinates) runs across the cut unbroken with her wings
+   * open, and does not jump as they start to move.
+   *
+   * At full travel this is stowMesh's shape exactly (test/wingfold.test.js),
+   * so she looks the same flown folded as stood on a berth. */
+  var WING_CAP = '#23282e';              // the rib you see in an open hinge
+  function wingHow(hullId) {
+    var st = STOW[hullId];
+    return !st ? null : st[0].fold ? 'up' : 'in';
+  }
+  /* The lines she is cut on, in metres out from her middle AS SHE FLIES. A
+   * step's `at` is where the line is once the steps before it have moved:
+   * the Runner's second and third are both 11.25 m, with 1.3 and then 5.0 m
+   * of wing already slid in past it. */
+  function wingLines(hullId) {
+    var slid = 0;
+    return (STOW[hullId] || []).map(function (st) { var x = st.at + slid; slid += st.slide || 0; return x; });
+  }
+  function cutPoly(P, s, h) {
+    var lo = [], hi = [], on = [];
+    for (var i = 0; i < P.length; i++) {
+      var A = P[i], B = P[(i + 1) % P.length], a = s * A[0] - h, b = s * B[0] - h;
+      if (a <= 0) lo.push(A);
+      if (a >= 0) hi.push(A);
+      if ((a < 0 && b > 0) || (a > 0 && b < 0)) {
+        var t = a / (a - b), X = [s * h, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t];
+        lo.push(X); hi.push(X); on.push(X);
+      }
+    }
+    return { lo: lo.length > 2 ? lo : null, hi: hi.length > 2 ? hi : null, on: on };
+  }
+  /* The rib across a cut: the edges the hinge line made, joined end to end
+   * into outlines, each fanned from its middle (measured on all four hulls:
+   * every outline is a closed, four-cornered box). Without it an open hinge
+   * looks straight into a hollow wing. */
+  function capCut(m, edges) {
+    var left = edges.slice(), eps = 1e-6;
+    function near(a, b) { return Math.abs(a[1] - b[1]) < eps && Math.abs(a[2] - b[2]) < eps; }
+    while (left.length) {
+      var e = left.pop(), ring = [e[0], e[1]], grew = true;
+      while (grew && !near(ring[0], ring[ring.length - 1])) {
+        grew = false;
+        for (var i = 0; i < left.length; i++) {
+          var end = ring[ring.length - 1], f = left[i];
+          var nx = near(f[0], end) ? f[1] : near(f[1], end) ? f[0] : null;
+          if (nx) { ring.push(nx); left.splice(i, 1); grew = true; break; }
+        }
+      }
+      if (!near(ring[0], ring[ring.length - 1]) || ring.length < 4) continue;   // not an outline: leave it open
+      ring.pop();
+      var c = [ring[0][0], 0, 0], n = m.v.length;
+      ring.forEach(function (p) { c[1] += p[1] / ring.length; c[2] += p[2] / ring.length; });
+      m.v.push(c);
+      ring.forEach(function (p) { m.v.push(p); });
+      for (var k = 0; k < ring.length; k++) { m.f.push([n, n + 1 + k, n + 1 + (k + 1) % ring.length]); m.c.push(WING_CAP); }
+    }
+  }
+  /* `m` is a mesh in her own axes, `mPer` how many metres one of its units
+   * is (her length, for a model of unit length). Null for a hull whose
+   * wings are fixed. { body, panels: [{ side, n, hinge, mesh }], lines }:
+   * `n` how many of the steps move that section (its place out along the
+   * wing), `hinge` how high the fold line is (the top of the wing there, as
+   * stowStep has it), in metres. */
+  function wingRig(m, hullId, mPer) {
+    var lines = wingLines(hullId);
+    if (!lines.length || !m || !m.f) return null;
+    var body = { v: m.v.slice(), f: [], c: [] }, secs = {}, k;
+    for (k in m) if (k.charAt(0) !== '_' && !(k in body)) body[k] = m[k];
+    function sec(s, n) {
+      var id = s + '|' + n;
+      return secs[id] || (secs[id] = { side: s, n: n, hinge: null, mesh: { v: [], f: [], c: [] }, inner: [], outer: [] });
+    }
+    function put(to, P, col) {
+      var n = to.v.length;
+      P.forEach(function (p) { to.v.push(p); });
+      for (var i = 1; i + 1 < P.length; i++) { to.f.push([n, n + i, n + i + 1]); to.c.push(col); }
+    }
+    var root = { '1': [], '-1': [] }, first = lines[0] / mPer;
+    m.f.forEach(function (f, fi) {
+      var col = m.c ? m.c[fi] : null, P = f.map(function (i) { return m.v[i]; });
+      var far = 0;
+      P.forEach(function (p) { far = Math.max(far, Math.abs(p[0])); });
+      if (far <= first) { body.f.push(f); body.c.push(col); return; }
+      /* What is outboard of her first line, a side at a time; what is left
+       * is her body (a plate right across her is cut on both sides). */
+      [1, -1].forEach(function (s) {
+        if (!P) return;
+        var r = cutPoly(P, s, first), Q = r.hi;
+        P = r.lo;
+        if (r.on.length === 2) { root[s].push(r.on); sec(s, 1).inner.push(r.on); }
+        for (var n = 1; n < lines.length && Q; n++) {
+          var q = cutPoly(Q, s, lines[n] / mPer);
+          if (q.on.length === 2) { sec(s, n).outer.push(q.on); sec(s, n + 1).inner.push(q.on); }
+          if (q.lo) put(sec(s, n).mesh, q.lo, col);
+          Q = q.hi;
+        }
+        if (Q) put(sec(s, lines.length).mesh, Q, col);
+      });
+      if (P) put(body, P, col);
+    });
+    capCut(body, root[1]); capCut(body, root[-1]);
+    var panels = Object.keys(secs).sort().map(function (id) {
+      var q = secs[id], hy = -Infinity;
+      q.inner.forEach(function (e) { hy = Math.max(hy, e[0][1], e[1][1]); });
+      capCut(q.mesh, q.inner); capCut(q.mesh, q.outer);
+      return { side: q.side, n: q.n, hinge: isFinite(hy) ? hy * mPer : 0, mesh: q.mesh };
+    }).filter(function (q) { return q.mesh.f.length; });
+    return { hullId: hullId, body: usedOnly(body), panels: panels, lines: lines, mPer: mPer };
+  }
+  /* How far each step has gone at `t` of the whole travel, 0 to 1. Tips
+   * first: a telescoping wing draws its last section into the one inside
+   * it, and that pair into the next. Each starts when the one outboard of
+   * it is half way, and eases in and out, so nothing starts or stops dead. */
+  function wingPhase(count, i, t) {
+    var d = 2 / (count + 1), u = Math.max(0, Math.min(1, (t - (count - 1 - i) * d / 2) / d));
+    return u * u * (3 - 2 * u);
+  }
+  /* Where a section is at `t`: a point of her at (x, y) is drawn at
+   * (x cos - y sin + tx, x sin + y cos + ty), in metres. The steps in
+   * stowStep's order and its arithmetic, each as far as it has gone. */
+  function wingPose(hullId, side, n, hinge, t) {
+    var steps = STOW[hullId] || [], th = 0, tx = 0, ty = 0;
+    for (var i = 0; i < n && i < steps.length; i++) {
+      var st = steps[i], u = wingPhase(steps.length, i, t);
+      if (st.slide) { tx -= side * st.slide * u; ty += 0.04 * u; continue; }
+      var a = side * st.fold * Math.PI / 180 * u, co = Math.cos(a), si = Math.sin(a);
+      var px = side * st.at, dx = tx - px, dy = ty - hinge;
+      tx = px + dx * co - dy * si; ty = hinge + dx * si + dy * co; th += a;
+    }
+    return { ang: th, cos: Math.cos(th), sin: Math.sin(th), tx: tx, ty: ty };
+  }
+  /* Her whole mesh with her wings at `t`, as one mesh: what a suit bumps
+   * into and a walker ducks under. Never what is drawn. */
+  function wingSolid(rig, t) {
+    var out = { v: rig.body.v.slice(), f: rig.body.f.slice(), c: rig.body.c.slice() }, k;
+    for (k in rig.body) if (!(k in out)) out[k] = rig.body[k];
+    rig.panels.forEach(function (q) {
+      var p = wingPose(rig.hullId, q.side, q.n, q.hinge, t), n = out.v.length, x = p.tx / rig.mPer, y = p.ty / rig.mPer;
+      q.mesh.v.forEach(function (v) { out.v.push([v[0] * p.cos - v[1] * p.sin + x, v[0] * p.sin + v[1] * p.cos + y, v[2]]); });
+      q.mesh.f.forEach(function (f, i) { out.f.push([f[0] + n, f[1] + n, f[2] + n]); out.c.push(q.mesh.c[i]); });
+    });
+    return out;
+  }
+  /* A thing bolted to her at `x` metres out (a landing leg's hinge): how
+   * far it is carried sideways, in metres. The Runner's main legs hang
+   * from the section of wing that slides, 10.5 m out, so they ride in with
+   * it. Sideways only: the hand's breadth a section lifts to clear the
+   * one it slides into would hang her feet off the ground. A fold carries
+   * no legs, and says 0. */
+  function wingCarry(hullId, x, t) {
+    if (wingHow(hullId) !== 'in' || !(t > 0)) return 0;
+    var n = wingLines(hullId).filter(function (h) { return Math.abs(x) > h; }).length;
+    return n ? wingPose(hullId, x < 0 ? -1 : 1, n, 0, t).tx : 0;
   }
   /* Her extent, { w, h, l } in metres, of a mesh in metres. */
   function meshSize(m) {
@@ -3866,6 +4122,20 @@
     return lv;
   }
 
+  /* ONE SPACE, TWO JOBS (FLEET). A ship with a survey instrument and no
+   * second space free keeps her science station, and its seat is where the
+   * fleet is run from too. Said on the door and on the deck map. The plan
+   * itself does not change, so this is a note on it and not another plan. */
+  function shareFleet(p) {
+    if (!p || p.fleet || !p.science) return p;
+    var f = { room: p.science.room, console: p.science.console, shared: true };
+    p.science.console.label = 'Science and fleet station';
+    var r = roomById(p, p.science.room);
+    if (r) r.label = 'Science and fleet';
+    p.fleet = f;
+    if (p.decks) Object.keys(p.decks).forEach(function (k) { p.decks[k].fleet = f; });
+    return p;
+  }
   var FIT_MIN_W = { quarters: BUNK_W + 0.9, turret: 1.5, medbay: 2.0, engine: 2.4, airlock: 0 };
   var FIT_MIN_W = { quarters: BUNK_W + 0.9, turret: 1.5, medbay: 2.0, engine: 2.4, airlock: 0,
                     /* The scrubbers' 0.6 m and a 0.8 m console beside them. */
@@ -3874,9 +4144,9 @@
                      * (2026-12-19). Not in FIT_DROP: a ship has one. */
                     radio: 1.1,
                     /* A 1.4 m console and a hand's width each side. */
-                    science: 1.7 };
+                    science: 1.7, fleet: 1.7 };
   var FIT_MIN_CARGO_HW = 1.4, FIT_MIN_CARGO_L = 2.6, FIT_MIN_SPINE = 4;
-  var FIT_DROP = { science: 1, turret: 1, engine: 1, medbay: 1, quarters: 1, cargo: 1 };
+  var FIT_DROP = { fleet: 1, science: 1, turret: 1, engine: 1, medbay: 1, quarters: 1, cargo: 1 };
   var FIT_MARGIN = 0.12;
   function roomInside(fit, r, fy, x0, x1, z0, z1) {
     /* A low room (the S crawlspace) is on the cockpit's floor, `y0` over
@@ -4846,7 +5116,11 @@
     }
     if (p.science) {
       var scR = roomById(p, p.science.room), scD = doorById(p, 'science');
-      if (scR && scD) scienceRoomMesh(deckSeg(scR), pal, fy, scR, scD, p);
+      if (scR && scD) deskRoomMesh(deckSeg(scR), pal, fy, scR, scD, p.science.hw, SCIENCE_H, SCIENCE_D);
+    }
+    if (p.fleet && p.fleet.hw) {
+      var flR = roomById(p, p.fleet.room), flD = doorById(p, 'fleet');
+      if (flR && flD) deskRoomMesh(deckSeg(flR), pal, fy, flR, flD, p.fleet.hw, FLEET_H, FLEET_D);
     }
     if (p.life && !p.life.crawl) {
       var lsR = roomById(p, p.life.room);
@@ -5317,16 +5591,17 @@
     box(m, xs - 0.04, fy, zc - 0.04, xs + 0.04, fy + 0.28, zc + 0.04, pal.rib);
   }
 
-  /* THE SCIENCE STATION (SCIENCE): the shell and the lights. What is in it
-   * is consolekit.js's; without that file, a plain desk. */
-  function scienceRoomMesh(m, pal, fy, r, door, p) {
-    var top = fy + SCIENCE_H, cx = (r.x0 + r.x1) / 2, hw = p.science.hw;
+  /* THE SCIENCE STATION (SCIENCE) AND THE FLEET ROOM (FLEET): the shell and
+   * the lights. What is in them is consolekit.js's; without that file, a
+   * plain desk. */
+  function deskRoomMesh(m, pal, fy, r, door, hw, h, depth) {
+    var top = fy + h, cx = (r.x0 + r.x1) / 2;
     sideShell(m, pal, fy, r, door, top, pal.passWall, pal.passFloor);
     /* Forward of the console, so the light is on whoever sits at it and
      * not on the glass in front of them. */
     lightRun(m, [cx - 0.06, top - 0.006, r.z0 + 0.9], [cx + 0.06, top - 0.006, r.z0 + 0.9],
              [cx + 0.06, top - 0.006, r.z1 - 0.3], [cx - 0.06, top - 0.006, r.z1 - 0.3], pal.light, pal.ceil);
-    if (!global.ConsoleKit) box(m, cx - hw, fy, r.z0, cx + hw, fy + 0.8, r.z0 + SCIENCE_D, pal.console);
+    if (!global.ConsoleKit) box(m, cx - hw, fy, r.z0, cx + hw, fy + 0.8, r.z0 + depth, pal.console);
   }
 
   /* WHAT THE CREW SIT AT (2026-12-24): the bridge stations, the turret's
@@ -5363,6 +5638,15 @@
       var sr = roomById(p, p.science.room), sD = doorById(p, 'science'), sfy = fy + dyOf(sr);
       CK.lining(m, pal, { r: sr, fy: sfy, top: sfy + SCIENCE_H, door: sD, style: 'science', panes: panes(sr) });
       CK.science(m, pal, { r: sr, fy: sfy, top: sfy + SCIENCE_H, depth: SCIENCE_D, hw: p.science.hw, it: p.science.console, door: sD });
+    }
+    /* The fleet's desk in its room, or its console in the cockpit's wall,
+     * which is on the cockpit's own floor whatever the deck is at. */
+    if (p.fleet && p.fleet.hw) {
+      var fr = roomById(p, p.fleet.room), fD = doorById(p, 'fleet'), ffy = fy + dyOf(fr);
+      CK.lining(m, pal, { r: fr, fy: ffy, top: ffy + FLEET_H, door: fD, style: 'fleet', panes: panes(fr) });
+      CK.fleet(m, pal, { r: fr, fy: ffy, top: ffy + FLEET_H, depth: FLEET_D, hw: p.fleet.hw, it: p.fleet.console, door: fD });
+    } else if (p.fleet && p.fleet.cockpit) {
+      CK.fleetWall(m, pal, { side: p.fleet.side, z: p.fleet.zc, fy: fy, sideX: g.sideX, hl: FLEET_WALL.hl, d: p.fleet.d, top: fleetWallTop(g) });
     }
     return m.f.length ? m : null;
   }
@@ -6599,9 +6883,8 @@
    * seen. */
   var LIFT_UP = '!#4dff7a', LIFT_DOWN = '!#ff4d3d';
   /* The arrow is the button and carries the colour; the words round it are
-   * its placards, all in one plain white (2026-12-24, Astra: the colours
-   * are "meant for the buttons, not the text", and red text means you
-   * cannot). DOWN used to be lettered in a pale red. */
+   * its placards, all in one plain white (2026-12-24): red lettering
+   * is kept for a thing you cannot use. DOWN used to be lettered in a pale red. */
   var LIFT_TAG = '!#d8e2ea';
   function carMesh(pal, p) {
     var m = mesh(), z0 = p.carZ[0], z1 = p.carZ[1], h = CAR_H, dh = DOOR_H;
@@ -7202,12 +7485,13 @@
     meshes: meshes, frame: frame,
     stationScreen: stationScreen, STATION_SCREEN_PX: STATION_SCREEN_PX,
     lifeSupportScreen: lifeSupportScreen, LS: LS, LS_H: LS_H, RADIO: RADIO, RADIO_H: RADIO_H, CRAWL_H: CRAWL_H, HATCH_H: HATCH_H, roomById: roomById,
-    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, liftStops: liftStops, hoistStops: hoistStops, hoistY: hoistY, berthTop: berthTop, berthSend: berthSend, berthStep: berthStep, berthSecs: berthSecs, berthState: berthState, LAUNCH: LAUNCH, BERTH_NAME: BERTH_NAME, STOW: STOW, STOW_W: STOW_W, stowMesh: stowMesh, meshSize: meshSize, HOIST_SPEED: HOIST_SPEED, PLATFORM_T: PLATFORM_T, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME, STACK: STACK, STACK_NAME: STACK_NAME,
+    DECKED: DECKED, TOWER: TOWER, LIFT_SPEED: LIFT_SPEED, liftSpeed: liftSpeed, liftStops: liftStops, hoistStops: hoistStops, hoistY: hoistY, berthTop: berthTop, berthSend: berthSend, berthStep: berthStep, berthSecs: berthSecs, berthState: berthState, LAUNCH: LAUNCH, BERTH_NAME: BERTH_NAME, STOW: STOW, STOW_W: STOW_W, stowMesh: stowMesh, wingHow: wingHow, wingLines: wingLines, wingRig: wingRig, wingPhase: wingPhase, wingPose: wingPose, wingSolid: wingSolid, wingCarry: wingCarry, meshSize: meshSize, HOIST_SPEED: HOIST_SPEED, PLATFORM_T: PLATFORM_T, TRAM_SPEED: TRAM_SPEED, tramPlan: tramPlan, DECK_NAME: DECK_NAME, STACK: STACK, STACK_NAME: STACK_NAME,
     CAR_H: CAR_H, HANGAR: HANGAR,
     stationRoles: stationRoles, ROLE_NAME: ROLE_NAME, STATION_MAX: STATION_MAX,
     doorById: doorById, roomByKind: roomByKind,
     RAISED: RAISED, raisedCockpit: raisedCockpit, floorAt: floorAt,
     rampShape: rampShape, rampMesh: rampMesh, controlPost: controlPost, rampFloor: rampFloor, rampPoint: rampPoint,
+    FLEET_SMALL: FLEET_SMALL, FLEET_COCKPIT: FLEET_COCKPIT, fleetWallTop: fleetWallTop, FLEET_WALL: FLEET_WALL, shareFleet: shareFleet,
     LOCK_W: LOCK_W, LOCK_LAND: LOCK_LAND, RAMP_MAX: RAMP_MAX, RAMP_SLOPE: RAMP_SLOPE, RAMP_CUT_SLOPE: RAMP_CUT_SLOPE
   };
 

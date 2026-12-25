@@ -23,7 +23,7 @@
 
   /* Wired by main.js at boot. Unpacked to bare names so the moved code is
    * byte-for-byte the code that was tested in its old home. */
-  var refuelFromHold, milFuelFromHold, startFieldSweep;
+  var refuelFromHold, milFuelFromHold, startFieldSweep, toggleWings;
   var G, say, selectPanel, hot, navList, navTargetState, navMark, jettison,
       heldCargo, openMarket, plottedCourse, jumpCandidates, doJump, complyWithDemand,
       hailAuthority, payOutstanding, hailSelected, exitTransfer, shipDealTrade,
@@ -39,6 +39,7 @@
     navList = api.navList; navTargetState = api.navTargetState;
     navMark = api.navMark; jettison = api.jettison; heldCargo = api.heldCargo;
     refuelFromHold = api.refuelFromHold;
+    toggleWings = api.toggleWings;
     milFuelFromHold = api.milFuelFromHold;
     startFieldSweep = api.startFieldSweep;
     openMarket = api.openMarket;
@@ -3767,6 +3768,10 @@
   function drawFleetTab(ctx, pad, top, w, bottom) {
     var F = global.Fleet;
     if (!F || !F.overview) return;
+    /* Orders are given at a place aboard her (2026-12-24, fleetdesk.js). In
+     * a small ship that place is in reach of this seat, so the tab is it. */
+    if (fleetAtHand()) { drawFleetBody(ctx, pad, top + 4, Math.min(w - pad * 2, 1280), bottom - top - 4 - pad); return; }
+    var plan = global.FleetDesk ? deckMapPlan() : null, desk = plan && global.FleetDesk.where(plan);
     var ov = F.overview(G, G.sys, G.t);
     var x = pad, y0 = top + 4, pw = Math.min(w - pad * 2, 980), ph = bottom - y0 - pad;
     var y = notesPanel(ctx, x, y0, pw, ph, 'FLEET  ·  ' + (ov.ships.length + 1) + ' ship' + (ov.ships.length ? 's' : '') +
@@ -3790,6 +3795,7 @@
            '  ·  ' + f.hold, MFD_INK);
       y += 6;
     }
+    if (desk) { line('▶ To give orders, go to ' + desk.text + ', and press E.', '#ffe9a8'); y += 6; }
     if (!ov.ships.length) {
       line('You own no other ship.', MFD_DIM, true);
       line('Buy a hull at a shipyard and choose KEEP HER, and the old one stays yours: she will be listed here.', MFD_DIM);
@@ -3814,6 +3820,137 @@
                 (o.eta !== null ? '  ·  ready in ' + fmtLogAge(o.eta) : ''), '#b4f0ff')) break;
     }
     ctx.restore();
+  }
+
+  /* THE FLEET DESK (2026-12-24, fleetdesk.js): what opens at the fleet room's
+   * console, at the one in a small ship's cockpit wall, and in the FLEET
+   * tab on F5 when that console is beside the seat you are in. Your ships
+   * down one side, and what the picked one can be told down the other. */
+  function drawFleetScreen(ctx, w, bottom, ship, next) {
+    var top = modeFrame(ctx, w, bottom, 'FLEET  ·  ' + ship, fleetKeys(),
+                        'Esc or E stand up' + (next ? '   ·   Tab ' + next : ''));
+    drawFleetBody(ctx, 14, top + 6, w - 28, bottom - top - 20);
+  }
+  function fleetKeys() {
+    var u = global.FleetDesk.ui(G);
+    return u.col === 'orders' ? '↑↓ order   ·   Enter gives it   ·   ← her ships' : '↑↓ ship   ·   → or Enter her orders';
+  }
+  function drawFleetBody(ctx, x, y0, w, h) {
+    var FD = global.FleetDesk, F = global.Fleet, u = FD.ui(G), ov = F.overview(G, G.sys, G.t), list = FD.current(G, G.t);
+    var gap = 12, lw = Math.max(340, Math.min(560, Math.floor(w * 0.44))), rx = x + lw + gap, rw = w - lw - gap;
+    var CH = 7.4, lh = 15;
+    function text(s, tx, ty, col, wide, bold) {
+      ctx.font = (bold ? 'bold ' : '') + '12px ui-monospace, monospace';
+      ctx.fillStyle = col;
+      ctx.fillText(clipText(String(s), Math.max(4, Math.floor(wide / CH))), tx, ty);
+    }
+    function cond(c) { return c === null || c === undefined ? 'hull ?' : 'hull ' + c + '%'; }
+    /* A list longer than its panel: which row it starts at, so the picked
+     * one is always on it, and an arrow at whichever end has more. */
+    function more(cx, cy, up) {
+      ctx.fillStyle = '#ffe9a8'; ctx.beginPath();
+      if (up) { ctx.moveTo(cx, cy - 5); ctx.lineTo(cx + 6, cy + 3); ctx.lineTo(cx - 6, cy + 3); }
+      else { ctx.moveTo(cx, cy + 5); ctx.lineTo(cx + 6, cy - 3); ctx.lineTo(cx - 6, cy - 3); }
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.save();
+    ctx.textAlign = 'left';
+
+    /* ---- your ships ---- */
+    var y = notesPanel(ctx, x, y0, lw, h, 'YOUR SHIPS  ·  ' + (ov.ships.length + 1), u.col === 'ships') + 12, yEnd = y0 + h - 10;
+    var f = ov.flying;
+    if (f) {
+      text(f.name.toUpperCase() + '  ·  ' + f.hullName + (G.walk ? '  ·  YOU ARE ABOARD' : '  ·  YOU ARE FLYING HER'), x + 14, y, '#ffffff', lw - 28, true);
+      text(f.where + '  ·  ' + cond(f.condition), x + 14, y + lh, MFD_DIM, lw - 28);
+      y += lh * 2 + 8;
+    }
+    var slipH = ov.slips.length ? lh * Math.min(3, ov.slips.length) + 6 : 0;
+    if (!ov.ships.length) {
+      text('You own no other ship.', x + 14, y + 6, MFD_INK, lw - 28, true);
+      wrapText('Buy a hull at a shipyard and choose KEEP HER. The one you have now stays yours, and you run her from here.', Math.floor((lw - 28) / CH))
+        .forEach(function (l, i) { text(l, x + 14, y + 6 + lh * (i + 1), MFD_DIM, lw - 28); });
+    }
+    var rowH = lh * 3 + 9, fits = Math.max(1, Math.floor((yEnd - slipH - y) / rowH)), at = 0;
+    ov.ships.forEach(function (r, i) { if (r.id === u.ship) at = i; });
+    var from = Math.max(0, Math.min(at - Math.floor(fits / 2), ov.ships.length - fits));
+    for (var i = from; i < Math.min(ov.ships.length, from + fits); i++) {
+      var r = ov.ships[i], on = r.id === u.ship, ry = y - 11, rec = F.byId(G, r.id), away = FD.reach(G, rec);
+      if (on) {
+        ctx.fillStyle = u.col === 'ships' ? 'rgba(127,214,255,0.20)' : 'rgba(127,214,255,0.10)';
+        ctx.fillRect(x + 8, ry, lw - 16, rowH - 5);
+        /* The arrow says whose orders are over there. */
+        ctx.fillStyle = '#ffe9a8'; ctx.beginPath();
+        ctx.moveTo(x + lw - 13, ry + rowH / 2 - 2.5); ctx.lineTo(x + lw - 22, ry + rowH / 2 - 8.5); ctx.lineTo(x + lw - 22, ry + rowH / 2 + 3.5);
+        ctx.closePath(); ctx.fill();
+      }
+      hot(x + 8, ry, lw - 16, rowH - 5, (function (id) { return function () { FD.pick(G, id); u.col = 'ships'; }; })(r.id), 'ship');
+      text(r.name.toUpperCase() + '  ·  ' + r.hullName + (r.berthedHere ? '  ·  BERTHED HERE' : ''), x + 14, y, on ? '#ffe9a8' : away ? '#7d95a8' : '#b4f0ff', lw - 44, true);
+      text(r.where + '  ·  ' + cond(r.condition) + '  ·  ' + (r.crew ? r.crew + ' crew' : 'no crew'), x + 14, y + lh, away ? MFD_DIM : MFD_INK, lw - 44);
+      text(r.doing, x + 14, y + lh * 2, MFD_DIM, lw - 44);
+      y += rowH;
+    }
+    if (from > 0) more(x + lw - 34, y0 + 14, true);
+    if (from + fits < ov.ships.length) more(x + lw - 18, y0 + 14, false);
+    ov.slips.slice(0, 3).forEach(function (o, k) {
+      text(o.name.toUpperCase() + '  ·  ON THE SLIP at ' + o.where + (o.eta !== null ? '  ·  ready in ' + fmtLogAge(o.eta) : ''),
+           x + 14, yEnd - slipH + lh * (k + 1), '#b4f0ff', lw - 28);
+    });
+    if (overRect(x, y0, lw, h) && ov.ships.length) {
+      setScrollRegion(x, y0, lw, h, function (d) { u.col = 'ships'; FD.key(G, d > 0 ? 'arrowdown' : 'arrowup', G.t); });
+    }
+
+    /* ---- what the picked one can be told ---- */
+    var her = ov.ships[at];
+    var oy = notesPanel(ctx, rx, y0, rw, h, her ? 'ORDERS  ·  ' + her.name.toUpperCase() : 'ORDERS', u.col === 'orders') + 12;
+    if (her) {
+      text(her.hold + '  ·  ' + (her.crew ? her.crew + ' crew' : 'no crew aboard'), rx + 14, oy, MFD_INK, rw - 28);
+      oy += lh + 4;
+      if (her.berthedHere || her.partner) { text(her.command, rx + 14, oy, '#7fd6c0', rw - 28); oy += lh + 4; }
+      /* Her answer to the last thing you told her, over the orders: it is
+       * the line you look for after pressing Enter. */
+      if (u.note) {
+        wrapText(u.note.text, Math.floor((rw - 28) / CH)).slice(0, 2).forEach(function (l) { text(l, rx + 14, oy, u.note.ok ? '#7dffb0' : '#ffb86b', rw - 28, true); oy += lh; });
+        oy += 4;
+      }
+      var y1 = y0 + h - 12, sel = u.sel, rows = [], tall = 0;
+      list.forEach(function (o, k) {
+        if (o.head) rows.push({ head: o.head, h: 22 });
+        var lines = o.ok ? [o.detail] : wrapText(o.detail, Math.max(12, Math.floor((rw - 44) / CH)));
+        rows.push({ o: o, k: k, lines: lines, h: lh * (1 + lines.length) + 7 });
+      });
+      rows.forEach(function (q) { q.y = tall; tall += q.h; });
+      var room = y1 - oy, cur = rows.filter(function (q) { return q.k === sel; })[0];
+      var off = tall <= room || !cur ? 0 : Math.max(0, Math.min(tall - room, cur.y + cur.h / 2 - room / 2));
+      ctx.beginPath(); ctx.rect(rx + 4, oy - 12, rw - 8, room + 10); ctx.save(); ctx.clip();
+      rows.forEach(function (q) {
+        var qy = oy + q.y - off;
+        if (qy < oy - 13 || qy + q.h > y1 + 6) return;
+        if (q.head) { text(q.head, rx + 14, qy + 4, '#5d8fa4', rw - 28, true); return; }
+        var picked = u.col === 'orders' && q.k === sel;
+        if (picked) { ctx.fillStyle = 'rgba(127,214,255,0.20)'; ctx.fillRect(rx + 8, qy - 12, rw - 16, q.h - 3); }
+        if (q.o.ok) {
+          hot(rx + 8, qy - 12, rw - 16, q.h - 3, (function (n) { return function () { u.sel = n; FD.give(G, n, G.t); }; })(q.k), 'order');
+          ctx.fillStyle = picked ? '#ffe9a8' : '#5fb8c9'; ctx.beginPath();
+          ctx.moveTo(rx + 25, qy - 4); ctx.lineTo(rx + 17, qy - 9); ctx.lineTo(rx + 17, qy + 1); ctx.closePath(); ctx.fill();
+        }
+        text(q.o.label, rx + 32, qy, !q.o.ok ? '#ffb86b' : picked ? '#ffe9a8' : '#d8ecf4', rw - 46, true);
+        q.lines.forEach(function (l, n) { text(l, rx + 32, qy + lh * (n + 1), MFD_DIM, rw - 46); });
+      });
+      ctx.restore();
+      if (off > 0) more(rx + rw - 34, y0 + 14, true);
+      if (off + room < tall - 4) more(rx + rw - 18, y0 + 14, false);
+      if (overRect(rx, y0, rw, h) && list.length) {
+        setScrollRegion(rx, y0, rw, h, function (d) { u.col = 'orders'; u.sel = Math.max(0, Math.min(list.length - 1, u.sel + d)); });
+      }
+    }
+    ctx.restore();
+  }
+  /* On F5, is the console beside the seat you are in? (A small ship's, in
+   * her cockpit's wall.) Then the FLEET tab is that console's window. */
+  function fleetAtHand() {
+    if (!global.FleetDesk || !global.ShipDeck || G.walk || G.eva) return false;
+    var p = deckMapPlan(), wh = p && global.FleetDesk.where(p);
+    return !!(wh && wh.hand);
   }
 
   /* THE DECKS TAB (2026-12-22). Astra: "There isn't really a map posted on
@@ -3980,7 +4117,8 @@
                         : ordnance ? 'Tab panels   ·   ↑↓ charge   ·   C guard   ·   Enter launch   ·   D disarm   ·   X detonate'
                         : notes ? (NOTE ? 'Esc stops writing   ·   kept as you type'
                                         : 'Tab survey   ·   Enter writes   ·   E exports   ·   ↑↓ scroll the log')
-                        : fleetTab ? 'Tab decks   ·   read-only: to take command, walk to her hatch where she\'s berthed'
+                        : fleetTab ? (fleetAtHand() ? 'Tab decks   ·   ' + fleetKeys()
+                                                    : 'Tab decks   ·   read-only: to take command, walk to her hatch where she\'s berthed')
                         : decksTab ? 'Tab status   ·   ↑↓ or a click picks a deck   ·   the dot is where you are'
                         : survey ? 'Tab fleet   ·   Shift+M survey on/off   ·   Enter field sweep   ·   R/M/B/G/I/K/W/J layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
                              : (G.ship.docked ? 'Tab guns   ·   F4 trade   ·   ↑↓ select   ·   Del jettison'
@@ -4068,6 +4206,14 @@
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText('FITTED EQUIPMENT', pad + 10, eqY + 18);
     ctx.restore();
+    /* HER WINGS (2026-12-24), on a hull that folds them: the same switch as
+     * Shift+Y in the seat. The arrows are the way her wings will go. */
+    var how = Sim.wingHow ? Sim.wingHow(s) : null;
+    if (how) {
+      btn(ctx, pad + leftW - 110, eqY + 5, 102, 17,
+          (s.wingsFolded ? (how === 'up' ? '\u25bc' : '\u25c0\u25b6') : (how === 'up' ? '\u25b2' : '\u25b6\u25c0')) +
+          (s.wingsFolded ? ' OPEN WINGS' : ' FOLD WINGS'), toggleWings, { font: 10 });
+    }
 
     var fitted = fittedEquipment();
     ctx.save();
@@ -5304,9 +5450,18 @@
               }, wk.stopAfter !== undefined);
           return;
         }
+        if (Fleet.onStation && Fleet.onStation(rec)) {
+          /* Called to you and holding there (fleet.js COME TO ME): on no
+           * clamp, so nothing on this tab but where to send her next. */
+          var hereToo = !(rec.star && G.here && rec.star !== G.here.id);
+          row(rec.name.toUpperCase() + '  ·  ON STATION', rec.order.meet.name + (rec.starName ? ', ' + rec.starName : '') +
+              (hereToo ? '' : '  ·  order her on by FTL radio'), function () {}, true);
+          if (hereToo) sendRows();
+          return;
+        }
         if (rec.order) {
           row(rec.name.toUpperCase() + '  ·  UNDER WAY',
-              'for ' + rec.order.toName + '  ·  alongside in ' +
+              'for ' + rec.order.toName + '  ·  ' + (rec.order.meet ? 'there' : 'alongside') + ' in ' +
               fmtLogAge(Fleet.eta(rec, G.t)) +
               (rec.crew && rec.crew.length ? '  ·  ' + rec.crew.length + ' crew' : '') +
               (function () {
@@ -5496,6 +5651,8 @@
           }
         }
 
+        sendRows();
+        function sendRows() {
         var pilot = Fleet.pilotOf(rec);
         var ports = (G.sys.ports || []).filter(function (p) { return p.id !== rec.port; });
         var first = ports.length ? Fleet.canOrder(G, rec, G.sys, ports[0].id) : null;
@@ -5521,6 +5678,7 @@
                       pilot.name + ' reckons ' + fmtLogAge(r.order.cruise), 7);
                 }, !q.ok);
           })(ports[pi]);
+        }
         }
       })(mine[i]);
     }
@@ -7113,7 +7271,7 @@
   function drawGalaxyScreen(ctx, w, bottom) {
     if (!G.starMap) G.starMap = { sel: 0, list: jumpCandidates() };
     var top = modeFrame(ctx, w, bottom, 'GALAXY MAP & COURSE PLOTTER',
-              'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   V up close   ·   Enter lays in the course   ·   F8 engages');
+              'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   V views the star   ·   Enter lays in the course   ·   F8 engages');
     drawStarMap(ctx, w, bottom, top);
   }
 
@@ -12309,6 +12467,15 @@
         ctx.restore();
       }
       });   // the readout's view
+      /* VIEW STAR (2026-12-24): the selected star in the game's own star
+       * view (starviewer.js), with what your instruments can read of it
+       * from here. Outside the scrolled readout, which takes no buttons,
+       * level with the star's name. */
+      if (global.StarViewer) {
+        var vsW = 112, vsStar = plan.to;
+        btn(ctx, dx + dw - vsW - 18, dyy - 15, vsW, 20, 'VIEW STAR  V', function () { global.StarViewer.open(vsStar); },
+            { bold: true, font: 10 });
+      }
     }
 
     ctx.save();
@@ -12318,7 +12485,7 @@
      * will guess, so they get a line of their own rather than being
      * squeezed onto the end of the list keys. */
     ctx.fillText(fitText(ctx, '↑↓ or click a star · PgUp/PgDn ten · Home nearest · ' +
-                 'Enter lays in the course · F8 engages · V the star up close', pw - 48),
+                 'Enter lays in the course · F8 engages · V views the star', pw - 48),
                  px + 24, py + ph - 24);
     ctx.fillText(fitText(ctx, 'wheel or + / − zoom · drag turns · shift-drag or right-drag pans ' +
                  '· L levels · K height · C centres on you · Shift+C on the selection', pw - 48),
@@ -12432,7 +12599,7 @@
     bind: bind,
     rockOutpostRows: rockOutpostRows, drawRockOutpost: drawRockOutpost, pressRockOutpost: pressRockOutpost,
     draw: draw,
-    scannerKey: scannerKey, scannerPinned: scannerPinned, drawScienceScreen: drawScienceScreen, deckMapKey: deckMapKey, drawDecksTab: drawDecksTab, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
+    scannerKey: scannerKey, scannerPinned: scannerPinned, drawScienceScreen: drawScienceScreen, drawFleetScreen: drawFleetScreen, fleetAtHand: fleetAtHand, deckMapKey: deckMapKey, drawDecksTab: drawDecksTab, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
     scanGlobeView: scanGlobeView, intContactClash: intContactClash, INT_CONTACT_INK: INT_CONTACT_INK, SCAN_ZOOMS: ZOOMS,
     globeProject: scanGlobeProject, globeUnproject: scanGlobeUnproject,
     commsContacts: commsContacts, trackInk: trackInk, markAt: markAt, TRACK: TRACK,
