@@ -99,7 +99,7 @@ var G = global.Game, Radio = global.Radio, Save = global.Save;
 function frame() { clock += 16; var f = raf.pop(); raf.length = 0; if (f) f(clock); }
 function key(k, repeat) {
   (listeners.keydown || []).forEach(function (fn) {
-    fn({ key: k, code: k, repeat: !!repeat, preventDefault: noop, stopPropagation: noop, target: {} });
+    fn({ key: k, code: k === ';' ? 'Semicolon' : k, repeat: !!repeat, preventDefault: noop, stopPropagation: noop, target: {} });
   });
 }
 /* A press of the left button at a point on the canvas. */
@@ -114,7 +114,7 @@ function drawn() { texts.length = 0; frame(); return texts.slice(); }
 
 G.newGame('kawartha'); G.tutorial = null; G.title = null; G.menu = null;
 G.ship.credits = 100000;                      // a relay call is paid for when it connects
-function standUp() { G.walk = null; G.panel = 0; G.viewMode = 'cockpit'; key('o'); frame(); return !!G.walk; }
+function standUp() { G.walk = null; G.panel = 0; G.viewMode = 'cockpit'; key(';'); frame(); return !!G.walk; }
 function atRadio() {
   var it = G.walk.plan.items.filter(function (i) { return i.kind === 'radio'; })[0];
   if (!it) return null;

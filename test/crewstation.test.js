@@ -42,7 +42,7 @@ function ship(hull, turret, crew, docked) {
 }
 function gunner(n) { return { id: 'g' + n, name: 'Hand ' + n, role: 'gunner', rating: 3, wage: 1 }; }
 function engineer() { return { id: 'e1', name: 'Wrench', role: 'engineer', rating: 2, wage: 1 }; }
-function stand() { G.walk = null; G.station = null; G.panel = 0; G.viewMode = 'cockpit'; H.key('o'); H.frame(); return !!G.walk; }
+function stand() { G.walk = null; G.station = null; G.panel = 0; G.viewMode = 'cockpit'; H.key(';'); H.frame(); return !!G.walk; }
 function goTo(kind, role) {
   var it = G.walk.plan.items.filter(function (i) { return i.kind === kind && (!role || i.role === role); })[0];
   if (!it) return null;

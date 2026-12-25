@@ -130,7 +130,7 @@ G.walk = null; G.ship.docked = null; G.ship.dockOffset = null; G.ship.airlock = 
 var wp = W.Sim.bodyPosition(port, G.sys, G.t);
 G.ship.pos = { x: wp.x, y: wp.y, z: wp.z + 5e4 };
 if (W.Sim.bodyVelocity) G.ship.vel = W.Sim.bodyVelocity(port, G.sys, G.t);
-H.frame(); H.key('o'); H.keyup('o'); H.frame();
+H.frame(); H.key(';'); H.keyup(';'); H.frame();   // in open flight O is the decoy, ; stands you up
 if (G.walk) { G.walk.plan = lp.decks ? lp.decks.main : lp; standAt(lp, 'ramp'); }
 var shut = G.walk ? prompt(/sealed/) : null;
 check('a way out that is sealed is said in red', !!shut && shut[1] === '#ff6b5a', JSON.stringify(shut));
