@@ -422,10 +422,9 @@ the market and the system when you ask.
 
 ### Added (2026-12-24, a key for every missile mount)
 
-Astra: *"missiles, for example, should not have to be fired from a screen
-inside another menu. You could just set a key binding like mouse 3 or mouse 4 or
-mouse 5 for different types of missile mount. The keys for those mounts should
-be addressable."*
+Astra asked on 2026-12-24 for missiles to fire from the seat instead of from a
+screen inside a menu, with a key and a mouse button for each missile mount that
+the player can change.
 
 - **Each missile mount fires on its own button, from the seat.** Mouse 3, 4 and
   5 are mounts 1, 2 and 3; PgUp, PgDn and End are the same three on the
