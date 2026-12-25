@@ -3,11 +3,9 @@
  *
  *     node test/railrelease.test.js
  *
- * Astra, 2026-12-24: "during the elevator ride ... once the elevators have
- * carried them up, to like release the ship from the rail, and um, perhaps we
- * should for like landing at such stations add just a sort of glowing green
- * outline for like land your ship here, and the elevator will take you to
- * your berth", because "right now there's just a little bit too much waiting".
+ * Astra's design, 2026-12-24: the player can release the ship from the rail
+ * once the elevator has carried her up, and a glowing green outline marks
+ * where to land for the elevator to her berth. It cuts the waiting.
  *
  * Held here, for one berth of each kind at one station of every design that
  * is entered through a heavy bay:

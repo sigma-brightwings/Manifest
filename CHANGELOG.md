@@ -42,11 +42,10 @@ before they update.
 
 ### Added (2026-12-24, off the rail at the top of the lift, and a place to land)
 
-Astra: "once the elevators have carried them up, to like release the ship
-from the rail", and "just a sort of glowing green outline for like land your
-ship here, and the elevator will take you to your berth", because "right now
-there's just a little bit too much waiting, as much as I like the realism of
-the station transport system".
+Astra's design: a pilot can take the ship off the rail once the elevator has
+carried her up, and a glowing green outline shows where to land for the
+elevator to her berth. It cuts the waiting and keeps the station's transport
+as it is.
 
 - U on the rail out of a station lets go of the ship as soon as there is
   somewhere to let go: at the top of the lift at a ring, in the launch bay

@@ -9838,9 +9838,8 @@
     return true;
   }
 
-  /* LAND HERE (2026-12-24). Astra: "for like landing at such stations add just
-   * a sort of glowing green outline for like land your ship here, and the
-   * elevator will take you to your berth."
+  /* LAND HERE (2026-12-24). Astra's design: a glowing green outline marks
+   * where to land, and the elevator takes her to her berth from there.
    *
    * Where a cleared pilot flying in by hand is to put her down: the stand of
    * the bay whose doors are hers, and whether it is her berth or the lift to
@@ -9923,11 +9922,9 @@
     return null;
   }
 
-  /* LET GO ONCE THE LIFT IS UP (2026-12-24). Astra: "allow the player to like
-   * once they're in like once the elevators have carried them up, to like
-   * release the ship from the rail ... because right now there's just a
-   * little bit too much waiting, as much as I like the realism of the station
-   * transport system."
+  /* LET GO ONCE THE LIFT IS UP (2026-12-24). Astra's design: the player can
+   * release the ship from the rail once the elevator has carried her up, to
+   * cut the waiting without losing the ride.
    *
    * The moment on the arrival's clock from which a departure is safely the
    * pilot's: she is on the heavy bay's stand, in the lock, over or outside

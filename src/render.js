@@ -9114,8 +9114,8 @@
     }
   }
 
-  /* LAND HERE (2026-12-24). Astra: "just a sort of glowing green outline for
-   * like land your ship here, and the elevator will take you to your berth."
+  /* LAND HERE (2026-12-24). Astra's design: a glowing green outline marks
+   * where to land, and the elevator takes her to her berth from there.
    *
    * Laid on the deck of the bay a cleared pilot is to put her down in
    * (Sim.landingMark says where, which way round and how big she is): her own

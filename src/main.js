@@ -4211,9 +4211,9 @@
                 '." U again and the rail lets you go there'
               : 'Undocked from ' + left.name + '  (T to re-target)', 6);
           } else if (Sim.arrivalActive(G.ship)) {
-            /* U ON THE RAIL ASKS IT TO LET GO (2026-12-24). Astra: "allow the
-             * player to ... once the elevators have carried them up, to like
-             * release the ship from the rail". On the way out only: on the way
+            /* U ON THE RAIL ASKS IT TO LET GO (2026-12-24). Astra's design:
+             * the player can release the ship from the rail once the elevator
+             * has carried her up. On the way out only: on the way
              * in there is nowhere to let go that is not somebody's lift. */
             var lets = Sim.railFreeIn(G.ship, G.sys, G.t), rp = G.sys.byId[G.ship.arrival.port];
             if (lets === null) {
