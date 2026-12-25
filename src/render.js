@@ -13718,6 +13718,33 @@
     DECK[key] = z;
     return z;
   }
+  /* How far under a point the floor drawn there is, in radii, or null: the
+   * shell and the interior's own laid floors, which the solid hull leaves out
+   * (Sim.layBy, 2026-12-24). A walk over every face, for a search and not for
+   * a frame. */
+  function floorUnder(role, x, y, z) {
+    var lib = libPort(role), best = null;
+    if (!lib) return null;
+    [lib.shell, lib.interior].forEach(function (m) {
+      if (!m || !m.f) return;
+      for (var i = 0; i < m.f.length; i++) {
+        var t = m.f[i], a = m.v[t[0]];
+        for (var j = 1; j + 1 < t.length; j++) {
+          var b = m.v[t[j]], c = m.v[t[j + 1]];
+          if ((a[0] < x && b[0] < x && c[0] < x) || (a[0] > x && b[0] > x && c[0] > x) ||
+              (a[1] < y && b[1] < y && c[1] < y) || (a[1] > y && b[1] > y && c[1] > y)) continue;
+          var d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+          if (Math.abs(d) < 1e-14) continue;
+          var u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d;
+          var w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d;
+          if (u < 0 || w < 0 || u + w > 1) continue;
+          var h = z - (a[2] + u * (b[2] - a[2]) + w * (c[2] - a[2]));
+          if (h > 0 && (best === null || h < best)) best = h;
+        }
+      }
+    });
+    return best;
+  }
   /* How far the stand of a high wall door is moved in from its box (see
    * berthDeckJob), [dx, dy] in radii, or null for every other berth. */
   var STAND_IN = {};
@@ -24683,7 +24710,7 @@
     routeLegClear: routeLegClear,
     routeLegClearOffSeat: routeLegClearOffSeat,
     axialRouteJob: axialRouteJob, legAxial: legAxial,
-    berthDeck: berthDeck,
+    berthDeck: berthDeck, floorUnder: floorUnder,
     carriageFor: carriageFor,
     berthBoom: berthBoom,
     boomLimit: boomLimit,

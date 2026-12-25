@@ -57,6 +57,10 @@ ships to pass by a docked L-size ship."
   to the side and up to 470 m at the rings. At 20 of those it is room for a
   Meridian or a Leviathan and a squeeze for the Capital. Four do not (a small spine, a
   small yard's two, one large cylinder), and there she stands where she did.
+- She stands on the floor that is drawn there, found anew where it steps up or
+  down, and has room to be turned every way, not only the six the search first
+  asked about. Where the middle took the Carrier, the new place is one that
+  takes her too if there is one.
 - Ships bound for a small berth go through the middle as before.
 - A heavy ship leaves such a bay on the rail, where a plain undock used to push
   her straight out from her stand.

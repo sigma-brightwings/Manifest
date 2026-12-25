@@ -104,6 +104,16 @@ all.forEach(function (s) {
 check('she can turn all the way round there and touch nothing', !walls.length, walls.join('; '));
 check('her own way in and out touches nothing', !blocked.length, blocked.join('; '));
 
+/* On the floor that is drawn, at the height every stand is over its deck. */
+const floats = [];
+all.forEach(function (s) {
+  if (!Sim.layBy(s.p, s.E)) return;
+  const r = s.p.radius, off = Gen.berthOffset(s.p, s.E), mid = Gen.berthOffset(s.p, s.E, true);
+  const stand = (mid.z - R.berthDeck(s.m, s.E)) * r, q = R.floorUnder(s.m, off.x, off.y, off.z);
+  if (q !== null && q * r < 0.12 && (q * r < stand - 0.001 || q * r > stand + 0.012)) floats.push(name(s) + ' ' + (q * r * 1e3).toFixed(1) + ' for ' + (stand * 1e3).toFixed(1));
+});
+check('she stands on the floor drawn there, not in it and not over it', !floats.length, floats.join('; '));
+
 /* ---- 3. THE BERTH IS THERE, AND THE WAY THROUGH IS NOT --------------------- */
 console.log('--- the stand, the rail, the clamps and the mark go with the berth ---');
 const stand = [], ends = [], clamps = [], mark = [], middle = [], onLift = [], doors = [], drift = [];

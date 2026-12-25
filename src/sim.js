@@ -7842,6 +7842,9 @@
   var LAY_LANE = 0.0305;           // km each side of the way through: the Tanker's 41 m and 10 m clear
   var LAY_STOP = 0.042;            // and round the stop in the middle, where a ship may turn: her corners and 10 m
   var LAY_MAX = 0.34, LAY_STEP = 0.01;   // km from the middle
+  var LAY_LONGEST = { w: 0.098, h: 0.100, l: 0.300, rise: 0 };   // the Carrier: too long to be planned for, not to be shut out
+  var LAY_TRIES = 8;
+  var LAY_STEP_DOWN = 0.012;       // km up or down from the middle's deck: a step, not another floor
   var LAY = {}, layCount = 0;
   function layKey(port, i) {
     var R = global.Render, Gen = global.Gen;
@@ -7922,19 +7925,29 @@
         return x > box.min[0] - g && x < box.max[0] + g && y > box.min[1] - g && y < box.max[1] + g;
       });
     };
-    /* How far down the deck is, straight under a point: the highest of what
-     * is under her middle and her ends, so a stand is never sunk in it. */
+    /* How far down the floor is that is DRAWN there, straight under a point:
+     * the highest of what is under her middle and her ends, so a stand is
+     * never sunk in it. Not portSegmentHit: that asks the solid hull, and a
+     * bay's laid floor is its interior's, 6 to 18 m over the hull's own. */
     var DROP = 0.12;
     var deckUnder = function (at, half) {
       var best = null;
       [0, half, -half].forEach(function (u) {
-        var x = at.x + c * u / r, y = at.y + s * u / r;
-        var q = R.portSegmentHit(role, [x, y, at.z], [x, y, at.z - DROP / r], shut);
-        if (q && (best === null || q.t * DROP < best)) best = q.t * DROP;
+        var q = R.floorUnder(role, at.x + c * u / r, at.y + s * u / r, at.z);
+        if (q !== null && q * r < DROP && (best === null || q * r < best)) best = q * r;
       });
       return best;
     };
-    var down0 = deckUnder(st, 0);
+    /* In the middle the stand's own deck (berthDeck), which at a ring is the
+     * top of the lift. */
+    var dk0 = R.berthDeck ? R.berthDeck(role, i) : null, down0 = typeof dk0 === 'number' ? (st.z - dk0) * r : null;
+    /* Could the longest hull ride in to the middle? (LAY is empty here, so
+     * this asks about the berth where it always was.) */
+    LAY[key] = null;
+    var longFits = railClears(port, i, LAY_LONGEST), second = null, tries = 0;
+    delete LAY[key];
+    forgetRail(port, i, role);
+    yield 0;
     var ways = off.vertical ? [[-s, c], [s, -c], [c, s], [-c, -s]] : [[-s, c], [s, -c]];
     for (var hi = 0; hi < LAY_HULLS.length; hi++) {
       var H = LAY_HULLS[hi], most = LAY_MAX, from = LAY_STEP * 4;
@@ -7950,23 +7963,32 @@
         if (!clear) continue;
         var at = { x: st.x + dx / r, y: st.y + dy / r, z: st.z };
         if (onCar(at, H) || R.portSegmentHit(role, [st.x, st.y, st.z], [at.x, at.y, at.z], shut)) continue;
-        /* The deck there may be a step up or down from the middle's, which
-         * at a ring is the top of the lift. */
-        var down = down0 !== null ? deckUnder(at, H.l / 2) : null;
-        if (down !== null && Math.abs(down - down0) < 0.03) at.z -= (down - down0) / r;
-        for (var k2 = 0; k2 < 6 && clear; k2++) if (outlineHits(role, at, a0 + k2 * Math.PI / 6, H, r, shut)) clear = false;
+        /* All the way round: her bow is narrower than her stern, so a heading and
+         * its opposite are two questions. */
+        for (var k2 = 0; k2 < 12 && clear; k2++) if (outlineHits(role, at, a0 + k2 * Math.PI / 6, H, r, shut)) clear = false;
         if (!clear) continue;
+        /* On the floor, which may be a step up or down from the middle's;
+         * a floor a long way down is a hole beside the bay, not a berth. */
+        var down = down0 !== null ? deckUnder(at, H.l / 2) : null;
+        if (down !== null) {
+          if (Math.abs(down - down0) > LAY_STEP_DOWN) continue;
+          at.z -= (down - down0) / r;
+        }
         yield 0;
         var place = { x: at.x - st.x, y: at.y - st.y, z: at.z - st.z, km: d, hull: hi };
         forgetRail(port, i, role);
         LAY[key] = place;
-        var ok = railClears(port, i, H);
+        var ok = railClears(port, i, H), longToo = ok && (!longFits || railClears(port, i, LAY_LONGEST));
         delete LAY[key];
         forgetRail(port, i, role);
-        if (ok) return place;
+        if (longToo) return place;
+        /* Room to stand, but the Carrier could get to the middle and could
+         * not get here: look a little further for a place that takes both. */
+        if (ok && !second) second = place;
+        if (ok && ++tries >= LAY_TRIES) return second;
       }
     }
-    return null;
+    return second;
   }
   /* Her own doors stand open for her; every other one is shut. */
   function railDoors(port, berth, path) {
