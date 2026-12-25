@@ -63,8 +63,8 @@
   /* ---- sizes ------------------------------------------------------------ */
   var EYE = 1.65;              // m, standing eye height
   var RADIUS = 0.3;            // m, how close you can stand to a wall
-  /* THE PACE (2026-12-23). Astra: "in many places it feels like walk is
-   * like a slow walk, and run is at walking pace". They were 1.7 and 3.6,
+  /* THE PACE (2026-12-23). Astra found that in many places walking feels
+   * like a slow walk, and running is at walking pace. They were 1.7 and 3.6,
    * true to a person and wrong for a screen: with no body to feel and a
    * narrow view, a true walk reads as a stroll, and a station's spine is
    * a couple of hundred metres. */
