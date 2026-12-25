@@ -40,6 +40,36 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-25, flown in and out by hand, and nothing shuts on her)
+
+Astra's design: the approach and the way out can both be flown by hand, with
+the green outline as the place to land for the elevator to a deeper berth; and
+a rail that takes hold of the ship and moves her knows what she can hit.
+
+- A station you are cleared into leaves you to fly in. With a berth asked for,
+  or one press of T, it used to take the ship as soon as she was slow within a
+  few kilometres, so the outline was never reached. Now the port says she is
+  yours to fly in, the docking panel says what to land on, and T has them bring
+  you in. The autopilot, and a ship that turns up without a clearance, are
+  taken in as before.
+- Station doors no longer shut on a ship on the rail. On 161 of 874 rides
+  measured a leaf ran through her, for a second at most hulls and up to six at
+  the Capital, the Crawler and the Carrier; now none does. The ride itself is
+  no longer and stops where it did.
+- A ship too long for the lock she is docked in (the Carrier at most stations,
+  the Capital and the Crawler at two) keeps the doors she is lying in open.
+- The inner gate a ride opened for you no longer shuts and opens again as you
+  dock.
+- She goes round the corners of the ride on a curve. All her speed used to
+  swing to the new direction in one frame, by up to 196 m/s; the most it now
+  changes in a frame is about 28 m/s, and the curves are kept clear of the
+  walls.
+- A station's walls are felt where they are drawn. Its frame leaned a little
+  with the shape of its orbit, which put them up to 21 m out at the rim of a
+  large one.
+
+**Saves:** nothing stored changes.
+
 ### Changed (2026-12-24, room to pass a docked L ship)
 
 Astra's rule: ships using a station's L-size bay entrance can always get past
@@ -128,8 +158,6 @@ way she is travelling, and her own thrusters are seen to turn her.
   it. It rides with the lift.
 - A long hull waits for the outer doors with her bow clear of them. She used
   to wait where a 25 m ship would, with the rest of her through the leaves.
-- Not fixed, and known: a Capital, Crawler or Carrier is longer than the lock
-  of some stations' heavy bays, and the doors close across her.
 
 **Saves:** nothing stored changes. A big hull docked in a berth she could not
 have been carried to stays there until she next leaves.

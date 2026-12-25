@@ -194,6 +194,33 @@ check('no leaf is in her on the way in or out', !inDoor.length, inDoor.join(', '
 check('and the gates still run, never jump', !jumps.length, jumps.join(', '));
 check('a hull longer than the lock keeps the doors she is lying in open, and no other does', !parked.length && heldOpen > 0, heldOpen + ' lying across' + (parked.length ? ': ' + parked.join(', ') : ''));
 
+/* ---- ROUND THE CORNERS ------------------------------------------------------
+ * How much of her speed changes between two frames of a ride. It was up to
+ * 196 m/s, at every corner that is not a lift. */
+console.log('--- she goes round a corner, not from one line to the next ---');
+const jolts = [];
+let most = 0;
+places.forEach(function (q) {
+  const p = q.p, bs = Sim.portBasis(p, q.sys, 0), n = (Gen.modelledBerths(p) || []).length;
+  for (let b = 0; b < n; b++) {
+    if (!Sim.arrivalPath(p, b)) continue;
+    const tot = Sim.arrivalTotal(p, b);
+    let at = null, vel = null, worst = 0;
+    for (let t = 0; t <= tot; t += 1 / 30) {
+      const z = Sim.arrivalPose(p, q.sys, 0, b, t), x = V.sub(z.pos, bs.entrance.pos);
+      if (at) {
+        const v = V.scale(V.sub(x, at), 30);
+        if (vel) worst = Math.max(worst, V.dist(v, vel) * 1e3);
+        vel = v;
+      }
+      at = x;
+    }
+    most = Math.max(most, worst);
+    if (worst > 45) jolts.push(q.m + ' b' + b + ' ' + worst.toFixed(0));
+  }
+});
+check('no jolt between frames', !jolts.length, 'most ' + most.toFixed(0) + ' m/s' + (jolts.length ? '; ' + jolts.join(', ') : ''));
+
 /* ---- THE FRAME IS SQUARE --------------------------------------------------- */
 let lean = 0;
 G.sys.ports.forEach(function (p) {
