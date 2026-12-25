@@ -10316,10 +10316,13 @@
     var skip = padReleaseAt(port, mark.berth), basis = portBasis(port, sys, t);
     var pose = skip !== null && basis ? shipArrivalPose(ship, port, sys, t, mark.berth, skip) : null;
     if (!pose) return false;
-    var turn = Math.abs(wrapAngle(Math.atan2(V.dot(pose.fwd, basis.north), V.dot(pose.fwd, basis.east)) -
-                                  Math.atan2(V.dot(ship.fwd, basis.north), V.dot(ship.fwd, basis.east))));
+    /* Which way round is settled here, once. Landed exactly backwards it is
+     * as far one way as the other, and asked again every frame she shook
+     * between the two. */
+    var by = wrapAngle(Math.atan2(V.dot(pose.fwd, basis.north), V.dot(pose.fwd, basis.east)) -
+                       Math.atan2(V.dot(ship.fwd, basis.north), V.dot(ship.fwd, basis.east))), turn = Math.abs(by);
     var lead = Math.max(1, turn > 0.035 ? turnTime(turn, railHull(ship, port)) : 0);
-    ship.arrival = { port: port.id, berth: mark.berth, at: t, lead: lead, skip: skip,
+    ship.arrival = { port: port.id, berth: mark.berth, at: t, lead: lead, skip: skip, by: by,
                      from: toPortFrame(basis, V.sub(ship.pos, pose.pos)), fromFwd: toPortFrame(basis, ship.fwd), via: null,
                      entry: mark.at, dur: lead + arrivalRideTime(ship, port, mark.berth) - skip };
     ship.thrust = V.zero();
@@ -10616,8 +10619,8 @@
         /* Taken up off the deck she was landed on: turned on the level, by
          * her own jets, the short way round (liftFromMark). */
         if (skip) {
-          var q0 = ship.arrival.fromFwd, h1 = Math.atan2(V.dot(pose.fwd, basis.north), V.dot(pose.fwd, basis.east));
-          var by = wrapAngle(h1 - Math.atan2(q0.n, q0.e)), x = el / lead, hNow = h1 - by * (1 - ease(x));
+          var h1 = Math.atan2(V.dot(pose.fwd, basis.north), V.dot(pose.fwd, basis.east));
+          var by = ship.arrival.by || 0, x = el / lead, hNow = h1 - by * (1 - ease(x));
           pose.fwd = V.norm(V.addScaled(V.scale(basis.east, Math.cos(hNow)), basis.north, Math.sin(hNow)));
           pose.up = V.clone(basis.up);
           pose.right = V.norm(V.cross(pose.fwd, pose.up));
