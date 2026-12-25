@@ -167,6 +167,39 @@ enforced as well.
 
 Saves are untouched.
 
+### Changed (2026-12-24, the Carrier: 275 m, one lift, a parked ship and a command section)
+
+Astra decided on 2026-12-24 that the Carrier keeps her second M hull, because
+she is a carrier, and that she is also the ship for running a fleet from.
+
+- **The Carrier is 275 m** (300 m in 1.9.0). That is the shortest she can be and
+  still have a launch deck and stowage tall enough for the Corsair Runner, the
+  tallest M hull. Her decks all still fit; deck 03 sits 0.4 m over her hangar
+  deckhead now. Her ramp's drop was measured again.
+- **One launch lift, Berth 1.** Where the aft lift was, stowage has **Parking**:
+  her second M hull stands there. She still carries two M hulls.
+- **Getting the parked ship out.** The stowage console by the hoist's aft gate
+  moves a ship between Berth 1's platform and parking, about 33 s along the
+  hall. It works only while Berth 1's platform is down and still, and only into
+  the empty place. Then the platform takes her up to the launch deck in about
+  8 s. With both places full, Berth 1's ship has to leave first: a ship given
+  fleet orders leaves her. Launching through the launch doors is still not
+  built.
+- **Her command section**, over parking. On the launch deck's level, through a
+  door in the gallery's aft bulkhead: the **fleet plot** (its table is her
+  fleet room's desk: E there opens the fleet desk, stood at the table, and the
+  stopgap fleet console in her cockpit is gone) and the **briefing room** (its board
+  opens MISSIONS). Up a stair, a new **flag deck**: **survey & signals** (its
+  console opens SURVEY) and the **flag lounge**, with windows in her port side.
+  No lift stops at the flag deck. Her FTL radio stays in her radio room.
+- The hoist's panel names its aft gate **Fleet command** on the launch deck and
+  **Parking** in stowage.
+- `src/shipdeck.js launchBay, commandSection, fleetConsole, stowState, FLEET_OWN`,
+  `navaldeck.js NAVAL.carrier`, `render.js TRUE_LEN, berthCraft`.
+
+**Saves:** a Carrier career loads. She is 25 m shorter, and if two of your
+M hulls were aboard, one is now in parking.
+
 ### Changed (2026-12-24, room to pass a docked L ship)
 
 Astra's rule: ships using a station's L-size bay entrance can always get past
@@ -466,9 +499,9 @@ For the hulls with no space for one, Astra chose a console instead.
 - **Cost:** nothing per frame but the furniture's own faces, in the mesh her
   other consoles are in. Finding the space is done once for each layout and
   remembered. The order list is worked out once a second while it is open.
-- **For whoever builds the Carrier's plot room:** any `station` item with the
-  role `fleet` opens the desk. Take `carrier` out of `FLEET_COCKPIT`
-  (shipdeck.js) when hers is in.
+- **The Carrier's plot room** is in now (her 275 m command section): her
+  fleet plot's table is a `station` item with the role `fleet`, and she has
+  left `FLEET_COCKPIT` for `FLEET_OWN` (shipdeck.js).
 - **Saves:** nothing is saved, and nothing changes. An older career has the
   room the next time she is boarded.
 - **Tests:** `test/fleetdesk.test.js`, in the ships group.

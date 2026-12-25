@@ -54,7 +54,10 @@ Object.keys(C.HULLS).forEach(function (id) {
     var at = car ? [0, (car.z0 + car.z1) / 2] : [p.spawn.x, p.spawn.z];
     dp.doors.forEach(function (q) { q.open = 1; q.shut = false; });
     var N = 0.1, seen = {}, q = [[Math.round(at[0] / N), Math.round(at[1] / N)]], hit = false, n = 0;
-    while (q.length && !hit && n++ < 300000) {
+    /* The Carrier's plot is off her launch deck, 80 m and more from her
+     * lift across her hangar bays: her deck takes more of the search. */
+    var budget = p.launch ? 4000000 : 300000;
+    while (q.length && !hit && n++ < budget) {
       var c = q.pop(), key = c[0] + ',' + c[1];
       if (seen[key]) continue;
       seen[key] = 1;
@@ -81,12 +84,14 @@ Object.keys(C.HULLS).forEach(function (id) {
 });
 function all(k) { return Object.keys(got).filter(function (id) { return got[id].slice(0, 6).every(function (x) { return x === k; }); }); }
 check('every hull has somewhere to run the fleet from, however she is fitted', !none.length, none.slice(0, 4).join(', ') || undefined);
-check('the small ones, the Capital and (until her plot room) the Carrier: a console in the cockpit',
-      all('cockpit').sort().join() === 'bollard,capital,carrier,fighter,talon,wren', all('cockpit').join(', '));
+check('the small ones and the Capital: a console in the cockpit',
+      all('cockpit').sort().join() === 'bollard,capital,fighter,talon,wren', all('cockpit').join(', '));
 /* The Sump and the Heavy Tug have the room, and give it up to a turret's
  * position: with both, either would lose her hold. */
 var other = Object.keys(C.HULLS).filter(function (id) { return all('cockpit').indexOf(id) < 0; });
-check('every other hull has the room', other.length === 17 && other.every(function (id) { return got[id].slice(0, 3).join() === 'room,room,room'; }), other.length + ' of ' + Object.keys(C.HULLS).length);
+/* The Carrier's is her fleet plot, in her command section (2026-12-24,
+ * shipdeck.js commandSection), so she is one of them. */
+check('every other hull has the room', other.length === 18 && other.every(function (id) { return got[id].slice(0, 3).join() === 'room,room,room'; }), other.length + ' of ' + Object.keys(C.HULLS).length);
 var gives = other.filter(function (id) { return got[id][3] !== 'room'; });
 check('and keeps it with a turret fitted, but for two whose hold it would cost', gives.sort().join() === 'heavytug,sump' && gives.every(function (id) { return got[id][3] === 'cockpit'; }), gives.join(', '));
 check('nothing of it stands outside her', !lost.length, lost.slice(0, 4).join(', ') || undefined);
@@ -106,7 +111,8 @@ Object.keys(C.HULLS).forEach(function (id) {
       var s = SD.roomById(a, r.id);
       if (r.kind !== 'passage' && (!s || (s.x1 - s.x0) * (s.z1 - s.z0) < (r.x1 - r.x0) * (r.z1 - r.z0) - 0.05)) worse.push(id + ' ' + r.id);
     });
-    if (b.fleet) worse.push(id + ' was not planned without');
+    /* Her command section's plot is part of her decks, asked for or not. */
+    if (b.fleet && !b.fleet.own) worse.push(id + ' was not planned without');
   });
 });
 check('and it takes no other room, nor any of one', !worse.length, worse.slice(0, 5).join(', ') || undefined);

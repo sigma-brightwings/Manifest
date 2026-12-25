@@ -326,16 +326,15 @@
    },
    "carrier": {
     "id": "carrier",
-    "len": 300,
+    "len": 275,
     "at": [
-     29.4,
-     20.5,
-     40.66
+     26.95,
+     18.79,
+     37.27
     ],
-    "ground": -50.099999999999994,
-    "drop": 25.569999999999993,
-    "dropRoom": 25.75,
+    "ground": -45.925,
+    "drop": 24.235,
+    "dropRoom": 24.25,
     "tower": true
-   }
-  };
+   }  };
 })(typeof window !== 'undefined' ? window : globalThis);
