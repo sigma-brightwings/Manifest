@@ -68,10 +68,30 @@ place of windows; the holes in her skin beside the ramp are filled; the
 rail through a station carries her nose first, past a docked L ship, and
 `U` lets go of it at the top of the lift, with a green outline to land on
 when you come in by hand; stations build about three times faster than in
-1.9.0; and the desktop game says so when Windows has put it on the slower
-graphics chip.
+1.9.0; the desktop game says so when Windows has put it on the slower
+graphics chip; and the browser and the desktop app now refuse any connection
+to an outside address, so the game can reach nothing but its own files.
 The full notes follow, as they were written. None of this release has been
 played on the Crawler yet.
+
+### Security (2026-12-25, the game reaches nothing but its own files)
+
+Astra wants players to be able to trust what they run: the game takes
+nothing from outside its own files and sends nothing off the player's computer.
+A check of every shipped script found that already true. Now it is
+enforced as well.
+
+- The game page tells the browser to refuse any request to another address,
+  and to run no script from one.
+- The desktop app refuses the same requests itself, and refuses the camera,
+  microphone, location and notifications without asking.
+- The launcher's test button takes only a plain group name, and the local
+  test server no longer answers for a neighbouring folder whose name starts
+  the same. Neither could be reached from the released game.
+- The README says what the game can reach, and what has not been checked.
+- `test/offline.test.js` holds all of it, and CLAUDE.md has it as a rule.
+
+Saves are untouched.
 
 ### Changed (2026-12-24, room to pass a docked L ship)
 
