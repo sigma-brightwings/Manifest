@@ -2139,8 +2139,10 @@
   }
 
   /* An acceleration in km/s^2 as a pilot reads it: mm/s^2 for a wind,
-   * m/s^2 if it ever got that far. */
+   * m/s^2 if it ever got that far. A magnetar's storm at close quarters
+   * gets past any figure worth printing, like its dose (Stellar.rateText). */
   function fmtWindAcc(a) {
+    if (!(a < 1)) return 'over 1 km/s²';
     var mm = a * 1e6;
     return mm >= 1000 ? (mm / 1000).toFixed(2) + ' m/s²' : mm.toFixed(mm < 10 ? 2 : 1) + ' mm/s²';
   }
@@ -2174,7 +2176,7 @@
       if (calls[c.id]) continue;
       calls[c.id] = G.t;
       say((c.giant ? 'GIANT FLARE STORM' : 'PARTICLE STORM') + ' INBOUND from ' + (c.star.name || 'the star') +
-          '  —  arrives in ' + fmtTime(c.eta) + ', peak ' + c.peak.toFixed(c.peak < 1 ? 2 : 1) + ' P' +
+          '  —  arrives in ' + fmtTime(c.eta) + ', peak ' + St.fluxText(c.peak) +
           '  ·  dock, or get out of its path. A shield takes most of it, never all.', 10);
       HOOKS.sound('warn');
     }
@@ -2192,7 +2194,7 @@
        * call reads the fraction off the ship rather than off a constant. */
       var upNow = s.shield && s.shieldHp > 0;
       var leakNow = St.SHIELD_LEAK / (St.braceOf ? St.braceOf(s) : 1);
-      say('IN THE STORM  —  ' + st.flux.toFixed(st.flux < 1 ? 2 : 1) + ' P' +
+      say('IN THE STORM  —  ' + St.fluxText(st.flux) +
           (upNow ? '  ·  shield taking it, ' + Math.round(leakNow * 100) + '% getting through' : '  ·  no shield: all of it is getting through') +
           '  ·  clear in ' + fmtTime(st.left), 8);
       HOOKS.sound('warn');
@@ -10107,6 +10109,9 @@
     G.warpCap = maxDt / Math.max(dtReal, 1e-3);
     G.physicsLimited = false;
     G.impactWarning = null;
+
+    /* The pad you are using is yours until you have cleared it. */
+    if (!G.paused) Sim.holdPads(G.ship, G.sys, G.t);
 
     if (!G.paused && Sim.towActive(G.ship)) {
       /* ON THE CABLE. Carried like an arrival, but compressed like a long
@@ -25560,6 +25565,8 @@
           if (Render.standsOf) Render.standsOf(b);
           Render.drawStationModel(ctx, cam, frame, b.seaPlatform ? Render.SEA_MESH_SCALE : b.radius, sun, model, b.color,
                                   stationDoors(b), indoors ? shipSection(b) : null);
+          /* And what is carrying her through it (berthrail.js, 2026-12-24). */
+          if (!b.surface) drawRideRail(ctx, cam, frame, b, sun, indoors || !!cut);
           /* Where it has been shot (scars.js): from outside only. */
           if (!indoors && b.scars && b.scars.length) drawPortScars(ctx, cam, frame, b);
           /* A city site's town, where this port's seed put it (Render.citySpot).
@@ -25881,6 +25888,76 @@
    * saves nor needs to: a door caught halfway when you quit is a door that
    * should be wherever your clearance says it is when you come back. */
   var DOOR_SECONDS = 12;
+
+  /* ---- WHAT CARRIES HER IN AND OUT (2026-12-24) ----------------------------
+   * The track
+   * and the carriage for the way she is on (berthrail.js), built when a
+   * ride at a station starts and kept until she is on another or has left:
+   * let go inside, or parked at the end of it, the track is still there and
+   * the carriage is where she got off it. One at a time, hers; the last
+   * one's video memory goes back when the next is built. */
+  var rideRail = null;
+  function dropRideRail() {
+    var k = rideRail && rideRail.kit, GLW = global.GLWorld;
+    if (k && GLW && GLW.releaseMesh) {
+      [k.track, k.deck, k.bogie, k.jacks].concat(k.stretches.map(function (s) { return s.arms; })).forEach(function (m) { if (m) GLW.releaseMesh(m); });
+    }
+    rideRail = null;
+  }
+  var RAIL_BUDGET_MS = 3;
+  function* rideRailJob(ship, port, t, berth) {
+    var way = yield* Sim.rideWayJob(ship, port, G.sys, t, berth);
+    return way ? yield* Render.berthRailJob(Render.portModelFor(port), port.radius, ship, way) : null;
+  }
+  /* A lift has her: the ride's own leg, or a transfer's car, from when it
+   * takes her to when she is off it. */
+  function onLift(p) {
+    return !!p && (p.legId === 'board' || p.legId === 'lift' || p.legId === 'pad' || p.ride === 'board' || p.ride === 'ride' || p.ride === 'alight');
+  }
+  function drawRideRail(ctx, cam, frame, port, sun, inside) {
+    if (!Render.berthRail || !Sim.rideWay || !glLive()) return;
+    var s = G.ship, a = s && s.arrival, riding = !!(a && a.port === port.id), berth = riding ? a.berth : null, marked = false;
+    /* FLOWN IN BY HAND: she is cleared for a berth a lift goes to, and will
+     * be taken there from the green outline (Sim.landingMark), so the
+     * carriage is waiting on it before she sets down. */
+    if (!riding && s && !s.docked && Sim.landingMark && Combat.isCleared && Combat.isCleared(G, port)) {
+      var mark = Sim.landingMark(s, port);
+      if (mark && mark.lift) { berth = mark.berth; marked = true; }
+    }
+    if (berth !== null) {
+      var key = [port.id, Render.portModelFor(port), berth, s.hullId, s.lengthKm || 0].join('|');
+      if (!rideRail || rideRail.key !== key) {
+        dropRideRail();
+        rideRail = { key: key, port: port.id, at: null, kit: null, job: rideRailJob(s, port, G.t, berth) };
+      }
+      /* Built over a run of frames, RAIL_BUDGET_MS of it in each: a long way
+       * is a tenth of a second's work, and she is still coming in from
+       * outside the doors while it is done. */
+      if (rideRail.job) {
+        var t0 = performance.now(), o;
+        do { o = rideRail.job.next(); } while (!o.done && performance.now() - t0 < RAIL_BUDGET_MS);
+        if (o.done) { rideRail.job = null; rideRail.kit = o.value; }
+      }
+    } else if (!rideRail || rideRail.port !== port.id) return;
+    if (!rideRail.kit) return;
+    if (riding) {
+      var now = Sim.rideFeet(s, port, G.sys, G.t, G.arrivalPose);
+      if (now) rideRail.at = { p: now.p, f: now.f || (rideRail.at && rideRail.at.f) || rideRail.kit.nose, out: now.out, lift: onLift(G.arrivalPose) };
+    } else {
+      /* Hers to fly. Seen from inside, through the doors on her way to it or
+       * away from it, and by nobody from farther off: it is behind the hull. */
+      if (!inside && !marked && V.dist(s.pos, frame.pos) > port.radius * 1.5) return;
+      /* LET GO OF ON THE WAY OUT, it stays where she left it until she is out
+       * of there: a ring lets go at the top of its lift, 12 m under where the
+       * carriage waits, and sending it back at once put it through her.
+       * Then, and for a pilot not yet set down, it is where it waits. */
+      if (!s.docked && !(rideRail.at && !rideRail.at.out && inside && !marked)) rideRail.at = null;
+      if (!rideRail.at) rideRail.at = { p: rideRail.kit.home, f: rideRail.kit.nose, out: true, lift: false };
+    }
+    if (rideRail.at) {
+      Render.drawBerthRail(ctx, cam, frame, port.radius, sun, rideRail.kit, rideRail.at.p, rideRail.at.f, rideRail.at.out, port.color, rideRail.at.lift);
+    }
+  }
 
   /* HOW FAR THIS STATION'S DOORS ARE OPEN, AND WHOSE.
    *
@@ -27021,21 +27098,27 @@
         ctx.save();
         ctx.font = 'bold 12px ui-monospace, monospace';
         var rate = rr.pilotRate;
-        var l1 = 'RAD ' + (rate < 0.01 ? (rate * 1000).toFixed(1) + ' mSv/h' : rate.toFixed(rate < 1 ? 3 : 1) + ' Sv/h') +
+        var rSt = global.Stellar;
+        var l1 = 'RAD ' + rSt.rateText(rate) +
                  '  ·  DOSE ' + dose.toFixed(dose < 1 ? 2 : 1) + ' Sv';
         var l2, c2 = '#9fc4d4';
-        if (rex.storm > 0.01) {
+        if (rSt.offScale(rate)) {
+          /* Past the top of the instrument there is one thing to act on,
+           * and it is not a filter: this rate is already behind hers. */
+          l2 = 'LETHAL IN SECONDS  ·  NO FILTER STOPS THIS';
+          c2 = '#ff7a6a';
+        } else if (rex.storm > 0.01) {
           /* What the shield lets in is no longer a constant (2026-12-21:
            * its pips divide the leak, Stellar.braceOf), so it is on the
            * line - the one number that moves when power goes to it. */
-          var rSt = global.Stellar, rLeak = rSt.SHIELD_LEAK / (rSt.braceOf ? rSt.braceOf(G.ship) : 1);
-          l2 = 'IN STORM ' + rex.storm.toFixed(rex.storm < 1 ? 2 : 1) + ' P  ·  ' +
+          var rLeak = rSt.SHIELD_LEAK / (rSt.braceOf ? rSt.braceOf(G.ship) : 1);
+          l2 = 'IN STORM ' + rSt.fluxText(rex.storm) + '  ·  ' +
                (G.ship.shield && G.ship.shieldHp > 0
                  ? 'SHIELD ' + Math.round(100 * G.ship.shieldHp / Combat.MODULES.shield.cap) + '%  ·  ' + Math.round(rLeak * 100) + '% GETS IN'
                  : 'NO SHIELD');
           c2 = '#ff7a6a';
         } else if (soon) {
-          l2 = 'STORM INBOUND  ' + fmtTime(soon.eta) + '  ·  ' + soon.peak.toFixed(soon.peak < 1 ? 2 : 1) + ' P';
+          l2 = 'STORM INBOUND  ' + fmtTime(soon.eta) + '  ·  ' + rSt.fluxText(soon.peak);
           c2 = '#ffd27a';
         } else {
           /* Which filter would help, from what you are taking. */

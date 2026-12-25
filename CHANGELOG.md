@@ -40,6 +40,114 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-25, a ship's profile on the sale card, and six fittings with models of their own)
+
+Astra asked for the outfitters' missing models, and for the yard to show what
+shape a hull is before you buy her.
+
+- **Her profile.** The card on HULLS now carries two flat drawings beside the
+  turning model: from above and from the side, nose to the right, both at one
+  scale, with her length, beam and height in metres. They are drawn from the
+  hull's own model at the size she is flown and berthed at, in the colours on
+  the order sheet. Drawn once and kept, so they cost nothing while you read.
+  A window too narrow for them gives the size in words instead.
+- **Six fittings stop borrowing.** The UV-C/B coat, the photochromic canopy,
+  the hard laminate, the Fleet FTL set, the Command FTL array and the
+  grav-drive had each been shown with another item's model. Each now has its
+  own. These six are Claude's, built from plain shapes by
+  `tools/gear-models.cjs`; every other sale item's model is Astra's. A file
+  dropped into `ref/icons/` under the same name replaces one.
+- **The card's small print** wraps under the cockpit buttons where it used to
+  be cut off.
+- **Tests:** `test/hullprofile.test.js`, 15 checks: every hull's drawing stays
+  in its box at one scale and her printed size is her fitted length, and no
+  fitting wears another's model.
+- **Saves:** unaffected.
+
+### Fixed (2026-12-24, lifting off, and the radiation panel by a magnetar)
+
+Two things seen while filming the 1.9.0-a video, and three more found looking.
+
+- **No jump at lift-off.** Leaving a pad, open ground or a rock put the ship
+  30 m up in a single frame. She climbs away from where she stands now, at the
+  walking pace she always had. The jump was straight up, at every kind of
+  ground and sea port; from a camera off to one side it reads as a jump across.
+  (`src/sim.js liftOff, leavePad, LIFT_GAP`)
+- **Your pad is yours until you have cleared it.** Astra's design: ships that
+  want the pad you are using wait 100 m off its edge, so that you have room to
+  clear it. A ground port's traffic lands and lifts on one line down the
+  middle of the port, so the old jump sometimes carried you past a ship
+  standing there and sometimes you were pinned under it. Now, from when you
+  come in to land until you are 3.3 km away or down in your berth, a ship
+  that wants the pad hangs on her drive at least 100 m off its edge, each at
+  her own place round it. One already below in the port stays below until you
+  are clear, and leaves late. They ease out and back over 18 seconds. On a
+  sea platform only the ship given your own pad gives way. The timetable,
+  the berth counts and saves are unchanged. (`holdPads`, `giveWay`)
+- **A sea platform sets you on its deck.** You were told you were on the pad
+  while hanging over it: 36 m above the deck, 57 m on a large pad.
+  (`padSpotOf`)
+- **A hop off a sea platform comes back down on the deck**, not through it and
+  into the sea. (`padWell, padReturn`)
+- **The radiation panel has a top to its range.** At the surface of the magnetar
+  Ishranen it read `RAD 56560058323242048.0 Sv/h`. Past 10,000 Sv/h it now
+  reads `OFF SCALE`, with `LETHAL IN SECONDS · NO FILTER STOPS THIS` under it
+  in place of the advice to fit a filter. Storms past 100,000 P read the same
+  way, on the panel, in the calls and in the field view. The worst any
+  magnetar or pulsar does at its innermost world in a year, over three
+  galaxies, is a quarter of that, so everywhere you can visit still reads as a
+  number. (`src/stellar.js rateText, fluxText`)
+- **The dose is exactly what it was.** It was right: a magnetar still kills at
+  once from a million kilometres. Nothing changes for crew, shields or storms.
+
+**Tests:** `test/liftoff.test.js`, `test/padwait.test.js` (ground group) and
+`test/radreading.test.js` (core group).
+
+### Saves (lifting off, and the radiation panel)
+
+Nothing to do. A career saved hanging over a sea platform's deck stays there
+until it lifts off.
+
+### Added (2026-12-25, what carries her through a station)
+
+Astra's design: the rail is in only if it works alongside early release. The
+player flies the way in and the way out by hand, and a glowing green outline
+shows where to land to be taken to a deeper berth.
+
+- **There is a rail now, and a carriage under her on it.** No part was hidden:
+  nothing had ever been modelled. The lifts were there and carried her, but
+  between them, for about half of a long ride, she crossed the station's halls
+  5 to 400 m over the floor on nothing. Now a track runs from behind the bay's
+  inner gate to her stand: two rails on ties, lamps along it, pylons to the
+  floor or hangers to the roof, and striped ends where it stops at a lift.
+  Where the way climbs or drops with no lift, a guide rail runs up either side
+  of her instead.
+- **Nothing of it stands where you fly.** The approach, the doors and the bay
+  are clear of track and guides, at every berth of every design tested.
+- **The green outline has something under it.** With the bay's stand moved to
+  one side so that ships can pass, the outline and a ship put down on it were
+  6 m over the floor, and 13 over the lift at a medium ring. The carriage
+  waits there, flat on the stand where there is one and on its own legs to the
+  floor or the lift where not. Put her down on it and it carries her on to her
+  berth. Let go early on the way out, it stays where she left it until she is
+  out of the station.
+- **She no longer hangs over a lift.** A yard's lift rode 6.4 m under her the
+  whole way, and a ring's 2.3. The carriage puts jacks down to the car.
+- **It follows the ride, whatever the ride does.** It is built from the path
+  she is carried along, so a change to that path moves the track with it. It
+  leaves out anything that would stand in her own way or in a door's.
+- **Every orbital station with modelled berths has one**, for a berth reached
+  by a lift. Comets and farms have none modelled, so they have no track; ground
+  ports have their own traverser. Only your own way is drawn, not the
+  traffic's, and it is drawn and not solid.
+- **Cost:** built once a ride, 3 ms of it a frame, before she is inside; then
+  a handful of meshes a frame, 17,000 triangles at the longest. Not yet seen
+  on the Crawler. With no GPU it is not drawn.
+- **Saves:** untouched. No random draw is made.
+- **Tests:** `test/berthrail.test.js` (every berth of a medium station of seven
+  designs) and `test/berthrailplay.test.js` (in the whole game: in and out on
+  the ride, let go early, and flown in to the outline), in the berths group.
+
 ### Security (2026-12-25, the game reaches nothing but its own files)
 
 Astra wants players to be able to trust what they run: the game takes
@@ -388,6 +496,20 @@ rule of 2026-12-22 that the lines need a grade 1 magnetometer.
 
 Nothing to do; careers and preferences are as they were.
 
+### Fixed (2026-12-24, a Carrier is never parked in a small bay)
+
+- **A port that says yes has a bay that takes her.** At the very smallest
+  Syndicate large yards, 1.260 to 1.263 km in radius, the port let a 300 m
+  Carrier in and then parked her in a bay 111 m long. Letting her in asked
+  only whether a bay's box was big enough; choosing her bay also asked for
+  room round her, and there the two big bays fell short by centimetres. Now
+  both ask the same question (`bayOnOffer` in `src/sim.js`), and a yard that
+  small turns her away with the usual "she wants a bigger yard or highport".
+  Every larger one takes her, in a large bay, as before.
+- `test/berthrefusal.test.js` asks both of six hulls at five stations and 74
+  sizes.
+- **Saves:** untouched.
+
 ### Added (2026-12-24, field lines on a switch, and in 3D)
 
 Astra asked for the player to control this, as with opening and closing the
@@ -412,6 +534,44 @@ tracking polar orbits.
 - The arrowheads, the poles and the star's wound regions need a fitted
   magnetometer; the lines do not (next entry up). The aurorae need nothing,
   as before. (`src/fieldlines.js`, `main.js drawFieldChart`)
+
+### Fixed (2026-12-24, the station berths test finishes, and looks at every station again)
+
+The station berths test had fallen behind the way station berths work, and it
+never finished. Nothing in the game changes here; this is `test/berths.test.js` only.
+
+- **Why it never finished.** It was not stuck. It walked all 63 station models
+  once for each of its questions, and built every one again each time, about
+  twenty times over. It asks every question of one model now, lets that
+  model go and builds the next. It takes about six minutes where
+  it had passed ninety, and about three and a half once stations build
+  quickly again (the floor grid, its own change).
+- **Three checks had gone blind.** They borrow a station from a made-up
+  system and put each model on it as an "orbital" station, but the ones they
+  borrow have been shipyards and a highport since the station kinds were
+  split in September. So "the way in, at every modelled station", "no station
+  flies its own arrival into a wall" and the way out of a berth measured one
+  station 63 times and passed. Every kind wears the model now, and a check
+  that is handed the wrong station fails.
+- **The way in is walked at every straight throat**, not only at the bay a
+  courier would be given, and the blast door check tries a door at every
+  model (30 of the 63 were passed over).
+- **Your own hulls are measured at their own length.** The test still had
+  every hull at 25 m. All 23 are now tried at every model and size, up to the
+  300 m Carrier. Each is given a bay that takes her; only the Carrier is ever
+  too big, at 19 models at the smallest stations, where the port says so.
+- **One fault found, not mended here.** At the Syndicate's large yard, at the
+  very smallest size a station comes in (1.26 km), a Carrier is cleared to
+  dock and then given a small bay. The port asks only whether the bay's box
+  takes her, and the berth picker also wants room round her, which she misses
+  by centimetres. The test names it, so a second one fails.
+- **How a ship leaves her berth is checked at every bay with its own doors.**
+  The old check launched one ship from one bay and expected a push. Since the
+  docking ride, a ship stood to one side of a heavy bay is railed back to its
+  doors instead, which is right, and the old check failed on it. Every such
+  bay at every station is left now: straight out where she faces the doors,
+  by the rail where she does not.
+- **Saves:** unaffected.
 
 ### Fixed (2026-12-24, field lines on a switch)
 

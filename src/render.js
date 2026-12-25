@@ -4453,6 +4453,7 @@
       var s = moverPose(mv, frame, radiusKm);
       var fr = (s && mv.axis) ? shiftFrame(frame, mv.axis[0] * s, mv.axis[1] * s, mv.axis[2] * s, radiusKm) : frame;
       paintPart(ctx, cam, fr, mv.mesh, radiusKm, sunDir, tint);
+      CARS_DRAWN.push({ mesh: mv.mesh, frame: fr });
       /* Its shaft's blast doors (liftGates), run back by the same `s`. */
       for (var g = 0; mv.gates && g < mv.gates.length; g++) {
         var gt = mv.gates[g], gf = liftGateOpen(gt, s);
@@ -13167,9 +13168,13 @@
         if (STAND_SEC[key] !== section) continue;
       }
       paintPart(ctx, cam, frame, dm, radiusKm, sunDir, tint);
+      if (dm.stand) STANDS_DRAWN.push(dm.stand);
     }
   }
+  var CARS_DRAWN = [];      // the lift cars of the station drawn last, where they were put (drawBerthRail)
+  var STANDS_DRAWN = [];    // and its stands (berthDressing's `stand`)
   function drawStationModel(ctx, cam, frame, radiusKm, sunDir, model, tint, doors, section) {
+    CARS_DRAWN.length = 0; STANDS_DRAWN.length = 0;
     /* The cars first, whichever way the hull is drawn below: they are not
      * part of any compartment's hull, and a floor that vanished with its
      * section door would be the same invisible pad again. */
@@ -13185,6 +13190,7 @@
       var mine = doors && typeof doors.berth === 'number' ? doors.berth : null;
       var myStand = mine !== null ? berthDressing(model, mine, radiusKm) : null;
       if (standAway(myStand, doors)) myStand = null;
+      if (myStand && myStand.stand) STANDS_DRAWN.push(myStand.stand);
       /* ONE COMPARTMENT AT A TIME when the caller names one. Astra's design:
        * the blast doors mean the renderer only ever has to draw the section
        * around the ship. Measured on spine-s, that is 27,808 faces down to
@@ -13256,9 +13262,9 @@
           var ps = partState(lf, doors);
           if (ps.hidden) continue;
           var cs = lf.travel * ps.f;
-          paintPart(ctx, cam, cs > 1e-9
-            ? shiftFrame(frame, lf.axis[0] * cs, lf.axis[1] * cs, lf.axis[2] * cs, radiusKm)
-            : frame, lf.mesh, radiusKm, sunDir, tint);
+          var cf = cs > 1e-9 ? shiftFrame(frame, lf.axis[0] * cs, lf.axis[1] * cs, lf.axis[2] * cs, radiusKm) : frame;
+          paintPart(ctx, cam, cf, lf.mesh, radiusKm, sunDir, tint);
+          if (lf.car) CARS_DRAWN.push({ mesh: lf.mesh, frame: cf });
           continue;
         }
         var f = open;
@@ -13305,6 +13311,156 @@
       if (lp && lp.shell && lp.shell.f.length) mesh = meshes[model] = lp.shell;
     }
     paintPart(ctx, cam, frame, mesh || meshes.orbital, radiusKm, sunDir, tint);
+  }
+
+  /* ---- WHAT CARRIES HER (2026-12-24) --------------------------------------
+   * berthrail.js builds the track and the carriage; this gives it the
+   * station: how big she is, where its walls are, and where its doors
+   * shut. `way` is Sim.rideWay's. */
+  function boxOf(m, slide, R) {
+    var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    m.f.forEach(function (f) {
+      for (var k = 0; k < f.length; k++) for (var x = 0; x < 3; x++) {
+        var q = m.v[f[k]][x], s = q + slide[x];
+        if (Math.min(q, s) < lo[x]) lo[x] = Math.min(q, s);
+        if (Math.max(q, s) > hi[x]) hi[x] = Math.max(q, s);
+      }
+    });
+    return { min: [lo[0] * R, lo[1] * R, lo[2] * R], max: [hi[0] * R, hi[1] * R, hi[2] * R] };
+  }
+  /* Where a door leaf stands or slides, in metres: every one, whichever
+   * berth's, because a door that shuts on a rail is wrong wherever it is.
+   * Shut to open: the whole of its sweep. */
+  function doorSweeps(role, R) {
+    var out = [], d = portDoors(role), lib = libPort(role);
+    function leaf(lf) {
+      if (!lf.mesh || !lf.mesh.f.length) return;
+      var t = lf.field ? 0 : lf.travel || 0, a = lf.axis || [0, 0, 0];
+      out.push(boxOf(lf.mesh, [a[0] * t, a[1] * t, a[2] * t], R));
+    }
+    (d ? d.leaves : []).forEach(function (lf) { if (!lf.car && !lf.hatch) leaf(lf); });
+    ((lib && lib.movers) || []).forEach(function (mv) { (mv.gates || []).forEach(function (g) { g.leaves.forEach(leaf); }); });
+    return out;
+  }
+  function berthRail(role, radiusKm, ship, way) { return drainJob(berthRailJob(role, radiusKm, ship, way)); }
+  function* berthRailJob(role, radiusKm, ship, way) {
+    var BR = global.BerthRail;
+    if (!BR || !way || !(radiusKm > 0) || !libPort(role)) return null;
+    var R = radiusKm * 1000, L = hullLength(ship) * 1000, hull = ship && ship.hullId ? hullPreviewMesh(ship.hullId, ship) : null;
+    var sp = (hull && hull.span) || [0.6, 0.3, 1];
+    var kit = yield* BR.buildJob({ way: way, radius: R, halfL: sp[2] * L / 2, halfW: sp[0] * L / 2, tall: sp[1] * L,
+      gaps: doorSweeps(role, R),
+      hit: function (a, b) {
+        var h = portSegmentHit(role, [a[0] / R, a[1] / R, a[2] / R], [b[0] / R, b[1] / R, b[2] / R]);
+        return h ? h.t : null;
+      } });
+    if (kit) {
+      /* The bay's floor under where the carriage waits, as it is drawn
+       * (floorUnder: the solid hull has none of the interior's laid floors,
+       * and put it up to fifty metres too low). Once a kit, here: it is a
+       * walk over every face, a few ms. */
+      yield 0;
+      var h0 = kit.home, down = floorUnder(role, (h0[0] + 0.3) / R, (h0[1] + 0.2) / R, (h0[2] + 0.5) / R);
+      kit.floor = down !== null && down * R - 0.5 < FLOOR_REACH_M ? 0.5 - down * R : null;
+    }
+    return kit;
+  }
+  /* How far the top of the car she is on is over her feet, in metres (under
+   * them, negative), from the cars drawStationModel has just drawn, where it
+   * drew them. Null with none within reach. */
+  function carUnder(at, radiusKm) {
+    var S = radiusKm * 1000, best = null;
+    CARS_DRAWN.forEach(function (c) {
+      var f = c.frame, d = { x: at.pos.x - f.pos.x, y: at.pos.y - f.pos.y, z: at.pos.z - f.pos.z };
+      function on(a) { return (d.x * a.x + d.y * a.y + d.z * a.z) / radiusKm; }
+      /* A hand off her middle: a car's plate can be cut on its centre line. */
+      var x = on(f.right) + 0.31 / S, y = on(f.up) + 0.17 / S, z = on(f.fwd), V3 = c.mesh.v;
+      c.mesh.f.forEach(function (t) {
+        var A = V3[t[0]], B = V3[t[1]], C = V3[t[2]], D = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
+        if (Math.abs(D) < 1e-14) return;
+        var u = ((x - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (y - A[1])) / D, v = ((B[0] - A[0]) * (y - A[1]) - (x - A[0]) * (B[1] - A[1])) / D;
+        if (u < 0 || v < 0 || u + v > 1) return;
+        var h = (A[2] + u * (B[2] - A[2]) + v * (C[2] - A[2]) - z) * S;
+        if (h < 0.7 && h > -CAR_REACH_M && (best === null || h > best)) best = h;
+      });
+    });
+    return best;
+  }
+  var CAR_REACH_M = 30, CAR_NEAR_M = 12;
+  /* Whether one of the bay's stands is under where the carriage waits. */
+  function standUnder(kit, radiusKm) {
+    var R = radiusKm * 1000, h = kit.home;
+    return STANDS_DRAWN.some(function (S) {
+      var x = h[0] / R - S.o[0], y = h[1] / R - S.o[1];
+      return Math.abs(S.o[2] * R - h[2]) < 0.7 && Math.abs(x * S.f[0] + y * S.f[1]) < S.a && Math.abs(x * S.r[0] + y * S.r[1]) < S.b;
+    });
+  }
+  /* WHAT IT WAITS ON, wherever she is: how far under her feet, m, or null
+   * for nothing. The bay's stand; in a bay that is itself the head of a lift,
+   * where the stand is away while the lift is in use, the car; or the bay's
+   * floor (kit.floor), on its jacks: she is put down in the middle of a heavy
+   * bay, and its stand can be to one side of that so that ships can pass
+   * (Sim.layBy). */
+  function waitsOn(kit, at, radiusKm) {
+    if (standUnder(kit, radiusKm)) return 0;
+    var car = carUnder(at, radiusKm);
+    return car !== null ? car : kit.floor;
+  }
+  var FLOOR_REACH_M = 60;
+  var PUT_AWAY_M = 30;             // she is this far along when its legs are in
+  /* The track where it was built, and the carriage under her feet: `feet` in
+   * metres in the station's frame, `nose` her heading there, `out` while she
+   * is still beyond the doors. Station parts, so they are painted in her
+   * livery and cut away with her. `lift`: a car is carrying her. */
+  function drawBerthRail(ctx, cam, frame, radiusKm, sunDir, kit, feet, nose, out, tint, lift) {
+    /* With the GPU only: the 2D painter sorts within one mesh, and a track
+     * run through a room it has already painted would lie over the walls. */
+    if (!kit || !gpuWorld()) return;
+    if (kit.track) paintPart(ctx, cam, frame, kit.track, radiusKm, sunDir, tint);
+    var c = global.BerthRail.at(kit, feet, out), R = radiusKm * 1000, p = [c.p[0] / R, c.p[1] / R, c.p[2] / R];
+    var here = shiftFrame(frame, p[0], p[1], p[2], radiusKm);
+    /* Turned about the station's up: y along `n`, x to the right of it. */
+    function turned(n) {
+      var w = function (x, y) { return { x: frame.right.x * x + frame.up.x * y, y: frame.right.y * x + frame.up.y * y, z: frame.right.z * x + frame.up.z * y }; };
+      return { pos: here.pos, right: w(n[1], -n[0]), up: w(n[0], n[1]), fwd: frame.fwd };
+    }
+    /* ON A LIFT, STANDING ON IT. The ride holds her as high over a car as
+     * over a berth's plate, and not every car comes that high: a yard's is
+     * 6.4 m under her the whole way up and a ring's 2.3 (measured), where
+     * she hung in the air over it. So the carriage puts its jacks down to
+     * the car; where a car's plate is a hand higher than her feet (0.3 m, a
+     * spine's), it stands on that instead of in it. Asked until it stops
+     * changing - she comes down 10 m on to a ring's - and then no more: the
+     * car keeps its distance. */
+    if (!lift || out) { kit.car = undefined; kit.carHeld = false; }
+    else if (!kit.carHeld) {
+      var was = kit.car;
+      kit.car = carUnder(here, radiusKm);
+      kit.carHeld = typeof was === 'number' && kit.car !== null && kit.car > -CAR_NEAR_M && Math.abs(kit.car - was) < 0.002;
+    }
+    var low = lift && !out ? kit.car : null;
+    /* WAITING FOR HER, and the first metres of the way: the legs are drawn
+     * in as it goes, and put out again as it comes back. */
+    var h = kit.home, far = Math.hypot(feet[0] - h[0], feet[1] - h[1], feet[2] - h[2]);
+    if (out || (!lift && far < PUT_AWAY_M)) {
+      var on = waitsOn(kit, shiftFrame(frame, h[0] / R, h[1] / R, h[2] / R, radiusKm), radiusKm), k = out ? 1 : 1 - far / PUT_AWAY_M;
+      if (out && on === null) return;
+      if (on !== null) low = on < 0 ? on * k : on;
+      if (out) nose = kit.nose;
+    }
+    if (low > 0.02) here = shiftFrame(here, 0, 0, Math.min(low, 0.6) / R, radiusKm);
+    paintPart(ctx, cam, turned(nose), kit.deck, radiusKm, sunDir, tint);
+    if (low < -0.8) {
+      if (!kit.jacks || Math.abs(kit.jacks.drop + low) > 0.05) {
+        if (kit.jacks && global.GLWorld.releaseMesh) global.GLWorld.releaseMesh(kit.jacks);
+        kit.jacks = global.BerthRail.jacks(kit, -low);
+      }
+      paintPart(ctx, cam, turned(nose), kit.jacks, radiusKm, sunDir, tint);
+    }
+    /* On the track it is on its bogie; on a climb, between its guides; on a
+     * lift, a stand or a door's line, on what is under it. */
+    if (c.stretch && c.stretch.kind === 'track' && c.dir) paintPart(ctx, cam, turned(c.dir), kit.bogie, radiusKm, sunDir, tint);
+    if (c.stretch && c.stretch.arms) paintPart(ctx, cam, here, c.stretch.arms, radiusKm, sunDir, tint);
   }
 
   function paintPart(ctx, cam, frame, mesh, radiusKm, sunDir, tint) {
@@ -19727,6 +19883,122 @@
     return true;
   }
 
+  /* ---- HER PROFILE: FROM ABOVE AND FROM THE SIDE (2026-12-25) ------------
+   * The turning portrait sells a ship and hides her measurements: every hull
+   * fills the same square, foreshortened, so a slab and a needle look alike
+   * for half the turn. This is the drawing beside it - the same model, flat,
+   * from straight above and from her side, nose to the right, both at ONE
+   * scale so her height can be read against her beam.
+   *
+   * No perspective, so no camera: a face is dropped straight onto the plane,
+   * nearest painted last. Each face is first stroked in the outline's
+   * colour; the fills then cover every stroke but the ones at her edge,
+   * which leaves the silhouette without having to find it.
+   *
+   * It does not move, so it is drawn once per hull, size and paint into a
+   * canvas of its own and copied after that (drawItemIcon's rule). */
+  var DIMS = {};
+  /* Length, beam and height in metres, as she is flown: her model's own
+   * extent at hullLength, the length she is drawn, docked and berthed at. */
+  function hullDims(hullId) {
+    if (DIMS[hullId]) return DIMS[hullId];
+    var mesh = hullPreviewMesh(hullId);
+    if (!mesh || !mesh.v || !mesh.v.length) return null;
+    var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    mesh.v.forEach(function (q) { for (var a = 0; a < 3; a++) { if (q[a] < lo[a]) lo[a] = q[a]; if (q[a] > hi[a]) hi[a] = q[a]; } });
+    var L = hullLength(hullId) * 1000;
+    DIMS[hullId] = { l: (hi[2] - lo[2]) * L, w: (hi[0] - lo[0]) * L, h: (hi[1] - lo[1]) * L, lo: lo, hi: hi, k: L };
+    return DIMS[hullId];
+  }
+  /* Where the two views go in a box: one above the other, or side by side,
+   * whichever lets them be drawn larger. `s` is pixels per metre. */
+  function profileLayout(d, w, h) {
+    var gap = 8, pad = 2;
+    var stacked = Math.min((w - pad * 2) / d.l, (h - pad * 2 - gap) / (d.w + d.h));
+    var beside = Math.min((w - pad * 2 - gap) / (2 * d.l), (h - pad * 2) / Math.max(d.w, d.h));
+    var s = Math.max(stacked, beside), st = stacked >= beside;
+    var top = st ? { x: (w - d.l * s) / 2, y: (h - gap - (d.w + d.h) * s) / 2 }
+                 : { x: (w - gap - 2 * d.l * s) / 2, y: (h - d.w * s) / 2 };
+    var side = st ? { x: top.x, y: top.y + d.w * s + gap } : { x: top.x + d.l * s + gap, y: (h - d.h * s) / 2 };
+    top.w = side.w = d.l * s; top.h = d.w * s; side.h = d.h * s;
+    return { s: s, stacked: st, top: top, side: side };
+  }
+  function paintProfile(ctx, mesh, d, lay, tint) {
+    var k = d.k * lay.s;
+    [{ at: lay.top, up: 0, near: 1 }, { at: lay.side, up: 1, near: 0 }].forEach(function (V2) {
+      /* From above, her starboard side is toward the foot of the page; from
+       * her starboard side, her nose is to the right: so both have +z right. */
+      var pts = mesh.v.map(function (q) {
+        return [V2.at.x + (q[2] - d.lo[2]) * k,
+                V2.up ? V2.at.y + (d.hi[1] - q[1]) * k : V2.at.y + (q[0] - d.lo[0]) * k];
+      });
+      var order = mesh.f.map(function (f, i) {
+        return [(mesh.v[f[0]][V2.near] + mesh.v[f[1]][V2.near] + mesh.v[f[2]][V2.near]) / 3, i];
+      }).sort(function (a, b) { return a[0] - b[0]; });
+      function face(f) {
+        ctx.beginPath();
+        ctx.moveTo(pts[f[0]][0], pts[f[0]][1]);
+        ctx.lineTo(pts[f[1]][0], pts[f[1]][1]);
+        ctx.lineTo(pts[f[2]][0], pts[f[2]][1]);
+        ctx.closePath();
+      }
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#7fd6e8';
+      mesh.f.forEach(function (f) { face(f); ctx.stroke(); });
+      ctx.lineWidth = 0.4;
+      order.forEach(function (o) {
+        var f = mesh.f[o[1]], a = mesh.v[f[0]], b = mesh.v[f[1]], c = mesh.v[f[2]];
+        var u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        var n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        var nl = Math.hypot(n[0], n[1], n[2]);
+        if (!(nl > 0)) return;
+        var mat = faceMaterial((mesh.c && mesh.c[o[1]]) || null);
+        var col = (PAINT_NOW && !mat.lit) ? paintFace(mat.color || tint) : (mat.color || tint);
+        /* Lit from the viewer, so a face square to the page is brightest and
+         * her shape reads from the ones that turn away. */
+        var shade = mat.lit ? 1.15 : 0.34 + 0.72 * Math.abs(n[V2.near]) / nl;
+        var q = (typeof col === 'string' && /^#[0-9a-f]{6}$/i.test(col)) ? rgbOf(col) : [190 / 255, 205 / 255, 225 / 255];
+        ctx.fillStyle = ctx.strokeStyle = 'rgb(' + q.map(function (x) { return Math.round(255 * Math.min(1, x * shade)); }).join(',') + ')';
+        face(f);
+        ctx.fill();
+        ctx.stroke();          // a hairline of its own colour, so no seam shows between neighbours
+      });
+    });
+  }
+  var PROFILE_CACHE = {}, PROFILE_KEPT = [];
+  var PROFILE_MAX = 32;                    // stills kept: a window being dragged asks for one at every width
+  function drawHullProfile(ctx, x, y, w, h, hullId, paint) {
+    if (!(w > 40) || !(h > 24)) return false;
+    var mesh = hullPreviewMesh(hullId), d = hullDims(hullId);
+    if (!mesh || !mesh.f || !mesh.f.length || !d) return false;
+    w = Math.floor(w); h = Math.floor(h);
+    var lay = profileLayout(d, w, h), doc = global.document, rgb = paintRGB(paint);
+    var tf = ctx.getTransform ? ctx.getTransform() : null;
+    var sc = tf ? Math.max(1, Math.min(3, Math.hypot(tf.a, tf.b) || 1)) : 1;
+    var key = [hullId, w, h, sc, JSON.stringify(rgb)].join('|');
+    var cv = PROFILE_CACHE[key];
+    if (!cv) {
+      var c2 = null;
+      if (doc && doc.createElement && ctx.drawImage) {
+        cv = doc.createElement('canvas');
+        if (cv && cv.getContext) { cv.width = Math.ceil(w * sc); cv.height = Math.ceil(h * sc); c2 = cv.getContext('2d'); }
+      }
+      var g = c2 || ctx;
+      g.save();
+      if (c2) g.scale(sc, sc); else g.translate(x, y);
+      PAINT_NOW = rgb;
+      try { paintProfile(g, mesh, d, lay, '#b9c6d8'); }
+      finally { PAINT_NOW = null; g.restore(); }
+      if (!c2) return lay;
+      PROFILE_CACHE[key] = cv;
+      PROFILE_KEPT.push(key);
+      if (PROFILE_KEPT.length > PROFILE_MAX) delete PROFILE_CACHE[PROFILE_KEPT.shift()];
+    }
+    ctx.drawImage(cv, x, y, w, h);
+    return lay;
+  }
+
   /* ---- ITEM MODELS (2026-11-09) -------------------------------------------
    * Astra's 3D icon for every item on sale (src/itemmodels.js, generated by
    * tools/item-models.cjs from ref/icons/). Stored flat and palette-coded;
@@ -20109,11 +20381,11 @@
     return m && m[2] !== 'I' ? m[1] + 'I' : null;
   }
 
-  /* The radiation filters (2026-12-16) borrow too: the canopy treatments
-   * wear the heat shield's (both are a coat on the glass), the laminate the
-   * baffle's layered plates. The FTL radios (2026-12-24) wear the
-   * transponder's and the survey array's: aerials, both. */
-  var BORROWED_ART = { gravdrive: 'gravI', fleetradio: 'transponder', commandradio: 'tradescan', uvcoat: 'heatshield', photochromic: 'heatshield', hardlaminate: 'baffleI' };
+  /* Empty since 2026-12-25: the grav-drive, the three radiation filters and
+   * the two FTL radios wore neighbours' models until they were given their
+   * own (tools/gear-models.cjs). Kept for the next fitting that goes on sale
+   * before its art does: { its id: the id whose model it wears }. */
+  var BORROWED_ART = {};
   function itemKey(id) {
     var M = global.ItemModels;
     if (!M || !id) return null;
@@ -20123,12 +20395,9 @@
     /* Nothing of its own: a higher rung falls back to tier I's art. */
     var tb = tierBase(id);
     if (tb && M['eq_' + tb]) return 'eq_' + tb;
-    /* AND A FITTING WITH NO ART YET WEARS A NEIGHBOUR'S (2026-12-12). The
-     * grav-drive went in without a model, and guns.test's 'every item of
-     * equipment has a model' caught it in the full suite: a fitting with
-     * none draws an empty card at the yard. It wears the gravimeter's
-     * until ref/icons has an eq_gravdrive.glb, which the lookups above
-     * find first - so this line needs no deleting when the art arrives. */
+    /* AND A FITTING WITH NO ART YET WEARS A NEIGHBOUR'S (2026-12-12), since
+     * one with none draws an empty card at the yard. Its own model, once it
+     * is in ref/icons, is found by the lookups above first. */
     if (BORROWED_ART[id] && M['eq_' + BORROWED_ART[id]]) return 'eq_' + BORROWED_ART[id];
     return null;
   }
@@ -24726,7 +24995,7 @@
     armGrip: armGrip, drawArmCam: drawArmCam, drawTipCam: drawTipCam,
     barColour: barColour,
     crawlerPortKey: crawlerPortKey, crawlerPortLib: crawlerPortLib, CRAWLER_PORT_RADIUS_KM: CRAWLER_PORT_RADIUS_KM,
-    drawHullPortrait: drawHullPortrait, hullPreviewMesh: hullPreviewMesh,
+    drawHullPortrait: drawHullPortrait, drawHullProfile: drawHullProfile, hullDims: hullDims, profileLayout: profileLayout, hullPreviewMesh: hullPreviewMesh,
     drawItemPortrait: drawItemPortrait, drawItemIcon: drawItemIcon, itemMesh: itemMesh, itemKey: itemKey,
     faceMaterial: faceMaterial,
     shipMeshes: shipMeshes,
@@ -24801,6 +25070,7 @@
     berthBoom: berthBoom,
     boomLimit: boomLimit,
     portDoors: portDoors,
+    berthRail: berthRail, berthRailJob: berthRailJob, drawBerthRail: drawBerthRail, doorSweeps: doorSweeps,
     openBucket: openBucket,
     apertureCutCount: function (role) { portDoors(role); return CUT_COUNT[role] || 0; },
     carveThroat: carveThroat,
