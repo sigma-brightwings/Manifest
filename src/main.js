@@ -4298,23 +4298,23 @@
              * her on the rail out, and "Undocked" was not what was happening. */
             var freeIn = Sim.railFreeIn(G.ship, G.sys, G.t);
             say(freeIn !== null && freeIn > 1
-              ? left.name + ': "We have you as far as the ' + (railLift(left, G.ship) ? 'top of the lift' : 'launch bay') +
-                '." U again and the rail lets you go there'
+              ? 'Autopilot is flying her out of ' + left.name + '. U again to take over at the ' +
+                (railLift(left, G.ship) ? 'top of the lift' : 'launch bay')
               : 'Undocked from ' + left.name + '  (T to re-target)', 6);
           } else if (Sim.arrivalActive(G.ship)) {
-            /* U ON THE RAIL ASKS IT TO LET GO (2026-12-24). Astra's design:
+            /* U ON THE WAY OUT ASKS TO TAKE OVER (2026-12-24). Astra's design:
              * the player can release the ship from the rail once the elevator
              * has carried her up. On the way out only: on the way
              * in there is nowhere to let go that is not somebody's lift. */
             var lets = Sim.railFreeIn(G.ship, G.sys, G.t), rp = G.sys.byId[G.ship.arrival.port];
             if (lets === null) {
-              say(G.ship.arrival.reverse ? 'The rail has her until she is out' : 'The rail has her until she is in her berth', 3);
+              say(G.ship.arrival.reverse ? 'Autopilot has her until she is out' : 'Autopilot has her until she is in her berth', 3);
               break;
             }
             G.ship.arrival.free = !G.ship.arrival.free;
             HOOKS.sound('click');
-            if (!G.ship.arrival.free) say('Staying on the rail, all the way out', 4);
-            else if (lets > 0.5) say('The rail lets go at the ' + (railLift(rp, G.ship) ? 'top of the lift' : 'launch bay') + ', in ' + Math.ceil(lets) + ' s', 5);
+            if (!G.ship.arrival.free) say('Staying on autopilot, all the way out', 4);
+            else if (lets > 0.5) say('You take over at the ' + (railLift(rp, G.ship) ? 'top of the lift' : 'launch bay') + ', in ' + Math.ceil(lets) + ' s', 5);
           } else {
             say('Not docked', 2);
           }
@@ -5460,7 +5460,7 @@
    * why. Returns the reason, or '' when the ship is its own. */
   function portHasYou() {
     if (!G.ship) return '';
-    if (Sim.arrivalActive(G.ship)) return 'The port has you on its rail';
+    if (Sim.arrivalActive(G.ship)) return 'Autopilot is flying her through the station';
     /* THE CAR'S LAST METRES, NOT A HOLD TO THRUST OUT OF (2026-12-21). This
      * said "thrust to take the stick" from the days the hold let go on a
      * key. Since 2026-12-18 it sets her down whatever the keys
@@ -10260,7 +10260,7 @@
         var freeNow = Sim.railFreeIn(G.ship, G.sys, G.t);
         if (freeNow === 0 && G.railFreeSaid !== G.ship.arrival.at) {
           G.railFreeSaid = G.ship.arrival.at;
-          say('U: take her off the rail here', 6);
+          say('U: take over here', 6);
         }
       }
       /* BUILT BEFORE IT IS SHOWN (2026-12-22): on her stand with the outer
@@ -10287,7 +10287,7 @@
          * has the ship and they are still opening. */
         if (padPort && padEarly) {
           var dNow = Sim.stationDoorState(padPort, G.sys, G.t, G.ship);
-          say('Rail released. She is yours' + (dNow && dNow.open >= 0.999 ? ': doors open' : ': hold for the doors, opening') + padWay, 6);
+          say('Autopilot off. She is yours' + (dNow && dNow.open >= 0.999 ? ': doors open' : ': hold for the doors, opening') + padWay, 6);
           HOOKS.sound('undock');
         } else if (padPort) {
           say(padPort.name + ': "Doors are open' + padWay + (Combat.launchCleared(G, padPort)
@@ -25992,8 +25992,6 @@
           if (Render.standsOf) Render.standsOf(b);
           Render.drawStationModel(ctx, cam, frame, b.seaPlatform ? Render.SEA_MESH_SCALE : b.radius, sun, model, b.color,
                                   stationDoors(b), indoors ? shipSection(b) : null);
-          /* And what is carrying her through it (berthrail.js, 2026-12-24). */
-          if (!b.surface) drawRideRail(ctx, cam, frame, b, sun, indoors || !!cut);
           /* Where it has been shot (scars.js): from outside only. */
           if (!indoors && b.scars && b.scars.length) drawPortScars(ctx, cam, frame, b);
           /* A city site's town, where this port's seed put it (Render.citySpot).
@@ -26315,76 +26313,6 @@
    * saves nor needs to: a door caught halfway when you quit is a door that
    * should be wherever your clearance says it is when you come back. */
   var DOOR_SECONDS = 12;
-
-  /* ---- WHAT CARRIES HER IN AND OUT (2026-12-24) ----------------------------
-   * The track
-   * and the carriage for the way she is on (berthrail.js), built when a
-   * ride at a station starts and kept until she is on another or has left:
-   * let go inside, or parked at the end of it, the track is still there and
-   * the carriage is where she got off it. One at a time, hers; the last
-   * one's video memory goes back when the next is built. */
-  var rideRail = null;
-  function dropRideRail() {
-    var k = rideRail && rideRail.kit, GLW = global.GLWorld;
-    if (k && GLW && GLW.releaseMesh) {
-      [k.track, k.deck, k.bogie, k.jacks].concat(k.stretches.map(function (s) { return s.arms; })).forEach(function (m) { if (m) GLW.releaseMesh(m); });
-    }
-    rideRail = null;
-  }
-  var RAIL_BUDGET_MS = 3;
-  function* rideRailJob(ship, port, t, berth) {
-    var way = yield* Sim.rideWayJob(ship, port, G.sys, t, berth);
-    return way ? yield* Render.berthRailJob(Render.portModelFor(port), port.radius, ship, way) : null;
-  }
-  /* A lift has her: the ride's own leg, or a transfer's car, from when it
-   * takes her to when she is off it. */
-  function onLift(p) {
-    return !!p && (p.legId === 'board' || p.legId === 'lift' || p.legId === 'pad' || p.ride === 'board' || p.ride === 'ride' || p.ride === 'alight');
-  }
-  function drawRideRail(ctx, cam, frame, port, sun, inside) {
-    if (!Render.berthRail || !Sim.rideWay || !glLive()) return;
-    var s = G.ship, a = s && s.arrival, riding = !!(a && a.port === port.id), berth = riding ? a.berth : null, marked = false;
-    /* FLOWN IN BY HAND: she is cleared for a berth a lift goes to, and will
-     * be taken there from the green outline (Sim.landingMark), so the
-     * carriage is waiting on it before she sets down. */
-    if (!riding && s && !s.docked && Sim.landingMark && Combat.isCleared && Combat.isCleared(G, port)) {
-      var mark = Sim.landingMark(s, port);
-      if (mark && mark.lift) { berth = mark.berth; marked = true; }
-    }
-    if (berth !== null) {
-      var key = [port.id, Render.portModelFor(port), berth, s.hullId, s.lengthKm || 0].join('|');
-      if (!rideRail || rideRail.key !== key) {
-        dropRideRail();
-        rideRail = { key: key, port: port.id, at: null, kit: null, job: rideRailJob(s, port, G.t, berth) };
-      }
-      /* Built over a run of frames, RAIL_BUDGET_MS of it in each: a long way
-       * is a tenth of a second's work, and she is still coming in from
-       * outside the doors while it is done. */
-      if (rideRail.job) {
-        var t0 = performance.now(), o;
-        do { o = rideRail.job.next(); } while (!o.done && performance.now() - t0 < RAIL_BUDGET_MS);
-        if (o.done) { rideRail.job = null; rideRail.kit = o.value; }
-      }
-    } else if (!rideRail || rideRail.port !== port.id) return;
-    if (!rideRail.kit) return;
-    if (riding) {
-      var now = Sim.rideFeet(s, port, G.sys, G.t, G.arrivalPose);
-      if (now) rideRail.at = { p: now.p, f: now.f || (rideRail.at && rideRail.at.f) || rideRail.kit.nose, out: now.out, lift: onLift(G.arrivalPose) };
-    } else {
-      /* Hers to fly. Seen from inside, through the doors on her way to it or
-       * away from it, and by nobody from farther off: it is behind the hull. */
-      if (!inside && !marked && V.dist(s.pos, frame.pos) > port.radius * 1.5) return;
-      /* LET GO OF ON THE WAY OUT, it stays where she left it until she is out
-       * of there: a ring lets go at the top of its lift, 12 m under where the
-       * carriage waits, and sending it back at once put it through her.
-       * Then, and for a pilot not yet set down, it is where it waits. */
-      if (!s.docked && !(rideRail.at && !rideRail.at.out && inside && !marked)) rideRail.at = null;
-      if (!rideRail.at) rideRail.at = { p: rideRail.kit.home, f: rideRail.kit.nose, out: true, lift: false };
-    }
-    if (rideRail.at) {
-      Render.drawBerthRail(ctx, cam, frame, port.radius, sun, rideRail.kit, rideRail.at.p, rideRail.at.f, rideRail.at.out, port.color, rideRail.at.lift);
-    }
-  }
 
   /* HOW FAR THIS STATION'S DOORS ARE OPEN, AND WHOSE.
    *
@@ -26756,11 +26684,13 @@
                              Math.min(1, V.len(G.ship.thrust) / Math.max(G.ship.maxAccel, 1e-12)),
                              'courier', G.ship.thrust, performance.now() / 1000, playerPlumeMesh(G.ship));
     }
-    /* On a station's rail the only thing that fires is what turns her, and
-     * only while it does (Sim.railPlan's turns, 2026-12-24). */
-    if (G.arrivalPose && G.arrivalPose.turning && G.ship.arrival) {
-      Render.drawTurnJets(ctx, cam, G.ship, shipLen(), G.arrivalPose.turning.jet,
-                          'courier', performance.now() / 1000, playerPlumeMesh(G.ship));
+    /* Through a station her thrusters fly her (Sim.arrivalPose `turning` and
+     * `push`): what turns her, what gathers way on her and what takes it off,
+     * and nothing while she coasts or stands on a lift. */
+    if (G.arrivalPose && (G.arrivalPose.turning || G.arrivalPose.push) && G.ship.arrival) {
+      var tj = G.arrivalPose.turning || {};
+      Render.drawTurnJets(ctx, cam, G.ship, shipLen(), tj.jet, 'courier', performance.now() / 1000, playerPlumeMesh(G.ship),
+                          tj.pjet, G.arrivalPose.push);
     }
 
     // Real hull once it would actually be visible as one; a marker dot
@@ -30937,7 +30867,7 @@
       ['', 'clearance lasts until you use it or leave the system'],
       ['', 'open ground away from any pad needs no clearance at all —'],
       ['', 'which is how a wanted pilot still gets down somewhere'],
-      ['U', 'undock  ·  on the rail out of a station: let go at the top of the lift'],
+      ['U', 'undock  ·  on autopilot out of a station: take over at the top of the lift'],
       ['', 'cleared into a station? land on the glowing green outline'],
       ['', 'the landing guide: keep the diamond in the green box and her level'],
       ['', 'docking also refills the thruster tank, free'],

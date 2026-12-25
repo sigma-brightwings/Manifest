@@ -6,7 +6,7 @@
  * ship down on, a marker that shows an overshoot, and whether the bottom of
  * the hull is parallel with the floor (src/landguide.js). Held here at one
  * station of every design in the game's own systems, for a small, a medium
- * and a large hull:
+ * and two large hulls:
  *   1. everything is read in the deck's frame: standing on the mark she reads
  *      as standing on it, a ship keeping still over a deck that is going round
  *      its planet is not drifting, and a tilt is a tilt against the deck;
@@ -28,7 +28,7 @@ function check(name, ok, detail) {
   if (ok) pass++; else fail++;
   console.log('  ' + (ok ? 'ok  ' : 'FAIL') + ' ' + name + (detail !== undefined && detail !== '' ? '   ' + detail : ''));
 }
-const HULLS = ['talon', 'mule', 'capital'], T = 5000, DEG = Math.PI / 180;
+const HULLS = ['talon', 'mule', 'capital', 'carrier'], T = 5000, DEG = Math.PI / 180;
 function shipOf(id, p) {
   return { hullId: id, dryMass: Combat.HULLS[id].dryMass, fuel: 1, fuelCap: 1, thrusterFuel: 1, thrusterCap: 1, cargo: {}, gear: true, hullHp: 100, hullMax: 100,
            pos: V.zero(), vel: V.zero(), fwd: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, right: { x: 0, y: -1, z: 0 }, cleared: { [p.id]: true } };
@@ -85,7 +85,8 @@ places.forEach(function (q) {
     const h = hand(q, ship, mark, T);
     /* 1. */
     let S = h.put(0, 0, 0, 0, 0, 0, 0, 0, 0);
-    if (Math.abs(S.height) > 1e-4 || Math.abs(S.low) > 1e-4 || S.flat > 1e-4 || S.tilt > 0.01 || Math.abs(S.heading) > 1e-3 || S.state !== 'good') off.push(tag + ' ' + S.state + ' ' + (S.height * 1e3).toFixed(2) + ' m');
+    if (Math.abs(S.height) > 1e-4 || Math.abs(S.low) > 1e-4 || S.flat > 1e-4 || S.tilt > 0.01 || Math.abs(S.heading) > 1e-3 || S.state !== 'good' ||
+        S.dist > 1e-4 || S.reach < 0.0385) off.push(tag + ' ' + S.state + ' ' + (S.height * 1e3).toFixed(2) + ' m, clamps ' + (S.dist * 1e3).toFixed(1) + ' m away, reach ' + (S.reach * 1e3).toFixed(1));
     if (S.drift > 1e-5 || Math.abs(S.down) > 1e-5) drifting.push(tag + ' ' + (S.drift * 1e3).toFixed(3));
     ship.vel = V.clone(Sim.portBasis(q.p, q.sys, T).entrance.vel);
     hubSlip = Math.max(hubSlip, LG.read(ship, q.p, mark, q.sys, T).drift * 1e3);
@@ -113,7 +114,7 @@ places.forEach(function (q) {
       const yaw = (rnd() - 0.5) * 60, pitch = (rnd() - 0.5) * 6, roll = (rnd() - 0.5) * 6;
       S = h.put(a, d, u, va, vs, vu, yaw, pitch, roll);
       if (S.state !== 'good' || !S.lands) continue;
-      n++; flown++; kinds[id === 'capital' ? 'large' : 'small']++;
+      n++; flown++; kinds[id === 'capital' || id === 'carrier' ? 'large' : 'small']++;
       let took = false, from = V.clone(ship.pos);
       for (let i = 1; i <= (LG.LOOK_S + 1) * 20 && !took; i++) {
         const t = T + i * 0.05, w = i * 0.05;
@@ -135,12 +136,12 @@ places.forEach(function (q) {
 });
 console.log('--- the landing guide, ' + places.length + ' station designs ---');
 check('designs enough to mean something, and an outline for every hull at each', places.length >= 15 && !none.length, none.join(', '));
-check('on the mark she reads as on it: level, square, feet on the deck', !off.length, off.slice(0, 4).join(', '));
+check('on the mark she reads as on it: level, square, feet on the deck, where the clamps want her', !off.length, off.slice(0, 4).join(', '));
 check('still over the deck is no drift, wherever the bay is', !drifting.length, drifting.slice(0, 4).join(', '));
 check('and matching the station\'s middle is not still over the deck', hubSlip > 0.05, 'up to ' + hubSlip.toFixed(2) + ' m/s');
 check('place, drift, pitch, roll and heading are the deck\'s', !tilts.length, tilts.slice(0, 3).join(', '));
 check('an overshoot shows before it happens, and slowing clears it', !noOver.length, noOver.slice(0, 4).join(', '));
-check('landings flown on from ON THE MARK', kinds.small > 100 && kinds.large > 40, flown + ' of them, ' + kinds.large + ' in a Capital');
+check('landings flown on from ON THE MARK', kinds.small > 100 && kinds.large > 40, flown + ' of them, ' + kinds.large + ' in a Capital or a Carrier');
 check('every one is taken by the clamps', !notTaken.length, notTaken.slice(0, 4).join(', '));
 check('and costs her nothing', !charged.length, charged.slice(0, 4).join(', '));
 check('a landing that would cost her is never called good', !falseGood.length, falseGood.slice(0, 4).join(', '));

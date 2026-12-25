@@ -140,7 +140,9 @@ all.filter(function (s) { return Sim.layBy(s.p, s.E) && s.first; }).forEach(func
   if (dr && dr.overCar) onLift.push(name(s));
   const own = Sim.arrivalPath(p, s.E), thru = Sim.arrivalPath(p, b);
   if (km(own[4], off) > 0.001) ends.push(name(s));
-  if (km(thru[3], off.lane) > 0.001) middle.push(name(s));
+  /* In plan. Its height is the floor's there, or the lift's (flythrough.test.js):
+   * the stand it used to be over has gone aside with the berth. */
+  if (km(thru[3], { x: off.lane.x, y: off.lane.y, z: thru[3].z }) > 0.001 || thru[3].z > off.lane.z + 1e-6) middle.push(name(s));
   if (km(own[2], thru[2]) > 0.001) doors.push(name(s));
   const ship = newShip('capital', 9000);
   Sim.dockShip(ship, p, s.sys, T, s.E);

@@ -20,7 +20,7 @@
  *                  going down.
  *
  * WHAT IT CALLS GOOD IS WHAT THE GAME TAKES. The clamps close on a ship whose
- * middle is within Sim.BERTH_CAPTURE_KM of the stand (Sim.berthCapture), a
+ * middle is within Sim.BERTH_CAPTURE_KM of Sim.catchPoint (berthCapture), a
  * landing is free up to Sim.LAND_SAFE_SPEED, and gear left up triples what a
  * hard one costs (Sim.landingDamage). ON THE MARK is never shown for a landing
  * that would miss any of those: landguide.test.js puts her down wherever it is
@@ -82,7 +82,7 @@
     var hx = f.along, hy = f.side;
     if (Math.hypot(hx, hy) < 0.2) { var k = f.up > 0 ? -1 : 1; hx = u.along * k; hy = u.side * k; }
 
-    var hull = Sim.railHull(ship, port), stand = (g.standoff || 0) * r, rest = stand + (hull.rise || 0);
+    var hull = Sim.railHull(ship, port), rest = (g.standoff || 0) * r + (hull.rise || 0);
     var height = p.up - rest;
     /* The lowest corner of her, which is what will touch. */
     var low = height - (Math.abs(f.up) * hull.l / 2 + Math.abs(rt.up) * hull.w / 2);
@@ -91,12 +91,15 @@
     var speed = V.dist(ship.vel, b.entrance.vel), gear = !!ship.gear;
     var dmg = Sim.landingDamage(speed, gear), safe = Sim.LAND_SAFE_SPEED;
     var catchKm = Sim.BERTH_CAPTURE_KM;
-    /* How far off the middle of the mark hers may be when she touches. Forty
-     * metres for a small hull; less for one that stands tall, whose middle is
-     * that much further over the stand, and less again for one that comes down
-     * on a corner. The Capital has 31 m and the Carrier under five. A metre is
-     * kept back for the step the clamps are asked on. */
-    var over0 = rest - stand + (height - low), reach = Math.max(0, Math.sqrt(Math.max(0, catchKm * catchKm - over0 * over0)) - 0.001);
+    /* The place they measure her middle to, asked of the clamps themselves
+     * (Sim.catchPoint), and how far off the middle of the mark hers may be
+     * when she touches: all of the forty metres for a ship put down level,
+     * less for one that comes down on a corner, whose middle is then higher.
+     * A metre is kept back for the step the clamps are asked on. */
+    var bs = Sim.berthState(port, sys, t, mark.at);
+    if (!bs) return null;
+    var home = at(Sim.catchPoint(ship, port, bs, mark.at), b), over0 = p.up - low - home.up;
+    var reach = Math.max(0, Math.sqrt(Math.max(0, catchKm * catchKm - over0 * over0)) - 0.001);
 
     /* WHERE SHE WILL BE. On her way down, the place she comes down at if
      * nothing is touched. Otherwise the place she will be LOOK_S from now: one
@@ -110,10 +113,10 @@
     if (low <= 0 && v.up <= 5e-5 && Math.abs(p.along) <= hl && Math.abs(p.side) <= hw) tt = 0;
     var lands = tt <= LOOK_S, T = lands ? tt : LOOK_S;
     var end = { along: p.along + v.along * T, side: p.side + v.side * T };
-    var inArea = Math.abs(end.along) <= hl && Math.abs(end.side) <= hw && Math.hypot(end.along, end.side) <= reach;
+    var inArea = Math.abs(end.along) <= hl && Math.abs(end.side) <= hw && Math.hypot(end.along - home.along, end.side - home.side) <= reach;
     var drift = Math.hypot(v.along, v.side), away = end.along * v.along + end.side * v.side;
     var over = !inArea && drift > STILL_KMS && away > 0;
-    var flat = Math.hypot(p.along, p.side), dist = Math.hypot(flat, p.up - stand);
+    var flat = Math.hypot(p.along, p.side), dist = Math.hypot(p.along - home.along, p.side - home.side, p.up - home.up);
 
     var S = {
       port: port.id, lift: !!mark.lift, dist: dist, flat: flat,
@@ -121,7 +124,7 @@
       heading: Math.atan2(hy, hx), pitch: pitch, roll: roll, tilt: tilt,
       height: height, low: low, down: down, speed: speed, gear: gear,
       damage: dmg, fatal: dmg > 0 && typeof ship.hullHp === 'number' && dmg >= ship.hullHp,
-      hull: { l: hull.l, w: hull.w, h: hull.h }, area: { hl: hl, hw: hw }, reach: reach,
+      hull: { l: hull.l, w: hull.w, h: hull.h }, area: { hl: hl, hw: hw }, home: home, reach: reach,
       inArea: inArea, over: over, slow: speed <= safe, level: tilt <= LEVEL_DEG
     };
     S.state = stateOf(S, catchKm);
