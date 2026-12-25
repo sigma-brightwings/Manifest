@@ -19,8 +19,9 @@
  *   side of the way she goes, clear of her wingtips, tied back to the wall.
  *   THE CARRIAGE under her feet the whole way: a level deck with hazard
  *   edges, on a bogie on the track, with an arm out to each guide between
- *   them. It waits where she sets down in the bay, takes her from there, and
- *   is under her until she is on her stand.
+ *   them. It waits where she sets down in the bay, on the bay's stand or on
+ *   its own legs, takes her from there, and is under her until she is on her
+ *   stand.
  *
  * NOTHING HERE DECIDES WHERE SHE GOES. The way is read off the ride itself
  * (Sim.rideWay), so it is under her whatever the ride becomes, and a change
@@ -35,8 +36,9 @@
  * drawBerthRail). And in the line of every door leaf the way goes through
  * (`gaps`), because a door has to shut across it.
  *
- * It is drawn, not solid. Nobody flies where it is: the inner gate is shut
- * whenever the ship is her pilot's.
+ * It is drawn, not solid. The track is behind an inner gate that is shut
+ * whenever the ship is her pilot's; the carriage waiting in the bay is all
+ * below where her feet come to rest.
  *
  * Built once a ride and then three or four meshes a frame. Metres,
  * in the station's own frame - x east, y north, z up, off its middle - until

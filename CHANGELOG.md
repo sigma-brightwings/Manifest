@@ -40,36 +40,47 @@ before they update.
 
 ## Unreleased
 
-### Added (2026-12-24, what carries her through a station)
+### Added (2026-12-25, what carries her through a station)
 
 Astra, of the docking ride: "It's probably like the invisible rail the ship
 rides while taking um, being taken down an elevator shaft into a station."
+And of this: only if "it can work alongside the new, earlier release from the
+rail to fly the approach and the exfil under voluntary controls, with a glowing
+green parking spot outline where the ship is supposed to land to be taken to a
+deeper berth."
 
 - **There is a rail now, and a carriage under her on it.** Nothing was hidden:
   nothing had ever been modelled. The lifts were there and carried her, but
   between them, for about half of a long ride, she crossed the station's halls
-  5 to 400 m over the floor on nothing. Now a track runs the whole way from
-  inside the doors to her stand: two rails on ties, lamps along it, pylons to
-  the floor or hangers to the roof, and striped ends where it stops at a lift.
+  5 to 400 m over the floor on nothing. Now a track runs from behind the bay's
+  inner gate to her stand: two rails on ties, lamps along it, pylons to the
+  floor or hangers to the roof, and striped ends where it stops at a lift.
   Where the way climbs or drops with no lift, a guide rail runs up either side
-  of her instead. The carriage waits inside the doors, takes her as she comes
-  over it, and carries her out again.
+  of her instead.
+- **Nothing of it stands where you fly.** The approach, the doors and the bay
+  are clear of track and guides, at every berth of every design tested.
+- **The green outline has something under it.** With the bay's stand moved to
+  one side so that ships can pass, the outline and a ship put down on it were
+  12 to 50 m over the floor. The carriage waits there, flat on the stand where
+  there is one and on its own legs to the floor or the lift where not. Put her
+  down on it and it carries her on to her berth. Let go early on the way out,
+  it stays where she left it until she is out of the station.
 - **She no longer hangs over a lift.** A yard's lift rode 6.4 m under her the
   whole way, and a ring's 2.3. The carriage puts jacks down to the car.
 - **It follows the ride, whatever the ride does.** It is built from the path
   she is carried along, so a change to that path moves the track with it. It
   leaves out anything that would stand in her own way or in a door's.
-- **Every orbital station with modelled berths has one.** Comets and farms
-  have none modelled, so they have no track; ground ports have their own
-  traverser. Only your own way in is drawn, not the traffic's, and the track
-  is scenery: a ship let go inside a station can fly through it.
+- **Every orbital station with modelled berths has one**, for a berth reached
+  by a lift. Comets and farms have none modelled, so they have no track; ground
+  ports have their own traverser. Only your own way is drawn, not the
+  traffic's, and it is drawn and not solid.
 - **Cost:** built once a ride, 3 ms of it a frame, before she is inside; then
-  up to four meshes a frame, 17,000 triangles at the longest. Not yet seen on
-  the Crawler. With no GPU it is not drawn.
+  a handful of meshes a frame, 17,000 triangles at the longest. Not yet seen
+  on the Crawler. With no GPU it is not drawn.
 - **Saves:** untouched. No random draw is made.
 - **Tests:** `test/berthrail.test.js` (every berth of a medium station of seven
-  designs) and `test/berthrailplay.test.js` (in and out in the whole game), in
-  the berths group.
+  designs) and `test/berthrailplay.test.js` (in the whole game: in and out on
+  the ride, let go early, and flown in to the outline), in the berths group.
 
 ### Fixed (2026-12-24, her skin beside the ramp)
 
