@@ -582,7 +582,7 @@ lasers, the dock clunk — and unmutes on your first keypress.
   too quick or too slow for a mouse, and how a real fight feels from it.
 - **The fleet room (2026-12-24).** A place aboard to run your other ships
   from. Medium hulls and bigger have a room for it, off the passage on the
-  main deck: get up (**O**), sit at the desk with **E**. The Talon, Wren,
+  main deck: get up (**;**), sit at the desk with **E**. The Talon, Wren,
   Bollard and Lance have a console in the cockpit wall beside the seat, and
   so, for now, do the Capital and the Carrier; from the seat of those, F5 →
   FLEET works it too. **▲ ▼** pick a ship, **▶** or **Enter** her orders,
