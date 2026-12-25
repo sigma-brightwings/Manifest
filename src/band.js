@@ -1,10 +1,9 @@
 /* band.js - the open band: what is happening in this system, to somebody
  * else, right now (2026-11-11).
  *
- * Astra: "We're gonna need NPC ships to both trade with each other and
- * fight one another, something that the player can come across in the
- * local system chatter and attempt to render aid or even pirate their
- * ship."
+ * Astra asked for NPC ships that both trade with each other and fight one
+ * another, as something the player can come across in the local system
+ * chatter and attempt to render aid, or even pirate their ship.
  *
  * THE THING THAT WAS MISSING WAS REACH, not events. aggression.js has run
  * NPC-on-NPC violence since October - pirates pick prey off the traffic
