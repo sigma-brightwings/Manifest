@@ -902,6 +902,32 @@ and stations.
 Saves: unaffected. Nothing new is stored; every answer is worked out from
 the market and the system when you ask.
 
+### Changed (2026-12-24, what a red word means)
+
+- **Green and red are on the lift's buttons, not on its words.** Green for up
+  and red for down belong on the control you press. In words, red means a
+  thing you cannot use. Every prompt and label that led with an arrow (lifts,
+  ramps, ladders, escape trunks, berth lifts) was written in that arrow's
+  colour. They are the colour of any other label now, arrows kept, and so are
+  the words UP and DOWN on the car's panel. The one label left in red is the
+  way out while it is sealed to the ship. (`main.js labelColour`)
+
+### Fixed (2026-12-24, down through her belly)
+
+- **The broken yellow line as you go down through her belly.** About a pixel
+  wide, along both sides of the opening overhead, first noticed in a
+  Tallyman. It was the hazard rim round the airlock's well. It stands 4 mm
+  off the floor, the well's walls stopped at the floor, and from below its
+  edge showed through the slit. It was on all 23 hulls, ramp, stair or lift.
+  The walls come up to it now. (`Render rampExterior`)
+- **The hazard band at her belly's mouth is whole from inside.** The well's
+  walls hung 3 cm past it and cut it to a ragged sliver as you came level.
+- **Her airlock is drawn once from a station's deck.** From the ramp it was
+  drawn twice in the same place, which doubled its ceiling light.
+  `test/bellymouth.test.js` holds all three, and the colours.
+
+Saves: unaffected. Nothing new is stored.
+
 ### Fixed (2026-12-24, stations build quickly again, and the berths test finishes)
 
 - Bringing the lifts up flush with their floors (1.9.0) made every station
