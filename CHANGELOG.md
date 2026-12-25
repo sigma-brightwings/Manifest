@@ -42,10 +42,8 @@ before they update.
 
 ### Changed (2026-12-24, nose first inside a station)
 
-Astra: "we need to be certain that the nose of the ship is not clipping
-through the wall of the elevator, and we also want to be certain that the
-nose of the ship is pointed in the direction of travel, while on the rail
-inside the station", with "the ship firing its thrusters to turn".
+Astra's design: her nose stays clear of the elevator's walls and points the
+way she is travelling, and her own thrusters are seen to turn her.
 
 - On a station's rail she goes nose first, in and out. She used to keep one
   heading the whole way: 650 m stern first along a medium ring's spoke,

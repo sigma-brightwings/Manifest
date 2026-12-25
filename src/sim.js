@@ -7492,10 +7492,9 @@
 
   /* ---- NOSE FIRST ON THE RAIL (2026-12-24) --------------------------------
    *
-   * Astra: the nose "pointed in the direction of travel, while on the rail
-   * inside the station", with "the ship firing its thrusters to turn, so that
-   * it's more believable", and "certain that the nose of the ship is not
-   * clipping through the wall of the elevator".
+   * Astra's design: on the rail inside a station her nose points the way she
+   * is travelling, her thrusters turn her, and no part of her passes through
+   * the elevator's walls.
    *
    * THE PLAN IS A LIST OF TURNS. The rail is walked once at a tenth of a
    * second and cut into runs, each a stretch in one level direction; between
@@ -9185,10 +9184,9 @@
     }
     var fwd, turning = null;
     if (orbital) {
-      /* NOSE FIRST (2026-12-24). Astra: "we also want to be certain that the
-       * nose of the ship is pointed in the direction of travel, while on the
-       * rail inside the station ... why would your ship be moving sideways
-       * when your view is pointed forwards?"
+      /* NOSE FIRST (2026-12-24). Astra's design: inside a station
+       * she faces the way she is travelling, so the view ahead is the view of
+       * where she is going.
        *
        * Until now she was drawn in stern-first and never turned at all, "the
        * way a truck backs onto a loading dock", because a berthed hull faces
