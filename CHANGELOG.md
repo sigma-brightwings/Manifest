@@ -40,47 +40,45 @@ before they update.
 
 ## Unreleased
 
-### Added (2026-12-24, a test: the FTL radio as mail that writes back)
+### Changed (2026-12-24, a berth's number on its doors, and no windows on them)
 
-Off by default. Astra, on making the radio "less like talking to an old
-Sierra game": "light is really really slow, at like interstellar distances.
-So even an FTL radio would take a few seconds to a minute or more to get a
-response. And it's supposed to be more like an email terminal than an actual
-like radio, right?"
+Astra: "when approaching the doors that open on a station, sometimes we get
+like windows just popping into existence when you get close enough. There
+should not be windows on the doors that open. There should be a like large
+sort of stenciled berth number or berth number and its corresponding ship
+size." And: "It should still have the yellow and black caution striping and
+retain its shape. But the like little glowing window panels should only really
+exist in places where it would logically be."
 
-- Options has a new row, **FTL radio replies (test)**, with three settings:
-  live calls as they have been; mail with a delay; and the same mail with a
-  small language model writing the human part of it.
-- In mail, what you send crosses to them, is read, and the answer crosses
-  back: a quarter of a second a light year each way and a few seconds at the
-  desk. Inside your own system it is near instant (2 seconds), the next star
-  is about 10 seconds, right across the map over a minute. When the model is
-  writing to you from your own system, the screen says "writing back" until
-  the letter is done.
-  An arrow on the screen shows it going and coming back. Every answer is a
-  letter in the inbox, so you can leave the set, and a thread shows the last
-  few letters each way when you open it again. Letters by registration take
-  the same time while the test is on, not half a day.
-- It is the same rule as orders by mail, below, so a better radio shortens
-  these waits too. An order to one of your ships goes out on her thread, is
-  carried out when it reaches her, and is always answered by the game.
-- With the model on, captains, a power's office and your own pilots answer
-  talk the game had no line for ("do you like flying alone?" used to be "I
-  did not catch your meaning"), and may add a sentence of their own under a
-  letter of facts. The game still composes every price, port, fee, refusal
-  and order and prints it word for word: the model is never given a fact to
-  say, and what it writes is checked and thrown away if it names a figure, a
-  promise or a person nobody knows. With no model, a slow one or a broken
-  one, the game's own lines go.
-- The model is Qwen3-1.7B (Apache 2.0), 1.1 GB, run on the CPU by llama.cpp
-  as WebAssembly (wllama, MIT). It is not in the package or the repo: `npm
-  run models:writer` fetches it for whoever wants to try. src/radiowriter.js,
-  src/writermodel.js, tools/fetch-writer.mjs, test/radiowriter.test.js.
-- The desktop shell asks Chromium for SharedArrayBuffer, so the model can use
-  more than one CPU thread.
-
-**Saves:** survive, both ways. A letter on its way is saved with its answer
-already in it.
+- **Station doors carry their berth number and size in big stencil letters**:
+  `BERTH 3 | L`, the number on one half and the size on the other, on the
+  outside and on the inside. Every opening door of every station design has it.
+  The number is the one the stand's board, the lift panel and the signs on foot
+  already use; the size is the berth's own, `L` or `S/M`. It is painted on the
+  leaf, so it slides with it, and it is there from as far off as the door is.
+- **Most stations have one way in from space, the heavy bay's doors**, and the
+  small berths are reached through it. So those doors have a second, smaller
+  line: `1 2 5 6 | S/M`. Where two heavy berths share a door they share the big
+  line: `BERTHS 3 4 | L`. A pad port's surface doors list the berths below them.
+- White on dark plate, black on gold and on pale plate, worked out for the
+  Syndicate's and the fleet's liveries too. Doors keep their shape, their gold
+  and their caution stripes; the letters are laid clear of the seam.
+- **The painted window rows are gone from stations.** They were a pattern in the
+  surface shader (2026-11-10), put on every upright outside wall a station had,
+  her doors, tanks and hung cargo included, and faded in at a few hundred
+  metres: the popping. The windows a station shows now are the ones modelled
+  into a room: galleries and lounges, the hub, crew quarters, control cabs and
+  towers. Those are geometry and show at any distance. On the ground, a pad or
+  runway port's own buildings and its town keep their rows; its doors do not.
+- On foot, a berth's title gives its real size. Every one used to say `L`.
+- This replaces September's glowing `BAY` and number, which only the inside of
+  a door had.
+- **Cost:** the letters are cut once, when a station's doors are first split from
+  its hull (about 5% on top of that work), and draw as a thousand or two flat
+  triangles, under seven thousand on the largest yard. The shader does less than
+  it did. Not yet run on the Crawler.
+- **Saves:** unaffected. No random draw is made or moved.
+- **Tests:** `test/doorstencil.test.js`, in the view group, over every model.
 
 ### Added (2026-12-24, orders by mail, "come to me", and better FTL radios)
 
@@ -129,6 +127,48 @@ you're under attack or something."
 Careers carry on. An order on its way and a ship holding station are both
 saved, in fields an older save simply does not have. Going back to an older
 build with a ship under a "come to me" order is not supported.
+
+### Added (2026-12-24, a test: the FTL radio as mail that writes back)
+
+Off by default. Astra, on making the radio "less like talking to an old
+Sierra game": "light is really really slow, at like interstellar distances.
+So even an FTL radio would take a few seconds to a minute or more to get a
+response. And it's supposed to be more like an email terminal than an actual
+like radio, right?"
+
+- Options has a new row, **FTL radio replies (test)**, with three settings:
+  live calls as they have been; mail with a delay; and the same mail with a
+  small language model writing the human part of it.
+- In mail, what you send crosses to them, is read, and the answer crosses
+  back: a quarter of a second a light year each way and a few seconds at the
+  desk. Inside your own system it is near instant (2 seconds), the next star
+  is about 10 seconds, right across the map over a minute. When the model is
+  writing to you from your own system, the screen says "writing back" until
+  the letter is done.
+  An arrow on the screen shows it going and coming back. Every answer is a
+  letter in the inbox, so you can leave the set, and a thread shows the last
+  few letters each way when you open it again. Letters by registration take
+  the same time while the test is on, not half a day.
+- It is the same rule as orders by mail, above, so a better radio shortens
+  these waits too. An order to one of your ships goes out on her thread, is
+  carried out when it reaches her, and is always answered by the game.
+- With the model on, captains, a power's office and your own pilots answer
+  talk the game had no line for ("do you like flying alone?" used to be "I
+  did not catch your meaning"), and may add a sentence of their own under a
+  letter of facts. The game still composes every price, port, fee, refusal
+  and order and prints it word for word: the model is never given a fact to
+  say, and what it writes is checked and thrown away if it names a figure, a
+  promise or a person nobody knows. With no model, a slow one or a broken
+  one, the game's own lines go.
+- The model is Qwen3-1.7B (Apache 2.0), 1.1 GB, run on the CPU by llama.cpp
+  as WebAssembly (wllama, MIT). It is not in the package or the repo: `npm
+  run models:writer` fetches it for whoever wants to try. src/radiowriter.js,
+  src/writermodel.js, tools/fetch-writer.mjs, test/radiowriter.test.js.
+- The desktop shell asks Chromium for SharedArrayBuffer, so the model can use
+  more than one CPU thread.
+
+**Saves:** survive, both ways. A letter on its way is saved with its answer
+already in it.
 
 ### Added (2026-12-24, you fold her wings)
 

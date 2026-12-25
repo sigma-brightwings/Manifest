@@ -16900,6 +16900,10 @@
     var S = berthStands(port), list = [];
     for (var i = 0; i < n; i++) {
       var off = Gen.berthOffset(port, i) || {}, big = !!off.large;
+      /* The size her door is stencilled with (doorstencil.js), said on foot
+       * too: every bay is ROOMED as an L below, and the sign over an S/M
+       * berth used to read "L" for it. */
+      var sizeName = (off.cls ? off.cls === 'L' : big) ? 'L' : 'S/M';
       var stand = big ? { box: S.large.box.slice(), h: S.large.h } : { box: S.small.box.slice(), h: S.small.h };
       /* WHERE THE RULE ABOVE AND THE PORT DISAGREE, THE PORT WINS: she is
        * standing in this berth, so it takes her. (A long hull is sent to
@@ -16909,7 +16913,7 @@
        * changes a room, and it is the same room every time she is. */
       if (i === mineAt && minePark && !inBox(minePark.hull, stand.box)) { stand = growBox(stand, minePark); big = true; }
       var fit = bayFit(port, i, stand);
-      fit.n = i; fit.size = 'L'; fit.heavy = big;
+      fit.n = i; fit.size = 'L'; fit.sizeName = sizeName; fit.heavy = big;
       list.push(fit);
     }
     return list;
@@ -25377,7 +25381,7 @@
            * on it, which is what a livery is for. */
           var skin = stationSkin(b);
           Render.setAccent(owner && owner.color, skin);
-          /* And her own surface: plating, wear, decks, windows and lamps
+          /* And her own surface: plating, wear, decks and lamps
            * (gl.js SURF_GLSL, 2026-11-10), seeded from her id and worn in
            * her skin. Cleared with the accent below. */
           if (Render.setSurface) Render.setSurface(b, skin);
