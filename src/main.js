@@ -2575,6 +2575,21 @@
     say(r.ok ? r.say + '  ·  ' + Math.round(SD.berthSecs(ship, it.berth)) + ' s' : r.why, 4);
     if (r.ok) HOOKS.sound('click');
   }
+  /* THE STOWAGE CONSOLE (2026-12-24): moves the Carrier's craft between
+   * Berth 1's platform and parking, and says how long it takes. */
+  function stowUse() {
+    var w = G.walk, ship = w && w.plan && w.plan.ship, SD = global.ShipDeck;
+    if (!ship || !ship.launch || !SD || !SD.stowSend) return;
+    var r = SD.stowSend(ship);
+    say(r.ok ? r.say + '  ·  ' + Math.round(SD.stowSecs(ship)) + ' s' : r.why, 5);
+    if (r.ok) HOOKS.sound('click');
+  }
+  /* A console that opens one of your F5 SHIP tabs. */
+  function openShipTab(tab) {
+    G.shipTab = tab;
+    var i = modeIndex('ship');
+    if (i >= 0) selectPanel(i);
+  }
   function liftRows(ship, here) {
     var SD = global.ShipDeck;
     if (SD && SD.liftStops) return SD.liftStops(ship, here);
@@ -20921,7 +20936,8 @@
     if (w.ship && G.aboard) {
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
       if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
-      if (it.kind === 'berthctl') { say('Her berth\'s elevator  —  her crew\'s to work, not yours', 4); return; }
+      if (it.kind === 'berthctl' || it.kind === 'stowctl') { say('Her stowage  —  her crew\'s to work, not yours', 4); return; }
+      if (it.kind === 'surveyconsole' || it.kind === 'briefing') { say('Her command section  —  her master\'s plot, not yours', 4); return; }
       if (it.kind === 'tram') { startRide('tram', it); return; }
       if (it.kind === 'climb') { startRide('climb', it); return; }
       var her = G.aboard.ship.shipName;
@@ -21006,6 +21022,12 @@
       }
       if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
       if (it.kind === 'berthctl') { if (!held) berthUse(it); return; }
+      /* The Carrier's stowage console and her command section (shipdeck.js
+       * commandSection, 2026-12-24). Her fleet plot's table is a fleet
+       * station (stationKind, above): the fleet desk. */
+      if (it.kind === 'stowctl') { if (!held) stowUse(); return; }
+      if (it.kind === 'surveyconsole') { if (!held) openShipTab('survey'); return; }
+      if (it.kind === 'briefing') { if (!held) selectPanel(modeIndex('missions') >= 0 ? modeIndex('missions') : 6); return; }
       if (it.kind === 'tram') { startRide('tram', it); return; }
       if (it.kind === 'climb') { startRide('climb', it); return; }
       if (it.kind === 'hangardoor') { say('The hangar doors  —  they open for craft, not for people on foot', 4); return; }
