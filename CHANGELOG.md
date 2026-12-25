@@ -40,6 +40,60 @@ before they update.
 
 ## Unreleased
 
+## 1.9.1 "Stellated Transmission" (2026-12-25)
+
+Astra named this release 1.9.1, not 1.9.0, because changes went in after
+the last build they tested. 1.9.0 was never tagged or published: the last
+build players got was 1.9.0-a, on Dec 22. So for a player updating from
+1.9.0-a, everything in this section is new, and so is everything in the
+1.9.0 section below it. The name is Astra's choice: a transmissions theme
+for the FTL radio work, with a nod to Starset's first album, kept on the
+star shapes the releases are named after.
+
+What is new since 1.9.0, in brief:
+
+- **The star view runs inside the game,** from the galaxy map, reading what
+  your ship has fitted. The page it used to open over the game, which froze
+  it, is gone.
+- **Field lines on a switch** (`Shift`+`V`: auto, on, off), also in 3D on the
+  orbit map. Every ship can see them; a fitted magnetometer adds range and
+  detail.
+- **Cockpit filters:** `Shift`+`` ` `` steps the glass through the star
+  view's filters, H-gamma among them.
+- **Controls:** `Shift`+`Y` folds and opens the wings of the four hulls that
+  have the hinges; every missile mount has a key and a mouse button; keys for
+  the heat sink, the decoy, the ECM jammer and a hung missile; a crew station
+  lets you work a turret by hand, or the science station if she carries
+  survey gear.
+- **Fleets:** every ship has a fleet room or a fleet console, and your other
+  ships take orders by FTL mail, come to me among them, with two better
+  radios to buy. More can be asked over the FTL radio.
+- **The Carrier is 275 m,** with one launch lift, her second M hull parked in
+  stowage and a command section; a port that lets her in now always has a bay
+  that takes her.
+- **Stations:** the rail carries a ship nose first, past a docked L ship, on
+  curves, with a carriage under her; `U` lets go at the top of the lift, and
+  the approach and the way out can be flown by hand to the green outline,
+  with `T` to be brought in. No door shuts on a ship on the rail. Doors carry
+  berth numbers in place of windows. Behind the shops are a reactor hall with
+  a fission pile, a data center with the station's administration console,
+  and a service way; nothing there can be sabotaged yet. Stations build about
+  three times faster than in 1.9.0.
+- **Fixes:** the slipspace tear is the old one, toned down; a cradle
+  station's cargo lift comes up to its hall and waits at the bottom when
+  empty; lifting off no longer jumps, and other ships wait clear of the pad
+  you are using; the radiation panel reads sensibly by a magnetar; the holes
+  beside the ramp are filled; the yellow line through the belly mouth is
+  gone; and the rest of Astra's 1.9.0 playtest fixes.
+- **Elsewhere:** the yard shows a hull from above and from the side, with
+  her size, before you buy her, and six fittings have models of their own;
+  the desktop game says so when Windows has put it on the slower graphics
+  chip; the browser and the desktop app refuse any connection to an outside
+  address.
+
+The full notes follow, as they were written. None of this release has been
+played on the Crawler yet.
+
 ### Added (2026-12-25, flown in and out by hand, and nothing shuts on her)
 
 Astra's design: the approach and the way out can both be flown by hand, with
@@ -186,7 +240,7 @@ shows where to land to be taken to a deeper berth.
 ### Security (2026-12-25, the game reaches nothing but its own files)
 
 Astra wants players to be able to trust what they run: the game takes
-nothing from outside its own files and nothing off the player's computer.
+nothing from outside its own files and sends nothing off the player's computer.
 A check of every shipped script found that already true. Now it is
 enforced as well.
 
