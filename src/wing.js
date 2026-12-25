@@ -226,6 +226,12 @@
     if (F.onStation && F.onStation(rec)) {
       return { ok: false, why: 'she is holding station ' + rec.order.meet.name + ' - send her to a port first, then she can follow' };
     }
+    /* ...and on her way to it she will not end alongside anything: she ends
+     * on station (review, 2026-12-25: the old words promised "alongside"
+     * and then refused her when she arrived). */
+    if (rec.order && rec.order.kind === 'come' && rec.order.meet) {
+      return { ok: false, why: 'she is under way for ' + rec.order.toName + ' and will take station there - send her to a port first, then she can follow' };
+    }
     if (rec.order) return { ok: false, why: 'she is under way for ' + rec.order.toName + ' - she can join you when she is alongside' };
     if (!(rec.crew || []).length) return { ok: false, why: 'nobody is aboard to answer' };
     if (!F.pilotOf(rec)) return { ok: false, why: 'nobody aboard can helm her' };

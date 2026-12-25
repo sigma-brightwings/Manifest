@@ -5540,6 +5540,7 @@
         var owed = rec.arrears || 0;
         var upkeep = owed > 0
           ? '  ·  ' + owed + ' cr OWED'
+          : Fleet.offBerth(rec) ? ''   /* off a berth she pays no berth (Fleet.berthDue) */
           : '  ·  ' + Fleet.berthFee(rec) + ' cr/week';
         row(rec.name.toUpperCase() + (hereNow ? '  ·  ON THIS CLAMP' : ''),
             Fleet.describe(rec, G.sys) + upkeep + '  ·  worth ' + worth + ' cr',
@@ -5712,7 +5713,8 @@
         sendRows();
         function sendRows() {
         var pilot = Fleet.pilotOf(rec);
-        var ports = (G.sys.ports || []).filter(function (p) { return p.id !== rec.port; });
+        /* In orbit her last port is somewhere she can be sent (fleet.js canOrder). */
+        var ports = (G.sys.ports || []).filter(function (p) { return p.id !== rec.port || !!rec.orbit; });
         var first = ports.length ? Fleet.canOrder(G, rec, G.sys, ports[0].id) : null;
         if (!first || !first.ok) {
           row('   cannot be ordered', first ? first.why : 'nowhere else to send her',

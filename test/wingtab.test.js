@@ -355,5 +355,64 @@ wren.order.on = true;
 var f10 = Wing.canFollow(G, wren, G.sys, G.t);
 check('on station she says so, and is not "under way"', !f10.ok && /holding station/.test(f10.why) && !/under way/.test(f10.why), f10.why);
 
+/* 11. WHAT THE REVIEW OF THAT JOIN FOUND (2026-12-25). Each of these was
+ * shown with the real game before it was fixed. */
+console.log('\n11. the joins the review found open');
+/* The radio is not in the headless boot's list: loaded here, as its own tests do. */
+require('../src/radio.js');
+var Radio = global.Radio;
+function sayTo(rec, text) {
+  if (!G.radio) Radio.open(G);
+  var o = Radio.openCall(G, { kind: 'ship', id: rec.id });
+  if (o && o.ok === false) return 'open refused: ' + o.why;
+  var r = Radio.say(G, text); Radio.hangUp(G);
+  return (r.lines || []).join(' | ');
+}
+G.fleet = []; G.missions = [];
+var s11 = G.ship;
+var o11 = Sim.circularOrbit(pl, G.sys, G.t, 400, 0.1, 0);
+s11.pos = o11.pos; s11.vel = o11.vel; s11.landed = false; s11.landedOn = null; s11.docked = null; s11.crashed = false;
+var teal = T.park('talon', 'Teal', undefined, home9);
+teal.orbit = { body: pl.id, name: pl.name };
+var t11 = G.t, c11 = Fleet.come(G, teal, G.sys, Fleet.meetHere(G), t11);
+Fleet.syncRoutes(G, G.sys);
+var r11 = G.sys.traffic.filter(function (x) { return x.fleetId === teal.id; })[0], min11 = Infinity, first11 = 0;
+for (var k11 = 0; r11 && k11 <= 200; k11++) {
+  var tk = t11 + c11.order.cruise * k11 / 200;
+  var d11 = V.dist(Sim.trafficState(r11, G.sys, tk).pos, Sim.bodyState(pl, G.sys, tk).pos);
+  if (k11 === 0) first11 = d11;
+  if (d11 < min11) min11 = d11;
+}
+check('coming from orbit, she starts in that orbit', Math.abs(first11 - Wing.orbitRadiusKm(pl)) < 0.02 * Wing.orbitRadiusKm(pl),
+      first11.toFixed(0) + ' km from the centre, her orbit is ' + Wing.orbitRadiusKm(pl).toFixed(0));
+check('and never passes through the world', min11 > pl.radius, 'nearest ' + min11.toFixed(0) + ' km, radius ' + pl.radius.toFixed(0));
+var f11 = Wing.canFollow(G, teal, G.sys, G.t);
+check('under way to your position, nobody promises "alongside"', !f11.ok && !/alongside/.test(f11.why) && /take station/.test(f11.why), f11.why);
+
+G.fleet = [];
+var smew = T.park('talon', 'Smew', undefined, home9);
+smew.orbit = { body: pl.id, name: pl.name };
+var m11 = { ok: true, port: home9, name: G.sys.byId[home9].name, star: G.here ? G.here.id : null };
+var p11 = Fleet.planCome(G, smew, G.sys, m11);
+check('in orbit, she is not "on the clamp with you" at her last port', p11.ok || !/on the clamp/.test(p11.why), p11.why);
+check('her yard line says where she is', /in orbit about/.test(Fleet.describe(smew, G.sys)), Fleet.describe(smew, G.sys));
+var b11 = sayTo(smew, 'what is the price of hydrogen');
+check('in orbit she has no port board to read', !/Board at/.test(b11) && /No board/.test(b11), b11);
+var h11 = sayTo(smew, 'hold');
+check('told to hold in orbit, she says where', /in orbit about/.test(h11) && !/Holding at/.test(h11), h11);
+smew.follow = { t0: G.t, why: 'she cannot follow a jump yet' };
+var h12 = sayTo(smew, 'hold');
+check('"hold" by radio ends Follow me, as the refusals promise', !smew.follow && /in orbit about/.test(h12), h12 + ' | follow ' + JSON.stringify(smew.follow));
+var c12 = sayTo(smew, 'come to me');
+check('and then she can be sent for', !/tell her to hold first/.test(c12), c12);
+
+G.fleet = [];
+var crake = T.park('talon', 'Crake', undefined, home9);
+crake.orbit = { body: pl.id, name: pl.name };
+var cr0 = G.ship.credits; G.ship.credits = 0;
+var l11 = Fleet.settle(G, G.t + 30 * 86400);
+G.ship.credits = cr0;
+check('unpaid in orbit, her crew stay aboard: nobody walks off into vacuum', crake.crew.length === 1 && l11.some(function (l) { return /will leave her at the first port/.test(l); }), l11.join(' | '));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

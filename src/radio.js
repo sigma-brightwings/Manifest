@@ -2061,6 +2061,19 @@
       else lines.push(who + ': "Standing down after this run. Home in ' + F.fmtEta(Math.max(0, rr.at - t)) + '."');
       break;
     case 'order.hold':
+      /* HOLD ENDS FOLLOW ME (2026-12-25). Every order refused to a ship on
+       * your wing says "tell her to hold first", and by radio that did
+       * nothing: she answered "Holding at <her last port>" and went on
+       * following. Wing.hold is the one hold there is (wing.js); and a
+       * ship in orbit says where she is, which is not her last port. */
+      var Wh = global.Wing;
+      if (rec.follow && Wh && Wh.hold) {
+        var hh = Wh.hold(G, rec, call.sys, t);
+        lines.push(who + (hh.ok ? ': "Holding, ' + hh.at + '."' : ': "Cannot do it: ' + hh.why + '."'));
+        if (hh.ok) bump(G);
+        break;
+      }
+      if (rec.orbit && !rec.order) { lines.push(who + ': "Holding, ' + (rec.orbit.off ? 'lying off ' : 'in orbit about ') + rec.orbit.name + '."'); break; }
       lines.push(F.onStation && F.onStation(rec) ? who + ': "Holding station ' + rec.order.meet.name + '."'
                : rec.order ? who + ': "We are under way for ' + rec.order.toName + '; I will hold her there."'
                            : who + ': "Holding at ' + (rec.portName || 'the berth') + '."');
@@ -2083,9 +2096,12 @@
        * (found by review: a ship on a skimming run read "her" port's board
        * from the far side of the system). */
       var Fx = Flt(), wp = rec.work && Fx && Fx.workPhase ? Fx.workPhase(rec.work, t) : '';
-      var away = F.onStation && F.onStation(rec) ? 'a port' : rec.order ? rec.order.toName : rec.trade && rec.trade.leg ? rec.trade.leg.toName
+      /* ...and so does Follow me or Hold: on your wing or in orbit her last
+       * port's board is not in front of her (review, 2026-12-25). */
+      var offB = !rec.order && F.offBerth && F.offBerth(rec);
+      var away = offB ? null : F.onStation && F.onStation(rec) ? 'a port' : rec.order ? rec.order.toName : rec.trade && rec.trade.leg ? rec.trade.leg.toName
                : rec.work && !/^turning round/.test(wp) ? rec.work.siteName : null;
-      var bp = !away && rec.port && call.sys && call.sys.byId ? call.sys.byId[rec.port] : null;
+      var bp = !away && !offB && rec.port && call.sys && call.sys.byId ? call.sys.byId[rec.port] : null;
       if (!bp) { lines.push(who + ': "' + (away ? 'Under way for ' + away + '. No board till we are alongside.' : 'No board where we lie. Call the relay.') + '"'); break; }
       if (rd.slots.place && !rd.slots.place.star && rd.slots.place.id !== bp.id) {
         lines.push(who + ': "We are alongside ' + bp.name + ', not ' + rd.slots.place.name + '. Call the relay for that board."'); break;
@@ -2417,7 +2433,10 @@
     } else {
       var p = F.pilotOf ? F.pilotOf(rec) : null, who = p ? p.name : 'The deck';
       from = who + ', "' + rec.name + '"';
-      where = (F.onStation && F.onStation(rec) ? 'on station ' + rec.order.meet.name : rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : '');
+      where = (F.onStation && F.onStation(rec) ? 'on station ' + rec.order.meet.name
+             : !rec.order && rec.follow && rec.follow.live ? 'on your wing'
+             : !rec.order && rec.orbit ? (rec.orbit.off ? 'lying off ' : 'in orbit about ') + rec.orbit.name
+             : rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : '');
       if (o.intent === 'order.goto' && rec.star && rec.star !== o.star) {
         body = [who + ': "You named ' + o.place.name + (o.starName ? ' at ' + o.starName : '') + ', and we have left there. Nothing has moved."'];
       } else {

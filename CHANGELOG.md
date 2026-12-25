@@ -552,6 +552,25 @@ on another branch. Joined here:
   there yet: "she is holding station off X - send her to a port first,
   then she can follow".
 
+Found by review of that join, each shown in the running game first:
+
+- "Hold" by radio or by letter now ends Follow me. Every refusal told you
+  to "tell her to hold first", and by radio she answered "Holding at" her
+  last port and went on following.
+- A ship in orbit says she is in orbit: on the radio, at the head of her
+  letters, and in the yard's fleet list. She reads you no port's price
+  board from there, the yard no longer quotes her a berth fee she does
+  not pay, and the yard can send her back in to the port she last left.
+- "Come to me" from the port she last berthed at no longer refuses a ship
+  in orbit as "on the clamp with you".
+- Coming to you out of orbit, she is drawn leaving that orbit. She used to
+  appear 32,000 km out and cross the middle of the world.
+- A ship coming to your position no longer promises she "can join you when
+  she is alongside"; she will take station, and says so.
+- Unpaid crew do not walk off a ship that is in orbit or on your wing.
+  They stay, owed, and leave at the first port, as on station. Before, a
+  ship in orbit lost her crew and could never be ordered in again.
+
 ### Fixed (2026-12-23, your own ship informed on you)
 
 - A ship on your wing counted as a witness. Far from any other ship or
