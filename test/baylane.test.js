@@ -36,7 +36,7 @@ function newShip(id, t) {
            fwd: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, right: { x: 0, y: -1, z: 0 },
            cleared: {}, maxAccel: 0.03, thrust: V.zero() };
 }
-const HULLS = [{ w: 0.072, h: 0.063, l: 0.164, rise: 0 }, { w: 0.054, h: 0.025, l: 0.080, rise: 0 }];
+const HULLS = [{ w: 0.072, h: 0.069, l: 0.164, rise: 0.028 }, { w: 0.054, h: 0.025, l: 0.080, rise: 0.006 }];
 const WIDEST = 0.041;            // km, the Tanker: the widest hull that rides through to a small berth
 const all = [], seen = {};
 ['kawartha', 'beaverton', 'driftwood', 'heartbeat', 'manifest', 'halden'].forEach(function (seed) {

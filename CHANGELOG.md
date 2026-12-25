@@ -110,6 +110,15 @@ flying straight into the L berth.
   two halves of a slatted door meet, their closing edges stayed behind when it
   opened: two strips the height of the door, down the middle of it. They go
   with the door now.
+- **The longest hulls go in clear of the walls.** A Syndicate yard's doorway
+  leans, and the way in came down through it at 22 degrees, so a long ship had
+  her bow in the frame while the rest of her was still high. She is down at her
+  berth's height before the door now and goes in level. She also looks for the
+  room to come about every half second instead of every two, from where she
+  really is, and no heavy hull is stood aside with her nose under an overhang,
+  as the big ones were at spines of some sizes. Of the Syndicate yards of four
+  galaxies the Carrier touched 38 of 240; she still touches 16, all under
+  1.7 km, which are too small for her.
 - **A ride takes about as long as it did** at most stations. The longest are at
   the large cylinder, 144 s where it was 124, and the large skimmer, 128 where
   it was 112.
