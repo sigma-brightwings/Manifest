@@ -719,12 +719,41 @@
      * Reads a world's magnetic field - the planet's own dipole and the
      * ore bodies' local anomalies - along the same ground track a survey
      * scanner maps, in a coverage of its own. A utility slot; it fits
-     * beside a survey scanner (different group) - two readings, two slots. */
+     * beside a survey scanner (different group) - two readings, two slots.
+     * Every hull has a plain one built in, for its shield (Astra, 2026-12-24);
+     * that one draws the near field lines (fieldlines.js SIGHT) and does none
+     * of the rest, so magLevel still counts only what is bolted on. */
     magnetometer: { id: 'magnetometer', name: 'Magnetometer', slot: 'utility',
                     kind: 'magnet', magnet: 1, price: 4200, power: 0.6, mass: 1,
                     uniqueGroup: 'magnet',
                     minDev: 0.20, minStanding: -100, minCrime: 0, grey: false,
-                    pitch: 'Maps a world\'s magnetic field: its dipole, its poles, the anomalies over ore.' },
+                    pitch: 'Maps a world\'s field, its poles and the anomalies over ore. Field lines (Shift+V) system-wide, with arrows and figures.' },
+
+    /* FTL RADIOS (2026-12-24). Astra: "a module for like higher end ships
+     * that are meant for doing like active fleet management that have like a
+     * higher power FTL radio. Kind of like how a different like increase in
+     * the slip space drive um, model will change the range and time of
+     * transit." Every hull has a set in her radio room and it reaches every
+     * star; these are quicker. `speed` divides the time a message takes to
+     * another star (radio.js shipLag). Measured on kawartha, there and back
+     * to one of your own ships: 5.3 ly (the median nearest neighbour) 9.7 s
+     * built in, 3.9 s, 2 s; 62 ly (half the map) 38 s, 15 s, 4.8 s; right
+     * across it 80 s, 32 s, 10 s. Nothing is under 2 s, which is what a
+     * ship under your own star takes on any set.
+     *
+     * FOR SHIPS WITH A STAFF: `minSize` is the hull they are built for, and
+     * canFit says so. A utility slot, a real draw and a real weight, so on a
+     * medium hull it is an instrument given up. */
+    fleetradio: { id: 'fleetradio', name: 'Fleet FTL set', slot: 'utility',
+                  kind: 'ftlradio', speed: 2.5, minSize: 'M', price: 18500, power: 2.0, mass: 3,
+                  uniqueGroup: 'ftlradio',
+                  minDev: 0.45, minStanding: -100, minCrime: 0, grey: false,
+                  pitch: 'Orders to your ships at other stars arrive in under half the time. Medium hulls and up.' },
+    commandradio: { id: 'commandradio', name: 'Command FTL array', slot: 'utility',
+                    kind: 'ftlradio', speed: 8, minSize: 'L', price: 64000, power: 5.0, mass: 8,
+                    uniqueGroup: 'ftlradio',
+                    minDev: 0.60, minStanding: 0, minCrime: 0, grey: false,
+                    pitch: 'Eight times the speed of the set she was built with. A flagship\'s radio: large hulls and up.' },
 
     /* GRAVIMETERS (2026-11-12). The one instrument that does not care how
      * much rock is in the way: a spectrometer reads the surface, a
@@ -2262,6 +2291,11 @@
      * replacement of whatever is there - never "no free slot", and never
      * "already fitted" for the drive core it is replacing. */
     if ((key === undefined || key === null) && item.slot === 'core') key = 'core0';
+
+    /* Built for a hull of a size (2026-12-24, the FTL radios). */
+    if (item.minSize && hullOf(ship) && HULL_SIZES.indexOf(hullOf(ship).size) < HULL_SIZES.indexOf(item.minSize)) {
+      return { ok: false, why: item.name + ' needs a hull of size ' + item.minSize + ' or bigger - the ' + hullOf(ship).name + ' is ' + hullOf(ship).size };
+    }
 
     /* One is enough. Lasers stack across hardpoints quite happily; a second
      * shield generator, heat shield or turret is dead weight the legacy
@@ -4377,7 +4411,7 @@
     return best;
   }
 
-  /* A magnetometer fitted: 0 or 1. */
+  /* A magnetometer FITTED: 0 or 1. 0 is still the hull's own (fieldlines.js). */
   function magLevel(ship) {
     var list = fittedList(ship);
     for (var i = 0; i < list.length; i++) if (list[i].item.kind === 'magnet') return 1;
@@ -8510,13 +8544,19 @@
    * properly crewed turret still feels like buyable disinterest. */
   var TURRET_SLEW = 2.4;            // radians per second, fully manned
 
-  function updateTurret(sys, G, t, hooks) {
+  function updateTurret(sys, G, t, hooks, dtSim) {
     var s = G.ship;
     if (!s.turret || s.docked || s.landed) return;
     /* Running silent, the mount holds its fire: a turret that shot at
-     * things would be a beacon you paid for. */
-    if (G.silentOn) return;
+     * things would be a beacon you paid for. (Under your own hand it says
+     * so: turretByHand.) */
+    if (G.silentOn && !G.turretHand) return;
     var tur = TURRETS[s.turret];
+
+    /* YOU ARE (2026-12-24, crewstation.js): at a gunnery station with your
+     * hands on the mount, it goes where you point it and fires when you
+     * say, and nothing here picks a target for you. */
+    if (G.turretHand) { turretByHand(sys, G, t, tur, hooks, dtSim); return; }
 
     /* WHO IS ON IT. On a small hull, you are — one seat with everything in
      * reach is what a single-seat ship IS. On anything bigger the mount
@@ -8615,6 +8655,105 @@
      * is right — you paid 5,600 credits not to think about it. */
     addHeat(G, (tur.heat || 0) * (tur.cooldown || 0));
     damageNpc(sys, G, best, damageAtRange(tur, bestD), t, hooks, tur, s.pos);
+  }
+
+  /* ---- THE MOUNT UNDER YOUR HAND (2026-12-24) -----------------------------
+   * Astra: "The players should be able to sit at one of those consoles and
+   * operate a turret remotely from that station". `G.turretHand` is set
+   * while somebody is (main.js, from crewstation.js) and says where the
+   * barrel points, in the world, and whether the trigger is held:
+   *   { dir, fire, latch, muz: {r,u,f}, aimL: {r,u,f}, last }
+   * The gun is the same gun: same damage, range, falloff, cooldown and heat
+   * as when it lays itself (updateTurret), so sitting down is not a better
+   * turret, it is YOUR turret. What changes is what it is pointed at: the
+   * mount alone only ever picks what is already hostile, and this will hit
+   * whatever is in front of it, with everything the law makes of that.
+   *
+   * Two things follow from it being aimed. A seeker in the sights is hit
+   * nine times in ten, where the mount alone manages PD.hit: finding it is
+   * the hard part, and you did that. And nobody has to be on the books: a
+   * turret with no gunner fires for you, which is what a spare seat at a
+   * gunnery station is for. */
+  var HAND_PD = 0.9;
+  function turretByHand(sys, G, t, tur, hooks, dtSim) {
+    var s = G.ship, h = G.turretHand;
+    G.turretIdle = null;
+    /* Stand up and the mount carries on from where you left it. */
+    G.turretAim = V.clone(h.dir); G.turretSwingTo = null; G.turretOnTargetAt = 0;
+    var want = h.fire || h.latch;
+    h.latch = false;
+    if (!want) return;
+    var why = G.silentOn ? 'Running silent  —  the mount holds its fire until you come out of it'
+            : G.warpIndex > 0 ? 'Not under time compression  —  the mount cannot track' : null;
+    if (why) {
+      if (hooks && hooks.say && t >= (G.handRefusedAt === undefined ? -Infinity : G.handRefusedAt) + 4) { G.handRefusedAt = t; hooks.say(why, 4); }
+      return;
+    }
+    if (t < (G.turretCoolUntil || 0)) return;
+    G.turretCoolUntil = t + tur.cooldown;
+    G.lastFiredAt = t;
+    var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+    var fx = { from: muzzleWorld(s, h.muz), muzzle: h.muz, fromShip: true, hand: true, aimL: h.aimL, range: tur.range,
+               color: tur.color, variety: 'pulse', born: now, until: now + SHOT_FX_S };
+    fx.to = V.addScaled(fx.from, h.dir, tur.range);
+    (G.beams = G.beams || []).push(fx);
+    if (hooks && hooks.sound) hooks.sound('turret');
+    addHeat(G, (tur.heat || 0) * (tur.cooldown || 0));
+
+    /* The nearest thing down the barrel takes it: a seeker, a ship, or
+     * whatever of a station or a platform stands in the way. */
+    var seek = null, hit = null, d0 = tur.range;
+    (sys.missiles || []).forEach(function (m) {
+      if (!m.atPlayer || m.dead || m.decoy) return;
+      /* WHERE IT IS NOW. She has been moved this frame and the seekers have
+       * not (updateMissiles runs after this), and both are doing the
+       * planet's own tens of kilometres a second: at 37 km/s one 16 ms
+       * frame puts a seeker 2.7 km off the bow 0.6 km from where the sight
+       * draws it, which is outside any cone. */
+      var at = V.addScaled(m.pos, m.vel, Math.max(0, dtSim || 0)), dm = V.dist(at, s.pos);
+      if (dm < d0 && coneHit(s.pos, h.dir, at, tur.range, dm)) { seek = m; d0 = dm; }
+    });
+    var cands = targetsInRange(sys, G, t, tur.range);
+    for (var i = 0; i < cands.length; i++) {
+      var c = cands[i];
+      if (c.range < d0 && coneHit(s.pos, h.dir, c.state.pos, tur.range, c.range)) { hit = c.state; d0 = c.range; seek = null; }
+    }
+    var portHit = portOnRay(sys, G, t, s.pos, h.dir, d0);
+    if (portHit) { hit = null; seek = null; d0 = portHit.dist; }
+    var platHit = api.platformOnRay ? api.platformOnRay(sys, G, t, s.pos, h.dir, d0) : null;
+    if (platHit) { hit = null; seek = null; portHit = null; d0 = platHit.dist; }
+
+    if (seek) {
+      fx.target = seek; fx.to = V.clone(seek.pos);
+      var pdAim = global.ShipSystems ? global.ShipSystems.turretAim(s) : 1;
+      var down = Math.random() < Math.min(0.97, HAND_PD * pdAim);
+      if (down) {
+        seek.dead = true;
+        (G.explosions = G.explosions || []).push({ pos: V.clone(seek.pos), at: now * 1000, size: 0.5, vel: V.clone(s.vel), t: t });
+      }
+      h.last = { t: t, what: down ? 'SEEKER DOWN' : 'SEEKER  -  MISSED IT', hit: down };
+      return;
+    }
+    if (platHit) {
+      fx.target = { pos: platHit.point, rock: true, vel: V.clone((platHit.plat && platHit.plat.vel) || (platHit.sat && platHit.sat.vel) || s.vel), t0: t };
+      fx.to = platHit.point;
+      api.platformStruck(sys, G, t, platHit, damageAtRange(tur, d0), hooks);
+      h.last = { t: t, what: 'HIT  -  platform', hit: true };
+      return;
+    }
+    if (portHit) {
+      var pv = (global.Sim && portHit.port) ? global.Sim.bodyState(portHit.port, sys, t).vel : s.vel;
+      fx.target = { pos: portHit.point, rock: true, vel: V.clone(pv), t0: t };
+      fx.to = portHit.point;
+      stationStruck(sys, G, t, portHit, damageAtRange(tur, d0), hooks);
+      h.last = { t: t, what: 'HIT  -  ' + ((portHit.port && portHit.port.name) || 'station'), hit: true };
+      return;
+    }
+    if (!hit) return;
+    fx.target = hit; fx.to = V.clone(hit.pos);
+    var spec = hit.spec || liftTrader(sys, hit, t);
+    h.last = { t: t, what: 'HIT  -  ' + (hit.name || (spec && spec.name) || 'ship'), hit: true };
+    if (spec) damageNpc(sys, G, spec, damageAtRange(tur, d0), t, hooks, tur, muzzleWorld(s, h.muz));
   }
 
   /* ---- missiles ---------------------------------------------------------
@@ -9383,7 +9522,7 @@
       if (wantB) fireGroup(sys, G, t, 'b', hooks);
     }
     updateSink(G, t, hooks, sys);
-    updateTurret(sys, G, t, hooks);
+    updateTurret(sys, G, t, hooks, dtSim);
     updateMissiles(sys, G, t, dtSim, hooks);
     if (global.MassDriver) global.MassDriver.update(sys, G, t, dtSim, hooks);
     updateCountermeasures(sys, G, t, dtSim, hooks);
@@ -10962,6 +11101,7 @@
      * ship"), but under your own honest name it still carries your record. */
     s.disguise = null;
     s.hullId = to.id;
+    s.wingsFolded = false; s.wingTravel = 0;      // off the floor with her wings open
     /* THE COCKPIT YOU CHOSE (2026-11-21). Each hull comes with three
      * cockpit fits (Render.HULL_LOOKS: the HUD's colour and layout, the
      * window frame's reveal and posts), picked on the yard card when you
@@ -11240,6 +11380,7 @@
 
     s.disguise = null;
     s.hullId = rec.hullId;
+    s.wingsFolded = !!rec.wingsFolded; s.wingTravel = s.wingsFolded ? 1 : 0;   // as she was parked
     s.bornId = rec.bornId || null;
     s.dryMass = h.dryMass;
     s.thrustKN = h.thrustKN;
@@ -11304,6 +11445,7 @@
     /* Hull FIRST: slot keys are derived from it, so the kit has to be filed
      * against the hull it is going into. */
     ship.hullId = 'talon';
+    ship.wingsFolded = false; ship.wingTravel = 0;
     var h = HULLS.talon;
     ship.dryMass = h.dryMass; ship.thrustKN = h.thrustKN;
     ship.thrusterCap = h.thrusterCap; ship.fuelCap = h.fuelCap;
@@ -11324,7 +11466,7 @@
     /* What every hull leaves a yard with; start.js files it first on a
      * preset start for the same reason buyHull does. */
     HULL_STANDARD: HULL_STANDARD,
-    TURRET_SLEW: TURRET_SLEW,
+    TURRET_SLEW: TURRET_SLEW, AIM_CONE: AIM_CONE,
     npcHeat: npcHeat, addNpcHeat: addNpcHeat, NPC_SHED: NPC_SHED,
     pirateRack: pirateRack, updateNpcHeat: updateNpcHeat,
     jettisonRack: jettisonRack, hangChanceFor: hangChanceFor,

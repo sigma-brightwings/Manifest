@@ -453,6 +453,7 @@
     MIND_FLOOR: MIND_FLOOR, MIND_RICH: MIND_RICH, MIND_MAX: MIND_MAX,
     FRONTIER_CTL: FRONTIER_CTL, FRONTIER_CAP: FRONTIER_CAP,
     sheetCov: sheetCov, published: published, unpublished: unpublished,
+    CHART_BASE: CHART_BASE,
     sizeOf: sizeOf, knownness: knownness, noveltyOf: noveltyOf,
     frontierOf: frontierOf, reachOf: reachOf,
     oreInterest: oreInterest, mindFrac: mindFrac, guildCost: guildCost,

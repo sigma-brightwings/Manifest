@@ -112,7 +112,7 @@
      about it. Reads stellar.js's forecast; drawn by the scanner's STAR
      layer (screens.js) and a cockpit panel page (main.js). -->
 <script src="src/fieldview.js"></script>
-<!-- The field lines you can see with a magnetometer, and the storm on each
+<!-- The magnetic field lines you can see from the ship, and the storm on each
      world that brightens its aurorae. After stellar.js, whose storms it reads;
      before gl.js and main.js, which draw it. -->
 <script src="src/fieldlines.js"></script>
@@ -152,8 +152,13 @@
 <script src="src/cargokit.js"></script>
 <script src="src/navaldeck.js"></script>
 <script src="src/hullwindows.js"></script>
+<script src="src/consolekit.js"></script>
 <script src="src/shipdeck.js"></script>
 <script src="src/airlock.js"></script>
+<!-- Sitting down at a crew station (2026-12-24): the turret's sights and
+     its console. Reads Render and Sim at call time. -->
+<script src="src/crewstation.js"></script>
+<script src="src/fleetdesk.js"></script>
 <script src="src/tithe.js"></script>
 <!-- One port's market over a month, for the fitting and the concourse terminal (2026-11-03). -->
 <script src="src/tradeanalyser.js"></script>
@@ -266,6 +271,7 @@
      which appends its groups to the page. -->
 <script src="src/lore.js"></script>
 <script src="src/catalogue.js"></script>
+<script src="src/doorstencil.js"></script>
 <script src="src/render.js"></script>
 <!-- The weather field, on the CPU. Before gl.js, which reads its own
      shader constants out of it so the picture and the forecast cannot
@@ -273,6 +279,7 @@
 <script src="src/weather.js"></script>
 <script src="src/starsurface.js"></script>
 <script src="src/gl.js"></script>
+<script src="src/starviewer.js"></script>
 <script src="src/npcgl.js"></script>
 <!-- Small drawn marks for what a thing is: ports, ships, relays (icons.js). -->
 <script src="src/icons.js"></script>

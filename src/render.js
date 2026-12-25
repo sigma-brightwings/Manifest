@@ -4336,11 +4336,13 @@
     if (!port || !port.surface || !frame) return false;
     var list = cityDrawList(role, port);
     if (!list.length) return false;
-    for (var i = 0; i < list.length; i++) {
-      var fr = frame;
-      for (var k = 0; k < list[i].chain.length; k++) fr = cityFrame(fr, list[i].chain[k], radiusKm);
-      paintPart(ctx, cam, fr, list[i].mesh, radiusKm, sunDir, tint);
-    }
+    asTown(function () {
+      for (var i = 0; i < list.length; i++) {
+        var fr = frame;
+        for (var k = 0; k < list[i].chain.length; k++) fr = cityFrame(fr, list[i].chain[k], radiusKm);
+        paintPart(ctx, cam, fr, list[i].mesh, radiusKm, sunDir, tint);
+      }
+    });
     return true;
   }
 
@@ -4386,14 +4388,22 @@
    * without asking Astra, who can overrule it: false here rests every such
    * car at its foot, drawn and scheduled both, because Sim seatRide asks
    * moverHome as well. (lifthead, liftrecess and liftgates tests hold the
-   * present choice and would say so.) */
+   * present choice and would say so.)
+   *
+   * A RECESS AT ITS FOOT COMES FIRST (2026-12-24). Astra, asked whether the
+   * cradles' empty car should keep waiting at the top: "Wait at the
+   * bottom". So a car whose foot is a recess behind blast doors (the
+   * cradles' hoist; the spines and skimmers have no head) rests down
+   * there, as it did from 2026-12-20, whatever REST_AT_HEAD says.
+   * REST_AT_HEAD now decides only a car whose foot is a landing (the
+   * cylinders' arm A), which stays up in the hall floor. */
   var REST_AT_HEAD = true;
   /* The stop a car nobody has sent for waits at, { s, ... }, or null for a
    * car with neither end built: the one rule, for the drawing and the
    * schedule both. */
   function moverHome(mv) {
     if (!mv) return null;
-    var low = mv.foot || mv.landing || null, home = REST_AT_HEAD ? mv.head || low : low || mv.head;
+    var home = mv.foot || (REST_AT_HEAD ? mv.head || mv.landing : mv.landing || mv.head) || null;
     return home && typeof home.s === 'number' ? home : null;
   }
   function moverRest(mv) {
@@ -7034,6 +7044,22 @@
     if (!global.GLWorld || !global.GLWorld.setSurface) return;
     global.GLWorld.setSurface(port ? { seed: surfaceSeed(port.id), style: style || null, up: up || null } : null);
   }
+  /* WINDOW ROWS ARE FOR BUILDINGS (2026-12-24, gl.js SURF_GLSL). A port on a
+   * pad or a runway stands in its own town: sheds, blocks and halls with
+   * people in them, and the art gives most of them no windows of their own.
+   * `draw` runs with the window rows on. Nothing in orbit uses this, nor a
+   * mountain port, whose outside is the mountain, nor any door. */
+  function asTown(draw) {
+    var G2 = global.GLWorld, was = G2 && G2.getSurface && G2.putSurface ? G2.getSurface() : null;
+    if (!was) { draw(); return; }
+    var t = {};
+    for (var k in was) t[k] = was[k];
+    t.town = 1;
+    G2.putSurface(t);
+    draw();
+    G2.putSurface(was);
+  }
+  function townSite(model) { return /^(pad|runway)(-city)?-site-/.test(String(model || '')); }
   /* SHIPS WEAR A SURFACE TOO (2026-11-10). Astra: texture "ship hulls,
    * also", every ship, "outside and in". The station's plating, shrunk to
    * the hull: a plate about a fourteenth of her length (1.2 m on the
@@ -7504,6 +7530,10 @@
    * everything it does not touch, which is almost everything. */
   function accentSwap(col, to, skin) {
     if (typeof col !== 'string' || !col) return null;
+    /* The stencil on a door is whichever of black and white shows on what
+     * that skin paints the plate under it (doorstencil.js INKS). */
+    var ink = global.DoorStencil && global.DoorStencil.inkUnder(col, skin === true ? 'outlaw' : skin);
+    if (ink) return ink === col ? null : ink;
     var pre = '';
     if (col.charAt(0) === '!') { pre = '!'; col = col.slice(1); }
     if (col.charAt(0) !== '#' || col.length !== 7) return null;   // glass, names
@@ -7905,7 +7935,7 @@
     var f = frame && frame.hullId ? hullFit(frame) : null;
     return f && f.gearExt && lengthKm > 0 ? f.gearExt / (lengthKm * 1000) : 0;
   }
-  function drawHullGear(ctx, cam, frame, mesh, lengthKm, sunDir, tint, travel) {
+  function drawHullGear(ctx, cam, frame, mesh, lengthKm, sunDir, tint, travel, wing) {
     var parts = mesh && mesh.gear;
     if (!parts || !parts.length) return;
     tuckGear(mesh);
@@ -7913,7 +7943,7 @@
 
     for (var i = 0; i < parts.length; i++) {
       var p = parts[i];
-      var pose = gearPose(p, travel), ang = pose.ang, q = pose.piv;
+      var pose = gearPose(p, travel), ang = pose.ang, q = wing ? wingRide(frame.hullId, p, pose.piv, wing) : pose.piv;
 
       /* Pivot and axis are given in the hull's own axes, so both are
        * resolved against the ship's CURRENT attitude every frame rather
@@ -7987,13 +8017,13 @@
     gearMeshes(mesh, travel, extU).forEach(function (m) { for (var i = 0; i < m.v.length; i++) out.push(m.v[i]); });
     return out;
   }
-  function gearMeshes(mesh, travel, extU) {
+  function gearMeshes(mesh, travel, extU, hullId, wing) {
     var parts = mesh && mesh.gear, out = [];
     if (!parts || !parts.length) return out;
     tuckGear(mesh);
     for (var i = 0; i < parts.length; i++) {
       var p = parts[i];
-      var pose = gearPose(p, travel), ang = pose.ang, piv = pose.piv;
+      var pose = gearPose(p, travel), ang = pose.ang, piv = wing ? wingRide(hullId, p, pose.piv, wing) : pose.piv;
       var a = p.axis;
       var k = { x: a[0], y: a[1], z: a[2] };
       var c = Math.cos(ang), s = Math.sin(ang), kd = 1 - c;
@@ -8014,6 +8044,78 @@
       out.push({ v: vs, f: p.mesh.f || [] });
     }
     return out;
+  }
+
+  /* ---- HER WINGS, FOLDING (2026-12-24) ------------------------------------
+   * shipdeck.js wingRig cuts her up once; this draws the pieces where they
+   * are. `wingTravel` is what sim.js eases and `wingsFolded` the switch, as
+   * the gear has it, so a ship with neither - traffic, a wreck - has her
+   * wings open, and one parked folded in a berth reads as folded.
+   *
+   * With her wings OPEN nothing here runs: she is the one mesh she always
+   * was, so every hull that cannot fold, and every one that has not, costs
+   * exactly what it did. */
+  function wingTravelOf(ship) {
+    var SD = global.ShipDeck;
+    if (!ship || !SD || !SD.wingHow || !SD.wingHow(ship.hullId)) return 0;
+    if (typeof ship.wingTravel === 'number') return ship.wingTravel;
+    return ship.wingsFolded ? 1 : 0;
+  }
+  /* One rig per mesh she is drawn with (her guns, her ramp's well and her
+   * canopy's each make one), kept for as long as that mesh is: gl.js keeps
+   * a piece's buffers on the piece, so the pieces must be the same objects
+   * every frame. The fold's lines are at her own fitted length, and a ship
+   * drawn longer than that is folded at the same places of her model. */
+  var WING_RIGS = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function wingRigOf(mesh, hullId) {
+    var SD = global.ShipDeck, f = global.HullFit && global.HullFit[hullId];
+    if (!WING_RIGS || !SD || !SD.wingRig || !mesh || !f || !f.len) return null;
+    var per = WING_RIGS.get(mesh);
+    if (!per) { per = {}; WING_RIGS.set(mesh, per); }
+    if (per[hullId] === undefined) per[hullId] = SD.wingRig(mesh, hullId, f.len);
+    return per[hullId];
+  }
+  /* A leg's hinge, carried in by the wing it hangs from (wingCarry). */
+  function wingRide(hullId, part, piv, t) {
+    var SD = global.ShipDeck, f = global.HullFit && global.HullFit[hullId];
+    var dx = SD && SD.wingCarry && f && f.len ? SD.wingCarry(hullId, part.pivot[0] * f.len, t) / f.len : 0;
+    return dx ? [piv[0] + dx, piv[1], piv[2]] : piv;
+  }
+  function drawWings(ctx, cam, ship, rig, t, L, sunDir, tint, paint) {
+    var SD = global.ShipDeck, R = ship.right, U = ship.up;
+    for (var i = 0; i < rig.panels.length; i++) {
+      var q = rig.panels[i], p = SD.wingPose(rig.hullId, q.side, q.n, q.hinge, t);
+      var x = p.tx / rig.mPer * L, y = p.ty / rig.mPer * L;
+      /* A new frame each: gl.js keeps the vectors until it draws. */
+      var fr = { pos: V.addScaled(V.addScaled(ship.pos, R, x), U, y), fwd: ship.fwd,
+                 right: V.addScaled(V.scale(R, p.cos), U, p.sin), up: V.addScaled(V.scale(U, p.cos), R, -p.sin) };
+      if (gpuWorld() && global.GLWorld.queueMesh(cam, fr, q.mesh, L, sunDir, ship.reentryGlow || 0, ship.windDir, undefined, paint)) continue;
+      PAINT_NOW = paint;
+      try { paintMesh(ctx, cam, fr, q.mesh, L, sunDir, tint); }
+      finally { PAINT_NOW = null; }
+    }
+  }
+  /* The hull something solid meets, wings where they are to the nearer end:
+   * she is folded or she is open, and the six seconds between are nobody's
+   * footing. Kept on the rig. */
+  function wingSolidMesh(mesh, ship) {
+    if (!(wingTravelOf(ship) >= 0.5)) return mesh;
+    var rig = wingRigOf(mesh, ship.hullId);
+    if (!rig) return mesh;
+    return rig.folded || (rig.folded = global.ShipDeck.wingSolid(rig, 1));
+  }
+  /* Half her span as her wings are now, as a share of half her span open:
+   * where her wingtips leave the air (main.js stepContrails). */
+  function wingSpanShare(ship) {
+    var t = wingTravelOf(ship);
+    if (!(t > 0)) return 1;
+    var rig = wingRigOf(hullPreviewMesh(ship.hullId, null), ship.hullId);
+    if (!rig) return 1;
+    if (!rig.half) {
+      var far = function (m) { var x = 0; for (var i = 0; i < m.v.length; i++) x = Math.max(x, Math.abs(m.v[i][0])); return x; };
+      rig.half = [far(global.ShipDeck.wingSolid(rig, 0)), far(global.ShipDeck.wingSolid(rig, 1))];
+    }
+    return 1 + (rig.half[1] / rig.half[0] - 1) * t;
   }
 
   /* How far this ship's gear has actually travelled. `gearTravel` is what
@@ -8129,14 +8231,18 @@
      * ramp is out - the one you can look up into. */
     var cutBox = well ? wellBox(ship, well) : (ramp && ramp.lockBox && gpuWorld()) ? wellBox(ship, { well: ramp.lockBox }) : null;
     if (cutBox) global.GLWorld.setCutaway({ box: cutBox });
-    if (!(gpuWorld() && global.GLWorld.queueMesh(cam, ship, mesh, L, sunDir,
+    /* Her wings, if they are anywhere but open (wingRig): her body here,
+     * and each section of wing after it, painted as she is. */
+    var wt = wingTravelOf(ship), rig = wt > 0 ? wingRigOf(mesh, ship.hullId) : null, skin = rig ? rig.body : mesh;
+    if (!(gpuWorld() && global.GLWorld.queueMesh(cam, ship, skin, L, sunDir,
                                                  ship.reentryGlow || 0, ship.windDir,
                                                  undefined, pr))) {
       PAINT_NOW = pr;
-      try { paintMesh(ctx, cam, ship, mesh, L, sunDir, tint); }
+      try { paintMesh(ctx, cam, ship, skin, L, sunDir, tint); }
       finally { PAINT_NOW = null; }
     }
     if (cutBox) global.GLWorld.setCutaway(CUT_NOW);
+    if (rig) drawWings(ctx, cam, ship, rig, wt, L, sunDir, tint, pr);
     if (well) {
       if (well.glass.f.length) global.GLWorld.queueMesh(cam, ship, well.glass, L, sunDir, 0, null, HULL_GLASS_ALPHA);
     }
@@ -8144,7 +8250,7 @@
      * They are the coldest thing on the ship — the last part to see air on
      * the way down and the first thing a pad touches — and giving them the
      * hull's re-entry glow would light them up before the nose. */
-    drawHullGear(ctx, cam, ship, mesh, L, sunDir, tint, gearTravelOf(ship));
+    drawHullGear(ctx, cam, ship, mesh, L, sunDir, tint, gearTravelOf(ship), rig ? wt : 0);
     popSurface(prevS);
     /* Her hull-side windows, lit, on her skin (hullwindows.js): for a hull
      * whose rooms are already planned - this view's (`win`) or one built
@@ -8252,6 +8358,7 @@
     var prevS = pushShipSurface(ship, 0, true);
     G2.queueMesh(cam, F, d.meshes.room, M, F.up, 0);
     if (d.meshes.fittings) G2.queueMesh(cam, F, d.meshes.fittings, M, F.up, 0);
+    if (d.meshes.kit) G2.queueMesh(cam, F, d.meshes.kit, M, F.up, 0);
     popSurface(prevS);
     setIndoors(false);
     if (d.meshes.portals) G2.queueMesh(cam, F, d.meshes.portals, M, sunDir, 0, null, WINDOW_ALPHA);
@@ -10240,7 +10347,9 @@
     if (!port || !port.surface) return;
     var mesh = portDressingMesh(port);
     if (!mesh || !mesh.f.length) return;
-    if (gpuWorld() && global.GLWorld.queueMesh(cam, frame, mesh, radiusKm, sunDir)) return;
+    var queued = false;
+    if (gpuWorld()) asTown(function () { queued = global.GLWorld.queueMesh(cam, frame, mesh, radiusKm, sunDir); });
+    if (queued) return;
     paintMesh(ctx, cam, frame, mesh, radiusKm, sunDir, DRESS_WALL);
   }
 
@@ -11229,7 +11338,6 @@
       CUT_COUNT[role] = cut;
     }
 
-    letterTheBays(shell, out, apertures, berths);
     sealLeaves(shell, out, apertures);
     innerGateLeaves(raw, out, berths);
 
@@ -11241,6 +11349,7 @@
        * was left alone. */
       cars: carDefs, carFit: fitted.report, carriageFit: carriageReport
     };
+    stencilDoors(role, PORT_DOORS[role], berths, raw);
     return PORT_DOORS[role];
   }
 
@@ -11837,152 +11946,20 @@
     });
   }
 
-  /* ---- BAY 4 -------------------------------------------------------------
-   * Astra: "add the number for each berth on the doors for that berth. The
-   * number should be high right and low left it says BAY, with each berth
-   * having its number on it."
-   *
-   * ON THE LEAVES, not on the bulkhead beside them, which is the harder of
-   * the two and the one she asked for. A leaf is a slab of the shell lifted
-   * out before the doorway was cut, and it is drawn at wherever it has slid
-   * to this frame — so lettering welded to the leaf travels with the door
-   * and a legend painted across a pair of them parts down the middle when
-   * they open, which is exactly what a painted door does.
-   *
-   * Each piece of the legend is given to the leaf whose CLOSED footprint
-   * contains it, so a doorway that parts sideways gets BAY on one leaf and
-   * the number on the other, and one that parts vertically gets them on the
-   * halves they actually sit in. A piece over no leaf is dropped rather
-   * than floated in the opening.
-   *
-   * Sized off the DOORWAY rather than off the hull, unlike the deck
-   * furniture: a bay number is part of the station's art and should be the
-   * same fraction of its own door at every station wearing this model. The
-   * numerals come out around a fifth of the door's height, which is what
-   * you can read on approach.
-   *
-   * The berth is numbered from ONE. Bays are, and the stand's own board
-   * says the same number — the two would otherwise be arguing about what
-   * this berth is called. */
-  var BAY_LEGEND = '!#7ed3ff';       // the word
-  var BAY_NUMERAL = '!#ffe6a8';      // the number
-
-  function letterTheBays(shell, leaves, apertures, berths) {
-    if (!apertures || !apertures.length || !leaves || !leaves.length) return;
-    /* The same sort everything else reads berths in, so the number on the
-     * door is the number the dressing, the boom table and generate.js all
-     * agree this berth is. */
-    var sorted = berths.slice().sort(function (a, b) {
-      return a.mid[0] - b.mid[0] || a.mid[1] - b.mid[1] || a.mid[2] - b.mid[2];
-    });
-
-    for (var ai = 0; ai < apertures.length; ai++) {
-      var ap = apertures[ai], n = ap.normal;
-      /* A door at a BEARING — the cylinder's bays ring its bore, so most of
-       * them lean well off the horizontal — is still a wall, and its "up"
-       * is the station's own long axis, which berthBasis hands back as e1.
-       *
-       * AND A HATCH IS PAINTED LIKE A PAD (2026-09-25). This used to skip a
-       * true floor hatch — no wall to write on — which was harmless until
-       * the new ring: its only doors ARE the heavy bay's roof hatch (its
-       * small bays are curtains), so every ring in the library went
-       * unlettered. A hatch is read from above on the way down, the way a
-       * helipad is, so it takes the same treatment as a tilted door: its
-       * frame's own first axis is "up" on the paint. */
-      var tilted = Math.abs(n[2]) > 0.5;
-      var idx = -1;
-      for (var bi = 0; bi < sorted.length; bi++) {
-        var bm = sorted[bi].mid;
-        if (bm[0] === ap.mid[0] && bm[1] === ap.mid[1] && bm[2] === ap.mid[2]) { idx = bi; break; }
-      }
-      if (idx < 0) continue;
-
-      var u = tilted && ap.basis ? ap.basis[0] : [0, 0, 1];
-      var r = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
-      var rl = Math.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
-      if (!(rl > 1e-9)) continue;
-      r = [r[0] / rl, r[1] / rl, r[2] / rl];
-
-      /* Every leaf of THIS berth, measured in the doorway's own frame. */
-      var mine = [];
-      for (var li = 0; li < leaves.length; li++) {
-        var lf = leaves[li];
-        if (lf.field || !lf.box || !lf.box.min || !lf.box.max || !lf.berthMid) continue;
-        if (lf.berthMid[0] !== ap.mid[0] || lf.berthMid[1] !== ap.mid[1] ||
-            lf.berthMid[2] !== ap.mid[2]) continue;
-        var bm2 = [(lf.box.min[0] + lf.box.max[0]) / 2,
-                   (lf.box.min[1] + lf.box.max[1]) / 2,
-                   (lf.box.min[2] + lf.box.max[2]) / 2];
-        var dv = [bm2[0] - ap.mid[0], bm2[1] - ap.mid[1], bm2[2] - ap.mid[2]];
-        /* Half-extents of the leaf itself along r and u, which is what
-         * bounds the lettering: a legend has to fit on the door it is
-         * painted on, not on the opening the door covers. Taken off the
-         * leaf's own vertices, so a leaf at a bearing measures true. */
-        var rLo = Infinity, rHi = -Infinity, uLo = Infinity, uHi = -Infinity;
-        var lfF = lf.mesh.f, lfV = lf.mesh.v;
-        for (var qf = 0; qf < lfF.length; qf++) {
-          for (var qk = 0; qk < lfF[qf].length; qk++) {
-            var qv = lfV[lfF[qf][qk]];
-            var qr = qv[0] * r[0] + qv[1] * r[1] + qv[2] * r[2];
-            var qu = qv[0] * u[0] + qv[1] * u[1] + qv[2] * u[2];
-            if (qr < rLo) rLo = qr; if (qr > rHi) rHi = qr;
-            if (qu < uLo) uLo = qu; if (qu > uHi) uHi = qu;
-          }
-        }
-        mine.push({
-          leaf: lf,
-          a: dv[0] * n[0] + dv[1] * n[1] + dv[2] * n[2],
-          r: dv[0] * r[0] + dv[1] * r[1] + dv[2] * r[2],
-          u: dv[0] * u[0] + dv[1] * u[1] + dv[2] * u[2],
-          hr: isFinite(rLo) ? (rHi - rLo) / 2 : 0,
-          hu: isFinite(uLo) ? (uHi - uLo) / 2 : 0
-        });
-      }
-      if (!mine.length) continue;
-
-      /* THE INNER LAYER ONLY. A doorway that carries a blast door behind an
-       * outer one has two leaves in the same place; the legend belongs on
-       * the one you are looking at from the bay. */
-      var near = mine[0].a;
-      for (var mi = 1; mi < mine.length; mi++) if (Math.abs(mine[mi].a) < Math.abs(near)) near = mine[mi].a;
-      var face = mine.filter(function (m) { return Math.abs(m.a - near) < 0.02; });
-      if (!face.length) face = mine;
-
-      /* Low left, and high right — Astra's layout. With a door that parts
-       * down the middle those are two different leaves, so the legend
-       * splits when the doors open, which is what a painted door does. */
-      var left = face[0], right = face[0];
-      for (var fi = 1; fi < face.length; fi++) {
-        if (face[fi].r < left.r) left = face[fi];
-        if (face[fi].r > right.r) right = face[fi];
-      }
-
-      var halfU = (tilted ? ap.hb[0] : ap.half[2]) || left.hu;
-      var num = String(idx + 1);
-      var cellN = Math.min(halfU * 0.09, right.hu * 0.28);
-      var cellW = Math.min(halfU * 0.05, left.hu * 0.16);
-      if (!(cellN > 0) || !(cellW > 0)) continue;
-
-      /* Written on the leaf's own face, a skin proud of it so it does not
-       * z-fight the door it is painted on. */
-      writeOnLeaf(left, n, r, u, ap, 'BAY', cellW, BAY_LEGEND, -1, -1);
-      writeOnLeaf(right, n, r, u, ap, num, cellN, BAY_NUMERAL, 1, 1);
+  /* ---- BAY 4, AND THEN BERTH 3 L ------------------------------------------
+   * September's lettering lived here (letterTheBays): BAY low on one leaf
+   * and the number high on the other, in glowing boxes, and on the face the
+   * bay sees only, so from outside every door was blank. Since 2026-12-24
+   * the number and the size are stencilled on both faces, cut to the
+   * door's own relief: doorstencil.js, which also holds what each door
+   * says. Called at the end of portDoors, when the leaves are finished:
+   * the shut-door seals (sealLeaves) measure plate, not paint. */
+  function stencilDoors(role, doors, berths, raw) {
+    var DS = global.DoorStencil;
+    if (!DS && typeof module !== 'undefined' && typeof require === 'function') {
+      try { DS = require('./doorstencil.js'); } catch (e) { /* no paint, the doors work without */ }
     }
-  }
-
-  /* One legend on one leaf, pinned to a corner of it. `sr`/`su` are -1 for
-   * the low/left edge and +1 for the high/right one. */
-  function writeOnLeaf(m, n, r, u, ap, text, cell, colour, sr, su) {
-    if (!m || !(cell > 0)) return;
-    var w = glyphWidth(text, cell), h = GLYPH_H * cell;
-    var inset = 0.14;
-    var b = sr < 0 ? m.r - m.hr * (1 - inset)
-                   : m.r + m.hr * (1 - inset) - w;
-    var c = su < 0 ? m.u - m.hu * (1 - inset)
-                   : m.u + m.hu * (1 - inset) - h;
-    /* Proud of the leaf's own face, on the side the bay is. */
-    var depth = m.a - Math.sign(m.a || 1) * (cell * 0.5);
-    pushText(m.leaf.mesh, ap.mid, n, r, u, depth, b, c, text, cell, colour);
+    if (DS && berths) doors.stencils = DS.paint(doors, berths, raw && raw.entrances);
   }
 
   /* Move a frame by a model-space offset. The frame maps model x/y/z onto
@@ -13093,7 +13070,10 @@
                     radiusKm, sunDir, tint);
         }
       } else {
-        paintPart(ctx, cam, frame, d.hull, radiusKm, sunDir, tint);
+        /* A town port's own halls keep their window rows; her doors, drawn
+         * after, never have them. */
+        if (townSite(model)) asTown(function () { paintPart(ctx, cam, frame, d.hull, radiusKm, sunDir, tint); });
+        else paintPart(ctx, cam, frame, d.hull, radiusKm, sunDir, tint);
         /* THE STAND GOES WITH THE SHIP, inside or out. It used to be drawn
          * only with the compartment, which was every view there was of a
          * berth — until the cutaway let you see one through the hull from
@@ -13143,7 +13123,10 @@
         }
         if (lf.field) {
           /* A field is not a door leaf. It is there or it is not. */
-          if (f < 0.5) paintPart(ctx, cam, frame, lf.mesh, radiusKm, sunDir, tint);
+          if (f < 0.5) {
+            paintPart(ctx, cam, frame, lf.mesh, radiusKm, sunDir, tint);
+            if (lf.ink) paintPart(ctx, cam, frame, lf.ink, radiusKm, sunDir, tint);
+          }
           continue;
         }
         var s = lf.travel * f;
@@ -13151,6 +13134,8 @@
           ? shiftFrame(frame, lf.axis[0] * s, lf.axis[1] * s, lf.axis[2] * s, radiusKm)
           : frame;
         paintPart(ctx, cam, fr, lf.mesh, radiusKm, sunDir, tint);
+        /* Its stencil, wherever it has slid to (doorstencil.js). */
+        if (lf.ink) paintPart(ctx, cam, fr, lf.ink, radiusKm, sunDir, tint);
       }
       return;
     }
@@ -17658,8 +17643,8 @@
   function hyperNow() {
     return (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) / 1000;
   }
-  /* (Not drawn since 2026-12-22, when the jump's tears became shattered
-   * glass: drawShardTear. Kept so the old look is one line away.) */
+  /* (Not drawn since 2026-12-22. The jump's tears are drawBlendTear,
+   * which is this with its bloom turned down and a rim of glass.) */
   function drawTearRift(ctx, cx, cy, H, W, alpha, t, hyper, arrival) {
     if (H < 1 || alpha <= 0.002) return;
     var pal = arrival ? RIFT_BLUE : RIFT_RED;
@@ -17773,11 +17758,32 @@
       ctx.fillStyle = rgba(look.rings[k], 0.94 * a);
       ctx.fill();
     }
-    /* The shards: triangles of broken space along both lips, folding back
-     * as the tear opens. Each one's base is on the lip, its point out. */
-    var pts = riftShape(), set = shardSet();
+    drawRimShards(ctx, cx, cy, H, W, a, look.tones, 0.85, pal, 0.4, 0.08);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'miter';
+    lensPath(ctx, cx, cy, H, W, 1, 1);
+    ctx.strokeStyle = rgba(pal.edge, 0.22 * a);
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = rgba(pal.hot, 0.9 * a);
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+    /* The lightning across the gap, untouched. */
+    drawBolts2D(ctx, tearBolts(arrival ? 'slip-exit' : 'slip-entry', hyperNow(),
+                               { x: cx, y: cy, W: W, H: H, roll: [1, 0], arrival: arrival,
+                                 open: 1, glow: a }),
+                arrival ? BOLT_TINT_ARRIVE : BOLT_TINT_DEPART);
+  }
+
+  /* Shards of broken space along both lips of a tear, folding back as it
+   * opens: each one's base on the lip, its point out, filled a tone at a
+   * time, with a thin hot crack along both its long edges. Shared by the
+   * shattered-glass tear and the blended one. */
+  function drawRimShards(ctx, cx, cy, H, W, a, tones, toneA, pal, reachW, reachH) {
+    var pts = riftShape(), set = shardSet(), k, i;
     var open = smooth01(W / Math.max(1, H) * 3);         // a sliver has nothing to fold back
-    var reachPx = (W * 0.4 + H * 0.08) * open;
+    var reachPx = (W * reachW + H * reachH) * open;
     var tris = [[], [], [], []];
     for (i = 0; i < set.length; i++) {
       var sh = set[i], fold = Math.max(0, open - sh.lag) / (1 - sh.lag);
@@ -17789,6 +17795,8 @@
                                   (b0[1] + b1[1]) / 2 + sh.slide * len / dn]);
     }
     var edges = [];
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
     for (k = 0; k < tris.length; k++) {
       if (!tris[k].length) continue;
       ctx.beginPath();
@@ -17799,13 +17807,12 @@
         ctx.closePath();
         edges.push(tris[k][i], tris[k][i + 1], tris[k][i + 2]);
       }
-      ctx.fillStyle = rgba(look.tones[k], 0.85 * a);
+      ctx.fillStyle = rgba(tones[k], toneA * a);
       ctx.fill();
     }
-    /* Their cracked edges and the lips: thin and hot, a little light. */
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineJoin = 'miter';
     if (edges.length) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineJoin = 'miter';
       ctx.beginPath();
       for (i = 0; i < edges.length; i += 3) {
         ctx.moveTo(edges[i + 2][0], edges[i + 2][1]);
@@ -17817,15 +17824,70 @@
       ctx.lineWidth = 1.2;
       ctx.stroke();
     }
-    lensPath(ctx, cx, cy, H, W, 1, 1);
-    ctx.strokeStyle = rgba(pal.edge, 0.22 * a);
-    ctx.lineWidth = 5;
-    ctx.stroke();
-    ctx.strokeStyle = rgba(pal.hot, 0.9 * a);
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
     ctx.restore();
-    /* The lightning across the gap, untouched. */
+  }
+
+  /* THE BLEND (2026-12-24). Astra, having flown the shattered glass: "While
+   * it's cheaper, it is also much less visually appealing. We need some
+   * compromise between the two." What the glass lost was the hole: flat red
+   * bands made the tear read as a thing in front of you, not a way through,
+   * and the boiling cloud and the hot edge were what made going in feel
+   * like going in. What the old one overdid, by her earlier word, was the
+   * light show: an orange wash over the whole screen.
+   *
+   * So the old tear comes back with its bloom turned down, and a little of
+   * the glass stays as an accent: the opening is cut and the world layer's
+   * veil boils in it again (dark and smouldering going in, lit from inside
+   * coming out), the lips burn hot and narrow, the 2D halo and the veil's
+   * own glow are about two thirds of what they were, and short dark shards
+   * of broken space stand round the rim with hot cracks along them. The
+   * lightning across the gap is exactly what it always was. The cost the
+   * veil used to carry (five noise lookups at every pixel of a quad as wide
+   * as the screen) is paid now only near the slit: gl.js FRAG_TEAR returns
+   * the glow alone everywhere the veil cannot reach, which is the same
+   * picture. Without the world layer, the opening is painted dark instead. */
+  var BLEND_HALO = 0.72;           // the 2D halo, against the old tear's
+  var BLEND_VEIL_GLOW = 0.65;      // the veil's glow, against the old tear's
+  var BLEND_TONES = {
+    depart: [[46, 10, 12], [70, 16, 16], [30, 6, 10], [96, 26, 22]],
+    arrive: [[18, 30, 62], [30, 50, 96], [12, 20, 44], [50, 80, 140]]
+  };
+  function drawBlendTear(ctx, cx, cy, H, W, alpha, t, hyper, arrival) {
+    if (H < 1 || alpha <= 0.002) return;
+    var pal = arrival ? RIFT_BLUE : RIFT_RED, a = Math.min(1, alpha);
+    var gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, H * 1.6);
+    gr.addColorStop(0, rgba(pal.edge, (arrival ? 0.45 : 0.32) * BLEND_HALO * a));
+    gr.addColorStop(1, rgba(pal.edge, 0));
+    ctx.fillStyle = gr;
+    ctx.fillRect(cx - H * 1.6, cy - H * 1.6, H * 3.2, H * 3.2);
+    ctx.save();
+    if (hyper.gpuTears) {
+      /* The opening: cut, so the veil shows through. */
+      ctx.globalCompositeOperation = 'destination-out';
+      lensPath(ctx, cx, cy, H, W, 1, 1);
+      ctx.fillStyle = 'rgba(0,0,0,' + Math.min(1, a * 1.2).toFixed(3) + ')';
+    } else {
+      lensPath(ctx, cx, cy, H, W, 1, 1);
+      ctx.fillStyle = rgba(pal.core, 0.92 * a);
+    }
+    ctx.fill();
+    ctx.restore();
+    drawRimShards(ctx, cx, cy, H, W, a, arrival ? BLEND_TONES.arrive : BLEND_TONES.depart, 0.9, pal, 0.3, 0.07);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round';
+    var passes = [[12, 0.12, pal.edge], [5, 0.36, pal.edge], [2, 0.95, pal.hot]];
+    for (var q = 0; q < passes.length; q++) {
+      lensPath(ctx, cx, cy, H, W, 1, 1);
+      ctx.strokeStyle = rgba(passes[q][2], passes[q][1] * a);
+      ctx.lineWidth = passes[q][0];
+      ctx.stroke();
+    }
+    ctx.restore();
+    if (hyper.gpuTears) {
+      hyper.gpuTear = { x: cx, y: cy, H: H, W: W * 1.3, E: H / 1.5, roll: [1, 0],
+                        arrival: arrival, open: 1, glow: a * BLEND_VEIL_GLOW };
+    }
     drawBolts2D(ctx, tearBolts(arrival ? 'slip-exit' : 'slip-entry', hyperNow(),
                                { x: cx, y: cy, W: W, H: H, roll: [1, 0], arrival: arrival,
                                  open: 1, glow: a }),
@@ -18190,8 +18252,8 @@
       /* The world reddens around it as it widens. */
       ctx.fillStyle = 'rgba(70,6,4,' + (0.35 * smooth01((u - 0.5) / 0.5)).toFixed(3) + ')';
       ctx.fillRect(0, 0, w, h);
-      /* Shattered glass, not a light show (drawShardTear). */
-      drawShardTear(ctx, cx, cy, H, Wd, 0.25 + 0.75 * o, T, hyper, false);
+      /* The old tear with less bloom and a rim of glass (drawBlendTear). */
+      drawBlendTear(ctx, cx, cy, H, Wd, 0.25 + 0.75 * o, T, hyper, false);
     } else if (phase === 'tunnel' || (phase === 'exit' && !overlay)) {
       /* INSIDE. Not space: dark wine at the walls, a violet depth ahead. */
       var bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
@@ -18247,7 +18309,7 @@
       if (ex > 0) {
         var eH = S * (0.04 + 0.42 * ex);
         var eW = S * 0.05 * ex + (ex > 0.7 ? S * 3.2 * Math.pow((ex - 0.7) / 0.3, 2.2) : 0);
-        drawShardTear(ctx, cx, cy, eH, eW, Math.min(1, ex * 3), T, hyper, true);
+        drawBlendTear(ctx, cx, cy, eH, eW, Math.min(1, ex * 3), T, hyper, true);
       }
     } else {
       /* OUT, with the real sky back underneath: a blue wash dying away
@@ -19865,8 +19927,9 @@
 
   /* The radiation filters (2026-12-16) borrow too: the canopy treatments
    * wear the heat shield's (both are a coat on the glass), the laminate the
-   * baffle's layered plates. */
-  var BORROWED_ART = { gravdrive: 'gravI', uvcoat: 'heatshield', photochromic: 'heatshield', hardlaminate: 'baffleI' };
+   * baffle's layered plates. The FTL radios (2026-12-24) wear the
+   * transponder's and the survey array's: aerials, both. */
+  var BORROWED_ART = { gravdrive: 'gravI', fleetradio: 'transponder', commandradio: 'tradescan', uvcoat: 'heatshield', photochromic: 'heatshield', hardlaminate: 'baffleI' };
   function itemKey(id) {
     var M = global.ItemModels;
     if (!M || !id) return null;
@@ -22346,6 +22409,9 @@
     /* A fitted turret puts a turret position aboard (shipdeck.js, 2026-10-25),
      * so fitting or pulling one rebuilds the room, as a repaint does. */
     var tur = !!ship.turret;
+    /* And a survey instrument a science station (2026-12-24, SCIENCE in
+     * shipdeck.js), the same way. */
+    var CB = global.Combat, sci = !!(hull && hull.size !== 'S' && CB && CB.surveyFitted && CB.surveyFitted(ship));
     /* What is in her hold (2026-10-28): the crates are stacked from it, so
      * the room is rebuilt when it changes — in tenths of a hold and by which
      * goods, not every tonne, so scooping a canister does not rebuild a
@@ -22358,7 +22424,7 @@
      * hers is her own seed's; `blockVariant` on the ship overrides it, for
      * the developer's panel and the tests. */
     var blockV = ship.blockVariant || null;
-    if (spec._deck && spec._deck.libId === libId && spec._deck.turret === tur &&
+    if (spec._deck && spec._deck.libId === libId && spec._deck.turret === tur && spec._deck.science === sci &&
         spec._deck.loadKey === load.key && spec._deck.bars === bars && spec._deck.blockV === blockV) return spec._deck;
     var g = cockpitGeometry(spec);
     /* Who works her, with you at the helm (crew.js), off the hull's own
@@ -22453,6 +22519,44 @@
     /* What the old cut left her, kept on the plan so airlock.test.js can
      * hold the longer ramp to it. */
     if (cutWant) plan.cutRooms = cutWant;
+    /* THE SCIENCE STATION, WHERE IT IS FREE (2026-12-24). Every room above
+     * is settled first, and then she is planned again with it to starboard,
+     * then to port. Kept only if everything she had is still there, still
+     * inside her, and no smaller: an instrument is a thing you bolt on, and
+     * bolting one on must not take her medbay or a slice of her hold. */
+    /* Everything `was` had is in `now`: every room still there, still
+     * inside her, no smaller, and her ramp no worse. */
+    var costsNothing = function (was, now, ways) {
+      if (((now.fitted || {}).misfit || []).length > ((was.fitted || {}).misfit || []).length) return false;
+      var got = {};
+      now.rooms.forEach(function (r) { got[r.id] = (r.x1 - r.x0) * (r.z1 - r.z0) * (r.y1 || 1); });
+      if (was.rooms.some(function (r) {
+        return r.kind !== 'passage' && !(got[r.id] > (r.x1 - r.x0) * (r.z1 - r.z0) * (r.y1 || 1) - 0.05);
+      })) return false;
+      /* `ways`: nor a way between her decks, nor anything else to use:
+       * the Crawler's fleet room, on one side, cost her the escape trunk
+       * from the reactor deck up to OPS (crawlerstack.test.js). */
+      var tally = function (pl) {
+        var n = {};
+        pl.items.forEach(function (it) { if (!it.silent) n[it.kind] = (n[it.kind] || 0) + 1; });
+        return n;
+      };
+      var had = tally(was), has = tally(now);
+      if (ways) for (var ik in had) if (!(has[ik] >= had[ik])) return false;
+      return !(was.ramp && now.ramp && (now.ramp.mode !== was.ramp.mode || now.ramp.len < was.ramp.len - 0.05));
+    };
+    var tryRoom = function (kind, side, dim) {
+      var so = {};
+      for (var sk in popts) so[sk] = popts[sk];
+      so[kind] = side;
+      if (dim) so[kind + 'Size'] = dim;
+      var sp = (SD.planFitted || SD.plan)(g, so);
+      if (!sp[kind] || !costsNothing(plan, sp, kind === 'fleet')) return false;
+      if (cutWant) sp.cutRooms = cutWant;
+      plan = sp; popts = so;
+      return true;
+    };
+    if (sci) [1, -1].some(function (side) { return tryRoom('science', side); });
     /* A ship bigger than her hull's fitted length (hullFit, `lengthKm`):
      * the same rooms, the cockpit at the same point of her model, and her
      * hold (or, with none, her passage) run on aft by however much further
@@ -22496,6 +22600,30 @@
         }
       }
     }
+    /* THE FLEET ROOM (2026-12-24, FLEET in shipdeck.js), the same way after
+     * it, so the science station has first call on a space it already had:
+     * full size on either side, then smaller ones. With none, the science
+     * station's seat does both; with no science station either, a console
+     * in the cockpit's wall, which is all an S hull is ever asked for.
+     * Last of all, so that on a ship run on aft (above) it is her longer
+     * hold it must cost nothing. */
+    if (SD.FLEET_COCKPIT) {
+      var wantRoom = hull && hull.size !== 'S' && !SD.FLEET_COCKPIT[ship.hullId];
+      /* Which try took, kept on the cockpit's spec: the room is rebuilt
+       * whenever her hold changes, and the answer is the same each time. */
+      var fkey = [libId, tur, sci, blockV, fit && fit.scale].join('|');
+      var tries = !wantRoom ? [] : [[1], [-1]].concat(SD.FLEET_SMALL.map(function (q) { return [1, q]; }), SD.FLEET_SMALL.map(function (q) { return [-1, q]; }));
+      if (spec._fleetTry && spec._fleetTry.key === fkey) tries = spec._fleetTry.at < 0 ? [] : [tries[spec._fleetTry.at]];
+      var took = -1;
+      tries.some(function (q, i) { if (!tryRoom('fleet', q[0], q[1])) return false; took = i; return true; });
+      if (!spec._fleetTry || spec._fleetTry.key !== fkey) spec._fleetTry = { key: fkey, at: took };
+      if (!plan.fleet && !plan.science) {
+        popts.fleetConsole = true;
+        plan = (SD.planFitted || SD.plan)(g, popts);
+        if (cutWant) plan.cutRooms = cutWant;
+      }
+    }
+    if (SD.shareFleet) SD.shareFleet(plan);
     plan.barColour = bars;
     /* HER HULL-SIDE WINDOWS (2026-12-22, hullwindows.js): on an L or XL
      * hull, panes in the living rooms whose walls stand close to her skin,
@@ -22509,7 +22637,7 @@
     }
     /* The spec too (2026-11-09): the screens' mounts are built from the
      * same mfdCorners(mount, grow, spec) the screens are drawn at. */
-    spec._deck = { spec: spec, geom: g, plan: plan, meshes: SD.meshes(g, plan, spec), libId: libId, turret: tur, loadKey: load.key,
+    spec._deck = { spec: spec, geom: g, plan: plan, meshes: SD.meshes(g, plan, spec), libId: libId, turret: tur, science: sci, loadKey: load.key,
                    bars: bars, blockV: blockV,
                    /* What her hold takes, at the size it is drawn (her screens read it). */
                    holdCap: (ship.cargoCap || (hull && hull.cargoCap) || 0) * capScale };
@@ -22752,13 +22880,23 @@
         }
         return { lo: lo.length >= 3 ? lo : null, hi: hi.length >= 3 ? hi : null };
       }
+      /* IN TRIANGLES (2026-12-24). A clipped face has four corners, or five
+       * or six, and it was kept as the one face it is - but everything that
+       * draws a mesh (gl.js packMeshCorners, paintMesh) reads a face's
+       * first three corners and no more. So of every plate the well was cut
+       * out of, one triangle was drawn and the rest was a hole in her skin
+       * beside her ramp, on every hull that has one: 30 m2 of it on a
+       * Bollard, 2,079 on the Crawler, 3,080 on the Carrier, whose belly
+       * plates are the biggest. A piece clipped out of a flat triangle is
+       * convex, so a fan from its first corner is exactly it.
+       * test/wholemesh.test.js holds every mesh of hers to this. */
       function keepPoly(P, i) {
         var n0 = hull.v.length;
         P.forEach(function (q) { hull.v.push(q); });
-        var idx = [];
-        for (var s = 0; s < P.length; s++) idx.push(n0 + s);
-        hull.f.push(idx);
-        if (mesh.c) hull.c.push(mesh.c[i]);
+        for (var s = 1; s + 1 < P.length; s++) {
+          hull.f.push([n0, n0 + s, n0 + s + 1]);
+          if (mesh.c) hull.c.push(mesh.c[i]);
+        }
       }
       for (var i = 0; i < mesh.f.length; i++) {
         var f = mesh.f[i], bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity, by0 = Infinity;
@@ -23093,6 +23231,7 @@
         try { ext = rampExterior(Object.create(ship, { airlock: { value: { ramp: 1 } } }), mesh, L); } catch (e) { ext = null; }
         if (ext && ext.hull) mesh = ext.hull;
       }
+      mesh = wingSolidMesh(mesh, ship);
     } else {
       var kind = ship.hullClass || ship.cls, letter = ship.sizeLetter;
       if (letter) { var sw = hullIdForSpec({ cls: kind, sizeLetter: letter }); if (sw) mesh = libHull(sw); }
@@ -23463,7 +23602,10 @@
   function outsidePlan(ship) {
     var d = shipInterior(ship), SD = global.ShipDeck, f = hullFit(ship);
     if (!d || !d.plan.ramp || !SD || !f) return null;
-    if (d.outside) return d.outside;
+    /* One measure with her wings open and one folded (wingSolidMesh): the
+     * Runner's main legs stand 1.3 m further in with hers drawn in. */
+    var folded = wingTravelOf(ship) >= 0.5 ? 1 : 0, slot = folded ? 'outsideFolded' : 'outside';
+    if (d[slot]) return d[slot];
     var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     var at = cockpitAt(ship) || [0, 0, 0], rp = d.plan.ramp;
     var L = hullLength(ship), Lm = L * 1000;
@@ -23471,14 +23613,14 @@
     var fy = d.plan.decks ? d.plan.decks.main.floorY : d.plan.floorY;
     var mesh = hullPreviewMesh(ship.hullId, ship);
     var ext = rampExterior(Object.create(ship, { airlock: { value: { ramp: 1 } } }), mesh, L);
-    var hull = ext ? ext.hull : mesh;
+    var hull = wingSolidMesh(ext ? ext.hull : mesh, ship);
     /* Model units to the plan's metres, y above the floor. */
     var toPlan = function (v) { return [v[0] * Lm - at[0], v[1] * Lm - at[1] - gy, v[2] * Lm - at[2]]; };
     var lb = ext && ext.lockBox, box = lb ? { x0: lb.cx - lb.hw - at[0], x1: lb.cx + lb.hw - at[0], z0: lb.z0 - at[2], z1: lb.z1 - at[2],
                                               y0: lb.y0 - at[1] - gy, y1: lb.y1 - at[1] - gy } : null;
     var parts = [{ v: hull.v.map(toPlan), f: hull.f, box: box }];
     if (ext && ext.bay && ext.bay.f.length) parts.push({ v: ext.bay.v.map(toPlan), f: ext.bay.f });
-    gearMeshes(mesh, 1, (f.gearExt || 0) / Lm).forEach(function (m) { parts.push({ v: m.v.map(toPlan), f: m.f }); });
+    gearMeshes(mesh, 1, (f.gearExt || 0) / Lm, ship.hullId, folded).forEach(function (m) { parts.push({ v: m.v.map(toPlan), f: m.f }); });
     /* A quarter-metre cell on a hull you can walk round in a minute; half a
      * metre under the big ones, where the field is 400 cells a side. */
     var STEP = Lm > 60 ? 0.5 : 0.25, half = Lm * 0.6 + 2;
@@ -23578,7 +23720,7 @@
     };
     var t1 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     field.ms = t1 - t0;
-    d.outside = plan;
+    d[slot] = plan;
     return plan;
   }
 
@@ -23833,6 +23975,8 @@
     /* An S cockpit's second seat and medical kit (shipdeck.js, 2026-10-25):
      * always there, seated or not. */
     if (d.meshes.fittings) parts.push({ mesh: d.meshes.fittings });
+    /* The crew's consoles and seats (consolekit.js, 2026-12-24). */
+    if (d.meshes.kit) parts.push({ mesh: d.meshes.kit });
     /* From outside her (2026-10-26) there is no glass to see the world
      * through, only her own skin, so the panes are not drawn. */
     /* Her rooms and cockpit, in her surface at their own metres. */
@@ -24385,6 +24529,7 @@
     drawBolts2D: drawBolts2D,
     drawRift: drawRift,
     drawShardTear: drawShardTear,
+    drawBlendTear: drawBlendTear,
     RIFT_BLUE: RIFT_BLUE,
     BOLT_TINT_DEPART: BOLT_TINT_DEPART,
     BOLT_TINT_ARRIVE: BOLT_TINT_ARRIVE,
@@ -24403,6 +24548,7 @@
     shipMeshes: shipMeshes,
     libHull: libHull,
     gearPhase: gearPhase, gearPose: gearPose, gearBounds: gearBounds, gearMeshes: gearMeshes, gearExtend: gearExtend, GEAR_LIFT: GEAR_LIFT, gearTravelOf: gearTravelOf,
+    wingTravelOf: wingTravelOf, wingRigOf: wingRigOf, wingSolidMesh: wingSolidMesh, wingSpanShare: wingSpanShare,
     hullIds: hullIds, assignHull: assignHull,
     HULL_ASSIGN: HULL_ASSIGN,
     hullSpan: hullSpan,

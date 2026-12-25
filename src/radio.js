@@ -125,6 +125,9 @@
  *
  * SEAMS FOR LATER SLICES (the wars, the houses):
  *   Radio.post(G, letter)                 the one way into the mail
+ *   Radio.mailOrder(G, ship, read, words, t)   an order to one of your own
+ *                                         ships, from anywhere in the game:
+ *                                         no window needed (ORDERS BY MAIL)
  *   Radio.addNews(fn(G, starId, t, topic) -> lines[])   what a relay says;
  *                                         topic is 'news', 'war', a place or
  *                                         a person's name
@@ -188,6 +191,22 @@
    * chain at Astra's hour a hop and 8 ly a hop (comsats.js), there and
    * back, and sits on the far desk for half a day before it is answered. */
   var HOP_LY = 8, HOP_S = HOUR, DESK_S = 12 * HOUR;
+  /* A MESSAGE TO ONE OF YOUR OWN SHIPS (2026-12-24). Nobody sits on it at a
+   * desk: her crew are at the set. Astra, on the call: "if it's in system,
+   * you'll get pretty instant reply. But if ... you're trying to call in
+   * ships from out of system to come assist you, because you're under
+   * attack or something. Then you're going to want to have a better radio
+   * installed." And of the replies that write themselves, the same day: "a
+   * few seconds to a minute or more".
+   *
+   * So: LINK_S to raise her and LY_S a light year each way, both divided by
+   * the set's speed (setOf). On the built-in set that is about 10 s next
+   * door (a star's nearest neighbour is a median 5.3 ly off, measured on
+   * kawartha) and 80 s right across the map (145 ly). LY_S is the figure
+   * the branch claude/radio-writes-back uses for its letters: change them
+   * together. An order is acted on when it ARRIVES, half way through that
+   * time; her answer is what takes the other half. */
+  var NEAR_S = 2, LINK_S = 7, LY_S = 0.25;
   /* A CALL SIGN. "You have somebody's call sign once you have talked with
    * them on good enough terms, or once they have given it to you as a
    * favour" (the spec). The line is a first-hand feeling of +3 — three
@@ -279,6 +298,7 @@
     return Math.floor(s / (365.25 * DAY)) + ' years ago';
   }
   function span(s) {
+    if (s < 90) return Math.max(1, Math.round(s)) + ' s';
     if (s < 90 * 60) return Math.max(1, Math.round(s / 60)) + ' min';
     if (s < 2 * DAY) return Math.round(s / HOUR) + ' hours';
     return Math.round(s / DAY) + ' days';
@@ -414,7 +434,12 @@
                 'my record', 'are we good', 'anything against me'],
     bye:       ['bye', 'goodbye', 'good bye', 'farewell', 'signing off', 'over and out', 'that is all',
                 'thats all', 'end call', 'close channel', 'fair winds', 'i will let you go', 'out for now'],
-    /* Orders, heard only on a call to one of your own ships. */
+    /* Orders, heard only by one of your own ships, on a call or by letter. */
+    'order.come':   ['come to me', 'come here', 'come over here', 'get over here', 'to my position', 'for my position',
+                     'on my position', 'join me', 'join up', 'meet me', 'rendezvous', 'come and help', 'come help',
+                     'help me', 'i need help', 'need your help', 'need you here', 'need you with me', 'assist me',
+                     'come assist', 'to my aid', 'to my side', 'under attack', 'come to where i am', 'back me up',
+                     'reinforce me', 'form up on me', 'come and get me', 'head to me', 'head for me', 'make for me'],
     'order.goto':   ['go to', 'proceed to', 'make for', 'head to', 'head for', 'sail to', 'sail for',
                      'move to', 'take her to', 'set course for', 'shift to', 'get over to', 'run to'],
     'order.recall': ['recall', 'come home', 'stand down', 'stop work', 'return to port', 'knock off',
@@ -427,7 +452,7 @@
   /* When two intents match equally, the one earlier here wins: the thing
    * with a consequence beats the pleasantry beside it ("hello, what
    * news?" is a question; "thanks, goodbye" is thanks). */
-  var PRIORITY = ['order.goto', 'order.recall', 'order.hold', 'order.report', 'settle', 'apologise',
+  var PRIORITY = ['order.come', 'order.goto', 'order.recall', 'order.hold', 'order.report', 'settle', 'apologise',
                   'truce', 'threaten', 'price', 'supply', 'demand', 'war', 'work', 'where',
                   'standing', 'traffic', 'news',
                   'thank', 'greet', 'bye'];
@@ -472,6 +497,8 @@
     standing:  ['how do I stand with you', 'is there a warrant out for me', 'what is my reputation with your people',
                 'do you have anything against me', 'am I welcome in your space'],
     bye:       ['goodbye', 'that is all, signing off', 'I will end the call now', 'farewell and fair winds'],
+    'order.come':   ['come to where I am', 'fly to my position and stay with me', 'I am being attacked, come and help me',
+                     'leave there and join my ship here'],
     'order.goto':   ['fly to that port and dock there', 'take the ship to another station',
                      'set course for the other harbour', 'move her to a different berth'],
     'order.recall': ['stop working and come back to port', 'stand the ship down', 'finish the job and return home'],
@@ -504,6 +531,7 @@
     settle: { say: 'an offer to PAY what is owed', ask: 'as an offer to pay' },
     truce: { say: 'accepting a TRUCE', ask: 'as a truce' },
     'order.goto': { say: 'an ORDER to move her', ask: 'as an order to move her' },
+    'order.come': { say: 'an ORDER to come to you', ask: 'as an order to come to you' },
     'order.recall': { say: 'an ORDER to stand her down', ask: 'as an order to stand her down' }
   };
   /* WEIGHT THAT DEPENDS ON WHO HEARS IT (review, 2026-12-21). To the
@@ -660,6 +688,7 @@
     threaten: 'a threat', truce: 'offering a truce', thank: 'thanks',
     settle: 'offering to settle what is owed', standing: 'asking how you stand with them',
     bye: 'signing off', unknown: 'not understood',
+    'order.come': 'an order: come to where you are now',
     'order.recall': 'an order: stand down and come home', 'order.report': 'asking for her report',
     'order.hold': 'an order: stay where she is'
   };
@@ -1345,13 +1374,13 @@
     var F = Flt(), rows = [];
     (G.fleet || []).forEach(function (rec) {
       var where = (rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : '');
-      if (rec.order) where = 'under way for ' + rec.order.toName + (rec.starName ? ', ' + rec.starName : '');
+      if (rec.order) where = (F && F.onStation && F.onStation(rec) ? 'on station ' + rec.order.meet.name : 'under way for ' + rec.order.toName) + (rec.starName ? ', ' + rec.starName : '');
       else if (rec.work) where = 'working ' + rec.work.siteName + (rec.starName ? ', ' + rec.starName : '');
       var why = null;
       if (!(rec.crew || []).length) why = 'nobody aboard to answer the set';
       else if (unplaced(G, rec)) why = UNPLACED;
       var hull = Cmb() && Cmb().HULLS ? Cmb().HULLS[rec.hullId] : null;
-      rows.push({ kind: 'ship', name: (hull ? hull.name + ' ' : '') + '"' + rec.name + '"', where: where,
+      rows.push({ kind: 'ship', id: rec.id, name: (hull ? hull.name + ' ' : '') + '"' + rec.name + '"', where: where,
                   ready: !why, why: why, status: why ? null : (F && F.pilotOf && !F.pilotOf(rec) ? 'will answer — no pilot aboard' : 'will answer'),
                   open: function (GG) { return openCall(GG, { kind: 'ship', id: rec.id }); } });
     });
@@ -1731,7 +1760,10 @@
         var seen = newsOf(G, st2.id, t, 'news');
         if (seen.length) them(call, 'From here: ' + seen[0]);
       }
-      call.hints = ['report', 'make for <port>', 'stand down', 'what news', 'goodbye'];
+      call.hints = ['report', 'come to me', 'make for <port>', 'stand down', 'what news', 'goodbye'];
+      if (call.star !== hereId(G)) {
+        setSays(call, 'She is at another star: an order takes ' + span(shipLag(G, starOf(G, call.star)) / 2) + ' to reach her on ' + setOf(G.ship).words + '.');
+      }
     } else if (spec.kind === 'captain') {
       var e = (G.callsigns || {})[spec.key];
       if (!e) return { ok: false, why: 'No such call sign on file' };
@@ -1974,6 +2006,16 @@
     var F = Flt(), rec = F ? F.byId(G, call.id) : null, lines = [], end = false;
     if (!rec) return { lines: ['No carrier. She is not on your book any more.'], end: true };
     var p = F.pilotOf ? F.pilotOf(rec) : null, who = p ? p.name : 'The deck';
+    /* AN ORDER TAKES AS LONG TO REACH HER AS ANY OTHER MESSAGE (Astra,
+     * 2026-12-24; see LINK_S). Under your own star that is nothing. At
+     * another star the line goes out as a mailed order does and lands when
+     * it lands; her answer comes back on this call if it is still open and
+     * as a letter if not. `landed` is landOrder calling back in with it. */
+    if (!call.landed && MOVES[rd.intent] && call.star && call.star !== hereId(G)) {
+      var sent = mailOrder(G, rec, rd, call.said || rd.readAs, t, { call: true });
+      return sent.ok ? { lines: [], set: ['Sent. She has it in ' + span(sent.at - t) + ', and her answer is back in ' + span(sent.due - t) + '.'], end: false }
+                     : { lines: [], set: ['Not sent: ' + sent.why + '.'], end: false };
+    }
     switch (rd.intent) {
     case 'order.report': case 'greet': case 'where': lines.push(F.report(G, rec, t)); break;
     case 'order.goto':
@@ -1987,13 +2029,35 @@
       else lines.push(who + ': "Making for ' + rd.slots.place.name + '. Alongside in ' + F.fmtEta(r.arriveAt - t) + '."');
       bump(G);
       break;
+    case 'order.come':
+      /* WHERE YOU WERE WHEN YOU SAID IT: a mailed order carries it. */
+      var rc = F.come(G, rec, call.sys, rd.meet || F.meetHere(G), t);
+      if (!rc.ok) lines.push(who + ': "Cannot do it: ' + rc.why + '."');
+      else {
+        var jp = rc.plan && rc.plan.jump;
+        lines.push(who + ': "Coming to you' + (jp ? ', ' + jp.ly.toFixed(1) + ' ly to ' + jp.toName : '') + '. ' +
+                   (rc.order.meet ? 'On station ' + rc.order.meet.name : 'Alongside at ' + rc.order.toName) + ' in ' + F.fmtEta(rc.arriveAt - t) +
+                   (jp ? ', with ' + rc.plan.fuelLeft.toFixed(1) + ' t of hydrogen left' : '') + '."');
+      }
+      bump(G);
+      break;
     case 'order.recall':
+      if (rec.order && rec.order.kind === 'come') {
+        /* Off station, home is the nearest clamp. */
+        var near = F.onStation(rec) ? rec.order.meet.near : null, nearName = near && rec.order.meet.nearName;
+        var rh = near ? F.order(G, rec, call.sys, near, t, true)
+                      : { ok: false, why: F.onStation(rec) ? 'there is no port here to put in at' : 'we are on our way to you, ' + F.fmtEta(F.eta(rec, t)) + ' out' };
+        lines.push(who + (rh.ok ? ': "Standing down. Alongside at ' + nearName + ' in ' + F.fmtEta(rh.arriveAt - t) + '."' : ': "Cannot do it: ' + rh.why + '."'));
+        bump(G);
+        break;
+      }
       var rr = F.recall(G, rec, t);
       if (!rr.ok) lines.push(who + ': "Cannot do it: ' + rr.why + '."');
       else lines.push(who + ': "Standing down after this run. Home in ' + F.fmtEta(Math.max(0, rr.at - t)) + '."');
       break;
     case 'order.hold':
-      lines.push(rec.order ? who + ': "We are under way for ' + rec.order.toName + '; I will hold her there."'
+      lines.push(F.onStation && F.onStation(rec) ? who + ': "Holding station ' + rec.order.meet.name + '."'
+               : rec.order ? who + ': "We are under way for ' + rec.order.toName + '; I will hold her there."'
                            : who + ': "Holding at ' + (rec.portName || 'the berth') + '."');
       break;
     case 'news': case 'war': case 'place': case 'person':
@@ -2014,7 +2078,7 @@
        * (found by review: a ship on a skimming run read "her" port's board
        * from the far side of the system). */
       var Fx = Flt(), wp = rec.work && Fx && Fx.workPhase ? Fx.workPhase(rec.work, t) : '';
-      var away = rec.order ? rec.order.toName : rec.trade && rec.trade.leg ? rec.trade.leg.toName
+      var away = F.onStation && F.onStation(rec) ? 'a port' : rec.order ? rec.order.toName : rec.trade && rec.trade.leg ? rec.trade.leg.toName
                : rec.work && !/^turning round/.test(wp) ? rec.work.siteName : null;
       var bp = !away && rec.port && call.sys && call.sys.byId ? call.sys.byId[rec.port] : null;
       if (!bp) { lines.push(who + ': "' + (away ? 'Under way for ' + away + '. No board till we are alongside.' : 'No board where we lie. Call the relay.') + '"'); break; }
@@ -2160,11 +2224,13 @@
     var rec = storedRead(d);
     call.lines.push({ who: 'you', text: d.said, readAs: d.read.readAs + (d.cut ? ' (cut at the limit)' : ''), read: rec });
     keepSaid(G, { t: t, to: call.name, kind: call.kind, text: d.said, read: rec });
+    call.said = d.said;
     var r = replyTo(G, call, d.read, t);
     r.lines.forEach(function (l) { them(call, l); });
+    (r.set || []).forEach(function (l) { setSays(call, l); });
     call.draft = null; call.input = '';
     if (r.end) { call.over = true; setSays(call, 'Channel closed.'); }
-    return { ok: true, readAs: d.read.readAs, read: rec, lines: r.lines, end: !!r.end };
+    return { ok: true, readAs: d.read.readAs, read: rec, lines: r.lines.concat(r.set || []), end: !!r.end };
   }
   /* Rule 6's second Enter, for whoever is not pressing keys (the tests). */
   function confirmDraft(G) {
@@ -2193,7 +2259,26 @@
     var here = starOf(G, hereId(G));
     var hops = Math.max(1, Math.ceil(ly(here, star) / HOP_LY));
     if (here && star && here.id === star.id) hops = 1;
-    return 2 * hops * HOP_S + DESK_S;
+    return 2 * hops * HOP_S / setOf(G.ship).speed + DESK_S;
+  }
+  /* THE SET YOU ARE SENDING ON. Every hull has the built-in one, which
+   * reaches everywhere (Astra: the basic radio keeps its reach); a fitted
+   * one (combat.js, kind 'ftlradio') is quicker, the way a bigger drive's
+   * class is. `speed` divides the time a message takes. */
+  var BUILT_IN = { name: 'Built-in FTL set', words: 'the built-in set', speed: 1, fitted: false };
+  function setOf(ship) {
+    var C = Cmb(), best = null;
+    if (!ship || !ship.fit || !C || !C.fittedList) return BUILT_IN;
+    C.fittedList(ship).forEach(function (f) {
+      if (f.item.kind === 'ftlradio' && (!best || f.item.speed > best.speed)) best = f.item;
+    });
+    return best ? { name: best.name, words: 'your ' + best.name, speed: best.speed, fitted: true } : BUILT_IN;
+  }
+  /* There and back to one of your own ships, in seconds. */
+  function shipLag(G, star) {
+    var here = starOf(G, hereId(G));
+    if (!here || !star || here.id === star.id) return NEAR_S;
+    return Math.max(NEAR_S, (LINK_S + 2 * LY_S * ly(here, star)) / setOf(G.ship).speed);
   }
   function lookupReg(G, typed) {
     var s = String(typed || '').trim(), parts = s.split(/\s+/);
@@ -2222,6 +2307,129 @@
     hits.sort(function (a, b) { return (b.at - a.at) || (a.key < b.key ? -1 : 1); });
     return { ok: true, code: code, entry: hits[0], others: hits.slice(1) };
   }
+  /* HER LETTER ANSWERS WHAT YOU ASKED (2026-12-24). Until today a letter
+   * to your own ship always came back as her status report, whatever it
+   * asked — "what is in demand" by mail got "Alongside Harrow, all
+   * secure", while the same line on a live call read you her port's
+   * board (found by the review of the demand/cheap/lanes questions). The
+   * answer is now shipReply's own, so the two can never drift apart: her
+   * board for price, demand and cheap goods, the lanes where she lies,
+   * the news she has heard. It is composed at sending, like every letter
+   * (rule 10), from where she is then.
+   *
+   * AN ORDER BY LETTER IS CARRIED OUT WHEN IT REACHES HER (Astra,
+   * 2026-12-24, later the same day: yes to ships taking orders by mail).
+   * That morning's rule refused them, because a letter's answer was written
+   * when it was sent, so she would have been under way before her answer
+   * said so. An order is no longer answered at sending: mailOrder puts it
+   * on the wire, landOrder carries it out at the instant it arrives, from
+   * where she is THEN, and her answer is written there and starts back.
+   *
+   * What she cannot answer by letter (a greeting, thanks, a line she did
+   * not follow, anything outside ANSWERS_BY_MAIL) is her report, as it
+   * always was. */
+  var ANSWERS_BY_MAIL = { news: 1, war: 1, place: 1, person: 1, price: 1, demand: 1, supply: 1, traffic: 1 };
+  function ownLetterBody(G, rec, rd, t) {
+    var F = Flt();
+    if (!F) return ['All secure.'];
+    var report = F.report(G, rec, t), intent = rd && rd.intent;
+    if (!intent || !ANSWERS_BY_MAIL[intent]) return [report];
+    var call = { kind: 'ship', id: rec.id, star: rec.star || hereId(G) };
+    call.sys = sysAt(G, call.star);
+    return shipReply(G, call, rd, t).lines;
+  }
+  /* What a letter to her is read against: a ship's line, so an order is
+   * READ as an order, and her system's ports, so "what is in
+   * demand at Harrow" can be told she is alongside somewhere else. */
+  function ownLetterContext(G, rec) {
+    var call = { kind: 'ship', star: rec.star || hereId(G) };
+    call.sys = sysAt(G, call.star);
+    var ctx = contextFor(G, call);
+    ctx.letter = true;
+    return ctx;
+  }
+
+  /* ---- ORDERS BY MAIL (2026-12-24) ------------------------------------------
+   * Astra: "Maybe maybe using the FTL radio you can send messages to your
+   * other ships", and yes to those messages being orders she acts on.
+   *
+   * Two clocks. `at` is when it reaches her: until then nothing has moved,
+   * and she may have finished a run, left, been sold or been taken over by
+   * you in the meantime, so it is judged then and by what is true then.
+   * `due` is when her answer reaches you. G.ftl.orders holds what is still
+   * on the wire: additive, inside the ftl field that is already saved whole.
+   *
+   * CALLABLE FROM ANYWHERE. This needs no window, no typed line and no
+   * reader, so a fleet management room can send one too:
+   *   Radio.mailOrder(G, shipIdOrRecord, { intent: 'order.goto', slots: { place: { id, name } } }, words, t)
+   *   intents: order.come, order.goto (a port of HER system), order.recall, order.hold
+   *   -> { ok, at, due } | { ok: false, why } */
+  var MOVES = { 'order.come': 1, 'order.goto': 1, 'order.recall': 1, 'order.hold': 1 };
+  function mailOrder(G, ship, rd, words, t, opts) {
+    var F = Flt(), rec = typeof ship === 'string' ? (F && F.byId(G, ship)) : ship;
+    if (!rec || !F) return { ok: false, why: 'no such ship on your book' };
+    if (!rd || !MOVES[rd.intent]) return { ok: false, why: 'that is not an order' };
+    if (G.hyper) return { ok: false, why: 'no carrier in slipspace' };
+    if (unplaced(G, rec)) return { ok: false, why: UNPLACED };
+    t = t != null ? t : (G.t || 0);
+    var place = rd.slots && rd.slots.place, meet = null;
+    if (rd.intent === 'order.goto' && (!place || place.star)) return { ok: false, why: 'make for where? Name a port in her system' };
+    if (rd.intent === 'order.come') {
+      meet = F.meetHere(G);
+      if (!meet.ok) return { ok: false, why: meet.why };
+    }
+    var s = state(G), lag = shipLag(G, starOf(G, rec.star || hereId(G)));
+    var o = { id: 'ord|' + rec.id + '|' + (++s.seq), ship: rec.id, reg: rec.reg || null, name: rec.name,
+              star: rec.star || hereId(G), starName: rec.starName || null,
+              intent: rd.intent, readAs: rd.readAs || readAs(rd.intent, { place: place }), place: place ? { id: place.id, name: place.name } : null, meet: meet,
+              text: String(words || rd.readAs || ''), sent: t, at: t + lag / 2, due: t + lag };
+    if (opts && opts.call) o.call = true;
+    if (!Array.isArray(s.orders)) s.orders = [];
+    s.orders.push(o);
+    return { ok: true, at: o.at, due: o.due, order: o };
+  }
+  function firstOrder(G) {
+    var l = (G && G.ftl && G.ftl.orders) || [], best = -1;
+    for (var i = 0; i < l.length; i++) if (best < 0 || l[i].at < l[best].at) best = i;
+    return best;
+  }
+  /* When the next one arrives, or null. Fleet.tick asks every frame. */
+  function nextOrderAt(G) { var i = firstOrder(G); return i < 0 ? null : G.ftl.orders[i].at; }
+  /* It has reached her: carry it out as of `t`, and start her answer back. */
+  function landOrder(G, t) {
+    var i = firstOrder(G);
+    if (i < 0) return null;
+    var s = G.ftl, o = s.orders.splice(i, 1)[0], F = Flt();
+    var rec = F ? F.byId(G, o.ship) || (o.reg ? (G.fleet || []).filter(function (r) { return r.reg === o.reg; })[0] : null) : null;
+    var from = (o.starName || 'The') + ' relay', where = o.starName || '', body, subject;
+    if (!rec || !(rec.crew || []).length) {
+      /* Nobody to read it. It comes back and says so: an order that
+       * vanished would be indistinguishable from a bug. */
+      subject = 'Undelivered: your order to "' + o.name + '"';
+      body = [rec ? 'There was nobody aboard "' + o.name + '" to take it.'
+              : G.ship && o.reg && G.ship.reg === o.reg ? 'You have her yourself now. The order was set aside.'
+              : '"' + o.name + '" is not on your book any more.', 'Nothing has moved on it.'];
+    } else {
+      var p = F.pilotOf ? F.pilotOf(rec) : null, who = p ? p.name : 'The deck';
+      from = who + ', "' + rec.name + '"';
+      where = (F.onStation && F.onStation(rec) ? 'on station ' + rec.order.meet.name : rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : '');
+      if (o.intent === 'order.goto' && rec.star && rec.star !== o.star) {
+        body = [who + ': "You named ' + o.place.name + (o.starName ? ' at ' + o.starName : '') + ', and we have left there. Nothing has moved."'];
+      } else {
+        var call = { kind: 'ship', id: rec.id, star: rec.star || o.star, landed: true };
+        call.sys = sysAt(G, call.star);
+        body = shipReply(G, call, { intent: o.intent, slots: { place: o.place }, meet: o.meet, readAs: o.readAs }, t).lines;
+      }
+      subject = 'Re: your order';
+    }
+    s.outbox.push({ due: o.due, call: o.call ? o.ship : null, lines: body.slice(),
+                    letter: { id: o.id, t: o.due, from: from, place: where, subject: subject,
+                              body: ['You wrote: "' + o.text + '"', 'It reached her ' + fmtDate(o.at) + '.'].concat(body),
+                              kind: 'reply', replyTo: rec ? { kind: 'ship', id: rec.id } : null },
+                    read: { intent: o.intent, readAs: o.readAs } });
+    bump(G);
+    return o;
+  }
   /* `rd` is the read the player was shown and confirmed; the reply is
    * composed from it NOW and posted later, so a reload — with or without
    * the model — delivers the same letter (rule 10). The outbox entry keeps
@@ -2230,10 +2438,17 @@
     var s = state(G), seq = ++s.seq, id, due, letter;
     if (target.own) {
       var rec = target.own, F = Flt(), st = starOf(G, rec.star || hereId(G));
-      due = t + mailDelay(G, st);
+      if (rd && MOVES[rd.intent]) {
+        var mo = mailOrder(G, rec, rd, text, t);
+        if (!mo.ok) return mo;
+        var Jo = Rd(), kept = Jo ? Jo.stored(rd) : { intent: rd.intent, readAs: rd.readAs, by: rd.by };
+        keepSaid(G, { t: t, to: rec.reg || rec.name, kind: 'letter', text: text, read: kept });
+        return { ok: true, at: mo.at, due: mo.due, delay: mo.due - t, read: kept, order: mo.order };
+      }
+      due = t + shipLag(G, st);
       letter = { id: 'reg|' + rec.id + '|' + seq, t: due, from: (F && F.pilotOf && F.pilotOf(rec) ? F.pilotOf(rec).name : 'The deck') + ', "' + rec.name + '"',
                  place: (rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : ''), subject: 'Re: your message',
-                 body: ['You wrote: "' + text + '"', F ? F.report(G, rec, t) : 'All secure.'], kind: 'reply' };
+                 body: ['You wrote: "' + text + '"'].concat(ownLetterBody(G, rec, rd, t)), kind: 'reply' };
     } else {
       var e = target.entry, st2 = starOf(G, e.star), rg = regard(G, e);
       due = t + mailDelay(G, st2);
@@ -2346,6 +2561,11 @@
       subject = 'Stood down at ' + port;
       body = ['The job is done and she is on the clamp at ' + port + '.',
               (info.loads ? info.loads + (info.loads === 1 ? ' load' : ' loads') + ' brought home in all.' : 'Awaiting orders.')];
+    } else if (what === 'onStation') {
+      if (!far) return null;
+      subject = 'On station ' + (info.where || '');
+      body = ['We are where you called us to, ' + (info.where || 'at the place you gave') + ', and you are not here.', 'Holding for orders.'];
+      place = (info.where || 'on station') + (rec.starName ? ', ' + rec.starName : '');
     } else if (what === 'noHelm') {
       subject = 'Nobody at the helm';
       body = ['There is nobody aboard who can fly her. She comes home after this run and stays there until somebody is hired.'];
@@ -2419,11 +2639,18 @@
                       kind: 'thread', replyTo: { kind: 'captain', key: k } }).ok) out.posted++;
       }
     }
-    /* 4. Replies that have had time to come back. */
+    /* 4. Orders that have reached a ship of yours. Fleet.tick lands them on
+     * their own instant; this is for a caller that runs no fleet. */
+    if (!(Flt() && Flt().tick)) for (var na = nextOrderAt(G); na !== null && na <= t; na = nextOrderAt(G)) landOrder(G, na);
+    /*    Replies that have had time to come back. */
     if (s.outbox.length) {
       for (i = s.outbox.length - 1; i >= 0; i--) {
         if (s.outbox[i].due > t) continue;
-        if (post(G, s.outbox[i].letter).ok) out.posted++;
+        var ob = s.outbox[i], open = G.radio && G.radio.mode === 'call' && G.radio.call;
+        /* An order given on a call that is still up is answered on it. */
+        if (ob.call && open && !open.over && open.kind === 'ship' && open.id === ob.call) {
+          ob.lines.forEach(function (l) { them(open, l); });
+        } else if (post(G, ob.letter).ok) out.posted++;
         s.outbox.splice(i, 1);
       }
     }
@@ -2626,6 +2853,7 @@
     if (!c) { R.mode = 'list'; return true; }
     if (k === 'Escape') {
       if (c.draft) c.draft = null;
+      else if (c.step === 'text' && c.direct) { R.compose = null; R.mode = 'list'; }
       else if (c.step === 'text') { c.step = 'code'; c.text = ''; c.target = null; }
       else { R.compose = null; R.mode = 'list'; }
       return true;
@@ -2652,16 +2880,29 @@
     }
     if (k === 'Enter') {
       if (!c.text.trim()) { R.note = 'Nothing to send. Write the message first.'; return true; }
-      if (draftEnter(R, c, 'text', { kind: 'letter', people: [], places: [] }) !== 'send') return true;
+      var lctx = c.target && c.target.own ? ownLetterContext(G, c.target.own) : { kind: 'letter', people: [], places: [] };
+      if (draftEnter(R, c, 'text', lctx) !== 'send') return true;
       c.draft.sent = true;
       var r = sendMessage(G, c.target, c.draft.said, c.draft.read, t);
+      if (!r.ok) { c.draft = null; R.note = 'Not sent: ' + r.why; return true; }
       R.compose = null; R.mode = 'list';
-      R.note = 'Sent. An answer in about ' + span(r.delay);
+      R.note = r.at != null ? 'Order sent. She has it in ' + span(r.at - t) + ', her answer is back in ' + span(r.delay)
+                            : 'Sent. An answer in about ' + span(r.delay);
       return true;
     }
     if ((k === 'ArrowUp' || k === 'ArrowDown') && c.draft) { draftArrow(c, k); return true; }
     keyText(c, 'text', k);
     return true;
+  }
+  /* M on one of your own ships in the call list: a letter to her, without
+   * having to know her registration. */
+  function writeTo(G) {
+    var R = G.radio, row = callRows(G)[R.sel], F = Flt();
+    var rec = row && row.kind === 'ship' && F ? F.byId(G, row.id) : null;
+    if (!rec) { R.note = 'M writes to a ship of your own. For any other hull, send to a registration'; return; }
+    if (!row.ready) { R.note = row.why; return; }
+    R.mode = 'compose';
+    R.compose = { step: 'text', code: rec.reg || '', text: '', target: { ok: true, code: rec.reg || null, own: rec }, draft: null, direct: true };
   }
   function key(G, k) {
     var R = G && G.radio;
@@ -2676,6 +2917,7 @@
     else if (k === 'ArrowDown') { rows = rowsOf(G, R.tab); R.sel = Math.max(0, Math.min(rows.length - 1, R.sel + 1)); }
     else if (k === 'Enter') act(G);
     else if (k === 'Escape' || k === 'e' || k === 'E') close(G);
+    else if ((k === 'm' || k === 'M') && R.tab === 'calls') writeTo(G);
     else if ((k === 'Delete' || k === 'x' || k === 'X') && R.tab === 'inbox') {
       rows = inboxRows(G);
       if (rows[R.sel] && rows[R.sel].id) { remove(G, rows[R.sel].id); R.sel = Math.max(0, Math.min(R.sel, rows.length - 2)); }
@@ -2688,6 +2930,7 @@
 
   var KEYS = {
     list: '[Tab] inbox / call    [Enter] open    [Esc] leave',
+    ship: '[Tab] inbox / call    [Enter] call    [M] write to her    [Esc] leave',
     inbox: '[Tab] inbox / call    [Enter] open    [X] delete    [Esc] leave',
     letter: '[Enter] answer    [C] call back    [X] delete    [Esc] back',
     call: '[Enter] read it back, again to send    [Esc] hang up',
@@ -2726,6 +2969,9 @@
               /* RULE 9: the footer names the reader, and when the phrase
                * matcher is standing in, why. Always present; draw it. */
               reader: readerLine() };
+    var set = s ? setOf(s) : null;
+    if (set && set.fitted) v.ship += '  ·  ' + set.name;
+    if (v.mode === 'list' && R.tab === 'calls' && calls[R.sel] && calls[R.sel].kind === 'ship') v.keys = KEYS.ship;
     if (v.mode === 'letter') {
       var L = letterById(G, R.letter);
       if (L) {
@@ -2747,13 +2993,14 @@
       v.keys = v.call.keys;
     } else if (v.mode === 'compose' && R.compose) {
       var m = R.compose, tg = m.target, to = null, delay = null;
-      if (tg && tg.own) { to = '"' + tg.own.name + '", your own' + (tg.own.starName ? ', at ' + tg.own.starName : ''); delay = mailDelay(G, starOf(G, tg.own.star || hereId(G))); }
+      if (tg && tg.own) { to = '"' + tg.own.name + '", your own' + (tg.own.starName ? ', at ' + tg.own.starName : ''); delay = shipLag(G, starOf(G, tg.own.star || hereId(G))); }
       else if (tg && tg.entry) { to = styled(tg.entry) + ', ' + (tg.entry.ship || 'ship') + ', ' + (tg.entry.starName || ''); delay = mailDelay(G, starOf(G, tg.entry.star)); }
-      v.compose = { step: m.step, code: m.code, text: m.text, to: to,
+      v.compose = { step: m.step, code: m.code, text: m.text, to: to, own: !!(tg && tg.own),
                     readAs: m.draft ? m.draft.read.readAs : null, pending: !!(m.draft && m.draft.pending),
-                    delay: delay != null ? 'an answer in about ' + span(delay) : null,
+                    delay: delay == null ? null : tg.own ? 'she has it in ' + span(delay / 2) + ', her answer is back in ' + span(delay) : 'an answer in about ' + span(delay),
                     prompt: m.step === 'code' ? 'Registration (AB-1234), or a star you know for its relay:'
-                          : m.draft ? 'Enter again to send, or keep typing' : 'Your message:',
+                          : m.draft ? 'Enter again to send, or keep typing'
+                          : tg && tg.own ? 'Your message, or an order (come to me, make for <port>, stand down, hold):' : 'Your message:',
                     keys: KEYS.compose };
       draftView(v.compose, m.draft);
       v.keys = v.compose.keys;
@@ -2808,7 +3055,8 @@
     relayFee: relayFee, relayRefusal: relayRefusal, syndicateRefusal: syndicateRefusal, powerRefusal: powerRefusal,
     rows: rowsOf,
     /* the book, registrations, the rival */
-    learn: learn, sweep: sweep, regard: regard, lookupReg: lookupReg, sendMessage: sendMessage,
+    learn: learn, sweep: sweep, regard: regard, lookupReg: lookupReg, sendMessage: sendMessage, letterContext: ownLetterContext,
+    mailOrder: mailOrder, nextOrderAt: nextOrderAt, landOrder: landOrder, setOf: setOf, shipLag: shipLag,
     mailDelay: mailDelay, rival: rivalOf, rivalCandidate: rivalCandidate, amendsPrice: amendsPrice,
     sharedEnemy: sharedEnemy,
     /* the reader */
@@ -2832,7 +3080,7 @@
     noteFleet: noteFleet, fillStars: fillStars, systemFor: null,
     /* numbers */
     RELAY_HERE: RELAY_HERE, RELAY_BASE: RELAY_BASE, RELAY_PER_LY: RELAY_PER_LY, RELAY_CAP: RELAY_CAP,
-    PRICE_FEE: PRICE_FEE, HOP_LY: HOP_LY, HOP_S: HOP_S, DESK_S: DESK_S, SIGN_FEELING: SIGN_FEELING,
+    PRICE_FEE: PRICE_FEE, NEAR_S: NEAR_S, LINK_S: LINK_S, LY_S: LY_S, HOP_LY: HOP_LY, HOP_S: HOP_S, DESK_S: DESK_S, SIGN_FEELING: SIGN_FEELING,
     RIVAL_FEELING: RIVAL_FEELING, RIVAL_SEEN: RIVAL_SEEN, RIVAL_RELEASE: RIVAL_RELEASE,
     RIVAL_FIRST: RIVAL_FIRST, RIVAL_GAP: RIVAL_GAP, TRUCE_S: TRUCE_S, AMENDS_PER: AMENDS_PER,
     RING_S: RING_S

@@ -3,8 +3,8 @@
  *     node test/fieldlines.test.js
  *
  * Astra: field lines near anything with a strong field, lit up when a CME
- * hits; the lines need a magnetometer (grade 1 or better), and the aurorae
- * brightening in a storm show without one. What this holds:
+ * hits. The lines took a fitted magnetometer until 2026-12-24; now every ship
+ * has them, and a fitted one adds range and detail (fieldswitch.test.js). What this holds:
  *   - THE DIPOLE: every line leaves the world's surface and comes back to it,
  *     never dips inside it, and crosses the magnetic equator near L radii;
  *   - THE WIND: the day side is squeezed inside the standoff, the night side
@@ -17,7 +17,8 @@
  *     none or a moon's trace of one;
  *   - THE AURORAE: a storm on a world brightens its aurorae and pushes the
  *     ovals toward the equator, and nothing about that asks what is fitted;
- *   - THE GATE: main.js draws the lines only with a magnetometer fitted.
+ *   - NO GATE: main.js draws the lines whatever is fitted, and asks the storms
+ *     first, so the aurorae burn with the lines OFF too.
  */
 global.window = global;
 var fs = require('fs'), path = require('path');
@@ -148,13 +149,13 @@ var glSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'gl.js'), 'utf8');
 var auBody = glSrc.slice(glSrc.indexOf('function auroraUniforms'), glSrc.indexOf('GL.auroraUniforms = auroraUniforms'));
 check('the aurorae ask nothing about what is fitted', !/magLevel|Combat|ship/.test(auBody));
 
-/* ---- the gate ------------------------------------------------------------- */
+/* ---- no gate ------------------------------------------------------------- */
 var mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
 var fn = mainSrc.slice(mainSrc.indexOf('function drawFieldLines'));
 fn = fn.slice(0, fn.indexOf('\n  }\n') + 4);
-var gate = fn.indexOf('magLevel(G.ship) >= 1'), storms = fn.indexOf('updateFieldStorms(cam');
-check('the lines are drawn only with a magnetometer fitted', gate > 0);
-check('the storms are asked before that gate, for the aurorae', storms > 0 && storms < gate);
+var off = fn.indexOf("=== 'off'"), storms = fn.indexOf('updateFieldStorms(cam');
+check('nothing fitted stops the lines being drawn', fn.length > 200 && !/magLevel/.test(fn));
+check('the storms are asked before the switch, for the aurorae', storms > 0 && storms < off);
 var html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 check('fieldlines.js loads after stellar.js and before gl.js and main.js',
       html.indexOf('src/stellar.js') < html.indexOf('src/fieldlines.js') &&

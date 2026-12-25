@@ -40,10 +40,402 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-24, her skin beside the ramp)
+
+Astra: "as for those hull panels, I want you to track down any such bugs."
+
+- **The panels beside the ramp are whole, on all 23 hulls.** Cutting the
+  ramp's well through her belly leaves plates with four corners or more, and
+  only the first three corners of each were ever drawn: the rest was a hole
+  you could see her insides through. It was 30 m2 of a Bollard's belly, 53 of
+  a Talon's, 2,079 of the Crawler's and 3,080 of the Carrier's.
+- **Nothing else drawn has the fault.** Every hull was swept at every pose of
+  her ramp, legs and wings, with her rooms, and all 87 station and ground
+  port designs, doors shut and open. `test/wholemesh.test.js` keeps sweeping
+  the hulls and one size of each station design, so a new one is caught.
+- **Saves:** untouched.
+
+### Changed (2026-12-24, a berth's number on its doors, and no windows on them)
+
+Astra: "when approaching the doors that open on a station, sometimes we get
+like windows just popping into existence when you get close enough. There
+should not be windows on the doors that open. There should be a like large
+sort of stenciled berth number or berth number and its corresponding ship
+size." And: "It should still have the yellow and black caution striping and
+retain its shape. But the like little glowing window panels should only really
+exist in places where it would logically be."
+
+- **Station doors carry their berth number and size in big stencil letters**:
+  `BERTH 3 | L`, the number on one half and the size on the other, on the
+  outside and on the inside. Every opening door of every station design has it.
+  The number is the one the stand's board, the lift panel and the signs on foot
+  already use; the size is the berth's own, `L` or `S/M`. It is painted on the
+  leaf, so it slides with it, and it is there from as far off as the door is.
+- **Most stations have one way in from space, the heavy bay's doors**, and the
+  small berths are reached through it. So those doors have a second, smaller
+  line: `1 2 5 6 | S/M`. Where two heavy berths share a door they share the big
+  line: `BERTHS 3 4 | L`. A pad port's surface doors list the berths below them.
+- White on dark plate, black on gold and on pale plate, worked out for the
+  Syndicate's and the fleet's liveries too. Doors keep their shape, their gold
+  and their caution stripes; the letters are laid clear of the seam.
+- **The painted window rows are gone from stations.** They were a pattern in the
+  surface shader (2026-11-10), put on every upright outside wall a station had,
+  her doors, tanks and hung cargo included, and faded in at a few hundred
+  metres: the popping. The windows a station shows now are the ones modelled
+  into a room: galleries and lounges, the hub, crew quarters, control cabs and
+  towers. Those are geometry and show at any distance. On the ground, a pad or
+  runway port's own buildings and its town keep their rows; its doors do not.
+- On foot, a berth's title gives its real size. Every one used to say `L`.
+- This replaces September's glowing `BAY` and number, which only the inside of
+  a door had.
+- **Cost:** the letters are cut once, when a station's doors are first split from
+  its hull (about 5% on top of that work), and draw as a thousand or two flat
+  triangles, under seven thousand on the largest yard. The shader does less than
+  it did. Not yet run on the Crawler.
+- **Saves:** unaffected. No random draw is made or moved.
+- **Tests:** `test/doorstencil.test.js`, in the view group, over every model.
+
+### Added (2026-12-24, orders by mail, "come to me", and better FTL radios)
+
+Astra: "using the FTL radio you can send messages to your other ships", "a
+module for like higher end ships that are meant for doing like active fleet
+management that have like a higher power FTL radio", and what it is for:
+"you're trying to call in ships from out of system to come assist you, because
+you're under attack or something."
+
+- **Your ships act on orders sent by letter.** Pick one in the radio's call
+  list and press **M** to write to her, or send to her registration. She
+  carries the order out when it *reaches* her, judged by where she is then,
+  and her answer comes back after that. An order that finds nobody (sold,
+  no crew, you took her yourself) comes back and says so.
+- **"Come to me" is a new order**, by letter or by call. She comes to where
+  you were when you sent it and holds 5 km behind you on your own orbit, for
+  as long as you coast. On a clamp, she berths at your port. From another
+  star she makes one jump on the hydrogen in her own tank, by the same sums
+  as your own jump (a full hold costs more fuel and more time), and her
+  answer says how far, when she is there and what is left in the tank. If the
+  tank will not cover it she says so in tonnes and stays. From station, send
+  her to a port, or "stand down" for the nearest one.
+- **Messages to another star take time**, an order on a live call too: about
+  10 seconds to a neighbour, about 80 right across the map. Under your own
+  star it is still near instant.
+- **Two better radios**, in a utility slot: the **Fleet FTL set** (18,500 cr,
+  medium hulls and up) cuts that wait to two fifths, the **Command FTL array**
+  (64,000 cr, large hulls and up) to an eighth. The set every ship is built
+  with reaches as far as it always did.
+- Not in this: she does not fight when she arrives, does not stop to refuel on
+  the way, and comes out of slipspace without the blue rift. Those are the
+  Follow me design's later stages.
+  (`src/radio.js` ORDERS BY MAIL, `src/fleet.js` COME TO ME,
+  `test/fleetmail.test.js`)
+
+### Changed (orders by mail)
+
+- A letter to one of your own ships is answered in seconds, not in half a day:
+  there is no desk for it to lie on. Letters to other people's ships are as
+  slow as they were, less the relay hops a better radio saves.
+- An order given on a live call to a ship at another star used to take effect
+  the instant you said it. It now takes as long to reach her as a letter.
+
+### Saves (orders by mail)
+
+Careers carry on. An order on its way and a ship holding station are both
+saved, in fields an older save simply does not have. Going back to an older
+build with a ship under a "come to me" order is not supported.
+
+### Added (2026-12-24, you fold her wings)
+
+Astra, of the wide M hulls that fold for a Carrier's berths: "Features like
+opening and closing the wings are things that the player should be able to
+control." They are now yours to work.
+
+- **`Shift`+`Y` in the seat folds her wings, and opens them again**, on the
+  four hulls that have the hinges: the Heron Heavy Shuttle, the Enforcer and
+  the Syndicate Heavy swing their outer wings up, and the Corsair Runner
+  draws hers in, tip section first. Six seconds each way; pressed again
+  part-way, they turn round where they are. There is a button for it on F5's
+  STATUS page too, with an arrow for the way they will go.
+- **Anywhere:** under way, on a clamp or on her gear. From the seat only: on
+  foot you could be standing under one.
+- **It changes her shape and nothing else.** Drag, speed, guns and the berth
+  she is given are the same folded or open; every gun on all four is inboard
+  of the fold. Her wingtip vapour leaves from where the tips are, a suit
+  bumps into the wing where it is, and the Runner's main legs, which hang
+  from the wing that slides, go in with it.
+- The instruments say `WINGS FOLDED` in flight, and nothing while they are
+  open. Any other hull says her wings are fixed, and names the four that fold.
+- **Cost:** a folding hull is cut into its sections once and the pieces are
+  moved, like her landing legs. No mesh is rebuilt while they swing, and a
+  hull with her wings open is drawn exactly as before.
+- **Saves:** additive. A save, and a ship you park, keep her wings as you left
+  them; an older save has them open.
+- **Tests:** `test/wingfold.test.js` (60 checks), in the ships group.
+
+### Added (2026-12-24, a fleet room on every ship)
+
+Astra: "And there should be a room on board any ship from which fleet
+management can be performed." And of the hulls with no space for one:
+"Console on small ships."
+
+- **Seventeen hulls have a fleet room:** every medium, large and extra large
+  hull but two. It is off the passage on the main deck, with a desk, a plot
+  of the system and a chair. Get up (`O`), walk in, press `E`.
+- **Six have a console in the cockpit wall instead,** beside the pilot's
+  seat: the Talon, Wren, Bollard and Lance, which have no room to give, the
+  Capital, whose decks have no free space, and the Carrier until her command
+  section is built.
+- **The Sump and the Heavy Tug give the room up to a turret.** With one fitted
+  the room would cost either her hold, so the console goes in the cockpit.
+- **It gives real orders.** Pick a ship, then what she should do: go to a
+  port (with how long it takes and what it burns), go to work on a body and
+  sell or keep what she cuts, or stop working. Until now that took being
+  docked with the yard's FLEET tab open, or a call on the FTL radio. An order
+  that cannot be given says why.
+- **Only for ships in the system you are in.** One at another star is listed
+  and says to use the FTL radio, so this does not go round the radio. The rule
+  is one function, `FleetDesk.reach`. A ship you called to you by letter, and
+  now holding station, can be sent on from the desk.
+- **F5 → FLEET** stays readable from anywhere. In the seat of a ship with the
+  cockpit console it is live, with the arrow keys and `Enter` (`W` and `S`
+  are still the throttle). On a ship with a room it says where the room is.
+- **It costs her nothing.** The room is only kept if every other room, way
+  between decks and thing to use is still there and no smaller, and her ramp
+  is unchanged. Full size is tried first, then smaller, then the other side. A
+  hull with one free space and a survey instrument has one seat for both:
+  `Tab` changes from the survey to the fleet.
+- **Cost:** nothing per frame but the furniture's own faces, in the mesh her
+  other consoles are in. Finding the space is done once for each layout and
+  remembered. The order list is worked out once a second while it is open.
+- **For whoever builds the Carrier's plot room:** any `station` item with the
+  role `fleet` opens the desk. Take `carrier` out of `FLEET_COCKPIT`
+  (shipdeck.js) when hers is in.
+- **Saves:** nothing is saved, and nothing changes. An older career has the
+  room the next time she is boarded.
+- **Tests:** `test/fleetdesk.test.js`, in the ships group.
+
+### Changed (2026-12-24, every ship can see field lines)
+
+Astra: "a ship would by definition have a magnetometer on it. It would need it
+in order to like control the plasma that forms the shield." This replaces the
+rule of 2026-12-22 that the lines need a grade 1 magnetometer.
+
+- **Every ship has a basic magnetometer built in**, and `Shift`+`V` works with
+  nothing fitted. It reads the field you are in: the world you are at and its
+  star, as a few plain lines and a word for how strong it is.
+- **A fitted magnetometer adds range and detail.** Range: every field in the
+  system, so the orbit map shows a world's before you go there. Detail: more
+  lines, arrowheads, N and S at the poles, the star's wound regions, and the
+  tilt and standoff in figures. One grade is sold, for 4,200 cr as before.
+- A field out of the built-in one's reach is said to be too far, on the map's
+  readout and when the switch is thrown.
+- Not changed: mapping a world's field, the field sweep, the interior
+  cutaway, the STAR layer's figures and the star view's field reading still
+  need the fitted one. (`src/fieldlines.js SIGHT`, `main.js fieldsSeen`)
+
+### Saves (every ship can see field lines)
+
+Nothing to do; careers and preferences are as they were.
+
+### Added (2026-12-24, field lines on a switch, and in 3D)
+
+Astra: opening and closing the wings, and "being able to view the like
+magnetic field lines of the local star or planet, and view those in 3D as
+well. Like because we have a 3D projection for like orbital tracking of the
+polar orbits", are "things that the player should be able to control."
+
+- **`Shift`+`V` switches the field lines: AUTO, ON, OFF.** AUTO is how it was
+  and how it starts: faint near a strong field, burning in a storm. ON draws
+  the field of the world and the star you are at whatever the weather. OFF
+  draws none, even in a storm. It is a preference: Options > DISPLAY has it
+  too, and it is remembered. Plain `V` is still the trajectory prediction.
+- **In 3D on the orbit map (F2).** The same camera you turn to read a polar
+  orbit turns the field: the far side of it is dimmer than the near side,
+  arrowheads show which way it runs, and N and S mark the magnetic poles.
+  A **FIELD LINES** button stands at the top of the map, and under it a line
+  on the field you are looking at; click that to frame it.
+- **Ordinary stars have a field to see.** Closed loops near the star, open
+  lines dragged straight out past two and a half radii, and on it the wound
+  regions the scanner's STAR layer lists, in the same colours. They are the
+  ones your ship can see from where it is.
+- The arrowheads, the poles and the star's wound regions need a fitted
+  magnetometer; the lines do not (next entry up). The aurorae need nothing,
+  as before. (`src/fieldlines.js`, `main.js drawFieldChart`)
+
+### Fixed (2026-12-24, field lines on a switch)
+
+- Lines going round the back of a magnetic star were cut off a couple of
+  radii out, where its glow began. They now go all the way round, and only
+  the star hides them.
+- Field lines had a bright bead at every joint. They are smooth.
+
+### Saves (field lines on a switch)
+
+Unaffected. The setting is kept with the display preferences, not the career.
+
+### Added (2026-12-24, the star view, inside the game)
+
+Astra: "this star view should be incorporated into the game when you
+click on a star in the galaxy map and then choose like view star", and
+"based on what you have installed on your ship, you can tell how
+magnetically active it is, if it's going to irradiate your crew to death,
+how much it flares", with the system's political, social and
+technological status, and an unexplored system nobody has seen "treated
+as a high value survey target".
+
+- VIEW STAR on the galaxy map's readout, or V (Shift+V for your own
+  system), opens the selected star in a page of the game's own. The star is
+  drawn by the game's renderer, with the star-surface program it already
+  compiled at start-up, in a window beside the readings: no second page, no
+  second graphics context, nothing new to compile. The world is paused
+  behind it, as it is in the station designer. Esc, V or BACK returns to
+  the map.
+- Filters along the bottom: white light always; near infrared, H-alpha and
+  calcium K with a scanner; Doppler with a grade 2 scanner; X-ray with
+  grade 3; the magnetogram with a magnetometer. The arrows turn the star,
+  and its clock runs at 1x, a minute or an hour a second. A system of more
+  than one star steps between them.
+- THE STAR, from its light alone: class, temperature, luminosity, mass,
+  size, age and metals, with what the metals mean for the ground.
+- ACTIVITY with a scanner: how active it is and how often it flares in
+  words at grade 1; its spin, spots and storms at grade 2; its X-rays at
+  grade 3.
+- MAGNETIC FIELD with a magnetometer: spot fields, an Ap star's fossil
+  field and its tilt, a magnetic white dwarf's, a magnetar's.
+- CREW RADIATION with a scanner: what its steady light would do to a crew
+  at its temperate orbit behind the filters you have fitted, what a big
+  flare's storm would do with and without a shield, and which filters it
+  still asks for.
+- THE SYSTEM: whose flag it is under. A system you have visited also gives
+  its government, factions, ports, technology (its development),
+  violence and corruption. One you have not gives only its flag and
+  whether any port beacon can be heard.
+- A system with nobody's flag, no beacon and no sheet of it in your hands
+  is a HIGH-VALUE SURVEY TARGET, with what the Cartographers pay for a
+  full sheet of an Earth-sized world there.
+
+### Fixed (2026-12-24, the star close-up no longer opens over the game)
+
+Astra pressed V on the galaxy map and the game froze until Escape, then
+for about a minute more. V opened the star test page (src/starview.html)
+as a second page over the game, with its own graphics context and a
+full-screen star shader. Astra: "remove the V key from the galaxy map
+until it will run it in game rather than open another thing on top of it."
+
+- V on the galaxy map no longer opens the test page over the game. It
+  opens the star view instead, which the game draws itself (see Added,
+  above). Nothing else in the game opened the page. The page stays in the
+  repository as the standalone test page.
+
+### Changed (2026-12-24, the jump's tear: the old one, toned down)
+
+Astra flew the shattered-glass tear: "While it's cheaper, it is also much
+less visually appealing. We need some compromise between the two." The part
+that looked worse was the tear, not the tunnel.
+
+- The old tear is back: the opening is cut again and the boiling cloud
+  shows through it (dark and smouldering going in, lit from inside coming
+  out), with the hot, narrow lips.
+- Its bloom is turned down, because the old one washed the whole screen
+  orange: the halo round it and the cloud's own glow are about two thirds
+  of what they were.
+- Short dark shards of broken space stand round the rim with hot cracks
+  along them, the part of the glass worth keeping. The lightning across the
+  gap is unchanged, and so is the cheaper tunnel.
+- The cloud used to work out its noise at every pixel of a square as wide
+  as the screen, for the whole jump. It now does that only near the rip
+  and gives the plain glow everywhere else, which is the same picture.
+  Measured on the shapes the jump draws: noise on 9 to 27% of the screen
+  while the tear opens, rising to 76 to 90% in the moment it swallows the
+  view, against 100% throughout before. Other ships' wakes use the same
+  shader and get the same saving. Not yet measured on a real graphics card.
+
+**Saves:** unaffected.
+
+### Added
+
+- **Sit at a crew station and work the turret yourself** (2026-12-24).
+  Astra: "The players should be able to sit at one of those consoles and
+  operate a turret remotely from that station, etc." **E** at a gunnery
+  station, or at the turret's own seat, sits you down and the console opens
+  on the mount's own sight: you see out of it, turn it with the mouse as
+  fast as a gunner can, and it fires when you say. The gun is the same gun
+  (damage, range, rate, heat); what changes is who picks the target. It
+  costs the graphics card nothing extra, because the one camera is carried
+  out to the mount rather than a second one drawn (`src/crewstation.js`,
+  `Combat.turretByHand`).
+  - Arrows round the sight point the way to turn for anything after you that
+    is not in it, seekers first. A seeker in the ring is hit nine times in
+    ten, against the automatic mount's 45%: finding it is your part.
+  - While you have the mount the hired gunner leaves it alone, gets up if
+    they were in the seat, and takes it back when you stand. A turret with
+    nobody hired to it fires for you.
+  - On the clamps, on the ground, or with no turret, the console still opens
+    and says why the sight is dark, with the forward guns and what your
+    gunners do for them.
+- **The engineering station opens the systems and power board**, and so does
+  the drive console aft. From the bridge it can send an engineer to patch
+  something; with none aboard it says where to go and do it yourself. On a
+  bridge with only that one console (the Tallyman and six other medium
+  hulls), **Tab** is the turret: a second station there would have pushed
+  the Tallyman's cargo bay out of her hull.
+- With one of your crew sitting at a station, **E** takes the seat from them
+  and **T** talks. It used to be that E only talked, so a station with
+  anybody on watch could not be reached.
+- **A science station** (2026-12-24). Astra: "There should be a dedicated
+  science station, for example, on a survey vessel." No hull is sold as a
+  survey vessel; the instrument is what makes her one. So fit a survey
+  scanner, gravimeter, magnetometer or weather sounder to anything from a
+  medium hull up and she has the room, off the passage on her main deck
+  (the crew deck on a Crawler); take it out and the space is wall again.
+  **E** at its console sits you down and opens the planetary scanner in its
+  own window, with the survey switch and the field sweep. **Esc** stands you
+  up.
+  - It is only built where it costs her nothing: measured on all 19 hulls,
+    with and without a turret, no other room is lost, moved outside her or
+    made smaller. Seventeen take it. On the Capital, and on a Meridian with
+    no turret, the survey console is a page of the engineering station
+    instead, on **Tab**. Small hulls keep the scanner on their panels, which
+    every ship still has (Shift+F3, F5).
+
+### Changed
+
+- **The crew's consoles, seats and rooms are drawn properly** (2026-12-24).
+  Astra: the stations were "very low quality in their textures ... These
+  should have proper textures for the room and the console." Each was a grey
+  box with two flat lit blocks. Now a console has a cabinet, a hood with a
+  lamp under it, set-in screens that move (a scope that sweeps, traces, a
+  gun sight, a survey map being swept), banks of keys and gauges; the chairs
+  are padded, with arms and a headrest; the turret's room has its sight on a
+  post, its feed cabinets and a status board; and the turret's and the
+  science station's walls and floors are lined. On a conning tower the live
+  MFD pages stay where they were, in the new housing.
+  - Drawn in the shader from where a pixel is on its own panel, with no
+    image files (`src/consolekit.js` the shapes, `consMat` in `src/gl.js`
+    the surfaces). One mesh a ship, at most 2,220 triangles against 3,100
+    and up for the rooms round it. The pictures on the screens are pictures:
+    the readings are in the window E opens.
+
 The rest of Astra's playtest of 1.9.0 (2026-12-23).
+
+### Changed (2026-12-24)
+
+- **A cradle station's empty cargo lift waits at the bottom again,** in its
+  recess behind shut blast doors, as it did before 1.9.0's playtest fixes.
+  Astra: "Wait at the bottom". It still comes all the way up flush with the
+  hall floor when a ship rides it. The cylinders' arm A lift still waits up
+  in the hall floor. Saves are unaffected.
 
 ### Fixed
 
+- **A letter to one of your own ships answers what it asked** (2026-12-24).
+  Whatever you wrote her ("what is in demand", "price of fusion cells", "is
+  it safe there"), the answer was always her status report, while the same
+  line on a live call read you her port's board. A letter now gets the
+  answer her live call would give, worked out from where she is when you
+  send it. A greeting, thanks, "report" or a line she does not follow still
+  gets her report. (That entry first refused orders by letter. They are
+  carried out now: "Orders by mail", at the top.)
+  (`Radio.sendMessage`)
 - **A cradle station's cargo lift comes all the way up to its hall.** Astra:
   "this is the highest the cargo elevator takes my ship". It stopped 21 m
   down a walled well at Aubade Array and 72 m down at Coldwater Post, on
@@ -126,6 +518,7 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 
 ### Saves
 
+- Nothing new is saved. A load puts you in the pilot's seat, as before.
 - **Survive, and the save version is unchanged.** Nothing saved is touched
   and no seed changes.
 

@@ -102,6 +102,9 @@
     messageUntil: 0,
 
     showTraffic: true,
+    /* Magnetic field lines: 'auto', 'on' or 'off' (fieldlines.js FL.MODES).
+     * A preference like the toggles above, kept with them. */
+    fieldLines: 'auto',
     /* How the camera gets past a station wall: 0 burns a hole and furnishes
      * its edge (greebles), 1 burns a clean hole, 2 stops the boom at the
      * wall as it always used to. A setting, not career state — see
@@ -1786,62 +1789,14 @@
     return out;
   }
 
-  /* THE STAR CLOSE-UP (2026-12-18). Astra: "we're supposed to be able to
-   * view stars up close in the galaxy map using the protuberance generator
-   * and stellar age slider device thing, but so it shows the real data on
-   * actual stars." That device was the star-surface test page; it now
-   * lives at src/starview.html so it ships with the game, and V on the
-   * chart opens it over the game on the selected star's system (Shift+V on
-   * your own). It is handed every star of that system as the game built
-   * it, through StarSurface.gameParams, the same numbers the flight view
-   * draws its surface from, and the game's clock. A page of its own
-   * (an iframe) rather than a third copy of the shader in the game: it
-   * keeps its own WebGL context, its controls and its spectrum, and the
-   * game's renderer is untouched. */
-  var starView = null, starViewBack = null;
-  function starViewOpen() { return !!(starView && starView.parentNode); }
-  function openStarView(star) {
-    if (typeof document === 'undefined' || !star || !global.StarSurface) return false;
-    var sys = systemFor(star);
-    var stars = ((sys && sys.stars) || []).map(global.StarSurface.gameParams).filter(Boolean);
-    if (!stars.length) { say('No star to look at there', 3); return false; }
-    closeStarView();
-    var data = { stars: stars, t: G.t, sys: star.name, i: 0 };
-    var f = document.createElement('iframe');
-    f.src = 'src/starview.html#star=' + encodeURIComponent(JSON.stringify(data));
-    f.title = 'Star close-up';
-    f.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:60;background:#05060a';
-    document.body.appendChild(f);
-    starView = f;
-    /* The game's own way back, above the page: whatever becomes of the
-     * page inside (no WebGL 2, a shader that will not compile, a file
-     * that never loads), this button is the game's and always closes it.
-     * Escape on the page closes it too, but only a page that ran far
-     * enough to listen; see starview.html. */
-    var back = document.createElement('button');
-    back.textContent = '\u2715 close star view';
-    back.title = 'Back to the galaxy map (Esc)';
-    back.style.cssText = 'position:fixed;right:12px;top:10px;z-index:61;background:rgba(14,17,26,0.85);color:#cfd6e4;border:1px solid #2a3346;border-radius:14px;padding:5px 12px;font:12px monospace;cursor:pointer';
-    back.addEventListener('click', function () { closeStarView(); });
-    document.body.appendChild(back);
-    starViewBack = back;
-    G.keys = {};
-    f.addEventListener('load', function () { try { f.contentWindow.focus(); } catch (e) { /* cross-origin: it focuses itself on click */ } });
-    return true;
-  }
-  function closeStarView() {
-    if (starViewBack && starViewBack.parentNode) starViewBack.parentNode.removeChild(starViewBack);
-    starViewBack = null;
-    if (!starViewOpen()) { starView = null; return; }
-    starView.parentNode.removeChild(starView);
-    starView = null;
-    try { window.focus(); } catch (e) { /* nothing to give focus back to */ }
-  }
-  if (typeof window !== 'undefined' && window.addEventListener) {
-    window.addEventListener('message', function (e) {
-      if (e && e.data && e.data.starview === 'close' && starView && e.source === starView.contentWindow) closeStarView();
-    });
-  }
+  /* THE STAR CLOSE-UP is off the galaxy map for now (2026-12-24). V used
+   * to open src/starview.html as a page of its own over the game: a second
+   * graphics context with a full-screen star shader, which froze the game
+   * on Astra's machine until Escape and then for about a minute more. Astra:
+   * "remove the V key from the galaxy map until it will run it in game
+   * rather than open another thing on top of it." The page is still in the
+   * repository as the standalone test page; nothing in the game opens it.
+   * V now opens starviewer.js, which the game draws itself. */
 
   function openStarMap() {
     if (G.ship.landed) { say('No slipspace drive alignment on the ground', 3); return; }
@@ -1880,9 +1835,11 @@
      * left you looking at the cluster from somewhere unhelpful. K steps
      * the depth exaggeration, which stretches the picture's height and
      * nothing else: every distance the game computes stays true. */
-    if (key === 'v') {
+    /* V: the selected star in the star view (starviewer.js), Shift+V your
+     * own. Drawn by the game itself, not a page over it (2026-12-24). */
+    if (key === 'v' && global.StarViewer) {
       var vp = plottedCourse();
-      openStarView(e.shiftKey ? G.here : (vp ? vp.to : G.here));
+      global.StarViewer.open(e.shiftKey ? G.here : (vp ? vp.to : G.here));
       return true;
     }
     if (Scr && Scr.chartLevelKey && key === 'l') { return Scr.chartLevelKey(); }
@@ -2338,7 +2295,18 @@
     return best;
   }
 
+  /* FROM THE BRIDGE (2026-12-24). An engineering station shows the same
+   * board, and can send an engineer to a system; it cannot be one. With no
+   * engineer aboard the panels have to come off in your own hands, at the
+   * life support console or the drive's. Null, or why not. */
+  function lsFromBridge() {
+    if (!G.station || ShipSystems.engineers(G.ship) > 0) return null;
+    var it = G.walk && G.walk.plan && (G.walk.plan.ship || G.walk.plan).items.filter(function (i) { return i.kind === 'lifesupport' || i.kind === 'engine'; })[0];
+    return it ? 'No engineer aboard to send  —  patch it yourself, at the life support or drive console aft' : null;
+  }
   function lsPatch(id) {
+    var far = lsFromBridge();
+    if (far) { say(far, 4); return; }
     var r = ShipSystems.startRepair(G.ship, id);
     if (!r.ok) { say(r.why, 3); return; }
     HOOKS.sound('click');
@@ -2352,13 +2320,229 @@
     var m = G.lsConsole, n = ShipSystems.SYSTEMS.length;
     var k = e.key.toLowerCase();
     e.preventDefault();
-    if (e.key === 'Escape' || k === 'e') { closeLsConsole(); return true; }
+    if (e.repeat && (e.key === 'Escape' || k === 'e' || e.key === 'Tab')) return true;
+    if (e.key === 'Escape' || k === 'e') { if (G.station) closeStation(); else closeLsConsole(); return true; }
+    if (e.key === 'Tab' && G.station) { stationPage(); return true; }
     if (e.key === 'ArrowUp') { m.sel = (m.sel + n - 1) % n; return true; }
     if (e.key === 'ArrowDown') { m.sel = (m.sel + 1) % n; return true; }
     if (e.key === 'Enter') { lsPatch(ShipSystems.SYSTEMS[m.sel].id); return true; }
     if (/^[1-5]$/.test(e.key)) { m.sel = parseInt(e.key, 10) - 1; return true; }
     if (k === 'b') { pipBalance(); return true; }
     return true;                     // everything else is the console's too
+  }
+
+  /* ---- A CREW STATION, SAT DOWN AT (2026-12-24) ---------------------------
+   * Astra: "The players should be able to sit at one of those consoles and
+   * operate a turret remotely from that station, etc." crewstation.js is
+   * the mount and the picture; this is the seat. `G.station` is
+   *   { kind: 'gunnery' | 'systems' | 'science' | 'fleet', pages, item, plan,
+   *     back: {x,z,yaw}, m (the mount),
+   *     trig, latch, zoomHeld, who }
+   * while you are in it, and null otherwise. Never saved: a save is taken
+   * from the pilot's seat.
+   *
+   * THE HIRED GUNNER. Two people cannot lay one gun, so while you have it
+   * the gunner does not (turretByHand in combat.js), and whoever was in the
+   * seat gets up and stands beside you. Get up and they sit back down and
+   * the mount goes back to picking its own targets, from wherever you left
+   * it pointing. With nobody hired the seat still works: that is the case
+   * it is most use in. */
+  function stationKind(it) {
+    if (!it) return null;
+    if (it.kind === 'turret' || (it.kind === 'station' && it.role === 'gunner')) return 'gunnery';
+    if (it.kind === 'station' && it.role === 'engineer' && global.ShipSystems) return 'systems';
+    if (it.kind === 'station' && it.role === 'science') return 'science';
+    if (it.kind === 'station' && it.role === 'fleet' && global.FleetDesk) return 'fleet';
+    return null;
+  }
+  /* What a station's console can show, first one first. The bridges with a
+   * single console (the Tallyman, the Mule, the Dart and the rest of the
+   * medium hulls that leave the yard unarmed) have no gunnery station, and
+   * fitting one is not free: measured, it lengthens the bridge deck and
+   * pushes the Tallyman's cargo bay out of her hull. So there the
+   * engineer's console works the mount as well, on Tab - which is who the
+   * game already says slaves it to the targeting (crew.js turretCrewing).
+   * The survey console is the same: a page here on a hull with instruments
+   * and nowhere to put a science station (shipdeck.js SCIENCE). */
+  function stationPages(it, plan) {
+    var kind = stationKind(it), W = plan.ship || plan;
+    function has(role) { return W.items.some(function (i) { return i.kind === 'station' && i.role === role; }); }
+    var pages = [kind];
+    if (kind === 'systems' && G.ship.turret && !has('gunner')) pages.push('gunnery');
+    if (kind === 'systems' && Combat.surveyFitted(G.ship) && !has('science')) pages.push('science');
+    /* And the fleet's, on a hull with one free space for the two of them
+     * (shipdeck.js shareFleet). */
+    if (kind === 'science' && global.FleetDesk && W.fleet && W.fleet.shared) pages.push('fleet');
+    return pages;
+  }
+  /* What Tab goes to next, for the line that says so; null with one page. */
+  var PAGE_NAME = { systems: 'systems', gunnery: 'the turret', science: 'survey', fleet: 'the fleet' };
+  function stationNext() {
+    var st = G.station, n = st ? st.pages.length : 0;
+    return n > 1 ? PAGE_NAME[st.pages[(st.pages.indexOf(st.kind) + 1) % n]] : null;
+  }
+  function stationShow(kind) {
+    var st = G.station;
+    st.kind = kind; st.trig = false; st.latch = false; G.keys = {};
+    G.turretHand = null; G.ship.turretByHand = false;
+    if (kind === 'systems') { openLsConsole(); G.lsConsole.title = 'ENGINEERING  ·  SYSTEMS & POWER'; }
+    else closeLsConsole();
+    if (kind === 'fleet') global.FleetDesk.open(G);
+  }
+  function stationPage() {
+    var st = G.station, i = st.pages.indexOf(st.kind);
+    if (st.pages.length < 2) return;
+    stationShow(st.pages[(i + 1) % st.pages.length]);
+    HOOKS.sound('click');
+  }
+  function openStation(it) {
+    if (it && it.seat) it = it.seat;                    // through whoever is sitting in it (npcFacing)
+    var kind = stationKind(it), w = G.walk;
+    if (!kind || !w || !w.ship || G.aboard || !global.CrewStation) return false;
+    /* Whoever has the seat stands up out of it, aft of you and inboard. */
+    var who = null, seat = it;
+    if (npcScene && npcScene.kind === 'ship') npcScene.people.forEach(function (p) {
+      if (p.crew && (p.station === seat || p.turret === seat)) who = p;
+    });
+    if (who) {
+      var sd = it.yaw !== undefined ? 0 : it.x < 0 ? 1 : -1;
+      who.holdAt = { x: it.x + (sd || 1) * 0.62, z: it.z - 0.55, yaw: sd ? -sd * Math.PI / 2 : 0, deck: it.deck || null };
+      if (global.Walk.standable && !global.Walk.standable(w.plan, who.holdAt.x, who.holdAt.z)) { who.holdAt.x = w.x; who.holdAt.z = w.z; }
+      who.until = 0;
+    }
+    G.keys = {};
+    G.station = { kind: kind, pages: stationPages(it, w.plan), item: it, plan: w.plan, back: { x: w.x, z: w.z, yaw: w.yaw }, who: who, trig: false, latch: false,
+                  m: G.ship.turret ? global.CrewStation.begin(G.ship, G.turretAim) : null };
+    /* Into the chair: facing the console, or the way the turret's seat
+     * faces, and your eyes come down to where a seated person's are. */
+    w.x = it.x; w.z = it.z; w.pitch = 0;
+    w.yaw = it.yaw !== undefined ? it.yaw : it.x < 0 ? -Math.PI / 2 : Math.PI / 2;
+    w.eyeDy = it.stand ? -0.25 : -0.42;                 // a console with no chair to it is leant over
+    stationShow(kind);
+    HOOKS.sound('click');
+    return true;
+  }
+  function closeStation() {
+    var st = G.station, w = G.walk;
+    if (st && st.kind === 'systems') closeLsConsole();
+    G.station = null; G.turretHand = null;
+    if (G.ship) G.ship.turretByHand = false;
+    if (!st) return;
+    if (st.who) { st.who.holdAt = null; st.who.until = 0; }
+    if (w && w.plan === st.plan) { w.x = st.back.x; w.z = st.back.z; w.yaw = st.back.yaw; w.eyeDy = 0; }
+    G.keys = {};
+  }
+  /* Up only while you are in the seat it was opened from. */
+  function stationMayStay() {
+    var st = G.station, w = G.walk;
+    return !!(st && w && w.ship && !w.ride && !w.outside && w.plan === st.plan && !G.aboard && !G.hyper && !G.ship.crashed);
+  }
+  /* Is the console's window the mount's sight, this frame? */
+  function gunSight() {
+    var st = G.station;
+    return !!(st && st.kind === 'gunnery' && st.m && G.walk && flying() && G.viewMode === 'cockpit' && !global.CrewStation.refusal(G.ship, G));
+  }
+  function stationStep(dt) {
+    var st = G.station, CS = global.CrewStation, k = G.keys;
+    if (st.kind !== 'gunnery') return;
+    /* A turret fitted or sold since you sat down. */
+    if (!!st.m !== !!G.ship.turret) st.m = G.ship.turret ? CS.begin(G.ship, G.turretAim) : null;
+    if (!gunSight() || menuOpen()) { st.trig = false; st.latch = false; G.turretHand = null; G.ship.turretByHand = !!(st.m && gunSight()); return; }
+    var kx = (k.arrowright ? 1 : 0) - (k.arrowleft ? 1 : 0), ky = (k.arrowup ? 1 : 0) - (k.arrowdown ? 1 : 0);
+    if (kx || ky) CS.look(st.m, kx * 0.9 * dt, ky * 0.9 * dt);
+    /* As fast as a full gunner turns it, and fire control's pips on top
+     * (combat.js updateTurret: the same product). */
+    CS.step(st.m, dt, Combat.TURRET_SLEW * (global.ShipSystems ? ShipSystems.turretAim(G.ship) : 1));
+    var v = CS.view(st.m, G.ship), h = G.turretHand || (G.turretHand = {});
+    h.dir = v.f; h.aimL = v.aimL; h.muz = v.muz;
+    h.fire = st.trig || !!k[' '];
+    if (st.latch) { h.latch = true; st.latch = false; }
+    /* The barrels take turns. */
+    if ((G.turretCoolUntil || 0) !== st.cool) { st.cool = G.turretCoolUntil || 0; st.m.side = -st.m.side; }
+    G.ship.turretByHand = true;
+  }
+  function handleStationKey(e) {
+    var st = G.station, k = e.key.toLowerCase();
+    e.preventDefault();
+    if (e.repeat && (k === 'e' || k === 'enter' || k === 'escape' || k === 'z')) return;
+    /* THE SCIENCE STATION is the planetary scanner with its own keys, and
+     * two of them are spoken for elsewhere in a seat: Enter runs the field
+     * sweep there, and E sends a crewed pod to the cell you have pinned. So
+     * Esc is the way up, and E is too when nothing is pinned. */
+    if (st.kind === 'science') {
+      if (k === 'escape' || (k === 'e' && !global.Screens.scannerPinned())) { closeStation(); HOOKS.sound('click'); }
+      else if (k === 'tab') { if (!e.repeat) stationPage(); }
+      else global.Screens.scannerKey(k, e);
+      return;
+    }
+    /* THE FLEET'S: the arrows and Enter are its own, E and Esc the way up. */
+    if (st.kind === 'fleet') {
+      if (k === 'escape' || k === 'e') { closeStation(); HOOKS.sound('click'); }
+      else if (k === 'tab') { if (!e.repeat) stationPage(); }
+      else if (global.FleetDesk.key(G, k, G.t) && k === 'enter') HOOKS.sound('click');
+      return;
+    }
+    if (k === 'e' || k === 'escape' || k === 'enter') { closeStation(); HOOKS.sound('click'); return; }
+    if (k === 'tab') { if (!e.repeat) stationPage(); return; }
+    if (k === 'z' && st.m) { st.m.zoom = st.m.zoom ? 0 : 1; HOOKS.sound('click'); return; }
+    /* The one flight key a gunner needs: a shot at the wrong ship starts a
+     * witness's clock, and the line that says so says Shift+H. */
+    if (k === 'h' && e.shiftKey) { Combat.hushWitness(G.sys, G, G.t, HOOKS); return; }
+    if (k === ' ' && !e.repeat) st.latch = true;        // a tap is a shot, as the mouse's is
+    G.keys[k] = true;                                   // held: Space fires, the arrows turn it
+  }
+  function stationMouse(down, btn) {
+    var st = G.station;
+    if (!st || !st.m || st.kind !== 'gunnery') return;
+    if (btn === 0) { st.trig = down; if (down) st.latch = true; }
+    else if (btn === 2) st.m.zoom = down ? 1 : 0;
+  }
+  /* What her own instruments make of what is in the ring: a scanner's
+   * reading if she carries one (combat.js scanShip), nothing invented if
+   * she does not. */
+  function stationInfo(c) {
+    if (c.kind === 'seeker') return ['Hit it and it dies out there instead of in here'];
+    var out = [], obj = c.obj, spec = obj.spec || obj, scan = Combat.scanShip ? Combat.scanShip(G.ship, spec, G.sys) : null;
+    var fac = spec.faction || obj.faction;
+    out.push((c.hostile ? 'after you' : 'not after you: a shot at it is a crime') + (fac && c.hostile ? '  ·  ' + fac : ''));
+    if (scan) out.push('hull ' + Math.round(scan.hullFrac * 100) + '%' + (scan.shieldFrac !== undefined ? '  ·  shield ' + Math.round(scan.shieldFrac * 100) + '%' : ''));
+    return out;
+  }
+  function stationCrewLine() {
+    var tc = Crew && Crew.gunnery ? Crew.gunnery(G.ship).mounts[0] : null;
+    return tc ? tc.name + ' takes the mount back when you get up' : 'Nobody else to work it: the mount is cold when you get up';
+  }
+  function gunName() {
+    var hd = Combat.HULLS && Combat.HULLS[G.ship.hullId];
+    return G.ship.shipName || (hd && hd.name) || 'your ship';
+  }
+  function drawGunSight(ctx, cam, w, h) {
+    var s = G.ship, st = G.station, tur = Combat.TURRETS[s.turret], scap = (Combat.MODULES.shield && Combat.MODULES.shield.cap) || 1;
+    Render.drawShipModel(ctx, cam, s, sunDirAt(s.pos), null, {});
+    drawOutsideWeather(ctx, cam, w, h);
+    G.hotspots = [];
+    global.CrewStation.drawSight(ctx, {
+      m: st.m, cam: cam, w: w, h: h, name: gunName(), t: G.t, now: performance.now() / 1000, fmt: fmtDist, clip: clipText,
+      list: global.CrewStation.contacts(G.sys, s, G.t), info: stationInfo, last: G.turretHand && G.turretHand.last,
+      gun: { range: tur.range, cone: Combat.AIM_CONE, charge: 1 - Math.max(0, (G.turretCoolUntil || 0) - G.t) / tur.cooldown },
+      heat: (s.heat || 0) / Sim.HEAT_LIMIT, hull: s.hullMax ? s.hullHp / s.hullMax : 1, shield: s.shield ? Math.max(0, s.shieldHp || 0) / scap : null,
+      helm: G.walk.helm ? G.walk.helm + ' has the helm' : 'Nobody at the helm: she coasts', crew: stationCrewLine(),
+      message: G.message && performance.now() < G.messageUntil ? G.message : null, tab: stationNext()
+    });
+    drawIconBar(ctx, w, h);
+  }
+  function drawGunBoard(ctx, w, h) {
+    var s = G.ship, no = global.CrewStation.refusal(s, G) || { head: 'SIGHT DARK', why: 'Back to F1, the flight view, to use it.' };
+    var gq = Crew && Crew.gunnery ? Crew.gunnery(s) : null, lines = [];
+    if (gq && gq.mounts[0] && s.turret) lines.push('On the turret: ' + gq.mounts[0].name);
+    if (gq && gq.cool) lines.push(gq.cool.name + ', a cool hand: the forward guns run ' + Math.round((1 - gq.heatMul) * 100) + '% cooler and draw ' + Math.round((1 - gq.powerMul) * 100) + '% less');
+    if (gq && gq.mark) lines.push(gq.mark.name + ', a marksman: they hit ' + Math.round((gq.dmgMul - 1) * 100) + '% harder, in a ' + Math.round((gq.coneMul - 1) * 100) + '% wider cone');
+    if (!lines.length) lines.push('No gunner signed on. One here runs the forward guns cooler or truer, by their knack: hire at a crew hall.');
+    var cools = G.gunCool || {};
+    var guns = Combat.fittedList(s).filter(function (e) { return e.item.kind === 'gun'; }).slice(0, 6).map(function (e) {
+      return { name: e.item.name, group: String(Combat.groupOf ? Combat.groupOf(s, e.key) : 'a').toUpperCase(), k: 1 - Math.max(0, (cools[e.key] || 0) - G.t) / (e.item.cooldown || 1) };
+    });
+    global.CrewStation.drawBoard(ctx, { w: w, h: h, panel: panel, clip: clipText, name: gunName(), head: no.head, why: no.why, guns: guns, lines: lines, tab: stationNext() });
   }
 
   /* ---- THE LIFT'S PANEL (2026-12-22) ---------------------------------------
@@ -2546,7 +2730,7 @@
 
   function drawLsConsole(ctx, w, h) {
     var SS = global.ShipSystems, s = G.ship, m = G.lsConsole;
-    if (!SS || !s || !G.walk || !G.walk.ship || G.aboard) { closeLsConsole(); return; }
+    if (!SS || !s || !G.walk || !G.walk.ship || G.aboard) { if (G.station) closeStation(); closeLsConsole(); return; }
     var pw = Math.min(680, w - 32), ph = pw < 600 ? 470 : 450;   // the effects row wraps to three lines when narrow
     ph = Math.min(ph, h - 40);
     var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
@@ -2555,7 +2739,7 @@
     var x0 = px + 20, y = py + 30;
     ctx.font = 'bold 15px ui-monospace, monospace';
     ctx.fillStyle = '#ffe6a8';
-    ctx.fillText('LIFE SUPPORT & SYSTEMS', x0, y);
+    ctx.fillText(m.title || 'LIFE SUPPORT & SYSTEMS', x0, y);
     ctx.textAlign = 'right';
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#9fb6d4';
@@ -2707,7 +2891,7 @@
     var yc = SS.yardCost(s);
     ctx.font = '11px ui-monospace, monospace';
     ctx.fillStyle = '#6f84a3';
-    ctx.fillText(clipText('↑ ↓ pick  ·  Enter patch  ·  Esc close' +
+    ctx.fillText(clipText('↑ ↓ pick  ·  Enter patch  ·  Esc ' + (G.station ? 'stand up' : 'close') + (stationNext() ? '  ·  Tab ' + stationNext() : '') +
                           (yc ? '  ·  the yard: ' + fmtCredits(yc) + ' to make it all whole' : ''), Math.floor((pw - 40) / 6.7)),
                  x0, py + ph - 14);
     ctx.restore();
@@ -3093,7 +3277,7 @@
   /* A message to a registration: the code, then the text. */
   function drawRadioCompose(ctx, m, x0, tw, top, bot, LH) {
     var out = [];
-    radioPush(ctx, out, 'A LETTER BY REGISTRATION', '#ffe9a8', true, 0, tw);
+    radioPush(ctx, out, m.own ? 'A LETTER TO YOUR SHIP' : 'A LETTER BY REGISTRATION', '#ffe9a8', true, 0, tw);
     if (m.step === 'text') {
       radioPush(ctx, out, 'To: ' + (m.to || m.code), '#cfe0f5', true, 0, tw);
       if (m.delay) radioPush(ctx, out, m.delay, '#7e93b3', false, 0, tw);
@@ -3221,6 +3405,7 @@
    * on firing at nothing because the release never arrived is the worst
    * possible version of this bug. */
   function releaseTriggers() {
+    if (G.station) { G.station.trig = false; G.station.latch = false; }
     if (!G.trigger) return;
     G.trigger.a = false; G.trigger.b = false;
     /* Latches go too. Letting go because the window was lost or the mode
@@ -3257,6 +3442,13 @@
 
   function bindInput() {
     window.addEventListener('keydown', function (e) {
+      /* The star view's keys while it has the screen (2026-12-24): all
+       * of them, since the game is paused behind it. */
+      if (global.StarViewer && global.StarViewer.isOpen()) {
+        if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
+        global.StarViewer.key(e);
+        return;
+      }
       /* The designer's keys while it has the screen (2026-12-19). */
       if (G.designer && !G.walk && global.Designer) {
         if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
@@ -3265,14 +3457,6 @@
       }
       /* Walking a plan from the designer: Escape is back to the drawing. */
       if (G.designer && G.walk && G.walk.design && e.key === 'Escape') { G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
-      /* The star close-up is a page of its own over the game, and while it
-       * is up the game's keys are not the game's: it has the keyboard
-       * (and Escape, here too, in case focus came back to the game). */
-      if (starViewOpen()) {
-        if (e.key === 'Escape') closeStarView();
-        e.preventDefault();
-        return;
-      }
       /* Space is the trigger, and left to itself a browser takes it as
        * "scroll the page" — which for a full-viewport canvas means a
        * gunfight that jiggles. */
@@ -3320,7 +3504,7 @@
        * the F5 ship tabs, Enter and C the torpedo panel, the F-keys and
        * Shift+digits the panels and the power board, and the number row
        * would follow — and in a call every one of those is a character
-       * somebody is typing. Below only the star close-up, the two Alts,
+       * somebody is typing. Below only the two Alts,
        * the title card and the menu, none of which is ever typed. */
       /* A HELD KEY IS ONE PRESS (review, 2026-12-21). E held a moment too
        * long opened the window, and its auto-repeat shut it (E leaves the
@@ -3336,6 +3520,7 @@
        * update() does that on the next frame, and a key can arrive before
        * one - and then it is the game's key, not a hidden window's. */
       if (G.radio && !radioMayStay()) closeRadio();
+    if (G.station && !stationMayStay()) closeStation();
       if (radioHeld && e.repeat && e.key.toLowerCase() === radioHeld) { e.preventDefault(); return; }
       if (!e.repeat) radioHeld = null;
       if (G.radio && !G.hyper && global.Radio) {
@@ -3396,6 +3581,16 @@
         return;
       }
 
+      /* THE FLEET TAB'S KEYS, where a small ship's fleet console is beside
+       * the seat (fleetdesk.js). The arrows and Enter only: W and S are the
+       * throttle, and she is still flying. */
+      if (modeId() === 'ship' && G.shipTab === 'fleet' && !G.hyper && !G.market && !G.analyser && !G.menu &&
+          /^(Arrow(Up|Down|Left|Right)|Enter)$/.test(e.key) && global.Screens.fleetAtHand()) {
+        e.preventDefault();
+        if (!(e.repeat && e.key === 'Enter') && global.FleetDesk.key(G, e.key.toLowerCase(), G.t) && e.key === 'Enter') HOOKS.sound('click');
+        return;
+      }
+
       /* THE ORDNANCE PANEL'S KEYS (rock torpedoes): C lifts or drops the
        * launch guard, Enter launches with it up, up/down picks the charge.
        * Only on that tab - nowhere else does C or Enter touch a torpedo. */
@@ -3450,7 +3645,7 @@
           /* F1 twice: already flying, so the second press flips between the
            * cockpit and the exterior chase camera. One key, both ways of
            * looking at your own ship. */
-          else if (fkIdx === 0 && flying()) toggleView();
+          else if (fkIdx === 0 && flying()) { if (!G.station) toggleView(); }     // in a station's seat the view is the console's
           else selectPanel(fkIdx);
         }
         return;
@@ -3469,6 +3664,8 @@
       /* The life support console takes the rest of the keyboard while it
        * is up, the number row included (1-5 pick a system). */
       if (G.lsConsole && !G.hyper) { handleLsConsoleKey(e); return; }
+      /* So does a crew station, while you are in its seat (2026-12-24). */
+      if (G.station && !G.hyper && flying()) { handleStationKey(e); return; }
       if (rockPanelOp()) { rockPanelKey(e); return; }
       /* The number row mirrors the function keys. 0 is the tenth mode
        * because it sits where a 10 key would if keyboards had one. */
@@ -3540,6 +3737,7 @@
           G.keys.crouch = true; e.preventDefault(); return;
         }
         G.keys[wk] = true;
+        if (wk === 't' && !e.repeat && G.walk.near && G.walk.near.talkTo && !G.talk) { openTalk(G.walk.near.talkTo); return; }
         /* A repeat is passed on as `held` (slice 1's guard, 2026-12-20): a
          * held E that comes to rest on the set must not open it, even
          * with no press of its own to have set radioHeld. */
@@ -3648,7 +3846,12 @@
          * decision — you flick the prediction on to see where a burn puts
          * you and off again to see the sky — so it earns its key in a way
          * the others below did not. */
-        case 'v': G.showPrediction = !G.showPrediction; break;
+        /* SHIFT+V IS THE FIELD LINES (2026-12-24): what else can be seen from
+         * here, on the key that already shows and hides a line in the sky.
+         * Shift+V used to fall through to the prediction; nothing said so. */
+        case 'v':
+          if (e.shiftKey) { cycleFieldLines(); break; }
+          G.showPrediction = !G.showPrediction; break;
         /* ` FLIPS THE CUTAWAY (2026-11-02). Astra: "the cutaways should be
          * toggle on/off so you can see the exterior of the station if so
          * desired". The Options row says the same thing; this is the one
@@ -3950,6 +4153,9 @@
          * flight the port you have locked. Refused in words without the
          * fitting, and the refusal names the terminal. */
         case 'y':
+          /* SHIFT+Y FOLDS HER WINGS (2026-12-24): the letter is the shape
+           * of her from ahead with them up. */
+          if (e.shiftKey) { toggleWings(); break; }
           openAnalyser('fitting');
           break;
         case 'u':
@@ -4059,6 +4265,7 @@
        * whatever its last on-screen position was. */
       var spot = pointerLocked() ? null : overHot(e.clientX, e.clientY);
       if (spot) { HOOKS.sound('click'); spot.fn(); return; }
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('down', e); return; }
       /* A press on the F6 chart's plot is a pan or a star click, and only
        * the release can say which — so it is the chart's, after the
        * buttons (its own zoom buttons sit on the plot) and before anything
@@ -4083,6 +4290,9 @@
       }
 
       var btn = mouseButton(e);
+      /* In a gunnery seat the buttons are that mount's: fire, and magnify.
+       * They must not also be the forward guns' second group. */
+      if (G.station && !G.lsConsole && flying() && !menuOpen()) { stationMouse(true, btn); return; }
       if (weaponsLive()) {
         /* The latch is what makes a TAP fire. Held state is read once per
          * frame, so a press and release inside one frame — a quick click,
@@ -4130,6 +4340,7 @@
     });
     window.addEventListener('mouseup', function (e) {
       dragging = false;
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('up', e); return; }
       if (G.designer && !G.walk && global.Designer) { designerMouse('up', e); return; }
       if (global.Screens && global.Screens.chartPointer) {
         var cr = canvas.getBoundingClientRect();
@@ -4139,6 +4350,7 @@
        * used to catch the side button too, so launching a missile mid-burst
        * cut your own guns. */
       var up = mouseButton(e);
+      if (G.station) stationMouse(false, up);
       if (up === 2) G.trigger.b = false;
       else if (up === 0) G.trigger.a = false;
       if (G.nodeDrag) { G.nodeDrag = null; G.nodeStale = 0; }
@@ -4164,6 +4376,7 @@
       /* Where the pointer is, for anything drawn that lights up under it
        * (the talk panel's replies, 2026-10-29). */
       G.mouseAt = { x: e.clientX, y: e.clientY };
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('move', e); return; }
       if (G.designer && !G.walk && global.Designer) { designerMouse('move', e); return; }
       /* A drag on the chart pans the chart and nothing else. */
       if (global.Screens && global.Screens.chartPointer) {
@@ -4197,6 +4410,16 @@
       if (G.eva && flying() && !menuOpen() && global.Eva) {
         if (pointerLocked()) global.Eva.look(G.eva, (e.movementX || 0) * WALK_LOOK, -(e.movementY || 0) * WALK_LOOK);
         else if (dragging) global.Eva.look(G.eva, (e.clientX - lastX) * 0.0045, -(e.clientY - lastY) * 0.0045);
+        lastX = e.clientX; lastY = e.clientY;
+        return;
+      }
+      /* In a gunnery seat the mouse is the mount's. Finer than a head's
+       * turn, because what it is laid on is a few pixels across. */
+      if (G.station && flying() && !menuOpen()) {
+        if (gunSight()) {
+          if (pointerLocked()) global.CrewStation.look(G.station.m, (e.movementX || 0) * WALK_LOOK * 0.6, -(e.movementY || 0) * WALK_LOOK * 0.6);
+          else if (G.station.trig || dragging) global.CrewStation.look(G.station.m, (e.clientX - lastX) * 0.003, -(e.clientY - lastY) * 0.003);
+        }
         lastX = e.clientX; lastY = e.clientY;
         return;
       }
@@ -4249,6 +4472,7 @@
     canvas.addEventListener('wheel', function (e) {
       e.preventDefault();
       if (G.designer && !G.walk && global.Designer) { designerMouse('wheel', e); return; }
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('wheel', e); return; }
       if (menuOpen()) return;
       /* The catalogue is a page of lists; rolling the wheel on it should
        * walk them rather than fly the camera out of the cockpit behind it. */
@@ -4276,6 +4500,7 @@
     // Touch: one finger orbits, two fingers pinch to zoom.
     var pinch = 0;
     canvas.addEventListener('touchstart', function (e) {
+      if (global.StarViewer && global.StarViewer.isOpen() && e.touches.length === 1) svMouse('down', e.touches[0]);
       if (e.touches.length === 1) { dragging = true; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; }
       else if (e.touches.length === 2) {
         pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
@@ -4284,6 +4509,9 @@
     }, { passive: false });
     canvas.addEventListener('touchmove', function (e) {
       e.preventDefault();
+      if (global.StarViewer && global.StarViewer.isOpen() && e.touches.length === 1) {
+        svMouse('move', e.touches[0]); lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; return;
+      }
       if (e.touches.length === 1 && dragging) {
         var tdx = e.touches[0].clientX - lastX, tdy = e.touches[0].clientY - lastY;
         if (G.viewMode === 'cockpit') lookBy(tdx * 0.005, -tdy * 0.005);
@@ -4308,7 +4536,10 @@
     window.addEventListener('keydown', function () { syncPointerLock(true); });
     window.addEventListener('keyup', function () { syncPointerLock(true); });
     canvas.addEventListener('mousedown', function () { syncPointerLock(true); });
-    canvas.addEventListener('touchend', function () { dragging = false; pinch = 0; });
+    canvas.addEventListener('touchend', function () {
+      dragging = false; pinch = 0;
+      if (global.StarViewer && global.StarViewer.isOpen()) global.StarViewer.mouse('up', 0, 0);
+    });
   }
 
   /* ---- THE FIELD SWEEP, FROM THE SEAT (2026-11-10) ----------------------
@@ -7334,7 +7565,7 @@
   function walkLookWanted() {
     if (G.freeLook && G.viewMode === 'cockpit' && !G.walk && flying() && !menuOpen() &&
         !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
-    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel);
+    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel && (!G.station || gunSight()));
   }
   /* `ask` only from inside an input event; every frame only ever lets go. */
   function syncPointerLock(ask) {
@@ -8654,6 +8885,23 @@
     }
   }
 
+  /* HER WINGS (2026-12-24). Astra, of the hulls that fold for the Carrier's
+   * berths: "Features like opening and closing the wings are things that
+   * the player should be able to control." Shift+Y from the seat, and the
+   * button on F5's STATUS page. Anywhere she is: under way, on a clamp, on
+   * her gear (Sim.toggleWings says why there is no interlock). Pressed
+   * again part-way, they turn round where they are.
+   *
+   * From the seat only: on foot you may be standing under one, and the
+   * Runner's legs come in with hers. */
+  function toggleWings() {
+    if (G.walk || G.eva) { say('Her wings are worked from the seat', 3); return; }
+    var r = Sim.toggleWings(G.ship);
+    if (!r.ok) { say(r.why, 5); return; }
+    if (global.Sound) global.Sound.fx('click');
+    say(r.folded ? 'Wings FOLDING' : 'Wings OPENING', 3);
+  }
+
   /* Landing gear.
    *
    * Refused while docked or landed for the obvious reason: the gear is
@@ -9473,8 +9721,12 @@
            * carried (advanceRide below). */
           if (G.walk.ship && G.walk.plan && G.walk.plan.ship && G.walk.plan.ship.launch && global.ShipDeck.berthStep)
             global.ShipDeck.berthStep(G.walk.plan.ship, dtReal);
+          if (G.station && !stationMayStay()) closeStation();
           if (G.walk.ride) advanceRide(dtReal, npcHold);
-          else {
+          else if (G.station) {
+            stationStep(dtReal);
+            if (global.ShipDeck) global.ShipDeck.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
+          } else {
             global.Walk.step(G.walk, G.keys, dtReal);
             if (G.walk.ship) { rampWalk(); rideLift(); stepWalk(); }
             else if (G.walk.plan.hangar) hangarWalk();
@@ -9519,6 +9771,7 @@
      * than Esc: you sat down, rode the lift, a load put you in the seat,
      * you boarded her, or the jump began (radioMayStay). */
     if (G.radio && !radioMayStay()) closeRadio();
+    if (G.station && !stationMayStay()) closeStation();
     /* (The airlock's step is above the walker now: 2026-12-12.) */
     updateTalk();
     /* In the seat, the bridge door slides shut behind you. */
@@ -10492,6 +10745,8 @@
      * a berthed ship still has to READ as standing on its gear, and the
      * first frame after a load is where that gets decided. */
     Sim.updateGear(G.ship, G.paused ? 0 : (G.lastDtSim || 0));
+    /* And her wings, if she is a hull that folds them (Shift+Y). */
+    Sim.updateWings(G.ship, G.paused ? 0 : (G.lastDtSim || 0));
 
     /* Re-entry heating, on the live ship only — the predictor's ghosts run
      * the same integrator and must never bank heat of their own. */
@@ -12173,6 +12428,15 @@
        * ship's frame, through the same projection as the seat. */
       /* In the suit, the eye is your helmet's, in nobody's frame. */
       if (G.eva) cam.buildFree(G.eva.pos, G.eva.f, G.eva.u, w, h - FBAR_H);
+      /* In a gunnery seat with the sight live, it is the mount's. */
+      else if (gunSight()) {
+        var gv = global.CrewStation.view(G.station.m, G.ship);
+        cam.cockpitFov = 2 * Math.atan(Math.tan(cam.cockpitFov / 2) / gv.zoom);
+        cam.buildFree(gv.eye, gv.f, gv.u, w, h - FBAR_H);
+        /* The middle of the console's window, which is above the middle of
+         * the screen: the plate under it holds the dials. */
+        cam.cy -= Math.min(52, (h - FBAR_H) * 0.08);
+      }
       else if (shipWalkGpu()) cam.buildWalker(cockpitShip(), G.walk, G.walk.plan.floorY + (G.walk.rideDy || 0) +
                                          (G.walk.dy || 0) + (G.walk.eyeDy || 0), w, h - FBAR_H);
       else {
@@ -12227,7 +12491,8 @@
      * the two cannot be one object rebuilt in between. */
     var walkCam = null;
     if (seaWalk || bayWalk) { walkCam = cam; cam = buildSeaWalkCam(cam, w, h); }
-    if (G.walk && flying() && !G.title && global.Walk && !shipWalkGpu() && !seaWalk && !bayWalk) {
+    var gunCam = gunSight();
+    if (G.walk && flying() && !G.title && global.Walk && !shipWalkGpu() && !seaWalk && !bayWalk && !gunCam) {
       if (glLive()) { ctx.clearRect(0, 0, w, h); global.GLWorld.begin(ROCK_CLEAR); }
       /* With the GPU the station deck is drawn on the world layer like your
        * ship's rooms, so the people on it can stand in it (2026-10-25). */
@@ -12336,7 +12601,7 @@
        * chart, not a view. */
       /* (Not down the stair into a cockpit below her deck: shipdeck.js RAISED.) */
       var downStr = G.walk && G.walk.plan && G.walk.plan.raised && global.ShipDeck.floorAt(G.walk.plan, G.walk.x, G.walk.z) < -0.05;
-      if ((G.walk && (G.walk.outside || (G.walk.ship && (G.walk.dy || 0) < -0.3 && !downStr))) || G.eva || seaWalk || bayWalk) { mainCtx = ctx; ctx = offscreenCtx(w, h, ps); }
+      if ((G.walk && (G.walk.outside || (G.walk.ship && (G.walk.dy || 0) < -0.3 && !downStr))) || G.eva || seaWalk || bayWalk || gunCam) { mainCtx = ctx; ctx = offscreenCtx(w, h, ps); }
       /* HOW MUCH LIGHTNING TO DRAW, decided by the clock rather than by
        * the weather. A stroke lasts about a tenth of a second; at warp the
        * frames are seconds or minutes apart, so sampling it would give
@@ -12721,6 +12986,9 @@
 
     /* Weapons fire, missiles and explosions render regardless of the
      * traffic toggle: Y hides the timetable, not the fight. */
+    /* ...and the mount's sight is not a chart either, but the fight is the
+     * one thing in it: that much is drawn on the screen. */
+    if (gunCam && mainCtx) { ctx = mainCtx; mainCtx = null; }
     drawCombatFx(ctx, cam);
 
     /* The rift laid over the real sky — opening ahead in the charge,
@@ -12743,6 +13011,7 @@
     /* Each of these early returns skips drawHUD, which is where the menu is
      * drawn - so before 2026-11-19 the pause menu was open but invisible in
      * the suit and on foot aboard. They draw it themselves now. */
+    if (gunCam) { drawGunSight(ctx, cam, w, h - FBAR_H); if (G.menu) drawPauseMenu(ctx, w, h); return; }
     if (G.eva) { drawOutsideWeather(ctx, cam, w, h); drawEvaView(ctx, cam, w, h); if (G.menu) drawPauseMenu(ctx, w, h); return; }
     if (G.viewMode === 'cockpit') drawCockpitView(ctx, cam, w, h);
     else {
@@ -13391,16 +13660,17 @@
    * Astra: "when flying near anything with a strong magnetic field, you
    * should be able to see the field lines ... apparent during a CME flare
    * which interacts with the magnetic field of a planet, similar to ship
-   * shields." And: the ship "should need magnetometer grade 1 at least to
-   * view the field, but the other effects like aurorae getting brighter have
-   * to be visible without one installed."
+   * shields." The lines took a grade 1 magnetometer until 2026-12-24, when
+   * Astra saw that a ship has one by definition, to shape the plasma of its
+   * own shield: every ship draws them now, and a fitted magnetometer adds
+   * range and detail (FieldLines.SIGHT).
    *
    * Two halves, then. EVERY world with a field and air learns how hard a
    * storm is pressing on it (FieldLines.setStorm), which gl.js's aurorae read
-   * whether or not anything is fitted. The lines themselves are drawn only
-   * with a magnetometer, as glowing strokes on the world layer: the half of
-   * each line on the near side of the world at its near limb's depth, the far
-   * half behind the world, so the planet covers what it should.
+   * whatever is fitted. The lines themselves are glowing strokes on the world
+   * layer: the half of each line on the near side of the world at its near
+   * limb's depth, the far half behind the world, so the planet covers what it
+   * should.
    *
    * The storm is Stellar.exposureAt at the world's own position, the same
    * schedule that drains a ship's shield, so a world and a ship beside it
@@ -13410,7 +13680,7 @@
   function updateFieldStorms(cam, nowS) {
     var FL = global.FieldLines, St = global.Stellar;
     if (!FL || !G.sys) return;
-    if (fieldStormSys !== G.sys) { FL.clearStorms(); fieldStormSys = G.sys; fieldStormAt = 0; }
+    if (fieldStormSys !== G.sys) { FL.clearStorms(); FL.forget(); fieldStormSys = G.sys; fieldStormAt = 0; }
     if (nowS - fieldStormAt < FIELD_STORM_EVERY) return;
     fieldStormAt = nowS;
     if (!St || !St.exposureAt) return;
@@ -13428,14 +13698,100 @@
       FL.setStorm(b, FL.stormLevel(ex.storm));
     }
   }
+  /* THE SWITCH (2026-12-24). Astra: "being able to view the like magnetic
+   * field lines of the local star or planet, and view those in 3D as well.
+   * Like because we have a 3D projection for like orbital tracking of the
+   * polar orbits." AUTO is the rule above. ON is a chart of every field big
+   * enough to see from here, ordinary suns included, in flight and on the F2
+   * orbit map, which is the 3D: the same camera you turn to read a polar
+   * orbit turns the field. OFF draws none, storm or no storm; the aurorae
+   * are weather, not an instrument, and take no notice. */
+  var FIELD_MODES = ['auto', 'on', 'off'];
+  /* What this ship's magnetometer makes of a field: the hull's own, or the
+   * better one bolted on. */
+  function fieldSight() {
+    var C = global.Combat;
+    return global.FieldLines.sight(C && C.magLevel ? C.magLevel(G.ship) : 0);
+  }
+  /* The fields it reaches from here, of FieldLines.candidates. */
+  function fieldsSeen(all) {
+    var FL = global.FieldLines, list = FL.candidates(G.sys, all);
+    if (fieldSight().far) return list;
+    var at = Sim.dominantBody(G.ship.pos, G.sys, G.t);
+    return list.filter(function (c) { return FL.around(c.body, at, G.sys); });
+  }
+  /* The body whose field "the local one" means: what the camera is on, or
+   * else what the ship is nearest in gravity's terms; a station's world. */
+  function fieldLocal() {
+    if (!G.sys || !G.ship) return null;
+    var b = !G.followShip && G.focus ? G.focus : Sim.dominantBody(G.ship.pos, G.sys, G.t);
+    while (b && b.kind === 'station' && (b.parentBody || (b.orbit && G.sys.byId[b.orbit.parent]))) {
+      b = b.parentBody || G.sys.byId[b.orbit.parent];
+    }
+    return b || null;
+  }
+  function fieldOf(b) {
+    var list = global.FieldLines ? global.FieldLines.candidates(G.sys, true) : [];
+    for (var i = 0; i < list.length; i++) if (list[i].body === b) return list[i];
+    return null;
+  }
+  /* The field there in words, as well as this ship can read it. A field out
+   * of the built-in one's reach is said to be, not called none (doctrine 5). */
+  function fieldWords(b) {
+    var FL = global.FieldLines, c = fieldOf(b), sight = fieldSight();
+    if (c && !sight.far && !FL.around(b, Sim.dominantBody(G.ship.pos, G.sys, G.t), G.sys)) {
+      return 'too far for the built-in magnetometer';
+    }
+    return FL.words(c, FL.stormOf(b), !sight.full);
+  }
+  function setFieldLines(mode) {
+    var FL = global.FieldLines;
+    if (!FL) return;
+    G.fieldLines = FL.modeOf(mode);
+    storePrefs();
+    if (G.fieldLines === 'auto') { say('Field lines AUTO  —  near a strong field, and in a storm', 4); return; }
+    if (G.fieldLines === 'off') { say('Field lines OFF', 3); return; }
+    var b = fieldLocal();
+    say('Field lines ON' + (b ? '  —  ' + b.name + ': ' + fieldWords(b) : ''), 5);
+  }
+  function cycleFieldLines() {
+    if (global.FieldLines) setFieldLines(global.FieldLines.nextMode(G.fieldLines));
+  }
+
+  function fieldAxis(c) {
+    var GLm = global.GLWorld, b = c.body;
+    var sp = GLm && GLm.spinOf ? GLm.spinOf(b, G.t) : { ax: { x: 0, y: 0, z: 1 }, phase: 0 };
+    var magDef = c.tilt !== undefined ? { tilt: c.tilt, az: c.az } : c.star ? { tilt: 0.5, az: 0 } : b.magnetosphere;
+    return GLm && GLm.magAxis ? GLm.magAxis(magDef, sp.ax, sp.phase) : sp.ax;
+  }
+  /* The far half goes a hair in FRONT of the body's middle, not behind it
+   * (2026-12-24; it was d + 0.2 R). The disc is nearer than that all but to
+   * its last thousandth, so it still covers what is behind it; but a star's
+   * glow, out past the limb, is written at the depth of the middle, and at
+   * d + 0.2 R it cut a hole a couple of radii wide in every line going round
+   * the back. `d` is the depth along the view, as the disc's own is: the
+   * straight-line distance is longer away from the centre of the screen,
+   * and the hole came back there. */
+  function fieldDepth(cam, pos, d) {
+    var q = cam.project(pos);
+    return q ? q.depth : d;
+  }
+  function queueField(ctx, got, col, d, R) {
+    if (glLive() && global.GLWorld.queueBolts) {
+      if (got.back.length) global.GLWorld.queueBolts(got.back, col, Math.max(0.001, d - R * 0.05));
+      if (got.front.length) global.GLWorld.queueBolts(got.front, col, Math.max(0.001, d - R));
+    } else if (got.front.length) {
+      Render.drawBolts2D(ctx, got.front, col);
+    }
+  }
   function drawFieldLines(ctx, cam) {
     var FL = global.FieldLines;
     if (!FL || !G.sys || G.hyper) return;
     var nowS = performance.now() / 1000;
     updateFieldStorms(cam, nowS);
-    var C = global.Combat;
-    if (!(C && C.magLevel && C.magLevel(G.ship) >= 1)) return;
-    var list = FL.candidates(G.sys);
+    if (G.fieldLines === 'off') return;
+    if (G.fieldLines === 'on') { drawFieldChart(ctx, cam, nowS); return; }
+    var list = fieldsSeen(), sight = fieldSight();
     for (var i = 0; i < list.length; i++) {
       var c = list[i], b = c.body;
       var pos = Sim.bodyPosition(b, G.sys, G.t);
@@ -13446,43 +13802,202 @@
       var px = q ? q.scale * rmp : (d < rmp * 3 ? 1e4 : 0);
       var I = FL.intensity(px, storm);
       if (I <= 0.01) continue;
-      var axis, GLm = global.GLWorld;
-      var sp = GLm && GLm.spinOf ? GLm.spinOf(b, G.t) : { ax: { x: 0, y: 0, z: 1 }, phase: 0 };
-      var magDef = c.tilt !== undefined ? { tilt: c.tilt, az: c.az } : c.star ? { tilt: 0.5, az: 0 } : b.magnetosphere;
-      axis = GLm && GLm.magAxis ? GLm.magAxis(magDef, sp.ax, sp.phase) : sp.ax;
-      var sun = c.star ? V.norm(V.sub(cam.eye, pos)) : V.norm(V.sub(primaryStarPos(pos), pos));
-      var lines = FL.lines(c.R, c.strength, axis, sun, storm);
       var toEye = V.norm(V.sub(cam.eye, pos));
-      var front = [], back = [];
-      var col = FL.colourOf(b);
+      var sun = c.star ? toEye : V.norm(V.sub(primaryStarPos(pos), pos));
+      var lines = FL.linesKept(b.id + '|' + sight.meridians, c.R, c.strength, fieldAxis(c), sun, storm,
+                               { shells: sight.shells, meridians: sight.meridians });
       /* A storm shimmers: each line flickers a little on its own beat, as a
        * shield's skin does under the same storm. */
-      for (var j = 0; j < lines.length; j++) {
-        var ln = lines[j], lvl = I * ln.w * (storm > 0.05 ? 0.85 + 0.15 * Math.sin(nowS * 3.1 + j * 1.7) : 1);
-        var core = 0.6 + 0.6 * storm, halo = 2.2 + 3 * storm;
-        var seg = null, segFront = null;
-        for (var k = 0; k < ln.pts.length; k++) {
-          var p = ln.pts[k];
-          var s = cam.project({ x: pos.x + p.x, y: pos.y + p.y, z: pos.z + p.z });
-          var isFront = V.dot(p, toEye) >= 0;
-          if (!s || (seg && isFront !== segFront)) {
-            if (seg && seg.length > 1) (segFront ? front : back).push({ pts: seg, core: core, halo: halo, I: lvl });
-            seg = null;
-            if (!s) continue;
-          }
-          if (!seg) { seg = []; segFront = isFront; }
-          seg.push([s.x, s.y]);
-        }
-        if (seg && seg.length > 1) (segFront ? front : back).push({ pts: seg, core: core, halo: halo, I: lvl });
-      }
-      if (glLive() && global.GLWorld.queueBolts) {
-        var near = Math.max(0.001, d - c.R);
-        if (back.length) global.GLWorld.queueBolts(back, col, d + c.R * 0.2);
-        if (front.length) global.GLWorld.queueBolts(front, col, near);
-      } else if (front.length) {
-        Render.drawBolts2D(ctx, front, col);
-      }
+      queueField(ctx, FL.project(lines, cam, pos, toEye, 1, null, {
+        core: 0.6 + 0.6 * storm, halo: 2.2 + 3 * storm,
+        I: fieldShimmer(I, storm, nowS)
+      }), FL.colourOf(b), fieldDepth(cam, pos, d), c.R);
     }
+  }
+  function fieldShimmer(I, storm, nowS) {
+    return function (j, ln) {
+      return I * ln.w * (storm > 0.05 ? 0.85 + 0.15 * Math.sin(nowS * 3.1 + j * 1.7) : 1);
+    };
+  }
+
+  /* THE CHART: the switch at ON. Every field that is big enough on the glass
+   * to have a shape, the far half of each dimmer than the near one so the
+   * shape is a solid, with a head on some of the lines for the way it runs.
+   * An ordinary sun has its standing field and, on it, the regions the STAR
+   * layer lists, in that layer's colours (blue slack, amber, red ready to
+   * go). Those are what the SHIP can see: swing the map round behind the
+   * star and nothing is wound there, because nobody is there to read it. */
+  var SUN_CHART = {}, SUN_CHART_S = 0.5;     // regions asked again every half second
+  var REGIONS = { at: -1, sys: null, by: {} };
+  function drawFieldChart(ctx, cam, nowS) {
+    var FL = global.FieldLines, list = fieldsSeen(true), sight = fieldSight();
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i], b = c.body, isSun = c.star === 'sun';
+      var pos = Sim.bodyPosition(b, G.sys, G.t);
+      var storm = c.star ? 0 : FL.stormOf(b);
+      var d = V.dist(cam.eye, pos), q = cam.project(pos);
+      /* How far out this field is drawn, which is what has to be on the glass. */
+      var reach = isSun ? c.R * FL.SOURCE : FL.standoff(c.R, c.strength, storm);
+      var px = q ? q.scale * reach : (d < reach * 3 ? 1e4 : 0);
+      var I = FL.chartIntensity(px, c.strength, storm);
+      if (I <= 0.01) continue;
+      /* In flight it is behind the glass and everything written on it, and a
+       * terran world's lines are the ladder's own green: quieter there. */
+      if (!mapMode()) I *= 0.55;
+      var toEye = V.norm(V.sub(cam.eye, pos)), col = FL.colourOf(b), deep = fieldDepth(cam, pos, d);
+      var style = { core: 0.7 + 0.5 * storm, halo: 1.8 + 2.5 * storm, depth: 0.28,
+                    /* Near and far as seen from here: out past the camera's own
+                     * distance there is no "farther than far". */
+                    reach: Math.min(reach, d * 0.7), arrows: !sight.full ? 0 : isSun ? 3 : 2, I: fieldShimmer(I, storm, nowS) };
+      if (isSun) {
+        var sunLines = SUN_CHART[sight.meridians] = SUN_CHART[sight.meridians] || FL.starLines({ meridians: sight.meridians });
+        queueField(ctx, FL.project(sunLines, cam, pos, toEye, c.R, starTurn(c.p), style), col, deep, c.R);
+        if (sight.full) drawStarRegions(ctx, cam, c, pos, toEye, deep, I, nowS);
+        continue;
+      }
+      var sun = c.star ? { x: 1, y: 0, z: 0 } : V.norm(V.sub(primaryStarPos(pos), pos));
+      var opts = { radii: FL.chartRadii(c.R, c.strength, storm, sight.chart), meridians: sight.meridians, samples: 56 };
+      if (c.star) opts.still = true;
+      var axis = fieldAxis(c);
+      queueField(ctx, FL.project(FL.linesKept(b.id + '|chart' + sight.meridians, c.R, c.strength, axis, sun, storm, opts),
+                                 cam, pos, toEye, 1, null, style), col, deep, c.R);
+      if (sight.full && mapMode() && b === fieldLocal()) drawFieldPoles(ctx, cam, pos, axis, c.R, toEye, col);
+    }
+  }
+  /* The star's own frame into the world's, once a frame rather than once a
+   * point: Stellar.starToWorld is a turn, so its three columns are enough. */
+  function starTurn(p) {
+    var S = global.Stellar;
+    var X = S.starToWorld(p, { x: 1, y: 0, z: 0 }, G.t), Y = S.starToWorld(p, { x: 0, y: 1, z: 0 }, G.t),
+        Z = S.starToWorld(p, { x: 0, y: 0, z: 1 }, G.t);
+    return function (q) {
+      return { x: X.x * q.x + Y.x * q.y + Z.x * q.z, y: X.y * q.x + Y.y * q.y + Z.y * q.z, z: X.z * q.x + Y.z * q.y + Z.z * q.z };
+    };
+  }
+  function drawStarRegions(ctx, cam, c, pos, toEye, d, I, nowS) {
+    var FV = global.FieldView, S = global.Stellar, FL = global.FieldLines;
+    if (!FV || !FV.picture || !S || !S.forecastAt) return;
+    /* A region is a few hundredths of the star across: under this there is
+     * nothing to see but a smudge, and the forecast is not free. */
+    var q = cam.project(pos);
+    if (q && q.scale * c.R < 30) return;
+    if (REGIONS.sys !== G.sys || nowS - REGIONS.at > SUN_CHART_S || nowS < REGIONS.at) {
+      REGIONS = { sys: G.sys, at: nowS, by: {} };
+    }
+    var pic = REGIONS.by[c.body.id];
+    if (pic === undefined) {
+      var stars = G.sys.stars || [G.sys.root];
+      pic = FV.picture(G.sys, G.ship.pos, G.t, { star: Math.max(0, stars.indexOf(c.body)) });
+      REGIONS.by[c.body.id] = pic = pic && pic.star === c.body ? pic : null;
+    }
+    if (!pic) return;
+    var B = pic.basis;
+    for (var i = 0; i < pic.rows.length; i++) {
+      var row = pic.rows[i], loops = FV.arcade(pic, row, nowS).map(function (pts) {
+        return { w: 1, pts: pts.map(function (p) {
+          return { x: B.right.x * p[0] + B.up.x * p[1] + B.n.x * p[2],
+                   y: B.right.y * p[0] + B.up.y * p[1] + B.n.y * p[2],
+                   z: B.right.z * p[0] + B.up.z * p[1] + B.n.z * p[2] };
+        }) };
+      });
+      var m = /rgba\((\d+),(\d+),(\d+)/.exec(FV.strainColour(row.danger, 1));
+      var got = FL.project(loops, cam, pos, toEye, c.R, null, {
+        core: 0.9, halo: 2.4, depth: 0.4, reach: c.R, I: function () { return I * 1.3; }
+      });
+      /* THE NEAR HALF IS INK, NOT LIGHT. Glow added to a sun's face comes out
+       * white whatever colour it was, and the colour is the reading: blue
+       * slack, red ready to go. So what stands on the disc is stroked on the
+       * overlay with a dark edge, as the orbit lines are. */
+      strokeInk(ctx, got.front, m[1] + ',' + m[2] + ',' + m[3], I);
+      got.front = [];
+      queueField(ctx, got, [m[1] / 255, m[2] / 255, m[3] / 255], d, c.R);
+    }
+  }
+  function strokeInk(ctx, polys, rgb, a) {
+    if (!polys.length) return;
+    ctx.save();
+    ctx.lineJoin = ctx.lineCap = 'round';
+    for (var pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass ? 'rgba(' + rgb + ',' + Math.min(1, a * 1.5).toFixed(2) + ')'
+                             : 'rgba(26,10,4,' + Math.min(0.7, a).toFixed(2) + ')';
+      ctx.lineWidth = pass ? 1.6 : 4;
+      ctx.beginPath();
+      for (var i = 0; i < polys.length; i++) {
+        var pts = polys[i].pts;
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (var k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  /* The magnetic poles, on the map: a stub of the axis out of each and its
+   * letter. N is where the lines come out. */
+  function drawFieldPoles(ctx, cam, pos, axis, R, toEye, col) {
+    var css = 'rgb(' + col.map(function (v) { return Math.round(110 + 145 * v); }).join(',') + ')';
+    ctx.save();
+    ctx.strokeStyle = ctx.fillStyle = css;
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 1.4;
+    for (var s = 1; s >= -1; s -= 2) {
+      var a = cam.project(V.addScaled(pos, axis, s * R)), b = cam.project(V.addScaled(pos, axis, s * R * 1.35));
+      if (!a || !b) continue;
+      /* The 2D canvas is over everything, so a pole round the back has to be
+       * left out by hand: no stub until its foot clears the limb. */
+      if (s * V.dot(axis, toEye) < -0.02) {
+        var c0 = cam.project(pos);
+        if (!c0 || Math.hypot(b.x - c0.x, b.y - c0.y) < R * c0.scale * 1.02) continue;
+      }
+      if (Math.hypot(b.x - a.x, b.y - a.y) < 3 && R * a.scale < 12) continue;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.fillText(s > 0 ? 'N' : 'S', b.x + (b.x - a.x) * 0.35, b.y + (b.y - a.y) * 0.35 + 4);
+    }
+    ctx.restore();
+  }
+  /* On the orbit map: the switch as a button, and what the field there is.
+   * The words are a button too, for the ship in low orbit whose map opens
+   * framed for its trajectory: they swing the camera to that body, far
+   * enough out to see its field. */
+  function drawFieldSwitch(ctx, x0, x1, y) {
+    var FL = global.FieldLines;
+    if (!FL || x1 - x0 < 60) return;
+    var mode = FL.modeOf(G.fieldLines);
+    var label = 'FIELD LINES  ' + mode.toUpperCase();
+    ctx.save();
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    /* Phone width leaves it about twenty letters. */
+    var room = Math.floor((x1 - x0 - 16) / 6.7);
+    if (label.length > room) label = 'FIELD ' + mode.toUpperCase();
+    label = clipText(label, room);
+    var w = Math.ceil(ctx.measureText(label).width) + 20, cx = (x0 + x1) / 2, x = Math.round(cx - w / 2);
+    ctx.fillStyle = 'rgba(4,10,14,0.82)';
+    ctx.fillRect(x, y, w, 20);
+    ctx.strokeStyle = mode === 'on' ? 'rgba(125,255,207,0.8)' : 'rgba(74,151,176,0.5)';
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 19);
+    ctx.fillStyle = mode === 'on' ? '#7dffcf' : '#b4f0ff';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, cx, y + 14);
+    hot(x, y, w, 20, cycleFieldLines, 'FIELD LINES  (Shift+V)');
+    var b = mode === 'on' ? fieldLocal() : null;
+    if (b) {
+      var c = fieldOf(b), text = clipText(b.name + ': ' + fieldWords(b), Math.floor((x1 - x0 - 8) / 6.7));
+      var tw = ctx.measureText(text).width;
+      ctx.fillStyle = 'rgba(4,10,14,0.7)';
+      ctx.fillRect(cx - tw / 2 - 6, y + 23, tw + 12, 17);
+      ctx.fillStyle = '#9fd4e4';
+      ctx.fillText(text, cx, y + 35);
+      if (c) hot(cx - tw / 2 - 6, y + 23, tw + 12, 17, function () { frameField(c); }, 'VIEW THE FIELD');
+    }
+    ctx.restore();
+  }
+  function frameField(c) {
+    var FL = global.FieldLines;
+    G.followShip = false;
+    G.focus = c.body;
+    G.cam.dist = c.star === 'sun' ? c.R * 14
+               : Math.max(c.R * 6, Math.min(c.R * 60, FL.standoff(c.R, c.strength, 0) * 2.6));
+    say('Viewing the field of ' + c.body.name + '  —  drag to turn, wheel to zoom', 3);
   }
   /* The arcs from the rift's lips to her shield while she is still close
    * enough to be reached. Rebuilt every few hundredths of a second, so they
@@ -15825,6 +16340,7 @@
   }
 
   function drawCombatFx(ctx, cam) {
+    var gunCam = gunSight();                 // the turret's own sight: real muzzles, not the seat's
     var i, a, b;
     var nowS = performance.now() / 1000;
 
@@ -15848,7 +16364,8 @@
          * the barrel if the cockpit view drew a hull. Outside, the real
          * emitters are used — out there you can see the guns. */
         var mz = beam.muzzle;
-        if (beam.fromShip && mz && G.viewMode === 'cockpit') {
+        var fromSeat = G.viewMode === 'cockpit' && !gunCam;
+        if (beam.fromShip && mz && fromSeat) {
           /* Just below the instrument deck — deckTop() is already this
            * file's answer to "where the screen stops belonging to the
            * world", so the tracer emerges from behind the panels rather
@@ -15870,7 +16387,7 @@
          * 5-16 m past the nose on a small hull, 61 m on a Crawler (Astra's
          * screenshot, the beams meeting in clear air ahead of her), 84 m
          * on a Capital. */
-        var mzFrame = G.viewMode === 'cockpit' ? cockpitShip() : G.ship;
+        var mzFrame = fromSeat ? cockpitShip() : G.ship;
         var origin = (beam.fromShip && mz)
           ? Render.localToWorld(mzFrame, mz.r, mz.u, mz.f)
           : (beam.src && beam.src.pos) ? beam.src.pos
@@ -15888,6 +16405,11 @@
          * (combat.js fireOne, WHAT IT ENDED ON IS MOVING). */
         if (beam.target && beam.target.vel && beam.target.t0 !== undefined) {
           far = V.addScaled(beam.target.pos, beam.target.vel, G.t - beam.target.t0);
+        }
+        /* Laid by hand (combat.js turretByHand) it runs down the mount's own
+         * barrel, not down her nose. */
+        else if (beam.fromShip && beam.range && beam.aimL) {
+          far = Render.localToWorld({ pos: origin, right: G.ship.right, up: G.ship.up, fwd: G.ship.fwd }, beam.aimL.r * beam.range, beam.aimL.u * beam.range, beam.aimL.f * beam.range);
         }
         else if (beam.fromShip && beam.range) far = V.addScaled(origin, G.ship.fwd, beam.range);
         a = cam.project(origin); b = cam.project(far);
@@ -15989,7 +16511,7 @@
          * panels. Big enough that it spills up over the deck's edge and
          * lights the bottom of the glass, which is what a gun going off
          * under your feet looks like from inside. */
-        var seatFlash = (beam.fromShip && G.viewMode === 'cockpit') ? SEAT_FLASH_PX : 0;
+        var seatFlash = (beam.fromShip && fromSeat) ? SEAT_FLASH_PX : 0;
         var hitP = { x: ex, y: ey, scale: b.scale, depth: b.depth };
 
         if (beam.variety === 'beam') {
@@ -16394,6 +16916,10 @@
     var S = berthStands(port), list = [];
     for (var i = 0; i < n; i++) {
       var off = Gen.berthOffset(port, i) || {}, big = !!off.large;
+      /* The size her door is stencilled with (doorstencil.js), said on foot
+       * too: every bay is ROOMED as an L below, and the sign over an S/M
+       * berth used to read "L" for it. */
+      var sizeName = (off.cls ? off.cls === 'L' : big) ? 'L' : 'S/M';
       var stand = big ? { box: S.large.box.slice(), h: S.large.h } : { box: S.small.box.slice(), h: S.small.h };
       /* WHERE THE RULE ABOVE AND THE PORT DISAGREE, THE PORT WINS: she is
        * standing in this berth, so it takes her. (A long hull is sent to
@@ -16403,7 +16929,7 @@
        * changes a room, and it is the same room every time she is. */
       if (i === mineAt && minePark && !inBox(minePark.hull, stand.box)) { stand = growBox(stand, minePark); big = true; }
       var fit = bayFit(port, i, stand);
-      fit.n = i; fit.size = 'L'; fit.heavy = big;
+      fit.n = i; fit.size = 'L'; fit.sizeName = sizeName; fit.heavy = big;
       list.push(fit);
     }
     return list;
@@ -16636,7 +17162,7 @@
     (G.fleet || []).forEach(function (rec) {
       if (rec.port !== hereId) return;
       if (rec.star && G.here && rec.star !== G.here.id) return;
-      var stub = { hullId: rec.hullId, paint: rec.paint }, park = parkOf(stub);
+      var stub = { hullId: rec.hullId, paint: rec.paint, wingsFolded: !!rec.wingsFolded }, park = parkOf(stub);
       var k = seat('f|' + rec.id, RNG.hashString('berth|' + rec.id) % n, park);
       out.ships.push({ id: rec.id, size: hullOf(rec.hullId).size || 'M', name: rec.name || hullOf(rec.hullId).name || 'ship',
                        berth: k, park: park, stub: stub, reg: rec.reg || (Sim.regCode ? Sim.regCode(rec.id) : null),
@@ -19096,6 +19622,18 @@
     if (!p) return;
     var it = G.walk.near, d = Math.hypot(p.x - G.walk.x, p.z - G.walk.z);
     if (it && Math.hypot(it.x - G.walk.x, it.z - G.walk.z) < d) return;
+    /* YOUR OWN HAND IN A SEAT YOU COULD TAKE (2026-12-24). They sit right
+     * on top of the station, so E only ever talked to them and the console
+     * could not be reached with anybody on watch - which is when it is most
+     * likely to matter. E takes the seat and they get up; T talks. */
+    var seatOf = p.crew && !G.aboard && p.task && p.task.station && p.sit > 0.3 ? (p.turret || p.station) : null;
+    if (seatOf && stationKind(seatOf)) {
+      var over = Object.create(seatOf);
+      over.label = seatOf.label + '  (' + p.name + ' gets up)     T  —  Talk to ' + p.name;
+      over.seat = seatOf; over.talkTo = p;
+      G.walk.near = over;
+      return;
+    }
     G.walk.near = { kind: 'npc', label: 'Talk to ' + p.name, npc: p, x: p.x, z: p.z };
   }
 
@@ -20042,37 +20580,17 @@
         say(took ? 'Back in the seat  —  you have her, ' + took + ' stands down' : 'Back in the seat', 3);
         return;
       }
-      /* A gunnery console says what the gunners on it are doing for the
-       * forward guns (crew.js gunnery, 2026-10-25). */
-      if (it.kind === 'station' && it.role === 'gunner' && Crew && Crew.gunnery) {
-        var gq = Crew.gunnery(G.ship), lines = [];
-        if (gq.cool) lines.push(gq.cool.name + ', a cool hand: guns run ' + Math.round((1 - gq.heatMul) * 100) + '% cooler and draw ' + Math.round((1 - gq.powerMul) * 100) + '% less');
-        if (gq.mark) lines.push(gq.mark.name + ', a marksman: ' + Math.round((gq.dmgMul - 1) * 100) + '% harder, a ' + Math.round((gq.coneMul - 1) * 100) + '% wider cone');
-        say(lines.length ? 'Gunnery  —  ' + lines.join('  ·  ')
-                         : (gq.mounts.length ? 'Gunnery  —  your gunner is on the turret; a second one would sit here'
-                                             : 'Gunnery  —  nobody on it; a gunner here runs the forward guns cooler or truer, by their knack'), 7);
-        return;
-      }
-      if (it.kind === 'station') {
-        var who = Crew && Crew.aboard ? Crew.aboard(G.ship).filter(function (c) { return c.role === it.role; }) : [];
-        say(who.length
-            ? (who.length === 1 ? who[0].name : who.length + ' ' + (Crew.ROLES && Crew.ROLES[it.role] ? Crew.ROLES[it.role].name.toLowerCase() + 's' : 'crew'))
-              + ' signed on for this station  —  they stand it when they are on watch'
-            : 'Nobody signed on to stand this watch  —  hire at a crew hall', 6);
-        return;
-      }
+      /* A gunnery station, or the turret's own seat: sit down at it
+       * (2026-12-24, openStation). What it used to say about the gunners
+       * (crew.js gunnery, 2026-10-25) is on its board. Not on a held E:
+       * the same E stands you up again. */
+      if (stationKind(it)) { if (!held) openStation(it); return; }
       /* The rooms added 2026-10-25. */
       var hands = function (role) { return Crew && Crew.present ? Crew.present(G.ship).filter(function (c) { return c.role === role; }) : []; };
       if (it.kind === 'copilot') {
         var cp = hands('pilot');
         say(cp.length ? cp[0].name + '\'s seat  —  they take the helm when you get up'
                       : 'The co-pilot\'s seat  —  empty; she flies with one, and a pilot from a crew hall would sit here', 6);
-        return;
-      }
-      if (it.kind === 'turret') {
-        var tc = Crew && Crew.turretCrewing ? Crew.turretCrewing(G.ship) : null;
-        say(tc && tc.who ? 'The turret  —  ' + tc.why
-                         : 'The turret  —  nobody on it; your best gunner sits here, or a good engineer can slave it from below', 6);
         return;
       }
       /* At a reactor's glass (shipdeck.js, the reactor block and the naval
@@ -20085,7 +20603,13 @@
                      : 'Reactor at ' + Math.round(rxP * 100) + ' %' + (rxBase.docked ? '  —  her hotel load, at the berth' : '  —  the rods follow the drive'), 5);
         return;
       }
-      if (it.kind === 'engine') { say('The drive console  —  reactor temperature, flow, and a log the engineers keep by hand', 5); return; }
+      /* THE DRIVE CONSOLE (2026-12-24) used to say it had a reactor's
+       * temperature on it and show nothing. It is the same board as life
+       * support's, and as good a place to take a panel off. */
+      if (it.kind === 'engine') {
+        if (global.ShipSystems) { openLsConsole(); G.lsConsole.title = 'DRIVE  ·  SYSTEMS & POWER'; }
+        return;
+      }
       /* THE LIFE SUPPORT CONSOLE (systems.js, 2026-11-09): every system's
        * health, the air, the patch in hand, and the power board. */
       if (it.kind === 'lifesupport') { openLsConsole(); return; }
@@ -20384,7 +20908,7 @@
     }
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    var it = (G.talk || bl) ? null : G.walk.near;
+    var it = (G.talk || bl || G.station) ? null : G.walk.near;
     if (it) {
       ctx.fillStyle = 'rgba(6,16,22,0.8)';
       var line = 'E  —  ' + it.label;
@@ -20410,7 +20934,7 @@
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText(title, w / 2, 22);
     ctx.fillStyle = 'rgba(180,240,255,0.55)';
-    ctx.fillText('WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
+    if (!G.station) ctx.fillText('WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
     if (G.message && performance.now() < G.messageUntil) {
       ctx.font = 'bold 14px ui-monospace, monospace';
       var mw = ctx.measureText(G.message).width;
@@ -20437,6 +20961,12 @@
     if (G.radio) drawRadio(ctx, w, h);
     /* And the lift's panel (2026-12-22). */
     if (G.liftPanel) drawLiftPanel(ctx, w, h);
+    /* And a crew station's console, where there is no sight to look down. */
+    if (G.station && G.station.kind === 'gunnery') drawGunBoard(ctx, w, h - FBAR_H);
+    /* The science station's is the planetary scanner, the whole of it. */
+    if (G.station && G.station.kind === 'science') global.Screens.drawScienceScreen(ctx, w, h - FBAR_H, gunName(), stationNext());
+    /* The fleet's is who you have and what you can tell them (fleetdesk.js). */
+    if (G.station && G.station.kind === 'fleet') global.Screens.drawFleetScreen(ctx, w, h - FBAR_H, gunName(), stationNext());
     drawRockPanel(ctx, w, h - FBAR_H);
     if (G.walk && G.walk.habitat) drawLiftFade(ctx, w, h - FBAR_H);
   }
@@ -21236,7 +21766,7 @@
     ctx.fillStyle = '#5d8fa4';
     ctx.textAlign = 'right';
     ctx.fillText(clipText(
-      'I node · Y polar orbit · \\ fly it · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
+      'I node · Y polar orbit · \\ fly it · ⇧V field lines · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
       Math.max(0, Math.floor(hintRoom / 6.16))), w - 14, 18);
     ctx.textAlign = 'left';
     ctx.restore();
@@ -21256,6 +21786,8 @@
     /* The bodies, right edge, each one a button: click to swing the camera
      * there, click again to lock it as the nav target. */
     var listW = Math.min(230, w * 0.24);
+    /* The field lines' switch, in the sky between the two. */
+    drawFieldSwitch(ctx, 10 + infoW + 8, w - listW - 18, 34);
     var lx = w - listW - 10, ly = 34;
     var list = G.sys.bodies;
     var maxRows = Math.floor((bottom - ly - 30) / 15);
@@ -22270,6 +22802,10 @@
      * undo, not a healthy resting state. */
     if (G.ship.gear && !G.ship.docked && !G.ship.landed) {
       row('GEAR', 'DOWN', '#ffb86b');
+    }
+    /* Her wings on the same terms: said only while they are not open. */
+    if (G.ship.wingTravel > 0 && !G.ship.docked && !G.ship.landed) {
+      row('WINGS', G.ship.wingTravel >= 1 ? 'FOLDED' : G.ship.wingsFolded ? 'FOLDING' : 'OPENING', '#ffb86b');
     }
 
     /* Which way the thrust keys push, and whether anything is helping.
@@ -24622,7 +25158,9 @@
       if (v) { vap[f.key] = v; seen[f.key] = 1; }
       if (!v || !(v.tip > TIP_MIN) || !f.ship.right || !f.ship.fwd) continue;
       var box = Sim.hullBox ? Sim.hullBox(f.spec || f.ship) : [0.02, 0.006, 0.025];
-      var half = box[0] * 0.5, aft = -box[2] * 0.25;
+      /* Folded, her tips are nearer in (Render.wingSpanShare; 1 for any
+       * hull whose wings are open, which is all of them but yours). */
+      var half = box[0] * 0.5 * (Render.wingSpanShare ? Render.wingSpanShare(f.ship) : 1), aft = -box[2] * 0.25;
       var tl = layPoint(f.key + ':tl', V.addScaled(V.addScaled(f.pos, f.ship.right, -half), f.ship.fwd, aft),
                         TIP_LIFE, drift, TIP_STEP);
       var trR = layPoint(f.key + ':tr', V.addScaled(V.addScaled(f.pos, f.ship.right, half), f.ship.fwd, aft),
@@ -24861,7 +25399,7 @@
            * on it, which is what a livery is for. */
           var skin = stationSkin(b);
           Render.setAccent(owner && owner.color, skin);
-          /* And her own surface: plating, wear, decks, windows and lamps
+          /* And her own surface: plating, wear, decks and lamps
            * (gl.js SURF_GLSL, 2026-11-10), seeded from her id and worn in
            * her skin. Cleared with the accent below. */
           if (Render.setSurface) Render.setSurface(b, skin);
@@ -28744,6 +29282,10 @@
       { kind: 'toggle', label: 'Traffic', key: '',
         get: function () { return G.showTraffic; },
         set: function (v) { G.showTraffic = v; } },
+      { kind: 'choice', label: 'Magnetic field lines', key: 'Shift+V',
+        options: ['Auto — near a strong field, or in a storm', 'On — star and planet', 'Off'],
+        get: function () { return Math.max(0, FIELD_MODES.indexOf(G.fieldLines)); },
+        set: function (i) { G.fieldLines = FIELD_MODES[i] || 'auto'; } },
       /* Render scale came here off the backtick, which was the least
        * discoverable binding in the game — an unlabelled key next to Escape
        * that quietly changed how sharp everything looked.
@@ -28883,6 +29425,7 @@
       soundVolume: G.soundVolume, soundMuted: !!G.soundMuted,
       showOrbits: !!G.showOrbits, showPrediction: !!G.showPrediction,
       showGrid: !!G.showGrid, showTraffic: !!G.showTraffic,
+      fieldLines: G.fieldLines,
       cockpitChrome: G.cockpitChrome || 0,
       glassGlow: G.glassGlow || 0,
       cutawayStyle: G.cutawayStyle || 0,
@@ -28901,6 +29444,7 @@
       if (typeof p.showPrediction === 'boolean') G.showPrediction = p.showPrediction;
       if (typeof p.showGrid === 'boolean') G.showGrid = p.showGrid;
       if (typeof p.showTraffic === 'boolean') G.showTraffic = p.showTraffic;
+      if (FIELD_MODES.indexOf(p.fieldLines) >= 0) G.fieldLines = p.fieldLines;
       if (typeof p.cockpitChrome === 'number') {
         G.cockpitChrome = p.cockpitChrome % 3;
         G.showCockpitFrame = G.cockpitChrome !== 2;
@@ -29521,6 +30065,8 @@
       ['+ / -', 'the same zoom on the keyboard (nudges a manoeuvre node while one is up)'],
       ['Tab / Shift+Tab', 'cycle camera focus through every body'],
       ['C', 'track the ship'],
+      ['Shift+V', 'magnetic field lines: auto, on, off  (a fitted magnetometer sees farther, and more)'],
+      ['', 'on F2 they stand in 3D round the star or planet: drag to turn them'],
       ['', ''],
       ['SCREENS  (F1 flies; every other key takes the whole display)', ''],
       ['F1', 'Main view — press again to flip cockpit / exterior chase camera'],
@@ -29639,6 +30185,10 @@
       ['', 'on open ground without it writes the ship off at any speed'],
       ['', 'down it costs a third again in drag — free in vacuum, not in air'],
       ['', ''],
+      ['WINGS THAT FOLD  (Heron Heavy Shuttle, Enforcer, Syndicate Heavy, Corsair Runner)', ''],
+      ['Shift + Y', 'fold / open her wings, in flight, docked or landed  (also a button on F5)'],
+      ['', 'it changes her shape and nothing else: guns, drag and speed are the same'],
+      ['', ''],
       ['TRADE  (jump fuel is a commodity — reach depends where you buy it)', ''],
       ['M', 'open the trade console while docked'],
       ['↑ ↓ / ← →', 'select a commodity  ·  sell / buy one tonne'],
@@ -29721,6 +30271,13 @@
       ['', 'and less of its wind pushes you (Shift+5 balances)'],
       ['turn nose to the star', 'a storm\'s wind pushes a quarter as hard as beam-on;'],
       ['', 'the INTO THE WIND arrow on the HUD points the way'],
+      ['', ''],
+      ['THE FTL RADIO', ''],
+      ['E', 'at the set in your radio room: letters, and calls to any star'],
+      ['M', 'on one of your own ships in the call list: write to her'],
+      ['', 'orders by letter or by call: come to me, make for a port, stand down, hold'],
+      ['', 'to another star an order takes seconds to arrive; a Fleet FTL set or a'],
+      ['', 'Command FTL array (a shipyard, UTILITY) is quicker'],
       ['', ''],
       ['F11', 'full screen (in the desktop build)'],
       ['click a panel', 'change what that screen shows'],
@@ -29915,6 +30472,11 @@
    *
    * Used by draw() as well, which must divide by the same number it
    * multiplied by or the whole frame is drawn at the wrong size. */
+  /* The star view's pointer, the same way (2026-12-24). */
+  function svMouse(type, e) {
+    var cr = canvas.getBoundingClientRect();
+    global.StarViewer.mouse(type, e.clientX - cr.left, e.clientY - cr.top, e.deltaY || 0);
+  }
   /* The designer's pointer, in the canvas's CSS pixels (what it draws in). */
   function designerMouse(type, e) {
     var cr = canvas.getBoundingClientRect(), ps = pixelScale();
@@ -29954,11 +30516,12 @@
     /* Hand the screens module everything it is allowed to touch. One call,
      * one object, and the dependency points one way: screens.js never
      * reaches back into this file. */
+    if (global.StarViewer) global.StarViewer.bind({ G: G, hot: hot, systemFor: systemFor, say: say });
     global.Screens.bind({
       G: G,
       say: say, selectPanel: selectPanel, hot: hot,
       navList: navList, navTargetState: navTargetState, navMark: navMark,
-      jettison: jettison, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
+      jettison: jettison, toggleWings: toggleWings, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,
@@ -30093,6 +30656,9 @@
         /* The designer has the screen while it is open, unless you are
          * walking the plan it made (Walk it). */
         if (G.designer && !G.walk && global.Designer) { global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
+        /* So does the star view (starviewer.js): it draws the star itself,
+         * through the world layer, and the world is paused behind it. */
+        if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt); requestAnimationFrame(frame); return; }
         update(dt);
         syncPointerLock(false);
         draw();
@@ -30204,6 +30770,8 @@
    * shots at 45 m and 813 m were the same GL picture, and the ship missing
    * from them was the probe, not the game. */
   G.step = function (dt) {
+    /* The star view as frame() runs it: paused world, its own drawing. */
+    if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt || 0.016); return; }
     update(dt || 0.016); draw();
     glFlush();
   };
