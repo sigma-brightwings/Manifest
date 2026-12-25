@@ -25772,7 +25772,7 @@
   function dropRideRail() {
     var k = rideRail && rideRail.kit, GLW = global.GLWorld;
     if (k && GLW && GLW.releaseMesh) {
-      [k.track, k.deck, k.bogie, k.jacks].concat(k.stretches.map(function (s) { return s.arms; })).forEach(function (m) { if (m) GLW.releaseMesh(m); });
+      [k.track, k.deck, k.bogie, k.jacks, k.arm].concat(k.stretches.map(function (s) { return s.arms; })).forEach(function (m) { if (m) GLW.releaseMesh(m); });
     }
     rideRail = null;
   }

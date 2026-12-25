@@ -20,8 +20,8 @@
  *   THE CARRIAGE under her feet the whole way: a level deck with hazard
  *   edges, on a bogie on the track, with an arm out to each guide between
  *   them. It waits where she sets down in the bay, on the bay's stand or on
- *   its own legs, takes her from there, and is under her until she is on her
- *   stand.
+ *   its own legs, or an arm from the stand, takes her from there, and is
+ *   under her until she is on her stand.
  *
  * NOTHING HERE DECIDES WHERE SHE GOES. The way is read off the ride itself
  * (Sim.rideWay), so it is under her whatever the ride becomes, and a change
@@ -471,6 +471,25 @@
     });
     return { v: m.v.map(function (p) { return [p[0] / R, p[1] / R, p[2] / R]; }), f: m.f, c: m.c, drop: drop, noAccent: true };
   }
+  /* An arm out from the bay's stand to the carriage, where there is no floor
+   * for its legs: two box beams with a lattice between, all of it under her
+   * feet. `to`: from the carriage to the stand's kerb, m; built off the kerb. */
+  function arm(kit, to) {
+    var m = mesh(), R = kit.radius, L = Math.hypot(to[0], to[1]), top = SKIN - DECK_T, n = Math.max(1, Math.round(L / 6)), i;
+    if (L > 0.5) {
+      var d = [-to[0] / L, -to[1] / L, 0], s = [d[1], -d[0], 0], w = Math.min(kit.hl, kit.hw) * 0.7;
+      var P = function (a, e) { return [d[0] * a + s[0] * e * w, d[1] * a + s[1] * e * w, 0]; };
+      [-1, 1].forEach(function (e) {
+        bar(m, P(-1.5, e), P(L, e), s, 0.7, 1.3, top, STEEL);
+        bar(m, P(-0.4, e), P(0.8, e), s, 1.1, 1.7, top + 0.05, YEL);
+      });
+      for (i = 0; i < n; i++) {
+        var a = L * i / n, b = L * (i + 1) / n, z = mad([0, 0, 0], [0, 0, 1], top - 0.65);
+        strut(m, sub(P(a, i % 2 ? 1 : -1), mad([0, 0, 0], z, -1)), sub(P(b, i % 2 ? -1 : 1), mad([0, 0, 0], z, -1)), 0.35, DARK);
+      }
+    }
+    return { v: m.v.map(function (p) { return [p[0] / R, p[1] / R, p[2] / R]; }), f: m.f, c: m.c, noAccent: true };
+  }
   function along(P, t) {
     var L = [], tot = 0, i;
     for (i = 1; i < P.length; i++) { L.push(len(sub(P[i], P[i - 1]))); tot += L[i - 1]; }
@@ -495,7 +514,7 @@
     return { p: here, dir: on ? flat(best.d) : null, stretch: on ? best.s : null, onTrack: !!on };
   }
 
-  global.BerthRail = { build: build, buildJob: buildJob, jacks: jacks, at: at, stretches: stretches, simplify: simplify,
+  global.BerthRail = { build: build, buildJob: buildJob, jacks: jacks, arm: arm, at: at, stretches: stretches, simplify: simplify,
                        UNDER: UNDER, RAIL_TOP: RAIL_TOP, SKIN: SKIN, STEEP: STEEP };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.BerthRail;
 })(typeof window !== 'undefined' ? window : globalThis);

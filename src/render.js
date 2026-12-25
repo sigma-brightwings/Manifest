@@ -13171,15 +13171,17 @@
     return best;
   }
   var CAR_REACH_M = 30, CAR_NEAR_M = 12;
-  /* Whether the bay's stand is under where the carriage waits: the plate she
-   * is put down on, by the rail or by hand (Sim.landingMark). It is away
-   * where it would be in her way (standAway), and then there is nothing. */
-  function standUnder(kit, radiusKm) {
-    var R = radiusKm * 1000, h = kit.home;
-    return STANDS_DRAWN.some(function (S) {
-      var x = h[0] / R - S.o[0], y = h[1] / R - S.o[1];
-      return Math.abs(S.o[2] * R - h[2]) < 0.7 && Math.abs(x * S.f[0] + y * S.f[1]) < S.a && Math.abs(x * S.r[0] + y * S.r[1]) < S.b;
+  /* The nearest stand level with it: how far outside its kerb the carriage
+   * waits, m (`gap`, nothing or less for on it), and the way to there. */
+  function standBy(kit, radiusKm) {
+    var R = radiusKm * 1000, h = kit.home, best = null;
+    STANDS_DRAWN.forEach(function (S) {
+      if (Math.abs(S.o[2] * R - h[2]) >= 0.7) return;
+      var x = h[0] / R - S.o[0], y = h[1] / R - S.o[1], a = (x * S.f[0] + y * S.f[1]) * R, b = (x * S.r[0] + y * S.r[1]) * R;
+      var da = a - Math.max(-S.a * R, Math.min(S.a * R, a)), db = b - Math.max(-S.b * R, Math.min(S.b * R, b)), g = Math.hypot(da, db);
+      if (!best || g < best.gap) best = { gap: g, to: [-(S.f[0] * da + S.r[0] * db), -(S.f[1] * da + S.r[1] * db), 0] };
     });
+    return best;
   }
   /* And where there is neither, the bay's own floor: she is put down in the
    * middle of a heavy bay, and its stand can be to one side of that so that
@@ -13190,6 +13192,23 @@
     return hit ? 0.5 - hit.t * (FLOOR_REACH_M + 0.5) : null;
   }
   var FLOOR_REACH_M = 60;
+  /* WHAT IT WAITS ON, wherever she is: { low, arm }. The bay's stand; in a
+   * bay that is itself the head of a lift, where the stand is away while the
+   * lift is in use, the car; the floor, on its jacks; or, in a bay with no
+   * floor in reach (every cylinder's, most skimmers'), an arm from the stand.
+   * Null for none of them. */
+  var ARM_REACH_M = 70;
+  function waitsOn(kit, at, radiusKm) {
+    var by = standBy(kit, radiusKm), low;
+    if (by && by.gap <= 0) return { low: 0 };
+    low = carUnder(at, radiusKm);
+    if (low === null) {
+      if (kit.floor === undefined) kit.floor = floorUnder(kit, radiusKm);
+      low = kit.floor;
+    }
+    return low !== null ? { low: low } : by && by.gap < ARM_REACH_M ? { low: 0, arm: by.to } : null;
+  }
+  var PUT_AWAY_M = 30;             // she is this far along when its legs, or its arm, are in
   /* The track where it was built, and the carriage under her feet: `feet` in
    * metres in the station's frame, `nose` her heading there, `out` while she
    * is still beyond the doors. Station parts, so they are painted in her
@@ -13221,17 +13240,14 @@
       kit.carHeld = typeof was === 'number' && kit.car !== null && kit.car > -CAR_NEAR_M && Math.abs(kit.car - was) < 0.002;
     }
     var low = lift && !out ? kit.car : null;
-    /* WAITING FOR HER, on whatever is there to stand on: the bay's stand;
-     * in a bay that is itself the head of a lift, where the stand is away
-     * while the lift is in use, the car; or the floor, on its jacks. */
-    if (out) {
-      low = standUnder(kit, radiusKm) ? 0 : carUnder(here, radiusKm);
-      if (low === null) {
-        if (kit.floor === undefined) kit.floor = floorUnder(kit, radiusKm);
-        low = kit.floor;
-      }
-      if (low === null) return;
-      nose = kit.nose;
+    /* WAITING FOR HER, and the first metres of the way: the legs or the arm
+     * are drawn in as it goes, and put out again as it comes back. */
+    var h = kit.home, far = Math.hypot(feet[0] - h[0], feet[1] - h[1], feet[2] - h[2]), arm = null;
+    if (out || (!lift && far < PUT_AWAY_M)) {
+      var on = waitsOn(kit, shiftFrame(frame, h[0] / R, h[1] / R, h[2] / R, radiusKm), radiusKm), k = out ? 1 : 1 - far / PUT_AWAY_M;
+      if (out && !on) return;
+      if (on) { low = on.low < 0 ? on.low * k : on.low; if (on.arm) arm = [on.arm[0] * k, on.arm[1] * k, on.arm]; }
+      if (out) nose = kit.nose;
     }
     if (low > 0.02) here = shiftFrame(here, 0, 0, Math.min(low, 0.6) / R, radiusKm);
     paintPart(ctx, cam, turned(nose), kit.deck, radiusKm, sunDir, tint);
@@ -13241,6 +13257,16 @@
         kit.jacks = global.BerthRail.jacks(kit, -low);
       }
       paintPart(ctx, cam, turned(nose), kit.jacks, radiusKm, sunDir, tint);
+    }
+    /* From the stand, not from the carriage: it is what stays. */
+    if (arm) {
+      var full = arm[2], key = arm[0].toFixed(1) + ',' + arm[1].toFixed(1);
+      if (!kit.arm || kit.arm.key !== key) {
+        if (kit.arm && global.GLWorld.releaseMesh) global.GLWorld.releaseMesh(kit.arm);
+        kit.arm = global.BerthRail.arm(kit, arm);
+        kit.arm.key = key;
+      }
+      paintPart(ctx, cam, shiftFrame(frame, (h[0] + full[0]) / R, (h[1] + full[1]) / R, h[2] / R, radiusKm), kit.arm, radiusKm, sunDir, tint);
     }
     /* On the track it is on its bogie; on a climb, between its guides; on a
      * lift, a stand or a door's line, on what is under it. */
