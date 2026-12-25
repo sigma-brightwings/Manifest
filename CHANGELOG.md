@@ -74,6 +74,46 @@ changes here; this is `test/berths.test.js` only.
   by centimetres. The test names it, so a second one fails.
 - **Saves:** unaffected.
 
+### Changed (2026-12-24, a berth's number on its doors, and no windows on them)
+
+Astra: "when approaching the doors that open on a station, sometimes we get
+like windows just popping into existence when you get close enough. There
+should not be windows on the doors that open. There should be a like large
+sort of stenciled berth number or berth number and its corresponding ship
+size." And: "It should still have the yellow and black caution striping and
+retain its shape. But the like little glowing window panels should only really
+exist in places where it would logically be."
+
+- **Station doors carry their berth number and size in big stencil letters**:
+  `BERTH 3 | L`, the number on one half and the size on the other, on the
+  outside and on the inside. Every opening door of every station design has it.
+  The number is the one the stand's board, the lift panel and the signs on foot
+  already use; the size is the berth's own, `L` or `S/M`. It is painted on the
+  leaf, so it slides with it, and it is there from as far off as the door is.
+- **Most stations have one way in from space, the heavy bay's doors**, and the
+  small berths are reached through it. So those doors have a second, smaller
+  line: `1 2 5 6 | S/M`. Where two heavy berths share a door they share the big
+  line: `BERTHS 3 4 | L`. A pad port's surface doors list the berths below them.
+- White on dark plate, black on gold and on pale plate, worked out for the
+  Syndicate's and the fleet's liveries too. Doors keep their shape, their gold
+  and their caution stripes; the letters are laid clear of the seam.
+- **The painted window rows are gone from stations.** They were a pattern in the
+  surface shader (2026-11-10), put on every upright outside wall a station had,
+  her doors, tanks and hung cargo included, and faded in at a few hundred
+  metres: the popping. The windows a station shows now are the ones modelled
+  into a room: galleries and lounges, the hub, crew quarters, control cabs and
+  towers. Those are geometry and show at any distance. On the ground, a pad or
+  runway port's own buildings and its town keep their rows; its doors do not.
+- On foot, a berth's title gives its real size. Every one used to say `L`.
+- This replaces September's glowing `BAY` and number, which only the inside of
+  a door had.
+- **Cost:** the letters are cut once, when a station's doors are first split from
+  its hull (about 5% on top of that work), and draw as a thousand or two flat
+  triangles, under seven thousand on the largest yard. The shader does less than
+  it did. Not yet run on the Crawler.
+- **Saves:** unaffected. No random draw is made or moved.
+- **Tests:** `test/doorstencil.test.js`, in the view group, over every model.
+
 ### Added (2026-12-24, orders by mail, "come to me", and better FTL radios)
 
 Astra: "using the FTL radio you can send messages to your other ships", "a
