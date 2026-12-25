@@ -40,6 +40,32 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-24, room to pass a docked L ship)
+
+Astra's rule: ships using a station's L-size bay entrance can always get past
+an L-size ship that is docked in it.
+
+- A heavy bay that other berths are reached through has its own berth to one
+  side of the way through: the hull, the stand, the number board and the green
+  outline with it. She stood in the middle, on the lift at every ring and
+  across the corridor everywhere else. The lane beside her is wide enough for
+  the widest hull that rides it (the Tanker, 41 m) with 10 m to spare, and at a
+  ring she is off the platform altogether, which used to be under her.
+- Measured on 95 heavy bays over ten systems: 91 have the room, 70 to 320 m
+  to the side and up to 470 m at the rings. At 20 of those it is room for a
+  Meridian or a Leviathan and a squeeze for the Capital. Four do not (a small spine, a
+  small yard's two, one large cylinder), and there she stands where she did.
+- She stands on the floor that is drawn there, found anew where it steps up or
+  down, and has room to be turned every way, not only the six the search first
+  asked about. Where the middle took the Carrier, the new place is one that
+  takes her too if there is one.
+- Ships bound for a small berth go through the middle as before.
+- A heavy ship leaves such a bay on the rail, where a plain undock used to push
+  her straight out from her stand.
+
+**Saves:** nothing stored changes. A ship docked in a heavy bay is standing to
+one side of it the next time the game is loaded.
+
 ### Added (2026-12-24, off the rail at the top of the lift, and a place to land)
 
 Astra's design: a pilot can take the ship off the rail once the elevator has

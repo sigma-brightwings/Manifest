@@ -12494,9 +12494,27 @@
     }
   }
 
+  /* The berths of this station that stand to one side, for the drawing, which
+   * knows a model and a size but not the station: asked for by the caller
+   * that does, before the station is drawn. */
+  var LAID = {};
+  function standsOf(port) {
+    var S = global.Sim, G2 = global.Gen;
+    if (!S || !S.layBy || !port || port.surface || port.seaPlatform) return;
+    var role = portModelFor(port), n = Math.max(1, G2.bayGeometry(port).berths), rk = (port.radius || 1).toFixed(4);
+    if (LAID[role + rk]) return;
+    /* Not until they are known: working them out is not for a drawn frame. */
+    for (var j = 0; j < n; j++) if (!S.layByReady(port, j) && S.warmingTransfers && S.warmingTransfers(port)) return;
+    LAID[role + rk] = true;
+    for (var i = 0; i < n; i++) LAID[role + '#' + i + '#' + rk] = S.layBy(port, i);
+  }
   function berthDressing(role, berth, radiusKm) {
     if (!(radiusKm > 0)) return null;
-    var key = role + '#' + berth + '#' + radiusKm.toFixed(4);
+    /* Where the bay's berth is to one side of the way through it (Sim.layBy,
+     * 2026-12-24), so is its stand. In the key, because the answer is not
+     * there until somebody has asked for this station's (standsOf). */
+    var by = LAID[role + '#' + berth + '#' + radiusKm.toFixed(4)] || null;
+    var key = role + '#' + berth + '#' + radiusKm.toFixed(4) + (by ? '#aside' : '');
     if (DRESS[key] !== undefined) return DRESS[key];
 
     var lib = libPort(role);
@@ -12539,7 +12557,8 @@
     /* Where her stand was moved in to, off a high wall door (berthStandIn):
      * the stand goes with her, onto the hall floor. */
     var sIn = berthStandIn(role, k);
-    var o = [bx.mid[0] + (sIn ? sIn[0] : 0), bx.mid[1] + (sIn ? sIn[1] : 0), deck + lift];
+    var o = [bx.mid[0] + (sIn ? sIn[0] : 0) + (by ? by.x : 0), bx.mid[1] + (sIn ? sIn[1] : 0) + (by ? by.y : 0),
+             deck + lift + (by ? by.z : 0)];
     /* ON A TILTED BAY'S LEVEL PAD (levelPads, 2026-11-04): square to the
      * pad, which is level - the bay's own normal there points 30-60 degrees
      * up or down, and the stand built along it was a tilted plate. */
@@ -12891,8 +12910,8 @@
      * with the bay on it, and is no shaft under the plate. */
     m.overCar = null;
     ((global.PortLib && global.PortLib[role] && global.PortLib[role].cars) || []).forEach(function (c) {
-      if (!c.carriage && c.min && c.max && bx.mid[0] > c.min[0] && bx.mid[0] < c.max[0] &&
-          bx.mid[1] > c.min[1] && bx.mid[1] < c.max[1]) m.overCar = c.node;
+      if (!c.carriage && c.min && c.max && o[0] > c.min[0] && o[0] < c.max[0] &&
+          o[1] > c.min[1] && o[1] < c.max[1]) m.overCar = c.node;
     });
     /* And the berth whose own outer doors it stands on, or null. */
     m.onDoorsOf = onDoors ? k : null;
@@ -13697,6 +13716,33 @@
     }
     DECK[key] = z;
     return z;
+  }
+  /* How far under a point the floor drawn there is, in radii, or null: the
+   * shell and the interior's own laid floors, which the solid hull leaves out
+   * (Sim.layBy, 2026-12-24). A walk over every face, for a search and not for
+   * a frame. */
+  function floorUnder(role, x, y, z) {
+    var lib = libPort(role), best = null;
+    if (!lib) return null;
+    [lib.shell, lib.interior].forEach(function (m) {
+      if (!m || !m.f) return;
+      for (var i = 0; i < m.f.length; i++) {
+        var t = m.f[i], a = m.v[t[0]];
+        for (var j = 1; j + 1 < t.length; j++) {
+          var b = m.v[t[j]], c = m.v[t[j + 1]];
+          if ((a[0] < x && b[0] < x && c[0] < x) || (a[0] > x && b[0] > x && c[0] > x) ||
+              (a[1] < y && b[1] < y && c[1] < y) || (a[1] > y && b[1] > y && c[1] > y)) continue;
+          var d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+          if (Math.abs(d) < 1e-14) continue;
+          var u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d;
+          var w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d;
+          if (u < 0 || w < 0 || u + w > 1) continue;
+          var h = z - (a[2] + u * (b[2] - a[2]) + w * (c[2] - a[2]));
+          if (h > 0 && (best === null || h < best)) best = h;
+        }
+      }
+    });
+    return best;
   }
   /* How far the stand of a high wall door is moved in from its box (see
    * berthDeckJob), [dx, dy] in radii, or null for every other berth. */
@@ -24588,7 +24634,7 @@
     drawStationModel: drawStationModel,
     drawSeaDomes: drawSeaDomes, seaPlatformMesh: seaPlatformMesh, seaPetalMesh: seaPetalMesh, seaPosts: seaPosts,
     seaDomeUse: seaDomeUse, SEA_DOME_FULL: SEA_DOME_FULL, SEA_DRUM_KM: SEA_DRUM_KM, SEA_PETALS: SEA_PETALS, SEA_PETAL_OPEN: SEA_PETAL_OPEN, SEA_MESH_SCALE: SEA_MESH_SCALE,
-    berthDressing: berthDressing, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
+    berthDressing: berthDressing, standsOf: standsOf, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
     ADS: ADS, AD_SECONDS: AD_SECONDS,
     drawPortDressing: drawPortDressing,
     drawStationLights: drawStationLights,
@@ -24699,7 +24745,7 @@
     routeLegClear: routeLegClear,
     routeLegClearOffSeat: routeLegClearOffSeat,
     axialRouteJob: axialRouteJob, legAxial: legAxial,
-    berthDeck: berthDeck,
+    berthDeck: berthDeck, floorUnder: floorUnder,
     carriageFor: carriageFor,
     berthBoom: berthBoom,
     boomLimit: boomLimit,

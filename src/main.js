@@ -11469,6 +11469,19 @@
    * that. */
   var BOOM_CAM_FRAC = 0.8;
 
+  /* How far from berth `k` along `dir` (the model's frame) to a wall, in
+   * radii: Render.boomLimit's table. Standing to one side of a heavy bay
+   * (Sim.layBy, 2026-12-24) she is not where that table was measured from,
+   * so there the wall is asked for from where she is. */
+  function wallFrom(port, k, dir) {
+    var role = Render.portModelFor(port), off = Gen.berthOffset(port, k);
+    if (!off || !off.lane || !Render.portSegmentHit) return Render.boomLimit(role, k, dir);
+    var REACH = 2, z = off.z + (Gen.bayGeometry(port).lift || 0);
+    var hit = Render.portSegmentHit(role, [off.x, off.y, z],
+      [off.x + dir[0] * REACH, off.y + dir[1] * REACH, z + dir[2] * REACH], { open: 0, inner: 0 });
+    return hit ? hit.t * REACH : Infinity;
+  }
+
   function clampCameraToThroat(port) {
     if (!G.cam) return;
 
@@ -11481,7 +11494,7 @@
       var basis = Sim.portBasis(port, G.sys, G.t);
       if (basis) {
         var dir = camBoomDir();                          // target -> eye
-        var d = Render.boomLimit(Render.portModelFor(port), currentBerth(),
+        var d = wallFrom(port, currentBerth(),
                                  [V.dot(dir, basis.east),
                                   V.dot(dir, basis.north),
                                   V.dot(dir, basis.up)]);
@@ -17558,7 +17571,7 @@
     if (!F || !F.pos || !F.right || !F.fwd || !ship.pos) return null;
     function model(v) { return [V.dot(v, basis.east), V.dot(v, basis.north), V.dot(v, basis.up)]; }
     function wallM(v) {
-      var d = Render.boomLimit(role, bi, model(v));
+      var d = wallFrom(port, bi, model(v));
       return isFinite(d) && d > 0 ? d * r / M : Infinity;
     }
     var hb = hs.hull || hs.box;
@@ -25525,6 +25538,7 @@
           }
           /* A sea platform's mesh is in kilometres (Render.seaPlatformMesh),
            * and its domes are drawn on their own hinges after it. */
+          if (Render.standsOf) Render.standsOf(b);
           Render.drawStationModel(ctx, cam, frame, b.seaPlatform ? Render.SEA_MESH_SCALE : b.radius, sun, model, b.color,
                                   stationDoors(b), indoors ? shipSection(b) : null);
           /* Where it has been shot (scars.js): from outside only. */

@@ -743,7 +743,7 @@
      * the throat — every civil yard's cradle frame, measured. A hatch in a
      * roof or a floor keeps its centre: the hull rises through its middle. */
     if (Math.abs(n[2]) < 0.5 && Gen.berthOffset && Gen.bayGeometry) {
-      var off = Gen.berthOffset(port, i);
+      var off = Gen.berthOffset(port, i, true);
       door[2] = off.z + (Gen.bayGeometry(port).lift || 0);
       /* Unless her stand is inside, on a floor below the door (a high wall
        * door, Render.berthStandIn, 2026-11-04): then the line in is through
@@ -878,7 +878,7 @@
     for (var i = 0; i < n; i++) {
       var ap = Gen.berthApertures ? Gen.berthApertures(port, i) : null;
       if (!ap || !ap.normal || typeof ap.gate !== 'number') continue;
-      var off = Gen.berthOffset(port, i);
+      var off = Gen.berthOffset(port, i, true);
       /* The doors are measured from the BOX'S middle (berthApertures), and
        * everything here walks from the STAND — see doorFromStand. */
       var shift = doorFromStand(ap, off.x, off.y, off.z);
@@ -950,7 +950,10 @@
         z = V.dot(rel, basis.up) / r;
 
     var sol = stationSolidity(port);
-    if (sol && R.solidityAt) return R.solidityAt(sol, x, y, z);
+    if (sol && R.solidityAt) {
+      var cell = R.solidityAt(sol, x, y, z);
+      return cell === R.SOLID_WALL && inLayBy(port, x, y, z) ? R.SOLID_IN : cell;
+    }
 
     /* NO MODEL TO VOXELISE — ports.js absent, or a station wearing nothing.
      * The constant table's hall is then the only room there is, and it is
@@ -5246,6 +5249,17 @@
         var cand = berthState(p, sys, t, bi);
         if (!cand) continue;
         var cd = V.dist(cand.pos, ship.pos);
+        /* Put down in the middle of a heavy bay whose own berth is to one
+         * side (layBy): that is where the lift takes her from, if hers is
+         * the berth behind it. */
+        if (cand.off && cand.off.lane) {
+          var lm = landingMark(ship, p), ln = cand.off.lane, o2 = cand.off;
+          if (lm && lm.lift && lm.at === bi) {
+            var mid = V.addScaled(V.addScaled(V.addScaled(cand.pos, cand.basis.east, (ln.x - o2.x) * r),
+                                  cand.basis.north, (ln.y - o2.y) * r), cand.basis.up, (ln.z - o2.z) * r);
+            cd = V.dist(mid, ship.pos);
+          }
+        }
         if (cd > bd) continue;
         bd = cd; berth = bi; bs = cand;
       }
@@ -7803,6 +7817,202 @@
     }
     return (RAIL_CLEAR[key] = ok);
   }
+
+  /* PAST A DOCKED L SHIP (2026-12-24). Astra's rule: ships using a
+   * station's L-size bay entrance can always get past an L-size ship that is
+   * docked in it.
+   *
+   * Most stations have one heavy bay, and it is the way in to every small
+   * berth behind it. A heavy hull was stood in the middle of it: on the lift
+   * at every ring, across the mouth of the corridor everywhere else, with the
+   * rail to the other berths going through her. So the bay's berth is moved
+   * to one side of the way through, and the way through is kept: a ship bound
+   * for a small berth still stops in the middle, for the lock and the lift,
+   * and the berth itself (hull, stand, number board, the outline to land on)
+   * is where nobody else goes.
+   *
+   * Measured, not chosen: the nearest place to the middle where a hull of
+   * LAY_HULLS' size is clear of the way through, stands clear of the walls
+   * with room to turn, and has a clear way in from the bay's own doors
+   * (railClears). The big one first, which is the Capital and the Crawler;
+   * where the bay is too tight for her, the ordinary heavy hull (Meridian,
+   * Leviathan). Null where neither has room, and the berth stays where it was.
+   * A function of the model and the station's size alone, so nothing is saved
+   * and a docked ship is stood aside the next time she is looked at. */
+  var LAY_HULLS = [{ w: 0.072, h: 0.063, l: 0.164, rise: 0 }, { w: 0.054, h: 0.025, l: 0.080, rise: 0 }];
+  var LAY_LANE = 0.0305;           // km each side of the way through: the Tanker's 41 m and 10 m clear
+  var LAY_STOP = 0.042;            // and round the stop in the middle, where a ship may turn: her corners and 10 m
+  var LAY_MAX = 0.34, LAY_STEP = 0.01;   // km from the middle
+  var LAY_LONGEST = { w: 0.098, h: 0.100, l: 0.300, rise: 0 };   // the Carrier: too long to be planned for, not to be shut out
+  var LAY_TRIES = 8;
+  var LAY_STEP_DOWN = 0.012;       // km up or down from the middle's deck: a step, not another floor
+  var LAY = {}, layCount = 0;
+  function layKey(port, i) {
+    var R = global.Render, Gen = global.Gen;
+    if (!port || port.surface || port.seaPlatform || !R || !R.portModelFor || !R.portSegmentHit || !Gen.berthRoute) return null;
+    var role = R.portModelFor(port);
+    if (!role || !global.PortLib || !global.PortLib[role]) return null;
+    return role + '#' + i + '#' + (port.radius || 1).toFixed(4);
+  }
+  function layBy(port, i) {
+    var key = layKey(port, i);
+    if (!key) return null;
+    if (LAY[key] !== undefined) return LAY[key];
+    var job = layByJob(port, i, key), s = job.next();
+    while (!s.done) s = job.next();
+    return s.value;
+  }
+  /* Known already, so asking costs nothing (warmTransfers works them out). */
+  function layByReady(port, i) {
+    var key = layKey(port, i);
+    return !key || LAY[key] !== undefined;
+  }
+  /* IS THIS THE FLOOR A HEAVY HULL IS STOOD ASIDE ON (2026-12-25), or the way
+   * across to it from the middle of the bay. The cells the rooms are drawn in
+   * (stationSolidAt) are as big as a hull, and one with the deck passing
+   * through it is metal from top to bottom: at a small ring she stood 24 m
+   * over the deck in what read as a wall, so the sky came back over her in
+   * the bay. The place was found by asking the art itself, which is finer. */
+  var LAY_ROOM_KM = 0.04;
+  function inLayBy(port, x, y, z) {
+    var Gen = global.Gen, r = port.radius || 1;
+    if (!Gen || !Gen.bayGeometry || !Gen.berthOffset) return false;
+    var g = Gen.bayGeometry(port), n = g ? g.berths : 0;
+    for (var i = 0; i < n; i++) {
+      var key = layKey(port, i), by = key ? LAY[key] : null;
+      if (!by) continue;
+      var m = Gen.berthOffset(port, i, true), L2 = by.x * by.x + by.y * by.y;
+      var up = z - (m.z + by.z + (g.lift || 0));
+      if (Math.abs(up) * r > LAY_ROOM_KM || !(L2 > 0)) continue;
+      var u = Math.max(0, Math.min(1, ((x - m.x) * by.x + (y - m.y) * by.y) / L2));
+      if (Math.hypot(x - m.x - by.x * u, y - m.y - by.y * u) * r < LAY_ROOM_KM) return true;
+    }
+    return false;
+  }
+  /* What was planned for this berth while a place was being tried in it. */
+  function forgetRail(port, i, role) {
+    var mine = port.id + '|' + role + '|' + port.radius + '|' + i + '|';
+    [RAIL_PLANS, RAIL_CLEAR].forEach(function (C) { for (var k in C) if (k.indexOf(mine) === 0) delete C[k]; });
+    delete LEGS_CACHE[port.id + '#' + i + '@' + role];
+  }
+  /* A slice at a time, for warmTransfers: a place tried, and a pause. LAY
+   * holds a place being tried only inside a slice, so nobody else sees one. */
+  function* layByJob(port, i, key) {
+    var Gen = global.Gen, small = [], n = Math.max(1, Gen.bayGeometry(port).berths);
+    for (var b = 0; b < n; b++) {
+      var rt = b === i ? null : Gen.berthRoute(port, b);
+      if (rt && rt.entry === i) small.push(b);
+    }
+    var got = null;
+    if (small.length && !Gen.berthRoute(port, i) && !standInOf(port, i)) got = yield* findLayBy(port, i, key, small);
+    if (++layCount > 400) { LAY = {}; layCount = 1; }
+    return (LAY[key] = got);
+  }
+  function* findLayBy(port, i, key, small) {
+    var R = global.Render, Gen = global.Gen, r = port.radius || 1, role = R.portModelFor(port);
+    var off = Gen.berthOffset(port, i, true), path = orbitalPath(port, i, true);
+    if (!off || !path || path.length !== 5) return null;
+    var st = path[3], thr = path[2], f = berthFacing(LEVEL_BASIS, off), fl = Math.sqrt(f.x * f.x + f.y * f.y);
+    if (!(fl > 0.05)) return null;
+    var c = f.x / fl, s = f.y / fl, a0 = Math.atan2(s, c), shut = { open: 0, inner: 0 };
+    /* The way through, in km from the middle, every few metres of it: in from
+     * the doors, and on to each berth as the rail goes, round what stands in
+     * the way (clearTransfer) and not as the art drew it. */
+    var lane = [], legs = [[thr]];
+    for (var b = 0; b < small.length; b++) {
+      var p10 = arrivalPath(port, small[b]);
+      if (p10 && p10.length === 10) legs.push([p10[6], p10[7]].concat(p10.through || [], [p10[9]]));
+      yield 0;
+    }
+    legs.forEach(function (v) {
+      var p = st;
+      v.forEach(function (q) {
+        var d = [(q.x - p.x) * r, (q.y - p.y) * r, (q.z - p.z) * r];
+        var m = Math.ceil(Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) / 0.006) || 1;
+        for (var k = 0; k <= m; k++) {
+          var e = [(p.x - st.x) * r + d[0] * k / m, (p.y - st.y) * r + d[1] * k / m, (p.z - st.z) * r + d[2] * k / m];
+          if (Math.abs(e[0]) < 0.8 && Math.abs(e[1]) < 0.8 && Math.abs(e[2]) < 0.1) lane.push(e);
+        }
+        p = q;
+      });
+    });
+    /* OFF THE LIFT, all of her. A ring's platform is 340 to 840 m across and
+     * goes down with whatever is standing on it. */
+    var ride = liftRide(port, st), box = null;
+    ((ride && global.PortLib[role].cars) || []).forEach(function (q) { if (q.node === ride.node) box = q; });
+    var onCar = function (at, H) {
+      if (!box) return false;
+      var g = 0.008 / r;
+      return [[0, 0], [0.5, 0.5], [0.5, -0.5], [-0.5, 0.5], [-0.5, -0.5]].some(function (u) {
+        var x = at.x + (c * u[0] * H.l - s * u[1] * H.w) / r, y = at.y + (s * u[0] * H.l + c * u[1] * H.w) / r;
+        return x > box.min[0] - g && x < box.max[0] + g && y > box.min[1] - g && y < box.max[1] + g;
+      });
+    };
+    /* How far down the floor is that is DRAWN there, straight under a point:
+     * the highest of what is under her middle and her ends, so a stand is
+     * never sunk in it. Not portSegmentHit: that asks the solid hull, and a
+     * bay's laid floor is its interior's, 6 to 18 m over the hull's own. */
+    var DROP = 0.12;
+    var deckUnder = function (at, half) {
+      var best = null;
+      [0, half, -half].forEach(function (u) {
+        var q = R.floorUnder(role, at.x + c * u / r, at.y + s * u / r, at.z);
+        if (q !== null && q * r < DROP && (best === null || q * r < best)) best = q * r;
+      });
+      return best;
+    };
+    /* In the middle the stand's own deck (berthDeck), which at a ring is the
+     * top of the lift. */
+    var dk0 = R.berthDeck ? R.berthDeck(role, i) : null, down0 = typeof dk0 === 'number' ? (st.z - dk0) * r : null;
+    /* Could the longest hull ride in to the middle? (LAY is empty here, so
+     * this asks about the berth where it always was.) */
+    LAY[key] = null;
+    var longFits = railClears(port, i, LAY_LONGEST), second = null, tries = 0;
+    delete LAY[key];
+    forgetRail(port, i, role);
+    yield 0;
+    var ways = off.vertical ? [[-s, c], [s, -c], [c, s], [-c, -s]] : [[-s, c], [s, -c]];
+    for (var hi = 0; hi < LAY_HULLS.length; hi++) {
+      var H = LAY_HULLS[hi], most = LAY_MAX, from = LAY_STEP * 4;
+      if (box) { from = Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1]) * r / 2; most += from; }
+      for (var d = from; d <= most + 1e-9; d += LAY_STEP) for (var w = 0; w < ways.length; w++) {
+        var dx = ways[w][0] * d, dy = ways[w][1] * d, clear = true;
+        for (var q = 0; q < lane.length && clear; q++) {
+          var x = lane[q][0] - dx, y = lane[q][1] - dy;
+          var al = Math.max(0, Math.abs(x * c + y * s) - H.l / 2), ac = Math.max(0, Math.abs(x * s - y * c) - H.w / 2);
+          var stop = lane[q][0] * lane[q][0] + lane[q][1] * lane[q][1] < 1e-8;
+          if (Math.sqrt(al * al + ac * ac) < (stop ? LAY_STOP : LAY_LANE)) clear = false;
+        }
+        if (!clear) continue;
+        var at = { x: st.x + dx / r, y: st.y + dy / r, z: st.z };
+        if (onCar(at, H) || R.portSegmentHit(role, [st.x, st.y, st.z], [at.x, at.y, at.z], shut)) continue;
+        /* All the way round: her bow is narrower than her stern, so a heading and
+         * its opposite are two questions. */
+        for (var k2 = 0; k2 < 12 && clear; k2++) if (outlineHits(role, at, a0 + k2 * Math.PI / 6, H, r, shut)) clear = false;
+        if (!clear) continue;
+        /* On the floor, which may be a step up or down from the middle's;
+         * a floor a long way down is a hole beside the bay, not a berth. */
+        var down = down0 !== null ? deckUnder(at, H.l / 2) : null;
+        if (down !== null) {
+          if (Math.abs(down - down0) > LAY_STEP_DOWN) continue;
+          at.z -= (down - down0) / r;
+        }
+        yield 0;
+        var place = { x: at.x - st.x, y: at.y - st.y, z: at.z - st.z, km: d, hull: hi };
+        forgetRail(port, i, role);
+        LAY[key] = place;
+        var ok = railClears(port, i, H), longToo = ok && (!longFits || railClears(port, i, LAY_LONGEST));
+        delete LAY[key];
+        forgetRail(port, i, role);
+        if (longToo) return place;
+        /* Room to stand, but the Carrier could get to the middle and could
+         * not get here: look a little further for a place that takes both. */
+        if (ok && !second) second = place;
+        if (ok && ++tries >= LAY_TRIES) return second;
+      }
+    }
+    return second;
+  }
   /* Her own doors stand open for her; every other one is shut. */
   function railDoors(port, berth, path) {
     var Gen = global.Gen, ent = path.entry, through = typeof ent === 'number' && Gen.berthApertures;
@@ -8835,6 +9045,10 @@
    * here is stored in a save. */
   var warm = { sys: null, queue: null, job: null, done: 0 };
   var transferStats = { cold: 0, coldMs: 0, warmed: 0, warmMs: 0, slices: 0, worstSliceMs: 0, worstPrepMs: 0 };
+  /* Still being worked out for this station. */
+  function warmingTransfers(port) {
+    return !!(warm.job && warm.job.port === port) || (warm.queue || []).some(function (w) { return w.port === port; });
+  }
   function warmTransfers(sys, budgetMs, near) {   // near: a port to route first
     var R = global.Render, Gen = global.Gen;
     if (!sys || !R || !R.clearRouteJob || !R.portModelFor || !Gen || !Gen.berthRoute) return 0;
@@ -8852,7 +9066,15 @@
         var nb = Math.max(1, Gen.bayGeometry(p).berths || 1);
         /* A direct berth needs only its deck found; a routed one, the
          * decks and then the route. */
-        for (var i = 0; i < nb; i++) warm.queue.push({ port: p, berth: i, routed: !!Gen.berthRoute(p, i) });
+        var entries = {};
+        for (var i = 0; i < nb; i++) {
+          var rt0 = Gen.berthRoute(p, i);
+          warm.queue.push({ port: p, berth: i, routed: !!rt0 });
+          if (rt0) entries[rt0.entry] = true;
+        }
+        /* And, knowing the ways through a heavy bay, where in it its own
+         * berth is (layBy). */
+        for (var ent in entries) warm.queue.push({ port: p, berth: +ent, lay: true });
       });
     }
     var t0 = nowMs(), budget = budgetMs > 0 ? budgetMs : 3, did = 0;
@@ -8882,6 +9104,10 @@
         });
         if (need >= 0) { warm.job = { key: null, kind: 'deck ' + role + ' b' + need, gen: R.berthDeckJob(role, need), ms: 0 }; break; }
         warm.queue.shift();
+        if (w.lay && !layByReady(w.port, w.berth)) {
+          warm.job = { key: null, kind: 'lay-by ' + role + ' b' + w.berth, gen: layByJob(w.port, w.berth, layKey(w.port, w.berth)), port: w.port, ms: 0 };
+          break;
+        }
         if (!w.routed) continue;
         deferTransfer = {};
         try { orbitalPath(w.port, w.berth); } finally { var d = deferTransfer; deferTransfer = null; }
@@ -8923,10 +9149,12 @@
    * the hatch describes: hold off the hub face, then in and across to a
    * stand in a single move. Gen.stationBay owns that geometry and this
    * reads it rather than repeating any of it. */
-  function orbitalPath(port, berth) {
+  /* `lane`: to the middle of a heavy bay, for a ship going on through it to
+   * another berth, and not to the bay's own (layBy). */
+  function orbitalPath(port, berth, lane) {
     var Gen = global.Gen;
     var g = Gen.bayGeometry(port);
-    var off = Gen.berthOffset(port, berth || 0);
+    var off = Gen.berthOffset(port, berth || 0, !!lane);
     var z = off.z + g.lift;
     var ap = Gen.berthApertures ? Gen.berthApertures(port, berth || 0) : null;
 
@@ -8939,7 +9167,7 @@
      * through a gate that had not opened yet. */
     var route = Gen.berthRoute ? Gen.berthRoute(port, berth || 0) : null;
     if (route) {
-      var outer = orbitalPath(port, route.entry);
+      var outer = orbitalPath(port, route.entry, true);
       if (outer && outer.length === 5) {
         /* Ten slots for ORBITAL_ROUTED_LEGS' nine legs (leg k runs slot k
          * to slot k+1): hold, gate, gate; the L stand three times (arrive,
@@ -9863,7 +10091,7 @@
     var mine = clearedBerth(ship, port);
     if (MARK_MEMO.mark) return MARK_MEMO.mark;
     var via = Gen.berthRoute ? Gen.berthRoute(port, mine) : null, at = via ? via.entry : mine;
-    var off = Gen.berthOffset(port, at), g = Gen.bayGeometry(port), hull = railHull(ship, port);
+    var off = Gen.berthOffset(port, at, !!via), g = Gen.bayGeometry(port), hull = railHull(ship, port);
     if (!off || !g) return null;
     /* Nose the way she goes next: along the rail from there, or the way she
      * will be parked. */
@@ -10634,7 +10862,10 @@
      * lets go when the outer doors are back (stepArrival's `toPad`). A
      * plain undock from such a berth is the push it always was. */
     var pathO = (!target.surface && !target.seaPlatform) ? arrivalPath(target, bR) : null;
-    if (pathO && (pathO.through || (opts && opts.transfer)) && pathO.length === ORBITAL_LEGS.length) {
+    /* So does one stood to one side of a heavy bay (layBy): straight out from
+     * there is not through the middle of its doors. */
+    var asideO = pathO && global.Gen.berthOffset(target, bR).lane;
+    if (pathO && (pathO.through || asideO || (opts && opts.transfer)) && pathO.length === ORBITAL_LEGS.length) {
       ship.docked = null;
       ship.dockOffset = null;
       ship.departed = { port: target.id, berth: bR };
@@ -11966,7 +12197,7 @@
     stationDoorState: stationDoorState,
     checkStationImpact: checkStationImpact, checkHullImpact: checkHullImpact,
     stationSolidity: stationSolidity,
-    warmTransfers: warmTransfers, transferStats: transferStats,
+    warmTransfers: warmTransfers, warmingTransfers: warmingTransfers, transferStats: transferStats,
     /* For a test that wants a berth routed cold and then warmed. */
     forgetTransfers: function (port) {
       Object.keys(TRANSFER_CACHE).forEach(function (k) { if (k.indexOf(port.id + '#') === 0) delete TRANSFER_CACHE[k]; });
@@ -11980,6 +12211,7 @@
     berthFacing: berthFacing,
     assignBerth: assignBerth,
     hullBox: hullBox, berthBoxes: berthBoxes, boxFits: boxFits, berthFitsHull: berthFitsHull,
+    layBy: layBy, layByReady: layByReady,
     berthRoom: berthRoom,
     padCapture: padCapture,
     landingDamage: landingDamage,
