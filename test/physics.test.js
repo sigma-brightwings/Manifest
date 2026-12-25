@@ -1522,8 +1522,8 @@ section('the arrival rail');
     check('facing the same way, too', V.dot(sEnd.fwd, sSnap.fwd) > 0.999,
           'dot ' + V.dot(sEnd.fwd, sSnap.fwd).toFixed(5));
 
-    /* AND SHE GOES IN NOSE FIRST (2026-12-24, Astra: "the nose of the ship is
-     * pointed in the direction of travel, while on the rail"). This held the
+    /* AND SHE GOES IN NOSE FIRST (2026-12-24, Astra's design: on the rail
+     * she faces the way she is travelling). This held the
      * opposite - drawn in stern first, never turned - and what it was
      * guarding still is: she has finished coming round before the rail ends,
      * so there is no rotation left for dockShip to snap (the check above).

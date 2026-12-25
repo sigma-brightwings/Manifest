@@ -3,11 +3,9 @@
  *
  *     node test/railnose.test.js
  *
- * Astra, 2026-12-24, of the ride inside a station: "we need to be certain
- * that the nose of the ship is not clipping through the wall of the elevator,
- * and we also want to be certain that the nose of the ship is pointed in the
- * direction of travel, while on the rail inside the station", with "the ship
- * firing its thrusters to turn, so that it's more believable".
+ * Astra's design, 2026-12-24, for the ride inside a station: her nose stays
+ * clear of the elevator's walls and points the way she is travelling, and her
+ * own thrusters turn her.
  *
  * Until now she kept one heading all the way in, a blend of two bays'
  * facings: 650 m stern first along a medium ring's spoke, kilometres
