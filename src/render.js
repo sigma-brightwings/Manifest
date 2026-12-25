@@ -1847,7 +1847,7 @@
      * a car tilted 45 degrees is foreshortened along its run by the same
      * cosine: the spine's hoist decks came out 30 m along the shaft and 46 m
      * across it, a plank laid crosswise under a hull that lies along the
-     * shaft (rideAlong). The hole the pad fills at the top - where a level
+     * shaft (Sim.railPlan). The hole the pad fills at the top - where a level
      * deck crosses the bore - runs from where the bore's roof comes down to
      * the deck's height (downhill) to where its floor comes up to it
      * (uphill, hlUp above). So the deck now reaches downhill to just short
@@ -8565,6 +8565,32 @@
     return noz ? noz.length : 1;
   }
 
+  /* HER THRUSTERS TURNING HER ON A STATION'S RAIL (2026-12-24). Astra's
+   * design: her own thrusters are seen to turn her. The rail carries her and Sim.railPlan turns her, and these
+   * are the jets that would: one at the bow and one at the stern on opposite
+   * sides, each blowing away from where it pushes her, opening the turn and
+   * then the other pair closing it. `jet` is the pose's own, -1 to 1,
+   * positive for her nose going to her port side, so there is nothing to
+   * draw except while she is being turned: the drive stays cold and the keys
+   * still fire nothing on the rail (main.js, 2026-11-18). */
+  var EXTENTS_OF = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function drawTurnJets(ctx, cam, frame, lengthKm, jet, kind, phase, mesh) {
+    var amt = Math.abs(jet || 0);
+    if (!(amt > 0.08)) return 0;
+    var m = mesh || meshForShip(frame, kind);
+    var ext = EXTENTS_OF && EXTENTS_OF.get(m);
+    if (!ext) { ext = halfExtents(m); if (EXTENTS_OF) EXTENTS_OF.set(m, ext); }
+    var side = jet > 0 ? 1 : -1;
+    [1, -1].forEach(function (end, k) {
+      var out = V.scale(frame.right, side * end);
+      /* The hull is narrower at the bow, so its jet stands further in. */
+      var o = V.addScaled(V.addScaled(frame.pos, frame.fwd, end * ext[2] * 0.72 * lengthKm),
+                          out, ext[0] * (end > 0 ? 0.35 : 0.7) * lengthKm);
+      drawRcs(ctx, cam, o, out, lengthKm, amt, phase + k * 0.5);
+    });
+    return 2;
+  }
+
   /* A reaction-control puff: short, narrow, cold white-blue — a jet of
    * gas, not a torch, so it can never be mistaken for the main drive. */
   function drawRcs(ctx, cam, origin, dir, lengthKm, amount, phase) {
@@ -9086,6 +9112,74 @@
       var step = Math.floor(t * 8) % CHASE_PHASES;
       draw(kit.chase[chaseBerth][(CHASE_PHASES - step) % CHASE_PHASES]);
     }
+  }
+
+  /* LAND HERE (2026-12-24). Astra's design: a glowing green outline marks
+   * where to land, and the elevator takes her to her berth from there.
+   *
+   * Laid on the deck of the bay a cleared pilot is to put her down in
+   * (Sim.landingMark says where, which way round and how big she is): her own
+   * size and a few metres over, a bright line with a dimmer one either side of
+   * it for the glow, heavier at the corners, and three chevrons running the
+   * way her nose should point. Lamps like the approach strings: '!' colours
+   * the light does not touch, one small mesh per mark, and the pulse is which
+   * of the prebuilt pieces is queued. */
+  var MARK_KITS = {}, MARK_MARGIN_KM = 0.005;
+  function landingMarkKit(mark, radiusKm) {
+    var key = [mark.port, mark.at, mark.a.toFixed(2), Math.round(mark.w * 1000), Math.round(mark.l * 1000), radiusKm].join('|');
+    if (MARK_KITS.key === key) return MARK_KITS.kit;
+    var r = radiusKm, c = Math.cos(mark.a), s = Math.sin(mark.a), D = mark.deck;
+    var hl = mark.l / 2 + MARK_MARGIN_KM, hw = mark.w / 2 + MARK_MARGIN_KM;
+    var line = Math.max(0.0004, hl * 0.018);              // half-width of the line
+    /* `along`/`side` in km on the deck; half-extents likewise. */
+    function bar(mesh, along, side, hAlong, hSide, up, high, color) {
+      addBox(mesh, [D.x + (c * along + s * side) / r, D.y + (s * along - c * side) / r, D.z + up / r],
+             [c * hAlong / r, s * hAlong / r, 0], [s * hSide / r, -c * hSide / r, 0], [0, 0, high / r], color);
+    }
+    function piece() { var m = emptyMesh(); m.c = []; return m; }
+    var glow = piece(), edge = piece(), bright = piece(), chev = [piece(), piece(), piece()];
+    [[glow, 3.2, 0.00008, 0.00006, '!#0b5a26'], [edge, 1, 0.0002, 0.0001, '!#22c653'], [bright, 1.15, 0.00025, 0.0001, '!#7dffa0']].forEach(function (q) {
+      var h = line * q[1];
+      [1, -1].forEach(function (e) {
+        bar(q[0], e * hl, 0, h, hw + h, q[2], q[3], q[4]);
+        bar(q[0], 0, e * hw, hl + h, h, q[2], q[3], q[4]);
+      });
+    });
+    [1, -1].forEach(function (e) {
+      [1, -1].forEach(function (f) {
+        [edge, bright].forEach(function (m, k) {
+          var col = k ? '!#b8ffcb' : '!#38ff6a';
+          bar(m, e * (hl - hl * 0.14), f * hw, hl * 0.14 + line, line * 2, 0.0004, 0.0003, col);
+          bar(m, e * hl, f * (hw - hw * 0.2), line * 2, hw * 0.2 + line, 0.0004, 0.0003, col);
+        });
+      });
+    });
+    /* A chevron: two bars meeting ahead of its middle. */
+    var arm = hw * 0.34, k = Math.SQRT1_2;
+    chev.forEach(function (m, i) {
+      var tip = hl * (-0.42 + i * 0.42) + arm * k;
+      [1, -1].forEach(function (f) {
+        var al = tip - arm * k, si = f * arm * k;
+        var ux = c * k - s * k * f, uy = s * k + c * k * f;      // along this arm, back to front
+        addBox(m, [D.x + (c * al + s * si) / r, D.y + (s * al - c * si) / r, D.z + 0.0002 / r],
+               [ux * arm / r, uy * arm / r, 0], [-uy * line * 1.6 / r, ux * line * 1.6 / r, 0], [0, 0, 0.0001 / r], '!#38ff6a');
+      });
+    });
+    MARK_KITS = { key: key, kit: { glow: glow, edge: edge, bright: bright, chev: chev } };
+    return MARK_KITS.kit;
+  }
+  function drawLandingMark(ctx, cam, frame, mark, radiusKm, sunDir, t) {
+    if (!mark || !mark.deck) return 0;
+    var kit = landingMarkKit(mark, radiusKm), n = 0;
+    var draw = function (m) {
+      n++;
+      if (gpuWorld() && global.GLWorld.queueMesh(cam, frame, m, radiusKm, sunDir)) return;
+      paintMesh(ctx, cam, frame, m, radiusKm, sunDir, '#38ff6a');
+    };
+    draw(kit.glow);
+    draw((t % 1.4) < 0.7 ? kit.bright : kit.edge);
+    draw(kit.chev[Math.floor(t * 3) % 3]);
+    return n;
   }
 
   /* ---- BUSY SPACE: the small craft that live round a dock ----------------
@@ -11153,6 +11247,8 @@
     if (!out.length) return null;
     var fitted = fitCarRuns(shell, hullF, out, carDefs);
     carDefs = fitted.defs;
+    hullF = carFittings(shell, hullF, hullC, out, carDefs);
+    hullC = hullF.c; hullF = hullF.f;
     hullF = carShafts(shell, hullF, hullC, out, carDefs);
     hullC = hullF.c; hullF = hullF.f;
     var carriageReport = fitCarriages(lib, shell, hullF, out, carDefs);
@@ -11628,6 +11724,48 @@
       if (c.node === node && c.carriage && typeof c.deck === 'number') return { node: c.node, d: c.d.slice(), deck: c.deck, fitted: !!c.runScale };
     }
     return null;
+  }
+
+  /* WHAT IS BOLTED UNDER A CAR GOES WITH THE CAR (2026-12-24). Every ring's
+   * lift platform has a lamp hung beneath it, and the converter wrote it as a
+   * part of the station, not of the platform: so the platform went down and
+   * the lamp stayed where it was modelled, a beam 37 by 8 m (72 by 15 at a
+   * navy ring) across the middle of the shaft, and the hull riding down on
+   * the platform went through it nose, spine and all. Astra's
+   * rule is that nothing of the ship passes through the lift.
+   *
+   * Told by where it is, not by its name, which does not survive the
+   * conversion: a face wholly inside the footprint of a car that runs down,
+   * wholly under its underside and no more than CAR_UNDER_REACH below. */
+  var CAR_UNDER_REACH = 0.004;     // radii: about 10 m at an ordinary ring
+  function carFittings(shell, hullF, hullC, out, carDefs) {
+    var cars = [];
+    out.forEach(function (lf) {
+      if (!lf.car || !(lf.axis[2] < -0.99)) return;
+      var cd = null;
+      for (var q = 0; q < carDefs.length; q++) if (carDefs[q].node === lf.node) cd = carDefs[q];
+      if (!cd || cd.carriage || !cd.min || !cd.max) return;
+      var zb = Infinity;
+      lf.mesh.f.forEach(function (t) { t.forEach(function (j) { if (shell.v[j][2] < zb) zb = shell.v[j][2]; }); });
+      if (isFinite(zb)) cars.push({ lf: lf, cd: cd, zb: zb });
+    });
+    if (!cars.length) return { f: hullF, c: hullC };
+    var keepF = [], keepC = [];
+    for (var f = 0; f < hullF.length; f++) {
+      var t = hullF[f], home = null;
+      for (var k = 0; k < cars.length && !home; k++) {
+        var K = cars[k], under = true;
+        for (var j = 0; j < t.length && under; j++) {
+          var v = shell.v[t[j]];
+          under = v[0] > K.cd.min[0] && v[0] < K.cd.max[0] && v[1] > K.cd.min[1] && v[1] < K.cd.max[1] &&
+                  v[2] < K.zb + 1e-4 && v[2] > K.zb - CAR_UNDER_REACH;
+        }
+        if (under) home = K.lf;
+      }
+      if (home) { home.mesh.f.push(t); home.mesh.c.push(hullC[f]); }
+      else { keepF.push(t); keepC.push(hullC[f]); }
+    }
+    return { f: keepF, c: keepC };
   }
 
   function carShafts(shell, hullF, hullC, out, carDefs) {
@@ -12356,9 +12494,27 @@
     }
   }
 
+  /* The berths of this station that stand to one side, for the drawing, which
+   * knows a model and a size but not the station: asked for by the caller
+   * that does, before the station is drawn. */
+  var LAID = {};
+  function standsOf(port) {
+    var S = global.Sim, G2 = global.Gen;
+    if (!S || !S.layBy || !port || port.surface || port.seaPlatform) return;
+    var role = portModelFor(port), n = Math.max(1, G2.bayGeometry(port).berths), rk = (port.radius || 1).toFixed(4);
+    if (LAID[role + rk]) return;
+    /* Not until they are known: working them out is not for a drawn frame. */
+    for (var j = 0; j < n; j++) if (!S.layByReady(port, j) && S.warmingTransfers && S.warmingTransfers(port)) return;
+    LAID[role + rk] = true;
+    for (var i = 0; i < n; i++) LAID[role + '#' + i + '#' + rk] = S.layBy(port, i);
+  }
   function berthDressing(role, berth, radiusKm) {
     if (!(radiusKm > 0)) return null;
-    var key = role + '#' + berth + '#' + radiusKm.toFixed(4);
+    /* Where the bay's berth is to one side of the way through it (Sim.layBy,
+     * 2026-12-24), so is its stand. In the key, because the answer is not
+     * there until somebody has asked for this station's (standsOf). */
+    var by = LAID[role + '#' + berth + '#' + radiusKm.toFixed(4)] || null;
+    var key = role + '#' + berth + '#' + radiusKm.toFixed(4) + (by ? '#aside' : '');
     if (DRESS[key] !== undefined) return DRESS[key];
 
     var lib = libPort(role);
@@ -12401,7 +12557,8 @@
     /* Where her stand was moved in to, off a high wall door (berthStandIn):
      * the stand goes with her, onto the hall floor. */
     var sIn = berthStandIn(role, k);
-    var o = [bx.mid[0] + (sIn ? sIn[0] : 0), bx.mid[1] + (sIn ? sIn[1] : 0), deck + lift];
+    var o = [bx.mid[0] + (sIn ? sIn[0] : 0) + (by ? by.x : 0), bx.mid[1] + (sIn ? sIn[1] : 0) + (by ? by.y : 0),
+             deck + lift + (by ? by.z : 0)];
     /* ON A TILTED BAY'S LEVEL PAD (levelPads, 2026-11-04): square to the
      * pad, which is level - the bay's own normal there points 30-60 degrees
      * up or down, and the stand built along it was a tilted plate. */
@@ -12753,8 +12910,8 @@
      * with the bay on it, and is no shaft under the plate. */
     m.overCar = null;
     ((global.PortLib && global.PortLib[role] && global.PortLib[role].cars) || []).forEach(function (c) {
-      if (!c.carriage && c.min && c.max && bx.mid[0] > c.min[0] && bx.mid[0] < c.max[0] &&
-          bx.mid[1] > c.min[1] && bx.mid[1] < c.max[1]) m.overCar = c.node;
+      if (!c.carriage && c.min && c.max && o[0] > c.min[0] && o[0] < c.max[0] &&
+          o[1] > c.min[1] && o[1] < c.max[1]) m.overCar = c.node;
     });
     /* And the berth whose own outer doors it stands on, or null. */
     m.onDoorsOf = onDoors ? k : null;
@@ -13559,6 +13716,33 @@
     }
     DECK[key] = z;
     return z;
+  }
+  /* How far under a point the floor drawn there is, in radii, or null: the
+   * shell and the interior's own laid floors, which the solid hull leaves out
+   * (Sim.layBy, 2026-12-24). A walk over every face, for a search and not for
+   * a frame. */
+  function floorUnder(role, x, y, z) {
+    var lib = libPort(role), best = null;
+    if (!lib) return null;
+    [lib.shell, lib.interior].forEach(function (m) {
+      if (!m || !m.f) return;
+      for (var i = 0; i < m.f.length; i++) {
+        var t = m.f[i], a = m.v[t[0]];
+        for (var j = 1; j + 1 < t.length; j++) {
+          var b = m.v[t[j]], c = m.v[t[j + 1]];
+          if ((a[0] < x && b[0] < x && c[0] < x) || (a[0] > x && b[0] > x && c[0] > x) ||
+              (a[1] < y && b[1] < y && c[1] < y) || (a[1] > y && b[1] > y && c[1] > y)) continue;
+          var d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+          if (Math.abs(d) < 1e-14) continue;
+          var u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d;
+          var w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d;
+          if (u < 0 || w < 0 || u + w > 1) continue;
+          var h = z - (a[2] + u * (b[2] - a[2]) + w * (c[2] - a[2]));
+          if (h > 0 && (best === null || h < best)) best = h;
+        }
+      }
+    });
+    return best;
   }
   /* How far the stand of a high wall door is moved in from its box (see
    * berthDeckJob), [dx, dy] in radii, or null for every other berth. */
@@ -24450,7 +24634,7 @@
     drawStationModel: drawStationModel,
     drawSeaDomes: drawSeaDomes, seaPlatformMesh: seaPlatformMesh, seaPetalMesh: seaPetalMesh, seaPosts: seaPosts,
     seaDomeUse: seaDomeUse, SEA_DOME_FULL: SEA_DOME_FULL, SEA_DRUM_KM: SEA_DRUM_KM, SEA_PETALS: SEA_PETALS, SEA_PETAL_OPEN: SEA_PETAL_OPEN, SEA_MESH_SCALE: SEA_MESH_SCALE,
-    berthDressing: berthDressing, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
+    berthDressing: berthDressing, standsOf: standsOf, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
     ADS: ADS, AD_SECONDS: AD_SECONDS,
     drawPortDressing: drawPortDressing,
     drawStationLights: drawStationLights,
@@ -24467,7 +24651,7 @@
     portSignBoards: portSignBoards, signLines: signLines, signRight: signRight,
     lampSetFor: lampSetFor,
     drawExhaust: drawExhaust,
-    drawShipExhaust: drawShipExhaust, nozzlesOf: nozzlesOf,
+    drawShipExhaust: drawShipExhaust, drawTurnJets: drawTurnJets, drawLandingMark: drawLandingMark, landingMarkKit: landingMarkKit, nozzlesOf: nozzlesOf,
     drawWake: drawWake,
     lensImages: lensImages,
     lensSource: lensSource,
@@ -24561,7 +24745,7 @@
     routeLegClear: routeLegClear,
     routeLegClearOffSeat: routeLegClearOffSeat,
     axialRouteJob: axialRouteJob, legAxial: legAxial,
-    berthDeck: berthDeck,
+    berthDeck: berthDeck, floorUnder: floorUnder,
     carriageFor: carriageFor,
     berthBoom: berthBoom,
     boomLimit: boomLimit,
