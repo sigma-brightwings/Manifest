@@ -25788,13 +25788,13 @@
   }
   function drawRideRail(ctx, cam, frame, port, sun, inside) {
     if (!Render.berthRail || !Sim.rideWay || !glLive()) return;
-    var s = G.ship, a = s && s.arrival, riding = !!(a && a.port === port.id), berth = riding ? a.berth : null;
+    var s = G.ship, a = s && s.arrival, riding = !!(a && a.port === port.id), berth = riding ? a.berth : null, marked = false;
     /* FLOWN IN BY HAND: she is cleared for a berth a lift goes to, and will
      * be taken there from the green outline (Sim.landingMark), so the
      * carriage is waiting on it before she sets down. */
     if (!riding && s && !s.docked && Sim.landingMark && Combat.isCleared && Combat.isCleared(G, port)) {
       var mark = Sim.landingMark(s, port);
-      if (mark && mark.lift) berth = mark.berth;
+      if (mark && mark.lift) { berth = mark.berth; marked = true; }
     }
     if (berth !== null) {
       var key = [port.id, Render.portModelFor(port), berth, s.hullId, s.lengthKm || 0].join('|');
@@ -25816,11 +25816,15 @@
       var now = Sim.rideFeet(s, port, G.sys, G.t, G.arrivalPose);
       if (now) rideRail.at = { p: now.p, f: now.f || (rideRail.at && rideRail.at.f) || rideRail.kit.nose, out: now.out, lift: onLift(G.arrivalPose) };
     } else {
-      /* Hers to fly, and nobody in there: it is behind the hull. */
-      if (!inside) return;
-      /* Let go of on the way out, or not yet set down: the carriage goes back
-       * to where it waits. Docked, it stays under her. */
-      if (!s.docked || !rideRail.at) rideRail.at = { p: rideRail.kit.home, f: rideRail.kit.nose, out: true, lift: false };
+      /* Hers to fly. Seen from inside, through the doors on her way to it or
+       * away from it, and by nobody from farther off: it is behind the hull. */
+      if (!inside && !marked && V.dist(s.pos, frame.pos) > port.radius * 1.5) return;
+      /* LET GO OF ON THE WAY OUT, it stays where she left it until she is out
+       * of there: a ring lets go at the top of its lift, 12 m under where the
+       * carriage waits, and sending it back at once put it through her.
+       * Then, and for a pilot not yet set down, it is where it waits. */
+      if (!s.docked && !(rideRail.at && !rideRail.at.out && inside && !marked)) rideRail.at = null;
+      if (!rideRail.at) rideRail.at = { p: rideRail.kit.home, f: rideRail.kit.nose, out: true, lift: false };
     }
     if (rideRail.at) {
       Render.drawBerthRail(ctx, cam, frame, port.radius, sun, rideRail.kit, rideRail.at.p, rideRail.at.f, rideRail.at.out, port.color, rideRail.at.lift);
