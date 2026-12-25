@@ -42,14 +42,11 @@ before they update.
 
 ### Added (2026-12-25, what carries her through a station)
 
-Astra, of the docking ride: "It's probably like the invisible rail the ship
-rides while taking um, being taken down an elevator shaft into a station."
-And of this: only if "it can work alongside the new, earlier release from the
-rail to fly the approach and the exfil under voluntary controls, with a glowing
-green parking spot outline where the ship is supposed to land to be taken to a
-deeper berth."
+Astra's design: the rail is in only if it works alongside early release. The
+player flies the way in and the way out by hand, and a glowing green outline
+shows where to land to be taken to a deeper berth.
 
-- **There is a rail now, and a carriage under her on it.** Nothing was hidden:
+- **There is a rail now, and a carriage under her on it.** No part was hidden:
   nothing had ever been modelled. The lifts were there and carried her, but
   between them, for about half of a long ride, she crossed the station's halls
   5 to 400 m over the floor on nothing. Now a track runs from behind the bay's
@@ -61,9 +58,10 @@ deeper berth."
   are clear of track and guides, at every berth of every design tested.
 - **The green outline has something under it.** With the bay's stand moved to
   one side so that ships can pass, the outline and a ship put down on it were
-  12 to 50 m over the floor. The carriage waits there, flat on the stand where
-  there is one and on its own legs to the floor or the lift where not. Put her
-  down on it and it carries her on to her berth. Let go early on the way out,
+  12 to 50 m over the floor, or over no floor at all. The carriage waits there:
+  flat on the stand where there is one, on its own legs to the floor or the
+  lift, or on an arm out from the stand where there is no floor. Put her down
+  on it and it carries her on to her berth. Let go early on the way out,
   it stays where she left it until she is out of the station.
 - **She no longer hangs over a lift.** A yard's lift rode 6.4 m under her the
   whole way, and a ring's 2.3. The carriage puts jacks down to the car.

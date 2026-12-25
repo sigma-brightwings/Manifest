@@ -3,9 +3,7 @@
  *
  *     node test/berthrail.test.js
  *
- * Astra: "It's probably like the invisible rail the ship rides while taking
- * um, being taken down an elevator shaft into a station." It was invisible
- * because it was never modelled: between the lifts she crossed the halls 5
+ * The rail was never modelled: between the lifts she crossed the halls 5
  * to 400 m over the floor on nothing. berthrail.js builds the track, the
  * guides and the carriage from the ride itself, so what this holds is that
  * the two agree, at every berth of a medium station of each design:
@@ -16,8 +14,8 @@
  *     cut of it did: a climb's guides ran down across the track she left
  *     by, on five designs of seven);
  *   - nothing is built where a door leaf stands or slides, or anywhere the
- *     pilot flies: Astra wants the way in and out under her own hands, and
- *     a green outline to land on, with no rail across any of it;
+ *     pilot flies: Astra's design is that the player flies the way in and out
+ *     and lands on a green outline, with no rail across any of it;
  *   - every face of it is a triangle with a colour (wholemesh.test.js has
  *     why), and it stays inside a budget;
  *   - the same ride builds the same track;
@@ -160,6 +158,15 @@ console.log('--- on a lift ---');
   check(id + ': the carriage reaches down to the car', kit.car !== null && Math.abs(kit.car + w[1]) < 0.4 && Math.abs(low + Math.max(w[1], 0.48)) < 0.6,
         'car ' + (kit.car === null ? 'not found' : (-kit.car).toFixed(2) + ' m under her feet') + ', the carriage down to ' + (-low).toFixed(2));
 });
+
+/* No floor in reach of its legs (a cylinder's bay, most skimmers'): an arm
+ * out from the kerb of the bay's stand, all of it under her feet, since that
+ * is where ships come by. */
+var fake = { hl: 9, hw: 3, radius: 1000 }, reach = global.BerthRail.arm(fake, [30, 40, 0]).v.map(function (v) { return [v[0] * -0.6 + v[1] * -0.8, v[2]]; });
+check('the arm goes from the stand to under the carriage, and stays under her feet',
+      Math.abs(Math.max.apply(null, reach.map(function (v) { return v[0]; })) * 1000 - 50) < 0.5 &&
+      Math.max.apply(null, reach.map(function (v) { return v[1]; })) < 0,
+      (Math.max.apply(null, reach.map(function (v) { return v[0]; })) * 1000).toFixed(1) + ' m of 50');
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

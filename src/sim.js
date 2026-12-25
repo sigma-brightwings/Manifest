@@ -6848,11 +6848,10 @@
    * level, and `g` her nose there on the way out; `car` while a lift is what
    * carries her; `out` until the station has her.
    *
-   * WHAT THE PILOT FLIES HAS NOTHING BUILT IN IT. Astra, of this rail: "unless
-   * it can work alongside the new, earlier release from the rail to fly the
-   * approach and the exfil under voluntary controls, with a glowing green
-   * parking spot outline where the ship is supposed to land to be taken to a
-   * deeper berth." So `out` is everything up to and on the heavy bay's stand -
+   * WHAT THE PILOT FLIES HAS NOTHING BUILT IN IT. Astra's design: the rail is
+   * in only if it works alongside early release, the player flying the way in
+   * and out by hand, and a green outline to land on to be taken to a deeper
+   * berth. So `out` is everything up to and on the heavy bay's stand -
    * the approach, the doors, the bay, the outline on its deck - and the rail
    * begins where the station takes her on from there, behind the inner gate.
    * Null where there is no such part: a berth with doors of its own, a berth

@@ -100,10 +100,9 @@ console.log('--- ridden in the whole game ---');
   global.GLWorld = had; BR.buildJob = build;
 })();
 
-/* FLOWN IN AND OUT BY HAND (2026-12-25). Astra wanted the rail only if it
- * works "alongside the new, earlier release from the rail to fly the approach
- * and the exfil under voluntary controls, with a glowing green parking spot
- * outline": let go early at a ring, flown out, back in, down on the outline
+/* FLOWN IN AND OUT BY HAND (2026-12-25). Astra's design: the rail
+ * is in only if it works alongside early release, the player flying in and
+ * out by hand, and the green outline to land on. So here she is let go early at a ring, flown out, back in, down on the outline
  * and carried on. A ring, because it lets go at the top of its lift, 12 m
  * under where the carriage waits. */
 console.log('--- let go early, and flown in to the green outline ---');

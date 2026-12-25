@@ -25762,7 +25762,7 @@
   var DOOR_SECONDS = 12;
 
   /* ---- WHAT CARRIES HER IN AND OUT (2026-12-24) ----------------------------
-   * Astra: "It's probably like the invisible rail the ship rides." The track
+   * The track
    * and the carriage for the way she is on (berthrail.js), built when a
    * ride at a station starts and kept until she is on another or has left:
    * let go inside, or parked at the end of it, the track is still there and

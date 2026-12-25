@@ -1,9 +1,7 @@
 /* berthrail.js - what carries her through a station (2026-12-24).
  *
- * Astra: "It's probably like the invisible rail the ship rides while taking
- * um, being taken down an elevator shaft into a station."
- *
- * It was. The docking ride (Sim.arrivalPose) is a path, and on its lifts
+ * Astra asked what the ship is riding on when it is taken down a lift into a
+ * station, and it was nothing. The docking ride (Sim.arrivalPose) is a path, and on its lifts
  * there is a car under her; but between the lifts, and down the throat from
  * the doors to her stand, nothing had ever been modelled to carry her.
  * Measured across the station designs, casting straight down from her keel
