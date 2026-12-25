@@ -40,6 +40,30 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-25, a ship's profile on the sale card, and six fittings with models of their own)
+
+Astra asked for the outfitters' missing models, and for the yard to show what
+shape a hull is before you buy her.
+
+- **Her profile.** The card on HULLS now carries two flat drawings beside the
+  turning model: from above and from the side, nose to the right, both at one
+  scale, with her length, beam and height in metres. They are drawn from the
+  hull's own model at the size she is flown and berthed at, in the colours on
+  the order sheet. Drawn once and kept, so they cost nothing while you read.
+  A window too narrow for them gives the size in words instead.
+- **Six fittings stop borrowing.** The UV-C/B coat, the photochromic canopy,
+  the hard laminate, the Fleet FTL set, the Command FTL array and the
+  grav-drive had each been shown with another item's model. Each now has its
+  own. These six are Claude's, built from plain shapes by
+  `tools/gear-models.cjs`; every other sale item's model is Astra's. A file
+  dropped into `ref/icons/` under the same name replaces one.
+- **The card's small print** wraps under the cockpit buttons where it used to
+  be cut off.
+- **Tests:** `test/hullprofile.test.js`, 15 checks: every hull's drawing stays
+  in its box at one scale and her printed size is her fitted length, and no
+  fitting wears another's model.
+- **Saves:** unaffected.
+
 ### Fixed (2026-12-24, lifting off, and the radiation panel by a magnetar)
 
 Two things seen while filming the 1.9.0-a video, and three more found looking.
