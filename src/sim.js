@@ -5389,6 +5389,17 @@
     return st;
   }
 
+  /* The same two gates, set to where the rail has them (its pose's `gates`),
+   * so that whoever asks next - the pad waiting for her doors, or the pilot
+   * the rail has just let go of - goes on from the doors she can see. They
+   * used to start again from shut, and a transfer to the pad waited 2.5 s
+   * more in front of doors that were drawn open. */
+  function airlockFrom(port, berth, t, outer, inner) {
+    if (!port) return;
+    var all = port._air || (port._air = {});
+    all[String(berth)] = { outer: Math.max(0, Math.min(1, outer)), inner: Math.max(0, Math.min(1, inner)), t: t };
+  }
+
   /* What the doors of THIS port are doing, in the shape the renderer and
    * the collision test both take. Null for a port with no berth in play,
    * which is every station you are not at. */
@@ -5417,7 +5428,12 @@
        * position test is what makes it expire on its own. */
       berth = s.departed.berth || 0; leaving = true;
     } else if (cleared) {
-      berth = (typeof cleared === 'number') ? cleared : 0;
+      /* THE DOORS OF THE BAY SHE IS CLEARED FOR (2026-12-24). A clearance is
+       * a yes, not a number, and a yes ran berth 0's airlock: at a ring that
+       * is a small bay on the rim with no doors of its own, so a pilot coming
+       * in by hand found the heavy bay's shut over the mark. */
+      var mk = (typeof cleared === 'number' || !s || !s.pos) ? null : landingMark(s, port);
+      berth = (typeof cleared === 'number') ? cleared : mk ? mk.at : 0;
     }
     if (berth === null) return null;
 
@@ -6030,7 +6046,9 @@
             return bcap.port;
           }
         }
-        dockShip(ship, bcap.port, sys, t, bcap.berth);
+        /* On the mark at a heavy bay, with a berth further in: the lift has
+         * her (liftFromMark). Anywhere else that is her berth. */
+        if (!liftFromMark(ship, bcap.port, sys, t, bcap.berth)) dockShip(ship, bcap.port, sys, t, bcap.berth);
         ship.landed = false;
         ship.crashed = false;
         ship.landedOn = null;
@@ -7705,6 +7723,9 @@
         if (Math.abs(by) < 0.035) continue;
         var d = turnTime(by, hull), g0 = T(runs[i - 1].i1), g1 = T(runs[i].i0), mid = (g0 + g1) / 2;
         /* On to a car up an incline before it runs, and off it after. */
+        /* Leaving, a long stop is the lock: round to the doors as soon as she
+         * is in it, so that she can be let go there (railFreeAt). */
+        if (out && g1 - g0 > d) mid = g0 + d / 2;
         if (runs[i].car) mid = Math.min(mid, g1 - d / 2);
         if (runs[i - 1].car) mid = Math.max(mid, g0 + d / 2);
         place(by, d, runs[i].car || runs[i - 1].car ? [mid, runs[i].car ? mid - d / 2 : mid + d / 2] : [mid, g0, g1, g0 - d / 2, g1 + d / 2, g0 - d, g1 + d, g0 - 1.5 * d, g1 + 1.5 * d]);
@@ -9817,6 +9838,73 @@
     return true;
   }
 
+  /* LAND HERE (2026-12-24). Astra's design: a glowing green outline marks
+   * where to land, and the elevator takes her to her berth from there.
+   *
+   * Where a cleared pilot flying in by hand is to put her down: the stand of
+   * the bay whose doors are hers, and whether it is her berth or the lift to
+   * it. Main.js draws the outline there (Render.drawLandingMark), and
+   * liftFromMark is the lift. Null where there is no clearance or no modelled
+   * bay. Asked every frame, so the berth is worked out once and kept until
+   * something it depends on changes. */
+  var MARK_MEMO = { key: null, berth: null, mark: null };
+  function clearedBerth(ship, port) {
+    var key = [port.id, port.radius, ship.hullId, ship.cls, ship.lentBay, Math.round(ship.dryMass || 0),
+               global.Render && global.Render.portModelFor ? global.Render.portModelFor(port) : ''].join('|');
+    if (MARK_MEMO.key !== key) MARK_MEMO = { key: key, berth: assignBerth(ship, port), mark: null };
+    return MARK_MEMO.berth;
+  }
+  function landingMark(ship, port) {
+    var Gen = global.Gen;
+    if (!ship || !port || port.surface || port.seaPlatform || !Gen || !Gen.modelledBerths) return null;
+    if (!(ship.cleared && ship.cleared[port.id])) return null;
+    var berths = Gen.modelledBerths(port);
+    if (!berths || !berths.length) return null;
+    var mine = clearedBerth(ship, port);
+    if (MARK_MEMO.mark) return MARK_MEMO.mark;
+    var via = Gen.berthRoute ? Gen.berthRoute(port, mine) : null, at = via ? via.entry : mine;
+    var off = Gen.berthOffset(port, at), g = Gen.bayGeometry(port), hull = railHull(ship, port);
+    if (!off || !g) return null;
+    /* Nose the way she goes next: along the rail from there, or the way she
+     * will be parked. */
+    var f = berthFacing(LEVEL_BASIS, off), a = Math.atan2(f.y, f.x);
+    var plan = via ? railPlan(port, mine, false, hull) : null;
+    if (plan) {
+      a = planHeading(plan, padReleaseAt(port, mine)).a;
+      /* Where the next thing the rail does is turn her, already turned. */
+      var stay = padReleaseAt(port, mine), L = legsFor(port, mine);
+      for (var i = 3; i < ROUTED_TRANSFER_LEG; i++) stay += L[i].dur;
+      a = planHeading(plan, stay + 0.5).a;
+    }
+    return (MARK_MEMO.mark = {
+      port: port.id, berth: mine, at: at, lift: !!via,
+      /* The deck under the stand, in the station's own frame and radii, the
+       * heading in that frame, and her size in km. */
+      deck: { x: off.x, y: off.y, z: off.z + (g.lift || 0) - (g.standoff || 0) }, a: a, w: hull.w, l: hull.l
+    });
+  }
+  /* She has been put down on the mark at a bay whose lift goes to her berth:
+   * the rail takes her from there, from the moment the outer doors start to
+   * shut behind her, and does what it does for any arrival. False when this
+   * is not such a landing, and she docks where she stands. */
+  function liftFromMark(ship, port, sys, t, berth) {
+    var mark = landingMark(ship, port);
+    if (!mark || !mark.lift || mark.at !== berth) return false;
+    var skip = padReleaseAt(port, mark.berth), basis = portBasis(port, sys, t);
+    var pose = skip !== null && basis ? shipArrivalPose(ship, port, sys, t, mark.berth, skip) : null;
+    if (!pose) return false;
+    var turn = Math.abs(wrapAngle(Math.atan2(V.dot(pose.fwd, basis.north), V.dot(pose.fwd, basis.east)) -
+                                  Math.atan2(V.dot(ship.fwd, basis.north), V.dot(ship.fwd, basis.east))));
+    var lead = Math.max(1, turn > 0.035 ? turnTime(turn, railHull(ship, port)) : 0);
+    ship.arrival = { port: port.id, berth: mark.berth, at: t, lead: lead, skip: skip,
+                     from: toPortFrame(basis, V.sub(ship.pos, pose.pos)), fromFwd: toPortFrame(basis, ship.fwd), via: null,
+                     entry: mark.at, dur: lead + arrivalRideTime(ship, port, mark.berth) - skip };
+    ship.thrust = V.zero();
+    ship.throttle = 0;
+    ship.angRate = { pitch: 0, yaw: 0, roll: 0 };
+    return true;
+  }
+
   /* One frame of it. Returns the pose so the caller can read `enclosed`
    * and the gate poses without recomputing them. */
   /* How far into an ARRIVAL at this berth the outer doors start to close
@@ -9830,6 +9918,89 @@
     for (var i = 0; i < L.length; i++) {
       if (L[i].id === 'settle') return acc;
       acc += L[i].dur;
+    }
+    return null;
+  }
+
+  /* LET GO ONCE THE LIFT IS UP (2026-12-24). Astra's design: the player can
+   * release the ship from the rail once the elevator has carried her up, to
+   * cut the waiting without losing the ride.
+   *
+   * The moment on the arrival's clock from which a departure is safely the
+   * pilot's: she is on the heavy bay's stand, in the lock, over or outside
+   * its inner gate, with nothing but the outer doors between her and space.
+   * At a ring that is the top of the lift; where the lift is part of the way
+   * across it is the end of the drive; at a berth with doors of its own it is
+   * from the start. Null where there is no such place: a stand on the floor
+   * inside a high door, which the rail has to lift her off. Measured from the
+   * berth at a medium ring: 38 s, against 48 to the open doors and 82 to the
+   * end of the rail. */
+  function railFreeAt(port, berth, ship) {
+    var free = railClearOfLift(port, berth);
+    if (free === null || !ship) return free;
+    /* ...and round to face the way out, which for her size is a second or so
+     * more: a turn that is under way, or just about to be, is finished. */
+    var plan = railPlan(port, berth, true, railHull(ship, port)), tot = arrivalTotal(port, berth), at = tot - free;
+    (plan ? plan.turns : []).forEach(function (q) {
+      if (q.at - q.dur / 2 <= at + 0.6 && q.at + q.dur / 2 > at) at = q.at + q.dur / 2;
+    });
+    return Math.max(0, tot - at);
+  }
+  function railClearOfLift(port, berth) {
+    if (!port || port.surface || port.seaPlatform) return null;
+    var path = arrivalPath(port, berth), L = path ? legsFor(port, berth) : null;
+    if (!L) return null;
+    if (L.length <= ORBITAL_LEGS.length) return path.through ? null : arrivalTotal(port, berth);
+    var acc = 0;
+    for (var i = 0; i < L.length; i++) {
+      if (i === ROUTED_LIFT_LEG) return L[i].dur > 0 ? acc : acc + L[i].dur + L[ROUTED_LIFT_LEG + 1].dur;
+      acc += L[i].dur;
+    }
+    return null;
+  }
+  /* How long until a departing ship could be let go: 0 when it could be now,
+   * null when she is not on a station's rail out or it never can. */
+  function railFreeIn(ship, sys, t) {
+    var a = ship && ship.arrival, port = a && a.reverse && sys && sys.byId[a.port];
+    var free = port ? railFreeAt(port, a.berth, ship) : null;
+    if (free === null) return null;
+    return Math.max(0, a.dur - free - (t - a.at));
+  }
+  /* The rail lets go of her where she is, with what way she has on it. */
+  function letGoOfRail(ship, port, sys, t, el) {
+    var b = ship.arrival.berth, entry = ship.arrival.entry;
+    var pose = shipArrivalPose(ship, port, sys, t, b, el, true);
+    /* Not in the middle of a turn: a second or two later she is round, with
+     * her nose the way she is going. */
+    if (!pose || (pose.turning && el > 0)) return false;
+    ship.pos = pose.pos; ship.vel = pose.vel;
+    ship.fwd = pose.fwd; ship.up = pose.up; ship.right = pose.right;
+    var was = shipArrivalPose(ship, port, sys, t, b, el + 0.1, true);
+    if (was) {
+      var go = V.scale(V.sub(pose.pos, was.pos), 10);
+      if (V.len(go) > 1e-6) ship.vel = V.add(ship.vel, go);
+    }
+    var door = typeof entry === 'number' ? entry : (b || 0);
+    ship.departed = { port: port.id, berth: door };
+    /* The airlock goes on from where the rail had it, rather than from shut. */
+    var g = pose.gates || {};
+    airlockFrom(port, door, t, 1 - (g.apron || 0), 1 - (g.inner || 0));
+    ship.padReleased = { port: port.id, at: t, way: wayOffRail(ship, port, sys, t, pose, el), early: true };
+    ship.arrival = null;
+    ship.thrust = V.zero();
+    ship.throttle = 0;
+    return true;
+  }
+  /* WHICH WAY IS OUT, for the port's words (main.js): 'ahead', 'overhead' or
+   * null. Read off the rail itself: the next place it would have carried her. */
+  function wayOffRail(ship, port, sys, t, pose, el) {
+    for (var ahead = 1.5; ahead <= el + 1.5; ahead += 1.5) {
+      var next = shipArrivalPose(ship, port, sys, t, ship.arrival.berth, Math.max(0, el - ahead), true);
+      if (!next) return null;
+      var go = V.sub(next.pos, pose.pos), l = V.len(go);
+      if (l < 0.0005) continue;
+      go = V.scale(go, 1 / l);
+      return V.dot(pose.fwd, go) > 0.7 ? 'ahead' : V.dot(pose.up, go) > 0.7 ? 'overhead' : null;
     }
     return null;
   }
@@ -9871,6 +10042,12 @@
        * same doors the collision test reads. `departed` keeps them open
        * over her for as long as she is inside, as for any leaving ship.
        * main.js says so and grants the launch (exitTransfer). */
+      /* ...and one the pilot has asked for (`free`, the U key) lets go as
+       * soon as there is somewhere to let go: railFreeAt. */
+      if (ship.arrival.free && !port.surface && !port.seaPlatform) {
+        var tFree = railFreeAt(port, ship.arrival.berth, ship);
+        if (tFree !== null && dur - el <= tFree && letGoOfRail(ship, port, sys, t, Math.max(0, dur - el))) return null;
+      }
       if (ship.arrival.toPad && !port.surface && !port.seaPlatform) {
         var tPad = padReleaseAt(port, ship.arrival.berth);
         /* The backstop: half a minute held on the pad and the rail runs on
@@ -9892,17 +10069,7 @@
            * eight of the home system's ten stations, 0.00 with her roof at
            * 1.00 on the two rings). Read off the rail itself: where it
            * would have carried her next. */
-          var wayP = null;
-          var nextP = shipArrivalPose(ship, port, sys, t, ship.arrival.berth, Math.max(0, tPad - 1.5), true);
-          if (nextP) {
-            var goP = V.sub(nextP.pos, poseP.pos);
-            var lenP = V.len(goP);
-            if (lenP > 1e-9) {
-              goP = V.scale(goP, 1 / lenP);
-              if (V.dot(poseP.fwd, goP) > 0.7) wayP = 'ahead';
-              else if (V.dot(poseP.up, goP) > 0.7) wayP = 'overhead';
-            }
-          }
+          var wayP = wayOffRail(ship, port, sys, t, poseP, tPad);
           ship.padReleased = { port: port.id, at: t, way: wayP };
             ship.arrival = null;
             ship.thrust = V.zero();
@@ -9986,6 +10153,10 @@
       if (!poseR) return null;
       ship.pos = poseR.pos; ship.vel = poseR.vel;
       ship.fwd = poseR.fwd; ship.up = poseR.up; ship.right = poseR.right;
+      if (!port.surface && !port.seaPlatform && poseR.gates) {
+        airlockFrom(port, typeof ship.arrival.entry === 'number' ? ship.arrival.entry : (ship.arrival.berth || 0),
+                    t, 1 - (poseR.gates.apron || 0), 1 - (poseR.gates.inner || 0));
+      }
       return poseR;
     }
 
@@ -9998,8 +10169,8 @@
       dockShip(ship, port, sys, t, typeof railBerth === 'number' ? railBerth : undefined);
       return null;
     }
-    var lead = ship.arrival.lead || 0;
-    var pose = shipArrivalPose(ship, port, sys, t, ship.arrival.berth, Math.max(0, el - lead));
+    var lead = ship.arrival.lead || 0, skip = ship.arrival.skip || 0;
+    var pose = shipArrivalPose(ship, port, sys, t, ship.arrival.berth, skip + Math.max(0, el - lead));
     if (!pose) { ship.arrival = null; dockShip(ship, port, sys, t); return null; }
     if (el < lead && ship.arrival.from) {
       /* The pull-in: the rail's first pose, plus whatever of the starting
@@ -10011,6 +10182,20 @@
                                     : { e: ship.arrival.from.e * k, n: ship.arrival.from.n * k,
                                         u: ship.arrival.from.u * k };
         pose.pos = V.add(pose.pos, fromPortFrame(basis, offL));
+        /* Taken up off the deck she was landed on: turned on the level, by
+         * her own jets, the short way round (liftFromMark). */
+        if (skip) {
+          var q0 = ship.arrival.fromFwd, h1 = Math.atan2(V.dot(pose.fwd, basis.north), V.dot(pose.fwd, basis.east));
+          var by = wrapAngle(h1 - Math.atan2(q0.n, q0.e)), x = el / lead, hNow = h1 - by * (1 - ease(x));
+          pose.fwd = V.norm(V.addScaled(V.scale(basis.east, Math.cos(hNow)), basis.north, Math.sin(hNow)));
+          pose.up = V.clone(basis.up);
+          pose.right = V.norm(V.cross(pose.fwd, pose.up));
+          pose.turning = Math.abs(by) > 0.035
+            ? { rate: by * 6 * x * (1 - x) / lead, acc: by * (6 - 12 * x) / (lead * lead), jet: (by > 0 ? 1 : -1) * (1 - 2 * x) } : null;
+          ship.pos = pose.pos; ship.vel = pose.vel;
+          ship.fwd = pose.fwd; ship.up = pose.up; ship.right = pose.right;
+          return pose;
+        }
         var f0 = fromPortFrame(basis, ship.arrival.fromFwd);
         var f = V.add(V.scale(f0, k), V.scale(pose.fwd, 1 - k));
         if (V.len(f) > 1e-6) {
@@ -11729,7 +11914,7 @@
     ARRIVAL_ENCLOSED_FROM: ARRIVAL_ENCLOSED_FROM,
     ORBITAL_LEGS: ORBITAL_LEGS,
     ORBITAL_ENCLOSED_FROM: ORBITAL_ENCLOSED_FROM,
-    legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, outlineHits: outlineHits,
+    legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, landingMark: landingMark, outlineHits: outlineHits,
     undockShip: undockShip,
     seaDomeTargets: seaDomeTargets, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
     SEA_LEGS: SEA_LEGS, SEA_SETTLE_S: SEA_SETTLE_S, SEA_DEPART_LEAD_S: SEA_DEPART_LEAD_S,
