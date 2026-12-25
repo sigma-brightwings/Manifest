@@ -49,7 +49,7 @@ console.log('--- ridden in the whole game ---');
       H.frame(50);
       var a = s.arrival, ap = G.arrivalPose;
       if (!a || !ap) break;
-      var feet = Sim.rideFeet(s, port, G.sys, G.t, a.berth, a.entry, ap), kit = kits[kits.length - 1];
+      var feet = Sim.rideFeet(s, port, G.sys, G.t, ap), kit = kits[kits.length - 1];
       if (feet.out && !ap.enclosed && kit) {
         /* Still outside: the carriage waits in there, never under her. */
         var w = drawn.filter(function (x) { return same(x, kit.deck); })[0];

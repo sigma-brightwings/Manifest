@@ -6845,13 +6845,22 @@
    * backwards.
    *
    * Each sample: `p` her feet; `f` and `r` her nose and her right on the
-   * level; `car` while a lift is what carries her; `out` while she is still
-   * outside the doors' own plane. Null where there is no modelled berth and
-   * so no door to be inside of, and at every ground port, whose traverser
-   * and lift are the port's own. */
+   * level, and `g` her nose there on the way out; `car` while a lift is what
+   * carries her; `out` until the station has her.
+   *
+   * WHAT THE PILOT FLIES HAS NOTHING BUILT IN IT. Astra, of this rail: "unless
+   * it can work alongside the new, earlier release from the rail to fly the
+   * approach and the exfil under voluntary controls, with a glowing green
+   * parking spot outline where the ship is supposed to land to be taken to a
+   * deeper berth." So `out` is everything up to and on the heavy bay's stand -
+   * the approach, the doors, the bay, the outline on its deck - and the rail
+   * begins where the station takes her on from there, behind the inner gate.
+   * Null where there is no such part: a berth with doors of its own, a berth
+   * that is not modelled, and every ground port, whose traverser and lift are
+   * the port's own. */
   var RIDE_SAMPLES = 90, RIDE_BOW = 0.15;     // m off the straight that asks for another
   var RIDE_TURN = Math.cos(8 * Math.PI / 180); // and a heading further round than this
-  var DOOR_INSIDE_M = 6;                      // m past the door's plane before she counts as in
+  var PILOTS_LEGS = { lineup: 1, open: 1, enter: 1, settle: 1, admit: 1 };
   function rideWay(ship, port, sys, t, berth) { var g = rideWayJob(ship, port, sys, t, berth), o; do { o = g.next(); } while (!o.done); return o.value; }
   /* The same, a sample or two at a time (main.js drawRideRail). */
   function* rideWayJob(ship, port, sys, t, berth) {
@@ -6861,21 +6870,16 @@
     if (!(tot > 0)) return null;
     /* Her feet: the rail holds her middle `standoff` over what she stands
      * on, and her own stance is added to that (standLiftKm). */
-    var drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * R, doorOf = {}, some = false;
+    var drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * R, some = false;
     function lvl(v) { var x = V.dot(v, b.east), y = V.dot(v, b.north), l = Math.hypot(x, y); return l > 1e-3 ? [x / l, y / l, 0] : [1, 0, 0]; }
     function at(el) {
       var q = shipArrivalPose(ship, port, sys, t, berth, el);
       if (!q) return null;
-      var d = V.sub(q.pos, b.entrance.pos), by = typeof q.entry === 'number' ? q.entry : (berth || 0);
-      var s = { el: el, p: [V.dot(d, b.east) * 1000, V.dot(d, b.north) * 1000, V.dot(d, b.up) * 1000 - drop], f: lvl(q.fwd), r: lvl(q.right),
-                car: q.legId === 'lift' || q.legId === 'pad' || q.ride === 'ride' || q.ride === 'board' || q.ride === 'alight', out: false };
-      if (doorOf[by] === undefined) doorOf[by] = berthDoor(port, by);
-      var dr = doorOf[by];
-      if (!dr) return null;
-      some = true;
-      s.out = !q.enclosed || (s.p[0] / R - dr.door[0]) * dr.normal[0] + (s.p[1] / R - dr.door[1]) * dr.normal[1] +
-                             ((s.p[2] + drop) / R - dr.door[2]) * dr.normal[2] > -DOOR_INSIDE_M / R;
-      return s;
+      var d = V.sub(q.pos, b.entrance.pos), hand = !!PILOTS_LEGS[q.legId];
+      if (!hand) some = true;
+      var back = hand ? q : shipArrivalPose(ship, port, sys, t, berth, el, true) || q;
+      return { el: el, p: [V.dot(d, b.east) * 1000, V.dot(d, b.north) * 1000, V.dot(d, b.up) * 1000 - drop], f: lvl(q.fwd), r: lvl(q.right), g: lvl(back.fwd),
+               car: q.legId === 'lift' || q.legId === 'pad' || q.ride === 'ride' || q.ride === 'board' || q.ride === 'alight', out: hand };
     }
     var out = [];
     function between(a, c, deep) {
@@ -6888,7 +6892,8 @@
       var bow = Math.hypot(q[0] - d[0] * k, q[1] - d[1] * k, q[2] - d[2] * k);
       /* A corner, a turn on the spot, or the place where one of the two
        * flags changes. */
-      if (bow > RIDE_BOW || a.f[0] * c.f[0] + a.f[1] * c.f[1] < RIDE_TURN || (l > 1 && (a.car !== c.car || a.out !== c.out))) {
+      if (bow > RIDE_BOW || a.f[0] * c.f[0] + a.f[1] * c.f[1] < RIDE_TURN ||
+          a.g[0] * c.g[0] + a.g[1] * c.g[1] < RIDE_TURN || (l > 1 && (a.car !== c.car || a.out !== c.out))) {
         between(a, m, deep + 1); out.push(m); between(m, c, deep + 1);
       }
     }
@@ -6904,20 +6909,15 @@
   }
 
   /* Where her feet are this instant in the same frame, and her heading, for
-   * the carriage that is under them; `out` while she is beyond the doors of
-   * the bay she is going in by. `pose` is stepArrival's: it knows her for
-   * outside while she is drawn in round the far side of the station, which
-   * is on the inner side of the doors' plane too. */
-  function rideFeet(ship, port, sys, t, berth, entry, pose) {
+   * the carriage that is under them; `out` while the way is still the
+   * pilot's. `pose` is stepArrival's. */
+  function rideFeet(ship, port, sys, t, pose) {
     var Gen = global.Gen, b = portBasis(port, sys, t), g = Gen && Gen.bayGeometry ? Gen.bayGeometry(port) : null;
     if (!b || !b.entrance || !g || !ship || !ship.pos) return null;
-    var R = (port.radius || 1) * 1000, drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * R;
+    var drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * (port.radius || 1) * 1000;
     var d = V.sub(ship.pos, b.entrance.pos), x = V.dot(ship.fwd, b.east), y = V.dot(ship.fwd, b.north), l = Math.hypot(x, y);
-    var p = [V.dot(d, b.east) * 1000, V.dot(d, b.north) * 1000, V.dot(d, b.up) * 1000 - drop];
-    var dr = berthDoor(port, typeof entry === 'number' ? entry : (berth || 0));
-    var beyond = !dr || !(pose && pose.enclosed) || (p[0] / R - dr.door[0]) * dr.normal[0] + (p[1] / R - dr.door[1]) * dr.normal[1] +
-                        ((p[2] + drop) / R - dr.door[2]) * dr.normal[2] > -DOOR_INSIDE_M / R;
-    return { p: p, f: l > 1e-3 ? [x / l, y / l, 0] : null, out: beyond };
+    return { p: [V.dot(d, b.east) * 1000, V.dot(d, b.north) * 1000, V.dot(d, b.up) * 1000 - drop], f: l > 1e-3 ? [x / l, y / l, 0] : null,
+             out: !pose || !!PILOTS_LEGS[pose.legId] };
   }
 
   /* Recompute a docked ship's world position/velocity from wherever its

@@ -15,7 +15,9 @@
  *   - nothing built stands in the room she takes up on her way (the first
  *     cut of it did: a climb's guides ran down across the track she left
  *     by, on five designs of seven);
- *   - nothing is built where a door leaf stands or slides;
+ *   - nothing is built where a door leaf stands or slides, or anywhere the
+ *     pilot flies: Astra wants the way in and out under her own hands, and
+ *     a green outline to land on, with no rail across any of it;
  *   - every face of it is a triangle with a colour (wholemesh.test.js has
  *     why), and it stays inside a budget;
  *   - the same ride builds the same track;
@@ -54,30 +56,35 @@ function points(m, R) {
   return grid;
 }
 /* Is any of it inside her where she is at `s`? */
-function inHer(grid, s, hl, hw, ht) {
+function inHer(grid, s, hl, hw, ht, from) {
   var r = Math.ceil(Math.hypot(hl, hw) / CELL) + 1, c = s.p.map(function (x) { return Math.round(x / CELL); }), f = s.f;
-  for (var x = -r; x <= r; x++) for (var y = -r; y <= r; y++) for (var z = 0; z <= Math.ceil(ht / CELL) + 1; z++) {
+  for (var x = -r; x <= r; x++) for (var y = -r; y <= r; y++) for (var z = -1; z <= Math.ceil(ht / CELL) + 1; z++) {
     var g = grid[(c[0] + x) + ',' + (c[1] + y) + ',' + (c[2] + z)];
     if (g) for (var i = 0; i < g.length; i++) {
       var d = [g[i][0] - s.p[0], g[i][1] - s.p[1], g[i][2] - s.p[2]];
-      if (d[2] > 0.8 && d[2] < ht && Math.abs(d[0] * f[0] + d[1] * f[1]) < hl && Math.abs(d[0] * f[1] - d[1] * f[0]) < hw) return true;
+      if (d[2] > (from === undefined ? 0.8 : from) && d[2] < ht && Math.abs(d[0] * f[0] + d[1] * f[1]) < hl && Math.abs(d[0] * f[1] - d[1] * f[0]) < hw) return true;
     }
   }
   return false;
 }
 
-console.log('--- a track, guides and a carriage, for every berth ---');
+console.log('--- a track, guides and a carriage ---');
 var sys0 = Gen.generateSystem('cut-sweep');
 var stn = sys0.ports.filter(function (p) { return !p.surface && p.docking; })[0], role0 = Render.portRole(stn);
 DESIGNS.forEach(function (id) {
   Render.assignPort(role0, id);
   stn.id = 'berthrail-' + id;
   var nb = global.PortLib[id].anchors.berths.length, Rm = stn.radius * 1000, sweeps = Render.doorSweeps(id, Rm);
-  var noWay = [], bare = 0, off = 0, run = 0, inWay = [], inDoor = 0, notTri = 0, most = 0, same = true;
+  var noWay = [], inBay = [], want = 0, bare = 0, off = 0, run = 0, inWay = [], inDoor = 0, notTri = 0, most = 0, same = true;
   for (var b = 0; b < nb; b++) {
     var ship = { hullId: b % 2 ? 'tanker' : 'talon' };
     var way = Sim.rideWay(ship, stn, sys0, 0, b), kit = way && Render.berthRail(id, stn.radius, ship, way);
-    if (!kit || !kit.track) { noWay.push(b); continue; }
+    /* Only a berth she is taken on to from the heavy bay has any: one with
+     * doors of its own is flown, or reeled, straight in. */
+    var routed = !!Gen.berthRoute(stn, b);
+    if (routed) want++;
+    if (routed !== !!(kit && kit.track)) noWay.push(b);
+    if (!kit || !kit.track) continue;
     if (b === 0) {
       var again = Render.berthRail(id, stn.radius, ship, Sim.rideWay(ship, stn, sys0, 0, b));
       same = JSON.stringify(again.track) === JSON.stringify(kit.track);
@@ -87,26 +94,34 @@ DESIGNS.forEach(function (id) {
       m.f.forEach(function (f, i) { if (f.length !== 3 || !m.c[i] || f.some(function (q) { return !m.v[q] || !isFinite(m.v[q][0] + m.v[q][1] + m.v[q][2]); })) notTri++; });
     });
     most = Math.max(most, kit.track.f.length);
+    var gone = 0;
     for (var i = 1; i < way.length; i++) {
       var p = way[i - 1], q = way[i];
-      if (p.car || q.car || p.out || q.out) continue;
-      var l = Math.hypot(q.p[0] - p.p[0], q.p[1] - p.p[1], q.p[2] - p.p[2]), mid = [0, 1, 2].map(function (x) { return (p.p[x] + q.p[x]) / 2; });
+      if (p.out || q.out) continue;
+      var l = Math.hypot(q.p[0] - p.p[0], q.p[1] - p.p[1], q.p[2] - p.p[2]);
+      gone += l;
+      if (p.car || q.car || gone - l < kit.bay) continue;
+      var mid = [0, 1, 2].map(function (x) { return (p.p[x] + q.p[x]) / 2; });
       var c = BR.at(kit, mid, false);
       run += l;
       if (!c.onTrack) bare += l;
       off = Math.max(off, Math.hypot(c.p[0] - mid[0], c.p[1] - mid[1], c.p[2] - mid[2]) > 0.01 && l > 0.5 ? l : 0);
     }
     var L = Render.hullLength(ship) * 1000, sp = Render.hullPreviewMesh(ship.hullId, ship).span, grid = points(kit.track, Rm);
+    /* And none of it in what is hers to fly, with room about her and under
+     * her: the doors, the bay, the green outline. */
+    way.forEach(function (s, k) {
+      if (s.out && inHer(grid, s, sp[2] * L / 2 + 8, sp[0] * L / 2 + 8, sp[1] * L + 8, -4)) inBay.push(b + ':' + k);
+    });
     way.forEach(function (s, k) { if (!s.out && inHer(grid, s, sp[2] * L / 2 * 0.97, sp[0] * L / 2 * 0.97, sp[1] * L * 0.9)) inWay.push(b + ':' + k); });
     kit.track.v.forEach(function (v) {
       if (sweeps.some(function (g) { for (var x = 0; x < 3; x++) if (v[x] * Rm < g.min[x] || v[x] * Rm > g.max[x]) return false; return true; })) inDoor++;
     });
   }
-  check(id + ': every berth has one', nb > 0 && !noWay.length, nb + ' berths' + (noWay.length ? ', none at ' + noWay.join() : ''));
-  /* The few metres the doors shut across are the carriage's to wait past,
-   * and `off` is the longest piece of the way it is not at her feet for. */
+  check(id + ': every berth past the heavy bay has one, and no other', want > 0 && !noWay.length, want + ' of ' + nb + ' berths' + (noWay.length ? ', wrong at ' + noWay.join() : ''));
+  check(id + ': none of it is in what the pilot flies', !inBay.length, inBay.slice(0, 6).join(' '));
   check(id + ': and it runs the whole way she is not on a lift', run > 0 && bare / run < 0.01, Math.round(run) + ' m of it, ' + bare.toFixed(1) + ' m bare');
-  check(id + ': with the carriage at her feet', off < 20, off ? 'but for ' + off.toFixed(1) + ' m at the doors' : '');
+  check(id + ': with the carriage at her feet', off === 0, off ? 'but for ' + off.toFixed(1) + ' m' : '');
   check(id + ': nothing built is in her way', !inWay.length, inWay.slice(0, 6).join(' '));
   check(id + ': or a door\'s', !inDoor, inDoor ? inDoor + ' corners in a leaf\'s sweep' : '');
   check(id + ': all of it can be drawn, in budget', !notTri && most < TRI_MOST, most + ' triangles at most' + (notTri ? ', ' + notTri + ' bad faces' : ''));

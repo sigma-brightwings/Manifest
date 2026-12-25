@@ -13137,12 +13137,14 @@
     if (!BR || !way || !(radiusKm > 0) || !libPort(role)) return null;
     var R = radiusKm * 1000, L = hullLength(ship) * 1000, hull = ship && ship.hullId ? hullPreviewMesh(ship.hullId, ship) : null;
     var sp = (hull && hull.span) || [0.6, 0.3, 1];
-    return yield* BR.buildJob({ way: way, radius: R, halfL: sp[2] * L / 2, halfW: sp[0] * L / 2, tall: sp[1] * L,
+    var kit = yield* BR.buildJob({ way: way, radius: R, halfL: sp[2] * L / 2, halfW: sp[0] * L / 2, tall: sp[1] * L,
       gaps: doorSweeps(role, R),
       hit: function (a, b) {
         var h = portSegmentHit(role, [a[0] / R, a[1] / R, a[2] / R], [b[0] / R, b[1] / R, b[2] / R]);
         return h ? h.t : null;
       } });
+    if (kit) kit.role = role;
+    return kit;
   }
   /* How far the top of the car she is on is over her feet, in metres (under
    * them, negative), from the cars drawStationModel has just drawn, where it
@@ -13166,6 +13168,12 @@
     return best;
   }
   var CAR_REACH_M = 12;
+  /* The bay's own deck under where the carriage waits: how far under, in
+   * metres, or null for none within a hand of it. */
+  function floorUnder(kit, radiusKm) {
+    var R = radiusKm * 1000, h = kit.home, hit = portSegmentHit(kit.role, [h[0] / R, h[1] / R, (h[2] + 0.5) / R], [h[0] / R, h[1] / R, (h[2] - 0.7) / R]);
+    return hit ? hit.t * 1.2 - 0.5 : null;
+  }
   /* The track where it was built, and the carriage under her feet: `feet` in
    * metres in the station's frame, `nose` her heading there, `out` while she
    * is still beyond the doors. Station parts, so they are painted in her
@@ -13189,9 +13197,20 @@
      * the car; where a car's plate is a hand higher than her feet (0.3 m, a
      * spine's), it stands on that instead of in it. Asked once a lift: the
      * car keeps its distance. */
-    if (!lift) kit.car = undefined;
+    if (!lift || out) kit.car = undefined;
     else if (kit.car === undefined || kit.car === null) kit.car = carUnder(here, radiusKm);
-    var low = lift ? kit.car : null;
+    var low = lift && !out ? kit.car : null;
+    /* WAITING FOR HER, on whatever is there to stand on: the car, if it is
+     * up, or the bay's own deck. Over an open shaft there is nothing to wait
+     * on, and it comes up with the car. */
+    if (out) {
+      low = carUnder(here, radiusKm);
+      if (low === null) {
+        if (kit.floor === undefined) kit.floor = floorUnder(kit, radiusKm);
+        if (kit.floor === null) return;
+      }
+      nose = kit.nose;
+    }
     if (low > 0.02) here = shiftFrame(here, 0, 0, Math.min(low, 0.6) / R, radiusKm);
     paintPart(ctx, cam, turned(nose), kit.deck, radiusKm, sunDir, tint);
     if (low < -0.8) {

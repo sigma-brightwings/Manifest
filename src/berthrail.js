@@ -19,21 +19,24 @@
  *   side of the way she goes, clear of her wingtips, tied back to the wall.
  *   THE CARRIAGE under her feet the whole way: a level deck with hazard
  *   edges, on a bogie on the track, with an arm out to each guide between
- *   them. It waits at the end of the track inside the doors, takes her as
- *   she comes over it, and is under her until she is on her stand.
+ *   them. It waits where she sets down in the bay, takes her from there, and
+ *   is under her until she is on her stand.
  *
  * NOTHING HERE DECIDES WHERE SHE GOES. The way is read off the ride itself
  * (Sim.rideWay), so it is under her whatever the ride becomes, and a change
  * to the ride moves the track with it. No random draw is made: the same way
  * is the same track.
  *
- * WHERE THERE IS NO TRACK. On a lift: the car is what carries her, and it
- * has its own shaft; the carriage stands on the car, on jacks where the car
- * is lower than her feet (render.js drawBerthRail). Outside the doors. And in the line of every door leaf
- * the way goes through (`gaps`), because a door has to shut across it.
+ * WHERE THERE IS NO TRACK. In any part a pilot can fly: the approach, the
+ * doors, the bay she lands in and the green outline on its deck are clear
+ * (Sim.rideWay, `out`), and the track starts behind the inner gate. On a
+ * lift: the car is what carries her, and it has its own shaft; the carriage
+ * stands on the car, on jacks where the car is lower than her feet (render.js
+ * drawBerthRail). And in the line of every door leaf the way goes through
+ * (`gaps`), because a door has to shut across it.
  *
- * It is drawn, not solid: the ride never asks what it might hit, and a ship
- * let go inside a station flies as she did.
+ * It is drawn, not solid. Nobody flies where it is: the inner gate is shut
+ * whenever the ship is her pilot's.
  *
  * Built once a ride and then three or four meshes a frame. Metres,
  * in the station's own frame - x east, y north, z up, off its middle - until
@@ -43,7 +46,7 @@
   'use strict';
 
   /* Everything hangs off the plane her feet are on, and is under it. */
-  var SKIN = 0.02;                 // the deck's top over that plane: under her pads, never fighting a floor
+  var SKIN = 0.06;                 // the deck's top over that plane: under her pads, never fighting a floor
   var DECK_T = 0.5;                // the deck
   var RAIL_TOP = -1.3, RAIL_H = 0.45, RAIL_W = 0.4, GAUGE = 4.4;
   var TIE_H = 0.3, TIE_W = 0.7, BEAM_W = 1.8, BEAM_H = 1.5;
@@ -183,7 +186,7 @@
       var a = way[i - 1], b = way[i];
       if (a.out && b.out) continue;
       var sg = { a: a.p, d: sub(b.p, a.p), f: [a.f], lo: [0, 0, 0], hi: [0, 0, 0] };
-      if (dot(a.f, b.f) < 0.9999) sg.f.push(b.f);
+      [b.f, a.g, b.g].forEach(function (n) { if (n && !sg.f.some(function (o) { return dot(o, n) > 0.9999; })) sg.f.push(n); });
       for (var x = 0; x < 3; x++) {
         sg.lo[x] = Math.min(a.p[x], b.p[x]) + (x < 2 ? -far : SKIRT);
         sg.hi[x] = Math.max(a.p[x], b.p[x]) + (x < 2 ? far : ht + 3);
@@ -218,6 +221,51 @@
     };
   }
 
+  /* THE BAY IS HERS TO MOVE ABOUT IN, so the track starts behind its inner
+   * gate and not at the stand: the carriage crosses the bay's deck on its own
+   * wheels. Cuts what is short of the first gate off the stretches, and
+   * answers how many metres that was. Where the lift is in the bay itself (a
+   * ring's), everything short of the lift; where the bay opens on a hall
+   * with no gate between (a cradle's), as far in as other bays' gates are. */
+  var LIFT_IN_BAY = 150, BAY_DEEP = 300;   // m from where she sets down
+  function behindTheGate(S, way, gaps) {
+    var first = way.filter(function (s) { return !s.out; })[0], cut = 0, i;
+    if (!S.length || !first || first.car || len(sub(S[0].pts[0], first.p)) > 3) return 0;
+    var lift = 0;
+    for (i = 1; i < way.length; i++) if (!way[i].out && !way[i - 1].out) { if (way[i].car) break; lift += len(sub(way[i].p, way[i - 1].p)); }
+    if (lift < LIFT_IN_BAY) {
+      while (S.length && cut < lift - 0.5) cut += S.shift().len;
+      return cut;
+    }
+    var cross = gates(S, gaps, lift);
+    var upTo = cross === null ? BAY_DEEP : cross;
+    while (S.length && cut + S[0].len <= upTo) cut += S.shift().len;
+    if (S.length) {
+      var P = S[0].pts, left = upTo - cut;
+      while (P.length > 2 && len(sub(P[1], P[0])) <= left) { left -= len(sub(P[1], P[0])); P = P.slice(1); }
+      S[0].pts = [mad(P[0], unit(sub(P[1], P[0])), left)].concat(P.slice(1));
+      S[0].len -= upTo - cut;
+    }
+    return upTo;
+  }
+  /* How far along she is clear of the first gate she goes through, or null
+   * for none short of the lift. */
+  function gates(S, gaps, lift) {
+    var run = 0, inGate = false, i, k;
+    for (var s = 0; s < S.length; s++) for (i = 1; i < S[s].pts.length; i++) {
+      var a = S[s].pts[i - 1], d = sub(S[s].pts[i], a), l = len(d), n = Math.max(1, Math.ceil(l));
+      for (k = 0; k <= n; k++) {
+        if (run + l * k / n > lift) return null;
+        var p = mad(a, d, k / n), hit = gaps.some(function (g) { return inBox([p[0], p[1], p[2] + 1.5], g, 1.2) || inBox([p[0], p[1], p[2] + 9], g, 1.2); });
+        if (hit) { inGate = true; continue; }
+        if (!inGate) continue;
+        return run + l * k / n;
+      }
+      run += l;
+    }
+    return null;
+  }
+
   /* `spec`: way (above), radius (m), halfL, halfW and tall (hers, m), gaps (boxes
    * a door leaf stands in or sweeps, m), hit(a, b) -> the share of a-b to
    * the station's nearest wall, or null for none. */
@@ -225,8 +273,10 @@
   /* The same in slices, a few metres of it a step, for main.js to build over
    * a run of frames: a long way is a tenth of a second's work. */
   function* buildJob(spec) {
-    var S = stretches(spec.way), m = mesh(), gaps = spec.gaps || [], hit = spec.hit || function () { return null; };
+    var S = stretches(spec.way), m = mesh(), gaps = spec.gaps || [], bay = behindTheGate(S, spec.way, spec.gaps || []), hit = spec.hit || function () { return null; };
     if (!S.length) return null;
+    /* Where the station takes her on: the carriage waits there for her. */
+    var first = spec.way.filter(function (s) { return !s.out; })[0];
     function reach(p, d, max) { var h = hit(p, mad(p, d, max)); return h === null ? Infinity : h * max; }
     var total = 0, tracked = 0;
     S.forEach(function (s) { total += s.len; if (s.kind === 'track') tracked += s.len; });
@@ -246,7 +296,6 @@
       return false;
     }
 
-    var home = null;               // where the first of it to be built begins
     for (var si = 0; si < S.length; si++) {
       if (S[si].kind === 'track') yield* track(S[si]); else yield* guide(S[si]);
     }
@@ -266,7 +315,6 @@
         stats.gaps += Math.max(0, runs.length - 1);
         for (var ri = 0; ri < runs.length; ri++) {
           var P = runs[ri][0], Q = runs[ri][1], L = len(sub(Q, P)), k;
-          if (!home) home = P;
           stats.track += L;
           [-half, half].forEach(function (o) { bar(m, mad(P, side, o), mad(Q, side, o), side, RAIL_W, RAIL_H, RAIL_TOP, STEEL); });
           bar(m, P, Q, side, BEAM_W, BEAM_H, RAIL_TOP - RAIL_H - TIE_H, DARK);
@@ -349,7 +397,6 @@
           clearOf(A, B, gaps, flanges, inWay, BY_GUIDE).forEach(function (r) {
             /* An I of three plates: a rail that reads as one end on. */
             var P0 = r[0], P1 = r[1], L = len(sub(P1, P0));
-            if (!home) home = mad(P0, s.side, -g * s.off);
             stats.guide += L;
             bar(m, P0, P1, s.side, 0.35, 1.1, 0.55, STEEL);
             [-0.55, 0.55].forEach(function (o) { bar(m, mad(P0, fwd, o), mad(P1, fwd, o), s.side, 0.9, 0.22, 0.11, DARK); });
@@ -405,7 +452,7 @@
     var R = spec.radius;
     function done(o) { return o.f.length ? { v: o.v.map(function (p) { return [p[0] / R, p[1] / R, p[2] / R]; }), f: o.f, c: o.c, noAccent: true } : null; }
     S.forEach(function (s) { if (s.arms) s.arms = done(s.arms); });
-    return { track: done(m), deck: done(deck), bogie: done(bogie), hl: hl, hw: hw, radius: R, stretches: S, home: home || S[0].pts[0], stats: stats, length: total };
+    return { track: done(m), deck: done(deck), bogie: done(bogie), hl: hl, hw: hw, radius: R, stretches: S, home: first.p, nose: first.f, bay: bay, stats: stats, length: total };
   }
   /* The carriage's four jacks, down `drop` metres from her feet to the car
    * it is standing on, in the deck's own frame. */
@@ -430,15 +477,10 @@
     return P[P.length - 1];
   }
 
-  /* Where the carriage is for her feet at `p` (m): under her anywhere on the
-   * way, and waiting where the track begins, inside the doors, until she is
-   * over it: while she is out beyond them, and for the few metres in from
-   * them that are the doors' own. { p, dir (the track's way, or null),
-   * stretch } */
+  /* Where the carriage is for her feet at `p` (m): under her anywhere the
+   * station has her, and waiting where it takes her on until then (`out`).
+   * { p, dir (the track's way, or null), stretch } */
   function at(kit, p, out) {
-    var s0 = kit.stretches[0].pts, d0 = sub(s0[1], s0[0]), l0 = len(d0);
-    var q0 = dot(sub(p, s0[0]), d0) / l0, h0 = dot(sub(kit.home, s0[0]), d0) / l0;
-    if (!out && q0 < h0 && len(sub(p, mad(s0[0], d0, q0 / l0))) < 3) out = true;
     var here = out ? kit.home : p, best = null, bd = Infinity;
     kit.stretches.forEach(function (s) {
       for (var i = 1; i < s.pts.length; i++) {
