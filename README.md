@@ -221,6 +221,12 @@ the test checkout, `X:\Shared_AI\manifest-test`, it:
 | `--dry-run` | print the steps and stop |
 | anything else | goes to the game: `--seed=kawartha:s349`, `--showcase` |
 
+**Which card it is on.** The desktop build asks Windows for the fast
+graphics card, and Windows can refuse. When it does, and the computer has a
+better card than the one in use, the game says so once as it opens, with a
+button to the Windows page that changes it; the developer's launcher always
+shows the card on its own page (`electron/gpu-check.js`, 2026-12-24).
+
 **The test profile.** By default the game's storage is
 `.crawler-profile\` inside the checkout, kept between runs, so test saves
 never touch the career in `%APPDATA%\Manifest`. `--career` uses the real
