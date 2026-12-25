@@ -453,6 +453,20 @@ rule of 2026-12-22 that the lines need a grade 1 magnetometer.
 
 Nothing to do; careers and preferences are as they were.
 
+### Fixed (2026-12-24, a Carrier is never parked in a small bay)
+
+- **A port that says yes has a bay that takes her.** At the very smallest
+  Syndicate large yards, 1.260 to 1.263 km in radius, the port let a 300 m
+  Carrier in and then parked her in a bay 111 m long. Letting her in asked
+  only whether a bay's box was big enough; choosing her bay also asked for
+  room round her, and there the two big bays fell short by centimetres. Now
+  both ask the same question (`bayOnOffer` in `src/sim.js`), and a yard that
+  small turns her away with the usual "she wants a bigger yard or highport".
+  Every larger one takes her, in a large bay, as before.
+- `test/berthrefusal.test.js` asks both of six hulls at five stations and 74
+  sizes.
+- **Saves:** untouched.
+
 ### Added (2026-12-24, field lines on a switch, and in 3D)
 
 Astra asked for the player to control this, as with opening and closing the
@@ -477,6 +491,44 @@ tracking polar orbits.
 - The arrowheads, the poles and the star's wound regions need a fitted
   magnetometer; the lines do not (next entry up). The aurorae need nothing,
   as before. (`src/fieldlines.js`, `main.js drawFieldChart`)
+
+### Fixed (2026-12-24, the station berths test finishes, and looks at every station again)
+
+The station berths test had fallen behind the way station berths work, and it
+never finished. Nothing in the game changes here; this is `test/berths.test.js` only.
+
+- **Why it never finished.** It was not stuck. It walked all 63 station models
+  once for each of its questions, and built every one again each time, about
+  twenty times over. It asks every question of one model now, lets that
+  model go and builds the next. It takes about six minutes where
+  it had passed ninety, and about three and a half once stations build
+  quickly again (the floor grid, its own change).
+- **Three checks had gone blind.** They borrow a station from a made-up
+  system and put each model on it as an "orbital" station, but the ones they
+  borrow have been shipyards and a highport since the station kinds were
+  split in September. So "the way in, at every modelled station", "no station
+  flies its own arrival into a wall" and the way out of a berth measured one
+  station 63 times and passed. Every kind wears the model now, and a check
+  that is handed the wrong station fails.
+- **The way in is walked at every straight throat**, not only at the bay a
+  courier would be given, and the blast door check tries a door at every
+  model (30 of the 63 were passed over).
+- **Your own hulls are measured at their own length.** The test still had
+  every hull at 25 m. All 23 are now tried at every model and size, up to the
+  300 m Carrier. Each is given a bay that takes her; only the Carrier is ever
+  too big, at 19 models at the smallest stations, where the port says so.
+- **One fault found, not mended here.** At the Syndicate's large yard, at the
+  very smallest size a station comes in (1.26 km), a Carrier is cleared to
+  dock and then given a small bay. The port asks only whether the bay's box
+  takes her, and the berth picker also wants room round her, which she misses
+  by centimetres. The test names it, so a second one fails.
+- **How a ship leaves her berth is checked at every bay with its own doors.**
+  The old check launched one ship from one bay and expected a push. Since the
+  docking ride, a ship stood to one side of a heavy bay is railed back to its
+  doors instead, which is right, and the old check failed on it. Every such
+  bay at every station is left now: straight out where she faces the doors,
+  by the rail where she does not.
+- **Saves:** unaffected.
 
 ### Fixed (2026-12-24, field lines on a switch)
 
