@@ -23,7 +23,7 @@
 
   /* Wired by main.js at boot. Unpacked to bare names so the moved code is
    * byte-for-byte the code that was tested in its old home. */
-  var refuelFromHold, milFuelFromHold, startFieldSweep, toggleWings;
+  var refuelFromHold, milFuelFromHold, startFieldSweep, toggleWings, tubeKey, tubeRig;
   var G, say, selectPanel, hot, navList, navTargetState, navMark, jettison,
       heldCargo, openMarket, plottedCourse, jumpCandidates, doJump, complyWithDemand,
       hailAuthority, payOutstanding, hailSelected, exitTransfer, shipDealTrade,
@@ -40,6 +40,7 @@
     navMark = api.navMark; jettison = api.jettison; heldCargo = api.heldCargo;
     refuelFromHold = api.refuelFromHold;
     toggleWings = api.toggleWings;
+    tubeKey = api.tubeKey; tubeRig = api.tubeRig;
     milFuelFromHold = api.milFuelFromHold;
     startFieldSweep = api.startFieldSweep;
     openMarket = api.openMarket;
@@ -3013,19 +3014,33 @@
       /* ASKING TO COME ABOARD (boarding.js, 2026-10-29). Astra agreed the
        * invited crossing is a tube she runs out to you, so the row's note
        * says the one thing to fix first — closer, slower, or who you are
-       * to her — before you ask. Joined, the same row reels it back in. */
+       * to her — before you ask. */
       var BD = global.Boarding;
-      if (BD && G.ship.tether && G.ship.tether.name === c.name) {
-        var joinedT = !!G.ship.tether.joined;
+      if (BD && G.ship.tether && G.ship.tether.name === c.name && !G.ship.tether.joined) {
         opts.push({
-          label: joinedT ? 'Reel the tube in' : 'Call her off', enabled: true,
-          note: joinedT ? 'U does the same  —  to cross, get up and go out through your airlock'
-                        : 'she is coming alongside  —  hold where you are',
-          fn: function () {
-            BD.release(G, G.sys);
-            say(joinedT ? 'Tube reeled in. You are adrift beside the ' + c.name + '.'
-                        : c.name + ' goes back to her lane.', 5);
-          }
+          label: 'Call her off', enabled: true,
+          note: 'she is coming alongside  —  hold where you are',
+          fn: function () { tubeKey('in', 'comms'); }
+        });
+      } else if (BD && G.ship.tether && G.ship.tether.name === c.name) {
+        /* THE TUBE'S CONTROLS (2026-12-25), the same ones as the keys and
+         * its panel (main.js tubeKey), and what she is asked last: to go. */
+        var tw = global.BoardTube.words(tubeRig()), overThere = !!G.aboard;
+        opts.push({
+          label: tw.out === 'stop' ? 'Stop the tube' : 'Send the tube out', enabled: !!tw.out && !overThere,
+          note: overThere ? 'you are aboard her' : tw.out ? 'Shift+U  —  ' + tw.state.toLowerCase()
+                          : 'it is open  —  to cross, get up and go out through your airlock',
+          fn: function () { tubeKey('out', 'comms'); }
+        });
+        if (tw.phase !== 'stowed') opts.push({
+          label: tw['in'] === 'stop' ? 'Stop the tube there' : 'Bring the tube in', enabled: !overThere,
+          note: overThere ? 'you are aboard her' : 'U  —  she stays alongside',
+          fn: function () { tubeKey('in', 'comms'); }
+        });
+        opts.push({
+          label: 'Let her go', enabled: !overThere,
+          note: overThere ? 'you are aboard her' : tw.phase === 'stowed' ? 'she goes back to her lane' : 'the tube comes in first, then she goes back to her lane',
+          fn: function () { tubeKey('away', 'comms'); }
         });
       } else if (BD) {
         var boardWhy = c.hostile ? 'not answering'
@@ -3035,7 +3050,7 @@
         opts.push({
           label: 'Ask to come aboard',
           enabled: !boardWhy,
-          note: boardWhy ? clipText(boardWhy, 64) : 'if she will, she comes alongside and runs a tube to your hatch',
+          note: boardWhy ? clipText(boardWhy, 64) : 'if she will, she comes alongside and runs a tube to your hatch; Shift+U and U work it',
           fn: function () {
             var r = BD.join(G, G.sys, G.t, c.obj);
             if (r.ok) say(c.name + ': "' + r.line + '"   —   hold where you are', 9);
