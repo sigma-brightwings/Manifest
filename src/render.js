@@ -392,7 +392,7 @@
    * hull keeps SHIP_LEN. (The traffic classes already carried their own
    * sizes — a naval cutter is 240 m, the NPC capital ship 520 m; this is
    * the hull YOU fly.) */
-  var TRUE_LEN = { capital: 0.150, carrier: 0.300 };   // the Carrier back at 300 m on 2026-12-23: her launch deck needs the room (navaldeck.js)
+  var TRUE_LEN = { capital: 0.150, carrier: 0.275 };   // 275 m since 2026-12-24: the shortest her launch deck over stowage fits the tallest M hull (navaldeck.js)
   /* SMALLER (2026-12-21). Astra, aboard the Capital: "There are too many
    * rooms for how little stuff there is in those rooms", and then asked for
    * the ships to be smaller too, since they don't need to be that big.
@@ -525,7 +525,7 @@
    * (capital-l observationGallery, carrier-l bridgeCab). */
   var BRIDGE = {
     capital: { at: [26.55, 22.74, 35.68],  cut: [0.125, 0.1395, 0.143, 0.230, 0.168, 0.258] },
-    carrier: { at: [29.4, 20.5, 40.66],  cut: [0.057, 0.0575, 0.012, 0.139, 0.093, 0.155] }
+    carrier: { at: [26.95, 18.79, 37.27],  cut: [0.057, 0.0575, 0.012, 0.139, 0.093, 0.155] }
   };
   function bridgeSpec(x) {
     var id = typeof x === 'string' ? x : (x && x.hullId);
@@ -23061,7 +23061,9 @@
      * Last of all, so that on a ship run on aft (above) it is her longer
      * hold it must cost nothing. */
     if (SD.FLEET_COCKPIT) {
-      var wantRoom = hull && hull.size !== 'S' && !SD.FLEET_COCKPIT[ship.hullId];
+      /* A hull whose decks have a fleet room of their own (the Carrier's
+       * fleet plot, shipdeck.js FLEET_OWN) is given neither. */
+      var wantRoom = hull && hull.size !== 'S' && !SD.FLEET_COCKPIT[ship.hullId] && !(SD.FLEET_OWN && SD.FLEET_OWN[ship.hullId]);
       /* Which try took, kept on the cockpit's spec: the room is rebuilt
        * whenever her hold changes, and the answer is the same each time. */
       var fkey = [libId, tur, sci, blockV, fit && fit.scale].join('|');
@@ -23070,7 +23072,7 @@
       var took = -1;
       tries.some(function (q, i) { if (!tryRoom('fleet', q[0], q[1])) return false; took = i; return true; });
       if (!spec._fleetTry || spec._fleetTry.key !== fkey) spec._fleetTry = { key: fkey, at: took };
-      if (!plan.fleet && !plan.science) {
+      if (!plan.fleet && !plan.science && !(SD.FLEET_OWN && SD.FLEET_OWN[ship.hullId])) {
         popts.fleetConsole = true;
         plan = (SD.planFitted || SD.plan)(g, popts);
         if (cutWant) plan.cutRooms = cutWant;
@@ -23429,7 +23431,7 @@
       podFloor = Math.min(podFloor, skinLow - 0.03);
       /* Kept so the doors (at lowM + 0.04) sit exactly on the housing's
        * floor - lowM is what everything below the deck is measured from:
-       * the well's walls, the lift's reach, hatchModel's skin. */
+       * the hazard band, the lift's reach, hatchModel's skin. */
       var lowM = podFloor - 0.04;
       function q4(A, B, C, D, col) {
         var n = bay.v.length;
@@ -23437,11 +23439,20 @@
         bay.f.push([n, n + 1, n + 2]); bay.c.push(col);
         bay.f.push([n, n + 2, n + 3]); bay.c.push(col);
       }
+      /* THE WELL'S WALLS END AT ITS TWO EDGES (2026-12-24). The
+       * airlock's hazard rim stands WELL_RIM (4 mm) off the floor these
+       * walls used to stop at: from anywhere down the ramp you saw the
+       * rim's edge through that slit, a broken yellow line a pixel wide
+       * along both sides overhead. So they come up to the rim. And at the
+       * mouth they ran 3 cm on below the hazard band, a lip with no
+       * thickness that cut the band to a ragged sliver as your eye came
+       * level with it; they stop at the band now. */
       var wc = pal.lockWall || '#2e3640', top = fy + 2.3;
-      q4([rp.x0, lowM, rp.foot], [rp.x1, lowM, rp.foot], [rp.x1, fy, rp.foot], [rp.x0, fy, rp.foot], wc);
-      q4([rp.x0, lowM, rp.hinge], [rp.x1, lowM, rp.hinge], [rp.x1, fy, rp.hinge], [rp.x0, fy, rp.hinge], wc);
-      q4([rp.x0, lowM, rp.foot], [rp.x0, lowM, rp.hinge], [rp.x0, fy, rp.hinge], [rp.x0, fy, rp.foot], wc);
-      q4([rp.x1, lowM, rp.foot], [rp.x1, lowM, rp.hinge], [rp.x1, fy, rp.hinge], [rp.x1, fy, rp.foot], wc);
+      var wTop = fy + (SD.WELL_RIM || 0), wBot = lowM + 0.03;
+      q4([rp.x0, wBot, rp.foot], [rp.x1, wBot, rp.foot], [rp.x1, wTop, rp.foot], [rp.x0, wTop, rp.foot], wc);
+      q4([rp.x0, wBot, rp.hinge], [rp.x1, wBot, rp.hinge], [rp.x1, wTop, rp.hinge], [rp.x0, wTop, rp.hinge], wc);
+      q4([rp.x0, wBot, rp.foot], [rp.x0, wBot, rp.hinge], [rp.x0, wTop, rp.hinge], [rp.x0, wTop, rp.foot], wc);
+      q4([rp.x1, wBot, rp.foot], [rp.x1, wBot, rp.hinge], [rp.x1, wTop, rp.hinge], [rp.x1, wTop, rp.foot], wc);
       /* The housing: a rim round the well on its floor, and four walls
        * from that floor up into her. In her skin's colour, the one she was
        * painted where the well was cut. */
@@ -24271,7 +24282,9 @@
     var room = { w: b0.x1 - b0.x0, l: b0.z1 - b0.z0, h: Math.min(L.head || Infinity, (L.drop || Infinity) - (L.slab || 0)) - 0.05 };
     G.fleet.forEach(function (r) {
       var h = HL && HL[r.hullId];
-      if (out.length >= lb.berths.length || r.port !== ship.docked || !h || h.size !== 'M') return;
+      /* One under fleet orders has left her (fleet.js: she is under way
+       * to the order's port). */
+      if (out.length >= lb.berths.length + (lb.park ? 1 : 0) || r.port !== ship.docked || r.order || !h || h.size !== 'M') return;
       var st = berthMesh(r.hullId);
       /* Folded (ShipDeck.stowMesh) she still has to fit the berth: one
        * that is narrower than the widest folded M hull leaves her out. */
@@ -24408,9 +24421,19 @@
         lb.berths.forEach(function (b, bi) {
           var by = SD.berthTop(d.plan, bi);
           parts.push({ mesh: d.meshes.launch.platforms[bi], off: [0, by, 0] });
-          var bc = craft[bi];
+          var bc = !lb.park && craft[bi];
           if (bc) parts.push({ mesh: bc.mesh, off: [(b.x0 + b.x1) / 2, by, (b.z0 + b.z1) / 2] });
         });
+        /* ONE LIFT AND PARKING (2026-12-24): stowage keeps the books of
+         * who stands where (ShipDeck.stowState), and a craft being moved
+         * between the platform and parking slides along the hall. */
+        if (lb.park && SD.stowState) {
+          SD.stowState(d.plan, craft.map(function (c) { return c.id; }));
+          craft.forEach(function (c) {
+            var at = SD.stowWhere(d.plan, c.id);
+            if (at) parts.push({ mesh: c.mesh, off: [at.x, at.y, at.z] });
+          });
+        }
         parts.push({ mesh: d.meshes.launch.hoist, off: [0, SD.hoistY(d.plan), 0] });
       }
     }

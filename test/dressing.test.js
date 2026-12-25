@@ -68,7 +68,7 @@ function flood(p) {
     [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([di, dj]) => {
       const a = i + di, b = j + dj, k = key(a, b);
       if (seen.has(k)) return;
-      if (!W.standable(p, a * S, b * S)) return;
+      if (!W.standable(p, a * S, b * S, true)) return;      // crouched: the cable crawl is a room too
       seen.add(k); q.push([a, b]);
     });
   }
@@ -105,7 +105,7 @@ function flood(p) {
     doors++;
     const cx = (d.x0 + d.x1) / 2, cz = (d.z0 + d.z1) / 2;
     const a = d.axis === 'z' ? [cx, d.at - 1.0] : [d.at - 1.0, cz], b = d.axis === 'z' ? [cx, d.at + 1.0] : [d.at + 1.0, cz];
-    if (W.standable(p, a[0], a[1]) && W.standable(p, b[0], b[1])) open++;
+    if (W.standable(p, a[0], a[1], d.low) && W.standable(p, b[0], b[1], d.low)) open++;
   }));
   ok(open === doors, 'a metre each side of every door is clear', open + '/' + doors);
 }

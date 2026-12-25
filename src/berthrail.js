@@ -301,7 +301,7 @@
     }
 
     function* track(s) {
-      var toTie = 0, toPyl = pylEvery * 0.4, toLamp = LAMP_EVERY * 0.5;
+      var toTie = 0, toPyl = pylEvery * 0.4, toLamp = LAMP_EVERY * 0.5, open = null;
       for (var i = 1; i < s.pts.length; i++) {
         var a = s.pts[i - 1], b = s.pts[i], d = unit(sub(b, a)), h = flat(d), side = [-h[1], h[0], 0];
         /* Run each length on a little into the next at a corner, so the
@@ -327,14 +327,23 @@
           toLamp = k - L;
           for (k = toPyl; k < L; k += pylEvery) { stand(mad(P, d, k), d, side); yield; }
           toPyl = k - L;
-          /* Where it stops, at a door or a lift, the ends are striped. */
-          [[P, d], [Q, mad([0, 0, 0], d, -1)]].forEach(function (e) {
-            for (var q = 0; q < 6; q++) {
-              var o = (q - 2.5) * (GAUGE + 1.6) / 6, c = mad(e[0], side, o);
-              bar(m, mad(c, e[1], -0.05), mad(c, e[1], 0.5), side, (GAUGE + 1.6) / 6, 0.5, RAIL_TOP - RAIL_H + 0.1, q % 2 ? BLK : YEL);
-            }
-          });
+          /* Where it stops, at a door or a lift, the ends are striped - and
+           * only there: a curve is a dozen short lengths end to end, and each
+           * of them wore stripes at both ends (2026-12-25). */
+          var on = open && !ri && len(sub(P, A)) < 0.05;
+          if (open && !ri && !on) stripes(open);
+          if (!on) stripes({ p: P, d: d, side: side });
+          open = null;
+          if (ri === runs.length - 1 && i < s.pts.length - 1 && len(sub(Q, B)) < 0.05) open = { p: Q, d: mad([0, 0, 0], d, -1), side: side };
+          else stripes({ p: Q, d: mad([0, 0, 0], d, -1), side: side });
         }
+        if (!runs.length && open) { stripes(open); open = null; }
+      }
+    }
+    function stripes(e) {
+      for (var q = 0; q < 6; q++) {
+        var o = (q - 2.5) * (GAUGE + 1.6) / 6, c = mad(e.p, e.side, o);
+        bar(m, mad(c, e.d, -0.05), mad(c, e.d, 0.5), e.side, (GAUGE + 1.6) / 6, 0.5, RAIL_TOP - RAIL_H + 0.1, q % 2 ? BLK : YEL);
       }
     }
     /* Down to a floor or up to a roof, whichever is nearer. */

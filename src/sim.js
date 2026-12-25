@@ -283,6 +283,14 @@
     var normal = V.cross(up, prograde);
     if (V.len(normal) < 1e-9) return null;
     normal = V.norm(normal);
+    /* SQUARE (2026-12-25). `prograde` was the direction of travel, and an
+     * orbit that is not a circle does not travel quite square to the way up:
+     * the frame leaned by the eccentricity, up to 0.0039, which at the rim of
+     * a large station is 21 m. What is placed along the axes (the hull on the
+     * rail, the model) leaned with it; what is measured against them (the
+     * collision test, the docking tests) did not, so a wall was not quite
+     * where it was hit. The third side of the square is the other two's. */
+    prograde = V.cross(normal, up);
     /* One turn every couple of minutes, slower for bigger rings — as it
      * must be, or the rim runs at an absurd speed. */
     var rate = 0.06 / Math.max(0.4, port.radius || 1);
@@ -490,14 +498,75 @@
     return sp ? [sp.w, sp.h, sp.l] : [0.005, 0.005, 0.010];
   }
 
+  /* CAN SHE USE THIS BAY AT ALL, before its size is asked: can it be flown to
+   * from outside, and is there room round the hull where it parks.
+   *
+   * A bay you cannot fly to from outside is not on offer — the
+   * refinery's small bays are reached through its heavy bay and a lift,
+   * which this game does not carry a hull along yet.
+   *
+   * AND ROOM ROUND THE HULL WHERE IT PARKS. The fit check measures the
+   * bay's box; this measures what is actually standing in it. One bay of
+   * the large cylinder carries its lift chute through the alcove, and the
+   * park point sits 0.0032 station radii from it — about four metres at
+   * the smallest station, where the widest hull needs twelve. Measured
+   * off the same boom table the camera uses, so the two agree. */
+  function bayOnOffer(port, i, need) {
+    var Gen = global.Gen, R = global.Render;
+    var apR = Gen && Gen.berthApertures ? Gen.berthApertures(port, i) : null;
+    /* A bay with a route in through a heavy bay is reachable whatever its
+     * own doors face (2026-09-24, see Gen.berthRoute). */
+    var viaR = Gen && Gen.berthRoute ? Gen.berthRoute(port, i) : null;
+    /* ...provided that heavy bay can itself be reached from outside. */
+    var apE = viaR && Gen.berthApertures ? Gen.berthApertures(port, viaR.entry) : null;
+    if (apR && apR.reachable === false && !(viaR && (!apE || apE.reachable !== false))) return false;
+    var role = (R && R.portModelFor) ? R.portModelFor(port) : null;
+    if (!role || !R.boomLimit) return true;
+    /* SIDEWAYS only — down is the deck, which the standoff already
+     * owns, and the table's lift under the hull is nominal. */
+    var near = Infinity;
+    for (var q = 0; q < 24; q++) {
+      var aq = q / 24 * Math.PI * 2;
+      var lim = R.boomLimit(role, i, [Math.cos(aq), Math.sin(aq), 0]);
+      if (lim < near) near = lim;
+    }
+    return !(isFinite(near) && near * (port.radius || 1) < Math.max(need[0], need[1]) / 2);
+  }
+
   /* Does any bay at this port take this ship? A port with no modelled bays
-   * has nothing to measure and takes her, as before. */
+   * has nothing to measure and takes her, as before.
+   *
+   * THE SAME QUESTION assignBerth ASKS (2026-12-24), because a port that
+   * says yes has to have a bay to put her in. This used to ask about the box
+   * and nothing else. At a Syndicate large yard under 1.263 km in
+   * radius both big bays are boxes a Carrier goes in, and neither has room
+   * round her, so she was let in here and given a small bay there, a third
+   * of her length. Now such a yard turns her away, in words, like any other
+   * too small for her.
+   *
+   * The box is asked first, being arithmetic. The room reads the model's
+   * triangles, a third to half a second the first time at each station, so it
+   * is asked only for a hull big enough to run short of it: a rescue lists
+   * every port in the system at once, and a Talon should not wait on eight of
+   * them for an answer that is always yes. The three hulls it has ever caught
+   * are the Capital, the Crawler and the Carrier, 69 m and up across;
+   * berthrefusal.test.js holds the smaller ones to the same answer. */
+  var ROOM_ASKED_KM = 0.06;
   function berthFitsHull(ship, port) {
     var boxes = berthBoxes(port);
     if (!boxes || !boxes.length) return true;
-    var need = hullBox(ship);
-    for (var i = 0; i < boxes.length; i++) if (boxes[i] && boxFits(need, boxes[i])) return true;
-    return false;
+    var need = hullBox(ship), any = false, i;
+    var small = Math.max(need[0], need[1]) < ROOM_ASKED_KM;
+    for (i = 0; i < boxes.length; i++) {
+      if (!boxes[i] || !boxFits(need, boxes[i])) continue;
+      if (small || bayOnOffer(port, i, need)) return true;
+      any = true;
+    }
+    if (!any) return false;
+    /* No bay on offer at all, and assignBerth waives the rule: the box is all
+     * there is to go by, and a box takes her. */
+    for (i = 0; i < boxes.length; i++) if (bayOnOffer(port, i, need)) return false;
+    return true;
   }
 
   /* Does this hull go in this alcove? Both boxes are sorted longest-first
@@ -554,39 +623,13 @@
 
     var need = hullBox(ship);
     var fits = [], i;
-    /* A bay you cannot fly to from outside is not on offer — the
-     * refinery's small bays are reached through its heavy bay and a lift,
-     * which this game does not carry a hull along yet. Only when a model
-     * declares NO reachable bay at all is the rule waived, so a station is
-     * never left with nowhere to put anybody. */
+    /* Only the bays on offer to her (bayOnOffer, the same question
+     * berthFitsHull lets her in on). Only when a model declares NO such bay
+     * at all is the rule waived, so a station is never left with nowhere to
+     * put anybody. */
     var reach = [], anyReach = false;
-    /* AND ROOM ROUND THE HULL WHERE IT PARKS. The fit check measures the
-     * bay's box; this measures what is actually standing in it. One bay of
-     * the large cylinder carries its lift chute through the alcove, and the
-     * park point sits 0.0032 station radii from it — about four metres at
-     * the smallest station, where the widest hull needs twelve. Measured
-     * off the same boom table the camera uses, so the two agree. */
-    var R0 = global.Render, role0 = (R0 && R0.portModelFor) ? R0.portModelFor(port) : null;
-    var halfW = Math.max(need[0], need[1]) / 2;
     for (i = 0; i < boxes.length; i++) {
-      var apR = Gen && Gen.berthApertures ? Gen.berthApertures(port, i) : null;
-      /* A bay with a route in through a heavy bay is reachable whatever its
-       * own doors face (2026-09-24, see Gen.berthRoute). */
-      var viaR = Gen && Gen.berthRoute ? Gen.berthRoute(port, i) : null;
-      /* ...provided that heavy bay can itself be reached from outside. */
-      var apE = viaR && Gen.berthApertures ? Gen.berthApertures(port, viaR.entry) : null;
-      reach[i] = !apR || apR.reachable !== false || !!(viaR && (!apE || apE.reachable !== false));
-      if (reach[i] && role0 && R0.boomLimit) {
-        /* SIDEWAYS only — down is the deck, which the standoff already
-         * owns, and the table's lift under the hull is nominal. */
-        var near = Infinity;
-        for (var q = 0; q < 24; q++) {
-          var aq = q / 24 * Math.PI * 2;
-          var lim = R0.boomLimit(role0, i, [Math.cos(aq), Math.sin(aq), 0]);
-          if (lim < near) near = lim;
-        }
-        if (isFinite(near) && near * (port.radius || 1) < halfW) reach[i] = false;
-      }
+      reach[i] = bayOnOffer(port, i, need);
       if (reach[i]) anyReach = true;
     }
     for (i = 0; i < boxes.length; i++) {
@@ -5579,7 +5622,7 @@
   var AIRLOCK_SECONDS = 2.5;        // end to end, either gate
   var GATE_SEATED = 0.02;           // closed enough to let the other one move
 
-  function airlockState(port, berth, t, wantOuter, wantInner) {
+  function airlockState(port, berth, t, wantOuter, wantInner, across) {
     if (!port) return { outer: 0, inner: 0 };
     var all = port._air || (port._air = {});
     var k = String(berth);
@@ -5606,6 +5649,10 @@
     if (oTarget > 0 && iTarget > 0) iTarget = 0;
     if (oTarget > 0 && st.inner > GATE_SEATED) oTarget = 0;
     if (iTarget > 0 && st.outer > GATE_SEATED) iTarget = 0;
+    /* BUT NOT ON HER (2026-12-25, doorsAcross). A hull longer than the lock
+     * stands in both gates at once, and neither shuts while she does. */
+    if (across && across.outer) oTarget = 1;
+    if (across && across.inner) iTarget = 1;
 
     if (st.outer < oTarget) st.outer = Math.min(oTarget, st.outer + step);
     else if (st.outer > oTarget) st.outer = Math.max(oTarget, st.outer - step);
@@ -5668,7 +5715,7 @@
      * it and nobody coming keeps its doors shut. */
     var wantOuter = arriving || leaving || (s && s.docked !== port.id && !!cleared);
     var wantInner = !!(s && s.docked === port.id);
-    var st = airlockState(port, berth, t, wantOuter, wantInner);
+    var st = airlockState(port, berth, t, wantOuter, wantInner, doorsAcross(port, berth, s, sys, t));
     var ap = Gen2.berthApertures(port, berth);
     return { open: st.outer, inner: st.inner, berth: berth,
              berthMid: ap && ap.mid };
@@ -7092,11 +7139,27 @@
     if (!g || !(g.standoff > 0)) return lift;
     return -f.ground / 1000 - g.standoff * (port.radius || 1);
   }
+  /* A LONG HULL HOLDS FURTHER OFF THE SHUT DOORS (2026-12-24). The hold and
+   * the threshold are set for the fleet's 25 m (doorClear), and a Capital
+   * waiting there had her bow 60 m through the leaves. She stands back by
+   * what is over, and the run in through the throat takes it up. In km, in
+   * the port's own frame; null where there is nothing to stand back by. */
+  function holdBack(port, berth, hull, leg, u) {
+    if (leg > 2) return null;
+    var back = hull.l / 2 + DOOR_CLEAR_EXTRA_KM - doorClear(port) * (port.radius || 1);
+    var path = back > 0.004 ? arrivalPath(port, berth) : null;
+    if (!path || path.length < 2) return null;
+    var ox = path[0].x - path[1].x, oy = path[0].y - path[1].y, oz = path[0].z - path[1].z;
+    var ol = Math.sqrt(ox * ox + oy * oy + oz * oz);
+    if (!(ol > 1e-9)) return null;
+    var k = back * (leg < 2 ? 1 : 1 - u) / ol;
+    return { x: ox * k, y: oy * k, z: oz * k };
+  }
   /* arrivalPose for THIS ship: the same rail, carried her stand height up
    * off it the whole way, so the hand-over to the berth (dockShip, then
    * updateDockedShip) does not pop her half a metre at the end of the ride
    * and the pull-in measures from where she is actually drawn. */
-  function shipArrivalPose(ship, port, sys, t, berth, el, out) {
+  function shipArrivalPose(ship, port, sys, t, berth, el, out, placeOnly) {
     var hull = railHull(ship, port);
     var pose = arrivalPose(port, sys, t, berth, el, out, hull);
     if (!pose) return pose;
@@ -7105,23 +7168,13 @@
       b = portBasis(port, sys, t);
       if (b && b.up) pose.pos = V.addScaled(pose.pos, b.up, lift);
     }
-    /* A LONG HULL HOLDS FURTHER OFF THE SHUT DOORS (2026-12-24). The hold
-     * and the threshold are set for the fleet's 25 m (doorClear), and a
-     * Capital waiting there had her bow 60 m through the leaves. She stands
-     * back by what is over, and the run in through the throat takes it up. */
-    if (pose.leg <= 2 && !port.surface && !port.seaPlatform) {
-      var back = hull.l / 2 + DOOR_CLEAR_EXTRA_KM - doorClear(port) * (port.radius || 1);
-      var path = back > 0.004 ? arrivalPath(port, berth) : null;
-      if (path && path.length > 1) {
-        var ox = path[0].x - path[1].x, oy = path[0].y - path[1].y, oz = path[0].z - path[1].z;
-        var ol = Math.sqrt(ox * ox + oy * oy + oz * oz);
-        if (ol > 1e-9) {
-          b = b || portBasis(port, sys, t);
-          var k = back * (pose.leg < 2 ? 1 : 1 - pose.u) / ol;
-          pose.pos = V.addScaled(V.addScaled(V.addScaled(pose.pos, b.east, ox * k), b.north, oy * k), b.up, oz * k);
-        }
-      }
+    var orbit = !port.surface && !port.seaPlatform;
+    var hb = orbit ? holdBack(port, berth, hull, pose.leg, pose.u) : null;
+    if (hb) {
+      b = b || portBasis(port, sys, t);
+      pose.pos = V.addScaled(V.addScaled(V.addScaled(pose.pos, b.east, hb.x), b.north, hb.y), b.up, hb.z);
     }
+    if (orbit && !placeOnly) holdDoors(pose.gates, port, berth, hull, el, !!out);
     return pose;
   }
 
@@ -7169,11 +7222,12 @@
     var drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * R, some = false;
     function lvl(v) { var q = inStation(b, v), x = q[0], y = q[1], l = Math.hypot(x, y); return l > 1e-3 ? [x / l, y / l, 0] : [1, 0, 0]; }
     function at(el) {
-      var q = shipArrivalPose(ship, port, sys, t, berth, el);
+      /* Where she is and which way she faces, not what the doors do. */
+      var q = shipArrivalPose(ship, port, sys, t, berth, el, false, true);
       if (!q) return null;
       var d = inStation(b, V.sub(q.pos, b.entrance.pos)), hand = !!PILOTS_LEGS[q.legId];
       if (!hand) some = true;
-      var back = hand ? q : shipArrivalPose(ship, port, sys, t, berth, el, true) || q;
+      var back = hand ? q : shipArrivalPose(ship, port, sys, t, berth, el, true, true) || q;
       return { el: el, p: [d[0] * 1000, d[1] * 1000, d[2] * 1000 - drop], f: lvl(q.fwd), r: lvl(q.right), g: lvl(back.fwd),
                car: q.legId === 'lift' || q.legId === 'pad' || q.ride === 'ride' || q.ride === 'board' || q.ride === 'alight', out: hand };
     }
@@ -7812,7 +7866,7 @@
   function ridePointOf(ph, t) {
     var pl = ph.pl, k = ph.k;
     function walk(i0, i1, u) {
-      var sub = pl.slice(i0, i1 + 1).map(function (p) { return { e: p.x, n: p.y, u: p.z }; });
+      var sub = pl.slice(i0, i1 + 1).map(function (p) { return { e: p.x, n: p.y, u: p.z, c: p.c }; });
       var g = alongRoute(sub, u);
       return { x: g.e, y: g.n, z: g.u };
     }
@@ -8132,6 +8186,107 @@
       }
     }
     return (RAIL_CLEAR[key] = ok);
+  }
+
+  /* A DOOR DOES NOT SHUT ON HER (2026-12-25). Astra's rule: a rail that takes
+   * hold of the ship and moves her has to know what she can hit, and nothing
+   * of her goes through anything.
+   *
+   * The walls were answered by railClears and railPlan. The doors were not:
+   * they ran on the leg table's clock whatever was between them. Measured
+   * over 27 station designs and every hull over 24 m, 161 of 874 rides had a
+   * leaf in her: a second of the outer doors at her bow for the ordinary
+   * hulls, and up to six for the Capital, the Crawler and the Carrier, which
+   * are longer than some locks and had both gates close across them.
+   *
+   * So a gate is open while she is in it. Where a shut one would touch her
+   * outline is asked a quarter second at a time along the ride, and the gate
+   * is run back before that and not run home until after. Nothing about the
+   * ride itself moves: no leg is longer and she stops where she did.
+   *
+   * Asked as the ride reaches it, one step a quarter second, and kept, so no
+   * frame pays for more than the step it is on. */
+  var DOOR_DT = 0.25, DOOR_RUN = 1.0;      // s between looks; s a gate takes, end to end
+  var DOOR_ASK = {}, doorAskCount = 0;
+  function gatesAcross(role, at, a, hull, r, mids, across) {
+    function hits(o, i, d) {
+      return outlineHits(role, at, a, hull, r, { open: o, inner: i, berthMid: mids.at, innerTo: mids.to ? d : 0, innerToMid: mids.to });
+    }
+    if (!hits(0, 0, 0)) return null;
+    /* Where she is touching the wall as well (the Carrier at the smallest navy
+     * yard) there is no telling them apart, and all of them stay open. */
+    var o = hits(0, 1, 1), i = hits(1, 0, 1), d = !!mids.to && hits(0, 1, 0);
+    /* A door that belongs to no berth runs back with the outer gate or with
+     * the far bay's (hallLeafOpen in render.js), so shutting either one alone
+     * leaves it open: the outer gate's until she is on her way across. */
+    if (d && !o && !across) { d = false; o = true; }
+    if (!o && !i && !d) o = true;
+    return { outer: o, inner: i, dest: d };
+  }
+  function doorMids(port, berth, entry) {
+    var Gen = global.Gen, via = typeof entry === 'number';
+    if (!Gen || !Gen.berthApertures) return null;
+    var ap = Gen.berthApertures(port, via ? entry : berth), to = via ? Gen.berthApertures(port, berth) : null;
+    return ap && ap.mid ? { at: ap.mid, to: to && to.mid } : null;
+  }
+  function holdDoors(gates, port, berth, hull, el, out) {
+    var R = global.Render, role = R && R.portModelFor && R.portSegmentHit ? R.portModelFor(port) : null;
+    if (!gates || !role) return;
+    var key = [port.id, role, port.radius, berth, Math.round(hull.l * 1000), Math.round(hull.w * 1000), out ? 1 : 0].join('|');
+    var m = DOOR_ASK[key];
+    if (!m) {
+      if (++doorAskCount > 60) { DOOR_ASK = {}; doorAskCount = 1; }
+      var path = arrivalPath(port, berth), LEGS = legsFor(port, berth);
+      if (!path || path.length < LEGS.length) return;
+      m = DOOR_ASK[key] = { path: path, LEGS: LEGS, tot: arrivalTotal(port, berth), plan: railPlan(port, berth, out, hull),
+                            face: null, mids: doorMids(port, berth, path.entry), saw: [] };
+      var f = berthFacing(LEVEL_BASIS, global.Gen.berthOffset(port, berth));
+      m.face = Math.abs(f.z) > 0.5 ? null : Math.atan2(f.y, f.x);
+    }
+    if (!m.mids) return;
+    var need = { outer: 0, inner: 0, dest: 0 }, r = port.radius || 1;
+    var k0 = Math.ceil((el - DOOR_RUN) / DOOR_DT) - 1, k1 = Math.floor((el + DOOR_RUN) / DOOR_DT) + 1;
+    /* A long hull is still coming round on her stand when the rail has
+     * stopped (railPlan), and is still across the gates while she does: at
+     * 275 m the Carrier turns for five seconds more at the medium spine, with
+     * the outer gate shutting on her all through it. */
+    var last = Math.max(m.tot, m.plan ? m.plan.tot : 0) + DOOR_DT;
+    for (var k = Math.max(0, k0); k <= k1 && k * DOOR_DT < last; k++) {
+      if (m.saw[k] === undefined) {
+        var q = railPoint(port, m.path, m.LEGS, Math.min(m.tot, k * DOOR_DT));
+        var a = m.plan ? planHeading(m.plan, out ? m.plan.tot - k * DOOR_DT : k * DOOR_DT).a : m.face;
+        var hb = holdBack(port, berth, hull, q.leg, q.u);
+        m.saw[k] = a === null ? null
+          : gatesAcross(role, hb ? { x: q.loc.x + hb.x / r, y: q.loc.y + hb.y / r, z: q.loc.z + hb.z / r } : q.loc, a, hull, r, m.mids,
+                        q.leg >= ROUTED_TRANSFER_LEG);
+      }
+      if (!m.saw[k]) continue;
+      var open = Math.max(0, Math.min(1, 1 - (Math.abs(el - k * DOOR_DT) - DOOR_DT) / DOOR_RUN));
+      for (var g in need) if (m.saw[k][g] && open > need[g]) need[g] = open;
+    }
+    gates.apron = Math.min(gates.apron, 1 - need.outer);
+    gates.inner = Math.min(gates.inner, 1 - need.inner);
+    if (typeof gates.dest === 'number') gates.dest = Math.min(gates.dest, 1 - need.dest);
+  }
+  /* The same question of a hull that is not on the rail: docked across the
+   * gates of a lock shorter than she is, or let go of in it. Only a long one
+   * can be, and a parked one is asked about once. */
+  var DOOR_LONG_KM = 0.06;
+  function doorsAcross(port, berth, ship, sys, t) {
+    var R = global.Render, hull = ship && ship.pos && ship.fwd ? railHull(ship, port) : null;
+    if (!hull || hull.l < DOOR_LONG_KM || !R || !R.portSegmentHit || !R.portModelFor) return null;
+    var b = portBasis(port, sys, t), mids = doorMids(port, berth, null), r = port.radius || 1;
+    if (!b || !mids) return null;
+    var d = V.sub(ship.pos, b.entrance.pos), e = V.dot(d, b.east), n = V.dot(d, b.north), u = V.dot(d, b.up);
+    if (Math.sqrt(e * e + n * n + u * u) > r * 2 + hull.l || Math.abs(V.dot(ship.fwd, b.up)) > 0.5) return null;
+    var a = Math.atan2(V.dot(ship.fwd, b.north), V.dot(ship.fwd, b.east)), role = R.portModelFor(port);
+    var key = [role, berth, Math.round(e * 2000), Math.round(n * 2000), Math.round(u * 2000), Math.round(a * 100), Math.round(hull.l * 1000)].join('|');
+    if (!port._across || port._across.key !== key) {
+      /* Her place already has her stand height in it. */
+      port._across = { key: key, is: gatesAcross(role, { x: e / r, y: n / r, z: u / r }, a,
+                                                 { w: hull.w, h: hull.h, l: hull.l, rise: 0 }, r, mids) };
+    }
+    return port._across.is;
   }
 
   /* PAST A DOCKED L SHIP (2026-12-24). Astra's rule: ships using a
@@ -9673,18 +9828,21 @@
     var ridePhase = null;
     var phs = (leg === ROUTED_TRANSFER_LEG && orbital) ? routePhases(path, port.radius || 1) : null;
     if (phs) {
+      markCorners(port, phs.pl);
       /* Stop on the car, let it run, get off: see routePhases. */
       var rp = ridePoint(phs, Math.max(0, el - acc));
       loc = rp.loc; ridePhase = rp.phase;
     } else if (leg === 2 && path.through && orbital && path.length === ORBITAL_LEGS.length) {
       /* The enter leg of a high wall door: level in, then down. */
       var plE = [a].concat(path.through, [b]);
-      var gotE = alongRoute(plE.map(function (p) { return { e: p.x, n: p.y, u: p.z }; }), u);
+      markCorners(port, plE);
+      var gotE = alongRoute(plE.map(function (p) { return { e: p.x, n: p.y, u: p.z, c: p.c }; }), u);
       loc = { x: gotE.e, y: gotE.n, z: gotE.u };
     } else if (leg === ROUTED_TRANSFER_LEG && path.through && orbital &&
         path.length === ORBITAL_ROUTED_LEGS.length + 1) {
       var pl = [a].concat(path.through, [b]);
-      var got = alongRoute(pl.map(function (p) { return { e: p.x, n: p.y, u: p.z }; }), u);
+      markCorners(port, pl);
+      var got = alongRoute(pl.map(function (p) { return { e: p.x, n: p.y, u: p.z, c: p.c }; }), u);
       loc = { x: got.e, y: got.n, z: got.u };
     }
     return { leg: leg, acc: acc, L: L, u: u, a: a, b: b, loc: loc, phs: phs, ride: ridePhase };
@@ -9958,8 +10116,71 @@
   }
 
   /* A point `u` (0..1) of the way along a corner list, by length. */
+  /* A CORNER TAKES HER A MOMENT (2026-12-25). A way through a station is
+   * straight lines, and she went round where two of them meet in one frame:
+   * the whole of her speed, up to 200 m/s, swung from one line to the other
+   * between two pictures, which reads as a jolt however smoothly her nose
+   * comes round. A point's `c` is how far before it she starts to leave the
+   * one line, and how far after it she is on the other; what is between is a
+   * curve that runs along each where it meets it. Never past the middle of a
+   * line. The length, the ends and so the times are the lines' own.
+   *
+   * HOW FAR IS ASKED OF THE STATION, because a corner is there to go round
+   * something and cutting it cuts toward that: the widest of CORNERS whose
+   * curve touches nothing the lines did not. A sidestep of a few metres is no
+   * corner at all, and where the straight way past it is clear she takes that
+   * (`c` -1: not a point she goes to). Worked out once for a way. */
+  var PULL_CORNER_KM = 0.15;       // round the station, in open space
+  var CORNERS = [0.03, 0.02, 0.012, 0.006, 0.003], JOG_KM = 0.006;
+  var CORNER_HULL = { w: 0.026, h: 0.01, l: 0.032, rise: 0 };
+  var CORNER_MEMO = {}, cornerCount = 0;
+  function markCorners(port, pl) {
+    if (pl.length < 3 || pl[1].c !== undefined) return;
+    var R = global.Render, role = R && R.portModelFor && R.portSegmentHit ? R.portModelFor(port) : null, r = port.radius || 1;
+    var key = role + '|' + r, i;
+    for (i = 0; i < pl.length; i++) key += '|' + pl[i].x + ',' + pl[i].y + ',' + pl[i].z;
+    var m = CORNER_MEMO[key];
+    if (!m) {
+      if (++cornerCount > 200) { CORNER_MEMO = {}; cornerCount = 1; }
+      m = CORNER_MEMO[key] = roundCorners(role, r, pl);
+    }
+    for (i = 1; i < pl.length - 1; i++) pl[i].c = m[i];
+  }
+  function roundCorners(role, r, pl) {
+    var out = [], was = pl[0], open = { open: 1, inner: 1, innerTo: 1 };
+    function off(a, b, f) { return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f }; }
+    function far(a, b) { return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)) * r; }
+    function level(a, b) { return Math.hypot(b.x - a.x, b.y - a.y) * r > 0.3 * far(a, b) ? Math.atan2(b.y - a.y, b.x - a.x) : null; }
+    function hits(at, ways) { return !!role && ways.some(function (h) { return outlineHits(role, at, h, CORNER_HULL, r, open); }); }
+    for (var i = 1; i < pl.length - 1; i++) {
+      var p = pl[i], b = pl[i + 1], la = far(was, p), lb = far(p, b), ways = [level(was, p), level(p, b)].filter(function (h) { return h !== null; });
+      out[i] = 0;
+      if (la < 1e-6 || lb < 1e-6) { if (lb < 1e-6) out[i] = -1; else was = p; continue; }
+      if (!ways.length) ways = [0];
+      if (lb < JOG_KM && i + 1 < pl.length - 1 && la > lb) {
+        var clear = true;
+        for (var k = 1; k <= 5 && clear; k++) {
+          var f = 1 - Math.min(la, 0.05) / la * (k - 1) / 5;
+          if (hits(off(was, b, f), ways) && !hits(off(was, p, f), ways)) clear = false;
+        }
+        if (clear) { out[i] = -1; continue; }
+      }
+      for (var c = 0; c < CORNERS.length && !out[i]; c++) {
+        var d = Math.min(CORNERS[c], la / 2, lb / 2), ok = true;
+        for (var v = 0.2; v < 0.9 && ok; v += 0.15) {
+          var q = cutCorner({ e: was.x, n: was.y, u: was.z }, { e: p.x, n: p.y, u: p.z }, { e: b.x, n: b.y, u: b.z }, la, lb, d, v);
+          var on = v < 0.5 ? off(p, was, d * (1 - 2 * v) / la) : off(p, b, d * (2 * v - 1) / lb);
+          if (hits({ x: q.e, y: q.n, z: q.u }, ways) && !hits(on, ways)) ok = false;
+        }
+        if (ok) out[i] = d / r;
+      }
+      was = p;
+    }
+    return out;
+  }
   function alongRoute(pts, u) {
     var L = [], tot = 0, i;
+    pts = pts.filter(function (p, k) { return !(p.c < 0) || !k || k === pts.length - 1; });
     for (i = 1; i < pts.length; i++) {
       var a = pts[i - 1], b = pts[i];
       var l = Math.sqrt((b.e - a.e) * (b.e - a.e) + (b.n - a.n) * (b.n - a.n) + (b.u - a.u) * (b.u - a.u));
@@ -9970,11 +10191,25 @@
       if (want <= L[i] || i === L.length - 1) {
         var f = L[i] > 1e-12 ? Math.min(1, want / L[i]) : 1;
         var p0 = pts[i], p1 = pts[i + 1];
+        if (want < L[i] / 2 && i > 0 && p0.c > 0) {
+          var d0 = Math.min(p0.c, L[i] / 2, L[i - 1] / 2);
+          if (want < d0) return cutCorner(pts[i - 1], p0, p1, L[i - 1], L[i], d0, 0.5 + want / d0 / 2);
+        } else if (want >= L[i] / 2 && i < L.length - 1 && p1.c > 0) {
+          var d1 = Math.min(p1.c, L[i] / 2, L[i + 1] / 2), left = L[i] - want;
+          if (left < d1) return cutCorner(p0, p1, pts[i + 2], L[i], L[i + 1], d1, 0.5 - left / d1 / 2);
+        }
         return { e: p0.e + (p1.e - p0.e) * f, n: p0.n + (p1.n - p0.n) * f, u: p0.u + (p1.u - p0.u) * f };
       }
       want -= L[i];
     }
     return pts[pts.length - 1];
+  }
+
+  function cutCorner(a, p, b, la, lb, d, v) {
+    var ka = d / la, kb = d / lb, wa = (1 - v) * (1 - v) * ka, wb = v * v * kb;
+    return { e: p.e + (a.e - p.e) * wa + (b.e - p.e) * wb,
+             n: p.n + (a.n - p.n) * wa + (b.n - p.n) * wb,
+             u: p.u + (a.u - p.u) * wa + (b.u - p.u) * wb };
   }
 
   /* ---- THE GATE: WHERE AN AUTOPILOT STOPS FOR THE PORT (2026-12-20) --------
@@ -10365,6 +10600,7 @@
       var holdLoc = arrivalPath(port, berth)[0];
       var rr = port.radius || 1;
       via = pullRoute(from, { e: -holdLoc.x * rr, n: -holdLoc.y * rr, u: -holdLoc.z * rr }, rr);
+      if (via) for (var vc = 1; vc < via.length - 1; vc++) via[vc].c = PULL_CORNER_KM;
     } else if (from && port.seaPlatform && global.Gen && global.Gen.seaLayout) {
       /* Round the rig, not through the hub's derrick or a neighbour's
        * dome: the same secants, about the deck's centre. */
@@ -10437,10 +10673,13 @@
     var skip = padReleaseAt(port, mark.berth), basis = portBasis(port, sys, t);
     var pose = skip !== null && basis ? shipArrivalPose(ship, port, sys, t, mark.berth, skip) : null;
     if (!pose) return false;
-    var turn = Math.abs(wrapAngle(Math.atan2(V.dot(pose.fwd, basis.north), V.dot(pose.fwd, basis.east)) -
-                                  Math.atan2(V.dot(ship.fwd, basis.north), V.dot(ship.fwd, basis.east))));
+    /* Which way round is settled here, once. Landed exactly backwards it is
+     * as far one way as the other, and asked again every frame she shook
+     * between the two. */
+    var by = wrapAngle(Math.atan2(V.dot(pose.fwd, basis.north), V.dot(pose.fwd, basis.east)) -
+                       Math.atan2(V.dot(ship.fwd, basis.north), V.dot(ship.fwd, basis.east))), turn = Math.abs(by);
     var lead = Math.max(1, turn > 0.035 ? turnTime(turn, railHull(ship, port)) : 0);
-    ship.arrival = { port: port.id, berth: mark.berth, at: t, lead: lead, skip: skip,
+    ship.arrival = { port: port.id, berth: mark.berth, at: t, lead: lead, skip: skip, by: by,
                      from: toPortFrame(basis, V.sub(ship.pos, pose.pos)), fromFwd: toPortFrame(basis, ship.fwd), via: null,
                      entry: mark.at, dur: lead + arrivalRideTime(ship, port, mark.berth) - skip };
     ship.thrust = V.zero();
@@ -10709,6 +10948,14 @@
        * assignBerth would pick now: the two agree when nothing changed
        * mid-ride, and when something did, re-picking is a teleport. */
       var railBerth = ship.arrival.berth;
+      /* And her gates go on from where the ride left them (2026-12-25), as
+       * they do for a departure: they started again from shut, so the inner
+       * gate the ride had just opened for her was shut and opened twice. */
+      if (!port.surface && !port.seaPlatform && typeof railBerth === 'number') {
+        var last = shipArrivalPose(ship, port, sys, t, railBerth, arrivalTotal(port, railBerth));
+        var lg = last && last.gates, viaTo = lg && typeof lg.dest === 'number';
+        if (lg) airlockFrom(port, railBerth, t, viaTo ? 0 : 1 - lg.apron, 1 - (viaTo ? lg.dest : lg.inner));
+      }
       ship.arrival = null;
       dockShip(ship, port, sys, t, typeof railBerth === 'number' ? railBerth : undefined);
       return null;
@@ -10729,8 +10976,8 @@
         /* Taken up off the deck she was landed on: turned on the level, by
          * her own jets, the short way round (liftFromMark). */
         if (skip) {
-          var q0 = ship.arrival.fromFwd, h1 = Math.atan2(V.dot(pose.fwd, basis.north), V.dot(pose.fwd, basis.east));
-          var by = wrapAngle(h1 - Math.atan2(q0.n, q0.e)), x = el / lead, hNow = h1 - by * (1 - ease(x));
+          var h1 = Math.atan2(V.dot(pose.fwd, basis.north), V.dot(pose.fwd, basis.east));
+          var by = ship.arrival.by || 0, x = el / lead, hNow = h1 - by * (1 - ease(x));
           pose.fwd = V.norm(V.addScaled(V.scale(basis.east, Math.cos(hNow)), basis.north, Math.sin(hNow)));
           pose.up = V.clone(basis.up);
           pose.right = V.norm(V.cross(pose.fwd, pose.up));
@@ -12480,7 +12727,7 @@
     ARRIVAL_ENCLOSED_FROM: ARRIVAL_ENCLOSED_FROM,
     ORBITAL_LEGS: ORBITAL_LEGS,
     ORBITAL_ENCLOSED_FROM: ORBITAL_ENCLOSED_FROM,
-    legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, landingMark: landingMark, outlineHits: outlineHits,
+    legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, landingMark: landingMark, outlineHits: outlineHits, railPoint: railPoint, doorsAcross: doorsAcross,
     undockShip: undockShip,
     seaDomeTargets: seaDomeTargets, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
     SEA_LEGS: SEA_LEGS, SEA_SETTLE_S: SEA_SETTLE_S, SEA_DEPART_LEAD_S: SEA_DEPART_LEAD_S,

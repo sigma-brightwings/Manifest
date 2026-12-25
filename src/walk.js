@@ -410,12 +410,114 @@
      * own seeded stream, so this changes nothing above. */
     if (global.Dressing && global.Dressing.apply) global.Dressing.apply(plan, opts.seed || '', { livery: plan.livery, outfitter: opts.outfitter || null });
     placeTradeTerminal(plan, opts.seed || '');
+    backRooms(plan, opts.seed || '', cargo, conc);
     /* WHO IS IN, LAST - after the dressing, as the trade terminal is, and
      * for the same reason: a berth's crates and lamps must not move
      * because somebody berthed in it. Everything setBerth writes is inside
      * the painted stand, which the dressing keeps clear for whoever comes. */
     if (bays) occupyBays(plan, opts);
     return plan;
+  }
+
+  /* ---- BEHIND THE SHOPS (2026-12-24) ----------------------------------------
+   *
+   * Astra's design: stations have more to walk through, so that going aboard
+   * one to sabotage it can be a mission of its own. The first places are a
+   * reactor hall (fission, as every station runs on) and a data center,
+   * where the administration console keeps track of the ships coming and
+   * going, the markets, the harbour master and the staff.
+   *
+   * So, off the cargo hall and the concourse, at every station that has
+   * them (a sea platform's hub and a rock's quarters are laid out on their
+   * own, and have none of this yet):
+   *
+   *   cargo hall --- service way --- concourse     a loop, with a public
+   *                   |        |                   door at each end of it
+   *             data center   reactor hall
+   *                   |________|
+   *                   the cable crawl              crouched, and the only
+   *                                                way between the two that
+   *                                                is not the service way
+   *
+   * Each of the two rooms has ONE console that runs it (`reactorctl` and
+   * `admin`): the thing a mission is about, where Renegade put a master
+   * terminal in every building. Nothing can be broken yet; they are read.
+   * And every room has two ways out, because a room with one is a trap and
+   * not a place to be chased out of.
+   *
+   * AFTER THE DRESSING AND THE TRADE TERMINAL, and it draws nothing from
+   * any stream they use: the public deck is, plate for plate, the one it
+   * was, but for the two new doorways in its walls. Those are 2.1 m high
+   * because the Syndicate's gold line runs round every room at 2.2 m
+   * (dressing.js factionDetail) and was laid before there was a door to
+   * stop at. Where they are is measured, not rolled: the stretch of the
+   * cargo hall's east wall that the containers keep clear of for the
+   * freight office, and the gap between the yard counter and the market
+   * desk. test/backrooms.test.js walks through both at 60 ports.
+   *
+   * The crawl is `low` (LOW PLACES, above). People on the deck do not
+   * crouch, so nobody follows you in: npc.js roomRoute leaves a low door
+   * out of every route. */
+  var SERVICE_W = 2.8, SERVICE_H = 3.0, SERVICE_DOOR_H = 2.1;
+  var CRAWL_W = 1.3, CRAWL_H = 1.4, CRAWL_HATCH_H = 1.2;
+  function backRooms(plan, seed, cargo, conc) {
+    var added = [];
+    function room(id, kind, x0, x1, z0, z1, h, label, extra) {
+      var r = { id: id, kind: kind, x0: x0, x1: x1, z0: z0, z1: z1, y0: 0, y1: h, label: label, back: true };
+      for (var k in (extra || {})) r[k] = extra[k];
+      plan.rooms.push(r); added.push(r);
+      return r;
+    }
+    function door(a, b, axis, at, along, w, h, low) {
+      var d = { a: a.id, b: b.id, axis: axis, w: w, h: h, at: at, back: true };
+      if (axis === 'z') { d.x0 = along - w / 2; d.x1 = along + w / 2; d.z0 = at - 0.8; d.z1 = at + 0.8; }
+      else { d.z0 = along - w / 2; d.z1 = along + w / 2; d.x0 = at - 0.8; d.x1 = at + 0.8; }
+      /* A low hatch keeps you down for as long as you are within a body of
+       * its wall (lowAt), or letting go of the key in the last of it left
+       * you standing where only a crouched walker may. No further out than
+       * that: an upright walker comes no nearer than RADIUS, and must be
+       * stopped there and told, not ducked for. */
+      if (low) { d.low = true; d.wall = [at - RADIUS, at + RADIUS]; }
+      plan.doors.push(d);
+      return d;
+    }
+    function item(kind, x, z, label, counter) {
+      plan.items.push({ kind: kind, x: x, z: z, label: label, counter: counter });
+    }
+    var X = cargo.x1, S = cargo.z0, H = conc.z1;            // the hall's east wall, its south end; the concourse's north wall
+    var ex = X + 12.4, e1 = ex + SERVICE_W;                  // the long leg, outside the crew hall
+    /* The service way, in three legs round the back of the crew hall. */
+    var a = room('service', 'service', X, e1, S + 8, S + 8 + SERVICE_W, SERVICE_H, 'Service way');
+    var b = room('service-e', 'service', ex, e1, a.z1, H, SERVICE_H, 'Service way');
+    var c = room('service-n', 'service', -1.4, e1, H, H + SERVICE_W, SERVICE_H, 'Service way');
+    door(cargo, a, 'x', X, S + 8 + SERVICE_W / 2, 1.8, SERVICE_DOOR_H).word = 'SERVICE';
+    door(a, b, 'z', a.z1, (ex + e1) / 2, SERVICE_W - 0.4, 2.6);
+    door(b, c, 'z', H, (ex + e1) / 2, SERVICE_W - 0.4, 2.6);
+    door(conc, c, 'z', H, 0.4, 1.6, SERVICE_DOOR_H).word = 'SERVICE';
+    /* The reactor hall: the core in a flooded well in the middle of the floor. The
+     * well is on the floor's own 2 m tiles (roomQuads leaves them out). */
+    var rx = room('reactorhall', 'reactorhall', 4, 22, c.z1, c.z1 + 16, 10, 'Reactor hall',
+                  { pit: [8, c.z1 + 4, 16, c.z1 + 12] });
+    door(c, rx, 'z', c.z1, 7, 2.4, 2.5);
+    /* The data center, off the long leg. */
+    var dz = H - 16;
+    var dc = room('datacenter', 'datacenter', e1, e1 + 12, dz, dz + 14, 4.4, 'Data center');
+    door(b, dc, 'x', e1, dz + 3.6, 1.8, 2.2);
+    /* The cable crawl between them. */
+    var cx = e1 + 2.4, cz = c.z1 + 4.2;
+    var d1 = room('crawl-n', 'crawl', cx, cx + CRAWL_W, dc.z1, cz + CRAWL_W, CRAWL_H, 'Cable crawl', { low: true });
+    var d2 = room('crawl-w', 'crawl', rx.x1, cx, cz, cz + CRAWL_W, CRAWL_H, 'Cable crawl', { low: true });
+    door(dc, d1, 'z', dc.z1, cx + CRAWL_W / 2, 1.1, CRAWL_HATCH_H, true);
+    door(d2, d1, 'x', cx, cz + CRAWL_W / 2, CRAWL_W, CRAWL_H, true);
+    door(rx, d2, 'x', rx.x1, cz + CRAWL_W / 2, 1.1, CRAWL_HATCH_H, true);
+    /* The two consoles, each with its back to what it runs. */
+    item('reactorctl', 12, rx.z0 + 2.3, 'Reactor control console', [10.4, rx.z0 + 2.7, 13.6, rx.z0 + 3.5]);
+    item('admin', e1 + 6, dz + 5.8, 'Station administration console', [e1 + 4.2, dz + 6.2, e1 + 7.8, dz + 7.0]);
+    /* The traffic control board: the concourse's timetable again, where the
+     * people who keep it read it (dressing.js infoBoards, main.js
+     * drawInfoBoards write whatever board the plan hangs). */
+    (plan.boards = plan.boards || []).push({ id: 'traffic', room: dc.id, x0: e1 + 2, x1: e1 + 10.4, y0: 1.5, y1: 3.8, z: dz + 0.16 });
+    if (global.Dressing && global.Dressing.applyBack) global.Dressing.applyBack(plan, seed, added);
   }
 
   /* ---- A SEA PLATFORM'S DECK (2026-11-02) ----------------------------------
@@ -1380,7 +1482,12 @@
     quarters:  { floor: '#8a6f55', wall: '#b9ad9a', ceil: '#8d867b', trim: '#d8a53a' },
     rocklift:  { floor: '#565e66', wall: '#8b949d', ceil: '#59616a', trim: '#d9a521' },
     /* The berth lifts' lobby (layout, `opts.berths`): a lit, plain place. */
-    liftlobby: { floor: '#343a42', wall: '#55606c', ceil: '#262b32', trim: '#4dff7a' }
+    liftlobby: { floor: '#343a42', wall: '#55606c', ceil: '#262b32', trim: '#4dff7a' },
+    /* Behind the shops (backRooms): bare plate nobody painted for you. */
+    service:     { floor: '#33363a', wall: '#4b4d4c', ceil: '#1d2023', trim: '#b5541f' },
+    reactorhall: { floor: '#2f3439', wall: '#3f474f', ceil: '#171b20', trim: '#d9a521' },
+    datacenter:  { floor: '#262b33', wall: '#39434f', ceil: '#1a1f26', trim: '#3ff0ff' },
+    crawl:       { floor: '#26282a', wall: '#34383b', ceil: '#1b1e20', trim: '#6e3b24' }
   };
   /* WHOSE PORT IT IS (2026-10-31, Astra: "stations should vary by
    * faction"). The Navy keeps its ports clean, light and bright; the
@@ -1586,7 +1693,10 @@
       for (var z = room.z0; z < room.z1 - 1e-6; z += FT) {
         var z1 = Math.min(room.z1, z + FT);
         var chk = (Math.floor(x / FT) + Math.floor(z / FT)) % 2 ? 1 : 0.9;
-        out.push({ pts: [[x, 0, z], [x1, 0, z], [x1, 0, z1], [x, 0, z1]], col: shade(pal.floor, chk) });
+        /* No floor over a well (backRooms: the reactor's); dressing.js
+         * draws what is down it. */
+        var pit = room.pit && x > room.pit[0] - 0.01 && x1 < room.pit[2] + 0.01 && z > room.pit[1] - 0.01 && z1 < room.pit[3] + 0.01;
+        if (!pit) out.push({ pts: [[x, 0, z], [x1, 0, z], [x1, 0, z1], [x, 0, z1]], col: shade(pal.floor, chk) });
         out.push({ pts: [[x, room.y1, z], [x, room.y1, z1], [x1, room.y1, z1], [x1, room.y1, z]], col: pal.ceil });
       }
     }
@@ -1906,7 +2016,7 @@
    * the palette a prop is built from, and meshFor sets a room's floor. */
   var SURF_MAT = { tile: 1, wood: 2, woodfloor: 3, vinyl: 4, paint: 5, rust: 6, pipe: 7,
                    brass: 8, board: 9, cloth: 10, plain: 11, laminate: 12 };
-  var FLOOR_MAT = { concourse: 'tile', crewhall: 'tile', bar: 'woodfloor' };
+  var FLOOR_MAT = { concourse: 'tile', crewhall: 'tile', bar: 'woodfloor', datacenter: 'tile' };
   /* A quad's own metres: u along pts[0]->pts[1], v square to it in the
    * quad's plane, shifted so both start at 0; and its width and height. */
   function quadUV(pts) {

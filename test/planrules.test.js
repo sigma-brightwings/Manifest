@@ -40,7 +40,18 @@ var same = before.every(function (s, i) { return s === after[i]; });
 check('40 deck plans are the same with the default rules as with none', same);
 /* The same 40 decks from walk.js as it was before there were rules
  * (commit 40fd6bd), hashed then and pinned here. */
-var h = require('crypto').createHash('sha256'); after.forEach(function (x) { h.update(x); });
+/* Less the rooms behind the shops (walk.js backRooms, 2026-12-24), which
+ * are added to a deck and must move nothing on it: take them off and the
+ * old pin still has to match. */
+function publicDeck(x) {
+  var p = JSON.parse(x);
+  p.rooms = p.rooms.filter(function (r) { return !r.back; });
+  p.doors = p.doors.filter(function (d) { return !d.back; });
+  p.items = p.items.filter(function (it) { return it.kind !== 'reactorctl' && it.kind !== 'admin'; });
+  p.boards = p.boards.filter(function (b) { return b.id !== 'traffic'; });
+  return JSON.stringify(p);
+}
+var h = require('crypto').createHash('sha256'); after.forEach(function (x) { h.update(publicDeck(x)); });
 check('and the same as walk.js made them before rules existed', h.digest('hex') === '9b0130d5a1585f48396d13708850bea0dddc2a7e115fae49b6984f4f91d77d1e');
 check('the defaults are today\'s numbers', JSON.stringify(SP.RULES_DEFAULT.orbit.berths) === JSON.stringify({ L: [1, 1], M: [2, 3], S: [2, 4] }));
 
