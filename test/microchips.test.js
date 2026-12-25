@@ -130,6 +130,21 @@ var worn = {};
 made.forEach(function (sys) { sys.ports.forEach(function (p) { if (/^fab/.test(Render.portModelFor(p) || '') !== !!(p.market && p.market.role === 'fab')) worn[p.id] = 1; }); });
 ok(!Object.keys(worn).length, 'and nothing else does (' + Object.keys(worn).join() + ')');
 
+/* Every small bay of a real one is reached down the ships' lift, and the
+ * goods lift carries nobody. */
+var rides = {}, one = {};
+fabs.forEach(function (f) {
+  var id = Render.portModelFor(f.p);
+  if (one[id]) return;
+  one[id] = 1;
+  lib[id].anchors.berths.forEach(function (b, k) {
+    var path = Sim.arrivalPath(f.p, k), by = path && path.rideMover || 'none';
+    var heavy = b.kind === 'field';
+    if (by !== (heavy ? 'none' : 'fabLiftPlatform')) rides[id + ' b' + k + ' ' + by] = 1;
+  });
+});
+ok(Object.keys(one).length > 1 && !Object.keys(rides).length, 'every small bay is reached on the ships\' lift (' + Object.keys(one).join() + '; ' + Object.keys(rides).join(', ') + ')');
+
 /* The goods lift keeps its own hours: a function of the time, never of who
  * is near it or what a transit has called. */
 var at = Render.freightAt, seenTop = false, seenFoot = false, jump = 0, last = null;
