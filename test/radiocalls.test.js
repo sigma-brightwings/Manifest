@@ -131,13 +131,22 @@ section('--- your own ships, wherever they are ---');
   check('the fleet itself still refuses an order from here', Fleet.canOrder(G, rec, home, dest.id).ok === false);
   var r = Radio.say(G, 'make for ' + dest.name);
   check('the order is read as an order, to that port', r.readAs === 'an order: make for ' + dest.name, r.readAs);
-  check('and by radio she takes it', !!rec.order && rec.order.to === dest.id, r.lines[0]);
-  r = Radio.say(G, 'make for ' + dest.name);
-  check('a second order is refused in the fleet\'s own words', /already under way/.test(r.lines[0]), r.lines[0]);
+  /* SHE IS A STAR AWAY, SO IT TAKES TIME TO REACH HER (2026-12-24). */
+  function lands() {                               // the wire's time passes; her last word
+    G.t += Radio.shipLag(G, stars[0]) + 1;
+    Fleet.tick(G, G.sys, G.t); Radio.update(G, G.sys, G.t, { now: 0 });
+    return lastThem(G);
+  }
+  check('nothing has moved the instant it is said, and the set says how long', !rec.order && /She has it in \d+ s/.test(r.lines[0]), r.lines[0]);
+  var ans = lands();
+  check('and by radio she takes it', !!rec.order && rec.order.to === dest.id, ans);
+  check('her answer comes back on the call that is still up, not as a letter', /Making for/.test(ans) && !(G.mail || []).some(function (m) { return m.kind === 'reply'; }), ans);
+  Radio.say(G, 'make for ' + dest.name); ans = lands();
+  check('a second order is refused in the fleet\'s own words', /already under way/.test(ans), ans);
   r = Radio.say(G, 'go to Nowhere Much');
   check('an order with no port she knows asks where', /Name a port/.test(r.lines[0]), r.lines[0]);
-  r = Radio.say(G, 'stand down');
-  check('recall when she is not working is refused in words', /not working/.test(r.lines[0]), r.lines[0]);
+  Radio.say(G, 'stand down'); ans = lands();
+  check('recall when she is not working is refused in words', /not working/.test(ans), ans);
 
   /* The leg ends while you are still a star away. */
   var eta = rec.order.t0 + rec.order.cruise;

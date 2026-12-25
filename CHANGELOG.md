@@ -72,6 +72,109 @@ capital ship is for. Is for like doing fleet management stuff."
 **Saves:** a Carrier career loads. She is 25 m shorter, and if two of your
 M hulls were aboard, one is now in parking.
 
+### Fixed (2026-12-24, her skin beside the ramp)
+
+Astra: "as for those hull panels, I want you to track down any such bugs."
+
+- **The panels beside the ramp are whole, on all 23 hulls.** Cutting the
+  ramp's well through her belly leaves plates with four corners or more, and
+  only the first three corners of each were ever drawn: the rest was a hole
+  you could see her insides through. It was 30 m2 of a Bollard's belly, 53 of
+  a Talon's, 2,079 of the Crawler's and 3,080 of the Carrier's.
+- **Nothing else drawn has the fault.** Every hull was swept at every pose of
+  her ramp, legs and wings, with her rooms, and all 87 station and ground
+  port designs, doors shut and open. `test/wholemesh.test.js` keeps sweeping
+  the hulls and one size of each station design, so a new one is caught.
+- **Saves:** untouched.
+
+### Changed (2026-12-24, a berth's number on its doors, and no windows on them)
+
+Astra: "when approaching the doors that open on a station, sometimes we get
+like windows just popping into existence when you get close enough. There
+should not be windows on the doors that open. There should be a like large
+sort of stenciled berth number or berth number and its corresponding ship
+size." And: "It should still have the yellow and black caution striping and
+retain its shape. But the like little glowing window panels should only really
+exist in places where it would logically be."
+
+- **Station doors carry their berth number and size in big stencil letters**:
+  `BERTH 3 | L`, the number on one half and the size on the other, on the
+  outside and on the inside. Every opening door of every station design has it.
+  The number is the one the stand's board, the lift panel and the signs on foot
+  already use; the size is the berth's own, `L` or `S/M`. It is painted on the
+  leaf, so it slides with it, and it is there from as far off as the door is.
+- **Most stations have one way in from space, the heavy bay's doors**, and the
+  small berths are reached through it. So those doors have a second, smaller
+  line: `1 2 5 6 | S/M`. Where two heavy berths share a door they share the big
+  line: `BERTHS 3 4 | L`. A pad port's surface doors list the berths below them.
+- White on dark plate, black on gold and on pale plate, worked out for the
+  Syndicate's and the fleet's liveries too. Doors keep their shape, their gold
+  and their caution stripes; the letters are laid clear of the seam.
+- **The painted window rows are gone from stations.** They were a pattern in the
+  surface shader (2026-11-10), put on every upright outside wall a station had,
+  her doors, tanks and hung cargo included, and faded in at a few hundred
+  metres: the popping. The windows a station shows now are the ones modelled
+  into a room: galleries and lounges, the hub, crew quarters, control cabs and
+  towers. Those are geometry and show at any distance. On the ground, a pad or
+  runway port's own buildings and its town keep their rows; its doors do not.
+- On foot, a berth's title gives its real size. Every one used to say `L`.
+- This replaces September's glowing `BAY` and number, which only the inside of
+  a door had.
+- **Cost:** the letters are cut once, when a station's doors are first split from
+  its hull (about 5% on top of that work), and draw as a thousand or two flat
+  triangles, under seven thousand on the largest yard. The shader does less than
+  it did. Not yet run on the Crawler.
+- **Saves:** unaffected. No random draw is made or moved.
+- **Tests:** `test/doorstencil.test.js`, in the view group, over every model.
+
+### Added (2026-12-24, orders by mail, "come to me", and better FTL radios)
+
+Astra: "using the FTL radio you can send messages to your other ships", "a
+module for like higher end ships that are meant for doing like active fleet
+management that have like a higher power FTL radio", and what it is for:
+"you're trying to call in ships from out of system to come assist you, because
+you're under attack or something."
+
+- **Your ships act on orders sent by letter.** Pick one in the radio's call
+  list and press **M** to write to her, or send to her registration. She
+  carries the order out when it *reaches* her, judged by where she is then,
+  and her answer comes back after that. An order that finds nobody (sold,
+  no crew, you took her yourself) comes back and says so.
+- **"Come to me" is a new order**, by letter or by call. She comes to where
+  you were when you sent it and holds 5 km behind you on your own orbit, for
+  as long as you coast. On a clamp, she berths at your port. From another
+  star she makes one jump on the hydrogen in her own tank, by the same sums
+  as your own jump (a full hold costs more fuel and more time), and her
+  answer says how far, when she is there and what is left in the tank. If the
+  tank will not cover it she says so in tonnes and stays. From station, send
+  her to a port, or "stand down" for the nearest one.
+- **Messages to another star take time**, an order on a live call too: about
+  10 seconds to a neighbour, about 80 right across the map. Under your own
+  star it is still near instant.
+- **Two better radios**, in a utility slot: the **Fleet FTL set** (18,500 cr,
+  medium hulls and up) cuts that wait to two fifths, the **Command FTL array**
+  (64,000 cr, large hulls and up) to an eighth. The set every ship is built
+  with reaches as far as it always did.
+- Not in this: she does not fight when she arrives, does not stop to refuel on
+  the way, and comes out of slipspace without the blue rift. Those are the
+  Follow me design's later stages.
+  (`src/radio.js` ORDERS BY MAIL, `src/fleet.js` COME TO ME,
+  `test/fleetmail.test.js`)
+
+### Changed (orders by mail)
+
+- A letter to one of your own ships is answered in seconds, not in half a day:
+  there is no desk for it to lie on. Letters to other people's ships are as
+  slow as they were, less the relay hops a better radio saves.
+- An order given on a live call to a ship at another star used to take effect
+  the instant you said it. It now takes as long to reach her as a letter.
+
+### Saves (orders by mail)
+
+Careers carry on. An order on its way and a ship holding station are both
+saved, in fields an older save simply does not have. Going back to an older
+build with a ship under a "come to me" order is not supported.
+
 ### Added (2026-12-24, you fold her wings)
 
 Astra, of the wide M hulls that fold for a Carrier's berths: "Features like
@@ -99,6 +202,48 @@ control." They are now yours to work.
 - **Saves:** additive. A save, and a ship you park, keep her wings as you left
   them; an older save has them open.
 - **Tests:** `test/wingfold.test.js` (60 checks), in the ships group.
+
+### Added (2026-12-24, a fleet room on every ship)
+
+Astra: "And there should be a room on board any ship from which fleet
+management can be performed." And of the hulls with no space for one:
+"Console on small ships."
+
+- **Seventeen hulls have a fleet room:** every medium, large and extra large
+  hull but two. It is off the passage on the main deck, with a desk, a plot
+  of the system and a chair. Get up (`O`), walk in, press `E`.
+- **Six have a console in the cockpit wall instead,** beside the pilot's
+  seat: the Talon, Wren, Bollard and Lance, which have no room to give, the
+  Capital, whose decks have no free space, and the Carrier until her command
+  section is built.
+- **The Sump and the Heavy Tug give the room up to a turret.** With one fitted
+  the room would cost either her hold, so the console goes in the cockpit.
+- **It gives real orders.** Pick a ship, then what she should do: go to a
+  port (with how long it takes and what it burns), go to work on a body and
+  sell or keep what she cuts, or stop working. Until now that took being
+  docked with the yard's FLEET tab open, or a call on the FTL radio. An order
+  that cannot be given says why.
+- **Only for ships in the system you are in.** One at another star is listed
+  and says to use the FTL radio, so this does not go round the radio. The rule
+  is one function, `FleetDesk.reach`. A ship you called to you by letter, and
+  now holding station, can be sent on from the desk.
+- **F5 → FLEET** stays readable from anywhere. In the seat of a ship with the
+  cockpit console it is live, with the arrow keys and `Enter` (`W` and `S`
+  are still the throttle). On a ship with a room it says where the room is.
+- **It costs her nothing.** The room is only kept if every other room, way
+  between decks and thing to use is still there and no smaller, and her ramp
+  is unchanged. Full size is tried first, then smaller, then the other side. A
+  hull with one free space and a survey instrument has one seat for both:
+  `Tab` changes from the survey to the fleet.
+- **Cost:** nothing per frame but the furniture's own faces, in the mesh her
+  other consoles are in. Finding the space is done once for each layout and
+  remembered. The order list is worked out once a second while it is open.
+- **For whoever builds the Carrier's plot room:** any `station` item with the
+  role `fleet` opens the desk. Take `carrier` out of `FLEET_COCKPIT`
+  (shipdeck.js) when hers is in.
+- **Saves:** nothing is saved, and nothing changes. An older career has the
+  room the next time she is boarded.
+- **Tests:** `test/fleetdesk.test.js`, in the ships group.
 
 ### Changed (2026-12-24, every ship can see field lines)
 
@@ -314,6 +459,15 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 
 ### Fixed
 
+- **A letter to one of your own ships answers what it asked** (2026-12-24).
+  Whatever you wrote her ("what is in demand", "price of fusion cells", "is
+  it safe there"), the answer was always her status report, while the same
+  line on a live call read you her port's board. A letter now gets the
+  answer her live call would give, worked out from where she is when you
+  send it. A greeting, thanks, "report" or a line she does not follow still
+  gets her report. (That entry first refused orders by letter. They are
+  carried out now: "Orders by mail", at the top.)
+  (`Radio.sendMessage`)
 - **A cradle station's cargo lift comes all the way up to its hall.** Astra:
   "this is the highest the cargo elevator takes my ship". It stopped 21 m
   down a walled well at Aubade Array and 72 m down at Coldwater Post, on
