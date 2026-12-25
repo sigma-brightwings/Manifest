@@ -32,7 +32,10 @@ function her(id, sci, tur) { return { hullId: id, turret: tur ? 'turret' : null,
 function deckOf(plan, dk) { return plan.decks ? plan.decks[dk] : plan; }
 function sizes(plan) {
   var o = {};
-  plan.rooms.forEach(function (r) { if (r.kind !== 'science' && r.kind !== 'passage') o[r.id] = (r.x1 - r.x0) * (r.z1 - r.z0); });
+  /* Not the fleet room (2026-12-24): where there is one free space for the
+   * two of them the science station has it, and its seat runs the fleet
+   * from there instead. fleetdesk.test.js holds that nobody loses the desk. */
+  plan.rooms.forEach(function (r) { if (r.kind !== 'science' && r.kind !== 'passage' && r.kind !== 'fleet') o[r.id] = (r.x1 - r.x0) * (r.z1 - r.z0); });
   return o;
 }
 

@@ -190,7 +190,9 @@ console.log('--- both halves index a model\'s berths the same way ---');
       return a.mid[0] - b.mid[0] || a.mid[1] - b.mid[1] || a.mid[2] - b.mid[2];
     });
     for (var i = 0; i < sorted.length; i++) {
-      var off = Gen.berthOffset(port, i);
+      /* The middle of the bay: a heavy one's own berth stands to one side of
+       * it (Sim.layBy, 2026-12-24), which baylane.test.js measures. */
+      var off = Gen.berthOffset(port, i, true);
       /* Less a stand moved in off a high wall door (Render.berthStandIn,
        * 2026-11-04): the navy yards' heavy bays stand on the hall floor
        * inside their doorway, by a shift the renderer says. */
@@ -1768,66 +1770,8 @@ console.log('--- the stand under the ship ---');
         Render.berthDressing(role, 0, 1.3) !== small);
 })();
 
-console.log('--- BAY 4 ---');
-(function () {
-  /* Astra: "add the number for each berth on the doors for that berth. The
-   * number should be high right and low left it says BAY, with each berth
-   * having its number on it."
-   *
-   * ON THE LEAVES, which is the harder of the two places and the one she
-   * asked for: lettering welded to a door travels with it, so a legend
-   * across a pair of leaves parts down the middle when they open. */
-  var LEGEND = '!#7ed3ff', NUMERAL = '!#ffe6a8';
-  var lettered = 0, models = 0;
-  MODELS.forEach(function (id) {
-    Render.assignPort('orbital', id);
-    var d = Render.portDoors(id);
-    if (!d) return;
-    models++;
-    var word = 0, num = 0;
-    d.leaves.forEach(function (lf) {
-      if (!lf.mesh || !lf.mesh.c) return;
-      lf.mesh.c.forEach(function (c) {
-        if (c === LEGEND) word++;
-        else if (c === NUMERAL) num++;
-      });
-    });
-    if (word > 0 && num > 0) lettered++;
-  });
-  Render.assignPort('orbital', null);
-  check('every model with doors has its bays lettered', lettered === models,
-        lettered + ' of ' + models);
-
-  /* The glyphs are boxes, so a numeral costs faces — and the count is what
-   * proves they are NUMERALS rather than the tally of dashes the stand
-   * board used to carry, which said "four" by drawing four of something. */
-  Render.assignPort('orbital', MODELS[0]);
-  var d0 = Render.portDoors(MODELS[0]);
-  var onLeaves = 0;
-  d0.leaves.forEach(function (lf) {
-    if (!lf.mesh || !lf.mesh.c) return;
-    lf.mesh.c.forEach(function (c) { if (c === LEGEND || c === NUMERAL) onLeaves++; });
-  });
-  check('the legend is on the leaves rather than the hull', onLeaves > 0,
-        onLeaves + ' faces');
-  /* And NOT on the hull, which is the half that matters: lettering left on
-   * the bulkhead stays behind when the door slides away. Compared against
-   * the raw library rather than against zero, because the art's own
-   * signage happens to use one of these colours already — asserting zero
-   * would have been asserting something about the model. */
-  var raw = Render.libPort(MODELS[0]).shell;
-  function count(list) {
-    var n = 0;
-    for (var i = 0; i < list.length; i++) {
-      if (list[i] === LEGEND || list[i] === NUMERAL) n++;
-    }
-    return n;
-  }
-  check('and not left behind on the bulkhead when the door opens',
-        count(d0.hull.c) <= count(raw.c),
-        count(d0.hull.c) + ' on the hull against ' + count(raw.c) + ' in the art');
-  Render.assignPort('orbital', null);
-})();
+/* BAY 4 stood here: September's glowing legend, on the inside face of the
+ * leaves only. What a door says now is test/doorstencil.test.js. */
 
 console.log('--- the bay is somewhere people work ---');
 (function () {

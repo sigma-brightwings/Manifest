@@ -3133,7 +3133,9 @@
    * berths.test.js reports both margins every run.) */
   var BERTH_FX = [-0.70, 0, 0.70];
 
-  function berthOffset(port, i) {
+  /* `middle`: of a heavy bay other berths are reached through, the middle,
+   * and not to one side of it where its own berth is (Sim.layBy). */
+  function berthOffset(port, i, middle) {
     var g = bayGeometry(port);
     var n = Math.max(1, g.berths);
     var k = ((i % n) + n) % n;
@@ -3208,11 +3210,17 @@
       /* A door high in a wall stands her inside, on the hall's floor
        * (Render.berthStandIn, 2026-11-04): the navy yards' heavy bays. */
       var sIn = (R2 && R2.berthStandIn && !port.surface) ? R2.berthStandIn(R2.portModelFor(port), i) : null;
+      /* TO ONE SIDE OF THE WAY THROUGH (2026-12-24, Sim.layBy), where the
+       * bay is also other berths' way in. `lane` is the middle of the bay,
+       * which the way through still goes by; null where the two are one. */
+      var lane = { x: bx.mid[0] + (sIn ? sIn[0] : 0), y: bx.mid[1] + (sIn ? sIn[1] : 0), z: floorZ + g.standoff + stand };
+      var S2 = global.Sim, aside = (S2 && S2.layBy && !port.surface && !middle) ? S2.layBy(port, kk) : null;
       return {
-        x: bx.mid[0] + (sIn ? sIn[0] : 0),
-        y: bx.mid[1] + (sIn ? sIn[1] : 0),
+        x: lane.x + (aside ? aside.x : 0),
+        y: lane.y + (aside ? aside.y : 0),
         /* Floor of the bay, not its middle. */
-        z: floorZ + g.standoff + stand,
+        z: lane.z + (aside ? aside.z : 0),
+        lane: aside ? lane : null,
         /* WHICH WAY THE BAY OPENS, from the throat's own orientation.
          *
          * The converter reduces each berth's node transform to a unit
@@ -3237,6 +3245,10 @@
         normal: bx.normal ? bx.normal.slice() : null,
         facing: bx.normal ? (bx.normal[1] < 0 ? 1 : -1) : 1,
         large: kk === biggest,
+        /* The art's own size for this bay, 'L' or 'SM': what its door is
+         * stencilled with (doorstencil.js). Not `large`, which is the one
+         * biggest bay and leaves a yard's second heavy berth out. */
+        cls: bx.cls || null,
         modelled: true,
         /* On a tilted bay's level pad (Render.berthPad, 2026-11-04) she
          * stands level: Sim.berthFacing takes the level part of the normal,
