@@ -40,6 +40,203 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-24, room to pass a docked L ship)
+
+Astra's rule: ships using a station's L-size bay entrance can always get past
+an L-size ship that is docked in it.
+
+- A heavy bay that other berths are reached through has its own berth to one
+  side of the way through: the hull, the stand, the number board and the green
+  outline with it. She stood in the middle, on the lift at every ring and
+  across the corridor everywhere else. The lane beside her is wide enough for
+  the widest hull that rides it (the Tanker, 41 m) with 10 m to spare, and at a
+  ring she is off the platform altogether, which used to be under her.
+- Measured on 95 heavy bays over ten systems: 91 have the room, 70 to 320 m
+  to the side and up to 470 m at the rings. At 20 of those it is room for a
+  Meridian or a Leviathan and a squeeze for the Capital. Four do not (a small spine, a
+  small yard's two, one large cylinder), and there she stands where she did.
+- She stands on the floor that is drawn there, found anew where it steps up or
+  down, and has room to be turned every way, not only the six the search first
+  asked about. Where the middle took the Carrier, the new place is one that
+  takes her too if there is one.
+- Ships bound for a small berth go through the middle as before.
+- A heavy ship leaves such a bay on the rail, where a plain undock used to push
+  her straight out from her stand.
+
+**Saves:** nothing stored changes. A ship docked in a heavy bay is standing to
+one side of it the next time the game is loaded.
+
+### Added (2026-12-24, off the rail at the top of the lift, and a place to land)
+
+Astra's design: a pilot can take the ship off the rail once the elevator has
+carried her up, and a glowing green outline shows where to land for the
+elevator to her berth. It cuts the waiting and keeps the station's transport
+as it is.
+
+- U on the rail out of a station lets go of the ship as soon as there is
+  somewhere to let go: at the top of the lift at a ring, in the launch bay
+  anywhere else, with her nose or her roof to the doors and the doors opening
+  for her. At a medium ring that is 38 s from the berth, against 82 s for the
+  whole ride. Over seventeen designs it saves 18 to 44 s of rail. U again
+  before then stays on it, and a pilot who never asks is carried all the way
+  as before. The cockpit says so when the moment comes.
+- A glowing green outline on the deck of the bay you are cleared into, her own
+  size and a few metres over, with chevrons running the way her nose should
+  point. Land on it by hand and the lift takes her from there to her berth;
+  where the bay is her berth, she is docked. At every station you can fly into.
+
+### Fixed (2026-12-24, the wrong doors)
+
+- A clearance opens the doors of the bay it is for. It opened berth 0's, which
+  at a ring is a small bay with no way to space, so the heavy bay stayed shut
+  in front of a pilot flying in by hand.
+- The transfer to the launch pad waited 2.5 s in front of doors already drawn
+  open. It lets go when they are.
+
+**Saves:** nothing stored changes.
+
+### Changed (2026-12-24, nose first inside a station)
+
+Astra's design: her nose stays clear of the elevator's walls and points the
+way she is travelling, and her own thrusters are seen to turn her.
+
+- On a station's rail she goes nose first, in and out. She used to keep one
+  heading the whole way: 650 m stern first along a medium ring's spoke,
+  kilometres broadside down a spine. Now she turns at each corner of the way,
+  where her whole outline has the room for it, never faster than a pilot
+  could turn her, and comes round on her stand to face the way she will
+  leave. Measured over nineteen station designs: nose on the way she is
+  going for 91% of the distance or more, on every ride.
+- Her thrusters fire for those turns and for nothing else: one jet at the bow
+  and one at the stern on opposite sides to start the turn, the other pair to
+  stop it. The drive stays cold and the keys still fire nothing on the rail.
+- Coming in through a heavy bay takes up to 3 s longer for an ordinary hull,
+  the end of that last turn on her stand (8 s for a Capital at a ring).
+  Leaving takes exactly as long as it did.
+- The 300 m Carrier is the one hull too long to come round on her stand: she
+  turns outside, off the doors, and backs in, as every hull used to.
+
+### Fixed (2026-12-24, hulls through lift walls)
+
+- A ship is given a berth she can get to, not only one she fits in. The big
+  hulls (Tanker, Meridian, Leviathan, Capital, Crawler, Carrier) were sent up
+  lifts cut for small ones and rode through the shaft walls. Her outline is
+  now taken along the way first, and where a small berth's lift is too tight
+  she gets the next berth that takes her, or the heavy bay.
+- At every ring station a lamp hung in the middle of the lift shaft while the
+  lift it is bolted under went down without it, and the ship passed through
+  it. It rides with the lift.
+- A long hull waits for the outer doors with her bow clear of them. She used
+  to wait where a 25 m ship would, with the rest of her through the leaves.
+- Not fixed, and known: a Capital, Crawler or Carrier is longer than the lock
+  of some stations' heavy bays, and the doors close across her.
+
+**Saves:** nothing stored changes. A big hull docked in a berth she could not
+have been carried to stays there until she next leaves.
+
+### Fixed (2026-12-24, her skin beside the ramp)
+
+Astra: "as for those hull panels, I want you to track down any such bugs."
+
+- **The panels beside the ramp are whole, on all 23 hulls.** Cutting the
+  ramp's well through her belly leaves plates with four corners or more, and
+  only the first three corners of each were ever drawn: the rest was a hole
+  you could see her insides through. It was 30 m2 of a Bollard's belly, 53 of
+  a Talon's, 2,079 of the Crawler's and 3,080 of the Carrier's.
+- **Nothing else drawn has the fault.** Every hull was swept at every pose of
+  her ramp, legs and wings, with her rooms, and all 87 station and ground
+  port designs, doors shut and open. `test/wholemesh.test.js` keeps sweeping
+  the hulls and one size of each station design, so a new one is caught.
+- **Saves:** untouched.
+
+### Changed (2026-12-24, a berth's number on its doors, and no windows on them)
+
+Astra: "when approaching the doors that open on a station, sometimes we get
+like windows just popping into existence when you get close enough. There
+should not be windows on the doors that open. There should be a like large
+sort of stenciled berth number or berth number and its corresponding ship
+size." And: "It should still have the yellow and black caution striping and
+retain its shape. But the like little glowing window panels should only really
+exist in places where it would logically be."
+
+- **Station doors carry their berth number and size in big stencil letters**:
+  `BERTH 3 | L`, the number on one half and the size on the other, on the
+  outside and on the inside. Every opening door of every station design has it.
+  The number is the one the stand's board, the lift panel and the signs on foot
+  already use; the size is the berth's own, `L` or `S/M`. It is painted on the
+  leaf, so it slides with it, and it is there from as far off as the door is.
+- **Most stations have one way in from space, the heavy bay's doors**, and the
+  small berths are reached through it. So those doors have a second, smaller
+  line: `1 2 5 6 | S/M`. Where two heavy berths share a door they share the big
+  line: `BERTHS 3 4 | L`. A pad port's surface doors list the berths below them.
+- White on dark plate, black on gold and on pale plate, worked out for the
+  Syndicate's and the fleet's liveries too. Doors keep their shape, their gold
+  and their caution stripes; the letters are laid clear of the seam.
+- **The painted window rows are gone from stations.** They were a pattern in the
+  surface shader (2026-11-10), put on every upright outside wall a station had,
+  her doors, tanks and hung cargo included, and faded in at a few hundred
+  metres: the popping. The windows a station shows now are the ones modelled
+  into a room: galleries and lounges, the hub, crew quarters, control cabs and
+  towers. Those are geometry and show at any distance. On the ground, a pad or
+  runway port's own buildings and its town keep their rows; its doors do not.
+- On foot, a berth's title gives its real size. Every one used to say `L`.
+- This replaces September's glowing `BAY` and number, which only the inside of
+  a door had.
+- **Cost:** the letters are cut once, when a station's doors are first split from
+  its hull (about 5% on top of that work), and draw as a thousand or two flat
+  triangles, under seven thousand on the largest yard. The shader does less than
+  it did. Not yet run on the Crawler.
+- **Saves:** unaffected. No random draw is made or moved.
+- **Tests:** `test/doorstencil.test.js`, in the view group, over every model.
+
+### Added (2026-12-24, orders by mail, "come to me", and better FTL radios)
+
+Astra: "using the FTL radio you can send messages to your other ships", "a
+module for like higher end ships that are meant for doing like active fleet
+management that have like a higher power FTL radio", and what it is for:
+"you're trying to call in ships from out of system to come assist you, because
+you're under attack or something."
+
+- **Your ships act on orders sent by letter.** Pick one in the radio's call
+  list and press **M** to write to her, or send to her registration. She
+  carries the order out when it *reaches* her, judged by where she is then,
+  and her answer comes back after that. An order that finds nobody (sold,
+  no crew, you took her yourself) comes back and says so.
+- **"Come to me" is a new order**, by letter or by call. She comes to where
+  you were when you sent it and holds 5 km behind you on your own orbit, for
+  as long as you coast. On a clamp, she berths at your port. From another
+  star she makes one jump on the hydrogen in her own tank, by the same sums
+  as your own jump (a full hold costs more fuel and more time), and her
+  answer says how far, when she is there and what is left in the tank. If the
+  tank will not cover it she says so in tonnes and stays. From station, send
+  her to a port, or "stand down" for the nearest one.
+- **Messages to another star take time**, an order on a live call too: about
+  10 seconds to a neighbour, about 80 right across the map. Under your own
+  star it is still near instant.
+- **Two better radios**, in a utility slot: the **Fleet FTL set** (18,500 cr,
+  medium hulls and up) cuts that wait to two fifths, the **Command FTL array**
+  (64,000 cr, large hulls and up) to an eighth. The set every ship is built
+  with reaches as far as it always did.
+- Not in this: she does not fight when she arrives, does not stop to refuel on
+  the way, and comes out of slipspace without the blue rift. Those are the
+  Follow me design's later stages.
+  (`src/radio.js` ORDERS BY MAIL, `src/fleet.js` COME TO ME,
+  `test/fleetmail.test.js`)
+
+### Changed (orders by mail)
+
+- A letter to one of your own ships is answered in seconds, not in half a day:
+  there is no desk for it to lie on. Letters to other people's ships are as
+  slow as they were, less the relay hops a better radio saves.
+- An order given on a live call to a ship at another star used to take effect
+  the instant you said it. It now takes as long to reach her as a letter.
+
+### Saves (orders by mail)
+
+Careers carry on. An order on its way and a ship holding station are both
+saved, in fields an older save simply does not have. Going back to an older
+build with a ship under a "come to me" order is not supported.
+
 ### Added (2026-12-24, you fold her wings)
 
 Astra, of the wide M hulls that fold for a Carrier's berths: "Features like
@@ -67,6 +264,48 @@ control." They are now yours to work.
 - **Saves:** additive. A save, and a ship you park, keep her wings as you left
   them; an older save has them open.
 - **Tests:** `test/wingfold.test.js` (60 checks), in the ships group.
+
+### Added (2026-12-24, a fleet room on every ship)
+
+Astra: "And there should be a room on board any ship from which fleet
+management can be performed." And of the hulls with no space for one:
+"Console on small ships."
+
+- **Seventeen hulls have a fleet room:** every medium, large and extra large
+  hull but two. It is off the passage on the main deck, with a desk, a plot
+  of the system and a chair. Get up (`O`), walk in, press `E`.
+- **Six have a console in the cockpit wall instead,** beside the pilot's
+  seat: the Talon, Wren, Bollard and Lance, which have no room to give, the
+  Capital, whose decks have no free space, and the Carrier until her command
+  section is built.
+- **The Sump and the Heavy Tug give the room up to a turret.** With one fitted
+  the room would cost either her hold, so the console goes in the cockpit.
+- **It gives real orders.** Pick a ship, then what she should do: go to a
+  port (with how long it takes and what it burns), go to work on a body and
+  sell or keep what she cuts, or stop working. Until now that took being
+  docked with the yard's FLEET tab open, or a call on the FTL radio. An order
+  that cannot be given says why.
+- **Only for ships in the system you are in.** One at another star is listed
+  and says to use the FTL radio, so this does not go round the radio. The rule
+  is one function, `FleetDesk.reach`. A ship you called to you by letter, and
+  now holding station, can be sent on from the desk.
+- **F5 → FLEET** stays readable from anywhere. In the seat of a ship with the
+  cockpit console it is live, with the arrow keys and `Enter` (`W` and `S`
+  are still the throttle). On a ship with a room it says where the room is.
+- **It costs her nothing.** The room is only kept if every other room, way
+  between decks and thing to use is still there and no smaller, and her ramp
+  is unchanged. Full size is tried first, then smaller, then the other side. A
+  hull with one free space and a survey instrument has one seat for both:
+  `Tab` changes from the survey to the fleet.
+- **Cost:** nothing per frame but the furniture's own faces, in the mesh her
+  other consoles are in. Finding the space is done once for each layout and
+  remembered. The order list is worked out once a second while it is open.
+- **For whoever builds the Carrier's plot room:** any `station` item with the
+  role `fleet` opens the desk. Take `carrier` out of `FLEET_COCKPIT`
+  (shipdeck.js) when hers is in.
+- **Saves:** nothing is saved, and nothing changes. An older career has the
+  room the next time she is boarded.
+- **Tests:** `test/fleetdesk.test.js`, in the ships group.
 
 ### Changed (2026-12-24, every ship can see field lines)
 
@@ -282,6 +521,15 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 
 ### Fixed
 
+- **A letter to one of your own ships answers what it asked** (2026-12-24).
+  Whatever you wrote her ("what is in demand", "price of fusion cells", "is
+  it safe there"), the answer was always her status report, while the same
+  line on a live call read you her port's board. A letter now gets the
+  answer her live call would give, worked out from where she is when you
+  send it. A greeting, thanks, "report" or a line she does not follow still
+  gets her report. (That entry first refused orders by letter. They are
+  carried out now: "Orders by mail", at the top.)
+  (`Radio.sendMessage`)
 - **A cradle station's cargo lift comes all the way up to its hall.** Astra:
   "this is the highest the cargo elevator takes my ship". It stopped 21 m
   down a walled well at Aubade Array and 72 m down at Coldwater Post, on
@@ -368,6 +616,21 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 - **Survive, and the save version is unchanged.** Nothing saved is touched
   and no seed changes.
 
+### Added (2026-12-24, a warning when Windows picks the slow graphics chip)
+
+Astra: "for the game launcher, can we force the RX 540 to be used?"
+
+- **The desktop build tells you when it is on the wrong card.** It already
+  asks Windows for the faster one, but Windows has the last word and never
+  said which it gave. Now, if Manifest finds itself on the Intel chip in a
+  computer that also has an AMD or NVIDIA card, a box says so as the game
+  opens, gives the three steps that put it right, and has a button to the
+  Windows page where you do it. "Don't tell me again" is remembered. A
+  computer with only an Intel chip never sees it. (`electron/gpu-check.js`)
+- **The developer's launcher names the card it is on**, with the same
+  button when it is the wrong one.
+- Saves are untouched. Not yet seen on a real two-card computer.
+
 ### Added (2026-12-23, more to ask over the FTL radio)
 
 Astra: "ftl radio needs some more commands like "what is in demand there?"
@@ -419,6 +682,17 @@ stations".
 
 Saves: unaffected. Nothing new is stored; every answer is worked out from
 the market and the system when you ask.
+
+### Fixed (2026-12-24, stations build quickly again, and the berths test finishes)
+
+- Bringing the lifts up flush with their floors (1.9.0) made every station
+  slower to build: each probe for a floor asked every flat face of the
+  station. A big cylinder station took 6-7 s where it had taken 2.5 s, all
+  96 models together 124 s where they had taken 40 s, and `berths.test.js`,
+  which rebuilds the library for each model, no longer finished in 90
+  minutes. The flat faces are now filed in a grid and a probe reads one
+  cell. All 96 models build in 44 s, each one's shell is the same as before
+  (hashed and compared), and the berths group runs in 32 minutes, all green.
 
 ### Added (2026-12-24, a key for every missile mount)
 

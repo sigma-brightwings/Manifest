@@ -38,7 +38,14 @@ check('armour plate on the Navy\'s outsides only',
       gl.indexOf("float armOn = (style > 1.5 && ind < 0.5)") > 0);
 check('a hull\'s plating shrunk to her size, and no windows on her',
       gl.indexOf("if (uSurfK.x > 0.5) sP *= uSurfK.y;") > 0 &&
-      gl.indexOf("if (ind < 0.5 && isWall > 0.5 && ship < 0.5)") > 0);
+      gl.indexOf("if (town > 0.5 && ind < 0.5 && isWall > 0.5 && ship < 0.5)") > 0);
+/* Astra, 2026-12-24: windows were "popping into existence when you get close
+ * enough", and "should only really exist in places where it would logically
+ * be". The rows of them are one block of the shader, behind `town`. */
+check('painted windows on a town\'s buildings only, at any distance',
+      gl.split('winVis = ').length === 2 &&
+      gl.indexOf('uSurfK.x, step(1.5, uSurf.x), base)') > 0 &&
+      gl.indexOf('m.surf.town ? 2 : 1') > 0);
 check('deck plans stand y up and are turned for the shader',
       gl.indexOf("if (uSurf.w > 0.5) { sP = sP.xzy; sN = sN.xzy; }") > 0);
 check('glass is left unplated', gl.indexOf('vAlpha * uAlpha > 0.98') > 0);

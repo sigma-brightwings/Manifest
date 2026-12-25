@@ -729,6 +729,32 @@
                     minDev: 0.20, minStanding: -100, minCrime: 0, grey: false,
                     pitch: 'Maps a world\'s field, its poles and the anomalies over ore. Field lines (Shift+V) system-wide, with arrows and figures.' },
 
+    /* FTL RADIOS (2026-12-24). Astra: "a module for like higher end ships
+     * that are meant for doing like active fleet management that have like a
+     * higher power FTL radio. Kind of like how a different like increase in
+     * the slip space drive um, model will change the range and time of
+     * transit." Every hull has a set in her radio room and it reaches every
+     * star; these are quicker. `speed` divides the time a message takes to
+     * another star (radio.js shipLag). Measured on kawartha, there and back
+     * to one of your own ships: 5.3 ly (the median nearest neighbour) 9.7 s
+     * built in, 3.9 s, 2 s; 62 ly (half the map) 38 s, 15 s, 4.8 s; right
+     * across it 80 s, 32 s, 10 s. Nothing is under 2 s, which is what a
+     * ship under your own star takes on any set.
+     *
+     * FOR SHIPS WITH A STAFF: `minSize` is the hull they are built for, and
+     * canFit says so. A utility slot, a real draw and a real weight, so on a
+     * medium hull it is an instrument given up. */
+    fleetradio: { id: 'fleetradio', name: 'Fleet FTL set', slot: 'utility',
+                  kind: 'ftlradio', speed: 2.5, minSize: 'M', price: 18500, power: 2.0, mass: 3,
+                  uniqueGroup: 'ftlradio',
+                  minDev: 0.45, minStanding: -100, minCrime: 0, grey: false,
+                  pitch: 'Orders to your ships at other stars arrive in under half the time. Medium hulls and up.' },
+    commandradio: { id: 'commandradio', name: 'Command FTL array', slot: 'utility',
+                    kind: 'ftlradio', speed: 8, minSize: 'L', price: 64000, power: 5.0, mass: 8,
+                    uniqueGroup: 'ftlradio',
+                    minDev: 0.60, minStanding: 0, minCrime: 0, grey: false,
+                    pitch: 'Eight times the speed of the set she was built with. A flagship\'s radio: large hulls and up.' },
+
     /* GRAVIMETERS (2026-11-12). The one instrument that does not care how
      * much rock is in the way: a spectrometer reads the surface, a
      * gravimeter weighs everything under it. So this is how you find ore
@@ -2374,6 +2400,11 @@
      * replacement of whatever is there - never "no free slot", and never
      * "already fitted" for the drive core it is replacing. */
     if ((key === undefined || key === null) && item.slot === 'core') key = 'core0';
+
+    /* Built for a hull of a size (2026-12-24, the FTL radios). */
+    if (item.minSize && hullOf(ship) && HULL_SIZES.indexOf(hullOf(ship).size) < HULL_SIZES.indexOf(item.minSize)) {
+      return { ok: false, why: item.name + ' needs a hull of size ' + item.minSize + ' or bigger - the ' + hullOf(ship).name + ' is ' + hullOf(ship).size };
+    }
 
     /* One is enough. Lasers stack across hardpoints quite happily; a second
      * shield generator, heat shield or turret is dead weight the legacy
