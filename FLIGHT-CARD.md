@@ -286,6 +286,14 @@ port says why. **`Shift+G` aborts**: on the car, in its last metres, or standing
 before you lift, the gear turns the launch round and the car takes her back down
 to her berth. Once she is off the pad, `Shift+G` is the gear again.
 
+**Riding the rail out of a station.** `U` on the rail lets go of her as soon as
+there is room to: at the top of the lift, or once she is turned to the doors in a
+launch bay. The doors open for her and she is yours; at a medium ring that is 38 s
+from the berth against 82 s for the whole ride. `U` again before then keeps her on
+the rail. **Going in by hand**, once you are cleared a glowing green outline her own
+size lies on the deck she should land on, with chevrons running toward the nose.
+Land on it and the lift takes her down to her berth.
+
 **11b'. Land on a sea platform.** On an ocean world (and on a few twilight worlds
 whose living band is all water) the port is a rig on the open sea: a hub with the
 bar in it, and eight pads round it on their own pontoons, each under a dome and
