@@ -1634,11 +1634,10 @@
   }
 
   /* ---- THE ARRIVAL: BRAKING ON THE SHIELD (2026-12-17) ---------------------
-   * Astra: "a ship coming out of slip space and decelerating using its
-   * shields. Which should light up like UV and then visible and then" (and on
-   * the call, infrared as it cools). Then: "I still want the sort of arcing,
-   * torn open rift behind the ship that arrives ... the color of the arrival
-   * wake." Prototyped as a standalone page first, at Astra's request; these
+   * Astra's design: a ship coming out of slipspace decelerates using its
+   * shields, which light up in ultraviolet, then visible, then infrared as
+   * they cool. The arcing, torn open rift stays behind the ship that arrives,
+   * in the colour of the arrival wake. Prototyped as a standalone page first, at Astra's request; these
    * numbers are the ones that page settled on.
    *
    * WHAT THE CURVE IS. She comes out of the blue rift carrying corridor speed

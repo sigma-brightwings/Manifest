@@ -2,10 +2,9 @@
  *
  *     node test/seaplatform.test.js
  *
- * Astra: "for ocean worlds, we want like a floating oil rig style of port,
- * and it would be pads that have protected domes open and close to protect
- * ships and their cargo from the waves, and a central bar, connected by
- * covered tubes."
+ * Astra's design: a floating, oil rig style of port for ocean worlds, with
+ * pads under protective domes that open and close to keep the waves off ships
+ * and their cargo, and a central bar, connected by covered tubes.
  *
  * What this holds:
  *   - WHICH PORTS: every pad placeInland could not put on dry ground, on
