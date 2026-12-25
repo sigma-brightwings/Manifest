@@ -2,10 +2,10 @@
  *
  *     node test/fleet.test.js
  *
- * Astra, on what a ship you are not flying should cost: "yeah, it does
- * cost money to keep it, but it's just a modest charge every week, not
- * every day. The charge is no more than a full fuel tank of that ship, or
- * 1500 cr, whichever is less."
+ * Astra, on what a ship you are not flying should cost: it does cost
+ * money to keep, but only a modest charge every week, not every day. The
+ * charge is no more than a full fuel tank of that ship, or 1500 cr,
+ * whichever is less.
  *
  * Most of this file is that sentence pinned down, plus the two things it
  * needs to be true of the world it lands in: that the crew stay with the

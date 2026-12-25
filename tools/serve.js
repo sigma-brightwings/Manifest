@@ -32,7 +32,9 @@ http.createServer(function (req, res) {
   var url = req.url.split('?')[0];
   if (url === '/') url = '/index.html';
   var file = path.join(root, url);
-  if (file.indexOf(root) !== 0) { res.writeHead(403); res.end(); return; }
+  /* With the separator: without it a folder beside this one whose name
+   * starts the same (Manifest-old) passed as inside it. */
+  if (file !== root && file.indexOf(root + path.sep) !== 0) { res.writeHead(403); res.end(); return; }
   /* Stored packed (tools/pack.cjs): answer for a .gz-only file with its
    * unpacked bytes, exactly as the .exe does (electron/packed.js). */
   var packed = null;

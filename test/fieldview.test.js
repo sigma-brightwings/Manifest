@@ -2,10 +2,10 @@
  *
  *     node test/fieldview.test.js
  *
- * Astra, 2026-12-21: "we need a way in game for a pilot to view the star's
- * twisting magnetic field lines to know that you are gonna have to brace
- * your ship with higher power to shields, and turn into the wind to
- * minimize course disturbance."
+ * Astra asked (2026-12-21) for a way in game for a pilot to see the star's
+ * twisting magnetic field lines, so they know when to brace the ship with
+ * more power to shields and turn into the wind to keep course disturbance
+ * small.
  *
  * stormwind.test.js holds the model: the wind-up, the forecast, the push.
  * This holds the view of it (src/fieldview.js), which is plain data until

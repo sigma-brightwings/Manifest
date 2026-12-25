@@ -4203,7 +4203,27 @@
             G.dockTarget = null;
             G.dockStatus = null;
             HOOKS.sound('undock');
-            say('Undocked from ' + left.name + '  (T to re-target)', 4);
+            /* CARRIED, OR CAST OFF (2026-12-24). Through a heavy bay U puts
+             * her on the rail out, and "Undocked" was not what was happening. */
+            var freeIn = Sim.railFreeIn(G.ship, G.sys, G.t);
+            say(freeIn !== null && freeIn > 1
+              ? left.name + ': "We have you as far as the ' + (railLift(left, G.ship) ? 'top of the lift' : 'launch bay') +
+                '." U again and the rail lets you go there'
+              : 'Undocked from ' + left.name + '  (T to re-target)', 6);
+          } else if (Sim.arrivalActive(G.ship)) {
+            /* U ON THE RAIL ASKS IT TO LET GO (2026-12-24). Astra's design:
+             * the player can release the ship from the rail once the elevator
+             * has carried her up. On the way out only: on the way
+             * in there is nowhere to let go that is not somebody's lift. */
+            var lets = Sim.railFreeIn(G.ship, G.sys, G.t), rp = G.sys.byId[G.ship.arrival.port];
+            if (lets === null) {
+              say(G.ship.arrival.reverse ? 'The rail has her until she is out' : 'The rail has her until she is in her berth', 3);
+              break;
+            }
+            G.ship.arrival.free = !G.ship.arrival.free;
+            HOOKS.sound('click');
+            if (!G.ship.arrival.free) say('Staying on the rail, all the way out', 4);
+            else if (lets > 0.5) say('The rail lets go at the ' + (railLift(rp, G.ship) ? 'top of the lift' : 'launch bay') + ', in ' + Math.ceil(lets) + ' s', 5);
           } else {
             say('Not docked', 2);
           }
@@ -8607,6 +8627,13 @@
    * (2026-12-18) and R lifts you straight up. At an orbital berth it is an ordinary undock, which is
    * already the way you came in (out through the heavy bay for a small
    * berth reached through one). */
+  /* Does her way out of this port go up (or down) the car under the heavy
+   * bay? Only for saying where the rail lets go. */
+  function railLift(port, ship) {
+    var b = ship && ship.arrival ? ship.arrival.berth : null;
+    if (!port || typeof b !== 'number' || !Sim.legsFor) return false;
+    return Sim.legsFor(port, b).some(function (L) { return L.id === 'lift' && L.dur > 0; });
+  }
   function exitTransfer(port) {
     if (!port || G.ship.docked !== port.id) { say('Not docked here', 2); return false; }
     /* A HULL THAT CANNOT CLIMB IS NOT SENT UP (2026-11-02). Handed over at
@@ -10115,6 +10142,15 @@
       G.t += G.lastDtSim;
       G.warpIndex = 0;
       G.arrivalPose = Sim.stepArrival(G.ship, G.sys, G.t);
+      /* The moment it could let go, said once (railFreeAt), to a pilot who
+       * has not already asked for it and is not being let go anyway. */
+      if (G.ship.arrival && G.ship.arrival.reverse && !G.ship.arrival.toPad && !G.ship.arrival.free) {
+        var freeNow = Sim.railFreeIn(G.ship, G.sys, G.t);
+        if (freeNow === 0 && G.railFreeSaid !== G.ship.arrival.at) {
+          G.railFreeSaid = G.ship.arrival.at;
+          say('U: take her off the rail here', 6);
+        }
+      }
       /* BUILT BEFORE IT IS SHOWN (2026-12-22): on her stand with the outer
        * doors still closing, the deck she is about to be drawn in is laid
        * out and meshed now, so the frame the view changes in builds
@@ -10133,8 +10169,15 @@
         /* Ahead or overhead: a ring's pad is the floor of its well, and a
          * pilot told only "open" there pushes her nose into the wall. */
         var padWay = G.ship.padReleased.way ? ' ' + G.ship.padReleased.way : '';
+        var padEarly = G.ship.padReleased.early;
         delete G.ship.padReleased;
-        if (padPort) {
+        /* Let go at her own asking, before the doors (Sim.railFreeAt): she
+         * has the ship and they are still opening. */
+        if (padPort && padEarly) {
+          var dNow = Sim.stationDoorState(padPort, G.sys, G.t, G.ship);
+          say('Rail released. She is yours' + (dNow && dNow.open >= 0.999 ? ': doors open' : ': hold for the doors, opening') + padWay, 6);
+          HOOKS.sound('undock');
+        } else if (padPort) {
           say(padPort.name + ': "Doors are open' + padWay + (Combat.launchCleared(G, padPort)
             ? '. You are cleared to launch. She is yours."'
             : '. She is yours."'), 7);
@@ -10536,6 +10579,7 @@
     if (G.ship.docked || G.arrivalPose) G.gPeak = null;
     else G.gPeak = Math.max(G.gPeak || 0, G.gFelt);
     if (justDocked) endCrewTrial();
+    if (justDocked) G.markSaid = null;                    // the green outline's words, once an approach
     if (justDocked) {
       var arrivedAt = G.sys.byId[G.ship.docked];
       /* Occupancy is measured at the instant the clamps close, not when
@@ -11425,6 +11469,19 @@
    * that. */
   var BOOM_CAM_FRAC = 0.8;
 
+  /* How far from berth `k` along `dir` (the model's frame) to a wall, in
+   * radii: Render.boomLimit's table. Standing to one side of a heavy bay
+   * (Sim.layBy, 2026-12-24) she is not where that table was measured from,
+   * so there the wall is asked for from where she is. */
+  function wallFrom(port, k, dir) {
+    var role = Render.portModelFor(port), off = Gen.berthOffset(port, k);
+    if (!off || !off.lane || !Render.portSegmentHit) return Render.boomLimit(role, k, dir);
+    var REACH = 2, z = off.z + (Gen.bayGeometry(port).lift || 0);
+    var hit = Render.portSegmentHit(role, [off.x, off.y, z],
+      [off.x + dir[0] * REACH, off.y + dir[1] * REACH, z + dir[2] * REACH], { open: 0, inner: 0 });
+    return hit ? hit.t * REACH : Infinity;
+  }
+
   function clampCameraToThroat(port) {
     if (!G.cam) return;
 
@@ -11437,7 +11494,7 @@
       var basis = Sim.portBasis(port, G.sys, G.t);
       if (basis) {
         var dir = camBoomDir();                          // target -> eye
-        var d = Render.boomLimit(Render.portModelFor(port), currentBerth(),
+        var d = wallFrom(port, currentBerth(),
                                  [V.dot(dir, basis.east),
                                   V.dot(dir, basis.north),
                                   V.dot(dir, basis.up)]);
@@ -11498,6 +11555,37 @@
     }
     chaseMemo = { id: port.id, at: nowS, berth: typeof berth === 'number' ? berth : null };
     return chaseMemo.berth;
+  }
+
+  /* The words on the green outline, once there is nothing between the eye and
+   * it; and said once in full, the first time it is seen on this clearance. */
+  var MARK_WORDS_KM = 4;
+  function landingMarkLabel(ctx, cam, port, mark) {
+    var basis = Sim.portBasis(port, G.sys, G.t), r = port.radius || 1;
+    if (!basis || !cam.eye) return;
+    var at = V.addScaled(V.addScaled(V.addScaled(basis.entrance.pos, basis.east, mark.deck.x * r),
+                                     basis.north, mark.deck.y * r), basis.up, (mark.deck.z + 0.002 / r) * r);
+    if (V.dist(at, cam.eye) > MARK_WORDS_KM) return;
+    var e = V.sub(cam.eye, basis.entrance.pos);
+    var from = [V.dot(e, basis.east) / r, V.dot(e, basis.north) / r, V.dot(e, basis.up) / r];
+    if (Render.portSegmentHit && Render.portSegmentHit(Render.portModelFor(port), from,
+          [mark.deck.x, mark.deck.y, mark.deck.z + 0.002 / r], stationDoors(port))) return;
+    var said = port.id + '|' + mark.berth;
+    if (G.markSaid !== said) {
+      G.markSaid = said;
+      say(port.name + ': "Set her down on the green outline' +
+          (mark.lift ? ' and the lift will take you to your berth."' : '. That is your berth."'), 7);
+    }
+    var sp = cam.project(at);
+    if (!sp || sp.behindEye) return;
+    ctx.save();
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#7dffa0';
+    ctx.shadowColor = '#0b5a26';
+    ctx.shadowBlur = 6;
+    ctx.fillText('LAND HERE', sp.x, sp.y - 10);
+    ctx.restore();
   }
 
   function currentBerth() {
@@ -12099,8 +12187,8 @@
        * renderer they still win: it paints whole triangles and has nowhere
        * to cut a hole. With the GL layer live, though, the boom goes where
        * the player put it and the measurement becomes the size of the
-       * cutaway instead (see GL.setCutaway). Astra: "we can't zoom out more
-       * than like twice the distance of the ship" — that was these two
+       * cutaway instead (see GL.setCutaway). Astra reported not being
+       * able to zoom out past about twice the distance of the ship — that was these two
        * clamps, rewriting G.cam.dist every frame, so every notch of the
        * wheel past the wall was undone before it was drawn.
        *
@@ -13556,8 +13644,8 @@
   /* ---- THE ARRIVAL, SEEN (2026-12-17) ------------------------------------
    * Astra: a ship "coming out of slip space and decelerating using its
    * shields", lighting up ultraviolet, then visible, then infrared as it
-   * cools; and behind it "the sort of arcing, torn open rift ... the color of
-   * the arrival wake." Prototyped as a page first; the curves are in
+   * cools; and behind it the arcing, torn open rift, in the colour of the
+   * arrival wake. Prototyped as a page first; the curves are in
    * slipspace.js (arrivalBrake, arrivalRift) and the colour in render.js
    * (arrivalGlow).
    *
@@ -13698,10 +13786,9 @@
       FL.setStorm(b, FL.stormLevel(ex.storm));
     }
   }
-  /* THE SWITCH (2026-12-24). Astra: "being able to view the like magnetic
-   * field lines of the local star or planet, and view those in 3D as well.
-   * Like because we have a 3D projection for like orbital tracking of the
-   * polar orbits." AUTO is the rule above. ON is a chart of every field big
+  /* THE SWITCH (2026-12-24). Astra's design: see the magnetic field lines
+   * of the local star or planet, and see them in 3D as well, since the orbit
+   * map already has a 3D projection for tracking polar orbits. AUTO is the rule above. ON is a chart of every field big
    * enough to see from here, ordinary suns included, in flight and on the F2
    * orbit map, which is the 3D: the same camera you turn to read a polar
    * orbit turns the field. OFF draws none, storm or no storm; the aurorae
@@ -17368,6 +17455,9 @@
     var port = G.sys.byId[a.port];
     if (!port || port.surface || port.seaPlatform || !Sim.portBasis || !Sim.shipArrivalPose || !Sim.arrivalTotal) return null;
     if (sealed && !(ap.gates && ap.gates.apron >= 0.999)) return null;
+    /* Stopped, but still coming round to her berth's facing (2026-12-24,
+     * Sim.railPlan): the hangar is built in her own frame, so not yet. */
+    if (ap.turning) return null;
     var basis = Sim.portBasis(port, G.sys, G.t);
     if (!basis || !basis.entrance) return null;
     function local(pos) {
@@ -17480,7 +17570,7 @@
     if (!F || !F.pos || !F.right || !F.fwd || !ship.pos) return null;
     function model(v) { return [V.dot(v, basis.east), V.dot(v, basis.north), V.dot(v, basis.up)]; }
     function wallM(v) {
-      var d = Render.boomLimit(role, bi, model(v));
+      var d = wallFrom(port, bi, model(v));
       return isFinite(d) && d > 0 ? d * r / M : Infinity;
     }
     var hb = hs.hull || hs.box;
@@ -25447,8 +25537,11 @@
           }
           /* A sea platform's mesh is in kilometres (Render.seaPlatformMesh),
            * and its domes are drawn on their own hinges after it. */
+          if (Render.standsOf) Render.standsOf(b);
           Render.drawStationModel(ctx, cam, frame, b.seaPlatform ? Render.SEA_MESH_SCALE : b.radius, sun, model, b.color,
                                   stationDoors(b), indoors ? shipSection(b) : null);
+          /* And what is carrying her through it (berthrail.js, 2026-12-24). */
+          if (!b.surface) drawRideRail(ctx, cam, frame, b, sun, indoors || !!cut);
           /* Where it has been shot (scars.js): from outside only. */
           if (!indoors && b.scars && b.scars.length) drawPortScars(ctx, cam, frame, b);
           /* A city site's town, where this port's seed put it (Render.citySpot).
@@ -25523,6 +25616,18 @@
            * the pad lamps, a station's lights are the first thing about it
            * you can read on approach. */
           var tier = stationTier(b, item.pos);
+          /* LAND HERE (2026-12-24): the green outline on the deck of the bay
+           * she is cleared into, for a pilot bringing her in by hand. From
+           * outside and in, until she is down on it or on the rail. */
+          if (!b.surface && !b.seaPlatform && rpx > 4 && tier === 'near' && !G.ship.docked && !G.ship.arrival &&
+              Combat.isCleared(G, b) && Sim.landingMark &&
+              !(G.ship.departed && G.ship.departed.port === b.id && Sim.insideStation(G.ship.pos, G.sys, G.t) === b)) {
+            var mark = Sim.landingMark(G.ship, b);
+            if (mark) {
+              Render.drawLandingMark(ctx, cam, frame, mark, b.radius, sun, nowSeconds());
+              landingMarkLabel(ctx, cam, b, mark);
+            }
+          }
           if (!b.surface && !indoors && rpx > 4 && tier === 'near' && Render.drawStationLights) {
             Render.drawStationLights(ctx, cam, frame, b, model, b.radius, sun,
                                      nowSeconds(), chaseBerthFor(b));
@@ -25758,6 +25863,76 @@
    * saves nor needs to: a door caught halfway when you quit is a door that
    * should be wherever your clearance says it is when you come back. */
   var DOOR_SECONDS = 12;
+
+  /* ---- WHAT CARRIES HER IN AND OUT (2026-12-24) ----------------------------
+   * The track
+   * and the carriage for the way she is on (berthrail.js), built when a
+   * ride at a station starts and kept until she is on another or has left:
+   * let go inside, or parked at the end of it, the track is still there and
+   * the carriage is where she got off it. One at a time, hers; the last
+   * one's video memory goes back when the next is built. */
+  var rideRail = null;
+  function dropRideRail() {
+    var k = rideRail && rideRail.kit, GLW = global.GLWorld;
+    if (k && GLW && GLW.releaseMesh) {
+      [k.track, k.deck, k.bogie, k.jacks].concat(k.stretches.map(function (s) { return s.arms; })).forEach(function (m) { if (m) GLW.releaseMesh(m); });
+    }
+    rideRail = null;
+  }
+  var RAIL_BUDGET_MS = 3;
+  function* rideRailJob(ship, port, t, berth) {
+    var way = yield* Sim.rideWayJob(ship, port, G.sys, t, berth);
+    return way ? yield* Render.berthRailJob(Render.portModelFor(port), port.radius, ship, way) : null;
+  }
+  /* A lift has her: the ride's own leg, or a transfer's car, from when it
+   * takes her to when she is off it. */
+  function onLift(p) {
+    return !!p && (p.legId === 'board' || p.legId === 'lift' || p.legId === 'pad' || p.ride === 'board' || p.ride === 'ride' || p.ride === 'alight');
+  }
+  function drawRideRail(ctx, cam, frame, port, sun, inside) {
+    if (!Render.berthRail || !Sim.rideWay || !glLive()) return;
+    var s = G.ship, a = s && s.arrival, riding = !!(a && a.port === port.id), berth = riding ? a.berth : null, marked = false;
+    /* FLOWN IN BY HAND: she is cleared for a berth a lift goes to, and will
+     * be taken there from the green outline (Sim.landingMark), so the
+     * carriage is waiting on it before she sets down. */
+    if (!riding && s && !s.docked && Sim.landingMark && Combat.isCleared && Combat.isCleared(G, port)) {
+      var mark = Sim.landingMark(s, port);
+      if (mark && mark.lift) { berth = mark.berth; marked = true; }
+    }
+    if (berth !== null) {
+      var key = [port.id, Render.portModelFor(port), berth, s.hullId, s.lengthKm || 0].join('|');
+      if (!rideRail || rideRail.key !== key) {
+        dropRideRail();
+        rideRail = { key: key, port: port.id, at: null, kit: null, job: rideRailJob(s, port, G.t, berth) };
+      }
+      /* Built over a run of frames, RAIL_BUDGET_MS of it in each: a long way
+       * is a tenth of a second's work, and she is still coming in from
+       * outside the doors while it is done. */
+      if (rideRail.job) {
+        var t0 = performance.now(), o;
+        do { o = rideRail.job.next(); } while (!o.done && performance.now() - t0 < RAIL_BUDGET_MS);
+        if (o.done) { rideRail.job = null; rideRail.kit = o.value; }
+      }
+    } else if (!rideRail || rideRail.port !== port.id) return;
+    if (!rideRail.kit) return;
+    if (riding) {
+      var now = Sim.rideFeet(s, port, G.sys, G.t, G.arrivalPose);
+      if (now) rideRail.at = { p: now.p, f: now.f || (rideRail.at && rideRail.at.f) || rideRail.kit.nose, out: now.out, lift: onLift(G.arrivalPose) };
+    } else {
+      /* Hers to fly. Seen from inside, through the doors on her way to it or
+       * away from it, and by nobody from farther off: it is behind the hull. */
+      if (!inside && !marked && V.dist(s.pos, frame.pos) > port.radius * 1.5) return;
+      /* LET GO OF ON THE WAY OUT, it stays where she left it until she is out
+       * of there: a ring lets go at the top of its lift, 12 m under where the
+       * carriage waits, and sending it back at once put it through her.
+       * Then, and for a pilot not yet set down, it is where it waits. */
+      if (!s.docked && !(rideRail.at && !rideRail.at.out && inside && !marked)) rideRail.at = null;
+      if (!rideRail.at) rideRail.at = { p: rideRail.kit.home, f: rideRail.kit.nose, out: true, lift: false };
+    }
+    if (rideRail.at) {
+      Render.drawBerthRail(ctx, cam, frame, port.radius, sun, rideRail.kit, rideRail.at.p, rideRail.at.f, rideRail.at.out, port.color, rideRail.at.lift);
+    }
+  }
 
   /* HOW FAR THIS STATION'S DOORS ARE OPEN, AND WHOSE.
    *
@@ -26122,6 +26297,12 @@
       Render.drawShipExhaust(ctx, cam, G.ship, shipLen(),
                              Math.min(1, V.len(G.ship.thrust) / Math.max(G.ship.maxAccel, 1e-12)),
                              'courier', G.ship.thrust, performance.now() / 1000, playerPlumeMesh(G.ship));
+    }
+    /* On a station's rail the only thing that fires is what turns her, and
+     * only while it does (Sim.railPlan's turns, 2026-12-24). */
+    if (G.arrivalPose && G.arrivalPose.turning && G.ship.arrival) {
+      Render.drawTurnJets(ctx, cam, G.ship, shipLen(), G.arrivalPose.turning.jet,
+                          'courier', performance.now() / 1000, playerPlumeMesh(G.ship));
     }
 
     // Real hull once it would actually be visible as one; a marker dot
@@ -30176,7 +30357,8 @@
       ['', 'clearance lasts until you use it or leave the system'],
       ['', 'open ground away from any pad needs no clearance at all —'],
       ['', 'which is how a wanted pilot still gets down somewhere'],
-      ['U', 'undock'],
+      ['U', 'undock  ·  on the rail out of a station: let go at the top of the lift'],
+      ['', 'cleared into a station? land on the glowing green outline'],
       ['', 'docking also refills the thruster tank, free'],
       ['', ''],
       ['LANDING GEAR', ''],
