@@ -35,11 +35,11 @@ windows, and the cockpit panels drawn over the crew. Still open:
   inside the corridor (it went on 2026-10-19, `ccdae69`). Perspective inside:
   the tunnel stays centred on the screen whichever way you look, the veins
   show seams, the forks are drawn upside down, and the speeds disagree.
-- **Flying the forks in slipspace**: "slipspace cannot be an 'on rails'
-  experience; you have to be able to fly the merge points", with a fork you
-  lack the fuel for refused or not shown. `Slip.corridorJunctions` already
-  places each fork and knows the star it leads to. Astra to approve a design;
-  look at the Wren slipspace documents first.
+- **Flying the forks in slipspace**: by Astra's decision, slipspace cannot be
+  an on-rails experience; you have to be able to fly the merge points, with a
+  fork you lack the fuel for refused or not shown. `Slip.corridorJunctions`
+  already places each fork and knows the star it leads to. Astra to approve a
+  design; look at the Wren slipspace documents first.
 
 Found while fixing those, and not cured:
 
@@ -102,7 +102,7 @@ verified by loading the modules and inspecting what is actually there.
 | **The launcher and the station and ship designers** *(2026-12-19; `docs/superpowers/specs/2026-12-19-station-designer-design.md`, plan 1 of 3)* | `electron/launcher.*`, `launch-url.js`, `prefs.js`: the developer launcher (dev runs only; `--launcher`, `--no-launcher`). `src/stationplans.js`: the plan format, the catalogue built from `Combat.HULLS`, `Combat.EQUIPMENT` and the subsystems, `ROOM_TYPES`/`consoleRoom`, `ENVELOPE` (measured, `tools/measure-envelopes.js`), `check` (entry, ship paths, reach), `power`/`serves`, `rules` (read by `walk.js` layout; defaults unchanged, pinned by hash in `planrules.test.js`), `suits`, `toWalk`. `src/designer.js`: the editor (`?design=ground|orbit|floating|ship`). `electron/plansfs.js` + `game-preload.js`: the dev-only plans bridge to `data/stations/`; `tools/bake-plans.js` writes `src/station-plans.js`. Tests: group `design`. **Plan 2 owes:** the game building stations from plans (the bay follows the plan, your ship rides the shaft down in view, multi-deck walking, real Fly in, hallway and greeble drawing). **Plan 3 owes:** cloud stations at gas giants, in old universes too. |
 | **The FTL radio, slice 1: the room and the window** *(2026-12-19; `docs/superpowers/specs/2026-12-19-ftl-radio-design.md`)* | `shipdeck.js`: `RADIO`, a side room on all 23 hulls, placed by the rooms already there and taking no random draw (starboard off the passage aft of everything else; on the five lift hulls, port off the bridge-deck lift lobby), fitted to the hull and never left out (`FIT_MIN_W.radio` 1.1 m). `radio.js`: the window's rules (`open`, `key`, `act`, `view`, `addSource`), tested under node. `main.js`: E at the set is the only thing that opens it; it takes the whole keyboard and shuts when you leave the deck. Nothing is saved. **Not built:** anything to call, letters, the lamp and chime, the rival (slices 2 to 5 of the spec, each with a plan of its own). *(2026-12-21: slices 2 to 4 and the 2026-12-20 amendment are now built; see the next row.)* |
 | **The FTL radio, slices 2 to 4 and the amendment: calls, mail, the rival, the reader** *(2026-12-20 to 21; the same spec, "Amended 2026-12-20"; `docs/superpowers/specs/2026-12-21-reader-fallback-rules.md`)* | `radio.js`: the call list (a ringing call, your own ships, captains with their call signs and the rival, the powers' offices at their capitals, the Syndicate, the nearest eight known relays plus any where your ships lie, *Send to a registration*), each refusal in words. Relay fees 60 cr here, 120 + 12/ly elsewhere capped at 480, 40 cr a price; everything else free. Typed lines read by the embedding model behind `reader.js`'s twelve rules (matcher always running, the model picks the intent and never the facts, shown before sent, "did not follow" free, weighty reads asked twice, two strikes and it is off, the reader named in the footer, the read stored with the line); answers from the game's own lines. Mail: letters from your ships, the Syndicate's grudge, a captain whose ship you saved, replies to registration mail on a delay of distance, missed calls. The rival (feeling ≤ -8 from three acts seen) calls on a schedule. `Radio.update` once a real second; a ring drops and holds warp at 1×, rings 23 to 35 s by the hull's walk, rings out into a letter. `main.js`: the window drawn, the lamp, the chime, `Radio.learn` on a lock or a scan; `screens.js`: the F4 line. Saved additively: `mail`, `callsigns`, `ftl`; `G.radio` never. Tests: `radio`, `radioroom`, `radiocalls`, `radiomail`, `radioread`, `readerrules`. **Not built:** slice 5, the wars speaking through it (`addNews` and `addCalendar` have no callers); the houses writing; `useWriter`, a generative writer, deliberately unused. |
-| **Wars with faces, the engine** *(2026-12-20 to 21; `docs/superpowers/specs/2026-12-19-wars-with-faces-design.md`)* | `warstory.js`: six beats with the lean years first (lean 45%, hunger 70%, eve 85% of the war line; Astra, 2026-12-21: "Earlier 'lean years' stage matches reality"), then the war, the fall or the relief, and after; the cast (hawk, dove, commander, governor, envoy) through `houses.js`; creeds, tempers, the old war before the calendar, news with an age along the roads, and the words for the dock, talk, journal, recap, chart, lore and relay. All worked out from seed, date and record, nothing ticked. `wars.js`: the pinned past, `Wars.addDeed` (dated, in order, never reaching back) replayed with the bribes; `Warstory.deed` builds one with who owes you and who holds it against you. Saved additively: `warDeeds`, `warsHeard`. Tests: `wars`, `warstory`. **Not built:** the war is heard (nothing in the game calls the engine: no dock line, talk, journal, recap, chart, lore or radio), the war is felt (section 5), the war is yours (no job files a deed), houses that act. |
+| **Wars with faces, the engine** *(2026-12-20 to 21; `docs/superpowers/specs/2026-12-19-wars-with-faces-design.md`)* | `warstory.js`: six beats with the lean years first (lean 45%, hunger 70%, eve 85% of the war line; Astra, 2026-12-21: an earlier lean-years stage matches reality), then the war, the fall or the relief, and after; the cast (hawk, dove, commander, governor, envoy) through `houses.js`; creeds, tempers, the old war before the calendar, news with an age along the roads, and the words for the dock, talk, journal, recap, chart, lore and relay. All worked out from seed, date and record, nothing ticked. `wars.js`: the pinned past, `Wars.addDeed` (dated, in order, never reaching back) replayed with the bribes; `Warstory.deed` builds one with who owes you and who holds it against you. Saved additively: `warDeeds`, `warsHeard`. Tests: `wars`, `warstory`. **Not built:** the war is heard (nothing in the game calls the engine: no dock line, talk, journal, recap, chart, lore or radio), the war is felt (section 5), the war is yours (no job files a deed), houses that act. |
 
 ### Built but inert ⚠️
 
@@ -297,7 +297,7 @@ been told.
   otherwise is worse than silence. A courier bound for another star belongs
   on the star chart, so `drawStarMap` gets the same treatment: a marked ring
   around any star that a signed contract names. That is the actual fix for
-  "I forgot where this parcel was going."
+  forgetting where a parcel was going.
 
 ### 3. The market terminal has no memory of what you paid
 
@@ -1086,9 +1086,9 @@ an industrial accident.
 
 ## The Syndicate's own arms locker — BUILT
 
-Grew directly out of a correction to the mafia framing: "unless you are
-high enough up with the Syndicate, obviously their own enforcement wing
-uses the best possible tech they can buy." The grey market answers "what
+Grew directly out of a correction to the mafia framing: it does not hold if
+you are high enough up with the Syndicate, whose own enforcement wing
+obviously uses the best possible tech it can buy. The grey market answers "what
 does a stranger get sold in Syndicate space" — the same damage as the
 certified item, at worse heat and a real chance it just does not fire, to
 anyone with the price and a corrupt enough port. This is the other half of
@@ -1144,10 +1144,10 @@ both at different prices is still open — this just built the door.
 
 ## Corruption: shown, driven, spent, and given teeth — BUILT
 
-Asked as "maybe work on the corruption level mechanism", which turned out
-to name four separate gaps once the actual code was checked against it:
-`sys.corruption` was rolled once per system at generation and never
-touched again, never shown to the player split from violence, gated
+Began as a request to consider working on the corruption level mechanism,
+which turned out to name four separate gaps once the actual code was checked
+against it: `sys.corruption` was rolled once per system at generation and
+never touched again, never shown to the player split from violence, gated
 exactly two things, and had no player-facing verb at all. All four,
 because they turned out to be one design rather than four:
 
@@ -3033,9 +3033,9 @@ carrying it costs both hold space and the mass budget. Insurance versus
 cargo, decided before you leave.
 
 **This must not be a hidden mechanic.** A rule nobody can discover is a
-trap, however elegant, and "obvious to anyone who knows what radiation
-actually is" is not a design — it is a filter on physics education. So it
-has to be surfaced in three places:
+trap, however elegant, and being obvious to anyone who knows what radiation
+actually is does not make it a design — it makes it a filter on physics
+education. So it has to be surfaced in three places:
 
 1. **The F5 fitted list shows effective shielding**, and shows the cargo's
    contribution as its own line — `Water in hold  +18 shielding` — so the
@@ -3406,16 +3406,16 @@ outbound ship on F4 and offer to fly it to its port of call for a fee.
 
 **Measured, and then acted on:** across 2,000 systems ordinary traffic
 never put an outlaw-flagged trader in lawful space, so the "outlaw hull in
-lawful space" half of the rule was dormant. Astra: "wake the dormant half,
-pirates are always trying to get more." `generate.js buildRunners` (own
-fork `syndicate-runners`, after the black markets) flags routes touching a
-black-market port as Syndicate runners at `0.03 + 0.12·crime/100` — about
-3% of lawful traffic, in 77% of lawful systems, median four per system.
-The first odds (`0.25 + 0.45·crime`) gave one hull in six and a median of
-21 per system; a test now holds the share between 1% and 6%. A runner is
-a relabel (`route.flag`), never new cargo, so no market moved.
-Lawful hulls in Syndicate holds: ~9,000 legs. Rival-empire hulls: ~8,700,
-about 4% of lawful traffic.
+lawful space" half of the rule was dormant. Astra asked for the dormant half
+to be woken, since pirates are always trying to get more.
+`generate.js buildRunners` (own fork `syndicate-runners`, after the black
+markets) flags routes touching a black-market port as Syndicate runners at
+`0.03 + 0.12·crime/100` — about 3% of lawful traffic, in 77% of lawful
+systems, median four per system. The first odds (`0.25 + 0.45·crime`) gave one
+hull in six and a median of 21 per system; a test now holds the share between
+1% and 6%. A runner is a relabel (`route.flag`), never new cargo, so no market
+moved. Lawful hulls in Syndicate holds: ~9,000 legs. Rival-empire hulls:
+~8,700, about 4% of lawful traffic.
 
 **Two bugs it found on the way.** Buying used to subtract from `route.out`,
 the template every later voyage reads — now a per-voyage ledger. And the
@@ -3513,8 +3513,8 @@ cannot say whether the result reads well.
 **Grep for a top-level name before adding one.** A new `strokePath` in
 `render.js` collided with the existing one; the later declaration silently
 wins, every polyline caller handed its `cam` to the wrong parameter, and
-the whole renderer died — which surfaced as "laser firing is broken."
-Third time this exact trap has been hit in this project.
+the whole renderer died — which surfaced as a report that laser firing was
+broken. Third time this exact trap has been hit in this project.
 
 **A hash is not automatically a hash.** `wakeHash(id, i)` appended the
 index to a shared prefix and read the high bits; FNV-1a does not diffuse a
@@ -4129,9 +4129,9 @@ core. Nothing built yet. Claude's sketch, for Astra to change:
   - **Volcanic worlds** bring deep material up to the surface themselves.
   - **Deep-core drilling rigs** pull it up slowly.
   - **The shaft charge:** a drilling rig built to sink a large shaft into
-    a planet or rock, then fill it with thermonuclear explosives - "the
-    fastest manhole cover this side of the Orion belt" (Astra; a nod to
-    the Pascal-B test's steel cap). Claude's notes: it opens the deposit
+    a planet or rock, then fill it with thermonuclear explosives - in Astra's
+    joke, the fastest manhole cover this side of the Orion belt (a nod to the
+    Pascal-B test's steel cap). Claude's notes: it opens the deposit
     in one go, at the price of the same crime line as the sounding nukes,
     and whatever the cap was becomes debris - which the local orbital
     debris idea (2026-12-11) can pick up, and the bars can tell stories
@@ -4142,10 +4142,10 @@ core. Nothing built yet. Claude's sketch, for Astra to change:
 
 ## Idea — synthetic aperture radar on the survey (2026-12-14)
 
-**Astra:** "What about synthetic aperture radar? ... I want on the
-planetary survey for the ports that exist to be visible." Ships already
-carry radar for long range and IFF, and LiDAR close in (Astra, same
-session). Nothing built yet. Claude's sketch:
+**Astra** suggested synthetic aperture radar, and asked for the ports that
+exist to be visible on the planetary survey. Ships already carry radar for
+long range and IFF, and LiDAR close in (Astra, same session). Nothing built
+yet. Claude's sketch:
 
 - **What SAR is, honestly:** a radar looking sideways from a moving ship,
   stitching many returns along the ground track into one sharp image. It
@@ -4172,12 +4172,12 @@ session). Nothing built yet. Claude's sketch:
 
 ## Idea — the hunt for Wren's drive (2026-12-14)
 
-**Astra:** "I want there to be a quest line where there are actually
-rumours you can follow that will lead you to pieces of Wren's original
-drive." This reverses one call in legends.js, where Claude made all the
-founding lore rumour that never pays off. That stays true for almost all
-of it. **One thread becomes real:** Wren's original drive was broken up,
-and the pieces are out there. Nothing here is built yet.
+**Astra** asked for a quest line with actual rumours you can follow that will
+lead you to pieces of Wren's original drive. This reverses one call in
+legends.js, where Claude made all the founding lore rumour that never pays
+off. That stays true for almost all of it. **One thread becomes real:** Wren's
+original drive was broken up, and the pieces are out there. Nothing here is
+built yet.
 
 Claude's sketch, for Astra to change:
 
@@ -4234,11 +4234,11 @@ Claude's sketch, for Astra to change:
   ultraviolet, with far more arcing. Claude's note: that is the balance.
   Nobody sees you coming, but everyone in the system sees where you came
   through, so it is a weapon for arriving and a liability for hiding.
-- **The evil path (Astra): "if you want to go really evil in this game,
-  you can build a relativistic kill missile with it."** Correction from
+- **The evil path (Astra): a player who wants to go really evil in this game
+  can build a relativistic kill missile with it.** Correction from
   Astra: **it does not need Wren's drive.** Any slipspace drive will do,
-  fitted to a big solid chunk of whatever instead of a ship ("you can just
-  yeet half an asteroid at a station"), because things come out of
+  fitted to a big solid chunk of whatever instead of a ship (you can simply
+  hurl half an asteroid at a station), because things come out of
   slipspace at near-relativistic speeds. With an ordinary drive it still
   makes its arrival cloud first, so the target gets a warning. With Wren's
   drive there is no cloud: that is the empires' nightmare made real, and
@@ -4272,7 +4272,7 @@ Claude's sketch, for Astra to change:
   is the planetary scanner's best friend - the interior model (gravimeter
   + magnetometer + ore, PLAN 2026-11-22) tells you what is inside, and the
   rock tells you how to get at it. It also crosses two standing rules,
-  for Astra to decide: "planet geology doesn't change" (2026-11-13), and
+  for Astra to decide: that planet geology does not change (2026-11-13), and
   the clockwork orbits (nothing falls out of the sky). Perhaps: asteroids
   and comets can be cracked freely; a cracked planet becomes a new body
   (a rubble world), fixed from then on, recorded in the save rather than
@@ -4296,7 +4296,7 @@ every empire. It holds all the knowledge, and holds some of it back,
 because it would make war too easy (Astra). There is always someone in the
 Syndicate looking for somebody to break in and steal it (Astra).
 
-**The heist (Astra: "that would be cool").** A job the bar's Syndicate
+**The heist (Astra liked the idea).** A job the bar's Syndicate
 fixer (fixer.js) offers: get into a Pax archive, take the data, get out.
 Claude's sketch, for Astra to change:
 - The data leaves as a **physical core**, cargo you carry, not a file. A
