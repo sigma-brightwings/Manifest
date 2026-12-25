@@ -294,7 +294,12 @@ launch bay. The doors open for her and she is yours; at a medium ring that is 38
 from the berth against 82 s for the whole ride. `U` again before then keeps her on
 the rail. **Going in by hand**, once you are cleared a glowing green outline her own
 size lies on the deck she should land on, with chevrons running toward the nose.
-Land on it and the lift takes her down to her berth.
+Land on it and the lift takes her down to her berth. **The landing guide** comes up
+beside the glass from 4 km out: the area from above with your hull to scale and a
+diamond where you are going to be (hollow, five seconds ahead; solid, where you come
+down), the bottom of your hull against the deck from the side and from behind, your
+height and your speed. Keep the diamond in the green box and slow down as you close,
+and it says ON THE MARK while a landing would count and cost nothing.
 
 **11b'. Land on a sea platform.** On an ocean world (and on a few twilight worlds
 whose living band is all water) the port is a rig on the open sea: a hub with the

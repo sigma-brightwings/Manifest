@@ -12773,7 +12773,7 @@
     stationBasis: stationBasis,
     portBasis: portBasis,
     insideShaft: insideShaft,
-    berthState: berthState,
+    berthState: berthState, BERTH_CAPTURE_KM: BERTH_CAPTURE_KM,
     berthCapture: berthCapture,
     airlockState: airlockState,
     stationDoorState: stationDoorState,

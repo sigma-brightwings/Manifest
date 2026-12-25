@@ -40,6 +40,44 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-25, a landing guide for docking by hand)
+
+Astra's design: a HUD element for manual docking, with a target area to put the
+ship down on, a marker that shows an overshoot, and whether the bottom of the
+hull is parallel with the floor.
+
+- **The landing guide.** It comes up beside the glass once a station has
+  cleared you and you are within 4 km of the green outline, in the cockpit and
+  from outside, and goes when the clamps or the lift have you, when you press
+  `T`, or on your way out.
+  - **From above,** with your nose up the screen: the area to set down on, your
+    own hull to the same scale, and a diamond where you are going to be. It is
+    hollow while it looks five seconds ahead and solid once you are coming down
+    there. The dashed ring is how far off the middle the clamps can take you.
+  - **From the side and from behind:** the bottom of your hull against the
+    deck, in degrees, with an arrow at the end that has to come up. It is the
+    station's deck, not the planet's horizon, which the attitude ladder follows.
+  - **Height** of your lowest corner over the outline, and how fast it is
+    closing; your speed against the station, and what it would cost the hull.
+  - **One line** says what to do first: TOO FAST, OVERSHOOT, GEAR UP, NOT
+    LEVEL, SHORT, FLY TO THE MARK or ON THE MARK. Each has its own shape as
+    well as its color, and a way to go is an arrow.
+  - The diamond is on the deck itself too, through the windscreen.
+- **ON THE MARK means the landing counts.** It uses the clamps' own numbers:
+  within 40 m of the stand (31 m for a Capital, 4 m for a Carrier, which stand
+  taller), 20 m/s or under, gear down. The clamps take a ship at any tilt; the
+  guide asks for 5 degrees. None of those rules changed.
+- **Stations only.** A ground port takes a ship over from 2.5 km out, so there
+  is no last stretch there to fly.
+- **Where it stands:** clear of every instrument at 1920 x 1080 and
+  1600 x 900 in every hull. At 1280 x 720 a Heavy Tug's hold and guns panel
+  gives way to it. World and ship names keep off it.
+- **Tests:** `test/landguide.test.js`, at 18 station designs with a small, a
+  medium and a large hull: 324 landings flown on from ON THE MARK, all taken
+  and none charged. `test/landguideplay.test.js`: when it is up, where it
+  stands in every cockpit, and a landing flown on it.
+- **Saves:** unaffected.
+
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
 Astra named this release 1.9.1, not 1.9.0, because changes went in after

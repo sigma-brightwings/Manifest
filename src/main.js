@@ -11697,6 +11697,53 @@
         (mark.lift ? ' and the lift has you from there."' : '."') + '   T: have us bring her in', 8);
   }
 
+  /* THE LANDING GUIDE (landguide.js, 2026-12-25): the station whose outline
+   * she is being flown to, and how that is going, or null. Up from when she is
+   * cleared and close until the clamps or the rail have her, on the same terms
+   * as the outline: not for an autopilot, and not for a ship on her way out. */
+  function landingGuide() {
+    var LG = global.LandGuide, s = G.ship;
+    if (!LG || !s || s.docked || s.landed || s.arrival || G.hyper || G.walk || G.eva || !flying() || !G.sys || !s.cleared) return null;
+    var ports = G.sys.ports || [];
+    for (var i = 0; i < ports.length; i++) {
+      var p = ports[i];
+      if (!s.cleared[p.id] || p.surface || p.seaPlatform) continue;
+      if (V.dist(Sim.bodyPosition(p, G.sys, G.t), s.pos) > (p.radius || 1) * 2 + LG.SHOW_KM) continue;
+      if (s.departed && s.departed.port === p.id && Sim.insideStation(s.pos, G.sys, G.t) === p) continue;
+      var mark = handFlownIn(p), S = mark ? LG.read(s, p, mark, G.sys, G.t) : null;
+      if (S && S.dist <= LG.SHOW_KM) return { S: S, port: p, mark: mark };
+    }
+    return null;
+  }
+  /* On the glass, above the console's screens, where nothing else has claimed
+   * it (Render.freeSpot): where it was last frame, or the first clear place
+   * from there up either edge of the view, and smaller if it has to be. The
+   * air-data boxes leave it the edge at 1920 wide and take that at 1600. */
+  var dashBoxes = [], GUIDE_TOP = 38;        // under the two hint lines of a stowed band
+  function drawLandingGuide(ctx, w, h, gd) {
+    var LG = global.LandGuide, z0 = LG.size(w, h), foot = Math.min(deckTop(h) - 40, Math.round(h * 0.665));
+    var was = G._guideBox, spot = null, z = z0, taken = (labelHud || []).concat(G.viewMode === 'cockpit' ? dashBoxes : []);
+    if (was && was.w === w && was.h === h && Render.freeSpot) {
+      z = { w: was[1] - was[0], h: was[3] - was[2], k: was.k };
+      spot = Render.freeSpot([{ x: was[0], y: was[2] }], z.w, z.h, taken, was, w, h);
+    }
+    for (var n = 0; n < 8 && !spot && Render.freeSpot; n++) {
+      /* Four sizes; and if none of them goes anywhere, over the hold and the
+       * guns (`role`), the one readout a landing can do without. */
+      if (n === 4) taken = taken.filter(function (r) { return r.id !== 'role'; });
+      var k = Math.max(LG.K_MIN, z0.k * (1 - 0.12 * (n % 4))), cands = [];
+      z = LG.at(k);
+      for (var y = foot - z.h; y > GUIDE_TOP; y -= 24) cands.push({ x: 16, y: y }, { x: w - z.w - 16, y: y });
+      cands.push({ x: 16, y: GUIDE_TOP }, { x: w - z.w - 16, y: GUIDE_TOP });
+      spot = Render.freeSpot(cands, z.w, z.h, taken, was, w, h);
+    }
+    if (!spot) { z = z0; spot = { x: 16, y: Math.max(GUIDE_TOP, foot - z.h) }; }
+    was = G._guideBox = [spot.x, spot.x + z.w, spot.y, spot.y + z.h];
+    was.w = w; was.h = h; was.k = z.k;
+    panel(ctx, spot.x, spot.y, z.w, z.h);
+    LG.draw(ctx, gd.S, spot.x, spot.y, z.k);
+  }
+
   /* The words on the green outline, once there is nothing between the eye and
    * it; and said once in full, the first time it is seen on this clearance. */
   var MARK_WORDS_KM = 4;
@@ -21795,6 +21842,9 @@
     var hv = cam.h || h;
     var angles = Render.drawAttitudeLadder(ctx, cam, G.ship, attitudeUp(lv), w, hv);
     Render.drawFlightPathMarker(ctx, cam, fr.prograde, w, hv);
+    /* Where she is going to come down, on the deck itself (landguide.js). */
+    var guide = landingGuide();
+    if (guide) global.LandGuide.drawMarker(ctx, cam, guide.S, guide.port, guide.mark, G.sys, G.t);
     // The bank scale is a fixed instrument on the glass ahead of you, so it
     // has no business being drawn once you have looked away from it.
     /* Where this hull's look stands each instrument (Render.hudGeom). */
@@ -21922,6 +21972,12 @@
        * so nothing depends on being able to read a surface in perspective. */
       var inner = Render.drawCockpitInterior(ctx, cam, cockpitShip(), w, h);
       drawDashPanels(ctx, inner.mfds, false);
+      /* Where the console's screens are on this view: the landing guide keeps
+       * off them (drawLandingGuide). */
+      dashBoxes = (inner.mfds || []).filter(function (m) { return m.quad; }).map(function (m) {
+        var xs = m.quad.map(function (p) { return p.x; }), ys = m.quad.map(function (p) { return p.y; });
+        return { x0: Math.min.apply(null, xs), x1: Math.max.apply(null, xs), y0: Math.min.apply(null, ys), y1: Math.max.apply(null, ys) };
+      });
       Render.drawProjectionWash(ctx, aperture, inner.emitters, w, h,
                                 Math.floor(performance.now() / 90));
       /* THE ARM CAMERA on a tug (arms.js, 2026-10-31): a vidscreen set
@@ -21929,6 +21985,8 @@
        * of the jaws is. */
       if (global.Arms && Arms.hasArms(G.ship) && Render.drawArmCam) {
         var awW = Math.round(Math.min(340, w * 0.24)), awH = Math.round(awW * 0.66);
+        /* Claimed, like a panel: the landing guide went under it. */
+        if (Render.claimOverlay) Render.claimOverlay(w - awW - 18, 18, awW, awH);
         var cs = cockpitShip(), armInfo = Arms.view(G, cs);
         Render.drawArmCam(ctx, cam, cs, { x: w - awW - 18, y: 18, w: awW, h: awH }, armInfo);
         /* THE ARM-TIP CAMERA, only while a station crate is in the jaws:
@@ -26604,6 +26662,12 @@
      * crowded berth's stacked names ran down into it. */
     var hud = cockpitReadoutBoxes(w, hv || h, h) || [{ id: 'foot', x0: 0, x1: w, y0: labelFoot - 21, y1: h + 40 }];
     labelHud = hud;
+    /* And off the landing guide, where it stood last frame: a world's name or
+     * a ship's under it read through its glass. */
+    if (G._guideBox) {
+      var gb = G._guideBox, under = { x: gb[0], y: gb[2], w: gb[1] - gb[0], h: gb[3] - gb[2] };
+      taken.push(under); labelBoxes.push(under);
+    }
     var skip = holoNames();
     for (var i = 0; i < queue.length; i++) {
       var q = queue[i];
@@ -27179,7 +27243,10 @@
      * the camera, so they read the same whether you are sitting in the seat
      * or watching from outside — and there is now exactly one place any
      * number lives, instead of six floating panels competing for corners. */
+    var guide = landingGuide();
+    if (guide && G.viewMode !== 'cockpit') global.LandGuide.drawMarker(ctx, G.cam, guide.S, guide.port, guide.mark, G.sys, G.t);
     drawConsole(ctx, w, h);
+    if (guide) drawLandingGuide(ctx, w, h, guide); else G._guideBox = null;
     /* The off-screen pointer belongs to the world; with a mode up there is
      * no world on screen for it to point into, and it lands on top of
      * whatever the mode drew there. Warnings still get through, because a
@@ -30872,6 +30939,7 @@
       ['', 'which is how a wanted pilot still gets down somewhere'],
       ['U', 'undock  ·  on the rail out of a station: let go at the top of the lift'],
       ['', 'cleared into a station? land on the glowing green outline'],
+      ['', 'the landing guide: keep the diamond in the green box and her level'],
       ['', 'docking also refills the thruster tank, free'],
       ['', ''],
       ['LANDING GEAR', ''],
