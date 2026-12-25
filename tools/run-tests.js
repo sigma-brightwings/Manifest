@@ -72,7 +72,7 @@ var GROUPS = {
     'test/fleetdesk.test.js',
     'test/crew.test.js', 'test/hands.test.js', 'test/crewoffer.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/liftshaft.test.js', 'test/reactorglow.test.js', 'test/hullwindows.test.js', 'test/deckselect.test.js', 'test/launchdeck.test.js', 'test/crawlerstack.test.js',
     'test/nosecockpit.test.js', 'test/walk.test.js', 'test/npc.test.js', 'test/crowds.test.js',
-    'test/towers.test.js', 'test/patrolsize.test.js', 'test/airlock.test.js', 'test/rampride.test.js','test/hull-seal.test.js',
+    'test/towers.test.js', 'test/patrolsize.test.js', 'test/airlock.test.js', 'test/rampride.test.js', 'test/bellymouth.test.js', 'test/hull-seal.test.js',
     'test/dialogue.test.js', 'test/boarding.test.js', 'test/boarding3.test.js',
     'test/radioroom.test.js', 'test/crewstation.test.js', 'test/sciencestation.test.js'
   ],
@@ -81,6 +81,9 @@ var GROUPS = {
   transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/liftcarry.test.js',
              'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js'],
   combat: [
+    'test/mounts.test.js',
+    'test/seatkeys.test.js',
+    'test/glassview.test.js',
     'test/combat.test.js', 'test/renames.test.js', 'test/gunnery.test.js', 'test/frozenpoints.test.js', 'test/massdriver.test.js',
     'test/syndicate-fleet.test.js', 'test/aggression.test.js', 'test/band.test.js', 'test/npctraffic.test.js',
     'test/rendezvous.test.js', 'test/hunters.test.js', 'test/flights.test.js', 'test/civilians.test.js', 'test/turncoats.test.js', 'test/crookedlaw.test.js', 'test/doctrine.test.js',
