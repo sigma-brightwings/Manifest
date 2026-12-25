@@ -10492,7 +10492,10 @@
           if (G.dockStatus.inRange && G.dockStatus.slowEnough) autoShort = autoShortOfGate(G.autodock);
           else G.autodock.gateStall = null;
         }
-        if (G.dockStatus.inRange && G.dockStatus.slowEnough && !autoUncleared && !autoShort) {
+        /* NOR A PILOT WHO IS FLYING HER IN (2026-12-25, handFlownIn). */
+        var herOwn = handFlownIn(G.dockTarget);
+        if (herOwn && G.dockStatus.inRange && G.dockStatus.slowEnough) sayHandFlown(G.dockTarget, herOwn);
+        if (G.dockStatus.inRange && G.dockStatus.slowEnough && !autoUncleared && !autoShort && !herOwn) {
           /* Traffic control has a warrant list. A wanted ship sitting in
            * the envelope is not docked; it is loitering outside a door
            * that will not open. Surface pads stay usable — nobody can
@@ -11555,6 +11558,31 @@
     }
     chaseMemo = { id: port.id, at: nowS, berth: typeof berth === 'number' ? berth : null };
     return chaseMemo.berth;
+  }
+
+  /* HERS TO FLY IN (2026-12-25). Astra's design: the pilot can fly the
+   * approach and the way out by hand, with the green outline as the place to
+   * land for the lift to a deeper berth.
+   *
+   * The outline was there and she could not get to it. Asking for a berth
+   * (F4) sets the docking target, and so does the first T; and with a target
+   * set, the capture took any ship that was slow within the envelope, which
+   * is kilometres across and is where a careful pilot is slow. So a cleared
+   * pilot with nothing flying the approach for her is left to it, wherever
+   * there is an outline to fly to, and T is how she asks to be brought in.
+   * An uncleared one is still taken where she stops, as she always was, and
+   * a port with no bay to land in still closes its clamps. */
+  function handFlownIn(port) {
+    if (!port || port.surface || port.seaPlatform || !Sim.landingMark) return null;
+    if (G.autodock && G.autodock.mode === 'dock') return null;
+    return Combat.isCleared(G, port) ? Sim.landingMark(G.ship, port) : null;
+  }
+  function sayHandFlown(port, mark) {
+    var was = G.handSaid;
+    if (was && was.key === port.id + '|' + mark.berth && G.t >= was.at && G.t - was.at < 600) return;
+    G.handSaid = { key: port.id + '|' + mark.berth, at: G.t };
+    say(port.name + ': "She is yours to fly in. Land on the green outline' +
+        (mark.lift ? ' and the lift has you from there."' : '."') + '   T: have us bring her in', 8);
   }
 
   /* The words on the green outline, once there is nothing between the eye and
@@ -28626,6 +28654,7 @@
       ['closing', fmtSpeed(ds.closingSpeed) + (ds.closingSpeed > 0 ? ' (approach)' : ' (away)')],
       ['rel. speed', fmtSpeed(ds.relSpeed), ds.slowEnough ? '#7dffb0' : '#ffb86b'],
       shut ? ['DOORS SHUT', shut.short + ' — will not open', '#ff5a5a']
+           : handFlownIn(G.dockTarget) ? ['land on', 'the green outline, or T']
            : ['capture at', '≤' + fmtDist(G.dockTarget.dockCaptureRadius) + ', ≤' + fmtSpeed(G.dockTarget.dockMaxSpeed)]
     ], '#7e93b3', '#cfe0ff', 226);
   }
