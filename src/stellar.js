@@ -800,10 +800,9 @@
   }
 
   /* ---- THE WIND-UP: a storm seen coming (2026-12-21) -----------------------
-   * Astra: "we need a way in game for a pilot to view the star's twisting
-   * magnetic field lines to know that you are gonna have to brace your ship
-   * with higher power to shields, and turn into the wind to minimize course
-   * disturbance."
+   * Astra asked for a way in game for a pilot to see the star's twisting
+   * magnetic field lines, so they know when to brace the ship with more
+   * power to shields and turn into the wind to keep course disturbance small.
    *
    * Until this, a big snap came from nowhere. The hazard schedule (bigBucket)
    * said WHEN and WHERE, and the first a pilot knew was the flare's light.
@@ -1340,6 +1339,32 @@
              crewRate: CREW_UV_SHARE * b.uv + b.hard + stormSv };
   }
 
+  /* ---- WHERE THE INSTRUMENT STOPS (2026-12-24) ------------------------------
+   * Filming the 1.9.0-a video beside Ishranen, the RAD line read
+   * 56,560,058,323,242,048 Sv/h. The dose was not wrong: it is the hard
+   * glow's inverse square carried down to a star twelve kilometres across,
+   * and a real magnetar's is worse. A pilot in the seat is dead in the first
+   * frame anywhere inside a hundredth of an AU, so nobody flying ever reads
+   * it for long. The READING was wrong: no instrument has seventeen digits.
+   * So the dose is left alone, to the last Sv, and the panel has a top.
+   *
+   * WHERE THE TOP IS, measured (doctrine 6): every magnetar and pulsar of
+   * three galaxies, the worst moment of a year at its innermost world, on
+   * the axis of a giant flare, is 2,500 Sv/h and 25,000 P. Four times that
+   * is a number no place worth visiting ever needs, and at it the pilot has
+   * three seconds to live. The two tops are one: 1 P is 0.1 Sv/h. */
+  var RATE_TOP = 10000;              // Sv/h
+  var FLUX_TOP = RATE_TOP / P_SV_H;  // P
+  function offScale(rate) { return !(rate <= RATE_TOP); }
+  function rateText(rate) {
+    if (offScale(rate)) return 'OFF SCALE (OVER 10,000 Sv/h)';
+    return rate < 0.01 ? (rate * 1000).toFixed(1) + ' mSv/h' : rate.toFixed(rate < 1 ? 3 : 1) + ' Sv/h';
+  }
+  function fluxText(P) {
+    if (!(P <= FLUX_TOP)) return 'over 100,000 P';
+    return P.toFixed(P < 1 ? 2 : 1) + ' P';
+  }
+
   function applyDose(ship, ex, dt, rnd) {
     var out = { pilotRate: 0, crewRate: 0, stormIn: 0, held: 0, glare: 0,
                 deaths: [], paxLost: 0, hits: [], crossed: 0, lethal: false };
@@ -1472,6 +1497,7 @@
     drawnRadius: drawnRadius, visual: visual, KIND_OF: KIND_OF, kindOf: kindOf,
     MAG_HARD_K: MAG_HARD_K, MAG_ARRIVE_REL: MAG_ARRIVE_REL,
     applyDose: applyDose, behindFilters: behindFilters, ratesFor: ratesFor,
+    RATE_TOP: RATE_TOP, FLUX_TOP: FLUX_TOP, offScale: offScale, rateText: rateText, fluxText: fluxText,
     /* the wind-up, the forecast, bracing and the wind (2026-12-21) */
     windupS: windupS, maxWindupS: maxWindupS, regionOf: regionOf, regionsAt: regionsAt, flashesAt: flashesAt,
     forecastAt: forecastAt, flareClass: flareClass, eruptOdds: eruptOdds, stormPeakAt: stormPeakAt,

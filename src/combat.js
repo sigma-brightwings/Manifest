@@ -729,11 +729,10 @@
                     minDev: 0.20, minStanding: -100, minCrime: 0, grey: false,
                     pitch: 'Maps a world\'s field, its poles and the anomalies over ore. Field lines (Shift+V) system-wide, with arrows and figures.' },
 
-    /* FTL RADIOS (2026-12-24). Astra: "a module for like higher end ships
-     * that are meant for doing like active fleet management that have like a
-     * higher power FTL radio. Kind of like how a different like increase in
-     * the slip space drive um, model will change the range and time of
-     * transit." Every hull has a set in her radio room and it reaches every
+    /* FTL RADIOS (2026-12-24). Astra's design: a module that gives higher
+     * end ships, the ones meant for active fleet management, a more powerful
+     * FTL radio, much as a better model of slipspace drive changes the range
+     * and time of transit. Every hull has a set in her radio room and it reaches every
      * star; these are quicker. `speed` divides the time a message takes to
      * another star (radio.js shipLag). Measured on kawartha, there and back
      * to one of your own ships: 5.3 ly (the median nearest neighbour) 9.7 s
@@ -1618,11 +1617,10 @@
      * with a cockpit, a model name and a cost to build, to buy and what the
      * default outfitting is." Asked which: the trader, the pirate runner,
      * the Syndicate's enforcer and heavy, the unassigned fighter family,
-     * the heavy tug and heavy shuttle the Crawler's bay carries, and "the
-     * fleet carrier too, since it's a station that's designed to be able
-     * to move, just, pretty slowly because the inertia of carrying a whole
-     * fleet's worth of shit takes a while to change the direction of
-     * motion on."
+     * the heavy tug and heavy shuttle the Crawler's bay carries, and the
+     * fleet carrier too, since it is a station designed to be able to move,
+     * though slowly, because the inertia of carrying a whole fleet's worth
+     * of cargo takes a while to change its direction of motion.
      *
      * Where the grey ones are sold, Astra: Syndicate-gated. The runner is on
      * the floor where somebody can be bought (`grey`, the same corruption
@@ -1747,8 +1745,8 @@
              powerMW: 200.0, fitMass: 400,
              orderOnly: true,
              military: { minStanding: 85 },
-             /* Astra: "a station that's designed to be able to move, just,
-              * pretty slowly". The thrust above is a capital's on four
+             /* Astra: a station designed to be able to move, though pretty
+              * slowly. The thrust above is a capital's on four
               * times the mass: she turns like a continent. */
              mobileStation: true,
              blurb: 'a city that can leave',

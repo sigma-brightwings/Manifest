@@ -3,9 +3,9 @@
  * Astra: "Is there a way for me to tell my fleet to go buy low and sell
  * high on commodities X, Y, Z etc, and actually give the ship a budget, if
  * it increases the budget, the captain stays on. NPCs would need a
- * mercantile skill?" — and then: "we can add another NPC type, they're
- * kinda like the fixer, but civilian, and their job is a combination of
- * economist and import/export company". Inter-system: "both" (the firm's
+ * mercantile skill?" — and then for another NPC type, like
+ * the fixer but civilian, whose job is a combination of economist and
+ * import/export company. Inter-system: "both" (the firm's
  * ships jump, and you can read other systems' prices on the analyser).
  * "Trading firms measure their traders by the quarter year."
  *

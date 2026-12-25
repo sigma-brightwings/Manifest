@@ -182,10 +182,10 @@
 
   /* ---- what leaving her there costs -------------------------------------
    *
-   * Astra, asked whether a parked hull should cost anything to keep: "yeah,
-   * it does cost money to keep it, but it's just a modest charge every
-   * week, not every day. The charge is no more than a full fuel tank of
-   * that ship, or 1500 cr, whichever is less."
+   * Astra, asked whether a parked hull should cost anything to keep: it
+   * does, but only a modest charge every week, not every day. The charge is
+   * no more than a full fuel tank of that ship, or 1500 cr, whichever is
+   * less.
    *
    * So: WEEKLY, and priced off the one number in the game that already
    * scales with the size of a hull and means something to a player who has
@@ -701,9 +701,9 @@
 
   /* ---- COME TO ME (2026-12-24) ----------------------------------------------
    *
-   * Astra, on the voice call of 2026-12-24, of the FTL radio: "you're trying
-   * to call in ships from out of system to come assist you, because you're
-   * under attack or something". Every order until now ended at a port of
+   * Astra's design (2026-12-24) for the FTL radio: you use it to call in
+   * ships from out of system to assist you, when you are under attack for
+   * example. Every order until now ended at a port of
    * her own star. This one ends where YOU were when you sent it, in flight
    * or on a clamp, at any star her jump fuel reaches.
    *

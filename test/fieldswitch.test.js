@@ -3,9 +3,8 @@
  *
  *     node test/fieldswitch.test.js
  *
- * Astra: opening the wings, and "being able to view the like magnetic field
- * lines of the local star or planet, and view those in 3D as well", are
- * "things that the player should be able to control". What this holds, with
+ * Astra's design: the player controls opening the wings, and seeing the
+ * magnetic field lines of the local star or planet, in 3D as well. What this holds, with
  * the real main.js booted:
  *   - THE SWITCH: Shift+V steps AUTO, ON, OFF and round again, says which,
  *     and leaves plain V (the trajectory prediction) alone;

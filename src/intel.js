@@ -259,9 +259,9 @@
   }
 
   /* ---- the approach -------------------------------------------------------
-   * Astra: "to spy for a rival empire on a secret installation for which
-   * you have already obtained clearance, like being recruited on a station
-   * while doing some other skullduggery shit..."
+   * Astra's design: you spy for a rival empire on a secret installation for
+   * which you have already obtained clearance, for example by being recruited
+   * on a station while doing some other skullduggery.
    *
    * Somebody finds you at a desk in a rival's space, because you have been
    * somewhere you should not have been and they keep track of hulls that

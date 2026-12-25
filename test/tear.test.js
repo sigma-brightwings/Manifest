@@ -2,9 +2,9 @@
  *
  *     node test/tear.test.js
  *
- * Astra, 2026-10-21, after a mockup: "wake glow and stuff are great. Let's
- * implement them, arrival and departure, and then we should work those
- * clouds into what we see as we reach our slipspace destination."
+ * Astra signed off a mockup on 2026-10-21: the wake glow goes in for both
+ * arrival and departure, and those clouds are then worked into what you see
+ * as you reach your slipspace destination.
  *
  * gl.js draws it and node cannot run a shader, so this pins the JS that
  * both renderers share: the lens arithmetic (VERT_STARS and the planet

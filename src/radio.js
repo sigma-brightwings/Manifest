@@ -192,12 +192,11 @@
    * back, and sits on the far desk for half a day before it is answered. */
   var HOP_LY = 8, HOP_S = HOUR, DESK_S = 12 * HOUR;
   /* A MESSAGE TO ONE OF YOUR OWN SHIPS (2026-12-24). Nobody sits on it at a
-   * desk: her crew are at the set. Astra, on the call: "if it's in system,
-   * you'll get pretty instant reply. But if ... you're trying to call in
-   * ships from out of system to come assist you, because you're under
-   * attack or something. Then you're going to want to have a better radio
-   * installed." And of the replies that write themselves, the same day: "a
-   * few seconds to a minute or more".
+   * desk: her crew are at the set. Astra's design: a ship in the same
+   * system answers almost at once. To call in ships from out of system to
+   * assist you, when you are under attack for example, you want a better
+   * radio installed. And of the replies that write themselves, the same day:
+   * "a few seconds to a minute or more".
    *
    * So: LINK_S to raise her and LY_S a light year each way, both divided by
    * the set's speed (setOf). On the built-in set that is about 10 s next
@@ -2371,8 +2370,8 @@
   }
 
   /* ---- ORDERS BY MAIL (2026-12-24) ------------------------------------------
-   * Astra: "Maybe maybe using the FTL radio you can send messages to your
-   * other ships", and yes to those messages being orders she acts on.
+   * Astra's design: you can send messages to your other ships over the FTL
+   * radio, and those messages are orders she acts on.
    *
    * Two clocks. `at` is when it reaches her: until then nothing has moved,
    * and she may have finished a run, left, been sold or been taken over by
