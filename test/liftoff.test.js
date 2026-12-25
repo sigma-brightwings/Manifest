@@ -113,7 +113,8 @@ kinds.forEach(function (k, n) {
     stand(p);
     var stood = G.ship.landed, r = lift(p, 6);
     /* And on up for two seconds: at some of these the timetable has a ship
-     * moored over the very pad (dockPose), and she must get by it. */
+     * standing up through the very pad (dockPose), and she must be out of
+     * the way by now (holdPads; padwait.test.js). */
     var u0 = r.at.u;
     G.keys.r = true; r.shoved = 0;
     for (var f = 0, was = r.at; f < 120 && r.off; f++) { H.frame(16); var now = at(p); r.shoved = Math.max(r.shoved, was.u - now.u, Math.hypot(now.e - was.e, now.n - was.n)); was = now; }

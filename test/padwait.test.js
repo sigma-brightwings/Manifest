@@ -21,7 +21,7 @@ function check(n, c, d) {
   if (c) { pass++; console.log('  ok   ' + n + (d ? '   ' + d : '')); }
   else { fail++; console.log('  FAIL  ' + n + (d ? '   ' + d : '')); }
 }
-var WAIT = 100, EASE = 26, TOP = 1000;       // metres, seconds, metres of climb looked at
+var WAIT = 100, EASE = 19, TOP = 1000;       // metres, seconds, metres of climb looked at
 
 /* One busy port of every site model. */
 var ports = [], seen = {}, g = Galaxy.build('kawartha');
@@ -74,7 +74,7 @@ function moments(r, p, sys) {
   return out;
 }
 
-var worst = 1e9, over = [], jumps = [], fast = 0, moved = 0, waited = 0, below = 0, changed = 0, close = 1e9, looks = 0, back = 0, lows = [];
+var worst = 1e9, over = [], jumps = [], fast = 0, moved = 0, waited = 0, below = 0, changed = 0, close = 1e9, looks = 0, back = 0;
 ports.forEach(function (q) {
   var sys = q.sys, p = q.p, r = p.radius * 1000;
   q.calls.slice(0, 4).forEach(function (route) {
@@ -104,11 +104,11 @@ ports.forEach(function (q) {
           if (was && !(was.hid && off(b) + Math.abs(b.u) > 45000)) {
             var step = Math.sqrt(Math.pow(d.e - was.e, 2) + Math.pow(d.n - was.n, 2) + Math.pow(d.u - was.u, 2)) / (t - was.t);
             /* Her own way is as fast as she flies it; catching it up may add
-             * the eased share of what she is behind (smootherstep over 25 s
-             * is 0.075 a second at its quickest). */
+             * the eased share of what she is behind (smootherstep over 18 s
+             * is 0.105 a second at its quickest). */
             var own = Math.sqrt(Math.pow(b.e - was.b.e, 2) + Math.pow(b.n - was.b.n, 2) + Math.pow(b.u - was.b.u, 2)) / (t - was.t);
             var behind = Math.sqrt(b.e * b.e + b.n * b.n + b.u * b.u);
-            step -= own + 0.08 * behind;
+            step -= own + 0.11 * behind;
             if (rr.id !== route.id) step = 0;
             if (step > fast) { fast = step; jumps[0] = [q.id, o.name, o.phase, 'at', (t - mo.t).toFixed(1), mo.kind, step.toFixed(0) + ' m/s'].join(' '); }
           }
@@ -118,7 +118,6 @@ ports.forEach(function (q) {
           var hid = a.u + half < 0;
           if (hid) { below++; return; }
           if (a.u > TOP + half) return;
-          if (off(a) - half - r < WAIT - 0.01) lows.push(Math.round(a.u - half));
           if (Math.abs(a.u) > 1e5 || off(a) > 1e5) return;
           waited++;
           if (off(a) - half - r < worst) worst = off(a) - half - r;
@@ -135,11 +134,38 @@ ports.forEach(function (q) {
   });
 });
 console.log('  ' + ports.length + ' kinds of port, ' + looks + ' comings, stays and goings, ' + waited + ' waiting samples, ' + below + ' below');
-lows.sort(function (a, b) { return a - b; }); console.log('  lows', lows.slice(0, 5), lows.length);
 check('every kind of ground port was looked at', ports.length >= 20, ports.length + '');
 check('nobody is within 100 m of the edge of a pad you are on', waited > 0 && !over.length, 'nearest ' + worst.toFixed(1) + ' m' + (over.length ? '; ' + over.length + ': ' + over.slice(0, 6).join(' | ') : ''));
 check('no two of them wait in the same place', close > 60, close.toFixed(0) + ' m apart');
 check('nothing jumps on the way out there or back', fast < 120, jumps[0]);
 check('unclaimed, every ship is where she always was', changed === 0 && back === 0, changed + ' moved, ' + back + ' still held');
+
+/* A SEA PLATFORM shares its pads out by the timetable, and with the deck
+ * full the last one it gives away is yours. Every ship found on it. */
+var yours = 0, near = 1e9, others = 0, rigs = 0, floor = Gen.seaLayout().reach;
+for (si = 0; si < g.stars.length && si < 90 && rigs < 16; si++) {
+  var sw = Gen.generateSystem(g.stars[si].seed, Galaxy.systemOpts(g, g.stars[si]));
+  (sw.pads || []).forEach(function (p) {
+    if (!p.seaPlatform || !p.docking || !p.parentBody) return;
+    rigs++;
+    var me = player(p), berth = Sim.assignBerth(me, p);
+    me.departed = { port: p.id, berth: berth, surface: true };
+    for (var k = 0; k < 40; k++) {
+      var t = k * 9001 + 100;
+      sw.traffic.forEach(function (r) {
+        if (r.to !== p.id && r.from !== p.id) return;
+        sw._padClaims = null;
+        var raw = Sim.trafficState(r, sw, t);
+        if (raw.phase !== 'moored' || raw.to !== p) return;
+        Sim.holdPads(me, sw, t);
+        var o = Sim.trafficState(r, sw, t);
+        if (Sim.seaTrafficPad(p, sw, t, r) === berth) { yours++; near = Math.min(near, off(at(sw, p, t, o.pos)) - reach(o) - floor * 1000); }
+        else if (V.dist(o.pos, raw.pos) > 0) others++;
+      });
+    }
+  });
+}
+check('at a sea platform the ship given your pad waits 100 m off the rig', yours > 5 && near > WAIT - 0.01, yours + ' of them, nearest ' + near.toFixed(1) + ' m');
+check('and the ships on the other pads stay on them', others === 0, others + ' moved');
 console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' FAILED' : ''));
 process.exit(fail ? 1 : 0);

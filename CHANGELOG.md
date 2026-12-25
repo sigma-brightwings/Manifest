@@ -49,11 +49,17 @@ Two things seen while filming the 1.9.0-a video, and three more found looking.
   walking pace she always had. The jump was straight up, at every kind of
   ground and sea port; from a camera off to one side it reads as a jump across.
   (`src/sim.js liftOff, leavePad, LIFT_GAP`)
-- **Another ship moored over your pad no longer holds you down.** A ground
-  port's traffic is moored on the pad's own line, above you. The jump
-  sometimes carried you past it, and sometimes you were pinned under it. Ships
-  on the timetable let you by while you are over the pad you are leaving.
-  You can still see them there. (`checkHullImpact`)
+- **Your pad is yours until you have cleared it.** Astra: "ships waiting to
+  park at your pad must wait 100 m off the edge of it so the player ship can
+  clear it." A ground port's traffic lands and lifts on one line down the
+  middle of the port, so the old jump sometimes carried you past a ship
+  standing there and sometimes you were pinned under it. Now, from when you
+  come in to land until you are 3.3 km away or down in your berth, a ship
+  that wants the pad hangs on her drive at least 100 m off its edge, each at
+  her own place round it. One already below in the port stays below until you
+  are clear, and leaves late. They ease out and back over 18 seconds. On a
+  sea platform only the ship given your own pad gives way. The timetable,
+  the berth counts and saves are unchanged. (`holdPads`, `giveWay`)
 - **A sea platform sets you on its deck.** You were told you were on the pad
   while hanging over it: 36 m above the deck, 57 m on a large pad.
   (`padSpotOf`)
@@ -77,6 +83,54 @@ Two things seen while filming the 1.9.0-a video, and three more found looking.
 
 Nothing to do. A career saved hanging over a sea platform's deck stays there
 until it lifts off.
+
+### Added (2026-12-24, orders by mail, "come to me", and better FTL radios)
+
+Astra: "using the FTL radio you can send messages to your other ships", "a
+module for like higher end ships that are meant for doing like active fleet
+management that have like a higher power FTL radio", and what it is for:
+"you're trying to call in ships from out of system to come assist you, because
+you're under attack or something."
+
+- **Your ships act on orders sent by letter.** Pick one in the radio's call
+  list and press **M** to write to her, or send to her registration. She
+  carries the order out when it *reaches* her, judged by where she is then,
+  and her answer comes back after that. An order that finds nobody (sold,
+  no crew, you took her yourself) comes back and says so.
+- **"Come to me" is a new order**, by letter or by call. She comes to where
+  you were when you sent it and holds 5 km behind you on your own orbit, for
+  as long as you coast. On a clamp, she berths at your port. From another
+  star she makes one jump on the hydrogen in her own tank, by the same sums
+  as your own jump (a full hold costs more fuel and more time), and her
+  answer says how far, when she is there and what is left in the tank. If the
+  tank will not cover it she says so in tonnes and stays. From station, send
+  her to a port, or "stand down" for the nearest one.
+- **Messages to another star take time**, an order on a live call too: about
+  10 seconds to a neighbour, about 80 right across the map. Under your own
+  star it is still near instant.
+- **Two better radios**, in a utility slot: the **Fleet FTL set** (18,500 cr,
+  medium hulls and up) cuts that wait to two fifths, the **Command FTL array**
+  (64,000 cr, large hulls and up) to an eighth. The set every ship is built
+  with reaches as far as it always did.
+- Not in this: she does not fight when she arrives, does not stop to refuel on
+  the way, and comes out of slipspace without the blue rift. Those are the
+  Follow me design's later stages.
+  (`src/radio.js` ORDERS BY MAIL, `src/fleet.js` COME TO ME,
+  `test/fleetmail.test.js`)
+
+### Changed (orders by mail)
+
+- A letter to one of your own ships is answered in seconds, not in half a day:
+  there is no desk for it to lie on. Letters to other people's ships are as
+  slow as they were, less the relay hops a better radio saves.
+- An order given on a live call to a ship at another star used to take effect
+  the instant you said it. It now takes as long to reach her as a letter.
+
+### Saves (orders by mail)
+
+Careers carry on. An order on its way and a ship holding station are both
+saved, in fields an older save simply does not have. Going back to an older
+build with a ship under a "come to me" order is not supported.
 
 ### Added (2026-12-24, you fold her wings)
 
@@ -320,6 +374,15 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 
 ### Fixed
 
+- **A letter to one of your own ships answers what it asked** (2026-12-24).
+  Whatever you wrote her ("what is in demand", "price of fusion cells", "is
+  it safe there"), the answer was always her status report, while the same
+  line on a live call read you her port's board. A letter now gets the
+  answer her live call would give, worked out from where she is when you
+  send it. A greeting, thanks, "report" or a line she does not follow still
+  gets her report. (That entry first refused orders by letter. They are
+  carried out now: "Orders by mail", at the top.)
+  (`Radio.sendMessage`)
 - **A cradle station's cargo lift comes all the way up to its hall.** Astra:
   "this is the highest the cargo elevator takes my ship". It stopped 21 m
   down a walled well at Aubade Array and 72 m down at Coldwater Post, on
