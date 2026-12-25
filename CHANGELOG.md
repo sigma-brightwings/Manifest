@@ -49,9 +49,9 @@ Two things seen while filming the 1.9.0-a video, and three more found looking.
   walking pace she always had. The jump was straight up, at every kind of
   ground and sea port; from a camera off to one side it reads as a jump across.
   (`src/sim.js liftOff, leavePad, LIFT_GAP`)
-- **Your pad is yours until you have cleared it.** Astra: "ships waiting to
-  park at your pad must wait 100 m off the edge of it so the player ship can
-  clear it." A ground port's traffic lands and lifts on one line down the
+- **Your pad is yours until you have cleared it.** Astra's
+  design: ships that want the pad you are using wait 100 m off its edge, so
+  that you have room to clear it. A ground port's traffic lands and lifts on one line down the
   middle of the port, so the old jump sometimes carried you past a ship
   standing there and sometimes you were pinned under it. Now, from when you
   come in to land until you are 3.3 km away or down in your berth, a ship

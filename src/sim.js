@@ -2654,8 +2654,8 @@
 
   /* ---- YOUR PAD IS YOURS UNTIL YOU HAVE CLEARED IT (2026-12-25) ----------
    *
-   * Astra: "ships waiting to park at your pad must wait 100 m off the edge
-   * of it so the player ship can clear it." The timetable knows nothing of
+   * Astra's design: ships that want the pad you are using wait 100 m off its
+   * edge, so that you have room to clear it. The timetable knows nothing of
    * the player, and it lands and lifts a ground port's traffic on the one
    * line down the middle of the port - over, or through, the hull standing
    * there. (Measured over 1,640 pad-times in kawartha: a freighter on her

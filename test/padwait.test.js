@@ -1,7 +1,7 @@
 /* padwait.test.js - your pad is yours until you have cleared it (2026-12-25).
  *
- * Astra: "ships waiting to park at your pad must wait 100 m off the edge of
- * it so the player ship can clear it." Asked of the timetable's own ships at
+ * Astra's design: ships that want the pad you are using wait 100 m off its
+ * edge, so that you have room to clear it. Asked of the timetable's own ships at
  * one port of every site model, at the moments they really come down, lie
  * there and leave (Sim.holdPads and giveWay in sim.js):
  *   - while you are on the pad, nobody else is on it, over it or coming up
