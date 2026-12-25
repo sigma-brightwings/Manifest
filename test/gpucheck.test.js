@@ -1,0 +1,177 @@
+/* gpucheck.test.js - the desktop build notices when Windows hands it the
+ * wrong graphics chip (2026-12-24).
+ *
+ *     node test/gpucheck.test.js
+ *
+ * Astra, 2026-12-22: "for the game launcher, can we force the RX 540 to be
+ * used?" The game asks (electron/main.js, src/gl.js) and Windows decides,
+ * so what the shell can do is look at what it got and say so. Pinned: what
+ * counts as the wrong card and, as much, what does not (the old 5420 has
+ * only an Intel chip and must never be nagged); the words; the page's
+ * question; and main.js itself, run whole against a stand-in for Electron,
+ * so the warning is shown when it should be and only then. Whether the
+ * real Windows box reads well can only be seen on the Crawler.
+ */
+'use strict';
+var fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm'), Module = require('module');
+var EventEmitter = require('events');
+var pass = 0, fail = 0;
+function check(name, ok, info) {
+  if (ok) { pass++; console.log('  ok   ' + name); }
+  else { fail++; console.log('  FAIL ' + name + (info !== undefined ? '   ' + info : '')); }
+}
+var GC = require('../electron/gpu-check.js');
+
+var UHD = 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+var RX = 'ANGLE (AMD, Radeon RX 540 Series (0x0000699F) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+var SWIFT = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)';
+var WARP = 'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+var INTEL = { vendorId: 0x8086, deviceId: 0x5917 }, AMD = { vendorId: 0x1002, deviceId: 0x699f },
+    NV = { vendorId: 0x10de, deviceId: 1 }, MS = { vendorId: 0x1414, deviceId: 0x8c };
+
+console.log('--- which card, and is it the wrong one ---');
+var j = GC.judge(UHD, [INTEL, AMD, MS]);
+check('the Crawler on its Intel chip: wrong', j.wrong && j.kind === 'integrated' && j.better === 'AMD Radeon card', JSON.stringify(j));
+check('the chip is named without the driver talk', j.name === 'Intel(R) UHD Graphics 620', j.name);
+j = GC.judge(RX, [INTEL, AMD, MS]);
+check('the Crawler on its RX 540: right', !j.wrong && j.kind === 'card' && j.name === 'Radeon RX 540 Series', JSON.stringify(j));
+j = GC.judge(UHD, [INTEL, MS]);
+check('the old 5420, Intel only: nothing better, so not wrong', !j.wrong && j.kind === 'integrated' && !j.better, JSON.stringify(j));
+check('Intel beside an NVIDIA card: wrong', GC.judge(UHD, [NV, INTEL]).better === 'NVIDIA card');
+check('AMD\'s own integrated chip beside an NVIDIA card: wrong',
+      GC.judge('ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)', [AMD, NV]).wrong);
+check('and by itself: not wrong', !GC.judge('ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)', [AMD]).wrong);
+check('no list of cards: never accused on a guess', !GC.judge(UHD, null).wrong && !GC.judge(UHD, []).wrong);
+check('SwiftShader with a card in the machine: wrong', GC.judge(SWIFT, [INTEL, AMD]).wrong && GC.judge(SWIFT, [INTEL]).kind === 'software');
+check('Microsoft\'s software driver too', GC.judge(WARP, [AMD, MS]).kind === 'software' && GC.judge(WARP, [AMD, MS]).wrong);
+check('software with no card at all (a virtual machine): nothing to be done, so not wrong', !GC.judge(SWIFT, [MS]).wrong);
+[null, undefined, ''].forEach(function (r) {
+  var k = GC.judge(r, [INTEL, AMD]);
+  check('no answer from the page (' + JSON.stringify(r) + '): unknown, not wrong', k.kind === 'unknown' && !k.wrong && !!GC.line(k));
+});
+check('a string that is not ANGLE\'s is shown as it is', GC.judge('AMD Radeon RX 6600', [AMD]).name === 'AMD Radeon RX 6600');
+
+console.log('--- the words ---');
+var n = GC.notice(GC.judge(UHD, [INTEL, AMD]), 'X:\\Manifest\\node_modules\\electron\\dist\\electron.exe');
+var all = n.message + '\n' + n.detail;
+check('it says which chip, and which card it should be', /Intel\(R\) UHD Graphics 620/.test(all) && /AMD Radeon card/.test(n.message), all);
+check('it names the program to look for in the Windows list', all.indexOf('dist\\electron.exe') > 0);
+check('it says what to pick, and to start again', /High performance/.test(all) && /start Manifest again/.test(all));
+var s = GC.notice(GC.judge(SWIFT, [INTEL, AMD]), 'M.exe');
+check('software drawing gets its own words, about the driver', /without a graphics card/.test(s.message) && /driver/.test(s.detail) && !/High performance/.test(s.detail));
+check('the launcher\'s line says right and wrong differently',
+      /should/.test(GC.line(GC.judge(UHD, [INTEL, AMD]))) && !/should/.test(GC.line(GC.judge(RX, [INTEL, AMD]))));
+
+console.log('--- the question put to the page ---');
+function page(win) { return vm.runInNewContext(GC.PAGE_PROBE, win); }
+check('the game\'s own record is used when there is one, and no context is made',
+      page({ window: { GLWorld: { adapter: RX } }, document: { createElement: function () { throw new Error('no'); } } }) === RX);
+var asked = null, lost = 0;
+var fakeGl = { getExtension: function (e) { return e === 'WEBGL_lose_context' ? { loseContext: function () { lost++; } } : { UNMASKED_RENDERER_WEBGL: 7 }; },
+               getParameter: function (p) { return p === 7 ? UHD : 'x'; } };
+var got = page({ window: {}, document: { createElement: function () { return { getContext: function (k, o) { asked = o; return fakeGl; } }; } } });
+check('otherwise it asks, for the fast card as the game does', got === UHD && asked && asked.powerPreference === 'high-performance');
+check('and gives the context back', lost === 1);
+check('no WebGL at all: null, not a throw', page({ window: {}, document: { createElement: function () { return { getContext: function () { return null; } }; } } }) === null);
+
+/* ---- main.js, whole, against a stand-in Electron ------------------------ */
+var MAIN = path.join(__dirname, '..', 'electron', 'main.js');
+var tick = function () { return new Promise(function (r) { setTimeout(r, 15); }); };
+
+async function run(o) {
+  var ud = o.userData || fs.mkdtempSync(path.join(os.tmpdir(), 'gpucheck-'));
+  var seen = { boxes: [], opened: [], wins: [], ipc: {}, switches: [] };
+  function Win() {
+    var w = this; EventEmitter.call(w); seen.wins.push(w);
+    w.webContents = new EventEmitter();
+    w.webContents.setWindowOpenHandler = function () {}; w.webContents.send = function () {};
+    w.webContents.executeJavaScript = function () { return o.pageThrows ? Promise.reject(new Error('gone')) : Promise.resolve(o.renderer); };
+    ['show', 'focus', 'loadFile'].forEach(function (k) { w[k] = function () {}; });
+    w.loadURL = function (u) { w.url = u; };
+    w.isDestroyed = function () { return !!w.dead; };
+  }
+  Object.setPrototypeOf(Win.prototype, EventEmitter.prototype);
+  Win.getAllWindows = function () { return seen.wins; };
+  var app = new EventEmitter();
+  Object.assign(app, { isPackaged: !!o.packaged, getPath: function () { return ud; }, setPath: function () {}, getVersion: function () { return '0'; }, quit: function () {},
+    commandLine: { appendSwitch: function (x) { seen.switches.push(x); } }, whenReady: function () { return Promise.resolve(); },
+    getGPUInfo: function () { return o.noInfo ? Promise.reject(new Error('no')) : Promise.resolve({ gpuDevice: o.devices }); } });
+  var fake = { app: app, BrowserWindow: Win, Menu: { setApplicationMenu: function () {} }, net: {},
+    protocol: { registerSchemesAsPrivileged: function () {}, handle: function () {} },
+    shell: { openExternal: function (u) { seen.opened.push(u); return Promise.resolve(); } },
+    ipcMain: { handle: function (k, f) { seen.ipc[k] = f; } },
+    dialog: { showMessageBox: function (w, b) { seen.boxes.push(b); return Promise.resolve(o.answer || { response: 1, checkboxChecked: false }); } } };
+  var load = Module._load, argv = process.argv, plat = Object.getOwnPropertyDescriptor(process, 'platform'), env = process.env;
+  Module._load = function (r) { return r === 'electron' ? fake : load.apply(this, arguments); };
+  process.argv = ['electron', '.'].concat(o.argv || []);
+  Object.defineProperty(process, 'platform', { value: o.platform || 'win32' });
+  process.env = Object.assign({}, env, { MANIFEST_PROBE_USERDATA: '', MANIFEST_REPORT: '' }, o.env || {});
+  var log = console.log; console.log = function () {};
+  try {
+    delete require.cache[MAIN]; require(MAIN); await tick();
+    for (var i = 0; i < (o.loads || 1); i++) { seen.wins[0].webContents.emit('did-finish-load'); await tick(); }
+    if (o.then) await o.then(seen);
+  } finally {
+    console.log = log; Module._load = load; process.argv = argv; process.env = env; Object.defineProperty(process, 'platform', plat);
+  }
+  seen.userData = ud;
+  return seen;
+}
+var both = [INTEL, AMD, MS], game = ['--no-launcher'];
+
+(async function () {
+  console.log('--- the shell, start to warning ---');
+  var r = await run({ argv: game, renderer: UHD, devices: both });
+  check('on the wrong chip, one warning', r.boxes.length === 1, r.boxes.length);
+  check('it can be dismissed, and offers the Windows page', r.boxes[0] && r.boxes[0].buttons.length === 2 && r.boxes[0].cancelId === 1);
+  check('playing on opens nothing', r.opened.length === 0);
+  check('the request for the fast card is still made', r.switches.indexOf('force_high_performance_gpu') >= 0);
+  check('a released build warns too', (await run({ packaged: true, renderer: UHD, devices: both })).boxes.length === 1);
+  check('on the RX 540, silence', (await run({ argv: game, renderer: RX, devices: both })).boxes.length === 0);
+  check('on an Intel-only laptop, silence', (await run({ argv: game, renderer: UHD, devices: [INTEL, MS] })).boxes.length === 0);
+  check('a page loaded again does not warn again', (await run({ argv: game, renderer: UHD, devices: both, loads: 3 })).boxes.length === 1);
+  r = await run({ argv: game, renderer: UHD, devices: both, answer: { response: 0, checkboxChecked: false } });
+  check('the button opens Windows\' graphics page', r.opened.join() === 'ms-settings:display-advancedgraphics', r.opened.join());
+  r = await run({ argv: game, renderer: UHD, devices: both, answer: { response: 1, checkboxChecked: true } });
+  check('told not to say so again, it does not', (await run({ argv: game, renderer: UHD, devices: both, userData: r.userData })).boxes.length === 0);
+  check('off Windows, where those steps mean nothing, silence', (await run({ argv: game, renderer: UHD, devices: both, platform: 'linux' })).boxes.length === 0);
+  check('a probe is never stopped by a box', (await run({ argv: game, renderer: UHD, devices: both, env: { MANIFEST_PROBE_USERDATA: os.tmpdir() } })).boxes.length === 0);
+  check('crawler-play\'s test profile is a person playing, so it is told',
+        (await run({ argv: game, renderer: UHD, devices: both, env: { MANIFEST_PROBE_USERDATA: os.tmpdir(), MANIFEST_REPORT: path.join(os.tmpdir(), 'r.json'), MANIFEST_REPORT_DELAY_MS: '1' } })).boxes.length === 1);
+  check('a page that will not answer costs nothing', (await run({ argv: game, pageThrows: true, devices: both })).boxes.length === 0);
+  check('nor does a missing list of cards', (await run({ argv: game, renderer: UHD, noInfo: true })).boxes.length === 0);
+
+  console.log('--- the launcher ---');
+  var a, after;
+  r = await run({ renderer: UHD, devices: both, then: async function (x) {
+    a = await x.ipc['launcher:gpu'](); x.ipc['launcher:play']({}, { seed: 'k' });
+    after = x.wins[1]; after.webContents.emit('did-finish-load'); await tick();
+  } });
+  check('it says it on its own page', a && a.wrong && /Intel/.test(a.line), JSON.stringify(a));
+  check('and Play does not then say it a second time', after && /^game:/.test(after.url) && r.boxes.length === 0, r.boxes.length);
+  r = await run({ renderer: RX, devices: both, then: async function (x) { a = await x.ipc['launcher:gpu'](); } });
+  check('on the right card it just names it', a && !a.wrong && /RX 540/.test(a.line), JSON.stringify(a));
+  r = await run({ renderer: UHD, devices: both, then: async function (x) { await x.ipc['launcher:gpuSettings'](); } });
+  check('its button opens the same Windows page', r.opened.join() === 'ms-settings:display-advancedgraphics');
+
+  /* The launcher's page, on a stand-in document. */
+  var els = {}, opened = 0;
+  function el(id) {
+    return els[id] = els[id] || { value: '', textContent: '', hidden: true, cls: {}, on: {},
+      addEventListener: function (k, f) { this.on[k] = f; },
+      classList: { toggle: function (c, v) { els[id].cls[c] = v; } } };
+  }
+  var L = { prefs: function () { return Promise.resolve({}); }, onTestLine: function () {}, openGpuSettings: function () { opened++; },
+            gpu: function () { return Promise.resolve({ line: 'LINE', wrong: true, fixable: true, program: 'X:\\M.exe' }); } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'electron', 'launcher.js'), 'utf8'),
+    { window: { Launcher: L }, document: { getElementById: el, querySelectorAll: function () { return []; } } });
+  await tick();
+  check('the line is shown, marked, with its button', els.gpuLine.textContent === 'LINE' && els.gpu.cls.wrong === true && els.gpuFix.hidden === false);
+  els.gpuFix.on.click();
+  check('pressing it opens the page and leaves the steps on show', opened === 1 && /X:\\M\.exe.*High performance/.test(els.msg.textContent), els.msg.textContent);
+  var html = fs.readFileSync(path.join(__dirname, '..', 'electron', 'launcher.html'), 'utf8');
+  check('and every id launcher.js reaches for is on the page', Object.keys(els).every(function (id) { return html.indexOf('id="' + id + '"') > 0; }), Object.keys(els).join());
+
+  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  process.exit(fail ? 1 : 0);
+})();
