@@ -9716,7 +9716,7 @@
 
     /* HOW HARD SHE MAY BURN IN HERE. A dry tank burns nothing, whatever the
      * key says; and being shot at in a bay excuses getting out of it. */
-    if (global.StationBurn && !G.paused) {
+    if (global.StationBurn && StationBurn.step && !G.paused) {
       StationBurn.step(G, G.ship.thrusterFuel > 0 ? pilotBurn : null, dtReal, HOOKS,
                        { excused: G.hitAt > 0 && performance.now() - G.hitAt < BURN_EXCUSED_MS });
     }
@@ -29097,7 +29097,7 @@
    * has to go and the seconds left run down. Above the crosshair: under it are
    * the capacitors, the grav-drive and, on a short screen, the message. */
   function drawStationBurn(ctx, w, h) {
-    var m = flying() && !G.walk && global.StationBurn ? StationBurn.readout(G) : null;
+    var m = flying() && !G.walk && global.StationBurn && StationBurn.readout ? StationBurn.readout(G) : null;
     if (!m) return;
     var bw = 220, x = w / 2 - bw / 2, y = h / 2 - 96;
     var ink = m.level === 2 ? '#ff7a5a' : m.level === 1 ? '#ffc46b' : 'rgba(150,215,240,0.8)';
