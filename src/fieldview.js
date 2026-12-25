@@ -1,9 +1,8 @@
 /* fieldview.js — a star's field, drawn for a pilot (2026-12-21).
  *
- * Astra: "we need a way in game for a pilot to view the star's twisting
- * magnetic field lines to know that you are gonna have to brace your ship
- * with higher power to shields, and turn into the wind to minimize course
- * disturbance."
+ * Astra asked for a way in game for a pilot to see the star's twisting
+ * magnetic field lines, so they know when to brace the ship with more power
+ * to shields and turn into the wind to keep course disturbance small.
  *
  * The slider viewer (src/starview.html, V on the galaxy chart) already drew
  * twisted loops, and beautifully. It could not be this, for two reasons. It
@@ -253,7 +252,7 @@
    * lvl is the magnetometer's grade; 0 is the picture and plain words. Kept
    * apart from the drawing so a test can read exactly what a pilot is told
    * - and check what they are not. */
-  function fmtP(x) { return x.toFixed(x < 1 ? 2 : 1) + ' P'; }
+  function fmtP(x) { return global.Stellar.fluxText(x); }      // with the instrument's own top (2026-12-24)
   function fmtH(s) {
     if (s < 90) return Math.max(1, Math.round(s)) + ' s';
     if (s < 5400) return Math.round(s / 60) + ' min';

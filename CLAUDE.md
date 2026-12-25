@@ -56,6 +56,15 @@ has already happened at least once.
    when that combination essentially does not occur. Sample 20–40 seeds
    and look at the distribution first.
 
+7. **The game reaches nothing but its own files, and trusts nothing it is
+   handed.** Players are told this in the README, so it has to stay true.
+   No request to another address, no analytics, no updater, no remote
+   fonts; the policy at the top of `index.html` and `electron/offline.js`
+   enforce it, and `test/offline.test.js` holds both. A save file, a
+   scenario link and a typed name are input from a stranger: parse them as
+   data, never run them, never put them in `innerHTML`, a path or a shell
+   command unchecked. Loosening any of this is Astra's decision.
+
 ## Testing
 
 ```

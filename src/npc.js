@@ -174,6 +174,10 @@
       for (var i = 0; i < plan.doors.length; i++) {
         var d = plan.doors[i], nx = d.a === id ? d.b : d.b === id ? d.a : null;
         if (!nx || seen[nx]) continue;
+        /* Nobody on a deck crouches (walk.js LOW PLACES), so a low door is
+         * no way through for them: a station's cable crawl would otherwise
+         * be the short way from its data center to its reactor. */
+        if (d.low) continue;
         if (!loose && nx !== toId && againstFlow(plan, d, nx)) continue;
         seen[nx] = true; prev[nx] = { room: id, door: d }; q.push(nx);
       }
@@ -273,13 +277,12 @@
 
   /* ---- CROWDS (2026-12-22) ---------------------------------------------
    *
-   * Astra, playtesting a capital ship: "there's only one very narrow
-   * hallway from the flight deck all the way to the back of the ship ...
-   * it causes the NPCs to sort of stack up and mill about in an unnatural
-   * looking way", and of the fix, "anything that makes the crew pathing
-   * smarter, is like we want that"; and, since every hull is built round
-   * the same passage, "if the capital ship has that problem, then
-   * basically every ship will".
+   * Astra, playtesting a capital ship, found only one very narrow hallway
+   * from the flight deck all the way to the back of the ship, which makes
+   * the NPCs stack up and mill about in an unnatural looking way. Astra
+   * wants anything that makes the crew pathing smarter, on every ship,
+   * since every hull is built round the same passage and will have the
+   * same problem.
    *
    * WHY THEY STACKED. Measured over an hour of every crewed hull
    * (probe numbers in the CHANGELOG): nobody ever stepped round anybody.
@@ -789,6 +792,16 @@
       if (fpost) fextra.post = fpost; else fextra.room = conc ? 'concourse' : 'bar';
       people.push(person(key + '|factor', nameFrom('firm|' + firm.key), 'pilot', 'civ', 'factor', fextra));
     }
+
+    /* BEHIND THE SHOPS (walk.js backRooms, 2026-12-24): one person on shift
+     * in each of the two rooms that run the place, beside its console. Last
+     * on the list and drawn off their own keys, so nobody else moved. */
+    itemsOfKind(plan, 'reactorctl').forEach(function (it) {
+      people.push(person(key + '|reactor', staffName('reactor'), 'engineer', 'civ', 'engineer', { post: postBy(plan, it), staff: 'Reactor engineer' }));
+    });
+    itemsOfKind(plan, 'admin').forEach(function (it) {
+      people.push(person(key + '|harbour', staffName('harbour'), 'pilot', 'civ', 'clerk', { post: postBy(plan, it), staff: 'Harbour master' }));
+    });
 
     people.forEach(function (p) { if (kinOf[p.id]) p.house = kinOf[p.id]; });
     var sc = { kind: 'station', plan: plan, people: people, floorY: 0, key: key };

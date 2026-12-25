@@ -368,6 +368,69 @@
     return { kind: kind, text: lines.join(' '), fame: f };
   }
 
+  /* ---- WHAT RUNS THE STATION (2026-12-24, walk.js backRooms) -----------------
+   * The reactor's console and the administration console, read. The second
+   * keeps track of what the station has to: the ships coming and going, the
+   * markets, the harbour master and the staff. The rule the boards keep holds here: everything
+   * on them is state the game already has, so a line is left out rather
+   * than made up.
+   *
+   * Berths: how many this port has and how many are taken now (the same
+   * sum the harbour refuses you by). A timetable does not queue, so more
+   * can be booked in than there are berths; no more than all are full. */
+  function berthsNow(G, port, sys, t) {
+    var Sim = global.Sim, cap = Sim && Sim.berthCapacity ? Sim.berthCapacity(port) : 0;
+    var taken = Sim && Sim.berthOccupants ? Sim.berthOccupants(port, sys, t).length : 0;
+    if (G.ship && G.ship.docked === port.id) taken++;
+    return { cap: cap, taken: Math.min(cap, taken) };
+  }
+  var HEADS = { 'Harbour master': 1, 'Reactor engineer': 2 };
+  function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function reactorLine(G, port, sys, t) {
+    if (!port) return null;
+    var b = berthsNow(G, port, sys, t), Eco = global.Economy, out = [];
+    var hurt = global.Mining && global.Mining.sabotaged ? global.Mining.sabotaged(G, port, t) : null;
+    if (hurt) out.push('Hull breach isolated, berths shut for ' + count(Math.max(1, Math.ceil((hurt.until - t) / 86400)), 'more day', 'more days'));
+    else if (b.cap) out.push('Core on load, feeding ' + count(b.cap, 'berth', 'berths') + ', ' + b.taken + ' with a ship');
+    else out.push('Core on load');
+    /* Every station's pile burns fissiles (economy.js), and buys them: what
+     * the market has in store, and how long that would last her alone. */
+    if (Eco && Eco.stock && port.market && port.market.rows && port.market.rows.fissile) {
+      var fuel = Eco.stock(port, 'fissile', t), burn = port.market.reactor || 0, days = burn > 0 ? Math.floor(fuel / burn) : 0;
+      out.push('fissiles in store ' + Math.round(fuel).toLocaleString('en-US') + ' t' + (days ? ', ' + (days < 730 ? count(days, 'day', 'days') : Math.floor(days / 365) + ' years') + ' of burn' : ''));
+    }
+    return 'Reactor control:  ' + out.join('  \u00B7  ');
+  }
+  /* The administration console's pages, each short enough for the one line
+   * the walk view says things on (test/backrooms.test.js holds the length).
+   * `staff` is who is on shift on this deck, as npc.js people. */
+  function adminPages(G, port, sys, t, staff) {
+    if (!port) return [];
+    var b = berthsNow(G, port, sys, t), sch = schedule(port, sys, t), pages = [];
+    var nd = sch.departures.filter(function (x) { return x.status !== 'AT ANCHOR'; })[0], na = sch.arrivals[0];
+    var tr = [b.taken + ' of ' + count(b.cap, 'berth', 'berths') + ' taken'];
+    if (nd) tr.push('next out ' + nd.name + ' for ' + nd.to + ', ' + clock(nd.at));
+    pages.push({ id: 'traffic', title: 'TRAFFIC', text: tr.join('  \u00B7  ') });
+    if (na) pages.push({ id: 'arrivals', title: 'ARRIVALS', text: sch.arrivals.length + ' due today  \u00B7  next in ' + na.name + ' from ' + na.from + ', ' + clock(na.at) });
+    if (port.market && port.market.rows) {
+      var short = marketShort(port), n = Object.keys(port.market.rows).length;
+      pages.push({ id: 'market', title: 'MARKET', text: count(n, 'line', 'lines') + ' on the desk  \u00B7  ' +
+        (short.length ? 'short of ' + short.slice(0, 3).join(', ').toLowerCase() + (short.length > 3 ? ' and ' + (short.length - 3) + ' more' : '') : 'short of nothing') });
+    }
+    var owed = bountyHere(G, port), docked = G.ship && G.ship.docked === port.id;
+    pages.push({ id: 'harbour', title: 'HARBOUR MASTER', text: (docked ? shipCalled(G).replace(/^./, function (c) { return c.toUpperCase(); }) : 'No ship of yours in port') + '  \u00B7  ' +
+      (owed ? 'flagged to port security, ' + owed.toLocaleString('en-US') + ' credits outstanding' : 'nothing outstanding') });
+    var on = (staff || []).filter(function (p) { return p && !p.away && (p.staff || isLaw(p)); });
+    if (on.length) {
+      /* Whoever runs the two rooms first: they were put on the list last. */
+      on.sort(function (p, q) { return (HEADS[p.staff] || 9) - (HEADS[q.staff] || 9); });
+      pages.push({ id: 'staff', title: 'STAFF', text: on.length + ' on shift  \u00B7  ' + on.map(function (p) {
+        return (p.staff || p.role).toLowerCase() + ' ' + p.name;
+      }).slice(0, 2).join(', ') + (on.length > 2 ? ' and ' + (on.length - 2) + ' more' : '') });
+    }
+    return pages;
+  }
+
   /* WRITING ON A WALL, IN TRUE PERSPECTIVE (2026-12-23). Astra: the
    * departures and the contracts "do not remain a flat texture on the
    * wall, for some reason their perspective skews when the pilot's view
@@ -428,6 +491,7 @@
     fame: fame, approachChance: approachChance, canApproach: canApproach, approach: approach, tip: tip,
     isLaw: isLaw, portFaction: portFaction,
     APPROACH_BASE: APPROACH_BASE, APPROACH_PER: APPROACH_PER, APPROACH_MAX: APPROACH_MAX,
+    reactorLine: reactorLine, adminPages: adminPages, berthsNow: berthsNow,
     schedule: schedule, paLine: paLine, overheard: overheard, argue: argue,
     clock: clock, inWords: inWords, marketShort: marketShort, bountyHere: bountyHere, shipCalled: shipCalled,
     BOARD_HOURS: BOARD_HOURS, DUE_SOON: DUE_SOON

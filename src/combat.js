@@ -401,7 +401,7 @@
     ecm: { id: 'ecm', name: 'ECM jammer', slot: 'internal', kind: 'ecm',
            price: 6800, power: 2.5, mass: 2, unique: true,
            minDev: 0.5, minStanding: 0, minCrime: 0, grey: false,
-           pitch: 'Makes a seeker doubt itself. Runs hot doing it.' },
+           pitch: 'Makes a seeker doubt itself. Runs hot doing it. Shift+O switches it.' },
     shield: { id: 'shield', name: 'Shield generator', slot: 'internal',
               kind: 'shield', price: 4800, power: 2.0, mass: 4, unique: true,
               cap: 40, regen: 1.2, regenDelay: 6,
@@ -539,7 +539,7 @@
                     kind: 'filter', filters: ['hard'], price: 11800, power: 0, mass: 6,
                     unique: true,
                     minDev: 0.45, minStanding: -100, minCrime: 0, grey: false,
-                    pitch: 'High-Z sheet round the crew spaces. Stops most of the hard stuff and some of a storm. Not all of either.' },
+                    pitch: 'High-Z sheet round the crew spaces. Stops most of the hard stuff and some of a storm. Not all of either. Shift+` shows you what it is stopping.' },
 
     /* ---- heat sinks -----------------------------------------------------
      * A rack, not a slot each: individually-slotted consumables would eat
@@ -558,14 +558,14 @@
                     kind: 'sinkrack', price: 4800, power: 1.2, mass: 2,
                     unique: true, rack: 3,
                     minDev: 0.55, minStanding: 0, minCrime: 0, grey: false,
-                    pitch: 'Three chances to fire for longer than your hull agrees with.' },
+                    pitch: 'Three chances to fire for longer than your hull agrees with. J fires one.' },
 
     /* COUNTERMEASURES (2026-10-18) - see DECOY, below the missiles. */
     decoylauncher: { id: 'decoylauncher', name: 'Decoy launcher', slot: 'utility',
                      kind: 'decoyrack', price: 2600, power: 0.4, mass: 1,
                      unique: true, rack: 12,
                      minDev: 0.35, minStanding: -100, minCrime: 0, grey: false,
-                     pitch: 'Twelve hot little lies, fired aft. Best told at the last second.' },
+                     pitch: 'Twelve hot little lies, fired aft. Best told at the last second. O fires one.' },
 
     /* ---- scanners ---------------------------------------------------------
      * Two tiers of one question — how much fight is left in that ship — and
@@ -729,11 +729,10 @@
                     minDev: 0.20, minStanding: -100, minCrime: 0, grey: false,
                     pitch: 'Maps a world\'s field, its poles and the anomalies over ore. Field lines (Shift+V) system-wide, with arrows and figures.' },
 
-    /* FTL RADIOS (2026-12-24). Astra: "a module for like higher end ships
-     * that are meant for doing like active fleet management that have like a
-     * higher power FTL radio. Kind of like how a different like increase in
-     * the slip space drive um, model will change the range and time of
-     * transit." Every hull has a set in her radio room and it reaches every
+    /* FTL RADIOS (2026-12-24). Astra's design: a module that gives higher
+     * end ships, the ones meant for active fleet management, a more powerful
+     * FTL radio, much as a better model of slipspace drive changes the range
+     * and time of transit. Every hull has a set in her radio room and it reaches every
      * star; these are quicker. `speed` divides the time a message takes to
      * another star (radio.js shipLag). Measured on kawartha, there and back
      * to one of your own ships: 5.3 ly (the median nearest neighbour) 9.7 s
@@ -1156,7 +1155,112 @@
     }
     ship.missiles = armed ? armed.n : 0;
     ship.missileBatch = armed ? armed.batch : null;
+    mountsOf(ship);                 // a rack just started takes its mount now
     return ship;
+  }
+
+  /* ---- MOUNTS (2026-12-24, mounts.js) --------------------------------------
+   * A rack by NUMBER, so a key can be tied to it: mount 1 is whatever rack
+   * sits in mount 1, and one list per ship, one entry per rack she can
+   * carry, null where there is none.
+   *
+   * THE NUMBER STAYS WITH THE RACK. The obvious version - "the second one
+   * in rackList" - renumbers every rack the moment one runs dry, because
+   * rackList drops empties, and then the thumb that was firing Hawks fires
+   * the one Osprey you were saving. So `mount` is written on the rack when
+   * it starts and kept; an emptied rack holds its number until another kind
+   * needs it, which is also why restocking it comes back on the same key.
+   * Racks from before this (old saves, and start.js's kits) have none and
+   * are numbered the first time anything asks: seekers first, by id, rock
+   * charges after them. Additive in the save; an old build ignores it. */
+  function mountsOf(ship) {
+    var racks = racksOf(ship), slots = rackSlots(ship), out = [], i;
+    for (i = 0; i < slots; i++) out.push(null);
+    var torp = function (r) { return MISSILES[r.id] && MISSILES[r.id].torpedo ? 1 : 0; };
+    var all = Object.keys(racks).map(function (k) { return racks[k]; }).filter(Boolean);
+    var full = all.filter(function (r) { return r.n > 0; }).sort(function (a, b) {
+      return torp(a) - torp(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    });
+    var dry = all.filter(function (r) { return !(r.n > 0) && r.mount >= 1; });
+    var loose = [];
+    full.forEach(function (r) {
+      if (r.mount >= 1 && r.mount <= slots && !out[r.mount - 1]) out[r.mount - 1] = r;
+      else loose.push(r);
+    });
+    loose.forEach(function (r) {
+      var at = -1;
+      for (var pass = 0; pass < 2 && at < 0; pass++) {
+        for (var j = 0; j < out.length && at < 0; j++) {
+          if (out[j]) continue;
+          /* First a mount nothing has a claim on, then a dry rack's. */
+          if (pass === 0 && dry.some(function (d) { return d.mount === j + 1; })) continue;
+          at = j;
+        }
+      }
+      if (at < 0) { at = out.length; out.push(null); }   // over-full (a smaller hull): still reachable
+      out[at] = r;
+      r.mount = at + 1;
+    });
+    return out;
+  }
+
+  /* FIRE ONE MOUNT, straight from the seat (Astra, 2026-12-24). It arms the
+   * rack and pulls the ordinary trigger, so every rule about locks, hung
+   * seekers and crimes is fireMissile's and there is one copy of them, and
+   * B afterwards repeats the mount you last used. */
+  function fireMount(sys, G, t, n, hooks) {
+    var s = G.ship;
+    function no(why) { if (hooks && hooks.say) hooks.say(why, 3); return false; }
+    /* Before the arming: with a round stuck on a rail nothing else leaves,
+     * and a refused press must not change what the trigger is on. */
+    if (G.hungSeeker) { fireMissile(sys, G, t, hooks); return false; }
+    var list = mountsOf(s), r = list[n - 1];
+    if (!r) {
+      if (!list.length) return no('This hull carries no missile mounts');
+      if (n > list.length) return no('No mount ' + n + ' on this hull - she has ' + list.length);
+      return no('Missile mount ' + n + ' is empty');
+    }
+    if (MISSILES[r.id] && MISSILES[r.id].torpedo) return torpedoFromSeat(sys, G, t, r, hooks);
+    armRack(s, r.id);
+    fireMissile(sys, G, t, hooks);
+    return true;
+  }
+
+  /* A ROCK TORPEDO FROM THE SEAT IS TWO PRESSES. Astra asked for the panel
+   * and its guard, so that a launch means uncovering a switch first, and then,
+   * 2026-12-24, for missiles to fire from outside the menus. Both hold if
+   * the guard comes to the seat: the first press lifts it, the second
+   * launches, and it falls shut by itself. TORP_GUARD_GAP is there because a
+   * double-click is one decision, not two, and this one is nuclear. The
+   * panel on F5 works as it did. */
+  var TORP_GUARD_S = 6, TORP_GUARD_GAP = 0.4;
+  function torpedoFromSeat(sys, G, t, r, hooks) {
+    var s = G.ship, name = MISSILES[r.id].name;
+    function tell(w, d) { if (hooks && hooks.say) hooks.say(w, d || 4); return false; }
+    if (s.docked || s.landed) return tell('Not from a berth or the ground');
+    if (G.warpIndex > 0) return tell('Not under time compression');
+    /* `torpGuard` and not only the cover: a guard left up on the panel was
+     * lifted for the panel's switch, and must not make this key one press. */
+    if (!G.torpCover || !G.torpGuard || G.torpPick !== r.id) {
+      G.torpPick = r.id;
+      G.torpCover = true;
+      G.torpGuard = { at: t, until: t + TORP_GUARD_S };
+      if (hooks && hooks.sound) hooks.sound('warn');
+      return tell('LAUNCH GUARD UP  -  ' + name + '. Same key again to launch', TORP_GUARD_S);
+    }
+    if (G.torpGuard && t - G.torpGuard.at < TORP_GUARD_GAP) return false;
+    return launchTorpedo(sys, G, t, r.id, hooks).ok;
+  }
+  /* The guard a mount key lifted, falling shut. One lifted on the panel
+   * has no torpGuard and stays up until the panel drops it, as before. */
+  function stepTorpGuard(G, t, hooks) {
+    var g = G.torpGuard;
+    if (!g) return;
+    if (!G.torpCover) { G.torpGuard = null; return; }
+    if (t < g.until && t >= g.at) return;
+    G.torpGuard = null;
+    G.torpCover = false;
+    if (hooks && hooks.say) hooks.say('Launch guard down', 2);
   }
 
   /* Arm a rack by type. Returns what is now armed, or null if that rack is
@@ -1170,8 +1274,12 @@
   }
 
   /* The next rack with rounds in it, for the key that cycles them. */
+  /* ROCK CHARGES ARE STEPPED OVER (2026-12-24). They cannot be on this
+   * trigger - syncRacks hands it back to the first seeker - so with one
+   * aboard the cycle said "Guild rock torpedo armed" with a Hawk still on
+   * the rail, and any seeker sorted after the torpedo was never reached. */
   function nextRack(ship) {
-    var list = rackList(ship);
+    var list = rackList(ship).filter(function (r) { return !(MISSILES[r.id] && MISSILES[r.id].torpedo); });
     if (list.length < 2) return null;
     var at = 0;
     for (var i = 0; i < list.length; i++) if (list[i].id === ship.missileId) at = i;
@@ -1618,11 +1726,10 @@
      * with a cockpit, a model name and a cost to build, to buy and what the
      * default outfitting is." Asked which: the trader, the pirate runner,
      * the Syndicate's enforcer and heavy, the unassigned fighter family,
-     * the heavy tug and heavy shuttle the Crawler's bay carries, and "the
-     * fleet carrier too, since it's a station that's designed to be able
-     * to move, just, pretty slowly because the inertia of carrying a whole
-     * fleet's worth of shit takes a while to change the direction of
-     * motion on."
+     * the heavy tug and heavy shuttle the Crawler's bay carries, and the
+     * fleet carrier too, since it is a station designed to be able to move,
+     * though slowly, because the inertia of carrying a whole fleet's worth
+     * of cargo takes a while to change its direction of motion.
      *
      * Where the grey ones are sold, Astra: Syndicate-gated. The runner is on
      * the floor where somebody can be bought (`grey`, the same corruption
@@ -1747,8 +1854,8 @@
              powerMW: 200.0, fitMass: 400,
              orderOnly: true,
              military: { minStanding: 85 },
-             /* Astra: "a station that's designed to be able to move, just,
-              * pretty slowly". The thrust above is a capital's on four
+             /* Astra: a station designed to be able to move, though pretty
+              * slowly. The thrust above is a capital's on four
               * times the mass: she turns like a continent. */
              mobileStation: true,
              blurb: 'a city that can leave',
@@ -5792,7 +5899,16 @@
       if (hooks && hooks.say) hooks.say('Sink rack empty', 3);
       return false;
     }
-    if (G.sink && G.sink.live) return false;
+    /* It is thrown overboard at the end, and there is no overboard at a
+     * berth. Said before the charge is spent, as the decoy's is. */
+    if (s.docked || s.landed) {
+      if (hooks && hooks.say) hooks.say('Not from a berth or the ground', 3);
+      return false;
+    }
+    if (G.sink && G.sink.live) {
+      if (hooks && hooks.say) hooks.say('A sink is already live', 2);
+      return false;
+    }
     if (t < (G.sinkCoolUntil || 0)) {
       if (hooks && hooks.say) {
         hooks.say('Launcher cycling — ' +
@@ -8783,7 +8899,7 @@
      * So the missile key refuses it and says where the switch is. */
     var armedM = MISSILES[s.missileId];
     if (armedM && armedM.torpedo) {
-      if (hooks && hooks.say) hooks.say('Rock torpedoes launch from the ordnance panel - F5, ORDNANCE tab', 4);
+      if (hooks && hooks.say) hooks.say('Rock torpedoes launch from their own mount key, pressed twice, or the ordnance panel - F5, ORDNANCE tab', 5);
       return;
     }
     var target = null;
@@ -8823,7 +8939,7 @@
         G.hungSeeker = { until: t + HANG_WINDOW, rack: s.missiles, kind: m.id };
         if (hooks && hooks.say) {
           hooks.say('SEEKER HUNG — BACKSPACE TO JETTISON RACK (' +
-                    s.missiles + ' left)', HANG_WINDOW);
+                    (hr ? hr.n : 0) + ' left)', HANG_WINDOW);
         }
         if (hooks && hooks.sound) hooks.sound('warn');
         return;
@@ -8880,6 +8996,7 @@
     if (rk.n <= 0) delete racksOf(s)[id];
     syncRacks(s);
     G.torpCover = false;
+    G.torpGuard = null;
     var tp = global.Mining.launchTorpedo(sys, G, t, m, hooks);
     if (hooks && hooks.sound) hooks.sound('missile');
     return { ok: true, torpedo: tp };
@@ -8888,20 +9005,28 @@
   /* Dump the rack. Certain, total, and free of consequences beyond the
    * ordnance itself — which is exactly what makes riding it out a real
    * decision rather than a formality. */
+  /* Whose rail it is stuck on. Not simply the armed rack: firing the last
+   * round of one arms the next, so a hung last bootleg left clean Hawks
+   * under the trigger and it was the Hawks that went (2026-12-24, when a
+   * key first reached this). */
+  function hungRack(G) {
+    var racks = racksOf(G.ship), h = G.hungSeeker;
+    return (h && racks[h.kind]) || racks[G.ship.missileId] || null;
+  }
   function jettisonRack(G, hooks) {
     if (!G.hungSeeker) return false;
-    var lost = G.ship.missiles;
-    /* THE ARMED RACK GOES, not the whole magazine. With one rack those were
+    var hung = hungRack(G), lost = hung ? hung.n : G.ship.missiles;
+    /* THE FOULED RACK GOES, not the whole magazine. With one rack those were
      * the same sentence; with two they are not, and dumping a clean crate
      * of Hawks because a bootleg hung on the rail beside it would be the
      * game punishing the wrong decision. */
     var racks = racksOf(G.ship);
-    if (racks[G.ship.missileId]) delete racks[G.ship.missileId];
+    if (hung) delete racks[hung.id];
     syncRacks(G.ship);
     G.hungSeeker = null;
     if (hooks && hooks.say) {
-      hooks.say('Rack away — ' + lost + ' round' + (lost === 1 ? '' : 's') +
-                ' overboard, hull intact.', 5);
+      hooks.say(lost > 0 ? 'Rack away — ' + lost + ' round' + (lost === 1 ? '' : 's') + ' overboard, hull intact.'
+                         : 'Rack away, and the hung round with it. Hull intact.', 5);
     }
     if (hooks && hooks.sound) hooks.sound('click');
     return true;
@@ -8913,7 +9038,7 @@
    * MATTERS — cutting your burn during those two seconds is a real thing
    * you can do about it. */
   function resolveHungSeeker(sys, G, t, hooks) {
-    var h = G.hungSeeker;
+    var h = G.hungSeeker, hung = hungRack(G);
     if (!h || t < h.until) return;
     G.hungSeeker = null;
 
@@ -8926,9 +9051,11 @@
       return;
     }
 
-    var rounds = G.ship.missiles;
+    /* Off the rack itself. Zeroing only the counter gave the rounds back
+     * the next time anything read the racks. */
+    var rounds = hung ? hung.n : G.ship.missiles;
     var dmg = Math.max(COOKOFF_FLOOR, rounds * COOKOFF_PER_ROUND);
-    G.ship.missiles = 0;
+    if (hung) { hung.n = 0; syncRacks(G.ship); } else G.ship.missiles = 0;
     G.ship.hullHp = Math.max(0, (G.ship.hullHp || 0) - dmg);
     if (hooks && hooks.say) {
       hooks.say('RACK COOKED OFF — ' + Math.round(dmg) + ' hull, ' +
@@ -9438,6 +9565,7 @@
   /* ---- the per-frame tick ----------------------------------------------- */
   function update(sys, G, t, dtSim, hooks) {
     initShip(G.ship);
+    stepTorpGuard(G, t, hooks);
 
     // Shield regen, once things have been quiet for a moment.
     var s = G.ship;
@@ -11584,7 +11712,7 @@
     hasTransponder: hasTransponder,
     hailShip: hailShip, hailTrade: hailTrade, hailAssist: hailAssist,
     rackList: rackList, rackSlots: rackSlots, armRack: armRack,
-    nextRack: nextRack, syncRacks: syncRacks,
+    nextRack: nextRack, syncRacks: syncRacks, mountsOf: mountsOf, fireMount: fireMount,
     HAIL_RANGE_KM: HAIL_RANGE_KM,
     queueJumpsOf: queueJumpsOf,
     FREE_JUMPS: FREE_JUMPS,

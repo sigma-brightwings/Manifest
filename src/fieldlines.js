@@ -29,11 +29,10 @@
  * MAGNETARS AND PULSARS carry the strongest fields there are; they get the
  * same dipole round their drawn radius (Stellar.drawnRadius), always lit.
  *
- * THE PILOT'S SWITCH (2026-12-24). Astra: "features like opening and closing
- * the wings are things that the player should be able to control. Much like
- * being able to view the like magnetic field lines of the local star or
- * planet, and view those in 3D as well. Like because we have a 3D projection
- * for like orbital tracking of the polar orbits." So there are three
+ * THE PILOT'S SWITCH (2026-12-24). Astra's design: the player controls this,
+ * as with opening and closing the wings. They can see the magnetic field
+ * lines of the local star or planet, and see them in 3D as well, since the
+ * orbit map already has a 3D projection for tracking polar orbits. So there are three
  * settings (FL.MODES): AUTO is the rule above, unchanged; ON draws the
  * instrument's own chart of the field, star and planet alike, bright enough
  * to read and with arrows for the way it runs; OFF draws no lines. The F2
@@ -224,8 +223,8 @@
   FL.nextMode = function (m) { return FL.MODES[(FL.MODES.indexOf(FL.modeOf(m)) + 1) % FL.MODES.length]; };
 
   /* ---- WHAT READS IT (2026-12-24) -------------------------------------------
-   * Astra: "a ship would by definition have a magnetometer on it. It would
-   * need it in order to like control the plasma that forms the shield." So
+   * Astra's rule: every ship has a magnetometer by definition, because it
+   * needs one to control the plasma that forms the shield. So
    * every hull has a plain one built in and every pilot has the lines; until
    * today they took a grade 1 bought and fitted (Astra's rule of 2026-12-22,
    * which this replaces). What a fitted one adds is range and detail.

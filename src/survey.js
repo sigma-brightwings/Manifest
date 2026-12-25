@@ -1,8 +1,8 @@
 /* survey.js — what is under the ground, and how much of it you have mapped.
  *
- * Rung 1 of the mining ladder (claude/mining-and-survey.md). Astra,
- * 2026-10-15: "Perhaps we could set up some form of like scan planet for
- * minerals and mining." Agreed the same night: deposits are seed data;
+ * Rung 1 of the mining ladder (claude/mining-and-survey.md). Astra
+ * suggested (2026-10-15) some form of planet scan for minerals and mining.
+ * Agreed the same night: deposits are seed data;
  * coverage is your ground track; a survey is dated; surveys sell.
  *
  * DEPOSITS ARE SEED DATA, AND THEY DRAW NOTHING. Every grade below is a
