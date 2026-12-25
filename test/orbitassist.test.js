@@ -73,7 +73,7 @@ global.localStorage = {
 /* index.html's order. */
 ['vec3', 'rng', 'slipspace', 'kepler', 'mining', 'economy', 'generate', 'galaxy', 'sim', 'combat',
  'intercept', 'crew', 'fleet', 'missions', 'arcs', 'shiptrade', 'tradeanalyser', 'sound', 'save', 'logo',
- 'captain-stories', 'hulls', 'weather', 'journal', 'tutorial', 'render', 'screens', 'main'
+ 'captain-stories', 'hulls', 'weather', 'journal', 'tutorial', 'throttle', 'render', 'screens', 'main'
 ].forEach(function (m) { require('../src/' + m + '.js'); });
 
 var W = global.window, G = W.Game, V = W.V, Sim = W.Sim, I = W.Intercept;
