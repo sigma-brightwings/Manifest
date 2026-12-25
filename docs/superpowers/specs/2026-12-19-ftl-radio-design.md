@@ -342,6 +342,23 @@ This overrides two lines above:
   whose registration you know**: type the code and send. A message to a
   registration is mail, not a live call: it is answered by letter.
 
+## Amended 2026-12-24 (Astra): orders by mail, and radios worth buying
+
+- **Your own ships take orders by letter.** This replaces the same morning's
+  "orders by voice, not by letter". An order is judged and carried out when it
+  reaches her; her answer is written then.
+- **Section 3.2's "calling a far ship to you is not in this design" ends.**
+  "Come to me" is an order (`src/fleet.js`, COME TO ME): one jump on her own
+  fuel, ending on your orbit. Refuelling on the way, fighting beside you, the
+  formation and the arrival rift stay with the Follow me design.
+- **The basic radio keeps its reach.** What a better radio buys is time: how
+  long a message takes to another star. Replies under your own star are near
+  instant on any set.
+- *Claude's calls, open for Astra:* the two modules' speeds (2.5 and 8), prices
+  and hull sizes; that the wait applies to orders on a live call as well;
+  that she holds 5 km behind you.
+- `Radio.mailOrder` needs no window, so the fleet management room can use it.
+
 ## Amended 2026-12-24 (Astra): a test of a writing model
 
 Astra said yes to a test version with a small model writing the replies, and

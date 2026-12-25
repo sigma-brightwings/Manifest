@@ -87,7 +87,7 @@ var ASK = 'what are they paying for grain at your port?', TALK = 'Do you like fl
   check('under your own star it is near instant', wait(here) <= 2, String(wait(here)));
 
   x = fresh(1); call(x); r = Radio.say(x.G, ASK);
-  check('and a captain in your system answers in two seconds', r.mail && r.delay <= 2 && Radio.view(x.G).call.lines.some(function (l) { return /a couple of seconds/.test(l.text); }), String(r.delay));
+  check('and a captain in your system answers in two seconds', r.mail && r.delay <= 2 && Radio.view(x.G).call.lines.some(function (l) { return /about 2 s\./.test(l.text); }), String(r.delay));
   pass(x.G, 2);
   check('with the game\'s facts', last(x.G).body.slice(1).join('|') === facts.join('|'));
 
@@ -168,6 +168,53 @@ var ASK = 'what are they paying for grain at your port?', TALK = 'Do you like fl
   Radio.sendMessage(x.G, Radio.lookupReg(x.G, x.e.reg), TALK, Radio.read(TALK, { kind: 'letter', people: [], places: [] }), x.G.t);
   await tick(5); pass(x.G, 60);
   check('a letter by registration is written too', last(x.G).body[1] === GOOD, last(x.G).body.join('|'));
+
+  section('--- 5. mailed orders and better radios (PR 82) ---');
+  var Fleet = K.Fleet, asked = [];
+  function apart(mode) {                                    // a ship of yours one star away from you
+    Radio._reset(); W.useEngine(null);
+    var G = K.makeG('kawartha', stars[0]), rec = K.parkedShip(G, 'Ninepin', 0), sys0 = K.systemFor('kawartha', stars[0]);
+    rec.fuel = 37; rec.thrusterFuel = 16;
+    K.go(G, stars[1]);
+    var eng = function (p) { asked.push(p); return Promise.resolve(GOOD); };
+    W.useEngine(eng, 'fake'); Radio.setReplies(mode); W.useEngine(eng, 'fake');
+    Radio.open(G);
+    var o = Radio.openCall(G, { kind: 'ship', id: rec.id }); if (!o.ok) throw new Error(o.why);
+    return { G: G, rec: rec, dest: sys0.ports.filter(function (p) { return p.market && p.id !== rec.port; })[0] };
+  }
+  function run(G, t) { G.t = t; Fleet.tick(G, G.sys, t); clock += 1; Radio.update(G, G.sys, t, hooks); }
+  var a = apart(2), t0 = a.G.t, line = 'make for ' + a.dest.name;
+  check('the thread quotes the time a mailed order takes', Radio.view(a.G).call.lines.some(function (l) { return l.text.indexOf('about ' + Math.round(Radio.shipLag(a.G, stars[0])) + ' s') >= 0; }));
+  Radio.say(a.G, line); if (!a.G.ftl.orders.length) { Radio.confirmDraft(a.G); Radio.send(a.G); }
+  var ord = a.G.ftl.orders[0];
+  check('an order on the thread goes out as a mailed order, once', a.G.ftl.orders.length === 1 && a.G.ftl.outbox.length === 0 && !a.rec.order);
+  check('and is shown on its way', (Radio.view(a.G).call.transit[0] || {}).leg === 'out');
+  run(a.G, ord.at + 0.1);
+  check('she acts when it reaches her', !!a.rec.order && a.rec.order.to === a.dest.id, JSON.stringify(a.rec.order));
+  check('her answer is then on its way back', (Radio.view(a.G).call.transit[0] || {}).leg === 'back');
+  await tick(5); run(a.G, ord.due + 0.1);
+  var got = last(a.G), shown = Radio.view(a.G).call.lines.filter(function (l) { return l.who === 'them'; });
+  check('it lands on the thread and in the inbox, once', a.G.mail.filter(function (m) { return m.id === ord.id; }).length === 1 && got.read === true && shown.length > 0);
+  check('in the game\'s own words: the writer was never asked', asked.length === 0 && got.body.join('|').indexOf(GOOD) < 0 && /Making for/.test(got.body.join('|')), got.body.join('|'));
+  Radio.say(a.G, TALK); await tick(5); run(a.G, a.G.t + 200);
+  check('talk to her is still written', asked.length === 1 && last(a.G).body[1] === GOOD, last(a.G).body.join('|'));
+
+  a = apart(2); asked.length = 0;
+  Radio.say(a.G, 'come to me'); if (!(a.G.ftl.orders || []).length) { Radio.confirmDraft(a.G); Radio.send(a.G); }
+  var sentOrRefused = (a.G.ftl.orders || []).length === 1 || Radio.view(a.G).call.lines.some(function (l) { return /Not sent/.test(l.text); });
+  await tick(5); run(a.G, a.G.t + 200);
+  check('"come to me" is the game\'s alone too', sentOrRefused && asked.length === 0);
+
+  a = apart(1);
+  var slow = Radio.mailDelay(a.G, stars[0]);
+  check('a letter to anybody takes what an order takes', Math.abs(slow - Radio.shipLag(a.G, stars[0])) < 0.01, slow + ' ' + Radio.shipLag(a.G, stars[0]));
+  var CF = K.Combat.fittedList; K.Combat.fittedList = function () { return [{ item: { kind: 'ftlradio', speed: 2.5, name: 'Fleet FTL set' } }]; };
+  a.G.ship.fit = a.G.ship.fit || {};
+  var quick = Radio.mailDelay(a.G, stars[0]);
+  Radio.say(a.G, 'report'); var e5 = a.G.ftl.outbox[a.G.ftl.outbox.length - 1], took = e5.due - a.G.t;
+  K.Combat.fittedList = CF;
+  check('and a Fleet FTL set shortens it as much', Math.abs(quick - slow / 2.5) < 0.01 && Math.abs(took - quick) < 0.01, [slow, quick, took].join());
+
   Radio._reset(); W.useEngine(null);
   K.done();
 })();
