@@ -230,7 +230,7 @@
       var zc = (list.length ? list[list.length - 1].zEnd + 1 : 2) + dim.d / 2;
       var x0 = side < 0 ? -SPINE_W / 2 - dim.w : SPINE_W / 2;
       var br = room('berth' + i, 'berth', x0, x0 + dim.w, zc - dim.d / 2, zc + dim.d / 2, dim.h,
-                    'Berth ' + (i + 1) + '  ·  ' + sz);
+                    'Berth ' + (i + 1) + '  ·  ' + ((bay && bay.sizeName) || sz));
       br.size = sz; br.side = side; br.index = i;
       if (bay) placeBay(br, bay);
       if (isHangar) hangar = placeShip(br, bay ? bayHangar(hs.hangar, bay) : hs.hangar);
