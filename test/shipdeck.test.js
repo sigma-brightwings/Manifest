@@ -251,9 +251,11 @@ check('open, it is out of the doorway and inside the bulkhead',
 var near = Walk.facing(Walk.start({ rooms: p0.rooms, doors: p0.doors, items: p0.items, spawn: { x: 0, z: p0.bay, yaw: 0 } }));
 check('standing up, facing forward, E takes the seat', !!near && near.kind === 'seat', near && near.kind);
 /* (The cockpit's: since 2026-11-09 the crawlspace's air bottles are
- * furniture too, aft of it.) */
+ * furniture too, aft of it. Four of them since 2026-12-24: the fourth is
+ * the cabinet of the fleet console in her side wall, whose `station` in
+ * front of it is the thing to use: fleetdesk.test.js.) */
 check('the dash and consoles are furniture, never something to use',
-      p0.items.filter(function (i) { return i.silent && (i.kind === 'dash' || i.kind === 'console'); }).length === 3 &&
+      p0.items.filter(function (i) { return i.silent && (i.kind === 'dash' || i.kind === 'console'); }).length === 4 &&
       p0.items.filter(function (i) { return (i.kind === 'dash' || i.kind === 'console') && !i.silent; }).length === 0);
 
 console.log('--- the bridge and the crew ---');
@@ -939,8 +941,10 @@ ids.forEach(function (id) {
     if (rr.deck !== 'bridge' || rr.side !== -1 || o.dr.a !== 'lobby') rdPlace.push(id + ' not off the lobby to port');
   } else {
     if (rr.side !== 1 || o.dr.a !== 'passage' || rr.low || (p.decks && rr.deck !== 'main')) rdPlace.push(id + ' not off the passage to starboard');
+    /* But for the fleet room (2026-12-24), which goes in after everything a
+     * ship already had and so stands aft of the radio's. */
     p.rooms.forEach(function (q) {
-      if (q !== rr && q.deck === rr.deck && q.x0 >= pas.x1 - 1e-9 && q.z1 > pas.z0 && rr.z1 > q.z0 - 0.3 - SD.WALL_T + 1e-9) rdPlace.push(id + ' not aft of ' + q.id);
+      if (q !== rr && q.kind !== 'fleet' && q.deck === rr.deck && q.x0 >= pas.x1 - 1e-9 && q.z1 > pas.z0 && rr.z1 > q.z0 - 0.3 - SD.WALL_T + 1e-9) rdPlace.push(id + ' not aft of ' + q.id);
     });
   }
   var wd = rr.x1 - rr.x0, ln = rr.z1 - rr.z0;
