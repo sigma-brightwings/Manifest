@@ -6861,6 +6861,14 @@
   var RIDE_SAMPLES = 90, RIDE_BOW = 0.15;     // m off the straight that asks for another
   var RIDE_TURN = Math.cos(8 * Math.PI / 180); // and a heading further round than this
   var PILOTS_LEGS = { lineup: 1, open: 1, enter: 1, settle: 1, admit: 1 };
+  /* A vector along a station's own east, north and up. Not three dot
+   * products: east and north are up to a fifth of a degree off square
+   * (measured, 111 stations), everything in there is put where it is by
+   * adding along them, and five kilometres out the difference is 19 m. */
+  function inStation(b, v) {
+    var s = V.dot(b.east, b.north), e = V.dot(v, b.east), n = V.dot(v, b.north), k = 1 - s * s;
+    return [(e - s * n) / k, (n - s * e) / k, V.dot(v, b.up)];
+  }
   function rideWay(ship, port, sys, t, berth) { var g = rideWayJob(ship, port, sys, t, berth), o; do { o = g.next(); } while (!o.done); return o.value; }
   /* The same, a sample or two at a time (main.js drawRideRail). */
   function* rideWayJob(ship, port, sys, t, berth) {
@@ -6871,14 +6879,14 @@
     /* Her feet: the rail holds her middle `standoff` over what she stands
      * on, and her own stance is added to that (standLiftKm). */
     var drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * R, some = false;
-    function lvl(v) { var x = V.dot(v, b.east), y = V.dot(v, b.north), l = Math.hypot(x, y); return l > 1e-3 ? [x / l, y / l, 0] : [1, 0, 0]; }
+    function lvl(v) { var q = inStation(b, v), x = q[0], y = q[1], l = Math.hypot(x, y); return l > 1e-3 ? [x / l, y / l, 0] : [1, 0, 0]; }
     function at(el) {
       var q = shipArrivalPose(ship, port, sys, t, berth, el);
       if (!q) return null;
-      var d = V.sub(q.pos, b.entrance.pos), hand = !!PILOTS_LEGS[q.legId];
+      var d = inStation(b, V.sub(q.pos, b.entrance.pos)), hand = !!PILOTS_LEGS[q.legId];
       if (!hand) some = true;
       var back = hand ? q : shipArrivalPose(ship, port, sys, t, berth, el, true) || q;
-      return { el: el, p: [V.dot(d, b.east) * 1000, V.dot(d, b.north) * 1000, V.dot(d, b.up) * 1000 - drop], f: lvl(q.fwd), r: lvl(q.right), g: lvl(back.fwd),
+      return { el: el, p: [d[0] * 1000, d[1] * 1000, d[2] * 1000 - drop], f: lvl(q.fwd), r: lvl(q.right), g: lvl(back.fwd),
                car: q.legId === 'lift' || q.legId === 'pad' || q.ride === 'ride' || q.ride === 'board' || q.ride === 'alight', out: hand };
     }
     var out = [];
@@ -6915,8 +6923,8 @@
     var Gen = global.Gen, b = portBasis(port, sys, t), g = Gen && Gen.bayGeometry ? Gen.bayGeometry(port) : null;
     if (!b || !b.entrance || !g || !ship || !ship.pos) return null;
     var drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * (port.radius || 1) * 1000;
-    var d = V.sub(ship.pos, b.entrance.pos), x = V.dot(ship.fwd, b.east), y = V.dot(ship.fwd, b.north), l = Math.hypot(x, y);
-    return { p: [V.dot(d, b.east) * 1000, V.dot(d, b.north) * 1000, V.dot(d, b.up) * 1000 - drop], f: l > 1e-3 ? [x / l, y / l, 0] : null,
+    var d = inStation(b, V.sub(ship.pos, b.entrance.pos)), q = inStation(b, ship.fwd), x = q[0], y = q[1], l = Math.hypot(x, y);
+    return { p: [d[0] * 1000, d[1] * 1000, d[2] * 1000 - drop], f: l > 1e-3 ? [x / l, y / l, 0] : null,
              out: !pose || !!PILOTS_LEGS[pose.legId] };
   }
 
