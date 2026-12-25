@@ -2667,6 +2667,213 @@
     return { pos: V.add(ds.pos, spot.vec), vel: ds.vel, up: up, fwd: fwd };
   }
 
+  /* ---- YOUR PAD IS YOURS UNTIL YOU HAVE CLEARED IT (2026-12-25) ----------
+   *
+   * Astra's design: ships that want the pad you are using wait 100 m off its
+   * edge, so that you have room to clear it. The timetable knows nothing of
+   * the player, and it lands and lifts a ground port's traffic on the one
+   * line down the middle of the port - over, or through, the hull standing
+   * there. (Measured over 1,640 pad-times in kawartha: a freighter on her
+   * way down or up it in one in fifteen, and the longest ones, moored,
+   * stand up through the deck.)
+   *
+   * So while you are coming in to a pad, on it, or climbing off it, it is
+   * CLAIMED (holdPads, called once a frame by the game):
+   *
+   *   - a ship that would come down on it, or stands up through it, waits on
+   *     her drive, nose up as she lands, her nearest plate PAD_WAIT_KM off
+   *     the pad's edge or more, each at a place of her own round it;
+   *   - a ship already below, in the port, stays below. If her time to leave
+   *     comes she waits for the way out, and joins her crossing after.
+   *
+   * When you are PAD_FREE_KM away, or down in your berth, the claim eases
+   * off over PAD_EASE_S and they come in. Nothing moves in one frame.
+   *
+   * AN OVERLAY ON THE RAILS, not a change to them. With no claim every pose
+   * is the one the timetable gives, to the bit; the timetable, the berth
+   * counts and the save never hear of it. A claim belongs to the loaded
+   * system and is built again from where you are. */
+  var PAD_WAIT_KM = 0.1;           // Astra's number: off the edge of the pad
+  var PAD_TAIL_KM = 0.03;          // how high her tail hangs, waiting
+  var PAD_NEAR_KM = 3, PAD_CLEARED_KM = 10;   // claimed from: anywhere near, or cleared to land
+  var PAD_FREE_KM = 3.3;           // ... until you are this far off
+  var PAD_EASE_S = 18;             // under the shortest ride out to a pad (15 s) and a drive's spooling
+  var PAD_SLOTS = 8;               // places round the pad, before a second ring
+  var PAD_RING_KM = 0.3;           // ... this much farther out
+  var PAD_BELOW_KM = 0.005;        // her whole length this far under the ground is "below"
+  var SIDE_KM = 6, PAD_FADE_KM = 16;          // she is moved over whole inside the first, not at all past the second
+  var PAD_COLUMN_KM = 2;           // her last of the way down, and first of the way up, is straight
+  var PAD_GONE_KM = 50;            // a departure still held when she is due this far off is simply gone
+
+  /* How much of the way out to her waiting place, 0 to 1, at t. */
+  function claimAt(c, t) {
+    return Math.max(0, Math.min(1, c.w0 + (c.on ? 1 : -1) * (t - c.t0) / PAD_EASE_S));
+  }
+  /* Which visit to `port` this is, counted so that her arrival, her stay and
+   * her departure are one visit; null when her timetable has her elsewhere
+   * bound. */
+  function padVisit(route, port, t) {
+    if (!(route.period > 0)) return 'home';
+    var c = Math.floor((t - route.t0) / route.period), ph = t - route.t0 - c * route.period;
+    if (route.oneWay) return port.id === route.to ? 'b0' : 'a0';
+    if (port.id === route.to && ph < 2 * route.cruise + route.layover) return 'b' + c;
+    return 'a' + (ph < route.cruise ? c : c + 1);
+  }
+  function padWho(c, port, sys, t, route) {
+    var who = c.who[route.id];
+    if (who) return who;
+    who = c.who[route.id] = { visit: null, below: false, slot: -1 };
+    /* Where she was when you claimed it, by the timetable alone. */
+    var claims = sys._padClaims, was = null, sz = (route.size || 0.03) / 2;
+    sys._padClaims = null;
+    try {
+      was = route.period > 0 ? trafficState(route, sys, c.born) : { pos: dockPose(port, sys, c.born, port.parentBody, route).pos, phase: 'moored', to: port };
+    } finally { sys._padClaims = claims; }
+    var gb = groundBasis(port, sys, c.born);
+    if (was && gb && ((was.phase === 'liftoff' ? was.from : was.to) || {}).id === port.id &&
+        (was.phase === 'moored' || was.phase === 'descent' || was.phase === 'liftoff')) {
+      var at = V.sub(was.pos, gb.entrance.pos);
+      who.below = !port.seaPlatform && V.dot(at, gb.up) + sz < -PAD_BELOW_KM && V.len(at) < 5;
+      who.visit = padVisit(route, port, c.born);
+    }
+    return who;
+  }
+  function staysBelow(c, port, sys, t, route) {
+    var who = padWho(c, port, sys, t, route);
+    return who.below && who.visit === padVisit(route, port, t);
+  }
+  /* Which side of the pad she comes in from, or will leave by, as a part of
+   * a turn from east. Looked for along her own way until it is clear of the
+   * pad, because the first and last few hundred metres of it wander over the
+   * middle. */
+  function padSide(port, sys, t, route) {
+    if (!(route.period > 0)) return 0;
+    var claims = sys._padClaims, side = 0, ph = ((t - route.t0) % route.period + route.period) % route.period;
+    var lay = route.layover, cr = route.cruise, back = false, tq = t;
+    if (ph >= cr && ph < cr + lay) tq = t + cr + lay - ph;              // lying there: the way she leaves
+    else if (ph >= 2 * cr + lay) tq = t + route.period - ph;
+    sys._padClaims = null;
+    try {
+      var st = trafficState(route, sys, t);
+      if (st.phase === 'descent' || st.phase === 'approach' || st.phase === 'cruise') { back = st.from.id !== port.id; tq = t; }
+      for (var i = 0, dt = 8; i < 22; i++, dt *= 1.6) {
+        var gb = groundBasis(port, sys, tq), r = V.sub(trafficState(route, sys, tq).pos, gb.entrance.pos);
+        var e = V.dot(r, gb.east), n = V.dot(r, gb.north);
+        side = Math.atan2(n, e) / (Math.PI * 2);
+        if (V.len(r) > SIDE_KM) break;
+        tq += back ? -dt : dt;
+      }
+    } finally { sys._padClaims = claims; }
+    return side;
+  }
+  /* Her place round the pad: one each, so no two share. */
+  function waitingSpot(c, port, sys, t, route) {
+    var gb = groundBasis(port, sys, t);
+    if (!gb) return null;
+    var who = padWho(c, port, sys, t, route), half = (route.size || 0.03) / 2, base = (portHash(port) % 360) / 360;
+    if (who.slot < 0) {
+      /* On the side she comes in from, or will leave by, so that she does
+       * not cross over you to get there: the free place nearest it. */
+      var from = padSide(port, sys, t, route), best = -1, bestTurn = 9;
+      for (var tier = 0; best < 0; tier++) for (var k = 0; k < PAD_SLOTS; k++) {
+        if (c.taken[tier * PAD_SLOTS + k]) continue;
+        var turn = Math.abs(((base + (k + tier / 2) / PAD_SLOTS - from) % 1 + 1.5) % 1 - 0.5);
+        if (turn < bestTurn) { bestTurn = turn; best = tier * PAD_SLOTS + k; }
+      }
+      c.taken[best] = true; who.slot = best;
+    }
+    var ring = Math.floor(who.slot / PAD_SLOTS);
+    var ang = (base + (who.slot % PAD_SLOTS + ring / 2) / PAD_SLOTS) * Math.PI * 2;
+    var out = (port.seaPlatform ? global.Gen.seaLayout().reach : (port.radius || 0.2)) + PAD_WAIT_KM + half, edge = out;
+    out += ring * PAD_RING_KM;
+    var p = V.addScaled(V.addScaled(gb.entrance.pos, gb.east, Math.cos(ang) * out), gb.north, Math.sin(ang) * out);
+    return { pos: V.addScaled(p, gb.up, half + PAD_TAIL_KM), vel: V.clone(gb.entrance.vel), up: gb.up, edge: edge };
+  }
+  /* The ship the timetable puts at `st`, given a claim on a pad at either end
+   * of her way. */
+  function giveWay(st, route, sys, t) {
+    var claims = sys._padClaims, port = null, c = null;
+    if (st.phase !== 'liftoff' && st.to && claims[st.to.id]) { port = st.to; c = claims[port.id]; }
+    if (!c && st.phase !== 'moored' && st.phase !== 'descent' && st.from && claims[st.from.id]) { port = st.from; c = claims[port.id]; }
+    if (!c || st.adrift) return st;
+    var w = claimAt(c, t);
+    if (!(w > 0)) return st;
+    var pose = dockPose(port, sys, t, port.parentBody, route), dist = V.dist(st.pos, pose.pos);
+    /* A sea platform shares its pads out already (seaTrafficPad): only the
+     * ship on, or bound for, the pad you are using gives way. */
+    if (port.seaPlatform && (pose.holding || pose.pad !== c.pad)) return st;
+    if (staysBelow(c, port, sys, t, route)) {
+      /* Below when you claimed it: she stays there, and if her time to leave
+       * has come she waits for you to clear the way out, then climbs it to
+       * where the timetable has her by then. */
+      if (st.phase !== 'liftoff' && st.phase !== 'cruise') return st;
+      var who = c.who[route.id], k = smootherstep(w);
+      if (w >= 1 && dist > PAD_GONE_KM) who.gone = true;
+      if (who.gone) return st;
+      st.pos = V.add(st.pos, V.scale(V.sub(pose.pos, st.pos), k));
+      st.vel = V.add(st.vel, V.scale(V.sub(pose.vel, st.vel), k));
+      if (k > 0.99) { st.inside = !!pose.inside; st.throttle = 0; }
+      return st;
+    }
+    /* Everyone else flies her own way in or out, moved over bodily by the
+     * step from the pad to her waiting place; farther out it fades to
+     * nothing. Up first and then across, and back the same way: never
+     * through the ground beside the pad. */
+    if (dist > PAD_FADE_KM) return st;
+    var spot = waitingSpot(c, port, sys, t, route);
+    if (!spot) return st;
+    var f = 1 - smootherstep(Math.max(0, (dist - SIDE_KM) / (PAD_FADE_KM - SIDE_KM)));
+    var rise = smootherstep(Math.min(1, w * 2)) * f, over = smootherstep(Math.max(0, w * 2 - 1)) * f;
+    var way = V.sub(spot.pos, pose.pos), h = V.dot(way, spot.up);
+    /* The first and last two kilometres straight up and down where she waits: a
+     * ship that came in on one side and leaves by the other would cross low
+     * over you. */
+    var from = V.sub(st.pos, pose.pos), side = V.addScaled(from, spot.up, -V.dot(from, spot.up));
+    var drift = 1 - smootherstep(Math.max(0, Math.min(1, (dist - PAD_COLUMN_KM) / (2 * PAD_COLUMN_KM))));
+    st.pos = V.addScaled(V.addScaled(st.pos, spot.up, h * rise), V.addScaled(way, spot.up, -h), over);
+    st.pos = V.addScaled(st.pos, side, -drift * over);
+    /* And if her way still cuts the corner low down, it goes round. */
+    var gb = groundBasis(port, sys, t), rel = V.sub(st.pos, gb.entrance.pos), high = V.dot(rel, gb.up);
+    var out = V.addScaled(rel, gb.up, -high), lat = V.len(out), edge = spot.edge;
+    if (lat < edge && lat > 1e-6) {
+      st.pos = V.addScaled(st.pos, out, (edge / lat - 1) * over * (1 - smootherstep(Math.max(0, Math.min(1, high - 1)))));
+    }
+    if (st.phase === 'moored') { st.landed = false; st.inside = false; st.throttle = 0.35; st.waiting = true; }   // on her drive
+    return st;
+  }
+  /* Whose pads are claimed, from where the player is. Once a frame, before
+   * anything moves. */
+  function holdPads(ship, sys, t) {
+    if (!ship || !sys || !sys.pads) return;
+    var claims = sys._padClaims || (sys._padClaims = {}), pads = sys.pads;
+    for (var i = 0; i < pads.length; i++) {
+      var p = pads[i], c = claims[p.id];
+      if (!p.docking || !p.parentBody) continue;
+      var at = ship.landed && ship.landedAt && ship.landedAt.pad === p.id;
+      var riding = !!(ship.arrival && ship.arrival.port === p.id) || !!(ship.padHold && ship.padHold.port === p.id);
+      var want = at || riding;
+      if (!want && !ship.docked && !ship.landed && !ship.crashed) {
+        var d = V.dist(bodyPosition(p, sys, t), ship.pos);
+        want = d < (c && c.on ? PAD_FREE_KM : PAD_NEAR_KM) || (!!(ship.cleared && ship.cleared[p.id]) && d < PAD_CLEARED_KM);
+      }
+      if (want && !c) {
+        /* Already standing there when first asked, which is a save just
+         * loaded: they have been waiting all along. */
+        c = claims[p.id] = { on: true, w0: at ? 1 : 0, t0: t, born: t, who: {}, taken: {}, pad: null };
+        sys._traffic = null; sys._ships = null;
+      } else if (c && c.on !== !!want) {
+        c.w0 = claimAt(c, t); c.t0 = t; c.on = !!want;
+      }
+      if (!c) continue;
+      if (want && p.seaPlatform) {
+        var b = ship.arrival && ship.arrival.port === p.id ? ship.arrival.berth
+              : ship.departed && ship.departed.port === p.id ? ship.departed.berth : assignBerth(ship, p);
+        if (c.pad === null) c.pad = b;
+      }
+      if (!c.on && claimAt(c, t) <= 0) delete claims[p.id];
+    }
+  }
+
   /* ---- WHO IS ON WHICH PAD, AND WHEN EACH DOME OPENS (2026-11-02) --------
    *
    * A sea platform's traffic stands on its pads, under its domes, so a
@@ -3116,10 +3323,11 @@
         if (seaLegsOut(pose0, tow.pos)) tow.gear = true;
         tow.inside = !!pose0.inside;
         tow.towed = true;
-        return tow;
+        return sys._padClaims ? giveWay(tow, route, sys, t) : tow;
       }
     }
-    return trafficCore(route, sys, t);
+    var st = trafficCore(route, sys, t);
+    return sys._padClaims ? giveWay(st, route, sys, t) : st;
   }
 
   function trafficCore(route, sys, t) {
@@ -3435,6 +3643,7 @@
       st = finishTraffic({ id: spec.id, name: spec.name }, pose.pos, pose.vel,
                          pose.fwd, pose.up, 'moored', 1, home, home, true);
       st.throttle = 0;
+      if (sys._padClaims) st = giveWay(st, { id: spec.id, size: spec.size }, sys, t);
     } else {
       var parent = sys.byId[spec.rail.parent];
       var ps = bodyState(parent, sys, t);
@@ -4505,6 +4714,8 @@
       text = 'on final into ' + (dst ? dst.name : 'the port');
     } else if (st.phase === 'liftoff') {
       text = 'clear of ' + (src ? src.name : 'the pad') + ', climbing';
+    } else if (st.waiting) {
+      text = 'holding off the pad until you are clear';
     } else if (st.phase === 'moored') {
       /* A ship at anchor and a ship in a berth are doing different things,
        * and the heavies are the ones you can see from a long way off. */
@@ -6436,15 +6647,15 @@
     if (alt < 0) { groundContact(ship, b, sys, t, bp); return { held: b, pad: pad, landed: true }; }   // arrived too fast to be turned: the rock is there
     return { held: b, pad: pad, alt: o.h };
   }
-  /* Off it: thirty metres up its own line and a walking pace more. The pad
+  /* Off it: up its own line at a walking pace (LIFT_GAP, below). The pad
    * lets go of her until she has been clear away (or drops and raises her
    * gear, or asks for the drive): without that it took her straight back. */
   function leavePad(ship, sys, t) {
     var p = onPad(ship, sys, t);
     if (!p) return null;
     updateLandedShip(ship, sys, t);
-    ship.pos = V.addScaled(ship.pos, ship.up, 0.03);
-    ship.vel = V.addScaled(ship.vel, ship.up, 0.004);
+    ship.pos = V.addScaled(ship.pos, ship.up, LIFT_GAP);
+    ship.vel = V.addScaled(ship.vel, ship.up, LIFT_CLIMB);
     ship.landed = false; ship.landedOn = null; ship.landedAt = null;
     ship.padLeft = p.id; ship.gravHold = null; ship.gravQuietUntil = t + GRAV_QUIET;
     return p;
@@ -6533,6 +6744,20 @@
   function surfaceG(body) {
     return 6.6743e-20 * body.mass / (body.radius * body.radius);     // km/s^2
   }
+  /* SHE LEAVES THE GROUND FROM WHERE SHE STANDS (2026-12-24). Both ways off
+   * a pad (liftOff below, leavePad above) used to put her thirty metres up
+   * in the frame she lifted: seen filming the 1.9.0-a video, and measured
+   * at every kind of ground and sea port, in every hull tried, as exactly
+   * 30.00 m in 16 ms. The thirty dates from when nothing else kept a
+   * lifting hull out of the ground she had just left. Since then `departed`
+   * holds the pad's catch off, padWell keeps the air over a sunk apron air,
+   * and padReturn sets a hop back down - so all she needs is to be clear of
+   * the height she stood at, by more than the rounding of a position in a
+   * wide system (2 mm at 100 AU). The rest of the climb is flown.
+   *
+   * LIFT_CLIMB is the walking pace she always left with: 6 cm in a frame. */
+  var LIFT_GAP = 0.00002;          // km: 2 cm
+  var LIFT_CLIMB = 0.004;          // km/s
   /* Up, if the drive can do it: { ok, accel, g } in km/s^2. */
   function liftOff(ship, sys, t) {
     var at = ship.landedAt, body = at && sys.byId[at.body];
@@ -6550,8 +6775,8 @@
       /* And where the pad is, so the air over it is air (padWell). */
       if (at.padAt) ship.departed.pad = { e: at.padAt.e, n: at.padAt.n, u: at.padAt.u };
     }
-    ship.pos = V.add(ship.pos, V.scale(up, 0.03));
-    ship.vel = V.add(ship.vel, V.scale(up, 0.004));
+    ship.pos = V.add(ship.pos, V.scale(up, LIFT_GAP));
+    ship.vel = V.add(ship.vel, V.scale(up, LIFT_CLIMB));
     ship.landed = false; ship.landedOn = null; ship.landedAt = null;
     /* A grav-drive left on would take her straight back down. */
     ship.gravQuietUntil = t + GRAV_QUIET;
@@ -6898,6 +7123,97 @@
       }
     }
     return pose;
+  }
+
+  /* THE WAY SHE IS CARRIED, end to end (2026-12-24), for what is drawn
+   * carrying her (berthrail.js): where her FEET are, in metres in the
+   * station's own frame off its middle, from the rail's first frame to her
+   * stand, every corner of it found. Asked of shipArrivalPose, the same call
+   * stepArrival moves her by, so the two cannot come to differ: whatever the
+   * ride is made to do, this is where it does it. A ride out is this run
+   * backwards.
+   *
+   * Each sample: `p` her feet; `f` and `r` her nose and her right on the
+   * level, and `g` her nose there on the way out; `car` while a lift is what
+   * carries her; `out` until the station has her.
+   *
+   * WHAT THE PILOT FLIES HAS NOTHING BUILT IN IT. Astra's design: the rail is
+   * in only if it works alongside early release, the player flying the way in
+   * and out by hand, and a green outline to land on to be taken to a deeper
+   * berth. So `out` is everything up to and on the heavy bay's stand -
+   * the approach, the doors, the bay, the outline on its deck - and the rail
+   * begins where the station takes her on from there, behind the inner gate.
+   * Null where there is no such part: a berth with doors of its own, a berth
+   * that is not modelled, and every ground port, whose traverser and lift are
+   * the port's own. */
+  var RIDE_SAMPLES = 90, RIDE_BOW = 0.15;     // m off the straight that asks for another
+  var RIDE_TURN = Math.cos(8 * Math.PI / 180); // and a heading further round than this
+  var PILOTS_LEGS = { lineup: 1, open: 1, enter: 1, settle: 1, admit: 1 };
+  /* A vector along a station's own east, north and up. Not three dot
+   * products: east and north are up to a fifth of a degree off square
+   * (measured, 111 stations), everything in there is put where it is by
+   * adding along them, and five kilometres out the difference is 19 m. */
+  function inStation(b, v) {
+    var s = V.dot(b.east, b.north), e = V.dot(v, b.east), n = V.dot(v, b.north), k = 1 - s * s;
+    return [(e - s * n) / k, (n - s * e) / k, V.dot(v, b.up)];
+  }
+  function rideWay(ship, port, sys, t, berth) { var g = rideWayJob(ship, port, sys, t, berth), o; do { o = g.next(); } while (!o.done); return o.value; }
+  /* The same, a sample or two at a time (main.js drawRideRail). */
+  function* rideWayJob(ship, port, sys, t, berth) {
+    var Gen = global.Gen, b = portBasis(port, sys, t), g = Gen && Gen.bayGeometry ? Gen.bayGeometry(port) : null;
+    if (!b || !b.entrance || port.surface || !g) return null;
+    var tot = arrivalTotal(port, berth), R = (port.radius || 1) * 1000;
+    if (!(tot > 0)) return null;
+    /* Her feet: the rail holds her middle `standoff` over what she stands
+     * on, and her own stance is added to that (standLiftKm). */
+    var drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * R, some = false;
+    function lvl(v) { var q = inStation(b, v), x = q[0], y = q[1], l = Math.hypot(x, y); return l > 1e-3 ? [x / l, y / l, 0] : [1, 0, 0]; }
+    function at(el) {
+      var q = shipArrivalPose(ship, port, sys, t, berth, el);
+      if (!q) return null;
+      var d = inStation(b, V.sub(q.pos, b.entrance.pos)), hand = !!PILOTS_LEGS[q.legId];
+      if (!hand) some = true;
+      var back = hand ? q : shipArrivalPose(ship, port, sys, t, berth, el, true) || q;
+      return { el: el, p: [d[0] * 1000, d[1] * 1000, d[2] * 1000 - drop], f: lvl(q.fwd), r: lvl(q.right), g: lvl(back.fwd),
+               car: q.legId === 'lift' || q.legId === 'pad' || q.ride === 'ride' || q.ride === 'board' || q.ride === 'alight', out: hand };
+    }
+    var out = [];
+    function between(a, c, deep) {
+      if (deep > 12 || c.el - a.el < 0.004) return;
+      var m = at((a.el + c.el) / 2);
+      if (!m) return;
+      var d = [c.p[0] - a.p[0], c.p[1] - a.p[1], c.p[2] - a.p[2]], l = Math.hypot(d[0], d[1], d[2]);
+      var q = [m.p[0] - a.p[0], m.p[1] - a.p[1], m.p[2] - a.p[2]];
+      var k = l > 1e-6 ? Math.max(0, Math.min(1, (q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / (l * l))) : 0;
+      var bow = Math.hypot(q[0] - d[0] * k, q[1] - d[1] * k, q[2] - d[2] * k);
+      /* A corner, a turn on the spot, or the place where one of the two
+       * flags changes. */
+      if (bow > RIDE_BOW || a.f[0] * c.f[0] + a.f[1] * c.f[1] < RIDE_TURN ||
+          a.g[0] * c.g[0] + a.g[1] * c.g[1] < RIDE_TURN || (l > 1 && (a.car !== c.car || a.out !== c.out))) {
+        between(a, m, deep + 1); out.push(m); between(m, c, deep + 1);
+      }
+    }
+    var prev = null;
+    for (var i = 0; i <= RIDE_SAMPLES; i++) {
+      var s = at(tot * i / RIDE_SAMPLES);
+      if (!s) continue;
+      if (prev) between(prev, s, 0);
+      out.push(s); prev = s;
+      yield;
+    }
+    return some && out.length > 1 ? out : null;
+  }
+
+  /* Where her feet are this instant in the same frame, and her heading, for
+   * the carriage that is under them; `out` while the way is still the
+   * pilot's. `pose` is stepArrival's. */
+  function rideFeet(ship, port, sys, t, pose) {
+    var Gen = global.Gen, b = portBasis(port, sys, t), g = Gen && Gen.bayGeometry ? Gen.bayGeometry(port) : null;
+    if (!b || !b.entrance || !g || !ship || !ship.pos) return null;
+    var drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * (port.radius || 1) * 1000;
+    var d = inStation(b, V.sub(ship.pos, b.entrance.pos)), q = inStation(b, ship.fwd), x = q[0], y = q[1], l = Math.hypot(x, y);
+    return { p: [d[0] * 1000, d[1] * 1000, d[2] * 1000 - drop], f: l > 1e-3 ? [x / l, y / l, 0] : null,
+             out: !pose || !!PILOTS_LEGS[pose.legId] };
   }
 
   /* Recompute a docked ship's world position/velocity from wherever its
@@ -10538,6 +10854,13 @@
    *       where she is handed over. The car has her stood on the apron
    *       already, so the hold has nowhere to take her.
    *
+   *   a SEA PLATFORM (2026-12-24)
+   *       the deck, where her berth is. Its first leg comes down only as
+   *       far as the open dome, so read as a pad site she was told she was
+   *       "on the pad" hanging over it: 36 m above the deck on an ordinary
+   *       pad and 57 m on a large one. The hold brings her down through
+   *       the dome, which stays open while she is in it (seaDomeTargets).
+   *
    * The collision triangles were tried first and are NOT the answer: a
    * runway's drawn deck is not in them at all (Render.portSegmentHit finds
    * the datum 10 m under her feet there).
@@ -10548,6 +10871,11 @@
     var path = arrivalPath(port, berth);
     var L = path ? legsFor(port, berth) : null;
     if (!path || path.length < 2 || !L || !L.length) return spot;
+    if (port.seaPlatform) {
+      var gbS = groundBasis(port, sys, t);
+      var deck = gbS ? shipArrivalPose(ship, port, sys, t, berth, L.reduce(function (d, l) { return d + l.dur; }, 0)) : null;
+      return deck ? toPortFrame(gbS, V.sub(deck.pos, gbS.entrance.pos)) : spot;
+    }
     var dz = path[0].z - path[1].z;
     var dh = Math.sqrt(Math.pow(path[0].x - path[1].x, 2) + Math.pow(path[0].y - path[1].y, 2));
     if (!(dz > 0 && dz >= 2 * dh)) return spot;                  // a portal
@@ -10634,7 +10962,7 @@
   /* THE AIR OVER THE PAD SHE STOOD ON (2026-12-21). A mountain door's
    * apron is 34 to 67 m under the port's datum, and to checkImpact anything
    * under the datum and outside the shaft is inside the planet: lifted off
-   * the apron (Sim.liftOff puts her 30 m up) she was "landed" again at
+   * the apron (Sim.liftOff put her 30 m up then) she was "landed" again at
    * once, in the air at ground level, or - where the shed happens to reach
    * under the apron - taken for a hull falling down the shaft. Measured on
    * master at every mountain site: caught at every height from the apron
@@ -10649,13 +10977,20 @@
    * art's own collision triangles in 60 kawartha systems, is 40 m (the
    * face behind her at mountain-site-s; 55 and 60 m at -l and -m, open
    * past 200 m on the other bearings). Runways have their tower 45 m off.
+   *
+   * AND A SEA PLATFORM'S DECK (2026-12-24). It was left out because a rig has
+   * no shaft to be lost down - but its deck stands 28 m over the water and
+   * is not ground to checkImpact either, so a hop that settled back went
+   * through the deck and into the sea under it (Kestrel Groundport: R
+   * tapped, 39 m/s into the water, ten points of hull). Its spot is known
+   * the same way, and the same reach is inside its smallest dome (50 m).
    * Returns { port, host, rel, spot } or null. */
   var PAD_WELL_R = 0.04;           // km
   function padWell(ship, sys, t) {
     var d = ship && ship.departed;
     if (!d || !d.surface || !d.pad || ship.arrival || ship.docked || ship.landed) return null;
     var p = sys.byId[d.port];
-    if (!p || !p.surface || p.seaPlatform || !p.parentBody) return null;
+    if (!p || !p.surface || !p.parentBody) return null;
     var gb = groundBasis(p, sys, t);
     if (!gb) return null;
     var rel = toPortFrame(gb, V.sub(ship.pos, gb.entrance.pos));
@@ -10677,7 +11012,7 @@
     var d = ship && ship.departed;
     if (!d || !d.surface || ship.arrival || ship.docked) return null;
     var p = well ? well.port : insideShaft(ship, sys, t, host);
-    if (!p || p.id !== d.port || p.seaPlatform) return null;
+    if (!p || p.id !== d.port || (p.seaPlatform && !well)) return null;
     var gb = groundBasis(p, sys, t);
     if (!gb) return null;
     var rel = toPortFrame(gb, V.sub(ship.pos, gb.entrance.pos));
@@ -12133,10 +12468,10 @@
     APPROACH_STOP: APPROACH_STOP, GATE_REACH_UNBUILT: GATE_REACH_UNBUILT,
     arrivalActive: arrivalActive, arrivalPose: arrivalPose, shipArrivalPose: shipArrivalPose, standLiftKm: standLiftKm,
     stepPadHold: stepPadHold, PAD_HOLD_CLEAR: PAD_HOLD_CLEAR, PAD_HOLD_MAX: PAD_HOLD_MAX,
-    setDownOnPad: setDownOnPad, padReturn: padReturn, padSpotOf: padSpotOf, padWell: padWell, PAD_WELL_R: PAD_WELL_R, abortTransfer: abortTransfer, padStandKm: padStandKm,
+    setDownOnPad: setDownOnPad, holdPads: holdPads, PAD_WAIT_KM: PAD_WAIT_KM, padReturn: padReturn, padSpotOf: padSpotOf, padWell: padWell, PAD_WELL_R: PAD_WELL_R, abortTransfer: abortTransfer, padStandKm: padStandKm,
     beginTow: beginTow, stepTow: stepTow, towActive: towActive,
     cancelTow: cancelTow, TOW_EASE: TOW_EASE,
-    arrivalPath: arrivalPath, arrivalTotal: arrivalTotal,
+    arrivalPath: arrivalPath, arrivalTotal: arrivalTotal, rideWay: rideWay, rideWayJob: rideWayJob, rideFeet: rideFeet,
     /* The transfer leg's phases, the hull along them and the car they send
      * for (2026-11-09) — for the tests that hold the car to its promise. */
     routePhases: routePhases, ridePoint: ridePoint, moverAt: moverAt, CAR_EARLY: CAR_EARLY,
