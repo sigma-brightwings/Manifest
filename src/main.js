@@ -9748,9 +9748,13 @@
 
   /* HOW HARD IT MAY PUSH, km/s^2. The one number to lower for anything that
    * wants ships gentle somewhere. Against a station, the fine burn's strength;
-   * against a world she may be hanging on the engine, so all of it. */
+   * against a world she may be hanging on the engine, so all of it. And never
+   * more than a station allows inside it, where there is a rule about that
+   * (stationburn.js limitFor, km/s^2, Infinity where nothing is asked): this
+   * is an engine firing itself, and must not be what earns a pilot the fine. */
   function speedLimit(sh) {
-    return G.ship.maxAccel * (sh.ref.kind === 'station' ? G.fine : 1);
+    var rule = global.StationBurn && global.StationBurn.limitFor ? global.StationBurn.limitFor(G.ship, G.sys, G.t) : Infinity;
+    return Math.min(rule, G.ship.maxAccel * (sh.ref.kind === 'station' ? G.fine : 1));
   }
 
   /* The nose leads against a station, and wherever the vector assist is on. */

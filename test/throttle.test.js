@@ -210,6 +210,17 @@ check('a station only being passed is not what it is against', G.speedHold && G.
 beside(5 * st.radius); G.navTarget = { kind: 'body', id: st.id }; key('<', { shift: true }); for (i = 0; i < 3; i++) key('+', { shift: true }); run(400);
 check('flight assist, on a lock, does not argue with it', Math.abs(V.dot(rel(), G.ship.fwd) - 0.003) < 3e-5 && G.ship.throttle < 0.02);
 
+/* A station's own limit on how hard a ship may burn inside it, if the game
+ * has one: a stand-in for it here, at a figure of no meaning. */
+var had = global.StationBurn;
+beside(5 * st.radius); key('<', { shift: true }); G.fine = 0.5;
+global.StationBurn = { limitFor: function () { return 0.0015; } };
+for (i = 0; i < 8; i++) key('+', { shift: true });
+most = 0; for (i = 0; i < 500; i++) { H.frame(16); most = Math.max(most, V.len(G.ship.thrust)); }
+check('it keeps under a station\'s limit, whatever the fine burn is set to', Math.abs(most - 0.0015) < 1e-9 && Math.abs(V.dot(rel(), G.ship.fwd) - 0.008) < 3e-5, (most * 1000).toFixed(2) + ' m/s²');
+if (had) global.StationBurn = had; else delete global.StationBurn;
+G.fine = 0.08;
+
 console.log('--- a set speed against a world ---');
 orbit(1.7);
 var world = Sim.frameBody(G.ship.pos, G.sys, G.t);
