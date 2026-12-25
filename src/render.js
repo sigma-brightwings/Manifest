@@ -22544,27 +22544,39 @@
      * then to port. Kept only if everything she had is still there, still
      * inside her, and no smaller: an instrument is a thing you bolt on, and
      * bolting one on must not take her medbay or a slice of her hold. */
-    if (sci) {
-      var areas = function (pl) {
-        var a = {};
-        pl.rooms.forEach(function (r) { if (r.kind !== 'science' && r.kind !== 'passage') { a[r.id] = (r.x1 - r.x0) * (r.z1 - r.z0) * (r.y1 || 1); } });
-        return a;
+    /* Everything `was` had is in `now`: every room still there, still
+     * inside her, no smaller, and her ramp no worse. */
+    var costsNothing = function (was, now, ways) {
+      if (((now.fitted || {}).misfit || []).length > ((was.fitted || {}).misfit || []).length) return false;
+      var got = {};
+      now.rooms.forEach(function (r) { got[r.id] = (r.x1 - r.x0) * (r.z1 - r.z0) * (r.y1 || 1); });
+      if (was.rooms.some(function (r) {
+        return r.kind !== 'passage' && !(got[r.id] > (r.x1 - r.x0) * (r.z1 - r.z0) * (r.y1 || 1) - 0.05);
+      })) return false;
+      /* `ways`: nor a way between her decks, nor anything else to use:
+       * the Crawler's fleet room, on one side, cost her the escape trunk
+       * from the reactor deck up to OPS (crawlerstack.test.js). */
+      var tally = function (pl) {
+        var n = {};
+        pl.items.forEach(function (it) { if (!it.silent) n[it.kind] = (n[it.kind] || 0) + 1; });
+        return n;
       };
-      var had = areas(plan), bad0 = ((plan.fitted || {}).misfit || []).length;
-      [1, -1].some(function (side) {
-        var so = {};
-        for (var sk in popts) so[sk] = popts[sk];
-        so.science = side;
-        var sp = (SD.planFitted || SD.plan)(g, so);
-        if (!sp.science || ((sp.fitted || {}).misfit || []).length > bad0) return false;
-        var got = areas(sp);
-        for (var id in had) if (!(got[id] > had[id] - 0.05)) return false;
-        if (plan.ramp && sp.ramp && (sp.ramp.mode !== plan.ramp.mode || sp.ramp.len < plan.ramp.len - 0.05)) return false;
-        if (cutWant) sp.cutRooms = cutWant;
-        plan = sp; popts = so;
-        return true;
-      });
-    }
+      var had = tally(was), has = tally(now);
+      if (ways) for (var ik in had) if (!(has[ik] >= had[ik])) return false;
+      return !(was.ramp && now.ramp && (now.ramp.mode !== was.ramp.mode || now.ramp.len < was.ramp.len - 0.05));
+    };
+    var tryRoom = function (kind, side, dim) {
+      var so = {};
+      for (var sk in popts) so[sk] = popts[sk];
+      so[kind] = side;
+      if (dim) so[kind + 'Size'] = dim;
+      var sp = (SD.planFitted || SD.plan)(g, so);
+      if (!sp[kind] || !costsNothing(plan, sp, kind === 'fleet')) return false;
+      if (cutWant) sp.cutRooms = cutWant;
+      plan = sp; popts = so;
+      return true;
+    };
+    if (sci) [1, -1].some(function (side) { return tryRoom('science', side); });
     /* A ship bigger than her hull's fitted length (hullFit, `lengthKm`):
      * the same rooms, the cockpit at the same point of her model, and her
      * hold (or, with none, her passage) run on aft by however much further
@@ -22608,6 +22620,30 @@
         }
       }
     }
+    /* THE FLEET ROOM (2026-12-24, FLEET in shipdeck.js), the same way after
+     * it, so the science station has first call on a space it already had:
+     * full size on either side, then smaller ones. With none, the science
+     * station's seat does both; with no science station either, a console
+     * in the cockpit's wall, which is all an S hull is ever asked for.
+     * Last of all, so that on a ship run on aft (above) it is her longer
+     * hold it must cost nothing. */
+    if (SD.FLEET_COCKPIT) {
+      var wantRoom = hull && hull.size !== 'S' && !SD.FLEET_COCKPIT[ship.hullId];
+      /* Which try took, kept on the cockpit's spec: the room is rebuilt
+       * whenever her hold changes, and the answer is the same each time. */
+      var fkey = [libId, tur, sci, blockV, fit && fit.scale].join('|');
+      var tries = !wantRoom ? [] : [[1], [-1]].concat(SD.FLEET_SMALL.map(function (q) { return [1, q]; }), SD.FLEET_SMALL.map(function (q) { return [-1, q]; }));
+      if (spec._fleetTry && spec._fleetTry.key === fkey) tries = spec._fleetTry.at < 0 ? [] : [tries[spec._fleetTry.at]];
+      var took = -1;
+      tries.some(function (q, i) { if (!tryRoom('fleet', q[0], q[1])) return false; took = i; return true; });
+      if (!spec._fleetTry || spec._fleetTry.key !== fkey) spec._fleetTry = { key: fkey, at: took };
+      if (!plan.fleet && !plan.science) {
+        popts.fleetConsole = true;
+        plan = (SD.planFitted || SD.plan)(g, popts);
+        if (cutWant) plan.cutRooms = cutWant;
+      }
+    }
+    if (SD.shareFleet) SD.shareFleet(plan);
     plan.barColour = bars;
     /* HER HULL-SIDE WINDOWS (2026-12-22, hullwindows.js): on an L or XL
      * hull, panes in the living rooms whose walls stand close to her skin,
