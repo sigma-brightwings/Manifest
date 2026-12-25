@@ -58,6 +58,7 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `Enter` *on the scanner* | **Field sweep** — the magnetometer pointed out at the system instead of down at a world. The coil charges for about six seconds (longer on a tight reactor), then reports every powered source it can hear; one on no chart joins the nav list as **UNKNOWN SOURCE** until you close enough to fix it. Also the **FIELD SWEEP** button beside the survey switch. Only on the scanner (Shift+F3, or F5 → SURVEY): in the seat `Q` and `E` are roll and nothing else |
 | `J` *on the scanner* | **STAR — the star's magnetic field.** Every active region on the side facing you, drawn as loops standing on the disc: blue and slack, amber and wound tight, red when it can go at any moment. Inside the dashed ring a region is pointed at you. The list beside it gives each one's strain, and what its storm would do **if it went this minute**; nothing says *when* it will. Needs no instrument and no world locked; a magnetometer adds the figures (class, strain to the percent, odds of an eruption, storm strength and hours to cross). `[` `]` walk the suns of a multiple. Also the **STAR** button on the layer row, and a **STAR** page for any cockpit screen on F5 → PANELS |
 | `Shift`+`V` | **Magnetic field lines: AUTO, ON, OFF.** AUTO is faint near a strong field and bright in a storm. ON draws the field of the world and the star you are at, in flight and **in 3D on the orbit map** (`F2`: drag to turn it, wheel to zoom), with arrowheads for the way it runs, N and S at the magnetic poles, and the far side dimmer than the near. The map has a **FIELD LINES** button too; click the line under it to frame the field. Every ship can do this: the magnetometer that shapes its shield reads the world and the star you are at. A **fitted magnetometer** reads every field in the system, and adds more lines, the arrowheads, the N and S, a star's wound regions and the figures. Plain `V` is still the trajectory prediction |
+| `Shift`+`` ` `` | **Filters on the cockpit glass.** Each tap is the next one your ship can show: shortwave infrared, H-alpha, H-gamma, calcium K, ultraviolet, Doppler, X-ray, magnetic field, then plain sight. **Hold it** to go straight back to plain sight. A hull scanner opens infrared, hydrogen and calcium; a combat scanner Doppler; the combat analyser ultraviolet and X-rays; a magnetometer the field. The **hard X-ray/gamma laminate** opens ultraviolet and X-rays by itself. In those two an arrow on the edge of the glass points to the strongest star out of view. The field lines draw over any of them. Change the key in Options, Cockpit filter key |
 | `Shift`+`3`, and your nose | **Brace, and turn into the wind.** A storm now pushes the ship as well as dosing it. Shield power is the brace: at four pips 16% of a storm gets in instead of 20%, and its wind pushes that much less. Nose (or tail) to the star shows it a quarter (a half) of what beam-on does. In a storm the HUD's RAD panel gains a **WIND** line, and an **INTO THE WIND** arrow points where to turn. No wind in cruise, in air, or within 1.8 radii of a station (its lee), so a storm does not spoil a docking; the dose still gets in |
 
 `1`–`0` do the same thing, for browsers with opinions about F1 and F5. `Esc`
@@ -406,16 +407,36 @@ a beam strips a shield and a pulse opens a hull, and carrying both is the point.
 Every gun starts on group A; **click a gun on `F5` to move it to B** — from the
 fitted list, in flight, not only at a yard. Then:
 
-| | Group A | Group B | Missile |
-|---|---|---|---|
-| Keyboard | `Space` | `Shift`+`Space` | `B` |
-| Cockpit, mouse aim (`F9`) | mouse 1 | mouse 2 | mouse 4, or the wheel click |
-| Exterior view | *(Space)* | mouse 2 | mouse 4, or the wheel click |
+| | Group A | Group B |
+|---|---|---|
+| Keyboard | `Space` | `Shift`+`Space` |
+| Cockpit, mouse aim (`F9`) | mouse 1 | mouse 2 |
+| Exterior view | *(Space)* | mouse 2 |
 
 Hold either; hold both. With mouse aim on, the mouse flies the ship with no
 button held, which is what frees the buttons up to be triggers. In the
 exterior view mouse 1 stays the camera, because swinging the view around
 the ship is what that view is for.
+
+**Missile mounts, one key each.** Most hulls have one to three racks and the
+two warships six, each holding one kind of missile, and each fires straight from
+the seat:
+
+| Mount | Mouse | Key |
+|---|---|---|
+| 1 | mouse 3 (the wheel click) | `PgUp` |
+| 2 | mouse 4 | `PgDn` |
+| 3 | mouse 5 | `End` |
+| 4, 5, 6 | | `Del`, `Ins`, `'` |
+
+**Change them in Options (`Esc`) → Missile mount keys:** `Enter` on a mount, then
+press the key or button you want. A key that already does something in flight is
+refused, and says what it does. The number stays with the rack, so one running
+dry never moves the others onto new buttons. The WEAPONS panel, the box on the
+glass and `H` all show which button is which. `B` fires the last mount again and
+`Shift`+`B` marks the next one. **A rock torpedo takes two presses:** the first
+lifts the launch guard, the second launches, and the guard falls shut after six
+seconds. Its panel on F5 → ORDNANCE still works.
 
 **Hold right `Alt` to look around** without letting go of the ship — the
 mouse turns your head instead of the nose, and releasing it puts the view
@@ -540,7 +561,7 @@ lasers, the dock clunk — and unmutes on your first keypress.
   reactor's eight into that channel; **Shift+5** balances. Four pips is +28%
   gun damage, +28% shield protection, +35% thrust and cruise, or +28% for the
   subsystems (air, repairs, turret tracking). The strip above the
-  deck, bottom left, shows them and can be clicked. Get up (**O**) and press
+  deck, bottom left, shows them and can be clicked. Get up (**;**) and press
   **E** at the life support console (its own room on M/L/XL hulls, a crawlspace
   behind the seat on S hulls) to see every system's health and the cabin air,
   start a field patch (to 70%), and move power. Flying without a shield up
@@ -548,7 +569,7 @@ lasers, the dock clunk — and unmutes on your first keypress.
   the life support under 60% the air drains, your crew and passengers suffer,
   and any port takes you in without clearance and without a fine. The numbers
   (the 3% most of all) are first guesses and want your opinion.
-- **Crew stations you can sit at (2026-12-24).** Get up (**O**) and press **E**
+- **Crew stations you can sit at (2026-12-24).** Get up (**;**) and press **E**
   at a gunnery station on the bridge, or at the turret's own seat. With a
   turret fitted and the ship clear of the port, the console's window is the
   mount's own sight: **mouse** or arrows aim, **click** or **Space** fire,
@@ -562,7 +583,7 @@ lasers, the dock clunk — and unmutes on your first keypress.
   too quick or too slow for a mouse, and how a real fight feels from it.
 - **The fleet room (2026-12-24).** A place aboard to run your other ships
   from. Medium hulls and bigger have a room for it, off the passage on the
-  main deck: get up (**O**), sit at the desk with **E**. The Talon, Wren,
+  main deck: get up (**;**), sit at the desk with **E**. The Talon, Wren,
   Bollard and Lance have a console in the cockpit wall beside the seat, and
   so, for now, do the Capital and the Carrier; from the seat of those, F5 →
   FLEET works it too. **▲ ▼** pick a ship, **▶** or **Enter** her orders,
@@ -583,7 +604,7 @@ lasers, the dock clunk — and unmutes on your first keypress.
   on the Crawler's own graphics card, since their screens are drawn by it.
 - **The FTL radio.** Every ship has a radio room: the last door to starboard
   along the passage (the last but one, if she has a science station), or on a ship with a lift, a door in the port wall of
-  the lift lobby on the bridge deck. Get up (**O**), walk there and press
+  the lift lobby on the bridge deck. Get up (**;**), walk there and press
   **E** at the set. It opens a window of its own, with an inbox and a call
   list (**Tab** changes between them, **Enter** opens a line, **Esc** or
   **E** leaves). No F-key opens it. (2026-12-21: it is wired, and there is
