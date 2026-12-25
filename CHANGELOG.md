@@ -683,6 +683,17 @@ stations".
 Saves: unaffected. Nothing new is stored; every answer is worked out from
 the market and the system when you ask.
 
+### Fixed (2026-12-24, stations build quickly again, and the berths test finishes)
+
+- Bringing the lifts up flush with their floors (1.9.0) made every station
+  slower to build: each probe for a floor asked every flat face of the
+  station. A big cylinder station took 6-7 s where it had taken 2.5 s, all
+  96 models together 124 s where they had taken 40 s, and `berths.test.js`,
+  which rebuilds the library for each model, no longer finished in 90
+  minutes. The flat faces are now filed in a grid and a probe reads one
+  cell. All 96 models build in 44 s, each one's shell is the same as before
+  (hashed and compared), and the berths group runs in 32 minutes, all green.
+
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
 Astra, 2026-12-23: "we're releasing 1.9.0 tonight, and since its the day
