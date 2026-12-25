@@ -392,10 +392,13 @@
     var b = berthsNow(G, port, sys, t), Eco = global.Economy, out = [];
     var hurt = global.Mining && global.Mining.sabotaged ? global.Mining.sabotaged(G, port, t) : null;
     if (hurt) out.push('Hull breach isolated, berths shut for ' + count(Math.max(1, Math.ceil((hurt.until - t) / 86400)), 'more day', 'more days'));
-    else if (b.cap) out.push('Core on load, feeding ' + count(b.cap, 'berth', 'berths') + ', ' + b.taken + ' with a ship on the supply');
+    else if (b.cap) out.push('Core on load, feeding ' + count(b.cap, 'berth', 'berths') + ', ' + b.taken + ' with a ship');
     else out.push('Core on load');
-    if (Eco && Eco.stock && port.market && port.market.rows && port.market.rows.hydrogen) {
-      out.push('hydrogen in store ' + Math.round(Eco.stock(port, 'hydrogen', t)).toLocaleString('en-US') + ' t');
+    /* Every station's pile burns fissiles (economy.js), and buys them: what
+     * the market has in store, and how long that would last her alone. */
+    if (Eco && Eco.stock && port.market && port.market.rows && port.market.rows.fissile) {
+      var fuel = Eco.stock(port, 'fissile', t), burn = port.market.reactor || 0, days = burn > 0 ? Math.floor(fuel / burn) : 0;
+      out.push('fissiles in store ' + Math.round(fuel).toLocaleString('en-US') + ' t' + (days ? ', ' + (days < 730 ? count(days, 'day', 'days') : Math.floor(days / 365) + ' years') + ' of burn' : ''));
     }
     return 'Reactor control:  ' + out.join('  \u00B7  ');
   }

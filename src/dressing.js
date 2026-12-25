@@ -1408,48 +1408,124 @@
     return { quads: K.quads, solids: solids, seats: [], noStrip: true };
   }
 
-  /* THE REACTOR HALL. The core stands in a well in the floor and runs on
-   * down through the bottom of the station: rings of magnets, and between
-   * them the plasma they hold, bright enough to light the well. Its colour
-   * is the livery's, so a Syndicate hall is lit by a sullen fire. */
-  var PLASMA = { civ: '#9fe0ff', navy: '#d6ecff', syn: '#ffb24a', pir: '#ff8a4a' };
+  /* THE REACTOR HALL. A FISSION pile, because every station runs on one
+   * (Astra, 2026-10-15: "the only real way to power something that big far
+   * from a star", and economy.js has every port buying fissiles for it).
+   * The first cut of this room, the same day, was a column of plasma; Astra,
+   * asked: "Make it fission."
+   *
+   * The core stands at the bottom of a flooded well: fuel channels in a
+   * lattice, each its own pressure tube, so the water you look down through
+   * is the shield and not the boiler. It is lit by the core's Cherenkov
+   * light, the blue a ship's reactor window shows (shipdeck.js glowMesh),
+   * and that is physics, not paint: it is the same blue whoever owns the
+   * station. The rods hang from their drives on a bridge over the well and
+   * go down between the channels: a scram is letting go of them.
+   *
+   * No surface is drawn on the water. A see-through plate in this mesh
+   * would be dithered and grey the whole view (shipdeck.js found that at
+   * its own window), so the waterline is a bright edge round the well, and
+   * everything under it takes the core's light by how near it is. */
+  var POOL_COLD = [10, 34, 52], POOL_BLUE = [34, 128, 226], POOL_HOT = [196, 238, 255];
+  var SCREEN_COL = { civ: '#9fe0ff', navy: '#d6ecff', syn: '#ffb24a', pir: '#ff8a4a' };
+  var ROD_LAMP = '#7dff9a';
+  function hexOf(c) { return '#' + c.map(function (v) { return ('0' + Math.max(0, Math.min(255, Math.round(v))).toString(16)).slice(-2); }).join(''); }
+  /* The water's light `d` metres from the core. */
+  function poolBlue(d, k) {
+    var f = Math.exp(-Math.max(0, d) / 4.2);
+    return hexOf([0, 1, 2].map(function (i) { return (POOL_COLD[i] + (POOL_BLUE[i] - POOL_COLD[i]) * f) * (k || 1); }));
+  }
   function dressReactor(plan, room, rng) {
-    var K = Kit(), solids = [], H = room.y1, pit = room.pit, DEEP = -12;
-    var cx = (pit[0] + pit[2]) / 2, cz = (pit[1] + pit[3]) / 2, hot = PLASMA[plan.livery] || PLASMA.civ;
+    var K = Kit(), solids = [], H = room.y1, pit = room.pit, DEEP = -10, WATER = -1.3, TOP = -4.9, FOOT = -7.9;
+    var cx = (pit[0] + pit[2]) / 2, cz = (pit[1] + pit[3]) / 2, scr = SCREEN_COL[plan.livery] || SCREEN_COL.civ;
+    function away(x, y, z) { return Math.max(0, Math.hypot(x - cx, y - (TOP + FOOT) / 2, z - cz) - 1.9); }
+    /* No stain lies on the air over the well. */
     grime(K, rng, room, 8, '#22262a');
+    for (var gq = K.quads.length - 1; gq >= 0; gq--) {
+      var gp = K.quads[gq].pts, over = [[0, 0], [2, 1]].every(function (ax) {
+        return gp.some(function (v) { return v[ax[0]] > pit[ax[1]]; }) && gp.some(function (v) { return v[ax[0]] < pit[ax[1] + 2]; });
+      });
+      if (over) K.quads.splice(gq, 1);
+    }
     [[room.x0 + 2, room.z0 + 2], [room.x1 - 2.4, room.z0 + 2], [room.x0 + 2, room.z1 - 2], [room.x1 - 2.4, room.z1 - 2]].forEach(function (p) {
       highBay(K, p[0], p[1], H, S.fixture || '#ffe2b0', false);
     });
-    /* The well: its four sides, darker the deeper, and its floor. */
-    var bands = [[0, -3, '#3a4149'], [-3, -7, '#282d33'], [-7, DEEP, '#1a1d21']];
-    bands.forEach(function (b) {
-      K.quad([[pit[0], b[1], pit[1]], [pit[2], b[1], pit[1]], [pit[2], b[0], pit[1]], [pit[0], b[0], pit[1]]], b[2]);
-      K.quad([[pit[0], b[1], pit[3]], [pit[2], b[1], pit[3]], [pit[2], b[0], pit[3]], [pit[0], b[0], pit[3]]], b[2]);
-      K.quad([[pit[0], b[1], pit[1]], [pit[0], b[1], pit[3]], [pit[0], b[0], pit[3]], [pit[0], b[0], pit[1]]], shade(b[2], 0.88));
-      K.quad([[pit[2], b[1], pit[1]], [pit[2], b[1], pit[3]], [pit[2], b[0], pit[3]], [pit[2], b[0], pit[1]]], shade(b[2], 0.88));
-    });
-    K.quad([[pit[0], DEEP, pit[1]], [pit[2], DEEP, pit[1]], [pit[2], DEEP, pit[3]], [pit[0], DEEP, pit[3]]], shade(hot, 0.18), { lit: true });
-    /* The core. A ring, then the gap you see the plasma through, all the
-     * way up into the roof. */
-    var N = 12, y = DEEP, step = 2.4;
-    for (; y < H - 0.2; y += step) {
-      var yt = Math.min(H, y + 1.1), yg = Math.min(H, y + step);
-      K.prism(cx, cz, 1.9, 1.9, y, yt, N, '#59626c', { bottom: true });
-      K.prism(cx, cz, 1.98, 1.98, y + 0.42, Math.min(H, y + 0.68), N, S.trim || '#b5541f');
-      if (yg > yt) K.prism(cx, cz, 1.15, 1.15, yt, yg, N, hot, { litSide: true, openTop: true });
-      if (yg > yt) for (var r = 0; r < 4; r++) {          // the tie rods across each gap
-        var an = Math.PI / 4 + r * Math.PI / 2, tx = cx + Math.cos(an) * 1.6, tz = cz + Math.sin(an) * 1.6;
-        K.box(tx - 0.07, yt, tz - 0.07, tx + 0.07, yg, tz + 0.07, '#2b2f33');
-      }
+    /* The well: dry steel down to the water, then tiles in the core's
+     * light, each course and column by its own distance from it. */
+    var side = [[0, -1], [0, 1], [1, -1], [1, 1]], span = pit[2] - pit[0], COLS = 6;
+    function wellQuad(s, u0, u1, y0, y1, col, o) {
+      var f = s[0] ? (s[1] < 0 ? pit[0] : pit[2]) : (s[1] < 0 ? pit[1] : pit[3]), i = -s[1] * ((o && o.off) || 0);
+      var P = function (u, y) { return s[0] ? [f + i, y, pit[1] + u] : [pit[0] + u, y, f + i]; };
+      K.quad([P(u0, y0), P(u1, y0), P(u1, y1), P(u0, y1)], col, o);
     }
-    /* Four coolant mains from the core to the walls, over your head, and
-     * four lower down in the well. */
-    [[5.1, 0.24], [-4.4, 0.3]].forEach(function (m) {
-      var far = m[0] > 0 ? [room.x0, room.x1, room.z0, room.z1] : [pit[0], pit[2], pit[1], pit[3]];
-      K.box(far[0], m[0] - m[1], cz - m[1], cx - 1.85, m[0] + m[1], cz + m[1], PIPE, { under: 0.5 });
-      K.box(cx + 1.85, m[0] - m[1], cz - m[1], far[1], m[0] + m[1], cz + m[1], PIPE, { under: 0.5 });
-      K.box(cx - m[1], m[0] - m[1], far[2], cx + m[1], m[0] + m[1], cz - 1.85, RUST, { under: 0.5 });
-      K.box(cx - m[1], m[0] - m[1], cz + 1.85, cx + m[1], m[0] + m[1], far[3], RUST, { under: 0.5 });
+    side.forEach(function (s) {
+      wellQuad(s, 0, span, WATER, 0, s[0] ? '#39414a' : '#424b54');
+      for (var y = WATER; y > DEEP + 0.01;) {
+        var yb = Math.max(DEEP, y - 1.6);
+        for (var c = 0; c < COLS; c++) {
+          var u0 = c * span / COLS, u1 = (c + 1) * span / COLS, um = (u0 + u1) / 2 - span / 2, w = s[1] * span / 2;
+          wellQuad(s, u0, u1, yb, y, poolBlue(away(s[0] ? cx + w : cx + um, (y + yb) / 2, s[0] ? cz + um : cz + w), (c % 2 ? 0.94 : 1)), { lit: true });
+        }
+        y = yb;
+      }
+      /* The waterline, and the light it throws back on the dry steel. */
+      wellQuad(s, 0, span, WATER - 0.035, WATER + 0.035, hexOf([120, 200, 240]), { lit: true, off: 0.02, bias: -0.04 });
+      wellQuad(s, 0, span, WATER + 0.035, WATER + 0.5, poolBlue(3.2, 0.8), { off: 0.01, bias: -0.02 });
+    });
+    for (var fx = 0; fx < COLS; fx++) for (var fz = 0; fz < COLS; fz++) {
+      var t0 = span / COLS, qx = pit[0] + fx * t0, qz = pit[1] + fz * t0;
+      K.quad([[qx, DEEP, qz], [qx + t0, DEEP, qz], [qx + t0, DEEP, qz + t0], [qx, DEEP, qz + t0]], poolBlue(away(qx + t0 / 2, DEEP, qz + t0 / 2), (fx + fz) % 2 ? 0.8 : 0.9), { lit: true });
+    }
+    /* The core: a grid plate on legs, the channels standing in it, brightest
+     * in the middle where the neutrons are thickest, and a barrel round
+     * their feet. A rod goes down every other gap between them, so no side
+     * of the core runs away from the other (Astra, 2026-11-23, of a ship's). */
+    var PITCH = 0.46, n = 3, rods = [];
+    K.prism(cx, cz, 2.0, 2.0, FOOT - 0.3, FOOT, 16, '#1d2a35', { bottom: true });
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (l) { K.box(cx + l[0] * 1.2 - 0.1, DEEP, cz + l[1] * 1.2 - 0.1, cx + l[0] * 1.2 + 0.1, FOOT - 0.3, cz + l[1] * 1.2 + 0.1, '#16212b'); });
+    K.prism(cx, cz, 1.98, 1.98, FOOT, FOOT + 1.1, 16, '#24425a', { openTop: true });
+    for (var i = -n; i <= n; i++) for (var j = -n; j <= n; j++) {
+      var rr = Math.hypot(i, j);
+      if (rr > n + 0.3) continue;
+      var e = Math.exp(-rr * rr / 9), col = [0, 1, 2].map(function (k) { return POOL_BLUE[k] + (POOL_HOT[k] - POOL_BLUE[k]) * e; });
+      var x = cx + i * PITCH, z = cz + j * PITCH;
+      K.box(x - 0.15, FOOT, z - 0.15, x + 0.15, TOP, z + 0.15, hexOf(col), { lit: true, top: hexOf(col.map(function (v) { return v * 1.1; })) });
+      K.box(x - 0.06, TOP, z - 0.06, x + 0.06, TOP + 0.16, z + 0.06, '#1b3a52');       // the lifting lug
+      if (i < n && j < n && (i + j) % 2 === 0 && Math.hypot(i + 0.5, j + 0.5) < n - 0.2) rods.push([x + PITCH / 2, z + PITCH / 2]);
+    }
+    /* Spent fuel in its rack along the bottom of one side, still faintly
+     * alight, and the ladder nobody wants to use. */
+    for (var sx = 0; sx < 9; sx++) for (var sz = 0; sz < 2; sz++) {
+      var ax = pit[0] + 1.0 + sx * 0.7, az = pit[3] - 1.3 + sz * 0.55;
+      K.box(ax - 0.2, DEEP, az - 0.2, ax + 0.2, DEEP + 1.5, az + 0.2, '#183246', { top: (sx * 5 + sz * 3) % 4 ? '#3f9ae8' : '#0d1a26', litTop: true });
+    }
+    [0.7, 1.15].forEach(function (u) { K.box(pit[0] + u - 0.025, DEEP, pit[3] - 0.16, pit[0] + u + 0.025, 0.9, pit[3] - 0.11, '#8a939b'); });
+    for (var ry0 = DEEP + 0.4; ry0 < 0.8; ry0 += 0.4) K.box(pit[0] + 0.7, ry0, pit[3] - 0.15, pit[0] + 1.15, ry0 + 0.03, pit[3] - 0.12, '#8a939b');
+    /* The hot legs and the cold: four mains from the grid plate out through
+     * the well's walls, on their way to the pumps and the exchangers. */
+    [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(function (m, k) {
+      var y0 = FOOT - 0.75, r = 0.27, a = 0.6, b = span / 2;
+      var bx = [cx + (m[0] ? m[0] * a : -r), cx + (m[0] ? m[0] * b : r)], bz = [cz + (m[1] ? m[1] * a : -r), cz + (m[1] ? m[1] * b : r)];
+      K.box(Math.min(bx[0], bx[1]), y0 - r, Math.min(bz[0], bz[1]), Math.max(bx[0], bx[1]), y0 + r, Math.max(bz[0], bz[1]), k < 2 ? '#2f6f9c' : '#3a5f86', { under: 0.5 });
+    });
+    /* THE ROD BRIDGE over the well, on four legs inside the rail: two
+     * girders and a deck of drives, a green lamp on each while its rod is
+     * where it should be, and the rods from there to the core. */
+    var BY = 3.7, GX = 1.55;
+    [-GX, GX].forEach(function (g) {
+      K.box(cx + g - 0.14, BY - 0.42, pit[1] + 0.1, cx + g + 0.14, BY, pit[3] - 0.1, '#c9962a', { under: 0.5 });
+      [pit[1] + 0.1, pit[3] - 0.38].forEach(function (lz) {
+        K.box(cx + g - 0.14, WATER, lz, cx + g + 0.14, BY - 0.42, lz + 0.28, '#a87c22');
+        K.box(cx + g - 0.14, DEEP, lz, cx + g + 0.14, WATER, lz + 0.28, '#1c4a6b');
+      });
+    });
+    K.box(cx - GX - 0.14, BY, cz - 1.6, cx + GX + 0.14, BY + 0.1, cz + 1.6, '#4a5259', { under: 0.55 });
+    rods.forEach(function (p) {
+      K.box(p[0] - 0.035, TOP - 0.9, p[1] - 0.035, p[0] + 0.035, BY, p[1] + 0.035, '#101820');
+      K.prism(p[0], p[1], 0.13, 0.13, BY + 0.1, BY + 1.15, 6, METAL);
+      K.box(p[0] - 0.06, BY + 1.15, p[1] - 0.06, p[0] + 0.06, BY + 1.25, p[1] + 0.06, ROD_LAMP, { lit: true });
+      K.box(p[0] - 0.05, BY - 0.12, p[1] - 0.05, p[0] + 0.05, BY - 0.05, p[1] + 0.05, ROD_LAMP, { lit: true });
+      K.box(p[0] - 0.02, BY + 1.25, p[1] - 0.02, p[0] + 0.02, H, p[1] + 0.02, '#15191d');       // its cable, up into the roof
     });
     /* The rail round the well: a kerb, posts, two bars. The whole well is
      * one solid to the walker. */
@@ -1469,13 +1545,30 @@
     }
     solids.push([pit[0] - R, pit[1] - R, pit[2] + R, pit[3] + R]);
     /* Its light on the floor round the well. */
-    [[0.5, 0.42], [1.1, 0.3]].forEach(function (g, k) {
-      var o = R + g[0], c2 = shade(hot, g[1] * 0.75), yy = 0.009 - k * 0.003, i2 = k ? R + 0.5 : R;
+    [[0.5, '#2d5278'], [1.1, '#2a4056']].forEach(function (g, k) {
+      var o = R + g[0], c2 = g[1], yy = 0.009 - k * 0.003, i2 = k ? R + 0.5 : R;
       [[pit[0] - o, pit[1] - o, pit[2] + o, pit[1] - i2], [pit[0] - o, pit[3] + i2, pit[2] + o, pit[3] + o],
        [pit[0] - o, pit[1] - i2, pit[0] - i2, pit[3] + i2], [pit[2] + i2, pit[1] - i2, pit[2] + o, pit[3] + i2]].forEach(function (b) {
         K.quad([[b[0], yy, b[1]], [b[2], yy, b[1]], [b[2], yy, b[3]], [b[0], yy, b[3]]], c2, { bias: -0.012 });
       });
     });
+    /* THE COOLANT PUMPS, down the side the crawl comes in on: a volute on a
+     * plinth, the motor standing on it, the main up out of the deck and
+     * back down. What a stopped core still needs: it goes on making heat
+     * for days with every rod in. */
+    for (var pz = room.z0 + 7.6; pz < room.z1 - 3; pz += 2.5) {
+      var ppx = room.x1 - 1.7;
+      if (blockedNear(plan, room, ppx, pz, 1.3)) continue;
+      K.box(ppx - 0.8, 0, pz - 0.75, ppx + 0.8, 0.22, pz + 0.75, '#2b2f33');
+      K.prism(ppx, pz, 0.62, 0.62, 0.22, 0.85, 12, '#5f6b74');
+      K.prism(ppx, pz, 0.42, 0.42, 0.85, 1.05, 12, '#2b2f33');
+      K.prism(ppx, pz, 0.46, 0.46, 1.05, 2.1, 12, S.trim || '#b5541f');
+      K.prism(ppx, pz, 0.46, 0.2, 2.1, 2.3, 12, '#59626c');
+      K.box(ppx - 0.18, 0.36, pz + 0.3, ppx + 0.18, 0.72, pz + 0.75, PIPE);
+      K.box(ppx + 0.5, 0.36, pz - 0.18, room.x1 - 0.02, 0.72, pz + 0.18, RUST);
+      K.box(ppx - 0.5, 1.5, pz - 0.07, ppx - 0.45, 1.64, pz + 0.07, ROD_LAMP, { lit: true });
+      solids.push([ppx - 0.8, pz - 0.75, room.x1, pz + 0.75]);
+    }
     /* Heat exchangers down the far wall, breaker cabinets by the near one. */
     for (var hx = room.x0 + 1.6; hx < room.x1 - 1.2; hx += 2.6) {
       var hz = room.z1 - 1.2;
@@ -1500,7 +1593,7 @@
      * in: high on the side wall, over the crawl's hatch. */
     room.signWall = 'x1';                    // and no banner hung across it
     neonText(K, wallPoint(room, 'x1'), 'REACTOR', (room.z1 - room.z0) / 2, 6.6, 1.0, 0.06, S.adOut || '#3ff0ff');
-    consoleTop(K, plan, 'reactorctl', hot, rng);
+    consoleTop(K, plan, 'reactorctl', scr, rng);
     return { quads: K.quads, solids: solids, seats: [], noStrip: true };
   }
   /* The screens on a console, tilted back over its desk, toward the spot

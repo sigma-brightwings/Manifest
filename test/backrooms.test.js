@@ -158,6 +158,15 @@ console.log('--- the picture ---');
     if (Math.abs(c[1]) < 0.003 && Math.hypot(c[0] - (rx.pit[0] + rx.pit[2]) / 2, c[2] - (rx.pit[1] + rx.pit[3]) / 2) > 2 && c[0] > rx.pit[0] && c[0] < rx.pit[2] && c[2] > rx.pit[1] && c[2] < rx.pit[3]) floor++;
   });
   check('there is no floor over the reactor\'s well', floor === 0, floor);
+  /* Cherenkov light is the same blue whoever owns the station. */
+  function glow(q) {
+    return q.dress.reactorhall.filter(function (x) { return x.lit && x.pts.every(function (v) { return v[1] < -1.4; }); }).map(function (x) { return x.col; });
+  }
+  var blue = glow(p);
+  check('the core is lit blue under the water, and the same at all four liveries', blue.length > 200 && blue.every(function (c) {
+    var h = parseInt(c.replace('!', '').slice(1), 16); return (h & 255) > (h >> 16 & 255);
+  }) && LIV.every(function (l, k) { return glow(decks[k]).filter(function (c, i) { return c !== blue[i]; }).length === 0; }), blue.length);
+  check('coolant pumps stand in the hall, and the hall is still walked round', p.dress && Walk.standable(p, rx.x1 - 3.2, rx.z0 + 10) && !Walk.standable(p, rx.x1 - 1.7, rx.z0 + 10.1));
   var most = 0, mostBack = 0;
   decks.slice(0, 12).forEach(function (q) {
     var tot = 0, bk = 0;
@@ -200,7 +209,8 @@ var t0 = 86400 * 3 + 7919;
   check('berths taken is the timetable\'s count and you', b.cap === cap && b.taken === Math.min(cap, occ + 1), b.taken + ' of ' + b.cap);
   var rl = C.reactorLine(G, port, sys, t0);
   check('the reactor reads its load', rl.indexOf(cap + ' berths') > 0 && rl.indexOf(b.taken + ' with a ship') > 0, rl);
-  if (port.market.rows.hydrogen) check('and the hydrogen the market has', rl.indexOf(Math.round(Eco.stock(port, 'hydrogen', t0)).toLocaleString('en-US') + ' t') > 0);
+  check('it burns fissiles, as every station does, and says what the market has', port.market.reactor > 0 &&
+        rl.indexOf('fissiles in store ' + Math.round(Eco.stock(port, 'fissile', t0)).toLocaleString('en-US') + ' t') > 0 && !/hydrogen|plasma/i.test(rl), rl);
   G.sabotage[star.id + ':' + port.id] = { until: t0 + 5.2 * 86400, port: port.id, t: t0 };
   check('holed by a torpedo, it says the berths are shut and for how long', /berths shut for 6 more days/.test(C.reactorLine(G, port, sys, t0)), C.reactorLine(G, port, sys, t0));
   G.sabotage = {};

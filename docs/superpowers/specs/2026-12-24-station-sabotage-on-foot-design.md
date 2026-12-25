@@ -18,6 +18,11 @@ administration console or something." Then: "if you remember the game Command an
 Conquer Renegades" (each building there had a master terminal inside; taking it
 out took out the building).
 
+Later the same day, of what powers it: "Make it fission." Every station already
+ran on a fission reactor (2026-10-15, economy.js), so the hall is one. And of
+carrying things: "we still don't have a player inventory system, or anything of
+the sort." So nothing in this plan is carried by hand.
+
 Earlier (2026-10-19): "if you want to do a sabotage mission, you got to be able
 to get in and out without being detected or identified."
 
@@ -48,15 +53,19 @@ beside it.
 
 1. **The job.** From the places that already let sabotage: a fixer, or the last
    chapter of the two sequel chains. It names a station and a target.
-2. **In.** You dock like anybody. The device is a tonne in your hold, so a customs
-   scan on the way in is the first risk. You carry it off the ship on foot.
+2. **In.** You dock like anybody, and walk off with nothing in your hands. There is
+   nothing for a customs scan to find.
 3. **Through.** The public deck is free. Past a SERVICE door you are somewhere you
    should not be: anybody who sees you starts to wonder, and security comes.
-4. **The console.** Hold `E` at the reactor's console or the administration one,
-   for some seconds, with the person on shift to get round: wait for them to walk
-   off, or come in by the crawl.
-5. **Out.** The device is on a clock. Walk, do not run, back to your berth and
-   leave before it goes, or before the station is locked down.
+4. **The console.** The damage is done at it: hold `E` for some seconds, with the
+   person on shift to get round. Wait for them to walk off, or come in by the
+   crawl. At the reactor you stop the coolant pumps. The rods drop by themselves,
+   but a fission core goes on making heat after it is shut down (fusion would
+   simply go out), so the station has to cool it and stay shut down to do it. At
+   the administration console you wipe the books.
+5. **Out.** Somebody notices after a short while: the pumps' alarm, or a board gone
+   blank. Walk, do not run, back to your berth and leave before the station is
+   locked down.
 6. **After.** Seen and known: the bounty the torpedo has now. Seen and not known: a
    description on the rumour network, and no bounty. Not seen: nothing, and the
    other side pays more.
@@ -70,15 +79,16 @@ beside it.
    overalls you have to get first, or both.
 3. **What does being caught do?** Marched out and fined; held and your ship searched;
    or a fight.
-4. **Does anybody get hurt?** The reactor could scram safely, or it could be worse.
-   Suggested: it scrams. Nobody dies of a contract unless Astra wants that story.
+4. **Does anybody get hurt?** The core could scram and be cooled in time, or not.
+   Suggested: it is cooled in time. Nobody dies of a contract unless Astra wants
+   that story.
 5. **Can the player's own stations be done to?** The Syndicate already sabotages them
    off screen. This would let somebody be found doing it.
 
 ## In order, once chosen
 
 1. Trespass: SERVICE doors matter, and people notice. Useful with no mission at all.
-2. The device, the console act, the clock, and the reactor's effect, on the existing
+2. The console act, the alarm's clock, and the reactor's effect, on the existing
    `sabotage` contract with a second way to settle it.
 3. The data center's effect.
 4. The two sequel chapters offered either way, by torpedo or on foot.

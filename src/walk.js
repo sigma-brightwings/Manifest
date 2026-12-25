@@ -428,7 +428,8 @@
    * fusion reactor", and "the computer console, slash data center ...
    * something needs to keep track of all the comings and goings of the
    * ships. And the markets and the like harbor master, and all of their
-   * staff."
+   * staff." (Fission, though: every station already ran on it, and asked,
+   * Astra said "Make it fission". dressing.js dressReactor.)
    *
    * So, off the cargo hall and the concourse, at every station that has
    * them (a sea platform's hub and a rock's quarters are laid out on their
@@ -497,7 +498,7 @@
     door(a, b, 'z', a.z1, (ex + e1) / 2, SERVICE_W - 0.4, 2.6);
     door(b, c, 'z', H, (ex + e1) / 2, SERVICE_W - 0.4, 2.6);
     door(conc, c, 'z', H, 0.4, 1.6, SERVICE_DOOR_H).word = 'SERVICE';
-    /* The reactor hall: the core in a well in the middle of the floor. The
+    /* The reactor hall: the core in a flooded well in the middle of the floor. The
      * well is on the floor's own 2 m tiles (roomQuads leaves them out). */
     var rx = room('reactorhall', 'reactorhall', 4, 22, c.z1, c.z1 + 16, 10, 'Reactor hall',
                   { pit: [8, c.z1 + 4, 16, c.z1 + 12] });
