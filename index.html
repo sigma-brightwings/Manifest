@@ -2,6 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- THE GAME TALKS TO NOTHING BUT ITS OWN FILES (2026-12-25), and this has
+     the browser enforce it: a request to any other address is refused,
+     whichever script made it. The two sha256 values are the two inline
+     scripts below; change one and test/offline.test.js prints the new
+     value. 'unsafe-eval' is for src/ports.js, which unpacks the station
+     geometry from src/ports/ and runs it; 'wasm-unsafe-eval' is for the
+     reader model (src/embedder.js). Neither lets a script come from
+     anywhere else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'sha256-JLhdV4dL8+pK8AerU94GsNDk7zHQDky0X6oooZNt01U=' 'sha256-1PAheffKRWVhqgXYxA+vDf33nTXdiY6aNR+p02f6NSc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Manifest</title>
 <style>
