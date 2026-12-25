@@ -1667,7 +1667,7 @@
                 (rec.work.stopAfter !== undefined ? ', standing down after this run' : '');
       } else if (onStation(rec)) {
         where = 'on station ' + rec.order.meet.name;
-        doing = 'holding where you called her to: order her on by FTL radio';
+        doing = 'holding where you called her to: order her on from your fleet desk or by FTL radio';
       } else if (rec.order) {
         where = 'under way → ' + rec.order.toName;
         doing = 'on orders: ' + (rec.order.meet ? 'with you' : 'alongside ' + rec.order.toName) + ' in ' + fmtEta(eta(rec, t));

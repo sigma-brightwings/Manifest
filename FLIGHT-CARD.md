@@ -41,7 +41,7 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `F3` | Local navigation — contacts, lock, scope, autopilot |
 | `F4` | Comms |
 | `F5` | Ship status & inventory. `Tab` walks its tabs: status, guns, ordnance, panels, notes, survey, fleet, **decks** |
-| F5 → **FLEET** | Every ship you own, read-only: the one you are flying (marked), then each other hull's name, where she is (port and star, or under way), hull %, crew, hold and what she is doing (stored, on orders, working). *Berthed here* means she is on a clamp at this port — walk to her hatch and `E` to take command. Selling and taking command stay where she is: at her hatch, or the yard's FLEET tab |
+| F5 → **FLEET** | Every ship you own, read-only on a ship with a fleet room (it says where that is), and live from the seat of a small ship, whose fleet console is beside you: the one you are flying (marked), then each other hull's name, where she is (port and star, or under way), hull %, crew, hold and what she is doing (stored, on orders, working). *Berthed here* means she is on a clamp at this port — walk to her hatch and `E` to take command. Selling and taking command stay where she is: at her hatch, or the yard's FLEET tab |
 | F5 → **DECKS** | Your ship's deck map. Her decks top to bottom down the left (`↑` `↓` or a click picks one, a dot marks the one you are on), the picked deck drawn from above on the right, bow up, each room named where its name fits. On foot an arrow is you, pointing the way you face |
 | *On foot:* `E` at a lift's buttons | Opens the **lift panel**: every deck she stops at, top to bottom, ▲ or ▼ for the way the car goes, your deck marked. `↑` `↓` or `W` `S` choose, `E` or `Enter` go, `1`-`9` pick a row, `Esc` closes. On the Carrier the **hoist** between her two berths has the same panel, with each deck once a berth: the arrow beside it is the gate you step out of, forward onto Berth 1 or aft onto Berth 2 |
 | *On foot, Carrier:* `E` at a berth's console | Sends that berth's elevator down to stowage, or brings it up to the launch deck, with whatever stands on it. The launch deck is through the doorway in the port wall of her middle hangar bay |
@@ -559,6 +559,19 @@ lasers, the dock clunk — and unmutes on your first keypress.
   medium hulls) **Tab** there is the turret. If a hand is in the seat, **E**
   has them get up and **T** talks to them. Least tested: whether the aim is
   too quick or too slow for a mouse, and how a real fight feels from it.
+- **The fleet room (2026-12-24).** A place aboard to run your other ships
+  from. Medium hulls and bigger have a room for it, off the passage on the
+  main deck: get up (**O**), sit at the desk with **E**. The Talon, Wren,
+  Bollard and Lance have a console in the cockpit wall beside the seat, and
+  so, for now, do the Capital and the Carrier; from the seat of those, F5 →
+  FLEET works it too. **▲ ▼** pick a ship, **▶** or **Enter** her orders,
+  **Enter** again gives the one picked, **◀** back to the ships, **Esc** or
+  **E** stands up. Where a hull has one free space and a survey instrument,
+  the science station and the fleet share the seat: **Tab** changes between
+  them. She can be sent to a port, put to work, or called off, in the system
+  you are in; one at another star still takes the FTL radio. With a fleet
+  room aboard, the radio room is not always the last door along the passage.
+  Least tested: walking to it on the Crawler, and the size of the text.
 - **The science station (2026-12-24).** Fit any survey instrument (scanner,
   gravimeter, magnetometer, weather sounder) to a medium hull or bigger and
   she has a room for it: the last door along the passage, on the main deck.
