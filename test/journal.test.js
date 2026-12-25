@@ -12,8 +12,10 @@
  *  - the export has the notes, the debts and the log, in CRLF;
  *  - the notepad's editing: typing, newlines, deleting either way, by the
  *    word, moving by character, word, line and page, wrapping, a column
- *    kept through a run of up/down, a length cap; Esc is "done", Ctrl+V
- *    is "paste" for the caller;
+ *    kept through a run of up/down, a length cap; Esc is "done", and
+ *    Ctrl+C, X, V and Z are "copy", "cut", "paste" and "undo" for the caller;
+ *  - selecting: Shift with every key that moves, all of it, letting go,
+ *    and what is typed or deleted over a selection;
  *  - both are saved and put back on load, and an older save has neither;
  *  - the game writes to it: a bounty cleared, a favour owed.
  */
@@ -208,6 +210,50 @@ section('--- saved ---');
   check('and on load an older save gets an empty page and an empty log',
         /G\.notes = typeof data\.notes === 'string' \? data\.notes : ''/.test(src) &&
         /G\.journal = Array\.isArray\(data\.journal\) \? data\.journal : \[\]/.test(src));
+})();
+
+section('--- selecting in the notepad ---');
+(function () {
+  var S = { shiftKey: true }, C = { ctrlKey: true };
+  function at(text, caret) { return { text: text, caret: caret, anchor: null, cols: 20, rows: 5 }; }
+  var st = at('one two three', 4);
+  key(st, 'ArrowRight', S); key(st, 'ArrowRight', S); key(st, 'ArrowRight', S);
+  check('Shift+Right selects', J.selected(st) === 'two', JSON.stringify(st));
+  key(st, 'Shift', S);
+  check('Shift on its own lets nothing go', J.selected(st) === 'two');
+  check('Ctrl+C asks the caller to copy, and Ctrl+X to cut', key(st, 'c', C) === 'copy' && key(st, 'X', C) === 'cut' && J.selected(st) === 'two');
+  check('Ctrl+Z asks the caller to undo', key(st, 'z', C) === 'undo');
+  check('AltGr is typing, not a chord', key(at('', 0), 'c', { ctrlKey: true, altKey: true }) === true);
+  key(st, 'ArrowLeft');
+  check('Left steps off the front of it', st.caret === 4 && !J.selection(st));
+  st = at('one two three', 7); key(st, 'ArrowLeft', S); key(st, 'ArrowLeft', S);
+  check('backwards works too', J.selected(st) === 'wo' && st.caret === 5);
+  key(st, 'ArrowRight');
+  check('and Right steps off the back of it', st.caret === 7 && !J.selection(st));
+  st = at('one two three', 4); key(st, 'ArrowRight', { shiftKey: true, ctrlKey: true });
+  check('Ctrl+Shift+Right selects a word', J.selected(st) === 'two ', JSON.stringify(J.selected(st)));
+  st = at('one two\nthree', 2); key(st, 'End', S);
+  check('Shift+End to the end of the line', J.selected(st) === 'e two');
+  key(st, 'ArrowDown', S);
+  check('Shift+Down over the line end', J.selected(st) === 'e two\nthree', JSON.stringify(J.selected(st)));
+  key(st, 'ArrowUp');
+  check('a move without Shift lets go', !J.selection(st));
+  st = at('one two three', 0); key(st, 'a', C);
+  check('Ctrl+A is all of it', J.selected(st) === st.text);
+  key(st, 'x');
+  check('typing takes its place', st.text === 'x' && st.caret === 1 && !J.selection(st), JSON.stringify(st));
+  st = at('one two three', 3); st.anchor = 7; key(st, 'Delete');
+  check('Delete takes the selection and no more', st.text === 'one three' && st.caret === 3);
+  st = at('one two three', 7); st.anchor = 3; key(st, 'Backspace', C);
+  check('and so does Ctrl+Backspace', st.text === 'one three' && st.caret === 3);
+  st = at('one two', 3); st.anchor = 7; key(st, 'Enter');
+  check('Enter takes its place as well', st.text === 'one\n' && st.caret === 4);
+  st = at('one', 2); st.anchor = 2; key(st, 'Backspace');
+  check('a click\'s anchor under the caret does not become a selection', st.text === 'oe' && !J.selection(st));
+  st = at('abc', 3); st.anchor = 0; st.max = 5; J.insert(st, 'vwxyz!');
+  check('pasting over a selection has its room to use', st.text === 'vwxyz');
+  st = at('ab', 1); st.anchor = 900;
+  check('an anchor past the end of the page is held to it', J.selected(st) === 'b');
 })();
 
 section('--- the game writes to it ---');
