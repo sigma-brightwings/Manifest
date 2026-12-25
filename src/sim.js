@@ -8988,7 +8988,7 @@
     var best = null, bestOff = Infinity;
     for (var i = 0; i < mvs.length; i++) {
       var mv = mvs[i], ax = mv && mv.axis;
-      if (!ax || !mv.mid || !mv.range || !mv.max || !mv.min) continue;
+      if (!ax || !mv.mid || !mv.range || !mv.max || !mv.min || mv.freight) continue;   // no ship rides the goods lift
       if (Math.abs((dx * ax[0] + dy * ax[1] + dz * ax[2]) / dl) < 0.9) continue;
       /* How far the ride's midpoint is off the car's line of travel. */
       var mx = (A.x + B.x) / 2 - mv.mid[0], my = (A.y + B.y) / 2 - mv.mid[1], mz = (A.z + B.z) / 2 - mv.mid[2];

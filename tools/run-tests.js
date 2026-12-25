@@ -93,7 +93,7 @@ var GROUPS = {
   ],
   economy: [
     'test/economy.test.js', 'test/npccache.test.js', 'test/cargocost.test.js', 'test/holdings.test.js', 'test/milfuel.test.js',
-    'test/shiptrade.test.js', 'test/analysers.test.js', 'test/farms.test.js',
+    'test/shiptrade.test.js', 'test/analysers.test.js', 'test/farms.test.js', 'test/microchips.test.js',
     'test/growth.test.js', 'test/construction.test.js', 'test/stations.test.js',
     'test/city-sites.test.js', 'test/upkeep.test.js', 'test/parcel.test.js',
     'test/tradeanalyser.test.js', 'test/tradingfirm.test.js', 'test/comsats.test.js', 'test/icons.test.js', 'test/islands.test.js',

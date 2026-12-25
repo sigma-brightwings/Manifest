@@ -270,7 +270,17 @@
      * shelf is days deep rather than weeks: a farm cannot sit on a harvest. */
     { id: 'fruit',    name: 'Fruit',            tier: 0, base: priceFromTraits('agri', FRUIT_TRAITS),
       cat: 'agri', traits: FRUIT_TRAITS, shelfDays: 3, shelfMax: 90,
-      blurb: "Fresh produce on a clock. Gets a premium at the far end if it gets there, and is compost if it does not." }
+      blurb: "Fresh produce on a clock. Gets a premium at the far end if it gets there, and is compost if it does not." },
+
+    /* Microchips (2026-12-25), the part inside every other machine on this
+     * board. Appended last for the same reason fruit was: it enters a
+     * market only through chipsBought and chipsMade, which draw nothing. Not made by
+     * development, like the rest of the tech tier: a world can assemble
+     * computers, but the chips come from a place, an orbital fab with no
+     * weight in it. The shelf is short and capped because a fab sells its
+     * run ahead: 40 t is what is left on the dock for anyone who turns up. */
+    { id: 'chips',    name: 'Microchips',       tier: 3, base: 2600, cat: 'tech', shelfDays: 6, shelfMax: 40,
+      blurb: "Wafers grown and cut where nothing weighs anything, sealed in dry gas. Every computer, robot and mind on the market starts as a crate of these." }
   ];
 
   var BY_ID = {};
@@ -417,7 +427,7 @@
    * narrowed get their premium back. 700, the top of the range that left
    * every mid-game number where it was. */
   var NEAR_HI = 700;
-  var TUNE = { ref: VALUE_REF, slope: VALUE_SLOPE, kmin: VALUE_KMIN, nearSupply: NEAR_SUPPLY, nearRef: VALUE_REF, nearHi: NEAR_HI };
+  var TUNE = { ref: VALUE_REF, slope: VALUE_SLOPE, kmin: VALUE_KMIN, nearSupply: NEAR_SUPPLY, nearRef: VALUE_REF, nearHi: NEAR_HI, fabShare: 0.33 };
   /* The share of an import premium a near-supplied good keeps: all of it
    * up to nearRef, NEAR_SUPPLY from nearHi, falling with log value between.
    * nearHi at or under nearRef is the old hard cut. */
@@ -567,7 +577,10 @@
      * exists and nowhere else. Never picked by pickRole, same as the
      * milfuel factory and for the same reason. */
     { id: 'carrier',      name: 'Fleet carrier',
-      bias: ['medical', 'computers', 'alloys'], fleet: true }
+      bias: ['medical', 'computers', 'alloys'], fleet: true },
+    /* A MICROCHIP FAB (2026-12-25). Never picked by pickRole: generate.js
+     * attachFab builds one, last, as a station of its own. */
+    { id: 'fab',          name: 'Microchip fab', bias: [], chipFab: true }
   ];
 
   var ROLE_BY_ID = {};
@@ -933,13 +946,24 @@
         var r = mk.rows[c2], com = BY_ID[c2];
         if (!r.importer || !com || com.waste || com.milfuel || com.contraband) continue;
         if (!made[c2]) continue;
-        var keep = nearKeep(com);
-        if (!(keep < 1)) continue;
-        r.local = 1 + (r.local - 1) * keep;
-        r.base = 0.5 + (r.base - 0.5) * keep;
-        r.nearSupply = true;
+        softenNear(r, com);
       }
     }
+  }
+  function softenNear(r, com) {
+    var keep = nearKeep(com);
+    if (!(keep < 1)) return;
+    r.local = 1 + (r.local - 1) * keep;
+    r.base = 0.5 + (r.base - 0.5) * keep;
+    r.nearSupply = true;
+  }
+  /* The same, for one good whose only maker here was built after that pass
+   * had run (the microchip fab). */
+  function nearSupplyOf(sys, cid) {
+    ((sys && sys.ports) || []).forEach(function (p) {
+      var r = p.market && p.market.rows[cid];
+      if (r && r.importer && !r.nearSupply) softenNear(r, BY_ID[cid]);
+    });
   }
   var MAJOR_EX_LOCAL = 0.78, MINOR_EX_LOCAL = 0.88;
   var MAJOR_IM_LOCAL = 1.22, MINOR_IM_LOCAL = 1.12;
@@ -1410,6 +1434,73 @@
     best.name = garrison.name;
     best.fleet = true;
     return best;
+  }
+
+  /* ---- microchips -------------------------------------------------------
+   * The first of the works that make PARTS (2026-12-25). Until this the
+   * tech tier came out of nowhere: a developed world made computers,
+   * robotics and AI cores from nothing but being developed. Now the chips
+   * in them are a cargo, made in one kind of place and bought in another.
+   *
+   *   rare metals + chemicals + water --(fab)--> chips
+   *   chips --(any port that makes them)--> computers, robotics, AI cores
+   *
+   * WRITTEN AS TABLES so the next works can join by adding a line: what
+   * eats chips is CHIPS_IN, tonnes to the tonne made, and what a fab eats
+   * is FAB_FEED. A parts works that wants chips puts its product in
+   * CHIPS_IN and nothing else here has to know.
+   *
+   * WHAT A CHIP IS WORTH: 2,600 cr/t, between a robot (1,620) and an AI
+   * core (4,200), because it is denser than the first and is what the
+   * second is made out of. A fab's feed is 27% of that at list price; the
+   * rest is the fab, the most expensive building in the sky. In what they
+   * go into, chips are 11% of a computer's price, 6% of a robot's and 7% of
+   * an AI core's, so every maker still clears its margin.
+   *
+   * SIZED TOGETHER (tools/measure-fabs.cjs, 360 systems). A fab turns out
+   * about as much as a farm or a mine does of its best good (FAB_RATE, a
+   * share of the port's flow), and between them they make most of what the
+   * factories near them use. The first shares tried (0.12, 0.10, 0.35, and
+   * a fab at a seventh of this) had the factories eating twenty-four times
+   * what was made. */
+  var CHIPS_IN = { computers: 0.05, robotics: 0.04, aicores: 0.12 };
+  var FAB_RATE = [0.75, 1.25];
+  var FAB_FEED = { rare: 0.5, chemicals: 1.5, water: 4 };
+
+  /* Where a fab is, is generate.js's business (attachFab): it builds one as a
+   * station of its own rather than turning an old port into one, so nobody's
+   * career wakes up docked in a different building.
+   *
+   * What it does to the markets is here. `eats` runs over the ports the
+   * system already has, before the signatures; `makes` over the fab, once
+   * its own market is built. Neither draws. */
+
+  /* Tonnes of chips a day a market's own factories go through. */
+  function chipsUsed(m) {
+    var need = 0;
+    for (var cid in CHIPS_IN) if (m.rows[cid]) need += (m.rows[cid].prod || 0) * CHIPS_IN[cid];
+    return need;
+  }
+  /* Demand goes to every port that makes something with chips in it, fab in
+   * the system or not: a system without one is where the price is. */
+  function chipsBought(port) {
+    var m = port && port.market, need = m && m.rows ? chipsUsed(m) : 0;
+    if (need > 0) addRow(m, 'chips', 0, need);
+  }
+  function chipsMade(sys, port) {
+    var m = port && port.market;
+    if (!m || !m.rows) return;
+    var u = (RNG.hashString('chiprate|' + (sys.seed || '?') + '|' + port.id) % 1000) / 1000;
+    var made = (8 + (m.pop || 0) * 0.06) * (FAB_RATE[0] + u * (FAB_RATE[1] - FAB_RATE[0]));
+    addRow(m, 'chips', made, 0);
+    for (var f in FAB_FEED) addRow(m, f, 0, made * FAB_FEED[f]);
+    m.chipsMade = made;
+  }
+  /* Bought on contract, not at spot: the milfuel factory's rule, and set
+   * last, because the signature would push a major import past it. */
+  function feedOnContract(port) {
+    var m = port && port.market;
+    for (var f in FAB_FEED) if (m && m.rows[f] && m.rows[f].local > FEED_LOCAL_MAX) m.rows[f].local = FEED_LOCAL_MAX;
   }
 
   function licenseMilitaryFuel(sys) {
@@ -2591,6 +2682,8 @@
     syndicatePresent: syndicatePresent,
     milfuelLicensor: licensor,
     siteFleetCarrier: siteFleetCarrier,
+    chipsUsed: chipsUsed, chipsBought: chipsBought, chipsMade: chipsMade, feedOnContract: feedOnContract,
+    CHIPS_IN: CHIPS_IN, FAB_FEED: FAB_FEED, nearSupplyOf: nearSupplyOf,
     /* The chain, exported so the tests can assert the ladder rather than
      * restating the numbers in it — a test that quotes 6,370 fails the day
      * somebody legitimately retunes the margin, which is the opposite of

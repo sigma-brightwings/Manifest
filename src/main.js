@@ -25921,6 +25921,8 @@
               }
             }
             Render.setMoverRiders(riders);
+            /* A fab's goods lift keeps its own hours (Render.freightAt). */
+            if (Render.setFreightClock) Render.setFreightClock(G.t);
             /* And the car her transit has sent for, which is drawn where
              * its schedule has it rather than under whoever is nearest
              * (Sim moverAt, 2026-11-09). */

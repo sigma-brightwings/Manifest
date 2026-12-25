@@ -40,6 +40,32 @@ before they update.
 
 ## Unreleased
 
+- **A microchip station** (2026-12-25). A new kind of orbital, and the only
+  place microchips are made. Its hub lies on its side with the fabs stacked
+  behind the dock, where nothing weighs anything; the berths hang under it on
+  a shaft, where the spin gives weight, and the reactor and water on the mast
+  above balance them. You fly into the hub, and a lift takes a small or
+  medium hull down to its berth; a large one stays in the hub, so no spoke
+  has to carry it. The yellow car on the open shaft beside it is the chips
+  going down to the cargo hall. It runs by itself, and no ship rides it.
+  Three sizes, in civil, Navy and Syndicate colours. There is no wheel
+  anywhere on it, so it can't be taken for a ring.
+- **Microchips, a new cargo** at 2,600 cr a tonne. Computers, robotics and AI
+  cores now need them, so every port that makes those buys chips; until now
+  they came out of nowhere. A fab buys rare metals, chemicals and water. A
+  port short of chips pays more for them but doesn't slow down.
+  - Measured over 360 systems: three in ten have a fab, and the nearest is
+    3.9 ly from home at the median. A 64 t hold of chips clears about 5,000
+    cr inside a system with a fab and about 20,000 to another star, before
+    fuel. The best run there is in a home system pays 37k at the median (it
+    was 34k), and next door is unchanged at 48k (`tools/measure-fabs.cjs`,
+    `tools/measure-economy.cjs`).
+- **Saves:** an existing career carries on, and no save version moved. The
+  fab is a station of its own, added after everything else, so every port,
+  orbit, patrol and sailing that was there is where it was
+  (`test/microchips.test.js`, `test/universe-pin.test.js`). In about a third
+  of systems there is one more station than there used to be.
+
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
 Astra named this release 1.9.1, not 1.9.0, because changes went in after

@@ -1049,10 +1049,13 @@
       attachPort(sys, world, p);
       if (Eco.buildPortMarket) {
         Eco.buildPortMarket(p, world, sys, new RNG(sys.seed + '|' + tag + '-market|' + p.id));
+        if (p.forceRole === 'fab') Eco.chipsMade(sys, p);
+        Eco.chipsBought(p);
         if (Eco.signature) Eco.signature(p.market.rows);
       }
       dressPort(sys, p, new RNG(sys.seed + '|' + tag + '-dress|' + p.id));
       p.livery = 'civ';
+      if (p.forceRole === 'fab') { stampLivery(sys, p); Eco.feedOnContract(p); Eco.nearSupplyOf(sys, 'chips'); }
     });
     var Ap = appealLib();
     var a = Ap ? Ap.of(sys, world) : null;
@@ -1108,6 +1111,53 @@
       made = made.concat(here);
     });
     return made;
+  }
+
+  /* ---- THE MICROCHIP FAB (2026-12-25) -------------------------------------
+   * A station that makes the chips every computer, robot and AI core starts
+   * from. Built, not converted: turning an old port into one would have put
+   * every career docked there into a different building, which is what the
+   * universe pin is for. So it is an orbital of its own, made last like the
+   * companion's ports and the resorts, with an id of its own (<world>fab)
+   * and a stream of its own, and nothing that was there before it moves.
+   *
+   * WHERE: over the system's most developed world, if that world is built
+   * up enough to make computers (FAB_FROM), with room between the stations
+   * already there. One to a system, and not in every system.
+   *
+   * HOW MANY, measured (tools/measure-fabs.cjs, 360 claimed systems near
+   * forty homes): nearly every one of them has a world that would do, and a
+   * fab over each would make chips something you never have to go and get.
+   * Economy.TUNE.fabShare takes a third, which puts the nearest a jump or
+   * two from home and leaves most systems buying from somebody else's. */
+  var FAB_FROM = 0.52;
+  var FAB_PRE = ['Vantage', 'Clearline', 'Halide', 'Meridian', 'Stepper', 'Argon', 'Tessera', 'Quartz',
+                 'Lattice', 'Whitelight', 'Finescale', 'Stillpoint'];
+  var FAB_SUF = ['Fab', 'Foundry', 'Wafer Works', 'Microworks'];
+  function attachFab(sys) {
+    if (sys.empty || !(sys.ports || []).length || !Eco.chipsMade) return null;
+    /* A black site is no part of this answer. Some are not built until a
+     * career has been pointed at them, and a fab that made room for one
+     * would jump to another orbit the day it was. */
+    function known(c) { return isStation(c) && (sys.blackSites || []).indexOf(c) < 0; }
+    var world = null;
+    sys.bodies.forEach(function (b) {
+      if (!b.economy || !b.orbit || !(b.economy.dev >= FAB_FROM)) return;
+      if (!(b.children || []).some(known)) return;           // somebody has to live there already
+      if (!world || b.economy.dev > world.economy.dev) world = b;
+    });
+    if (!world) return null;
+    if (!((RNG.hashString('chipfab|' + sys.seed + '|' + world.id) % 1000) / 1000 < Eco.TUNE.fabShare)) return null;
+    var up = (world.children || []).filter(function (c) { return known(c) && c.orbit && !c.surface; });
+    var rng = new RNG(sys.seed + '|fab|' + world.id);
+    var st = makeStation(world, sys.byId[world.orbit.parent] || sys.root, rng, up.map(function (c) { return c.orbit.a; }));
+    if (!st) return null;
+    st.id = world.id + 'fab';
+    st.name = rng.pick(FAB_PRE) + ' ' + rng.pick(FAB_SUF);
+    st.forceRole = 'fab';
+    var own = up.concat((world.children || []).filter(known), sys.ports.filter(known)).filter(function (c) { return c.faction; })[0];
+    settleLatePorts(sys, world, [st], 'fab', own ? own.faction : null, {});
+    return st;
   }
 
   function generateSystem(seed, opts) {
@@ -1644,6 +1694,9 @@
     /* And the plants over the giants act on what they were just stamped as:
      * skimmers scoop hydrogen, navy and Syndicate refineries press milfuel. */
     if (Eco.runGiantPlants) Eco.runGiantPlants(sys);
+    /* Chips last of the production passes: what buys them is read off what
+     * every port has ended up making. */
+    if (Eco.chipsBought) (sys.ports || []).forEach(Eco.chipsBought);
     /* The installations nobody lists (2026-11-10). Last but one, so the
      * site is a port by the time the signatures run over it, and late
      * enough that every id, orbit, market and timetable above it is the
@@ -1673,6 +1726,8 @@
     /* And the resorts, last of everything: a postcard world gets its second
      * ground port (worlds worth visiting, slice 3). */
     attachResortPads(sys, opts);
+    /* And the microchip fab (2026-12-25), last for the resorts' reason. */
+    if (!opts.noFab) attachFab(sys);
     /* Traffic between the worlds and out past them (2026-11-22), after
      * every port exists. Neither touches sys.traffic, a market, a berth or
      * any earlier draw: lanes draw nothing, workers draw from their own
@@ -1920,47 +1975,45 @@
     highport: 'pass'
   };
   var SKIMMER_SHARE = 0.65;         // of the plants over a giant
-  function stampLiveries(sys) {
-    var ports = sys.ports || [];
+  function stampLiveries(sys) { (sys.ports || []).forEach(function (p) { stampLivery(sys, p); }); }
+  function stampLivery(sys, p) {
     var garrison = null;
     for (var i = 0; i < (sys.patrols || []).length; i++) {
       var pt = sys.patrols[i];
       if (pt.kind === 'navy' && !pt.passing) { garrison = pt; break; }
     }
-    for (var k = 0; k < ports.length; k++) {
-      var p = ports[k], role = p.market && p.market.role;
-      var liv = 'civ';
-      if (sys.heldBy === 'syndicate' || p.faction === 'outlaw') liv = 'syn';
-      else if (role === 'carrier') liv = 'navy';
-      /* A milfuel factory wears its LICENSOR's colours (2026-09-25): the
-       * building is the navy refinery, and it is the navy's unless the
-       * licence is the Syndicate's — which outside a hold means their
-       * flagship is standing over the system. Read, not decided: the
-       * licence was granted by Economy.licenseMilitaryFuel above. */
-      else if (role === 'milfuel') {
-        liv = (Eco.milfuelLicensor && Eco.milfuelLicensor(sys) === 'syndicate') ? 'syn' : 'navy';
-      }
-      else if (garrison && p.faction && p.faction === garrison.faction) liv = 'navy';
-      p.livery = liv;
-
-      /* SKIMMER OR REFINERY, over a giant. Astra, 24-09: "There should be
-       * more skimmers than refineries." A hash, so the same port is the same
-       * plant forever, and render.js and the economy read this one answer. */
-      p.plant = null;
-      if (role === 'refinery') {
-        var hp = (RNG.hashString('giantplant|' + p.id) % 1000) / 1000;
-        p.plant = hp < SKIMMER_SHARE ? 'skimmer' : 'refinery';
-      }
-
-      var site = null;
-      /* A platform is its own site: the crop under its domes changes the
-       * market, not the building. */
-      if (p.surface && !p.underground && !p.seaPlatform) {
-        if (p.crop) site = 'farm';
-        else if (p.parentBody && p.parentBody.type === 'iceball') site = 'runway-' + (RUNWAY_BY_ROLE[role] || 'refi');
-      }
-      p.siteKind = site;
+    var role = p.market && p.market.role;
+    var liv = 'civ';
+    if (sys.heldBy === 'syndicate' || p.faction === 'outlaw') liv = 'syn';
+    else if (role === 'carrier') liv = 'navy';
+    /* A milfuel factory wears its LICENSOR's colours (2026-09-25): the
+     * building is the navy refinery, and it is the navy's unless the
+     * licence is the Syndicate's — which outside a hold means their
+     * flagship is standing over the system. Read, not decided: the
+     * licence was granted by Economy.licenseMilitaryFuel above. */
+    else if (role === 'milfuel') {
+      liv = (Eco.milfuelLicensor && Eco.milfuelLicensor(sys) === 'syndicate') ? 'syn' : 'navy';
     }
+    else if (garrison && p.faction && p.faction === garrison.faction) liv = 'navy';
+    p.livery = liv;
+
+    /* SKIMMER OR REFINERY, over a giant. Astra, 24-09: "There should be
+     * more skimmers than refineries." A hash, so the same port is the same
+     * plant forever, and render.js and the economy read this one answer. */
+    p.plant = null;
+    if (role === 'refinery') {
+      var hp = (RNG.hashString('giantplant|' + p.id) % 1000) / 1000;
+      p.plant = hp < SKIMMER_SHARE ? 'skimmer' : 'refinery';
+    }
+
+    var site = null;
+    /* A platform is its own site: the crop under its domes changes the
+     * market, not the building. */
+    if (p.surface && !p.underground && !p.seaPlatform) {
+      if (p.crop) site = 'farm';
+      else if (p.parentBody && p.parentBody.type === 'iceball') site = 'runway-' + (RUNWAY_BY_ROLE[role] || 'refi');
+    }
+    p.siteKind = site;
   }
 
   /* --- interstellar space -------------------------------------------------
@@ -2102,6 +2155,8 @@
        * so — the drums you were paid to haul are welcome here. No draw, so
        * the signs after it are the same boards they always were. */
       out.push({ text: 'MILFUEL WORKS — WASTE & ISOTOPES ACCEPTED', kind: 'role' });
+    } else if (role && role.chipFab) {
+      out.push({ text: 'MICROCHIPS — ZERO-G FABS', kind: 'role' });
     } else {
       var exp = biggestExport(port);
       if (exp) out.push({ text: exp.toUpperCase() + ' — BULK RATES', kind: 'role' });

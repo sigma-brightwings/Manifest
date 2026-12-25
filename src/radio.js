@@ -638,7 +638,7 @@
     milfuel: ['military fuel', 'milfuel', 'military drive fuel'], alloys: ['alloys', 'structural alloys'],
     robotics: ['robotics', 'robots'], computers: ['computers', 'computer'], chemicals: ['chemicals'],
     textiles: ['textiles', 'cloth'], water: ['water'], grain: ['grain'], livestock: ['livestock', 'cattle'],
-    timber: ['timber', 'wood'], wine: ['wine'], fruit: ['fruit']
+    chips: ['microchips', 'chips', 'wafers'], timber: ['timber', 'wood'], wine: ['wine'], fruit: ['fruit']
   };
   function commodityIn(text, context) {
     var E = Eco(), n = ' ' + norm(text).replace(/[.!?;,]/g, ' ').replace(/\s+/g, ' ') + ' ';
