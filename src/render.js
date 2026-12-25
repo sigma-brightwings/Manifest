@@ -20047,8 +20047,9 @@
 
   /* The radiation filters (2026-12-16) borrow too: the canopy treatments
    * wear the heat shield's (both are a coat on the glass), the laminate the
-   * baffle's layered plates. */
-  var BORROWED_ART = { gravdrive: 'gravI', uvcoat: 'heatshield', photochromic: 'heatshield', hardlaminate: 'baffleI' };
+   * baffle's layered plates. The FTL radios (2026-12-24) wear the
+   * transponder's and the survey array's: aerials, both. */
+  var BORROWED_ART = { gravdrive: 'gravI', fleetradio: 'transponder', commandradio: 'tradescan', uvcoat: 'heatshield', photochromic: 'heatshield', hardlaminate: 'baffleI' };
   function itemKey(id) {
     var M = global.ItemModels;
     if (!M || !id) return null;
