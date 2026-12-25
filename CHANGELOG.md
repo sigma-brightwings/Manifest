@@ -129,6 +129,25 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 - **Survive, and the save version is unchanged.** Nothing saved is touched
   and no seed changes.
 
+### Fixed (2026-12-24, letters to your own ships)
+
+Astra: "fix the radio mail to own ships".
+
+- **A letter to one of your own ships answers what it asked.** Every letter
+  to her used to come back as her status report, whatever it said, so "what
+  is in demand" by mail got "all secure". The same line on a live call read
+  you her port's board. Now a question by letter (what is in demand, what is
+  cheap, the price of a good, the lanes, the news) gets the answer a call
+  would give, in her voice, as her board stood when you wrote.
+- **Orders do not go by letter.** "Make for X" and "stand down" by mail are
+  refused in her words, "Orders by the set, not by letter", and she does not
+  move. A letter is hours old when it reaches her, and an order carried out
+  at send time would have her under way before the letter telling her to
+  had gone out. Call her on the set to give an order. A greeting or a line
+  she does not follow still gets her report.
+
+Saves: unaffected. Nothing new is stored.
+
 ### Added (2026-12-23, more to ask over the FTL radio)
 
 Astra: "ftl radio needs some more commands like "what is in demand there?"

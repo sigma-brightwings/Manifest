@@ -211,4 +211,62 @@ section('--- it survives a save, and an old save loads ---');
   }
 })();
 
+section('--- a letter to your own ship answers what it asked (2026-12-24) ---');
+/* Until today every letter to her came back as her status report: "what
+ * is in demand" by mail got "all secure" while the same line on a live
+ * call read you her board. Astra: "fix the radio mail to own ships". */
+(function () {
+  Radio._reset();
+  var stars = K.busyStars('kawartha', 2), G = K.makeG('kawartha', stars[0]);
+  var rec = K.parkedShip(G, 'Ninepin', 1);
+  K.go(G, stars[1]);
+  Radio.update(G, G.sys, G.t, { now: 0 });
+  var to = Radio.lookupReg(G, rec.reg), F = global.Fleet;
+  check('her registration finds her', to.ok && to.own === rec);
+  function letterFor(line) {
+    var rd = Radio.read(line, { kind: 'ship' }), sent = Radio.sendMessage(G, to, line, rd, G.t);
+    var L = G.ftl.outbox[G.ftl.outbox.length - 1].letter;
+    return { sent: sent, rd: rd, body: L.body };
+  }
+  var d = letterFor('what is in demand there');
+  console.log('       ' + d.body.join('\n       '));
+  check('read as demand', d.rd.intent === 'demand', d.rd.intent);
+  check('it quotes what you wrote first', d.body[0] === 'You wrote: "what is in demand there"');
+  check('and answers with HER port\'s board, in her voice, not her report',
+        /^Ada Vance: "(Short of |Nobody at )/.test(d.body[1]) && d.body[1].indexOf(rec.portName) >= 0 && d.body.indexOf(F.report(G, rec, G.t)) < 0, d.body[1]);
+  var c = letterFor('what is cheap');
+  check('cheap by letter: what her port sells under', /^Ada Vance: "(Going cheap|Nothing at |Nobody at )/.test(c.body[1]), c.body[1]);
+  var pr = letterFor('price of fusion cells');
+  check('a price by letter, off her board', /Board at .*they pay [\d,]+ cr a tonne|does not list fusion cells/.test(pr.body[1]), pr.body[1]);
+  var ln = letterFor('any pirates out there');
+  check('the lanes by letter, where she lies', /^Ada Vance: "\d+ ships on the .* runs/.test(ln.body[1]), ln.body[1]);
+  var credits = G.ship.credits;
+  check('none of it costs anything', G.ship.credits === credits);
+  var rp = letterFor('report');
+  check('a report by letter is still her report', rp.body[1] === F.report(G, rec, G.t), rp.body[1]);
+  var hi = letterFor('hello');
+  check('a greeting gets her report, as before', hi.body[1] === F.report(G, rec, G.t), hi.body[1]);
+  var other = K.systemFor('kawartha', stars[0]).ports.filter(function (p) { return p.market && p.id !== rec.port; })[0];
+  var portBefore = rec.port, orderBefore = rec.order;
+  var go = letterFor('make for ' + other.name);
+  check('an order by letter is refused, and says why', go.rd.intent === 'order.goto' && /Orders by the set, not by letter/.test(go.body[1]), go.rd.intent + ' | ' + go.body[1]);
+  check('and she does not move on it', rec.port === portBefore && rec.order === orderBefore);
+  check('the refusal still carries her report', go.body[2] === F.report(G, rec, G.t));
+  /* A work loop of her own to stand down from, so "she did not stop" is
+   * a real check and not a missing field. */
+  var work = { stopAfter: undefined };
+  rec.work = work;
+  var sd = letterFor('stand down');
+  rec.work = null;
+  check('standing down by letter is refused too', sd.rd.intent === 'order.recall' && /Orders by the set/.test(sd.body[1]) && work.stopAfter === undefined, sd.rd.intent + ' | ' + sd.body[1]);
+  rec.order = { toName: 'Somewhere Else' };
+  var aw = letterFor('what is in demand');
+  check('under way, by letter: no board to read', /Under way for Somewhere Else\. No board/.test(aw.body[1]), aw.body[1]);
+  rec.order = null;
+  var due = G.ftl.outbox[0].due;
+  G.t = due + 1;
+  Radio.update(G, G.sys, G.t, { now: 0 });
+  check('and the letter arrives as written', Radio.inbox(G).some(function (L) { return L.kind === 'reply' && /^Ada Vance: "(Short of |Nobody at )/.test(L.body[1] || ''); }));
+})();
+
 K.done();

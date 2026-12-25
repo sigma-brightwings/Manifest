@@ -2222,6 +2222,37 @@
     hits.sort(function (a, b) { return (b.at - a.at) || (a.key < b.key ? -1 : 1); });
     return { ok: true, code: code, entry: hits[0], others: hits.slice(1) };
   }
+  /* A LETTER TO YOUR OWN SHIP ANSWERS WHAT IT ASKED (2026-12-24). Until
+   * today every letter to her came back as her status report, whatever it
+   * said: "what is in demand" by mail got "Alongside Harrow, all secure"
+   * while the same line on a live call read you her board (found by the
+   * review of the radio's market questions; Astra: "fix the radio mail to
+   * own ships"). So a question gets what shipReply would say, composed now
+   * like every other letter (rule 10) — her board as it stands when you
+   * write, which is what a letter is.
+   *
+   * ORDERS DO NOT GO BY LETTER. shipReply carries an order out the moment
+   * it is read and says "alongside in 3 h"; in a letter that line would
+   * arrive hours late, about a run already half done, and a reload between
+   * sending and delivery would have moved her before the letter that told
+   * her to went out. She says so and points at the set (refusals carry
+   * reasons). Anything else — a greeting, thanks, a line she did not
+   * follow — gets her report, as before. */
+  var LETTER_ANSWERS = { news: 1, war: 1, place: 1, person: 1, price: 1, demand: 1, supply: 1, traffic: 1 };
+  function ownLetter(G, rec, st, rd, t) {
+    var F = Flt();
+    if (!F) return ['All secure.'];
+    var report = F.report(G, rec, t), intent = rd && rd.intent;
+    if (intent && intent.indexOf('order.') === 0 && intent !== 'order.report') {
+      var p = F.pilotOf ? F.pilotOf(rec) : null, who = p ? p.name : 'The deck';
+      return [who + ': "Orders by the set, not by letter: a letter is hours old when it reaches me. Call me and I will act on it."', report];
+    }
+    if (!intent || !LETTER_ANSWERS[intent]) return [report];
+    var call = { kind: 'ship', id: rec.id, star: (st && st.id) || rec.star || hereId(G) };
+    call.sys = sysAt(G, call.star);
+    return shipReply(G, call, rd, t).lines;
+  }
+
   /* `rd` is the read the player was shown and confirmed; the reply is
    * composed from it NOW and posted later, so a reload — with or without
    * the model — delivers the same letter (rule 10). The outbox entry keeps
@@ -2233,7 +2264,7 @@
       due = t + mailDelay(G, st);
       letter = { id: 'reg|' + rec.id + '|' + seq, t: due, from: (F && F.pilotOf && F.pilotOf(rec) ? F.pilotOf(rec).name : 'The deck') + ', "' + rec.name + '"',
                  place: (rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : ''), subject: 'Re: your message',
-                 body: ['You wrote: "' + text + '"', F ? F.report(G, rec, t) : 'All secure.'], kind: 'reply' };
+                 body: ['You wrote: "' + text + '"'].concat(ownLetter(G, rec, st, rd, t)), kind: 'reply' };
     } else {
       var e = target.entry, st2 = starOf(G, e.star), rg = regard(G, e);
       due = t + mailDelay(G, st2);
