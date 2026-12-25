@@ -242,6 +242,48 @@ control." They are now yours to work.
   them; an older save has them open.
 - **Tests:** `test/wingfold.test.js` (60 checks), in the ships group.
 
+### Added (2026-12-24, a fleet room on every ship)
+
+Astra: "And there should be a room on board any ship from which fleet
+management can be performed." And of the hulls with no space for one:
+"Console on small ships."
+
+- **Seventeen hulls have a fleet room:** every medium, large and extra large
+  hull but two. It is off the passage on the main deck, with a desk, a plot
+  of the system and a chair. Get up (`O`), walk in, press `E`.
+- **Six have a console in the cockpit wall instead,** beside the pilot's
+  seat: the Talon, Wren, Bollard and Lance, which have no room to give, the
+  Capital, whose decks have no free space, and the Carrier until her command
+  section is built.
+- **The Sump and the Heavy Tug give the room up to a turret.** With one fitted
+  the room would cost either her hold, so the console goes in the cockpit.
+- **It gives real orders.** Pick a ship, then what she should do: go to a
+  port (with how long it takes and what it burns), go to work on a body and
+  sell or keep what she cuts, or stop working. Until now that took being
+  docked with the yard's FLEET tab open, or a call on the FTL radio. An order
+  that cannot be given says why.
+- **Only for ships in the system you are in.** One at another star is listed
+  and says to use the FTL radio, so this does not go round the radio. The rule
+  is one function, `FleetDesk.reach`. A ship you called to you by letter, and
+  now holding station, can be sent on from the desk.
+- **F5 → FLEET** stays readable from anywhere. In the seat of a ship with the
+  cockpit console it is live, with the arrow keys and `Enter` (`W` and `S`
+  are still the throttle). On a ship with a room it says where the room is.
+- **It costs her nothing.** The room is only kept if every other room, way
+  between decks and thing to use is still there and no smaller, and her ramp
+  is unchanged. Full size is tried first, then smaller, then the other side. A
+  hull with one free space and a survey instrument has one seat for both:
+  `Tab` changes from the survey to the fleet.
+- **Cost:** nothing per frame but the furniture's own faces, in the mesh her
+  other consoles are in. Finding the space is done once for each layout and
+  remembered. The order list is worked out once a second while it is open.
+- **For whoever builds the Carrier's plot room:** any `station` item with the
+  role `fleet` opens the desk. Take `carrier` out of `FLEET_COCKPIT`
+  (shipdeck.js) when hers is in.
+- **Saves:** nothing is saved, and nothing changes. An older career has the
+  room the next time she is boarded.
+- **Tests:** `test/fleetdesk.test.js`, in the ships group.
+
 ### Changed (2026-12-24, every ship can see field lines)
 
 Astra: "a ship would by definition have a magnetometer on it. It would need it
