@@ -7201,7 +7201,20 @@
      * starts down: made up over the whole leg, a Carrier was still 60 m short
      * at the corner and her bow came down on the sill (2026-12-25). */
     var k = back * (leg < 2 ? 1 : 1 - (typeof lev === 'number' ? lev : u)) / ol;
-    return { x: ox * k, y: oy * k, z: oz * k };
+    var hb = { x: ox * k, y: oy * k, z: oz * k };
+    /* LEVEL THROUGH A DOOR IN A TILTED WALL (2026-12-25). The Syndicate yards'
+     * throats lean, and the way in to them comes down at 22 degrees to the
+     * stand. A long hull lies level on it, so her bow was in the doorway while
+     * the rest of her was still high, and it took the top of the frame with
+     * it: the Carrier for up to 3 s at yards of 1.8 to 3 km, which have the
+     * room (measured, every 100 m of radius). She is down at her stand's
+     * height by the threshold and goes in along the floor. */
+    if (typeof lev !== 'number' && Math.abs(oz) > 1e-6 * ol && Math.abs(Math.asin(oz / ol)) < DIVE_MIN && path[3]) {
+      var a = path[leg], b = path[leg + 1], r = port.radius || 1;
+      var over = (path[3].z - (a.z + (b.z - a.z) * u)) * r - hb.z;
+      hb.z += over * (leg < 1 ? u : 1);
+    }
+    return hb;
   }
   /* arrivalPose for THIS ship: the same rail, carried her stand height up
    * off it the whole way, so the hand-over to the berth (dockShip, then
@@ -8098,12 +8111,15 @@
   }
 
   /* The rail walked: where she is every PLAN_DT, on the arrival's clock. */
-  function railWalk(port, berth) {
+  function railWalk(port, berth, hull) {
     var path = arrivalPath(port, berth), LEGS = legsFor(port, berth);
     if (!path || path.length < LEGS.length) return null;
     var tot = arrivalTotal(port, berth), n = Math.ceil(tot / PLAN_DT), pts = [];
     for (var i = 0; i <= n; i++) {
       var q = railPoint(port, path, LEGS, Math.min(tot, i * PLAN_DT));
+      /* Where a long hull is, which outside the doors is not on the rail itself. */
+      var hb = hull ? holdBack(port, berth, hull, q.leg, q.u, q.lev) : null, R0 = port.radius || 1;
+      if (hb) q.loc = { x: q.loc.x + hb.x / R0, y: q.loc.y + hb.y / R0, z: q.loc.z + hb.z / R0 };
       pts.push({ p: q.loc, car: q.ride === 'ride' && !path.carriage, on: !!q.ride && q.ride !== 'drive' && q.ride !== 'wait' && !path.carriage, face: q.face });
     }
     return { pts: pts, tot: tot, path: path, LEGS: LEGS };
@@ -8164,7 +8180,7 @@
   }
   function makeRailPlan(port, berth, out, hull, role) {
     var Gen = global.Gen, R = global.Render, r = port.radius || 1;
-    var walk = railWalk(port, berth);
+    var walk = railWalk(port, berth, hull);
     if (!walk) return null;
     var f = berthFacing(LEVEL_BASIS, Gen.berthOffset(port, berth));
     /* A berth with no level facing (a fixture's) has nothing to turn to. */
@@ -8193,14 +8209,21 @@
       var tilt = function (q) { return flip ? -q.p : q.p; };
       var plan = { a0: facing, turns: [], tot: tot, hits: 0 };
       if (flip) plan.backsIn = true;
-      /* How many of nine looks through turn `q` have her in the metal. */
-      function touches(q) {
+      /* How many of nine looks through turn `q` have her in the metal. A
+       * Carrier is 20 s coming about, and nine looks at that stepped over a
+       * second and a half of her bow in a wall (2026-12-25). So a place that
+       * passes is looked at again between them, half a second apart, and those
+       * count for what they are. `most`: no worse than this is of interest. */
+      function touches(q, most) {
         if (!solid) return 0;
-        var n = 0;
-        for (var k = 0; k <= 8; k++) {
-          var t = q.at + (k / 8 - 0.5) * q.dur, i = look(t), hd = planHeading(plan, t), a = hd.a;
-          if (acrossBore(i, a) || outlineHits(role, pts[i].p, a, hull, r, doors, hd.p)) n++;
+        var n = 0, fine = Math.ceil(q.dur / 8 / 0.5);
+        function look1(t) {
+          var i = look(t), hd = planHeading(plan, t);
+          return acrossBore(i, hd.a) || outlineHits(role, pts[i].p, hd.a, hull, r, doors, hd.p);
         }
+        for (var k = 0; k <= 8 && n <= most; k++) if (look1(q.at + (k / 8 - 0.5) * q.dur)) n++;
+        if (n) return n;
+        for (k = 1; k < 8 * fine && n <= most; k++) if (k % fine && look1(q.at + (k / (8 * fine) - 0.5) * q.dur)) n += 1 / fine;
         return n;
       }
       /* Put a turn in the plan at the first of `places` where it is clear,
@@ -8210,7 +8233,7 @@
         plan.turns.push(q);
         for (var i = 0; i < places.length; i++) {
           q.at = Math.max(dur / 2, Math.min((end || tot) - dur / 2, places[i]));
-          var n = touches(q);
+          var n = touches(q, best);
           if (!n) { best = 0; bestAt = q.at; q.hits = 0; break; }
           /* None of them clear: rather off a lift's car than on it. */
           var onCar = 0;
@@ -8286,7 +8309,7 @@
           if (upE) stop += dE / 4;
           var roll = Math.min(TURN_COAST, dE * Math.max(0.15, Math.min(0.45, 1 - (tot - stop) / dE)));
           var mE = stop - roll + dE / 2, spots = [mE, mE + dE / 4];
-          for (i = 1; i <= 8; i++) spots.push(mE - dE * i / 8);
+          for (i = 1; i <= 16; i++) spots.push(mE - dE * i / 16);
           place(byE, upE, dE, spots, Math.max(tot, stop - roll + dE));
           plan.endHits = plan.turns[plan.turns.length - 1].hits;
           plan.standTurn = dE;
@@ -8364,7 +8387,7 @@
     var key = [port.id, role, port.radius, berth, Math.round(hull.l * 1000), Math.round(hull.w * 1000)].join('|');
     if (RAIL_CLEAR[key] !== undefined) return RAIL_CLEAR[key];
     if (++railClearCount > 400) { RAIL_CLEAR = {}; railClearCount = 1; }
-    var walk = railWalk(port, berth), ok = true;
+    var walk = railWalk(port, berth, hull), ok = true;
     if (walk) {
       var doors = railDoors(port, berth, walk.path), from = 0;
       /* From the threshold in: outside it she is in open space. */
@@ -8504,11 +8527,14 @@
    * Leviathan). Null where neither has room, and the berth stays where it was.
    * A function of the model and the station's size alone, so nothing is saved
    * and a docked ship is stood aside the next time she is looked at. */
-  var LAY_HULLS = [{ w: 0.072, h: 0.063, l: 0.164, rise: 0 }, { w: 0.054, h: 0.025, l: 0.080, rise: 0 }];
+  /* `rise`: the middle of her over her stand. Asked at 0, a place under the
+   * overhang of a wall looked clear, and at a large spine of 2 km every heavy
+   * hull was parked with her nose in one (2026-12-25). */
+  var LAY_HULLS = [{ w: 0.072, h: 0.069, l: 0.164, rise: 0.028 }, { w: 0.054, h: 0.025, l: 0.080, rise: 0.006 }];
   var LAY_LANE = 0.0305;           // km each side of the way through: the Tanker's 41 m and 10 m clear
   var LAY_STOP = 0.042;            // and round the stop in the middle, where a ship may turn: her corners and 10 m
   var LAY_MAX = 0.34, LAY_STEP = 0.01;   // km from the middle
-  var LAY_LONGEST = { w: 0.098, h: 0.100, l: 0.300, rise: 0 };   // the Carrier: too long to be planned for, not to be shut out
+  var LAY_LONGEST = { w: 0.098, h: 0.100, l: 0.300, rise: 0.04 };   // the Carrier: too long to be planned for, not to be shut out
   var LAY_TRIES = 8;
   var LAY_STEP_DOWN = 0.012;       // km up or down from the middle's deck: a step, not another floor
   var LAY = {}, layCount = 0;
@@ -8661,7 +8687,7 @@
     /* Could the longest hull ride in to the middle? (LAY is empty here, so
      * this asks about the berth where it always was.) */
     LAY[key] = null;
-    var longFits = railClears(port, i, LAY_LONGEST), second = null, tries = 0;
+    var longFits = railClears(port, i, LAY_LONGEST), bigFits = railClears(port, i, LAY_HULLS[0]), second = null, tries = 0;
     delete LAY[key];
     forgetRail(port, i, role);
     yield 0;
@@ -8695,7 +8721,10 @@
         var place = { x: at.x - st.x, y: at.y - st.y, z: at.z - st.z, km: d, hull: hi };
         forgetRail(port, i, role);
         LAY[key] = place;
-        var ok = railClears(port, i, H), longToo = ok && (!longFits || railClears(port, i, LAY_LONGEST));
+        /* Too tight for the big ones to turn about in is one thing, and they
+         * may stand there; with their noses in its wall they may not, where
+         * they could have stood in the middle. */
+        var ok = railClears(port, i, H) && (!hi || !bigFits || railClears(port, i, LAY_HULLS[0])), longToo = ok && (!longFits || railClears(port, i, LAY_LONGEST));
         delete LAY[key];
         forgetRail(port, i, role);
         if (longToo) return place;

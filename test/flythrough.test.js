@@ -18,7 +18,9 @@
  *   2. every L and XL hull is given a berth marked L that opens on to space;
  *   3. her feet are on a floor, a lift or a stand wherever she is set down;
  *   4. her thrusters push the way she is speeding up, and brake her;
- *   5. put down by hand, a Carrier has the room round the outline a Talon has.
+ *   5. put down by hand, a Carrier has the room round the outline a Talon has;
+ *   6. a long hull goes in at a tilted doorway level, and comes about inside
+ *      without her bow going through a wall.
  */
 'use strict';
 ['vec3', 'rng', 'slipspace', 'kepler', 'mining', 'economy', 'generate', 'galaxy', 'sim', 'combat', 'hulls']
@@ -240,6 +242,46 @@ console.log('--- how far off the outline she may be put down ---');
   const bad = room.filter(function (q) { return !q.ok; });
   check('30 m to one side of it is on it for every hull, and 50 m is not', room.length > 16 && !bad.length,
         room.length + ' landings' + (bad.length ? ': ' + bad.slice(0, 6).map(function (q) { return q.tag; }).join(', ') : ''));
+}
+
+/* ---- 6. THE LONG ONES ----------------------------------------------------- */
+console.log('--- the longest hulls, in and out ---');
+/* The Syndicate yards' doorways lean, and the way in came down through them at
+ * 22 degrees: her bow was in the doorway with the rest of her still high, and
+ * the Carrier took the top of the frame at every yard from 1.8 km to 3. In the
+ * spines and cylinders she was a second or eight in a wall, coming about: the
+ * turn was looked at every two seconds, and from where a short ship would be. */
+{
+  const sys = stations[0].sys, touch = [];
+  const base = sys.ports.filter(function (p) { return !p.surface && !p.seaPlatform && p.docking && !/carrier|crawler|milfuel/.test(R.portRole(p)); })[0];
+  let rides = 0;
+  [['yard-syn-s', [1.9, 2.1, 2.5]], ['yard-syn-m', [1.9, 2.1, 2.5]], ['yard-syn-l', [1.9, 2.1, 2.7]],
+   ['spine-m', [1.97, 2.79]], ['spine-l', [2, 2.52]], ['cylinder-m', [2, 2.24]]].forEach(function (d) {
+    R.assignPort(R.portRole(base), d[0]);
+    d[1].forEach(function (r) {
+      const p = Object.assign({}, base, { radius: r, id: d[0] + r, dockCaptureRadius: r * 4 }), basis = Sim.portBasis(p, sys, 0);
+      ['carrier', 'crawler', 'capital'].forEach(function (id) {
+        const ship = shipOf(id);
+        if (!Sim.berthFitsHull(ship, p)) return;
+        const b = Sim.assignBerth(ship, p), h = Sim.railHull(ship, p), ap = Gen.berthApertures(p, b);
+        if (Gen.berthRoute(p, b)) { touch.push(id + ' at ' + d[0] + ' ' + r + ' not in an L berth'); return; }
+        [false, true].forEach(function (out) {
+          const tot = out ? Sim.arrivalTotal(p, b) : Sim.arrivalRideTime(ship, p, b);
+          let hits = 0;
+          rides++;
+          for (let t = 0; t <= tot; t += 0.25) {
+            const q = Sim.shipArrivalPose(ship, p, sys, 0, b, t, out, true), c = V.sub(q.pos, basis.entrance.pos);
+            if (Math.abs(V.dot(q.fwd, basis.up)) > 0.5) continue;
+            if (Sim.outlineHits(d[0], { x: V.dot(c, basis.east) / r, y: V.dot(c, basis.north) / r, z: V.dot(c, basis.up) / r },
+                                Math.atan2(V.dot(q.fwd, basis.north), V.dot(q.fwd, basis.east)), { w: h.w, h: h.h, l: h.l, rise: 0 }, r,
+                                { open: 1, inner: 1, berthMid: ap && ap.mid })) hits++;
+          }
+          if (hits > 1) touch.push(id + ' at ' + d[0] + ' ' + r + (out ? ' out ' : ' in ') + hits / 4 + ' s');
+        });
+      });
+    });
+  });
+  check('none of them touches the station', rides >= 80 && !touch.length, rides + ' rides' + (touch.length ? ': ' + touch.join(', ') : ''));
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

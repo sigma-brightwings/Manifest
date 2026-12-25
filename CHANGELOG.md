@@ -76,15 +76,19 @@ not touch its doorway.
   the way in. She now has 2 m or more to spare all round, at all three sizes of
   navy yard, in and out. About one navy yard in seven was smaller than this.
 - Every other station, and every larger yard, is the size it was, and nothing
-  else in a seed moves. The Syndicate's yards have the same trouble under about
-  2.6 km and are as they were.
+  else in a seed moves. The Syndicate's yards are the size they were; the
+  Carrier still touches the walls of those under about 1.7 km.
 
 **Tests:** `test/navyyard.test.js`, in the berths group. `test/universe-pin.test.js`
 lists a yard grown this way and passes it only if nothing else about it moved.
 
 **Saves:** a career docked at one of these yards is still in her berth. The
-yard is up to 390 m bigger on every side, so a ship saved floating that close
-to its wall may load inside it, and should be flown out by its doors.
+yard is up to 390 m bigger on every side, so a ship saved floating close beside
+one, and anyone adrift there, is put back at the same place by the bigger yard,
+that much further out, with the same speed against it. Without that a ship saved
+near its wall could load inside it. A save now notes which least size it was
+made with (`navyYardMin`), so nobody is moved twice; older saves load as
+before.
 
 ### Changed (2026-12-25, a ship flies herself through a station)
 
@@ -132,6 +136,15 @@ flying straight into the L berth.
   two halves of a slatted door meet, their closing edges stayed behind when it
   opened: two strips the height of the door, down the middle of it. They go
   with the door now.
+- **The longest hulls go in clear of the walls.** A Syndicate yard's doorway
+  leans, and the way in came down through it at 22 degrees, so a long ship had
+  her bow in the frame while the rest of her was still high. She is down at her
+  berth's height before the door now and goes in level. She also looks for the
+  room to come about every half second instead of every two, from where she
+  really is, and no heavy hull is stood aside with her nose under an overhang,
+  as the big ones were at spines of some sizes. Of the Syndicate yards of four
+  galaxies the Carrier touched 38 of 240; she still touches 16, all under
+  1.7 km, which are too small for her.
 - **A ride takes about as long as it did** at most stations. The longest are at
   the large cylinder, 144 s where it was 124, and the large skimmer, 128 where
   it was 112.
