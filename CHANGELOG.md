@@ -130,11 +130,10 @@ build with a ship under a "come to me" order is not supported.
 
 ### Added (2026-12-24, a test: the FTL radio as mail that writes back)
 
-Off by default. Astra, on making the radio "less like talking to an old
-Sierra game": "light is really really slow, at like interstellar distances.
-So even an FTL radio would take a few seconds to a minute or more to get a
-response. And it's supposed to be more like an email terminal than an actual
-like radio, right?"
+Off by default. Astra's design: the FTL radio works as an email terminal, not
+a live radio. Even FTL is slow between the stars, so an answer takes from a few
+seconds to a minute or more, and it should not read like an old adventure
+game's parser.
 
 - Options has a new row, **FTL radio replies (test)**, with three settings:
   live calls as they have been; mail with a delay; and the same mail with a

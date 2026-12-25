@@ -1,13 +1,10 @@
 /* radiowriter.js — the half of the FTL radio that writes like a person
  * (2026-12-24). A TEST, off by default: Options, "FTL radio replies".
  *
- * Astra, 2026-12-24: "where are we on making the FTL radio LLM like less
- * like talking to an old Sierra game?", and, to a small model writing the
- * replies: "Yes. But like if you think about it, it's an FTL radio, but
- * you're still like light is really really slow, at like interstellar
- * distances. So even an FTL radio would take a few seconds to a minute or
- * more to get a response. And it's supposed to be more like an email
- * terminal than an actual like radio, right?"
+ * Astra's design, 2026-12-24: the radio should not read like an old
+ * adventure game's parser, and a small model may write the replies. It is an
+ * email terminal more than a radio: even FTL is slow over interstellar
+ * distances, so an answer takes from a few seconds to a minute or more.
  *
  * So the radio became mail (radio.js, MAIL MODE), and the model writes
  * while the message is under way, which is the one place in the game where

@@ -1734,11 +1734,10 @@
   /* =========================================================================
    * MAIL MODE (2026-12-24) — a TEST, off by default
    * =========================================================================
-   * Astra, 2026-12-24, on the replies being "less like talking to an old
-   * Sierra game": "light is really really slow, at like interstellar
-   * distances. So even an FTL radio would take a few seconds to a minute or
-   * more to get a response. And it's supposed to be more like an email
-   * terminal than an actual like radio, right?"
+   * Astra's design, 2026-12-24: the FTL radio is an email terminal more than
+   * a radio. Even FTL is slow over interstellar distances, so an answer takes
+   * from a few seconds to a minute or more, and the replies should not read
+   * like an old adventure game's parser.
    *
    * REPLIES says how the far end answers (Options, "FTL radio replies"):
    *   0  as it has been: a live call, answered at once
@@ -1755,15 +1754,15 @@
    * letter on its way delivers it.
    *
    * THE DELAY. Seconds, not the hour a hop the com-sats and registration
-   * letters take: this is the test's reading of "a few seconds to a minute
-   * or more". Measured on kawartha (2026-12-24): stars are 3.9 to 141 ly
+   * letters take: this is the test's reading of a few seconds to a minute
+   * or more. Measured on kawartha (2026-12-24): stars are 3.9 to 141 ly
    * apart, median 62, and the nearest settled neighbours 5 to 8. At a
    * quarter of a second a light year each way that is about 3 s of crossing
    * to a neighbour, 31 s to a middling star and 70 s right across, and
    * somebody has to read it and type.
-   * Under your own star there is no distance to cross. Astra, the same day:
-   * "if you have only a basic radio, then if it's in system, you'll get
-   * pretty instant reply": NEAR_S there and back, reading it included.
+   * Under your own star there is no distance to cross. Astra's rule, the
+   * same day: inside your own system even the basic radio is near instant.
+   * NEAR_S there and back, reading it included.
    * All of it is shipLag's rule (NEAR_S, LINK_S, LY_S, above, and the
    * speed of the set you send on), so a letter to anybody and an order to
    * your own ship take the same time. */
