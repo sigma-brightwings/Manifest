@@ -171,39 +171,47 @@ control." They are now yours to work.
   them; an older save has them open.
 - **Tests:** `test/wingfold.test.js` (60 checks), in the ships group.
 
-### Fixed (2026-12-24, the station berths test finishes, and looks at every station again)
+### Added (2026-12-24, a fleet room on every ship)
 
-Astra: "the station berths test may not ever finish, probably because we've
-made a bunch of changes to the way station berths work. But we haven't
-actually changed the tests for it." Both halves were so. Nothing in the game
-changes here; this is `test/berths.test.js` only.
+Astra: "And there should be a room on board any ship from which fleet
+management can be performed." And of the hulls with no space for one:
+"Console on small ships."
 
-- **Why it never finished.** It was not stuck. It walked all 63 station models
-  once for each of its questions, and built every one again each time, about
-  twenty times over. It asks every question of one model now, lets that
-  model go and builds the next. It takes about six minutes where
-  it had passed ninety, and about three and a half once stations build
-  quickly again (the floor grid, its own change).
-- **Three checks had gone blind.** They borrow a station from a made-up
-  system and put each model on it as an "orbital" station, but the ones they
-  borrow have been shipyards and a highport since the station kinds were
-  split in September. So "the way in, at every modelled station", "no station
-  flies its own arrival into a wall" and the way out of a berth measured one
-  station 63 times and passed. Every kind wears the model now, and a check
-  that is handed the wrong station fails.
-- **The way in is walked at every straight throat**, not only at the bay a
-  courier would be given, and the blast door check tries a door at every
-  model (30 of the 63 were passed over).
-- **Your own hulls are measured at their own length.** The test still had
-  every hull at 25 m. All 23 are now tried at every model and size, up to the
-  300 m Carrier. Each is given a bay that takes her; only the Carrier is ever
-  too big, at 19 models at the smallest stations, where the port says so.
-- **One fault found, not mended here.** At the Syndicate's large yard, at the
-  very smallest size a station comes in (1.26 km), a Carrier is cleared to
-  dock and then given a small bay. The port asks only whether the bay's box
-  takes her, and the berth picker also wants room round her, which she misses
-  by centimetres. The test names it, so a second one fails.
-- **Saves:** unaffected.
+- **Seventeen hulls have a fleet room:** every medium, large and extra large
+  hull but two. It is off the passage on the main deck, with a desk, a plot
+  of the system and a chair. Get up (`O`), walk in, press `E`.
+- **Six have a console in the cockpit wall instead,** beside the pilot's
+  seat: the Talon, Wren, Bollard and Lance, which have no room to give, the
+  Capital, whose decks have no free space, and the Carrier until her command
+  section is built.
+- **The Sump and the Heavy Tug give the room up to a turret.** With one fitted
+  the room would cost either her hold, so the console goes in the cockpit.
+- **It gives real orders.** Pick a ship, then what she should do: go to a
+  port (with how long it takes and what it burns), go to work on a body and
+  sell or keep what she cuts, or stop working. Until now that took being
+  docked with the yard's FLEET tab open, or a call on the FTL radio. An order
+  that cannot be given says why.
+- **Only for ships in the system you are in.** One at another star is listed
+  and says to use the FTL radio, so this does not go round the radio. The rule
+  is one function, `FleetDesk.reach`. A ship you called to you by letter, and
+  now holding station, can be sent on from the desk.
+- **F5 → FLEET** stays readable from anywhere. In the seat of a ship with the
+  cockpit console it is live, with the arrow keys and `Enter` (`W` and `S`
+  are still the throttle). On a ship with a room it says where the room is.
+- **It costs her nothing.** The room is only kept if every other room, way
+  between decks and thing to use is still there and no smaller, and her ramp
+  is unchanged. Full size is tried first, then smaller, then the other side. A
+  hull with one free space and a survey instrument has one seat for both:
+  `Tab` changes from the survey to the fleet.
+- **Cost:** nothing per frame but the furniture's own faces, in the mesh her
+  other consoles are in. Finding the space is done once for each layout and
+  remembered. The order list is worked out once a second while it is open.
+- **For whoever builds the Carrier's plot room:** any `station` item with the
+  role `fleet` opens the desk. Take `carrier` out of `FLEET_COCKPIT`
+  (shipdeck.js) when hers is in.
+- **Saves:** nothing is saved, and nothing changes. An older career has the
+  room the next time she is boarded.
+- **Tests:** `test/fleetdesk.test.js`, in the ships group.
 
 ### Changed (2026-12-24, every ship can see field lines)
 
@@ -253,6 +261,39 @@ polar orbits", are "things that the player should be able to control."
   magnetometer; the lines do not (next entry up). The aurorae need nothing,
   as before. (`src/fieldlines.js`, `main.js drawFieldChart`)
 
+### Fixed (2026-12-24, the station berths test finishes, and looks at every station again)
+
+Astra: "the station berths test may not ever finish, probably because we've
+made a bunch of changes to the way station berths work. But we haven't
+actually changed the tests for it." Both halves were so. Nothing in the game
+changes here; this is `test/berths.test.js` only.
+
+- **Why it never finished.** It was not stuck. It walked all 63 station models
+  once for each of its questions, and built every one again each time, about
+  twenty times over. It asks every question of one model now, lets that
+  model go and builds the next. It takes about six minutes where
+  it had passed ninety, and about three and a half once stations build
+  quickly again (the floor grid, its own change).
+- **Three checks had gone blind.** They borrow a station from a made-up
+  system and put each model on it as an "orbital" station, but the ones they
+  borrow have been shipyards and a highport since the station kinds were
+  split in September. So "the way in, at every modelled station", "no station
+  flies its own arrival into a wall" and the way out of a berth measured one
+  station 63 times and passed. Every kind wears the model now, and a check
+  that is handed the wrong station fails.
+- **The way in is walked at every straight throat**, not only at the bay a
+  courier would be given, and the blast door check tries a door at every
+  model (30 of the 63 were passed over).
+- **Your own hulls are measured at their own length.** The test still had
+  every hull at 25 m. All 23 are now tried at every model and size, up to the
+  300 m Carrier. Each is given a bay that takes her; only the Carrier is ever
+  too big, at 19 models at the smallest stations, where the port says so.
+- **One fault found, not mended here.** At the Syndicate's large yard, at the
+  very smallest size a station comes in (1.26 km), a Carrier is cleared to
+  dock and then given a small bay. The port asks only whether the bay's box
+  takes her, and the berth picker also wants room round her, which she misses
+  by centimetres. The test names it, so a second one fails.
+- **Saves:** unaffected.
 ### Fixed (2026-12-24, field lines on a switch)
 
 - Lines going round the back of a magnetic star were cut off a couple of
@@ -513,6 +554,21 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 - Nothing new is saved. A load puts you in the pilot's seat, as before.
 - **Survive, and the save version is unchanged.** Nothing saved is touched
   and no seed changes.
+
+### Added (2026-12-24, a warning when Windows picks the slow graphics chip)
+
+Astra: "for the game launcher, can we force the RX 540 to be used?"
+
+- **The desktop build tells you when it is on the wrong card.** It already
+  asks Windows for the faster one, but Windows has the last word and never
+  said which it gave. Now, if Manifest finds itself on the Intel chip in a
+  computer that also has an AMD or NVIDIA card, a box says so as the game
+  opens, gives the three steps that put it right, and has a button to the
+  Windows page where you do it. "Don't tell me again" is remembered. A
+  computer with only an Intel chip never sees it. (`electron/gpu-check.js`)
+- **The developer's launcher names the card it is on**, with the same
+  button when it is the wrong one.
+- Saves are untouched. Not yet seen on a real two-card computer.
 
 ### Added (2026-12-23, more to ask over the FTL radio)
 

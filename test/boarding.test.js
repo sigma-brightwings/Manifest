@@ -176,7 +176,10 @@ console.log('--- each ship her own size ---');
     var aft = function (p) { return Math.min.apply(null, p.rooms.map(function (r) { return r.z0; })); };
     var m0 = (a0[2] + aft(d0.plan)) / (L0 * 1000), m1 = (a1[2] + aft(d1.plan)) / (L0 * 3000);
     if (m1 < m0 - 1e-6) bad.push(id + ' aft ' + m1.toFixed(3) + ' past ' + m0.toFixed(3));
-    var kinds = function (p) { return p.rooms.map(function (r) { return r.kind; }).sort().join(','); };
+    /* All but the fleet room (2026-12-24): it is only ever where it costs
+     * nothing, and on a Leviathan three times her length it would cost her
+     * the longer hold, so her master runs his fleet from the cockpit. */
+    var kinds = function (p) { return p.rooms.map(function (r) { return r.kind; }).filter(function (k) { return k !== 'fleet'; }).sort().join(','); };
     if (kinds(d0.plan) !== kinds(d1.plan)) bad.push(id + ' rooms differ');
     var hold = function (p) { var r = SD.roomByKind(p, 'cargo') || SD.roomByKind(p, 'passage'); return r.z1 - r.z0; };
     if (hold(d1.plan) > hold(d0.plan) + 1) longer++;
