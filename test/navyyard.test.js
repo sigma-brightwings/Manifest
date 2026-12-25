@@ -12,7 +12,9 @@
  *   2. at that size and up, each of the three yards takes the Carrier, the
  *      Crawler and the Capital in and out clear of it, 2 m to spare all round;
  *   3. what is drawn from the size follows it: berths, doors, the outline, and
- *      a Carrier docked there in an older save.
+ *      a Carrier docked there in an older save;
+ *   4. a ship an older save has close beside one that grew, or inside it, is
+ *      put back at the same place by it, clear of the metal, once.
  */
 'use strict';
 ['vec3', 'rng', 'slipspace', 'kepler', 'mining', 'economy', 'generate', 'galaxy', 'sim', 'combat', 'hulls']
@@ -101,6 +103,75 @@ check('and none of them comes within 2 m of the doorway or the walls', !touch.le
 check('with a doorway of its own to open', !doors.length, doors.join(', '));
 check('an outline at it to land on', !marks.length, marks.join(', '));
 check('and the clamps hold her on her stand there', !docked.length, docked.join(', '));
+
+/* ---- 4. BESIDE ONE THAT GREW --------------------------------------------- */
+console.log('--- a save made beside one that has grown since ---');
+{
+  ['outside', 'scars'].forEach(function (m) { require('../src/' + m + '.js'); });
+  const Galaxy = require('../src/galaxy.js'), Save = require('../src/save.js');
+  const grown = [], T = 5000;
+  ['kawartha', 'beaverton'].forEach(function (seed) {
+    const gal = Galaxy.build(seed);
+    gal.stars.forEach(function (star) {
+      if (grown.length >= 4) return;
+      const sy = Gen.generateSystem(star.seed, Galaxy.systemOpts(gal, star));
+      sy.ports.forEach(function (p) { if (p.dealtRadius) grown.push({ seed: seed, gal: gal, star: star, sys: sy, p: p }); });
+    });
+  });
+  check('there are yards that grew', grown.length >= 3, grown.map(function (g) { return g.p.name + ' ' + g.p.dealtRadius.toFixed(2); }).join(', '));
+  const career = function (g) {
+    const sh = shipOf('talon');
+    sh.cargo = {}; sh.credits = 0; sh.fittings = [];
+    Combat.initShip(sh); Sim.refreshShip(sh);
+    return { seed: g.seed, t: T, here: g.star, sys: g.sys, galaxy: g.gal, ship: sh, visited: {}, charted: {}, standing: {}, surveys: {}, missions: [] };
+  };
+  const inWall = [], moved = [], speed = [], twice = [], far = [], pods = [], docks = [];
+  let looked = 0, wereWall = 0;
+  grown.forEach(function (g) {
+    const p = g.p, was = p.dealtRadius, bs = Sim.bodyState(p, g.sys, T), model = R.portModelFor(p);
+    const load = function (pos, min, extra) {
+      const G = career(g);
+      G.ship.pos = pos; G.ship.vel = V.add(bs.vel, { x: 0.004, y: -0.002, z: 0.001 });
+      if (extra) extra(G);
+      const data = JSON.parse(JSON.stringify(Save.snapshot(G)));
+      if (min === undefined) delete data.navyYardMin; else data.navyYardMin = min;
+      const G2 = career(g);
+      Save.restore(G2, data, {});
+      return G2;
+    };
+    const old = Object.assign({}, p, { radius: was, id: p.id + '-as-dealt' });
+    R.assignPort(R.portRole(old), model);
+    g.sys.byId[old.id] = old;
+    for (let i = 0; i < 260; i++) {
+      /* All round it, from its middle to past the wall it has now. */
+      const z = 1 - 2 * ((i * 0.618034) % 1), a = i * 2.39996, h = Math.sqrt(1 - z * z), d = was * (0.15 + 1.25 * ((i * 0.7548) % 1));
+      const off = { x: Math.cos(a) * h * d, y: Math.sin(a) * h * d, z: z * d }, pos = V.add(bs.pos, off);
+      if (R.portModelFor(old) !== model || Sim.stationSolidAt(old, pos, g.sys, T) === R.SOLID_WALL) continue;
+      looked++;
+      if (Sim.stationSolidAt(p, pos, g.sys, T) === R.SOLID_WALL) wereWall++;
+      const s2 = load(pos).ship, tag = p.name + ' ' + i;
+      if (Sim.stationSolidAt(p, s2.pos, g.sys, T) === R.SOLID_WALL) inWall.push(tag);
+      if (V.dist(V.scale(V.sub(s2.pos, bs.pos), was / p.radius), off) > 1e-6) moved.push(tag);
+      if (V.dist(V.sub(s2.vel, bs.vel), { x: 0.004, y: -0.002, z: 0.001 }) > 1e-9) speed.push(tag);
+      if (i % 20 === 0 && V.dist(load(s2.pos, MIN).ship.pos, s2.pos) > 1e-9) twice.push(tag);
+    }
+    const out = V.add(bs.pos, { x: 0, y: 0, z: p.radius * 6 });
+    if (V.dist(load(out).ship.pos, out) > 1e-9) far.push(p.name);
+    const by = V.add(bs.pos, { x: was * 1.02, y: 0, z: 0 });
+    const G3 = load(out, undefined, function (G) { G.adrift = [{ name: 'A', pos: by, vel: bs.vel, sysKey: g.star.id }, { name: 'B', pos: by, vel: bs.vel, sysKey: 'elsewhere' }]; });
+    if (Math.abs(V.dist(G3.adrift[0].pos, bs.pos) - p.radius * 1.02) > 1e-6 || V.dist(G3.adrift[1].pos, by) > 1e-9) pods.push(p.name);
+    const G4 = load(bs.pos, undefined, function (G) { G.ship.docked = p.id; });
+    if (G4.ship.docked !== p.id) docks.push(p.name);
+  });
+  check('an older save there would have loaded in the metal', wereWall > 5, wereWall + ' of ' + looked + ' places');
+  check('and now does not', !inWall.length, inWall.slice(0, 6).join(', '));
+  check('she is at the same place by it, as much farther out as it grew', !moved.length, moved.slice(0, 6).join(', '));
+  check('with the speed she had against it', !speed.length, speed.slice(0, 6).join(', '));
+  check('saved again she stays where she is', !twice.length, twice.join(', '));
+  check('one well clear of it is not moved', !far.length, far.join(', '));
+  check('somebody adrift beside it is, in that system alone', !pods.length, pods.join(', '));
+  check('and one docked there is in her berth', !docks.length, docks.join(', '));
+}
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
