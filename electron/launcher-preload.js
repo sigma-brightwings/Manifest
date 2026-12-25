@@ -11,5 +11,7 @@ contextBridge.exposeInMainWorld('Launcher', {
   runTests: (group) => ipcRenderer.invoke('launcher:runTests', group),
   onTestLine: (cb) => ipcRenderer.on('launcher:testLine', (e, line) => cb(line)),
   openCrashLog: () => ipcRenderer.invoke('launcher:crashLog'),
+  gpu: () => ipcRenderer.invoke('launcher:gpu'),
+  openGpuSettings: () => ipcRenderer.invoke('launcher:gpuSettings'),
   pickPlansFolder: () => ipcRenderer.invoke('launcher:pickFolder')
 });
