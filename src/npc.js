@@ -746,7 +746,8 @@
       var hid = hgr;
       hgr = plan.rooms.filter(function (r) { return r.id === hid; })[0] || plan.rooms.filter(function (r) { return r.hangar; })[0];
     }
-    if (hgr && hgr.x0 !== undefined) {
+    /* Nobody stands about in a berth with no air in it (walk.js `airless`). */
+    if (hgr && hgr.x0 !== undefined && !(hgr.bay && hgr.bay.airless)) {
       var corners = [[hgr.x0 + 1.4, hgr.z0 + 1.4], [hgr.x1 - 1.4, hgr.z0 + 1.4],
                      [hgr.x0 + 1.4, hgr.z1 - 1.4], [hgr.x1 - 1.4, hgr.z1 - 1.4]];
       var spot = corners.filter(function (c) {
