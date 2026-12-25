@@ -4285,11 +4285,13 @@
     if (!port || !port.surface || !frame) return false;
     var list = cityDrawList(role, port);
     if (!list.length) return false;
-    for (var i = 0; i < list.length; i++) {
-      var fr = frame;
-      for (var k = 0; k < list[i].chain.length; k++) fr = cityFrame(fr, list[i].chain[k], radiusKm);
-      paintPart(ctx, cam, fr, list[i].mesh, radiusKm, sunDir, tint);
-    }
+    asTown(function () {
+      for (var i = 0; i < list.length; i++) {
+        var fr = frame;
+        for (var k = 0; k < list[i].chain.length; k++) fr = cityFrame(fr, list[i].chain[k], radiusKm);
+        paintPart(ctx, cam, fr, list[i].mesh, radiusKm, sunDir, tint);
+      }
+    });
     return true;
   }
 
@@ -6991,6 +6993,22 @@
     if (!global.GLWorld || !global.GLWorld.setSurface) return;
     global.GLWorld.setSurface(port ? { seed: surfaceSeed(port.id), style: style || null, up: up || null } : null);
   }
+  /* WINDOW ROWS ARE FOR BUILDINGS (2026-12-24, gl.js SURF_GLSL). A port on a
+   * pad or a runway stands in its own town: sheds, blocks and halls with
+   * people in them, and the art gives most of them no windows of their own.
+   * `draw` runs with the window rows on. Nothing in orbit uses this, nor a
+   * mountain port, whose outside is the mountain, nor any door. */
+  function asTown(draw) {
+    var G2 = global.GLWorld, was = G2 && G2.getSurface && G2.putSurface ? G2.getSurface() : null;
+    if (!was) { draw(); return; }
+    var t = {};
+    for (var k in was) t[k] = was[k];
+    t.town = 1;
+    G2.putSurface(t);
+    draw();
+    G2.putSurface(was);
+  }
+  function townSite(model) { return /^(pad|runway)(-city)?-site-/.test(String(model || '')); }
   /* SHIPS WEAR A SURFACE TOO (2026-11-10). Astra: texture "ship hulls,
    * also", every ship, "outside and in". The station's plating, shrunk to
    * the hull: a plate about a fourteenth of her length (1.2 m on the
@@ -7461,6 +7479,10 @@
    * everything it does not touch, which is almost everything. */
   function accentSwap(col, to, skin) {
     if (typeof col !== 'string' || !col) return null;
+    /* The stencil on a door is whichever of black and white shows on what
+     * that skin paints the plate under it (doorstencil.js INKS). */
+    var ink = global.DoorStencil && global.DoorStencil.inkUnder(col, skin === true ? 'outlaw' : skin);
+    if (ink) return ink === col ? null : ink;
     var pre = '';
     if (col.charAt(0) === '!') { pre = '!'; col = col.slice(1); }
     if (col.charAt(0) !== '#' || col.length !== 7) return null;   // glass, names
@@ -10369,7 +10391,9 @@
     if (!port || !port.surface) return;
     var mesh = portDressingMesh(port);
     if (!mesh || !mesh.f.length) return;
-    if (gpuWorld() && global.GLWorld.queueMesh(cam, frame, mesh, radiusKm, sunDir)) return;
+    var queued = false;
+    if (gpuWorld()) asTown(function () { queued = global.GLWorld.queueMesh(cam, frame, mesh, radiusKm, sunDir); });
+    if (queued) return;
     paintMesh(ctx, cam, frame, mesh, radiusKm, sunDir, DRESS_WALL);
   }
 
@@ -11360,7 +11384,6 @@
       CUT_COUNT[role] = cut;
     }
 
-    letterTheBays(shell, out, apertures, berths);
     sealLeaves(shell, out, apertures);
     innerGateLeaves(raw, out, berths);
 
@@ -11372,6 +11395,7 @@
        * was left alone. */
       cars: carDefs, carFit: fitted.report, carriageFit: carriageReport
     };
+    stencilDoors(role, PORT_DOORS[role], berths, raw);
     return PORT_DOORS[role];
   }
 
@@ -12010,152 +12034,20 @@
     });
   }
 
-  /* ---- BAY 4 -------------------------------------------------------------
-   * Astra: "add the number for each berth on the doors for that berth. The
-   * number should be high right and low left it says BAY, with each berth
-   * having its number on it."
-   *
-   * ON THE LEAVES, not on the bulkhead beside them, which is the harder of
-   * the two and the one she asked for. A leaf is a slab of the shell lifted
-   * out before the doorway was cut, and it is drawn at wherever it has slid
-   * to this frame — so lettering welded to the leaf travels with the door
-   * and a legend painted across a pair of them parts down the middle when
-   * they open, which is exactly what a painted door does.
-   *
-   * Each piece of the legend is given to the leaf whose CLOSED footprint
-   * contains it, so a doorway that parts sideways gets BAY on one leaf and
-   * the number on the other, and one that parts vertically gets them on the
-   * halves they actually sit in. A piece over no leaf is dropped rather
-   * than floated in the opening.
-   *
-   * Sized off the DOORWAY rather than off the hull, unlike the deck
-   * furniture: a bay number is part of the station's art and should be the
-   * same fraction of its own door at every station wearing this model. The
-   * numerals come out around a fifth of the door's height, which is what
-   * you can read on approach.
-   *
-   * The berth is numbered from ONE. Bays are, and the stand's own board
-   * says the same number — the two would otherwise be arguing about what
-   * this berth is called. */
-  var BAY_LEGEND = '!#7ed3ff';       // the word
-  var BAY_NUMERAL = '!#ffe6a8';      // the number
-
-  function letterTheBays(shell, leaves, apertures, berths) {
-    if (!apertures || !apertures.length || !leaves || !leaves.length) return;
-    /* The same sort everything else reads berths in, so the number on the
-     * door is the number the dressing, the boom table and generate.js all
-     * agree this berth is. */
-    var sorted = berths.slice().sort(function (a, b) {
-      return a.mid[0] - b.mid[0] || a.mid[1] - b.mid[1] || a.mid[2] - b.mid[2];
-    });
-
-    for (var ai = 0; ai < apertures.length; ai++) {
-      var ap = apertures[ai], n = ap.normal;
-      /* A door at a BEARING — the cylinder's bays ring its bore, so most of
-       * them lean well off the horizontal — is still a wall, and its "up"
-       * is the station's own long axis, which berthBasis hands back as e1.
-       *
-       * AND A HATCH IS PAINTED LIKE A PAD (2026-09-25). This used to skip a
-       * true floor hatch — no wall to write on — which was harmless until
-       * the new ring: its only doors ARE the heavy bay's roof hatch (its
-       * small bays are curtains), so every ring in the library went
-       * unlettered. A hatch is read from above on the way down, the way a
-       * helipad is, so it takes the same treatment as a tilted door: its
-       * frame's own first axis is "up" on the paint. */
-      var tilted = Math.abs(n[2]) > 0.5;
-      var idx = -1;
-      for (var bi = 0; bi < sorted.length; bi++) {
-        var bm = sorted[bi].mid;
-        if (bm[0] === ap.mid[0] && bm[1] === ap.mid[1] && bm[2] === ap.mid[2]) { idx = bi; break; }
-      }
-      if (idx < 0) continue;
-
-      var u = tilted && ap.basis ? ap.basis[0] : [0, 0, 1];
-      var r = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
-      var rl = Math.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
-      if (!(rl > 1e-9)) continue;
-      r = [r[0] / rl, r[1] / rl, r[2] / rl];
-
-      /* Every leaf of THIS berth, measured in the doorway's own frame. */
-      var mine = [];
-      for (var li = 0; li < leaves.length; li++) {
-        var lf = leaves[li];
-        if (lf.field || !lf.box || !lf.box.min || !lf.box.max || !lf.berthMid) continue;
-        if (lf.berthMid[0] !== ap.mid[0] || lf.berthMid[1] !== ap.mid[1] ||
-            lf.berthMid[2] !== ap.mid[2]) continue;
-        var bm2 = [(lf.box.min[0] + lf.box.max[0]) / 2,
-                   (lf.box.min[1] + lf.box.max[1]) / 2,
-                   (lf.box.min[2] + lf.box.max[2]) / 2];
-        var dv = [bm2[0] - ap.mid[0], bm2[1] - ap.mid[1], bm2[2] - ap.mid[2]];
-        /* Half-extents of the leaf itself along r and u, which is what
-         * bounds the lettering: a legend has to fit on the door it is
-         * painted on, not on the opening the door covers. Taken off the
-         * leaf's own vertices, so a leaf at a bearing measures true. */
-        var rLo = Infinity, rHi = -Infinity, uLo = Infinity, uHi = -Infinity;
-        var lfF = lf.mesh.f, lfV = lf.mesh.v;
-        for (var qf = 0; qf < lfF.length; qf++) {
-          for (var qk = 0; qk < lfF[qf].length; qk++) {
-            var qv = lfV[lfF[qf][qk]];
-            var qr = qv[0] * r[0] + qv[1] * r[1] + qv[2] * r[2];
-            var qu = qv[0] * u[0] + qv[1] * u[1] + qv[2] * u[2];
-            if (qr < rLo) rLo = qr; if (qr > rHi) rHi = qr;
-            if (qu < uLo) uLo = qu; if (qu > uHi) uHi = qu;
-          }
-        }
-        mine.push({
-          leaf: lf,
-          a: dv[0] * n[0] + dv[1] * n[1] + dv[2] * n[2],
-          r: dv[0] * r[0] + dv[1] * r[1] + dv[2] * r[2],
-          u: dv[0] * u[0] + dv[1] * u[1] + dv[2] * u[2],
-          hr: isFinite(rLo) ? (rHi - rLo) / 2 : 0,
-          hu: isFinite(uLo) ? (uHi - uLo) / 2 : 0
-        });
-      }
-      if (!mine.length) continue;
-
-      /* THE INNER LAYER ONLY. A doorway that carries a blast door behind an
-       * outer one has two leaves in the same place; the legend belongs on
-       * the one you are looking at from the bay. */
-      var near = mine[0].a;
-      for (var mi = 1; mi < mine.length; mi++) if (Math.abs(mine[mi].a) < Math.abs(near)) near = mine[mi].a;
-      var face = mine.filter(function (m) { return Math.abs(m.a - near) < 0.02; });
-      if (!face.length) face = mine;
-
-      /* Low left, and high right — Astra's layout. With a door that parts
-       * down the middle those are two different leaves, so the legend
-       * splits when the doors open, which is what a painted door does. */
-      var left = face[0], right = face[0];
-      for (var fi = 1; fi < face.length; fi++) {
-        if (face[fi].r < left.r) left = face[fi];
-        if (face[fi].r > right.r) right = face[fi];
-      }
-
-      var halfU = (tilted ? ap.hb[0] : ap.half[2]) || left.hu;
-      var num = String(idx + 1);
-      var cellN = Math.min(halfU * 0.09, right.hu * 0.28);
-      var cellW = Math.min(halfU * 0.05, left.hu * 0.16);
-      if (!(cellN > 0) || !(cellW > 0)) continue;
-
-      /* Written on the leaf's own face, a skin proud of it so it does not
-       * z-fight the door it is painted on. */
-      writeOnLeaf(left, n, r, u, ap, 'BAY', cellW, BAY_LEGEND, -1, -1);
-      writeOnLeaf(right, n, r, u, ap, num, cellN, BAY_NUMERAL, 1, 1);
+  /* ---- BAY 4, AND THEN BERTH 3 L ------------------------------------------
+   * September's lettering lived here (letterTheBays): BAY low on one leaf
+   * and the number high on the other, in glowing boxes, and on the face the
+   * bay sees only, so from outside every door was blank. Since 2026-12-24
+   * the number and the size are stencilled on both faces, cut to the
+   * door's own relief: doorstencil.js, which also holds what each door
+   * says. Called at the end of portDoors, when the leaves are finished:
+   * the shut-door seals (sealLeaves) measure plate, not paint. */
+  function stencilDoors(role, doors, berths, raw) {
+    var DS = global.DoorStencil;
+    if (!DS && typeof module !== 'undefined' && typeof require === 'function') {
+      try { DS = require('./doorstencil.js'); } catch (e) { /* no paint, the doors work without */ }
     }
-  }
-
-  /* One legend on one leaf, pinned to a corner of it. `sr`/`su` are -1 for
-   * the low/left edge and +1 for the high/right one. */
-  function writeOnLeaf(m, n, r, u, ap, text, cell, colour, sr, su) {
-    if (!m || !(cell > 0)) return;
-    var w = glyphWidth(text, cell), h = GLYPH_H * cell;
-    var inset = 0.14;
-    var b = sr < 0 ? m.r - m.hr * (1 - inset)
-                   : m.r + m.hr * (1 - inset) - w;
-    var c = su < 0 ? m.u - m.hu * (1 - inset)
-                   : m.u + m.hu * (1 - inset) - h;
-    /* Proud of the leaf's own face, on the side the bay is. */
-    var depth = m.a - Math.sign(m.a || 1) * (cell * 0.5);
-    pushText(m.leaf.mesh, ap.mid, n, r, u, depth, b, c, text, cell, colour);
+    if (DS && berths) doors.stencils = DS.paint(doors, berths, raw && raw.entrances);
   }
 
   /* Move a frame by a model-space offset. The frame maps model x/y/z onto
@@ -13266,7 +13158,10 @@
                     radiusKm, sunDir, tint);
         }
       } else {
-        paintPart(ctx, cam, frame, d.hull, radiusKm, sunDir, tint);
+        /* A town port's own halls keep their window rows; her doors, drawn
+         * after, never have them. */
+        if (townSite(model)) asTown(function () { paintPart(ctx, cam, frame, d.hull, radiusKm, sunDir, tint); });
+        else paintPart(ctx, cam, frame, d.hull, radiusKm, sunDir, tint);
         /* THE STAND GOES WITH THE SHIP, inside or out. It used to be drawn
          * only with the compartment, which was every view there was of a
          * berth — until the cutaway let you see one through the hull from
@@ -13316,7 +13211,10 @@
         }
         if (lf.field) {
           /* A field is not a door leaf. It is there or it is not. */
-          if (f < 0.5) paintPart(ctx, cam, frame, lf.mesh, radiusKm, sunDir, tint);
+          if (f < 0.5) {
+            paintPart(ctx, cam, frame, lf.mesh, radiusKm, sunDir, tint);
+            if (lf.ink) paintPart(ctx, cam, frame, lf.ink, radiusKm, sunDir, tint);
+          }
           continue;
         }
         var s = lf.travel * f;
@@ -13324,6 +13222,8 @@
           ? shiftFrame(frame, lf.axis[0] * s, lf.axis[1] * s, lf.axis[2] * s, radiusKm)
           : frame;
         paintPart(ctx, cam, fr, lf.mesh, radiusKm, sunDir, tint);
+        /* Its stencil, wherever it has slid to (doorstencil.js). */
+        if (lf.ink) paintPart(ctx, cam, fr, lf.ink, radiusKm, sunDir, tint);
       }
       return;
     }
@@ -23032,13 +22932,23 @@
         }
         return { lo: lo.length >= 3 ? lo : null, hi: hi.length >= 3 ? hi : null };
       }
+      /* IN TRIANGLES (2026-12-24). A clipped face has four corners, or five
+       * or six, and it was kept as the one face it is - but everything that
+       * draws a mesh (gl.js packMeshCorners, paintMesh) reads a face's
+       * first three corners and no more. So of every plate the well was cut
+       * out of, one triangle was drawn and the rest was a hole in her skin
+       * beside her ramp, on every hull that has one: 30 m2 of it on a
+       * Bollard, 2,079 on the Crawler, 3,080 on the Carrier, whose belly
+       * plates are the biggest. A piece clipped out of a flat triangle is
+       * convex, so a fan from its first corner is exactly it.
+       * test/wholemesh.test.js holds every mesh of hers to this. */
       function keepPoly(P, i) {
         var n0 = hull.v.length;
         P.forEach(function (q) { hull.v.push(q); });
-        var idx = [];
-        for (var s = 0; s < P.length; s++) idx.push(n0 + s);
-        hull.f.push(idx);
-        if (mesh.c) hull.c.push(mesh.c[i]);
+        for (var s = 1; s + 1 < P.length; s++) {
+          hull.f.push([n0, n0 + s, n0 + s + 1]);
+          if (mesh.c) hull.c.push(mesh.c[i]);
+        }
       }
       for (var i = 0; i < mesh.f.length; i++) {
         var f = mesh.f[i], bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity, by0 = Infinity;
