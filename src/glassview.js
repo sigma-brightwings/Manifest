@@ -1,11 +1,9 @@
 /* glassview.js - looking out of the cockpit through a filter.
  *
- * Astra, 2026-12-23: "There's an ability to purchase like a laminated
- * cockpit glass that displays high energy radiation events in false color,
- * but no way to turn it on." And 2026-12-24, on the call: "you should be
- * able to cycle through like the various like hydrogen alpha, hydrogen
- * gamma line, the like um, shortwave, infrared, basically like all of the
- * different star views".
+ * Astra pointed out on 2026-12-23 that the laminated cockpit glass had no
+ * false-colour view to switch on, and on 2026-12-24 asked for one key that
+ * steps the cockpit through every filter the star view has, with H-gamma
+ * added.
  *
  * The glass had only ever cut the crew's dose; there was no picture. The
  * filters did exist, on the star view's page (starviewer.js MODES), drawn

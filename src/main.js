@@ -13826,8 +13826,8 @@
   }
 
   /* ---- THE COCKPIT FILTERS (glassview.js, 2026-12-24) -----------------------
-   * Astra: "you should be able to cycle through like the various like
-   * hydrogen alpha, hydrogen gamma line, the like um, shortwave, infrared".
+   * Astra asked on 2026-12-24 for one key that steps the cockpit through every
+   * filter the star view has.
    * One key: a tap is the next filter this ship can show, and holding it
    * goes straight back to plain sight, since eight taps to get out of
    * something in a fight is a trap. On the glass only: outside there is no

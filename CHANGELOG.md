@@ -494,10 +494,9 @@ and on 2026-12-24 picked these four to build first.
 
 ### Added (2026-12-24, filters on the cockpit glass)
 
-Astra: the laminated cockpit glass "displays high energy radiation events in
-false color, but no way to turn it on", and "you should be able to cycle
-through like the various like hydrogen alpha, hydrogen gamma line, the like um,
-shortwave, infrared, basically like all of the different star views".
+Astra pointed out on 2026-12-23 that the laminated cockpit glass had no
+false-colour view to switch on, and on 2026-12-24 asked for one key that steps
+the cockpit through every filter the star view has, with H-gamma added.
 
 - **`Shift`+`` ` `` steps the view out of the cockpit through the star view's
   filters**: shortwave infrared (1.6 microns), H-alpha, H-gamma, calcium K,

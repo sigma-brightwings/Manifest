@@ -2,12 +2,11 @@
  *
  *     node test/glassview.test.js
  *
- * Astra: the laminated glass "displays high energy radiation events in false
- * color, but no way to turn it on", and then: "you should be able to cycle
- * through like the various like hydrogen alpha, hydrogen gamma line, the
- * like um, shortwave, infrared, basically like all of the different star
- * views". The pressing is done through the real main.js; the picture itself
- * needs a graphics card, so here it is the numbers handed to it.
+ * Astra pointed out on 2026-12-23 that the laminated glass had no
+ * false-colour view to switch on, and on 2026-12-24 asked for one key that
+ * steps the cockpit through every filter the star view has. The pressing is
+ * done through the real main.js; the picture itself needs a graphics card,
+ * so here it is the numbers handed to it.
  *
  *   1. one list, shared with the star view, and both new filters in it;
  *   2. what each fit opens, and the laminate by itself;
