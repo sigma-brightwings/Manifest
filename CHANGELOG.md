@@ -70,6 +70,46 @@ a rail that takes hold of the ship and moves her knows what she can hit.
 
 **Saves:** nothing stored changes.
 
+### Added (2026-12-25, what carries her through a station)
+
+Astra's design: the rail is in only if it works alongside early release. The
+player flies the way in and the way out by hand, and a glowing green outline
+shows where to land to be taken to a deeper berth.
+
+- **There is a rail now, and a carriage under her on it.** No part was hidden:
+  nothing had ever been modelled. The lifts were there and carried her, but
+  between them, for about half of a long ride, she crossed the station's halls
+  5 to 400 m over the floor on nothing. Now a track runs from behind the bay's
+  inner gate to her stand: two rails on ties, lamps along it, pylons to the
+  floor or hangers to the roof, and striped ends where it stops at a lift.
+  Where the way climbs or drops with no lift, a guide rail runs up either side
+  of her instead.
+- **Nothing of it stands where you fly.** The approach, the doors and the bay
+  are clear of track and guides, at every berth of every design tested.
+- **The green outline has something under it.** With the bay's stand moved to
+  one side so that ships can pass, the outline and a ship put down on it were
+  6 m over the floor, and 13 over the lift at a medium ring. The carriage
+  waits there, flat on the stand where there is one and on its own legs to the
+  floor or the lift where not. Put her down on it and it carries her on to her
+  berth. Let go early on the way out, it stays where she left it until she is
+  out of the station.
+- **She no longer hangs over a lift.** A yard's lift rode 6.4 m under her the
+  whole way, and a ring's 2.3. The carriage puts jacks down to the car.
+- **It follows the ride, whatever the ride does.** It is built from the path
+  she is carried along, so a change to that path moves the track with it. It
+  leaves out anything that would stand in her own way or in a door's.
+- **Every orbital station with modelled berths has one**, for a berth reached
+  by a lift. Comets and farms have none modelled, so they have no track; ground
+  ports have their own traverser. Only your own way is drawn, not the
+  traffic's, and it is drawn and not solid.
+- **Cost:** built once a ride, 3 ms of it a frame, before she is inside; then
+  a handful of meshes a frame, 17,000 triangles at the longest. Not yet seen
+  on the Crawler. With no GPU it is not drawn.
+- **Saves:** untouched. No random draw is made.
+- **Tests:** `test/berthrail.test.js` (every berth of a medium station of seven
+  designs) and `test/berthrailplay.test.js` (in the whole game: in and out on
+  the ride, let go early, and flown in to the outline), in the berths group.
+
 ### Security (2026-12-25, the game reaches nothing but its own files)
 
 Astra wants players to be able to trust what they run: the game takes
