@@ -374,7 +374,8 @@ can. The measurements are on a 4-thread cloud machine, not the Crawler:
   separate download and not in the package.
 - **Speed.** Hidden by the delay between systems; see the pull request for
   the figures. Inside your own system a reply is near instant, by
-  Astra's design, so there the writing shows: the screen says "writing back" until it is done, or for 45 seconds at most.
+  Astra's design, so there the writing shows: the screen says "writing back"
+  until it is done, or for 45 seconds at most.
 - **Not the same words twice.** The same seed, model and build gave the same
   letter. Another machine need not, so what is kept is the letter's text:
   a reply is saved when it lands and never written again.
