@@ -427,6 +427,49 @@ Careers carry on. An order on its way and a ship holding station are both
 saved, in fields an older save simply does not have. Going back to an older
 build with a ship under a "come to me" order is not supported.
 
+### Added (2026-12-24, behind a station's shops)
+
+Astra's design: stations have more to walk through, so that going aboard one to
+sabotage it can become a mission of its own. The first places are a reactor
+room, and a data center whose administration console keeps track of the ships
+coming and going, the markets, the harbour master and the staff.
+
+- **Two doors marked SERVICE**, one in the cargo hall by the freight office and
+  one in the concourse between the counters, at every orbital and ground
+  station. Between them runs the service way: pipes, gratings, and signs with
+  arrows for what is where.
+- **The reactor hall.** A fission pile, as every station already
+  runs on. The core stands at the bottom of a flooded, railed well and lights
+  the water blue, the same blue at every station, whoever owns it. Control rods
+  hang into it from their drives on a bridge overhead, spent fuel sits in a rack
+  on the bottom, and the coolant pumps stand along one wall. `E` at its console
+  reads the load: how many berths it feeds, how many have a ship at them, the
+  fissiles in store and how long they would last her, and, at a station somebody
+  has holed, how long its berths stay shut.
+- **The data center.** Racks, the departures and arrivals board again where the
+  people who keep it read it, and the station's administration console. `E`
+  turns its pages: traffic, arrivals, market, harbour master, staff. Everything
+  on both consoles is what the game already knows.
+- **The cable crawl** joins the two at crouch height, so either room can be left
+  without the service way. Nobody on the deck crouches, so nobody follows you.
+- A reactor engineer and the harbour master are on shift, one in each room.
+- Walking upright into a low hatch now says to crouch.
+- **Not in this:** nothing can be sabotaged on foot yet, and nobody minds you
+  being there. The plan for the mission, with what is still Astra's to choose, is
+  `docs/superpowers/specs/2026-12-24-station-sabotage-on-foot-design.md`. Sea
+  platforms and rock outposts are laid out on their own and are as they were.
+- **Cost:** about 4,600 plates on a deck of about 10,500, in the one mesh the deck
+  already was, and two people. Not yet timed on the Crawler.
+- The rest of the deck is plate for plate what it was. (`src/walk.js backRooms`,
+  `src/dressing.js applyBack`, `src/concourse.js reactorLine adminPages`)
+- **Tests:** `test/backrooms.test.js` and `test/backroomsplay.test.js`, in the
+  view group.
+
+### Saves (behind a station's shops)
+
+Unaffected. The rooms are laid out from the port, and nothing about them is
+saved.
+
 ### Added (2026-12-24, you fold her wings)
 
 Astra asked that players be able to control features such as opening and
