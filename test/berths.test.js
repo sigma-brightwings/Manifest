@@ -1864,9 +1864,36 @@ console.log('--- leaving a berth ---');
   Sim.refreshShip(ship);
   ship.cleared[station.id] = true;           // the state that bit: cleared AND docked
   /* A berth with its own throat: one reached through a heavy bay leaves by
-   * running its arrival backwards (24-09), which transfer.test.js pins. */
-  var ownThroat = 0;
-  while (ownThroat < 16 && Gen.berthRoute && Gen.berthRoute(station, ownThroat)) ownThroat++;
+   * running its arrival backwards (24-09), which transfer.test.js pins.
+   * And one she stands square in: a ship stood to one side of a heavy bay
+   * (`lane`, 2026-12-24) leaves by the rail as well, checked below. Most
+   * heavy bays are that sort now, so real stations are searched, in seed
+   * order, for the first berth of each kind. */
+  function berthWhere(aside) {
+    var seeds = ['undock-sweep', 'kawartha', 'alpha', 'pigeon', 'manifest', 'reverie', 'beaverton', 'driftwood'];
+    for (var si = 0; si < seeds.length; si++) {
+      var S1 = si ? Gen.generateSystem(seeds[si]) : sys;
+      var ps = (S1.ports || []).filter(function (p) { return !p.surface && !p.seaPlatform && !p.underground; });
+      for (var pi = 0; pi < ps.length; pi++) {
+        var n = Math.max(1, Gen.bayGeometry(ps[pi]).berths);
+        for (var b = 0; b < n; b++) {
+          if (Gen.berthRoute && Gen.berthRoute(ps[pi], b)) continue;
+          var o = Gen.berthOffset(ps[pi], b), path = Sim.arrivalPath(ps[pi], b);
+          if (!o || !path || (!aside && path.through)) continue;
+          if (!!o.lane === aside) return { sys: S1, seed: seeds[si], port: ps[pi], berth: b };
+        }
+      }
+    }
+    return null;
+  }
+  var squareAt = berthWhere(false), asideAt = berthWhere(true);
+  check('some station has a berth she stands square in, to be pushed off', !!squareAt);
+  if (!squareAt) return;
+  sys = squareAt.sys; station = squareAt.port;
+  var ownThroat = squareAt.berth;
+  ship.cleared = {}; ship.cleared[station.id] = true;
+  console.log('  pushed off at ' + squareAt.seed + ' ' + station.name + ' berth ' + ownThroat +
+              (asideAt ? ', carried out at ' + asideAt.seed + ' ' + asideAt.port.name + ' berth ' + asideAt.berth : ''));
   Sim.dockShip(ship, station, sys, 0, ownThroat);
   check('the fixture ship is berthed in a modelled alcove',
         ship.docked === station.id && !!(ship.dockOffset && ship.dockOffset.station));
@@ -1966,6 +1993,19 @@ console.log('--- leaving a berth ---');
   /* And docking again ends it outright, whatever the geometry says. */
   Sim.dockShip(ship, station, sys, 0);
   check('docking clears the departure', !ship.departed);
+
+  /* AND FROM ONE SHE STANDS ASIDE IN she is not pushed at all: straight out
+   * from there is not through the middle of the doors, so the rail carries
+   * her, and she is let go with no speed of her own. */
+  check('some station has a berth she stands aside in', !!asideAt);
+  if (asideAt) {
+    Sim.dockShip(ship, asideAt.port, asideAt.sys, 0, asideAt.berth);
+    var v0 = V.clone(ship.vel);
+    Sim.undockShip(ship, asideAt.sys, 0, 0.003);
+    check('from a berth she stands aside in, the rail takes her out',
+          ship.docked === null && !!ship.arrival && ship.arrival.reverse === true && V.dist(v0, ship.vel) < 1e-12,
+          asideAt.port.name + ' berth ' + asideAt.berth);
+  }
 })();
 
 Render.assignPort('orbital', null);   // leave the library as we found it

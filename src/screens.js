@@ -6973,6 +6973,8 @@
    * it. Wall clock rather than sim time: a showroom model turns while the
    * game is paused, because it is a display and not a simulation. */
   var SHOWROOM_TURN = 14;            // seconds for a full revolution
+  var PROFILE_TEXT = 470;            // px the card's words and buttons keep beside her profile
+  var PROFILE_MIN = 96, PROFILE_MAX_W = 380;   // the drawing is as tall as the card before it is as wide as this
 
   function drawHullCard(ctx, x, y, w, h) {
     var hull = Combat.HULLS[G.yardHull];
@@ -7003,13 +7005,35 @@
 
     var tx = x + 14 + picW + 12;
     var tw = (x + w - 14) - tx;
+    /* HER PROFILE (2026-12-25): from above and from the side, at the right
+     * of the card, with her length, beam and height. The words and the
+     * buttons keep PROFILE_TEXT for themselves, the width the price line
+     * needs; on a window with less than PROFILE_MIN left after that the
+     * drawing gives way and her size is said in the text instead. */
+    var dims = Render.hullDims ? Render.hullDims(hull.id) : null;
+    var pw = Math.min(PROFILE_MAX_W, tw - PROFILE_TEXT);
+    if (dims && Render.drawHullProfile && pw >= PROFILE_MIN) {
+      var px = x + w - 14 - pw;
+      var sized = Math.round(dims.l) + ' m long  ·  ' + Math.round(dims.w) + ' across  ·  ' + Math.round(dims.h) + ' high';
+      if (sized.length * 6.1 > pw) sized = Math.round(dims.l) + ' x ' + Math.round(dims.w) + ' x ' + Math.round(dims.h) + ' m';
+      ctx.save();
+      ctx.font = '10px ui-monospace, monospace';
+      ctx.fillStyle = '#9fc7d2';
+      ctx.textAlign = 'center';
+      ctx.fillText(sized, px + pw / 2, y + 14);
+      ctx.restore();
+      Render.drawHullProfile(ctx, px, y + 20, pw, h - 30, hull.id, sheet);
+      tw = px - 12 - tx;
+      dims = null;                 // said; the text need not say it again
+    }
     ctx.save();
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText(clipText(hull.name, Math.floor(tw / 7.7)), tx, y + 16);
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.fillStyle = '#7fd6c0';
-    ctx.fillText(clipText(hull.maker || '', Math.floor(tw / 6.6)), tx, y + 29);
+    ctx.fillText(clipText((hull.maker || '') + (dims ? (hull.maker ? '  ·  ' : '') + Math.round(dims.l) + ' m long, ' + Math.round(dims.w) + ' across, ' +
+                          Math.round(dims.h) + ' high' : ''), Math.floor(tw / 6.6)), tx, y + 29);
     /* BUILD, BUY AND HANDS (2026-10-20). Astra: every hull gets "a cost to
      * build, to buy and what the default outfitting is", and "the number
      * of crew required to operate each one without the player flying it".
@@ -7017,9 +7041,13 @@
      * that holds the three numbers side by side. */
     var hands = Crew && Crew.crewNeeded ? Crew.crewNeeded(hull.id) : null;
     ctx.fillStyle = '#9fc7d2';
-    ctx.fillText(clipText('build ' + hull.price + ' cr  ·  buy ' + (Combat.buyPrice ? Combat.buyPrice(hull.id) : hull.price) +
-                          ' cr outfitted' + (hands ? '  ·  crew ' + hands.total + ' (' + (hands.total - hands.pilot) +
-                          ' with you flying)' : ''), Math.floor(tw / 6.6)), tx, y + 42);
+    var cols = Math.floor(tw / 6.1);
+    var bill = 'build ' + hull.price + ' cr  ·  buy ' + (Combat.buyPrice ? Combat.buyPrice(hull.id) : hull.price) + ' cr outfitted';
+    var crewSays = hands ? '  ·  crew ' + hands.total + ' (' + (hands.total - hands.pilot) + ' with you flying)' : '';
+    /* Where the line is too long for the column, the crew is one number
+     * rather than a cut-off sentence. */
+    if (hands && (bill + crewSays).length > cols) crewSays = '  ·  crew ' + hands.total;
+    ctx.fillText(clipText(bill + crewSays, cols), tx, y + 42);
 
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.fillStyle = MFD_INK;
@@ -7071,7 +7099,11 @@
       ctx.save();
       ctx.font = '10px ui-monospace, monospace';
       ctx.fillStyle = 'rgba(190,215,235,0.75)';
-      ctx.fillText(clipText(Render.lookSummary(looks[G.yardLook | 0], hull.id, G.yardLook | 0), Math.floor(tw / 6.2)), tx, cy - 5);
+      /* What the text column cannot hold in one line goes in the gap under
+       * the cockpit buttons rather than being cut off. */
+      var look = wrapText(Render.lookSummary(looks[G.yardLook | 0], hull.id, G.yardLook | 0), Math.floor(tw / 6.2));
+      ctx.fillText((look[0] || '').replace(/ ·$/, ''), tx, cy - 5);
+      if (look.length > 1) ctx.fillText(clipText(look.slice(1).join(' ').replace(/^· /, ''), Math.floor(tw / 6.2)), tx, cy + 30);
       ctx.restore();
     }
     if (built) {
