@@ -167,5 +167,5 @@ for (si = 0; si < g.stars.length && si < 90 && rigs < 16; si++) {
 }
 check('at a sea platform the ship given your pad waits 100 m off the rig', yours > 5 && near > WAIT - 0.01, yours + ' of them, nearest ' + near.toFixed(1) + ' m');
 check('and the ships on the other pads stay on them', others === 0, others + ' moved');
-console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' FAILED' : ''));
+console.log('\n' + pass + ' passed' + ', ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
