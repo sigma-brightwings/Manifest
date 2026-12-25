@@ -54,7 +54,7 @@ var GROUPS = {
     'test/magnetosphere.test.js', 'test/magnetometer.test.js', 'test/fieldlines.test.js', 'test/fieldswitch.test.js',
     'test/turningground.test.js', 'test/stars.test.js', 'test/starsurface.test.js', 'test/habitable.test.js', 'test/multiples.test.js',
     'test/saveroundtrip.test.js', 'test/stellar.test.js', 'test/magnetars.test.js', 'test/starvariants.test.js', 'test/starviewer.test.js', 'test/stormwind.test.js',
-    'test/crawlerplay.test.js', 'test/makeshortcut.test.js', 'test/workshop.test.js'
+    'test/crawlerplay.test.js', 'test/gpucheck.test.js', 'test/makeshortcut.test.js', 'test/workshop.test.js'
   ],
   render: ['test/render.test.js'],
   view: [

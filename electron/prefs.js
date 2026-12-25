@@ -1,6 +1,7 @@
 /* prefs.js - the launcher's remembered choices (2026-12-19).
  *
- * userData/launcher.json: { seed, start, dev, plansFolder }. The plans
+ * userData/launcher.json: { seed, start, dev, plansFolder, gpuQuiet }.
+ * gpuQuiet is "don't tell me again" on the graphics card warning. The plans
  * folder is where the station designer keeps its plans (data/stations/
  * inside it): the repo, so that plans land in git whether the game runs
  * from source or from the built app (Astra runs the newest build in
@@ -10,7 +11,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DEFAULTS = { seed: 'kawartha', start: 'normal', dev: true, plansFolder: '' };
+const DEFAULTS = { seed: 'kawartha', start: 'normal', dev: true, plansFolder: '', gpuQuiet: false };
 
 function file(userData) { return path.join(userData, 'launcher.json'); }
 function read(userData) {
