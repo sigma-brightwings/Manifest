@@ -2,9 +2,9 @@
  *
  *     node test/rendezvous.test.js
  *
- * Astra: "We're gonna need NPC ships to both trade with each other ...
- * something that the player can come across in the local system chatter
- * and attempt to render aid or even pirate their ship." And, on the seed:
+ * Astra asked for NPC ships that trade with each other, as something the
+ * player can come across in the local system chatter and attempt to render
+ * aid, or even pirate their ship. And, on the seed:
  * "why don't we build it on a seed which uses the last ship's ID that
  * showed up in system before you, plus a time variant, plus the game
  * seed?"

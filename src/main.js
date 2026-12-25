@@ -12215,8 +12215,8 @@
        * renderer they still win: it paints whole triangles and has nowhere
        * to cut a hole. With the GL layer live, though, the boom goes where
        * the player put it and the measurement becomes the size of the
-       * cutaway instead (see GL.setCutaway). Astra: "we can't zoom out more
-       * than like twice the distance of the ship" — that was these two
+       * cutaway instead (see GL.setCutaway). Astra reported not being
+       * able to zoom out past about twice the distance of the ship — that was these two
        * clamps, rewriting G.cam.dist every frame, so every notch of the
        * wheel past the wall was undone before it was drawn.
        *
@@ -13672,8 +13672,8 @@
   /* ---- THE ARRIVAL, SEEN (2026-12-17) ------------------------------------
    * Astra: a ship "coming out of slip space and decelerating using its
    * shields", lighting up ultraviolet, then visible, then infrared as it
-   * cools; and behind it "the sort of arcing, torn open rift ... the color of
-   * the arrival wake." Prototyped as a page first; the curves are in
+   * cools; and behind it the arcing, torn open rift, in the colour of the
+   * arrival wake. Prototyped as a page first; the curves are in
    * slipspace.js (arrivalBrake, arrivalRift) and the colour in render.js
    * (arrivalGlow).
    *
@@ -13814,10 +13814,9 @@
       FL.setStorm(b, FL.stormLevel(ex.storm));
     }
   }
-  /* THE SWITCH (2026-12-24). Astra: "being able to view the like magnetic
-   * field lines of the local star or planet, and view those in 3D as well.
-   * Like because we have a 3D projection for like orbital tracking of the
-   * polar orbits." AUTO is the rule above. ON is a chart of every field big
+  /* THE SWITCH (2026-12-24). Astra's design: see the magnetic field lines
+   * of the local star or planet, and see them in 3D as well, since the orbit
+   * map already has a 3D projection for tracking polar orbits. AUTO is the rule above. ON is a chart of every field big
    * enough to see from here, ordinary suns included, in flight and on the F2
    * orbit map, which is the 3D: the same camera you turn to read a polar
    * orbit turns the field. OFF draws none, storm or no storm; the aurorae

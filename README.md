@@ -146,6 +146,31 @@ word for it. From least to most effort:
    bundler, and `npm install && npm run dist:win` (or `dist:linux`) builds
    the same thing.
 
+**What the game can reach.** Its own files, and nothing else:
+
+- It makes no connection to any outside address. There are no accounts, no
+  analytics, no ads and no automatic updates. This is enforced, not just
+  promised: the page tells the browser to refuse any such request, and the
+  desktop app refuses them again itself.
+- In the browser it cannot see the files on your computer. Your career is
+  kept in the browser's own storage. The one file it can read is a save you
+  pick yourself to import, and the files it writes are ones you ask to
+  export.
+- The desktop app keeps its saves, settings and a crash log in its own
+  folder on your computer, and sends none of it anywhere. The game inside
+  it runs in the same kind of sandbox as a web page.
+- A save file is read as data and never run as code. Even so, only import
+  saves from people you trust.
+
+If something unsafe is ever found, the fix goes out as a new release. The
+browser version picks it up the next time you load the page. The desktop
+app never updates itself, so check **Releases** for a newer version.
+
+`test/offline.test.js` checks those rules on every release build. The
+limits: the website is hosted by GitHub, which can see visits to it as any
+web host can, and no outside security expert has reviewed the code. If you
+find a hole, please write to the address above.
+
 The binaries are not code-signed, because a signing certificate costs money
 every year. So Windows SmartScreen will warn you on first run ("More info",
 then "Run anyway"). Steps 2 and 3 are the free way to get the same

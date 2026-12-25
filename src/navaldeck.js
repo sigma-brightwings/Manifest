@@ -100,8 +100,8 @@
   var NAVAL = {
     /* SMALLER, AND FEWER ROOMS (2026-12-21). Astra, aboard: "There are too
      * many rooms for how little stuff there is in those rooms", then "Cut
-     * the room count", then "make the ships smaller too they don't need to
-     * be that fuckin' big". Both hulls are 0.6 of what they were (render.js
+     * the room count", then asked for the ships to be smaller too, since
+     * they don't need to be that big. Both hulls are 0.6 of what they were (render.js
      * TRUE_LEN): every length here measured off her model (cx, the band,
      * zBow) went with them, re-measured with tools/hull-envelope.js at the
      * new size, and the decks' heights did not. The Capital keeps her four

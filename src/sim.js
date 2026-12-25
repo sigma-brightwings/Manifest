@@ -6645,9 +6645,9 @@
      * to a moving station and a terrible description of being docked: the
      * hull stayed hanging in open space a few hundred metres off the hull it
      * was supposedly inside, while the market, the comms and the refuelling
-     * all behaved as though it were parked on a deck. Astra, looking at it:
-     * "so we're docked right now yeah? Why is the ship floating in empty
-     * space and not parked in the docking bay?"
+     * all behaved as though it were parked on a deck. Astra, looking at it,
+     * asked why a docked ship was floating in empty space and not parked in
+     * the docking bay.
      *
      * The berth arithmetic needed nothing new — see berthState — so this is
      * now the same two lines the surface branch above runs, and a station
