@@ -19883,6 +19883,122 @@
     return true;
   }
 
+  /* ---- HER PROFILE: FROM ABOVE AND FROM THE SIDE (2026-12-25) ------------
+   * The turning portrait sells a ship and hides her measurements: every hull
+   * fills the same square, foreshortened, so a slab and a needle look alike
+   * for half the turn. This is the drawing beside it - the same model, flat,
+   * from straight above and from her side, nose to the right, both at ONE
+   * scale so her height can be read against her beam.
+   *
+   * No perspective, so no camera: a face is dropped straight onto the plane,
+   * nearest painted last. Each face is first stroked in the outline's
+   * colour; the fills then cover every stroke but the ones at her edge,
+   * which leaves the silhouette without having to find it.
+   *
+   * It does not move, so it is drawn once per hull, size and paint into a
+   * canvas of its own and copied after that (drawItemIcon's rule). */
+  var DIMS = {};
+  /* Length, beam and height in metres, as she is flown: her model's own
+   * extent at hullLength, the length she is drawn, docked and berthed at. */
+  function hullDims(hullId) {
+    if (DIMS[hullId]) return DIMS[hullId];
+    var mesh = hullPreviewMesh(hullId);
+    if (!mesh || !mesh.v || !mesh.v.length) return null;
+    var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    mesh.v.forEach(function (q) { for (var a = 0; a < 3; a++) { if (q[a] < lo[a]) lo[a] = q[a]; if (q[a] > hi[a]) hi[a] = q[a]; } });
+    var L = hullLength(hullId) * 1000;
+    DIMS[hullId] = { l: (hi[2] - lo[2]) * L, w: (hi[0] - lo[0]) * L, h: (hi[1] - lo[1]) * L, lo: lo, hi: hi, k: L };
+    return DIMS[hullId];
+  }
+  /* Where the two views go in a box: one above the other, or side by side,
+   * whichever lets them be drawn larger. `s` is pixels per metre. */
+  function profileLayout(d, w, h) {
+    var gap = 8, pad = 2;
+    var stacked = Math.min((w - pad * 2) / d.l, (h - pad * 2 - gap) / (d.w + d.h));
+    var beside = Math.min((w - pad * 2 - gap) / (2 * d.l), (h - pad * 2) / Math.max(d.w, d.h));
+    var s = Math.max(stacked, beside), st = stacked >= beside;
+    var top = st ? { x: (w - d.l * s) / 2, y: (h - gap - (d.w + d.h) * s) / 2 }
+                 : { x: (w - gap - 2 * d.l * s) / 2, y: (h - d.w * s) / 2 };
+    var side = st ? { x: top.x, y: top.y + d.w * s + gap } : { x: top.x + d.l * s + gap, y: (h - d.h * s) / 2 };
+    top.w = side.w = d.l * s; top.h = d.w * s; side.h = d.h * s;
+    return { s: s, stacked: st, top: top, side: side };
+  }
+  function paintProfile(ctx, mesh, d, lay, tint) {
+    var k = d.k * lay.s;
+    [{ at: lay.top, up: 0, near: 1 }, { at: lay.side, up: 1, near: 0 }].forEach(function (V2) {
+      /* From above, her starboard side is toward the foot of the page; from
+       * her starboard side, her nose is to the right: so both have +z right. */
+      var pts = mesh.v.map(function (q) {
+        return [V2.at.x + (q[2] - d.lo[2]) * k,
+                V2.up ? V2.at.y + (d.hi[1] - q[1]) * k : V2.at.y + (q[0] - d.lo[0]) * k];
+      });
+      var order = mesh.f.map(function (f, i) {
+        return [(mesh.v[f[0]][V2.near] + mesh.v[f[1]][V2.near] + mesh.v[f[2]][V2.near]) / 3, i];
+      }).sort(function (a, b) { return a[0] - b[0]; });
+      function face(f) {
+        ctx.beginPath();
+        ctx.moveTo(pts[f[0]][0], pts[f[0]][1]);
+        ctx.lineTo(pts[f[1]][0], pts[f[1]][1]);
+        ctx.lineTo(pts[f[2]][0], pts[f[2]][1]);
+        ctx.closePath();
+      }
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#7fd6e8';
+      mesh.f.forEach(function (f) { face(f); ctx.stroke(); });
+      ctx.lineWidth = 0.4;
+      order.forEach(function (o) {
+        var f = mesh.f[o[1]], a = mesh.v[f[0]], b = mesh.v[f[1]], c = mesh.v[f[2]];
+        var u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        var n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        var nl = Math.hypot(n[0], n[1], n[2]);
+        if (!(nl > 0)) return;
+        var mat = faceMaterial((mesh.c && mesh.c[o[1]]) || null);
+        var col = (PAINT_NOW && !mat.lit) ? paintFace(mat.color || tint) : (mat.color || tint);
+        /* Lit from the viewer, so a face square to the page is brightest and
+         * her shape reads from the ones that turn away. */
+        var shade = mat.lit ? 1.15 : 0.34 + 0.72 * Math.abs(n[V2.near]) / nl;
+        var q = (typeof col === 'string' && /^#[0-9a-f]{6}$/i.test(col)) ? rgbOf(col) : [190 / 255, 205 / 255, 225 / 255];
+        ctx.fillStyle = ctx.strokeStyle = 'rgb(' + q.map(function (x) { return Math.round(255 * Math.min(1, x * shade)); }).join(',') + ')';
+        face(f);
+        ctx.fill();
+        ctx.stroke();          // a hairline of its own colour, so no seam shows between neighbours
+      });
+    });
+  }
+  var PROFILE_CACHE = {}, PROFILE_KEPT = [];
+  var PROFILE_MAX = 32;                    // stills kept: a window being dragged asks for one at every width
+  function drawHullProfile(ctx, x, y, w, h, hullId, paint) {
+    if (!(w > 40) || !(h > 24)) return false;
+    var mesh = hullPreviewMesh(hullId), d = hullDims(hullId);
+    if (!mesh || !mesh.f || !mesh.f.length || !d) return false;
+    w = Math.floor(w); h = Math.floor(h);
+    var lay = profileLayout(d, w, h), doc = global.document, rgb = paintRGB(paint);
+    var tf = ctx.getTransform ? ctx.getTransform() : null;
+    var sc = tf ? Math.max(1, Math.min(3, Math.hypot(tf.a, tf.b) || 1)) : 1;
+    var key = [hullId, w, h, sc, JSON.stringify(rgb)].join('|');
+    var cv = PROFILE_CACHE[key];
+    if (!cv) {
+      var c2 = null;
+      if (doc && doc.createElement && ctx.drawImage) {
+        cv = doc.createElement('canvas');
+        if (cv && cv.getContext) { cv.width = Math.ceil(w * sc); cv.height = Math.ceil(h * sc); c2 = cv.getContext('2d'); }
+      }
+      var g = c2 || ctx;
+      g.save();
+      if (c2) g.scale(sc, sc); else g.translate(x, y);
+      PAINT_NOW = rgb;
+      try { paintProfile(g, mesh, d, lay, '#b9c6d8'); }
+      finally { PAINT_NOW = null; g.restore(); }
+      if (!c2) return lay;
+      PROFILE_CACHE[key] = cv;
+      PROFILE_KEPT.push(key);
+      if (PROFILE_KEPT.length > PROFILE_MAX) delete PROFILE_CACHE[PROFILE_KEPT.shift()];
+    }
+    ctx.drawImage(cv, x, y, w, h);
+    return lay;
+  }
+
   /* ---- ITEM MODELS (2026-11-09) -------------------------------------------
    * Astra's 3D icon for every item on sale (src/itemmodels.js, generated by
    * tools/item-models.cjs from ref/icons/). Stored flat and palette-coded;
@@ -20265,11 +20381,11 @@
     return m && m[2] !== 'I' ? m[1] + 'I' : null;
   }
 
-  /* The radiation filters (2026-12-16) borrow too: the canopy treatments
-   * wear the heat shield's (both are a coat on the glass), the laminate the
-   * baffle's layered plates. The FTL radios (2026-12-24) wear the
-   * transponder's and the survey array's: aerials, both. */
-  var BORROWED_ART = { gravdrive: 'gravI', fleetradio: 'transponder', commandradio: 'tradescan', uvcoat: 'heatshield', photochromic: 'heatshield', hardlaminate: 'baffleI' };
+  /* Empty since 2026-12-25: the grav-drive, the three radiation filters and
+   * the two FTL radios wore neighbours' models until they were given their
+   * own (tools/gear-models.cjs). Kept for the next fitting that goes on sale
+   * before its art does: { its id: the id whose model it wears }. */
+  var BORROWED_ART = {};
   function itemKey(id) {
     var M = global.ItemModels;
     if (!M || !id) return null;
@@ -20279,12 +20395,9 @@
     /* Nothing of its own: a higher rung falls back to tier I's art. */
     var tb = tierBase(id);
     if (tb && M['eq_' + tb]) return 'eq_' + tb;
-    /* AND A FITTING WITH NO ART YET WEARS A NEIGHBOUR'S (2026-12-12). The
-     * grav-drive went in without a model, and guns.test's 'every item of
-     * equipment has a model' caught it in the full suite: a fitting with
-     * none draws an empty card at the yard. It wears the gravimeter's
-     * until ref/icons has an eq_gravdrive.glb, which the lookups above
-     * find first - so this line needs no deleting when the art arrives. */
+    /* AND A FITTING WITH NO ART YET WEARS A NEIGHBOUR'S (2026-12-12), since
+     * one with none draws an empty card at the yard. Its own model, once it
+     * is in ref/icons, is found by the lookups above first. */
     if (BORROWED_ART[id] && M['eq_' + BORROWED_ART[id]]) return 'eq_' + BORROWED_ART[id];
     return null;
   }
@@ -24882,7 +24995,7 @@
     armGrip: armGrip, drawArmCam: drawArmCam, drawTipCam: drawTipCam,
     barColour: barColour,
     crawlerPortKey: crawlerPortKey, crawlerPortLib: crawlerPortLib, CRAWLER_PORT_RADIUS_KM: CRAWLER_PORT_RADIUS_KM,
-    drawHullPortrait: drawHullPortrait, hullPreviewMesh: hullPreviewMesh,
+    drawHullPortrait: drawHullPortrait, drawHullProfile: drawHullProfile, hullDims: hullDims, profileLayout: profileLayout, hullPreviewMesh: hullPreviewMesh,
     drawItemPortrait: drawItemPortrait, drawItemIcon: drawItemIcon, itemMesh: itemMesh, itemKey: itemKey,
     faceMaterial: faceMaterial,
     shipMeshes: shipMeshes,

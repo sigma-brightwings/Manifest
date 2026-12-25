@@ -252,7 +252,7 @@
    * lvl is the magnetometer's grade; 0 is the picture and plain words. Kept
    * apart from the drawing so a test can read exactly what a pilot is told
    * - and check what they are not. */
-  function fmtP(x) { return x.toFixed(x < 1 ? 2 : 1) + ' P'; }
+  function fmtP(x) { return global.Stellar.fluxText(x); }      // with the instrument's own top (2026-12-24)
   function fmtH(s) {
     if (s < 90) return Math.max(1, Math.round(s)) + ' s';
     if (s < 5400) return Math.round(s / 60) + ' min';
