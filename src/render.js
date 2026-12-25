@@ -16526,7 +16526,7 @@
     if (info.mode === 'still') { label = 'NOT MOVING'; col = 'rgba(180,205,235,0.8)'; }
     else {
       label = (info.mode === 'pro' ? 'PROGRADE ' : 'RETROGRADE ') +
-              (info.locked && info.deg < 0.5 ? '' : Math.round(info.deg) + '° OFF');
+              (info.locked && info.deg < 0.5 ? '' : Math.round(info.deg) + '° OFF') + (info.ref ? '   REF ' + info.ref : '');
       col = info.locked ? VEL_INK : '#cfe8ff';
     }
     var font = 'bold 13px ui-monospace, monospace';

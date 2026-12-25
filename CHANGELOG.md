@@ -51,30 +51,43 @@ hull is parallel with the floor.
   from outside, and goes when the clamps or the lift have you, when you press
   `T`, or on your way out.
   - **From above,** with your nose up the screen: the area to set down on, your
-    own hull to the same scale, and a diamond where you are going to be. It is
-    hollow while it looks five seconds ahead and solid once you are coming down
-    there. The dashed ring is how far off the middle the clamps can take you.
+    own hull to the same scale, and a diamond. Solid, it is where you will come
+    down if you touch nothing, from 20 seconds out; green, that is inside the
+    outline. Hollow, you are not on your way down, and it only looks five
+    seconds ahead. The dashed ring is how far off the middle the clamps can take
+    you, and NOSE is how far you are turned from the way the outline points,
+    with the way to turn.
   - **From the side and from behind:** the bottom of your hull against the
     deck, in degrees, with an arrow at the end that has to come up. It is the
-    station's deck, not the planet's horizon, which the attitude ladder follows.
+    station's deck, not the planet's horizon.
   - **Height** of your lowest corner over the outline, and how fast it is
-    closing; your speed against the station, and what it would cost the hull.
-  - **One line** says what to do first: TOO FAST, OVERSHOOT, GEAR UP, NOT
-    LEVEL, SHORT, FLY TO THE MARK or ON THE MARK. Each has its own shape as
-    well as its color, and a way to go is an arrow.
+    closing; your speed over the deck, and what it would cost the hull.
+  - **One line** says what to do first: TOO FAST, UNDER THE DECK, OVERSHOOT,
+    GEAR UP, NOT LEVEL, TURN HER NOSE, SHORT, GO DOWN TO LAND, FLY TO THE MARK
+    or ON THE MARK. Each has its own shape as well as its color, and a way
+    to go is an arrow.
   - The diamond is on the deck itself too, through the windscreen.
-- **ON THE MARK means the landing counts.** It uses the clamps' own numbers:
-  within 40 m of the mark, 20 m/s or under, gear down. The clamps take a ship
-  at any tilt; the guide asks for 5 degrees. It changes none of those rules.
+- **ON THE MARK means the landing counts.** You are coming down, and will touch
+  inside the outline, within the clamps' 40 m, at 20 m/s or under with the gear
+  down. It is not said while you climb, hover or are under the deck. The clamps
+  take a ship at any tilt and facing anywhere; the guide asks for 5 degrees of
+  level and 15 of nose. It changes none of those rules.
+- **The glass reads against the deck while the guide is up:** ladder, heading,
+  speed, height, climb and the prograde marker, marked DECK or with the
+  station's name after REF. Against the planet they read PITCH -90 and
+  2.67 km/s for a level ship doing five metres a second. The console's own
+  figures stay the orbit's, under the world's name.
 - **Stations only.** A ground port takes a ship over from 2.5 km out, so there
   is no last stretch there to fly.
 - **Where it stands:** clear of every instrument at 1920 x 1080 and
   1600 x 900 in every hull. At 1280 x 720 a Heavy Tug's hold and guns panel
   gives way to it. World and ship names keep off it.
 - **Tests:** `test/landguide.test.js`, at 18 station designs with a small, a
-  medium and a large hull: 324 landings flown on from ON THE MARK, all taken
-  and none charged. `test/landguideplay.test.js`: when it is up, where it
-  stands in every cockpit, and a landing flown on it.
+  medium and two large hulls: 432 landings flown on from ON THE MARK, 161 of
+  them from more than five seconds up, all inside the outline, all taken and
+  none charged; and ten states that must not be called good.
+  `test/landguideplay.test.js`: when it is up, that the glass agrees with it,
+  where it stands in every cockpit, and a landing flown on it.
 - **Saves:** unaffected.
 
 ### Changed (2026-12-25, a ship flies herself through a station)

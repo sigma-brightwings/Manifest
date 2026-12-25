@@ -296,10 +296,12 @@ the rail. **Going in by hand**, once you are cleared a glowing green outline her
 size lies on the deck she should land on, with chevrons running toward the nose.
 Land on it and the lift takes her down to her berth. **The landing guide** comes up
 beside the glass from 4 km out: the area from above with your hull to scale and a
-diamond where you are going to be (hollow, five seconds ahead; solid, where you come
-down), the bottom of your hull against the deck from the side and from behind, your
-height and your speed. Keep the diamond in the green box and slow down as you close,
-and it says ON THE MARK while a landing would count and cost nothing.
+diamond (hollow, where you will be in five seconds; solid, where you come down if you
+touch nothing), how far your nose is off the outline's, the bottom of your hull
+against the deck from the side and from behind, your height and your speed. Keep the
+diamond in the green box, slow down as you close and then come down: it says ON THE
+MARK once a landing is on its way that would count and cost nothing. The speed,
+height and ladder on the glass read against the deck while it is up.
 
 **11b'. Land on a sea platform.** On an ocean world (and on a few twilight worlds
 whose living band is all water) the port is a rig on the open sea: a hub with the

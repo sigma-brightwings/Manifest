@@ -11715,6 +11715,21 @@
     }
     return null;
   }
+  function tenth(x) { return (Math.round(x * 10) / 10 + 0).toFixed(1); }      // never -0.0
+  /* The deck's way up, and how she moves over it, in the world's axes. */
+  function deckFrame(gd) {
+    var b = Sim.portBasis(gd.port, G.sys, G.t), c = Math.cos(gd.mark.a), s = Math.sin(gd.mark.a), v = gd.S.vel;
+    return { up: b.up, speed: gd.S.pace,
+             vel: V.addScaled(V.addScaled(V.scale(b.east, c * v.along + s * v.side), b.north, s * v.along - c * v.side), b.up, v.up) };
+  }
+  /* Which way she is going, for the marker, the cue and the arrow outside:
+   * over the deck while the landing guide is up. Unless the thrust keys are in
+   * the orbit's frame, where W pushes along the orbit's prograde and the
+   * marker has to be that one. */
+  function shownWay(fr, deck) {
+    if (!deck || G.flightMode === 'orbital') return { dir: fr.prograde, speed: fr.vrel ? V.len(fr.vrel) : 0 };
+    return { dir: deck.speed > 1e-6 ? V.scale(deck.vel, 1 / deck.speed) : null, speed: deck.speed };
+  }
   /* On the glass, above the console's screens, where nothing else has claimed
    * it (Render.freeSpot): where it was last frame, or the first clear place
    * from there up either edge of the view, and smaller if it has to be. The
@@ -21840,10 +21855,19 @@
     /* The glass is laid out against the VIEW, which ends at the icon bar
      * when the band is stowed (see draw), not against the window. */
     var hv = cam.h || h;
-    var angles = Render.drawAttitudeLadder(ctx, cam, G.ship, attitudeUp(lv), w, hv);
-    Render.drawFlightPathMarker(ctx, cam, fr.prograde, w, hv);
+    /* WITH THE LANDING GUIDE UP, THE GLASS IS AGAINST THE DECK (2026-12-25):
+     * ladder, heading, speed, height, climb and the way she is going, so that
+     * it says what the guide beside it says. It went on reading against the
+     * planet, and put PITCH -90 and 2.67 km/s next to a level ship doing five
+     * metres a second. Each says which it is: the boxes by DECK under the
+     * number and the tape and the attitude line by the station's name after
+     * REF. The console's figures stay the orbit's, under the world's name. */
+    var guide = landingGuide(), deck = guide ? deckFrame(guide) : null;
+    var upRef = deck ? deck.up : attitudeUp(lv), refName = (deck ? guide.port.name : lv.body ? lv.body.name : '').toUpperCase();
+    var way = shownWay(fr, deck);
+    var angles = Render.drawAttitudeLadder(ctx, cam, G.ship, upRef, w, hv);
+    Render.drawFlightPathMarker(ctx, cam, way.dir, w, hv);
     /* Where she is going to come down, on the deck itself (landguide.js). */
-    var guide = landingGuide();
     if (guide) global.LandGuide.drawMarker(ctx, cam, guide.S, guide.port, guide.mark, G.sys, G.t);
     // The bank scale is a fixed instrument on the glass ahead of you, so it
     // has no business being drawn once you have looked away from it.
@@ -21859,14 +21883,14 @@
      * ship sitting on a station deck reads its heading off that deck. The
      * bug is the bearing to the nav lock. */
     if (centred && lv.body) {
-      var upH = attitudeUp(lv);
+      var upH = upRef;
       var toNav = nav ? V.sub(nav.pos, G.ship.pos) : null;
       var navLen = toNav ? V.len(toNav) : 0;
       var hd = Sim.headingAngles(G.ship, upH, Sim.bodyPole(lv.body),
                                  navLen > 1e-9 ? V.scale(toNav, 1 / navLen) : null);
       Render.drawHeadingTape(ctx, w, h, hd, {
         cy: hg.tapeY, cx: hg.cx,
-        ref: lv.body.name.toUpperCase(),
+        ref: refName,
         bugColor: nav && nav.hostile ? '#ff6b5a' : '#ffd36b'
       });
     }
@@ -21889,14 +21913,19 @@
       var cruising = !!G.cruise;
       var spdBox = Render.airSpeedReadout(cruising ? G.cruise.speed : V.len(vRel), cruising);
       if (!cruising && hspG && hspG.frame !== 'orbit') spdBox.unit += hspG.frame === 'air' ? ' AIR' : ' GND';
+      var altBox = Render.altitudeReadout(altKm);
+      if (deck) {
+        spdBox = Render.airSpeedReadout(guide.S.pace, false); spdBox.unit += ' DECK';
+        altBox = Render.altitudeReadout(guide.S.low); altBox.unit += ' DECK';
+      }
       Render.drawAirData(ctx, w, h, {
         cy: hg.airY, off: hg.off, cx: hg.cx,
         speed: spdBox,
         g: felt,
         peak: G.gPeak,
-        alt: Render.altitudeReadout(altKm),
-        vs: rLen > 1e-9 ? Render.vsReadout(V.dot(vRel, rRel) / rLen) : null,
-        air: Render.airReadout(lv.body, altKm, Sim.airDensityAt(lv.body, altKm))
+        alt: altBox,
+        vs: deck ? Render.vsReadout(-guide.S.down) : rLen > 1e-9 ? Render.vsReadout(V.dot(vRel, rRel) / rLen) : null,
+        air: deck ? null : Render.airReadout(lv.body, altKm, Sim.airDensityAt(lv.body, altKm))
       });
     }
     /* The panel this hull's role leads with, in the corner of the glass its
@@ -21941,15 +21970,16 @@
       ctx.fillStyle = Render.hudTint();
       ctx.textAlign = 'center';
       ctx.fillText(angles.degenerate ? '' :
-        'PITCH ' + angles.pitchDeg.toFixed(1) + '°   ROLL ' + angles.rollDeg.toFixed(1) +
-        '°   REF ' + lv.body.name.toUpperCase(), hg.cx, hv / 2 + 40);
+        'PITCH ' + tenth(angles.pitchDeg) + '°   ROLL ' + tenth(angles.rollDeg) +
+        '°   REF ' + refName, hg.cx, hv / 2 + 40);
       ctx.textAlign = 'left';
       ctx.restore();
       /* Facing into or against the way you are going, in words, under the
        * attitude line where the eye already is. Against the same body as
        * the speed box and the markers. */
-      Render.drawFacingCue(ctx, w, h,
-        Render.facingInfo(G.ship.fwd, fr.prograde, fr.vrel ? V.len(fr.vrel) : 0), hv / 2 + 66, hg.cx);
+      var facing = Render.facingInfo(G.ship.fwd, way.dir, way.speed);
+      if (deck && way.dir === fr.prograde && fr.body) facing.ref = fr.body.name.toUpperCase();
+      Render.drawFacingCue(ctx, w, h, facing, hv / 2 + 66, hg.cx);
     }
     /* Last thing on the glass, and INSIDE the clip on purpose: the field
      * flares a metre outside the canopy, so you see it through the glass and
@@ -26661,7 +26691,8 @@
 
     // Velocity and thrust as arrows in the 3D scene: you see which way the
     // ship is actually going, and which way the burn is pushing it.
-    var pv = showArrows ? cam.project(V.addScaled(G.ship.pos, fr.prograde, cam.dist * 0.04)) : null;
+    var gdS = showArrows ? landingGuide() : null, wayS = shownWay(fr, gdS ? deckFrame(gdS) : null);
+    var pv = showArrows && wayS.dir && (!gdS || wayS.speed > 0.0003) ? cam.project(V.addScaled(G.ship.pos, wayS.dir, cam.dist * 0.04)) : null;
     if (pv) Render.drawArrow(ctx, sp.x, sp.y, pv.x - sp.x, pv.y - sp.y, 46, '#ffd36b', 1.7, 7);
     if (showArrows && V.len(G.ship.thrust) > 0) {
       var th = V.norm(G.ship.thrust);
@@ -30869,7 +30900,7 @@
       ['', 'which is how a wanted pilot still gets down somewhere'],
       ['U', 'undock  ·  on autopilot out of a station: take over at the top of the lift'],
       ['', 'cleared into a station? land on the glowing green outline'],
-      ['', 'the landing guide: keep the diamond in the green box and her level'],
+      ['', 'the landing guide: a solid green diamond is where she will come down'],
       ['', 'docking also refills the thruster tank, free'],
       ['', ''],
       ['LANDING GEAR', ''],

@@ -12,8 +12,8 @@
  * windscreen for the whole of the last stretch.
  *
  * So this reads everything in the DECK's own frame, and shows four things:
- *   from above     the area, her own outline to the same scale, and where she
- *                  is going to be;
+ *   from above     the area, her own outline to the same scale, where she will
+ *                  come down, and how far her nose is off the outline's;
  *   from the side  her pitch against the deck;
  *   from behind    her roll against the deck;
  *   and a tape     the height of the lowest part of her, and how fast it is
@@ -24,9 +24,12 @@
  * landing is free up to Sim.LAND_SAFE_SPEED, and gear left up triples what a
  * hard one costs (Sim.landingDamage). ON THE MARK is never shown for a landing
  * that would miss any of those: landguide.test.js puts her down wherever it is
- * shown and asks the game. It is stricter than the game in one thing. The
- * clamps take her at any tilt and stand her level themselves, so LEVEL_DEG is
- * advice, and the guide says so by never calling a tilt damage.
+ * shown and asks the game. So it takes a landing to be shown for: she is over
+ * the deck, coming down, and touches inside the outline within TOUCH_S. A ship
+ * that climbs, hovers over the outline or is under the deck is told the way to
+ * go instead. It is stricter than the game in two things. The clamps take her
+ * at any tilt and facing anywhere, and stand her level and turned themselves,
+ * so LEVEL_DEG and NOSE_DEG are advice, never called damage.
  *
  * NOTHING IS TOLD BY COLOUR ALONE: every state has its own word and its own
  * shape, and a way to go is an arrow, never the name of a side.
@@ -39,8 +42,12 @@
 
   var SHOW_KM = 4;             // from the mark: as far as its words are readable (main.js MARK_WORDS_KM)
   var LOOK_S = 5;              // how far ahead the marker looks while she is not on her way down
+  var TOUCH_S = 20;            // she is on her way down once her lowest corner is this close to the deck
   var LEVEL_DEG = 5;           // a Talon's lowest corner is then a metre under her middle
-  var CLOSE_KM = 0.3;          // gear and tilt are worth a warning from here in
+  var NOSE_DEG = 15;           // her nose off the way the outline points
+  var CLOSE_KM = 0.3;          // gear, tilt, nose and being under the deck are worth a warning from here in
+  var ON_KM = 0.0003;          // and this close over it, she is on it
+  var UNDER_KM = 0.003;        // her feet this far under the deck: she is below it, not standing on it
   var MARGIN_KM = 0.005;       // the outline's own margin round her (render.js MARK_MARGIN_KM)
   var STILL_KMS = 0.0003;      // slower than this she is not drifting anywhere
   var DEG = 180 / Math.PI;
@@ -102,30 +109,37 @@
     var reach = Math.max(0, Math.sqrt(Math.max(0, catchKm * catchKm - over0 * over0)) - 0.001);
 
     /* WHERE SHE WILL BE. On her way down, the place she comes down at if
-     * nothing is touched. Otherwise the place she will be LOOK_S from now: one
-     * marker and no jump between the two, because the first is only used once
-     * it is nearer than the second. Held inside the outline it also flies the
-     * approach, since it can only stay there if she slows as she closes. */
+     * nothing is touched, which is the only marker a landing can be called good
+     * by. Otherwise the place she will be LOOK_S from now: held inside the
+     * outline it flies the approach, since it can only stay there if she slows
+     * as she closes, and it says nothing about a landing. The first version
+     * used the second one until she was LOOK_S from the deck, and called that
+     * good: 79 of 144 such landings, flown on, came down outside the outline
+     * (2026-12-25). */
     var hl = mark.l / 2 + MARGIN_KM, hw = mark.w / 2 + MARGIN_KM;
-    var down = -v.up, tt = low > 0 && down > 5e-5 ? low / down : Infinity;
+    var down = -v.up, under = height < -UNDER_KM, tt = low > 0 && down > 5e-5 ? low / down : Infinity;
     /* Down already, if it is the deck she is over: outside the doors a ship
      * is often lower than the deck she is making for. */
-    if (low <= 0 && v.up <= 5e-5 && Math.abs(p.along) <= hl && Math.abs(p.side) <= hw) tt = 0;
-    var lands = tt <= LOOK_S, T = lands ? tt : LOOK_S;
+    if (low <= ON_KM && !under && v.up <= 5e-5 && Math.abs(p.along) <= hl && Math.abs(p.side) <= hw) tt = 0;
+    var lands = tt <= TOUCH_S, T = lands ? tt : LOOK_S;
     var end = { along: p.along + v.along * T, side: p.side + v.side * T };
     var inArea = Math.abs(end.along) <= hl && Math.abs(end.side) <= hw && Math.hypot(end.along - home.along, end.side - home.side) <= reach;
     var drift = Math.hypot(v.along, v.side), away = end.along * v.along + end.side * v.side;
     var over = !inArea && drift > STILL_KMS && away > 0;
+    /* Her speed over the deck, which is what she sees and what the rest of
+     * this is in; the clamps charge for hers against the station's middle. */
+    var pace = Math.hypot(drift, v.up), nose = Math.atan2(hy, hx);
     var flat = Math.hypot(p.along, p.side), dist = Math.hypot(p.along - home.along, p.side - home.side, p.up - home.up);
 
     var S = {
       port: port.id, lift: !!mark.lift, dist: dist, flat: flat,
       pos: p, vel: v, end: end, lands: lands, drift: drift,
-      heading: Math.atan2(hy, hx), pitch: pitch, roll: roll, tilt: tilt,
-      height: height, low: low, down: down, speed: speed, gear: gear,
+      heading: nose, pitch: pitch, roll: roll, tilt: tilt,
+      height: height, low: low, down: down, under: under, touch: lands ? tt : null, pace: pace, speed: speed, gear: gear,
       damage: dmg, fatal: dmg > 0 && typeof ship.hullHp === 'number' && dmg >= ship.hullHp,
       hull: { l: hull.l, w: hull.w, h: hull.h }, area: { hl: hl, hw: hw }, home: home, reach: reach,
-      inArea: inArea, over: over, slow: speed <= safe, level: tilt <= LEVEL_DEG
+      inArea: inArea, over: over, slow: Math.max(speed, pace) <= safe, level: tilt <= LEVEL_DEG,
+      square: Math.abs(nose) * DEG <= NOSE_DEG
     };
     S.state = stateOf(S, catchKm);
     return S;
@@ -135,18 +149,21 @@
   function stateOf(S, catchKm) {
     var near = S.dist <= CLOSE_KM;
     if (!S.slow && S.dist - catchKm <= S.speed * LOOK_S) return 'fast';
+    if (near && S.under) return 'under';
     if (S.over) return 'over';
     if (near && !S.gear) return 'gear';
     if (near && !S.level) return 'tilt';
-    if (S.inArea && S.slow && S.gear && S.level) return 'good';
-    if (S.lands && !S.inArea) return 'short';
-    return 'fly';
+    if (near && !S.square) return 'nose';
+    if (S.lands) return !S.inArea ? 'short' : S.slow && S.gear && S.level && S.square ? 'good' : 'fly';
+    /* Over the outline, or about to be, and not on her way down to it. */
+    return S.inArea && !S.under ? 'high' : 'fly';
   }
 
   var INK = '#cfe0ff', DIM = '#7e93b3', GOOD = '#7dffb0', WARN = '#ffb86b', BAD = '#ff5a5a', AREA = '#38ff6a', CYAN = '#7dfaff';
   var SAYS = {
     fast: ['TOO FAST', BAD, 'cross'], over: ['OVERSHOOT', BAD, 'back'], gear: ['GEAR UP: Shift+G', WARN, 'cross'],
-    tilt: ['NOT LEVEL', WARN, 'cross'], short: ['SHORT', WARN, 'to'], good: ['ON THE MARK', GOOD, 'tick'], fly: ['FLY TO THE MARK', CYAN, 'to']
+    tilt: ['NOT LEVEL', WARN, 'cross'], nose: ['TURN HER NOSE', WARN, 'turn'], under: ['UNDER THE DECK', BAD, 'up'], high: ['GO DOWN TO LAND', CYAN, 'down'],
+    short: ['SHORT', WARN, 'to'], good: ['ON THE MARK', GOOD, 'tick'], fly: ['FLY TO THE MARK', CYAN, 'to']
   };
 
   function metres(km) {
@@ -203,6 +220,12 @@
                        side: S.pos.side - (S.state === 'fly' && !S.lands ? S.pos.side : S.end.side) });
     if (say[2] === 'tick') tick(ctx, 24, 38, tone);
     else if (say[2] === 'cross') cross(ctx, 24, 38, tone);
+    else if (say[2] === 'turn') turnArrow(ctx, 24, 39, 8, S.heading, tone);
+    else if (say[2] === 'down' || say[2] === 'up') {      // on to the deck, or up through it: the bar is the deck
+      var dn = say[2] === 'down';
+      ctx.strokeStyle = tone; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(15, dn ? 47 : 38); ctx.lineTo(33, dn ? 47 : 38); ctx.stroke();
+      arrow(ctx, 24, dn ? 28 : 48, 0, dn ? 1 : -1, dn ? 17 : 20, tone, 2.5, 8);
+    }
     else {
       var tl = Math.hypot(to[0], to[1]);
       if (tl > 1e-6) arrow(ctx, 24 - to[0] / tl * 10, 38 + to[1] / tl * 10, to[0] / tl, -to[1] / tl, 20, tone, 2.5, 9);
@@ -216,9 +239,19 @@
 
     var hit = S.damage > 0 ? (S.fatal ? ' LOSES HER' : ' -' + Math.max(1, Math.round(S.damage)) + ' hull') : '';
     text(ctx, 'speed', 12, H - 10, DIM, 11);
-    text(ctx, rate(S.speed) + hit, 52, H - 10, S.slow ? GOOD : S.fatal ? BAD : WARN, 11);
+    text(ctx, rate(S.pace) + hit, 52, H - 10, S.slow ? GOOD : S.fatal ? BAD : WARN, 11);
     text(ctx, S.gear ? 'gear DOWN' : 'gear UP', W - 12, H - 10, S.gear ? GOOD : WARN, 11, 'right');
     ctx.restore();
+  }
+
+  /* The way to turn her, from above: `off` is how far her nose is clockwise
+   * of the outline's, so the arrow goes the other way round. */
+  function turnArrow(ctx, x, y, rad, off, color) {
+    var ccw = off > 0, a0 = ccw ? -0.15 * Math.PI : -0.85 * Math.PI, a1 = ccw ? -1.25 * Math.PI : 0.25 * Math.PI;
+    ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, rad, a0, a1, ccw); ctx.stroke();
+    var d = ccw ? 1 : -1, ex = x + Math.cos(a1) * rad, ey = y + Math.sin(a1) * rad, tx = d * Math.sin(a1), ty = -d * Math.cos(a1);
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(ex + tx * 6, ey + ty * 6);
+    ctx.lineTo(ex - ty * 4.5, ey + tx * 4.5); ctx.lineTo(ex + ty * 4.5, ey - tx * 4.5); ctx.closePath(); ctx.fill();
   }
 
   /* FROM ABOVE, with her nose up the screen, so up is always the way ahead
@@ -260,7 +293,7 @@
 
     /* And where she is going to be: her outline again, dashed while it is
      * only a look ahead and solid once she is coming down there. */
-    var ex = cx + e[0] * px, ey = cy - e[1] * px, far = Math.hypot(ex - cx, ey - cy), mk = S.over ? BAD : S.inArea ? GOOD : WARN;
+    var ex = cx + e[0] * px, ey = cy - e[1] * px, far = Math.hypot(ex - cx, ey - cy), mk = markColor(S);
     ctx.strokeStyle = mk; ctx.lineWidth = 1.5;
     if (far > 6) {
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
@@ -277,6 +310,11 @@
       arrow(ctx, clamp(cx + ux * n, x + 34, x + n - 34) - ux * 12, clamp(cy + uy * n, y + 34, y + n - 34) - uy * 12, ux, uy, 28, AREA, 3, 11);
     }
     ctx.restore();
+    /* Her nose against the outline's, in figures, and the way to turn it. */
+    var off = Math.abs(S.heading) * DEG, nc = S.square ? GOOD : WARN;
+    ctx.fillStyle = 'rgba(4,10,14,0.85)'; ctx.fillRect(x + 2, y + 2, S.square ? 58 : 80, 16);
+    text(ctx, 'NOSE', x + 6, y + 14, DIM, 9); text(ctx, Math.round(off) + '°', x + 32, y + 14, nc, 11);
+    if (!S.square) turnArrow(ctx, x + 70, y + 11, 6, S.heading, nc);
     /* A length to read it by. */
     var bar = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5].filter(function (m) { return m * px <= n * 0.4; }).pop() || 0.01;
     ctx.fillStyle = 'rgba(4,10,14,0.85)'; ctx.fillRect(x + 2, y + n - 16, bar * px + 44, 14);
@@ -284,6 +322,8 @@
     ctx.moveTo(x + 6, y + n - 10); ctx.lineTo(x + 6, y + n - 6); ctx.lineTo(x + 6 + bar * px, y + n - 6); ctx.lineTo(x + 6 + bar * px, y + n - 10); ctx.stroke();
     text(ctx, Math.round(bar * 1000) + ' m', x + 11 + bar * px, y + n - 5, DIM, 10);
   }
+  /* Green is only ever a place she comes down at. */
+  function markColor(S) { return S.over || S.under ? BAD : !S.inArea ? WARN : S.lands ? GOOD : CYAN; }
   function diamond(ctx, x, y, d, color, solid) {
     ctx.beginPath(); ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y); ctx.closePath();
     ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
@@ -355,7 +395,7 @@
     if (S.dist > MARKER_KM || !cam || !cam.project) return false;
     var e = cam.project(worldAt(S, port, mark, sys, t, S.end)), m = cam.project(worldAt(S, port, mark, sys, t, { along: 0, side: 0 }));
     if (!e || e.behindEye) return false;
-    var col = S.over ? BAD : S.inArea ? GOOD : WARN;
+    var col = markColor(S);
     ctx.save();
     if (m && !m.behindEye && Math.hypot(m.x - e.x, m.y - e.y) > 14) {
       ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]);
@@ -368,7 +408,7 @@
   }
 
   var api = { read: read, draw: draw, drawMarker: drawMarker, size: size, at: at, K_MIN: K_MIN, worldAt: worldAt,
-              SHOW_KM: SHOW_KM, LOOK_S: LOOK_S, LEVEL_DEG: LEVEL_DEG, CLOSE_KM: CLOSE_KM, MARKER_KM: MARKER_KM };
+              SHOW_KM: SHOW_KM, LOOK_S: LOOK_S, TOUCH_S: TOUCH_S, NOSE_DEG: NOSE_DEG, LEVEL_DEG: LEVEL_DEG, CLOSE_KM: CLOSE_KM, MARKER_KM: MARKER_KM };
   global.LandGuide = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -69,6 +69,34 @@ const au = frame(); again();
 check('not while the autopilot has her', !au);
 G.panel = 3; hold(poseAt(0)); check('not over a screen she is reading', !frame()); G.panel = 0;
 
+console.log('--- and the glass agrees with it ---');
+/* The readouts were against the planet: PITCH -90 and 2.67 km/s beside a ship
+ * lying level over the deck at five metres a second. */
+const glass = function () { return H.textBoxes.filter(function (q) { return q.zone !== 'guide'; }).map(function (q) { return q.s; }); };
+const num = function (l) { const i = l.findIndex(function (x) { return /^M\/S DECK$/.test(x); }); return i > 0 ? parseFloat(l[i - 1]) : NaN; };
+const levelly = function (va, vu) {
+  const mk = deckMark, q = Sim.portBasis(port, G.sys, G.t), F = V.addScaled(V.scale(q.east, Math.cos(mk.a)), q.north, Math.sin(mk.a));
+  const g = Gen.bayGeometry(port).standoff * port.radius + Sim.railHull(s, port).rise;
+  const at = function (t, a, u) { const w = Sim.portBasis(port, G.sys, t), f = V.addScaled(V.scale(w.east, Math.cos(mk.a)), w.north, Math.sin(mk.a));
+    return V.addScaled(V.addScaled(V.addScaled(V.addScaled(w.entrance.pos, w.east, mk.deck.x * port.radius), w.north, mk.deck.y * port.radius), w.up, mk.deck.z * port.radius + g + u), f, a); };
+  hold({ pos: at(G.t, -0.03, 0.08), vel: V.sub(at(G.t + 0.5, -0.03 + va / 2, 0.08 + vu / 2), at(G.t - 0.5, -0.03 - va / 2, 0.08 - vu / 2)), fwd: F, up: q.up, right: V.addScaled(V.scale(q.east, Math.sin(mk.a)), q.north, -Math.cos(mk.a)) });
+};
+again(); s.cleared[port.id] = true;
+const deckMark = Sim.landingMark(s, port);
+levelly(0.003, -0.004); frame();
+let said0 = glass();
+const REF = 'REF ' + port.name.toUpperCase(), att = said0.filter(function (x) { return /^PITCH/.test(x); }).join(' ');
+check('level over the deck reads level', /^PITCH 0\.\d°   ROLL 0\.\d°/.test(att) && att.indexOf(REF) > 0, att);
+check('her speed is the guide\'s, and says it is the deck\'s', !!shown && Math.abs(num(said0) - shown.pace * 1000) < 0.11 && said0.indexOf('M DECK') >= 0, num(said0) + ' beside ' + (shown && (shown.pace * 1000).toFixed(1)) + ' m/s');
+check('and her climb', !!shown && said0.indexOf((shown.down * 1000).toFixed(1) + ' m/s') >= 0, shown && (shown.down * 1000).toFixed(1) + ' m/s');
+check('one REF on the glass, the station', said0.filter(function (x) { return /REF /.test(x) && x.indexOf(REF) < 0; }).length === 0 && said0.some(function (x) { return x === REF; }), said0.filter(function (x) { return /REF /.test(x); }).join(' | '));
+G.flightMode = 'orbital'; levelly(0.003, -0.004); frame();
+check('with the keys in the orbit\'s frame its prograde is marked, by the world\'s name', glass().some(function (x) { return /GRADE .*REF /.test(x) && x.indexOf(REF) < 0; }), glass().filter(function (x) { return /GRADE/.test(x); }).join(' | '));
+G.flightMode = 'ship'; s.cleared = {}; global.Combat.isCleared = function (g, p) { return p === port ? false : cleared0.apply(this, arguments); };
+levelly(0.003, -0.004); frame(); said0 = glass(); global.Combat.isCleared = cleared0;
+check('and without the guide it is all the world\'s again', !shown && said0.indexOf(REF) < 0 && !said0.some(function (x) { return /DECK$/.test(x); }));
+s.cleared[port.id] = true;
+
 console.log('--- where it stands ---');
 const cv = global.document.getElementById('view');
 function size(w, h) {

@@ -12,8 +12,13 @@
  *      its planet is not drifting, and a tilt is a tilt against the deck;
  *   2. an overshoot shows before it happens, and slowing down clears it;
  *   3. WHAT IT CALLS GOOD COUNTS. She is flown on from wherever the guide says
- *      ON THE MARK, and the game's own landing test has to take her, free of
- *      charge. If the clamps' rules move and the guide does not, this fails.
+ *      ON THE MARK, however high: her place when she touches has to be inside
+ *      the outline, and the game's own landing test has to take her, free of
+ *      charge. If the clamps' rules move and the guide does not, this fails;
+ *   4. and it is said of nothing but a landing: not climbing, not hovering, not
+ *      under the deck, not sideways or backwards on the outline. The first
+ *      version said it of all of those, and this file passed, because it left
+ *      out every state the guide had no touchdown for.
  */
 'use strict';
 ['vec3', 'rng', 'slipspace', 'kepler', 'mining', 'economy', 'generate', 'galaxy', 'sim', 'combat', 'hulls', 'hullfit']
@@ -76,8 +81,8 @@ function hand(q, ship, mark, t) {
   };
 }
 
-const off = [], drifting = [], tilts = [], noOver = [], notTaken = [], charged = [], falseGood = [];
-let flown = 0, kinds = { small: 0, large: 0 }, hubSlip = 0, none = [];
+const off = [], drifting = [], tilts = [], noOver = [], notTaken = [], charged = [], falseGood = [], outside = [], early = [];
+let flown = 0, high = 0, kinds = { small: 0, large: 0 }, hubSlip = 0, none = [];
 places.forEach(function (q) {
   HULLS.forEach(function (id) {
     const ship = shipOf(id, q.p), mark = Sim.landingMark(ship, q.p), tag = id + ' at ' + q.m;
@@ -109,24 +114,37 @@ places.forEach(function (q) {
     if (!S.over || !S.lands || Math.abs(S.end.side - (-0.02 + (0.012 + mark.w / 4) * 4)) > 1e-4) noOver.push(tag + ' sideways ' + S.state);
     /* 3. */
     for (let k = 0, n = 0; k < 300 && n < 6; k++) {
-      const a = (rnd() - 0.5) * mark.l * 1.2, d = (rnd() - 0.5) * mark.w * 1.6, u = 0.005 + rnd() * 0.05;
-      const va = (rnd() - 0.5) * 0.008, vs = (rnd() - 0.5) * 0.005, vu = -0.002 - rnd() * 0.012;
+      const a = (rnd() - 0.5) * mark.l * 1.2, d = (rnd() - 0.5) * mark.w * 1.6, u = 0.005 + rnd() * (k % 2 ? 0.05 : 0.2);
+      const va = (rnd() - 0.5) * 0.008, vs = (rnd() - 0.5) * 0.005, vu = -0.002 - rnd() * 0.012 + (k % 9 ? 0 : 0.016);
       const yaw = (rnd() - 0.5) * 60, pitch = (rnd() - 0.5) * 6, roll = (rnd() - 0.5) * 6;
       S = h.put(a, d, u, va, vs, vu, yaw, pitch, roll);
-      if (S.state !== 'good' || !S.lands) continue;
+      if (S.state !== 'good') continue;
+      const low = S.height - S.low, tt = Math.max(0, (u - low) / -vu);                      // worked out here, not asked of it
+      if (!(vu < 0 && tt <= LG.TOUCH_S + 0.01)) { early.push(tag + ' ' + tt.toFixed(1) + ' s'); continue; }
+      if (Math.abs(a + va * tt) > S.area.hl + 1e-6 || Math.abs(d + vs * tt) > S.area.hw + 1e-6) outside.push(tag);
+      if (tt > LG.LOOK_S) high++;
       n++; flown++; kinds[id === 'capital' || id === 'carrier' ? 'large' : 'small']++;
       let took = false, from = V.clone(ship.pos);
-      for (let i = 1; i <= (LG.LOOK_S + 1) * 20 && !took; i++) {
-        const t = T + i * 0.05, w = i * 0.05;
+      for (let i = 1; i <= (tt + 1) * 10 && !took; i++) {
+        const t = T + i * 0.1, w = i * 0.1;
         ship.pos = h.place(t, a + va * w, d + vs * w, u + vu * w);
         ship.vel = V.sub(h.place(t + 0.5, a + va * (w + 0.5), d + vs * (w + 0.5), u + vu * (w + 0.5)), h.place(t - 0.5, a + va * (w - 0.5), d + vs * (w - 0.5), u + vu * (w - 0.5)));
         const next = V.clone(ship.pos);
-        Sim.checkImpact(ship, q.sys, t, true, from, t - 0.05);
+        Sim.checkImpact(ship, q.sys, t, true, from, t - 0.1);
         from = next;
         took = !!(ship.docked || ship.arrival);
       }
       if (!took) notTaken.push(tag); else if (ship.hullHp < 100) charged.push(tag);
     }
+    /* 4. */
+    [['climbing', 'high', 0.1, 0.01, 0], ['hovering', 'high', 0.06, 0, 0], ['hovering far up', 'high', 2, 0, 0], ['sinking far up', 'high', 0.3, -0.002, 0],
+     ['under the deck', 'under', -0.1, 0, 0], ['under it and sinking', 'under', -0.1, -0.004, 0], ['under it and climbing', 'under', -0.05, 0.004, 0],
+     ['sideways', 'nose', 0.04, -0.004, 90], ['sideways the other way', 'nose', 0.04, -0.004, -90], ['backwards', 'nose', 0.04, -0.004, 180],
+     ['a little off', 'good', 0.04, -0.004, 10]].forEach(function (c) {
+      const Z = h.put(0, 0, c[2], 0, 0, c[3], c[4], 0, 0);
+      if (Z.state !== c[1]) falseGood.push(tag + ' ' + c[0] + ': ' + Z.state);
+      if (c[1] !== 'nose' && c[1] !== 'good' && Z.lands) falseGood.push(tag + ' ' + c[0] + ': shown coming down');
+    });
     /* And never good for one that would cost her: too fast, or gear up. */
     S = h.put(0, 0, 0.03, 0, 0, -0.03, 0, 0, 0);
     if (S.state !== 'fast' || !(S.damage > 0)) falseGood.push(tag + ' 30 m/s ' + S.state);
@@ -141,10 +159,12 @@ check('still over the deck is no drift, wherever the bay is', !drifting.length, 
 check('and matching the station\'s middle is not still over the deck', hubSlip > 0.05, 'up to ' + hubSlip.toFixed(2) + ' m/s');
 check('place, drift, pitch, roll and heading are the deck\'s', !tilts.length, tilts.slice(0, 3).join(', '));
 check('an overshoot shows before it happens, and slowing clears it', !noOver.length, noOver.slice(0, 4).join(', '));
-check('landings flown on from ON THE MARK', kinds.small > 100 && kinds.large > 40, flown + ' of them, ' + kinds.large + ' in a Capital or a Carrier');
+check('landings flown on from ON THE MARK', kinds.small > 100 && kinds.large > 40 && high > 100, flown + ' of them, ' + high + ' from more than ' + LG.LOOK_S + ' s up, ' + kinds.large + ' in a Capital or a Carrier');
+check('every one is on her way down', !early.length, early.slice(0, 4).join(', '));
+check('and touches inside the outline', !outside.length, outside.length + ' outside ' + outside.slice(0, 4).join(', '));
 check('every one is taken by the clamps', !notTaken.length, notTaken.slice(0, 4).join(', '));
 check('and costs her nothing', !charged.length, charged.slice(0, 4).join(', '));
-check('a landing that would cost her is never called good', !falseGood.length, falseGood.slice(0, 4).join(', '));
+check('good is never said climbing, hovering, under the deck, turned away, too fast or gear up', !falseGood.length, falseGood.slice(0, 4).join(', '));
 
 console.log(fail ? '\n' + fail + ' FAILED, ' + pass + ' passed' : '\nall ' + pass + ' passed');
 process.exit(fail ? 1 : 0);
