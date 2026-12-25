@@ -5,26 +5,18 @@ for Astra**. No mission code is written.
 
 ## Intent
 
-Astra, 2026-12-24, on a call: "on stations I want there to be a bit more
-explorable geometry. We're gonna need that if like going into a station to
-sabotage it is going to be a like actual mission that can be completed."
+Astra's design, 2026-12-24: stations have more to walk through, so that going
+aboard one to sabotage it can be a mission of its own.
 
-And of where: "a reactor room. Like you know how in Deep Space Nine there's like
-a fusion reactor at the base of the station", "or the computer console, slash
-data center. That would almost certainly be aboard every major … something needs
-to keep track of all the comings and goings of the ships. And the markets and the
-like harbor master, and all of their staff … you need like a station's
-administration console or something." Then: "if you remember the game Command and
-Conquer Renegades" (each building there had a master terminal inside; taking it
-out took out the building).
-
-Later the same day, of what powers it: "Make it fission." Every station already
-ran on a fission reactor (2026-10-15, economy.js), so the hall is one. And of
-carrying things: "we still don't have a player inventory system, or anything of
-the sort." So nothing in this plan is carried by hand.
-
-Earlier (2026-10-19): "if you want to do a sabotage mission, you got to be able
-to get in and out without being detected or identified."
+- **Where:** a reactor room, and a data center with the station's administration
+  console, on every major station. The console keeps track of the ships coming and
+  going, the markets, the harbour master and the staff.
+- **Model:** Command & Conquer: Renegade, where each building has a master terminal
+  inside and taking it out takes out the building.
+- **Power:** fission, as every station has run on since 2026-10-15 (`economy.js`).
+- **Nothing is carried by hand.** The game has no player inventory.
+- **Unseen (2026-10-19):** a sabotage mission can be done without being detected or
+  identified.
 
 ## How it was before
 

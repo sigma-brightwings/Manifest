@@ -1,9 +1,7 @@
 /* backrooms.test.js - behind a station's shops (2026-12-24).
  *
- * Astra: "on stations I want there to be a bit more explorable geometry.
- * We're gonna need that if like going into a station to sabotage it is
- * going to be a like actual mission that can be completed", with "a reactor
- * room" and "the computer console, slash data center". walk.js backRooms
+ * Astra's design: more station to walk through, for sabotage on foot. A
+ * reactor hall and a data center. walk.js backRooms
  * puts them off the cargo hall and the concourse. What is held here:
  *
  *   - the public deck is what it was: the rooms, their dressing and their

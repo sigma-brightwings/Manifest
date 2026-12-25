@@ -421,15 +421,11 @@
 
   /* ---- BEHIND THE SHOPS (2026-12-24) ----------------------------------------
    *
-   * Astra: "on stations I want there to be a bit more explorable geometry.
-   * We're gonna need that if like going into a station to sabotage it is
-   * going to be a like actual mission that can be completed." And, of what:
-   * "a reactor room. Like you know how in Deep Space Nine there's like a
-   * fusion reactor", and "the computer console, slash data center ...
-   * something needs to keep track of all the comings and goings of the
-   * ships. And the markets and the like harbor master, and all of their
-   * staff." (Fission, though: every station already ran on it, and asked,
-   * Astra said "Make it fission". dressing.js dressReactor.)
+   * Astra's design: stations have more to walk through, so that going aboard
+   * one to sabotage it can be a mission of its own. The first places are a
+   * reactor hall (fission, as every station runs on) and a data center,
+   * where the administration console keeps track of the ships coming and
+   * going, the markets, the harbour master and the staff.
    *
    * So, off the cargo hall and the concourse, at every station that has
    * them (a sea platform's hub and a rock's quarters are laid out on their

@@ -42,20 +42,17 @@ before they update.
 
 ### Added (2026-12-24, behind a station's shops)
 
-Astra: "on stations I want there to be a bit more explorable geometry. We're
-gonna need that if like going into a station to sabotage it is going to be a
-like actual mission that can be completed." With "a reactor room", and "the
-computer console, slash data center", which "needs to keep track of all the
-comings and goings of the ships. And the markets and the like harbor master,
-and all of their staff."
+Astra's design: stations have more to walk through, so that going aboard one to
+sabotage it can become a mission of its own. The first places are a reactor
+room, and a data center whose administration console keeps track of the ships
+coming and going, the markets, the harbour master and the staff.
 
 - **Two doors marked SERVICE**, one in the cargo hall by the freight office and
   one in the concourse between the counters, at every orbital and ground
   station. Between them runs the service way: pipes, gratings, and signs with
   arrows for what is where.
-- **The reactor hall.** A fission pile, as every station already runs on: Astra,
-  asked whether to rebuild the first cut (a column of plasma), "Make it
-  fission". The core stands at the bottom of a flooded, railed well and lights
+- **The reactor hall.** A fission pile, as every station already
+  runs on. The core stands at the bottom of a flooded, railed well and lights
   the water blue, the same blue at every station, whoever owns it. Control rods
   hang into it from their drives on a bridge overhead, spent fuel sits in a rack
   on the bottom, and the coolant pumps stand along one wall. `E` at its console

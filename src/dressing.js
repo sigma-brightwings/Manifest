@@ -1409,10 +1409,8 @@
   }
 
   /* THE REACTOR HALL. A FISSION pile, because every station runs on one
-   * (Astra, 2026-10-15: "the only real way to power something that big far
-   * from a star", and economy.js has every port buying fissiles for it).
-   * The first cut of this room, the same day, was a column of plasma; Astra,
-   * asked: "Make it fission."
+   * (Astra's decision, 2026-10-15; economy.js has every port buying fissiles
+   * for it).
    *
    * The core stands at the bottom of a flooded well: fuel channels in a
    * lattice, each its own pressure tube, so the water you look down through

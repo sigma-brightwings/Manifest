@@ -369,10 +369,9 @@
   }
 
   /* ---- WHAT RUNS THE STATION (2026-12-24, walk.js backRooms) -----------------
-   * The reactor's console and the administration console, read. Astra, of
-   * the second: "something needs to keep track of all the comings and
-   * goings of the ships. And the markets and the like harbor master, and
-   * all of their staff." The rule the boards keep holds here: everything
+   * The reactor's console and the administration console, read. The second
+   * keeps track of what the station has to: the ships coming and going, the
+   * markets, the harbour master and the staff. The rule the boards keep holds here: everything
    * on them is state the game already has, so a line is left out rather
    * than made up.
    *
