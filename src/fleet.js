@@ -350,12 +350,21 @@
       }
 
       var pay = payCrew(Crew, rec.crew || [], rec.wagesTo, t, s.credits);
+      var oldest = rec.wagesTo + pay.days * Crew.WAGE_DAY;
       rec.wagesTo = pay.paidTo;
       if (pay.cr > 0) {
         s.credits -= pay.cr;
         lines.push('Wages ' + pay.cr + ' cr  ·  ' + rec.name);
       }
-      if (pay.gone) {
+      /* Nobody walks off into vacuum: on station (or on the way to it) her
+       * crew leave when she can be put in somewhere. Over a system with no
+       * port they stay, and what they are owed stands. */
+      var stuck = pay.gone && rec.order && rec.order.kind === 'come' &&
+                  !(onStation(rec) && putIn(G, rec, sysOfRec(G, rec, G.sys), t));
+      if (stuck) {
+        rec.wagesTo = oldest;
+        lines.push(rec.name + "'s crew are a week unpaid and will leave her at the first port");
+      } else if (pay.gone) {
         lines.push(rec.name + "'s crew went a week unpaid and left her");
         radioNote(G, rec, 'crewLeft', null, t);
         if (Crew && Crew.released) Crew.released(G, rec.crew);
@@ -516,14 +525,14 @@
    * be her system, not yours. */
   function canOrder(G, rec, sys, destId, remote) {
     if (!rec) return { ok: false, why: 'no such ship' };
-    if (rec.order) return { ok: false, why: 'she is already under way' };
+    if (rec.order && !onStation(rec)) return { ok: false, why: 'she is already under way' };
     if (rec.work) return { ok: false, why: 'she is working ' + rec.work.siteName + ' - recall her first' };
     if (rec.trade) return { ok: false, why: tradeWhy(G, rec) };
     if (!pilotOf(rec)) return { ok: false, why: 'nobody aboard can helm her' };
     if (!remote && rec.star && G && G.here && rec.star !== G.here.id) {
       return { ok: false, why: 'she is at ' + (rec.starName || 'another star') };
     }
-    if (!sys || !sys.byId || !sys.byId[rec.port]) {
+    if (!sys || !sys.byId || !sys.byId[originId(rec)]) {
       return { ok: false, why: 'her clamp is not in this system' };
     }
     if (!sys.byId[destId]) return { ok: false, why: 'no such port here' };
@@ -579,10 +588,13 @@
 
   function planLeg(rec, sys, destId) {
     var Gen = global.Gen;
-    var A = sys.byId[rec.port], B = sys.byId[destId];
+    var A = sys.byId[originId(rec)], B = sys.byId[destId];
     var parent = Gen.commonParent(A, B, sys);
-    var local = A.parentBody === B.parentBody;
-    var ra = Gen.radiusAbout(A, parent, sys), rb = Gen.radiusAbout(B, parent, sys);
+    /* From station she may be in orbit round the very world the port
+     * belongs to: then that world is the common parent, and her distance
+     * from it is her orbit's, not the world's own distance from its star. */
+    var local = A.parentBody === B.parentBody || A === parent;
+    var ra = aboutR(A, stationR(rec), parent, sys), rb = Gen.radiusAbout(B, parent, sys);
     var dist = local ? Math.max(Math.abs(ra - rb), (ra + rb) * 0.45)
                      : Math.sqrt(ra * ra + rb * rb);
     var lt = legTimes(rec, dist);
@@ -627,6 +639,9 @@
                                 (rec.thrusterFuel || 0).toFixed(1) + ' t' };
     }
     leg.t0 = t;
+    /* Leaving station, the leg is drawn from where she lies, not from the
+     * middle of the world she lies over. */
+    if (onStation(rec)) leg.meetFrom = rec.order.meet;
     /* Spent at the clamp, not along the way: the leg is a fixed arc and
      * its cost is known before she leaves. */
     rec.thrusterFuel = Math.max(0, (rec.thrusterFuel || 0) - leg.fuel);
@@ -634,6 +649,228 @@
     delete ROUTES[rec.id];
     syncRoutes(G, sys);
     return { ok: true, order: leg, arriveAt: t + leg.cruise };
+  }
+
+  /* ---- COME TO ME (2026-12-24) ----------------------------------------------
+   *
+   * Astra, on the voice call of 2026-12-24, of the FTL radio: "you're trying
+   * to call in ships from out of system to come assist you, because you're
+   * under attack or something". Every order until now ended at a port of
+   * her own star. This one ends where YOU were when you sent it, in flight
+   * or on a clamp, at any star her jump fuel reaches.
+   *
+   * WHERE YOU WERE, NOT WHERE YOU ARE. The order carries your orbit as it
+   * stood at sending (`meetHere`): a set of Kepler elements about the body
+   * whose well you were in. She takes station STATION_KM behind you on that
+   * same orbit. If you coast, she is beside you when she gets there; if you
+   * burn away, she is where you called from, and you can call again.
+   *
+   * SHE KEEPS HER ORDER WHILE SHE HOLDS STATION. `rec.order` stays, with
+   * `on: true`, so everything that already reads an order as "not on a
+   * clamp" goes on being right without being told: no berth fee, not for
+   * sale, no boarding, no loading. Only what must tell "still coming" from
+   * "here" asks onStation. The next order replaces it.
+   *
+   * ACROSS THE STARS she jumps once, on the hydrogen in her own tank, by
+   * the arithmetic your own jump uses (Galaxy.jumpPlan for a ship-shaped
+   * view of her record: her drive, her load, her fuel). In the corridor she
+   * is on nobody's scope. She is refused, with the tonnes, a jump her tank
+   * will not cover: a ship that ran dry on the way would help nobody
+   * (Astra, 2026-12-23: "but not if it will get stranded along the way").
+   * Stopping to refuel on the way is the Follow me design's route finder
+   * (docs/superpowers/specs/2026-12-23-fleet-follow-me-design.md, stages 4
+   * and 5, on its own branch), and so are fighting beside you, a formation
+   * and the rift she comes out of. This is the order that design hangs on.
+   */
+  var STATION_KM = 5;           // behind you, on your own orbit
+  var JUMP_CLEAR_S = 3600;      // clear of the port before a jump, as the trading firms allow
+  var CLOSE_UP_S = 300;         // out of slipspace she closes up over this long...
+  var CLOSE_UP_KM = 250;        // ... from this far behind
+
+  function onStation(rec) { return !!(rec && rec.order && rec.order.kind === 'come' && rec.order.on); }
+  /* The body a leg of hers starts from: the world she holds over, or her port. */
+  function originId(rec) { return onStation(rec) ? rec.order.meet.host : rec.port; }
+  function stationR(rec) { return onStation(rec) ? rec.order.meet.el.a : 0; }
+  /* How far X is from `parent`; `own` when X IS the parent and the ship is
+   * in orbit about it. */
+  function aboutR(X, own, parent, sys) { return X === parent ? own : global.Gen.radiusAbout(X, parent, sys); }
+
+  /* The port nearest a body, so a ship left without a crew has somewhere to
+   * be, and "come home" from station means something. The body's own ports
+   * first, then its neighbours', by distance from the star. */
+  function nearestPortTo(sys, body) {
+    var best = null, bestD = Infinity, Gen = global.Gen;
+    (sys.ports || []).forEach(function (p) {
+      if (p.dark) return;
+      var par = Gen.commonParent(p, body, sys);
+      var d = p.parentBody === body ? 0
+            : Math.abs(aboutR(p, 0, par, sys) - aboutR(body, 0, par, sys));
+      /* Another world's port is never nearer than one of her own. */
+      if (par === sys.root && p.parentBody !== body) d += 1e6;
+      if (d < bestD) { bestD = d; best = p; }
+    });
+    return best;
+  }
+
+  /* Where you are, as an order can carry it: { ok, star, starName, name,
+   * port } on a clamp, { ok, ..., host, el } in flight. */
+  function meetHere(G) {
+    var s = G && G.ship, sys = G && G.sys, S = global.Sim, K = global.Kepler, V = global.V || global.Vec3;
+    if (!s || !sys) return { ok: false, why: 'no ship to come to' };
+    if (G.hyper) return { ok: false, why: 'you are in slipspace - there is nowhere to send her' };
+    var t = G.t || 0, out = { ok: true, star: G.here ? G.here.id : (sys.starId || null), starName: G.here ? G.here.name : null };
+    if (s.docked && sys.byId[s.docked]) {
+      out.port = s.docked; out.name = sys.byId[s.docked].name;
+      return out;
+    }
+    var host = s.landed && s.landedOn ? (s.landedOn.id ? s.landedOn : sys.byId[s.landedOn]) : S.frameBody(s.pos, sys, t);
+    if (!host || !sys.byId[host.id]) host = sys.root;
+    var hs = S.bodyState(host, sys, t);
+    var r = V.sub(s.pos, hs.pos), v = V.sub(s.vel, hs.vel);
+    var el = K.elementsFromState(r, v, host.mu);
+    var floor = Math.max(host.radius * 1.05, host.radius + ((host.atmosphere && host.atmosphere.top) || 0) * 1.02);
+    var reach = S.soiRadius ? S.soiRadius(host) : 0;
+    /* An orbit she can hold: closed, clear of the ground, and inside the
+     * world's own reach. Landed, falling or escaping, she takes a round
+     * orbit at your height (or the lowest safe one) in your own plane. */
+    if (s.landed || !el.closed || !(el.periapsis > floor) || !(el.e < 0.95) || (reach > 0 && el.apoapsis > reach)) {
+      var rl = Math.max(V.len(r), floor * 1.05), up = V.norm(r);
+      var h = V.cross(r, v);
+      if (!(V.len(h) > 1e-6 * V.len(r))) h = V.cross(r, { x: 0.3, y: 0.1, z: 1 });
+      var along = V.norm(V.cross(h, up));
+      el = K.elementsFromState(V.scale(up, rl), V.scale(along, Math.sqrt(host.mu / rl)), host.mu);
+    }
+    out.host = host.id;
+    out.name = (s.landed ? 'over ' : 'off ') + (host === sys.root ? (out.starName || 'the star') : host.name);
+    out.el = { a: el.a, e: el.e, inc: el.inc, lan: el.lan, argp: el.argp, m0: el.m - K.meanMotion(el.a, host.mu) * t };
+    var np = nearestPortTo(sys, host);
+    if (np) { out.near = np.id; out.nearName = np.name; }
+    return out;
+  }
+
+  /* Her record as the corridor sees her: the same mass your own ship would
+   * be built with if you stepped aboard (combat.js takeCommand). */
+  function corridorShip(rec) {
+    var C = global.Combat, hull = C && C.HULLS ? C.HULLS[rec.hullId] : null;
+    var sh = { hullId: rec.hullId, fit: {}, cargo: rec.cargo || {}, conv: rec.conv || null,
+               fuel: rec.fuel != null ? rec.fuel : (hull ? hull.fuelCap : 0),
+               thrusterFuel: rec.thrusterFuel || 0, milFuel: rec.milFuel || 0 };
+    for (var k in (rec.fit || {})) sh.fit[k] = rec.fit[k];
+    if (C && C.ensureSlipCore && hull) C.ensureSlipCore(sh);
+    var m = hull ? hull.dryMass : 40;
+    for (var f in sh.fit) {
+      var it = C && C.EQUIPMENT ? C.EQUIPMENT[sh.fit[f]] : null;
+      if (it) m += C.budgetMass ? C.budgetMass(sh, it) : (it.mass || 0);
+    }
+    sh.dryMass = m;
+    return sh;
+  }
+  function starById(G, id) {
+    var l = (G.galaxy && G.galaxy.stars) || [];
+    for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+    return null;
+  }
+
+  /* The run to `meet`, or why not. `sys` is her system. Nothing changes. */
+  function planCome(G, rec, sys, meet) {
+    if (!rec) return { ok: false, why: 'no such ship' };
+    if (!meet || !meet.ok) return { ok: false, why: (meet && meet.why) || 'nowhere to come to' };
+    if (rec.order && !onStation(rec)) return { ok: false, why: 'she is already under way' };
+    if (rec.work) return { ok: false, why: 'she is working ' + rec.work.siteName + ' - recall her first' };
+    if (rec.trade) return { ok: false, why: tradeWhy(G, rec) };
+    if (!pilotOf(rec)) return { ok: false, why: 'nobody aboard can helm her' };
+    if (rec.arrears > 0) {
+      return { ok: false, why: 'the harbour will not release her - ' + rec.arrears + ' cr owed' };
+    }
+    var plan = { ok: true, kind: 'come', name: meet.name, star: meet.star, starName: meet.starName };
+    if (rec.star && meet.star && rec.star !== meet.star) {
+      var Gal = global.Galaxy, from = starById(G, rec.star), to = starById(G, meet.star);
+      if (!Gal || !from || !to) return { ok: false, why: 'no course from her star to yours' };
+      var sh = corridorShip(rec), p = Gal.jumpPlan(G.galaxy, from, to, sh);
+      if (p.noDrive) return { ok: false, why: 'she has no slipspace drive' };
+      if (p.barred) return { ok: false, why: to.name + ' is restricted space and she carries no transponder' };
+      if (p.arrivesDirty) return { ok: false, why: 'she has radioactive waste aboard and ' + to.name + ' would fine her for it' };
+      var have = sh.fuel || 0;
+      if (p.fuel > have + 1e-9) {
+        return { ok: false, why: 'the jump to ' + to.name + ' is ' + p.distance.toFixed(1) + ' ly and needs ' + p.fuel.toFixed(1) +
+                                 ' t of hydrogen, she has ' + have.toFixed(1) + ' t' };
+      }
+      /* Where nobody sells hydrogen she must be able to leave again. */
+      if (!meet.port && !meet.near && p.fuel * 2 > have + 1e-9) {
+        return { ok: false, why: 'there is no port at ' + to.name + ' and ' + have.toFixed(1) + ' t of hydrogen would not bring her out again (' +
+                                 (p.fuel * 2).toFixed(1) + ' t there and back)' };
+      }
+      plan.jump = { from: from.id, fromName: from.name, to: to.id, toName: to.name, ly: p.distance, secs: p.seconds, fuel: p.fuel };
+      plan.fuelLeft = have - p.fuel;
+      plan.cruise = JUMP_CLEAR_S + p.seconds;
+      plan.fuel = 0;
+      return plan;
+    }
+    if (!sys || !sys.byId || !sys.byId[originId(rec)]) return { ok: false, why: 'her clamp is not in this system' };
+    if (!(rec.thrusterFuel > 0)) return { ok: false, why: 'no reaction mass in her tanks' };
+    var leg;
+    if (meet.port) {
+      if (!onStation(rec) && rec.port === meet.port) return { ok: false, why: 'she is on the clamp at ' + meet.name + ' with you' };
+      leg = planLeg(rec, sys, meet.port);
+    } else {
+      var Gen = global.Gen, A = sys.byId[originId(rec)], B = sys.byId[meet.host];
+      var parent = A === B ? A : Gen.commonParent(A, B, sys);
+      var local = A === parent || B === parent || A.parentBody === B.parentBody;
+      var ra = aboutR(A, stationR(rec), parent, sys), rb = aboutR(B, meet.el.a, parent, sys);
+      var dist = local ? Math.max(Math.abs(ra - rb), (ra + rb) * 0.45) : Math.sqrt(ra * ra + rb * rb);
+      var lt = legTimes(rec, dist);
+      leg = { from: A.id, to: B.id, parentId: parent.id, local: local, distance: dist,
+              accel: lt.accel, cruise: lt.cruise, fuel: lt.fuel };
+    }
+    if (leg.fuel > (rec.thrusterFuel || 0) + 1e-9) {
+      return { ok: false, why: 'needs ' + leg.fuel.toFixed(1) + ' t of reaction mass, she has ' +
+                                (rec.thrusterFuel || 0).toFixed(1) + ' t' };
+    }
+    plan.leg = leg; plan.cruise = leg.cruise; plan.fuel = leg.fuel;
+    return plan;
+  }
+
+  /* Send her. Returns { ok, order, arriveAt, plan } or { ok: false, why }. */
+  function come(G, rec, sys, meet, t) {
+    var plan = planCome(G, rec, sys, meet);
+    if (!plan.ok) return plan;
+    if (meet.port && !plan.jump) {
+      var r = order(G, rec, sys, meet.port, t, true);
+      if (r.ok) r.plan = plan;
+      return r;
+    }
+    var was = onStation(rec) ? rec.order.meet : null;
+    var o = { kind: 'come', t0: t, cruise: plan.cruise, fuel: plan.fuel, on: false,
+              toName: meet.port ? meet.name : 'your position ' + meet.name };
+    if (plan.jump) {
+      o.jump = plan.jump;
+      o.from = originId(rec); o.to = meet.port || meet.host; o.parentId = o.to; o.local = true; o.distance = 0;
+      rec.fuel = plan.fuelLeft;
+    } else {
+      o.from = plan.leg.from; o.to = plan.leg.to; o.parentId = plan.leg.parentId;
+      o.local = plan.leg.local; o.distance = plan.leg.distance; o.accel = plan.leg.accel;
+      rec.thrusterFuel = Math.max(0, (rec.thrusterFuel || 0) - plan.fuel);
+      if (was) o.meetFrom = was;
+    }
+    if (!meet.port) o.meet = { host: meet.host, name: meet.name, el: meet.el, near: meet.near || null, nearName: meet.nearName || null,
+                               lagKm: STATION_KM, closeAt: plan.jump ? t + plan.cruise : null };
+    rec.order = o;
+    delete ROUTES[rec.id];
+    syncRoutes(G, sys);
+    return { ok: true, order: o, arriveAt: t + o.cruise, plan: plan };
+  }
+
+  /* Off station and onto the nearest clamp, now: for a ship nobody is left
+   * to fly. False where there is no port to put her in at. */
+  function putIn(G, rec, sys, t) {
+    var m = rec.order && rec.order.meet;
+    if (!m || !m.near) return false;
+    rec.port = m.near; rec.portName = m.nearName;
+    rec.portFaction = flagOf(sys, m.near);
+    rec.berthTo = t;
+    rec.order = null;
+    delete ROUTES[rec.id];
+    return true;
   }
 
   /* Seconds until she is alongside, or 0 if she is not under way. */
@@ -1028,7 +1265,7 @@
    * same one" from "a new one" for an order and a work loop alike. */
   function sigOf(rec) {
     if (rec.work) return 'w|' + rec.work.t0 + '|' + rec.work.site + '|' + (rec.work.kind || 'skim');
-    if (rec.order) return 'o|' + rec.order.t0 + '|' + rec.order.to;
+    if (rec.order) return 'o|' + rec.order.t0 + '|' + rec.order.to + (rec.order.on ? '|on' : '');
     if (rec.trade && rec.trade.leg) return 't|' + rec.trade.leg.t0 + '|' + rec.trade.leg.to;
     return null;
   }
@@ -1094,7 +1331,8 @@
       sizeLetter: hull && hull.size ? hull.size.toLowerCase() : 's',
       size: ORDER_SIZE[hull ? hull.size : 'S'] || ORDER_SIZE.S,
       color: '#ffd27f',
-      from: o.from, to: o.to, parentId: o.parentId, local: !!o.local,
+      from: o.on ? o.meet.host : o.from, to: o.on ? o.meet.host : o.to,
+      parentId: o.on ? o.meet.host : o.parentId, local: !!o.local,
       cruise: o.cruise, layover: ORDER_PARK, period: 2 * (o.cruise + ORDER_PARK),
       t0: o.t0,
       out: out, back: [],
@@ -1104,6 +1342,10 @@
       distance: o.distance,
       oneWay: true
     };
+    /* COME TO ME: the far end is your orbit, not an apron, and off station
+     * the near end is hers (sim.js meetPark). */
+    if (o.meet) route.meet = o.meet;
+    if (o.meetFrom) route.meetFrom = o.meetFrom;
     ROUTES[rec.id] = route;
     return route;
   }
@@ -1134,7 +1376,11 @@
        * star — so a record has to be from THIS star before its ids mean
        * anything here. */
       if (rec.star && G.here && rec.star !== G.here.id) continue;
-      var ends = rec.work ? [rec.work.port, rec.work.site] : tl ? [tl.from, tl.to] : [rec.order.from, rec.order.to];
+      /* In the corridor she is on nobody's scope, and the ids at her far
+       * end mean nothing under this star. */
+      if (rec.order && rec.order.jump && !rec.order.on) continue;
+      var ends = onStation(rec) ? [rec.order.meet.host, rec.order.meet.host]
+               : rec.work ? [rec.work.port, rec.work.site] : tl ? [tl.from, tl.to] : [rec.order.from, rec.order.to];
       if (!sys.byId[ends[0]] || !sys.byId[ends[1]]) continue;
       want['fleet|' + rec.id] = rec;
     }
@@ -1174,12 +1420,42 @@
     if (R && R.noteFleet) R.noteFleet(G, rec, what, info, t);
   }
 
+  /* ORDERS THAT CAME BY MAIL LAND IN THEIR TURN (2026-12-24, radio.js). A
+   * frame can be half an hour of game time, or a jump's worth, so two
+   * orders and the arrival between them can all fall due in one call. Each
+   * is taken at its own instant, with everything of yours brought up to
+   * that instant first, so the answer does not depend on the frame rate. */
+  var MAIL_MAX = 200;           // orders in one call, a guard and nothing more
   function tick(G, sys, t) {
+    var R = global.Radio, lines = [], n = 0, at;
+    while (R && R.nextOrderAt && n++ < MAIL_MAX && (at = R.nextOrderAt(G)) !== null && at <= t) {
+      lines = lines.concat(tickTo(G, sys, at));
+      R.landOrder(G, at);
+    }
+    return lines.concat(tickTo(G, sys, t));
+  }
+  function tickTo(G, sys, t) {
     var lines = [], mine = list(G);
     for (var i = 0; i < mine.length; i++) {
       var rec = mine[i], o = rec.order;
-      if (!o) continue;
+      if (!o || o.on) continue;
       if (t < o.t0 + o.cruise) continue;
+      /* OUT OF SLIPSPACE: she is at the other star from here on. */
+      if (o.jump) { rec.star = o.jump.to; rec.starName = o.jump.toName; rec.port = null; rec.portName = null; }
+      if (o.meet) {
+        o.on = true;
+        delete ROUTES[rec.id];
+        var pm = pilotOf(rec);
+        /* Her crew went while she was coming: nobody is left to hold her. */
+        if (!pm && putIn(G, rec, sysOfRec(G, rec, sys), o.t0 + o.cruise)) {
+          lines.push(rec.name + ' has nobody at the helm and has been brought in to ' + rec.portName);
+          continue;
+        }
+        rec.port = null; rec.portName = null;
+        lines.push(rec.name + ' is on station ' + o.meet.name + (pm ? '  ·  ' + pm.name + ' reports her in place' : ''));
+        radioNote(G, rec, 'onStation', { where: o.meet.name }, t);
+        continue;
+      }
       /* HER system, not yours (2026-12-20). An order can now be sent by
        * radio to a ship at another star, so the system handed to tick is
        * no longer certain to be the one she flew the leg in; and port ids
@@ -1250,8 +1526,10 @@
       parts.push(workPhase(rec.work, t) + '  ·  ' + rec.work.booked + ' load' +
                  (rec.work.booked === 1 ? '' : 's') + ' home so far' +
                  (rec.work.stopAfter !== undefined ? '  ·  standing down after this run' : ''));
+    } else if (onStation(rec)) {
+      parts.push('on station ' + rec.order.meet.name);
     } else if (rec.order) {
-      parts.push('for ' + rec.order.toName + ', alongside in ' + fmtEta(eta(rec, t)));
+      parts.push('for ' + rec.order.toName + ', ' + (rec.order.meet ? 'there' : 'alongside') + ' in ' + fmtEta(eta(rec, t)));
     } else {
       parts.push('on the clamp at ' + (rec.portName || 'her berth'));
     }
@@ -1299,7 +1577,7 @@
      * being right if the ship happens to be here. */
     var where = rec.portName || 'somewhere';
     if (sys && sys.byId && sys.byId[rec.port]) where = sys.byId[rec.port].name;
-    if (rec.order) where = 'under way → ' + rec.order.toName;
+    if (rec.order) where = onStation(rec) ? 'on station ' + rec.order.meet.name : 'under way → ' + rec.order.toName;
     if (rec.trade) where = 'trading' + (rec.trade.leg ? ' → ' + rec.trade.leg.toName : ' at ' + (rec.portName || 'her port'));
     if (rec.work) where = (rec.work.kind === 'cut' ? 'cutting in ' : 'skimming ') + rec.work.siteName +
                           ' for ' + rec.work.portName;
@@ -1387,9 +1665,13 @@
         where = 'working ' + rec.work.siteName + ' for ' + rec.work.portName;
         doing = 'on work orders: ' + workPhase(rec.work, t) +
                 (rec.work.stopAfter !== undefined ? ', standing down after this run' : '');
+      } else if (onStation(rec)) {
+        where = 'on station ' + rec.order.meet.name;
+        doing = 'holding where you called her to: order her on by FTL radio';
       } else if (rec.order) {
         where = 'under way → ' + rec.order.toName;
-        doing = 'on orders: alongside ' + rec.order.toName + ' in ' + fmtEta(eta(rec, t));
+        doing = 'on orders: ' + (rec.order.meet ? 'with you' : 'alongside ' + rec.order.toName) + ' in ' + fmtEta(eta(rec, t));
+        if (rec.order.jump) doing += ', by slipspace from ' + rec.order.jump.fromName;
       } else {
         where = (sys && sys.byId && sys.byId[rec.port] && !(rec.star && G.here && rec.star !== G.here.id))
           ? sys.byId[rec.port].name : (rec.portName || 'a port');
@@ -1407,6 +1689,7 @@
          * screen is not it. */
         command: rec.partner ? rec.partner.name + '\'s ship: she flies with you, but she is not yours to command'
                : here ? 'berthed here — walk to her hatch to take command'
+               : onStation(rec) ? 'to take command, order her to a port and walk to her hatch'
                : 'to take command, walk to her hatch where she\'s berthed'
       });
     });
@@ -1428,7 +1711,9 @@
     BERTH_WEEK: BERTH_WEEK, BERTH_CAP: BERTH_CAP,
     RESALE: RESALE,
     /* standing orders */
-    canOrder: canOrder, quote: quote, order: order, eta: eta, planLeg: planLeg, forgetRoute: forgetRoute,
+    canOrder: canOrder, quote: quote, order: order, meetHere: meetHere, planCome: planCome, come: come, onStation: onStation,
+    corridorShip: corridorShip, STATION_KM: STATION_KM, JUMP_CLEAR_S: JUMP_CLEAR_S, CLOSE_UP_S: CLOSE_UP_S, CLOSE_UP_KM: CLOSE_UP_KM,
+    eta: eta, planLeg: planLeg, forgetRoute: forgetRoute,
     routeFor: routeFor, syncRoutes: syncRoutes, tick: tick,
     orderAccel: orderAccel, massOf: massOf, pilotOf: pilotOf,
     capacityOf: capacityOf, report: report,
