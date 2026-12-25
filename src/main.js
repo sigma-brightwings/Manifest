@@ -2335,7 +2335,7 @@
    * Astra: "The players should be able to sit at one of those consoles and
    * operate a turret remotely from that station, etc." crewstation.js is
    * the mount and the picture; this is the seat. `G.station` is
-   *   { kind: 'gunnery' | 'systems' | 'science', pages, item, plan,
+   *   { kind: 'gunnery' | 'systems' | 'science' | 'fleet', pages, item, plan,
    *     back: {x,z,yaw}, m (the mount),
    *     trig, latch, zoomHeld, who }
    * while you are in it, and null otherwise. Never saved: a save is taken
@@ -2352,6 +2352,7 @@
     if (it.kind === 'turret' || (it.kind === 'station' && it.role === 'gunner')) return 'gunnery';
     if (it.kind === 'station' && it.role === 'engineer' && global.ShipSystems) return 'systems';
     if (it.kind === 'station' && it.role === 'science') return 'science';
+    if (it.kind === 'station' && it.role === 'fleet' && global.FleetDesk) return 'fleet';
     return null;
   }
   /* What a station's console can show, first one first. The bridges with a
@@ -2369,10 +2370,13 @@
     var pages = [kind];
     if (kind === 'systems' && G.ship.turret && !has('gunner')) pages.push('gunnery');
     if (kind === 'systems' && Combat.surveyFitted(G.ship) && !has('science')) pages.push('science');
+    /* And the fleet's, on a hull with one free space for the two of them
+     * (shipdeck.js shareFleet). */
+    if (kind === 'science' && global.FleetDesk && W.fleet && W.fleet.shared) pages.push('fleet');
     return pages;
   }
   /* What Tab goes to next, for the line that says so; null with one page. */
-  var PAGE_NAME = { systems: 'systems', gunnery: 'the turret', science: 'survey' };
+  var PAGE_NAME = { systems: 'systems', gunnery: 'the turret', science: 'survey', fleet: 'the fleet' };
   function stationNext() {
     var st = G.station, n = st ? st.pages.length : 0;
     return n > 1 ? PAGE_NAME[st.pages[(st.pages.indexOf(st.kind) + 1) % n]] : null;
@@ -2383,6 +2387,7 @@
     G.turretHand = null; G.ship.turretByHand = false;
     if (kind === 'systems') { openLsConsole(); G.lsConsole.title = 'ENGINEERING  ·  SYSTEMS & POWER'; }
     else closeLsConsole();
+    if (kind === 'fleet') global.FleetDesk.open(G);
   }
   function stationPage() {
     var st = G.station, i = st.pages.indexOf(st.kind);
@@ -2412,7 +2417,7 @@
      * faces, and your eyes come down to where a seated person's are. */
     w.x = it.x; w.z = it.z; w.pitch = 0;
     w.yaw = it.yaw !== undefined ? it.yaw : it.x < 0 ? -Math.PI / 2 : Math.PI / 2;
-    w.eyeDy = -0.42;
+    w.eyeDy = it.stand ? -0.25 : -0.42;                 // a console with no chair to it is leant over
     stationShow(kind);
     HOOKS.sound('click');
     return true;
@@ -2468,6 +2473,13 @@
       if (k === 'escape' || (k === 'e' && !global.Screens.scannerPinned())) { closeStation(); HOOKS.sound('click'); }
       else if (k === 'tab') { if (!e.repeat) stationPage(); }
       else global.Screens.scannerKey(k, e);
+      return;
+    }
+    /* THE FLEET'S: the arrows and Enter are its own, E and Esc the way up. */
+    if (st.kind === 'fleet') {
+      if (k === 'escape' || k === 'e') { closeStation(); HOOKS.sound('click'); }
+      else if (k === 'tab') { if (!e.repeat) stationPage(); }
+      else if (global.FleetDesk.key(G, k, G.t) && k === 'enter') HOOKS.sound('click');
       return;
     }
     if (k === 'e' || k === 'escape' || k === 'enter') { closeStation(); HOOKS.sound('click'); return; }
@@ -3572,6 +3584,16 @@
         var st = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet', 'decks'];
         var si = st.indexOf(G.shipTab);
         G.shipTab = st[(si < 0 ? 0 : si + 1) % st.length];
+        return;
+      }
+
+      /* THE FLEET TAB'S KEYS, where a small ship's fleet console is beside
+       * the seat (fleetdesk.js). The arrows and Enter only: W and S are the
+       * throttle, and she is still flying. */
+      if (modeId() === 'ship' && G.shipTab === 'fleet' && !G.hyper && !G.market && !G.analyser && !G.menu &&
+          /^(Arrow(Up|Down|Left|Right)|Enter)$/.test(e.key) && global.Screens.fleetAtHand()) {
+        e.preventDefault();
+        if (!(e.repeat && e.key === 'Enter') && global.FleetDesk.key(G, e.key.toLowerCase(), G.t) && e.key === 'Enter') HOOKS.sound('click');
         return;
       }
 
@@ -20949,6 +20971,8 @@
     if (G.station && G.station.kind === 'gunnery') drawGunBoard(ctx, w, h - FBAR_H);
     /* The science station's is the planetary scanner, the whole of it. */
     if (G.station && G.station.kind === 'science') global.Screens.drawScienceScreen(ctx, w, h - FBAR_H, gunName(), stationNext());
+    /* The fleet's is who you have and what you can tell them (fleetdesk.js). */
+    if (G.station && G.station.kind === 'fleet') global.Screens.drawFleetScreen(ctx, w, h - FBAR_H, gunName(), stationNext());
     drawRockPanel(ctx, w, h - FBAR_H);
     if (G.walk && G.walk.habitat) drawLiftFade(ctx, w, h - FBAR_H);
   }

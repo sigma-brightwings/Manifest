@@ -30,6 +30,7 @@ const { readPacked, typeOf: packedType } = require('./packed.js');
 const plansfs = require('./plansfs.js');
 const prefs = require('./prefs.js');
 const { launchUrl, wantLauncher } = require('./launch-url.js');
+const gpuCheck = require('./gpu-check.js');
 
 /* ---- THE RENAME CARRIES THE SAVES ------------------------------------
  *
@@ -132,7 +133,8 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
  * thing on this machine that wants the discrete card (an RX 540, 4 GB VRAM, on the Latitude 5424), so
  * ask for it. Like the switch above this is a request: Chromium and the
  * driver can still decline, and Windows' own per-app setting (Settings >
- * System > Display > Graphics) overrides it. Before app ready on purpose —
+ * System > Display > Graphics) overrides it; gpu-check.js looks at what
+ * came of it and warnIfWrongCard says so. Before app ready on purpose —
  * the GPU process is launched during startup and reads switches then. */
 app.commandLine.appendSwitch('force_high_performance_gpu');
 
@@ -260,6 +262,7 @@ function createWindow(opts) {
    * none of it reached the game, so the game could not report it. These
    * lines put the reason in a file you can read afterwards. */
   watchForCrashes(win);
+  win.webContents.on('did-finish-load', () => warnIfWrongCard(win));
 
   /* The first game window is the one the launcher reuses (openGame). */
   if (!gameWin) {
@@ -290,6 +293,45 @@ function createWindow(opts) {
 function openGame(url) {
   if (gameWin && !gameWin.isDestroyed()) { gameWin.loadURL(url); gameWin.show(); gameWin.focus(); return gameWin; }
   return createWindow({ url });
+}
+
+/* ---- THE RIGHT GRAPHICS CARD (2026-12-24) -------------------------------
+ * The switch at the top of this file asks for the fast card and Windows may
+ * say no, in silence. gpu-check.js holds what counts as wrong and the words
+ * for it; these ask the page and show the box. ONCE A RUN, never over a
+ * probe (nobody is there to press the button; crawler-play also names a
+ * profile, but its report file marks it as a person playing), and never
+ * again once told so. The steps in the box are Windows' own, so elsewhere
+ * it stays quiet. Like the launch report, it must never cost the game
+ * anything: every failure here is silence. */
+let gpuTold = false;
+
+async function askCard(win) {
+  const renderer = await win.webContents.executeJavaScript(gpuCheck.PAGE_PROBE, true);
+  const info = await app.getGPUInfo('basic').catch(() => null);
+  return gpuCheck.judge(renderer, info && info.gpuDevice);
+}
+function openCardSettings() { return shell.openExternal(gpuCheck.SETTINGS_URL); }
+
+async function warnIfWrongCard(win) {
+  if (gpuTold || process.platform !== 'win32') return;
+  if (process.env.MANIFEST_PROBE_USERDATA && !process.env.MANIFEST_REPORT) return;
+  try {
+    const card = await askCard(win);
+    if (gpuTold || !card.wrong || win.isDestroyed()) return;
+    if (prefs.read(app.getPath('userData')).gpuQuiet) return;
+    gpuTold = true;
+    const say = gpuCheck.notice(card, process.execPath);
+    const fixable = card.kind === 'integrated';
+    const r = await dialog.showMessageBox(win, {
+      type: 'warning', title: 'Manifest', message: say.message, detail: say.detail,
+      buttons: fixable ? ['Open graphics settings', 'Play anyway'] : ['Play anyway'],
+      defaultId: fixable ? 1 : 0, cancelId: fixable ? 1 : 0, noLink: true,
+      checkboxLabel: 'Don\'t tell me again', checkboxChecked: false
+    });
+    if (r.checkboxChecked) prefs.write(app.getPath('userData'), { gpuQuiet: true });
+    if (fixable && r.response === 0) await openCardSettings();
+  } catch (e) { console.error('graphics card check: ' + e.message); }
 }
 
 /* ---- THE LAUNCHER (2026-12-19) ------------------------------------------
@@ -324,6 +366,16 @@ function launcherIpc() {
     try { openGame(launchUrl({ seed: p.seed, dev: true, design: mode })); return { ok: true }; }
     catch (err) { return { ok: false, why: err.message }; }
   });
+  /* The launcher says it on its own page, so Play need not say it again. */
+  ipcMain.handle('launcher:gpu', async () => {
+    try {
+      const card = await askCard(launcherWin);
+      if (card.wrong) gpuTold = true;
+      return { line: gpuCheck.line(card), wrong: card.wrong,
+               fixable: card.wrong && card.kind === 'integrated' && process.platform === 'win32', program: process.execPath };
+    } catch (e) { return { line: gpuCheck.line(gpuCheck.judge(null)), wrong: false, fixable: false }; }
+  });
+  ipcMain.handle('launcher:gpuSettings', () => openCardSettings());
   ipcMain.handle('launcher:pickFolder', async () => {
     const r = await dialog.showOpenDialog(launcherWin, { title: 'The repo the plans go in', properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths.length) return { ok: false };
@@ -408,7 +460,8 @@ function scheduleLaunchReport(win, file) {
             var out = { gpu: null, reader: null };
             try {
               var c = document.createElement('canvas');
-              var gl = c.getContext('webgl2') || c.getContext('webgl');
+              var want = { powerPreference: 'high-performance' };   // as gl.js asks, or it may be told of another card
+              var gl = c.getContext('webgl2', want) || c.getContext('webgl', want);
               if (!gl) out.gpu = { error: 'no WebGL context at all' };
               else {
                 var ext = gl.getExtension('WEBGL_debug_renderer_info');

@@ -40,6 +40,21 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-24, her skin beside the ramp)
+
+Astra: "as for those hull panels, I want you to track down any such bugs."
+
+- **The panels beside the ramp are whole, on all 23 hulls.** Cutting the
+  ramp's well through her belly leaves plates with four corners or more, and
+  only the first three corners of each were ever drawn: the rest was a hole
+  you could see her insides through. It was 30 m2 of a Bollard's belly, 53 of
+  a Talon's, 2,079 of the Crawler's and 3,080 of the Carrier's.
+- **Nothing else drawn has the fault.** Every hull was swept at every pose of
+  her ramp, legs and wings, with her rooms, and all 87 station and ground
+  port designs, doors shut and open. `test/wholemesh.test.js` keeps sweeping
+  the hulls and one size of each station design, so a new one is caught.
+- **Saves:** untouched.
+
 ### Changed (2026-12-24, a berth's number on its doors, and no windows on them)
 
 Astra: "when approaching the doors that open on a station, sometimes we get
@@ -196,6 +211,48 @@ control." They are now yours to work.
 - **Saves:** additive. A save, and a ship you park, keep her wings as you left
   them; an older save has them open.
 - **Tests:** `test/wingfold.test.js` (60 checks), in the ships group.
+
+### Added (2026-12-24, a fleet room on every ship)
+
+Astra: "And there should be a room on board any ship from which fleet
+management can be performed." And of the hulls with no space for one:
+"Console on small ships."
+
+- **Seventeen hulls have a fleet room:** every medium, large and extra large
+  hull but two. It is off the passage on the main deck, with a desk, a plot
+  of the system and a chair. Get up (`O`), walk in, press `E`.
+- **Six have a console in the cockpit wall instead,** beside the pilot's
+  seat: the Talon, Wren, Bollard and Lance, which have no room to give, the
+  Capital, whose decks have no free space, and the Carrier until her command
+  section is built.
+- **The Sump and the Heavy Tug give the room up to a turret.** With one fitted
+  the room would cost either her hold, so the console goes in the cockpit.
+- **It gives real orders.** Pick a ship, then what she should do: go to a
+  port (with how long it takes and what it burns), go to work on a body and
+  sell or keep what she cuts, or stop working. Until now that took being
+  docked with the yard's FLEET tab open, or a call on the FTL radio. An order
+  that cannot be given says why.
+- **Only for ships in the system you are in.** One at another star is listed
+  and says to use the FTL radio, so this does not go round the radio. The rule
+  is one function, `FleetDesk.reach`. A ship you called to you by letter, and
+  now holding station, can be sent on from the desk.
+- **F5 → FLEET** stays readable from anywhere. In the seat of a ship with the
+  cockpit console it is live, with the arrow keys and `Enter` (`W` and `S`
+  are still the throttle). On a ship with a room it says where the room is.
+- **It costs her nothing.** The room is only kept if every other room, way
+  between decks and thing to use is still there and no smaller, and her ramp
+  is unchanged. Full size is tried first, then smaller, then the other side. A
+  hull with one free space and a survey instrument has one seat for both:
+  `Tab` changes from the survey to the fleet.
+- **Cost:** nothing per frame but the furniture's own faces, in the mesh her
+  other consoles are in. Finding the space is done once for each layout and
+  remembered. The order list is worked out once a second while it is open.
+- **For whoever builds the Carrier's plot room:** any `station` item with the
+  role `fleet` opens the desk. Take `carrier` out of `FLEET_COCKPIT`
+  (shipdeck.js) when hers is in.
+- **Saves:** nothing is saved, and nothing changes. An older career has the
+  room the next time she is boarded.
+- **Tests:** `test/fleetdesk.test.js`, in the ships group.
 
 ### Changed (2026-12-24, every ship can see field lines)
 
@@ -505,6 +562,21 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 - Nothing new is saved. A load puts you in the pilot's seat, as before.
 - **Survive, and the save version is unchanged.** Nothing saved is touched
   and no seed changes.
+
+### Added (2026-12-24, a warning when Windows picks the slow graphics chip)
+
+Astra: "for the game launcher, can we force the RX 540 to be used?"
+
+- **The desktop build tells you when it is on the wrong card.** It already
+  asks Windows for the faster one, but Windows has the last word and never
+  said which it gave. Now, if Manifest finds itself on the Intel chip in a
+  computer that also has an AMD or NVIDIA card, a box says so as the game
+  opens, gives the three steps that put it right, and has a button to the
+  Windows page where you do it. "Don't tell me again" is remembered. A
+  computer with only an Intel chip never sees it. (`electron/gpu-check.js`)
+- **The developer's launcher names the card it is on**, with the same
+  button when it is the wrong one.
+- Saves are untouched. Not yet seen on a real two-card computer.
 
 ### Added (2026-12-23, more to ask over the FTL radio)
 
