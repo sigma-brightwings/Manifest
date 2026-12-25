@@ -589,6 +589,21 @@ lasers, the dock clunk — and unmutes on your first keypress.
   - **Send to a registration** (the last line of the call list): type the
     code, AB-1234, **Enter**, then the message, **Enter** to read it and
     **Enter** to send. The answer comes back as a letter. **Esc** steps back.
+  - **Your own ships.** Pick one in the call list: **Enter** calls her, **M**
+    writes her a letter. Either way she takes questions and orders: *come to
+    me*, *make for <port>* (a port where she is), *stand down*, *hold*.
+    Under your own star she acts at once. At another star the order has to
+    get there: about 10 s next door, 80 s right across the map, and the set
+    tells you when she has it and when her answer is back.
+  - **Come to me.** She comes to where you were when you sent it, in flight
+    or on a clamp, and holds 5 km behind you on your orbit until you send
+    her on. From another star she jumps on her own hydrogen, and her answer
+    says when she gets there (a jump is hours a light year, so think in
+    days). With too little in her tank she refuses, with the tonnes. She
+    does not fight for you.
+  - **A quicker radio.** Yards sell a **Fleet FTL set** (2.5 times the speed,
+    medium hulls and up) and a **Command FTL array** (8 times, large and up).
+    Utility slot, one at a time, on the ship you send from.
   - **What it costs.** A relay is 60 cr here, 120 cr plus 12 cr a light
     year elsewhere (at most 480), and 40 cr each price you ask. Your own
     ships, captains, the offices, the Syndicate and letters are free.
