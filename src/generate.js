@@ -1952,6 +1952,7 @@
       else if (garrison && p.faction && p.faction === garrison.faction) liv = 'navy';
       p.livery = liv;
       if (liv === 'navy' && role === 'shipyard' && !p.surface && !p.seaPlatform && p.radius < NAVY_YARD_MIN) {
+        p.dealtRadius = p.radius;   // for universe-pin.test.js: grown on purpose, not moved
         p.radius = NAVY_YARD_MIN;
         p.dockCaptureRadius = Math.max(p.dockCaptureRadius || 0, NAVY_YARD_MIN * 4);
       }
