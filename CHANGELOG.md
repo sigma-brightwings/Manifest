@@ -273,7 +273,7 @@ management can be performed." And of the hulls with no space for one:
 
 - **Seventeen hulls have a fleet room:** every medium, large and extra large
   hull but two. It is off the passage on the main deck, with a desk, a plot
-  of the system and a chair. Get up (`O`), walk in, press `E`.
+  of the system and a chair. Get up (`;`), walk in, press `E`.
 - **Six have a console in the cockpit wall instead,** beside the pilot's
   seat: the Talon, Wren, Bollard and Lance, which have no room to give, the
   Capital, whose decks have no free space, and the Carrier until her command
