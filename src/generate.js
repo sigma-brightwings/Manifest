@@ -3237,6 +3237,10 @@
         normal: bx.normal ? bx.normal.slice() : null,
         facing: bx.normal ? (bx.normal[1] < 0 ? 1 : -1) : 1,
         large: kk === biggest,
+        /* The art's own size for this bay, 'L' or 'SM': what its door is
+         * stencilled with (doorstencil.js). Not `large`, which is the one
+         * biggest bay and leaves a yard's second heavy berth out. */
+        cls: bx.cls || null,
         modelled: true,
         /* On a tilted bay's level pad (Render.berthPad, 2026-11-04) she
          * stands level: Sim.berthFacing takes the level part of the normal,

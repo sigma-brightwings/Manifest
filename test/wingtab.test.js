@@ -29,6 +29,7 @@ function check(n, c, d) {
 }
 
 H.start();
+T.bigSeat();
 var eco = global.Economy, cid = eco.FUEL_ID === 'hydrogen' ? 'hydrogen' : Object.keys(eco.BY_ID)[0];
 G.ship.cargo[cid] = 5;
 /* A second line in the hold, so the hidden cargo selection has somewhere to go. */
@@ -56,9 +57,9 @@ check('Up goes back', G.fleetSel === 0, G.fleetSel);
 H.key('ArrowUp'); H.frame(16);
 check('Up stops at the first', G.fleetSel === 0, G.fleetSel);
 check('the selected ship is marked in the drawn text',
-      H.texts.some(function (s) { return s.indexOf('› KESTREL') === 0; }),
+      H.texts.indexOf('›') >= 0 && H.texts[H.texts.indexOf('›') + 1].indexOf('KESTREL') === 0,
       H.texts.filter(function (s) { return /KESTREL/.test(s); })[0]);
-check('and only her', H.texts.filter(function (s) { return s.indexOf('› ') === 0; }).length === 1);
+check('and only her', H.texts.filter(function (s) { return s === '›'; }).length === 1);
 G.fleetSel = 9; H.frame(16);
 check('a selection past the end is brought back when drawn', G.fleetSel === 1, G.fleetSel);
 /* The cargo list's own tab still jettisons: the fix is the Fleet tab's. */
@@ -156,7 +157,7 @@ spot('fleet: keep +').fn(); H.frame(16);
 check('and the click moves it', Math.abs(Wing.formation(G).keepKm - 2.1) < 1e-9, Wing.formation(G).keepKm);
 check('a click on a ship\'s name chooses her', !!spot('fleet: ship ' + mule.id));
 spot('fleet: ship ' + mule.id).fn(); H.frame(16);
-check('and she is the one marked', G.fleetSel === rowOf(mule) && texts(/^› MULE/).length === 1);
+check('and she is the one marked', G.fleetSel === rowOf(mule) && H.texts.indexOf('›') >= 0 && /^MULE/.test(H.texts[H.texts.indexOf('›') + 1]));
 check('Screens.fleetAct is the one door for keys and clicks', typeof global.Screens.fleetAct === 'function');
 
 console.log('\n6. the flight keys still reach the ship');
@@ -413,6 +414,55 @@ var cr0 = G.ship.credits; G.ship.credits = 0;
 var l11 = Fleet.settle(G, G.t + 30 * 86400);
 G.ship.credits = cr0;
 check('unpaid in orbit, her crew stay aboard: nobody walks off into vacuum', crake.crew.length === 1 && l11.some(function (l) { return /will leave her at the first port/.test(l); }), l11.join(' | '));
+
+/* 12. AT THE FLEET DESK (2026-12-25). A day after this tab was built,
+ * master gave every ship a fleet desk (fleetdesk.js), and in a small ship
+ * F5's FLEET tab became that desk, with the arrows and Enter its own.
+ * Follow me, Hold and the formations are orders on its list there. */
+console.log('\n12. the same orders at the fleet desk');
+var FD = global.FleetDesk;
+T.smallSeat();
+G.fleet = []; G.missions = []; G.fleetUI = null; G.formation = null;
+/* You are in orbit, as section 11 left you, and she is in orbit about the
+ * same world: near enough to join you. */
+var s12 = G.ship, o12 = Sim.circularOrbit(pl, G.sys, G.t, 400, 0.1, 0);
+s12.pos = o12.pos; s12.vel = o12.vel; s12.landed = false; s12.landedOn = null; s12.docked = null; s12.crashed = false;
+G.viewMode = 'cockpit'; G.menu = null; G.market = null; G.keys = {};
+var gull = T.park('talon', 'Gull', undefined, home9);
+gull.orbit = { body: pl.id, name: pl.name };
+T.fleetTab(); H.frame(16);
+check('in a small ship the tab is the desk', global.Screens.fleetAtHand() && H.texts.some(function (x) { return /^ORDERS  ·  GULL$/.test(x); }));
+function ord(id) { return FD.orders(G, gull, G.t).filter(function (o) { return o.id === id; })[0]; }
+var ord0 = ord('send:' + home9);
+var of12 = ord('wing:follow');
+check('Follow me is on her list of orders', !!of12 && of12.ok && of12.label === 'FOLLOW ME', of12 && of12.detail);
+check('and is drawn there', H.texts.indexOf('FOLLOW ME') >= 0 && H.texts.indexOf('ON YOUR WING') >= 0);
+check('the orders that were there first still lead the list', /^send:/.test(FD.orders(G, gull, G.t)[0].id), FD.orders(G, gull, G.t)[0].id);
+check('with a wing to form, the formations are offered', !!ord('form:' + Wing.FORMATIONS[0].id) && !!ord('form:wider') && !!ord('form:closer'));
+var list12 = FD.current(G, G.t), at12 = list12.map(function (o) { return o.id; }).indexOf('wing:follow');
+G.fleetUI.col = 'orders'; G.fleetUI.sel = at12;
+H.key('Enter'); H.frame(16);
+check('Enter on it sends Follow me', !!gull.follow && G.fleetUI.note && G.fleetUI.note.ok && /Following you/.test(G.fleetUI.note.text), G.fleetUI.note && G.fleetUI.note.text);
+check('her order is then Hold', !!ord('wing:hold') && !ord('wing:follow'));
+check('and a port order says to hold first', FD.orders(G, gull, G.t).some(function (o) { return !o.ok && /tell her to hold first/.test(o.detail); }));
+T.forget();
+H.key('Backspace'); H.frame(16);
+check('Backspace is Hold for the ship the desk has picked', !gull.follow && T.said(/Gull holds/) && !!gull.orbit, JSON.stringify(gull.follow));
+var k12 = Wing.formation(G).keepKm, other12 = Wing.FORMATIONS.filter(function (o) { return o.id !== Wing.formation(G).id; })[0];
+var rf = ord('form:' + other12.id).go(G.t);
+check('a formation is set from the list', rf.ok && Wing.formation(G).id === other12.id, rf.text);
+var rk = ord('form:wider').go(G.t);
+check('and the keep-off is stepped from it', rk.ok && Math.abs(Wing.formation(G).keepKm - k12 - Wing.KEEP_STEP) < 1e-9, rk.text);
+gull.crew = [];
+var no12 = FD.orders(G, gull, G.t);
+check('nobody aboard: Follow me is refused in words, and no formation is offered',
+      !no12.some(function (o) { return o.ok; }) && no12.some(function (o) { return o.id === 'wing:follow' && /nobody/.test(o.detail); }),
+      no12.map(function (o) { return o.id; }).join(','));
+gull.crew = [T.person('pilot', 3)];
+var r12 = Fleet.order(G, gull, G.sys, home9, G.t);
+check('from orbit she can be sent in to the port she last left', r12.ok && !!ord0, r12.why);
+var way12 = FD.orders(G, gull, G.t);
+check('under way she has one line, which says why', way12.length === 1 && !way12[0].ok && /under way/.test(way12[0].detail), way12.map(function (o) { return o.id; }).join(','));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

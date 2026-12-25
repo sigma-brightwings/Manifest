@@ -40,6 +40,61 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-24, her skin beside the ramp)
+
+Astra: "as for those hull panels, I want you to track down any such bugs."
+
+- **The panels beside the ramp are whole, on all 23 hulls.** Cutting the
+  ramp's well through her belly leaves plates with four corners or more, and
+  only the first three corners of each were ever drawn: the rest was a hole
+  you could see her insides through. It was 30 m2 of a Bollard's belly, 53 of
+  a Talon's, 2,079 of the Crawler's and 3,080 of the Carrier's.
+- **Nothing else drawn has the fault.** Every hull was swept at every pose of
+  her ramp, legs and wings, with her rooms, and all 87 station and ground
+  port designs, doors shut and open. `test/wholemesh.test.js` keeps sweeping
+  the hulls and one size of each station design, so a new one is caught.
+- **Saves:** untouched.
+
+### Changed (2026-12-24, a berth's number on its doors, and no windows on them)
+
+Astra: "when approaching the doors that open on a station, sometimes we get
+like windows just popping into existence when you get close enough. There
+should not be windows on the doors that open. There should be a like large
+sort of stenciled berth number or berth number and its corresponding ship
+size." And: "It should still have the yellow and black caution striping and
+retain its shape. But the like little glowing window panels should only really
+exist in places where it would logically be."
+
+- **Station doors carry their berth number and size in big stencil letters**:
+  `BERTH 3 | L`, the number on one half and the size on the other, on the
+  outside and on the inside. Every opening door of every station design has it.
+  The number is the one the stand's board, the lift panel and the signs on foot
+  already use; the size is the berth's own, `L` or `S/M`. It is painted on the
+  leaf, so it slides with it, and it is there from as far off as the door is.
+- **Most stations have one way in from space, the heavy bay's doors**, and the
+  small berths are reached through it. So those doors have a second, smaller
+  line: `1 2 5 6 | S/M`. Where two heavy berths share a door they share the big
+  line: `BERTHS 3 4 | L`. A pad port's surface doors list the berths below them.
+- White on dark plate, black on gold and on pale plate, worked out for the
+  Syndicate's and the fleet's liveries too. Doors keep their shape, their gold
+  and their caution stripes; the letters are laid clear of the seam.
+- **The painted window rows are gone from stations.** They were a pattern in the
+  surface shader (2026-11-10), put on every upright outside wall a station had,
+  her doors, tanks and hung cargo included, and faded in at a few hundred
+  metres: the popping. The windows a station shows now are the ones modelled
+  into a room: galleries and lounges, the hub, crew quarters, control cabs and
+  towers. Those are geometry and show at any distance. On the ground, a pad or
+  runway port's own buildings and its town keep their rows; its doors do not.
+- On foot, a berth's title gives its real size. Every one used to say `L`.
+- This replaces September's glowing `BAY` and number, which only the inside of
+  a door had.
+- **Cost:** the letters are cut once, when a station's doors are first split from
+  its hull (about 5% on top of that work), and draw as a thousand or two flat
+  triangles, under seven thousand on the largest yard. The shader does less than
+  it did. Not yet run on the Crawler.
+- **Saves:** unaffected. No random draw is made or moved.
+- **Tests:** `test/doorstencil.test.js`, in the view group, over every model.
+
 ### Added (2026-12-24, orders by mail, "come to me", and better FTL radios)
 
 Astra: "using the FTL radio you can send messages to your other ships", "a
@@ -115,6 +170,48 @@ control." They are now yours to work.
 - **Saves:** additive. A save, and a ship you park, keep her wings as you left
   them; an older save has them open.
 - **Tests:** `test/wingfold.test.js` (60 checks), in the ships group.
+
+### Added (2026-12-24, a fleet room on every ship)
+
+Astra: "And there should be a room on board any ship from which fleet
+management can be performed." And of the hulls with no space for one:
+"Console on small ships."
+
+- **Seventeen hulls have a fleet room:** every medium, large and extra large
+  hull but two. It is off the passage on the main deck, with a desk, a plot
+  of the system and a chair. Get up (`O`), walk in, press `E`.
+- **Six have a console in the cockpit wall instead,** beside the pilot's
+  seat: the Talon, Wren, Bollard and Lance, which have no room to give, the
+  Capital, whose decks have no free space, and the Carrier until her command
+  section is built.
+- **The Sump and the Heavy Tug give the room up to a turret.** With one fitted
+  the room would cost either her hold, so the console goes in the cockpit.
+- **It gives real orders.** Pick a ship, then what she should do: go to a
+  port (with how long it takes and what it burns), go to work on a body and
+  sell or keep what she cuts, or stop working. Until now that took being
+  docked with the yard's FLEET tab open, or a call on the FTL radio. An order
+  that cannot be given says why.
+- **Only for ships in the system you are in.** One at another star is listed
+  and says to use the FTL radio, so this does not go round the radio. The rule
+  is one function, `FleetDesk.reach`. A ship you called to you by letter, and
+  now holding station, can be sent on from the desk.
+- **F5 → FLEET** stays readable from anywhere. In the seat of a ship with the
+  cockpit console it is live, with the arrow keys and `Enter` (`W` and `S`
+  are still the throttle). On a ship with a room it says where the room is.
+- **It costs her nothing.** The room is only kept if every other room, way
+  between decks and thing to use is still there and no smaller, and her ramp
+  is unchanged. Full size is tried first, then smaller, then the other side. A
+  hull with one free space and a survey instrument has one seat for both:
+  `Tab` changes from the survey to the fleet.
+- **Cost:** nothing per frame but the furniture's own faces, in the mesh her
+  other consoles are in. Finding the space is done once for each layout and
+  remembered. The order list is worked out once a second while it is open.
+- **For whoever builds the Carrier's plot room:** any `station` item with the
+  role `fleet` opens the desk. Take `carrier` out of `FLEET_COCKPIT`
+  (shipdeck.js) when hers is in.
+- **Saves:** nothing is saved, and nothing changes. An older career has the
+  room the next time she is boarded.
+- **Tests:** `test/fleetdesk.test.js`, in the ships group.
 
 ### Changed (2026-12-24, every ship can see field lines)
 
@@ -538,6 +635,28 @@ the fighting.
 One thing to know: on the Fleet tab in flight the arrow keys also turn your
 ship, as they do on every F5 list.
 
+
+### Changed (2026-12-25, Follow me at the fleet desk)
+
+Every ship got a fleet desk the day after Follow me was built on the F5
+FLEET tab, and in a small ship that tab became the desk, with the arrows
+and Enter its own. The two are joined:
+
+- **At the desk** (the fleet room, the cockpit console, and F5 FLEET in a
+  small ship): FOLLOW ME or HOLD is on the picked ship's list of orders,
+  after the ports and the work, and the FORMATION choices and KEEP OFF
+  WIDER / CLOSER close the list when there is a wing to form. A refusal
+  says why, as every other order there does.
+- **Backspace is still Hold**, for the ship the desk has picked, and PgUp
+  and PgDn still move the keep-off.
+- **From the seat of a ship with a fleet room**, the F5 tab is as it was
+  built: choose a ship, Enter for Follow me, Backspace for Hold, the
+  FORMATIONS frame. It says where the fleet room is for the other orders.
+- A ship that is away, under way, working or on a trading house's book
+  keeps her one line saying why, and is offered nothing else.
+- The chosen ship's chevron is drawn in the margin, so her row begins with
+  her name on both screens.
+- From orbit, the desk can send a ship in to the port she last left.
 
 ### Changed (2026-12-25, Follow me beside "come to me")
 

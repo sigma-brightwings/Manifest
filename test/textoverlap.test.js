@@ -168,14 +168,26 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
  * frame goes below the list, and the list gives up the room for it. */
 (function () {
   function box(re) { return (H.textBoxes || []).filter(function (b) { return b.zone === 'screen' && re.test(b.s); })[0]; }
+  /* In a small ship the tab is the fleet desk (fleetdesk.js), with Follow
+   * me, Hold and the formations on its list of orders (2026-12-25). */
+  size(1280, 720); G.panel = 4; G.shipTab = 'fleet';
+  if (global.Screens.fleetAtHand()) {
+    global.FleetDesk.ui(G).col = 'orders';
+    page('1280x720 fleet tab at the console, her orders');
+    ok('at the console: Follow me is an order on the desk', !!box(/^(FOLLOW ME|HOLD)$/));
+    size(760, 640); G.panel = 4; G.shipTab = 'fleet';
+    page('760x640 fleet tab at the console, her orders');
+  }
+  /* The tab with the FORMATIONS frame is a big ship's, from her seat. */
+  var hull0 = G.ship.hullId; G.ship.hullId = 'longhaul';
   size(1280, 720); G.panel = 4; G.shipTab = 'fleet'; G.fleetSel = 1;
   page('1280x720 fleet tab with three ships');
-  var rowW = box(/^› /), frW = box(/^FORMATIONS/);
+  var rowW = box(/^›$/), frW = box(/^FORMATIONS/);
   ok('wide: the frame stands beside the list', !!rowW && !!frW && frW.x0 > rowW.x0 + 300, frW && Math.round(frW.x0) + ' px');
   ok('wide: the chosen ship says why she cannot follow', !!box(/cannot follow: /));
   size(760, 640); G.panel = 4; G.shipTab = 'fleet'; G.fleetSel = 1;
   page('760x640 fleet tab with three ships');
-  var rowN = box(/^› /), frN = box(/^FORMATIONS/), lastRow = (H.textBoxes || []).filter(function (b) {
+  var rowN = box(/^›$/), frN = box(/^FORMATIONS/), lastRow = (H.textBoxes || []).filter(function (b) {
     return b.zone === 'screen' && /LEVIATHAN|KESTREL|FARTHING/.test(b.s);
   }).sort(function (a, b) { return b.y0 - a.y0; })[0];
   ok('narrow: the frame is under the list', !!rowN && !!frN && Math.abs(frN.x0 - rowN.x0) < 40 && frN.y0 > lastRow.y1,
@@ -183,6 +195,7 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
   G.fleetSel = 0;
   page('760x640 fleet tab, the following ship chosen');
   ok('narrow: her action line is drawn', !!box(/BACKSPACE\s+Hold/));
+  G.ship.hullId = hull0;
 })();
 console.log('  (' + pages + ' pages, ' + drawn + ' pieces of text)');
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
