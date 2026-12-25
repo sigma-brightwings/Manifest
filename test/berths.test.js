@@ -2076,9 +2076,12 @@ section('leaving a berth', function* () {
                   fwd: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, right: { x: 0, y: -1, z: 0 }, cleared: {} };
       Sim.refreshShip(out);
       Sim.dockShip(out, station, sys, 0, li);
+      var v0 = V.clone(out.vel);
       Sim.undockShip(out, sys, 0, 0.003);
+      if (out.docked !== null) wrongWay.push(id + ' still docked');
       if (out.arrival) {
         railed++;
+        if (V.dist(v0, out.vel) > 1e-12) wrongWay.push(id + ' railed and pushed as well');
         if (!out.arrival.reverse || out.arrival.berth !== li || out.arrival.entry !== li) wrongWay.push(id + ' railed to berth ' + out.arrival.berth);
         continue;
       }
