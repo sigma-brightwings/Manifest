@@ -498,14 +498,75 @@
     return sp ? [sp.w, sp.h, sp.l] : [0.005, 0.005, 0.010];
   }
 
+  /* CAN SHE USE THIS BAY AT ALL, before its size is asked: can it be flown to
+   * from outside, and is there room round the hull where it parks.
+   *
+   * A bay you cannot fly to from outside is not on offer — the
+   * refinery's small bays are reached through its heavy bay and a lift,
+   * which this game does not carry a hull along yet.
+   *
+   * AND ROOM ROUND THE HULL WHERE IT PARKS. The fit check measures the
+   * bay's box; this measures what is actually standing in it. One bay of
+   * the large cylinder carries its lift chute through the alcove, and the
+   * park point sits 0.0032 station radii from it — about four metres at
+   * the smallest station, where the widest hull needs twelve. Measured
+   * off the same boom table the camera uses, so the two agree. */
+  function bayOnOffer(port, i, need) {
+    var Gen = global.Gen, R = global.Render;
+    var apR = Gen && Gen.berthApertures ? Gen.berthApertures(port, i) : null;
+    /* A bay with a route in through a heavy bay is reachable whatever its
+     * own doors face (2026-09-24, see Gen.berthRoute). */
+    var viaR = Gen && Gen.berthRoute ? Gen.berthRoute(port, i) : null;
+    /* ...provided that heavy bay can itself be reached from outside. */
+    var apE = viaR && Gen.berthApertures ? Gen.berthApertures(port, viaR.entry) : null;
+    if (apR && apR.reachable === false && !(viaR && (!apE || apE.reachable !== false))) return false;
+    var role = (R && R.portModelFor) ? R.portModelFor(port) : null;
+    if (!role || !R.boomLimit) return true;
+    /* SIDEWAYS only — down is the deck, which the standoff already
+     * owns, and the table's lift under the hull is nominal. */
+    var near = Infinity;
+    for (var q = 0; q < 24; q++) {
+      var aq = q / 24 * Math.PI * 2;
+      var lim = R.boomLimit(role, i, [Math.cos(aq), Math.sin(aq), 0]);
+      if (lim < near) near = lim;
+    }
+    return !(isFinite(near) && near * (port.radius || 1) < Math.max(need[0], need[1]) / 2);
+  }
+
   /* Does any bay at this port take this ship? A port with no modelled bays
-   * has nothing to measure and takes her, as before. */
+   * has nothing to measure and takes her, as before.
+   *
+   * THE SAME QUESTION assignBerth ASKS (2026-12-24), because a port that
+   * says yes has to have a bay to put her in. This used to ask about the box
+   * and nothing else. At a Syndicate large yard under 1.263 km in
+   * radius both big bays are boxes a Carrier goes in, and neither has room
+   * round her, so she was let in here and given a small bay there, a third
+   * of her length. Now such a yard turns her away, in words, like any other
+   * too small for her.
+   *
+   * The box is asked first, being arithmetic. The room reads the model's
+   * triangles, a third to half a second the first time at each station, so it
+   * is asked only for a hull big enough to run short of it: a rescue lists
+   * every port in the system at once, and a Talon should not wait on eight of
+   * them for an answer that is always yes. The three hulls it has ever caught
+   * are the Capital, the Crawler and the Carrier, 69 m and up across;
+   * berthrefusal.test.js holds the smaller ones to the same answer. */
+  var ROOM_ASKED_KM = 0.06;
   function berthFitsHull(ship, port) {
     var boxes = berthBoxes(port);
     if (!boxes || !boxes.length) return true;
-    var need = hullBox(ship);
-    for (var i = 0; i < boxes.length; i++) if (boxes[i] && boxFits(need, boxes[i])) return true;
-    return false;
+    var need = hullBox(ship), any = false, i;
+    var small = Math.max(need[0], need[1]) < ROOM_ASKED_KM;
+    for (i = 0; i < boxes.length; i++) {
+      if (!boxes[i] || !boxFits(need, boxes[i])) continue;
+      if (small || bayOnOffer(port, i, need)) return true;
+      any = true;
+    }
+    if (!any) return false;
+    /* No bay on offer at all, and assignBerth waives the rule: the box is all
+     * there is to go by, and a box takes her. */
+    for (i = 0; i < boxes.length; i++) if (bayOnOffer(port, i, need)) return false;
+    return true;
   }
 
   /* Does this hull go in this alcove? Both boxes are sorted longest-first
@@ -562,39 +623,13 @@
 
     var need = hullBox(ship);
     var fits = [], i;
-    /* A bay you cannot fly to from outside is not on offer — the
-     * refinery's small bays are reached through its heavy bay and a lift,
-     * which this game does not carry a hull along yet. Only when a model
-     * declares NO reachable bay at all is the rule waived, so a station is
-     * never left with nowhere to put anybody. */
+    /* Only the bays on offer to her (bayOnOffer, the same question
+     * berthFitsHull lets her in on). Only when a model declares NO such bay
+     * at all is the rule waived, so a station is never left with nowhere to
+     * put anybody. */
     var reach = [], anyReach = false;
-    /* AND ROOM ROUND THE HULL WHERE IT PARKS. The fit check measures the
-     * bay's box; this measures what is actually standing in it. One bay of
-     * the large cylinder carries its lift chute through the alcove, and the
-     * park point sits 0.0032 station radii from it — about four metres at
-     * the smallest station, where the widest hull needs twelve. Measured
-     * off the same boom table the camera uses, so the two agree. */
-    var R0 = global.Render, role0 = (R0 && R0.portModelFor) ? R0.portModelFor(port) : null;
-    var halfW = Math.max(need[0], need[1]) / 2;
     for (i = 0; i < boxes.length; i++) {
-      var apR = Gen && Gen.berthApertures ? Gen.berthApertures(port, i) : null;
-      /* A bay with a route in through a heavy bay is reachable whatever its
-       * own doors face (2026-09-24, see Gen.berthRoute). */
-      var viaR = Gen && Gen.berthRoute ? Gen.berthRoute(port, i) : null;
-      /* ...provided that heavy bay can itself be reached from outside. */
-      var apE = viaR && Gen.berthApertures ? Gen.berthApertures(port, viaR.entry) : null;
-      reach[i] = !apR || apR.reachable !== false || !!(viaR && (!apE || apE.reachable !== false));
-      if (reach[i] && role0 && R0.boomLimit) {
-        /* SIDEWAYS only — down is the deck, which the standoff already
-         * owns, and the table's lift under the hull is nominal. */
-        var near = Infinity;
-        for (var q = 0; q < 24; q++) {
-          var aq = q / 24 * Math.PI * 2;
-          var lim = R0.boomLimit(role0, i, [Math.cos(aq), Math.sin(aq), 0]);
-          if (lim < near) near = lim;
-        }
-        if (isFinite(near) && near * (port.radius || 1) < halfW) reach[i] = false;
-      }
+      reach[i] = bayOnOffer(port, i, need);
       if (reach[i]) anyReach = true;
     }
     for (i = 0; i < boxes.length; i++) {
