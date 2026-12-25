@@ -2,8 +2,8 @@
  *
  *     node test/crew.test.js
  *
- * Astra's rule, in her words: "larger ships will require crew to operate
- * the turrets and stuff", and "a good engineer on the ship can slave the
+ * Astra's rule: larger ships need crew to operate the turrets and other
+ * systems, and "a good engineer on the ship can slave the
  * turrets to the ship's targeting system, but traverse is half as fast,
  * and fire rate is 2/3 of normal." Most of this file is that sentence,
  * pinned so it cannot quietly become something else.

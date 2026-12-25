@@ -246,9 +246,9 @@
 
   /* ---- OUTBOARD LOUNGES ON THE WARSHIPS (2026-12-22) ------------------
    * Astra, told that the Capital's and the Carrier's living rooms all sit
-   * 12 m and more inside their hulls: "Do something in between, and yeah
+   * 12 m and more inside their hulls: do something in between, and
    * these ships should have windows on rooms that would logically have
-   * them." Not every crew room moved out to her side, then, but the ones
+   * them. Not every crew room moved out to her side, then, but the ones
    * a warship would give a view: off the officers' rooms (the wardroom,
    * the offices that are officers' country), a passageway runs out
    * through her side spaces to a lounge against her skin, and the lounge
