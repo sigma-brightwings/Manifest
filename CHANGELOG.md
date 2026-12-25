@@ -213,6 +213,20 @@ management can be performed." And of the hulls with no space for one:
   room the next time she is boarded.
 - **Tests:** `test/fleetdesk.test.js`, in the ships group.
 
+### Fixed (2026-12-24, a Carrier is never parked in a small bay)
+
+- **A port that says yes has a bay that takes her.** At the very smallest
+  Syndicate large yards, 1.260 to 1.263 km in radius, the port let a 300 m
+  Carrier in and then parked her in a bay 111 m long. Letting her in asked
+  only whether a bay's box was big enough; choosing her bay also asked for
+  room round her, and there the two big bays fell short by centimetres. Now
+  both ask the same question (`bayOnOffer` in `src/sim.js`), and a yard that
+  small turns her away with the usual "she wants a bigger yard or highport".
+  Every larger one takes her, in a large bay, as before.
+- `test/berthrefusal.test.js` asks both of six hulls at five stations and 74
+  sizes.
+- **Saves:** untouched.
+
 ### Changed (2026-12-24, every ship can see field lines)
 
 Astra: "a ship would by definition have a magnetometer on it. It would need it
