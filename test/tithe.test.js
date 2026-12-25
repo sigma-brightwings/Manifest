@@ -2,8 +2,8 @@
  *
  *     node test/tithe.test.js
  *
- * Astra: "in Syndicate controlled systems, paying a tithe to the overboss or
- * whatever is a great way to show you're not Navy or Police." Asked: the
+ * Astra: in Syndicate controlled systems, paying a tithe to the overboss is a
+ * great way to show you're not Navy or Police. Asked: the
  * collector hails you on arrival (pay / haggle / refuse) and a fixer in the
  * bar takes it too; paying buys being left alone, a little standing, doors
  * and prices; refusing marks you suspected; the lawful empires do not hold

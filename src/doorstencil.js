@@ -1,10 +1,9 @@
 /* doorstencil.js — the berth's number and the size it takes, stencilled on
  * the station's own doors (2026-12-24).
  *
- * Astra, coming up on a station: "There should not be windows on the doors
- * that open. There should be a large sort of stenciled berth number and its
- * corresponding ship size", and "It should still have the yellow and black
- * caution striping and retain its shape."
+ * Astra's design: no windows on the doors that open. They carry a large
+ * stenciled berth number and its ship size, and keep the yellow and black
+ * caution striping and their shape.
  *
  * PAINT, NOT SIGNS. What was here before (render.js letterTheBays,
  * September) was letters built out of glowing boxes, BAY low on one leaf

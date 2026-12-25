@@ -2,7 +2,7 @@
  *
  * Astra: "a slab of glass holds the water back from flowing free, so we can
  * see the cherenkov glow, to bridge realism with 'ooh, glowy'"; then
- * "okay let's finish the reactor glow". What it holds:
+ * asked for the reactor glow to be finished. What it holds:
  *   - from reactor control, looking through the window at the core, the
  *     only thing between you and it is glass: the bulkhead is cut, and the
  *     tank stands against it (on the Capital, Carrier, Meridian, Leviathan,

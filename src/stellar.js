@@ -800,10 +800,9 @@
   }
 
   /* ---- THE WIND-UP: a storm seen coming (2026-12-21) -----------------------
-   * Astra: "we need a way in game for a pilot to view the star's twisting
-   * magnetic field lines to know that you are gonna have to brace your ship
-   * with higher power to shields, and turn into the wind to minimize course
-   * disturbance."
+   * Astra asked for a way in game for a pilot to see the star's twisting
+   * magnetic field lines, so they know when to brace the ship with more
+   * power to shields and turn into the wind to keep course disturbance small.
    *
    * Until this, a big snap came from nowhere. The hazard schedule (bigBucket)
    * said WHEN and WHERE, and the first a pilot knew was the flare's light.

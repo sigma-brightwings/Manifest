@@ -394,9 +394,9 @@
    * the hull YOU fly.) */
   var TRUE_LEN = { capital: 0.150, carrier: 0.300 };   // the Carrier back at 300 m on 2026-12-23: her launch deck needs the room (navaldeck.js)
   /* SMALLER (2026-12-21). Astra, aboard the Capital: "There are too many
-   * rooms for how little stuff there is in those rooms", and then "make
-   * the ships smaller too they don't need to be that fuckin' big". Asked,
-   * she chose about 40 % off: the Capital 250 -> 150 m, the Carrier 300 ->
+   * rooms for how little stuff there is in those rooms", and then asked for
+   * the ships to be smaller too, since they don't need to be that big.
+   * Asked, she chose about 40 % off: the Capital 250 -> 150 m, the Carrier 300 ->
    * 180 m. Everything measured off the models in metres (the bridge eye
    * below, the tower drops in shipdeck.js, navaldeck.js's specs) was
    * scaled by the same 0.6, except the decks' own heights: people are not
@@ -5794,8 +5794,8 @@
    * The colour of a field that has just thrown off a slipspace exit at T
    * kelvin (Slipspace.arrivalBrake), and how bright to draw it, 0..1.
    *
-   * FALSE COLOUR, ON PURPOSE. Astra asked for it to "light up like UV and
-   * then visible and then" infrared, and two of those three are invisible.
+   * FALSE COLOUR, ON PURPOSE. Astra asked for it to light up in UV, then
+   * visible, then infrared, and two of those three are invisible.
    * Drawn honestly, a 30,000 K field is blinding blue-white (its visible
    * light is that colour, even though most of what it emits is UV) and the
    * infrared end is a dull red ember and then nothing. So this is the view of
@@ -17869,9 +17869,9 @@
 
   /* THE TEAR AS SHATTERED GLASS (2026-12-22). Astra: the tear on entering
    * slipspace was "too sci-fi looking for the low poly style of game", and
-   * of the three ways offered she picked this one, "but maybe just *less*
-   * bloom. I like how the arcing energy licks across the ship as it enters
-   * the thing."
+   * of the three ways offered Astra picked this one, with less bloom, and
+   * wanted to keep the arcing energy that licks across the ship as it
+   * enters.
    *
    * So the jump's own two tears, the red one you fly into and the blue one
    * you come out of, are built out of flat faces like everything else in
@@ -18646,9 +18646,9 @@
    * NO CAMERA HISTORY (2026-12-22). Until now a turn also added where the
    * star had been on screen 0.35 s earlier, so a free-look swing dragged
    * every star into a long soft smear the width of half the screen — a
-   * motion blur of the starlight and nothing else. Astra: "we just sort of
-   * wanted the star track look where you're moving fast through space, not
-   * the blurry look", and it cost the most exactly when you looked round.
+   * motion blur of the starlight and nothing else. Astra wanted the
+   * star track look, where you're moving fast through space, not the
+   * blurry look, and it cost the most exactly when you looked round.
    * So a streak is now fixed in the SKY: it hangs off the star along the
    * ship's own motion, and turning the camera only turns the picture, the
    * way it turns the planets. `trail` is still accepted and ignored. The
@@ -21284,8 +21284,8 @@
 
   /* ---- GREEBLES: the cockpit as a place that is switched on (2026-10-15) ---
    *
-   * Astra: "can we add some greebles that light up and some other shit to
-   * the interior of the cockpit". The room was a handful of flat dark slabs
+   * Astra asked for some greebles that light up, and other detail, in the
+   * interior of the cockpit. The room was a handful of flat dark slabs
    * with eight lamps on them, and a per-hull cockpit that only changed the
    * glass — so a Dart and a Mule were the same empty room with different
    * windows.
