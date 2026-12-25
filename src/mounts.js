@@ -156,6 +156,9 @@
     /* Punctuation on the number pad answers as the main board's does. */
     if (/^Numpad(Enter|Decimal|Divide|Add|Subtract)$/.test(code)) return { ok: false, why: 'That key is spoken for in flight. Pick another.' };
     if (!code) return { ok: false, why: 'This keyboard does not say which key that was.' };
+    /* A mount answers with Shift down too, so the cockpit filter's key
+     * (glassview.js) is refused in either spelling. */
+    if (G.viewKey && G.viewKey.code === code) return { ok: false, why: 'That key steps the cockpit filters. Pick another.' };
     return put(G, n, 'key', code);
   }
   function bindMouse(G, n, button) {

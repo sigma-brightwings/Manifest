@@ -148,6 +148,7 @@ require('../src/galaxy.js');
 require('../src/sim.js');
 require('../src/combat.js');
 require('../src/mounts.js');
+require('../src/glassview.js');
 /* The lead pip and the intercept assist's law (2026-11-03). */
 require('../src/intercept.js');
 /* The ships you own and are not flying. */
@@ -7400,6 +7401,17 @@ console.log('--- options ---');
                   G.aimSens === 0.25 || G.aimSens === 3);
     /* A row that opens a page of its own (Missile mount keys, 2026-12-24)
      * did something, the same as one that closed the menu. */
+    /* So did one that is now waiting for a key (Cockpit filter key,
+     * 2026-12-24). It takes every key it is given, this walk's arrows
+     * included, so put it down with Escape, which must leave the key as it
+     * was and the page open. */
+    if (G.menu && G.menu.viewCapture) {
+      var keyWas = JSON.stringify(G.viewKey);
+      press('Escape');
+      check('Escape puts the filter key row down, key unchanged, page still open',
+            !!G.menu && G.menu.page === 'options' && !G.menu.viewCapture && JSON.stringify(G.viewKey) === keyWas);
+      continue;
+    }
     if (G.menu && G.menu.page === 'options' && settingsFingerprint() === before && !atStop) stuck.push(where);
   }
   openOptions();

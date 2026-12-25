@@ -539,7 +539,7 @@
                     kind: 'filter', filters: ['hard'], price: 11800, power: 0, mass: 6,
                     unique: true,
                     minDev: 0.45, minStanding: -100, minCrime: 0, grey: false,
-                    pitch: 'High-Z sheet round the crew spaces. Stops most of the hard stuff and some of a storm. Not all of either.' },
+                    pitch: 'High-Z sheet round the crew spaces. Stops most of the hard stuff and some of a storm. Not all of either. Shift+` shows you what it is stopping.' },
 
     /* ---- heat sinks -----------------------------------------------------
      * A rack, not a slot each: individually-slotted consumables would eat

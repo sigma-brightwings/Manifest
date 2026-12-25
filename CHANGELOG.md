@@ -942,6 +942,43 @@ and on 2026-12-24 picked these four to build first.
 - The `H` list has all four, and no longer gives `J` for the star chart (`F6`) or
   `Backspace` for ejecting waste (F5).
 
+### Added (2026-12-24, filters on the cockpit glass)
+
+Astra pointed out on 2026-12-23 that the laminated cockpit glass had no
+false-colour view to switch on, and on 2026-12-24 asked for one key that steps
+the cockpit through every filter the star view has, with H-gamma added.
+
+- **`Shift`+`` ` `` steps the view out of the cockpit through the star view's
+  filters**: shortwave infrared (1.6 microns), H-alpha, H-gamma, calcium K,
+  far ultraviolet, Doppler, X-ray and magnetic field. A tap is the next one
+  your ship can show; holding it goes back to plain sight. The key is yours to
+  change: Options, Cockpit filter key.
+- **What opens them** is what opens them in the star view: a hull scanner for
+  infrared, hydrogen and calcium, a combat scanner for Doppler, the combat
+  analyser for ultraviolet and X-rays, a magnetometer for the field. **The hard
+  X-ray/gamma laminate opens ultraviolet and X-rays by itself.** It had only
+  ever cut the crew's dose; no view had been built.
+- **The star** is drawn by the same surface the star view uses. **Worlds, hulls
+  and stations** are seen by the sunlight of that colour, and go dark in X-rays.
+  **Drives, shots, blasts and struck shields** make their own light: drives in
+  heat, hydrogen, ultraviolet and X-rays. Molten worlds glow in infrared, hot
+  background stars stay bright in ultraviolet and red ones go out.
+- **Doppler** colours ships and worlds by whether they are coming (blue) or
+  going (red). **Field** shows where a world's field comes out (gold) and goes
+  in (blue), and any raised shield.
+- In ultraviolet and X-rays an arrow on the edge of the glass points to the
+  strongest star out of view, and a storm round the ship lifts the whole sky.
+- `Shift`+`V`, the field lines, is separate, and the lines draw over any filter.
+- The star view on the galaxy map has the two new filters too, H-gamma and
+  ultraviolet, so there are nine there. (`src/glassview.js`, `src/gl.js
+  setGlass`, `src/starsurface.js`)
+- On the galaxy map, a star's name stays put while its readout scrolls. The
+  readout used to slide up under the VIEW STAR button. (`src/screens.js`)
+
+### Saves (filters on the cockpit glass)
+
+Unaffected. The key is kept with the display preferences; the view starts plain.
+
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
 On 2026-12-23 Astra decided to release 1.9.0 that night and, as it was the day
