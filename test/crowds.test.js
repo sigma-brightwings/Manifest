@@ -2,14 +2,12 @@
  *
  *     node test/crowds.test.js
  *
- * Astra, playtesting a capital ship: "there's only one very narrow hallway
- * from the flight deck all the way to the back of the ship ... it causes
- * the NPCs to sort of stack up and mill about in an unnatural looking
- * way". Asked whether to redraw the hull or make the crew's pathing
- * smarter: "Both", and "anything that makes the crew pathing smarter, is
- * like we want that"; and "if the capital ship has that problem, then
- * basically every ship will. Because they're all built around the same
- * structure."
+ * Astra, playtesting a capital ship, found only one very narrow hallway
+ * from the flight deck all the way to the back of the ship, which makes the
+ * NPCs stack up and mill about in an unnatural looking way. Asked whether to
+ * redraw the hull or make the crew's pathing smarter, Astra chose both, and
+ * wants it on every ship, because they are all built around the same
+ * structure and will have the same problem.
  *
  * What it holds:
  *   - on every crewed hull, your own crew and a boarded ship's, for half

@@ -1,14 +1,12 @@
 /* starviewer.js - THE STAR VIEW, inside the game (2026-12-24).
  *
- * Astra: "this star view should be incorporated into the game when you
- * click on a star in the galaxy map and then choose like view star to get
- * its like metallicity and how reactive it is", and then: "from a distance
- * and based on what you have installed on your ship, you can tell how
- * magnetically active it is, if it's going to irradiate your crew to
- * death, how much it flares, and as well as like the political and social
- * status, technological status as well of that star system. If it's an
- * unexplored star system that nobody has seen in the game yet, then it
- * should be treated as a high value survey target."
+ * Astra's design: the star view is part of the game. Click a star on the
+ * galaxy map and choose to view it, to get its metallicity and how reactive
+ * it is. From a distance, and based on what is installed on your ship, you
+ * can tell how magnetically active it is, whether it will irradiate your
+ * crew to death and how much it flares, as well as the political, social and
+ * technological status of that star system. An unexplored star system that
+ * nobody has seen in the game yet is treated as a high value survey target.
  *
  * WHY THIS IS NOT THE TEST PAGE ANY MORE. Until today V on the chart
  * opened src/starview.html in a frame over the game: a second graphics
