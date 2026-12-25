@@ -7,7 +7,7 @@
  *   1. "the elevator pads are rotated ninety degrees from where they should
  *      be": on the lift up out of the hangar the ship went through the
  *      shaft wall. Her heading over the transfer was a blend of two bays'
- *      facings and ignored the shaft (Sim.rideAlong), and the level pad was
+ *      facings and ignored the shaft (now Sim.railPlan's), and the level pad was
  *      the tilted car's foreshortened footprint, shorter along the shaft
  *      than across it (Render levelPad, THE PAD IS AS LONG AS THE HOLE).
  *      Held here: on every model with a ridden lift, for a small, a medium

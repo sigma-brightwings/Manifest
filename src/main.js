@@ -17368,6 +17368,9 @@
     var port = G.sys.byId[a.port];
     if (!port || port.surface || port.seaPlatform || !Sim.portBasis || !Sim.shipArrivalPose || !Sim.arrivalTotal) return null;
     if (sealed && !(ap.gates && ap.gates.apron >= 0.999)) return null;
+    /* Stopped, but still coming round to her berth's facing (2026-12-24,
+     * Sim.railPlan): the hangar is built in her own frame, so not yet. */
+    if (ap.turning) return null;
     var basis = Sim.portBasis(port, G.sys, G.t);
     if (!basis || !basis.entrance) return null;
     function local(pos) {
@@ -26122,6 +26125,12 @@
       Render.drawShipExhaust(ctx, cam, G.ship, shipLen(),
                              Math.min(1, V.len(G.ship.thrust) / Math.max(G.ship.maxAccel, 1e-12)),
                              'courier', G.ship.thrust, performance.now() / 1000, playerPlumeMesh(G.ship));
+    }
+    /* On a station's rail the only thing that fires is what turns her, and
+     * only while it does (Sim.railPlan's turns, 2026-12-24). */
+    if (G.arrivalPose && G.arrivalPose.turning && G.ship.arrival) {
+      Render.drawTurnJets(ctx, cam, G.ship, shipLen(), G.arrivalPose.turning.jet,
+                          'courier', performance.now() / 1000, playerPlumeMesh(G.ship));
     }
 
     // Real hull once it would actually be visible as one; a marker dot

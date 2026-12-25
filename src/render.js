@@ -1847,7 +1847,7 @@
      * a car tilted 45 degrees is foreshortened along its run by the same
      * cosine: the spine's hoist decks came out 30 m along the shaft and 46 m
      * across it, a plank laid crosswise under a hull that lies along the
-     * shaft (rideAlong). The hole the pad fills at the top - where a level
+     * shaft (Sim.railPlan). The hole the pad fills at the top - where a level
      * deck crosses the bore - runs from where the bore's roof comes down to
      * the deck's height (downhill) to where its floor comes up to it
      * (uphill, hlUp above). So the deck now reaches downhill to just short
@@ -8565,6 +8565,32 @@
     return noz ? noz.length : 1;
   }
 
+  /* HER THRUSTERS TURNING HER ON A STATION'S RAIL (2026-12-24). Astra's
+   * design: her own thrusters are seen to turn her. The rail carries her and Sim.railPlan turns her, and these
+   * are the jets that would: one at the bow and one at the stern on opposite
+   * sides, each blowing away from where it pushes her, opening the turn and
+   * then the other pair closing it. `jet` is the pose's own, -1 to 1,
+   * positive for her nose going to her port side, so there is nothing to
+   * draw except while she is being turned: the drive stays cold and the keys
+   * still fire nothing on the rail (main.js, 2026-11-18). */
+  var EXTENTS_OF = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function drawTurnJets(ctx, cam, frame, lengthKm, jet, kind, phase, mesh) {
+    var amt = Math.abs(jet || 0);
+    if (!(amt > 0.08)) return 0;
+    var m = mesh || meshForShip(frame, kind);
+    var ext = EXTENTS_OF && EXTENTS_OF.get(m);
+    if (!ext) { ext = halfExtents(m); if (EXTENTS_OF) EXTENTS_OF.set(m, ext); }
+    var side = jet > 0 ? 1 : -1;
+    [1, -1].forEach(function (end, k) {
+      var out = V.scale(frame.right, side * end);
+      /* The hull is narrower at the bow, so its jet stands further in. */
+      var o = V.addScaled(V.addScaled(frame.pos, frame.fwd, end * ext[2] * 0.72 * lengthKm),
+                          out, ext[0] * (end > 0 ? 0.35 : 0.7) * lengthKm);
+      drawRcs(ctx, cam, o, out, lengthKm, amt, phase + k * 0.5);
+    });
+    return 2;
+  }
+
   /* A reaction-control puff: short, narrow, cold white-blue — a jet of
    * gas, not a torch, so it can never be mistaken for the main drive. */
   function drawRcs(ctx, cam, origin, dir, lengthKm, amount, phase) {
@@ -11153,6 +11179,8 @@
     if (!out.length) return null;
     var fitted = fitCarRuns(shell, hullF, out, carDefs);
     carDefs = fitted.defs;
+    hullF = carFittings(shell, hullF, hullC, out, carDefs);
+    hullC = hullF.c; hullF = hullF.f;
     hullF = carShafts(shell, hullF, hullC, out, carDefs);
     hullC = hullF.c; hullF = hullF.f;
     var carriageReport = fitCarriages(lib, shell, hullF, out, carDefs);
@@ -11628,6 +11656,48 @@
       if (c.node === node && c.carriage && typeof c.deck === 'number') return { node: c.node, d: c.d.slice(), deck: c.deck, fitted: !!c.runScale };
     }
     return null;
+  }
+
+  /* WHAT IS BOLTED UNDER A CAR GOES WITH THE CAR (2026-12-24). Every ring's
+   * lift platform has a lamp hung beneath it, and the converter wrote it as a
+   * part of the station, not of the platform: so the platform went down and
+   * the lamp stayed where it was modelled, a beam 37 by 8 m (72 by 15 at a
+   * navy ring) across the middle of the shaft, and the hull riding down on
+   * the platform went through it nose, spine and all. Astra's
+   * rule is that nothing of the ship passes through the lift.
+   *
+   * Told by where it is, not by its name, which does not survive the
+   * conversion: a face wholly inside the footprint of a car that runs down,
+   * wholly under its underside and no more than CAR_UNDER_REACH below. */
+  var CAR_UNDER_REACH = 0.004;     // radii: about 10 m at an ordinary ring
+  function carFittings(shell, hullF, hullC, out, carDefs) {
+    var cars = [];
+    out.forEach(function (lf) {
+      if (!lf.car || !(lf.axis[2] < -0.99)) return;
+      var cd = null;
+      for (var q = 0; q < carDefs.length; q++) if (carDefs[q].node === lf.node) cd = carDefs[q];
+      if (!cd || cd.carriage || !cd.min || !cd.max) return;
+      var zb = Infinity;
+      lf.mesh.f.forEach(function (t) { t.forEach(function (j) { if (shell.v[j][2] < zb) zb = shell.v[j][2]; }); });
+      if (isFinite(zb)) cars.push({ lf: lf, cd: cd, zb: zb });
+    });
+    if (!cars.length) return { f: hullF, c: hullC };
+    var keepF = [], keepC = [];
+    for (var f = 0; f < hullF.length; f++) {
+      var t = hullF[f], home = null;
+      for (var k = 0; k < cars.length && !home; k++) {
+        var K = cars[k], under = true;
+        for (var j = 0; j < t.length && under; j++) {
+          var v = shell.v[t[j]];
+          under = v[0] > K.cd.min[0] && v[0] < K.cd.max[0] && v[1] > K.cd.min[1] && v[1] < K.cd.max[1] &&
+                  v[2] < K.zb + 1e-4 && v[2] > K.zb - CAR_UNDER_REACH;
+        }
+        if (under) home = K.lf;
+      }
+      if (home) { home.mesh.f.push(t); home.mesh.c.push(hullC[f]); }
+      else { keepF.push(t); keepC.push(hullC[f]); }
+    }
+    return { f: keepF, c: keepC };
   }
 
   function carShafts(shell, hullF, hullC, out, carDefs) {
@@ -24467,7 +24537,7 @@
     portSignBoards: portSignBoards, signLines: signLines, signRight: signRight,
     lampSetFor: lampSetFor,
     drawExhaust: drawExhaust,
-    drawShipExhaust: drawShipExhaust, nozzlesOf: nozzlesOf,
+    drawShipExhaust: drawShipExhaust, drawTurnJets: drawTurnJets, nozzlesOf: nozzlesOf,
     drawWake: drawWake,
     lensImages: lensImages,
     lensSource: lensSource,

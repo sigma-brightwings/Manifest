@@ -40,6 +40,45 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-24, nose first inside a station)
+
+Astra's design: her nose stays clear of the elevator's walls and points the
+way she is travelling, and her own thrusters are seen to turn her.
+
+- On a station's rail she goes nose first, in and out. She used to keep one
+  heading the whole way: 650 m stern first along a medium ring's spoke,
+  kilometres broadside down a spine. Now she turns at each corner of the way,
+  where her whole outline has the room for it, never faster than a pilot
+  could turn her, and comes round on her stand to face the way she will
+  leave. Measured over nineteen station designs: nose on the way she is
+  going for 91% of the distance or more, on every ride.
+- Her thrusters fire for those turns and for nothing else: one jet at the bow
+  and one at the stern on opposite sides to start the turn, the other pair to
+  stop it. The drive stays cold and the keys still fire nothing on the rail.
+- Coming in through a heavy bay takes up to 3 s longer for an ordinary hull,
+  the end of that last turn on her stand (8 s for a Capital at a ring).
+  Leaving takes exactly as long as it did.
+- The 300 m Carrier is the one hull too long to come round on her stand: she
+  turns outside, off the doors, and backs in, as every hull used to.
+
+### Fixed (2026-12-24, hulls through lift walls)
+
+- A ship is given a berth she can get to, not only one she fits in. The big
+  hulls (Tanker, Meridian, Leviathan, Capital, Crawler, Carrier) were sent up
+  lifts cut for small ones and rode through the shaft walls. Her outline is
+  now taken along the way first, and where a small berth's lift is too tight
+  she gets the next berth that takes her, or the heavy bay.
+- At every ring station a lamp hung in the middle of the lift shaft while the
+  lift it is bolted under went down without it, and the ship passed through
+  it. It rides with the lift.
+- A long hull waits for the outer doors with her bow clear of them. She used
+  to wait where a 25 m ship would, with the rest of her through the leaves.
+- Not fixed, and known: a Capital, Crawler or Carrier is longer than the lock
+  of some stations' heavy bays, and the doors close across her.
+
+**Saves:** nothing stored changes. A big hull docked in a berth she could not
+have been carried to stays there until she next leaves.
+
 ### Fixed (2026-12-24, her skin beside the ramp)
 
 Astra: "as for those hull panels, I want you to track down any such bugs."
