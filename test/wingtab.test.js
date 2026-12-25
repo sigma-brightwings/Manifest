@@ -102,8 +102,11 @@ T.forget();
 H.key('Backspace'); H.frame(16);
 check('Backspace sends Hold', !kes.follow && T.said(/Kestrel holds/), G.message);
 H.key('Enter'); H.frame(16);
+/* Delete is a missile mount's key in flight (mounts.js, master, 2026-12-24),
+ * so here it is nothing at all: not Hold, and never the hold's contents. */
 H.key('Delete'); H.frame(16);
-check('Delete sends Hold too', !kes.follow);
+check('Delete is not Hold: it is a mount key in flight', !!kes.follow);
+H.key('Backspace'); H.frame(16);
 T.forget();
 H.key('Backspace'); H.frame(16);
 check('Hold on a ship that is not following says so', T.said(/not following you/), G.message);
@@ -121,14 +124,14 @@ H.key('ArrowLeft'); H.frame(16);
 H.key('ArrowLeft'); H.frame(16);
 check('Left steps it back, and wraps', Wing.formation(G).id === 'echelon', Wing.formation(G).id);
 check('the mark moves with it', texts(/^\(o\) Echelon/).length === 1 && texts(/^\(o\) /).length === 1);
-H.key('PageUp'); H.frame(16);
-check('PageUp widens keep-off by a tenth', Math.abs(Wing.formation(G).keepKm - 2.1) < 1e-9, Wing.formation(G).keepKm);
+H.key('ArrowRight', true); H.frame(16);
+check('Shift+Right widens keep-off by a tenth', Math.abs(Wing.formation(G).keepKm - 2.1) < 1e-9, Wing.formation(G).keepKm);
 check('and the frame shows it', texts(/keep off\s+2\.1 km/).length === 1, texts(/keep off/)[0]);
-for (var pd = 0; pd < 40; pd++) H.key('PageDown');
+for (var pd = 0; pd < 40; pd++) H.key('ArrowLeft', true);
 H.frame(16);
-check('PageDown stops at the least', Wing.formation(G).keepKm === Wing.leastFor(G), Wing.formation(G).keepKm + ' / ' + Wing.leastFor(G));
+check('Shift+Left stops at the least', Wing.formation(G).keepKm === Wing.leastFor(G), Wing.formation(G).keepKm + ' / ' + Wing.leastFor(G));
 check('and the frame shows the least', texts(/least \d+\.\d km/).length === 1, texts(/least/)[0]);
-check('the keys are written on it', texts(/formation/).length >= 1 && texts(/PgUp\/PgDn/).length === 1);
+check('the keys are written on it', texts(/formation/).length >= 1 && texts(/Shift\+←\/→/).length === 1 && texts(/PgUp/).length === 0);
 /* A ship that needs more room widens the formation, and says so. */
 var lev = T.park('leviathan', 'Leviathan');
 pick(lev);
@@ -191,9 +194,9 @@ check('two ships are on your wing, astern at 2 and 4 km', !!specA && !!specB &&
       specB && V.dist(specB.live.pos, s.pos).toFixed(3));
 pick(kes);
 check('the tab works in flight, and she reads as on your wing', texts(/on your wing/).length >= 2 && texts(/BACKSPACE\s+Hold/).length === 1);
-H.key('ArrowRight'); H.key('PageUp'); H.frame(16);
+H.key('ArrowRight'); H.keyup('ArrowRight'); H.key('ArrowRight', true); H.frame(16);
 /* Let go: a held arrow is also the yaw. */
-H.keyup('ArrowRight'); H.keyup('PageUp');
+H.keyup('ArrowRight');
 check('the formation and keep-off changed', Wing.formation(G).id === 'abeam-s' && Math.abs(Wing.formation(G).keepKm - 2.1) < 1e-9);
 check('their slots moved out from under them', Wing.outOfPlaceKm(G, specA) > 2 && Wing.outOfPlaceKm(G, specB) > 4,
       Wing.outOfPlaceKm(G, specA).toFixed(2) + ', ' + Wing.outOfPlaceKm(G, specB).toFixed(2));
@@ -487,8 +490,17 @@ check('Enter after it does not send her anywhere', !tern.order && G.fleetUI.col 
 H.key('Backspace'); H.frame(16);
 check('Hold to a ship that is not following is refused in words on the desk', G.fleetUI.note && !G.fleetUI.note.ok && /not following/.test(G.fleetUI.note.text), G.fleetUI.note && G.fleetUI.note.text);
 var k13 = Wing.formation(G).keepKm;
-H.key('PageUp'); H.frame(16);
-check('PgUp steps the keep-off and the desk says so', Math.abs(Wing.formation(G).keepKm - k13 - Wing.KEEP_STEP) < 1e-9 && G.fleetUI.note && /Keep off/.test(G.fleetUI.note.text), G.fleetUI.note && G.fleetUI.note.text);
+var form13 = Wing.formation(G).id, col13 = G.fleetUI.col;
+H.key('ArrowRight', true); H.frame(16);
+check('Shift+Right steps the keep-off and the desk says so', Math.abs(Wing.formation(G).keepKm - k13 - Wing.KEEP_STEP) < 1e-9 && G.fleetUI.note && /Keep off/.test(G.fleetUI.note.text), G.fleetUI.note && G.fleetUI.note.text);
+check('and it moves neither the formation nor the desk cursor', Wing.formation(G).id === form13 && G.fleetUI.col === col13, Wing.formation(G).id + ' ' + G.fleetUI.col);
+/* PgUp, PgDn and Delete fire missile mounts in flight (master, 2026-12-24):
+ * the Fleet tab must leave them alone, or the same key is keep-off docked
+ * and a missile in flight. */
+var k13b = Wing.formation(G).keepKm;
+Screens.fleetKey('pageup', {}); Screens.fleetKey('pagedown', {}); Screens.fleetKey('pagedown', {});
+check('PgUp and PgDn are not the tab\'s keys any more', Wing.formation(G).keepKm === k13b, Wing.formation(G).keepKm + ' / ' + k13b);
+check('nor the desk\'s', FleetDesk.key(G, 'pageup', G.t) === false && FleetDesk.key(G, 'delete', G.t) === false && Wing.formation(G).keepKm === k13b);
 /* A second ship that cannot follow, while one does: the formation is the wing's. */
 tern.follow = { t0: G.t, why: 'waiting' };
 var far13 = T.park('talon', 'Ruff', undefined, home9);

@@ -132,7 +132,7 @@ function owned(hullId, name, port, o) {
   return F.add(G, rec);
 }
 function goTo() {
-  H.key('o'); H.frame();
+  H.key(';'); H.frame();
   var w = G.walk, S = w.plan.ship || w.plan, f = S.fleet, r = SD.roomById(S, f.room);
   w.plan = S.decks ? S.decks[r.deck] : S;
   var it = f.console;

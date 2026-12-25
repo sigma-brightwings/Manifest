@@ -241,7 +241,7 @@
     l.forEach(function (o, i) { if (at < 0 && o.ok && /^wing:/.test(o.id)) at = i; });
     u.col = 'orders'; u.sel = at < 0 ? 0 : at;
   }
-  /* HOLD, for the picked ship, from one key (Backspace, Delete): the same
+  /* HOLD, for the picked ship, from one key (Backspace): the same
    * order as the HOLD on her list, given through the desk so the answer
    * and the cursor are the desk's. (Review, 2026-12-25: given past the
    * desk, it left the cursor on a port order and the old answer up.) */
@@ -253,7 +253,9 @@
     u.note = { ok: false, text: reach(G, rec) || rec.name + ' is not following you.' };
     return u.note;
   }
-  /* The keep-off, a step wider or closer, from PgUp and PgDn. */
+  /* The keep-off, a step wider or closer: Shift with Right or Left on the
+   * F5 tab (screens.js fleetKey). Not PgUp and PgDn, as it first was: those
+   * are missile mounts' keys (mounts.js). */
   function stepKeep(G, t, wider) {
     var u = ui(G), fo = formationOrders(G).filter(function (o) { return o.id === (wider ? 'form:wider' : 'form:closer'); })[0];
     if (!fo) return null;
@@ -281,8 +283,7 @@
       if (u.col === 'ships') enterOrders(G, t); else give(G, u.sel, t);
       return true;
     }
-    if (k === 'backspace' || k === 'delete') { holdPicked(G, t); return true; }
-    if (k === 'pageup' || k === 'pagedown') { stepKeep(G, t, k === 'pageup'); return true; }
+    if (k === 'backspace') { holdPicked(G, t); return true; }
     return false;
   }
 
@@ -297,7 +298,7 @@
     return { hand: false, text: (f.shared ? 'the science and fleet station (Tab there)' : 'the fleet room') + (dk ? ', ' + dk : '') };
   }
 
-  var api = { ui: ui, open: open, reach: reach, orders: orders, current: current, pick: pick, give: give, key: key, holdPicked: holdPicked, where: where };
+  var api = { ui: ui, open: open, reach: reach, orders: orders, current: current, pick: pick, give: give, key: key, holdPicked: holdPicked, stepKeep: stepKeep, where: where };
   global.FleetDesk = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

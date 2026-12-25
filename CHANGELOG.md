@@ -40,6 +40,30 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-25, a ship's profile on the sale card, and six fittings with models of their own)
+
+Astra asked for the outfitters' missing models, and for the yard to show what
+shape a hull is before you buy her.
+
+- **Her profile.** The card on HULLS now carries two flat drawings beside the
+  turning model: from above and from the side, nose to the right, both at one
+  scale, with her length, beam and height in metres. They are drawn from the
+  hull's own model at the size she is flown and berthed at, in the colours on
+  the order sheet. Drawn once and kept, so they cost nothing while you read.
+  A window too narrow for them gives the size in words instead.
+- **Six fittings stop borrowing.** The UV-C/B coat, the photochromic canopy,
+  the hard laminate, the Fleet FTL set, the Command FTL array and the
+  grav-drive had each been shown with another item's model. Each now has its
+  own. These six are Claude's, built from plain shapes by
+  `tools/gear-models.cjs`; every other sale item's model is Astra's. A file
+  dropped into `ref/icons/` under the same name replaces one.
+- **The card's small print** wraps under the cockpit buttons where it used to
+  be cut off.
+- **Tests:** `test/hullprofile.test.js`, 15 checks: every hull's drawing stays
+  in its box at one scale and her printed size is her fitted length, and no
+  fitting wears another's model.
+- **Saves:** unaffected.
+
 ### Fixed (2026-12-24, lifting off, and the radiation panel by a magnetar)
 
 Two things seen while filming the 1.9.0-a video, and three more found looking.
@@ -372,7 +396,7 @@ For the hulls with no space for one, Astra chose a console instead.
 
 - **Seventeen hulls have a fleet room:** every medium, large and extra large
   hull but two. It is off the passage on the main deck, with a desk, a plot
-  of the system and a chair. Get up (`O`), walk in, press `E`.
+  of the system and a chair. Get up (`;`), walk in, press `E`.
 - **Six have a console in the cockpit wall instead,** beside the pilot's
   seat: the Talon, Wren, Bollard and Lance, which have no room to give, the
   Capital, whose decks have no free space, and the Carrier until her command
@@ -429,6 +453,20 @@ rule of 2026-12-22 that the lines need a grade 1 magnetometer.
 
 Nothing to do; careers and preferences are as they were.
 
+### Fixed (2026-12-24, a Carrier is never parked in a small bay)
+
+- **A port that says yes has a bay that takes her.** At the very smallest
+  Syndicate large yards, 1.260 to 1.263 km in radius, the port let a 300 m
+  Carrier in and then parked her in a bay 111 m long. Letting her in asked
+  only whether a bay's box was big enough; choosing her bay also asked for
+  room round her, and there the two big bays fell short by centimetres. Now
+  both ask the same question (`bayOnOffer` in `src/sim.js`), and a yard that
+  small turns her away with the usual "she wants a bigger yard or highport".
+  Every larger one takes her, in a large bay, as before.
+- `test/berthrefusal.test.js` asks both of six hulls at five stations and 74
+  sizes.
+- **Saves:** untouched.
+
 ### Added (2026-12-24, field lines on a switch, and in 3D)
 
 Astra asked for the player to control this, as with opening and closing the
@@ -453,6 +491,44 @@ tracking polar orbits.
 - The arrowheads, the poles and the star's wound regions need a fitted
   magnetometer; the lines do not (next entry up). The aurorae need nothing,
   as before. (`src/fieldlines.js`, `main.js drawFieldChart`)
+
+### Fixed (2026-12-24, the station berths test finishes, and looks at every station again)
+
+The station berths test had fallen behind the way station berths work, and it
+never finished. Nothing in the game changes here; this is `test/berths.test.js` only.
+
+- **Why it never finished.** It was not stuck. It walked all 63 station models
+  once for each of its questions, and built every one again each time, about
+  twenty times over. It asks every question of one model now, lets that
+  model go and builds the next. It takes about six minutes where
+  it had passed ninety, and about three and a half once stations build
+  quickly again (the floor grid, its own change).
+- **Three checks had gone blind.** They borrow a station from a made-up
+  system and put each model on it as an "orbital" station, but the ones they
+  borrow have been shipyards and a highport since the station kinds were
+  split in September. So "the way in, at every modelled station", "no station
+  flies its own arrival into a wall" and the way out of a berth measured one
+  station 63 times and passed. Every kind wears the model now, and a check
+  that is handed the wrong station fails.
+- **The way in is walked at every straight throat**, not only at the bay a
+  courier would be given, and the blast door check tries a door at every
+  model (30 of the 63 were passed over).
+- **Your own hulls are measured at their own length.** The test still had
+  every hull at 25 m. All 23 are now tried at every model and size, up to the
+  300 m Carrier. Each is given a bay that takes her; only the Carrier is ever
+  too big, at 19 models at the smallest stations, where the port says so.
+- **One fault found, not mended here.** At the Syndicate's large yard, at the
+  very smallest size a station comes in (1.26 km), a Carrier is cleared to
+  dock and then given a small bay. The port asks only whether the bay's box
+  takes her, and the berth picker also wants room round her, which she misses
+  by centimetres. The test names it, so a second one fails.
+- **How a ship leaves her berth is checked at every bay with its own doors.**
+  The old check launched one ship from one bay and expected a push. Since the
+  docking ride, a ship stood to one side of a heavy bay is railed back to its
+  doors instead, which is right, and the old check failed on it. Every such
+  bay at every station is left now: straight out where she faces the doors,
+  by the rail where she does not.
+- **Saves:** unaffected.
 
 ### Fixed (2026-12-24, field lines on a switch)
 
@@ -794,26 +870,134 @@ the market and the system when you ask.
   cell. All 96 models build in 44 s, each one's shell is the same as before
   (hashed and compared), and the berths group runs in 32 minutes, all green.
 
+### Added (2026-12-24, a key for every missile mount)
+
+Astra asked on 2026-12-24 for missiles to fire from the seat instead of from a
+screen inside a menu, with a key and a mouse button for each missile mount that
+the player can change.
+
+- **Each missile mount fires on its own button, from the seat.** Mouse 3, 4 and
+  5 are mounts 1, 2 and 3; PgUp, PgDn and End are the same three on the
+  keyboard, for a trackpad; Del, Ins and `'` are a warship's 4 to 6. A mount
+  holds one kind of missile, so a key per mount is a key per type. The number
+  stays with the rack: one running dry does not move the others.
+- **The keys are yours to change:** Options, *Missile mount keys*. Enter, then
+  the key or button. One that is already used in flight is refused by name; one
+  another mount has is swapped. Kept with your settings, not the career.
+- **From the pilot's seat only.** On foot, or sat at a crew station, the same
+  buttons are the turret's or the console's and launch nothing.
+- **Rock torpedoes launch from the seat too, in two presses.** The first lifts
+  the launch guard, the second launches, and the guard falls shut after six
+  seconds. A double-click counts once. The panel on F5 is unchanged.
+- The WEAPONS panel, the box on the glass, the yard and `H` show each mount with
+  its button.
+
+### Changed (2026-12-24)
+
+- **Mouse 4 is mount 2.** It and the wheel click both fired whichever missile was
+  armed. `B` still does, and arms follow the mount you fired last.
+
+### Fixed (2026-12-24)
+
+- **`H` shows the whole control list.** It had two columns and dropped every row
+  past the bottom of the window: at 1080 lines nearly half, COMBAT with it. It has
+  pages now, and columns wide enough not to print over each other.
+- **`Shift+B` with a rock torpedo aboard** said the torpedo was armed when it was
+  not, and never reached a missile listed after it.
+
+### Saves (2026-12-24)
+
+- **Survive, and the version is unchanged.** A rack carries its mount number;
+  one without is numbered when first asked for.
+
+### Added (2026-12-24, four things you could buy and not use)
+
+Astra asked on 2026-12-23 which features a player can own but has no control for,
+and on 2026-12-24 picked these four to build first.
+
+- **`J` fires a heat sink.** The launcher and its charges were sold at every
+  yard and shown on two gauges, and nothing in the game set one off. A press
+  takes 60 units of heat out of the hull and soaks most of what you make for the
+  next 6 seconds. `Shift+J` still follows a wake. In the flight view only, and
+  not at a berth or on the ground, where the charge is kept.
+- **`O` fires a decoy and `Shift+O` works the ECM jammer, from the seat.** The
+  INCOMING warning has always named those keys, and in flight both stood you up
+  and left the controls.
+- **`Backspace` drops a hung missile's rack**, as its alarm has always said. It
+  answers on any screen, because the window is about two seconds.
+
+### Changed (2026-12-24, standing up)
+
+- **`;` gets you up out of the seat in flight.** At a berth or on the ground `O`
+  still does, and `;` does it there too. With no launcher or jammer fitted, `O`
+  says where standing up went.
+
+### Fixed (2026-12-24, hung missiles)
+
+- **The rack that is dropped is the one that is fouled.** When the last round of
+  a rack hung, the trigger had already moved to the next rack, and that clean one
+  would have been thrown out.
+- **A rack that cooks off stays gone.** Its rounds came back the next time the
+  racks were read.
+- The `H` list has all four, and no longer gives `J` for the star chart (`F6`) or
+  `Backspace` for ejecting waste (F5).
+
+### Added (2026-12-24, filters on the cockpit glass)
+
+Astra pointed out on 2026-12-23 that the laminated cockpit glass had no
+false-colour view to switch on, and on 2026-12-24 asked for one key that steps
+the cockpit through every filter the star view has, with H-gamma added.
+
+- **`Shift`+`` ` `` steps the view out of the cockpit through the star view's
+  filters**: shortwave infrared (1.6 microns), H-alpha, H-gamma, calcium K,
+  far ultraviolet, Doppler, X-ray and magnetic field. A tap is the next one
+  your ship can show; holding it goes back to plain sight. The key is yours to
+  change: Options, Cockpit filter key.
+- **What opens them** is what opens them in the star view: a hull scanner for
+  infrared, hydrogen and calcium, a combat scanner for Doppler, the combat
+  analyser for ultraviolet and X-rays, a magnetometer for the field. **The hard
+  X-ray/gamma laminate opens ultraviolet and X-rays by itself.** It had only
+  ever cut the crew's dose; no view had been built.
+- **The star** is drawn by the same surface the star view uses. **Worlds, hulls
+  and stations** are seen by the sunlight of that colour, and go dark in X-rays.
+  **Drives, shots, blasts and struck shields** make their own light: drives in
+  heat, hydrogen, ultraviolet and X-rays. Molten worlds glow in infrared, hot
+  background stars stay bright in ultraviolet and red ones go out.
+- **Doppler** colours ships and worlds by whether they are coming (blue) or
+  going (red). **Field** shows where a world's field comes out (gold) and goes
+  in (blue), and any raised shield.
+- In ultraviolet and X-rays an arrow on the edge of the glass points to the
+  strongest star out of view, and a storm round the ship lifts the whole sky.
+- `Shift`+`V`, the field lines, is separate, and the lines draw over any filter.
+- The star view on the galaxy map has the two new filters too, H-gamma and
+  ultraviolet, so there are nine there. (`src/glassview.js`, `src/gl.js
+  setGlass`, `src/starsurface.js`)
+- On the galaxy map, a star's name stays put while its readout scrolls. The
+  readout used to slide up under the VIEW STAR button. (`src/screens.js`)
+
+### Saves (filters on the cockpit glass)
+
+Unaffected. The key is kept with the display preferences; the view starts plain.
+
 ### Added (2026-12-23, Follow me: a ship of yours on your wing)
 
-Astra: "we want to be able to issue orders to our fleet ships without being
-onboard", and of this order: "they should fly beside you, and either above,
-behind or alongside, flying in formation that the ship attempts to keep,
-regardless of pilot maneuvering". This is the first of five stages of that
-design (`docs/superpowers/specs/2026-12-23-fleet-follow-me-design.md`): a
+Astra asked for a way to give orders to fleet ships without being aboard
+them, and for this order in particular: a ship that flies beside, above or
+behind you in a formation she keeps however you manoeuvre. This is the
+first of five stages of that design (`docs/superpowers/specs/2026-12-23-fleet-follow-me-design.md`): a
 ship that is already near you follows you.
 
 - **The Fleet tab sends orders.** F5, FLEET. Up and Down choose one of your
   ships. Under the chosen one is her own report and the one thing you can
-  tell her: **Enter** sends Follow me, **Backspace** (or Delete) sends Hold.
+  tell her: **Enter** sends Follow me, **Backspace** sends Hold.
   A ship that may not follow says why in the place the key would be, before
   you press anything: nobody aboard, nobody who can helm her, held for
   berthing owed, on another order, at another star, or too far off. Up to
   three ships follow at once. Every action is also a click on its words.
 - **Formations.** A FORMATIONS frame on the same tab: Astern, Abeam to
   starboard, Abeam to port, Above and Echelon. Left and Right choose one.
-  PageUp and PageDown move the keep-off distance a tenth of a kilometre at a
-  time, from the least safe distance up to 20 km; the second ship flies at
+  Shift with Right or Left moves the keep-off distance a tenth of a kilometre
+  at a time, from the least safe distance up to 20 km; the second ship flies at
   twice the keep-off and the third at three times. The least is worked out
   from the hulls (her length and the biggest hull in the formation) and is
   shown beside the figure; a big ship told to follow raises the keep-off for
@@ -867,8 +1051,7 @@ and Enter its own. The two are joined:
   after the ports and the work, and the FORMATION choices and KEEP OFF
   WIDER / CLOSER close the list when there is a wing to form. A refusal
   says why, as every other order there does.
-- **Backspace is still Hold**, for the ship the desk has picked, and PgUp
-  and PgDn still move the keep-off.
+- **Backspace is still Hold**, for the ship the desk has picked.
 - **From the seat of a ship with a fleet room**, the F5 tab is as it was
   built: choose a ship, Enter for Follow me, Backspace for Hold, the
   FORMATIONS frame. It says where the fleet room is for the other orders.
@@ -888,14 +1071,26 @@ Found by review of that join, each shown in the running game first:
   under the pointer: a port 60 hours away, in the reviewer's run. For half
   a second after such an order a click gives nothing.
 - Backspace Hold goes through the desk: her answer shows there and the
-  cursor returns to the ships. It works at the fleet room's desk too, as
-  do PgUp and PgDn, and the desk says the new keep-off.
+  cursor returns to the ships. It works at the fleet room's desk too.
 - No Hold is offered to a ship at another star or from slipspace.
 - The formations stay on the list while any ship of yours follows.
 - A big ship that raises the keep-off when she joins says so at the desk.
 - From a big ship's seat, the line that names the fleet room wraps
   instead of running off the panel.
 - A held Enter or Backspace is one order, not the order and its refusal.
+
+### Changed (2026-12-25, Follow me's keys give way to the missile mounts)
+
+The missile mounts fire from PgUp, PgDn and Delete while you fly, from any
+page. Follow me had used the same three keys on the Fleet tab, so one key
+moved the keep-off on the clamp and fired a missile in flight.
+
+- **The keep-off is Shift with Right (wider) or Left (closer)**, on the
+  Fleet tab from any seat. At the desk it is also the KEEP OFF WIDER and
+  CLOSER orders, as before.
+- **Hold is Backspace only.** Delete on the Fleet tab does nothing; it
+  still cannot reach the hold from there.
+- PgUp, PgDn and Delete are the mounts' everywhere.
 
 ### Changed (2026-12-25, Follow me beside "come to me")
 

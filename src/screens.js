@@ -3261,7 +3261,7 @@
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = on ? '#ffffff' : MFD_INK;
       ctx.fillText((on ? 'LOADED  ' : '        ') + m.name.toUpperCase() + '  x' + racks[k].n, x + 22, ry + 2);
-      hot(x + 14, ry - 16, 330, 26, function () { G.torpPick = k; G.torpCover = false; }, 'pick');
+      hot(x + 14, ry - 16, 330, 26, function () { G.torpPick = k; G.torpCover = false; G.torpGuard = null; }, 'pick');
       ry += 34;
     });
     /* THE WORDS OF THIS COLUMN, IN A FRAME (2026-12-20). With no charges
@@ -3434,7 +3434,7 @@
       ctx.fillStyle = live ? '#ffd27a' : '#8a7a50';
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillText(live ? 'LIFT GUARD (C)' : (G.torpPick ? 'NOT HERE' : 'EMPTY'), bx, gy + gh2 / 2 + 4);
-      if (live) hot(gx, gy, gw2, gh2, function () { G.torpCover = true; say('Launch guard up', 2); }, 'guard');
+      if (live) hot(gx, gy, gw2, gh2, function () { G.torpCover = true; G.torpGuard = null; say('Launch guard up', 2); }, 'guard');
     }
     ctx.textAlign = 'left';
     ctx.restore();
@@ -3862,36 +3862,44 @@
     }
     return false;
   }
-  /* True when the key was the tab's. Enter sends Follow me; Backspace and
-   * Delete send Hold (what they must never do here is reach the hold);
-   * Left and Right step the formation; PageUp and PageDown move the
-   * keep-off. None of them is a flight key: Astra's rule (main.js, case
+  /* True when the key was the tab's. Enter sends Follow me; Backspace
+   * sends Hold; Left and Right step the formation; Shift with Left or
+   * Right moves the keep-off. Delete is swallowed and does nothing (what
+   * it must never do here is reach the hold).
+   *
+   * History: PageUp and PageDown moved the keep-off and Delete was Hold
+   * too, until 2026-12-25. Master's missile mounts (mounts.js, 2026-12-24)
+   * took those three keys, read before every page while flying, so the
+   * same key was keep-off on the clamp and a missile in flight. They are
+   * the mounts' now, everywhere. None of them is a flight key: Astra's rule (main.js, case
    * 'ship') is that F "must reach the ship from every screen", and W, A,
    * S, D, Q, E, R, H and space with it. */
   function fleetKey(key, e) {
     var n = fleetRows().length, W = global.Wing;
+    var shiftLR = !!(W && e && e.shiftKey && (key === 'arrowleft' || key === 'arrowright'));
     /* AT THE CONSOLE (2026-12-25) the arrows and Enter are the desk's
      * (main.js sends them there first), and Follow me, Hold and the
      * formations are orders on its list. Backspace stays Hold, so the
      * hint an order's refusal gives ("tell her to hold first") is one key. */
     if (fleetAtHand()) {
-      if (/^(backspace|delete|pageup|pagedown)$/.test(key)) { if (!(e && e.repeat)) global.FleetDesk.key(G, key, G.t); return true; }
-      return /^arrow|^enter$/.test(key);
+      if (key === 'backspace') { if (!(e && e.repeat)) global.FleetDesk.key(G, key, G.t); return true; }
+      if (shiftLR) { global.FleetDesk.stepKeep(G, G.t, key === 'arrowright'); return true; }
+      return /^arrow|^enter$|^delete$/.test(key);
     }
     /* A held key is one order, not the order and then its refusal. */
-    if (e && e.repeat && /^(enter|backspace|delete)$/.test(key)) return true;
+    if (e && e.repeat && /^(enter|backspace)$/.test(key)) return true;
+    if (key === 'delete') return true;
     if (key === 'arrowdown') { G.fleetSel = (G.fleetSel | 0) + 1; clampFleetSel(n); return true; }
     if (key === 'arrowup') { G.fleetSel = (G.fleetSel | 0) - 1; clampFleetSel(n); return true; }
-    if (key === 'backspace' || key === 'delete') { fleetAct('hold'); return true; }
+    if (key === 'backspace') { fleetAct('hold'); return true; }
     if (!W) return false;
+    if (shiftLR) return fleetAct(key === 'arrowright' ? 'keep:+' : 'keep:-');
     if (key === 'enter') return fleetAct('follow');
     if (key === 'arrowright' || key === 'arrowleft') {
       var ids = W.FORMATIONS.map(function (x) { return x.id; });
       var at = ids.indexOf(W.formation(G).id);
       return fleetAct('formation:' + ids[(at + (key === 'arrowright' ? 1 : ids.length - 1)) % ids.length]);
     }
-    if (key === 'pageup') return fleetAct('keep:+');
-    if (key === 'pagedown') return fleetAct('keep:-');
     return false;
   }
 
@@ -4033,7 +4041,7 @@
     fl('− closer', MFD_INK, false, function () { fleetAct('keep:-'); }, 'fleet: keep -', 0, 110);
     fl('+ wider', MFD_INK, false, function () { fleetAct('keep:+'); }, 'fleet: keep +', 124, 110);
     yy += lh;
-    fl('←/→ formation   PgUp/PgDn distance', MFD_DIM); yy += lh;
+    fl('←/→ formation   Shift+←/→ distance', MFD_DIM); yy += lh;
     ctx.restore();
   }
 
@@ -4049,7 +4057,7 @@
   function fleetKeys() {
     var u = global.FleetDesk.ui(G);
     return (u.col === 'orders' ? '↑↓ order   ·   Enter gives it   ·   ← her ships' : '↑↓ ship   ·   → or Enter her orders') +
-           (global.Wing ? '   ·   Backspace hold   ·   PgUp/PgDn keep-off' : '');
+           (global.Wing ? '   ·   Backspace hold   ·   Shift+←/→ keep-off' : '');
   }
   function drawFleetBody(ctx, x, y0, w, h) {
     var FD = global.FleetDesk, F = global.Fleet, u = FD.ui(G), ov = F.overview(G, G.sys, G.t), list = FD.current(G, G.t);
@@ -6070,6 +6078,13 @@
       for (var i = 0; i < racksNow.length; i++) if (racksNow[i].id === id) return racksNow[i];
       return null;
     }
+    /* Which button this rack is on, said where it is bought (mounts.js). */
+    function mountSay(r) {
+      if (!Combat.mountsOf || !global.Mounts) return '';
+      Combat.mountsOf(s);
+      var w = global.Mounts.words(G, r.mount);
+      return '  ·  mount ' + r.mount + (w ? ', ' + w : '');
+    }
     for (var mk in Combat.MISSILES) {
       (function (m) {
         /* Rock torpedoes are on the shelf only where somebody sells them:
@@ -6083,7 +6098,7 @@
         var full = have ? have.n >= m.rack : racksNow.length >= rackCap;
         var armed = s.missileId === m.id && s.missiles > 0;
         row(m.name.toUpperCase() + ' — ' + m.price + ' cr',
-            (have ? 'aboard ' + have.n + ' / ' + m.rack + (armed ? '  ·  ARMED' : '')
+            (have ? 'aboard ' + have.n + ' / ' + m.rack + (armed ? '  ·  ARMED' : '') + mountSay(have)
                   : 'no rack — ' + (racksNow.length < rackCap
                       ? (rackCap - racksNow.length) + ' free of ' + rackCap
                       : 'all ' + rackCap + ' racks in use')) +
@@ -7198,6 +7213,8 @@
    * it. Wall clock rather than sim time: a showroom model turns while the
    * game is paused, because it is a display and not a simulation. */
   var SHOWROOM_TURN = 14;            // seconds for a full revolution
+  var PROFILE_TEXT = 470;            // px the card's words and buttons keep beside her profile
+  var PROFILE_MIN = 96, PROFILE_MAX_W = 380;   // the drawing is as tall as the card before it is as wide as this
 
   function drawHullCard(ctx, x, y, w, h) {
     var hull = Combat.HULLS[G.yardHull];
@@ -7228,13 +7245,35 @@
 
     var tx = x + 14 + picW + 12;
     var tw = (x + w - 14) - tx;
+    /* HER PROFILE (2026-12-25): from above and from the side, at the right
+     * of the card, with her length, beam and height. The words and the
+     * buttons keep PROFILE_TEXT for themselves, the width the price line
+     * needs; on a window with less than PROFILE_MIN left after that the
+     * drawing gives way and her size is said in the text instead. */
+    var dims = Render.hullDims ? Render.hullDims(hull.id) : null;
+    var pw = Math.min(PROFILE_MAX_W, tw - PROFILE_TEXT);
+    if (dims && Render.drawHullProfile && pw >= PROFILE_MIN) {
+      var px = x + w - 14 - pw;
+      var sized = Math.round(dims.l) + ' m long  ·  ' + Math.round(dims.w) + ' across  ·  ' + Math.round(dims.h) + ' high';
+      if (sized.length * 6.1 > pw) sized = Math.round(dims.l) + ' x ' + Math.round(dims.w) + ' x ' + Math.round(dims.h) + ' m';
+      ctx.save();
+      ctx.font = '10px ui-monospace, monospace';
+      ctx.fillStyle = '#9fc7d2';
+      ctx.textAlign = 'center';
+      ctx.fillText(sized, px + pw / 2, y + 14);
+      ctx.restore();
+      Render.drawHullProfile(ctx, px, y + 20, pw, h - 30, hull.id, sheet);
+      tw = px - 12 - tx;
+      dims = null;                 // said; the text need not say it again
+    }
     ctx.save();
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText(clipText(hull.name, Math.floor(tw / 7.7)), tx, y + 16);
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.fillStyle = '#7fd6c0';
-    ctx.fillText(clipText(hull.maker || '', Math.floor(tw / 6.6)), tx, y + 29);
+    ctx.fillText(clipText((hull.maker || '') + (dims ? (hull.maker ? '  ·  ' : '') + Math.round(dims.l) + ' m long, ' + Math.round(dims.w) + ' across, ' +
+                          Math.round(dims.h) + ' high' : ''), Math.floor(tw / 6.6)), tx, y + 29);
     /* BUILD, BUY AND HANDS (2026-10-20). Astra: every hull gets "a cost to
      * build, to buy and what the default outfitting is", and "the number
      * of crew required to operate each one without the player flying it".
@@ -7242,9 +7281,13 @@
      * that holds the three numbers side by side. */
     var hands = Crew && Crew.crewNeeded ? Crew.crewNeeded(hull.id) : null;
     ctx.fillStyle = '#9fc7d2';
-    ctx.fillText(clipText('build ' + hull.price + ' cr  ·  buy ' + (Combat.buyPrice ? Combat.buyPrice(hull.id) : hull.price) +
-                          ' cr outfitted' + (hands ? '  ·  crew ' + hands.total + ' (' + (hands.total - hands.pilot) +
-                          ' with you flying)' : ''), Math.floor(tw / 6.6)), tx, y + 42);
+    var cols = Math.floor(tw / 6.1);
+    var bill = 'build ' + hull.price + ' cr  ·  buy ' + (Combat.buyPrice ? Combat.buyPrice(hull.id) : hull.price) + ' cr outfitted';
+    var crewSays = hands ? '  ·  crew ' + hands.total + ' (' + (hands.total - hands.pilot) + ' with you flying)' : '';
+    /* Where the line is too long for the column, the crew is one number
+     * rather than a cut-off sentence. */
+    if (hands && (bill + crewSays).length > cols) crewSays = '  ·  crew ' + hands.total;
+    ctx.fillText(clipText(bill + crewSays, cols), tx, y + 42);
 
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.fillStyle = MFD_INK;
@@ -7296,7 +7339,11 @@
       ctx.save();
       ctx.font = '10px ui-monospace, monospace';
       ctx.fillStyle = 'rgba(190,215,235,0.75)';
-      ctx.fillText(clipText(Render.lookSummary(looks[G.yardLook | 0], hull.id, G.yardLook | 0), Math.floor(tw / 6.2)), tx, cy - 5);
+      /* What the text column cannot hold in one line goes in the gap under
+       * the cockpit buttons rather than being cut off. */
+      var look = wrapText(Render.lookSummary(looks[G.yardLook | 0], hull.id, G.yardLook | 0), Math.floor(tw / 6.2));
+      ctx.fillText((look[0] || '').replace(/ ·$/, ''), tx, cy - 5);
+      if (look.length > 1) ctx.fillText(clipText(look.slice(1).join(' ').replace(/^· /, ''), Math.floor(tw / 6.2)), tx, cy + 30);
       ctx.restore();
     }
     if (built) {
@@ -12466,11 +12513,16 @@
        * `if` is drawn inside the view, and `dw` in there is the view's. */
       var readout = frameState('chart-readout');
       if (readout.star !== plan.to.id) { readout.star = plan.to.id; readout.pos = 0; }
-      scrollView(ctx, 'chart-readout', dx, dyy - 18, dw, py + ph - 40 - (dyy - 18), function (dw) {
+      /* The star's name stays put, above the view (2026-12-24): VIEW STAR
+       * sits level with it, outside the view, and the readout scrolled up
+       * underneath the button. */
       ctx.save();
       ctx.font = 'bold 16px ui-monospace, monospace';
       ctx.fillStyle = plan.to.color;
       ctx.fillText(plan.to.name, dx, dyy);
+      ctx.restore();
+      scrollView(ctx, 'chart-readout', dx, dyy + 6, dw, py + ph - 40 - (dyy + 6), function (dw) {
+      ctx.save();
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = '#7e93b3';
       ctx.fillText(starClassLine(plan.to), dx, dyy + 18);

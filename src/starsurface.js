@@ -900,6 +900,8 @@ const vec3 TINT_NIR = vec3(1.0, 0.62, 0.32);
 const vec3 TINT_CAK = vec3(0.66, 0.46, 1.0);
 const vec3 TINT_HA  = vec3(1.0, 0.34, 0.14);
 const vec3 TINT_X   = vec3(0.72, 0.86, 1.0);
+const vec3 TINT_HG  = vec3(0.42, 0.46, 1.0);   // H-gamma, 434 nm (2026-12-24)
+const vec3 TINT_UV  = vec3(0.74, 0.95, 0.42);  // far ultraviolet, 160 nm: false colour, as every UV picture is
 
 /* Planck ratio B(T)/B(Tc), safe when both exponentials overflow. */
 float bRatio(float lam, float T, float Tc) {
@@ -1114,7 +1116,15 @@ vec3 surface(vec3 p, vec3 rd, float mu, float foot) {
     float Iph = planck(0.3934, Tph) / planck(0.3934, Tc);
     float em = (0.08 + 1.1 * net * K * (0.5 + uAct) + 1.5 * plage * (1.0 - 0.7 * spU) + 4.0 * fk) * uChromo * (0.75 + 0.5 * (1.0 - mu));
     col = TINT_CAK * (mix(0.85, 0.32, uChromo) * Iph + em);
-  } else if (uMode == 3) {                // H-alpha line core, 656 nm
+  } else if (uMode == 8) {                // far ultraviolet, 160 nm (2026-12-24)
+    /* The photosphere of a cool star is nearly gone out here, so what shines
+     * is the gas above it: the network, the plage and the ribbons, as in
+     * calcium but harder. A hot star has no chromosphere to speak of and its
+     * own surface blazes instead, its spots and caps very deep. */
+    float Iuv = min(bRatio(0.16, T, Tc), 6.0);
+    float emU = (0.05 + 1.3 * net * K * (0.4 + uAct) + 2.2 * plage * (1.0 - 0.8 * spU) + 6.0 * fk) * uChromo * (0.7 + 0.7 * (1.0 - mu));
+    col = TINT_UV * (mix(0.95, 0.10, uChromo) * Iuv + emU);
+  } else if (uMode == 3 || uMode == 7) {  // H-alpha line core, 656 nm; H-gamma, 434 nm
     float fibW = 0.0;
     if (fadeS > 0.0 && uSupN > 0.0) {
       /* Fibrils: streaks laid along the outflow from each cell's centre.
@@ -1133,6 +1143,13 @@ vec3 surface(vec3 p, vec3 rd, float mu, float foot) {
     float Ich = 0.5 * (0.82 + 0.18 * mu) * (1.0 + 0.25 * mott - 0.45 * fibW * (1.0 - net) * K + 0.55 * net * K - 0.55 * fil)
               + 0.9 * plage * (1.0 - spU) - 0.3 * spU + 3.0 * fk;
     float Iph = 0.6 * planck(0.6563, T) / planck(0.6563, Tc);   // no chromosphere: the photosphere shows through
+    if (uMode == 7) {
+      /* H-gamma (2026-12-24): the same hydrogen two rungs up, a weaker line
+       * that forms lower down. So the same filaments and fibrils, fainter,
+       * over a violet photosphere whose spots show through. */
+      float Ig = 0.7 * planck(0.434, T) / planck(0.434, Tc);
+      col = TINT_HG * mix(Ig, mix(Ig, Ich, 0.55), uChromo);
+    } else
     col = TINT_HA * mix(Iph, Ich, uChromo);
   } else {                                // Dopplergram: blue toward you, red away
     float vlos = vG * mu;                 // vertical flows read strongest at disc centre
@@ -1239,6 +1256,8 @@ vec3 composeLoops(vec3 col, vec4 L, bool onDisc) {
   vec3 tint; float k;
   if (uMode == 5) return col + TINT_X * e * (uKind == 2 ? 0.5 : 1.4);   // loops shine in X-rays, on the disc too
   if (uMode == 3) { tint = TINT_HA; k = 1.0; }
+  else if (uMode == 7) { tint = TINT_HG; k = 0.7; }
+  else if (uMode == 8) { tint = TINT_UV; k = 1.2; }
   else if (uMode == 2) { tint = TINT_CAK; k = 0.6; }
   else if (uMode == 1) { tint = TINT_NIR; k = 0.15; }
   else if (uKind == 2) { tint = vec3(0.65, 0.78, 1.0); k = 0.35; }
@@ -1247,7 +1266,7 @@ vec3 composeLoops(vec3 col, vec4 L, bool onDisc) {
   if (onDisc) {
     /* Against the disc the cool plasma absorbs in the chromospheric lines
      * (a dark filament) and all but vanishes in the continuum. */
-    float absorb = uMode == 3 ? 0.6 : (uMode == 2 ? 0.45 : 0.06);
+    float absorb = uMode == 3 ? 0.6 : (uMode == 2 || uMode == 7 ? 0.45 : 0.06);
     return col * (1.0 - absorb * cov) + tint * e * k * 0.12;
   }
   return col + tint * e * k;
@@ -1312,7 +1331,7 @@ vec3 offLimb(vec3 qn, float hh, float footR) {
   if (uMode == 0) return centreRGB() * (0.012 * exp(-hh * 40.0) + 0.006 * exp(-hh * 3.0));
   if (uMode == 1) return TINT_NIR * 0.05 * exp(-hh * 10.0);
   if (uMode == 4 || uMode == 6) return vec3(0.0);
-  vec3 tint = uMode == 3 ? TINT_HA : TINT_CAK;
+  vec3 tint = uMode == 3 ? TINT_HA : uMode == 7 ? TINT_HG : uMode == 8 ? TINT_UV : TINT_CAK;
   float f = uGranN * 0.4;
   float fade = 1.0 - smoothstep(0.3, 1.0, footR * f);
   float n1 = mix(0.5, vnoise(qb * f + vec3(0.0, uSupPhase * 4.0, 0.0)), fade);
@@ -1320,7 +1339,7 @@ vec3 offLimb(vec3 qn, float hh, float footR) {
   float spic = (1.0 - smoothstep(top * 0.5, top, hh));
   /* Down inside the chromosphere there is no limb to see it against. */
   float inside = smoothstep(uChromoH * 0.6, uChromoH * 2.5, uCamAlt);
-  return tint * (uMode == 3 ? 0.75 : 0.4) * spic * inside * uChromo + tint * 0.012 * exp(-hh * 8.0);
+  return tint * (uMode == 3 ? 0.75 : uMode == 8 ? 0.6 : 0.4) * spic * inside * uChromo + tint * 0.012 * exp(-hh * 8.0);
 }
 
 /* THE FLASH (2026-12-21). Astra, of the viewer: "there is no 'flash' when
@@ -1398,7 +1417,8 @@ vec3 flareFlash(vec3 ro, vec3 rd, float pixAng) {
   if (uMode == 5) return TINT_X * (3.0 * core + 0.8 * halo + 1.1 * spike + 0.012 * min(sum, 12.0));
   if (uMode == 0) return vec3(0.80, 0.88, 1.0) * clamp(pow(5772.0 / uTeff, 3.0), 0.4, 10.0) * (1.1 * core + 0.14 * halo);
   if (uMode == 1) return TINT_NIR * 0.25 * core;
-  return (uMode == 3 ? TINT_HA : TINT_CAK) * uChromo * (1.4 * core + 0.3 * halo);
+  if (uMode == 8) return TINT_UV * (2.2 * core + 0.5 * halo);
+  return (uMode == 3 ? TINT_HA : uMode == 7 ? 0.8 * TINT_HG : TINT_CAK) * uChromo * (1.4 * core + 0.3 * halo);
 }
 `;
 
