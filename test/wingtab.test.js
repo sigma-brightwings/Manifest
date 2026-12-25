@@ -331,5 +331,29 @@ check('above the ground', r9 > pl.radius + 50, (r9 - pl.radius).toFixed(0) + ' k
 check('in a circular orbit, not hanging', Math.abs(v9 - circ9) < 0.02 * circ9, v9.toFixed(3) + ' km/s, circular is ' + circ9.toFixed(3));
 check('the message does not say "where it happened"', !T.said(/where it happened/));
 
+/* 10. FOLLOW ME AND "COME TO ME" (2026-12-25). The come order (fleet.js,
+ * 2026-12-24) was built on master the week Follow me was built here, and
+ * each keeps its own record of a ship at no clamp: rec.orbit after Hold,
+ * rec.order.on on station. They must not both hold one ship, and one order
+ * must not overwrite the other unseen. */
+console.log('\n10. Follow me beside "come to me"');
+G.fleet = []; G.missions = [];
+var Fleet = global.Fleet;
+var wren = T.park('talon', 'Wren', undefined, home9);
+wren.follow = { t0: G.t, live: true };
+var m10 = Fleet.meetHere(G);
+check('there is somewhere to come to', m10.ok && !m10.port, JSON.stringify(m10.why || m10.name));
+var p10 = Fleet.planCome(G, wren, G.sys, m10);
+check('a ship on your wing is not sent for: Hold ends Follow me', !p10.ok && /following you - tell her to hold first/.test(p10.why), p10.why);
+delete wren.follow;
+wren.orbit = { body: pl.id, name: pl.name };
+var c10 = Fleet.come(G, wren, G.sys, m10, G.t);
+check('from the orbit Hold left her in, she comes', c10.ok && wren.order && wren.order.kind === 'come', c10.why);
+check('and she is no longer recorded in that orbit', !wren.orbit);
+check('her leg starts from the world she was over', wren.order && wren.order.from === pl.id, wren.order && wren.order.from);
+wren.order.on = true;
+var f10 = Wing.canFollow(G, wren, G.sys, G.t);
+check('on station she says so, and is not "under way"', !f10.ok && /holding station/.test(f10.why) && !/under way/.test(f10.why), f10.why);
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -102,6 +102,9 @@
     messageUntil: 0,
 
     showTraffic: true,
+    /* Magnetic field lines: 'auto', 'on' or 'off' (fieldlines.js FL.MODES).
+     * A preference like the toggles above, kept with them. */
+    fieldLines: 'auto',
     /* How the camera gets past a station wall: 0 burns a hole and furnishes
      * its edge (greebles), 1 burns a clean hole, 2 stops the boom at the
      * wall as it always used to. A setting, not career state — see
@@ -1797,62 +1800,14 @@
     return out;
   }
 
-  /* THE STAR CLOSE-UP (2026-12-18). Astra: "we're supposed to be able to
-   * view stars up close in the galaxy map using the protuberance generator
-   * and stellar age slider device thing, but so it shows the real data on
-   * actual stars." That device was the star-surface test page; it now
-   * lives at src/starview.html so it ships with the game, and V on the
-   * chart opens it over the game on the selected star's system (Shift+V on
-   * your own). It is handed every star of that system as the game built
-   * it, through StarSurface.gameParams, the same numbers the flight view
-   * draws its surface from, and the game's clock. A page of its own
-   * (an iframe) rather than a third copy of the shader in the game: it
-   * keeps its own WebGL context, its controls and its spectrum, and the
-   * game's renderer is untouched. */
-  var starView = null, starViewBack = null;
-  function starViewOpen() { return !!(starView && starView.parentNode); }
-  function openStarView(star) {
-    if (typeof document === 'undefined' || !star || !global.StarSurface) return false;
-    var sys = systemFor(star);
-    var stars = ((sys && sys.stars) || []).map(global.StarSurface.gameParams).filter(Boolean);
-    if (!stars.length) { say('No star to look at there', 3); return false; }
-    closeStarView();
-    var data = { stars: stars, t: G.t, sys: star.name, i: 0 };
-    var f = document.createElement('iframe');
-    f.src = 'src/starview.html#star=' + encodeURIComponent(JSON.stringify(data));
-    f.title = 'Star close-up';
-    f.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;border:0;z-index:60;background:#05060a';
-    document.body.appendChild(f);
-    starView = f;
-    /* The game's own way back, above the page: whatever becomes of the
-     * page inside (no WebGL 2, a shader that will not compile, a file
-     * that never loads), this button is the game's and always closes it.
-     * Escape on the page closes it too, but only a page that ran far
-     * enough to listen; see starview.html. */
-    var back = document.createElement('button');
-    back.textContent = '\u2715 close star view';
-    back.title = 'Back to the galaxy map (Esc)';
-    back.style.cssText = 'position:fixed;right:12px;top:10px;z-index:61;background:rgba(14,17,26,0.85);color:#cfd6e4;border:1px solid #2a3346;border-radius:14px;padding:5px 12px;font:12px monospace;cursor:pointer';
-    back.addEventListener('click', function () { closeStarView(); });
-    document.body.appendChild(back);
-    starViewBack = back;
-    G.keys = {};
-    f.addEventListener('load', function () { try { f.contentWindow.focus(); } catch (e) { /* cross-origin: it focuses itself on click */ } });
-    return true;
-  }
-  function closeStarView() {
-    if (starViewBack && starViewBack.parentNode) starViewBack.parentNode.removeChild(starViewBack);
-    starViewBack = null;
-    if (!starViewOpen()) { starView = null; return; }
-    starView.parentNode.removeChild(starView);
-    starView = null;
-    try { window.focus(); } catch (e) { /* nothing to give focus back to */ }
-  }
-  if (typeof window !== 'undefined' && window.addEventListener) {
-    window.addEventListener('message', function (e) {
-      if (e && e.data && e.data.starview === 'close' && starView && e.source === starView.contentWindow) closeStarView();
-    });
-  }
+  /* THE STAR CLOSE-UP is off the galaxy map for now (2026-12-24). V used
+   * to open src/starview.html as a page of its own over the game: a second
+   * graphics context with a full-screen star shader, which froze the game
+   * on Astra's machine until Escape and then for about a minute more. Astra:
+   * "remove the V key from the galaxy map until it will run it in game
+   * rather than open another thing on top of it." The page is still in the
+   * repository as the standalone test page; nothing in the game opens it.
+   * V now opens starviewer.js, which the game draws itself. */
 
   function openStarMap() {
     if (G.ship.landed) { say('No slipspace drive alignment on the ground', 3); return; }
@@ -1891,9 +1846,11 @@
      * left you looking at the cluster from somewhere unhelpful. K steps
      * the depth exaggeration, which stretches the picture's height and
      * nothing else: every distance the game computes stays true. */
-    if (key === 'v') {
+    /* V: the selected star in the star view (starviewer.js), Shift+V your
+     * own. Drawn by the game itself, not a page over it (2026-12-24). */
+    if (key === 'v' && global.StarViewer) {
       var vp = plottedCourse();
-      openStarView(e.shiftKey ? G.here : (vp ? vp.to : G.here));
+      global.StarViewer.open(e.shiftKey ? G.here : (vp ? vp.to : G.here));
       return true;
     }
     if (Scr && Scr.chartLevelKey && key === 'l') { return Scr.chartLevelKey(); }
@@ -3371,7 +3328,7 @@
   /* A message to a registration: the code, then the text. */
   function drawRadioCompose(ctx, m, x0, tw, top, bot, LH) {
     var out = [];
-    radioPush(ctx, out, 'A LETTER BY REGISTRATION', '#ffe9a8', true, 0, tw);
+    radioPush(ctx, out, m.own ? 'A LETTER TO YOUR SHIP' : 'A LETTER BY REGISTRATION', '#ffe9a8', true, 0, tw);
     if (m.step === 'text') {
       radioPush(ctx, out, 'To: ' + (m.to || m.code), '#cfe0f5', true, 0, tw);
       if (m.delay) radioPush(ctx, out, m.delay, '#7e93b3', false, 0, tw);
@@ -3536,6 +3493,13 @@
 
   function bindInput() {
     window.addEventListener('keydown', function (e) {
+      /* The star view's keys while it has the screen (2026-12-24): all
+       * of them, since the game is paused behind it. */
+      if (global.StarViewer && global.StarViewer.isOpen()) {
+        if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
+        global.StarViewer.key(e);
+        return;
+      }
       /* The designer's keys while it has the screen (2026-12-19). */
       if (G.designer && !G.walk && global.Designer) {
         if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
@@ -3544,14 +3508,6 @@
       }
       /* Walking a plan from the designer: Escape is back to the drawing. */
       if (G.designer && G.walk && G.walk.design && e.key === 'Escape') { G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
-      /* The star close-up is a page of its own over the game, and while it
-       * is up the game's keys are not the game's: it has the keyboard
-       * (and Escape, here too, in case focus came back to the game). */
-      if (starViewOpen()) {
-        if (e.key === 'Escape') closeStarView();
-        e.preventDefault();
-        return;
-      }
       /* Space is the trigger, and left to itself a browser takes it as
        * "scroll the page" — which for a full-viewport canvas means a
        * gunfight that jiggles. */
@@ -3599,7 +3555,7 @@
        * the F5 ship tabs, Enter and C the torpedo panel, the F-keys and
        * Shift+digits the panels and the power board, and the number row
        * would follow — and in a call every one of those is a character
-       * somebody is typing. Below only the star close-up, the two Alts,
+       * somebody is typing. Below only the two Alts,
        * the title card and the menu, none of which is ever typed. */
       /* A HELD KEY IS ONE PRESS (review, 2026-12-21). E held a moment too
        * long opened the window, and its auto-repeat shut it (E leaves the
@@ -3931,7 +3887,12 @@
          * decision — you flick the prediction on to see where a burn puts
          * you and off again to see the sky — so it earns its key in a way
          * the others below did not. */
-        case 'v': G.showPrediction = !G.showPrediction; break;
+        /* SHIFT+V IS THE FIELD LINES (2026-12-24): what else can be seen from
+         * here, on the key that already shows and hides a line in the sky.
+         * Shift+V used to fall through to the prediction; nothing said so. */
+        case 'v':
+          if (e.shiftKey) { cycleFieldLines(); break; }
+          G.showPrediction = !G.showPrediction; break;
         /* ` FLIPS THE CUTAWAY (2026-11-02). Astra: "the cutaways should be
          * toggle on/off so you can see the exterior of the station if so
          * desired". The Options row says the same thing; this is the one
@@ -4233,6 +4194,9 @@
          * flight the port you have locked. Refused in words without the
          * fitting, and the refusal names the terminal. */
         case 'y':
+          /* SHIFT+Y FOLDS HER WINGS (2026-12-24): the letter is the shape
+           * of her from ahead with them up. */
+          if (e.shiftKey) { toggleWings(); break; }
           openAnalyser('fitting');
           break;
         case 'u':
@@ -4342,6 +4306,7 @@
        * whatever its last on-screen position was. */
       var spot = pointerLocked() ? null : overHot(e.clientX, e.clientY);
       if (spot) { HOOKS.sound('click'); spot.fn(); return; }
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('down', e); return; }
       /* A press on the F6 chart's plot is a pan or a star click, and only
        * the release can say which — so it is the chart's, after the
        * buttons (its own zoom buttons sit on the plot) and before anything
@@ -4416,6 +4381,7 @@
     });
     window.addEventListener('mouseup', function (e) {
       dragging = false;
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('up', e); return; }
       if (G.designer && !G.walk && global.Designer) { designerMouse('up', e); return; }
       if (global.Screens && global.Screens.chartPointer) {
         var cr = canvas.getBoundingClientRect();
@@ -4451,6 +4417,7 @@
       /* Where the pointer is, for anything drawn that lights up under it
        * (the talk panel's replies, 2026-10-29). */
       G.mouseAt = { x: e.clientX, y: e.clientY };
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('move', e); return; }
       if (G.designer && !G.walk && global.Designer) { designerMouse('move', e); return; }
       /* A drag on the chart pans the chart and nothing else. */
       if (global.Screens && global.Screens.chartPointer) {
@@ -4546,6 +4513,7 @@
     canvas.addEventListener('wheel', function (e) {
       e.preventDefault();
       if (G.designer && !G.walk && global.Designer) { designerMouse('wheel', e); return; }
+      if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('wheel', e); return; }
       if (menuOpen()) return;
       /* The catalogue is a page of lists; rolling the wheel on it should
        * walk them rather than fly the camera out of the cockpit behind it. */
@@ -4573,6 +4541,7 @@
     // Touch: one finger orbits, two fingers pinch to zoom.
     var pinch = 0;
     canvas.addEventListener('touchstart', function (e) {
+      if (global.StarViewer && global.StarViewer.isOpen() && e.touches.length === 1) svMouse('down', e.touches[0]);
       if (e.touches.length === 1) { dragging = true; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; }
       else if (e.touches.length === 2) {
         pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
@@ -4581,6 +4550,9 @@
     }, { passive: false });
     canvas.addEventListener('touchmove', function (e) {
       e.preventDefault();
+      if (global.StarViewer && global.StarViewer.isOpen() && e.touches.length === 1) {
+        svMouse('move', e.touches[0]); lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; return;
+      }
       if (e.touches.length === 1 && dragging) {
         var tdx = e.touches[0].clientX - lastX, tdy = e.touches[0].clientY - lastY;
         if (G.viewMode === 'cockpit') lookBy(tdx * 0.005, -tdy * 0.005);
@@ -4605,7 +4577,10 @@
     window.addEventListener('keydown', function () { syncPointerLock(true); });
     window.addEventListener('keyup', function () { syncPointerLock(true); });
     canvas.addEventListener('mousedown', function () { syncPointerLock(true); });
-    canvas.addEventListener('touchend', function () { dragging = false; pinch = 0; });
+    canvas.addEventListener('touchend', function () {
+      dragging = false; pinch = 0;
+      if (global.StarViewer && global.StarViewer.isOpen()) global.StarViewer.mouse('up', 0, 0);
+    });
   }
 
   /* ---- THE FIELD SWEEP, FROM THE SEAT (2026-11-10) ----------------------
@@ -8956,6 +8931,23 @@
     }
   }
 
+  /* HER WINGS (2026-12-24). Astra, of the hulls that fold for the Carrier's
+   * berths: "Features like opening and closing the wings are things that
+   * the player should be able to control." Shift+Y from the seat, and the
+   * button on F5's STATUS page. Anywhere she is: under way, on a clamp, on
+   * her gear (Sim.toggleWings says why there is no interlock). Pressed
+   * again part-way, they turn round where they are.
+   *
+   * From the seat only: on foot you may be standing under one, and the
+   * Runner's legs come in with hers. */
+  function toggleWings() {
+    if (G.walk || G.eva) { say('Her wings are worked from the seat', 3); return; }
+    var r = Sim.toggleWings(G.ship);
+    if (!r.ok) { say(r.why, 5); return; }
+    if (global.Sound) global.Sound.fx('click');
+    say(r.folded ? 'Wings FOLDING' : 'Wings OPENING', 3);
+  }
+
   /* Landing gear.
    *
    * Refused while docked or landed for the obvious reason: the gear is
@@ -10813,6 +10805,8 @@
      * a berthed ship still has to READ as standing on its gear, and the
      * first frame after a load is where that gets decided. */
     Sim.updateGear(G.ship, G.paused ? 0 : (G.lastDtSim || 0));
+    /* And her wings, if she is a hull that folds them (Shift+Y). */
+    Sim.updateWings(G.ship, G.paused ? 0 : (G.lastDtSim || 0));
 
     /* Re-entry heating, on the live ship only — the predictor's ghosts run
      * the same integrator and must never bank heat of their own. */
@@ -13726,16 +13720,17 @@
    * Astra: "when flying near anything with a strong magnetic field, you
    * should be able to see the field lines ... apparent during a CME flare
    * which interacts with the magnetic field of a planet, similar to ship
-   * shields." And: the ship "should need magnetometer grade 1 at least to
-   * view the field, but the other effects like aurorae getting brighter have
-   * to be visible without one installed."
+   * shields." The lines took a grade 1 magnetometer until 2026-12-24, when
+   * Astra saw that a ship has one by definition, to shape the plasma of its
+   * own shield: every ship draws them now, and a fitted magnetometer adds
+   * range and detail (FieldLines.SIGHT).
    *
    * Two halves, then. EVERY world with a field and air learns how hard a
    * storm is pressing on it (FieldLines.setStorm), which gl.js's aurorae read
-   * whether or not anything is fitted. The lines themselves are drawn only
-   * with a magnetometer, as glowing strokes on the world layer: the half of
-   * each line on the near side of the world at its near limb's depth, the far
-   * half behind the world, so the planet covers what it should.
+   * whatever is fitted. The lines themselves are glowing strokes on the world
+   * layer: the half of each line on the near side of the world at its near
+   * limb's depth, the far half behind the world, so the planet covers what it
+   * should.
    *
    * The storm is Stellar.exposureAt at the world's own position, the same
    * schedule that drains a ship's shield, so a world and a ship beside it
@@ -13745,7 +13740,7 @@
   function updateFieldStorms(cam, nowS) {
     var FL = global.FieldLines, St = global.Stellar;
     if (!FL || !G.sys) return;
-    if (fieldStormSys !== G.sys) { FL.clearStorms(); fieldStormSys = G.sys; fieldStormAt = 0; }
+    if (fieldStormSys !== G.sys) { FL.clearStorms(); FL.forget(); fieldStormSys = G.sys; fieldStormAt = 0; }
     if (nowS - fieldStormAt < FIELD_STORM_EVERY) return;
     fieldStormAt = nowS;
     if (!St || !St.exposureAt) return;
@@ -13763,14 +13758,100 @@
       FL.setStorm(b, FL.stormLevel(ex.storm));
     }
   }
+  /* THE SWITCH (2026-12-24). Astra: "being able to view the like magnetic
+   * field lines of the local star or planet, and view those in 3D as well.
+   * Like because we have a 3D projection for like orbital tracking of the
+   * polar orbits." AUTO is the rule above. ON is a chart of every field big
+   * enough to see from here, ordinary suns included, in flight and on the F2
+   * orbit map, which is the 3D: the same camera you turn to read a polar
+   * orbit turns the field. OFF draws none, storm or no storm; the aurorae
+   * are weather, not an instrument, and take no notice. */
+  var FIELD_MODES = ['auto', 'on', 'off'];
+  /* What this ship's magnetometer makes of a field: the hull's own, or the
+   * better one bolted on. */
+  function fieldSight() {
+    var C = global.Combat;
+    return global.FieldLines.sight(C && C.magLevel ? C.magLevel(G.ship) : 0);
+  }
+  /* The fields it reaches from here, of FieldLines.candidates. */
+  function fieldsSeen(all) {
+    var FL = global.FieldLines, list = FL.candidates(G.sys, all);
+    if (fieldSight().far) return list;
+    var at = Sim.dominantBody(G.ship.pos, G.sys, G.t);
+    return list.filter(function (c) { return FL.around(c.body, at, G.sys); });
+  }
+  /* The body whose field "the local one" means: what the camera is on, or
+   * else what the ship is nearest in gravity's terms; a station's world. */
+  function fieldLocal() {
+    if (!G.sys || !G.ship) return null;
+    var b = !G.followShip && G.focus ? G.focus : Sim.dominantBody(G.ship.pos, G.sys, G.t);
+    while (b && b.kind === 'station' && (b.parentBody || (b.orbit && G.sys.byId[b.orbit.parent]))) {
+      b = b.parentBody || G.sys.byId[b.orbit.parent];
+    }
+    return b || null;
+  }
+  function fieldOf(b) {
+    var list = global.FieldLines ? global.FieldLines.candidates(G.sys, true) : [];
+    for (var i = 0; i < list.length; i++) if (list[i].body === b) return list[i];
+    return null;
+  }
+  /* The field there in words, as well as this ship can read it. A field out
+   * of the built-in one's reach is said to be, not called none (doctrine 5). */
+  function fieldWords(b) {
+    var FL = global.FieldLines, c = fieldOf(b), sight = fieldSight();
+    if (c && !sight.far && !FL.around(b, Sim.dominantBody(G.ship.pos, G.sys, G.t), G.sys)) {
+      return 'too far for the built-in magnetometer';
+    }
+    return FL.words(c, FL.stormOf(b), !sight.full);
+  }
+  function setFieldLines(mode) {
+    var FL = global.FieldLines;
+    if (!FL) return;
+    G.fieldLines = FL.modeOf(mode);
+    storePrefs();
+    if (G.fieldLines === 'auto') { say('Field lines AUTO  —  near a strong field, and in a storm', 4); return; }
+    if (G.fieldLines === 'off') { say('Field lines OFF', 3); return; }
+    var b = fieldLocal();
+    say('Field lines ON' + (b ? '  —  ' + b.name + ': ' + fieldWords(b) : ''), 5);
+  }
+  function cycleFieldLines() {
+    if (global.FieldLines) setFieldLines(global.FieldLines.nextMode(G.fieldLines));
+  }
+
+  function fieldAxis(c) {
+    var GLm = global.GLWorld, b = c.body;
+    var sp = GLm && GLm.spinOf ? GLm.spinOf(b, G.t) : { ax: { x: 0, y: 0, z: 1 }, phase: 0 };
+    var magDef = c.tilt !== undefined ? { tilt: c.tilt, az: c.az } : c.star ? { tilt: 0.5, az: 0 } : b.magnetosphere;
+    return GLm && GLm.magAxis ? GLm.magAxis(magDef, sp.ax, sp.phase) : sp.ax;
+  }
+  /* The far half goes a hair in FRONT of the body's middle, not behind it
+   * (2026-12-24; it was d + 0.2 R). The disc is nearer than that all but to
+   * its last thousandth, so it still covers what is behind it; but a star's
+   * glow, out past the limb, is written at the depth of the middle, and at
+   * d + 0.2 R it cut a hole a couple of radii wide in every line going round
+   * the back. `d` is the depth along the view, as the disc's own is: the
+   * straight-line distance is longer away from the centre of the screen,
+   * and the hole came back there. */
+  function fieldDepth(cam, pos, d) {
+    var q = cam.project(pos);
+    return q ? q.depth : d;
+  }
+  function queueField(ctx, got, col, d, R) {
+    if (glLive() && global.GLWorld.queueBolts) {
+      if (got.back.length) global.GLWorld.queueBolts(got.back, col, Math.max(0.001, d - R * 0.05));
+      if (got.front.length) global.GLWorld.queueBolts(got.front, col, Math.max(0.001, d - R));
+    } else if (got.front.length) {
+      Render.drawBolts2D(ctx, got.front, col);
+    }
+  }
   function drawFieldLines(ctx, cam) {
     var FL = global.FieldLines;
     if (!FL || !G.sys || G.hyper) return;
     var nowS = performance.now() / 1000;
     updateFieldStorms(cam, nowS);
-    var C = global.Combat;
-    if (!(C && C.magLevel && C.magLevel(G.ship) >= 1)) return;
-    var list = FL.candidates(G.sys);
+    if (G.fieldLines === 'off') return;
+    if (G.fieldLines === 'on') { drawFieldChart(ctx, cam, nowS); return; }
+    var list = fieldsSeen(), sight = fieldSight();
     for (var i = 0; i < list.length; i++) {
       var c = list[i], b = c.body;
       var pos = Sim.bodyPosition(b, G.sys, G.t);
@@ -13781,43 +13862,202 @@
       var px = q ? q.scale * rmp : (d < rmp * 3 ? 1e4 : 0);
       var I = FL.intensity(px, storm);
       if (I <= 0.01) continue;
-      var axis, GLm = global.GLWorld;
-      var sp = GLm && GLm.spinOf ? GLm.spinOf(b, G.t) : { ax: { x: 0, y: 0, z: 1 }, phase: 0 };
-      var magDef = c.tilt !== undefined ? { tilt: c.tilt, az: c.az } : c.star ? { tilt: 0.5, az: 0 } : b.magnetosphere;
-      axis = GLm && GLm.magAxis ? GLm.magAxis(magDef, sp.ax, sp.phase) : sp.ax;
-      var sun = c.star ? V.norm(V.sub(cam.eye, pos)) : V.norm(V.sub(primaryStarPos(pos), pos));
-      var lines = FL.lines(c.R, c.strength, axis, sun, storm);
       var toEye = V.norm(V.sub(cam.eye, pos));
-      var front = [], back = [];
-      var col = FL.colourOf(b);
+      var sun = c.star ? toEye : V.norm(V.sub(primaryStarPos(pos), pos));
+      var lines = FL.linesKept(b.id + '|' + sight.meridians, c.R, c.strength, fieldAxis(c), sun, storm,
+                               { shells: sight.shells, meridians: sight.meridians });
       /* A storm shimmers: each line flickers a little on its own beat, as a
        * shield's skin does under the same storm. */
-      for (var j = 0; j < lines.length; j++) {
-        var ln = lines[j], lvl = I * ln.w * (storm > 0.05 ? 0.85 + 0.15 * Math.sin(nowS * 3.1 + j * 1.7) : 1);
-        var core = 0.6 + 0.6 * storm, halo = 2.2 + 3 * storm;
-        var seg = null, segFront = null;
-        for (var k = 0; k < ln.pts.length; k++) {
-          var p = ln.pts[k];
-          var s = cam.project({ x: pos.x + p.x, y: pos.y + p.y, z: pos.z + p.z });
-          var isFront = V.dot(p, toEye) >= 0;
-          if (!s || (seg && isFront !== segFront)) {
-            if (seg && seg.length > 1) (segFront ? front : back).push({ pts: seg, core: core, halo: halo, I: lvl });
-            seg = null;
-            if (!s) continue;
-          }
-          if (!seg) { seg = []; segFront = isFront; }
-          seg.push([s.x, s.y]);
-        }
-        if (seg && seg.length > 1) (segFront ? front : back).push({ pts: seg, core: core, halo: halo, I: lvl });
-      }
-      if (glLive() && global.GLWorld.queueBolts) {
-        var near = Math.max(0.001, d - c.R);
-        if (back.length) global.GLWorld.queueBolts(back, col, d + c.R * 0.2);
-        if (front.length) global.GLWorld.queueBolts(front, col, near);
-      } else if (front.length) {
-        Render.drawBolts2D(ctx, front, col);
-      }
+      queueField(ctx, FL.project(lines, cam, pos, toEye, 1, null, {
+        core: 0.6 + 0.6 * storm, halo: 2.2 + 3 * storm,
+        I: fieldShimmer(I, storm, nowS)
+      }), FL.colourOf(b), fieldDepth(cam, pos, d), c.R);
     }
+  }
+  function fieldShimmer(I, storm, nowS) {
+    return function (j, ln) {
+      return I * ln.w * (storm > 0.05 ? 0.85 + 0.15 * Math.sin(nowS * 3.1 + j * 1.7) : 1);
+    };
+  }
+
+  /* THE CHART: the switch at ON. Every field that is big enough on the glass
+   * to have a shape, the far half of each dimmer than the near one so the
+   * shape is a solid, with a head on some of the lines for the way it runs.
+   * An ordinary sun has its standing field and, on it, the regions the STAR
+   * layer lists, in that layer's colours (blue slack, amber, red ready to
+   * go). Those are what the SHIP can see: swing the map round behind the
+   * star and nothing is wound there, because nobody is there to read it. */
+  var SUN_CHART = {}, SUN_CHART_S = 0.5;     // regions asked again every half second
+  var REGIONS = { at: -1, sys: null, by: {} };
+  function drawFieldChart(ctx, cam, nowS) {
+    var FL = global.FieldLines, list = fieldsSeen(true), sight = fieldSight();
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i], b = c.body, isSun = c.star === 'sun';
+      var pos = Sim.bodyPosition(b, G.sys, G.t);
+      var storm = c.star ? 0 : FL.stormOf(b);
+      var d = V.dist(cam.eye, pos), q = cam.project(pos);
+      /* How far out this field is drawn, which is what has to be on the glass. */
+      var reach = isSun ? c.R * FL.SOURCE : FL.standoff(c.R, c.strength, storm);
+      var px = q ? q.scale * reach : (d < reach * 3 ? 1e4 : 0);
+      var I = FL.chartIntensity(px, c.strength, storm);
+      if (I <= 0.01) continue;
+      /* In flight it is behind the glass and everything written on it, and a
+       * terran world's lines are the ladder's own green: quieter there. */
+      if (!mapMode()) I *= 0.55;
+      var toEye = V.norm(V.sub(cam.eye, pos)), col = FL.colourOf(b), deep = fieldDepth(cam, pos, d);
+      var style = { core: 0.7 + 0.5 * storm, halo: 1.8 + 2.5 * storm, depth: 0.28,
+                    /* Near and far as seen from here: out past the camera's own
+                     * distance there is no "farther than far". */
+                    reach: Math.min(reach, d * 0.7), arrows: !sight.full ? 0 : isSun ? 3 : 2, I: fieldShimmer(I, storm, nowS) };
+      if (isSun) {
+        var sunLines = SUN_CHART[sight.meridians] = SUN_CHART[sight.meridians] || FL.starLines({ meridians: sight.meridians });
+        queueField(ctx, FL.project(sunLines, cam, pos, toEye, c.R, starTurn(c.p), style), col, deep, c.R);
+        if (sight.full) drawStarRegions(ctx, cam, c, pos, toEye, deep, I, nowS);
+        continue;
+      }
+      var sun = c.star ? { x: 1, y: 0, z: 0 } : V.norm(V.sub(primaryStarPos(pos), pos));
+      var opts = { radii: FL.chartRadii(c.R, c.strength, storm, sight.chart), meridians: sight.meridians, samples: 56 };
+      if (c.star) opts.still = true;
+      var axis = fieldAxis(c);
+      queueField(ctx, FL.project(FL.linesKept(b.id + '|chart' + sight.meridians, c.R, c.strength, axis, sun, storm, opts),
+                                 cam, pos, toEye, 1, null, style), col, deep, c.R);
+      if (sight.full && mapMode() && b === fieldLocal()) drawFieldPoles(ctx, cam, pos, axis, c.R, toEye, col);
+    }
+  }
+  /* The star's own frame into the world's, once a frame rather than once a
+   * point: Stellar.starToWorld is a turn, so its three columns are enough. */
+  function starTurn(p) {
+    var S = global.Stellar;
+    var X = S.starToWorld(p, { x: 1, y: 0, z: 0 }, G.t), Y = S.starToWorld(p, { x: 0, y: 1, z: 0 }, G.t),
+        Z = S.starToWorld(p, { x: 0, y: 0, z: 1 }, G.t);
+    return function (q) {
+      return { x: X.x * q.x + Y.x * q.y + Z.x * q.z, y: X.y * q.x + Y.y * q.y + Z.y * q.z, z: X.z * q.x + Y.z * q.y + Z.z * q.z };
+    };
+  }
+  function drawStarRegions(ctx, cam, c, pos, toEye, d, I, nowS) {
+    var FV = global.FieldView, S = global.Stellar, FL = global.FieldLines;
+    if (!FV || !FV.picture || !S || !S.forecastAt) return;
+    /* A region is a few hundredths of the star across: under this there is
+     * nothing to see but a smudge, and the forecast is not free. */
+    var q = cam.project(pos);
+    if (q && q.scale * c.R < 30) return;
+    if (REGIONS.sys !== G.sys || nowS - REGIONS.at > SUN_CHART_S || nowS < REGIONS.at) {
+      REGIONS = { sys: G.sys, at: nowS, by: {} };
+    }
+    var pic = REGIONS.by[c.body.id];
+    if (pic === undefined) {
+      var stars = G.sys.stars || [G.sys.root];
+      pic = FV.picture(G.sys, G.ship.pos, G.t, { star: Math.max(0, stars.indexOf(c.body)) });
+      REGIONS.by[c.body.id] = pic = pic && pic.star === c.body ? pic : null;
+    }
+    if (!pic) return;
+    var B = pic.basis;
+    for (var i = 0; i < pic.rows.length; i++) {
+      var row = pic.rows[i], loops = FV.arcade(pic, row, nowS).map(function (pts) {
+        return { w: 1, pts: pts.map(function (p) {
+          return { x: B.right.x * p[0] + B.up.x * p[1] + B.n.x * p[2],
+                   y: B.right.y * p[0] + B.up.y * p[1] + B.n.y * p[2],
+                   z: B.right.z * p[0] + B.up.z * p[1] + B.n.z * p[2] };
+        }) };
+      });
+      var m = /rgba\((\d+),(\d+),(\d+)/.exec(FV.strainColour(row.danger, 1));
+      var got = FL.project(loops, cam, pos, toEye, c.R, null, {
+        core: 0.9, halo: 2.4, depth: 0.4, reach: c.R, I: function () { return I * 1.3; }
+      });
+      /* THE NEAR HALF IS INK, NOT LIGHT. Glow added to a sun's face comes out
+       * white whatever colour it was, and the colour is the reading: blue
+       * slack, red ready to go. So what stands on the disc is stroked on the
+       * overlay with a dark edge, as the orbit lines are. */
+      strokeInk(ctx, got.front, m[1] + ',' + m[2] + ',' + m[3], I);
+      got.front = [];
+      queueField(ctx, got, [m[1] / 255, m[2] / 255, m[3] / 255], d, c.R);
+    }
+  }
+  function strokeInk(ctx, polys, rgb, a) {
+    if (!polys.length) return;
+    ctx.save();
+    ctx.lineJoin = ctx.lineCap = 'round';
+    for (var pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass ? 'rgba(' + rgb + ',' + Math.min(1, a * 1.5).toFixed(2) + ')'
+                             : 'rgba(26,10,4,' + Math.min(0.7, a).toFixed(2) + ')';
+      ctx.lineWidth = pass ? 1.6 : 4;
+      ctx.beginPath();
+      for (var i = 0; i < polys.length; i++) {
+        var pts = polys[i].pts;
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (var k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  /* The magnetic poles, on the map: a stub of the axis out of each and its
+   * letter. N is where the lines come out. */
+  function drawFieldPoles(ctx, cam, pos, axis, R, toEye, col) {
+    var css = 'rgb(' + col.map(function (v) { return Math.round(110 + 145 * v); }).join(',') + ')';
+    ctx.save();
+    ctx.strokeStyle = ctx.fillStyle = css;
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 1.4;
+    for (var s = 1; s >= -1; s -= 2) {
+      var a = cam.project(V.addScaled(pos, axis, s * R)), b = cam.project(V.addScaled(pos, axis, s * R * 1.35));
+      if (!a || !b) continue;
+      /* The 2D canvas is over everything, so a pole round the back has to be
+       * left out by hand: no stub until its foot clears the limb. */
+      if (s * V.dot(axis, toEye) < -0.02) {
+        var c0 = cam.project(pos);
+        if (!c0 || Math.hypot(b.x - c0.x, b.y - c0.y) < R * c0.scale * 1.02) continue;
+      }
+      if (Math.hypot(b.x - a.x, b.y - a.y) < 3 && R * a.scale < 12) continue;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.fillText(s > 0 ? 'N' : 'S', b.x + (b.x - a.x) * 0.35, b.y + (b.y - a.y) * 0.35 + 4);
+    }
+    ctx.restore();
+  }
+  /* On the orbit map: the switch as a button, and what the field there is.
+   * The words are a button too, for the ship in low orbit whose map opens
+   * framed for its trajectory: they swing the camera to that body, far
+   * enough out to see its field. */
+  function drawFieldSwitch(ctx, x0, x1, y) {
+    var FL = global.FieldLines;
+    if (!FL || x1 - x0 < 60) return;
+    var mode = FL.modeOf(G.fieldLines);
+    var label = 'FIELD LINES  ' + mode.toUpperCase();
+    ctx.save();
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    /* Phone width leaves it about twenty letters. */
+    var room = Math.floor((x1 - x0 - 16) / 6.7);
+    if (label.length > room) label = 'FIELD ' + mode.toUpperCase();
+    label = clipText(label, room);
+    var w = Math.ceil(ctx.measureText(label).width) + 20, cx = (x0 + x1) / 2, x = Math.round(cx - w / 2);
+    ctx.fillStyle = 'rgba(4,10,14,0.82)';
+    ctx.fillRect(x, y, w, 20);
+    ctx.strokeStyle = mode === 'on' ? 'rgba(125,255,207,0.8)' : 'rgba(74,151,176,0.5)';
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 19);
+    ctx.fillStyle = mode === 'on' ? '#7dffcf' : '#b4f0ff';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, cx, y + 14);
+    hot(x, y, w, 20, cycleFieldLines, 'FIELD LINES  (Shift+V)');
+    var b = mode === 'on' ? fieldLocal() : null;
+    if (b) {
+      var c = fieldOf(b), text = clipText(b.name + ': ' + fieldWords(b), Math.floor((x1 - x0 - 8) / 6.7));
+      var tw = ctx.measureText(text).width;
+      ctx.fillStyle = 'rgba(4,10,14,0.7)';
+      ctx.fillRect(cx - tw / 2 - 6, y + 23, tw + 12, 17);
+      ctx.fillStyle = '#9fd4e4';
+      ctx.fillText(text, cx, y + 35);
+      if (c) hot(cx - tw / 2 - 6, y + 23, tw + 12, 17, function () { frameField(c); }, 'VIEW THE FIELD');
+    }
+    ctx.restore();
+  }
+  function frameField(c) {
+    var FL = global.FieldLines;
+    G.followShip = false;
+    G.focus = c.body;
+    G.cam.dist = c.star === 'sun' ? c.R * 14
+               : Math.max(c.R * 6, Math.min(c.R * 60, FL.standoff(c.R, c.strength, 0) * 2.6));
+    say('Viewing the field of ' + c.body.name + '  —  drag to turn, wheel to zoom', 3);
   }
   /* The arcs from the rift's lips to her shield while she is still close
    * enough to be reached. Rebuilt every few hundredths of a second, so they
@@ -16982,7 +17222,7 @@
       if (rec.port !== hereId) return;
       if (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec)) return;   // not in a bay: see hangarShips
       if (rec.star && G.here && rec.star !== G.here.id) return;
-      var stub = { hullId: rec.hullId, paint: rec.paint }, park = parkOf(stub);
+      var stub = { hullId: rec.hullId, paint: rec.paint, wingsFolded: !!rec.wingsFolded }, park = parkOf(stub);
       var k = seat('f|' + rec.id, RNG.hashString('berth|' + rec.id) % n, park);
       out.ships.push({ id: rec.id, size: hullOf(rec.hullId).size || 'M', name: rec.name || hullOf(rec.hullId).name || 'ship',
                        berth: k, park: park, stub: stub, reg: rec.reg || (Sim.regCode ? Sim.regCode(rec.id) : null),
@@ -21584,7 +21824,7 @@
     ctx.fillStyle = '#5d8fa4';
     ctx.textAlign = 'right';
     ctx.fillText(clipText(
-      'I node · Y polar orbit · \\ fly it · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
+      'I node · Y polar orbit · \\ fly it · ⇧V field lines · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
       Math.max(0, Math.floor(hintRoom / 6.16))), w - 14, 18);
     ctx.textAlign = 'left';
     ctx.restore();
@@ -21604,6 +21844,8 @@
     /* The bodies, right edge, each one a button: click to swing the camera
      * there, click again to lock it as the nav target. */
     var listW = Math.min(230, w * 0.24);
+    /* The field lines' switch, in the sky between the two. */
+    drawFieldSwitch(ctx, 10 + infoW + 8, w - listW - 18, 34);
     var lx = w - listW - 10, ly = 34;
     var list = G.sys.bodies;
     var maxRows = Math.floor((bottom - ly - 30) / 15);
@@ -22618,6 +22860,10 @@
      * undo, not a healthy resting state. */
     if (G.ship.gear && !G.ship.docked && !G.ship.landed) {
       row('GEAR', 'DOWN', '#ffb86b');
+    }
+    /* Her wings on the same terms: said only while they are not open. */
+    if (G.ship.wingTravel > 0 && !G.ship.docked && !G.ship.landed) {
+      row('WINGS', G.ship.wingTravel >= 1 ? 'FOLDED' : G.ship.wingsFolded ? 'FOLDING' : 'OPENING', '#ffb86b');
     }
 
     /* Which way the thrust keys push, and whether anything is helping.
@@ -24970,7 +25216,9 @@
       if (v) { vap[f.key] = v; seen[f.key] = 1; }
       if (!v || !(v.tip > TIP_MIN) || !f.ship.right || !f.ship.fwd) continue;
       var box = Sim.hullBox ? Sim.hullBox(f.spec || f.ship) : [0.02, 0.006, 0.025];
-      var half = box[0] * 0.5, aft = -box[2] * 0.25;
+      /* Folded, her tips are nearer in (Render.wingSpanShare; 1 for any
+       * hull whose wings are open, which is all of them but yours). */
+      var half = box[0] * 0.5 * (Render.wingSpanShare ? Render.wingSpanShare(f.ship) : 1), aft = -box[2] * 0.25;
       var tl = layPoint(f.key + ':tl', V.addScaled(V.addScaled(f.pos, f.ship.right, -half), f.ship.fwd, aft),
                         TIP_LIFE, drift, TIP_STEP);
       var trR = layPoint(f.key + ':tr', V.addScaled(V.addScaled(f.pos, f.ship.right, half), f.ship.fwd, aft),
@@ -29092,6 +29340,10 @@
       { kind: 'toggle', label: 'Traffic', key: '',
         get: function () { return G.showTraffic; },
         set: function (v) { G.showTraffic = v; } },
+      { kind: 'choice', label: 'Magnetic field lines', key: 'Shift+V',
+        options: ['Auto — near a strong field, or in a storm', 'On — star and planet', 'Off'],
+        get: function () { return Math.max(0, FIELD_MODES.indexOf(G.fieldLines)); },
+        set: function (i) { G.fieldLines = FIELD_MODES[i] || 'auto'; } },
       /* Render scale came here off the backtick, which was the least
        * discoverable binding in the game — an unlabelled key next to Escape
        * that quietly changed how sharp everything looked.
@@ -29231,6 +29483,7 @@
       soundVolume: G.soundVolume, soundMuted: !!G.soundMuted,
       showOrbits: !!G.showOrbits, showPrediction: !!G.showPrediction,
       showGrid: !!G.showGrid, showTraffic: !!G.showTraffic,
+      fieldLines: G.fieldLines,
       cockpitChrome: G.cockpitChrome || 0,
       glassGlow: G.glassGlow || 0,
       cutawayStyle: G.cutawayStyle || 0,
@@ -29249,6 +29502,7 @@
       if (typeof p.showPrediction === 'boolean') G.showPrediction = p.showPrediction;
       if (typeof p.showGrid === 'boolean') G.showGrid = p.showGrid;
       if (typeof p.showTraffic === 'boolean') G.showTraffic = p.showTraffic;
+      if (FIELD_MODES.indexOf(p.fieldLines) >= 0) G.fieldLines = p.fieldLines;
       if (typeof p.cockpitChrome === 'number') {
         G.cockpitChrome = p.cockpitChrome % 3;
         G.showCockpitFrame = G.cockpitChrome !== 2;
@@ -29869,6 +30123,8 @@
       ['+ / -', 'the same zoom on the keyboard (nudges a manoeuvre node while one is up)'],
       ['Tab / Shift+Tab', 'cycle camera focus through every body'],
       ['C', 'track the ship'],
+      ['Shift+V', 'magnetic field lines: auto, on, off  (a fitted magnetometer sees farther, and more)'],
+      ['', 'on F2 they stand in 3D round the star or planet: drag to turn them'],
       ['', ''],
       ['SCREENS  (F1 flies; every other key takes the whole display)', ''],
       ['F1', 'Main view — press again to flip cockpit / exterior chase camera'],
@@ -29987,6 +30243,10 @@
       ['', 'on open ground without it writes the ship off at any speed'],
       ['', 'down it costs a third again in drag — free in vacuum, not in air'],
       ['', ''],
+      ['WINGS THAT FOLD  (Heron Heavy Shuttle, Enforcer, Syndicate Heavy, Corsair Runner)', ''],
+      ['Shift + Y', 'fold / open her wings, in flight, docked or landed  (also a button on F5)'],
+      ['', 'it changes her shape and nothing else: guns, drag and speed are the same'],
+      ['', ''],
       ['TRADE  (jump fuel is a commodity — reach depends where you buy it)', ''],
       ['M', 'open the trade console while docked'],
       ['↑ ↓ / ← →', 'select a commodity  ·  sell / buy one tonne'],
@@ -30069,6 +30329,13 @@
       ['', 'and less of its wind pushes you (Shift+5 balances)'],
       ['turn nose to the star', 'a storm\'s wind pushes a quarter as hard as beam-on;'],
       ['', 'the INTO THE WIND arrow on the HUD points the way'],
+      ['', ''],
+      ['THE FTL RADIO', ''],
+      ['E', 'at the set in your radio room: letters, and calls to any star'],
+      ['M', 'on one of your own ships in the call list: write to her'],
+      ['', 'orders by letter or by call: come to me, make for a port, stand down, hold'],
+      ['', 'to another star an order takes seconds to arrive; a Fleet FTL set or a'],
+      ['', 'Command FTL array (a shipyard, UTILITY) is quicker'],
       ['', ''],
       ['F11', 'full screen (in the desktop build)'],
       ['click a panel', 'change what that screen shows'],
@@ -30263,6 +30530,11 @@
    *
    * Used by draw() as well, which must divide by the same number it
    * multiplied by or the whole frame is drawn at the wrong size. */
+  /* The star view's pointer, the same way (2026-12-24). */
+  function svMouse(type, e) {
+    var cr = canvas.getBoundingClientRect();
+    global.StarViewer.mouse(type, e.clientX - cr.left, e.clientY - cr.top, e.deltaY || 0);
+  }
   /* The designer's pointer, in the canvas's CSS pixels (what it draws in). */
   function designerMouse(type, e) {
     var cr = canvas.getBoundingClientRect(), ps = pixelScale();
@@ -30302,11 +30574,12 @@
     /* Hand the screens module everything it is allowed to touch. One call,
      * one object, and the dependency points one way: screens.js never
      * reaches back into this file. */
+    if (global.StarViewer) global.StarViewer.bind({ G: G, hot: hot, systemFor: systemFor, say: say });
     global.Screens.bind({
       G: G,
       say: say, selectPanel: selectPanel, hot: hot,
       navList: navList, navTargetState: navTargetState, navMark: navMark,
-      jettison: jettison, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
+      jettison: jettison, toggleWings: toggleWings, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,
@@ -30441,6 +30714,9 @@
         /* The designer has the screen while it is open, unless you are
          * walking the plan it made (Walk it). */
         if (G.designer && !G.walk && global.Designer) { global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
+        /* So does the star view (starviewer.js): it draws the star itself,
+         * through the world layer, and the world is paused behind it. */
+        if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt); requestAnimationFrame(frame); return; }
         update(dt);
         syncPointerLock(false);
         draw();
@@ -30552,6 +30828,8 @@
    * shots at 45 m and 813 m were the same GL picture, and the ship missing
    * from them was the probe, not the game. */
   G.step = function (dt) {
+    /* The star view as frame() runs it: paused world, its own drawing. */
+    if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt || 0.016); return; }
     update(dt || 0.016); draw();
     glFlush();
   };

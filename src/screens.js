@@ -23,7 +23,7 @@
 
   /* Wired by main.js at boot. Unpacked to bare names so the moved code is
    * byte-for-byte the code that was tested in its old home. */
-  var refuelFromHold, milFuelFromHold, startFieldSweep;
+  var refuelFromHold, milFuelFromHold, startFieldSweep, toggleWings;
   var G, say, selectPanel, hot, navList, navTargetState, navMark, jettison,
       heldCargo, openMarket, plottedCourse, jumpCandidates, doJump, complyWithDemand,
       hailAuthority, payOutstanding, hailSelected, exitTransfer, shipDealTrade,
@@ -39,6 +39,7 @@
     navList = api.navList; navTargetState = api.navTargetState;
     navMark = api.navMark; jettison = api.jettison; heldCargo = api.heldCargo;
     refuelFromHold = api.refuelFromHold;
+    toggleWings = api.toggleWings;
     milFuelFromHold = api.milFuelFromHold;
     startFieldSweep = api.startFieldSweep;
     openMarket = api.openMarket;
@@ -4261,6 +4262,14 @@
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText('FITTED EQUIPMENT', pad + 10, eqY + 18);
     ctx.restore();
+    /* HER WINGS (2026-12-24), on a hull that folds them: the same switch as
+     * Shift+Y in the seat. The arrows are the way her wings will go. */
+    var how = Sim.wingHow ? Sim.wingHow(s) : null;
+    if (how) {
+      btn(ctx, pad + leftW - 110, eqY + 5, 102, 17,
+          (s.wingsFolded ? (how === 'up' ? '\u25bc' : '\u25c0\u25b6') : (how === 'up' ? '\u25b2' : '\u25b6\u25c0')) +
+          (s.wingsFolded ? ' OPEN WINGS' : ' FOLD WINGS'), toggleWings, { font: 10 });
+    }
 
     var fitted = fittedEquipment();
     ctx.save();
@@ -5498,9 +5507,18 @@
               }, wk.stopAfter !== undefined);
           return;
         }
+        if (Fleet.onStation && Fleet.onStation(rec)) {
+          /* Called to you and holding there (fleet.js COME TO ME): on no
+           * clamp, so nothing on this tab but where to send her next. */
+          var hereToo = !(rec.star && G.here && rec.star !== G.here.id);
+          row(rec.name.toUpperCase() + '  ·  ON STATION', rec.order.meet.name + (rec.starName ? ', ' + rec.starName : '') +
+              (hereToo ? '' : '  ·  order her on by FTL radio'), function () {}, true);
+          if (hereToo) sendRows();
+          return;
+        }
         if (rec.order) {
           row(rec.name.toUpperCase() + '  ·  UNDER WAY',
-              'for ' + rec.order.toName + '  ·  alongside in ' +
+              'for ' + rec.order.toName + '  ·  ' + (rec.order.meet ? 'there' : 'alongside') + ' in ' +
               fmtLogAge(Fleet.eta(rec, G.t)) +
               (rec.crew && rec.crew.length ? '  ·  ' + rec.crew.length + ' crew' : '') +
               (function () {
@@ -5691,6 +5709,8 @@
           }
         }
 
+        sendRows();
+        function sendRows() {
         var pilot = Fleet.pilotOf(rec);
         var ports = (G.sys.ports || []).filter(function (p) { return p.id !== rec.port; });
         var first = ports.length ? Fleet.canOrder(G, rec, G.sys, ports[0].id) : null;
@@ -5716,6 +5736,7 @@
                       pilot.name + ' reckons ' + fmtLogAge(r.order.cruise), 7);
                 }, !q.ok);
           })(ports[pi]);
+        }
         }
       })(mine[i]);
     }
@@ -7308,7 +7329,7 @@
   function drawGalaxyScreen(ctx, w, bottom) {
     if (!G.starMap) G.starMap = { sel: 0, list: jumpCandidates() };
     var top = modeFrame(ctx, w, bottom, 'GALAXY MAP & COURSE PLOTTER',
-              'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   V up close   ·   Enter lays in the course   ·   F8 engages');
+              'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   V views the star   ·   Enter lays in the course   ·   F8 engages');
     drawStarMap(ctx, w, bottom, top);
   }
 
@@ -12504,6 +12525,15 @@
         ctx.restore();
       }
       });   // the readout's view
+      /* VIEW STAR (2026-12-24): the selected star in the game's own star
+       * view (starviewer.js), with what your instruments can read of it
+       * from here. Outside the scrolled readout, which takes no buttons,
+       * level with the star's name. */
+      if (global.StarViewer) {
+        var vsW = 112, vsStar = plan.to;
+        btn(ctx, dx + dw - vsW - 18, dyy - 15, vsW, 20, 'VIEW STAR  V', function () { global.StarViewer.open(vsStar); },
+            { bold: true, font: 10 });
+      }
     }
 
     ctx.save();
@@ -12513,7 +12543,7 @@
      * will guess, so they get a line of their own rather than being
      * squeezed onto the end of the list keys. */
     ctx.fillText(fitText(ctx, '↑↓ or click a star · PgUp/PgDn ten · Home nearest · ' +
-                 'Enter lays in the course · F8 engages · V the star up close', pw - 48),
+                 'Enter lays in the course · F8 engages · V views the star', pw - 48),
                  px + 24, py + ph - 24);
     ctx.fillText(fitText(ctx, 'wheel or + / − zoom · drag turns · shift-drag or right-drag pans ' +
                  '· L levels · K height · C centres on you · Shift+C on the selection', pw - 48),

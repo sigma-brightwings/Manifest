@@ -2706,13 +2706,21 @@
     '  float x = dot(vLocal, uRoll), y = dot(vLocal, vec2(-uRoll.y, uRoll.x));',
     '  float th = length(vLocal);',
     '  float W = max(uW, 0.5), H = max(uH, 1.0);',
-    '  float jag = (vn(vec3(y / H * 4.0, uT * 0.3, 1.7)) - 0.5) * 1.2 + (vn(vec3(y / H * 11.0, uT * 0.6, 8.3)) - 0.5) * 0.45;',
-    '  float sx = (x - W * jag) / W, sy = y / H;',
     /* the glow */
     '  float rr = th / (uE * 2.4 + 2.0);',
     '  vec3 cIn = mix(vec3(1.0, 0.22, 0.10), vec3(0.25, 0.45, 1.0), uMode);',
     '  vec3 cHot = mix(vec3(1.0, 0.55, 0.30), vec3(0.65, 0.85, 1.0), uMode);',
     '  vec3 glow = uGlow * (cIn * exp(-rr * rr) * (0.75 + 0.35 * uMode) + cHot * exp(-rr * rr * 4.0) * (0.5 + 0.25 * uMode));',
+    /* THE GLOW ALONE, AWAY FROM THE RIP (2026-12-22). The quad is sized for
+     * the glow, which for the jump's own tear covers the whole screen, but
+     * the veil, the core and the lips can only be near the slit: jag is at
+     * most 0.825 and billow 0.45, so past 3.6 half-widths across (lips under
+     * 3e-7 there), past 1.2 half-heights along, and outside the core, all
+     * three are zero and the pixel is its glow. Same picture; five noise
+     * lookups a pixel skipped over most of the screen. */
+    '  if ((abs(x) > 3.6 * W || abs(y) > 1.2 * H) && th > 0.75 * max(uE, 0.5)) { frag = vec4(glow, 0.0); return; }',
+    '  float jag = (vn(vec3(y / H * 4.0, uT * 0.3, 1.7)) - 0.5) * 1.2 + (vn(vec3(y / H * 11.0, uT * 0.6, 8.3)) - 0.5) * 0.45;',
+    '  float sx = (x - W * jag) / W, sy = y / H;',
     /* the veil */
     /* The churn is measured in a capped width, so a rip gaping wider than
      * the screen (the jump itself) still boils instead of streaking. */
@@ -4428,6 +4436,11 @@
    * starsurface.js is missing or its shader would not build, and then
    * stars are drawn as the plain discs they always were. */
   var ssProg = null, ssUni = null, ssTex = null;
+  /* Which light the surface is drawn in: 0 white light, the eye's view,
+   * except in the star view (starviewer.js), which picks a filter for the
+   * frame it draws. Put back to white by every GL.begin, so nothing else
+   * ever inherits a filter. */
+  var ssMode = 0;
   var meshProg = null, meshUni = null, meshQueue = [], meshSeq = 0;
   var panelProg = null, panelUni = null, panelVao = null, panelBuf = null;
   var panelQueue = [], panelSlots = [];
@@ -4918,7 +4931,7 @@
     tearQueue.push(t);
     return true;
   };
-  /* polys: [{ pts: [[x, y], ...] CSS px, core, halo (px), I }]; tint [r,g,b] */
+  /* polys: [{ pts: [[x, y], ...] CSS px, core, halo (px), I, smooth }]; tint [r,g,b] */
   GL.queueBolts = function (polys, tint, depthKm) {
     if (!gl || !boltProg) return false;
     if (polys && polys.length) boltQueue.push({ polys: polys, tint: tint, depth: depthKm });
@@ -4980,8 +4993,11 @@
         for (var k = 0; k < pts.length - 1; k++) {
           var p0 = pts[k], p1 = pts[k + 1];
           var dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.sqrt(dx * dx + dy * dy) || 1e-6;
-          /* stretched a core's width past each end so joints do not gap */
-          var tx = dx / len * br.core, ty = dy / len * br.core;
+          /* stretched a core's width past each end so joints do not gap -
+           * lightning's joints, which are sharp. A field line's are not
+           * (`smooth`, fieldlines.js): there the overlap, added light on
+           * added light, was a bright bead at every sample along it. */
+          var over = br.smooth ? 0 : br.core, tx = dx / len * over, ty = dy / len * over;
           var nx = -dy / len * half, ny = dx / len * half;
           var ax = p0[0] - tx, ay = p0[1] - ty, bx = p1[0] + tx, by = p1[1] + ty;
           v.push(ax + nx, ay + ny, half, br.core, br.halo, br.I,
@@ -5588,6 +5604,7 @@
    * out of. Everything else takes the near-black the 2D layer used to
    * paint, so the sky is unchanged on any frame that queues nothing. */
   GL.begin = function (bg) {
+    ssMode = 0;
     fit.cam = null; fit.n = 0; fit.nRuns = 0;
     queue.length = 0;
     meshQueue.length = 0;
@@ -5615,6 +5632,12 @@
   /* Queue one body. `sp` is the projected centre and `rpx` the disc radius,
    * both already computed by the 2D layer's own camera — see the note at the
    * top about why they are passed in rather than recomputed. */
+  /* The star view's filter for this frame (starviewer.js): call after
+   * GL.begin. 0 white light, 1 near infrared, 2 Ca II K, 3 H-alpha,
+   * 4 Doppler, 5 soft X-ray, 6 magnetogram (starsurface.js). */
+  GL.setStarMode = function (m) { ssMode = (m >= 0 && m <= 6) ? (m | 0) : 0; };
+  GL.starSurfaceReady = function () { return !!ssProg; };
+
   GL.queueBody = function (body, sp, rpx, cam, sunDir, t, worldPos) {
     if (!gl || !(rpx > 0.5) || !worldPos) return false;
     /* Eye-to-centre, subtracted in double precision here so the shader
@@ -6160,7 +6183,7 @@
     gl.uniform1f(u.uSpotPhase, f.spotPhase);
     gl.uniform3f(u.uSeedOff, ss.surf[0], ss.surf[1], ss.surf[2]);
     gl.uniform2f(u.uSpotBand, D.spotBand[0], D.spotBand[1]);
-    gl.uniform1i(u.uMode, 0);                    // white light: the eye's view
+    gl.uniform1i(u.uMode, ssMode);               // white light, unless the star view chose a filter
     gl.uniform1i(u.uColMode, 0);
     gl.uniform3f(u.uGameCol, 1, 1, 1);           // relative to the disc centre; uColor tints it
     gl.uniform1f(u.uEnhance, 1);

@@ -40,6 +40,220 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-24, orders by mail, "come to me", and better FTL radios)
+
+Astra: "using the FTL radio you can send messages to your other ships", "a
+module for like higher end ships that are meant for doing like active fleet
+management that have like a higher power FTL radio", and what it is for:
+"you're trying to call in ships from out of system to come assist you, because
+you're under attack or something."
+
+- **Your ships act on orders sent by letter.** Pick one in the radio's call
+  list and press **M** to write to her, or send to her registration. She
+  carries the order out when it *reaches* her, judged by where she is then,
+  and her answer comes back after that. An order that finds nobody (sold,
+  no crew, you took her yourself) comes back and says so.
+- **"Come to me" is a new order**, by letter or by call. She comes to where
+  you were when you sent it and holds 5 km behind you on your own orbit, for
+  as long as you coast. On a clamp, she berths at your port. From another
+  star she makes one jump on the hydrogen in her own tank, by the same sums
+  as your own jump (a full hold costs more fuel and more time), and her
+  answer says how far, when she is there and what is left in the tank. If the
+  tank will not cover it she says so in tonnes and stays. From station, send
+  her to a port, or "stand down" for the nearest one.
+- **Messages to another star take time**, an order on a live call too: about
+  10 seconds to a neighbour, about 80 right across the map. Under your own
+  star it is still near instant.
+- **Two better radios**, in a utility slot: the **Fleet FTL set** (18,500 cr,
+  medium hulls and up) cuts that wait to two fifths, the **Command FTL array**
+  (64,000 cr, large hulls and up) to an eighth. The set every ship is built
+  with reaches as far as it always did.
+- Not in this: she does not fight when she arrives, does not stop to refuel on
+  the way, and comes out of slipspace without the blue rift. Those are the
+  Follow me design's later stages.
+  (`src/radio.js` ORDERS BY MAIL, `src/fleet.js` COME TO ME,
+  `test/fleetmail.test.js`)
+
+### Changed (orders by mail)
+
+- A letter to one of your own ships is answered in seconds, not in half a day:
+  there is no desk for it to lie on. Letters to other people's ships are as
+  slow as they were, less the relay hops a better radio saves.
+- An order given on a live call to a ship at another star used to take effect
+  the instant you said it. It now takes as long to reach her as a letter.
+
+### Saves (orders by mail)
+
+Careers carry on. An order on its way and a ship holding station are both
+saved, in fields an older save simply does not have. Going back to an older
+build with a ship under a "come to me" order is not supported.
+
+### Added (2026-12-24, you fold her wings)
+
+Astra, of the wide M hulls that fold for a Carrier's berths: "Features like
+opening and closing the wings are things that the player should be able to
+control." They are now yours to work.
+
+- **`Shift`+`Y` in the seat folds her wings, and opens them again**, on the
+  four hulls that have the hinges: the Heron Heavy Shuttle, the Enforcer and
+  the Syndicate Heavy swing their outer wings up, and the Corsair Runner
+  draws hers in, tip section first. Six seconds each way; pressed again
+  part-way, they turn round where they are. There is a button for it on F5's
+  STATUS page too, with an arrow for the way they will go.
+- **Anywhere:** under way, on a clamp or on her gear. From the seat only: on
+  foot you could be standing under one.
+- **It changes her shape and nothing else.** Drag, speed, guns and the berth
+  she is given are the same folded or open; every gun on all four is inboard
+  of the fold. Her wingtip vapour leaves from where the tips are, a suit
+  bumps into the wing where it is, and the Runner's main legs, which hang
+  from the wing that slides, go in with it.
+- The instruments say `WINGS FOLDED` in flight, and nothing while they are
+  open. Any other hull says her wings are fixed, and names the four that fold.
+- **Cost:** a folding hull is cut into its sections once and the pieces are
+  moved, like her landing legs. No mesh is rebuilt while they swing, and a
+  hull with her wings open is drawn exactly as before.
+- **Saves:** additive. A save, and a ship you park, keep her wings as you left
+  them; an older save has them open.
+- **Tests:** `test/wingfold.test.js` (60 checks), in the ships group.
+
+### Changed (2026-12-24, every ship can see field lines)
+
+Astra: "a ship would by definition have a magnetometer on it. It would need it
+in order to like control the plasma that forms the shield." This replaces the
+rule of 2026-12-22 that the lines need a grade 1 magnetometer.
+
+- **Every ship has a basic magnetometer built in**, and `Shift`+`V` works with
+  nothing fitted. It reads the field you are in: the world you are at and its
+  star, as a few plain lines and a word for how strong it is.
+- **A fitted magnetometer adds range and detail.** Range: every field in the
+  system, so the orbit map shows a world's before you go there. Detail: more
+  lines, arrowheads, N and S at the poles, the star's wound regions, and the
+  tilt and standoff in figures. One grade is sold, for 4,200 cr as before.
+- A field out of the built-in one's reach is said to be too far, on the map's
+  readout and when the switch is thrown.
+- Not changed: mapping a world's field, the field sweep, the interior
+  cutaway, the STAR layer's figures and the star view's field reading still
+  need the fitted one. (`src/fieldlines.js SIGHT`, `main.js fieldsSeen`)
+
+### Saves (every ship can see field lines)
+
+Nothing to do; careers and preferences are as they were.
+
+### Added (2026-12-24, field lines on a switch, and in 3D)
+
+Astra: opening and closing the wings, and "being able to view the like
+magnetic field lines of the local star or planet, and view those in 3D as
+well. Like because we have a 3D projection for like orbital tracking of the
+polar orbits", are "things that the player should be able to control."
+
+- **`Shift`+`V` switches the field lines: AUTO, ON, OFF.** AUTO is how it was
+  and how it starts: faint near a strong field, burning in a storm. ON draws
+  the field of the world and the star you are at whatever the weather. OFF
+  draws none, even in a storm. It is a preference: Options > DISPLAY has it
+  too, and it is remembered. Plain `V` is still the trajectory prediction.
+- **In 3D on the orbit map (F2).** The same camera you turn to read a polar
+  orbit turns the field: the far side of it is dimmer than the near side,
+  arrowheads show which way it runs, and N and S mark the magnetic poles.
+  A **FIELD LINES** button stands at the top of the map, and under it a line
+  on the field you are looking at; click that to frame it.
+- **Ordinary stars have a field to see.** Closed loops near the star, open
+  lines dragged straight out past two and a half radii, and on it the wound
+  regions the scanner's STAR layer lists, in the same colours. They are the
+  ones your ship can see from where it is.
+- The arrowheads, the poles and the star's wound regions need a fitted
+  magnetometer; the lines do not (next entry up). The aurorae need nothing,
+  as before. (`src/fieldlines.js`, `main.js drawFieldChart`)
+
+### Fixed (2026-12-24, field lines on a switch)
+
+- Lines going round the back of a magnetic star were cut off a couple of
+  radii out, where its glow began. They now go all the way round, and only
+  the star hides them.
+- Field lines had a bright bead at every joint. They are smooth.
+
+### Saves (field lines on a switch)
+
+Unaffected. The setting is kept with the display preferences, not the career.
+
+### Added (2026-12-24, the star view, inside the game)
+
+Astra: "this star view should be incorporated into the game when you
+click on a star in the galaxy map and then choose like view star", and
+"based on what you have installed on your ship, you can tell how
+magnetically active it is, if it's going to irradiate your crew to death,
+how much it flares", with the system's political, social and
+technological status, and an unexplored system nobody has seen "treated
+as a high value survey target".
+
+- VIEW STAR on the galaxy map's readout, or V (Shift+V for your own
+  system), opens the selected star in a page of the game's own. The star is
+  drawn by the game's renderer, with the star-surface program it already
+  compiled at start-up, in a window beside the readings: no second page, no
+  second graphics context, nothing new to compile. The world is paused
+  behind it, as it is in the station designer. Esc, V or BACK returns to
+  the map.
+- Filters along the bottom: white light always; near infrared, H-alpha and
+  calcium K with a scanner; Doppler with a grade 2 scanner; X-ray with
+  grade 3; the magnetogram with a magnetometer. The arrows turn the star,
+  and its clock runs at 1x, a minute or an hour a second. A system of more
+  than one star steps between them.
+- THE STAR, from its light alone: class, temperature, luminosity, mass,
+  size, age and metals, with what the metals mean for the ground.
+- ACTIVITY with a scanner: how active it is and how often it flares in
+  words at grade 1; its spin, spots and storms at grade 2; its X-rays at
+  grade 3.
+- MAGNETIC FIELD with a magnetometer: spot fields, an Ap star's fossil
+  field and its tilt, a magnetic white dwarf's, a magnetar's.
+- CREW RADIATION with a scanner: what its steady light would do to a crew
+  at its temperate orbit behind the filters you have fitted, what a big
+  flare's storm would do with and without a shield, and which filters it
+  still asks for.
+- THE SYSTEM: whose flag it is under. A system you have visited also gives
+  its government, factions, ports, technology (its development),
+  violence and corruption. One you have not gives only its flag and
+  whether any port beacon can be heard.
+- A system with nobody's flag, no beacon and no sheet of it in your hands
+  is a HIGH-VALUE SURVEY TARGET, with what the Cartographers pay for a
+  full sheet of an Earth-sized world there.
+
+### Fixed (2026-12-24, the star close-up no longer opens over the game)
+
+Astra pressed V on the galaxy map and the game froze until Escape, then
+for about a minute more. V opened the star test page (src/starview.html)
+as a second page over the game, with its own graphics context and a
+full-screen star shader. Astra: "remove the V key from the galaxy map
+until it will run it in game rather than open another thing on top of it."
+
+- V on the galaxy map no longer opens the test page over the game. It
+  opens the star view instead, which the game draws itself (see Added,
+  above). Nothing else in the game opened the page. The page stays in the
+  repository as the standalone test page.
+
+### Changed (2026-12-24, the jump's tear: the old one, toned down)
+
+Astra flew the shattered-glass tear: "While it's cheaper, it is also much
+less visually appealing. We need some compromise between the two." The part
+that looked worse was the tear, not the tunnel.
+
+- The old tear is back: the opening is cut again and the boiling cloud
+  shows through it (dark and smouldering going in, lit from inside coming
+  out), with the hot, narrow lips.
+- Its bloom is turned down, because the old one washed the whole screen
+  orange: the halo round it and the cloud's own glow are about two thirds
+  of what they were.
+- Short dark shards of broken space stand round the rim with hot cracks
+  along them, the part of the glass worth keeping. The lightning across the
+  gap is unchanged, and so is the cheaper tunnel.
+- The cloud used to work out its noise at every pixel of a square as wide
+  as the screen, for the whole jump. It now does that only near the rip
+  and gives the plain glow everywhere else, which is the same picture.
+  Measured on the shapes the jump draws: noise on 9 to 27% of the screen
+  while the tear opens, rising to 76 to 90% in the moment it swallows the
+  view, against 100% throughout before. Other ships' wakes use the same
+  shader and get the same saving. Not yet measured on a real graphics card.
+
+**Saves:** unaffected.
+
 ### Added
 
 - **Sit at a crew station and work the turret yourself** (2026-12-24).
@@ -106,8 +320,25 @@ before they update.
 
 The rest of Astra's playtest of 1.9.0 (2026-12-23).
 
+### Changed (2026-12-24)
+
+- **A cradle station's empty cargo lift waits at the bottom again,** in its
+  recess behind shut blast doors, as it did before 1.9.0's playtest fixes.
+  Astra: "Wait at the bottom". It still comes all the way up flush with the
+  hall floor when a ship rides it. The cylinders' arm A lift still waits up
+  in the hall floor. Saves are unaffected.
+
 ### Fixed
 
+- **A letter to one of your own ships answers what it asked** (2026-12-24).
+  Whatever you wrote her ("what is in demand", "price of fusion cells", "is
+  it safe there"), the answer was always her status report, while the same
+  line on a live call read you her port's board. A letter now gets the
+  answer her live call would give, worked out from where she is when you
+  send it. A greeting, thanks, "report" or a line she does not follow still
+  gets her report. (That entry first refused orders by letter. They are
+  carried out now: "Orders by mail", at the top.)
+  (`Radio.sendMessage`)
 - **A cradle station's cargo lift comes all the way up to its hall.** Astra:
   "this is the highest the cargo elevator takes my ship". It stopped 21 m
   down a walled well at Aubade Array and 72 m down at Coldwater Post, on
@@ -307,6 +538,19 @@ the fighting.
 One thing to know: on the Fleet tab in flight the arrow keys also turn your
 ship, as they do on every F5 list.
 
+
+### Changed (2026-12-25, Follow me beside "come to me")
+
+"Come to me" and orders by FTL mail were built the same week as Follow me,
+on another branch. Joined here:
+
+- A ship on your wing is not sent for, by a port order or by "come to me":
+  "she is following you - tell her to hold first".
+- A ship Hold left in orbit can be told to come to you, and leaves that
+  orbit when she goes.
+- A ship holding station after "come to me" cannot join your wing from
+  there yet: "she is holding station off X - send her to a port first,
+  then she can follow".
 
 ### Fixed (2026-12-23, your own ship informed on you)
 

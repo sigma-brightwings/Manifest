@@ -221,6 +221,11 @@
     if (rec.work) return { ok: false, why: 'she is working ' + rec.work.siteName + ' - recall her first' };
     /* Stage 4 lets Follow me replace a port order; until she can fly a leg
      * that ends at you, the honest answer is to wait for the one she is on. */
+    /* On station after "come to me" (fleet.js, 2026-12-24) she is under an
+     * order still, and "under way for your position" would be untrue. */
+    if (F.onStation && F.onStation(rec)) {
+      return { ok: false, why: 'she is holding station ' + rec.order.meet.name + ' - send her to a port first, then she can follow' };
+    }
     if (rec.order) return { ok: false, why: 'she is under way for ' + rec.order.toName + ' - she can join you when she is alongside' };
     if (!(rec.crew || []).length) return { ok: false, why: 'nobody is aboard to answer' };
     if (!F.pilotOf(rec)) return { ok: false, why: 'nobody aboard can helm her' };
