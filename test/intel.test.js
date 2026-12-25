@@ -187,9 +187,9 @@ check('and by about the right margin',
       Math.abs(synPrice / plainPrice - In.SYN_BERTH) < 0.05);
 
 console.log('--- the approach, and the fork in it ---');
-/* Astra: "to spy for a rival empire on a secret installation for which you
- * have already obtained clearance, like being recruited on a station while
- * doing some other skullduggery shit". Three routes out of one find, and
+/* Astra's design: you spy for a rival empire on a secret installation for
+ * which you have already obtained clearance, for example by being recruited on
+ * a station while doing some other skullduggery. Three routes out of one find, and
  * taking one shuts the others. */
 var fakeSys = { seed: 'sy', byId: {}, ports: [] };
 function approach(G, port, t) {
