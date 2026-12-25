@@ -22793,13 +22793,23 @@
         }
         return { lo: lo.length >= 3 ? lo : null, hi: hi.length >= 3 ? hi : null };
       }
+      /* IN TRIANGLES (2026-12-24). A clipped face has four corners, or five
+       * or six, and it was kept as the one face it is - but everything that
+       * draws a mesh (gl.js packMeshCorners, paintMesh) reads a face's
+       * first three corners and no more. So of every plate the well was cut
+       * out of, one triangle was drawn and the rest was a hole in her skin
+       * beside her ramp, on every hull that has one: 30 m2 of it on a
+       * Bollard, 2,079 on the Crawler, 3,080 on the Carrier, whose belly
+       * plates are the biggest. A piece clipped out of a flat triangle is
+       * convex, so a fan from its first corner is exactly it.
+       * test/wholemesh.test.js holds every mesh of hers to this. */
       function keepPoly(P, i) {
         var n0 = hull.v.length;
         P.forEach(function (q) { hull.v.push(q); });
-        var idx = [];
-        for (var s = 0; s < P.length; s++) idx.push(n0 + s);
-        hull.f.push(idx);
-        if (mesh.c) hull.c.push(mesh.c[i]);
+        for (var s = 1; s + 1 < P.length; s++) {
+          hull.f.push([n0, n0 + s, n0 + s + 1]);
+          if (mesh.c) hull.c.push(mesh.c[i]);
+        }
       }
       for (var i = 0; i < mesh.f.length; i++) {
         var f = mesh.f[i], bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity, by0 = Infinity;

@@ -40,39 +40,20 @@ before they update.
 
 ## Unreleased
 
-### Fixed (2026-12-24, the station berths test finishes, and looks at every station again)
+### Fixed (2026-12-24, her skin beside the ramp)
 
-Astra: "the station berths test may not ever finish, probably because we've
-made a bunch of changes to the way station berths work. But we haven't
-actually changed the tests for it." Both halves were so. Nothing in the game
-changes here; this is `test/berths.test.js` only.
+Astra: "as for those hull panels, I want you to track down any such bugs."
 
-- **Why it never finished.** It was not stuck. It walked all 63 station models
-  once for each of its questions, and built every one again each time, about
-  twenty times over. It asks every question of one model now, lets that
-  model go and builds the next. It takes about six minutes where
-  it had passed ninety, and about three and a half once stations build
-  quickly again (the floor grid, its own change).
-- **Three checks had gone blind.** They borrow a station from a made-up
-  system and put each model on it as an "orbital" station, but the ones they
-  borrow have been shipyards and a highport since the station kinds were
-  split in September. So "the way in, at every modelled station", "no station
-  flies its own arrival into a wall" and the way out of a berth measured one
-  station 63 times and passed. Every kind wears the model now, and a check
-  that is handed the wrong station fails.
-- **The way in is walked at every straight throat**, not only at the bay a
-  courier would be given, and the blast door check tries a door at every
-  model (30 of the 63 were passed over).
-- **Your own hulls are measured at their own length.** The test still had
-  every hull at 25 m. All 23 are now tried at every model and size, up to the
-  300 m Carrier. Each is given a bay that takes her; only the Carrier is ever
-  too big, at 19 models at the smallest stations, where the port says so.
-- **One fault found, not mended here.** At the Syndicate's large yard, at the
-  very smallest size a station comes in (1.26 km), a Carrier is cleared to
-  dock and then given a small bay. The port asks only whether the bay's box
-  takes her, and the berth picker also wants room round her, which she misses
-  by centimetres. The test names it, so a second one fails.
-- **Saves:** unaffected.
+- **The panels beside the ramp are whole, on all 23 hulls.** Cutting the
+  ramp's well through her belly leaves plates with four corners or more, and
+  only the first three corners of each were ever drawn: the rest was a hole
+  you could see her insides through. It was 30 m2 of a Bollard's belly, 53 of
+  a Talon's, 2,079 of the Crawler's and 3,080 of the Carrier's.
+- **Nothing else drawn has the fault.** Every hull was swept at every pose of
+  her ramp, legs and wings, with her rooms, and all 87 station and ground
+  port designs, doors shut and open. `test/wholemesh.test.js` keeps sweeping
+  the hulls and one size of each station design, so a new one is caught.
+- **Saves:** untouched.
 
 ### Changed (2026-12-24, a berth's number on its doors, and no windows on them)
 
@@ -189,6 +170,40 @@ control." They are now yours to work.
 - **Saves:** additive. A save, and a ship you park, keep her wings as you left
   them; an older save has them open.
 - **Tests:** `test/wingfold.test.js` (60 checks), in the ships group.
+
+### Fixed (2026-12-24, the station berths test finishes, and looks at every station again)
+
+Astra: "the station berths test may not ever finish, probably because we've
+made a bunch of changes to the way station berths work. But we haven't
+actually changed the tests for it." Both halves were so. Nothing in the game
+changes here; this is `test/berths.test.js` only.
+
+- **Why it never finished.** It was not stuck. It walked all 63 station models
+  once for each of its questions, and built every one again each time, about
+  twenty times over. It asks every question of one model now, lets that
+  model go and builds the next. It takes about six minutes where
+  it had passed ninety, and about three and a half once stations build
+  quickly again (the floor grid, its own change).
+- **Three checks had gone blind.** They borrow a station from a made-up
+  system and put each model on it as an "orbital" station, but the ones they
+  borrow have been shipyards and a highport since the station kinds were
+  split in September. So "the way in, at every modelled station", "no station
+  flies its own arrival into a wall" and the way out of a berth measured one
+  station 63 times and passed. Every kind wears the model now, and a check
+  that is handed the wrong station fails.
+- **The way in is walked at every straight throat**, not only at the bay a
+  courier would be given, and the blast door check tries a door at every
+  model (30 of the 63 were passed over).
+- **Your own hulls are measured at their own length.** The test still had
+  every hull at 25 m. All 23 are now tried at every model and size, up to the
+  300 m Carrier. Each is given a bay that takes her; only the Carrier is ever
+  too big, at 19 models at the smallest stations, where the port says so.
+- **One fault found, not mended here.** At the Syndicate's large yard, at the
+  very smallest size a station comes in (1.26 km), a Carrier is cleared to
+  dock and then given a small bay. The port asks only whether the bay's box
+  takes her, and the berth picker also wants room round her, which she misses
+  by centimetres. The test names it, so a second one fails.
+- **Saves:** unaffected.
 
 ### Changed (2026-12-24, every ship can see field lines)
 
