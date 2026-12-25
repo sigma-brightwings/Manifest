@@ -1,6 +1,6 @@
 /* Warships and service ships are drawn at their hulls' own lengths
- * (2026-12-23). Astra: "make the ships smaller too they don't need to be
- * that fuckin' big", then "Shrink warships only". They had been 1.5 to 6.5
+ * (2026-12-23). Astra asked for the ships to be smaller too, since they
+ * don't need to be that big, then "Shrink warships only". They had been 1.5 to 6.5
  * times the hull they fly - a 240 m cutter fitted at 37 m, a 520 m capital
  * you walk at 150 m. This holds each patrol class's size to its hull's
  * fitted length, so a hull refit moves the sky with it or fails here, and

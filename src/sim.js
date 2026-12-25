@@ -6633,9 +6633,9 @@
      * to a moving station and a terrible description of being docked: the
      * hull stayed hanging in open space a few hundred metres off the hull it
      * was supposedly inside, while the market, the comms and the refuelling
-     * all behaved as though it were parked on a deck. Astra, looking at it:
-     * "so we're docked right now yeah? Why is the ship floating in empty
-     * space and not parked in the docking bay?"
+     * all behaved as though it were parked on a deck. Astra, looking at it,
+     * asked why a docked ship was floating in empty space and not parked in
+     * the docking bay.
      *
      * The berth arithmetic needed nothing new — see berthState — so this is
      * now the same two lines the surface branch above runs, and a station
@@ -6898,6 +6898,97 @@
       }
     }
     return pose;
+  }
+
+  /* THE WAY SHE IS CARRIED, end to end (2026-12-24), for what is drawn
+   * carrying her (berthrail.js): where her FEET are, in metres in the
+   * station's own frame off its middle, from the rail's first frame to her
+   * stand, every corner of it found. Asked of shipArrivalPose, the same call
+   * stepArrival moves her by, so the two cannot come to differ: whatever the
+   * ride is made to do, this is where it does it. A ride out is this run
+   * backwards.
+   *
+   * Each sample: `p` her feet; `f` and `r` her nose and her right on the
+   * level, and `g` her nose there on the way out; `car` while a lift is what
+   * carries her; `out` until the station has her.
+   *
+   * WHAT THE PILOT FLIES HAS NOTHING BUILT IN IT. Astra's design: the rail is
+   * in only if it works alongside early release, the player flying the way in
+   * and out by hand, and a green outline to land on to be taken to a deeper
+   * berth. So `out` is everything up to and on the heavy bay's stand -
+   * the approach, the doors, the bay, the outline on its deck - and the rail
+   * begins where the station takes her on from there, behind the inner gate.
+   * Null where there is no such part: a berth with doors of its own, a berth
+   * that is not modelled, and every ground port, whose traverser and lift are
+   * the port's own. */
+  var RIDE_SAMPLES = 90, RIDE_BOW = 0.15;     // m off the straight that asks for another
+  var RIDE_TURN = Math.cos(8 * Math.PI / 180); // and a heading further round than this
+  var PILOTS_LEGS = { lineup: 1, open: 1, enter: 1, settle: 1, admit: 1 };
+  /* A vector along a station's own east, north and up. Not three dot
+   * products: east and north are up to a fifth of a degree off square
+   * (measured, 111 stations), everything in there is put where it is by
+   * adding along them, and five kilometres out the difference is 19 m. */
+  function inStation(b, v) {
+    var s = V.dot(b.east, b.north), e = V.dot(v, b.east), n = V.dot(v, b.north), k = 1 - s * s;
+    return [(e - s * n) / k, (n - s * e) / k, V.dot(v, b.up)];
+  }
+  function rideWay(ship, port, sys, t, berth) { var g = rideWayJob(ship, port, sys, t, berth), o; do { o = g.next(); } while (!o.done); return o.value; }
+  /* The same, a sample or two at a time (main.js drawRideRail). */
+  function* rideWayJob(ship, port, sys, t, berth) {
+    var Gen = global.Gen, b = portBasis(port, sys, t), g = Gen && Gen.bayGeometry ? Gen.bayGeometry(port) : null;
+    if (!b || !b.entrance || port.surface || !g) return null;
+    var tot = arrivalTotal(port, berth), R = (port.radius || 1) * 1000;
+    if (!(tot > 0)) return null;
+    /* Her feet: the rail holds her middle `standoff` over what she stands
+     * on, and her own stance is added to that (standLiftKm). */
+    var drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * R, some = false;
+    function lvl(v) { var q = inStation(b, v), x = q[0], y = q[1], l = Math.hypot(x, y); return l > 1e-3 ? [x / l, y / l, 0] : [1, 0, 0]; }
+    function at(el) {
+      var q = shipArrivalPose(ship, port, sys, t, berth, el);
+      if (!q) return null;
+      var d = inStation(b, V.sub(q.pos, b.entrance.pos)), hand = !!PILOTS_LEGS[q.legId];
+      if (!hand) some = true;
+      var back = hand ? q : shipArrivalPose(ship, port, sys, t, berth, el, true) || q;
+      return { el: el, p: [d[0] * 1000, d[1] * 1000, d[2] * 1000 - drop], f: lvl(q.fwd), r: lvl(q.right), g: lvl(back.fwd),
+               car: q.legId === 'lift' || q.legId === 'pad' || q.ride === 'ride' || q.ride === 'board' || q.ride === 'alight', out: hand };
+    }
+    var out = [];
+    function between(a, c, deep) {
+      if (deep > 12 || c.el - a.el < 0.004) return;
+      var m = at((a.el + c.el) / 2);
+      if (!m) return;
+      var d = [c.p[0] - a.p[0], c.p[1] - a.p[1], c.p[2] - a.p[2]], l = Math.hypot(d[0], d[1], d[2]);
+      var q = [m.p[0] - a.p[0], m.p[1] - a.p[1], m.p[2] - a.p[2]];
+      var k = l > 1e-6 ? Math.max(0, Math.min(1, (q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / (l * l))) : 0;
+      var bow = Math.hypot(q[0] - d[0] * k, q[1] - d[1] * k, q[2] - d[2] * k);
+      /* A corner, a turn on the spot, or the place where one of the two
+       * flags changes. */
+      if (bow > RIDE_BOW || a.f[0] * c.f[0] + a.f[1] * c.f[1] < RIDE_TURN ||
+          a.g[0] * c.g[0] + a.g[1] * c.g[1] < RIDE_TURN || (l > 1 && (a.car !== c.car || a.out !== c.out))) {
+        between(a, m, deep + 1); out.push(m); between(m, c, deep + 1);
+      }
+    }
+    var prev = null;
+    for (var i = 0; i <= RIDE_SAMPLES; i++) {
+      var s = at(tot * i / RIDE_SAMPLES);
+      if (!s) continue;
+      if (prev) between(prev, s, 0);
+      out.push(s); prev = s;
+      yield;
+    }
+    return some && out.length > 1 ? out : null;
+  }
+
+  /* Where her feet are this instant in the same frame, and her heading, for
+   * the carriage that is under them; `out` while the way is still the
+   * pilot's. `pose` is stepArrival's. */
+  function rideFeet(ship, port, sys, t, pose) {
+    var Gen = global.Gen, b = portBasis(port, sys, t), g = Gen && Gen.bayGeometry ? Gen.bayGeometry(port) : null;
+    if (!b || !b.entrance || !g || !ship || !ship.pos) return null;
+    var drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * (port.radius || 1) * 1000;
+    var d = inStation(b, V.sub(ship.pos, b.entrance.pos)), q = inStation(b, ship.fwd), x = q[0], y = q[1], l = Math.hypot(x, y);
+    return { p: [d[0] * 1000, d[1] * 1000, d[2] * 1000 - drop], f: l > 1e-3 ? [x / l, y / l, 0] : null,
+             out: !pose || !!PILOTS_LEGS[pose.legId] };
   }
 
   /* Recompute a docked ship's world position/velocity from wherever its
@@ -12136,7 +12227,7 @@
     setDownOnPad: setDownOnPad, padReturn: padReturn, padSpotOf: padSpotOf, padWell: padWell, PAD_WELL_R: PAD_WELL_R, abortTransfer: abortTransfer, padStandKm: padStandKm,
     beginTow: beginTow, stepTow: stepTow, towActive: towActive,
     cancelTow: cancelTow, TOW_EASE: TOW_EASE,
-    arrivalPath: arrivalPath, arrivalTotal: arrivalTotal,
+    arrivalPath: arrivalPath, arrivalTotal: arrivalTotal, rideWay: rideWay, rideWayJob: rideWayJob, rideFeet: rideFeet,
     /* The transfer leg's phases, the hull along them and the car they send
      * for (2026-11-09) — for the tests that hold the car to its promise. */
     routePhases: routePhases, ridePoint: ridePoint, moverAt: moverAt, CAR_EARLY: CAR_EARLY,

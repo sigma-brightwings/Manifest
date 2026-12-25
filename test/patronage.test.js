@@ -3,10 +3,9 @@
  *
  *     node test/patronage.test.js
  *
- * Astra: "You should also gain faction level by bringing good trade to that
- * faction, say an increase of 2 for every 100,000 cr in berth fees and fuel
- * and stuff (equipment, ships and modules) you've bought from faction
- * stations?" - services only, capped around +25.
+ * Astra's design: you gain faction level by bringing good trade to that
+ * faction, say an increase of 2 for every 100,000 cr in berth fees, fuel,
+ * equipment, ships and modules bought from its stations - services only, capped around +25.
  *
  * What this holds:
  *   - the rate: +2 per 100,000 cr, counted on the running total rather than

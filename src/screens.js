@@ -852,10 +852,10 @@
 
   /* ---- WHAT A ROW IS, AT A GLANCE (2026-11-12) ---------------------------
    * Astra: "the ascii icons for the various places are difficult to
-   * recognize as what they are at a glance. Stations should be in bold or
-   * something, or an icon be made up that will fit beside them. Ships
-   * should be in grey if neutral, green if friendly and red if hostile.
-   * If unknown, the track shows up as white."
+   * recognize as what they are at a glance." Stations should be in bold, or
+   * have an icon made up that fits beside them. Ships should be grey if
+   * neutral, green if friendly and red if hostile, and an unknown track
+   * white.
    *
    * Two changes, and they are doing different jobs:
    *
@@ -9451,10 +9451,10 @@
     btn(ctx, bx, by, 48, 22, 'STAR', function () { ui.layer = 'star'; }, { hot: ui.layer === 'star', bold: true, font: 10 });
   }
 
-  /* THE STAR LAYER (2026-12-21). Astra: "we need a way in game for a pilot
-   * to view the star's twisting magnetic field lines to know that you are
-   * gonna have to brace your ship with higher power to shields, and turn
-   * into the wind to minimize course disturbance."
+  /* THE STAR LAYER (2026-12-21). Astra asked for a way in game for a pilot
+   * to see the star's twisting magnetic field lines, so they know when to
+   * brace the ship with more power to shields and turn into the wind to keep
+   * course disturbance small.
    *
    * Here, because this is the magnetometer's screen: its map is the MAGNETIC
    * layer, its sweep is the button by the switch (Astra's rule, 2026-12-20:

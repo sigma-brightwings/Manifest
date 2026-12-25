@@ -97,6 +97,8 @@ async function run(o) {
     commandLine: { appendSwitch: function (x) { seen.switches.push(x); } }, whenReady: function () { return Promise.resolve(); },
     getGPUInfo: function () { return o.noInfo ? Promise.reject(new Error('no')) : Promise.resolve({ gpuDevice: o.devices }); } });
   var fake = { app: app, BrowserWindow: Win, Menu: { setApplicationMenu: function () {} }, net: {},
+    session: { defaultSession: { webRequest: { onBeforeRequest: function (f) { seen.filter = f; } },
+      setPermissionRequestHandler: function (f) { seen.ask = f; }, setPermissionCheckHandler: function () {} } },
     protocol: { registerSchemesAsPrivileged: function () {}, handle: function () {} },
     shell: { openExternal: function (u) { seen.opened.push(u); return Promise.resolve(); } },
     ipcMain: { handle: function (k, f) { seen.ipc[k] = f; } },
@@ -127,6 +129,17 @@ var both = [INTEL, AMD, MS], game = ['--no-launcher'];
   check('playing on opens nothing', r.opened.length === 0);
   check('the request for the fast card is still made', r.switches.indexOf('force_high_performance_gpu') >= 0);
   check('a released build warns too', (await run({ packaged: true, renderer: UHD, devices: both })).boxes.length === 1);
+  /* The shell's offline rule is really in force (electron/offline.js), in a
+   * released build and a developer's, not only written down. */
+  function asked(s, url) { var c; s.filter({ url: url }, function (a) { c = a.cancel; }); return c; }
+  var said = console.error; console.error = function () {};
+  var rel = await run({ packaged: true, renderer: RX, devices: both });
+  check('a released build refuses an outside address, and this machine', rel.filter && asked(rel, 'https://example.com/') === true && asked(rel, 'http://127.0.0.1:80/') === true);
+  check('and still reads its own files', asked(rel, 'game://psg/index.html') === false);
+  check('a developer\'s build refuses an outside address too', asked(r, 'https://example.com/') === true && asked(r, 'http://127.0.0.1:80/') === false);
+  console.error = said;
+  var mic; rel.ask(null, 'media', function (v) { mic = v; });
+  check('the microphone and camera are refused', mic === false);
   check('on the RX 540, silence', (await run({ argv: game, renderer: RX, devices: both })).boxes.length === 0);
   check('on an Intel-only laptop, silence', (await run({ argv: game, renderer: UHD, devices: [INTEL, MS] })).boxes.length === 0);
   check('a page loaded again does not warn again', (await run({ argv: game, renderer: UHD, devices: both, loads: 3 })).boxes.length === 1);
