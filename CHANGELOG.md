@@ -427,7 +427,7 @@ For the hulls with no space for one, Astra chose a console instead.
 
 - **Seventeen hulls have a fleet room:** every medium, large and extra large
   hull but two. It is off the passage on the main deck, with a desk, a plot
-  of the system and a chair. Get up (`O`), walk in, press `E`.
+  of the system and a chair. Get up (`;`), walk in, press `E`.
 - **Six have a console in the cockpit wall instead,** beside the pilot's
   seat: the Talon, Wren, Bollard and Lance, which have no room to give, the
   Capital, whose decks have no free space, and the Carrier until her command
@@ -900,6 +900,115 @@ the market and the system when you ask.
   minutes. The flat faces are now filed in a grid and a probe reads one
   cell. All 96 models build in 44 s, each one's shell is the same as before
   (hashed and compared), and the berths group runs in 32 minutes, all green.
+
+### Added (2026-12-24, a key for every missile mount)
+
+Astra asked on 2026-12-24 for missiles to fire from the seat instead of from a
+screen inside a menu, with a key and a mouse button for each missile mount that
+the player can change.
+
+- **Each missile mount fires on its own button, from the seat.** Mouse 3, 4 and
+  5 are mounts 1, 2 and 3; PgUp, PgDn and End are the same three on the
+  keyboard, for a trackpad; Del, Ins and `'` are a warship's 4 to 6. A mount
+  holds one kind of missile, so a key per mount is a key per type. The number
+  stays with the rack: one running dry does not move the others.
+- **The keys are yours to change:** Options, *Missile mount keys*. Enter, then
+  the key or button. One that is already used in flight is refused by name; one
+  another mount has is swapped. Kept with your settings, not the career.
+- **From the pilot's seat only.** On foot, or sat at a crew station, the same
+  buttons are the turret's or the console's and launch nothing.
+- **Rock torpedoes launch from the seat too, in two presses.** The first lifts
+  the launch guard, the second launches, and the guard falls shut after six
+  seconds. A double-click counts once. The panel on F5 is unchanged.
+- The WEAPONS panel, the box on the glass, the yard and `H` show each mount with
+  its button.
+
+### Changed (2026-12-24)
+
+- **Mouse 4 is mount 2.** It and the wheel click both fired whichever missile was
+  armed. `B` still does, and arms follow the mount you fired last.
+
+### Fixed (2026-12-24)
+
+- **`H` shows the whole control list.** It had two columns and dropped every row
+  past the bottom of the window: at 1080 lines nearly half, COMBAT with it. It has
+  pages now, and columns wide enough not to print over each other.
+- **`Shift+B` with a rock torpedo aboard** said the torpedo was armed when it was
+  not, and never reached a missile listed after it.
+
+### Saves (2026-12-24)
+
+- **Survive, and the version is unchanged.** A rack carries its mount number;
+  one without is numbered when first asked for.
+
+### Added (2026-12-24, four things you could buy and not use)
+
+Astra asked on 2026-12-23 which features a player can own but has no control for,
+and on 2026-12-24 picked these four to build first.
+
+- **`J` fires a heat sink.** The launcher and its charges were sold at every
+  yard and shown on two gauges, and nothing in the game set one off. A press
+  takes 60 units of heat out of the hull and soaks most of what you make for the
+  next 6 seconds. `Shift+J` still follows a wake. In the flight view only, and
+  not at a berth or on the ground, where the charge is kept.
+- **`O` fires a decoy and `Shift+O` works the ECM jammer, from the seat.** The
+  INCOMING warning has always named those keys, and in flight both stood you up
+  and left the controls.
+- **`Backspace` drops a hung missile's rack**, as its alarm has always said. It
+  answers on any screen, because the window is about two seconds.
+
+### Changed (2026-12-24, standing up)
+
+- **`;` gets you up out of the seat in flight.** At a berth or on the ground `O`
+  still does, and `;` does it there too. With no launcher or jammer fitted, `O`
+  says where standing up went.
+
+### Fixed (2026-12-24, hung missiles)
+
+- **The rack that is dropped is the one that is fouled.** When the last round of
+  a rack hung, the trigger had already moved to the next rack, and that clean one
+  would have been thrown out.
+- **A rack that cooks off stays gone.** Its rounds came back the next time the
+  racks were read.
+- The `H` list has all four, and no longer gives `J` for the star chart (`F6`) or
+  `Backspace` for ejecting waste (F5).
+
+### Added (2026-12-24, filters on the cockpit glass)
+
+Astra pointed out on 2026-12-23 that the laminated cockpit glass had no
+false-colour view to switch on, and on 2026-12-24 asked for one key that steps
+the cockpit through every filter the star view has, with H-gamma added.
+
+- **`Shift`+`` ` `` steps the view out of the cockpit through the star view's
+  filters**: shortwave infrared (1.6 microns), H-alpha, H-gamma, calcium K,
+  far ultraviolet, Doppler, X-ray and magnetic field. A tap is the next one
+  your ship can show; holding it goes back to plain sight. The key is yours to
+  change: Options, Cockpit filter key.
+- **What opens them** is what opens them in the star view: a hull scanner for
+  infrared, hydrogen and calcium, a combat scanner for Doppler, the combat
+  analyser for ultraviolet and X-rays, a magnetometer for the field. **The hard
+  X-ray/gamma laminate opens ultraviolet and X-rays by itself.** It had only
+  ever cut the crew's dose; no view had been built.
+- **The star** is drawn by the same surface the star view uses. **Worlds, hulls
+  and stations** are seen by the sunlight of that colour, and go dark in X-rays.
+  **Drives, shots, blasts and struck shields** make their own light: drives in
+  heat, hydrogen, ultraviolet and X-rays. Molten worlds glow in infrared, hot
+  background stars stay bright in ultraviolet and red ones go out.
+- **Doppler** colours ships and worlds by whether they are coming (blue) or
+  going (red). **Field** shows where a world's field comes out (gold) and goes
+  in (blue), and any raised shield.
+- In ultraviolet and X-rays an arrow on the edge of the glass points to the
+  strongest star out of view, and a storm round the ship lifts the whole sky.
+- `Shift`+`V`, the field lines, is separate, and the lines draw over any filter.
+- The star view on the galaxy map has the two new filters too, H-gamma and
+  ultraviolet, so there are nine there. (`src/glassview.js`, `src/gl.js
+  setGlass`, `src/starsurface.js`)
+- On the galaxy map, a star's name stays put while its readout scrolls. The
+  readout used to slide up under the VIEW STAR button. (`src/screens.js`)
+
+### Saves (filters on the cockpit glass)
+
+Unaffected. The key is kept with the display preferences; the view starts plain.
 
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
