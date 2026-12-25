@@ -40,6 +40,55 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-25, a ship flies herself through a station)
+
+Astra's design: a ship follows her way through a station on her own autopilot,
+facing the way she is moving, and there is room at every junction for a small
+or medium ship to turn to either side, up or down. L and XL ships dock by
+flying straight into the L berth.
+
+- **The conveyor is gone.** The track and carriage drawn under her on Dec 25
+  came from misreading that design, and were never wanted. She flies the way
+  on her own thrusters, which puff as she speeds up, slows, turns, and points
+  up or down. The station's own elevators are as they were. (`src/berthrail.js`
+  is removed. A 1.9.1 test build made before this has it.)
+- **She slows for a junction and curves through it.** She used to be at her
+  fastest in the middle of a stretch whatever was there, and went round corners
+  at up to 200 m/s, side on. Now she has a speed at every place on the way: no
+  faster round a bend than her nose can come round with it.
+- **She points up and down.** Climbs of up to 500 m were taken lying level.
+  Over 20 station designs a small ship and a wide medium one now face the way
+  they are moving for 97.8 hundredths of the distance, up and down counted.
+  What is left is the last 150 m on to a deck and the first 150 m off one,
+  which are taken level, on her gear; steps aside of under 30 m; the way in and
+  out of a turn; and two short climbs, under 20 m of them straight, where she
+  could not get her nose up before she had to put it down again.
+- **L and XL ships go no deeper than the L berth.** They are given one that
+  opens on to space, at all 20 designs, and stay in it, stood to one side so
+  that others can pass, as before. The Long Haul, the Tanker, the Cutter and
+  the Peregrine used to be sent down to the small berths; they now wait for an
+  L berth as the big hulls do.
+- **Nothing backs in.** The Carrier did at 14 designs of 20, because she needs
+  22 s to come about and nobody had asked whether there was room. There is, so
+  she comes in forwards and turns on the stand.
+- **What she stands on is under her.** The green outline, and a ship put down
+  on it, hung 6.4 m over the floor in most bays and 12.8 to 18.9 m over the
+  lift at a ring, and a yard's lift rode 6.4 m under her. At every berth, lift
+  and outline of 19 designs she is now within 0.6 m of what is drawn there.
+- **A ride takes about as long as it did** at most stations. The longest are at
+  the large cylinder, 144 s where it was 124, and the large skimmer, 128 where
+  it was 112.
+- The words on the panels say autopilot, and that you take over, in place of a
+  rail that lets go.
+
+**Tests:** `test/flythrough.test.js` (berths group) holds all of this over 20
+designs. `test/berthrail.test.js` and `test/berthrailplay.test.js` went with
+the conveyor.
+
+**Saves:** nothing stored changes. A career docked in a deep berth with an L
+ship finds her still there, and she leaves from it as before. A game saved on
+the way through a station loads with her in her berth, as before.
+
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
 Astra named this release 1.9.1, not 1.9.0, because changes went in after
@@ -71,10 +120,10 @@ What is new since 1.9.0, in brief:
 - **The Carrier is 275 m,** with one launch lift, her second M hull parked in
   stowage and a command section; a port that lets her in now always has a bay
   that takes her.
-- **Stations:** the rail carries a ship nose first, past a docked L ship, on
-  curves, with a carriage under her; `U` lets go at the top of the lift, and
-  the approach and the way out can be flown by hand to the green outline,
-  with `T` to be brought in. No door shuts on a ship on the rail. Doors carry
+- **Stations:** the autopilot flies a ship through a station nose first, past
+  a docked L ship; `U` takes over at the top of the lift, and the approach and
+  the way out can be flown by hand to the green outline, with `T` to be
+  brought in. No door shuts on a ship on her way through. Doors carry
   berth numbers in place of windows. Behind the shops are a reactor hall with
   a fission pile, a data center with the station's administration console,
   and a service way; nothing there can be sabotaged yet. Stations build about
@@ -98,7 +147,7 @@ played on the Crawler yet.
 
 Astra's design: the approach and the way out can both be flown by hand, with
 the green outline as the place to land for the elevator to a deeper berth; and
-a rail that takes hold of the ship and moves her knows what she can hit.
+whatever takes a ship through a station knows what she can hit.
 
 - A station you are cleared into leaves you to fly in. With a berth asked for,
   or one press of T, it used to take the ship as soon as she was slow within a
@@ -106,12 +155,12 @@ a rail that takes hold of the ship and moves her knows what she can hit.
   yours to fly in, the docking panel says what to land on, and T has them bring
   you in. The autopilot, and a ship that turns up without a clearance, are
   taken in as before.
-- Station doors no longer shut on a ship on the rail. On 161 of 874 rides
+- Station doors no longer shut on a ship on her way through. On 161 of 874 rides
   measured a leaf ran through her, for a second at most hulls and up to six at
   the Capital, the Crawler and the Carrier; now none does. The ride itself is
   no longer and stops where it did.
-  That holds while a long hull is still coming round on her stand after the
-  rail has stopped, as the Carrier does at 275 m.
+  That holds while a long hull is still coming round on her stand after she
+  has stopped, as the Carrier does at 275 m.
 - A ship too long for the lock she is docked in (the Carrier at most stations,
   the Capital and the Crawler at two) keeps the doors she is lying in open.
 - The inner gate a ride opened for you no longer shuts and opens again as you
@@ -120,9 +169,6 @@ a rail that takes hold of the ship and moves her knows what she can hit.
   swing to the new direction in one frame, by up to 196 m/s; the most it now
   changes in a frame is about 28 m/s, and the curves are kept clear of the
   walls.
-- The track under her follows the same curves, and wears its yellow and black
-  stripes only where it ends. A curve is a dozen short lengths, and each of
-  them had stripes at both ends. (`src/berthrail.js`)
 - A station's walls are felt where they are drawn. Its frame leaned a little
   with the shape of its orbit, which put them up to 21 m out at the rim of a
   large one.
@@ -196,46 +242,6 @@ Two things seen while filming the 1.9.0-a video, and three more found looking.
 
 Nothing to do. A career saved hanging over a sea platform's deck stays there
 until it lifts off.
-
-### Added (2026-12-25, what carries her through a station)
-
-Astra's design: the rail is in only if it works alongside early release. The
-player flies the way in and the way out by hand, and a glowing green outline
-shows where to land to be taken to a deeper berth.
-
-- **There is a rail now, and a carriage under her on it.** No part was hidden:
-  nothing had ever been modelled. The lifts were there and carried her, but
-  between them, for about half of a long ride, she crossed the station's halls
-  5 to 400 m over the floor on nothing. Now a track runs from behind the bay's
-  inner gate to her stand: two rails on ties, lamps along it, pylons to the
-  floor or hangers to the roof, and striped ends where it stops at a lift.
-  Where the way climbs or drops with no lift, a guide rail runs up either side
-  of her instead.
-- **Nothing of it stands where you fly.** The approach, the doors and the bay
-  are clear of track and guides, at every berth of every design tested.
-- **The green outline has something under it.** With the bay's stand moved to
-  one side so that ships can pass, the outline and a ship put down on it were
-  6 m over the floor, and 13 over the lift at a medium ring. The carriage
-  waits there, flat on the stand where there is one and on its own legs to the
-  floor or the lift where not. Put her down on it and it carries her on to her
-  berth. Let go early on the way out, it stays where she left it until she is
-  out of the station.
-- **She no longer hangs over a lift.** A yard's lift rode 6.4 m under her the
-  whole way, and a ring's 2.3. The carriage puts jacks down to the car.
-- **It follows the ride, whatever the ride does.** It is built from the path
-  she is carried along, so a change to that path moves the track with it. It
-  leaves out anything that would stand in her own way or in a door's.
-- **Every orbital station with modelled berths has one**, for a berth reached
-  by a lift. Comets and farms have none modelled, so they have no track; ground
-  ports have their own traverser. Only your own way is drawn, not the
-  traffic's, and it is drawn and not solid.
-- **Cost:** built once a ride, 3 ms of it a frame, before she is inside; then
-  a handful of meshes a frame, 17,000 triangles at the longest. Not yet seen
-  on the Crawler. With no GPU it is not drawn.
-- **Saves:** untouched. No random draw is made.
-- **Tests:** `test/berthrail.test.js` (every berth of a medium station of seven
-  designs) and `test/berthrailplay.test.js` (in the whole game: in and out on
-  the ride, let go early, and flown in to the outline), in the berths group.
 
 ### Security (2026-12-25, the game reaches nothing but its own files)
 
