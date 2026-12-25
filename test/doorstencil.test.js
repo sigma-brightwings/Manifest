@@ -3,10 +3,9 @@
  *     node test/doorstencil.test.js
  *     node test/doorstencil.test.js 2/4      the second quarter of the library
  *
- * Astra, 2026-12-24: "there should not be windows on the doors that open.
- * There should be a like large sort of stenciled berth number or berth
- * number and its corresponding ship size", with the "yellow and black
- * caution striping" and the shape kept.
+ * Astra's design (2026-12-24): no windows on the doors that open. They carry
+ * a large stenciled berth number and its ship size, with the yellow and black
+ * caution striping and the shape kept.
  *
  * Over every model in the library: the number is the one the game calls
  * that berth, the size is the art's, it is on both faces of the door and

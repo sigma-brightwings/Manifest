@@ -3312,9 +3312,10 @@
                  counter: [wx0, ctl.z0, wx1, ctl.z0 + 0.45] });
     return { reactors: [spec], side: side, cross: cross, bay: bay, ctl: ctl, reactor: rxr };
   }
-  /* THE REACTOR BLOCK (Astra, 2026-11-23, her sketch): "grow the hulls, put
-   * it in a like this space, split the reactor room in two so the crew can
-   * operate panels in the room for controlling the reactor." The L hulls'
+  /* THE REACTOR BLOCK (Astra, 2026-11-23, her sketch): grow the hulls, put
+   * the reactor in a space laid out as in the sketch, and split the reactor
+   * room in two so the crew can operate panels in the room for controlling
+   * the reactor. The L hulls'
    * one deck, laid out as she drew it: a side passage down the starboard
    * side to the bridge, a cross passage aft of the bridge's solid aft wall,
    * the passage on aft to the hold; the reactor's compartment off the cross

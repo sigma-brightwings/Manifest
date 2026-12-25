@@ -40,6 +40,25 @@ before they update.
 
 ## Unreleased
 
+### Security (2026-12-25, the game reaches nothing but its own files)
+
+Astra wants players to be able to trust what they run: the game takes
+nothing from outside its own files and nothing off the player's computer.
+A check of every shipped script found that already true. Now it is
+enforced as well.
+
+- The game page tells the browser to refuse any request to another address,
+  and to run no script from one.
+- The desktop app refuses the same requests itself, and refuses the camera,
+  microphone, location and notifications without asking.
+- The launcher's test button takes only a plain group name, and the local
+  test server no longer answers for a neighbouring folder whose name starts
+  the same. Neither could be reached from the released game.
+- The README says what the game can reach, and what has not been checked.
+- `test/offline.test.js` holds all of it, and CLAUDE.md has it as a rule.
+
+Saves are untouched.
+
 ### Changed (2026-12-24, the Carrier: 275 m, one lift, a parked ship and a command section)
 
 Astra decided on 2026-12-24 that the Carrier keeps her second M hull, because
@@ -169,7 +188,7 @@ have been carried to stays there until she next leaves.
 
 ### Fixed (2026-12-24, her skin beside the ramp)
 
-Astra: "as for those hull panels, I want you to track down any such bugs."
+Astra asked for any such bugs in the hull panels to be tracked down.
 
 - **The panels beside the ramp are whole, on all 23 hulls.** Cutting the
   ramp's well through her belly leaves plates with four corners or more, and
@@ -184,13 +203,11 @@ Astra: "as for those hull panels, I want you to track down any such bugs."
 
 ### Changed (2026-12-24, a berth's number on its doors, and no windows on them)
 
-Astra: "when approaching the doors that open on a station, sometimes we get
-like windows just popping into existence when you get close enough. There
-should not be windows on the doors that open. There should be a like large
-sort of stenciled berth number or berth number and its corresponding ship
-size." And: "It should still have the yellow and black caution striping and
-retain its shape. But the like little glowing window panels should only really
-exist in places where it would logically be."
+Astra saw windows pop into existence on a station's opening doors when coming
+close, and asked for no windows on those doors, a large stenciled berth number
+with its ship size instead, the yellow and black caution striping and the
+shape kept, and small glowing window panels only where windows would logically
+be.
 
 - **Station doors carry their berth number and size in big stencil letters**:
   `BERTH 3 | L`, the number on one half and the size on the other, on the
@@ -224,11 +241,10 @@ exist in places where it would logically be."
 
 ### Added (2026-12-24, orders by mail, "come to me", and better FTL radios)
 
-Astra: "using the FTL radio you can send messages to your other ships", "a
-module for like higher end ships that are meant for doing like active fleet
-management that have like a higher power FTL radio", and what it is for:
-"you're trying to call in ships from out of system to come assist you, because
-you're under attack or something."
+Astra asked for messages to your other ships over the FTL radio, and for a
+module that gives higher end ships, the ones meant for active fleet
+management, a more powerful FTL radio. It is for calling in ships from out of
+system to assist you, when you are under attack for example.
 
 - **Your ships act on orders sent by letter.** Pick one in the radio's call
   list and press **M** to write to her, or send to her registration. She
@@ -272,9 +288,9 @@ build with a ship under a "come to me" order is not supported.
 
 ### Added (2026-12-24, you fold her wings)
 
-Astra, of the wide M hulls that fold for a Carrier's berths: "Features like
-opening and closing the wings are things that the player should be able to
-control." They are now yours to work.
+Astra asked that players be able to control features such as opening and
+closing the wings of the wide M hulls that fold for a Carrier's berths. They
+are now yours to work.
 
 - **`Shift`+`Y` in the seat folds her wings, and opens them again**, on the
   four hulls that have the hinges: the Heron Heavy Shuttle, the Enforcer and
@@ -300,9 +316,8 @@ control." They are now yours to work.
 
 ### Added (2026-12-24, a fleet room on every ship)
 
-Astra: "And there should be a room on board any ship from which fleet
-management can be performed." And of the hulls with no space for one:
-"Console on small ships."
+Astra asked for a room aboard every ship from which the fleet can be managed.
+For the hulls with no space for one, Astra chose a console instead.
 
 - **Seventeen hulls have a fleet room:** every medium, large and extra large
   hull but two. It is off the passage on the main deck, with a desk, a plot
@@ -342,8 +357,8 @@ management can be performed." And of the hulls with no space for one:
 
 ### Changed (2026-12-24, every ship can see field lines)
 
-Astra: "a ship would by definition have a magnetometer on it. It would need it
-in order to like control the plasma that forms the shield." This replaces the
+Astra's rule: every ship has a magnetometer by definition, because it needs one
+to control the plasma that forms the shield. This replaces the
 rule of 2026-12-22 that the lines need a grade 1 magnetometer.
 
 - **Every ship has a basic magnetometer built in**, and `Shift`+`V` works with
@@ -365,10 +380,10 @@ Nothing to do; careers and preferences are as they were.
 
 ### Added (2026-12-24, field lines on a switch, and in 3D)
 
-Astra: opening and closing the wings, and "being able to view the like
-magnetic field lines of the local star or planet, and view those in 3D as
-well. Like because we have a 3D projection for like orbital tracking of the
-polar orbits", are "things that the player should be able to control."
+Astra asked for the player to control this, as with opening and closing the
+wings: seeing the magnetic field lines of the local star or planet, and seeing
+them in 3D as well, since the orbit map already has a 3D projection for
+tracking polar orbits.
 
 - **`Shift`+`V` switches the field lines: AUTO, ON, OFF.** AUTO is how it was
   and how it starts: faint near a strong field, burning in a storm. ON draws
@@ -401,13 +416,13 @@ Unaffected. The setting is kept with the display preferences, not the career.
 
 ### Added (2026-12-24, the star view, inside the game)
 
-Astra: "this star view should be incorporated into the game when you
-click on a star in the galaxy map and then choose like view star", and
-"based on what you have installed on your ship, you can tell how
-magnetically active it is, if it's going to irradiate your crew to death,
-how much it flares", with the system's political, social and
-technological status, and an unexplored system nobody has seen "treated
-as a high value survey target".
+Astra asked for the star view to be part of the game, opened by clicking a
+star on the galaxy map and choosing to view it. What is installed on your ship
+should determine what you can tell about the star: how magnetically active it
+is, whether it will irradiate your crew to death and how much it flares. The
+view should also give the system's political, social and technological status,
+and an unexplored system nobody has seen should be treated as a high-value
+survey target.
 
 - VIEW STAR on the galaxy map's readout, or V (Shift+V for your own
   system), opens the selected star in a page of the game's own. The star is
@@ -445,8 +460,9 @@ as a high value survey target".
 Astra pressed V on the galaxy map and the game froze until Escape, then
 for about a minute more. V opened the star test page (src/starview.html)
 as a second page over the game, with its own graphics context and a
-full-screen star shader. Astra: "remove the V key from the galaxy map
-until it will run it in game rather than open another thing on top of it."
+full-screen star shader. Astra asked for the V key to be removed from the
+galaxy map until the view can run in the game rather than open something else
+on top of it.
 
 - V on the galaxy map no longer opens the test page over the game. It
   opens the star view instead, which the game draws itself (see Added,
@@ -455,8 +471,8 @@ until it will run it in game rather than open another thing on top of it."
 
 ### Changed (2026-12-24, the jump's tear: the old one, toned down)
 
-Astra flew the shattered-glass tear: "While it's cheaper, it is also much
-less visually appealing. We need some compromise between the two." The part
+Astra flew the shattered-glass tear and found it cheaper but much less
+visually appealing, and asked for a compromise between the two. The part
 that looked worse was the tear, not the tunnel.
 
 - The old tear is back: the opening is cut again and the boiling cloud
@@ -481,10 +497,10 @@ that looked worse was the tear, not the tunnel.
 ### Added
 
 - **Sit at a crew station and work the turret yourself** (2026-12-24).
-  Astra: "The players should be able to sit at one of those consoles and
-  operate a turret remotely from that station, etc." **E** at a gunnery
-  station, or at the turret's own seat, sits you down and the console opens
-  on the mount's own sight: you see out of it, turn it with the mouse as
+  Astra asked that players be able to sit at one of the consoles and, among
+  other things, operate a turret remotely from that station. **E** at a
+  gunnery station, or at the turret's own seat, sits you down and the console
+  opens on the mount's own sight: you see out of it, turn it with the mouse as
   fast as a gunner can, and it fires when you say. The gun is the same gun
   (damage, range, rate, heat); what changes is who picks the target. It
   costs the graphics card nothing extra, because the one camera is carried
@@ -508,8 +524,8 @@ that looked worse was the tear, not the tunnel.
 - With one of your crew sitting at a station, **E** takes the seat from them
   and **T** talks. It used to be that E only talked, so a station with
   anybody on watch could not be reached.
-- **A science station** (2026-12-24). Astra: "There should be a dedicated
-  science station, for example, on a survey vessel." No hull is sold as a
+- **A science station** (2026-12-24). Astra asked for a dedicated science
+  station, for example on a survey vessel. No hull is sold as a
   survey vessel; the instrument is what makes her one. So fit a survey
   scanner, gravimeter, magnetometer or weather sounder to anything from a
   medium hull up and she has the room, off the passage on her main deck
@@ -527,8 +543,8 @@ that looked worse was the tear, not the tunnel.
 ### Changed
 
 - **The crew's consoles, seats and rooms are drawn properly** (2026-12-24).
-  Astra: the stations were "very low quality in their textures ... These
-  should have proper textures for the room and the console." Each was a grey
+  Astra reported that the stations' textures were of very low quality, and
+  asked for proper ones for the room and the console. Each was a grey
   box with two flat lit blocks. Now a console has a cabinet, a hood with a
   lamp under it, set-in screens that move (a scope that sweeps, traces, a
   gun sight, a survey map being swept), banks of keys and gauges; the chairs
@@ -548,9 +564,9 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 
 - **A cradle station's empty cargo lift waits at the bottom again,** in its
   recess behind shut blast doors, as it did before 1.9.0's playtest fixes.
-  Astra: "Wait at the bottom". It still comes all the way up flush with the
-  hall floor when a ship rides it. The cylinders' arm A lift still waits up
-  in the hall floor. Saves are unaffected.
+  Astra chose to have it wait at the bottom. It still comes all the way up
+  flush with the hall floor when a ship rides it. The cylinders' arm A lift
+  still waits up in the hall floor. Saves are unaffected.
 
 ### Fixed
 
@@ -563,14 +579,14 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
   gets her report. (That entry first refused orders by letter. They are
   carried out now: "Orders by mail", at the top.)
   (`Radio.sendMessage`)
-- **A cradle station's cargo lift comes all the way up to its hall.** Astra:
-  "this is the highest the cargo elevator takes my ship". It stopped 21 m
-  down a walled well at Aubade Array and 72 m down at Coldwater Post, on
-  every cradle station, and the ship climbed the rest by herself. The part
-  of the game that carries a car up those last metres had refused the
-  cradles because the car would not fit the opening in the floor (noted in
-  1.9.0 as an opening too small for its car). The opening was never too
-  small. The car was drawn too wide, measured off a crossbar of the shaft
+- **A cradle station's cargo lift comes all the way up to its hall.** Astra
+  reported that the cargo lift would take their ship only part of the way up.
+  It stopped 21 m down a walled well at Aubade Array and 72 m down at
+  Coldwater Post, on every cradle station, and the ship climbed the rest by
+  herself. The part of the game that carries a car up those last metres had
+  refused the cradles because the car would not fit the opening in the floor
+  (noted in 1.9.0 as an opening too small for its car). The opening was never
+  too small. The car was drawn too wide, measured off a crossbar of the shaft
   that had been swept up with it, and ran 4 to 6 m through both walls of its
   own shaft. It is now no wider than the shaft and comes up flush, the floor
   is closed round it, and she drives straight off. The cylinders' arm A was
@@ -651,7 +667,7 @@ The rest of Astra's playtest of 1.9.0 (2026-12-23).
 
 ### Added (2026-12-24, a warning when Windows picks the slow graphics chip)
 
-Astra: "for the game launcher, can we force the RX 540 to be used?"
+Astra asked whether the game launcher could force the RX 540 to be used.
 
 - **The desktop build tells you when it is on the wrong card.** It already
   asks Windows for the faster one, but Windows has the last word and never
@@ -666,10 +682,10 @@ Astra: "for the game launcher, can we force the RX 540 to be used?"
 
 ### Added (2026-12-23, more to ask over the FTL radio)
 
-Astra: "ftl radio needs some more commands like "what is in demand there?"
-for the most scarce commodity (or what is priced the highest for each
-incoming unit) and just, more actual details you can get off other ships or
-stations".
+Astra asked for more commands on the FTL radio, such as asking what is in
+demand somewhere to learn the scarcest commodity (or the one priced highest
+per incoming unit), and for more real detail to be available from other ships
+and stations.
 
 - **"What is in demand?"** On a relay, for the price of one quote (40 cr),
   you get the three scarcest goods in that system, each at the port that
@@ -716,16 +732,27 @@ stations".
 Saves: unaffected. Nothing new is stored; every answer is worked out from
 the market and the system when you ask.
 
+### Fixed (2026-12-24, stations build quickly again, and the berths test finishes)
+
+- Bringing the lifts up flush with their floors (1.9.0) made every station
+  slower to build: each probe for a floor asked every flat face of the
+  station. A big cylinder station took 6-7 s where it had taken 2.5 s, all
+  96 models together 124 s where they had taken 40 s, and `berths.test.js`,
+  which rebuilds the library for each model, no longer finished in 90
+  minutes. The flat faces are now filed in a grid and a probe reads one
+  cell. All 96 models build in 44 s, each one's shell is the same as before
+  (hashed and compared), and the berths group runs in 32 minutes, all green.
+
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
-Astra, 2026-12-23: "we're releasing 1.9.0 tonight, and since its the day
-before christmas eve, we'll call this release something shape-related
-which fits that general theme". The great stellated dodecahedron is the
-small stellated one of 1.9.0-a grown up: the same twelve-pointed star,
-stellated as far as it will go, and the shape of the star on top of the
-tree. 1.9.0 sorts after 1.9.0-a. Everything below was under Unreleased
-since 1.9.0-a: the pull requests #46, #48, #49, #52 and #53, the bar window
-of #58, the Crawler's three decks of #29, and the station designer branch. The overview comes first; the full notes
+On 2026-12-23 Astra decided to release 1.9.0 that night and, as it was the day
+before Christmas Eve, to give it a shape-related name that fits the season.
+The great stellated dodecahedron is the small stellated one of 1.9.0-a grown
+up: the same twelve-pointed star, stellated as far as it will go, and the
+shape of the star on top of the tree. 1.9.0 sorts after 1.9.0-a. Everything
+below was under Unreleased since 1.9.0-a: the pull requests #46, #48, #49, #52
+and #53, the bar window of #58, the Crawler's three decks of #29, and the
+station designer branch. The overview comes first; the full notes
 follow, as they were written. None of this release has been played on the
 Crawler yet.
 
@@ -814,8 +841,8 @@ Crawler yet.
 
 #### Changed (2026-12-23, the pace on foot)
 
-- Astra: "in many places it feels like walk is like a slow walk, and run is
-  at walking pace." Walking is 2.8 m/s and running 6, from 1.7 and 3.6, in
+- Astra found that in many places walking feels like a slow walk, and running
+  is at walking pace. Walking is 2.8 m/s and running 6, from 1.7 and 3.6, in
   ships and stations. Crouching and walking on rocks are as they were. A
   long step on a slow frame is taken in pieces, so a run cannot carry you
   through a wall. The radio rings for less time before it gives up, since
@@ -833,11 +860,11 @@ Crawler yet.
 
 #### Changed (2026-12-23, the Crawler's three decks)
 
-Astra: "The Crawler is a station that has engines on it and ships whole
-station modules for assembly; it should be large. There's only two or three
-decks though, and it also has a pilot's seat and can be flown from the
-cockpit. Three decks, one of which is the reactor room and below that, the
-crew quarters, FTL-radio room, an OPS section for engineering." She chose
+Astra described the Crawler as a station with engines that ships whole station
+modules for assembly, so it should be large. It has only two or three decks,
+but it also has a pilot's seat and can be flown from the cockpit. Astra asked
+for three decks: one is the reactor room, and below that come the crew
+quarters, the FTL radio room and an OPS section for engineering. They chose
 reactor, crew, holds, and to keep her at 164 m.
 
 - **Under her cockpit, on the lift, three decks.** Deck 1 is her reactor:
@@ -851,9 +878,9 @@ reactor, crew, holds, and to keep her at 164 m.
   ride to any more, and the lift is the way to every deck.
   (`shipdeck.js` `STACK`, `stackFlat`, `stackMesh`.)
 - **An escape trunk out of the reactor deck.** Asked whether the reactor
-  deck needed a second way out, Astra: "Add escape trunk". It drops from the
-  aft end of the auxiliary machinery room into OPS, on deck 2, beside the
-  walkway. It is the same cage, hatch, signs and lamps as every other
+  deck needed a second way out, Astra chose to add an escape trunk. It drops
+  from the aft end of the auxiliary machinery room into OPS, on deck 2, beside
+  the walkway. It is the same cage, hatch, signs and lamps as every other
   trunk.
 - Her bunks and beds are her crew deck's, so nobody aboard walks to a bunk
   on the holds deck.
@@ -947,8 +974,8 @@ Yard (round a moon). Not played on the Crawler. Saves unaffected.
 
 #### Changed (2026-12-19, merged 2026-12-23: one mining laser on the arms)
 
-Astra: "let them fit mining lasers again, but one mining laser, not
-multiple".
+Astra asked that the hulls with grab arms be able to fit a mining laser again,
+but only one, not several.
 
 - **The two hulls with grab arms take one mining laser again**, and refuse
   a second with the reason ("carries one mining laser at most - her arms
@@ -959,10 +986,10 @@ or writes no save while it is open.
 
 #### Changed (2026-12-23, the Carrier keeps her 300 m)
 
-Astra, asked how 1.9.0 should hold the Carrier's launch deck against the
-smaller Carrier: "Carrier keeps her old size". At 180 m she had 13 m of
-hull to port of her decks, and the narrowest M hull is 14.9 m across even
-before anything folds, so the launch deck was refused. At 300 m she has
+Asked how 1.9.0 should hold the Carrier's launch deck against the smaller
+Carrier, Astra decided that the Carrier keeps her old size. At 180 m she had
+13 m of hull to port of her decks, and the narrowest M hull is 14.9 m across
+even before anything folds, so the launch deck was refused. At 300 m she has
 29 m there, and every M hull stands on a berth once the wide ones fold.
 
 - **The Carrier is 300 m again**, with the five decks she had at that size
@@ -975,10 +1002,10 @@ before anything folds, so the launch deck was refused. At 300 m she has
 
 #### Fixed (2026-12-22, the cylinders' arm A lift rides flush at both ends)
 
-Astra, before 1.9.0: "Right now its head stops 37 m down inside a third
-opening in the hall floor, and its foot is a tube through open space ...
-The ship should ride arm A the whole way, flush at both ends, like arms B
-and C."
+Before 1.9.0, Astra pointed out that the lift's head stopped 37 m down inside
+a third opening in the hall floor, and that its foot was a tube through open
+space. They asked for the ship to ride arm A the whole way, flush at both
+ends, like arms B and C.
 
 - **Arm A's head comes up flush into the hall floor.** The car used to stop
   with its deck 42 m (cylinder-m; 46 m on the L, 57 m on the S) under an
@@ -1033,8 +1060,9 @@ what moving the Capital's rooms into her decks had left behind:
 
 #### Changed (2026-12-23, warships at their hulls' own lengths)
 
-Astra: "make the ships smaller too they don't need to be that fuckin'
-big", and, asked whether freight shrinks with them, "Shrink warships only".
+Astra asked for the ships to be made smaller too, since they don't need to be
+that big, and, asked whether freight shrinks with them, chose to shrink the
+warships only.
 
 - Warships and service ships in the sky are drawn at the length their
   hull is fitted at, not 1.5 to 6.5 times it: the naval cutter 240 m to
@@ -1053,9 +1081,9 @@ big", and, asked whether freight shrinks with them, "Shrink warships only".
 
 #### Changed (2026-12-21, the Capital and the Carrier are smaller, with fewer rooms)
 
-Astra, aboard the Capital: "There are too many rooms for how little stuff
-there is in those rooms", then "Cut the room count", then "make the ships
-smaller too they don't need to be that fuckin' big".
+Astra, aboard the Capital, reported that there were too many rooms for how
+little was in them. They chose to cut the room count, then asked for the ships
+to be made smaller too, since they don't need to be that big.
 
 - The Capital is 150 m long (was 250) and the Carrier 180 m (was 300).
   Everything about them shrinks with them: the bridge up the tower, the
@@ -1082,11 +1110,11 @@ smaller too they don't need to be that fuckin' big".
 
 #### Fixed (2026-12-21, the station's deck before the lock, and the cylinders' lifts)
 
-Astra: "interior of station spawns at the moment your ship is locked on
-the pad", and "Cylinder stations have weird elevators which are all broken
-completely, and elevator shafts still protrude past the wall they carry a
-ship through, and the recessed space for the elevator platform to fit
-inside of so it is flush with the floor."
+Astra reported that the station's interior appeared at the moment the ship was
+locked on the pad. They also reported that the cylinder stations' elevators
+were odd and completely broken: the shafts still protruded past the wall they
+carry a ship through, as did the recess that lets the elevator platform sit
+flush with the floor.
 
 - **The berth you walk is there as you come in.** Fixed on master in
   1.9.0-a by the hand-over at rest on the stand, behind shut doors
@@ -1111,7 +1139,7 @@ inside of so it is flush with the floor."
 
 #### Changed (2026-12-23, lift-off is flown in the SHIP frame)
 
-Astra's choice: *"Lift-off switches to SHIP frame"*. `R` is up in the SHIP
+Astra chose to have lift-off switch to the SHIP frame. `R` is up in the SHIP
 frame only. In the ORBITAL frame it lifts her off the ground and is then
 across her orbit, level with the ground, and the frame is not reset by a
 landing or a docking: measured off the pad at Groundside Bunker with `R`
@@ -1132,8 +1160,8 @@ Saves: nothing in a save changes.
 
 #### Added (2026-12-22, T flies you into orbit about any world)
 
-Astra: *"There is no mechanism for autopiloting in to orbit a planet
-without any spaceport around it."*
+Astra pointed out that there was no way for the autopilot to enter orbit
+around a planet with no spaceport.
 
 - **Lock a planet or moon and press T, then T again.** The first press
   says where she will park: the height, and whether the orbit is
@@ -1176,8 +1204,8 @@ without any spaceport around it."*
 
 #### Added (2026-12-22, glass in the rooms against a big ship's side)
 
-Astra: *"larger ships should have glass windows in hull-side internal
-spaces, like crew quarters."*
+Astra asked for larger ships to have glass windows in internal spaces on the
+hull side, such as crew quarters.
 
 - **Windows in the living rooms of L and XL hulls, where the room stands
   against her skin.** Crew quarters get a porthole beside each lower bunk
@@ -1200,8 +1228,8 @@ spaces, like crew quarters."*
   walls is more of her, not space.
 - **Outboard lounges on the Capital and the Carrier.** Their decks run
   down the middle of the hull, and no living room stood against her side,
-  so no room had a wall to put glass in. Astra: *"these ships should have
-  windows on rooms that would logically have them."* So off an officers'
+  so no room had a wall to put glass in. Astra asked for these ships to have
+  windows in the rooms that would logically have them. So off an officers'
   office, a door in the outboard wall opens onto a passageway out through
   her side spaces to an **Officers' lounge**, 6 by 9 m, against her skin,
   with three windows. Each ship has one: the Capital's is to port, off
@@ -1223,14 +1251,13 @@ spaces, like crew quarters."*
 
 #### Added (2026-12-22, the Carrier's launch deck, the lift panel and a deck map)
 
-Astra: *"On the carrier, there is supposed to be an internal flight deck
-with 2 berths which carry the ship down an elevator and into the ship
-interior for storage. The idea is to be able to launch 2x M hulls at a
-time. The internal lifts for walking around will need to be given a panel
-that has you select which deck of the ship (and since that lift can be on
-either side of the launch decks, which berth.)"* Then: *"'deck select
-lifts' works for any ship with multiple decks. There isn't really a map
-posted on the ship at all so maybe that can go under the F5 window."*
+Astra explained that the Carrier is meant to have an internal flight deck with
+2 berths, which carry a ship down an elevator into the interior for storage,
+so that 2x M hulls can be launched at a time. They asked for the internal
+lifts used on foot to have a panel for choosing the deck and, since that lift
+can be on either side of the launch decks, the berth. They then added that
+deck-select lifts suit any ship with multiple decks, and that, as no map is
+posted anywhere on the ship, one could go under the F5 window.
 
 - **The lift panel, on every ship with a deck lift.** `E` at any of the
   car's buttons now opens a panel: every deck she stops at, top to bottom,
@@ -1248,16 +1275,16 @@ posted on the ship at all so maybe that can go under the F5 window."*
   Your fleet's M hulls berthed at the port she is docked at stand on the
   berths, at their own length, and ride with them.
 - **The bay is measured into her hull**, so it follows her if she is
-  resized. Astra, on her length: *"Do something in between."* At 270 m, the
+  resized. On her length, Astra asked for something in between. At 270 m, the
   shortest length that still keeps six M hulls, it fits with 10.1 m of
   stowage and a 10.7 m launch deck. Below about 255 m only the two
   narrowest M hulls fit. Too small for any M hull, she has no bay and the
   plan says why.
-- **The wide M hulls fold for the berths** (2026-12-23). Astra: *"make the
-  ones that don't fit like the F35C or FA18 navy variant with folding or
-  telescoping surfaces to fit into the space of the M class berths."* On a
-  berth the Heron Heavy Shuttle, the Enforcer and the Syndicate Heavy fold
-  their outer wings straight up, like a carrier jet; the Corsair Runner's
+- **The wide M hulls fold for the berths** (2026-12-23). Astra asked that the
+  hulls that do not fit be given folding or telescoping surfaces, like the
+  F35C or the navy variant of the FA18, so that they fit the M class berths.
+  On a berth the Heron Heavy Shuttle, the Enforcer and the Syndicate Heavy
+  fold their outer wings straight up, like a carrier jet; the Corsair Runner's
   wings are too long to fold under a deckhead, so they telescope in three
   sections and the pod on her starboard wing moves in. All ten M hulls
   now stand on a berth no wider than the Mule's 23.3 m, which fits a
@@ -1278,7 +1305,7 @@ posted on the ship at all so maybe that can go under the F5 window."*
 
 ## 1.9.0-a "Small Stellated Dodecahedron" (2026-12-22)
 
-Astra, 2026-12-22: "we're calling this v1.9.0a". The number is written
+On 2026-12-22 Astra named this release v1.9.0a. The number is written
 1.9.0-a because electron-builder's latest.yml sorts on semver and "1.9.0a"
 does not parse as one; 1.9.0-a sorts after 1.8.3 and before a later 1.9.0.
 Everything below was under Unreleased since 1.8.3 (1.8.4 never shipped on
@@ -1370,9 +1397,8 @@ None of this release has been played on the Crawler yet.
 
 #### Added (2026-12-22, ships that fight and ships that queue)
 
-Astra, on a call: "we're gonna need some rudimentary AI for the NPC ships.
-Because I haven't seen a single NPC ship firing upon another nor have I
-actually seen one like waiting in line for docking permission."
+Astra asked for some rudimentary AI for the NPC ships, not having seen a
+single one fire on another or wait in line for docking permission.
 
 Both already existed under the hood and neither could be seen. NPC fights
 (aggression.js) only ever started inside the 3,000 km bubble round you,
@@ -1410,13 +1436,12 @@ Unaffected. No new saved fields.
 
 #### Changed (2026-12-22, crews give each other room)
 
-Astra, after a playtest on a capital ship: "there's only one very narrow
-hallway from the like flight deck all the way to the back of the ship ...
-it causes the NPCs to sort of stack up and mill about in an unnatural
-looking way". Asked whether to redraw the hull or make crew pathing
-smarter: "Both", "anything that makes the crew pathing smarter, is like we
-want that", and "if the capital ship has that problem, then basically every
-ship will. Because they're all built around the same structure."
+Astra, after a playtest on a capital ship, reported that there is only one
+very narrow hallway from the flight deck to the back of the ship, so the NPCs
+stack up and mill about in an unnatural looking way. Asked whether to redraw
+the hull or make crew pathing smarter, Astra chose both, wanted anything that
+makes the pathing smarter, and pointed out that every ship will have the same
+problem, because they are all built around the same structure.
 
 Why they stacked up, measured: nobody ever stepped round anybody. Every walk
 ran door centre to door centre down the middle of the passage, so people
@@ -1494,9 +1519,9 @@ hull each time.
 
 #### Fixed (2026-12-22, nothing of the station appears round you as you dock)
 
-Astra: "the exterior of the ship in berth lands and a concourse just appears
-around it". The rail drew her in through the station model's bay, and in the
-single frame it ended the deck was put in round her: the walking deck's
+Astra reported that when the ship lands in its berth, a concourse simply
+appears around it. The rail drew her in through the station model's bay, and
+in the single frame it ended the deck was put in round her: the walking deck's
 hangar in place of the bay before PR #31, the deck's fittings in the bay
 (each berth's lock, sign and lift panel) since. On a first visit the deck
 was also built from scratch in that frame. The hand-over now happens on the
@@ -1510,9 +1535,9 @@ still hands over at the end of its transfer. Not yet looked at in game.
 
 #### Added (2026-12-22, a window in the bar onto the planet)
 
-Astra: "what would it take to be able to view out a window at the bar into
-open space, maybe set up so the bar has a good view of the nearby planet
-below it". Asked whether a glass floor or an angled bay: "Angled bay".
+Astra asked what it would take to have a window at the bar looking out into
+open space, perhaps with the bar placed for a good view of the nearby planet
+below. Offered a glass floor or an angled bay, they chose the angled bay.
 
 At a station in orbit the bar has a sloped window on its far wall, between
 the counter and the booth: the glass leans out over the floor from just
@@ -1531,10 +1556,10 @@ sea platforms have no bar window. Not yet looked at in game.
 
 #### Changed (2026-12-22, the jump's tear is shattered glass)
 
-Astra: the tear on entering slipspace was "too sci-fi looking for the low
-poly style of game." Of three ways offered she picked shattered glass, "but
-maybe just *less* bloom. I like how the arcing energy licks across the ship
-as it enters the thing."
+Astra found the tear on entering slipspace too sci-fi in look for the game's
+low-poly style. Of three ways offered Astra picked shattered glass, with
+less bloom, and wanted to keep the arcing energy that licks across the ship as
+it enters.
 
 - The red tear you fly into and the blue one you come out of are now flat
   faces like the rest of the game: the same jagged opening, filled as a
@@ -1552,8 +1577,8 @@ as it enters the thing."
 
 #### Changed (2026-12-22, the slipspace tunnel draws in far fewer strokes)
 
-Astra, on the Crawler's RX 540: "the slip space effect is very expensive.
-I expect it is the number of particles on screen during the jump."
+Astra reported that the slipspace effect was very expensive on the Crawler's
+RX 540, and suspected the number of particles on screen during the jump.
 
 - It was the streaks, but not their pixels: all 460 of them together paint
   about a third of the screen. Each was stroked twice on its own, 920
@@ -1574,10 +1599,9 @@ I expect it is the number of particles on screen during the jump."
 
 #### Added (2026-12-21, the star's field, and the wind off it)
 
-Astra: *"we need a way in game for a pilot to view the star's twisting
-magnetic field lines to know that you are gonna have to brace your ship
-with higher power to shields, and turn into the wind to minimize course
-disturbance."*
+Astra asked for a way in game for a pilot to see the star's twisting
+magnetic field lines, so they know when to brace the ship with more power to
+shields and turn into the wind to keep course disturbance small.
 
 - **STAR, on the scanner: J.** A new layer of the planetary scanner
   (Shift+F3, or F5 → SURVEY; also a STAR button on the layer row). The
@@ -1636,8 +1660,8 @@ disturbance."*
 
 #### Fixed (2026-12-21, a flare had no flash)
 
-Astra: *"in the current star viewer, there is no "flash" when a flare
-occurs. Not even in the X-ray."*
+Astra reported that the current star viewer showed no flash when a flare
+occurred, not even in the X-ray.
 
 - **A flare flashes.** A flaring region lit two ribbons eight thousandths
   of a radius wide, which is under a pixel from any distance that shows
@@ -1668,11 +1692,9 @@ occurs. Not even in the X-ray."*
 
 #### Changed (2026-12-22, star streaks in cruise, not a blur)
 
-Astra: "There's a weird graphical thing that happens when you rotate the
-camera during a cruise drive jump. It's a weird blurring effect of only the
-starlight ... we just sort of wanted the star track look where you're
-moving fast through space, not the blurry look ... it's very, very heavy on
-the graphics card."
+Astra reported a strange blur, of the starlight only, when the camera turns
+during a cruise drive jump. The look wanted is star tracks, as when moving fast
+through space, not a blur, and the effect was very heavy on the graphics card.
 
 - **Looking round in cruise no longer smears the stars.** Each streak used
   to be stretched toward where its star had been on screen over the last
@@ -1742,7 +1764,8 @@ halo star, the polluted white dwarf and the magnetic white dwarf.
 
 #### Changed (2026-12-21, your scars last until a yard)
 
-Astra: *"ship scars remain until repairs are done at a space port."*
+Astra asked for a ship's scars to remain until repairs are done at a space
+port.
 
 - **Your ship stays scarred until a port repairs her.** Before, her scorch
   marks, hot spots and holes vanished the moment her hull read full by any
@@ -1768,11 +1791,12 @@ Astra: *"ship scars remain until repairs are done at a space port."*
 
 #### Changed (2026-12-21, a berth is the station's own bay)
 
-Astra, the same afternoon the berths below went in: "These berths spawn in
-around the ship once it is moved on rail to its destination. The interiors
-of stations have no actual geometry which is walkable. Perhaps once the
-ship is in its berthed area, you can have a door OPEN to the market/rest
-of station. station's other berths aren't marked properly either."
+The same afternoon the berths below went in, Astra reported that they appeared
+around the ship once it had been moved by rail to its destination, and that
+the stations' interiors had no actual walkable geometry. They suggested that
+once the ship is in its berth, a door could open to the market and the rest of
+the station. They added that the station's other berths were not marked
+properly either.
 
 She was right on both counts. The bays below were permanent in the deck's
 plan, but what you SAW was still a dark box drawn round your ship the
@@ -1861,11 +1885,11 @@ gains two (her gear on the deck, and unmoved by a second settling).
 
 #### Added (2026-12-21, the shield brake)
 
-Astra: "for the braking can we have the shields turned up higher for faster
-braking, but at the cost of brightening or lengthening the amount of time
-the shields respond to being impinged upon by solar wind?" Asked whether
-that was for the look or should matter in play: "Matter in play". Asked
-what it should cost: "Paid in shield".
+Astra asked whether the shields could be turned up higher for faster braking,
+at the cost of a brighter or longer response when the solar wind strikes them.
+Asked whether that was for the look or should matter in play, they chose that
+it should matter in play. Asked what it should cost, they chose to have it
+paid in shield.
 
 Coming out of slipspace, the power you hold on the shields channel
 (`Shift+3`) now sets how hard the exit field brakes you:
@@ -1946,13 +1970,12 @@ with three checks written for it (3 failed), and passes now (1194).
 
 #### Changed (2026-12-22, ships and stations take less room on the graphics card)
 
-Astra, on the Crawler's RX 540 and its 4 GB: "anything that will speed up
-the game ... is something we want to do." Every corner of every ship and
-station mesh used to go to the graphics card as eleven floats, 44 bytes.
-Only its position needs a float; its normal, colour, glass opacity and glow
-now go in a 12-byte record beside it, 24 bytes in all. That is 45% less
-graphics memory for every hull and station in the session, about 5 MB less
-for the largest station alone.
+Astra asked for anything that would speed up the game on the Crawler's RX 540
+and its 4 GB. Every corner of every ship and station mesh used to go to the
+graphics card as eleven floats, 44 bytes. Only its position needs a float; its
+normal, colour, glass opacity and glow now go in a 12-byte record beside it,
+24 bytes in all. That is 45% less graphics memory for every hull and station
+in the session, about 5 MB less for the largest station alone.
 
 The picture is the same: colours are the same bytes they were written in,
 glass opacity and glow are exact, and a surface's direction is kept to a
@@ -2000,13 +2023,13 @@ old code holds the stock Talon it was given; that cannot be put back.
 
 #### Changed (2026-12-22, nothing off the screen is drawn)
 
-Astra, on the Crawler's RX 540: "anything that will speed up the game ...
-is something we want to do." A station's model is up to 94,000 triangles,
-and with a station beside you or behind you every one of them still went
-through the graphics card to be thrown away at the edge of the screen. Now
-each ship, station and station part is checked against the edges of the
-view first, and one that lies wholly outside it is skipped. Nothing on the
-screen changes, because nothing skipped could have reached it.
+Astra asked for anything that would speed up the game on the Crawler's RX 540.
+A station's model is up to 94,000 triangles, and with a station beside you or
+behind you every one of them still went through the graphics card to be thrown
+away at the edge of the screen. Now each ship, station and station part is
+checked against the edges of the view first, and one that lies wholly outside
+it is skipped. Nothing on the screen changes, because nothing skipped could
+have reached it.
 
 Two cases still draw everything, as before: while a tear in the sky bends
 light (it can bring something from the side into view), and the panes of a
@@ -2016,12 +2039,11 @@ room seen from inside it.
 
 #### Changed (2026-12-21, a station's berths are rooms of the station)
 
-Astra: "Treat the interior of stations as walkable - do not spawn a
-walkable berth around the ship once it lands; station berths should
-already be walkable and with either an elevator or sliding door access the
-rest of the station. Berths should be labeled with whose ship is docked
-there, or if it is empty, when on foot. Ship ID number, and the name of
-the captain."
+Astra asked for the interior of stations to be treated as walkable. A walkable
+berth should not appear around the ship once it lands; the berths should
+already be walkable, with an elevator or a sliding door leading to the rest of
+the station. On foot, each berth should be labelled with the ship docked
+there, giving its ID number and the name of the captain, or shown as empty.
 
 - Until now the deck you walk was built from the ships that happened to be
   in. Your berth was a hangar cut to your hull, any other ship was a small
@@ -2073,24 +2095,23 @@ the captain."
 
 #### Changed (2026-12-22, the people you meet are not all kept)
 
-Astra, of the Crawler: "anything that will speed up the game ... is
-something we want to do." Every person drawn on a deck has their own
-painted skin, about a megabyte, and another megabyte or more on the
-graphics card. Until now everyone you had ever met was kept for the whole
-session. Now the most recent 64 are kept, and the rest are let go once
-nobody on the deck you are on is using them; their memory on the card is
-given back when they are. Somebody you meet again is made again from their
-name, so they look exactly as they did.
+Astra asked for anything that would speed up the game on the Crawler. Every
+person drawn on a deck has their own painted skin, about a megabyte, and
+another megabyte or more on the graphics card. Until now everyone you had ever
+met was kept for the whole session. Now the most recent 64 are kept, and the
+rest are let go once nobody on the deck you are on is using them; their memory
+on the card is given back when they are. Somebody you meet again is made again
+from their name, so they look exactly as they did.
 
 **Saves:** unaffected. Nothing here is saved.
 
 #### Fixed (2026-12-21, she flew down the hub lift's shaft instead of riding it)
 
-Astra, from her berth at Threshold Dock: "cargo elevators still have the
-ship fly down through them once the ship could technically reach the exit
-of the station - the elevator's travel must complete before the ship can
-move off it, and the slab cargo lifts need to sit flush with the floor
-plate at the top or bottom of the shaft."
+Astra, from their berth at Threshold Dock, reported that cargo elevators still
+had the ship fly down through them once it could technically reach the exit of
+the station. They asked that the elevator complete its travel before the ship
+can move off it, and that the slab cargo lifts sit flush with the floor plate
+at the top or bottom of the shaft.
 
 - At the three spine stations, the way between the heavy bay and the lower
   bays takes two lifts: the hub lift (a flat slab) and hoist D. A route
@@ -2144,14 +2165,13 @@ plate at the top or bottom of the shaft."
 
 #### Changed (2026-12-22, the stations you left behind are let go)
 
-Astra, of the Crawler: "anything that will speed up the game ... is
-something we want to do." Every station model you had ever visited stayed
-loaded for the whole session, with everything built from it and its copy on
-the graphics card: tens of megabytes for each of the big ones. Now, when you
-arrive in a system, the models none of its stations use are let go, and
-their memory on the graphics card is given back. Coming back to one is like
-the first visit: it is fetched again while the jump tunnel is on screen, and
-it is the same station.
+Astra asked for anything that would speed up the game on the Crawler. Every
+station model you had ever visited stayed loaded for the whole session, with
+everything built from it and its copy on the graphics card: tens of megabytes
+for each of the big ones. Now, when you arrive in a system, the models none of
+its stations use are let go, and their memory on the graphics card is given
+back. Coming back to one is like the first visit: it is fetched again while
+the jump tunnel is on screen, and it is the same station.
 
 Two leaks went with it. A ship or station mesh that any part of the game
 stopped using kept its buffers on the graphics card for the session (a
@@ -2163,8 +2183,8 @@ longer holds on to every station it ever recoloured.
 
 #### Changed (2026-12-20, the transfer to the launch pad ends on the pad)
 
-Astra: "\"move to launch pad\" should also grant launch permission and
-release control to the ship at the moment the doors have opened."
+Astra asked for "move to launch pad" to grant launch permission as well, and
+to release control to the ship at the moment the doors have opened.
 
 - At a station, "Request transfer to exit pad" (F4) was the arrival run
   backwards to its first frame: it carried her across to the pad, on out
@@ -2195,11 +2215,10 @@ release control to the ship at the moment the doors have opened."
 
 #### Changed (2026-12-22, less work for the graphics card)
 
-Astra, on the Crawler's RX 540: "anything that will speed up the game ...
-is something we want to do. Especially if it barely changes the look of
-planets at all." Four places where the card was doing work that nobody saw.
-Nothing looks different: each one skips work whose result was thrown away
-or painted over.
+Astra asked for anything that would speed up the game on the Crawler's RX 540,
+especially if it barely changes the look of planets. Four places where the
+card was doing work that nobody saw. Nothing looks different: each one skips
+work whose result was thrown away or painted over.
 
 - **Under the title card and the full-screen pages** (the galaxy map, the
   market and the other F-key pages; not the orbit map), the world behind
@@ -2229,8 +2248,8 @@ or painted over.
 
 #### Changed (2026-12-20, the cockpit's lamps that say nothing)
 
-Astra: "cockpit textures that are not actually conveying information to the
-player blink too often, are too bright, and there are too many of them."
+Astra reported that the cockpit textures that convey no information to the
+player blink too often, are too bright and are too many.
 
 - Measured first, over 23 hulls and three ships of each: a cockpit carried
   1,249 lamps on average and 33 of them read the ship. About 531 of the
@@ -2284,9 +2303,9 @@ and a pretend graphics card, not real hardware.
 
 #### Fixed (2026-12-20, a hoist car standing in its shaft mouth)
 
-Astra, with a picture from Anchor Yard: "this thing should not block the
-entry to the elevator shaft itself, it needs to continue past the middle of
-the room and embed flush with the deck plate".
+Astra, with a picture from Anchor Yard, asked that the hoist car not block the
+entry to its own elevator shaft: it should continue past the middle of the
+room and sit flush with the deck plate.
 
 - The floor recess was already there and a ride already went down into it,
   but a hoist car nobody had sent for was still drawn where the art left
@@ -2337,9 +2356,9 @@ from careers, as the render scale always was.
 
 #### Fixed (2026-12-20, text printed through text)
 
-Astra, with a picture of the ordnance page: "text should never clip over
-itself. It should always sit in a frame with a scroll bar if there's not
-enough space for all characters to be readable without overlapping."
+Astra, with a picture of the ordnance page, asked that text never run over
+itself. It should always sit in a frame, with a scroll bar if there is not
+enough space for every character to be readable without overlapping.
 
 Held as a rule for every page now, by `test/textoverlap.test.js`: the
 headless harness keeps where each piece of text lands, and every
@@ -2381,9 +2400,9 @@ the 3D view are placed by the camera.
 
 #### Fixed (2026-12-20, a truss through a berth door)
 
-- **An outwork's truss no longer runs in through a bay door.** Astra, on
-  the rail into Anchor Yard (the skimmer at Mirven VI): "there's a cargo
-  thing sticking out of the doors into a station". The stations' outworks
+- **An outwork's truss no longer runs in through a bay door.** Astra, on the
+  rail into Anchor Yard (the skimmer at Mirven VI), reported a piece of cargo
+  structure sticking out of a station's doors. The stations' outworks
   (tank farms, container stacks, solar wings on a truss) were kept clear
   of the doors by where the outwork itself stood, and nobody asked the
   truss that ties it back: at Anchor Yard a container stack stood 913 m
@@ -2432,8 +2451,8 @@ the car had her*, above. These two were the old hold's words, still spoken.
 
 #### Changed (2026-12-21, leaving a ground port)
 
-Astra: *"requesting to be taken to the launch bay also grants launch
-clearance, and allows for using the landing gear to abort the launch."*
+Astra asked that requesting to be taken to the launch bay also grant launch
+clearance, and that the landing gear be usable to abort the launch.
 
 - **U at a ground port asks for launch and the car in one.** It used to
   stop at "The doors are shut. Request launch on F4." and send you to ask
@@ -2458,9 +2477,10 @@ clearance, and allows for using the landing gear to abort the launch."*
 
 #### Fixed (2026-12-20, Q and E are roll and nothing else)
 
-Astra: *"we have Q and E as roll controls on keyboard. One of them is
-trying to run the magnetometer also. That should be from a science station
-only, a room on board the ship or a panel on the MFD."*
+Astra reported that one of Q and E, the keyboard's roll controls, was also
+trying to run the magnetometer. They asked for the magnetometer to be run only
+from a science station, whether a room on board the ship or a panel on the
+MFD.
 
 - **Q no longer runs the magnetometer.** Q has always been roll-left. The
   field sweep added in 1.3.1 was put on the same key in the seat, so every
@@ -2486,12 +2506,12 @@ only, a room on board the ship or a panel on the MFD."*
 
 #### Added (2026-12-22, a magnetic field you can see)
 
-Astra: "when flying near anything with a strong magnetic field, you should
-be able to see the field lines. This should be apparent during a CME flare
-which interacts with the magnetic field of a planet, similar to ship
-shields." And: the ship "should need magnetometer grade 1 at least to view
-the field, but the other effects like aurorae getting brighter have to be
-visible without one installed."
+Astra asked that the field lines be visible when flying near anything with a
+strong magnetic field. This should be apparent during a CME flare, which
+interacts with a planet's magnetic field much as it does with ship shields.
+The ship should need at least a grade 1 magnetometer to view the field, but
+the other effects, such as aurorae getting brighter, have to be visible
+without one installed.
 
 - **Field lines, with a magnetometer fitted.** Near a world with a strong
   field (every gas and ice giant, and the rocks with a stirring core) or a
@@ -2694,7 +2714,7 @@ clock a few times a second.
 
 #### Added (2026-12-19, scorch marks that stay)
 
-Astra: *"Let's do some lasting scorch marks for ships until repair."*
+Astra asked for lasting scorch marks on ships, to stay until repair.
 
 - **Soot where a hull was hit.** Until now a hot spot that never opened
   into a breach left nothing once it had cooled, so a ship that had been
@@ -2725,10 +2745,10 @@ Astra: *"Let's do some lasting scorch marks for ships until repair."*
 
 #### Added (2026-12-19, the developer's launcher)
 
-Astra: *"I want that developer harness app as a launcher for the game so that
-I can give myself any ship, collection of components, orbit, etc."* And, of
-the station work: *"where does it show things like the point of view inside
-the stations?"*
+Astra asked for the developer harness app to serve as a launcher for the game,
+so that they can give themselves any ship, collection of components, orbit and
+so on. Of the station work, they asked where it shows things like the point of
+view inside the stations.
 
 - **A launcher for developer's runs** (`src/devlaunch.js`, its form in
   `src/devharness.js`). `npm run launcher`, or `/launcher.html` from
@@ -2898,8 +2918,8 @@ the stations?"*
 
 #### Changed (2026-12-20, cockpit glare toned down)
 
-- **The canopy glare is much gentler.** Astra: "cockpit glare was still
-  too high." A flare's white flash used to fill the glass at the same
+- **The canopy glare is much gentler.** Astra reported that the cockpit glare
+  was still too high. A flare's white flash used to fill the glass at the same
   strength anywhere in the system, several times a day; it now goes with
   how much light the flare adds where you are, so it is a flicker at the
   habitable zone, a real flash only near the inner worlds and nothing at
@@ -2933,11 +2953,12 @@ stream.
 
 #### Added (2026-12-20 to 21, the FTL radio: mail and calls)
 
-Astra, 2026-12-20: *"This should integrate a basic language model to allow
-the FTL radio to let you stay in contact with other captains you have met,
-other polities, or even the Syndicate. Any ship with a known ship ID number
-as registered with the hull can be sent a message."* And on 2026-12-21, of
-the room as built: *"Keep it there, wire the radio window in next."*
+On 2026-12-20 Astra asked for a basic language model to be integrated, so that
+the FTL radio lets you stay in contact with other captains you have met, other
+polities or even the Syndicate. It should be possible to send a message to any
+ship whose ID number, as registered with the hull, is known. On 2026-12-21, of
+the room as built, they asked for it to stay where it is and for the radio
+window to be wired in next.
 
 - **The call list has people on it now.** In this order: a call that is
   ringing, your own ships, the captains whose call signs you hold (your
@@ -3020,8 +3041,8 @@ the room as built: *"Keep it there, wire the radio window in next."*
 
 #### Added (2026-12-20 to 21, the reader, and its rules for when it is wrong)
 
-Astra, 2026-12-21: *"come up with a set of basic rules for when the
-embedded model doesn't work right."* The rules are
+On 2026-12-21 Astra asked for a set of basic rules for when the embedded model
+does not work correctly. The rules are
 `docs/superpowers/specs/2026-12-21-reader-fallback-rules.md`; `src/reader.js`
 keeps them in one place for both readers of typed text, the radio and F4's
 hails and distress calls.
@@ -3038,9 +3059,9 @@ hails and distress calls.
   has 250 ms to refine that read and none after it is sent.
 - **"Did not follow" is said, not guessed,** and the two nearest readings
   are offered (**Up/Down** pick one, Enter takes it, **Esc** edits). **It
-  is free** (Astra, 2026-12-21; she first chose "Cost patience", then
-  minutes later: "wait / it should stay free"): a captain who has to hear
-  it twice thinks no less of you.
+  is free** (Astra's decision, 2026-12-21; they first chose to have it cost
+  patience, then minutes later asked for it to stay free): a captain who has
+  to hear it twice thinks no less of you.
 - **A weighty read asks twice.** A threat, a confession, accepting terms,
   paying, an order that moves a ship: when the model alone reached it, with
   none of the matcher's own words, it asks once more ("Read as a THREAT.
@@ -3058,8 +3079,8 @@ hails and distress calls.
 
 #### Added (2026-12-20 to 21, wars with faces: the engine)
 
-Astra, 2026-12-18: *"Players should be able to get invested in what happens
-next because they care about the factions."* The design is
+On 2026-12-18 Astra asked that players be able to become invested in what
+happens next because they care about the factions. The design is
 `docs/superpowers/specs/2026-12-19-wars-with-faces-design.md`; this is
 `src/warstory.js`, its first slice's engine. What it found: in nine wars
 out of ten the two ruling houses were married into each other on the day
@@ -3067,11 +3088,11 @@ it began. The game has been fighting family wars and not saying so.
 
 - **A war is a story in six beats:** the lean years, hunger, the eve, the
   war, the fall or the relief, and after. **The lean years come first**
-  (Astra, 2026-12-21, shown the measurement: *"Earlier 'lean years' stage
-  matches reality."*): reserve figures no longer posted, short shifts
-  called maintenance, before any house says "war". Measured on 24 seeds,
-  the first lean empire in a galaxy is at month 5 to 7 (median 7), where
-  the first hungry one was at 9 to 12, so it halves the stretch of a
+  (Astra, 2026-12-21, shown the measurement, chose an earlier lean-years
+  stage as the one that matches reality): reserve figures no longer posted,
+  short shifts called maintenance, before any house says "war". Measured on 24
+  seeds, the first lean empire in a galaxy is at month 5 to 7 (median 7),
+  where the first hungry one was at 9 to 12, so it halves the stretch of a
   career with no war story live.
 - **A cast with faces,** worked out per war and never stored: the hawk and
   the dove of the attacking empire's houses, the commander (the same one
@@ -3091,8 +3112,8 @@ it began. The game has been fighting family wars and not saying so.
 
 #### Added (2026-12-21, the Crawler launcher)
 
-Astra, 2026-12-21: *"I need the electron launcher for the Crawler so that I
-can test the features without the browser overhead."*
+On 2026-12-21 Astra asked for the Electron launcher for the Crawler, in order
+to test the features without the browser overhead.
 
 - **`tools\crawler-play.cmd`**, one double-click from "an agent pushed" to
   the feature on screen (a `.cmd`, because PowerShell refuses unsigned
@@ -3918,20 +3939,19 @@ roster fix already covers it) and `next-release` (its atmospheres shipped in
 
 ### Added (2026-11-09, life support, ship's systems, the power board, and the emergency landing)
 
-Astra: "flying in by hand without getting clearance makes you a fugitive
-unless your ship has some kind of atmosphere leak, or other failure of the
-life support subsystem; either through randomly striking a micrometeoroid
-if running without shields (come up with a fair, rare percentage chance to
-have a ship's system failing after a certain amount of distance travelled?)
-or from combat. I will also need you to build ship's life support into the
-game, including adding a life support room with a console which can be used
-to repair the ship's systems, as well as displaying the health of each.
-Also, we should have a way to Weapons/Drive/Shields/Subsystems power
-management system, which allows the player to divert ship's reactor power
-to those systems, or have it balanced." Asked the same day, she chose:
-when the air goes the crew and passengers suffer and the pilot's suit keeps
-her alive; the console makes a field patch and a yard does the rest; power
-is pips; S hulls get a crawlspace behind the cockpit.
+Astra asked that flying in by hand without clearance make you a fugitive
+unless your ship has an atmosphere leak or some other failure of the life
+support subsystem. The failure could come from combat, or from a random
+micrometeoroid strike when running without shields; for that, they suggested a
+fair, rare percentage chance of a ship's system failing after a certain
+distance travelled. They also asked for life support to be built into the
+game, including a life support room with a console that displays the health of
+each of the ship's systems and can be used to repair them. Finally, they asked
+for a Weapons/Drive/Shields/Subsystems power management system, which lets the
+player divert the reactor's power to those systems or keep it balanced. Asked
+the same day, they chose: when the air goes the crew and passengers suffer and
+the pilot's suit keeps her alive; the console makes a field patch and a yard
+does the rest; power is pips; S hulls get a crawlspace behind the cockpit.
 
 - **Five ship's systems, each with a health** (`src/systems.js`, new):
   life support, reactor, drive, shield generator and weapons. A missing
@@ -3944,20 +3964,19 @@ is pips; S hulls get a crawlspace behind the cockpit.
   Shields and Subsystems, two each when balanced and four at most in one.
   **Shift+1 to Shift+4** push a pip into a channel (from spare power, or
   from the richest other channel), **Shift+5** balances, and the strip at
-  the bottom left of the flight HUD is clickable too. Astra's numbers,
-  given mid-build: "with power completely diverted to the weapons, it
-  should confer a 28% increase to damage to other ships hulls and shields,
-  the shield when maxed out confers a 28% increase to protection from enemy
-  fire, as well as an increase of up to 35% for the drive, and subsystems
-  get more efficient, turrets get more accurate by up to 28% if maxed out."
-  So a pip's worth runs 0.72 / 0.86 / 1 / 1.14 / 1.28 by count (none to
-  four). **Weapons** pips set the damage your guns and mass drivers do to
-  hulls and shields (+28% at four). **Shields** pips divide incoming fire
-  while the field is up (a hit lands as 1/1.28 of itself at four; with the
-  field down they protect nothing). **Subsystems** pips set the air
-  scrubbers, the speed of a field repair, and the turret's fire control:
-  it comes onto a target up to 28% faster and point defence is up to 28%
-  likelier to stop a seeker (the turret has never missed a ship, so
+  the bottom left of the flight HUD is clickable too. Astra set the numbers
+  mid-build: power completely diverted to the weapons should give a 28%
+  increase in damage to other ships' hulls and shields, the shields when maxed
+  out a 28% increase in protection from enemy fire, and the drive an increase
+  of up to 35%, while subsystems get more efficient and turrets get more
+  accurate by up to 28% if maxed out. So a pip's worth runs 0.72 / 0.86 / 1 /
+  1.14 / 1.28 by count (none to four). **Weapons** pips set the damage your
+  guns and mass drivers do to hulls and shields (+28% at four). **Shields**
+  pips divide incoming fire while the field is up (a hit lands as 1/1.28 of
+  itself at four; with the field down they protect nothing). **Subsystems**
+  pips set the air scrubbers, the speed of a field repair, and the turret's
+  fire control: it comes onto a target up to 28% faster and point defence is
+  up to 28% likelier to stop a seeker (the turret has never missed a ship, so
   accuracy has to mean those two). **Drive** pips set thrust (0.9 to 1.35)
   and cruise speed (0.7 to 1.35). Damage to the weapons system slows how
   fast the guns cycle; damage to the shield generator slows its regeneration
@@ -4053,7 +4072,13 @@ Saves are untouched.
 
 ### Added (2026-11-23, three missiles that fail in different ways)
 
-Astra: "these are missile upgrades. The hawk missile is heat seeker, one of these is a semi-active radar homing missile, and one is a dumbfire missile." This puts the three missiles in the entry below into `Combat.MISSILES`. Their parts said which was which: the Starling has no seeker at all, and the Kestrel has a radome and a datalink antenna. Asked, Astra made the Osprey an active radar homer, and chose that the Kestrel's launcher must hold the lock with the target within 60° of the nose.
+Astra identified the models as missile upgrades: the Hawk is a heat seeker,
+one is a semi-active radar homing missile, and one is a dumbfire missile. This
+puts the three missiles in the entry below into `Combat.MISSILES`. Their parts
+said which was which: the Starling has no seeker at all, and the Kestrel has a
+radome and a datalink antenna. Asked, Astra made the Osprey an active radar
+homer, and chose that the Kestrel's launcher must hold the lock with the
+target within 60° of the nose.
 
 | | price | rack | damage | guidance | sold where | what beats it |
 |---|---|---|---|---|---|---|
@@ -4090,7 +4115,8 @@ Astra: "these are missile upgrades. The hawk missile is heat seeker, one of thes
 
 ### Added (2026-11-22, live weather and a forecast on the planetary scanner)
 
-Astra: "weather data should be shown in the planetary scan view", meaning a live weather layer and a forecast.
+Astra asked for weather data to be shown in the planetary scan view, meaning a
+live weather layer and a forecast.
 
 - **A WEATHER layer** (button, or **W**). It shows the sky as it is now over the whole world. A sounder of any grade reads the disc it can see from orbit, so you don't have to fly it strip by strip; the CLIMATE layer is still the record you build up season by season. On the map:
   - **Cloud** in white, **fog and stratus** in a cold grey where no deck sits above them, and **rain** under the storms in the radar ramp, from green showers to magenta violent storms.
@@ -4110,7 +4136,9 @@ Astra: "weather data should be shown in the planetary scan view", meaning a live
 
 ### Changed (2026-11-22, a fifth of the hottest land is desert)
 
-Astra: deserts should be "about 20% of the planet's hottest" land, meaning a fifth of the land in the hottest temperature band (the band whose biomes are desert, savanna and rainforest). Cooler land stays as it was.
+Astra asked for deserts to cover about 20% of the planet's hottest land,
+meaning a fifth of the land in the hottest temperature band (the band whose
+biomes are desert, savanna and rainforest). Cooler land stays as it was.
 
 - **Before:** only 6.5% of the hot band's land was desert. Nearly all of it sits under the equatorial rain belt, so its median moisture was 0.94, and two fifths of it was at the 1.0 cap.
 - **Heat dries the ground.** Aridity depends on how much water the heat draws back out, not on rainfall alone. Hot land now loses moisture (`BIOME.hotDry` 0.60), ramped up from the hot band's edge (t = 5/6) to its top. The drying is applied before the cap, so the true rain belt, well over 1, stays rainforest. The CPU and the shader use the same expression.
@@ -4131,7 +4159,11 @@ Astra: deserts should be "about 20% of the planet's hottest" land, meaning a fif
 
 ### Changed (2026-11-22, the land's colours follow its climate)
 
-Astra: "Yes, tie them together." The biome's moisture used to be its own noise field, so it had nothing to do with where the rain falls: rainforest could sit in a dry belt and grassland under the rain belt. Measured across 76 terran and ocean worlds, the correlation between biome moisture and the climate's wetness was −0.03.
+Astra agreed that the land's colours and its climate should be tied together.
+The biome's moisture used to be its own noise field, so it had nothing to do
+with where the rain falls: rainforest could sit in a dry belt and grassland
+under the rain belt. Measured across 76 terran and ocean worlds, the
+correlation between biome moisture and the climate's wetness was −0.03.
 
 - **Moisture now follows the climate's year-round wetness:** the rain belt, the dry belts at about 30°, the storm tracks, the poles and rain shadows. Two thirds of the inland wet/dry comes from the climate (`climMix`) and a third from the old noise, so a continent still has its own wetter and drier country within a belt.
 - **The coast is only as wet as its climate:** a dry-belt shore is the Atacama or the Namib, not a mangrove (`coastClim`). Without this, coast-heavy terran worlds stayed green in the dry belts, because most of their land is coast.
@@ -4155,7 +4187,11 @@ Astra: "Yes, tie them together." The biome's moisture used to be its own noise f
 
 ### Changed (2026-11-22, weather that moves like weather: wind belts, cyclones and the day)
 
-Astra: "we can cheaply simulate and animate planetary weather more believably", and then all three of wind belts, cyclones and a daily cycle. Before this, the whole cloud deck turned as one shell, 2.6 times faster than the ground, and the shear between latitudes rocked back and forth instead of building. On an Earth-like world that read as a turntable.
+Astra pointed out that planetary weather could be simulated and animated more
+believably at little cost, and then chose all three of wind belts, cyclones
+and a daily cycle. Before this, the whole cloud deck turned as one shell, 2.6
+times faster than the ground, and the shear between latitudes rocked back and
+forth instead of building. On an Earth-like world that read as a turntable.
 
 - **Wind belts.** Cloud now moves by latitude: the trades carry it ◀ west in the tropics, the westerlies carry it ▶ east at 30–65°, and polar easterlies carry it west again round the poles. The speeds are about twenty times Earth's, so motion shows without a long time warp.
   - Measured on Mirven III with the field's slow walk held still: the 50° bands run east at about 11°/h and the tropics drift west.
@@ -4181,7 +4217,7 @@ Astra: "we can cheaply simulate and animate planetary weather more believably", 
 
 ### Changed (2026-11-22, the middle latitudes have seasons)
 
-Only the tropical rain belt used to move with the sun. The dry belts, storm tracks and polar edge stayed fixed, so on a tilted world the northern and southern summers looked the same poleward of about 25°, which is where most ports sit. Astra: "yeah go ahead".
+Only the tropical rain belt used to move with the sun. The dry belts, storm tracks and polar edge stayed fixed, so on a tilted world the northern and southern summers looked the same poleward of about 25°, which is where most ports sit. Astra said to go ahead.
 
 - The whole pattern now walks with the sun. The rain belt follows the sun's latitude at 0.65, as before. The dry belts, storm tracks and polar edge follow at 0.30 (`CL_BAND_FOLLOW`), which is about Earth's 5–10° for its tilt.
 - Mirven III (31° tilt): the northern storm track sits at 66°N in the northern summer and 47°N in the southern summer. The northern dry belt moves between 39° and 20°. Wet changes by 0.39 on average between those two seasons at 35–70°N, where it changed by 0 before.
@@ -4287,13 +4323,15 @@ foot, and they grow with the grade, from 0.74 x 1.08 x 0.70 m to
 
 ### Added (2026-11-23, the glow spills out, and the pit dressed)
 
-- **The glow spills out of the window.** Astra: *"the glow should spill out into the hallway in straight lines from where it starts."*
+- **The glow spills out of the window.** Astra asked for the glow to spill out
+  into the hallway in straight lines from where it starts.
   - The core's light leaves through the window, and the tunnel's port, in straight lines. What it lights in the room beyond is the wedge traced from the core through the opening's four edges.
   - On reactor control's far wall and side walls, its floor and ceiling, and the reactor tunnel's far wall, that's a straight-edged patch of blue, cut around the doorways.
   - The patch follows the reactor's power: strongest near the opening, fading with distance, dimmer after a scram.
   - It's drawn in the surface's own colour and takes the room's lighting, so a cold reactor leaves no visible edge.
   - It's traced from the core's centre, which keeps the edges sharp.
-- **The pit has texture.** Astra: *"the reactor room needs texture, the pit there would have more than flat matte walls around it."*
+- **The pit has texture.** Astra asked for texture in the reactor room, where
+  the pit would have more than flat matte walls around it.
   - **The liner:** stainless plates a metre square, their welds dark lines on the lit steel, across the tank's back, sides and floor. Not across the window or the port.
   - **Inside, dark against the glow:** a ladder down the back wall, and a spent-fuel rack on the floor behind the core, where it never blocks the view of the core.
   - **Outside, in the reactor room:** stiffening ribs on the tank, a flange around its rim, a hazard-striped kick plate at its foot, and two coolant pipes from its back to the aft bulkhead.
@@ -4302,7 +4340,10 @@ foot, and they grow with the grade, from 0.74 x 1.08 x 0.70 m to
 
 ### Changed (2026-11-23, the control rods, the reactor tunnel, and four layout faults)
 
-- **Control rods across the whole core.** Astra, looking at the Capital through the glass: *"the control rods are only at the top of the core"*. With every rod in a row along one edge, that edge of the core runs cold and the far side hot, so the neutron field is badly tilted.
+- **Control rods across the whole core.** Astra, looking at the Capital
+  through the glass, noticed that the control rods were only at the top of the
+  core. With every rod in a row along one edge, that edge of the core runs
+  cold and the far side hot, so the neutron field is badly tilted.
   - The rods now go in as a square lattice about 45 cm apart across the whole face they enter by: the front of a lying-down core, the top of a standing one. They reach to within an eighth of the core's edges, and there are at least 2 by 2.
   - The Capital's are 5 by 3, each from its own drive on a frame hung in the water between the core and the glass. The Kestrel's are 2 by 2, from the lid.
   - Over the window, a rod-position panel shows a lamp for each rod, laid out the same way.
@@ -4342,14 +4383,15 @@ foot, and they grow with the grade, from 0.74 x 1.08 x 0.70 m to
 
 ### Changed (2026-11-23, the reactor block: Astra's layout for the L hulls)
 
-Astra drew it: *"grow the hulls, put it in a like this space, split the reactor room in two so the crew can operate panels in the room for controlling the reactor."* The Kestrel, Cutter, Longhaul and Tanker now have her layout on their one deck:
+Astra drew it: grow the hulls, put the reactor in a space laid out as in the sketch, and split the reactor room in two so the crew can operate panels in the room for controlling the reactor. The Kestrel, Cutter, Longhaul and Tanker now have her layout on their one deck:
 
 - **From the bridge:** a side passage down the starboard side, a cross passage behind the bridge's solid aft wall, and the passage on aft to the hold.
 - **The reactor's compartment** is off the cross passage to starboard, in two rooms:
   - **Reactor control** forward, with the panel under the glass. The drive is run from here; it's where the engineers' rounds go.
   - **The reactor** aft, through a reactor door: standing on the merchant hulls, lying down with the rods in from the front on the Cutter.
 - **To port,** the airlock by the cross passage, then the bunks, with the medical cabinet in them (or, where the bunks were narrowed, a first-aid cabinet on the cross passage's forward wall). There's no separate engine room or medbay any more.
-- **Two layouts.** Asked whether the block beside the side passage is the bridge itself, Astra said *"have both layouts available"*:
+- **Two layouts.** Asked whether the block beside the side passage is the
+  bridge itself, Astra wanted both layouts available:
   - **A:** the block is the bridge; you go in through its starboard wall at the forward end, onto a landing clear of the stations.
   - **B:** an avionics bay is behind the bridge, and the side passage leads to the bridge's aft door.
   - Which one a ship has comes from her own seed, so a ship is always the same ship. Where B would cost her a room, she's laid out as A (the Cutter is always A).
@@ -4364,7 +4406,10 @@ Astra drew it: *"grow the hulls, put it in a like this space, split the reactor 
 
 ### Changed (2026-11-23, a damaged ship goes to general quarters by herself)
 
-- Astra: *"if the ship's hull is below 75% the ship automatically goes to GQ."* Below 75% hull a large ship is at general quarters whether or not anyone called it, so her Z fittings are dogged and her tram runs on battery. At 75% and above, GQ is the captain's to call.
+- Astra asked for a ship to go to GQ automatically if its hull is below 75%.
+  Below 75% hull a large ship is at general quarters whether or not anyone
+  called it, so her Z fittings are dogged and her tram runs on battery. At 75%
+  and above, GQ is the captain's to call.
 - It follows that the tram goes out below 40% hull whenever that happens, because a ship that damaged is always at GQ.
 - For now this lives in the deck rules (`NavalDeck.GQ_BELOW`, `condAt`), which decide crew routes and the developer panel's deck check. GQ as something you see aboard (the alarm, lamps, doors swinging shut) comes with stage 4.
 
@@ -4388,7 +4433,7 @@ Astra drew it: *"grow the hulls, put it in a like this space, split the reactor 
 
 ### Added (2026-11-23, decks for the large ships — stage 2, walk them)
 
-Astra: *"okay. let's build it."* The Capital, the Carrier, the Meridian and
+Astra said to build it. The Capital, the Carrier, the Meridian and
 the Leviathan now have the stage 1 layout aboard, and you can walk all of it.
 
 - **Her own airlock deck is unchanged:** the rooms at the foot of her tower,
@@ -4436,12 +4481,12 @@ reactor glass and fittings.
 
 ### Added (2026-11-23, decks for the large ships — stage 1, the layout)
 
-Astra: *"for the capital and carrier, use the precedent of US naval ships of
-the post WW2 era for the multi-deck layout. I want there to be multiple ways
-to connect up those decks and rooms"*, and *"all large size ships need
-multiple decks and different rooms, larger reactor rooms"*, the military
-reactor lying down with its rods fed from the front and a slab of glass
-holding back the water, *"so we can see the cherenkov glow."* The design is
+Astra asked for the Capital and the Carrier to follow the precedent of US
+naval ships of the post-WW2 era in their multi-deck layout, with multiple ways
+to connect the decks and rooms. They also asked for all large ships to have
+multiple decks, different rooms and larger reactor rooms, with the military
+reactor lying down, its rods fed from the front and a slab of glass holding
+back the water, so that the Cherenkov glow can be seen. The design is
 `claude/naval-decks.md`. This is its first stage: the layout as data, and
 the tests that hold it. **Nothing in the game reads it yet**, so no ship has
 changed inside; stages 2-3 put walls round it and let you walk it.
@@ -4475,11 +4520,11 @@ changed inside; stages 2-3 put walls round it and let you walk it.
   stay open, so every room is still reachable. Bow to stern on the
   Capital's 2nd deck goes up over the main deck instead.
 - **The tram at general quarters runs on battery, at half speed, and goes
-  out if the hull falls below 40 %** (Astra: *"the tram can run on a battery
-  system during GQ - half speed - it goes out if the ship's hull reaches
-  below 40%"*). Bow to stern on the 2nd deck: Capital 110 m at sea, 140 m
-  at GQ; Carrier 97 m and 138 m. With the tram out every room is still
-  reachable, by the ladders, scuttles and trunks.
+  out if the hull falls below 40 %** (Astra asked for the tram to be able to
+  run on a battery system during GQ, at half speed, and to go out if the
+  ship's hull falls below 40%). Bow to stern on the 2nd deck: Capital 110 m at
+  sea, 140 m at GQ; Carrier 97 m and 138 m. With the tram out every room is
+  still reachable, by the ladders, scuttles and trunks.
 - **Reactor rooms:** a compact core in a water jacket that is both coolant
   and shield; military cores (Capital, Carrier, Cutter, Navy and Syndicate
   Crawlers) lie down with rod drives on the forward face, civilian ones
@@ -4504,7 +4549,12 @@ opentype.js) and paste its output over MARK_W and MARK. The Aldrich file and
 its licence are in Claude outputs/fonts/. Saves are untouched.
 ### Changed (2026-11-22, a port's pit is cut through the world's own ground)
 
-Astra, for when ground ports are player-buildable: planets need "a texture for whatever is under the surface so we aren't building new ports in a hole that shows China on the bottom". The hole already had a bottom (the rock bowl under the street section) and walls (the beds), but every world's beds were the same two greys, so a pit on an iceball was lined with the same rock as one in a desert.
+Astra, for when ground ports are player-buildable, asked for planets to have a
+texture for whatever is under the surface, so that new ports are not built in
+a hole that shows China at the bottom. The hole already had a bottom (the rock
+bowl under the street section) and walls (the beds), but every world's beds
+were the same two greys, so a pit on an iceball was lined with the same rock
+as one in a desert.
 
 - **The beds and the bowl are now the world's own top layer** (`Render.groundRock`, read from `Interior.of`):
 
@@ -4533,7 +4583,12 @@ Astra, for when ground ports are player-buildable: planets need "a texture for w
 
 ### Added (2026-11-22, vapour off the tips and over the hull)
 
-Astra, on the cloud work: "if this works, we might be able to do some contrails on ship leading tips / edges for control surfaces in atmosphere." This is the vapour a lifting body pulls out of wet air, not an engine contrail. Lift is low pressure, low pressure is cold, and cold wet air condenses: in the cores of the vortices off the tips, and in a sheet over the lifting side in a hard pull.
+Astra suggested that if the cloud work succeeded, it might allow some
+contrails in atmosphere on ships' leading tips and the edges of their control
+surfaces. This is the vapour a lifting body pulls out of wet air, not an
+engine contrail. Lift is low pressure, low pressure is cold, and cold wet air
+condenses: in the cores of the vortices off the tips, and in a sheet over the
+lifting side in a hard pull.
 
 - **It follows the pull and the wet** (`Weather.vapourOf`):
   - The pull is what the hull feels across the airflow, in g. For your ship that's the felt acceleration. For an NPC it's her velocity change less gravity, smoothed over a third of a second.
@@ -4552,7 +4607,12 @@ Astra, on the cloud work: "if this works, we might be able to do some contrails 
 
 ### Changed (2026-11-22, clouds with a body: lit tops, and a storm you descend through)
 
-Astra asked for clouds that feel volumetric: "the sun properly lighting the tops of them", and "if you go down through a storm, that should be obvious in the weather changing and the view going from clear to reduced visibility as the density of the cloud increases", in layers from the highest cloud down to nearly sea level, cheap enough for the RX 540. Real raymarched volumes are not affordable on that card, so this fakes the parts the eye reads.
+Astra asked for clouds that feel volumetric, with the sun properly lighting
+their tops. Going down through a storm should be obvious from the weather
+changing and the view going from clear to reduced visibility as the cloud
+grows denser, in layers from the highest cloud down to nearly sea level, cheap
+enough for the RX 540. Real raymarched volumes are not affordable on that
+card, so this fakes the parts the eye reads.
 
 - **From orbit, the deck has relief.** One extra look at the cloud field, a short step toward the sun, tells each point whether it is a top or sunward face (lit) or a far flank (in its own shadow). The step shrinks with the sun overhead, so noon lights a deck evenly and a low sun rakes it.
   - **Storm towers** take that shading harder than the ordinary deck, because they stand far above it.
@@ -4586,7 +4646,11 @@ Cost, measured on the RX 540 with a cloudy disc filling the glass (5-second aver
 
 ### Changed (2026-11-22, the weather has a climate)
 
-Astra asked: "weather patterns are modeled, or just faked?" They were faked: one noise field, cut at one level per world, so a desert coast was as likely to be overcast as an ocean. She wants them modelled because the data is to be sold to the planners of new stations. This is slice 1 of that plan (claude/climate-and-met-data.md): the model.
+Astra asked whether weather patterns were modelled or just faked. They were
+faked: one noise field, cut at one level per world, so a desert coast was as
+likely to be overcast as an ocean. Astra wants them modelled because the data
+is to be sold to the planners of new stations. This is slice 1 of that plan
+(claude/climate-and-met-data.md): the model.
 
 - **The cut now depends on where you are**, by a planet's general circulation (`Weather.climateWet`, every number in `Weather.K` as `CL_*`):
   - **The rain belt** sits under the sun and follows it north and south with the seasons, part of the way.
@@ -4631,7 +4695,11 @@ weather.test.js: its source check of main.js's `Weather.overhead` call now expec
 
 ### Fixed (2026-11-22, ice caps on the surface map read as untextured)
 
-Astra: "the ice caps read as untextured." The planet picture gets its texture from the sun across the relief and from ground-detail mottling, and a flat map has neither, so a cap came out as one flat white. Worse, the relief the map did have was only applied to dry land, and a polar cap on a wet world is nearly all sea underneath, so the cap had no texture at all.
+Astra reported that the ice caps read as untextured. The planet picture gets
+its texture from the sun across the relief and from ground-detail mottling,
+and a flat map has neither, so a cap came out as one flat white. Worse, the
+relief the map did have was only applied to dry land, and a polar cap on a wet
+world is nearly all sea underneath, so the cap had no texture at all.
 
 `Survey.surfaceMap` now adds two terms from the same elevation field the planet is painted from:
 - **Hillshade:** the slope toward a light from the north-west, from the field a quarter-cell east and north of each cell's centre, within ±25%.
@@ -4643,7 +4711,7 @@ Pack ice over a sea now counts as ground for this, so it gets the texture too. L
 
 ### Added (2026-11-22, the scanner map on a globe)
 
-Astra: "can we wrap the gridmap onto a globe?"
+Astra asked whether the grid map could be wrapped onto a globe.
 
 - **A GLOBE / FLAT button** sits in the scanner's top row, after INTERIOR, and O does the same. It works on the RESOURCES, MAGNETIC and BOTH layers; GRAVITY and INTERIOR are cuts and stay as they are. It starts FLAT.
 - **Everything on the map is on the globe.** The flat map is drawn whole at 1x into an offscreen texture (4 px a cell), with the readouts, surface, graticule, deposit glyphs, magnetic rings, field lines, drones, outposts, digs, ground track and ship. That texture is then wrapped onto a sphere, so the globe can never show something the map doesn't, or miss something it does.
@@ -4799,7 +4867,8 @@ The plan's slice 2 (claude/planetary-interiors.md). Astra's decision 3: buried i
 
 ### Added (2026-11-22, the ship scanning you is highlighted)
 
-Astra: "when scanned by another ship, like a warden, that ship should be highlighted."
+Astra asked that when another ship, such as a warden, scans you, that ship be
+highlighted.
 
 - **On the glass.** A patrol coming in to scan you (in inspect, not yet done, within 300 km), or a warship that has ordered you to heave to, is boxed in amber with a second set of brackets outside the first that pulse. Its label reads "SCANNING YOU · interceptor · 41.95 km". Amber because it is neither friendly green nor hostile red: it is the one ship looking at you.
 - **In the contacts panel** it reads SCANNING YOU, or HEAVE TO ORDERED, in amber.
@@ -4814,10 +4883,12 @@ Astra: "when scanned by another ship, like a warden, that ship should be highlig
 ### Added (2026-11-22, ship AI slice 5: navy and Syndicate doctrine)
 
 claude/ship-ai-profiles.md section 7, item 5. Astra's calls:
-- protection: "both", live near you and in the prices and gossip;
+- protection: both, live near you and in the prices and gossip;
 - escorts: heavies ride with runners, and the navy escorts liners;
-- grudges: "a hit squad comes";
-- the navy at a hit platform: "subdue and question anyone near the platform who could've done it. They will attempt to disable, but they will not hesitate to escalate their use of force if resisted."
+- grudges: a hit squad comes;
+- the navy at a hit platform: subdue and question anyone near the platform who
+  could have done it. They will attempt to disable, but will not hesitate to
+  escalate their use of force if resisted.
 
 **Escorts** (`generate.js buildEscorts`, its own seeded stream, so nothing else in a system moves):
 - **Runners.** A Syndicate runner working a lawful fence takes a heavy with her 15% of the time in a clean system, up to 40% in a crooked one.
@@ -4870,7 +4941,12 @@ claude/ship-ai-profiles.md section 7, item 5. Astra's calls:
 
 ### Added (2026-11-22, planetary interiors slice 1: one interior per world, data only)
 
-Astra brought the plan (project doc claude/planetary-interiors.md): "make the magnetic field of a surveyed planet correspond to the rest of the planet's features." Until now gravity knew a core and the magnetometer knew a dipole, and the two had never been introduced. Slice 1 builds the one interior that every instrument will read. **Nothing reads it yet, so nothing in play changes.**
+Astra brought the plan (project doc claude/planetary-interiors.md), asking for
+the magnetic field of a surveyed planet to correspond to the rest of the
+planet's features. Until now gravity knew a core and the magnetometer knew a
+dipole, and the two had never been introduced. Slice 1 builds the one interior
+that every instrument will read. **Nothing reads it yet, so nothing in play
+changes.**
 
 **Decided with Astra today:**
 - The field follows the interior: the dipole is rebuilt from the core in slice 6.
@@ -4928,7 +5004,12 @@ packed (12), packed-browser (16), survey (44), gravity (44), magnetometer (21), 
 
 ### Changed (2026-11-22, no name over a name: ship labels and the contacts panel keep clear)
 
-Astra: "build the no overlap rule in." The no-overlap rule the dashboard screens and panels already follow now covers the names on the glass and the contacts panel too. The screenshots showed three problems: two ships 20 px apart printing their names through each other ("Warden 15 / interceptor" through "Tallow Lighter / shuttle"), a cop's name written across the speed readout, and the CONTACTS box sitting on the heading tape.
+Astra asked for the no-overlap rule to be built in. The no-overlap rule the
+dashboard screens and panels already follow now covers the names on the glass
+and the contacts panel too. The screenshots showed three problems: two ships
+20 px apart printing their names through each other ("Warden 15 / interceptor"
+through "Tallow Lighter / shuttle"), a cop's name written across the speed
+readout, and the CONTACTS box sitting on the heading tape.
 
 **Ship and target names** (`Render.queueHoloTarget`, `drawHoloTargets`, `placeHoloLabels`):
 - **Placed together.** The boxed targets (nav lock, dock target, every ship awake) are queued for the frame and placed in one pass. Hostile ships go first, so they keep the spot beside their own box.
@@ -4978,7 +5059,10 @@ The fourth slice of the ship AI (claude/ship-ai-profiles.md §3 and §7 item 4).
 
 ### Added (2026-11-22, ships on the lanes, and working ships in the outer system)
 
-Astra: "We need more ships running around in general." Asked where it felt empty, she said on the lanes and in the outer system. For the lanes she chose both streams and passers-by, and for the outer system all four trades: ice haulers, prospectors, gas-giant skimmers and survey ships.
+Astra asked for more ships running around in general. Asked where it felt
+empty, they said on the lanes and in the outer system. For the lanes they
+chose both streams and passers-by, and for the outer system all four trades:
+ice haulers, prospectors, gas-giant skimmers and survey ships.
 
 **Why the lanes were empty.** Measured over 15 kawartha systems: about 173 ships fly in each system at any moment, and about 39 of them are out between worlds. But 89% of those had nobody else within a million km. That's because every route takes its own path between the worlds, so it's not a shortage of routes. Ordinary routes would take about 50 times the traffic to fill the gap, and every one would book berths and move markets.
 
@@ -5015,7 +5099,9 @@ Astra: "We need more ships running around in general." Asked where it felt empty
 
 ### Added (2026-11-22, traders who turn pirate when a fortune passes)
 
-Astra: "is there a way for a non-pirate NPC to turn pirate if a juicy enough target passes?" She chose armed traders and Syndicate runners, and that a trader who turns goes back to her lane afterwards, marked.
+Astra asked whether a non-pirate NPC could turn pirate if a tempting
+enough target passes. They chose armed traders and Syndicate runners, and that a
+trader who turns goes back to her lane afterwards, marked.
 
 **Who can be tempted** (`ShipAI.temptation`):
 - **Traders** only if they're armed, bent (probity under 0.4) and greedy (0.5 or more). An honest captain never turns, however rich the ship beside her. The lower her probity, the less it takes.
@@ -5038,7 +5124,9 @@ Astra: "is there a way for a non-pirate NPC to turn pirate if a juicy enough tar
 
 ### Changed (2026-11-22, outlaw numbers follow corruption; Syndicate and raiders named apart)
 
-Astra: "Syndicate ships should have a different name list. Pirate or syndicate presence should go up with the corruption level in a system, yes, but they shouldn't be a majority of most civilized places."
+Astra asked for Syndicate ships to have a different name list. They agreed
+that pirate or Syndicate presence should rise with a system's corruption
+level, but asked that such ships not be a majority in most civilized places.
 
 **How many raiders** (`Gen.pirateRange`, from the system's corruption). Every system used to get 1 to 4 whatever its government (2.3 on average in clean systems, 2.9 in crooked ones).
 
@@ -5079,7 +5167,10 @@ The third slice of the ship AI (claude/ship-ai-profiles.md §7 item 3). Freighte
 
 ### Added (2026-11-22, ship AI slice 2: flights and moods)
 
-The second slice of the ship AI (claude/ship-ai-profiles.md §4 and §7). Astra: loyalty "isn't in relation to the player, but to the 'flight leader' of the group", and "all syndicate ships will have loyal for one another."
+The second slice of the ship AI (claude/ship-ai-profiles.md §4 and §7). Astra
+specified that loyalty is not in relation to the player but to the flight
+leader of the group, and that all Syndicate ships will be loyal to one
+another.
 
 **Flights** (`ShipAI.formFlights`). Ships of one organisation, lifted near you and within 300 km of each other (chained ship to ship), fly as one flight. The flights are re-formed every 2 s. The organisations:
 - **Navy, per faction**, including the tenders that ride a capital.
@@ -5148,7 +5239,9 @@ shipai, aggression, combat, band, rendezvous, hunters, captains, rescue and the 
 
 ### Changed (2026-11-22, no panel overlaps another; the pilot's chair you can see)
 
-Astra: "can you make a rule so no panel overlaps another, even if it means moving it up (if it's moved off the 'dashboard' then it's on a support, on a wall, etc." And: "We want the seat to be visible."
+Astra asked for a rule that no panel overlaps another, even if that means
+moving one up; a panel moved off the dashboard then goes on a support, on a
+wall and so on. They also asked for the seat to be visible.
 
 **The cockpit screens** (`Render.mfdLayout`, NO PANEL OVERLAPS ANOTHER):
 - **Where the old check stopped.** The old check held the three dash screens apart only in the cabin every ship had. A fit's cabin moves them: spread wide, stood up high, or seated to one side. Fit C's instrument stack put them 6–9 px apart on every hull, against the 8 px at 1280 wide the suite asks for. Its housings were nearly touching.
@@ -5184,7 +5277,10 @@ Run with the rule switched off, the screen check fails on fit C, so it does catc
 
 ### Changed (2026-11-22, two abreast: the helm moves with the seat, and the co-pilot gets a chair)
 
-Astra: "the player doesn't have to be centered in every ship; some of the bigger ones can have two seats, like an airplane." The cockpit view already sat you on the left of two in a large hull's fit B. Walking the deck didn't match: the helm chair was still in the middle.
+Astra pointed out that the player need not be centred in every ship, and that
+some of the bigger ones can have two seats, like an airplane. The cockpit view
+already sat you on the left of two in a large hull's fit B. Walking the deck
+didn't match: the helm chair was still in the middle.
 
 - **Your chair is where the seat view puts you** (`shipdeck.js` TWO ABREAST). On an L/XL hull with cockpit fit B, the deck plan puts your chair at the cabin's seat. `Render.shipInterior` passes it in as `seatX`, and this is checked to match the camera exactly. Standing up puts you behind your own chair, and E there sits you back down in it.
 - **The co-pilot's chair** is your chair's twin, mirrored across the centre line. There is no aisle between them: like a real flight deck, you get in and out from behind.
@@ -5217,7 +5313,15 @@ Astra asked for the HUD to be centred on the cockpit glass, not the player's vie
 
 ### Added (2026-11-21, the trade panel prices your run; cabins vary by seat, console and canopy)
 
-Astra: "I'd appreciate more variety with the location of the pilot's seat and the MFD panels, and some cockpit variants can have different HUD colors and characteristics, but all should be bright enough to provide good contrast. Use icons for trade. Trade HUD should show the cargo in your hull, how much you'll make or lose taking it to your destination in either bright green or bright red, fading through orange and yellow for deals which are less and less bad." And: "Changing the canopy shape is also permitted. It doesn't have to match the exterior, I can alter those models later as long as you give me the parameters."
+Astra asked for more variety in the location of the pilot's seat and the MFD
+panels. Some cockpit variants can have different HUD colors and
+characteristics, but all should be bright enough to provide good contrast.
+They asked for icons for trade, and for a trade HUD that shows the cargo in
+your hull and how much you will make or lose by taking it to your destination,
+in bright green or bright red, fading through orange and yellow for deals that
+are less and less bad. They also permitted changes to the canopy shape: it
+does not have to match the exterior, as they can alter those models later if
+given the parameters.
 
 - **What your cargo cost you is now kept** (`Economy.costBuy` / `costSell` / `costOf`). It was designed after the 2026-09-08 play report and never built.
   - Per commodity, it stores the credits paid and the tonnes they paid for. Buying adds to both; selling takes its share of both, so the average stands.
@@ -5245,7 +5349,16 @@ Astra: "I'd appreciate more variety with the location of the pilot's seat and th
 
 ### Changed (2026-11-21, cockpits: chosen at the yard, framed in metal, and a panel for what the ship is for)
 
-Astra, after the first gallery: "I'm going to ask that you don't use flat rectangles in the player's visual field. Maybe what's missing is textures on the interior of the cockpit edges? I like the variation in HUD. The different cockpits should be available when purchasing a ship. Maybe you can make different interfaces for each ship type? Like a fighter shows missiles and guns selected, a freighter shows the current prices of your cargo at your selected destination, that sort of thing?" Her choices, asked: struts *and* textured edges; free choice at purchase, with a refit at shipyards later; the hull's role sets the panel, and fitted gear adds to it; all four role panels.
+Astra, after the first gallery, asked for no flat rectangles in the player's
+visual field, and suggested that what was missing might be textures on the
+interior of the cockpit edges. They liked the variation in the HUD, and asked
+for the different cockpits to be available when purchasing a ship. They also
+suggested a different interface for each ship type: a fighter showing the
+missiles and guns selected, a freighter showing the current prices of its
+cargo at the selected destination, and so on. Their choices, asked: struts
+*and* textured edges; free choice at purchase, with a refit at shipyards
+later; the hull's role sets the panel, and fitted gear adds to it; all four
+role panels.
 
 - **No flat shapes in the view.** The corner plates, the short posts and the fighter's combiner glass are gone.
   - **Every pane's edge is now a reveal.** That is the frame's inner face running from the glass back toward the pilot, so it foreshortens as you turn your head. It is lit from above (the sill catches the light, the header is in shadow), with a seal line at the glass and bolts along it. Bolts are sized by distance.
@@ -5269,7 +5382,7 @@ Astra, after the first gallery: "I'm going to ask that you don't use flat rectan
 
 ### Changed (2026-11-21, every hull its own cockpit look — candidates)
 
-Astra, looking at three cockpits: "some of these angled things are just floating in space on models where the glass is further out from the pilot's seat … can you re-design the interiors so that each one has a unique HUD layout and placement of cockpit visual details? Give me a few examples for each one and I'll tell you which is the best."
+Looking at three cockpits, Astra reported that some of the angled pieces were floating in space on models where the glass is further out from the pilot's seat. They asked for redesigned interiors, each with a unique HUD layout and placement of cockpit visual details, and a few examples for each to pick the best from.
 
 - **The floating corner pieces, fixed.** The corner gussets and centre mullion were drawn at fixed numbers from before the windscreen grew, always 1.2 m out. On hulls whose glass sits further out, or is bigger (every bubble canopy), they hung in the air in front of it. Everything on the windscreen is now built from that hull's own outline: its corners, its chamfers, and its own distance from the eye (`drawCanopyFurniture`).
 - **A look per hull, three candidates each** (`Render.HULL_LOOKS`, A/B/C, 69 in all). A look has two halves:
@@ -5283,8 +5396,8 @@ Astra, looking at three cockpits: "some of these angled things are just floating
 
 ### Fixed (2026-11-21, the bug hunt: where the new systems meet)
 
-Astra: *"before I do that I want you to embark once more on the great bug
-hunt"*. It covers everything since the last hunt (Nov 14–15), looking at
+Before going further, Astra asked for one more round of the great bug hunt. It
+covers everything since the last hunt (Nov 14–15), looking at
 the seams between systems. Each system's own suite was green; all five
 bugs were where two of them meet. Each was measured before it was fixed,
 and `test/seams.test.js` pins it. Every check in that file was run with
@@ -5464,7 +5577,7 @@ inbound passengers from the rest of the system and from other stars."
 
 ### Added (2026-11-20, more than one sun, and a giant over a living moon)
 
-Astra: *"yeah, add both changes please"*. That means binary stars (stage 3
+Astra asked for both changes. That means binary stars (stage 3
 of `claude/stars-and-systems-plan.md`), and a postcard world: a habitable
 moon with a giant filling its sky.
 
@@ -5570,10 +5683,10 @@ saves carry on. This was checked body by body, 0 moved of 1,529, by
 
 ### Added (2026-11-20, worlds worth visiting, slice 1: appeal, and ferries that carry people)
 
-Astra, 2026-10-17: *"HZ worlds, especially worlds which have nice weather
-and a good view have more passenger destinations ... This also gives the
-shuttle a purpose."* The next stage after mining (`claude/after-mining-roadmap.md`
-item 8). New file `src/appeal.js`.
+On 2026-10-17 Astra asked for HZ worlds, especially those with nice weather
+and a good view, to have more passenger destinations, which also gives the
+shuttle a purpose. The next stage after mining
+(`claude/after-mining-roadmap.md` item 8). New file `src/appeal.js`.
 
 - **Every world with air gets an appeal score from 0 to 1**, banded as
   postcard, pleasant, livable or harsh. It is built from three parts:
@@ -5627,9 +5740,9 @@ item 8). New file `src/appeal.js`.
 
 ### Added (2026-11-20, hold into a hardpoint)
 
-Astra: *"adding another gun hardpoint in exchange for cargo space?"* I asked
-four questions and she chose: a flat cost by hull size, up to two per hull,
-both a registered and a concealed kind, and shuttles allowed too.
+Astra asked about adding another gun hardpoint in exchange for cargo space. I
+asked four questions and they chose: a flat cost by hull size, up to two per
+hull, both a registered and a concealed kind, and shuttles allowed too.
 
 - **What a conversion is.** It is one more hardpoint, added after the
   hull's own, so nothing already fitted moves. In exchange it takes a fixed
@@ -5710,12 +5823,12 @@ numbers that later decisions will read. New file `src/shipai.js`.
   - Measured on police: almost none bent at corruption 15, 37% bent at
     80. The design's first figure (a pull of 0.5) bent only 10% in a
     bought system, so the police pull is 1.0.
-  - Astra on the Navy: *"A few."* 4 of 43 navy captains are bent.
+  - For the Navy, Astra asked for a few. 4 of 43 navy captains are bent.
   - A pirate's code doesn't move with the system, because pirates answer
     to no institution.
-- **Cohesion** is how firmly a captain holds to her flight leader. Astra:
-  loyalty *"isn't in relation to the player, but to the 'flight leader'
-  of the group"*. Syndicate and navy captains hold together; pirates and
+- **Cohesion** is how firmly a captain holds to her flight leader. Astra
+  specified that loyalty is not to the player but to the flight leader of the
+  group. Syndicate and navy captains hold together; pirates and
   traders less so. Flights themselves are slice 2.
 - **The dials are not shown anywhere.** Astra agreed you learn a captain
   from her tells, the dock talk and what she does.
@@ -5729,20 +5842,20 @@ numbers that later decisions will read. New file `src/shipai.js`.
   ship to carry it. A port cut off by a dark relay (an island) does not
   get it. In the test system all 10 linked ports heard inside 10
   minutes, and the island only heard 38.8 hours later.
-- **The relay network has a hop limit, so hubs matter.** Astra: *"hop
-  limit to enforce the development of hub systems."*
+- **The relay network has a hop limit, so hubs matter.** Astra asked for a hop
+  limit, to enforce the development of hub systems.
   - A signal can make 3 relay hops (`SAT_HOPS`) from a hub before it
     stops. Each com-sat of yours that is live is a hub, and the count
     starts again there.
   - One hub reaches 25 of the 54 stars in the test galaxy; a second hub
     raises that to 27. Where you put a hub now decides what your news
     can reach.
-- **The canopy glass is lighter.** Astra: *"glass tint is too dark."*
-  The tint is cut by more than half (alpha 0.055 → 0.025), and so is the
+- **The canopy glass is lighter.** Astra reported that the glass tint was too
+  dark. The tint is cut by more than half (alpha 0.055 → 0.025), and so is the
   dark vignette at the edges (0.42 → 0.16). A ship 80 m off the nose now
   reads clearly through it.
-- **Cockpit mouselook is quicker and smoother.** Astra: *"cockpit
-  mouselook is sluggish."*
+- **Cockpit mouselook is quicker and smoother.** Astra reported that cockpit
+  mouselook was sluggish.
   - The look rate is up to 0.0062 radians a pixel.
   - Right-Alt free look in the cockpit now captures the pointer and
     reads raw mouse movement. It used to read the cursor's position,
@@ -5750,8 +5863,8 @@ numbers that later decisions will read. New file `src/shipai.js`.
   - Frame rate was measured first and was not the cause: 55 fps in open
     space at Mirven.
 - **Platform marks sit to the left of their station's name on the F2
-  map.** Astra: *"put icons to the left of the station's name."* Each
-  mark steps 11 px further out, so a pair reads as a pair.
+  map.** Astra asked for the icons to go to the left of the station's name.
+  Each mark steps 11 px further out, so a pair reads as a pair.
 - **The start's "Docked at Threshold Dock" line is cleared once you are
   not docked there.** The probe that showed it: launch, and the message
   is gone.
@@ -5765,9 +5878,9 @@ numbers that later decisions will read. New file `src/shipai.js`.
 
 ### Added (2026-11-20, com-sats slice 4: armed defence platforms)
 
-Astra, 2026-11-19: *"a mil-sat is just an armed defense platform. We'll
-have those in high-authority systems and along the border with no-man's
-land."* New file `src/milsats.js`.
+On 2026-11-19 Astra defined a mil-sat as simply an armed defence platform, to
+be found in high-authority systems and along the border with no-man's land.
+New file `src/milsats.js`.
 
 - **Where they are.** I measured 120 claimed systems before setting any
   threshold (`tools/diag-milsats.js`).
@@ -5778,9 +5891,9 @@ land."* New file `src/milsats.js`.
   - None in pirate or Syndicate holds. About a quarter of claimed systems
     have platforms; Mirven, where you start, does not (Noolm does).
 - **What they are.** A pair to each civilian orbital port, at most six
-  to a system, owned by the system's power. Astra, 2026-11-20: *"a pair
-  of them that guard the most probable insertion trajectories toward
-  that station."*
+  to a system, owned by the system's power. On 2026-11-20 Astra asked for a
+  pair of them to guard the most probable insertion trajectories toward the
+  station.
   - The corridors are measured, not guessed. Every scheduled arrival's
     last approach (the final 4% of the leg) is taken in the station's
     own orbital frame, the directions are clustered, and the two
@@ -5823,9 +5936,9 @@ land."* New file `src/milsats.js`.
 
 ### Added (2026-11-20, weapon hits leave hot metal and wounds)
 
-Astra: *"heated metal from weapon fire striking a station or ship, as well
-as damage decals which show a glowing, arcing interior, or which show gas
-venting from the ship's interior."* New file `src/scars.js`.
+Astra asked for heated metal where weapon fire strikes a station or ship, and
+for damage decals that show a glowing, arcing interior or gas venting from
+inside the ship. New file `src/scars.js`.
 
 - **Hot metal.** Every hit that gets through a shield leaves a spot on the
   hull, in the hull's own frame, that glows and cools over about twenty
@@ -5860,9 +5973,9 @@ venting from the ship's interior."* New file `src/scars.js`.
 
 ### Added (2026-11-20, com-sats slice 3: islands felt everywhere)
 
-Astra, 2026-11-19: knocking a relay out *"turns a station into an island
-which gets its news by courier."* Until now an island was only a word on
-the COMMS page. Now it changes what you can see and what work there is.
+By Astra's decision of 2026-11-19, knocking a relay out turns a station into
+an island that gets its news by courier. Until now an island was only a word
+on the COMMS page. Now it changes what you can see and what work there is.
 
 - **An island's prices are courier-old** (`Comsats.seenAt`).
   - Seen from anywhere else, an island's market is as the last ship out
@@ -5911,14 +6024,12 @@ the COMMS page. Now it changes what you can see and what work there is.
 
 ### Added (2026-11-20, drawn icons for what things are; relays in space and on the map; the RELAY panel)
 
-Astra: relays and sats should be *"both models in space as well as on the
-map."* She asked for *"another panel selectable for the MFDs which tells
-you which sat you're connected to, and shows which links are up"*, and
-for *"small icons which indicate this information without using ascii
-characters."* Also: *"icons for the comms menu and the nav menu which
-shows what is a spaceport and what is a ship and what is a pirate ship
-and what is a planetary starport or a mining facility, or navy, or
-syndicate."*
+Astra asked for relays and sats to be both models in space and marks on the
+map; for another selectable MFD panel that tells you which sat you are
+connected to and shows which links are up; and for small icons that give this
+information without ASCII characters. They also asked for icons in the comms
+and nav menus that show what is a spaceport, a ship, a pirate ship, a
+planetary starport or a mining facility, and what is navy or Syndicate.
 
 - **New code: `src/icons.js`.** It is one set of small drawn shapes, in
   the row's own colour, so the colour still says whose a thing is and the
@@ -5989,8 +6100,8 @@ syndicate."*
 ### Added (2026-11-20, com-sats, slice 2: RTGs, dark relays, a broken chain, RTG fuel)
 
 Astra, 2026-11-19: mil-sats and com-sats burn one fuel, refined out of
-the mildrive's waste. Her correction on 2026-11-20: *"a break in the
-relay chain turns the chain into two chains which can be re-connected."*
+the mildrive's waste. Their correction on 2026-11-20: a break in the relay
+chain splits it into two chains, which can be reconnected.
 
 - **RTG fuel.**
   - It is a new good (`rtgfuel`, base 1,400 cr/t) and it is legal. Fissiles
@@ -6056,12 +6167,11 @@ relay chain turns the chain into two chains which can be re-connected."*
 
 ### Added (2026-11-20, com-sats, slice 1: the relay network and your own com-sat)
 
-Astra, 2026-11-19: *"you can own a com-sat, keeps you updated with trade
-prices along the comsat's line of sight, basically, even across
-systems."* A dead relay *"turns a station into an island which gets its
-news by courier."* She agreed the model the same day: a chain of relays,
-8 ly a hop, an hour a hop, in two layers. The public network is the
-stations'; your com-sat is your terminal into it.
+Astra, 2026-11-19: you can own a com-sat, and it keeps you updated with trade
+prices along its line of sight, even across systems. A dead relay turns a
+station into an island that gets its news by courier. They agreed the model
+the same day: a chain of relays, 8 ly a hop, an hour a hop, in two layers. The
+public network is the stations'; your com-sat is your terminal into it.
 
 - **New code: `src/comsats.js`.**
 - **The public relays.**
@@ -6113,11 +6223,11 @@ stations'; your com-sat is your terminal into it.
 
 ### Added (2026-11-19, the world's own drilling teams: new ground ports on a dated schedule)
 
-Astra, 2026-10-17: drilling teams work for "both" the player and the world;
-"there can and should be more than one land port per world sometimes";
-and the dig is mission content ("3 and 4 are good": ferry the crew, supply
-the dig). This is the world's side. The player's side is the drilling
-team at your outpost.
+Astra, 2026-10-17: drilling teams work for both the player and the world;
+there can and should sometimes be more than one land port per world;
+and the dig is mission content (of the options, 3 and 4 were approved: ferry
+the crew, supply the dig). This is the world's side. The player's side is the
+drilling team at your outpost.
 
 - **New code: `src/digs.js`.** Each star has its own schedule of NPC
   digs, built from its own seeded stream (`digs|<star>`) and the system
@@ -6162,8 +6272,8 @@ team at your outpost.
 
 ### Added (2026-11-19, drilling teams: an outpost dug out into a port of yours)
 
-Astra: "Drilling teams are engineers that can be ordered to work on the
-surface at an outpost." What they do there was agreed on 2026-10-17: dig
+Astra specified that drilling teams are engineers who can be ordered to work
+on the surface at an outpost. What they do there was agreed on 2026-10-17: dig
 the outpost out into a ground port of your own.
 
 - **Setting them down.** Land at your standing outpost, pin its cell on
@@ -6208,7 +6318,7 @@ the outpost out into a ground port of your own.
 
 The first cut charged 60,000 cr up front for "the dig's supplies". Astra
 left the choice between that and hauled tonnage to Claude, and Claude chose
-hauled tonnage. Supplying your own holdings is one of the three loops she
+hauled tonnage. Supplying your own holdings is one of the three loops they
 asked for (2026-10-18), and the dig is the first holding that needs
 supplying.
 
@@ -6243,9 +6353,9 @@ supplying.
 
 ### Fixed (2026-11-19, the planetary scanner's marks are legible over every colour)
 
-Astra: "on the scanner display the selected point, the grid lines and the
-font need to be dynamically chosen to be visible on the scanner display in
-any of the colors it uses. They aren't, currently."
+Astra reported that the selected point, the grid lines and the font on the
+scanner display were not visible against every colour it uses, and asked for
+them to be chosen dynamically so that they always are.
 
 - Rather than pick a colour per pixel underneath, every mark is now drawn
   twice: a dark halo first, then the coloured stroke on top
@@ -6263,9 +6373,8 @@ any of the colors it uses. They aren't, currently."
 
 ### Added (2026-11-19, saves to and from a file; a mining test save)
 
-Astra asked for a save "with a ship that has all the right gear, crew and
-another ship for sending my engineers down to the planet to test the
-mining stuff with".
+Astra asked for a save to test mining with: a ship that has all the right gear
+and crew, and another ship for sending the engineers down to the planet.
 
 - **Export and import.** On the pause menu's save page, **X** writes the
   highlighted slot to `manifest-<label>.json`. On the load page, **I**
@@ -6358,9 +6467,9 @@ patch number is 1.5.2. Polytope names since 1.4.0 (src/release.js).
 
 ### Added (2026-11-19, outposts, built by your drones)
 
-Astra: "Outposts are constructed by mining drones." The first piece of
-mining's last stage that was still missing; the order of the rest is in
-the project doc `claude/after-mining-roadmap.md`.
+Astra specified that outposts are constructed by mining drones. The first
+piece of mining's last stage that was still missing; the order of the rest is
+in the project doc `claude/after-mining-roadmap.md`.
 
 - **What it takes:**
   - two of your drones on a live claim;
@@ -6391,7 +6500,7 @@ the project doc `claude/after-mining-roadmap.md`.
 
 ### Added (2026-11-19, the fixer's business, and a noticeboard)
 
-Slice 2 of the engaging-stations plan. Astra: "let's keep going".
+Slice 2 of the engaging-stations plan, continued at Astra's request.
 
 - **The bar's fixer now has business** (`src/fixer.js`). "What can you do
   for me?" opens a sheet of five:
@@ -6441,7 +6550,7 @@ Slice 2 of the engaging-stations plan. Astra: "let's keep going".
 
 ### Changed (2026-11-19, menus show where you are)
 
-Astra: "make menus show where the player is."
+Astra asked for menus to show where the player is.
 
 - **On a station's deck** (and in a sea platform's tube), any page of the
   pause menu now sits over the deck you are standing on: the Esc menu, the
@@ -6465,10 +6574,10 @@ Astra: "make menus show where the player is."
 
 ### Added (2026-11-19, detained when wanted, and working a fine off)
 
-Astra: "security should detain you when you're wanted, but if you don't have
-enough money to pay your fine that shouldn't be game breaking, instead, the
-option to run missions for that station/faction until your fine is paid off,
-and the missions pay half as much?"
+Astra asked for security to detain you when you are wanted, but said that being
+unable to pay your fine should not be game breaking. Instead, they proposed
+the option to run missions for that station or faction until the fine is paid
+off, with those missions paying half as much.
 
 - **Detained on the deck.**
   - With a bounty on you with a port's faction, the port's law comes for you
@@ -6514,7 +6623,7 @@ and the missions pay half as much?"
 
 ### Added (2026-11-19, the sound of a station)
 
-Astra, on station sound: "sound effects, yes." Synthesised, like every other
+Astra approved sound effects for the stations. Synthesised, like every other
 sound in the game (sound.js):
 
 - **A bed per room**, crossfaded as you walk through a door. It has five
@@ -6538,8 +6647,8 @@ sound in the game (sound.js):
 
 ### Added (2026-11-18, the station speaks)
 
-Astra: "I want the first person stations to be more engaging", and of what
-that means, all four of: people doing things, places to use, a lived-in
+Astra asked for the first person stations to be more engaging and, on what
+that means, chose all four of: people doing things, places to use, a lived-in
 look, things happening. The plan is in `claude/engaging-stations-plan.md`;
 this is its first slice. Everything the station says is read off the game,
 the rule the signs already keep.
@@ -6576,8 +6685,8 @@ the rule the signs already keep.
     own words, or what the market is short of.
 
   Staff at counters and the law don't chatter.
-- **Somebody comes over**, now and then. Astra: "it should be a nice
-  surprise; not super often, more with higher notoriety."
+- **Somebody comes over**, now and then. Astra asked for this to be a nice
+  surprise: not too often, and more with higher notoriety.
   - At most once a visit, from one roll seeded by port and game day.
   - The chance is 8% when nobody here knows you. It rises 10% per point of
     how known you are here, capped at 60%. That score is the rumour
@@ -6608,12 +6717,12 @@ the rule the signs already keep.
 
 ### Fixed (2026-11-18, the ramp flickered from inside the ship)
 
-Astra: "the ramp into the station has flickering textures when looking down
-it from inside the ship". Walking aboard while berthed, the view drew both
-the walk hangar (down her ramp, out of her windows) and the station model.
-That was harmless while the walk hangar was a box of her own size inside
-the model's bay; since the hangar became the berth itself (below), its floor
-and walls lie exactly on the bay's, and the two fought beside the ramp.
+Astra reported that the ramp into the station had flickering textures when
+looking down it from inside the ship. Walking aboard while berthed, the view
+drew both the walk hangar (down her ramp, out of her windows) and the station
+model. That was harmless while the walk hangar was a box of her own size
+inside the model's bay; since the hangar became the berth itself (below), its
+floor and walls lie exactly on the bay's, and the two fought beside the ramp.
 
 - **On foot in a berth hangar the station model is not drawn**, as the chase
   camera and the seat already did not draw it (main.js `hangarAboard`).
@@ -6641,7 +6750,7 @@ gets no card. Any key or a click closes it.
 
 ### Added (2026-11-18, missions say how far away the target is)
 
-Astra: "I also want the missions to describe how far away the target is."
+Astra also asked for the missions to describe how far away the target is.
 Every row on the F7 board and every active contract now has a line: the
 distance from where your ship is now and the trip time, or light years for
 another system ("8.1 ly away, in the Cyynx system").
@@ -6660,8 +6769,8 @@ another system ("8.1 ly away, in the Cyynx system").
 
 ### Fixed (2026-11-18, nothing fires on the rail)
 
-Astra, on the lift at Threshold: jets showing "when nothing should be
-firing, and they're in the wrong direction to the direction of motion".
+On the lift at Threshold, Astra reported jets showing when nothing should be
+firing, and pointing the wrong way for the direction of motion.
 The rail sets her pose every frame - a car and a traverser carry her - but
 the controls still turned any key held during the ride into thrust, and the
 plume was drawn off it, pointing wherever the keys pushed while the rail
@@ -6675,10 +6784,10 @@ moved her its own way.
 
 ### Fixed (2026-11-18, the inclined lifts are level pads)
 
-Astra, at Threshold Dock: the ship "half its hull embedded in the cargo lift
-instead of sitting on the cargo lift", and of the lift itself: "the platform
-sticks out perpendicular to the direction of vertical travel so that when it
-slides up to the top, it blocks the hole". The art's car on every incline
+At Threshold Dock, Astra reported that the ship had half its hull embedded in
+the cargo lift instead of sitting on it, and that the lift's platform stuck
+out perpendicular to the direction of vertical travel, so that it blocked the
+hole when it slid up to the top. The art's car on every incline
 (cradle, cylinder, spine and skimmer bores) is a tilted panel, and the hull
 was stood level on it at the panel's middle - so the panel's uphill half
 rose through her.
@@ -6746,11 +6855,12 @@ nothing ever asked the station where its own walls were.
 
 ### Fixed (2026-11-18, turning portraits draw with a depth buffer)
 
-Astra, at the market: the Medical supplies crate turning in its card had a
-black triangle cut into its face - "probably all rotating items have this
-bug". They did. The portrait painter sorted whole triangles by their middles
-and could not cull back faces (the art's winding is half and half), so a big
-face's middle often sorted in front of the small inset panel on it.
+At the market, Astra reported that the Medical supplies crate turning in its
+card had a black triangle cut into its face, and that probably all rotating
+items had the same bug. They did. The portrait painter sorted whole triangles
+by their middles and could not cull back faces (the art's winding is half and
+half), so a big face's middle often sorted in front of the small inset panel
+on it.
 
 - **Item portraits and the showroom's hull portraits now draw on a small
   hidden WebGL canvas with a real depth test** - the same camera, light,
@@ -6804,10 +6914,10 @@ inside.
 
 ### Changed (2026-11-14, the build moves onto the card)
 
-Astra: *"starting now, we're going to put the version number on the title
-screen."* It was already on it - bottom right, 11px at 55% opacity, with
+Astra asked for the version number to go on the title screen from now on. It
+was already on it - bottom right, 11px at 55% opacity, with
 its own comment saying "in the corner and out of the way" - which is faint
-enough that she had never seen it there, so it was doing none of the work a
+enough that they had never seen it there, so it was doing none of the work a
 version on a title screen exists to do.
 
 - **It sits under the seed caption now**, centred beneath the compass rose:
@@ -6874,8 +6984,8 @@ because this fixes things from both of them.
 
 ### Fixed (2026-11-14, the ports were lying on their sides)
 
-Astra, looking at the finished wiki page: *"the projection reads as tilted
-on its side - all of them do."* They were, and it was one line.
+Looking at the finished wiki page, Astra reported that every one of the
+projections read as tilted on its side. They were, and it was one line.
 
 - **EVERY PORT PORTRAIT WAS DRAWN A QUARTER TURN OVER.** `localToWorld`
   multiplies a mesh vertex out as `right*x + up*y + fwd*z`, so the field
@@ -6891,8 +7001,8 @@ on its side - all of them do."* They were, and it was one line.
   edge-on. A z-up model wants the identity, and the camera supplies the
   vertical. **The live game was never affected** - that path had the mapping
   right all along, which is also why this is not the docking wall-clipping.
-- **AND NOW GROUND PORTS SHOW WHAT THEY ARE.** Astra: *"for ground ports,
-  perhaps the projection should show the underground portion?"* A ground
+- **AND NOW GROUND PORTS SHOW WHAT THEY ARE.** Astra suggested that the
+  projection for ground ports should show the underground portion. A ground
   port in this game is a shaft cut DOWN into rock, and measured across the
   five patterns, **68-93% of one's vertices are below the ground line** -
   hidden under a handful of very large plate triangles, at the one camera
@@ -7052,8 +7162,8 @@ every frame, one thumbnail measured **16 to 19 ms a frame** — the whole of a
 60 Hz budget, on the dev machine rather than on the Crawler this game is
 built for.
 
-Astra’s answer was better than tuning that number down: *"maybe just do an
-isometric projection of the ports?"* **A still is painted once into a canvas
+Astra’s answer was better than tuning that number down: perhaps just draw an
+isometric projection of the ports. **A still is painted once into a canvas
 of its own and copied from then on** — the same trick the market rows
 already use — so the budget stops being a frame-rate question:
 
@@ -7108,8 +7218,8 @@ can read without leaving the cockpit. 189 entries over twelve tabs.
 
 The naming convention changed with this one. The names were pigeons from the
 rescue through 1.3.1 "Clementine"; 1.4.0 "Dodecahedron" looked like a one-off
-break and turned out to be the first of a new series (Astra, 2026-11-14:
-*"our new naming convention is polytopes"*).
+break and turned out to be the first of a new series (by Astra’s decision of
+2026-11-14, releases are now named after polytopes).
 
 > ### Saves survive.
 >
@@ -7121,10 +7231,10 @@ break and turned out to be the first of a new series (Astra, 2026-11-14:
 
 ### Added (2026-11-13, the wiki: factions, ports and what a Terran world is)
 
-Astra: *"a kind of wiki style game encyclopedia with ship hulls, factions
-(as generated per seed), cargo items and equipment, as well as the
-descriptions of all relevant types. The ports should also be demonstrated in
-our game wiki thing."* (`src/lore.js`, new.)
+Astra asked for a wiki-style game encyclopedia covering ship hulls, factions
+(as generated per seed), cargo items and equipment, with descriptions of all
+the relevant types, and for the ports to be shown in it as well.
+(`src/lore.js`, new.)
 
 The catalogue already held four of those — hulls, equipment, trade goods and
 station modules. **Three new tabs** finish it, and they are a different shape
@@ -7150,12 +7260,11 @@ numbers.
   stand with them.
 
 **NO PORT LAYOUT DRAWING.** The first cut drew a berth plan off each model’s
-own anchors; Astra looked at it and scrapped it the same evening (*"scrap the
-port layouts for the game wiki thing"*). **The berth counts stay** — how many
-a pattern has, and how many take a large hull, are what a pilot looking this
-up actually wants — and `berthPlan` went out with the drawing rather than
-being left in place against a future that may not come. *(A turning model is
-still the open question for this tab.)*
+own anchors; Astra looked at it and scrapped it the same evening. **The berth
+counts stay** — how many a pattern has, and how many take a large hull, are
+what a pilot looking this up actually wants — and `berthPlan` went out with
+the drawing rather than being left in place against a future that may not
+come. *(A turning model is still the open question for this tab.)*
 
 **WHAT THE WIKI IS ALLOWED TO TELL YOU.** Astra’s call, asked before any of
 it was built: **types always, specifics once met.** The game SELLS slipspace
@@ -7221,8 +7330,8 @@ you can click to go there — tab and all.
 
 ### Changed (2026-11-13, a bit more expensive)
 
-- **EVERY HULL IS 25% DEARER.** Astra, from the original rebalance: *"make
-  all ships a bit more expensive."* A Talon goes 32,000 — **40,000**, a
+- **EVERY HULL IS 25% DEARER.** In the original rebalance, Astra asked for all
+  ships to be a bit more expensive. A Talon goes 32,000 — **40,000**, a
   Kestrel 150,000 — **188,000**, a Leviathan 780,000 — **975,000**, the
   carrier 18M — **22.5M**. Rounded to a step that suits the magnitude,
   because a price list wants reading at a glance.
@@ -7280,7 +7389,7 @@ you can click to go there — tab and all.
 
 ## 1.4.0 "Dodecahedron" (2026-11-13)
 
-Not a pigeon. Astra: *"a break from the bird names; but that’s okay"* — and
+Not a pigeon. Astra accepted the break from the bird names — and
 a dodecahedron is the right thing to name it after, because this is the
 release where the galaxy stopped being a sheet of paper and became a solid.
 
@@ -7292,7 +7401,7 @@ release where the galaxy stopped being a sheet of paper and became a solid.
 > costs have all moved. A version bump does not migrate a save, it discards
 > it — which is the honest outcome here, because the alternative is a career
 > that loads into coordinates that no longer mean what they meant. Astra
-> chose this knowingly: *"we can break existing saves."*
+> chose this knowingly, agreeing that existing saves could break.
 >
 > The deprecation shelf was empty, so nothing else goes with the bump.
 
@@ -7318,11 +7427,11 @@ release where the galaxy stopped being a sheet of paper and became a solid.
 
 ### Added (2026-11-13, the Cartographers, and what a dead rock is worth)
 
-Astra: *"Maybe we should have a cartographer’s guild? For the survey
-stuff?"* And then, correcting the first design I put up: *"I don’t think
-that the mining guild would have a problem if you publish a survey of a
-world that is of zero interest to them."* And: *"All factions should be
-trying to expand outward."* (`src/charts.js`, new.)
+Astra suggested a cartographer’s guild for the survey work. Correcting the
+first design I put up, they said that the mining guild would not have a
+problem with you publishing a survey of a world that is of zero interest to
+it. They also asked for all factions to be trying to expand outward.
+(`src/charts.js`, new.)
 
 **ONE SURVEY FLIGHT MAKES TWO DIFFERENT GOODS, and until today the game
 only bought one of them.**
@@ -7644,8 +7753,8 @@ And one the suite caught on its own:
 - **THE CATALOGUE (Shift+C)** — a reference page for every purchasable thing
   in the game, 141 entries over nine groups, each with its turning 3D icon,
   its numbers and its copy. Reached from the controls card (H) and from
-  Options → REFERENCE. Astra: *"My wife wants a sort of gameopedia; and
-  that's something I think players will want also."*
+  Options → REFERENCE. Astra asked for it because their wife wants a sort of
+  gameopedia, and they think players will want one too.
   - Read **from the live tables**, never a copy, so adding a gun to
     `Combat.GUNS` puts it in the book with nobody remembering to come back.
     Equipment numbers go through the yard's own `itemSpecs()`, so the
@@ -7717,7 +7826,7 @@ And one the suite caught on its own:
 
 ### Added (2026-11-12, two hulls with an arrangement)
 
-Astra: *"We're gonna need NPC ships to both trade with each other ... something that the player can come across in the local system chatter and attempt to render aid or even pirate their ship."* And, on how to seed it: *"why don't we build it on a seed which uses the last ship's ID that showed up in system before you, plus a time variant, plus the game seed?"*
+Astra asked for NPC ships that trade with each other, as something the player can come across in the local system chatter and attempt to render aid, or even pirate their ship. And, on how to seed it, they suggested a seed built from the ID of the last ship to show up in the system before you, a time variant and the game seed.
 
 **The arrangement is in the seed** (`attachRendezvous`, `src/generate.js`). Two hulls, out of two different berths and by preference two different flags, both somewhere else on the same afternoon: a long way out, around a body with no dock on it, holding station a few hundred to a few thousand kilometres apart for eight or ten hours, then going home. Same galaxy, same two ships, same rock, same hours, forever — because that is what an arrangement is. About a third of the systems that could support one have one.
 
@@ -7743,7 +7852,7 @@ Measured so the choice is a real one rather than a trap: on clean cargo it is ab
 
 ### Changed (2026-11-12, you can tell what a row is without reading it)
 
-Astra: *"the ascii icons for the various places are difficult to recognize as what they are at a glance. Stations should be in bold or something, or an icon be made up that will fit beside them. Ships should be in grey if neutral, green if friendly and red if hostile. If unknown, the track shows up as white."*
+Astra reported that the ASCII icons for the various places were difficult to recognise at a glance. Stations should be in bold, or have an icon made up that fits beside them. Ships should be grey if neutral, green if friendly and red if hostile, and an unknown track white.
 
 Two changes on the F3 nav and F4 comms lists, doing different jobs.
 
@@ -7757,7 +7866,7 @@ Two changes on the F3 nav and F4 comms lists, doing different jobs.
 
 ### Added (2026-11-11, the open band: what is happening to somebody else)
 
-Astra: *"We're gonna need NPC ships to both trade with each other and fight one another, something that the player can come across in the local system chatter and attempt to render aid or even pirate their ship."*
+Astra asked for NPC ships that both trade with each other and fight one another, as something the player can come across in the local system chatter and attempt to render aid, or even pirate their ship.
 
 **The fighting was already built. What it had no way to do was reach you.** `aggression.js` has run NPC-on-NPC violence since October — pirates pick prey off the traffic timetable and run freighters down, Syndicate runners open fire without a word, customs cutters chase smugglers, rival empires' hulls shoot at each other — and the player's side of it has been wired the whole time: standing for driving a pirate off, for helping make a kill, for helping an arrest, and a penalty for interfering with one. But every line of it narrates through a `near()` check, so a robbery forty million kilometres away was completely silent. The only thing that ever told you it had happened was `raidNews`, on the dock, afterwards, as gossip. **You could not come across an event because you were never told there was one.**
 
@@ -7805,7 +7914,7 @@ The third power chain, and the only one that is not a side. Astra chose its shap
 
 ### Added (2026-11-10, what a secret is worth, and the three ways to spend it)
 
-Astra, on what finding a black site should be good for: *"Sell the location. You can go there and trade. Missions key off it."* And later, on the shape of the work: *"to spy for a rival empire on a secret installation for which you have already obtained clearance, like being recruited on a station while doing some other skullduggery shit..."* This is all of that (`src/intel.js`, new).
+Astra, on what finding a black site should be good for: selling its location, trading there, and missions keyed off it. And later, on the shape of the work: spying for a rival empire on a secret installation for which you have already obtained clearance, for example by being recruited on a station while doing some other skullduggery. This is all of that (`src/intel.js`, new).
 
 **A fix is a commodity with a shelf life.** The coil already wrote a find into `G.found`; it now writes down **whose it is**, what sort of place it is, and what colours it flies, because a position you want to *sell* has to say who it belongs to, and the only moment that is in hand is the moment of the fix — a system four jumps away is not regenerated to answer a question at a desk. An older career's bare epoch still reads as a find; it simply has nobody to sell it to, and the desk says so.
 
@@ -7826,7 +7935,7 @@ Astra, on what finding a black site should be good for: *"Sell the location. You
 
 ### Added (2026-11-10, business brought to a desk, and work for a ship with instruments)
 
-Astra, on two things the board was missing: *"I also want there to be a larger variety of missions that are available to the player at a lower notoriety. You should also gain faction level by bringing good trade to that faction, say an increase of 2 for every 100,000 cr in berth fees and fuel and stuff (equipment, ships and modules) you've bought from faction stations?"* Her answers on the design: **services only** (not cargo trade), **capped around +25**, and *"short hop missions need to pay at least twice as much or they aren't worth the time it takes to do them."*
+Astra, on two things the board was missing: they wanted a larger variety of missions available to the player at a lower notoriety. And that you should gain faction level by bringing good trade to a faction, say an increase of 2 for every 100,000 cr in berth fees, fuel, equipment, ships and modules bought from its stations. Their answers on the design: **services only** (not cargo trade), **capped around +25**, and short hop missions paying at least twice as much, because otherwise they aren't worth the time they take.
 
 **Patronage: the money you spend at a desk buys some of its goodwill** (`Missions.patronage`, `src/missions.js`).
 
@@ -7857,13 +7966,13 @@ The board is dealt per port and per window rather than per career — a delibera
 
 ### Added (2026-11-10, the installations nobody lists, and the coil that finds them)
 
-Astra: *"we can use the magnetometer to detect space ports in systems you don't have a chart for, especially for classified military or corporate outposts."* Her answers on the design: hide both new classified outposts **and** existing military berths; let the sweep reach the next system over as well as this one; finding one should let you sell the location, trade there, and open work; and the sweep is an **active ping that costs power**, not a passive always-on reading.
+Astra suggested using the magnetometer to detect space ports in systems you don't have a chart for, especially classified military or corporate outposts. Their answers on the design: hide both new classified outposts **and** existing military berths; let the sweep reach the next system over as well as this one; finding one should let you sell the location, trade there, and open work; and the sweep is an **active ping that costs power**, not a passive always-on reading.
 
 **This entry covers the first three of those four.** Selling the location and the missions that key off a find are not built yet — see "Not yet" below.
 
-- **Black sites**, allocated against a galaxy-wide budget (`assignBlackSites` in `src/galaxy.js`, built by `buildBlackSites` in `src/generate.js`). Astra: *"there shouldn't be more than maybe five or ten black sites per organization per empire."* That is a sentence about the whole map, which a per-system roll cannot express at all — the first version rolled a chance per system and got however many four hundred stars happened to give it. So the allocation moved to `galaxy.js`, beside the penal colonies and warship yards, and `generate.js` now builds what it is handed and decides nothing.
+- **Black sites**, allocated against a galaxy-wide budget (`assignBlackSites` in `src/galaxy.js`, built by `buildBlackSites` in `src/generate.js`). Astra asked for no more than maybe five or ten black sites per organization per empire. That is a sentence about the whole map, which a per-system roll cannot express at all — the first version rolled a chance per system and got however many four hundred stars happened to give it. So the allocation moved to `galaxy.js`, beside the penal colonies and warship yards, and `generate.js` now builds what it is handed and decides nothing.
   Three organizations: a fleet keeps **naval listening posts**, an industrial power keeps **unlisted works**, and the Syndicate keeps **caches** — the Syndicate's spread across the bands' own space rather than any one empire's. Each is a real port, with a market and a berth you can dock at, orbiting the **outermost world** on a steeply inclined orbit (22–61° off the ecliptic), as far from its owner's capital as the roster allows. **Certain** at a warship yard or a penal colony, since that is what the restriction was always about; **never** on an unclaimed star, where "no port, no market, no law" is a standing invariant; never on the doorstep of home; and never within 5 ly of another. Measured on the kawartha galaxy: 39 sites over 450 stars — 4 to 6 of each sort per empire, 8 Syndicate caches, all 6 restricted stars covered.
-- **A few are latent.** Astra: *"a few of them shouldn't even be generated until you're supposed to be looking for them."* About a quarter of the allocation is marked `gated`: fixed by the seed like everything else — same star, same sort, same place — but **not built into the world at all** until a career has been pointed at it. `generate.js` reads `opts.reveal`, `main.js` passes `G.revealed` into every system it builds, and `save.js` keeps it, so a reload does not quietly take one back out of the world. Nothing writes to `G.revealed` yet; that is the missions work, and the plumbing is there so it needs no new machinery when it comes. Measured: 7 of 39 held back, each appearing on request, and revealing one does not conjure the rest.
+- **A few are latent.** Astra asked that a few not even be generated until you're supposed to be looking for them. About a quarter of the allocation is marked `gated`: fixed by the seed like everything else — same star, same sort, same place — but **not built into the world at all** until a career has been pointed at it. `generate.js` reads `opts.reveal`, `main.js` passes `G.revealed` into every system it builds, and `save.js` keeps it, so a reload does not quietly take one back out of the world. Nothing writes to `G.revealed` yet; that is the missions work, and the plumbing is there so it needs no new machinery when it comes. Measured: 7 of 39 held back, each appearing on request, and revealing one does not conjure the rest.
 - **And the military berths in a restricted system go quiet too**: navy and Syndicate ports there are flagged unlisted, so a warship yard's own berths are not on the sheets a broker sells.
 - **Off every list, never out of the world** (`listed` in `src/main.js`, `shown` in `src/screens.js`). A classified installation is dropped from the nav list, the system manifest, the station list, the scope, the orbit map's marks and its orbit line, and the best-price search — but it still has mass, it still orbits, and the renderer still draws it. You can stumble on one by eye; the instrument is the reliable way.
 - **The field sweep, Q** (`Survey.runSweep`; `startFieldSweep`/`tickFieldSweep` in `src/main.js`). The magnetometer pointed outward instead of down. A port is a power plant, and that is a magnetic source; out where a site hides there is nothing else it could be. **Inverse square**, which is the whole difficulty curve: a site mutters from anywhere in its own system (a bearing with about 1,800 Mkm of error on it) and only ties down inside about 350 Mkm, so you hear it on arrival and then have to fly at it. A **fixed** contact is written down for good and joins every list; an unfixed one appears in the nav list as **UNKNOWN SOURCE** with its error, so you can lock it and steer at it. The coil **charges for six seconds of ship time**, and a tight reactor makes that longer rather than making it deafer — power buys time, not range. Q, not F or M: F refuels at a berth and M is the map layer.
@@ -7875,7 +7984,7 @@ Astra: *"we can use the magnetometer to detect space ports in systems you don't 
 
 ### Added (2026-11-10, weather you can stand in: snow, ash, thunder, and the fall in every view)
 
-Astra: *"I want the planets to show the local weather from the cockpit, and the external camera view. That means clouds which can be flown through, and storms which rain, snow and thunder/lightning as viewed from on the surface of a planet."*
+Astra asked for the planets to show the local weather from the cockpit and the external camera view: clouds that can be flown through, and storms with rain, snow and thunder and lightning as seen from the surface of a planet.
 
 - **The fall is drawn in every view that is inside a world's air**, not only the cockpit. It was a canopy effect, which meant stepping to the chase camera six metres away stopped the rain. One `weatherFall` now serves the cockpit (clipped by the glass, as before), the external camera, and standing outside in a suit; what differs between them is only where it is clipped.
 - **Snow** (`Weather.precipKind`). What falls is decided by the ground it falls on, using the same ice field the planet is *painted* with: snow lands where the cap is, so flying from a green coast into the white at the top of the world turns the rain to snow at the line you can see out of the window, and a tidally locked world's night side snows for the same reason its night side is white. A world with no cap never snows, at any latitude. Snow is drawn as drifting, swaying flakes at their own speeds, leaned over by the storm and by airspeed — the near half as short streaks, the far half as dots, because round dots alone read as a starfield (which is exactly what the first version looked like against a night sky).
@@ -7888,24 +7997,24 @@ Astra: *"I want the planets to show the local weather from the cockpit, and the 
 
 ### Added (2026-11-10, the planetary scanner: 1 degree survey cells, a magnetometer, the field map, and a full-screen scanner view)
 
-Astra: *"give us also a magnetic field mapping function on the planetary scanner. The output of the scanner including location of the deposits in X/Y coordinates on a flattened projection of the planet's surface, how rich the deposits are and what they contain (if the scanner is of adequate quality) as well as a magnetic field. Polar orbits are displayed as a top to bottom, left to right scanning of the ship over the X,Y grid, and when an orbit is completed and the planet has rotated underneath the ship, the next column is begun. The same goes with magnetic fields. Use both heatmaps and field lines for the magnetic fields, and heatmaps and a legend for the resource scanning."* Her answers on the design: show it on both the SURVEY page and a full screen, with the full-screen scanner the primary; raise the grid to 1 degree cells; the magnetometer is a separate instrument.
+Astra asked for a magnetic field mapping function on the planetary scanner as well. The scanner's output should give the location of the deposits in X/Y coordinates on a flattened projection of the planet's surface, how rich they are and what they contain (if the scanner is of adequate quality), and the magnetic field. A polar orbit is displayed as the ship scanning top to bottom, left to right over the X,Y grid; when an orbit is completed and the planet has rotated underneath the ship, the next column is begun. The same goes for magnetic fields. They asked for both heatmaps and field lines for the magnetic fields, and heatmaps and a legend for the resource scanning. Their answers on the design: show it on both the SURVEY page and a full screen, with the full-screen scanner the primary; raise the grid to 1 degree cells; the magnetometer is a separate instrument.
 
 - **The survey grid is 1 degree** (`src/survey.js`: `LAT_BINS 180`, `LON_BINS 360`, 64,800 cells; was 12 by 24). Old records are upsampled on read (`cellsOf` recognises the 72-hex-digit legacy string), so no career loses ground and **the save version is not bumped**. `markAt` is row-based so a swath over 64,800 cells is still cheap; the equatorial-band coverage is scaled to the same +/-15 degrees.
 - **The magnetometer** (`src/combat.js`): a separate utility item, 4,200 cr, 0.6 power, 1 t, its own `uniqueGroup: 'magnet'` so it fits beside any survey scanner, sold where development is 0.20 or better. It maps the field along the same ground track and swath as the scanner, into its own coverage record (`rec.cellsM`, `rec.covM`), with "MAGNETIC <world> - N% mapped" messages at 25/50/75/95%. A magnetometer alone makes a record and maps no ore; a scanner alone maps ore and no field.
 - **The field model** (`Survey.magMap`, cached per world): the dipole, `strength * sqrt(1 + 3 sin^2(magnetic latitude)) / 2` (poles read twice the magnetic equator), plus ore-province anomalies of up to 0.30 where the ground is richer than the world average, so a dead rock with ore still shows structure. `Survey.fieldLines` returns the surface footprints of the dipole lines (the magnetic meridians, pole to pole) and the two poles.
 - **The full-screen scanner, Shift+F3** (`src/screens.js`, a hidden mode like the node planner): a flattened map, one pixel a cell. X is scan longitude in degrees, counted so a world that turns the usual way puts the newest columns on the right as it turns under a polar orbit; Y is latitude. Layers: RESOURCES (the most valuable commodity read in each cell, brighter where richer), MAGNETIC (a heatmap, dark blue through teal and yellow to orange), BOTH (field underneath, ore on top); a commodity filter (C); the field lines over ground the magnetometer has read, each with a pointer at its middle, and the two magnetic poles marked (L toggles them). Unflown ground stays dark. The ship is a cross-hair on a lit column. Hover for a reading at any cell (X, Y, field, what was read there); click to pin it. A legend lists the five commodities (unread classes greyed and named) and the field scale. The deposit list gives, per commodity the fitted scanner can read, the richest places with X/Y, a grade bar, and tonnes (an estimate, marked ~) only when the deep array has mapped enough; click one to pin it. Keys: R, M, B, C, L.
-- **Three ways to colour the ground (S, or the STYLE button), her follow-up the same afternoon:** *"we want the heatmap detail to be at least 16 bit in terms of colors... maybe even weather radar type heatmap color scheme... give the player a couple different ways to display the data."* RADAR (the default) is a continuous 24-bit weather-radar ramp, dark teal through green, yellow, orange and red to magenta, smoothed when drawn; each commodity is coloured by how far a cell stands above that commodity's *typical* ground on the world (its median) up to its best, so a wet world is quiet where it is merely wet and lights up at the hotspots (measured by eye on a terran world: the first version, scaled on absolute grade, flooded every ocean yellow). HUES is one colour per commodity, brighter where richer (the first version). BANDS is the radar ramp in seven steps, like a contour map. The magnetic heatmap is its own continuous ramp. The picture is one pixel a cell, 1 degree; a finer grid than that is a separate decision (it would quadruple the saved survey records) and was not taken.
+- **Three ways to colour the ground (S, or the STYLE button), Astra's follow-up the same afternoon:** heatmaps with at least 16-bit colour detail, perhaps a colour scheme like a weather radar's, and a couple of different ways for the player to display the data. RADAR (the default) is a continuous 24-bit weather-radar ramp, dark teal through green, yellow, orange and red to magenta, smoothed when drawn; each commodity is coloured by how far a cell stands above that commodity's *typical* ground on the world (its median) up to its best, so a wet world is quiet where it is merely wet and lights up at the hotspots (measured by eye on a terran world: the first version, scaled on absolute grade, flooded every ocean yellow). HUES is one colour per commodity, brighter where richer (the first version). BANDS is the radar ramp in seven steps, like a contour map. The magnetic heatmap is its own continuous ramp. The picture is one pixel a cell, 1 degree; a finer grid than that is a separate decision (it would quadruple the saved survey records) and was not taken.
 - **Pictographs** (`scanGlyph`, drawn as paths so they look the same everywhere): a faceted rock for metal ores, a cut gem for rare metals, the radiation trefoil for fissiles, a drop for water ice, an atom for hydrogen. They mark the richest places read on the map itself, head the legend and the deposit list, and appear in the hover strip for what is under the cursor; colour says what, the radar ramp says how rich.
 - **Three ways to show the sweep (T, or the SWEEP button):** FIXED (a lit column where the ship is, the first version); TRACK (the default: the ship's real ground track drawn as a fading trail with direction arrowheads, which slants across the map because the planet turns under a polar orbit; `Survey.step` records the sub-ship cell in the transient `G._track`, 720 points, not saved); FOLLOW (the map scrolls so the ship's column stays in the middle and the ground about to be read is always under it, the X ticks relabelling as it goes).
 - **The SURVEY MFD page** now draws the scanner's picture scaled down in place of the old 24 by 12 block map, with the ship marked, and says Shift+F3 opens the full screen.
-- **A drone goes where you point (D, or the button under the map), and the map zooms.** Astra: *"make the survey map allow you to deploy a mining drone to any particular cell. Add the ability to zoom in on the map."* `Claims.deployAt(G, sys, t, world, cell)` puts a mining drone on a chosen cell: it wants the same live claim and drone aboard that landing and pressing N wants, plus the cell must be ground your survey has READ, and you must be there — landed on that world, or in orbit within the survey range. Landed, the drone walks over for nothing; from orbit it goes down in a pod, which costs 0.3 t of reaction mass for the de-orbit burn. It digs what is under *it* at that cell's grade, so dropping on the ore body beats dropping beside it (measured: 0.47 grade against 0.06 on the same world is 6.4 t against 0.8 t in the hopper after a month). Pressing N where you stand is untouched. Drones already down — yours in green, other people's in orange — are drawn on the map, and a cell that has one refuses a second.
+- **A drone goes where you point (D, or the button under the map), and the map zooms.** Astra asked for the survey map to zoom in, and to let you deploy a mining drone to any particular cell. `Claims.deployAt(G, sys, t, world, cell)` puts a mining drone on a chosen cell: it wants the same live claim and drone aboard that landing and pressing N wants, plus the cell must be ground your survey has READ, and you must be there — landed on that world, or in orbit within the survey range. Landed, the drone walks over for nothing; from orbit it goes down in a pod, which costs 0.3 t of reaction mass for the de-orbit burn. It digs what is under *it* at that cell's grade, so dropping on the ore body beats dropping beside it (measured: 0.47 grade against 0.06 on the same world is 6.4 t against 0.8 t in the hopper after a month). Pressing N where you stand is untouched. Drones already down — yours in green, other people's in orange — are drawn on the map, and a cell that has one refuses a second.
 - **Zoom and pan:** the wheel zooms about the cursor, +/- and Z step it, 1x / 2x / 4x / 8x, and the arrow keys pan; the graticule tightens from 30° to 5° as you go in, and the longitude window wraps across the seam. Clicking a row in the DEPOSITS list pins that cell and walks the view to it, which is the only sane way to find one 1-degree cell on a zoomed map. Zooming or panning drops SWEEP out of FOLLOW, since a map that follows the ship and a map you are steering are two different maps.
 - **Tests:** `test/dronedrop.test.js` (15 checks, ground group): every refusal with its reason (no claim, no drone, unmapped ground, too far away, not enough reaction mass); the pod costs exactly `POD_FUEL`; the drone lands on the cell asked for; it digs the commodity under that cell at that cell's grade; a rich cell out-produces a poor one after a month; landed deployment is free and N still works.
 - **Tests:** `test/magnetometer.test.js` (21 checks, core group): the two magnetic-axis helpers agree; pole/equator ratio 2.00; a dead rock shows ore anomalies; field lines run pole to pole; a magnetometer alone maps the field (covM above 90% on a polar orbit) and no ore; a scanner alone the reverse; an equatorial orbit maps a band (about 34%); the item is a utility with its own group. `tools/probe-scanner.js` flies a synthetic polar survey in the real game and screenshots the three layers.
 
 ### Added (2026-11-10, aurorae, magnetic fields and a deeper atmospheric envelope)
 
-Astra: *"aurorae and the atmospheric envelope should be added to the planets."* Her answers on the design (2026-11-10): "defaults, I agree with you on that." No departures from them.
+Astra asked for aurorae and the atmospheric envelope to be added to the planets. On the design (2026-11-10) they agreed with the proposed defaults. No departures from them.
 
 - **A seeded magnetic field per world** (`buildMagnetospheres` in `src/generate.js`, called straight after `buildRotations`, in its own `base.fork('magnetosphere')` substream, one fork per body). `body.magnetosphere = { strength 0..1, tilt, az, activity }` or `null`. It is a dipole: `tilt` is the lean of the magnetic axis off the spin axis, `az` the direction in the body frame (so the field turns with the planet), `activity` how hard the star drives it. Rules: gas giants always have one (0.7–1.0, tilt 0–12°); ice giants always (0.6–0.95, tilt 40–60°, Uranus/Neptune-like); rock is a chance by type (terran 0.75, ocean 0.70, tundra 0.50, molten 0.35, desert 0.25, rocky 0.20, iceball 0.10), scaled up for fast spinners and halved for slow or tidally locked worlds; a moon with a trace of air has a 15% chance of a weak one. A field over a world with no air is still a field (the coming magnetometer reads it) but burns no aurora. Measured over 40 systems (919 worlds): every giant (104/104) has one; terran 21/40, ocean 21/38, tundra 17/50, desert 6/48, rocky 5/45, iceball 3/35, molten 1/14.
 - **`opts.noMagnetosphere`** leaves every field out; `test/magnetosphere.test.js` proves nothing else in the system (bodies, rotations, atmospheres, ports, traffic) moves.
@@ -7956,13 +8065,13 @@ Everything that changed is listed below, newest first.
 
 ### Added (2026-11-10, hex decks, Navy armour, every station surface, the decks on foot and every ship)
 
-Astra: "let's have some hexagonal deck plates on syndicate stations, and
-Navy stations should have armor plates on the exterior, and this should be
-textured. All exterior and interior station models must be textured."
-Then: "textures can include higher-quality bars and ship hulls, also." Asked
-what "bars" meant: "the general station interior decoration, with the
-billboards and whatnot. Everything from disembarking from the ship
-onward." And for ships: "All ships, outside and in".
+Astra asked for some hexagonal deck plates on Syndicate stations and for
+textured armour plates on the exterior of Navy stations, and said that all
+exterior and interior station models must be textured. They then added that
+the textures could include higher-quality bars and ship hulls. Asked what
+"bars" meant, they said the general station interior decoration, with the
+billboards and so on: everything from disembarking from the ship onward. For
+ships, they asked for all of them, outside and in.
 
 - **Hex deck plates on the Syndicate's stations.** Every deck that faces up
   on a Syndicate dock, inside and out, is laid in hexagonal plates instead
@@ -8032,10 +8141,10 @@ onward." And for ships: "All ships, outside and in".
 
 ### Added (2026-11-10, stations get a surface: plating, wear, decks, windows and lamps)
 
-Astra: "texture the interior of the space ports, to make them feel more
-alive, as well as the exterior." Of the two ways offered she chose detail
-worked out per pixel on the GPU: "Option 1 is the right start; I can
-always edit the textures later."
+Astra asked for the interior of the space ports to be textured, to make them
+feel more alive, and the exterior as well. Of the two ways offered they chose
+option 1, detail worked out per pixel on the GPU, as the right start, since
+they can always edit the textures later.
 
 - **No UVs and no images needed** (`gl.js` SURF_GLSL). The station art
   carries one colour a face, and five of the models can't be re-exported.
@@ -8138,10 +8247,10 @@ inside the station and back out (berths.test, clean since 2026-11-04),
 
 ### Changed (2026-11-09, the slipspace bay: every hull carries her drive, sized to her frame)
 
-Astra: "you need a slipspace drive or milfuel drive to travel from one
-star system to another; a class I drive is standard with the spaceframe
-of the S size ships, and class II comes with M size ships." This replaces
-the reach and transit numbers in the entry below.
+By Astra's decision, you need a slipspace drive or a milfuel drive to travel
+from one star system to another; a class I drive is standard with the
+spaceframe of S size ships, and class II comes with M size ships. This
+replaces the reach and transit numbers in the entry below.
 
 - **A slipspace bay on every hull** (`combat.js` THE SLIPSPACE BAY, slot
   `core0`, "Slipspace bay" in the yard). It holds the civil Slipspace
@@ -8182,11 +8291,11 @@ the reach and transit numbers in the entry below.
 
 ### Added (2026-11-09, proton linacs, the civil Slipspace Drive, and a milfuel tank sized to the ship)
 
-Astra: "The increased drive class should actually increase the possible
-range jumped. Drive fuel can be refilled from the cargo hold and the ship
-status screen, and maximums that fill up a slipspace drive/milfuel drive
-are dependent on the size of the ship." The stats and the yard's words
-for the three linacs and the civil drive were written to go with her
+Astra asked for a higher drive class to actually increase the range that can
+be jumped, for drive fuel to be refillable from the cargo hold and the ship
+status screen, and for the maximum fill of a slipspace or milfuel drive to
+depend on the size of the ship. The stats and the yard's words
+for the three linacs and the civil drive were written to go with Astra's
 models.
 
 - **Proton linacs** (`combat.js`, new `proton` particle, falloff 0.50):
@@ -8236,9 +8345,9 @@ models.
 
 ### Changed (2026-11-09, guns stay inside the hull's box; goods and crates shown)
 
-Astra: "Rescale weapons so that existing collision boxes still work, and
-then put the modules and trade goods in their respective places on
-stations."
+Astra asked for the weapons to be rescaled so that existing collision boxes
+still work, and then for the modules and trade goods to be put in their
+respective places on stations.
 
 - **Every gun fits inside her box.** A hull's size for berths, the bay's
   clearance, docking and collisions is the box her art was normalised to
@@ -8266,10 +8375,9 @@ stations."
 
 ### Added (2026-11-09, Astra's item models: on the yard card, and the guns on every hull)
 
-Astra sent a 3D model for every item on sale (108 of them, `ref/icons/`):
-"should be displayed as they are in the description when selecting them in
-the outfitters, as well as replacing the current hardpoint placeholders
-with these new models."
+Astra sent a 3D model for every item on sale (108 of them, `ref/icons/`), to
+be displayed in the description when an item is selected in the outfitters and
+to replace the current hardpoint placeholders.
 
 - **The yard card turns the real model.** `tools/item-models.cjs` turns the
   GLBs into `src/itemmodels.js`: flat-coloured triangles like every other
@@ -8327,9 +8435,9 @@ hanging from the ceiling over the ramp.
 
 ### Changed (2026-11-09, the yard's BUY tab: click to look, buy from the item's card)
 
-Astra: "descriptions are abridged. Change this so that we click on it to
-select and view properties, and then a separate 'buy' icon in the
-description; this will open a sub-window that describes the item."
+Astra reported that the descriptions were abridged. They asked for a click on
+an item to select it and show its properties, with a separate 'buy' icon in
+the description that opens a sub-window describing the item.
 
 - **A row no longer spends money.** Clicking an equipment row on the BUY tab
   opens that item's card instead of fitting it. Rows you cannot buy from
@@ -8361,14 +8469,14 @@ description; this will open a sub-window that describes the item."
 
 ### Fixed (2026-11-09, station lifts, first pass: the car is sent for her, and she rides on it)
 
-Astra, with a screenshot from inside Meridian Depot: "ship is still not
-sitting on the elevator pad, and elevator pad is at the top of the shaft
-when ship is being moved from inside the station to the launch pad. The
-elevator pad on the cargo lifts must be waiting for the ship by the time
-it gets there. The ship must follow a linear path." With it came the larger
-request this is the first piece of: station pathing on stacked "graph
-paper" (stop, turn, go at corners; diagonals only on a cargo elevator),
-shared by NPC traffic. The plan is in the project doc
+With a screenshot from inside Meridian Depot, Astra reported that the ship was
+still not sitting on the elevator pad, and that the pad was at the top of the
+shaft while the ship was being moved from inside the station to the launch
+pad. They asked for the elevator pad on the cargo lifts to be waiting for the
+ship by the time it gets there, and for the ship to follow a linear path. With
+it came the larger request this is the first piece of: station pathing on
+stacked graph paper (stop, turn, go at corners; diagonals only on a cargo
+elevator), shared by NPC traffic. The plan is in the project doc
 `claude/station-grid.md`.
 
 - **The car is sent for her, not dragged after her.**
@@ -8416,9 +8524,9 @@ shared by NPC traffic. The plan is in the project doc
 
 ### Fixed (2026-11-04, level pads in the tilted bays: a deck as flat as any other, built out from the slope)
 
-Astra, of the 30 berths the fourth pass left with no level floor: "For
-sloped interiors build a landing pad which extends out from the angle,
-making it as flat as any of the other."
+For the 30 berths the fourth pass left with no level floor, Astra asked for
+sloped interiors to get a landing pad that extends out from the angle, as flat
+as any of the others.
 
 - **Every tilted bay has a level landing pad.** The cylinders' arm B and C
   pods and their heavy arm bays (rolled 60 degrees round the hub), the
@@ -8489,9 +8597,9 @@ is re-docked on load (`Sim.dockShip`, as always), on her pad.
 The 2026-11-03 measurements: a hand-flown Talon cleared about 32,000 cr a run,
 the best 64 t run inside a home system about 133,000, and a Tallyman cost
 72,000, two or three runs. Asked whether to bring a run down to 20–40% on
-what you spend, Astra chose **"both, milder"**: narrow the spreads somewhat
-and make deliveries move prices harder; raise the bigger ships' prices
-somewhat; keep longer trips paying more than short ones.
+what you spend, Astra chose **both, in a milder form**: narrow the spreads
+somewhat and make deliveries move prices harder; raise the bigger ships'
+prices somewhat; keep longer trips paying more than short ones.
 
 - **Measured first** (`tools/measure-economy.cjs`, new: `runs`, `wear`,
   `tutorial`, `ships`, `climb`). Every lot is **walked** tonne by tonne down
@@ -8577,7 +8685,7 @@ somewhat; keep longer trips paying more than short ones.
   left the best in-system run at 42–43% median; 2,000 put it at 54% and
   5,000 at 62%, giving the mid game back what the retune took. 700 is the
   top of the range that moved nothing past the first run.
-- **Waste runs left as they are** — Astra's choice ("leave it"). A waste
+- **Waste runs left as they are** — Astra's choice. A waste
   run still pays 8.9k median with no outlay. It was about seven times a
   new pilot's first trade run at the 3,200 purse; with the first run now
   2,940 it is about three times, where it was before the retune.
@@ -8664,8 +8772,7 @@ A market's ledger (the player's footprint) keeps decaying as before.
 
 ### Fixed (2026-11-04, station geometry, fourth pass: every leg inside a station in the open, the navy yards' heavy bays on their hall floor, the Syndicate yards' throats on their floors)
 
-Astra, of what was still open after the third pass: "let's do all the still
-open stuff".
+Astra asked for everything still open after the third pass to be done.
 
 - **The cylinders' small bays ride their arms in the open.** Cylinder arm A
   is the builder's arm rolled half a turn round the hub, and its bore came
@@ -8737,8 +8844,7 @@ out now.
 
 ### Fixed (2026-11-03, station geometry, third pass: Halden Yard's carriages ride, a clean landing at the small spines, ground ports on her own gear)
 
-Astra, of what was still open after the second pass: "let's do all the still
-open stuff".
+Astra asked for everything still open after the second pass to be done.
 
 - **Halden Yard's "elevators" are carriages that move.** The civil yards'
   S/M bays sit on 45-degree carriages, stored above the hall's crown or
@@ -8754,7 +8860,7 @@ open stuff".
 - **Flush with the floor, and covered when it is away.** The art's own run
   stopped every carriage in mid-air: the upper ones' deck 0.017 radii over
   the hall floor (about 90 m at Halden Yard), the lower ones' 0.0075 (40 m),
-  "too high on the right and too high on the left". Each run is now fitted
+  too high on both the right and the left. Each run is now fitted
   along its incline (`Render.fitCarriages`) until the deck lands level with
   the floor beside the aperture; the lower carriages come up into the floor
   and lock there. The track leaves over each aperture were welded into the
@@ -8804,8 +8910,8 @@ in a yard bay loads on her carriage's deck.
 
 ### Fixed (2026-11-03, the open UI items: labels that overprinted, a lent bay that was forgotten, a hull on her tail, the sea's glint and domes)
 
-Astra: "let's do all the still open stuff." Each of these was seen in a
-screenshot, and each was looked at again after the fix at 800 × 600 and
+Astra asked for all the items still open to be done. Each of these was seen in
+a screenshot, and each was looked at again after the fix at 800 × 600 and
 1280 × 720/800.
 
 - **Halloway's lesson strip leaves the page's name showing.** On a full-screen
@@ -8896,8 +9002,8 @@ which is what it was.
 Astra found the pip saying "thrusters, too close for the drive, 17 min" at
 2,900 km off Threshold Dock. The cruise drive does that trip in under a minute,
 even at its 60 km/s floor. The cause was a 5,000 km threshold, auto-dock's
-`AUTO_CRUISE_MIN`, which decided the drive by distance alone. She chose: "let
-the pip work out both and take whichever is faster."
+`AUTO_CRUISE_MIN`, which decided the drive by distance alone. By their
+decision, the pip works out both and takes whichever is faster.
 
 - **Both drives are solved, and the faster one is kept** (`Intercept.solve`).
   When the drive is allowed, cruise is solved first, then thrusters. The
@@ -8928,12 +9034,12 @@ the pip work out both and take whichever is faster."
 
 ### Added (2026-11-03, trading houses: a factor on the concourse, an account for your ships, judged by the quarter)
 
-Astra: "Is there a way for me to tell my fleet to go buy low and sell high on
-commodities X, Y, Z etc, and actually give the ship a budget, if it increases
-the budget, the captain stays on. NPCs would need a mercantile skill?" Then:
-"we can add another NPC type, they're kinda like the fixer, but civilian, and
-their job is a combination of economist and import/export company"; for other
-systems, "both"; and "Trading firms measure their traders by the quarter year."
+Astra asked for a way to tell their fleet to buy low and sell high on named
+commodities, with an actual budget for the ship; if it increases the budget,
+the captain stays on. They also asked whether NPCs would need a mercantile
+skill. Then: another NPC type, like the fixer but civilian, whose job is a
+combination of economist and import/export company; for other systems, both;
+and trading firms that measure their traders by the quarter year.
 
 - **A trading house at bigger civilian ports** (`src/tradingfirm.js`). Its
   **factor** stands beside the trade terminal on the concourse (a new `factor`
@@ -9008,17 +9114,17 @@ systems, "both"; and "Trading firms measure their traders by the quarter year."
   hull already trading; withdrawals only at the office; more than the cash;
   under the floor while open; a deposit you cannot cover. A traded hull cannot
   be ordered, set to work or taken command of until she stands down.
-- **Running costs, out of the account** (Astra: "costs + market depth"). The
-  crew's wages by the day (`Crew.dailyWage`; the payroll at your desk stops
-  charging you for a hull from the hour she is handed over, and starts again
-  when she stands down); **a berth at every stop**, the fleet's own weekly fee
-  by the day at the clamp, a day at least (the old exemption is gone);
-  **insurance**, 0.08% of the hull's list price a day out of port and 2% of the
-  load per run; and the jump hydrogen as before. Reaction mass is not charged,
-  because nothing in the game charges for it. What the account cannot cover is
-  owed, taken from the next sale and counted off the equity; **an account with
-  nothing left closes** ("the account is empty"), so a house can still lose its
-  budget and never more.
+- **Running costs, out of the account** (Astra chose costs plus market depth).
+  The crew's wages by the day (`Crew.dailyWage`; the payroll at your desk
+  stops charging you for a hull from the hour she is handed over, and starts
+  again when she stands down); **a berth at every stop**, the fleet's own
+  weekly fee by the day at the clamp, a day at least (the old exemption is
+  gone); **insurance**, 0.08% of the hull's list price a day out of port and
+  2% of the load per run; and the jump hydrogen as before. Reaction mass is
+  not charged, because nothing in the game charges for it. What the account
+  cannot cover is owed, taken from the next sale and counted off the equity;
+  **an account with nothing left closes** ("the account is empty"), so a house
+  can still lose its budget and never more.
 - **Market depth, for the house only.** Your trades at the counter are exactly
   as they were. The house's own book carries its lots **4x as deep per tonne**
   as yours and remembers them **16 days** against the market's 4. Both were
@@ -9032,14 +9138,14 @@ systems, "both"; and "Trading firms measure their traders by the quarter year."
     reads the top of the book (1 and 2) overbuys. With both, rating 1 loses in
     about two quarters in three (62% and 69% in two samples) and rating 2 in
     9–12%; with the dent alone (4 days) rating 1 lost in only 6%.
-- **An idle quarter is a warning, not the sack** (Astra: "warning only"). A
-  quarter with no run sold is said and journalled as a WARNING, no commission,
-  and the account carries on; only a quarter that lost money on its runs ends
-  it. **A second idle quarter in a row closes the account**: the markets cycle
-  over weeks, so one dead quarter can be bad luck on a narrow list, two is the
-  list or the house, and the account has paid her wages and berths throughout.
-  Measured on a one-cheap-good list, 72–78% of quarters are idle at every
-  rating: a list that is idle once is idle again.
+- **An idle quarter is a warning, not the sack** (Astra asked for a warning
+  only). A quarter with no run sold is said and journalled as a WARNING, no
+  commission, and the account carries on; only a quarter that lost money on
+  its runs ends it. **A second idle quarter in a row closes the account**: the
+  markets cycle over weeks, so one dead quarter can be bad luck on a narrow
+  list, two is the list or the house, and the account has paid her wages and
+  berths throughout. Measured on a one-cheap-good list, 72–78% of quarters are
+  idle at every rating: a list that is idle once is idle again.
 - **The numbers now** (`tools/measure-firms.cjs quarters 20 2`, each quarter a
   fresh 50,000 cr account, a Talon, a rating-3 pilot, the house's choice of
   goods; 32 quarters per line):
@@ -9072,7 +9178,7 @@ fleet record (`trade`), which is saved whole already. No version bump.
 
 ### Fixed (2026-11-03, station geometry, second pass: the cylinders' arms, flush bores, every lift deck to deck, routes ready before you arrive)
 
-Astra, of the station reports still open: "let's do all the still open stuff".
+Astra asked for all the station reports still open to be dealt with.
 
 - **The cylinders' arms are whole again, and the small bays ride them.** The
   converter trimmed each inclined bore where its own centreline first "saw"
@@ -9131,8 +9237,8 @@ fleet's width, so the boarding leg still clips the bore's mouth), the
 skimmers' hoists, the yards' tracks, two spine-l berths and four cradle
 berths.
 
-Not done yet: the yards' tracks and carriages (Halden Yard's "left and right
-elevators": flush ends, floor apertures and covers, heights, and the track
+Not done yet: the yards' tracks and carriages (Halden Yard's left and right
+elevators: flush ends, floor apertures and covers, heights, and the track
 hatches still welded into the interior bucket); the yard-navy approaches and
 the navy/Syndicate yards' upward-opening bays; the 40 berths standing off a
 level floor (Halden Dock b0 and b1 among them); the cradle and yard-syn
@@ -9143,13 +9249,12 @@ stored: routes and stand heights are worked out from the model each session.
 
 ### Added (2026-11-03, the lead pip and the intercept assist)
 
-Astra: "can we simplify the orbital mechanics controls for the player? Maybe
-like when you have selected a target, a navigation pip shows up on the HUD, if
-it's in orbit of a star, that pip should track ahead of the target so that your
-ship will end up reaching the target when the target will also be intersecting
-that point in space?" On the timing she chose drive-aware. On the flying: "I
-want the autopilot to do most of the flying with the option to take the
-controls myself."
+Astra asked for simpler orbital mechanics controls for the player: with a target
+selected, a navigation pip shows up on the HUD, and if the target is in orbit
+of a star the pip tracks ahead of it, so that your ship reaches that point in
+space when the target does. On the timing they chose drive-aware. On the
+flying, they asked for the autopilot to do most of it, with the option to take
+the controls themselves.
 
 - **The pip.** Lock anything and a pink ring shows where it will be when you
   get there. A dashed line runs to it from the target, along the target's
@@ -9211,7 +9316,7 @@ unchanged. The assist is not carried across a save, as auto-dock is not.
 
 ### Changed (2026-11-03, landing on open ground, giant skims retuned, the sky under an overcast)
 
-Astra: "I agree with you on all of that, especially the skimming."
+Astra agreed with all of the proposals, especially the skimming.
 
 - **Open ground charges what a pad charges.** Setting down away from a port
   was free up to 100 m/s and a wreck past it. It now uses the pad's own damage
@@ -9251,8 +9356,8 @@ Every save loads. Nothing new is written. The landing note on the ship
 
 ### Fixed (2026-11-03, the Cutter's and the Crawler's models mended; a door out of the Crawler's lift pit)
 
-Astra, on the two model problems the hull-walk fix reported and could not mend
-in code: "can you not fix the models?"
+Astra asked for the models themselves to be fixed, for the two problems the
+hull-walk fix reported and could not mend in code.
 
 - **The models themselves are fixed**, in `ref/glb`, by a new tool,
   `tools/glb-patch.js`, that edits the `.glb` files directly. It only touches
@@ -9302,15 +9407,14 @@ models are at 0. The other 50 models in `src/hulls.js` are byte-identical.
 
 ### Fixed (2026-11-03, inside a station on the way through: the rooms are drawn, the routes miss the walls, the lifts carry you, the blast doors are back)
 
-Astra, at Halden Dock, Waypoint Dock, Threshold Dock and Halden Yard:
-"station interiors in transitory spaces isn't drawn"; "shaft walls are not
-drawn during transit for the angled shafts"; "ship sits on top of the shaft
-for the 45 degree elevator instead of at the base of the shaft"; "why is the
-shaft protruding from the wall at the top and bottom of the shaft?"; "when
-the elevator is not there, there should be a blast door covering the shaft";
-"What happened to having those interleaved blast doors inside, separating the
-berths from the rest of the station interior?"; "can you ensure that the
-surfaces are more than 1px thick?"
+At Halden Dock, Waypoint Dock, Threshold Dock and Halden Yard, Astra reported
+that station interiors were not drawn in transitory spaces; that shaft walls
+were not drawn during transit in the angled shafts; that the ship sat on top
+of the shaft for the 45 degree elevator instead of at its base; and that the
+shaft protruded from the wall at the top and bottom. They asked for a blast
+door to cover the shaft when the elevator is not there, for the return of the
+interleaved blast doors inside that separated the berths from the rest of the
+station interior, and for the surfaces to be more than 1px thick.
 
 - **The station is drawn round you in transit.** The renderer draws one
   compartment when you are in one, and asked "which berth is nearest" to
@@ -9377,10 +9481,10 @@ a ship saved docked loads standing on her own gear.
 
 ### Fixed (2026-11-03, her hull is solid when you walk under it; half a metre higher on her gear; a longer ramp)
 
-Astra, on foot in a hangar at the foot of her Talon's ramp: "interior of ship
-visible, no collision on underside so we're clipping through the bottom,
-please fix"; "the ramp should be longer"; and "the ship should sit about one
-half meter higher on the landing gear".
+On foot in a hangar at the foot of their Talon's ramp, Astra reported that the
+interior of the ship was visible and that its underside had no collision, so
+they were clipping through the bottom. They also asked for a longer ramp, and
+for the ship to sit about one half meter higher on the landing gear.
 
 - **Her underside is solid.** The clearance under a parked hull was sampled at
   the middle of each half-metre cell only, so a keel fin narrower than a cell
@@ -9434,32 +9538,33 @@ old height stands at the new one on the first frame after it loads.
 
 From Astra's playtest of the Mirven start (seed `kawartha`, Threshold Dock).
 
-- **The camera zooms out of a berth on a trackpad.** "Camera doesn't zoom
-  out more than 21 m while docked." The hangar let go of the boom only when
-  one frame's zoom carried it past 1.08 of its wall, and the wall put it back
-  every frame, so a trackpad's small steps were undone one by one (measured:
-  stuck at 19 m for ever). The wheel's request is now kept apart from the
-  boom, and the walls that are meant to let go judge the request. With the
-  cut off, the view hands over to "the station from outside" only once the
-  eye is in open space, not in the hull plating.
-- **Hulls stand on the bay's floor, not on top of the doorway.** "The ship
-  is sitting at the top of the inside of the bay rather than at the base of
-  it." Where an anchor box is the throat itself, floor to lintel, the deck
-  reading took the lintel's upper face; and the cradle's heavy throat lies
-  just above its own floor plate, so the floor was thrown out. Measured over
-  every orbital model: 97 of 378 berths off a level floor before, 40 after
-  (all of them doors that face down or out of a tilted face, listed by
-  berths.test). Every cradle, spine, refinery and skimmer bay that sat on a
-  lintel is fixed; Aubade Array, Coldwater Post and Pilgrim Depot are among
-  them.
+- **The camera zooms out of a berth on a trackpad.** Astra reported that the
+  camera did not zoom out more than 21 m while docked. The hangar let go of
+  the boom only when one frame's zoom carried it past 1.08 of its wall, and
+  the wall put it back every frame, so a trackpad's small steps were undone
+  one by one (measured: stuck at 19 m for ever). The wheel's request is now
+  kept apart from the boom, and the walls that are meant to let go judge the
+  request. With the cut off, the view hands over to "the station from outside"
+  only once the eye is in open space, not in the hull plating.
+- **Hulls stand on the bay's floor, not on top of the doorway.** Astra
+  reported that the ship was sitting at the top of the inside of the bay
+  rather than at its base. Where an anchor box is the throat itself, floor to
+  lintel, the deck reading took the lintel's upper face; and the cradle's
+  heavy throat lies just above its own floor plate, so the floor was thrown
+  out. Measured over every orbital model: 97 of 378 berths off a level floor
+  before, 40 after (all of them doors that face down or out of a tilted face,
+  listed by berths.test). Every cradle, spine, refinery and skimmer bay that
+  sat on a lintel is fixed; Aubade Array, Coldwater Post and Pilgrim Depot are
+  among them.
 - **The approach follows the landing lights, and waits outside the doors.**
-  "Ship is not aligned with the navigation landing lights", and on the way
-  out "we phased through the wall just above it". The rail and the lamps now
-  share one entry line from the door, and the hull waits half the longest
-  hull's length outside the leaves while they open instead of at the door
-  plane, where half of it stood through the shut doors. Before: the hull
-  went through a shut door at every berth of every model swept (45 of 45 at
-  eight models); after: none, outside the civil yards (below).
+  Astra reported that the ship was not aligned with the navigation landing
+  lights, and that on the way out it phased through the wall just above. The
+  rail and the lamps now share one entry line from the door, and the hull
+  waits half the longest hull's length outside the leaves while they open
+  instead of at the door plane, where half of it stood through the shut doors.
+  Before: the hull went through a shut door at every berth of every model
+  swept (45 of 45 at eight models); after: none, outside the civil yards
+  (below).
 - **Your own berth's airlock runs while you are docked.** The doors read
   berth 0's airlock for a docked ship wherever she was parked, so her own
   inner gate stayed shut and her own doors started cold on undock.
@@ -9474,8 +9579,8 @@ on the corrected deck when the career loads.
 
 ### Added (2026-11-03, the galaxy chart zooms)
 
-Astra: "on the F6 tab I want to be able to zoom in and out on the galaxy now
-that we're running so many more stars." The F6 chart was one fixed scale,
+Astra asked to be able to zoom in and out on the galaxy on the F6 tab, now
+that there are so many more stars. The F6 chart was one fixed scale,
 about 3.9 px per light year, where the median star sits 11 px from its
 nearest neighbour; the middle of the cluster was a smear.
 
@@ -9519,8 +9624,8 @@ the career.
 
 ### Fixed (2026-11-03, outworks tied to the station they belong to)
 
-Astra, of a tank farm hanging off Threshold Dock on two trusses that ended in
-empty space: "what is this floating in space unconnected to anything?" The
+Astra asked about a tank farm hanging off Threshold Dock on two trusses that
+ended in empty space, floating there unconnected to anything. The
 outbuildings round a dock (tank farms, cargo stacks, solar wings, masts,
 scaffolds, greenhouse rings: render.js `stationOutworks`) stood off, and were
 tethered back to, the radius of the model's FURTHEST vertex. That is right for a
@@ -9538,8 +9643,8 @@ measure left 871 of 938 short of it. New `test/outworks.test.js` (view group).
 
 ### Fixed (2026-11-03, the market's keys inside its box)
 
-Astra: "there are options along the bottom ... floating off the box they're
-sitting inside of". The market's key line was one fixed line wider than the
+Astra reported options along the bottom floating off the box they are meant to
+sit inside. The market's key line was one fixed line wider than the
 720 px panel, so its tail ran out over the border. It now wraps a phrase at a
 time inside the panel, growing upward, and lists **Y trade analyser**, which the
 old line had no room for. Seen in the same screenshot and fixed with it: the
@@ -9553,27 +9658,28 @@ ghost between the rows).
 
 ### Changed (2026-11-03, the trade starts carry the trade analyser)
 
-Astra: "for trader start, it gets the analyser, mining start gets the survey
-scanner". Both trade starts (Easy's Tallyman, Normal's Talon) now carry the
-1,000 cr **Trade analyser** in place of the 7,800 cr market survey array. The
-Normal Talon could not fit the analyser at all before (her second utility slot
-held the array, her first the scoop), which made the trader's own instrument a
-thing the trade start could not buy. Both mining starts already carry the
-survey scanner and are unchanged. Every focus at a difficulty is still worth the
-same (start.js rule 2): the 6,800 cr difference comes back as cash, so the
-trade starts open richer in credits. Pinned in tradeanalyser.test.
+By Astra's decision, the trader start gets the analyser and the mining start
+gets the survey scanner. Both trade starts (Easy's Tallyman, Normal's Talon)
+now carry the 1,000 cr **Trade analyser** in place of the 7,800 cr market
+survey array. The Normal Talon could not fit the analyser at all before (her
+second utility slot held the array, her first the scoop), which made the
+trader's own instrument a thing the trade start could not buy. Both mining
+starts already carry the survey scanner and are unchanged. Every focus at a
+difficulty is still worth the same (start.js rule 2): the 6,800 cr difference
+comes back as cash, so the trade starts open richer in credits. Pinned in
+tradeanalyser.test.
 
 **Saves:** survive. A career already started keeps the kit it started with.
 
 ### Added (2026-11-03, the trade analyser)
 
-Astra: "add a trade analyzer as a buyable upgrade, 1000 cr, shows the graph of
-how every commodity buys and sells at that port, and what the average price is,
-your break-even price when factoring fuel in, and the buy and sell prices should
-be visually distinct from one another. Trade analyzer text will be in bold, and
-I need you to generate a line graph showing the prices of the commodities. This
-screen will also be reachable by walking out of your ship and onto a station in
-order to read it off a public computer terminal."
+Astra asked for a trade analyser as a buyable upgrade at 1000 cr. It should
+show a graph of how every commodity buys and sells at that port, the average
+price, and your break-even price with fuel factored in, with the buy and sell
+prices visually distinct from one another. They asked for its text to be in
+bold, and for a generated line graph showing the prices of the commodities.
+The screen should also be reachable by walking out of your ship and onto a
+station, to read it off a public computer terminal.
 
 - **The Trade analyser**, a new fitting (`portanalyser`): 1,000 cr, a utility
   slot, 0.3 MW and half a tonne, one per ship, sold at every yard (`minDev 0`).
@@ -9808,14 +9914,14 @@ the reseed exposed, not a stage-2 regression.
   is skipped, to the next one that has one.
 
 **Saves:** **do not survive.** `save.js` VERSION 4 → **5**, the one deliberate
-break of doctrine 4 for the whole star programme (Astra: "we don't need to have
-saves be cross-compatible if we're altering the star generation"). Careers from
-before the star programme reset; later star stages ride this same epoch. The
-DEPRECATED shelf was empty.
+break of doctrine 4 for the whole star programme (Astra agreed that saves need
+not be cross-compatible when the star generation is being altered). Careers
+from before the star programme reset; later star stages ride this same epoch.
+The DEPRECATED shelf was empty.
 
 ### Changed (2026-11-03, the lessons first, then the ship)
 
-Astra: "make the tutorial go first, then you get to choose your ship".
+Astra asked for the tutorial to go first, with the choice of ship after it.
 
 - **New career asks only the seed.** It starts the classic career — the
   Talon at home, 3,200 cr — with Captain Halloway's lessons. A seed in the
@@ -9985,18 +10091,18 @@ up to 2,040 m/s (median 118), airless up to 798 (median 23), giants' air up to
 
 ### Fixed (2026-11-03, sea platforms, third round: windows, lamps, glint, domes, the HUD's speed)
 
-- **The tube's windows are windows.** Astra: "the walking view can show it
-  through windows though". The second round painted each pane sea below and
-  sky above. Now, on foot at a platform with the GPU, the world is drawn first
-  from the walker's eye (main.js `seaWalkWorld`), the same world the chase
-  camera sees: the sky over the platform, the swell, the rig, the other domes
-  and the ships on their pads. The deck goes over it. The panes are left out of
-  the deck's mesh and drawn depth-only before it (walk.js `panesFor`, gl.js
-  `GLWorld.queueWindows`), so the wall behind each pane is not drawn and the
-  world shows through. It is the cockpit's trick (`queueCockpit`), moved into
-  the mesh pass because her hangar and hull share that pass. The depth buffer
-  is cleared between the world and the deck, since the rig's own hub, dome and
-  tube stand all round the deck.
+- **The tube's windows are windows.** Astra pointed out that the walking view
+  can show it through windows. The second round painted each pane sea below
+  and sky above. Now, on foot at a platform with the GPU, the world is drawn
+  first from the walker's eye (main.js `seaWalkWorld`), the same world the
+  chase camera sees: the sky over the platform, the swell, the rig, the other
+  domes and the ships on their pads. The deck goes over it. The panes are left
+  out of the deck's mesh and drawn depth-only before it (walk.js `panesFor`,
+  gl.js `GLWorld.queueWindows`), so the wall behind each pane is not drawn and
+  the world shows through. It is the cockpit's trick (`queueCockpit`), moved
+  into the mesh pass because her hangar and hull share that pass. The depth
+  buffer is cleared between the world and the deck, since the rig's own hub,
+  dome and tube stand all round the deck.
   - **The plan stands on the rig.** Through a window the world must be seen
     from the right place, so the deck plan is laid where the rig is:
     - she stands at the pad's centre, centred by her own origin (the new
@@ -10111,10 +10217,10 @@ career saved before it has no tutorial.
 **Added**
 
 - **2026-11-02: Captain Halloway's last run, a tutorial that plays like a
-  mission.** Astra: "a tutorial which plays like a mission, but teaches the
-  player exactly how to maneuver their ship, how to make money ... an old
-  ship captain retiring and wanting to show the ropes to a new pilot, and
-  when you complete his tutorial, you get his old ship."
+  mission.** Astra asked for a tutorial that plays like a mission but teaches
+  the player exactly how to manoeuvre their ship and how to make money: an old
+  ship captain is retiring and wants to show the ropes to a new pilot, and
+  when you complete his tutorial, you get his old ship.
   Every new career now opens with Oren Halloway on the channel: forty years
   hauling out of your home system, retiring, and offering you his Tallyman
   Trader, the *Patience*, if you fly one run his way. Fourteen lessons
@@ -10152,17 +10258,17 @@ career saved before it has no tutorial.
 **Changed**
 
 - **2026-11-02: auto-dock asks for clearance, and holds for a berth.**
-  Astra: "auto-docking should never make you a criminal. Auto-dock now
-  includes auto-contact the dock for permission to land once we drop out of
-  cruise." The autopilot sends the same hail F4 does when it drops out of
-  cruise, or at once if the approach is too short to cruise. If clearance
-  is granted it goes in. If the port is full it holds off the port (the
-  autopilot reads HOLD) and asks again when the timetable says a berth
-  frees, with the clock wound up while it waits. If you are barred it stands
-  down and the port says why. The capture is also guarded, so no autopilot
-  docking ever closes the clamps uncleared. Flying in by hand without asking
-  is still your choice and still an offence. `render.test.js` flies it at a
-  port forced full.
+  By Astra's decision, auto-docking should never make you a criminal, so
+  auto-dock now includes automatically contacting the dock for permission to
+  land once you drop out of cruise. The autopilot sends the same hail F4 does
+  when it drops out of cruise, or at once if the approach is too short to
+  cruise. If clearance is granted it goes in. If the port is full it holds off
+  the port (the autopilot reads HOLD) and asks again when the timetable says a
+  berth frees, with the clock wound up while it waits. If you are barred it
+  stands down and the port says why. The capture is also guarded, so no
+  autopilot docking ever closes the clamps uncleared. Flying in by hand
+  without asking is still your choice and still an offence. `render.test.js`
+  flies it at a port forced full.
 
 **Found by playing the tutorial**
 
@@ -10184,8 +10290,8 @@ career saved before it has no tutorial.
 ### Changed (2026-11-02, the drive on the ground: two seconds, longer for bigger hulls)
 
 - **The ground spool is 2 s for a courier and grows with the size of the
-  drive** (Astra: "bring the whole engine spool up sequence to 2 seconds,
-  longer for larger ships"). It was a flat 3 s. Now 2 s for a 42 t
+  drive** (Astra asked for the whole engine spool up sequence to be brought to
+  2 seconds, longer for larger ships). It was a flat 3 s. Now 2 s for a 42 t
   courier, growing with the cube root of dry mass (a bigger turbopump and
   chamber take longer to bring up), capped at 8 s: a 260 t freighter is
   about 3.7 s, a capital hull 8 s. Dry mass, not laden: cargo does not make
@@ -10196,11 +10302,11 @@ career saved before it has no tutorial.
 
 ### Added (2026-11-02, sea platforms: a port on the open water)
 
-- **Astra: "for ocean worlds, we want like a floating oil rig style of port,
-  and it would be pads that have protected domes open and close to protect
-  ships and their cargo from the waves, and a central bar, connected by
-  covered tubes."** And: "a dry salt flat has a buried port, water has a
-  floating, pontoon-stabilized port."
+- **Astra asked for a floating, oil rig style of port for ocean worlds: pads
+  with protective domes that open and close to keep the waves off ships and
+  their cargo, and a central bar, connected by covered tubes.** They also
+  specified that a dry salt flat has a buried port, and water has a floating,
+  pontoon-stabilized port.
 - **Which ports.** Every pad the inland pass could not put on dry ground, on
   WATER, is now a sea platform where it was rolled (`Gen.makeSeaPlatforms`,
   straight after `placeInland`, no draws). Over the kawartha galaxy that is all
@@ -10391,7 +10497,7 @@ career saved before it has no tutorial.
   edge, not two.** From the hole outward you used to see the street's hot
   band, a thin dark strip (the street's scorched half, seen through the
   cut-away building), then the building's own hot and scorched band: the
-  "double orange line" Astra rejected on 2026-10-26. Her call: the
+  double orange line Astra rejected on 2026-10-26. Their call: the
   building's edge wins.
   - The street's band, and the lip's hot top, are now left out wherever
     one of the port's cut meshes (the model, its city, its dressing) stands
@@ -10435,8 +10541,8 @@ career saved before it has no tutorial.
 
 ### Fixed (2026-11-02, the ground port's burnt edge, the horizon seam, the haze)
 
-- **The cut through the street now has the glowing edge.** Astra: "why is
-  the ground port cutaway not have the glowing edge effect?"
+- **The cut through the street now has the glowing edge.** Astra asked why the
+  ground port cutaway did not have the glowing edge effect.
   - The port's meshes had the look-B band where the cone cuts them, but
     the planet's surface was only discarded inside the cone, and the pit
     wall had no band, so the edge stopped where a building met the street.
@@ -10478,9 +10584,9 @@ career saved before it has no tutorial.
 
 ### Fixed (2026-11-02, ground ports inland: no shaft under the sea)
 
-- **Astra: "placement needs to not ignore coastlines. All planetside ports
-  should be set up far enough inland that no underground geometry
-  protrudes into the water."**
+- **By Astra's decision, placement must not ignore coastlines: all planetside
+  ports should be set up far enough inland that no underground geometry
+  protrudes into the water.**
   - Pads were rolled anywhere on their world and the sea was never asked.
   - Over the 450 kawartha systems, 302 of the 465 pads on worlds with a sea
     or a lava sea had their shaft and hangar at least partly in it. Kestrel
@@ -10612,9 +10718,9 @@ career saved before it has no tutorial.
   mirror-written: the pad frame is left-handed (`Sim.groundBasis`, east x
   north = -up). The suite now checks with the game's own camera that the
   text runs left to right from the pad.
-- **The ground has detail from 0.2 to 10 km up** (Astra: from 8 km over
-  Downwell "the whole screen is flat orange"). The planet's terrain field
-  is looked up at 2.6 cycles per world radius, so its finest octave is a
+- **The ground has detail from 0.2 to 10 km up** (Astra reported that from 8
+  km over Downwell the entire screen was a flat orange). The planet's terrain
+  field is looked up at 2.6 cycles per world radius, so its finest octave is a
   couple of hundred km across. From a few km up the whole view lay inside
   one cell of it. The planet impostor now adds a body-fixed fractal field
   from 8 km cells down to 8 m: brightness mottling, a warm/cool hue drift,
@@ -10688,8 +10794,9 @@ career saved before it has no tutorial.
   0.2 and 0.6 km came from whole wall cells being dropped where they
   touched the room or the street. Both tests are per pixel now, so the edge
   is the true curve.
-- **The cutaway toggle shows the outside** (Astra: "the cutaways should be
-  toggle on/off so you can see the exterior of the station if so desired").
+- **The cutaway toggle shows the outside** (Astra asked for the cutaways to be
+  switchable on and off, so that the exterior of the station can be seen when
+  wanted).
   - Off used to stop the camera at the wall. Now Off means nothing is cut.
     The camera goes out past the hangar wall once the eye would be outside:
     off the hull at a dock in orbit, above the street at a ground port.
@@ -10807,10 +10914,9 @@ career saved before it has no tutorial.
 
 ### Added (2026-11-02, biomes)
 
-- **Earthlike biomes** (Astra: "Can we also have some more earthlike
-  biomes on planets?"). The land on terran, ocean and tundra worlds, and
-  more lightly on deserts, is split Whittaker-style by temperature and
-  moisture.
+- **Earthlike biomes** (Astra asked for more earthlike biomes on planets). The
+  land on terran, ocean and tundra worlds, and more lightly on deserts, is
+  split Whittaker-style by temperature and moisture.
   - **Temperature** comes from the world's insolation
     (`warm` = 0.62 + 0.30 log2(insolation), measured against the range
     across 40 systems), cooled by latitude off the real spin axis and by
@@ -10859,28 +10965,28 @@ career saved before it has no tutorial.
   took `Sim.groundBasis` as it is, and that basis is left-handed (its north
   is east x up), so the picture's up pointed into the ground: sky at the
   bottom of the screen, the near side of the pit at the top. Found from
-  Downwell Starport at 8 km as "a V in the sky". The camera's frame is now
-  right-handed (north = up x east). render.test now checks that the
-  picture's up is the ground's up, and that check fails on the old frame.
-- **The cut is a cone, and it cuts only what is in the way** (Astra: "the
-  pit walls should appear along the cone drawn from the center of the
-  radial camera out to the edge of the screen; and the 'laser cut' effect
-  should only be drawn instead of whatever is in between the ship and the
-  camera"). The square section is gone. A ground port is cut the way an
-  orbital dock is: one cone round the line from the eye to her, a hull
-  length of clearing at her end, widening by the same 20 degrees toward
-  the eye. The port's meshes go only inside it (the keyhole, hot rim and
-  all, with her deck kept on the ground's vertical). So the shaft collar,
-  the apron, the town and the rest of the hangar draw whole round the hole.
-  The planet's surface goes where the cone crosses it, in the same test.
+  Downwell Starport at 8 km, where it showed as a V in the sky. The camera's
+  frame is now right-handed (north = up x east). render.test now checks that
+  the picture's up is the ground's up, and that check fails on the old frame.
+- **The cut is a cone, and it cuts only what is in the way** (Astra asked for
+  the pit walls to appear along the cone drawn from the centre of the radial
+  camera out to the edge of the screen, and for the laser-cut effect to
+  replace only what lies between the ship and the camera). The square section
+  is gone. A ground port is cut the way an orbital dock is: one cone round the
+  line from the eye to her, a hull length of clearing at her end, widening by
+  the same 20 degrees toward the eye. The port's meshes go only inside it (the
+  keyhole, hot rim and all, with her deck kept on the ground's vertical). So
+  the shaft collar, the apron, the town and the rest of the hangar draw whole
+  round the hole. The planet's surface goes where the cone crosses it, in the
+  same test.
 - **The pit wall is the cone's own surface**, drawn as rock wherever it is
   in the ground. It is clipped at the street and left out where the cone
   runs through the bay's open air. Its strata are horizontal planes, so
   they run level round the pit. It is capped just past her, so a ray down
   the cone meets rock. From the camera the wall runs from her at the
   middle of the screen out past the edges.
-- **Daytime sky in the cut** (Astra: "put daytime sky when looking up out
-  of the cut"). The game had no sky as seen from the ground: rays that
+- **Daytime sky in the cut** (Astra asked for a daytime sky when looking up
+  out of the cut). The game had no sky as seen from the ground: rays that
   missed the planet fell through to near-black space. In the cut, the
   frame now clears to a sky built from the same two numbers the planet's
   halo already uses: the world's air tint and how much air it has. That is
@@ -10905,8 +11011,8 @@ career saved before it has no tutorial.
 
 ### Changed (2026-11-02, the test suite in groups)
 
-- **`npm test` runs the suite in ten groups** (Astra: "if the full test
-  suite isn't running, we have to break the tests into various suites").
+- **`npm test` runs the suite in ten groups** (Astra asked for the tests to be
+  split into several suites if the full suite was not running).
   It was one 79-command `&&` chain: it stopped at the first red file, hid
   everything after it, could not run only the part a change touched, and
   when `berths.test.js` was killed for memory beside two headless browsers
@@ -10924,20 +11030,19 @@ career saved before it has no tutorial.
 
 ### Added (2026-11-02, the drive on the ground)
 
-- **Starting her on open ground.** Astra: "we also need a means of
-  starting our engine and launching off the surface when we land away from
-  a port, like for setting up a mining drone." The way off was always R
-  with enough thrust to beat the world, but nothing said so once the
-  touchdown message had faded, and a drive that was always running could
-  not be seen to start. Now a touchdown away from a port shuts the drive
-  down, and a strip under the heading tape says so for as long as you sit
-  there (first placed at the canopy's foot, where the screenshot showed it
-  printed over the key hints and the message line): **ON THE GROUND
-  · DRIVE COLD · R TO START**. The first R (or W with her nose to the sky)
-  starts her: three seconds of real time winding up, a bar filling on the
-  band and the drive heard spooling, which runs to the end once begun.
-  Then **DRIVE HOT · HOLD R TO LIFT**, and R lifts her exactly as before.
-  Held straight through from cold, she lifts the moment she is hot, so
+- **Starting her on open ground.** Astra asked for a way to start the engine
+  and launch from the surface after landing away from a port, for example to
+  set up a mining drone. The way off was always R with enough thrust to beat
+  the world, but nothing said so once the touchdown message had faded, and a
+  drive that was always running could not be seen to start. Now a touchdown
+  away from a port shuts the drive down, and a strip under the heading tape
+  says so for as long as you sit there (first placed at the canopy's foot,
+  where the screenshot showed it printed over the key hints and the message
+  line): **ON THE GROUND · DRIVE COLD · R TO START**. The first R (or W with
+  her nose to the sky) starts her: three seconds of real time winding up, a
+  bar filling on the band and the drive heard spooling, which runs to the end
+  once begun. Then **DRIVE HOT · HOLD R TO LIFT**, and R lifts her exactly as
+  before. Held straight through from cold, she lifts the moment she is hot, so
   "hold R" is still the whole instruction. Leaving the seat — walking out
   to plant a drone — shuts her down again; so does loading a save on the
   ground. Refusals say why: no reaction mass ("the drive has nothing to
@@ -10956,10 +11061,10 @@ career saved before it has no tutorial.
 ### Fixed (2026-11-02, station cutaway)
 
 - **Zooming out of a berth reaches the outside again, with your ship in
-  it** (Astra: "the station cutaway thing should allow me to zoom out and
-  view the station from the outside, and show my ship. This isn't working
-  now ... even for planet side stations"). Since the walking deck's hangar
-  became the chase view round a berthed ship (2026-10-31), its walls
+  it** (Astra reported that the station cutaway should let the player zoom out
+  to view the station from the outside with their ship shown, and that this
+  was not working, even for planetside stations). Since the walking deck's
+  hangar became the chase view round a berthed ship (2026-10-31), its walls
   clamped the boom every frame — measured at 21 m at Waypoint Dock and 6 m
   at Ashford Undercroft, whatever the wheel asked — and the station's own
   model was not drawn, so there was no outside to reach. Now the hangar is
@@ -11026,9 +11131,9 @@ career saved before it has no tutorial.
 
 ### Fixed (2026-11-02, deck fixes)
 
-- **The glitchy bar door** (Astra, on Downwell Bunker's concourse: "this is
-  the bar; the door is glitchy"). Every pair of rooms that share a wall
-  built that wall twice in one plane — the concourse's at x = -13 and the
+- **The glitchy bar door** (Astra reported that the door to the bar on
+  Downwell Bunker's concourse was glitchy). Every pair of rooms that share a
+  wall built that wall twice in one plane — the concourse's at x = -13 and the
   bar's — and the GPU culls nothing, so the light concourse wall and the
   dark bar wall fought for every pixel round the doorway and shimmered as
   you moved. It was true of every shared wall on every station deck; the
@@ -11036,22 +11141,22 @@ career saved before it has no tutorial.
   each room's walls now stand 6 mm into their own room, so from inside a
   room its own wall is always the nearer. walk.test: "no two rooms' walls
   are drawn in the same plane" (it found 50+ fights before).
-- **The Crawler's lift is inside her hull** (Astra: "fit the lift in the
-  crawler to the hull"). The car sat straight aft of her lift lobby, which
-  put the shaft where her lower decks pass a gap in her frame, and on the
-  main and junction decks it ran a metre outside her plating — the fit
+- **The Crawler's lift is inside her hull** (Astra asked for the Crawler's
+  lift to be fitted to the hull). The car sat straight aft of her lift lobby,
+  which put the shaft where her lower decks pass a gap in her frame, and on
+  the main and junction decks it ran a metre outside her plating — the fit
   test carried an exemption for it. Measured over all three decks at once,
   a centred shaft fits from 10 m aft of the bridge door to 20 m, so her
   lobby is 2.1 m longer (`LOBBY_EXTRA` in shipdeck.js) and the shaft stands
   at 9.4-11.3 m. The exemption is gone: boarding3's "no room stands outside
   her skin, on any hull" now covers the Crawler's lift, and fitting took
   nothing away from any hull.
-- **Every cockpit at its canopy glass** (2026-11-02). Astra, of the Talon:
-  "the cockpit on the starting ship is recessed into the block that juts
-  out with the cockpit glass on it ... it should be cut into the nose
-  block"; asked which block, she chose the jutting one, a step up from the
-  passage; then "the cockpit fix should apply to all ships IF the glass
-  isn't the forward-most part of the cockpit." The cause: `fit-hulls`
+- **Every cockpit at its canopy glass** (2026-11-02). Astra reported that the
+  cockpit of the Talon, the starting ship, was recessed into the jutting block
+  that carries the cockpit glass, and asked for it to be cut into the nose
+  block. Asked which block, they chose the jutting one, a step up from the
+  passage. They then extended the fix to every ship, but only where the glass
+  is not the forward-most part of the cockpit. The cause: `fit-hulls`
   puts the eye at the lowest point her deck fits, for a short ramp, and
   never looks at the glass, so the Talon's pilot sat a metre aft of the
   canopy and level with its bottom edge, down in the wedge under the nose
@@ -11085,12 +11190,11 @@ career saved before it has no tutorial.
 ### Added
 
 - **2026-11-02 — Choose your start: difficulty, then focus** (`start.js`).
-  Astra: "I also want to be able to select the ship I start with based on
-  what I'm wanting to focus on - trade, mining, combat." New career now
-  asks how hard, then at what (skipped on Hard), then the seed, as rows on
-  the title card; every row names the hull and the credits, with the
-  hold, the guns and the kit on the line under it. Pointers (▸ ◂ ▲ ▼) are
-  the direction cues, not words.
+  Astra asked to be able to choose the starting ship by intended focus: trade,
+  mining or combat. New career now asks how hard, then at what (skipped on
+  Hard), then the seed, as rows on the title card; every row names the hull
+  and the credits, with the hold, the guns and the kit on the line under it.
+  Pointers (▸ ◂ ▲ ▼) are the direction cues, not words.
   - **Easy** (107,600 cr of ship and cash, any focus): trade = Tallyman
     Trader, intermittent + pulse, shield, trade analyser, 15,000 cr;
     mining = Sump Waste Hauler, mining laser, survey scanner, shield,
@@ -11122,10 +11226,10 @@ career saved before it has no tutorial.
     save-version bump, and an older save loads with none. `test/start.test.js`.
 
 - **2026-11-02 — The mass driver** (`massdriver.js`). A coil gun, and the
-  first weapon that has to obey the game's physics. Astra's ruling on
-  shields: "50% of the slug's damage to the hull and 50% to the shield ...
-  residual static charge on the projectile after electromagnetic
-  acceleration" — so half of every hit is charge a shield can catch and
+  first weapon that has to obey the game's physics. Astra ruled that 50% of
+  the slug's damage goes to the hull and 50% to the shield, the shield's share
+  coming from residual static charge left on the projectile by electromagnetic
+  acceleration. So half of every hit is charge a shield can catch and
   half is a slug it cannot (`split` in `splitDamage`; charge the shield
   cannot hold goes through too). The rest are Claude's first numbers:
   - **It travels**: 8 km/s on top of your own velocity, no falloff, 30
@@ -11145,14 +11249,15 @@ career saved before it has no tutorial.
     spark where it strikes. 7,400 cr, needs development 0.5.
   - It carries the time its position is for, so a slug fired inside a frame
     is never tested a frame behind (the hunters' and torpedoes' bug).
-  - A missed slug never goes on an orbit: Astra ruled it out ("we could
-    very quickly end up with a Kessler syndrome"). Rounds are frangible —
+  - A missed slug never goes on an orbit: Astra ruled it out, because it could
+    very quickly lead to a Kessler syndrome. Rounds are frangible —
     the charge cracks them to dust after their 20 s.
-  - **Syndicate and navy only** (Astra: "mass drivers are a syndicate/navy
-    only weapon"). Sold on the Syndicate's own turf to anyone they trust
-    (50+), and in lawful space only where the navy keeps an armoury — a
-    fleet carrier, or a shipyard in a system with a naval garrison — to
-    50+ standing with that faction; nowhere else is it on the shelf.
+  - **Syndicate and navy only** (by Astra's decision, mass drivers are a
+    weapon for the Syndicate and the navy alone). Sold on the Syndicate's own
+    turf to anyone they trust (50+), and in lawful space only where the navy
+    keeps an armoury — a fleet carrier, or a shipyard in a system with a naval
+    garrison — to 50+ standing with that faction; nowhere else is it on the
+    shelf.
   - **They carry it**: the navy (hunters included) and the Syndicate's
     enforcement wing fire slugs instead of their lasers — 26 a round every
     1.8 s, led at where you will be, with a gunner's spread that widens the
@@ -11195,9 +11300,9 @@ career saved before it has no tutorial.
     the ramp's own ends rather than the old numbers.
   - `holdings.js` KIND_MEDIAN re-measured again (books read `local`).
 
-- **2026-11-02 — The market review, part one (Astra: "do a meta-analysis
-  of our current market and suggest changes", then "start on your
-  recommendations").** Measured over 3,043 ports in 229 systems with the new
+- **2026-11-02 — The market review, part one (Astra asked for a meta-analysis
+  of the current market with suggested changes, then for work to begin on the
+  recommendations).** Measured over 3,043 ports in 229 systems with the new
   `tools/measure-markets.cjs`; the review itself is `claude/market-review.md`
   in the project.
   - **Seven goods had no buyer anywhere** (livestock, timber, fish,
@@ -11228,8 +11333,8 @@ career saved before it has no tutorial.
     3.45 -> 0.91, farms roughly halved, reprocessing up); distress is still
     7.5% of plants in clean systems against 24.1% in corrupt ones.
 
-- **2026-11-01 — Pirate space has a comsat (Astra: "pirates should have
-  the comsat for the syndicate that runs their territory").** A pirate band
+- **2026-11-01 — Pirate space has a comsat (Astra asked for pirates to have
+  the comsat of the Syndicate that runs their territory).** A pirate band
   runs no police, so a pirate-held system had no authority channel at all,
   and the mayday, the tow and PLANT in COMMS went with it. The band answers
   to the Syndicate it is parented to, so that Syndicate's comsat is now the
@@ -11239,20 +11344,19 @@ career saved before it has no tutorial.
   one of its bands holds a port. It does not take crime reports. (screens.js
   `commsContacts`; render.test "the Syndicate comsat".)
 
-- **2026-11-01 — Weapons fire, by kind (Astra: "for the pulse and
-  intermittent laser, we want bolts. For the beam laser we want a beam").**
-  A pulse laser fires one bolt; an intermittent fires a burst of three; a
-  beam laser (the mining laser included) is a continuous, thicker beam with
-  a white-hot core, a wide halo and a slight flicker, glowing at the
-  emitter and at whatever it is burning. Every bolt now has a white core,
-  a bright knot at its head that shrinks as it flies (from the seat a bolt
-  is at the crosshair within a frame, so the knot is what the eye follows),
-  a muzzle flash as it leaves, and a flash and a spray of sparks where it
-  lands. A beam held on a hull or a rock sprays the whole time; stone
-  throws orange sparks whatever the beam's colour. A miss throws nothing.
-  From the seat the muzzle flash spills up over the instrument deck.
-  (main.js `drawCombatFx`; `Render.boltRibbon` takes a width cap so only a
-  beam is allowed to be fat.)
+- **2026-11-01 — Weapons fire, by kind (Astra asked for bolts from the pulse
+  and intermittent lasers, and a beam from the beam laser).** A pulse laser
+  fires one bolt; an intermittent fires a burst of three; a beam laser (the
+  mining laser included) is a continuous, thicker beam with a white-hot core,
+  a wide halo and a slight flicker, glowing at the emitter and at whatever it
+  is burning. Every bolt now has a white core, a bright knot at its head that
+  shrinks as it flies (from the seat a bolt is at the crosshair within a
+  frame, so the knot is what the eye follows), a muzzle flash as it leaves,
+  and a flash and a spray of sparks where it lands. A beam held on a hull or a
+  rock sprays the whole time; stone throws orange sparks whatever the beam's
+  colour. A miss throws nothing. From the seat the muzzle flash spills up over
+  the instrument deck. (main.js `drawCombatFx`; `Render.boltRibbon` takes a
+  width cap so only a beam is allowed to be fat.)
 - **NPC guns fire visible shots.** They had no birth time and a 70 ms life,
   so what showed was a stub a few percent out of the barrel. Pirates and
   freighters now fire pulse bolts, the police fire bursts, the Syndicate's
@@ -11264,9 +11368,9 @@ career saved before it has no tutorial.
 - **A shot at you is drawn from the seat.** It ends at your eye, which
   projects nowhere, so incoming fire was skipped in the cockpit and only the
   canopy flare showed. It now stops 60 m short and comes at the glass.
-- **2026-11-01 — You can see your shield (Astra: "what effect do we have
-  to show that there even is a shield around our ship?" — none, until it
-  was hit; she chose all four of these).**
+- **2026-11-01 — You can see your shield (Astra asked what effect showed that
+  the ship had a shield around it at all. There was none until it was hit;
+  they chose all four of these).**
   - From outside, your own field shows as a faint skin whenever it is up,
     fainter as it drains. Other ships stay dark until hit, so whether a
     stranger carries a shield is still yours to find out.
@@ -11299,9 +11403,9 @@ career saved before it has no tutorial.
   combat.test: "an NPC's tracer stays on both ships".
 
 - **2026-11-02 — The transfer to the exit pad went through walls in every
-  procedural shed.** Astra: "the ship just clipped through walls instead of
-  following the internal geometry of the station". The shed's rail took a
-  45-degree incline by default, because that is what the modelled cargo
+  procedural shed.** Astra reported that the ship clipped through walls
+  instead of following the internal geometry of the station. The shed's rail
+  took a 45-degree incline by default, because that is what the modelled cargo
   lifts are — but nothing ever set the incline, and the shed render.js
   draws is a vertical duct over a hall 0.42 pad radii wide. So the foot of
   the shaft was four pad radii outside the hall, and the hull spent the
@@ -11310,10 +11414,10 @@ career saved before it has no tutorial.
   routes. `transfer.test.js` samples every pose under the ground against
   the duct and the hall.
 - **2026-11-02 — No car in the lift shafts.** Astra, with a screenshot of
-  a hull hanging in a shaft below the yellow platform meant to carry it:
-  "no elevators in internal elevator shafts ... this needs fixed". Two
-  causes. In orbit, a route that rides a lift across (the cylinder's bores,
-  the cradle's and the skimmer's hoists, the spine's) boarded at the
+  a hull hanging in a shaft below the yellow platform meant to carry it,
+  reported that the internal elevator shafts had no elevators and asked for a
+  fix. Two causes. In orbit, a route that rides a lift across (the cylinder's
+  bores, the cradle's and the skimmer's hoists, the spine's) boarded at the
   converter's corners, which are the shaft's air. The car can only go where
   the art's travel lets it, so it stopped as much as 0.42 radii above the
   hull. The ride's two corners are now seated on the car itself, standoff
@@ -11322,8 +11426,8 @@ career saved before it has no tutorial.
   procedural shed there was no car at all, so one is drawn under the hull
   for the drop (`drawShedCar`).
 - **2026-11-02 — Interrupting the transfer could softlock the game.**
-  Astra: "if anything interrupts the 'move me to the launch pad' it
-  softlocks the game". Each interruption was probed (pause, the menu, every
+  Astra reported that any interruption of the transfer to the launch pad
+  softlocked the game. Each interruption was probed (pause, the menu, every
   panel key, held thrust, other commands, save and load, a pose that will
   not build), at a shed and at three routed orbital berths. Cruise was the
   one that broke it. Cruise is the first branch of `updateWorld`, ahead of
@@ -11334,10 +11438,10 @@ career saved before it has no tutorial.
   (`portHasYou`). A save made in the pad hold reloads in the berth instead
   of hanging over the pad with nothing holding it.
 - **2026-11-02 — Half buried and unable to climb after the transfer.**
-  Astra: "it appeared that half the ship was buried in the surface and I
-  couldn't gain any altitude". Measured at Oruun's ground ports: a mountain
-  portal handed the hull over 50–73 m below the ground. On a heavy world
-  the hand-off's 4 m/s climb was gone in two seconds, and the hull fell
+  Astra reported that half the ship appeared to be buried in the surface and
+  that it could not gain any altitude. Measured at Oruun's ground ports: a
+  mountain portal handed the hull over 50–73 m below the ground. On a heavy
+  world the hand-off's 4 m/s climb was gone in two seconds, and the hull fell
   back and crashed at 43 m/s before the pilot could act. The rail now hands
   over to a hold (`Sim.stepPadHold`). The hold lifts the hull straight up
   until a hull length and 45 m of air are under it, then keeps it there
@@ -11406,7 +11510,7 @@ Everything that changed is listed below, by kind, newest first.
 
 - **The web copy can no longer run scripts from two builds at once
   (2026-11-01).** Astra hit `error: cam is not defined` in the exterior
-  view on the GitHub Pages copy. The live code was clean: her browser had
+  view on the GitHub Pages copy. The live code was clean: their browser had
   kept a `gl.js` from 2026-10-30 (the one with that bug, fixed in
   "See-through windows on other ships") inside an otherwise current game,
   because Pages lets each file go stale on its own clock. The Pages build
@@ -11436,9 +11540,9 @@ Everything that changed is listed below, by kind, newest first.
   over. The samples are now nudged off the half; the game's code is
   unchanged.
 
-- **Her ramp, walked up or down (2026-10-31).** Astra: *"when traversing
-  the ramp, ship detail flashes on screen"*, with a screenshot of a slab
-  of sunlit hull standing in her airlock.
+- **Her ramp, walked up or down (2026-10-31).** Astra reported that ship
+  detail flashed on screen as they walked the ramp, with a screenshot of a
+  slab of sunlit hull standing in her airlock.
   - **What it was.** Two pieces of the hull model itself, in the way of
     the room you walk into.
     - A sloping plate over the well. Its middle was above the deck, so the
@@ -11450,8 +11554,8 @@ Everything that changed is listed below, by kind, newest first.
       cut out of her hull per pixel, over the airlock and the whole well
       footprint, from deck to ceiling (`lockBox`), whenever she is drawn
       with her ramp out.
-  - This was also today's open item, *"climbing the ramp you see the grey
-    end wall of the belly well"*. The grey was the same plate.
+  - This was also today's open item, that climbing the ramp showed the grey
+    end wall of the belly well. The grey was the same plate.
   - Probe: `tools/probe-ramp-flash.js` walks her ramp in 16 steps with a
     shot at each one. Every step is now clean, from the hangar floor into
     her airlock.
@@ -11459,17 +11563,17 @@ Everything that changed is listed below, by kind, newest first.
 ### Saves
 
 - **Epoch 4: existing careers do not carry over.** The pirates were split
-  from the Syndicate, so the map was redrawn. Astra chose it knowing
-  that: *"Bump, careers reset"*.
+  from the Syndicate, so the map was redrawn. Astra chose the epoch bump
+  knowing that it resets careers.
 - **Additive: station licences, forged blanks and founded stations**
   (`licences`, `forgedBlanks`, `stations`). An older save loads with none.
   A crate in the arms at the save is back in her ring on load.
 
 ### Added
 
-- **`\` locks what is ahead (2026-11-01).** Astra: *"we need a faster way
-  to target ships and stations in front of our ship from the cockpit."*
-  `[` and `]` step through every body and ship in the system in range
+- **`\` locks what is ahead (2026-11-01).** Astra asked for a faster way to
+  target, from the cockpit, the ships and stations in front of the player's
+  ship. `[` and `]` step through every body and ship in the system in range
   order, so the freighter on your nose could be a dozen presses away. `\`
   locks the ship or station nearest the line of the nose, within 25°;
   pressing again within four seconds steps outward to the next. Planets are
@@ -11479,7 +11583,7 @@ Everything that changed is listed below, by kind, newest first.
   `render.test.js` presses the key.
 
 - **Naval hunters, sent after you on notoriety (2026-11-01).** PLAN.md
-  Phase 9, the second half; Astra: "the navy hunters".
+  Phase 9, the second half; Astra asked for the navy hunters.
   - A second ledger beside your bounty, `G.notoriety`, per empire: it grows
     on REPORTED loud acts (a killing 12, a police cutter 25, a navy ship 40,
     a liner or a tender 30), halves every three days, and cannot be paid
@@ -11540,10 +11644,10 @@ Everything that changed is listed below, by kind, newest first.
     every seam of the arrival (crossing, hold, final descent) and
     nose-up at the real touchdown.
 
-- **More peaceful ships round lonely stations (2026-11-01).** Astra:
-  *"increase the number of civilian ships that we might come across that
-  don't want to shoot at us."* Measured first (`tools/measure-encounters.cjs`,
-  6 seeds, 93 systems, ships within 3,000 km): a port sharing her world with
+- **More peaceful ships round lonely stations (2026-11-01).** Astra asked for
+  more civilian ships that the player might come across and that are not
+  hostile. Measured first (`tools/measure-encounters.cjs`, 6 seeds, 93
+  systems, ships within 3,000 km): a port sharing her world with
   another had company 80% of the time; a port alone over her world, 44% of
   all ports, was empty 96% of the time. Feeders only ran between docks over
   the same body, so a moon station with a sister station over the planet
@@ -11558,10 +11662,10 @@ Everything that changed is listed below, by kind, newest first.
   - Saves survive: the new routes are additive (`ff` ids).
 
 - **Syndicate runners can fire first, and then the law comes for them
-  (2026-11-01).** Astra, in October: *"Syndicate runners don't get chased
-  by cops unless they are firing on a civilian vessel as the aggressor.
-  The syndicate pays off the police."* The rule was written down then, but
-  nothing could break it: runners never fired on anyone.
+  (2026-11-01).** In October Astra ruled that police do not chase Syndicate
+  runners unless a runner is the aggressor, firing on a civilian vessel,
+  because the Syndicate pays off the police. The rule was written down then,
+  but nothing could break it: runners never fired on anyone.
   - A runner near you turns on 12% of her legs (seeded per leg, so the
     same leg chooses the same way on every reload), on the softest, richest
     civilian within 600 km. She fires first, with no "heave to", knocks the
@@ -11616,8 +11720,8 @@ Everything that changed is listed below, by kind, newest first.
     unknown. Campaign chapters' parcels are not drawn from this table.
   - `test/parcel.test.js`, 32 checks.
 
-- **Police interceptors burn harder in a chase (2026-10-31).** Astra:
-  *"give police extra thrust for their interceptors"*.
+- **Police interceptors burn harder in a chase (2026-10-31).** Astra asked for
+  police interceptors to have extra thrust.
   - A lawful interceptor running somebody down gets 1.5 times her cruising
     acceleration. That covers a fugitive she is chasing, and you, when
     she is hunting you.
@@ -11629,10 +11733,10 @@ Everything that changed is listed below, by kind, newest first.
   - `Sim.accelOf`, `Sim.POLICE_BURN`; tested in `test/aggression.test.js`.
 
 - **Who hunts whom: NPC aggression, the law, and standing (2026-10-31).**
-  Astra: *"we need to add NPC aggression, including pirates, police
-  arresting or disabling fleeing ships, and have that tie into the faction
-  standing stuff."* Until now nothing in the game fought anything but you.
-  New module `src/aggression.js`. Her choices:
+  Astra asked for NPC aggression, including pirates and police who arrest or
+  disable fleeing ships, with all of it tied into faction standing. Until now
+  nothing in the game fought anything but you. New module `src/aggression.js`.
+  Their choices:
   - **Where fights happen: near you, and off-screen as news.** Fights you
     can see are flown for real: any NPC woken within about 3,000 km of you.
     Everywhere else, a raid is rolled from the timetable (see off-screen
@@ -11663,8 +11767,8 @@ Everything that changed is listed below, by kind, newest first.
       back.
     - Cutters also check the papers of freighters passing within 400 km.
       Independent smugglers (8% of lines through a port with a fence)
-      bolt. Syndicate runners are never stopped: "the syndicate pays off
-      the police".
+      bolt. Syndicate runners are never stopped, because the Syndicate pays
+      off the police.
     - The law wants the crew, not the wreck. Under 15% hull, a fugitive's
       drive is shot out.
     - The cutter then comes alongside. After 20 seconds the crew is taken
@@ -11719,8 +11823,8 @@ Everything that changed is listed below, by kind, newest first.
     `tools/probe-aggression.js` (a robbery and an arrest in the real
     shell).
 
-- **Her Defence batteries fire (2026-10-31).** Astra: *"build that
-  next"*. Until now a battery only held the Syndicate off on paper.
+- **Her Defence batteries fire (2026-10-31).** Astra asked for this to be
+  built next. Until now a battery only held the Syndicate off on paper.
   - **What they fire at.** Ships that are after you within 25 km of her,
     whether you are flying or docked with her. In this build nothing hunts
     anybody else, so a ship hunting you is the only kind of target there
@@ -11730,7 +11834,7 @@ Everything that changed is listed below, by kind, newest first.
     THE LAW TOO*, under her row in YOUR STATIONS, adds police and Navy.
     Every hit on the law is an assault booked to you as her owner, with a
     witness and a hush price, the same as your own guns.
-  - **A kill is yours** (Astra: *"Counts as yours"*). It goes on your
+  - **A kill is yours** (by Astra's decision). It goes on your
     public record, and a pirate kill counts toward lifting a pirate mark,
     the same as one by your turret.
   - **Each battery is its own mount**, firing every 1.5 s for 9 damage,
@@ -11745,8 +11849,8 @@ Everything that changed is listed below, by kind, newest first.
     her; an older save loads with it off.
 
 - **The station leftovers: every crate does something, the Syndicate's
-  cut, buying her back, and the XL shipyard (2026-10-31).** Astra: *"Build
-  all the leftovers, then push."*
+  cut, buying her back, and the XL shipyard (2026-10-31).** Astra asked for
+  all the leftovers to be built and then pushed.
   - **A Defence battery holds the Syndicate off.** Each one takes a fifth
     off the odds of a sabotaged week, and adds two weeks before they can
     take her.
@@ -11793,9 +11897,8 @@ Everything that changed is listed below, by kind, newest first.
     of the above (116 checks).
 
 - **Surface stations have two halves, and Berth clamps have places
-  (2026-10-31).** Astra: *"let's do surface stations as well as extra
-  berths"*. Her choice for the Crawler: *"She stays up as the orbital
-  half"*.
+  (2026-10-31).** Astra asked for surface stations as well as extra berths.
+  Their choice for the Crawler was that she stays up as the orbital half.
   - **The pad and her Crawler.** A station founded on a surface opens as
     two ports with one name: the pad on the ground, and the Crawler on her
     parking orbit over it as *<name> Orbital*. You dock in the Crawler's
@@ -11822,8 +11925,8 @@ Everything that changed is listed below, by kind, newest first.
     `tools/probe-station-crawler.js` now also berths in the seventh berth.
 
 - **Your station's books, her reactor, growing her, and her own Crawler
-  for a hull (2026-10-31).** Astra: *"keep working on it, we'll push after
-  the station founding stuff is complete"*. Her choices: every port takes
+  for a hull (2026-10-31).** Astra asked for work to continue, with the push
+  to wait until station founding was complete. Their choices: every port takes
   fissiles; another Crawler hauls upgrades; the station is drawn as the
   Crawler herself and you dock in her belly hangar.
   - **Every port runs a fission reactor.** Every port now buys fissiles
@@ -11889,9 +11992,9 @@ Everything that changed is listed below, by kind, newest first.
     a berth inside her; `tools/probe-founding.js` still founds, carries and
     opens.
 
-- **An arm-tip camera on the tugs (2026-10-31).** Astra: *"the tugs need
-  a fwd camera on the end of one of the arms, and a screen in the cockpit
-  for when there's a crate in the arms"*. A crate in the jaws fills the
+- **An arm-tip camera on the tugs (2026-10-31).** Astra asked for the tugs to
+  have a forward camera on the end of one arm, and a screen in the cockpit for
+  when there is a crate in the arms. A crate in the jaws fills the
   arm camera and most of the windscreen.
   - The camera rides on the end of the starboard arm, just outboard of the
     crate, looking straight ahead past it. Its screen sits high on the
@@ -11904,8 +12007,8 @@ Everything that changed is listed below, by kind, newest first.
   - Probe: `tools/probe-founding.js` now takes the tip camera facing away
     from her (the arrow) and turned to her (the brackets).
 
-- **Founding a station from a Crawler (2026-10-31).** Astra: *"yeah,
-  let's do that next"*. Her choices: a licence now, orbit and surface, a
+- **Founding a station from a Crawler (2026-10-31).** Astra chose
+  this as the next step. Her choices: a licence now, orbit and surface, a
   full port with traffic, and the arms helping build her (her crew's tugs
   unpack at the agreed rate; a crate you carry in yourself goes in at
   once). `src/stations.js`, `src/licence.js`.
@@ -11957,9 +12060,9 @@ Everything that changed is listed below, by kind, newest first.
     and carries the crew quarters crate in with the arms (4 hours sooner).
     It then runs the clock to her opening and flies up to her berths.
 
-- **A tug's grab arms, worked from the seat (2026-10-31).** Astra: *"the
-  [tug's] cockpit should have a vidscreen to operate those grab arms"*.
-  She chose canisters, towing disabled ships and moving station modules.
+- **A tug's grab arms, worked from the seat (2026-10-31).** Astra asked for a
+  vidscreen in the tug's cockpit to operate the grab arms. They chose
+  canisters, towing disabled ships and moving station modules.
   The Bollard and the Hawser carry the arms; the Mule does not.
   - **The arm camera.** A vidscreen high on the right of a tug's canopy
     frame shows the view from the arms, just behind and above the jaws,
@@ -11999,8 +12102,8 @@ Everything that changed is listed below, by kind, newest first.
     ports carried no fixed position, every one measured 0 and the first
     listed won.
 
-- **The pirates split from the Syndicate (2026-10-31).** Astra: *"Syndicate
-  is mafia. Pirates are like their disposable muscle."*
+- **The pirates split from the Syndicate (2026-10-31).** Astra defined the
+  Syndicate as a mafia, with the pirates as its disposable muscle.
   - **Three pirate bands** (`pb0`–`pb2`), with names like *The Vezor
     Corsairs* and *The Goros Reavers*. Each holds up to three systems in
     the far reaches still unclaimed after the Syndicate's holds. They
@@ -12080,8 +12183,8 @@ Everything that changed is listed below, by kind, newest first.
     not drawn while you are docked at it. From the hangar it pointed
     kilometres off through the wall.
 
-- **See-through windows on other ships (2026-10-31).** Astra: *"See
-  through windows on other ships"*.
+- **See-through windows on other ships (2026-10-31).** Astra asked for the
+  windows on other ships to be see-through.
   - **What you see.** Within 400 m, with the GPU renderer on, a ship's
     canopy is glass. Through it you see her real cockpit: the same room,
     seat and fittings you would walk in if you boarded her, lit as
@@ -12108,10 +12211,9 @@ Everything that changed is listed below, by kind, newest first.
     well before you see the seat. Both are noted, not fixed.
   - Probe: `tools/probe-windows.js`.
 
-- **Every ship's rooms fit inside her own hull (2026-10-31).** Astra:
-  *"all ships should have interiors that exist as part of the ship
-  itself"*, and they *"should follow the rules of making physical
-  sense"*.
+- **Every ship's rooms fit inside her own hull (2026-10-31).** Astra asked for
+  every ship to have an interior that exists as part of the ship itself and
+  that makes physical sense.
   - **How a deck is fitted.** Each hull's deck is now planned against the
     hull itself (`ShipDeck.planFitted`, asking `Render.hullFitter`
     whether a point is inside her).
@@ -12159,7 +12261,7 @@ Everything that changed is listed below, by kind, newest first.
 - **Boarding, part 3: a disabled ship, taken by force (2026-10-31).**
   This is the third way aboard, after docking beside her at a station and
   being invited in through her tube. Astra's answers set each piece.
-  - **Her drive** ("hull damage + aim"):
+  - **Her drive** (hull damage and aim both count):
     - Hits on her hull also wear down her drive, and hits from within 60°
       of dead astern count double.
     - When the drive has taken two thirds of her hull's worth, she is dead
@@ -12206,7 +12308,7 @@ Everything that changed is listed below, by kind, newest first.
     asking and per minute, so asking again at once gets the same answer.
     If it goes wrong, her crew throw you out of the lock, dog the door shut
     for fifteen minutes, and an armed crew start shooting at your ship.
-  - **Her cargo** ("pick, they shift it"). Once she has yielded, press E
+  - **Her cargo** (you pick, her crew shift it). Once she has yielded, press E
     on a container stack in her hold and her crew push it out of her
     airlock, one container every 6 s.
     - Each container comes off her manifest, the same hold every other path
@@ -12218,11 +12320,10 @@ Everything that changed is listed below, by kind, newest first.
     `tools/probe-eva.js` runs all of it in the game, including a flight
     across on the jets.
 
-- **Hulls are solid (2026-10-31).** Astra, watching the first spacewalk:
-  *"There needs to be collision detection with ships and station walls,
-  so we aren't flying through the hull of a ship like I just saw."* She
-  chose collision for both the suit and the ship, and a touch that slides
-  where a hit does damage.
+- **Hulls are solid (2026-10-31).** Astra, watching the first spacewalk, saw
+  the suit fly through the hull of a ship and asked for collision detection
+  with ships and station walls. They chose collision for both the suit and the
+  ship, and a touch that slides where a hit does damage.
   - **The test** is the one stations already used. It checks the PATH of
     each step against the hull's triangles as she is drawn (so nothing
     tunnels between two frames), as a bundle of five segments at the
@@ -12248,9 +12349,9 @@ Everything that changed is listed below, by kind, newest first.
     belly door while her ramp is up.
 
 - **Canopies with more glass, shaped by role, unique to every ship
-  (2026-10-31).** Astra: *"I want the canopy glass in the ships to give a
-  better view to either side, as well as above and below, while also being
-  unique to every ship."*
+  (2026-10-31).** Astra asked for canopy glass that gives a better view to
+  either side, as well as above and below, while also being unique to every
+  ship.
   - Asked, she chose:
     - **glass by role:** fighters and interceptors get near-bubble
       canopies; couriers and shuttles get generous wraparound glass;
@@ -12319,9 +12420,9 @@ Everything that changed is listed below, by kind, newest first.
   - **Saves:** unaffected. Existing ships keep their old lean and trim,
     because the bars are drawn after them from the same seed.
 
-- **The chase camera sees your hangar (2026-10-31).** Astra: *"the interior
-  of the station is not visible when using the chase camera that orbits
-  the ship."*
+- **The chase camera sees your hangar (2026-10-31).** Astra reported that the
+  interior of the station was not visible from the chase camera that orbits
+  the ship.
   - Seated and berthed, the orbiting camera used to show the station
     model's own docking bay: a big plain box, not the hangar you walk in.
   - Now, whenever your ship is berthed in her hangar and you look at her
@@ -12338,10 +12439,10 @@ Everything that changed is listed below, by kind, newest first.
     `queueHangarFromShip` in the exterior view. walk.js `HANGAR_MARGIN` 7,
     and headroom height + 5. Probe: `tools/probe-chase-hangar.js`.
 
-- **Stations by faction, wall ads, and a cargo hall (2026-10-31).** Astra:
-  *"Yes, stations should vary by faction. There should be advertisements on
-  the walls for the bar and outfitters, and there should be a central cargo
-  area on the station."*
+- **Stations by faction, wall ads, and a cargo hall (2026-10-31).** Astra
+  confirmed that stations should vary by faction, and asked for wall
+  advertisements for the bar and outfitters and for a central cargo area on
+  the station.
   - **A cargo hall** (24 x 18 m, 9 m high) now sits between the spine and
     the concourse, so every walk from the berths to the shops crosses it.
     - Container stacks (some two high) line both sides of a clear aisle,
@@ -12385,8 +12486,8 @@ Everything that changed is listed below, by kind, newest first.
       and only there, the rooms are unchanged, and every station has ads.
     - Probe: `tools/probe-faction.js`.
 
-- **A NOTES tab on the F5 ship screen (2026-10-30).** Astra: *"add a Notes
-  section to the F5 menu, under a new tab."* She chose both a notepad and a
+- **A NOTES tab on the F5 ship screen (2026-10-30).** Astra asked for a Notes
+  section in the F5 menu, under a new tab. They chose both a notepad and a
   log the game keeps, saved with the game and exportable to a file.
   - **Tab order:** STATUS, GUNS, PANELS, then NOTES (Tab cycles; the tabs are
     clickable).
@@ -12441,8 +12542,8 @@ Everything that changed is listed below, by kind, newest first.
     `render.test.js` drives the tab through the real keyboard handler.
     `upkeep.test.js` checks that a rescue and a hold-up land in the log.
 
-- **The walkway inside the ship is dressed (2026-10-30).** Astra: *"add some
-  more detail to the walkway inside the ship."* The passage was ribs, one light
+- **The walkway inside the ship is dressed (2026-10-30).** Astra asked for
+  more detail in the walkway inside the ship. The passage was ribs, one light
   strip, lockers and two hazard lines in a dark box. Now it has:
   - floor plates, with a tread runner down the middle;
   - kick plates along both walls, with low path lights set in them;
@@ -12460,9 +12561,9 @@ Everything that changed is listed below, by kind, newest first.
     one-deck hulls. Nothing draws from the rng, so no deck lays out
     differently.
 
-- **A container for each kind of cargo (2026-10-30).** Astra: *"let's
-  create some different models for the different cargo types."* Claude
-  Design drew nine from the brief, and they now fill every hold:
+- **A container for each kind of cargo (2026-10-30).** Astra asked for
+  different models for the different cargo types. Claude Design drew nine from
+  the brief, and they now fill every hold:
   - The nine: a freight crate, a bulk hopper, a cryo tank, a liquid tote, a
     reefer, a livestock pen, a shielded cask, a secure case and a lumber
     stack. Each has its placard pictogram and its own lamp.
@@ -12492,9 +12593,9 @@ Everything that changed is listed below, by kind, newest first.
     reasonable mesh.
 
 - **Other ships carry fuel and money, and some run dry (2026-10-30).**
-  Astra: *"how expensive would it be to track her money and fuel? Having
-  other ships in need of fuel can give us a reason to buy a rescue tender
-  for ourselves."* Nothing is simulated tick by tick: like the timetable,
+  Astra asked how expensive it would be to track another ship's money and
+  fuel, since other ships in need of fuel would give the player a reason to
+  buy a rescue tender. Nothing is simulated tick by tick: like the timetable,
   all of it is worked out from the clock (`src/upkeep.js`).
   - **Her tank.** She leaves full, arrives with 60% left, and refills early
     in her layover. It grows with her size, the way her hold does.
@@ -12560,8 +12661,8 @@ Everything that changed is listed below, by kind, newest first.
   - `tools/probe-tube.js` (muted) runs the whole loop: she joined in 37 s
     from 7.7 km, held 30.0 m for the walk across and back, and her
     velocity changed by 0.11 m/s (gravity) while joined.
-- **Conversations work with the mouse (2026-10-29).** Astra: *"NPC
-  dialogue trees should be mouse-navigable."* Clicking a reply already
+- **Conversations work with the mouse (2026-10-29).** Astra asked for NPC
+  dialogue trees to be navigable with the mouse. Clicking a reply already
   chose it, but nothing on the panel showed that.
   - The reply under the pointer now lights up with a bar and a ▶.
   - The pointer becomes a hand over a reply you can choose; a greyed-out
@@ -12609,9 +12710,8 @@ Everything that changed is listed below, by kind, newest first.
     says so and names the load going in for her next run.
   - **Her consoles are hers.** Her seat, stations, turret and drive
     console tell you whose they are rather than letting you sit down.
-- **Crates in a hold are what is in it (2026-10-28).** From the open
-  list: *"cargo crates are random. They don't reflect what's actually in
-  your hold."*
+- **Crates in a hold are what is in it (2026-10-28).** From the open list:
+  cargo crates were random and did not reflect what was actually in your hold.
   - Yours and hers are now stacked from the cargo (`shipdeck.js` `load`,
     `Render.holdLoad`): none in an empty hold, every slot three high in a
     full one, filled from the door aft.
@@ -12621,16 +12721,15 @@ Everything that changed is listed below, by kind, newest first.
     change, not on every tonne.
   - With no ship to ask, the old seeded scatter is unchanged.
 
-- **Women and men, every skin tone, every build (2026-10-26).** Astra: *"We
-  should make sure that the female characters are well represented in race
-  and bust size, as it is important."*
+- **Women and men, every skin tone, every build (2026-10-26).** Astra asked
+  for the female characters to be well represented in race and bust size, and
+  stressed that this is important.
   - Who is a woman is decided per person (`People.sexOf`), and the portrait
     follows the body under the suit, so the sketch and the figure agree.
-  - **The split (same evening).** Astra: *"let's be representative of how
-    it's a nearly 50/50 split, in terms of men and women born, gender
-    identity notwithstanding, and that smaller, more violent cultures might
-    only survive by keeping the women out of the fighting."* So
-    (`People.P_MALE`):
+  - **The split (same evening).** Astra asked for the game to reflect the
+    nearly 50/50 split of men and women born, gender identity notwithstanding,
+    and the idea that smaller, more violent cultures might only survive by
+    keeping the women out of the fighting. So (`People.P_MALE`):
     - **Big societies** (civilian, navy, Syndicate) sit near the birth ratio
       overall, about 52% men, with a mild tilt: 60% men in the fighting jobs
       (marines, tactical, heavies, enforcers, security, gunners) and 44% in
@@ -12652,7 +12751,7 @@ Everything that changed is listed below, by kind, newest first.
     bearded; a bigger bust measures deeper.
 
 - **The people are Quaternius' bodies now (2026-10-26).** Astra, looking at
-  free character kits: *"let's do the quaternius models"*. The 3D people
+  free character kits, chose the Quaternius models. The 3D people
   stand on Quaternius' Universal Base Characters (the two in the free
   Standard pack, a male and a female body) and move with his Universal
   Animation Library. Both are CC0 (`assets/quaternius/LICENSE.txt`).
@@ -12687,9 +12786,9 @@ Everything that changed is listed below, by kind, newest first.
     paint and kit the new bodies borrow and they're the fallback without a
     GPU. Hands are bare under the gloves' colour, not gloved shapes.
 
-- **The overboss's tithe (2026-10-26).** Astra: *"in Syndicate controlled
-  systems, paying a tithe to the overboss or whatever is a great way to show
-  you're not Navy or Police."* Asked, she chose:
+- **The overboss's tithe (2026-10-26).** Astra: in Syndicate controlled
+  systems, paying a tithe to the overboss is a great way to show you're not
+  Navy or Police. Asked, she chose:
   - **Two places to pay it.** The overboss's collector hails you when you
     arrive in a Syndicate hold, and a fixer (or any Syndicate face) in the
     bar of one of their ports takes it too.
@@ -12700,11 +12799,11 @@ Everything that changed is listed below, by kind, newest first.
       on a Syndicate port's shelf) read you 15 points higher;
     - 5% better prices both ways at their ports.
   - **Refusing marks you SUSPECTED** of being Navy or Police in that system.
-  - **The law doesn't care.** In her words: *"Even the lawful empires
-    treat the Syndicate as better than pirates, but worse than civilians.
-    It's well known that they tax travellers in their space, and the
+  - **The law doesn't care.** By Astra's decision, even the lawful empires
+    treat the Syndicate as better than pirates but worse than civilians. It is
+    well known that the Syndicate taxes travellers in its space, and the
     general advice is to pay the tithe and keep problems from following you
-    back to your home port."* Paying touches no lawful faction's standing or
+    back to your home port. Paying touches no lawful faction's standing or
     record.
 
   How it works (`src/tithe.js`, new):
@@ -12740,14 +12839,13 @@ Everything that changed is listed below, by kind, newest first.
   - `test/tithe.test.js` (46 checks).
 
 - **A way out of every ship: an airlock and a belly ramp (2026-10-26).**
-  Astra: *"create a set of stairs/ramp which can be opened from both inside
-  and outside the ship and which allows travel from inside to outside of
-  the ship"*, *"ensure that all models have a pathway to the exterior which
-  will seal against vacuum"*, and *"climb into them from the ramp, up and
-  into a room which seals the ramp and then perpendicular to the ramp is
-  another airlock door which opens into the main interior of the ship."*
-  Asked: you suit up in the airlock on airless worlds; the inner door and
-  the ramp are **never** open together; a belly ramp on every hull.
+  Astra asked for stairs or a ramp that can be opened from both inside and
+  outside the ship and that connects the two, and for every model to have a
+  pathway to the exterior that seals against vacuum. The way in is to climb
+  the ramp into a room which seals the ramp, where a second airlock door,
+  perpendicular to the ramp, opens into the main interior of the ship. Their
+  answers when asked: you suit up in the airlock on airless worlds; the inner
+  door and the ramp are **never** open together; a belly ramp on every hull.
   - **The airlock** (`shipdeck.js`) is a sealed room off the port side of
     the passage. Its inner door (`lock`) is across the room from the ramp
     well, at right angles to the ramp. Its controls are on the outboard
@@ -12776,10 +12874,10 @@ Everything that changed is listed below, by kind, newest first.
     flood-fill walk from the cockpit reaches open ground; the seal state
     machine never has both ends open.
 
-- **ENGINE and WEAPONS pages on the cockpit MFDs (2026-10-26).** Astra:
-  *"Ship interiors require MFD panels which show things like engine fuel,
-  heat in weapons, number of missiles and their hard points, etc. use some
-  kind of graphic to identify systems from one another."*
+- **ENGINE and WEAPONS pages on the cockpit MFDs (2026-10-26).** Astra asked
+  for MFD panels in ship interiors showing engine fuel, weapon heat, the
+  number of missiles and their hard points, and similar readings, with some
+  kind of graphic to tell the systems apart.
   - Every system has its own colour and glyph (`SYS_COLOR`, `SYS_GLYPH`),
     used on every page, so a system reads the same at a glance wherever it
     appears.
@@ -12796,9 +12894,9 @@ Everything that changed is listed below, by kind, newest first.
     `G.dashPage(id)` switches a page for playtests.
 
 - **Each role's suit in its portrait, and the face kit on the suited body
-  (2026-10-26).** Astra: *"let's make a variant for each class type, since
-  some of that would still be visible in person like that."* Asked which she
-  meant, the suit in the portrait or the kit on the 3D figure, she said both.
+  (2026-10-26).** Astra asked for a variant for each class type, since some of
+  that kit would still be visible in person. Asked whether this meant the suit
+  in the portrait or the kit on the 3D figure, they said both.
   - **The portrait shows the suit that body wears.** The sitter is drawn a
     little smaller so the shoulders get room, and the collar and shoulders
     are that role's suit, in the same colours the body is built in
@@ -12842,11 +12940,11 @@ Everything that changed is listed below, by kind, newest first.
     body bare; every role takes the kit; suits come in the right colours;
     the portrait and the body share one roll. Probe: `tools/probe-kit.js`.
 
-- **Haircuts in the portraits (2026-10-26).** Astra: *"the hairstyles
-  appear identical across all the faces."* The 3D body has six hairstyles,
-  and under a helmet nobody sees them. The sketch had only been drawing those
-  six, and four of them came out as the same cap-shaped mass. Now each face
-  rolls a cut of its own, from the body's family:
+- **Haircuts in the portraits (2026-10-26).** Astra reported that the
+  hairstyles appeared identical across all the faces. The 3D body has six
+  hairstyles, and under a helmet nobody sees them. The sketch had only been
+  drawing those six, and four of them came out as the same cap-shaped mass.
+  Now each face rolls a cut of its own, from the body's family:
   - short: crop, side part, fringe, quiff, curls, afro, undercut, top knot,
     widow's peak;
   - long: loose, waves, ponytail, bun, bob, braids, locs;
@@ -12857,9 +12955,9 @@ Everything that changed is listed below, by kind, newest first.
   - The cut is rolled in its own seeded stream (`'cut|'`), so the rest of
     every face stays exactly as it was. The table is `CUTS` in
     `src/portrait.js`.
-  - **Any face, any cut (same day).** Astra: *"we aren't modelling hair on
-    the 3D models for the NPCs anyways."* So the portrait no longer keeps to
-    the body's family of hairstyles, and the list above is just the set of
+  - **Any face, any cut (same day).** Astra pointed out that hair is not
+    modelled on the 3D NPC models in any case. So the portrait no longer keeps
+    to the body's family of hairstyles, and the list above is just the set of
     cuts. Every face draws from all 26 cuts by weight (`CUT_ODDS`). A role
     makes a few cuts more likely (`CUT_LEAN`):
     - raiders: hawks, about a quarter of them;
@@ -12882,8 +12980,9 @@ Everything that changed is listed below, by kind, newest first.
     turn up; raiders lean to hawks; a face keeps its cut; every cut has odds.
 
 - **Colour in the portraits, and a randomiser for the kit people wear on
-  their faces (2026-10-26).** Astra: *"colorize them somewhat and then give a
-  script to randomize things like eyepieces, rebreathers, etc."*
+  their faces (2026-10-26).** Astra asked for the portraits to be coloured
+  somewhat, and for a script to randomise eyepieces, rebreathers and similar
+  items.
   - The sketches keep their pencil, with a light wash of colour laid under
     it: skin and hair in the body's own colours, an iris colour, some warmth
     in the lips and cheeks, and the suit collar and shoulders in the
@@ -12909,14 +13008,14 @@ Everything that changed is listed below, by kind, newest first.
     of 400; no clashing pieces are worn together; and plenty of faces wear
     nothing.
 
-- **Talking to people on foot (2026-10-25).** Astra: *"let's make sure we
-  have some more complex dialogue trees for NPCs, based on a few rules which
-  already exist for the comms traffic."* Asked, she chose all four of those
-  rules, and that talk feeds the systems the game already has. E on anyone
-  on a deck opens a conversation: their line over numbered replies (1–9 or
-  click). Greyed replies say why they are not open to you. Esc, Goodbye or
-  walking away ends it. They stop and face you while you talk, and the
-  pointer is free until you walk on.
+- **Talking to people on foot (2026-10-25).** Astra asked for more complex
+  dialogue trees for NPCs, based on a few rules which already exist for the
+  comms traffic. Asked which, they chose all four of those rules, and that
+  talk feeds the systems the game already has. E on anyone on a deck opens a
+  conversation: their line over numbered replies (1–9 or click). Greyed
+  replies say why they are not open to you. Esc, Goodbye or walking away ends
+  it. They stop and face you while you talk, and the pointer is free until you
+  walk on.
   - **Temper and values**, drawn with the same weights a captain's chair
     uses: port security leans lawful, nobody in a Syndicate jacket is an
     abolitionist.
@@ -12956,13 +13055,13 @@ Everything that changed is listed below, by kind, newest first.
     `tools/probe-dialogue.js`.
 
 - **The Capital and the Carrier at their true size, flown from the conning
-  tower (2026-10-25).** Astra: *"Let's fit the cockpits to the Carrier and
-  Capital class ships to align with where the conning tower is on the
-  model, and the rest of the ship should be visible since the tower has a
-  360 degree window views."* At 25 m the Capital's observation gallery was
-  33 cm tall, so asked, she chose **true size in the world**: the Capital
-  is **250 m** and the Carrier **300 m**, everywhere — drawn, fought and
-  berthed at that length. Every other hull is still 25 m.
+  tower (2026-10-25).** Astra asked for the cockpits of the Carrier and
+  Capital class ships to line up with the conning tower on the model, with the
+  rest of the ship visible, since the tower has windows giving a 360 degree
+  view. At 25 m the Capital's observation gallery was 33 cm tall, so when
+  asked, they chose **true size in the world**: the Capital is **250 m** and
+  the Carrier **300 m**, everywhere — drawn, fought and berthed at that
+  length. Every other hull is still 25 m.
   - **The bridge is in the tower.** Your seat and the bridge deck sit in
     the Capital's observation gallery (eye 37.9 m up, in its window band)
     and in the Carrier's island cab (20.5 m up, over the flight deck). The
@@ -12985,28 +13084,28 @@ Everything that changed is listed below, by kind, newest first.
     plasma and shield all scale with her length, and the guns fire from
     where they are on a 250 or 300 m hull.
   - NPC traffic is unchanged: the NPC capital class is still 520 m.
-  - **Screens on the bridge deck (2026-10-25).** Astra: *"On that conning
-    tower bridge should be MFD panels which are configurable, as with the
-    smaller ships."* The helm's own screens were already there; now every
-    crew station on the bridge deck carries a live MFD across its face, with
-    the same pages as the helm's. F5 → PANELS gains a HELM / BRIDGE DECK
-    switch on these two hulls: the bridge deck is laid out bow-up with each
-    wall's stations, and ◀ ▶ arrows point to the wall each screen is on.
-    Gunnery starts on NAV / TARGET, Engineering on SHIP. Like the helm's, the
-    choices last for the session. The station screens are only drawn when
-    you can see them: walking the bridge deck, or turned round in the seat.
+  - **Screens on the bridge deck (2026-10-25).** Astra asked for configurable
+    MFD panels on the conning tower bridge, as on the smaller ships. The
+    helm's own screens were already there; now every crew station on the
+    bridge deck carries a live MFD across its face, with the same pages as the
+    helm's. F5 → PANELS gains a HELM / BRIDGE DECK switch on these two hulls:
+    the bridge deck is laid out bow-up with each wall's stations, and ◀ ▶
+    arrows point to the wall each screen is on. Gunnery starts on NAV /
+    TARGET, Engineering on SHIP. Like the helm's, the choices last for the
+    session. The station screens are only drawn when you can see them: walking
+    the bridge deck, or turned round in the seat.
   - Tests: `test/towers.test.js` (new, in `npm test`); `shipdeck.test.js`
     allows the tower's extra panes.
 
 - **Decks, a lift and a tram on the big ships: conning towers (2026-10-25).**
-  Astra (2026-10-24): *"for the Capital and Carrier ships, there's a conning
-  tower, which means the Bridge is on the top of it, and an elevator must be
-  used to traverse from that to the flight deck or other parts of the
-  ship."* The flight deck is the Carrier's hangar; the stops are the
-  bridge, the main deck and airlock, the hangar, and a junction from which
-  engineering is reached; the XL hulls without a tower get decks and a lift
-  too. Asked on 2026-10-25: the lift is a **real ride**, the hangar holds
-  **your parked craft**, and the long way aft to engineering is a **tram**.
+  Astra specified (2026-10-24) that the Capital and Carrier ships have a
+  conning tower with the bridge at the top, and that an elevator must be used
+  to travel from there to the flight deck or other parts of the ship. The
+  flight deck is the Carrier's hangar; the stops are the bridge, the main deck
+  and airlock, the hangar, and a junction from which engineering is reached;
+  the XL hulls without a tower get decks and a lift too. Asked on 2026-10-25:
+  the lift is a **real ride**, the hangar holds **your parked craft**, and the
+  long way aft to engineering is a **tram**.
   - **Which hulls:** Capital, Carrier, Meridian, Leviathan, Crawler. The
     bridge stands above the main deck by the tower: Capital 14 m, Carrier
     10, Leviathan 8, Crawler 5, Meridian 4 (Capital and Carrier since
@@ -13046,12 +13145,12 @@ Everything that changed is listed below, by kind, newest first.
     exterior art.
 
 - **Gunners on the bridge: a knack each, for the forward guns and the
-  seekers (2026-10-25).** Astra: *"gunners act as a stat boost on component
-  heating and energy draw requirements or increased damage/probability of
-  hit for the forward facing guns. They also increase missile targeting
-  accuracy."* Asked how the "or" works, she chose **by the gunner**; asked
-  whether the lower draw counts at the yard, **yes**; asked whether seekers
-  may lose a lock so accuracy means something, **yes**.
+  seekers (2026-10-25).** Astra asked for gunners to act as a stat boost for
+  the forward-facing guns, improving either component heating and energy draw
+  or damage and probability of hit, and also to increase missile targeting
+  accuracy. Asked how a gunner's boost is decided, they chose **by the
+  gunner**; asked whether the lower draw counts at the yard, **yes**; asked
+  whether seekers may lose a lock so accuracy means something, **yes**.
   - **The knack** (crew.js `knackOf`): every gunner is a **cool hand** or a
     **marksman**, a pure function of who they are (no save field). The hall
     and the crew screen say which; so do they, if you talk to them.
@@ -13088,13 +13187,13 @@ Everything that changed is listed below, by kind, newest first.
     and without a gunner, Bootleg vs Hawk), added to `npm test`.
 
 - **The rest of the ship: engine room, turret, medbay, cargo bay, and a
-  second seat on some small ships (2026-10-25).** Astra: *"S ships aren't
-  all one seaters. Some have crew positions for a second pilot or gunner.
-  M ships should have a small medbay, while S ships have medical supplies
-  in the cockpit."* Asked which and how, she chose: the Wren and the Bollard
-  get a co-pilot's seat beside yours, the Lance a gunner's console behind
-  you, the Talon stays one seat; and the second seat is optional — nobody
-  has to be hired to fly her, whoever you sign on sits there.
+  second seat on some small ships (2026-10-25).** Astra specified that not all
+  S ships are single-seaters: some have crew positions for a second pilot or
+  gunner. M ships should have a small medbay, while S ships carry medical
+  supplies in the cockpit. Asked which and how, they chose: the Wren and the
+  Bollard get a co-pilot's seat beside yours, the Lance a gunner's console
+  behind you, the Talon stays one seat; and the second seat is optional —
+  nobody has to be hired to fly her, whoever you sign on sits there.
   - **M and up** (shipdeck.js): off the passage to starboard, a medbay (one
     bed on an M, two from L, a vitals screen over each and a cabinet, lit
     in white and green — no cross, it is a protected emblem) and an engine
@@ -13161,11 +13260,11 @@ Everything that changed is listed below, by kind, newest first.
   its own entry is below) was only in the older copy on C:; it is on this
   line now.
 - **2026-10-25: deposits are somewhere, and a polar orbit is one key.**
-  Astra: "we need easier controls to put the ship into a polar orbit for
-  mapping mineral deposits. planets should have mineral deposits which are
-  location-based, where you might find metals/precious metals in some
-  ratio in one place, water where there's water on the surface, fissiles
-  show up with the gamma spectrometer, and so on."
+  Astra asked for easier controls to put the ship into a polar orbit for
+  mapping mineral deposits, and for those deposits to depend on location:
+  metals and precious metals in some ratio in one place, water where there is
+  water on the surface, fissiles showing up with the gamma spectrometer, and
+  so on.
   - **Y on the F2 orbit map plans a polar survey orbit.** It finds the
     next time you cross the world's equator (its spin equator, the one the
     survey maps in) and puts one node there: the burn that leaves you
@@ -13490,9 +13589,9 @@ Everything that changed is listed below, by kind, newest first.
     carries its own symmetry, read off the mesh. About two minutes for all
     96, from data already in `src/ports`; no converter run.
   - The same function runs on every chopped module, so **every piece has
-    growth points of its own** (Astra: "growth points should exist for all
-    station types ... so that custom stations can be built"): a station
-    grows from the free points of everything in it.
+    growth points of its own** (Astra asked for growth points on all station
+    types, so that custom stations can be built): a station grows from the
+    free points of everything in it.
   - `tools/module-index.cjs` → `src/modules.js`: the chopped modules as
     the game needs them, one per form and paint, in game axes and metres,
     with the family each was cut from (1,739 modules). Ship pieces are
@@ -13538,14 +13637,13 @@ Everything that changed is listed below, by kind, newest first.
     choose from. A rich spine builds 5–9 forms where it could build one;
     pad sites and farms stay narrow, because their families have few
     pieces that fit a flat ground site. 29 checks.
-  - **2026-10-24: a way in from the primary L berth.** (Astra: "ensure that
-    all constructed stations have a path for ships to enter from the
-    primary L size berth and be taken through to their docking bay
-    somewhere inside the stations".) Before this, nothing tied an add-on
-    dock to the station's routes: a dock whose bays open to space stood on
-    its base with its neck into a blank wall, and across every port model
-    3,506 of 23,438 grown pieces stood in front of a primary L berth's
-    mouth. Now:
+  - **2026-10-24: a way in from the primary L berth.** (Astra asked for every
+    constructed station to have a path by which ships enter from the primary L
+    size berth and are taken through to their docking bay inside the station.)
+    Before this, nothing tied an add-on dock to the station's routes: a dock
+    whose bays open to space stood on its base with its neck into a blank
+    wall, and across every port model 3,506 of 23,438 grown pieces stood in
+    front of a primary L berth's mouth. Now:
     - The **primary** entrance is the L berth most of the core's routes
       come in through (berthL0 on a spine, berthLFwd on a cylinder; a
       ground site's busiest entrance). `Growth.wayIn(model)`.
@@ -13553,8 +13651,8 @@ Everything that changed is listed below, by kind, newest first.
       biggest ship its doorway takes), `jd` (where the doorway is) and
       `ob` (bays open only to space). A dock whose bays all open through
       one face, mouths within 60 m, is **turned in** (`ti`): that outer
-      door faces the station and becomes its doorway (Astra, 10-19:
-      "outer doors can then become the doors ... of the NEXT add-on"). A
+      door faces the station and becomes its doorway (Astra suggested on 10-19
+      that outer doors can then become the doors of the next add-on). A
       pass-through with no bay joins by one of its ways on, door to door,
       instead of standing on its base. `src/modules.js` regenerated.
     - `src/growth.js`: every free point carries **reach**, the biggest
@@ -13578,8 +13676,8 @@ Everything that changed is listed below, by kind, newest first.
       The paper (`growth-paper.cjs`) draws the primary's way in as a cyan
       arrow and its kept-clear approach dashed.
   - **2026-10-24, later: a station is built out in a year or two, not
-    decades.** (Astra: "I don't think it'd take literal decades to finish
-    one of these things" — "I meant the whole station".) Growth had run
+    decades.** (Astra did not think it would take literal decades to finish
+    one, and clarified that this meant the whole station.) Growth had run
     from twelve years before the game to fifteen after, a piece a year,
     each 5–16 months on site. Now each port has ONE **build-out**: the
     Union finishes a station in 0.7–1.3 years, moonlighters in 1.2–2.2,
@@ -13599,14 +13697,13 @@ Everything that changed is listed below, by kind, newest first.
     build-out, halfway and finished, not game years 0/5/15.
     `Claude outputs/growth-timeline.cjs` prints the timings per order.
 - **2026-10-24: no-man's land — 450 stars, and most of them nobody's.**
-  Astra: "not every star system has anything in it but hydrogen for fuel
-  to keep moving at the star or one of the planets, by increasing the
-  number of stars to 450 and creating a kind of no-man's land in between
-  polities; this makes every game have its own expansion into new
-  territory which can inter-relate with faction missions." Decided with
-  her: a bigger disc at the same spacing, about 45% claimed, the Syndicate
-  both inside the empires and out in the frontier, and (later stages)
-  both the polities and the player expanding into it.
+  Astra asked for the number of stars to go up to 450, with a kind of no-man's
+  land between polities, where some systems hold nothing but hydrogen, at the
+  star or one of the planets, as fuel to keep moving. Every game then has its
+  own expansion into new territory, which can tie in with faction missions.
+  Decided with Astra: a bigger disc at the same spacing, about 45% claimed,
+  the Syndicate both inside the empires and out in the frontier, and (later
+  stages) both the polities and the player expanding into it.
   - **The galaxy** (`src/galaxy.js`): 450 stars on a 72.75 ly disc (was
     200 on 48.5), the same density, so a hop is the hop it always was. No
     star is left more than 8.8 ly from its nearest neighbour (the rim had
@@ -13662,9 +13759,8 @@ Everything that changed is listed below, by kind, newest first.
     `Claude outputs`: `empty-smoke.cjs`, `corona-check.cjs`,
     `galaxy-map.cjs` (the map top down, held and nobody's).
   - **2026-10-24, later: you choose when the hold fills the tank.** (Astra:
-    "fuel that you have in the hold as like hydrogen can be used to refuel
-    the ship so you skim and then choose to refuel from inside the ship
-    menu or ship screen".) The tanks-first skimming above is undone:
+    fuel held as hydrogen in the hold can be used to refuel the ship, so you
+    skim and then choose to refuel from the ship menu or ship screen.) The tanks-first skimming above is undone:
     skimmed hydrogen goes into the HOLD, at a star or a giant, as it did.
     `Mining.refuelFromHold` pumps hold hydrogen into the jump tank, as much
     as the tank has room for, never the tonnes held under contract; on F5
@@ -13682,11 +13778,11 @@ Everything that changed is listed below, by kind, newest first.
     the wars - and the faction missions that hang off it.
 
 - **People: your crew at their stations, a station deck with people on it,
-  and the crews of the ships in port (2026-10-25).** Astra: *"We should use
-  these crew models on ships and stations in game, in the first person
-  mode. They should also be on NPC ships. Give them each a basic AI script
-  so they do their assigned jobs by class."* The models are the ones she
-  designed on the turntable page ("Manifest Crew Roster") on 2026-10-24/25.
+  and the crews of the ships in port (2026-10-25).** Astra asked for these
+  crew models to be used on ships and stations in the game's first person
+  mode, and on NPC ships as well, each with a basic AI script so that they do
+  the jobs assigned to their class. The models are the ones they designed on
+  the turntable page ("Manifest Crew Roster") on 2026-10-24/25.
   - **The bodies** (`src/npcmodel.js`). Fourteen roles: pilot, engineer,
     gunner, security, tactical, medic and loadmaster for a ship's crew;
     raider and captain for pirates; enforcer, heavy and fixer for the
@@ -13751,14 +13847,14 @@ Everything that changed is listed below, by kind, newest first.
     hall with 23 people about; the concourse held 57 fps.
 
 - **A modelled cockpit for every ship, a sliding door aft, and a walk to
-  your airlock (2026-10-24).** Astra: *"We need to have a modeled interior
-  for every ship that doesn't have one, specifically the cockpit. There
-  needs to be doors that slide into the structure of the ship to open the
-  way from the cockpit into the rest of the ship, and the syndicate ships
-  need to have the dark grey and red motif on the interior too."* Her
-  answers: a real 3D room per hull on the GPU; the door walkable to your
-  airlock; Syndicate colours on the Corsair Runner, Enforcer, Syndicate
-  Heavy and a Crawler in Syndicate livery. See `claude/ship-interiors.md`.
+  your airlock (2026-10-24).** Astra asked for a modelled interior,
+  specifically the cockpit, for every ship without one; for doors that slide
+  into the structure of the ship to open the way from the cockpit into the
+  rest of it; and for the dark grey and red motif on the interior of Syndicate
+  ships too. Their answers: a real 3D room per hull on the GPU; the door
+  walkable to your airlock; Syndicate colours on the Corsair Runner, Enforcer,
+  Syndicate Heavy and a Crawler in Syndicate livery. See
+  `claude/ship-interiors.md`.
   - **The cockpit is a room now.** Every hull's bridge is a GPU mesh
     fitted to that hull's own glass and size (`src/shipdeck.js`, from
     `Render.cockpitGeometry`):
@@ -13796,12 +13892,12 @@ Everything that changed is listed below, by kind, newest first.
     Enforcer and Syndicate Heavy, and on any Crawler in their livery.
     Navy hulls (Cutter, Capital, Carrier) get a cooler grey with pale-blue
     trim.
-- **Bridges with crew stations, and crew quarters (2026-10-24).** Astra:
-  *"M and L size ships might have multiple crew stations on the bridge"*,
-  *"create them so that they match the geometry of the ship, but with
-  multiple crew stations"*, and *"All ships which have crew stations
-  require crew quarters."* No crew-station models exist in the art (every
-  hull file has only the pilot's seat), so the stations are built in code.
+- **Bridges with crew stations, and crew quarters (2026-10-24).** Astra noted
+  that M and L size ships might have multiple crew stations on the bridge,
+  asked for bridges that match the geometry of the ship but hold multiple crew
+  stations, and ruled that all ships with crew stations require crew quarters.
+  No crew-station models exist in the art (every hull file has only the
+  pilot's seat), so the stations are built in code.
   - **The bridge deck.** On every M, L and XL hull, the bulkhead behind
     the helm stays where it was, with its rear screens and greebles. Its
     doorway is now an open arch onto a bridge deck behind it, with the
@@ -13830,9 +13926,9 @@ Everything that changed is listed below, by kind, newest first.
     - the helm's bulkhead has not moved;
     - the quarters door is wall while shut and its leaves go into the wall.
   - `test/tear.test.js` now runs in `npm test`.
-- **A Crawler in a faction's colours (2026-10-24).** Astra: *"Player
-  crawlers can have syndicate livery if they're operating for the
-  Syndicate."* Her answer: you choose it when you commission or repaint,
+- **A Crawler in a faction's colours (2026-10-24).** Astra ruled that player
+  Crawlers can have Syndicate livery if they are operating for the Syndicate.
+  Their answer on how: you choose it when you commission or repaint,
   and the same goes for a navy.
   - The order sheet for a Crawler has a LIVERY line: civilian, navy or
     Syndicate.
@@ -13845,10 +13941,10 @@ Everything that changed is listed below, by kind, newest first.
     `crawler_navy`) and its room inside, until she is repainted.
     `Combat.liveryRefusal`, `Combat.repaintLivery`.
 
-- **Choking a port by buying her cargo in flight (2026-10-21).** Astra:
-  *"buying cargo off a ship means it doesn't have that cargo for the
-  destination. Provides a way to choke a station without killing trade
-  ships."*
+- **Choking a port by buying her cargo in flight (2026-10-21).** Astra pointed
+  out that a ship whose cargo has been bought no longer has it for the
+  destination, which provides a way to choke a station without killing trade
+  ships.
   - When you buy a line off a trader, the port she was bound for gets
     that much less of it when she arrives. The deal says so: "*Port* will
     be N t short."
@@ -13860,9 +13956,9 @@ Everything that changed is listed below, by kind, newest first.
   - Shortages are saved with the trade book and forgotten once they have
     faded (`Economy.shortfalls`, `ShipTrade.shortDelivery`,
     `ShipTrade.attach`). 9 new checks in `test/shiptrade.test.js`.
-- **The police leave Syndicate runners alone (2026-10-21).** Astra:
-  *"Syndicate runners don't get chased by cops unless they are firing on a
-  civilian vessel as the aggressor. The syndicate pays off the police."*
+- **The police leave Syndicate runners alone (2026-10-21).** Astra ruled that
+  police do not chase Syndicate runners unless a runner is the aggressor,
+  firing on a civilian vessel, because the Syndicate pays off the police.
   This already held in the game. Police never scan, hail or chase a
   runner, and no NPC fires on another NPC yet, so a runner can never be
   the aggressor. The rule is now written into `buildRunners`
@@ -13870,17 +13966,17 @@ Everything that changed is listed below, by kind, newest first.
   respect.
 
 - **The Crawler: the first bay of a station, and the crates it carries
-  (2026-10-20).** Astra, over the day:
-  - *"This is the new station-constructor, called the Crawler. There's only
-    one size."*
-  - *"crawlers be the frame for L size bays, so they become the first bay in
-    a station, and carry the station's components, for if it's to be a
-    skimmer or a shipyard. To get the XL sized shipyards, we stitch two
-    crawlers together."*
-  - *"6 to a cube for S modules and 4 for M modules, 2 for L modules and 1
-    for XL modules which are station component crates."*
-  - On freight: *"we have dedicated cargo haulers for that, right? I want to
-    see both in game."*
+  (2026-10-20).** Astra's decisions and requests, over the day:
+  - The new station-constructor is called the Crawler, and there is only one
+    size.
+  - Crawlers are the frame for L size bays, so they become the first bay in a
+    station. They carry the station's components, depending on whether it is
+    to be a skimmer or a shipyard. For XL sized shipyards, two Crawlers are
+    stitched together.
+  - Station component crates pack 6 to a cube for S modules, 4 for M modules,
+    2 for L modules and 1 for XL modules.
+  - On freight: Astra expected the dedicated cargo haulers to handle it, and
+    asked to see both in the game.
 
   Her answers: a Crawler that becomes a station is **permanent**; every
   player-buildable station type comes from a Crawler plus the right crates;
@@ -13914,9 +14010,9 @@ Everything that changed is listed below, by kind, newest first.
     aboard are lost with her, and you must lift them off before you trade
     her in or step into another ship. **The catalogue and prices are my
     pick.**
-  - **Crates cost about what a mid-tier ship does** (Astra: *"modules are
-    like the price of mid tier ships each, so building out a large size
-    station is an expensive, but often worthwhile goal"*):
+  - **Crates cost about what a mid-tier ship does** (Astra: each
+    module costs about as much as a mid-tier ship, so building out a large
+    station is an expensive but often worthwhile goal):
     - S: 60–75k;
     - M: 80–110k;
     - L: 120–165k;
@@ -13924,10 +14020,10 @@ Everything that changed is listed below, by kind, newest first.
 
     A Crawler plus a slipway, two L, four M and six S comes to about
     1.7 million.
-  - **Her bay door and her small-craft bay** (Astra: *"it's on the bottom
-    of the crawler and I'm building the model for us now. It will also have
-    a docking bay L size for two tugs and one shuttle, for bringing shit
-    from orbit down to the surface for surface ports."*):
+  - **Her bay door and her small-craft bay** (Astra: it is on the
+    bottom of the Crawler, and Astra was building the model. She also has an L size
+    docking bay for two tugs and one shuttle, for bringing cargo from orbit
+    down to the surface for surface ports):
     - a garage-style door on her **underside**, one leaf sliding up behind
       the other, usable only once a station is being built;
     - her own **M craft bay with three S slots**. Her craft ferry crates
@@ -13939,8 +14035,8 @@ Everything that changed is listed below, by kind, newest first.
       - orbital push: 3 tugs, faster in orbit;
       - planetary push: 1 tug + the M shuttle, faster on the surface.
     The door and the bay's geometry wait on Astra's re-exported model.
-  - **Her craft bay, in the rules (2026-10-20).** Astra: *"More tugs speed
-    up the work, giving buying them a purpose at all."*
+  - **Her craft bay, in the rules (2026-10-20).** By Astra's decision, more
+    tugs speed up the work, which gives the player a reason to buy them.
     - Every Crawler comes with the standard bay. At a shipyard, the
       MODULES tab offers a ▶ refit to each of the other loadouts. New craft
       cost full price; departing craft come back at seven tenths (standard
@@ -13952,15 +14048,15 @@ Everything that changed is listed below, by kind, newest first.
       with no shuttle it can't reach a surface.
     - The bay is saved, follows her into the fleet and back, and is lost
       with her.
-    - **Her bay only ever carries her tugs and shuttles** (Astra: *"that
-      way we don't have custom-ship-won't-fit problems later."*). No
+    - **Her bay only ever carries her tugs and shuttles** (by Astra's
+      decision, to avoid later problems with custom ships that do not fit). No
       player ship, fleet hull or future modular ship docks in it.
       `Construction.bayTakes` is the one check.
-    - **The M tug** (Astra: *"there's also an M size tug in the models we
-      currently have, and one of those unloads it a higher speed, but not
-      double."*). The Heavy tug (art: tug-m) unpacks 2.25 cubes a day,
-      half again an S tug, and costs 66,000 cr.
-    - **The pads decide what fits** (Astra chose this from her re-exported
+    - **The M tug** (Astra noted that the current models also include an M
+      size tug, and asked for one of those to unload faster than an S tug, but
+      not at double the speed). The Heavy tug (art: tug-m) unpacks 2.25 cubes
+      a day, half again an S tug, and costs 66,000 cr.
+    - **The pads decide what fits** (Astra chose this from their re-exported
       model). The bay has two S pads by the door and one M pad further in.
       An S pad takes an S craft; the M pad takes one M craft or one S
       craft. This replaced "three S slots, an M craft takes two". The
@@ -14024,9 +14120,9 @@ Everything that changed is listed below, by kind, newest first.
     `-Source` for any other.
   - Checked with `-WhatIf`: it plans 71 models from the new location.
 
-- **On foot in a station (2026-10-20), first slice.** Astra: *"full first
-  person walking. We do need to model station interiors to walk in. We
-  also want to be able to talk to NPC characters who are also on site."*
+- **On foot in a station (2026-10-20), first slice.** Astra asked for full
+  first person walking, with modelled station interiors to walk in and NPC
+  characters on site to talk to.
   - **O**, while docked, stands you up out of the seat into your berth.
   - Moving: **WASD** to walk, **Shift** to run, drag or the arrow keys to
     look.
@@ -14059,11 +14155,11 @@ Everything that changed is listed below, by kind, newest first.
     shell by `tools/probe-walk.js`: step out, walk, board the other ship.
 
 - **Every ship in the sky can be flown, built and bought (2026-10-20).**
-  Astra: *"I want any other non-buyable non-flyable ship type updated with
-  a cockpit, a model name and a cost to build, to buy and what the default
-  outfitting is"*, with *"Build = bare, Buy = outfitted"*, and *"the
-  number of crew required to operate each one without the player flying
-  it."*
+  Astra asked for every remaining ship type that could not be bought or flown
+  to be given a cockpit, a model name, a cost to build, a cost to buy and a
+  default outfitting. A built ship comes bare and a bought one comes
+  outfitted. They also asked for the number of crew required to operate each
+  one without the player flying it.
   - **Eight new hulls**, all Claude's first numbers:
 
     | hull | size | model | build | buy | crew* | sold |
@@ -14081,8 +14177,8 @@ Everything that changed is listed below, by kind, newest first.
     you at the helm.
   - The Hawser and Heron are the Crawler's bay craft, now flyable, at the
     same prices. The carrier is the slow, mobile station Astra described
-    (*"pretty slowly because the inertia of carrying a whole fleet's worth
-    of shit takes a while to change"*): a capital's thrust on four times
+    (she moves pretty slowly, because the inertia of carrying a whole fleet's
+    worth of cargo takes a while to change): a capital's thrust on four times
     the mass.
   - **Build = bare, buy = outfitted, for every hull.** Each hull now has a
     default outfit (`HULL_STOCK`, combat.js); its gear is in the floor
@@ -14115,9 +14211,9 @@ Everything that changed is listed below, by kind, newest first.
     hulls). The combat suite's fitting tests now start from a bare hull
     (`buyBare`).
 
-- **A ship built to order takes time to build (2026-10-19).** Astra:
-  *"Build time for a ship is realistic, and lets you anticipate the use
-  of your new ship even if you get blown up in your current one."*
+- **A ship built to order takes time to build (2026-10-19).** Astra's
+  reasoning was that a build time is realistic, and lets you look forward to
+  using your new ship even if you get blown up in your current one.
   - *Commission, don't buy.* At a shipyard the BUILT TO ORDER list now
     shows each hull's time on the slip, and the card's one button is
     **COMMISSION — price · READY IN n DAYS**. You pay in full when you
@@ -14149,11 +14245,11 @@ Everything that changed is listed below, by kind, newest first.
   - Cancelling an order is not offered. Say if you want it, perhaps with
     a forfeit.
 
-- **Cruise drives come in classes (2026-10-19).** Astra: "class two costs
-  about 10 times as much as a class one, class three costs 10 times more
-  again, or you can switch to the milfuel drives ... some ships have a
-  second drive slot ... milfuel drives travel at five times the speed of
-  normal drives." With her, each class doubles the speed, milfuel's ×5 is
+- **Cruise drives come in classes (2026-10-19).** Astra specified that a class
+  two costs about 10 times as much as a class one and a class three 10 times
+  more again, with milfuel drives as an alternative. Some ships have a second
+  drive slot, and milfuel drives travel at five times the speed of normal
+  drives. As settled with Astra, each class doubles the speed, milfuel's ×5 is
   on top of the class, and a heavier ship is slower on the same drive.
   - **Top cruise speed:** 250c × class (1, 2, 4) × milfuel (×5 while slugs
     last) × a second drive (1 + half its ratio to the first) × √(146 t ÷
@@ -14180,11 +14276,11 @@ Everything that changed is listed below, by kind, newest first.
   - New suite `test/cruisedrive.test.js` (20 checks).
 
 - **The sky at cruise speed: the old streaks, blurred, behind the planets,
-  with a TNG red-blue shift (2026-10-19).** Astra: "I liked the old cruise
-  animation a bit better, just, we need a bit of planets covering the lines
-  and blur them a bit so we get a streak and not just a point or a line",
-  and the TNG-remaster starfield "where right as you pass a point of light
-  it rapidly shifts in color."
+  with a TNG red-blue shift (2026-10-19).** Astra slightly preferred the old
+  cruise animation, and asked for planets to cover the lines and for some
+  blur, so that each reads as a streak and not just a point or a line. They
+  also asked for the TNG-remaster starfield, where a point of light rapidly
+  shifts in colour right as you pass it.
   - **The streaks:** each star streaks back toward where it was. That
     makes them radial about the heading when looking ahead, longest
     abeam, and swinging with a turn.
@@ -14210,8 +14306,8 @@ Everything that changed is listed below, by kind, newest first.
     progress.
 
 - **Fresh wakes show the tear (2026-10-19).** Astra asked whether other
-  ships leave "a red exit cloud of distorted space, like a rip in the
-  fabric of the universe."
+  ships leave a red exit cloud of distorted space, like a rip in the fabric of
+  the universe.
   - **The tear:** they did leave a cloud, but no visible rip. Now a wake's
     rift stays open in the middle of its cloud for its first 15 minutes,
     closing: red for a departure, blue for an arrival.
@@ -14222,10 +14318,9 @@ Everything that changed is listed below, by kind, newest first.
   - **How often:** measured across 800 samples, about 1.7 wakes per system
     at any moment, half of them departures, and about one departure a day
     per system.
-  - **Tears and clouds linger for hours, and decay (2026-10-20).** Astra
-    wanted them to last "hours, not minutes", and to "slowly fade and
-    shrink over the time it does show in system; almost like radioactive
-    decay".
+  - **Tears and clouds linger for hours, and decay (2026-10-20).** Astra asked
+    for them to last hours rather than minutes, and to fade and shrink slowly
+    over the time they show in the system, almost like radioactive decay.
     - *The decay:* `Slip.wakeDecay` gives a wake a 6-hour half-life over
       its 16-hour life. It is shifted so it lands on exactly zero at 16
       hours instead of popping out. That is about 65% at 3 hours, 28% at
@@ -14238,9 +14333,9 @@ Everything that changed is listed below, by kind, newest first.
       nothing in the wake-hunting balance moves.
 
 - **Tears bend light, boil and throw lightning (2026-10-21).** Built
-  from a mockup Astra signed off ("wake glow and stuff are great. Let's
-  implement them, arrival and departure, and then we should work those
-  clouds into what we see as we reach our slipspace destination"). On
+  from a mockup Astra signed off, with the wake glow to go in for both arrival
+  and departure, and those clouds then worked into what you see as you reach
+  your slipspace destination. On
   the world layer a wake is now drawn by gl.js; the old 2D cloud stays
   as the fallback for machines without it.
   - **Lensing:** a tear is a point-mass lens. Up to four a frame bend
@@ -14258,8 +14353,8 @@ Everything that changed is listed below, by kind, newest first.
   - **Lightning, its own shader:** forked bolts built on the CPU cross
     the dark gap from the cloud on one side to the cloud on the other.
     Each re-flashes two to four times down its channel, like a real
-    stroke. Arrival bolts are thicker, more forked and reach further:
-    "very large, angry bolts of plasma discharge jumping the gap". No
+    stroke. Arrival bolts are thicker, more forked and reach further, as very
+    large, angry bolts of plasma discharge jumping the gap. No
     lightning on a mote under about ten pixels.
   - **The jump itself:** the red rift opening ahead in the charge and the
     blue way out at the end of the tunnel are cut out of the 2D picture,
@@ -14270,35 +14365,33 @@ Everything that changed is listed below, by kind, newest first.
     were, and you come out of a blue one that hangs behind you. Both
     decay like any other wake and are gone in sixteen hours. Visual
     only, and not saved.
-  - **Lore,** in Astra's words, which is why nothing radiates forward:
-    "we're not creating a bubble of superluminal space which carries
-    particles, we're tearing space a new arsehole and punching our ship
-    into the dimension which holds up 4D spacetime, beneath physics
-    itself. Nobody knows why."
-  - **Stations and ships bend too (second pass, same day).** Astra: "I
-    do want the thing to lens planets and stations alike." Hulls are
-    triangles with no per-pixel ray, so each vertex is moved to where
-    its image is seen (`tearPush` in the mesh shader) and shifted red or
-    blue like everything else.
+  - **Lore,** set by Astra, which is why nothing radiates forward: the drive
+    does not create a bubble of superluminal space which carries particles. It
+    tears space violently open and punches the ship into the dimension which
+    holds up 4D spacetime, beneath physics itself. Nobody knows why.
+  - **Stations and ships bend too (second pass, same day).** Astra asked for
+    the tear to lens planets and stations alike. Hulls are triangles with no
+    per-pixel ray, so each vertex is moved to where its image is seen
+    (`tearPush` in the mesh shader) and shifted red or blue like everything
+    else.
   - **Only what is behind a tear bends.** Each tear now carries its
     distance. A planet, station or ship nearer than the tear (your own
     cockpit included) is left alone, with a short blend across the
     tear's own distance. Planets in front used to be bent too.
   - **A bent planet's drawing square** grows by an Einstein radius, so
     its pushed-out edge is no longer cut off flat.
-  - **Lightning on the tunnel walls.** Astra: "we need to make the
-    lightning stick to the inside walls of the tunnel." Each strike lives
-    in tunnel coordinates (angle round the tube, depth). Its main channel
-    crawls round the inside of the tube, riding toward you with the wall
-    rings, and its forks reach along the tube. It is coloured like the
-    walls (blue-violet ahead, red once beside you) and drawn bigger the
-    nearer it is. It clings rather than strikes: half a second to a
-    second, re-flashing three to six times, never dropping below a
-    visible glow until it dies.
-  - **A bit more lensing.** Astra: "a bit more lensing." Lens strength
-    is now its own knob, `TEAR_LENS_GAIN` (1.55) in render.js, applied to
-    the bending angle only. The cloud, slit and lightning keep their
-    size, so the sky bends 1.55× harder round a tear of the same size.
+  - **Lightning on the tunnel walls.** Astra asked for the lightning to stick
+    to the inside walls of the tunnel. Each strike lives in tunnel coordinates
+    (angle round the tube, depth). Its main channel crawls round the inside of
+    the tube, riding toward you with the wall rings, and its forks reach along
+    the tube. It is coloured like the walls (blue-violet ahead, red once
+    beside you) and drawn bigger the nearer it is. It clings rather than
+    strikes: half a second to a second, re-flashing three to six times, never
+    dropping below a visible glow until it dies.
+  - **A bit more lensing.** Astra asked for slightly more lensing. Lens
+    strength is now its own knob, `TEAR_LENS_GAIN` (1.55) in render.js,
+    applied to the bending angle only. The cloud, slit and lightning keep
+    their size, so the sky bends 1.55× harder round a tear of the same size.
     1.8 was tried first; it warped planets well clear of the tear.
   - **Known limits:** a planet still gets no second image, and a coarse
     hull bends as straight-edged facets.
@@ -14309,12 +14402,11 @@ Everything that changed is listed below, by kind, newest first.
     more forked and longer.
 
 - **Every ship type is for sale, and shipyards build large ones to order
-  (2026-10-19).** Astra: *"I also want the player to be able to purchase
-  ANY ship type, but only at shipyards can you get a customized L size
-  ship."* Asked which ships: civilian, plus warships *"only for a navy
-  you're in good standing with"*. What "customized" means: **both**
-  built to order and refits only at a shipyard. The biggest ships get an
-  **XL** class.
+  (2026-10-19).** Astra asked for the player to be able to purchase any ship
+  type at all, with customized L size ships available only at shipyards. Asked
+  which ships: civilian, plus warships only for a navy you are in good
+  standing with. Customized means **both** built to order and refits only at a
+  shipyard. The biggest ships get an **XL** class.
   - *Ten new hulls*, each flying the model its traffic class already
     flies. **S:** Wren Shuttle (unarmed, like every shuttle), Bollard Tug.
     **M:** Samaritan Tender, Sump Waste Hauler. **L:** Longhaul Freighter,
@@ -14371,9 +14463,9 @@ Everything that changed is listed below, by kind, newest first.
   version bump.
 
 - **Twilight worlds: tidally locked rings and sideways equators
-  (2026-10-19).** Astra: "tidally locked worlds: they can have habitable
-  regions right along their star-set zone, or the day/night line around
-  the equator." Fully habitable, both kinds.
+  (2026-10-19).** Astra asked for tidally locked worlds that can have
+  habitable regions right along their star-set zone, or along the day/night
+  line around the equator. Fully habitable, both kinds.
   - *Tidally locked.* A solid world inside 0.45 AU × (star mass)^⅓ is
     locked: one day per year, its pole on its own orbit's normal, and
     longitude 0 always under the star. In practice that is most red
@@ -14439,14 +14531,14 @@ Everything that changed is listed below, by kind, newest first.
   timetable; a patrol riding a lane is not the freighter on that lane.
   New `src/captains.js`; pinned by `test/captains.test.js`.
 
-- **Hail is a greeting, from furious to grateful (2026-10-18).** Astra:
-  "Are you a filthy pirate, or do you rescue stranded ships?" Pressing
-  Hail now gets you the captain, by name, in a voice set by how they feel
-  about you and coloured by their temper — and, unless they are neutral,
-  *why*: "I still have your scorch marks on my hull", "They say you pull
-  stranded ships out of the dark". **Seen beats heard**: a captain who
-  has dealt with you goes by what they saw; one who has never met you
-  goes by your public record, read through their values (a pirate-minded
+- **Hail is a greeting, from furious to grateful (2026-10-18).** Astra asked
+  for the greeting to depend on whether you are a filthy pirate or someone who
+  rescues stranded ships. Pressing Hail now gets you the captain, by name, in
+  a voice set by how they feel about you and coloured by their temper — and,
+  unless they are neutral, *why*: "I still have your scorch marks on my hull",
+  "They say you pull stranded ships out of the dark". **Seen beats heard**: a
+  captain who has dealt with you goes by what they saw; one who has never met
+  you goes by your public record, read through their values (a pirate-minded
   captain admires the career a lawful one despises). Grateful is reserved
   for someone you actually saved. The comms row says who is in the chair
   and their mood before you press it. The public record is new: assaults,
@@ -14512,10 +14604,10 @@ Everything that changed is listed below, by kind, newest first.
   somewhere else entirely; an invented one is not on file at all.
 
 - **Captains remember your deeds and your words, and never say the same
-  line twice (2026-10-18).** Astra: *"just to say 'last time I responded
-  to your call, you were lying' or 'you saved my cargo and my crew, not to
-  mention my ship. Looking for another fleetmate? We could go into
-  business together.'"* Each captain keeps a short log of what happened
+  line twice (2026-10-18).** Astra asked for captains to be able to say that
+  the last time they answered your call you were lying, or that you saved
+  their cargo, their crew and their ship, and to offer to join your fleet and
+  go into business together. Each captain keeps a short log of what happened
   between you — what was at stake, and your own words, quoted — and builds
   the hail from it: a greeting, the memory, and a closing, coloured by
   how they feel. A captain only ever talks about something that actually
@@ -14526,14 +14618,14 @@ Everything that changed is listed below, by kind, newest first.
   (A generative model was considered for this and set aside: these lines
   need no writer, cost nothing, and cannot invent a deed you did not do.)
 
-- **A small language model reads what you type (2026-10-18).** Astra:
-  *"we want the maximal ability to process language in English."*
-  transformers.js runs **all-MiniLM-L12-v2** locally in the game — offline,
-  no network, ~35 MB — so "our engines are toast" reads as a drive
-  failure without anyone having written "toast" down. Chosen by
-  measurement, not size: five models were tuned on half of a labelled set
-  of 56 phrasings (`test/reader-phrases.json`, written before any model
-  ran) and scored on the other half. Held-out accuracy per claim:
+- **A small language model reads what you type (2026-10-18).** Astra asked for
+  the greatest possible ability to process English. transformers.js runs
+  **all-MiniLM-L12-v2** locally in the game — offline, no network, ~35 MB — so
+  "our engines are toast" reads as a drive failure without anyone having
+  written "toast" down. Chosen by measurement, not size: five models were
+  tuned on half of a labelled set of 56 phrasings (`test/reader-phrases.json`,
+  written before any model ran) and scored on the other half. Held-out
+  accuracy per claim:
 
   | Reader | Held-out | Paraphrases | Mixed | Size | Per message |
   |---|---|---|---|---|---|
@@ -14584,11 +14676,11 @@ Everything that changed is listed below, by kind, newest first.
     to you, and her rival grows suspicious. Kill her and her friend knows
     whose guns. They say it by name: *"You crossed (her name). That means
     you crossed me."* Hearsay keeps to the colours you wore.
-  - *Going into business* — Astra: **"Offer both."** A grateful trader's
-    **Go into business together…** row gives two deals. **Partners:** she
-    brings her ship into your fleet, takes standing orders, draws no
-    wage, and every contract she delivers splits 50/50; she stays hers —
-    the yard will not sell her — and she leaves, ship and all, if her
+  - *Going into business* — Astra's decision was to offer both arrangements. A
+    grateful trader's **Go into business together…** row gives two deals.
+    **Partners:** she brings her ship into your fleet, takes standing orders,
+    draws no wage, and every contract she delivers splits 50/50; she stays
+    hers — the yard will not sell her — and she leaves, ship and all, if her
     berth fees go unpaid, if you turn on her, or if you start killing
     crews (or robbing traders, unless she is profit-first). **Crew:** she
     hands her ship to her mate and comes aboard as a skilled officer
@@ -14654,11 +14746,12 @@ Everything that changed is listed below, by kind, newest first.
   bump.
 
 - **The NAV card: the chart's view of a locked world (2026-10-19).**
-  Astra: "slipspace chart info should be displayed for current system in
-  the nav menu. Stuff like what type of planet each of the bodies in order
-  from their star are", then a box under the locked planet in the world
-  view, "integrate the two somehow, using a tab", and in the cockpit "on a
-  panel, not on the HUD". Lock a planet or moon and its card has two tabs:
+  Astra asked for the slipspace chart's information on the current system to
+  be shown in the nav menu, such as what type of planet each body is, in order
+  from its star. They then asked for a box under the locked planet in the
+  world view, for the two to be integrated using a tab, and for the cockpit
+  version to go on a panel, not on the HUD. Lock a planet or moon and its card
+  has two tabs:
   - **WORLD**: where it sits (4th of 12 from the star, or moon of its
     planet), its type with `HZ` for a habitable-zone world, its air,
     moons and ports, surface pull, length of day, and the chart's notes
@@ -14676,18 +14769,18 @@ Everything that changed is listed below, by kind, newest first.
   `Screens.worldFacts`, `drawWorldCard`; pinned against real generated
   systems by `test/navsystem.test.js` (95).
 
-- **NAV and TARGET are different screens now (2026-10-19).** Astra: "call
-  that screen NAV instead of TARGET — target should be reserved for ships
-  that are targeted either for hailing or weapons fire." The lock screen
+- **NAV and TARGET are different screens now (2026-10-19).** Astra asked for
+  the lock screen to be called NAV instead of TARGET, with TARGET reserved for
+  ships that are targeted for either hailing or weapons fire. The lock screen
   heads itself NAV for a planet, moon, station or port and TARGET only for
   a ship. The contact list, which was also called NAV, is CONTACTS, the
   name F3 already gave it. In F5 → PANELS they are listed as NAV / TARGET
   and CONTACTS; saved panel assignments keep working, since the ids did
   not change.
 
-- **Which way you are facing, on the glass (2026-10-19).** Astra: "we need
-  a way to know if the ship is facing into or out of the direction of
-  travel that's easier to find on the HUD". Under the attitude line, a
+- **Which way you are facing, on the glass (2026-10-19).** Astra asked for an
+  indicator, easier to find on the HUD, of whether the ship is facing into or
+  out of the direction of travel. Under the attitude line, a
   cue reads **PROGRADE** or **RETROGRADE** with how many degrees off you
   are, boxed in amber when you are within 10°; NOT MOVING when there is
   nothing to face. The retrograde marker (circle with a cross) is now on
@@ -14696,15 +14789,15 @@ Everything that changed is listed below, by kind, newest first.
   turning your tail to your motion simply made the marker vanish. Both
   markers carry the dark halo. `Render.facingInfo`, `Render.drawFacingCue`.
 
-- **Orbit line: ahead solid, behind dotted (2026-10-19).** Astra: "orbit
-  already traveled should be in dotted lines, or orbit to be travelled,
-  whichever reads easier." The half-period ahead of the ship is the solid
-  line and leaves it the way it is going; the half-period just flown is
-  dotted and arrives at it from behind. Split by flight TIME, not by
-  angle, so on an eccentric orbit the solid half really is where you will
-  be in half an orbit. Re-split every frame, so the join stays on the ship
-  at any time warp. The ORBIT console page draws its sketch the same way,
-  with an arrowhead showing which way round you are going.
+- **Orbit line: ahead solid, behind dotted (2026-10-19).** Astra asked for
+  either the orbit already travelled or the orbit still to be travelled to be
+  drawn in dotted lines, whichever is easier to read. The half-period ahead of
+  the ship is the solid line and leaves it the way it is going; the
+  half-period just flown is dotted and arrives at it from behind. Split by
+  flight TIME, not by angle, so on an eccentric orbit the solid half really is
+  where you will be in half an orbit. Re-split every frame, so the join stays
+  on the ship at any time warp. The ORBIT console page draws its sketch the
+  same way, with an arrowhead showing which way round you are going.
   `Kepler.samplePathSplit`; pinned by `test/orbitline.test.js` (43),
   which flies the ship half a period by brute RK4 to check the solid half
   ends where the ship really is.
@@ -14728,17 +14821,17 @@ Everything that changed is listed below, by kind, newest first.
   halo as the heading tape. `Sim.feltAccel`, `Render.drawAirData` and its
   four readout formatters; pinned by `test/airdata.test.js` (43).
 
-- **Decks have artificial gravity (2026-10-19).** Astra: pads and common
-  areas have "clarke-tech artificial gravity generators ... just to make
-  design easier." Docked anywhere (a ring berth, a station that does not
+- **Decks have artificial gravity (2026-10-19).** By Astra's decision, pads
+  and common areas have Clarke-tech artificial gravity generators, simply to
+  make design easier. Docked anywhere (a ring berth, a station that does not
   spin, a pad on a moon you could jump off) and on the arrival rail once
   you are through the door, the G meter reads **1.0**, pressing up off the
   deck. Before this it read the real physics, which was right and not the
   game: 0.036 G on a small moon's pad and 0 in a station.
 
 - **Air drag is a quarter as brutal (2026-10-19).** Astra, after the new G
-  meter showed a coast through thick air at 2 km/s pulling 17 G: "make the
-  air drag less brutal on the ship." One knob, `Sim.DRAG_SCALE = 0.25`:
+  meter showed a coast through thick air at 2 km/s pulling 17 G, asked for the
+  air drag to be less brutal on the ship. One knob, `Sim.DRAG_SCALE = 0.25`:
   drag area was Cd·A with Cd taken as 1, which is a brick, and a quarter of
   that is a streamlined hull. The same coast now pulls 4.4 G. Air bleeds
   speed a quarter as fast, so scoop passes survive at depth and an
@@ -14790,12 +14883,12 @@ Everything that changed is listed below, by kind, newest first.
   the vanishing point and the darkened screen edges are gone. The trails
   are drawn in the world layer straight after the stars, so a planet
   covers them exactly as it covers the stars — on the 2D overlay they ran
-  across planets' faces, which Astra ruled out (*"that breaks the
-  immersion"*). `Render.cruiseTrails` + `GLWorld.drawTrails`; only a
+  across planets' faces, which Astra ruled out because it breaks the
+  immersion. `Render.cruiseTrails` + `GLWorld.drawTrails`; only a
   machine with no world layer falls back to drawing them in 2D.
 
-- **The ring's lift car rides down with the ship (2026-10-17).** Astra:
-  *"we need the car to ride with the ship."* The converter now reads the
+- **The ring's lift car rides down with the ship (2026-10-17).** Astra asked
+  for the car to ride with the ship. The converter now reads the
   art's own `extras.motion` lift declarations and records each car (and
   the `hatch` panels over it) face by face; the renderer lifts them out of
   the hull and draws the car wherever the arrival says it is. Ship and car
@@ -14832,8 +14925,8 @@ Everything that changed is listed below, by kind, newest first.
   at all. It was in a second family of checkouts that had grown from the
   Abby release and never reached GitHub: `X:\Manifest-trial`,
   `X:\Manifest-merge` and `X:\Manifest-ships`, plus an older copy in
-  `C:\Manifest-merge`. Astra: *"Merge first, then test"*, with all of
-  their sessions finished.
+  `C:\Manifest-merge`. Astra's instruction was to merge first and then test,
+  with all of their sessions finished.
   - **The mining line is merged.** It brings survey instruments graded
     by what they see, deposits that sit somewhere on a world, the polar
     survey orbit, claims and drones, the mining laser and cannon, gas
@@ -14867,9 +14960,8 @@ Everything that changed is listed below, by kind, newest first.
     `npm test` says which.
 - **The station cutaway: a burnt-through edge, and nothing else round it
   (2026-10-30).** Shown the two lines' cut faces side by side at the same
-  berth, Astra chose the mining line's: *"I want option B but let's get rid
-  of all the wires and greebles and shit that currently makes it look like
-  a graphics failure."*
+  berth, Astra chose the mining line's (option B), without all the wires and
+  greebles that made it look like a graphics failure.
   - **The cut face** is a hot beam-orange lip that glows, with scorched
     plate behind it. It replaces the double orange line of 2026-10-26.
   - **No furniture round the cut.** The cables and frame that stood on the
@@ -14879,9 +14971,9 @@ Everything that changed is listed below, by kind, newest first.
     at the wall). A saved "Laser cut - cables and frame" or "Clean cut"
     loads as Laser cut.
 - **The game goes back under its own name, sigma-brightwings/Manifest
-  (2026-10-30).** Astra: *"I want you to wipe the current Manifest repo and
-  then push our changes"*. She chose to delete the old repo and recreate it
-  empty, which frees its ~548 MB of Git LFS storage, rather than
+  (2026-10-30).** Astra asked for the current Manifest repo to be wiped and
+  the new changes then pushed. They chose to delete the old repo and recreate
+  it empty, which frees its ~548 MB of Git LFS storage, rather than
   force-push over it, which would have left that storage in place. The
   short-lived Manifest_Main is deleted afterwards.
   - The landing page links (download, flight card, bug reports, source)
@@ -14892,9 +14984,9 @@ Everything that changed is listed below, by kind, newest first.
   (2026-10-31).** The first site off the recreated repo was published with
   Pages on "Deploy from a branch". The repo stores the station geometry as
   `src/ports/<id>.js.gz`, so every `.js` the game asked for was a 404, and
-  every station drew as the old blocky procedural ring. Astra: *"why are the
-  stations like this, we did so much work to not have them so blocky and
-  simple"*, then *"yeah can you fix this?"*
+  every station drew as the old blocky procedural ring. Astra asked why the
+  stations looked like this after so much work to keep them from being so
+  blocky and simple, and asked for a fix.
   - **The page unpacks the packed copy itself.** When `ports/<id>.js` is
     missing, the loader in `src/ports.js` fetches `<id>.js.gz` and unpacks it
     in the browser (DecompressionStream). It then draws the real station
@@ -14912,8 +15004,8 @@ Everything that changed is listed below, by kind, newest first.
     `Content-Encoding: gzip`. The page must unpack the same vertices and
     faces as the stored copy, and a station with no file must fire onfail.
 - **A body when you look down, and crouching on Left Ctrl (2026-10-31).**
-  Astra: *"Can we give the player first person view a body when we look
-  down? And we also need to be able to crouch with L Ctrl"*.
+  Astra asked for the player to have a body when looking down in first-person
+  view, and to be able to crouch with L Ctrl.
   - **Your body** is built by the crew's generator (npcmodel.js) in a
     pilot's pressure suit and posed every frame in walk.js
     (`Walk.selfFigure`):
@@ -14946,10 +15038,11 @@ Everything that changed is listed below, by kind, newest first.
     so walking forward while crouched is safe in the exe but not on the
     web build.
 - **Station interiors, dressed: Firefly by way of Blade Runner (2026-10-31).**
-  Astra: *"the inside of stations needs more detail: there are many rooms but
-  they contain nothing"*, and asked what it should feel like, *"a kind of
-  Firefly / Blade Runner aesthetic"*. That means lived in and patched, warm
-  practical light against cold blue, and neon in more than one script.
+  Astra reported that the inside of stations needed more detail, since there
+  were many rooms but they contained nothing. Asked what it should feel like,
+  they chose a kind of Firefly / Blade Runner aesthetic. That means lived in
+  and patched, warm practical light against cold blue, and neon in more than
+  one script.
   - **`src/dressing.js` (new)** dresses every room kind on a station deck:
     the bar, the concourse, the crew hall, the spine, the L port and the
     berths.
@@ -15013,12 +15106,13 @@ Everything that changed is listed below, by kind, newest first.
     `tools/probe-bar.js` and `tools/probe-dressing.js` shoot the rooms; a
     station deck draws about 6,500 plates at 57 fps.
 - **Your ship in her hangar: one walk from her seat to the station deck
-  (2026-10-31).** Astra: *"we want to be able to get into our ship, not
-  walk into a room and use a door. I want the inside of the ship and the
-  inside of the station to be a clean, walkable path."* Asked, she chose a
-  hangar with her ramp over a docking collar, and the airlock open while
-  she is berthed. Then, watching it: *"the ship hull needs to be cut away
-  where the ramp is, because otherwise we're phasing through the hull"*.
+  (2026-10-31).** Astra asked for players to be able to get into their ship
+  itself, not walk into a room and use a door, with the inside of the ship and
+  the inside of the station forming a clean, walkable path. Asked, they chose
+  a hangar with her ramp over a docking collar, and the airlock open while
+  she is berthed. Then, watching it, they asked for the ship's hull to be cut
+  away where the ramp is, because otherwise the player phases through the
+  hull.
   - **The hangar** (walk.js). The berth of the ship you are flying is a
     hangar sized to her: her length out from the spine, her beam along
     it, 4 m of floor round her, and headroom over her.
@@ -15071,8 +15165,8 @@ Everything that changed is listed below, by kind, newest first.
     `tools/probe-hangar.js` walks it with W alone: down her ramp onto the
     hangar floor, round her, back up and aboard.
 - **The whole history without Git LFS, ready for a fresh GitHub repo
-  (2026-10-30).** Astra: *"we do a fresh repo and delete the former, but
-  first we test"*.
+  (2026-10-30).** Astra's decision was to make a fresh repo and delete the
+  former one, but to test first.
   - Every commit since the first upload stored its models as LFS
     pointers. Each of the 494 pointers is replaced by the file it
     named, so every version of every model is in ordinary git, where
@@ -15088,9 +15182,9 @@ Everything that changed is listed below, by kind, newest first.
     was tried first and given up: on this two-root history it gave the
     upload commit a parent it never had.
 - **The models and station geometry are stored compressed, and the game
-  unpacks them itself (2026-10-30).** Astra: *"can you compress the data
-  somehow?"*, then *"and ensure the executable can unpack the compressed
-  data."*
+  unpacks them itself (2026-10-30).** Astra asked whether the data could be
+  compressed, then asked for the executable to be able to unpack the
+  compressed data.
   - Every .glb model and the station geometry (`src/ports/*.js`) is now
     stored gzipped, in plain git, with no Git LFS. That is 403 files, which
     go from 684.8 MB to 60.5 MB.
@@ -15114,8 +15208,8 @@ Everything that changed is listed below, by kind, newest first.
     checks a packaged build.
   - The CI and Pages workflows no longer touch LFS, so there is no LFS
     bandwidth cost on deploys.
-- **One line of work (2026-10-30).** Astra: *"let's take all the various
-  work streams and integrate them into one."* Everything now lives on
+- **One line of work (2026-10-30).** Astra asked for all the various work
+  streams to be integrated into one. Everything now lives on
   `master`:
   - The parallel sessions' uncommitted work from 2026-10-26 to 10-30
     (boarding, the tithe, upkeep, notes, cargo containers, hulls sized to
@@ -15139,8 +15233,8 @@ Everything that changed is listed below, by kind, newest first.
     `Claude outputs/` is ignored.
   - Nothing is pushed yet.
 - **The more you take, the more serious the crime (2026-10-30).** Astra, after
-  one hold-up came to 41,028 cr: *"that's a lot of money, it should be a more
-  serious crime the more money you take."*
+  one hold-up came to 41,028 cr, said that this was a lot of money and asked
+  for the crime to be more serious the more money you take.
   - A hold-up is charged its flat 400 cr plus half of what you took: credits,
     or cargo at its base price (waste counts as nothing).
   - Half, not all, so that being caught costs most of a big score rather than
@@ -15165,10 +15259,10 @@ Everything that changed is listed below, by kind, newest first.
 
 - **A trader has one purse, and a gun gets you part of it (2026-10-30).**
   Before, a shakedown took a fixed 150-850 cr that had nothing to do with the
-  purse on her own screen, which the robbery left untouched. Astra: *"give the
-  option to take more than a shakedown, but not everything, because that would
-  mean they have nothing to get to port."* On a scheduled trader, the piracy
-  menu now offers:
+  purse on her own screen, which the robbery left untouched. Astra asked for
+  the option to take more than a shakedown, but not everything, because that
+  would leave the traders with nothing to get to port. On a scheduled trader,
+  the piracy menu now offers:
   - **Demand the cash box.** The cash aboard, a tenth of her purse. Once
     you've taken it, it stays empty until she is next in port.
   - **Demand a transfer.** Everything above what she needs to make port: a
@@ -15202,9 +15296,9 @@ Everything that changed is listed below, by kind, newest first.
   first, two to a stack, and a mixed stack's label names both. Holds with
   room for every cargo are unchanged: still one cargo to a stack.
 
-- **Ships run about half full, and are sized for it (2026-10-30).** Astra:
-  *"half-full holds that arrive at a rate commensurate with that, and have
-  less XL size haulers."* Measured across 80 seeds first: waste haulers
+- **Ships run about half full, and are sized for it (2026-10-30).** Astra
+  asked for half-full holds that arrive at a rate commensurate with that, and
+  for fewer XL-size haulers. Measured across 80 seeds first: waste haulers
   drawn at a median 95 m were 9% full, freighters 27%, tankers 29%, and
   local shuttles were carrying three times what a shuttle holds.
   - A ship's hold now holds her hull's capacity times the square of how
@@ -15230,12 +15324,12 @@ Everything that changed is listed below, by kind, newest first.
   - `test/boarding.test.js`: the hold table matches the hulls, the drawn
     hold matches the timetable's, and 1,071 scheduled ships across 40
     seeds run at a median 51% with none over full.
-- **Every hull resized to fit her interior (2026-10-26).** Astra: *"if you
-  have to resize hulls to fit their interiors, do it."* `tools/fit-hulls.js`
-  finds, for each model, the smallest length and cockpit position at which
-  every room on every deck sits inside the hull (hull above and below each
-  sample, 4% edge allowance). It writes `src/hullfit.js` (`HullFit`), which
-  `render.js` reads for `TRUE_LEN` and the cockpit anchor.
+- **Every hull resized to fit her interior (2026-10-26).** Astra approved
+  resizing hulls wherever that was needed to fit their interiors.
+  `tools/fit-hulls.js` finds, for each model, the smallest length and cockpit
+  position at which every room on every deck sits inside the hull (hull above
+  and below each sample, 4% edge allowance). It writes `src/hullfit.js`
+  (`HullFit`), which `render.js` reads for `TRUE_LEN` and the cockpit anchor.
   - New lengths, in m:
 
     | Hull | m | Hull | m | Hull | m |
@@ -15255,10 +15349,9 @@ Everything that changed is listed below, by kind, newest first.
     the airlock can have the port side.
 
 - **Everyone in a pressure suit; the face is in a sketch (2026-10-25).**
-  Astra: *"why don't we replace all NPC models with those that have
-  pressure suits and helmets"*, then: *"Helmets remain on, but during
-  chat, a portrait drawn in a 2D style and built a little bit like an FBI
-  sketch."*
+  Astra proposed replacing all NPC models with ones that have pressure suits
+  and helmets, then decided that helmets remain on, but that chat shows a
+  portrait drawn in a 2D style and built a little like an FBI sketch.
   - **The suit** (`npcmodel.js`): every body now wears a sealed helmet
     with a dark face plate and a faint HUD line, a seal ring at the neck,
     and a life-support pack with a hose up to the helmet. Each role's old
@@ -15287,8 +15380,8 @@ Everything that changed is listed below, by kind, newest first.
   - Tests: `npc.test.js` checks that every body is sealed and that the
     portrait matches the body. Probe: `tools/probe-suits.js`.
 
-- **Mouselook on foot (2026-10-25).** Astra: *"we're going to autoset
-  mouselook for first person view."* Asked: **on foot only**, with the
+- **Mouselook on foot (2026-10-25).** By Astra's decision, mouselook is set
+  automatically in first-person view. Asked: **on foot only**, with the
   **pointer captured**. When you get up out of the seat, or walk a station,
   the mouse turns your head with no button held, and the pointer is hidden
   and locked to the window so you can turn all the way round. Hold left Alt
@@ -15304,10 +15397,10 @@ Everything that changed is listed below, by kind, newest first.
   title. It now reads "MANIFEST"; the tagline under it ("gravity,
   clockwork, cockpit and cargo") is unchanged.
 - **2026-10-24: every city site's town stands somewhere of its own.**
-  Astra: "randomize the location of the city portion and the domes on
-  those ports, without putting them on the landing apron or the door."
-  The pad and runway city sites (s, m and l) carry their settlement as one
-  piece in the art: three habitat domes, two greenhouse domes, the tubes
+  Astra asked for the location of the city portion and the domes on those
+  ports to be randomized, without putting them on the landing apron or the
+  door. The pad and runway city sites (s, m and l) carry their settlement as
+  one piece in the art: three habitat domes, two greenhouse domes, the tubes
   between them, a water tank, sheds, solar panels and a mast, on a slab of
   its own. It always stood in the same corner. Now each port turns it to
   its own heading and stands it in its own place: on the site plate or
@@ -15328,9 +15421,9 @@ Everything that changed is listed below, by kind, newest first.
   unchanged. Where the art had the city there is now open site plate.
   `test/city-sites.test.js`, 52 checks.
   Same day, second pass: **the domes stand on their own, and the tubes
-  always join them up.** Astra: "ensure that the domes always have tubes
-  that connect to a branch point, a thicker tube, which goes directly into
-  one of the faces of one of the city buildings." The slab, the tank, the
+  always join them up.** Astra asked for the domes always to have tubes that
+  connect to a branch point, a thicker tube, which goes directly into one of
+  the faces of one of the city buildings. The slab, the tank, the
   two sheds, the panels and the mast still move as one piece; each of the
   five domes now has a spot of its own, turned so its porch door faces a
   branch point, a capped drum on the ground. A thin tube runs from every
@@ -15356,16 +15449,16 @@ Everything that changed is listed below, by kind, newest first.
   under the eave and is thicker than the tubes; nothing crosses anything;
   and every corner of everything drawn stays off the pad, the runway's
   line and the doors.
-  Same day, third pass: **the slab stands square to the site.** Astra:
-  "the building that the domes connect to must be at a right angle to the
-  other structures' walls; humans don't just put dotted lines on the
-  ground to denote a square and then put a big four sided building at an
-  angle to the lines." The slab, the tank, the sheds, the panels and the
-  mast now turn only in quarter turns, so every wall runs with the pad's,
-  the plates' and the markings'; the trunk leaves a shed wall square, so it
-  runs with them too. The domes are round and keep any heading, and their
-  tubes run where the domes are. All four quarter turns are used.
-  `test/city-sites.test.js`, 113 checks.
+  Same day, third pass: **the slab stands square to the site.** Astra's rule
+  is that the building the domes connect to must be at a right angle to the
+  other structures' walls: people do not mark out a square on the ground with
+  dotted lines and then put a big four-sided building at an angle to the
+  lines. The slab, the tank, the sheds, the panels and the mast now turn only
+  in quarter turns, so every wall runs with the pad's, the plates' and the
+  markings'; the trunk leaves a shed wall square, so it runs with them too.
+  The domes are round and keep any heading, and their tubes run where the
+  domes are. All four quarter turns are used. `test/city-sites.test.js`, 113
+  checks.
 - **2026-10-21: the comms channel fits a short window.** A port's ten
   options at a fixed 38 px a row printed over the traffic log in a short
   window, and the notes beside them ran off the right edge. The channel
@@ -15389,9 +15482,8 @@ Everything that changed is listed below, by kind, newest first.
   instead. No stowed leg reaches into a cockpit. Two new checks: every
   legged hull stands level, with its feet below its lowest point.
 - **2026-10-21: survey instruments are graded by what they can see.**
-  Astra: "a grade 1 scanner tells you where low grade minerals are, and
-  grade 2 will tell you where fissiles are, and a grade 3 tells you where
-  precious metals are."
+  Astra set the grades: a grade 1 scanner tells you where low-grade minerals
+  are, a grade 2 where fissiles are, and a grade 3 where precious metals are.
   - **Grade 1, survey scanner** (6,400 cr): ores, water ice, hydrogen.
   - **Grade 2, gamma survey spectrometer** (new, 13,800 cr, development
     0.40 or better): adds fissiles.
@@ -15515,8 +15607,8 @@ Everything that changed is listed below, by kind, newest first.
       the room you stand in.
 
 - **No more force fields: every station that had one has sliding doors
-  now (2026-10-20).** Astra: *"air locks to keep stations pressurized
-  (let's get rid of the force fields)"*.
+  now (2026-10-20).** Astra asked for airlocks to keep stations pressurized,
+  and for the force fields to be removed.
   - **Which stations:** 24 of the 96 station models still sealed a bay
     with a force field. They are every refinery and skimmer station and
     the mountain, runway and runway-city ground sites. The other 72
@@ -15554,8 +15646,8 @@ Everything that changed is listed below, by kind, newest first.
 
 ### Fixed
 
-- **The ramp's glitching (2026-10-31).** Astra: *"Ensure that ramp
-  structures aren't width 0."* There were two causes.
+- **The ramp's glitching (2026-10-31).** Astra asked for ramp structures never
+  to have a width of 0. There were two causes.
   - **Flat rails:** the rails were single flat quads with no thickness,
     so seen along their length they broke up into a line of pixels. Every
     post and handrail is now a box, and a test fails if any rail side has
@@ -15592,9 +15684,9 @@ Everything that changed is listed below, by kind, newest first.
   - `upkeep.test.js` (58 checks) covers: asked aboard, robbed, still calling,
     and fuelled while lifted.
 
-- **Container lettering read backwards (2026-10-30).** Astra: *"'Hydrogen
-  Fuel' letters are backwards, ensure lettering always reads correctly no
-  matter what side of the hull the cargo is on."*
+- **Container lettering read backwards (2026-10-30).** Astra reported that the
+  "Hydrogen Fuel" letters were backwards, and asked for lettering always to
+  read correctly no matter what side of the hull the cargo is on.
   - The cause: the deck's frame is left-handed as the game draws it (your
     right is up × forward). The containers were laid out in the design sheet's
     right-handed axes, so every strip and pictogram came out mirrored.
@@ -15605,10 +15697,10 @@ Everything that changed is listed below, by kind, newest first.
     every face (front, side, lid) on both walls against the walker's own
     right.
 
-- **Her hold, her screens, her crates (2026-10-30).** Astra: *"widen the
-  hold, and make sure that the panels on the ship we're boarding display
-  that ship's information. Make sure that the boxes in the hold are
-  representative of what is actually in the hold."*
+- **Her hold, her screens, her crates (2026-10-30).** Astra asked for the hold
+  to be widened, for the panels on a ship being boarded to display that ship's
+  information, and for the boxes in the hold to represent what is actually in
+  it.
   - **Widened.** A ship bigger than her hull's fitted length has her hold
     widened to her own beam: measured against her model down the whole
     bay, at floor and ceiling, a metre clear of her skin, the way
@@ -15637,8 +15729,8 @@ Everything that changed is listed below, by kind, newest first.
 - **A ship was far smaller inside than outside (2026-10-29).** Ships in
   space are drawn at their route's size, 1.4 to 4.5 times their hull's
   fitted length: the Pilgrim Barge is about 100 m long outside and was a
-  31 m ship once you were aboard. Astra: *"we'll increase the ship size
-  so that the hull interior makes sense"*, and, asked, each ship her own
+  31 m ship once you were aboard. Astra decided to increase the ship size so
+  that the hull interior makes sense and, asked, to give each ship her own
   size.
   - A ship you board is as long inside as she is drawn outside. Her
     cockpit sits at the same point of her model, and her hold (or, on a
@@ -15652,10 +15744,10 @@ Everything that changed is listed below, by kind, newest first.
     has the same rooms, a longer hold, her cockpit scaled with her, and
     nothing reaching further aft in her model than before.
 - **Ships met nose to nose, with a Talon half inside a hauler (2026-10-29).**
-  Astra: *"why are the ships coming together nose to nose?"* She aimed at
-  a point 30 m from your centre, kept her nose wherever her approach had
-  left it, and the tube ran centre to centre. Asked how they should lie,
-  Astra said *"it should be ship dependent"*, so now:
+  Astra asked why the ships were coming together nose to nose. The other ship
+  aimed at a point 30 m from your centre, kept her nose wherever her approach
+  had left it, and the tube ran centre to centre. Asked how they should lie,
+  Astra said it should depend on the ship, so now:
   - **Two hulls of a size** (neither more than 1.6 times the other's
     length) lie **belly to belly**: she comes in beneath you upside down
     and the tube runs straight between the two ramps.
@@ -15682,8 +15774,8 @@ Everything that changed is listed below, by kind, newest first.
 - **Her master was asked "Does your captain owe me anything?"** She is
   the captain. She is now asked "Do you owe me anything?" and answers for
   herself.
-- **A ship asked alongside hovered about 1 km out (2026-10-29).** Astra:
-  *"it is still hovering out about 1km in distance."* Her steering ran
+- **A ship asked alongside hovered about 1 km out (2026-10-29).** Astra
+  reported that the ship was still hovering about 1 km away. Her steering ran
   after your ship had already moved that frame, but she moved only after
   steering, so she always settled one frame of travel ahead of her aim.
   At 55 km/s and 60 fps that is 0.92 km. She now catches up to the same
@@ -15700,32 +15792,31 @@ Everything that changed is listed below, by kind, newest first.
   each figure (light-years, burn time) is right-aligned against its label;
   if a figure will not fit, it is dropped and the bar still shows it.
 - **Landing gear hung out through its own shut doors (2026-10-29).** Astra,
-  flying a Talon: *"there's something wrong with the landing gear doors."*
-  The doors closed flush, but every hull's legs stowed 0.2–0.6 m short of
-  folding away, so they poked down through the doors in flight.
+  flying a Talon, reported that something was wrong with the landing gear
+  doors. The doors closed flush, but every hull's legs stowed 0.2–0.6 m short
+  of folding away, so they poked down through the doors in flight.
   - `render.js` now measures each leg's stow angle against the hull's own
     belly over its bay, once per model: it turns the leg further the same
     way until it is inside, or the other way round if that is the only
     way it fits. Doors are left as they were.
   - A new render test says nothing hangs below the belly with the gear up,
     on every rigged hull.
-- **No way in showed on her belly (2026-10-29).** *"I don't see where there
-  could be a ramp to get in and out of the ship."*
+- **No way in showed on her belly (2026-10-29).** Astra reported not seeing
+  where there could be a ramp to get in and out of the ship.
   - The ramp and its bay were only drawn once the airlock had been used
     at least once. Your ship now has her airlock from the first frame.
   - With the ramp up, the well was an open dark hole: the ramp stows at
     deck height, above the skin. Two door leaves, painted the colour of
     the skin they replace, now close it flush with the belly. They slide
     apart in the first part of the ramp's travel.
-  - Hazard stripes round every ramp (*"we need to put hazard stripes
-    around the ramp ... around all ramps like it"*): a band about a
-    quarter-metre wide of yellow and black at 45°, on all four sides of
-    the opening, on every hull that has a ramp. It stays there with the
-    ramp down as well as up.
-- **Standing up in flight did nothing (2026-10-29).** *"standing up from my
-  station doesn't work."* O only worked docked or landed. Now it works in
-  flight too (not in hyperspace). Astra chose that the ship holds while
-  you are up:
+  - Hazard stripes round every ramp (Astra asked for them around this ramp and
+    all ramps like it): a band about a quarter-metre wide of yellow and black
+    at 45°, on all four sides of the opening, on every hull that has a ramp.
+    It stays there with the ramp down as well as up.
+- **Standing up in flight did nothing (2026-10-29).** Astra reported that
+  standing up from their station did not work. O only worked docked or landed.
+  Now it works in flight too (not in hyperspace). Astra chose that the ship
+  holds while you are up:
   - A pilot in your crew takes the helm and keeps whatever the autopilot
     was doing. E at the seat (or at her, sitting in it) takes it back.
   - With no pilot she coasts: the autopilots stand down, cruise drops out,
@@ -15747,17 +15838,17 @@ Everything that changed is listed below, by kind, newest first.
   seconds later. Her contact is looked up fresh every time it's asked.
 
 - **The station vanished round a berthed ship, and the cutaway with it
-  (2026-10-26).** Astra: "what happened to our station cutaway for ships
-  which are inside stations?" The berths sit at or just past a station's
+  (2026-10-26).** Astra asked what had happened to the station cutaway for
+  ships that are inside stations. The berths sit at or just past a station's
   `radius` (Waypoint Dock: r 4.18 km, berth 4.36 km from the centre), so
   the "camera inside the bounding sphere" test failed. The centre then fell
   behind the eye and the whole station was culled: the ship sat alone in
   black space, and the cutaway had nothing to cut. The station the hull is
   in (`enclosedPort()`) now always counts as enclosing (`main.js`, the body
   list in the world draw).
-  - **The cut edge is a double orange line with black between** (Astra: "a
-    less busy, but still nicely convincing double orange line, with black
-    in between them"). The capped band is split in thirds: orange, black,
+  - **The cut edge is a double orange line with black between** (Astra asked
+    for a less busy but still nicely convincing double orange line, with black
+    in between). The capped band is split in thirds: orange, black,
     orange (`gl.js` FRAG_MESH). The band is skipped where the cut runs
     *along* a surface, like a floor lying along the line of sight, so it
     doesn't leave long orange slivers converging on the ship. That check
@@ -15839,10 +15930,10 @@ Everything that changed is listed below, by kind, newest first.
   rounded ones, so in about one system in six the first change jumped by
   an extra point. It now adds its change to the system's own score.
 
-- **Crossing a system took half an hour (2026-10-19).** Astra: "That gas
-  giant is 27 minutes flight time from Mirven I, even at 6 times c", and
-  in her Talon "the fastest speed allowed, even between planets, was
-  6.7c". The cruise drive was capped at 2.0e6 km/s for every ship.
+- **Crossing a system took half an hour (2026-10-19).** Astra reported that a
+  gas giant was 27 minutes' flight time from Mirven I, even at 6 times c, and
+  that in their Talon the fastest speed allowed, even between planets, was
+  6.7c. The cruise drive was capped at 2.0e6 km/s for every ship.
   - **The cap:** now the drive's own ceiling (see *Cruise drives come in
     classes*). The global constant stays only as a 20,000c guard rail.
   - **Engaging:** the drive now engages on **full**, following the mass
@@ -15857,7 +15948,7 @@ Everything that changed is listed below, by kind, newest first.
     XI, 42 AU, in 64 s; Beta Mirven I to VII in 46 s.
 
 - **Slipspace drops you well outside the habitable zone (2026-10-19).**
-  Astra: jumps "should dump you not close to the HZ, but a ways out".
+  Astra asked for jumps to drop you some way out from the HZ, not close to it.
   - **Where:** you arrive in orbit about the star, on the line to the
     busiest world.
   - **How far:** the furthest of three: the frost line, 1.6 × the habitable
@@ -15883,8 +15974,8 @@ Everything that changed is listed below, by kind, newest first.
   Twilight worlds hit this every time: their old pad comes before the
   stations added for them.
 
-- **Cockpit panels overlapped (2026-10-19).** Astra: "panels overlap.
-  This is a problem." Three separate overlaps, all fixed:
+- **Cockpit panels overlapped (2026-10-19).** Astra reported overlapping
+  panels as a problem. Three separate overlaps, all fixed:
   - *The dash screens overlapped each other*, by 43 to 138 px between
     housings at every window size, worst on the smallest hulls. The
     mounting comment claimed the arc was 28° with a degree to spare; the
@@ -15926,13 +16017,13 @@ Everything that changed is listed below, by kind, newest first.
   older save carrying a frozen cruise velocity (anything over 15,000 km/s
   relative to the nearest body) is repaired the same way on load.
 
-- **Contracts never completed on arrival (2026-10-17).** Astra: *"missions
-  still don't auto-clear when you arrive at the mission destination."* Two
-  things wait for the docking moment — the arrival desk and the contracts
-  — and the desk marked it handled first, so the contracts always saw "not
-  just docked". Read once now, and both get it. The same dead branch held
-  the clamp sound and the autosave on docking, which now happen too. A
-  render-suite test flies the real frame loop through it.
+- **Contracts never completed on arrival (2026-10-17).** Astra reported that
+  missions still did not clear automatically on arrival at the mission
+  destination. Two things wait for the docking moment — the arrival desk and
+  the contracts — and the desk marked it handled first, so the contracts
+  always saw "not just docked". Read once now, and both get it. The same dead
+  branch held the clamp sound and the autosave on docking, which now happen
+  too. A render-suite test flies the real frame loop through it.
 
 - **Docking at a ring's heavy bay could crash (2026-10-17).** Leg timings
   were cached per station off berth 0's path, and a ring's berth 0 is a
@@ -16060,10 +16151,10 @@ full design and the phases still outstanding.
 - **Syndicate runners work the black markets of lawful space.** Before
   them, 2,000 sampled systems put an outlaw-flagged trader in lawful space
   exactly zero times, so "dealing with an outlaw hull costs you with the
-  owner" could never happen. Astra: *"pirates are always trying to get
-  more."* Now a route touching a black-market port may fly the Syndicate's
-  flag instead of its home port's — odds rising with the system's crime
-  score — and the comms list marks it **Syndicate runner**. About 3% of
+  owner" could never happen. Astra's reasoning was that pirates are always
+  trying to get more. Now a route touching a black-market port may fly the
+  Syndicate's flag instead of its home port's — odds rising with the system's
+  crime score — and the comms list marks it **Syndicate runner**. About 3% of
   lawful traffic; at least one in 77% of lawful systems, median four. A
   runner will deal with a pilot the local law wants, will buy your
   contraband, and costs you standing with whoever owns the space.
@@ -16131,8 +16222,8 @@ full design and the phases still outstanding.
   *for* you, spending systems that already exist rather than inventing a
   currency.
 
-- **Lightning keeps weather now, not time.** Astra: it should flash "at a
-  more random-looking pace", and "look more like a real storm".
+- **Lightning keeps weather now, not time.** Astra asked for it to flash at a
+  more random-looking pace and to look more like a real storm.
 
   What was wrong was a metronome. Time was cut into fixed 0.9 s slots and
   every stroke began at the top of its slot, so however many cells fired and

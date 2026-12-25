@@ -46,9 +46,9 @@
    * station types a crate belongs to; which crates FOUND which type is the
    * next slice's bill of crates. Build days go by size.
    *
-   * PRICED LIKE MID-TIER SHIPS (Astra, 2026-10-20: "modules are like the
-   * price of mid tier ships each, so building out a large size station is
-   * an expensive, but often worthwhile goal"). The M hulls run 61-88k and
+   * PRICED LIKE MID-TIER SHIPS (Astra, 2026-10-20: each module costs
+   * about as much as a mid-tier ship, so building out a large station is an
+   * expensive but often worthwhile goal). The M hulls run 61-88k and
    * the Peregrine to the Longhaul 120-165k, so S crates sit at 60-75k, M at
    * 80-110k, L at 120-165k and the one XL, the slipway, a step above. */
   var CRATES = [

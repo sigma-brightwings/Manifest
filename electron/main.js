@@ -21,7 +21,7 @@
  */
 'use strict';
 
-const { app, BrowserWindow, Menu, protocol, net, shell, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, protocol, net, session, shell, ipcMain, dialog } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -31,6 +31,7 @@ const plansfs = require('./plansfs.js');
 const prefs = require('./prefs.js');
 const { launchUrl, wantLauncher } = require('./launch-url.js');
 const gpuCheck = require('./gpu-check.js');
+const offline = require('./offline.js');
 
 /* ---- THE RENAME CARRIES THE SAVES ------------------------------------
  *
@@ -384,6 +385,9 @@ function launcherIpc() {
   });
   ipcMain.handle('launcher:runTests', (e, group) => {
     const send = (line) => { if (launcherWin && !launcherWin.isDestroyed()) launcherWin.webContents.send('launcher:testLine', line); };
+    /* On Windows this goes through a shell, so the group is a plain word or
+     * it is refused: anything else could be read as a second command. */
+    if (group && !/^[a-z]+$/.test(group)) return { ok: false, why: 'there is no test group called "' + group + '"' };
     const cwd = root();
     if (!fs.existsSync(path.join(cwd, 'tools', 'run-tests.js'))) return { ok: false, why: 'no tools/run-tests.js in ' + cwd + ' - set the plans folder to the repo' };
     const args = ['tools/run-tests.js'].concat(group ? [group] : []);
@@ -548,7 +552,23 @@ function openWorkshop() {
   require('./workshop.js').open({ openGame: (url) => createWindow({ url }) });
 }
 
+/* Nothing leaves (offline.js, 2026-12-25). Set before any window opens. The
+ * workshop's page is served from this machine, so its flag counts as a
+ * developer's run here, as does opening it from the panel. */
+function keepOffline() {
+  const dev = DEV || process.argv.includes('--workshop');
+  const s = session.defaultSession;
+  s.webRequest.onBeforeRequest((d, answer) => {
+    const ok = offline.mayRequest(d.url, dev);
+    if (!ok) console.error('refused a request to ' + d.url + ' - the game only reads its own files');
+    answer({ cancel: !ok });
+  });
+  s.setPermissionRequestHandler((wc, permission, answer) => answer(offline.mayUse(permission, dev)));
+  s.setPermissionCheckHandler((wc, permission) => offline.mayUse(permission, dev));
+}
+
 app.whenReady().then(() => {
+  keepOffline();
   serveGameScheme();
   if (DEV) { plansIpc(); launcherIpc(); }
   if (process.argv.includes('--workshop')) openWorkshop();
