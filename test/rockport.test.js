@@ -156,10 +156,13 @@ ok('and stays there as the rock turns', s.landed && V.dist(b0, b1) * 1000 < 0.01
 var snap = JSON.parse(JSON.stringify(Save.snapshot(G))), upWas = V.dot(s.up, padUp());
 Save.restore(G, snap, { enterSystem: G.enterSystem }); s = G.ship; op = G.outposts[0]; rock = G.sys.byId[RID]; port = G.sys.byId[op.portId]; frames(3);
 ok('saved on the pad, loaded on the pad', s.landed && s.landedOn && s.landedOn.id === RID && !!port && port.rockPad && offPadM().out < 20 && V.dot(s.up, padUp()) > 0.99999, 'was ' + upWas.toFixed(6));
+/* From where she stands (2026-12-24): U put her thirty metres up in the
+ * frame it was pressed, and these two asked for the thirty. */
+var stoodAt = offPadM().up;
 H.key('u'); frames(2);
-ok('U and she is away', !s.landed && !s.docked && offPadM().up > 25, said());
+ok('U and she is away, climbing from the deck and not put up over it', !s.landed && !s.docked && offPadM().up > stoodAt && offPadM().up < stoodAt + 1, said() + ', ' + (offPadM().up - stoodAt).toFixed(2) + ' m up');
 var min = Infinity; wait(1200, function () { min = Math.min(min, offPadM().up); return false; });
-ok('and is not pulled straight back', !s.landed && min > 25, offPadM().up.toFixed(0) + ' m up a minute on');
+ok('and is not pulled straight back', !s.landed && min > stoodAt && offPadM().up > 25, offPadM().up.toFixed(0) + ' m up a minute on');
 hang(siteDir, 0.9); frames(3); hang(siteDir, 0.1);
 ok('come back, and it takes her again', wait(3000, function () { return s.landed; }) !== null);
 frames(3);
