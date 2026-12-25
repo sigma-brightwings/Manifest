@@ -53,7 +53,8 @@ not touch its doorway.
   else in a seed moves. The Syndicate's yards have the same trouble under about
   2.6 km and are as they were.
 
-**Tests:** `test/navyyard.test.js`, in the berths group.
+**Tests:** `test/navyyard.test.js`, in the berths group. `test/universe-pin.test.js`
+lists a yard grown this way and passes it only if nothing else about it moved.
 
 **Saves:** a career docked at one of these yards is still in her berth. The
 yard is up to 390 m bigger on every side, so a ship saved floating that close

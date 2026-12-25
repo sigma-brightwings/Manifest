@@ -9,6 +9,10 @@
  *
  *   - Things ADDED are fine (old careers never knew them) and are listed.
  *   - Things MOVED or REMOVED fail, unless save.js VERSION was bumped.
+ *   - A navy yard GROWN to the least size one is built (Astra's decision of
+ *     2026-12-25) is listed and passes, if everything else about it is as
+ *     pinned: a career docked there is in the same berth of the same station
+ *     on the same orbit (navyyard.test.js), so nobody is stranded.
  *   - If VERSION was bumped, this fails once more, asking for a re-pin:
  *         node tools/pin-universe.js
  */
@@ -33,6 +37,12 @@ if (pin) {
     var res = F.compare(pin.print, F.fingerprint());
     function show(list) { return list.length + (list.length ? ': ' + list.slice(0, 8).join(', ') + (list.length > 8 ? ' ...' : '') : ''); }
     if (res.added.length) console.log('  info  added since the pin (additive, fine): ' + show(res.added));
+    if (res.moved.length) {
+      var dealt = F.compare(pin.print, F.fingerprint(true)).moved;
+      var grown = res.moved.filter(function (k) { return dealt.indexOf(k) < 0; });
+      if (grown.length) console.log('  info  grown on purpose where it stands (NAVY_YARD_MIN): ' + show(grown));
+      res.moved = dealt;
+    }
     check('nothing a career stands on has moved', res.moved.length === 0, show(res.moved));
     check('nothing a career stands on has gone', res.removed.length === 0, show(res.removed));
   }
