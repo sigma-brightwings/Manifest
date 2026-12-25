@@ -56,7 +56,9 @@ console.log('--- where the rail ends is where she is docked ---');
       var total = Sim.arrivalTotal(station, i);
       var ship = { cls: 'courier', dryMass: 80, pos: V.zero(), vel: V.zero(),
                    fwd: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, right: { x: 0, y: 0, z: 1 } };
-      var end = Sim.shipArrivalPose(ship, station, sys, 0, i, total);
+      /* She may still be coming round on the stand when the rail stops
+       * (2026-12-24, Sim.railPlan): the ride ends when that has. */
+      var end = Sim.shipArrivalPose(ship, station, sys, 0, i, Sim.arrivalRideTime(ship, station, i));
       if (!end) continue;
       n++;
       ship.pos = V.clone(end.pos); ship.fwd = end.fwd; ship.up = end.up; ship.right = end.right;
