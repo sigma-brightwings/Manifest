@@ -12960,11 +12960,13 @@
         if (STAND_SEC[key] !== section) continue;
       }
       paintPart(ctx, cam, frame, dm, radiusKm, sunDir, tint);
+      if (dm.stand) STANDS_DRAWN.push(dm.stand);
     }
   }
   var CARS_DRAWN = [];      // the lift cars of the station drawn last, where they were put (drawBerthRail)
+  var STANDS_DRAWN = [];    // and its stands (berthDressing's `stand`)
   function drawStationModel(ctx, cam, frame, radiusKm, sunDir, model, tint, doors, section) {
-    CARS_DRAWN.length = 0;
+    CARS_DRAWN.length = 0; STANDS_DRAWN.length = 0;
     /* The cars first, whichever way the hull is drawn below: they are not
      * part of any compartment's hull, and a floor that vanished with its
      * section door would be the same invisible pad again. */
@@ -12980,6 +12982,7 @@
       var mine = doors && typeof doors.berth === 'number' ? doors.berth : null;
       var myStand = mine !== null ? berthDressing(model, mine, radiusKm) : null;
       if (standAway(myStand, doors)) myStand = null;
+      if (myStand && myStand.stand) STANDS_DRAWN.push(myStand.stand);
       /* ONE COMPARTMENT AT A TIME when the caller names one. Astra's design:
        * the blast doors mean the renderer only ever has to draw the section
        * around the ship. Measured on spine-s, that is 27,808 faces down to
@@ -13167,12 +13170,16 @@
     });
     return best;
   }
-  var CAR_REACH_M = 12;
-  /* The bay's own deck under where the carriage waits: how far under, in
-   * metres, or null for none within a hand of it. */
-  function floorUnder(kit, radiusKm) {
-    var R = radiusKm * 1000, h = kit.home, hit = portSegmentHit(kit.role, [h[0] / R, h[1] / R, (h[2] + 0.5) / R], [h[0] / R, h[1] / R, (h[2] - 0.7) / R]);
-    return hit ? hit.t * 1.2 - 0.5 : null;
+  var CAR_REACH_M = 30, CAR_NEAR_M = 12;
+  /* Whether the bay's stand is under where the carriage waits: the plate she
+   * is put down on, by the rail or by hand (Sim.landingMark). It is away
+   * where it would be in her way (standAway), and then there is nothing. */
+  function standUnder(kit, radiusKm) {
+    var R = radiusKm * 1000, h = kit.home;
+    return STANDS_DRAWN.some(function (S) {
+      var x = h[0] / R - S.o[0], y = h[1] / R - S.o[1];
+      return Math.abs(S.o[2] * R - h[2]) < 0.7 && Math.abs(x * S.f[0] + y * S.f[1]) < S.a && Math.abs(x * S.r[0] + y * S.r[1]) < S.b;
+    });
   }
   /* The track where it was built, and the carriage under her feet: `feet` in
    * metres in the station's frame, `nose` her heading there, `out` while she
@@ -13195,20 +13202,23 @@
      * 6.4 m under her the whole way up and a ring's 2.3 (measured), where
      * she hung in the air over it. So the carriage puts its jacks down to
      * the car; where a car's plate is a hand higher than her feet (0.3 m, a
-     * spine's), it stands on that instead of in it. Asked once a lift: the
+     * spine's), it stands on that instead of in it. Asked until it stops
+     * changing - she comes down 10 m on to a ring's - and then no more: the
      * car keeps its distance. */
-    if (!lift || out) kit.car = undefined;
-    else if (kit.car === undefined || kit.car === null) kit.car = carUnder(here, radiusKm);
+    if (!lift || out) { kit.car = undefined; kit.carHeld = false; }
+    else if (!kit.carHeld) {
+      var was = kit.car;
+      kit.car = carUnder(here, radiusKm);
+      kit.carHeld = typeof was === 'number' && kit.car !== null && kit.car > -CAR_NEAR_M && Math.abs(kit.car - was) < 0.002;
+    }
     var low = lift && !out ? kit.car : null;
-    /* WAITING FOR HER, on whatever is there to stand on: the car, if it is
-     * up, or the bay's own deck. Over an open shaft there is nothing to wait
-     * on, and it comes up with the car. */
+    /* WAITING FOR HER, on whatever is there to stand on: the bay's stand,
+     * or in a bay that is itself the head of a lift, where the stand is away
+     * while the lift is in use, the car. Over an open shaft there is nothing
+     * to wait on, and it comes up with the car. */
     if (out) {
-      low = carUnder(here, radiusKm);
-      if (low === null) {
-        if (kit.floor === undefined) kit.floor = floorUnder(kit, radiusKm);
-        if (kit.floor === null) return;
-      }
+      low = standUnder(kit, radiusKm) ? 0 : carUnder(here, radiusKm);
+      if (low === null) return;
       nose = kit.nose;
     }
     if (low > 0.02) here = shiftFrame(here, 0, 0, Math.min(low, 0.6) / R, radiusKm);
