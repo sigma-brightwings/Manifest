@@ -156,12 +156,8 @@ Object.keys(Combat.HULLS).sort(function (a, b) {
     if (atDoor > 1) shutIn.push(tag + ' ' + atDoor);
   });
 });
-/* One pairing is known: the Carrier, 300 m, in the smallest navy yard's
- * heavy bay, whose throat is narrower than she is. */
-const known = touch.filter(function (t) { return !/^carrier .* yard-navy-s /.test(t); });
-check('no hull goes through a wall on the way to her berth', hulls > 8 && !known.length,
-      hulls + ' hulls, ' + walked + ' rides walked' + (known.length ? ': ' + known.slice(0, 8).join(', ') : '') +
-      (touch.length > known.length ? ' (known: ' + touch.length + ', the Carrier at the smallest navy yard)' : ''));
+check('no hull goes through a wall on the way to her berth', hulls > 8 && !touch.length,
+      hulls + ' hulls, ' + walked + ' rides walked' + (touch.length ? ': ' + touch.slice(0, 8).join(', ') : ''));
 check('and she waits for the doors with her bow clear of them', !shutIn.length, shutIn.slice(0, 6).join(', '));
 
 /* ---- 3. THE LAMP UNDER A RING'S LIFT ------------------------------------ */

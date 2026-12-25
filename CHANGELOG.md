@@ -40,6 +40,25 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-25, a navy yard is big enough for the Carrier)
+
+Astra's decision: make the smallest navy yard bigger, so that the Carrier does
+not touch its doorway.
+
+- **No navy yard is under 1.65 km in radius.** They were dealt from 1.26 km up,
+  and under about 1.6 the Carrier, at 275 m, was in the metal for up to 8 s of
+  the way in. She now has 2 m or more to spare all round, at all three sizes of
+  navy yard, in and out. About one navy yard in seven was smaller than this.
+- Every other station, and every larger yard, is the size it was, and nothing
+  else in a seed moves. The Syndicate's yards have the same trouble under about
+  2.6 km and are as they were.
+
+**Tests:** `test/navyyard.test.js`, in the berths group.
+
+**Saves:** a career docked at one of these yards is still in her berth. The
+yard is up to 390 m bigger on every side, so a ship saved floating that close
+to its wall may load inside it, and should be flown out by its doors.
+
 ### Changed (2026-12-25, a ship flies herself through a station)
 
 Astra's design: a ship follows her way through a station on her own autopilot,
