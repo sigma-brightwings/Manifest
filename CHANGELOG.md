@@ -63,6 +63,51 @@ shape a hull is before you buy her.
   in its box at one scale and her printed size is her fitted length, and no
   fitting wears another's model.
 - **Saves:** unaffected.
+
+### Fixed (2026-12-24, lifting off, and the radiation panel by a magnetar)
+
+Two things seen while filming the 1.9.0-a video, and three more found looking.
+
+- **No jump at lift-off.** Leaving a pad, open ground or a rock put the ship
+  30 m up in a single frame. She climbs away from where she stands now, at the
+  walking pace she always had. The jump was straight up, at every kind of
+  ground and sea port; from a camera off to one side it reads as a jump across.
+  (`src/sim.js liftOff, leavePad, LIFT_GAP`)
+- **Your pad is yours until you have cleared it.** Astra's design: ships that
+  want the pad you are using wait 100 m off its edge, so that you have room to
+  clear it. A ground port's traffic lands and lifts on one line down the
+  middle of the port, so the old jump sometimes carried you past a ship
+  standing there and sometimes you were pinned under it. Now, from when you
+  come in to land until you are 3.3 km away or down in your berth, a ship
+  that wants the pad hangs on her drive at least 100 m off its edge, each at
+  her own place round it. One already below in the port stays below until you
+  are clear, and leaves late. They ease out and back over 18 seconds. On a
+  sea platform only the ship given your own pad gives way. The timetable,
+  the berth counts and saves are unchanged. (`holdPads`, `giveWay`)
+- **A sea platform sets you on its deck.** You were told you were on the pad
+  while hanging over it: 36 m above the deck, 57 m on a large pad.
+  (`padSpotOf`)
+- **A hop off a sea platform comes back down on the deck**, not through it and
+  into the sea. (`padWell, padReturn`)
+- **The radiation panel has a top to its range.** At the surface of the magnetar
+  Ishranen it read `RAD 56560058323242048.0 Sv/h`. Past 10,000 Sv/h it now
+  reads `OFF SCALE`, with `LETHAL IN SECONDS · NO FILTER STOPS THIS` under it
+  in place of the advice to fit a filter. Storms past 100,000 P read the same
+  way, on the panel, in the calls and in the field view. The worst any
+  magnetar or pulsar does at its innermost world in a year, over three
+  galaxies, is a quarter of that, so everywhere you can visit still reads as a
+  number. (`src/stellar.js rateText, fluxText`)
+- **The dose is exactly what it was.** It was right: a magnetar still kills at
+  once from a million kilometres. Nothing changes for crew, shields or storms.
+
+**Tests:** `test/liftoff.test.js`, `test/padwait.test.js` (ground group) and
+`test/radreading.test.js` (core group).
+
+### Saves (lifting off, and the radiation panel)
+
+Nothing to do. A career saved hanging over a sea platform's deck stays there
+until it lifts off.
+
 ### Added (2026-12-25, what carries her through a station)
 
 Astra's design: the rail is in only if it works alongside early release. The
