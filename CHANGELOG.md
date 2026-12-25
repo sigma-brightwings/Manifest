@@ -40,6 +40,25 @@ before they update.
 
 ## Unreleased
 
+### Security (2026-12-25, the game reaches nothing but its own files)
+
+Astra wants players to be able to trust what they run: the game takes
+nothing from outside its own files and nothing off the player's computer.
+A check of every shipped script found that already true. Now it is
+enforced as well.
+
+- The game page tells the browser to refuse any request to another address,
+  and to run no script from one.
+- The desktop app refuses the same requests itself, and refuses the camera,
+  microphone, location and notifications without asking.
+- The launcher's test button takes only a plain group name, and the local
+  test server no longer answers for a neighbouring folder whose name starts
+  the same. Neither could be reached from the released game.
+- The README says what the game can reach, and what has not been checked.
+- `test/offline.test.js` holds all of it, and CLAUDE.md has it as a rule.
+
+Saves are untouched.
+
 ### Changed (2026-12-24, room to pass a docked L ship)
 
 Astra's rule: ships using a station's L-size bay entrance can always get past
