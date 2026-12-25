@@ -29,7 +29,7 @@
 
   var EYE_M = 1.65;
   /* walk.js's own two paces: 2.8 and 6.0 since 2026-12-23 (Astra's playtest:
-   * "walk is like a slow walk, and run is at walking pace"), 1.7 and 3.6
+   * walking felt like a slow walk, and running like walking pace), 1.7 and 3.6
    * before. rockwalk.test holds the two files to the same numbers. */
   var WALK_KMS = 0.0028, RUN_KMS = 0.0060;
   /* No longer a step than this at once: the longest a frame ever took at

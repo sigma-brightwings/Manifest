@@ -1,10 +1,9 @@
 /* intercept.js — the lead pip, and the flight law that flies to it.
  *
- * Astra, 2026-11-03: "can we simplify the orbital mechanics controls for
- * the player? Maybe like when you have selected a target, a navigation pip
- * shows up on the HUD, if it's in orbit of a star, that pip should track
- * ahead of the target so that your ship will end up reaching the target
- * when the target will also be intersecting that point in space?"
+ * Astra asked (2026-11-03) for simpler orbital mechanics controls for the
+ * player: with a target selected, a navigation pip shows up on the HUD, and
+ * if the target is in orbit of a star the pip tracks ahead of it, so that
+ * your ship reaches that point in space when the target does.
  *
  * Two follow-up answers shaped it:
  *   - THE TIME IS DRIVE-AWARE. With the cruise drive available for the

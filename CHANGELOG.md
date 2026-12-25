@@ -151,13 +151,11 @@ Astra: "as for those hull panels, I want you to track down any such bugs."
 
 ### Changed (2026-12-24, a berth's number on its doors, and no windows on them)
 
-Astra: "when approaching the doors that open on a station, sometimes we get
-like windows just popping into existence when you get close enough. There
-should not be windows on the doors that open. There should be a like large
-sort of stenciled berth number or berth number and its corresponding ship
-size." And: "It should still have the yellow and black caution striping and
-retain its shape. But the like little glowing window panels should only really
-exist in places where it would logically be."
+Astra saw windows pop into existence on a station's opening doors when coming
+close, and asked for no windows on those doors, a large stenciled berth number
+with its ship size instead, the yellow and black caution striping and the
+shape kept, and small glowing window panels only where windows would logically
+be.
 
 - **Station doors carry their berth number and size in big stencil letters**:
   `BERTH 3 | L`, the number on one half and the size on the other, on the
@@ -191,11 +189,10 @@ exist in places where it would logically be."
 
 ### Added (2026-12-24, orders by mail, "come to me", and better FTL radios)
 
-Astra: "using the FTL radio you can send messages to your other ships", "a
-module for like higher end ships that are meant for doing like active fleet
-management that have like a higher power FTL radio", and what it is for:
-"you're trying to call in ships from out of system to come assist you, because
-you're under attack or something."
+Astra asked for messages to your other ships over the FTL radio, and for a
+module that gives higher end ships, the ones meant for active fleet
+management, a more powerful FTL radio. It is for calling in ships from out of
+system to assist you, when you are under attack for example.
 
 - **Your ships act on orders sent by letter.** Pick one in the radio's call
   list and press **M** to write to her, or send to her registration. She
@@ -309,8 +306,8 @@ management can be performed." And of the hulls with no space for one:
 
 ### Changed (2026-12-24, every ship can see field lines)
 
-Astra: "a ship would by definition have a magnetometer on it. It would need it
-in order to like control the plasma that forms the shield." This replaces the
+Astra's rule: every ship has a magnetometer by definition, because it needs one
+to control the plasma that forms the shield. This replaces the
 rule of 2026-12-22 that the lines need a grade 1 magnetometer.
 
 - **Every ship has a basic magnetometer built in**, and `Shift`+`V` works with
@@ -332,10 +329,10 @@ Nothing to do; careers and preferences are as they were.
 
 ### Added (2026-12-24, field lines on a switch, and in 3D)
 
-Astra: opening and closing the wings, and "being able to view the like
-magnetic field lines of the local star or planet, and view those in 3D as
-well. Like because we have a 3D projection for like orbital tracking of the
-polar orbits", are "things that the player should be able to control."
+Astra asked for the player to control this, as with opening and closing the
+wings: seeing the magnetic field lines of the local star or planet, and seeing
+them in 3D as well, since the orbit map already has a 3D projection for
+tracking polar orbits.
 
 - **`Shift`+`V` switches the field lines: AUTO, ON, OFF.** AUTO is how it was
   and how it starts: faint near a strong field, burning in a storm. ON draws
@@ -368,8 +365,8 @@ Unaffected. The setting is kept with the display preferences, not the career.
 
 ### Added (2026-12-24, the star view, inside the game)
 
-Astra: "this star view should be incorporated into the game when you
-click on a star in the galaxy map and then choose like view star", and
+Astra asked for the star view to be part of the game, opened by clicking a
+star on the galaxy map and choosing to view it, and:
 "based on what you have installed on your ship, you can tell how
 magnetically active it is, if it's going to irradiate your crew to death,
 how much it flares", with the system's political, social and
@@ -792,8 +789,8 @@ Crawler yet.
 
 #### Changed (2026-12-23, the pace on foot)
 
-- Astra: "in many places it feels like walk is like a slow walk, and run is
-  at walking pace." Walking is 2.8 m/s and running 6, from 1.7 and 3.6, in
+- Astra found that in many places walking feels like a slow walk, and running
+  is at walking pace. Walking is 2.8 m/s and running 6, from 1.7 and 3.6, in
   ships and stations. Crouching and walking on rocks are as they were. A
   long step on a slow frame is taken in pieces, so a run cannot carry you
   through a wall. The radio rings for less time before it gives up, since
@@ -1011,8 +1008,8 @@ what moving the Capital's rooms into her decks had left behind:
 
 #### Changed (2026-12-23, warships at their hulls' own lengths)
 
-Astra: "make the ships smaller too they don't need to be that fuckin'
-big", and, asked whether freight shrinks with them, "Shrink warships only".
+Astra asked for the ships to be made smaller too, since they don't need to be
+that big, and, asked whether freight shrinks with them: "Shrink warships only".
 
 - Warships and service ships in the sky are drawn at the length their
   hull is fitted at, not 1.5 to 6.5 times it: the naval cutter 240 m to
@@ -1032,8 +1029,8 @@ big", and, asked whether freight shrinks with them, "Shrink warships only".
 #### Changed (2026-12-21, the Capital and the Carrier are smaller, with fewer rooms)
 
 Astra, aboard the Capital: "There are too many rooms for how little stuff
-there is in those rooms", then "Cut the room count", then "make the ships
-smaller too they don't need to be that fuckin' big".
+there is in those rooms", then "Cut the room count", then asked for the ships
+to be made smaller too, since they don't need to be that big.
 
 - The Capital is 150 m long (was 250) and the Carrier 180 m (was 300).
   Everything about them shrinks with them: the bridge up the tower, the
@@ -1348,9 +1345,8 @@ None of this release has been played on the Crawler yet.
 
 #### Added (2026-12-22, ships that fight and ships that queue)
 
-Astra, on a call: "we're gonna need some rudimentary AI for the NPC ships.
-Because I haven't seen a single NPC ship firing upon another nor have I
-actually seen one like waiting in line for docking permission."
+Astra asked for some rudimentary AI for the NPC ships, not having seen a
+single one fire on another or wait in line for docking permission.
 
 Both already existed under the hood and neither could be seen. NPC fights
 (aggression.js) only ever started inside the 3,000 km bubble round you,
@@ -1388,13 +1384,12 @@ Unaffected. No new saved fields.
 
 #### Changed (2026-12-22, crews give each other room)
 
-Astra, after a playtest on a capital ship: "there's only one very narrow
-hallway from the like flight deck all the way to the back of the ship ...
-it causes the NPCs to sort of stack up and mill about in an unnatural
-looking way". Asked whether to redraw the hull or make crew pathing
-smarter: "Both", "anything that makes the crew pathing smarter, is like we
-want that", and "if the capital ship has that problem, then basically every
-ship will. Because they're all built around the same structure."
+Astra, after a playtest on a capital ship, reported that there is only one
+very narrow hallway from the flight deck to the back of the ship, so the NPCs
+stack up and mill about in an unnatural looking way. Asked whether to redraw
+the hull or make crew pathing smarter, Astra chose both, wanted anything that
+makes the pathing smarter, and pointed out that every ship will have the same
+problem, because they are all built around the same structure.
 
 Why they stacked up, measured: nobody ever stepped round anybody. Every walk
 ran door centre to door centre down the middle of the passage, so people
@@ -1510,9 +1505,9 @@ sea platforms have no bar window. Not yet looked at in game.
 #### Changed (2026-12-22, the jump's tear is shattered glass)
 
 Astra: the tear on entering slipspace was "too sci-fi looking for the low
-poly style of game." Of three ways offered she picked shattered glass, "but
-maybe just *less* bloom. I like how the arcing energy licks across the ship
-as it enters the thing."
+poly style of game." Of three ways offered Astra picked shattered glass, with
+less bloom, and wanted to keep the arcing energy that licks across the ship as
+it enters.
 
 - The red tear you fly into and the blue one you come out of are now flat
   faces like the rest of the game: the same jagged opening, filled as a
@@ -1552,10 +1547,9 @@ I expect it is the number of particles on screen during the jump."
 
 #### Added (2026-12-21, the star's field, and the wind off it)
 
-Astra: *"we need a way in game for a pilot to view the star's twisting
-magnetic field lines to know that you are gonna have to brace your ship
-with higher power to shields, and turn into the wind to minimize course
-disturbance."*
+Astra asked for a way in game for a pilot to see the star's twisting
+magnetic field lines, so they know when to brace the ship with more power to
+shields and turn into the wind to keep course disturbance small.
 
 - **STAR, on the scanner: J.** A new layer of the planetary scanner
   (Shift+F3, or F5 → SURVEY; also a STAR button on the layer row). The
@@ -1646,11 +1640,9 @@ occurs. Not even in the X-ray."*
 
 #### Changed (2026-12-22, star streaks in cruise, not a blur)
 
-Astra: "There's a weird graphical thing that happens when you rotate the
-camera during a cruise drive jump. It's a weird blurring effect of only the
-starlight ... we just sort of wanted the star track look where you're
-moving fast through space, not the blurry look ... it's very, very heavy on
-the graphics card."
+Astra reported a strange blur, of the starlight only, when the camera turns
+during a cruise drive jump. The look wanted is star tracks, as when moving fast
+through space, not a blur, and the effect was very heavy on the graphics card.
 
 - **Looking round in cruise no longer smears the stars.** Each streak used
   to be stretched toward where its star had been on screen over the last
@@ -4159,7 +4151,7 @@ Astra: "we can cheaply simulate and animate planetary weather more believably", 
 
 ### Changed (2026-11-22, the middle latitudes have seasons)
 
-Only the tropical rain belt used to move with the sun. The dry belts, storm tracks and polar edge stayed fixed, so on a tilted world the northern and southern summers looked the same poleward of about 25°, which is where most ports sit. Astra: "yeah go ahead".
+Only the tropical rain belt used to move with the sun. The dry belts, storm tracks and polar edge stayed fixed, so on a tilted world the northern and southern summers looked the same poleward of about 25°, which is where most ports sit. Astra said to go ahead.
 
 - The whole pattern now walks with the sun. The rain belt follows the sun's latitude at 0.65, as before. The dry belts, storm tracks and polar edge follow at 0.30 (`CL_BAND_FOLLOW`), which is about Earth's 5–10° for its tilt.
 - Mirven III (31° tilt): the northern storm track sits at 66°N in the northern summer and 47°N in the southern summer. The northern dry belt moves between 39° and 20°. Wet changes by 0.39 on average between those two seasons at 35–70°N, where it changed by 0 before.
@@ -4320,7 +4312,7 @@ foot, and they grow with the grade, from 0.74 x 1.08 x 0.70 m to
 
 ### Changed (2026-11-23, the reactor block: Astra's layout for the L hulls)
 
-Astra drew it: *"grow the hulls, put it in a like this space, split the reactor room in two so the crew can operate panels in the room for controlling the reactor."* The Kestrel, Cutter, Longhaul and Tanker now have her layout on their one deck:
+Astra drew it: grow the hulls, put the reactor in a space laid out as in the sketch, and split the reactor room in two so the crew can operate panels in the room for controlling the reactor. The Kestrel, Cutter, Longhaul and Tanker now have her layout on their one deck:
 
 - **From the bridge:** a side passage down the starboard side, a cross passage behind the bridge's solid aft wall, and the passage on aft to the hold.
 - **The reactor's compartment** is off the cross passage to starboard, in two rooms:
@@ -4366,7 +4358,7 @@ Astra drew it: *"grow the hulls, put it in a like this space, split the reactor 
 
 ### Added (2026-11-23, decks for the large ships — stage 2, walk them)
 
-Astra: *"okay. let's build it."* The Capital, the Carrier, the Meridian and
+Astra said to build it. The Capital, the Carrier, the Meridian and
 the Leviathan now have the stage 1 layout aboard, and you can walk all of it.
 
 - **Her own airlock deck is unchanged:** the rooms at the foot of her tower,
@@ -5442,7 +5434,7 @@ inbound passengers from the rest of the system and from other stars."
 
 ### Added (2026-11-20, more than one sun, and a giant over a living moon)
 
-Astra: *"yeah, add both changes please"*. That means binary stars (stage 3
+Astra asked for both changes. That means binary stars (stage 3
 of `claude/stars-and-systems-plan.md`), and a postcard world: a habitable
 moon with a giant filling its sky.
 
@@ -6034,9 +6026,8 @@ relay chain turns the chain into two chains which can be re-connected."*
 
 ### Added (2026-11-20, com-sats, slice 1: the relay network and your own com-sat)
 
-Astra, 2026-11-19: *"you can own a com-sat, keeps you updated with trade
-prices along the comsat's line of sight, basically, even across
-systems."* A dead relay *"turns a station into an island which gets its
+Astra, 2026-11-19: you can own a com-sat, and it keeps you updated with trade
+prices along its line of sight, even across systems. A dead relay *"turns a station into an island which gets its
 news by courier."* She agreed the model the same day: a chain of relays,
 8 ly a hop, an hour a hop, in two layers. The public network is the
 stations'; your com-sat is your terminal into it.
@@ -7695,7 +7686,7 @@ And one the suite caught on its own:
 
 ### Added (2026-11-12, two hulls with an arrangement)
 
-Astra: *"We're gonna need NPC ships to both trade with each other ... something that the player can come across in the local system chatter and attempt to render aid or even pirate their ship."* And, on how to seed it: *"why don't we build it on a seed which uses the last ship's ID that showed up in system before you, plus a time variant, plus the game seed?"*
+Astra asked for NPC ships that trade with each other, as something the player can come across in the local system chatter and attempt to render aid, or even pirate their ship. And, on how to seed it: *"why don't we build it on a seed which uses the last ship's ID that showed up in system before you, plus a time variant, plus the game seed?"*
 
 **The arrangement is in the seed** (`attachRendezvous`, `src/generate.js`). Two hulls, out of two different berths and by preference two different flags, both somewhere else on the same afternoon: a long way out, around a body with no dock on it, holding station a few hundred to a few thousand kilometres apart for eight or ten hours, then going home. Same galaxy, same two ships, same rock, same hours, forever — because that is what an arrangement is. About a third of the systems that could support one have one.
 
@@ -7721,7 +7712,7 @@ Measured so the choice is a real one rather than a trap: on clean cargo it is ab
 
 ### Changed (2026-11-12, you can tell what a row is without reading it)
 
-Astra: *"the ascii icons for the various places are difficult to recognize as what they are at a glance. Stations should be in bold or something, or an icon be made up that will fit beside them. Ships should be in grey if neutral, green if friendly and red if hostile. If unknown, the track shows up as white."*
+Astra: *"the ascii icons for the various places are difficult to recognize as what they are at a glance."* Stations should be in bold, or have an icon made up that fits beside them. Ships should be grey if neutral, green if friendly and red if hostile, and an unknown track white.
 
 Two changes on the F3 nav and F4 comms lists, doing different jobs.
 
@@ -7735,7 +7726,7 @@ Two changes on the F3 nav and F4 comms lists, doing different jobs.
 
 ### Added (2026-11-11, the open band: what is happening to somebody else)
 
-Astra: *"We're gonna need NPC ships to both trade with each other and fight one another, something that the player can come across in the local system chatter and attempt to render aid or even pirate their ship."*
+Astra asked for NPC ships that both trade with each other and fight one another, as something the player can come across in the local system chatter and attempt to render aid, or even pirate their ship.
 
 **The fighting was already built. What it had no way to do was reach you.** `aggression.js` has run NPC-on-NPC violence since October — pirates pick prey off the traffic timetable and run freighters down, Syndicate runners open fire without a word, customs cutters chase smugglers, rival empires' hulls shoot at each other — and the player's side of it has been wired the whole time: standing for driving a pirate off, for helping make a kill, for helping an arrest, and a penalty for interfering with one. But every line of it narrates through a `near()` check, so a robbery forty million kilometres away was completely silent. The only thing that ever told you it had happened was `raidNews`, on the dock, afterwards, as gossip. **You could not come across an event because you were never told there was one.**
 
@@ -7783,7 +7774,7 @@ The third power chain, and the only one that is not a side. Astra chose its shap
 
 ### Added (2026-11-10, what a secret is worth, and the three ways to spend it)
 
-Astra, on what finding a black site should be good for: *"Sell the location. You can go there and trade. Missions key off it."* And later, on the shape of the work: *"to spy for a rival empire on a secret installation for which you have already obtained clearance, like being recruited on a station while doing some other skullduggery shit..."* This is all of that (`src/intel.js`, new).
+Astra, on what finding a black site should be good for: *"Sell the location. You can go there and trade. Missions key off it."* And later, on the shape of the work: spying for a rival empire on a secret installation for which you have already obtained clearance, for example by being recruited on a station while doing some other skullduggery. This is all of that (`src/intel.js`, new).
 
 **A fix is a commodity with a shelf life.** The coil already wrote a find into `G.found`; it now writes down **whose it is**, what sort of place it is, and what colours it flies, because a position you want to *sell* has to say who it belongs to, and the only moment that is in hand is the moment of the fix — a system four jumps away is not regenerated to answer a question at a desk. An older career's bare epoch still reads as a find; it simply has nobody to sell it to, and the desk says so.
 
@@ -7804,7 +7795,7 @@ Astra, on what finding a black site should be good for: *"Sell the location. You
 
 ### Added (2026-11-10, business brought to a desk, and work for a ship with instruments)
 
-Astra, on two things the board was missing: *"I also want there to be a larger variety of missions that are available to the player at a lower notoriety. You should also gain faction level by bringing good trade to that faction, say an increase of 2 for every 100,000 cr in berth fees and fuel and stuff (equipment, ships and modules) you've bought from faction stations?"* Her answers on the design: **services only** (not cargo trade), **capped around +25**, and *"short hop missions need to pay at least twice as much or they aren't worth the time it takes to do them."*
+Astra, on two things the board was missing: *"I also want there to be a larger variety of missions that are available to the player at a lower notoriety."* And that you should gain faction level by bringing good trade to a faction, say an increase of 2 for every 100,000 cr in berth fees, fuel, equipment, ships and modules bought from its stations. Her answers on the design: **services only** (not cargo trade), **capped around +25**, and *"short hop missions need to pay at least twice as much or they aren't worth the time it takes to do them."*
 
 **Patronage: the money you spend at a desk buys some of its goodwill** (`Missions.patronage`, `src/missions.js`).
 
@@ -8909,9 +8900,8 @@ the pip work out both and take whichever is faster."
 Astra: "Is there a way for me to tell my fleet to go buy low and sell high on
 commodities X, Y, Z etc, and actually give the ship a budget, if it increases
 the budget, the captain stays on. NPCs would need a mercantile skill?" Then:
-"we can add another NPC type, they're kinda like the fixer, but civilian, and
-their job is a combination of economist and import/export company"; for other
-systems, "both"; and "Trading firms measure their traders by the quarter year."
+another NPC type, like the fixer but civilian, whose job is a combination of
+economist and import/export company; for other systems, "both"; and "Trading firms measure their traders by the quarter year."
 
 - **A trading house at bigger civilian ports** (`src/tradingfirm.js`). Its
   **factor** stands beside the trade terminal on the concourse (a new `factor`
@@ -9121,11 +9111,10 @@ stored: routes and stand heights are worked out from the model each session.
 
 ### Added (2026-11-03, the lead pip and the intercept assist)
 
-Astra: "can we simplify the orbital mechanics controls for the player? Maybe
-like when you have selected a target, a navigation pip shows up on the HUD, if
-it's in orbit of a star, that pip should track ahead of the target so that your
-ship will end up reaching the target when the target will also be intersecting
-that point in space?" On the timing she chose drive-aware. On the flying: "I
+Astra asked for simpler orbital mechanics controls for the player: with a target
+selected, a navigation pip shows up on the HUD, and if the target is in orbit
+of a star the pip tracks ahead of it, so that your ship reaches that point in
+space when the target does. On the timing she chose drive-aware. On the flying: "I
 want the autopilot to do most of the flying with the option to take the
 controls myself."
 
@@ -10174,10 +10163,9 @@ career saved before it has no tutorial.
 
 ### Added (2026-11-02, sea platforms: a port on the open water)
 
-- **Astra: "for ocean worlds, we want like a floating oil rig style of port,
-  and it would be pads that have protected domes open and close to protect
-  ships and their cargo from the waves, and a central bar, connected by
-  covered tubes."** And: "a dry salt flat has a buried port, water has a
+- **Astra asked for a floating, oil rig style of port for ocean worlds: pads
+  with protective domes that open and close to keep the waves off ships and
+  their cargo, and a central bar, connected by covered tubes.** And: "a dry salt flat has a buried port, water has a
   floating, pontoon-stabilized port."
 - **Which ports.** Every pad the inland pass could not put on dry ground, on
   WATER, is now a sea platform where it was rolled (`Gen.makeSeaPlatforms`,
@@ -11882,8 +11870,8 @@ Everything that changed is listed below, by kind, newest first.
   - Probe: `tools/probe-founding.js` now takes the tip camera facing away
     from her (the arrow) and turned to her (the brackets).
 
-- **Founding a station from a Crawler (2026-10-31).** Astra: *"yeah,
-  let's do that next"*. Her choices: a licence now, orbit and surface, a
+- **Founding a station from a Crawler (2026-10-31).** Astra chose
+  this as the next step. Her choices: a licence now, orbit and surface, a
   full port with traffic, and the arms helping build her (her crew's tugs
   unpack at the agreed rate; a crate you carry in yourself goes in at
   once). `src/stations.js`, `src/licence.js`.
@@ -12665,9 +12653,9 @@ Everything that changed is listed below, by kind, newest first.
     paint and kit the new bodies borrow and they're the fallback without a
     GPU. Hands are bare under the gloves' colour, not gloved shapes.
 
-- **The overboss's tithe (2026-10-26).** Astra: *"in Syndicate controlled
-  systems, paying a tithe to the overboss or whatever is a great way to show
-  you're not Navy or Police."* Asked, she chose:
+- **The overboss's tithe (2026-10-26).** Astra: in Syndicate controlled
+  systems, paying a tithe to the overboss is a great way to show you're not
+  Navy or Police. Asked, she chose:
   - **Two places to pay it.** The overboss's collector hails you when you
     arrive in a Syndicate hold, and a fixer (or any Syndicate face) in the
     bar of one of their ports takes it too.
@@ -13640,9 +13628,8 @@ Everything that changed is listed below, by kind, newest first.
     `Claude outputs`: `empty-smoke.cjs`, `corona-check.cjs`,
     `galaxy-map.cjs` (the map top down, held and nobody's).
   - **2026-10-24, later: you choose when the hold fills the tank.** (Astra:
-    "fuel that you have in the hold as like hydrogen can be used to refuel
-    the ship so you skim and then choose to refuel from inside the ship
-    menu or ship screen".) The tanks-first skimming above is undone:
+    fuel held as hydrogen in the hold can be used to refuel the ship, so you
+    skim and then choose to refuel from the ship menu or ship screen.) The tanks-first skimming above is undone:
     skimmed hydrogen goes into the HOLD, at a star or a giant, as it did.
     `Mining.refuelFromHold` pumps hold hydrogen into the jump tank, as much
     as the tank has room for, never the tonnes held under contract; on F5
@@ -13892,9 +13879,9 @@ Everything that changed is listed below, by kind, newest first.
     aboard are lost with her, and you must lift them off before you trade
     her in or step into another ship. **The catalogue and prices are my
     pick.**
-  - **Crates cost about what a mid-tier ship does** (Astra: *"modules are
-    like the price of mid tier ships each, so building out a large size
-    station is an expensive, but often worthwhile goal"*):
+  - **Crates cost about what a mid-tier ship does** (Astra: each
+    module costs about as much as a mid-tier ship, so building out a large
+    station is an expensive but often worthwhile goal):
     - S: 60–75k;
     - M: 80–110k;
     - L: 120–165k;
@@ -13902,10 +13889,10 @@ Everything that changed is listed below, by kind, newest first.
 
     A Crawler plus a slipway, two L, four M and six S comes to about
     1.7 million.
-  - **Her bay door and her small-craft bay** (Astra: *"it's on the bottom
-    of the crawler and I'm building the model for us now. It will also have
-    a docking bay L size for two tugs and one shuttle, for bringing shit
-    from orbit down to the surface for surface ports."*):
+  - **Her bay door and her small-craft bay** (Astra: it is on the
+    bottom of the Crawler, and Astra was building the model. She also has an L size
+    docking bay for two tugs and one shuttle, for bringing cargo from orbit
+    down to the surface for surface ports):
     - a garage-style door on her **underside**, one leaf sliding up behind
       the other, usable only once a station is being built;
     - her own **M craft bay with three S slots**. Her craft ferry crates
@@ -14059,8 +14046,8 @@ Everything that changed is listed below, by kind, newest first.
     you at the helm.
   - The Hawser and Heron are the Crawler's bay craft, now flyable, at the
     same prices. The carrier is the slow, mobile station Astra described
-    (*"pretty slowly because the inertia of carrying a whole fleet's worth
-    of shit takes a while to change"*): a capital's thrust on four times
+    (she moves pretty slowly, because the inertia of carrying a whole fleet's
+    worth of cargo takes a while to change): a capital's thrust on four times
     the mass.
   - **Build = bare, buy = outfitted, for every hull.** Each hull now has a
     default outfit (`HULL_STOCK`, combat.js); its gear is in the floor
@@ -14216,9 +14203,9 @@ Everything that changed is listed below, by kind, newest first.
       nothing in the wake-hunting balance moves.
 
 - **Tears bend light, boil and throw lightning (2026-10-21).** Built
-  from a mockup Astra signed off ("wake glow and stuff are great. Let's
-  implement them, arrival and departure, and then we should work those
-  clouds into what we see as we reach our slipspace destination"). On
+  from a mockup Astra signed off, with the wake glow to go in for both arrival
+  and departure, and those clouds then worked into what you see as you reach
+  your slipspace destination. On
   the world layer a wake is now drawn by gl.js; the old 2D cloud stays
   as the fallback for machines without it.
   - **Lensing:** a tear is a point-mass lens. Up to four a frame bend
@@ -14845,9 +14832,8 @@ Everything that changed is listed below, by kind, newest first.
     `npm test` says which.
 - **The station cutaway: a burnt-through edge, and nothing else round it
   (2026-10-30).** Shown the two lines' cut faces side by side at the same
-  berth, Astra chose the mining line's: *"I want option B but let's get rid
-  of all the wires and greebles and shit that currently makes it look like
-  a graphics failure."*
+  berth, Astra chose the mining line's (option B), without all the wires and
+  greebles that made it look like a graphics failure.
   - **The cut face** is a hot beam-orange lip that glows, with scorched
     plate behind it. It replaces the double orange line of 2026-10-26.
   - **No furniture round the cut.** The cables and frame that stood on the
@@ -14872,7 +14858,7 @@ Everything that changed is listed below, by kind, newest first.
   `src/ports/<id>.js.gz`, so every `.js` the game asked for was a 404, and
   every station drew as the old blocky procedural ring. Astra: *"why are the
   stations like this, we did so much work to not have them so blocky and
-  simple"*, then *"yeah can you fix this?"*
+  simple"*, and asked for a fix.
   - **The page unpacks the packed copy itself.** When `ports/<id>.js` is
     missing, the loader in `src/ports.js` fetches `<id>.js.gz` and unpacks it
     in the browser (DecompressionStream). It then draws the real station

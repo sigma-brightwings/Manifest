@@ -1,7 +1,7 @@
 /* crew.js — the people aboard, and what having them there is worth.
  *
- * Astra: "Named people with skills", and "larger ships will require crew
- * to operate the turrets and stuff", and — the specific one this file is
+ * Astra: "Named people with skills", and that larger ships need crew to
+ * operate the turrets and other systems, and — the specific one this file is
  * built around — "a good engineer on the ship can slave the turrets to the
  * ship's targeting system, but traverse is half as fast, and fire rate is
  * two thirds of normal."

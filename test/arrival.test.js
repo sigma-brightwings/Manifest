@@ -3,9 +3,9 @@
  *
  *     node test/arrival.test.js
  *
- * Astra asked for the shield to "light up like UV and then visible and then"
- * infrared as she sheds the corridor's speed, and for "the sort of arcing,
- * torn open rift behind the ship" in the arrival wake's colour. The curves
+ * Astra asked for the shield to light up in UV, then visible, then infrared
+ * as she sheds the corridor's speed, and for the arcing, torn open rift
+ * behind the ship in the arrival wake's colour. The curves
  * are pure functions of the seconds since she came out (Slipspace.
  * arrivalBrake, arrivalRift) and the colour is Render.arrivalGlow, so the
  * whole look can be pinned here without a screen. Whether it LOOKS right is

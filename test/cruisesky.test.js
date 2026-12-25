@@ -98,8 +98,8 @@ console.log('--- the streaks ---');
   var rt = Render.cruiseTrails(back, [rear], fwd, 800, 600, 50, []);
   check('and those streaks are red', rt.segs[4] > rt.segs[6] + 100, rt.segs.slice(4, 7).join());
 
-  /* A turn (2026-12-22). Astra: "we just sort of wanted the star track
-   * look where you're moving fast through space, not the blurry look." A
+  /* A turn (2026-12-22). Astra wanted the star track look, where
+   * you're moving fast through space, not the blurry look. A
    * camera that was 6 degrees to the left a moment ago used to drag every
    * streak sideways across the screen — a blur of the starlight. Now the
    * history is ignored: the streak is the same with or without it. */
