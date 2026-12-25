@@ -23,8 +23,8 @@
  * has no side buttons and a binding nobody can reach is not a binding. The
  * keys are PgUp, PgDn and End, Delete and Insert: beside the arrow keys
  * that point the nose, unused in flight, and with no neighbour that does
- * something you would regret - `;` and `'` were free too, but `;` sits
- * against L, which drops your lock.
+ * something you would regret. `;` was free too until it became the way out
+ * of the seat, and it sits against L, which drops your lock.
  *
  * Pure: the table, the words and the refusals. combat.js fires, main.js
  * listens, and the choice is a preference (Save.savePrefs), not a career's.
@@ -58,9 +58,9 @@
     'w': 'thrust', 'a': 'thrust', 's': 'thrust', 'd': 'thrust', 'r': 'thrust', 'f': 'thrust',
     'q': 'roll', 'e': 'roll', 'arrowup': 'pitch', 'arrowdown': 'pitch', 'arrowleft': 'yaw', 'arrowright': 'yaw',
     ' ': 'the guns', 'b': 'the armed missile', 'c': 'the camera, and complying', 'g': 'the gear and the grab arms',
-    'h': 'help', 'i': 'the intercept assist', 'j': 'following a wake (Shift+J)', 'k': 'cockpit chrome',
+    'h': 'help', 'i': 'the intercept assist', 'j': 'the heat sink, and following a wake (Shift+J)', 'k': 'cockpit chrome',
     'l': 'dropping the lock', 'm': 'the NAV card and the survey', 'n': 'the drones',
-    'o': 'the decoys, and standing up', 'p': 'pause', 't': 'the autopilots', 'u': 'undocking',
+    'o': 'the decoys and the jammer', ';': 'getting up out of the seat', ':': 'getting up out of the seat', 'p': 'pause', 't': 'the autopilots', 'u': 'undocking',
     'v': 'the trajectory', 'x': 'cutting thrust', 'y': 'the trade analyser', 'z': 'the cruise drive',
     ',': 'the clock and the throttle', '.': 'the clock and the throttle',
     '<': 'the clock and the throttle', '>': 'the clock and the throttle',
@@ -78,7 +78,9 @@
     var k = String((e && e.key) || '').toLowerCase();
     if (/^[0-9]$/.test(k) || /^Digit[0-9]$/.test(e.code || '')) return 'the instrument pages and the power board';
     if (/^f[0-9]+$/.test(k)) return 'the instrument pages';
-    return TAKEN[k] || null;
+    /* By its place too: the seat reads it that way (main.js), and on many
+     * layouts that key prints a letter. */
+    return TAKEN[e && e.code === 'Semicolon' ? ';' : k] || null;
   }
 
   /* A key event's place on the board. Synthetic events carry no code (the
@@ -107,7 +109,7 @@
     for (var i = 0; i < COUNT; i++) {
       var r = raw && raw[i], b = r && typeof r === 'object' ? { key: null, mouse: null } : d[i];
       if (r && typeof r === 'object') {
-        if (typeof r.key === 'string' && r.key.length < 24) b.key = r.key;
+        if (typeof r.key === 'string' && r.key.length < 24 && r.key !== 'Semicolon') b.key = r.key;   // now the way out of the seat
         if (MOUSE_WORDS[r.mouse]) b.mouse = +r.mouse;
       }
       if (b.key && seenK[b.key]) b.key = null;

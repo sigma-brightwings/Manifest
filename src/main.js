@@ -2956,7 +2956,7 @@
    * is 3 s (Bollard) to 15 s (Peregrine, Longhaul); the lift hulls are 6 to
    * 8 s, their radio being on the bridge deck beside the seat. Against that
    * the margin is most of the bell, and it is meant to be: you have to
-   * notice it, press O, and find the row. So a call rings 23 to 35 s, a
+   * notice it, get up, and find the row. So a call rings 23 to 35 s, a
    * little under radio.js's flat 40 s default on every hull. */
   var RING_MARGIN_S = 20, RING_GRID_M = 0.2, RING_CELLS = 120000;
   var radioRingByHull = {};
@@ -3653,6 +3653,17 @@
       if (G.showHelp && !G.hyper && (e.key === 'PageDown' || e.key === 'PageUp')) {
         e.preventDefault(); helpTurn(e.key === 'PageDown' ? 1 : -1); return;
       }
+      /* BACKSPACE WITH A SEEKER HUNG ON THE RAIL (2026-12-24). The alarm has
+       * always named this key and nothing answered it, so every hang was
+       * ridden out. Above the pages, because the window is about two
+       * seconds and B fires from any of them. With nothing hung it is not
+       * a flight key: waste goes out from F5, on purpose, where you can
+       * see what you are throwing away. */
+      if (e.key === 'Backspace' && G.hungSeeker && !G.hyper) {
+        e.preventDefault();
+        if (!e.repeat) Combat.jettisonRack(G, HOOKS);
+        return;
+      }
       if (mountsLive()) {
         var mountN = global.Mounts.forKey(G, e);
         if (mountN) {
@@ -3785,9 +3796,20 @@
        * the autopilot was doing, and with nobody to hand her to she simply
        * coasts on the course she had. In flight the airlock cycles out
        * to vacuum, and down the ramp is a spacewalk (eva.js, 2026-10-31). */
-      if (wk === 'o' && flying() && !G.hyper && !G.walk && !G.ship.crashed) {
-        if (G.ship.docked || G.ship.landed || tubed()) { startShipWalk('seat'); return; }
-        standUpUnderway(); return;
+      /* ...and in open flight it is `;` that does it (2026-12-24). O is the
+       * decoy and Shift+O the jammer, which is what the INCOMING warning
+       * says, and standing up took both: a pilot who did as the glass told
+       * them got up and walked away from the controls with a seeker on them.
+       * The urgent one keeps the key. O still stands you up wherever the
+       * ship is held by something and there is nothing to fire a decoy at;
+       * `;` does it everywhere, so there is one key that always works. */
+      var heldFast = G.ship.docked || G.ship.landed || tubed();
+      var upKey = e.code ? e.code === 'Semicolon' : wk === ';' || wk === ':';
+      if ((upKey || (wk === 'o' && heldFast)) && flying() && !G.hyper && !G.walk && !G.ship.crashed) {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (heldFast) startShipWalk('seat'); else standUpUnderway();
+        return;
       }
 
       G.keys[e.key.toLowerCase()] = true;
@@ -4119,10 +4141,14 @@
          * you want it is the moment the read is good, which is in flight
          * near where somebody dropped out. Sending the player to a screen to
          * use a reading that decays while they are looking at the screen
-         * would be the wrong kind of tidy. The key now carries only the
-         * shifted meaning, the same shape as G. */
+         * would be the wrong kind of tidy. */
         case 'j':
-          if (e.shiftKey) followWake();
+          if (e.shiftKey) { followWake(); break; }
+          /* Unshifted it is the heat sink (2026-12-24): sold at every yard,
+           * loaded, gauged on two pages, and until now armed by nothing.
+           * In the flight view only - a charge is 320 cr, and on a screen
+           * J has meant "down the list" and "the star map". */
+          if (flying() && !e.repeat) Combat.armSink(G, G.t, HOOKS);
           break;
         /* N is the mining drone (rung 2), on the ground only: beside one of
          * yours it empties the hopper into the hold, otherwise it sets one
@@ -4136,6 +4162,13 @@
         /* O fires a decoy aft; SHIFT+O switches the ECM jammer. The
          * countermeasures (Combat, 2026-10-18). */
         case 'o':
+          if (e.repeat) break;                    // held is one press: a rack is twelve
+          /* With nothing fitted, the likely reason for the press is the old
+           * meaning of the key, so the refusal says where that went. */
+          if (e.shiftKey ? !Combat.hasEcm(G.ship) : !Combat.decoyRackSize(G.ship)) {
+            say((e.shiftKey ? 'No ECM jammer fitted' : 'No decoy launcher fitted') + (flying() ? '  —  ; gets you up out of the seat' : ''), 4);
+            break;
+          }
           if (e.shiftKey) Combat.toggleEcm(G, HOOKS);
           else Combat.launchDecoy(G.sys, G, G.t, HOOKS);
           break;
@@ -4176,9 +4209,10 @@
          * flight keyboard as \\ alone and found clumsy in play (Astra,
          * 2026-09-18): the burn is planned against the orbit, so the keys
          * belong on the screen that draws the orbit. See modeKey('system'). */
-        /* Backspace is gone: F5 and F10 both carry EJECT buttons on every
-         * cargo line, and waste is the one thing you jettison deliberately
-         * rather than in a hurry. */
+        /* Backspace no longer throws waste out: F5 and F10 both carry EJECT
+         * buttons on every cargo line, and waste is the one thing you
+         * jettison deliberately rather than in a hurry. (It drops a hung
+         * rack, above.) */
         /* Y: the trade analyser (2026-11-03) — the docked port, or in
          * flight the port you have locked. Refused in words without the
          * fitting, and the refusal names the terminal. */
@@ -9027,16 +9061,6 @@
     say(s.gear ? 'Landing gear DOWN — locked' : 'Landing gear UP', 3);
   }
 
-  function jettisonWaste() {
-    /* One key, two emergencies, and they cannot be confused: a hung seeker
-     * is a two-second window with an alarm on it, and if one is live then
-     * "get it off my ship" unambiguously means the rack. The waste is still
-     * there afterwards. */
-    if (G.hungSeeker) { Combat.jettisonRack(G, HOOKS); return; }
-    if (heldTonnes('waste') <= 0) { say('No waste aboard', 2); return; }
-    jettison('waste', Infinity);
-  }
-
   /* The hold, as a list, newest-heaviest first and stable frame to frame so
    * the selection does not move under the cursor. Fitted equipment is not
    * in here and never will be: cargo is what you can throw out of the ship,
@@ -10132,7 +10156,7 @@
     if (G.ship.tether && !G.ship.tether.joined && global.Boarding) {
       ensureSlot(G.ship.tether);
       var tubeEv = global.Boarding.settle(G, G.sys, G.t);
-      if (tubeEv === 'joined') say('The ' + G.ship.tether.name + ' is alongside  —  her tube is running out to your hatch. O to get up when it is made fast', 7);
+      if (tubeEv === 'joined') say('The ' + G.ship.tether.name + ' is alongside  —  her tube is running out to your hatch. ; to get up when it is made fast', 7);
       else if (tubeEv === 'gone') say('She is gone  —  nobody is coming alongside', 5);
       else if (tubeEv === 'gaveup') say('She gave up waiting and went back to her lane', 5);
     }
@@ -10495,7 +10519,7 @@
         if (!G.ship.crashed) { settleLanded(); G.ship.drive = 'cold'; G.ship.spool = 0; }
         say(G.ship.crashed
           ? 'Impact with ' + G.ship.landedOn.name + ' at ' + fmtSpeed(G.ship.impactSpeed) + '   (B to respawn)'
-          : Sim.onPad(G.ship, G.sys, G.t) ? 'Down on the pad at ' + Sim.onPad(G.ship, G.sys, G.t).name + groundHitNote(G.ship) + '  -  it has her. O stands you up, U lifts her off'
+          : Sim.onPad(G.ship, G.sys, G.t) ? 'Down on the pad at ' + Sim.onPad(G.ship, G.sys, G.t).name + groundHitNote(G.ship) + '  -  it has her. ; stands you up, U lifts her off'
           /* Back on a port's launch pad (2026-12-16): a hop off it that
            * settled again. Named, so it does not read as a landing somewhere
            * on the open ground beside it - "Touchdown on Mirven IV" said
@@ -24453,7 +24477,7 @@
     var sinkTxt;
     if (sink) sinkTxt = 'SINK LIVE  ' + Math.round(sink.held) + '/' + Combat.SINK.capacity;
     else if (t < (G.sinkCoolUntil || 0)) sinkTxt = 'sink cycling ' + Math.ceil(G.sinkCoolUntil - t) + 's';
-    else if (Combat.sinkRackSize(s)) sinkTxt = (s.sinks || 0) + ' sinks';
+    else if (Combat.sinkRackSize(s)) sinkTxt = (s.sinks || 0) + ' sinks [J]';
     else sinkTxt = 'no sink rack';
 
     mfdLabelled(ctx, MFD_BODY_BOTTOM - 11, 'hull heat  ' + Math.round(heat) + ' / ' + lim,
@@ -24876,7 +24900,9 @@
         ctx.fillStyle = k < (s.sinks || 0) ? SYS_COLOR.sink : 'rgba(74,151,176,0.25)';
         ctx.fillRect(dx + 16 + k * 7, dy - 8, 5, 9);
       }
-      dx += 22 + sinkRack * 7 + 12;
+      ctx.fillStyle = MFD_DIM;
+      ctx.fillText('J', dx + 19 + sinkRack * 7, dy + 1);
+      dx += 22 + sinkRack * 7 + 22;
     }
     if (s.shield) {
       var scap = (Combat.MODULES.shield && Combat.MODULES.shield.cap) || 1;
@@ -30457,7 +30483,7 @@
       ['', 'speed; any stick input takes over (YOU), I again hands back (AUTO)'],
       ['Shift+I', 'stand the intercept assist down'],
       ['', 'the pink ring is the pip: where the lock will be when you arrive'],
-      ['J', 'slipspace chart'],
+      ['F6', 'slipspace chart'],
       ['Y', 'trade analyser (fitted): this port\'s month, or the locked port\'s'],
       ['', 'no fitting? the concourse has a public terminal — E at it'],
       ['', ''],
@@ -30490,6 +30516,10 @@
     ].concat(mountHelp(), [
       ['B', 'fire the marked rack again  (respawns when crashed)'],
       ['Shift+B', 'mark the next rack'],
+      ['Backspace', 'a missile hung on its rail: drop that rack, before it cooks off'],
+      ['J', 'heat sink: takes heat out of the hull now, and most of what you make for 6 s'],
+      ['O', 'decoy, fired aft at a seeker that is chasing you'],
+      ['Shift+O', 'ECM jammer on / off: seekers near you may lose lock, and it runs hot'],
       ['', 'with F9 mouse aim on: mouse 1 and 2 are the two groups,'],
       ['', 'and the nose follows the mouse'],
       ['', 'a beam strips shields, a pulse opens hulls — carry both'],
@@ -30566,7 +30596,7 @@
       ['THE HOLD  (F5)', ''],
       ['↑ ↓', 'pick a cargo'],
       ['Del', 'eject one tonne  ·  Shift+Del ejects the lot'],
-      ['Backspace', 'eject radioactive waste from anywhere (forfeits the fee)'],
+      ['', 'radioactive waste goes the same way, and forfeits the fee'],
       ['', 'what you eject becomes a canister on your old trajectory —'],
       ['', 'it falls, it can be scanned, and anyone quick can collect it'],
       ['', 'it leaves 50 m astern and will not come back aboard until it'],
@@ -30592,14 +30622,15 @@
       ['', 'engine lights at T minus half the burn time, not at the node'],
       ['', ''],
       ['SLIPSPACE', ''],
-      ['J or F6', 'open the star chart'],
+      ['F6', 'open the star chart'],
       ['↑ ↓ / Enter', 'pick a destination  /  lay in the course'],
       ['F8', 'engage the drive on the course you laid in'],
       ['', 'range comes out of the same tank — a full hold shortens your reach'],
       ['', 'days pass in transit, and the markets move while you are gone'],
       ['', ''],
       ['ON FOOT AT A PORT', ''],
-      ['O', 'docked: up out of the seat; down your ramp is your berth'],
+      [';', 'up out of the seat, in flight or at a berth'],
+      ['O', 'the same, docked or landed; down your ramp is your berth'],
       ['E', 'use what you face: a counter, a hatch, a berth lift panel'],
       ['', 'every berth is a room behind a sliding door on the spine, signed'],
       ['', 'with the ship in it, her ID and her captain  (or EMPTY)'],
