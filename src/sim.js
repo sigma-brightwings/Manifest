@@ -6899,7 +6899,7 @@
    * off it the whole way, so the hand-over to the berth (dockShip, then
    * updateDockedShip) does not pop her half a metre at the end of the ride
    * and the pull-in measures from where she is actually drawn. */
-  function shipArrivalPose(ship, port, sys, t, berth, el, out) {
+  function shipArrivalPose(ship, port, sys, t, berth, el, out, placeOnly) {
     var hull = railHull(ship, port);
     var pose = arrivalPose(port, sys, t, berth, el, out, hull);
     if (!pose) return pose;
@@ -6914,7 +6914,7 @@
       b = b || portBasis(port, sys, t);
       pose.pos = V.addScaled(V.addScaled(V.addScaled(pose.pos, b.east, hb.x), b.north, hb.y), b.up, hb.z);
     }
-    if (orbit) holdDoors(pose.gates, port, berth, hull, el, !!out);
+    if (orbit && !placeOnly) holdDoors(pose.gates, port, berth, hull, el, !!out);
     return pose;
   }
 
@@ -6962,11 +6962,12 @@
     var drop = standLiftKm(ship, port) * 1000 + (g.standoff || 0) * R, some = false;
     function lvl(v) { var q = inStation(b, v), x = q[0], y = q[1], l = Math.hypot(x, y); return l > 1e-3 ? [x / l, y / l, 0] : [1, 0, 0]; }
     function at(el) {
-      var q = shipArrivalPose(ship, port, sys, t, berth, el);
+      /* Where she is and which way she faces, not what the doors do. */
+      var q = shipArrivalPose(ship, port, sys, t, berth, el, false, true);
       if (!q) return null;
       var d = inStation(b, V.sub(q.pos, b.entrance.pos)), hand = !!PILOTS_LEGS[q.legId];
       if (!hand) some = true;
-      var back = hand ? q : shipArrivalPose(ship, port, sys, t, berth, el, true) || q;
+      var back = hand ? q : shipArrivalPose(ship, port, sys, t, berth, el, true, true) || q;
       return { el: el, p: [d[0] * 1000, d[1] * 1000, d[2] * 1000 - drop], f: lvl(q.fwd), r: lvl(q.right), g: lvl(back.fwd),
                car: q.legId === 'lift' || q.legId === 'pad' || q.ride === 'ride' || q.ride === 'board' || q.ride === 'alight', out: hand };
     }
