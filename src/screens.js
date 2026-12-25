@@ -5450,9 +5450,18 @@
               }, wk.stopAfter !== undefined);
           return;
         }
+        if (Fleet.onStation && Fleet.onStation(rec)) {
+          /* Called to you and holding there (fleet.js COME TO ME): on no
+           * clamp, so nothing on this tab but where to send her next. */
+          var hereToo = !(rec.star && G.here && rec.star !== G.here.id);
+          row(rec.name.toUpperCase() + '  ·  ON STATION', rec.order.meet.name + (rec.starName ? ', ' + rec.starName : '') +
+              (hereToo ? '' : '  ·  order her on by FTL radio'), function () {}, true);
+          if (hereToo) sendRows();
+          return;
+        }
         if (rec.order) {
           row(rec.name.toUpperCase() + '  ·  UNDER WAY',
-              'for ' + rec.order.toName + '  ·  alongside in ' +
+              'for ' + rec.order.toName + '  ·  ' + (rec.order.meet ? 'there' : 'alongside') + ' in ' +
               fmtLogAge(Fleet.eta(rec, G.t)) +
               (rec.crew && rec.crew.length ? '  ·  ' + rec.crew.length + ' crew' : '') +
               (function () {
@@ -5642,6 +5651,8 @@
           }
         }
 
+        sendRows();
+        function sendRows() {
         var pilot = Fleet.pilotOf(rec);
         var ports = (G.sys.ports || []).filter(function (p) { return p.id !== rec.port; });
         var first = ports.length ? Fleet.canOrder(G, rec, G.sys, ports[0].id) : null;
@@ -5667,6 +5678,7 @@
                       pilot.name + ' reckons ' + fmtLogAge(r.order.cruise), 7);
                 }, !q.ok);
           })(ports[pi]);
+        }
         }
       })(mine[i]);
     }

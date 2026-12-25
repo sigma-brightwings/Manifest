@@ -229,6 +229,22 @@ check('and its keys send nobody', !s3.order);
 
 /* No text over text (textoverlap.test.js's rule), with a long fleet, long
  * names and a refusal two lines deep, at the sizes that test uses. */
+/* A ship that came when you called her (fleet.js, "come to me") holds
+ * station beside you under that order, and is not under way. */
+console.log('--- one you called to you ---');
+board('longhaul');
+var called = owned('mule', 'Dobbin', G.sys.ports[0], { fit: { utility0: 'skimmer' } });
+var came = F.come(G, called, G.sys, F.meetHere(G), G.t);
+FD.pick(G, called.id);
+var rows = FD.current(G, G.t);
+check('on her way she takes nothing, and says when she is there', came.ok && !rows[0].ok && /under way for your position .*, there in /.test(rows[0].detail), rows[0].detail || came.why);
+G.t = came.arriveAt + 5; F.tick(G, G.sys, G.t);
+rows = FD.current(G, G.t);
+check('on station she can be sent to any port, the one she left as well', F.onStation(called) && rows[0].ok && rows.some(function (o) { return o.id === 'send:' + G.sys.ports[0].id && o.ok; }), rows[0].label + ': ' + rows[0].detail);
+check('and work is refused with what to do about it', rows.some(function (o) { return o.head === 'PUT HER TO WORK' && !o.ok && /Send her to one first/.test(o.detail); }));
+FD.give(G, 0, G.t);
+check('and she goes', !F.onStation(called) && !!called.order && called.order.kind !== 'come', G.fleetUI.note.text);
+
 console.log('--- its page ---');
 board('longhaul');
 for (var fi = 0; fi < 14; fi++) {

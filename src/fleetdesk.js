@@ -45,7 +45,7 @@
     if (rec.star && G.here && rec.star !== G.here.id) {
       return 'She is at ' + (rec.starName || 'another star') + '. Orders to another star go by FTL radio: use the set in your radio room.';
     }
-    if (!G.sys || !G.sys.byId || !G.sys.byId[rec.port]) return 'Her clamp is not in this system.';
+    if (!G.sys || !G.sys.byId || (!F().onStation(rec) && !G.sys.byId[rec.port])) return 'Her clamp is not in this system.';
     return null;
   }
 
@@ -64,7 +64,10 @@
       var TF = global.TradingFirm, c = TF && TF.contractFor ? TF.contractFor(G, rec) : null;
       return why('She trades for ' + (c ? c.firmShort : 'a trading house') + ' and takes their orders. Stand her down at their office first.');
     }
-    if (rec.order) return why('She is under way for ' + rec.order.toName + ', alongside in ' + span(Fl.eta(rec, t)) + '. She takes a new order when she is in.');
+    /* Holding station where you called her to ("come to me", fleet.js), she
+     * is not under way: she can be sent on from there. */
+    var holding = Fl.onStation(rec);
+    if (rec.order && !holding) return why('She is under way for ' + rec.order.toName + (rec.order.meet ? ', there in ' : ', alongside in ') + span(Fl.eta(rec, t)) + '. She takes a new order when she is in.');
     if (rec.work) {
       if (rec.work.stopAfter !== undefined) return why('She is standing down after this run, home in ' + span(Fl.workArrival(rec.work, rec.work.stopAfter) - t) + '.');
       return [{ id: 'recall', head: 'WORK', label: 'RECALL HER', ok: true,
@@ -74,7 +77,7 @@
                   return r.ok ? { ok: true, text: said(rec, 'Standing down after this run. Home in ' + span(r.at - t1) + '.') } : r;
                 } }];
     }
-    var ports = (G.sys.ports || []).filter(function (p) { return p.id !== rec.port; });
+    var ports = (G.sys.ports || []).filter(function (p) { return holding || p.id !== rec.port; });
     var first = ports.length ? Fl.canOrder(G, rec, G.sys, ports[0].id) : { ok: false, why: 'there is nowhere else to send her' };
     /* SEND HER. Where you are docked comes first, since that is the order
      * most often wanted from a ship's own deck, then the soonest. */
@@ -97,6 +100,10 @@
     /* PUT HER TO WORK: the giants and rings of this system, best paid
      * first, as the yard lists them. One reason for all of them is said
      * once. */
+    if (holding) {
+      out.push({ id: 'nowork', head: 'PUT HER TO WORK', label: 'NOT FROM HERE', detail: 'She works out of a port. Send her to one first.', ok: false });
+      return out;
+    }
     var sites = Fl.workSites ? Fl.workSites(G.sys) : [], E = global.Economy, home = G.sys.byId[rec.port], whys = {}, okd = [];
     sites.forEach(function (st) {
       var p = Fl.planWork(G, rec, G.sys, st.body.id, 'sell', st.kind);
@@ -128,7 +135,7 @@
   function current(G, t) {
     var u = ui(G), rec = u.ship ? F().byId(G, u.ship) : null;
     if (!rec) return [];
-    var key = [rec.id, rec.port, !!rec.order, !!rec.work, rec.work && rec.work.stopAfter, !!rec.trade, G.ship.docked, G.here && G.here.id, !!G.hyper].join('|');
+    var key = [rec.id, rec.port, !!rec.order, !!(rec.order && rec.order.on), !!rec.work, rec.work && rec.work.stopAfter, !!rec.trade, G.ship.docked, G.here && G.here.id, !!G.hyper].join('|');
     if (!u.cache || u.cache.key !== key || now() - u.cache.at > REFRESH_MS || now() < u.cache.at) u.cache = { key: key, at: now(), list: orders(G, rec, t) };
     u.sel = Math.max(0, Math.min(u.sel, u.cache.list.length - 1));
     return u.cache.list;
