@@ -40,7 +40,7 @@ before they update.
 
 ## Unreleased
 
-## 1.9.1 "Stellated Transmission" (2026-12-24)
+## 1.9.1 "Stellated Transmission" (2026-12-25)
 
 Astra named this release 1.9.1, not 1.9.0, because changes went in after
 the last build they tested. 1.9.0 was never tagged or published: the last
