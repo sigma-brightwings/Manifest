@@ -10055,6 +10055,9 @@
     G.physicsLimited = false;
     G.impactWarning = null;
 
+    /* The pad you are using is yours until you have cleared it. */
+    if (!G.paused) Sim.holdPads(G.ship, G.sys, G.t);
+
     if (!G.paused && Sim.towActive(G.ship)) {
       /* ON THE CABLE. Carried like an arrival, but compressed like a long
        * burn, and the difference is the whole reason this is its own
