@@ -2478,6 +2478,30 @@
    * those are the very points the arc was built from. It also makes the
    * "on rails" claim literally true: a leg is a fixed arc between two fixed
    * events, not a curve recomputed from live inputs every frame. */
+  /* COME TO ME (2026-12-24, fleet.js): the end of one of your ships' runs is
+   * YOUR orbit as it stood when you sent for her, a few km behind you on it.
+   * A Kepler orbit, so she goes on moving with you for as long as you coast,
+   * at any warp and across a save, with nothing integrated (the rails
+   * doctrine: "a frozen object in absolute space drifts away").
+   *
+   * Out of slipspace (`closeAt`, the instant she drops) she starts further
+   * back and closes up over a few minutes, rather than being beside you
+   * between one frame and the next. */
+  function meetPark(meet, sys, t) {
+    var host = sys.byId[meet.host], F = global.Fleet || {};
+    var st = K.state(meet.el, host.mu, t);
+    var lag = meet.lagKm || 5, closing = 0;
+    if (meet.closeAt !== null && meet.closeAt !== undefined) {
+      var u = Math.max(0, Math.min(1, (t - meet.closeAt) / (F.CLOSE_UP_S || 300)));
+      closing = 1 - smootherstep(u);
+      lag += (F.CLOSE_UP_KM || 250) * closing;
+    }
+    /* Behind you by a distance is behind you by a time, on one orbit. */
+    var sp = V.len(st.vel);
+    var at = K.state(meet.el, host.mu, t - (sp > 1e-9 ? lag / sp : 0));
+    return { dir: V.norm(at.pos), vec: at.pos, vel: at.vel, closing: closing };
+  }
+
   function legGeometry(route, sys, key, src, dst, parent, tDep, tArr) {
     if (route._leg && route._leg.key === key) return route._leg;
 
@@ -2485,13 +2509,15 @@
     var sState = bodyStateAt(src, sys, tDep), dState = bodyStateAt(dst, sys, tArr);
     var s = V.sub(sState.pos, pDep.pos);
     var d = V.sub(dState.pos, pArr.pos);
-    var srcPark = parkOffset(src, sys, tDep, parent, route);
-    var dstPark = parkOffset(dst, sys, tArr, parent, route);
+    var srcPark = route.meetFrom ? meetPark(route.meetFrom, sys, tDep) : parkOffset(src, sys, tDep, parent, route);
+    var dstPark = route.meet ? meetPark(route.meet, sys, tArr) : parkOffset(dst, sys, tArr, parent, route);
     /* A skim leg whose parent IS the giant (a port in orbit round it): the
      * giant's own position about itself is zero, so the arc would aim at
      * the centre. The end is the skim point instead, and its park blend is
      * folded into the end so it is not added twice. */
     var ZERO_PARK = { dir: { x: 0, y: 0, z: 1 }, vec: { x: 0, y: 0, z: 0 } };
+    if (route.meet && dst === parent) { d = dstPark.vec; dstPark = ZERO_PARK; }
+    if (route.meetFrom && src === parent) { s = srcPark.vec; srcPark = ZERO_PARK; }
     if (route.siteId && dst === parent && dst.id === route.siteId) { d = dstPark.vec; dstPark = ZERO_PARK; }
     if (route.siteId && src === parent && src.id === route.siteId) { s = srcPark.vec; srcPark = ZERO_PARK; }
     var rs = V.len(s), rd = V.len(d);
@@ -2526,6 +2552,11 @@
    * Still a pure function of t — the pose is derived from the port, not
    * integrated — so nothing here breaks the rails. */
   function dockPose(dst, sys, t, parent, route) {
+    if (route && route.meet && dst.id === route.meet.host) {
+      /* Holding station on your orbit (meetPark): nose along it. */
+      var ms = bodyState(dst, sys, t), mp = meetPark(route.meet, sys, t);
+      return { pos: V.add(ms.pos, mp.vec), vel: V.add(ms.vel, mp.vel), up: mp.dir, fwd: V.norm(mp.vel), station: true, closing: mp.closing };
+    }
     var host = dst.parentBody || parent;
     var hs = bodyState(host, sys, t);
     var ds = bodyState(dst, sys, t);
@@ -3179,18 +3210,19 @@
 
     if (moored) {
       var pose = dockPose(dst, sys, t, parent, route);
-      var waiting = alongside && !inBerth;
+      var waiting = (alongside && !inBerth) || !!pose.station;
       var moor = finishTraffic(route, pose.pos, pose.vel, pose.fwd, pose.up,
                                waiting ? 'anchored' : 'moored', u, src, dst, outbound);
       moor.throttle = waiting ? 0.05 : 0;   // parked, drives cold; or station-keeping
-      if (waiting) moor.anchoredUntil = book.pool ? book.b : arrT + lay;
+      if (pose.station && pose.closing > 0) moor.throttle = 0.6;   // coming up on you
+      if (waiting && book) moor.anchoredUntil = book.pool ? book.b : arrT + lay;
       moor.landed = !!pose.landed;
       if (seaLegsOut(pose, moor.pos)) moor.gear = true;
       moor.inside = !!pose.inside;
       /* Which berth pool she is taking. A route the queue does not book (a
        * standing-order ship of yours, a sea pad) counts as it always did,
        * by its size. */
-      moor.berthPool = book ? (waiting ? null : book.pool) : (routeNeedsLargeBerth(route) ? 'large' : 'small');
+      moor.berthPool = book ? (waiting ? null : book.pool) : pose.station ? null : (routeNeedsLargeBerth(route) ? 'large' : 'small');
       return moor;
     }
 
@@ -4312,6 +4344,7 @@
     var u = st.progress || 0;
     var ground = !!(dst && (dst.surface || dst.underground));
     if (st.phase === 'anchored') {
+      if (st.route.meet) return 'on station, waiting for orders';
       var vh0 = visitOf(sys, st, t);
       if (vh0 && !vh0.berth) {
         return ground ? 'holding over ' + name + ', no pad till we are due out'

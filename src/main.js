@@ -3265,7 +3265,7 @@
   /* A message to a registration: the code, then the text. */
   function drawRadioCompose(ctx, m, x0, tw, top, bot, LH) {
     var out = [];
-    radioPush(ctx, out, 'A LETTER BY REGISTRATION', '#ffe9a8', true, 0, tw);
+    radioPush(ctx, out, m.own ? 'A LETTER TO YOUR SHIP' : 'A LETTER BY REGISTRATION', '#ffe9a8', true, 0, tw);
     if (m.step === 'text') {
       radioPush(ctx, out, 'To: ' + (m.to || m.code), '#cfe0f5', true, 0, tw);
       if (m.delay) radioPush(ctx, out, m.delay, '#7e93b3', false, 0, tw);
@@ -30297,6 +30297,13 @@
       ['', 'and less of its wind pushes you (Shift+5 balances)'],
       ['turn nose to the star', 'a storm\'s wind pushes a quarter as hard as beam-on;'],
       ['', 'the INTO THE WIND arrow on the HUD points the way'],
+      ['', ''],
+      ['THE FTL RADIO', ''],
+      ['E', 'at the set in your radio room: letters, and calls to any star'],
+      ['M', 'on one of your own ships in the call list: write to her'],
+      ['', 'orders by letter or by call: come to me, make for a port, stand down, hold'],
+      ['', 'to another star an order takes seconds to arrive; a Fleet FTL set or a'],
+      ['', 'Command FTL array (a shipyard, UTILITY) is quicker'],
       ['', ''],
       ['F11', 'full screen (in the desktop build)'],
       ['click a panel', 'change what that screen shows'],
