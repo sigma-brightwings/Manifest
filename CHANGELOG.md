@@ -40,6 +40,34 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-26, the clamps wait until she has set down)
+
+Astra's design: the clamps take the ship once it has set down inside the
+highlighted area, and a pilot who has interrupted the auto-dock still has to set
+down there.
+
+- **Down, and in the outline.** The clamps, and the lift, used to take any ship
+  whose middle came within 40 m of where it would stand, so she was always
+  taken out of the air, mostly 18 to 38 m up. Now her feet have to be on the
+  deck, her middle inside the green outline, and she has to be within 20
+  degrees of level. Which way her nose points does not matter: she is turned as
+  before. How hard she comes down, and gear left up, cost what they did.
+- **Only in the outline.** Any berth she fitted in would take her before. The
+  outline says which bay is hers, and hers are the doors that open.
+- **The deck holds her up.** Set down beside the outline, or on it but tilted,
+  she stands on the floor there, and the port says what the clamps are waiting
+  for. A station's walls were only ever felt by the middle of a ship, and most
+  bays' floors not at all, which nobody saw while the clamps had her first.
+- An auto-dock left alone carries her in as it did.
+
+**Tests:** `test/setdown.test.js` (72 outlines at 18 station designs: set down,
+hovering, beside it, tilted, at a slant, hard, gear up, from below) and
+`test/setdownplay.test.js` (an auto-dock interrupted at seven places), both in
+the berths group. `test/flythrough.test.js`, `test/baylane.test.js` and
+`test/berths.test.js` ask for a landing inside the outline.
+
+**Saves:** nothing stored changes.
+
 ### Changed (2026-12-25, a navy yard is big enough for the Carrier)
 
 Astra's decision: make the smallest navy yard bigger, so that the Carrier does

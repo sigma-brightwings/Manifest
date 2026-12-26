@@ -296,7 +296,9 @@ launch bay. The doors open for her and she is yours; at a medium ring that is 38
 from the berth against 82 s for the whole ride. `U` again before then keeps her on
 the rail. **Going in by hand**, once you are cleared a glowing green outline her own
 size lies on the deck she should land on, with chevrons running toward the nose.
-Land on it and the lift takes her down to her berth.
+Set her down inside it, level, and the lift takes her down to her berth. Nothing
+takes hold of her before she is on the deck, and that goes for an auto-dock you have
+interrupted too.
 
 **11b'. Land on a sea platform.** On an ocean world (and on a few twilight worlds
 whose living band is all water) the port is a rig on the open sea: a hub with the

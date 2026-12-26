@@ -2020,9 +2020,11 @@ section('leaving a berth', function* () {
   Sim.refreshShip(ship);
   ship.cleared[station.id] = true;           // the state that bit: cleared AND docked
   /* A berth with its own throat: one reached through a heavy bay leaves by
-   * running its arrival backwards (24-09), which transfer.test.js pins. */
-  var ownThroat = 0;
-  while (ownThroat < 16 && Gen.berthRoute && Gen.berthRoute(station, ownThroat)) ownThroat++;
+   * running its arrival backwards (24-09), which transfer.test.js pins. The
+   * one with the outline she is cleared for, since that is where the clamps
+   * close (2026-12-26). */
+  var mark = Sim.landingMark(ship, station), ownThroat = mark ? mark.at : 0;
+  check('and the bay she is cleared for is one', !!mark && !Gen.berthRoute(station, ownThroat));
   Sim.dockShip(ship, station, sys, 0, ownThroat);
   check('the fixture ship is berthed in a modelled alcove',
         ship.docked === station.id && !!(ship.dockOffset && ship.dockOffset.station));

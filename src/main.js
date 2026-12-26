@@ -10595,6 +10595,8 @@
         }
       }
 
+      sayDeckRest();
+
       offerClearanceNearby();
       nagUncleared();
 
@@ -11713,6 +11715,19 @@
     G.handSaid = { key: port.id + '|' + mark.berth, at: G.t };
     say(port.name + ': "She is yours to fly in. Land on the green outline' +
         (mark.lift ? ' and the lift has you from there."' : '."') + '   T: have us bring her in', 8);
+  }
+
+  /* DOWN, AND THE CLAMPS STILL OPEN (2026-12-26, Sim.deckRest): she is on the
+   * deck and it is not the outline, or she is lying on a corner. Said once each
+   * time she comes down, and again if she sits there. */
+  function sayDeckRest() {
+    var d = G.ship.deckRest, port = d && G.sys.byId[d.port];
+    if (!port || G.ship.docked || Math.abs(G.t - d.t) > 0.5) return;
+    var was = G.deckSaid;
+    if (was && was.why === d.why && G.t >= was.at && G.t - was.at < 12) return;
+    G.deckSaid = { why: d.why, at: G.t };
+    say(port.name + (d.why === 'tilt' ? ': "She is down on a corner. Level her out and the clamps will take her."'
+                                      : ': "You are down off the mark. Set her down on the green outline and the clamps will take her."'), 7);
   }
 
   /* The words on the green outline, once there is nothing between the eye and
