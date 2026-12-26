@@ -9130,6 +9130,21 @@
     say(r.folded ? 'Wings FOLDING' : 'Wings OPENING', 3);
   }
 
+  /* STOW HER WINGS WHEN PARKED, OR NOT (2026-12-25): F5's button beside
+   * the fold. Hers, not the game's (Sim.toggleWingStow). Switching it off
+   * on a hull too wide for a Carrier's berth with her wings open says so,
+   * since such a berth then leaves her at the station's own bay. */
+  function toggleWingStow() {
+    var r = Sim.toggleWingStow ? Sim.toggleWingStow(G.ship) : { ok: false, why: '' };
+    if (!r.ok) { say(r.why, 5); return; }
+    if (global.Sound) global.Sound.fx('click');
+    if (r.stow) { say('Parked, she stows her wings', 4); return; }
+    var R = global.Render, SD = global.ShipDeck, st = R && R.berthMesh ? R.berthMesh(G.ship.hullId, true) : null;
+    var wide = st && SD && SD.STOW_W && st.size.w > SD.STOW_W + 0.5;
+    say('Parked, she keeps her wings as you leave them' +
+        (wide ? '  \u2014  open, she is too wide for a Carrier\'s berth and stays off it' : ''), 6);
+  }
+
   /* Landing gear.
    *
    * Refused while docked or landed for the obvious reason: the gear is
@@ -17702,7 +17717,7 @@
     (G.fleet || []).forEach(function (rec) {
       if (rec.port !== hereId) return;
       if (rec.star && G.here && rec.star !== G.here.id) return;
-      var stub = { hullId: rec.hullId, paint: rec.paint, wingsFolded: !!rec.wingsFolded }, park = parkOf(stub);
+      var stub = { hullId: rec.hullId, paint: rec.paint, wingsFolded: Fleet && Fleet.wingsStowed ? Fleet.wingsStowed(rec) : !!rec.wingsFolded }, park = parkOf(stub);
       var k = seat('f|' + rec.id, RNG.hashString('berth|' + rec.id) % n, park);
       out.ships.push({ id: rec.id, size: hullOf(rec.hullId).size || 'M', name: rec.name || hullOf(rec.hullId).name || 'ship',
                        berth: k, park: park, stub: stub, reg: rec.reg || (Sim.regCode ? Sim.regCode(rec.id) : null),
@@ -31543,7 +31558,7 @@
       G: G,
       say: say, selectPanel: selectPanel, hot: hot,
       navList: navList, navTargetState: navTargetState, navMark: navMark,
-      jettison: jettison, toggleWings: toggleWings, tubeKey: tubeKey, tubeRig: tubeRig, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
+      jettison: jettison, toggleWings: toggleWings, toggleWingStow: toggleWingStow, tubeKey: tubeKey, tubeRig: tubeRig, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,

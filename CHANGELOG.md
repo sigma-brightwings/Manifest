@@ -40,6 +40,38 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-25, a hull that folds her wings stows them when parked, unless her pilot says not to)
+
+Astra decided that a hull able to fold her wings stows them once she is laid
+up aboard a station or a Carrier, and that this has to be a choice the pilot
+can switch.
+
+- The Heron Heavy Shuttle, Enforcer, Syndicate Heavy and Corsair Runner are
+  parked with their wings folded by default. A Carrier's berth used to draw
+  them folded whatever was kept, so a ship parked open could come back with
+  her wings open and no fold between. Now what is kept decides, and every
+  berth draws that.
+- F5's status page has **PARK: FOLDED** beside the fold button. Pressed, it
+  reads **PARK: AS LEFT**, and she is parked with her wings as you leave
+  them. The choice is hers: it travels with her when parked and in a save.
+- Taken back, she is as she was parked: folded until `Shift`+`Y` opens her
+  over its six seconds, or open if she was left open.
+- A Carrier's berth is 24.5 m wide, and all four are wider than that with
+  their wings open (26.5 to 40 m). Parked open, such a hull is not put on the
+  berth: she stays in the station's own bay, and is never drawn through the
+  berth's walls. Switching to PARK: AS LEFT on one of them says so.
+- A hull with fixed wings is parked exactly as before. The ship you are
+  flying is never folded for you when she docks; `Shift`+`Y` does that.
+- Files: `src/sim.js` wingStowOn, toggleWingStow; `src/fleet.js` record,
+  foldsWings, wingsStowed; `src/combat.js` takeCommand; `src/render.js`
+  berthCraft, berthMesh; `src/main.js` toggleWingStow and the hangar's
+  laid-up ships; `src/screens.js` the F5 button; `src/save.js`;
+  `test/wingfold.test.js`.
+
+**Saves:** additive. A save or a parked ship from before reads as PARK:
+FOLDED, so a ship parked with her wings open in an older save is drawn
+folded and comes back folded.
+
 ### Fixed (2026-12-26, cockpit names and arrows)
 
 - **Arrows to things behind you point the right way.** The cockpit's arrow to a

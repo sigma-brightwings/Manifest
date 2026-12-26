@@ -28,6 +28,27 @@
    * something they paid for (the hold, the tanks). A parked ship has no
    * heat, no shield charge and no damage timer, because none of those mean
    * anything to a hull sitting on a clamp. */
+  /* PARKED, HER WINGS STOWED OR AS SHE WAS LEFT (2026-12-25). A hull that
+   * can fold her wings (ShipDeck.wingHow: the Heron Heavy Shuttle, Enforcer,
+   * Syndicate Heavy and Corsair Runner) folds them once she is laid up, at a
+   * station's berths or on a Carrier's, unless her pilot has switched that
+   * off for her (Sim.toggleWingStow, F5). A Carrier's berth used to draw her
+   * folded whatever her record said, so taking her back could give her open
+   * wings with no fold between. Now the record decides and every berth draws
+   * what it says: stowed, she is folded and comes back folded until Shift+Y
+   * opens her; left open, she is open wherever she stands, and a Carrier's
+   * berth too narrow for her that way leaves her off it (render.js
+   * berthCraft) rather than drawing her through its walls.
+   * `wingStow` on the record is hers, as on the ship: false is off, absent
+   * (any older save) is on. A hull whose wings are fixed is untouched. */
+  function foldsWings(hullId) {
+    var SD = global.ShipDeck;
+    return !!(SD && SD.wingHow && SD.wingHow(hullId));
+  }
+  function wingsStowed(rec) {
+    return !!(rec && (rec.wingsFolded || (foldsWings(rec.hullId) && rec.wingStow !== false)));
+  }
+
   function record(ship, portId, name) {
     var C = global.Combat;
     var hull = C && C.HULLS ? C.HULLS[ship.hullId || 'talon'] : null;
@@ -51,8 +72,10 @@
       liveryFaction: ship.liveryFaction || null,
       /* And the cockpit fit she was bought or refitted with (2026-11-21). */
       cockpitLook: ship.cockpitLook | 0,
-      /* And her wings, as her pilot left them (sim.js toggleWings). */
-      wingsFolded: !!ship.wingsFolded,
+      /* And her wings: stowed if she folds them and her pilot leaves that
+       * on, otherwise as she was left (wingsStowed above). */
+      wingsFolded: !!ship.wingsFolded || (foldsWings(ship.hullId || 'talon') && ship.wingStow !== false),
+      wingStow: ship.wingStow !== false,
       /* And what her cargo cost (Economy.costBuy): the hold goes with her. */
       cargoCost: ship.cargoCost ? JSON.parse(JSON.stringify(ship.cargoCost)) : null,
       /* A Crawler's craft bay loadout goes with her (construction.js). */
@@ -1705,7 +1728,7 @@
 
   var Fleet = {
     berthedWithYou: berthedWithYou, overview: overview, fmtEta: fmtEta,
-    record: record, list: list, add: add, park: park, at: at,
+    record: record, list: list, add: add, park: park, at: at, foldsWings: foldsWings, wingsStowed: wingsStowed,
     byId: byId, remove: remove, resale: resale, describe: describe,
     berthFee: berthFee, berthDue: berthDue, settle: settle, flagOf: flagOf,
     BERTH_WEEK: BERTH_WEEK, BERTH_CAP: BERTH_CAP,

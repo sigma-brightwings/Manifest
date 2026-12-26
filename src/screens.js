@@ -23,7 +23,7 @@
 
   /* Wired by main.js at boot. Unpacked to bare names so the moved code is
    * byte-for-byte the code that was tested in its old home. */
-  var refuelFromHold, milFuelFromHold, startFieldSweep, toggleWings, tubeKey, tubeRig;
+  var refuelFromHold, milFuelFromHold, startFieldSweep, toggleWings, toggleWingStow, tubeKey, tubeRig;
   var G, say, selectPanel, hot, navList, navTargetState, navMark, jettison,
       heldCargo, openMarket, plottedCourse, jumpCandidates, doJump, complyWithDemand,
       hailAuthority, payOutstanding, hailSelected, exitTransfer, shipDealTrade,
@@ -40,6 +40,7 @@
     navMark = api.navMark; jettison = api.jettison; heldCargo = api.heldCargo;
     refuelFromHold = api.refuelFromHold;
     toggleWings = api.toggleWings;
+    toggleWingStow = api.toggleWingStow;
     tubeKey = api.tubeKey; tubeRig = api.tubeRig;
     milFuelFromHold = api.milFuelFromHold;
     startFieldSweep = api.startFieldSweep;
@@ -4309,6 +4310,11 @@
       btn(ctx, pad + leftW - 110, eqY + 5, 102, 17,
           (s.wingsFolded ? (how === 'up' ? '\u25bc' : '\u25c0\u25b6') : (how === 'up' ? '\u25b2' : '\u25b6\u25c0')) +
           (s.wingsFolded ? ' OPEN WINGS' : ' FOLD WINGS'), toggleWings, { font: 10 });
+      /* And whether she stows them when parked (2026-12-25). */
+      if (toggleWingStow) {
+        btn(ctx, pad + leftW - 214, eqY + 5, 100, 17,
+            Sim.wingStowOn && Sim.wingStowOn(s) ? 'PARK: FOLDED' : 'PARK: AS LEFT', toggleWingStow, { font: 10 });
+      }
     }
 
     var fitted = fittedEquipment();
