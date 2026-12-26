@@ -40,7 +40,7 @@ before they update.
 
 ## Unreleased
 
-**Added**
+### Added (2026-12-25, a limit on burning inside a station)
 
 - **A limit on how hard you burn inside a station.** Inside a station in orbit,
   doorways included, a pilot flying by hand is held to 5 m/s² (about half a g),
@@ -58,6 +58,22 @@ before they update.
 
 **Saves:** existing careers carry on. Fines for this are kept in a new field, and
 an older save has none.
+
+### Fixed (2026-12-25, a star seen through the cockpit filters)
+
+Astra decided the canopy's glare must not hide what a filter shows.
+
+- **Close to a star, every cockpit filter now shows the star.** The white haze
+  a bright star puts on the canopy was drawn over the filter, and near the
+  inner worlds it covered the star. It is off while a filter is on, and so are
+  the flash of a flare and the amber of a photochromic canopy, which recoloured
+  the picture. Plain sight has all three, as before.
+- **The filter's own glow is round the star, not on it.** Once the star is big
+  enough to have a face, its glow is a halo outside the edge, so spots, flares
+  and active regions show across the whole disc. A star too far off to be more
+  than a point still shines as one.
+
+**Saves:** nothing changes in them.
 
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
