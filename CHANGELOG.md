@@ -69,6 +69,8 @@ now one taken by force could only be reached by spacewalk.
   shot landed, which with a beam was almost always.
 - A ship with her drive shot out could say yes to coming alongside, and then
   never came.
+- A raider that had given up, or lost her drive, came back to rob you if you
+  docked or went out of range and then met her again.
 - The contacts panel called a ship dead in space "fleeing" or "closing".
 - "The The Splinter": raiders' names already begin with it.
 

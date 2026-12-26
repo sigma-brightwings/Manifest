@@ -3924,6 +3924,9 @@
     /* THE OVERBOSS'S MARK (tithe.js). In a hold you have paid for, his
      * pirates and his own patrols wake, look, and leave you be. */
     if (sys && sys.tithe === 'paid' && !spec.rescue && titheSpares(spec)) spec.mode = 'shadow';
+    /* Given up, or shot dead in space, before you went out of range or into
+     * port: she is still that, and does not come at you to rob you. */
+    if (spec.disabled) { spec.mode = 'disabled'; spec.live.disabled = spec.disabled; }
     spec.modeSince = 0;
     spec.hailed = false;
     decorate(spec.live, spec);

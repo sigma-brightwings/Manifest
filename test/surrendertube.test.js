@@ -226,6 +226,11 @@ check('passing her at 3 km/s she still catches you up', until(function () { retu
 meet('trader', 'surrender'); her.disabledAt = G.t - 60; channel('Order her alongside'); frames(1); G.ship.pos = V.add(G.ship.pos, { x: 5e5, y: 0, z: 0 }); H.frame(50); H.frame(50);
 check('leave her behind and nobody is coming, now or when you next meet', !G.ship.tether && !her.ordered, G.message);
 
+meet('pirate', 'surrender'); her.disabledAt = G.t - 60;
+her.live = null; her.mode = null;
+var rail = Sim.railState(her, G.sys, G.t); G.ship.pos = V.add(rail.pos, { x: 20, y: 0, z: 0 }); G.ship.vel = V.clone(rail.vel); frames(8);
+check('a raider that gave up, met again later, still has: she does not hold you up', !!her.live && her.mode === 'disabled' && !her.demanding && BD.struck(her), her.mode);
+
 console.log('--- a save, and a load ---');
 joined(); open();
 var text = JSON.stringify(global.Save.snapshot(G));
