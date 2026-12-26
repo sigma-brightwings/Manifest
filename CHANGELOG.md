@@ -47,16 +47,55 @@ before they update.
   side, and so did the one back to your nose when you looked behind you.
 - **Your home station is named once.** As the docking target or the locked one it
   had two names and two arrows. The target's own stays, with the distance.
-- **A target hidden by the console has an arrow.** Just under the view, 22 to 31
-  degrees below the nose, it was boxed behind the screens and the flight band,
-  where nobody could see it. Its arrow, and the one back to your nose, now stand
-  clear of the instruments too.
+- **A target hidden by the console has an arrow.** Low in the view, from
+  about 20 degrees below the nose, it was boxed behind the screens and the
+  flight band, where nobody could see it. Its arrow, and the one back to your
+  nose, now stand clear of the instruments too.
 
 **Tests:** `test/glassarrows.test.js` and `test/glassnames.test.js`.
 `test/rockwalk.test.js` times the best of ten runs, so that it no longer fails
 when other tests run beside it.
 
 **Saves:** nothing changes in them.
+
+### Changed (2026-12-26, the clamps wait until she has set down)
+
+Astra's design: the clamps take the ship once it has set down inside the
+highlighted area, and a pilot who has interrupted the auto-dock still has to set
+down there.
+
+- **Down, and in the outline.** The clamps, and the lift, used to take any ship
+  whose middle came within 40 m of where it would stand, so she was always
+  taken out of the air, mostly 18 to 38 m up. Now her feet have to be on the
+  deck, her middle inside the green outline, and she has to be within 20
+  degrees of level. Which way her nose points does not matter: she is turned as
+  before. How hard she comes down, and gear left up, cost what they did.
+- **From above.** A ship climbing up through the outline out of an open lift
+  shaft is let through, and taken when she comes down on it.
+- **Only in the outline.** Any berth she fitted in would take her before. The
+  outline says which bay is hers, and hers are the doors that open.
+- **The deck holds her up.** Set down beside the outline, or on it but tilted,
+  she stands on the floor there, and the port says what the clamps are waiting
+  for. A station's walls were only ever felt by the middle of a ship, and most
+  bays' floors not at all, which nobody saw while the clamps had her first.
+- **`T` stops the auto-dock while it is flying her in.** It said "cancelled",
+  and the ride went on to the berth. Now it brings her to a stop where she is,
+  7.5 s at the longest, and hands her over standing still, with the outline lit
+  and the doors held for her. That works from the edge of the port's reach until
+  she is down on the outline. From there the station has her, and on the lift
+  and in the passages behind it there is no outline to land on, so `T` says that
+  it is too late, and why. `U` does the same on the way in. Pads on a world and
+  at sea take her as they did.
+- An auto-dock left alone carries her in as it did.
+
+**Tests:** `test/ridestop.test.js` (54 rides at 19 station designs, `T` every
+three seconds of each), `test/setdown.test.js` (72 outlines at 18 station designs: set down,
+hovering, beside it, tilted, at a slant, hard, gear up, from below) and
+`test/setdownplay.test.js` (an auto-dock interrupted at seven places on the
+approach and six on the way in), all in the berths group. `test/flythrough.test.js`, `test/baylane.test.js` and
+`test/berths.test.js` ask for a landing inside the outline.
+
+**Saves:** nothing stored changes.
 
 ### Changed (2026-12-26, the smallest station of every type takes the largest ships)
 

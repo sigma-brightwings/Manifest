@@ -9193,12 +9193,12 @@
    * way her nose should point. Lamps like the approach strings: '!' colours
    * the light does not touch, one small mesh per mark, and the pulse is which
    * of the prebuilt pieces is queued. */
-  var MARK_KITS = {}, MARK_MARGIN_KM = 0.005;
+  var MARK_KITS = {};
   function landingMarkKit(mark, radiusKm) {
     var key = [mark.port, mark.at, mark.a.toFixed(2), Math.round(mark.w * 1000), Math.round(mark.l * 1000), radiusKm].join('|');
     if (MARK_KITS.key === key) return MARK_KITS.kit;
     var r = radiusKm, c = Math.cos(mark.a), s = Math.sin(mark.a), D = mark.deck;
-    var hl = mark.l / 2 + MARK_MARGIN_KM, hw = mark.w / 2 + MARK_MARGIN_KM;
+    var hl = mark.l / 2 + mark.margin, hw = mark.w / 2 + mark.margin;
     var line = Math.max(0.0004, hl * 0.018);              // half-width of the line
     /* `along`/`side` in km on the deck; half-extents likewise. */
     function bar(mesh, along, side, hAlong, hSide, up, high, color) {
@@ -13869,6 +13869,41 @@
       }
     });
     return best;
+  }
+  /* The heights of the floors drawn at (x, y), for a frame: the same faces, kept
+   * once for the ground round one bay (`at`, `reach` in radii) and only those that lie
+   * flat enough to stand on. A few hundred of them, where the station has tens
+   * of thousands (Sim.deckRest). */
+  var FLOORS = { key: null, tri: null };
+  function floorsAt(role, at, reach, x, y) {
+    var key = role + '|' + at.x.toFixed(5) + '|' + at.y.toFixed(5) + '|' + reach.toFixed(5), lib = libPort(role);
+    if (!lib) return [];
+    if (FLOORS.key !== key) {
+      var keep = [];
+      [lib.shell, lib.interior].forEach(function (m) {
+        if (!m || !m.f) return;
+        for (var i = 0; i < m.f.length; i++) {
+          var t = m.f[i], a = m.v[t[0]];
+          for (var j = 1; j + 1 < t.length; j++) {
+            var b = m.v[t[j]], c = m.v[t[j + 1]];
+            if (Math.min(a[0], b[0], c[0]) > at.x + reach || Math.max(a[0], b[0], c[0]) < at.x - reach ||
+                Math.min(a[1], b[1], c[1]) > at.y + reach || Math.max(a[1], b[1], c[1]) < at.y - reach) continue;
+            var ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+            var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            if (Math.abs(nz) > 0.7 * Math.sqrt(nx * nx + ny * ny + nz * nz) && Math.abs(nz) > 1e-14) keep.push(a, b, c);
+          }
+        }
+      });
+      FLOORS = { key: key, tri: keep };
+    }
+    var T = FLOORS.tri, out = [];
+    for (var q = 0; q < T.length; q += 3) {
+      var A = T[q], B = T[q + 1], C = T[q + 2];
+      var d = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
+      var u = ((x - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (y - A[1])) / d, w = ((B[0] - A[0]) * (y - A[1]) - (x - A[0]) * (B[1] - A[1])) / d;
+      if (u >= 0 && w >= 0 && u + w <= 1) out.push(A[2] + u * (B[2] - A[2]) + w * (C[2] - A[2]));
+    }
+    return out;
   }
   /* How far the stand of a high wall door is moved in from its box (see
    * berthDeckJob), [dx, dy] in radii, or null for every other berth. */
@@ -25058,7 +25093,7 @@
     routeLegClear: routeLegClear,
     routeLegClearOffSeat: routeLegClearOffSeat,
     axialRouteJob: axialRouteJob, legAxial: legAxial,
-    berthDeck: berthDeck, floorUnder: floorUnder, carTop: carTop,
+    berthDeck: berthDeck, floorUnder: floorUnder, floorsAt: floorsAt, carTop: carTop,
     carriageFor: carriageFor,
     berthBoom: berthBoom,
     boomLimit: boomLimit,
