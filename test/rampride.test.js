@@ -80,7 +80,7 @@ global.localStorage = {
  * modules in before main.js. */
 ['vec3', 'rng', 'slipspace', 'kepler', 'mining', 'economy', 'generate', 'galaxy', 'sim', 'combat', 'intercept',
  'crew', 'systems', 'fleet', 'missions', 'arcs', 'shiptrade', 'tradeanalyser', 'sound', 'save', 'logo', 'release',
- 'captain-stories', 'hulls', 'weather', 'journal', 'tutorial', 'render', 'screens',
+ 'captain-stories', 'hulls', 'weather', 'journal', 'tutorial', 'throttle', 'render', 'screens',
  'dressing', 'walk', 'shipdeck', 'airlock', 'outside', 'eva'].forEach(function (m) { require('../src/' + m + '.js'); });
 try { require('../src/ports.js'); } catch (e) { /* optional: every role falls back to its procedural mesh */ }
 require('../src/main.js');
