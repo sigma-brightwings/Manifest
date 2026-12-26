@@ -3913,7 +3913,12 @@
   var ECM_CITE_KM = 1000, ECM_CITE_S = 20;
 
   function wakeNpc(spec, railState, sys) {
+    /* HER ID COMES WITH HER (2026-12-26). The rail state has it and this
+     * copy did not, and a lock (G.navTarget) is kept by id: it fell off her
+     * the frame she woke, and one put on her afterwards matched every woken
+     * ship at once. hunters.js and combat.js already copy it. */
     spec.live = {
+      id: spec.id,
       pos: V.clone(railState.pos), vel: V.clone(railState.vel),
       fwd: V.clone(railState.fwd), up: V.clone(railState.up), right: V.clone(railState.right),
       phase: 'live', progress: 0, from: railState.from, to: railState.to,

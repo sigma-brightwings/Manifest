@@ -4993,6 +4993,10 @@
    * schedule — thousands of kilometres away, where nobody can see it. */
   function liftTrader(sys, state, t) {
     if (!state || !state.route || state.route.dead) return null;
+    /* A patrol, a pirate or an escort is a spec already, and her `route` is
+     * only her name and id: lifting one made a second ship of her with no
+     * class, off a hull that was still flying (2026-12-26). */
+    if (state.spec) return state.spec.dead ? null : state.spec;
     // Already lifted?
     var patrols = sys.patrols || (sys.patrols = []);
     for (var i = 0; i < patrols.length; i++) {
