@@ -8331,11 +8331,13 @@
       /* How many of nine looks through turn `q` have her in the metal. A
        * Carrier is 20 s coming about, and nine looks at that stepped over a
        * second and a half of her bow in a wall (2026-12-25). So a place that
-       * passes is looked at again between them, half a second apart, and those
+       * passes is looked at again between them, a quarter second apart (it was a
+       * half until 2026-12-26: at a medium cylinder of 2.05 km the corner of her
+       * wing went through a wall between two of them), and those
        * count for what they are. `most`: no worse than this is of interest. */
       function touches(q, most) {
         if (!solid) return 0;
-        var n = 0, fine = Math.ceil(q.dur / 8 / 0.5);
+        var n = 0, fine = Math.ceil(q.dur / 8 / 0.25);
         function look1(t) {
           var i = look(t), hd = planHeading(plan, t);
           return acrossBore(i, hd.a) || outlineHits(role, pts[i].p, hd.a, hull, r, doors, hd.p);
@@ -8850,8 +8852,14 @@
         /* Room to stand, but the Carrier could get to the middle and could
          * not get here: look a little further for a place that takes both. */
         if (ok && !second) second = place;
-        if (ok && ++tries >= LAY_TRIES) return second;
+        /* And then nearer in, where the big one can stand and leave but not
+         * turn about (2026-12-26). At a small spine of 2.21 to 2.28 km and a
+         * medium one of 2.83 to 2.95 there was turning room for her out by the
+         * wall, where the Carrier's nose was in it for six seconds; a little
+         * smaller, with no such room, all of them stood clear nearer in. */
+        if ((ok || (hi && second && !second.hull)) && ++tries >= LAY_TRIES) { d = most + 1; break; }
       }
+      tries = 0;
     }
     return second;
   }
