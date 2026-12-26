@@ -1129,8 +1129,12 @@
    * HOW MANY, measured (tools/measure-fabs.cjs, 360 claimed systems near
    * forty homes): nearly every one of them has a world that would do, and a
    * fab over each would make chips something you never have to go and get.
-   * Economy.TUNE.fabShare takes a third, which puts the nearest a jump or
-   * two from home and leaves most systems buying from somebody else's. */
+   * Astra chose 3.875 systems in ten (2026-12-26). Economy.TUNE.fabShare is
+   * the share of the systems that COULD have one, so it is a little higher:
+   * 0.397 gives 38.75% of 20,000 systems in a hundred galaxies. The nearest
+   * is a jump or two from home, and most systems buy from somebody else's.
+   * It is settled before release because moving it adds a station to some
+   * careers and takes one out of others. */
   var FAB_FROM = 0.52;
   var FAB_PRE = ['Vantage', 'Clearline', 'Halide', 'Meridian', 'Stepper', 'Argon', 'Tessera', 'Quartz',
                  'Lattice', 'Whitelight', 'Finescale', 'Stillpoint'];

@@ -427,7 +427,7 @@
    * narrowed get their premium back. 700, the top of the range that left
    * every mid-game number where it was. */
   var NEAR_HI = 700;
-  var TUNE = { ref: VALUE_REF, slope: VALUE_SLOPE, kmin: VALUE_KMIN, nearSupply: NEAR_SUPPLY, nearRef: VALUE_REF, nearHi: NEAR_HI, fabShare: 0.33, chipFull: 0.35, chipFloor: 0.35 };
+  var TUNE = { ref: VALUE_REF, slope: VALUE_SLOPE, kmin: VALUE_KMIN, nearSupply: NEAR_SUPPLY, nearRef: VALUE_REF, nearHi: NEAR_HI, fabShare: 0.397, chipFull: 0.35, chipFloor: 0.35 };
   /* The share of an import premium a near-supplied good keeps: all of it
    * up to nearRef, NEAR_SUPPLY from nearHi, falling with log value between.
    * nearHi at or under nearRef is the old hard cut. */

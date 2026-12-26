@@ -333,22 +333,47 @@ Astra decided the canopy's glare must not hide what a filter shows.
   somebody buys them off the ships bringing them. In a system without one the
   middle factory runs at 82% and one in ten at half. The market screen says so
   on the row: "short of chips: making 60%".
-  - Measured over 360 systems: three in ten have a fab, and the nearest is
-    3.9 ly from home at the median. A 64 t hold of chips clears about 5,000
-    cr inside a system with a fab and about 20,000 to another star, before
-    fuel. The best run there is in a home system pays 36k at the median (it
-    was 34k), and next door 43k (it was 48k), because a slowed factory's
-    computers and AI cores cost more to buy. A new career's first run is the
-    same with the slowing as without it (`tools/measure-fabs.cjs`,
-    `tools/measure-economy.cjs`).
+  - Astra's choice is a fab in 3.875 systems out of ten, which is what it
+    measures over 20,000 of them. The nearest is 3.3 ly from home at the
+    median, and one in three of the ports that use chips runs flat out. A 64
+    t hold of chips clears about 5,000 cr inside a system with a fab and
+    about 20,000 to another star, before fuel. The best run there is in a
+    home system pays 37k at the median (it was 34k), and next door 43k (it
+    was 48k), because a slowed factory's computers and AI cores cost more to
+    buy. A new career's first run is the same with the slowing as without it
+    (`tools/measure-fabs.cjs`, `tools/measure-economy.cjs`).
 
 **Saves:** an existing career carries on, and no save version moved. The
 fab is a station of its own, added after everything else, so every port,
 orbit, patrol and sailing that was there is where it was
-(`test/microchips.test.js`, `test/universe-pin.test.js`). In about a third
-of systems there is one more station than there used to be. Wars are fought
-over the same stars for the same reasons: they are worked out without the
+(`test/microchips.test.js`, `test/universe-pin.test.js`). In nearly four
+systems in ten there is one more station than there used to be. Wars are
+fought over the same stars for the same reasons: they are worked out without the
 fabs, so a war already under way does not change (`test/wars.test.js`).
+
+### Fixed (2026-12-26, a port that offers a berth is a port that opens)
+
+- **A port no longer clears in a ship it will not let dock.** The radio knew
+  about a wanted pilot, a hostile one and a full port. The door also turns away
+  a hull too big for the port, everyone while the berths are shut after a
+  torpedo strike, and a pilot under an order to leave. So the five XL hulls were
+  told "Cleared in, berth is yours" at most ports and then "Docking DENIED". Now
+  the radio asks the door. Hail, and the port gives the reason; when it calls
+  you, a refusal is still silence.
+- **A ground pad does not take down a ship its port has refused.** Pads caught
+  everything over them, so a Capital was carried down into a mining bunker. Now
+  she is told why, can stand on the pad and lift off again, and is not fined or
+  marked a fugitive. A wanted pilot can still get in by a pad, at the same price.
+- **Clearance is taken back when the answer changes:** a torpedo into that
+  station, an order to leave, a bounty, or a bigger ship since it was given. The
+  port says so once, with the reason. A ship already on a port's lift is still
+  brought in, and one inside a station gets the doors held open to leave by.
+- **Failing life support does not make a bay bigger.** A port that cannot take
+  the ship names the nearest one that can, or says that none here can.
+
+### Saves (a port that offers a berth is a port that opens)
+
+Nothing new is saved. Existing careers load as they were.
 
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
