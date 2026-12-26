@@ -4065,6 +4065,7 @@
            * toward the thing you have locked — so they live on one key. */
           if (e.shiftKey) { startAutoMode('match'); break; }
           if (G.ship.docked) { say('Already docked — U to undock', 2); break; }
+          if (Sim.arrivalActive(G.ship) && !G.ship.arrival.reverse) { stopRideIn(); break; }
           /* Prefer the navigation lock, falling back to the camera focus.
            * Having to Tab the camera onto a station before you could dock
            * with it conflated two unrelated things: where you are looking
@@ -4311,11 +4312,11 @@
           } else if (Sim.arrivalActive(G.ship)) {
             /* U ON THE WAY OUT ASKS TO TAKE OVER (2026-12-24). Astra's design:
              * the player can release the ship from the rail once the elevator
-             * has carried her up. On the way out only: on the way
-             * in there is nowhere to let go that is not somebody's lift. */
+             * has carried her up. On the way in it is T's
+             * question, up to the green outline (stopRideIn). */
             var lets = Sim.railFreeIn(G.ship, G.sys, G.t), rp = G.sys.byId[G.ship.arrival.port];
             if (lets === null) {
-              say(G.ship.arrival.reverse ? 'Autopilot has her until she is out' : 'Autopilot has her until she is in her berth', 3);
+              if (!G.ship.arrival.reverse) stopRideIn(); else say('Autopilot has her until she is out', 3);
               break;
             }
             G.ship.arrival.free = !G.ship.arrival.free;
@@ -5793,6 +5794,27 @@
     G.autodock = null;
     G.ship.thrust = V.zero();
     if (why) say('Auto-dock ' + why, 3);
+  }
+
+  /* T, WHILE THE PORT IS BRINGING HER IN (2026-12-26). It said "cancelled"
+   * and she was flown on to her berth. Now she is stopped where she can be
+   * and handed over (Sim.stopArrival), with the outline still lit and the
+   * clamps waiting for her to set down on it; and where she cannot be, the
+   * words say that the autopilot still has her, and why. */
+  function stopRideIn() {
+    var w = Sim.stopArrival(G.ship, G.sys, G.t);
+    if (!w) return;
+    if (w.ok) {
+      G.autodock = null;
+      G.handSaid = null;
+      say('Auto-dock off. Stopping her' + (w.wait > 1 ? ': she is yours in ' + Math.ceil(w.wait) + ' s' : ''), 4);
+      if (!w.already) HOOKS.sound('click');
+      return;
+    }
+    say(w.why === 'lift' ? 'Too late to stop: she is past the green outline, and the autopilot has her until she is in her berth'
+      : w.why === 'down' ? 'Too late to stop: she is down on the green outline, and the station has her'
+      : w.why === 'mark' ? 'Auto-dock stays on until she is in her berth: she has no clearance here, so there is no outline for her to land on'
+      : 'Auto-dock stays on until she is in her berth', 5);
   }
 
   /* THE AUTOPILOT'S HAIL (Astra, 2026-11-02). 'go', 'hold' or 'refused'.
@@ -10279,6 +10301,14 @@
       G.t += G.lastDtSim;
       G.warpIndex = 0;
       G.arrivalPose = Sim.stepArrival(G.ship, G.sys, G.t);
+      /* STOPPED, AND HERS (stopRideIn). */
+      if (G.ship.rideStopped) {
+        var stopPort = G.sys.byId[G.ship.rideStopped.port], stopMark = stopPort && handFlownIn(stopPort);
+        delete G.ship.rideStopped;
+        G.arrivalPose = null;
+        if (stopMark) { G.dockTarget = stopPort; sayHandFlown(stopPort, stopMark); }
+        HOOKS.sound('undock');
+      }
       /* The moment it could let go, said once (railFreeAt), to a pilot who
        * has not already asked for it and is not being let go anyway. */
       if (G.ship.arrival && G.ship.arrival.reverse && !G.ship.arrival.toPad && !G.ship.arrival.free) {
@@ -10602,6 +10632,8 @@
         }
       }
 
+      sayDeckRest();
+
       offerClearanceNearby();
       nagUncleared();
 
@@ -10662,7 +10694,7 @@
                      ? Weather.report(G.dockTarget, G.sys, G.t) : null;
               say(G.dockTarget.name + ': ' + (G.dockTarget.surface
                     ? '"Cleared to the pad. Hold for the lift."'
-                    : '"Cleared in. Hold station, we have you."') +
+                    : '"Cleared in. Hold station, we have you."' + (Sim.landingMark(G.ship, G.dockTarget) ? '   T: take over and land her yourself' : '')) +
                   (cw && !cw.airless ? '   ' + Weather.describe(cw) : ''), 6);
             } else {
               Sim.dockShip(G.ship, G.dockTarget, G.sys, G.t);
@@ -11719,7 +11751,22 @@
     if (was && was.key === port.id + '|' + mark.berth && G.t >= was.at && G.t - was.at < 600) return;
     G.handSaid = { key: port.id + '|' + mark.berth, at: G.t };
     say(port.name + ': "She is yours to fly in. Land on the green outline' +
-        (mark.lift ? ' and the lift has you from there."' : '."') + '   T: have us bring her in', 8);
+        (mark.lift ? ' and the lift has you from there."' : '."') +
+        /* Not from in here: the autopilot is refused inside the doors. */
+        (Sim.insideStation(G.ship.pos, G.sys, G.t) ? '' : '   T: have us bring her in'), 8);
+  }
+
+  /* DOWN, AND THE CLAMPS STILL OPEN (2026-12-26, Sim.deckRest): she is on the
+   * deck and it is not the outline, or she is lying on a corner. Said once each
+   * time she comes down, and again if she sits there. */
+  function sayDeckRest() {
+    var d = G.ship.deckRest, port = d && G.sys.byId[d.port];
+    if (!port || G.ship.docked || Math.abs(G.t - d.t) > 0.5) return;
+    var was = G.deckSaid;
+    if (was && was.why === d.why && G.t >= was.at && G.t - was.at < 12) return;
+    G.deckSaid = { why: d.why, at: G.t };
+    say(port.name + (d.why === 'tilt' ? ': "She is down on a corner. Level her out and the clamps will take her."'
+                                      : ': "You are down off the mark. Set her down on the green outline and the clamps will take her."'), 7);
   }
 
   /* The words on the green outline, once there is nothing between the eye and
