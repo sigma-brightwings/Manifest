@@ -65,8 +65,8 @@ function bareCareer(t) {
 var EXEMPT = {
   v: 'the save epoch itself - read by readSlot to decide whether the ' +
      'payload may be loaded at all, and never career state',
-  navyYardMin: 'how big the smallest navy yard was when it was written, for ' +
-     'besideGrownYard to read on load - about the file, not the career',
+  stationMin: 'how big the smallest station of each type was when it was ' +
+     'written, for besideGrownStation to read on load - about the file, not the career',
   ledger: 'the short payload name for G.ledgerLog, restored under that ' +
           'longer name (save.js) rather than this one'
 };

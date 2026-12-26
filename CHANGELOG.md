@@ -66,6 +66,120 @@ into it, so its crew cross the way they board another ship.
 **Saves:** nothing is stored. A game saved on foot in an L berth loads as it
 always has, in the seat.
 
+### Changed (2026-12-26, the clamps wait until she has set down)
+
+Astra's design: the clamps take the ship once it has set down inside the
+highlighted area, and a pilot who has interrupted the auto-dock still has to set
+down there.
+
+- **Down, and in the outline.** The clamps, and the lift, used to take any ship
+  whose middle came within 40 m of where it would stand, so she was always
+  taken out of the air, mostly 18 to 38 m up. Now her feet have to be on the
+  deck, her middle inside the green outline, and she has to be within 20
+  degrees of level. Which way her nose points does not matter: she is turned as
+  before. How hard she comes down, and gear left up, cost what they did.
+- **From above.** A ship climbing up through the outline out of an open lift
+  shaft is let through, and taken when she comes down on it.
+- **Only in the outline.** Any berth she fitted in would take her before. The
+  outline says which bay is hers, and hers are the doors that open.
+- **The deck holds her up.** Set down beside the outline, or on it but tilted,
+  she stands on the floor there, and the port says what the clamps are waiting
+  for. A station's walls were only ever felt by the middle of a ship, and most
+  bays' floors not at all, which nobody saw while the clamps had her first.
+- **`T` stops the auto-dock while it is flying her in.** It said "cancelled",
+  and the ride went on to the berth. Now it brings her to a stop where she is,
+  7.5 s at the longest, and hands her over standing still, with the outline lit
+  and the doors held for her. That works from the edge of the port's reach until
+  she is down on the outline. From there the station has her, and on the lift
+  and in the passages behind it there is no outline to land on, so `T` says that
+  it is too late, and why. `U` does the same on the way in. Pads on a world and
+  at sea take her as they did.
+- An auto-dock left alone carries her in as it did.
+
+**Tests:** `test/ridestop.test.js` (54 rides at 19 station designs, `T` every
+three seconds of each), `test/setdown.test.js` (72 outlines at 18 station designs: set down,
+hovering, beside it, tilted, at a slant, hard, gear up, from below) and
+`test/setdownplay.test.js` (an auto-dock interrupted at seven places on the
+approach and six on the way in), all in the berths group. `test/flythrough.test.js`, `test/baylane.test.js` and
+`test/berths.test.js` ask for a landing inside the outline.
+
+**Saves:** nothing stored changes.
+
+### Changed (2026-12-26, the smallest station of every type takes the largest ships)
+
+Astra's decision: the smallest size of any station type suits the largest ships
+there are now. The Crawler is left out, because she is not meant to dock.
+
+- **Civil shipyards are at least 2.3 km in radius, the Syndicate's 1.85 km, and
+  highports 1.85 km.** All were dealt from 1.26 km up. The Carrier and the
+  Capital now fly straight into an L berth at every one of them, clear of the
+  walls. (In 2,548 rides at 637 real ones, four brushed a wall, for less than
+  half a second; none of those four is a small station.) Before, the smaller highports turned the Carrier
+  away, the smaller civil yards took her down a lift to a deeper berth, and the
+  smaller Syndicate yards had her in the metal for up to 14 s. About one civil
+  yard in five and one highport in eight was smaller than this. Navy yards stay
+  at 1.65 km or more.
+- **Fleet carriers are as they were:** the smallest already takes them.
+- **So is every other type.** Ordinary stations, farms, mines, refineries,
+  skimmers, reprocessing and military fuel plants take nothing bigger than an L
+  ship, by what they are and not by their size, and the smallest of each has
+  room for the largest of those.
+- **The Carrier is not parked with her nose in a wall** at small spines of 2.21
+  to 2.28 km and medium ones of 2.83 to 2.95. A turn of hers is also looked at
+  twice as closely: at a medium cylinder of 2.05 km a wing's corner clipped a
+  wall between two looks.
+
+**Tests:** `test/stationsize.test.js`, in the berths group. `test/navyyard.test.js`
+reads the navy's size from the same table, `Gen.STATION_MIN`.
+
+**Saves:** a career docked at one of these stations is still in her berth. A
+station that grew is up to a kilometre bigger on every side, so a ship saved
+floating beside it, or in it, is put back at the same place by it as before, that
+much farther out. Nothing else in a seed moves.
+
+### Added (2026-12-25, the boarding tube is yours to work)
+
+Astra decided the pilot needs a way to control the docking tube that carries
+crew from one ship to another during boarding. Until now it ran itself out in
+six seconds, and the one key it answered made it vanish and sent the other ship
+away in the same moment.
+
+- **`Shift`+`U` sends the tube out, `U` brings it in, and either stops it
+  part-way.** It still runs out by itself when a ship you asked comes
+  alongside, because that is her saying yes. From the seat, from your own
+  airlock, or on her channel on `F4`.
+- **It has to be sealed and full of air before it opens.** Out, sealed and
+  filled takes 10.5 seconds, where it was 6. Until then your outer hatch stays
+  shut and says why.
+- **A panel for it,** for as long as she is alongside: her hatch and yours, the
+  tube between them, an arrowhead the way it is moving, a lamp for the seal and
+  one for the air, and what each key would do now. Its buttons are the keys.
+  From outside, the tube's mouth is amber until you can walk through it, then
+  green.
+- **Bringing it in keeps her alongside,** and it can go out again. `U` with it
+  in lets her go. She may have changed her mind about you by then, and after
+  ten minutes with it in she leaves.
+- **Hold `U` for two seconds to break away** with the tube still out, for when
+  somebody starts shooting. If it was sealed to you, her master holds it
+  against you.
+- **No key press strands anybody.** Nothing moves the tube while you are aboard
+  her, or while your hatch is open on it.
+- With a ship alongside, leaning on the drive says what is holding you.
+
+### Fixed (2026-12-25, when the other ship leaves first)
+
+- A ship that ran, or lost her drive, while joined to you dragged yours along
+  with her. The tube parts, and the message says which it was.
+- If she went while you were aboard her, or on your feet in your own ship, you
+  found yourself in the pilot's seat. Now you are in your own airlock, or still
+  standing where you were.
+
+**Saves:** nothing stored changes. As before, a tube is not saved: a load puts
+you in your seat with nobody alongside.
+
+`src/tube.js` holds the tube and knows nothing of ships, so a station can run
+one out to a ship at a berth with no air in it.
+
 ### Changed (2026-12-25, a navy yard is big enough for the Carrier)
 
 Astra's decision: make the smallest navy yard bigger, so that the Carrier does
@@ -158,48 +272,6 @@ the conveyor.
 **Saves:** nothing stored changes. A career docked in a deep berth with an L
 ship finds her still there, and she leaves from it as before. A game saved on
 the way through a station loads with her in her berth, as before.
-### Added (2026-12-25, the boarding tube is yours to work)
-
-Astra decided the pilot needs a way to control the docking tube that carries
-crew from one ship to another during boarding. Until now it ran itself out in
-six seconds, and the one key it answered made it vanish and sent the other ship
-away in the same moment.
-
-- **`Shift`+`U` sends the tube out, `U` brings it in, and either stops it
-  part-way.** It still runs out by itself when a ship you asked comes
-  alongside, because that is her saying yes. From the seat, from your own
-  airlock, or on her channel on `F4`.
-- **It has to be sealed and full of air before it opens.** Out, sealed and
-  filled takes 10.5 seconds, where it was 6. Until then your outer hatch stays
-  shut and says why.
-- **A panel for it,** for as long as she is alongside: her hatch and yours, the
-  tube between them, an arrowhead the way it is moving, a lamp for the seal and
-  one for the air, and what each key would do now. Its buttons are the keys.
-  From outside, the tube's mouth is amber until you can walk through it, then
-  green.
-- **Bringing it in keeps her alongside,** and it can go out again. `U` with it
-  in lets her go. She may have changed her mind about you by then, and after
-  ten minutes with it in she leaves.
-- **Hold `U` for two seconds to break away** with the tube still out, for when
-  somebody starts shooting. If it was sealed to you, her master holds it
-  against you.
-- **No key press strands anybody.** Nothing moves the tube while you are aboard
-  her, or while your hatch is open on it.
-- With a ship alongside, leaning on the drive says what is holding you.
-
-### Fixed (2026-12-25, when the other ship leaves first)
-
-- A ship that ran, or lost her drive, while joined to you dragged yours along
-  with her. The tube parts, and the message says which it was.
-- If she went while you were aboard her, or on your feet in your own ship, you
-  found yourself in the pilot's seat. Now you are in your own airlock, or still
-  standing where you were.
-
-**Saves:** nothing stored changes. As before, a tube is not saved: a load puts
-you in your seat with nobody alongside.
-
-`src/tube.js` holds the tube and knows nothing of ships, so a station can run
-one out to a ship at a berth with no air in it.
 
 ### Added (2026-12-25, the game's own copy and paste)
 
