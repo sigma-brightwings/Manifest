@@ -5455,7 +5455,7 @@
       if (!(((G.ship && G.ship.credits) || 0) >= price)) return { ok: false, line: 'You do not have it.', refused: true };
       G.ship.credits -= price;
       spec.yielded = 'paid'; spec.paidOff = price;
-      jot(G, 'robbery', 'Paid the ' + spec.name + '\'s crew ' + price + ' cr to stand aside');
+      jot(G, 'robbery', 'Paid ' + theName(spec) + '\'s crew ' + price + ' cr to stand aside');
       return { ok: true, price: price, line: 'All right. ' + price + ' and we did not see a thing. Take it and go.' };
     }
     /* Leaning on her, or talking: either way you are in her lock uninvited,
@@ -5465,7 +5465,7 @@
     var r = roll01('standoff|' + how + '|' + Math.floor(t / 60), spec.id);
     if (r < odds) {
       spec.yielded = how;
-      jot(G, 'robbery', (how === 'threaten' ? 'Faced down' : 'Talked round') + ' the ' + spec.name + '\'s crew in her airlock');
+      jot(G, 'robbery', (how === 'threaten' ? 'Faced down' : 'Talked round') + ' ' + theName(spec) + '\'s crew in her airlock');
       return { ok: true, odds: odds,
                line: how === 'threaten' ? 'All right! All right. The hold is aft. Take it and get off my ship.'
                                         : 'Fine. Nobody here is paid enough to die for it. Hold is aft.' };
@@ -5474,7 +5474,7 @@
     spec.repelledUntil = t + REPEL_S;
     spec.yielded = false;
     if (isArmedNpc(spec)) { spec.hostileToPlayer = true; spec.defending = true; }
-    jot(G, 'crime', 'The ' + spec.name + '\'s crew threw you out of her airlock');
+    jot(G, 'crime', TheName(spec) + '\'s crew threw you out of her airlock');
     return { ok: false, odds: odds, thrown: true,
              line: how === 'threaten' ? 'Wrong ship. Get them out of here!' : 'Nice speech. Out you go.' };
   }
@@ -6630,7 +6630,7 @@
       var fac = spec.faction || 'civil', extra = lootBounty(loot);
       G.wanted = G.wanted || {};
       G.wanted[fac] = (G.wanted[fac] || 0) + extra;
-      jot(G, 'crime', 'The ' + (spec.name || 'victim') + ' reported ' + Math.round(loot) + ' cr more taken. Bounty with ' +
+      jot(G, 'crime', TheName({ name: spec.name || 'victim' }) + ' reported ' + Math.round(loot) + ' cr more taken. Bounty with ' +
           facName(G, fac) + ' now ' + Math.round(G.wanted[fac]) + ' cr');
       if (hooks && hooks.say) {
         hooks.say('CRIME REPORTED (' + (spec.name || 'the victim') + ' again) — ' + Math.round(loot) +
@@ -9840,7 +9840,7 @@
        * away the moment the ship sleeps — parking the emptied array here is
        * what stops "I robbed you" from being forgotten by a nap. */
       spec.manifest = man;
-      if (gave) jot(G, 'robbery', 'Made the ' + spec.name + ' dump cargo worth about ' + Math.round(cargoLoot) + ' cr');
+      if (gave) jot(G, 'robbery', 'Made ' + theName(spec) + ' dump cargo worth about ' + Math.round(cargoLoot) + ' cr');
       if (hooks && hooks.say) {
         hooks.say(gave ? spec.name + ' dumps cargo and runs — scoop it before it drifts'
                        : spec.name + ' is running empty. Nothing to take.', 5);
@@ -9879,7 +9879,7 @@
         spec.purse = 0;
         s.credits += cash;
         chargeLoot(G, sys, t, spec, cash, hooks);
-        jot(G, 'robbery', 'Took ' + cash + ' cr off the ' + spec.name);
+        jot(G, 'robbery', 'Took ' + cash + ' cr off ' + theName(spec));
         if (hooks && hooks.say) hooks.say(spec.name + ' transfers ' + cash + ' cr and runs.', 5);
       } else if (hooks && hooks.say) {
         /* Named as a second visit rather than as a refusal, because it is
@@ -11829,7 +11829,7 @@
     /* Boarding part 3 (2026-10-31): her drive, her nerve. */
     demandSurrender: demandSurrender, surrenderOdds: surrenderOdds, surrenderBase: surrenderBase, disableNpc: disableNpc,
     standoff: standoff, standoffOdds: standoffOdds, standoffPrice: standoffPrice, REPEL_S: REPEL_S,
-    STRIKE_GRACE_S: STRIKE_GRACE_S, pushCargo: pushCargo, tickPushes: tickPushes, PUSH_S: PUSH_S,
+    STRIKE_GRACE_S: STRIKE_GRACE_S, theName: theName, TheName: TheName, pushCargo: pushCargo, tickPushes: tickPushes, PUSH_S: PUSH_S,
     driveHit: driveHit, roll01: roll01, DRIVE_FAIL: DRIVE_FAIL, SURRENDER_RANGE_KM: SURRENDER_RANGE_KM,
     repairCost: repairCost, repair: repair, deadPanelCount: deadPanelCount, refinishCost: refinishCost,
     buyOutfit: buyOutfit, buyHull: buyHull,

@@ -63,21 +63,31 @@ now one taken by force could only be reached by spacewalk.
   again. She does not leave on her own.
 - A ship that gives up while her tube is already out to you keeps it there.
 
-### Fixed (2026-12-25, ships that have given up or been shot dead in space)
-
-- A ship you beat into giving up went back to fighting or running if one more
-  shot landed, which with a beam was almost always.
-- A ship with her drive shot out could say yes to coming alongside, and then
-  never came.
-- A raider that had given up, or lost her drive, came back to rob you if you
-  docked or went out of range and then met her again.
-- The contacts panel called a ship dead in space "fleeing" or "closing".
-- "The The Splinter": raiders' names already begin with it.
-
 **Tests:** `test/surrendertube.test.js` (ships group).
 
 **Saves:** nothing stored changes. As before, a load puts you in your own ship
 with nobody alongside, and a ship that had surrendered is back on her way.
+
+### Fixed (2026-12-26, ships that have given up or been shot dead in space)
+
+- A ship you beat into giving up went back to fighting or running if one more
+  shot landed, which with a beam was almost always. A shot within five seconds
+  of her giving up no longer undoes it. Fire on her after that and she answers
+  it, as before.
+- A raider that had given up, or lost her drive, came back to rob you if you
+  docked or went out of range and then met her again. A patrol coming by could
+  set her running too.
+- A ship with her drive shot out could say yes to coming alongside, and then
+  never came. Now she says that she cannot, and her row on `F4` says why before
+  you ask.
+- The contacts panel called a ship dead in space "fleeing" or "closing". It
+  says "has surrendered" or "drive out".
+- "The The Splinter": raiders' names already begin with it. Put right where you
+  board one, in your log, and where a harbour takes one off your arms.
+
+**Tests:** `test/beaten.test.js` (ships group).
+
+**Saves:** nothing stored changes.
 
 ### Changed (2026-12-26, the clamps wait until she has set down)
 
