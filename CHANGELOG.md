@@ -751,6 +751,24 @@ Astra decided the canopy's glare must not hide what a filter shows.
 
 **Saves:** nothing changes in them.
 
+### Fixed (2026-12-26, the walls of another ship's berth when you walk in)
+
+- **On foot in a berth that isn't your ship's,** after docking, the walls and
+  ceiling of that hall could be missing, leaving you on a lit stand in the
+  dark. It happened at about 4 in 5 of the stations checked, and in the
+  published versions too. The whole station hull is drawn round you there
+  now. That draws more of the station while you're in another berth, mostly
+  1.1 to 1.5 times as many faces; it hasn't been measured on a real graphics
+  card yet.
+
+### Fixed (2026-12-26, the fine burn inside a station)
+
+- **Holding Shift inside a station never takes you over its burn limit.** In a
+  light ship with low tanks, the fine burn on two or three keys at once could
+  pass 5 m/s², and the station warned and fined you for it. Inside a station
+  the fine burn now stops at the limit. A full burn is still warned and fined,
+  and out in the open the fine burn is what it was.
+
 ### Added (2026-12-25, a microchip station, and microchips to sell)
 
 - **A microchip station.** A new kind of orbital, and the only
