@@ -22149,6 +22149,8 @@
       }
     }
 
+    if (Render.drawHoloLate) Render.drawHoloLate(ctx, cam, w, h, labelHud || cockpitReadoutBoxes(w, hv, h), labelBoxes, deckTop(h));
+
     /* Taking a hit, from inside. Half a second of red across the whole
      * cabin — the cockpit is the thing that got shot, so the flare belongs
      * on the frame and the glass alike rather than on a HUD element. */

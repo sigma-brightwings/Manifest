@@ -24589,11 +24589,11 @@
     }
     function sees(x, y) {
       if (x <= 0 || x >= w || y <= 0 || y >= foot) return false;
-      if (aperture && !inPoly(aperture, x, y)) return false;
+      if (ship && !(aperture && inPoly(aperture, x, y))) return false;     // none at all when it is behind the pilot
       return !hide.some(function (q) { return inPoly(q, x, y); });
     }
     return {
-      floor: foot, sees: sees,
+      floor: foot, pane: !!ship, sees: sees,
       clear: function (b) {
         var mx = (b.x0 + b.x1) / 2;
         return [b.x0, mx, b.x1].every(function (x) { return sees(x, b.y0) && sees(x, b.y1); });
@@ -24607,8 +24607,32 @@
     return inside;
   }
 
-  /* `sight` (glassSight): a target it cannot see gets the arrow, stood where
-   * the glass is clear. */
+  /* Where the arrow to a target stands: from the middle of the view, as far out
+   * as it is clear with its name (`sight`), and short of the target when that is
+   * in the view with something in front of it, since from beyond her it points
+   * away. Null when no place will do. Without `sight` it stands where it always
+   * has.
+   *
+   * The way to turn to bring her on to the glass is taken off the camera's own
+   * axes, and needs no flip for a thing behind: only a perspective projection
+   * turns those round. This had one, and pointed away from everything astern:
+   * Threshold Dock had an arrow to each side at once, this one and the home
+   * pointer's (2026-12-26). */
+  function holoArrow(cam, worldPos, tw, w, h, sight) {
+    var vec = V.sub(worldPos, cam.eye), dx = V.dot(vec, cam.r), dy = -V.dot(vec, cam.u), l = Math.hypot(dx, dy) || 1;
+    dx /= l; dy /= l;
+    var foot = sight ? sight.floor : h, rad = Math.min(w, foot) * 0.30, least = rad / 3, p = cam.project(worldPos), a;
+    if (sight && p && p.x > 0 && p.x < w && p.y > 0 && p.y < h) rad = Math.min(rad, (p.x - w / 2) * dx + (p.y - foot / 2) * dy - 40);
+    for (; !a || rad >= least; rad -= 12) {
+      a = { x: w / 2 + dx * rad, y: foot / 2 + dy * rad, dx: dx, dy: dy };
+      a.tx = a.x + dx * 24 - 18; a.ty = a.y + dy * 24 + 12;
+      if (!sight || rad >= least && sight.sees(a.x, a.y) && sight.sees(a.x + dx * 25, a.y + dy * 25) &&
+          sight.clear({ x0: a.tx, x1: a.tx + tw, y0: a.ty - 10, y1: a.ty + 3 })) return a;
+    }
+    return null;
+  }
+
+  /* `sight` (glassSight): a target it cannot see gets the arrow. */
   function drawHoloTarget(ctx, cam, worldPos, label, sub, color, w, h, sight) {
     var p = cam.project(worldPos);
     ctx.save();
@@ -24640,25 +24664,10 @@
       }
     } else {
       // Off the front of the ship: point at it from the middle of the glass.
-      var vec = V.sub(worldPos, cam.eye);
-      /* The way to turn to bring it on to the glass. Taken off the camera's
-       * own axes it needs no flip for a thing behind: only a perspective
-       * projection turns those round. This had one, and pointed away from
-       * everything astern: Threshold Dock had an arrow to each side at once,
-       * this one and the home pointer's (2026-12-26). */
-      var dx = V.dot(vec, cam.r), dy = -V.dot(vec, cam.u);
-      var l = Math.hypot(dx, dy) || 1;
-      dx /= l; dy /= l;
-      var foot = sight ? sight.floor : h, rad = Math.min(w, foot) * 0.30, least = rad / 3;
-      var tw = label ? ctx.measureText(label).width : 0, ax, ay, tx, ty;
-      for (;; rad -= 12) {
-        ax = w / 2 + dx * rad; ay = foot / 2 + dy * rad;
-        tx = ax + dx * 24 - 18; ty = ay + dy * 24 + 12;
-        if (!sight || rad - 12 < least || sight.sees(ax + dx * 25, ay + dy * 25) &&
-            sight.clear({ x0: tx, x1: tx + tw, y0: ty - 10, y1: ty + 3 })) break;
-      }
-      drawArrow(ctx, ax, ay, dx, dy, 18, color, 1.6, 7);
-      if (label) ctx.fillText(label, tx, ty);
+      var tw = label ? ctx.measureText(label).width : 0;
+      var a = holoArrow(cam, worldPos, tw, w, h, sight) || holoArrow(cam, worldPos, tw, w, h);
+      drawArrow(ctx, a.x, a.y, a.dx, a.dy, 18, color, 1.6, 7);
+      if (label) ctx.fillText(label, a.tx, a.ty);
     }
     ctx.restore();
   }
@@ -24682,7 +24691,15 @@
    * off its bracket gets a thin leader back to it, so which name is
    * whose is still geometry, not guesswork. Off-screen targets keep their
    * edge arrows as before. */
-  var HOLO_Q = [];
+  var HOLO_Q = [], HOLO_LATE = [];
+  /* THE ONES THE PANE HAD NO PLACE FOR, once everything in the cockpit is drawn
+   * and nothing clips. The glass is cut to the middle pane, which slides off
+   * the view as the pilot looks aside, and took the way to the target with it.
+   * In view she is boxed where she is, whatever stands in front. */
+  function drawHoloLate(ctx, cam, w, h, reserved, taken, floor) {
+    HOLO_Q = HOLO_LATE; HOLO_LATE = [];
+    return drawHoloTargets(ctx, cam, w, h, reserved, taken, glassSight(cam, null, null, w, h, floor));
+  }
   /* `far`: her range, for beside the name when she is off the glass and all
    * there is of her is the arrow. */
   function queueHoloTarget(worldPos, label, sub, color, emph, far) {
@@ -24731,7 +24748,7 @@
   }
   function drawHoloTargets(ctx, cam, w, h, reserved, taken, sight) {
     var q = HOLO_Q;
-    HOLO_Q = [];
+    HOLO_Q = []; HOLO_LATE = [];
     if (!q.length) return [];
     ctx.save();
     ctx.font = '10px ui-monospace, monospace';
@@ -24744,7 +24761,8 @@
       if (p && p.x > 0 && p.x < w && p.y > 0 && p.y < h && (!sight || sight.sees(p.x, p.y))) {
         var tw = Math.max(t.label ? ctx.measureText(t.label).width : 0, t.sub ? ctx.measureText(t.sub).width : 0);
         on.push({ t: t, x: p.x, y: p.y, tw: tw, bh: t.sub ? 26 : 14, pad: t.emph ? 7 : 0 });
-      } else drawHoloTarget(ctx, cam, t.pos, t.label && t.far ? t.label + '  ' + t.far : t.label, t.sub, t.color, w, h, sight);
+      } else if (sight && sight.pane && !holoArrow(cam, t.pos, ctx.measureText((t.label || '') + '  ' + (t.far || '')).width, w, h, sight)) HOLO_LATE.push(t);
+      else drawHoloTarget(ctx, cam, t.pos, t.label && t.far ? t.label + '  ' + t.far : t.label, t.sub, t.color, w, h, sight);
     });
     ctx.restore();
     var placed = placeHoloLabels(on, blocked, w, h, sight);
@@ -24975,7 +24993,7 @@
     drawFilaments: drawFilaments,
     FIL_DEPTH_BINS: FIL_DEPTH_BINS,
     drawHoloTarget: drawHoloTarget,
-    queueHoloTarget: queueHoloTarget, drawHoloTargets: drawHoloTargets, glassSight: glassSight, placeHoloLabels: placeHoloLabels,
+    queueHoloTarget: queueHoloTarget, drawHoloTargets: drawHoloTargets, drawHoloLate: drawHoloLate, glassSight: glassSight, placeHoloLabels: placeHoloLabels,
     freeSpot: freeSpot,
     HOLO_BRACKET: HOLO_BRACKET,
     drawHullModel: drawHullModel,
