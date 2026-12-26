@@ -105,6 +105,10 @@ hull is parallel with the floor.
   about 20 degrees below the nose, it was boxed behind the screens and the
   flight band, where nobody could see it. Its arrow, and the one back to your
   nose, now stand clear of the instruments too.
+- **Looking aside keeps the way to your target.** With your head turned far
+  enough for the windscreen to leave the view, a docking target, a locked target
+  and any ship boxed on the glass had nothing leading to them. The arrow, or the
+  box when they are in view, is now drawn wherever you look.
 
 **Tests:** `test/glassarrows.test.js` and `test/glassnames.test.js`.
 `test/rockwalk.test.js` times the best of ten runs, so that it no longer fails
