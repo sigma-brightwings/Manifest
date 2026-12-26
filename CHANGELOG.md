@@ -72,6 +72,49 @@ can switch.
 FOLDED, so a ship parked with her wings open in an older save is drawn
 folded and comes back folded.
 
+### Added (2026-12-25, the boarding tube is yours to work)
+
+Astra decided the pilot needs a way to control the docking tube that carries
+crew from one ship to another during boarding. Until now it ran itself out in
+six seconds, and the one key it answered made it vanish and sent the other ship
+away in the same moment.
+
+- **`Shift`+`U` sends the tube out, `U` brings it in, and either stops it
+  part-way.** It still runs out by itself when a ship you asked comes
+  alongside, because that is her saying yes. From the seat, from your own
+  airlock, or on her channel on `F4`.
+- **It has to be sealed and full of air before it opens.** Out, sealed and
+  filled takes 10.5 seconds, where it was 6. Until then your outer hatch stays
+  shut and says why.
+- **A panel for it,** for as long as she is alongside: her hatch and yours, the
+  tube between them, an arrowhead the way it is moving, a lamp for the seal and
+  one for the air, and what each key would do now. Its buttons are the keys.
+  From outside, the tube's mouth is amber until you can walk through it, then
+  green.
+- **Bringing it in keeps her alongside,** and it can go out again. `U` with it
+  in lets her go. She may have changed her mind about you by then, and after
+  ten minutes with it in she leaves.
+- **Hold `U` for two seconds to break away** with the tube still out, for when
+  somebody starts shooting. If it was sealed to you, her master holds it
+  against you.
+- **No key press strands anybody.** Nothing moves the tube while you are aboard
+  her, or while your hatch is open on it.
+- With a ship alongside, leaning on the drive says what is holding you.
+
+### Fixed (2026-12-25, when the other ship leaves first)
+
+- A ship that ran, or lost her drive, while joined to you dragged yours along
+  with her. The tube parts, and the message says which it was.
+- If she went while you were aboard her, or on your feet in your own ship, you
+  found yourself in the pilot's seat. Now you are in your own airlock, or still
+  standing where you were.
+
+**Saves:** nothing stored changes. As before, a tube is not saved: a load puts
+you in your seat with nobody alongside.
+
+`src/tube.js` holds the tube and knows nothing of ships, so a station can run
+one out to a ship at a berth with no air in it.
+
 ### Changed (2026-12-25, a navy yard is big enough for the Carrier)
 
 Astra's decision: make the smallest navy yard bigger, so that the Carrier does
