@@ -22046,7 +22046,7 @@
     /* The glass is laid out against the VIEW, which ends at the icon bar
      * when the band is stowed (see draw), not against the window. */
     var hv = cam.h || h;
-    var angles = Render.drawAttitudeLadder(ctx, cam, G.ship, attitudeUp(lv), w, hv);
+    var angles = Render.drawAttitudeLadder(ctx, cam, G.ship, attitudeUp(lv), w, hv, deckTop(h));
     Render.drawFlightPathMarker(ctx, cam, fr.prograde, w, hv);
     // The bank scale is a fixed instrument on the glass ahead of you, so it
     // has no business being drawn once you have looked away from it.
@@ -22109,17 +22109,18 @@
      * lands on another name, another ship's box, a readout or a panel
      * (Render.drawHoloTargets, 2026-11-22). Queue order is priority. */
     var holoQ = Render.queueHoloTarget ? Render.queueHoloTarget : null;
-    var holo = function (pos, name, sub, color, emph) {
-      if (holoQ) holoQ(pos, name, sub, color, emph); else Render.drawHoloTarget(ctx, cam, pos, name, sub, color, w, h);
+    var holo = function (pos, name, sub, color, emph, far) {
+      if (holoQ) holoQ(pos, name, sub, color, emph, far); else Render.drawHoloTarget(ctx, cam, pos, name, sub, color, w, h);
     };
     if (nav) {
       holo(nav.pos, nav.name,
         fmtDist(nav.range) + (isFinite(nav.eta) ? '  ETA ' + fmtTime(nav.eta) : ''),
-        nav.hostile ? '#ff6b5a' : '#ffd36b');
+        nav.hostile ? '#ff6b5a' : '#ffd36b', false, fmtDist(nav.range));
     }
     if (G.dockTarget && !G.ship.docked && (!nav || nav.obj !== G.dockTarget)) {
       var tp = Sim.bodyPosition(G.dockTarget, G.sys, G.t);
-      holo(tp, G.dockTarget.name, fmtDist(V.dist(tp, G.ship.pos)), '#7dffb0');
+      var td = fmtDist(V.dist(tp, G.ship.pos));
+      holo(tp, G.dockTarget.name, td, '#7dffb0', false, td);
     }
     /* Anything awake gets boxed on the glass — a pirate in red, because
      * that is the one contact you must never have to hunt for. Hostiles
@@ -22136,7 +22137,8 @@
           hostile ? '#ff6b5a' : scan ? SCAN_AMBER : '#7dffb0', scan);
       });
     }
-    if (Render.drawHoloTargets) Render.drawHoloTargets(ctx, cam, w, h, labelHud || cockpitReadoutBoxes(w, hv, h), labelBoxes);
+    if (Render.drawHoloTargets) Render.drawHoloTargets(ctx, cam, w, h, labelHud || cockpitReadoutBoxes(w, hv, h), labelBoxes,
+      Render.glassSight(cam, shell ? cockpitShip() : null, aperture, w, h, deckTop(h)));
 
     if (centred) {
       ctx.save();
@@ -22192,6 +22194,8 @@
         }
       }
     }
+
+    if (Render.drawHoloLate) Render.drawHoloLate(ctx, cam, w, h, labelHud || cockpitReadoutBoxes(w, hv, h), labelBoxes, deckTop(h));
 
     /* Taking a hit, from inside. Half a second of red across the whole
      * cabin — the cockpit is the thing that got shot, so the flare belongs
@@ -29593,6 +29597,10 @@
 
   function drawStationPointer(ctx, w, h) {
     if (!G.homeStation) return;
+    /* Nor when the glass has it already as the lock or the docking target, with
+     * an arrow of its own (holoNames). */
+    var boxed = holoNames();
+    if (boxed && boxed[G.homeStation.name]) return;
     /* Not while you are docked at it (2026-10-31): from inside her hangar
      * it pointed at the station's centre, kilometres off through the
      * hangar wall, and floated over the view. You know where you are. */
