@@ -369,6 +369,10 @@
     G.missions = [];
     /* A new career owns one ship, and it is the one you are in. */
     G.fleet = [];
+    /* The last career's formation and the Fleet tab's chosen row are not
+     * this one's (wing.js; newcareer.test.js caught `formation` red,
+     * 2026-12-23). An untouched career has no `formation` at all. */
+    delete G.formation; G.fleetSel = 0;
     G.orders = [];                 // hulls on the slips — Combat.commission
     G.stationModules = [];         // station modules, ordered or carried — construction.js
     G.stations = [];               // stations you founded - stations.js
@@ -1450,6 +1454,13 @@
      * NPC back on its rail. Skipping this would fold a stale live stock
      * level into the ledger against a timestamp days in the future. */
     if (Eco) Eco.update(G.sys, G.t, null, Sim.bodyPosition);
+    /* A ship on your wing cannot follow a jump yet (wing.js, stage 5): she
+     * is put in orbit here, by her own rule, before everything else in
+     * this sky goes back on its rail. */
+    if (global.Wing && global.Wing.onJump) {
+      var wingLeft = global.Wing.onJump(G, G.sys, G.t);
+      for (var wli = 0; wli < wingLeft.length; wli++) say(wingLeft[wli], 7);
+    }
     Sim.sleepAll(G.sys);
     HOOKS.sound('jump');
 
@@ -1893,6 +1904,11 @@
       G.ship.credits = prev.credits;
       G.ship.fuel = Math.max(prev.fuel * 0.5, G.ship.fuelCap * 0.35);
       G.ship.thrusterFuel = G.ship.thrusterCap;
+      /* And the hands set down at an outpost, who were not in the hull
+       * (2026-12-23). Combat.stripForRespawn has meant to keep them since
+       * 2026-12-13, but it filters the roster of THIS new object, which
+       * had none: they were lost with every ship. */
+      G.ship.crew = (prev.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
     }
     Combat.initShip(G.ship);
     /* Your own registration, painted on the hull of every ship you will
@@ -1919,16 +1935,49 @@
     if (n) say(n + ' station crate' + (n > 1 ? 's' : '') + ' went down with her', 6);
   }
 
+  /* THE POD BOARDS A SHIP ON YOUR WING (Astra, 2026-12-23: "Pod boards
+   * her"). podRescuer is asked first, while she still flies and G.ship.pos
+   * is still where you were lost; boardRescuer runs after spawnShip has
+   * made the fresh ship object and carried the credits over, and makes
+   * that object HER, at her place and speed, instead of the free Talon.
+   * Null from either means the old rule stands. */
+  function podRescuer() {
+    var W = global.Wing;
+    return W && W.rescuer && Combat.boardFromPod ? W.rescuer(G, G.sys, G.t) : null;
+  }
+  function boardRescuer(pod) {
+    if (!pod) return null;
+    /* spawnShip has put your hands at an outpost on the new object. */
+    var got = Combat.boardFromPod(G, pod.rec, G.ship.crew || [], HOOKS);
+    G.ship.pos = pod.pos; G.ship.vel = pod.vel;
+    got.flying = pod.flying; got.about = pod.about;
+    return got;
+  }
+
+  /* Said of where you now are: beside the wreck if she was flying with
+   * you, else on the orbit she was keeping (up to 3,000 km off). */
+  function boardedWhere(b) {
+    return b.flying ? 'where it happened' : (b.about ? 'in orbit about ' + b.about : 'where she was waiting');
+  }
+
   /* Bring the ship back after a crash. There is no "undo" for a decayed
    * orbit or a bad burn — you get a fresh start above the same world you
    * spawned at, at the CURRENT simulation time, not a reload. */
   function respawnShip() {
     if (!G.ship.landed || !G.ship.crashed) { say('Not crashed — nothing to respawn from', 2); return; }
+    /* A ship on your wing holds where you were lost (wing.js onLost),
+     * while G.ship.pos is still that place. */
+    var wingPodR = podRescuer();
+    var wingHeldR = global.Wing && global.Wing.onLost ? global.Wing.onLost(G, G.sys, G.t, wingPodR && wingPodR.rec) : [];
     loseModulesAboard();
     spawnShip(G.spawnHost, G.homeStation, G.t, true);
-    Combat.stripForRespawn(G.ship);
+    var wingBoardedR = boardRescuer(wingPodR);
+    if (!wingBoardedR) Combat.stripForRespawn(G.ship);
     G.deadPanels = {};
-    say('Respawned above ' + G.spawnHost.name + ' — cargo lost, hull replaced', 5);
+    if (wingBoardedR) say('The ' + wingBoardedR.name + ' took you off the wreck. You have her: ' + wingBoardedR.hull.name +
+                          ', ' + boardedWhere(wingBoardedR) + ' — the lost ship\'s cargo and fittings are gone', 7);
+    else say('Respawned above ' + G.spawnHost.name + ' — cargo lost, hull replaced', 5);
+    for (var whr = 0; whr < wingHeldR.length; whr++) say(wingHeldR[whr], 7);
   }
 
   /* Hull at zero. Same deal as a crash — the hull and everything bolted to
@@ -1956,20 +2005,34 @@
       });
       HOOKS.sound('explosion');
     }
+    /* A ship on your wing holds where you were lost (wing.js onLost),
+     * while G.ship.pos is still that place. */
+    var wingPod = podRescuer();
+    var wingHeld = global.Wing && global.Wing.onLost ? global.Wing.onLost(G, G.sys, G.t, wingPod && wingPod.rec) : [];
     loseModulesAboard();
     spawnShip(G.spawnHost, G.homeStation, G.t, true);
-    Combat.stripForRespawn(G.ship);
+    var wingBoarded = boardRescuer(wingPod);
+    if (!wingBoarded) Combat.stripForRespawn(G.ship);
     G.hullWarned = false;
     G.deadPanels = {};              // a new hull comes with working screens
     G.navTarget = null;
     G.autodock = null;
     G.cruise = null;
-    say(rad
+    if (wingBoarded) say(rad
+      ? 'LETHAL DOSE — you blacked out at the controls. The ' + wingBoarded.name + ' took you off and brought you round. ' +
+        'The ship was left adrift, cargo and fittings with her; credits and reputation intact. You have the ' +
+        wingBoarded.name + ', and she is still in it: get clear.'
+      : 'SHIP DESTROYED — your pod reached the ' + wingBoarded.name + '. You have her: ' + wingBoarded.hull.name + ', ' +
+        boardedWhere(wingBoarded) + '. Cargo and fittings of the lost ship are gone; credits and reputation intact.', 10);
+    else say(rad
       ? 'LETHAL DOSE — you blacked out at the controls. A salvage tender found the ship adrift and a clinic above ' +
         G.spawnHost.name + ' brought you back. The salvage claim took the ship, cargo and fittings; credits and reputation intact.'
       : 'SHIP DESTROYED — pod recovered above ' + G.spawnHost.name +
         '. Cargo and fittings lost; credits and reputation intact.', 10);
-    if (rad && global.Journal) global.Journal.add(G, 'travel', 'Blacked out from a lethal radiation dose; the ship was lost to salvage');
+    if (rad && global.Journal) global.Journal.add(G, 'travel', wingBoarded
+      ? 'Blacked out from a lethal radiation dose; the ' + wingBoarded.name + ' took me off and the ship was left adrift'
+      : 'Blacked out from a lethal radiation dose; the ship was lost to salvage');
+    for (var whi = 0; whi < wingHeld.length; whi++) say(wingHeld[whi], 7);
   }
 
   /* Everything the combat and mission modules are allowed to do back to
@@ -3618,6 +3681,8 @@
       if (modeId() === 'ship' && G.shipTab === 'fleet' && !G.hyper && !G.market && !G.analyser && !G.menu &&
           /^(Arrow(Up|Down|Left|Right)|Enter)$/.test(e.key) && global.Screens.fleetAtHand()) {
         e.preventDefault();
+        /* Shift with Up or Down is the keep-off, not the desk's cursor. */
+        if (e.shiftKey && global.Wing && /^Arrow(Up|Down)$/.test(e.key)) { global.Screens.fleetKey(e.key.toLowerCase(), e); return; }
         if (!(e.repeat && e.key === 'Enter') && global.FleetDesk.key(G, e.key.toLowerCase(), G.t) && e.key === 'Enter') HOOKS.sound('click');
         return;
       }
@@ -5211,6 +5276,11 @@
          * F5, so it answers the scanner's own keys - Shift+M, the survey
          * switch, among them. */
         if (G.shipTab === 'survey') return global.Screens.scannerKey(key, e);
+        /* THE FLEET TAB (2026-12-23, wing.js). Its own keys, for the same
+         * reason the notes tab has its own: on master the arrows here moved
+         * the cargo selection of a list this tab does not show, and Delete
+         * or Backspace threw a tonne of it overboard unseen. */
+        if (G.shipTab === 'fleet') return global.Screens.fleetKey(key, e);
         /* THE DECKS TAB (2026-12-22): ↑↓ pick the deck drawn, and nothing
          * else of the inventory's (Del here must not throw cargo out). */
         if (G.shipTab === 'decks') return global.Screens.deckMapKey ? global.Screens.deckMapKey(key) : false;
@@ -10163,6 +10233,10 @@
      * the bubble — but steering still works, so attitude is integrated
      * before the drive moves you along the nose. */
     if (G.cruise) {
+      /* Where your wing stands in your frame, taken BEFORE the drive
+       * moves you: one frame of cruise is a million kilometres, and an
+       * offset measured after it is the distance you just left her by. */
+      if (global.Wing && global.Wing.carry) global.Wing.carry(G, G.sys, true);
       /* P PAUSES THE CRUISE DRIVE TOO (2026-12-12 clock hunt). This branch
        * returns before the pause test below it ever ran: measured, 4.8 s
        * "paused" in cruise moved the ship 4.47e8 km and burned 0.67 t of
@@ -10181,6 +10255,10 @@
       /* steerAutoCruise can drop us out of cruise on arrival, and the
        * kinematics must not then run against a bubble that is gone. */
       if (G.cruise) advanceCruise(dtReal);
+      /* And so does your wing: this branch returns before the ships are
+       * stepped, so the bubble carries them (wing.js). On the frame cruise
+       * ends too, or they would be left where it began. */
+      if (global.Wing && global.Wing.carry) global.Wing.carry(G, G.sys);
       /* The air and the dust ride along in cruise too (systems.js) — the
        * long in-system crossing is exactly where an unshielded ship meets
        * her grain. Cruise runs on real time, so that is the step. */
@@ -10849,6 +10927,12 @@
       G.sys.tithe = global.Tithe.status(G, G.sys, G.t);
       var titheTick = global.Tithe.tick(G, G.sys, G.t);
       if (titheTick) { say(titheTick.say, 8); G.sys.tithe = global.Tithe.status(G, G.sys, G.t); }
+    }
+    /* YOUR WING (wing.js, 2026-12-23): lift, slot or berth each ship that
+     * is following you, before Sim steps the sky she is part of. */
+    if (global.Wing && global.Wing.sync) {
+      var wingSaid = global.Wing.sync(G, G.sys, G.t);
+      for (var wsi = 0; wsi < wingSaid.length; wsi++) say(wingSaid[wsi], 6);
     }
     G.encounter = Sim.updateEncounters(G.sys, G.t, G.lastDtSim || 0, G.ship);
     /* Radiation: the stars' light and storms, into the ship (stellar.js).
@@ -17144,6 +17228,9 @@
     var here = hangarPortId();
     (G.fleet || []).forEach(function (r) {
       if (r.port !== here) return;
+      /* On your wing or in orbit she is in no bay, though her record still
+       * names this port (Fleet.offBerth, 2026-12-23). */
+      if (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(r)) return;
       if (r.star && G.here && r.star !== G.here.id) return;
       out.push({ id: r.id, size: hullOf(r.hullId).size || 'M', name: r.name || hullOf(r.hullId).name || 'ship' });
     });
@@ -17608,6 +17695,7 @@
     var hereId = hangarPortId();
     (G.fleet || []).forEach(function (rec) {
       if (rec.port !== hereId) return;
+      if (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec)) return;   // not in a bay: see hangarShips
       if (rec.star && G.here && rec.star !== G.here.id) return;
       var stub = { hullId: rec.hullId, paint: rec.paint, wingsFolded: !!rec.wingsFolded }, park = parkOf(stub);
       var k = seat('f|' + rec.id, RNG.hashString('berth|' + rec.id) % n, park);

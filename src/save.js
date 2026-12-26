@@ -608,6 +608,10 @@
        * it had. Stored whole because a parked ship IS its record — there
        * is no live object to reconstruct it from. */
       fleet: G.fleet || [],
+      /* The formation your followers keep and how far off (wing.js,
+       * 2026-12-23). Null until you choose one: a save from before it
+       * reads back as none and flies the default. */
+      formation: G.formation || null,
       /* Hulls on the slips (Combat.commission, 2026-10-19). Paid for, so a
        * save that dropped them would be a save that ate the money. */
       orders: G.orders || [],
@@ -1145,6 +1149,7 @@
     G.allegiance = data.allegiance || null;
     G.owed = data.owed || [];
     G.fleet = data.fleet || [];
+    G.formation = data.formation || null;
     G.orders = data.orders || [];
     G.stationModules = Array.isArray(data.stationModules) ? data.stationModules : [];
     G.holdings = data.holdings || [];

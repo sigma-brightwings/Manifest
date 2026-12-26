@@ -1320,6 +1320,236 @@ the cockpit through every filter the star view has, with H-gamma added.
 
 Unaffected. The key is kept with the display preferences; the view starts plain.
 
+### Added (2026-12-23, Follow me: a ship of yours on your wing)
+
+Astra asked for a way to give orders to fleet ships without being aboard
+them, and for this order in particular: a ship that flies beside, above or
+behind you in a formation she keeps however you manoeuvre. This is the
+first of five stages of that design (`docs/superpowers/specs/2026-12-23-fleet-follow-me-design.md`): a
+ship that is already near you follows you.
+
+- **The Fleet tab sends orders.** F5, FLEET. Up and Down choose one of your
+  ships. Under the chosen one is her own report and the one thing you can
+  tell her: **Enter** sends Follow me, **Backspace** sends Hold.
+  A ship that may not follow says why in the place the key would be, before
+  you press anything: nobody aboard, nobody who can helm her, held for
+  berthing owed, on another order, at another star, or too far off. Up to
+  three ships follow at once. Every action is also a click on its words.
+- **Formations.** A FORMATIONS frame on the same tab: Astern, Abeam to
+  starboard, Abeam to port, Above and Echelon. Left and Right choose one.
+  Shift with Up or Down moves the keep-off distance a tenth of a kilometre
+  at a time, from the least safe distance up to 20 km; the second ship flies at
+  twice the keep-off and the third at three times. The least is worked out
+  from the hulls (her length and the biggest hull in the formation) and is
+  shown beside the figure; a big ship told to follow raises the keep-off for
+  everyone and says so.
+- **She is a real ship.** A ship berthed with you lifts when you leave the
+  port and takes her place. She flies on her own thrust, her hull's engines
+  over what she weighs loaded: a ship with your thrust or better stays in
+  her slot through your full burn; a Leviathan or a Capital is left behind
+  by a Talon and works back when you ease off. Her slot is in your frame,
+  so it turns when you turn, and she flies round to it. Cruise carries her
+  with you. On F4 she is on the list as "on your wing", and her channel is
+  her own bridge: her report, and Hold.
+- **When you stop.** Dock, and she flies in and berths with you; a hull too
+  big for that port lies off it instead. Land, and she takes up orbit above
+  and comes down to you when you lift. Tell her to hold while she is flying
+  and she takes station off the nearest body. Jump, and she waits where she
+  is, and says so: following a jump comes later.
+- **Falling behind.** When she is further out of place than any turn of
+  yours could put her (twice her slot's distance) for more than five
+  seconds, the tab says "falling behind" and how far. Measured, not chosen:
+  `tools/measure-wing.js` prints the tables, and they are in the comments
+  beside the numbers.
+- **Time warp.** A ship on your wing never holds time warp down and is not
+  an encounter. Above 5 seconds of game time a frame (500x and up) she
+  cannot be flown by thrust and is held in her slot; below it she is flown.
+- **Off a berth she pays none.** A ship flying with you or waiting in orbit
+  is charged no berth rent, and the first dock afterwards does not bill the
+  gap. Whole weeks owed on the clamp she leaves are paid as she lifts (or
+  carried on her record if you cannot pay). Once told to hold, she can be
+  given a port order from the orbit she is in.
+
+Not here yet, each with a later stage of the same design: calling a ship
+that is not near you (in the same system, or across the stars with a fuel
+stop); following you through a jump; fighting beside you; missiles chosen by
+their seeker. In this stage nothing can hurt a ship on your wing, yours or
+anyone's fire, and nothing aims at her: how she is hit and lost is part of
+the fighting.
+
+One thing to know: on the Fleet tab in flight the arrow keys also turn your
+ship, as they do on every F5 list.
+
+
+### Changed (2026-12-25, Follow me at the fleet desk)
+
+Every ship got a fleet desk the day after Follow me was built on the F5
+FLEET tab, and in a small ship that tab became the desk, with the arrows
+and Enter its own. The two are joined:
+
+- **At the desk** (the fleet room, the cockpit console, and F5 FLEET in a
+  small ship): FOLLOW ME or HOLD is on the picked ship's list of orders,
+  after the ports and the work, and the FORMATION choices and KEEP OFF
+  WIDER / CLOSER close the list when there is a wing to form. A refusal
+  says why, as every other order there does.
+- **Backspace is still Hold**, for the ship the desk has picked.
+- **From the seat of a ship with a fleet room**, the F5 tab is as it was
+  built: choose a ship, Enter for Follow me, Backspace for Hold, the
+  FORMATIONS frame. It says where the fleet room is for the other orders.
+- A ship that is away, under way, working or on a trading house's book
+  keeps her one line saying why, and is offered nothing else.
+- The chosen ship's chevron is drawn in the margin, so her row begins with
+  her name on both screens.
+- From orbit, the desk can send a ship in to the port she last left.
+
+Found by review of that join, each shown in the running game first:
+
+- **Enter, Enter is Follow me again.** Entering a ship's orders, the
+  cursor starts on FOLLOW ME (or HOLD) when it can be given. It started on
+  the first port, so two Enters sent her there.
+- **A click is one order.** After Follow me or Hold the list changes, and
+  the second click of a double-click landed on whatever row had moved
+  under the pointer: a port 60 hours away, in the reviewer's run. For half
+  a second after such an order a click gives nothing.
+- Backspace Hold goes through the desk: her answer shows there and the
+  cursor returns to the ships. It works at the fleet room's desk too.
+- No Hold is offered to a ship at another star or from slipspace.
+- The formations stay on the list while any ship of yours follows.
+- A big ship that raises the keep-off when she joins says so at the desk.
+- From a big ship's seat, the line that names the fleet room wraps
+  instead of running off the panel.
+- A held Enter or Backspace is one order, not the order and its refusal.
+
+### Changed (2026-12-25, Follow me's keys give way to the missile mounts)
+
+The missile mounts fire from PgUp, PgDn and Delete while you fly, from any
+page. Follow me had used the same three keys on the Fleet tab, so one key
+moved the keep-off on the clamp and fired a missile in flight.
+
+- **The keep-off is Shift with Up (wider) or Down (closer)**, on the
+  Fleet tab from any seat. At the desk it is also the KEEP OFF WIDER and
+  CLOSER orders, as before.
+- **Hold is Backspace only.** Delete on the Fleet tab does nothing; it
+  still cannot reach the hold from there.
+- PgUp, PgDn and Delete are the mounts' everywhere.
+
+### Changed (2026-12-25, Follow me beside "come to me")
+
+"Come to me" and orders by FTL mail were built the same week as Follow me,
+on another branch. Joined here:
+
+- A ship on your wing is not sent for, by a port order or by "come to me":
+  "she is following you - tell her to hold first".
+- A ship Hold left in orbit can be told to come to you, and leaves that
+  orbit when she goes.
+- A ship holding station after "come to me" cannot join your wing from
+  there yet: "she is holding station off X - send her to a port first,
+  then she can follow".
+
+Found by review of that join, each shown in the running game first:
+
+- "Hold" by radio or by letter now ends Follow me. Every refusal told you
+  to "tell her to hold first", and by radio she answered "Holding at" her
+  last port and went on following.
+- A ship in orbit says she is in orbit: on the radio, at the head of her
+  letters, and in the yard's fleet list. She reads you no port's price
+  board from there, the yard no longer quotes her a berth fee she does
+  not pay, and the yard can send her back in to the port she last left.
+- "Come to me" from the port she last berthed at no longer refuses a ship
+  in orbit as "on the clamp with you".
+- Coming to you out of orbit, she is drawn leaving that orbit. She used to
+  appear 32,000 km out and cross the middle of the world.
+- A ship coming to your position no longer promises she "can join you when
+  she is alongside"; she will take station, and says so.
+- Unpaid crew do not walk off a ship that is in orbit or on your wing.
+  They stay, owed, and leave at the first port, as on station. Before, a
+  ship in orbit lost her crew and could never be ordered in again.
+
+### Fixed (2026-12-23, your own ship informed on you)
+
+- A ship on your wing counted as a witness. Far from any other ship or
+  station she was the only one in range, so dumping waste read "ILLEGAL
+  DUMPING reported by Kestrel" and raised a bounty, and a crime offered to
+  buy your own ship's silence. Ships of yours (kind `fleet`) are no longer
+  witnesses (`Combat.witnessNear`).
+- She was also on the roster NPC captains draw friends and rivals from, so
+  those ties changed with whether she was flying. She is off it
+  (`Captains.rosterOf`), as your ships on port orders already were.
+- Known and left alone, found by the same look: on your way in to dock or
+  land she flies straight to her slot and can pass through a station's
+  plating or under the ground, unharmed (no steered ship in the game
+  collides with a port or a world). It waits on a ruling.
+
+### Changed (2026-12-23, lose your ship and the pod boards your wing)
+
+Three rulings from Astra in one evening: "Hold where I died", then "and
+then defend me or let me board", then "Pod boards her".
+
+- **The pod boards her.** If a ship of yours is on your wing when your
+  ship is lost, the pod goes to the first of them and you have her, where
+  it happened, at her speed: her hull and its damage, her fit, her crew,
+  her hold, the contracts she carries. There is no free Talon that time.
+  What was in the lost ship is lost as before; credits and reputation
+  stay. "SHIP DESTROYED — your pod reached the Mule. You have her: ...".
+- **The rest of the wing stays with you** and forms on her; the next in
+  line moves up to first place.
+- **After a crash you respawn from**, the ship that took orbit about that
+  world takes you off the wreck, and you come aboard her in a circular
+  orbit at her height: "The Lark took you off the wreck. You have her:
+  ..., in orbit about ...".
+- **A lethal dose** with a ship on your wing: she takes you off, and the
+  message says she is still in the field and to get clear. (The clinic
+  above your home world took you out of it; she does not.)
+- **Passengers who were in the lost hull did not arrive.** Their passage
+  fails as you board, at the cost a dock charges for people who did not
+  arrive: "PASSAGE FAILED — 3 of 3 were lost with the ship". Freight
+  contracts stand, as they did in the free Talon.
+- **Her crew's wages run from her own clock.** Rent she owed a harbour is
+  let go: there is no clamp to settle it at.
+- With nobody on your wing who can reach you, the old rule stands: a new
+  Talon above your home world. A ship of yours at another star, or waiting
+  out of reach, is not touched.
+- "Hold where I died" (`Wing.onLost` putting the wing in orbit) was built
+  first and is kept for a wing ship that cannot take the pod; today every
+  flying one can, so it is not reached. Before any of this, nothing told
+  the wing: they burned after your new hull from wherever they were (766
+  million km in the probe), and time-warp of 500x or more put them
+  straight into their slots across the system.
+- Defending you is not built: she cannot fight until the fighting stage
+  of Follow me.
+- `Wing.rescuer`, `Wing.onLost`, `Combat.boardFromPod`,
+  `Missions.lostWithHull`; `takeCommand`'s hull lines are now
+  `assumeHull`, shared by both.
+
+Found by the review of the first cut and fixed before it was played:
+boarding from an orbit left you at rest 1,000 km up and on the ground
+again in seven minutes; the lost hull's passage was paid out of the
+rescuer's passengers; and 5 AU out the rest of the wing was sent to an
+orbit 627 million km away with you alive beside them.
+
+### Fixed (2026-12-23, the hand at the outpost was lost with every ship)
+
+- Losing your ship is meant to keep the hands you had set down at an
+  outpost (`Combat.stripForRespawn`, 2026-12-13: "not the ones who were
+  not in it"). It never did: the filter ran on the new ship's empty
+  roster. `spawnShip` now carries them onto the new ship, boarded or not.
+
+### Fixed (2026-12-23)
+
+- **Delete on the Fleet tab threw cargo overboard.** The keys under the
+  Fleet tab were still the cargo list's, on a tab that shows no cargo: the
+  arrows moved a selection you could not see and Delete or Backspace
+  jettisoned a tonne of it. The tab has its own keys now.
+
+### Saves (2026-12-23)
+
+Existing careers load unchanged; the save version is still 6. Three fields
+are new and all are additive: a ship's `follow` and `orbit`, and the
+career's `formation`. A save made here and opened by an older build reads a
+following or orbiting ship as berthed at her last port, with no error; it
+also bills her berth there from her last settling, since it knows nothing of
+orbits.
+
 ## 1.9.0 "Great Stellated Dodecahedron" (2026-12-23)
 
 On 2026-12-23 Astra decided to release 1.9.0 that night and, as it was the day

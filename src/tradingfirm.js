@@ -997,6 +997,11 @@
     if (rec.trade) return 'the ' + rec.name + ' already trades for ' + ((contractFor(G, rec) || {}).firmShort || 'a firm');
     if (rec.order) return 'the ' + rec.name + ' is under way';
     if (rec.work) return 'the ' + rec.name + ' is working ' + rec.work.siteName + ' — recall her first';
+    /* A firm takes a hull off a clamp, and one order at a time (wing.js,
+     * 2026-12-23). */
+    if (rec.follow) return 'the ' + rec.name + ' is following you — tell her to hold first';
+    if (rec.orbit) return 'the ' + rec.name + ' is ' + (rec.orbit.off ? 'lying off ' : 'in orbit about ') +
+                          rec.orbit.name + ' — order her to a port first';
     var here = rec.star || (G.here && G.here.id);
     if (here !== starId) return 'the ' + rec.name + ' is at ' + (rec.portName || 'another port') + ', ' +
                                 (rec.starName || 'another star') + ' — she has to be in this system';

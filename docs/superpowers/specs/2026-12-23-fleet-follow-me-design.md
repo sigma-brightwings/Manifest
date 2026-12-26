@@ -1,0 +1,537 @@
+# Follow me — a fleet ship that flies and fights beside you — design
+
+Date: 2026-12-23. Status: **approved by Astra on 2026-12-23 ("Approve Follow me design").
+Nothing is built yet; each stage gets its own plan.** A fresh
+reader checked it as a builder would on 2026-12-23; the five gaps they found are closed below
+(sections 1, 2, 3a, 4 and 8) or are in the list of calls for Astra.
+
+This is the first of the fleet orders Astra asked for on 2026-12-21 ("we want to be able to
+issue orders to our fleet ships without being onboard"). The others she named (Hire crew,
+Upgrade, Trade best route, Go to orbit around a body, Land at X,Y and mine) are separate
+designs and are not here.
+
+## What Astra asked for, in her words
+
+- 2026-12-21: "Create a few macros for fleet commands, like "Hire crew" "Upgrade" "Trade
+  (requires a market analyzer) - best route" and "Follow me"".
+- 2026-12-23: "they should fly beside you, and either above, behind or alongside, flying in
+  formation that the ship attempts to keep, regardless of pilot maneuvering, but if that ship
+  isn't already in system, first the FTL radio is used to call up the follower ship, and if
+  it's at another port a star over, it must perform a slipspace jump. That means it should
+  delay a little bit."
+- "The "Fleet" tab on the F5 menu should allow you to send an FTL radio message and have the
+  ship come to you, but not if it will get stranded along the way; in that case, it must plan
+  a route to get to my position when I send the FTL radio message, but with a stop for
+  refuel/repair along the way if jump fuel is too low to perform the jump in on my position."
+- "Under the "Fleet" tab, there should be a frame called "Formations" - there are a few to
+  choose from but basically you can tell it how far off the ship to maintain distance so we
+  don't have any kersploded ships because of a slipspace aperture opening amidships."
+- On fighting: "fight beside me if the ship has equal or better weapons aboard to use.
+  Missile launch logic should follow the logic of the type of seeker head the missile will
+  use, so we don't have ships firing their whole load of SARH missiles thinking that its
+  trying to defeat some kind of countermeasure like flares or chaff; etc."
+
+- 2026-12-23, on three calls put to her. On racks: "missile racks go with the ship, not the
+  pilot. Missile count can be swapped". On losing a ship: "unless the attacker also blows up
+  their escape pod too, then everyone aboard is KIA. This is not considered your fault, but
+  they are your crew and not being able to save them should hit the player emotionally to
+  some extent." On police and hunters emptying a rack: "36 seconds of just missile after
+  missile is both a waste of missiles and not how pilots actually fight, and then it just
+  becomes a war of attrition over whose countermeasures last out the longest. That's why we
+  added different missile types."
+
+## Why
+
+My reading, for Astra to correct: she wants a fleet that is with her, not a list of hulls
+parked somewhere. A ship she has bought, fitted and crewed should be able to come when called,
+keep station on her wing, and be worth what was spent on it when a fight starts. The fit has
+to matter, or buying a better gun for a second ship means nothing.
+
+## Goals
+
+1. From the F5 Fleet tab, tell an owned ship to follow, and tell it to stop.
+2. A follower near you is a real ship: it steers into a slot beside you with its own thrust,
+   lags when you manoeuvre hard, and catches up.
+3. A follower elsewhere comes to you: across the system on the timetable, across the stars by
+   slipspace, and never by a route that leaves it out of fuel.
+4. A follower's arrival never opens an aperture inside or against another hull.
+5. A follower fights beside you when its weapons are a match for what is attacking, with the
+   guns and missiles actually fitted to it.
+6. Any ship that launches a missile decides to launch from what that missile's seeker can and
+   cannot do.
+
+## Non-goals
+
+- The other fleet orders (hire, upgrade, trade, orbit, land and mine).
+- Fleet ships fighting on their own account when you are not there.
+- Wing commands beyond Follow and Hold ("attack my target", "cover me", "go home").
+- Formations for NPC flights.
+- A seeker read-out on the HUD for your own or incoming missiles.
+
+## Anti-goals: these would make it a failure even if it worked
+
+- A follower that is welded to its slot and turns with you like a decal.
+- A follower that strands itself, or silently fails to come, with no reason given.
+- A follower whose fit does not change how it fights.
+- Followers that eat the frame budget, or stop time warp, just by being there.
+- A save that an older build cannot read, or a save version bump.
+
+## Constraints (from CLAUDE.md and PLAN.md)
+
+- Seed determinism. Nothing here draws a new random number for the world; routes and
+  timetables are closed-form from the clock. Combat rolls use the streams combat already uses.
+- "Anything far away should still be moving": a follower in transit is a record on a clock,
+  and what it has done by the time you look is computed, not simulated.
+- "Additive changes, and do not bump the save version." New fields on a fleet record and on
+  the career are optional, with defaults when absent.
+- Refusals carry reasons. Every "she cannot" below names why and what would change it.
+- Measure before choosing thresholds, over 20 to 40 seeds or every hull pair as fits.
+- PLAN.md, "Later — the player commands a fleet": "Owned ships far from the player must ride
+  rails like everything else, or the frame budget goes."
+
+## What exists today (read from master at `f130962`, 1.9.0-a)
+
+- An owned ship is a record in `G.fleet` (`src/fleet.js`). It has hull id, fit, cargo, fuel,
+  reaction mass, hull points, scars, crew, port and star. It has no position.
+- Orders exist inside one system only: `Fleet.order` flies a record port to port on a
+  timetable (`planLeg`, `legTimes`), needs a pilot aboard, and charges reaction mass up front.
+  While under way it shows as a route in `sys.traffic`. "IN-SYSTEM ONLY, for now… A jump is a
+  different object" (fleet.js:409).
+- The only owned hulls that jump are those lent to a trading house (`src/tradingfirm.js`), as
+  arithmetic: one hour to depart, `Galaxy.jumpSeconds`, then an inbound leg. The firm never
+  changes `rec.fuel`. There is no route finder over more than one jump.
+- A record never refuels jump fuel or repairs at a port.
+- The F5 Fleet tab (`drawFleetTab`, src/screens.js:3767) is read-only: "Nothing here is a
+  button". **Fault:** on that tab, arrows still move the hidden inventory selection and
+  Delete or Backspace still jettisons the selected cargo (main.js:4606).
+- The FTL radio (`src/radio.js`) sends `order.goto/recall/hold/report` to your own ship. A
+  live call acts at once at any distance and has no relay requirement; she needs someone
+  aboard to answer and a pilot to obey. The set opens only on foot in the radio room
+  (Astra, 2026-12-19: no F-key opens it).
+- Live NPC ships are steered by `Sim.steerNpc`. Mode `'alongside'` holds an offset in the
+  player's own frame (`spec.slot.off`, right/up/forward), matches velocity and attitude, and
+  is used for tube docking. This is the steering to build on.
+- `Combat.liftTrader` turns a traffic route into a live spec. A lifted ship gets a fixed
+  trader gun (2 damage, 8 km, 0.9 damage a second), a class hull of 50 points for most hulls,
+  and 0.005 km/s² of thrust. Nothing of the record's fit, hull or crew reaches it, and nothing
+  that happens to it is written back. If it is killed, the record is untouched.
+- Live NPCs are frozen while you cruise, put back on their rails when you jump, and put to
+  sleep beyond 5,200 km or when you dock. Any awake NPC caps time warp at 500x.
+- Only your own ship has a visible arrival rift. It is drawn 0.4 to 3.0 hull lengths behind
+  the arriving ship and stands 1.6 hull lengths tall (`ARRIVAL_RIFT_RUN`, `ARRIVAL_RIFT_H`).
+- Missiles (`MISSILES`, src/combat.js:890): Hawk and Bootleg are infrared, Goshawk is
+  semi-active radar, Osprey is active radar, Starling is an unguided rocket. Only the
+  player's missiles have seekers. Semi-active illumination is wired to the player's ship and
+  the player's lock. Decoys and the isotope flare lure infrared rounds only. There is no chaff.
+- The only NPC missile is the police and hunter round (`POLICE_MISSILE`), which has no
+  seeker. Its launch gate is range, 18 s spacing and three rounds, with a 40 s flight, so a
+  ship can have its whole rack in the air in 36 s. No NPC can fire a missile at another NPC.
+- NPC decoys are thrown at every guided round, including radar rounds they cannot lure.
+- A fleet record does not store missile racks. Racks stay on the player when hulls change.
+- The HUD already compares firepower: `Combat.npcArmament` gives their damage a second over
+  yours, and reads "out-guns you" above 1.25, "you out-gun them" below 0.8, "even" between.
+- No NPC deliberately fights for the player today.
+- People adrift already exist (`src/outside.js`): `G.adrift` holds a record for each hand,
+  and one cast off in a rescue pod (`castAdrift`, `pod: true`) makes its own air, shows as a
+  beacon you can steer at, and is brought in by flying to it (`pickupAt`, `recover`). Nothing
+  can shoot a pod today. An `escape_pod` hull is in the hull library, unshielded by rule
+  ("a pod that could be shielded would be a pod somebody argued about shooting"), and not
+  yet flown by anything.
+
+## Approaches
+
+**A. A real ship built from her record (chosen).** Near you she is a live spec made from the
+record: its hull points, its thrust, its fitted guns and racks, its crew's gunnery. She steers
+with `'alongside'`-style slot keeping. What happens to her is written back. Far from you she
+is a record on a clock. Largest build; the only one in which the fit matters and the
+formation is flown.
+
+**B. Formation now, stock weapons.** Use `liftTrader` as it is. Quick, but she carries the
+0.9 damage-a-second trader gun whatever is fitted, so "equal or better weapons aboard" could
+never be true. Rejected for that.
+
+**C. A ship on rails beside you.** Position computed from yours in closed form, as rail
+escorts do (`escortState`). Cheap and exact, but she is welded to the slot, which Astra's
+"attempts to keep" rules out, and a fight would be numbers. Rejected.
+
+Astra was shown these on 2026-12-23 with A recommended, and approved the design built on A.
+
+## The design
+
+### 1. Who can follow, and the order
+
+- Any owned ship that is yours to command: not a partner's ship, not lent to a trading house,
+  not on a work loop. A ship already on a port-to-port order can be told to follow; the old
+  order is dropped when the new one is accepted.
+- She needs a pilot aboard and someone to answer the set, as orders do now. Arrears refuse
+  it, as they refuse orders now. (Every hull has a radio room since 2026-12-19, so there is
+  no "no set fitted" refusal to write.)
+- The order is stored on the record as `rec.follow = { t0 }` and stands until you send Hold.
+  It is saved. A record without the field is not following. The formation is not on the
+  record: it belongs to the career (section 2).
+- At most **three** live followers at once (my number, to be confirmed by measuring the
+  frame cost of one, two and three beside the player in a busy system). A fourth is refused:
+  "Three ships are on your wing already".
+
+### 2. The Fleet tab
+
+The tab becomes a page you can act on. Up and Down select a ship. **Enter** sends Follow me
+and **Backspace or Delete** sends Hold; each is also a click. The selected ship's report is
+shown under her, so it needs no key. While the tab is open its keys are its own, which also
+ends the hidden-jettison fault. The page keeps its present lines for each ship and adds, for
+the selected one, what Follow me would do before you send it.
+
+*Corrected while planning stage 1 (2026-12-23):* the first draft put Follow me, Hold and
+Report on F, H and R. Those are thruster keys, and Astra's standing rule is that F "must
+reach the ship from every screen". The mock below still shows the first draft's letters.
+
+```
+FLEET                                         FORMATIONS
+> Kestrel   Sump     Orysh Highport, 4.7 ly   ( ) Astern
+    route  Orysh > Mirven, 1 jump             (o) Abeam, starboard
+    fuel   14 of 20 t, enough                 ( ) Abeam, port
+    cost   0 cr      arrives in 1 d 9 h       ( ) Above
+    [F] Follow me   [H] Hold   [R] Report     ( ) Echelon
+  Mule      Heavy Tug  on your wing, abeam    keep off  [ 2.0 km ]   least 0.8
+```
+
+- **Radio rule.** Astra's 2026-12-19 rule stays for typed calls and mail: those are still
+  sent only from the set in the radio room. The Fleet tab sends the fixed fleet orders and
+  nothing else. This narrows the earlier rule and is here because she asked for it by name.
+- The same orders are added to the radio's own phrase lists (`order.follow`, and `order.hold`
+  given its first real effect), so a typed "follow me" at the set does the same thing.
+- **Formations frame.** Five to choose from: Astern, Abeam starboard, Abeam port, Above,
+  Echelon (astern and to one side). One distance, "keep off", applies to the formation. It
+  cannot be set below the least safe distance in section 6, and the frame shows that least.
+  The choice is per career (`G.formation = { id, keepKm }`), saved, and is the one place it
+  is stored. It applies to every follower, and changing it moves ships already on your wing.
+  Several followers take successive places outward along the formation, one keep-off apart,
+  in the order they joined. If a hull joins whose least safe distance is above the keep-off,
+  the keep-off is raised to her least for the whole formation, and the frame says so.
+
+### 3. On your wing: a live ship from the record
+
+- When a following record is in your system and within waking range, she is lifted into a
+  live spec built from the record: hull points from `rec.hullHp` against the hull's own
+  maximum, thrust from the hull table and her all-up mass, shield from her fit, guns and
+  racks from her fit (section 7), gunnery from her crew.
+- She steers by the `'alongside'` rule generalised to a formation slot: aim at the slot in
+  your ship's frame, match your velocity, close at a speed she can brake from, match your
+  attitude once close. She is limited by her own thrust, so a hard turn or burn leaves her
+  behind and she works back. If she is more than a set distance out of place for more than a
+  set time the tab reads "falling behind" (both to be measured against each hull's thrust).
+- **Cruise.** When you engage cruise she engages with you and is carried in her slot until
+  you drop out. Ships of yours that are out of place when you engage come along from where
+  they are and close up afterwards. A follower with a failed drive cannot cruise: you are
+  told before you leave her ("Kestrel cannot cruise: drive damaged"), and she follows on the
+  timetable.
+- **Time warp.** A follower does not count toward the 500x cap that other awake ships apply.
+  Above a warp at which steering would be unstable she is held in her slot.
+- **Docking and landing.** When you dock she berths at the same port if it has a berth for
+  her hull, and otherwise holds a parking orbit off it. When you land on a surface she holds
+  orbit above. She lifts and rejoins when you leave. Berth fees are the port's usual ones.
+- **Your weapons and her.** Your guns, turret, missiles and rockets do not fuse on or damage
+  your own followers. This is deliberate: Astra's concern is ships lost by accident.
+- **Reaction mass.** Formation flying does not burn her reaction mass in this design. Jump
+  fuel is real (section 5). Charging thrust in formation is left out until someone misses it.
+- **Writing back.** Hull points, scars, shield state, ammunition and racks go back to the
+  record whenever she stops being live: you dock, she falls asleep, you jump, the game saves.
+- **Saving.** A save made with followers on your wing loads with them in their slots.
+
+### 3a. Where she is when she is not on your wing
+
+A record has a port and no position, and legs are planned from one body to another. A
+follower spends time at neither a berth nor your side, so the record gains one state:
+
+- **`rec.orbit`** names a body in her star (a world, a moon or a port) that she is in orbit
+  about. It is set whenever she stops being live away from a berth. Legs are planned from it
+  exactly as they are planned from a port. (First drafted as `rec.follow.at`; moved off
+  `follow` while planning stage 1, because Hold clears `follow` and she is still in orbit.)
+- **`rec.port` always names a real port**: the last one she lay at. An older build reads her
+  as berthed there. That is wrong by a leg and harms nothing, and it keeps the save readable.
+- **You pull away from her** (she falls asleep beyond waking range): she takes up orbit about
+  the world nearest where she was, then comes after you as section 4.
+- **You jump away before stages 4 and 5 are built:** she waits in orbit about the world
+  nearest where you left. The order stands; the tab reads "waiting at Mirven IV: she cannot
+  follow a jump yet". She rejoins when you come back.
+- **Hold**, sent to a ship on your wing: she takes up orbit about the nearest world and stays.
+  Sent to a ship on a leg or in a jump: she finishes it and stays at its end. Hold clears
+  `rec.follow`; she can then be ordered to a port in the usual way.
+
+### 4. Coming from elsewhere in the same system
+
+- She leaves on a timetable leg whose length is the distance to **where you were when the
+  message was sent**. Reaction mass is charged as an order charges it now.
+- **The leg ends at you, not at a port.** When her clock closes the leg and you are still in
+  the system, she is lifted at waking range from you, on the side she came from, with her
+  velocity matched to yours, and steers in to her slot. (Hunters already arrive this way,
+  2,500 km off.) You may be in deep space or a high orbit; it makes no difference. She is
+  never a live ship far from you.
+- If she passes within waking range of you on the way she is lifted there.
+- If you have left the system she takes up orbit as section 3a and plans again. The order
+  stands until Hold.
+- She is a route in the traffic list throughout, as an ordered ship is today.
+
+### 5. Coming across the stars: the route and the fuel
+
+- A record that jumps **burns its own jump fuel**. The cost is `Galaxy.jumpPlan` for a
+  ship-shaped view of the record (hull, fit, cargo, fuel on board), so her drive class and
+  her load count exactly as yours do.
+- **Route finder (new, `Fleet.routeTo`).** Stars are nodes. A jump is an edge when she could
+  make it on a full tank and may enter the star (transponder, as `barredFrom`). The route is
+  the one that arrives soonest, by Dijkstra over jump time plus time spent at stops. It is
+  closed-form and has no random draw. She will not take a jump that would arrive dirty.
+- **Stops.** She needs a stop wherever the fuel aboard will not cover the next jump. A stop
+  is a star with a port that sells hydrogen. She fills to what the rest of the route needs,
+  at that port's price, from your account. **Repair:** at a stop with a yard she also repairs
+  if her hull is below 60 % or her drive is damaged, at the yard's price (60 % is a first
+  number). A stop costs the inbound leg to the port, one hour alongside, and the leg out.
+- **Before you send**, the tab shows the route, each stop, the fuel, the estimated cost and
+  the arrival time. `F` sends it as shown.
+- **Refusals, each with its reason:** no drive core fitted; no pilot; nobody aboard to
+  answer; no route even with stops ("no port with fuel within her reach: she makes 6.1 ly on
+  a full tank and the nearest is 7.4"); a barred star on every route; your account cannot
+  cover the first stop.
+- **Money runs out on the way.** She never starts a leg she cannot finish. If your account
+  cannot cover a stop when she gets there, she waits at that port and a letter says why and
+  what she needs. She goes on when it can be paid.
+- **Time.** A jump takes her what it would take you: `Slip.hoursPerLy` for her mass, plus an
+  hour to leave. Mirven to Orysh, 4.69 ly, is about a day and a half of game time. This is
+  the "delay a little bit"; time warp passes it. In transit the tab reads "in slipspace,
+  Orysh > Mirven, arrives in 1 d 9 h". The transit is stored as `rec.transit` (legs with
+  start times) and closed by `Fleet.tick` on the clock, so it runs whatever you are doing.
+- **Where she is aimed.** The star you were at when the message was sent. If you have gone
+  when she arrives she plans again from there, as in section 4.
+
+### 6. Arrival, and the aperture
+
+- If you are in the system when she arrives, and awake to see it, she comes out of slipspace
+  the way you do: a blue rift opens, she comes through braking on her shield, and she closes
+  to her slot. This is the first rift for a ship that is not yours, drawn by the same code
+  given a position and a ship.
+- **Where it opens.** On the far side of her slot from the formation, at the keep-off
+  distance or more from every hull on your wing and from you. Never nearer than the **least
+  safe distance**: the reach of her rift (it trails up to 3.0 of her hull lengths behind her
+  and stands 1.6 tall) plus the largest hull in the formation, with a margin. The least is
+  computed per arriving hull and to be checked over every hull pair before the margin is
+  fixed. The Formations frame will not accept a keep-off below it.
+- If you are elsewhere in the system she arrives on the usual arrival orbit as a record and
+  comes to you as in section 4.
+- No damage rule between an aperture and a ship is added. The rule here is that it cannot
+  happen.
+
+### 7. Following through your own jumps (last stage)
+
+- The jump page lists your followers and what each will do: "Kestrel follows" or "Mule
+  cannot: 3 t short. She will route by Orysh and arrive in 2 d 4 h".
+- A follower who can make the jump leaves when you do and arrives after you: never before
+  your own brake has finished, and later if her mass makes her jump slower. Her rift follows
+  section 6.
+- One who cannot uses the route finder of section 5.
+
+### 8. Fighting beside you
+
+Astra: "fight beside me if the ship has equal or better weapons aboard to use."
+
+- **Her weapons are her fit.** A live follower fires the guns fitted to her record
+  (`Combat.fittedList`), each with its own damage, rate and range, with her crew's gunnery.
+  Mining lasers do not count as weapons.
+- **When a fight starts.** A fight starts when a ship is attacking you, or when you fire on a
+  ship you have locked. She never starts one.
+- **"Equal or better" (confirmed by Astra, 2026-12-23: "Against the attacker").** Measured against the ship she
+  would be fighting, with the comparison the HUD already makes for you: their damage a second
+  over hers. At "even" or better for her (the ratio at or under 1.25) she fights. If she is
+  out-gunned she **stands clear**: she opens to a set distance off the fight and holds there,
+  and rejoins when it is over. The tab says which and why: "fighting" or "standing clear:
+  out-gunned by the Navy cutter". Against several attackers she is compared with the one she
+  would engage. The other reading, "equal or better than **your** ship's", was put to Astra
+  and not chosen.
+- **Racks count.** The HUD's comparison adds up guns only. From stage 3 her loaded racks
+  count in hers, or a ship armed mainly with missiles would always stand clear. How a rack is
+  weighed against a gun is to be measured.
+- **Passengers.** A follower carrying passengers stands clear of every fight.
+- **Whom she engages.** The ship that last hit you; failing that, the hostile ship you have
+  locked.
+- **The law.** She does not fire on lawful police unless you already have. What she does is
+  yours: a crime she commits is booked to you, and a bounty she earns is paid to you.
+- **Taking damage.** Other ships can target her as they target any ship. Below 40 % hull she
+  breaks off and stands clear (the figure pirates use now).
+- **Losing her (Astra's ruling, 2026-12-23).** If she is destroyed the ship, her cargo, her
+  fit and anything in her craft bay are gone and the record is removed. Everyone aboard
+  takes to the pod.
+- **The pod.** One pod for the ship, a real object where she died, carrying her crew and
+  passengers by name. It is the existing rescue pod of `outside.js` (a beacon, its own air,
+  brought in by flying to it), made into something that can be hit: it flies the
+  `escape_pod` hull, has a few hull points and no shield. It calls on the radio once: who it
+  is and how many are aboard.
+- **"Unless the attacker also blows up their escape pod".** The ship that killed her may
+  turn on the pod. *My calls on how:* only attackers who came to kill do it (hunters, the
+  syndicate, a faction at war with you); pirates want cargo and the law wants an arrest, so
+  neither fires on a pod. Whether a given attacker does is drawn from the combat stream, not
+  certain. It takes them a set time to come about and line up, to be measured so that a
+  player who acts has a real chance.
+- **Saving them.** Kill or drive off the attacker, draw its fire, or reach the pod and bring
+  it in. Crew brought aboard are yours still and ride with you to the next port. A pod
+  nobody shoots and nobody collects is picked up by a tender and landed at the nearest
+  port; those crew are paid to that day and wait there on the hiring list.
+- **If the pod is destroyed, everyone aboard is killed in action.** "This is not considered
+  your fault": no crime, no loss of standing, nothing against your record. The kill is
+  booked to the ship that did it, and a passenger contract aboard ends without the penalty
+  for failing one.
+- **It should be felt.** Astra: "they are your crew and not being able to save them should
+  hit the player emotionally to some extent." *My proposals:* the pod's last call comes over
+  the radio as it is fired on. The journal names each person lost, with how long they had
+  served and where they signed on. The career keeps a roll of the lost (`G.lost`, additive)
+  that the Fleet tab can show. The ship that did it is remembered by name, so meeting it
+  again means something.
+- Shots and kills by a follower are attributed to her, so nothing is booked twice.
+
+### 9. Missiles by seeker
+
+Astra: "Missile launch logic should follow the logic of the type of seeker head the missile
+will use."
+
+- **Racks live on the ship (confirmed by Astra, 2026-12-23: "missile racks go with the
+  ship, not the pilot").** A record gains `rec.racks`. When you change hulls the racks stay
+  with the hull they are fitted to. Today they follow you; this changes that, and a career
+  saved before the change keeps its racks on the ship you are flying.
+- **"Missile count can be swapped."** *My reading:* the launchers belong to the hull, and the
+  rounds in them can be moved between two ships of yours lying at the same port, into racks
+  that take that round, from the ordnance page and at no charge.
+- **Any ship can launch a table missile at any ship.** A round knows who fired it. Damage,
+  crime and credit go to the firer, where today every missile hit is booked to the player.
+- **Illumination belongs to the launcher.** A semi-active round needs **its own launcher**
+  to hold the target within 60° of the nose with a lock. For your rounds that is you, as now.
+- **One launch rule for every launcher**, a single function that answers fire or hold, with
+  the reason, from the seeker of the round on the rail:
+
+| Seeker | Fires when | Holds when |
+|---|---|---|
+| Any | target inside the round's real reach at this closing speed; inside the launch cone | target already disabled or surrendered; a round already in the air that will do |
+| Infrared (Hawk, Bootleg) | no round of hers in flight at this target | the last one was lured by a decoy and that decoy still burns; a flare is burning by the target. She waits it out, or uses a radar round if she has one |
+| Semi-active (Goshawk) | she can hold the target in her cone for the flight; none of hers in flight (one illuminator, one round) | she is turning away, standing clear, or the last round is unresolved. A miss is from lost illumination or being out-turned, never a decoy, so a miss is not answered with a salvo |
+| Active (Osprey) | no more than two in flight at this target | the target is one a cheaper round or guns will finish |
+| Rocket (Starling) | close, with little crossing rate | any ship of yours or you lies near the line: a rocket fuses on whatever hull it passes |
+
+  The numbers in "real reach", "launch cone", "close" and "near the line" are to be measured,
+  not chosen.
+- **Police and hunters use the same rule.** Their round gets a seeker (infrared, so that your
+  decoys and flare still work against it as they do now) and goes through the same function.
+  They can no longer put a rack in the air in 36 s. **This changes how the law fights.**
+  Confirmed by Astra, 2026-12-23: a rack emptied in 36 s is "a waste of missiles and not how
+  pilots actually fight", and it turns a fight into "a war of attrition over whose
+  countermeasures last out the longest".
+- **NPC decoys** are thrown only at rounds a decoy can lure.
+
+## Stages
+
+Each stage is its own plan and leaves the game playable.
+
+1. **On your wing.** Fleet tab you can act on (and the jettison fault), the Formations frame,
+   a live ship from the record, slot keeping, cruise, warp, docking, write-back, saving. For
+   a ship already near you.
+2. **Fights beside you**, with guns: fit weapons, the comparison, standing clear, damage,
+   loss, the pod and what becomes of her people.
+3. **Missiles by seeker:** racks on records, swapping rounds between ships, ship-to-ship
+   missiles, the launch rule, police on the same rule.
+4. **Called from afar:** across the system, then across the stars with the route, the fuel,
+   the stops and the arrival rift.
+5. **Follows your jumps.**
+
+## My calls, for Astra to check
+
+Each is a decision she did not make. Any can be changed before or after it is built.
+
+1. Approach A.
+2. The Fleet tab may send fleet orders; typed calls and mail stay in the radio room.
+3. Five formations, one keep-off distance for the whole formation, chosen per career.
+4. At most three followers on your wing.
+5. A follower is carried with you in cruise and is held in her slot at high warp.
+6. When you dock she berths with you or parks; when you land she holds orbit.
+7. Your own weapons cannot hurt your followers.
+8. Formation flying costs no reaction mass. Jump fuel is real.
+9. Fuel and repairs on the way are paid from your account; she waits if you cannot pay.
+10. She repairs on the way below 60 % hull or with a damaged drive.
+11. The order stands until Hold: if you have moved on she plans again.
+12. "Equal or better" is measured against the attacker (Astra's, 2026-12-23). That the line
+    is the HUD's "even" or better is still my call.
+13. She does not fire on the law unless you have. Her crimes and bounties are yours.
+14. She breaks off below 40 % hull. (That a destroyed ship is gone, and what becomes of her
+    people, is Astra's ruling; see 22 to 24 for the parts of it that are mine.)
+15. Racks stay with the hull they are fitted to: **Astra's, 2026-12-23.** That rounds are
+    swapped between two of your ships at the same port is my reading of "missile count can
+    be swapped".
+16. Police and hunters follow the same launch rule: **Astra's, 2026-12-23.** That their
+    round becomes infrared is still my call.
+17. Off your wing and off a berth she is "in orbit about" a named body; `rec.port` stays her
+    last real port so older builds can read the save.
+18. A leg to you ends at you: she appears at waking range and flies in, as hunters do.
+19. Hold makes her stay where she is, or where her current leg ends.
+20. Loaded racks count in the comparison from stage 3. A ship with passengers never fights.
+21. Crew you bring in from the pod stay yours. Crew a tender lands are paid and wait on the
+    hiring list at that port.
+22. Only attackers who came to kill fire on a pod (hunters, the syndicate, a faction at
+    war), not pirates or the law; whether one does is a draw, and it takes them time.
+23. When a pod is lost, a passenger contract aboard ends without the usual penalty.
+24. How the loss is felt: the pod's last call, the journal naming each person, a roll of the
+    lost in the career, and the killer remembered by name.
+
+The three calls that were hard to take back (a destroyed ship is gone, racks stay with the
+hull, the law on the launch rule) were put to Astra and answered on 2026-12-23. Stage 1
+does not depend on them.
+
+## Left to the builder
+
+- The names and shapes of new functions and fields beyond those named here.
+- How the rift code is given a ship that is not `G.ship`.
+- Every measured number: the least safe distance and its margin, "falling behind", the
+  stand-clear distance, the launch rule's reach, cone and line figures, and the three-ship cap.
+- Where the tab's extra lines go at small window sizes; text must not overlap (the existing
+  overlap test applies).
+- Tests: each stage with play tests under `test/headless-boot.js` and rule tests a ship at a
+  time, in the existing groups.
+
+## Stage 1 as built (2026-12-23)
+
+Stage 1 is on branch `follow-me-stage-1`. Where building it changed or
+sharpened something above, this is what it does. The plan is
+`docs/superpowers/plans/2026-12-23-follow-me-stage-1-on-your-wing.md`.
+
+- **Orbit radius (3a).** About a world: its radius plus the smaller of half a radius plus
+  50 km and 1,000 km. Off a port: 50 km plus one and a half of its radii. The first figure
+  written (1.5 R + 50) put a waiting ship outside waking range at a big world.
+- **Rent (3a).** Waived only while she is off a berth (flying, or in orbit). A ship that is
+  following but still on her clamp pays as before.
+- **Lifting (3).** From a berth she lifts once you are more than 1 km clear of the port's
+  hull, and comes out 200 m off its hull on your side.
+- **Docking (3a).** She flies in and berths when she reaches the port; she is not put there
+  the frame you dock. An XL hull at a port that takes none lies off that port, rather than
+  orbiting the port's world.
+- **Closing speed (3).** Whatever she can still brake from (the hunter law's
+  `sqrt(2 a d 0.8)`), with no fixed cap. The 1.5 km/s cap first written could not make up
+  the thousands of km a burn leaves between you.
+- **Falling behind (2, 3).** Out of place by more than twice the distance of her own slot
+  (never under 1 km) for more than 5 s. Measured: your own half turn puts her twice her
+  slot's distance out, so anything nearer would flag her for your turn. A Capital behind a
+  Talon is flagged about 38 s into a full burn, not the 30 s first asked for.
+- **Time warp (3).** Above 5 s of game time a frame she is held in her slot (measured:
+  25 s steps put a Talon 6.8 km out of a 2 km slot).
+- **Damage (8).** Until stage 2 nothing damages her, another ship's fire included. A stray
+  hit otherwise ran the whole of an NPC's answer on her, and at no hull left a wreck of a
+  ship still in the fleet.
+- **Her channel (2).** On F4 a ship on your wing has two rows, "Raise the bridge" and "Hold
+  here", in place of the rows for a stranger.
+- **One thing found and left:** on the Fleet tab in flight the arrow keys also turn your
+  ship, as on every F5 list. Left and Right for the formation are therefore a small yaw as
+  well. A different pair of keys, or stopping the arrows from steering while a list is open,
+  is Astra's call.
+
+## Later ideas, not in this design
+
+- **The aperture as a weapon (Astra, 2026-12-23):** "put that one down as a possible weapon
+  idea for the late game. It'd be like telefragging". Opening a slipspace aperture inside
+  another ship on purpose. Section 6 is the rule that prevents it by accident; a weapon would
+  be the deliberate breaking of that rule, late in the game. Its nearest relative in PLAN.md
+  is the relativistic kill missile under "the hunt for Wren's drive".
+- Wing commands: attack my target, cover me, go home.
+- Followers that hold a formation on each other when you are not there.

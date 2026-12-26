@@ -1460,7 +1460,11 @@
     var Fleet = global.Fleet;
     if (!Fleet || !rec || !m) return 'no such ship';
     if (rec.order) return 'she is under way';
-    if (!port || rec.port !== port.id) return 'you have to be on the same clamp as her';
+    /* ...and she has to be ON it: a ship on your wing or in orbit still
+     * names her last port (Fleet.offBerth, 2026-12-23). */
+    if (!port || rec.port !== port.id || (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec))) {
+      return 'you have to be on the same clamp as her';
+    }
     if (rec.star && G.here && rec.star !== G.here.id) return 'she is at another star';
     if (m.carrier === rec.id) return 'already aboard her';
     if (m.carrier) return 'aboard another of your ships';
@@ -1530,7 +1534,11 @@
     var Sim = global.Sim, Combat = global.Combat;
     if (!rec || !m || m.carrier !== rec.id) return 'not aboard her';
     if (rec.order) return 'she is under way';
-    if (!port || rec.port !== port.id) return 'you have to be on the same clamp as her';
+    /* ...and she has to be ON it: a ship on your wing or in orbit still
+     * names her last port (Fleet.offBerth, 2026-12-23). */
+    if (!port || rec.port !== port.id || (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec))) {
+      return 'you have to be on the same clamp as her';
+    }
     if (m.type === 'passage') {
       var seats = Combat ? Combat.seatsFree(G.ship) : 0;
       if ((m.souls || 0) > seats) return 'needs ' + m.souls + ' berths, you have ' + seats + ' free';
@@ -1918,6 +1926,31 @@
     return { pay: pay, standing: standing, text: text };
   }
 
+  /* THE PASSENGERS WHO WERE IN THE HULL YOU LOST (2026-12-23, wing.js: the
+   * pod boards a ship of yours). A contract with no `carrier` rides in
+   * G.ship, and once you step into the ship that took your pod G.ship is
+   * HER, with her own passengers. Left alone, the dead ship's passage was
+   * settled at its port out of her people: it PAID, took her three off,
+   * and then her own contract failed for want of them. People are not
+   * tonnes. So before you board, every such passage fails here, by the
+   * words and the cost a dock gives one whose people did not arrive.
+   * Freight is left: the debt stands and any tonnes of the kind will
+   * settle it, as they would have in the free Talon. */
+  function lostWithHull(G, hooks) {
+    var list = G.missions || [], n = 0;
+    for (var i = list.length - 1; i >= 0; i--) {
+      var m = list[i];
+      if (!m || m.carrier || m.type !== 'passage' || m.choiceVoid) continue;
+      bumpStanding(G, m.faction, -STANDING_LOSS * 2);
+      (G.doneMissions = G.doneMissions || {})[m.id] = true;
+      list.splice(i, 1);
+      jot(G, 'mission', 'Passage failed: ' + (m.souls || 0) + ' of ' + (m.souls || 0) + ' were lost with the ship');
+      if (hooks && hooks.say) hooks.say('PASSAGE FAILED — ' + (m.souls || 0) + ' of ' + (m.souls || 0) + ' were lost with the ship. No fee.', 8);
+      n++;
+    }
+    return n;
+  }
+
   function update(G, t, hooks) {
     var list = G.missions || [];
     for (var i = list.length - 1; i >= 0; i--) {
@@ -2241,7 +2274,7 @@
     passageRefusal: passageRefusal, passageCut: passageCut,
     licenceRefusal: licenceRefusal,
     passengersUnderFire: passengersUnderFire, passengersWalkOff: passengersWalkOff,
-    completeAtDock: completeAtDock, update: update,
+    completeAtDock: completeAtDock, update: update, lostWithHull: lostWithHull,
     standing: standing,
     patronage: patronage,
     dawdle: dawdle, LATE_FROM: LATE_FROM,

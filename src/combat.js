@@ -5136,6 +5136,16 @@
    * crime, the captain's memory - is skipped, and the victim answers HER
    * attacker rather than you (aggression.js). */
   function damageNpc(sys, G, spec, dmg, t, hooks, delivery, from, by) {
+    /* NOTHING HURTS A SHIP ON YOUR OWN WING YET (wing.js, 2026-12-23).
+     * Stage 1 of Follow me has her fly beside you and no more. Your own
+     * fire (no `by`: a gun, a missile, a rocket, a torpedo's blast) passes
+     * her by, and so does another ship's (`by`): nobody aims at her, and
+     * a stray hit would otherwise run the whole of an NPC's answer on her
+     * (aggression.js onNpcHit turns her to chase the one who fired; at no
+     * hull, killNpc leaves a wreck and loot of a ship that is still a
+     * record in your fleet). How she is hit, fights and is lost is stage
+     * 2, with Astra's rulings on it: the crew's pod, and who is to blame. */
+    if (spec && spec.follower) return 0;
     if (by) return damageNpcBy(sys, G, spec, dmg, t, hooks, delivery, from, by);
     npcHull(spec);
     npcShield(spec);
@@ -6269,6 +6279,12 @@
       var s = ships[i];
       if (victim && (s.id === victim.id || (s.spec && s.spec === victim))) continue;
       if (s.kind === 'pirate') continue;                // pirates don't call the police
+      /* Nor do your own ships (2026-12-23). A ship on your wing is in this
+       * list like any other, and far from everything she was the ONLY
+       * candidate: dumping 5 AU out read "ILLEGAL DUMPING reported by
+       * Kestrel", and a crime offered to buy your own ship's silence. Kind
+       * 'fleet' is hers and that of a ship of yours flying a port order. */
+      if (s.kind === 'fleet') continue;
       if (V.dist(s.pos, scene) < WITNESS_RANGE) return s;
     }
     for (var j = 0; j < sys.bodies.length; j++) {
@@ -8180,6 +8196,9 @@
     for (var i = 0; i < ships.length; i++) {
       var s = ships[i];
       if (s.route && s.route.suppressed) continue;
+      /* A ship on your own wing is not something your guns stop at: the
+       * shot goes by her to what it was aimed at (wing.js, 2026-12-23). */
+      if (s.spec && s.spec.follower) continue;
       var d = V.dist(s.pos, G.ship.pos);
       if (d < range) out.push({ state: s, range: d });
     }
@@ -8719,7 +8738,9 @@
     var patrols = sys.patrols || [];
     for (var i = 0; i < patrols.length; i++) {
       var sp = patrols[i];
-      if (!sp.live || !sp.hostileToPlayer || sp.dead) continue;
+      /* Never one of your own (wing.js): she is not hostile today, and
+       * the turret must not be the first to learn it if that changes. */
+      if (!sp.live || !sp.hostileToPlayer || sp.dead || sp.follower) continue;
       var d = V.dist(sp.live.pos, s.pos);
       if (d < bestD) { best = sp; bestD = d; }
     }
@@ -8917,6 +8938,11 @@
           if (ships[j].id === G.navTarget.id) { target = liftTrader(sys, ships[j], t); break; }
         }
       }
+    }
+    /* A ship on your own wing is not a lock (wing.js, 2026-12-23). */
+    if (target && target.follower) {
+      if (hooks && hooks.say) hooks.say('The ' + target.name + ' is one of yours - no launch', 3);
+      return;
     }
     var m = MISSILES[s.missileId || 'hawk'] || MISSILES.hawk;
     /* A rocket needs no lock: it goes where the nose points. A lock it is
@@ -9345,7 +9371,9 @@
     var cands = [];
     if (ms.target && ms.target.live && !ms.target.dead) cands.push(ms.target);
     (sys.patrols || []).forEach(function (sp) {
-      if (sp && !sp.dead && sp.live && sp !== ms.target) cands.push(sp);
+      /* Not a ship on your own wing (wing.js): "does not know whose side
+       * anyone is on" was written when nobody was on yours. */
+      if (sp && !sp.dead && sp.live && sp !== ms.target && !sp.follower) cands.push(sp);
     });
     var left = dt, guard = 0;
     while (left > 1e-9 && guard++ < 200) {
@@ -11437,6 +11465,16 @@
     /* On a trading firm's book (tradingfirm.js): her hold is the firm's
      * money, and stepping into her would walk off with it. */
     if (rec.trade) return 'the ' + rec.name + ' is trading for a firm — stand her down at their office first';
+    /* OFF A BERTH (2026-12-23, wing.js): flying with you, or in orbit. Her
+     * record still names her last port, and it may be this one, but there
+     * is no hatch on this clamp to step through. Each says how she gets
+     * to one. */
+    var Flt = global.Fleet;
+    if (Flt && Flt.offBerth && Flt.offBerth(rec)) {
+      if (rec.follow && rec.follow.live) return 'the ' + rec.name + ' is on your wing — dock, and she berths with you';
+      return 'the ' + rec.name + ' is ' + (rec.orbit.off ? 'lying off ' : 'in orbit about ') + rec.orbit.name +
+             ' — order her to a port first';
+    }
     if (!s || !s.docked || rec.port !== s.docked ||
         (rec.star && G.here && rec.star !== G.here.id)) {
       return 'the ' + rec.name + ' is at ' + (rec.portName || 'another port') +
@@ -11505,7 +11543,17 @@
     var crew = (mode === 'keep' ? [] : (s.crew || [])).concat(rec.crew || []);
     var riders = (mode === 'keep' ? 0 : (s.passengers || 0)) + (rec.passengers || 0);
     F.remove(G, rec.id);
+    assumeHull(s, rec, cargo, crew, riders);
+    return { ok: true, mode: mode, parked: parked, credit: credit, name: rec.name, hull: h };
+  }
 
+  /* `s` BECOMES HER: hull, fit, systems, scars, name and paint from the
+   * record; hold, people and riders as the caller worked them out. Split
+   * out of takeCommand (2026-12-23) so that the pod that boards a ship on
+   * your wing (boardFromPod) makes you her captain by the same lines a
+   * step across the clamp does. */
+  function assumeHull(s, rec, cargo, crew, riders) {
+    var h = HULLS[rec.hullId];
     s.disguise = null;
     s.hullId = rec.hullId;
     s.wingsFolded = !!rec.wingsFolded; s.wingTravel = s.wingsFolded ? 1 : 0;   // as she was parked
@@ -11546,7 +11594,38 @@
     s.craftBay = rec.craftBay || null;
     syncLegacy(s);
     if (global.Sim && global.Sim.refreshShip) global.Sim.refreshShip(s);
-    return { ok: true, mode: mode, parked: parked, credit: credit, name: rec.name, hull: h };
+  }
+
+  /* THE POD BOARDS HER (Astra, 2026-12-23: "and then defend me or let me
+   * board", then "Pod boards her"). You lost your ship with one of your
+   * own on your wing: the pod goes to her and you have her, instead of
+   * the free Talon above your home world. `s` is the fresh ship object
+   * the respawn made, credits already carried over (main.js spawnShip).
+   * What was in the lost hull is lost as it always was; what is in HER is
+   * hers: hold, people, riders, the contracts she carries. `ashore` is
+   * your hands set down at an outpost, who were not in the lost hull;
+   * main.js hands them over because `s` is a new object and no longer
+   * has them. No dock rules apply (lien, arrears, clamp): this is a
+   * rescue, not a purchase or a berth. */
+  function boardFromPod(G, rec, ashore, hooks) {
+    var F = global.Fleet, s = G.ship, ml, mi;
+    /* The passages that were in the lost hull fail BEFORE hers become
+     * yours, or theirs would be settled out of her people (missions.js
+     * lostWithHull). */
+    if (global.Missions && global.Missions.lostWithHull) global.Missions.lostWithHull(G, hooks);
+    ml = G.missions || [];
+    for (mi = 0; mi < ml.length; mi++) if (ml[mi] && ml[mi].carrier === rec.id) delete ml[mi].carrier;
+    var cargo = {};
+    for (var c in (rec.cargo || {})) cargo[c] = rec.cargo[c];
+    if (F) F.remove(G, rec.id);
+    assumeHull(s, rec, cargo, (ashore || []).concat(rec.crew || []), rec.passengers || 0);
+    /* Her people are paid from HER clock, not from the moment of the
+     * rescue: the respawn set wagesTo to now, which forgave them what
+     * they were owed since she was last settled. Rent she owed a harbour
+     * (rec.arrears) IS let go: there is no clamp here to settle it at,
+     * and nothing in a ship under way to carry it. */
+    if (rec.wagesTo != null) s.wagesTo = rec.wagesTo;
+    return { name: rec.name, hull: HULLS[rec.hullId] };
   }
 
   /* ---- death ------------------------------------------------------------ */
@@ -11566,6 +11645,10 @@
      * NOT THE ONES WHO WERE NOT IN IT (2026-12-13): a hand set down at an
      * outpost is on this ship's books and a star system away from her. */
     ship.crew = (ship.crew || []).filter(function (p) { return p && p.out === 'outpost'; });
+    /* (2026-12-23: that filter had been reading an EMPTY roster since it
+     * was written. main.js makes a new ship object before it calls this,
+     * so the hand at the outpost was lost with the rest. spawnShip now
+     * carries those hands onto the new object, and this line keeps them.) */
     ship.shieldHp = 0;
     ship.heatShed = 0;
     ship.missiles = 0;
@@ -11769,7 +11852,7 @@
     outfitOver: outfitOver, floorQuote: floorQuote, addHullStandard: addHullStandard,
     commission: commission, quoteCommission: quoteCommission, buildDays: buildDays,
     orders: orders, orderEta: orderEta, deliverOrders: deliverOrders,
-    takeCommand: takeCommand, commandRefusal: commandRefusal, tradeInValue: tradeInValue,
+    takeCommand: takeCommand, boardFromPod: boardFromPod, commandRefusal: commandRefusal, tradeInValue: tradeInValue,
     BUILD_DAYS: BUILD_DAYS, BUILD_DAYS_CAPITAL: BUILD_DAYS_CAPITAL, HANDOVER_GRACE: HANDOVER_GRACE,
     defaultOrderFit: defaultOrderFit, PAINTS: PAINTS, PAINT_BY_ID: PAINT_BY_ID,
     liveryRefusal: liveryRefusal, repaintLivery: repaintLivery, LIVERY_HULLS: LIVERY_HULLS,

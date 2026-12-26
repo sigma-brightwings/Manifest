@@ -109,6 +109,19 @@ function page(tag) {
   ok('fitText leaves a line that fits alone', Sc.fitText(c, 'short', 120) === 'short');
 })();
 
+/* THE FLEET TAB WITH SHIPS ON IT (2026-12-23, wing.js). Bare, the tab is
+ * two lines and proves nothing. Here it carries what it can carry: a ship
+ * that is following (so the chosen row has her report and its action), one
+ * at another star (the long "cannot follow" reason), and a big one, with
+ * the FORMATIONS frame beside the list. Every size below walks it, docked
+ * and flying; the narrow case, where the frame goes under the list, has
+ * its own page after them. */
+var WT = require('./wing-helpers.js');
+var wKes = WT.park('talon', 'Kestrel'), wFar = WT.park('mule', 'Farthing of the Long Reach'), wLev = WT.park('leviathan', 'Leviathan');
+wFar.star = 'another-star'; wFar.starName = 'Corvane';
+global.Wing.follow(G, wKes, G.sys, G.t);
+G.fleetSel = 1;
+
 var SIZES = [[1600, 900], [1280, 720], [1100, 640]];
 var TABS = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet', 'decks'];
 var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
@@ -159,6 +172,39 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     }
   });
 });
+/* THE FLEET TAB IN A NARROW WINDOW: under 760 px of panel the FORMATIONS
+ * frame goes below the list, and the list gives up the room for it. */
+(function () {
+  function box(re) { return (H.textBoxes || []).filter(function (b) { return b.zone === 'screen' && re.test(b.s); })[0]; }
+  /* In a small ship the tab is the fleet desk (fleetdesk.js), with Follow
+   * me, Hold and the formations on its list of orders (2026-12-25). */
+  size(1280, 720); G.panel = 4; G.shipTab = 'fleet';
+  if (global.Screens.fleetAtHand()) {
+    global.FleetDesk.ui(G).col = 'orders';
+    page('1280x720 fleet tab at the console, her orders');
+    ok('at the console: Follow me is an order on the desk', !!box(/^(FOLLOW ME|HOLD)$/));
+    size(760, 640); G.panel = 4; G.shipTab = 'fleet';
+    page('760x640 fleet tab at the console, her orders');
+  }
+  /* The tab with the FORMATIONS frame is a big ship's, from her seat. */
+  var hull0 = G.ship.hullId; G.ship.hullId = 'longhaul';
+  size(1280, 720); G.panel = 4; G.shipTab = 'fleet'; G.fleetSel = 1;
+  page('1280x720 fleet tab with three ships');
+  var rowW = box(/^›$/), frW = box(/^FORMATIONS/);
+  ok('wide: the frame stands beside the list', !!rowW && !!frW && frW.x0 > rowW.x0 + 300, frW && Math.round(frW.x0) + ' px');
+  ok('wide: the chosen ship says why she cannot follow', !!box(/cannot follow: /));
+  size(760, 640); G.panel = 4; G.shipTab = 'fleet'; G.fleetSel = 1;
+  page('760x640 fleet tab with three ships');
+  var rowN = box(/^›$/), frN = box(/^FORMATIONS/), lastRow = (H.textBoxes || []).filter(function (b) {
+    return b.zone === 'screen' && /LEVIATHAN|KESTREL|FARTHING/.test(b.s);
+  }).sort(function (a, b) { return b.y0 - a.y0; })[0];
+  ok('narrow: the frame is under the list', !!rowN && !!frN && Math.abs(frN.x0 - rowN.x0) < 40 && frN.y0 > lastRow.y1,
+     frN && Math.round(frN.y0) + ' under ' + Math.round(lastRow.y1));
+  G.fleetSel = 0;
+  page('760x640 fleet tab, the following ship chosen');
+  ok('narrow: her action line is drawn', !!box(/BACKSPACE\s+Hold/));
+  G.ship.hullId = hull0;
+})();
 console.log('  (' + pages + ' pages, ' + drawn + ' pieces of text)');
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
