@@ -273,6 +273,8 @@
     }
   }
 
+  /* "the Slipstream", and not "the The Splinter": raiders' names have it. */
+  function theName(h) { return /^the /i.test(h.name || '') ? h.name : 'the ' + h.name; }
   /* Docked with her on the arms: the harbour takes her. */
   function handIn(G, hooks) {
     var s = G.ship, st = s.arms, h = st && st.held;
@@ -289,8 +291,8 @@
     st.held = null; st.want = 0; s.armLoad = 0;
     if (global.Sim && global.Sim.refreshShip) global.Sim.refreshShip(s);
     var line = yours
-      ? (port ? port.name : 'The harbour') + ' takes the ' + h.name + ' in. Nobody pays salvage on a ship they watched you shoot.'
-      : (port ? port.name : 'The harbour') + ' takes the ' + h.name + ' off your arms - salvage, ' + pay + ' cr';
+      ? (port ? port.name : 'The harbour') + ' takes ' + theName(h) + ' in. Nobody pays salvage on a ship they watched you shoot.'
+      : (port ? port.name : 'The harbour') + ' takes ' + theName(h) + ' off your arms - salvage, ' + pay + ' cr';
     say(hooks, line, 8);
     if (hooks && hooks.ledger) hooks.ledger(line, 'salvage');
     if (hooks && hooks.sound && pay) hooks.sound('pay');
