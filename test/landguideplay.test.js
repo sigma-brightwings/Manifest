@@ -106,6 +106,10 @@ const REF = 'REF ' + port.name.toUpperCase(), att = said0.filter(function (x) { 
 check('level over the deck reads level', /^PITCH 0\.\d°   ROLL 0\.\d°/.test(att) && att.indexOf(REF) > 0, att);
 check('her speed is the guide\'s, and says it is the deck\'s', !!shown && Math.abs(num(said0) - shown.pace * 1000) < 0.11 && said0.indexOf('M DECK') >= 0, num(said0) + ' beside ' + (shown && (shown.pace * 1000).toFixed(1)) + ' m/s');
 check('and her climb', !!shown && said0.indexOf((shown.down * 1000).toFixed(1) + ' m/s') >= 0, shown && (shown.down * 1000).toFixed(1) + ' m/s');
+levelly(0, -0.0006); frame();
+check('the last metres are flown slower than a metre a second, and that is not standing still', glass().indexOf('NOT MOVING') < 0 && num(glass()) > 0.4, num(glass()) + ' m/s');
+levelly(0, 0); frame();
+check('standing still is', glass().indexOf('NOT MOVING') >= 0, num(glass()) + ' m/s');
 check('one REF on the glass, the station', said0.filter(function (x) { return /REF /.test(x) && x.indexOf(REF) < 0; }).length === 0 && said0.some(function (x) { return x === REF; }), said0.filter(function (x) { return /REF /.test(x); }).join(' | '));
 /* THE STATION'S NAME ON THE GLASS. It was there twice in one frame, with an
  * arrow to each side: the home pointer's was right, and the docking target's

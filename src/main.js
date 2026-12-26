@@ -22066,7 +22066,9 @@
       /* Facing into or against the way you are going, in words, under the
        * attitude line where the eye already is. Against the same body as
        * the speed box and the markers. */
-      var facing = Render.facingInfo(G.ship.fwd, way.dir, way.speed);
+      /* Over a deck it is moving as soon as the speed beside it reads 0.1: the
+       * last metres of a landing are flown slower than a metre a second. */
+      var facing = Render.facingInfo(G.ship.fwd, way.dir, way.speed, deck && way.dir !== fr.prograde ? 0.00005 : 0);
       if (deck && way.dir === fr.prograde && fr.body) facing.ref = fr.body.name.toUpperCase();
       Render.drawFacingCue(ctx, w, h, facing, hv / 2 + 66, hg.cx);
     }
