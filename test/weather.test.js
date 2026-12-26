@@ -651,7 +651,7 @@ console.log('--- vapour off a hull ---');
   check('from the seat it is on the glass, without the glow blur', /ctx\.shadowBlur = 0;/.test(cv));
   check('and under the instruments, with the weather',
         msrc.indexOf('drawCanopyVapour(ctx, cam, w, h);') > 0 &&
-        msrc.indexOf('drawCanopyVapour(ctx, cam, w, h);') < msrc.indexOf('Render.drawAttitudeLadder(ctx, cam, G.ship, attitudeUp(lv)'));
+        msrc.indexOf('drawCanopyVapour(ctx, cam, w, h);') < msrc.indexOf('Render.drawAttitudeLadder(ctx, cam, G.ship, upRef'));
   check('the sheet is drawn on her hull from outside', /Render\.drawVapourSheet\(ctx, cam, G\.ship, Sim\.hullBox\(G\.ship\)/.test(msrc));
 })();
 

@@ -16543,8 +16543,10 @@
    * measured from whichever of prograde and retrograde is nearer, because
    * that is the one you are trying to hold. Pure, so it is testable. */
   var FACING_LOCK = 10;                 // degrees: "on" prograde/retrograde
-  function facingInfo(fwd, prograde, speedKms) {
-    if (!prograde || !(speedKms > 0.001)) return { mode: 'still', deg: 0 };
+  /* `still`: slower than this she is not going anywhere, a metre a second
+   * unless told otherwise. */
+  function facingInfo(fwd, prograde, speedKms, still) {
+    if (!prograde || !(speedKms > (still || 0.001))) return { mode: 'still', deg: 0 };
     var c = Math.max(-1, Math.min(1, V.dot(fwd, prograde)));
     var off = Math.acos(c) * 180 / Math.PI;      // 0 = nose on prograde
     if (off <= 90) return { mode: 'pro', deg: off, locked: off <= FACING_LOCK };
@@ -16563,7 +16565,7 @@
     if (info.mode === 'still') { label = 'NOT MOVING'; col = 'rgba(180,205,235,0.8)'; }
     else {
       label = (info.mode === 'pro' ? 'PROGRADE ' : 'RETROGRADE ') +
-              (info.locked && info.deg < 0.5 ? '' : Math.round(info.deg) + '° OFF');
+              (info.locked && info.deg < 0.5 ? '' : Math.round(info.deg) + '° OFF') + (info.ref ? '   REF ' + info.ref : '');
       col = info.locked ? VEL_INK : '#cfe8ff';
     }
     var font = 'bold 13px ui-monospace, monospace';

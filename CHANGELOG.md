@@ -40,6 +40,60 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-25, a landing guide for docking by hand)
+
+Astra's design: a HUD element for manual docking, with a target area to put the
+ship down on, a marker that shows an overshoot, and whether the bottom of the
+hull is parallel with the floor.
+
+- **The landing guide.** It comes up beside the glass once a station has
+  cleared you and you are within 4 km of the green outline, in the cockpit and
+  from outside, and stays until you are down on it and the clamps or the lift
+  have you. It is off while the auto-dock flies, back the moment you interrupt
+  it, and off on your way out.
+  - **From above,** with your nose up the screen: the area to set down on, your
+    own hull to the same scale, and a diamond. Solid, it is where you will come
+    down if you touch nothing, from 20 seconds out; green, that is inside the
+    outline. Hollow, you are not on your way down, and it only looks five
+    seconds ahead. NOSE is how far you are turned from the way the outline
+    points, with the way to turn.
+  - **From the side and from behind:** the bottom of your hull against the
+    deck, in degrees, with an arrow at the end that has to come up. It is the
+    station's deck, not the planet's horizon.
+  - **Height** of your lowest corner over the outline, and how fast it is
+    closing; your speed over the deck, and what it would cost the hull.
+  - **One line** says what to do first: TOO FAST, UNDER THE DECK, OVERSHOOT,
+    GEAR UP, NOT LEVEL, TURN HER NOSE, SHORT, GO DOWN TO LAND, FLY TO THE MARK
+    or ON THE MARK. Each has its own shape as well as its color, and a way
+    to go is an arrow.
+  - The diamond is on the deck itself too, through the windscreen.
+- **ON THE MARK means the landing counts.** You are coming down, and will touch
+  inside the outline, at 20 m/s or under with the gear down. It is not said
+  while you climb, hover or are under the deck. The clamps take a ship within 20
+  degrees of level and facing anywhere; the guide asks for 5 degrees of level
+  and 15 of nose. It changes none of those rules.
+- **The glass reads against the deck while the guide is up:** ladder, heading,
+  speed, height, climb and the prograde marker, marked DECK or with the
+  station's name after REF. Against the planet they read PITCH -90 and
+  2.67 km/s for a level ship doing five metres a second. The console's own
+  figures stay the orbit's, under the world's name.
+- **No pointer to a station over its own deck,** where its middle is not where
+  you are going.
+- **Stations only.** A ground port takes a ship over from 2.5 km out, so there
+  is no last stretch there to fly.
+- **Where it stands:** clear of every instrument at 1920 x 1080 and
+  1600 x 900 in every hull. At 1280 x 720 a Heavy Tug's hold and guns panel
+  gives way to it. World and ship names keep off it.
+- **Tests:** `test/landguide.test.js`, at 18 station designs with a small, a
+  medium and two large hulls: 432 landings flown on from ON THE MARK, 143 of
+  them from more than five seconds up, all inside the outline, all taken once
+  she is down and not before, none charged; and the states that must not be
+  called good.
+  `test/landguideplay.test.js`: when it is up, that the glass agrees with it,
+  where it stands in every cockpit, a landing flown on it, and an auto-dock
+  interrupted on the way in and landed by hand.
+- **Saves:** unaffected.
+
 ### Fixed (2026-12-26, cockpit names and arrows)
 
 - **Arrows to things behind you point the right way.** The cockpit's arrow to a

@@ -13280,7 +13280,7 @@
     portBasis: portBasis,
     insideShaft: insideShaft,
     berthState: berthState,
-    berthCapture: berthCapture, clampState: clampState,
+    berthCapture: berthCapture, clampState: clampState, DECK_TOUCH_KM: DECK_TOUCH_KM,
     airlockState: airlockState,
     stationDoorState: stationDoorState,
     checkStationImpact: checkStationImpact, checkHullImpact: checkHullImpact,
