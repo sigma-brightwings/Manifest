@@ -10041,6 +10041,11 @@
         : shipFrameThrust(mag, active, ht && ht.keys);
     }
 
+    if ((ht ? ht.level <= G.fine : G.keys['shift']) && global.StationBurn && V.len(acc) > StationBurn.RULE.limit) {
+      var most = StationBurn.limitFor(G.ship, G.sys, G.t);
+      if (V.len(acc) > most) acc = V.scale(acc, most / V.len(acc));
+    }
+
     /* Everything below distinguishes PILOT input from computer input, and
      * `manual` is that line. Flight assist is applied further down, after
      * the autopilots have decided whether a human is flying — the first
@@ -12351,6 +12356,17 @@
        * which is only the doorway - and drawing that compartment alone
        * would draw the doorway and leave her in the dark. */
       if (typeof b === 'number' && b >= 0 && Render.berthStandIn && Render.berthStandIn(model, b)) return null;
+      /* ON FOOT IN SOMEBODY ELSE'S BERTH (2026-12-26). The eye is not where
+       * the ship is: ridden to another berth by its lift, the walker stood
+       * on a lit stand with the hull's own compartment drawn, a hall away,
+       * and black where the walls round them should be. The whole hull is
+       * drawn there, as it is anywhere the ship's compartment is not the
+       * answer. */
+      var wp = G.walk && !G.walk.ship ? G.walk.plan : null;
+      if (wp && wp.bays && wp.portId === port.id) {
+        var bv = bayView(wp);
+        if (bv.world && bv.k !== b) return null;
+      }
       return (typeof b === 'number' && b >= 0) ? b : null;
     }
     var basis = Sim.portBasis(port, G.sys, G.t);
@@ -32420,6 +32436,7 @@
   G.barSkyFrame = barSkyFrame;
   G.barViewWorld = barViewWorld;
   G.bayView = bayView;
+  G.shipSection = shipSection;
   G.bayFloorOk = bayFloorOk;
   G.berthRoster = berthRoster;
   G.syncBerths = syncBerths;
