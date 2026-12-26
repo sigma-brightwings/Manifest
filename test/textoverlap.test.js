@@ -125,6 +125,14 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
          * tabs of its own. */
         if (tab === 'status' && state === 'docked') YARD.forEach(function (yt) { G.yardTab = yt; page(tag + ' ' + tab + ' yard-' + yt); });
         else page(tag + ' ' + tab);
+        /* Writing in the notes puts three more buttons and a longer line of
+         * keys on the page (2026-12-25). */
+        if (tab === 'notes') {
+          G.notes = 'one line\n\nand another'; Sc.beginNotes();
+          Sc.editKey({ key: 'a', ctrlKey: true });
+          page(tag + ' notes, writing');
+          Sc.stopNotes(); G.notes = '';
+        }
       });
       else page(tag);
     }

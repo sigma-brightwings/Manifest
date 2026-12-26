@@ -49,6 +49,11 @@ files.forEach(function (f) {
 check('no script opens a socket, a beacon or a peer connection', !outs.length, outs.join('; '));
 check('only the station loader asks for files', String(askers) === 'ports.js', askers.join(', '));
 check('no script writes text into the page as HTML', !sinks.length, sinks.join('; '));
+/* The game has a clipboard of its own (src/clipboard.js, 2026-12-25). The
+ * developer's panel may put its link on the computer's; nothing reads it. */
+var clips = files.filter(function (f) { return /navigator\s*\.\s*clipboard|execCommand|clipboardData/.test(read('src/' + f).replace(/\/\*[\s\S]*?\*\//g, '')); });
+check('no script but the developer\'s panel touches the computer\'s clipboard', String(clips) === 'devharness.js', clips.join(', '));
+check('and that one only writes to it', !/clipboard\s*\.\s*read/.test(read('src/devharness.js')));
 check('the reader model may not be downloaded', /env\.allowRemoteModels = false/.test(read('src/embedder.js')));
 
 /* ---- the desktop shell ---- */

@@ -229,7 +229,7 @@
     G.designer.naming = { text: G.designer.plan.name === 'untitled' ? '' : G.designer.plan.name, thenSave: !!thenSave };
     say(G, 'type a name, Enter to keep it, Escape to leave it');
   }
-  function namingKey(G, k) {
+  function namingKey(G, k, e) {
     var nm = G.designer.naming;
     if (k === 'Escape') { G.designer.naming = null; say(G, 'name unchanged'); return true; }
     if (k === 'Enter') {
@@ -238,8 +238,9 @@
       if (nm.thenSave) save(G);
       return true;
     }
-    if (k === 'Backspace') { nm.text = nm.text.slice(0, -1); return true; }
-    if (k.length === 1 && nm.text.length < 48) nm.text += k;
+    /* The game's own copy and paste, as every typed line has (clipboard.js). */
+    global.GameClip.fieldKey(nm, 'text', e || { key: k }, { max: 48 });
+    if (nm.clipSay) say(G, nm.clipSay);
     return true;
   }
   function save(G) {
@@ -472,7 +473,7 @@
   function key(G, k, e) {
     var d = G.designer;
     if (!d) return false;
-    if (d.naming) return namingKey(G, k);
+    if (d.naming) return namingKey(G, k, e);
     var shift = e && e.shiftKey;
     if (k === 'r' || k === 'R') rotate(G);
     else if (k === 'Delete' || k === 'Backspace') del(G);
@@ -775,6 +776,11 @@
       var ny = H - FOOT - 96;
       ctx.fillStyle = '#10213a'; ctx.fillRect(x + 6, ny - 18, SIDE - 12, 28);
       ctx.strokeStyle = '#ffb347'; ctx.strokeRect(x + 6.5, ny - 17.5, SIDE - 13, 27);
+      if (global.GameClip.picked(d.naming, 'text')) {
+        ctx.font = '13px monospace';
+        ctx.fillStyle = '#2f6275';
+        ctx.fillRect(X + ctx.measureText('name: ').width - 2, ny - 13, ctx.measureText(d.naming.text).width + 4, 18);
+      }
       text(ctx, 'name: ' + d.naming.text + '_', X, ny, '#ffb347', '13px monospace');
     }
     if (!d.msg) return;
