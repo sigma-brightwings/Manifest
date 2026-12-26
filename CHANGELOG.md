@@ -83,6 +83,22 @@ you in your seat with nobody alongside.
 `src/tube.js` holds the tube and knows nothing of ships, so a station can run
 one out to a ship at a berth with no air in it.
 
+### Fixed (2026-12-25, a star seen through the cockpit filters)
+
+Astra decided the canopy's glare must not hide what a filter shows.
+
+- **Close to a star, every cockpit filter now shows the star.** The white haze
+  a bright star puts on the canopy was drawn over the filter, and near the
+  inner worlds it covered the star. It is off while a filter is on, and so are
+  the flash of a flare and the amber of a photochromic canopy, which recoloured
+  the picture. Plain sight has all three, as before.
+- **The filter's own glow is round the star, not on it.** Once the star is big
+  enough to have a face, its glow is a halo outside the edge, so spots, flares
+  and active regions show across the whole disc. A star too far off to be more
+  than a point still shines as one.
+
+**Saves:** nothing changes in them.
+
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
 Astra named this release 1.9.1, not 1.9.0, because changes went in after
