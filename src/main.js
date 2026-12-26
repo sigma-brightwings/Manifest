@@ -2106,7 +2106,7 @@
       if (grain) {
         say('MICROMETEOROID STRIKE  —  ' + grain.name.toUpperCase() + ' ' + Math.round(grain.to * 100) + '%' +
             (grain.id === 'lifesupport' && SS.emergency(s)
-              ? '  ·  LIFE SUPPORT FAILING  —  any port will take you in' : '') +
+              ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : '') +
             '  ·  no shield up to stop it', 8);
         if (global.Journal) global.Journal.add(G, 'travel', 'Micrometeoroid strike: ' + grain.name.toLowerCase() +
                                                 ' down to ' + Math.round(grain.to * 100) + '%');
@@ -2325,7 +2325,7 @@
       var hit = out.hits[h];
       say('RADIATION UPSET  —  ' + hit.name.toUpperCase() + ' ' + Math.round(hit.to * 100) + '%' +
           (hit.id === 'lifesupport' && global.ShipSystems && ShipSystems.emergency(s)
-            ? '  ·  LIFE SUPPORT FAILING  —  any port will take you in' : ''), 6);
+            ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : ''), 6);
       systemsChanged(hit);
     }
     if (out.crossed) {
@@ -4130,6 +4130,7 @@
            * toward the thing you have locked — so they live on one key. */
           if (e.shiftKey) { startAutoMode('match'); break; }
           if (G.ship.docked) { say('Already docked — U to undock', 2); break; }
+          if (Sim.arrivalActive(G.ship) && !G.ship.arrival.reverse) { stopRideIn(); break; }
           /* Prefer the navigation lock, falling back to the camera focus.
            * Having to Tab the camera onto a station before you could dock
            * with it conflated two unrelated things: where you are looking
@@ -4376,11 +4377,11 @@
           } else if (Sim.arrivalActive(G.ship)) {
             /* U ON THE WAY OUT ASKS TO TAKE OVER (2026-12-24). Astra's design:
              * the player can release the ship from the rail once the elevator
-             * has carried her up. On the way out only: on the way
-             * in there is nowhere to let go that is not somebody's lift. */
+             * has carried her up. On the way in it is T's
+             * question, up to the green outline (stopRideIn). */
             var lets = Sim.railFreeIn(G.ship, G.sys, G.t), rp = G.sys.byId[G.ship.arrival.port];
             if (lets === null) {
-              say(G.ship.arrival.reverse ? 'Autopilot has her until she is out' : 'Autopilot has her until she is in her berth', 3);
+              if (!G.ship.arrival.reverse) stopRideIn(); else say('Autopilot has her until she is out', 3);
               break;
             }
             G.ship.arrival.free = !G.ship.arrival.free;
@@ -5863,6 +5864,27 @@
     G.autodock = null;
     G.ship.thrust = V.zero();
     if (why) say('Auto-dock ' + why, 3);
+  }
+
+  /* T, WHILE THE PORT IS BRINGING HER IN (2026-12-26). It said "cancelled"
+   * and she was flown on to her berth. Now she is stopped where she can be
+   * and handed over (Sim.stopArrival), with the outline still lit and the
+   * clamps waiting for her to set down on it; and where she cannot be, the
+   * words say that the autopilot still has her, and why. */
+  function stopRideIn() {
+    var w = Sim.stopArrival(G.ship, G.sys, G.t);
+    if (!w) return;
+    if (w.ok) {
+      G.autodock = null;
+      G.handSaid = null;
+      say('Auto-dock off. Stopping her' + (w.wait > 1 ? ': she is yours in ' + Math.ceil(w.wait) + ' s' : ''), 4);
+      if (!w.already) HOOKS.sound('click');
+      return;
+    }
+    say(w.why === 'lift' ? 'Too late to stop: she is past the green outline, and the autopilot has her until she is in her berth'
+      : w.why === 'down' ? 'Too late to stop: she is down on the green outline, and the station has her'
+      : w.why === 'mark' ? 'Auto-dock stays on until she is in her berth: she has no clearance here, so there is no outline for her to land on'
+      : 'Auto-dock stays on until she is in her berth', 5);
   }
 
   /* THE AUTOPILOT'S HAIL (Astra, 2026-11-02). 'go', 'hold' or 'refused'.
@@ -8907,7 +8929,7 @@
       Combat.requestLaunch(G, port, HOOKS);
       return;
     }
-    if (Combat.isCleared(G, port)) {
+    if (Combat.isCleared(G, port) && !Combat.dockRefusal(G, port)) {
       say(port.name + ': "You are already cleared. Come on in."', 4);
       return;
     }
@@ -8979,11 +9001,21 @@
 
     var ports = G.sys.ports || [];
     var inside = Sim.insideStation ? Sim.insideStation(G.ship.pos, G.sys, G.t) : null;
+    /* WHAT A PORT NO LONGER MEANS, IT TAKES BACK, before anything new is
+     * offered. Told so inside its own hall she has to be able to leave: the
+     * doors run off the clearance, and would shut in front of her. So she is
+     * marked as on her way out (`departed`), which holds them open until she
+     * is through, as it does for any ship that has let go of a berth. */
+    var had = inside && Combat.isCleared(G, inside) ? Sim.landingMark(G.ship, inside) : null;
+    if (Combat.withdrawClearances(G, HOOKS).indexOf(inside) >= 0) {
+      G.ship.departed = { port: inside.id, berth: had ? had.at : 0 };
+    }
     for (var i = 0; i < ports.length; i++) {
       var p = ports[i];
       if (!p || !p.docking) continue;
       if (Combat.isCleared(G, p)) continue;
       var st = Sim.dockingStatus(G.ship, p, G.sys, G.t);
+      if (p.surface) turnedAwayAt(p, st.range);
       if (st.range > autoClearanceRange(p)) continue;
       /* ON APPROACH, which is what the range is standing in for. Without
        * this a ship that has just launched — a kilometre out, uncleared
@@ -9017,6 +9049,37 @@
        * form off the traffic timetable, so a port that says it is full is
        * not making it up. */
       Combat.autoClearance(G, p, HOOKS, Sim.berthStatus(p, G.sys, G.t, G.ship));
+    }
+  }
+
+  /* A PAD THAT WILL NOT TAKE HER DOWN (2026-12-26). A pad catches whatever
+   * comes over it (Sim.padCapture), and a ship the port has just refused was
+   * caught like any other: carried down to a berth she does not fit, or into
+   * a port shut to everyone, and booked as a fugitive for it.
+   *
+   * To the pad she is a ship that has just left it (`departed`): it does not
+   * catch her, it is still something to stand on (Sim.padReturn) rather than
+   * a hole to fall down, and she may lift off again. It lasts until she flies
+   * clear, as it does for a launch, or until the port would have her. Said
+   * once she is over the pad, because a pad that does nothing reads as a
+   * broken one. */
+  function turnedAwayAt(p, range) {
+    var s = G.ship, d = s.departed;
+    if (s.landed || s.arrival || s.padHold || range > Math.max(p.dockCaptureRadius * 3, p.radius || 0)) return;
+    var no = Combat.padRefusal(G, p), here = !!d && d.port === p.id;
+    if (!no) { if (here && d.refused) s.departed = null; return; }
+    if (!here) {
+      var b = Sim.assignBerth(s, p), top = Sim.shipArrivalPose(s, p, G.sys, G.t, b, 0), gb = Sim.groundBasis(p, G.sys, G.t);
+      d = s.departed = { port: p.id, berth: b, surface: true, refused: true };
+      if (top && gb) {
+        var h = V.sub(top.pos, gb.entrance.pos);
+        d.pad = Sim.padSpotOf(s, p, G.sys, G.t, b, { e: V.dot(h, gb.east), n: V.dot(h, gb.north), u: V.dot(h, gb.up) });
+      }
+    }
+    if (d.refused && !d.told && range < p.dockCaptureRadius) {
+      d.told = true;
+      say(p.name + ': "The pad stays shut." — ' + no.text, 8);
+      HOOKS.sound('warn');
     }
   }
 
@@ -9137,6 +9200,21 @@
     say(r.folded ? 'Wings FOLDING' : 'Wings OPENING', 3);
   }
 
+  /* STOW HER WINGS WHEN PARKED, OR NOT (2026-12-25): F5's button beside
+   * the fold. Hers, not the game's (Sim.toggleWingStow). Switching it off
+   * on a hull too wide for a Carrier's berth with her wings open says so,
+   * since such a berth then leaves her at the station's own bay. */
+  function toggleWingStow() {
+    var r = Sim.toggleWingStow ? Sim.toggleWingStow(G.ship) : { ok: false, why: '' };
+    if (!r.ok) { say(r.why, 5); return; }
+    if (global.Sound) global.Sound.fx('click');
+    if (r.stow) { say('Parked, she stows her wings', 4); return; }
+    var R = global.Render, SD = global.ShipDeck, st = R && R.berthMesh ? R.berthMesh(G.ship.hullId, true) : null;
+    var wide = st && SD && SD.STOW_W && st.size.w > SD.STOW_W + 0.5;
+    say('Parked, she keeps her wings as you leave them' +
+        (wide ? '  \u2014  except on a Carrier\'s berth, which is too narrow for them open: there she folds them' : ''), 6);
+  }
+
   /* Landing gear.
    *
    * Refused while docked or landed for the obvious reason: the gear is
@@ -9156,6 +9234,11 @@
      * her back down to the berth she left. Sim.abortTransfer says where
      * it applies; everywhere else the gear is the gear. */
     if (!s.docked && Sim.abortTransfer) {
+      /* Stood on a pad that will not have her, there is no berth to go back
+       * to. On the car it already has her, and brings her down. */
+      var padOf = !s.arrival && s.landed && s.landedAt && s.landedAt.pad ? G.sys.byId[s.landedAt.pad] : null;
+      var noPad = padOf ? Combat.padRefusal(G, padOf) : null;
+      if (noPad) { say(padOf.name + ' will not take you down: ' + noPad.text, 6); HOOKS.sound('warn'); return; }
       var back = Sim.abortTransfer(s, G.sys, G.t);
       if (back) {
         /* The permissions, settled so arriving is not an offence: the
@@ -10357,6 +10440,14 @@
       G.t += G.lastDtSim;
       G.warpIndex = 0;
       G.arrivalPose = Sim.stepArrival(G.ship, G.sys, G.t);
+      /* STOPPED, AND HERS (stopRideIn). */
+      if (G.ship.rideStopped) {
+        var stopPort = G.sys.byId[G.ship.rideStopped.port], stopMark = stopPort && handFlownIn(stopPort);
+        delete G.ship.rideStopped;
+        G.arrivalPose = null;
+        if (stopMark) { G.dockTarget = stopPort; sayHandFlown(stopPort, stopMark); }
+        HOOKS.sound('undock');
+      }
       /* The moment it could let go, said once (railFreeAt), to a pilot who
        * has not already asked for it and is not being let go anyway. */
       if (G.ship.arrival && G.ship.arrival.reverse && !G.ship.arrival.toPad && !G.ship.arrival.free) {
@@ -10680,6 +10771,8 @@
         }
       }
 
+      sayDeckRest();
+
       offerClearanceNearby();
       nagUncleared();
 
@@ -10740,7 +10833,7 @@
                      ? Weather.report(G.dockTarget, G.sys, G.t) : null;
               say(G.dockTarget.name + ': ' + (G.dockTarget.surface
                     ? '"Cleared to the pad. Hold for the lift."'
-                    : '"Cleared in. Hold station, we have you."') +
+                    : '"Cleared in. Hold station, we have you."' + (Sim.landingMark(G.ship, G.dockTarget) ? '   T: take over and land her yourself' : '')) +
                   (cw && !cw.airless ? '   ' + Weather.describe(cw) : ''), 6);
             } else {
               Sim.dockShip(G.ship, G.dockTarget, G.sys, G.t);
@@ -11803,7 +11896,22 @@
     if (was && was.key === port.id + '|' + mark.berth && G.t >= was.at && G.t - was.at < 600) return;
     G.handSaid = { key: port.id + '|' + mark.berth, at: G.t };
     say(port.name + ': "She is yours to fly in. Land on the green outline' +
-        (mark.lift ? ' and the lift has you from there."' : '."') + '   T: have us bring her in', 8);
+        (mark.lift ? ' and the lift has you from there."' : '."') +
+        /* Not from in here: the autopilot is refused inside the doors. */
+        (Sim.insideStation(G.ship.pos, G.sys, G.t) ? '' : '   T: have us bring her in'), 8);
+  }
+
+  /* DOWN, AND THE CLAMPS STILL OPEN (2026-12-26, Sim.deckRest): she is on the
+   * deck and it is not the outline, or she is lying on a corner. Said once each
+   * time she comes down, and again if she sits there. */
+  function sayDeckRest() {
+    var d = G.ship.deckRest, port = d && G.sys.byId[d.port];
+    if (!port || G.ship.docked || Math.abs(G.t - d.t) > 0.5) return;
+    var was = G.deckSaid;
+    if (was && was.why === d.why && G.t >= was.at && G.t - was.at < 12) return;
+    G.deckSaid = { why: d.why, at: G.t };
+    say(port.name + (d.why === 'tilt' ? ': "She is down on a corner. Level her out and the clamps will take her."'
+                                      : ': "You are down off the mark. Set her down on the green outline and the clamps will take her."'), 7);
   }
 
   /* The words on the green outline, once there is nothing between the eye and
@@ -17697,7 +17805,7 @@
       if (rec.port !== hereId) return;
       if (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec)) return;   // not in a bay: see hangarShips
       if (rec.star && G.here && rec.star !== G.here.id) return;
-      var stub = { hullId: rec.hullId, paint: rec.paint, wingsFolded: !!rec.wingsFolded }, park = parkOf(stub);
+      var stub = { hullId: rec.hullId, paint: rec.paint, wingsFolded: Fleet && Fleet.wingsStowed ? Fleet.wingsStowed(rec) : !!rec.wingsFolded }, park = parkOf(stub);
       var k = seat('f|' + rec.id, RNG.hashString('berth|' + rec.id) % n, park);
       out.ships.push({ id: rec.id, size: hullOf(rec.hullId).size || 'M', name: rec.name || hullOf(rec.hullId).name || 'ship',
                        berth: k, park: park, stub: stub, reg: rec.reg || (Sim.regCode ? Sim.regCode(rec.id) : null),
@@ -19982,8 +20090,8 @@
     if (al2) { al2.side = 'out'; al2.ramp = 1; al2.want = 1; }
     placeOnRamp(rampFootWorld(v));
     say(forceYielded()
-        ? 'Aboard the ' + spec.name + '  —  she struck to you; her inner door is open to you'
-        : 'You force the ' + spec.name + '\'s outer door  —  her crew are in the airlock waiting for you', 7);
+        ? 'Aboard ' + Combat.theName(spec) + '  —  she struck to you; her inner door is open to you'
+        : 'You force ' + Combat.theName(spec) + '\'s outer door  —  her crew are in the airlock waiting for you', 7);
   }
   /* Has she given in: struck when you called on her to heave to, or
    * talked, bought or frightened into standing aside (the standoff). */
@@ -21230,7 +21338,7 @@
       }
       if (it.kind === 'seat') { say('Her helm  —  her master\'s chair, not yours', 4); return; }
       if (it.kind === 'station' || it.kind === 'copilot' || it.kind === 'turret' || it.kind === 'engine') {
-        say('The ' + her + '\'s ' + (it.kind === 'turret' ? 'turret' : it.kind === 'engine' ? 'drive console' : 'console') +
+        say(Combat.TheName({ name: her }) + '\'s ' + (it.kind === 'turret' ? 'turret' : it.kind === 'engine' ? 'drive console' : 'console') +
             '  —  her crew\'s to stand, not yours', 4);
         return;
       }
@@ -22041,7 +22149,7 @@
     /* The glass is laid out against the VIEW, which ends at the icon bar
      * when the band is stowed (see draw), not against the window. */
     var hv = cam.h || h;
-    var angles = Render.drawAttitudeLadder(ctx, cam, G.ship, attitudeUp(lv), w, hv);
+    var angles = Render.drawAttitudeLadder(ctx, cam, G.ship, attitudeUp(lv), w, hv, deckTop(h));
     Render.drawFlightPathMarker(ctx, cam, fr.prograde, w, hv);
     // The bank scale is a fixed instrument on the glass ahead of you, so it
     // has no business being drawn once you have looked away from it.
@@ -22104,17 +22212,18 @@
      * lands on another name, another ship's box, a readout or a panel
      * (Render.drawHoloTargets, 2026-11-22). Queue order is priority. */
     var holoQ = Render.queueHoloTarget ? Render.queueHoloTarget : null;
-    var holo = function (pos, name, sub, color, emph) {
-      if (holoQ) holoQ(pos, name, sub, color, emph); else Render.drawHoloTarget(ctx, cam, pos, name, sub, color, w, h);
+    var holo = function (pos, name, sub, color, emph, far) {
+      if (holoQ) holoQ(pos, name, sub, color, emph, far); else Render.drawHoloTarget(ctx, cam, pos, name, sub, color, w, h);
     };
     if (nav) {
       holo(nav.pos, nav.name,
         fmtDist(nav.range) + (isFinite(nav.eta) ? '  ETA ' + fmtTime(nav.eta) : ''),
-        nav.hostile ? '#ff6b5a' : '#ffd36b');
+        nav.hostile ? '#ff6b5a' : '#ffd36b', false, fmtDist(nav.range));
     }
     if (G.dockTarget && !G.ship.docked && (!nav || nav.obj !== G.dockTarget)) {
       var tp = Sim.bodyPosition(G.dockTarget, G.sys, G.t);
-      holo(tp, G.dockTarget.name, fmtDist(V.dist(tp, G.ship.pos)), '#7dffb0');
+      var td = fmtDist(V.dist(tp, G.ship.pos));
+      holo(tp, G.dockTarget.name, td, '#7dffb0', false, td);
     }
     /* Anything awake gets boxed on the glass — a pirate in red, because
      * that is the one contact you must never have to hunt for. Hostiles
@@ -22131,7 +22240,8 @@
           hostile ? '#ff6b5a' : scan ? SCAN_AMBER : '#7dffb0', scan);
       });
     }
-    if (Render.drawHoloTargets) Render.drawHoloTargets(ctx, cam, w, h, labelHud || cockpitReadoutBoxes(w, hv, h), labelBoxes);
+    if (Render.drawHoloTargets) Render.drawHoloTargets(ctx, cam, w, h, labelHud || cockpitReadoutBoxes(w, hv, h), labelBoxes,
+      Render.glassSight(cam, shell ? cockpitShip() : null, aperture, w, h, deckTop(h)));
 
     if (centred) {
       ctx.save();
@@ -22187,6 +22297,8 @@
         }
       }
     }
+
+    if (Render.drawHoloLate) Render.drawHoloLate(ctx, cam, w, h, labelHud || cockpitReadoutBoxes(w, hv, h), labelBoxes, deckTop(h));
 
     /* Taking a hit, from inside. Half a second of red across the whole
      * cabin — the cockpit is the thing that got shot, so the flare belongs
@@ -28230,7 +28342,13 @@
       var st = spec.live;
       var rng = st ? V.dist(st.pos, G.ship.pos) : 0;
       var tt = G.ship.tether;
-      var what = spec.mode === 'attack' ? 'ATTACKING'
+      /* Lying there with no drive, and her guns still on you: one you fired
+       * on after she gave up, or one that never did. */
+      var turret = spec.disabled && Combat.shootsAtYou(spec);
+      var what = turret ? (spec.surrendered ? 'drive cut, FIRING ON YOU' : 'drive out, FIRING ON YOU')
+        : spec.mode === 'attack' ? 'ATTACKING'
+        /* Given up, or shot dead in space: neither closing nor fleeing. */
+        : spec.disabled && spec.mode !== 'alongside' ? (spec.surrendered ? 'has surrendered' : 'drive out')
         /* A trader you asked aboard (boarding.js) is not running away. */
         : spec.mode === 'alongside' ? (tt && tt.joined && tubeRig() ? 'tube ' + global.BoardTube.words(tubeRig()).state.toLowerCase() : 'coming alongside')
         /* Shaken down by a crooked cop (aggression.js, slice 4) and let go. */
@@ -28246,7 +28364,7 @@
         /* Not everything awake is an escort: the old last word was. */
         : spec.kind === 'tug' || spec.kind === 'tender' ? 'standing by'
         : spec.kind === 'merc' ? 'escorting' : 'keeping watch';
-      var col = spec.kind === 'pirate' ? '#ff8a7a' : what === 'SCANNING YOU' || what === 'HEAVE TO ORDERED' ? SCAN_AMBER : '#7dffb0';
+      var col = spec.kind === 'pirate' || turret ? '#ff8a7a' : what === 'SCANNING YOU' || what === 'HEAVE TO ORDERED' ? SCAN_AMBER : '#7dffb0';
       return [spec.name + '  (' + spec.className + ')', fmtDist(rng) + '  ' + what, col];
     });
 
@@ -29588,6 +29706,10 @@
 
   function drawStationPointer(ctx, w, h) {
     if (!G.homeStation) return;
+    /* Nor when the glass has it already as the lock or the docking target, with
+     * an arrow of its own (holoNames). */
+    var boxed = holoNames();
+    if (boxed && boxed[G.homeStation.name]) return;
     /* Not while you are docked at it (2026-10-31): from inside her hangar
      * it pointed at the station's centre, kilometres off through the
      * hangar wall, and floated over the view. You know where you are. */
@@ -31530,7 +31652,7 @@
       G: G,
       say: say, selectPanel: selectPanel, hot: hot,
       navList: navList, navTargetState: navTargetState, navMark: navMark,
-      jettison: jettison, toggleWings: toggleWings, tubeKey: tubeKey, tubeRig: tubeRig, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
+      jettison: jettison, toggleWings: toggleWings, toggleWingStow: toggleWingStow, tubeKey: tubeKey, tubeRig: tubeRig, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,

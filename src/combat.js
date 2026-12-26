@@ -4993,6 +4993,10 @@
    * schedule — thousands of kilometres away, where nobody can see it. */
   function liftTrader(sys, state, t) {
     if (!state || !state.route || state.route.dead) return null;
+    /* A patrol, a pirate or an escort is a spec already, and her `route` is
+     * only her name and id: lifting one made a second ship of her with no
+     * class, off a hull that was still flying (2026-12-26). */
+    if (state.spec) return state.spec.dead ? null : state.spec;
     // Already lifted?
     var patrols = sys.patrols || (sys.patrols = []);
     for (var i = 0; i < patrols.length; i++) {
@@ -5149,6 +5153,7 @@
     if (by) return damageNpcBy(sys, G, spec, dmg, t, hooks, delivery, from, by);
     npcHull(spec);
     npcShield(spec);
+    var justStruck = spec.surrendered && t - (spec.disabledAt || 0) < STRIKE_GRACE_S;
     var split = splitDamage(spec.shieldHp, dmg, delivery);
     spec.shieldHp -= split.shield;
     spec.hullHp -= split.hull;
@@ -5183,7 +5188,10 @@
 
     /* Being shot at is an argument everybody understands. Armed ships turn
      * and fight; unarmed ones run. Either way the crime clock starts. */
-    if (spec.kind === 'trader' || spec.cls === 'shuttle') {
+    if (justStruck) {
+      /* The shot was on its way, or the beam still on her, when she gave up:
+       * she has not stopped giving up because of it. */
+    } else if (spec.kind === 'trader' || spec.cls === 'shuttle') {
       /* A merchantman still RUNS — it is not going to win and it knows it
        * — but if it has a gun it fires while it goes. `defending` is
        * deliberately not `hostileToPlayer`: it shoots, it does not hunt,
@@ -5253,6 +5261,7 @@
    * guns if she has any, and can be boarded by force (boarding.js). */
   var DRIVE_FAIL = 0.67;
   var AFT_COS = -0.5;                  // within 60 degrees of dead astern
+  var STRIKE_GRACE_S = 5;              // s after she strikes that a hit is not firing on a beaten ship
   var SURRENDER_HULL = 0.6;            // below this much hull she weighs it up
   var NEVER_DISABLED = { capital: true, carrier: true };
 
@@ -5446,7 +5455,7 @@
       if (!(((G.ship && G.ship.credits) || 0) >= price)) return { ok: false, line: 'You do not have it.', refused: true };
       G.ship.credits -= price;
       spec.yielded = 'paid'; spec.paidOff = price;
-      jot(G, 'robbery', 'Paid the ' + spec.name + '\'s crew ' + price + ' cr to stand aside');
+      jot(G, 'robbery', 'Paid ' + theName(spec) + '\'s crew ' + price + ' cr to stand aside');
       return { ok: true, price: price, line: 'All right. ' + price + ' and we did not see a thing. Take it and go.' };
     }
     /* Leaning on her, or talking: either way you are in her lock uninvited,
@@ -5456,7 +5465,7 @@
     var r = roll01('standoff|' + how + '|' + Math.floor(t / 60), spec.id);
     if (r < odds) {
       spec.yielded = how;
-      jot(G, 'robbery', (how === 'threaten' ? 'Faced down' : 'Talked round') + ' the ' + spec.name + '\'s crew in her airlock');
+      jot(G, 'robbery', (how === 'threaten' ? 'Faced down' : 'Talked round') + ' ' + theName(spec) + '\'s crew in her airlock');
       return { ok: true, odds: odds,
                line: how === 'threaten' ? 'All right! All right. The hold is aft. Take it and get off my ship.'
                                         : 'Fine. Nobody here is paid enough to die for it. Hold is aft.' };
@@ -5465,7 +5474,7 @@
     spec.repelledUntil = t + REPEL_S;
     spec.yielded = false;
     if (isArmedNpc(spec)) { spec.hostileToPlayer = true; spec.defending = true; }
-    jot(G, 'crime', 'The ' + spec.name + '\'s crew threw you out of her airlock');
+    jot(G, 'crime', TheName(spec) + '\'s crew threw you out of her airlock');
     return { ok: false, odds: odds, thrown: true,
              line: how === 'threaten' ? 'Wrong ship. Get them out of here!' : 'Nice speech. Out you go.' };
   }
@@ -5854,7 +5863,7 @@
         if (sysHit && hooks && hooks.say) {
           hooks.say(sysHit.name.toUpperCase() + ' HIT — ' + Math.round(sysHit.to * 100) + '%' +
                     (sysHit.id === 'lifesupport' && global.ShipSystems.emergency(s)
-                      ? '  ·  LIFE SUPPORT FAILING — any port will take you in' : ''), 6);
+                      ? '  ·  LIFE SUPPORT FAILING — any port open to you will take you in' : ''), 6);
         }
         if (sysHit && hooks && hooks.systemHit) hooks.systemHit(sysHit);
       }
@@ -6603,7 +6612,7 @@
       var fac = spec.faction || 'civil', extra = lootBounty(loot);
       G.wanted = G.wanted || {};
       G.wanted[fac] = (G.wanted[fac] || 0) + extra;
-      jot(G, 'crime', 'The ' + (spec.name || 'victim') + ' reported ' + Math.round(loot) + ' cr more taken. Bounty with ' +
+      jot(G, 'crime', TheName({ name: spec.name || 'victim' }) + ' reported ' + Math.round(loot) + ' cr more taken. Bounty with ' +
           facName(G, fac) + ' now ' + Math.round(G.wanted[fac]) + ' cr');
       if (hooks && hooks.say) {
         hooks.say('CRIME REPORTED (' + (spec.name || 'the victim') + ' again) — ' + Math.round(loot) +
@@ -7071,15 +7080,21 @@
    * happened. Astra hit precisely that and reported it as a bug, which is
    * the correct thing to call it.
    *
-   * One function, and every reader of a refusal goes through it. */
+   * One function, and every reader of a refusal goes through it - the
+   * clearance included (clearanceRefusal), so a port never says a berth is
+   * yours and then keeps the door shut. `say` is the reason as the port's own
+   * controller puts it over the radio; `text` is the same thing told to the
+   * pilot by the ship. */
   function dockRefusal(G, port) {
     if (!port) return null;
     /* A station a torpedo has holed is not taking ships until it is fixed. */
     var sab = global.Mining && global.Mining.sabotaged(G, port, G.t);
     if (sab) {
+      var mend = Math.ceil((sab.until - G.t) / 86400);
       return { why: 'sabotaged', short: 'DAMAGED',
-               text: 'berths shut after a torpedo strike - ' +
-                     Math.ceil((sab.until - G.t) / 86400) + ' days to repair' };
+               text: 'berths shut after a torpedo strike - ' + mend + ' days to repair',
+               say: 'Our berths are shut after a torpedo strike, ' + mend +
+                    (mend === 1 ? ' day' : ' days') + ' to repair.' };
     }
     /* Under an order to leave, nothing here opens for you. Not a separate
      * punishment so much as the same one: "and then you leave" is not a
@@ -7088,7 +7103,8 @@
     if (G.expelled && G.here && expelledHere(G, G.here)) {
       return { why: 'expelled', short: 'ORDERED OUT',
                text: 'you are under an order to leave this system — sell or dump ' +
-                     'the tailings and every door here opens again' };
+                     'the tailings and every door here opens again',
+               say: 'You are under an order to leave this system. Sell or dump the tailings and we open again.' };
     }
     /* SHE DOES NOT FIT (2026-10-19). An XL hull — a liner, a bulk carrier,
      * a capital — ties up only where a port was built to take her: a
@@ -7098,16 +7114,18 @@
     if (hullNow && HULLS[hullNow] && HULLS[hullNow].size === 'XL' && !takesXL(port)) {
       return { why: 'toobig', short: 'TOO BIG',
                text: 'the ' + HULLS[hullNow].name + ' is too big for this port — she ties up ' +
-                     'only at shipyards, highports and fleet carriers' };
+                     'only at shipyards, highports and fleet carriers',
+               say: 'The ' + HULLS[hullNow].name + ' is too big for us. Try a shipyard, a highport or a fleet carrier.' };
     }
     /* AND AT HER TRUE SIZE (2026-10-25): a 250 m Capital or a 300 m Carrier
      * goes only where a bay is big enough to take her — measured, as every
-     * berth is (sim.js berthFitsHull). Nearly every yard and highport has
-     * one; a small highport may not. */
+     * berth is (sim.js berthFitsHull). Every yard and highport a seed deals has
+     * one (generate.js STATION_MIN, 2026-12-26); one built since may not. */
     var SimG = global.Sim;
     if (hullNow && SimG && SimG.berthFitsHull && !SimG.berthFitsHull(G.ship, port)) {
       return { why: 'toobig', short: 'TOO BIG',
-               text: 'no bay here takes the ' + HULLS[hullNow].name + ' — she wants a bigger yard or highport' };
+               text: 'no bay here takes the ' + HULLS[hullNow].name + ' — she wants a bigger yard or highport',
+               say: 'No bay here takes the ' + HULLS[hullNow].name + '. Try a bigger yard or highport.' };
     }
     if (port.faction && wantedHere(G, port.faction)) {
       var fug = G.fugitive && G.fugitive.faction === port.faction;
@@ -7123,6 +7141,20 @@
   }
 
   function dockRefused(G, port) { return !!dockRefusal(G, port); }
+
+  /* WHY A GROUND PAD WILL NOT TAKE YOU DOWN, or null when it will.
+   *
+   * The same answer as every other door's but for one case. A pad still takes
+   * a wanted pilot, and books the arrival: nobody can stop you landing on
+   * dirt, and that is the smuggler's way home. It does not take a hull that
+   * does not fit the shed, or anyone while the berths are shut or the order
+   * to leave stands. Sim.padCapture knows none of this and took them all, so
+   * a Capital was carried down into a mining bunker. */
+  function padRefusal(G, port) {
+    if (!port || !port.surface) return null;
+    var no = dockRefusal(G, port);
+    return no && no.why !== 'wanted' && no.why !== 'fugitive' ? no : null;
+  }
 
   /* Paying a bounty off costs more than the bounty — fines, lawyers, and
    * the port's cut — and can only be done somewhere that will still let you
@@ -7700,10 +7732,30 @@
    * refusal, or every wanted pilot in the game would be nagged by every
    * marker they drifted past. Same shape as dockRefusal, one line above the
    * yes/no, for the same reason — a port that answers one way in words and
-   * another in fact is the disagreement both of these exist to prevent. */
+   * another in fact is the disagreement both of these exist to prevent.
+   *
+   * SO IT ASKS THE DOOR FIRST (2026-12-26). It knew about wanted, hostile and
+   * full, and not about the rest of dockRefusal: a hull too big for the port,
+   * berths shut by a torpedo, an order to leave. A Capital, a Crawler or a
+   * Carrier was told "Cleared in, berth is yours" at most ports and then
+   * "Docking DENIED" at the door. Two refusals are this function's alone,
+   * because the clamps still take the ship and price it: hostile, and full. */
   function clearanceRefusal(G, port, berths) {
     var name = (port && port.name) || 'Port control';
     var fac = (port && port.faction) || 'civil';
+
+    var shut = dockRefusal(G, port);
+    if (shut && shut.say) {
+      /* An emergency does not make a bay bigger or mend a holed one. She is
+       * told which port will have her, which is what she needs to know. */
+      var sos = global.ShipSystems && global.ShipSystems.emergency(G.ship);
+      var alt = sos ? nearestOpenPort(G, port) : null;
+      return { granted: false, reason: shut.why, elsewhere: alt ? alt.id : null,
+               text: name + ': "' + shut.say + (sos
+                 ? (alt ? ' ' + alt.name + ' is the nearest that can take you.'
+                        : ' No port in this system can take you. Call for a rescue.')
+                 : '') + ' Clearance DENIED."' };
+    }
 
     if (wantedHere(G, fac)) {
       /* The same bounty that already closed the station doors. It now
@@ -7712,7 +7764,7 @@
       return { granted: false, reason: 'wanted',
                text: name + ': "You are wanted here. Clearance DENIED."' };
     }
-    if (((G.standing || {})[fac] || 0) <= HOSTILE_STANDING) {
+    if (hostileHere(G, fac)) {
       return { granted: false, reason: 'hostile',
                text: name + ': "We know who you are. Clearance DENIED."' };
     }
@@ -7746,6 +7798,54 @@
     return null;
   }
 
+  /* The nearest port in the system that would have her, or null: its door
+   * open to her and its people not hostile. Nearest first, so the bays that
+   * have to be measured (Sim.berthFitsHull) are as few as they can be. */
+  function nearestOpenPort(G, butNot) {
+    var Sim = global.Sim, ports = (G.sys && G.sys.ports) || [];
+    if (!Sim || !Sim.bodyPosition || !G.ship || !G.ship.pos) return null;
+    var near = ports.filter(function (p) { return p !== butNot && p.docking; })
+      .map(function (p) { return { p: p, d: V.dist(Sim.bodyPosition(p, G.sys, G.t), G.ship.pos) }; })
+      .sort(function (a, b) { return a.d - b.d; });
+    for (var i = 0; i < near.length; i++) {
+      var p = near[i].p;
+      if (!hostileHere(G, p.faction || 'civil') && !dockRefusal(G, p)) return p;
+    }
+    return null;
+  }
+
+  function hostileHere(G, fac) { return ((G.standing || {})[fac] || 0) <= HOSTILE_STANDING; }
+
+  /* CLEARANCE TAKEN BACK (2026-12-26). It does not expire on a clock, so one
+   * given this morning was still in hand after the reason for it had gone: a
+   * torpedo into that station, an order to leave, a bounty, or a Talon traded
+   * for a Capital two ports along. The port still read "cleared", held its
+   * doors open, and then refused her. So it says so, once, and why, and she
+   * is a ship without clearance again. Not the port she is berthed at or is
+   * being carried into: that one has her, and arriveAtPort settles it.
+   * Returns the ports that took it back. */
+  function withdrawClearances(G, hooks) {
+    var s = G && G.ship, by = G && G.sys && G.sys.byId, out = [];
+    if (!s || !s.cleared || !by) return out;
+    for (var k in s.cleared) {
+      var port = s.cleared[k] ? by[k] : null;
+      if (!port || s.docked === port.id || (s.arrival && s.arrival.port === port.id) ||
+          (s.padHold && s.padHold.port === port.id)) continue;
+      var no = dockRefusal(G, port);
+      if (!no) continue;
+      dropClearance(G, port);
+      out.push(port);
+      if (hooks && hooks.say) hooks.say((port.name || 'Port control') + ': "Your clearance is withdrawn." — ' + no.text, 8);
+      if (hooks && hooks.sound) hooks.sound('warn');
+    }
+    return out;
+  }
+
+  function dropClearance(G, port) {
+    delete G.ship.cleared[port.id];
+    if (G.ship.lentBay === port.id) G.ship.lentBay = null;
+  }
+
   function grantClearance(G, port, berths) {
     var k = portKey(port);
     if (!k || !G.ship) return false;
@@ -7775,6 +7875,9 @@
                 ? ': "Small berths are full. Clearance granted to the heavy bay."'
                 : ': "Clearance granted. Pad is yours."') };
     }
+
+    /* Asked again with an old yes in hand, and the answer is now no. */
+    if (!res.granted && isCleared(G, port) && dockRefusal(G, port)) dropClearance(G, port);
 
     if (hooks && hooks.say) hooks.say(res.text, 6);
     if (hooks && hooks.sound) hooks.sound(res.granted ? 'click' : 'warn');
@@ -9511,6 +9614,17 @@
    * with how fast the player is crossing its sights. Dodging is therefore
    * real — thrust hard sideways and you are measurably harder to hit — but
    * nobody is asked to dogfight the frame timer. */
+  /* Whose guns are on you, in range or not. The contacts panel asks the same
+   * question (main.js), so it never calls a ship beaten while she shoots. */
+  function shootsAtYou(sp) {
+    /* Two ways to be shooting at the player: hunting them, or being
+     * robbed by them. The second is new — a merchantman that fires
+     * while it runs. */
+    if (!sp || (!sp.hostileToPlayer && !sp.defending)) return false;
+    /* Busy with somebody else (aggression.js fires those guns). */
+    if ((sp.target || sp.defendTarget) && !sp.hostileToPlayer) return false;
+    return isArmedNpc(sp);                              // shuttles carry nothing
+  }
   function updateNpcFire(sys, G, t, dtSim, hooks) {
     var s = G.ship;
     if (s.docked || s.landed) return;
@@ -9520,13 +9634,7 @@
     for (var i = 0; i < patrols.length; i++) {
       var sp = patrols[i];
       if (!sp.live || sp.dead) continue;
-      /* Two ways to be shooting at the player: hunting them, or being
-       * robbed by them. The second is new — a merchantman that fires
-       * while it runs. */
-      if (!sp.hostileToPlayer && !sp.defending) continue;
-      /* Busy with somebody else (aggression.js fires those guns). */
-      if ((sp.target || sp.defendTarget) && !sp.hostileToPlayer) continue;
-      if (!isArmedNpc(sp)) continue;                    // shuttles carry nothing
+      if (!shootsAtYou(sp)) continue;
       /* SUBDUING, NOT KILLING (milsats.js, slice 5): a warship that ordered
        * you to heave to for questioning fires to disable - and holds fire
        * once your hull is down, keeping you at gunpoint until you stop. */
@@ -9825,7 +9933,7 @@
        * away the moment the ship sleeps — parking the emptied array here is
        * what stops "I robbed you" from being forgotten by a nap. */
       spec.manifest = man;
-      if (gave) jot(G, 'robbery', 'Made the ' + spec.name + ' dump cargo worth about ' + Math.round(cargoLoot) + ' cr');
+      if (gave) jot(G, 'robbery', 'Made ' + theName(spec) + ' dump cargo worth about ' + Math.round(cargoLoot) + ' cr');
       if (hooks && hooks.say) {
         hooks.say(gave ? spec.name + ' dumps cargo and runs — scoop it before it drifts'
                        : spec.name + ' is running empty. Nothing to take.', 5);
@@ -9864,7 +9972,7 @@
         spec.purse = 0;
         s.credits += cash;
         chargeLoot(G, sys, t, spec, cash, hooks);
-        jot(G, 'robbery', 'Took ' + cash + ' cr off the ' + spec.name);
+        jot(G, 'robbery', 'Took ' + cash + ' cr off ' + theName(spec));
         if (hooks && hooks.say) hooks.say(spec.name + ' transfers ' + cash + ' cr and runs.', 5);
       } else if (hooks && hooks.say) {
         /* Named as a second visit rather than as a refusal, because it is
@@ -11258,6 +11366,7 @@
     s.disguise = null;
     s.hullId = to.id;
     s.wingsFolded = false; s.wingTravel = 0;      // off the floor with her wings open
+    s.wingStow = true;                            // and stowing them when parked, until her pilot says otherwise
     /* THE COCKPIT YOU CHOSE (2026-11-21). Each hull comes with three
      * cockpit fits (Render.HULL_LOOKS: the HUD's colour and layout, the
      * window frame's reveal and posts), picked on the yard card when you
@@ -11556,7 +11665,11 @@
     var h = HULLS[rec.hullId];
     s.disguise = null;
     s.hullId = rec.hullId;
-    s.wingsFolded = !!rec.wingsFolded; s.wingTravel = s.wingsFolded ? 1 : 0;   // as she was parked
+    /* Fleet looked up here: this was takeCommand's body until 2026-12-23,
+     * and master's stowed-wings line (2026-12-25) was written against its F. */
+    var F = global.Fleet || {};
+    s.wingsFolded = F.wingsStowed ? F.wingsStowed(rec) : !!rec.wingsFolded; s.wingTravel = s.wingsFolded ? 1 : 0;   // as she was parked (fleet.js wingsStowed)
+    s.wingStow = rec.wingStow !== false;           // and her pilot's choice on stowing them
     s.bornId = rec.bornId || null;
     s.dryMass = h.dryMass;
     s.thrustKN = h.thrustKN;
@@ -11790,7 +11903,7 @@
     dumping: dumping,
     isCleared: isCleared,
     requestClearance: requestClearance,
-    clearanceRefusal: clearanceRefusal,
+    clearanceRefusal: clearanceRefusal, withdrawClearances: withdrawClearances, padRefusal: padRefusal,
     autoClearance: autoClearance,
     hasTransponder: hasTransponder,
     hailShip: hailShip, hailTrade: hailTrade, hailAssist: hailAssist,
@@ -11869,7 +11982,7 @@
     /* Boarding part 3 (2026-10-31): her drive, her nerve. */
     demandSurrender: demandSurrender, surrenderOdds: surrenderOdds, surrenderBase: surrenderBase, disableNpc: disableNpc,
     standoff: standoff, standoffOdds: standoffOdds, standoffPrice: standoffPrice, REPEL_S: REPEL_S,
-    pushCargo: pushCargo, tickPushes: tickPushes, PUSH_S: PUSH_S,
+    STRIKE_GRACE_S: STRIKE_GRACE_S, theName: theName, TheName: TheName, shootsAtYou: shootsAtYou, pushCargo: pushCargo, tickPushes: tickPushes, PUSH_S: PUSH_S,
     driveHit: driveHit, roll01: roll01, DRIVE_FAIL: DRIVE_FAIL, SURRENDER_RANGE_KM: SURRENDER_RANGE_KM,
     repairCost: repairCost, repair: repair, deadPanelCount: deadPanelCount, refinishCost: refinishCost,
     buyOutfit: buyOutfit, buyHull: buyHull,

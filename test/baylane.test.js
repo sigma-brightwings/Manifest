@@ -180,6 +180,9 @@ all.forEach(function (s) {
   if (!o.lane) return;
   ship.pos = V.addScaled(V.addScaled(V.addScaled(bs.pos, bs.basis.east, (o.lane.x - o.x) * r), bs.basis.north, (o.lane.y - o.y) * r), bs.basis.up, (o.lane.z - o.z) * r);
   ship.vel = V.clone(bs.vel);
+  /* Level, and down on it: the clamps wait for that (setdown.test.js). */
+  ship.fwd = bs.basis.east; ship.up = bs.basis.up; ship.right = V.scale(bs.basis.north, -1);
+  ship.pos = V.addScaled(ship.pos, bs.basis.up, -Sim.clampState(ship, p, s.sys, T).low);
   const got = Sim.berthCapture(ship, s.sys, T);
   if (!got || got.berth !== mk.at) left.push(name(s)); else took++;
 });

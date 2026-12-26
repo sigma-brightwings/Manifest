@@ -40,6 +40,173 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-25, a hull that folds her wings stows them when parked, unless her pilot says not to)
+
+Astra decided that a hull able to fold her wings stows them once she is laid
+up aboard a station or a Carrier, that this has to be a choice the pilot can
+switch, and that on a Carrier's berth too narrow for her open wings she folds
+them anyway.
+
+- The Heron Heavy Shuttle, Enforcer, Syndicate Heavy and Corsair Runner are
+  parked with their wings folded by default. A Carrier's berth used to draw
+  them folded whatever was kept, so a ship parked open could come back with
+  her wings open and no fold between. Now what is kept decides, and every
+  berth draws that.
+- F5's status page has **PARK: FOLDED** beside the fold button. Pressed, it
+  reads **PARK: AS LEFT**, and she is parked with her wings as you leave
+  them. The choice is hers: it travels with her when parked and in a save.
+- Taken back, she is as she was parked: folded until `Shift`+`Y` opens her
+  over its six seconds, or open if she was left open.
+- A Carrier's berth is 24.5 m wide, and all four are wider than that with
+  their wings open (26.5 to 40 m). Astra decided that one parked open folds
+  her wings to go on the berth, whatever the switch says, and the message
+  line says so. She is taken back folded, and `Shift`+`Y` opens her once she
+  is clear. She is never drawn through the berth's walls. Switching to PARK:
+  AS LEFT on one of them says this too.
+- A hull with fixed wings is parked exactly as before. The ship you are
+  flying is never folded for you when she docks; `Shift`+`Y` does that.
+- Files: `src/sim.js` wingStowOn, toggleWingStow; `src/fleet.js` record,
+  foldsWings, wingsStowed; `src/combat.js` takeCommand; `src/render.js`
+  berthCraft, berthMesh; `src/main.js` toggleWingStow and the hangar's
+  laid-up ships; `src/screens.js` the F5 button; `src/save.js`;
+  `test/wingfold.test.js`.
+
+**Saves:** additive. A save or a parked ship from before reads as PARK:
+FOLDED, so a ship parked with her wings open in an older save is drawn
+folded and comes back folded.
+
+### Fixed (2026-12-26, cockpit names and arrows)
+
+- **Arrows to things behind you point the right way.** The cockpit's arrow to a
+  docking target, a locked target or a ship behind you pointed to the opposite
+  side, and so did the one back to your nose when you looked behind you.
+- **Your home station is named once.** As the docking target or the locked one it
+  had two names and two arrows. The target's own stays, with the distance.
+- **A target hidden by the console has an arrow.** Low in the view, from
+  about 20 degrees below the nose, it was boxed behind the screens and the
+  flight band, where nobody could see it. Its arrow, and the one back to your
+  nose, now stand clear of the instruments too.
+- **Looking aside keeps the way to your target.** With your head turned far
+  enough for the windscreen to leave the view, a docking target, a locked target
+  and any ship boxed on the glass had nothing leading to them. The arrow, or the
+  box when they are in view, is now drawn wherever you look.
+
+**Tests:** `test/glassarrows.test.js` and `test/glassnames.test.js`.
+`test/rockwalk.test.js` times the best of ten runs, so that it no longer fails
+when other tests run beside it.
+
+**Saves:** nothing changes in them.
+
+### Fixed (2026-12-26, ships that have given up or been shot dead in space)
+
+- An armed ship you beat into giving up started shooting again if one more shot
+  landed, which with a beam was almost always. A shot within five seconds of her
+  giving up no longer undoes it. Fire on her after that and she shoots back, as
+  before, from where she lies: her drive is still cut, so she cannot run.
+- A raider that had given up, or lost her drive, could hold you up again if you
+  docked or went out of range and then met her again.
+- A ship that had cut her drive, or had it shot out, could say yes to coming
+  alongside, and then never came. Now she says that she cannot, and her row on
+  `F4` says why before you ask.
+- The contacts panel called a ship dead in space "fleeing" or "closing". It
+  says "has surrendered" or "drive out", or "FIRING ON YOU" if she is shooting
+  from there.
+- "The The Splinter": raiders' names already begin with it. Put right where you
+  board one, in your log, and where a harbour takes one off your arms.
+
+**Tests:** `test/beaten.test.js` (ships group).
+
+**Saves:** nothing stored changes.
+
+### Fixed (2026-12-26, a lock stays on the ship you put it on)
+
+Seen while filming 1.9.1: a missile fired at a pirate put the same pirate in the
+contacts twice, the second time as "undefined" and fleeing.
+
+- **The missile goes after the ship you locked.** It was chasing a copy. A ship
+  that notices you left her id behind, and a lock is kept by id, so firing on
+  her made a second ship with her name and the missile followed that one.
+- **A lock survives her noticing you.** It used to drop the moment she came for
+  you.
+- **With several ships around you, the lock is on the one you chose.** It used
+  to land on whichever had come first.
+
+**Tests:** `test/wokenlock.test.js`, in the combat group, with the real lock and
+missile keys.
+
+**Saves:** nothing stored changes.
+
+### Changed (2026-12-26, the clamps wait until she has set down)
+
+Astra's design: the clamps take the ship once it has set down inside the
+highlighted area, and a pilot who has interrupted the auto-dock still has to set
+down there.
+
+- **Down, and in the outline.** The clamps, and the lift, used to take any ship
+  whose middle came within 40 m of where it would stand, so she was always
+  taken out of the air, mostly 18 to 38 m up. Now her feet have to be on the
+  deck, her middle inside the green outline, and she has to be within 20
+  degrees of level. Which way her nose points does not matter: she is turned as
+  before. How hard she comes down, and gear left up, cost what they did.
+- **From above.** A ship climbing up through the outline out of an open lift
+  shaft is let through, and taken when she comes down on it.
+- **Only in the outline.** Any berth she fitted in would take her before. The
+  outline says which bay is hers, and hers are the doors that open.
+- **The deck holds her up.** Set down beside the outline, or on it but tilted,
+  she stands on the floor there, and the port says what the clamps are waiting
+  for. A station's walls were only ever felt by the middle of a ship, and most
+  bays' floors not at all, which nobody saw while the clamps had her first.
+- **`T` stops the auto-dock while it is flying her in.** It said "cancelled",
+  and the ride went on to the berth. Now it brings her to a stop where she is,
+  7.5 s at the longest, and hands her over standing still, with the outline lit
+  and the doors held for her. That works from the edge of the port's reach until
+  she is down on the outline. From there the station has her, and on the lift
+  and in the passages behind it there is no outline to land on, so `T` says that
+  it is too late, and why. `U` does the same on the way in. Pads on a world and
+  at sea take her as they did.
+- An auto-dock left alone carries her in as it did.
+
+**Tests:** `test/ridestop.test.js` (54 rides at 19 station designs, `T` every
+three seconds of each), `test/setdown.test.js` (72 outlines at 18 station designs: set down,
+hovering, beside it, tilted, at a slant, hard, gear up, from below) and
+`test/setdownplay.test.js` (an auto-dock interrupted at seven places on the
+approach and six on the way in), all in the berths group. `test/flythrough.test.js`, `test/baylane.test.js` and
+`test/berths.test.js` ask for a landing inside the outline.
+
+**Saves:** nothing stored changes.
+
+### Changed (2026-12-26, the smallest station of every type takes the largest ships)
+
+Astra's decision: the smallest size of any station type suits the largest ships
+there are now. The Crawler is left out, because she is not meant to dock.
+
+- **Civil shipyards are at least 2.3 km in radius, the Syndicate's 1.85 km, and
+  highports 1.85 km.** All were dealt from 1.26 km up. The Carrier and the
+  Capital now fly straight into an L berth at every one of them, clear of the
+  walls. (In 2,548 rides at 637 real ones, four brushed a wall, for less than
+  half a second; none of those four is a small station.) Before, the smaller highports turned the Carrier
+  away, the smaller civil yards took her down a lift to a deeper berth, and the
+  smaller Syndicate yards had her in the metal for up to 14 s. About one civil
+  yard in five and one highport in eight was smaller than this. Navy yards stay
+  at 1.65 km or more.
+- **Fleet carriers are as they were:** the smallest already takes them.
+- **So is every other type.** Ordinary stations, farms, mines, refineries,
+  skimmers, reprocessing and military fuel plants take nothing bigger than an L
+  ship, by what they are and not by their size, and the smallest of each has
+  room for the largest of those.
+- **The Carrier is not parked with her nose in a wall** at small spines of 2.21
+  to 2.28 km and medium ones of 2.83 to 2.95. A turn of hers is also looked at
+  twice as closely: at a medium cylinder of 2.05 km a wing's corner clipped a
+  wall between two looks.
+
+**Tests:** `test/stationsize.test.js`, in the berths group. `test/navyyard.test.js`
+reads the navy's size from the same table, `Gen.STATION_MIN`.
+
+**Saves:** a career docked at one of these stations is still in her berth. A
+station that grew is up to a kilometre bigger on every side, so a ship saved
+floating beside it, or in it, is put back at the same place by it as before, that
+much farther out. Nothing else in a seed moves.
+
 ### Added (2026-12-25, the boarding tube is yours to work)
 
 Astra decided the pilot needs a way to control the docking tube that carries
@@ -234,6 +401,30 @@ Astra decided the canopy's glare must not hide what a filter shows.
   than a point still shines as one.
 
 **Saves:** nothing changes in them.
+
+### Fixed (2026-12-26, a port that offers a berth is a port that opens)
+
+- **A port no longer clears in a ship it will not let dock.** The radio knew
+  about a wanted pilot, a hostile one and a full port. The door also turns away
+  a hull too big for the port, everyone while the berths are shut after a
+  torpedo strike, and a pilot under an order to leave. So the five XL hulls were
+  told "Cleared in, berth is yours" at most ports and then "Docking DENIED". Now
+  the radio asks the door. Hail, and the port gives the reason; when it calls
+  you, a refusal is still silence.
+- **A ground pad does not take down a ship its port has refused.** Pads caught
+  everything over them, so a Capital was carried down into a mining bunker. Now
+  she is told why, can stand on the pad and lift off again, and is not fined or
+  marked a fugitive. A wanted pilot can still get in by a pad, at the same price.
+- **Clearance is taken back when the answer changes:** a torpedo into that
+  station, an order to leave, a bounty, or a bigger ship since it was given. The
+  port says so once, with the reason. A ship already on a port's lift is still
+  brought in, and one inside a station gets the doors held open to leave by.
+- **Failing life support does not make a bay bigger.** A port that cannot take
+  the ship names the nearest one that can, or says that none here can.
+
+### Saves (a port that offers a berth is a port that opens)
+
+Nothing new is saved. Existing careers load as they were.
 
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
