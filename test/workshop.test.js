@@ -295,7 +295,11 @@ srv.listen(0, '127.0.0.1', function () {
 function shell() {
   var plain = Serve.childEnv({ ROUTE_N: '128' }, false), inShell = Serve.childEnv({ ROUTE_N: '128' }, true);
   check('tools run from the shell are told to be node', inShell.ELECTRON_RUN_AS_NODE === '1' && inShell.ROUTE_N === '128');
-  check('tools run from plain node are left alone', plain.ELECTRON_RUN_AS_NODE === process.env.ELECTRON_RUN_AS_NODE && plain.ROUTE_N === '128' && plain.PATH === process.env.PATH);
+  /* On Windows the variable is spelt Path. process.env finds it under any
+   * spelling, but a plain copy of it keeps the one spelling, so look it up
+   * the same way Windows does: without regard to case. */
+  var pathKey = Object.keys(plain).filter(function (k) { return k.toUpperCase() === 'PATH'; })[0];
+  check('tools run from plain node are left alone', plain.ELECTRON_RUN_AS_NODE === process.env.ELECTRON_RUN_AS_NODE && plain.ROUTE_N === '128' && !!pathKey && plain[pathKey] === process.env.PATH);
   var pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   var flag = (/(--[a-z-]+)\s*$/.exec(pkg.scripts.workshop) || [])[1];
   var main = fs.readFileSync(path.join(ROOT, 'electron', 'main.js'), 'utf8');
