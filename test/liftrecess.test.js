@@ -282,20 +282,25 @@ try {
         noRoom.push(id + ' b' + b + ' ' + room.map(function (x) { return (x * M).toFixed(0); }).join('/') + ' m');
       }
     }
-    /* And level the whole way in: her own bay, or a berth reached down
-     * through one. */
+    /* And level on to it, on her gear: her own bay, or a berth reached down
+     * through one. Farther off she faces the way she is moving, nose down the
+     * bay from the hold (2026-12-25, flythrough.test.js), and she is never on
+     * her side. */
     for (let b2 = 0; b2 < n; b2++) {
       const o2 = Gen.berthOffset(st, b2), rt = Gen.berthRoute(st, b2);
       const viaV = rt && typeof rt.entry === 'number' && Gen.berthOffset(st, rt.entry).vertical;
       if (!o2 || !(o2.vertical || viaV)) continue;
       through++;
-      const tot = Sim.arrivalTotal(st, b2);
-      const basis = Sim.portBasis(st, sys, 0);
-      for (let i = 0; i <= 24; i++) {
-        const pose = Sim.arrivalPose(st, sys, 0, b2, tot * i / 24);
+      const tot = Sim.arrivalTotal(st, b2), basis = Sim.portBasis(st, sys, 0), L = Sim.legsFor(st, b2);
+      let down = 0;
+      for (let i = 0; i < 3; i++) down += L[i].dur;           // lineup, open, enter
+      const deck = Sim.arrivalPose(st, sys, 0, b2, down);
+      for (let el = 0; el <= tot; el += 0.5) {
+        const pose = Sim.arrivalPose(st, sys, 0, b2, el);
         if (!pose) continue;
-        if (!(V.dot(pose.up, basis.up) > 0.999)) {
-          rollIn.push(id + ' b' + b2 + ' at ' + (i / 24).toFixed(2) + ' (' + pose.legId + ') up.dot ' + V.dot(pose.up, basis.up).toFixed(3));
+        const side = Math.abs(V.dot(pose.right, basis.up)), near = pose.leg >= 2 && V.dist(pose.pos, deck.pos) < 0.05 || /settle|admit|pad|lift|board/.test(pose.legId) || pose.ride === 'ride';
+        if (side > 0.02 || (near && !(V.dot(pose.up, basis.up) > 0.999))) {
+          rollIn.push(id + ' b' + b2 + ' at ' + el.toFixed(1) + ' s (' + pose.legId + ') up.dot ' + V.dot(pose.up, basis.up).toFixed(3) + ' side ' + side.toFixed(2));
           break;
         }
       }
@@ -306,7 +311,7 @@ try {
   check('parked there she is level, belly to the deck', notLevel.length === 0, notLevel.join(', '));
   check('and it is a deck under her, a stand\'s height down', noDeck.length === 0, noDeck.join(', '));
   check('with room for her bow, stern and wings', noRoom.length === 0, noRoom.join(', '));
-  check('she comes in level the whole way, down through the bay or into it', through > 0 && rollIn.length === 0,
+  check('she comes level on to it from 50 m off, stays level on every lift, and is never on her side', through > 0 && rollIn.length === 0,
         through + ' arrivals' + (rollIn.length ? ': ' + rollIn.join(', ') : ''));
   check('every other bay faces exactly as it did', moved.length === 0, moved.join(', '));
   check('every berth\'s stand lies along the nose of the ship on it', stands > 300 && across.length === 0, stands + ' stands ' + across.join(', '));

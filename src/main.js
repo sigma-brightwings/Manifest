@@ -2043,7 +2043,7 @@
       if (grain) {
         say('MICROMETEOROID STRIKE  —  ' + grain.name.toUpperCase() + ' ' + Math.round(grain.to * 100) + '%' +
             (grain.id === 'lifesupport' && SS.emergency(s)
-              ? '  ·  LIFE SUPPORT FAILING  —  any port will take you in' : '') +
+              ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : '') +
             '  ·  no shield up to stop it', 8);
         if (global.Journal) global.Journal.add(G, 'travel', 'Micrometeoroid strike: ' + grain.name.toLowerCase() +
                                                 ' down to ' + Math.round(grain.to * 100) + '%');
@@ -2262,7 +2262,7 @@
       var hit = out.hits[h];
       say('RADIATION UPSET  —  ' + hit.name.toUpperCase() + ' ' + Math.round(hit.to * 100) + '%' +
           (hit.id === 'lifesupport' && global.ShipSystems && ShipSystems.emergency(s)
-            ? '  ·  LIFE SUPPORT FAILING  —  any port will take you in' : ''), 6);
+            ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : ''), 6);
       systemsChanged(hit);
     }
     if (out.crossed) {
@@ -3805,6 +3805,8 @@
           G.keys.crouch = true; e.preventDefault(); return;
         }
         G.keys[wk] = true;
+        /* The boarding tube, from your own airlock (tubeKey). */
+        if (wk === 'u' && G.ship.tether && !G.talk) { if (!e.repeat) tubeKey(e.shiftKey ? 'out' : 'in', 'foot'); return; }
         if (wk === 't' && !e.repeat && G.walk.near && G.walk.near.talkTo && !G.talk) { openTalk(G.walk.near.talkTo); return; }
         /* A repeat is passed on as `held` (slice 1's guard, 2026-12-20): a
          * held E that comes to rest on the set must not open it, even
@@ -4063,6 +4065,7 @@
            * toward the thing you have locked — so they live on one key. */
           if (e.shiftKey) { startAutoMode('match'); break; }
           if (G.ship.docked) { say('Already docked — U to undock', 2); break; }
+          if (Sim.arrivalActive(G.ship) && !G.ship.arrival.reverse) { stopRideIn(); break; }
           /* Prefer the navigation lock, falling back to the camera focus.
            * Having to Tab the camera onto a station before you could dock
            * with it conflated two unrelated things: where you are looking
@@ -4250,6 +4253,10 @@
           openAnalyser('fitting');
           break;
         case 'u':
+          /* SHIFT+U SENDS THE BOARDING TUBE OUT (2026-12-25), stops it, and
+           * sends it on; U brings it in. Shifted, this key never undocks
+           * anything: with no ship alongside it says how to get one. */
+          if (e.shiftKey) { if (!e.repeat) tubeKey('out', 'seat'); break; }
           /* Off a pad on a rock (sim.js leavePad): nothing to ask for and
            * nobody to ask. Her ramp comes up first, as for any lift. */
           if (G.ship.landed && !G.walk && Sim.onPad && Sim.onPad(G.ship, G.sys, G.t)) {
@@ -4260,10 +4267,11 @@
             say('Off the pad at ' + padOff.name, 4);
             break;
           }
-          /* Joined to a ship: U reels her tube in and leaves you adrift. */
+          /* A ship alongside: U brings the tube in, and once it is in lets
+           * her go (tubeKey). Held is one press here; the holding itself
+           * is read in holdTether, for breaking away. */
           if (G.ship.tether && !G.walk) {
-            if (global.Boarding) global.Boarding.release(G, G.sys);
-            say('Tube reeled in. You are adrift.', 4);
+            if (!e.repeat) tubeKey('in', 'seat');
             break;
           }
           if (G.ship.docked) {
@@ -4298,23 +4306,23 @@
              * her on the rail out, and "Undocked" was not what was happening. */
             var freeIn = Sim.railFreeIn(G.ship, G.sys, G.t);
             say(freeIn !== null && freeIn > 1
-              ? left.name + ': "We have you as far as the ' + (railLift(left, G.ship) ? 'top of the lift' : 'launch bay') +
-                '." U again and the rail lets you go there'
+              ? 'Autopilot is flying her out of ' + left.name + '. U again to take over at the ' +
+                (railLift(left, G.ship) ? 'top of the lift' : 'launch bay')
               : 'Undocked from ' + left.name + '  (T to re-target)', 6);
           } else if (Sim.arrivalActive(G.ship)) {
-            /* U ON THE RAIL ASKS IT TO LET GO (2026-12-24). Astra's design:
+            /* U ON THE WAY OUT ASKS TO TAKE OVER (2026-12-24). Astra's design:
              * the player can release the ship from the rail once the elevator
-             * has carried her up. On the way out only: on the way
-             * in there is nowhere to let go that is not somebody's lift. */
+             * has carried her up. On the way in it is T's
+             * question, up to the green outline (stopRideIn). */
             var lets = Sim.railFreeIn(G.ship, G.sys, G.t), rp = G.sys.byId[G.ship.arrival.port];
             if (lets === null) {
-              say(G.ship.arrival.reverse ? 'The rail has her until she is out' : 'The rail has her until she is in her berth', 3);
+              if (!G.ship.arrival.reverse) stopRideIn(); else say('Autopilot has her until she is out', 3);
               break;
             }
             G.ship.arrival.free = !G.ship.arrival.free;
             HOOKS.sound('click');
-            if (!G.ship.arrival.free) say('Staying on the rail, all the way out', 4);
-            else if (lets > 0.5) say('The rail lets go at the ' + (railLift(rp, G.ship) ? 'top of the lift' : 'launch bay') + ', in ' + Math.ceil(lets) + ' s', 5);
+            if (!G.ship.arrival.free) say('Staying on autopilot, all the way out', 4);
+            else if (lets > 0.5) say('You take over at the ' + (railLift(rp, G.ship) ? 'top of the lift' : 'launch bay') + ', in ' + Math.ceil(lets) + ' s', 5);
           } else {
             say('Not docked', 2);
           }
@@ -5478,7 +5486,7 @@
    * why. Returns the reason, or '' when the ship is its own. */
   function portHasYou() {
     if (!G.ship) return '';
-    if (Sim.arrivalActive(G.ship)) return 'The port has you on its rail';
+    if (Sim.arrivalActive(G.ship)) return 'Autopilot is flying her through the station';
     /* THE CAR'S LAST METRES, NOT A HOLD TO THRUST OUT OF (2026-12-21). This
      * said "thrust to take the stick" from the days the hold let go on a
      * key. Since 2026-12-18 it sets her down whatever the keys
@@ -5786,6 +5794,27 @@
     G.autodock = null;
     G.ship.thrust = V.zero();
     if (why) say('Auto-dock ' + why, 3);
+  }
+
+  /* T, WHILE THE PORT IS BRINGING HER IN (2026-12-26). It said "cancelled"
+   * and she was flown on to her berth. Now she is stopped where she can be
+   * and handed over (Sim.stopArrival), with the outline still lit and the
+   * clamps waiting for her to set down on it; and where she cannot be, the
+   * words say that the autopilot still has her, and why. */
+  function stopRideIn() {
+    var w = Sim.stopArrival(G.ship, G.sys, G.t);
+    if (!w) return;
+    if (w.ok) {
+      G.autodock = null;
+      G.handSaid = null;
+      say('Auto-dock off. Stopping her' + (w.wait > 1 ? ': she is yours in ' + Math.ceil(w.wait) + ' s' : ''), 4);
+      if (!w.already) HOOKS.sound('click');
+      return;
+    }
+    say(w.why === 'lift' ? 'Too late to stop: she is past the green outline, and the autopilot has her until she is in her berth'
+      : w.why === 'down' ? 'Too late to stop: she is down on the green outline, and the station has her'
+      : w.why === 'mark' ? 'Auto-dock stays on until she is in her berth: she has no clearance here, so there is no outline for her to land on'
+      : 'Auto-dock stays on until she is in her berth', 5);
   }
 
   /* THE AUTOPILOT'S HAIL (Astra, 2026-11-02). 'go', 'hold' or 'refused'.
@@ -8830,7 +8859,7 @@
       Combat.requestLaunch(G, port, HOOKS);
       return;
     }
-    if (Combat.isCleared(G, port)) {
+    if (Combat.isCleared(G, port) && !Combat.dockRefusal(G, port)) {
       say(port.name + ': "You are already cleared. Come on in."', 4);
       return;
     }
@@ -8902,11 +8931,21 @@
 
     var ports = G.sys.ports || [];
     var inside = Sim.insideStation ? Sim.insideStation(G.ship.pos, G.sys, G.t) : null;
+    /* WHAT A PORT NO LONGER MEANS, IT TAKES BACK, before anything new is
+     * offered. Told so inside its own hall she has to be able to leave: the
+     * doors run off the clearance, and would shut in front of her. So she is
+     * marked as on her way out (`departed`), which holds them open until she
+     * is through, as it does for any ship that has let go of a berth. */
+    var had = inside && Combat.isCleared(G, inside) ? Sim.landingMark(G.ship, inside) : null;
+    if (Combat.withdrawClearances(G, HOOKS).indexOf(inside) >= 0) {
+      G.ship.departed = { port: inside.id, berth: had ? had.at : 0 };
+    }
     for (var i = 0; i < ports.length; i++) {
       var p = ports[i];
       if (!p || !p.docking) continue;
       if (Combat.isCleared(G, p)) continue;
       var st = Sim.dockingStatus(G.ship, p, G.sys, G.t);
+      if (p.surface) turnedAwayAt(p, st.range);
       if (st.range > autoClearanceRange(p)) continue;
       /* ON APPROACH, which is what the range is standing in for. Without
        * this a ship that has just launched — a kilometre out, uncleared
@@ -8940,6 +8979,37 @@
        * form off the traffic timetable, so a port that says it is full is
        * not making it up. */
       Combat.autoClearance(G, p, HOOKS, Sim.berthStatus(p, G.sys, G.t, G.ship));
+    }
+  }
+
+  /* A PAD THAT WILL NOT TAKE HER DOWN (2026-12-26). A pad catches whatever
+   * comes over it (Sim.padCapture), and a ship the port has just refused was
+   * caught like any other: carried down to a berth she does not fit, or into
+   * a port shut to everyone, and booked as a fugitive for it.
+   *
+   * To the pad she is a ship that has just left it (`departed`): it does not
+   * catch her, it is still something to stand on (Sim.padReturn) rather than
+   * a hole to fall down, and she may lift off again. It lasts until she flies
+   * clear, as it does for a launch, or until the port would have her. Said
+   * once she is over the pad, because a pad that does nothing reads as a
+   * broken one. */
+  function turnedAwayAt(p, range) {
+    var s = G.ship, d = s.departed;
+    if (s.landed || s.arrival || s.padHold || range > Math.max(p.dockCaptureRadius * 3, p.radius || 0)) return;
+    var no = Combat.padRefusal(G, p), here = !!d && d.port === p.id;
+    if (!no) { if (here && d.refused) s.departed = null; return; }
+    if (!here) {
+      var b = Sim.assignBerth(s, p), top = Sim.shipArrivalPose(s, p, G.sys, G.t, b, 0), gb = Sim.groundBasis(p, G.sys, G.t);
+      d = s.departed = { port: p.id, berth: b, surface: true, refused: true };
+      if (top && gb) {
+        var h = V.sub(top.pos, gb.entrance.pos);
+        d.pad = Sim.padSpotOf(s, p, G.sys, G.t, b, { e: V.dot(h, gb.east), n: V.dot(h, gb.north), u: V.dot(h, gb.up) });
+      }
+    }
+    if (d.refused && !d.told && range < p.dockCaptureRadius) {
+      d.told = true;
+      say(p.name + ': "The pad stays shut." — ' + no.text, 8);
+      HOOKS.sound('warn');
     }
   }
 
@@ -9079,6 +9149,11 @@
      * her back down to the berth she left. Sim.abortTransfer says where
      * it applies; everywhere else the gear is the gear. */
     if (!s.docked && Sim.abortTransfer) {
+      /* Stood on a pad that will not have her, there is no berth to go back
+       * to. On the car it already has her, and brings her down. */
+      var padOf = !s.arrival && s.landed && s.landedAt && s.landedAt.pad ? G.sys.byId[s.landedAt.pad] : null;
+      var noPad = padOf ? Combat.padRefusal(G, padOf) : null;
+      if (noPad) { say(padOf.name + ' will not take you down: ' + noPad.text, 6); HOOKS.sound('warn'); return; }
       var back = Sim.abortTransfer(s, G.sys, G.t);
       if (back) {
         /* The permissions, settled so arriving is not an offence: the
@@ -10221,7 +10296,7 @@
     if (G.ship.tether && !G.ship.tether.joined && global.Boarding) {
       ensureSlot(G.ship.tether);
       var tubeEv = global.Boarding.settle(G, G.sys, G.t);
-      if (tubeEv === 'joined') say('The ' + G.ship.tether.name + ' is alongside  —  her tube is running out to your hatch. ; to get up when it is made fast', 7);
+      if (tubeEv === 'joined') say('The ' + G.ship.tether.name + ' is alongside  —  her tube is running out to your hatch. Shift+U stops it, U brings it back in', 7);
       else if (tubeEv === 'gone') say('She is gone  —  nobody is coming alongside', 5);
       else if (tubeEv === 'gaveup') say('She gave up waiting and went back to her lane', 5);
     }
@@ -10286,13 +10361,21 @@
       G.t += G.lastDtSim;
       G.warpIndex = 0;
       G.arrivalPose = Sim.stepArrival(G.ship, G.sys, G.t);
+      /* STOPPED, AND HERS (stopRideIn). */
+      if (G.ship.rideStopped) {
+        var stopPort = G.sys.byId[G.ship.rideStopped.port], stopMark = stopPort && handFlownIn(stopPort);
+        delete G.ship.rideStopped;
+        G.arrivalPose = null;
+        if (stopMark) { G.dockTarget = stopPort; sayHandFlown(stopPort, stopMark); }
+        HOOKS.sound('undock');
+      }
       /* The moment it could let go, said once (railFreeAt), to a pilot who
        * has not already asked for it and is not being let go anyway. */
       if (G.ship.arrival && G.ship.arrival.reverse && !G.ship.arrival.toPad && !G.ship.arrival.free) {
         var freeNow = Sim.railFreeIn(G.ship, G.sys, G.t);
         if (freeNow === 0 && G.railFreeSaid !== G.ship.arrival.at) {
           G.railFreeSaid = G.ship.arrival.at;
-          say('U: take her off the rail here', 6);
+          say('U: take over here', 6);
         }
       }
       /* BUILT BEFORE IT IS SHOWN (2026-12-22): on her stand with the outer
@@ -10319,7 +10402,7 @@
          * has the ship and they are still opening. */
         if (padPort && padEarly) {
           var dNow = Sim.stationDoorState(padPort, G.sys, G.t, G.ship);
-          say('Rail released. She is yours' + (dNow && dNow.open >= 0.999 ? ': doors open' : ': hold for the doors, opening') + padWay, 6);
+          say('Autopilot off. She is yours' + (dNow && dNow.open >= 0.999 ? ': doors open' : ': hold for the doors, opening') + padWay, 6);
           HOOKS.sound('undock');
         } else if (padPort) {
           say(padPort.name + ': "Doors are open' + padWay + (Combat.launchCleared(G, padPort)
@@ -10609,6 +10692,8 @@
         }
       }
 
+      sayDeckRest();
+
       offerClearanceNearby();
       nagUncleared();
 
@@ -10669,7 +10754,7 @@
                      ? Weather.report(G.dockTarget, G.sys, G.t) : null;
               say(G.dockTarget.name + ': ' + (G.dockTarget.surface
                     ? '"Cleared to the pad. Hold for the lift."'
-                    : '"Cleared in. Hold station, we have you."') +
+                    : '"Cleared in. Hold station, we have you."' + (Sim.landingMark(G.ship, G.dockTarget) ? '   T: take over and land her yourself' : '')) +
                   (cw && !cw.airless ? '   ' + Weather.describe(cw) : ''), 6);
             } else {
               Sim.dockShip(G.ship, G.dockTarget, G.sys, G.t);
@@ -11726,7 +11811,22 @@
     if (was && was.key === port.id + '|' + mark.berth && G.t >= was.at && G.t - was.at < 600) return;
     G.handSaid = { key: port.id + '|' + mark.berth, at: G.t };
     say(port.name + ': "She is yours to fly in. Land on the green outline' +
-        (mark.lift ? ' and the lift has you from there."' : '."') + '   T: have us bring her in', 8);
+        (mark.lift ? ' and the lift has you from there."' : '."') +
+        /* Not from in here: the autopilot is refused inside the doors. */
+        (Sim.insideStation(G.ship.pos, G.sys, G.t) ? '' : '   T: have us bring her in'), 8);
+  }
+
+  /* DOWN, AND THE CLAMPS STILL OPEN (2026-12-26, Sim.deckRest): she is on the
+   * deck and it is not the outline, or she is lying on a corner. Said once each
+   * time she comes down, and again if she sits there. */
+  function sayDeckRest() {
+    var d = G.ship.deckRest, port = d && G.sys.byId[d.port];
+    if (!port || G.ship.docked || Math.abs(G.t - d.t) > 0.5) return;
+    var was = G.deckSaid;
+    if (was && was.why === d.why && G.t >= was.at && G.t - was.at < 12) return;
+    G.deckSaid = { why: d.why, at: G.t };
+    say(port.name + (d.why === 'tilt' ? ': "She is down on a corner. Level her out and the clamps will take her."'
+                                      : ': "You are down off the mark. Set her down on the green outline and the clamps will take her."'), 7);
   }
 
   /* The words on the green outline, once there is nothing between the eye and
@@ -18565,6 +18665,14 @@
     /* Sealed to the ship, the way out is no use until you have cycled: the
      * one label here that is about something shut (labelColour). */
     if (it.kind === 'ramp') it.shut = a.side !== 'out' && !a.berth;
+    /* Your hatch onto a tube that is not open stays shut, and says why. */
+    var noTube = tubeShut();
+    if (noTube && !a.cycle && ((it.kind === 'hatch' && a.side === 'in') || (it.kind === 'ramp' && a.side === 'out' && !a.hatch))) {
+      it.shut = true;
+      it.label = (it.kind === 'hatch' ? 'Airlock' : 'Hatch') + '  —  ' + noTube;
+      return;
+    }
+    if (it.kind === 'hatch') it.shut = false;
     if (it.kind === 'rampctl' && lift) {
       it.label = a.ramp > 0 || a.want > 0 ? '▲  Raise the lift' : '▼  Lower the lift';
       return;
@@ -18605,6 +18713,12 @@
       return true;
     }
     if (a.berth && it.kind === 'ramp') { say('Walk down her ramp  -  the hangar is at the foot of it', 3); return true; }
+    /* No air in the tube, no way out into it (tube.js). */
+    var noTube = tubeShut();
+    if (noTube && ((it.kind === 'hatch' && a.side === 'in' && !a.cycle) || (it.kind === 'ramp' && a.side === 'out' && !a.hatch))) {
+      say('Not now  —  ' + noTube, 4);
+      return true;
+    }
     if (it.kind === 'hatch') {
       if (a.cycle) { say('The airlock is cycling', 2); return true; }
       /* Come aboard by force, her people hold her inner door until they
@@ -19115,19 +19229,159 @@
    * docked, jumped, dead, or simply no longer on the list — the tube parts
    * and you are adrift where you were, and if you were aboard her at the
    * time you are put back in your own airlock first: nobody is left in a
-   * tube that is not there. */
+   * tube that is not there.
+   *
+   * THE PILOT WORKS IT (2026-12-25, a decision of Astra's). tube.js is the
+   * tube; this is who may move it, from where, and what it does to the two
+   * ships and the airlock. Shift+U sends it out, U brings it in, and either
+   * stops it part-way. It used to be one key that made it vanish and sent
+   * her off in the same frame, so a slip of the hand cost you the ship you
+   * had waited for; now a slip costs a few seconds, and letting her go is a
+   * press of its own once the tube is in. */
+  function tubeRig() {
+    var tt = G.ship && G.ship.tether, BT = global.BoardTube;
+    if (!tt || !tt.joined || !BT) return null;
+    if (!tt.rig) tt.rig = BT.make(tt.tube >= 1 ? { run: 1, open: true } : { run: tt.tube || 0 });
+    return tt.rig;
+  }
+  /* Can it be walked through, now? */
+  function tubeOpen() { return !!(global.BoardTube && global.BoardTube.open(tubeRig())); }
+  /* Why your hatch stays shut on it, or null: only ever about your own
+   * hatch, and only with somebody alongside. */
+  function tubeShut() {
+    if (G.aboard || !tubed() || tubeOpen()) return null;
+    var r = tubeRig(), BT = global.BoardTube;
+    return BT.stowed(r) ? 'her tube is not out  —  Shift+U sends it' :
+           r.dir > 0 ? 'the tube is not open yet' : r.dir < 0 ? 'the tube is coming in' : 'the tube has been stopped  —  Shift+U sends it on';
+  }
+  function atOwnLock() {
+    var w = G.walk;
+    if (!w || !w.ship || w.outside || G.aboard || !w.plan || !w.plan.rooms) return false;
+    var room = global.Walk.roomAt(w.plan, w.x, w.z);
+    return !!(room && room.kind === 'airlock') || onPlatform(w);
+  }
+  /* You were on your feet when she went: you still are, and your ship is
+   * under way under you. Before, the walk ended and you were in the seat. */
+  function keepWalking() {
+    if (!G.walk || !G.walk.ship || G.ship.docked || G.ship.landed) return;
+    var pl = helmPilot();
+    G.walk.underway = true;
+    G.walk.helm = pl ? pl.name : null;
+  }
+  /* The end of it, however it came: she goes, and you are wherever you were
+   * aboard your own ship - in the airlock, if you were aboard hers. */
+  function partCompany(line, secs) {
+    var aboard = G.aboard && G.aboard.how === 'tube';
+    global.Boarding.release(G, G.sys);
+    if (aboard) {
+      if (G.talk) closeTalk();
+      G.aboard = null; npcScene = null;
+      startShipWalk('aboard');
+    }
+    keepWalking();
+    say(line, secs || 6);
+  }
+  var BREAK_S = 2;               // s of U held to tear loose of a tube that is out
+  /* `what`: 'out', 'in', or 'away' (in, and then let her go). `from`: 'seat',
+   * 'foot' or 'comms'. */
+  function tubeKey(what, from) {
+    var tt = G.ship.tether, BT = global.BoardTube, BD = global.Boarding;
+    if (!BT || !BD) return;
+    if (!tt) { say('No ship alongside to run a tube to  —  hail one on F4 and ask to come aboard', 5); return; }
+    if (!tt.joined) {
+      if (what === 'out') { say('The ' + tt.name + ' is still coming alongside  —  her tube runs out when she is there', 4); return; }
+      partCompany('Called off  —  the ' + tt.name + ' goes back to her lane', 5);
+      return;
+    }
+    if (G.aboard) { say('You are aboard her  —  the tube stays open until you are back through it', 4); return; }
+    if (from === 'foot' && !atOwnLock()) { say('The tube is worked from the seat, or from your airlock', 4); return; }
+    var rig = tubeRig(), AL = global.Airlock, al = AL ? AL.state(G.ship) : null;
+    var ctx = { inside: false,
+                /* With you on your feet there is somebody at the hatch. From
+                 * the seat there is not, and it is shut for you. */
+                hatchOpen: !!(G.walk && al && (al.hatch > 0 || (al.cycle && al.cycle.to === 'out'))) };
+    if (what === 'away') {
+      /* Already on its way in: leave it be, and she goes when it is there. */
+      if (!BT.stowed(rig) && rig.dir < 0) { tt.leave = true; say('She goes when the tube is in', 3); return; }
+    } else if (what === 'out' && BT.stowed(rig) && !(rig.dir > 0)) {
+      /* She may have thought better of you since the last time. */
+      var her = BD.herState(G.sys, G.t, tt.key || tt.name), yes = BD.willing(G, G.sys, G.t, her);
+      if (!yes.ok) {
+        partCompany('The ' + tt.name + (yes.line ? ': "' + yes.line + '"' : ' will not run it out again') + '   (' + yes.why + ')  —  she goes back to her lane', 7);
+        return;
+      }
+    }
+    var res = BT.command(rig, what === 'out' ? 'out' : 'in', ctx);
+    if (!res.ok) { say('Not now  —  ' + res.why, 4); return; }
+    if (res.castOff) { partCompany('The ' + tt.name + ' goes back to her lane  —  you are adrift', 5); return; }
+    tt.leave = what === 'away';
+    tt.idle = 0;
+    if (rig.dir < 0 && !G.walk && al && AL && al.side === 'out' && !al.cycle) AL.request(G.ship, 'in', { docked: true });
+    if (from === 'seat' && what === 'in') tt.held = 0;
+    HOOKS.sound('click');
+    say(res.say + (rig.dir === 0 ? '  —  ▶ Shift+U sends it on, ◀ U brings it in' : what === 'away' ? '  —  she goes when it is in' : ''), 4);
+  }
+  /* U held down in the seat: throttle up through it. The way out when
+   * somebody starts shooting, and her master remembers the end you took. */
+  function tubeBreak(her) {
+    var tt = G.ship.tether, rig = tubeRig(), torn = rig && rig.latch > 0;
+    if (torn && global.Captains && global.Captains.record) {
+      try { global.Captains.record(G, G.sys, her, 'tore', G.t); } catch (e) { /* a ship with no master */ }
+    }
+    HOOKS.sound(torn ? 'hit' : 'undock');
+    partCompany(torn ? 'You tear loose of the ' + tt.name + '  —  the end of her tube is still on your hatch, and she will remember it'
+                     : 'You break away from the ' + tt.name, 6);
+  }
+  var TUBE_THRUST = ['w', 's', 'a', 'd', 'r', 'f'], tubeHeldSaid = -1e9;
   function holdTether() {
-    var tt = G.ship.tether, BD = global.Boarding;
+    var tt = G.ship.tether, BD = global.Boarding, BT = global.BoardTube;
     var her = BD && tt ? BD.herState(G.sys, G.t, tt.key || tt.name) : null;
     /* Only her leaving the list parts it: a rail ship in any phase she is
      * still listed in keeps her tube out. */
-    if (!her) {
-      BD.release(G, G.sys);
-      if (G.aboard && G.aboard.how === 'tube') { G.aboard = null; npcScene = null; G.walk = null; }
-      say('The tube parts  —  the ' + tt.name + ' has gone', 6);
+    if (!her) { HOOKS.sound('undock'); partCompany('The tube parts  —  the ' + tt.name + ' has gone', 6); return; }
+    /* ...or her having something else to do (2026-12-25). Shot at, robbed or
+     * frightened she runs, and a ship whose drive is knocked out tumbles;
+     * either way you were still pinned to her, and she dragged you with
+     * her. Her people see you back down the tube before it goes. */
+    var spec = BD.specOf(G.sys, tt.key || tt.name);
+    if (spec && spec.mode !== 'alongside') {
+      HOOKS.sound('undock');
+      partCompany('The tube parts  —  the ' + tt.name + (spec.disabled ? ' has lost her drive and is tumbling' : ' is pulling away') +
+                  (G.aboard ? '; her crew see you back into your own airlock first' : ''), 7);
       return;
     }
-    tt.tube = Math.min(1, (tt.tube || 0) + G.lastDtSim / TUBE_RUN_S);
+    if (BT) {
+      var rig = tubeRig(), dt = G.lastDtSim || 0, al = global.Airlock ? global.Airlock.state(G.ship) : null;
+      if (tt.held !== undefined && tt.held !== null) {
+        if (G.keys.u && !G.walk) {
+          tt.held += dt;
+          if (tt.held >= BREAK_S) { tubeBreak(her); return; }
+        } else tt.held = null;
+      }
+      /* Nobody is aboard her or in it while it moves: G.aboard refuses the
+       * press (tubeKey), and the air stays in until your hatch is shut. */
+      var ev = BT.step(rig, dt, { clear: !(al && al.hatch > 0) });
+      tt.tube = rig.run;
+      if (ev === 'touch') HOOKS.sound('dock');
+      else if (ev === 'free') HOOKS.sound('undock');
+      else if (ev === 'open') {
+        HOOKS.sound('dock');
+        say(G.walk ? 'The tube is open  —  out through your airlock and down it to her' : 'The tube is open  —  ; to get up, then out through your airlock and down it to her', 7);
+      } else if (ev === 'stowed') {
+        HOOKS.sound('click');
+        if (tt.leave) { partCompany('The tube is in  —  the ' + tt.name + ' goes back to her lane', 5); return; }
+        say('The tube is in  —  she is still alongside: Shift+U sends it out again, U lets her go', 6);
+      }
+      /* In and left alone, she has a timetable (boarding.js GIVE_UP_S). */
+      tt.idle = BT.stowed(rig) && !rig.dir ? (tt.idle || 0) + dt : 0;
+      if (tt.idle > BD.GIVE_UP_S) { partCompany('The ' + tt.name + ' has waited long enough and goes back to her lane', 5); return; }
+      /* The drives are held while she is alongside; say so to a pilot who
+       * leans on them, with the way out of it. */
+      if (!G.walk && flying() && TUBE_THRUST.some(function (k) { return G.keys[k]; }) && performance.now() - tubeHeldSaid > 4000) {
+        tubeHeldSaid = performance.now();
+        say(BT.stowed(rig) ? 'Held alongside the ' + tt.name + '  —  U lets her go' : 'Held by the tube  —  U brings it in; hold U to break away', 4);
+      }
+    }
     if (tt.slot) {
       /* In her slot: you are where the slot says she is not — the same
        * offset, taken back off her, in your own frame. */
@@ -19143,7 +19397,6 @@
     G.cam.target = V.clone(G.ship.pos);
     if (G.aboard && G.aboard.how === 'tube') poseVisitor();
   }
-  var TUBE_RUN_S = 6;            // s for her tube to reach your hatch
 
   /* WHERE SHE LIES WHEN SHE IS ALONGSIDE (2026-10-29). Astra, asked how the
    * two ships should sit: "it should be ship dependent". So:
@@ -19185,7 +19438,7 @@
       var herHatch = [mh[0], mh[1] - gap, mh[2]];
       return { mode: 'stacked', flip: true, gap: gap, lengths: [lenMe, lenHer],
                off: [mh[0] + hh[0], mh[1] - gap + hh[1], mh[2] - hh[2]],
-               tube: [herHatch, mh] };
+               tube: global.BoardTube.line(herHatch, mh) };
     }
     /* Level beside you, on your hatch's side, hatch heights and stations
      * along the hull matched so the tube's run across is square. */
@@ -19196,7 +19449,7 @@
     var floor = Math.min(mlo[1], cy + hlo[1]) - TUBE_DROP_KM;
     return { mode: 'side', flip: false, gap: Math.abs(hx - mh[0]), lengths: [lenMe, lenHer],
              off: [cx, cy, cz],
-             tube: [[hx, mh[1], mh[2]], [hx, floor, mh[2]], [mh[0], floor, mh[2]], mh] };
+             tube: global.BoardTube.line([hx, mh[1], mh[2]], mh, floor) };
   }
   function ensureSlot(tt) {
     var BD = global.Boarding;
@@ -19847,7 +20100,7 @@
   function boardByTube() {
     var tt = G.ship.tether, her = tt && global.Boarding ? global.Boarding.herState(G.sys, G.t, tt.key || tt.name) : null;
     if (!her || !her.route) { say('There is nobody at the other end of the tube', 4); return; }
-    if ((tt.tube || 0) < 1) { say('Her tube is still running out to you', 3); return; }
+    if (!tubeOpen()) { say('Not yet  —  ' + tubeShut(), 3); return; }
     var v = makeVisitor(her.route, null);
     v.docked = 'tube';
     var hd = (Combat.HULLS || {})[v.hullId] || {};
@@ -19861,7 +20114,7 @@
   }
 
   /* The tube itself, from outside: a ribbed grey sleeve from your hull to
-   * hers, run out over TUBE_RUN_S. One small mesh in a frame laid along the
+   * hers, as far as it is out. One small mesh in a frame laid along the
    * line between you, unit long, scaled to the gap. */
   var TUBE_MESH = null;
   function tubeMesh() {
@@ -19884,57 +20137,19 @@
     TUBE_MESH = { v: v, f: f, c: c };
     return TUBE_MESH;
   }
-  /* A ribbed sleeve along a polyline (km, your frame), as a mesh in metres:
-   * a metre in radius whatever the length, unlike tubeMesh, which scales
-   * its girth with the gap. Only the first `run` of it, from her end. */
-  var SLOT_TUBE = { key: null, mesh: null };
-  function slotTubeMesh(pts, run) {
-    var key = pts.map(function (p) { return p.join(','); }).join('|') + '|' + Math.round(run * 40);
-    if (SLOT_TUBE.key === key) return SLOT_TUBE.mesh;
-    var P = pts.map(function (p) { return [p[0] * 1000, p[1] * 1000, p[2] * 1000]; });
-    var total = 0, i;
-    for (i = 1; i < P.length; i++) total += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]);
-    var want = total * Math.max(0, Math.min(1, run)), v = [], f = [], c = [], N = 10, R = 1.0, RIB = 1.2;
-    for (i = 1; i < P.length && want > 1e-3; i++) {
-      var A = P[i - 1], B = P[i], d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], len = Math.hypot(d[0], d[1], d[2]);
-      if (len < 1e-6) continue;
-      var use = Math.min(len, want); want -= use;
-      d = [d[0] / len, d[1] / len, d[2] / len];
-      var tmp = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-      var p = [d[1] * tmp[2] - d[2] * tmp[1], d[2] * tmp[0] - d[0] * tmp[2], d[0] * tmp[1] - d[1] * tmp[0]];
-      var pl = Math.hypot(p[0], p[1], p[2]); p = [p[0] / pl, p[1] / pl, p[2] / pl];
-      var q = [d[1] * p[2] - d[2] * p[1], d[2] * p[0] - d[0] * p[2], d[0] * p[1] - d[1] * p[0]];
-      var rings = Math.max(1, Math.ceil(use / RIB)), base = v.length;
-      for (var k = 0; k <= rings; k++) {
-        var s = use * k / rings, r = R * (k % 2 ? 0.9 : 1);
-        for (var j = 0; j < N; j++) {
-          var a = j / N * Math.PI * 2, ca = Math.cos(a) * r, sa = Math.sin(a) * r;
-          v.push([A[0] + d[0] * s + p[0] * ca + q[0] * sa, A[1] + d[1] * s + p[1] * ca + q[1] * sa, A[2] + d[2] * s + p[2] * ca + q[2] * sa]);
-        }
-      }
-      for (k = 0; k < rings; k++) {
-        for (var jj = 0; jj < N; jj++) {
-          var a0 = base + k * N + jj, a1 = base + k * N + (jj + 1) % N, b0 = a0 + N, b1 = a1 + N, col = k % 2 ? '#5d636b' : '#787f88';
-          f.push([a0, a1, b1]); c.push(col);
-          f.push([a0, b1, b0]); c.push(col);
-        }
-      }
-    }
-    SLOT_TUBE.key = key;
-    SLOT_TUBE.mesh = f.length ? { v: v, f: f, c: c } : null;
-    return SLOT_TUBE.mesh;
-  }
   function drawTube(cam) {
     var tt = G.ship.tether;
     if (!tt || !tt.joined || !glLive() || !global.GLWorld || !global.GLWorld.queueMesh) return;
     var her = global.Boarding.herState(G.sys, G.t, tt.key || tt.name);
     if (!her) return;
+    var rig = tubeRig();
+    if (!rig || global.BoardTube.stowed(rig)) return;
     var run = Math.max(0.02, tt.tube || 0), gap = global.Boarding.TUBE_KM;
     var sunS = sunDirAt(G.ship.pos);
     /* Hatch to hatch, along her slot's line (alongsideSlot), in metres in
-     * your frame, run out from her end over TUBE_RUN_S. */
+     * your frame, as far out from her end as it is (tube.js mesh). */
     if (tt.slot && tt.slot.tube) {
-      var m = slotTubeMesh(tt.slot.tube, run);
+      var m = global.BoardTube.mesh(rig, tt.slot.tube);
       if (m) global.GLWorld.queueMesh(cam, { pos: G.ship.pos, right: G.ship.right, up: G.ship.up, fwd: G.ship.fwd },
                                       m, 0.001, sunS, 0, null);
       return;
@@ -21446,6 +21661,8 @@
     /* The radio's lamp on foot too, top right: a call rings while you walk
      * to it, and the seconds left are the reason to hurry. */
     if (G.walk.ship && !G.aboard) drawRadioLamp(ctx, w, 24);
+    /* The boarding tube's panel, where its controls are: your airlock. */
+    if (G.walk.ship && !G.talk && atOwnLock()) drawTubePanel(ctx, w, h - FBAR_H);
     drawIconBar(ctx, w, h - FBAR_H);
     /* The trade terminal's screen, over the deck: the walk view returns
      * before drawConsole is ever reached, so on foot this is its place. */
@@ -25984,8 +26201,6 @@
           if (Render.standsOf) Render.standsOf(b);
           Render.drawStationModel(ctx, cam, frame, b.seaPlatform ? Render.SEA_MESH_SCALE : b.radius, sun, model, b.color,
                                   stationDoors(b), indoors ? shipSection(b) : null);
-          /* And what is carrying her through it (berthrail.js, 2026-12-24). */
-          if (!b.surface) drawRideRail(ctx, cam, frame, b, sun, indoors || !!cut);
           /* Where it has been shot (scars.js): from outside only. */
           if (!indoors && b.scars && b.scars.length) drawPortScars(ctx, cam, frame, b);
           /* A city site's town, where this port's seed put it (Render.citySpot).
@@ -26307,76 +26522,6 @@
    * saves nor needs to: a door caught halfway when you quit is a door that
    * should be wherever your clearance says it is when you come back. */
   var DOOR_SECONDS = 12;
-
-  /* ---- WHAT CARRIES HER IN AND OUT (2026-12-24) ----------------------------
-   * The track
-   * and the carriage for the way she is on (berthrail.js), built when a
-   * ride at a station starts and kept until she is on another or has left:
-   * let go inside, or parked at the end of it, the track is still there and
-   * the carriage is where she got off it. One at a time, hers; the last
-   * one's video memory goes back when the next is built. */
-  var rideRail = null;
-  function dropRideRail() {
-    var k = rideRail && rideRail.kit, GLW = global.GLWorld;
-    if (k && GLW && GLW.releaseMesh) {
-      [k.track, k.deck, k.bogie, k.jacks].concat(k.stretches.map(function (s) { return s.arms; })).forEach(function (m) { if (m) GLW.releaseMesh(m); });
-    }
-    rideRail = null;
-  }
-  var RAIL_BUDGET_MS = 3;
-  function* rideRailJob(ship, port, t, berth) {
-    var way = yield* Sim.rideWayJob(ship, port, G.sys, t, berth);
-    return way ? yield* Render.berthRailJob(Render.portModelFor(port), port.radius, ship, way) : null;
-  }
-  /* A lift has her: the ride's own leg, or a transfer's car, from when it
-   * takes her to when she is off it. */
-  function onLift(p) {
-    return !!p && (p.legId === 'board' || p.legId === 'lift' || p.legId === 'pad' || p.ride === 'board' || p.ride === 'ride' || p.ride === 'alight');
-  }
-  function drawRideRail(ctx, cam, frame, port, sun, inside) {
-    if (!Render.berthRail || !Sim.rideWay || !glLive()) return;
-    var s = G.ship, a = s && s.arrival, riding = !!(a && a.port === port.id), berth = riding ? a.berth : null, marked = false;
-    /* FLOWN IN BY HAND: she is cleared for a berth a lift goes to, and will
-     * be taken there from the green outline (Sim.landingMark), so the
-     * carriage is waiting on it before she sets down. */
-    if (!riding && s && !s.docked && Sim.landingMark && Combat.isCleared && Combat.isCleared(G, port)) {
-      var mark = Sim.landingMark(s, port);
-      if (mark && mark.lift) { berth = mark.berth; marked = true; }
-    }
-    if (berth !== null) {
-      var key = [port.id, Render.portModelFor(port), berth, s.hullId, s.lengthKm || 0].join('|');
-      if (!rideRail || rideRail.key !== key) {
-        dropRideRail();
-        rideRail = { key: key, port: port.id, at: null, kit: null, job: rideRailJob(s, port, G.t, berth) };
-      }
-      /* Built over a run of frames, RAIL_BUDGET_MS of it in each: a long way
-       * is a tenth of a second's work, and she is still coming in from
-       * outside the doors while it is done. */
-      if (rideRail.job) {
-        var t0 = performance.now(), o;
-        do { o = rideRail.job.next(); } while (!o.done && performance.now() - t0 < RAIL_BUDGET_MS);
-        if (o.done) { rideRail.job = null; rideRail.kit = o.value; }
-      }
-    } else if (!rideRail || rideRail.port !== port.id) return;
-    if (!rideRail.kit) return;
-    if (riding) {
-      var now = Sim.rideFeet(s, port, G.sys, G.t, G.arrivalPose);
-      if (now) rideRail.at = { p: now.p, f: now.f || (rideRail.at && rideRail.at.f) || rideRail.kit.nose, out: now.out, lift: onLift(G.arrivalPose) };
-    } else {
-      /* Hers to fly. Seen from inside, through the doors on her way to it or
-       * away from it, and by nobody from farther off: it is behind the hull. */
-      if (!inside && !marked && V.dist(s.pos, frame.pos) > port.radius * 1.5) return;
-      /* LET GO OF ON THE WAY OUT, it stays where she left it until she is out
-       * of there: a ring lets go at the top of its lift, 12 m under where the
-       * carriage waits, and sending it back at once put it through her.
-       * Then, and for a pilot not yet set down, it is where it waits. */
-      if (!s.docked && !(rideRail.at && !rideRail.at.out && inside && !marked)) rideRail.at = null;
-      if (!rideRail.at) rideRail.at = { p: rideRail.kit.home, f: rideRail.kit.nose, out: true, lift: false };
-    }
-    if (rideRail.at) {
-      Render.drawBerthRail(ctx, cam, frame, port.radius, sun, rideRail.kit, rideRail.at.p, rideRail.at.f, rideRail.at.out, port.color, rideRail.at.lift);
-    }
-  }
 
   /* HOW FAR THIS STATION'S DOORS ARE OPEN, AND WHOSE.
    *
@@ -26742,11 +26887,13 @@
                              Math.min(1, V.len(G.ship.thrust) / Math.max(G.ship.maxAccel, 1e-12)),
                              'courier', G.ship.thrust, performance.now() / 1000, playerPlumeMesh(G.ship));
     }
-    /* On a station's rail the only thing that fires is what turns her, and
-     * only while it does (Sim.railPlan's turns, 2026-12-24). */
-    if (G.arrivalPose && G.arrivalPose.turning && G.ship.arrival) {
-      Render.drawTurnJets(ctx, cam, G.ship, shipLen(), G.arrivalPose.turning.jet,
-                          'courier', performance.now() / 1000, playerPlumeMesh(G.ship));
+    /* Through a station her thrusters fly her (Sim.arrivalPose `turning` and
+     * `push`): what turns her, what gathers way on her and what takes it off,
+     * and nothing while she coasts or stands on a lift. */
+    if (G.arrivalPose && (G.arrivalPose.turning || G.arrivalPose.push) && G.ship.arrival) {
+      var tj = G.arrivalPose.turning || {};
+      Render.drawTurnJets(ctx, cam, G.ship, shipLen(), tj.jet, 'courier', performance.now() / 1000, playerPlumeMesh(G.ship),
+                          tj.pjet, G.arrivalPose.push);
     }
 
     // Real hull once it would actually be visible as one; a marker dot
@@ -27461,6 +27608,7 @@
      * an interdiction shows a one-line banner instead of the whole panel. */
     if (flying()) {
       drawEncounterPanel(ctx, w, h);
+      drawTubePanel(ctx, w, h);
     } else if (G.encounter && G.encounter.demand) {
       ctx.save();
       ctx.font = 'bold 13px ui-monospace, monospace';
@@ -28105,7 +28253,7 @@
       var tt = G.ship.tether;
       var what = spec.mode === 'attack' ? 'ATTACKING'
         /* A trader you asked aboard (boarding.js) is not running away. */
-        : spec.mode === 'alongside' ? (tt && tt.joined ? (tt.tube >= 1 ? 'tube made fast' : 'running her tube out') : 'coming alongside')
+        : spec.mode === 'alongside' ? (tt && tt.joined && tubeRig() ? 'tube ' + global.BoardTube.words(tubeRig()).state.toLowerCase() : 'coming alongside')
         /* Shaken down by a crooked cop (aggression.js, slice 4) and let go. */
         : spec.kind === 'trader' && spec.shakenBy && !spec.threat ? 'waved on'
         : spec.kind === 'trader' ? 'fleeing'
@@ -28194,6 +28342,94 @@
                  (Sim.cargoMass(G.ship) > G.ship.cargoCap * 0.5
                    ? 'you are heavy — they are faster' : 'you are light — you are faster') + ')',
                  px + 14, dy + 30);
+    ctx.restore();
+  }
+
+  /* THE BOARDING TUBE'S PANEL (2026-12-25): up for as long as a ship lies
+   * alongside, in the seat and in your airlock. Her hatch at one end of the
+   * line, yours at the other, the tube as far along it as it is and an
+   * arrowhead the way it is moving; the two lamps that have to be lit
+   * before anybody walks through it; and what each key would do NOW, since
+   * both of them stop it as well as move it. The buttons are the keys. */
+  var TUBE_PW = 392, TUBE_PH = 112;
+  function drawTubePanel(ctx, w, h) {
+    var rig = tubeRig(), BT = global.BoardTube, tt = G.ship.tether;
+    if (!rig || G.aboard) return;
+    var ws = BT.words(rig), foot = !!G.walk, pw = TUBE_PW, ph = TUBE_PH, px, py;
+    if (foot) { px = 14; py = 44; }
+    else {
+      /* Under the contacts, or the first clear spot beside the glass's own
+       * readouts, as that panel finds its own. */
+      var eb = G._encBox, cx = w / 2 - pw / 2;
+      px = cx; py = eb ? eb[3] + 8 : 112;
+      if (Render.freeSpot) {
+        var cands = [{ x: px, y: py }];
+        if (eb) cands.push({ x: eb[1] + 8, y: eb[2] }, { x: eb[0] - 8 - pw, y: eb[2] }, { x: eb[0], y: eb[3] + 8 }, { x: eb[1] - pw, y: eb[3] + 8 });
+        cands.push({ x: 14, y: 112 }, { x: w - pw - 14, y: 112 }, { x: 14, y: 200 }, { x: w - pw - 14, y: 200 });
+        var spot = Render.freeSpot(cands, pw, ph, labelHud, G._tubeBox, w, h);
+        if (spot) { px = spot.x; py = spot.y; }
+      }
+    }
+    G._tubeBox = [px, px + pw, py, py + ph];
+    panel(ctx, px, py, pw, ph);
+    ctx.save();
+    ctx.font = 'bold 13px ui-monospace, monospace';
+    ctx.fillStyle = '#7dfaff';
+    ctx.fillText('BOARDING TUBE', px + 14, py + 21);
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    var lit = BT.open(rig), col = ws.phase === 'stowed' ? BT.LAMP.off : BT.lamp(rig);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = col;
+    ctx.fillText(ws.state, px + pw - 14, py + 21);
+    /* Her hatch ... yours. */
+    var ly = py + 42, x0 = px + 60, x1 = px + pw - 60, xr = x0 + (x1 - x0) * rig.run;
+    ctx.textAlign = 'left'; ctx.fillStyle = '#a9bcd6';
+    ctx.fillText('HER', px + 14, ly + 4);
+    ctx.textAlign = 'right';
+    ctx.fillText('YOU', px + pw - 14, ly + 4);
+    ctx.fillStyle = 'rgba(120,160,220,0.20)';
+    ctx.fillRect(x0, ly - 3, x1 - x0, 6);
+    ctx.fillStyle = col;
+    ctx.fillRect(x0, ly - 3, xr - x0, 6);
+    ctx.fillStyle = '#cfe0ff';
+    ctx.fillRect(x0 - 4, ly - 9, 4, 18);
+    ctx.fillRect(x1, ly - 9, 4, 18);
+    if (ws.way && rig.latch <= 0) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(xr + ws.way * 9, ly); ctx.lineTo(xr - ws.way * 5, ly - 8); ctx.lineTo(xr - ws.way * 5, ly + 8);
+      ctx.closePath(); ctx.fill();
+    }
+    /* The lamps, each a bar that fills: sealed, then full of air. */
+    var lampAt = function (x, name, k) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = k >= 1 ? BT.LAMP.green : k > 0 ? BT.LAMP.amber : BT.LAMP.off;
+      ctx.fillText(name, x, py + 68);
+      ctx.fillStyle = 'rgba(120,160,220,0.20)';
+      ctx.fillRect(x + 38, py + 60, 56, 8);
+      ctx.fillStyle = k >= 1 ? BT.LAMP.green : BT.LAMP.amber;
+      ctx.fillRect(x + 38, py + 60, 56 * k, 8);
+    };
+    lampAt(px + 14, 'SEAL', rig.latch);
+    lampAt(px + 124, 'AIR', rig.air);
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = tt.held > 0 ? '#ff7a6b' : '#9fb6d4';
+    ctx.fillText(clipText(foot || BT.stowed(rig) ? tt.name : 'hold U: break away', 22), px + pw - 14, py + 68);
+    if (tt.held > 0 && !BT.stowed(rig)) {
+      ctx.fillStyle = '#ff7a6b';
+      ctx.fillRect(px + pw - 134, py + 73, 120 * Math.min(1, tt.held / BREAK_S), 3);
+    }
+    var bw = (pw - 28 - 8) / 2;
+    [['out', '▶ Shift+U  ', ws.out || (lit ? 'open' : null)], ['in', '◀ U  ', ws['in']]].forEach(function (b, i) {
+      var bx = px + 14 + i * (bw + 8), by = py + 82, live = b[0] === 'in' || !!ws.out;
+      ctx.strokeStyle = live ? 'rgba(125,250,255,0.55)' : 'rgba(120,160,220,0.25)';
+      ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, 20);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = live ? '#e6f0ff' : '#6f7f95';
+      ctx.fillText(b[1] + String(b[2]).toUpperCase(), bx + bw / 2, by + 14);
+      if (live) hot(bx, by, bw, 20, function () { tubeKey(b[0], foot ? 'foot' : 'comms'); }, 'BOARDING TUBE');
+    });
     ctx.restore();
   }
 
@@ -30956,7 +31192,10 @@
       ['', 'clearance lasts until you use it or leave the system'],
       ['', 'open ground away from any pad needs no clearance at all —'],
       ['', 'which is how a wanted pilot still gets down somewhere'],
-      ['U', 'undock  ·  on the rail out of a station: let go at the top of the lift'],
+      ['U', 'undock  ·  on autopilot out of a station: take over at the top of the lift'],
+      ['Shift + U  /  U', 'a ship alongside: send the boarding tube out / bring it in'],
+      ['', 'either stops it part-way. Once it is in, U lets her go'],
+      ['hold U', 'break away from a tube that is out  (she will remember it)'],
       ['', 'cleared into a station? land on the glowing green outline'],
       ['', 'docking also refills the thruster tank, free'],
       ['', ''],
@@ -31342,7 +31581,7 @@
       G: G,
       say: say, selectPanel: selectPanel, hot: hot,
       navList: navList, navTargetState: navTargetState, navMark: navMark,
-      jettison: jettison, toggleWings: toggleWings, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
+      jettison: jettison, toggleWings: toggleWings, tubeKey: tubeKey, tubeRig: tubeRig, heldCargo: heldCargo, refuelFromHold: refuelFromHold, milFuelFromHold: milFuelFromHold,
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,
