@@ -17,12 +17,14 @@ var CargoKit = require(S + 'cargokit.js');
 var pass = 0, fail = 0;
 function ok(c, m) { if (c) { pass++; } else { fail++; console.log('FAIL  ' + m); } }
 
+/* Without the four works (2026-12-26), whose ships call at the fabs too:
+ * works.test.js is theirs. */
 /* ---- where they are ------------------------------------------------------ */
 function near(seed, n) {
   var g = Galaxy.build(seed);
   return g.stars.filter(function (x) { return x.factionId; })
     .sort(function (a, b) { return Galaxy.distance3(a, g.home) - Galaxy.distance3(b, g.home); }).slice(0, n)
-    .map(function (st) { return { seed: st.seed, opts: function () { return Galaxy.systemOpts(g, st); } }; });
+    .map(function (st) { return { seed: st.seed, opts: function () { return Object.assign({}, Galaxy.systemOpts(g, st), { noWorks: true }); } }; });
 }
 var stars = [];
 for (var s = 0; s < 12; s++) stars = stars.concat(near('chips' + s, 6));

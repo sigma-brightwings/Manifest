@@ -43,6 +43,11 @@
   var REACH_LY = 30;              // a target must be this close to the aggressor's territory
   var ATTACK_EDGE = 1.2;
   var MAX_YEARS = 40;
+  /* No war has begun before month 14 in any galaxy tried (2026-12-26, forty
+   * seeds, first wars in months 14 to 21), and scarcity cannot reach the war
+   * line before then, so nobody needs the galaxy summed up for one until
+   * this. main.js starts the summing here, a star at a time. */
+  var EARLIEST = 11 * MONTH;
 
   /* ---- the player's hand (wars-with-faces design section 8, 2026-12-20) ----
    * HOW FAR ONE PILOT MAY TILT A WAR. A war is won when hash('win') < odds,
@@ -126,7 +131,11 @@
    * what the model reads. Not G.systemCache: two hundred whole systems
    * held for a handful of numbers would be the wrong trade. */
   var ORE = ['ores', 'rare', 'fissile'];
-  var sumCache = {};
+  var sumCache = {}, sumPart = {};
+  /* What an empire makes of the raw things its war goods come from, for
+   * whoever asks what it is short of (warfront.js). Read in the same pass;
+   * nothing in the history looks at it. */
+  var MADE = ['alloys', 'hydrogen', 'fissile', 'rare', 'chemicals'];
   function empireOf(gal, facId) {
     var f = gal.factionById && gal.factionById[facId], guard = 0;
     while (f && f.parentId && guard++ < 6) f = gal.factionById[f.parentId];
@@ -136,32 +145,54 @@
     var key = gal.seed;
     if (sumCache[key]) return sumCache[key];
     var Gen = genOverride || global.Gen;
-    var out = [], byId = {}, oreAll = [];
-    gal.stars.forEach(function (st) {
-      /* The magnetars (galaxy.js appendMagnetars, 2026-12-16) are nobody's
-       * and hold no port, so nothing in a war could read them; left out, so
-       * the history every 1.8.0 galaxy had is the one it still has, and
-       * nobody generates a magnetar to learn it has no ore. */
-      if (st.exotic === 'mag') return;
-      var fac = gal.factionById ? gal.factionById[st.factionId] : null;
-      /* nobody's star (2026-10-24): empty, nothing to fight over yet */
-      /* Without its microchip fab (2026-12-25), for the magnetars' reason: a
-       * fab is a port, so counting its rock and metal moved the wars of
-       * every career already under way. */
-      var s = Gen.generateSystem(st.seed, fac ? { faction: fac, allFactions: gal.factions, noFab: true } : { empty: true, allFactions: gal.factions });
-      var ore = 0;
-      (s.ports || []).forEach(function (p) {
-        var rows = p.market && p.market.rows;
-        if (!rows) return;
-        ORE.forEach(function (cid) { if (rows[cid]) ore += rows[cid].prod || 0; });
-      });
-      var rec = { id: st.id, x: st.x, y: st.y, z: st.z, name: st.name, fac: st.factionId,
-                  empire: empireOf(gal, st.factionId),
-                  corr: s.corruption !== undefined ? s.corruption : 40,
-                  held: !!s.pirateHeld, ore: ore };
-      out.push(rec); byId[st.id] = rec;
-      if (ore > 0) oreAll.push(ore);
+    /* Taken up from wherever warm() has got to. */
+    var part = partOf(gal);
+    while (part.i < gal.stars.length) sumStar(gal, part, Gen);
+    return finish(gal, part);
+  }
+  function partOf(gal) { return sumPart[gal.seed] || (sumPart[gal.seed] = { i: 0, list: [], byId: {}, ore: [] }); }
+  function ready(gal) { return !!sumCache[gal.seed]; }
+  /* A few stars of the sum at a time, for a caller with a frame to draw.
+   * True when it is all done. */
+  function warm(gal, n) {
+    if (ready(gal)) return true;
+    var part = partOf(gal);
+    for (var k = 0; k < (n || 1) && part.i < gal.stars.length; k++) sumStar(gal, part, global.Gen);
+    if (part.i < gal.stars.length) return false;
+    finish(gal, part);
+    return true;
+  }
+  function sumStar(gal, part, Gen) {
+    var st = gal.stars[part.i++];
+    /* The magnetars (galaxy.js appendMagnetars, 2026-12-16) are nobody's
+     * and hold no port, so nothing in a war could read them; left out, so
+     * the history every 1.8.0 galaxy had is the one it still has, and
+     * nobody generates a magnetar to learn it has no ore. */
+    if (st.exotic === 'mag') return;
+    var out = part.list, byId = part.byId, oreAll = part.ore;
+    var fac = gal.factionById ? gal.factionById[st.factionId] : null;
+    /* nobody's star (2026-10-24): empty, nothing to fight over yet */
+    /* Without its microchip fab (2026-12-25) or its works (2026-12-26), for
+     * the magnetars' reason: a fab is a port, so counting its rock and metal moved the wars of
+     * every career already under way. */
+    var s = Gen.generateSystem(st.seed, fac ? { faction: fac, allFactions: gal.factions, noFab: true, noWorks: true } : { empty: true, allFactions: gal.factions });
+    var ore = 0, makes = {};
+    (s.ports || []).forEach(function (p) {
+      var rows = p.market && p.market.rows;
+      if (!rows) return;
+      ORE.forEach(function (cid) { if (rows[cid]) ore += rows[cid].prod || 0; });
+      MADE.forEach(function (cid) { if (rows[cid]) makes[cid] = (makes[cid] || 0) + (rows[cid].prod || 0); });
     });
+    var rec = { id: st.id, x: st.x, y: st.y, z: st.z, name: st.name, fac: st.factionId,
+                empire: empireOf(gal, st.factionId),
+                corr: s.corruption !== undefined ? s.corruption : 40,
+                held: !!s.pirateHeld, ore: ore, makes: makes };
+    out.push(rec); byId[st.id] = rec;
+    if (ore > 0) oreAll.push(ore);
+  }
+  function finish(gal, part) {
+    var key = gal.seed, out = part.list, byId = part.byId, oreAll = part.ore;
+    delete sumPart[key];
     oreAll.sort(function (a, b) { return a - b; });
     var med = oreAll.length ? oreAll[oreAll.length >> 1] : 1;
     out.forEach(function (r) {
@@ -514,13 +545,14 @@
 
   var Wars = {
     YEAR: YEAR, MONTH: MONTH, LINE: LINE, PRESSURE_WAR: PRESSURE_WAR, COOLDOWN_M: COOLDOWN_M,
+    EARLIEST: EARLIEST, ready: ready, warm: warm,
     ODDS_CAP: ODDS_CAP, HOLD_CAP_M: HOLD_CAP_M, RELIEF_T: RELIEF_T, DELAY_MAX_M: DELAY_MAX_M,
     addDeed: addDeed, deedsFor: deedsFor, standingWith: standingWith, oddsOf: oddsOf, reliefAt: reliefAt,
     targetOf: targetOf,
     summaries: summaries, empireOf: empireOf, history: history, ownerAt: ownerAt, warsAt: warsAt,
     contested: contested, stateAt: stateAt, systemScarcity: systemScarcity, scarcityOf: scarcityOf,
     tolerance: tolerance,
-    _reset: function () { sumCache = {}; histCache = {}; }
+    _reset: function () { sumCache = {}; sumPart = {}; histCache = {}; }
   };
   global.Wars = Wars;
   if (typeof module !== 'undefined' && module.exports) module.exports = Wars;

@@ -4600,6 +4600,10 @@
     orbital: 'orbital', highport: 'highport', refinery: 'refinery',
     shipyard: 'shipyard', agri: 'agri', mining: 'mining',
     reprocessing: 'reprocessing', milfuel: 'milfuel', fab: 'fab',
+    /* The four works (2026-12-26) wear buildings we have until each has its
+     * own: the mine's sheds, the reprocessor's tanks, the shipyard and the
+     * fuel factory's yard. The boards outside say which is which. */
+    foundry: 'mining', powdermill: 'reprocessing', partsworks: 'shipyard', arsenal: 'milfuel',
     /* A fleet carrier is not architecture, it is a SHIP that stopped — so
      * the mesh under this key is the carrier hull out of the SHIP library,
      * folded in by stationMeshes, with a procedural carrier as the
@@ -9490,6 +9494,10 @@
     reprocessing: ['tanks', 'tanks', 'tanks', 'mast', 'stack'],
     milfuel:      ['tanks', 'tanks', 'tanks', 'mast'],
     fab:          ['tanks', 'solar', 'mast', 'stack'],
+    foundry:      ['stack', 'stack', 'tanks', 'mast'],
+    powdermill:   ['mast', 'solar', 'tanks'],
+    partsworks:   ['stack', 'stack', 'solar', 'mast'],
+    arsenal:      ['mast', 'mast', 'stack', 'tanks'],
     shipyard:     ['scaffold', 'scaffold', 'scaffold', 'stack', 'solar'],
     agri:         ['green', 'green', 'green', 'solar'],
     highport:     ['solar', 'solar', 'mast', 'mast', 'green'],
@@ -17048,7 +17056,8 @@
     grain: 'sheaf', fruit: 'fruit', livestock: 'beast', timber: 'logs', fish: 'fish',
     ores: 'rock', rare: 'gem', fissile: 'atom', fusion: 'atom', alloys: 'ingot',
     textiles: 'bolt', farmmach: 'gear', robotics: 'gear', computers: 'chip', aicores: 'chip', chips: 'chip',
-    medical: 'cross', genetech: 'helix', luxuries: 'gem', waste: 'hazard'
+    medical: 'cross', genetech: 'helix', luxuries: 'gem', waste: 'hazard',
+    motors: 'hazard', shipparts: 'gear', munitions: 'hazard'
   };
   function drawComIcon(ctx, cid, x, y, r, col) {
     var kind = COM_ICON[cid] || 'crate';

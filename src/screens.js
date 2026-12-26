@@ -5194,6 +5194,36 @@
             var r = Sx.fuelFromHold(G, st);
             say(r.ok ? r.tonnes.toFixed(1) + ' t into her reactor - ' + r.weeks.toFixed(1) + ' weeks of burn' : 'No: ' + r.why, 5);
           }, !(here && fis > 0), { hot: here && fis > 0 });
+      /* YOUR HALF OF A WORKS' LINE (works.js, 2026-12-26): what is in its
+       * bins, how long it runs on that, and the two things you do at her
+       * desk - put the feed in, take the product out. */
+      var Wk = global.Works;
+      if (st.books.slowed > 0.02) {
+        row('    SHORT OF ' + String((Eco.BY_ID[st.books.shortOf] || {}).name || 'CHIPS').toUpperCase(),
+            'her market is making less until some comes in - bring her a load and sell it there', function () {}, true);
+      }
+      (Wk ? Wk.rolesOf(st) : []).forEach(function (role) {
+        var W = Eco.WORKS[role], L = Wk.lineAt(st, role, G.t), per = Wk.rate(st, role);
+        var made = Eco.BY_ID[W.makes].name;
+        var bins = Object.keys(W.feed).map(function (f) { return Eco.BY_ID[f].name.toLowerCase() + ' ' + (L.feed[f] || 0).toFixed(1) + ' t'; });
+        row('    YOUR LINE  ·  ' + made + '  ·  up to ' + per.toFixed(1) + ' t a day',
+            L.short === 'room' ? 'stopped: the bin is full of ' + made.toLowerCase()
+            : L.short ? 'stopped for ' + Eco.BY_ID[L.short].name.toLowerCase() + '  ·  takes ' + Wk.feedWords(role)
+                      : 'running, ' + L.days.toFixed(0) + ' days of feed left  ·  ' + bins.join(', '),
+            function () {}, true, { hot: !L.short });
+        var eats = Object.keys(W.feed).filter(function (f) { return ((s.cargo && s.cargo[f]) || 0) > 0 && Wk.binRoom(st, role, f, G.t) > 0.001; });
+        row('    FEED IT FROM YOUR HOLD', here ? (eats.length ? eats.map(function (f) { return Eco.BY_ID[f].name.toLowerCase(); }).join(', ') + ', as much as the bins take'
+              : 'nothing aboard it needs  ·  in the bins: ' + bins.join(', ')) : 'at her own desk',
+            function () {
+              var r = Wk.feedFromHold(G, st, role, G.t);
+              say(r.ok ? r.tonnes.toFixed(1) + ' t into her bins' : 'No: ' + r.why, 5);
+            }, !(here && eats.length), { hot: here && eats.length > 0 });
+        row('    TAKE ' + made.toUpperCase() + '  ·  ' + L.out.toFixed(1) + ' t made', here ? 'yours, free' : 'at her own desk',
+            function () {
+              var r = Wk.takeProduct(G, st, role, G.t);
+              say(r.ok ? r.tonnes + ' t of ' + made.toLowerCase() + ' aboard' : 'No: ' + r.why, 5);
+            }, !(here && L.out >= 1), { hot: here && L.out >= 1 });
+      });
       /* What has been added to her since she opened (another Crawler's
        * crates), and what each one does - or that it does nothing yet. */
       if (st.foundN && st.crates.length > st.foundN) {
@@ -6006,6 +6036,24 @@
               }, false);
         }
       })(Combat.MISSILES[mk]);
+    }
+
+    /* MISSILE CRATES FROM YOUR OWN HOLD (works.js, 2026-12-26): a tonne of
+     * munitions, opened here, fills a rack. Only drawn when there is some
+     * aboard. */
+    var WkM = global.Works;
+    if (WkM && ((s.cargo && s.cargo.munitions) || 0) > 0) {
+      row('MUNITIONS IN YOUR HOLD  ·  ' + s.cargo.munitions.toFixed(1) + ' t', 'opened here, by your own crew, for nothing', function () {}, true);
+      Object.keys(WkM.CRATES_FOR).concat(['defence']).forEach(function (what) {
+        var why = WkM.crateRefusal(G, what), mm = Combat.MISSILES[what];
+        if (why && !/full|takes/.test(why)) return;      // a rack she has not got is not worth a row
+        row('  ' + (mm ? 'FILL A RACK OF ' + mm.name.toUpperCase() + 'S' : 'FILL DECOYS AND HEAT SINKS'),
+            why || (mm ? WkM.CRATES_FOR[what] + ' t for ' + mm.rack + ' rounds' : '1 t for both racks'),
+            function () {
+              var r = WkM.openCrate(G, what);
+              say(r.ok ? (mm ? mm.name + ' rack full  -  ' + r.n + ' rounds from ' + r.used + ' t' : 'Decoys and heat sinks full') : 'No: ' + r.why, 5);
+            }, !!why);
+      });
     }
 
     /* Decoy charges, the same way: they need the launcher. */
@@ -12352,7 +12400,13 @@
       var news;
       if (warList.length) {
         news = 'WAR: ' + warList.slice(0, 2).map(function (wv) {
-          return fn2(wv.att) + ' against ' + fn2(wv.def) + ' for ' + wv.starName;
+          /* And what each lacks (warfront.js, 2026-12-26): what to sell it,
+           * or what to stop. */
+          var lack = function (e) {
+            var c = global.Warfront && Eco.BY_ID[global.Warfront.needs(G.galaxy, e)];
+            return fn2(e) + (c ? ' (short of ' + c.name.toLowerCase() + ')' : '');
+          };
+          return lack(wv.att) + ' against ' + lack(wv.def) + ' for ' + wv.starName;
         }).join('   ·   ') + (warList.length > 2 ? '   ·   +' + (warList.length - 2) + ' more' : '');
       } else {
         var past = warHist.wars.filter(function (wv) { return wv.t1 <= G.t; });

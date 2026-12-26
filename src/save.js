@@ -602,6 +602,9 @@
        * on where they happened to dock. */
       warDeeds: G.warDeeds || [],
       warsHeard: G.warsHeard || {},
+      /* War goods delivered or stopped, not yet enough to be a deed
+       * (warfront.js, 2026-12-26). Additive. */
+      warWork: G.warWork || {},
       missions: G.missions || [],
       /* THE TWO AUTHORED CHAINS AND THE CHOICE BETWEEN THEM. `allegiance`
        * is set exactly once, when a third chapter is taken, and nothing
@@ -822,7 +825,7 @@
     ['surveys', 'claims', 'extracted', 'licences', 'marks', 'markCredited', 'suspended', 'patron',
      'powers', 'milsats', 'digs', 'people', 'tithe', 'turncoats', 'workoff', 'onTheTake', 'sabotage',
      'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'heardLore', 'handsTaken', 'deadPanels', 'npcDrones', 'protectionSeen',
-     'queueJumps', 'hotBurns', 'troublemaker', 'corruptionShift', 'corruptionLog', 'warsHeard'].forEach(function (k) { G[k] = {}; });
+     'queueJumps', 'hotBurns', 'troublemaker', 'corruptionShift', 'corruptionLog', 'warsHeard', 'warWork'].forEach(function (k) { G[k] = {}; });
     G.warDeeds = [];
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
     /* And the pass a pip was in the middle of (claims.js resetPips). */
@@ -1152,6 +1155,8 @@
     G.warDeeds = Array.isArray(data.warDeeds) ? data.warDeeds : [];
     G.warsHeard = (data.warsHeard && typeof data.warsHeard === 'object' && !Array.isArray(data.warsHeard))
       ? data.warsHeard : {};
+    G.warWork = (data.warWork && typeof data.warWork === 'object' && !Array.isArray(data.warWork))
+      ? data.warWork : {};
     G.missions = data.missions || [];
     G.powers = data.powers || {};
     G.allegiance = data.allegiance || null;

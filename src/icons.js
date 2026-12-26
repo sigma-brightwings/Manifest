@@ -28,8 +28,8 @@
     if (p.livery === 'syn' || (f && (f.outlaw || f.pirate))) return 'port-syndicate';
     var role = p.market && p.market.role;
     if (role === 'mining') return p.surface ? 'port-mining-ground' : 'port-mining';
-    if (role === 'refinery' || role === 'reprocessing') return 'port-refinery';
-    if (role === 'shipyard') return 'port-yard';
+    if (role === 'refinery' || role === 'reprocessing' || role === 'foundry' || role === 'powdermill') return 'port-refinery';
+    if (role === 'shipyard' || role === 'partsworks') return 'port-yard';
     if (role === 'highport') return 'port-highport';
     if (role === 'agri') return p.surface ? 'port-agri-ground' : 'port-agri';
     return p.surface || p.underground ? 'port-ground' : 'port-orbital';
