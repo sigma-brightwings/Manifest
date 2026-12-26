@@ -2279,8 +2279,8 @@
    * that off for her (F5, beside the fold button). It is hers, kept on her
    * and on her record when parked: `wingStow` false is OFF, and anything
    * else, an older save's absent field included, is ON. Off, she is parked
-   * as she was left; a Carrier's berth she is too wide for with her wings
-   * open does not take her (render.js berthCraft). Not the ship being flown:
+   * as she was left, except on a Carrier's berth too narrow for her wings
+   * open, where she folds them to fit (render.js berthCraft). Not the ship being flown:
    * docking never folds her, only Shift+Y does. */
   function wingStowOn(ship) { return !!ship && ship.wingStow !== false; }
   function toggleWingStow(ship) {

@@ -43,8 +43,9 @@ before they update.
 ### Changed (2026-12-25, a hull that folds her wings stows them when parked, unless her pilot says not to)
 
 Astra decided that a hull able to fold her wings stows them once she is laid
-up aboard a station or a Carrier, and that this has to be a choice the pilot
-can switch.
+up aboard a station or a Carrier, that this has to be a choice the pilot can
+switch, and that on a Carrier's berth too narrow for her open wings she folds
+them anyway.
 
 - The Heron Heavy Shuttle, Enforcer, Syndicate Heavy and Corsair Runner are
   parked with their wings folded by default. A Carrier's berth used to draw
@@ -57,9 +58,11 @@ can switch.
 - Taken back, she is as she was parked: folded until `Shift`+`Y` opens her
   over its six seconds, or open if she was left open.
 - A Carrier's berth is 24.5 m wide, and all four are wider than that with
-  their wings open (26.5 to 40 m). Parked open, such a hull is not put on the
-  berth: she stays in the station's own bay, and is never drawn through the
-  berth's walls. Switching to PARK: AS LEFT on one of them says so.
+  their wings open (26.5 to 40 m). Astra decided that one parked open folds
+  her wings to go on the berth, whatever the switch says, and the message
+  line says so. She is taken back folded, and `Shift`+`Y` opens her once she
+  is clear. She is never drawn through the berth's walls. Switching to PARK:
+  AS LEFT on one of them says this too.
 - A hull with fixed wings is parked exactly as before. The ship you are
   flying is never folded for you when she docks; `Shift`+`Y` does that.
 - Files: `src/sim.js` wingStowOn, toggleWingStow; `src/fleet.js` record,

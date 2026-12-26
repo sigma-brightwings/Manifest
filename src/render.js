@@ -24245,9 +24245,27 @@
        * stowed, open if her pilot parked her as she was left. */
       var open = global.Fleet && global.Fleet.wingsStowed ? !global.Fleet.wingsStowed(r) : false;
       var st = berthMesh(r.hullId, open);
-      /* She still has to fit the berth that way: one she is too wide or
-       * long for leaves her out, never drawn through its walls. */
-      if (!st || st.size.w > room.w || st.size.l > room.l || st.size.h > room.h) return;
+      var fits = function (m) { return m && m.size.w <= room.w && m.size.l <= room.l && m.size.h <= room.h; };
+      /* LEFT OPEN AND TOO WIDE FOR THE BERTH, SHE FOLDS (2026-12-25). Astra
+       * decided that a hull parked as left, whose open wings do not fit a
+       * Carrier's berth, folds them to go on it, whatever her F5 switch
+       * says; her pilot opens her again once she is clear (Shift+Y). The
+       * record is folded here, once, so what the berth shows and what comes
+       * back when she is taken are the same, and the message line says so. */
+      if (open && !fits(st)) {
+        var shut = berthMesh(r.hullId, false);
+        if (fits(shut)) {
+          st = shut;
+          if (!r.wingsFolded) {
+            r.wingsFolded = true;
+            G.message = (r.name || 'Your ship') + ' has folded her wings to fit the Carrier\'s berth  \u2014  Shift+Y opens them once she is clear';
+            G.messageUntil = (global.performance && global.performance.now ? global.performance.now() : Date.now()) + 6000;
+          }
+        }
+      }
+      /* One that still does not fit is left out, never drawn through the
+       * berth's walls. */
+      if (!fits(st)) return;
       out.push({ mesh: st.mesh, hullId: r.hullId, id: r.id });
     });
     return out;

@@ -36,9 +36,9 @@
    * folded whatever her record said, so taking her back could give her open
    * wings with no fold between. Now the record decides and every berth draws
    * what it says: stowed, she is folded and comes back folded until Shift+Y
-   * opens her; left open, she is open wherever she stands, and a Carrier's
-   * berth too narrow for her that way leaves her off it (render.js
-   * berthCraft) rather than drawing her through its walls.
+   * opens her; left open, she is open wherever she stands, except on a
+   * Carrier's berth too narrow for her that way: there she folds to fit,
+   * and her record is folded with her (render.js berthCraft).
    * `wingStow` on the record is hers, as on the ship: false is off, absent
    * (any older save) is on. A hull whose wings are fixed is untouched. */
   function foldsWings(hullId) {

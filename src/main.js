@@ -9142,7 +9142,7 @@
     var R = global.Render, SD = global.ShipDeck, st = R && R.berthMesh ? R.berthMesh(G.ship.hullId, true) : null;
     var wide = st && SD && SD.STOW_W && st.size.w > SD.STOW_W + 0.5;
     say('Parked, she keeps her wings as you leave them' +
-        (wide ? '  \u2014  open, she is too wide for a Carrier\'s berth and stays off it' : ''), 6);
+        (wide ? '  \u2014  except on a Carrier\'s berth, which is too narrow for them open: there she folds them' : ''), 6);
   }
 
   /* Landing gear.
