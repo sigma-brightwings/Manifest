@@ -78,11 +78,12 @@ stations.forEach(function (s) {
         const el = out ? Math.max(0, tot - i * STEP) : Math.min(tot, i * STEP);
         const q = Sim.shipArrivalPose(talon, p, sys, 0, b, el, out);
         if (prev) {
-          const d = V.sub(q.pos, prev.pos), e = V.dot(d, basis.east), nn = V.dot(d, basis.north), lv = Math.hypot(e, nn);
-          /* Moving along the level at a walking pace or better, inside. */
-          if (lv / STEP > 0.0005 && q.leg >= 2) {
+          const d = V.sub(q.pos, prev.pos), e = V.dot(d, basis.east), nn = V.dot(d, basis.north), lv = Math.hypot(e, nn), all = V.len(d);
+          /* Along the level at a walking pace or better, inside. Up and down
+           * the shafts is flythrough.test.js's. */
+          if (lv / STEP > 0.0005 && lv > 0.9 * all && q.leg >= 2) {
             going += lv;
-            if ((e * V.dot(q.fwd, basis.east) + nn * V.dot(q.fwd, basis.north)) / lv > 0.86) first += lv;
+            if (V.dot(d, q.fwd) / all > 0.86) first += lv;
           }
           const a = Math.acos(Math.max(-1, Math.min(1, V.dot(q.fwd, prev.fwd)))) * DEG / STEP;
           if (a > rate) rate = a;
@@ -155,12 +156,8 @@ Object.keys(Combat.HULLS).sort(function (a, b) {
     if (atDoor > 1) shutIn.push(tag + ' ' + atDoor);
   });
 });
-/* One pairing is known: the Carrier, 300 m, in the smallest navy yard's
- * heavy bay, whose throat is narrower than she is. */
-const known = touch.filter(function (t) { return !/^carrier .* yard-navy-s /.test(t); });
-check('no hull goes through a wall on the way to her berth', hulls > 8 && !known.length,
-      hulls + ' hulls, ' + walked + ' rides walked' + (known.length ? ': ' + known.slice(0, 8).join(', ') : '') +
-      (touch.length > known.length ? ' (known: ' + touch.length + ', the Carrier at the smallest navy yard)' : ''));
+check('no hull goes through a wall on the way to her berth', hulls > 8 && !touch.length,
+      hulls + ' hulls, ' + walked + ' rides walked' + (touch.length ? ': ' + touch.slice(0, 8).join(', ') : ''));
 check('and she waits for the doors with her bow clear of them', !shutIn.length, shutIn.slice(0, 6).join(', '));
 
 /* ---- 3. THE LAMP UNDER A RING'S LIFT ------------------------------------ */

@@ -1975,6 +1975,15 @@
     highport: 'pass'
   };
   var SKIMMER_SHARE = 0.65;         // of the plants over a giant
+  /* THE SMALLEST A NAVY YARD IS (2026-12-25). Astra's decision: make it big
+   * enough that the Carrier does not touch its doorway. A station's radius is
+   * drawn from 1.26 km up, and a navy yard's heavy bay is let into its wall
+   * through a door cut to scale: she is 275 m long and was in the metal for up
+   * to 8 s of the way in below about 1.6 km (measured every 100 m of radius,
+   * the small, medium and large yard). At this she has 3 to 4 m all round.
+   * Raised here, where a yard is first known to be the navy's, and not drawn
+   * again: every other station, and every larger yard, is what it was. */
+  var NAVY_YARD_MIN = 1.65;         // km
   function stampLiveries(sys) { (sys.ports || []).forEach(function (p) { stampLivery(sys, p); }); }
   function stampLivery(sys, p) {
     var garrison = null;
@@ -1996,6 +2005,11 @@
     }
     else if (garrison && p.faction && p.faction === garrison.faction) liv = 'navy';
     p.livery = liv;
+    if (liv === 'navy' && role === 'shipyard' && !p.surface && !p.seaPlatform && p.radius < NAVY_YARD_MIN) {
+      p.dealtRadius = p.radius;   // for universe-pin.test.js: grown on purpose, not moved
+      p.radius = NAVY_YARD_MIN;
+      p.dockCaptureRadius = Math.max(p.dockCaptureRadius || 0, NAVY_YARD_MIN * 4);
+    }
 
     /* SKIMMER OR REFINERY, over a giant. Astra, 24-09: "There should be
      * more skimmers than refineries." A hash, so the same port is the same
@@ -7074,6 +7088,7 @@
     SHALLOW_DEPTH: SHALLOW_DEPTH,
     bayGeometry: bayGeometry,
     stampLiveries: stampLiveries,
+    NAVY_YARD_MIN: NAVY_YARD_MIN,
     /* A port model's geometry arrived after something here had already
      * asked about its doors (PortGeo's async path). Forget what was
      * worked out without it. */
