@@ -1035,6 +1035,13 @@
         if (ly < 1.3 && (y[0] * d[0] + y[1] * d[1] + y[2] * d[2]) / (ly * L) > 0.3 && (p.wait += dt) < 4) return;
         if (ly > 2) p.wait = 0;
       }
+      /* And in file behind anybody going the same way. */
+      if (L > 1e-6 && sc.people.some(function (o) {
+        if (o === p || !o.path.length || Math.cos(o.yaw - p.yaw) < 0.6) return false;
+        var e = [o.x - p.x, o.y - p.y, o.z - p.z], le = Math.hypot(e[0], e[1], e[2]);
+        return le < 2.4 && (e[0] * d[0] + e[1] * d[1] + e[2] * d[2]) / L > 0.3 * le + 0.05;
+      }) && (p.file = (p.file || 0) + dt) < 6) return;
+      p.file = 0;
       if (flat > 0.3) p.yaw = angle(p.yaw, Math.atan2(d[0], d[2]), 2.5 * dt);
       /* Head first along, upright to go up or down and to arrive. */
       var lean = q.last || flat < 0.3 ? 0 : 1.25 * flat / L;
