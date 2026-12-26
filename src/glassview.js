@@ -214,6 +214,11 @@
     return I > 0.02 ? { col: col, I: I, r: r } : null;
   }
 
+  /* How much of a star's glow is drawn over its disc, by the disc's radius in
+   * pixels: all of it while the star is a point, none once there is a
+   * surface to look at. The rest goes behind the disc (main.js). */
+  function overDisc(px) { return clamp((24 - (px || 0)) / 16, 0, 1); }
+
   /* THE ARROW. The strongest thing you are not looking at, as a pointer on
    * the edge of the glass: Astra wants a direction shown, not named. `list`
    * is { name, pos, I }; cam is Render.Camera; box the glass. Returns
@@ -304,7 +309,7 @@
   var api = {
     GRADE: GRADE, GLASS: GLASS, gradeFor: gradeFor, skyK: skyK, level: level, shift: shift,
     modeOf: modeOf, what: what, can: can, canList: canList, current: current, next: next, missing: missing,
-    glowOf: glowOf, pointer: pointer, hidden: hidden,
+    glowOf: glowOf, overDisc: overDisc, pointer: pointer, hidden: hidden,
     defaultKey: defaultKey, cleanKey: cleanKey, isKey: isKey, words: words, bindKey: bindKey
   };
   global.GlassView = api;
