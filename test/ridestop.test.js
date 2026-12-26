@@ -70,6 +70,7 @@ places.forEach(function (q) {
     if (id !== 'talon' && !(Sim.berthFitsHull ? Sim.berthFitsHull(s, q.p, Sim.assignBerth(s, q.p)) : true)) return;
     if (!Sim.landingMark(s, q.p) || !begin(q, s, id === 'talon' ? 6 : 1.5)) return;
     rides++;
+    s.departed = { port: q.p.id, berth: 0 };     // launched from here earlier
     const a0 = s.arrival, by = (a0.lead || 0) + Sim.rideStopBy(q.p, a0.berth), end = a0.dur;
     /* The hardest the ride itself speeds up or slows on the way to the doors. */
     let own = 0;

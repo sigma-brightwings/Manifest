@@ -727,6 +727,22 @@ section('the way in, at every modelled station', function* () {
               (holdMin * (station.radius || 1) * 1000).toFixed(0) + ' m here)');
 });
 
+/* Set down on the outline she is cleared for, level and still against the
+ * deck: the only place the clamps close since 2026-12-26 (setdown.test.js). A
+ * bay at the head of a lift has her from there, which is as good. */
+function onOutline(sh, port, sys) {
+  var b = Sim.portBasis(port, sys, 0), m = Sim.landingMark(sh, port), r = port.radius;
+  if (!m) return false;
+  var c = Math.cos(m.a), k = Math.sin(m.a);
+  sh.fwd = V.addScaled(V.scale(b.east, c), b.north, k); sh.up = V.clone(b.up); sh.right = V.addScaled(V.scale(b.east, k), b.north, -c);
+  sh.pos = V.clone(b.entrance.pos);
+  var rest = Sim.clampState(sh, port, sys, 0).rest;
+  sh.pos = V.addScaled(V.addScaled(V.addScaled(b.entrance.pos, b.east, m.deck.x * r), b.north, m.deck.y * r), b.up, m.deck.z * r + rest);
+  sh.vel = V.clone(b.entrance.vel);
+  return true;
+}
+function taken(sh, port) { return sh.docked === port.id || !!(sh.arrival && sh.arrival.port === port.id); }
+
 /* ---- a station is a solid object ---------------------------------------
  * Astra: "no collision detection enabled on the interiors or exteriors of
  * stations." Render.portSolidity voxelises a model once into wall / open
@@ -876,10 +892,10 @@ section('a station is a solid object', function* () {
         var sh = { cls: 'courier', dryMass: 80, hullHp: 100, gear: true, pos: V.clone(bs.pos), vel: V.clone(bs.vel),
                    fwd: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, right: { x: 0, y: -1, z: 0 }, cleared: {} };
         sh.cleared[p.id] = true;
-        Sim.checkImpact(sh, lsys, 0, true);
-        if (sh.docked === p.id) seats++; else refused.push(p.name + ' ' + p.radius.toFixed(2) + ' km');
+        if (onOutline(sh, p, lsys)) Sim.checkImpact(sh, lsys, 0, true);
+        if (taken(sh, p)) seats++; else refused.push(p.name + ' ' + p.radius.toFixed(2) + ' km');
       });
-      check(sid + ': a clean seat in berth 0 docks you at every station of the landing sweep, small ones too',
+      check(sid + ': a clean seat on the outline is taken at every station of the landing sweep, small ones too',
             refused.length === 0 && seats > 0, seats + ' docked; refused at ' + refused.join(', '));
     });
     /* Put back what the checks below were written against: MODELS[0]
@@ -1153,23 +1169,26 @@ console.log('--- landing in a berth ---');
     if (!bs) return;
     checkedL++;
 
-    /* A CLEAN SEAT: in the berth, matched to it, gear down. Docked, free. */
+    /* A CLEAN SEAT: on the outline, matched to it, gear down. Hers, free. */
     var a = shipAt(bs.pos, bs.vel, true);
+    onOutline(a, port, sys);
     Sim.checkImpact(a, sys, 0, true);
-    if (a.docked === port.id && a.hullHp === 100) landed++;
+    if (taken(a, port) && a.hullHp === 100) landed++;
     else console.log('  FAIL  ' + Render.portModelFor(port) +
                      ' refused a clean landing (docked=' + a.docked +
                      ' hull=' + a.hullHp + ')');
 
     /* THE SAME ARRIVAL, FAST. Still docked — you are not bounced — but it
      * costs hull, which is the whole of the FE2 model this copies. */
-    var b = shipAt(bs.pos, V.addScaled(bs.vel, { x: 1, y: 0, z: 0 }, 0.06), true);
+    var b = shipAt(bs.pos, bs.vel, true);
+    onOutline(b, port, sys); b.vel = V.addScaled(b.vel, { x: 1, y: 0, z: 0 }, 0.06);
     Sim.checkImpact(b, sys, 0, true);
-    if (b.docked === port.id && b.hullHp < 100) hurt++;
+    if (taken(b, port) && b.hullHp < 100) hurt++;
 
     /* AND GEAR UP, which is landing on the hull and costs three times. */
-    var c = shipAt(bs.pos, V.addScaled(bs.vel, { x: 1, y: 0, z: 0 }, 0.04), false);
-    var d = shipAt(bs.pos, V.addScaled(bs.vel, { x: 1, y: 0, z: 0 }, 0.04), true);
+    var c = shipAt(bs.pos, bs.vel, false);
+    var d = shipAt(bs.pos, bs.vel, true);
+    [c, d].forEach(function (sh) { onOutline(sh, port, sys); sh.vel = V.addScaled(sh.vel, { x: 1, y: 0, z: 0 }, 0.04); });
     Sim.checkImpact(c, sys, 0, true);
     Sim.checkImpact(d, sys, 0, true);
     if (c.hullHp < d.hullHp) belly++;
@@ -1203,8 +1222,7 @@ console.log('--- landing in a berth ---');
                fwd: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 },
                right: { x: 0, y: -1, z: 0 }, cleared: {} };
     sh.cleared[port.id] = true;
-    Sim.checkImpact(sh, sys, 0, true);
-    if (sh.docked !== port.id) return;              // covered above
+    Sim.dockShip(sh, port, sys, 0, Sim.landingMark(sh, port).at);
     /* Arriving SPENDS the clearance, the way Combat.arriveAtPort does. */
     delete sh.cleared[port.id];
     Sim.undockShip(sh, sys, 0, 0.002);
@@ -1219,8 +1237,9 @@ console.log('--- landing in a berth ---');
      * which is the second of the two ways out, and the one a pilot who
      * launched by mistake would reach for. */
     sh.cleared[port.id] = true;
+    onOutline(sh, port, sys);
     Sim.checkImpact(sh, sys, 0, true);
-    if (sh.docked === port.id) rearmed++;
+    if (taken(sh, port)) rearmed++;
   });
   check('launching gets you out and keeps you out', stuck === 0,
         stuck + ' of ' + checkedU + ' re-docked');

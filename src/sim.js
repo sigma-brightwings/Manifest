@@ -11260,6 +11260,9 @@
     if (g) airlockFrom(port, typeof a.entry === 'number' ? a.entry : (a.berth || 0), t, 1 - (g.apron || 0), 1 - (g.inner || 0));
     ship.rideStopped = { port: port.id, at: t };
     ship.arrival = null;
+    /* She is coming in, whenever she last left: the doors that answer her now
+     * are the outline's (stationDoorState). */
+    ship.departed = null;
     ship.thrust = V.zero();
     ship.throttle = 0;
     ship.angRate = { pitch: 0, yaw: 0, roll: 0 };
