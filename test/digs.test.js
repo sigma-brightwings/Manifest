@@ -91,7 +91,10 @@ check('asking twice adds nothing', sysA.ports.length === nPorts);
 var bodiesAfter = sysA.bodies.filter(function (b) { return !b.dug; })
   .map(function (b) { return b.id + ':' + b.name + ':' + (b.lat || '') + ':' + (b.orbit ? b.orbit.a : ''); }).join('|');
 check('nothing the generator made moved', bodiesAfter === bodiesBefore);
-var routesAfter = JSON.stringify((sysA.traffic || []).filter(function (r) { return String(r.id).indexOf('ps|') !== 0; })
+/* Left out: the routes the digs brought, by the dig's own id. Not every 'ps|'
+ * route, because a chip fab gets its routes the same way while the system is
+ * made (generate.js attachFab), and those are ones a dig must not touch. */
+var routesAfter = JSON.stringify((sysA.traffic || []).filter(function (r) { return String(r.id).indexOf('ps|dg-') !== 0; })
   .map(function (r) { return [r.id, r.from, r.to, r.t0, r.period]; }));
 check('and no route of theirs changed', routesAfter === routesBefore);
 var digPorts = Gen.generateSystem(sampleSys.seed, Galaxy.systemOpts(gal, sampleSys)).bodies.filter(function (b) { return b.dug; });

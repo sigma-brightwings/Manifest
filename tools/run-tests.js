@@ -73,14 +73,15 @@ var GROUPS = {
     'test/crew.test.js', 'test/hands.test.js', 'test/crewoffer.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/wing.test.js', 'test/wingplay.test.js', 'test/wingtab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/liftshaft.test.js', 'test/reactorglow.test.js', 'test/hullwindows.test.js', 'test/deckselect.test.js', 'test/launchdeck.test.js', 'test/crawlerstack.test.js',
     'test/nosecockpit.test.js', 'test/walk.test.js', 'test/npc.test.js', 'test/crowds.test.js',
     'test/towers.test.js', 'test/patrolsize.test.js', 'test/airlock.test.js', 'test/rampride.test.js', 'test/bellymouth.test.js', 'test/hull-seal.test.js',
-    'test/dialogue.test.js', 'test/boarding.test.js', 'test/boarding3.test.js', 'test/boardtube.test.js', 'test/beaten.test.js',
+    'test/dialogue.test.js', 'test/boarding.test.js', 'test/boarding3.test.js', 'test/boardtube.test.js', 'test/beaten.test.js', 'test/surrendertube.test.js', 'test/docktube.test.js',
     'test/radioroom.test.js', 'test/crewstation.test.js', 'test/sciencestation.test.js'
   ],
   /* The exit transfer runs every port's carrier route: 2.2 GB, a heavy
    * file in the same class as berths, so it stands alone too. */
-  transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/handfly.test.js', 'test/liftcarry.test.js',
+  transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/handfly.test.js', 'test/stationburn.test.js', 'test/landguide.test.js', 'test/landguideplay.test.js', 'test/liftcarry.test.js',
              'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js'],
   combat: [
+    'test/throttle.test.js',
     'test/mounts.test.js',
     'test/wokenlock.test.js',
     'test/seatkeys.test.js',
@@ -94,7 +95,7 @@ var GROUPS = {
   ],
   economy: [
     'test/economy.test.js', 'test/npccache.test.js', 'test/cargocost.test.js', 'test/holdings.test.js', 'test/milfuel.test.js',
-    'test/shiptrade.test.js', 'test/analysers.test.js', 'test/farms.test.js',
+    'test/shiptrade.test.js', 'test/analysers.test.js', 'test/farms.test.js', 'test/microchips.test.js',
     'test/growth.test.js', 'test/construction.test.js', 'test/stations.test.js',
     'test/city-sites.test.js', 'test/upkeep.test.js', 'test/parcel.test.js',
     'test/tradeanalyser.test.js', 'test/tradingfirm.test.js', 'test/comsats.test.js', 'test/icons.test.js', 'test/islands.test.js',

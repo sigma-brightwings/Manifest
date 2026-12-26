@@ -145,7 +145,10 @@
       if (st.exotic === 'mag') return;
       var fac = gal.factionById ? gal.factionById[st.factionId] : null;
       /* nobody's star (2026-10-24): empty, nothing to fight over yet */
-      var s = Gen.generateSystem(st.seed, fac ? { faction: fac, allFactions: gal.factions } : { empty: true, allFactions: gal.factions });
+      /* Without its microchip fab (2026-12-25), for the magnetars' reason: a
+       * fab is a port, so counting its rock and metal moved the wars of
+       * every career already under way. */
+      var s = Gen.generateSystem(st.seed, fac ? { faction: fac, allFactions: gal.factions, noFab: true } : { empty: true, allFactions: gal.factions });
       var ore = 0;
       (s.ports || []).forEach(function (p) {
         var rows = p.market && p.market.rows;

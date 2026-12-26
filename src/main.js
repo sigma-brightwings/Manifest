@@ -8,7 +8,8 @@
       Combat = global.Combat, Missions = global.Missions,
       Slip = global.Slipspace, Logo = global.Logo,
       Weather = global.Weather, Fleet = global.Fleet,
-      Crew = global.Crew, Intercept = global.Intercept, ShipSystems = global.ShipSystems;
+      Crew = global.Crew, Intercept = global.Intercept, ShipSystems = global.ShipSystems,
+      Throttle = global.Throttle;
   var DEG = Math.PI / 180;
   var AU = Gen.AU;
 
@@ -53,6 +54,13 @@
      * a way of docking. See vectorAssist. */
     vector: false,
     hoverAlt: null,
+    /* The finer throttle (throttle.js, 2026-12-25). `fine` is what Shift
+     * makes of a burn key, a preference like the assists. The two modes are
+     * not: an engine that lights itself because a save was loaded is the
+     * last thing a pilot expects, so neither is stored anywhere. */
+    fine: 0.08,
+    heldThrottle: null,   // { ship, level, mode, keys, from }
+    speedHold: null,      // { ship, ref, set, now, riding, along, short }
     focus: null,          // body we are looking at, or null for the ship
     followShip: true,
     cam: new Render.Camera(),
@@ -3942,6 +3950,11 @@
           }
           else G.warpIndex = Math.min(WARPS.length - 1, G.warpIndex + 1);
           break;
+        /* SHIFT WITH THE SAME TWO KEYS IS THE THROTTLE'S TWO MODES
+         * (2026-12-25, throttle.js). They were the throttle keys already, in
+         * the corridor and in cruise, and shifted they did nothing. */
+        case '<': if (!e.repeat) speedHoldKey(); break;
+        case '>': if (!e.repeat) heldThrottleKey(); break;
         case 'p': G.paused = !G.paused; break;
         /* K CYCLES THE COCKPIT CHROME — band, console, bare canopy.
          *
@@ -4297,8 +4310,11 @@
          * both the shifted and unshifted spellings because the two differ by
          * keyboard layout and nobody pressing "minus" cares which one the
          * browser reports. */
-        case '-': case '_': zoomBy(1.25, true); break;
-        case '=': case '+': zoomBy(1 / 1.25, true); break;
+        /* WITH SHIFT THEY ARE THE THROTTLE (2026-12-25): a bit more and a bit
+         * less of whichever is live (throttleStep). Asked of the Shift key
+         * and not of the character, so the number pad's own + still zooms. */
+        case '-': case '_': if (e.shiftKey) throttleStep(-1); else zoomBy(1.25, true); break;
+        case '=': case '+': if (e.shiftKey) throttleStep(1); else zoomBy(1 / 1.25, true); break;
 
         /* THE NODE KEYS LIVE ON THE ORBIT MAP (F2), not here. Tried on the
          * flight keyboard as \\ alone and found clumsy in play (Astra,
@@ -4903,7 +4919,9 @@
   function killRotation() {
     // Cancel thrust immediately.
     G.ship.thrust = V.zero();
-    say('Thrust cut');
+    /* And whatever was going to put it straight back (throttle.js). */
+    var was = letGoThrottle();
+    say(was ? 'Thrust cut  —  ' + was + ' off, she coasts' : 'Thrust cut');
   }
 
   /* ---- looking around ---------------------------------------------------
@@ -9501,25 +9519,27 @@
    * right vocabulary for a transfer burn and the manoeuvre-node system
    * speaks it, so it stays available on the same keys under a mode toggle
    * rather than being thrown away for the sake of one default. */
-  function shipFrameThrust(mag, active) {
+  function shipFrameThrust(mag, active, keys) {
+    keys = keys || G.keys;               // a held throttle has its own (heldThrottleKey)
     var s = G.ship, acc = V.zero();
-    if (G.keys['w']) { acc = V.addScaled(acc, s.fwd, mag); active.fore = 1; }
-    if (G.keys['s']) { acc = V.addScaled(acc, s.fwd, -mag); active.aft = 1; }
-    if (G.keys['d']) { acc = V.addScaled(acc, s.right, mag); active.stbd = 1; }
-    if (G.keys['a']) { acc = V.addScaled(acc, s.right, -mag); active.port = 1; }
-    if (G.keys['r']) { acc = V.addScaled(acc, s.up, mag); active.up = 1; }
-    if (G.keys['f']) { acc = V.addScaled(acc, s.up, -mag); active.down = 1; }
+    if (keys['w']) { acc = V.addScaled(acc, s.fwd, mag); active.fore = 1; }
+    if (keys['s']) { acc = V.addScaled(acc, s.fwd, -mag); active.aft = 1; }
+    if (keys['d']) { acc = V.addScaled(acc, s.right, mag); active.stbd = 1; }
+    if (keys['a']) { acc = V.addScaled(acc, s.right, -mag); active.port = 1; }
+    if (keys['r']) { acc = V.addScaled(acc, s.up, mag); active.up = 1; }
+    if (keys['f']) { acc = V.addScaled(acc, s.up, -mag); active.down = 1; }
     return acc;
   }
 
-  function orbitalFrameThrust(fr, mag, active) {
+  function orbitalFrameThrust(fr, mag, active, keys) {
+    keys = keys || G.keys;
     var acc = V.zero();
-    if (G.keys['w']) { acc = V.addScaled(acc, fr.prograde, mag); active.pro = 1; }
-    if (G.keys['s']) { acc = V.addScaled(acc, fr.prograde, -mag); active.ret = 1; }
-    if (G.keys['d']) { acc = V.addScaled(acc, fr.radial, mag); active.rout = 1; }
-    if (G.keys['a']) { acc = V.addScaled(acc, fr.radial, -mag); active.rin = 1; }
-    if (G.keys['r']) { acc = V.addScaled(acc, fr.normal, mag); active.nplus = 1; }
-    if (G.keys['f']) { acc = V.addScaled(acc, fr.normal, -mag); active.nminus = 1; }
+    if (keys['w']) { acc = V.addScaled(acc, fr.prograde, mag); active.pro = 1; }
+    if (keys['s']) { acc = V.addScaled(acc, fr.prograde, -mag); active.ret = 1; }
+    if (keys['d']) { acc = V.addScaled(acc, fr.radial, mag); active.rout = 1; }
+    if (keys['a']) { acc = V.addScaled(acc, fr.radial, -mag); active.rin = 1; }
+    if (keys['r']) { acc = V.addScaled(acc, fr.normal, mag); active.nplus = 1; }
+    if (keys['f']) { acc = V.addScaled(acc, fr.normal, -mag); active.nminus = 1; }
     return acc;
   }
 
@@ -9670,7 +9690,7 @@
 
   /* The thrust this mode wants, in km/s^2, or null. `manual` is what the
    * pilot is already spending, so the mode only ever offers what is left. */
-  function vectorAssist(manualAcc, dtA) {
+  function vectorAssist(manualAcc, dtA, steered) {
     var st = vectorState();
     if (st !== 'VECTOR' && st !== 'HOVER') return null;
     var s = G.ship;
@@ -9709,7 +9729,10 @@
        * be the computer arguing with the hand on the stick. */
       var horiz = V.addScaled(rel, up, -vUp);
       var manHoriz = V.len(V.addScaled(manualAcc, up, -V.dot(manualAcc, up)));
-      if (manHoriz < HOVER_STICK * 0.1) {
+      /* Nor while a set speed has the ground track (`steered`): it wants
+       * her moving, this wants her stopped, and at the speed it was given
+       * it pushes with nothing, which looks here like no hand at all. */
+      if (!steered && manHoriz < HOVER_STICK * 0.1) {
         want = V.addScaled(want, horiz, -HOVER_DAMP);
       }
     } else {
@@ -9777,16 +9800,315 @@
     return !!(k['w'] || k['s'] || k['a'] || k['d'] || k['r'] || k['f'] || k['q'] || k['e']);
   }
 
+  /* ---- THE FINER THROTTLE (throttle.js, 2026-12-25) -----------------------
+   * Three settings between "all of it" and "none": the strength of the fine
+   * burn, a throttle that stays where it is put, and a speed kept against one
+   * named thing. The steps, the law and the words are throttle.js's; this is
+   * who may use them, what the speed is measured against, and when they let go.
+   *
+   * THEY ARE THE PILOT'S HAND, not an autopilot: switching one on takes her
+   * back from whatever was flying, exactly as a burn key does, and switching
+   * an autopilot on puts both down. Only one of them is ever live.
+   *
+   * WHAT PUTS THEM DOWN is one list (throttleLoose), asked every frame before
+   * anything can fire: a berth, the ground, a port's pilot, a tube, the cruise
+   * drive and the corridor, an empty tank, an empty seat, another ship. The rule is
+   * that they never come back by themselves: each is a drive lighting, and a
+   * drive lights when somebody says so. */
+  var SPEED_NEAR = 50;          // km: a station this close is what the speed is against
+  var SPEED_NEAR_KMS = 0.5;     // and passed no faster than this, or it is only scenery
+  var SPEED_FAR = 150;          // km: past this from the station, it lets go
+
+  function letGoThrottle() {
+    var was = G.speedHold ? 'set speed' : G.heldThrottle ? 'held throttle' : '';
+    if (!was) return '';
+    G.speedHold = null; G.heldThrottle = null;
+    if (G.ship) G.ship.thrust = V.zero();
+    return was;
+  }
+
+  /* Why neither may be on just now, in words, or ''. */
+  function throttleBar() {
+    var s = G.ship;
+    if (G.hyper) return 'You are in the corridor';
+    if (G.cruise) return 'The cruise drive has a speed of its own: , and .';
+    if (s.docked) return 'You are on the clamps  —  U to leave';
+    if (s.landed) return s.crashed ? 'She is not flying anywhere' : 'On the ground  —  R to lift off first';
+    if (Sim.arrivalActive(s) || s.padHold) return portHasYou();
+    if (tubed()) return 'Held alongside another ship  —  U brings the tube in, and then lets her go';
+    if ((s.thrusterFuel || 0) <= 0) return 'The thruster tank is dry';
+    return '';
+  }
+
+  /* Every frame, first thing. */
+  function throttleLoose() {
+    var on = G.speedHold || G.heldThrottle;
+    if (!on) return;
+    /* Another hull under you (a load, a new career, a fleet ship, the pod):
+     * hers was the throttle, and this one's has not been touched. */
+    if (on.ship !== G.ship || G.eva || (G.walk && !(G.walk.underway && G.walk.helm)) ||
+        autoFlying() || G.nodeBurn) { letGoThrottle(); return; }
+    if (throttleBar()) {
+      var dry = !G.ship.docked && !G.ship.landed && (G.ship.thrusterFuel || 0) <= 0;
+      var was = letGoThrottle();
+      /* A berth, the ground and the drives all say what happened in their own
+       * words. A tank running out under a burn nobody is touching does not. */
+      if (dry) say('Thruster tank dry  —  ' + was + ' off, she coasts', 6);
+      return;
+    }
+    if (G.speedHold) {
+      var r = speedRef(G.speedHold);
+      if (!r || (G.speedHold.ref.kind === 'station' && r.range > SPEED_FAR)) {
+        letGoThrottle();
+        say('Set speed off  —  ' + (r ? r.name + ' is ' + fmtDist(r.range) + ' away' : 'nothing to measure it against') + '. She coasts', 6);
+      }
+    }
+  }
+
+  /* Somebody is taking the engines: whatever was flying her stands down in
+   * the words it uses when a burn key does it. */
+  function takeEngines() {
+    if (interceptOn()) interceptStandby('you took the throttle');
+    if (autoFlying()) cancelAutodock('handed back to you');
+    cancelNodeBurn('handed back to you');
+  }
+
+  /* WHAT THE SPEED IS AGAINST, chosen once, when it is switched on, and kept.
+   * A reference that changed by itself would change the number with it, and
+   * the engines would fire to make it true. A station when there is one close
+   * by and she is not merely tearing past it (the locked one first), and
+   * otherwise the body the speed box is already read against, by its ground
+   * or its centre as the box has it at that moment. */
+  function pickSpeedRef() {
+    var best = null, bestD = SPEED_NEAR, nav = navTargetState();
+    var locked = G.dockTarget || (nav && nav.kind === 'body' ? nav.obj : null);
+    (G.sys.ports || []).forEach(function (p) {
+      if (p.kind !== 'station' || p.surface || p.seaPlatform) return;
+      var st = Sim.bodyState(p, G.sys, G.t), d = V.dist(st.pos, G.ship.pos);
+      if (d > SPEED_NEAR || V.dist(st.vel, G.ship.vel) > SPEED_NEAR_KMS) return;
+      if (p === locked) d = -1;
+      if (d < bestD) { bestD = d; best = p; }
+    });
+    if (best) return { kind: 'station', id: best.id };
+    var h = Sim.hudSpeed(G.ship, G.sys, G.t);
+    return h && h.body ? { kind: 'world', id: h.body.id, ground: h.frame !== 'orbit' } : null;
+  }
+
+  /* Where that is now and how it is moving, at her. */
+  function speedRef(sh) {
+    var b = G.sys.byId[sh.ref.id];
+    if (!b) return null;
+    var st = Sim.bodyState(b, G.sys, G.t), d = V.sub(G.ship.pos, st.pos), range = V.len(d);
+    var out = { body: b, name: b.name, pos: st.pos, vel: st.vel, range: range, pull: null };
+    if (sh.ref.kind === 'station') {
+      /* THE DECK, NOT THE MIDDLE OF THE STATION. She keeps one face to her
+       * world, so she turns once an orbit, and the wall beside a ship moves:
+       * 2 cm/s at Threshold Dock, 1.7 km out (measured), and faster the lower
+       * the orbit. "0 m/s" against the middle would walk a ship into it. Close
+       * in, the speed is against the structure beside her. Further out it
+       * eases back to the middle's, which is what the docking figures are
+       * read against. */
+      var host = b.parentBody, R = b.radius || 1;
+      var w = Math.max(0, Math.min(1, (4 * R - range) / (2 * R)));
+      if (host && w > 0) {
+        var hs = Sim.bodyState(host, G.sys, G.t);
+        var rp = V.sub(st.pos, hs.pos), om = V.scale(V.cross(rp, V.sub(st.vel, hs.vel)), w / Math.max(V.dot(rp, rp), 1e-9));
+        out.vel = V.add(st.vel, V.cross(om, d));
+      }
+      return out;
+    }
+    if (sh.ref.ground) { out.vel = Sim.surfaceVelocity(b, G.ship.pos, G.sys, G.t); out.name = b.name + ' ground'; }
+    /* Its own pull and nobody else's: what pulls on them both does not change
+     * the speed between them. */
+    if (b.mu > 0 && range > 1e-6) out.pull = V.scale(d, -b.mu / (range * range * range));
+    return out;
+  }
+
+  /* HOW HARD IT MAY PUSH, km/s^2. The one number to lower for anything that
+   * wants ships gentle somewhere. Against a station, the fine burn's strength;
+   * against a world she may be hanging on the engine, so all of it. And never
+   * more than a station allows inside it, where there is a rule about that
+   * (stationburn.js limitFor, km/s^2, Infinity where nothing is asked): this
+   * is an engine firing itself, and must not be what earns a pilot the fine. */
+  function speedLimit(sh) {
+    var rule = global.StationBurn && global.StationBurn.limitFor ? global.StationBurn.limitFor(G.ship, G.sys, G.t) : Infinity;
+    return Math.min(rule, G.ship.maxAccel * (sh.ref.kind === 'station' ? G.fine : 1));
+  }
+
+  /* The nose leads against a station, and wherever the vector assist is on. */
+  function speedSteers(sh) { return sh.ref.kind === 'station' || vectorState() === 'VECTOR'; }
+
+  /* The speed she has, in the terms the setting is in. */
+  function speedNow(sh, r) {
+    var rel = V.sub(G.ship.vel, r.vel);
+    return speedSteers(sh) || vectorState() === 'HOVER' ? V.dot(rel, G.ship.fwd) : V.len(rel);
+  }
+
+  function speedHoldKey() {
+    if (G.speedHold) { letGoThrottle(); say('Set speed off  —  she coasts', 3); return; }
+    var bar = throttleBar();
+    if (bar) { say(bar, 4); return; }
+    var ref = pickSpeedRef();
+    if (!ref) { say('Nothing here to measure a speed against', 4); return; }
+    takeEngines();
+    letGoThrottle();
+    var sh = G.speedHold = { ship: G.ship, ref: ref, set: 0, now: 0, riding: false, along: false, short: false };
+    var r = speedRef(sh);
+    sh.now = speedNow(sh, r);
+    sh.set = tidySpeed(sh.now);
+    say('SET SPEED ' + speedWords(sh.set) + ' against ' + r.name +
+        '  —  Shift with + and − changes it, X lets go', 6);
+  }
+  function speedWords(v) { return v ? fmtSpeed(v) : '0 m/s'; }
+  /* Under half a metre a second is standing still. */
+  function tidySpeed(v) { return Math.abs(v) < 5e-4 ? 0 : v; }
+
+  /* The burn she is making, kept; with no key down, the main drive. */
+  function heldThrottleKey() {
+    if (G.heldThrottle) { letGoThrottle(); say('Engines cut  —  held throttle off, she coasts', 3); return; }
+    var bar = throttleBar();
+    if (bar) { say(bar, 4); return; }
+    takeEngines();
+    letGoThrottle();
+    var keys = {}, from = {}, any = false;
+    Throttle.BURN.forEach(function (k) { if (G.keys[k]) { keys[k] = from[k] = any = true; } });
+    if (!any) keys.w = true;
+    /* The frame is kept too: / part way through a long burn must not swing
+     * the push from prograde to wherever the nose is. `from` is the keys that
+     * were down when it was switched on. Letting go of those is not a new
+     * burn, and neither is not having let go of them yet. */
+    G.heldThrottle = { ship: G.ship, level: G.fine, mode: G.flightMode, keys: keys, from: from };
+    say('HELD THROTTLE ' + Throttle.pct(G.fine) + '  ' + Throttle.marks(keys, G.flightMode) +
+        '  —  Shift with + and − changes it, a burn key or X cuts it', 6);
+  }
+
+  /* A bit more, a bit less, of whichever is live. */
+  function throttleStep(dir) {
+    if (G.speedHold) {
+      var sh = G.speedHold, r = speedRef(sh);
+      sh.set = Throttle.nextSpeed(sh.set, dir, sh.ref.kind !== 'station');
+      sh.riding = false;
+      say('Set speed ' + speedWords(sh.set) + (r ? ' against ' + r.name : ''), 1.5);
+    } else if (G.heldThrottle) {
+      G.heldThrottle.level = Throttle.nextLevel(G.heldThrottle.level, dir, 1);
+      say('Held throttle ' + Throttle.pct(G.heldThrottle.level), 1.5);
+    } else {
+      G.fine = Throttle.nextLevel(G.fine, dir, Throttle.FINE_MAX);
+      storePrefs();
+      say('Fine burn ' + Throttle.pct(G.fine) + '  —  hold Shift with a burn key', 2);
+    }
+  }
+
+  /* Is the held throttle still what is firing? A fresh burn key ends it. */
+  function heldStands() {
+    var ht = G.heldThrottle;
+    if (!ht) return false;
+    for (var i = 0; i < Throttle.BURN.length; i++) {
+      var k = Throttle.BURN[i];
+      if (!G.keys[k]) delete ht.from[k];
+      else if (!ht.from[k]) { letGoThrottle(); say('Held throttle off  —  you have the burn', 3); return false; }
+    }
+    return true;
+  }
+
+  /* YOUR HAND ON THE BURN MOVES THE SETTING, as it moves the hover's height:
+   * W and S fly her to a new speed and she keeps the one you leave her at.
+   * Sideways and up or down against a station slides her while the key is
+   * down, and she stops sliding when it comes up. `manual` is the pilot's
+   * own push this frame. */
+  function speedHand(manual) {
+    var sh = G.speedHold;
+    if (!sh) return;
+    if (manual > 0) {
+      sh.riding = true;
+      if (G.keys['w'] || G.keys['s'] || G.flightMode === 'orbital') sh.along = true;
+    } else if (sh.riding) {
+      var r = speedRef(sh);
+      if (r && (sh.along || !speedSteers(sh))) sh.set = tidySpeed(speedNow(sh, r));
+      if (sh.ref.kind !== 'station' && sh.set < 0) sh.set = 0;
+      sh.riding = false; sh.along = false;
+    }
+  }
+
+  /* This frame's push, or null for none. */
+  function speedHoldThrust(dtReal) {
+    var sh = G.speedHold, r = sh && speedRef(sh);
+    if (!r) return null;
+    sh.now = speedNow(sh, r);
+    if (sh.riding || G.paused) { sh.short = false; return null; }
+    var hover = sh.ref.kind !== 'station' && vectorState() === 'HOVER';
+    var limit = speedLimit(sh);
+    /* The hover is holding her up on the same engine and goes second, so it
+     * is left what it needs to. */
+    if (hover) limit = Math.min(limit, 0.5 * Math.max(0, G.ship.maxAccel - (r.pull ? V.len(r.pull) : 0)));
+    var res = Throttle.hold({
+      rel: V.sub(G.ship.vel, r.vel), set: sh.set, fwd: G.ship.fwd,
+      steer: speedSteers(sh), flat: hover ? V.norm(V.sub(G.ship.pos, r.pos)) : null, pull: r.pull,
+      /* The step about to be taken, not the last one: warp wound up since
+       * then makes it many times as long. */
+      dt: Math.max(G.lastDtSim || 0, WARPS[G.warpIndex] * dtReal, 1e-3),
+      limit: limit
+    });
+    sh.short = res.short;
+    /* The number on the speed box changes over from the world's centre to its
+     * ground on the way down, and this does not follow it (pickSpeedRef). */
+    if (sh.ref.kind === 'world' && !sh.crossed) {
+      var h = Sim.hudSpeed(G.ship, G.sys, G.t);
+      if (h && h.body === r.body && (h.frame !== 'orbit') !== !!sh.ref.ground) {
+        sh.crossed = true;
+        say('Set speed is still against ' + (sh.ref.ground ? 'the ground' : r.name + '\'s centre') +
+            '  —  Shift+, twice takes it against ' + (sh.ref.ground ? r.body.name + '\'s centre' : 'the ground'), 7);
+      }
+    }
+    return res.acc;
+  }
+
+  /* WHAT IS FIRING WITH NOBODY'S HAND ON IT, at the top of the glass where
+   * the intercept assist says who is flying, and under that when both have
+   * something to say. */
+  function drawThrottleBadge(ctx, w) {
+    var sh = G.speedHold, ht = G.heldThrottle;
+    G.throttleBadge = null;
+    if (!sh && !ht) return;
+    var txt, col = '#7dffb0';
+    if (sh) {
+      var r = speedRef(sh);
+      if (!r) return;
+      txt = 'SET SPEED ' + speedWords(sh.set) + '   against ' + clipText(r.name, 24) + '   ' +
+            (sh.riding ? 'YOUR BURN' : 'now ' + speedWords(tidySpeed(sh.now)));
+      if (sh.riding) col = PIP_COL; else if (sh.short) col = '#ffb86b';
+    } else {
+      txt = 'HELD THROTTLE ' + Throttle.pct(ht.level) + '   ' + Throttle.marks(ht.keys, ht.mode);
+    }
+    /* With the band stowed the key hints are up here too. */
+    var y = G.interceptBadge || consoleScreensShown() ? 38 : 10;
+    ctx.save();
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    var tw = ctx.measureText(txt).width;
+    panel(ctx, (w - tw) / 2 - 14, y, tw + 28, 24);
+    ctx.fillStyle = col;
+    ctx.textAlign = 'center';
+    ctx.fillText(txt, w / 2, y + 16);
+    ctx.textAlign = 'left';
+    ctx.restore();
+    G.throttleBadge = { text: txt, y: y };
+  }
+  var BURN_EXCUSED_MS = 30000;     // a hit this recent, and a hard burn is running for it
+
   function applyControls(dtReal) {
     var fr = orbitalFrame();
     var acc = V.zero();
-    var mag = G.ship.maxAccel * (G.keys['shift'] ? 0.08 : 1);
+    var mag = G.ship.maxAccel * (G.keys['shift'] ? G.fine : 1);
+    var ht = heldStands() ? G.heldThrottle : null;
     var active = {};
 
     if (!G.ship.docked) {
-      acc = (G.flightMode === 'orbital')
-        ? orbitalFrameThrust(fr, mag, active)
-        : shipFrameThrust(mag, active);
+      /* A held throttle is the pilot's own burn with the finger taken off
+       * it, so it goes in here and everything below counts it as theirs. */
+      if (ht) mag = G.ship.maxAccel * ht.level;
+      acc = ((ht ? ht.mode : G.flightMode) === 'orbital')
+        ? orbitalFrameThrust(fr, mag, active, ht && ht.keys)
+        : shipFrameThrust(mag, active, ht && ht.keys);
     }
 
     /* Everything below distinguishes PILOT input from computer input, and
@@ -9796,6 +10118,11 @@
      * every autopilot instantly concluded the pilot had grabbed the
      * controls and handed back. Auto-dock stopped docking entirely. */
     var manual = V.len(acc);
+    /* The same line, as a vector, for the station's rule on burning inside it
+     * (stationburn.js). A held throttle is the pilot's burn and belongs above
+     * here; anything the computer adds belongs below. */
+    var pilotBurn = acc;
+    speedHand(manual);
 
     /* Auto-dock flies the ship the same way you do — by commanding thrust —
      * so it goes here, and any manual input on the burn keys takes it back.
@@ -9827,6 +10154,12 @@
       }
     }
 
+    /* THE SET SPEED (throttle.js). Never beside an autopilot: throttleLoose
+     * has put it down by here if one is flying. */
+    var shCmd = G.speedHold ? speedHoldThrust(dtReal) : null;
+    var shHas = !!G.speedHold && !G.speedHold.riding;
+    if (shCmd) { acc = V.add(acc, shCmd); active.assist = 1; }
+
     /* Flight assist, last: it spends whatever thrust the PILOT is not
      * using to kill sideways drift relative to whatever is locked, leaving
      * the along-nose component alone. Leaving the forward component
@@ -9836,8 +10169,9 @@
      *
      * Skipped entirely while an autopilot is flying: those already null
      * their own relative velocity, and two controllers pushing at the same
-     * target is how you get a ship that hunts instead of arriving. */
-    if (G.flightMode === 'ship' && G.assist && !G.vector &&
+     * target is how you get a ship that hunts instead of arriving. And
+     * while a set speed has her, for the same reason. */
+    if (G.flightMode === 'ship' && G.assist && !G.vector && !shHas &&
         !G.ship.docked && !G.ship.landed && !autoFlying() && !G.nodeBurn) {
       var rv = assistRefVelocity();
       if (rv) {
@@ -9861,10 +10195,11 @@
      * Both are thrust, and two controllers pushing at the same ship is how
      * you get one that hunts rather than arrives — the same rule that keeps
      * assist out of the autopilots' way. When this mode is flying, it is
-     * the one flying. */
-    if (G.vector) {
+     * the one flying. (A set speed steers for itself, but it does not hold
+     * her up: over ground the hover goes on doing that.) */
+    if (G.vector && (!shHas || (G.speedHold.ref.kind !== 'station' && vectorState() === 'HOVER'))) {
       var dtV = Math.max(G.lastDtSim || dtReal || 0.016, 1e-3);
-      var vcmd = vectorAssist(acc, dtV);
+      var vcmd = vectorAssist(acc, dtV, shHas);
       if (vcmd) {
         acc = V.add(acc, vcmd);
         active.assist = 1;
@@ -9883,6 +10218,14 @@
     if (G.ship.arrival && Sim.arrivalActive && Sim.arrivalActive(G.ship)) {
       acc = V.zero();
       active = {};
+      pilotBurn = acc;
+    }
+
+    /* HOW HARD SHE MAY BURN IN HERE. A dry tank burns nothing, whatever the
+     * key says; and being shot at in a bay excuses getting out of it. */
+    if (global.StationBurn && StationBurn.step && !G.paused) {
+      StationBurn.step(G, G.ship.thrusterFuel > 0 ? pilotBurn : null, dtReal, HOOKS,
+                       { excused: G.hitAt > 0 && performance.now() - G.hitAt < BURN_EXCUSED_MS });
     }
 
     G.ship.thrust = acc;
@@ -10298,6 +10641,9 @@
   }
 
   function updateWorld(dtReal) {
+    /* Before the corridor and the cruise drive return below: a held throttle
+     * that outlived either would light the engines on the way out of it. */
+    throttleLoose();
 
     /* In transit nothing else happens. No physics, no markets, no
      * encounters — you are not anywhere for them to happen in. The camera
@@ -10374,10 +10720,11 @@
      * still, her tube runs out to you. */
     if (G.ship.tether && !G.ship.tether.joined && global.Boarding) {
       ensureSlot(G.ship.tether);
-      var tubeEv = global.Boarding.settle(G, G.sys, G.t);
-      if (tubeEv === 'joined') say('The ' + G.ship.tether.name + ' is alongside  —  her tube is running out to your hatch. Shift+U stops it, U brings it back in', 7);
+      var tubeWas = G.ship.tether, tubeEv = global.Boarding.settle(G, G.sys, G.t);
+      if (tubeEv === 'joined') say(herName(G.ship.tether, true) + ' is alongside  —  her tube is running out to your hatch. Shift+U stops it, U brings it back in', 7);
       else if (tubeEv === 'gone') say('She is gone  —  nobody is coming alongside', 5);
-      else if (tubeEv === 'gaveup') say('She gave up waiting and went back to her lane', 5);
+      else if (tubeEv === 'gaveup') say(tubeWas.struck ? 'She could not reach you  —  she has cut her drive again' : 'She gave up waiting and went back to her lane', 5);
+      else if (tubeEv === 'balked') say(herName(tubeWas, true) + ' will come no nearer  —  ' + balkWhy(tubeWas), 6);
     }
 
     /* The survey switch's cap goes on before the step, so not one frame
@@ -11049,6 +11396,7 @@
     }
     /* Joined by her tube: you go where she has just gone. */
     if (!G.paused && tubed()) holdTether();
+    if (!G.paused) tickDockTube(G.lastDtSim || 0);
 
     /* A police scan resolves itself the instant it happens — there is no
      * player choice the way a pirate's demand has one, so it is handled
@@ -11912,6 +12260,73 @@
     G.deckSaid = { why: d.why, at: G.t };
     say(port.name + (d.why === 'tilt' ? ': "She is down on a corner. Level her out and the clamps will take her."'
                                       : ': "You are down off the mark. Set her down on the green outline and the clamps will take her."'), 7);
+  }
+
+  /* THE LANDING GUIDE (landguide.js, 2026-12-25): the station whose outline
+   * she is being flown to, and how that is going, or null. Up from when she is
+   * cleared and close until she is down on it and the clamps have her, on the same terms
+   * as the outline: not for an autopilot, and not for a ship on her way out. */
+  function landingGuide() {
+    var LG = global.LandGuide, s = G.ship;
+    if (!LG || !s || s.docked || s.landed || s.arrival || G.hyper || G.walk || G.eva || !flying() || !G.sys || !s.cleared) return null;
+    var ports = G.sys.ports || [];
+    for (var i = 0; i < ports.length; i++) {
+      var p = ports[i];
+      if (!s.cleared[p.id] || p.surface || p.seaPlatform) continue;
+      if (V.dist(Sim.bodyPosition(p, G.sys, G.t), s.pos) > (p.radius || 1) * 2 + LG.SHOW_KM) continue;
+      if (s.departed && s.departed.port === p.id && Sim.insideStation(s.pos, G.sys, G.t) === p) continue;
+      var mark = handFlownIn(p), S = mark ? LG.read(s, p, mark, G.sys, G.t) : null;
+      if (S && S.dist <= LG.SHOW_KM) return { S: S, port: p, mark: mark };
+    }
+    return null;
+  }
+  function tenth(x) { return (Math.round(x * 10) / 10 + 0).toFixed(1); }      // never -0.0
+  /* The deck's way up, and how she moves over it, in the world's axes. */
+  function deckFrame(gd) {
+    var b = Sim.portBasis(gd.port, G.sys, G.t), c = Math.cos(gd.mark.a), s = Math.sin(gd.mark.a), v = gd.S.vel;
+    return { up: b.up, speed: gd.S.pace,
+             vel: V.addScaled(V.addScaled(V.scale(b.east, c * v.along + s * v.side), b.north, s * v.along - c * v.side), b.up, v.up) };
+  }
+  /* Which way she is going, for the marker, the cue and the arrow outside:
+   * over the deck while the landing guide is up. Unless the thrust keys are in
+   * the orbit's frame, where W pushes along the orbit's prograde and the
+   * marker has to be that one. */
+  function shownWay(fr, deck) {
+    if (!deck || G.flightMode === 'orbital') return { dir: fr.prograde, speed: fr.vrel ? V.len(fr.vrel) : 0 };
+    return { dir: deck.speed > 1e-6 ? V.scale(deck.vel, 1 / deck.speed) : null, speed: deck.speed };
+  }
+  /* The station whose deck she is landing on, from as close as the deck itself
+   * carries the guide's diamond. Its middle, which is what a name and an arrow
+   * on the glass point at, is a kilometre off through the walls by then and
+   * nowhere she is going: the guide points at the mark. */
+  function landingAt(gd) { return gd && gd.S.dist <= global.LandGuide.MARKER_KM ? gd.port : null; }
+  /* On the glass, above the console's screens, where nothing else has claimed
+   * it (Render.freeSpot): where it was last frame, or the first clear place
+   * from there up either edge of the view, and smaller if it has to be. The
+   * air-data boxes leave it the edge at 1920 wide and take that at 1600. */
+  var dashBoxes = [], GUIDE_TOP = 38;        // under the two hint lines of a stowed band
+  function drawLandingGuide(ctx, w, h, gd) {
+    var LG = global.LandGuide, z0 = LG.size(w, h), foot = Math.min(deckTop(h) - 40, Math.round(h * 0.665));
+    var was = G._guideBox, spot = null, z = z0, taken = (labelHud || []).concat(G.viewMode === 'cockpit' ? dashBoxes : []);
+    if (was && was.w === w && was.h === h && Render.freeSpot) {
+      z = { w: was[1] - was[0], h: was[3] - was[2], k: was.k };
+      spot = Render.freeSpot([{ x: was[0], y: was[2] }], z.w, z.h, taken, was, w, h);
+    }
+    for (var n = 0; n < 8 && !spot && Render.freeSpot; n++) {
+      /* Four sizes; and if none of them goes anywhere, over the hold and the
+       * guns (`role`), the one readout a landing can do without. */
+      if (n === 4) taken = taken.filter(function (r) { return r.id !== 'role'; });
+      var k = Math.max(LG.K_MIN, z0.k * (1 - 0.12 * (n % 4))), cands = [];
+      z = LG.at(k);
+      for (var y = foot - z.h; y > GUIDE_TOP; y -= 24) cands.push({ x: 16, y: y }, { x: w - z.w - 16, y: y });
+      cands.push({ x: 16, y: GUIDE_TOP }, { x: w - z.w - 16, y: GUIDE_TOP });
+      spot = Render.freeSpot(cands, z.w, z.h, taken, was, w, h);
+    }
+    if (!spot) { z = z0; spot = { x: 16, y: Math.max(GUIDE_TOP, foot - z.h) }; }
+    was = G._guideBox = [spot.x, spot.x + z.w, spot.y, spot.y + z.h];
+    was.w = w; was.h = h; was.k = z.k;
+    panel(ctx, spot.x, spot.y, z.w, z.h);
+    LG.draw(ctx, gd.S, spot.x, spot.y, z.k);
   }
 
   /* The words on the green outline, once there is nothing between the eye and
@@ -17572,6 +17987,7 @@
       if (i === mineAt && minePark && !inBox(minePark.hull, stand.box)) { stand = growBox(stand, minePark); big = true; }
       var fit = bayFit(port, i, stand);
       fit.n = i; fit.size = 'L'; fit.sizeName = sizeName; fit.heavy = big;
+      fit.airless = !!(Sim.airlessBerth && Sim.airlessBerth(port, i));
       list.push(fit);
     }
     return list;
@@ -17747,7 +18163,8 @@
       if (bm) global.GLWorld.queueMesh(cam, F, bm, M, F.up, 0);
       if (lm) global.GLWorld.queueMesh(cam, F, lm, M, F.up, 0);
       walkSurface(false);
-      var br = plan.bays[k], o = br.occ;
+      var br = plan.bays[k], o = br.occ, dt = dockTubeMesh(br);
+      if (dt) global.GLWorld.queueMesh(cam, F, dt, M, F.up, 0);
       if (ctx && o && o.stub && o.park && o.kind !== 'mine') {
         var T = br.park, s = o.stub;
         s.fwd = V.norm(V.add(V.scale(F.right, T.sin), V.scale(F.fwd, T.cos)));
@@ -17915,6 +18332,7 @@
     });
     armBayFloor(plan);
     syncBerths(plan, true);
+    var across = !atBerth && !!dockTube();
     G.walk = Walk.start(plan);
     if (atBerth) {
       var hatchAt = plan.items.filter(function (it) { return it.kind === 'other' && it.berth === atBerth; })[0];
@@ -17928,7 +18346,7 @@
     G.walk.portName = port.name || 'the station';
     G.panel = 0;
     say(atBerth ? 'Back on the deck at ' + G.walk.portName
-                : 'You step out into your berth at ' + G.walk.portName +
+                : (across ? 'Through the tube and into ' : 'You step out into your berth at ') + G.walk.portName +
                   '  —  WASD to walk, the mouse looks, E to use, hold Alt for the pointer, Esc for the menu', atBerth ? 4 : 8);
   }
 
@@ -17976,6 +18394,69 @@
     var op = Render.outsidePlan(s);
     return !!(op && op.ramp);
   }
+  /* ---- THE TUBE IN AN L BERTH (2026-12-25) ----------------------------------
+   * Astra's design: an L berth has no air in it, since L and XL ships fly
+   * straight in from space, so it is crossed with what joins two ships for
+   * boarding. The station has the tube (tube.js, the same one) and runs it from
+   * the lock's door to her hatch when she docks; it seals, it fills, and her
+   * airlock opens on to it as it does on to another ship's. Before, her ramp
+   * came down and you walked out under her in your shirt.
+   *
+   * Yours is a tube with a state. The ones to other ships in port are out and
+   * open for as long as they are moored. A ship that was docked when the game
+   * was loaded has hers out already: nobody waits for that twice. */
+  var DOCK_TUBE = { key: null, rig: null }, tubeSawFree = null;
+  function dockTube() {
+    var s = G.ship, BT = global.BoardTube;
+    if (!BT || !s || !s.docked || s.docked === 'tube' || !G.sys || !G.sys.byId || !Sim.airlessBerth) return null;
+    var key = s.id + '|' + s.docked + '|' + currentBerth();
+    if (DOCK_TUBE.key !== key) {
+      var port = G.sys.byId[s.docked];
+      DOCK_TUBE = { key: key, rig: port && Sim.airlessBerth(port, currentBerth())
+        ? BT.make(tubeSawFree === s ? { run: 0 } : { run: 1, open: true }) : null };
+    }
+    return DOCK_TUBE.rig;
+  }
+  function tickDockTube(dt) {
+    var s = G.ship;
+    if (!s) return;
+    if (!s.docked) { tubeSawFree = s; DOCK_TUBE.key = null; return; }
+    var rig = dockTube();
+    if (rig) global.BoardTube.step(rig, dt, null);
+  }
+  /* Why your hatch stays shut on it, or null. */
+  function dockTubeShut() {
+    var rig = G.aboard ? null : dockTube();
+    return rig && !global.BoardTube.open(rig) ? 'the station\'s tube is ' + (rig.run < 1 ? 'still running out to you' : 'filling with air') : null;
+  }
+  /* Whether the hull you are walking crosses to the deck by a tube. */
+  function byDockTube() {
+    var a = G.aboard;
+    if (!a) return !!dockTube();
+    return !!(a.how === 'berth' && a.port && typeof a.berth === 'number' && Sim.airlessBerth && Sim.airlessBerth(a.port, a.berth));
+  }
+  /* Where it runs, in the deck's own metres: from the lock's door, along the
+   * deck at the door's height, and up into her hatch. A stranger's hatch is
+   * not measured (her rooms would have to be built for it), so hers goes up
+   * into the middle of her. */
+  var DOCK_TUBE_Y = 1.2;
+  function dockTubeLine(br) {
+    var o = br.occ, d = br.door, s = o && (o.kind === 'mine' ? G.ship : o.stub);
+    if (!s || !d || !br.park) return null;
+    var p = parkOf(s), hm = o.kind === 'mine' && Render.hatchModel ? Render.hatchModel(s) : null;
+    var h = hm ? [hm.hatch[0] * p.len, hm.hatch[1] * p.len + p.y, hm.hatch[2] * p.len] : [0, p.y, 0];
+    var to = global.Walk.hangarToStation(br.park, h[0], h[2]), k = 0.001;
+    return global.BoardTube.line([d.at * k, DOCK_TUBE_Y * k, (d.z0 + d.z1) / 2 * k], [to.x * k, h[1] * k, to.z * k], DOCK_TUBE_Y * k);
+  }
+  function dockTubeMesh(br) {
+    var BT = global.BoardTube;
+    if (!BT || !br.bay || !br.bay.airless || !br.occ) return null;
+    var rig = br.occ.kind === 'mine' ? dockTube() : (br.tube || (br.tube = BT.make({ run: 1, open: true })));
+    if (!rig) return null;
+    var line = dockTubeLine(br);
+    return line ? BT.mesh(rig, line) : null;
+  }
+
   /* ON HER STAND, NOT YET DOCKED (2026-12-22). Astra: "the exterior of the
    * ship in berth lands and a concourse just appears around it". The rail
    * draws her in through the STATION MODEL's bay; the moment it ends,
@@ -18490,6 +18971,7 @@
     if (!pl) {
       cancelAutodock();
       cancelNodeBurn();
+      letGoThrottle();
       dropCruise('nobody at the helm');
       G.ship.thrust = V.zero();
     }
@@ -18544,8 +19026,9 @@
   function lockCtx() {
     var s = walkHull();
     var landed = !!(s.landed && !s.crashed), docked = !!(s.docked || (s.tether && s.tether.joined));
-    var berth = s === G.ship && berthHangar();
-    return { landed: landed, docked: docked,
+    var across = docked && byDockTube();
+    var berth = s === G.ship && berthHangar() && !across;
+    return { dockTube: across, landed: landed, docked: docked,
              tube: !!((s.tether && s.tether.joined) || s.docked === 'tube'),
              /* In her hangar, open to it (airlock.js ctx.berth). */
              berth: berth,
@@ -18582,7 +19065,7 @@
        * her: it is the way home (eva.js). */
       if (mine) AL.step(G.ship, mine.plan, dt, { landed: myLanded, docked: myDocked, breathable: true,
                                                   vacuum: !myLanded && !myDocked && !!global.Eva,
-                                                  berth: !!G.ship.docked && G.ship.docked !== 'tube' && !!(Render.outsidePlan && Render.outsidePlan(G.ship)) });
+                                                  berth: !!G.ship.docked && G.ship.docked !== 'tube' && !dockTube() && !!(Render.outsidePlan && Render.outsidePlan(G.ship)) });
     }
     var p = lockPlan();
     if (!p) return;
@@ -18594,7 +19077,7 @@
     if (ev === 'vacuum') say('Cycled out to vacuum  —  the ramp is opening; walk down it and you are out in your suit', 6);
     else if (ev === 'vacuum-lift') say('Cycled out to vacuum  —  the lift is waiting: step onto it and send it down, then step off into open space', 7);
     else if (ev === 'lowering') say('Cycled out  —  ramp coming down' + air, 5);
-    else if (ev === 'hatch') say('Cycled out  —  the hatch is open to your berth', 5);
+    else if (ev === 'hatch') say(ctx.dockTube ? 'Cycled out  —  the hatch is open on to the station\'s tube' : 'Cycled out  —  the hatch is open to your berth', 5);
     else if (ev === 'out') say('Cycled out' + air, 4);
     else if (ev === 'in') say('Cycled in  —  the inner door is yours', 4);
   }
@@ -18755,7 +19238,7 @@
      * one label here that is about something shut (labelColour). */
     if (it.kind === 'ramp') it.shut = a.side !== 'out' && !a.berth;
     /* Your hatch onto a tube that is not open stays shut, and says why. */
-    var noTube = tubeShut();
+    var noTube = tubeShut() || dockTubeShut();
     if (noTube && !a.cycle && ((it.kind === 'hatch' && a.side === 'in') || (it.kind === 'ramp' && a.side === 'out' && !a.hatch))) {
       it.shut = true;
       it.label = (it.kind === 'hatch' ? 'Airlock' : 'Hatch') + '  —  ' + noTube;
@@ -18781,7 +19264,7 @@
     if (it.kind === 'hatch') it.label = belowOnLift(G.walk, a) ? 'Inner door  —  up in the airlock' : AL.panelLabel(walkHull(), c);
     else if (it.kind === 'ramp') {
       it.label = a.side !== 'out' ? (lift ? 'Lift' : 'Ramp') + '  —  sealed to the ship'
-               : c.docked ? (a.hatch ? (c.tube ? (G.aboard ? 'Down the tube, back to your ship' : 'Down the tube to her') : (G.aboard ? 'Down onto the deck' : 'Down into your berth')) : 'Open the hatch')
+               : c.docked ? (a.hatch ? (c.dockTube ? 'Down the tube to the station' : c.tube ? (G.aboard ? 'Down the tube, back to your ship' : 'Down the tube to her') : (G.aboard ? 'Down onto the deck' : 'Down into your berth')) : 'Open the hatch')
                : a.ramp >= 0.999 ? 'Ramp  —  walk down it' : a.want > 0 ? 'Ramp  —  coming down' : 'Lower the ramp';
     } else if (it.kind === 'rampctl') {
       it.label = a.ramp > 0 || a.want > 0 ? '▲  Raise the ramp' : '▼  Lower the ramp';
@@ -18803,7 +19286,7 @@
     }
     if (a.berth && it.kind === 'ramp') { say('Walk down her ramp  -  the hangar is at the foot of it', 3); return true; }
     /* No air in the tube, no way out into it (tube.js). */
-    var noTube = tubeShut();
+    var noTube = tubeShut() || dockTubeShut();
     if (noTube && ((it.kind === 'hatch' && a.side === 'in' && !a.cycle) || (it.kind === 'ramp' && a.side === 'out' && !a.hatch))) {
       say('Not now  —  ' + noTube, 4);
       return true;
@@ -19357,6 +19840,19 @@
     G.walk.underway = true;
     G.walk.helm = pl ? pl.name : null;
   }
+  /* "the Slipstream", and not "the The Splinter": raiders' names have it. */
+  function herName(tt, cap) { var n = /^the /i.test(tt.name) ? tt.name.slice(4) : tt.name; return (cap ? 'The ' : 'the ') + n; }
+  /* What she does when you are done with her: a trader has a lane to go back
+   * to; a ship that surrendered has cut her drive and waits on you. */
+  function herWay(tt) { return tt.struck ? 'stands off and cuts her drive again' : 'goes back to her lane'; }
+  /* Why a ship that had given up is no longer yours to order about. */
+  function balkWhy(tt) {
+    var sp = global.Boarding.specOf(G.sys, tt.key || tt.name);
+    return !sp ? 'she has gone' : sp.disabled === 'drive' ? 'her drive has been shot out' : sp.adrift ? 'her tank is gone' : 'you fired on her after she gave up';
+  }
+  /* Aboard a ship that gave in, however you crossed: her crew shift what
+   * you point at. By the tube she is `struck`; by a suit she is `spec`. */
+  function forcedSpec() { return G.aboard ? (G.aboard.how === 'eva' ? G.aboard.spec : G.aboard.struck) || null : null; }
   /* The end of it, however it came: she goes, and you are wherever you were
    * aboard your own ship - in the airlock, if you were aboard hers. */
   function partCompany(line, secs) {
@@ -19378,8 +19874,8 @@
     if (!BT || !BD) return;
     if (!tt) { say('No ship alongside to run a tube to  —  hail one on F4 and ask to come aboard', 5); return; }
     if (!tt.joined) {
-      if (what === 'out') { say('The ' + tt.name + ' is still coming alongside  —  her tube runs out when she is there', 4); return; }
-      partCompany('Called off  —  the ' + tt.name + ' goes back to her lane', 5);
+      if (what === 'out') { say(herName(tt, true) + ' is still coming alongside  —  her tube runs out when she is there', 4); return; }
+      partCompany('Called off  —  ' + herName(tt) + ' ' + herWay(tt), 5);
       return;
     }
     if (G.aboard) { say('You are aboard her  —  the tube stays open until you are back through it', 4); return; }
@@ -19396,19 +19892,22 @@
       /* She may have thought better of you since the last time. */
       var her = BD.herState(G.sys, G.t, tt.key || tt.name), yes = BD.willing(G, G.sys, G.t, her);
       if (!yes.ok) {
-        partCompany('The ' + tt.name + (yes.line ? ': "' + yes.line + '"' : ' will not run it out again') + '   (' + yes.why + ')  —  she goes back to her lane', 7);
+        partCompany(herName(tt, true) + (yes.line ? ': "' + yes.line + '"' : ' will not run it out again') + '   (' + yes.why + ')  —  she ' + herWay(tt), 7);
         return;
       }
     }
     var res = BT.command(rig, what === 'out' ? 'out' : 'in', ctx);
     if (!res.ok) { say('Not now  —  ' + res.why, 4); return; }
-    if (res.castOff) { partCompany('The ' + tt.name + ' goes back to her lane  —  you are adrift', 5); return; }
+    if (res.castOff) { partCompany(herName(tt, true) + ' ' + herWay(tt) + '  —  you are adrift', 5); return; }
+    /* Her crew were carrying her cargo down it: they put it down. */
+    var load = tt.struck && rig.dir < 0 ? BD.specOf(G.sys, tt.key) : null, left = load && load.pushQ ? load.pushQ.length : 0;
+    if (left) load.pushQ = [];
     tt.leave = what === 'away';
     tt.idle = 0;
     if (rig.dir < 0 && !G.walk && al && AL && al.side === 'out' && !al.cycle) AL.request(G.ship, 'in', { docked: true });
     if (from === 'seat' && what === 'in') tt.held = 0;
     HOOKS.sound('click');
-    say(res.say + (rig.dir === 0 ? '  —  ▶ Shift+U sends it on, ◀ U brings it in' : what === 'away' ? '  —  she goes when it is in' : ''), 4);
+    say(res.say + (rig.dir === 0 ? '  —  ▶ Shift+U sends it on, ◀ U brings it in' : what === 'away' ? '  —  she goes when it is in' : '') + (left ? '  —  her crew leave the rest of the cargo aboard her' : ''), 4);
   }
   /* U held down in the seat: throttle up through it. The way out when
    * somebody starts shooting, and her master remembers the end you took. */
@@ -19418,24 +19917,41 @@
       try { global.Captains.record(G, G.sys, her, 'tore', G.t); } catch (e) { /* a ship with no master */ }
     }
     HOOKS.sound(torn ? 'hit' : 'undock');
-    partCompany(torn ? 'You tear loose of the ' + tt.name + '  —  the end of her tube is still on your hatch, and she will remember it'
-                     : 'You break away from the ' + tt.name, 6);
+    partCompany(torn ? 'You tear loose of ' + herName(tt) + '  —  the end of her tube is still on your hatch, and she will remember it'
+                     : 'You break away from ' + herName(tt), 6);
   }
-  var TUBE_THRUST = ['w', 's', 'a', 'd', 'r', 'f'], tubeHeldSaid = -1e9;
+  var TUBE_THRUST = ['w', 's', 'a', 'd', 'r', 'f'], tubeHeldSaid = -1e9, tubeFireSaid = -1e9;
   function holdTether() {
     var tt = G.ship.tether, BD = global.Boarding, BT = global.BoardTube;
     var her = BD && tt ? BD.herState(G.sys, G.t, tt.key || tt.name) : null;
     /* Only her leaving the list parts it: a rail ship in any phase she is
      * still listed in keeps her tube out. */
-    if (!her) { HOOKS.sound('undock'); partCompany('The tube parts  —  the ' + tt.name + ' has gone', 6); return; }
+    if (!her) { HOOKS.sound('undock'); partCompany('The tube parts  —  ' + herName(tt) + ' has gone', 6); return; }
     /* ...or her having something else to do (2026-12-25). Shot at, robbed or
      * frightened she runs, and a ship whose drive is knocked out tumbles;
      * either way you were still pinned to her, and she dragged you with
      * her. Her people see you back down the tube before it goes. */
     var spec = BD.specOf(G.sys, tt.key || tt.name);
+    /* A SHIP THAT HAS SURRENDERED STAYS (2026-12-25, boarding.js): she has
+     * no say left in it, so only her drive, her going, or your firing on
+     * her parts the tube. One that gives up with her tube already out to
+     * you is kept the same way. */
+    if (BD.struck(spec)) {
+      if (!tt.struck) { tt.struck = true; if (G.aboard && G.aboard.how === 'tube') G.aboard.struck = spec; }
+      BD.keepTo(spec);
+      if (spec.lastHitBy && spec.lastHitAt !== undefined && G.t - spec.lastHitAt < 1 && performance.now() - tubeFireSaid > 8000) {
+        tubeFireSaid = performance.now();
+        say(herName(tt, true) + ' is under fire alongside you  —  ' + (G.aboard ? 'get back down the tube' : 'U brings the tube in; hold U to break away'), 6);
+      }
+    } else if (tt.struck) {
+      HOOKS.sound('undock');
+      partCompany('The tube parts  —  ' + balkWhy(tt) + (G.aboard ? '; her crew see you back into your own airlock first' : ''), 7);
+      return;
+    }
     if (spec && spec.mode !== 'alongside') {
       HOOKS.sound('undock');
-      partCompany('The tube parts  —  the ' + tt.name + (spec.disabled ? ' has lost her drive and is tumbling' : ' is pulling away') +
+      partCompany('The tube parts  —  ' + herName(tt) + (spec.surrendered && spec.disabledBy ? ' has given up to ' + (spec.disabledBy.name || 'somebody else') + ' and cut her drive'
+                                                                  : spec.disabled ? ' has lost her drive and is tumbling' : ' is pulling away') +
                   (G.aboard ? '; her crew see you back into your own airlock first' : ''), 7);
       return;
     }
@@ -19458,17 +19974,18 @@
         say(G.walk ? 'The tube is open  —  out through your airlock and down it to her' : 'The tube is open  —  ; to get up, then out through your airlock and down it to her', 7);
       } else if (ev === 'stowed') {
         HOOKS.sound('click');
-        if (tt.leave) { partCompany('The tube is in  —  the ' + tt.name + ' goes back to her lane', 5); return; }
+        if (tt.leave) { partCompany('The tube is in  —  ' + herName(tt) + ' ' + herWay(tt), 5); return; }
         say('The tube is in  —  she is still alongside: Shift+U sends it out again, U lets her go', 6);
       }
-      /* In and left alone, she has a timetable (boarding.js GIVE_UP_S). */
-      tt.idle = BT.stowed(rig) && !rig.dir ? (tt.idle || 0) + dt : 0;
-      if (tt.idle > BD.GIVE_UP_S) { partCompany('The ' + tt.name + ' has waited long enough and goes back to her lane', 5); return; }
+      /* In and left alone, she has a timetable (boarding.js GIVE_UP_S). A
+       * ship that surrendered has not. */
+      tt.idle = !tt.struck && BT.stowed(rig) && !rig.dir ? (tt.idle || 0) + dt : 0;
+      if (tt.idle > BD.GIVE_UP_S) { partCompany(herName(tt, true) + ' has waited long enough and goes back to her lane', 5); return; }
       /* The drives are held while she is alongside; say so to a pilot who
        * leans on them, with the way out of it. */
       if (!G.walk && flying() && TUBE_THRUST.some(function (k) { return G.keys[k]; }) && performance.now() - tubeHeldSaid > 4000) {
         tubeHeldSaid = performance.now();
-        say(BT.stowed(rig) ? 'Held alongside the ' + tt.name + '  —  U lets her go' : 'Held by the tube  —  U brings it in; hold U to break away', 4);
+        say(BT.stowed(rig) ? 'Held alongside ' + herName(tt) + '  —  U lets her go' : 'Held by the tube  —  U brings it in; hold U to break away', 4);
       }
     }
     if (tt.slot) {
@@ -19509,9 +20026,11 @@
   var SIDE_CLEAR_KM = 0.008;     // between the hulls, side by side
   var TUBE_DROP_KM = 0.0025;     // under the lower belly, side by side
   function alongsideSlot(her) {
-    if (!her || !her.route || !Render.hatchModel) return null;
+    /* A raider that surrendered has no lane, so no route: her own numbers. */
+    var route = her && (her.route || (her.spec && specRoute(her.spec)));
+    if (!route || !Render.hatchModel) return null;
     var me = Render.hatchModel(G.ship);
-    var vis = makeVisitor(her.route, null), hm = Render.hatchModel(vis);
+    var vis = makeVisitor(route, null), hm = Render.hatchModel(vis);
     if (!me || !hm) return null;
     var Lme = Render.hullLength(G.ship), Lher = her.size || hm.lengthKm;
     var km = function (a, L) { return [a[0] * L, a[1] * L, a[2] * L]; };
@@ -20096,7 +20615,7 @@
   /* Has she given in: struck when you called on her to heave to, or
    * talked, bought or frightened into standing aside (the standoff). */
   function forceYielded() {
-    var s = G.aboard && G.aboard.spec;
+    var s = forcedSpec();
     return !!(s && (s.yielded || s.surrendered));
   }
   function poseEvaVisitor() {
@@ -20109,7 +20628,7 @@
    * she yields; then he goes back to his helm. Talking to him is the
    * standoff (dialogue.js STANDOFF), and what it settles is done here. */
   function standoffScene(sc, plan) {
-    var spec = G.aboard && G.aboard.spec, at = plan && plan.aboard;
+    var spec = forcedSpec(), at = plan && plan.aboard;
     if (!sc || !spec || !at) return;
     var deckPlan = plan.decks ? plan.decks.main : plan;
     var room = global.Walk && global.Walk.roomAt ? global.Walk.roomAt(deckPlan, at.x, at.z) : null;
@@ -20172,7 +20691,7 @@
   }
   /* Her crew shifting what you pointed at, once she has yielded. */
   function pushCrate(it) {
-    var a = G.aboard, spec = a && a.spec;
+    var spec = forcedSpec(), tube = !!(G.aboard && G.aboard.how === 'tube');
     if (!spec || !Combat.pushCargo) return;
     if (!forceYielded()) { say('Her crew are not taking orders from you', 3); return; }
     var lv = (it.levels && it.levels.length) ? it.levels : (it.cid ? [{ cid: it.cid, t: it.tonnes || 10 }] : []);
@@ -20181,25 +20700,29 @@
     if (!n) { say('That one is already on its way out  —  or empty', 3); return; }
     var E = global.Economy, c = E && E.BY_ID ? E.BY_ID[lv[0].cid] : null;
     say('Her crew start shifting ' + Math.round(n) + ' t' + (c && k === 1 ? ' of ' + c.name.toLowerCase() : '') + ' to her outer door  —  ' +
-        k + ' container' + (k > 1 ? 's' : '') + ', one every ' + (Combat.PUSH_S || 6) + ' s; your scoop takes them outside', 7);
+        k + ' container' + (k > 1 ? 's' : '') + ', one every ' + (Combat.PUSH_S || 6) + ' s' + (tube ? '; they carry it down the tube into your hold' : '; your scoop takes them outside'), 7);
   }
 
   /* Down your ramp's well into the tube, and up into her airlock. Her outer
    * hatch is open to the tube, as a berth hatch is to a station. */
   function boardByTube() {
     var tt = G.ship.tether, her = tt && global.Boarding ? global.Boarding.herState(G.sys, G.t, tt.key || tt.name) : null;
-    if (!her || !her.route) { say('There is nobody at the other end of the tube', 4); return; }
+    var spec = her && tt.struck ? her.spec : null, route = her && (her.route || (spec && specRoute(spec)));
+    if (!her || !route) { say('There is nobody at the other end of the tube', 4); return; }
     if (!tubeOpen()) { say('Not yet  —  ' + tubeShut(), 3); return; }
-    var v = makeVisitor(her.route, null);
+    var v = makeVisitor(route, null);
     v.docked = 'tube';
     var hd = (Combat.HULLS || {})[v.hullId] || {};
     v.cargoCap = hd.cargoCap || 0;
-    G.aboard = { ship: v, route: her.route, port: null, how: 'tube' };
-    visitHold().forEach(function (m) { v.cargo[m.cid] = (v.cargo[m.cid] || 0) + (m.qty || m.tonnes || 0); });
+    G.aboard = { ship: v, route: route, port: null, how: 'tube' };
+    if (spec) G.aboard.struck = spec;
+    (spec ? Combat.holdOf(G.sys, spec) || [] : visitHold()).forEach(function (m) { v.cargo[m.cid] = (v.cargo[m.cid] || 0) + (m.qty || m.tonnes || 0); });
     poseVisitor();
     if (!Render.shipInterior || !Render.shipInterior(v)) { G.aboard = null; say('Her hatch is sealed', 3); return; }
     startShipWalk('aboard');
-    say('Across the tube and up into the ' + tt.name + '\'s airlock  —  the controls by her inner door cycle you in', 7);
+    say('Across the tube and up into ' + herName(tt) + '\'s airlock  —  ' +
+        (spec ? 'she has surrendered: point at a container in her hold and her crew carry it to yours'
+              : 'the controls by her inner door cycle you in'), 7);
   }
 
   /* The tube itself, from outside: a ribbed grey sleeve from your hull to
@@ -20342,7 +20865,7 @@
       });
       /* Boarded by force: her master in her airlock, between you and her
        * inner door, until she yields (the standoff). */
-      if (G.aboard.how === 'eva') standoffScene(npcScene, dv.plan);
+      if (forcedSpec()) standoffScene(npcScene, dv.plan);
       npcScene.roster = roster;
       return npcScene;
     }
@@ -21332,7 +21855,7 @@
       if (it.kind === 'cargo') { say(visitHoldLine(), 7); return; }
       /* Boarded by force and yielded: point, and her crew shift it. */
       if (it.kind === 'crate') {
-        if (G.aboard.how === 'eva') pushCrate(it);
+        if (forcedSpec()) pushCrate(it);
         else say(visitHoldLine(), 6);
         return;
       }
@@ -21426,7 +21949,13 @@
       return;
     }
     /* Your own hatch on the station deck brings you aboard at the airlock. */
-    if (it.kind === 'mine') { startShipWalk('aboard'); return; }
+    if (it.kind === 'mine') {
+      var notYet = dockTubeShut();
+      if (notYet) { say('Not now  —  ' + notYet, 4); return; }
+      startShipWalk('aboard');
+      return;
+    }
+    if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
     /* Somebody else's (2026-10-28): up her hatch and into her airlock. */
@@ -22149,8 +22678,20 @@
     /* The glass is laid out against the VIEW, which ends at the icon bar
      * when the band is stowed (see draw), not against the window. */
     var hv = cam.h || h;
-    var angles = Render.drawAttitudeLadder(ctx, cam, G.ship, attitudeUp(lv), w, hv, deckTop(h));
-    Render.drawFlightPathMarker(ctx, cam, fr.prograde, w, hv);
+    /* WITH THE LANDING GUIDE UP, THE GLASS IS AGAINST THE DECK (2026-12-25):
+     * ladder, heading, speed, height, climb and the way she is going, so that
+     * it says what the guide beside it says. It went on reading against the
+     * planet, and put PITCH -90 and 2.67 km/s next to a level ship doing five
+     * metres a second. Each says which it is: the boxes by DECK under the
+     * number and the tape and the attitude line by the station's name after
+     * REF. The console's figures stay the orbit's, under the world's name. */
+    var guide = landingGuide(), deck = guide ? deckFrame(guide) : null;
+    var upRef = deck ? deck.up : attitudeUp(lv), refName = (deck ? guide.port.name : lv.body ? lv.body.name : '').toUpperCase();
+    var way = shownWay(fr, deck);
+    var angles = Render.drawAttitudeLadder(ctx, cam, G.ship, upRef, w, hv, deckTop(h));
+    Render.drawFlightPathMarker(ctx, cam, way.dir, w, hv);
+    /* Where she is going to come down, on the deck itself (landguide.js). */
+    if (guide) global.LandGuide.drawMarker(ctx, cam, guide.S, guide.port, guide.mark, G.sys, G.t);
     // The bank scale is a fixed instrument on the glass ahead of you, so it
     // has no business being drawn once you have looked away from it.
     /* Where this hull's look stands each instrument (Render.hudGeom). */
@@ -22165,14 +22706,14 @@
      * ship sitting on a station deck reads its heading off that deck. The
      * bug is the bearing to the nav lock. */
     if (centred && lv.body) {
-      var upH = attitudeUp(lv);
+      var upH = upRef;
       var toNav = nav ? V.sub(nav.pos, G.ship.pos) : null;
       var navLen = toNav ? V.len(toNav) : 0;
       var hd = Sim.headingAngles(G.ship, upH, Sim.bodyPole(lv.body),
                                  navLen > 1e-9 ? V.scale(toNav, 1 / navLen) : null);
       Render.drawHeadingTape(ctx, w, h, hd, {
         cy: hg.tapeY, cx: hg.cx,
-        ref: lv.body.name.toUpperCase(),
+        ref: refName,
         bugColor: nav && nav.hostile ? '#ff6b5a' : '#ffd36b'
       });
     }
@@ -22195,14 +22736,19 @@
       var cruising = !!G.cruise;
       var spdBox = Render.airSpeedReadout(cruising ? G.cruise.speed : V.len(vRel), cruising);
       if (!cruising && hspG && hspG.frame !== 'orbit') spdBox.unit += hspG.frame === 'air' ? ' AIR' : ' GND';
+      var altBox = Render.altitudeReadout(altKm);
+      if (deck) {
+        spdBox = Render.airSpeedReadout(guide.S.pace, false); spdBox.unit += ' DECK';
+        altBox = Render.altitudeReadout(guide.S.low); altBox.unit += ' DECK';
+      }
       Render.drawAirData(ctx, w, h, {
         cy: hg.airY, off: hg.off, cx: hg.cx,
         speed: spdBox,
         g: felt,
         peak: G.gPeak,
-        alt: Render.altitudeReadout(altKm),
-        vs: rLen > 1e-9 ? Render.vsReadout(V.dot(vRel, rRel) / rLen) : null,
-        air: Render.airReadout(lv.body, altKm, Sim.airDensityAt(lv.body, altKm))
+        alt: altBox,
+        vs: deck ? Render.vsReadout(-guide.S.down) : rLen > 1e-9 ? Render.vsReadout(V.dot(vRel, rRel) / rLen) : null,
+        air: deck ? null : Render.airReadout(lv.body, altKm, Sim.airDensityAt(lv.body, altKm))
       });
     }
     /* The panel this hull's role leads with, in the corner of the glass its
@@ -22215,15 +22761,15 @@
     var holo = function (pos, name, sub, color, emph, far) {
       if (holoQ) holoQ(pos, name, sub, color, emph, far); else Render.drawHoloTarget(ctx, cam, pos, name, sub, color, w, h);
     };
-    if (nav) {
+    var down = landingAt(guide);             // the station she is over the deck of
+    if (nav && nav.obj !== down) {
       holo(nav.pos, nav.name,
         fmtDist(nav.range) + (isFinite(nav.eta) ? '  ETA ' + fmtTime(nav.eta) : ''),
         nav.hostile ? '#ff6b5a' : '#ffd36b', false, fmtDist(nav.range));
     }
-    if (G.dockTarget && !G.ship.docked && (!nav || nav.obj !== G.dockTarget)) {
-      var tp = Sim.bodyPosition(G.dockTarget, G.sys, G.t);
-      var td = fmtDist(V.dist(tp, G.ship.pos));
-      holo(tp, G.dockTarget.name, td, '#7dffb0', false, td);
+    if (G.dockTarget && !G.ship.docked && (!nav || nav.obj !== G.dockTarget) && G.dockTarget !== down) {
+      var tp = Sim.bodyPosition(G.dockTarget, G.sys, G.t), tr = fmtDist(V.dist(tp, G.ship.pos));
+      holo(tp, G.dockTarget.name, tr, '#7dffb0', false, tr);
     }
     /* Anything awake gets boxed on the glass — a pirate in red, because
      * that is the one contact you must never have to hunt for. Hostiles
@@ -22249,15 +22795,18 @@
       ctx.fillStyle = Render.hudTint();
       ctx.textAlign = 'center';
       ctx.fillText(angles.degenerate ? '' :
-        'PITCH ' + angles.pitchDeg.toFixed(1) + '°   ROLL ' + angles.rollDeg.toFixed(1) +
-        '°   REF ' + lv.body.name.toUpperCase(), hg.cx, hv / 2 + 40);
+        'PITCH ' + tenth(angles.pitchDeg) + '°   ROLL ' + tenth(angles.rollDeg) +
+        '°   REF ' + refName, hg.cx, hv / 2 + 40);
       ctx.textAlign = 'left';
       ctx.restore();
       /* Facing into or against the way you are going, in words, under the
        * attitude line where the eye already is. Against the same body as
        * the speed box and the markers. */
-      Render.drawFacingCue(ctx, w, h,
-        Render.facingInfo(G.ship.fwd, fr.prograde, fr.vrel ? V.len(fr.vrel) : 0), hv / 2 + 66, hg.cx);
+      /* Over a deck it is moving as soon as the speed beside it reads 0.1: the
+       * last metres of a landing are flown slower than a metre a second. */
+      var facing = Render.facingInfo(G.ship.fwd, way.dir, way.speed, deck && way.dir !== fr.prograde ? 0.00005 : 0);
+      if (deck && way.dir === fr.prograde && fr.body) facing.ref = fr.body.name.toUpperCase();
+      Render.drawFacingCue(ctx, w, h, facing, hv / 2 + 66, hg.cx);
     }
     /* Last thing on the glass, and INSIDE the clip on purpose: the field
      * flares a metre outside the canopy, so you see it through the glass and
@@ -22280,6 +22829,12 @@
        * so nothing depends on being able to read a surface in perspective. */
       var inner = Render.drawCockpitInterior(ctx, cam, cockpitShip(), w, h);
       drawDashPanels(ctx, inner.mfds, false);
+      /* Where the console's screens are on this view: the landing guide keeps
+       * off them (drawLandingGuide). */
+      dashBoxes = (inner.mfds || []).filter(function (m) { return m.quad; }).map(function (m) {
+        var xs = m.quad.map(function (p) { return p.x; }), ys = m.quad.map(function (p) { return p.y; });
+        return { x0: Math.min.apply(null, xs), x1: Math.max.apply(null, xs), y0: Math.min.apply(null, ys), y1: Math.max.apply(null, ys) };
+      });
       Render.drawProjectionWash(ctx, aperture, inner.emitters, w, h,
                                 Math.floor(performance.now() / 90));
       /* THE ARM CAMERA on a tug (arms.js, 2026-10-31): a vidscreen set
@@ -22287,6 +22842,8 @@
        * of the jaws is. */
       if (global.Arms && Arms.hasArms(G.ship) && Render.drawArmCam) {
         var awW = Math.round(Math.min(340, w * 0.24)), awH = Math.round(awW * 0.66);
+        /* Claimed, like a panel: the landing guide went under it. */
+        if (Render.claimOverlay) Render.claimOverlay(w - awW - 18, 18, awW, awH);
         var cs = cockpitShip(), armInfo = Arms.view(G, cs);
         Render.drawArmCam(ctx, cam, cs, { x: w - awW - 18, y: 18, w: awW, h: awH }, armInfo);
         /* THE ARM-TIP CAMERA, only while a station crate is in the jaws:
@@ -23492,7 +24049,9 @@
     ctx.font = 'bold 11px ui-monospace, monospace';
 
     ctx.fillStyle = MFD_DIM;
-    ctx.fillText('throttle  ' + Math.round((s.throttle || 0) * 100) + '%', bx, y + 46);
+    pair('throttle  ' + Math.round((s.throttle || 0) * 100) + '%',
+         G.speedHold ? 'SET ' + speedWords(G.speedHold.set) : G.heldThrottle ? 'HELD ' + Throttle.pct(G.heldThrottle.level)
+         : 'fine ' + Throttle.pct(G.fine), y + 46);
     bar(bx, y + 50, (s.throttle || 0), '#7dfaff');
 
     ctx.fillStyle = MFD_DIM;
@@ -26281,6 +26840,8 @@
               }
             }
             Render.setMoverRiders(riders);
+            /* A fab's goods lift keeps its own hours (Render.freightAt). */
+            if (Render.setFreightClock) Render.setFreightClock(G.t);
             /* And the car her transit has sent for, which is drawn where
              * its schedule has it rather than under whoever is nearest
              * (Sim moverAt, 2026-11-09). */
@@ -26892,6 +27453,12 @@
      * crowded berth's stacked names ran down into it. */
     var hud = cockpitReadoutBoxes(w, hv || h, h) || [{ id: 'foot', x0: 0, x1: w, y0: labelFoot - 21, y1: h + 40 }];
     labelHud = hud;
+    /* And off the landing guide, where it stood last frame: a world's name or
+     * a ship's under it read through its glass. */
+    if (G._guideBox) {
+      var gb = G._guideBox, under = { x: gb[0], y: gb[2], w: gb[1] - gb[0], h: gb[3] - gb[2] };
+      taken.push(under); labelBoxes.push(under);
+    }
     var skip = holoNames();
     for (var i = 0; i < queue.length; i++) {
       var q = queue[i];
@@ -26957,7 +27524,8 @@
 
     // Velocity and thrust as arrows in the 3D scene: you see which way the
     // ship is actually going, and which way the burn is pushing it.
-    var pv = showArrows ? cam.project(V.addScaled(G.ship.pos, fr.prograde, cam.dist * 0.04)) : null;
+    var gdS = showArrows ? landingGuide() : null, wayS = shownWay(fr, gdS ? deckFrame(gdS) : null);
+    var pv = showArrows && wayS.dir && (!gdS || wayS.speed > 0.0003) ? cam.project(V.addScaled(G.ship.pos, wayS.dir, cam.dist * 0.04)) : null;
     if (pv) Render.drawArrow(ctx, sp.x, sp.y, pv.x - sp.x, pv.y - sp.y, 46, '#ffd36b', 1.7, 7);
     if (showArrows && V.len(G.ship.thrust) > 0) {
       var th = V.norm(G.ship.thrust);
@@ -27469,14 +28037,18 @@
      * the camera, so they read the same whether you are sitting in the seat
      * or watching from outside — and there is now exactly one place any
      * number lives, instead of six floating panels competing for corners. */
+    var guide = landingGuide();
+    if (guide && G.viewMode !== 'cockpit') global.LandGuide.drawMarker(ctx, G.cam, guide.S, guide.port, guide.mark, G.sys, G.t);
     drawConsole(ctx, w, h);
+    if (guide) drawLandingGuide(ctx, w, h, guide); else G._guideBox = null;
     /* The off-screen pointer belongs to the world; with a mode up there is
      * no world on screen for it to point into, and it lands on top of
      * whatever the mode drew there. Warnings still get through, because a
      * collision alarm you can miss by having a screen open is not an alarm. */
-    if (flying()) drawStationPointer(ctx, w, h);
+    if (flying()) drawStationPointer(ctx, w, h, guide);
     if (flying() || G.ship.landed) { drawDronePointers(ctx, w, h); drawRockDronePointers(ctx, w, h); }
     drawInterceptHud(ctx, w, h);
+    if (flying() && !G.eva) drawThrottleBadge(ctx, w);
     drawOverlays(ctx, w, h);
   }
 
@@ -28026,6 +28598,8 @@
       ctx.restore();
     }
 
+    drawStationBurn(ctx, w, h);
+
     /* --- the mining laser cannon's capacitors (2026-10-18) ---
      * A red bar draining over the three seconds, beside the crosshair, for
      * as long as any cannon is still hot. The same number the hull mount
@@ -28088,8 +28662,8 @@
         ? 'H help   ·   ' + (G.freeLook ? 'FREE LOOK — release right Alt to fly'
                              : G.mouseAim ? 'mouse aims · R-Alt looks · 1/2 fire · 3/4/5 missiles'
                                           : 'drag to look') +
-          '   ·   wheel / +- zoom   ·   Esc menu   ·   Enter exterior   ·   '
-        : 'H help   ·   drag to orbit   ·   wheel / +- zoom   ·   Esc menu   ·   Enter cockpit   ·   ' +
+          '   ·   wheel / = - zoom   ·   Esc menu   ·   Enter exterior   ·   '
+        : 'H help   ·   drag to orbit   ·   wheel / = - zoom   ·   Esc menu   ·   Enter cockpit   ·   ' +
           (G.ship && G.ship.docked ? '` cutaway ' + (G.cutawayStyle === 2 ? 'off' : 'on') + '   ·   ' : '');
       ctx.fillText(hint +
                    (G.gridStep ? 'grid ring ' + fmtDist(G.gridStep) + '   ·   ' : '') +
@@ -28758,6 +29332,22 @@
         var nmW = ctx.measureText(r.name).width;
         ctx.font = (r.sig === 'major' ? 'bold ' : '') + '10px ui-monospace, monospace';
         ctx.fillText(sigTxt, px + 44 + nmW + 8, y);
+        ctx.font = 'bold 12px ui-monospace, monospace';
+      }
+      /* A FACTORY SHORT OF CHIPS (2026-12-26): why this row is thin and dear,
+       * said on the row, with how much of its output it is managing. Kept out
+       * of the ask column by the waste note's rule: measured, and stepped down
+       * to the short form or to nothing where the room runs out. */
+      if (r.pace !== undefined && r.pace < 0.95) {
+        var pw0 = px + 44 + ctx.measureText(r.name).width + 8;
+        var askP = ctx.measureText(r.buy === null ? '—' : fmtCredits(r.buy)).width;
+        ctx.font = '10px ui-monospace, monospace';
+        if (r.sig) pw0 += ctx.measureText('IMPORT').width + 8;
+        var pct = Math.round(r.pace * 100) + '%', slow = ['short of chips: making ' + pct, 'short of chips ' + pct, 'slow ' + pct];
+        ctx.fillStyle = '#ffb86b';
+        for (var pi = 0; pi < slow.length; pi++) {
+          if (pw0 + ctx.measureText(slow[pi]).width <= px + 330 - askP - 14) { ctx.fillText(slow[pi], pw0, y); break; }
+        }
         ctx.font = 'bold 12px ui-monospace, monospace';
       }
       if (isWaste) {
@@ -29448,7 +30038,7 @@
     rows(ctx, bx, by + 8, [
       ['throttle', Math.round((G.ship.throttle || 0) * 100) + '%'],
       ['accel', fmtSpeed(G.ship.maxAccel) + '²'],
-      ['fine', G.keys['shift'] ? 'on · 8%' : 'Shift']
+      ['fine', (G.keys['shift'] ? 'on · ' : 'Shift · ') + Throttle.pct(G.fine)]
     ], '#7e93b3', '#cfe0ff', 148);
 
     ctx.save();
@@ -29456,6 +30046,33 @@
     ctx.fillRect(bx, by + 58, 148, 6);
     ctx.fillStyle = '#7dfaff';
     ctx.fillRect(bx, by + 58, 148 * Math.min(1, G.ship.throttle || 0), 6);
+    ctx.restore();
+  }
+
+  /* THE BURN METER, while she is flown by hand inside a station
+   * (stationburn.js): what the pilot is burning at against what the station
+   * allows, there before anything goes wrong so that the limit is not news
+   * when the station speaks. Over it, the arrow points the way the throttle
+   * has to go and the seconds left run down. Above the crosshair: under it are
+   * the capacitors, the grav-drive and, on a short screen, the message. */
+  function drawStationBurn(ctx, w, h) {
+    var m = flying() && !G.walk && global.StationBurn && StationBurn.readout ? StationBurn.readout(G) : null;
+    if (!m) return;
+    var bw = 220, x = w / 2 - bw / 2, y = h / 2 - 96;
+    var ink = m.level === 2 ? '#ff7a5a' : m.level === 1 ? '#ffc46b' : 'rgba(150,215,240,0.8)';
+    ctx.save();
+    ctx.font = (m.level === 2 ? 'bold 14px' : 'bold 11px') + ' ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = ink;
+    ctx.fillText(m.text, w / 2, y - 7);
+    /* The limit is the tick four fifths of the way along, so that going over
+     * it is something the bar can show. */
+    ctx.fillStyle = 'rgba(120,160,220,0.22)';
+    ctx.fillRect(x, y, bw, 5);
+    ctx.fillStyle = ink;
+    ctx.fillRect(x, y, bw * Math.min(1, m.frac * 0.8), 5);
+    ctx.fillStyle = '#e6f0ff';
+    ctx.fillRect(x + bw * 0.8 - 1, y - 3, 2, 11);
     ctx.restore();
   }
 
@@ -29704,10 +30321,11 @@
     ctx.restore();
   }
 
-  function drawStationPointer(ctx, w, h) {
+  function drawStationPointer(ctx, w, h, guide) {
     if (!G.homeStation) return;
-    /* Nor when the glass has it already as the lock or the docking target, with
-     * an arrow of its own (holoNames). */
+    /* Nor over its deck (landingAt), nor when the glass has it already as the
+     * lock or the docking target, with an arrow of its own (holoNames). */
+    if (G.homeStation === landingAt(guide)) return;
     var boxed = holoNames();
     if (boxed && boxed[G.homeStation.name]) return;
     /* Not while you are docked at it (2026-10-31): from inside her hangar
@@ -30410,7 +31028,7 @@
       mouseAim: !!G.mouseAim, aimSens: G.aimSens,
       mountKeys: global.Mounts ? global.Mounts.table(G) : undefined,
       viewKey: G.viewKey || undefined,
-      cockpitFov: G.cockpitFov
+      cockpitFov: G.cockpitFov, fine: G.fine
     });
   }
 
@@ -30431,6 +31049,7 @@
       if (typeof p.cutawayStyle === 'number') G.cutawayStyle = p.cutawayStyle === 2 ? 2 : 0;
       if (typeof p.assist === 'boolean') G.assist = p.assist;
       if (typeof p.vector === 'boolean') G.vector = p.vector;
+      G.fine = Throttle.cleanFine(p.fine);
       if (p.flightMode === 'ship' || p.flightMode === 'orbital') G.flightMode = p.flightMode;
       if (typeof p.mouseAim === 'boolean') G.mouseAim = p.mouseAim;
       if (p.mountKeys && global.Mounts) G.mountKeys = global.Mounts.clean(p.mountKeys);
@@ -31140,7 +31759,7 @@
       ['Home', 'reset the view — centre your head, undo the zoom'],
       ['drag (outside)', 'orbit the exterior camera'],
       ['wheel / pinch', 'zoom — camera distance outside, canopy field of view in the seat'],
-      ['+ / -', 'the same zoom on the keyboard (nudges a manoeuvre node while one is up)'],
+      ['= / -', 'the same zoom on the keyboard, without Shift (nudges a node while one is up)'],
       ['Tab / Shift+Tab', 'cycle camera focus through every body'],
       ['C', 'track the ship'],
       ['Shift+V', 'magnetic field lines: auto, on, off  (a fitted magnetometer sees farther, and more)'],
@@ -31193,8 +31812,14 @@
       ['W / S', 'prograde / retrograde  —  raises or lowers the far side'],
       ['D / A', 'radial out / in'],
       ['R / F', 'normal + / −  —  changes inclination'],
-      ['Shift', 'hold for 8% fine thrust'],
-      ['X', 'cut thrust'],
+      ['Shift', 'hold for a fine burn, ' + Throttle.pct(G.fine) + ' now'],
+      ['Shift + =  /  Shift + -', 'fine burn stronger / weaker. It stays where you put it'],
+      ['Shift + .', 'held throttle on/off: the engines keep firing the way you were'],
+      ['', 'burning (or the nose), with no key down. A burn key or X cuts it'],
+      ['Shift + ,', 'set speed on/off: she keeps her speed against the station she'],
+      ['', 'is near, or else the world. W and S change it, and so do'],
+      ['', 'Shift + = and Shift + - while either of the two is on'],
+      ['X', 'cut thrust, and let go of both'],
       ['', ''],
       ['ATTITUDE  (where the nose points — independent of the burn above)', ''],
       ['Arrow Up / Down', 'pitch'],
@@ -31246,7 +31871,10 @@
       ['', 'It will spend the WHOLE thruster tank turning a big vector,'],
       ['', 'so watch thrust against gravity on the SHIP page.'],
       ['arrows / Q E', 'pitch and yaw  ·  roll'],
-      ['hold Shift', 'fine thrust, 8% — use it for the last few metres'],
+      ['hold Shift', 'fine thrust, ' + Throttle.pct(G.fine) + ' — use it for the last few metres'],
+      ['', 'inside a station keep your burn under the limit on the meter:'],
+      ['', 'over it you are told, and fined if you do not ease off.'],
+      ['', 'braking never counts, however hard'],
       ['', ''],
       ['THE LAW  (F4 — police channels are marked * at the top of the list)', ''],
       ['Enter', 'hail a police channel: what you owe, and your standing'],
@@ -31267,7 +31895,9 @@
       ['Shift + U  /  U', 'a ship alongside: send the boarding tube out / bring it in'],
       ['', 'either stops it part-way. Once it is in, U lets her go'],
       ['hold U', 'break away from a tube that is out  (she will remember it)'],
+      ['', 'a ship that has surrendered to you: F4, Order her alongside'],
       ['', 'cleared into a station? land on the glowing green outline'],
+      ['', 'the landing guide: a solid green diamond is where she will come down'],
       ['', 'docking also refills the thruster tank, free'],
       ['', ''],
       ['LANDING GEAR', ''],
@@ -31867,6 +32497,8 @@
    * ways a playtest reaches that screen without walking a ship's length to
    * get there (2026-11-03). The same functions the keys call. */
   G.startWalk = startWalk;
+  G.dockTube = dockTube;         // docktube.test.js, and any panel that wants to say how far out it is
+  G.dockTubeLine = dockTubeLine;
   /* stationberths.test.js: the port's own berths and who is in them. */
   G.walkBerths = walkBerths;
   /* And where each bay of that deck stands on the station itself, and
