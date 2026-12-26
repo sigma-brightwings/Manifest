@@ -46,8 +46,11 @@ function starPrint(s) {
   return h([s.seed, r(s.x), r(s.y), r(s.z), s.name, s.cls, r(s.temp), s.factionId,
             !!s.restricted, !!s.blackSite]);
 }
-function bodyPrint(b) {
-  return h([b.name, b.kind, b.type, r(b.mass), r(b.radius), orbit(b.orbit), ref(b.parentBody),
+/* A station raised to generate.js STATION_MIN keeps the radius it was dealt as
+ * dealtRadius. asDealt prints it at that, so the pin test can tell a station
+ * that was made bigger where it stands from one that moved. */
+function bodyPrint(b, asDealt) {
+  return h([b.name, b.kind, b.type, r(b.mass), r(asDealt && b.dealtRadius || b.radius), orbit(b.orbit), ref(b.parentBody),
             !!b.habitable, b.atmosphere ? r(b.atmosphere.pressure) : null]);
 }
 function portPrint(p) {
@@ -56,7 +59,7 @@ function portPrint(p) {
             p.market && p.market.role]);
 }
 
-function fingerprint() {
+function fingerprint(asDealt) {
   var out = {};
   SEEDS.forEach(function (seed) {
     var g = Galaxy.build(seed);
@@ -66,7 +69,7 @@ function fingerprint() {
       if (i !== 0 && i % SYSTEM_STRIDE) return;
       var sys = Gen.generateSystem(s.seed, Galaxy.systemOpts(g, s));
       var things = {};
-      (sys.bodies || []).forEach(function (b) { things['b:' + b.id] = bodyPrint(b); });
+      (sys.bodies || []).forEach(function (b) { things['b:' + b.id] = bodyPrint(b, asDealt); });
       (sys.ports || []).forEach(function (p) { things['p:' + p.id] = portPrint(p); });
       rec.systems[s.id] = things;
     });

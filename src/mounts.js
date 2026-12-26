@@ -60,7 +60,7 @@
     ' ': 'the guns', 'b': 'the armed missile', 'c': 'the camera, and complying', 'g': 'the gear and the grab arms',
     'h': 'help', 'i': 'the intercept assist', 'j': 'the heat sink, and following a wake (Shift+J)', 'k': 'cockpit chrome',
     'l': 'dropping the lock', 'm': 'the NAV card and the survey', 'n': 'the drones',
-    'o': 'the decoys and the jammer', ';': 'getting up out of the seat', ':': 'getting up out of the seat', 'p': 'pause', 't': 'the autopilots', 'u': 'undocking',
+    'o': 'the decoys and the jammer', ';': 'getting up out of the seat', ':': 'getting up out of the seat', 'p': 'pause', 't': 'the autopilots', 'u': 'undocking and the boarding tube',
     'v': 'the trajectory', 'x': 'cutting thrust', 'y': 'the trade analyser', 'z': 'the cruise drive',
     ',': 'the clock and the throttle', '.': 'the clock and the throttle',
     '<': 'the clock and the set speed', '>': 'the clock and the held throttle',
