@@ -88,6 +88,9 @@ it becomes necessary to cut off an enemy's key resources.
 
 - A second trade fitted to a station of yours while she was open could leave
   its new shelves with no size at all, so nothing on them had a price.
+- A station you founded counted her Crawler at 450,000 cr, the price before
+  the November repricing. She counts at what one costs now, 700,000, so upkeep
+  is 500 cr a week higher and buying a lost station back costs more.
 
 ### Saves (2026-12-26)
 

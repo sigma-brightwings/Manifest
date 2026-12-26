@@ -752,12 +752,18 @@
   var TANK_WEEKS = 6;              // she keeps this much burn in her tank
   var OPEN_TANK_WEEKS = 2;         // and opens with this much: the Crawler's own
   var FORECLOSE_WEEKS = 8;
-  var CRAWLER_PRICE = 450000;
+  /* Her hull, at what one costs. It was typed in here as 450,000 and stayed
+   * there when every hull was repriced (2026-11-13), so a station's upkeep
+   * and her buy-back price were counting a Crawler nobody sells. */
+  function crawlerPrice() {
+    var H = global.Combat && global.Combat.HULLS;
+    return (H && H.crawler && H.crawler.price) || 700000;
+  }
 
   function buildCost(st) {
     /* A port dug out of an outpost (outposts.js) cost what its dig did. */
     if (st.dug) return st.cost || 0;
-    var Cn = C(), cr = CRAWLER_PRICE;
+    var Cn = C(), cr = crawlerPrice();
     (st.crates || []).forEach(function (id) { var c = Cn.BY_ID[id]; if (c) cr += c.price; });
     return cr;
   }
