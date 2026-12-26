@@ -86,14 +86,20 @@ function notice(j, program) {
   return {
     message: 'Manifest is not using your ' + j.better + '.',
     detail: 'It is drawing on ' + j.name + ', so it will run slower than it should. ' +
-            'Windows decides which card a program gets, and this is how to change it:\n\n' +
-            '1. Open Windows\' graphics settings with the button below.\n' +
-            '2. Find this program in the list, or add it:\n    ' + program + '\n' +
-            '3. Choose High performance, then start Manifest again.'
+            'Windows decides which card a program gets. The first button below sets that for Manifest ' +
+            'and nothing else, and starts it again.\n\n' +
+            'To do it by hand: Settings > System > Display > Graphics, find or add\n    ' + program + '\n' +
+            'and choose High performance.'
   };
+}
+
+/* How many separate chips there are to choose between. Microsoft's software
+ * driver is in Chromium's list and is not one. */
+function chips(devices) {
+  return (devices || []).filter(d => d && (d.vendorId === INTEL || d.vendorId === AMD || d.vendorId === NVIDIA)).length;
 }
 
 /* Settings > System > Display > Graphics. */
 const SETTINGS_URL = 'ms-settings:display-advancedgraphics';
 
-module.exports = { PAGE_PROBE, SETTINGS_URL, judge, line, notice };
+module.exports = { PAGE_PROBE, SETTINGS_URL, judge, line, notice, chips };

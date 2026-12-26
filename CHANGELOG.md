@@ -40,6 +40,27 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-26, the launcher: the version, and which graphics card)
+
+Astra asked for the developer's launcher to show the game's version and to have
+a graphics setting that forces the powerful card over the built-in Intel chip.
+
+- **The version** is at the top of the launcher, number and name, with the
+  commit when it is run from the source.
+- **Graphics card:** let Windows choose, force the powerful card, or force the
+  power-saving chip. Asking for the fast card was never enough, because Windows
+  has the last word; this sets that last word. It counts from the next start,
+  and a button starts Manifest again.
+- **The warning about the wrong card** now has a button that puts it right,
+  in released builds too, where it used to open a Windows page with steps to
+  follow. If Windows will not take the setting, that page still opens.
+- **What it touches:** one value under the player's own Windows settings, named
+  after this program, only when a button is pressed. The rest of that value is
+  kept, and "let Windows choose" takes the choice back out.
+  (`electron/gpu-pref.js`)
+- **Tests:** `test/gpucheck.test.js`, with a stand-in for Windows' registry tool.
+- **Saves:** unaffected.
+
 ## 1.9.1-a "Stellated Vessels" (2026-12-26)
 
 This is the build of 1.9.1 for playing before it is tagged, so it carries the
