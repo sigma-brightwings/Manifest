@@ -40,7 +40,68 @@ before they update.
 
 ## Unreleased
 
-- **A microchip station** (2026-12-25). A new kind of orbital, and the only
+### Added (2026-12-25, the game's own copy and paste)
+
+Astra's design: a clipboard that belongs to the game, so that copy and paste
+work while the lock on outside access stays as it is.
+
+- **Copy, cut and paste** (`Ctrl`+`C`, `X`, `V`) in everything you can type in:
+  the F5 notes, pilot, ship and save names, a registration, a new career's
+  seed, messages and distress calls, the FTL radio and the designer.
+  (`src/clipboard.js`)
+- **The notes have a selection:** `Shift` with any key that moves the caret, a
+  drag with the mouse, a `Shift`+click, or `Ctrl`+`A`. **CUT**, **COPY** and
+  **PASTE** buttons sit over the page while you write.
+- **`Ctrl`+`Z` in the notes** puts back the last selection you cut, deleted or
+  typed over, because the page is kept as you type and a selection can be all
+  of it. Again takes it back out. It is one step, not a history.
+- **A one-line box has one selection, the whole line.** `Ctrl`+`A` and then
+  `Ctrl`+`V` puts a seed in place of the one already there. What is pasted goes
+  through the same check as what is typed, so a registration still only takes
+  letters and digits where they belong, and the box says how much did not fit.
+- **`Ctrl`+`C` on an open radio letter** copies the letter. `Ctrl`+`C` and
+  `Ctrl`+`X` there used to do what `C` and `X` do: call the sender back, and
+  delete the letter.
+- **It is not your computer's clipboard.** Text from another program can't be
+  pasted into the game, and text copied in the game can't be pasted outside it.
+  It lasts until the game is closed and is not saved, and it carries over when
+  another career is loaded.
+
+### Changed (2026-12-25, pasting into the notes)
+
+- `Ctrl`+`V` in the notes used to ask for the computer's clipboard. The desktop
+  game has refused that since the lock on outside access went in; the browser
+  version could be allowed it. Both use the game's own now.
+- A click in the notes puts the caret where you clicked. It usually went
+  to the top of the page instead, unless left `Alt` was held.
+- `Ctrl` with a letter in a save's name, a seed, a radio line or a plan's name
+  no longer types the letter.
+
+**Tests:** `test/clipboard.test.js` (story group), and more in
+`test/journal.test.js` and `test/offline.test.js`, which now holds that no part
+of the game a player runs touches the computer's clipboard.
+
+**Saves:** unaffected. Nothing new is stored.
+
+### Fixed (2026-12-25, a star seen through the cockpit filters)
+
+Astra decided the canopy's glare must not hide what a filter shows.
+
+- **Close to a star, every cockpit filter now shows the star.** The white haze
+  a bright star puts on the canopy was drawn over the filter, and near the
+  inner worlds it covered the star. It is off while a filter is on, and so are
+  the flash of a flare and the amber of a photochromic canopy, which recoloured
+  the picture. Plain sight has all three, as before.
+- **The filter's own glow is round the star, not on it.** Once the star is big
+  enough to have a face, its glow is a halo outside the edge, so spots, flares
+  and active regions show across the whole disc. A star too far off to be more
+  than a point still shines as one.
+
+**Saves:** nothing changes in them.
+
+### Added (2026-12-25, a microchip station, and microchips to sell)
+
+- **A microchip station.** A new kind of orbital, and the only
   place microchips are made. Its hub lies on its side with the fabs stacked
   behind the dock, where nothing weighs anything; the berths hang under it on
   a shaft, where the spin gives weight, and the reactor and water on the mast
@@ -60,29 +121,14 @@ before they update.
     fuel. The best run there is in a home system pays 37k at the median (it
     was 34k), and next door is unchanged at 48k (`tools/measure-fabs.cjs`,
     `tools/measure-economy.cjs`).
-- **Saves:** an existing career carries on, and no save version moved. The
-  fab is a station of its own, added after everything else, so every port,
-  orbit, patrol and sailing that was there is where it was
-  (`test/microchips.test.js`, `test/universe-pin.test.js`). In about a third
-  of systems there is one more station than there used to be. Wars are fought
-  over the same stars for the same reasons: they are worked out without the
-  fabs, so a war already under way does not change (`test/wars.test.js`).
 
-### Fixed (2026-12-25, a star seen through the cockpit filters)
-
-Astra decided the canopy's glare must not hide what a filter shows.
-
-- **Close to a star, every cockpit filter now shows the star.** The white haze
-  a bright star puts on the canopy was drawn over the filter, and near the
-  inner worlds it covered the star. It is off while a filter is on, and so are
-  the flash of a flare and the amber of a photochromic canopy, which recoloured
-  the picture. Plain sight has all three, as before.
-- **The filter's own glow is round the star, not on it.** Once the star is big
-  enough to have a face, its glow is a halo outside the edge, so spots, flares
-  and active regions show across the whole disc. A star too far off to be more
-  than a point still shines as one.
-
-**Saves:** nothing changes in them.
+**Saves:** an existing career carries on, and no save version moved. The
+fab is a station of its own, added after everything else, so every port,
+orbit, patrol and sailing that was there is where it was
+(`test/microchips.test.js`, `test/universe-pin.test.js`). In about a third
+of systems there is one more station than there used to be. Wars are fought
+over the same stars for the same reasons: they are worked out without the
+fabs, so a war already under way does not change (`test/wars.test.js`).
 
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
