@@ -10041,6 +10041,11 @@
         : shipFrameThrust(mag, active, ht && ht.keys);
     }
 
+    if ((ht ? ht.level <= G.fine : G.keys['shift']) && global.StationBurn && V.len(acc) > StationBurn.RULE.limit) {
+      var most = StationBurn.limitFor(G.ship, G.sys, G.t);
+      if (V.len(acc) > most) acc = V.scale(acc, most / V.len(acc));
+    }
+
     /* Everything below distinguishes PILOT input from computer input, and
      * `manual` is that line. Flight assist is applied further down, after
      * the autopilots have decided whether a human is flying — the first
