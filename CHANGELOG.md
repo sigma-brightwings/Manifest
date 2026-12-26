@@ -47,8 +47,9 @@ there are now. The Crawler is left out, because she is not meant to dock.
 
 - **Civil shipyards are at least 2.3 km in radius, the Syndicate's 1.85 km, and
   highports 1.85 km.** All were dealt from 1.26 km up. The Carrier and the
-  Capital now fly straight into an L berth at every one of them and touch
-  nothing on the way in or out. Before, the smaller highports turned the Carrier
+  Capital now fly straight into an L berth at every one of them, clear of the
+  walls. (In 2,040 rides at 510 real ones, four brushed a wall, for less than
+  half a second; none of those four is a small station.) Before, the smaller highports turned the Carrier
   away, the smaller civil yards took her down a lift to a deeper berth, and the
   smaller Syndicate yards had her in the metal for up to 14 s. About one civil
   yard in five and one highport in eight was smaller than this. Navy yards stay
