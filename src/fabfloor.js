@@ -311,9 +311,10 @@
 
   /* ---- THE CREW LIFT ----------------------------------------------------------
    * A real one would take minutes: 2.5 km at 20 m/s, which is as fast as
-   * the fastest there are, is two and a quarter. Astra on the ships' rides:
-   * a little too much waiting, much as they like the realism. So the ride
-   * is RIDE_S long whatever the distance, and says so: the panel shows the
+   * the fastest there are, is two and a quarter. Nobody
+   * wants to stand in a box that long, and a lift that hurried without a
+   * word would make a lie of the distance. So the ride is RIDE_S long
+   * whatever the distance, and says so: the panel shows the
    * true height, and the time it would have taken, and the run is simply
    * shown speeded up. Your weight goes as you rise, as it would. */
   var RIDE_S = 7, RIDE_IN = 0.6, LIFT_V = 20, LIFT_A = 1.2;
