@@ -40,6 +40,43 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-25, the boarding tube reaches a ship that has surrendered)
+
+Astra decided the tube should also reach a ship once she has surrendered. Until
+now one taken by force could only be reached by spacewalk.
+
+- **Order her alongside** on her channel on `F4`, within 25 km. She lights the
+  drive she had cut, comes to you and runs her tube out, and `Shift`+`U` and
+  `U` work it as they do with a ship you asked. Raiders that give up come too.
+- **Her crew carry her cargo to you.** Point at a container in her hold and it
+  goes down the tube into yours, as much as fits, with no scoop needed. They
+  stop when you bring the tube in, and what is left stays aboard her.
+- **Only a ship that gave up to you.** One that gave up to somebody else, or
+  whose tank is empty, or whose drive has been shot out, does not come, and her
+  row says why. Those are still boarded in a suit, and so can she be.
+- **Fire on her after she has given up and she comes no nearer.** If the tube is
+  out it parts, and if you are aboard her you are back in your own airlock. A
+  shot that lands within five seconds of her giving up does not count.
+- **If somebody else fires on her she stays,** and you are told. The tube goes
+  by itself only if her drive is shot out or she is destroyed.
+- **Let go, she stands off** about 60 m, without turning, and cuts her drive
+  again. She does not leave on her own.
+- A ship that gives up while her tube is already out to you keeps it there.
+
+### Fixed (2026-12-25, ships that have given up or been shot dead in space)
+
+- A ship you beat into giving up went back to fighting or running if one more
+  shot landed, which with a beam was almost always.
+- A ship with her drive shot out could say yes to coming alongside, and then
+  never came.
+- The contacts panel called a ship dead in space "fleeing" or "closing".
+- "The The Splinter": raiders' names already begin with it.
+
+**Tests:** `test/surrendertube.test.js` (ships group).
+
+**Saves:** nothing stored changes. As before, a load puts you in your own ship
+with nobody alongside, and a ship that had surrendered is back on her way.
+
 ### Added (2026-12-25, the boarding tube is yours to work)
 
 Astra decided the pilot needs a way to control the docking tube that carries

@@ -10213,10 +10213,11 @@
      * still, her tube runs out to you. */
     if (G.ship.tether && !G.ship.tether.joined && global.Boarding) {
       ensureSlot(G.ship.tether);
-      var tubeEv = global.Boarding.settle(G, G.sys, G.t);
-      if (tubeEv === 'joined') say('The ' + G.ship.tether.name + ' is alongside  —  her tube is running out to your hatch. Shift+U stops it, U brings it back in', 7);
+      var tubeWas = G.ship.tether, tubeEv = global.Boarding.settle(G, G.sys, G.t);
+      if (tubeEv === 'joined') say(herName(G.ship.tether, true) + ' is alongside  —  her tube is running out to your hatch. Shift+U stops it, U brings it back in', 7);
       else if (tubeEv === 'gone') say('She is gone  —  nobody is coming alongside', 5);
-      else if (tubeEv === 'gaveup') say('She gave up waiting and went back to her lane', 5);
+      else if (tubeEv === 'gaveup') say(tubeWas.struck ? 'She could not reach you  —  she has cut her drive again' : 'She gave up waiting and went back to her lane', 5);
+      else if (tubeEv === 'balked') say(herName(tubeWas, true) + ' will come no nearer  —  ' + balkWhy(tubeWas), 6);
     }
 
     /* The survey switch's cap goes on before the step, so not one frame
@@ -19161,6 +19162,19 @@
     G.walk.underway = true;
     G.walk.helm = pl ? pl.name : null;
   }
+  /* "the Slipstream", and not "the The Splinter": raiders' names have it. */
+  function herName(tt, cap) { var n = /^the /i.test(tt.name) ? tt.name.slice(4) : tt.name; return (cap ? 'The ' : 'the ') + n; }
+  /* What she does when you are done with her: a trader has a lane to go back
+   * to; a ship that surrendered has cut her drive and waits on you. */
+  function herWay(tt) { return tt.struck ? 'stands off and cuts her drive again' : 'goes back to her lane'; }
+  /* Why a ship that had given up is no longer yours to order about. */
+  function balkWhy(tt) {
+    var sp = global.Boarding.specOf(G.sys, tt.key || tt.name);
+    return !sp ? 'she has gone' : sp.disabled === 'drive' ? 'her drive has been shot out' : sp.adrift ? 'her tank is gone' : 'you fired on her after she gave up';
+  }
+  /* Aboard a ship that gave in, however you crossed: her crew shift what
+   * you point at. By the tube she is `struck`; by a suit she is `spec`. */
+  function forcedSpec() { return G.aboard ? (G.aboard.how === 'eva' ? G.aboard.spec : G.aboard.struck) || null : null; }
   /* The end of it, however it came: she goes, and you are wherever you were
    * aboard your own ship - in the airlock, if you were aboard hers. */
   function partCompany(line, secs) {
@@ -19182,8 +19196,8 @@
     if (!BT || !BD) return;
     if (!tt) { say('No ship alongside to run a tube to  —  hail one on F4 and ask to come aboard', 5); return; }
     if (!tt.joined) {
-      if (what === 'out') { say('The ' + tt.name + ' is still coming alongside  —  her tube runs out when she is there', 4); return; }
-      partCompany('Called off  —  the ' + tt.name + ' goes back to her lane', 5);
+      if (what === 'out') { say(herName(tt, true) + ' is still coming alongside  —  her tube runs out when she is there', 4); return; }
+      partCompany('Called off  —  ' + herName(tt) + ' ' + herWay(tt), 5);
       return;
     }
     if (G.aboard) { say('You are aboard her  —  the tube stays open until you are back through it', 4); return; }
@@ -19200,19 +19214,22 @@
       /* She may have thought better of you since the last time. */
       var her = BD.herState(G.sys, G.t, tt.key || tt.name), yes = BD.willing(G, G.sys, G.t, her);
       if (!yes.ok) {
-        partCompany('The ' + tt.name + (yes.line ? ': "' + yes.line + '"' : ' will not run it out again') + '   (' + yes.why + ')  —  she goes back to her lane', 7);
+        partCompany(herName(tt, true) + (yes.line ? ': "' + yes.line + '"' : ' will not run it out again') + '   (' + yes.why + ')  —  she ' + herWay(tt), 7);
         return;
       }
     }
     var res = BT.command(rig, what === 'out' ? 'out' : 'in', ctx);
     if (!res.ok) { say('Not now  —  ' + res.why, 4); return; }
-    if (res.castOff) { partCompany('The ' + tt.name + ' goes back to her lane  —  you are adrift', 5); return; }
+    if (res.castOff) { partCompany(herName(tt, true) + ' ' + herWay(tt) + '  —  you are adrift', 5); return; }
+    /* Her crew were carrying her cargo down it: they put it down. */
+    var load = tt.struck && rig.dir < 0 ? BD.specOf(G.sys, tt.key) : null, left = load && load.pushQ ? load.pushQ.length : 0;
+    if (left) load.pushQ = [];
     tt.leave = what === 'away';
     tt.idle = 0;
     if (rig.dir < 0 && !G.walk && al && AL && al.side === 'out' && !al.cycle) AL.request(G.ship, 'in', { docked: true });
     if (from === 'seat' && what === 'in') tt.held = 0;
     HOOKS.sound('click');
-    say(res.say + (rig.dir === 0 ? '  —  ▶ Shift+U sends it on, ◀ U brings it in' : what === 'away' ? '  —  she goes when it is in' : ''), 4);
+    say(res.say + (rig.dir === 0 ? '  —  ▶ Shift+U sends it on, ◀ U brings it in' : what === 'away' ? '  —  she goes when it is in' : '') + (left ? '  —  her crew leave the rest of the cargo aboard her' : ''), 4);
   }
   /* U held down in the seat: throttle up through it. The way out when
    * somebody starts shooting, and her master remembers the end you took. */
@@ -19222,24 +19239,41 @@
       try { global.Captains.record(G, G.sys, her, 'tore', G.t); } catch (e) { /* a ship with no master */ }
     }
     HOOKS.sound(torn ? 'hit' : 'undock');
-    partCompany(torn ? 'You tear loose of the ' + tt.name + '  —  the end of her tube is still on your hatch, and she will remember it'
-                     : 'You break away from the ' + tt.name, 6);
+    partCompany(torn ? 'You tear loose of ' + herName(tt) + '  —  the end of her tube is still on your hatch, and she will remember it'
+                     : 'You break away from ' + herName(tt), 6);
   }
-  var TUBE_THRUST = ['w', 's', 'a', 'd', 'r', 'f'], tubeHeldSaid = -1e9;
+  var TUBE_THRUST = ['w', 's', 'a', 'd', 'r', 'f'], tubeHeldSaid = -1e9, tubeFireSaid = -1e9;
   function holdTether() {
     var tt = G.ship.tether, BD = global.Boarding, BT = global.BoardTube;
     var her = BD && tt ? BD.herState(G.sys, G.t, tt.key || tt.name) : null;
     /* Only her leaving the list parts it: a rail ship in any phase she is
      * still listed in keeps her tube out. */
-    if (!her) { HOOKS.sound('undock'); partCompany('The tube parts  —  the ' + tt.name + ' has gone', 6); return; }
+    if (!her) { HOOKS.sound('undock'); partCompany('The tube parts  —  ' + herName(tt) + ' has gone', 6); return; }
     /* ...or her having something else to do (2026-12-25). Shot at, robbed or
      * frightened she runs, and a ship whose drive is knocked out tumbles;
      * either way you were still pinned to her, and she dragged you with
      * her. Her people see you back down the tube before it goes. */
     var spec = BD.specOf(G.sys, tt.key || tt.name);
+    /* A SHIP THAT HAS SURRENDERED STAYS (2026-12-25, boarding.js): she has
+     * no say left in it, so only her drive, her going, or your firing on
+     * her parts the tube. One that gives up with her tube already out to
+     * you is kept the same way. */
+    if (BD.struck(spec)) {
+      if (!tt.struck) { tt.struck = true; if (G.aboard && G.aboard.how === 'tube') G.aboard.struck = spec; }
+      BD.keepTo(spec);
+      if (spec.lastHitBy && spec.lastHitAt !== undefined && G.t - spec.lastHitAt < 1 && performance.now() - tubeFireSaid > 8000) {
+        tubeFireSaid = performance.now();
+        say(herName(tt, true) + ' is under fire alongside you  —  ' + (G.aboard ? 'get back down the tube' : 'U brings the tube in; hold U to break away'), 6);
+      }
+    } else if (tt.struck) {
+      HOOKS.sound('undock');
+      partCompany('The tube parts  —  ' + balkWhy(tt) + (G.aboard ? '; her crew see you back into your own airlock first' : ''), 7);
+      return;
+    }
     if (spec && spec.mode !== 'alongside') {
       HOOKS.sound('undock');
-      partCompany('The tube parts  —  the ' + tt.name + (spec.disabled ? ' has lost her drive and is tumbling' : ' is pulling away') +
+      partCompany('The tube parts  —  ' + herName(tt) + (spec.surrendered && spec.disabledBy ? ' has given up to ' + (spec.disabledBy.name || 'somebody else') + ' and cut her drive'
+                                                                  : spec.disabled ? ' has lost her drive and is tumbling' : ' is pulling away') +
                   (G.aboard ? '; her crew see you back into your own airlock first' : ''), 7);
       return;
     }
@@ -19262,17 +19296,18 @@
         say(G.walk ? 'The tube is open  —  out through your airlock and down it to her' : 'The tube is open  —  ; to get up, then out through your airlock and down it to her', 7);
       } else if (ev === 'stowed') {
         HOOKS.sound('click');
-        if (tt.leave) { partCompany('The tube is in  —  the ' + tt.name + ' goes back to her lane', 5); return; }
+        if (tt.leave) { partCompany('The tube is in  —  ' + herName(tt) + ' ' + herWay(tt), 5); return; }
         say('The tube is in  —  she is still alongside: Shift+U sends it out again, U lets her go', 6);
       }
-      /* In and left alone, she has a timetable (boarding.js GIVE_UP_S). */
-      tt.idle = BT.stowed(rig) && !rig.dir ? (tt.idle || 0) + dt : 0;
-      if (tt.idle > BD.GIVE_UP_S) { partCompany('The ' + tt.name + ' has waited long enough and goes back to her lane', 5); return; }
+      /* In and left alone, she has a timetable (boarding.js GIVE_UP_S). A
+       * ship that surrendered has not. */
+      tt.idle = !tt.struck && BT.stowed(rig) && !rig.dir ? (tt.idle || 0) + dt : 0;
+      if (tt.idle > BD.GIVE_UP_S) { partCompany(herName(tt, true) + ' has waited long enough and goes back to her lane', 5); return; }
       /* The drives are held while she is alongside; say so to a pilot who
        * leans on them, with the way out of it. */
       if (!G.walk && flying() && TUBE_THRUST.some(function (k) { return G.keys[k]; }) && performance.now() - tubeHeldSaid > 4000) {
         tubeHeldSaid = performance.now();
-        say(BT.stowed(rig) ? 'Held alongside the ' + tt.name + '  —  U lets her go' : 'Held by the tube  —  U brings it in; hold U to break away', 4);
+        say(BT.stowed(rig) ? 'Held alongside ' + herName(tt) + '  —  U lets her go' : 'Held by the tube  —  U brings it in; hold U to break away', 4);
       }
     }
     if (tt.slot) {
@@ -19313,9 +19348,11 @@
   var SIDE_CLEAR_KM = 0.008;     // between the hulls, side by side
   var TUBE_DROP_KM = 0.0025;     // under the lower belly, side by side
   function alongsideSlot(her) {
-    if (!her || !her.route || !Render.hatchModel) return null;
+    /* A raider that surrendered has no lane, so no route: her own numbers. */
+    var route = her && (her.route || (her.spec && specRoute(her.spec)));
+    if (!route || !Render.hatchModel) return null;
     var me = Render.hatchModel(G.ship);
-    var vis = makeVisitor(her.route, null), hm = Render.hatchModel(vis);
+    var vis = makeVisitor(route, null), hm = Render.hatchModel(vis);
     if (!me || !hm) return null;
     var Lme = Render.hullLength(G.ship), Lher = her.size || hm.lengthKm;
     var km = function (a, L) { return [a[0] * L, a[1] * L, a[2] * L]; };
@@ -19900,7 +19937,7 @@
   /* Has she given in: struck when you called on her to heave to, or
    * talked, bought or frightened into standing aside (the standoff). */
   function forceYielded() {
-    var s = G.aboard && G.aboard.spec;
+    var s = forcedSpec();
     return !!(s && (s.yielded || s.surrendered));
   }
   function poseEvaVisitor() {
@@ -19913,7 +19950,7 @@
    * she yields; then he goes back to his helm. Talking to him is the
    * standoff (dialogue.js STANDOFF), and what it settles is done here. */
   function standoffScene(sc, plan) {
-    var spec = G.aboard && G.aboard.spec, at = plan && plan.aboard;
+    var spec = forcedSpec(), at = plan && plan.aboard;
     if (!sc || !spec || !at) return;
     var deckPlan = plan.decks ? plan.decks.main : plan;
     var room = global.Walk && global.Walk.roomAt ? global.Walk.roomAt(deckPlan, at.x, at.z) : null;
@@ -19976,7 +20013,7 @@
   }
   /* Her crew shifting what you pointed at, once she has yielded. */
   function pushCrate(it) {
-    var a = G.aboard, spec = a && a.spec;
+    var spec = forcedSpec(), tube = !!(G.aboard && G.aboard.how === 'tube');
     if (!spec || !Combat.pushCargo) return;
     if (!forceYielded()) { say('Her crew are not taking orders from you', 3); return; }
     var lv = (it.levels && it.levels.length) ? it.levels : (it.cid ? [{ cid: it.cid, t: it.tonnes || 10 }] : []);
@@ -19985,25 +20022,29 @@
     if (!n) { say('That one is already on its way out  —  or empty', 3); return; }
     var E = global.Economy, c = E && E.BY_ID ? E.BY_ID[lv[0].cid] : null;
     say('Her crew start shifting ' + Math.round(n) + ' t' + (c && k === 1 ? ' of ' + c.name.toLowerCase() : '') + ' to her outer door  —  ' +
-        k + ' container' + (k > 1 ? 's' : '') + ', one every ' + (Combat.PUSH_S || 6) + ' s; your scoop takes them outside', 7);
+        k + ' container' + (k > 1 ? 's' : '') + ', one every ' + (Combat.PUSH_S || 6) + ' s' + (tube ? '; they carry it down the tube into your hold' : '; your scoop takes them outside'), 7);
   }
 
   /* Down your ramp's well into the tube, and up into her airlock. Her outer
    * hatch is open to the tube, as a berth hatch is to a station. */
   function boardByTube() {
     var tt = G.ship.tether, her = tt && global.Boarding ? global.Boarding.herState(G.sys, G.t, tt.key || tt.name) : null;
-    if (!her || !her.route) { say('There is nobody at the other end of the tube', 4); return; }
+    var spec = her && tt.struck ? her.spec : null, route = her && (her.route || (spec && specRoute(spec)));
+    if (!her || !route) { say('There is nobody at the other end of the tube', 4); return; }
     if (!tubeOpen()) { say('Not yet  —  ' + tubeShut(), 3); return; }
-    var v = makeVisitor(her.route, null);
+    var v = makeVisitor(route, null);
     v.docked = 'tube';
     var hd = (Combat.HULLS || {})[v.hullId] || {};
     v.cargoCap = hd.cargoCap || 0;
-    G.aboard = { ship: v, route: her.route, port: null, how: 'tube' };
-    visitHold().forEach(function (m) { v.cargo[m.cid] = (v.cargo[m.cid] || 0) + (m.qty || m.tonnes || 0); });
+    G.aboard = { ship: v, route: route, port: null, how: 'tube' };
+    if (spec) G.aboard.struck = spec;
+    (spec ? Combat.holdOf(G.sys, spec) || [] : visitHold()).forEach(function (m) { v.cargo[m.cid] = (v.cargo[m.cid] || 0) + (m.qty || m.tonnes || 0); });
     poseVisitor();
     if (!Render.shipInterior || !Render.shipInterior(v)) { G.aboard = null; say('Her hatch is sealed', 3); return; }
     startShipWalk('aboard');
-    say('Across the tube and up into the ' + tt.name + '\'s airlock  —  the controls by her inner door cycle you in', 7);
+    say('Across the tube and up into ' + herName(tt) + '\'s airlock  —  ' +
+        (spec ? 'she has surrendered: point at a container in her hold and her crew carry it to yours'
+              : 'the controls by her inner door cycle you in'), 7);
   }
 
   /* The tube itself, from outside: a ribbed grey sleeve from your hull to
@@ -20146,7 +20187,7 @@
       });
       /* Boarded by force: her master in her airlock, between you and her
        * inner door, until she yields (the standoff). */
-      if (G.aboard.how === 'eva') standoffScene(npcScene, dv.plan);
+      if (forcedSpec()) standoffScene(npcScene, dv.plan);
       npcScene.roster = roster;
       return npcScene;
     }
@@ -21136,7 +21177,7 @@
       if (it.kind === 'cargo') { say(visitHoldLine(), 7); return; }
       /* Boarded by force and yielded: point, and her crew shift it. */
       if (it.kind === 'crate') {
-        if (G.aboard.how === 'eva') pushCrate(it);
+        if (forcedSpec()) pushCrate(it);
         else say(visitHoldLine(), 6);
         return;
       }
@@ -28143,6 +28184,8 @@
       var rng = st ? V.dist(st.pos, G.ship.pos) : 0;
       var tt = G.ship.tether;
       var what = spec.mode === 'attack' ? 'ATTACKING'
+        /* Given up, or shot dead in space: neither closing nor fleeing. */
+        : spec.disabled && spec.mode !== 'alongside' ? (spec.surrendered ? 'has surrendered' : 'drive out')
         /* A trader you asked aboard (boarding.js) is not running away. */
         : spec.mode === 'alongside' ? (tt && tt.joined && tubeRig() ? 'tube ' + global.BoardTube.words(tubeRig()).state.toLowerCase() : 'coming alongside')
         /* Shaken down by a crooked cop (aggression.js, slice 4) and let go. */
@@ -31057,6 +31100,7 @@
       ['Shift + U  /  U', 'a ship alongside: send the boarding tube out / bring it in'],
       ['', 'either stops it part-way. Once it is in, U lets her go'],
       ['hold U', 'break away from a tube that is out  (she will remember it)'],
+      ['', 'a ship that has surrendered to you: F4, Order her alongside'],
       ['', 'cleared into a station? land on the glowing green outline'],
       ['', 'docking also refills the thruster tank, free'],
       ['', ''],
