@@ -40,6 +40,30 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-26, inside the microchip fab: its rooms)
+
+The third step of the fab's interior: the rooms where chips are made, off the
+lift head, floated through in every direction.
+
+- **In through the clean end:** a gowning room with the suits on their hooks,
+  and an air shower, into **the trunk**, the long passage everything opens off.
+- **Workrooms over, under and to both sides of it,** four to a ring: stores,
+  packing, testing and the control room by the door; then the crystals drawn
+  with nothing but themselves to hold the melt, slicing, the amber exposing
+  rooms, etching, film furnaces, chillers, a lab and a rest room. A small fab
+  has two rings, a medium one three and a large one four.
+- **You can always find your way and always move.** Every hatch has its room's
+  name by it, with an arrow for the ones over and under you. A line runs down
+  the middle of the trunk, so there is something in reach wherever you are in it.
+- **Two ways out of every workroom:** its hatch, and a low service way to the
+  next room of its side.
+- **At the trunk's end** a window looks down an aisle where only machines go.
+- **Triangles:** 16,000 to 29,000 for the whole floor by the size of the fab. A
+  berth deck is about 33,000, and the two are never drawn together.
+- **Tests:** `test/fabfloor.test.js` reaches every room of all three sizes and
+  flies from the lift to the exposing room and back on the keys alone.
+- **Saves:** unaffected.
+
 ### Added (2026-12-26, the crew lift up to the microchip fabs, and no weight there)
 
 The second step of the fab's interior. The way up is in the game, and the first
