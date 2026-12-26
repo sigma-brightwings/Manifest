@@ -40,6 +40,32 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-26, the crew lift up to the microchip fabs, and no weight there)
+
+The second step of the fab's interior. The way up is in the game, and the first
+room at the top of it.
+
+- **A crew lift** in the berths' lift lobby of every microchip fab. Face it and
+  press E.
+- **The ride is 7 seconds, whatever the distance.** The hub is 0.8 to 4 km above
+  the berths, and a real lift at 20 m/s would take one to four minutes. That is
+  too long to stand in a box, so the run is shown speeded up and the car's panel
+  says so, with the true height, the true run and what it would have taken. Your
+  weight goes from 1 g to nothing on the way, as it would.
+- **You float up there.** WASD, Space and Ctrl (or C) push you about, Shift
+  harder, X takes hold and stops you: the spacewalk's keys. Near a wall you push
+  off it; in the middle of a room you can only fan the air, slowly, so you are
+  never stuck. What speed you have, you keep.
+- **The lift head has a window on the dock:** the real station outside, with
+  your own ship in it when she is in the hub, from the row of lit windows a ship
+  sees by the fab's door.
+- **The heavy berth's lock** opens off the lift head, because that berth is up
+  in the hub too.
+- **Tests:** `test/fabfloor.test.js` floats every room at every size, pushes a
+  body about at random for ten minutes to look for a way through a wall, and
+  rides the lift up and down in the game itself.
+- **Saves:** unaffected.
+
 ### Added (2026-12-26, the microchip fab opened up, as seen from a ship)
 
 The first step of the fab's interior: everything of it that can be seen from
