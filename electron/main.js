@@ -31,6 +31,7 @@ const plansfs = require('./plansfs.js');
 const prefs = require('./prefs.js');
 const { launchUrl, wantLauncher } = require('./launch-url.js');
 const gpuCheck = require('./gpu-check.js');
+const gpuPref = require('./gpu-pref.js');
 const offline = require('./offline.js');
 
 /* ---- THE RENAME CARRIES THE SAVES ------------------------------------
@@ -308,6 +309,29 @@ async function askCard(win) {
 }
 function openCardSettings() { return shell.openExternal(gpuCheck.SETTINGS_URL); }
 
+/* Starting again, for a card that counts from the next start. Quit and not
+ * exit: the game saves as its window closes. The portable build is unpacked
+ * into a folder that is deleted behind it, so it cannot start itself and the
+ * player is asked to. */
+function canRestart() { return !process.env.PORTABLE_EXECUTABLE_FILE; }
+function restart() { app.relaunch(); app.quit(); }
+
+/* What the warning's button does: Windows is told, and she starts again on
+ * the right card. If Windows will not have it, or has it and took no notice,
+ * its own page opens. */
+async function useFastCard(win) {
+  try {
+    /* Told already and still on the slow chip: starting again would only
+     * bring this same box back. */
+    if (await gpuPref.get(process.execPath) === 'fast') return openCardSettings();
+    await gpuPref.set(process.execPath, 'fast');
+  }
+  catch (e) { console.error('graphics card setting: ' + e.message); return openCardSettings(); }
+  if (canRestart()) return restart();
+  await dialog.showMessageBox(win, { type: 'info', title: 'Manifest', message: 'That is set.',
+    detail: 'Close Manifest and start it again to use the faster card.', buttons: ['OK'] });
+}
+
 async function warnIfWrongCard(win) {
   if (gpuTold || process.platform !== 'win32') return;
   if (process.env.MANIFEST_PROBE_USERDATA && !process.env.MANIFEST_REPORT) return;
@@ -320,12 +344,12 @@ async function warnIfWrongCard(win) {
     const fixable = card.kind === 'integrated';
     const r = await dialog.showMessageBox(win, {
       type: 'warning', title: 'Manifest', message: say.message, detail: say.detail,
-      buttons: fixable ? ['Open graphics settings', 'Play anyway'] : ['Play anyway'],
+      buttons: fixable ? ['Use the ' + card.better, 'Play anyway'] : ['Play anyway'],
       defaultId: fixable ? 1 : 0, cancelId: fixable ? 1 : 0, noLink: true,
       checkboxLabel: 'Don\'t tell me again', checkboxChecked: false
     });
     if (r.checkboxChecked) prefs.write(app.getPath('userData'), { gpuQuiet: true });
-    if (fixable && r.response === 0) await openCardSettings();
+    if (fixable && r.response === 0) await useFastCard(win);
   } catch (e) { console.error('graphics card check: ' + e.message); }
 }
 
@@ -361,15 +385,37 @@ function launcherIpc() {
     try { openGame(launchUrl({ seed: p.seed, dev: true, design: mode })); return { ok: true }; }
     catch (err) { return { ok: false, why: err.message }; }
   });
+  /* The build's own name for itself (src/release.js), and the commit when it
+   * is run from the source, since two runs of one version can differ. */
+  ipcMain.handle('launcher:version', () => ({
+    label: require('../src/release.js').label(),
+    commit: (process.env.MANIFEST_COMMIT || readGitCommit() || '').slice(0, 7)
+  }));
   /* The launcher says it on its own page, so Play need not say it again. */
   ipcMain.handle('launcher:gpu', async () => {
-    try {
-      const card = await askCard(launcherWin);
-      if (card.wrong) gpuTold = true;
-      return { line: gpuCheck.line(card), wrong: card.wrong,
-               fixable: card.wrong && card.kind === 'integrated' && process.platform === 'win32', program: process.execPath };
-    } catch (e) { return { line: gpuCheck.line(gpuCheck.judge(null)), wrong: false, fixable: false }; }
+    const out = { program: process.execPath, choice: 'auto', canChoose: false, fixable: false, wrong: false, note: '' };
+    let card = gpuCheck.judge(null);
+    try { card = await askCard(launcherWin); } catch (e) { /* said as unreadable */ }
+    out.line = gpuCheck.line(card); out.wrong = card.wrong;
+    if (card.wrong) gpuTold = true;
+    if (process.platform !== 'win32') { out.note = 'Choosing the card is for Windows.'; return out; }
+    out.fixable = card.wrong && card.kind === 'integrated';
+    try { out.choice = await gpuPref.get(process.execPath); }
+    catch (e) { out.note = 'Windows\' own setting could not be read: ' + e.message; return out; }
+    const info = await app.getGPUInfo('basic').catch(() => null);
+    /* No list is not "one chip": then it is left to the person. A choice
+     * already made can always be taken back. */
+    out.canChoose = !info || gpuCheck.chips(info.gpuDevice) !== 1 || out.choice !== 'auto';
+    out.note = out.canChoose ? 'This sets Windows\' own graphics setting for this program only: ' + process.execPath
+                             : 'This computer has one graphics chip, so there is nothing to choose.';
+    return out;
   });
+  ipcMain.handle('launcher:setGpu', async (e, choice) => {
+    if (process.platform !== 'win32') return { ok: false, why: 'Choosing the card is for Windows' };
+    try { await gpuPref.set(process.execPath, choice); return { ok: true, restarts: canRestart() }; }
+    catch (err) { return { ok: false, why: 'That could not be set: ' + err.message }; }
+  });
+  ipcMain.handle('launcher:restart', () => { if (canRestart()) restart(); });
   ipcMain.handle('launcher:gpuSettings', () => openCardSettings());
   ipcMain.handle('launcher:pickFolder', async () => {
     const r = await dialog.showOpenDialog(launcherWin, { title: 'The repo the plans go in', properties: ['openDirectory'] });

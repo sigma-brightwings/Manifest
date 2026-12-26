@@ -52,11 +52,12 @@ check('software with no card at all (a virtual machine): nothing to be done, so 
 check('a string that is not ANGLE\'s is shown as it is', GC.judge('AMD Radeon RX 6600', [AMD]).name === 'AMD Radeon RX 6600');
 
 console.log('--- the words ---');
+check('Microsoft\'s software driver is not a chip to choose', GC.chips([INTEL, AMD, MS]) === 2 && GC.chips([INTEL, MS]) === 1 && GC.chips(null) === 0);
 var n = GC.notice(GC.judge(UHD, [INTEL, AMD]), 'X:\\Manifest\\node_modules\\electron\\dist\\electron.exe');
 var all = n.message + '\n' + n.detail;
 check('it says which chip, and which card it should be', /Intel\(R\) UHD Graphics 620/.test(all) && /AMD Radeon card/.test(n.message), all);
 check('it names the program to look for in the Windows list', all.indexOf('dist\\electron.exe') > 0);
-check('it says what to pick, and to start again', /High performance/.test(all) && /start Manifest again/.test(all));
+check('it says what to pick, and to start again', /High performance/.test(all) && /starts it again/.test(all));
 var s = GC.notice(GC.judge(SWIFT, [INTEL, AMD]), 'M.exe');
 check('software drawing gets its own words, about the driver', /without a graphics card/.test(s.message) && /driver/.test(s.detail) && !/High performance/.test(s.detail));
 check('the launcher\'s line says right and wrong differently',
@@ -80,7 +81,17 @@ var tick = function () { return new Promise(function (r) { setTimeout(r, 15); })
 
 async function run(o) {
   var ud = o.userData || fs.mkdtempSync(path.join(os.tmpdir(), 'gpucheck-'));
-  var seen = { boxes: [], opened: [], wins: [], ipc: {}, switches: [] };
+  var seen = { boxes: [], opened: [], wins: [], ipc: {}, switches: [], reg: [], restarts: 0, quits: 0 };
+  /* A stand-in for reg.exe: one value, as Windows prints and answers it. */
+  seen.value = o.value || '';
+  function execFile(exe, args, opt, cb) {
+    seen.reg.push({ exe: exe, args: args, opt: opt });
+    if (o.regDead) return cb(Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }));
+    var v = args.indexOf('/v'), name = args[v + 1], none = Object.assign(new Error('exit 1'), { code: 1 });
+    if (args[0] === 'query') return seen.value ? cb(null, '\r\n' + args[1] + '\r\n    ' + name + '    REG_SZ    ' + seen.value + '\r\n\r\n') : cb(none);
+    if (o.regDeaf) return cb(null, '');
+    seen.value = args[0] === 'add' ? args[args.indexOf('/d') + 1] : ''; cb(null, '');
+  }
   function Win() {
     var w = this; EventEmitter.call(w); seen.wins.push(w);
     w.webContents = new EventEmitter();
@@ -93,7 +104,7 @@ async function run(o) {
   Object.setPrototypeOf(Win.prototype, EventEmitter.prototype);
   Win.getAllWindows = function () { return seen.wins; };
   var app = new EventEmitter();
-  Object.assign(app, { isPackaged: !!o.packaged, getPath: function () { return ud; }, setPath: function () {}, getVersion: function () { return '0'; }, quit: function () {},
+  Object.assign(app, { isPackaged: !!o.packaged, getPath: function () { return ud; }, setPath: function () {}, getVersion: function () { return '0'; }, quit: function () { seen.quits++; }, relaunch: function () { seen.restarts++; },
     commandLine: { appendSwitch: function (x) { seen.switches.push(x); } }, whenReady: function () { return Promise.resolve(); },
     getGPUInfo: function () { return o.noInfo ? Promise.reject(new Error('no')) : Promise.resolve({ gpuDevice: o.devices }); } });
   var fake = { app: app, BrowserWindow: Win, Menu: { setApplicationMenu: function () {} }, net: {},
@@ -104,7 +115,7 @@ async function run(o) {
     ipcMain: { handle: function (k, f) { seen.ipc[k] = f; } },
     dialog: { showMessageBox: function (w, b) { seen.boxes.push(b); return Promise.resolve(o.answer || { response: 1, checkboxChecked: false }); } } };
   var load = Module._load, argv = process.argv, plat = Object.getOwnPropertyDescriptor(process, 'platform'), env = process.env;
-  Module._load = function (r) { return r === 'electron' ? fake : load.apply(this, arguments); };
+  Module._load = function (r) { return r === 'electron' ? fake : r === 'node:child_process' ? { execFile: execFile, spawn: function () {} } : load.apply(this, arguments); };
   process.argv = ['electron', '.'].concat(o.argv || []);
   Object.defineProperty(process, 'platform', { value: o.platform || 'win32' });
   process.env = Object.assign({}, env, { MANIFEST_PROBE_USERDATA: '', MANIFEST_REPORT: '' }, o.env || {});
@@ -125,7 +136,7 @@ var both = [INTEL, AMD, MS], game = ['--no-launcher'];
   console.log('--- the shell, start to warning ---');
   var r = await run({ argv: game, renderer: UHD, devices: both });
   check('on the wrong chip, one warning', r.boxes.length === 1, r.boxes.length);
-  check('it can be dismissed, and offers the Windows page', r.boxes[0] && r.boxes[0].buttons.length === 2 && r.boxes[0].cancelId === 1);
+  check('it can be dismissed, and Escape plays on', r.boxes[0] && r.boxes[0].buttons.length === 2 && r.boxes[0].cancelId === 1);
   check('playing on opens nothing', r.opened.length === 0);
   check('the request for the fast card is still made', r.switches.indexOf('force_high_performance_gpu') >= 0);
   check('a released build warns too', (await run({ packaged: true, renderer: UHD, devices: both })).boxes.length === 1);
@@ -144,7 +155,16 @@ var both = [INTEL, AMD, MS], game = ['--no-launcher'];
   check('on an Intel-only laptop, silence', (await run({ argv: game, renderer: UHD, devices: [INTEL, MS] })).boxes.length === 0);
   check('a page loaded again does not warn again', (await run({ argv: game, renderer: UHD, devices: both, loads: 3 })).boxes.length === 1);
   r = await run({ argv: game, renderer: UHD, devices: both, answer: { response: 0, checkboxChecked: false } });
-  check('the button opens Windows\' graphics page', r.opened.join() === 'ms-settings:display-advancedgraphics', r.opened.join());
+  check('the button names the card, sets it for this program, and starts again',
+        r.boxes[0].buttons[0] === 'Use the AMD Radeon card' && r.value === 'GpuPreference=2;' && r.restarts === 1 && r.quits === 1 && !r.opened.length, JSON.stringify([r.boxes[0].buttons, r.value, r.restarts]));
+  r = await run({ argv: game, renderer: UHD, devices: both, answer: { response: 1, checkboxChecked: false } });
+  check('playing on changes nothing in Windows', r.reg.length === 0 && r.restarts === 0);
+  r = await run({ argv: game, renderer: UHD, devices: both, regDead: true, answer: { response: 0, checkboxChecked: false } });
+  check('if it cannot be set, Windows\' own page opens', r.opened.join() === 'ms-settings:display-advancedgraphics' && r.restarts === 0, r.opened.join());
+  r = await run({ argv: game, renderer: UHD, devices: both, value: 'GpuPreference=2;', answer: { response: 0, checkboxChecked: false } });
+  check('set already and Windows took no notice: its page, not a restart for ever', r.opened.length === 1 && r.restarts === 0);
+  r = await run({ packaged: true, renderer: UHD, devices: both, env: { PORTABLE_EXECUTABLE_FILE: 'X:\\M.exe' }, answer: { response: 0, checkboxChecked: false } });
+  check('the portable build is set, and asks to be started again by hand', r.value === 'GpuPreference=2;' && r.restarts === 0 && r.boxes.length === 2 && /start it again/.test(r.boxes[1].detail));
   r = await run({ argv: game, renderer: UHD, devices: both, answer: { response: 1, checkboxChecked: true } });
   check('told not to say so again, it does not', (await run({ argv: game, renderer: UHD, devices: both, userData: r.userData })).boxes.length === 0);
   check('off Windows, where those steps mean nothing, silence', (await run({ argv: game, renderer: UHD, devices: both, platform: 'linux' })).boxes.length === 0);
@@ -167,6 +187,35 @@ var both = [INTEL, AMD, MS], game = ['--no-launcher'];
   r = await run({ renderer: UHD, devices: both, then: async function (x) { await x.ipc['launcher:gpuSettings'](); } });
   check('its button opens the same Windows page', r.opened.join() === 'ms-settings:display-advancedgraphics');
 
+  console.log('--- the launcher\'s choice of card ---');
+  var GP = require('../electron/gpu-pref.js');
+  check('Windows\' words are read', GP.choiceIn('GpuPreference=2;') === 'fast' && GP.choiceIn('SwapEffectUpgradeEnable=1;GpuPreference=1;') === 'saver' &&
+        GP.choiceIn('GpuPreference=0;') === 'auto' && GP.choiceIn('') === 'auto');
+  check('what else Windows keeps there is carried across', GP.valueFor('fast', 'SwapEffectUpgradeEnable=1;GpuPreference=1;') === 'SwapEffectUpgradeEnable=1;GpuPreference=2;');
+  check('and left behind when the choice goes back to Windows', GP.valueFor('auto', 'SwapEffectUpgradeEnable=1;GpuPreference=2;') === 'SwapEffectUpgradeEnable=1;' && GP.valueFor('auto', 'GpuPreference=2;') === '');
+  check('a program in a folder with spaces is read rightly', GP.valueOf('\r\nHKEY_CURRENT_USER\\X\r\n    C:\\A game\\M.exe    REG_SZ    GpuPreference=2;\r\n') === 'GpuPreference=2;');
+  var b1, b2, b3, ver;
+  r = await run({ renderer: UHD, devices: both, value: 'SwapEffectUpgradeEnable=1;', then: async function (x) {
+    a = await x.ipc['launcher:gpu'](); ver = x.ipc['launcher:version']();
+    b1 = await x.ipc['launcher:setGpu']({}, 'fast'); b2 = x.value;
+    b3 = await x.ipc['launcher:setGpu']({}, 'fast" & calc'); x.ipc['launcher:restart']();
+  } });
+  check('it opens on what Windows has, and can be changed', a.choice === 'auto' && a.canChoose === true && a.note.indexOf(process.execPath) > 0, JSON.stringify(a));
+  check('forcing the powerful card sets it and keeps the rest', b1.ok && b1.restarts && b2 === 'SwapEffectUpgradeEnable=1;GpuPreference=2;', b2);
+  check('a choice that is not one is refused, and nothing is written', !b3.ok && r.value === b2, JSON.stringify(b3));
+  check('its button starts Manifest again', r.restarts === 1 && r.quits === 1);
+  check('only this program\'s own value is ever named, in a list and not a shell line', r.reg.length > 0 && r.reg.every(function (c) {
+    return /System32[\\/]reg\.exe$/.test(c.exe) && Array.isArray(c.args) && !c.opt.shell && c.args[1] === GP.KEY && c.args[c.args.indexOf('/v') + 1] === process.execPath; }));
+  check('the version is the release\'s own, with its name', ver.label === require('../src/release.js').label() && /^[0-9a-f]{0,7}$/.test(ver.commit), JSON.stringify(ver));
+  await run({ renderer: UHD, devices: both, regDeaf: true, then: async function (x) { b1 = await x.ipc['launcher:setGpu']({}, 'fast'); } });
+  check('if Windows does not keep it, that is said and not called saved', !b1.ok && /did not keep/.test(b1.why), JSON.stringify(b1));
+  await run({ renderer: UHD, devices: [INTEL, MS], then: async function (x) { a = await x.ipc['launcher:gpu'](); } });
+  check('one chip: nothing to choose, and it says so', !a.canChoose && /one graphics chip/.test(a.note));
+  await run({ renderer: UHD, devices: [INTEL, MS], value: 'GpuPreference=2;', then: async function (x) { a = await x.ipc['launcher:gpu'](); } });
+  check('but a choice already made can be taken back', a.canChoose && a.choice === 'fast');
+  r = await run({ renderer: UHD, devices: both, platform: 'linux', then: async function (x) { a = await x.ipc['launcher:gpu'](); b1 = await x.ipc['launcher:setGpu']({}, 'fast'); } });
+  check('off Windows it is switched off, and reg.exe is never run', !a.canChoose && !b1.ok && r.reg.length === 0);
+
   /* The launcher's page, on a stand-in document. */
   var els = {}, opened = 0;
   function el(id) {
@@ -174,14 +223,25 @@ var both = [INTEL, AMD, MS], game = ['--no-launcher'];
       addEventListener: function (k, f) { this.on[k] = f; },
       classList: { toggle: function (c, v) { els[id].cls[c] = v; } } };
   }
-  var L = { prefs: function () { return Promise.resolve({}); }, onTestLine: function () {}, openGpuSettings: function () { opened++; },
-            gpu: function () { return Promise.resolve({ line: 'LINE', wrong: true, fixable: true, program: 'X:\\M.exe' }); } };
+  var set = [], again = 0;
+  var L = { version: function () { return Promise.resolve({ label: 'Manifest 9 \u201cName\u201d', commit: 'abc1234' }); },
+            setGpu: function (c) { set.push(c); return Promise.resolve(c === 'saver' ? { ok: false, why: 'NO' } : { ok: true, restarts: true }); }, restart: function () { again++; },
+            prefs: function () { return Promise.resolve({}); }, onTestLine: function () {}, openGpuSettings: function () { opened++; },
+            gpu: function () { return Promise.resolve({ line: 'LINE', wrong: true, fixable: true, program: 'X:\\M.exe', choice: 'auto', canChoose: true, note: 'NOTE' }); } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'electron', 'launcher.js'), 'utf8'),
     { window: { Launcher: L }, document: { getElementById: el, querySelectorAll: function () { return []; } } });
   await tick();
   check('the line is shown, marked, with its button', els.gpuLine.textContent === 'LINE' && els.gpu.cls.wrong === true && els.gpuFix.hidden === false);
   els.gpuFix.on.click();
   check('pressing it opens the page and leaves the steps on show', opened === 1 && /X:\\M\.exe.*High performance/.test(els.msg.textContent), els.msg.textContent);
+  check('the game\'s version is at the top', els.version.textContent.indexOf('Manifest 9') === 0 && /abc1234/.test(els.version.textContent), els.version.textContent);
+  els.gpuChoice.value = 'fast'; els.gpuChoice.on.change(); await tick();
+  check('choosing a card saves it and offers the restart', set.join() === 'fast' && els.gpuRestart.hidden === false && /next start/.test(els.msg.textContent));
+  els.gpuRestart.on.click(); check('which starts again', again === 1);
+  els.gpuChoice.value = 'saver'; els.gpuChoice.on.change(); await tick();
+  check('a choice that did not take goes back to the last one, and says why', els.gpuChoice.value === 'fast' && els.msg.textContent === 'NO');
+  els.gpuChoice.value = 'auto'; els.gpuChoice.on.change(); await tick();
+  check('back where it started: no restart needed', els.gpuRestart.hidden === true && els.msg.textContent === '');
   var html = fs.readFileSync(path.join(__dirname, '..', 'electron', 'launcher.html'), 'utf8');
   check('and every id launcher.js reaches for is on the page', Object.keys(els).every(function (id) { return html.indexOf('id="' + id + '"') > 0; }), Object.keys(els).join());
 
