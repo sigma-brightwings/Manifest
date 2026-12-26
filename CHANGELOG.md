@@ -40,6 +40,27 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-26, ships that have given up or been shot dead in space)
+
+- A ship you beat into giving up went back to fighting or running if one more
+  shot landed, which with a beam was almost always. A shot within five seconds
+  of her giving up no longer undoes it. Fire on her after that and she answers
+  it, as before.
+- A raider that had given up, or lost her drive, came back to rob you if you
+  docked or went out of range and then met her again. A patrol coming by could
+  set her running too.
+- A ship that had cut her drive, or had it shot out, could say yes to coming
+  alongside, and then never came. Now she says that she cannot, and her row on
+  `F4` says why before you ask.
+- The contacts panel called a ship dead in space "fleeing" or "closing". It
+  says "has surrendered" or "drive out".
+- "The The Splinter": raiders' names already begin with it. Put right where you
+  board one, in your log, and where a harbour takes one off your arms.
+
+**Tests:** `test/beaten.test.js` (ships group).
+
+**Saves:** nothing stored changes.
+
 ### Changed (2026-12-26, the clamps wait until she has set down)
 
 Astra's design: the clamps take the ship once it has set down inside the
