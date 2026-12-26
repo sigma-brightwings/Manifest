@@ -3108,6 +3108,7 @@
         var boardWhy = c.hostile ? 'not answering'
                      : (BD.NEVER[c.obj && (c.obj.cls || c.obj.kind)] ? 'she does not take visitors'
                      : (!c.obj || !c.obj.route) ? 'no berth for visitors aboard'
+                     : BD.noDrive(c.obj.spec) ? BD.noDrive(c.obj.spec)
                      : BD.gate(G, c.obj));
         opts.push({
           label: 'Ask to come aboard',

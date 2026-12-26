@@ -20054,8 +20054,8 @@
     if (al2) { al2.side = 'out'; al2.ramp = 1; al2.want = 1; }
     placeOnRamp(rampFootWorld(v));
     say(forceYielded()
-        ? 'Aboard the ' + spec.name + '  —  she struck to you; her inner door is open to you'
-        : 'You force the ' + spec.name + '\'s outer door  —  her crew are in the airlock waiting for you', 7);
+        ? 'Aboard ' + Combat.theName(spec) + '  —  she struck to you; her inner door is open to you'
+        : 'You force ' + Combat.theName(spec) + '\'s outer door  —  her crew are in the airlock waiting for you', 7);
   }
   /* Has she given in: struck when you called on her to heave to, or
    * talked, bought or frightened into standing aside (the standoff). */
@@ -21302,7 +21302,7 @@
       }
       if (it.kind === 'seat') { say('Her helm  —  her master\'s chair, not yours', 4); return; }
       if (it.kind === 'station' || it.kind === 'copilot' || it.kind === 'turret' || it.kind === 'engine') {
-        say('The ' + her + '\'s ' + (it.kind === 'turret' ? 'turret' : it.kind === 'engine' ? 'drive console' : 'console') +
+        say(Combat.TheName({ name: her }) + '\'s ' + (it.kind === 'turret' ? 'turret' : it.kind === 'engine' ? 'drive console' : 'console') +
             '  —  her crew\'s to stand, not yours', 4);
         return;
       }
@@ -28344,7 +28344,13 @@
       var st = spec.live;
       var rng = st ? V.dist(st.pos, G.ship.pos) : 0;
       var tt = G.ship.tether;
-      var what = spec.mode === 'attack' ? 'ATTACKING'
+      /* Lying there with no drive, and her guns still on you: one you fired
+       * on after she gave up, or one that never did. */
+      var turret = spec.disabled && Combat.shootsAtYou(spec);
+      var what = turret ? (spec.surrendered ? 'drive cut, FIRING ON YOU' : 'drive out, FIRING ON YOU')
+        : spec.mode === 'attack' ? 'ATTACKING'
+        /* Given up, or shot dead in space: neither closing nor fleeing. */
+        : spec.disabled && spec.mode !== 'alongside' ? (spec.surrendered ? 'has surrendered' : 'drive out')
         /* A trader you asked aboard (boarding.js) is not running away. */
         : spec.mode === 'alongside' ? (tt && tt.joined && tubeRig() ? 'tube ' + global.BoardTube.words(tubeRig()).state.toLowerCase() : 'coming alongside')
         /* Shaken down by a crooked cop (aggression.js, slice 4) and let go. */
@@ -28360,7 +28366,7 @@
         /* Not everything awake is an escort: the old last word was. */
         : spec.kind === 'tug' || spec.kind === 'tender' ? 'standing by'
         : spec.kind === 'merc' ? 'escorting' : 'keeping watch';
-      var col = spec.kind === 'pirate' ? '#ff8a7a' : what === 'SCANNING YOU' || what === 'HEAVE TO ORDERED' ? SCAN_AMBER : '#7dffb0';
+      var col = spec.kind === 'pirate' || turret ? '#ff8a7a' : what === 'SCANNING YOU' || what === 'HEAVE TO ORDERED' ? SCAN_AMBER : '#7dffb0';
       return [spec.name + '  (' + spec.className + ')', fmtDist(rng) + '  ' + what, col];
     });
 

@@ -81,8 +81,16 @@
   /* Would she run it out again, now, with nothing about the flying asked:
    * she is alongside already. */
   function willing(G, sys, t, c) { return consent(G, sys, t, c, false); }
+  function noDrive(sp) {
+    return !sp || !sp.disabled ? null : sp.disabled === 'surrender' ? 'she has cut her drive; cross to her in your suit'
+                                      : 'her drive is out; she cannot come to you. Cross in your suit';
+  }
   function consent(G, sys, t, c, flying) {
     if (!c) return { ok: false, why: 'no channel open' };
+    /* A ship with her drive cut or shot out has nothing to come alongside
+     * with. She used to say yes, and then never came. */
+    var why = noDrive(c.spec || (c.live && c) || (c.route ? specOf(sys, c.route.id) : null));
+    if (why) return { ok: false, why: why };
     if (c.hostile) return { ok: false, why: (c.name || 'She') + ' is not answering' };
     var never = NEVER[clsOf(c)] || NEVER[c.kind || ''];
     if (never) return { ok: false, why: 'her master will not have you aboard', line: never };
@@ -209,7 +217,7 @@
     return true;
   }
 
-  var Boarding = { ask: ask, willing: willing, gate: gate, herState: herState, specOf: specOf, join: join, release: release, settle: settle, SLOT_KM: SLOT_KM,
+  var Boarding = { ask: ask, willing: willing, noDrive: noDrive, gate: gate, herState: herState, specOf: specOf, join: join, release: release, settle: settle, SLOT_KM: SLOT_KM,
                    ALONGSIDE_KM: ALONGSIDE_KM, TUBE_KM: TUBE_KM, MEET_KM: MEET_KM, MEET_KMS: MEET_KMS, GIVE_UP_S: GIVE_UP_S, NEVER: NEVER };
   global.Boarding = Boarding;
   if (typeof module !== 'undefined' && module.exports) module.exports = Boarding;
