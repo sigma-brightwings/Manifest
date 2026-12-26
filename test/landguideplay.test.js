@@ -67,6 +67,16 @@ check('not from five kilometres further out', !frame());
 hold(poseAt(0)); G.dockTarget = port; G.autodock = { mode: 'dock', target: port, phase: 'hold' };
 const au = frame(); again();
 check('not while the autopilot has her', !au);
+/* Broken off with the key that started it, she is the pilot's to put down: the
+ * guide is back on the next frame, and the outline with it. From two kilometres
+ * out, because closer in the station takes a ship on auto-dock at once. */
+const outside = function () { const p = poseAt(0); hold(p); s.pos = V.addScaled(p.pos, V.norm(V.sub(p.pos, Sim.portBasis(port, G.sys, G.t).entrance.pos)), 2); };
+const lock0 = G.navTarget; G.navTarget = { kind: 'body', id: port.id }; G.message = null; outside();
+const press = function () { (H.listeners.keydown || []).forEach(function (f) { f({ key: 't', code: 'KeyT', location: 0, target: {}, preventDefault: function () {}, stopPropagation: function () {} }); }); };
+press(); const flown = !frame() && !!G.autodock && !s.arrival;
+outside(); press();
+check('and back as soon as she is taken off it', flown && !G.autodock && !!frame(), G.message);
+again(); G.dockTarget = null; G.navTarget = lock0;
 G.panel = 3; hold(poseAt(0)); check('not over a screen she is reading', !frame()); G.panel = 0;
 
 /* A screen's own words are laid out flat and then hung in the console, so their
