@@ -179,6 +179,15 @@ R.drawCockpitInterior = function () { const r = inner0.apply(this, arguments); s
 const role0 = R.drawRolePanel;
 R.drawRolePanel = function () { H.zone = 'role'; try { return role0.apply(this, arguments); } finally { H.zone = null; } };
 const hull0 = s.hullId, cls0 = s.cls;
+/* A port takes its clearance back from a hull it has no room for, and the guide
+ * goes with it. After that this one keeps its word to all of them: what is
+ * measured below is their cockpits. */
+s.hullId = 'capital'; s.cls = global.Combat.HULLS.capital.cls;
+again(); s.cleared[port.id] = true;
+for (let i = 0; i < 90; i++) { hold(poseAt(0)); frame(); }
+check('gone once the port takes back the clearance of a hull too big for it', !shown && !s.cleared[port.id]);
+s.hullId = hull0; s.cls = cls0;
+global.Combat.withdrawClearances = function () { return []; };
 [[1920, 1080], [1600, 900], [1280, 720]].forEach(function (wh) {
   size(wh[0], wh[1]);
   Object.keys(global.Combat.HULLS).forEach(function (id, n) {
