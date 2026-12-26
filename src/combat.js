@@ -5849,7 +5849,7 @@
         if (sysHit && hooks && hooks.say) {
           hooks.say(sysHit.name.toUpperCase() + ' HIT — ' + Math.round(sysHit.to * 100) + '%' +
                     (sysHit.id === 'lifesupport' && global.ShipSystems.emergency(s)
-                      ? '  ·  LIFE SUPPORT FAILING — any port will take you in' : ''), 6);
+                      ? '  ·  LIFE SUPPORT FAILING — any port open to you will take you in' : ''), 6);
         }
         if (sysHit && hooks && hooks.systemHit) hooks.systemHit(sysHit);
       }
@@ -7060,15 +7060,21 @@
    * happened. Astra hit precisely that and reported it as a bug, which is
    * the correct thing to call it.
    *
-   * One function, and every reader of a refusal goes through it. */
+   * One function, and every reader of a refusal goes through it - the
+   * clearance included (clearanceRefusal), so a port never says a berth is
+   * yours and then keeps the door shut. `say` is the reason as the port's own
+   * controller puts it over the radio; `text` is the same thing told to the
+   * pilot by the ship. */
   function dockRefusal(G, port) {
     if (!port) return null;
     /* A station a torpedo has holed is not taking ships until it is fixed. */
     var sab = global.Mining && global.Mining.sabotaged(G, port, G.t);
     if (sab) {
+      var mend = Math.ceil((sab.until - G.t) / 86400);
       return { why: 'sabotaged', short: 'DAMAGED',
-               text: 'berths shut after a torpedo strike - ' +
-                     Math.ceil((sab.until - G.t) / 86400) + ' days to repair' };
+               text: 'berths shut after a torpedo strike - ' + mend + ' days to repair',
+               say: 'Our berths are shut after a torpedo strike, ' + mend +
+                    (mend === 1 ? ' day' : ' days') + ' to repair.' };
     }
     /* Under an order to leave, nothing here opens for you. Not a separate
      * punishment so much as the same one: "and then you leave" is not a
@@ -7077,7 +7083,8 @@
     if (G.expelled && G.here && expelledHere(G, G.here)) {
       return { why: 'expelled', short: 'ORDERED OUT',
                text: 'you are under an order to leave this system — sell or dump ' +
-                     'the tailings and every door here opens again' };
+                     'the tailings and every door here opens again',
+               say: 'You are under an order to leave this system. Sell or dump the tailings and we open again.' };
     }
     /* SHE DOES NOT FIT (2026-10-19). An XL hull — a liner, a bulk carrier,
      * a capital — ties up only where a port was built to take her: a
@@ -7087,7 +7094,8 @@
     if (hullNow && HULLS[hullNow] && HULLS[hullNow].size === 'XL' && !takesXL(port)) {
       return { why: 'toobig', short: 'TOO BIG',
                text: 'the ' + HULLS[hullNow].name + ' is too big for this port — she ties up ' +
-                     'only at shipyards, highports and fleet carriers' };
+                     'only at shipyards, highports and fleet carriers',
+               say: 'The ' + HULLS[hullNow].name + ' is too big for us. Try a shipyard, a highport or a fleet carrier.' };
     }
     /* AND AT HER TRUE SIZE (2026-10-25): a 250 m Capital or a 300 m Carrier
      * goes only where a bay is big enough to take her — measured, as every
@@ -7096,7 +7104,8 @@
     var SimG = global.Sim;
     if (hullNow && SimG && SimG.berthFitsHull && !SimG.berthFitsHull(G.ship, port)) {
       return { why: 'toobig', short: 'TOO BIG',
-               text: 'no bay here takes the ' + HULLS[hullNow].name + ' — she wants a bigger yard or highport' };
+               text: 'no bay here takes the ' + HULLS[hullNow].name + ' — she wants a bigger yard or highport',
+               say: 'No bay here takes the ' + HULLS[hullNow].name + '. Try a bigger yard or highport.' };
     }
     if (port.faction && wantedHere(G, port.faction)) {
       var fug = G.fugitive && G.fugitive.faction === port.faction;
@@ -7112,6 +7121,20 @@
   }
 
   function dockRefused(G, port) { return !!dockRefusal(G, port); }
+
+  /* WHY A GROUND PAD WILL NOT TAKE YOU DOWN, or null when it will.
+   *
+   * The same answer as every other door's but for one case. A pad still takes
+   * a wanted pilot, and books the arrival: nobody can stop you landing on
+   * dirt, and that is the smuggler's way home. It does not take a hull that
+   * does not fit the shed, or anyone while the berths are shut or the order
+   * to leave stands. Sim.padCapture knows none of this and took them all, so
+   * a Capital was carried down into a mining bunker. */
+  function padRefusal(G, port) {
+    if (!port || !port.surface) return null;
+    var no = dockRefusal(G, port);
+    return no && no.why !== 'wanted' && no.why !== 'fugitive' ? no : null;
+  }
 
   /* Paying a bounty off costs more than the bounty — fines, lawyers, and
    * the port's cut — and can only be done somewhere that will still let you
@@ -7689,10 +7712,30 @@
    * refusal, or every wanted pilot in the game would be nagged by every
    * marker they drifted past. Same shape as dockRefusal, one line above the
    * yes/no, for the same reason — a port that answers one way in words and
-   * another in fact is the disagreement both of these exist to prevent. */
+   * another in fact is the disagreement both of these exist to prevent.
+   *
+   * SO IT ASKS THE DOOR FIRST (2026-12-26). It knew about wanted, hostile and
+   * full, and not about the rest of dockRefusal: a hull too big for the port,
+   * berths shut by a torpedo, an order to leave. A Capital, a Crawler or a
+   * Carrier was told "Cleared in, berth is yours" at most ports and then
+   * "Docking DENIED" at the door. Two refusals are this function's alone,
+   * because the clamps still take the ship and price it: hostile, and full. */
   function clearanceRefusal(G, port, berths) {
     var name = (port && port.name) || 'Port control';
     var fac = (port && port.faction) || 'civil';
+
+    var shut = dockRefusal(G, port);
+    if (shut && shut.say) {
+      /* An emergency does not make a bay bigger or mend a holed one. She is
+       * told which port will have her, which is what she needs to know. */
+      var sos = global.ShipSystems && global.ShipSystems.emergency(G.ship);
+      var alt = sos ? nearestOpenPort(G, port) : null;
+      return { granted: false, reason: shut.why, elsewhere: alt ? alt.id : null,
+               text: name + ': "' + shut.say + (sos
+                 ? (alt ? ' ' + alt.name + ' is the nearest that can take you.'
+                        : ' No port in this system can take you. Call for a rescue.')
+                 : '') + ' Clearance DENIED."' };
+    }
 
     if (wantedHere(G, fac)) {
       /* The same bounty that already closed the station doors. It now
@@ -7701,7 +7744,7 @@
       return { granted: false, reason: 'wanted',
                text: name + ': "You are wanted here. Clearance DENIED."' };
     }
-    if (((G.standing || {})[fac] || 0) <= HOSTILE_STANDING) {
+    if (hostileHere(G, fac)) {
       return { granted: false, reason: 'hostile',
                text: name + ': "We know who you are. Clearance DENIED."' };
     }
@@ -7735,6 +7778,54 @@
     return null;
   }
 
+  /* The nearest port in the system that would have her, or null: its door
+   * open to her and its people not hostile. Nearest first, so the bays that
+   * have to be measured (Sim.berthFitsHull) are as few as they can be. */
+  function nearestOpenPort(G, butNot) {
+    var Sim = global.Sim, ports = (G.sys && G.sys.ports) || [];
+    if (!Sim || !Sim.bodyPosition || !G.ship || !G.ship.pos) return null;
+    var near = ports.filter(function (p) { return p !== butNot && p.docking; })
+      .map(function (p) { return { p: p, d: V.dist(Sim.bodyPosition(p, G.sys, G.t), G.ship.pos) }; })
+      .sort(function (a, b) { return a.d - b.d; });
+    for (var i = 0; i < near.length; i++) {
+      var p = near[i].p;
+      if (!hostileHere(G, p.faction || 'civil') && !dockRefusal(G, p)) return p;
+    }
+    return null;
+  }
+
+  function hostileHere(G, fac) { return ((G.standing || {})[fac] || 0) <= HOSTILE_STANDING; }
+
+  /* CLEARANCE TAKEN BACK (2026-12-26). It does not expire on a clock, so one
+   * given this morning was still in hand after the reason for it had gone: a
+   * torpedo into that station, an order to leave, a bounty, or a Talon traded
+   * for a Capital two ports along. The port still read "cleared", held its
+   * doors open, and then refused her. So it says so, once, and why, and she
+   * is a ship without clearance again. Not the port she is berthed at or is
+   * being carried into: that one has her, and arriveAtPort settles it.
+   * Returns the ports that took it back. */
+  function withdrawClearances(G, hooks) {
+    var s = G && G.ship, by = G && G.sys && G.sys.byId, out = [];
+    if (!s || !s.cleared || !by) return out;
+    for (var k in s.cleared) {
+      var port = s.cleared[k] ? by[k] : null;
+      if (!port || s.docked === port.id || (s.arrival && s.arrival.port === port.id) ||
+          (s.padHold && s.padHold.port === port.id)) continue;
+      var no = dockRefusal(G, port);
+      if (!no) continue;
+      dropClearance(G, port);
+      out.push(port);
+      if (hooks && hooks.say) hooks.say((port.name || 'Port control') + ': "Your clearance is withdrawn." — ' + no.text, 8);
+      if (hooks && hooks.sound) hooks.sound('warn');
+    }
+    return out;
+  }
+
+  function dropClearance(G, port) {
+    delete G.ship.cleared[port.id];
+    if (G.ship.lentBay === port.id) G.ship.lentBay = null;
+  }
+
   function grantClearance(G, port, berths) {
     var k = portKey(port);
     if (!k || !G.ship) return false;
@@ -7764,6 +7855,9 @@
                 ? ': "Small berths are full. Clearance granted to the heavy bay."'
                 : ': "Clearance granted. Pad is yours."') };
     }
+
+    /* Asked again with an old yes in hand, and the answer is now no. */
+    if (!res.granted && isCleared(G, port) && dockRefusal(G, port)) dropClearance(G, port);
 
     if (hooks && hooks.say) hooks.say(res.text, 6);
     if (hooks && hooks.sound) hooks.sound(res.granted ? 'click' : 'warn');
@@ -11717,7 +11811,7 @@
     dumping: dumping,
     isCleared: isCleared,
     requestClearance: requestClearance,
-    clearanceRefusal: clearanceRefusal,
+    clearanceRefusal: clearanceRefusal, withdrawClearances: withdrawClearances, padRefusal: padRefusal,
     autoClearance: autoClearance,
     hasTransponder: hasTransponder,
     hailShip: hailShip, hailTrade: hailTrade, hailAssist: hailAssist,

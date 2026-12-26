@@ -2043,7 +2043,7 @@
       if (grain) {
         say('MICROMETEOROID STRIKE  —  ' + grain.name.toUpperCase() + ' ' + Math.round(grain.to * 100) + '%' +
             (grain.id === 'lifesupport' && SS.emergency(s)
-              ? '  ·  LIFE SUPPORT FAILING  —  any port will take you in' : '') +
+              ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : '') +
             '  ·  no shield up to stop it', 8);
         if (global.Journal) global.Journal.add(G, 'travel', 'Micrometeoroid strike: ' + grain.name.toLowerCase() +
                                                 ' down to ' + Math.round(grain.to * 100) + '%');
@@ -2262,7 +2262,7 @@
       var hit = out.hits[h];
       say('RADIATION UPSET  —  ' + hit.name.toUpperCase() + ' ' + Math.round(hit.to * 100) + '%' +
           (hit.id === 'lifesupport' && global.ShipSystems && ShipSystems.emergency(s)
-            ? '  ·  LIFE SUPPORT FAILING  —  any port will take you in' : ''), 6);
+            ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : ''), 6);
       systemsChanged(hit);
     }
     if (out.crossed) {
@@ -8859,7 +8859,7 @@
       Combat.requestLaunch(G, port, HOOKS);
       return;
     }
-    if (Combat.isCleared(G, port)) {
+    if (Combat.isCleared(G, port) && !Combat.dockRefusal(G, port)) {
       say(port.name + ': "You are already cleared. Come on in."', 4);
       return;
     }
@@ -8931,11 +8931,21 @@
 
     var ports = G.sys.ports || [];
     var inside = Sim.insideStation ? Sim.insideStation(G.ship.pos, G.sys, G.t) : null;
+    /* WHAT A PORT NO LONGER MEANS, IT TAKES BACK, before anything new is
+     * offered. Told so inside its own hall she has to be able to leave: the
+     * doors run off the clearance, and would shut in front of her. So she is
+     * marked as on her way out (`departed`), which holds them open until she
+     * is through, as it does for any ship that has let go of a berth. */
+    var had = inside && Combat.isCleared(G, inside) ? Sim.landingMark(G.ship, inside) : null;
+    if (Combat.withdrawClearances(G, HOOKS).indexOf(inside) >= 0) {
+      G.ship.departed = { port: inside.id, berth: had ? had.at : 0 };
+    }
     for (var i = 0; i < ports.length; i++) {
       var p = ports[i];
       if (!p || !p.docking) continue;
       if (Combat.isCleared(G, p)) continue;
       var st = Sim.dockingStatus(G.ship, p, G.sys, G.t);
+      if (p.surface) turnedAwayAt(p, st.range);
       if (st.range > autoClearanceRange(p)) continue;
       /* ON APPROACH, which is what the range is standing in for. Without
        * this a ship that has just launched — a kilometre out, uncleared
@@ -8969,6 +8979,37 @@
        * form off the traffic timetable, so a port that says it is full is
        * not making it up. */
       Combat.autoClearance(G, p, HOOKS, Sim.berthStatus(p, G.sys, G.t, G.ship));
+    }
+  }
+
+  /* A PAD THAT WILL NOT TAKE HER DOWN (2026-12-26). A pad catches whatever
+   * comes over it (Sim.padCapture), and a ship the port has just refused was
+   * caught like any other: carried down to a berth she does not fit, or into
+   * a port shut to everyone, and booked as a fugitive for it.
+   *
+   * To the pad she is a ship that has just left it (`departed`): it does not
+   * catch her, it is still something to stand on (Sim.padReturn) rather than
+   * a hole to fall down, and she may lift off again. It lasts until she flies
+   * clear, as it does for a launch, or until the port would have her. Said
+   * once she is over the pad, because a pad that does nothing reads as a
+   * broken one. */
+  function turnedAwayAt(p, range) {
+    var s = G.ship, d = s.departed;
+    if (s.landed || s.arrival || s.padHold || range > Math.max(p.dockCaptureRadius * 3, p.radius || 0)) return;
+    var no = Combat.padRefusal(G, p), here = !!d && d.port === p.id;
+    if (!no) { if (here && d.refused) s.departed = null; return; }
+    if (!here) {
+      var b = Sim.assignBerth(s, p), top = Sim.shipArrivalPose(s, p, G.sys, G.t, b, 0), gb = Sim.groundBasis(p, G.sys, G.t);
+      d = s.departed = { port: p.id, berth: b, surface: true, refused: true };
+      if (top && gb) {
+        var h = V.sub(top.pos, gb.entrance.pos);
+        d.pad = Sim.padSpotOf(s, p, G.sys, G.t, b, { e: V.dot(h, gb.east), n: V.dot(h, gb.north), u: V.dot(h, gb.up) });
+      }
+    }
+    if (d.refused && !d.told && range < p.dockCaptureRadius) {
+      d.told = true;
+      say(p.name + ': "The pad stays shut." — ' + no.text, 8);
+      HOOKS.sound('warn');
     }
   }
 
@@ -9108,6 +9149,11 @@
      * her back down to the berth she left. Sim.abortTransfer says where
      * it applies; everywhere else the gear is the gear. */
     if (!s.docked && Sim.abortTransfer) {
+      /* Stood on a pad that will not have her, there is no berth to go back
+       * to. On the car it already has her, and brings her down. */
+      var padOf = !s.arrival && s.landed && s.landedAt && s.landedAt.pad ? G.sys.byId[s.landedAt.pad] : null;
+      var noPad = padOf ? Combat.padRefusal(G, padOf) : null;
+      if (noPad) { say(padOf.name + ' will not take you down: ' + noPad.text, 6); HOOKS.sound('warn'); return; }
       var back = Sim.abortTransfer(s, G.sys, G.t);
       if (back) {
         /* The permissions, settled so arriving is not an offence: the

@@ -327,6 +327,30 @@ Astra decided the canopy's glare must not hide what a filter shows.
 
 **Saves:** nothing changes in them.
 
+### Fixed (2026-12-26, a port that offers a berth is a port that opens)
+
+- **A port no longer clears in a ship it will not let dock.** The radio knew
+  about a wanted pilot, a hostile one and a full port. The door also turns away
+  a hull too big for the port, everyone while the berths are shut after a
+  torpedo strike, and a pilot under an order to leave. So the five XL hulls were
+  told "Cleared in, berth is yours" at most ports and then "Docking DENIED". Now
+  the radio asks the door. Hail, and the port gives the reason; when it calls
+  you, a refusal is still silence.
+- **A ground pad does not take down a ship its port has refused.** Pads caught
+  everything over them, so a Capital was carried down into a mining bunker. Now
+  she is told why, can stand on the pad and lift off again, and is not fined or
+  marked a fugitive. A wanted pilot can still get in by a pad, at the same price.
+- **Clearance is taken back when the answer changes:** a torpedo into that
+  station, an order to leave, a bounty, or a bigger ship since it was given. The
+  port says so once, with the reason. A ship already on a port's lift is still
+  brought in, and one inside a station gets the doors held open to leave by.
+- **Failing life support does not make a bay bigger.** A port that cannot take
+  the ship names the nearest one that can, or says that none here can.
+
+### Saves (a port that offers a berth is a port that opens)
+
+Nothing new is saved. Existing careers load as they were.
+
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
 Astra named this release 1.9.1, not 1.9.0, because changes went in after
