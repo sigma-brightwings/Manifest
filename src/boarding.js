@@ -14,7 +14,15 @@
  * robbery uses), comes down to your speed, and closes to a tube's length
  * off your hull (sim.js steerNpc, mode 'alongside'). Once she is there and
  * still relative to you, the tube runs out; from then you ride with her
- * (main.js holdTether) until it is reeled in, and she goes back to her lane.
+ * (main.js holdTether) until you part company, and she goes back to her
+ * lane.
+ *
+ * THE TUBE IS THE PILOT'S TO WORK (2026-12-25, a decision of Astra's). It
+ * still runs out by itself the moment she is alongside, because that is her
+ * saying yes; from then on it can be stopped, turned round, brought in and
+ * sent out again from your seat or your airlock (tube.js, main.js tubeKey).
+ * Bringing it in no longer sends her away: that is a second act, once it is
+ * in. She may still change her mind while it is in (`willing`).
  *
  * WHY SHE COMES TO YOU, NOT YOU TO HER. Measured 2026-10-29: a trader on
  * her lane is crossing the system at 50–600 km/s, and a rail ship's `vel`
@@ -24,9 +32,10 @@
  * agreeing means.
  *
  *   ask(G, sys, t, contact)  -> { ok, why, line }   pure
+ *   willing(G, sys, t, contact) -> the same, of a ship already alongside
  *   gate(G, contact)         -> null | why           the flying half alone
  *   join(G, sys, t, contact) -> ask's answer; on yes she heaves to
- *   release(G, sys)          -> reel in; she goes back to her lane
+ *   release(G, sys)          -> part company; she goes back to her lane
  *   herState(sys, t, name)   -> her, now, off the list the scope reads
  *   settle(G, sys, t)        -> 'joined' the frame the tube reaches you
  *
@@ -66,9 +75,15 @@
   }
 
   function ask(G, sys, t, c) {
+    if (c && G.ship && G.ship.tether) return { ok: false, why: 'you are already joined to the ' + G.ship.tether.name };
+    return consent(G, sys, t, c, true);
+  }
+  /* Would she run it out again, now, with nothing about the flying asked:
+   * she is alongside already. */
+  function willing(G, sys, t, c) { return consent(G, sys, t, c, false); }
+  function consent(G, sys, t, c, flying) {
     if (!c) return { ok: false, why: 'no channel open' };
     if (c.hostile) return { ok: false, why: (c.name || 'She') + ' is not answering' };
-    if (G.ship && G.ship.tether) return { ok: false, why: 'you are already joined to the ' + G.ship.tether.name };
     var never = NEVER[clsOf(c)] || NEVER[c.kind || ''];
     if (never) return { ok: false, why: 'her master will not have you aboard', line: never };
     if (!c.route) return { ok: false, why: 'she has no berth for visitors' };
@@ -80,7 +95,7 @@
       return { ok: false, why: 'her tank is gone; she cannot come alongside',
                line: 'We would, if we could make way. Pass us some mass and ask again.' };
     }
-    var g = gate(G, c);
+    var g = flying ? gate(G, c) : null;
     if (g) return { ok: false, why: g };
     /* The record gates lawful ships, as her trade board does: wanted by her
      * flag and her hatch stays shut, in the same words. */
@@ -181,7 +196,7 @@
     return null;
   }
 
-  /* Reeled in, from either end, for any reason: she goes back to her lane
+  /* Parted, from either end, for any reason: she goes back to her lane
    * (breakoff, then reapLifted puts her back on her timetable once she is
    * out of sight). */
   function release(G, sys) {
@@ -194,8 +209,8 @@
     return true;
   }
 
-  var Boarding = { ask: ask, gate: gate, herState: herState, specOf: specOf, join: join, release: release, settle: settle, SLOT_KM: SLOT_KM,
-                   ALONGSIDE_KM: ALONGSIDE_KM, TUBE_KM: TUBE_KM, MEET_KM: MEET_KM, MEET_KMS: MEET_KMS, NEVER: NEVER };
+  var Boarding = { ask: ask, willing: willing, gate: gate, herState: herState, specOf: specOf, join: join, release: release, settle: settle, SLOT_KM: SLOT_KM,
+                   ALONGSIDE_KM: ALONGSIDE_KM, TUBE_KM: TUBE_KM, MEET_KM: MEET_KM, MEET_KMS: MEET_KMS, GIVE_UP_S: GIVE_UP_S, NEVER: NEVER };
   global.Boarding = Boarding;
   if (typeof module !== 'undefined' && module.exports) module.exports = Boarding;
 })(typeof window !== 'undefined' ? window : globalThis);
