@@ -427,7 +427,7 @@
    * narrowed get their premium back. 700, the top of the range that left
    * every mid-game number where it was. */
   var NEAR_HI = 700;
-  var TUNE = { ref: VALUE_REF, slope: VALUE_SLOPE, kmin: VALUE_KMIN, nearSupply: NEAR_SUPPLY, nearRef: VALUE_REF, nearHi: NEAR_HI, fabShare: 0.33 };
+  var TUNE = { ref: VALUE_REF, slope: VALUE_SLOPE, kmin: VALUE_KMIN, nearSupply: NEAR_SUPPLY, nearRef: VALUE_REF, nearHi: NEAR_HI, fabShare: 0.33, chipFull: 0.35, chipFloor: 0.35 };
   /* The share of an import premium a near-supplied good keeps: all of it
    * up to nearRef, NEAR_SUPPLY from nearHi, falling with log value between.
    * nearHi at or under nearRef is the old hard cut. */
@@ -1481,6 +1481,40 @@
     for (var cid in CHIPS_IN) if (m.rows[cid]) need += (m.rows[cid].prod || 0) * CHIPS_IN[cid];
     return need;
   }
+  /* A FACTORY SHORT OF CHIPS SLOWS DOWN (Astra's decision, 2026-12-26; until
+   * then a shortage only raised the price of the chips). The answer is the
+   * share of its full output a port's chip-eating factories are managing at
+   * `t`, 1 being all of it.
+   *
+   * It is read off the port's own chip shelf over the last four days, not
+   * off the shelf this minute: a crate landed today is boards tomorrow, so
+   * chips sold here cannot be bought back as cheap computers in the same
+   * visit. Whatever moves that shelf moves the factory (a freighter that
+   * was robbed, cargo bought off her on the way, chips you brought), and
+   * nothing is kept: like the shelf, it is a function of the clock and the
+   * marks already in the ledger.
+   *
+   * TUNE.chipFull is how full the shelf has to be for full output: 0.35 is
+   * just under where nineteen ports in twenty stand with a fab in the
+   * system, so there it takes trouble to slow one, and without a fab the
+   * middle factory makes 82% and the worst tenth half (270 systems).
+   * TUNE.chipFloor is what is left with none at all: a factory never quite
+   * stops, it strips old machines for parts. At 0.35 it has half the goods
+   * to sell, a quarter dearer; 0.2 was tried, and moved a trader's best run
+   * no further (tools/measure-economy.cjs, ECO_CHIPFULL, ECO_CHIPFLOOR). */
+  var CHIP_DAYS = 4;
+  function chipPace(port, t) {
+    var m = port && port.market, r = m && m.rows.chips;
+    if (!r || !(r.cap > 0) || !(r.cons > 0)) return 1;
+    var e = m.ledger && m.ledger.chips, sum = 0;
+    for (var d = 0; d < CHIP_DAYS; d++) {
+      var at = t - (d + 0.5) * DAY;
+      sum += clamp(analyticStock(port, 'chips', at) + (e && at >= e.t0 ? ledgerAt(m, 'chips', at) : 0), 0, r.cap);
+    }
+    return paceOf(sum / CHIP_DAYS / r.cap);
+  }
+  function paceOf(fill) { return TUNE.chipFloor + (1 - TUNE.chipFloor) * clamp(fill / TUNE.chipFull, 0, 1); }
+
   /* Demand goes to every port that makes something with chips in it, fab in
    * the system or not: a system without one is where the price is. */
   function chipsBought(port) {
@@ -1962,6 +1996,10 @@
     var row = mkt.rows[cid];
     if (!row) return 0;
     var lvl = row.base + row.amp * Math.sin(TAU * (t / row.periodS) + row.phase);
+    /* The shelf is what was lately made here and what was lately brought.
+     * Factories running slow leave the first part of it short, so there is
+     * less to buy and it costs more (chipPace). */
+    if (CHIPS_IN[cid] && row.prod > 0) lvl *= 1 - row.prod / (row.prod + row.cons) * (1 - chipPace(port, t));
     var stock = lvl * row.cap + scheduledDeliveries(mkt, cid, t) - shortfalls(mkt, cid, t);
     return clamp(stock, 0, row.cap);
   }
@@ -1996,7 +2034,10 @@
   function price(port, cid, t) {
     var row = port.market.rows[cid];
     if (!row) return null;
-    return quote(port, cid, stock(port, cid, t));
+    var q = quote(port, cid, stock(port, cid, t));
+    /* For the market screen: how fast the factories behind this row run. */
+    if (CHIPS_IN[cid] && row.prod > 0) q.pace = chipPace(port, t);
+    return q;
   }
 
   /* WHAT THE MARKET SAID AT `t`, asked after the fact (the trade analyser's
@@ -2400,10 +2441,13 @@
       return;
     }
     var days = dt / DAY;
+    /* Hour by hour the factory answers to the shelf in front of it. */
+    var chips = mkt.rows.chips, pace = 1;
+    if (chips && chips.cons > 0 && chips.cap > 0) pace = paceOf(mkt.live.chips / chips.cap);
     for (var i = 0; i < mkt.order.length; i++) {
       var cid = mkt.order[i];
       var row = mkt.rows[cid];
-      var net = (row.prod - row.cons) * days;
+      var net = (row.prod * (CHIPS_IN[cid] ? pace : 1) - row.cons * (cid === 'chips' ? pace : 1)) * days;
       /* Pull gently toward the analytic baseline as well as applying the
        * raw flow. Without this a live port would wander away from its
        * closed form over a long dock and then snap when it went dormant;
@@ -2682,7 +2726,7 @@
     syndicatePresent: syndicatePresent,
     milfuelLicensor: licensor,
     siteFleetCarrier: siteFleetCarrier,
-    chipsUsed: chipsUsed, chipsBought: chipsBought, chipsMade: chipsMade, feedOnContract: feedOnContract,
+    chipsUsed: chipsUsed, chipPace: chipPace, chipsBought: chipsBought, chipsMade: chipsMade, feedOnContract: feedOnContract,
     CHIPS_IN: CHIPS_IN, FAB_FEED: FAB_FEED, nearSupplyOf: nearSupplyOf,
     /* The chain, exported so the tests can assert the ladder rather than
      * restating the numbers in it — a test that quotes 6,370 fails the day

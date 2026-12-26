@@ -249,13 +249,26 @@ Astra decided the canopy's glare must not hide what a filter shows.
   anywhere on it, so it can't be taken for a ring.
 - **Microchips, a new cargo** at 2,600 cr a tonne. Computers, robotics and AI
   cores now need them, so every port that makes those buys chips; until now
-  they came out of nowhere. A fab buys rare metals, chemicals and water. A
-  port short of chips pays more for them but doesn't slow down.
+  they came out of nowhere. A fab buys rare metals, chemicals and water.
+- **A factory short of chips slows down.** Astra's decision: a shortage raises
+  the price of chips, and it slows the factories that use them too. A port's
+  factories run flat out while its chip shelf is over about a third full, and
+  slower the emptier it is, down to about a third of their output with none. So
+  there are fewer computers, robots and AI cores on that port's shelf, and they
+  cost more: with no chips at all, about half as many at a quarter more
+  (median of 270 systems). It goes by the last four days, so chips you bring
+  are more computers in a few days, not the same minute. In a system with a
+  fab it only happens when the chips stop arriving, by raids or because
+  somebody buys them off the ships bringing them. In a system without one the
+  middle factory runs at 82% and one in ten at half. The market screen says so
+  on the row: "short of chips: making 60%".
   - Measured over 360 systems: three in ten have a fab, and the nearest is
     3.9 ly from home at the median. A 64 t hold of chips clears about 5,000
     cr inside a system with a fab and about 20,000 to another star, before
-    fuel. The best run there is in a home system pays 37k at the median (it
-    was 34k), and next door is unchanged at 48k (`tools/measure-fabs.cjs`,
+    fuel. The best run there is in a home system pays 36k at the median (it
+    was 34k), and next door 43k (it was 48k), because a slowed factory's
+    computers and AI cores cost more to buy. A new career's first run is the
+    same with the slowing as without it (`tools/measure-fabs.cjs`,
     `tools/measure-economy.cjs`).
 
 **Saves:** an existing career carries on, and no save version moved. The

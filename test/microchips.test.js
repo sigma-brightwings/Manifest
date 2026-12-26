@@ -122,6 +122,75 @@ var lib = global.PortLib, want = { s: 3, m: 4, l: 6 };
     ok(L[0].mid[2] > m.anchors.berths.filter(function (b) { return b !== L[0]; })[0].mid[2] + 0.3, id + ': the small bays hang well below the dock');
   });
 });
+/* A FACTORY SHORT OF CHIPS SLOWS (2026-12-26). Every seller of a good with
+ * chips in it, in the systems made above. */
+(function () {
+  var DAY = 86400, t = 30 * DAY, n = 0, starved = 0, thinner = 0, dearer = 0, sameDay = 0, later = 0, short = 0, choked = 0, robbed = 0, unmoved = 0, others = 0;
+  made.forEach(function (sys) {
+    var fab = sys.ports.some(function (p) { return p.market && p.market.role === 'fab'; });
+    sys.ports.forEach(function (p) {
+      var m = p.market, r = m && m.rows.chips;
+      if (!m) return;
+      if (!r || !r.cons) { others++; if (Eco.chipPace(p, t) === 1) unmoved++; return; }
+      var c = Object.keys(Eco.CHIPS_IN).filter(function (id) { return m.rows[id] && m.rows[id].exporter && m.rows[id].prod > 0; })[0];
+      if (!c) return;
+      n++;
+      var kept = m.ledger.chips;
+      m.ledger.chips = { q: 1e6, t0: t - 6 * DAY };
+      var full = Eco.price(p, c, t);
+      m.ledger.chips = { q: -1e6, t0: t - 6 * DAY };
+      var none = Eco.price(p, c, t);
+      if (full.pace === 1 && Math.abs(none.pace - Eco.TUNE.chipFloor) < 1e-9) starved++;
+      if (none.stock < full.stock * 0.8) thinner++;
+      if (none.buy > full.buy) dearer++;
+      delete m.ledger.chips;
+      var before = Eco.price(p, c, t);
+      if (before.pace < 0.85) {
+        short++;
+        Eco.applyTrade(p, 'chips', -r.cap, t);
+        if (Eco.price(p, c, t).buy === before.buy) sameDay++;
+        var paid = Eco.price(p, c, t + 4 * DAY);
+        delete m.ledger.chips;
+        if (paid.buy < Eco.price(p, c, t + 4 * DAY).buy) later++;
+      }
+      /* The chips on their way, bought off every ship that has them for a
+       * week: one lost load is made up by the next. */
+      var ds = m.inbound.filter(function (q) { return q.cid === 'chips'; });
+      if (fab && ds.length) {
+        robbed++;
+        m.shorts = [];
+        ds.forEach(function (d) {
+          var k = Math.floor((t - d.t0 - d.cruise) / d.period);
+          for (var at = d.t0 + d.cruise + k * d.period; at > t - 7 * DAY; at -= d.period) m.shorts.push({ cid: 'chips', qty: d.qty, at: at, period: d.period });
+        });
+        if (Eco.chipPace(p, t) < 1) choked++;
+        delete m.shorts;
+      }
+      if (kept) m.ledger.chips = kept;
+    });
+  });
+  ok(n > 100 && starved === n, 'with chips it runs flat out, with none at ' + Eco.TUNE.chipFloor + ' (' + starved + '/' + n + ')');
+  ok(thinner > n * 0.95 && dearer === n, 'and then there is less on the shelf, dearer (' + thinner + ', ' + dearer + '/' + n + ')');
+  ok(short > 20 && sameDay === short, 'chips sold to a slow one change nothing the same minute (' + sameDay + '/' + short + ')');
+  ok(later === short, 'and four days on it is making more, cheaper (' + later + '/' + short + ')');
+  ok(robbed > 5 && choked > robbed * 0.6, 'a week of chip loads that never arrive slows it (' + choked + '/' + robbed + ')');
+  ok(others > 50 && unmoved === others, 'a port with no such factory is untouched (' + unmoved + '/' + others + ')');
+  /* Docked, hour by hour, the same port steps the same way. */
+  var P = null;
+  made.some(function (sys) { return sys.ports.some(function (p) { var r = p.market && p.market.rows.computers; if (r && r.exporter && p.market.rows.chips) { P = p; return true; } return false; }); });
+  var at0 = { x: 0, y: 0, z: 0 }, here = function () { return at0; };
+  function dock(chips) {
+    P.market.live = null; P.market.ledger = {};
+    Eco.update({ ports: [P] }, t, at0, here);
+    P.market.live.chips = chips; P.market.live.computers = P.market.rows.computers.cap * 0.3;
+    for (var h = 1; h <= 12; h++) { P.market.live.chips = chips; Eco.update({ ports: [P] }, t + h * 3600, at0, here); }
+    var v = P.market.live.computers;
+    P.market.live = null; P.market.ledger = {};
+    return v;
+  }
+  ok(dock(P.market.rows.chips.cap) > dock(0), 'and while you sit docked with it');
+})();
+
 /* Ships go down their own lift. */
 var plain = { id: 'fab-test', name: 'Fab', radius: 2, market: { role: 'fab', pop: 2000 }, livery: 'civ' };
 ok(Render.portModelFor(plain) === 'fab-m', 'a fab wears the fab (' + Render.portModelFor(plain) + ')');
