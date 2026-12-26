@@ -26178,6 +26178,8 @@
               }
             }
             Render.setMoverRiders(riders);
+            /* A fab's goods lift keeps its own hours (Render.freightAt). */
+            if (Render.setFreightClock) Render.setFreightClock(G.t);
             /* And the car her transit has sent for, which is drawn where
              * its schedule has it rather than under whoever is nearest
              * (Sim moverAt, 2026-11-09). */
@@ -28655,6 +28657,22 @@
         var nmW = ctx.measureText(r.name).width;
         ctx.font = (r.sig === 'major' ? 'bold ' : '') + '10px ui-monospace, monospace';
         ctx.fillText(sigTxt, px + 44 + nmW + 8, y);
+        ctx.font = 'bold 12px ui-monospace, monospace';
+      }
+      /* A FACTORY SHORT OF CHIPS (2026-12-26): why this row is thin and dear,
+       * said on the row, with how much of its output it is managing. Kept out
+       * of the ask column by the waste note's rule: measured, and stepped down
+       * to the short form or to nothing where the room runs out. */
+      if (r.pace !== undefined && r.pace < 0.95) {
+        var pw0 = px + 44 + ctx.measureText(r.name).width + 8;
+        var askP = ctx.measureText(r.buy === null ? '—' : fmtCredits(r.buy)).width;
+        ctx.font = '10px ui-monospace, monospace';
+        if (r.sig) pw0 += ctx.measureText('IMPORT').width + 8;
+        var pct = Math.round(r.pace * 100) + '%', slow = ['short of chips: making ' + pct, 'short of chips ' + pct, 'slow ' + pct];
+        ctx.fillStyle = '#ffb86b';
+        for (var pi = 0; pi < slow.length; pi++) {
+          if (pw0 + ctx.measureText(slow[pi]).width <= px + 330 - askP - 14) { ctx.fillText(slow[pi], pw0, y); break; }
+        }
         ctx.font = 'bold 12px ui-monospace, monospace';
       }
       if (isWaste) {

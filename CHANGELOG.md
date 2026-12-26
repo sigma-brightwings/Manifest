@@ -349,6 +349,51 @@ Astra decided the canopy's glare must not hide what a filter shows.
 
 **Saves:** nothing changes in them.
 
+### Added (2026-12-25, a microchip station, and microchips to sell)
+
+- **A microchip station.** A new kind of orbital, and the only
+  place microchips are made. Its hub lies on its side with the fabs stacked
+  behind the dock, where nothing weighs anything; the berths hang under it on
+  a shaft, where the spin gives weight, and the reactor and water on the mast
+  above balance them. You fly into the hub, and a lift takes a small or
+  medium hull down to its berth; a large one stays in the hub, so no spoke
+  has to carry it. The yellow car on the open shaft beside it is the chips
+  going down to the cargo hall. It runs by itself, and no ship rides it.
+  Three sizes, in civil, Navy and Syndicate colours. There is no wheel
+  anywhere on it, so it can't be taken for a ring.
+- **Microchips, a new cargo** at 2,600 cr a tonne. Computers, robotics and AI
+  cores now need them, so every port that makes those buys chips; until now
+  they came out of nowhere. A fab buys rare metals, chemicals and water.
+- **A factory short of chips slows down.** Astra's decision: a shortage raises
+  the price of chips, and it slows the factories that use them too. A port's
+  factories run flat out while its chip shelf is over about a third full, and
+  slower the emptier it is, down to about a third of their output with none. So
+  there are fewer computers, robots and AI cores on that port's shelf, and they
+  cost more: with no chips at all, about half as many at a quarter more
+  (median of 270 systems). It goes by the last four days, so chips you bring
+  are more computers in a few days, not the same minute. In a system with a
+  fab it only happens when the chips stop arriving, by raids or because
+  somebody buys them off the ships bringing them. In a system without one the
+  middle factory runs at 82% and one in ten at half. The market screen says so
+  on the row: "short of chips: making 60%".
+  - Astra's choice is a fab in 3.875 systems out of ten, which is what it
+    measures over 20,000 of them. The nearest is 3.3 ly from home at the
+    median, and one in three of the ports that use chips runs flat out. A 64
+    t hold of chips clears about 5,000 cr inside a system with a fab and
+    about 20,000 to another star, before fuel. The best run there is in a
+    home system pays 37k at the median (it was 34k), and next door 43k (it
+    was 48k), because a slowed factory's computers and AI cores cost more to
+    buy. A new career's first run is the same with the slowing as without it
+    (`tools/measure-fabs.cjs`, `tools/measure-economy.cjs`).
+
+**Saves:** an existing career carries on, and no save version moved. The
+fab is a station of its own, added after everything else, so every port,
+orbit, patrol and sailing that was there is where it was
+(`test/microchips.test.js`, `test/universe-pin.test.js`). In nearly four
+systems in ten there is one more station than there used to be. Wars are
+fought over the same stars for the same reasons: they are worked out without the
+fabs, so a war already under way does not change (`test/wars.test.js`).
+
 ### Fixed (2026-12-26, a port that offers a berth is a port that opens)
 
 - **A port no longer clears in a ship it will not let dock.** The radio knew

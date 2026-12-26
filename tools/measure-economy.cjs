@@ -34,10 +34,10 @@ var S = path.join(__dirname, '..', 'src') + '/';
 var Eco = require(S + 'economy.js'), Gen = require(S + 'generate.js'), Galaxy = require(S + 'galaxy.js');
 var Sim = require(S + 'sim.js');
 var Combat = require(S + 'combat.js');
-/* ECO_REF, ECO_SLOPE, ECO_KMIN, ECO_NEAR, ECO_NEARREF: sweep the levers
+/* ECO_REF, ECO_SLOPE, ECO_KMIN, ECO_NEAR, ECO_NEARREF, ECO_CHIPFULL, ECO_CHIPFLOOR: sweep the levers
  * (economy.js TUNE) without editing the game. Set before anything is
  * generated, because the near-supply pass runs at generation. */
-[['ECO_REF', 'ref'], ['ECO_SLOPE', 'slope'], ['ECO_KMIN', 'kmin'], ['ECO_NEAR', 'nearSupply'], ['ECO_NEARREF', 'nearRef'], ['ECO_NEARHI', 'nearHi']].forEach(function (e) {
+[['ECO_REF', 'ref'], ['ECO_SLOPE', 'slope'], ['ECO_KMIN', 'kmin'], ['ECO_NEAR', 'nearSupply'], ['ECO_NEARREF', 'nearRef'], ['ECO_NEARHI', 'nearHi'], ['ECO_CHIPFULL', 'chipFull'], ['ECO_CHIPFLOOR', 'chipFloor']].forEach(function (e) {
   if (process.env[e[0]] !== undefined) Eco.TUNE[e[1]] = +process.env[e[0]];
 });
 /* The hard start's purse, read from the one place the game keeps it

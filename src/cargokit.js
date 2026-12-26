@@ -48,7 +48,7 @@
     fish: 'reefer', fruit: 'reefer', medical: 'reefer', genetech: 'reefer',
     livestock: 'livestock',
     waste: 'cask', fissile: 'cask',
-    computers: 'secure', aicores: 'secure', luxuries: 'secure', fusion: 'secure',
+    computers: 'secure', chips: 'secure', aicores: 'secure', luxuries: 'secure', fusion: 'secure',
     timber: 'lumber'
   };
   function kindFor(cid) { return KIND_OF[cid] || 'freight'; }

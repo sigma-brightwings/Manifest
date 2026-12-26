@@ -162,6 +162,7 @@
     refinery:     ['industry', 'storage', 'power'],
     orbital:      ['habitat', 'command', 'comms', 'storage'],
     milfuel:      ['industry', 'storage', 'defence'],
+    fab:          ['industry', 'power', 'storage'],
     farm:         ['habitat', 'industry', 'power'],
     yard:         ['structure', 'industry', 'storage'],
     carrier:      ['defence', 'comms'],

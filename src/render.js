@@ -1683,7 +1683,7 @@
       /* AN INCLINED CAR IS A LEVEL PAD (2026-11-18). See levelPad. */
       var lvl = levelPad(s, mmesh, shell, hullF);
       out.push({ node: s.node, min: s.min, max: s.max, mid: s.mid, axis: s.axis || null,
-                 range: s.range || [0, 0], serves: s.serves || null,
+                 range: s.range || [0, 0], serves: s.serves || null, freight: !!s.freight,
                  deck: lvl ? lvl.deck : moverDeck(mmesh, s), mesh: lvl ? lvl.mesh : mmesh,
                  level: lvl ? lvl.info : null });
     }
@@ -4410,8 +4410,34 @@
     var home = moverHome(mv);
     return home ? home.s : 0;
   }
+  /* A FREIGHT CAR RUNS ITSELF (2026-12-25): the microchip fab's cargo lift,
+   * which carries crates from the hub out to the berths and never a ship.
+   * So it is not called, and does not follow whoever is nearest. It waits
+   * to be loaded at one end, goes, waits to be emptied at the other, and
+   * comes back, as a function of the time alone: nothing is kept, so it is
+   * in the same place after a load as before it. `runKm` is its whole run;
+   * the pace is a working goods lift's, eased at both ends, so a bigger
+   * station's car takes longer rather than going faster. */
+  var FREIGHT_CLOCK = 0;
+  var FREIGHT_KMS = 0.014, FREIGHT_WAIT = 18;       // 14 m/s at its middle, 18 s at each end
+  function setFreightClock(t) { FREIGHT_CLOCK = t > 0 || t < 0 ? t : 0; }
+  /* 0 where the art left it, 1 at the far end. */
+  function freightAt(runKm, t) {
+    var go = Math.max(4, runKm / FREIGHT_KMS * 1.5), all = 2 * (go + FREIGHT_WAIT);
+    var u = t % all;
+    if (u < 0) u += all;
+    var back = u >= all / 2;
+    if (back) u -= all / 2;
+    var f = Math.max(0, Math.min(1, (u - FREIGHT_WAIT) / go));
+    f = f * f * (3 - 2 * f);
+    return back ? 1 - f : f;
+  }
   function moverPose(mv, frame, radiusKm) {
     if (!mv.axis || !(mv.range[1] - mv.range[0] > 1e-6)) return 0;
+    if (mv.freight) {
+      var far = Math.abs(mv.range[1]) >= Math.abs(mv.range[0]) ? mv.range[1] : mv.range[0];
+      return far * freightAt(Math.abs(far) * radiusKm, FREIGHT_CLOCK);
+    }
     if (typeof MOVER_STATES[mv.node] === 'number') {
       return Math.max(mv.range[0], Math.min(mv.range[1], MOVER_STATES[mv.node]));
     }
@@ -4573,7 +4599,7 @@
   var STATION_MODELS = {
     orbital: 'orbital', highport: 'highport', refinery: 'refinery',
     shipyard: 'shipyard', agri: 'agri', mining: 'mining',
-    reprocessing: 'reprocessing', milfuel: 'milfuel',
+    reprocessing: 'reprocessing', milfuel: 'milfuel', fab: 'fab',
     /* A fleet carrier is not architecture, it is a SHIP that stopped — so
      * the mesh under this key is the carrier hull out of the SHIP library,
      * folded in by stationMeshes, with a procedural carrier as the
@@ -4755,6 +4781,10 @@
     refinery: ['refinery', 'skimmer'],
     'plant-skimmer': ['skimmer'], 'plant-refinery': ['refinery'],
     shipyard: ['yard'],
+    /* The microchip fab (2026-12-25, tools/make-fab-station.cjs): one
+     * building, and no other role wears it, so what it makes can be told
+     * from its outline. */
+    fab: ['fab'],
     /* THE GROUND SITES (Astra, 24-09: "Pad and Mountain and Mountain pad
      * and city are all ground stations ... the bays live underground").
      * They replace the old city-port, which is retired. */
@@ -6572,6 +6602,34 @@
     merge(milfuel, box(0.09, 0.09, 0.22), 0.46, 0, 0.74);             // ram
     merge(milfuel, tube(6, 0.14, 0.14, 0.18, true), 0, 0, 0.88);      // stack
 
+    /* MICROCHIP FAB, for a library without the art: the same outline in few
+     * faces. A hub on its side with a stack of thin discs behind it, one
+     * berth block hung under it on a spoke, the reactor on the mast above. */
+    var fab = emptyMesh();
+    fab.c = [];
+    merge(fab, box(0.26, 0.28, 0.28), 0.24, 0, 0.12);                 // the dock
+    [0, 1, 2, 3, 4].forEach(function (i) {
+      var x = -0.16 - i * 0.13, r = i % 2 ? 0.27 : 0.35, n = 12, b0 = fab.v.length, q;
+      for (q = 0; q < n; q++) {
+        var a = q / n * K.TAU;
+        fab.v.push([x - 0.045, Math.cos(a) * r, 0.12 + Math.sin(a) * r], [x + 0.045, Math.cos(a) * r, 0.12 + Math.sin(a) * r]);
+      }
+      for (q = 0; q < n; q++) {
+        var e = (q + 1) % n;                                          // the lit rim, then the two white faces
+        fab.f.push([b0 + q * 2, b0 + e * 2, b0 + e * 2 + 1], [b0 + q * 2, b0 + e * 2 + 1, b0 + q * 2 + 1]);
+        fab.c.push('!#c87018', '!#c87018');
+        if (q > 0 && q < n - 1) {
+          fab.f.push([b0, b0 + e * 2, b0 + q * 2], [b0 + 1, b0 + q * 2 + 1, b0 + e * 2 + 1]);
+          fab.c.push('#c4ccd0', '#c4ccd0');
+        }
+      }
+    });
+    merge(fab, box(0.09, 0.09, 0.26), 0.12, 0, -0.40);                // spoke
+    merge(fab, box(0.12, 0.62, 0.08), 0.12, 0, -0.70);                // berths
+    merge(fab, box(0.03, 0.03, 0.20), 0.12, 0, 0.56);                 // mast
+    merge(fab, tube(8, 0.13, 0.13, 0.14, true), 0.12, 0, 0.82);       // reactor
+    merge(fab, box(0.28, 0.80, 0.008), -0.42, 0, 0.12);               // radiators
+
     /* Surface starport: a pad, a control tower and a hab dome. Built flat
      * in xy and stood up by the caller, because on the ground "up" is a
      * direction the world decides, not the station. */
@@ -6924,7 +6982,7 @@
     STATION_MESHES = {
       orbital: orbital, highport: highport, refinery: refinery,
       shipyard: shipyard, agri: agri, mining: mining,
-      reprocessing: reprocessing, milfuel: milfuel, carrier: carrier,
+      reprocessing: reprocessing, milfuel: milfuel, carrier: carrier, fab: fab,
       surface: surface,
       bay: bay, underground: underground, hall: hall,
       /* In KILOMETRES, not pad radii - see seaPlatformMesh. Drawn at scale
@@ -9431,6 +9489,7 @@
     mining:       ['stack', 'stack', 'stack', 'tanks', 'mast'],
     reprocessing: ['tanks', 'tanks', 'tanks', 'mast', 'stack'],
     milfuel:      ['tanks', 'tanks', 'tanks', 'mast'],
+    fab:          ['tanks', 'solar', 'mast', 'stack'],
     shipyard:     ['scaffold', 'scaffold', 'scaffold', 'stack', 'solar'],
     agri:         ['green', 'green', 'green', 'solar'],
     highport:     ['solar', 'solar', 'mast', 'mast', 'green'],
@@ -16986,7 +17045,7 @@
     water: 'drop', hydrogen: 'drop', chemicals: 'flask', wine: 'bottle', milfuel: 'drop',
     grain: 'sheaf', fruit: 'fruit', livestock: 'beast', timber: 'logs', fish: 'fish',
     ores: 'rock', rare: 'gem', fissile: 'atom', fusion: 'atom', alloys: 'ingot',
-    textiles: 'bolt', farmmach: 'gear', robotics: 'gear', computers: 'chip', aicores: 'chip',
+    textiles: 'bolt', farmmach: 'gear', robotics: 'gear', computers: 'chip', aicores: 'chip', chips: 'chip',
     medical: 'cross', genetech: 'helix', luxuries: 'gem', waste: 'hazard'
   };
   function drawComIcon(ctx, cid, x, y, r, col) {
@@ -25063,7 +25122,7 @@
     portRole: portRole, assignPort: assignPort, PORT_ASSIGN: PORT_ASSIGN,
     portLivery: portLivery, ROLE_PATTERNS: ROLE_PATTERNS, PORT_HELD_BACK: PORT_HELD_BACK,
     prefetchPorts: prefetchPorts, portGeometryArrived: portGeometryArrived, evictPortModelsExcept: evictPortModelsExcept,
-    setMoverRiders: setMoverRiders, setMoverStates: setMoverStates, moverPose: moverPose, moverHome: moverHome, splitMovers: splitMovers,
+    setMoverRiders: setMoverRiders, setMoverStates: setMoverStates, setFreightClock: setFreightClock, freightAt: freightAt, moverPose: moverPose, moverHome: moverHome, splitMovers: splitMovers,
     liftGateOpen: liftGateOpen, GATE_CLEAR: GATE_CLEAR, GATE_RUN: GATE_RUN,
     drawPortCity: drawPortCity, citySpot: citySpot, cityFrame: cityFrame, splitCity: splitCity,
     citySite: citySite, cityBlocks: cityBlocks, cityParts: cityParts, cityLayout: cityLayout,

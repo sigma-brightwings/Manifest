@@ -120,7 +120,7 @@ console.log('--- in and out of the smallest ---');
   R.assignPort(R.portRole(base), 'spine-l'); const s = ride('spine-l', 1.6, 'carrier', 0);
   check('smaller than that, they do not take her so', y === 'taken deeper in' && s === 'refused', y + '; ' + s);
   const small = [];
-  ['cradle', 'cylinder', 'ring', 'spine', 'refinery', 'skimmer'].forEach(function (k) {
+  ['cradle', 'cylinder', 'ring', 'spine', 'refinery', 'skimmer', 'fab'].forEach(function (k) {
     const m = globalThis.PortLib[k + '-s'] ? k + '-s' : k + '-l';
     R.assignPort(R.portRole(base), m);
     ['tanker', 'longhaul', 'cutter', 'peregrine'].forEach(function (id) { const w = ride(m, 0.74, id, 0); if (w) small.push(id + ' at ' + m + ' ' + w); });

@@ -99,6 +99,8 @@
     mining: mix(0.60, 0.25, 0.15, ['drill hand', 'rock engineer', 'pump fitter'],
                 ['ore hauler', 'skiff pilot'], ['site guard', 'claim guard']),
     refinery: WORKS, reprocessing: WORKS, milfuel: WORKS,
+    fab: mix(0.65, 0.25, 0.10, ['clean-room hand', 'process engineer', 'vacuum tech'],
+             ['lighter pilot', 'courier pilot'], ['plant guard']),
     shipyard: mix(0.55, 0.35, 0.10, ['fitter', 'drive engineer', 'plate welder'],
                   ['test pilot', 'delivery pilot'], ['proving gunner']),
     agri: mix(0.35, 0.50, 0.15, ['rig mechanic', 'water engineer'],
