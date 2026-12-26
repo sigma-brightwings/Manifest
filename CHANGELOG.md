@@ -40,35 +40,48 @@ before they update.
 
 ## Unreleased
 
-### Added
+### Added (2026-12-25, the game's own copy and paste)
 
-- **Finer throttle control (2026-12-25).** Until now a burn key was the whole
-  engine, or a fixed 8% of it with `Shift`, with nothing between.
-  - **The fine burn has a strength.** `Shift`+`=` and `Shift`+`-` set it, from
-    1% to 50%. It stays where it is put and is kept with the preferences.
-  - **Held throttle, `Shift`+`.`** The engines keep firing the way you were
-    burning, at a level from 1% to 100%, with no key held. A burn key or `X`
-    cuts it.
-  - **Set speed, `Shift`+`,`** The ship keeps a speed against one named thing:
-    the station she is near, or else the world. Against a station she flies
-    where the nose points and never pushes harder than the fine burn. Against a
-    world it holds how fast she goes and leaves the orbit alone.
-  - `Shift`+`=` and `Shift`+`-` change whichever of the three is live, and the
-    top of the glass says what is firing and what the speed is against. Neither
-    mode survives a berth, a landing, the cruise drive, a jump, a dry tank or a
-    save, so no engine lights by itself. (`src/throttle.js`,
-    `test/throttle.test.js`)
+Astra's design: a clipboard that belongs to the game, so that copy and paste
+work while the lock on outside access stays as it is.
 
-### Changed
+- **Copy, cut and paste** (`Ctrl`+`C`, `X`, `V`) in everything you can type in:
+  the F5 notes, pilot, ship and save names, a registration, a new career's
+  seed, messages and distress calls, the FTL radio and the designer.
+  (`src/clipboard.js`)
+- **The notes have a selection:** `Shift` with any key that moves the caret, a
+  drag with the mouse, a `Shift`+click, or `Ctrl`+`A`. **CUT**, **COPY** and
+  **PASTE** buttons sit over the page while you write.
+- **`Ctrl`+`Z` in the notes** puts back the last selection you cut, deleted or
+  typed over, because the page is kept as you type and a selection can be all
+  of it. Again takes it back out. It is one step, not a history.
+- **A one-line box has one selection, the whole line.** `Ctrl`+`A` and then
+  `Ctrl`+`V` puts a seed in place of the one already there. What is pasted goes
+  through the same check as what is typed, so a registration still only takes
+  letters and digits where they belong, and the box says how much did not fit.
+- **`Ctrl`+`C` on an open radio letter** copies the letter. `Ctrl`+`C` and
+  `Ctrl`+`X` there used to do what `C` and `X` do: call the sender back, and
+  delete the letter.
+- **It is not your computer's clipboard.** Text from another program can't be
+  pasted into the game, and text copied in the game can't be pasted outside it.
+  It lasts until the game is closed and is not saved, and it carries over when
+  another career is loaded.
 
-- **Zoom is `=` and `-` without `Shift` (2026-12-25).** With `Shift` they are the
-  throttle now. The number pad's `+` and `-`, the wheel and pinch zoom as before,
-  and so do the galaxy chart's keys.
-- **`X` also lets go of a held throttle or a set speed (2026-12-25).**
+### Changed (2026-12-25, pasting into the notes)
 
-### Saves
+- `Ctrl`+`V` in the notes used to ask for the computer's clipboard. The desktop
+  game has refused that since the lock on outside access went in; the browser
+  version could be allowed it. Both use the game's own now.
+- A click in the notes puts the caret where you clicked. It usually went
+  to the top of the page instead, unless left `Alt` was held.
+- `Ctrl` with a letter in a save's name, a seed, a radio line or a plan's name
+  no longer types the letter.
 
-- Careers are untouched. The fine burn's strength is a preference.
+**Tests:** `test/clipboard.test.js` (story group), and more in
+`test/journal.test.js` and `test/offline.test.js`, which now holds that no part
+of the game a player runs touches the computer's clipboard.
+
+**Saves:** unaffected. Nothing new is stored.
 
 ### Fixed (2026-12-25, a star seen through the cockpit filters)
 
@@ -85,6 +98,34 @@ Astra decided the canopy's glare must not hide what a filter shows.
   than a point still shines as one.
 
 **Saves:** nothing changes in them.
+
+### Added (2026-12-25, finer throttle control)
+
+- **Finer throttle control.** Until now a burn key was the whole
+  engine, or a fixed 8% of it with `Shift`, with nothing between.
+  - **The fine burn has a strength.** `Shift`+`=` and `Shift`+`-` set it, from
+    1% to 50%. It stays where it is put and is kept with the preferences.
+  - **Held throttle, `Shift`+`.`** The engines keep firing the way you were
+    burning, at a level from 1% to 100%, with no key held. A burn key or `X`
+    cuts it.
+  - **Set speed, `Shift`+`,`** The ship keeps a speed against one named thing:
+    the station she is near, or else the world. Against a station she flies
+    where the nose points and never pushes harder than the fine burn. Against a
+    world it holds how fast she goes and leaves the orbit alone.
+  - `Shift`+`=` and `Shift`+`-` change whichever of the three is live, and the
+    top of the glass says what is firing and what the speed is against. Neither
+    mode survives a berth, a landing, the cruise drive, a jump, a dry tank or a
+    save, so no engine lights by itself. (`src/throttle.js`,
+    `test/throttle.test.js`)
+
+### Changed (2026-12-25, with the finer throttle)
+
+- **Zoom is `=` and `-` without `Shift`.** With `Shift` they are the
+  throttle now. The number pad's `+` and `-`, the wheel and pinch zoom as before,
+  and so do the galaxy chart's keys.
+- **`X` also lets go of a held throttle or a set speed.**
+
+**Saves:** careers are untouched. The fine burn's strength is a preference.
 
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
