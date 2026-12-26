@@ -82,6 +82,7 @@ var GROUPS = {
              'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js'],
   combat: [
     'test/mounts.test.js',
+    'test/wokenlock.test.js',
     'test/seatkeys.test.js',
     'test/glassview.test.js', 'test/glassarrows.test.js', 'test/glassnames.test.js',
     'test/combat.test.js', 'test/renames.test.js', 'test/gunnery.test.js', 'test/frozenpoints.test.js', 'test/massdriver.test.js',

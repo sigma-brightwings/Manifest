@@ -21,8 +21,15 @@
  *     docked and landed, takes its six seconds, turns round part-way, and
  *     is refused in words on a hull with fixed wings and on foot; plain Y is
  *     still the trade analyser; F5 has the button, and it works;
- *   - she is left as she was left: a save, a ship parked and taken back;
- *     a new hull comes with her wings open.
+ *   - she is left as she was left: a save carries her wings; a new hull
+ *     comes with them open;
+ *   - parked, a hull that folds is laid up folded, at a station or on a
+ *     Carrier, and comes back folded until Shift+Y opens her; an older save
+ *     with one parked open loads and is read the same way;
+ *   - unless her pilot switches that off (F5, PARK: AS LEFT): then she is
+ *     parked as she was left and comes back that way, except on a
+ *     Carrier's berth too narrow for her open, where she folds to fit, her
+ *     record with her, and the message line says so.
  */
 var H = require('./headless-boot.js');
 var W = H.W, G = H.G, R = W.Render, SD = W.ShipDeck, Sim = W.Sim, Combat = W.Combat, F = W.HullFit;
@@ -267,6 +274,17 @@ var head = (H.textBoxes || []).filter(function (b) { return /FITTED EQUIPMENT/.t
 check('clear of the heading beside it', !!head && !!words[0] && head.x1 < words[0].x0);
 if (spot) spot.fn();
 check('and pressing it folds them', !!spot && G.ship.wingsFolded === true);
+/* Beside it, whether she stows them when parked (2026-12-25). */
+H.boxes = true; H.frame(16);
+var pw = (H.textBoxes || []).filter(function (b) { return /PARK: (FOLDED|AS LEFT)/.test(b.s); });
+var fw = (H.textBoxes || []).filter(function (b) { return /FOLD WINGS|OPEN WINGS/.test(b.s); })[0];
+var pspot = pw.length && (G.hotspots || []).filter(function (q) { return q.x <= pw[0].x0 + 4 && q.x + q.w >= pw[0].x1 - 4 && q.y <= pw[0].y1 && q.y + q.h >= pw[0].y0; })[0];
+check('F5 has the parking choice beside it, on by default', pw.length === 1 && /PARK: FOLDED/.test(pw[0].s), pw.map(function (b) { return b.s; }).join());
+check('clear of the heading and the fold button', !!head && !!pw[0] && !!fw && head.x1 < pw[0].x0 && pw[0].x1 < fw.x0);
+if (pspot) pspot.fn();
+check('pressing it switches it off, and says so, Carrier berth and all', !!pspot && G.ship.wingStow === false && /as you leave them/.test(msg()) && /folds them/.test(msg()), msg());
+if (pspot) pspot.fn();
+check('and on again', G.ship.wingStow === true && /stows/.test(msg()), msg());
 H.boxes = false; H.key('F1'); H.frame(16);
 G.walk = { ship: true }; var before = G.ship.wingsFolded;
 if (spot) spot.fn();
@@ -285,6 +303,109 @@ W.Save.restore(G, snap);
 check('loaded, she is folded already, not on her way', G.ship.wingsFolded === true && G.ship.wingTravel === 1);
 delete snap.ship.wingsFolded; W.Save.restore(G, snap);
 check('a save from before has her wings open', G.ship.wingsFolded === false && G.ship.wingTravel === 0);
+
+console.log('--- parked, her wings are stowed (2026-12-25) ---');
+/* A Carrier's berth draws a folding hull folded whatever her switch says,
+ * so a ship parked open used to come back open with no fold between. Now a
+ * hull that folds is laid up folded, at a station or on a Carrier, comes
+ * back folded, and opens with Shift+Y over her six seconds. */
+function dockAt() {
+  var s = G.ship;
+  if (!s.docked) { Sim.dockShip(s, port, G.sys, G.t); G.wasDocked = true; H.frame(16); }
+}
+G.fleet = [];
+fly('runner'); dockAt();
+G.ship.wingsFolded = false; G.ship.wingTravel = 0;
+var parked = W.Fleet.park(G, G.ship, G.ship.docked, 'Open Runner');
+check('a folding hull parked with her wings open is laid up folded', parked.wingsFolded === true && W.Fleet.wingsStowed(parked));
+/* Into the ship you are in, then back to her. */
+var keepHull = G.ship.hullId;
+G.ship.hullId = 'mule'; G.ship.wingsFolded = false; G.ship.wingTravel = 0; Sim.refreshShip(G.ship);
+var took = Combat.takeCommand(G, parked.id, 'keep');
+check('and taken back she is', took.ok && G.ship.hullId === keepHull && G.ship.wingsFolded === true && G.ship.wingTravel === 1, took.why || '');
+var muleRec = W.Fleet.list(G).filter(function (r) { return r.hullId === 'mule'; })[0];
+check('a hull with fixed wings is parked as she was', !!muleRec && muleRec.wingsFolded === false && !W.Fleet.wingsStowed(muleRec));
+/* Then the pilot opens her, aboard, and it takes its time. */
+H.key('Y', true);
+check('Shift+Y opens her from there', G.ship.wingsFolded === false && /OPENING/.test(msg()), msg());
+H.frame(500);
+var mid = G.ship.wingTravel;
+var tOpen = secs(function () { return G.ship.wingTravel === 0; }, 12);
+check('over her six seconds, not at once', mid > 0.8 && mid < 1 && tOpen > 4.5 && tOpen < 7, mid.toFixed(2) + ' after 0.5 s, open ' + (tOpen + 0.5).toFixed(1) + ' s');
+/* A record from a save before this, laid up open. */
+/* Parked as left, when her pilot has switched stowing off. */
+G.fleet = [];
+G.ship.wingsFolded = false; G.ship.wingTravel = 0; G.ship.wingStow = false;
+var asLeft = W.Fleet.park(G, G.ship, G.ship.docked, 'Runner As Left');
+check('with stowing switched off, she is parked as she was left', asLeft.wingsFolded === false && asLeft.wingStow === false && !W.Fleet.wingsStowed(asLeft));
+G.ship.hullId = 'mule'; G.ship.wingsFolded = false; G.ship.wingTravel = 0; Sim.refreshShip(G.ship);
+var took2 = Combat.takeCommand(G, asLeft.id, 'keep');
+check('and taken back she is open, with no fold, and keeps the choice', took2.ok && G.ship.wingsFolded === false && G.ship.wingTravel === 0 && G.ship.wingStow === false, took2.why || '');
+G.ship.wingsFolded = true; G.ship.wingTravel = 1;
+var asLeftShut = W.Fleet.record(G.ship, G.ship.docked, 'Runner Folded');
+check('folded by her pilot and parked with stowing off, she stays folded', asLeftShut.wingsFolded === true);
+var snapS = JSON.parse(JSON.stringify(W.Save.snapshot(G)));
+check('a save carries the choice', snapS.ship.wingStow === false);
+delete snapS.ship.wingStow; W.Save.restore(G, snapS);
+check('and a save from before reads it as on', G.ship.wingStow === true);
+G.fleet = [];
+
+/* A CARRIER'S BERTH, too narrow for her open. Each folding hull, parked open
+ * with stowing off, measured against the Carrier's own berth: one that does
+ * not fit is left off it, never drawn through its walls; stowed, she fits. */
+console.log('--- on a Carrier\'s berth ---');
+var carrierPlan = R.shipInterior({ hullId: 'carrier', bornId: 'carrier-1', dryMass: Combat.HULLS.carrier.dryMass }).plan;
+var lb0 = carrierPlan && carrierPlan.launch && carrierPlan.launch.berths[0];
+var berthW = lb0 ? lb0.x1 - lb0.x0 : 0;
+var tooWide = [], fitsStowed = [];
+IDS.forEach(function (id) {
+  var open = R.berthMesh(id, true), shut = R.berthMesh(id, false);
+  if (open && open.size.w > berthW) tooWide.push(id + ' ' + open.size.w.toFixed(1) + ' m');
+  if (shut && shut.size.w <= berthW) fitsStowed.push(id);
+});
+check('the Carrier\'s berth is measured', berthW > 20 && berthW < 30, berthW.toFixed(2) + ' m');
+check('stowed, every folding hull fits it', fitsStowed.length === IDS.length, fitsStowed.join(', '));
+check('open, these are too wide for it', true, tooWide.join(', ') || 'none');
+if (lb0) {
+  var dockedAt = 'test-port';
+  G.fleet = IDS.map(function (id, i) { return { id: 'w' + i, hullId: id, port: dockedAt, wingsFolded: false, wingStow: false }; });
+  var room = carrierPlan.launch.berths.length + (carrierPlan.launch.park ? 1 : 0);
+  G.message = '';
+  var craft = R.berthCraft({ docked: dockedAt }, carrierPlan);
+  var placed = craft.map(function (c) { return c.id; });
+  var drawnOpen = craft.filter(function (c) { return c.mesh === R.berthMesh(c.hullId, true).mesh; });
+  check('left open and too wide for her berth, she is still put on it', craft.length === Math.min(IDS.length, room), craft.length + ' on board');
+  check('folded to fit, never drawn open through its walls', !drawnOpen.length && craft.every(function (c) { return R.berthMesh(c.hullId, false).size.w <= berthW; }));
+  var recs = G.fleet.filter(function (r) { return placed.indexOf(r.id) >= 0; });
+  check('and her record folds with her, so she is taken back folded', recs.length && recs.every(function (r) { return r.wingsFolded === true && W.Fleet.wingsStowed(r); }));
+  check('her switch is left as her pilot set it', recs.every(function (r) { return r.wingStow === false; }));
+  check('and the message line says so, and how to open her', /folded her wings to fit the Carrier/.test(msg()) && /Shift\+Y/.test(msg()), msg());
+  var left = G.fleet.filter(function (r) { return placed.indexOf(r.id) < 0; });
+  check('one with no berth for her stays as she was left', left.every(function (r) { return r.wingsFolded === false; }), left.length + ' not aboard');
+  G.message = '';
+  R.berthCraft({ docked: dockedAt }, carrierPlan);
+  check('said once, not every frame', msg() === '""' || msg() === '');
+  /* Take one back from the berth: folded, and Shift+Y opens her. */
+  var oneId = placed[0], one = W.Fleet.byId(G, oneId);
+  if (one) { one.port = G.ship.docked; one.star = null; }
+  G.ship.hullId = 'mule'; G.ship.wingsFolded = false; G.ship.wingTravel = 0; G.ship.wingStow = true; Sim.refreshShip(G.ship);
+  var took3 = one ? Combat.takeCommand(G, oneId, 'keep') : { ok: false, why: 'no record' };
+  check('taken from the berth she is folded, no jump', took3.ok && G.ship.wingsFolded === true && G.ship.wingTravel === 1 && G.ship.wingStow === false, took3.why || '');
+  H.key('Y', true);
+  check('and Shift+Y opens her once she is clear', G.ship.wingsFolded === false && /OPENING/.test(msg()), msg());
+  G.ship.wingsFolded = false; G.ship.wingTravel = 0;
+  G.fleet = [];
+}
+
+var old = W.Fleet.record(G.ship, G.ship.docked, 'Old Runner');
+old.wingsFolded = false; delete old.wingStow;          // as a record from before either field
+var snap2 = JSON.parse(JSON.stringify(W.Save.snapshot(G)));
+snap2.fleet = (snap2.fleet || []).concat([old]);
+W.Save.restore(G, snap2);
+var back = W.Fleet.byId(G, old.id);
+check('an older save with one parked open loads', !!back && back.wingsFolded === false);
+check('and she is read as stowed: drawn folded at the station, folded when taken', W.Fleet.wingsStowed(back) && R.wingTravelOf({ hullId: back.hullId, wingsFolded: W.Fleet.wingsStowed(back) }) === 1);
+G.fleet = [];
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
