@@ -9526,6 +9526,17 @@
    * with how fast the player is crossing its sights. Dodging is therefore
    * real — thrust hard sideways and you are measurably harder to hit — but
    * nobody is asked to dogfight the frame timer. */
+  /* Whose guns are on you, in range or not. The contacts panel asks the same
+   * question (main.js), so it never calls a ship beaten while she shoots. */
+  function shootsAtYou(sp) {
+    /* Two ways to be shooting at the player: hunting them, or being
+     * robbed by them. The second is new — a merchantman that fires
+     * while it runs. */
+    if (!sp || (!sp.hostileToPlayer && !sp.defending)) return false;
+    /* Busy with somebody else (aggression.js fires those guns). */
+    if ((sp.target || sp.defendTarget) && !sp.hostileToPlayer) return false;
+    return isArmedNpc(sp);                              // shuttles carry nothing
+  }
   function updateNpcFire(sys, G, t, dtSim, hooks) {
     var s = G.ship;
     if (s.docked || s.landed) return;
@@ -9535,13 +9546,7 @@
     for (var i = 0; i < patrols.length; i++) {
       var sp = patrols[i];
       if (!sp.live || sp.dead) continue;
-      /* Two ways to be shooting at the player: hunting them, or being
-       * robbed by them. The second is new — a merchantman that fires
-       * while it runs. */
-      if (!sp.hostileToPlayer && !sp.defending) continue;
-      /* Busy with somebody else (aggression.js fires those guns). */
-      if ((sp.target || sp.defendTarget) && !sp.hostileToPlayer) continue;
-      if (!isArmedNpc(sp)) continue;                    // shuttles carry nothing
+      if (!shootsAtYou(sp)) continue;
       /* SUBDUING, NOT KILLING (milsats.js, slice 5): a warship that ordered
        * you to heave to for questioning fires to disable - and holds fire
        * once your hull is down, keeping you at gunpoint until you stop. */
@@ -11829,7 +11834,7 @@
     /* Boarding part 3 (2026-10-31): her drive, her nerve. */
     demandSurrender: demandSurrender, surrenderOdds: surrenderOdds, surrenderBase: surrenderBase, disableNpc: disableNpc,
     standoff: standoff, standoffOdds: standoffOdds, standoffPrice: standoffPrice, REPEL_S: REPEL_S,
-    STRIKE_GRACE_S: STRIKE_GRACE_S, theName: theName, TheName: TheName, pushCargo: pushCargo, tickPushes: tickPushes, PUSH_S: PUSH_S,
+    STRIKE_GRACE_S: STRIKE_GRACE_S, theName: theName, TheName: TheName, shootsAtYou: shootsAtYou, pushCargo: pushCargo, tickPushes: tickPushes, PUSH_S: PUSH_S,
     driveHit: driveHit, roll01: roll01, DRIVE_FAIL: DRIVE_FAIL, SURRENDER_RANGE_KM: SURRENDER_RANGE_KM,
     repairCost: repairCost, repair: repair, deadPanelCount: deadPanelCount, refinishCost: refinishCost,
     buyOutfit: buyOutfit, buyHull: buyHull,

@@ -186,6 +186,8 @@ check('you fire on her: she will have no more of it, and you are back in your ow
 check('she does not come again', !BD.join(G, G.sys, G.t, her.live).ok, BD.willing(G, G.sys, G.t, her.live).why);
 meet('trader', 'surrender'); her.disabledAt = G.t - 60; channel('Order her alongside'); frames(2); shoot(1); H.frame(50);
 check('fired on while she is still coming: the same', !G.ship.tether && !her.ordered && said(/come no nearer/), G.message);
+var firing = (H.frame(50), H.frame(16), H.texts.filter(function (q) { return /FIRING ON YOU|has surrendered/.test(q); }).join(' | '));
+check('and the panel says her guns are on you, if she has any', Cb.isArmedNpc(her) ? /FIRING ON YOU/.test(firing) : /has surrendered/.test(firing), firing);
 
 var raider = { id: 'raid', name: 'Red Kestrel', kind: 'pirate', className: 'pirate', mode: 'chase', live: { pos: V.zero(), vel: V.zero(), fwd: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 }, right: { x: 1, y: 0, z: 0 } } };
 function raid(dmg, aft) { Cb.damageNpc(G.sys, G, her, dmg, G.t, hooks, null, V.addScaled(her.live.pos, her.live.fwd, aft ? -5 : 5), raider); }

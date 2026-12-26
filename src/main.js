@@ -28230,7 +28230,11 @@
       var st = spec.live;
       var rng = st ? V.dist(st.pos, G.ship.pos) : 0;
       var tt = G.ship.tether;
-      var what = spec.mode === 'attack' ? 'ATTACKING'
+      /* Lying there with no drive, and her guns still on you: one you fired
+       * on after she gave up, or one that never did. */
+      var turret = spec.disabled && Combat.shootsAtYou(spec);
+      var what = turret ? (spec.surrendered ? 'drive cut, FIRING ON YOU' : 'drive out, FIRING ON YOU')
+        : spec.mode === 'attack' ? 'ATTACKING'
         /* Given up, or shot dead in space: neither closing nor fleeing. */
         : spec.disabled && spec.mode !== 'alongside' ? (spec.surrendered ? 'has surrendered' : 'drive out')
         /* A trader you asked aboard (boarding.js) is not running away. */
@@ -28248,7 +28252,7 @@
         /* Not everything awake is an escort: the old last word was. */
         : spec.kind === 'tug' || spec.kind === 'tender' ? 'standing by'
         : spec.kind === 'merc' ? 'escorting' : 'keeping watch';
-      var col = spec.kind === 'pirate' ? '#ff8a7a' : what === 'SCANNING YOU' || what === 'HEAVE TO ORDERED' ? SCAN_AMBER : '#7dffb0';
+      var col = spec.kind === 'pirate' || turret ? '#ff8a7a' : what === 'SCANNING YOU' || what === 'HEAVE TO ORDERED' ? SCAN_AMBER : '#7dffb0';
       return [spec.name + '  (' + spec.className + ')', fmtDist(rng) + '  ' + what, col];
     });
 

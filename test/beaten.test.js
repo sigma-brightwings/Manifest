@@ -4,12 +4,13 @@
  *     node test/beaten.test.js
  *
  * Five things that went wrong with one, each played in the whole game:
- *   - one more shot landing as she gave up set her running or fighting again;
+ *   - one more shot landing as she gave up set her fighting again;
  *   - a raider that had given up, or lost her drive, came back to rob you if
  *     you went out of range or docked and then met her again;
  *   - a ship with her drive shot out said yes to coming alongside, and
  *     never came;
- *   - the contacts panel called her "fleeing" or "closing";
+ *   - the contacts panel called her "fleeing" or "closing", and has to say so
+ *     when a ship lying there with no drive is shooting at you;
  *   - "the The Splinter", for a raider whose name already begins with it.
  */
 'use strict';
@@ -73,7 +74,7 @@ function shoot(dmg) { Cb.damageNpc(G.sys, G, her, dmg, G.t, hooks, null, V.add(h
 /* What the contacts panel says of her, on the cockpit's own screen. */
 function panel() {
   H.frame(50); H.frame(16);
-  var nm = her.name, t = H.texts.filter(function (q) { return /fleeing|closing|breaking off|ATTACKING|HOLDING|surrendered|drive out|DRIVE OUT/i.test(q); });
+  var nm = her.name, t = H.texts.filter(function (q) { return /FIRING|fleeing|closing|breaking off|ATTACKING|HOLDING|surrendered|drive out|DRIVE OUT/i.test(q); });
   return t.join(' | ');
 }
 /* She sleeps, and you come back to where she is. */
@@ -108,7 +109,7 @@ meet('pirate', 'surrender');
 var cop = { id: 'cop', name: 'Watch', kind: 'police', className: 'interceptor', size: 0.03, accel: 0.01, scanned: true, mode: 'shadow', modeSince: 0,
             live: { pos: V.add(G.ship.pos, { x: 200, y: 0, z: 0 }), vel: V.clone(G.ship.vel), fwd: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 }, right: { x: 1, y: 0, z: 0 } } };
 cop.live.spec = cop; cop.live.kind = 'police'; cop.live.name = 'Watch'; G.sys.patrols.push(cop); frames(2);
-check('nor does a patrol coming by set her running', her.mode === 'disabled', her.mode);
+check('nor does a patrol coming by have her "breaking off"', her.mode === 'disabled', her.mode);
 
 console.log('--- asked to come alongside ---');
 (function () {
@@ -133,6 +134,20 @@ meet('trader', 'drive'); w = panel();
 check('one shot dead in space has her "drive out"', /drive out/.test(w) && !/fleeing/.test(w), w);
 meet('pirate', 'surrender'); w = panel();
 check('and a raider that gave up is not "closing"', /has surrendered/.test(w) && !/closing/.test(w), w);
+
+/* She cannot move, but her guns can still be on you, and it has to say so. */
+function gunsOn() {
+  var s = G.ship, hull = s.hullHp, sh = s.shieldHp, n = 0;
+  for (var i = 0; i < 20; i++) { G.beams = []; her.coolUntil = 0; Cb.updateNpcFire(G.sys, G, G.t, 0.05, hooks); n += G.beams.length; s.hullHp = hull; s.shieldHp = sh; }
+  return n;
+}
+[['trader', 'surrender', 'drive cut'], ['pirate', 'surrender', 'drive cut'], ['trader', 'drive', 'drive out'], ['pirate', 'drive', 'drive out']].forEach(function (k) {
+  meet(k[0], k[1]); her.disabledAt = G.t - 60;
+  check('a ' + k[0] + ', ' + k[2] + ': no guns on you, and the panel says none', gunsOn() === 0 && !/FIRING/.test(panel()), panel());
+  shoot(1); var at = V.clone(V.sub(her.live.pos, G.ship.pos)), n = gunsOn(), p = panel(); frames(3);
+  check('fired on, she shoots back, and it says so', n > 0 && p.indexOf(k[2] + ', FIRING ON YOU') >= 0 && !/has surrendered|ATTACKING|fleeing/.test(p), n + ' shots   ' + p);
+  check('from where she lies: she does not run or close', V.dist(at, V.sub(her.live.pos, G.ship.pos)) < 1e-3 && her.disabled === k[1], (V.dist(at, V.sub(her.live.pos, G.ship.pos)) * 1000).toFixed(2) + ' m in 3 s');
+});
 
 console.log('--- her name ---');
 meet('pirate', 'surrender'); her.name = 'The Splinter';
