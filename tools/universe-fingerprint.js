@@ -46,7 +46,7 @@ function starPrint(s) {
   return h([s.seed, r(s.x), r(s.y), r(s.z), s.name, s.cls, r(s.temp), s.factionId,
             !!s.restricted, !!s.blackSite]);
 }
-/* A yard raised to generate.js NAVY_YARD_MIN keeps the radius it was dealt as
+/* A station raised to generate.js STATION_MIN keeps the radius it was dealt as
  * dealtRadius. asDealt prints it at that, so the pin test can tell a station
  * that was made bigger where it stands from one that moved. */
 function bodyPrint(b, asDealt) {

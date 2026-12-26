@@ -7,7 +7,7 @@
  * km up and its heavy door is cut to scale, and below about 1.6 km she was in
  * the metal for up to 8 s of the way in.
  *
- *   1. no navy yard in 90 systems is under Gen.NAVY_YARD_MIN, one at least is
+ *   1. no navy yard in 90 systems is under its Gen.STATION_MIN, one at least is
  *      there because of it, and nothing else about any port moved;
  *   2. at that size and up, each of the three yards takes the Carrier, the
  *      Crawler and the Capital in and out clear of it, 2 m to spare all round;
@@ -15,6 +15,8 @@
  *      a Carrier docked there in an older save;
  *   4. a ship an older save has close beside one that grew, or inside it, is
  *      put back at the same place by it, clear of the metal, once.
+ *
+ * The other types that take the largest ships are stationsize.test.js.
  */
 'use strict';
 ['vec3', 'rng', 'slipspace', 'kepler', 'mining', 'economy', 'generate', 'galaxy', 'sim', 'combat', 'hulls']
@@ -32,7 +34,7 @@ function shipOf(id) {
   return { hullId: id, dryMass: Combat.HULLS[id].dryMass, pos: V.zero(), vel: V.zero(),
            fwd: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, right: { x: 0, y: -1, z: 0 }, cleared: {} };
 }
-const MIN = Gen.NAVY_YARD_MIN;
+const MIN = Gen.STATION_MIN.shipyard.navy;
 
 console.log('--- the yards the seeds deal ---');
 let yards = 0, atMin = 0, ports = 0;
@@ -115,7 +117,7 @@ console.log('--- a save made beside one that has grown since ---');
     gal.stars.forEach(function (star) {
       if (grown.length >= 4) return;
       const sy = Gen.generateSystem(star.seed, Galaxy.systemOpts(gal, star));
-      sy.ports.forEach(function (p) { if (p.dealtRadius) grown.push({ seed: seed, gal: gal, star: star, sys: sy, p: p }); });
+      sy.ports.forEach(function (p) { if (p.dealtRadius && p.radius === MIN) grown.push({ seed: seed, gal: gal, star: star, sys: sy, p: p }); });
     });
   });
   check('there are yards that grew', grown.length >= 3, grown.map(function (g) { return g.p.name + ' ' + g.p.dealtRadius.toFixed(2); }).join(', '));
@@ -134,7 +136,8 @@ console.log('--- a save made beside one that has grown since ---');
       G.ship.pos = pos; G.ship.vel = V.add(bs.vel, { x: 0.004, y: -0.002, z: 0.001 });
       if (extra) extra(G);
       const data = JSON.parse(JSON.stringify(Save.snapshot(G)));
-      if (min === undefined) delete data.navyYardMin; else data.navyYardMin = min;
+      delete data.stationMin;                     // as the first build to grow them wrote it
+      if (min !== undefined) data.navyYardMin = min;
       const G2 = career(g);
       Save.restore(G2, data, {});
       return G2;

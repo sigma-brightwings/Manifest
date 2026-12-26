@@ -40,7 +40,7 @@ if (pin) {
     if (res.moved.length) {
       var dealt = F.compare(pin.print, F.fingerprint(true)).moved;
       var grown = res.moved.filter(function (k) { return dealt.indexOf(k) < 0; });
-      if (grown.length) console.log('  info  grown on purpose where it stands (NAVY_YARD_MIN): ' + show(grown));
+      if (grown.length) console.log('  info  grown on purpose where it stands (STATION_MIN): ' + show(grown));
       res.moved = dealt;
     }
     check('nothing a career stands on has moved', res.moved.length === 0, show(res.moved));
