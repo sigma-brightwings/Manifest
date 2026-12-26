@@ -24285,9 +24285,12 @@
       /* One under fleet orders has left her (fleet.js: she is under way
        * to the order's port). */
       if (out.length >= lb.berths.length + (lb.park ? 1 : 0) || r.port !== ship.docked || r.order || !h || h.size !== 'M') return;
-      var st = berthMesh(r.hullId);
-      /* Folded (ShipDeck.stowMesh) she still has to fit the berth: one
-       * that is narrower than the widest folded M hull leaves her out. */
+      /* As her record has her (fleet.js wingsStowed): folded if she is
+       * stowed, open if her pilot parked her as she was left. */
+      var open = global.Fleet && global.Fleet.wingsStowed ? !global.Fleet.wingsStowed(r) : false;
+      var st = berthMesh(r.hullId, open);
+      /* She still has to fit the berth that way: one she is too wide or
+       * long for leaves her out, never drawn through its walls. */
       if (!st || st.size.w > room.w || st.size.l > room.l || st.size.h > room.h) return;
       out.push({ mesh: st.mesh, hullId: r.hullId, id: r.id });
     });
@@ -24296,17 +24299,17 @@
   /* An M hull as she stands on a berth: at her own length, her gear's
    * feet at y 0, folded for stowage (2026-12-23, ShipDeck.STOW), and her
    * size so. Cached on her model per hull, since two hulls can share one. */
-  function berthMesh(hullId) {
+  function berthMesh(hullId, open) {
     var HL = global.Combat && global.Combat.HULLS, h = HL && HL[hullId], F = global.HullFit || {}, SD = global.ShipDeck;
     var lib = h && libHull(HULL_ASSIGN[h.mesh] || HULL_ASSIGN.courier);
     if (!lib) return null;
-    var len = (F[hullId] && F[hullId].len) || CRAFT_LEN, key = hullId + '@' + len;
+    var len = (F[hullId] && F[hullId].len) || CRAFT_LEN, key = hullId + '@' + len + (open ? '#open' : '');
     lib._berth = lib._berth || {};
     if (!lib._berth[key]) {
       var minY = Infinity;
       lib.v.forEach(function (v) { if (v[1] < minY) minY = v[1]; });
       var m = { v: lib.v.map(function (v) { return [v[0] * len, (v[1] - minY) * len, v[2] * len]; }), f: lib.f, c: lib.c };
-      if (SD && SD.stowMesh) m = SD.stowMesh(m, hullId);
+      if (!open && SD && SD.stowMesh) m = SD.stowMesh(m, hullId);
       lib._berth[key] = { mesh: m, size: SD && SD.meshSize ? SD.meshSize(m) : { w: 0, h: 0, l: 0 } };
     }
     return lib._berth[key];
@@ -25024,7 +25027,7 @@
     shipMeshes: shipMeshes,
     libHull: libHull,
     gearPhase: gearPhase, gearPose: gearPose, gearBounds: gearBounds, gearMeshes: gearMeshes, gearExtend: gearExtend, GEAR_LIFT: GEAR_LIFT, gearTravelOf: gearTravelOf,
-    wingTravelOf: wingTravelOf, wingRigOf: wingRigOf, wingSolidMesh: wingSolidMesh, wingSpanShare: wingSpanShare,
+    wingTravelOf: wingTravelOf, wingRigOf: wingRigOf, berthMesh: berthMesh, berthCraft: berthCraft, wingSolidMesh: wingSolidMesh, wingSpanShare: wingSpanShare,
     hullIds: hullIds, assignHull: assignHull,
     HULL_ASSIGN: HULL_ASSIGN,
     hullSpan: hullSpan,

@@ -11230,6 +11230,7 @@
     s.disguise = null;
     s.hullId = to.id;
     s.wingsFolded = false; s.wingTravel = 0;      // off the floor with her wings open
+    s.wingStow = true;                            // and stowing them when parked, until her pilot says otherwise
     /* THE COCKPIT YOU CHOSE (2026-11-21). Each hull comes with three
      * cockpit fits (Render.HULL_LOOKS: the HUD's colour and layout, the
      * window frame's reveal and posts), picked on the yard card when you
@@ -11508,7 +11509,8 @@
 
     s.disguise = null;
     s.hullId = rec.hullId;
-    s.wingsFolded = F.wingsStowed ? F.wingsStowed(rec) : !!rec.wingsFolded; s.wingTravel = s.wingsFolded ? 1 : 0;   // as she was parked: stowed, if she folds (fleet.js)
+    s.wingsFolded = F.wingsStowed ? F.wingsStowed(rec) : !!rec.wingsFolded; s.wingTravel = s.wingsFolded ? 1 : 0;   // as she was parked (fleet.js wingsStowed)
+    s.wingStow = rec.wingStow !== false;           // and her pilot's choice on stowing them
     s.bornId = rec.bornId || null;
     s.dryMass = h.dryMass;
     s.thrustKN = h.thrustKN;

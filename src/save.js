@@ -450,6 +450,9 @@
         /* Additive (sim.js toggleWings, 2026-12-24): her wings folded by
          * her pilot. Absent reads as open, which an older save's were. */
         wingsFolded: !!s.wingsFolded,
+        /* Additive (sim.js toggleWingStow, 2026-12-25): false when her pilot
+         * has her parked with her wings as left. Absent reads as on. */
+        wingStow: s.wingStow !== false,
         /* Additive (stellar.js, 2026-12-16): the pilot's radiation dose and
          * the passengers' shared one, Sv. Each crew member's rides on their own
          * record in `crew`. Absent reads as none, which an older save was. */
@@ -1027,6 +1030,7 @@
     s.hullId = d.hullId; s.hullHp = d.hullHp;
     /* Her wings where they were left, not on their way there. */
     s.wingsFolded = d.wingsFolded === true; s.wingTravel = s.wingsFolded ? 1 : 0;
+    s.wingStow = d.wingStow !== false;
     if (global.Scars) global.Scars.unpack(s, d.scars); else { s.scars = []; s.scarSeq = 0; }
     /* Systems (systems.js). Missing = whole, balanced, full air. */
     s.sys = (d.sys && typeof d.sys === 'object') ? d.sys : {};

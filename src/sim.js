@@ -2264,6 +2264,20 @@
     ship.wingsFolded = !ship.wingsFolded;
     return { ok: true, folded: ship.wingsFolded };
   }
+  /* STOWED WHEN PARKED, OR AS SHE WAS LEFT (2026-12-25). A hull that folds
+   * her wings stows them when she is laid up, unless her pilot has switched
+   * that off for her (F5, beside the fold button). It is hers, kept on her
+   * and on her record when parked: `wingStow` false is OFF, and anything
+   * else, an older save's absent field included, is ON. Off, she is parked
+   * as she was left; a Carrier's berth she is too wide for with her wings
+   * open does not take her (render.js berthCraft). Not the ship being flown:
+   * docking never folds her, only Shift+Y does. */
+  function wingStowOn(ship) { return !!ship && ship.wingStow !== false; }
+  function toggleWingStow(ship) {
+    if (!wingHow(ship)) return { ok: false, why: 'Her wings are fixed  \u2014  nothing to stow' };
+    ship.wingStow = !wingStowOn(ship);
+    return { ok: true, stow: ship.wingStow };
+  }
   function updateWings(ship, dt) {
     if (!ship) return 0;
     var want = ship.wingsFolded && wingHow(ship) ? 1 : 0;
@@ -12742,7 +12756,7 @@
     CORONA_TOP: CORONA_TOP, STAR_HEAT: STAR_HEAT,
     pulsarFlux: pulsarFlux, PULSAR_SAFE_AU: PULSAR_SAFE_AU,
     updateGear: updateGear, GEAR_TRAVEL_TIME: GEAR_TRAVEL_TIME,
-    wingHow: wingHow, toggleWings: toggleWings, updateWings: updateWings, WING_TRAVEL_TIME: WING_TRAVEL_TIME,
+    wingHow: wingHow, toggleWings: toggleWings, updateWings: updateWings, wingStowOn: wingStowOn, toggleWingStow: toggleWingStow, WING_TRAVEL_TIME: WING_TRAVEL_TIME,
     HEAT_LIMIT: HEAT_LIMIT, ECM_REACH: ECM_REACH, SILENT_WAKE_KM: SILENT_WAKE_KM, SILENT_HEAT: SILENT_HEAT, ECM_CITE_KM: ECM_CITE_KM, ECM_CITE_S: ECM_CITE_S, BASE_HEAT_SHED: BASE_HEAT_SHED, SHIELD_HEAT_DRAIN: SHIELD_HEAT_DRAIN,
     heatLineAlt: heatLineAlt,
     predictTrajectory: predictTrajectory,
