@@ -15798,7 +15798,9 @@
    * of the same projection every other body in the scene uses. It is
    * automatically correct at any roll or FOV; there is no separate 2D bank
    * transform to keep in sync with the 3D one. */
-  function drawAttitudeLadder(ctx, cam, ship, upRef, w, h) {
+  /* `floor`: how far down the view is clear of the instruments, for the arrow
+   * back to her nose. */
+  function drawAttitudeLadder(ctx, cam, ship, upRef, w, h, floor) {
     var Sim = global.Sim;
     var att = Sim.attitudeAngles(ship, upRef);
     if (att.degenerate) {
@@ -15894,8 +15896,8 @@
        * on the side it is on: nothing to flip (drawHoloTarget). */
       var dx = V.dot(vec, cam.r), dy = -V.dot(vec, cam.u);
       var l = Math.hypot(dx, dy) || 1;
-      drawArrow(ctx, w / 2 + (dx / l) * Math.min(w, h) * 0.40,
-                     h / 2 + (dy / l) * Math.min(w, h) * 0.40,
+      var fh = Math.min(h, floor || h), fr = Math.min(w, fh) * 0.40;
+      drawArrow(ctx, w / 2 + (dx / l) * fr, fh / 2 + (dy / l) * fr,
                      dx / l, dy / l, 16, '#ffe6a8', 1.6, 7);
     }
     ctx.restore();
@@ -24571,7 +24573,45 @@
   /* A target box on the glass: a reticle around something out the window,
    * with a leader line to the edge of the frame when it is off to one side.
    * Direction is always shown as geometry, never as the word "left". */
-  function drawHoloTarget(ctx, cam, worldPos, label, sub, color, w, h) {
+  /* WHAT OF THE GLASS CAN BE SEEN (2026-12-26). The middle pane's outline, less
+   * the console, its screens and the flat band standing in front of its foot. A
+   * target 22 to 31 degrees under the nose was boxed behind them, with nothing
+   * on the glass to say where she was. `sees(x, y)` for a point, `clear(box)`
+   * for a name. Without a cockpit drawn (`ship` null) only `floor`, the top of
+   * the band, counts. */
+  function glassSight(cam, ship, aperture, w, h, floor) {
+    var hide = [], foot = Math.min(h, floor || h);
+    if (ship) {
+      var spec = cockpitSpec(ship), geo = cockpitGeometry(spec);
+      geo.consoles.map(function (c) { return c.top; }).concat([geo.overhead], geo.dashFaces.map(function (f) { return f.pts; }),
+        MFD_MOUNTS.map(function (m) { return mfdCorners(m, 0.022, spec); })).forEach(function (pts) {
+        var q = clipProject(cam, localPoly(ship, pts));
+        if (q) hide.push(q);
+      });
+    }
+    function sees(x, y) {
+      if (x <= 0 || x >= w || y <= 0 || y >= foot) return false;
+      if (aperture && !inPoly(aperture, x, y)) return false;
+      return !hide.some(function (q) { return inPoly(q, x, y); });
+    }
+    return {
+      floor: foot, sees: sees,
+      clear: function (b) {
+        var mx = (b.x0 + b.x1) / 2;
+        return [b.x0, mx, b.x1].every(function (x) { return sees(x, b.y0) && sees(x, b.y1); });
+      }
+    };
+  }
+  function inPoly(q, x, y) {
+    for (var i = 0, j = q.length - 1, inside = false; i < q.length; j = i++) {
+      if ((q[i].y > y) !== (q[j].y > y) && x < (q[j].x - q[i].x) * (y - q[i].y) / (q[j].y - q[i].y) + q[i].x) inside = !inside;
+    }
+    return inside;
+  }
+
+  /* `sight` (glassSight): a target it cannot see gets the arrow, stood where
+   * the glass is clear. */
+  function drawHoloTarget(ctx, cam, worldPos, label, sub, color, w, h, sight) {
     var p = cam.project(worldPos);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -24584,7 +24624,7 @@
     ctx.lineWidth = 1.3;
     ctx.font = '10px ui-monospace, monospace';
 
-    if (p && p.x > 0 && p.x < w && p.y > 0 && p.y < h) {
+    if (p && p.x > 0 && p.x < w && p.y > 0 && p.y < h && (!sight || sight.sees(p.x, p.y))) {
       var s = 11;
       // Four corner brackets rather than a closed box: you can still see
       // the thing you are aiming at.
@@ -24611,10 +24651,16 @@
       var dx = V.dot(vec, cam.r), dy = -V.dot(vec, cam.u);
       var l = Math.hypot(dx, dy) || 1;
       dx /= l; dy /= l;
-      var rad = Math.min(w, h) * 0.30;
-      var ax = w / 2 + dx * rad, ay = h / 2 + dy * rad;
+      var foot = sight ? sight.floor : h, rad = Math.min(w, foot) * 0.30, least = rad / 3;
+      var tw = label ? ctx.measureText(label).width : 0, ax, ay, tx, ty;
+      for (;; rad -= 12) {
+        ax = w / 2 + dx * rad; ay = foot / 2 + dy * rad;
+        tx = ax + dx * 24 - 18; ty = ay + dy * 24 + 12;
+        if (!sight || rad - 12 < least || sight.sees(ax + dx * 25, ay + dy * 25) &&
+            sight.clear({ x0: tx, x1: tx + tw, y0: ty - 10, y1: ty + 3 })) break;
+      }
       drawArrow(ctx, ax, ay, dx, dy, 18, color, 1.6, 7);
-      if (label) ctx.fillText(label, ax + dx * 24 - 18, ay + dy * 24 + 12);
+      if (label) ctx.fillText(label, tx, ty);
     }
     ctx.restore();
   }
@@ -24651,7 +24697,7 @@
    * stroke) and the gap, so a lone name sits exactly where it always did:
    * 16 px right of the centre, baseline 2 px above it. */
   var HOLO_BRACKET = 13, HOLO_GAP = 3;
-  function placeHoloLabels(targets, blocked, w, h) {
+  function placeHoloLabels(targets, blocked, w, h, sight) {
     var boxes = (blocked || []).slice();
     /* `pad`: a target drawn with its outer "scanning you" brackets reaches
      * further, and its name keeps clear of them too. */
@@ -24675,7 +24721,7 @@
         var c = cands[i];
         if (c.x < 2 || c.x + t.tw > w - 2 || c.top < 2 || c.top + t.bh > h - 2) continue;
         var r = { x0: c.x - 2, x1: c.x + t.tw + 2, y0: c.top - 1, y1: c.top + t.bh + 1 };
-        var hit = false;
+        var hit = !!sight && !sight.clear(r);
         for (var j = 0; j < boxes.length && !hit; j++) if (boxes[j].own !== t && rectHit(r, boxes[j])) hit = true;
         if (!hit) pick = { x: c.x, top: c.top, moved: i > 1, box: r };
       }
@@ -24685,7 +24731,7 @@
       return pick;
     });
   }
-  function drawHoloTargets(ctx, cam, w, h, reserved, taken) {
+  function drawHoloTargets(ctx, cam, w, h, reserved, taken, sight) {
     var q = HOLO_Q;
     HOLO_Q = [];
     if (!q.length) return [];
@@ -24697,16 +24743,16 @@
     (taken || []).forEach(function (b) { blocked.push({ x0: b.x, x1: b.x + b.w, y0: b.y, y1: b.y + b.h }); });
     q.forEach(function (t) {
       var p = cam.project(t.pos);
-      if (p && p.x > 0 && p.x < w && p.y > 0 && p.y < h) {
+      if (p && p.x > 0 && p.x < w && p.y > 0 && p.y < h && (!sight || sight.sees(p.x, p.y))) {
         var tw = Math.max(t.label ? ctx.measureText(t.label).width : 0, t.sub ? ctx.measureText(t.sub).width : 0);
         on.push({ t: t, x: p.x, y: p.y, tw: tw, bh: t.sub ? 26 : 14, pad: t.emph ? 7 : 0 });
-      } else drawHoloTarget(ctx, cam, t.pos, t.label && t.far ? t.label + '  ' + t.far : t.label, t.sub, t.color, w, h);
+      } else drawHoloTarget(ctx, cam, t.pos, t.label && t.far ? t.label + '  ' + t.far : t.label, t.sub, t.color, w, h, sight);
     });
     ctx.restore();
-    var placed = placeHoloLabels(on, blocked, w, h);
+    var placed = placeHoloLabels(on, blocked, w, h, sight);
     on.forEach(function (o, i) {
       var t = o.t, pl = placed[i];
-      drawHoloTarget(ctx, cam, t.pos, null, null, t.color, w, h);    // the brackets alone
+      drawHoloTarget(ctx, cam, t.pos, null, null, t.color, w, h, sight);    // the brackets alone
       /* SCANNING YOU (2026-11-22, Astra: "when scanned by another ship,
        * like a warden, that ship should be highlighted"): a second set of
        * brackets outside the first, breathing, so the one ship looking at
@@ -24931,7 +24977,7 @@
     drawFilaments: drawFilaments,
     FIL_DEPTH_BINS: FIL_DEPTH_BINS,
     drawHoloTarget: drawHoloTarget,
-    queueHoloTarget: queueHoloTarget, drawHoloTargets: drawHoloTargets, placeHoloLabels: placeHoloLabels,
+    queueHoloTarget: queueHoloTarget, drawHoloTargets: drawHoloTargets, glassSight: glassSight, placeHoloLabels: placeHoloLabels,
     freeSpot: freeSpot,
     HOLO_BRACKET: HOLO_BRACKET,
     drawHullModel: drawHullModel,

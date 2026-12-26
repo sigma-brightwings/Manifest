@@ -22077,7 +22077,7 @@
     var guide = landingGuide(), deck = guide ? deckFrame(guide) : null;
     var upRef = deck ? deck.up : attitudeUp(lv), refName = (deck ? guide.port.name : lv.body ? lv.body.name : '').toUpperCase();
     var way = shownWay(fr, deck);
-    var angles = Render.drawAttitudeLadder(ctx, cam, G.ship, upRef, w, hv);
+    var angles = Render.drawAttitudeLadder(ctx, cam, G.ship, upRef, w, hv, deckTop(h));
     Render.drawFlightPathMarker(ctx, cam, way.dir, w, hv);
     /* Where she is going to come down, on the deck itself (landguide.js). */
     if (guide) global.LandGuide.drawMarker(ctx, cam, guide.S, guide.port, guide.mark, G.sys, G.t);
@@ -22175,7 +22175,8 @@
           hostile ? '#ff6b5a' : scan ? SCAN_AMBER : '#7dffb0', scan);
       });
     }
-    if (Render.drawHoloTargets) Render.drawHoloTargets(ctx, cam, w, h, labelHud || cockpitReadoutBoxes(w, hv, h), labelBoxes);
+    if (Render.drawHoloTargets) Render.drawHoloTargets(ctx, cam, w, h, labelHud || cockpitReadoutBoxes(w, hv, h), labelBoxes,
+      Render.glassSight(cam, shell ? cockpitShip() : null, aperture, w, h, deckTop(h)));
 
     if (centred) {
       ctx.save();
