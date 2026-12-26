@@ -46,7 +46,7 @@
  *                     first time after a reload (about 10-30 ms each,
  *                     measured 2026-12-20) so old captains get their names.
  *   Radio.close(G)    when you step away, leave the deck, or enter slipspace.
- *   Radio.key(G, e.key) -> true   EVERY keydown while G.radio is set. It
+ *   Radio.key(G, e.key, e) -> true   EVERY keydown while G.radio is set. It
  *                     takes them all. In a call or a message it is a text
  *                     line: printable keys type, Backspace deletes, Enter
  *                     reads then sends, Esc backs out one step.
@@ -2994,9 +2994,10 @@
     if (!r.ok) { G.radio.mode = 'list'; }
     return r;
   }
+  function clip() { return global.GameClip || (typeof require !== 'undefined' ? require('./clipboard.js') : null); }
   function printable(k) { return typeof k === 'string' && k.length === 1; }
 
-  function keyLetter(G, k) {
+  function keyLetter(G, k, e) {
     var R = G.radio, L = letterById(G, R.letter), r;
     if (!L) { R.mode = 'list'; R.letter = null; return true; }
     var n = (L.choices || []).length;
@@ -3014,14 +3015,14 @@
     }
     return true;
   }
-  function keyText(holder, field, k) {
-    if (k === 'Backspace') { holder[field] = holder[field].slice(0, -1); holder.draft = null; return true; }
-    if (printable(k)) {
-      if (holder[field].length < INPUT_MAX) holder[field] += k;
-      holder.draft = null;
-      return true;
-    }
-    return false;
+  /* The line being typed, with the game's own copy, cut and paste
+   * (clipboard.js). Anything that could have changed the line drops the
+   * draft, which is a reading of it; copying it does not. */
+  function keyText(R, holder, field, k, e) {
+    var C = clip(), ev = e || { key: k };
+    var changed = C.fieldKey(holder, field, ev, { max: INPUT_MAX });
+    if (holder.clipSay) R.note = holder.clipSay;
+    if (changed || k === 'Backspace' || (printable(k) && !C.chorded(ev))) holder.draft = null;
   }
   /* The draft's Enter, shared by a call and a letter (2026-12-21, the
    * fallback rules). In order: a changed line is read (junk refused in
@@ -3056,7 +3057,7 @@
     else d.choice = d.choice - 1 < -1 ? n - 1 : d.choice - 1;
     return true;
   }
-  function keyCall(G, k) {
+  function keyCall(G, k, e) {
     var R = G.radio, call = R.call;
     if (!call) { R.mode = 'list'; return true; }
     if (k === 'Escape') {
@@ -3076,10 +3077,10 @@
       return true;
     }
     if ((k === 'ArrowUp' || k === 'ArrowDown') && call.draft) { draftArrow(call, k); return true; }
-    keyText(call, 'input', k);
+    keyText(R, call, 'input', k, e);
     return true;
   }
-  function keyCompose(G, k) {
+  function keyCompose(G, k, e) {
     var R = G.radio, c = R.compose, t = G.t || 0;
     if (!c) { R.mode = 'list'; return true; }
     if (k === 'Escape') {
@@ -3106,7 +3107,7 @@
         }
         return true;
       }
-      keyText(c, 'code', k);
+      keyText(R, c, 'code', k, e);
       return true;
     }
     if (k === 'Enter') {
@@ -3122,7 +3123,7 @@
       return true;
     }
     if ((k === 'ArrowUp' || k === 'ArrowDown') && c.draft) { draftArrow(c, k); return true; }
-    keyText(c, 'text', k);
+    keyText(R, c, 'text', k, e);
     return true;
   }
   /* M on one of your own ships in the call list: a letter to her, without
@@ -3137,13 +3138,24 @@
     R.mode = 'compose';
     R.compose = { step: 'text', code: rec.reg || '', text: '', target: { ok: true, code: rec.reg || null, own: rec }, draft: null, direct: true };
   }
-  function key(G, k) {
+  function key(G, k, e) {
     var R = G && G.radio;
     if (!R) return true;
     R.note = null;
-    if (R.mode === 'call') return keyCall(G, k);
-    if (R.mode === 'compose') return keyCompose(G, k);
-    if (R.mode === 'letter') return keyLetter(G, k);
+    /* With Ctrl down, C and X are copy and cut to anybody's fingers, and on
+     * a letter they were "call her back" and "delete". So Ctrl+C on an open
+     * letter copies it, and no other Ctrl key does anything here. */
+    if (e && clip().chorded(e) && R.mode !== 'call' && R.mode !== 'compose') {
+      var L = R.mode === 'letter' ? letterById(G, R.letter) : null;
+      if (L && clip().chord(e) === 'copy') {
+        clip().put([L.from + (L.place ? ', ' + L.place : ''), L.subject].concat(L.body || []).join('\n'));
+        R.note = 'Letter copied. Ctrl+V in the notes (F5) or in a message puts it there';
+      }
+      return true;
+    }
+    if (R.mode === 'call') return keyCall(G, k, e);
+    if (R.mode === 'compose') return keyCompose(G, k, e);
+    if (R.mode === 'letter') return keyLetter(G, k, e);
     var rows;
     if (k === 'Tab') { R.tab = R.tab === 'inbox' ? 'calls' : 'inbox'; R.sel = 0; }
     else if (k === 'ArrowUp') R.sel = Math.max(0, R.sel - 1);
@@ -3165,7 +3177,7 @@
     list: '[Tab] inbox / call    [Enter] open    [Esc] leave',
     ship: '[Tab] inbox / call    [Enter] call    [M] write to her    [Esc] leave',
     inbox: '[Tab] inbox / call    [Enter] open    [X] delete    [Esc] leave',
-    letter: '[Enter] answer    [C] call back    [X] delete    [Esc] back',
+    letter: '[Enter] answer    [C] call back    [Ctrl+C] copy    [X] delete    [Esc] back',
     call: '[Enter] read it back, again to send    [Esc] hang up',
     mail: '[Enter] read it back, again to send    [Esc] leave: answers go to the inbox',
     unsure: '[Up/Down] pick a reading    [Enter] take it, or send as it stands    [Esc] edit',

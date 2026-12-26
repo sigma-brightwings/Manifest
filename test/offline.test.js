@@ -57,6 +57,11 @@ check('the letter writer reads one file, from the game\'s own folder',
   /base = new URL\('\.\.\/', import\.meta\.url\)/.test(writer) && /FILE = 'lang\/writer\/[\w.-]+'/.test(writer) &&
   !/\w+:\/\//.test(writer) && !/loadModelFromUrl|loadModelFromHF/.test(writer));
 check('no script writes text into the page as HTML', !sinks.length, sinks.join('; '));
+/* The game has a clipboard of its own (src/clipboard.js, 2026-12-25). The
+ * developer's panel may put its link on the computer's; nothing reads it. */
+var clips = files.filter(function (f) { return /navigator\s*\.\s*clipboard|execCommand|clipboardData/.test(read('src/' + f).replace(/\/\*[\s\S]*?\*\//g, '')); });
+check('no script but the developer\'s panel touches the computer\'s clipboard', String(clips) === 'devharness.js', clips.join(', '));
+check('and that one only writes to it', !/clipboard\s*\.\s*read/.test(read('src/devharness.js')));
 check('the reader model may not be downloaded', /env\.allowRemoteModels = false/.test(read('src/embedder.js')));
 
 /* ---- the desktop shell ---- */

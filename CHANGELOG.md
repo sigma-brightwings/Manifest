@@ -40,6 +40,195 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-25, the game's own copy and paste)
+
+Astra's design: a clipboard that belongs to the game, so that copy and paste
+work while the lock on outside access stays as it is.
+
+- **Copy, cut and paste** (`Ctrl`+`C`, `X`, `V`) in everything you can type in:
+  the F5 notes, pilot, ship and save names, a registration, a new career's
+  seed, messages and distress calls, the FTL radio and the designer.
+  (`src/clipboard.js`)
+- **The notes have a selection:** `Shift` with any key that moves the caret, a
+  drag with the mouse, a `Shift`+click, or `Ctrl`+`A`. **CUT**, **COPY** and
+  **PASTE** buttons sit over the page while you write.
+- **`Ctrl`+`Z` in the notes** puts back the last selection you cut, deleted or
+  typed over, because the page is kept as you type and a selection can be all
+  of it. Again takes it back out. It is one step, not a history.
+- **A one-line box has one selection, the whole line.** `Ctrl`+`A` and then
+  `Ctrl`+`V` puts a seed in place of the one already there. What is pasted goes
+  through the same check as what is typed, so a registration still only takes
+  letters and digits where they belong, and the box says how much did not fit.
+- **`Ctrl`+`C` on an open radio letter** copies the letter. `Ctrl`+`C` and
+  `Ctrl`+`X` there used to do what `C` and `X` do: call the sender back, and
+  delete the letter.
+- **It is not your computer's clipboard.** Text from another program can't be
+  pasted into the game, and text copied in the game can't be pasted outside it.
+  It lasts until the game is closed and is not saved, and it carries over when
+  another career is loaded.
+
+### Changed (2026-12-25, pasting into the notes)
+
+- `Ctrl`+`V` in the notes used to ask for the computer's clipboard. The desktop
+  game has refused that since the lock on outside access went in; the browser
+  version could be allowed it. Both use the game's own now.
+- A click in the notes puts the caret where you clicked. It usually went
+  to the top of the page instead, unless left `Alt` was held.
+- `Ctrl` with a letter in a save's name, a seed, a radio line or a plan's name
+  no longer types the letter.
+
+**Tests:** `test/clipboard.test.js` (story group), and more in
+`test/journal.test.js` and `test/offline.test.js`, which now holds that no part
+of the game a player runs touches the computer's clipboard.
+
+**Saves:** unaffected. Nothing new is stored.
+
+### Fixed (2026-12-25, a star seen through the cockpit filters)
+
+Astra decided the canopy's glare must not hide what a filter shows.
+
+- **Close to a star, every cockpit filter now shows the star.** The white haze
+  a bright star puts on the canopy was drawn over the filter, and near the
+  inner worlds it covered the star. It is off while a filter is on, and so are
+  the flash of a flare and the amber of a photochromic canopy, which recoloured
+  the picture. Plain sight has all three, as before.
+- **The filter's own glow is round the star, not on it.** Once the star is big
+  enough to have a face, its glow is a halo outside the edge, so spots, flares
+  and active regions show across the whole disc. A star too far off to be more
+  than a point still shines as one.
+
+**Saves:** nothing changes in them.
+
+### Added (2026-12-24, a test: the FTL radio as mail that writes back)
+
+Off by default. Astra's design: the FTL radio works as an email terminal, not
+a live radio. Even FTL is slow between the stars, so an answer takes from a few
+seconds to a minute or more, and it should not read like an old adventure
+game's parser.
+
+- Options has a new row, **FTL radio replies (test)**, with three settings:
+  live calls as they have been; mail with a delay; and the same mail with a
+  small language model writing the human part of it.
+- In mail, what you send crosses to them, is read, and the answer crosses
+  back: a quarter of a second a light year each way and a few seconds at the
+  desk. Inside your own system it is near instant (2 seconds), the next star
+  is about 10 seconds, right across the map over a minute. When the model is
+  writing to you from your own system, the screen says "writing back" until
+  the letter is done.
+  An arrow on the screen shows it going and coming back. Every answer is a
+  letter in the inbox, so you can leave the set, and a thread shows the last
+  few letters each way when you open it again. Letters by registration take
+  the same time while the test is on, not half a day.
+- It is the same rule as orders by mail in 1.9.1, so a better radio shortens
+  these waits too. An order to one of your ships goes out on her thread, is
+  carried out when it reaches her, and is always answered by the game.
+- With the model on, captains, a power's office and your own pilots answer
+  talk the game had no line for ("do you like flying alone?" used to be "I
+  did not catch your meaning"), and may add a sentence of their own under a
+  letter of facts. The game still composes every price, port, fee, refusal
+  and order and prints it word for word: the model is never given a fact to
+  say, and what it writes is checked and thrown away if it names a figure, a
+  promise or a person nobody knows. With no model, a slow one or a broken
+  one, the game's own lines go.
+- The model is Qwen3-1.7B (Apache 2.0), 1.1 GB, run on the CPU by llama.cpp
+  as WebAssembly (wllama, MIT). It is not in the package or the repo: `npm
+  run models:writer` fetches it for whoever wants to try. src/radiowriter.js,
+  src/writermodel.js, tools/fetch-writer.mjs, test/radiowriter.test.js.
+- The desktop shell asks Chromium for SharedArrayBuffer, so the model can use
+  more than one CPU thread.
+
+**Saves:** survive, both ways. A letter on its way is saved with its answer
+already in it.
+
+## 1.9.1 "Stellated Transmission" (2026-12-25)
+
+Astra named this release 1.9.1, not 1.9.0, because changes went in after
+the last build they tested. 1.9.0 was never tagged or published: the last
+build players got was 1.9.0-a, on Dec 22. So for a player updating from
+1.9.0-a, everything in this section is new, and so is everything in the
+1.9.0 section below it. The name is Astra's choice: a transmissions theme
+for the FTL radio work, with a nod to Starset's first album, kept on the
+star shapes the releases are named after.
+
+What is new since 1.9.0, in brief:
+
+- **The star view runs inside the game,** from the galaxy map, reading what
+  your ship has fitted. The page it used to open over the game, which froze
+  it, is gone.
+- **Field lines on a switch** (`Shift`+`V`: auto, on, off), also in 3D on the
+  orbit map. Every ship can see them; a fitted magnetometer adds range and
+  detail.
+- **Cockpit filters:** `Shift`+`` ` `` steps the glass through the star
+  view's filters, H-gamma among them.
+- **Controls:** `Shift`+`Y` folds and opens the wings of the four hulls that
+  have the hinges; every missile mount has a key and a mouse button; keys for
+  the heat sink, the decoy, the ECM jammer and a hung missile; a crew station
+  lets you work a turret by hand, or the science station if she carries
+  survey gear.
+- **Fleets:** every ship has a fleet room or a fleet console, and your other
+  ships take orders by FTL mail, come to me among them, with two better
+  radios to buy. More can be asked over the FTL radio.
+- **The Carrier is 275 m,** with one launch lift, her second M hull parked in
+  stowage and a command section; a port that lets her in now always has a bay
+  that takes her.
+- **Stations:** the rail carries a ship nose first, past a docked L ship, on
+  curves, with a carriage under her; `U` lets go at the top of the lift, and
+  the approach and the way out can be flown by hand to the green outline,
+  with `T` to be brought in. No door shuts on a ship on the rail. Doors carry
+  berth numbers in place of windows. Behind the shops are a reactor hall with
+  a fission pile, a data center with the station's administration console,
+  and a service way; nothing there can be sabotaged yet. Stations build about
+  three times faster than in 1.9.0.
+- **Fixes:** the slipspace tear is the old one, toned down; a cradle
+  station's cargo lift comes up to its hall and waits at the bottom when
+  empty; lifting off no longer jumps, and other ships wait clear of the pad
+  you are using; the radiation panel reads sensibly by a magnetar; the holes
+  beside the ramp are filled; the yellow line through the belly mouth is
+  gone; and the rest of Astra's 1.9.0 playtest fixes.
+- **Elsewhere:** the yard shows a hull from above and from the side, with
+  her size, before you buy her, and six fittings have models of their own;
+  the desktop game says so when Windows has put it on the slower graphics
+  chip; the browser and the desktop app refuse any connection to an outside
+  address.
+
+The full notes follow, as they were written. None of this release has been
+played on the Crawler yet.
+
+### Added (2026-12-25, flown in and out by hand, and nothing shuts on her)
+
+Astra's design: the approach and the way out can both be flown by hand, with
+the green outline as the place to land for the elevator to a deeper berth; and
+a rail that takes hold of the ship and moves her knows what she can hit.
+
+- A station you are cleared into leaves you to fly in. With a berth asked for,
+  or one press of T, it used to take the ship as soon as she was slow within a
+  few kilometres, so the outline was never reached. Now the port says she is
+  yours to fly in, the docking panel says what to land on, and T has them bring
+  you in. The autopilot, and a ship that turns up without a clearance, are
+  taken in as before.
+- Station doors no longer shut on a ship on the rail. On 161 of 874 rides
+  measured a leaf ran through her, for a second at most hulls and up to six at
+  the Capital, the Crawler and the Carrier; now none does. The ride itself is
+  no longer and stops where it did.
+  That holds while a long hull is still coming round on her stand after the
+  rail has stopped, as the Carrier does at 275 m.
+- A ship too long for the lock she is docked in (the Carrier at most stations,
+  the Capital and the Crawler at two) keeps the doors she is lying in open.
+- The inner gate a ride opened for you no longer shuts and opens again as you
+  dock.
+- She goes round the corners of the ride on a curve. All her speed used to
+  swing to the new direction in one frame, by up to 196 m/s; the most it now
+  changes in a frame is about 28 m/s, and the curves are kept clear of the
+  walls.
+- The track under her follows the same curves, and wears its yellow and black
+  stripes only where it ends. A curve is a dozen short lengths, and each of
+  them had stripes at both ends. (`src/berthrail.js`)
+- A station's walls are felt where they are drawn. Its frame leaned a little
+  with the shape of its orbit, which put them up to 21 m out at the rim of a
+  large one.
+
+**Saves:** nothing stored changes.
+
 ### Added (2026-12-25, a ship's profile on the sale card, and six fittings with models of their own)
 
 Astra asked for the outfitters' missing models, and for the yard to show what
@@ -151,7 +340,7 @@ shows where to land to be taken to a deeper berth.
 ### Security (2026-12-25, the game reaches nothing but its own files)
 
 Astra wants players to be able to trust what they run: the game takes
-nothing from outside its own files and nothing off the player's computer.
+nothing from outside its own files and sends nothing off the player's computer.
 A check of every shipped script found that already true. Now it is
 enforced as well.
 
@@ -288,8 +477,6 @@ way she is travelling, and her own thrusters are seen to turn her.
   it. It rides with the lift.
 - A long hull waits for the outer doors with her bow clear of them. She used
   to wait where a 25 m ship would, with the rest of her through the leaves.
-- Not fixed, and known: a Capital, Crawler or Carrier is longer than the lock
-  of some stations' heavy bays, and the doors close across her.
 
 **Saves:** nothing stored changes. A big hull docked in a berth she could not
 have been carried to stays there until she next leaves.
@@ -436,47 +623,6 @@ coming and going, the markets, the harbour master and the staff.
 
 Unaffected. The rooms are laid out from the port, and nothing about them is
 saved.
-
-### Added (2026-12-24, a test: the FTL radio as mail that writes back)
-
-Off by default. Astra's design: the FTL radio works as an email terminal, not
-a live radio. Even FTL is slow between the stars, so an answer takes from a few
-seconds to a minute or more, and it should not read like an old adventure
-game's parser.
-
-- Options has a new row, **FTL radio replies (test)**, with three settings:
-  live calls as they have been; mail with a delay; and the same mail with a
-  small language model writing the human part of it.
-- In mail, what you send crosses to them, is read, and the answer crosses
-  back: a quarter of a second a light year each way and a few seconds at the
-  desk. Inside your own system it is near instant (2 seconds), the next star
-  is about 10 seconds, right across the map over a minute. When the model is
-  writing to you from your own system, the screen says "writing back" until
-  the letter is done.
-  An arrow on the screen shows it going and coming back. Every answer is a
-  letter in the inbox, so you can leave the set, and a thread shows the last
-  few letters each way when you open it again. Letters by registration take
-  the same time while the test is on, not half a day.
-- It is the same rule as orders by mail, above, so a better radio shortens
-  these waits too. An order to one of your ships goes out on her thread, is
-  carried out when it reaches her, and is always answered by the game.
-- With the model on, captains, a power's office and your own pilots answer
-  talk the game had no line for ("do you like flying alone?" used to be "I
-  did not catch your meaning"), and may add a sentence of their own under a
-  letter of facts. The game still composes every price, port, fee, refusal
-  and order and prints it word for word: the model is never given a fact to
-  say, and what it writes is checked and thrown away if it names a figure, a
-  promise or a person nobody knows. With no model, a slow one or a broken
-  one, the game's own lines go.
-- The model is Qwen3-1.7B (Apache 2.0), 1.1 GB, run on the CPU by llama.cpp
-  as WebAssembly (wllama, MIT). It is not in the package or the repo: `npm
-  run models:writer` fetches it for whoever wants to try. src/radiowriter.js,
-  src/writermodel.js, tools/fetch-writer.mjs, test/radiowriter.test.js.
-- The desktop shell asks Chromium for SharedArrayBuffer, so the model can use
-  more than one CPU thread.
-
-**Saves:** survive, both ways. A letter on its way is saved with its answer
-already in it.
 
 ### Added (2026-12-24, you fold her wings)
 
