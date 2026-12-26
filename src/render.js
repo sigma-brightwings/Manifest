@@ -4600,10 +4600,11 @@
     orbital: 'orbital', highport: 'highport', refinery: 'refinery',
     shipyard: 'shipyard', agri: 'agri', mining: 'mining',
     reprocessing: 'reprocessing', milfuel: 'milfuel', fab: 'fab',
-    /* The four works (2026-12-26) wear buildings we have until each has its
-     * own: the mine's sheds, the reprocessor's tanks, the shipyard and the
-     * fuel factory's yard. The boards outside say which is which. */
-    foundry: 'mining', powdermill: 'reprocessing', partsworks: 'shipyard', arsenal: 'milfuel',
+    /* The four works (2026-12-26) wear the ordinary stations until each has
+     * a building of its own, and the boards outside say which is which. Not
+     * the yard or the refinery: those are how you know a yard or a refinery
+     * from across a system. */
+    foundry: 'mining', powdermill: 'reprocessing', partsworks: 'orbital', arsenal: 'orbital',
     /* A fleet carrier is not architecture, it is a SHIP that stopped — so
      * the mesh under this key is the carrier hull out of the SHIP library,
      * folded in by stationMeshes, with a procedural carrier as the

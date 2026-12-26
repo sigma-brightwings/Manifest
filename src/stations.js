@@ -782,6 +782,7 @@
     var fp = null;
     try { fp = Eco && Eco.price ? Eco.price(port, 'fissile', t) : null; } catch (e) { fp = null; }
     var fisBase = Eco && Eco.BY_ID && Eco.BY_ID.fissile ? Eco.BY_ID.fissile.base : 980;
+    var was = st.books;
     st.books = {
       trade: gross,
       visits: visits,
@@ -789,7 +790,10 @@
       fuelPrice: (fp && fp.buy) || fisBase,
       at: t
     };
-    noteWorks(st, port, t);
+    noteWorks(st, port, null);
+    /* The last shortage seen stands until a week is settled with her system
+     * at hand: her books are taken afresh every time it is handed out. */
+    if (was && was.slowed) { st.books.slowed = was.slowed; st.books.shortOf = was.shortOf; }
     if (st.tank === undefined) {
       st.tank = st.books.burn * 7 * OPEN_TANK_WEEKS + ((st.stock && st.stock.fissile) || 0);
       if (st.stock) delete st.stock.fissile;
@@ -809,6 +813,7 @@
     var own = null;
     for (var role in (m.worksBy || {})) { own = own || {}; own[role] = m.worksBy[role] * (1 - ownShare()) / ownShare(); }
     if (own) b.works = own; else delete b.works;
+    if (t === null) return;                 // opening day: what she can do, before anything has run short
     var slow = 0, lost = 0, all = 0;
     for (var cid in m.rows) {
       var c = Eco.BY_ID[cid], r = m.rows[cid];
@@ -1194,7 +1199,7 @@
     });
     var nm = typeName(st, t);
     portsOf(sys, st).forEach(function (q) { if (q.market) q.market.roleName = nm; });
-    if (added && st.books) { st.books.trade = grossOf(p); noteWorks(st, p, t); }
+    if (added && st.books) { st.books.trade = grossOf(p); noteWorks(st, p, null); }
   }
   function sellStock(st, port, t) {
     var Eco = global.Economy;

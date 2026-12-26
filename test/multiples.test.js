@@ -34,7 +34,10 @@ function check(n, c, d) {
 var g = Galaxy.build('kawartha');
 var stars = g.stars.filter(function (s) { return s.factionId; }).slice(0, 120);
 function optsFor(st, extra) {
-  var o = { faction: g.factionById[st.factionId], allFactions: g.factions };
+  /* The four works (2026-12-26) are built last and pick their places from
+   * whatever worlds there are, companions' among them; works.test.js holds
+   * them, so they are left out of both sides here. */
+  var o = { faction: g.factionById[st.factionId], allFactions: g.factions, noWorks: true };
   for (var k in (extra || {})) o[k] = extra[k];
   return o;
 }

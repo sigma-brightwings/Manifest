@@ -40,6 +40,62 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-26, the four works, and wars that use things up)
+
+Astra: complex and single use parts have to come from somewhere, most late-game
+players will want to own the whole chain, "especially if they're fighting in a
+war", and wars should use up what ships, stations and fuel are made of, so that
+it becomes necessary to cut off an enemy's key resources.
+
+- **Three goods.** Rocket motors, ship parts and munitions, each priced at 2.2
+  times what goes into it. Mines buy motors, yards and big ports buy parts,
+  carriers and licensed factories buy munitions.
+- **Four works.** A foundry on the ground beside an airless world's mine turns
+  ore into alloys. A powder mill, over a world with no other port, turns
+  chemicals and alloys into motors. A parts works, over the shipyard's world,
+  turns alloys, rare metals and microchips into ship parts. An arsenal, where
+  the garrison is, turns motors, alloys and microchips into munitions. Three
+  systems in four have at least one (`tools/measure-works.cjs`). They wear
+  ordinary station buildings for now; the boards outside say what they are.
+- **Your own.** Four new station crates found one from a Crawler, or add its
+  line to a station you have. A foundry has to be on the ground, a powder mill
+  has to have its world to itself, and an arsenal wants a real licence. Half
+  the line sells to her market and pays you by the week. The other half is
+  yours: fill her bins from your hold, come back, take what it made, free.
+- **Missile crates.** A tonne of munitions, opened at a shipyard's counter,
+  fills a rack of Hawks or Starlings, or your decoys and heat sinks. The radar
+  seekers take two tonnes a rack.
+- **Wars use things up.** While two empires fight, every port in both is
+  short of alloys, ship parts, munitions, motors, fissiles, microchips and fuel,
+  and pays more for them. Over the contested star munitions pay about 1.9
+  times the usual and alloys 1.6; near home about 1.5 and 1.35
+  (`tools/measure-warfront.cjs`). It takes ninety days to wear off afterwards.
+- **Cutting them off.** Each side is shortest of one thing, shown on the
+  market screen and the star chart. Selling a side what it needs helps its
+  odds. Buying out its shelves, or stopping a ship bound for its ports, hurts
+  them. One pilot can move a war's odds by 12 points at most, which is the
+  limit wars already had.
+
+### Changed (2026-12-26)
+
+- **A factory you own answers to shortages** as everybody else's has since the
+  microchips: short of chips, or of motors at an arsenal, she earns less that
+  week, and the station page says what she is short of.
+- **A freighter you rob or destroy leaves her port short.** Buying her cargo
+  already did and shooting her did not.
+
+### Fixed (2026-12-26)
+
+- A second trade fitted to a station of yours while she was open could leave
+  its new shelves with no size at all, so nothing on them had a price.
+
+### Saves (2026-12-26)
+
+- An existing career loads. New stations appear in some systems. No station,
+  ship, timetable or patrol that was there moves. Prices shift a little where
+  a works' ships now call, as they did for the microchip fabs. If an empire
+  you trade in is at war, its prices will have changed a good deal.
+
 ### Added (2026-12-26, the launcher: the version, and which graphics card)
 
 Astra asked for the developer's launcher to show the game's version and to have

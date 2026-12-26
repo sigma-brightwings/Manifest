@@ -1074,6 +1074,9 @@
         if (r.cls === 'shuttle' && r.local && a && a.score >= SHUTTLE_SEATS_FROM && !r.souls) {
           r.souls = Math.max(2, Math.round(SHUTTLE_SEATS * a.score));
         }
+        /* The seats were filled before this port was built (fillLinerSeats), and
+         * a liner with nobody aboard is not one. */
+        if (r.cls === 'liner' && !r.souls) r.souls = Math.max(12, Math.round(r.size * SOULS_PER_SIZE));
       });
     });
   }
