@@ -40,6 +40,20 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-26, inside the microchip fab: whose it is, and how it sounds)
+
+The fifth step of the fab's interior.
+
+- **A fab is painted like the port it belongs to:** pale and blue for the Navy,
+  near black with gold for the Syndicate, rust for pirates. The workrooms keep
+  half of their own colour, which says what each is for, and the exposing rooms
+  stay amber everywhere, because the wafers cannot see amber.
+- **Every room has its own sound,** the way the rest of the station does: a
+  rush of air in the shower, the chillers' rumble, the etchers' hum, and near
+  silence where the crystals grow.
+- **Tests:** `test/fabfloor.test.js`.
+- **Saves:** unaffected.
+
 ### Added (2026-12-26, inside the microchip fab: the people and the work)
 
 The fourth step of the fab's interior: it is a place that is running.
