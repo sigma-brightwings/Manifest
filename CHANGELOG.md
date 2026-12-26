@@ -40,6 +40,26 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-26, inside the microchip fab: the people and the work)
+
+The fourth step of the fab's interior: it is a place that is running.
+
+- **Its people** hold on at their machines and float between them, head first
+  along the trunk, each on their own side of the line. You can talk to them.
+  Four at a small fab, six at a large one.
+- **Wafers go about in pods** on a line along the head of the trunk.
+- **The goods lift is the real one.** Through a barred hatch in the packing room
+  you see the car loaded, and see it go, at the moment a ship in the shaft sees
+  it leave. A sign by the hatch says how far down it is.
+- **The control room's board and console** show how full the station's own
+  shelves are of chips and of the metals, chemicals and water it makes them
+  from. It is a way to see what a fab is short of.
+- **Fixed on the way:** looking down while you float no longer shows your legs
+  through a floor that is closer than they are long.
+- **Tests:** `test/fabfloor.test.js` follows every way between two places of work
+  at all three sizes, and half an hour of everybody's shift.
+- **Saves:** unaffected.
+
 ### Added (2026-12-26, inside the microchip fab: its rooms)
 
 The third step of the fab's interior: the rooms where chips are made, off the
