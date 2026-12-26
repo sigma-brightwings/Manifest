@@ -139,6 +139,12 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
  * the GPU process is launched during startup and reads switches then. */
 app.commandLine.appendSwitch('force_high_performance_gpu');
 
+/* SharedArrayBuffer, so that the radio's letter writer (src/writermodel.js,
+ * 2026-12-24, a test, off by default) can use more than one CPU thread. The
+ * other way to have it is to make game:// cross-origin isolated, which
+ * would put a condition on everything the page ever loads. */
+app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer');
+
 /* Must run before app ready: this is what makes `game://` a real origin
  * (secure, same-origin, storage-bearing) rather than an opaque one. */
 protocol.registerSchemesAsPrivileged([{

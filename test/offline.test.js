@@ -47,7 +47,15 @@ files.forEach(function (f) {
   });
 });
 check('no script opens a socket, a beacon or a peer connection', !outs.length, outs.join('; '));
-check('only the station loader asks for files', String(askers) === 'ports.js', askers.join(', '));
+/* writermodel.js (the radio's letter writer, a test, off by default) reads its
+ * weights as a file. It may, on one condition: the only address in it is the
+ * game's own folder. */
+check('only the station loader and the letter writer ask for files', String(askers) === 'ports.js,writermodel.js', askers.join(', '));
+var writer = read('src/writermodel.js').replace(/\/\*[\s\S]*?\*\//g, '');
+check('the letter writer reads one file, from the game\'s own folder',
+  (writer.match(/\bfetch\s*\(/g) || []).length === 1 && /fetch\(new URL\(FILE, base\)\)/.test(writer) &&
+  /base = new URL\('\.\.\/', import\.meta\.url\)/.test(writer) && /FILE = 'lang\/writer\/[\w.-]+'/.test(writer) &&
+  !/\w+:\/\//.test(writer) && !/loadModelFromUrl|loadModelFromHF/.test(writer));
 check('no script writes text into the page as HTML', !sinks.length, sinks.join('; '));
 /* The game has a clipboard of its own (src/clipboard.js, 2026-12-25). The
  * developer's panel may put its link on the computer's; nothing reads it. */

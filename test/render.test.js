@@ -7357,7 +7357,10 @@ console.log('--- options ---');
                            /* And G.renderAuto (2026-12-22): Auto is the
                             * render scale row's fourth choice, and from 50%
                             * it leaves renderScale where it is. */
-                           G.renderAuto]);
+                           G.renderAuto,
+                           /* And G.radioReplies (2026-12-24): how the FTL
+                            * radio answers, a test. */
+                           G.radioReplies]);
   }
   /* THE PAUSE MENU IS NOT A FIXED LIST (fixed 2026-11-14). This used to
    * press Escape and exactly three ArrowDowns, Options being the fourth

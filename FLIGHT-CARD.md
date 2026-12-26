@@ -648,6 +648,23 @@ lasers, the dock clunk — and unmutes on your first keypress.
   - **What it costs.** A relay is 60 cr here, 120 cr plus 12 cr a light
     year elsewhere (at most 480), and 40 cr each price you ask. Your own
     ships, captains, the offices, the Syndicate and letters are free.
+  - **Replies as mail (2026-12-24, a test, off by default).** `Esc`, Options,
+    **FTL radio replies (test)**: *Live calls* is how it has been. *Mail,
+    with a delay* sends what you type across to them and the answer comes
+    back as a letter: a couple of seconds inside your own system, about 10
+    seconds for the next star, 40 for a middling one, over a minute right
+    across the map. A quicker radio shortens all of it. *Mail, written by a
+    small model* is the same, and captains, offices and your own pilots
+    answer talk the game has no line for, and add a word of their own under
+    the facts. Orders to your ships work as above, and are answered in the
+    game's own words. A letter still being written is held for up to 45
+    seconds; in your own system the screen says *writing back* meanwhile.
+    The second Tab page is then **WRITE TO**, an arrow on the screen shows a letter going ▶ and its answer coming back ◀, and
+    **Esc** leaves without losing anything: every answer is in the inbox.
+    The model needs `npm run models:writer` once (1.1 GB). The footer says
+    who is writing, and if it is the game's own lines, why. Least tested:
+    how fast the model is on the Crawler, and whether frames suffer while
+    it writes.
   - **Knowing it is waiting.** A lamp on the right of the screen (bottom
     right in flight, top right on foot aboard): amber while letters or a
     call wait, red and blinking with the seconds left while a call rings.

@@ -38,6 +38,7 @@
     "test:story": "node tools/run-tests.js story",
     "test:design": "node tools/run-tests.js design",
     "models": "node tools/fetch-models.mjs",
+    "models:writer": "node tools/fetch-writer.mjs",
     "bench:reader": "node tools/bench-reader.mjs",
     "dist": "npm run icon && npm run models && electron-builder --win --linux",
     "dist:win": "npm run icon && npm run models && electron-builder --win",
@@ -45,6 +46,7 @@
   },
   "devDependencies": {
     "@huggingface/transformers": "^3.8.1",
+    "@wllama/wllama": "^4.1.0",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0"
   },

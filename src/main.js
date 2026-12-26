@@ -3149,7 +3149,7 @@
     y += 26;
     var onTab = v.mode === 'letter' ? 'inbox' : v.mode === 'list' ? v.tab : 'calls';
     var tabs = [{ id: 'inbox', t: 'INBOX' + (v.inbox.unread ? '  ' + v.inbox.unread + ' unread' : '') },
-                { id: 'calls', t: 'CALLS' }];
+                { id: 'calls', t: v.mail ? 'WRITE TO' : 'CALLS' }];
     var tx = x0;
     ctx.font = RADIO_BOLD;
     tabs.forEach(function (tb) {
@@ -3173,7 +3173,7 @@
       ctx.font = RADIO_BOLD;
       ctx.fillStyle = lit ? '#ff8a76' : '#ffb0a6';
       var rl = 'INCOMING CALL  ·  ' + ring.from + (ring.where ? ' ' + ring.where : '') + '  ·  ' + Math.ceil(ring.left) + ' s' +
-               (v.mode === 'list' && v.tab === 'calls' ? '  —  Enter on its row picks up' : '  —  it is the first row of CALLS');
+               (v.mode === 'list' && v.tab === 'calls' ? '  —  Enter on its row picks up' : '  —  it is the first row of ' + (v.mail ? 'WRITE TO' : 'CALLS'));
       ctx.fillText(clipText(rl, Math.floor(tw / (ctx.measureText('M').width || 7.2))), x0, y + 15);
       y += 22;
     }
@@ -3282,6 +3282,12 @@
         if (l.readAs) radioPush(ctx, script, 'read as: ' + l.readAs, '#5f8a68', false, 40, tw);
       } else if (l.who === 'set') radioPush(ctx, script, '— ' + l.text, '#7e93b3', false, 0, tw);
       else radioPush(ctx, script, l.text, '#cfe0f5', false, 0, tw);
+    });
+    /* Mail mode: what is crossing, drawn as an arrow going there or coming
+     * back. The last three; more than that is a pilot leaning on Enter. */
+    (c.transit || []).slice(-3).forEach(function (m) {
+      ctx.font = RADIO_FONT;
+      tail.push({ t: clipText(m.text, Math.floor(tw / (ctx.measureText('M').width || 7.2))), c: m.leg === 'back' || m.leg === 'held' ? '#7dffb0' : '#9fb6d4', b: false, x: 0 });
     });
     if (!c.over) {
       if (c.hints && c.hints.length) radioPush(ctx, tail, 'try: ' + c.hints.join('  ·  '), '#6f84a3', false, 0, tw);
@@ -30183,6 +30189,14 @@
         get: function () { return G.glassGlow || 0; },
         set: function (i) { G.glassGlow = i; applyGlassGlow(); } },
 
+      /* MAIL MODE (radio.js, 2026-12-24): a test for Astra to judge, so it
+       * is off until somebody turns it on, and the delay can be had without
+       * the model. */
+      { kind: 'choice', label: 'FTL radio replies (test)', key: '',
+        options: ['Live calls, answered at once', 'Mail, with a delay', 'Mail, written by a small model'],
+        get: function () { return G.radioReplies || 0; },
+        set: function (i) { setRadioReplies(i); } },
+
       { kind: 'head', label: 'FLIGHT' },
       { kind: 'toggle', label: 'Flight assist', key: 'Shift+/',
         get: function () { return G.assist; },
@@ -30226,6 +30240,19 @@
   function integratedGpu() {
     var a = global.GLWorld && global.GLWorld.adapter;
     return !!a && /intel|uhd graphics|iris|hd graphics/i.test(a) && !/arc\b/i.test(a);
+  }
+
+  /* This machine's, not the career's: the model is on this disk or it is not. */
+  var REPLIES_KEY = 'psg1|radioReplies';
+  function setRadioReplies(i) {
+    G.radioReplies = i === 1 || i === 2 ? i : 0;
+    if (global.Radio && global.Radio.setReplies) global.Radio.setReplies(G.radioReplies);
+    try { localStorage.setItem(REPLIES_KEY, String(G.radioReplies)); } catch (e) {}
+  }
+  function loadRadioReplies() {
+    var v = 0;
+    try { v = parseInt(localStorage.getItem(REPLIES_KEY), 10) || 0; } catch (e) {}
+    if (v) setRadioReplies(v);
   }
 
   /* See the note on GLASS_GLOW in render.js for what this costs. */
@@ -31137,6 +31164,18 @@
       ['', 'a fugitive pays 1.2x; an ordinary bounty costs 1.6x in fees'],
       ['', 'a quote lasts a minute, then hail again'],
       ['', ''],
+      ['THE FTL RADIO  (its own room aboard: get up with O, E at the set)', ''],
+      ['Tab', 'inbox, or who you can call'],
+      ['Enter', 'open the line; in a call, read back what you typed, then send'],
+      ['M', 'on one of your own ships in the call list: write to her'],
+      ['', 'orders by letter or by call: come to me, make for a port, stand down, hold'],
+      ['', 'to another star an order takes seconds to arrive; a Fleet FTL set or a'],
+      ['', 'Command FTL array (a shipyard, UTILITY) is quicker'],
+      ['', 'Options has a test, "FTL radio replies": mail that takes seconds'],
+      ['', 'to a minute to be answered, more the further off they are, and'],
+      ['', 'a small model that writes back. Answers land in the inbox, so'],
+      ['', 'you can leave the set. Fees, prices and orders are the game\'s'],
+      ['', ''],
       ['DOCKING', ''],
       ['F4 then Enter', 'hail the selected port and ask for docking clearance'],
       ['', 'every port expects to be asked — orbital docks and surface pads'],
@@ -31246,13 +31285,6 @@
       ['', 'and less of its wind pushes you (Shift+5 balances)'],
       ['turn nose to the star', 'a storm\'s wind pushes a quarter as hard as beam-on;'],
       ['', 'the INTO THE WIND arrow on the HUD points the way'],
-      ['', ''],
-      ['THE FTL RADIO', ''],
-      ['E', 'at the set in your radio room: letters, and calls to any star'],
-      ['M', 'on one of your own ships in the call list: write to her'],
-      ['', 'orders by letter or by call: come to me, make for a port, stand down, hold'],
-      ['', 'to another star an order takes seconds to arrive; a Fleet FTL set or a'],
-      ['', 'Command FTL array (a shipyard, UTILITY) is quicker'],
       ['', ''],
       ['TYPING  (the F5 notes, names, seeds, messages, the radio)', ''],
       ['Ctrl + C, X, V', 'copy, cut, paste: the game\'s own, apart from the computer\'s'],
@@ -31579,6 +31611,7 @@
     /* Settings before the world: they are this machine's, not this career's,
      * so they apply whichever seed boots and whether or not a save exists. */
     applyPrefs();
+    loadRadioReplies();
 
     /* ?start=showcase (start.js SHOWCASE): its own seed, and no save read
      * or written — see there. */
