@@ -40,6 +40,30 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-25, a navy yard is big enough for the Carrier)
+
+Astra's decision: make the smallest navy yard bigger, so that the Carrier does
+not touch its doorway.
+
+- **No navy yard is under 1.65 km in radius.** They were dealt from 1.26 km up,
+  and under about 1.6 the Carrier, at 275 m, was in the metal for up to 8 s of
+  the way in. She now has 2 m or more to spare all round, at all three sizes of
+  navy yard, in and out. About one navy yard in seven was smaller than this.
+- Every other station, and every larger yard, is the size it was, and nothing
+  else in a seed moves. The Syndicate's yards are the size they were; the
+  Carrier still touches the walls of those under about 1.7 km.
+
+**Tests:** `test/navyyard.test.js`, in the berths group. `test/universe-pin.test.js`
+lists a yard grown this way and passes it only if nothing else about it moved.
+
+**Saves:** a career docked at one of these yards is still in her berth. The
+yard is up to 390 m bigger on every side, so a ship saved floating close beside
+one, and anyone adrift there, is put back at the same place by the bigger yard,
+that much further out, with the same speed against it. Without that a ship saved
+near its wall could load inside it. A save now notes which least size it was
+made with (`navyYardMin`), so nobody is moved twice; older saves load as
+before.
+
 ### Changed (2026-12-25, a ship flies herself through a station)
 
 Astra's design: a ship follows her way through a station on her own autopilot,
