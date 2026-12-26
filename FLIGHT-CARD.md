@@ -302,6 +302,14 @@ takes hold of her before she is on the deck, and that goes for an auto-dock you 
 interrupted too. **`T` while the port is bringing her in** stops her and gives her to
 you, any time until she is down on the outline; after that it tells you it is too late.
 
+**Burn gently in there.** Inside a station in orbit, doorways included, a meter over
+the crosshair shows how hard you are burning against the limit: 5 m/s², about half a g.
+Over it for half a second and the station tells you to ease off; three seconds more and
+it fines you, 250 cr the first time and twice as much each time after, up to 2,000,
+until you have gone 30 days clean with that faction. From the second it costs a point of
+standing too. What you cannot pay is worked off, and no door shuts on you for it. Braking
+never counts, however hard, and neither does the rail, an autopilot or the flight assist.
+
 **11b'. Land on a sea platform.** On an ocean world (and on a few twilight worlds
 whose living band is all water) the port is a rig on the open sea: a hub with the
 bar in it, and eight pads round it on their own pontoons, each under a dome and

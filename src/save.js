@@ -544,6 +544,9 @@
          and NO version bump: an old career loads with none recorded, which is
          the right answer for a pilot who has never done it. */
       queueJumps: G.queueJumps || {},
+      /* Fines for burning hard inside a station, per faction: how many and
+       * when the last was (stationburn.js). Additive: an older save has none. */
+      hotBurns: G.hotBurns || {},
       /* A witness who is mid-transmission when you save is still
        * mid-transmission when you load. Additive: an older save has no
        * field and comes back with nobody talking, which is the correct
@@ -816,7 +819,7 @@
     ['surveys', 'claims', 'extracted', 'licences', 'marks', 'markCredited', 'suspended', 'patron',
      'powers', 'milsats', 'digs', 'people', 'tithe', 'turncoats', 'workoff', 'onTheTake', 'sabotage',
      'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'heardLore', 'handsTaken', 'deadPanels', 'npcDrones', 'protectionSeen',
-     'queueJumps', 'troublemaker', 'corruptionShift', 'corruptionLog', 'warsHeard'].forEach(function (k) { G[k] = {}; });
+     'queueJumps', 'hotBurns', 'troublemaker', 'corruptionShift', 'corruptionLog', 'warsHeard'].forEach(function (k) { G[k] = {}; });
     G.warDeeds = [];
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
     /* And the pass a pip was in the middle of (claims.js resetPips). */
@@ -1132,6 +1135,7 @@
     G.protectionSeen = data.protectionSeen || {};
     G.start = (data.start && typeof data.start === 'object') ? data.start : null;
     G.queueJumps = data.queueJumps || {};
+    G.hotBurns = data.hotBurns && typeof data.hotBurns === 'object' ? data.hotBurns : {};
     G.pendingReport = data.pendingReport || null;
     G.distress = data.distress || [];
     G.expelled = data.expelled || null;

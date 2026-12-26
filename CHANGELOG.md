@@ -290,6 +290,25 @@ of the game a player runs touches the computer's clipboard.
 
 **Saves:** unaffected. Nothing new is stored.
 
+### Added (2026-12-25, a limit on burning inside a station)
+
+- **A limit on how hard you burn inside a station.** Inside a station in orbit,
+  doorways included, a pilot flying by hand is held to 5 m/s² (about half a g),
+  because a fusion drive opened up in a sealed bay fills it with plasma and
+  radiation. A meter over the crosshair shows your burn against the limit. Go over
+  it for half a second and the station tells you to ease off; three seconds more
+  and it fines you: 250 cr, doubling with each repeat up to 2,000, and back to 250
+  after 30 clean days with that faction. From the second fine it also costs a point
+  of standing. What you cannot pay is worked off, so it never shuts a door on you.
+  - Never counted: braking, however hard; the rail, the lifts, an autopilot or the
+    flight assist; a shove from something else; a burn with your life support
+    failing or within half a minute of being hit.
+  - Ground ports are not covered. Your own stations warn you and do not fine you.
+  - All of its numbers are in `RULE`, at the top of `src/stationburn.js`.
+
+**Saves:** existing careers carry on. Fines for this are kept in a new field, and
+an older save has none.
+
 ### Fixed (2026-12-25, a star seen through the cockpit filters)
 
 Astra decided the canopy's glare must not hide what a filter shows.

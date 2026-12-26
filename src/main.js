@@ -9692,6 +9692,8 @@
     return !!(k['w'] || k['s'] || k['a'] || k['d'] || k['r'] || k['f'] || k['q'] || k['e']);
   }
 
+  var BURN_EXCUSED_MS = 30000;     // a hit this recent, and a hard burn is running for it
+
   function applyControls(dtReal) {
     var fr = orbitalFrame();
     var acc = V.zero();
@@ -9711,6 +9713,10 @@
      * every autopilot instantly concluded the pilot had grabbed the
      * controls and handed back. Auto-dock stopped docking entirely. */
     var manual = V.len(acc);
+    /* The same line, as a vector, for the station's rule on burning inside it
+     * (stationburn.js). A held throttle is the pilot's burn and belongs above
+     * here; anything the computer adds belongs below. */
+    var pilotBurn = acc;
 
     /* Auto-dock flies the ship the same way you do — by commanding thrust —
      * so it goes here, and any manual input on the burn keys takes it back.
@@ -9798,6 +9804,14 @@
     if (G.ship.arrival && Sim.arrivalActive && Sim.arrivalActive(G.ship)) {
       acc = V.zero();
       active = {};
+      pilotBurn = acc;
+    }
+
+    /* HOW HARD SHE MAY BURN IN HERE. A dry tank burns nothing, whatever the
+     * key says; and being shot at in a bay excuses getting out of it. */
+    if (global.StationBurn && StationBurn.step && !G.paused) {
+      StationBurn.step(G, G.ship.thrusterFuel > 0 ? pilotBurn : null, dtReal, HOOKS,
+                       { excused: G.hitAt > 0 && performance.now() - G.hitAt < BURN_EXCUSED_MS });
     }
 
     G.ship.thrust = acc;
@@ -27919,6 +27933,8 @@
       ctx.restore();
     }
 
+    drawStationBurn(ctx, w, h);
+
     /* --- the mining laser cannon's capacitors (2026-10-18) ---
      * A red bar draining over the three seconds, beside the crosshair, for
      * as long as any cannon is still hot. The same number the hull mount
@@ -29343,6 +29359,33 @@
     ctx.fillRect(bx, by + 58, 148, 6);
     ctx.fillStyle = '#7dfaff';
     ctx.fillRect(bx, by + 58, 148 * Math.min(1, G.ship.throttle || 0), 6);
+    ctx.restore();
+  }
+
+  /* THE BURN METER, while she is flown by hand inside a station
+   * (stationburn.js): what the pilot is burning at against what the station
+   * allows, there before anything goes wrong so that the limit is not news
+   * when the station speaks. Over it, the arrow points the way the throttle
+   * has to go and the seconds left run down. Above the crosshair: under it are
+   * the capacitors, the grav-drive and, on a short screen, the message. */
+  function drawStationBurn(ctx, w, h) {
+    var m = flying() && !G.walk && global.StationBurn && StationBurn.readout ? StationBurn.readout(G) : null;
+    if (!m) return;
+    var bw = 220, x = w / 2 - bw / 2, y = h / 2 - 96;
+    var ink = m.level === 2 ? '#ff7a5a' : m.level === 1 ? '#ffc46b' : 'rgba(150,215,240,0.8)';
+    ctx.save();
+    ctx.font = (m.level === 2 ? 'bold 14px' : 'bold 11px') + ' ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = ink;
+    ctx.fillText(m.text, w / 2, y - 7);
+    /* The limit is the tick four fifths of the way along, so that going over
+     * it is something the bar can show. */
+    ctx.fillStyle = 'rgba(120,160,220,0.22)';
+    ctx.fillRect(x, y, bw, 5);
+    ctx.fillStyle = ink;
+    ctx.fillRect(x, y, bw * Math.min(1, m.frac * 0.8), 5);
+    ctx.fillStyle = '#e6f0ff';
+    ctx.fillRect(x + bw * 0.8 - 1, y - 3, 2, 11);
     ctx.restore();
   }
 
@@ -31130,6 +31173,9 @@
       ['', 'so watch thrust against gravity on the SHIP page.'],
       ['arrows / Q E', 'pitch and yaw  ·  roll'],
       ['hold Shift', 'fine thrust, 8% — use it for the last few metres'],
+      ['', 'inside a station keep your burn under the limit on the meter:'],
+      ['', 'over it you are told, and fined if you do not ease off.'],
+      ['', 'braking never counts, however hard'],
       ['', ''],
       ['THE LAW  (F4 — police channels are marked * at the top of the list)', ''],
       ['Enter', 'hail a police channel: what you owe, and your standing'],
