@@ -159,6 +159,10 @@ word for it. From least to most effort:
 - The desktop app keeps its saves, settings and a crash log in its own
   folder on your computer, and sends none of it anywhere. The game inside
   it runs in the same kind of sandbox as a web page.
+- Playing it never reads or writes your computer's clipboard. Copy and
+  paste inside the game use a clipboard of its own, which is gone when you
+  close it. (The developer's panel can copy a link to itself out. It never
+  reads.)
 - A save file is read as data and never run as code. Even so, only import
   saves from people you trust.
 
