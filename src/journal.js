@@ -17,11 +17,15 @@
  *              page can never disagree with what a captain will say to
  *              your face.
  *
- * The notepad's editing is here too, as pure functions of {text, caret},
- * so it can be tested without a screen: screens.js draws it and routes
- * keys to it. */
+ * The notepad's editing is here too, as pure functions of {text, caret,
+ * anchor}, so it can be tested without a screen: screens.js draws it and
+ * routes keys to it. */
 (function (global) {
   'use strict';
+
+  /* The game's own clipboard: only its reading of a key press is used here.
+   * What goes on it and comes off it is the caller's (screens.js). */
+  var Clip = global.GameClip || (typeof require !== 'undefined' ? require('./clipboard.js') : null);
 
   var MAX = 300;            // log entries kept; the oldest go first
   var NOTES_MAX = 20000;    // characters in the notepad
@@ -255,22 +259,54 @@
     return c;
   }
 
+  /* THE SELECTION (2026-12-25): from `anchor`, where it was started, to the
+   * caret, whichever way round they are. No anchor, or the two in one place,
+   * is no selection. Clamped here and not where it is kept, because the text
+   * can be changed under it (another career loaded). */
+  function selection(st) {
+    if (st.anchor === null || st.anchor === undefined) return null;
+    var n = st.text.length;
+    var a = Math.max(0, Math.min(n, st.anchor | 0)), c = Math.max(0, Math.min(n, st.caret | 0));
+    return a === c ? null : { from: Math.min(a, c), to: Math.max(a, c) };
+  }
+  function selected(st) {
+    var s = selection(st);
+    return s ? st.text.slice(s.from, s.to) : '';
+  }
+  function removeSelection(st) {
+    var s = selection(st);
+    st.anchor = null;
+    if (!s) return false;
+    st.text = st.text.slice(0, s.from) + st.text.slice(s.to);
+    st.caret = s.from;
+    return true;
+  }
+
+  /* Over a selection it takes the selection's place, as everywhere. */
   function insert(st, s) {
     s = String(s || '').replace(/\r\n?/g, '\n').replace(/\t/g, '  ');
+    if (!s) return false;
+    removeSelection(st);
     var room = (st.max || NOTES_MAX) - st.text.length;
-    if (room <= 0 || !s) return false;
+    if (room <= 0) return false;
     s = s.slice(0, room);
     st.text = st.text.slice(0, st.caret) + s + st.text.slice(st.caret);
     st.caret += s.length;
     return true;
   }
 
-  /* One key. `st` = { text, caret, cols, max }, changed in place. Returns
-   * 'done' for Escape (stop writing — nothing is thrown away, the notepad
-   * is live), 'paste' for Ctrl/Cmd+V (the caller reads the clipboard, which
-   * is asynchronous, and calls insert), and true for everything else: like
-   * the single-line field, a notepad with focus takes the whole keyboard. */
+  /* One key. `st` = { text, caret, anchor, cols, max }, changed in place.
+   * Returns 'done' for Escape (stop writing — nothing is thrown away, the
+   * notepad is live), 'copy', 'cut', 'paste' or 'undo' for Ctrl/Cmd+C, X, V
+   * and Z (the caller has the clipboard and the page), and true for everything else: like the
+   * single-line field, a notepad with focus takes the whole keyboard.
+   *
+   * Shift with any key that moves the caret selects; without it, moving
+   * lets the selection go. */
   function noteKey(st, e) {
+    /* Shift on its own is the start of selecting, not a key: it must
+     * neither drop a selection nor the column a run of up/down keeps. */
+    if (Clip.modifier(e.key)) return true;
     var r = keyInto(st, e);
     if (r === 'vertical') return true;
     st.goalCol = null;       // any other key ends a run of up/down
@@ -281,8 +317,22 @@
     var text = st.text, c = Math.max(0, Math.min(text.length, st.caret | 0));
     st.caret = c;
     if (k === 'Escape') return 'done';
-    if (ctrl && (k === 'v' || k === 'V')) return 'paste';
+    var what = Clip.chord(e);
+    if (what === 'all') { st.anchor = 0; st.caret = text.length; return true; }
+    if (what) return what;
     if (k === 'Enter') { insert(st, '\n'); return true; }
+    var sel = selection(st);
+    if (!sel) st.anchor = null;      // a click leaves one under the caret
+    if (sel && (k === 'Backspace' || k === 'Delete')) { removeSelection(st); return true; }
+    if (/^(Arrow(Left|Right|Up|Down)|Home|End|Page(Up|Down))$/.test(k)) {
+      if (e.shiftKey) { if (st.anchor === null || st.anchor === undefined) st.anchor = c; }
+      else {
+        st.anchor = null;
+        /* Left and right step off the end of a selection, not from the caret. */
+        if (sel && !ctrl && k === 'ArrowLeft') { st.caret = sel.from; return true; }
+        if (sel && !ctrl && k === 'ArrowRight') { st.caret = sel.to; return true; }
+      }
+    }
     if (k === 'Backspace') {
       if (c > 0) {
         var from = ctrl ? wordLeft(text, c) : c - 1;
@@ -328,7 +378,8 @@
     kindOf: kindOf, placeName: placeName, fmtEpoch: fmtEpoch,
     add: add, entries: entries, debts: debts, debtLine: debtLine,
     setNotes: setNotes, exportText: exportText, fileName: fileName, download: download,
-    wrap: wrap, caretLine: caretLine, caretAt: caretAt, insert: insert, noteKey: noteKey
+    wrap: wrap, caretLine: caretLine, caretAt: caretAt, insert: insert, noteKey: noteKey,
+    selection: selection, selected: selected, removeSelection: removeSelection
   };
 
   global.Journal = Journal;

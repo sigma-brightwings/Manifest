@@ -329,6 +329,9 @@
      * when you owed her; saying no; her paying you back. */
     repaid:   { feeling: 1, tag: 'KEPT_YOUR_WORD' },
     refused:  { feeling: -2 },
+    /* You broke away from her with her boarding tube still on your hatch
+     * (main.js tubeBreak, 2026-12-25), and left her the torn end of it. */
+    tore:     { feeling: -2 },
     tipped:   {},
     favour:   {}
   };
@@ -801,7 +804,7 @@
     friendTold: 6, friendSaved: 5, rivalHelped: 3, rivalHurt: 3,
     /* A refusal ranks above the help that earned the ask: ingratitude is
      * what she will bring up, not the rescue that came before it. */
-    repaid: 4, refused: 6, tipped: 2, favour: 2, leftYou: 8
+    repaid: 4, refused: 6, tore: 5, tipped: 2, favour: 2, leftYou: 8
   };
 
   function clipQuote(q) {
@@ -944,6 +947,8 @@
                   'I came when you called. Then I asked for one thing back.',
                   'Last time I needed a hand, you turned me down.',
                   'I remember asking you for help {when}. I remember the answer.'],
+    tore:        ['You tore my boarding tube off its collar {when}.',
+                  'Last time I ran a tube out to you, you flew off with the end of it.'],
     tipped:      ['I hope that warning helped.',
                   'Still in one piece after that tip-off?'],
     favour:      ['I did you that favour. Hope it was worth it.',

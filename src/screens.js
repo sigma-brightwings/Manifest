@@ -23,7 +23,7 @@
 
   /* Wired by main.js at boot. Unpacked to bare names so the moved code is
    * byte-for-byte the code that was tested in its old home. */
-  var refuelFromHold, milFuelFromHold, startFieldSweep, toggleWings;
+  var refuelFromHold, milFuelFromHold, startFieldSweep, toggleWings, tubeKey, tubeRig;
   var G, say, selectPanel, hot, navList, navTargetState, navMark, jettison,
       heldCargo, openMarket, plottedCourse, jumpCandidates, doJump, complyWithDemand,
       hailAuthority, payOutstanding, hailSelected, exitTransfer, shipDealTrade,
@@ -40,6 +40,7 @@
     navMark = api.navMark; jettison = api.jettison; heldCargo = api.heldCargo;
     refuelFromHold = api.refuelFromHold;
     toggleWings = api.toggleWings;
+    tubeKey = api.tubeKey; tubeRig = api.tubeRig;
     milFuelFromHold = api.milFuelFromHold;
     startFieldSweep = api.startFieldSweep;
     openMarket = api.openMarket;
@@ -196,9 +197,11 @@
    * which run earlier than the per-mode ones and would otherwise steal
    * half the alphabet's worth of shortcuts.
    *
-   * Escape abandons, Enter commits. There is no mouse caret and no
-   * selection: this is a callsign box, not a word processor. */
+   * Escape abandons, Enter commits. There is no mouse caret, and the only
+   * selection is the whole line (Ctrl+A): this is a callsign box, not a
+   * word processor. Copy, cut and paste are the game's own (clipboard.js). */
   var EDIT = null;
+  function clip() { return global.GameClip || (typeof require !== 'undefined' ? require('./clipboard.js') : null); }
 
   function beginEdit(spec) {
     EDIT = {
@@ -226,12 +229,7 @@
       fn(v);
       return true;
     }
-    if (k === 'Backspace') { EDIT.value = EDIT.value.slice(0, -1); return true; }
-    if (k.length === 1 && !e.ctrlKey && !e.metaKey && EDIT.value.length < EDIT.max) {
-      var ch = EDIT.allow ? EDIT.allow(k) : k;
-      if (ch) EDIT.value += ch;
-      return true;
-    }
+    clip().fieldKey(EDIT, 'value', e, EDIT);
     /* Everything else — arrows, function keys, Tab, digits past the cap —
      * is swallowed rather than passed on. See the note above. */
     return true;
@@ -245,46 +243,105 @@
    * pilot who hits Esc out of habit does not lose a page of notes.
    *
    * The editing itself is Journal.noteKey, a pure function of {text,
-   * caret}, so it is tested without a screen. This keeps where the caret is
-   * and whether the view should follow it. */
+   * caret, anchor}, so it is tested without a screen. This keeps where the
+   * caret is, where a selection was started, and whether the view should
+   * follow the caret. */
   var NOTE = null;
 
   function beginNotes(caret) {
     if (!global.Journal) return;
     var len = String(G.notes || '').length;
     NOTE = { caret: caret == null ? len : Math.max(0, Math.min(len, caret)),
-             cols: 60, rows: 10, goalCol: null, follow: true };
+             anchor: null, dragging: false, cols: 60, rows: 10, goalCol: null, follow: true };
   }
   function writingNotes() { return !!NOTE; }
   function stopNotes() { NOTE = null; }
 
+  function notesState() {
+    return { text: String(G.notes || ''), caret: NOTE.caret, anchor: NOTE.anchor, cols: NOTE.cols,
+             rows: NOTE.rows, goalCol: NOTE.goalCol, max: global.Journal.NOTES_MAX };
+  }
+  /* ONE STEP BACK (2026-12-25). Until there was a selection, the most a key
+   * could take out of the notes was a word. With one, Ctrl+A and a stray
+   * letter is the whole page, and the page is kept as you type. So whenever
+   * a selection is taken out or written over, the page as it was is held
+   * here, and Ctrl+Z changes the two about: again puts it back as it was.
+   * `now` is the page it belongs to, so that it never lands in another
+   * career's notes. */
+  var UNDO = null;
+  function keepNotes(st) {
+    var J = global.Journal, was = String(G.notes || '');
+    if (st.text !== was) {
+      if (UNDO && UNDO.now !== was) UNDO = null;
+      if (J.selection(notesState())) UNDO = { text: was, caret: NOTE.caret, anchor: NOTE.anchor };
+      J.setNotes(G, st.text);
+      if (UNDO) UNDO.now = G.notes;
+    }
+    NOTE.caret = st.caret; NOTE.anchor = st.anchor; NOTE.goalCol = st.goalCol; NOTE.follow = true;
+  }
+
+  /* Copy, cut and paste for the notepad, from the keys and from the buttons
+   * over it alike. The game's own clipboard (clipboard.js), so there is
+   * nothing to wait for and nobody to refuse: it used to ask the browser
+   * for the computer's, which the desktop build's lock never allows. */
+  function notesClip(what) {
+    var J = global.Journal, C = clip();
+    if (!J || !NOTE) return;
+    var st = notesState();
+    if (what === 'paste') {
+      if (!C.has()) { say('Nothing copied in the game yet. Ctrl+C on a selection, or COPY', 4); return; }
+      var kept = st.text.length - J.selected(st).length;
+      J.insert(st, C.get());
+      var lost = C.get().length - (st.text.length - kept);
+      if (lost > 0) say('The page is full: the last ' + lost.toLocaleString() + (lost === 1 ? ' character' : ' characters') + ' did not fit', 5);
+    } else {
+      if (!C.put(J.selected(st))) { say('Nothing selected. Shift+arrows, a drag, or Ctrl+A', 4); return; }
+      if (what === 'cut') J.removeSelection(st);
+    }
+    st.goalCol = null;
+    keepNotes(st);
+  }
+
+  function notesUndo() {
+    if (!UNDO || UNDO.now !== String(G.notes || '')) { say('Nothing to put back', 3); return; }
+    var back = UNDO;
+    UNDO = { text: back.now, caret: NOTE.caret, anchor: null, now: back.text };
+    global.Journal.setNotes(G, back.text);
+    NOTE.caret = back.caret; NOTE.anchor = back.anchor; NOTE.goalCol = null; NOTE.follow = true;
+  }
+
+  /* The pointer over the notepad while a button is down: a drag selects.
+   * main.js offers every move and release here, and the press itself is the
+   * page's own hotspot (drawNotesTab). `notesGeo` is where the last frame
+   * put the text. Past the top or the foot the caret goes on to the next
+   * line and the page follows it. */
+  var notesGeo = null;
+  function notesCaretAt(x, y) {
+    var J = global.Journal, g = notesGeo;
+    var line = notesView.top + Math.max(-1, Math.min(g.rows, Math.floor((y - g.ty) / g.lh)));
+    return J.caretAt(J.wrap(String(G.notes || ''), g.cols), line, Math.round((x - g.tx) / g.cw));
+  }
+  function notesPointer(phase, x, y) {
+    if (!NOTE || !NOTE.dragging) return false;
+    if (phase === 'up' || !notesGeo) { NOTE.dragging = false; return false; }
+    NOTE.caret = notesCaretAt(x, y);
+    NOTE.goalCol = null; NOTE.follow = true;
+    return true;
+  }
+
   function notesKey(e) {
     var J = global.Journal;
     if (!J) { NOTE = null; return true; }
-    var st = { text: String(G.notes || ''), caret: NOTE.caret, cols: NOTE.cols,
-               rows: NOTE.rows, goalCol: NOTE.goalCol, max: J.NOTES_MAX };
+    var st = notesState();
     var r = J.noteKey(st, e);
     if (r === 'done') { NOTE = null; return true; }
-    if (r === 'paste') {
-      /* The clipboard is asynchronous, and main.js has already cancelled
-       * the key (so no paste event comes). Read it, and insert wherever the
-       * caret is by the time it arrives. */
-      var nav = global.navigator;
-      if (nav && nav.clipboard && nav.clipboard.readText) {
-        nav.clipboard.readText().then(function (txt) {
-          if (!NOTE) return;
-          var s2 = { text: String(G.notes || ''), caret: NOTE.caret, max: J.NOTES_MAX };
-          J.insert(s2, txt);
-          J.setNotes(G, s2.text);
-          NOTE.caret = s2.caret; NOTE.follow = true;
-        }, function () { say('The clipboard would not give that up', 3); });
-      }
-      return true;
-    }
-    if (st.text !== G.notes) J.setNotes(G, st.text);
-    NOTE.caret = st.caret; NOTE.goalCol = st.goalCol; NOTE.follow = true;
+    if (r === 'copy' || r === 'cut' || r === 'paste') { notesClip(r); return true; }
+    if (r === 'undo') { notesUndo(); return true; }
+    keepNotes(st);
     return true;
   }
+
+  var SELECTED = 'rgba(74,151,176,0.55)';     // behind selected text, here and in the notes
 
   /* Draws the field wherever the caller wants it, with a blinking caret so
    * it is obvious the keyboard has gone somewhere. */
@@ -305,12 +362,18 @@
     ctx.fillStyle = '#ffffff';
     var shown = EDIT.value;
     var caret = (Math.floor(Date.now() / 450) % 2) ? '_' : ' ';
-    ctx.fillText(clipText(shown, Math.floor((w - 20) / 8.58)) + caret, x + 8, y + 31);
+    var line = clipText(shown, Math.floor((w - 20) / 8.58));
+    if (clip().picked(EDIT, 'value')) {
+      ctx.fillStyle = SELECTED;
+      ctx.fillRect(x + 6, y + 18, ctx.measureText(line).width + 4, 18);
+      ctx.fillStyle = '#ffffff';
+    }
+    ctx.fillText(line + caret, x + 8, y + 31);
 
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(160,185,220,0.6)';
     ctx.textAlign = 'right';
-    ctx.fillText(EDIT.hint || 'Enter accepts  ·  Esc cancels', x + w - 8, y + 31);
+    ctx.fillText(EDIT.clipSay || EDIT.hint || 'Enter accepts  ·  Esc cancels', x + w - 8, y + 31);
     ctx.textAlign = 'left';
     ctx.restore();
   }
@@ -3039,19 +3102,33 @@
       /* ASKING TO COME ABOARD (boarding.js, 2026-10-29). Astra agreed the
        * invited crossing is a tube she runs out to you, so the row's note
        * says the one thing to fix first — closer, slower, or who you are
-       * to her — before you ask. Joined, the same row reels it back in. */
+       * to her — before you ask. */
       var BD = global.Boarding;
-      if (BD && G.ship.tether && G.ship.tether.name === c.name) {
-        var joinedT = !!G.ship.tether.joined;
+      if (BD && G.ship.tether && G.ship.tether.name === c.name && !G.ship.tether.joined) {
         opts.push({
-          label: joinedT ? 'Reel the tube in' : 'Call her off', enabled: true,
-          note: joinedT ? 'U does the same  —  to cross, get up and go out through your airlock'
-                        : 'she is coming alongside  —  hold where you are',
-          fn: function () {
-            BD.release(G, G.sys);
-            say(joinedT ? 'Tube reeled in. You are adrift beside the ' + c.name + '.'
-                        : c.name + ' goes back to her lane.', 5);
-          }
+          label: 'Call her off', enabled: true,
+          note: 'she is coming alongside  —  hold where you are',
+          fn: function () { tubeKey('in', 'comms'); }
+        });
+      } else if (BD && G.ship.tether && G.ship.tether.name === c.name) {
+        /* THE TUBE'S CONTROLS (2026-12-25), the same ones as the keys and
+         * its panel (main.js tubeKey), and what she is asked last: to go. */
+        var tw = global.BoardTube.words(tubeRig()), overThere = !!G.aboard;
+        opts.push({
+          label: tw.out === 'stop' ? 'Stop the tube' : 'Send the tube out', enabled: !!tw.out && !overThere,
+          note: overThere ? 'you are aboard her' : tw.out ? 'Shift+U  —  ' + tw.state.toLowerCase()
+                          : 'it is open  —  to cross, get up and go out through your airlock',
+          fn: function () { tubeKey('out', 'comms'); }
+        });
+        if (tw.phase !== 'stowed') opts.push({
+          label: tw['in'] === 'stop' ? 'Stop the tube there' : 'Bring the tube in', enabled: !overThere,
+          note: overThere ? 'you are aboard her' : 'U  —  she stays alongside',
+          fn: function () { tubeKey('in', 'comms'); }
+        });
+        opts.push({
+          label: 'Let her go', enabled: !overThere,
+          note: overThere ? 'you are aboard her' : tw.phase === 'stowed' ? 'she goes back to her lane' : 'the tube comes in first, then she goes back to her lane',
+          fn: function () { tubeKey('away', 'comms'); }
         });
       } else if (BD) {
         var boardWhy = c.hostile ? 'not answering'
@@ -3061,7 +3138,7 @@
         opts.push({
           label: 'Ask to come aboard',
           enabled: !boardWhy,
-          note: boardWhy ? clipText(boardWhy, 64) : 'if she will, she comes alongside and runs a tube to your hatch',
+          note: boardWhy ? clipText(boardWhy, 64) : 'if she will, she comes alongside and runs a tube to your hatch; Shift+U and U work it',
           fn: function () {
             var r = BD.join(G, G.sys, G.t, c.obj);
             if (r.ok) say(c.name + ': "' + r.line + '"   —   hold where you are', 9);
@@ -3643,6 +3720,14 @@
     btn(ctx, pad + leftW - 84, y0 + 5, 76, 17, writing ? 'DONE' : 'WRITE',
         function () { if (NOTE) NOTE = null; else beginNotes(); }, { bold: true, hot: writing });
     btn(ctx, pad + leftW - 168, y0 + 5, 76, 17, 'EXPORT', exportNotes, { bold: true });
+    /* The keys' three, for the mouse, and only while there is a caret for
+     * them to work at. Greyed when they would have nothing to do. */
+    if (writing) {
+      var some = !!J.selection(notesState()), bx = pad + leftW - 168 - 3 * 58;
+      btn(ctx, bx, y0 + 5, 50, 17, 'CUT', function () { notesClip('cut'); }, { bold: true, disabled: !some });
+      btn(ctx, bx + 58, y0 + 5, 50, 17, 'COPY', function () { notesClip('copy'); }, { bold: true, disabled: !some });
+      btn(ctx, bx + 116, y0 + 5, 50, 17, 'PASTE', function () { notesClip('paste'); }, { bold: true, disabled: !clip().has() });
+    }
 
     var text = String(G.notes || '');
     ctx.save();
@@ -3672,9 +3757,18 @@
                           'and to whom. It is saved with the game.', cols);
       for (var hi = 0; hi < hint.length && hi < rows; hi++) ctx.fillText(hint[hi], tx, ty + 12 + hi * lh);
     }
-    ctx.fillStyle = '#e8f6ff';
+    notesGeo = { tx: tx, ty: ty, cw: cw, lh: lh, cols: cols, rows: rows };
+    var sel = NOTE ? J.selection(notesState()) : null;
     for (var li = 0; li < rows && notesView.top + li < lines.length; li++) {
       var L = lines[notesView.top + li];
+      if (sel && sel.from <= L.end && sel.to > L.start) {
+        /* A selected line end shows as half a character past the words, so
+         * that an empty line in the middle of a selection is not a gap. */
+        var s0 = Math.max(sel.from, L.start) - L.start, s1 = Math.min(sel.to, L.end) - L.start;
+        ctx.fillStyle = SELECTED;
+        ctx.fillRect(tx + s0 * cw, ty + li * lh, (s1 - s0 + (sel.to > L.end ? 0.5 : 0)) * cw, lh);
+      }
+      ctx.fillStyle = '#e8f6ff';
       ctx.fillText(text.slice(L.start, L.end), tx, ty + 12 + li * lh);
     }
     if (writing && (Math.floor(Date.now() / 450) % 2)) {
@@ -3691,12 +3785,14 @@
                  ' characters   ·   saved with the game', tx, y0 + colH - 12);
     ctx.restore();
 
-    /* Click to write, at the place you clicked. */
+    /* Click to write, at the place you clicked. Hold and move to select
+     * (notesPointer), or click again with Shift to select up to there. */
     hot(tx - 4, ty, areaW + 8, rows * lh, function () {
-      var line = notesView.top + Math.floor((G.cursor.y - ty) / lh);
-      var col = Math.round((G.cursor.x - tx) / cw);
-      var c = J.caretAt(J.wrap(String(G.notes || ''), cols), line, col);
-      if (NOTE) { NOTE.caret = c; NOTE.goalCol = null; } else beginNotes(c);
+      var at = G.pressAt || { x: tx, y: ty }, c = notesCaretAt(at.x, at.y), had = NOTE;
+      if (!NOTE) beginNotes(c);
+      if (!(had && at.shift)) NOTE.anchor = c;
+      else if (NOTE.anchor === null) NOTE.anchor = NOTE.caret;
+      NOTE.caret = c; NOTE.goalCol = null; NOTE.dragging = true;
     }, 'write here');
     if (lines.length > rows) {
       drawScrollbar(ctx, pad + leftW - sbW - 8, ty, sbW, rows * lh, lines.length, rows, notesView.top,
@@ -4350,7 +4446,7 @@
                         guns ? 'Tab ordnance   ·   space fires A   ·   shift+space fires B'
                         : panels ? 'Tab notes   ·   pick a mount, then pick a page'
                         : ordnance ? 'Tab panels   ·   ↑↓ charge   ·   C guard   ·   Enter launch   ·   D disarm   ·   X detonate'
-                        : notes ? (NOTE ? 'Esc stops writing   ·   kept as you type'
+                        : notes ? (NOTE ? 'Esc stops   ·   Shift+arrows or a drag selects, Ctrl+A all   ·   Ctrl+C copy, X cut, V paste, Z undo'
                                         : 'Tab survey   ·   Enter writes   ·   E exports   ·   ↑↓ scroll the log')
                         : fleetTab ? (fleetAtHand() ? 'Tab decks   ·   ' + fleetKeys()
                                                     : 'Tab decks   ·   ↑↓ choose a ship   ·   Enter follow me   ·   Backspace hold')
@@ -12898,7 +12994,7 @@
     editing: editing, editKey: editKey, editState: editState,
     cancelEdit: cancelEdit, beginEdit: beginEdit,
     /* The F5 notepad (journal.js), which also answers to editing(). */
-    beginNotes: beginNotes, writingNotes: writingNotes, stopNotes: stopNotes,
+    beginNotes: beginNotes, writingNotes: writingNotes, stopNotes: stopNotes, notesPointer: notesPointer,
     exportNotes: exportNotes, scrollNotesLog: scrollNotesLog,
     /* main.js routes the wheel here before the camera zoom sees it. */
     wheelAt: wheelAt,

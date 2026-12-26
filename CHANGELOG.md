@@ -40,6 +40,287 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-25, the boarding tube is yours to work)
+
+Astra decided the pilot needs a way to control the docking tube that carries
+crew from one ship to another during boarding. Until now it ran itself out in
+six seconds, and the one key it answered made it vanish and sent the other ship
+away in the same moment.
+
+- **`Shift`+`U` sends the tube out, `U` brings it in, and either stops it
+  part-way.** It still runs out by itself when a ship you asked comes
+  alongside, because that is her saying yes. From the seat, from your own
+  airlock, or on her channel on `F4`.
+- **It has to be sealed and full of air before it opens.** Out, sealed and
+  filled takes 10.5 seconds, where it was 6. Until then your outer hatch stays
+  shut and says why.
+- **A panel for it,** for as long as she is alongside: her hatch and yours, the
+  tube between them, an arrowhead the way it is moving, a lamp for the seal and
+  one for the air, and what each key would do now. Its buttons are the keys.
+  From outside, the tube's mouth is amber until you can walk through it, then
+  green.
+- **Bringing it in keeps her alongside,** and it can go out again. `U` with it
+  in lets her go. She may have changed her mind about you by then, and after
+  ten minutes with it in she leaves.
+- **Hold `U` for two seconds to break away** with the tube still out, for when
+  somebody starts shooting. If it was sealed to you, her master holds it
+  against you.
+- **No key press strands anybody.** Nothing moves the tube while you are aboard
+  her, or while your hatch is open on it.
+- With a ship alongside, leaning on the drive says what is holding you.
+
+### Fixed (2026-12-25, when the other ship leaves first)
+
+- A ship that ran, or lost her drive, while joined to you dragged yours along
+  with her. The tube parts, and the message says which it was.
+- If she went while you were aboard her, or on your feet in your own ship, you
+  found yourself in the pilot's seat. Now you are in your own airlock, or still
+  standing where you were.
+
+**Saves:** nothing stored changes. As before, a tube is not saved: a load puts
+you in your seat with nobody alongside.
+
+`src/tube.js` holds the tube and knows nothing of ships, so a station can run
+one out to a ship at a berth with no air in it.
+
+### Changed (2026-12-25, a navy yard is big enough for the Carrier)
+
+Astra's decision: make the smallest navy yard bigger, so that the Carrier does
+not touch its doorway.
+
+- **No navy yard is under 1.65 km in radius.** They were dealt from 1.26 km up,
+  and under about 1.6 the Carrier, at 275 m, was in the metal for up to 8 s of
+  the way in. She now has 2 m or more to spare all round, at all three sizes of
+  navy yard, in and out. About one navy yard in seven was smaller than this.
+- Every other station, and every larger yard, is the size it was, and nothing
+  else in a seed moves. The Syndicate's yards are the size they were; the
+  Carrier still touches the walls of those under about 1.7 km.
+
+**Tests:** `test/navyyard.test.js`, in the berths group. `test/universe-pin.test.js`
+lists a yard grown this way and passes it only if nothing else about it moved.
+
+**Saves:** a career docked at one of these yards is still in her berth. The
+yard is up to 390 m bigger on every side, so a ship saved floating close beside
+one, and anyone adrift there, is put back at the same place by the bigger yard,
+that much further out, with the same speed against it. Without that a ship saved
+near its wall could load inside it. A save now notes which least size it was
+made with (`navyYardMin`), so nobody is moved twice; older saves load as
+before.
+
+### Changed (2026-12-25, a ship flies herself through a station)
+
+Astra's design: a ship follows her way through a station on her own autopilot,
+facing the way she is moving, and there is room at every junction for a small
+or medium ship to turn to either side, up or down. L and XL ships dock by
+flying straight into the L berth.
+
+- **The conveyor is gone.** The track and carriage drawn under her on Dec 25
+  came from misreading that design, and were never wanted. She flies the way
+  on her own thrusters, which puff as she speeds up, slows, turns, and points
+  up or down. The station's own elevators are as they were. (`src/berthrail.js`
+  is removed. A 1.9.1 test build made before this has it.)
+- **She slows for a junction and curves through it.** She used to be at her
+  fastest in the middle of a stretch whatever was there, and went round corners
+  at up to 200 m/s, side on. Now she has a speed at every place on the way: no
+  faster round a bend than her nose can come round with it.
+- **She points up and down.** Climbs of up to 500 m were taken lying level.
+  Over 20 station designs a small ship and a wide medium one now face the way
+  they are moving for 97.8 hundredths of the distance, up and down counted.
+  What is left is the last 150 m on to a deck and the first 150 m off one,
+  which are taken level, on her gear; steps aside of under 30 m; the way in and
+  out of a turn; and two short climbs, under 20 m of them straight, where she
+  could not get her nose up before she had to put it down again.
+- **L and XL ships go no deeper than the L berth.** They are given one that
+  opens on to space and stay in it, stood to one side so that others can pass,
+  as before. Asked of nine hulls at 82 stations, 732 of 738 are. The other six
+  are the Carrier, the Crawler and the Capital at medium civil yards under
+  2.7 km across, whose heavy bay has no room for them, so the yard's own lift
+  takes them down as it did. The Long Haul, the Tanker, the Cutter and
+  the Peregrine used to be sent down to the small berths; they now wait for an
+  L berth as the big hulls do.
+- **Nothing backs in.** The Carrier did at 14 designs of 20, because she needs
+  22 s to come about and nobody had asked whether there was room. There is, so
+  she comes in forwards and turns on the stand.
+- **What she stands on is under her.** The green outline, and a ship put down
+  on it, hung 6.4 m over the floor in most bays and 12.8 to 18.9 m over the
+  lift at a ring, and a yard's lift rode 6.4 m under her. At every berth, lift
+  and outline of 19 designs she is now within 0.6 m of what is drawn there.
+- **Every ship may be put down as far off the outline as any other.** The clamps
+  took a ship within 40 m of her place, measured to the middle of the hull,
+  which is a long way over a big ship's feet: a Carrier had 4 m to be off
+  centre in, a Crawler 28 and a Capital 31. All of them now have 39 or 40.
+- **Nothing is left standing in a navy or Syndicate yard's doorway.** Where the
+  two halves of a slatted door meet, their closing edges stayed behind when it
+  opened: two strips the height of the door, down the middle of it. They go
+  with the door now.
+- **The longest hulls go in clear of the walls.** A Syndicate yard's doorway
+  leans, and the way in came down through it at 22 degrees, so a long ship had
+  her bow in the frame while the rest of her was still high. She is down at her
+  berth's height before the door now and goes in level. She also looks for the
+  room to come about every half second instead of every two, from where she
+  really is, and no heavy hull is stood aside with her nose under an overhang,
+  as the big ones were at spines of some sizes. Of the Syndicate yards of four
+  galaxies the Carrier touched 38 of 240; she still touches 16, all under
+  1.7 km, which are too small for her.
+- **A ride takes about as long as it did** at most stations. The longest are at
+  the large cylinder, 144 s where it was 124, and the large skimmer, 128 where
+  it was 112.
+- The words on the panels say autopilot, and that you take over, in place of a
+  rail that lets go.
+
+**Tests:** `test/flythrough.test.js` (berths group) holds all of this over 20
+designs. `test/berthrail.test.js` and `test/berthrailplay.test.js` went with
+the conveyor.
+
+**Saves:** nothing stored changes. A career docked in a deep berth with an L
+ship finds her still there, and she leaves from it as before. A game saved on
+the way through a station loads with her in her berth, as before.
+
+### Added (2026-12-25, the game's own copy and paste)
+
+Astra's design: a clipboard that belongs to the game, so that copy and paste
+work while the lock on outside access stays as it is.
+
+- **Copy, cut and paste** (`Ctrl`+`C`, `X`, `V`) in everything you can type in:
+  the F5 notes, pilot, ship and save names, a registration, a new career's
+  seed, messages and distress calls, the FTL radio and the designer.
+  (`src/clipboard.js`)
+- **The notes have a selection:** `Shift` with any key that moves the caret, a
+  drag with the mouse, a `Shift`+click, or `Ctrl`+`A`. **CUT**, **COPY** and
+  **PASTE** buttons sit over the page while you write.
+- **`Ctrl`+`Z` in the notes** puts back the last selection you cut, deleted or
+  typed over, because the page is kept as you type and a selection can be all
+  of it. Again takes it back out. It is one step, not a history.
+- **A one-line box has one selection, the whole line.** `Ctrl`+`A` and then
+  `Ctrl`+`V` puts a seed in place of the one already there. What is pasted goes
+  through the same check as what is typed, so a registration still only takes
+  letters and digits where they belong, and the box says how much did not fit.
+- **`Ctrl`+`C` on an open radio letter** copies the letter. `Ctrl`+`C` and
+  `Ctrl`+`X` there used to do what `C` and `X` do: call the sender back, and
+  delete the letter.
+- **It is not your computer's clipboard.** Text from another program can't be
+  pasted into the game, and text copied in the game can't be pasted outside it.
+  It lasts until the game is closed and is not saved, and it carries over when
+  another career is loaded.
+
+### Changed (2026-12-25, pasting into the notes)
+
+- `Ctrl`+`V` in the notes used to ask for the computer's clipboard. The desktop
+  game has refused that since the lock on outside access went in; the browser
+  version could be allowed it. Both use the game's own now.
+- A click in the notes puts the caret where you clicked. It usually went
+  to the top of the page instead, unless left `Alt` was held.
+- `Ctrl` with a letter in a save's name, a seed, a radio line or a plan's name
+  no longer types the letter.
+
+**Tests:** `test/clipboard.test.js` (story group), and more in
+`test/journal.test.js` and `test/offline.test.js`, which now holds that no part
+of the game a player runs touches the computer's clipboard.
+
+**Saves:** unaffected. Nothing new is stored.
+
+### Fixed (2026-12-25, a star seen through the cockpit filters)
+
+Astra decided the canopy's glare must not hide what a filter shows.
+
+- **Close to a star, every cockpit filter now shows the star.** The white haze
+  a bright star puts on the canopy was drawn over the filter, and near the
+  inner worlds it covered the star. It is off while a filter is on, and so are
+  the flash of a flare and the amber of a photochromic canopy, which recoloured
+  the picture. Plain sight has all three, as before.
+- **The filter's own glow is round the star, not on it.** Once the star is big
+  enough to have a face, its glow is a halo outside the edge, so spots, flares
+  and active regions show across the whole disc. A star too far off to be more
+  than a point still shines as one.
+
+**Saves:** nothing changes in them.
+
+## 1.9.1 "Stellated Transmission" (2026-12-25)
+
+Astra named this release 1.9.1, not 1.9.0, because changes went in after
+the last build they tested. 1.9.0 was never tagged or published: the last
+build players got was 1.9.0-a, on Dec 22. So for a player updating from
+1.9.0-a, everything in this section is new, and so is everything in the
+1.9.0 section below it. The name is Astra's choice: a transmissions theme
+for the FTL radio work, with a nod to Starset's first album, kept on the
+star shapes the releases are named after.
+
+What is new since 1.9.0, in brief:
+
+- **The star view runs inside the game,** from the galaxy map, reading what
+  your ship has fitted. The page it used to open over the game, which froze
+  it, is gone.
+- **Field lines on a switch** (`Shift`+`V`: auto, on, off), also in 3D on the
+  orbit map. Every ship can see them; a fitted magnetometer adds range and
+  detail.
+- **Cockpit filters:** `Shift`+`` ` `` steps the glass through the star
+  view's filters, H-gamma among them.
+- **Controls:** `Shift`+`Y` folds and opens the wings of the four hulls that
+  have the hinges; every missile mount has a key and a mouse button; keys for
+  the heat sink, the decoy, the ECM jammer and a hung missile; a crew station
+  lets you work a turret by hand, or the science station if she carries
+  survey gear.
+- **Fleets:** every ship has a fleet room or a fleet console, and your other
+  ships take orders by FTL mail, come to me among them, with two better
+  radios to buy. More can be asked over the FTL radio.
+- **The Carrier is 275 m,** with one launch lift, her second M hull parked in
+  stowage and a command section; a port that lets her in now always has a bay
+  that takes her.
+- **Stations:** the autopilot flies a ship through a station nose first, past
+  a docked L ship; `U` takes over at the top of the lift, and the approach and
+  the way out can be flown by hand to the green outline, with `T` to be
+  brought in. No door shuts on a ship on her way through. Doors carry
+  berth numbers in place of windows. Behind the shops are a reactor hall with
+  a fission pile, a data center with the station's administration console,
+  and a service way; nothing there can be sabotaged yet. Stations build about
+  three times faster than in 1.9.0.
+- **Fixes:** the slipspace tear is the old one, toned down; a cradle
+  station's cargo lift comes up to its hall and waits at the bottom when
+  empty; lifting off no longer jumps, and other ships wait clear of the pad
+  you are using; the radiation panel reads sensibly by a magnetar; the holes
+  beside the ramp are filled; the yellow line through the belly mouth is
+  gone; and the rest of Astra's 1.9.0 playtest fixes.
+- **Elsewhere:** the yard shows a hull from above and from the side, with
+  her size, before you buy her, and six fittings have models of their own;
+  the desktop game says so when Windows has put it on the slower graphics
+  chip; the browser and the desktop app refuse any connection to an outside
+  address.
+
+The full notes follow, as they were written. None of this release has been
+played on the Crawler yet.
+
+### Added (2026-12-25, flown in and out by hand, and nothing shuts on her)
+
+Astra's design: the approach and the way out can both be flown by hand, with
+the green outline as the place to land for the elevator to a deeper berth; and
+whatever takes a ship through a station knows what she can hit.
+
+- A station you are cleared into leaves you to fly in. With a berth asked for,
+  or one press of T, it used to take the ship as soon as she was slow within a
+  few kilometres, so the outline was never reached. Now the port says she is
+  yours to fly in, the docking panel says what to land on, and T has them bring
+  you in. The autopilot, and a ship that turns up without a clearance, are
+  taken in as before.
+- Station doors no longer shut on a ship on her way through. On 161 of 874 rides
+  measured a leaf ran through her, for a second at most hulls and up to six at
+  the Capital, the Crawler and the Carrier; now none does. The ride itself is
+  no longer and stops where it did.
+  That holds while a long hull is still coming round on her stand after she
+  has stopped, as the Carrier does at 275 m.
+- A ship too long for the lock she is docked in (the Carrier at most stations,
+  the Capital and the Crawler at two) keeps the doors she is lying in open.
+- The inner gate a ride opened for you no longer shuts and opens again as you
+  dock.
+- She goes round the corners of the ride on a curve. All her speed used to
+  swing to the new direction in one frame, by up to 196 m/s; the most it now
+  changes in a frame is about 28 m/s, and the curves are kept clear of the
+  walls.
+- A station's walls are felt where they are drawn. Its frame leaned a little
+  with the shape of its orbit, which put them up to 21 m out at the rim of a
+  large one.
+
+**Saves:** nothing stored changes.
+
 ### Added (2026-12-25, a ship's profile on the sale card, and six fittings with models of their own)
 
 Astra asked for the outfitters' missing models, and for the yard to show what
@@ -108,50 +389,10 @@ Two things seen while filming the 1.9.0-a video, and three more found looking.
 Nothing to do. A career saved hanging over a sea platform's deck stays there
 until it lifts off.
 
-### Added (2026-12-25, what carries her through a station)
-
-Astra's design: the rail is in only if it works alongside early release. The
-player flies the way in and the way out by hand, and a glowing green outline
-shows where to land to be taken to a deeper berth.
-
-- **There is a rail now, and a carriage under her on it.** No part was hidden:
-  nothing had ever been modelled. The lifts were there and carried her, but
-  between them, for about half of a long ride, she crossed the station's halls
-  5 to 400 m over the floor on nothing. Now a track runs from behind the bay's
-  inner gate to her stand: two rails on ties, lamps along it, pylons to the
-  floor or hangers to the roof, and striped ends where it stops at a lift.
-  Where the way climbs or drops with no lift, a guide rail runs up either side
-  of her instead.
-- **Nothing of it stands where you fly.** The approach, the doors and the bay
-  are clear of track and guides, at every berth of every design tested.
-- **The green outline has something under it.** With the bay's stand moved to
-  one side so that ships can pass, the outline and a ship put down on it were
-  6 m over the floor, and 13 over the lift at a medium ring. The carriage
-  waits there, flat on the stand where there is one and on its own legs to the
-  floor or the lift where not. Put her down on it and it carries her on to her
-  berth. Let go early on the way out, it stays where she left it until she is
-  out of the station.
-- **She no longer hangs over a lift.** A yard's lift rode 6.4 m under her the
-  whole way, and a ring's 2.3. The carriage puts jacks down to the car.
-- **It follows the ride, whatever the ride does.** It is built from the path
-  she is carried along, so a change to that path moves the track with it. It
-  leaves out anything that would stand in her own way or in a door's.
-- **Every orbital station with modelled berths has one**, for a berth reached
-  by a lift. Comets and farms have none modelled, so they have no track; ground
-  ports have their own traverser. Only your own way is drawn, not the
-  traffic's, and it is drawn and not solid.
-- **Cost:** built once a ride, 3 ms of it a frame, before she is inside; then
-  a handful of meshes a frame, 17,000 triangles at the longest. Not yet seen
-  on the Crawler. With no GPU it is not drawn.
-- **Saves:** untouched. No random draw is made.
-- **Tests:** `test/berthrail.test.js` (every berth of a medium station of seven
-  designs) and `test/berthrailplay.test.js` (in the whole game: in and out on
-  the ride, let go early, and flown in to the outline), in the berths group.
-
 ### Security (2026-12-25, the game reaches nothing but its own files)
 
 Astra wants players to be able to trust what they run: the game takes
-nothing from outside its own files and nothing off the player's computer.
+nothing from outside its own files and sends nothing off the player's computer.
 A check of every shipped script found that already true. Now it is
 enforced as well.
 
@@ -166,6 +407,39 @@ enforced as well.
 - `test/offline.test.js` holds all of it, and CLAUDE.md has it as a rule.
 
 Saves are untouched.
+
+### Changed (2026-12-24, the Carrier: 275 m, one lift, a parked ship and a command section)
+
+Astra decided on 2026-12-24 that the Carrier keeps her second M hull, because
+she is a carrier, and that she is also the ship for running a fleet from.
+
+- **The Carrier is 275 m** (300 m in 1.9.0). That is the shortest she can be and
+  still have a launch deck and stowage tall enough for the Corsair Runner, the
+  tallest M hull. Her decks all still fit; deck 03 sits 0.4 m over her hangar
+  deckhead now. Her ramp's drop was measured again.
+- **One launch lift, Berth 1.** Where the aft lift was, stowage has **Parking**:
+  her second M hull stands there. She still carries two M hulls.
+- **Getting the parked ship out.** The stowage console by the hoist's aft gate
+  moves a ship between Berth 1's platform and parking, about 33 s along the
+  hall. It works only while Berth 1's platform is down and still, and only into
+  the empty place. Then the platform takes her up to the launch deck in about
+  8 s. With both places full, Berth 1's ship has to leave first: a ship given
+  fleet orders leaves her. Launching through the launch doors is still not
+  built.
+- **Her command section**, over parking. On the launch deck's level, through a
+  door in the gallery's aft bulkhead: the **fleet plot** (its table is her
+  fleet room's desk: E there opens the fleet desk, stood at the table, and the
+  stopgap fleet console in her cockpit is gone) and the **briefing room** (its board
+  opens MISSIONS). Up a stair, a new **flag deck**: **survey & signals** (its
+  console opens SURVEY) and the **flag lounge**, with windows in her port side.
+  No lift stops at the flag deck. Her FTL radio stays in her radio room.
+- The hoist's panel names its aft gate **Fleet command** on the launch deck and
+  **Parking** in stowage.
+- `src/shipdeck.js launchBay, commandSection, fleetConsole, stowState, FLEET_OWN`,
+  `navaldeck.js NAVAL.carrier`, `render.js TRUE_LEN, berthCraft`.
+
+**Saves:** a Carrier career loads. She is 25 m shorter, and if two of your
+M hulls were aboard, one is now in parking.
 
 ### Changed (2026-12-24, room to pass a docked L ship)
 
@@ -255,8 +529,6 @@ way she is travelling, and her own thrusters are seen to turn her.
   it. It rides with the lift.
 - A long hull waits for the outer doors with her bow clear of them. She used
   to wait where a 25 m ship would, with the rest of her through the leaves.
-- Not fixed, and known: a Capital, Crawler or Carrier is longer than the lock
-  of some stations' heavy bays, and the doors close across her.
 
 **Saves:** nothing stored changes. A big hull docked in a berth she could not
 have been carried to stays there until she next leaves.
@@ -361,6 +633,49 @@ Careers carry on. An order on its way and a ship holding station are both
 saved, in fields an older save simply does not have. Going back to an older
 build with a ship under a "come to me" order is not supported.
 
+### Added (2026-12-24, behind a station's shops)
+
+Astra's design: stations have more to walk through, so that going aboard one to
+sabotage it can become a mission of its own. The first places are a reactor
+room, and a data center whose administration console keeps track of the ships
+coming and going, the markets, the harbour master and the staff.
+
+- **Two doors marked SERVICE**, one in the cargo hall by the freight office and
+  one in the concourse between the counters, at every orbital and ground
+  station. Between them runs the service way: pipes, gratings, and signs with
+  arrows for what is where.
+- **The reactor hall.** A fission pile, as every station already
+  runs on. The core stands at the bottom of a flooded, railed well and lights
+  the water blue, the same blue at every station, whoever owns it. Control rods
+  hang into it from their drives on a bridge overhead, spent fuel sits in a rack
+  on the bottom, and the coolant pumps stand along one wall. `E` at its console
+  reads the load: how many berths it feeds, how many have a ship at them, the
+  fissiles in store and how long they would last her, and, at a station somebody
+  has holed, how long its berths stay shut.
+- **The data center.** Racks, the departures and arrivals board again where the
+  people who keep it read it, and the station's administration console. `E`
+  turns its pages: traffic, arrivals, market, harbour master, staff. Everything
+  on both consoles is what the game already knows.
+- **The cable crawl** joins the two at crouch height, so either room can be left
+  without the service way. Nobody on the deck crouches, so nobody follows you.
+- A reactor engineer and the harbour master are on shift, one in each room.
+- Walking upright into a low hatch now says to crouch.
+- **Not in this:** nothing can be sabotaged on foot yet, and nobody minds you
+  being there. The plan for the mission, with what is still Astra's to choose, is
+  `docs/superpowers/specs/2026-12-24-station-sabotage-on-foot-design.md`. Sea
+  platforms and rock outposts are laid out on their own and are as they were.
+- **Cost:** about 4,600 plates on a deck of about 10,500, in the one mesh the deck
+  already was, and two people. Not yet timed on the Crawler.
+- The rest of the deck is plate for plate what it was. (`src/walk.js backRooms`,
+  `src/dressing.js applyBack`, `src/concourse.js reactorLine adminPages`)
+- **Tests:** `test/backrooms.test.js` and `test/backroomsplay.test.js`, in the
+  view group.
+
+### Saves (behind a station's shops)
+
+Unaffected. The rooms are laid out from the port, and nothing about them is
+saved.
+
 ### Added (2026-12-24, you fold her wings)
 
 Astra asked that players be able to control features such as opening and
@@ -423,9 +738,9 @@ For the hulls with no space for one, Astra chose a console instead.
 - **Cost:** nothing per frame but the furniture's own faces, in the mesh her
   other consoles are in. Finding the space is done once for each layout and
   remembered. The order list is worked out once a second while it is open.
-- **For whoever builds the Carrier's plot room:** any `station` item with the
-  role `fleet` opens the desk. Take `carrier` out of `FLEET_COCKPIT`
-  (shipdeck.js) when hers is in.
+- **The Carrier's plot room** is in now (her 275 m command section): her
+  fleet plot's table is a `station` item with the role `fleet`, and she has
+  left `FLEET_COCKPIT` for `FLEET_OWN` (shipdeck.js).
 - **Saves:** nothing is saved, and nothing changes. An older career has the
   room the next time she is boarded.
 - **Tests:** `test/fleetdesk.test.js`, in the ships group.
@@ -858,6 +1173,32 @@ and stations.
 
 Saves: unaffected. Nothing new is stored; every answer is worked out from
 the market and the system when you ask.
+
+### Changed (2026-12-24, what a red word means)
+
+- **Green and red are on the lift's buttons, not on its words.** Green for up
+  and red for down belong on the control you press. In words, red means a
+  thing you cannot use. Every prompt and label that led with an arrow (lifts,
+  ramps, ladders, escape trunks, berth lifts) was written in that arrow's
+  colour. They are the colour of any other label now, arrows kept, and so are
+  the words UP and DOWN on the car's panel. The one label left in red is the
+  way out while it is sealed to the ship. (`main.js labelColour`)
+
+### Fixed (2026-12-24, down through her belly)
+
+- **The broken yellow line as you go down through her belly.** About a pixel
+  wide, along both sides of the opening overhead, first noticed in a
+  Tallyman. It was the hazard rim round the airlock's well. It stands 4 mm
+  off the floor, the well's walls stopped at the floor, and from below its
+  edge showed through the slit. It was on all 23 hulls, ramp, stair or lift.
+  The walls come up to it now. (`Render rampExterior`)
+- **The hazard band at her belly's mouth is whole from inside.** The well's
+  walls hung 3 cm past it and cut it to a ragged sliver as you came level.
+- **Her airlock is drawn once from a station's deck.** From the ramp it was
+  drawn twice in the same place, which doubled its ceiling light.
+  `test/bellymouth.test.js` holds all three, and the colours.
+
+Saves: unaffected. Nothing new is stored.
 
 ### Fixed (2026-12-24, stations build quickly again, and the berths test finishes)
 

@@ -66,7 +66,9 @@ while (queue.length) {
   [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
     var n = [c[0] + d[0], c[1] + d[1]], key = n.join(',');
     if (seen[key]) return;
-    if (!Walk.standable(plan, n[0] * G, n[1] * G)) return;
+    /* Crouched: a station has a crawl since 2026-12-24 (backRooms), which is
+     * a room like the rest to somebody on their haunches. */
+    if (!Walk.standable(plan, n[0] * G, n[1] * G, true)) return;
     seen[key] = true; queue.push(n);
   });
 }
