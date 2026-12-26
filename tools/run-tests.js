@@ -65,7 +65,7 @@ var GROUPS = {
     'test/liftgates.test.js', 'test/textoverlap.test.js', 'test/stationberths.test.js', 'test/barsky.test.js', 'test/backroomsplay.test.js',
     'test/liftmouth.test.js', 'test/lifthead.test.js', 'test/railnose.test.js'
   ],
-  berths: ['test/berths.test.js', 'test/berthrefusal.test.js', 'test/interiors.test.js', 'test/arrivalrest.test.js', 'test/flythrough.test.js', 'test/navyyard.test.js', 'test/setdown.test.js', 'test/setdownplay.test.js'],
+  berths: ['test/berths.test.js', 'test/berthrefusal.test.js', 'test/interiors.test.js', 'test/arrivalrest.test.js', 'test/flythrough.test.js', 'test/navyyard.test.js', 'test/setdown.test.js', 'test/setdownplay.test.js', 'test/ridestop.test.js'],
   ships: [
     'test/meshcull.test.js', 'test/outside.test.js', 'test/wingfold.test.js', 'test/wholemesh.test.js',
     'test/ships.test.js', 'test/shipyard.test.js', 'test/start.test.js', 'test/showcase.test.js', 'test/devlaunch.test.js',

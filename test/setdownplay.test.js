@@ -80,5 +80,58 @@ H.key('t'); if (!G.autodock) H.key('t');
 for (let k = 0; k < 300 && !s.arrival; k++) H.frame(50);
 check('and an auto-dock left alone carries her in as before', !!s.arrival && !s.arrival.reverse);
 
+/* ---- T WHILE SHE IS BEING FLOWN IN --------------------------------------
+ * It said "Auto-dock cancelled" and the ride went on to the berth. Now it
+ * stops her and hands her over until she is down on the green outline
+ * (ridestop.test.js has every design), and past it the words say so. */
+console.log('--- T on the way in ---');
+function ride(upTo, key) {
+  s.docked = null; s.departed = null; s.arrival = null; s.rideStopped = null; s.deckRest = null; s.cleared = {}; s.cleared[port.id] = true; s.hull = s.hullMax;
+  G.dockTarget = port; G.autodock = { mode: 'dock', target: port, lock: { kind: 'body', id: port.id }, phase: 'close', elapsed: 0 }; G.handSaid = null; G.wasDocked = false;
+  const h = Sim.shipArrivalPose(s, port, G.sys, G.t, berth, 0, false), b = Sim.portBasis(port, G.sys, G.t);
+  const away = V.norm(V.sub(h.pos, b.entrance.pos));
+  s.pos = V.addScaled(h.pos, away, 3); s.vel = h.vel; s.fwd = V.scale(away, -1);
+  Sim.beginArrival(s, port, G.sys, G.t);
+  const lead = s.arrival.lead, by = lead + Sim.rideStopBy(port, s.arrival.berth), at = upTo(lead, by, s.arrival.dur);
+  while (s.arrival && G.t - s.arrival.at < at) H.frame(100);
+  const n = (G.msgLog || []).length; H.key(key || 't');
+  return { after: (G.msgLog || []).slice(n).map(function (m) { return m.text; }), was: G.message };
+}
+const loose = [], hurt = [], silent = [], notDown = [], again = [];
+[function () { return 2; }, function (lead) { return lead - 1; }, function (lead) { return lead + 1; }, function (lead) { return lead + 4; },
+ function (lead, by) { return lead + 0.55 * (by - lead); }, function (lead, by) { return lead + 0.62 * (by - lead); }].forEach(function (f, i) {
+  const u = i === 3 ? 'u' : 't', w = ride(f, u), hp = s.hull, tag = 'stop ' + (i + 1);
+  if (G.autodock || !/Auto-dock off\. Stopping her/.test(G.message) || /cancelled/.test(G.message)) silent.push(tag + ' ' + G.message);
+  for (let k = 0; k < 90 && s.arrival; k++) H.frame(100);
+  if (s.arrival) { loose.push(tag + ' never let go'); return; }
+  H.frame(50);
+  if (!/yours to fly in.*green outline/.test(G.message)) silent.push(tag + ' ' + G.message);
+  const inside = !!Sim.insideStation(s.pos, G.sys, G.t);
+  if (inside === /T: have us/.test(G.message)) silent.push(tag + ' offers the wrong thing: ' + G.message);
+  /* Six seconds with nobody touching anything. */
+  for (let k = 0; k < 60; k++) H.frame(100);
+  if (s.arrival || s.docked) loose.push(tag + ' taken in the air');
+  if (s.hull < hp || s.crashed) hurt.push(tag);
+  if (!Sim.landingMark(s, port) || !s.cleared[port.id] || s.departed) loose.push(tag + ' lost the outline');
+  H.key('t');
+  if (inside ? !!G.autodock : !G.autodock) again.push(tag + ' ' + G.message);
+  G.autodock = null;
+  let low = 0.004;
+  for (let k = 0; k < 200 && !s.arrival && !s.docked; k++) { low -= 0.0001; over(Math.max(0, low), 0); H.frame(50); }
+  if (!(s.arrival || s.docked) || low > 0.0007) notDown.push(tag + ' ' + (low * 1e3).toFixed(1) + ' m');
+});
+check('T stops her and hands her over, from six kinds of place', !loose.length, loose.join(', '));
+check('...in words that are true', !silent.length, silent.join(' | '));
+check('...unhurt, left alone for six seconds', !hurt.length, hurt.join(', '));
+check('...and the clamps have her once she is down on the outline', !notDown.length, notDown.join(', '));
+check('T again: outside it brings her in, inside it says to clear the doors', !again.length, again.join(' | '));
+/* Down on the outline, and past it. */
+ride(function (lead, by) { return by - 1; });
+check('down on the outline, T says the station has her', /Too late to stop: she is down on the green outline/.test(G.message) && !!s.arrival && !s.arrival.stop, G.message);
+ride(function (lead, by) { return by + 2; });
+check('past the outline, T says the autopilot still has her', /Too late to stop: she is past the green outline/.test(G.message) && !!s.arrival && !s.arrival.stop, G.message);
+for (let k = 0; k < 3000 && s.arrival; k++) H.frame(100);
+check('...and it takes her to her berth', s.docked === port.id);
+
 console.log(fail ? '\n' + fail + ' FAILED, ' + pass + ' passed' : '\nall ' + pass + ' passed');
 process.exit(fail ? 1 : 0);

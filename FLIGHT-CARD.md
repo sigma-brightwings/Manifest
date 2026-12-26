@@ -298,7 +298,8 @@ the rail. **Going in by hand**, once you are cleared a glowing green outline her
 size lies on the deck she should land on, with chevrons running toward the nose.
 Set her down inside it, level, and the lift takes her down to her berth. Nothing
 takes hold of her before she is on the deck, and that goes for an auto-dock you have
-interrupted too.
+interrupted too. **`T` while the port is bringing her in** stops her and gives her to
+you, any time until she is down on the outline; after that it tells you it is too late.
 
 **11b'. Land on a sea platform.** On an ocean world (and on a few twilight worlds
 whose living band is all water) the port is a rig on the open sea: a hub with the

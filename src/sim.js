@@ -11177,6 +11177,94 @@
     return null;
   }
 
+  /* AN AUTO-DOCK THAT CAN BE STOPPED (2026-12-26). Astra's design: a pilot
+   * who has interrupted the auto-dock still has to set down in the
+   * highlighted area for the clamps to take the ship. T could not interrupt
+   * it: from the edge of the envelope the ride had her, and T said
+   * "cancelled" while it flew her on to the berth.
+   *
+   * It brings her to a stop first, in the station's own frame, and hands her
+   * over there: the pull-in averages 300 m/s and peaks half as much again,
+   * and let go of at that she would meet the station faster than a hand could
+   * brake. Her own path is what she stops along (its clock is run down, not
+   * a new line drawn), so wherever she stops is somewhere the ride was
+   * already clear of the walls.
+   *
+   * WHERE: anywhere until she is down on the green outline. From there the
+   * clamps or the lift have her, and past it she is in a passage with no
+   * outline in it and nowhere to set down. `why` when it will not:
+   *   'ground'  a port on a world or at sea: the pad takes her as she lands
+   *   'out'     a ride out; U is the key for that (railFreeAt)
+   *   'mark'    no outline is lit for her there (she was never cleared)
+   *   'down'    on the outline, and the clamps are closing
+   *   'lift'    past it */
+  var RIDE_STOP_ACC = 0.06;      // km/s^2, about what the pull-in itself brakes at
+  var RIDE_STOP_MIN = 0.5;       // s
+  function rideStopBy(port, berth) {
+    if (!port || port.surface || port.seaPlatform || !arrivalPath(port, berth)) return null;
+    var L = legsFor(port, berth);
+    if (L.length <= ORBITAL_LEGS.length) return arrivalTotal(port, berth);
+    for (var i = 0, acc = 0; i < ROUTED_BOARD_LEG; i++) acc += L[i].dur;
+    return acc;
+  }
+  function stopArrival(ship, sys, t) {
+    var a = ship && ship.arrival, port = a && sys && sys.byId[a.port];
+    if (!port) return null;
+    if (a.reverse) return { ok: false, why: 'out' };
+    if (a.stop) return { ok: true, wait: Math.max(0, a.stop.at + a.stop.dur - t), already: true };
+    var by = rideStopBy(port, a.berth);
+    if (by === null) return { ok: false, why: 'ground' };
+    var mark = landingMark(ship, port), at = typeof a.entry === 'number' ? a.entry : a.berth;
+    if (!mark || mark.at !== at) return { ok: false, why: 'mark' };
+    var lead = a.lead || 0, el = Math.max(0, t - a.at);
+    var left = lead + by - el;
+    if (a.skip) return { ok: false, why: 'down' };
+    if (left < RIDE_STOP_MIN / 2) return { ok: false, why: mark.lift ? 'lift' : 'down' };
+    /* How fast she is going, off the pose itself: the ride's pose carries
+     * the station's velocity, not her own along the path. */
+    var probe = {}, seen = [0, 0.1].map(function (dt) {
+      if (!dt) for (var key in ship) probe[key] = ship[key];
+      var p = stepArrival(probe, sys, t + dt), b = portBasis(port, sys, t + dt);
+      return p && b ? toPortFrame(b, V.sub(p.pos, b.entrance.pos)) : null;
+    });
+    var v = seen[0] && seen[1] ? Math.hypot(seen[1].e - seen[0].e, seen[1].n - seen[0].n, seen[1].u - seen[0].u) * 10 : 0;
+    var dur = Math.min(Math.max(RIDE_STOP_MIN, v / RIDE_STOP_ACC), 2 * left);
+    /* Not once her feet are down on the outline where she would stop: that
+     * is a landing, and the clamps would take her from it the next moment. */
+    if (el + dur / 2 > lead) {
+      var rest = shipArrivalPose(ship, port, sys, t, a.berth, el + dur / 2 - lead);
+      if (rest) { probe.pos = rest.pos; probe.vel = rest.vel; probe.fwd = rest.fwd; probe.up = rest.up; probe.right = rest.right; }
+      var set = rest && clampState(probe, port, sys, t, rest.pos);
+      if (set && set.takes) return { ok: false, why: 'down' };
+    }
+    a.stop = { at: t, el: el, dur: dur };
+    return { ok: true, wait: dur };
+  }
+  /* The ride's clock, run down to nothing over `dur`: `at` is moved, so
+   * everything that reads how far along she is reads it as before. True when
+   * she has stopped and is hers. */
+  function stopClock(a, t) {
+    var q = a.stop, s = Math.max(0, Math.min(q.dur, t - q.at));
+    a.at = t - (q.el + s - s * s / (2 * q.dur));
+    return t - q.at >= q.dur;
+  }
+  function handOverRide(ship, port, sys, t, pose) {
+    var a = ship.arrival, g = pose && pose.gates;
+    /* Still, where she is: six kilometres out the station's frame goes round
+     * at 5 m/s, and the ride's velocity is that of its middle. */
+    var b0 = portBasis(port, sys, t), b1 = portBasis(port, sys, t + 0.5);
+    if (b0 && b1) {
+      var there = V.add(b1.entrance.pos, fromPortFrame(b1, toPortFrame(b0, V.sub(ship.pos, b0.entrance.pos))));
+      ship.vel = V.scale(V.sub(there, ship.pos), 2);
+    }
+    if (g) airlockFrom(port, typeof a.entry === 'number' ? a.entry : (a.berth || 0), t, 1 - (g.apron || 0), 1 - (g.inner || 0));
+    ship.rideStopped = { port: port.id, at: t };
+    ship.arrival = null;
+    ship.thrust = V.zero();
+    ship.throttle = 0;
+    ship.angRate = { pitch: 0, yaw: 0, roll: 0 };
+  }
+
   function stepArrival(ship, sys, t) {
     if (!ship || !ship.arrival) return null;
     var port = sys.byId[ship.arrival.port];
@@ -11184,6 +11272,7 @@
      * arrival. Abandon it rather than ride a rail to nowhere. */
     if (!port) { ship.arrival = null; return null; }
 
+    var stopped = ship.arrival.stop && !ship.arrival.reverse ? stopClock(ship.arrival, t) : false;
     var el = t - ship.arrival.at;
     if (!(el >= 0)) el = 0;                 // clock went backwards; start over
 
@@ -11332,7 +11421,7 @@
       return poseR;
     }
 
-    if (el >= ship.arrival.dur) {
+    if (el >= ship.arrival.dur && !stopped) {
       /* Into the berth the rail carried it to, not whichever one
        * assignBerth would pick now: the two agree when nothing changed
        * mid-ride, and when something did, re-picking is a teleport. */
@@ -11374,6 +11463,7 @@
             ? { rate: by * 6 * x * (1 - x) / lead, acc: by * (6 - 12 * x) / (lead * lead), jet: (by > 0 ? 1 : -1) * (1 - 2 * x) } : null;
           ship.pos = pose.pos; ship.vel = pose.vel;
           ship.fwd = pose.fwd; ship.up = pose.up; ship.right = pose.right;
+          if (stopped) handOverRide(ship, port, sys, t, pose);
           return pose;
         }
         var f0 = fromPortFrame(basis, ship.arrival.fromFwd);
@@ -11391,6 +11481,7 @@
     ship.pos = pose.pos;
     ship.vel = pose.vel;
     ship.fwd = pose.fwd; ship.up = pose.up; ship.right = pose.right;
+    if (stopped) handOverRide(ship, port, sys, t, pose);
     return pose;
   }
 
@@ -13116,7 +13207,7 @@
     ARRIVAL_ENCLOSED_FROM: ARRIVAL_ENCLOSED_FROM,
     ORBITAL_LEGS: ORBITAL_LEGS,
     ORBITAL_ENCLOSED_FROM: ORBITAL_ENCLOSED_FROM,
-    flyWay: flyWay, flyTime: flyTime, flyAt: flyAt, legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, landingMark: landingMark, outlineHits: outlineHits, railPoint: railPoint, doorsAcross: doorsAcross,
+    flyWay: flyWay, flyTime: flyTime, flyAt: flyAt, legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, stopArrival: stopArrival, rideStopBy: rideStopBy, landingMark: landingMark, outlineHits: outlineHits, railPoint: railPoint, doorsAcross: doorsAcross,
     undockShip: undockShip,
     seaDomeTargets: seaDomeTargets, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
     SEA_LEGS: SEA_LEGS, SEA_SETTLE_S: SEA_SETTLE_S, SEA_DEPART_LEAD_S: SEA_DEPART_LEAD_S,

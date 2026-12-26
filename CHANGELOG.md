@@ -58,12 +58,21 @@ down there.
   she stands on the floor there, and the port says what the clamps are waiting
   for. A station's walls were only ever felt by the middle of a ship, and most
   bays' floors not at all, which nobody saw while the clamps had her first.
+- **`T` stops the auto-dock while it is flying her in.** It said "cancelled",
+  and the ride went on to the berth. Now it brings her to a stop where she is,
+  7.5 s at the longest, and hands her over standing still, with the outline lit
+  and the doors held for her. That works from the edge of the port's reach until
+  she is down on the outline. From there the station has her, and on the lift
+  and in the passages behind it there is no outline to land on, so `T` says that
+  it is too late, and why. `U` does the same on the way in. Pads on a world and
+  at sea take her as they did.
 - An auto-dock left alone carries her in as it did.
 
-**Tests:** `test/setdown.test.js` (72 outlines at 18 station designs: set down,
+**Tests:** `test/ridestop.test.js` (54 rides at 19 station designs, `T` every
+three seconds of each), `test/setdown.test.js` (72 outlines at 18 station designs: set down,
 hovering, beside it, tilted, at a slant, hard, gear up, from below) and
-`test/setdownplay.test.js` (an auto-dock interrupted at seven places), both in
-the berths group. `test/flythrough.test.js`, `test/baylane.test.js` and
+`test/setdownplay.test.js` (an auto-dock interrupted at seven places on the
+approach and six on the way in), all in the berths group. `test/flythrough.test.js`, `test/baylane.test.js` and
 `test/berths.test.js` ask for a landing inside the outline.
 
 **Saves:** nothing stored changes.
