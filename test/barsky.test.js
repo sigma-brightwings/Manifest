@@ -71,6 +71,7 @@ for (var i = 0; i < 3; i++) H.frame(16);
 
 var want = { s446: 1, s88: 1, s14: 1 };   // Longshore (filmed), the largest planet, a station round a moon
 var stars = G.galaxy.stars.filter(function (s, k) { return k < 12 || want[s.id]; });
+var small = [];                       // centre out of the glass with the planet not filling it
 var n = 0, before = 0, centre = 0, edge = 0, star = 0, untouched = 0, orbitHost = 0, none = [];
 stars.forEach(function (st) {
   G.walk = null; G.aboard = null; G.ship.docked = null;
@@ -93,7 +94,7 @@ stars.forEach(function (st) {
     if (through(F, bar.view, to)) before++;
     var S = G.barSkyFrame(F);
     if (!S) { none.push(st.id + '/' + p.id); return; }
-    if (through(S, bar.view, to)) centre++;
+    if (through(S, bar.view, to)) centre++; else if (angR < Math.PI / 4) small.push(st.id + '/' + p.id);
     if (through(S, bar.view, off(S, to, angR * 0.98))) edge++;
     if (through(S, bar.view, off(S, to, angR + 5 * Math.PI / 180))) star++;
     if (sameFrame(F, F0) && sameFrame(G.stationFrameFor(plan), F0) && shape(plan) === shape0) untouched++;
@@ -104,7 +105,10 @@ ok(n > 50 && orbitHost === n, 'every one of them is round a planet or a moon', o
 ok(none.length === 0, 'every one has a sky to turn', none.length ? none.slice(0, 5).join(', ') : '');
 ok(edge === n, "the planet's top edge comes through the glass at every one", edge + '/' + n);
 ok(star === n, 'and the stars over it', star + '/' + n);
-ok(centre >= n - 2, "and its centre, but where a planet is so close it fills the view", centre + '/' + n);
+/* By the reason and not by a count (2026-12-26): a planet more than 45
+ * degrees either side of its centre cannot fit, and how many stations hang
+ * that low goes up whenever more are built. */
+ok(!small.length && centre > n * 0.9, "and its centre, but where a planet is so close it fills the view", centre + '/' + n + (small.length ? '; ' + small.join(', ') : ''));
 ok(untouched === n, "the deck's own frame and plan are what they were", untouched + '/' + n);
 
 console.log('\n' + pass + ' ok, ' + fail + ' FAIL');
