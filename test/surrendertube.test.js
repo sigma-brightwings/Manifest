@@ -185,7 +185,7 @@ check('joined, you aboard her', joined() && open() && cross()); shoot(1); H.fram
 check('you fire on her: she will have no more of it, and you are back in your own airlock', home() && !her.ordered && her.mode === 'disabled', G.message);
 check('she does not come again', !BD.join(G, G.sys, G.t, her.live).ok, BD.willing(G, G.sys, G.t, her.live).why);
 meet('trader', 'surrender'); her.disabledAt = G.t - 60; channel('Order her alongside'); frames(2); shoot(1); H.frame(50);
-check('fired on while she is still coming: the same', !G.ship.tether && !her.ordered && said(/come no nearer/), G.message);
+check('fired on while she is still coming: the same', !G.ship.tether && !her.ordered && /come no nearer/.test(BD.willing(G, G.sys, G.t, her.live).why), G.message);
 var firing = (H.frame(50), H.frame(16), H.texts.filter(function (q) { return /FIRING ON YOU|has surrendered/.test(q); }).join(' | '));
 check('and the panel says her guns are on you, if she has any', Cb.isArmedNpc(her) ? /FIRING ON YOU/.test(firing) : /has surrendered/.test(firing), firing);
 

@@ -68,6 +68,28 @@ now one taken by force could only be reached by spacewalk.
 **Saves:** nothing stored changes. As before, a load puts you in your own ship
 with nobody alongside, and a ship that had surrendered is back on her way.
 
+### Fixed (2026-12-26, cockpit names and arrows)
+
+- **Arrows to things behind you point the right way.** The cockpit's arrow to a
+  docking target, a locked target or a ship behind you pointed to the opposite
+  side, and so did the one back to your nose when you looked behind you.
+- **Your home station is named once.** As the docking target or the locked one it
+  had two names and two arrows. The target's own stays, with the distance.
+- **A target hidden by the console has an arrow.** Low in the view, from
+  about 20 degrees below the nose, it was boxed behind the screens and the
+  flight band, where nobody could see it. Its arrow, and the one back to your
+  nose, now stand clear of the instruments too.
+- **Looking aside keeps the way to your target.** With your head turned far
+  enough for the windscreen to leave the view, a docking target, a locked target
+  and any ship boxed on the glass had nothing leading to them. The arrow, or the
+  box when they are in view, is now drawn wherever you look.
+
+**Tests:** `test/glassarrows.test.js` and `test/glassnames.test.js`.
+`test/rockwalk.test.js` times the best of ten runs, so that it no longer fails
+when other tests run beside it.
+
+**Saves:** nothing changes in them.
+
 ### Fixed (2026-12-26, ships that have given up or been shot dead in space)
 
 - An armed ship you beat into giving up started shooting again if one more shot
@@ -354,6 +376,30 @@ Astra decided the canopy's glare must not hide what a filter shows.
   than a point still shines as one.
 
 **Saves:** nothing changes in them.
+
+### Fixed (2026-12-26, a port that offers a berth is a port that opens)
+
+- **A port no longer clears in a ship it will not let dock.** The radio knew
+  about a wanted pilot, a hostile one and a full port. The door also turns away
+  a hull too big for the port, everyone while the berths are shut after a
+  torpedo strike, and a pilot under an order to leave. So the five XL hulls were
+  told "Cleared in, berth is yours" at most ports and then "Docking DENIED". Now
+  the radio asks the door. Hail, and the port gives the reason; when it calls
+  you, a refusal is still silence.
+- **A ground pad does not take down a ship its port has refused.** Pads caught
+  everything over them, so a Capital was carried down into a mining bunker. Now
+  she is told why, can stand on the pad and lift off again, and is not fined or
+  marked a fugitive. A wanted pilot can still get in by a pad, at the same price.
+- **Clearance is taken back when the answer changes:** a torpedo into that
+  station, an order to leave, a bounty, or a bigger ship since it was given. The
+  port says so once, with the reason. A ship already on a port's lift is still
+  brought in, and one inside a station gets the doors held open to leave by.
+- **Failing life support does not make a bay bigger.** A port that cannot take
+  the ship names the nearest one that can, or says that none here can.
+
+### Saves (a port that offers a berth is a port that opens)
+
+Nothing new is saved. Existing careers load as they were.
 
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
