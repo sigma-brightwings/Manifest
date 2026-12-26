@@ -1528,14 +1528,16 @@ section('the arrival rail');
      * guarding still is: she has finished coming round before the rail ends,
      * so there is no rotation left for dockShip to snap (the check above).
      * railnose.test.js sweeps every design. */
-    var sSpin = 0;
-    for (var sj = 1; sj <= 60; sj++) {
-      var sq = Sim.arrivalPose(station, sys, t0, sBerth, sTotal * sj / 60);
-      var sq0 = Sim.arrivalPose(station, sys, t0, sBerth, sTotal * (sj - 1) / 60);
+    /* Up and down count (2026-12-25): she points along a shaft she flies, and
+     * lies level on a lift and for the last of a landing. */
+    var sSpin = 0, sUp = Sim.portBasis(station, sys, t0).up, sN = Math.ceil(sTotal / 0.25);
+    for (var sj = 1; sj <= sN; sj++) {
+      var sq = Sim.arrivalPose(station, sys, t0, sBerth, sTotal * sj / sN);
+      var sq0 = Sim.arrivalPose(station, sys, t0, sBerth, sTotal * (sj - 1) / sN);
       if (!sq || !sq0 || sq.turning || sq0.turning) continue;
-      var sGo = V.sub(sq.pos, sq0.pos), sUp = Sim.portBasis(station, sys, t0).up;
-      sGo = V.addScaled(sGo, sUp, -V.dot(sGo, sUp));          // up and down a shaft is nobody's heading
-      if (V.len(sGo) > 0.002) sSpin = Math.max(sSpin, 1 - V.dot(V.norm(sGo), sq.fwd));
+      var sGo = V.sub(sq.pos, sq0.pos), sLen = V.len(sGo);
+      if (sLen < 0.002 || (Math.abs(V.dot(sGo, sUp)) > 0.3 * sLen && Math.abs(V.dot(sq.fwd, sUp)) < 0.01)) continue;
+      sSpin = Math.max(sSpin, 1 - V.dot(sGo, sq.fwd) / sLen);
     }
     check('and the hull goes in nose first', sSpin < 0.05,
           'worst 1-dot ' + sSpin.toExponential(2));
