@@ -77,6 +77,12 @@ hull is parallel with the floor.
   station's name after REF. Against the planet they read PITCH -90 and
   2.67 km/s for a level ship doing five metres a second. The console's own
   figures stay the orbit's, under the world's name.
+- **Arrows to things behind you point the right way.** The cockpit's arrow to a
+  docking target, a locked target or a ship behind you pointed to the opposite
+  side; so did the one back to your nose when you looked behind you. Older than
+  the guide, and seen beside it: your home station had its name twice, with an
+  arrow to each side. It is there once now, with its range, and not at all over
+  its own deck, where its middle is not where you are going.
 - **Stations only.** A ground port takes a ship over from 2.5 km out, so there
   is no last stretch there to fly.
 - **Where it stands:** clear of every instrument at 1920 x 1080 and

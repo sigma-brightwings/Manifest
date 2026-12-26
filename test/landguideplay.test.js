@@ -69,10 +69,17 @@ const au = frame(); again();
 check('not while the autopilot has her', !au);
 G.panel = 3; hold(poseAt(0)); check('not over a screen she is reading', !frame()); G.panel = 0;
 
+/* A screen's own words are laid out flat and then hung in the console, so their
+ * boxes are not places on the view: the screens themselves are held below. */
+const mb0 = R.mfdBegin, me0 = R.mfdEnd;
+R.mfdBegin = function () { const r = mb0.apply(this, arguments); H.zone = 'screen'; return r; };
+R.mfdEnd = function () { H.zone = null; return me0.apply(this, arguments); };
 console.log('--- and the glass agrees with it ---');
+const cv0 = global.document.getElementById('view');
 /* The readouts were against the planet: PITCH -90 and 2.67 km/s beside a ship
  * lying level over the deck at five metres a second. */
-const glass = function () { return H.textBoxes.filter(function (q) { return q.zone !== 'guide'; }).map(function (q) { return q.s; }); };
+/* The view, not the console: its screens may name what she has locked. */
+const glass = function () { return H.textBoxes.filter(function (q) { return q.zone !== 'guide' && q.zone !== 'screen' && q.y1 < cv0.height * 0.8; }).map(function (q) { return q.s; }); };
 const num = function (l) { const i = l.findIndex(function (x) { return /^M\/S DECK$/.test(x); }); return i > 0 ? parseFloat(l[i - 1]) : NaN; };
 const levelly = function (va, vu) {
   const mk = deckMark, q = Sim.portBasis(port, G.sys, G.t), F = V.addScaled(V.scale(q.east, Math.cos(mk.a)), q.north, Math.sin(mk.a));
@@ -90,6 +97,44 @@ check('level over the deck reads level', /^PITCH 0\.\d°   ROLL 0\.\d°/.test(at
 check('her speed is the guide\'s, and says it is the deck\'s', !!shown && Math.abs(num(said0) - shown.pace * 1000) < 0.11 && said0.indexOf('M DECK') >= 0, num(said0) + ' beside ' + (shown && (shown.pace * 1000).toFixed(1)) + ' m/s');
 check('and her climb', !!shown && said0.indexOf((shown.down * 1000).toFixed(1) + ' m/s') >= 0, shown && (shown.down * 1000).toFixed(1) + ' m/s');
 check('one REF on the glass, the station', said0.filter(function (x) { return /REF /.test(x) && x.indexOf(REF) < 0; }).length === 0 && said0.some(function (x) { return x === REF; }), said0.filter(function (x) { return /REF /.test(x); }).join(' | '));
+/* THE STATION'S NAME ON THE GLASS. It was there twice in one frame, with an
+ * arrow to each side: the home pointer's was right, and the docking target's
+ * pointed away from anything behind the ship. Over the deck neither has
+ * anything to say, since the station's middle is not where she is going. */
+const named = function (l) { return l.filter(function (x) { return x.indexOf(port.name) >= 0 && !/^REF |REF |: "/.test(x); }); };
+const home0 = G.homeStation, dock0 = G.dockTarget, nav0 = G.navTarget;
+G.homeStation = port; G.dockTarget = port; G.navTarget = null; G.message = null;
+[['cockpit', null], ['orbit', null], ['cockpit', { kind: 'body', id: port.id }]].forEach(function (v) {
+  G.viewMode = v[0]; G.navTarget = v[1]; levelly(0.003, -0.004); frame();
+  check('no arrow to the station\'s middle over its own deck, ' + v[0] + (v[1] ? ', locked' : ''), !!shown && !named(glass()).length, named(glass()).join(' | '));
+});
+G.viewMode = 'cockpit'; G.navTarget = null;
+/* Further out, and turned so that it is behind her to one side. */
+const away = function (side) {
+  const p = poseAt(0), c = Sim.bodyPosition(port, G.sys, G.t), to = V.norm(V.sub(c, p.pos)), up = Sim.portBasis(port, G.sys, G.t).up;
+  const flatTo = V.norm(V.addScaled(to, up, -V.dot(to, up))), f = V.rotateAroundAxis(flatTo, up, side * 130 * Math.PI / 180);
+  hold({ pos: V.addScaled(p.pos, V.norm(V.sub(p.pos, c)), 1.5), vel: p.vel, fwd: f, up: up, right: V.norm(V.cross(f, up)) });
+};
+[1, -1].forEach(function (side) {
+  away(side); G.look.yaw = G.look.pitch = 0; frame();
+  const l = named(glass()), box = H.textBoxes.filter(function (q) { return q.zone !== 'guide' && l.indexOf(q.s) >= 0; })[0];
+  const vec = V.sub(Sim.bodyPosition(port, G.sys, G.t), G.cam.eye), lat = V.dot(vec, G.cam.r), mid = box ? (box.x0 + box.x1) / 2 - cv0.width / 2 : 0;
+  check('behind her it is named once, with its range, on the side to turn to', l.length === 1 && / k?m$/.test(l[0]) && lat * mid > 0 && V.dot(vec, G.cam.f) < 0, l.join(' | ') + '   ' + mid.toFixed(0) + ' px, it lies ' + (lat > 0 ? '+' : '-'));
+});
+/* And every way round: turning her nose toward the arrow has to bring it nearer. */
+let leads = 0, off = 0;
+const F = { x: 1, y: 0, z: 0 }, Rt = { x: 0, y: -1, z: 0 }, Up = { x: 0, y: 0, z: 1 }, arrow0 = global.document.getElementById('view').getContext('2d');
+const eye = { eye: V.zero(), f: F, r: Rt, u: Up, project: function (p) { const z = V.dot(p, F); return z > 0 ? { x: 800 + 700 * V.dot(p, Rt) / z, y: 450 - 700 * V.dot(p, Up) / z } : null; } };
+for (let i = 0; i < 400; i++) {
+  const z = 1 - 2 * (i + 0.5) / 400, q = Math.sqrt(1 - z * z), d = { x: z, y: q * Math.cos(i * 2.399), z: q * Math.sin(i * 2.399) }, p = eye.project(d);
+  if (p && p.x > 0 && p.x < 1600 && p.y > 0 && p.y < 900) continue;
+  H.textBoxes.length = 0; R.drawHoloTarget(arrow0, eye, d, 'X', null, '#fff', 1600, 900);
+  const t = H.textBoxes[0], ax = t.x0 + 18 - 800, ay = (t.y0 + t.y1) / 2 - 12 - 450, l = Math.hypot(ax, ay);      // the name stands out along the arrow
+  off++;
+  if (V.dot(V.norm(V.addScaled(V.addScaled(F, Rt, 0.05 * ax / l), Up, -0.05 * ay / l)), d) > V.dot(F, d)) leads++;
+}
+check('an arrow to anything off the glass leads to it, ahead or astern', off > 300 && leads === off, leads + ' of ' + off);
+G.homeStation = home0; G.dockTarget = dock0; G.navTarget = nav0;
 G.flightMode = 'orbital'; levelly(0.003, -0.004); frame();
 check('with the keys in the orbit\'s frame its prograde is marked, by the world\'s name', glass().some(function (x) { return /GRADE .*REF /.test(x) && x.indexOf(REF) < 0; }), glass().filter(function (x) { return /GRADE/.test(x); }).join(' | '));
 G.flightMode = 'ship'; s.cleared = {}; global.Combat.isCleared = function (g, p) { return p === port ? false : cleared0.apply(this, arguments); };
@@ -117,11 +162,6 @@ let layouts = 0;
 const inner0 = R.drawCockpitInterior;
 let screens = [];
 R.drawCockpitInterior = function () { const r = inner0.apply(this, arguments); screens = (r && r.mfds) || []; return r; };
-/* A screen's own words are laid out flat and then hung in the console, so their
- * boxes are not places on the view: the screens themselves are held below. */
-const mb0 = R.mfdBegin, me0 = R.mfdEnd;
-R.mfdBegin = function () { const r = mb0.apply(this, arguments); H.zone = 'screen'; return r; };
-R.mfdEnd = function () { H.zone = null; return me0.apply(this, arguments); };
 const role0 = R.drawRolePanel;
 R.drawRolePanel = function () { H.zone = 'role'; try { return role0.apply(this, arguments); } finally { H.zone = null; } };
 const hull0 = s.hullId, cls0 = s.cls;

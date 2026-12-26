@@ -11730,6 +11730,11 @@
     if (!deck || G.flightMode === 'orbital') return { dir: fr.prograde, speed: fr.vrel ? V.len(fr.vrel) : 0 };
     return { dir: deck.speed > 1e-6 ? V.scale(deck.vel, 1 / deck.speed) : null, speed: deck.speed };
   }
+  /* The station whose deck she is landing on, from as close as the deck itself
+   * carries the guide's diamond. Its middle, which is what a name and an arrow
+   * on the glass point at, is a kilometre off through the walls by then and
+   * nowhere she is going: the guide points at the mark. */
+  function landingAt(gd) { return gd && gd.S.dist <= global.LandGuide.MARKER_KM ? gd.port : null; }
   /* On the glass, above the console's screens, where nothing else has claimed
    * it (Render.freeSpot): where it was last frame, or the first clear place
    * from there up either edge of the view, and smaller if it has to be. The
@@ -21935,17 +21940,18 @@
      * lands on another name, another ship's box, a readout or a panel
      * (Render.drawHoloTargets, 2026-11-22). Queue order is priority. */
     var holoQ = Render.queueHoloTarget ? Render.queueHoloTarget : null;
-    var holo = function (pos, name, sub, color, emph) {
-      if (holoQ) holoQ(pos, name, sub, color, emph); else Render.drawHoloTarget(ctx, cam, pos, name, sub, color, w, h);
+    var holo = function (pos, name, sub, color, emph, far) {
+      if (holoQ) holoQ(pos, name, sub, color, emph, far); else Render.drawHoloTarget(ctx, cam, pos, name, sub, color, w, h);
     };
-    if (nav) {
+    var down = landingAt(guide);             // the station she is over the deck of
+    if (nav && nav.obj !== down) {
       holo(nav.pos, nav.name,
         fmtDist(nav.range) + (isFinite(nav.eta) ? '  ETA ' + fmtTime(nav.eta) : ''),
-        nav.hostile ? '#ff6b5a' : '#ffd36b');
+        nav.hostile ? '#ff6b5a' : '#ffd36b', false, fmtDist(nav.range));
     }
-    if (G.dockTarget && !G.ship.docked && (!nav || nav.obj !== G.dockTarget)) {
-      var tp = Sim.bodyPosition(G.dockTarget, G.sys, G.t);
-      holo(tp, G.dockTarget.name, fmtDist(V.dist(tp, G.ship.pos)), '#7dffb0');
+    if (G.dockTarget && !G.ship.docked && (!nav || nav.obj !== G.dockTarget) && G.dockTarget !== down) {
+      var tp = Sim.bodyPosition(G.dockTarget, G.sys, G.t), tr = fmtDist(V.dist(tp, G.ship.pos));
+      holo(tp, G.dockTarget.name, tr, '#7dffb0', false, tr);
     }
     /* Anything awake gets boxed on the glass — a pirate in red, because
      * that is the one contact you must never have to hunt for. Hostiles
@@ -27212,7 +27218,7 @@
      * no world on screen for it to point into, and it lands on top of
      * whatever the mode drew there. Warnings still get through, because a
      * collision alarm you can miss by having a screen open is not an alarm. */
-    if (flying()) drawStationPointer(ctx, w, h);
+    if (flying()) drawStationPointer(ctx, w, h, guide);
     if (flying() || G.ship.landed) { drawDronePointers(ctx, w, h); drawRockDronePointers(ctx, w, h); }
     drawInterceptHud(ctx, w, h);
     drawOverlays(ctx, w, h);
@@ -29347,8 +29353,13 @@
     ctx.restore();
   }
 
-  function drawStationPointer(ctx, w, h) {
+  function drawStationPointer(ctx, w, h, guide) {
     if (!G.homeStation) return;
+    /* Nor over its deck (landingAt), nor when the glass has it already as the
+     * lock or the docking target, with an arrow of its own (holoNames). */
+    if (G.homeStation === landingAt(guide)) return;
+    var boxed = holoNames();
+    if (boxed && boxed[G.homeStation.name]) return;
     /* Not while you are docked at it (2026-10-31): from inside her hangar
      * it pointed at the station's centre, kilometres off through the
      * hangar wall, and floated over the view. You know where you are. */

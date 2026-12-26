@@ -15855,9 +15855,9 @@
       // Nose off the edge of vision: point back toward it rather than
       // silently omitting the one marker that says which way you are going.
       var vec = ship.fwd;
-      var sx = V.dot(vec, cam.r), sy = V.dot(vec, cam.u), fz = V.dot(vec, cam.f);
-      var dx = sx, dy = -sy;
-      if (fz <= 0) { dx = -dx; dy = -dy; }
+      /* Off the camera's own axes, so a nose behind the pilot's shoulder is
+       * on the side it is on: nothing to flip (drawHoloTarget). */
+      var dx = V.dot(vec, cam.r), dy = -V.dot(vec, cam.u);
       var l = Math.hypot(dx, dy) || 1;
       drawArrow(ctx, w / 2 + (dx / l) * Math.min(w, h) * 0.40,
                      h / 2 + (dy / l) * Math.min(w, h) * 0.40,
@@ -24566,9 +24566,12 @@
     } else {
       // Off the front of the ship: point at it from the middle of the glass.
       var vec = V.sub(worldPos, cam.eye);
-      var sx = V.dot(vec, cam.r), sy = V.dot(vec, cam.u), fz = V.dot(vec, cam.f);
-      var dx = sx, dy = -sy;
-      if (fz <= 0) { dx = -dx; dy = -dy; }   // behind: point back the other way
+      /* The way to turn to bring it on to the glass. Taken off the camera's
+       * own axes it needs no flip for a thing behind: only a perspective
+       * projection turns those round. This had one, and pointed away from
+       * everything astern: Threshold Dock had an arrow to each side at once,
+       * this one and the home pointer's (2026-12-26). */
+      var dx = V.dot(vec, cam.r), dy = -V.dot(vec, cam.u);
       var l = Math.hypot(dx, dy) || 1;
       dx /= l; dy /= l;
       var rad = Math.min(w, h) * 0.30;
@@ -24599,8 +24602,10 @@
    * whose is still geometry, not guesswork. Off-screen targets keep their
    * edge arrows as before. */
   var HOLO_Q = [];
-  function queueHoloTarget(worldPos, label, sub, color, emph) {
-    HOLO_Q.push({ pos: worldPos, label: label, sub: sub, color: color, emph: !!emph });
+  /* `far`: her range, for beside the name when she is off the glass and all
+   * there is of her is the arrow. */
+  function queueHoloTarget(worldPos, label, sub, color, emph, far) {
+    HOLO_Q.push({ pos: worldPos, label: label, sub: sub, color: color, emph: !!emph, far: far });
   }
   function rectHit(a, b) { return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0; }
   /* Pure placement, for the suite: `targets` [{ x, y, tw, bh }] on screen,
@@ -24658,7 +24663,7 @@
       if (p && p.x > 0 && p.x < w && p.y > 0 && p.y < h) {
         var tw = Math.max(t.label ? ctx.measureText(t.label).width : 0, t.sub ? ctx.measureText(t.sub).width : 0);
         on.push({ t: t, x: p.x, y: p.y, tw: tw, bh: t.sub ? 26 : 14, pad: t.emph ? 7 : 0 });
-      } else drawHoloTarget(ctx, cam, t.pos, t.label, t.sub, t.color, w, h);
+      } else drawHoloTarget(ctx, cam, t.pos, t.label && t.far ? t.label + '  ' + t.far : t.label, t.sub, t.color, w, h);
     });
     ctx.restore();
     var placed = placeHoloLabels(on, blocked, w, h);
