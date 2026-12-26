@@ -1576,7 +1576,7 @@
    * reactor because it cannot buy power off anybody's grid without the
    * invoice saying where it went. */
   var ROLE_FIELD = {
-    shipyard: 2.3, mining: 1.5, reprocessing: 1.9, milfuel: 2.2,
+    shipyard: 2.3, mining: 1.5, reprocessing: 1.9, milfuel: 2.2, fab: 2.0,
     refinery: 1.9, industrial: 1.7, farm: 0.8, orbital: 1.0, colony: 1.1
   };
   function sourceField(port) {

@@ -75,7 +75,15 @@ var checked = 0;
   ok(plan.mineAt === mine % cap, tag + 'you are in berth ' + (plan.mineAt + 1) + ', the one the port gave you');
   var mb = plan.bays[plan.mineAt];
   ok(mb.occ && mb.occ.kind === 'mine' && mb.label.indexOf(G.ship.reg) > 0, tag + 'your berth is signed with your ID  -  ' + mb.label);
-  ok(Walk.roomAt(plan, G.walk.x, G.walk.z) === mb && Walk.standable(plan, G.walk.x, G.walk.z), tag + 'you step out standing in it');
+  /* An L berth has no air in it (docktube.test.js): you come out of the tube on
+   * the spine's side of its door, the lifts let you out there, and the door
+   * opens for nobody. */
+  var vac = mb.bay.airless, spine = plan.rooms.filter(function (q) { return q.id === 'spine'; })[0];
+  var foot = function (br) {
+    var in0 = Walk.roomAt(plan, G.walk.x, G.walk.z), up0 = Walk.standable(plan, G.walk.x, G.walk.z);
+    return up0 && (br.bay.airless ? in0 === spine && Math.hypot(G.walk.x - br.door.at, G.walk.z - (br.door.z0 + br.door.z1) / 2) < 3 : in0 === br);
+  };
+  ok(foot(mb), tag + (vac ? 'you step out of the tube, at its door' : 'you step out standing in it'));
 
   /* Every berth says who, or that nobody. */
   var bad = plan.bays.filter(function (br) {
@@ -149,7 +157,7 @@ var checked = 0;
   ok(Fa && Fb && Fa !== Fb && gapM < 0.05 && V.dot(Fa.up, Fb.up) > 0.9999 && V.dot(Fa.fwd, Fb.fwd) > 0.9999,
      tag + 'the bay stands where her hull says and where the berth says: ' + gapM.toFixed(3) + ' m apart');
   var vw = G.bayView(plan);
-  ok(vw.k === plan.mineAt && vw.inBay && vw.world, tag + 'stood in your bay, the view is stood on your berth with the station in it');
+  ok(vw.k === plan.mineAt && (vac ? !vw.inBay && !vw.world : vw.inBay && vw.world), tag + (vac ? 'none of the bay is in view past its shut door' : 'stood in your bay, the view is stood on your berth with the station in it'));
   /* What is drawn of a bay is its fittings, not a room; and the deck
    * behind the doors is drawn without the bays. */
   var fit = Walk.bayMesh(plan, plan.mineAt), inner = Walk.meshFor(plan, 'interior'), whole = Walk.meshFor(plan);
@@ -163,11 +171,11 @@ var checked = 0;
   ok(!Walk.standable(plan, d.at, dz), tag + 'a shut door is a wall');
   G.walk.x = d.at + into * 1.5; G.walk.z = dz;
   for (i = 0; i < 40; i++) Walk.updateDoors(plan, G.walk, 0.05, {});
-  ok(!d.shut && d.open === 1 && Walk.standable(plan, d.at, dz), tag + 'it opens for you, and is a way through');
+  ok(vac ? d.shut && d.open === 0 : !d.shut && d.open === 1 && Walk.standable(plan, d.at, dz), tag + (vac ? 'it stays shut on a berth with no air in it' : 'it opens for you, and is a way through'));
   var far = plan.bays.filter(function (br) { return br !== mb; })[0];
   ok(!far || far.door.shut, tag + 'and nobody else\'s opens with it');
   var panes = Walk.doorPanes(plan);
-  ok(panes && panes.f.length > 0, tag + 'the open doorway is a pane the bay is seen through from the corridor');
+  ok(vac ? !(panes && panes.f.length) : panes && panes.f.length > 0, tag + (vac ? 'so there is no pane to see it through' : 'the open doorway is a pane the bay is seen through from the corridor'));
   G.walk.x = 0; G.walk.z = dz + 12;
   for (i = 0; i < 40; i++) Walk.updateDoors(plan, G.walk, 0.05, {});
   ok(d.shut && d.open === 0, tag + 'it shuts behind you');
@@ -187,7 +195,7 @@ var checked = 0;
   G.walk.near = dest.callItem;
   G.useNear();
   for (i = 0; i < 80 && G.walk.ride; i++) H.frame(50);
-  ok(Walk.roomAt(plan, G.walk.x, G.walk.z) === dest && Walk.standable(plan, G.walk.x, G.walk.z), tag + 'the lobby\'s panel for berth ' + (dest.index + 1) + ' takes you into it, on your feet');
+  ok(foot(dest), tag + 'the lobby\'s panel for berth ' + (dest.index + 1) + ' takes you into it, on your feet');
 
   /* THE BUILDING IS THE PORT'S. In another berth, hours later, with
    * other ships in: the same rooms, plate for plate. */

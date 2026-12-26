@@ -43,7 +43,7 @@ W.location = global.location = { hash: '', href: 'game://local/', search: '' };
 W.navigator = global.navigator = { userAgent: 'node' };
 
 ['vec3', 'rng', 'slipspace', 'kepler', 'economy', 'generate', 'galaxy', 'sim',
- 'combat', 'missions', 'sound', 'save', 'hulls', 'render', 'screens', 'main']
+ 'combat', 'missions', 'sound', 'save', 'hulls', 'throttle', 'render', 'screens', 'main']
   .forEach(function (m) { require(path.join(root, 'src/' + m + '.js')); });
 
 var G = W.Game, Sim = W.Sim, V = W.V;

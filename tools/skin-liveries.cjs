@@ -22,7 +22,10 @@ var fs = require('fs'), path = require('path');
 var ROOT = path.join(__dirname, '..');
 var PORTS = path.join(ROOT, 'ref', 'ports');
 var TPL = path.join(ROOT, 'ref', 'port-art', 'livery-templates');
-var PATTERNS = ['cylinder', 'spine', 'ring', 'cradle'];
+var PATTERNS = ['cylinder', 'spine', 'ring', 'cradle', 'fab'];
+/* The microchip fab never had a classic of its own, so it takes its swatches
+ * from the spine's, whose bays it is built with. */
+var TEMPLATE_OF = { fab: 'spine' };
 
 var MAP = {
   navy: {
@@ -32,7 +35,7 @@ var MAP = {
   syn: {
     stationHull: 'synStationHull', stationPanel: 'synStationPanel', stationWearPlate: 'synStationPanel',
     stationAccent: 'synTrim', adOrange: 'synCorpAd', adGreen: 'synCorpAd',
-    billboardGlyph: 'synSignage', stationGlass: 'synPrivacyGlass', darkPort: 'synPrivacyGlass',
+    billboardGlyph: 'synSignage', fabSkin: 'synStationPanel', stationGlass: 'synPrivacyGlass', darkPort: 'synPrivacyGlass',
     stationCrateSlate: 'synTrim', stationCrateOlive: 'synTrim'
   }
 };
@@ -78,7 +81,8 @@ function authored(file) {
 var made = [], kept = [];
 PATTERNS.forEach(function (pat) {
   ['navy', 'syn'].forEach(function (liv) {
-    var tplFile = path.join(TPL, pat + '-classic-' + liv + '-m.glb');
+    var tpl = TEMPLATE_OF[pat] || pat;
+    var tplFile = path.join(TPL, tpl + '-classic-' + liv + '-m.glb');
     if (!fs.existsSync(tplFile)) { console.log('no template ' + tplFile); return; }
     var sw = swatches(tplFile);
     ['s', 'm', 'l'].forEach(function (z) {
@@ -107,7 +111,7 @@ PATTERNS.forEach(function (pat) {
       var root = g.json.nodes[g.json.scenes[g.json.scene || 0].nodes[0]];
       root.extras = root.extras || {};
       root.extras.faction = liv === 'syn' ? 'syndicate' : 'navy';
-      root.extras.skinnedFrom = pat + '-classic-' + liv;
+      root.extras.skinnedFrom = tpl + '-classic-' + liv;
       var dst = path.join(PORTS, pat + '-' + liv + '-' + z + '.glb');
       writeGlb(dst, g.json, g.rest);
       made.push(path.basename(dst) + ' (' + hits + ' materials)');

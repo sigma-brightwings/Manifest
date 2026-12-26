@@ -41,9 +41,11 @@ for (var s = 0; s < gal.stars.length; s++) {
   if (st.exotic === 'mag') continue;
   /* Resorts (2026-11-20) are newer than the twilight pass and follow how
    * many pads a world has, which is what twilight changes; resorts.test.js
-   * holds them, so both builds leave them out. */
-  var a = Gen.generateSystem(st.seed, optsFor(st, { noResorts: true }));
-  var b = Gen.generateSystem(st.seed, optsFor(st, { noTwilight: true, noResorts: true }));
+   * holds them, so both builds leave them out. The microchip fab
+   * (2026-12-25) goes to the most developed world, which twilight can
+   * change too; microchips.test.js holds it. */
+  var a = Gen.generateSystem(st.seed, optsFor(st, { noResorts: true, noFab: true }));
+  var b = Gen.generateSystem(st.seed, optsFor(st, { noTwilight: true, noResorts: true, noFab: true }));
 
   /* Everything the old generator made is still there, same id, same name,
    * same orbit — the twilight ports only ever ADD ids, after the last. */

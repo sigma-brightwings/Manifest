@@ -661,3 +661,20 @@ faces), i.e. the outer hull no room can see. Splitting big welded solids
 face by face was tried and moved nothing (4.4% -> 4.5%), so it was
 removed. The test now measures what is painted: sealed average < 10%,
 worst sealed room < 45%, and logs the open-gate figure.
+
+## 2026-12-25: the microchip fab, and goods lifts
+
+`fab-{s,m,l}` is built from numbers by `tools/make-fab-station.cjs`, not
+exported from Blender. It borrows whole bays from the art (cylinder-m's heavy
+portal and inner gate, spine-m's curtain bay, ring-m's hoarding), so the
+doors, lamps and berth nodes are read exactly as they are everywhere else. A
+`fab-*.glb` modelled by hand under the same names replaces it: give it one
+`berthL`, the `berthSM` bays, a `motion` lift for the ships and, if it has
+one, a goods lift. `tools/skin-liveries.cjs` dresses it from the spine's
+swatches.
+
+**A goods lift** is a node with `extras.motion {axis:'y', kind:'freight', from,
+to}`. The converter writes it as a mover marked `freight`: it is lifted out of
+the hull and drawn moving (`Render.freightAt`, a function of the clock), and no
+ship is ever routed through its shaft. Leave the car at the end of its run
+where it should be loaded.

@@ -40,6 +40,156 @@ before they update.
 
 ## Unreleased
 
+## 1.9.1-a "Stellated Vessels" (2026-12-26)
+
+This is the build of 1.9.1 for playing before it is tagged, so it carries the
+`-a`. Neither 1.9.0 nor 1.9.1 has been tagged or published: the last build
+players got was 1.9.0-a, on Dec 22. For a player updating from 1.9.0-a,
+everything in this section is new, and so is everything in the 1.9.0 section
+below it. The name is Astra's choice, for the ships, and keeps the star shapes
+the releases are named after. Until Dec 26 it was "Stellated Transmission".
+
+What is new since 1.9.0, in brief:
+
+- **The star view runs inside the game,** from the galaxy map, reading what
+  your ship has fitted. The page it used to open over the game, which froze
+  it, is gone.
+- **Field lines on a switch** (`Shift`+`V`: auto, on, off), also in 3D on the
+  orbit map. Every ship can see them; a fitted magnetometer adds range and
+  detail.
+- **Cockpit filters:** `Shift`+`` ` `` steps the glass through the star
+  view's filters, H-gamma among them.
+- **Controls:** `Shift`+`Y` folds and opens the wings of the four hulls that
+  have the hinges; every missile mount has a key and a mouse button; keys for
+  the heat sink, the decoy, the ECM jammer and a hung missile; a crew station
+  lets you work a turret by hand, or the science station if she carries
+  survey gear.
+- **Fleets:** every ship has a fleet room or a fleet console, and your other
+  ships take orders by FTL mail, come to me among them, with two better
+  radios to buy. More can be asked over the FTL radio.
+- **The Carrier is 275 m,** with one launch lift, her second M hull parked in
+  stowage and a command section; a port that lets her in now always has a bay
+  that takes her.
+- **Stations:** the autopilot flies a ship through a station nose first, past
+  a docked L ship; `U` takes over at the top of the lift, and the approach and
+  the way out can be flown by hand to the green outline, with `T` to be
+  brought in. No door shuts on a ship on her way through. Doors carry
+  berth numbers in place of windows. Behind the shops are a reactor hall with
+  a fission pile, a data center with the station's administration console,
+  and a service way; nothing there can be sabotaged yet. Stations build about
+  three times faster than in 1.9.0.
+- **Fixes:** the slipspace tear is the old one, toned down; a cradle
+  station's cargo lift comes up to its hall and waits at the bottom when
+  empty; lifting off no longer jumps, and other ships wait clear of the pad
+  you are using; the radiation panel reads sensibly by a magnetar; the holes
+  beside the ramp are filled; the yellow line through the belly mouth is
+  gone; and the rest of Astra's 1.9.0 playtest fixes.
+- **Docking by hand:** a landing guide stands beside the glass from 4 km out;
+  the clamps wait until she has set down on the outline; and a hard burn inside
+  a station earns a warning, then a fine.
+- **Finer throttle:** a fine burn you can set, a throttle that stays where it is
+  put, and a set speed. `Shift` with `=` and `-` is the throttle now, so zoom is
+  the same keys without `Shift`.
+- **The boarding tube is yours to work,** reaches a ship that has surrendered,
+  and carries crews across an L berth, which has no air in it.
+- **Station sizes:** the smallest station of every type takes the largest ships
+  that dock there, no navy yard is too small for the Carrier, and a port that
+  offers a berth opens for you.
+- **Microchips** are a cargo, made at a new kind of station with zero-g fabs.
+- **Also new:** hulls that fold their wings stow them when parked, unless you
+  switch it off; the game has its own copy and paste; cockpit names and arrows
+  point the right way; and ships that have given up stay beaten.
+- **Elsewhere:** the yard shows a hull from above and from the side, with
+  her size, before you buy her, and six fittings have models of their own;
+  the desktop game says so when Windows has put it on the slower graphics
+  chip; the browser and the desktop app refuse any connection to an outside
+  address.
+
+The full notes follow, as they were written. None of this release has been
+played on the Crawler yet.
+
+### Added (2026-12-25, the boarding tube reaches a ship that has surrendered)
+
+Astra decided the tube should also reach a ship once she has surrendered. Until
+now one taken by force could only be reached by spacewalk.
+
+- **Order her alongside** on her channel on `F4`, within 25 km. She lights the
+  drive she had cut, comes to you and runs her tube out, and `Shift`+`U` and
+  `U` work it as they do with a ship you asked. Raiders that give up come too.
+- **Her crew carry her cargo to you.** Point at a container in her hold and it
+  goes down the tube into yours, as much as fits, with no scoop needed. They
+  stop when you bring the tube in, and what is left stays aboard her.
+- **Only a ship that gave up to you.** One that gave up to somebody else, or
+  whose tank is empty, or whose drive has been shot out, does not come, and her
+  row says why. Those are still boarded in a suit, and so can she be.
+- **Fire on her after she has given up and she comes no nearer.** If the tube is
+  out it parts, and if you are aboard her you are back in your own airlock. A
+  shot that lands within five seconds of her giving up does not count.
+- **If somebody else fires on her she stays,** and you are told. The tube goes
+  by itself only if her drive is shot out or she is destroyed.
+- **Let go, she stands off** about 60 m, without turning, and cuts her drive
+  again. She does not leave on her own.
+- A ship that gives up while her tube is already out to you keeps it there.
+
+**Tests:** `test/surrendertube.test.js` (ships group).
+
+**Saves:** nothing stored changes. As before, a load puts you in your own ship
+with nobody alongside, and a ship that had surrendered is back on her way.
+
+### Added (2026-12-25, a landing guide for docking by hand)
+
+Astra's design: a HUD element for manual docking, with a target area to put the
+ship down on, a marker that shows an overshoot, and whether the bottom of the
+hull is parallel with the floor.
+
+- **The landing guide.** It comes up beside the glass once a station has
+  cleared you and you are within 4 km of the green outline, in the cockpit and
+  from outside, and stays until you are down on it and the clamps or the lift
+  have you. It is off while the auto-dock flies, back the moment you interrupt
+  it, and off on your way out.
+  - **From above,** with your nose up the screen: the area to set down on, your
+    own hull to the same scale, and a diamond. Solid, it is where you will come
+    down if you touch nothing, from 20 seconds out; green, that is inside the
+    outline. Hollow, you are not on your way down, and it only looks five
+    seconds ahead. NOSE is how far you are turned from the way the outline
+    points, with the way to turn.
+  - **From the side and from behind:** the bottom of your hull against the
+    deck, in degrees, with an arrow at the end that has to come up. It is the
+    station's deck, not the planet's horizon.
+  - **Height** of your lowest corner over the outline, and how fast it is
+    closing; your speed over the deck, and what it would cost the hull.
+  - **One line** says what to do first: TOO FAST, UNDER THE DECK, OVERSHOOT,
+    GEAR UP, NOT LEVEL, TURN HER NOSE, SHORT, GO DOWN TO LAND, FLY TO THE MARK
+    or ON THE MARK. Each has its own shape as well as its color, and a way
+    to go is an arrow.
+  - The diamond is on the deck itself too, through the windscreen.
+- **ON THE MARK means the landing counts.** You are coming down, and will touch
+  inside the outline, at 20 m/s or under with the gear down. It is not said
+  while you climb, hover or are under the deck. The clamps take a ship within 20
+  degrees of level and facing anywhere; the guide asks for 5 degrees of level
+  and 15 of nose. It changes none of those rules.
+- **The glass reads against the deck while the guide is up:** ladder, heading,
+  speed, height, climb and the prograde marker, marked DECK or with the
+  station's name after REF. Against the planet they read PITCH -90 and
+  2.67 km/s for a level ship doing five metres a second. The console's own
+  figures stay the orbit's, under the world's name.
+- **No pointer to a station over its own deck,** where its middle is not where
+  you are going.
+- **Stations only.** A ground port takes a ship over from 2.5 km out, so there
+  is no last stretch there to fly.
+- **Where it stands:** clear of every instrument at 1920 x 1080 and
+  1600 x 900 in every hull. At 1280 x 720 a Heavy Tug's hold and guns panel
+  gives way to it. World and ship names keep off it.
+- **Tests:** `test/landguide.test.js`, at 18 station designs with a small, a
+  medium and two large hulls: 432 landings flown on from ON THE MARK, 143 of
+  them from more than five seconds up, all inside the outline, all taken once
+  she is down and not before, none charged; and the states that must not be
+  called good.
+  `test/landguideplay.test.js`: when it is up, that the glass agrees with it,
+  where it stands in every cockpit, a landing flown on it, and an auto-dock
+  interrupted on the way in and landed by hand.
+- **Saves:** unaffected.
+
 ### Changed (2026-12-25, a hull that folds her wings stows them when parked, unless her pilot says not to)
 
 Astra decided that a hull able to fold her wings stows them once she is laid
@@ -105,9 +255,9 @@ when other tests run beside it.
   before, from where she lies: her drive is still cut, so she cannot run.
 - A raider that had given up, or lost her drive, could hold you up again if you
   docked or went out of range and then met her again.
-- A ship that had cut her drive, or had it shot out, could say yes to coming
-  alongside, and then never came. Now she says that she cannot, and her row on
-  `F4` says why before you ask.
+- A ship with her drive shot out could say yes to coming alongside, and then
+  never came. Now she says that she cannot, and her row on `F4` says why before
+  you ask.
 - The contacts panel called a ship dead in space "fleeing" or "closing". It
   says "has surrendered" or "drive out", or "FIRING ON YOU" if she is shooting
   from there.
@@ -135,6 +285,32 @@ contacts twice, the second time as "undefined" and fleeing.
 missile keys.
 
 **Saves:** nothing stored changes.
+
+### Added (2026-12-25, a boarding tube for an L berth)
+
+Astra's design: an L berth is open to space, since L and XL ships fly straight
+into it, so its crew cross the way they board another ship.
+
+- **The station runs a tube out to her.** It is the boarding tube, from the
+  berth's own lock to her hatch. It goes out by itself when she docks, seals,
+  and fills with air, in about ten seconds, and is out already in a game loaded
+  with her docked. Seen from the seat, the chase camera and the bay.
+- **Her airlock opens on to it** as it does on to another ship's: cycle out,
+  open the hatch, and go down the tube to the station. Until there is air in
+  it the hatch stays shut and says why.
+- **You come out inside the station,** at that berth's door, and the hatch there
+  takes you back. The berths' lifts let you out on that side too. Other ships in
+  L berths are boarded from the same place.
+- **Nobody walks about in an L berth any more,** you, the port's hands or a
+  ship's crew. Its door stays shut, and an empty one says there is no air in
+  there. Her ramp or lift stays up in it.
+- The berths behind, which small and medium ships are taken down to, have air in
+  them, and her ramp comes down in them as before.
+
+**Tests:** `test/docktube.test.js`, in the ships group.
+
+**Saves:** nothing is stored. A game saved on foot in an L berth loads as it
+always has, in the seat.
 
 ### Changed (2026-12-26, the clamps wait until she has set down)
 
@@ -386,6 +562,53 @@ of the game a player runs touches the computer's clipboard.
 
 **Saves:** unaffected. Nothing new is stored.
 
+### Added (2026-12-25, finer throttle control)
+
+- **Finer throttle control.** Until now a burn key was the whole
+  engine, or a fixed 8% of it with `Shift`, with nothing between.
+  - **The fine burn has a strength.** `Shift`+`=` and `Shift`+`-` set it, from
+    1% to 50%. It stays where it is put and is kept with the preferences.
+  - **Held throttle, `Shift`+`.`** The engines keep firing the way you were
+    burning, at a level from 1% to 100%, with no key held. A burn key or `X`
+    cuts it.
+  - **Set speed, `Shift`+`,`** The ship keeps a speed against one named thing:
+    the station she is near, or else the world. Against a station she flies
+    where the nose points and never pushes harder than the fine burn. Against a
+    world it holds how fast she goes and leaves the orbit alone.
+  - `Shift`+`=` and `Shift`+`-` change whichever of the three is live, and the
+    top of the glass says what is firing and what the speed is against. Neither
+    mode survives a berth, a landing, the cruise drive, a jump, a dry tank or a
+    save, so no engine lights by itself. (`src/throttle.js`,
+    `test/throttle.test.js`)
+
+### Changed (2026-12-25, with the finer throttle)
+
+- **Zoom is `=` and `-` without `Shift`.** With `Shift` they are the
+  throttle now. The number pad's `+` and `-`, the wheel and pinch zoom as before,
+  and so do the galaxy chart's keys.
+- **`X` also lets go of a held throttle or a set speed.**
+
+**Saves:** careers are untouched. The fine burn's strength is a preference.
+
+### Added (2026-12-25, a limit on burning inside a station)
+
+- **A limit on how hard you burn inside a station.** Inside a station in orbit,
+  doorways included, a pilot flying by hand is held to 5 m/s² (about half a g),
+  because a fusion drive opened up in a sealed bay fills it with plasma and
+  radiation. A meter over the crosshair shows your burn against the limit. Go over
+  it for half a second and the station tells you to ease off; three seconds more
+  and it fines you: 250 cr, doubling with each repeat up to 2,000, and back to 250
+  after 30 clean days with that faction. From the second fine it also costs a point
+  of standing. What you cannot pay is worked off, so it never shuts a door on you.
+  - Never counted: braking, however hard; the rail, the lifts, an autopilot or the
+    flight assist; a shove from something else; a burn with your life support
+    failing or within half a minute of being hit.
+  - Ground ports are not covered. Your own stations warn you and do not fine you.
+  - All of its numbers are in `RULE`, at the top of `src/stationburn.js`.
+
+**Saves:** existing careers carry on. Fines for this are kept in a new field, and
+an older save has none.
+
 ### Fixed (2026-12-25, a star seen through the cockpit filters)
 
 Astra decided the canopy's glare must not hide what a filter shows.
@@ -401,6 +624,51 @@ Astra decided the canopy's glare must not hide what a filter shows.
   than a point still shines as one.
 
 **Saves:** nothing changes in them.
+
+### Added (2026-12-25, a microchip station, and microchips to sell)
+
+- **A microchip station.** A new kind of orbital, and the only
+  place microchips are made. Its hub lies on its side with the fabs stacked
+  behind the dock, where nothing weighs anything; the berths hang under it on
+  a shaft, where the spin gives weight, and the reactor and water on the mast
+  above balance them. You fly into the hub, and a lift takes a small or
+  medium hull down to its berth; a large one stays in the hub, so no spoke
+  has to carry it. The yellow car on the open shaft beside it is the chips
+  going down to the cargo hall. It runs by itself, and no ship rides it.
+  Three sizes, in civil, Navy and Syndicate colours. There is no wheel
+  anywhere on it, so it can't be taken for a ring.
+- **Microchips, a new cargo** at 2,600 cr a tonne. Computers, robotics and AI
+  cores now need them, so every port that makes those buys chips; until now
+  they came out of nowhere. A fab buys rare metals, chemicals and water.
+- **A factory short of chips slows down.** Astra's decision: a shortage raises
+  the price of chips, and it slows the factories that use them too. A port's
+  factories run flat out while its chip shelf is over about a third full, and
+  slower the emptier it is, down to about a third of their output with none. So
+  there are fewer computers, robots and AI cores on that port's shelf, and they
+  cost more: with no chips at all, about half as many at a quarter more
+  (median of 270 systems). It goes by the last four days, so chips you bring
+  are more computers in a few days, not the same minute. In a system with a
+  fab it only happens when the chips stop arriving, by raids or because
+  somebody buys them off the ships bringing them. In a system without one the
+  middle factory runs at 82% and one in ten at half. The market screen says so
+  on the row: "short of chips: making 60%".
+  - Astra's choice is a fab in 3.875 systems out of ten, which is what it
+    measures over 20,000 of them. The nearest is 3.3 ly from home at the
+    median, and one in three of the ports that use chips runs flat out. A 64
+    t hold of chips clears about 5,000 cr inside a system with a fab and
+    about 20,000 to another star, before fuel. The best run there is in a
+    home system pays 37k at the median (it was 34k), and next door 43k (it
+    was 48k), because a slowed factory's computers and AI cores cost more to
+    buy. A new career's first run is the same with the slowing as without it
+    (`tools/measure-fabs.cjs`, `tools/measure-economy.cjs`).
+
+**Saves:** an existing career carries on, and no save version moved. The
+fab is a station of its own, added after everything else, so every port,
+orbit, patrol and sailing that was there is where it was
+(`test/microchips.test.js`, `test/universe-pin.test.js`). In nearly four
+systems in ten there is one more station than there used to be. Wars are
+fought over the same stars for the same reasons: they are worked out without the
+fabs, so a war already under way does not change (`test/wars.test.js`).
 
 ### Fixed (2026-12-26, a port that offers a berth is a port that opens)
 
@@ -425,60 +693,6 @@ Astra decided the canopy's glare must not hide what a filter shows.
 ### Saves (a port that offers a berth is a port that opens)
 
 Nothing new is saved. Existing careers load as they were.
-
-## 1.9.1 "Stellated Transmission" (2026-12-25)
-
-Astra named this release 1.9.1, not 1.9.0, because changes went in after
-the last build they tested. 1.9.0 was never tagged or published: the last
-build players got was 1.9.0-a, on Dec 22. So for a player updating from
-1.9.0-a, everything in this section is new, and so is everything in the
-1.9.0 section below it. The name is Astra's choice: a transmissions theme
-for the FTL radio work, with a nod to Starset's first album, kept on the
-star shapes the releases are named after.
-
-What is new since 1.9.0, in brief:
-
-- **The star view runs inside the game,** from the galaxy map, reading what
-  your ship has fitted. The page it used to open over the game, which froze
-  it, is gone.
-- **Field lines on a switch** (`Shift`+`V`: auto, on, off), also in 3D on the
-  orbit map. Every ship can see them; a fitted magnetometer adds range and
-  detail.
-- **Cockpit filters:** `Shift`+`` ` `` steps the glass through the star
-  view's filters, H-gamma among them.
-- **Controls:** `Shift`+`Y` folds and opens the wings of the four hulls that
-  have the hinges; every missile mount has a key and a mouse button; keys for
-  the heat sink, the decoy, the ECM jammer and a hung missile; a crew station
-  lets you work a turret by hand, or the science station if she carries
-  survey gear.
-- **Fleets:** every ship has a fleet room or a fleet console, and your other
-  ships take orders by FTL mail, come to me among them, with two better
-  radios to buy. More can be asked over the FTL radio.
-- **The Carrier is 275 m,** with one launch lift, her second M hull parked in
-  stowage and a command section; a port that lets her in now always has a bay
-  that takes her.
-- **Stations:** the autopilot flies a ship through a station nose first, past
-  a docked L ship; `U` takes over at the top of the lift, and the approach and
-  the way out can be flown by hand to the green outline, with `T` to be
-  brought in. No door shuts on a ship on her way through. Doors carry
-  berth numbers in place of windows. Behind the shops are a reactor hall with
-  a fission pile, a data center with the station's administration console,
-  and a service way; nothing there can be sabotaged yet. Stations build about
-  three times faster than in 1.9.0.
-- **Fixes:** the slipspace tear is the old one, toned down; a cradle
-  station's cargo lift comes up to its hall and waits at the bottom when
-  empty; lifting off no longer jumps, and other ships wait clear of the pad
-  you are using; the radiation panel reads sensibly by a magnetar; the holes
-  beside the ramp are filled; the yellow line through the belly mouth is
-  gone; and the rest of Astra's 1.9.0 playtest fixes.
-- **Elsewhere:** the yard shows a hull from above and from the side, with
-  her size, before you buy her, and six fittings have models of their own;
-  the desktop game says so when Windows has put it on the slower graphics
-  chip; the browser and the desktop app refuse any connection to an outside
-  address.
-
-The full notes follow, as they were written. None of this release has been
-played on the Crawler yet.
 
 ### Added (2026-12-25, flown in and out by hand, and nothing shuts on her)
 

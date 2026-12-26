@@ -39,7 +39,9 @@ function plain(b) {
 }
 
 var rows = stars.map(function (st) {
-  var opts = Galaxy.systemOpts(gal, st);
+  /* The microchip fab is built after the resorts and trades with them, so
+   * its own ships do change when one opens; it is left out of both. */
+  var opts = Object.assign({}, Galaxy.systemOpts(gal, st), { noFab: true });
   return { st: st, opts: opts, a: Gen.generateSystem(st.seed, opts),
            b: Gen.generateSystem(st.seed, Object.assign({}, opts, { noResorts: true })) };
 });
