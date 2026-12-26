@@ -121,6 +121,7 @@ try { require(ROOT + '/src/ports.js'); } catch (e) {}
 require(ROOT + '/src/mounts.js');
 require(ROOT + '/src/glassview.js');
 require(ROOT + '/src/starviewer.js');
+require(ROOT + '/src/tube.js');
 require(ROOT + '/src/fleetdesk.js');      // on its own line: the list above is one line that every new file edits
 require(ROOT + '/src/landguide.js');      // likewise
 require(ROOT + '/src/main.js');

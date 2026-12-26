@@ -147,7 +147,7 @@ stations.forEach(function (s) {
   ship.pos = V.clone(basis.entrance.pos);
   ship.pos = V.addScaled(V.addScaled(V.addScaled(basis.entrance.pos, basis.east, dk.x * r + 0.01 * Math.cos(mark.a)), basis.north, dk.y * r + 0.01 * Math.sin(mark.a)),
                          basis.up, dk.z * r + Sim.clampState(ship, p, sys, t).rest);
-  Sim.checkImpact(ship, sys, t, true, ship.pos, t - STEP);
+  Sim.checkImpact(ship, sys, t, true, V.addScaled(ship.pos, ship.vel, -STEP), t - STEP);
   if (!ship.arrival || ship.docked || ship.arrival.berth !== mine) { notTaken.push(s.m); return; }
   const loc = function (tt) { const b = Sim.portBasis(p, sys, tt), q = V.sub(ship.pos, b.entrance.pos); return [V.dot(q, b.east), V.dot(q, b.north), V.dot(q, b.up)]; };
   let was = loc(t), fwd = V.clone(ship.fwd), far = 0, turn = 0;
