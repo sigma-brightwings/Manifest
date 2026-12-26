@@ -40,6 +40,16 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-26, cockpit arrows to things behind you)
+
+- **Arrows to things behind you point the right way.** The cockpit's arrow to a
+  docking target, a locked target or a ship behind you pointed to the opposite
+  side, and so did the one back to your nose when you looked behind you. With
+  your home station behind you as the docking target, its name was on both sides
+  of the glass at once. Both are on the same side now, the one to turn to.
+
+**Saves:** nothing changes in them.
+
 ### Fixed (2026-12-25, a star seen through the cockpit filters)
 
 Astra decided the canopy's glare must not hide what a filter shows.
