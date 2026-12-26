@@ -312,6 +312,12 @@
     refinery: 'Ore in at one end, alloys out at the other, and berths ' +
               'enough to keep both moving. Loud, hot, and almost always ' +
               'somebody’s industrial concern rather than a public port.',
+    fab:      'A hub laid on its side with the microchip fabs stacked ' +
+              'behind the dock, where nothing weighs anything and no dust ' +
+              'settles. The berths hang below it on a shaft, where the spin ' +
+              'gives weight, with the reactor and the water on the mast ' +
+              'above for balance. The yellow car on the open shaft is the ' +
+              'chips going down.',
     farm:     'Growing space in orbit, turned to the light. No berths worth ' +
               'the name - a farm is a thing supplied rather than a thing ' +
               'visited, and the tenders that service it live elsewhere.',
@@ -402,7 +408,7 @@
   var PORT_NAME = {
     cylinder: 'Drum station', ring: 'Ring station', spine: 'Spine station',
     cradle: 'Cradle station', yard: 'Shipyard', refinery: 'Refinery station',
-    farm: 'Orbital farm', skimmer: 'Gas skimmer', comet: 'Comet works',
+    fab: 'Microchip fab', farm: 'Orbital farm', skimmer: 'Gas skimmer', comet: 'Comet works',
     'pad-site': 'Landing pads', 'pad-city-site': 'City pads',
     'runway-site': 'Runway field', 'runway-city-site': 'City runway',
     'mountain-site': 'Mountain works'
