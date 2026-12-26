@@ -17,9 +17,8 @@
  *   4. a ship an older save has close beside one that grew is put back at the
  *      same place by it, from either size it has been.
  *
- * The largest ships the other types take, at the smallest there is of each,
- * are walked by berths.test.js and flythrough.test.js at the sizes there are; here the
- * four longest at 0.74 km.
+ * And the other types, which take nothing bigger than an L ship: the four
+ * longest of those, at the smallest any station is dealt, 0.74 km.
  */
 'use strict';
 ['vec3', 'rng', 'slipspace', 'kepler', 'mining', 'economy', 'generate', 'galaxy', 'sim', 'combat', 'hulls']
