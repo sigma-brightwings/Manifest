@@ -94,6 +94,24 @@ hull is parallel with the floor.
   interrupted on the way in and landed by hand.
 - **Saves:** unaffected.
 
+### Fixed (2026-12-26, cockpit names and arrows)
+
+- **Arrows to things behind you point the right way.** The cockpit's arrow to a
+  docking target, a locked target or a ship behind you pointed to the opposite
+  side, and so did the one back to your nose when you looked behind you.
+- **Your home station is named once.** As the docking target or the locked one it
+  had two names and two arrows. The target's own stays, with the distance.
+- **A target hidden by the console has an arrow.** Low in the view, from
+  about 20 degrees below the nose, it was boxed behind the screens and the
+  flight band, where nobody could see it. Its arrow, and the one back to your
+  nose, now stand clear of the instruments too.
+
+**Tests:** `test/glassarrows.test.js` and `test/glassnames.test.js`.
+`test/rockwalk.test.js` times the best of ten runs, so that it no longer fails
+when other tests run beside it.
+
+**Saves:** nothing changes in them.
+
 ### Changed (2026-12-26, the clamps wait until she has set down)
 
 Astra's design: the clamps take the ship once it has set down inside the
@@ -132,24 +150,6 @@ approach and six on the way in), all in the berths group. `test/flythrough.test.
 `test/berths.test.js` ask for a landing inside the outline.
 
 **Saves:** nothing stored changes.
-
-### Fixed (2026-12-26, cockpit names and arrows)
-
-- **Arrows to things behind you point the right way.** The cockpit's arrow to a
-  docking target, a locked target or a ship behind you pointed to the opposite
-  side, and so did the one back to your nose when you looked behind you.
-- **Your home station is named once.** As the docking target or the locked one it
-  had two names and two arrows. The target's own stays, with the distance.
-- **A target hidden by the console has an arrow.** Just under the view, 22 to 31
-  degrees below the nose, it was boxed behind the screens and the flight band,
-  where nobody could see it. Its arrow, and the one back to your nose, now stand
-  clear of the instruments too.
-
-**Tests:** `test/glassarrows.test.js` and `test/glassnames.test.js`.
-`test/rockwalk.test.js` times the best of ten runs, so that it no longer fails
-when other tests run beside it.
-
-**Saves:** nothing changes in them.
 
 ### Changed (2026-12-26, the smallest station of every type takes the largest ships)
 
