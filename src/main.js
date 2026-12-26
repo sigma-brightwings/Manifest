@@ -3666,8 +3666,8 @@
       if (modeId() === 'ship' && G.shipTab === 'fleet' && !G.hyper && !G.market && !G.analyser && !G.menu &&
           /^(Arrow(Up|Down|Left|Right)|Enter)$/.test(e.key) && global.Screens.fleetAtHand()) {
         e.preventDefault();
-        /* Shift with Left or Right is the keep-off, not the desk's columns. */
-        if (e.shiftKey && global.Wing && /^Arrow(Left|Right)$/.test(e.key)) { global.Screens.fleetKey(e.key.toLowerCase(), e); return; }
+        /* Shift with Up or Down is the keep-off, not the desk's cursor. */
+        if (e.shiftKey && global.Wing && /^Arrow(Up|Down)$/.test(e.key)) { global.Screens.fleetKey(e.key.toLowerCase(), e); return; }
         if (!(e.repeat && e.key === 'Enter') && global.FleetDesk.key(G, e.key.toLowerCase(), G.t) && e.key === 'Enter') HOOKS.sound('click');
         return;
       }

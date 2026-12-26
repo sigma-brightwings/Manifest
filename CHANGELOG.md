@@ -996,7 +996,7 @@ ship that is already near you follows you.
   three ships follow at once. Every action is also a click on its words.
 - **Formations.** A FORMATIONS frame on the same tab: Astern, Abeam to
   starboard, Abeam to port, Above and Echelon. Left and Right choose one.
-  Shift with Right or Left moves the keep-off distance a tenth of a kilometre
+  Shift with Up or Down moves the keep-off distance a tenth of a kilometre
   at a time, from the least safe distance up to 20 km; the second ship flies at
   twice the keep-off and the third at three times. The least is worked out
   from the hulls (her length and the biggest hull in the formation) and is
@@ -1085,7 +1085,7 @@ The missile mounts fire from PgUp, PgDn and Delete while you fly, from any
 page. Follow me had used the same three keys on the Fleet tab, so one key
 moved the keep-off on the clamp and fired a missile in flight.
 
-- **The keep-off is Shift with Right (wider) or Left (closer)**, on the
+- **The keep-off is Shift with Up (wider) or Down (closer)**, on the
   Fleet tab from any seat. At the desk it is also the KEEP OFF WIDER and
   CLOSER orders, as before.
 - **Hold is Backspace only.** Delete on the Fleet tab does nothing; it

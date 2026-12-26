@@ -3863,8 +3863,8 @@
     return false;
   }
   /* True when the key was the tab's. Enter sends Follow me; Backspace
-   * sends Hold; Left and Right step the formation; Shift with Left or
-   * Right moves the keep-off. Delete is swallowed and does nothing (what
+   * sends Hold; Left and Right step the formation; Shift with Up or
+   * Down moves the keep-off (it was Shift with Left or Right for a day). Delete is swallowed and does nothing (what
    * it must never do here is reach the hold).
    *
    * History: PageUp and PageDown moved the keep-off and Delete was Hold
@@ -3876,24 +3876,24 @@
    * S, D, Q, E, R, H and space with it. */
   function fleetKey(key, e) {
     var n = fleetRows().length, W = global.Wing;
-    var shiftLR = !!(W && e && e.shiftKey && (key === 'arrowleft' || key === 'arrowright'));
+    var shiftUD = !!(W && e && e.shiftKey && (key === 'arrowup' || key === 'arrowdown'));   // the keep-off (Astra, 2026-12-26: up and down, not left and right)
     /* AT THE CONSOLE (2026-12-25) the arrows and Enter are the desk's
      * (main.js sends them there first), and Follow me, Hold and the
      * formations are orders on its list. Backspace stays Hold, so the
      * hint an order's refusal gives ("tell her to hold first") is one key. */
     if (fleetAtHand()) {
       if (key === 'backspace') { if (!(e && e.repeat)) global.FleetDesk.key(G, key, G.t); return true; }
-      if (shiftLR) { global.FleetDesk.stepKeep(G, G.t, key === 'arrowright'); return true; }
+      if (shiftUD) { global.FleetDesk.stepKeep(G, G.t, key === 'arrowup'); return true; }
       return /^arrow|^enter$|^delete$/.test(key);
     }
     /* A held key is one order, not the order and then its refusal. */
     if (e && e.repeat && /^(enter|backspace)$/.test(key)) return true;
     if (key === 'delete') return true;
+    if (shiftUD) return fleetAct(key === 'arrowup' ? 'keep:+' : 'keep:-');
     if (key === 'arrowdown') { G.fleetSel = (G.fleetSel | 0) + 1; clampFleetSel(n); return true; }
     if (key === 'arrowup') { G.fleetSel = (G.fleetSel | 0) - 1; clampFleetSel(n); return true; }
     if (key === 'backspace') { fleetAct('hold'); return true; }
     if (!W) return false;
-    if (shiftLR) return fleetAct(key === 'arrowright' ? 'keep:+' : 'keep:-');
     if (key === 'enter') return fleetAct('follow');
     if (key === 'arrowright' || key === 'arrowleft') {
       var ids = W.FORMATIONS.map(function (x) { return x.id; });
@@ -4041,7 +4041,7 @@
     fl('− closer', MFD_INK, false, function () { fleetAct('keep:-'); }, 'fleet: keep -', 0, 110);
     fl('+ wider', MFD_INK, false, function () { fleetAct('keep:+'); }, 'fleet: keep +', 124, 110);
     yy += lh;
-    fl('←/→ formation   Shift+←/→ distance', MFD_DIM); yy += lh;
+    fl('←/→ formation   Shift+↑/↓ distance', MFD_DIM); yy += lh;
     ctx.restore();
   }
 
@@ -4057,7 +4057,7 @@
   function fleetKeys() {
     var u = global.FleetDesk.ui(G);
     return (u.col === 'orders' ? '↑↓ order   ·   Enter gives it   ·   ← her ships' : '↑↓ ship   ·   → or Enter her orders') +
-           (global.Wing ? '   ·   Backspace hold   ·   Shift+←/→ keep-off' : '');
+           (global.Wing ? '   ·   Backspace hold   ·   Shift+↑/↓ keep-off' : '');
   }
   function drawFleetBody(ctx, x, y0, w, h) {
     var FD = global.FleetDesk, F = global.Fleet, u = FD.ui(G), ov = F.overview(G, G.sys, G.t), list = FD.current(G, G.t);

@@ -253,7 +253,7 @@
     u.note = { ok: false, text: reach(G, rec) || rec.name + ' is not following you.' };
     return u.note;
   }
-  /* The keep-off, a step wider or closer: Shift with Right or Left on the
+  /* The keep-off, a step wider or closer: Shift with Up or Down on the
    * F5 tab (screens.js fleetKey). Not PgUp and PgDn, as it first was: those
    * are missile mounts' keys (mounts.js). */
   function stepKeep(G, t, wider) {
