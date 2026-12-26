@@ -95,8 +95,8 @@ function fly(q, s, secs, v) {
 function taken(s) { return !!(s.docked || s.arrival); }
 
 console.log('--- the clamps wait for the deck ---');
-const early = [], missed = [], air = [], beside = [], sunk = [], onIn = [], corner = [], levelled = [], slant = [], belly = [], under = [], turned = [];
-let n = 0, most = 0, aside = 0;
+const early = [], missed = [], air = [], beside = [], sunk = [], onIn = [], corner = [], levelled = [], slant = [], belly = [], under = [], turned = [], rising = [];
+let n = 0, most = 0, aside = 0, shafts = 0;
 places.forEach(function (q) {
   HULLS.forEach(function (id) {
     const tag = q.m + ' ' + id;
@@ -155,6 +155,24 @@ places.forEach(function (q) {
     if (!(taken(s) || s.crashed) || !taken(g) || !(s.hullHp < g.hullHp) || !(g.hullHp < 100)) belly.push(tag);
     /* Under the deck is not down on it. */
     if (Sim.clampState(put(q, id, { along: 0, side: 0, low: -s.last.drop - 0.004 }), q.p, q.sys, 0).takes) under.push(tag);
+    /* Nor is coming up through it: down the open shaft of a lift with no
+     * clearance, then cleared and climbing. Let through, and taken once she is
+     * over it and sets down. */
+    if (s.mark.lift && id === 'talon') {
+      s = put(q, id, { along: 0, side: 0, low: 0.01 }); s.cleared = {};
+      fly(q, s, 8, [0, 0, -4]);
+      const sunkTo = local(q, s.t, s.pos), top = q.p.radius * s.mark.deck.z;
+      s.cleared[q.p.id] = true;
+      const at = Sim.clampState(s, q.p, q.sys, s.t);
+      /* (Or thrown clear by a wall on the way down, which is not this.) */
+      if (at.why === 'under' && at.inside && !s.crashed && sunkTo.z > top - 0.06) {
+        shafts++;
+        for (let k = 0; k < 40 && !taken(s) && !(Sim.clampState(s, q.p, q.sys, s.t).low > 0.004); k++) fly(q, s, 0.5, [0, 0, 4]);
+        const c = Sim.clampState(s, q.p, q.sys, s.t);
+        if (taken(s) || !(c.low > 0)) rising.push(tag + ' ' + (taken(s) ? 'taken at ' + (s.last.low * 1e3).toFixed(1) : 'stuck at ' + (c.low * 1e3).toFixed(1)));
+        else if (!taken(fly(q, s, 10, [0, 0, -2])) || s.last.low < -0.002) rising.push(tag + ' then not down, ' + (Sim.clampState(s, q.p, q.sys, s.t).low * 1e3).toFixed(1) + ' ' + Sim.clampState(s, q.p, q.sys, s.t).why);
+      }
+    }
     /* Sideways on. */
     s = put(q, id, { along: 0, side: 0, low: 0.003 });
     const f = s.fwd; s.fwd = s.right; s.right = V.scale(f, -1);
@@ -173,6 +191,7 @@ check('and once level, she is', !levelled.length, bad(levelled));
 check('coming in at a slant, she reaches the deck', !slant.length, bad(slant));
 check('hard, and gear up, it costs what it did', !belly.length, bad(belly));
 check('from under the deck, she is not', !under.length, bad(under));
+check('nor coming up through it from the shaft below, until she sets down', shafts >= 6 && !rising.length, shafts + ' shafts' + (rising.length ? '; ' + bad(rising) : ''));
 check('whichever way her nose points, she is', !turned.length, bad(turned));
 
 console.log(fail ? '\n' + fail + ' FAILED, ' + pass + ' passed' : '\nall ' + pass + ' passed');

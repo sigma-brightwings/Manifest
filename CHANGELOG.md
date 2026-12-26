@@ -52,6 +52,8 @@ down there.
   deck, her middle inside the green outline, and she has to be within 20
   degrees of level. Which way her nose points does not matter: she is turned as
   before. How hard she comes down, and gear left up, cost what they did.
+- **From above.** A ship climbing up through the outline out of an open lift
+  shaft is let through, and taken when she comes down on it.
 - **Only in the outline.** Any berth she fitted in would take her before. The
   outline says which bay is hers, and hers are the doors that open.
 - **The deck holds her up.** Set down beside the outline, or on it but tilted,

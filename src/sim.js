@@ -5492,6 +5492,13 @@
    * by the ride (beginArrival) and never comes here. */
   var DECK_TOUCH_KM = 0.0005;            // lowest corner this near the deck is on it
   var FEET_TILT = Math.cos(20 * Math.PI / 180);
+  /* FROM ABOVE. A ship with no clearance has no deck to stand on there, and
+   * most lifts leave their shaft open under the outline: a pilot who has just
+   * launched can sink down it, 50 to 600 m, be cleared again and come back up.
+   * She was taken as soon as her middle was over the deck, with the rest of her
+   * still through it. So a ship whose feet, were she level, are farther under
+   * it than this has not landed, unless this very step brought her down there. */
+  var FEET_UNDER_KM = 0.002;
   var BERTH_CAPTURE_KM = 0.04;           // a bay with no outline: how far off its stand, sideways
   var DECK_NEAR_KM = 0.3;                // round the outline: where her feet are held up by the deck
 
@@ -5501,6 +5508,7 @@
    * square to that, `up` her middle over the deck, `low` her lowest corner.
    *   inside   her middle is in the outline       level   she is on her feet
    *   down     her lowest corner is on the deck   takes   the clamps close
+   *   under    her feet are below it
    *   why      what they are waiting for: 'high', 'under', 'outside', 'tilt'
    * `drop` is from her middle to that corner and `rest` the same if she were
    * level. */
@@ -5515,19 +5523,23 @@
     var q = { port: port.id, mark: mark, along: c * e + n * o, side: n * e - c * o, up: up, drop: drop, rest: rest, low: up - drop };
     q.inside = Math.abs(q.along) <= mark.l / 2 + mark.margin && Math.abs(q.side) <= mark.w / 2 + mark.margin;
     q.level = lean >= FEET_TILT;
-    q.down = up > 0 && q.low <= DECK_TOUCH_KM;
+    q.under = up < rest - FEET_UNDER_KM;
+    q.down = !q.under && q.low <= DECK_TOUCH_KM;
     q.takes = q.down && q.inside && q.level;
-    q.why = q.takes ? null : up <= 0 ? 'under' : !q.inside ? 'outside' : !q.level ? 'tilt' : 'high';
+    q.why = q.takes ? null : q.under ? 'under' : !q.inside ? 'outside' : !q.level ? 'tilt' : 'high';
     return q;
   }
   /* The same, for a step: a ship fast enough to go from over the deck to under
    * it in one is down where she crossed it. */
   function clampStep(ship, port, sys, t, from, fromT) {
     var q = clampState(ship, port, sys, t);
-    if (!q || q.up > 0 || !from || typeof fromT !== 'number') return q;
+    if (!q || !(q.under || q.down) || !from || typeof fromT !== 'number') return q;
     var was = clampState(ship, port, sys, fromT, from);
-    if (!was || !(was.up > 0)) return q;
-    var k = was.up / (was.up - q.up);
+    if (!was) return q;
+    /* Coming up out of it is not coming down on it, whatever is left to go. */
+    if (q.down && q.up - was.up > 1e-4 * (t - fromT)) { q.down = q.takes = false; q.why = q.low < 0 ? 'under' : 'high'; }
+    if (!q.under || was.under) return q;
+    var k = Math.min(1, Math.max(0, (was.up - q.rest) / (was.up - q.up)));
     q.along = was.along + (q.along - was.along) * k; q.side = was.side + (q.side - was.side) * k;
     q.inside = Math.abs(q.along) <= q.mark.l / 2 + q.mark.margin && Math.abs(q.side) <= q.mark.w / 2 + q.mark.margin;
     q.through = q.down = true;
@@ -11235,7 +11247,7 @@
       var rest = shipArrivalPose(ship, port, sys, t, a.berth, el + dur / 2 - lead);
       if (rest) { probe.pos = rest.pos; probe.vel = rest.vel; probe.fwd = rest.fwd; probe.up = rest.up; probe.right = rest.right; }
       var set = rest && clampState(probe, port, sys, t, rest.pos);
-      if (set && set.takes) return { ok: false, why: 'down' };
+      if (set && set.inside && set.level && set.low <= DECK_TOUCH_KM) return { ok: false, why: 'down' };
     }
     a.stop = { at: t, el: el, dur: dur };
     return { ok: true, wait: dur };
