@@ -40,6 +40,37 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-26, the smallest station of every type takes the largest ships)
+
+Astra's decision: the smallest size of any station type suits the largest ships
+there are now. The Crawler is left out, because she is not meant to dock.
+
+- **Civil shipyards are at least 2.3 km in radius, the Syndicate's 1.85 km, and
+  highports 1.85 km.** All were dealt from 1.26 km up. The Carrier and the
+  Capital now fly straight into an L berth at every one of them and touch
+  nothing on the way in or out. Before, the smaller highports turned the Carrier
+  away, the smaller civil yards took her down a lift to a deeper berth, and the
+  smaller Syndicate yards had her in the metal for up to 14 s. About one civil
+  yard in five and one highport in eight was smaller than this. Navy yards stay
+  at 1.65 km or more.
+- **Fleet carriers are as they were:** the smallest already takes them.
+- **So is every other type.** Ordinary stations, farms, mines, refineries,
+  skimmers, reprocessing and military fuel plants take nothing bigger than an L
+  ship, by what they are and not by their size, and the smallest of each has
+  room for the largest of those.
+- **The Carrier is not parked with her nose in a wall** at small spines of 2.21
+  to 2.28 km and medium ones of 2.83 to 2.95. A turn of hers is also looked at
+  twice as closely: at a medium cylinder of 2.05 km a wing's corner clipped a
+  wall between two looks.
+
+**Tests:** `test/stationsize.test.js`, in the berths group. `test/navyyard.test.js`
+reads the navy's size from the same table, `Gen.STATION_MIN`.
+
+**Saves:** a career docked at one of these stations is still in her berth. A
+station that grew is up to a kilometre bigger on every side, so a ship saved
+floating beside it, or in it, is put back at the same place by it as before, that
+much farther out. Nothing else in a seed moves.
+
 ### Changed (2026-12-25, a navy yard is big enough for the Carrier)
 
 Astra's decision: make the smallest navy yard bigger, so that the Carrier does
