@@ -3558,7 +3558,7 @@
         e.preventDefault();
         var rk = e.key.toLowerCase();
         if (e.repeat && (rk === 'enter' || rk === 'escape')) return;
-        global.Radio.key(G, e.key);
+        global.Radio.key(G, e.key, e);
         if (!G.radio) radioHeld = rk;
         return;
       }
@@ -4381,6 +4381,14 @@
       /* The pointer is hidden and captured on foot: it is not over anything,
        * whatever its last on-screen position was. */
       var spot = pointerLocked() ? null : overHot(e.clientX, e.clientY);
+      /* Where in the hotspot it landed, and whether Shift was down with it,
+       * for the one that asks: the notepad. NOT G.cursor, which only follows
+       * the mouse while left Alt is held, so that a plain click in the notes
+       * used to put the caret at the top of the page, wherever it was. */
+      if (spot) {
+        var pr = canvas.getBoundingClientRect();
+        G.pressAt = { x: e.clientX - pr.left, y: e.clientY - pr.top, shift: !!e.shiftKey };
+      }
       if (spot) { HOOKS.sound('click'); spot.fn(); return; }
       if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('down', e); return; }
       /* A press on the F6 chart's plot is a pan or a star click, and only
@@ -4459,6 +4467,7 @@
       dragging = false;
       if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('up', e); return; }
       if (G.designer && !G.walk && global.Designer) { designerMouse('up', e); return; }
+      if (global.Screens && global.Screens.notesPointer) global.Screens.notesPointer('up');
       if (global.Screens && global.Screens.chartPointer) {
         var cr = canvas.getBoundingClientRect();
         global.Screens.chartPointer('up', e.clientX - cr.left, e.clientY - cr.top);
@@ -4504,6 +4513,15 @@
       G.mouseAt = { x: e.clientX, y: e.clientY };
       if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('move', e); return; }
       if (G.designer && !G.walk && global.Designer) { designerMouse('move', e); return; }
+      /* A drag in the notepad selects, and nothing else. A move with no
+       * button down is a release that happened outside the window. */
+      if (global.Screens && global.Screens.notesPointer) {
+        var nr = canvas.getBoundingClientRect();
+        if (global.Screens.notesPointer(e.buttons === 0 ? 'up' : 'move', e.clientX - nr.left, e.clientY - nr.top)) {
+          lastX = e.clientX; lastY = e.clientY;
+          return;
+        }
+      }
       /* A drag on the chart pans the chart and nothing else. */
       if (global.Screens && global.Screens.chartPointer) {
         var cr = canvas.getBoundingClientRect();
@@ -14118,12 +14136,12 @@
     var GV = global.GlassView, GW = global.GLWorld, mode = glassNow, i;
     glassPoint = [];
     if (inside) return;
-    function put(o, pos, near) {
+    function put(o, pos, near, share) {
       var g = GV.glowOf(mode, o);
-      if (!g) return null;
+      if (!g || share === 0) return g;
       var p = cam.project(pos);
       if (p && p.x > -g.r && p.y > -g.r && p.x < cam.w + g.r && p.y < cam.h + g.r) {
-        GW.queueGlow({ x: p.x, y: p.y, r: g.r, depth: Math.max(1e-4, p.depth - (near || 0)), col: g.col, I: g.I, disc: g.disc, spikes: g.spikes, signed: g.signed });
+        GW.queueGlow({ x: p.x, y: p.y, r: g.r, depth: Math.max(1e-4, p.depth - (near || 0)), col: g.col, I: g.I * (share || 1), disc: g.disc, spikes: g.spikes, signed: g.signed });
       }
       return g;
     }
@@ -14138,7 +14156,16 @@
     glassStars().forEach(function (s) {
       var pos = Sim.bodyPosition(s.body, G.sys, G.t);
       var sq = cam.project(pos);
-      var g = put({ kind: 'star', px: sq ? s.body.radius * sq.scale : 0, hard: s.hard, soft: s.soft, uv: s.uv, flare: s.flare }, pos, s.body.radius);
+      var o = { kind: 'star', px: sq ? s.body.radius * sq.scale : 0, hard: s.hard, soft: s.soft, uv: s.uv, flare: s.flare };
+      /* THE GLOW GOES BEHIND A DISC YOU CAN SEE (2026-12-25), where it is a
+       * halo round the limb; over the middle it covered the spots and the
+       * active regions the filter is there to show. In front only while the
+       * star is a point, or an X-ray star would be a dark dot. Two shares
+       * of one glow, so nothing jumps as you close. Behind is a twentieth
+       * of a radius short of the middle: see fieldDepth. */
+      var over = GV.overDisc(o.px);
+      put(o, pos, s.body.radius, over);
+      var g = put(o, pos, s.body.radius * 0.05, 1 - over);
       /* Only where the filter is about what reaches you: in the rest, where
        * the sun is, is no news. */
       if (g && (mode === 5 || mode === 8) && !GV.hidden(cam.eye, pos, worlds)) glassPoint.push({ name: s.body.name, pos: pos, I: g.r });
@@ -15566,8 +15593,17 @@
    *          a flicker at the habitable zone, nothing at the outer moons.
    *
    * INSIDE the glass clip, before the plasma: it is the glass that is lit.
-   * No state; nothing here is revisitable. */
+   * No state; nothing here is revisitable.
+   *
+   * NONE OF IT THROUGH A FILTER (2026-12-25). The haze and the flash are
+   * the star's whole light scattered in the glass, and a filter passes one
+   * narrow band of it, or a band the glass does not scatter at all. Drawn
+   * over the filter they hid the star close to, which is where there is
+   * most to see on it, and the amber layer recoloured the false colour. The
+   * canopy's bloom already goes off the same way (starGlare, in the frame
+   * above), and a filter's star has its own glow (queueGlassLights). */
   function drawCanopyGlare(ctx, cam, w, h) {
+    if (glassNow) return;
     var r = G.rad;
     if (!r || !r.ex || G.ship.docked || G.ship.landed || !global.Stellar) return;
     var filtered = !!(G.ship.filters && G.ship.filters.blue);
@@ -30097,15 +30133,15 @@
 
   /* ---- the keyboard ----------------------------------------------------- */
 
-  /* Text entry, shared by naming a slot and typing a seed. It is the only
-   * place in the game that wants characters rather than commands, so it sits
-   * in front of everything else while it is open. */
+  /* Text entry, shared by naming a slot and typing a seed. It wants
+   * characters rather than commands, so it sits in front of everything else
+   * while it is open. Copy, cut and paste are the game's own (clipboard.js),
+   * so a seed can go from one career's notes to a new one's box. */
   function handleEditKey(edit, e, cancel) {
     var k = e.key;
     if (k === 'Escape') { cancel(); return true; }
     if (k === 'Enter') { var v = edit.value; cancel(); edit.commit(v); return true; }
-    if (k === 'Backspace') { edit.value = edit.value.slice(0, -1); return true; }
-    if (k.length === 1 && edit.value.length < edit.max) { edit.value += k; return true; }
+    global.GameClip.fieldKey(edit, 'value', e, edit);
     return true;                       // swallow everything: this is a field
   }
 
@@ -30321,8 +30357,12 @@
     ctx.strokeRect(x + 0.5, y + 0.5, rw - 1, 39);
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = '#7fd6c0';
-    ctx.fillText(edit.title + '   —   Enter to confirm, Esc to cancel', x + 10, y + 14);
+    ctx.fillText(edit.title + '   —   ' + (edit.clipSay || 'Enter to confirm, Esc to cancel'), x + 10, y + 14);
     ctx.font = 'bold 14px ui-monospace, monospace';
+    if (global.GameClip.picked(edit, 'value')) {
+      ctx.fillStyle = 'rgba(74,151,176,0.55)';
+      ctx.fillRect(x + 8, y + 18, ctx.measureText(edit.value).width + 4, 18);
+    }
     ctx.fillStyle = '#eaf4ff';
     /* A caret that does not blink: this screen is drawn every frame whether
      * anything changed or not, and a blinking one would be the only moving
@@ -31014,6 +31054,12 @@
       ['', 'orders by letter or by call: come to me, make for a port, stand down, hold'],
       ['', 'to another star an order takes seconds to arrive; a Fleet FTL set or a'],
       ['', 'Command FTL array (a shipyard, UTILITY) is quicker'],
+      ['', ''],
+      ['TYPING  (the F5 notes, names, seeds, messages, the radio)', ''],
+      ['Ctrl + C, X, V', 'copy, cut, paste: the game\'s own, apart from the computer\'s'],
+      ['Ctrl + A', 'select all; in a one-line box that is the only selection'],
+      ['Shift + arrows', 'in the notes: select, as a drag with the mouse does'],
+      ['Ctrl + Z', 'in the notes: put back the last selection taken out'],
       ['', ''],
       ['F11', 'full screen (in the desktop build)'],
       ['click a panel', 'change what that screen shows'],

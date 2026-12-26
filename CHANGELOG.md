@@ -96,6 +96,30 @@ hull is parallel with the floor.
   where it stands in every cockpit, and a landing flown on it.
 - **Saves:** unaffected.
 
+### Changed (2026-12-25, a navy yard is big enough for the Carrier)
+
+Astra's decision: make the smallest navy yard bigger, so that the Carrier does
+not touch its doorway.
+
+- **No navy yard is under 1.65 km in radius.** They were dealt from 1.26 km up,
+  and under about 1.6 the Carrier, at 275 m, was in the metal for up to 8 s of
+  the way in. She now has 2 m or more to spare all round, at all three sizes of
+  navy yard, in and out. About one navy yard in seven was smaller than this.
+- Every other station, and every larger yard, is the size it was, and nothing
+  else in a seed moves. The Syndicate's yards are the size they were; the
+  Carrier still touches the walls of those under about 1.7 km.
+
+**Tests:** `test/navyyard.test.js`, in the berths group. `test/universe-pin.test.js`
+lists a yard grown this way and passes it only if nothing else about it moved.
+
+**Saves:** a career docked at one of these yards is still in her berth. The
+yard is up to 390 m bigger on every side, so a ship saved floating close beside
+one, and anyone adrift there, is put back at the same place by the bigger yard,
+that much further out, with the same speed against it. Without that a ship saved
+near its wall could load inside it. A save now notes which least size it was
+made with (`navyYardMin`), so nobody is moved twice; older saves load as
+before.
+
 ### Changed (2026-12-25, a ship flies herself through a station)
 
 Astra's design: a ship follows her way through a station on her own autopilot,
@@ -164,6 +188,65 @@ the conveyor.
 **Saves:** nothing stored changes. A career docked in a deep berth with an L
 ship finds her still there, and she leaves from it as before. A game saved on
 the way through a station loads with her in her berth, as before.
+
+### Added (2026-12-25, the game's own copy and paste)
+
+Astra's design: a clipboard that belongs to the game, so that copy and paste
+work while the lock on outside access stays as it is.
+
+- **Copy, cut and paste** (`Ctrl`+`C`, `X`, `V`) in everything you can type in:
+  the F5 notes, pilot, ship and save names, a registration, a new career's
+  seed, messages and distress calls, the FTL radio and the designer.
+  (`src/clipboard.js`)
+- **The notes have a selection:** `Shift` with any key that moves the caret, a
+  drag with the mouse, a `Shift`+click, or `Ctrl`+`A`. **CUT**, **COPY** and
+  **PASTE** buttons sit over the page while you write.
+- **`Ctrl`+`Z` in the notes** puts back the last selection you cut, deleted or
+  typed over, because the page is kept as you type and a selection can be all
+  of it. Again takes it back out. It is one step, not a history.
+- **A one-line box has one selection, the whole line.** `Ctrl`+`A` and then
+  `Ctrl`+`V` puts a seed in place of the one already there. What is pasted goes
+  through the same check as what is typed, so a registration still only takes
+  letters and digits where they belong, and the box says how much did not fit.
+- **`Ctrl`+`C` on an open radio letter** copies the letter. `Ctrl`+`C` and
+  `Ctrl`+`X` there used to do what `C` and `X` do: call the sender back, and
+  delete the letter.
+- **It is not your computer's clipboard.** Text from another program can't be
+  pasted into the game, and text copied in the game can't be pasted outside it.
+  It lasts until the game is closed and is not saved, and it carries over when
+  another career is loaded.
+
+### Changed (2026-12-25, pasting into the notes)
+
+- `Ctrl`+`V` in the notes used to ask for the computer's clipboard. The desktop
+  game has refused that since the lock on outside access went in; the browser
+  version could be allowed it. Both use the game's own now.
+- A click in the notes puts the caret where you clicked. It usually went
+  to the top of the page instead, unless left `Alt` was held.
+- `Ctrl` with a letter in a save's name, a seed, a radio line or a plan's name
+  no longer types the letter.
+
+**Tests:** `test/clipboard.test.js` (story group), and more in
+`test/journal.test.js` and `test/offline.test.js`, which now holds that no part
+of the game a player runs touches the computer's clipboard.
+
+**Saves:** unaffected. Nothing new is stored.
+
+### Fixed (2026-12-25, a star seen through the cockpit filters)
+
+Astra decided the canopy's glare must not hide what a filter shows.
+
+- **Close to a star, every cockpit filter now shows the star.** The white haze
+  a bright star puts on the canopy was drawn over the filter, and near the
+  inner worlds it covered the star. It is off while a filter is on, and so are
+  the flash of a flare and the amber of a photochromic canopy, which recoloured
+  the picture. Plain sight has all three, as before.
+- **The filter's own glow is round the star, not on it.** Once the star is big
+  enough to have a face, its glow is a halo outside the edge, so spots, flares
+  and active regions show across the whole disc. A star too far off to be more
+  than a point still shines as one.
+
+**Saves:** nothing changes in them.
 
 ## 1.9.1 "Stellated Transmission" (2026-12-25)
 
