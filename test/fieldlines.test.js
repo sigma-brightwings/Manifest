@@ -150,7 +150,10 @@ var auBody = glSrc.slice(glSrc.indexOf('function auroraUniforms'), glSrc.indexOf
 check('the aurorae ask nothing about what is fitted', !/magLevel|Combat|ship/.test(auBody));
 
 /* ---- no gate ------------------------------------------------------------- */
-var mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+/* A Windows checkout has CRLF line endings (.gitattributes: text=auto), so
+ * the '\n  }\n' that ends the function below is not there to find. Read
+ * the source with LF line endings on every system. */
+var mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8').replace(/\r\n/g, '\n');
 var fn = mainSrc.slice(mainSrc.indexOf('function drawFieldLines'));
 fn = fn.slice(0, fn.indexOf('\n  }\n') + 4);
 var off = fn.indexOf("=== 'off'"), storms = fn.indexOf('updateFieldStorms(cam');
