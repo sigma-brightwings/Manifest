@@ -204,6 +204,20 @@ var checked = 0;
   G.t += 9 * 3600;
   var bays1 = JSON.stringify(G.walkBerths(port, -1, null));
   ok(bays0 === bays1, tag + 'the port\'s berths measure the same nine hours on');
+  /* THE HALL ROUND YOU IS DRAWN (2026-12-26). A docked view is cut down to
+   * the compartment your ship is in. Stood in another berth that is a hall
+   * somewhere else in the station, and this one was a lit stand in black. */
+  var walkX = G.walk.x, walkZ = G.walk.z, halls = 0, dark = [];
+  var ownHall = Render.berthStandIn && Render.berthStandIn(model, plan.mineAt) ? null : plan.mineAt;
+  plan.bays.forEach(function (br) {
+    G.walk.x = (br.x0 + br.x1) / 2; G.walk.z = (br.z0 + br.z1) / 2;
+    var v = G.bayView(plan);
+    if (!v.inBay || !v.world) return;
+    halls++;
+    if (G.shipSection(port) !== (br.index === plan.mineAt ? ownHall : null)) dark.push(br.index + 1);
+  });
+  G.walk.x = walkX; G.walk.z = walkZ;
+  ok(halls > 1 && !dark.length, tag + 'your own hall is drawn in your berth, and the whole hull on foot in any other (' + halls + ' berths)' + (dark.length ? ', not in ' + dark.join(' ') : ''));
   /* ...and in another hull of yours (which is also what makes main.js
    * build the deck again rather than hand back the one it kept). */
   var was = G.ship.hullId;
