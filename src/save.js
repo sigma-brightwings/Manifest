@@ -286,9 +286,11 @@
     var s = G.ship;
     return {
       v: VERSION,
-      /* The least size a navy yard was built when this was written (besideGrownYard).
-       * Additive: none means before 2026-12-25, when they were as they were dealt. */
-      navyYardMin: (global.Gen && global.Gen.NAVY_YARD_MIN) || 0,
+      /* The least size each type of station was built when this was written
+       * (besideGrownStation). Additive: none means before 2026-12-26, when a
+       * navy yard's was navyYardMin, and none of that either means before the
+       * 25th, when they were as they were dealt. */
+      stationMin: (global.Gen && global.Gen.STATION_MIN) || null,
       seed: G.seed,
       t: G.t,
       here: G.here ? G.here.id : null,
@@ -867,25 +869,27 @@
     return data;
   }
 
-  /* BESIDE A YARD THAT HAS GROWN SINCE (2026-12-25). The smallest navy yards
-   * were raised to Gen.NAVY_YARD_MIN, up to 390 m more on every side, and a
-   * save holds where she was in space: one made close beside such a yard, or
-   * flying about inside it, came back in the metal of its wall.
+  /* BESIDE A STATION THAT HAS GROWN SINCE (2026-12-25, and all the types that
+   * take the largest ships on the 26th). The smallest were raised to
+   * Gen.STATION_MIN, up to a kilometre more on every side, and a save holds
+   * where she was in space: one made close beside such a station, or flying
+   * about inside it, came back in the metal of its wall.
    *
-   * The yard is the same shape, larger. So she is put back at the same place
+   * It is the same shape, larger. So she is put back at the same place
    * by it, taken out from its middle by as much as it grew: off the same
    * doorway, in the same room, and never nearer to a wall than she was. Her
-   * speed is the yard's and her own, and the yard has not moved. Out of reach
-   * of it she is where she was. Returns the new place, or null. */
-  var YARD_REACH = 2;                    // radii: past any part of a station, and a long hull's length
-  function besideGrownYard(G, pos, savedMin) {
-    var Sim = global.Sim, V = global.V, ports = (G.sys && G.sys.ports) || [];
-    if (!pos || !Sim || !V) return null;
+   * speed is the station's and her own, and the station has not moved. Out of
+   * reach of it she is where she was. Returns the new place, or null. */
+  var GROWN_REACH = 2;                   // radii: past any part of a station, and a long hull's length
+  function besideGrownStation(G, pos, data) {
+    var Sim = global.Sim, V = global.V, Gen = global.Gen, ports = (G.sys && G.sys.ports) || [];
+    if (!pos || !Sim || !V || !Gen || !Gen.leastRadius) return null;
+    var then = data.stationMin || { shipyard: { navy: data.navyYardMin || 0 } };
     for (var i = 0; i < ports.length; i++) {
-      var p = ports[i], was = p.dealtRadius && Math.max(p.dealtRadius, savedMin || 0);
+      var p = ports[i], was = p.dealtRadius && Math.max(p.dealtRadius, +Gen.leastRadius(p, then) || 0);
       if (!was || !(p.radius > was + 1e-9)) continue;
       var at = Sim.bodyState(p, G.sys, G.t).pos, off = V.sub(pos, at);
-      if (V.len(off) < p.radius * YARD_REACH) return V.addScaled(at, off, p.radius / was);
+      if (V.len(off) < p.radius * GROWN_REACH) return V.addScaled(at, off, p.radius / was);
     }
     return null;
   }
@@ -1245,11 +1249,11 @@
       Sim.dockShip(s, G.sys.byId[d.docked], G.sys, G.t);
     } else {
       s.docked = null;
-      if (!d.landedAt) s.pos = besideGrownYard(G, s.pos, data.navyYardMin) || s.pos;
+      if (!d.landedAt) s.pos = besideGrownStation(G, s.pos, data) || s.pos;
     }
     /* And anybody left adrift by one. */
     G.adrift.forEach(function (a) {
-      if (a.pos && !a.rail && a.sysKey === ((G.here && G.here.id) || 'sys')) a.pos = besideGrownYard(G, a.pos, data.navyYardMin) || a.pos;
+      if (a.pos && !a.rail && a.sysKey === ((G.here && G.here.id) || 'sys')) a.pos = besideGrownStation(G, a.pos, data) || a.pos;
     });
     /* STANDING ON A ROCK (2026-12-12). A world is in byId from generation;
      * a belt rock is there only once its stand-in has been asked for
