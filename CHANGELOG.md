@@ -40,6 +40,27 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-26, the microchip fab opened up, as seen from a ship)
+
+The first step of the fab's interior: everything of it that can be seen from
+the cockpit. The rooms you go into are the next steps.
+
+- **The fab's door stands open** at the back of the hub's dock, on a lit hall
+  with amber glass, a hatch and a crate waiting.
+- **The dock has a crew side:** catwalks with rails down both walls, pipes, an
+  overhead crane, and a row of small lit windows by the door. That row is the
+  crew lift's head, and in the next step it is a window you look out of.
+- **The shaft is marked** level by level, so a ship on the lift can see how far
+  it has come, and the crew's own lift runs beside it.
+- **The gallery at the bottom** has a goods track with a loaded trolley, and
+  the cargo hall behind it is a real room with stacks in it.
+- **Nothing stands in a ship's way.** Each fitting is checked against the space
+  ships pass through in the dock, the shaft, the gallery and every berth's door.
+- **Triangles:** the medium fab went from 17,604 to 18,840 and the largest is
+  21,624, inside the 22,000 a station is allowed on the Crawler's card.
+- **Tests:** `test/microchips.test.js`, "the hub opened up".
+- **Saves:** unaffected.
+
 ### Added (2026-12-26, the launcher: the version, and which graphics card)
 
 Astra asked for the developer's launcher to show the game's version and to have
