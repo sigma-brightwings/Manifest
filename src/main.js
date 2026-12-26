@@ -14051,12 +14051,12 @@
     var GV = global.GlassView, GW = global.GLWorld, mode = glassNow, i;
     glassPoint = [];
     if (inside) return;
-    function put(o, pos, near) {
+    function put(o, pos, near, share) {
       var g = GV.glowOf(mode, o);
-      if (!g) return null;
+      if (!g || share === 0) return g;
       var p = cam.project(pos);
       if (p && p.x > -g.r && p.y > -g.r && p.x < cam.w + g.r && p.y < cam.h + g.r) {
-        GW.queueGlow({ x: p.x, y: p.y, r: g.r, depth: Math.max(1e-4, p.depth - (near || 0)), col: g.col, I: g.I, disc: g.disc, spikes: g.spikes, signed: g.signed });
+        GW.queueGlow({ x: p.x, y: p.y, r: g.r, depth: Math.max(1e-4, p.depth - (near || 0)), col: g.col, I: g.I * (share || 1), disc: g.disc, spikes: g.spikes, signed: g.signed });
       }
       return g;
     }
@@ -14071,7 +14071,16 @@
     glassStars().forEach(function (s) {
       var pos = Sim.bodyPosition(s.body, G.sys, G.t);
       var sq = cam.project(pos);
-      var g = put({ kind: 'star', px: sq ? s.body.radius * sq.scale : 0, hard: s.hard, soft: s.soft, uv: s.uv, flare: s.flare }, pos, s.body.radius);
+      var o = { kind: 'star', px: sq ? s.body.radius * sq.scale : 0, hard: s.hard, soft: s.soft, uv: s.uv, flare: s.flare };
+      /* THE GLOW GOES BEHIND A DISC YOU CAN SEE (2026-12-25), where it is a
+       * halo round the limb; over the middle it covered the spots and the
+       * active regions the filter is there to show. In front only while the
+       * star is a point, or an X-ray star would be a dark dot. Two shares
+       * of one glow, so nothing jumps as you close. Behind is a twentieth
+       * of a radius short of the middle: see fieldDepth. */
+      var over = GV.overDisc(o.px);
+      put(o, pos, s.body.radius, over);
+      var g = put(o, pos, s.body.radius * 0.05, 1 - over);
       /* Only where the filter is about what reaches you: in the rest, where
        * the sun is, is no news. */
       if (g && (mode === 5 || mode === 8) && !GV.hidden(cam.eye, pos, worlds)) glassPoint.push({ name: s.body.name, pos: pos, I: g.r });
@@ -15499,8 +15508,17 @@
    *          a flicker at the habitable zone, nothing at the outer moons.
    *
    * INSIDE the glass clip, before the plasma: it is the glass that is lit.
-   * No state; nothing here is revisitable. */
+   * No state; nothing here is revisitable.
+   *
+   * NONE OF IT THROUGH A FILTER (2026-12-25). The haze and the flash are
+   * the star's whole light scattered in the glass, and a filter passes one
+   * narrow band of it, or a band the glass does not scatter at all. Drawn
+   * over the filter they hid the star close to, which is where there is
+   * most to see on it, and the amber layer recoloured the false colour. The
+   * canopy's bloom already goes off the same way (starGlare, in the frame
+   * above), and a filter's star has its own glow (queueGlassLights). */
   function drawCanopyGlare(ctx, cam, w, h) {
+    if (glassNow) return;
     var r = G.rad;
     if (!r || !r.ex || G.ship.docked || G.ship.landed || !global.Stellar) return;
     var filtered = !!(G.ship.filters && G.ship.filters.blue);
