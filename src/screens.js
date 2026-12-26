@@ -2946,6 +2946,8 @@
        * prices are on the trade rows. */
       var herSpec = c.obj && (c.obj.spec || null);
       var dead = !!(herSpec && herSpec.disabled) || !!(c.obj && c.obj.disabled);
+      var gaveUp = orderRow(c);
+      if (gaveUp) opts.push(gaveUp);
       if (Combat.demandSurrender) {
         var oddsS = herSpec && Combat.surrenderOdds ? Combat.surrenderOdds(G.sys, G, herSpec) : null;
         opts.push({
@@ -3081,7 +3083,7 @@
       if (BD && G.ship.tether && G.ship.tether.name === c.name && !G.ship.tether.joined) {
         opts.push({
           label: 'Call her off', enabled: true,
-          note: 'she is coming alongside  —  hold where you are',
+          note: G.ship.tether.struck ? 'she is coming to you  —  she cuts her drive again if you do' : 'she is coming alongside  —  hold where you are',
           fn: function () { tubeKey('in', 'comms'); }
         });
       } else if (BD && G.ship.tether && G.ship.tether.name === c.name) {
@@ -3101,14 +3103,16 @@
         });
         opts.push({
           label: 'Let her go', enabled: !overThere,
-          note: overThere ? 'you are aboard her' : tw.phase === 'stowed' ? 'she goes back to her lane' : 'the tube comes in first, then she goes back to her lane',
+          note: overThere ? 'you are aboard her' : (tw.phase === 'stowed' ? '' : 'the tube comes in first, then ') + (G.ship.tether.struck ? 'she stands off and cuts her drive' : 'she goes back to her lane'),
           fn: function () { tubeKey('away', 'comms'); }
         });
+      } else if (BD && orderRow(c)) {
+        opts.push(orderRow(c));
       } else if (BD) {
         var boardWhy = c.hostile ? 'not answering'
                      : (BD.NEVER[c.obj && (c.obj.cls || c.obj.kind)] ? 'she does not take visitors'
                      : (!c.obj || !c.obj.route) ? 'no berth for visitors aboard'
-                     : BD.noDrive(c.obj.spec) ? BD.noDrive(c.obj.spec)
+                     : c.obj.spec && c.obj.spec.disabled ? 'her drive is out; she cannot come to you'
                      : BD.gate(G, c.obj));
         opts.push({
           label: 'Ask to come aboard',
@@ -3146,6 +3150,25 @@
       });
     }
     return opts;
+  }
+
+  /* A SHIP THAT HAS SURRENDERED IS TOLD, NOT ASKED (2026-12-25, boarding.js):
+   * she comes to you and runs her tube out, and the row says why when she
+   * cannot. Null for any ship that has not given up, or already on her way. */
+  function orderRow(c) {
+    var BD = global.Boarding, sp = c && c.obj && c.obj.spec;
+    if (!BD || !sp || !sp.surrendered || (G.ship.tether && G.ship.tether.name === c.name)) return null;
+    var why = G.ship.tether ? 'you are already joined to the ' + G.ship.tether.name : BD.willing(G, G.sys, G.t, c.obj).why || BD.gate(G, c.obj);
+    return {
+      label: 'Order her alongside', enabled: !why,
+      note: why ? clipText(why, 64) : 'she has surrendered: she comes to you and runs her tube to your hatch',
+      fn: function () {
+        G.piracyMenu = null;
+        var r = BD.join(G, G.sys, G.t, c.obj);
+        if (r.ok) say(c.name + ': "' + r.line + '"   —   hold where you are', 9);
+        else say('She cannot  —  ' + r.why, 6);
+      }
+    };
   }
 
   /* The hooks combat wants, built from what this module was bound with. */

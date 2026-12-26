@@ -7,7 +7,7 @@
  *   - one more shot landing as she gave up set her fighting again;
  *   - a raider that had given up, or lost her drive, came back to rob you if
  *     you went out of range or docked and then met her again;
- *   - a ship with her drive cut or shot out said yes to coming alongside, and
+ *   - a ship with her drive shot out said yes to coming alongside, and
  *     never came;
  *   - the contacts panel called her "fleeing" or "closing", and has to say so
  *     when a ship lying there with no drive is shooting at you;
@@ -112,14 +112,15 @@ cop.live.spec = cop; cop.live.kind = 'police'; cop.live.name = 'Watch'; G.sys.pa
 check('nor does a patrol coming by have her "breaking off"', her.mode === 'disabled', her.mode);
 
 console.log('--- asked to come alongside ---');
-['surrender', 'drive'].forEach(function (why) {
-  meet('trader', why); her.live.hostile = false;
-  /* A master who would have said yes. */
+(function () {
+  meet('trader', 'drive'); her.live.hostile = false;
+  /* A master who would have said yes. (One that has only cut her drive can
+   * light it again and does come: test/surrendertube.test.js.) */
   var op = global.Captains.opinion; global.Captains.opinion = function () { return { score: 5, band: 'warm' }; };
   var r = BD.join(G, G.sys, G.t, her.live);
   global.Captains.opinion = op;
-  check((why === 'drive' ? 'with her drive shot out' : 'with her drive cut') + ' she says she cannot, and nobody waits for her', !r.ok && /suit/.test(r.why || '') && !G.ship.tether, r.why || r.line);
-});
+  check('with her drive shot out she says she cannot, and nobody waits for her', !r.ok && /suit/.test(r.why || '') && !G.ship.tether, r.why || r.line);
+})();
 meet('trader', 'drive'); her.live.hostile = false;
 check('and her row on F4 says so before you ask', has(channel(), /her drive is out/));
 meet('trader', null);
