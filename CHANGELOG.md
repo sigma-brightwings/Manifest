@@ -83,6 +83,24 @@ when other tests run beside it.
 
 **Saves:** nothing stored changes.
 
+### Fixed (2026-12-26, a lock stays on the ship you put it on)
+
+Seen while filming 1.9.1: a missile fired at a pirate put the same pirate in the
+contacts twice, the second time as "undefined" and fleeing.
+
+- **The missile goes after the ship you locked.** It was chasing a copy. A ship
+  that notices you left her id behind, and a lock is kept by id, so firing on
+  her made a second ship with her name and the missile followed that one.
+- **A lock survives her noticing you.** It used to drop the moment she came for
+  you.
+- **With several ships around you, the lock is on the one you chose.** It used
+  to land on whichever had come first.
+
+**Tests:** `test/wokenlock.test.js`, in the combat group, with the real lock and
+missile keys.
+
+**Saves:** nothing stored changes.
+
 ### Changed (2026-12-26, the clamps wait until she has set down)
 
 Astra's design: the clamps take the ship once it has set down inside the
