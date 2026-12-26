@@ -1056,6 +1056,7 @@
       dressPort(sys, p, new RNG(sys.seed + '|' + tag + '-dress|' + p.id));
       p.livery = 'civ';
       if (p.forceRole === 'fab') { stampLivery(sys, p); Eco.feedOnContract(p); Eco.nearSupplyOf(sys, 'chips'); }
+      growToLeast(p);
     });
     var Ap = appealLib();
     var a = Ap ? Ap.of(sys, world) : null;
@@ -1975,15 +1976,52 @@
     highport: 'pass'
   };
   var SKIMMER_SHARE = 0.65;         // of the plants over a giant
-  /* THE SMALLEST A NAVY YARD IS (2026-12-25). Astra's decision: make it big
-   * enough that the Carrier does not touch its doorway. A station's radius is
-   * drawn from 1.26 km up, and a navy yard's heavy bay is let into its wall
-   * through a door cut to scale: she is 275 m long and was in the metal for up
-   * to 8 s of the way in below about 1.6 km (measured every 100 m of radius,
-   * the small, medium and large yard). At this she has 3 to 4 m all round.
-   * Raised here, where a yard is first known to be the navy's, and not drawn
-   * again: every other station, and every larger yard, is what it was. */
-  var NAVY_YARD_MIN = 1.65;         // km
+  /* THE SMALLEST A STATION IS THAT TAKES THE LARGEST SHIPS. Astra's decisions:
+   * a navy yard big enough that the Carrier does not touch its doorway
+   * (2026-12-25), and then the smallest of every type to suit the largest
+   * ships there are now (2026-12-26). The Crawler is left out: she is not
+   * meant to dock.
+   *
+   * A station's radius is drawn from 1.26 km up and its doors and bays are cut
+   * to that scale, while the Carrier is 275 m long and 92 high at every one.
+   * Three kinds of port take ships of her size (Combat.takesXL). Each was
+   * ridden in and out of every 50 m of radius, by the Carrier, the Capital, the
+   * Meridian and the Leviathan, until all four fly straight into an L berth of
+   * its own doors and touch nothing:
+   *
+   *   navy yards       clear from 1.6 km.  She was in the metal for up to 8 s.
+   *   Syndicate yards  clear from 1.82.    For up to 14 s.
+   *   civil yards      from 2.26. Below it she fitted no bay on the outside of
+   *                    a medium or a large one, and was taken deeper in by a
+   *                    lift, and touched on the way at most sizes past 1.7.
+   *   highports        from 1.80. A large spine has no bay for her below it, a
+   *                    medium one below 1.45, the cylinders below 1.35 to 1.40;
+   *                    a ring and a cradle take her at any size. One number for
+   *                    all of them: which a highport is, is the model's business.
+   *   fleet carriers   any size. The mouth of the smallest is 227 m across.
+   *
+   * Every other type is too small a business for ships that size, by its role
+   * and not its radius; the largest it takes (the Tanker, the Long Haul, the
+   * Cutter, the Peregrine) are clear of the smallest there is, 0.74 km.
+   *
+   * Raised here, where what a port is and whose is first known, and not drawn
+   * again: every other station, and every larger one, is what it was. */
+  var STATION_MIN = {               // km
+    shipyard: { civ: 2.30, syn: 1.85, navy: 1.65 },
+    highport: { civ: 1.85, syn: 1.85, navy: 1.85 }
+  };
+  function leastRadius(port, table) {
+    var role = port && !port.surface && !port.seaPlatform && !port.underground && port.market && port.market.role;
+    var by = role ? (table || STATION_MIN)[role] : null;
+    return (by && by[port.livery || 'civ']) || 0;
+  }
+  function growToLeast(p) {
+    var least = leastRadius(p);
+    if (!(p.radius < least)) return;
+    p.dealtRadius = p.radius;       // for universe-pin.test.js: grown on purpose, not moved
+    p.radius = least;
+    p.dockCaptureRadius = Math.max(p.dockCaptureRadius || 0, least * 4);
+  }
   function stampLiveries(sys) { (sys.ports || []).forEach(function (p) { stampLivery(sys, p); }); }
   function stampLivery(sys, p) {
     var garrison = null;
@@ -2005,11 +2043,7 @@
     }
     else if (garrison && p.faction && p.faction === garrison.faction) liv = 'navy';
     p.livery = liv;
-    if (liv === 'navy' && role === 'shipyard' && !p.surface && !p.seaPlatform && p.radius < NAVY_YARD_MIN) {
-      p.dealtRadius = p.radius;   // for universe-pin.test.js: grown on purpose, not moved
-      p.radius = NAVY_YARD_MIN;
-      p.dockCaptureRadius = Math.max(p.dockCaptureRadius || 0, NAVY_YARD_MIN * 4);
-    }
+    growToLeast(p);
 
     /* SKIMMER OR REFINERY, over a giant. Astra, 24-09: "There should be
      * more skimmers than refineries." A hash, so the same port is the same
@@ -7088,7 +7122,8 @@
     SHALLOW_DEPTH: SHALLOW_DEPTH,
     bayGeometry: bayGeometry,
     stampLiveries: stampLiveries,
-    NAVY_YARD_MIN: NAVY_YARD_MIN,
+    STATION_MIN: STATION_MIN,
+    leastRadius: leastRadius,
     /* A port model's geometry arrived after something here had already
      * asked about its doors (PortGeo's async path). Forget what was
      * worked out without it. */
