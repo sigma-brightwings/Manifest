@@ -7129,8 +7129,8 @@
     }
     /* AND AT HER TRUE SIZE (2026-10-25): a 250 m Capital or a 300 m Carrier
      * goes only where a bay is big enough to take her — measured, as every
-     * berth is (sim.js berthFitsHull). Nearly every yard and highport has
-     * one; a small highport may not. */
+     * berth is (sim.js berthFitsHull). Every yard and highport a seed deals has
+     * one (generate.js STATION_MIN, 2026-12-26); one built since may not. */
     var SimG = global.Sim;
     if (hullNow && SimG && SimG.berthFitsHull && !SimG.berthFitsHull(G.ship, port)) {
       return { why: 'toobig', short: 'TOO BIG',
