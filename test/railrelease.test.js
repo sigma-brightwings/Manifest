@@ -133,18 +133,20 @@ stations.forEach(function (s) {
   ship.pos = V.addScaled(basis.entrance.pos, basis.up, p.radius * 3);
   for (let i = 0; i < 80; i++) d = Sim.stationDoorState(p, sys, t + i * STEP, ship, true);
   if (!d || d.berth !== mark.at || !(d.open >= 0.999)) wrongDoor.push(s.m);
-  /* Down on it, 12 m off the middle and the wrong way round, at 1 m/s. */
+  /* Down on it, 10 m off the middle and the wrong way round, at 1 m/s: her
+   * feet on the deck, which is what the clamps wait for (setdown.test.js). */
   t = T0 + 10;
   const st = Sim.berthState(p, sys, t, mark.at);
   basis = Sim.portBasis(p, sys, t);
   /* On the mark itself, which is in the middle of the bay and not at the
    * bay's own berth (Sim.layBy). */
   const dk = mark.deck, r = p.radius;
-  ship.pos = V.addScaled(V.addScaled(V.addScaled(basis.entrance.pos, basis.east, dk.x * r + 0.012), basis.north, dk.y * r),
-                         basis.up, (dk.z + Gen.bayGeometry(p).standoff) * r);
   ship.vel = V.addScaled(st.vel, basis.up, -0.001);
   ship.fwd = V.scale(Sim.berthFacing(basis, Gen.berthOffset(p, mark.at)), 1);
   ship.up = V.clone(basis.up); ship.right = V.cross(ship.fwd, ship.up);
+  ship.pos = V.clone(basis.entrance.pos);
+  ship.pos = V.addScaled(V.addScaled(V.addScaled(basis.entrance.pos, basis.east, dk.x * r + 0.01 * Math.cos(mark.a)), basis.north, dk.y * r + 0.01 * Math.sin(mark.a)),
+                         basis.up, dk.z * r + Sim.clampState(ship, p, sys, t).rest);
   Sim.checkImpact(ship, sys, t, true, ship.pos, t - STEP);
   if (!ship.arrival || ship.docked || ship.arrival.berth !== mine) { notTaken.push(s.m); return; }
   const loc = function (tt) { const b = Sim.portBasis(p, sys, tt), q = V.sub(ship.pos, b.entrance.pos); return [V.dot(q, b.east), V.dot(q, b.north), V.dot(q, b.up)]; };

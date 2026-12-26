@@ -33,6 +33,7 @@ function check(name, ok, detail) {
   if (ok) pass++; else fail++;
   console.log('  ' + (ok ? 'ok  ' : 'FAIL') + ' ' + name + (detail !== undefined && detail !== '' ? '   ' + detail : ''));
 }
+const FEET = Sim.DECK_TOUCH_KM;      // down is this near the deck
 const HULLS = ['talon', 'mule', 'capital', 'carrier'], T = 5000, DEG = Math.PI / 180;
 function shipOf(id, p) {
   return { hullId: id, dryMass: Combat.HULLS[id].dryMass, fuel: 1, fuelCap: 1, thrusterFuel: 1, thrusterCap: 1, cargo: {}, gear: true, hullHp: 100, hullMax: 100,
@@ -81,7 +82,7 @@ function hand(q, ship, mark, t) {
   };
 }
 
-const off = [], drifting = [], tilts = [], noOver = [], notTaken = [], charged = [], falseGood = [], outside = [], early = [];
+const off = [], drifting = [], tilts = [], noOver = [], notTaken = [], charged = [], falseGood = [], outside = [], early = [], lost = [], inAir = [];
 let flown = 0, high = 0, kinds = { small: 0, large: 0 }, hubSlip = 0, none = [];
 places.forEach(function (q) {
   HULLS.forEach(function (id) {
@@ -91,7 +92,7 @@ places.forEach(function (q) {
     /* 1. */
     let S = h.put(0, 0, 0, 0, 0, 0, 0, 0, 0);
     if (Math.abs(S.height) > 1e-4 || Math.abs(S.low) > 1e-4 || S.flat > 1e-4 || S.tilt > 0.01 || Math.abs(S.heading) > 1e-3 || S.state !== 'good' ||
-        S.dist > 1e-4 || S.reach < 0.0385) off.push(tag + ' ' + S.state + ' ' + (S.height * 1e3).toFixed(2) + ' m, clamps ' + (S.dist * 1e3).toFixed(1) + ' m away, reach ' + (S.reach * 1e3).toFixed(1));
+        S.dist > 1e-4 || !Sim.clampState(ship, q.p, q.sys, T).takes) off.push(tag + ' ' + S.state + ' ' + (S.height * 1e3).toFixed(2) + ' m, ' + (S.dist * 1e3).toFixed(1) + ' m from the mark');
     if (S.drift > 1e-5 || Math.abs(S.down) > 1e-5) drifting.push(tag + ' ' + (S.drift * 1e3).toFixed(3));
     ship.vel = V.clone(Sim.portBasis(q.p, q.sys, T).entrance.vel);
     hubSlip = Math.max(hubSlip, LG.read(ship, q.p, mark, q.sys, T).drift * 1e3);
@@ -111,7 +112,7 @@ places.forEach(function (q) {
     if (!S.over || S.end.along <= mark.l / 2 || slow.over || !slow.inArea) noOver.push(tag);
     /* ...sideways, and coming down as well: the marker is the place itself. */
     S = h.put(0, -0.02, 0.02, 0, 0.012 + mark.w / 4, -0.005, 0, 0, 0);
-    if (!S.over || !S.lands || Math.abs(S.end.side - (-0.02 + (0.012 + mark.w / 4) * 4)) > 1e-4) noOver.push(tag + ' sideways ' + S.state);
+    if (!S.over || !S.lands || Math.abs(S.end.side - (-0.02 + (0.012 + mark.w / 4) * (0.02 - FEET) / 0.005)) > 1e-4) noOver.push(tag + ' sideways ' + S.state);
     /* 3. */
     for (let k = 0, n = 0; k < 300 && n < 6; k++) {
       const a = (rnd() - 0.5) * mark.l * 1.2, d = (rnd() - 0.5) * mark.w * 1.6, u = 0.005 + rnd() * (k % 2 ? 0.05 : 0.2);
@@ -119,20 +120,29 @@ places.forEach(function (q) {
       const yaw = (rnd() - 0.5) * 60, pitch = (rnd() - 0.5) * 6, roll = (rnd() - 0.5) * 6;
       S = h.put(a, d, u, va, vs, vu, yaw, pitch, roll);
       if (S.state !== 'good') continue;
-      const low = S.height - S.low, tt = Math.max(0, (u - low) / -vu);                      // worked out here, not asked of it
+      const low = S.height - S.low, tt = Math.max(0, (u - low - FEET) / -vu);                     // worked out here, not asked of it
       if (!(vu < 0 && tt <= LG.TOUCH_S + 0.01)) { early.push(tag + ' ' + tt.toFixed(1) + ' s'); continue; }
       if (Math.abs(a + va * tt) > S.area.hl + 1e-6 || Math.abs(d + vs * tt) > S.area.hw + 1e-6) outside.push(tag);
       if (tt > LG.LOOK_S) high++;
       n++; flown++; kinds[id === 'capital' || id === 'carrier' ? 'large' : 'small']++;
       let took = false, from = V.clone(ship.pos);
+      /* Held as she is to the deck, which turns under her by a degree on the way. */
+      const b0 = Sim.portBasis(q.p, q.sys, T), axes = ['fwd', 'up', 'right'].map(function (k) { return [k, V.dot(ship[k], b0.east), V.dot(ship[k], b0.north), V.dot(ship[k], b0.up)]; });
       for (let i = 1; i <= (tt + 1) * 10 && !took; i++) {
         const t = T + i * 0.1, w = i * 0.1;
         ship.pos = h.place(t, a + va * w, d + vs * w, u + vu * w);
+        const bt = Sim.portBasis(q.p, q.sys, t);
+        axes.forEach(function (x) { ship[x[0]] = V.addScaled(V.addScaled(V.scale(bt.east, x[1]), bt.north, x[2]), bt.up, x[3]); });
+        const over = Sim.clampState(ship, q.p, q.sys, t);
         ship.vel = V.sub(h.place(t + 0.5, a + va * (w + 0.5), d + vs * (w + 0.5), u + vu * (w + 0.5)), h.place(t - 0.5, a + va * (w - 0.5), d + vs * (w - 0.5), u + vu * (w - 0.5)));
+        /* It says so all the way down, and she is still in its hands. */
+        const say = over && over.low > FEET ? LG.read(ship, q.p, mark, q.sys, t) : null;
+        if (say && say.state !== 'good') lost.push(tag + ' ' + (over.low * 1e3).toFixed(1) + ' m up: ' + say.state);
         const next = V.clone(ship.pos);
         Sim.checkImpact(ship, q.sys, t, true, from, t - 0.1);
         from = next;
         took = !!(ship.docked || ship.arrival);
+        if (took && over.low > FEET + 1e-9) inAir.push(tag + ' ' + (over.low * 1e3).toFixed(1) + ' m up');
       }
       if (!took) notTaken.push(tag); else if (ship.hullHp < 100) charged.push(tag);
     }
@@ -145,6 +155,14 @@ places.forEach(function (q) {
       if (Z.state !== c[1]) falseGood.push(tag + ' ' + c[0] + ': ' + Z.state);
       if (c[1] !== 'nose' && c[1] !== 'good' && Z.lands) falseGood.push(tag + ' ' + c[0] + ': shown coming down');
     });
+    /* Down on the deck, and off the outline: the clamps wait, and so does it. */
+    [[mark.l / 2 + 0.02, 0], [0, mark.w / 2 + 0.02]].forEach(function (c) {
+      const Z = h.put(c[0], c[1], 0, 0, 0, 0, 0, 0, 0);
+      if (Z.state === 'good' || Z.lands || Sim.clampState(ship, q.p, q.sys, T).why !== 'outside') falseGood.push(tag + ' down beside the outline: ' + Z.state);
+    });
+    /* Skimming in at the deck's own height she is down as she crosses the edge. */
+    S = h.put(-(mark.l / 2 + 0.03), 0, 0, mark.l / 5 + 0.02, 0, 0, 0, 0, 0);
+    if (S.over || !h.put(-(mark.l / 2 + 0.03), 0, 0.02, mark.l / 5 + 0.02, 0, 0, 0, 0, 0).over) noOver.push(tag + ' skimming in ' + S.state);
     /* And never good for one that would cost her: too fast, or gear up. */
     S = h.put(0, 0, 0.03, 0, 0, -0.03, 0, 0, 0);
     if (S.state !== 'fast' || !(S.damage > 0)) falseGood.push(tag + ' 30 m/s ' + S.state);
@@ -162,9 +180,11 @@ check('an overshoot shows before it happens, and slowing clears it', !noOver.len
 check('landings flown on from ON THE MARK', kinds.small > 100 && kinds.large > 40 && high > 100, flown + ' of them, ' + high + ' from more than ' + LG.LOOK_S + ' s up, ' + kinds.large + ' in a Capital or a Carrier');
 check('every one is on her way down', !early.length, early.slice(0, 4).join(', '));
 check('and touches inside the outline', !outside.length, outside.length + ' outside ' + outside.slice(0, 4).join(', '));
+check('it says so the whole way down', !lost.length, lost.length + ' ' + lost.slice(0, 4).join(', '));
 check('every one is taken by the clamps', !notTaken.length, notTaken.slice(0, 4).join(', '));
+check('once she is down, and not before', !inAir.length, inAir.slice(0, 4).join(', '));
 check('and costs her nothing', !charged.length, charged.slice(0, 4).join(', '));
-check('good is never said climbing, hovering, under the deck, turned away, too fast or gear up', !falseGood.length, falseGood.slice(0, 4).join(', '));
+check('good is never said climbing, hovering, under the deck, down beside the outline, turned away, too fast or gear up', !falseGood.length, falseGood.slice(0, 4).join(', '));
 
 console.log(fail ? '\n' + fail + ' FAILED, ' + pass + ' passed' : '\nall ' + pass + ' passed');
 process.exit(fail ? 1 : 0);

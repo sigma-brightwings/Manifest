@@ -48,15 +48,15 @@ hull is parallel with the floor.
 
 - **The landing guide.** It comes up beside the glass once a station has
   cleared you and you are within 4 km of the green outline, in the cockpit and
-  from outside, and goes when the clamps or the lift have you, when you press
-  `T`, or on your way out.
+  from outside, and stays until you are down on it and the clamps or the lift
+  have you. It is off while the auto-dock flies, back the moment you interrupt
+  it, and off on your way out.
   - **From above,** with your nose up the screen: the area to set down on, your
     own hull to the same scale, and a diamond. Solid, it is where you will come
     down if you touch nothing, from 20 seconds out; green, that is inside the
     outline. Hollow, you are not on your way down, and it only looks five
-    seconds ahead. The dashed ring is how far off the middle the clamps can take
-    you, and NOSE is how far you are turned from the way the outline points,
-    with the way to turn.
+    seconds ahead. NOSE is how far you are turned from the way the outline
+    points, with the way to turn.
   - **From the side and from behind:** the bottom of your hull against the
     deck, in degrees, with an arrow at the end that has to come up. It is the
     station's deck, not the planet's horizon.
@@ -68,10 +68,10 @@ hull is parallel with the floor.
     to go is an arrow.
   - The diamond is on the deck itself too, through the windscreen.
 - **ON THE MARK means the landing counts.** You are coming down, and will touch
-  inside the outline, within the clamps' 40 m, at 20 m/s or under with the gear
-  down. It is not said while you climb, hover or are under the deck. The clamps
-  take a ship at any tilt and facing anywhere; the guide asks for 5 degrees of
-  level and 15 of nose. It changes none of those rules.
+  inside the outline, at 20 m/s or under with the gear down. It is not said
+  while you climb, hover or are under the deck. The clamps take a ship within 20
+  degrees of level and facing anywhere; the guide asks for 5 degrees of level
+  and 15 of nose. It changes none of those rules.
 - **The glass reads against the deck while the guide is up:** ladder, heading,
   speed, height, climb and the prograde marker, marked DECK or with the
   station's name after REF. Against the planet they read PITCH -90 and
@@ -89,12 +89,51 @@ hull is parallel with the floor.
   1600 x 900 in every hull. At 1280 x 720 a Heavy Tug's hold and guns panel
   gives way to it. World and ship names keep off it.
 - **Tests:** `test/landguide.test.js`, at 18 station designs with a small, a
-  medium and two large hulls: 432 landings flown on from ON THE MARK, 161 of
-  them from more than five seconds up, all inside the outline, all taken and
-  none charged; and ten states that must not be called good.
+  medium and two large hulls: 432 landings flown on from ON THE MARK, 143 of
+  them from more than five seconds up, all inside the outline, all taken once
+  she is down and not before, none charged; and the states that must not be
+  called good.
   `test/landguideplay.test.js`: when it is up, that the glass agrees with it,
-  where it stands in every cockpit, and a landing flown on it.
+  where it stands in every cockpit, a landing flown on it, and an auto-dock
+  interrupted on the way in and landed by hand.
 - **Saves:** unaffected.
+
+### Changed (2026-12-26, the clamps wait until she has set down)
+
+Astra's design: the clamps take the ship once it has set down inside the
+highlighted area, and a pilot who has interrupted the auto-dock still has to set
+down there.
+
+- **Down, and in the outline.** The clamps, and the lift, used to take any ship
+  whose middle came within 40 m of where it would stand, so she was always
+  taken out of the air, mostly 18 to 38 m up. Now her feet have to be on the
+  deck, her middle inside the green outline, and she has to be within 20
+  degrees of level. Which way her nose points does not matter: she is turned as
+  before. How hard she comes down, and gear left up, cost what they did.
+- **Only in the outline.** Any berth she fitted in would take her before. The
+  outline says which bay is hers, and hers are the doors that open.
+- **The deck holds her up.** Set down beside the outline, or on it but tilted,
+  she stands on the floor there, and the port says what the clamps are waiting
+  for. A station's walls were only ever felt by the middle of a ship, and most
+  bays' floors not at all, which nobody saw while the clamps had her first.
+- **`T` stops the auto-dock while it is flying her in.** It said "cancelled",
+  and the ride went on to the berth. Now it brings her to a stop where she is,
+  7.5 s at the longest, and hands her over standing still, with the outline lit
+  and the doors held for her. That works from the edge of the port's reach until
+  she is down on the outline. From there the station has her, and on the lift
+  and in the passages behind it there is no outline to land on, so `T` says that
+  it is too late, and why. `U` does the same on the way in. Pads on a world and
+  at sea take her as they did.
+- An auto-dock left alone carries her in as it did.
+
+**Tests:** `test/ridestop.test.js` (54 rides at 19 station designs, `T` every
+three seconds of each), `test/setdown.test.js` (72 outlines at 18 station designs: set down,
+hovering, beside it, tilted, at a slant, hard, gear up, from below) and
+`test/setdownplay.test.js` (an auto-dock interrupted at seven places on the
+approach and six on the way in), all in the berths group. `test/flythrough.test.js`, `test/baylane.test.js` and
+`test/berths.test.js` ask for a landing inside the outline.
+
+**Saves:** nothing stored changes.
 
 ### Changed (2026-12-25, a navy yard is big enough for the Carrier)
 

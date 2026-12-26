@@ -5477,37 +5477,66 @@
    * that you are unambiguously in the bay, loose enough to be flyable by
    * hand without instruments made for it.
    *
-   * YOUR berth, not any berth. assignBerth is deterministic per ship and
-   * port, so it is the same alcove traffic control cleared you into and the
-   * same one the arrival rail would have carried you to. */
-  var BERTH_CAPTURE_KM = 0.04;
+   * AND DOWN, IN THE OUTLINE (2026-12-26). Astra's design: the clamps wait
+   * until the ship has set down inside the highlighted area, and that holds for
+   * a pilot who has interrupted the auto-dock as much as for one who flew the
+   * whole way in. They used to close on any ship whose middle came within 40 m
+   * of where it would stand, so nobody ever landed: of 144 approaches flown to
+   * the outline every one was taken out of the air, most of them 18 to 38 m up.
+   *
+   * So: her lowest corner on the deck, her middle inside the green outline
+   * (landingMark, with the margin it is drawn with) and near enough level to be
+   * on her feet. Which way her nose points does not matter; the lift, or the
+   * stand, turns her. How hard she came down and whether the gear was down
+   * are still reported and charged, never refused. An autopilot is carried in
+   * by the ride (beginArrival) and never comes here. */
+  var DECK_TOUCH_KM = 0.0005;            // lowest corner this near the deck is on it
+  var FEET_TILT = Math.cos(20 * Math.PI / 180);
+  var BERTH_CAPTURE_KM = 0.04;           // a bay with no outline: how far off its stand, sideways
+  var DECK_NEAR_KM = 0.3;                // round the outline: where her feet are held up by the deck
 
-  /* WHERE THE CLAMPS AT ONE BERTH MEASURE HER MIDDLE TO: `bs` is berthState's
-   * answer for that berth. Asked by berthCapture below, and by the landing guide
-   * (landguide.js), which shows a pilot the same place. */
-  function catchPoint(ship, p, bs, berth) {
-    /* From where she would be standing, not from the stand: the middle of a
-     * Carrier is 36 m over her own feet, so of the 40 m there were 4 left for
-     * how far off the mark she was put down, where a Talon had all of them
-     * (2026-12-25). */
-    var stands = standLiftKm(ship, p), o = bs.off, ln = o && o.lane;
-    /* Put down in the middle of a heavy bay whose own berth is to one side
-     * (layBy): that is where the lift takes her from, if hers is the berth
-     * behind it. */
-    if (ln) {
-      var lm = landingMark(ship, p);
-      if (lm && lm.lift && lm.at === berth) {
-        var r = p.radius || 1, g = global.Gen && global.Gen.bayGeometry ? global.Gen.bayGeometry(p) : null;
-        var deck0 = g ? (g.lift || 0) - (g.standoff || 0) : 0;      // the deck's height over a berth's own
-        return V.addScaled(V.addScaled(V.addScaled(bs.pos, bs.basis.east, (ln.x - o.x) * r),
-                           bs.basis.north, (ln.y - o.y) * r), bs.basis.up, (lm.deck.z - deck0 - o.z) * r + stands);
-      }
-    }
-    return V.addScaled(bs.pos, bs.basis.up, stands);
+  /* HOW SHE STANDS TO THE OUTLINE she is cleared for: null when there is none.
+   * Everything the clamps go by, for them and for whoever shows it to a pilot.
+   * Km, in the deck's own frame: `along` the way the outline points, `side`
+   * square to that, `up` her middle over the deck, `low` her lowest corner.
+   *   inside   her middle is in the outline       level   she is on her feet
+   *   down     her lowest corner is on the deck   takes   the clamps close
+   *   why      what they are waiting for: 'high', 'under', 'outside', 'tilt'
+   * `drop` is from her middle to that corner and `rest` the same if she were
+   * level. */
+  function clampState(ship, port, sys, t, pos) {
+    var mark = landingMark(ship, port), basis = mark ? portBasis(port, sys, t) : null;
+    if (!basis) return null;
+    var Gen = global.Gen, g = Gen.bayGeometry(port), r = port.radius || 1, D = mark.deck, hull = railHull(ship, port);
+    var d = V.sub(pos || ship.pos, basis.entrance.pos), c = Math.cos(mark.a), n = Math.sin(mark.a);
+    var e = V.dot(d, basis.east) - D.x * r, o = V.dot(d, basis.north) - D.y * r, up = V.dot(d, basis.up) - D.z * r;
+    var rest = ((g && g.standoff) || 0) * r + (hull.rise || 0), lean = V.dot(ship.up, basis.up);
+    var drop = rest + Math.abs(V.dot(ship.fwd, basis.up)) * hull.l / 2 + Math.abs(V.dot(ship.right, basis.up)) * hull.w / 2;
+    var q = { port: port.id, mark: mark, along: c * e + n * o, side: n * e - c * o, up: up, drop: drop, rest: rest, low: up - drop };
+    q.inside = Math.abs(q.along) <= mark.l / 2 + mark.margin && Math.abs(q.side) <= mark.w / 2 + mark.margin;
+    q.level = lean >= FEET_TILT;
+    q.down = up > 0 && q.low <= DECK_TOUCH_KM;
+    q.takes = q.down && q.inside && q.level;
+    q.why = q.takes ? null : up <= 0 ? 'under' : !q.inside ? 'outside' : !q.level ? 'tilt' : 'high';
+    return q;
+  }
+  /* The same, for a step: a ship fast enough to go from over the deck to under
+   * it in one is down where she crossed it. */
+  function clampStep(ship, port, sys, t, from, fromT) {
+    var q = clampState(ship, port, sys, t);
+    if (!q || q.up > 0 || !from || typeof fromT !== 'number') return q;
+    var was = clampState(ship, port, sys, fromT, from);
+    if (!was || !(was.up > 0)) return q;
+    var k = was.up / (was.up - q.up);
+    q.along = was.along + (q.along - was.along) * k; q.side = was.side + (q.side - was.side) * k;
+    q.inside = Math.abs(q.along) <= q.mark.l / 2 + q.mark.margin && Math.abs(q.side) <= q.mark.w / 2 + q.mark.margin;
+    q.through = q.down = true;
+    q.takes = q.inside && q.level;
+    q.why = q.takes ? null : !q.inside ? 'outside' : 'tilt';
+    return q;
   }
 
-  function berthCapture(ship, sys, t) {
-    var Gen2 = global.Gen;
+  function berthCapture(ship, sys, t, from, fromT) {
     var ports = sys.ports || [];
     for (var i = 0; i < ports.length; i++) {
       var p = ports[i];
@@ -5535,36 +5564,110 @@
        * none of those is cleared automatically before they are within four
        * kilometres of the thing. */
       if (!(ship.cleared && ship.cleared[p.id])) continue;
-      /* THE BERTH YOU ARE ACTUALLY IN, not the one you were assigned.
-       *
-       * The first version caught only assignBerth's answer, which is the
-       * alcove traffic control cleared you into — defensible, and wrong to
-       * fly. Put the hull down perfectly in the bay next door and nothing
-       * happened, silently, which is the same trap as a door that never
-       * opens. Worse, docking would then have moved you to the assigned
-       * berth anyway, so a clean landing ended in a teleport.
-       *
-       * So: the nearest berth that FITS this hull. Fit still matters —
-       * parking a freighter in a shuttle's alcove is not a landing, it is
-       * a collision, and the wall test above will have said so. */
-      var berth = -1, bs = null, bd = BERTH_CAPTURE_KM;
-      var count = Math.max(1, (Gen2 && Gen2.bayGeometry) ? Gen2.bayGeometry(p).berths : 1);
-      var boxes = berthBoxes(p);
-      var need = hullBox(ship);
-      for (var bi = 0; bi < count; bi++) {
-        if (boxes && boxes[bi] && !boxFits(need, boxes[bi])) continue;
-        var cand = berthState(p, sys, t, bi);
-        if (!cand) continue;
-        var cd = V.dist(catchPoint(ship, p, cand, bi), ship.pos);
-        if (cd > bd) continue;
-        bd = cd; berth = bi; bs = cand;
+      /* THE OUTLINE'S BAY, where there is one. For a while any berth that
+       * fitted her would do, because putting a hull down perfectly in the bay
+       * next door did nothing and said nothing. The outline says which bay
+       * now, its doors are the ones that open, and a ship set down anywhere
+       * else is told so (deckRest). */
+      var q = clampStep(ship, p, sys, t, from, fromT), berth = -1, vel = null;
+      if (q) {
+        if (!q.takes) continue;
+        berth = q.mark.at; vel = portBasis(p, sys, t).entrance.vel;
+      } else {
+        var hit = bareBerth(ship, p, sys, t);
+        if (!hit) continue;
+        berth = hit.berth; vel = hit.vel;
       }
-      if (!bs) continue;
       /* Speed relative to the STATION, which is itself in orbit at some
        * kilometres a second. Holding still against the stars a few metres
        * off a berth is not holding still against the berth. */
-      return { port: p, berth: berth, speed: V.dist(ship.vel, bs.vel),
+      return { port: p, berth: berth, speed: V.dist(ship.vel, vel),
                gearDown: !!ship.gear };
+    }
+    return null;
+  }
+  /* A dock with no modelled bay has no outline to land on: the nearest berth
+   * that fits her, once she is down at the height she would stand at. */
+  function bareBerth(ship, p, sys, t) {
+    var Gen2 = global.Gen;
+    var count = Math.max(1, (Gen2 && Gen2.bayGeometry) ? Gen2.bayGeometry(p).berths : 1);
+    var boxes = berthBoxes(p), need = hullBox(ship), stands = standLiftKm(ship, p), best = null, bd = BERTH_CAPTURE_KM;
+    for (var bi = 0; bi < count; bi++) {
+      if (boxes && boxes[bi] && !boxFits(need, boxes[bi])) continue;
+      var cand = berthState(p, sys, t, bi);
+      if (!cand) continue;
+      var d = V.sub(ship.pos, V.addScaled(cand.pos, cand.basis.up, stands)), h = V.dot(d, cand.basis.up);
+      if (Math.abs(h) > BERTH_CAPTURE_KM || h > DECK_TOUCH_KM) continue;
+      var off = V.len(V.addScaled(d, cand.basis.up, -h));
+      if (off > bd) continue;
+      bd = off; best = { berth: bi, vel: cand.vel };
+    }
+    return best;
+  }
+
+  /* HER FEET ARE HELD UP BY THE DECK (2026-12-26). The clamps used to have her
+   * before anything asked what she was standing on. Now they wait, and the
+   * station's walls are felt by her middle and by four lines half her width
+   * out from it: come straight down beside the outline, she sank until her
+   * middle met the plate, up to 36 m of a Carrier into the deck, and coming
+   * down at a slant she was stopped that far over it.
+   *
+   * So round the outline she is stood on what is under her: the outline's own
+   * deck where she is inside it (a lift's car is not in the station's walls),
+   * the floor under her middle where she is not (deckBeside). Held in the deck's
+   * own motion, since it goes round with the orbit at up to 4 m/s, and what
+   * way she had along it scrubbed off. Returns { port, speed } the first time
+   * she comes down on it, like a wall; and leaves why the clamps are still
+   * open on `ship.deckRest`, for main.js to tell the pilot. */
+  /* What is under her middle beside the outline, as how far she has to be
+   * raised to stand on it, or null: the station's plates, the floors laid in
+   * its rooms (most bays' decks are one of those, and the walls leave them
+   * out) and a yard's own stand. Only one her feet have just come down
+   * through. A plate further up her is a ledge she has moved against, and she
+   * is not lifted on to that. */
+  function deckBeside(ship, p, sys, t, q, basis, from, fromT) {
+    var R = global.Render, r = p.radius || 1, D = q.mark.deck, best = null, tops = [];
+    if (!R || !R.portModelFor || !R.portSegmentHit) return null;
+    var role = R.portModelFor(p), rel = V.sub(ship.pos, basis.entrance.pos);
+    var x = V.dot(rel, basis.east) / r, y = V.dot(rel, basis.north) / r, z = V.dot(rel, basis.up) / r;
+    var was = from && typeof fromT === 'number' ? clampState(ship, p, sys, fromT, from) : null;
+    var most = 0.002 + (was ? Math.max(0, was.low - q.low) : 0);
+    var hit = R.portSegmentHit(role, [x, y, z], [x, y, z - (q.drop + DECK_TOUCH_KM) / r], stationDoorState(p, sys, t, ship, ship.cleared[p.id]));
+    if (hit && hit.normal[2] > 0.7) tops.push(z - hit.t * (q.drop + DECK_TOUCH_KM) / r);
+    if (R.floorsAt) tops = tops.concat(R.floorsAt(role, D, (DECK_NEAR_KM + q.mark.l / 2) / r, x, y));
+    var dress = R.berthDressing ? R.berthDressing(role, q.mark.at, r) : null, S = dress && dress.stand;
+    if (S && !q.mark.lift && Math.abs((x - S.o[0]) * S.f[0] + (y - S.o[1]) * S.f[1]) < S.a && Math.abs((x - S.o[0]) * S.r[0] + (y - S.o[1]) * S.r[1]) < S.b) tops.push(S.o[2]);
+    for (var i = 0; i < tops.length; i++) {
+      var lift = (tops[i] - z) * r + q.drop;
+      if (lift >= -DECK_TOUCH_KM && lift <= most && (best === null || lift > best)) best = lift;
+    }
+    return best;
+  }
+  function deckRest(ship, sys, t, from, fromT) {
+    var ports = sys.ports || [], dt = typeof fromT === 'number' ? t - fromT : 0;
+    for (var i = 0; i < ports.length; i++) {
+      var p = ports[i];
+      if (!p || p.surface || !p.docking || !(ship.cleared && ship.cleared[p.id])) continue;
+      if (V.dist(bodyPosition(p, sys, t), ship.pos) > (p.radius || 1) * 2) continue;
+      var q = clampStep(ship, p, sys, t, from, fromT);
+      if (!q || Math.hypot(q.along, q.side) > DECK_NEAR_KM + q.mark.l / 2) continue;
+      var floor = null, basis = portBasis(p, sys, t);
+      if (q.inside && q.down) floor = q.through ? -q.up + q.drop : -q.low;
+      else if (!q.inside && Math.abs(q.up) < DECK_NEAR_KM) floor = deckBeside(ship, p, sys, t, q, basis, from, fromT);
+      if (floor === null) continue;
+      if (floor > 0) ship.pos = V.addScaled(ship.pos, basis.up, floor);
+      /* How this bit of the deck is moving. */
+      var H = 0.5, b1 = portBasis(p, sys, t + H), b0 = portBasis(p, sys, t - H), x = V.sub(ship.pos, basis.entrance.pos);
+      var on = function (b) {
+        return V.addScaled(V.addScaled(V.addScaled(b.entrance.pos, b.east, V.dot(x, basis.east)), b.north, V.dot(x, basis.north)), b.up, V.dot(x, basis.up));
+      };
+      var deck = V.scale(V.sub(on(b1), on(b0)), 1 / (2 * H)), v = V.sub(ship.vel, deck), into = -V.dot(v, basis.up);
+      var speed = into > 0 ? V.len(v) : 0;
+      if (into > 0) v = V.addScaled(v, basis.up, into);
+      if (into > -5e-5) v = V.scale(v, Math.exp(-Math.max(0, dt) * 2));      // her feet drag
+      ship.vel = V.add(deck, v);
+      ship.deckRest = { port: p.id, t: t, why: q.why === 'high' || q.why === 'under' ? 'outside' : q.why };
+      return { port: p, speed: speed, deck: true };
     }
     return null;
   }
@@ -5770,8 +5873,11 @@
   /* The nearest hit of the hull's cross-section: the centreline plus four
    * segments offset by `rad` square to the direction of travel. `rad` is in
    * the same normalised units as the points. Returns the same shape
-   * portSegmentHit does, so the caller resolves against it unchanged. */
-  function bundleHit(R, role, a, b, rad, doors) {
+   * portSegmentHit does, so the caller resolves against it unchanged. `feet`:
+   * a floor is felt by her feet (deckRest), not by a line half her width down,
+   * which stopped a ship coming in at a slant metres over it. How far down
+   * they are, and 0 for a hull with no deck to stand on. */
+  function bundleHit(R, role, a, b, rad, doors, feet) {
     var best = R.portSegmentHit(role, a, b, doors);
     if (!(rad > 0)) return best;
     var dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
@@ -5792,6 +5898,7 @@
       var h = R.portSegmentHit(role,
         [a[0] + o[0] * rad, a[1] + o[1] * rad, a[2] + o[2] * rad],
         [b[0] + o[0] * rad, b[1] + o[1] * rad, b[2] + o[2] * rad], doors);
+      if (h && feet && h.normal[2] > 0.7 && -o[2] * rad > feet) continue;
       if (h && (!best || h.t < best.t)) best = h;
     }
     return best;
@@ -6006,6 +6113,8 @@
         var hb = (R.hullSpan && ship.cls) ? R.hullSpan(ship.cls) : null;
         var rad = hb ? Math.max(hb.w, hb.h) * 0.5 / r : 0;
         var worst = 0, touched = false;
+        var over = ship.cleared && ship.cleared[p.id] ? clampState(ship, p, sys, t) : null;
+        var feet = over && over.level && Math.hypot(over.along, over.side) <= DECK_NEAR_KM + over.mark.l / 2 ? (over.drop - 0.002) / r : 0;
         /* RESOLVED UNTIL IT IS RESOLVED, not once.
          *
          * One pass is enough for a hull meeting one plate square on, and
@@ -6029,7 +6138,7 @@
         var b1 = toModel(basis, ship.pos);
         for (var pass = 0; b0 && pass < 4; pass++) {
           b1 = toModel(basis, ship.pos);
-          var sweep = bundleHit(R, role, b0, b1, rad, doorNow);
+          var sweep = bundleHit(R, role, b0, b1, rad, doorNow, feet);
           if (!sweep) break;
           touched = true;
 
@@ -6315,8 +6424,8 @@
      * inside a berth that fits), so when it answers, that is the answer.
      * Ramming a station at speed meets none of those and still hits a
      * wall. */
-    var landing = allowDock ? berthCapture(ship, sys, t) : null;
-    var wall = (allowDock && !landing) ? checkStationImpact(ship, sys, t, from, fromT) : null;
+    var landing = allowDock ? berthCapture(ship, sys, t, from, fromT) : null;
+    var wall = (allowDock && !landing) ? deckRest(ship, sys, t, from, fromT) || checkStationImpact(ship, sys, t, from, fromT) : null;
     /* And other ships' hulls (2026-10-31), the same way and at the same
      * price: a touch slides, a ram is a crash. */
     if (!wall && allowDock && !landing) wall = checkHullImpact(ship, sys, t, from, fromT);
@@ -10904,6 +11013,7 @@
    * liftFromMark is the lift. Null where there is no clearance or no modelled
    * bay. Asked every frame, so the berth is worked out once and kept until
    * something it depends on changes. */
+  var MARK_MARGIN_KM = 0.005;            // the outline's own room round her
   var MARK_MEMO = { key: null, berth: null, mark: null };
   function clearedBerth(ship, port) {
     var key = [port.id, port.radius, ship.hullId, ship.cls, ship.lentBay, Math.round(ship.dryMass || 0),
@@ -10939,7 +11049,7 @@
       port: port.id, berth: mine, at: at, lift: !!via,
       /* The deck under the stand, in the station's own frame and radii, the
        * heading in that frame, and her size in km. */
-      deck: { x: off.x, y: off.y, z: (down ? down.z : off.z + (g.lift || 0)) - (g.standoff || 0) }, a: a, w: hull.w, l: hull.l
+      deck: { x: off.x, y: off.y, z: (down ? down.z : off.z + (g.lift || 0)) - (g.standoff || 0) }, a: a, w: hull.w, l: hull.l, margin: MARK_MARGIN_KM
     });
   }
   /* She has been put down on the mark at a bay whose lift goes to her berth:
@@ -11067,6 +11177,97 @@
     return null;
   }
 
+  /* AN AUTO-DOCK THAT CAN BE STOPPED (2026-12-26). Astra's design: a pilot
+   * who has interrupted the auto-dock still has to set down in the
+   * highlighted area for the clamps to take the ship. T could not interrupt
+   * it: from the edge of the envelope the ride had her, and T said
+   * "cancelled" while it flew her on to the berth.
+   *
+   * It brings her to a stop first, in the station's own frame, and hands her
+   * over there: the pull-in averages 300 m/s and peaks half as much again,
+   * and let go of at that she would meet the station faster than a hand could
+   * brake. Her own path is what she stops along (its clock is run down, not
+   * a new line drawn), so wherever she stops is somewhere the ride was
+   * already clear of the walls.
+   *
+   * WHERE: anywhere until she is down on the green outline. From there the
+   * clamps or the lift have her, and past it she is in a passage with no
+   * outline in it and nowhere to set down. `why` when it will not:
+   *   'ground'  a port on a world or at sea: the pad takes her as she lands
+   *   'out'     a ride out; U is the key for that (railFreeAt)
+   *   'mark'    no outline is lit for her there (she was never cleared)
+   *   'down'    on the outline, and the clamps are closing
+   *   'lift'    past it */
+  var RIDE_STOP_ACC = 0.06;      // km/s^2, about what the pull-in itself brakes at
+  var RIDE_STOP_MIN = 0.5;       // s
+  function rideStopBy(port, berth) {
+    if (!port || port.surface || port.seaPlatform || !arrivalPath(port, berth)) return null;
+    var L = legsFor(port, berth);
+    if (L.length <= ORBITAL_LEGS.length) return arrivalTotal(port, berth);
+    for (var i = 0, acc = 0; i < ROUTED_BOARD_LEG; i++) acc += L[i].dur;
+    return acc;
+  }
+  function stopArrival(ship, sys, t) {
+    var a = ship && ship.arrival, port = a && sys && sys.byId[a.port];
+    if (!port) return null;
+    if (a.reverse) return { ok: false, why: 'out' };
+    if (a.stop) return { ok: true, wait: Math.max(0, a.stop.at + a.stop.dur - t), already: true };
+    var by = rideStopBy(port, a.berth);
+    if (by === null) return { ok: false, why: 'ground' };
+    var mark = landingMark(ship, port), at = typeof a.entry === 'number' ? a.entry : a.berth;
+    if (!mark || mark.at !== at) return { ok: false, why: 'mark' };
+    var lead = a.lead || 0, el = Math.max(0, t - a.at);
+    var left = lead + by - el;
+    if (a.skip) return { ok: false, why: 'down' };
+    if (left < RIDE_STOP_MIN / 2) return { ok: false, why: mark.lift ? 'lift' : 'down' };
+    /* How fast she is going, off the pose itself: the ride's pose carries
+     * the station's velocity, not her own along the path. */
+    var probe = {}, seen = [0, 0.1].map(function (dt) {
+      if (!dt) for (var key in ship) probe[key] = ship[key];
+      var p = stepArrival(probe, sys, t + dt), b = portBasis(port, sys, t + dt);
+      return p && b ? toPortFrame(b, V.sub(p.pos, b.entrance.pos)) : null;
+    });
+    var v = seen[0] && seen[1] ? Math.hypot(seen[1].e - seen[0].e, seen[1].n - seen[0].n, seen[1].u - seen[0].u) * 10 : 0;
+    var dur = Math.min(Math.max(RIDE_STOP_MIN, v / RIDE_STOP_ACC), 2 * left);
+    /* Not once her feet are down on the outline where she would stop: that
+     * is a landing, and the clamps would take her from it the next moment. */
+    if (el + dur / 2 > lead) {
+      var rest = shipArrivalPose(ship, port, sys, t, a.berth, el + dur / 2 - lead);
+      if (rest) { probe.pos = rest.pos; probe.vel = rest.vel; probe.fwd = rest.fwd; probe.up = rest.up; probe.right = rest.right; }
+      var set = rest && clampState(probe, port, sys, t, rest.pos);
+      if (set && set.takes) return { ok: false, why: 'down' };
+    }
+    a.stop = { at: t, el: el, dur: dur };
+    return { ok: true, wait: dur };
+  }
+  /* The ride's clock, run down to nothing over `dur`: `at` is moved, so
+   * everything that reads how far along she is reads it as before. True when
+   * she has stopped and is hers. */
+  function stopClock(a, t) {
+    var q = a.stop, s = Math.max(0, Math.min(q.dur, t - q.at));
+    a.at = t - (q.el + s - s * s / (2 * q.dur));
+    return t - q.at >= q.dur;
+  }
+  function handOverRide(ship, port, sys, t, pose) {
+    var a = ship.arrival, g = pose && pose.gates;
+    /* Still, where she is: six kilometres out the station's frame goes round
+     * at 5 m/s, and the ride's velocity is that of its middle. */
+    var b0 = portBasis(port, sys, t), b1 = portBasis(port, sys, t + 0.5);
+    if (b0 && b1) {
+      var there = V.add(b1.entrance.pos, fromPortFrame(b1, toPortFrame(b0, V.sub(ship.pos, b0.entrance.pos))));
+      ship.vel = V.scale(V.sub(there, ship.pos), 2);
+    }
+    if (g) airlockFrom(port, typeof a.entry === 'number' ? a.entry : (a.berth || 0), t, 1 - (g.apron || 0), 1 - (g.inner || 0));
+    ship.rideStopped = { port: port.id, at: t };
+    ship.arrival = null;
+    /* She is coming in, whenever she last left: the doors that answer her now
+     * are the outline's (stationDoorState). */
+    ship.departed = null;
+    ship.thrust = V.zero();
+    ship.throttle = 0;
+    ship.angRate = { pitch: 0, yaw: 0, roll: 0 };
+  }
+
   function stepArrival(ship, sys, t) {
     if (!ship || !ship.arrival) return null;
     var port = sys.byId[ship.arrival.port];
@@ -11074,6 +11275,7 @@
      * arrival. Abandon it rather than ride a rail to nowhere. */
     if (!port) { ship.arrival = null; return null; }
 
+    var stopped = ship.arrival.stop && !ship.arrival.reverse ? stopClock(ship.arrival, t) : false;
     var el = t - ship.arrival.at;
     if (!(el >= 0)) el = 0;                 // clock went backwards; start over
 
@@ -11222,7 +11424,7 @@
       return poseR;
     }
 
-    if (el >= ship.arrival.dur) {
+    if (el >= ship.arrival.dur && !stopped) {
       /* Into the berth the rail carried it to, not whichever one
        * assignBerth would pick now: the two agree when nothing changed
        * mid-ride, and when something did, re-picking is a teleport. */
@@ -11264,6 +11466,7 @@
             ? { rate: by * 6 * x * (1 - x) / lead, acc: by * (6 - 12 * x) / (lead * lead), jet: (by > 0 ? 1 : -1) * (1 - 2 * x) } : null;
           ship.pos = pose.pos; ship.vel = pose.vel;
           ship.fwd = pose.fwd; ship.up = pose.up; ship.right = pose.right;
+          if (stopped) handOverRide(ship, port, sys, t, pose);
           return pose;
         }
         var f0 = fromPortFrame(basis, ship.arrival.fromFwd);
@@ -11281,6 +11484,7 @@
     ship.pos = pose.pos;
     ship.vel = pose.vel;
     ship.fwd = pose.fwd; ship.up = pose.up; ship.right = pose.right;
+    if (stopped) handOverRide(ship, port, sys, t, pose);
     return pose;
   }
 
@@ -13006,7 +13210,7 @@
     ARRIVAL_ENCLOSED_FROM: ARRIVAL_ENCLOSED_FROM,
     ORBITAL_LEGS: ORBITAL_LEGS,
     ORBITAL_ENCLOSED_FROM: ORBITAL_ENCLOSED_FROM,
-    flyWay: flyWay, flyTime: flyTime, flyAt: flyAt, legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, landingMark: landingMark, outlineHits: outlineHits, railPoint: railPoint, doorsAcross: doorsAcross,
+    flyWay: flyWay, flyTime: flyTime, flyAt: flyAt, legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, stopArrival: stopArrival, rideStopBy: rideStopBy, landingMark: landingMark, outlineHits: outlineHits, railPoint: railPoint, doorsAcross: doorsAcross,
     undockShip: undockShip,
     seaDomeTargets: seaDomeTargets, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
     SEA_LEGS: SEA_LEGS, SEA_SETTLE_S: SEA_SETTLE_S, SEA_DEPART_LEAD_S: SEA_DEPART_LEAD_S,
@@ -13052,8 +13256,8 @@
     stationBasis: stationBasis,
     portBasis: portBasis,
     insideShaft: insideShaft,
-    berthState: berthState, BERTH_CAPTURE_KM: BERTH_CAPTURE_KM, catchPoint: catchPoint,
-    berthCapture: berthCapture,
+    berthState: berthState,
+    berthCapture: berthCapture, clampState: clampState, DECK_TOUCH_KM: DECK_TOUCH_KM,
     airlockState: airlockState,
     stationDoorState: stationDoorState,
     checkStationImpact: checkStationImpact, checkHullImpact: checkHullImpact,

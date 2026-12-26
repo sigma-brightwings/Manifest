@@ -237,9 +237,41 @@ while (el < t0 && !s.arrival && !s.docked && frames < 3000) {
   const S = frame(DT * 1000); frames++;
   if (S) { last = S; if (said[said.length - 1] !== S.state) said.push(S.state); }
 }
-check('in along the way the doors open for, it is up until the clamps have her', !!last && last.dist < Sim.BERTH_CAPTURE_KM + 0.02 && !!(s.arrival || s.docked), last && 'last seen ' + (last.dist * 1000).toFixed(0) + ' m from the mark, saying ' + said.join(' > '));
+check('in along the way the doors open for, it is up until she is down and the clamps have her', !!last && last.low < 0.003 && last.dist < 0.05 && !!(s.arrival || s.docked), last && 'last seen ' + (last.dist * 1000).toFixed(0) + ' m from the mark, saying ' + said.join(' > '));
 frame(50);
 check('and gone once they do', !shown && !!s.arrival && s.arrival.berth === berth, 'on the lift to her berth');
+/* Auto-dock interrupted while the station is flying her in: the guide is there
+ * as soon as she is handed over, and stays until she is down on the outline. */
+const mark1 = (function () { again(); s.cleared[port.id] = true; return Sim.landingMark(s, port); })();
+const gaps = [];
+let falls = 0;
+[[-1, 0], [1, 0], [0, 0.55]].forEach(function (c) {
+  again(); s.departed = null; s.deckRest = null; s.cleared = {}; s.cleared[port.id] = true; G.dockTarget = port; hold(poseAt(0));
+  s.pos = V.addScaled(s.pos, V.norm(V.sub(s.pos, basis0(G.t).entrance.pos)), 3);
+  Sim.beginArrival(s, port, G.sys, G.t);
+  const lead = s.arrival.lead, until = lead + c[0] + c[1] * Sim.rideStopBy(port, s.arrival.berth), tag = 'stopped ' + until.toFixed(0) + ' s in: ';
+  while (s.arrival && G.t - s.arrival.at < until) if (frame(100)) gaps.push(tag + 'up during the ride');
+  press();
+  for (let k = 0; k < 90 && s.arrival; k++) frame(100);
+  if (s.arrival) { gaps.push(tag + 'never handed over'); return; }
+  if (!frame()) { gaps.push(tag + 'no guide'); return; }
+  /* Then put over the outline and let down on to it at 2 m/s. */
+  const g = Gen.bayGeometry(port).standoff * port.radius + Sim.railHull(s, port).rise, m = mark1;
+  let u = 0.012, seen = null;
+  for (let k = 0; k < 200 && !s.arrival && !s.docked; k++) {
+    const q = basis0(G.t), at = function (t, h) { return inWorld([m.deck.x * port.radius, m.deck.y * port.radius, m.deck.z * port.radius + g + h], t); };
+    const f = V.addScaled(V.scale(q.east, Math.cos(m.a)), q.north, Math.sin(m.a));
+    hold({ pos: at(G.t, u), vel: V.sub(at(G.t + 0.5, u - 0.001), at(G.t - 0.5, u + 0.001)), fwd: f, up: q.up, right: V.norm(V.cross(f, q.up)) });
+    u -= 0.0001;
+    const S = frame(50);
+    if (S) { seen = S; if (S.state !== 'good') gaps.push(tag + S.state + ' at ' + (S.low * 1e3).toFixed(1) + ' m'); }
+    else if (!s.arrival && !s.docked) gaps.push(tag + 'gone at ' + (u * 1e3).toFixed(1) + ' m');
+  }
+  if (!(s.arrival || s.docked) || !seen || seen.low > 0.001) gaps.push(tag + 'last seen ' + (seen ? (seen.low * 1e3).toFixed(1) + ' m up' : 'never'));
+  else falls++;
+});
+check('auto-dock interrupted on the way in: the guide is there at once, and says ON THE MARK down to the deck', falls === 3 && !gaps.length, gaps.length + ' ' + gaps.slice(0, 4).join(' | '));
+again(); s.cleared[port.id] = true;
 const t1 = process.hrtime.bigint(), mk = (function () { s.arrival = null; hold(poseAt(0)); return Sim.landingMark(s, port); })();
 for (let i = 0; i < 2000; i++) LG.read(s, port, mk, G.sys, G.t + i * 0.01);
 cost = Number(process.hrtime.bigint() - t1) / 2000 / 1e6;

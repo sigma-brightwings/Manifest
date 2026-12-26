@@ -19,17 +19,19 @@
  *   and a tape     the height of the lowest part of her, and how fast it is
  *                  going down.
  *
- * WHAT IT CALLS GOOD IS WHAT THE GAME TAKES. The clamps close on a ship whose
- * middle is within Sim.BERTH_CAPTURE_KM of Sim.catchPoint (berthCapture), a
- * landing is free up to Sim.LAND_SAFE_SPEED, and gear left up triples what a
- * hard one costs (Sim.landingDamage). ON THE MARK is never shown for a landing
- * that would miss any of those: landguide.test.js puts her down wherever it is
+ * WHAT IT CALLS GOOD IS WHAT THE GAME TAKES. The clamps wait until she has set
+ * down: her lowest corner on the deck, her middle inside the outline and within
+ * 20 degrees of level. How she stands to all that is read off the clamps
+ * themselves (Sim.clampState), so there is one copy of the rule. A landing is
+ * free up to Sim.LAND_SAFE_SPEED, and gear left up triples what a hard one
+ * costs (Sim.landingDamage). ON THE MARK is never shown for a landing that
+ * would miss any of those: landguide.test.js puts her down wherever it is
  * shown and asks the game. So it takes a landing to be shown for: she is over
  * the deck, coming down, and touches inside the outline within TOUCH_S. A ship
  * that climbs, hovers over the outline or is under the deck is told the way to
- * go instead. It is stricter than the game in two things. The clamps take her
- * at any tilt and facing anywhere, and stand her level and turned themselves,
- * so LEVEL_DEG and NOSE_DEG are advice, never called damage.
+ * go instead. It is stricter than the game in two things: LEVEL_DEG is tighter
+ * than the clamps' own, and they take her facing anywhere and turn her
+ * themselves, so NOSE_DEG is advice, never called damage.
  *
  * NOTHING IS TOLD BY COLOUR ALONE: every state has its own word and its own
  * shape, and a way to go is an arrow, never the name of a side.
@@ -43,12 +45,11 @@
   var SHOW_KM = 4;             // from the mark: as far as its words are readable (main.js MARK_WORDS_KM)
   var LOOK_S = 5;              // how far ahead the marker looks while she is not on her way down
   var TOUCH_S = 20;            // she is on her way down once her lowest corner is this close to the deck
+  var STEP_S = 0.1;            // the longest step the clamps are asked on
   var LEVEL_DEG = 5;           // a Talon's lowest corner is then a metre under her middle
   var NOSE_DEG = 15;           // her nose off the way the outline points
   var CLOSE_KM = 0.3;          // gear, tilt, nose and being under the deck are worth a warning from here in
-  var ON_KM = 0.0003;          // and this close over it, she is on it
-  var UNDER_KM = 0.003;        // her feet this far under the deck: she is below it, not standing on it
-  var MARGIN_KM = 0.005;       // the outline's own margin round her (render.js MARK_MARGIN_KM)
+  var UNDER_KM = 0.003;        // beside the outline with her feet this far under its deck: up first
   var STILL_KMS = 0.0003;      // slower than this she is not drifting anywhere
   var DEG = 180 / Math.PI;
 
@@ -58,10 +59,10 @@
    * outline points, `side` to the right of that, `up` off the deck. Km,
    * km/s and degrees. Null where there is nothing to say. Pure. */
   function read(ship, port, mark, sys, t) {
-    var Sim = global.Sim, Gen = global.Gen, V = global.V;
-    if (!ship || !port || !mark || !Sim || !Gen) return null;
-    var b = Sim.portBasis(port, sys, t), g = Gen.bayGeometry(port);
-    if (!b || !g) return null;
+    var Sim = global.Sim, V = global.V;
+    if (!ship || !port || !mark || !Sim || !Sim.clampState) return null;
+    var b = Sim.portBasis(port, sys, t), C = b ? Sim.clampState(ship, port, sys, t) : null;
+    if (!C) return null;
     var r = port.radius || 1, c = Math.cos(mark.a), s = Math.sin(mark.a), D = mark.deck;
     function turn(e, n, u) { return { along: c * e + s * n, side: s * e - c * n, up: u }; }
     function dir(v, q) { return turn(V.dot(v, q.east), V.dot(v, q.north), V.dot(v, q.up)); }
@@ -69,7 +70,7 @@
       var d = V.sub(p, q.entrance.pos);
       return turn(V.dot(d, q.east) - D.x * r, V.dot(d, q.north) - D.y * r, V.dot(d, q.up) - D.z * r);
     }
-    var p = at(ship.pos, b);
+    var p = { along: C.along, side: C.side, up: C.up };
     /* HOW SHE MOVES OVER THE DECK, which is not her velocity less the
      * station's. The deck goes round with the orbit (its axes are the way it
      * is going and the way up from its planet), and a kilometre or five from
@@ -89,24 +90,13 @@
     var hx = f.along, hy = f.side;
     if (Math.hypot(hx, hy) < 0.2) { var k = f.up > 0 ? -1 : 1; hx = u.along * k; hy = u.side * k; }
 
-    var hull = Sim.railHull(ship, port), rest = (g.standoff || 0) * r + (hull.rise || 0);
-    var height = p.up - rest;
-    /* The lowest corner of her, which is what will touch. */
-    var low = height - (Math.abs(f.up) * hull.l / 2 + Math.abs(rt.up) * hull.w / 2);
+    /* Her middle over where it is when she stands there, and the lowest corner
+     * of her, which is what will touch. */
+    var hull = Sim.railHull(ship, port), height = C.up - C.rest, low = C.low;
 
-    /* What the clamps will measure and charge for. */
+    /* What a landing is charged for. */
     var speed = V.dist(ship.vel, b.entrance.vel), gear = !!ship.gear;
     var dmg = Sim.landingDamage(speed, gear), safe = Sim.LAND_SAFE_SPEED;
-    var catchKm = Sim.BERTH_CAPTURE_KM;
-    /* The place they measure her middle to, asked of the clamps themselves
-     * (Sim.catchPoint), and how far off the middle of the mark hers may be
-     * when she touches: all of the forty metres for a ship put down level,
-     * less for one that comes down on a corner, whose middle is then higher.
-     * A metre is kept back for the step the clamps are asked on. */
-    var bs = Sim.berthState(port, sys, t, mark.at);
-    if (!bs) return null;
-    var home = at(Sim.catchPoint(ship, port, bs, mark.at), b), over0 = p.up - low - home.up;
-    var reach = Math.max(0, Math.sqrt(Math.max(0, catchKm * catchKm - over0 * over0)) - 0.001);
 
     /* WHERE SHE WILL BE. On her way down, the place she comes down at if
      * nothing is touched, which is the only marker a landing can be called good
@@ -116,20 +106,26 @@
      * used the second one until she was LOOK_S from the deck, and called that
      * good: 79 of 144 such landings, flown on, came down outside the outline
      * (2026-12-25). */
-    var hl = mark.l / 2 + MARGIN_KM, hw = mark.w / 2 + MARGIN_KM;
-    var down = -v.up, under = height < -UNDER_KM, tt = low > 0 && down > 5e-5 ? low / down : Infinity;
+    var hl = mark.l / 2 + mark.margin, hw = mark.w / 2 + mark.margin;
+    var over0 = low - Sim.DECK_TOUCH_KM, down = -v.up, under = C.up <= 0 || (!C.inside && height < -UNDER_KM), tt = over0 > 0 && down > 5e-5 ? over0 / down : Infinity;
     /* Down already, if it is the deck she is over: outside the doors a ship
      * is often lower than the deck she is making for. */
-    if (low <= ON_KM && !under && v.up <= 5e-5 && Math.abs(p.along) <= hl && Math.abs(p.side) <= hw) tt = 0;
+    if (C.down && C.inside) tt = 0;
     var lands = tt <= TOUCH_S, T = lands ? tt : LOOK_S;
     var end = { along: p.along + v.along * T, side: p.side + v.side * T };
-    var inArea = Math.abs(end.along) <= hl && Math.abs(end.side) <= hw && Math.hypot(end.along - home.along, end.side - home.side) <= reach;
+    function within(q) { return Math.abs(q.along) <= hl && Math.abs(q.side) <= hw; }
+    /* And still in it STEP_S after she touches: the clamps are asked once a
+     * step, and one that slides out over the edge between two is not taken. */
+    var inArea = within(end) && (!lands || within({ along: end.along + v.along * STEP_S, side: end.side + v.side * STEP_S }));
     var drift = Math.hypot(v.along, v.side), away = end.along * v.along + end.side * v.side;
-    var over = !inArea && drift > STILL_KMS && away > 0;
+    /* Skimming in with her feet at the deck's height she is down the moment she
+     * crosses into the outline, so she cannot go past it. */
+    var skims = !C.inside && C.up > 0 && over0 <= 0 && crosses(p, v, hl, hw);
+    var over = !inArea && drift > STILL_KMS && away > 0 && !skims;
     /* Her speed over the deck, which is what she sees and what the rest of
-     * this is in; the clamps charge for hers against the station's middle. */
+     * this is in; a landing is charged for hers against the station's middle. */
     var pace = Math.hypot(drift, v.up), nose = Math.atan2(hy, hx);
-    var flat = Math.hypot(p.along, p.side), dist = Math.hypot(p.along - home.along, p.side - home.side, p.up - home.up);
+    var flat = Math.hypot(p.along, p.side), dist = Math.hypot(flat, height);
 
     var S = {
       port: port.id, lift: !!mark.lift, dist: dist, flat: flat,
@@ -137,18 +133,29 @@
       heading: nose, pitch: pitch, roll: roll, tilt: tilt,
       height: height, low: low, down: down, under: under, touch: lands ? tt : null, pace: pace, speed: speed, gear: gear,
       damage: dmg, fatal: dmg > 0 && typeof ship.hullHp === 'number' && dmg >= ship.hullHp,
-      hull: { l: hull.l, w: hull.w, h: hull.h }, area: { hl: hl, hw: hw }, home: home, reach: reach,
+      hull: { l: hull.l, w: hull.w, h: hull.h }, area: { hl: hl, hw: hw },
       inArea: inArea, over: over, slow: Math.max(speed, pace) <= safe, level: tilt <= LEVEL_DEG,
       square: Math.abs(nose) * DEG <= NOSE_DEG
     };
-    S.state = stateOf(S, catchKm);
+    S.state = stateOf(S);
     return S;
   }
 
+  /* Whether going on from `p` at `v` she comes over the outline. */
+  function crosses(p, v, hl, hw) {
+    var from = 0, to = Infinity;
+    [[p.along, v.along, hl], [p.side, v.side, hw]].forEach(function (q) {
+      if (Math.abs(q[1]) < 1e-9) { if (Math.abs(q[0]) > q[2]) to = -1; return; }
+      var a = (-q[2] - q[0]) / q[1], b = (q[2] - q[0]) / q[1];
+      from = Math.max(from, Math.min(a, b)); to = Math.min(to, Math.max(a, b));
+    });
+    return from <= to;
+  }
+
   /* The one thing to do something about, worst first. */
-  function stateOf(S, catchKm) {
+  function stateOf(S) {
     var near = S.dist <= CLOSE_KM;
-    if (!S.slow && S.dist - catchKm <= S.speed * LOOK_S) return 'fast';
+    if (!S.slow && S.dist <= S.speed * LOOK_S) return 'fast';
     if (near && S.under) return 'under';
     if (S.over) return 'over';
     if (near && !S.gear) return 'gear';
@@ -270,7 +277,7 @@
     ctx.strokeStyle = 'rgba(120,160,220,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, n - 1, n - 1);
     ctx.beginPath(); ctx.rect(x, y, n, n); ctx.clip();
     /* The area: the outline on the deck, its corners and the way her nose
-     * goes on it; and round it the reach of the clamps, dashed. */
+     * goes on it. */
     ctx.save();
     ctx.translate(cx + c[0] * px, cy - c[1] * px); ctx.rotate(turn);
     var L = S.area.hl * px, B = S.area.hw * px, q = Math.min(L, B) * 0.45;
@@ -282,8 +289,6 @@
     });
     ctx.stroke();
     ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-q * 0.7, -L * 0.45 + q * 0.7); ctx.lineTo(0, -L * 0.45); ctx.lineTo(q * 0.7, -L * 0.45 + q * 0.7); ctx.stroke();
-    ctx.setLineDash([3, 4]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(125,250,255,0.6)';
-    ctx.beginPath(); ctx.arc(0, 0, S.reach * px, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
     ctx.restore();
 
     /* Her, to the same scale. */

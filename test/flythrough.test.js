@@ -18,7 +18,7 @@
  *   2. every L and XL hull is given a berth marked L that opens on to space;
  *   3. her feet are on a floor, a lift or a stand wherever she is set down;
  *   4. her thrusters push the way she is speeding up, and brake her;
- *   5. put down by hand, a Carrier has the room round the outline a Talon has;
+ *   5. put down by hand, any hull is taken with her middle in the outline;
  *   6. a long hull goes in at a tilted doorway level, and comes about inside
  *      without her bow going through a wall.
  */
@@ -217,9 +217,9 @@ check('they push the way she is gaining way, and are out on a lift', pushes > 60
 
 /* ---- 5. PUT DOWN BY HAND ------------------------------------------------- */
 console.log('--- how far off the outline she may be put down ---');
-/* The clamps take a ship standing within 40 m of where she would be parked.
- * That was measured to the middle of the hull, which on a Carrier is 36 m
- * over her feet, and left her 4 m; a Talon had 39. */
+/* Astra's design, 2026-12-26: set down inside the outline. It is her own size
+ * and 5 m over, so a bigger ship has more of it. What the clamps wait for
+ * otherwise is setdown.test.js. */
 {
   const room = [];
   stations.filter(function (s) { return s.m !== 'carrier'; }).slice(0, 6).forEach(function (s) {
@@ -229,7 +229,7 @@ console.log('--- how far off the outline she may be put down ---');
       ship.cleared[p.id] = 1; ship.gear = true; ship.vel = V.clone(basis.entrance.vel);
       const m = Sim.landingMark(ship, p);
       if (!m) return;
-      const rise = Sim.railHull(ship, p).rise, took = [30, 50].map(function (off) {
+      const rise = Sim.railHull(ship, p).rise, edge = (m.w / 2 + m.margin) * 1000, took = [edge - 1, edge + 1].map(function (off) {
         let q = V.addScaled(basis.entrance.pos, basis.up, (m.deck.z + (g.standoff || 0)) * p.radius + rise);
         q = V.addScaled(q, basis.east, m.deck.x * p.radius - Math.sin(m.a) * off / 1000);
         ship.pos = V.addScaled(q, basis.north, m.deck.y * p.radius + Math.cos(m.a) * off / 1000);
@@ -240,7 +240,7 @@ console.log('--- how far off the outline she may be put down ---');
     });
   });
   const bad = room.filter(function (q) { return !q.ok; });
-  check('30 m to one side of it is on it for every hull, and 50 m is not', room.length > 16 && !bad.length,
+  check('a metre inside its edge is on it for every hull, and a metre outside is not', room.length > 16 && !bad.length,
         room.length + ' landings' + (bad.length ? ': ' + bad.slice(0, 6).map(function (q) { return q.tag; }).join(', ') : ''));
 }
 
