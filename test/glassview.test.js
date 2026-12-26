@@ -15,7 +15,8 @@
  *   5. the key can be moved, and cannot be put on top of anything;
  *   6. the lights: what glows in what;
  *   7. the pointer to the strongest thing out of view;
- *   8. it leaves the field lines and the frame's order alone.
+ *   8. it leaves the field lines and the frame's order alone;
+ *   9. close to a star, nothing white is drawn over it.
  */
 'use strict';
 var H = require('./headless-boot.js');
@@ -153,6 +154,46 @@ var end = gl.slice(gl.indexOf('GL.end = function'), gl.indexOf('GL.end = functio
 check('the filter goes on after the world, and before the field lines, the cockpit and the panels',
       end.indexOf('drawMeshes()') < end.indexOf('drawGrade()') && end.indexOf('drawGrade()') < end.indexOf('drawBolts()') && end.indexOf('drawBolts()') < end.indexOf('drawCockpit()'));
 check('and is off again at the start of every frame', /GL\.begin = function \(bg\) \{\s*ssMode = 0;\s*glass = null;/.test(gl));
+
+console.log('--- 9. close to a star ---');
+/* The real frame, seven radii off a star, on a card that takes everything
+ * and draws nothing. The canopy's haze (drawCanopyGlare) asks
+ * Stellar.canopyGlare with all four numbers; the bloom only asks with one. */
+if (!global.Stellar) require('../src/stellar.js');
+(function () {
+  ship(['combatanalyser', 'hardlaminate', 'magnetometer', 'photochromic']);
+  var St = global.Stellar, was = St.canopyGlare, hadGL = global.GLWorld, haze = 0, glows = [], filter = false;
+  var star = (G.sys.stars || [G.sys.root])[0], at = global.Sim.bodyPosition(star, G.sys, G.t);
+  var dir = V.norm({ x: 0.6, y: -0.75, z: 0.28 }), R = 7;
+  St.canopyGlare = function () { if (arguments.length > 2) haze++; return was.apply(St, arguments); };
+  global.GLWorld = new Proxy({ available: true, setGlass: function () { filter = true; return true; }, queueGlow: function (o) { glows.push(o); return true; } },
+    { get: function (t, k) { return k in t ? t[k] : function () { return false; }; } });
+  function look(mode, radii) {
+    R = radii; haze = 0; glows = []; filter = false;
+    G.paused = true; G.glassView = mode;
+    G.ship.pos = V.addScaled(at, dir, star.radius * R);
+    G.ship.vel = V.clone(global.Sim.bodyState(star, G.sys, G.t).vel);
+    G.ship.fwd = V.scale(dir, -1); G.ship.right = V.norm(V.cross(G.ship.fwd, { x: 0, y: 0, z: 1 })); G.ship.up = V.cross(G.ship.right, G.ship.fwd);
+    G.look.yaw = 0; G.look.pitch = 0;
+    var ex = St.exposureAt(G.sys, G.ship.pos, G.t);
+    G.rad = { ex: ex, rates: St.ratesFor(G.ship, ex), wind: null };
+    H.frame(16);
+    var mid = V.dist(G.ship.pos, at);
+    return { haze: haze, on: filter, over: glows.some(function (g) { return g.r >= 16 && Math.abs(g.depth - (mid - star.radius)) < star.radius * 0.02; }),
+             behind: glows.some(function (g) { return Math.abs(g.depth - (mid - star.radius * 0.05)) < star.radius * 0.02; }) };
+  }
+  try {
+    var plain = look(0, 7);
+    check('plain sight keeps its glare', plain.haze > 0 && !plain.on, plain.haze);
+    var all = [1, 3, 7, 2, 8, 4, 5, 6].map(function (m) { return look(m, 7); });
+    check('no filter is hazed over', all.every(function (a) { return a.on && a.haze === 0; }), all.map(function (a) { return a.haze; }).join(' '));
+    check('and the star\'s own glow is behind its disc in every one', all.every(function (a) { return a.behind && !a.over; }));
+    var far = look(5, 400);
+    check('from far off, where it is a point, the glow is in front', far.over && !far.behind);
+    check('back in plain sight the glare is back', look(0, 7).haze > 0);
+  } finally { St.canopyGlare = was; global.GLWorld = hadGL; G.glassView = 0; }
+})();
+check('the glow goes behind bit by bit', GV.overDisc(0) === 1 && GV.overDisc(16) === 0.5 && GV.overDisc(24) === 0 && GV.overDisc(900) === 0);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
