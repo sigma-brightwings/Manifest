@@ -343,8 +343,11 @@
          * everywhere (main.js bayFloorOk). */
         var into = br.side < 0 ? -1 : 1, zc = br.door ? (br.door.z0 + br.door.z1) / 2 : (br.z0 + br.z1) / 2;
         var wallX = br.side < 0 ? br.x1 : br.x0;
-        br.liftItem = item('berthlift', wallX + into * 0.7, zc - 2.5, '\u25B2  Lift  \u00B7  cargo hall and concourse',
-                           { berth: br.id, lift: 'hub', wall: into < 0 ? 'x1' : 'x0', arrive: { x: wallX + into * 2.2, z: zc - 1.6, yaw: into < 0 ? -Math.PI / 2 : Math.PI / 2 } });
+        /* A BERTH WITH NO AIR IN IT (2026-12-25, main.js dockTube): its door
+         * stays shut and the lift lets you out on this side of it. */
+        var on = br.bay && br.bay.airless ? -into : into;
+        br.liftItem = item('berthlift', wallX + on * 0.7, zc - 2.5, '\u25B2  Lift  \u00B7  cargo hall and concourse',
+                           { berth: br.id, lift: 'hub', wall: on < 0 ? 'x1' : 'x0', arrive: { x: wallX + on * (on === into ? 2.2 : 1.6), z: zc - 1.6, yaw: into < 0 ? -Math.PI / 2 : Math.PI / 2 } });
         var pz = lobby.z0 + 0.8 + lobby.pitch * (k + 0.5);
         br.callItem = item('berthlift', lobby.x0 + 0.7, pz, '\u25BC  Berth ' + (k + 1),
                            { berth: br.id, lift: 'berth', aim: true, wall: 'x0', arrive: { x: lobby.x0 + 2.2, z: pz, yaw: Math.PI / 2 } });
@@ -1189,7 +1192,23 @@
         it.label = (occ.kind === 'mine' ? 'Your ship' : 'Board') + '  \u00B7  ' + (occ.name || 'ship');
       }
     }
+    /* NO AIR IN HERE (2026-12-25). Astra's design: an L berth is open to
+     * space, and is crossed the way one ship is boarded from another, by a
+     * tube. The station's end of it is this side of the shut door, so that is
+     * where her hatch is. */
+    if (br.bay.airless && br.door) {
+      var at0 = lockSide(br, 1.0);
+      it.x = at0.x; it.z = at0.z; it.silent = false;
+      if (occ) it.label = 'Boarding tube  \u00B7  ' + (occ.kind === 'mine' ? 'your ship' : occ.name || 'ship');
+      if (occ && it.kind === 'berthhatch') { it.kind = occ.kind; it.ship = occ.kind === 'other' ? null : occ.ship; it.other = occ.kind === 'other' ? occ.other : null; }
+      if (!occ) { it.kind = 'airless'; it.label = 'Sealed  \u00B7  no ship, and no air in there'; }
+    }
     plan._live = null;
+  }
+  /* A place `m` metres back from a berth's door, on the spine's side of it. */
+  function lockSide(br, m) {
+    var d = br.door, into = br.side < 0 ? -1 : 1;
+    return { x: d.at - into * m, z: (d.z0 + d.z1) / 2 };
   }
   /* Everyone in when the plan is built: yours in the berth the port gave
    * her, the rest of your fleet and the port's own traffic in the berths
@@ -1222,7 +1241,11 @@
     /* A pace and a half astern of it, facing aft, whichever way the bay
      * has her turned (placeBay's `turn`): on the gangway under her keel. */
     var T = mine && mine.park;
-    if (mi && T) plan.spawn = { x: mi.x - T.sin * 1.6, z: mi.z - T.cos * 1.6, yaw: Math.PI + T.theta };
+    if (mi && mine.bay && mine.bay.airless && mine.door) {
+      /* Out of the tube, with the door behind you. */
+      var st = lockSide(mine, 1.8);
+      plan.spawn = { x: st.x, z: st.z, yaw: mine.side < 0 ? Math.PI / 2 : -Math.PI / 2 };
+    } else if (mi && T) plan.spawn = { x: mi.x - T.sin * 1.6, z: mi.z - T.cos * 1.6, yaw: Math.PI + T.theta };
     else if (plan.lobby) plan.spawn = { x: plan.lobby.x1 - 1.5, z: (plan.lobby.z0 + plan.lobby.z1) / 2, yaw: Math.PI / 2 };
   }
 
@@ -1252,7 +1275,10 @@
       if (!d.slide) continue;
       cx = d.axis === 'x' ? d.at : (d.x0 + d.x1) / 2; cz = d.axis === 'x' ? (d.z0 + d.z1) / 2 : d.at;
       var near = w ? (d.berth !== undefined ? d === only : Math.hypot(w.x - cx, w.z - cz) < DOOR_REACH_M) : false;
-      var want = (near || (hold && hold[d.id])) ? 1 : 0;
+      /* The door on a berth with no air in it is the lock's, and is for the
+       * tube: it never slides open for a body or for the crew. */
+      var vac = d.berth !== undefined && plan.bays && plan.bays[d.berth] && plan.bays[d.berth].bay && plan.bays[d.berth].bay.airless;
+      var want = !vac && (near || (hold && hold[d.id])) ? 1 : 0;
       var o = want ? Math.min(1, d.open + step) : Math.max(0, d.open - step);
       if (o !== d.open) moved = true;
       d.open = o; d.shut = o < 0.85;
@@ -2349,7 +2375,7 @@
       boxQuads([Math.min(wx, wx - into * 0.16), pz - 0.08, Math.max(wx, wx - into * 0.16), pz + 0.08], H, H + GATE_SIGN_UP + 0.1, dark, out);
     });
     /* The lift's panel, on the face beside the door. */
-    if (br.liftItem) liftQuads(br.liftItem, out);
+    if (br.liftItem && !(br.bay && br.bay.airless)) liftQuads(br.liftItem, out);
     /* The gangways: a deck 3 cm over the pad's level (the model's own pad
      * is at 0 where it has one, and two faces at one height fight), each
      * a hair over the last where two cross, a kerb light down each side. */

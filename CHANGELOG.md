@@ -40,6 +40,32 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-25, a boarding tube for an L berth)
+
+Astra's design: an L berth is open to space, since L and XL ships fly straight
+into it, so its crew cross the way they board another ship.
+
+- **The station runs a tube out to her.** It is the boarding tube, from the
+  berth's own lock to her hatch. It goes out by itself when she docks, seals,
+  and fills with air, in about ten seconds, and is out already in a game loaded
+  with her docked. Seen from the seat, the chase camera and the bay.
+- **Her airlock opens on to it** as it does on to another ship's: cycle out,
+  open the hatch, and go down the tube to the station. Until there is air in
+  it the hatch stays shut and says why.
+- **You come out inside the station,** at that berth's door, and the hatch there
+  takes you back. The berths' lifts let you out on that side too. Other ships in
+  L berths are boarded from the same place.
+- **Nobody walks about in an L berth any more,** you, the port's hands or a
+  ship's crew. Its door stays shut, and an empty one says there is no air in
+  there. Her ramp or lift stays up in it.
+- The berths behind, which small and medium ships are taken down to, have air in
+  them, and her ramp comes down in them as before.
+
+**Tests:** `test/docktube.test.js`, in the ships group.
+
+**Saves:** nothing is stored. A game saved on foot in an L berth loads as it
+always has, in the seat.
+
 ### Changed (2026-12-26, the clamps wait until she has set down)
 
 Astra's design: the clamps take the ship once it has set down inside the

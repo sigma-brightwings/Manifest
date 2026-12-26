@@ -10904,6 +10904,7 @@
     }
     /* Joined by her tube: you go where she has just gone. */
     if (!G.paused && tubed()) holdTether();
+    if (!G.paused) tickDockTube(G.lastDtSim || 0);
 
     /* A police scan resolves itself the instant it happens — there is no
      * player choice the way a pirate's demand has one, so it is handled
@@ -17424,6 +17425,7 @@
       if (i === mineAt && minePark && !inBox(minePark.hull, stand.box)) { stand = growBox(stand, minePark); big = true; }
       var fit = bayFit(port, i, stand);
       fit.n = i; fit.size = 'L'; fit.sizeName = sizeName; fit.heavy = big;
+      fit.airless = !!(Sim.airlessBerth && Sim.airlessBerth(port, i));
       list.push(fit);
     }
     return list;
@@ -17599,7 +17601,8 @@
       if (bm) global.GLWorld.queueMesh(cam, F, bm, M, F.up, 0);
       if (lm) global.GLWorld.queueMesh(cam, F, lm, M, F.up, 0);
       walkSurface(false);
-      var br = plan.bays[k], o = br.occ;
+      var br = plan.bays[k], o = br.occ, dt = dockTubeMesh(br);
+      if (dt) global.GLWorld.queueMesh(cam, F, dt, M, F.up, 0);
       if (ctx && o && o.stub && o.park && o.kind !== 'mine') {
         var T = br.park, s = o.stub;
         s.fwd = V.norm(V.add(V.scale(F.right, T.sin), V.scale(F.fwd, T.cos)));
@@ -17766,6 +17769,7 @@
     });
     armBayFloor(plan);
     syncBerths(plan, true);
+    var across = !atBerth && !!dockTube();
     G.walk = Walk.start(plan);
     if (atBerth) {
       var hatchAt = plan.items.filter(function (it) { return it.kind === 'other' && it.berth === atBerth; })[0];
@@ -17779,7 +17783,7 @@
     G.walk.portName = port.name || 'the station';
     G.panel = 0;
     say(atBerth ? 'Back on the deck at ' + G.walk.portName
-                : 'You step out into your berth at ' + G.walk.portName +
+                : (across ? 'Through the tube and into ' : 'You step out into your berth at ') + G.walk.portName +
                   '  —  WASD to walk, the mouse looks, E to use, hold Alt for the pointer, Esc for the menu', atBerth ? 4 : 8);
   }
 
@@ -17827,6 +17831,69 @@
     var op = Render.outsidePlan(s);
     return !!(op && op.ramp);
   }
+  /* ---- THE TUBE IN AN L BERTH (2026-12-25) ----------------------------------
+   * Astra's design: an L berth has no air in it, since L and XL ships fly
+   * straight in from space, so it is crossed with what joins two ships for
+   * boarding. The station has the tube (tube.js, the same one) and runs it from
+   * the lock's door to her hatch when she docks; it seals, it fills, and her
+   * airlock opens on to it as it does on to another ship's. Before, her ramp
+   * came down and you walked out under her in your shirt.
+   *
+   * Yours is a tube with a state. The ones to other ships in port are out and
+   * open for as long as they are moored. A ship that was docked when the game
+   * was loaded has hers out already: nobody waits for that twice. */
+  var DOCK_TUBE = { key: null, rig: null }, tubeSawFree = null;
+  function dockTube() {
+    var s = G.ship, BT = global.BoardTube;
+    if (!BT || !s || !s.docked || s.docked === 'tube' || !G.sys || !G.sys.byId || !Sim.airlessBerth) return null;
+    var key = s.id + '|' + s.docked + '|' + currentBerth();
+    if (DOCK_TUBE.key !== key) {
+      var port = G.sys.byId[s.docked];
+      DOCK_TUBE = { key: key, rig: port && Sim.airlessBerth(port, currentBerth())
+        ? BT.make(tubeSawFree === s ? { run: 0 } : { run: 1, open: true }) : null };
+    }
+    return DOCK_TUBE.rig;
+  }
+  function tickDockTube(dt) {
+    var s = G.ship;
+    if (!s) return;
+    if (!s.docked) { tubeSawFree = s; DOCK_TUBE.key = null; return; }
+    var rig = dockTube();
+    if (rig) global.BoardTube.step(rig, dt, null);
+  }
+  /* Why your hatch stays shut on it, or null. */
+  function dockTubeShut() {
+    var rig = G.aboard ? null : dockTube();
+    return rig && !global.BoardTube.open(rig) ? 'the station\'s tube is ' + (rig.run < 1 ? 'still running out to you' : 'filling with air') : null;
+  }
+  /* Whether the hull you are walking crosses to the deck by a tube. */
+  function byDockTube() {
+    var a = G.aboard;
+    if (!a) return !!dockTube();
+    return !!(a.how === 'berth' && a.port && typeof a.berth === 'number' && Sim.airlessBerth && Sim.airlessBerth(a.port, a.berth));
+  }
+  /* Where it runs, in the deck's own metres: from the lock's door, along the
+   * deck at the door's height, and up into her hatch. A stranger's hatch is
+   * not measured (her rooms would have to be built for it), so hers goes up
+   * into the middle of her. */
+  var DOCK_TUBE_Y = 1.2;
+  function dockTubeLine(br) {
+    var o = br.occ, d = br.door, s = o && (o.kind === 'mine' ? G.ship : o.stub);
+    if (!s || !d || !br.park) return null;
+    var p = parkOf(s), hm = o.kind === 'mine' && Render.hatchModel ? Render.hatchModel(s) : null;
+    var h = hm ? [hm.hatch[0] * p.len, hm.hatch[1] * p.len + p.y, hm.hatch[2] * p.len] : [0, p.y, 0];
+    var to = global.Walk.hangarToStation(br.park, h[0], h[2]), k = 0.001;
+    return global.BoardTube.line([d.at * k, DOCK_TUBE_Y * k, (d.z0 + d.z1) / 2 * k], [to.x * k, h[1] * k, to.z * k], DOCK_TUBE_Y * k);
+  }
+  function dockTubeMesh(br) {
+    var BT = global.BoardTube;
+    if (!BT || !br.bay || !br.bay.airless || !br.occ) return null;
+    var rig = br.occ.kind === 'mine' ? dockTube() : (br.tube || (br.tube = BT.make({ run: 1, open: true })));
+    if (!rig) return null;
+    var line = dockTubeLine(br);
+    return line ? BT.mesh(rig, line) : null;
+  }
+
   /* ON HER STAND, NOT YET DOCKED (2026-12-22). Astra: "the exterior of the
    * ship in berth lands and a concourse just appears around it". The rail
    * draws her in through the STATION MODEL's bay; the moment it ends,
@@ -18395,8 +18462,9 @@
   function lockCtx() {
     var s = walkHull();
     var landed = !!(s.landed && !s.crashed), docked = !!(s.docked || (s.tether && s.tether.joined));
-    var berth = s === G.ship && berthHangar();
-    return { landed: landed, docked: docked,
+    var across = docked && byDockTube();
+    var berth = s === G.ship && berthHangar() && !across;
+    return { dockTube: across, landed: landed, docked: docked,
              tube: !!((s.tether && s.tether.joined) || s.docked === 'tube'),
              /* In her hangar, open to it (airlock.js ctx.berth). */
              berth: berth,
@@ -18433,7 +18501,7 @@
        * her: it is the way home (eva.js). */
       if (mine) AL.step(G.ship, mine.plan, dt, { landed: myLanded, docked: myDocked, breathable: true,
                                                   vacuum: !myLanded && !myDocked && !!global.Eva,
-                                                  berth: !!G.ship.docked && G.ship.docked !== 'tube' && !!(Render.outsidePlan && Render.outsidePlan(G.ship)) });
+                                                  berth: !!G.ship.docked && G.ship.docked !== 'tube' && !dockTube() && !!(Render.outsidePlan && Render.outsidePlan(G.ship)) });
     }
     var p = lockPlan();
     if (!p) return;
@@ -18445,7 +18513,7 @@
     if (ev === 'vacuum') say('Cycled out to vacuum  —  the ramp is opening; walk down it and you are out in your suit', 6);
     else if (ev === 'vacuum-lift') say('Cycled out to vacuum  —  the lift is waiting: step onto it and send it down, then step off into open space', 7);
     else if (ev === 'lowering') say('Cycled out  —  ramp coming down' + air, 5);
-    else if (ev === 'hatch') say('Cycled out  —  the hatch is open to your berth', 5);
+    else if (ev === 'hatch') say(ctx.dockTube ? 'Cycled out  —  the hatch is open on to the station\'s tube' : 'Cycled out  —  the hatch is open to your berth', 5);
     else if (ev === 'out') say('Cycled out' + air, 4);
     else if (ev === 'in') say('Cycled in  —  the inner door is yours', 4);
   }
@@ -18606,7 +18674,7 @@
      * one label here that is about something shut (labelColour). */
     if (it.kind === 'ramp') it.shut = a.side !== 'out' && !a.berth;
     /* Your hatch onto a tube that is not open stays shut, and says why. */
-    var noTube = tubeShut();
+    var noTube = tubeShut() || dockTubeShut();
     if (noTube && !a.cycle && ((it.kind === 'hatch' && a.side === 'in') || (it.kind === 'ramp' && a.side === 'out' && !a.hatch))) {
       it.shut = true;
       it.label = (it.kind === 'hatch' ? 'Airlock' : 'Hatch') + '  —  ' + noTube;
@@ -18632,7 +18700,7 @@
     if (it.kind === 'hatch') it.label = belowOnLift(G.walk, a) ? 'Inner door  —  up in the airlock' : AL.panelLabel(walkHull(), c);
     else if (it.kind === 'ramp') {
       it.label = a.side !== 'out' ? (lift ? 'Lift' : 'Ramp') + '  —  sealed to the ship'
-               : c.docked ? (a.hatch ? (c.tube ? (G.aboard ? 'Down the tube, back to your ship' : 'Down the tube to her') : (G.aboard ? 'Down onto the deck' : 'Down into your berth')) : 'Open the hatch')
+               : c.docked ? (a.hatch ? (c.dockTube ? 'Down the tube to the station' : c.tube ? (G.aboard ? 'Down the tube, back to your ship' : 'Down the tube to her') : (G.aboard ? 'Down onto the deck' : 'Down into your berth')) : 'Open the hatch')
                : a.ramp >= 0.999 ? 'Ramp  —  walk down it' : a.want > 0 ? 'Ramp  —  coming down' : 'Lower the ramp';
     } else if (it.kind === 'rampctl') {
       it.label = a.ramp > 0 || a.want > 0 ? '▲  Raise the ramp' : '▼  Lower the ramp';
@@ -18654,7 +18722,7 @@
     }
     if (a.berth && it.kind === 'ramp') { say('Walk down her ramp  -  the hangar is at the foot of it', 3); return true; }
     /* No air in the tube, no way out into it (tube.js). */
-    var noTube = tubeShut();
+    var noTube = tubeShut() || dockTubeShut();
     if (noTube && ((it.kind === 'hatch' && a.side === 'in' && !a.cycle) || (it.kind === 'ramp' && a.side === 'out' && !a.hatch))) {
       say('Not now  —  ' + noTube, 4);
       return true;
@@ -21277,7 +21345,13 @@
       return;
     }
     /* Your own hatch on the station deck brings you aboard at the airlock. */
-    if (it.kind === 'mine') { startShipWalk('aboard'); return; }
+    if (it.kind === 'mine') {
+      var notYet = dockTubeShut();
+      if (notYet) { say('Not now  —  ' + notYet, 4); return; }
+      startShipWalk('aboard');
+      return;
+    }
+    if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
     /* Somebody else's (2026-10-28): up her hatch and into her airlock. */
@@ -31704,6 +31778,8 @@
    * ways a playtest reaches that screen without walking a ship's length to
    * get there (2026-11-03). The same functions the keys call. */
   G.startWalk = startWalk;
+  G.dockTube = dockTube;         // docktube.test.js, and any panel that wants to say how far out it is
+  G.dockTubeLine = dockTubeLine;
   /* stationberths.test.js: the port's own berths and who is in them. */
   G.walkBerths = walkBerths;
   /* And where each bay of that deck stands on the station itself, and

@@ -4911,6 +4911,16 @@
     return !(ap && ap.reachable === false);
   }
 
+  /* IS THERE AIR IN THIS BERTH (2026-12-25)? None in an L berth that opens on
+   * to space: ships fly straight into it, and its doors are the station's outer
+   * ones. A berth behind it is reached through a lock, and has. Asked by the
+   * decks (main.js dockTube): where there is none, crews cross by a tube. */
+  function airlessBerth(port, i) {
+    var L = global.PortLib, R = global.Render;
+    if (!port || port.surface || port.seaPlatform || !L || !R || !R.portModelFor || !L[R.portModelFor(port)]) return false;
+    return frontBay(port, i);
+  }
+
   /* The same question asked of a traffic route, which carries a class rather
    * than a mass. The split falls on the gap that already exists in
    * SHIP_CLASSES — hauler 0.090, freighter 0.120 — so this is not a tuned
@@ -13317,6 +13327,7 @@
     berthOccupants: berthOccupants, anchorPose: anchorPose, arrivalHold: arrivalHold,
     ANCHOR_FRAC: ANCHOR_FRAC, ANCHOR_MAX_S: ANCHOR_MAX_S, FINAL_DESCENT_S: FINAL_DESCENT_S,
     needsLargeBerth: needsLargeBerth,
+    airlessBerth: airlessBerth,
     nearestTraffic: nearestTraffic,
     chatterFor: chatterFor, chatterNear: chatterNear, SAY_WINDOW: SAY_WINDOW,
     clearanceText: clearanceText, controlLine: controlLine, fightLine: fightLine, queueAt: queueAt,
