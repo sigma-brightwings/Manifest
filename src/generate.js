@@ -1178,8 +1178,8 @@
 
   /* ---- THE WORKS (2026-12-26) ---------------------------------------------
    * The foundry, the powder mill, the parts works and the arsenal, whose
-   * recipes are in economy.js (WORKS). Astra: "a few different production
-   * facilities and types of supply chain logistics". Built the way the fab
+   * recipes are in economy.js (WORKS). There are four, and not one, so
+   * that owning the chain means hauling between places. Built the way the fab
    * was and for its reason: each is a port of its own, made last, with an id
    * and a stream of its own, so nothing that was there before moves.
    *

@@ -42,10 +42,9 @@ before they update.
 
 ### Added (2026-12-26, the four works, and wars that use things up)
 
-Astra: complex and single use parts have to come from somewhere, most late-game
-players will want to own the whole chain, "especially if they're fighting in a
-war", and wars should use up what ships, stations and fuel are made of, so that
-it becomes necessary to cut off an enemy's key resources.
+Ship parts and munitions are now made somewhere, by works a captain can own from
+end to end. Wars use up fuel and what ships and stations are built from, so
+prices climb, and starving an enemy of supplies matters.
 
 - **Three goods.** Rocket motors, ship parts and munitions, each priced at 2.2
   times what goes into it. Mines buy motors, yards and big ports buy parts,

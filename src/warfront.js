@@ -1,9 +1,8 @@
 /* warfront.js - what a war eats, and what cutting it off does (2026-12-26).
  *
- * Astra: "wars do use up the stuff that ships are made of, and stations, and
- * fuel ... Prices would increase, stuff would get harder to come by, and it
- * becomes economically necessary to cut off your enemy's key resources while
- * not being outmaneuvered yourself."
+ * Decided with Astra: a war consumes fuel and the goods ships and stations are
+ * built from. Prices rise, supplies run short, and a side that wants to win has
+ * to starve the other of what it needs and keep its own supplies coming.
  *
  * Until this a war (wars.js) was a line on the star chart and two flags that
  * might change over. Now:

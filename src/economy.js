@@ -284,8 +284,8 @@
   ];
 
   /* ---- THE WORKS (2026-12-26) --------------------------------------------
-   * Astra: "Complex and single use parts would have to come from somewhere",
-   * and that in the late game most players will want to own the whole chain.
+   * Decided with Astra: ship parts and munitions are made at real works, and
+   * a late-game player can own every step of the chain.
    * Four of them, and the microchip fab feeds two:
    *
    *   ore + hydrogen --(foundry)------> structural alloys
@@ -2126,8 +2126,8 @@
   }
 
   /* ---- WHAT A WAR EATS (2026-12-26) -----------------------------------------
-   * Astra: wars "use up the stuff that ships are made of, and stations, and
-   * fuel ... Prices would increase, stuff would get harder to come by."
+   * Decided with Astra: a war consumes fuel and the goods ships and stations
+   * are built from, so those get dearer and scarcer.
    *
    * warfront.js writes the wars that touch a system on its markets; this is
    * what they do there. `take` is the share of the shelf gone to the fleet

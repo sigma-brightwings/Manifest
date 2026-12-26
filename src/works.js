@@ -1,7 +1,7 @@
 /* works.js - a works of your own, from the owner's side (2026-12-26).
  *
- * Astra: most late-game players will want to own the whole chain, "especially
- * if they're fighting in a war", and "All four works at once". What each
+ * Decided with Astra: a late-game player can own the whole chain, which matters
+ * most in a war, and all four works arrive together. What each
  * works makes and from what is Economy.WORKS; what founds one is a Crawler
  * with its crate aboard (construction.js, stations.js). This file is the part
  * that needs an owner:
