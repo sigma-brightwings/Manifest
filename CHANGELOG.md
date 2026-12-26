@@ -312,6 +312,34 @@ of the game a player runs touches the computer's clipboard.
 
 **Saves:** unaffected. Nothing new is stored.
 
+### Added (2026-12-25, finer throttle control)
+
+- **Finer throttle control.** Until now a burn key was the whole
+  engine, or a fixed 8% of it with `Shift`, with nothing between.
+  - **The fine burn has a strength.** `Shift`+`=` and `Shift`+`-` set it, from
+    1% to 50%. It stays where it is put and is kept with the preferences.
+  - **Held throttle, `Shift`+`.`** The engines keep firing the way you were
+    burning, at a level from 1% to 100%, with no key held. A burn key or `X`
+    cuts it.
+  - **Set speed, `Shift`+`,`** The ship keeps a speed against one named thing:
+    the station she is near, or else the world. Against a station she flies
+    where the nose points and never pushes harder than the fine burn. Against a
+    world it holds how fast she goes and leaves the orbit alone.
+  - `Shift`+`=` and `Shift`+`-` change whichever of the three is live, and the
+    top of the glass says what is firing and what the speed is against. Neither
+    mode survives a berth, a landing, the cruise drive, a jump, a dry tank or a
+    save, so no engine lights by itself. (`src/throttle.js`,
+    `test/throttle.test.js`)
+
+### Changed (2026-12-25, with the finer throttle)
+
+- **Zoom is `=` and `-` without `Shift`.** With `Shift` they are the
+  throttle now. The number pad's `+` and `-`, the wheel and pinch zoom as before,
+  and so do the galaxy chart's keys.
+- **`X` also lets go of a held throttle or a set speed.**
+
+**Saves:** careers are untouched. The fine burn's strength is a preference.
+
 ### Fixed (2026-12-25, a star seen through the cockpit filters)
 
 Astra decided the canopy's glare must not hide what a filter shows.

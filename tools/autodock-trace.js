@@ -167,6 +167,7 @@ require('../src/shiptrade.js');
 require('../src/sound.js');
 require('../src/save.js');
 require('../src/hulls.js');
+require('../src/throttle.js');
 require('../src/render.js');
 require('../src/screens.js');
 require('../src/main.js');

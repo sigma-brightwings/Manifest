@@ -81,6 +81,7 @@ var GROUPS = {
   transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/handfly.test.js', 'test/liftcarry.test.js',
              'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js'],
   combat: [
+    'test/throttle.test.js',
     'test/mounts.test.js',
     'test/seatkeys.test.js',
     'test/glassview.test.js', 'test/glassarrows.test.js', 'test/glassnames.test.js',
