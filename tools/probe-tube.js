@@ -62,7 +62,7 @@ const vJoin = V.clone(BD.herState(G.sys, G.t, her.name).vel);
     ' | her nose·yours ' + V.dot(hh.fwd, s.fwd).toFixed(3) + ', her up·yours ' + V.dot(hh.up, s.up).toFixed(3) +
     ' | basis check right·(fwd×up) ' + V.dot(s.right, V.cross(s.fwd, s.up)).toFixed(3));
 }
-await wait(7000);
+await wait(12000);            // out, sealed and full of air (tube.js, 10.5 s)
 const hj = BD.herState(G.sys, G.t, her.name);
 notes.push('joined 7 s: her throttle ' + (hj.throttle || 0).toFixed(2) + ', her velocity changed ' + (V.dist(hj.vel, vJoin) * 1000).toFixed(2) + ' m/s');
 G.cam.dist = 0.12;
@@ -141,7 +141,11 @@ notes.push('after: aboard ' + !!G.aboard + ', walking your own ship ' + !!(G.wal
 /* Into the seat and reel in. */
 G.walk = null;
 await wait(300);
+/* U brings it in and she stays (2026-12-25); U again lets her go. */
+await k2('u');
+await wait(12000);
+notes.push('tube in, still alongside: ' + !!G.ship.tether + '  (' + G.message + ')');
 await k2('u');
 await wait(500);
-notes.push('reeled in: ' + !G.ship.tether + '  (' + G.message + ')');
+notes.push('let go: ' + !G.ship.tether + '  (' + G.message + ')');
 return notes.join('\n') + '\nfps ' + Math.round(G.fps);
