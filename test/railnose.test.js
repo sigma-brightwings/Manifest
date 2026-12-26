@@ -78,11 +78,12 @@ stations.forEach(function (s) {
         const el = out ? Math.max(0, tot - i * STEP) : Math.min(tot, i * STEP);
         const q = Sim.shipArrivalPose(talon, p, sys, 0, b, el, out);
         if (prev) {
-          const d = V.sub(q.pos, prev.pos), e = V.dot(d, basis.east), nn = V.dot(d, basis.north), lv = Math.hypot(e, nn);
-          /* Moving along the level at a walking pace or better, inside. */
-          if (lv / STEP > 0.0005 && q.leg >= 2) {
+          const d = V.sub(q.pos, prev.pos), e = V.dot(d, basis.east), nn = V.dot(d, basis.north), lv = Math.hypot(e, nn), all = V.len(d);
+          /* Along the level at a walking pace or better, inside. Up and down
+           * the shafts is flythrough.test.js's. */
+          if (lv / STEP > 0.0005 && lv > 0.9 * all && q.leg >= 2) {
             going += lv;
-            if ((e * V.dot(q.fwd, basis.east) + nn * V.dot(q.fwd, basis.north)) / lv > 0.86) first += lv;
+            if (V.dot(d, q.fwd) / all > 0.86) first += lv;
           }
           const a = Math.acos(Math.max(-1, Math.min(1, V.dot(q.fwd, prev.fwd)))) * DEG / STEP;
           if (a > rate) rate = a;
