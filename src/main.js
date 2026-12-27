@@ -24672,8 +24672,10 @@
       return;
     }
     var here = (G.here && G.here.id) || 'sys';
-    var key = null;
-    if (G.navTarget && G.navTarget.kind === 'body') {
+    /* The same rule as the scanner's own page (screens.js scannerTarget):
+     * while she is mapping, the page is of the world being mapped. */
+    var key = G._surveyNow && !G.ship.docked && !G.ship.landed && Combat.surveyOn && Combat.surveyOn(G.ship) ? G._surveyNow : null;
+    if (!key && G.navTarget && G.navTarget.kind === 'body') {
       var nb = G.sys.byId[G.navTarget.id];
       if (nb && (nb.kind === 'planet' || nb.kind === 'moon')) key = here + ':' + nb.id;
     }
@@ -25423,8 +25425,11 @@
     var gHere = V.len(Sim.acceleration(s.pos, G.sys, G.t)) * 1000;  // km/s² -> m/s²
     var thrustNow = s.maxAccel * 1000;
     mfdRow(ctx, y + 108, 'mass · thrust · gravity',
-           Sim.shipMass(s).toFixed(0) + ' t   ·   ' +
-           thrustNow.toFixed(2) + '   ·   ' + gHere.toFixed(2) + ' m/s²',
+           /* One space each side of the dots, not three: with three, a mass
+            * in the hundreds filled the row and the figures touched the
+            * label (seen on the Crawler, 2026-12-27). */
+           Sim.shipMass(s).toFixed(0) + ' t · ' +
+           thrustNow.toFixed(2) + ' · ' + gHere.toFixed(2) + ' m/s²',
            s.fuelOut ? '#ff7a7a'
                      : gHere > thrustNow ? '#ffb86b' : MFD_INK);
   }

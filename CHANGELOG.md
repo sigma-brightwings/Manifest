@@ -40,6 +40,27 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-27, the first evening on Linux)
+
+- **The game stays full screen on Linux.** The desktop can drop a window out
+  of full screen, and Electron does not notice, so the game sat in a window
+  with the taskbar showing. It now measures itself against the screen and puts
+  itself back. F11 still leaves full screen, and in one press.
+- **The scanner maps the world you are over.** With another world locked, the
+  page showed that world's empty map while the survey filled in the one below
+  unseen. While the survey is on, the page is now of the world being mapped;
+  with it off, a lock opens its own map as before.
+- **An empty map says why:** docked, on the ground, too high (with your height
+  and the limit), spinning up, switched off, or running dark.
+- **F5 text no longer runs together.** POWER, MASS and SLOTS in the shipyard
+  each start where the last one ends, and the mass row, the reactor row and
+  the line under the fittings fit their panels.
+- **The launcher's Graphics box works on Linux,** and says Linux. The choice
+  is Manifest's own and changes nothing else on the computer. For Intel and
+  AMD cards; not yet tried on a computer with two of them.
+- **Tests:** `test/scanwhy.test.js` is new; `test/gpucheck.test.js` covers Linux.
+- **Saves:** unaffected.
+
 ### Added (2026-12-26, the launcher: the version, and which graphics card)
 
 Astra asked for the developer's launcher to show the game's version and to have
