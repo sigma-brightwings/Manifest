@@ -69,7 +69,7 @@ for (let k = 0; k < 40; k++) { over(0.004, 0); H.frame(50); }
 check('held over the outline, nor there', !s.arrival && !s.docked);
 /* Where there is deck beside it: how far, and which way, is the station's. */
 [1, -1, 2, -2, 4, -4].forEach(function (f) { for (let k = 0; k < 40 && !s.arrival && !s.deckRest; k++) { over(0.0005 - 0.00025 * k, off * f); H.frame(50); } });
-check('set down beside it, she is told where to go', !s.arrival && !s.docked && said(/off the mark.*green outline/) === 1, G.message);
+check('set down beside it, she is told where to go', !s.arrival && !s.docked && said(/outside the green outline/) === 1, G.message);
 let low = 0.004;
 for (let k = 0; k < 200 && !s.arrival && !s.docked; k++) { low -= 0.0001; over(Math.max(0, low), 0); H.frame(50); }
 check('set down on it, the lift has her', !!s.arrival && low < 0.0007, (low * 1e3).toFixed(1) + ' m up');

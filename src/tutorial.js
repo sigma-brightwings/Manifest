@@ -222,6 +222,50 @@
     return !!(S && S.insideStation && G.ship && S.insideStation(G.ship.pos, env.sys, env.t));
   }
 
+  /* ---- landing by hand ----------------------------------------------------
+   * WHERE HE HAS YOU DO IT. The contract's own port when it is a station here,
+   * so that the landing is the delivery and costs a new pilot no second trip.
+   * A ground port has no outline and no landing guide (landguide.js), so for a
+   * contract to one, or to another star, it is the station he sent you to
+   * first; and in a system that has neither, whatever station is nearest. */
+  function landable(p) { return !!p && !p.surface && !p.seaPlatform && !p.underground && !p.dark && p.docking !== false && !p.fleet; }
+  function landingPort(G, tut, env) {
+    var sys = env && env.sys;
+    if (!sys || !sys.byId) return null;
+    var c = tut.contract, here = !c || !c.toStarId || (G.here && c.toStarId === G.here.id);
+    var p = c && here && c.toPortId ? sys.byId[c.toPortId] : null;
+    if (landable(p)) return p;
+    p = portById(G, tut, env, tut.dest);
+    if (landable(p)) return p;
+    var S = global.Sim, V = global.V, best = null, bd = Infinity;
+    if (S && V && G.ship.pos) (sys.ports || []).forEach(function (q) {
+      if (!landable(q)) return;
+      var d = V.len(V.sub(S.bodyPosition(q, sys, env.t), G.ship.pos));
+      if (d < bd) { bd = d; best = q; }
+    });
+    return best;
+  }
+
+  /* DID SHE LAND HER, OR DID THE AUTOPILOT? Watched every frame, whatever the
+   * lesson, so a pilot who has done it already is not asked to again. The
+   * guide is up for a ship being flown by hand until the clamps or the lift
+   * have her (main.js landingGuide), and never for the autopilot; so a berth,
+   * or a lift ride that starts on the outline (`skip`, Sim.liftFromMark),
+   * straight after it is a landing by hand. */
+  function watchLanding(G, env, tut) {
+    var a = G.ship.arrival, was = tut.guideAt || null;
+    if (was && (G.ship.docked === was || (a && !a.reverse && a.port === was && typeof a.skip === 'number'))) tut.handLanded = true;
+    tut.guideAt = env.guide ? env.guide.port : null;
+  }
+  /* The port is flying her in and can still be stopped (T, main.js stopRideIn). */
+  function flownIn(G) {
+    var a = G.ship.arrival;
+    return !!a && !a.reverse && typeof a.skip !== 'number';
+  }
+
+  /* Hers to land, with the guide up to do it by. */
+  function landingNow(G, tut, env) { return !!env.guide && (tut.took === true || insideHull(G, env)); }
+
   function orbitNow(G, env) {
     var S = global.Sim;
     if (!S || !S.oscElements || !free(G)) return null;
@@ -534,6 +578,72 @@
       }
     },
 
+    /* PUTTING HER DOWN BY HAND (2026-12-27), with the landing guide on the
+     * glass to read. After the burn, because it asks for every key the two
+     * lessons before it taught; and flown, not only talked about, because the
+     * guide is not there to point at until she is landing.
+     *
+     * THE AUTOPILOT STILL FLIES THE APPROACH. He has you take her once the
+     * station has her, which leaves the doors and the last stretch: a minute
+     * or two, and at no point a long way from the outline. */
+    landing: {
+      skipIf: function (G, tut, env) { return !landingPort(G, tut, env); },
+      enter: function (G, tut) { tut.autoLanded = false; },
+      done: function (G, tut, env) {
+        /* Hers since the ride was stopped, wherever that left her. Without
+         * it, the guide being up is only that a station is near: it is as
+         * soon as she is cleared, ten kilometres off, and he would be
+         * explaining the panel to a pilot he has not yet sent in. */
+        if (flownIn(G)) tut.took = true;
+        else if (G.ship.docked || !env.guide) tut.took = false;
+        /* Not until the lift has set her in her berth, so his next words are
+         * about something you can do. */
+        if (tut.handLanded) return !(G.ship.arrival && !G.ship.arrival.reverse);
+        if (G.ship.docked && !tut.docksAt) tut.autoLanded = tut.wasIn === true;
+        tut.docksAt = !!G.ship.docked;
+        tut.wasIn = flownIn(G) || (tut.wasIn === true && !!G.ship.docked);
+        return false;
+      },
+      words: function (G, tut, env) {
+        var p = landingPort(G, tut, env), name = p ? p.name : 'a station', c = tut.contract;
+        if (tut.handLanded) return 'Down, and that was you, not the machine. The lift has her now.';
+        if (landingNow(G, tut, env)) {
+          return 'That panel is the landing guide. Its top line says what to do, and the keys under it do it: ' +
+            'hold them until they change. In the picture you\'re the white ship, the green box is where you land, ' +
+            'and the diamond is where you\'re headed. Under that is her belly against the floor: keep it flat. ' +
+            'If it goes wrong, fly back out of the doors and T, T.';
+        }
+        if (G.ship.docked) {
+          return (tut.autoLanded ? 'That was the autopilot, not you. ' : '') + 'You can\'t learn this on a clamp. U, get clear of her, and we\'ll bring her in again.';
+        }
+        if (flownIn(G)) {
+          return env.ride === 'late' ? 'Too late for this one. Let the machine park her, then U, and we\'ll come round again.'
+               : env.ride === 'stopping' ? 'That\'s it. She\'s slowing. In a moment she\'s yours.'
+               : 'There, the station has her. T, now, and she\'ll stop and hand you the stick.';
+        }
+        return 'One thing I won\'t have a machine do for you: putting her down. ' +
+          (c && p && c.toPortId !== p.id ? 'We\'ll use ' + name + ' for it. ' : '') +
+          'Lock ' + name + ' and T, T, same as before. When the station says it has you, T once more, and she\'s yours to land. ' +
+          'A panel comes up that talks you down.';
+      },
+      goal: function (G, tut, env) {
+        var p = landingPort(G, tut, env), name = p ? p.name : 'a station';
+        return tut.handLanded ? 'wait for the lift'
+             : landingNow(G, tut, env) ? 'do what the LANDING GUIDE says  ·  set her down on the green outline'
+             : G.ship.docked ? 'U to undock, then T, T  ·  or SKIP STEP'
+             : flownIn(G) ? (env.ride === 'late' ? 'wait for the clamps' : env.ride === 'stopping' ? 'wait until she stops' : 'T: take over and land her yourself')
+             : 'lock ' + name + '  ·  T, T  ·  then T again when it has you';
+      },
+      progress: function (G, tut, env) {
+        if (tut.handLanded) return 'landed by hand';
+        if (landingNow(G, tut, env)) return env.guide.says.toLowerCase();
+        if (G.ship.docked) return 'on the clamp';
+        if (flownIn(G)) return 'the station is flying her in';
+        var p = landingPort(G, tut, env), r = p ? rangeTo(G, tut, env, p.id) : null;
+        return (r === null ? '' : p.name + ' ' + km(r) + '  ·  ') + (env.autodock ? 'autopilot flying' : 'not on autopilot');
+      }
+    },
+
     deliver: {
       skipIf: function (G, tut) { return !tut.contract; },
       done: function (G, tut) {
@@ -551,7 +661,7 @@
          * the card two-thirds of the way down the canopy. */
         return 'Now earn it. The contract\'s for ' + (c.toName || 'its port') + '. ' +
           (far ? 'That\'s another star: F6 lays in the course, F8 jumps, then lock the port and dock. '
-               : 'Lock it, T, T, same as before. ') +
+               : 'Lock it, T, T, same as before' + (tut.handLanded ? ', and take her down yourself if you like. ' : '. ')) +
           (G.flightMode === 'orbital' ? '/ puts you back in the SHIP frame for flying near things. ' : '') +
           'Docking there settles it. If you see HOLD on the autopilot, she\'s waiting for a berth: let her.';
       },
@@ -642,14 +752,14 @@
    * saved with the old order sitting on HANDOVER is walked into
    * endLessons by update(), so it gets the picker before the ship. */
   var ORDER = ['hello', 'buy', 'launch', 'climb', 'lock', 'autodock', 'sell',
-               'contract', 'undock', 'attitude', 'burn', 'deliver', 'farewell', 'handover'];
+               'contract', 'undock', 'attitude', 'burn', 'landing', 'deliver', 'farewell', 'handover'];
   var LAST_LESSON = 'farewell';
 
   /* What a skipped lesson was, for the next card's first words. */
   var SKIPPED_WORDS = {
     buy: 'the buying', launch: 'the launch', climb: 'the climb', lock: 'the lock',
     autodock: 'the docking', sell: 'the selling', contract: 'the contract', undock: 'the undock',
-    attitude: 'the turn', burn: 'the burn', deliver: 'the delivery'
+    attitude: 'the turn', burn: 'the burn', landing: 'the landing', deliver: 'the delivery'
   };
 
   function burnTarget(tut) {
@@ -756,6 +866,7 @@
      * is asked its ship before the Patience is given — and if she was
      * given already, handover reads that and passes as it always did. */
     if (tut.step === 'handover' && !tut.ended) endLessons(G, tut, false);
+    watchLanding(G, env, tut);
     for (var guard = 0; guard < ORDER.length + 2; guard++) {
       var L = LESSONS[tut.step];
       if (!L) { finish(G, tut); return; }

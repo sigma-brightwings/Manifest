@@ -6,7 +6,7 @@ Double-click `index.html`. No server needed. Seed goes in the URL fragment:
 **A new career opens with Captain Oren Halloway on the channel.** His card
 sits top right, and on any screen it becomes a strip across the title bar.
 He walks you through one honest run: buy, launch, climb, lock, auto-dock,
-sell, sign a contract, turn the nose, burn prograde, deliver. Every new
+sell, sign a contract, turn the nose, burn prograde, land by hand, deliver. Every new
 career starts in the classic Talon for this; **when the lessons end you
 choose your ship** — Easy / Normal / Hard, then Trade / Mining / Combat (Hard
 has none: it keeps the Talon). Easy and Normal trade the Talon in where you
@@ -326,12 +326,13 @@ takes hold of her before she is on the deck, and that goes for an auto-dock you 
 interrupted too. **`T` while the port is bringing her in** stops her and gives her to
 you, any time until she is down on the outline; after that it tells you it is too late.
 **The landing guide** comes up
-beside the glass from 4 km out: the area from above with your hull to scale and a
-diamond (hollow, where you will be in five seconds; solid, where you come down if you
-touch nothing), how far your nose is off the outline's, the bottom of your hull
-against the deck from the side and from behind, your height and your speed. Keep the
-diamond in the green box, slow down as you close and then come down: it says ON THE
-MARK once a landing is on its way that would count and cost nothing. The speed,
+beside the glass from 4 km out. Its top line says what to do and the keys under it do
+it: hold them until they change. Below that is the area from above with your hull to
+scale and a diamond (hollow, where you will be in five seconds; solid, where you come
+down if you touch nothing), the bottom of your hull against the deck from the side and
+from behind, your height and your speed. Keep the diamond in the green box, slow down
+as you close and then come down: it says GOOD: KEEP COMING DOWN once a landing is on
+its way that would count and cost nothing. Facing any way will do. The speed,
 height and ladder on the glass read against the deck while it is up, and it stays up
 until she is down.
 

@@ -11268,7 +11268,7 @@
     for (var i = 0, acc = 0; i < ROUTED_BOARD_LEG; i++) acc += L[i].dur;
     return acc;
   }
-  function stopArrival(ship, sys, t) {
+  function stopArrival(ship, sys, t, asking) {      // asking: say if it would, and leave her be
     var a = ship && ship.arrival, port = a && sys && sys.byId[a.port];
     if (!port) return null;
     if (a.reverse) return { ok: false, why: 'out' };
@@ -11298,7 +11298,7 @@
       var set = rest && clampState(probe, port, sys, t, rest.pos);
       if (set && set.inside && set.level && set.low <= DECK_TOUCH_KM) return { ok: false, why: 'down' };
     }
-    a.stop = { at: t, el: el, dur: dur };
+    if (!asking) a.stop = { at: t, el: el, dur: dur };
     return { ok: true, wait: dur };
   }
   /* The ride's clock, run down to nothing over `dur`: `at` is moved, so

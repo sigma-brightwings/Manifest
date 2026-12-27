@@ -9501,6 +9501,12 @@
   var ASSIST_AUTHORITY = 0.6;    // fraction of max thrust it may ever use
 
   function assistRefVelocity() {
+    /* OVER A DECK, THE DECK. It goes round with the station's orbit, so a ship
+     * held still against the station's middle slides over it, by up to 4.3 m/s
+     * (landguide.js). With the landing guide up, letting go of the keys leaves
+     * her standing over the same place. */
+    var gd = landingGuide();
+    if (gd) return V.sub(G.ship.vel, deckFrame(gd).vel);
     if (G.dockTarget) {
       var p = Sim.bodyPosition(G.dockTarget, G.sys, G.t);
       if (V.dist(p, G.ship.pos) > ASSIST_RANGE) return null;
@@ -10113,6 +10119,15 @@
         var rel = V.sub(G.ship.vel, rv);
         var along = V.dot(rel, G.ship.fwd);
         var lateral = V.addScaled(rel, G.ship.fwd, -along);
+        /* NEVER AGAINST THE KEY SHE IS HOLDING (2026-12-27). What the pilot is
+         * pushing for is not drift. It was killed as if it were, with seven
+         * times the push of a fine burn: Shift with D or F beside a station
+         * moved a Talon 0.08 m/s, and she hung over the deck she was told to
+         * go down to. Let the key go and the assist stops her, as before. */
+        if (manual > 0) {
+          var way = V.dot(lateral, pilotBurn) / (manual * manual);
+          if (way > 0) lateral = V.addScaled(lateral, pilotBurn, -way);
+        }
         var lat = V.len(lateral);
         if (lat > 1e-7) {
           var spare = Math.max(0, G.ship.maxAccel * ASSIST_AUTHORITY - manual);
@@ -12180,7 +12195,7 @@
     if (was && was.why === d.why && G.t >= was.at && G.t - was.at < 12) return;
     G.deckSaid = { why: d.why, at: G.t };
     say(port.name + (d.why === 'tilt' ? ': "She is down on a corner. Level her out and the clamps will take her."'
-                                      : ': "You are down off the mark. Set her down on the green outline and the clamps will take her."'), 7);
+                                      : ': "You are down outside the green outline. Lift her over it and set her down, and the clamps will take her."'), 7);
   }
 
   /* THE LANDING GUIDE (landguide.js, 2026-12-25): the station whose outline
@@ -12200,6 +12215,22 @@
       if (S && S.dist <= LG.SHOW_KM) return { S: S, port: p, mark: mark };
     }
     return null;
+  }
+  /* The keys that put right what the guide says (LandGuide.advise), with what
+   * its reading cannot see: walls, the frame the keys are in, and the assist. */
+  function guideKeys(gd) {
+    var was = G._guideKeys && G.t - G._guideKeys.t >= 0 && G.t - G._guideKeys.t < 1 ? G._guideKeys : null;
+    var a = global.LandGuide.advise(gd.S, { was: was, orbital: G.flightMode === 'orbital', sight: markInSight(gd),
+                                            assist: G.assist && !G.vector && !G.speedHold });
+    a.t = G.t;
+    return (G._guideKeys = a);
+  }
+  function markInSight(gd) {
+    var b = Sim.portBasis(gd.port, G.sys, G.t), r = gd.port.radius || 1, D = gd.mark.deck;
+    if (!b || !Render.portSegmentHit) return true;
+    var e = V.sub(G.ship.pos, b.entrance.pos);
+    return !Render.portSegmentHit(Render.portModelFor(gd.port), [V.dot(e, b.east) / r, V.dot(e, b.north) / r, V.dot(e, b.up) / r],
+                                  [D.x, D.y, D.z + 0.002 / r], stationDoors(gd.port));
   }
   function tenth(x) { return (Math.round(x * 10) / 10 + 0).toFixed(1); }      // never -0.0
   /* The deck's way up, and how she moves over it, in the world's axes. */
@@ -12247,7 +12278,7 @@
     was = G._guideBox = [spot.x, spot.x + z.w, spot.y, spot.y + z.h];
     was.w = w; was.h = h; was.k = z.k;
     panel(ctx, spot.x, spot.y, z.w, z.h);
-    LG.draw(ctx, gd.S, spot.x, spot.y, z.k);
+    LG.draw(ctx, gd.S, spot.x, spot.y, z.k, guideKeys(gd));
   }
 
   /* The words on the green outline, once there is nothing between the eye and
@@ -28623,7 +28654,13 @@
   /* ---- Captain Halloway's card (tutorial.js, 2026-11-02) -----------------
    * What the lessons can see of the world that is not on G. */
   function tutorialEnv() {
+    var gd = landingGuide(), a = G.ship.arrival;
+    /* Whether T would still stop the ride in, asked only while he is waiting
+     * for it: the window inside a small station is a few seconds. */
+    var stop = a && !a.reverse && G.tutorial && G.tutorial.step === 'landing' ? Sim.stopArrival(G.ship, G.sys, G.t, true) : null;
     return { sys: G.sys, t: G.t, hooks: HOOKS, marketOpen: !!G.market,
+             ride: !stop ? null : stop.already ? 'stopping' : stop.ok ? 'open' : 'late',
+             guide: gd ? { port: gd.port.id, says: global.LandGuide.SAYS[gd.S.state][0] } : null,
              autodock: !!G.autodock, autodockPhase: G.autodock ? G.autodock.phase : null,
              now: nowSeconds() };
   }
@@ -31825,7 +31862,8 @@
       ['hold U', 'break away from a tube that is out  (she will remember it)'],
       ['', 'a ship that has surrendered to you: F4, Order her alongside'],
       ['', 'cleared into a station? land on the glowing green outline'],
-      ['', 'the landing guide: a solid green diamond is where she will come down'],
+      ['', 'the LANDING GUIDE says what to do, and which keys do it'],
+      ['', 'the solid diamond on it is where she will come down'],
       ['', 'docking also refills the thruster tank, free'],
       ['', ''],
       ['LANDING GEAR', ''],

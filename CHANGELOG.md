@@ -40,6 +40,49 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-27, Halloway teaches the landing, and a plainer landing guide)
+
+The landing guide was hard to make sense of the first time, and nobody
+explained it. Now it says which keys to press, and Captain Halloway has a new
+pilot land on it in the opening lessons.
+
+- **A landing lesson,** after the burn and before the delivery. The autopilot
+  flies the approach as before; when the station says it has the ship, he has
+  the player press `T` and put her down by hand. Once she is theirs he explains
+  the guide while it is on the glass. It is done at the contract's own station,
+  so the landing is also the delivery; for a contract to a ground port, which
+  has no landing guide, or to another star, it is done at the first station he
+  sent them to. It passes on a landing by hand and nothing else, whenever that
+  was. Docked by the autopilot, he says so and how to go round again, and SKIP
+  STEP goes past it like any other lesson.
+- **The landing guide names the keys.** Under the line that says what to do are
+  the keys that do it, as key caps, and they change as she moves: hold them until
+  they do. It knows the SHIP and ORBITAL frames, asks for the fine burn, says when
+  to let go, and when the way in is through the doors.
+- **Its words are plainer.** GOING PAST IT was OVERSHOOT, LEVEL HER OUT was NOT
+  LEVEL, TOO LOW: GO UP was UNDER THE DECK, PUT THE GEAR DOWN was GEAR UP,
+  COMING DOWN SHORT was SHORT, FLY TO THE GREEN OUTLINE was FLY TO THE MARK, and
+  GOOD: KEEP COMING DOWN was ON THE MARK. A legend under the picture says which
+  shape is the ship, which is where she is going, and which is where to land.
+- **It no longer asks for the nose to be turned.** The clamps take a ship facing
+  any way, so that was work for nothing. Nor does it ask for a few degrees of
+  level while she is still high up.
+
+### Fixed (2026-12-27, the fine burn with the flight assist on)
+
+- **With flight assist on, as it is from the start, a fine burn down, up or
+  across did nothing near a station.** The assist took the player's own push for
+  drift and held the ship at 0.08 m/s. It leaves that direction alone while the
+  key is held now, and stops the drift when it is let go. By the landing guide it
+  holds her still over the deck, which turns with the station, and not against the
+  station's middle.
+- **Tests:** `test/landkeys.test.js` lands ships at five kinds of station on the
+  keys the guide shows and nothing else, with slow hands; `test/landlesson.test.js`
+  flies the lesson in the whole game, with it skipped, left to the autopilot, saved
+  half-way, done early, and with contracts to a ground port and another star.
+- **Saves:** unaffected. A career saved in the middle of the lessons carries on
+  where it was; one that is already past the burn is not sent back.
+
 ### Added (2026-12-26, the launcher: the version, and which graphics card)
 
 Astra asked for the developer's launcher to show the game's version and to have
