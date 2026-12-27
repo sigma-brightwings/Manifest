@@ -35,8 +35,9 @@
  *   3. THE TRAVEL COMPLETES BEFORE SHE MOVES OFF. From the sample a ride
  *      starts to the sample it ends she does not move across the deck, and
  *      the pose reports the settle at each end ('board', 'alight').
- *   4. NO CAR JUMPS, and every car she called is home again when the rail
- *      ends and was home when it began - so a departure, which is this
+ *   4. NO CAR JUMPS, and every car she called was home when the rail began
+ *      and is where she got off it when it ends (it waits for her there;
+ *      until 2026-12-27 it went home empty) - so a departure, which is this
  *      rail run backwards, starts and ends the same way.
  *   5. THE SLAB'S STOPS: at the foot of its run the hub slab is flush with
  *      the hall floor (its rest), and where she leaves it for the hoist its
@@ -219,11 +220,13 @@ MODELS.forEach(function (id) {
       if (OPEN_HALL[node] && !used[node]) return;
       if (railClimb[node].step > worst.climb) { worst.climb = railClimb[node].step; worst.climbAt = railClimb[node].at; }
     });
-    /* 4. home at both ends. */
+    /* 4. home at the start, and where she got off it at the end. */
+    const got = {};
+    (function each(ph) { if (!ph) return; each(ph.pre); if (ph.S) got[ph.node] = ph.S[1]; each(ph.post); })(Sim.routePhases(path, rad));
     [0, total].forEach(function (el) {
       const p = Sim.arrivalPose(st, sys, 0, b, el);
       lifts.forEach(function (L) {
-        const off = p ? Math.abs(stateOf(L, p) - L.rest) : 0;
+        const off = p ? Math.abs(stateOf(L, p) - (el && got[L.node] !== undefined ? got[L.node] : L.rest)) : 0;
         if (off > worst.home) { worst.home = off; worst.homeAt = id + ' r' + RAD + ' b' + b + ' at ' + el.toFixed(1) + ' s ' + L.node; }
       });
     });
@@ -242,7 +245,7 @@ check(settles.rides > 0 && settles.board === settles.rides && settles.alight ===
  * hoists' 345 m in 6 s is 21.6 m a sample (measured), RIDE_SPEED's cap 30 m.
  * A car put somewhere it was not is its whole travel at once, 85 m and up. */
 check(worst.jump <= 0.03, 'no car jumps', 'worst step ' + (worst.jump * 1320).toFixed(1) + ' m in ' + DT + ' s' + (worst.jumpAt ? ' at ' + worst.jumpAt : ''));
-check(worst.home < 1e-6, 'every car is home when the rail begins and when it ends', worst.home ? (worst.home * 1320).toFixed(1) + ' m off at ' + worst.homeAt : '');
+check(worst.home < 1e-6, 'every car is home when the rail begins, and where she got off it when it ends', worst.home ? (worst.home * 1320).toFixed(1) + ' m off at ' + worst.homeAt : '');
 const slabRides = slabStops.length;
 let footOff = 0, headOff = 0, headAt = '';
 slabStops.forEach(function (q) {
