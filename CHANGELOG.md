@@ -40,6 +40,35 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-26, a microchip station's weight comes on little by little)
+
+The sixth step of the fab's interior, and the ships' lift with it.
+
+- **Your weight grows evenly from the hub to the berths,** from none to a whole
+  g, the way it would in a turning station. It is the first place in the game
+  with weight at one end and none at the other.
+- **You feel it in the crew lift.** You have the keys during the ride now, so
+  you can walk about the car and jump, and you go higher the less you weigh. The
+  lift's own start presses you down a little, and at the taller stations your
+  feet leave the floor as it brakes at the top. Going down, you are set on your
+  feet from wherever in the car you were floating.
+- **You can see it.** A weight on a spring by the car's door shows what
+  everything in there weighs, and the straps on the rail overhead hang straight
+  at the berths and drift at the hub.
+- **Your ship feels it too.** The G meter climbs from 0 to 1 as the lift takes
+  her down the shaft. A heavy ship stays in the hub, and reads 0 there. Every
+  other port is 1 g all over, as before.
+- **Nothing pushes you sideways.** That push, the Coriolis effect, comes from
+  turning. A station turning fast enough for a g at these berths would push you
+  sideways in its lift by 0.2 to 0.45 g, more than your weight near the top. So
+  this one does not turn: the decks at the berth end make the weight, as decks do
+  everywhere else in the game. Its page in the library said the spin made it,
+  and now says this.
+- **Tests:** `test/fabfloor.test.js` rides the lift both ways at three frame
+  rates with the keys pressed at random, and `test/microchips.test.js` follows a
+  ship down the shaft at each size of station.
+- **Saves:** unaffected.
+
 ### Added (2026-12-26, inside the microchip fab: whose it is, and how it sounds)
 
 The fifth step of the fab's interior.

@@ -18273,7 +18273,12 @@
     if (!isFab(port)) return;
     var km = FF.runKm(port.radius || 1);
     w.ride = { kind: 'fablift', up: up, t: 0, dur: FF.RIDE_S, km: km, real: FF.realSeconds(km), port: port, inCar: !up };
-    if (!up) carWalker(w, w.plan);
+    /* Down: the car's doors shut on you wherever in it you are floating, and
+     * the weight sets you down. */
+    if (!up) {
+      if (w.plan.car && global.Walk.roomOf(w) === w.plan.byId.lift) { w.plan.car.open = 0; w.plan.car.shut = true; w.plan._live = null; }
+      else carWalker(w, w.plan);
+    }
     w.near = null;
   }
   function carWalker(w, plan) {
@@ -18295,12 +18300,22 @@
   function advanceFabLift(dt, hold) {
     var w = G.walk, r = w.ride, FF = global.FabFloor;
     if (r.up && !r.inCar && r.t >= FF.RIDE_IN) { r.inCar = true; w.deck = w.plan; carWalker(w, fabPlan(r.port)); }
-    if (r.inCar && w.plan.float) FF.updateDoors(w.plan, null, dt, hold, true);
+    if (r.inCar && w.plan.float) {
+      FF.updateDoors(w.plan, null, dt, hold, true);
+      /* Your weight where the car is, and your feet, or not, on its floor:
+       * unlike the ships' lifts you have the keys, because what it is to
+       * lose your weight a little at a time is what the ride is. */
+      var s = FF.rideAt(r.t);
+      w.plan.weight = FF.feltAt(r.km, r.up ? s : 1 - s);
+      FF.ride(w, G.keys, dt, w.plan.weight);
+    }
     if (r.t < r.dur) return;
     w.ride = null;
+    if (w.plan.float) w.plan.weight = 0;
     if (r.up) {
-      /* A little of the way you came: your feet leave the floor. */
-      w.vy = 0.12;
+      /* Legs that were holding you up do not stop to the gram: they send you
+       * off the floor, if the car's braking has not. */
+      w.vy = Math.max(w.vy || 0, 0.1);
       say('Up in the hub, and weightless  -  WASD, Space and Ctrl push you about, X takes hold and stops you', 7);
     } else {
       leaveFab(r.port);
@@ -18315,7 +18330,7 @@
     var br = plan && plan.bays ? plan.bays.filter(function (b) { return b.bay && (b.bay.airless || b.size === 'L') && b.liftItem; })[0] : null;
     if (!br) { say('The heavy berth\'s lock  -  shut. The crew lift goes down to the rest', 4); return; }
     leaveFab(port, br.liftItem.arrive);
-    say(br.label + '  -  through the lock', 4);
+    say(br.label + '  -  through the lock, and heavy again', 4);
   }
   /* A SEA PLATFORM'S WALK (walk.js seaLayout): your pad, its tube's real
    * length, your dome's size, and the other pads, from the same table the
@@ -22323,7 +22338,7 @@
     var s = FF.rideAt(r.t), m = r.km * 1000, at = r.up ? s : 1 - s, mm = Math.floor(r.real / 60), ss = Math.round(r.real % 60);
     if (ss === 60) { mm++; ss = 0; }
     var lines = [(r.up ? '\u25B2  ' : '\u25BC  ') + Math.round(m * at).toLocaleString('en-US') + ' m above the berths',
-                 'Weight  ' + (1 - at).toFixed(2) + ' g',
+                 'Weight  ' + Math.max(0, FF.feltAt(r.km, at)).toFixed(2) + ' g',
                  'Run  ' + (m / 1000).toFixed(1) + ' km in ' + mm + ' min ' + ('0' + ss).slice(-2) + ' s  -  shown speeded up'];
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.textAlign = 'left';
@@ -22379,7 +22394,8 @@
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText(title, w / 2, 22);
     ctx.fillStyle = 'rgba(180,240,255,0.55)';
-    if (!G.station) ctx.fillText(G.walk.plan.float ? 'WASD, Space and Ctrl push off  ·  Shift harder  ·  X take hold and stop  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu'
+    if (!G.station) ctx.fillText(G.walk.ride && G.walk.ride.kind === 'fablift' ? 'WASD walk  ·  Space jump: higher the less you weigh  ·  mouse or arrows to look  ·  Esc menu'
+                                 : G.walk.plan.float ? 'WASD, Space and Ctrl push off  ·  Shift harder  ·  X take hold and stop  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu'
                                  : 'WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
     if (G.message && performance.now() < G.messageUntil) {
       ctx.font = 'bold 14px ui-monospace, monospace';

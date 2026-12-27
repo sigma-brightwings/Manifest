@@ -1885,6 +1885,25 @@
    * against free fall — and it was right to five places: a small moon's pad
    * read 0.036 G and a non-spinning station 0. Right and not the game.) */
   var DECK_G = 1;
+  /* ...with one station where it is not the same all over (2026-12-26). A
+   * microchip fab has its berths at one end and its hub, where the chips
+   * are made and must weigh nothing, at the other, and a ship rides the
+   * shaft between them. Its decks' weight thins from a whole g at the
+   * berths to none at the hub, in step with the distance, as a turning
+   * station's would; it does not turn, so nothing pushes anybody sideways
+   * (fabfloor.js has the sums). In g, at a place in the world; 1 at every
+   * other port. The two ends are the port's own lowest and highest berths,
+   * so there is no second idea of where either is. */
+  function stationWeight(port, sys, t, pos) {
+    var Gen = global.Gen;
+    if (!port || !port.market || port.market.role !== 'fab' || !Gen || !Gen.berthOffset || !pos) return DECK_G;
+    var n = Math.max(1, Gen.bayGeometry(port).berths || 1), hub = -Infinity, foot = Infinity;
+    for (var i = 0; i < n; i++) { var z = Gen.berthOffset(port, i).z; hub = Math.max(hub, z); foot = Math.min(foot, z); }
+    var basis = hub - foot > 0.1 ? portBasis(port, sys, t) : null;
+    if (!basis) return DECK_G;
+    var h = V.dot(V.sub(pos, basis.entrance.pos), basis.up) / (port.radius || 1) - (Gen.bayGeometry(port).lift || 0);
+    return DECK_G * Math.max(0, Math.min(1, (hub - h) / (hub - foot)));
+  }
   function feltAccel(ship, sys, t) {
     /* On the arrival rail too, once past its lead-in: the lift and the
      * traverser run through the same pressurised bays as the berth. The
@@ -1905,7 +1924,7 @@
         var away = host ? V.sub(ship.pos, bodyPosition(host, sys, t)) : null;
         up = away && V.len(away) > 1e-9 ? V.norm(away) : localVertical(ship.pos, sys, t).up;
       }
-      return V.scale(up, DECK_G * G0);
+      return V.scale(up, stationWeight(target, sys, t, ship.pos) * G0);
     }
     var th = ship.thrust || ZERO_ACC;
     var atmo = ship.noDrag ? null : atmosphereContext(ship.pos, sys, t);
@@ -13233,7 +13252,7 @@
     attitudeAngles: attitudeAngles,
     bodyPole: bodyPole,
     headingAngles: headingAngles,
-    feltAccel: feltAccel,
+    feltAccel: feltAccel, stationWeight: stationWeight,
     DRAG_SCALE: DRAG_SCALE,
     airDensityAt: airDensity,
     G0: G0,

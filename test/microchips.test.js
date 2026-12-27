@@ -214,6 +214,35 @@ fabs.forEach(function (f) {
 });
 ok(Object.keys(one).length > 1 && !Object.keys(rides).length, 'every small bay is reached on the ships\' lift (' + Object.keys(one).join() + '; ' + Object.keys(rides).join(', ') + ')');
 
+/* ---- weight, from the hub to the berths (sim.js stationWeight) ---------- */
+/* A ship on the lift: none at the hub, a whole g at the berth, evenly
+ * between, and the same place in the station always gives the same. */
+var felt = {};
+fabs.forEach(function (f) {
+  var id = Render.portModelFor(f.p);
+  if (felt[id]) return;
+  var sys = made.filter(function (s) { return s.ports.indexOf(f.p) >= 0; })[0], t0 = 5000, V = global.V3 || global.Vec3;
+  if (!sys) return;
+  var kinds = lib[id].anchors.berths, small = -1, heavy = -1, n = kinds.length;
+  for (var k = 0; k < n; k++) if (Sim.airlessBerth(f.p, k)) heavy = k; else small = k;
+  function g(b, el) {
+    var q = Sim.arrivalPose(f.p, sys, t0, b, el);
+    return q ? Sim.stationWeight(f.p, sys, t0, q.pos) : null;
+  }
+  var run = [], back = 0;
+  for (var e = 0; e <= 300; e += 1) run.push(g(small, e));
+  for (k = 1; k < run.length; k++) back = Math.max(back, run[k - 1] - run[k]);
+  felt[id] = { hub: run[0], berth: run[300], mid: run.filter(function (v) { return v > 0.1 && v < 0.9; }).length, back: back, heavy: g(heavy, 300) };
+});
+var F3 = Object.keys(felt).map(function (id) { return felt[id]; });
+ok(F3.length > 1 && F3.every(function (o) { return o.hub < 0.02 && o.berth > 0.99; }), 'a ship weighs nothing coming into the hub and a whole g at her berth (' + JSON.stringify(felt) + ')');
+ok(F3.every(function (o) { return o.mid > 5 && o.back < 0.03; }), 'and it comes on as the lift takes her down');
+ok(F3.every(function (o) { return o.heavy < 0.02; }), 'a heavy hull stays up in the hub, with none');
+made.slice(0, 30).forEach(function (sys) { sys.ports.forEach(function (p) {
+  if (p.market && p.market.role === 'fab') return;
+  if (Sim.stationWeight(p, sys, 0, { x: 1, y: 2, z: 3 }) !== 1) ok(false, 'every other port is 1 g all over (' + p.name + ')');
+}); });
+
 /* The goods lift keeps its own hours: a function of the time, never of who
  * is near it or what a transit has called. */
 var at = Render.freightAt, seenTop = false, seenFoot = false, jump = 0, last = null;

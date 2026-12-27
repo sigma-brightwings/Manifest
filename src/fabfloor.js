@@ -35,7 +35,18 @@
  *     what makes it impossible to be stuck in mid-air;
  *   what speed you have you keep, all but what the air takes;
  *   letting go of the keys by a wall, you steady yourself on it.
- */
+ *
+ * WEIGHT, FROM NONE UP HERE TO A WHOLE G AT THE BERTHS. It grows in step with
+ * how far you are from the hub, which is what a turning station would give
+ * (w = omega^2 r). But nothing here turns. A station turning fast enough for a g at
+ * these berths goes round 0.4 to 1 times a minute, and a lift running out
+ * along it at 20 m/s is pushed sideways by 2 omega v: 0.2 to 0.45 g, more
+ * than your weight for the top fifth to two fifths of the ride. You would
+ * slide into the wall. So the weight is made by the decks at the berth end, as every
+ * deck's in the game is (sim.js DECK_G), it thins toward the hub, and there
+ * is no sideways push to hide. It is also what you can see: the hull stands
+ * still outside the window, and ships come in to a dock that is not going
+ * round. Ships in the shaft feel the same (sim.js stationWeight). */
 (function (global) {
   'use strict';
 
@@ -270,6 +281,51 @@
     w.near = facing(w);
     return w;
   }
+  /* IN THE CREW LIFT, where there is some weight (`g`, in g; under nothing
+   * for a moment as the car brakes for the hub). You stand while there is
+   * enough to stand on, your feet grip only as hard as you press on them,
+   * and what you jump with is the same, so you go higher the higher the car
+   * is. With next to none it is the floating of upstairs, let fall gently. */
+  var G0 = 9.81, FAINT = 0.005, GRIP = 0.9, WALK_V = 1.7, JUMP_V = 2.2, RISE_V = 1.2;
+  function ride(w, keys, dt, g) {
+    keys = keys || {};
+    dt = Math.max(0, Math.min(0.1, dt || 0));
+    if (g < FAINT) {
+      w.vy = (w.vy || 0) - G0 * g * dt;
+      step(w, keys, dt);
+      w.near = null;
+      return w;
+    }
+    if (keys.arrowleft) w.yaw -= TURN * dt;
+    if (keys.arrowright) w.yaw += TURN * dt;
+    if (keys.arrowup) look(w, 0, TURN * 0.6 * dt);
+    if (keys.arrowdown) look(w, 0, -TURN * 0.6 * dt);
+    var c = cellAt(w.plan, w.x, w.y, w.z), foot = (c ? c.y0 : 0) + EYE;
+    var vx = w.vx || 0, vy = w.vy || 0, vz = w.vz || 0, on = w.y <= foot + 0.01 && vy <= 0.01;
+    if (on && keys[' '] && !w.sprung) { vy = JUMP_V; on = false; }
+    w.sprung = !!keys[' '];
+    var f = (keys.w ? 1 : 0) - (keys.s ? 1 : 0), r = (keys.d ? 1 : 0) - (keys.a ? 1 : 0), L = Math.hypot(f, r) || 1;
+    var sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), tx = (sy * f + cy * r) / L * WALK_V, tz = (cy * f - sy * r) / L * WALK_V;
+    /* Off the floor you keep what way you have: there is nothing to turn on. */
+    if (on) {
+      var ax = tx - vx, az = tz - vz, A = Math.hypot(ax, az), most = GRIP * G0 * g * dt, k = A > most ? most / A : 1;
+      vx += ax * k; vz += az * k;
+      vy = 0;
+      w.y = Math.min(foot, w.y + RISE_V * dt);
+    } else vy -= G0 * g * dt;
+    if (free(w.plan, w.x + vx * dt, w.y, w.z)) w.x += vx * dt; else vx = 0;
+    if (free(w.plan, w.x, w.y, w.z + vz * dt)) w.z += vz * dt; else vz = 0;
+    if (!on) {
+      var y = w.y + vy * dt;
+      if (vy < 0 && y <= foot && w.y >= foot) { w.y = foot; vy = 0; }
+      else if (free(w.plan, w.x, y, w.z)) w.y = y;
+      else vy *= -BUMP;
+    }
+    w.vx = vx; w.vy = vy; w.vz = vz;
+    settle(w);
+    w.near = null;
+    return w;
+  }
   /* The rest of the game stands a walker on a floor `dy` up and puts the
    * eye over it (render.js buildWalker): the floor that puts it here. */
   function settle(w) {
@@ -315,16 +371,30 @@
 
   /* ---- THE CREW LIFT ----------------------------------------------------------
    * A real one would take minutes: 2.5 km at 20 m/s, which is as fast as
-   * the fastest there are, is two and a quarter. Nobody
-   * wants to stand in a box that long, and a lift that hurried without a
-   * word would make a lie of the distance. So the ride is RIDE_S long
-   * whatever the distance, and says so: the panel shows the
-   * true height, and the time it would have taken, and the run is simply
-   * shown speeded up. Your weight goes as you rise, as it would. */
-  var RIDE_S = 7, RIDE_IN = 0.6, LIFT_V = 20, LIFT_A = 1.2;
+   * the fastest there are, is two and a quarter. Nobody wants to stand in a
+   * box that long, and a lift that hurried without a word would make a lie of
+   * the distance. So the ride is RIDE_S long whatever the distance, and says
+   * so: the panel shows the true height, and the time it would have taken,
+   * and the run is simply shown speeded up.
+   *
+   * It starts and stops at LIFT_A at the berths, where there is weight to
+   * hold you down, and at HUB_A at the hub, where there is not: at the
+   * berths' rate the car would brake out from under you up there. */
+  var RIDE_S = 7, RIDE_IN = 0.6, LIFT_V = 20, LIFT_A = 1.2, HUB_A = 0.5;
   /* `run`: km from the berths' deck to the hub, `r` the station's radius. */
   function runKm(r) { return 69.5 / 106.5 * r; }
-  function realSeconds(km) { var m = km * 1000; return m > LIFT_V * LIFT_V / LIFT_A ? m / LIFT_V + LIFT_V / LIFT_A : 2 * Math.sqrt(m / LIFT_A); }
+  function topSpeed(km) { return Math.min(LIFT_V, Math.sqrt(2000 * km / (1 / LIFT_A + 1 / HUB_A))); }
+  function realSeconds(km) { var v = topSpeed(km); return 1000 * km / v + v / 2 * (1 / LIFT_A + 1 / HUB_A); }
+  /* What your feet feel, in g, `h` of the way up from the berths (0) to the
+   * hub (1): the weight there, and the car's own starting and stopping, which
+   * presses up on you by the berths and drops away from you by the hub,
+   * whichever way it is going. */
+  function weightAt(h) { return 1 - Math.max(0, Math.min(1, h)); }
+  function feltAt(km, h) {
+    var v = topSpeed(km), m = 1000 * km;
+    function push(d, a) { var z = v * v / (2 * a); return a / G0 * Math.max(0, Math.min(1, d / (0.15 * z), (z - d) / (0.15 * z))); }
+    return weightAt(h) + push(h * m, LIFT_A) - push((1 - h) * m, HUB_A);
+  }
   function rideAt(t) {
     var u = Math.max(0, Math.min(1, (t - RIDE_IN) / (RIDE_S - RIDE_IN)));
     return u * u * (3 - 2 * u);
@@ -521,6 +591,17 @@
       K.box(6.9, 1.72, 4.38, 6.93, 1.88, 4.62, '#4dff7a', { lit: true });
       K.box(6.9, 1.24, 4.38, 6.93, 1.4, 4.62, RED, { lit: true });
       K.text(facingWall(r, 'x0'), 'v', 3.32, 1.3, 0.3, RED);
+      /* What you weigh, on a weight and a spring (carGauge): no weight at
+       * the top of it, a whole g at the lower line. */
+      var P = facingWall(r, 'x0');
+      K.box(4, 0.86, 5.5, 4.03, 2.2, 5.98, '#14181d', { mat: 'plain' });
+      [0, 0.25, 0.5, 0.75, 1].forEach(function (g) {
+        var y = GAUGE_Y - GAUGE_L * g, n = g % 1 ? 0.05 : 0.1;
+        K.box(4.03, y - 0.008, 5.87 - n, 4.036, y + 0.008, 5.87, LIT, { lit: true });
+      });
+      K.text(P, '0', 5.92, GAUGE_Y - 0.04, 0.08, LIT); K.text(P, '1', 5.92, GAUGE_Y - GAUGE_L - 0.04, 0.08, LIT);
+      K.text(P, 'G', 5.65, 0.91, 0.12, LIT);
+      K.rail('z', 5.5, 2.92, 3.3, 5.7);
     },
     fablock: function (r, K) {
       K.box(-7.6, 3.14, 3.4, -6.4, 3.2, 5.6, LIT, { lit: true });
@@ -927,10 +1008,36 @@
     plan._boardKey = key;
     return (plan._board = global.Walk.quadsToMesh(q));
   }
+  /* THE CAR'S WEIGHT GAUGE AND ITS STRAPS: a weight on a spring, which hangs
+   * by what everything in the car weighs, and two loops on the head rail,
+   * which hang straight while there is weight and drift when there is none. */
+  var GAUGE_Y = 1.85, GAUGE_L = 0.6;
+  function carGauge(plan, t) {
+    var g = Math.max(-0.1, Math.min(1.2, plan.weight || 0)), q = [], K = Kit(q), y = GAUGE_Y - GAUGE_L * g, z = 5.65, i;
+    var top = 2.14, N = 8, x = 4.05;
+    for (i = 0; i < N; i++) {
+      var a = top + (y + 0.05 - top) * i / N, b = top + (y + 0.05 - top) * (i + 1) / N, s = i % 2 ? 0.05 : -0.05;
+      K.quad([[x, a - 0.008, z - s], [x, a + 0.008, z - s], [x, b + 0.008, z + s], [x, b - 0.008, z + s]], '#9aa6ae', { mat: 'pipe' });
+    }
+    K.box(4.035, y - 0.05, z - 0.08, 4.12, y + 0.05, z + 0.08, RAIL, { mat: 'paint' });
+    K.box(4.12, y - 0.008, z - 0.08, 4.125, y + 0.008, z + 0.08, LIT, { lit: true });
+    [3.9, 5.1].forEach(function (z0, n) {
+      var slack = Math.max(0, 1 - Math.abs(g) * 5), px = 5.5, py = 2.9, pz = z0;
+      for (i = 0; i < 4; i++) {
+        var lean = slack * (0.45 * (i + 1) * Math.sin(t * 0.5 + n * 2 + i * 0.6)), roll = slack * 0.3 * (i + 1) * Math.cos(t * 0.37 + n + i * 0.5);
+        var L = 0.13, nx = px + Math.sin(roll) * L, nz = pz + Math.sin(lean) * L, ny = Math.min(2.94, py - Math.cos(lean) * Math.cos(roll) * L);
+        K.quad([[px, py, pz - 0.018], [px, py, pz + 0.018], [nx, ny, nz + 0.018], [nx, ny, nz - 0.018]], '#c4a060', { mat: 'cloth' });
+        px = nx; py = ny; pz = nz;
+      }
+      K.box(px - 0.02, py - 0.05, pz - 0.07, px + 0.02, py, pz + 0.07, '#2b2f33', { mat: 'paint' });
+    });
+    return global.Walk.quadsToMesh(q);
+  }
   /* Everything that moves, as main.js hands it to the card. */
   function partsFor(plan, st, t, dt) {
     var live = liveMesh(plan), out = live ? [{ mesh: live }] : [];
     podsAt(plan, t).forEach(function (z) { out.push({ mesh: podMesh(plan), off: [0, 0, z] }); });
+    out.push({ mesh: carGauge(plan, t) });
     if (!st) return out;
     /* The leaves run back while the car stands at the top. */
     var o0 = plan._goods || 0, o = Math.max(0, Math.min(1, o0 + (st.down < 1e-6 ? 1 : -1) * (dt || 0) / 1.2));
@@ -1074,7 +1181,7 @@
     partsFor: partsFor, podsAt: podsAt, staffScene: staffScene, staffUpdate: staffUpdate, staffPath: staffPath,
     layout: layout, start: start, step: step, look: look, facing: facing, settle: settle, updateDoors: updateDoors,
     free: free, cellAt: cellAt, nearest: nearest, meshFor: meshFor, panesFor: panesFor, liveMesh: liveMesh, quadsNear: quadsNear,
-    anchor: anchor, STAND_OFF: STAND_OFF, RIDE_S: RIDE_S, RIDE_IN: RIDE_IN, rideAt: rideAt, runKm: runKm, realSeconds: realSeconds,
+    anchor: anchor, STAND_OFF: STAND_OFF, RIDE_S: RIDE_S, RIDE_IN: RIDE_IN, rideAt: rideAt, runKm: runKm, realSeconds: realSeconds, ride: ride, weightAt: weightAt, feltAt: feltAt,
     EYE: EYE, BODY: BODY, REACH: REACH, PUSH_V: PUSH_V, HURRY_V: HURRY_V, PADDLE_V: PADDLE_V
   };
   global.FabFloor = FabFloor;

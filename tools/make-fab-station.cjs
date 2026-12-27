@@ -12,20 +12,23 @@
  * WHAT IT IS. Chips want no weight while they are made (no convection in the
  * melt, no sag in the film, no dust that settles) and ships, crates and crew
  * want some. So the station is a hub lying on its side with the fabs in it,
- * on the axis of its spin, and everything that wants a floor hung off it on
- * two spokes: the ships' lift and the freight lift. A mass on the opposite
- * mast (the reactor, its shield and the water) balances the pod.
+ * where there is no weight, and everything that wants a floor hung off it on
+ * two spokes: the ships' lift and the freight lift. The reactor, its shield
+ * and the water are on the opposite mast, as far from both as can be.
+ *
+ * It does not turn. The decks at the pod make its weight, and it thins to
+ * nothing at the hub (sim.js stationWeight); fabfloor.js has the sums on why
+ * a turning one would throw you at the wall of its own lift.
  *
  * WHY ONE POD AND NOT A RIM. Every hull in the game stands with its deck
- * under it on the port's +z, whatever station it is in. With the spin axis
- * level, "out from the hub" is "down" in exactly one direction, so the
- * berths go there and a counterweight goes the other way. It is also what
+ * under it on the port's +z, whatever station it is in. So "out from the
+ * hub" is "down" in exactly one direction, and the berths go there. It is also what
  * keeps it from being read as a ring: there is no wheel anywhere on it.
  *
- * WHY THE HEAVY BAY IS IN THE HUB. A ship comes in along the axis, the one
- * place that holds still as the rest turns, and the lift takes a small or
- * medium hull out to its weight from beside the spokes' root. A heavy hull
- * stays at the hub, where no spoke has to carry it.
+ * WHY THE HEAVY BAY IS IN THE HUB. A ship comes in along the hub's axis and
+ * the lift takes a small or medium hull out to its weight from beside the
+ * spokes' root. A heavy hull stays at the hub, where she weighs nothing and
+ * no spoke has to carry her.
  *
  * THE BAYS ARE ASTRA'S. The heavy bay's portal and inner gate are lifted
  * whole out of cylinder-m, the small bays' curtains out of spine-m and the
