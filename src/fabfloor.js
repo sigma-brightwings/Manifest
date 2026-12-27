@@ -29,7 +29,7 @@
  *      x across, y up, z aft from the dock's back wall, metres.
  *
  * MOVING. The keys are the spacewalk's (eva.js): WASD, Space and Ctrl or C,
- * X to stop. Indoors there is always something to push on, so:
+ * X to stop, and R and F for the suit's own jets, up and down (walk.js). Indoors there is always something to push on, so:
  *   within reach of a wall you push off it, up to PUSH_V;
  *   out in the middle you can only fan the air, slowly (PADDLE_V), which is
  *     what makes it impossible to be stuck in mid-air;
@@ -264,11 +264,19 @@
       for (i = 0; i < 3; i++) v[i] = (v[i] - along * a[i]) * keep + want * a[i];
     } else {
       var kd = Math.exp(-dt / (hand ? STEADY_S : AIR_S));
-      for (i = 0; i < 3; i++) v[i] *= kd;
+      for (i = 0; i < 3; i++) if (i !== 1 || !(keys.r || keys.f)) v[i] *= kd;    // not the way the jets are taking you
     }
     /* In pieces shorter than half a body, an axis at a time: into a wall at
      * an angle you slide along it, and no frame is long enough to be on the
      * other side of one. */
+    /* The suit's jets (walk.js): the spacewalk's push, wherever you are, a
+     * wall in reach or not. A hand on something is a chance to fill up. */
+    var W = global.Walk, jets = (keys.r ? 1 : 0) - (keys.f ? 1 : 0);
+    w.jetting = false; w.jetWhy = '';
+    if (W && W.burn) {
+      if (jets) { v[1] += jets * W.burn(w, W.JET_FLOAT, dt) * dt; if (!w.jetting) w.jetWhy = 'dry'; }
+      else if (hand) W.refill(w, dt);
+    }
     var far = Math.max(Math.abs(v[0]), Math.abs(v[1]), Math.abs(v[2])) * dt, bits = Math.max(1, Math.ceil(far / (BODY * 0.5)));
     var h = dt / bits;
     for (var b = 0; b < bits; b++) {
@@ -284,8 +292,9 @@
   /* IN THE CREW LIFT, where there is some weight (`g`, in g; under nothing
    * for a moment as the car brakes for the hub). You stand while there is
    * enough to stand on, and your feet grip only as hard as you press on them.
-   * No jumping: nowhere else in the game has it. With next to none it is the
-   * floating of upstairs, let fall gently. */
+   * No jumping: nowhere else in the game has it. The suit's jets (R) lift you
+   * here as they do on any deck, for the gas your weight costs. With
+   * next to no weight it is the floating of upstairs, let fall gently. */
   var G0 = 9.81, FAINT = 0.005, GRIP = 0.9, WALK_V = 1.7, RISE_V = 1.2;
   function ride(w, keys, dt, g) {
     keys = keys || {};
@@ -304,6 +313,15 @@
     var vx = w.vx || 0, vy = w.vy || 0, vz = w.vz || 0, on = w.y <= foot + 0.01 && vy <= 0.01;
     var f = (keys.w ? 1 : 0) - (keys.s ? 1 : 0), r = (keys.d ? 1 : 0) - (keys.a ? 1 : 0), L = Math.hypot(f, r) || 1;
     var sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), tx = (sy * f + cy * r) / L * WALK_V, tz = (cy * f - sy * r) / L * WALK_V;
+    /* The suit's jets, for as long as they are worth more than you weigh. */
+    var W = global.Walk;
+    w.jetting = false; w.jetWhy = '';
+    if (W && W.burn) {
+      if (keys.r) {
+        vy += W.burn(w, Math.max(0, Math.min(G0 * g + W.JET_UP, G0 * g + (W.JET_TOP - vy) / Math.max(dt, 1e-6))), dt) * dt;
+        if (w.jetting) on = false; else w.jetWhy = 'dry';
+      } else if (on) W.refill(w, dt);
+    }
     /* Off the floor you keep what way you have: there is nothing to turn on. */
     if (on) {
       var ax = tx - vx, az = tz - vz, A = Math.hypot(ax, az), most = GRIP * G0 * g * dt, k = A > most ? most / A : 1;
@@ -329,6 +347,7 @@
   function settle(w) {
     var W = global.Walk;
     w.gait = 0;
+    w.hop = 0; w.hopV = 0;          // your height here is w.y, and all of it
     w.dy = w.y - (W && W.eyeOf ? W.eyeOf(w) : EYE);
     w.eyeDy = 0;
   }

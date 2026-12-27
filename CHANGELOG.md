@@ -40,6 +40,27 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-27, your suit's jets, on foot)
+
+There is still no jump. Out of the seat, the key that lifts the ship lifts you.
+
+- **Hold R on foot and your spacesuit's jets take you up,** on a station's deck,
+  aboard your ship and on the ground beside her. Let go and you come down. It is
+  the pack you spacewalk with, and a gauge shows what is left in it.
+- **What it costs is what you weigh.** A full pack holds you up for about three
+  seconds at 1 g and about twenty on a small moon. It fills again in six
+  seconds while you stand.
+- **Ceilings and door frames stop you,** so in a ship's low cabin it is only a
+  few centimetres. Crouched in a crawlspace it does nothing, and says why.
+- **In the microchip fab it works at every weight.** In the crew lift R lifts you
+  for less and less gas as you near the hub. Floating there, R and F are up and
+  down.
+- **On a spacewalk R and F are up and down too,** beside Space and Ctrl. Standing
+  on a belt rock R only tells you that your ship's drive is holding you down.
+- **Tests:** `test/suitjets.test.js`, new: the gas, the ceilings, every door on a
+  deck both ways, and the key held in the running game.
+- **Saves:** unaffected.
+
 ### Added (2026-12-26, a microchip station's weight comes on little by little)
 
 The sixth step of the fab's interior, and the ships' lift with it.

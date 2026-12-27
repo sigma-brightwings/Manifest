@@ -117,6 +117,8 @@
     hit:       function () { noise(0.18, 0.35, 900, 1.2, 200); },
     shieldHit: function () { tone('sine', 520, 320, 0.16, 0.14); },
     nearMiss:  function () { noise(0.12, 0.10, 2400, 2, 900); },
+    /* The suit's jets, on foot (walk.js): cold gas, heard from inside. */
+    jet:       function () { noise(0.26, 0.05, 1500, 0.6, 1100); },
     dock:      function () { tone('sine', 120, 60, 0.28, 0.25); noise(0.2, 0.12, 300, 1, 120); },
     undock:    function () { noise(0.3, 0.12, 250, 1, 500); },
     jump:      function () { tone('sine', 60, 780, 2.2, 0.16, 0.4); },
