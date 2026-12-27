@@ -40,6 +40,79 @@ before they update.
 
 ## Unreleased
 
+## 1.9.1-a "Stellated Vessels" (2026-12-26)
+
+This is the build of 1.9.1 for playing before it is tagged, so it carries the
+`-a`. Neither 1.9.0 nor 1.9.1 has been tagged or published: the last build
+players got was 1.9.0-a, on Dec 22. For a player updating from 1.9.0-a,
+everything in this section is new, and so is everything in the 1.9.0 section
+below it. The name is Astra's choice, for the ships, and keeps the star shapes
+the releases are named after. Until Dec 26 it was "Stellated Transmission".
+
+What is new since 1.9.0, in brief:
+
+- **The star view runs inside the game,** from the galaxy map, reading what
+  your ship has fitted. The page it used to open over the game, which froze
+  it, is gone.
+- **Field lines on a switch** (`Shift`+`V`: auto, on, off), also in 3D on the
+  orbit map. Every ship can see them; a fitted magnetometer adds range and
+  detail.
+- **Cockpit filters:** `Shift`+`` ` `` steps the glass through the star
+  view's filters, H-gamma among them.
+- **Controls:** `Shift`+`Y` folds and opens the wings of the four hulls that
+  have the hinges; every missile mount has a key and a mouse button; keys for
+  the heat sink, the decoy, the ECM jammer and a hung missile; a crew station
+  lets you work a turret by hand, or the science station if she carries
+  survey gear.
+- **Fleets:** every ship has a fleet room or a fleet console, and your other
+  ships take orders by FTL mail, come to me among them, with two better
+  radios to buy. More can be asked over the FTL radio.
+- **The Carrier is 275 m,** with one launch lift, her second M hull parked in
+  stowage and a command section; a port that lets her in now always has a bay
+  that takes her.
+- **Stations:** the autopilot flies a ship through a station nose first, past
+  a docked L ship; `U` takes over at the top of the lift, and the approach and
+  the way out can be flown by hand to the green outline, with `T` to be
+  brought in. No door shuts on a ship on her way through. Doors carry
+  berth numbers in place of windows. Behind the shops are a reactor hall with
+  a fission pile, a data center with the station's administration console,
+  and a service way; nothing there can be sabotaged yet. Stations build about
+  three times faster than in 1.9.0.
+- **Fixes:** the slipspace tear is the old one, toned down; a cradle
+  station's cargo lift comes up to its hall and waits at the bottom when
+  empty; lifting off no longer jumps, and other ships wait clear of the pad
+  you are using; the radiation panel reads sensibly by a magnetar; the holes
+  beside the ramp are filled; the yellow line through the belly mouth is
+  gone; and the rest of Astra's 1.9.0 playtest fixes.
+- **Docking by hand:** a landing guide stands beside the glass from 4 km out;
+  the clamps wait until she has set down on the outline; and a hard burn inside
+  a station earns a warning, then a fine.
+- **Finer throttle:** a fine burn you can set, a throttle that stays where it is
+  put, and a set speed. `Shift` with `=` and `-` is the throttle now, so zoom is
+  the same keys without `Shift`.
+- **The boarding tube is yours to work,** reaches a ship that has surrendered,
+  and carries crews across an L berth, which has no air in it.
+- **Station sizes:** the smallest station of every type takes the largest ships
+  that dock there, no navy yard is too small for the Carrier, and a port that
+  offers a berth opens for you.
+- **Microchips** are a cargo, made at a new kind of station with zero-g fabs.
+- **Also new:** hulls that fold their wings stow them when parked, unless you
+  switch it off; the game has its own copy and paste; cockpit names and arrows
+  point the right way; and ships that have given up stay beaten.
+- **Elsewhere:** the yard shows a hull from above and from the side, with
+  her size, before you buy her, and six fittings have models of their own;
+  the desktop game says so when Windows has put it on the slower graphics
+  chip; the browser and the desktop app refuse any connection to an outside
+  address.
+- **Added on Dec 27:** Captain Halloway teaches a landing by hand in the
+  opening lessons; the landing guide names its keys and leads the way in;
+  touching a station's wall stops the ship instead of throwing her; and on
+  Linux the game stays full screen, the launcher can choose the graphics card,
+  and the F5 text no longer runs together.
+
+The full notes follow, as they were written. None of this release has been
+played on the Crawler yet.
+
 ### Added (2026-12-27, Halloway teaches the landing, and a plainer landing guide)
 
 The landing guide was hard to make sense of the first time, and nobody
@@ -109,6 +182,27 @@ pilot land on it in the opening lessons.
 - **Saves:** unaffected. A career saved in the middle of the lessons carries on
   where it was; one that is already past the burn is not sent back.
 
+### Fixed (2026-12-27, the first evening on Linux)
+
+- **The game stays full screen on Linux.** The desktop can drop a window out
+  of full screen, and Electron does not notice, so the game sat in a window
+  with the taskbar showing. It now measures itself against the screen and puts
+  itself back. F11 still leaves full screen, and in one press.
+- **The scanner maps the world you are over.** With another world locked, the
+  page showed that world's empty map while the survey filled in the one below
+  unseen. While the survey is on, the page is now of the world being mapped;
+  with it off, a lock opens its own map as before.
+- **An empty map says why:** docked, on the ground, too high (with your height
+  and the limit), spinning up, switched off, or running dark.
+- **F5 text no longer runs together.** POWER, MASS and SLOTS in the shipyard
+  each start where the last one ends, and the mass row, the reactor row and
+  the line under the fittings fit their panels.
+- **The launcher's Graphics box works on Linux,** and says Linux. The choice
+  is Manifest's own and changes nothing else on the computer. For Intel and
+  AMD cards; not yet tried on a computer with two of them.
+- **Tests:** `test/scanwhy.test.js` is new; `test/gpucheck.test.js` covers Linux.
+- **Saves:** unaffected.
+
 ### Added (2026-12-26, the launcher: the version, and which graphics card)
 
 Astra asked for the developer's launcher to show the game's version and to have
@@ -129,74 +223,6 @@ a graphics setting that forces the powerful card over the built-in Intel chip.
   (`electron/gpu-pref.js`)
 - **Tests:** `test/gpucheck.test.js`, with a stand-in for Windows' registry tool.
 - **Saves:** unaffected.
-
-## 1.9.1-a "Stellated Vessels" (2026-12-26)
-
-This is the build of 1.9.1 for playing before it is tagged, so it carries the
-`-a`. Neither 1.9.0 nor 1.9.1 has been tagged or published: the last build
-players got was 1.9.0-a, on Dec 22. For a player updating from 1.9.0-a,
-everything in this section is new, and so is everything in the 1.9.0 section
-below it. The name is Astra's choice, for the ships, and keeps the star shapes
-the releases are named after. Until Dec 26 it was "Stellated Transmission".
-
-What is new since 1.9.0, in brief:
-
-- **The star view runs inside the game,** from the galaxy map, reading what
-  your ship has fitted. The page it used to open over the game, which froze
-  it, is gone.
-- **Field lines on a switch** (`Shift`+`V`: auto, on, off), also in 3D on the
-  orbit map. Every ship can see them; a fitted magnetometer adds range and
-  detail.
-- **Cockpit filters:** `Shift`+`` ` `` steps the glass through the star
-  view's filters, H-gamma among them.
-- **Controls:** `Shift`+`Y` folds and opens the wings of the four hulls that
-  have the hinges; every missile mount has a key and a mouse button; keys for
-  the heat sink, the decoy, the ECM jammer and a hung missile; a crew station
-  lets you work a turret by hand, or the science station if she carries
-  survey gear.
-- **Fleets:** every ship has a fleet room or a fleet console, and your other
-  ships take orders by FTL mail, come to me among them, with two better
-  radios to buy. More can be asked over the FTL radio.
-- **The Carrier is 275 m,** with one launch lift, her second M hull parked in
-  stowage and a command section; a port that lets her in now always has a bay
-  that takes her.
-- **Stations:** the autopilot flies a ship through a station nose first, past
-  a docked L ship; `U` takes over at the top of the lift, and the approach and
-  the way out can be flown by hand to the green outline, with `T` to be
-  brought in. No door shuts on a ship on her way through. Doors carry
-  berth numbers in place of windows. Behind the shops are a reactor hall with
-  a fission pile, a data center with the station's administration console,
-  and a service way; nothing there can be sabotaged yet. Stations build about
-  three times faster than in 1.9.0.
-- **Fixes:** the slipspace tear is the old one, toned down; a cradle
-  station's cargo lift comes up to its hall and waits at the bottom when
-  empty; lifting off no longer jumps, and other ships wait clear of the pad
-  you are using; the radiation panel reads sensibly by a magnetar; the holes
-  beside the ramp are filled; the yellow line through the belly mouth is
-  gone; and the rest of Astra's 1.9.0 playtest fixes.
-- **Docking by hand:** a landing guide stands beside the glass from 4 km out;
-  the clamps wait until she has set down on the outline; and a hard burn inside
-  a station earns a warning, then a fine.
-- **Finer throttle:** a fine burn you can set, a throttle that stays where it is
-  put, and a set speed. `Shift` with `=` and `-` is the throttle now, so zoom is
-  the same keys without `Shift`.
-- **The boarding tube is yours to work,** reaches a ship that has surrendered,
-  and carries crews across an L berth, which has no air in it.
-- **Station sizes:** the smallest station of every type takes the largest ships
-  that dock there, no navy yard is too small for the Carrier, and a port that
-  offers a berth opens for you.
-- **Microchips** are a cargo, made at a new kind of station with zero-g fabs.
-- **Also new:** hulls that fold their wings stow them when parked, unless you
-  switch it off; the game has its own copy and paste; cockpit names and arrows
-  point the right way; and ships that have given up stay beaten.
-- **Elsewhere:** the yard shows a hull from above and from the side, with
-  her size, before you buy her, and six fittings have models of their own;
-  the desktop game says so when Windows has put it on the slower graphics
-  chip; the browser and the desktop app refuse any connection to an outside
-  address.
-
-The full notes follow, as they were written. None of this release has been
-played on the Crawler yet.
 
 ### Added (2026-12-25, the boarding tube reaches a ship that has surrendered)
 
