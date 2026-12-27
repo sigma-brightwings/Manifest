@@ -185,8 +185,8 @@ km.forEach(function (K) {
 });
 ok(Math.min.apply(0, off) > -0.01 && Math.max.apply(0, off) < 0.3 && off[5] > 0.01, 'going up, you stand until there is nothing to stand with, and at a big one your feet leave the floor as it stops (' + off.map(function (v) { return v.toFixed(2); }).join(' ') + ' m)');
 ok(feet < 1e-6 && hard < 3.5, 'going down, wherever you float in the car, you are set on your feet, at ' + hard.toFixed(1) + ' m/s at most');
-var low = rideOnce(km[1], true, 60, null, function (t) { return { ' ': Math.floor(t * 2) % 2 === 0 }; });
-ok(low.top > EYE + 0.2, 'a jump on the way goes ' + (low.top - EYE).toFixed(2) + ' m, more than the 0.25 of one at the berths');
+var low = rideOnce(km[1], true, 60, null, function () { return { ' ': true }; });
+ok(Math.abs(low.top - EYE) < 1e-6, 'Space does nothing in the car while you have weight, as on every deck');
 var rnd = 7;
 for (i = 0; i < 40; i++) lost += rideOnce(km[i % 2], i % 3 > 0, 30, null, function () {
   rnd = (rnd * 16807) % 2147483647;

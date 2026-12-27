@@ -48,7 +48,7 @@ The sixth step of the fab's interior, and the ships' lift with it.
   g, the way it would in a turning station. It is the first place in the game
   with weight at one end and none at the other.
 - **You feel it in the crew lift.** You have the keys during the ride now, so
-  you can walk about the car and jump, and you go higher the less you weigh. The
+  you can walk about the car, and your feet grip less the less you weigh. The
   lift's own start presses you down a little, and at the taller stations your
   feet leave the floor as it brakes at the top. Going down, you are set on your
   feet from wherever in the car you were floating.

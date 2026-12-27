@@ -283,10 +283,10 @@
   }
   /* IN THE CREW LIFT, where there is some weight (`g`, in g; under nothing
    * for a moment as the car brakes for the hub). You stand while there is
-   * enough to stand on, your feet grip only as hard as you press on them,
-   * and what you jump with is the same, so you go higher the higher the car
-   * is. With next to none it is the floating of upstairs, let fall gently. */
-  var G0 = 9.81, FAINT = 0.005, GRIP = 0.9, WALK_V = 1.7, JUMP_V = 2.2, RISE_V = 1.2;
+   * enough to stand on, and your feet grip only as hard as you press on them.
+   * No jumping: nowhere else in the game has it. With next to none it is the
+   * floating of upstairs, let fall gently. */
+  var G0 = 9.81, FAINT = 0.005, GRIP = 0.9, WALK_V = 1.7, RISE_V = 1.2;
   function ride(w, keys, dt, g) {
     keys = keys || {};
     dt = Math.max(0, Math.min(0.1, dt || 0));
@@ -302,8 +302,6 @@
     if (keys.arrowdown) look(w, 0, -TURN * 0.6 * dt);
     var c = cellAt(w.plan, w.x, w.y, w.z), foot = (c ? c.y0 : 0) + EYE;
     var vx = w.vx || 0, vy = w.vy || 0, vz = w.vz || 0, on = w.y <= foot + 0.01 && vy <= 0.01;
-    if (on && keys[' '] && !w.sprung) { vy = JUMP_V; on = false; }
-    w.sprung = !!keys[' '];
     var f = (keys.w ? 1 : 0) - (keys.s ? 1 : 0), r = (keys.d ? 1 : 0) - (keys.a ? 1 : 0), L = Math.hypot(f, r) || 1;
     var sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), tx = (sy * f + cy * r) / L * WALK_V, tz = (cy * f - sy * r) / L * WALK_V;
     /* Off the floor you keep what way you have: there is nothing to turn on. */
