@@ -149,7 +149,7 @@ places.forEach(function (q) {
       if (!took) notTaken.push(tag); else if (ship.hullHp < 100) charged.push(tag);
     }
     /* 4. */
-    [['climbing', 'high', 0.1, 0.01, 0], ['hovering', 'high', 0.06, 0, 0], ['hovering far up', 'high', 2, 0, 0], ['sinking far up', 'high', 0.3, -0.002, 0],
+    [['climbing', 'high', 0.1, 0.01, 0], ['hovering', 'high', 0.06, 0, 0], ['hovering far up', 'aim', 2, 0, 0], ['sinking from well up', 'high', 0.25, -0.002, 0],
      ['under the deck', 'under', -0.1, 0, 0], ['under it and sinking', 'under', -0.1, -0.004, 0], ['under it and climbing', 'under', -0.05, 0.004, 0],
      /* The clamps take her facing anywhere, and turn her themselves. */
      ['sideways', 'good', 0.04, -0.004, 90], ['sideways the other way', 'good', 0.04, -0.004, -90], ['backwards', 'good', 0.04, -0.004, 180]].forEach(function (c) {

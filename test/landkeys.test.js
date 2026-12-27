@@ -75,6 +75,53 @@ Object.keys(ports).forEach(function (m, n) {
     s.arrival = null; s.docked = null;
   });
 });
+
+console.log('--- taken over far out, and in a bad way ---');
+/* The flight assist takes off all her way but what is along her nose, so a
+ * ship 20 degrees down goes under the station as she goes ahead, and the guide
+ * let her: it asked for level only inside 300 m, and once the outline was out
+ * of sight it named no key. Here she is taken a second into the ride, about a
+ * kilometre and a half out, and turned (pitch, yaw and roll, in degrees), moved
+ * (m to her right, over her and ahead) or set drifting (m/s, the same way). */
+const BAD = {
+  'spine-m': [{ hull: 'dart', pitch: -40 }, { pitch: -15, gearUp: true }, { drift: [4, 0, 0], noAssist: true }, { pitch: -25, frame: 'orbital' }, { off: [250, -150, 0] }],
+  'cylinder-m': [{ pitch: -20 }, { hull: 'dart', pitch: 30, roll: 50, yaw: 120 }],
+  'yard-m': [{ pitch: -20 }, { roll: 180, drift: [-3, -3, 0] }],
+  'ring-m': [{ gearUp: true, noAssist: true, drift: [4, 4, 0] }],
+  /* Right through the station and out of the sight of its doors. */
+  'cradle-m': [{ pitch: -90 }, { off: [0, 0, 3300] }]
+};
+const turn = function (v, k, deg) {
+  const a = deg * Math.PI / 180;
+  return V.addScaled(V.addScaled(V.scale(v, Math.cos(a)), V.cross(k, v), Math.sin(a)), k, V.dot(k, v) * (1 - Math.cos(a)));
+};
+Object.keys(ports).forEach(function (m) {
+  (BAD[m] || []).forEach(function (c) {
+    const p = ports[m], what = m + ', ' + JSON.stringify(c).replace(/["{}]/g, '');
+    fly(c.hull || 'talon', false); fresh(p);
+    const q = Sim.shipArrivalPose(s, p, G.sys, G.t, Sim.assignBerth(s, p), 0);
+    s.pos = q.pos; s.vel = q.vel; s.fwd = q.fwd; s.up = q.up; s.right = q.right;
+    Sim.beginArrival(s, p, G.sys, G.t);
+    while (s.arrival && G.t - s.arrival.at < (s.arrival.lead || 0) + 1) H.frame(100);
+    H.key('t');
+    for (let k = 0; k < 120 && s.arrival; k++) H.frame(100);
+    if (s.arrival || s.docked) { check(what + ': taken over', false); s.arrival = null; s.docked = null; return; }
+    if (c.yaw) { s.fwd = turn(s.fwd, s.up, c.yaw); s.right = turn(s.right, s.up, c.yaw); }
+    if (c.pitch) { s.fwd = turn(s.fwd, s.right, c.pitch); s.up = turn(s.up, s.right, c.pitch); }
+    if (c.roll) { s.up = turn(s.up, s.fwd, c.roll); s.right = turn(s.right, s.fwd, c.roll); }
+    const by = function (v, d) { return V.addScaled(V.addScaled(V.addScaled(v, s.right, d[0] / 1000), s.up, d[1] / 1000), s.fwd, d[2] / 1000); };
+    if (c.off) s.pos = by(s.pos, c.off);
+    if (c.drift) s.vel = by(s.vel, c.drift);
+    if (c.gearUp) s.gear = false;
+    if (c.noAssist) G.assist = false;
+    if (c.frame) G.flightMode = c.frame;
+    const hp = s.hullHp, got = P.land(0.4, 480);
+    check(what + ': down on the outline, unscratched and unfined', got.down && s.hullHp === hp && s.credits === 7000,
+          got.took.toFixed(0) + ' s, hull ' + s.hullHp + '/' + hp + ', ' + s.credits + ' cr' + (got.down ? '' : ', last said ' + JSON.stringify(P.shown)));
+    s.arrival = null; s.docked = null;
+  });
+});
+
 if (!process.argv[2]) check('it was flown at every kind of station here', Object.keys(ports).length >= 4 && flown >= 6, Object.keys(ports).join(' ') + ', ' + flown + ' landings');
 
 console.log('--- the fine burn, with the assist on ---');

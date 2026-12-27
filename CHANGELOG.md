@@ -67,6 +67,11 @@ pilot land on it in the opening lessons.
 - **It no longer asks for the nose to be turned.** The clamps take a ship facing
   any way, so that was work for nothing. Nor does it ask for a few degrees of
   level while she is still high up.
+- **It leads the way in from anywhere it is up.** With a wall between the ship
+  and the outline it says FOLLOW THE ARROW IN and points along the port's own way
+  in, one stretch that can be seen at a time, with room for her hull. In among the
+  girders it says GET CLEAR OF THE STATION and leads her out first. Where the
+  whole station is in the way it offers `T`, for the autopilot.
 
 ### Fixed (2026-12-27, the fine burn with the flight assist on)
 
@@ -76,8 +81,29 @@ pilot land on it in the opening lessons.
   key is held now, and stops the drift when it is let go. By the landing guide it
   holds her still over the deck, which turns with the station, and not against the
   station's middle.
-- **Tests:** `test/landkeys.test.js` lands ships at five kinds of station on the
-  keys the guide shows and nothing else, with slow hands; `test/landlesson.test.js`
+- **A ship taken over far out with her nose well down is told to level.** The
+  guide asked for that only inside 300 m. The flight assist takes off all her way
+  but what is along her nose, so she sank as she went ahead, passed under the
+  station, and was then given no key at all. A rough tilt is called out at any
+  distance now, and there is always a key. Down a ring's well, where she flies
+  on her nose, it asks for the nose on the way in instead.
+
+### Fixed (2026-12-27, touching a station, and the autopilot among the girders)
+
+- **Touching a station's wall no longer throws the ship.** She was put back where
+  the wall had been in space, and a station goes half a kilometre in a frame: a
+  ship that drifted into one at 5 m/s could find herself 600 m away, or through
+  it. She stops at the wall and slides along it.
+- **The autopilot finds a clear way out of a station's structure.** Called from in
+  among the girders of a big yard it flew straight out through whatever was there,
+  and could lose the ship at 165 m/s. It takes the nearest clear line out, goes
+  round where there is none, and is slow about it where it can find neither.
+- **Tests:** `test/walltouch.test.js` drifts a ship into a station from all round
+  at three frame rates, and calls the autopilot from in among a yard's girders.
+  `test/landkeys.test.js` lands ships at five kinds of station on the
+  keys the guide shows and nothing else, with slow hands, and from bad starts a
+  kilometre and a half out: tilted, spun, upside down, drifting, gear up, without
+  the flight assist, and from the far side; `test/landlesson.test.js`
   flies the lesson in the whole game, with it skipped, left to the autopilot, saved
   half-way, done early, and with contracts to a ground port and another star.
 - **Saves:** unaffected. A career saved in the middle of the lessons carries on

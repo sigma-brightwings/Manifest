@@ -62,6 +62,7 @@
   var STILL_KMS = 0.0003;      // slower than this she is not drifting anywhere
   var DEG = 180 / Math.PI;
 
+  function walledIn(S) { return S.state === 'way' || S.state === 'out'; }
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
 
   /* Everything about the landing, in the deck's frame: `along` the way the
@@ -126,15 +127,15 @@
     /* And still in it STEP_S after she touches: the clamps are asked once a
      * step, and one that slides out over the edge between two is not taken. */
     var inArea = within(end) && (!lands || within({ along: end.along + v.along * STEP_S, side: end.side + v.side * STEP_S }));
+    var flat = Math.hypot(p.along, p.side), dist = Math.hypot(flat, height);
     var drift = Math.hypot(v.along, v.side), away = end.along * v.along + end.side * v.side;
     /* Skimming in with her feet at the deck's height she is down the moment she
      * crosses into the outline, so she cannot go past it. */
     var skims = !C.inside && C.up > 0 && over0 <= 0 && crosses(p, v, hl, hw);
-    var over = !inArea && drift > STILL_KMS && away > 0 && !skims;
+    var over = !inArea && drift > STILL_KMS && away > 0 && !skims && dist <= CLOSE_KM;
     /* Her speed over the deck, which is what she sees and what the rest of
      * this is in; a landing is charged for hers against the station's middle. */
     var pace = Math.hypot(drift, v.up), nose = Math.atan2(hy, hx);
-    var flat = Math.hypot(p.along, p.side), dist = Math.hypot(flat, height);
 
     var S = {
       port: port.id, lift: !!mark.lift, dist: dist, flat: flat,
@@ -162,17 +163,43 @@
     return from <= to;
   }
 
+  /* THE OUTLINE BEHIND A WALL. The reading cannot see walls, so main.js looks,
+   * and says here where she is to go first: a place on the port's own way in
+   * that she can see from where she is, in the deck's frame, or null where the
+   * whole of it is behind the station. */
+  function behind(S, way) { S.way = way || null; S.state = stateOf(S); return S; }
+  /* The place she is making for, from her, and how that lies to her own axes. */
+  function bound(S) {
+    var q = S.way || { along: 0, side: 0, up: 0 }, a = q.along - S.pos.along, b = q.side - S.pos.side, c = q.up - S.pos.up;
+    var d = Math.max(1e-9, Math.hypot(a, b, c));
+    function on(x) { return (a * x.along + b * x.side + c * x.up) / d; }
+    return { dist: d, up: c / d, ahead: on(S.axes.fwd), across: on(S.axes.right), over: on(S.axes.up) };
+  }
+
   /* The one thing to do something about, worst first. */
   function stateOf(S) {
-    var near = S.dist <= CLOSE_KM;
+    var near = S.dist <= CLOSE_KM, walled = S.way !== undefined;
     if (!S.slow && S.dist <= S.speed * LOOK_S) return 'fast';
-    if (near && S.under) return 'under';
+    if (S.way === null) return 'lost';
+    if (near && S.under && !walled) return 'under';
     /* Level first: which way a key pushes her depends on how she lies, and she
      * comes down a ring's well on her nose. A few degrees can wait until she
      * is close to the deck. */
     if (near && !S.level && (S.low < TRIM_KM || S.tilt > ROUGH_DEG)) return 'tilt';
-    if (S.over) return 'over';
+    /* Far out, her nose goes on the place where the way there is mostly down or
+     * up, as it is in a ring's well: ahead is the one way she keeps going with
+     * the key let go. And otherwise level. The flight assist takes off all her
+     * way but what is along her nose, so one that is 20 degrees down sinks as
+     * she comes, and from a kilometre and a half she went under the station
+     * (2026-12-27). */
+    if (!near && S.way !== null) {
+      var q = bound(S), on = q.ahead > Math.cos(ROUGH_DEG / DEG);
+      if (!on && Math.abs(q.up) > 0.7 && q.dist > CLOSE_KM) return 'aim';
+      if (!on && S.tilt > ROUGH_DEG) return 'tilt';
+    }
+    if (S.over && !walled) return 'over';
     if (near && !S.gear) return 'gear';
+    if (walled) return S.way.out ? 'out' : 'way';
     if (S.lands) return !S.inArea ? 'short' : S.slow && S.gear && S.level ? 'good' : S.above ? 'high' : 'fly';
     /* Over the outline, and not on her way down to it. */
     return S.inArea && S.above && !S.under ? 'high' : 'fly';
@@ -182,15 +209,15 @@
   var SAYS = {
     fast: ['TOO FAST: SLOW DOWN', BAD, 'cross'], over: ['GOING PAST IT', BAD, 'back'], gear: ['PUT THE GEAR DOWN', WARN, 'cross'],
     tilt: ['LEVEL HER OUT', WARN, 'cross'], under: ['TOO LOW: GO UP', BAD, 'up'], high: ['GO DOWN TO LAND', CYAN, 'down'],
-    short: ['COMING DOWN SHORT', WARN, 'to'], good: ['GOOD: KEEP COMING DOWN', GOOD, 'tick'], fly: ['FLY TO THE GREEN OUTLINE', CYAN, 'to']
+    short: ['COMING DOWN SHORT', WARN, 'to'], good: ['GOOD: KEEP COMING DOWN', GOOD, 'tick'], fly: ['FLY TO THE GREEN OUTLINE', CYAN, 'to'],
+    aim: ['TURN HER NOSE TO THE WAY IN', WARN, 'cross'],
+    way: ['FOLLOW THE ARROW IN', CYAN, 'to'], out: ['GET CLEAR OF THE STATION', WARN, 'to'], lost: ['THE STATION IS IN THE WAY', WARN, 'cross']
   };
 
   /* ---- WHICH KEY ----------------------------------------------------------
    * The push that puts right what the top line says, as the key that gives it
    * the way she is lying now: { keys: ['Shift', 'F'], does: 'down' }, or no
    * keys and what to do instead. `how` is what the reading cannot see:
-   *   sight    false with a wall between her and the outline: no key is named, since
-   *            the way in is round it
    *   orbital  the thrust keys are in the orbit's frame, where none of this holds
    *   assist   letting go stops her (flight assist); else she drifts on
    *   was      what this said last frame, so it does not flicker between two
@@ -200,22 +227,38 @@
   function advise(S, how) {
     how = how || {};
     var st = S.state, was = how.was || {};
+    /* Nothing of the way in to be seen from here. The autopilot goes round. */
+    if (st === 'lost') return { keys: ['T'], does: 'autopilot: it knows the way' };
     if (st === 'gear') return { keys: ['Shift', 'G'], does: 'gear down' };
+    if (st === 'aim') {
+      /* Behind her it is over the top, and either side will do. */
+      var at = bound(S), nod = Math.abs(at.over) >= Math.abs(at.across) || (was.turn === 'nod' && at.ahead < 0);
+      var ky = nod ? (at.over > 0 ? '\u2191' : '\u2193') : (at.across > 0 ? '\u2192' : '\u2190');
+      if (nod && was.turn === 'nod' && at.ahead < -0.7) ky = was.arrow;
+      return { keys: [ky], does: nod ? (ky === '\u2191' ? 'nose up' : 'nose down') : 'nose round', turn: nod ? 'nod' : 'round', arrow: ky };
+    }
     if (st === 'tilt') {
       /* The bigger of the two first, and on with it until it is the smaller
        * by a way. Nose down in a ring's well her roll means nothing yet. */
       var pi = Math.abs(S.pitch), ro = Math.abs(S.roll), p = pi > 60 || (was.turn === 'pitch' ? pi + 3 > ro : was.turn === 'roll' ? pi > ro + 3 : pi >= ro);
       var tap = (p ? pi : ro) < ROUGH_DEG ? 'tap: ' : '';
+      /* Upside down, on round the way she has started. */
+      var qe = ro > 150 && was.turn === 'roll' ? was.arrow : S.roll > 0 ? 'E' : 'Q';
       return p ? { keys: [S.pitch > 0 ? '\u2193' : '\u2191'], does: tap + (S.pitch > 0 ? 'nose down' : 'nose up'), turn: 'pitch' }
-               : { keys: [S.roll > 0 ? 'E' : 'Q'], does: tap + 'roll her level', turn: 'roll' };
+               : { keys: [qe], does: tap + 'roll her level', turn: 'roll', arrow: qe };
     }
     if (how.orbital) return { keys: ['/'], does: 'SHIP frame first: these keys fly the orbit' };
     var v = S.vel, want = null, slowing = false, flat = Math.max(S.flat, 1e-9), only = null;
     var over = st === 'high' || st === 'good' || (Math.abs(S.pos.along) <= S.area.hl * 0.8 && Math.abs(S.pos.side) <= S.area.hw * 0.8);
     if (st === 'fast') { want = { along: 0, side: 0, up: 0 }; slowing = true; }
     else if (st === 'under') want = { along: 0, side: 0, up: 0.003 };
+    else if (st === 'way' || st === 'out') {
+      var wa = S.way.along - S.pos.along, ws = S.way.side - S.pos.side, wu = S.way.up - S.pos.up, wd = Math.max(1e-6, Math.hypot(wa, ws, wu));
+      /* Through it and on, so never down to nothing. */
+      var wg = Math.min(CRUISE_KMS, 0.004 + Math.sqrt(0.6 * S.fine * wd));
+      want = { along: wa / wd * wg, side: ws / wd * wg, up: wu / wd * wg };
+    }
     else {
-      if (how.sight === false) return { keys: [], does: 'in through the open doors' };
       /* Down, once she is over the outline; until then to a place just above it. */
       var sink = Math.min(S.low > 0.15 ? CRUISE_KMS : SINK_KMS, 0.0015 + Math.sqrt(Math.max(0, S.low) * S.fine));
       if (over) want = { along: -S.pos.along * 0.1, side: -S.pos.side * 0.1, up: -sink };
@@ -327,12 +370,16 @@
 
     /* The state: its shape, then its word. A way to go is worked out from
      * where the marker is, so it is the way to push her. */
-    var to = seen(S, { along: S.pos.along - (S.state === 'fly' && !S.lands ? S.pos.along : S.end.along),
+    var goal = walledIn(S) ? S.way : S.state === 'fly' && !S.lands ? { along: 0, side: 0, up: S.pos.up - S.height } : null;
+    var climb = goal ? goal.up - S.pos.up : 0, kind = say[2];
+    var to = walledIn(S) ? seen(S, S.way) : seen(S, { along: S.pos.along - (S.state === 'fly' && !S.lands ? S.pos.along : S.end.along),
                        side: S.pos.side - (S.state === 'fly' && !S.lands ? S.pos.side : S.end.side) });
-    if (say[2] === 'tick') tick(ctx, 24, 38, tone);
-    else if (say[2] === 'cross') cross(ctx, 24, 38, tone);
-    else if (say[2] === 'down' || say[2] === 'up') {      // on to the deck, or up through it: the bar is the deck
-      var dn = say[2] === 'down';
+    /* A way in that is mostly up or down has no arrow on a view from above. */
+    if (goal && Math.abs(climb) > 2 * Math.hypot(to[0], to[1])) kind = climb < 0 ? 'down' : 'up';
+    if (kind === 'tick') tick(ctx, 24, 38, tone);
+    else if (kind === 'cross') cross(ctx, 24, 38, tone);
+    else if (kind === 'down' || kind === 'up') {      // on to the deck, or up through it: the bar is the deck
+      var dn = kind === 'down';
       ctx.strokeStyle = tone; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(15, dn ? 47 : 38); ctx.lineTo(33, dn ? 47 : 38); ctx.stroke();
       arrow(ctx, 24, dn ? 28 : 48, 0, dn ? 1 : -1, dn ? 17 : 20, tone, 2.5, 8);
     }
@@ -404,9 +451,9 @@
       if (bl * px > 16) arrow(ctx, ex + bx / bl * 9, ey - by / bl * 9, bx / bl, -by / bl, Math.min(34, bl * px - 9), BAD, 2.5, 9);
     }
     /* Off the plan altogether: which way it is. */
-    if (m < 1) {
-      var ux = c[0] / cd, uy = -c[1] / cd;
-      arrow(ctx, clamp(cx + ux * n, x + 34, x + n - 34) - ux * 12, clamp(cy + uy * n, y + 34, y + n - 34) - uy * 12, ux, uy, 28, AREA, 3, 11);
+    if (m < 1 || walledIn(S)) {
+      var g = walledIn(S) ? to : c, gd = Math.max(1e-6, Math.hypot(g[0], g[1])), ux = g[0] / gd, uy = -g[1] / gd;
+      arrow(ctx, clamp(cx + ux * n, x + 34, x + n - 34) - ux * 12, clamp(cy + uy * n, y + 34, y + n - 34) - uy * 12, ux, uy, 28, walledIn(S) ? CYAN : AREA, 3, 11);
     }
     ctx.restore();
     /* A length to read it by. */
@@ -501,7 +548,7 @@
     return true;
   }
 
-  var api = { read: read, advise: advise, SAYS: SAYS, draw: draw, drawMarker: drawMarker, size: size, at: at, K_MIN: K_MIN, worldAt: worldAt,
+  var api = { read: read, behind: behind, advise: advise, SAYS: SAYS, draw: draw, drawMarker: drawMarker, size: size, at: at, K_MIN: K_MIN, worldAt: worldAt,
               SHOW_KM: SHOW_KM, LOOK_S: LOOK_S, TOUCH_S: TOUCH_S, LEVEL_DEG: LEVEL_DEG, CLOSE_KM: CLOSE_KM, MARKER_KM: MARKER_KM };
   global.LandGuide = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

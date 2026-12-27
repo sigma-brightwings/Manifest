@@ -30,6 +30,7 @@ module.exports = function (H) {
         if (a) a.keys.forEach(function (k) {
           if (k === 'G') { H.key('G', { shiftKey: true }); return; }
           if (k === '/') { H.key('/'); return; }
+          if (k === 'T') { H.key('t'); return; }
           G.keys[NAME[k] || k.toLowerCase()] = true;
         });
         tap = a && /^tap/.test(a.does) ? 0.15 : 0;

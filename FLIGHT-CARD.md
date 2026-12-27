@@ -332,7 +332,8 @@ scale and a diamond (hollow, where you will be in five seconds; solid, where you
 down if you touch nothing), the bottom of your hull against the deck from the side and
 from behind, your height and your speed. Keep the diamond in the green box, slow down
 as you close and then come down: it says GOOD: KEEP COMING DOWN once a landing is on
-its way that would count and cost nothing. Facing any way will do. The speed,
+its way that would count and cost nothing. Facing any way will do. With part of the
+station between you and the outline it says FOLLOW THE ARROW IN, and leads you round. The speed,
 height and ladder on the glass read against the deck while it is up, and it stays up
 until she is down.
 
