@@ -838,6 +838,8 @@
    * and waiting for a role. */
   var HULL_ASSIGN = {
     courier: 'courier-m',
+    /* The escape pod was a row here for part of 2026-12-28 and is not one
+     * now: see HULL_ADRIFT, under this table, for why. */
     trade: 'trader-m',
     shuttle: 'shuttle-s',
     freighter: 'freighter-l',
@@ -921,6 +923,31 @@
     lance: 'fighter-s'
   };
 
+  /* DRAWN IN THE SKY, NEVER BERTHED (2026-12-28, shippod.js). The pod a
+   * lost ship of yours leaves is a ship in the sky, class `escape_pod`,
+   * and it needs a model or it is drawn as a pointed cone.
+   *
+   * It was first given a row in HULL_ASSIGN, and that was wrong for a
+   * reason that is not visible from the table: every key of HULL_ASSIGN
+   * is "the fleet" to the code that sizes a station's insides. The gear's
+   * standoff takes the tallest of them (generate.js fleetHalfHeight), the
+   * wait outside the doors the longest (sim.js doorClear), a transfer
+   * route the widest and tallest (sim.js fleetHalf), and the room over a
+   * pad the tallest again (padNeedKm, below). Every library model is
+   * scaled to the same 25 m, so the pod's stubby shape came out 16.7 m
+   * tall where the tallest hull that berths, the Lance, is 11.3 m. Berths
+   * moved at every station, and navyyard.test.js and interiors.test.js
+   * went red on a change that was about pods.
+   *
+   * A pod never berths, never rides a lift and never waits at a door. So
+   * it is cast here, in a table those measures do not read, and the
+   * lookups that DRAW a class (hullIdForSpec, shipMeshes, hullSpan,
+   * hullMuzzles) read both through castOf. */
+  var HULL_ADRIFT = {
+    escape_pod: 'escape_pod-s'
+  };
+  function castOf(kind) { return HULL_ASSIGN[kind] || HULL_ADRIFT[kind] || null; }
+
   /* A ship may carry its OWN size letter, and when it does it wins.
    *
    * Everywhere else a size is a fact about a class — `HULL_ASSIGN` names
@@ -933,7 +960,7 @@
    * the moment one ship's size is a fact about another there will be a
    * second. */
   function hullIdForSpec(spec) {
-    var base = HULL_ASSIGN[spec && (spec.cls || spec.kind)] || null;
+    var base = castOf(spec && (spec.cls || spec.kind));
     if (!base || !spec || !spec.sizeLetter) return base;
     var swapped = base.replace(/-(s|m|l)$/, '-' + spec.sizeLetter);
     return (global.HullLib && global.HullLib[swapped]) ? swapped : base;
@@ -957,7 +984,9 @@
    *       heavy hull needs a role before it needs an assignment.
    *   capital-*         unchanged: imported, and waiting.
    *   escape_pod-*      belongs with the debris work, not with a traffic
-   *       class. It is what is LEFT when a ship dies.
+   *       class. It is what is LEFT when a ship dies. CAST 2026-12-28
+   *       (HULL_ADRIFT.escape_pod, not HULL_ASSIGN): the pod of a ship of
+   *       yours that was lost. Still no traffic class flies it.
    *
    * ALL OF THIS IS DATA. Every assignment above is one Render.assignHull
    * call to undo, at runtime, and nothing else in the game needs to know —
@@ -978,7 +1007,13 @@
    * STILL WAITING: 'escape_pod-*'. It is not a ship anybody flies anywhere
    * — it is what is LEFT when a ship dies, so it belongs with the debris
    * work rather than with a traffic class, and assigning it to something
-   * that flies a timetable would be worse than leaving it unused. */
+   * that flies a timetable would be worse than leaving it unused.
+   *
+   * NO LONGER WAITING (2026-12-28). A ship of yours that is destroyed
+   * leaves one pod with her people in it (shippod.js), and that pod is
+   * drawn with this hull. The reasoning above held: nothing flies it on a
+   * timetable; it is what is left. It is cast in HULL_ADRIFT, not in the
+   * table above, so that no berth is sized for it. */
 
   var LIB_CACHE = {}, BARE_CACHE = {};
   /* A library hull as NPCs and the showroom see it: the bare hull with a
@@ -5031,7 +5066,7 @@
    * with no guns modelled — capitals and escape pods — and the caller falls
    * back to a derived offset rather than drawing from nowhere. */
   function hullMuzzles(kind) {
-    var id = HULL_ASSIGN[kind] || HULL_ASSIGN.courier;
+    var id = castOf(kind) || HULL_ASSIGN.courier;
     var m = global.HullLib && global.HullLib[id];
     if (!m || !m.muzzles) return [];
     return m.muzzles.map(function (p) {
@@ -5072,7 +5107,7 @@
   }
 
   function hullSpan(kind) {
-    var id = HULL_ASSIGN[kind] || HULL_ASSIGN.courier;
+    var id = castOf(kind) || HULL_ASSIGN.courier;
     var m = global.HullLib && global.HullLib[id];
     var sp = m && m.span;
     if (!sp) return { w: SHIP_LEN * 0.5, h: SHIP_LEN * 0.5, l: SHIP_LEN };
@@ -5448,6 +5483,11 @@
     for (var kind in HULL_ASSIGN) {
       var imported = libHull(HULL_ASSIGN[kind]);
       if (imported) SHIP_MESHES[kind] = imported;
+    }
+    /* And what is drawn but never berthed (HULL_ADRIFT, 2026-12-28). */
+    for (var adrift in HULL_ADRIFT) {
+      var adriftHull = libHull(HULL_ADRIFT[adrift]);
+      if (adriftHull) SHIP_MESHES[adrift] = adriftHull;
     }
     return SHIP_MESHES;
   }
@@ -25309,6 +25349,8 @@
     wingTravelOf: wingTravelOf, wingRigOf: wingRigOf, berthMesh: berthMesh, berthCraft: berthCraft, wingSolidMesh: wingSolidMesh, wingSpanShare: wingSpanShare,
     hullIds: hullIds, assignHull: assignHull,
     HULL_ASSIGN: HULL_ASSIGN,
+    HULL_ADRIFT: HULL_ADRIFT,
+    hullIdForSpec: hullIdForSpec,
     hullSpan: hullSpan,
     libPort: libPort, portIds: portIds, reloadPorts: reloadPorts,
     drawPortPortrait: drawPortPortrait, portPortraitMesh: portPortraitMesh,

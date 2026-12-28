@@ -368,6 +368,11 @@
     return 4 + (unit('rating|' + p.key) < 0.35 ? 1 : 0);
   }
 
+  /* The port you are docked at, by name, for where somebody joined. */
+  function dockName(G, sys) {
+    var id = G && G.ship && G.ship.docked, b = id && sys && sys.byId ? sys.byId[id] : null;
+    return b && b.name ? b.name : null;
+  }
   function recruit(G, sys, contact, mode, t, hooks) {
     var C = Cap(), Crew = global.Crew, Fleet = global.Fleet, Combat = global.Combat;
     function say(m, secs) { if (hooks && hooks.say) hooks.say(m, secs || 9); }
@@ -386,6 +391,10 @@
       var port = sys.byId ? sys.byId[route.to] : null;
       member = Crew.make(p.name, 'pilot', ratingFor(p), p.key);
       member.partner = true; member.wageMul = 0;
+      /* The day she threw in with you is on her (crew.js stamp,
+       * 2026-12-28): she is on the books of her own ship, not yours, and
+       * that ship can be lost on your wing like any other. */
+      if (Crew.stamp) Crew.stamp(member, t, dockName(G, sys));
       var rs = C.recordOf(G, 'self');
       rec = {
         id: 'fp-' + p.key.replace(/[^A-Za-z0-9]/g, '') + '-' + Math.round(t),
@@ -406,7 +415,10 @@
     } else {
       member = Crew.make(p.name, roleFor(p), ratingFor(p), p.key);
       member.wageMul = FRIEND_WAGE; member.friendOf = p.key;
-      (G.ship.crew = Crew.aboard(G.ship).slice()).push(member);
+      /* Through the one way onto a crew (crew.js join, 2026-12-28): this
+       * pushed her onto the list with no day on her. */
+      if (Crew.join) Crew.join(G, G.ship, member, dockName(G, sys), { t: t });
+      else (G.ship.crew = Crew.aboard(G.ship).slice()).push(member);
     }
     /* SHE LEAVES THE LANE. Either way her ship stops flying its old
      * timetable: as a partner it is in your fleet now, as crew her mate

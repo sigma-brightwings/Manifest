@@ -968,6 +968,27 @@ console.log('--- the hull library ---');
     if (!lib[R.HULL_ASSIGN[kind]]) { assignedOk = false; detail = kind; }
   }
   check('every assignment points at a real model', assignedOk, detail);
+  /* The pod of a lost ship of yours is a ship in the sky (2026-12-28,
+   * shippod.js), so its class is cast: an unassigned class is drawn as a
+   * pointed cone, which is what a pod would have been. */
+  check('the escape pod class is cast as the pod model',
+        R.HULL_ADRIFT && R.HULL_ADRIFT.escape_pod === 'escape_pod-s' && !!lib['escape_pod-s'] &&
+        R.shipMeshes().escape_pod === R.libHull('escape_pod-s') &&
+        R.hullIdForSpec({ cls: 'escape_pod', sizeLetter: 's' }) === 'escape_pod-s', R.HULL_ADRIFT && R.HULL_ADRIFT.escape_pod);
+  /* CORRECTED 2026-12-28, the same day. The pod was first cast in
+   * HULL_ASSIGN, and every key of that table is "the fleet" to the code
+   * that sizes a berth: the gear's standoff (generate.js fleetHalfHeight),
+   * the wait outside the doors (sim.js doorClear), the route's half-width
+   * and half-height (sim.js fleetHalf) and the room over a pad (padNeedKm).
+   * Every library model is scaled to the same 25 m, so the pod's shape came
+   * out 16.7 m tall against the Lance's 11.3 m, the tallest that berths.
+   * That moved berths at every station: navyyard.test.js and
+   * interiors.test.js went red. A pod never berths, so it is not in the
+   * table the berths are sized from. */
+  check('and is not one of the fleet the berths are sized for', !('escape_pod' in R.HULL_ASSIGN));
+  var tallest = 0, tallestKind = '';
+  Object.keys(R.HULL_ASSIGN).forEach(function (k) { var sp = R.hullSpan(k); if (sp.h > tallest) { tallest = sp.h; tallestKind = k; } });
+  check('so the tallest hull a berth is sized for is still the Lance', tallestKind === 'lance', tallestKind + ' ' + (tallest * 1000).toFixed(1) + ' m');
   check('the classes in service fly imported hulls',
         R.shipMeshes().courier.v.length > 500 &&
         R.shipMeshes().police.v.length > 500 &&

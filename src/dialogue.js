@@ -1005,7 +1005,7 @@
       var CrewM = global.Crew, P = ctx.person.forHire, s = ctx.G.ship;
       var cost = fee(ctx);
       s.credits -= cost;
-      CrewM.sign(ctx.G, P);
+      CrewM.sign(ctx.G, P, ctx.port && ctx.port.name);
       record(ctx.G, ctx.p.key, 'hired', ctx.t);
       ctx.state.hired = true;
       ctx.state.end = true;
@@ -1381,7 +1381,14 @@
     run: function (ctx) {
       var CrewM = global.Crew, s = ctx.G.ship, rec = poachRecord(ctx);
       s.credits -= poachFee(ctx);
-      (s.crew = (CrewM && CrewM.aboard ? CrewM.aboard(s) : (s.crew || [])).slice()).push(rec);
+      /* Through the one way onto a crew (crew.js join, 2026-12-28), so the
+       * day she joined is on her as it is on a hand from a hall: this
+       * pushed her straight onto the list and her line on the roll would
+       * have read "since before the ledger was kept". The port's name
+       * when you are at one; taken off another ship in open space she has
+       * the day and no place. */
+      if (CrewM && CrewM.join) CrewM.join(ctx.G, s, rec, ctx.port && ctx.port.name, { t: ctx.t });
+      else (s.crew = (s.crew || []).slice()).push(rec);
       record(ctx.G, ctx.p.key, 'hired', ctx.t);
       /* AND HER CAPTAIN FINDS OUT (2026-11-13). The hand asks you not to
        * tell her until they are off the ship, and you do not have to - she

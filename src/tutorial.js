@@ -38,6 +38,12 @@
  * port's clearance would be the captain being rude. main.js draws the
  * card from card() and routes its buttons to press().
  *
+ * AND THEN HANDS, AND A SECOND HULL (2026-12-28). Astra: "add crew hiring
+ * and fleet management to Capt. Halloway's tutorial mission." Once the
+ * Patience is yours he goes on: sign her pilot from her own deck, step back
+ * across and leave her crewed, tell her Follow me, lift with her on your
+ * wing, move her in the formation, and Hold. See HANDS in the lessons.
+ *
  * Saved with the career (save.js). A career saved before this existed
  * loads with no tutorial at all, which is right: nobody needs Halloway to
  * explain a ship they have been flying for a month.
@@ -277,6 +283,50 @@
     if (!c) return '';
     return (c.tonnes ? c.tonnes + ' t of ' + goodName(c.cid) + ' ' : '') + 'for ' + (c.toName || 'its port');
   }
+
+  /* ---- reading the fleet (2026-12-28) --------------------------------------
+   * For the cards after the handover. All of it is read off the book and
+   * the ships, by the same functions the Fleet tab and the yard use, so
+   * the card and the screen cannot disagree about who can helm what. */
+  var PATIENCE_BORN = CAPTAIN.hullId + '@halloway#0';
+  /* Yours to command: not a partner's ship, who flies with you but takes
+   * no order (wing.js canFollow's first question). */
+  function ownShips(G) { return (G.fleet || []).filter(function (r) { return r && !r.partner; }); }
+  function helmOf(ship) { var F = global.Fleet; return F && F.pilotOf && ship ? F.pilotOf(ship) : null; }
+  /* A ship of yours, not the one you are in, with somebody to fly her. */
+  function crewedShip(G) { return ownShips(G).filter(function (r) { return !!helmOf(r); })[0] || null; }
+  function wingOf(G) { return ownShips(G).filter(function (r) { return !!r.follow; })[0] || null; }
+  function liveWing(G) { return ownShips(G).filter(function (r) { return r.follow && r.follow.live; })[0] || null; }
+  function dockedAt(G, env) {
+    return G.ship.docked && env && env.sys && env.sys.byId ? env.sys.byId[G.ship.docked] || null : null;
+  }
+  /* Your other ship on a clamp at this port, to step across to. */
+  function otherHere(G, env) {
+    var F = global.Fleet;
+    if (!G.ship.docked || !F || !F.berthedWithYou) return null;
+    return ownShips(G).filter(function (r) { return F.berthedWithYou(G, r); })[0] || null;
+  }
+  /* The hands who came with the ship you are standing in, still to be
+   * signed here (crew.js offerAt). */
+  function offered(G, port, env) {
+    var C = global.Crew;
+    return C && C.offerAt && port ? C.offerAt(G, port, env.t) : [];
+  }
+  function pilotIn(list) { return (list || []).filter(function (p) { return p.role === 'pilot'; })[0] || null; }
+  /* Is the fleet console beside this seat (a small ship: F5's FLEET tab is
+   * the fleet desk, and an order is Enter twice) or in a fleet room (the
+   * tab as first built: Enter is Follow me)? main.js knows; asked through
+   * a function so that it is only worked out on the cards that name the
+   * keys. Under node with no screens, the desk. */
+  function atHand(env) { return !env || typeof env.deskAtHand !== 'function' ? true : !!env.deskAtHand(); }
+  /* The second-hull cards stand aside with one ship, and under a build
+   * with no wing.js, where there is no order to teach. */
+  function noFleet(G, tut) { return !!tut.oneShip || !global.Wing || !global.Fleet; }
+  /* Has a ship of yours been told to follow, at any time since he began?
+   * Kept every frame, whatever the card, because HOLD is passed by the
+   * following having ENDED, and a captain who never gave the order has
+   * not held anything. */
+  function watchWing(G, tut) { if (!tut.sawFollow && wingOf(G)) tut.sawFollow = true; }
 
   /* ---- the lessons --------------------------------------------------------
    * In order. Each one is:
@@ -736,15 +786,215 @@
          * (Crew.needsCrew), and the yard says so the moment you take her. */
         return (tut.delivered ? 'Paid, and on time. ' : '') + 'The ' + CAPTAIN.ship + ' is on the clamp beside you at ' +
           tut.givenAt + ', berth paid for a month. She pulls a little on a hard burn. Always has. Don\'t let ' +
-          'anybody at a yard tell you that\'s a fault. She wants a hand or two aboard: the CREW tab at any yard. ' +
-          'Take command on the FLEET tab. It\'s your name on the manifest now.';
+          'anybody at a yard tell you that\'s a fault. Step aboard her: F5, and on the yard\'s row of tabs, FLEET, ' +
+          'TAKE COMMAND. She wants hands, and I\'ll show you where they come from. It\'s your name on the manifest now.';
       },
       goal: function (G, tut) {
-        return tut.given ? 'F5 → FLEET → TAKE COMMAND  ·  or LATER'
+        return tut.given ? 'F5 → the yard\'s FLEET tab → ▶ TAKE COMMAND · keep  ·  or LATER'
              : G.startPending ? (G.ship.docked ? 'choose your ship  ·  Esc → Choose your ship'
                                                : 'Dock anywhere to choose your ship')
              : 'dock at any port';
       }
+    },
+
+    /* ---- HANDS AND A SECOND HULL (2026-12-28) ------------------------------
+     * Astra: "add crew hiring and fleet management to Capt. Halloway's
+     * tutorial mission." They come AFTER the handover because that is the
+     * first moment a career has what they are about: a ship that wants
+     * hands, and two hulls. Until now his last card said "the CREW tab at
+     * any yard" and "the FLEET tab" and left a new captain with a Tallyman
+     * that would not answer an order and no word as to why.
+     *
+     * THE SAME RULE AS EVERY LESSON ABOVE: nothing is scripted. A hand is
+     * signed at the real hall for the real fee, the step across the clamp
+     * is Combat.takeCommand, and Follow me and Hold are the Fleet tab's own
+     * orders (wing.js). Each is passed by reading the ships and the book,
+     * so a captain who does them in another order, or to another ship of
+     * theirs, has passed them all the same.
+     *
+     * WHY THE ORDER IS ABOARD, HIRE, STEP BACK. A hand signs on to the hull
+     * you are standing in (Crew.sign), and stays with that hull when you
+     * step off her (takeCommand, 'keep'). So the way to crew a ship you
+     * mean to leave on the clamp is to be aboard her when you hire. That is
+     * the one thing about a fleet nobody would guess, and it is what the
+     * three cards teach.
+     *
+     * A PILOT IS ALWAYS TO BE HAD. Measured over 30 openings (2026-12-28):
+     * a new career has 7,000 cr and a pilot's signing fee runs 735 to
+     * 2,009, so the money is there; but on a given day the hall at his
+     * station had no pilot in 7 of the 30, and at the home port in 5. A
+     * lesson that cannot be passed one time in four is not a lesson. So the
+     * Patience comes with her last two hands (give(), Crew.offerWith: an
+     * engineer and a pilot, as any working ship is sold), for the month he
+     * paid on the clamp, at that port. They want the usual fee.
+     *
+     * After the lessons have ended there is no END LESSONS (it has nothing
+     * left to end), so each of these cards carries SKIP STEP and LATER;
+     * LATER puts the card away for good, as it always did on HANDOVER. */
+    hands: {
+      done: function (G) { return !!helmOf(G.ship) || !!crewedShip(G); },
+      words: function (G, tut, env) {
+        var here = dockedAt(G, env), offer = offered(G, here, env), pil = pilotIn(offer);
+        var aboardHer = G.ship.bornId === PATIENCE_BORN;
+        return (aboardHer ? 'She\'s yours. ' : '') +
+          'A ship this size is too much for one pair of hands, and a ship you\'re not aboard goes nowhere without a pilot. ' +
+          'Hands sign on at a yard: F5, and CREW on the yard\'s row. A fee up front, then a wage for every day they\'re aboard, ' +
+          'working or not. They sign on to the ship you\'re standing in, so hire for her from her own deck. ' +
+          (pil ? pil.name + ' flew the ' + CAPTAIN.ship + ' for me and would stay on with her: the top of the list. '
+               : 'Take a pilot: a pilot can helm her when you\'re somewhere else. ');
+      },
+      goal: function () { return 'F5 → the yard\'s CREW tab → click a pilot to sign them'; },
+      progress: function (G, tut, env) {
+        var here = dockedAt(G, env);
+        if (!here) return 'dock at a port: the hall is in the yard';
+        var C = global.Crew, pil = pilotIn(offered(G, here, env));
+        if (!pil && C && C.forHire) {
+          pil = C.forHire(here, env.t).filter(function (p) { return p.role === 'pilot'; })
+                 .sort(function (a, b) { return C.signingFee(a) - C.signingFee(b); })[0] || null;
+        }
+        /* Doctrine 5: a hall with no pilot, or a purse that will not
+         * cover one, says so here and not by a row that will not click. */
+        if (!pil) return 'no pilot in ' + here.name + '\'s hall today  ·  another port, or SKIP STEP';
+        var fee = C.signingFee(pil);
+        return pil.name + ', pilot: ' + cr(fee) + ' to sign, ' + C.dailyWage(pil) + ' cr a day' +
+               (G.ship.credits < fee ? '  ·  you have ' + cr(G.ship.credits) : '');
+      }
+    },
+
+    second: {
+      /* ONE SHIP IS NOT A FLEET. A captain who traded the Talon in for her,
+       * or sold her, has nothing to step back to; the rest of these cards
+       * are about a second hull and stand aside. He says so at the end. */
+      skipIf: function (G, tut) {
+        if (ownShips(G).length) { tut.oneShip = false; return false; }
+        tut.oneShip = true; return true;
+      },
+      done: function (G) { return !!crewedShip(G); },
+      words: function (G, tut, env) {
+        var other = otherHere(G, env), pil = helmOf(G.ship);
+        if (!pil) return 'Nobody aboard can helm her yet. Sign a pilot first, from the deck of the ship you mean to leave behind.';
+        return pil.name + '\'s aboard, and stays with this ship, not with you. Now step back across' +
+          (other ? ' to the ' + other.name : '') + ': the yard\'s FLEET tab, TAKE COMMAND, and keep this one. ' +
+          'She stays on the clamp, crewed, and still yours. A crewed ship on a clamp is a ship you can give orders to. ' +
+          'An empty one is a berth bill.';
+      },
+      goal: function (G, tut, env) {
+        var other = otherHere(G, env);
+        return 'F5 → the yard\'s FLEET tab → ▶ TAKE COMMAND · keep' + (other ? '  (the ' + other.name + ')' : '');
+      },
+      progress: function (G, tut, env) {
+        if (!helmOf(G.ship)) return 'no pilot aboard this ship';
+        if (!G.ship.docked) return 'dock where your other ship is berthed';
+        if (otherHere(G, env)) return 'your other ship is on the next clamp';
+        var away = ownShips(G)[0];
+        return away ? 'the ' + away.name + ' is at ' + (away.portName || 'another port') + ': step across there' : null;
+      }
+    },
+
+    follow: {
+      skipIf: noFleet,
+      done: function (G, tut) { return !!tut.sawFollow; },
+      words: function (G, tut, env) {
+        var rec = crewedShip(G), name = rec ? 'the ' + rec.name : 'her';
+        /* TWO TABS ARE CALLED FLEET. The yard's is where you buy, sell and
+         * step across; the ship's own, on the top row, is every ship you
+         * own and what she is doing. He has just sent you to the first, so
+         * he says which this is. */
+        return 'Now the orders. F5 again, but the ship\'s own FLEET tab this time: the top row, and Tab steps along it. ' +
+          'Every ship you own is on it, with where she is and what she\'s doing. Pick ' + name + ' and tell her Follow me. ' +
+          'If she can\'t, the tab says why before you ask: nobody to helm her, berthing owed, too far off.';
+      },
+      goal: function (G, tut, env) {
+        return 'F5 → Tab to FLEET → ↑↓ to her → ' +
+          (atHand(env) ? 'Enter for her orders, Enter again on FOLLOW ME' : 'Enter: Follow me');
+      },
+      progress: function (G, tut, env) {
+        var W = global.Wing, rec = crewedShip(G) || ownShips(G)[0];
+        if (!rec) return null;
+        var can = W.canFollow(G, rec, env.sys, env.t);
+        return can.ok ? 'the ' + rec.name + ' can follow you' : 'the ' + rec.name + ' cannot follow: ' + can.why;
+      }
+    },
+
+    wing: {
+      skipIf: noFleet,
+      /* Flying beside you, and you clear of the walls: the next card has
+       * you looking at a list, and that is not for inside a bay (see
+       * UNDOCK above, and the ship it cost). */
+      done: function (G, tut, env) { return !!liveWing(G) && free(G) && !insideHull(G, env); },
+      words: function (G) {
+        var rec = wingOf(G), name = rec ? 'The ' + rec.name : 'She';
+        if (!rec) return 'Nobody is following you now. Follow me again, from the same tab, and then we\'ll lift.';
+        return name + ' lifts when you do. U, and straight out through the doors. She comes out of the port behind you ' +
+          'and flies round to her place: astern, a couple of kilometres off. She\'s a real ship on her own engines. ' +
+          'Burn harder than she can and she falls behind, and works back when you ease off. ' +
+          'Dock, and she berths with you; jump, and for now she waits where she is.';
+      },
+      goal: function (G) { return G.ship.docked ? 'U to undock  ·  fly clear of the port' : 'fly clear of the port  ·  she takes her place'; },
+      progress: function (G, tut, env) {
+        var W = global.Wing, rec = wingOf(G);
+        if (!rec) return 'no ship is following you';
+        if (!rec.follow.live) return 'on her clamp, ready to lift with you';
+        var spec = W.specOf(env.sys, rec), d = spec ? W.outOfPlaceKm(G, spec) : null;
+        return 'on your wing' + (d === null || !isFinite(d) ? '' : '  ·  ' + d.toFixed(1) + ' km out of her place');
+      }
+    },
+
+    formation: {
+      skipIf: noFleet,
+      enter: function (G, tut) { var f = global.Wing.formation(G); tut.form0 = { id: f.id, keepKm: f.keepKm }; },
+      done: function (G, tut) {
+        var f = global.Wing.formation(G);
+        if (!tut.form0) { LESSONS.formation.enter(G, tut); return false; }
+        return f.id !== tut.form0.id || Math.abs(f.keepKm - tut.form0.keepKm) > 1e-9;
+      },
+      words: function () {
+        return 'Where she sits is yours to say. The same tab has the formations: astern, abeam on either side, above, echelon. ' +
+          'And the keep-off, which is how far away she stays. The tab shows the least that\'s safe for the hulls you have; ' +
+          'that\'s the room a slipspace aperture needs, so don\'t wish it smaller. Change one or the other.';
+      },
+      goal: function (G, tut, env) {
+        return atHand(env) ? 'F5 → FLEET → Enter on her → a FORMATION row, or KEEP OFF WIDER  ·  or Shift+↑/↓'
+                           : 'F5 → FLEET → ← → formation  ·  Shift+↑/↓ keep-off';
+      },
+      progress: function (G) {
+        var W = global.Wing, f = W.formation(G), row = null;
+        W.FORMATIONS.forEach(function (x) { if (x.id === f.id) row = x; });
+        return (row ? row.name : f.id) + ', ' + f.keepKm.toFixed(1) + ' km off';
+      }
+    },
+
+    hold: {
+      skipIf: noFleet,
+      done: function (G, tut) { return !!tut.sawFollow && !wingOf(G); },
+      words: function (G) {
+        var rec = wingOf(G), name = rec ? 'the ' + rec.name : 'her';
+        return 'And the order that ends it: Hold. Backspace, on that tab, with ' + name + ' picked. Flying, she takes station ' +
+          'off the nearest body and waits for you there; on a clamp she just stays. From there the same tab sends her ' +
+          'to a port, or puts her to work if she\'s fitted for it.';
+      },
+      goal: function () { return 'F5 → FLEET → ↑↓ to her → Backspace: Hold'; },
+      progress: function (G) {
+        var rec = wingOf(G);
+        return rec ? 'the ' + rec.name + (rec.follow.live ? ' is on your wing' : ' is following, on her clamp') : null;
+      }
+    },
+
+    /* HIS LAST WORDS, AGAIN, and about money, because that is what a second
+     * hull is: the berth by the week and the wages by the day are charged
+     * whether she moves or not, and nothing on the cards above says so. */
+    muster: {
+      talk: true, close: true,
+      words: function (G, tut) {
+        if (tut.oneShip) {
+          return 'One ship, so there\'s no fleet to teach you on. When you\'ve a second hull: hire her pilot from her own deck, ' +
+            'step back across, and the ship\'s FLEET tab gives her orders. Fly safe, Captain.';
+        }
+        return 'That\'s a fleet: hands, a second hull, and orders she\'ll answer. Mind what it costs. A ship on a clamp pays ' +
+          'berth by the week, and her people draw wages every day, moving or not. I\'ve paid the ' + CAPTAIN.ship +
+          '\'s clamp for the month; after that she earns her keep or she eats yours. Fly safe, Captain.';
+      },
+      goal: function () { return 'CLOSE  ·  the lessons are over'; }
     }
   };
 
@@ -752,14 +1002,19 @@
    * saved with the old order sitting on HANDOVER is walked into
    * endLessons by update(), so it gets the picker before the ship. */
   var ORDER = ['hello', 'buy', 'launch', 'climb', 'lock', 'autodock', 'sell',
-               'contract', 'undock', 'attitude', 'burn', 'landing', 'deliver', 'farewell', 'handover'];
+               'contract', 'undock', 'attitude', 'burn', 'landing', 'deliver', 'farewell', 'handover',
+               /* after the handover, and after the lessons have "ended"
+                * (endLessons): hands and a second hull, 2026-12-28 */
+               'hands', 'second', 'follow', 'wing', 'formation', 'hold', 'muster'];
   var LAST_LESSON = 'farewell';
 
   /* What a skipped lesson was, for the next card's first words. */
   var SKIPPED_WORDS = {
     buy: 'the buying', launch: 'the launch', climb: 'the climb', lock: 'the lock',
     autodock: 'the docking', sell: 'the selling', contract: 'the contract', undock: 'the undock',
-    attitude: 'the turn', burn: 'the burn', landing: 'the landing', deliver: 'the delivery'
+    attitude: 'the turn', burn: 'the burn', landing: 'the landing', deliver: 'the delivery',
+    hands: 'the hiring', second: 'the step across', follow: 'the order', wing: 'the lift',
+    formation: 'the formation', hold: 'the hold'
   };
 
   function burnTarget(tut) {
@@ -796,6 +1051,23 @@
     rec.starName = G.here ? G.here.name : null;
     rec.berthTo = rec.wagesTo = t + BERTH_DAYS * DAY;
     F.add(G, rec);
+    /* HER LAST TWO HANDS (2026-12-28): his engineer and his pilot, who
+     * would sooner stay with her. The hiring lesson needs a pilot to be
+     * had and the hall has none one day in four (measured: see HANDS), so
+     * she is given as any working ship is sold (crew.js offerWith), from
+     * its own forked stream, keyed by the career's seed: the same two in
+     * the same galaxy. For the month he paid on her clamp, not the usual
+     * two days: he is not a yard clearing its books. An offer already
+     * standing (the ship picker's, for the hull you chose) is left alone. */
+    var Cw = global.Crew;
+    if (Cw && Cw.offerWith && !G.crewOffer) {
+      var hers = Cw.offerWith(h.id, port, (G.seed || '') + '|halloway', t);
+      if (hers) {
+        hers.until = t + BERTH_DAYS * DAY;
+        hers.people.forEach(function (p) { p.why = 'flew the ' + CAPTAIN.ship + ' with Captain ' + CAPTAIN.name.split(' ')[1]; });
+        G.crewOffer = hers;
+      }
+    }
     tut.given = true;
     tut.recId = rec.id;
     tut.givenAt = port.name;
@@ -867,6 +1139,7 @@
      * given already, handover reads that and passes as it always did. */
     if (tut.step === 'handover' && !tut.ended) endLessons(G, tut, false);
     watchLanding(G, env, tut);
+    watchWing(G, tut);
     for (var guard = 0; guard < ORDER.length + 2; guard++) {
       var L = LESSONS[tut.step];
       if (!L) { finish(G, tut); return; }
@@ -920,6 +1193,8 @@
      * says so, and the end of the lessons counts them. NEXT on a talk card
      * is not a skip: he was only talking. */
     if (id === 'next' || id === 'skip') {
+      /* A closing card has CLOSE and nothing else that moves on. */
+      if (L && L.close) return;
       var was = tut.step;
       var task = L && !L.talk && was !== 'handover';
       advance(G, tut, env);
@@ -927,7 +1202,12 @@
       if (task) (tut.skippedSteps = tut.skippedSteps || []).push(was);
       return;
     }
-    if (id === 'later') { advance(G, tut, env); return; }
+    /* LATER PUTS THE CARD AWAY (2026-12-28). It was advance(), which from
+     * HANDOVER, then the last card, came to the same thing. With cards
+     * after it, "later" has to go on meaning what it says on the button:
+     * not now, and he does not ask again. Only after the lessons have
+     * ended, which is the only time the button is drawn. */
+    if (id === 'later') { if (tut.ended) finish(G, tut); return; }
     if (id === 'end') {
       var now = env && env.now;
       if (tut.endArmedAt !== null && tut.endArmedAt !== undefined &&
@@ -950,10 +1230,15 @@
     if (!L) return null;
     var n = ORDER.indexOf(tut.step);
     var buttons = [];
-    if (tut.step === 'farewell') buttons.push({ id: 'close', label: 'CLOSE' });
+    if (tut.step === 'farewell' || L.close) buttons.push({ id: 'close', label: 'CLOSE' });
     else if (L.talk) buttons.push({ id: 'next', label: 'NEXT' });
     else if (tut.step === 'handover') { if (tut.given) buttons.push({ id: 'later', label: 'LATER' }); }
-    else buttons.push({ id: 'skip', label: 'SKIP STEP' });
+    else {
+      buttons.push({ id: 'skip', label: 'SKIP STEP' });
+      /* After the lessons have ended END LESSONS is gone, so the cards
+       * that come after HANDOVER keep its way out. */
+      if (tut.ended) buttons.push({ id: 'later', label: 'LATER' });
+    }
     buttons.push({ id: 'hide', label: 'HIDE' });
     /* Not on his goodbye, and not after it: once the lessons have ended
      * there is nothing left for END LESSONS to end. */

@@ -40,6 +40,230 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-28, Captain Halloway teaches hands and a second hull)
+
+His lessons ended by handing you the Patience and pointing at two tabs.
+A new captain was left with a Tallyman that would take no order and no
+word as to why. He now goes on, after she is yours, through seven more
+cards:
+
+- **Hands.** Sign her pilot at the yard's CREW tab, from her own deck: a
+  hand signs on to the ship you are standing in. The card shows the fee
+  and the daily wage, and says so when the purse will not cover it or the
+  hall has no pilot today.
+- **The step across.** TAKE COMMAND of your other ship and keep this one.
+  Her pilot stays with her, and a crewed ship on a clamp is one you can
+  give orders to.
+- **Follow me**, from the ship's own FLEET tab. The card names the keys for
+  the seat you are in (a small ship's tab is the fleet desk, where the
+  order is Enter twice) and, when she cannot follow, gives the tab's own
+  reason.
+- **The lift.** Undock, and she comes out behind you and takes her place.
+- **Formation and keep-off**, **Hold**, and a last card about what a
+  second hull costs: berth by the week, wages by the day.
+
+Nothing is scripted. Each card is passed by reading the ships and the
+book, so the orders given to another ship of yours, or in another order,
+pass them all the same. A captain who traded the Talon in has one ship,
+and the second-hull cards stand aside with a word on what to do later.
+Every card has SKIP STEP and LATER; LATER puts him away for good.
+
+- **The Patience comes with her last two hands**, an engineer and a pilot,
+  to be signed at the usual fee from her deck at that port, for the month
+  he paid on her clamp. Measured over 30 openings: a new career can afford
+  a pilot every time (7,000 cr against 735 to 2,009), but the hall had
+  none on the day in about one opening in four. They are drawn in their
+  own stream from the career's seed, so nothing else in a galaxy moves.
+- **Fixed in passing:** the hall said such hands would wait "two days"
+  in words whatever the offer said. It now reads the offer.
+- **The wing's orders were checked** on the way, as a new captain meets
+  them and through the keys: Follow me from the desk, the lift, her place
+  astern, a formation and a keep-off she then flies to, Hold, Follow me
+  again from the orbit she held in, and the berth she takes when you dock.
+  Nothing was found wrong with them.
+- **Tests:** `test/tutorialfleet.test.js`, new: a new career played from
+  the end of his lessons to his last card with keys and clicks.
+  `test/tutorial.test.js` holds each card's rule.
+- **Looked at** in a browser at 1280 x 800, in a Talon (the fleet desk)
+  and from the seat of a ship with a fleet room, where the tab is the
+  direct one: the card's keys are the ones the tab prints beside her, and
+  each does what the card says.
+- **Saves:** unaffected, and the version is still 6. A career whose card
+  was already closed stays closed. One still sitting on the handover card
+  goes on to the new ones when the Patience is taken, and her two hands
+  are offered only to careers she is handed to from now on.
+
+### Fixed (2026-12-28, the star chart after loading a save)
+
+After loading a save, F6 with a star you had already visited chosen drew
+half a chart: the panel stopped at SURVEYED, with no rows under it and
+nothing after them. The log showed `Cannot read properties of undefined
+(reading 'bodies')` every frame it was open on such a star.
+
+- **Why.** The SURVEYED panel took a visited star to be one whose system was
+  still in memory. A visit puts it there, but a save does not carry it: a
+  load builds the system you are in and the home system, and remembers only
+  *that* you have been to the others. The star you started from always
+  worked, which is why this went unseen since 2026-10-10.
+- **Now** the chart builds a visited system the first time it is asked for
+  one, through the same code a visit uses, and keeps it. It is the same
+  system: the same seed, the stations you founded there, the ports dug
+  since. The first look at such a star after a load takes one system's
+  worth of generating; after that it is free.
+- **Tests:** `test/chartafterload.test.js`, new: two jumps through the keys,
+  a save, a load done the way the menu does it, then F6 on the star between.
+  One jump is not enough to show it, as the home star is always built.
+- **Saves:** unaffected. Nothing is added to a save and the version is
+  still 6.
+
+### Added (2026-12-28, Follow me: a ship on your wing fights beside you)
+
+The second of the five stages of Follow me
+(`docs/superpowers/specs/2026-12-23-fleet-follow-me-design.md`, section 8).
+A ship on your wing was a ship nothing could touch and that touched
+nothing. Now she fights, and she can be lost.
+
+- **She fires what is fitted to her.** Every gun on her fit fires with its
+  own damage, rate and reach, aimed by her crew's gunnery, at the ship that
+  last hit you; failing that, at the hostile ship you have locked and hit.
+  Mining lasers are not weapons. She fires from her place in the formation
+  whenever her target is inside a gun's reach: she does not leave her slot
+  to chase it.
+- **The tab says what she is doing, and why.** On the Fleet tab, at the
+  desk and on her own bridge (F4, Raise the bridge), in place of
+  "following": "fighting the Scrag"; "standing clear: out-gunned by the
+  Scrag", "standing clear: she carries no weapon", "standing clear: 2
+  passengers aboard", "standing clear: hull at 38 %"; or "holding fire: the
+  Vigil is the law, and you have not fired on it". Each change is said once
+  on comms too. A ship standing clear opens to 25 km from the fight and
+  holds there, and comes back to her slot when it is over ("Kestrel
+  rejoins").
+- **When she fights.** When her guns are even with the attacker's or
+  better, by the same comparison the target panel makes for yours. As the
+  game's ships are armed today, a follower with even one weapon is never
+  out-gunned by that measure.
+- **What she will not do.** Start a fight. Fire on the law before you have:
+  a police cutter or a naval ship is one she holds fire on until your own
+  shot has hit that ship, and your shot at one is her leave for that one
+  only. Fight with passengers aboard. Carry on under 40 % of her hull: she
+  breaks off and stands clear.
+- **What she does is yours.** A ship she destroys is in your journal in her
+  name ("Kestrel destroyed the pirate Scrag"), and the mark against pirates
+  and the standing a kill earns are yours. So is a crime: her hit on the
+  law is your assault. Nothing is booked twice.
+- **How her fights usually end.** A hull's drive fails before the hull
+  does, so most ships she beats are left dead in space with their drive
+  out, not destroyed ("Kestrel has knocked out the Cutpurse's drive"). A
+  beaten ship keeps its guns, and they are on you.
+- **She can be hurt.** A ship she has hit shoots back at her while she is
+  inside its guns' reach, and at you again once she is out of it or you
+  have hit it since. A ship that has not fired is not fired on. Her shield
+  is the shield generator on her fit, and none if she has none. Your own
+  weapons still cannot touch her. She berths with the hull and shield the
+  fight left her.
+- **She can be lost.** "Kestrel is lost, destroyed by the Black Wake". The
+  ship, her cargo and her fit are gone, and she is off your fleet. Freight
+  she was carrying is owed by you, as it is when your own hull is lost.
+  Everyone aboard takes to one pod, which calls once with their names:
+  "Kestrel's pod is away: Ines Okafor and Tam Reyes. Beacon lit."
+- **Saving her people.** Coast up to the pod with your engine cold and they
+  are taken aboard: her crew are your crew again, and her passengers ride
+  with you while you have seats for them. Left alone, a tender comes out
+  from the nearest port with a hiring hall and lands them there: the crew
+  are paid to that day and wait on that port's hiring list, and the
+  passengers' passage ends with no fee and no penalty. A tender is not
+  quick: hours from near a port, a fortnight from five astronomical units
+  out. At a star with no such port no tender comes, and the pod says so.
+- **The pod can be fired on.** A ship that came to kill (a naval hunter, a
+  Syndicate enforcer, a force that fires on you on sight) may turn on the
+  pod; a pirate never does. It takes ten seconds to come about. Hit it in
+  that time, or after, and it breaks off from the pod and comes for you. If
+  it fires, the pod's last call comes over the radio: "Kestrel's pod: the
+  Grey Tide is firing on us. 2 souls aboard."
+- **The roll.** If the pod is destroyed, everyone in it is killed. It is
+  not held against you: no crime, no standing lost, nothing against your
+  name with crews, and a passage aboard ends without its penalty. The
+  journal names each of them, with how long they had served, and the Fleet
+  tab keeps THE LOST: each name, their ship, and the ship that did it. That
+  ship is marked on F4 when you meet it again.
+- A fight ends with no shot when you dock, go to cruise or jump: she stops
+  firing and the tab goes back to what she is doing. A loaded game starts
+  with no fight, and a pod that was being hunted when you saved is left
+  alone by a hunter who is no longer there.
+
+Found by flying it, and fixed: a ship whose drive she had knocked out went
+on shooting at her after her fight with it was over, and destroyed a whole
+Talon in five seconds while she flew in formation and said nothing. A
+beaten ship's guns go back to you (`WingFight.aimAt`).
+
+Found by a review of the finished stage, and fixed (2026-12-28):
+
+- **She has her own attacker as well as yours.** Her fight was the ship
+  that last hit you and nothing else. A ship she had hit kept shooting at
+  her after the one that hit you was dead, and a ship's wingmate that
+  came to cover it shot at her without ever touching you; she sat in her
+  slot, fired nothing and was lost with your hull untouched. Now a ship
+  that last hit her, or that is aiming at her and has fired on her, is her
+  fight: she answers it with her guns, breaks off from it under 40 % of
+  her hull, and still will not fire on the law before you have.
+- **A fight is kept while its attacker is at it.** With two ships hitting
+  you in turn she changed fights on every hit and said "stands clear: 4
+  passengers aboard" about once a second. She stays with the one she is
+  fighting until it drops out, and says a thing once.
+- **A fight has a reach.** A ship standing clear followed her attacker
+  wherever it went: 1,000 km from you after six minutes behind a pirate
+  that ran. A ship is her fight only within 25 km of you, or within the
+  longest gun's 20 km of her, and one that has broken off only while a gun
+  still reaches. When the attacker is gone past that she rejoins.
+- **Fighting with every gun out of reach says so**: "fighting the Scrag:
+  out of reach of her guns, 23 km", on the tab, in her report and once on
+  comms. It used to read "fighting the Scrag" while she fired nothing.
+- **A beaten ship does not answer her, by either route.** The fix above
+  covered a ship hostile to you; one that was not (a merchantman she had
+  hit) went on firing at her with its drive out.
+- **The pod leaves the ship as the ship was moving.** A ship lost on a
+  path that was not an orbit she could keep (escaping, or diving under
+  the floor) left a pod on a round orbit instead, thrown off her at up to
+  26 km/s. It keeps her position and velocity on any path, coasts that
+  path for up to twelve hours, and is then settled on an orbit.
+- **Nobody is paid twice for a day in the pod.** Crew you took out of a
+  pod were paid to the loss and then again from your last desk: 5,300 cr
+  where 3,300 was fair. The pickup squares them with your own crew's pay
+  and says what came back or what was owed.
+- **A passage in a pod is still taken.** It could be signed a second time
+  at a board. And its deadline waits while its people sit in the pod:
+  rescued passengers whose day had passed used to walk off at once, at a
+  cost in standing that leaving them for the tender never had.
+- **Her hands down at an outpost are not forgotten.** They were on no
+  books once she was lost. They are paid with her crew and come onto your
+  ship's books, still at their outpost, and you are told.
+- **Everyone who joins has their day in the ledger.** A hand poached in
+  conversation, or a friend who joins on a favour, as crew or flying her
+  own ship with you, had none, and the roll of the lost would have said
+  "aboard since before the ledger was kept" of somebody a week aboard.
+- **A damaged save does not stop the game.** A pod, a landed hand, the
+  roll of the lost or a shot count that cannot be read is mended or
+  dropped when the save is loaded. A very long roll no longer slows the
+  Fleet tab: it wraps the lines it draws and no others.
+
+- **Found by the berths tests the same day, before this went anywhere:**
+  the pod's model was first cast in the table of hulls that berths are
+  sized for. Every model is scaled to the same 25 m, so the pod's stubby
+  shape counted as a 16.7 m tall ship, taller than the Lance at 11.3 m,
+  and berths moved at every station. The pod never berths, so its model
+  now sits in a table of its own (`HULL_ADRIFT` in render.js) that the
+  berth, door, lift-route and pad measures do not read. Stations are as
+  they were.
+
+Not here yet: missiles, hers or anyone's at her, and her racks counted in
+the comparison (the next stage); telling her to attack your target; her
+fighting when you are not there.
+
+**Saves:** older careers load unchanged, and the save version is still 6.
+Three lists are new and additive: the pods of ships lost, the people a
+tender has landed, and the roll of the lost. A save made by this build
+opens in the build before it with those lists ignored.
+
 ### Fixed (2026-12-28, the way in through a station's doors)
 
 Ships coming in to dock passed through station geometry between the two sets
