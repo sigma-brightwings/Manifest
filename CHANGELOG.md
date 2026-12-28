@@ -61,6 +61,75 @@ before they update.
 - **Tests:** `test/scanwhy.test.js` is new; `test/gpucheck.test.js` covers Linux.
 - **Saves:** unaffected.
 
+### Added (2026-12-27, Halloway teaches the landing, and a plainer landing guide)
+
+The landing guide was hard to make sense of the first time, and nobody
+explained it. Now it says which keys to press, and Captain Halloway has a new
+pilot land on it in the opening lessons.
+
+- **A landing lesson,** after the burn and before the delivery. The autopilot
+  flies the approach as before; when the station says it has the ship, he has
+  the player press `T` and put her down by hand. Once she is theirs he explains
+  the guide while it is on the glass. It is done at the contract's own station,
+  so the landing is also the delivery; for a contract to a ground port, which
+  has no landing guide, or to another star, it is done at the first station he
+  sent them to. It passes on a landing by hand and nothing else, whenever that
+  was. Docked by the autopilot, he says so and how to go round again, and SKIP
+  STEP goes past it like any other lesson.
+- **The landing guide names the keys.** Under the line that says what to do are
+  the keys that do it, as key caps, and they change as she moves: hold them until
+  they do. It knows the SHIP and ORBITAL frames, asks for the fine burn, says when
+  to let go, and when the way in is through the doors.
+- **Its words are plainer.** GOING PAST IT was OVERSHOOT, LEVEL HER OUT was NOT
+  LEVEL, TOO LOW: GO UP was UNDER THE DECK, PUT THE GEAR DOWN was GEAR UP,
+  COMING DOWN SHORT was SHORT, FLY TO THE GREEN OUTLINE was FLY TO THE MARK, and
+  GOOD: KEEP COMING DOWN was ON THE MARK. A legend under the picture says which
+  shape is the ship, which is where she is going, and which is where to land.
+- **It no longer asks for the nose to be turned.** The clamps take a ship facing
+  any way, so that was work for nothing. Nor does it ask for a few degrees of
+  level while she is still high up.
+- **It leads the way in from anywhere it is up.** With a wall between the ship
+  and the outline it says FOLLOW THE ARROW IN and points along the port's own way
+  in, one stretch that can be seen at a time, with room for her hull. In among the
+  girders it says GET CLEAR OF THE STATION and leads her out first. Where the
+  whole station is in the way it offers `T`, for the autopilot.
+
+### Fixed (2026-12-27, the fine burn with the flight assist on)
+
+- **With flight assist on, as it is from the start, a fine burn down, up or
+  across did nothing near a station.** The assist took the player's own push for
+  drift and held the ship at 0.08 m/s. It leaves that direction alone while the
+  key is held now, and stops the drift when it is let go. By the landing guide it
+  holds her still over the deck, which turns with the station, and not against the
+  station's middle.
+- **A ship taken over far out with her nose well down is told to level.** The
+  guide asked for that only inside 300 m. The flight assist takes off all her way
+  but what is along her nose, so she sank as she went ahead, passed under the
+  station, and was then given no key at all. A rough tilt is called out at any
+  distance now, and there is always a key. Down a ring's well, where she flies
+  on her nose, it asks for the nose on the way in instead.
+
+### Fixed (2026-12-27, touching a station, and the autopilot among the girders)
+
+- **Touching a station's wall no longer throws the ship.** She was put back where
+  the wall had been in space, and a station goes half a kilometre in a frame: a
+  ship that drifted into one at 5 m/s could find herself 600 m away, or through
+  it. She stops at the wall and slides along it.
+- **The autopilot finds a clear way out of a station's structure.** Called from in
+  among the girders of a big yard it flew straight out through whatever was there,
+  and could lose the ship at 165 m/s. It takes the nearest clear line out, goes
+  round where there is none, and is slow about it where it can find neither.
+- **Tests:** `test/walltouch.test.js` drifts a ship into a station from all round
+  at three frame rates, and calls the autopilot from in among a yard's girders.
+  `test/landkeys.test.js` lands ships at five kinds of station on the
+  keys the guide shows and nothing else, with slow hands, and from bad starts a
+  kilometre and a half out: tilted, spun, upside down, drifting, gear up, without
+  the flight assist, and from the far side; `test/landlesson.test.js`
+  flies the lesson in the whole game, with it skipped, left to the autopilot, saved
+  half-way, done early, and with contracts to a ground port and another star.
+- **Saves:** unaffected. A career saved in the middle of the lessons carries on
+  where it was; one that is already past the burn is not sent back.
+
 ### Added (2026-12-26, the launcher: the version, and which graphics card)
 
 Astra asked for the developer's launcher to show the game's version and to have
