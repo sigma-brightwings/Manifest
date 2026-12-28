@@ -1369,12 +1369,23 @@
     fillStars(G, G.sys);
     return !rec.star;
   }
+  /* Where a ship of yours is, in words: the call list, the head of her
+   * thread and the head of her letters say the same thing. */
+  function shipWhere(G, rec) {
+    var F = Flt(), at = rec.portName || 'her berth';
+    if (rec.order) at = F && F.onStation && F.onStation(rec) ? 'on station ' + rec.order.meet.name : 'under way for ' + rec.order.toName;
+    else if (rec.work) at = 'working ' + rec.work.siteName;
+    else {
+      /* On your wing or in orbit, she is not at her berth (wing.js). */
+      var Wg = global.Wing, ww = Wg && Wg.words ? Wg.words(G, rec, null, G.t) : null;
+      if (ww && ww.where) at = ww.where;
+    }
+    return at + (rec.starName ? ', ' + rec.starName : '');
+  }
   function shipRows(G) {
     var F = Flt(), rows = [];
     (G.fleet || []).forEach(function (rec) {
-      var where = (rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : '');
-      if (rec.order) where = (F && F.onStation && F.onStation(rec) ? 'on station ' + rec.order.meet.name : 'under way for ' + rec.order.toName) + (rec.starName ? ', ' + rec.starName : '');
-      else if (rec.work) where = 'working ' + rec.work.siteName + (rec.starName ? ', ' + rec.starName : '');
+      var where = shipWhere(G, rec);
       var why = null;
       if (!(rec.crew || []).length) why = 'nobody aboard to answer the set';
       else if (unplaced(G, rec)) why = UNPLACED;
@@ -1834,6 +1845,7 @@
     if (REPLIES !== 2 || !W || !W.coming() || !rd || !text) return null;
     var talk = !!TALK[rd.intent], info = { id: (G.seed || '') + '|' + id, heard: text, facts: !talk }, key = threadOf(call);
     if (!talk && !ASIDE[rd.intent]) return null;
+    if (call.kind === 'ship' && talk && tellsHer(text)) return null;
     if (call.kind === 'captain') {
       var e = (G.callsigns || {})[call.key];
       if (!e) return null;
@@ -1959,7 +1971,7 @@
       if (!(rec.crew || []).length) return { ok: false, why: 'nobody aboard to answer the set' };
       if (unplaced(G, rec)) return { ok: false, why: UNPLACED };
       call = { kind: 'ship', id: rec.id, star: rec.star || hereId(G), name: '"' + rec.name + '"',
-               where: (rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : ''), lines: [] };
+               where: shipWhere(G, rec), lines: [] };
       call.sys = sysAt(G, call.star);
       them(call, F.report(G, rec, t));
       var st2 = starOf(G, call.star);
@@ -2264,6 +2276,19 @@
       else lines.push(who + ': "Standing down after this run. Home in ' + F.fmtEta(Math.max(0, rr.at - t)) + '."');
       break;
     case 'order.hold':
+      /* HOLD ENDS FOLLOW ME (2026-12-25). Every order refused to a ship on
+       * your wing says "tell her to hold first", and by radio that did
+       * nothing: she answered "Holding at <her last port>" and went on
+       * following. Wing.hold is the one hold there is (wing.js); and a
+       * ship in orbit says where she is, which is not her last port. */
+      var Wh = global.Wing;
+      if (rec.follow && Wh && Wh.hold) {
+        var hh = Wh.hold(G, rec, call.sys, t);
+        lines.push(who + (hh.ok ? ': "Holding, ' + hh.at + '."' : ': "Cannot do it: ' + hh.why + '."'));
+        if (hh.ok) bump(G);
+        break;
+      }
+      if (rec.orbit && !rec.order) { lines.push(who + ': "Holding, ' + (rec.orbit.off ? 'lying off ' : 'in orbit about ') + rec.orbit.name + '."'); break; }
       lines.push(F.onStation && F.onStation(rec) ? who + ': "Holding station ' + rec.order.meet.name + '."'
                : rec.order ? who + ': "We are under way for ' + rec.order.toName + '; I will hold her there."'
                            : who + ': "Holding at ' + (rec.portName || 'the berth') + '."');
@@ -2286,9 +2311,12 @@
        * (found by review: a ship on a skimming run read "her" port's board
        * from the far side of the system). */
       var Fx = Flt(), wp = rec.work && Fx && Fx.workPhase ? Fx.workPhase(rec.work, t) : '';
-      var away = F.onStation && F.onStation(rec) ? 'a port' : rec.order ? rec.order.toName : rec.trade && rec.trade.leg ? rec.trade.leg.toName
+      /* ...and so does Follow me or Hold: on your wing or in orbit her last
+       * port's board is not in front of her (review, 2026-12-25). */
+      var offB = !rec.order && F.offBerth && F.offBerth(rec);
+      var away = offB ? null : F.onStation && F.onStation(rec) ? 'a port' : rec.order ? rec.order.toName : rec.trade && rec.trade.leg ? rec.trade.leg.toName
                : rec.work && !/^turning round/.test(wp) ? rec.work.siteName : null;
-      var bp = !away && rec.port && call.sys && call.sys.byId ? call.sys.byId[rec.port] : null;
+      var bp = !away && !offB && rec.port && call.sys && call.sys.byId ? call.sys.byId[rec.port] : null;
       if (!bp) { lines.push(who + ': "' + (away ? 'Under way for ' + away + '. No board till we are alongside.' : 'No board where we lie. Call the relay.') + '"'); break; }
       if (rd.slots.place && !rd.slots.place.star && rd.slots.place.id !== bp.id) {
         lines.push(who + ': "We are alongside ' + bp.name + ', not ' + rd.slots.place.name + '. Call the relay for that board."'); break;
@@ -2305,7 +2333,12 @@
     case 'traffic': lines = lines.concat(inVoice(who, trafficLines(G, call.sys, starOf(G, call.star), { short: true }))); break;
     case 'thank': lines.push(who + ': "Thank you."'); break;
     case 'bye': lines.push(who + ': "' + rec.name + ' out."'); end = true; break;
-    case 'unknown': lines.push(who + ': "Say again? I did not follow."'); break;
+    case 'unknown':
+      /* Follow me is given on the Fleet tab (wing.js), so she says where. */
+      if (global.Wing && FORMUP.test(norm(call.said || '').trim().replace(/[.!?,]+$/, ''))) lines.push(who + ': "I take that order from the Fleet tab, not over the set. F5, FLEET, then Follow me."');
+      else if (tellsHer(call.said || '')) lines.push(who + ': "I did not follow that order. Over the set I can come to you, make for a port, stand down or hold."');
+      else lines.push(who + ': "Say again? I did not follow."');
+      break;
     default: lines.push(who + ': "Not something I can do from here."');
     }
     return { lines: lines, end: end };
@@ -2420,7 +2453,20 @@
   }
   /* With somebody there to answer it, a line that is no question the radio
    * knows is not a miss: it is talk. */
+  /* AN ORDER SHE DOES NOT TAKE IS NOT TALK (2026-12-28). "Follow me" is an
+   * order the Fleet tab gives and the radio does not yet, and the model, told
+   * it by letter, would answer "following you now" from a ship that has not
+   * moved. So a line to a ship of yours that tells her to do something, and
+   * was read as none of the orders she takes, is answered by the game. */
+  var WISH = /^(?:take care|stay safe|fly safe|keep (?:well|safe|warm)|get (?:some |well|home safe))/i;
+  var FORMUP = /\bfollow (?:me|us|my)\b|\b(?:my|our) wing\b|\bform(?:ation| up)\b|\bescort (?:me|us)\b|\b(?:beside|behind|alongside|with) (?:me|us)$/i;
+  var TELLS = /^(?:follow|escort|form|fall|fly|stay|get|take|attack|fire|shoot|kill|hit|engage|destroy|board|land|dock|undock|launch|lift|leave|jump|sell|buy|refuel|load|unload|deliver|collect|bring|fetch|send|give|put|keep|guard|protect|defend|cover|turn|stop|start|begin|wait|dump|jettison|repair|fix|hail|scan|mine|skim|pick|drop|move|break|run|chase|find|search|patrol|orbit|park|hire|pay)\b/i;
+  function tellsHer(text) {
+    var s = norm(text).trim().replace(/[.!?,]+$/, '').replace(/^(?:(?:please|now|okay|ok|right|hey|captain|and|then|just|can you|could you|would you|will you|i want you to|i need you to|you should)[ ,]+)+/i, '');
+    return !WISH.test(s) && (FORMUP.test(s) || TELLS.test(s));
+  }
   function isTalk(call, rd) {
+    if (call.kind === 'ship' && tellsHer((call.draft && call.draft.said) || call.said || '')) return false;
     return REPLIES === 2 && !!call.thread && rd.intent === 'unknown' && !!Wr() && Wr().coming() &&
       (call.kind === 'captain' || call.kind === 'ship' || call.kind === 'power');
   }
@@ -2634,7 +2680,10 @@
     } else {
       var p = F.pilotOf ? F.pilotOf(rec) : null, who = p ? p.name : 'The deck';
       from = who + ', "' + rec.name + '"';
-      where = (F.onStation && F.onStation(rec) ? 'on station ' + rec.order.meet.name : rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : '');
+      where = (F.onStation && F.onStation(rec) ? 'on station ' + rec.order.meet.name
+             : !rec.order && rec.follow && rec.follow.live ? 'on your wing'
+             : !rec.order && rec.orbit ? (rec.orbit.off ? 'lying off ' : 'in orbit about ') + rec.orbit.name
+             : rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : '');
       if (o.intent === 'order.goto' && rec.star && rec.star !== o.star) {
         body = [who + ': "You named ' + o.place.name + (o.starName ? ' at ' + o.starName : '') + ', and we have left there. Nothing has moved."'];
       } else {
@@ -2673,7 +2722,7 @@
       }
       due = t + shipLag(G, st);
       letter = { id: 'reg|' + rec.id + '|' + seq, t: due, from: (F && F.pilotOf && F.pilotOf(rec) ? F.pilotOf(rec).name : 'The deck') + ', "' + rec.name + '"',
-                 place: (rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : ''), subject: 'Re: your message',
+                 place: shipWhere(G, rec), subject: 'Re: your message',
                  body: ['You wrote: "' + text + '"'].concat(ownLetterBody(G, rec, rd, t)), kind: 'reply' };
     } else {
       var e = target.entry, st2 = starOf(G, e.star), rg = regard(G, e);

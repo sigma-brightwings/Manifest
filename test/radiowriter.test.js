@@ -199,6 +199,25 @@ var ASK = 'what are they paying for grain at your port?', TALK = 'Do you like fl
   Radio.say(a.G, TALK); await tick(5); run(a.G, a.G.t + 200);
   check('talk to her is still written', asked.length === 1 && last(a.G).body[1] === GOOD, last(a.G).body.join('|'));
 
+  asked.length = 0;
+  Radio.say(a.G, 'follow me'); await tick(5); run(a.G, a.G.t + 200);
+  check('"follow me" is never answered by the writer', asked.length === 0 && /did not follow|Fleet tab/.test(last(a.G).body.join('|')), last(a.G).body.join('|'));
+  Radio.say(a.G, 'please sell the cargo'); await tick(5); run(a.G, a.G.t + 200);
+  check('nor is any order she does not take: she says which she does', asked.length === 0 && /come to you, make for a port/.test(last(a.G).body.join('|')), last(a.G).body.join('|'));
+  Radio.say(a.G, 'take care out there'); await tick(5); run(a.G, a.G.t + 200);
+  check('a kind word that opens like an order is still talk', asked.length === 1, last(a.G).body.join('|'));
+  ['Following you now, boss.', 'I am on your wing already.', 'We are on my way over there now.'].forEach(function (l) {
+    check('refused: "' + l + '"', !W.check(l, { heard: 'hello out there', names: '', who: 'x' }).ok);
+  });
+
+  require('../src/wing.js');
+  a = apart(2); asked.length = 0;
+  a.rec.orbit = { body: a.rec.port, name: 'Harrow' };
+  Radio.hangUp(a.G); Radio.openCall(a.G, { kind: 'ship', id: a.rec.id });
+  check('a ship in orbit is not headed as at her last port', /^in orbit about Harrow/.test(Radio.view(a.G).call.where), Radio.view(a.G).call.where);
+  Radio.say(a.G, 'follow me'); await tick(5); run(a.G, a.G.t + 200);
+  check('with Follow me in the game she says where it is given', asked.length === 0 && /Fleet tab/.test(last(a.G).body.join('|')), last(a.G).body.join('|'));
+
   a = apart(2); asked.length = 0;
   Radio.say(a.G, 'come to me'); if (!(a.G.ftl.orders || []).length) { Radio.confirmDraft(a.G); Radio.send(a.G); }
   var sentOrRefused = (a.G.ftl.orders || []).length === 1 || Radio.view(a.G).call.lines.some(function (l) { return /Not sent/.test(l.text); });

@@ -116,6 +116,8 @@
   var MAX_LEN = 320;
   var NUMBERISH = /\d|\b(?:hundred|thousand|million|credits?|tonnes?|per ?cent|percent)\b/i;
   var OFFER = /\b(?:i|we)(?: will|'ll|’ll| can| could| would)(?: \w+)? (?:pay|send|give|lend|sell|buy|bring|deliver|refund|hire|offer|get you|find you|meet you|come (?:and|to)|wait for you)\b|\b(?:for free|free of charge|no charge|on the house|you can have|it is a deal|i promise|i have work|i have a job|i have cargo)\b/i;
+  /* Nor a movement: nobody goes anywhere on the model's word. */
+  var MOVED = /\b(?:on your (?:wing|tail)|following you|forming up|right behind you|on my way|(?:heading|headed|coming) (?:to|for|toward|towards|your|over)|setting (?:a )?course)\b/i;
   var OFFWORLD = /\b(?:AI|language model|assistant|chatbot|user|prompt|video ?game|this game|player|earth|internet|e-?mail|google|sentence|letter says)\b/i;
   /* A captain's profile has no pronoun, on purpose (radio.js GRIEVANCE). */
   var GENDER = /\b(i(?: am|'m|’m) (?:just |only )?a )(?:man|woman|girl|boy|guy|lady)\b/i;
@@ -148,6 +150,7 @@
     if (s.length > MAX_LEN) return no('too long');
     if (NUMBERISH.test(s)) return no('a figure the game did not give');
     if (OFFER.test(s)) return no('a promise the game will not keep');
+    if (MOVED.test(s)) return no('a movement nobody has ordered');
     if (OFFWORLD.test(s)) return no('not of this world');
 
     var seen = {};
