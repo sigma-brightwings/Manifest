@@ -652,8 +652,8 @@
    * The deck plan walk.js walks ({ rooms, doors, items, spawn }), for the
    * designer's Walk it. One room per walkable piece on that deck (open
    * flight space is not a floor), one door per plan door, and you start in
-   * the entry, or in the first room if the entry is not walkable. Walking
-   * between decks by lift is Plan 2; here a lift is a room you stand in. */
+   * the entry, or in the first room if the entry is not walkable. walkAll
+   * joins the decks up. */
   var WALK_KIND = { interstitial: 'corridor', berths: 'berth' };
   function toWalk(plan, deckId) {
     var rooms = [], doors = [], here = {};
@@ -677,6 +677,57 @@
     var first = ent ? here[ent.uid] : rooms[0];
     var spawn = first ? { x: (first.x0 + first.x1) / 2, z: (first.z0 + first.z1) / 2, yaw: 0 } : { x: 0, z: 0, yaw: 0 };
     return { portId: 'design:' + plan.name, rooms: rooms, doors: doors, items: [], spawn: spawn, design: true };
+  }
+
+  /* The whole plan on foot (2026-12-28): every deck's walk plan, and in each
+   * the ways to the others - a ladder where it is drawn, and a panel in
+   * every lift and stair. A way is an item { kind: 'deckway', via, up,
+   * arrive: { plan, x, z } }; both ends are at one spot on the plan, so you
+   * come out standing where you went in. Starts in the entry; on `deckId`
+   * if the plan has no entry to walk from. */
+  function walkAll(plan, deckId) {
+    var ids = plan.decks.slice().sort(function (a, b) { return b.y - a.y; }).map(function (d) { return d.id; }), decks = {};
+    function nameOf(id) { var d = plan.decks.filter(function (k) { return k.id === id; })[0]; return (d && d.name) || 'Deck ' + (ids.indexOf(id) + 1); }
+    ids.forEach(function (id) { decks[id] = toWalk(plan, id); decks[id].deckId = id; decks[id].decks = decks; decks[id].deckLabel = nameOf(id); });
+    function way(from, to, via, x, z, wall) {
+      var up = ids.indexOf(to) < ids.indexOf(from), word = via === 'ladder' ? 'Ladder' : via === 'stairs' ? 'Stairs' : 'Lift';
+      decks[from].items.push({ kind: 'deckway', via: via, up: up, x: x, z: z, aim: true, wall: wall || null,
+        label: (up ? '\u25B2  ' : '\u25BC  ') + word + (up ? ' up' : ' down') + '  \u00B7  ' + nameOf(to), arrive: { plan: decks[to], x: x, z: z } });
+    }
+    function holds(p, x, z) { return x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1; }
+    plan.doors.forEach(function (q) {
+      if (q.axis !== 'y') return;
+      var a = byUid(plan, q.a), b = byUid(plan, q.b);
+      if (!a || !b || !holds(a, q.at, q.along) || !holds(b, q.at, q.along)) return;
+      for (var i = 0; i + 1 < ids.length; i++) {
+        var hi = ids[i], lo = ids[i + 1], on = function (p, k) { return p.decks.indexOf(k) >= 0; };
+        if ((on(a, hi) && on(b, lo)) || (on(b, hi) && on(a, lo))) { way(hi, lo, 'ladder', q.at, q.along); way(lo, hi, 'ladder', q.at, q.along); return; }
+      }
+    });
+    plan.pieces.forEach(function (p) {
+      if (!PIECES[p.id].joinsDecks || !isWalk(p) || p.decks.length < 2) return;
+      var stops = ids.filter(function (k) { return p.decks.indexOf(k) >= 0; }), via = p.id === 'stairs' ? 'stairs' : p.id === 'ladder' ? 'ladder' : 'lift';
+      /* The panel goes on the wall with fewest doors in it on any deck. */
+      var walls = { x0: 0, x1: 0, z0: 0, z1: 0 };
+      plan.doors.forEach(function (q) {
+        if (q.axis === 'y' || (q.a !== p.uid && q.b !== p.uid)) return;
+        var lo = q.axis + '0', hi = q.axis + '1';
+        walls[Math.abs(q.at - p[lo]) < Math.abs(q.at - p[hi]) ? lo : hi]++;
+      });
+      var wall = Object.keys(walls).sort(function (a, b) { return walls[a] - walls[b]; })[0], cx = (p.x0 + p.x1) / 2, cz = (p.z0 + p.z1) / 2;
+      var IN = Math.min(0.3, (p.x1 - p.x0) / 4, (p.z1 - p.z0) / 4), alongX = wall.charAt(0) === 'z';
+      var wx = wall === 'x0' ? p.x0 + IN : wall === 'x1' ? p.x1 - IN : cx, wz = wall === 'z0' ? p.z0 + IN : wall === 'z1' ? p.z1 - IN : cz;
+      stops.forEach(function (k, i) {
+        [[i - 1, IN], [i + 1, -IN]].forEach(function (s) {
+          if (!stops[s[0]]) return;
+          way(k, stops[s[0]], via, alongX ? wx + s[1] : wx, alongX ? wz : wz + s[1], wall);
+          var it = decks[k].items[decks[k].items.length - 1];
+          it.arrive.x = cx; it.arrive.z = cz;
+        });
+      });
+    });
+    var ent = entries(plan).filter(isWalk)[0], first = ent ? ent.decks[0] : decks[deckId] && decks[deckId].rooms.length ? deckId : ids.filter(function (k) { return decks[k].rooms.length; })[0];
+    return decks[first] || decks[deckId] || decks[ids[0]];
   }
 
   /* ---- the rule settings ---------------------------------------------------
@@ -837,7 +888,7 @@
     sizeOf: sizeOf, resizable: resizable, doorWidth: doorWidth, doorNeeds: doorNeeds, addLadder: addLadder, overlaps: overlaps, sharesDeck: sharesDeck,
     label: label, isWalk: isWalk, isFlight: isFlight, okName: okName, cm: cm, deckY: deckY,
     ENVELOPE: ENVELOPE, DOOR_KINDS: DOOR_KINDS, check: check, finished: finished, power: power, serves: serves,
-    RULES_DEFAULT: RULES_DEFAULT, rules: rules, suits: suits, RULES_READ: RULES_READ, REQUIRED_ROOMS: REQUIRED_ROOMS, toWalk: toWalk
+    RULES_DEFAULT: RULES_DEFAULT, rules: rules, suits: suits, RULES_READ: RULES_READ, REQUIRED_ROOMS: REQUIRED_ROOMS, toWalk: toWalk, walkAll: walkAll
   };
   refresh();
 

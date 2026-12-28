@@ -91,6 +91,8 @@
   function wheel(G, ev, W, H) {
     var d = G.designer, by = ev.dy > 0 ? 48 : -48, name = 'side';
     if (d.page === 'open') name = d.mode === 'ship' && ev.x > W / 2 ? 'ships' : 'saved';
+    else if (d.page === 'bill') name = 'bill';
+    else if (d.page === 'order') name = 'order';
     else if (d.page || d.ask) return;
     else if (ev.x < LEFT) name = 'parts';
     else if (ev.x < W - SIDE) return;
@@ -153,6 +155,7 @@
     drawGrid(ctx, d, v);
     drawBelow(ctx, d, v);
     drawPieces(ctx, d, v, sp);
+    drawNose(ctx, d, v);
     drawDoors(ctx, d, v, sp);
     if (d.power) drawPower(ctx, d, v, sp);
     drawPaths(ctx, d, v);
@@ -247,6 +250,16 @@
       }
       if (ha && hb) drawDoor(ctx, v, q, DINK[q.kind || 'door'] || '#ffffff');
     });
+  }
+  /* Where her glass nose goes, which is not a room but does take the space. */
+  function drawNose(ctx, d, v) {
+    var n = d.plan.kind === 'ship' && global.CustomDeck ? global.CustomDeck.noseBox(d.plan) : null;
+    if (!n || n.deck !== d.deck) return;
+    var r = rect(v, n);
+    ctx.strokeStyle = 'rgba(94,224,255,0.65)'; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(r.x, r.y + r.h); ctx.lineTo(r.x + r.w * 0.2, r.y); ctx.lineTo(r.x + r.w * 0.8, r.y); ctx.lineTo(r.x + r.w, r.y + r.h); ctx.stroke();
+    ctx.setLineDash([]);
+    if (r.h > 16 && r.w > 34) text(ctx, 'glass', r.x + r.w / 2, r.y + r.h / 2 + 4, 'rgba(94,224,255,0.65)', FONT, 'center');
   }
   function centre(p) { return { x: (p.x0 + p.x1) / 2, z: (p.z0 + p.z1) / 2 }; }
   function drawPower(ctx, d, v, sp) {
@@ -388,6 +401,7 @@
     text(ctx, d.mode.toUpperCase() + ' DESIGNER', 12, 27, WARN, 'bold 13px monospace');
     var x = LEFT;
     function b(label, on, live, fn) { var w = label.length * CH + 16; button(ctx, d, x, 9, w, 26, label, on, live, fn); x += w + 4; }
+    if (d.yard) b('Leave', false, true, function () { global.YardDesign.leave(G); });
     b('New', false, true, function () { D().fresh(G); });
     b('Open', d.page === 'open', true, function () { D().openList(G); });
     b('Save', false, true, function () { d.page = null; D().save(G); });
@@ -472,7 +486,7 @@
         });
         ids.forEach(function (id) {
           var def = sp.PIECES[id], q = sp.sizeOf(id, d.plan.kind);
-          row(id, def.label, metres(q.w) + ' x ' + metres(q.d) + ' m', pictureOf(def), d.pieceId === id, live, function () { D().pick(G, id); });
+          row(id, def.label, metres(q.w) + ' x ' + metres(q.d) + ' m' + priceTag(d, id, q), pictureOf(def), d.pieceId === id, live, function () { D().pick(G, id); });
         });
         yy += 4;
         function row(id, label, sub, pic, on, ok, fn) {
@@ -603,9 +617,18 @@
       text(ctx, 'SIZE ' + z.size, X, y + 8, WARN, 'bold 12px monospace');
       text(ctx, Math.round(z.area) + ' m2 of floor' + (z.next ? ', ' + z.size + ' to ' + z.next : ''), X + 62, y + 8, DIM); y += 16;
       if (z.lacks.length) y = wrap(ctx, 'every ' + z.size + ' ship in the game also has: ' + z.lacks.map(function (id) { return sp.PIECES[id].label.toLowerCase(); }).join(', '), X, y + 8, w, DIM) - 8;
+      if (d.bill) {
+        y += 6;
+        text(ctx, 'COST ' + money(d.bill.total) + ' cr', X, y + 12, WARN, 'bold 12px monospace');
+        button(ctx, d, X + w - 90, y - 2, 90, 20, 'the bill', false, true, function () { d.page = 'bill'; });
+        y = wrap(ctx, able(d.plan), X, y + 32, w, DIM) - 6;
+        if (d.yard) { y += 6; button(ctx, d, X, y, w, 28, 'Order her from ' + short(d.yard.port, w - 130), false, true, function () { d.page = 'order'; d.scroll.order = 0; }); y += 32; }
+      }
     }
     y += 12;
     var probs = c.problems.slice();
+    /* What a yard would refuse besides, on a design the checks have passed. */
+    if (d.unbuilt) d.unbuilt.forEach(function (q) { if (!probs.some(function (o) { return o.why === q.why; })) probs.push(q); });
     if (d.power && d.powerChart) probs = probs.concat(d.powerChart.carried);
     text(ctx, 'PROBLEMS' + (probs.length ? '  ' + probs.length : ''), X, y + 8, DIM, 'bold 12px monospace'); y += 18;
     if (!probs.length) { text(ctx, 'none', X, y + 8, GOOD); return y + 24; }
@@ -639,6 +662,79 @@
     } else if (d.page === 'open') drawOpen(ctx, G, d, W, H);
     else if (d.page === 'rules') { var r = windowBox(ctx, d, W, H, WIN, 480); drawRules(ctx, G, d, r.x + 20, r.y + 30, sp); }
     else if (d.page === 'help') drawHelp(ctx, d, W, H);
+    else if (d.page === 'bill') drawBill(ctx, d, W, H);
+    else if (d.page === 'order') drawOrder(ctx, G, d, W, H);
+  }
+  function money(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function matsLine(m) { var C = global.CustomHull; return C.MATERIALS.filter(function (id) { return m[id] > 0; }).map(function (id) { return metres(m[id]) + ' t ' + C.matName(id).toLowerCase(); }).join(', '); }
+  /* What she costs, line by line. Materials you own can stand in for the
+   * credits they are worth here; that is settled at the yard. */
+  function drawBill(ctx, d, W, H) {
+    var bill = d.bill, b = windowBox(ctx, d, W, H, 800, 600), x = b.x + 20, w = b.w - 40;
+    text(ctx, 'WHAT SHE COSTS', x, b.y + 28, WARN, 'bold 13px monospace');
+    button(ctx, d, b.x + b.w - 120, b.y + b.h - 40, 100, 28, 'Close', false, true, function () { d.page = null; });
+    if (!bill) { text(ctx, 'nothing drawn yet', x, b.y + 60, DIM); return; }
+    strip(ctx, d, 'bill', x, b.y + 42, w, b.h - 146, function (y) {
+      bill.parts.forEach(function (p) {
+        text(ctx, short((p.n > 1 ? p.n + ' x ' : '') + p.label, w - 130), x, y + 14);
+        text(ctx, money(p.cr) + ' cr', x + w - 10, y + 14, TEXT, FONT, 'right');
+        text(ctx, short(money(p.labour) + ' cr labour' + (matsLine(p.mats) ? ', ' + matsLine(p.mats) : ''), w - 30), x + 14, y + 29, DIM);
+        y += 36;
+      });
+      return y;
+    });
+    var y = b.y + b.h - 92;
+    text(ctx, money(bill.total) + ' cr all told, ' + money(bill.labour) + ' of it labour', x, y, WARN);
+    wrap(ctx, 'Materials from your own hold can take the place of the rest, when you order her at a shipyard.', x, y + 18, w - 130, DIM);
+  }
+  /* What she would be able to do, from the rooms she has. */
+  function able(plan) {
+    var f = global.CustomHull.figures(plan), n = f.slots && f.slots.hardpoint;
+    return ['hold ' + Math.round(f.cargoCap) + ' t', 'hull ' + Math.round(f.hullMax), 'jump fuel ' + Math.round(f.fuelCap) + ' t', 'thrusters ' + Math.round(f.thrusterCap) + ' t'].concat(n ? [n + (n === 1 ? ' gun mount' : ' gun mounts')] : []).join(', ');
+  }
+  /* THE ORDER SHEET, at a shipyard: each material she needs, what you have
+   * of it, and how much of that you hand over. The rest is credits. Every
+   * figure is YardDesign.quote's, and it is all asked again when you sign. */
+  function drawOrder(ctx, G, d, W, H) {
+    var Y = global.YardDesign, C = global.CustomHull, use = d.yard.use, q = Y.quote(G, d.plan, use, d.unbuilt);
+    var b = windowBox(ctx, d, W, H, 800, 560), x = b.x + 20, w = b.w - 40, y;
+    text(ctx, short('ORDER THE ' + d.plan.name.toUpperCase(), w), x, b.y + 28, WARN, 'bold 13px monospace');
+    button(ctx, d, b.x + b.w - 120, b.y + b.h - 40, 100, 28, 'Close', false, true, function () { d.page = null; });
+    if (!q.bill) { text(ctx, q.why, x, b.y + 60, BAD); return; }
+    text(ctx, 'Size ' + q.bill.size + ', ' + q.days + (q.days === 1 ? ' day' : ' days') + ' on the slip here. Materials from your hold can go in place of credits:', x, b.y + 66, DIM);
+    text(ctx, short(able(d.plan), w), x, b.y + 48);
+    var need = C.MATERIALS.filter(function (id) { return q.bill.mats[id] > 0; });
+    function most(id) { return Math.min(q.bill.mats[id], q.have[id]); }
+    strip(ctx, d, 'order', x, b.y + 78, w, b.h - 256, function (yy) {
+      need.forEach(function (id) {
+        var got = q.pay.taken[id] || 0, can = most(id), bx = x + w - 212;
+        text(ctx, C.matName(id), x, yy + 17);
+        text(ctx, short('needs ' + metres(q.bill.mats[id]) + ' t, you can give ' + metres(can) + ' t', bx - x - 180), x + 170, yy + 17, DIM);
+        button(ctx, d, bx, yy, 26, 24, '-', false, got > 0, function () { use[id] = Math.max(0, Math.ceil(got - 1 - 1e-9)); });
+        text(ctx, metres(got) + ' t', bx + 62, yy + 17, got > 0 ? GOOD : TEXT, FONT, 'center');
+        button(ctx, d, bx + 98, yy, 26, 24, '+', false, got < can - 1e-9, function () { use[id] = Math.min(can, Math.floor(got + 1 + 1e-9)); });
+        button(ctx, d, bx + 130, yy, 70, 24, got > 0 ? 'none' : 'all', false, can > 0, function () { use[id] = got > 0 ? 0 : can; });
+        yy += 30;
+      });
+      return yy;
+    });
+    y = b.y + b.h - 166;
+    button(ctx, d, x, y, 190, 26, 'Use all I can give', false, need.some(function (id) { return most(id) > 0; }), function () { need.forEach(function (id) { use[id] = most(id); }); });
+    button(ctx, d, x + 200, y, 150, 26, 'All in credits', false, true, function () { d.yard.use = {}; });
+    y += 48;
+    text(ctx, 'She costs ' + money(q.bill.total) + ' cr' + (q.pay.saved > 0 ? ', less ' + money(q.pay.saved) + ' cr of your materials' : ''), x, y);
+    text(ctx, 'TO PAY  ' + money(q.pay.credits) + ' cr', x, y + 20, WARN, 'bold 13px monospace');
+    text(ctx, 'you have ' + money(Math.floor(G.ship.credits || 0)) + ' cr', x + 220, y + 20, DIM);
+    wrap(ctx, q.why ? q.why : 'She comes with no guns or shield fitted. Tonnes under contract, and stolen ones, are not offered.', x, y + 42, w - 330, q.why ? BAD : DIM);
+    button(ctx, d, b.x + b.w - 320, b.y + b.h - 40, 190, 28, 'Sign and pay', false, q.ok, function () { signFor(G, d); });
+  }
+  function signFor(G, d) {
+    if (/^untitled/i.test(d.plan.name)) { d.page = null; D().startNaming(G, false); D().say(G, 'give her a name first, then order her'); return; }
+    var r = global.YardDesign.place(G, d.plan, d.yard.use);
+    if (!r.ok) { D().say(G, r.why, true); return; }
+    var name = d.plan.name, port = d.yard.port;
+    global.YardDesign.leave(G);
+    if (global.YardDesign.signed) global.YardDesign.signed('Signed. The ' + name + ' goes on the slip - ready at ' + port + ' in ' + r.days + (r.days === 1 ? ' day' : ' days') + ', and yours to command from FLEET.');
   }
   function drawOpen(ctx, G, d, W, H) {
     var ship = d.mode === 'ship', b = windowBox(ctx, d, W, H, ship ? 700 : 400, 560), cw = ship ? (b.w - 60) / 2 : b.w - 40, lx = b.x + 20, rx = b.x + 40 + cw, y = b.y + 62, h = b.h - 124;
@@ -676,6 +772,11 @@
     ['Wheel, or + and -', 'zoom'], ['Right-drag, or arrows', 'move the view'], ['F', 'fits the deck to the screen'],
     ['S, O, T', 'save, open, name the design'], ['W', 'walks it on foot; Escape comes back'], ['P', 'shows where power goes'], ['U', 'the rules for stations']
   ];
+  function priceTag(d, id, q) {
+    var C = global.CustomHull;
+    if (d.plan.kind !== 'ship' || !C || !SP().isWalk({ id: id })) return '';
+    return ', ' + money(C.worth(C.pieceCost({ id: id, x0: 0, x1: q.w, z0: 0, z1: q.d, decks: SP().PIECES[id].joinsDecks ? [0, 1] : [0] }))) + ' cr';
+  }
   function drawHelp(ctx, d, W, H) {
     var b = windowBox(ctx, d, W, H, 660, HELP.length * 21 + 100), y = b.y + 54;
     text(ctx, 'HOW IT WORKS', b.x + 20, b.y + 28, WARN, 'bold 13px monospace');

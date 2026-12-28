@@ -85,7 +85,13 @@
       d.check = SP().check(d.plan);
       d.powerChart = SP().power(d.plan);
       d.unlocked = d.check.entry.ok && d.check.ships.ok;
+      var ship = d.plan.kind === 'ship' && d.plan.pieces.length && global.CustomHull;
+      d.bill = ship ? global.CustomHull.cost(d.plan) : null;
+      /* Everything between this drawing and a ship a yard would build:
+       * the checks above and what a hull needs besides (customhull.js). */
+      d.unbuilt = ship ? global.CustomHull.problems(d.plan) : null;
     } catch (e) {
+      d.bill = null; d.unbuilt = null;
       d.check = { ok: false, entry: { ok: false }, ships: { ok: false, paths: {} }, reach: { ok: false }, problems: [{ why: 'the checks failed: ' + e.message }] };
       d.powerChart = null; d.unlocked = false;
     }
@@ -327,6 +333,8 @@
     if (!on.length) return;
     var b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
     on.forEach(function (p) { b.x0 = Math.min(b.x0, p.x0); b.x1 = Math.max(b.x1, p.x1); b.z0 = Math.min(b.z0, p.z0); b.z1 = Math.max(b.z1, p.z1); });
+    var nose = d.plan.kind === 'ship' && global.CustomDeck ? global.CustomDeck.noseBox(d.plan) : null;
+    if (nose && nose.deck === d.deck) b.z1 = Math.max(b.z1, nose.z1);
     var v = UI().view(G, d.W || 1366, d.H || 768);
     d.cam.x = (b.x0 + b.x1) / 2; d.cam.z = (b.z0 + b.z1) / 2;
     d.cam.scale = clampScale(Math.min(v.gw / (b.x1 - b.x0 + 2), v.gh / (b.z1 - b.z0 + 2)) * 0.94);
@@ -455,6 +463,12 @@
     recheck(G);
     fit(G);
   }
+  /* A drawing kept from before (yarddesign.js): on the table as it was left. */
+  function resume(G, plan) {
+    takeUp(G, plan, null);
+    G.designer.dirty = true; G.designer.undo = [];
+    say(G, plan.name + ', as you left it');
+  }
   function fresh(G) {
     var d = G.designer;
     takeUp(G, SP().blank(d.plan.kind, 'untitled'), null);
@@ -557,12 +571,13 @@
     return true;
   }
 
-  /* Walk it: on foot in the deck on screen; Escape comes back. */
+  /* Walk it: on foot from the way in, and to every deck by its own lifts,
+   * stairs and ladders. Escape comes back to the deck you were on. */
   function walk(G) {
     var W = global.Walk, d = G.designer;
     if (!W) { say(G, 'the walking code is not loaded'); return false; }
-    var plan = SP().toWalk(d.plan, d.deck);
-    if (!plan.rooms.length) { say(G, 'nothing to walk on this deck yet'); return false; }
+    var plan = SP().walkAll(d.plan, d.deck);
+    if (!plan.rooms.length) { say(G, 'nothing to walk on yet'); return false; }
     var w = W.start(plan);
     w.design = true; w.portName = d.plan.name;
     G.walk = w;
@@ -608,7 +623,7 @@
       return true;
     }
     if (k === 'Escape' && d.page) { d.page = null; say(G, ''); return true; }
-    if (d.page === 'open' || d.page === 'help') return true;
+    if (d.page === 'open' || d.page === 'help' || d.page === 'bill' || d.page === 'order') return true;
     if (K === 'r') rotate(G);
     else if (k === 'Delete' || k === 'Backspace') del(G);
     else if (K === 'd') setTool(G, d.doorMode ? 'select' : 'door');
@@ -886,7 +901,7 @@
     recheck: recheck, pieceAt: pieceAt, rename: rename, placeDragged: placeDragged, save: save, openPlan: openPlan, openList: openList,
     ruleStep: ruleStep, toggleRole: toggleRole, toggleSize: toggleSize, shareStep: shareStep, saveRules: saveRules, walk: walk,
     ROLES: ROLES, edit: edit, undo: undo, redo: redo, setTool: setTool, tool: tool, toDeck: toDeck, addDeck: addDeck, dropDeck: dropDeck, moveTo: moveTo,
-    resizeTo: resizeTo, copySel: copySel, hallway: hallway, ladderAt: ladderAt, spanStep: spanStep, fit: fit, show: show, fresh: fresh, openShip: openShip,
+    resizeTo: resizeTo, copySel: copySel, hallway: hallway, ladderAt: ladderAt, spanStep: spanStep, fit: fit, show: show, fresh: fresh, resume: resume, openShip: openShip,
     openFile: openFile, startNaming: startNaming, kindRules: kindRules, ghost: ghost, doorAt: doorAt, wallAt: wallAt, answer: answer, setDoorKind: setDoorKind, togglePower: togglePower, DOOR_LABEL: DOOR_LABEL, say: say
   };
   global.Designer = Designer;
