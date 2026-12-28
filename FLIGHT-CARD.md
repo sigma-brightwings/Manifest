@@ -6,7 +6,7 @@ Double-click `index.html`. No server needed. Seed goes in the URL fragment:
 **A new career opens with Captain Oren Halloway on the channel.** His card
 sits top right, and on any screen it becomes a strip across the title bar.
 He walks you through one honest run: buy, launch, climb, lock, auto-dock,
-sell, sign a contract, turn the nose, burn prograde, deliver. Every new
+sell, sign a contract, turn the nose, burn prograde, land by hand, deliver. Every new
 career starts in the classic Talon for this; **when the lessons end you
 choose your ship** — Easy / Normal / Hard, then Trade / Mining / Combat (Hard
 has none: it keeps the Talon). Easy and Normal trade the Talon in where you
@@ -60,7 +60,7 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `Enter` *on the scanner* | **Field sweep** — the magnetometer pointed out at the system instead of down at a world. The coil charges for about six seconds (longer on a tight reactor), then reports every powered source it can hear; one on no chart joins the nav list as **UNKNOWN SOURCE** until you close enough to fix it. Also the **FIELD SWEEP** button beside the survey switch. Only on the scanner (Shift+F3, or F5 → SURVEY): in the seat `Q` and `E` are roll and nothing else |
 | `J` *on the scanner* | **STAR — the star's magnetic field.** Every active region on the side facing you, drawn as loops standing on the disc: blue and slack, amber and wound tight, red when it can go at any moment. Inside the dashed ring a region is pointed at you. The list beside it gives each one's strain, and what its storm would do **if it went this minute**; nothing says *when* it will. Needs no instrument and no world locked; a magnetometer adds the figures (class, strain to the percent, odds of an eruption, storm strength and hours to cross). `[` `]` walk the suns of a multiple. Also the **STAR** button on the layer row, and a **STAR** page for any cockpit screen on F5 → PANELS |
 | `Shift`+`V` | **Magnetic field lines: AUTO, ON, OFF.** AUTO is faint near a strong field and bright in a storm. ON draws the field of the world and the star you are at, in flight and **in 3D on the orbit map** (`F2`: drag to turn it, wheel to zoom), with arrowheads for the way it runs, N and S at the magnetic poles, and the far side dimmer than the near. The map has a **FIELD LINES** button too; click the line under it to frame the field. Every ship can do this: the magnetometer that shapes its shield reads the world and the star you are at. A **fitted magnetometer** reads every field in the system, and adds more lines, the arrowheads, the N and S, a star's wound regions and the figures. Plain `V` is still the trajectory prediction |
-| `Shift`+`U` and `U`, *a ship alongside* | **The boarding tube.** Ask a trader to come aboard on `F4`; she comes alongside and runs a tube out to your hatch. `Shift`+`U` ▶ sends it out, `U` ◀ brings it in, and either one stops it part-way. It seals, then fills with air, and then it is open: `;` to get up, and out through your airlock. Her channel on `F4` has the same controls, and so does your airlock on foot. Bringing it in keeps her alongside; `U` with it in lets her go. **Hold `U`** for two seconds to break away with it still out, which her master will remember. Nothing moves it while you are aboard her or your hatch is open on it |
+| `Shift`+`U` and `U`, *a ship alongside* | **The boarding tube.** Ask a trader to come aboard on `F4`; she comes alongside and runs a tube out to your hatch. `Shift`+`U` ▶ sends it out, `U` ◀ brings it in, and either one stops it part-way. It seals, then fills with air, and then it is open: `;` to get up, and out through your airlock. Her channel on `F4` has the same controls, and so does your airlock on foot. Bringing it in keeps her alongside; `U` with it in lets her go. **Hold `U`** for two seconds to break away with it still out, which her master will remember. Nothing moves it while you are aboard her or your hatch is open on it **A ship that has surrendered to you** is ordered rather than asked: `F4`, *Order her alongside*. Aboard her by the tube, point at a container and her crew carry it to your hold |
 | `Shift`+`` ` `` | **Filters on the cockpit glass.** Each tap is the next one your ship can show: shortwave infrared, H-alpha, H-gamma, calcium K, ultraviolet, Doppler, X-ray, magnetic field, then plain sight. **Hold it** to go straight back to plain sight. A hull scanner opens infrared, hydrogen and calcium; a combat scanner Doppler; the combat analyser ultraviolet and X-rays; a magnetometer the field. The **hard X-ray/gamma laminate** opens ultraviolet and X-rays by itself. In those two an arrow on the edge of the glass points to the strongest star out of view. The field lines draw over any of them. Change the key in Options, Cockpit filter key |
 | `Shift`+`3`, and your nose | **Brace, and turn into the wind.** A storm now pushes the ship as well as dosing it. Shield power is the brace: at four pips 16% of a storm gets in instead of 20%, and its wind pushes that much less. Nose (or tail) to the star shows it a quarter (a half) of what beam-on does. In a storm the HUD's RAD panel gains a **WIND** line, and an **INTO THE WIND** arrow points where to turn. No wind in cruise, in air, or within 1.8 radii of a station (its lee), so a storm does not spoil a docking; the dose still gets in |
 
@@ -132,9 +132,33 @@ what is ahead:** the ship or station nearest the line of your nose, within 25°.
 Press it again within four seconds to step to the next one out from the nose.
 
 **5. Fly manually.** `W`/`S` prograde and retrograde, `A`/`D` radial, `R`/`F` normal.
-Arrow keys and `Q`/`E` point the nose — attitude is independent of thrust. Watch for
+`X` cuts thrust. Arrow keys and `Q`/`E` point the nose — attitude is independent of thrust. Watch for
 the exhaust plume. `V` toggles the predicted trajectory, which is the best thing in
 the game and has been there since the beginning.
+
+**5b. The throttle.** A burn key is the whole engine; with `Shift` it is the **fine
+burn**. Two more modes sit on `Shift` with `,` and `.`, and one pair of keys changes
+whichever is live. A line at the top of the glass says what is firing.
+
+| | |
+|---|---|
+| `Shift`+`=` / `Shift`+`-` | A bit more, a bit less. With neither mode on, that is the fine burn's strength (1% to 50%, 8% to start with). It stays where you put it. Without `Shift` the same keys zoom |
+| `Shift`+`.` | **Held throttle.** The engines keep firing the way you were burning, or along the nose if no burn key is down, starting at the fine burn's strength. Up to 100%. Turning her turns the push. Any burn key cuts it, and so does `X` |
+| `Shift`+`,` | **Set speed.** She keeps the speed she has. `W` and `S` fly her to a new one, and she keeps the one you leave her at |
+
+**What the speed is against** is picked when you switch it on, named on the glass, and
+never changes by itself. It is a station within 50 km, unless you are only tearing past
+it, and otherwise the world, by its ground or its centre as the speed box has it.
+Against a **station** she goes where the nose points, and goes backwards below zero. Hold
+`A` `D` `R` `F` to slide; she stops sliding when you let go. It never pushes harder than
+your fine burn. Against a **world** it holds how fast and not where, so an orbit stays
+an orbit and a descent stays at the speed you gave it; with the vector assist
+(`Shift`+`]`) the nose leads there too. At **0** she stays where she is.
+
+Both let go at a berth, on the ground, while a station's autopilot has her, in cruise
+and in the corridor, with a dry tank, or when you leave the seat with no pilot to take
+her, and neither comes back by itself or with a save. Switching one on takes her back
+from an autopilot, and switching an autopilot on lets go of both.
 
 **6. Lock a station, `T`, then `T` again.** First press assigns the docking clamp,
 second engages auto-dock. It should wind the clock up, fly the approach, wind it
@@ -301,6 +325,25 @@ Set her down inside it, level, and the lift takes her down to her berth. Nothing
 takes hold of her before she is on the deck, and that goes for an auto-dock you have
 interrupted too. **`T` while the port is bringing her in** stops her and gives her to
 you, any time until she is down on the outline; after that it tells you it is too late.
+**The landing guide** comes up
+beside the glass from 4 km out. Its top line says what to do and the keys under it do
+it: hold them until they change. Below that is the area from above with your hull to
+scale and a diamond (hollow, where you will be in five seconds; solid, where you come
+down if you touch nothing), the bottom of your hull against the deck from the side and
+from behind, your height and your speed. Keep the diamond in the green box, slow down
+as you close and then come down: it says GOOD: KEEP COMING DOWN once a landing is on
+its way that would count and cost nothing. Facing any way will do. With part of the
+station between you and the outline it says FOLLOW THE ARROW IN, and leads you round. The speed,
+height and ladder on the glass read against the deck while it is up, and it stays up
+until she is down.
+
+**Burn gently in there.** Inside a station in orbit, doorways included, a meter over
+the crosshair shows how hard you are burning against the limit: 5 m/s², about half a g.
+Over it for half a second and the station tells you to ease off; three seconds more and
+it fines you, 250 cr the first time and twice as much each time after, up to 2,000,
+until you have gone 30 days clean with that faction. From the second it costs a point of
+standing too. What you cannot pay is worked off, and no door shuts on you for it. Braking
+never counts, however hard, and neither does the rail, an autopilot or the flight assist.
 
 **11b'. Land on a sea platform.** On an ocean world (and on a few twilight worlds
 whose living band is all water) the port is a rig on the open sea: a hub with the

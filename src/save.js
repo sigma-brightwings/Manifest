@@ -455,6 +455,9 @@
         /* Additive (sim.js toggleWings, 2026-12-24): her wings folded by
          * her pilot. Absent reads as open, which an older save's were. */
         wingsFolded: !!s.wingsFolded,
+        /* Additive (sim.js toggleWingStow, 2026-12-25): false when her pilot
+         * has her parked with her wings as left. Absent reads as on. */
+        wingStow: s.wingStow !== false,
         /* Additive (stellar.js, 2026-12-16): the pilot's radiation dose and
          * the passengers' shared one, Sv. Each crew member's rides on their own
          * record in `crew`. Absent reads as none, which an older save was. */
@@ -544,6 +547,9 @@
          and NO version bump: an old career loads with none recorded, which is
          the right answer for a pilot who has never done it. */
       queueJumps: G.queueJumps || {},
+      /* Fines for burning hard inside a station, per faction: how many and
+       * when the last was (stationburn.js). Additive: an older save has none. */
+      hotBurns: G.hotBurns || {},
       /* A witness who is mid-transmission when you save is still
        * mid-transmission when you load. Additive: an older save has no
        * field and comes back with nobody talking, which is the correct
@@ -816,7 +822,7 @@
     ['surveys', 'claims', 'extracted', 'licences', 'marks', 'markCredited', 'suspended', 'patron',
      'powers', 'milsats', 'digs', 'people', 'tithe', 'turncoats', 'workoff', 'onTheTake', 'sabotage',
      'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'heardLore', 'handsTaken', 'deadPanels', 'npcDrones', 'protectionSeen',
-     'queueJumps', 'troublemaker', 'corruptionShift', 'corruptionLog', 'warsHeard'].forEach(function (k) { G[k] = {}; });
+     'queueJumps', 'hotBurns', 'troublemaker', 'corruptionShift', 'corruptionLog', 'warsHeard'].forEach(function (k) { G[k] = {}; });
     G.warDeeds = [];
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
     /* And the pass a pip was in the middle of (claims.js resetPips). */
@@ -1057,6 +1063,7 @@
     s.hullId = d.hullId; s.hullHp = d.hullHp;
     /* Her wings where they were left, not on their way there. */
     s.wingsFolded = d.wingsFolded === true; s.wingTravel = s.wingsFolded ? 1 : 0;
+    s.wingStow = d.wingStow !== false;
     if (global.Scars) global.Scars.unpack(s, d.scars); else { s.scars = []; s.scarSeq = 0; }
     /* Systems (systems.js). Missing = whole, balanced, full air. */
     s.sys = (d.sys && typeof d.sys === 'object') ? d.sys : {};
@@ -1132,6 +1139,7 @@
     G.protectionSeen = data.protectionSeen || {};
     G.start = (data.start && typeof data.start === 'object') ? data.start : null;
     G.queueJumps = data.queueJumps || {};
+    G.hotBurns = data.hotBurns && typeof data.hotBurns === 'object' ? data.hotBurns : {};
     G.pendingReport = data.pendingReport || null;
     G.distress = data.distress || [];
     G.expelled = data.expelled || null;

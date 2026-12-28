@@ -43,12 +43,14 @@ const PAGE_PROBE = `(function () {
  * D3D11)" is the driver's way of saying "Radeon RX 540 Series". */
 function plainName(renderer) {
   const m = /^ANGLE \([^,]+, (.+?) (?:\(0x[0-9a-f]+\) )?(?:Direct3D|OpenGL|Vulkan)/i.exec(renderer);
-  return m ? m[1] : renderer;
+  /* Linux's drivers add their own name and the chip's: "Mesa Intel(R) UHD
+   * Graphics 620 (KBL GT2)", "AMD Radeon RX 540 Series (polaris12, LLVM 17.0.6, DRM 3.57, 6.8.0)". */
+  return (m ? m[1].replace(/,$/, '') : renderer).replace(/^Mesa (?:DRI )?/, '').replace(/ \((?:[^()]*(?:LLVM|DRM)[^()]*|[A-Z]{2,4} GT[^()]*)\)$/, '');
 }
 
 /* AMD's integrated chips are "Radeon(TM) Graphics", "Vega 8 Graphics" or a
  * three-figure M ("780M"); its separate cards carry a model of their own. */
-const INTEGRATED = /intel|radeon\(tm\) graphics|vega \d+ graphics|radeon(\(tm\))? \d{3}m\b/i;
+const INTEGRATED = /intel|radeon(\(tm\))? graphics|vega \d+ graphics|radeon(\(tm\))? \d{3}m\b/i;
 const SOFTWARE = /swiftshader|llvmpipe|basic render|software/i;
 
 /* renderer: PAGE_PROBE's answer. devices: gpuDevice from app.getGPUInfo,
@@ -86,14 +88,20 @@ function notice(j, program) {
   return {
     message: 'Manifest is not using your ' + j.better + '.',
     detail: 'It is drawing on ' + j.name + ', so it will run slower than it should. ' +
-            'Windows decides which card a program gets, and this is how to change it:\n\n' +
-            '1. Open Windows\' graphics settings with the button below.\n' +
-            '2. Find this program in the list, or add it:\n    ' + program + '\n' +
-            '3. Choose High performance, then start Manifest again.'
+            'Windows decides which card a program gets. The first button below sets that for Manifest ' +
+            'and nothing else, and starts it again.\n\n' +
+            'To do it by hand: Settings > System > Display > Graphics, find or add\n    ' + program + '\n' +
+            'and choose High performance.'
   };
+}
+
+/* How many separate chips there are to choose between. Microsoft's software
+ * driver is in Chromium's list and is not one. */
+function chips(devices) {
+  return (devices || []).filter(d => d && (d.vendorId === INTEL || d.vendorId === AMD || d.vendorId === NVIDIA)).length;
 }
 
 /* Settings > System > Display > Graphics. */
 const SETTINGS_URL = 'ms-settings:display-advancedgraphics';
 
-module.exports = { PAGE_PROBE, SETTINGS_URL, judge, line, notice };
+module.exports = { PAGE_PROBE, SETTINGS_URL, judge, line, notice, chips };

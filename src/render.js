@@ -1683,7 +1683,7 @@
       /* AN INCLINED CAR IS A LEVEL PAD (2026-11-18). See levelPad. */
       var lvl = levelPad(s, mmesh, shell, hullF);
       out.push({ node: s.node, min: s.min, max: s.max, mid: s.mid, axis: s.axis || null,
-                 range: s.range || [0, 0], serves: s.serves || null,
+                 range: s.range || [0, 0], serves: s.serves || null, freight: !!s.freight,
                  deck: lvl ? lvl.deck : moverDeck(mmesh, s), mesh: lvl ? lvl.mesh : mmesh,
                  level: lvl ? lvl.info : null });
     }
@@ -4410,8 +4410,34 @@
     var home = moverHome(mv);
     return home ? home.s : 0;
   }
+  /* A FREIGHT CAR RUNS ITSELF (2026-12-25): the microchip fab's cargo lift,
+   * which carries crates from the hub out to the berths and never a ship.
+   * So it is not called, and does not follow whoever is nearest. It waits
+   * to be loaded at one end, goes, waits to be emptied at the other, and
+   * comes back, as a function of the time alone: nothing is kept, so it is
+   * in the same place after a load as before it. `runKm` is its whole run;
+   * the pace is a working goods lift's, eased at both ends, so a bigger
+   * station's car takes longer rather than going faster. */
+  var FREIGHT_CLOCK = 0;
+  var FREIGHT_KMS = 0.014, FREIGHT_WAIT = 18;       // 14 m/s at its middle, 18 s at each end
+  function setFreightClock(t) { FREIGHT_CLOCK = t > 0 || t < 0 ? t : 0; }
+  /* 0 where the art left it, 1 at the far end. */
+  function freightAt(runKm, t) {
+    var go = Math.max(4, runKm / FREIGHT_KMS * 1.5), all = 2 * (go + FREIGHT_WAIT);
+    var u = t % all;
+    if (u < 0) u += all;
+    var back = u >= all / 2;
+    if (back) u -= all / 2;
+    var f = Math.max(0, Math.min(1, (u - FREIGHT_WAIT) / go));
+    f = f * f * (3 - 2 * f);
+    return back ? 1 - f : f;
+  }
   function moverPose(mv, frame, radiusKm) {
     if (!mv.axis || !(mv.range[1] - mv.range[0] > 1e-6)) return 0;
+    if (mv.freight) {
+      var far = Math.abs(mv.range[1]) >= Math.abs(mv.range[0]) ? mv.range[1] : mv.range[0];
+      return far * freightAt(Math.abs(far) * radiusKm, FREIGHT_CLOCK);
+    }
     if (typeof MOVER_STATES[mv.node] === 'number') {
       return Math.max(mv.range[0], Math.min(mv.range[1], MOVER_STATES[mv.node]));
     }
@@ -4573,7 +4599,7 @@
   var STATION_MODELS = {
     orbital: 'orbital', highport: 'highport', refinery: 'refinery',
     shipyard: 'shipyard', agri: 'agri', mining: 'mining',
-    reprocessing: 'reprocessing', milfuel: 'milfuel',
+    reprocessing: 'reprocessing', milfuel: 'milfuel', fab: 'fab',
     /* A fleet carrier is not architecture, it is a SHIP that stopped — so
      * the mesh under this key is the carrier hull out of the SHIP library,
      * folded in by stationMeshes, with a procedural carrier as the
@@ -4755,6 +4781,10 @@
     refinery: ['refinery', 'skimmer'],
     'plant-skimmer': ['skimmer'], 'plant-refinery': ['refinery'],
     shipyard: ['yard'],
+    /* The microchip fab (2026-12-25, tools/make-fab-station.cjs): one
+     * building, and no other role wears it, so what it makes can be told
+     * from its outline. */
+    fab: ['fab'],
     /* THE GROUND SITES (Astra, 24-09: "Pad and Mountain and Mountain pad
      * and city are all ground stations ... the bays live underground").
      * They replace the old city-port, which is retired. */
@@ -6572,6 +6602,34 @@
     merge(milfuel, box(0.09, 0.09, 0.22), 0.46, 0, 0.74);             // ram
     merge(milfuel, tube(6, 0.14, 0.14, 0.18, true), 0, 0, 0.88);      // stack
 
+    /* MICROCHIP FAB, for a library without the art: the same outline in few
+     * faces. A hub on its side with a stack of thin discs behind it, one
+     * berth block hung under it on a spoke, the reactor on the mast above. */
+    var fab = emptyMesh();
+    fab.c = [];
+    merge(fab, box(0.26, 0.28, 0.28), 0.24, 0, 0.12);                 // the dock
+    [0, 1, 2, 3, 4].forEach(function (i) {
+      var x = -0.16 - i * 0.13, r = i % 2 ? 0.27 : 0.35, n = 12, b0 = fab.v.length, q;
+      for (q = 0; q < n; q++) {
+        var a = q / n * K.TAU;
+        fab.v.push([x - 0.045, Math.cos(a) * r, 0.12 + Math.sin(a) * r], [x + 0.045, Math.cos(a) * r, 0.12 + Math.sin(a) * r]);
+      }
+      for (q = 0; q < n; q++) {
+        var e = (q + 1) % n;                                          // the lit rim, then the two white faces
+        fab.f.push([b0 + q * 2, b0 + e * 2, b0 + e * 2 + 1], [b0 + q * 2, b0 + e * 2 + 1, b0 + q * 2 + 1]);
+        fab.c.push('!#c87018', '!#c87018');
+        if (q > 0 && q < n - 1) {
+          fab.f.push([b0, b0 + e * 2, b0 + q * 2], [b0 + 1, b0 + q * 2 + 1, b0 + e * 2 + 1]);
+          fab.c.push('#c4ccd0', '#c4ccd0');
+        }
+      }
+    });
+    merge(fab, box(0.09, 0.09, 0.26), 0.12, 0, -0.40);                // spoke
+    merge(fab, box(0.12, 0.62, 0.08), 0.12, 0, -0.70);                // berths
+    merge(fab, box(0.03, 0.03, 0.20), 0.12, 0, 0.56);                 // mast
+    merge(fab, tube(8, 0.13, 0.13, 0.14, true), 0.12, 0, 0.82);       // reactor
+    merge(fab, box(0.28, 0.80, 0.008), -0.42, 0, 0.12);               // radiators
+
     /* Surface starport: a pad, a control tower and a hab dome. Built flat
      * in xy and stood up by the caller, because on the ground "up" is a
      * direction the world decides, not the station. */
@@ -6924,7 +6982,7 @@
     STATION_MESHES = {
       orbital: orbital, highport: highport, refinery: refinery,
       shipyard: shipyard, agri: agri, mining: mining,
-      reprocessing: reprocessing, milfuel: milfuel, carrier: carrier,
+      reprocessing: reprocessing, milfuel: milfuel, carrier: carrier, fab: fab,
       surface: surface,
       bay: bay, underground: underground, hall: hall,
       /* In KILOMETRES, not pad radii - see seaPlatformMesh. Drawn at scale
@@ -9431,6 +9489,7 @@
     mining:       ['stack', 'stack', 'stack', 'tanks', 'mast'],
     reprocessing: ['tanks', 'tanks', 'tanks', 'mast', 'stack'],
     milfuel:      ['tanks', 'tanks', 'tanks', 'mast'],
+    fab:          ['tanks', 'solar', 'mast', 'stack'],
     shipyard:     ['scaffold', 'scaffold', 'scaffold', 'stack', 'solar'],
     agri:         ['green', 'green', 'green', 'solar'],
     highport:     ['solar', 'solar', 'mast', 'mast', 'green'],
@@ -15798,7 +15857,9 @@
    * of the same projection every other body in the scene uses. It is
    * automatically correct at any roll or FOV; there is no separate 2D bank
    * transform to keep in sync with the 3D one. */
-  function drawAttitudeLadder(ctx, cam, ship, upRef, w, h) {
+  /* `floor`: how far down the view is clear of the instruments, for the arrow
+   * back to her nose. */
+  function drawAttitudeLadder(ctx, cam, ship, upRef, w, h, floor) {
     var Sim = global.Sim;
     var att = Sim.attitudeAngles(ship, upRef);
     if (att.degenerate) {
@@ -15890,12 +15951,12 @@
       // Nose off the edge of vision: point back toward it rather than
       // silently omitting the one marker that says which way you are going.
       var vec = ship.fwd;
-      var sx = V.dot(vec, cam.r), sy = V.dot(vec, cam.u), fz = V.dot(vec, cam.f);
-      var dx = sx, dy = -sy;
-      if (fz <= 0) { dx = -dx; dy = -dy; }
+      /* Off the camera's own axes, so a nose behind the pilot's shoulder is
+       * on the side it is on: nothing to flip (drawHoloTarget). */
+      var dx = V.dot(vec, cam.r), dy = -V.dot(vec, cam.u);
       var l = Math.hypot(dx, dy) || 1;
-      drawArrow(ctx, w / 2 + (dx / l) * Math.min(w, h) * 0.40,
-                     h / 2 + (dy / l) * Math.min(w, h) * 0.40,
+      var fh = Math.min(h, floor || h), fr = Math.min(w, fh) * 0.40;
+      drawArrow(ctx, w / 2 + (dx / l) * fr, fh / 2 + (dy / l) * fr,
                      dx / l, dy / l, 16, '#ffe6a8', 1.6, 7);
     }
     ctx.restore();
@@ -16541,8 +16602,10 @@
    * measured from whichever of prograde and retrograde is nearer, because
    * that is the one you are trying to hold. Pure, so it is testable. */
   var FACING_LOCK = 10;                 // degrees: "on" prograde/retrograde
-  function facingInfo(fwd, prograde, speedKms) {
-    if (!prograde || !(speedKms > 0.001)) return { mode: 'still', deg: 0 };
+  /* `still`: slower than this she is not going anywhere, a metre a second
+   * unless told otherwise. */
+  function facingInfo(fwd, prograde, speedKms, still) {
+    if (!prograde || !(speedKms > (still || 0.001))) return { mode: 'still', deg: 0 };
     var c = Math.max(-1, Math.min(1, V.dot(fwd, prograde)));
     var off = Math.acos(c) * 180 / Math.PI;      // 0 = nose on prograde
     if (off <= 90) return { mode: 'pro', deg: off, locked: off <= FACING_LOCK };
@@ -16561,7 +16624,7 @@
     if (info.mode === 'still') { label = 'NOT MOVING'; col = 'rgba(180,205,235,0.8)'; }
     else {
       label = (info.mode === 'pro' ? 'PROGRADE ' : 'RETROGRADE ') +
-              (info.locked && info.deg < 0.5 ? '' : Math.round(info.deg) + '° OFF');
+              (info.locked && info.deg < 0.5 ? '' : Math.round(info.deg) + '° OFF') + (info.ref ? '   REF ' + info.ref : '');
       col = info.locked ? VEL_INK : '#cfe8ff';
     }
     var font = 'bold 13px ui-monospace, monospace';
@@ -16984,7 +17047,7 @@
     water: 'drop', hydrogen: 'drop', chemicals: 'flask', wine: 'bottle', milfuel: 'drop',
     grain: 'sheaf', fruit: 'fruit', livestock: 'beast', timber: 'logs', fish: 'fish',
     ores: 'rock', rare: 'gem', fissile: 'atom', fusion: 'atom', alloys: 'ingot',
-    textiles: 'bolt', farmmach: 'gear', robotics: 'gear', computers: 'chip', aicores: 'chip',
+    textiles: 'bolt', farmmach: 'gear', robotics: 'gear', computers: 'chip', aicores: 'chip', chips: 'chip',
     medical: 'cross', genetech: 'helix', luxuries: 'gem', waste: 'hazard'
   };
   function drawComIcon(ctx, cid, x, y, r, col) {
@@ -24239,10 +24302,31 @@
       /* One under fleet orders has left her (fleet.js: she is under way
        * to the order's port). */
       if (out.length >= lb.berths.length + (lb.park ? 1 : 0) || r.port !== ship.docked || r.order || !h || h.size !== 'M') return;
-      var st = berthMesh(r.hullId);
-      /* Folded (ShipDeck.stowMesh) she still has to fit the berth: one
-       * that is narrower than the widest folded M hull leaves her out. */
-      if (!st || st.size.w > room.w || st.size.l > room.l || st.size.h > room.h) return;
+      /* As her record has her (fleet.js wingsStowed): folded if she is
+       * stowed, open if her pilot parked her as she was left. */
+      var open = global.Fleet && global.Fleet.wingsStowed ? !global.Fleet.wingsStowed(r) : false;
+      var st = berthMesh(r.hullId, open);
+      var fits = function (m) { return m && m.size.w <= room.w && m.size.l <= room.l && m.size.h <= room.h; };
+      /* LEFT OPEN AND TOO WIDE FOR THE BERTH, SHE FOLDS (2026-12-25). Astra
+       * decided that a hull parked as left, whose open wings do not fit a
+       * Carrier's berth, folds them to go on it, whatever her F5 switch
+       * says; her pilot opens her again once she is clear (Shift+Y). The
+       * record is folded here, once, so what the berth shows and what comes
+       * back when she is taken are the same, and the message line says so. */
+      if (open && !fits(st)) {
+        var shut = berthMesh(r.hullId, false);
+        if (fits(shut)) {
+          st = shut;
+          if (!r.wingsFolded) {
+            r.wingsFolded = true;
+            G.message = (r.name || 'Your ship') + ' has folded her wings to fit the Carrier\'s berth  \u2014  Shift+Y opens them once she is clear';
+            G.messageUntil = (global.performance && global.performance.now ? global.performance.now() : Date.now()) + 6000;
+          }
+        }
+      }
+      /* One that still does not fit is left out, never drawn through the
+       * berth's walls. */
+      if (!fits(st)) return;
       out.push({ mesh: st.mesh, hullId: r.hullId, id: r.id });
     });
     return out;
@@ -24250,17 +24334,17 @@
   /* An M hull as she stands on a berth: at her own length, her gear's
    * feet at y 0, folded for stowage (2026-12-23, ShipDeck.STOW), and her
    * size so. Cached on her model per hull, since two hulls can share one. */
-  function berthMesh(hullId) {
+  function berthMesh(hullId, open) {
     var HL = global.Combat && global.Combat.HULLS, h = HL && HL[hullId], F = global.HullFit || {}, SD = global.ShipDeck;
     var lib = h && libHull(HULL_ASSIGN[h.mesh] || HULL_ASSIGN.courier);
     if (!lib) return null;
-    var len = (F[hullId] && F[hullId].len) || CRAFT_LEN, key = hullId + '@' + len;
+    var len = (F[hullId] && F[hullId].len) || CRAFT_LEN, key = hullId + '@' + len + (open ? '#open' : '');
     lib._berth = lib._berth || {};
     if (!lib._berth[key]) {
       var minY = Infinity;
       lib.v.forEach(function (v) { if (v[1] < minY) minY = v[1]; });
       var m = { v: lib.v.map(function (v) { return [v[0] * len, (v[1] - minY) * len, v[2] * len]; }), f: lib.f, c: lib.c };
-      if (SD && SD.stowMesh) m = SD.stowMesh(m, hullId);
+      if (!open && SD && SD.stowMesh) m = SD.stowMesh(m, hullId);
       lib._berth[key] = { mesh: m, size: SD && SD.meshSize ? SD.meshSize(m) : { w: 0, h: 0, l: 0 } };
     }
     return lib._berth[key];
@@ -24569,7 +24653,69 @@
   /* A target box on the glass: a reticle around something out the window,
    * with a leader line to the edge of the frame when it is off to one side.
    * Direction is always shown as geometry, never as the word "left". */
-  function drawHoloTarget(ctx, cam, worldPos, label, sub, color, w, h) {
+  /* WHAT OF THE GLASS CAN BE SEEN (2026-12-26). The middle pane's outline, less
+   * the console, its screens and the flat band standing in front of its foot. A
+   * target 22 to 31 degrees under the nose was boxed behind them, with nothing
+   * on the glass to say where she was. `sees(x, y)` for a point, `clear(box)`
+   * for a name. Without a cockpit drawn (`ship` null) only `floor`, the top of
+   * the band, counts. */
+  function glassSight(cam, ship, aperture, w, h, floor) {
+    var hide = [], foot = Math.min(h, floor || h);
+    if (ship) {
+      var spec = cockpitSpec(ship), geo = cockpitGeometry(spec);
+      geo.consoles.map(function (c) { return c.top; }).concat([geo.overhead], geo.dashFaces.map(function (f) { return f.pts; }),
+        MFD_MOUNTS.map(function (m) { return mfdCorners(m, 0.022, spec); })).forEach(function (pts) {
+        var q = clipProject(cam, localPoly(ship, pts));
+        if (q) hide.push(q);
+      });
+    }
+    function sees(x, y) {
+      if (x <= 0 || x >= w || y <= 0 || y >= foot) return false;
+      if (ship && !(aperture && inPoly(aperture, x, y))) return false;     // none at all when it is behind the pilot
+      return !hide.some(function (q) { return inPoly(q, x, y); });
+    }
+    return {
+      floor: foot, pane: !!ship, sees: sees,
+      clear: function (b) {
+        var mx = (b.x0 + b.x1) / 2;
+        return [b.x0, mx, b.x1].every(function (x) { return sees(x, b.y0) && sees(x, b.y1); });
+      }
+    };
+  }
+  function inPoly(q, x, y) {
+    for (var i = 0, j = q.length - 1, inside = false; i < q.length; j = i++) {
+      if ((q[i].y > y) !== (q[j].y > y) && x < (q[j].x - q[i].x) * (y - q[i].y) / (q[j].y - q[i].y) + q[i].x) inside = !inside;
+    }
+    return inside;
+  }
+
+  /* Where the arrow to a target stands: from the middle of the view, as far out
+   * as it is clear with its name (`sight`), and short of the target when that is
+   * in the view with something in front of it, since from beyond her it points
+   * away. Null when no place will do. Without `sight` it stands where it always
+   * has.
+   *
+   * The way to turn to bring her on to the glass is taken off the camera's own
+   * axes, and needs no flip for a thing behind: only a perspective projection
+   * turns those round. This had one, and pointed away from everything astern:
+   * Threshold Dock had an arrow to each side at once, this one and the home
+   * pointer's (2026-12-26). */
+  function holoArrow(cam, worldPos, tw, w, h, sight) {
+    var vec = V.sub(worldPos, cam.eye), dx = V.dot(vec, cam.r), dy = -V.dot(vec, cam.u), l = Math.hypot(dx, dy) || 1;
+    dx /= l; dy /= l;
+    var foot = sight ? sight.floor : h, rad = Math.min(w, foot) * 0.30, least = rad / 3, p = cam.project(worldPos), a;
+    if (sight && p && p.x > 0 && p.x < w && p.y > 0 && p.y < h) rad = Math.min(rad, (p.x - w / 2) * dx + (p.y - foot / 2) * dy - 40);
+    for (; !a || rad >= least; rad -= 12) {
+      a = { x: w / 2 + dx * rad, y: foot / 2 + dy * rad, dx: dx, dy: dy };
+      a.tx = a.x + dx * 24 - 18; a.ty = a.y + dy * 24 + 12;
+      if (!sight || rad >= least && sight.sees(a.x, a.y) && sight.sees(a.x + dx * 25, a.y + dy * 25) &&
+          sight.clear({ x0: a.tx, x1: a.tx + tw, y0: a.ty - 10, y1: a.ty + 3 })) return a;
+    }
+    return null;
+  }
+
+  /* `sight` (glassSight): a target it cannot see gets the arrow. */
+  function drawHoloTarget(ctx, cam, worldPos, label, sub, color, w, h, sight) {
     var p = cam.project(worldPos);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -24582,7 +24728,7 @@
     ctx.lineWidth = 1.3;
     ctx.font = '10px ui-monospace, monospace';
 
-    if (p && p.x > 0 && p.x < w && p.y > 0 && p.y < h) {
+    if (p && p.x > 0 && p.x < w && p.y > 0 && p.y < h && (!sight || sight.sees(p.x, p.y))) {
       var s = 11;
       // Four corner brackets rather than a closed box: you can still see
       // the thing you are aiming at.
@@ -24600,16 +24746,10 @@
       }
     } else {
       // Off the front of the ship: point at it from the middle of the glass.
-      var vec = V.sub(worldPos, cam.eye);
-      var sx = V.dot(vec, cam.r), sy = V.dot(vec, cam.u), fz = V.dot(vec, cam.f);
-      var dx = sx, dy = -sy;
-      if (fz <= 0) { dx = -dx; dy = -dy; }   // behind: point back the other way
-      var l = Math.hypot(dx, dy) || 1;
-      dx /= l; dy /= l;
-      var rad = Math.min(w, h) * 0.30;
-      var ax = w / 2 + dx * rad, ay = h / 2 + dy * rad;
-      drawArrow(ctx, ax, ay, dx, dy, 18, color, 1.6, 7);
-      if (label) ctx.fillText(label, ax + dx * 24 - 18, ay + dy * 24 + 12);
+      var tw = label ? ctx.measureText(label).width : 0;
+      var a = holoArrow(cam, worldPos, tw, w, h, sight) || holoArrow(cam, worldPos, tw, w, h);
+      drawArrow(ctx, a.x, a.y, a.dx, a.dy, 18, color, 1.6, 7);
+      if (label) ctx.fillText(label, a.tx, a.ty);
     }
     ctx.restore();
   }
@@ -24633,9 +24773,19 @@
    * off its bracket gets a thin leader back to it, so which name is
    * whose is still geometry, not guesswork. Off-screen targets keep their
    * edge arrows as before. */
-  var HOLO_Q = [];
-  function queueHoloTarget(worldPos, label, sub, color, emph) {
-    HOLO_Q.push({ pos: worldPos, label: label, sub: sub, color: color, emph: !!emph });
+  var HOLO_Q = [], HOLO_LATE = [];
+  /* THE ONES THE PANE HAD NO PLACE FOR, once everything in the cockpit is drawn
+   * and nothing clips. The glass is cut to the middle pane, which slides off
+   * the view as the pilot looks aside, and took the way to the target with it.
+   * In view she is boxed where she is, whatever stands in front. */
+  function drawHoloLate(ctx, cam, w, h, reserved, taken, floor) {
+    HOLO_Q = HOLO_LATE; HOLO_LATE = [];
+    return drawHoloTargets(ctx, cam, w, h, reserved, taken, glassSight(cam, null, null, w, h, floor));
+  }
+  /* `far`: her range, for beside the name when she is off the glass and all
+   * there is of her is the arrow. */
+  function queueHoloTarget(worldPos, label, sub, color, emph, far) {
+    HOLO_Q.push({ pos: worldPos, label: label, sub: sub, color: color, emph: !!emph, far: far });
   }
   function rectHit(a, b) { return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0; }
   /* Pure placement, for the suite: `targets` [{ x, y, tw, bh }] on screen,
@@ -24644,7 +24794,7 @@
    * stroke) and the gap, so a lone name sits exactly where it always did:
    * 16 px right of the centre, baseline 2 px above it. */
   var HOLO_BRACKET = 13, HOLO_GAP = 3;
-  function placeHoloLabels(targets, blocked, w, h) {
+  function placeHoloLabels(targets, blocked, w, h, sight) {
     var boxes = (blocked || []).slice();
     /* `pad`: a target drawn with its outer "scanning you" brackets reaches
      * further, and its name keeps clear of them too. */
@@ -24668,7 +24818,7 @@
         var c = cands[i];
         if (c.x < 2 || c.x + t.tw > w - 2 || c.top < 2 || c.top + t.bh > h - 2) continue;
         var r = { x0: c.x - 2, x1: c.x + t.tw + 2, y0: c.top - 1, y1: c.top + t.bh + 1 };
-        var hit = false;
+        var hit = !!sight && !sight.clear(r);
         for (var j = 0; j < boxes.length && !hit; j++) if (boxes[j].own !== t && rectHit(r, boxes[j])) hit = true;
         if (!hit) pick = { x: c.x, top: c.top, moved: i > 1, box: r };
       }
@@ -24678,9 +24828,9 @@
       return pick;
     });
   }
-  function drawHoloTargets(ctx, cam, w, h, reserved, taken) {
+  function drawHoloTargets(ctx, cam, w, h, reserved, taken, sight) {
     var q = HOLO_Q;
-    HOLO_Q = [];
+    HOLO_Q = []; HOLO_LATE = [];
     if (!q.length) return [];
     ctx.save();
     ctx.font = '10px ui-monospace, monospace';
@@ -24690,16 +24840,17 @@
     (taken || []).forEach(function (b) { blocked.push({ x0: b.x, x1: b.x + b.w, y0: b.y, y1: b.y + b.h }); });
     q.forEach(function (t) {
       var p = cam.project(t.pos);
-      if (p && p.x > 0 && p.x < w && p.y > 0 && p.y < h) {
+      if (p && p.x > 0 && p.x < w && p.y > 0 && p.y < h && (!sight || sight.sees(p.x, p.y))) {
         var tw = Math.max(t.label ? ctx.measureText(t.label).width : 0, t.sub ? ctx.measureText(t.sub).width : 0);
         on.push({ t: t, x: p.x, y: p.y, tw: tw, bh: t.sub ? 26 : 14, pad: t.emph ? 7 : 0 });
-      } else drawHoloTarget(ctx, cam, t.pos, t.label, t.sub, t.color, w, h);
+      } else if (sight && sight.pane && !holoArrow(cam, t.pos, ctx.measureText((t.label || '') + '  ' + (t.far || '')).width, w, h, sight)) HOLO_LATE.push(t);
+      else drawHoloTarget(ctx, cam, t.pos, t.label && t.far ? t.label + '  ' + t.far : t.label, t.sub, t.color, w, h, sight);
     });
     ctx.restore();
-    var placed = placeHoloLabels(on, blocked, w, h);
+    var placed = placeHoloLabels(on, blocked, w, h, sight);
     on.forEach(function (o, i) {
       var t = o.t, pl = placed[i];
-      drawHoloTarget(ctx, cam, t.pos, null, null, t.color, w, h);    // the brackets alone
+      drawHoloTarget(ctx, cam, t.pos, null, null, t.color, w, h, sight);    // the brackets alone
       /* SCANNING YOU (2026-11-22, Astra: "when scanned by another ship,
        * like a warden, that ship should be highlighted"): a second set of
        * brackets outside the first, breathing, so the one ship looking at
@@ -24924,7 +25075,7 @@
     drawFilaments: drawFilaments,
     FIL_DEPTH_BINS: FIL_DEPTH_BINS,
     drawHoloTarget: drawHoloTarget,
-    queueHoloTarget: queueHoloTarget, drawHoloTargets: drawHoloTargets, placeHoloLabels: placeHoloLabels,
+    queueHoloTarget: queueHoloTarget, drawHoloTargets: drawHoloTargets, drawHoloLate: drawHoloLate, glassSight: glassSight, placeHoloLabels: placeHoloLabels,
     freeSpot: freeSpot,
     HOLO_BRACKET: HOLO_BRACKET,
     drawHullModel: drawHullModel,
@@ -24978,7 +25129,7 @@
     shipMeshes: shipMeshes,
     libHull: libHull,
     gearPhase: gearPhase, gearPose: gearPose, gearBounds: gearBounds, gearMeshes: gearMeshes, gearExtend: gearExtend, GEAR_LIFT: GEAR_LIFT, gearTravelOf: gearTravelOf,
-    wingTravelOf: wingTravelOf, wingRigOf: wingRigOf, wingSolidMesh: wingSolidMesh, wingSpanShare: wingSpanShare,
+    wingTravelOf: wingTravelOf, wingRigOf: wingRigOf, berthMesh: berthMesh, berthCraft: berthCraft, wingSolidMesh: wingSolidMesh, wingSpanShare: wingSpanShare,
     hullIds: hullIds, assignHull: assignHull,
     HULL_ASSIGN: HULL_ASSIGN,
     hullSpan: hullSpan,
@@ -24994,7 +25145,7 @@
     portRole: portRole, assignPort: assignPort, PORT_ASSIGN: PORT_ASSIGN,
     portLivery: portLivery, ROLE_PATTERNS: ROLE_PATTERNS, PORT_HELD_BACK: PORT_HELD_BACK,
     prefetchPorts: prefetchPorts, portGeometryArrived: portGeometryArrived, evictPortModelsExcept: evictPortModelsExcept,
-    setMoverRiders: setMoverRiders, setMoverStates: setMoverStates, moverPose: moverPose, moverHome: moverHome, splitMovers: splitMovers,
+    setMoverRiders: setMoverRiders, setMoverStates: setMoverStates, setFreightClock: setFreightClock, freightAt: freightAt, moverPose: moverPose, moverHome: moverHome, splitMovers: splitMovers,
     liftGateOpen: liftGateOpen, GATE_CLEAR: GATE_CLEAR, GATE_RUN: GATE_RUN,
     drawPortCity: drawPortCity, citySpot: citySpot, cityFrame: cityFrame, splitCity: splitCity,
     citySite: citySite, cityBlocks: cityBlocks, cityParts: cityParts, cityLayout: cityLayout,

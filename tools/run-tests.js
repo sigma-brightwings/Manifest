@@ -73,17 +73,19 @@ var GROUPS = {
     'test/crew.test.js', 'test/hands.test.js', 'test/crewoffer.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/liftshaft.test.js', 'test/reactorglow.test.js', 'test/hullwindows.test.js', 'test/deckselect.test.js', 'test/launchdeck.test.js', 'test/crawlerstack.test.js',
     'test/nosecockpit.test.js', 'test/walk.test.js', 'test/npc.test.js', 'test/crowds.test.js',
     'test/towers.test.js', 'test/patrolsize.test.js', 'test/airlock.test.js', 'test/rampride.test.js', 'test/bellymouth.test.js', 'test/hull-seal.test.js',
-    'test/dialogue.test.js', 'test/boarding.test.js', 'test/boarding3.test.js', 'test/boardtube.test.js',
+    'test/dialogue.test.js', 'test/boarding.test.js', 'test/boarding3.test.js', 'test/boardtube.test.js', 'test/beaten.test.js', 'test/surrendertube.test.js', 'test/docktube.test.js',
     'test/radioroom.test.js', 'test/crewstation.test.js', 'test/sciencestation.test.js'
   ],
   /* The exit transfer runs every port's carrier route: 2.2 GB, a heavy
    * file in the same class as berths, so it stands alone too. */
-  transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/handfly.test.js', 'test/liftcarry.test.js',
+  transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/handfly.test.js', 'test/stationburn.test.js', 'test/landguide.test.js', 'test/landguideplay.test.js', 'test/landkeys.test.js', 'test/walltouch.test.js', 'test/liftcarry.test.js',
              'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js'],
   combat: [
+    'test/throttle.test.js',
     'test/mounts.test.js',
+    'test/wokenlock.test.js',
     'test/seatkeys.test.js',
-    'test/glassview.test.js',
+    'test/glassview.test.js', 'test/glassarrows.test.js', 'test/glassnames.test.js',
     'test/combat.test.js', 'test/renames.test.js', 'test/gunnery.test.js', 'test/frozenpoints.test.js', 'test/massdriver.test.js',
     'test/syndicate-fleet.test.js', 'test/aggression.test.js', 'test/band.test.js', 'test/npctraffic.test.js',
     'test/rendezvous.test.js', 'test/hunters.test.js', 'test/flights.test.js', 'test/civilians.test.js', 'test/turncoats.test.js', 'test/crookedlaw.test.js', 'test/doctrine.test.js',
@@ -93,14 +95,14 @@ var GROUPS = {
   ],
   economy: [
     'test/economy.test.js', 'test/npccache.test.js', 'test/cargocost.test.js', 'test/holdings.test.js', 'test/milfuel.test.js',
-    'test/shiptrade.test.js', 'test/analysers.test.js', 'test/farms.test.js',
+    'test/shiptrade.test.js', 'test/analysers.test.js', 'test/farms.test.js', 'test/microchips.test.js',
     'test/growth.test.js', 'test/construction.test.js', 'test/stations.test.js',
     'test/city-sites.test.js', 'test/upkeep.test.js', 'test/parcel.test.js',
     'test/tradeanalyser.test.js', 'test/tradingfirm.test.js', 'test/comsats.test.js', 'test/icons.test.js', 'test/islands.test.js',
     'test/appeal.test.js', 'test/tourism.test.js', 'test/resorts.test.js', 'test/seams.test.js', 'test/catalogue.test.js', 'test/lore.test.js'
   ],
   ground: [
-    'test/survey.test.js', 'test/rockbody.test.js', 'test/rockshelf.test.js', 'test/rockwalk.test.js', 'test/rockstep.test.js', 'test/rockoutpost.test.js', 'test/rockoutpostscreen.test.js', 'test/rockport.test.js', 'test/habitat.test.js', 'test/rocklost.test.js', 'test/rocklanded.test.js', 'test/gravdrive.test.js', 'test/gravkey.test.js', 'test/rockdrone.test.js', 'test/pips.test.js', 'test/pipscreen.test.js', 'test/crewpod.test.js', 'test/surveyswitch.test.js', 'test/sweepkey.test.js', 'test/fieldview.test.js', 'test/sounder.test.js', 'test/weather-layer.test.js', 'test/guidance.test.js', 'test/charts.test.js', 'test/gravity.test.js', 'test/interior.test.js', 'test/magnetics.test.js', 'test/interior-cut.test.js', 'test/claims.test.js', 'test/outposts.test.js', 'test/digs.test.js', 'test/dronedrop.test.js', 'test/ground.test.js',
+    'test/survey.test.js', 'test/rockbody.test.js', 'test/rockshelf.test.js', 'test/rockwalk.test.js', 'test/rockstep.test.js', 'test/rockoutpost.test.js', 'test/rockoutpostscreen.test.js', 'test/rockport.test.js', 'test/habitat.test.js', 'test/rocklost.test.js', 'test/rocklanded.test.js', 'test/gravdrive.test.js', 'test/gravkey.test.js', 'test/rockdrone.test.js', 'test/pips.test.js', 'test/pipscreen.test.js', 'test/crewpod.test.js', 'test/surveyswitch.test.js', 'test/scanwhy.test.js', 'test/sweepkey.test.js', 'test/fieldview.test.js', 'test/sounder.test.js', 'test/weather-layer.test.js', 'test/guidance.test.js', 'test/charts.test.js', 'test/gravity.test.js', 'test/interior.test.js', 'test/magnetics.test.js', 'test/interior-cut.test.js', 'test/claims.test.js', 'test/outposts.test.js', 'test/digs.test.js', 'test/dronedrop.test.js', 'test/ground.test.js',
     'test/mining.test.js', 'test/prospectors.test.js', 'test/biomes.test.js',
     'test/seaplatform.test.js', 'test/portleave.test.js', 'test/jumpkeeps.test.js', 'test/shieldbrakeplay.test.js', 'test/padspot.test.js', 'test/liftoff.test.js', 'test/padwait.test.js'],
   /* The station and ship designers (2026-12-19). */
@@ -110,7 +112,7 @@ var GROUPS = {
     'test/guild.test.js', 'test/dawdle.test.js', 'test/poaching.test.js',
     'test/captains.test.js', 'test/captain-stories.test.js', 'test/shipai.test.js',
     'test/messages.test.js', 'test/favours.test.js', 'test/rumours.test.js',
-    'test/clipboard.test.js', 'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/legends.test.js', 'test/houses.test.js', 'test/warstory.test.js', 'test/historypage.test.js', 'test/bartalk.test.js', 'test/groundports.test.js', 'test/launchabort.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/tutorialgate.test.js', 'test/newcareer.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
+    'test/clipboard.test.js', 'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/legends.test.js', 'test/houses.test.js', 'test/warstory.test.js', 'test/historypage.test.js', 'test/bartalk.test.js', 'test/groundports.test.js', 'test/launchabort.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/tutorialgate.test.js', 'test/landlesson.test.js', 'test/newcareer.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
     'test/cruisedrive.test.js', 'test/intercept.test.js', 'test/autores.test.js',
     'test/radio.test.js', 'test/radiowriter.test.js', 'test/radiomail.test.js', 'test/radiocalls.test.js', 'test/radioread.test.js', 'test/radiomarket.test.js', 'test/fleetmail.test.js',
     'test/readerrules.test.js', 'test/orbitassist.test.js'

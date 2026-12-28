@@ -2274,6 +2274,20 @@
     ship.wingsFolded = !ship.wingsFolded;
     return { ok: true, folded: ship.wingsFolded };
   }
+  /* STOWED WHEN PARKED, OR AS SHE WAS LEFT (2026-12-25). A hull that folds
+   * her wings stows them when she is laid up, unless her pilot has switched
+   * that off for her (F5, beside the fold button). It is hers, kept on her
+   * and on her record when parked: `wingStow` false is OFF, and anything
+   * else, an older save's absent field included, is ON. Off, she is parked
+   * as she was left, except on a Carrier's berth too narrow for her wings
+   * open, where she folds them to fit (render.js berthCraft). Not the ship being flown:
+   * docking never folds her, only Shift+Y does. */
+  function wingStowOn(ship) { return !!ship && ship.wingStow !== false; }
+  function toggleWingStow(ship) {
+    if (!wingHow(ship)) return { ok: false, why: 'Her wings are fixed  \u2014  nothing to stow' };
+    ship.wingStow = !wingStowOn(ship);
+    return { ok: true, stow: ship.wingStow };
+  }
   function updateWings(ship, dt) {
     if (!ship) return 0;
     var want = ship.wingsFolded && wingHow(ship) ? 1 : 0;
@@ -3899,7 +3913,12 @@
   var ECM_CITE_KM = 1000, ECM_CITE_S = 20;
 
   function wakeNpc(spec, railState, sys) {
+    /* HER ID COMES WITH HER (2026-12-26). The rail state has it and this
+     * copy did not, and a lock (G.navTarget) is kept by id: it fell off her
+     * the frame she woke, and one put on her afterwards matched every woken
+     * ship at once. hunters.js and combat.js already copy it. */
     spec.live = {
+      id: spec.id,
       pos: V.clone(railState.pos), vel: V.clone(railState.vel),
       fwd: V.clone(railState.fwd), up: V.clone(railState.up), right: V.clone(railState.right),
       phase: 'live', progress: 0, from: railState.from, to: railState.to,
@@ -3924,6 +3943,9 @@
     /* THE OVERBOSS'S MARK (tithe.js). In a hold you have paid for, his
      * pirates and his own patrols wake, look, and leave you be. */
     if (sys && sys.tithe === 'paid' && !spec.rescue && titheSpares(spec)) spec.mode = 'shadow';
+    /* Given up, or shot dead in space, before you went out of range or into
+     * port: she is still that, and does not come at you to rob you. */
+    if (spec.disabled) { spec.mode = 'disabled'; spec.live.disabled = spec.disabled; }
     spec.modeSince = 0;
     spec.hailed = false;
     decorate(spec.live, spec);
@@ -4035,7 +4057,7 @@
                  : spec.mode === 'rescue' ? RESCUE_STANDOFF
                  /* A ship you asked aboard (boarding.js), coming to a tube's
                   * length off your hull. */
-                 : spec.mode === 'alongside' ? (spec.standoffKm || 0.03)
+                 : spec.mode === 'alongside' || spec.ordered ? (spec.standoffKm || 0.03)
                  /* A chase holds what aggression.js asked for (CHASE_KM). */
                  : spec.mode === 'chase' ? (spec.standoffKm || 4)
                  : spec.kind === 'pirate' ? PIRATE_STANDOFF : POLICE_STANDOFF;
@@ -4050,12 +4072,20 @@
      * (combat.js disableNpc, boarding part 3): the same coast, whatever her
      * mode says, but a little slower in the tumble (she was not drifting
      * long before you got to her). */
-    if (spec.adrift || spec.disabled) {
-      var dtD = Math.max(0, dtSim);
+    /* A ship that SURRENDERED cut her drive and can light it again: ordered
+     * alongside (boarding.js) she flies the approach below. Let go, she
+     * stands off a little way, not turning, and then coasts like the rest. */
+    var ordered = !!spec.ordered && spec.disabled === 'surrender' && !spec.adrift;
+    if (spec.adrift || (spec.disabled && !ordered)) {
+      var dtD = Math.max(0, dtSim), easing = spec.ease;
+      if (easing) {
+        easing.left -= dtD;
+        if (!(easing.left > 0)) { live.vel = V.sub(live.vel, easing.v); spec.ease = null; }
+      }
       var gD = acceleration(live.pos, sys, t);
       live.vel = V.addScaled(live.vel, gD, dtD);
       live.pos = V.addScaled(live.pos, live.vel, dtD);
-      var aD = dtD * (spec.adrift ? 0.0035 : 0.0012), cD = Math.cos(aD), sD = Math.sin(aD), f0 = live.fwd, u0 = live.up;
+      var aD = easing ? 0 : dtD * (spec.adrift ? 0.0035 : 0.0012), cD = Math.cos(aD), sD = Math.sin(aD), f0 = live.fwd, u0 = live.up;
       if (f0 && u0) {
         live.fwd = V.norm(V.add(V.scale(f0, cD), V.scale(u0, sD)));
         live.up = V.norm(V.sub(V.scale(u0, cD), V.scale(f0, sD)));
@@ -4082,7 +4112,7 @@
      * target that keeps accelerating by accel/w^2 - about 250 km for a
      * pirate's drive - so a cutter on it never came within gun range;
      * flying the approach, a faster drive closes. */
-    if (spec.mode === 'alongside' || spec.mode === 'chase') {
+    if (ordered || spec.mode === 'alongside' || spec.mode === 'chase') {
       /* HER CLOCK FIRST (2026-10-29). This runs after your ship has taken
        * this frame's step, so her position is a frame older than yours.
        * Steering from that and stepping afterwards settled her exactly one
@@ -4324,7 +4354,7 @@
          * pirates do not back off for a patrol over it. A pirate working
          * somebody else (aggression.js) weighed the law when she chose. */
         if (spec.kind === 'pirate' && spec.mode !== 'breakoff' && sys.tithe !== 'suspected' &&
-            !spec.target && policeNearby(sys, t, ship.pos)) {
+            !spec.disabled && !spec.target && policeNearby(sys, t, ship.pos)) {
           spec.mode = 'breakoff';
           spec.brokeOffBecause = 'police';
         }
@@ -4339,7 +4369,7 @@
          * change). You, unless aggression.js has given her somebody else:
          * a target to close on, or a threat to run from. The range that
          * wakes and sleeps her is still the range to YOU. */
-        var focus = global.Aggression && global.Aggression.focusOf ? global.Aggression.focusOf(spec, ship) : ship;
+        var focus = !spec.ordered && global.Aggression && global.Aggression.focusOf ? global.Aggression.focusOf(spec, ship) : ship;
         range = steerNpc(spec, sys, t, dtSim, focus);
         if (spec.live) spec.live._stepT = t;
         if (focus !== ship) range = V.dist(spec.live.pos, ship.pos);
@@ -4424,6 +4454,7 @@
     spec.mode = null;
     /* Whatever fight she was in ends when you are not there to see it. */
     spec.target = null; spec.threat = null; spec.defendTarget = null;
+    spec.ordered = false; spec.tubeJoined = false; spec.ease = null;
     spec.demanding = false;
     spec.holdTime = 0;
     spec.scanned = false;
@@ -4909,6 +4940,16 @@
     if (Gen.berthRoute && Gen.berthRoute(port, i)) return false;
     var ap = Gen.berthApertures ? Gen.berthApertures(port, i) : null;
     return !(ap && ap.reachable === false);
+  }
+
+  /* IS THERE AIR IN THIS BERTH (2026-12-25)? None in an L berth that opens on
+   * to space: ships fly straight into it, and its doors are the station's outer
+   * ones. A berth behind it is reached through a lock, and has. Asked by the
+   * decks (main.js dockTube): where there is none, crews cross by a tube. */
+  function airlessBerth(port, i) {
+    var L = global.PortLib, R = global.Render;
+    if (!port || port.surface || port.seaPlatform || !L || !R || !R.portModelFor || !L[R.portModelFor(port)]) return false;
+    return frontBay(port, i);
   }
 
   /* The same question asked of a traffic route, which carries a class rather
@@ -6007,7 +6048,7 @@
       var size = o.size || 0.03;
       if (V.dist(o.pos, ship.pos) > size + reach) continue;
       if (skip && (o === skip || o.spec === skip)) continue;
-      if (tether && ((o.route && o.route.id === tether) || o.name === tether)) continue;
+      if (tether && ((o.route && o.route.id === tether) || o.name === tether || (o.spec && o.spec.id === tether))) continue;
       /* The ship on your arms is meant to be touching you. */
       if (ship.arms && ship.arms.held && ship.arms.held.spec && o.spec === ship.arms.held.spec) continue;
       /* Where she was when the step began: a live ship by her own
@@ -6159,9 +6200,15 @@
            * The retreat alone leaves the hull sitting exactly on the plate,
            * where the next step begins coplanar with it and the crossing
            * test cannot see the surface it is already touching. A metre of
-           * daylight is what stops that. */
-          var seg = V.sub(ship.pos, from);
-          var segLen = V.len(seg);
+           * daylight is what stops that.
+           *
+           * ALONG THE PATH THE HIT WAS FOUND ON, which is the one she flew
+           * past the station (2026-12-27). It was taken as a share of the
+           * step through space, and in a step the station itself goes 600 m:
+           * a hull drifting into a wall at 5 m/s was set down where the
+           * station had been, up to 610 m off at sixty frames a second and
+           * three kilometres at twelve (test/walltouch.test.js). */
+          var segLen = Math.hypot(b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]) * r;
           var back = segLen > 1e-9
             ? Math.min(1, (WALL_BACKOFF_KM / segLen) + 1e-4) : 0;
           var u = Math.max(0, sweep.t - back);
@@ -6172,7 +6219,9 @@
             V.scale(basis.north, sweep.normal[1])),
             V.scale(basis.up,    sweep.normal[2])));
 
-          ship.pos = V.addScaled(V.addScaled(from, seg, u), nrm, WALL_SKIN_KM);
+          var met = [b0[0] + (b1[0] - b0[0]) * u, b0[1] + (b1[1] - b0[1]) * u, b0[2] + (b1[2] - b0[2]) * u];
+          ship.pos = V.addScaled(V.addScaled(V.addScaled(V.addScaled(basis.entrance.pos, basis.east, met[0] * r),
+                                                         basis.north, met[1] * r), basis.up, met[2] * r), nrm, WALL_SKIN_KM);
 
           var bv2 = bodyVelocity(p, sys, t);
           var rel2 = V.sub(ship.vel, bv2);
@@ -9373,7 +9422,7 @@
     var best = null, bestOff = Infinity;
     for (var i = 0; i < mvs.length; i++) {
       var mv = mvs[i], ax = mv && mv.axis;
-      if (!ax || !mv.mid || !mv.range || !mv.max || !mv.min) continue;
+      if (!ax || !mv.mid || !mv.range || !mv.max || !mv.min || mv.freight) continue;   // no ship rides the goods lift
       if (Math.abs((dx * ax[0] + dy * ax[1] + dz * ax[2]) / dl) < 0.9) continue;
       /* How far the ride's midpoint is off the car's line of travel. */
       var mx = (A.x + B.x) / 2 - mv.mid[0], my = (A.y + B.y) / 2 - mv.mid[1], mz = (A.z + B.z) / 2 - mv.mid[2];
@@ -11227,7 +11276,7 @@
     for (var i = 0, acc = 0; i < ROUTED_BOARD_LEG; i++) acc += L[i].dur;
     return acc;
   }
-  function stopArrival(ship, sys, t) {
+  function stopArrival(ship, sys, t, asking) {      // asking: say if it would, and leave her be
     var a = ship && ship.arrival, port = a && sys && sys.byId[a.port];
     if (!port) return null;
     if (a.reverse) return { ok: false, why: 'out' };
@@ -11257,7 +11306,7 @@
       var set = rest && clampState(probe, port, sys, t, rest.pos);
       if (set && set.inside && set.level && set.low <= DECK_TOUCH_KM) return { ok: false, why: 'down' };
     }
-    a.stop = { at: t, el: el, dur: dur };
+    if (!asking) a.stop = { at: t, el: el, dur: dur };
     return { ok: true, wait: dur };
   }
   /* The ride's clock, run down to nothing over `dur`: `at` is moved, so
@@ -13245,7 +13294,7 @@
     CORONA_TOP: CORONA_TOP, STAR_HEAT: STAR_HEAT,
     pulsarFlux: pulsarFlux, PULSAR_SAFE_AU: PULSAR_SAFE_AU,
     updateGear: updateGear, GEAR_TRAVEL_TIME: GEAR_TRAVEL_TIME,
-    wingHow: wingHow, toggleWings: toggleWings, updateWings: updateWings, WING_TRAVEL_TIME: WING_TRAVEL_TIME,
+    wingHow: wingHow, toggleWings: toggleWings, updateWings: updateWings, wingStowOn: wingStowOn, toggleWingStow: toggleWingStow, WING_TRAVEL_TIME: WING_TRAVEL_TIME,
     HEAT_LIMIT: HEAT_LIMIT, ECM_REACH: ECM_REACH, SILENT_WAKE_KM: SILENT_WAKE_KM, SILENT_HEAT: SILENT_HEAT, ECM_CITE_KM: ECM_CITE_KM, ECM_CITE_S: ECM_CITE_S, BASE_HEAT_SHED: BASE_HEAT_SHED, SHIELD_HEAT_DRAIN: SHIELD_HEAT_DRAIN,
     heatLineAlt: heatLineAlt,
     predictTrajectory: predictTrajectory,
@@ -13277,7 +13326,7 @@
     portBasis: portBasis,
     insideShaft: insideShaft,
     berthState: berthState,
-    berthCapture: berthCapture, clampState: clampState,
+    berthCapture: berthCapture, clampState: clampState, DECK_TOUCH_KM: DECK_TOUCH_KM,
     airlockState: airlockState,
     stationDoorState: stationDoorState,
     checkStationImpact: checkStationImpact, checkHullImpact: checkHullImpact,
@@ -13317,6 +13366,7 @@
     berthOccupants: berthOccupants, anchorPose: anchorPose, arrivalHold: arrivalHold,
     ANCHOR_FRAC: ANCHOR_FRAC, ANCHOR_MAX_S: ANCHOR_MAX_S, FINAL_DESCENT_S: FINAL_DESCENT_S,
     needsLargeBerth: needsLargeBerth,
+    airlessBerth: airlessBerth,
     nearestTraffic: nearestTraffic,
     chatterFor: chatterFor, chatterNear: chatterNear, SAY_WINDOW: SAY_WINDOW,
     clearanceText: clearanceText, controlLine: controlLine, fightLine: fightLine, queueAt: queueAt,

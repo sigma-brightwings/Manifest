@@ -253,8 +253,17 @@ the test checkout, `X:\Shared_AI\manifest-test`, it:
 **Which card it is on.** The desktop build asks Windows for the fast
 graphics card, and Windows can refuse. When it does, and the computer has a
 better card than the one in use, the game says so once as it opens, with a
-button to the Windows page that changes it; the developer's launcher always
-shows the card on its own page (`electron/gpu-check.js`, 2026-12-24).
+button that sets the right card and starts it again. The developer's launcher
+always shows the card, and its **Graphics** box chooses one: let Windows
+choose, force the powerful card, or force the power-saving chip. Either way it
+is Windows' own setting for that one program, the same as Settings > System >
+Display > Graphics, and needs no administrator (`electron/gpu-check.js`,
+`electron/gpu-pref.js`). It belongs to the program's file, so a copy run from
+the source and a built copy are set separately.
+On Linux there is no such setting, so Manifest keeps the choice itself, for
+Intel and AMD cards, and starts itself once more with `DRI_PRIME` set when it
+has to (`electron/gpu-linux.js`). The launcher's own line says which card it
+got. NVIDIA's cards are chosen in NVIDIA's settings.
 
 **The test profile.** By default the game's storage is
 `.crawler-profile\` inside the checkout, kept between runs, so test saves

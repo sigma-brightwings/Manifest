@@ -4993,6 +4993,10 @@
    * schedule — thousands of kilometres away, where nobody can see it. */
   function liftTrader(sys, state, t) {
     if (!state || !state.route || state.route.dead) return null;
+    /* A patrol, a pirate or an escort is a spec already, and her `route` is
+     * only her name and id: lifting one made a second ship of her with no
+     * class, off a hull that was still flying (2026-12-26). */
+    if (state.spec) return state.spec.dead ? null : state.spec;
     // Already lifted?
     var patrols = sys.patrols || (sys.patrols = []);
     for (var i = 0; i < patrols.length; i++) {
@@ -5139,6 +5143,10 @@
     if (by) return damageNpcBy(sys, G, spec, dmg, t, hooks, delivery, from, by);
     npcHull(spec);
     npcShield(spec);
+    /* You shot a ship that had given up. She takes no more orders from you
+     * (boarding.js struck). */
+    var justStruck = spec.surrendered && t - (spec.disabledAt || 0) < STRIKE_GRACE_S;
+    if (spec.surrendered && !justStruck) spec.firedOn = true;
     var split = splitDamage(spec.shieldHp, dmg, delivery);
     spec.shieldHp -= split.shield;
     spec.hullHp -= split.hull;
@@ -5173,7 +5181,10 @@
 
     /* Being shot at is an argument everybody understands. Armed ships turn
      * and fight; unarmed ones run. Either way the crime clock starts. */
-    if (spec.kind === 'trader' || spec.cls === 'shuttle') {
+    if (justStruck) {
+      /* The shot was on its way, or the beam still on her, when she gave up:
+       * she has not stopped giving up because of it. */
+    } else if (spec.kind === 'trader' || spec.cls === 'shuttle') {
       /* A merchantman still RUNS — it is not going to win and it knows it
        * — but if it has a gun it fires while it goes. `defending` is
        * deliberately not `hostileToPlayer`: it shoots, it does not hunt,
@@ -5243,6 +5254,7 @@
    * guns if she has any, and can be boarded by force (boarding.js). */
   var DRIVE_FAIL = 0.67;
   var AFT_COS = -0.5;                  // within 60 degrees of dead astern
+  var STRIKE_GRACE_S = 5;              // s after she strikes that a hit is not firing on a beaten ship
   var SURRENDER_HULL = 0.6;            // below this much hull she weighs it up
   var NEVER_DISABLED = { capital: true, carrier: true };
 
@@ -5257,7 +5269,9 @@
   }
 
   function driveHit(spec, hull, from) {
-    if (!(hull > 0) || spec.disabled || NEVER_DISABLED[npcClass(spec)]) return false;
+    /* A drive cut to surrender can still be shot out: she can light it again
+     * when you order her alongside (boarding.js), until it is. */
+    if (!(hull > 0) || (spec.disabled && spec.disabled !== 'surrender') || NEVER_DISABLED[npcClass(spec)]) return false;
     npcHull(spec);
     var live = spec.live, k = 1;
     if (from && live && live.pos && live.fwd) {
@@ -5297,7 +5311,16 @@
   }
 
   function disableNpc(sys, G, spec, why, t, hooks, by) {
-    if (!spec || spec.disabled) return;
+    if (!spec || (spec.disabled && !(spec.disabled === 'surrender' && why === 'drive'))) return;
+    /* She had given up already, and now she cannot come to you either. */
+    if (spec.disabled) {
+      spec.disabled = 'drive'; spec.disabledAt = t; spec.mode = 'disabled'; spec.modeSince = 0; spec.ease = null;
+      if (spec.live) { spec.live.disabled = 'drive'; spec.live.throttle = 0; }
+      if (hooks && hooks.say && spec.live && G.ship && G.ship.pos && V.dist(spec.live.pos, G.ship.pos) < WITNESS_RANGE) {
+        hooks.say((by ? (by.name || 'A ship') + ' has knocked out ' + theName(spec) + '\'s drive' : TheName(spec) + '\'s drive is out') + '  -  she is dead in space', 6);
+      }
+      return;
+    }
     spec.disabled = why;
     spec.disabledAt = t;
     spec.surrendered = why === 'surrender';
@@ -5436,7 +5459,7 @@
       if (!(((G.ship && G.ship.credits) || 0) >= price)) return { ok: false, line: 'You do not have it.', refused: true };
       G.ship.credits -= price;
       spec.yielded = 'paid'; spec.paidOff = price;
-      jot(G, 'robbery', 'Paid the ' + spec.name + '\'s crew ' + price + ' cr to stand aside');
+      jot(G, 'robbery', 'Paid ' + theName(spec) + '\'s crew ' + price + ' cr to stand aside');
       return { ok: true, price: price, line: 'All right. ' + price + ' and we did not see a thing. Take it and go.' };
     }
     /* Leaning on her, or talking: either way you are in her lock uninvited,
@@ -5446,7 +5469,7 @@
     var r = roll01('standoff|' + how + '|' + Math.floor(t / 60), spec.id);
     if (r < odds) {
       spec.yielded = how;
-      jot(G, 'robbery', (how === 'threaten' ? 'Faced down' : 'Talked round') + ' the ' + spec.name + '\'s crew in her airlock');
+      jot(G, 'robbery', (how === 'threaten' ? 'Faced down' : 'Talked round') + ' ' + theName(spec) + '\'s crew in her airlock');
       return { ok: true, odds: odds,
                line: how === 'threaten' ? 'All right! All right. The hold is aft. Take it and get off my ship.'
                                         : 'Fine. Nobody here is paid enough to die for it. Hold is aft.' };
@@ -5455,7 +5478,7 @@
     spec.repelledUntil = t + REPEL_S;
     spec.yielded = false;
     if (isArmedNpc(spec)) { spec.hostileToPlayer = true; spec.defending = true; }
-    jot(G, 'crime', 'The ' + spec.name + '\'s crew threw you out of her airlock');
+    jot(G, 'crime', TheName(spec) + '\'s crew threw you out of her airlock');
     return { ok: false, odds: odds, thrown: true,
              line: how === 'threaten' ? 'Wrong ship. Get them out of here!' : 'Nice speech. Out you go.' };
   }
@@ -5484,7 +5507,22 @@
       var spec = ps[i];
       if (!spec.pushQ || !spec.pushQ.length || spec.dead || !spec.live) continue;
       if (t < (spec.pushNext || 0)) continue;
+      /* DOWN THE TUBE, when she is joined to you by one (2026-12-25): her
+       * outer hatch has a tube on it, so nothing can be pushed out of it.
+       * It goes by hand into your hold, as much as there is room for, and
+       * needs no scoop. Nothing moves until the tube is open. */
+      var tt = spec.tubeJoined && G.ship ? G.ship.tether : null, room = Infinity;
+      if (tt) {
+        if (!global.BoardTube || global.BoardTube.phase(tt.rig) !== 'open') continue;
+        room = Math.floor((G.ship.cargoCap || 0) - global.Sim.cargoMass(G.ship) + 1e-9);
+        if (!(room > 0)) {
+          spec.pushQ = [];
+          if (hooks && hooks.say) hooks.say('Your hold is full  -  her crew leave the rest where it is', 5);
+          continue;
+        }
+      }
       var q = spec.pushQ.shift(), man = holdOf(sys, spec), took = 0;
+      if (q.t > room) { spec.pushQ.unshift({ cid: q.cid, t: q.t - room }); q = { cid: q.cid, t: room }; }
       for (var j = 0; j < man.length && took < q.t; j++) {
         if (man[j].cid !== q.cid) continue;
         var have = (man[j].qty || man[j].tonnes) || 0, n = Math.min(have, q.t - took);
@@ -5497,12 +5535,21 @@
       if (!(took > 0)) continue;
       /* Out of her belly: dropCanister shoves it astern of `fwd`, so her up
        * sends it down out of the ramp. */
+      var com = global.Economy && global.Economy.BY_ID ? global.Economy.BY_ID[q.cid] : null;
+      if (tt) {
+        G.ship.cargo[q.cid] = (G.ship.cargo[q.cid] || 0) + took;
+        if (global.Sim.refreshShip) global.Sim.refreshShip(G.ship);
+        chargeLoot(G, sys, t, spec, took * Math.max(0, com ? com.base : 0), hooks);
+        if (hooks && hooks.sound) hooks.sound('scoop');
+        if (hooks && hooks.say) hooks.say('Her crew carry ' + Math.round(took) + ' t of ' + (com ? com.name.toLowerCase() : q.cid) +
+                                          ' down the tube into your hold' + (spec.pushQ.length ? '  -  ' + spec.pushQ.length + ' more to come' : ''), 5);
+        continue;
+      }
       var L = spec.live, out = L.up || L.fwd;
       var can = global.Sim.dropCanister(sys, { pos: L.pos, vel: L.vel, fwd: out }, q.cid, took, t);
       /* Pushed by hand, not blown out: 2 m/s, where a jettison is twelve,
        * so they hang below her for your scoop rather than scattering. */
       if (can && out) { can.pos = V.addScaled(L.pos, V.norm(out), -0.03); can.vel = V.addScaled(L.vel, V.norm(out), -0.002); }
-      var com = global.Economy && global.Economy.BY_ID ? global.Economy.BY_ID[q.cid] : null;
       chargeLoot(G, sys, t, spec, took * Math.max(0, com ? com.base : 0), hooks);
       if (hooks && hooks.say) hooks.say('Her crew push ' + Math.round(took) + ' t of ' + (com ? com.name.toLowerCase() : q.cid) +
                                         ' out of her airlock' + (spec.pushQ.length ? '  —  ' + spec.pushQ.length + ' more to come' : '') +
@@ -6587,7 +6634,7 @@
       var fac = spec.faction || 'civil', extra = lootBounty(loot);
       G.wanted = G.wanted || {};
       G.wanted[fac] = (G.wanted[fac] || 0) + extra;
-      jot(G, 'crime', 'The ' + (spec.name || 'victim') + ' reported ' + Math.round(loot) + ' cr more taken. Bounty with ' +
+      jot(G, 'crime', TheName({ name: spec.name || 'victim' }) + ' reported ' + Math.round(loot) + ' cr more taken. Bounty with ' +
           facName(G, fac) + ' now ' + Math.round(G.wanted[fac]) + ' cr');
       if (hooks && hooks.say) {
         hooks.say('CRIME REPORTED (' + (spec.name || 'the victim') + ' again) — ' + Math.round(loot) +
@@ -9577,6 +9624,17 @@
    * with how fast the player is crossing its sights. Dodging is therefore
    * real — thrust hard sideways and you are measurably harder to hit — but
    * nobody is asked to dogfight the frame timer. */
+  /* Whose guns are on you, in range or not. The contacts panel asks the same
+   * question (main.js), so it never calls a ship beaten while she shoots. */
+  function shootsAtYou(sp) {
+    /* Two ways to be shooting at the player: hunting them, or being
+     * robbed by them. The second is new — a merchantman that fires
+     * while it runs. */
+    if (!sp || (!sp.hostileToPlayer && !sp.defending)) return false;
+    /* Busy with somebody else (aggression.js fires those guns). */
+    if ((sp.target || sp.defendTarget) && !sp.hostileToPlayer) return false;
+    return isArmedNpc(sp);                              // shuttles carry nothing
+  }
   function updateNpcFire(sys, G, t, dtSim, hooks) {
     var s = G.ship;
     if (s.docked || s.landed) return;
@@ -9586,13 +9644,7 @@
     for (var i = 0; i < patrols.length; i++) {
       var sp = patrols[i];
       if (!sp.live || sp.dead) continue;
-      /* Two ways to be shooting at the player: hunting them, or being
-       * robbed by them. The second is new — a merchantman that fires
-       * while it runs. */
-      if (!sp.hostileToPlayer && !sp.defending) continue;
-      /* Busy with somebody else (aggression.js fires those guns). */
-      if ((sp.target || sp.defendTarget) && !sp.hostileToPlayer) continue;
-      if (!isArmedNpc(sp)) continue;                    // shuttles carry nothing
+      if (!shootsAtYou(sp)) continue;
       /* SUBDUING, NOT KILLING (milsats.js, slice 5): a warship that ordered
        * you to heave to for questioning fires to disable - and holds fire
        * once your hull is down, keeping you at gunpoint until you stop. */
@@ -9891,7 +9943,7 @@
        * away the moment the ship sleeps — parking the emptied array here is
        * what stops "I robbed you" from being forgotten by a nap. */
       spec.manifest = man;
-      if (gave) jot(G, 'robbery', 'Made the ' + spec.name + ' dump cargo worth about ' + Math.round(cargoLoot) + ' cr');
+      if (gave) jot(G, 'robbery', 'Made ' + theName(spec) + ' dump cargo worth about ' + Math.round(cargoLoot) + ' cr');
       if (hooks && hooks.say) {
         hooks.say(gave ? spec.name + ' dumps cargo and runs — scoop it before it drifts'
                        : spec.name + ' is running empty. Nothing to take.', 5);
@@ -9930,7 +9982,7 @@
         spec.purse = 0;
         s.credits += cash;
         chargeLoot(G, sys, t, spec, cash, hooks);
-        jot(G, 'robbery', 'Took ' + cash + ' cr off the ' + spec.name);
+        jot(G, 'robbery', 'Took ' + cash + ' cr off ' + theName(spec));
         if (hooks && hooks.say) hooks.say(spec.name + ' transfers ' + cash + ' cr and runs.', 5);
       } else if (hooks && hooks.say) {
         /* Named as a second visit rather than as a refusal, because it is
@@ -11324,6 +11376,7 @@
     s.disguise = null;
     s.hullId = to.id;
     s.wingsFolded = false; s.wingTravel = 0;      // off the floor with her wings open
+    s.wingStow = true;                            // and stowing them when parked, until her pilot says otherwise
     /* THE COCKPIT YOU CHOSE (2026-11-21). Each hull comes with three
      * cockpit fits (Render.HULL_LOOKS: the HUD's colour and layout, the
      * window frame's reveal and posts), picked on the yard card when you
@@ -11602,7 +11655,8 @@
 
     s.disguise = null;
     s.hullId = rec.hullId;
-    s.wingsFolded = !!rec.wingsFolded; s.wingTravel = s.wingsFolded ? 1 : 0;   // as she was parked
+    s.wingsFolded = F.wingsStowed ? F.wingsStowed(rec) : !!rec.wingsFolded; s.wingTravel = s.wingsFolded ? 1 : 0;   // as she was parked (fleet.js wingsStowed)
+    s.wingStow = rec.wingStow !== false;           // and her pilot's choice on stowing them
     s.bornId = rec.bornId || null;
     s.dryMass = h.dryMass;
     s.thrustKN = h.thrustKN;
@@ -11880,7 +11934,7 @@
     /* Boarding part 3 (2026-10-31): her drive, her nerve. */
     demandSurrender: demandSurrender, surrenderOdds: surrenderOdds, surrenderBase: surrenderBase, disableNpc: disableNpc,
     standoff: standoff, standoffOdds: standoffOdds, standoffPrice: standoffPrice, REPEL_S: REPEL_S,
-    pushCargo: pushCargo, tickPushes: tickPushes, PUSH_S: PUSH_S,
+    STRIKE_GRACE_S: STRIKE_GRACE_S, theName: theName, TheName: TheName, shootsAtYou: shootsAtYou, pushCargo: pushCargo, tickPushes: tickPushes, PUSH_S: PUSH_S,
     driveHit: driveHit, roll01: roll01, DRIVE_FAIL: DRIVE_FAIL, SURRENDER_RANGE_KM: SURRENDER_RANGE_KM,
     repairCost: repairCost, repair: repair, deadPanelCount: deadPanelCount, refinishCost: refinishCost,
     buyOutfit: buyOutfit, buyHull: buyHull,

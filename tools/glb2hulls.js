@@ -2999,6 +2999,9 @@ function convertPort(file) {
       pb.range = [r3(lo2), r3(hi2)];
     }
     if (mv.extras && mv.extras.lift && Array.isArray(mv.extras.lift.servesSizes)) pb.serves = mv.extras.lift.servesSizes.slice();
+    /* A freight car (motion kind 'freight', the fab's chip lift) runs its
+     * line and is drawn on it, but it is never a ship's way through. */
+    if (mv.extras && mv.extras.motion && mv.extras.motion.kind === 'freight') pb.freight = true;
     return pb;
   }).filter(Boolean);
   if (moverOut.length) out.movers = moverOut;
@@ -3011,7 +3014,7 @@ function convertPort(file) {
    * route-finder treated everything inside it as open and cut straight
    * through the hull. Models with no declared movers keep the carriers,
    * so nothing that routed before stops routing for want of a car. */
-  var rides = moverOut.filter(function (m) { return m.axis && m.range[1] - m.range[0] > 1e-3; }).map(function (m) {
+  var rides = moverOut.filter(function (m) { return m.axis && !m.freight && m.range[1] - m.range[0] > 1e-3; }).map(function (m) {
     var a = [m.mid[0] + m.axis[0] * m.range[0], m.mid[1] + m.axis[1] * m.range[0], m.mid[2] + m.axis[2] * m.range[0]];
     var b = [m.mid[0] + m.axis[0] * m.range[1], m.mid[1] + m.axis[1] * m.range[1], m.mid[2] + m.axis[2] * m.range[1]];
     var hx = (m.max[0] - m.min[0]) / 2, hy = (m.max[1] - m.min[1]) / 2, hz = (m.max[2] - m.min[2]) / 2;
