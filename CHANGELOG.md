@@ -65,6 +65,9 @@ there was no way to start from a ship that already existed.
 - **A new screen.** Buttons for everything the keys do, parts with pictures, and
   a list of problems that takes you to each one. Help lists the keys, and the
   old ones still work.
+- **A design knows its size.** S, M, L or XL, from the floor area that sets the
+  game's own hulls apart, with a note of any room every hull of that size has
+  and the design does not.
 - **Saving asks first** when another design already has that name.
 
 Rooms in a ship plan now start at the sizes the game's ships use, not a

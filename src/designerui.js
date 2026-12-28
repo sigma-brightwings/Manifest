@@ -597,6 +597,13 @@
       var none = d.plan.kind === 'ship' && !d.plan.pieces.some(function (p) { return sp.PIECES[p.id].reactor; });
       y = wrap(ctx, none ? '--  no reactor room yet, so nothing is wired to one' : '--  power does not reach ' + c.power.carried.length + (c.power.carried.length === 1 ? ' room' : ' rooms') + ': press Power to see', X, y + 8, w, WARN) - 7;
     }
+    if (d.plan.kind === 'ship' && global.ShipPlans && d.plan.pieces.length) {
+      var z = global.ShipPlans.sizeClass(d.plan);
+      y += 6;
+      text(ctx, 'SIZE ' + z.size, X, y + 8, WARN, 'bold 12px monospace');
+      text(ctx, Math.round(z.area) + ' m2 of floor' + (z.next ? ', ' + z.size + ' to ' + z.next : ''), X + 62, y + 8, DIM); y += 16;
+      if (z.lacks.length) y = wrap(ctx, 'every ' + z.size + ' ship in the game also has: ' + z.lacks.map(function (id) { return sp.PIECES[id].label.toLowerCase(); }).join(', '), X, y + 8, w, DIM) - 8;
+    }
     y += 12;
     var probs = c.problems.slice();
     if (d.power && d.powerChart) probs = probs.concat(d.powerChart.carried);

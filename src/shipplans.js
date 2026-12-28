@@ -168,7 +168,37 @@
     return { ok: true, plan: plan, lost: lost };
   }
 
-  var ShipPlans = { list: list, fromHull: fromHull, fromPlan: fromPlan, pieceFor: pieceFor, PIECE: PIECE };
+  /* ---- what size of ship a design is ----------------------------------------
+   * From what the game's hulls of each size have in common, measured
+   * 2026-12-28 over all 23 (walls included, every deck counted):
+   *
+   *   S   56 -  68 m2 of deck, 5-6 rooms    M  105 - 132 m2, 11 rooms
+   *   L  147 - 186 m2, 12 rooms             XL 309 m2 up, 18 rooms or more
+   *
+   * Floor is what tells them apart: no two sizes overlap. Length does not
+   * (an M runs to 29.9 m, an L starts at 29.0). The lines are drawn halfway
+   * across each gap. COMMON is every room that ALL hulls of a size have; a
+   * design without one is still that size, and is told what is unusual.
+   * test/shipplans.test.js holds both to the hulls: a new hull that breaks
+   * them fails there, and these are measured again. */
+  var SIZE_TOP = { S: 86, M: 140, L: 248 };
+  var COMMON = {
+    S: ['cockpit', 'spine', 'airlock', 'lifesupport', 'ship:radio'],
+    M: ['cockpit', 'spine', 'airlock', 'bridge', 'quarters', 'ship:medbay', 'engine', 'cargo', 'lifesupport', 'ship:radio', 'ship:fleet'],
+    L: ['cockpit', 'spine', 'airlock', 'bridge', 'quarters', 'cargo', 'reactorctl', 'reactor', 'ship:radio', 'ship:fleet'],
+    XL: ['cockpit', 'bridge', 'junction', 'lift', 'ship:workshop', 'reactorctl', 'reactor', 'quarters', 'ship:medbay', 'engine', 'spine', 'lifesupport', 'ship:radio', 'airlock', 'cargo']
+  };
+  function floorArea(plan) {
+    var SP = global.StationPlans;
+    return plan.pieces.reduce(function (a, p) { return SP.isWalk(p) ? a + (p.x1 - p.x0) * (p.z1 - p.z0) * p.decks.length : a; }, 0);
+  }
+  function sizeClass(plan) {
+    var a = floorArea(plan), size = a <= SIZE_TOP.S ? 'S' : a <= SIZE_TOP.M ? 'M' : a <= SIZE_TOP.L ? 'L' : 'XL', have = {};
+    plan.pieces.forEach(function (p) { have[p.id] = 1; });
+    return { size: size, area: a, next: SIZE_TOP[size] || null, lacks: COMMON[size].filter(function (id) { return !have[id]; }) };
+  }
+
+  var ShipPlans = { sizeClass: sizeClass, floorArea: floorArea, COMMON: COMMON, SIZE_TOP: SIZE_TOP,  list: list, fromHull: fromHull, fromPlan: fromPlan, pieceFor: pieceFor, PIECE: PIECE };
   global.ShipPlans = ShipPlans;
   if (typeof module !== 'undefined' && module.exports) module.exports = ShipPlans;
 })(typeof window !== 'undefined' ? window : this);

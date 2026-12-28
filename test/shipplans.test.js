@@ -19,6 +19,7 @@ function check(name, cond, detail) {
 function hers(id) { return global.Render.shipInterior({ hullId: id, bornId: id + '-1', dryMass: H[id].dryMass, cargo: {}, airlock: { ramp: 0 } }).plan; }
 function face(p) { return JSON.stringify((p.decks ? Object.keys(p.decks).map(function (k) { return p.decks[k]; }) : [p]).map(function (d) { return [d.rooms, d.doors.map(function (q) { return [q.a, q.b, q.axis, q.at, q.w]; })]; })); }
 check('every hull is on the list', S.list().length === Object.keys(H).length);
+var sizes = {};
 S.list().forEach(function (h) {
   var gp = hers(h.id), before = face(gp), r = S.fromHull(h.id);
   check(h.id + ' opens', r.ok, r.why);
@@ -36,8 +37,16 @@ S.list().forEach(function (h) {
   var rooms = (gp.decks ? Object.keys(gp.decks).map(function (k) { return gp.decks[k]; }) : [gp]).reduce(function (n, d) { return n + d.rooms.length; }, 0);
   var spans = p.pieces.reduce(function (n, q) { return n + q.decks.length; }, 0);
   check(h.id + ': none of her rooms is left out', spans === rooms, spans + ' of ' + rooms);
+  var z = S.sizeClass(p);
+  check(h.id + ': by her decks she is the size she is sold as', z.size === h.size, z.size + ' at ' + Math.round(z.area) + ' m2, sold as ' + h.size);
+  check(h.id + ': and has every room said to be common to that size', !z.lacks.length, z.lacks.join());
+  (sizes[h.size] = sizes[h.size] || []).push(p.pieces.map(function (q) { return q.id; }));
   check(h.id + ': she is as she was', face(hers(h.id)) === before && face(gp) === before);
   if (process.env.V) console.log('     ' + p.pieces.length + ' rooms, ' + p.doors.length + ' doors, ' + p.decks.length + ' decks; ' + c.problems.map(function (q) { return q.why; }).slice(0, 4).join('; '));
+});
+Object.keys(sizes).forEach(function (z) {
+  var all = sizes[z][0].filter(function (id, i, l) { return l.indexOf(id) === i && sizes[z].every(function (s) { return s.indexOf(id) >= 0; }); });
+  check('what every ' + z + ' hull has is all on its list', all.slice().sort().join() === S.COMMON[z].slice().sort().join(), all.join());
 });
 check('a ship there is not is refused in words', !S.fromHull('constructor').ok && !S.fromHull('nope').ok);
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

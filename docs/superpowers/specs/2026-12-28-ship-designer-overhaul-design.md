@@ -58,3 +58,20 @@ The station designers share the screen and get the same tools.
   in step with the game's rules, and it could not walk the plan.
 - **A 3D editor.** Closest to the finished ship, but slow to place rooms in,
   and it needs the game to build from plans first.
+
+## Size (added 2026-12-28)
+
+A ship design is sorted into S, M, L or XL by what the game's own hulls of each
+size have in common. Measured over all 23, with every deck counted:
+
+| Size | Floor area | Rooms |
+|------|-----------|-------|
+| S | 56 to 68 m2 | 5 or 6 |
+| M | 105 to 132 m2 | 11 |
+| L | 147 to 186 m2 | 12 |
+| XL | 309 m2 and up | 18 and up |
+
+Floor area decides it, because no two sizes overlap. Length does not work: the
+longest M is longer than the shortest L. The lines sit halfway across each gap
+(86, 140 and 248 m2). The designer also names any room that every hull of that
+size has and the design lacks. That is advice, not a problem.
