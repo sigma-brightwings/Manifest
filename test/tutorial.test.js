@@ -218,7 +218,22 @@ for (var k = 0; k < 200 && tut.step === 'burn'; k++) {
   G.ship.vel = V.add(G.ship.vel, V.scale(pro, 0.02));
   T.update(G, env(G));
 }
-check('burning prograde lifts the far side and passes BURN', tut.step === 'deliver', tut.step);
+check('burning prograde lifts the far side and passes BURN to LANDING', tut.step === 'landing', tut.step);
+/* The landing itself is flown in landlesson.test.js. Here: what tells a
+ * landing by hand from the autopilot's, which is the guide being up. */
+check('the guide up off a station he has not sent her into yet: he says how to begin, not what it means',
+      /T, T/.test(T.card(G, env(G, { guide: { port: tut.dest, says: 'GO DOWN TO LAND' } })).words));
+G.ship.arrival = { port: tut.dest, at: G.t }; T.update(G, env(G, { ride: 'open' }));
+G.ship.arrival = null; T.update(G, env(G, { guide: { port: tut.dest, says: 'GO DOWN TO LAND' } }));
+check('taken over from the ride, with the guide up he explains it, and the card carries its line', /landing guide/.test(T.card(G, env(G, { guide: { port: tut.dest, says: 'GO DOWN TO LAND' } })).words) &&
+      T.card(G, env(G, { guide: { port: tut.dest, says: 'GO DOWN TO LAND' } })).progress === 'go down to land');
+var flying = G.ship.docked;
+G.ship.docked = tut.home; T.update(G, env(G));
+check('docked at some other port than the guide was up for is not landed by hand', tut.step === 'landing' && !tut.handLanded);
+G.ship.docked = flying; T.update(G, env(G)); T.update(G, env(G, { guide: { port: tut.dest, says: 'GOOD: KEEP COMING DOWN' } }));
+G.ship.docked = tut.dest; T.update(G, env(G));
+check('docked where it was, he has seen it done: LANDING passes to DELIVER', tut.step === 'deliver' && tut.handLanded, tut.step);
+G.ship.docked = flying;
 T.update(G, env(G));
 check('DELIVER says the autopilot may hold for a berth', /HOLD/.test(T.card(G, env(G)).words));
 check('AUTODOCK\'s words say the autopilot asks for clearance itself',
@@ -251,7 +266,7 @@ check('...and he says so', /got away from you/.test(T.card(G, env(G)).words));
 G.missions.push({ id: 'm2', type: 'haul', cid: 'grain', tonnes: 5, toName: 'Elsewhere', toPortId: tut.dest, deadline: 3 * 86400 });
 T.update(G, env(G));
 T.update(G, env(G));
-check('a second contract skips back over flying already done: UNDOCK, ATTITUDE, BURN pass at once',
+check('a second contract skips back over flying already done: UNDOCK, ATTITUDE, BURN, LANDING pass at once',
       tut.step === 'deliver' || tut.step === 'attitude' || tut.step === 'burn', tut.step);
 /* The flying lessons each read the ship afresh; walk them forward if the
  * ship has not been turned since. */
