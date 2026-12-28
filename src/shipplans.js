@@ -79,6 +79,18 @@
     });
     /* A lift that never leaves its deck is a room she has, not a lift. */
     plan.pieces.forEach(function (p) { if (p.id === 'lift' && p.decks.length < 2) p.id = 'junction'; });
+    /* A crawlspace bent round a corner is two slots half a metre wide, which
+     * a yard cannot build standing up in. Where the corner is free it is one
+     * room, the corner filled in. */
+    keys.forEach(function (k) {
+      var bent = plan.pieces.filter(function (p) { return p.id === 'lifesupport' && p.decks[0] === deckOf[k]; });
+      if (bent.length !== 2 || !bent.some(function (p) { return Math.min(p.x1 - p.x0, p.z1 - p.z0) < 0.9; })) return;
+      var a = bent[0], b = bent[1], u = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), z0: Math.min(a.z0, b.z0), z1: Math.max(a.z1, b.z1) };
+      plan.pieces.splice(plan.pieces.indexOf(b), 1);
+      if (PE.blocker(plan, u, a.decks, a.uid)) { plan.pieces.push(b); return; }
+      a.x0 = u.x0; a.x1 = u.x1; a.z0 = u.z0; a.z1 = u.z1;
+      Object.keys(byId).forEach(function (q) { if (byId[q] === b) byId[q] = a; });
+    });
 
     var ways = [];
     keys.forEach(function (k) {

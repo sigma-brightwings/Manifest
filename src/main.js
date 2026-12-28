@@ -19849,7 +19849,7 @@
     /* A station's berth lift (startBerthLift): you change ends in the
      * dark, halfway. */
     if (r.kind === 'berthlift') {
-      if (!r.moved && r.t >= r.dur / 2) { if (r.to.plan) w.plan = r.to.plan; w.x = r.to.x; w.z = r.to.z; w.yaw = r.to.yaw; w.pitch = 0; r.moved = true; }
+      if (!r.moved && r.t >= r.dur / 2) { if (r.to.plan) { w.plan = r.to.plan; if (w.ship) w.deck = w.plan.deck; } w.x = r.to.x; w.z = r.to.z; w.yaw = r.to.yaw; w.pitch = 0; r.moved = true; }
       if (r.t >= r.dur) { w.ride = null; if (r.said) say(r.said, 4); }
       return;
     }
@@ -19928,6 +19928,17 @@
     }
   }
 
+  /* A lift, stair or ladder between a design's decks, aboard her or in the
+   * designer's Walk it: dark for as long as it takes, and out on the other
+   * deck where you went in. */
+  function rideDeckway(it) {
+    var w = G.walk;
+    if (!w || w.ride || !it.arrive.plan) return;
+    w.ride = { kind: 'berthlift', t: 0, dur: it.via === 'lift' ? BERTH_LIFT_S : 1.4, moved: false, said: it.arrive.plan.deckLabel,
+               to: { plan: it.arrive.plan, x: it.arrive.x, z: it.arrive.z, yaw: w.yaw } };
+    w.near = null;
+  }
+
   /* The doorway the cockpit is seen through from where you stand, as it is
    * open right now, on screen: from the bridge deck the helm's arch; from
    * the passage the bridge door; from anywhere else, none of it. */
@@ -19959,7 +19970,7 @@
     var here = global.Walk.roomAt(p, w.x, w.z);
     var d = null;
     if (here && here.kind === 'bridgedeck') d = byId('helm');
-    else if (here && here.kind === 'passage') d = byId('bridge');
+    else if (here && (here.kind === 'passage' || here.nose)) d = byId('bridge');   // `nose`: the room behind a designed ship's glass
     else if (!here) d = byId('helm') && w.z > byId('helm').wall[0] - 0.01 ? byId('helm') : byId('bridge');
     if (!d) return [];
     var gap = d.arch ? SD.DOOR_HW : (SD ? SD.leafTravel(d.open) : 0);
@@ -22325,6 +22336,7 @@
      * whose they are; her hold says what is really in it (her manifest). */
     if (w.ship && G.aboard) {
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
+      if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }        // a ship you designed
       if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
       if (it.kind === 'berthctl' || it.kind === 'stowctl') { say('Her stowage  —  her crew\'s to work, not yours', 4); return; }
       if (it.kind === 'surveyconsole' || it.kind === 'briefing') { say('Her command section  —  her master\'s plot, not yours', 4); return; }
@@ -22425,6 +22437,7 @@
       /* The airlock's controls, the ramp in its floor, and the post at the
        * ramp's foot (2026-10-26). */
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
+      if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }        // a ship you designed
       return;
     }
     /* Your own hatch on the station deck brings you aboard at the airlock. */
@@ -22438,13 +22451,7 @@
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
     /* A design's own lift, stair or ladder (stationplans.js walkAll). */
-    if (it.kind === 'deckway') {
-      if (held) return;
-      w.ride = { kind: 'berthlift', t: 0, dur: it.via === 'lift' ? BERTH_LIFT_S : 1.4, moved: false, said: it.arrive.plan.deckLabel,
-                 to: { plan: it.arrive.plan, x: it.arrive.x, z: it.arrive.z, yaw: w.yaw } };
-      w.near = null;
-      return;
-    }
+    if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }
     /* A microchip fab's, up to the fabs and back down (startFabLift). */
     if (it.kind === 'fablift') { if (!held) startFabLift(!w.plan.float); return; }
     if (it.kind === 'fablock') { if (!held) fabLock(); return; }
