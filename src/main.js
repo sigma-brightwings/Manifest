@@ -25914,12 +25914,17 @@
           /* Coloured against YOUR guns: red if theirs would out-shoot
            * yours, amber if it is close, green if you have the edge — the
            * question the line exists to answer. See npcArmament.vsYou. */
+          /* The two lines (1.25 and 0.8) were written out here. Since
+           * 2026-12-28 they are Combat.armsBand, because a ship on your
+           * wing decides whether to fight on the same comparison and the
+           * panel must not call "even" what her rule calls out-gunned.
+           * The words and the inks are as they were. */
           var vs = scan.arms.vsYou;
+          var band = scan.arms.armed ? Combat.armsBand(vs) : null;
           var ink = !scan.arms.armed ? MFD_DIM
-                  : vs === undefined ? '#ffb86b'
-                  : vs > 1.25 ? '#ff8a76' : vs < 0.8 ? '#7dffb0' : '#ffb86b';
-          var tag = !scan.arms.armed || vs === undefined ? ''
-                  : vs > 1.25 ? '  out-guns you' : vs < 0.8 ? '  you out-gun them' : '  even';
+                  : band === 'out-guns' ? '#ff8a76' : band === 'edge' ? '#7dffb0' : '#ffb86b';
+          var tag = band === 'out-guns' ? '  out-guns you' : band === 'edge' ? '  you out-gun them'
+                  : band === 'even' ? '  even' : '';
           mfdRow(ctx, sy + pitch * 3, 'arms', clipText(scan.arms.text + tag, 40), ink);
         }
       }

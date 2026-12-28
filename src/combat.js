@@ -4668,6 +4668,58 @@
     return dps;
   }
 
+  /* THE SAME SUM WITH THE MINING LASERS LEFT OUT (2026-12-28, Follow me
+   * stage 2). A ship on your wing joins your fight when her weapons match
+   * the attacker's, and a mining laser is a tool: she does not fire one at
+   * a ship, so it cannot count for her. playerDps above is NOT changed and
+   * still counts them: your own target panel is not this stage's to
+   * change, and you can and do turn a mining laser on a ship. */
+  function weaponDps(ship) {
+    var list = fittedList(ship), dps = 0;
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i].item;
+      if (it.kind === 'gun' && !it.mining && it.dmg > 0 && it.cooldown > 0) dps += it.dmg / it.cooldown;
+    }
+    return dps;
+  }
+
+  /* THE TWO LINES OF THE COMPARISON, theirs over yours. They were written
+   * out twice in the target panel (main.js, the analyser's arms row) as a
+   * bare 1.25 and 0.8. Since 2026-12-28 a follower decides whether to
+   * fight on the first of them (wingfight.js outGunned), so the panel and
+   * the rule read one pair: the panel cannot say "even" of a ship the rule
+   * calls out-gunned.
+   *
+   * WHAT THE FIGURE CAN SAY OF A FOLLOWER (measured 2026-12-28 with
+   * `node tools/measure-wingfight.js arms`: each of the 18 guns in
+   * EQUIPMENT, one fitted, against each of five attackers). The panel's
+   * figure for an attacker is 0.9/s (armed trader), 4.5/s (pirate, and
+   * lawful police) or 14.4/s (navy and the Syndicate's enforcers: the
+   * mass driver, the highest there is). Of the 18 guns 16 are weapons;
+   * the weakest is the photon pulse laser at 12.5/s and the strongest the
+   * kaon beam at 66.7/s. The worst ratio an armed follower can meet is
+   * therefore 14.4 / 12.5 = 1.16, which is "even": NO ATTACKER OUT-GUNS A
+   * FOLLOWER WHO HAS ONE WEAPON FITTED, of any kind (0 of 80 cells). Only
+   * a ship with no weapon at all (an empty fit, or mining lasers alone)
+   * is out-gunned, and she is out-gunned by every armed ship. Guns only:
+   * racks are stage 3 and may move this.
+   *
+   * THE PANEL UNDERSTATES LAWFUL POLICE. It reads NPC_GUN (4.5/s) for a
+   * police cutter; updateNpcFire fires POLICE_GUN (10.0/s). The table was
+   * printed under both readings. One cell of the 80 changes band: a
+   * single pulse laser against a police cutter is "edge" by the panel's
+   * figure (0.36) and "even" by the gun really fired (0.80, on the line).
+   * Neither reading is out-gunned, in that cell or any other, so the
+   * follower's yes or no is the same under both today; what differs is
+   * the word. The follower's rule uses the panel's figure, as the design
+   * asks (section 8). The difference is put to the owner; it is not
+   * settled here. */
+  var ARMS_OUTGUN = 1.25, ARMS_EDGE = 0.8;
+  function armsBand(vs) {
+    if (vs === undefined || vs === null || vs !== vs) return null;
+    return vs > ARMS_OUTGUN ? 'out-guns' : vs < ARMS_EDGE ? 'edge' : 'even';
+  }
+
   function npcArmament(spec, sys, ship) {
     if (!isArmedNpc(spec)) return { armed: false, text: 'unarmed' };
     /* A runner reads as a freighter until she shows her gun. */
@@ -11882,6 +11934,7 @@
     SINK: SINK, sinkRackSize: sinkRackSize, armSink: armSink,
     scanLevel: scanLevel, scanShip: scanShip, hasScoop: hasScoop, hasSkimmer: hasSkimmer, surveyLevel: surveyLevel, magLevel: magLevel, sounderLevel: sounderLevel,
     npcArmament: npcArmament, hasTradeAnalyser: hasTradeAnalyser, hasPortAnalyser: hasPortAnalyser, playerDps: playerDps,
+    weaponDps: weaponDps, ARMS_OUTGUN: ARMS_OUTGUN, ARMS_EDGE: ARMS_EDGE, armsBand: armsBand,
     hailRumour: hailRumour, rumourFacts: rumourFacts, RUMOUR_DAY: RUMOUR_DAY,
     startRescue: startRescue, updateRescue: updateRescue, restoreRescue: restoreRescue,
     endRescue: endRescue, stranded: stranded, launchPortBoat: launchPortBoat,
