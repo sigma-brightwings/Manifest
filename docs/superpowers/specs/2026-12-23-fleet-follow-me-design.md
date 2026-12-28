@@ -740,10 +740,11 @@ Each was reproduced by a check that failed, then fixed. The checks are in
 - **The pod was thrown off the ship at kilometres a second.** `Fleet.holdOrbit` gives a
   round orbit at that height when the ship's own path is not one she could keep (escaping,
   nearly parabolic, dipping under the floor, or out past the body's reach), and the pod
-  took it. Measured against a hand integration of the same fall: at 1.2, 1.45, 2 and 5
-  times circular speed the pod left 3.5, 6.8 and up to 26 km/s away from the ship's own
-  velocity. It now keeps her position and velocity on any path: at 1.0, 1.2, 1.45, 2 and 5
-  times circular speed the difference is 0.000 km/s. `kepler.js` carries closed orbits
+  took it. Measured by the reviewer three radii from the home port's world: at 1.45, 2 and 5
+  times circular speed the pod left 3.5, 6.8 and 26 km/s away from the ship's own
+  velocity (1.0 and 1.2 times were right). It now keeps her position and velocity on any path: at 1.0, 1.2, 1.45, 2 and 5
+  times circular speed the difference is 0.000 km/s, and the coast is checked against a
+  hand integration of the same fall. `kepler.js` carries closed orbits
   only (eccentricity under 1), so on such a path the pod coasts her true conic from
   position and velocity in closed form (universal variables, `ShipPod.conic`), and is put
   on an orbit it can keep at the first of: passing under the floor, passing out of the
