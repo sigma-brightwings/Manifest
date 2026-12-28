@@ -99,7 +99,7 @@ var GROUPS = {
     'test/shiptrade.test.js', 'test/analysers.test.js', 'test/farms.test.js', 'test/microchips.test.js',
     'test/growth.test.js', 'test/construction.test.js', 'test/stations.test.js',
     'test/city-sites.test.js', 'test/upkeep.test.js', 'test/parcel.test.js',
-    'test/tradeanalyser.test.js', 'test/tradingfirm.test.js', 'test/comsats.test.js', 'test/icons.test.js', 'test/islands.test.js',
+    'test/tradeanalyser.test.js', 'test/tradingfirm.test.js', 'test/fleettrade.test.js', 'test/comsats.test.js', 'test/icons.test.js', 'test/islands.test.js',
     'test/appeal.test.js', 'test/tourism.test.js', 'test/resorts.test.js', 'test/seams.test.js', 'test/catalogue.test.js', 'test/lore.test.js'
   ],
   ground: [
