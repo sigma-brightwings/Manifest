@@ -622,6 +622,11 @@ try {
   G.sys.patrols.push(cop14); G.sys._ships = null; held14.push([cop14, 22]);
   var full2 = 'holding fire: the Navy cutter Indomitable of Orysh is the law, and you have not fired on it';
   var cut2 = function () { return H.texts.some(function (x) { return /holding fire.*…$/.test(x); }); };
+  /* 2026-12-28, after the review: naming the cutter as the ship that last
+   * hit you used to be enough to change her fight. A fight is kept now
+   * while its attacker is still at it (wingfight.js, "A FIGHT IS KEPT"),
+   * so the first cutter stands down before the second is hers. */
+  big14.hostileToPlayer = false; big14.mode = 'patrol';
   G.hitBy = { id: cop14.id, star: G.here.id, t: G.t };
   size14(1280, 720);
   T.bigSeat(); T.fleetTab(); G.fleetSel = 0; frame14();
@@ -638,6 +643,9 @@ try {
         H.texts.filter(function (x) { return /holding fire|fired on it/.test(x); }).join(' / '));
   check('at the console: none of it cut with an ellipsis', !cut2(), H.texts.filter(function (x) { return /holding fire/.test(x); }).join(' / '));
   /* And the words go with the fight. */
+  /* (Until 2026-12-28 wiping the mark ended it. The attacker stands down
+   * now: the fight is kept while it is still hostile and in reach.) */
+  cop14.hostileToPlayer = false; cop14.mode = 'patrol';
   G.hitBy = null; frame14();
   check('(the fight over, the words go)', !kes14.follow.fight && drawn().indexOf('standing clear') < 0 && drawn().indexOf('holding fire') < 0);
 } finally {

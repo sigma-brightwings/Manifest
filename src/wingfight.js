@@ -126,22 +126,145 @@
   function onYours(sp) {
     return !!((sp.target && sp.target.follower) || (sp.defendTarget && sp.defendTarget.follower));
   }
-  function engages(G, sys, t) {
+
+  /* ---- the review of 2026-12-28: four rules added to the two above ---------
+   *
+   * As first built, a fight was the two rules above and nothing else, asked
+   * of the whole sky with no distance in it and no memory of the fight she
+   * was already in. The review of the finished stage flew four ways that
+   * went wrong, and each is a rule here. The two rules above stand as
+   * they were written.
+   *
+   * A. A FIGHT HAS A REACH. The ship that last hit you was her fight
+   *    wherever it was: an attacker that ran was followed at the
+   *    stand-clear distance for over a thousand km (flown: 1,037 km from
+   *    you after six minutes, the tab still reading "standing clear"), and
+   *    one you had outrun by 3,000 km turned her round to go back to it
+   *    with passengers aboard. Now a ship is the fight only while it is
+   *    within STAND_CLEAR_KM of YOU, or within a gun's reach of HER. Both
+   *    figures are ones this file already had: the first is the distance
+   *    she stands clear at, which is outside every gun an NPC fires by
+   *    construction, so a ship further than that from you can hit nobody
+   *    beside you; the second is the longest of those guns, read from
+   *    combat.js's tables when it is asked (20 km today, the mass
+   *    driver). The second is what keeps her fight alive when the ship
+   *    shooting her has followed her away from you. It is the longest gun
+   *    and not the attacker's own because which gun a stranger fires is
+   *    decided inside two firing loops (combat.js updateNpcFire,
+   *    aggression.js gunOf) and is not a question either answers from
+   *    outside. It is smaller than the stand-clear distance, so a ship
+   *    that has opened to her place is by that fact out of it, and the
+   *    fight then lasts only as long as the attacker stays by you.
+   *
+   *    A SHIP THAT HAS BROKEN OFF (mode `breakoff`: it is running) is the
+   *    fight only while a gun still reaches: the longest gun's reach of
+   *    you, not the stand-clear distance. It is not dropped the moment it
+   *    turns, because a runner goes on firing at whatever it was firing
+   *    at until it is out of reach (updateNpcFire asks nothing about its
+   *    mode), and a ship of yours being shot at must be able to reach the
+   *    row she breaks off by.
+   *
+   *    Missiles are not in either figure: stage 2 is guns only, and a
+   *    cutter's missile reaches 30 km. A cutter lobbing missiles at you
+   *    from 28 km is therefore not her fight until it closes; stage 3
+   *    measures this again, as it does the stand-clear distance.
+   *
+   * B. SHE HAS HER OWN ATTACKER AS WELL AS YOURS. aimAt turns every ship
+   *    she has hit onto her, and aggression.js turns a victim's flight
+   *    mates and the Syndicate's ships onto whoever hit one of theirs.
+   *    Neither of those is "the ship that last hit you", so when your
+   *    attacker died or a mate came to cover it she was shot in her slot
+   *    with no fight on the tab, no shot fired back and no line to break
+   *    off at (flown: lost in 37 s with your own hull untouched). So,
+   *    after the two rules above: a live, armed ship at this star that
+   *    last hit HER, or that is aiming at her and has fired on her, is
+   *    her fight while it is still at it. "Aiming at her" is the two ways
+   *    a ship in this game aims at one of yours: its `target` or
+   *    `defendTarget` is her (aggression.js), or she was the last to hit
+   *    it (aimAt, below). "Has fired on her" is written on her live ship
+   *    when the shot is fired, hit or miss (`firedOnBy`, by shotAt here
+   *    and by aggression.js fire). Everything after that is the table in
+   *    `judge`, unchanged: she breaks off from it under the line, stands
+   *    clear of it out-gunned, and never fires on the law you have not
+   *    fired on. With several such ships, the one that last hit her comes
+   *    first and then whichever fired on her most recently.
+   *
+   * C. A FIGHT IS KEPT WHILE ITS ATTACKER IS STILL AT IT. With two ships
+   *    hitting you in turn "the ship that last hit you" changed on every
+   *    hit, each change was a new fight, and a ship standing clear said so
+   *    once a second and moved her place from one attacker to the other
+   *    (flown: 62 lines in 60 s). So the ship she is already in a fight
+   *    with is asked first, and a newer hitter takes over only when that
+   *    one drops out. Which ship that is is kept on her LIVE ship
+   *    (`fightId`, written by step), not read back from her record: the
+   *    record is in a save, a save is not to be trusted, and an id there
+   *    could name any hostile stranger in the sky you load into. A ship
+   *    lifted afresh is in no fight until one of the rules makes one.
+   *
+   * `engages(G, sys, t)` with no ship of yours named is the two rules for
+   * you alone, within the reach of A. With her live ship it is her fight:
+   * C, then the two rules, then B. */
+  function gunReach() {
+    var C = global.Combat, far = 0;
+    var guns = C ? [C.TRADER_GUN, C.NPC_GUN, C.POLICE_GUN, C.SYNDICATE_GUN, C.NPC_DRIVER] : [];
+    for (var i = 0; i < guns.length; i++) if (guns[i] && guns[i].range > far) far = guns[i].range;
+    /* A build with none of those tables: the 5 km step STAND_CLEAR_KM was
+     * rounded up by, taken off again. */
+    return far > 0 ? far : STAND_CLEAR_KM - 5;
+  }
+  function inReach(G, a, spec) {
+    var V = global.V, ship = G && G.ship;
+    if (!V || !ship || !ship.pos || !a.live || !a.live.pos) return false;
+    var reach = gunReach();
+    if (V.dist(a.live.pos, ship.pos) <= (a.mode === 'breakoff' ? reach : STAND_CLEAR_KM)) return true;
+    return !!(spec && spec.live && spec.live.pos && V.dist(a.live.pos, spec.live.pos) <= reach);
+  }
+  /* "Still at it", of a ship that passed `fightable`: the first rule's own
+   * three ways, and within reach. */
+  function atIt(G, a, spec) {
+    var C = global.Combat;
+    return (C.shootsAtYou(a) || !!a.hostileToPlayer || onYours(a)) && inReach(G, a, spec);
+  }
+  function firedOn(target, by, t) {
+    if (!target || !target.follower || !by || by.id === undefined || by.id === null) return;
+    (target.firedOnBy = target.firedOnBy || {})[by.id] = t;
+  }
+  function herOwn(G, sys, spec) {
+    var C = global.Combat, ps = (sys && sys.patrols) || [], best = null, bestAt = -Infinity;
+    var shot = spec.firedOnBy || {};
+    for (var i = 0; i < ps.length; i++) {
+      var sp = ps[i];
+      if (!fightable(sp) || !C.isArmedNpc(sp)) continue;
+      var hit = spec.lastHitBy === sp, at = shot[sp.id];
+      var aims = sp.target === spec || sp.defendTarget === spec || sp.lastHitBy === spec;
+      if (!hit && !(aims && typeof at === 'number')) continue;
+      if (!atIt(G, sp, spec)) continue;
+      var when = hit ? Infinity : at;
+      if (when > bestAt) { best = sp; bestAt = when; }
+    }
+    return best;
+  }
+  function engages(G, sys, t, spec) {
     var C = global.Combat;
     if (!C || !G || !sys) return null;
+    var hers = spec && spec.follower && spec.live ? spec : null;
+    if (hers && hers.fightId !== undefined && hers.fightId !== null) {
+      var cur = patrolById(sys, hers.fightId);
+      if (cur && atIt(G, cur, hers)) return cur;
+    }
     if (markHere(G, G.hitBy)) {
       var a = patrolById(sys, G.hitBy.id);
-      if (a && (C.shootsAtYou(a) || a.hostileToPlayer || onYours(a))) return a;
+      if (a && atIt(G, a, hers)) return a;
     }
     var nt = G.navTarget;
     if (nt && nt.kind === 'ship') {
       var b = patrolById(sys, nt.id);
-      if (b) {
+      if (b && inReach(G, b, hers)) {
         if (C.shootsAtYou(b)) return b;
         if (markHere(G, G.lockFiredOn) && G.lockFiredOn.id === b.id && b.hostileToPlayer) return b;
       }
     }
-    return null;
+    return hers ? herOwn(G, sys, hers) : null;
   }
 
   /* MAY SHE FIRE ON IT? Not on the law until you have. A cutter or a
@@ -234,8 +357,8 @@
     return hp / max;
   }
   function judge(G, sys, rec, spec, t) {
-    var C = global.Combat, a = engages(G, sys, t);
-    if (!a || !rec) return null;
+    var C = global.Combat, a = rec ? engages(G, sys, t, spec) : null;
+    if (!a) return null;
     var out = { id: a.id, state: 'clear', why: null, vs: C.theName(a) };
     var was = rec.follow && rec.follow.fight && rec.follow.fight.id === a.id ? rec.follow.fight : null;
     var part = hullPart(rec, spec), low = part < breakHull();
@@ -255,8 +378,23 @@
       out.why = 'out-gunned by ' + out.vs;
     } else {
       var may = mayFire(G, a);
-      if (may.ok) out.state = 'fighting';
-      else { out.state = 'holding'; out.why = may.why; }
+      if (!may.ok) { out.state = 'holding'; out.why = may.why; }
+      else {
+        out.state = 'fighting';
+        /* FIGHTING, AND EVERY GUN OUT OF REACH (2026-12-28, the review).
+         * She fights from her slot and does not close (below, "SHE FIGHTS
+         * FROM HER PLACE"), so against a ship beyond her longest gun she
+         * is "fighting" and fires nothing. As first built that state had
+         * no reason with it, on the tab or the radio: a wingman who said
+         * she was fighting and never fired. A state shown to the player
+         * carries its reason, so this one does now, with the distance,
+         * which is what the player can act on (close the range, or fit
+         * her a longer gun). `far` is the mark step reads to say it once. */
+        var V = global.V, guns = weapons(rec), reach = 0;
+        for (var g = 0; g < guns.length; g++) if (guns[g].item.range > reach) reach = guns[g].item.range;
+        var d = V && spec && spec.live && a.live ? V.dist(spec.live.pos, a.live.pos) : 0;
+        if (d > reach) { out.far = true; out.why = 'out of reach of her guns, ' + Math.round(d) + ' km'; }
+      }
     }
     return { attacker: a, out: out };
   }
@@ -351,7 +489,19 @@
     var a = atYourInstant(G, attacker.live), d = V.sub(atYourInstant(G, spec.live), a), L = V.len(d);
     if (!(L > 1e-6)) { d = V.sub(ship.pos, a); L = V.len(d); }
     if (!(L > 1e-6)) { d = V.scale(ship.fwd, -1); L = 1; }
-    var r = V.sub(V.addScaled(a, d, (km > 0 ? km : STAND_CLEAR_KM) / L), ship.pos);
+    var off = km > 0 ? km : STAND_CLEAR_KM;
+    var r = V.sub(V.addScaled(a, d, off / L), ship.pos), far = V.len(r);
+    /* NEVER MORE THAN TWICE THAT FROM YOU (2026-12-28, the review). With
+     * the attacker inside the reach a fight has (STAND_CLEAR_KM of you)
+     * her place cannot be further from you than the two distances end to
+     * end, so this changes nothing there. It is for the one case where
+     * the attacker is further out and still the fight: a ship that is
+     * chasing HER. Away from that ship is then away from you without
+     * end, and she was never to leave your wing to be run down across
+     * the system. Held at this distance she is where she would be at the
+     * most in any other fight; her distance from the attacker is then
+     * whatever it is. */
+    if (far > 2 * off) r = V.scale(r, 2 * off / far);
     return [V.dot(r, ship.right), V.dot(r, ship.up), V.dot(r, ship.fwd)];
   }
 
@@ -378,21 +528,40 @@
    * or held fire never left her slot, and saying she rejoins would be
    * untrue. */
   var NOTHING = { off: null, line: null };
+  /* WHAT IS SAID, AND WHEN (rewritten 2026-12-28 after the review). As
+   * first built a line was said whenever the state OR the attacker's id
+   * changed. Kept as history: with two ships hitting you in turn that was
+   * one line a second (rule C above ends the turn-taking; this ends the
+   * repeating). A line is now said when the state changes, or when the
+   * attacker changes AND the words would be different: "stands clear: 4
+   * passengers aboard" is the same news whichever ship it is of, and
+   * "fighting the Scrag" after "fighting the Cutpurse" is not.
+   *
+   * "Out of reach of her guns" is said once a fight, the first frame it
+   * is true, in the words the tab uses; coming back into reach is not
+   * announced, her guns say that. `saidFar` rides on the fight as `broke`
+   * does, while the attacker is the same ship. */
+  function saying(rec, f) {
+    return f.state === 'fighting' ? rec.name + ': fighting ' + f.vs
+         : f.state === 'holding' ? rec.name + ' holds fire: ' + f.why
+         : rec.name + ' stands clear: ' + f.why;
+  }
   function step(G, sys, rec, spec, t) {
     if (!rec || !rec.follow) return NOTHING;
     var f = rec.follow, old = f.fight || null, ship = G && G.ship;
-    if (!ship || ship.docked || ship.landed) { delete f.fight; return NOTHING; }
+    if (!ship || ship.docked || ship.landed) { delete f.fight; if (spec) delete spec.fightId; return NOTHING; }
     var j = judge(G, sys, rec, spec, t);
     if (!j) {
       delete f.fight;
+      if (spec) delete spec.fightId;
       return { off: null, line: old && old.state === 'clear' ? rec.name + ' rejoins' : null };
     }
-    var now = j.out, changed = !old || old.id !== now.id || old.state !== now.state;
+    var now = j.out, same = !!old && old.id === now.id;
+    if (same && old.saidFar) now.saidFar = true;
+    var line = !old || old.state !== now.state || (!same && saying(rec, old) !== saying(rec, now)) ? saying(rec, now) : null;
+    if (now.far && !now.saidFar) { now.saidFar = true; line = saying(rec, now) + ': ' + now.why; }
     f.fight = now;
-    var line = !changed ? null
-             : now.state === 'fighting' ? rec.name + ': fighting ' + now.vs
-             : now.state === 'holding' ? rec.name + ' holds fire: ' + now.why
-             : rec.name + ' stands clear: ' + now.why;
+    if (spec) spec.fightId = now.id;
     var off = now.state === 'clear' && spec && spec.live && j.attacker.live ? clearOff(G, spec, j.attacker) : null;
     return { off: off, line: line };
   }
@@ -480,14 +649,18 @@
   function fire(sys, G, t, hooks) {
     var C = global.Combat, V = global.V, ship = G && G.ship;
     if (!C || !V || !ship || !sys || ship.docked || ship.landed) return;
-    var ps = sys.patrols || [], target = null, asked = false;
+    var ps = sys.patrols || [], target = null;
     var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
     for (var i = 0; i < ps.length; i++) {
       var spec = ps[i];
       if (!spec || !spec.follower || !spec.live || spec.dead) continue;
       var rec = recOf(G, spec), f = rec && rec.follow ? rec.follow.fight : null;
       if (!f || f.state !== 'fighting') continue;
-      if (!asked) { target = engages(G, sys, t); asked = true; }
+      /* Asked for each ship of yours (2026-12-28, the review): since she
+       * has her own attacker as well as yours, two ships on your wing can
+       * be in two fights. As first built it was asked once a frame for
+       * all of them. */
+      target = engages(G, sys, t, spec);
       if (!target || target.id !== f.id) continue;
       var guns = weapons(rec);
       if (!guns.length) continue;
@@ -622,7 +795,13 @@
    * as they were before this stage, and your fleet's ships are hurt only
    * in a fight they are in. (The other reading, that she goes on
    * fighting or standing clear of a hulk whose guns still fire, is the
-   * owner's to choose; it changes whom she engages, not this.) */
+   * owner's to choose; it changes whom she engages, not this.)
+   *
+   * THE SAME RULE ON THE OTHER ROUTE (2026-12-28, the review). A beaten
+   * ship that is not hostile to you (a merchantman she hit, a mate that
+   * came to cover) is fired by aggression.js, not from here, and went on
+   * hitting her with its drive out. That loop now holds its fire on a
+   * ship of yours when the shooter is disabled or has struck. */
   function aimAt(sys, G, sp, gun, t) {
     var P = global.ShipPod, V = global.V;
     if (!sp || !sp.live || !gun || !V) return null;
@@ -660,6 +839,9 @@
     if (!C || !sp || !sp.live || !target || !target.live || !gun) return false;
     if (t < (sp.coolUntil || 0)) return false;
     sp.coolUntil = t + gun.cooldown;
+    /* Fired on, hit or miss: one of the two ways she knows a ship is her
+     * own attacker (engages, rule B). */
+    firedOn(target, sp, t);
     if (C.addNpcHeat) C.addNpcHeat(sp, (gun.heat || 0) * (gun.cooldown || 0), null);
     var d = V.dist(sp.live.pos, target.live.pos);
     var transverse = V.len(V.sub(target.live.vel, sp.live.vel));
@@ -773,7 +955,7 @@
   var WingFight = {
     aimAt: aimAt, shotAt: shotAt, lastPodShot: null, onHit: onHit, lost: lost,
     weapons: weapons, matchUp: matchUp, outGunned: outGunned, recOf: recOf,
-    engages: engages, mayFire: mayFire,
+    engages: engages, mayFire: mayFire, firedOn: firedOn, gunReach: gunReach,
     assess: assess, step: step, clearOff: clearOff, STAND_CLEAR_KM: STAND_CLEAR_KM,
     roll: roll, followerById: followerById, fire: fire, lastShot: null, lastHit: null
   };

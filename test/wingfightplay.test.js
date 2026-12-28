@@ -85,11 +85,36 @@ check('she stays in her slot while she fights', Wing.outOfPlaceKm(G, sp) < 0.2, 
 check('still a ship in formation, with no target of her own', sp.mode === 'formation' && !sp.target);
 check('the pirate knows who hit it last', pir.lastHitBy === sp);
 check('a pirate is no crime: nothing is on your account', Combat.bountyTotal(G) === 0 && !G.pendingReport);
-/* Out of range. */
-var far = PULSE.range + 5, shotsFar = kes.shots;
-seconds(10, { hold: [pir, far] });
-check('(she is still fighting it)', kes.follow.fight && kes.follow.fight.state === 'fighting');
+/* Out of range.
+ *
+ * 2026-12-28, after the review. This held the pirate 5 km past her gun
+ * (27 km from you) for 10 s and read "(she is still fighting it)" and
+ * "out of range she holds": a ship that said she was fighting, fired
+ * nothing and gave no reason, at a distance where nothing could hit
+ * anybody. Both halves of that are changed. A state shown to the player
+ * carries its reason, so inside the fight and outside her gun she says
+ * why, on the tab, in her report and once on the radio. And a fight has
+ * a reach (STAND_CLEAR_KM from you), so 27 km out there is no fight at
+ * all. She is 2 km astern, so a pirate 1 km inside her gun's reach of
+ * YOU is 1 km outside it from HER. The two waits are 7 s and 3 s, the
+ * 10 s this part always took: the careers below are flown on this
+ * file's clock, and the label of every seeded shot has the clock in it. */
+var far = PULSE.range - 1, shotsFar = kes.shots;
+T.forget(); seconds(7, { hold: [pir, far] });
+var dFar = V.dist(sp.live.pos, pir.live.pos), whyFar = 'out of reach of her guns, ' + Math.round(dFar) + ' km';
+check('(the pirate is inside the fight and outside her gun)', dFar > PULSE.range && far < WF.STAND_CLEAR_KM, dFar.toFixed(1) + ' km from her, gun ' + PULSE.range);
+check('she is still fighting it', kes.follow.fight && kes.follow.fight.state === 'fighting');
 check('out of range she holds', kes.shots === shotsFar, kes.shots - shotsFar);
+check('and the state says why, with the distance', kes.follow.fight.why === whyFar, kes.follow.fight.why);
+var rowFar = global.Fleet.overview(G, G.sys, G.t).ships.filter(function (r) { return r.id === kes.id; })[0];
+check('on the tab', rowFar.doing === 'fighting the Scrag: ' + whyFar, rowFar.doing);
+check('in her report', global.Fleet.report(G, kes, G.t).indexOf('fighting the Scrag: out of reach of her guns') >= 0);
+check('and once on the radio', (G.msgLog || []).filter(function (l) { return /^Kestrel: fighting the Scrag: out of reach of her guns, \d+ km$/.test(String(l.text)); }).length === 1 &&
+      (G.msgLog || []).filter(function (l) { return /out of reach/.test(String(l.text)); }).length === 1,
+      (G.msgLog || []).map(function (l) { return String(l.text); }).join(' / '));
+T.forget(); seconds(3, { hold: [pir, PULSE.range + 5] });
+check('past the reach of a fight there is no fight, and nothing claims one', !kes.follow.fight && !T.said(/fighting|stands clear|rejoins/),
+      (PULSE.range + 5) + ' km from you, a fight reaches ' + WF.STAND_CLEAR_KM);
 /* Paused. */
 seconds(1, { hold: [pir, 6] });
 G.paused = true; var shotsPause = kes.shots; frames(40, 50, { hold: [pir, 6] }); G.paused = false;
@@ -257,6 +282,72 @@ var runA = run(), runB = run(), parsed = null;
 try { parsed = JSON.parse(runA); } catch (e) { parsed = null; }
 check('two runs of the same fight land the same shots', runA === runB && !!parsed && parsed.shots.length > 10, parsed ? parsed.shots.length + ' shots' : runA.slice(0, 200));
 check('and some of them hit and some missed', !!parsed && parsed.shots.some(function (x) { return x[2] === 1; }) && parsed.shots.some(function (x) { return x[2] === 0; }));
+
+/* ---- 7. what the review of the finished stage found (2026-12-28) -----------------
+ *
+ * Four fights flown by somebody who had not built the stage, each of
+ * which went wrong, and each of which failed here before its fix. They
+ * are played in processes of their own (wingfight-scenario.js own, mate,
+ * turns, runs) and their one line read here, so that this file's clock is
+ * not moved under the careers below. */
+console.log('\n7. what the review flew');
+function played(what) {
+  var raw = require('child_process').execFileSync(process.execPath,
+    [require('path').join(__dirname, 'wingfight-scenario.js'), what], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  try { return JSON.parse(raw); } catch (e7) { return { broken: raw.slice(0, 300) }; }
+}
+var J = JSON.stringify;
+/* SHE HAS HER OWN ATTACKER AS WELL AS YOURS. Two pirates; she has hit
+ * both, so both aim at her. The one that last hit you dies. As first
+ * built the fight ended there, because the other had never hit YOU: she
+ * went back to "following" and was shot in her slot until she was lost. */
+var own = played('own');
+check('(two pirates: she fights the one that hit you; the other aims at her, hits her, and never hits you)',
+      own.first === 'r1-a' && own.aimsAtHer === true && own.scragHitHer === true && own.hitYou === 'r1-a', J(own).slice(0, 200));
+check('the ship that hit you is gone: the one still shooting her is her fight', !!own.then && own.then.id === 'r1-b' && own.then.state === 'fighting', J(own.then));
+check('and that is said, and on the tab', own.said && own.said.indexOf('Kestrel: fighting the Scrag') >= 0 && own.tab === 'fighting the Scrag', own.tab);
+check('she answers it with her guns', own.shots > 0 && own.hurt > 0, own.shots + ' shots, ' + Math.round(own.hurt) + ' points');
+check('and under the line she breaks off from it, and says so', !!own.low && own.low.id === 'r1-b' && own.low.state === 'clear' && own.low.broke === true &&
+      own.saidLow.indexOf('Kestrel stands clear: hull at 39 %') >= 0, J(own.low));
+/* A SHIP THAT TURNS ON HER WITHOUT EVER HITTING YOU. Her first hit on a
+ * Syndicate enforcer brings its mate to cover it (shipai.js): its target
+ * is her, it is not hostile to you, and it never hits you. As first
+ * built she never answered it and never stood clear of it. */
+var mate = played('mate');
+check('(the mate came to cover and fired on her; it is not hostile to you and did not hit you)',
+      mate.covered === true && mate.hostile === false && mate.shootsAtYou === false && mate.hitYou === 'r2-a', J(mate).slice(0, 200));
+check('while your attacker is at it, her fight is still that one', mate.first === 'r2-a');
+check('your attacker gone, the mate still shooting her is her fight, and it is said', !!mate.then && mate.then.id === 'r2-b' && mate.then.state === 'fighting' &&
+      mate.said.indexOf('Kestrel: fighting the Ledger') >= 0, J(mate.then));
+check('she answers it', mate.shots > 0 && mate.hurt > 0, mate.shots + ' shots, ' + Math.round(mate.hurt) + ' points');
+check('and breaks off from it under the line', !!mate.low && mate.low.id === 'r2-b' && mate.low.state === 'clear' &&
+      mate.saidLow.indexOf('Kestrel stands clear: hull at 39 %') >= 0, J(mate.low));
+/* TWO SHIPS HITTING YOU IN TURN. As first built the ship that last hit
+ * you was the fight, so each hit was a new fight: "stands clear: 4
+ * passengers aboard" about once a second, and her place moved from one
+ * attacker to the other each time. */
+var turns = played('turns');
+check('(the ship that last hit you changed many times)', turns.flips > 10, turns.flips + ' times in 90 s');
+check('her fight stayed the one fight', !!turns.ids && turns.ids.length === 1 && turns.ids[0] === 'r3-a', J(turns.ids));
+check('and she said so once', !!turns.lines && turns.lines.length === 1 && turns.lines[0] === 'Kestrel stands clear: 4 passengers aboard', J(turns.lines));
+check('she holds one place, the stand-clear distance from that ship', Math.abs(turns.fromFirst - WF.STAND_CLEAR_KM) < 1, turns.fromFirst);
+check('the first gone, the newer hitter takes the fight', !!turns.after && turns.after.id === 'r3-b' && turns.after.state === 'clear', J(turns.after));
+check('and the same words are not said again of another ship', !!turns.linesAfter && turns.linesAfter.length === 0, J(turns.linesAfter));
+/* STANDING CLEAR IS BOUNDED. The attacker is NOT held to you here: it
+ * breaks off and runs, still hostile. As first built she stood clear of
+ * it wherever it went (the reviewer's flight: 79 km from you after two
+ * minutes, 1,037 km after six, the tab reading "standing clear"). */
+var runs = played('runs');
+check('(she was standing clear of a pirate, which then ran and stayed hostile)', !!runs.before && runs.before.state === 'clear' &&
+      runs.pirateKm > 500 && runs.pirateHostile === true, runs.pirateKm && runs.pirateKm.toFixed(0) + ' km off after four minutes');
+check('she did not trail it: never further from you than twice the stand-clear distance', runs.furthest <= 2 * WF.STAND_CLEAR_KM,
+      runs.furthest && runs.furthest.toFixed(1) + ' km at the most');
+check('the fight ended when it was out of reach', runs.over !== null && runs.fightAtEnd === null, runs.over + ' s after it ran');
+check('she rejoined, and said so once', runs.back !== null && runs.outOfPlace < 0.2 &&
+      runs.said.filter(function (x) { return x === 'Kestrel rejoins'; }).length === 1 && runs.said.length === 1, 'in her slot ' + runs.back + ' s after it ran; said: ' + J(runs.said));
+check('the tab no longer says she stands clear', !/standing clear|fighting/.test(runs.tab), runs.tab);
+check('a ship you have outrun by 3,000 km is no fight: she keeps her slot and says nothing', !!runs.left && runs.left.fought === false &&
+      runs.left.worst < 0.2 && runs.left.km > 2999 && runs.saidLeft.length === 0, runs.left && runs.left.worst.toFixed(2) + ' km out of place at the most');
 
 /* ==== A to G: THE WHOLE THING, PLAYED (2026-12-28) ==============================
  *
@@ -744,6 +835,10 @@ var marks = !!G.hitBy && G.hitBy.id === lash3.id && !!G.lockFiredOn && G.lockFir
 var firingK3 = !!K.follow.fight && K.follow.fight.state === 'fighting';
 forget();
 var gone = jump(farStar.to.id);
+/* Read the instant the jump is over (2026-12-28: this was a regex over
+ * main.js in wingfight.test.js; here both marks are really set, by a
+ * real hit on you and a real shot of yours, and a real jump is made). */
+var marksGone = G.hitBy === null && G.lockFiredOn === null;
 K = Fleet.byId(G, idK);
 var okJump = hitK3 && youK && marks && firingK3 && !!gone && gone.started && gone.arrived && !!K && !!K.follow && !K.follow.live && !K.follow.fight &&
              G.hitBy === null && G.lockFiredOn === null;
@@ -753,15 +848,24 @@ wren = Fleet.byId(G, idW);
   var s = G.ship, fp = G.sys.byId[wren.port], ps = Sim.bodyState(fp, G.sys, G.t), hs = Sim.bodyState(fp.parentBody, G.sys, G.t);
   s.pos = V.addScaled(ps.pos, V.norm(V.sub(ps.pos, hs.pos)), fp.radius + 40); s.vel = V.clone(ps.vel); B.flying();
 })();
-var twin = hostile('g-pir3', 'pirate', 'outlaw', 'Stranger', 30);
-seconds(10, { hold: [twin, 30] });
+/* Held 18 km off since 2026-12-28 (it was 30): outside a pirate's gun
+ * (12 km) as before, and inside the reach a fight now has, so that
+ * "named by hand it would be her fight" below is still true of it. The
+ * reach is the longest gun's 20 km and not the 25 km of a ship that is
+ * attacking, because you are 40 km off a port here and a pirate with a
+ * patrol near breaks off (sim.js policeNearby). */
+var twin = hostile('g-pir3', 'pirate', 'outlaw', 'Stranger', 18);
+seconds(10, { hold: [twin, 18] });
 var spW = Wing.specOf(G.sys, wren);
 var noFight = !!spW && !!spW.live && wren.follow.live === true && !wren.follow.fight && noFightOn(fleetWords());
 /* That the staging bites: named by hand as the ship that hit you HERE,
  * the stranger would be her fight. */
-G.hitBy = { id: twin.id, star: G.here.id, t: G.t }; frames(2, 50, { hold: [twin, 30] });
+G.hitBy = { id: twin.id, star: G.here.id, t: G.t }; frames(2, 50, { hold: [twin, 18] });
 var bites = !!wren.follow.fight && wren.follow.fight.id === twin.id;
-G.hitBy = null; frames(2, 50, { hold: [twin, 30] });
+/* The mark wiped is no longer what ends a fight (2026-12-28: a fight is
+ * kept while its attacker is still at it), so the stranger stands down. */
+G.hitBy = null; twin.hostileToPlayer = false; twin.mode = 'shadow'; frames(2, 50, { hold: [twin, 18] });
+check('a jump forgets who hit you and whom you fired on', marks && marksGone, 'both set before: ' + marks + '; both gone after: ' + marksGone);
 check('(a stranger at the far star has the id of the pirate that hit you, and named by hand would be her fight)', bites && !wren.follow.fight);
 check('you jump mid-fight: a second ship waiting at the far star takes up no fight there', okJump && noFight && G.hitBy === null && G.lockFiredOn === null,
       'both marks set at the jump: ' + marks + '; Kestrel left ' + (K && K.follow ? JSON.stringify(K.follow.why) : '?') + '; Wren on your wing: ' + (!!spW && !!spW.live));
