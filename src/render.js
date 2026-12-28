@@ -10742,14 +10742,62 @@
 
   /* Is this point inside one of the doorways? Measured in the berth's own
    * frame, so a doorway at any bearing is a doorway. */
-  function inAperture(apertures, x, y, z) {
+  function inAperture(apertures, x, y, z, verts, face) {
     for (var i = 0; i < apertures.length; i++) {
       var apr = apertures[i], n = apr.normal;
       var d = [x - apr.mid[0], y - apr.mid[1], z - apr.mid[2]];
       if (Math.abs(dot3(d, n) - apr.along) > APERTURE_SLAB) continue;
       var B = apr.basis, H = apr.hb;
       if (Math.abs(dot3(d, B[0])) > H[0] || Math.abs(dot3(d, B[1])) > H[1]) continue;
+      if (verts && besideTheWay(apr, verts, face)) continue;
       return true;
+    }
+    return false;
+  }
+
+  /* THE FLOOR OF THE WAY IN IS NOT IN THE WAY (2026-12-28). The question
+   * above is right for a wall across the doorway and wrong for what runs
+   * along it. A lock's floor is two triangles, hundreds of metres long: where
+   * the centre of one came level with the doors it was cut out with the wall,
+   * and half the floor between the two sets of doors was a hole with a
+   * slanted side, a ship in the lock hanging over what lies under the
+   * station. 364 slabs in the library were drawn as half of themselves.
+   *
+   * So a face that runs along the way in, all of it outside the part of the
+   * opening a ship is flown through (SHELL_CUT_INSET, the shell's own measure
+   * of that), is a floor, a wall or a roof, and stays, whichever of the two
+   * questions would have taken it: the slabs taken from the locks lie at 0.93
+   * of the way to the edge and further. One thing stays from FLOOR_EDGE out,
+   * a deck that runs openings' widths past the doorway to the side: the large
+   * refineries' main deck, kilometres across and cut in half by the door of
+   * one small berth, lies at 0.84. Nothing smaller does: at 0.8 the Syndicate
+   * yards' small doorways keep trims that a hull drawn in then touches. */
+  var FLOOR_EDGE = 0.8, DECK_WIDTHS = 4;
+  function besideTheWay(apr, verts, face) {
+    for (var ax = 0; ax < 2; ax++) {
+      var B = apr.basis[ax], lim = apr.hb[ax] * SHELL_CUT_INSET, lo = Infinity, hi = -Infinity;
+      for (var k = 0; k < face.length; k++) {
+        var v = verts[face[k]];
+        var o = (v[0] - apr.mid[0]) * B[0] + (v[1] - apr.mid[1]) * B[1] + (v[2] - apr.mid[2]) * B[2];
+        if (o < lo) lo = o;
+        if (o > hi) hi = o;
+      }
+      if (Math.abs(B[2]) > 0.9 && lo <= lim && hi >= -lim) {
+        var S = apr.basis[1 - ax], s0 = Infinity, s1 = -Infinity;
+        for (var j = 0; j < face.length; j++) {
+          var so = dot3(verts[face[j]], S);
+          if (so < s0) s0 = so;
+          if (so > s1) s1 = so;
+        }
+        if (s1 - s0 > DECK_WIDTHS * 2 * apr.hb[1 - ax]) lim = apr.hb[ax] * FLOOR_EDGE;
+      }
+      if (lo > lim || hi < -lim) {
+        var a = verts[face[0]], b = verts[face[1]], c = verts[face[2]];
+        var e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], g = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        var n = [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]];
+        var l = Math.sqrt(dot3(n, n));
+        if (l > 0 && Math.abs(dot3(n, B)) > 0.9 * l) return true;
+      }
     }
     return false;
   }
@@ -10864,13 +10912,59 @@
     return Math.abs(dd) <= rr;
   }
 
+  /* A PLATE ACROSS THE WAY IS CUT ROUND, NOT THROWN OUT (2026-12-28). The
+   * plates beside the rings' great doors reach three openings' widths out and
+   * a little into this one, and are two triangles each: the one that touched
+   * the opening went whole, and left a slanted gap beside the door. So what
+   * is left of such a face outside the opening is handed back, as polygons.
+   * Of one that lies square across the way and goes well beyond it, or that is
+   * level and runs on well past the doors (the Syndicate skimmers' wall
+   * walkways): a jamb or a trim has nothing worth keeping. */
+  function roundTheWay(apertures, verts, face) {
+    for (var i = 0; i < apertures.length; i++) {
+      var ap = apertures[i], B = [ap.basis[0], ap.basis[1], ap.normal], far = 0, lo = Infinity, hi = -Infinity, up0 = Infinity, up1 = -Infinity;
+      var poly = face.map(function (k) {
+        var v = verts[k], d = [v[0] - ap.mid[0], v[1] - ap.mid[1], v[2] - ap.mid[2]];
+        var q = [dot3(d, B[0]), dot3(d, B[1]), dot3(d, B[2])];
+        far = Math.max(far, Math.abs(q[0]) / ap.hb[0], Math.abs(q[1]) / ap.hb[1]);
+        lo = Math.min(lo, q[2]); hi = Math.max(hi, q[2]);
+        up0 = Math.min(up0, v[2]); up1 = Math.max(up1, v[2]);
+        return q;
+      });
+      var d0 = ap.along - APERTURE_SLAB, d1 = ap.along + APERTURE_SLAB;
+      var across = hi - lo < 1e-4 && far > 1.25, level = up1 - up0 < 1e-4 && hi - lo > 2.5 * APERTURE_SLAB;
+      if (!(across || level) || lo > d1 || hi < d0) continue;
+      /* What is across the way is cut at the opening's own edge: a lip inside
+       * it is in the way of a stand on the doors (the Syndicate yards'). */
+      var inset = across ? 1 : SHELL_CUT_INSET, w = ap.hb[0] * inset, h = ap.hb[1] * inset;
+      var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      poly.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+      if (x0 >= w || x1 <= -w || y0 >= h || y1 <= -h) continue;
+      /* What is before the doors and behind them, and of what is level with
+       * them what is to either side, above and below. */
+      var parts = [], rest = poly;
+      [[2, d0, d1], [0, -w, w], [1, -h, h]].forEach(function (s) {
+        if (s[0] === 2 && across) return;
+        parts.push(clipHalf(rest, s[0], s[1], true), clipHalf(rest, s[0], s[2], false));
+        rest = clipHalf(clipHalf(rest, s[0], s[1], false), s[0], s[2], true);
+      });
+      return parts.filter(function (pc) { return pc.length > 2; }).map(function (pc) {
+        return pc.map(function (q) {
+          return [0, 1, 2].map(function (a) { return ap.mid[a] + B[0][a] * q[0] + B[1][a] * q[1] + B[2][a] * q[2]; });
+        });
+      });
+    }
+    return [];
+  }
+
   /* Does any triangle of this face cross any of the corridors? */
-  function inCorridor(boxes, verts, face) {
+  function inCorridor(boxes, verts, face, apertures) {
     for (var j = 1; j + 1 < face.length; j++) {
       var a = verts[face[0]], b = verts[face[j]], c = verts[face[j + 1]];
       if (!a || !b || !c) continue;
       for (var i = 0; i < boxes.length; i++) {
-        if (triBox(a, b, c, boxes[i].C, boxes[i].H, boxes[i].B)) return true;
+        if (triBox(a, b, c, boxes[i].C, boxes[i].H, boxes[i].B) &&
+            !(apertures && besideTheWay(apertures[i], verts, face))) return true;
       }
     }
     return false;
@@ -11556,8 +11650,17 @@
           var cv = shell.v[face[cfi]]; cx += cv[0]; cy += cv[1]; cz += cv[2];
         }
         cx /= face.length; cy /= face.length; cz /= face.length;
-        if (inAperture(apertures, cx, cy, cz) ||
-            inCorridor(shellBoxes, shell.v, face)) { cut++; continue; }
+        if (inAperture(apertures, cx, cy, cz, shell.v, face) ||
+            inCorridor(shellBoxes, shell.v, face, apertures)) {
+          cut++;
+          var left = roundTheWay(apertures, shell.v, face);
+          for (var lp = 0; lp < left.length; lp++) {
+            var at0 = shell.v.length;
+            for (var lq = 0; lq < left[lp].length; lq++) shell.v.push(left[lp][lq]);
+            for (var lt = 1; lt + 1 < left[lp].length; lt++) { keepF.push([at0, at0 + lt, at0 + lt + 1]); keepC.push(hullC[hf]); }
+          }
+          continue;
+        }
         keepF.push(face);
         keepC.push(hullC[hf]);
       }
@@ -12679,16 +12782,75 @@
   /* The berths of this station that stand to one side, for the drawing, which
    * knows a model and a size but not the station: asked for by the caller
    * that does, before the station is drawn. */
-  var LAID = {};
+  var LAID = {}, UNPLACED = {};
   function standsOf(port) {
     var S = global.Sim, G2 = global.Gen;
     if (!S || !S.layBy || !port || port.surface || port.seaPlatform) return;
     var role = portModelFor(port), n = Math.max(1, G2.bayGeometry(port).berths), rk = (port.radius || 1).toFixed(4);
     if (LAID[role + rk]) return;
-    /* Not until they are known: working them out is not for a drawn frame. */
-    for (var j = 0; j < n; j++) if (!S.layByReady(port, j) && S.warmingTransfers && S.warmingTransfers(port)) return;
-    LAID[role + rk] = true;
-    for (var i = 0; i < n; i++) LAID[role + '#' + i + '#' + rk] = S.layBy(port, i);
+    /* Not until each is known: working them out is not for a drawn frame.
+     *
+     * BERTH BY BERTH, AND NOT DRAWN MEANWHILE (2026-12-28). This waited for
+     * every berth of the station, which is up to a minute and more of play,
+     * and stood the heavy bay's stand in the middle of the bay until then.
+     * A ship on her way in has that bay's worked out before she moves
+     * (Sim.beginArrival), and is taken low through the middle because of it:
+     * she went through the plate. So a place is used as soon as it is known,
+     * and until then a stand in a bay others come through is not drawn. */
+    var all = true;
+    for (var i = 0; i < n; i++) {
+      var key = role + '#' + i + '#' + rk;
+      if (S.layByReady(port, i) || !S.warmingTransfers || !S.warmingTransfers(port) || !throughBay(port, i, n)) {
+        LAID[key] = S.layBy(port, i);
+        delete UNPLACED[key];
+      } else { UNPLACED[key] = true; all = false; }
+    }
+    if (all) LAID[role + rk] = true;
+  }
+  /* Whether other berths are reached through this one's bay. */
+  function throughBay(port, i, n) {
+    var G2 = global.Gen;
+    for (var b = 0; b < n; b++) {
+      var rt = b === i || !G2.berthRoute ? null : G2.berthRoute(port, b);
+      if (rt && rt.entry === i) return true;
+    }
+    return false;
+  }
+  /* A flat piece of the station's own wall to hang a bay's gallery, boards
+   * and lift shafts on, `half` of it either side of the middle, or null. Cast
+   * at from the stand with this bay's doors open, everywhere the pieces go:
+   * all of it wall, square on, in one plane but for the ribs on it, and no
+   * door leaf, which would leave with what was hung on it. */
+  function hangOn(role, o, f, r, reach, halves, gallC, boardC, boardHH, shaftTop, L) {
+    var ways = [[-f[0], -f[1], -f[2]], r.slice(), [-r[0], -r[1], -r[2]]], RIBS = 0.2 * L;
+    var wide = [[-0.72, gallC], [-0.36, gallC], [0, gallC], [0.36, gallC], [0.72, gallC]];
+    [-0.76, -0.44, -0.12, 0.12, 0.44, 0.76].forEach(function (b) {
+      wide.push([b, boardC - boardHH], [b, boardC + boardHH]);
+    });
+    [-0.85, -0.75, 0.75, 0.85].forEach(function (b) {
+      wide.push([b, 0.3 * L], [b, shaftTop * 0.5], [b, shaftTop * 0.95]);
+    });
+    for (var w = 0; w < ways.length; w++) {
+      var d = ways[w];
+      if (Math.abs(d[2]) > 0.02) continue;
+      var nf = [-d[0], -d[1], 0], nr = [nf[1], -nf[0], 0];          // out of the wall, and along it (f x up)
+      for (var h = 0; h < halves.length; h++) {
+        var near = Infinity, far = 0, ok = true;
+        for (var q = 0; q < wide.length && ok; q++) {
+          var b = wide[q][0] * halves[h], c = wide[q][1];
+          var p = [o[0] + nr[0] * b, o[1] + nr[1] * b, o[2] + c];
+          var hit = portSegmentHit(role, p, [p[0] + d[0] * reach, p[1] + d[1] * reach, p[2]], { open: 1, inner: 1 });
+          if (!hit || hit.part || !hit.normal || Math.abs(hit.normal[0] * d[0] + hit.normal[1] * d[1]) < 0.95) { ok = false; break; }
+          near = Math.min(near, hit.t * reach); far = Math.max(far, hit.t * reach);
+          if (far - near > RIBS) ok = false;
+        }
+        /* And clear of the stand itself. */
+        if (ok && near > 2.6 * L) {
+          return { o: [o[0] + d[0] * near, o[1] + d[1] * near, o[2]], f: nf, r: nr, half: halves[h] };
+        }
+      }
+    }
+    return null;
   }
   function berthDressing(role, berth, radiusKm) {
     if (!(radiusKm > 0)) return null;
@@ -12963,17 +13125,29 @@
       boxR = Math.abs(f[0]) > 0.5 ? exY : exX;
       boxA = Math.abs(f[0]) > 0.5 ? exX : exY;
     }
-    /* Not on a level pad: the gallery and lift shafts stand against the
-     * back of a level bay, measured off its box, and in a bay tilted 22-60
-     * degrees that is a wall of windows hung in the air. Nor in a bay that
-     * opens up or down: its back is under the stand, not behind it. */
+    /* Not on a level pad: in a bay tilted 22-60 degrees a wall of windows is
+     * hung in the air. Nor in a bay that opens up or down: its back is under
+     * the stand, not behind it. */
     if (boxR > 0 && boxU > 0 && boxA > 0 && !padOf && !steep) {
-      var back = -boxA * 0.94;                      // the wall behind the stand
       var gallH = Math.min(boxU * 0.22, 1.1 * L);
       var gallC = deckRel + gallH * 0.5 + 0.9 * L;  // above head height off the deck
-      var GLASS = '!#9fd8ff', FRAME = '!#39414c', SHAFT = '!#2b3agg';
-      SHAFT = '!#2b3a4a';
-      var CAR = '!#ffd36b';
+      var GLASS = '!#9fd8ff', FRAME = '!#39414c', SHAFT = '!#2b3a4a', CAR = '!#ffd36b';
+      var boardHH = Math.min(boxU * 0.16, 0.8 * L);
+      var boardC = gallC + gallH * 0.5 + boardHH + 1.1 * L;
+      var shaftTop = deckRel + boxU * 1.35;
+      /* ON A WALL, AND NOT ACROSS A DOORWAY (2026-12-28). All of this was hung
+       * at the back of the berth's box, on the wall taken to be there. In most
+       * bays of most designs there is none: the back of a bay is the way
+       * through to the station, and the gallery and the boards hung in the
+       * opening like a guard rail for every ship to fly through. So the wall
+       * is looked for (hangOn): the back one, else a side one, else none and
+       * the bay goes without. From here `o`, `f` and `r` are the wall's. */
+      var wall = hangOn(role, o, f, r, Math.max(boxR, boxA) * 2.2, [boxR, Math.min(boxR, boxA), Math.min(boxR, boxA) * 0.6, Math.min(boxR, boxA) * 0.35],
+                        gallC, boardC, boardHH, shaftTop, L);
+      if (wall) { o = wall.o; f = wall.f; r = wall.r; boxR = wall.half; }
+    }
+    if (wall) {
+      var back = 0;
 
       /* The gallery: a recessed band with a lit face, and windows punched
        * along it. The band is dark and the windows are not, which is what
@@ -12996,7 +13170,6 @@
        * the same sheet. */
       for (var sh = -1; sh <= 1; sh += 2) {
         var sb = sh * boxR * 0.80;
-        var shaftTop = deckRel + boxU * 1.35;
         var shaftMid = (deckRel + shaftTop) / 2;
         pushBox(m, o, f, r, u, back + 0.02 * L, sb, shaftMid,
                 0.09 * L, 0.34 * L, (shaftTop - deckRel) / 2, SHAFT);
@@ -13018,8 +13191,7 @@
        * The positions are recorded on the mesh rather than recomputed
        * there, because two functions deriving the same rectangle from the
        * same box is two chances to put the poster next to the hoarding. */
-      var boardHW = boxR * 0.30, boardHH = Math.min(boxU * 0.16, 0.8 * L);
-      var boardC = gallC + gallH * 0.5 + boardHH + 1.1 * L;
+      var boardHW = boxR * 0.30;
       var boards = [];
       for (var sd = -1; sd <= 1; sd += 2) {
         boards.push({ a: back + 0.07 * L, b: sd * boxR * 0.44, c: boardC,
@@ -13080,6 +13252,7 @@
      * which sit where the art put them and therefore scale with the
      * station — so the mesh's bounding box is not the stand's size, and
      * anything asking that question (berths.test.js does) needs this. */
+    m.of = role + '#' + berth + '#' + radiusKm.toFixed(4);          // whose it is (standAway)
     m.padHalfA = padA;
     m.padHalfB = padB;
     /* How far the stand was lifted off the cast deck, and what it was lifted
@@ -13275,6 +13448,7 @@
    * comes in up through them; the plate, now that it lies flat, lay over
    * the open hole in her way. It is back once they have shut under her. */
   function standAway(dress, doors) {
+    if (dress && UNPLACED[dress.of]) return true;      // where it goes is still being worked out (standsOf)
     if (!dress || !doors) return false;
     if (dress.overCar && doors.car && doors.car.node === dress.overCar) return true;
     return typeof dress.onDoorsOf === 'number' && doors.berth === dress.onDoorsOf && doors.open > 0.02;
