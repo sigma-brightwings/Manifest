@@ -133,13 +133,181 @@
    * says of itself that it will not do for longer: a straight line off an
    * orbit drifts millions of km in a month, and a pod may wait that long
    * at a star with no port. */
-  function state(pod, sys, t) {
-    var K = global.Kepler, S = global.Sim, V = global.V;
+  function hostOf(pod, sys) {
     var host = sys && sys.byId ? sys.byId[pod.host] : null;
     if (!host && sys) host = sys.root;
-    if (!host || !K || !S || !V || !pod || !okEl(pod.el) || !fin(t)) return null;
-    var rel = K.state(pod.el, host.mu, t), hs = S.bodyState(host, sys, t);
+    return host || null;
+  }
+  function state(pod, sys, t) {
+    var K = global.Kepler, S = global.Sim, V = global.V;
+    if (!pod || typeof pod !== 'object' || !K || !S || !V || !fin(t)) return null;
+    var host = hostOf(pod, sys);
+    if (!host) return null;
+    var fr = freeOf(pod), rel = null;
+    if (fr && t >= fr.until) { settle(pod, sys, host, fr); fr = null; host = hostOf(pod, sys); }
+    if (fr) rel = conic(fr.r, fr.v, host.mu, t - fr.t0);
+    if (!rel) {
+      if (!okEl(pod.el)) return null;
+      rel = K.state(pod.el, host.mu, t);
+    }
+    var hs = S.bodyState(host, sys, t);
     return { pos: V.add(hs.pos, rel.pos), vel: V.add(hs.vel, rel.vel) };
+  }
+
+  /* ---- A PATH THAT IS NOT AN ORBIT SHE COULD KEEP (2026-12-28) -----------
+   *
+   * WHAT THE REVIEW OF THE FINISHED STAGE FOUND. The paragraph above says
+   * the pod has to keep the velocity she had, and it did only when she
+   * died on an orbit Fleet.holdOrbit calls one she can hold. Escaping, at
+   * 0.95 eccentric or more, with a periapsis under the safe floor or an
+   * apoapsis outside the body's reach, holdOrbit hands back a ROUND orbit
+   * at that height, which is right for a ship told to come and wait and
+   * wrong for a pod: it started where she died and left at the difference
+   * between her velocity and a round orbit's. Measured by the review,
+   * three radii from the home port's world: at 1.45 times circular speed
+   * (just past escape, an ordinary arrival or departure pass) 3.5 km/s
+   * and 35 km away after ten seconds; at twice, 6.8 km/s and 68 km; at
+   * five times, 26 km/s and 261 km. The pod announced as away was gone
+   * from beside you in seconds, and its hunter with it.
+   *
+   * WHAT IS DONE, AND WHICH OF THE TWO WAYS. kepler.js cannot carry such
+   * a path: its state() is closed orbits only, by design and by its own
+   * header (0 <= e < 1). So the pod is not given elements for it. It
+   * COASTS FROM HER POSITION AND VELOCITY under the pull of the body that
+   * governed there, and is SETTLED LATER on an orbit it can keep. The
+   * coast is the true two-body path in closed form (`conic`, below: the
+   * universal-variable form of Kepler's equation, one formula for an
+   * ellipse, a parabola and a hyperbola), not a straight line: a straight
+   * line beside a world falls behind a ship that is falling round it by
+   * metres a second each second, and the header's reason for not
+   * coasting straight stands. Nothing is integrated: the place at any
+   * time is a pure function of the record and the clock, as an orbit's
+   * is, so warp and a save leave it where it should be.
+   *
+   * THE RECORD carries `free: { r, v, t0, until }`: her position and
+   * velocity relative to that body at the instant `t0`, and the hour the
+   * coast ends. `el` is still there and is still the round orbit, so a
+   * record whose `free` is missing or damaged has a place (the place it
+   * had before this), and the save's shape only grew.
+   *
+   * WHEN IT IS SETTLED (`until`, decided once in `cast` and saved). At
+   * the first of three things, none of them a number chosen here:
+   *   - it would pass under the body's safe floor (holdOrbit's own floor,
+   *     handed back by it): a pod is not flown through the ground;
+   *   - it would leave the body's reach (holdOrbit's own reach): beyond
+   *     it another body's pull governs and this path is not its path;
+   *   - twelve hours, the candle outside.js burns for a hand adrift
+   *     (Outside.O2_SECONDS), which is how long that file lets anything
+   *     coast before it says it will not for longer.
+   * The path is looked along at one sample a minute of those twelve
+   * hours and the crossing found to the second between two samples.
+   * Settling is Fleet.holdOrbit again, asked at the place and velocity
+   * the path has reached: if that is an orbit it can keep (about the body
+   * it has drifted into the reach of, often) it keeps its velocity, and
+   * otherwise it takes the round one there. That step can change its
+   * velocity; it happens hours after the loss and not beside you in the
+   * fight. A ship lost on or under the floor has no path to keep and
+   * takes the round orbit at once, as before. */
+  var COAST_SAMPLES = 720;             // one a minute of Outside.O2_SECONDS
+  function vec(v) { return !!v && typeof v === 'object' && fin(v.x) && fin(v.y) && fin(v.z); }
+  function freeOf(pod) {
+    var f = pod && pod.free;
+    if (!f || typeof f !== 'object' || !vec(f.r) || !vec(f.v) || !fin(f.t0) || !fin(f.until)) return null;
+    if (!(f.r.x * f.r.x + f.r.y * f.r.y + f.r.z * f.r.z > 0)) return null;
+    return f;
+  }
+  /* Stumpff's two functions, with their series where the closed forms
+   * lose their digits. */
+  function stC(z) {
+    if (z > 1e-6) return (1 - Math.cos(Math.sqrt(z))) / z;
+    if (z < -1e-6) return (Math.cosh(Math.sqrt(-z)) - 1) / -z;
+    return 0.5 - z / 24 + z * z / 720;
+  }
+  function stS(z) {
+    var q;
+    if (z > 1e-6) { q = Math.sqrt(z); return (q - Math.sin(q)) / (q * q * q); }
+    if (z < -1e-6) { q = Math.sqrt(-z); return (Math.sinh(q) - q) / (q * q * q); }
+    return 1 / 6 - z / 120 + z * z / 5040;
+  }
+  /* Where a body at `r0` moving at `v0` about a mass `mu` is `dt` seconds
+   * on, { pos, vel } relative to that mass, on any conic. The equation
+   * for the universal anomaly rises all the way (its slope is the
+   * distance, which is never negative), so it is bracketed and then
+   * solved by Newton's step kept inside the bracket: it cannot run away
+   * near a parabola as an unguarded step does. Null if the numbers are
+   * not ones it can use. */
+  function conic(r0, v0, mu, dt) {
+    var V = global.V;
+    if (!vec(r0) || !vec(v0) || !(mu > 0) || !fin(dt)) return null;
+    var rn = V.len(r0);
+    if (!(rn > 0)) return null;
+    if (dt === 0) return { pos: V.clone(r0), vel: V.clone(v0) };
+    var sm = Math.sqrt(mu), vr = V.dot(r0, v0) / rn, alpha = 2 / rn - V.dot(v0, v0) / mu;
+    function F(x) {
+      var z = alpha * x * x;
+      return rn * vr / sm * x * x * stC(z) + (1 - alpha * rn) * x * x * x * stS(z) + rn * x - sm * dt;
+    }
+    var sgn = dt > 0 ? 1 : -1, lo = 0, hi = sgn * sm * Math.abs(dt) / rn, n = 0;
+    while (sgn * F(hi) < 0 && n++ < 200) { lo = hi; hi *= 2; }
+    if (!fin(F(hi)) || n >= 200) return null;
+    if (sgn < 0) { var sw = lo; lo = hi; hi = sw; }
+    var x = (lo + hi) / 2;
+    for (var i = 0; i < 100; i++) {
+      var z = alpha * x * x, f = F(x);
+      if (f > 0) hi = x; else lo = x;
+      var slope = rn * vr / sm * x * (1 - z * stS(z)) + (1 - alpha * rn) * x * x * stC(z) + rn;
+      var nx = slope > 0 ? x - f / slope : NaN;
+      if (!(nx > lo && nx < hi)) nx = (lo + hi) / 2;
+      if (Math.abs(nx - x) <= 1e-14 * Math.max(1, Math.abs(x))) { x = nx; break; }
+      x = nx;
+    }
+    var zz = alpha * x * x, c = stC(zz), sS = stS(zz);
+    var fg = 1 - x * x / rn * c, gg = dt - x * x * x / sm * sS;
+    var pos = V.add(V.scale(r0, fg), V.scale(v0, gg)), r = V.len(pos);
+    if (!(r > 0) || !fin(r)) return null;
+    var fd = sm / (r * rn) * (alpha * x * x * x * sS - x), gd = 1 - x * x / r * c;
+    var vel = V.add(V.scale(r0, fd), V.scale(v0, gd));
+    return vec(pos) && vec(vel) ? { pos: pos, vel: vel } : null;
+  }
+  /* The `free` of a pod cast at `at` when holdOrbit did not keep her
+   * conic, or null when there is no path to keep. */
+  function freePath(sys, orbit, at, t) {
+    var S = global.Sim, V = global.V, Out = global.Outside, host = orbit.body;
+    var hs = S.bodyState(host, sys, t), r = V.sub(at.pos, hs.pos), v = V.sub(at.vel, hs.vel);
+    var floor = orbit.floor, reach = orbit.reach;
+    if (!vec(r) || !vec(v) || !(V.len(r) > floor)) return null;
+    var span = Out && Out.O2_SECONDS > 0 ? Out.O2_SECONDS : 12 * 3600, step = span / COAST_SAMPLES;
+    function outside(dt) {
+      var st = conic(r, v, host.mu, dt), d = st ? V.len(st.pos) : NaN;
+      return !st || !(d > floor) || (reach > 0 && d > reach);
+    }
+    var until = span;
+    for (var k = 1; k <= COAST_SAMPLES; k++) {
+      if (!outside(k * step)) continue;
+      var a = (k - 1) * step, b = k * step;
+      while (b - a > 1) { var m = (a + b) / 2; if (outside(m)) b = m; else a = m; }
+      until = a;
+      break;
+    }
+    if (!(until > 0)) return null;
+    return { r: { x: r.x, y: r.y, z: r.z }, v: { x: v.x, y: v.y, z: v.z }, t0: t, until: t + until };
+  }
+  /* The coast is over: the record is given the orbit Fleet.holdOrbit
+   * finds for where the path had taken it, and `free` is gone. If that
+   * cannot be worked out the round orbit it has carried all along
+   * stands. */
+  function settle(pod, sys, host, fr) {
+    var S = global.Sim, V = global.V, F = global.Fleet;
+    delete pod.free;
+    var rel = conic(fr.r, fr.v, host.mu, fr.until - fr.t0);
+    if (!rel || !F || !F.holdOrbit) return;
+    var hs = S.bodyState(host, sys, fr.until);
+    var at = { pos: V.add(hs.pos, rel.pos), vel: V.add(hs.vel, rel.vel) };
+    var o = F.holdOrbit(sys, at.pos, at.vel, fr.until);
+    if (!o || !o.body || !okEl(o.el)) return;
+    trim(o.el, o.body, sys, at, fr.until);
+    if (!okEl(o.el)) return;
+    pod.host = o.host; pod.el = o.el;
   }
 
   /* THE ELEMENTS, TRIMMED TO THE PLACE (2026-12-28). Elements made from a
@@ -240,6 +408,8 @@
   /* ---- the record ---------------------------------------------------------
    *
    * { id: 'pod|' + rec.id, ship, reg, hullId, star, host, el, t0, hullHp,
+   *   free: { r, v, t0, until } (only on a path that is not an orbit she
+   *   could keep: A PATH THAT IS NOT AN ORBIT, above),
    *   people: [person], passengers: n, passages: [mission], wagesTo,
    *   by: { id, name, kind } | null, hunter: id | null, fireAt: t | null,
    *   port: id | null, portName, tenderAt: t | null, called: false }
@@ -260,17 +430,33 @@
    * the ship that destroyed her, or null. Wages are settled to this moment
    * and the day they are paid to is kept (`wagesTo`), so whoever ends up
    * paying them next pays from there. It makes one radio call and one line
-   * in the log. It does NOT touch your own ship's crew. */
+   * in the log. It does NOT put anybody who was aboard her on your own
+   * ship's books.
+   *
+   * HER HANDS DOWN AT AN OUTPOST COME ONTO YOUR BOOKS (2026-12-28, the
+   * review). They were not aboard, so they are not in the pod. But her
+   * record was the only books they were on (outposts.js keeps a world's
+   * drilling team on its own ship's books), and WingFight.lost has just
+   * removed it: flown by the review, such a hand was then in no fleet,
+   * pod, crew, hiring list or roll, and still marked as taken in every
+   * hall. When your OWN hull is lost such hands stay on your books
+   * (main.js, combat.js); a lost ship of yours now does the same for
+   * hers. They are paid to the loss with the rest of her crew, keep
+   * their `out` and `outpost` (they are still down there, and so stand
+   * no watch and draw no wage at your desk, as your own outposted hands
+   * do not), and it is said. */
   function cast(G, sys, rec, at, by, t, hooks) {
     var Crew = global.Crew, F = global.Fleet, M = global.Missions, C = global.Combat;
     if (!G || !sys || !rec || !at) return null;
     /* Whoever is down at an outpost of yours was not aboard. */
     var people = (rec.crew || []).filter(function (p) { return p && p.out !== 'outpost'; })
                                  .map(function (p) { return Crew && Crew.carry ? Crew.carry(p) : { id: p.id, name: p.name, role: p.role, rating: p.rating }; });
+    var down = (rec.crew || []).filter(function (p) { return p && typeof p === 'object' && p.out === 'outpost'; });
     var passages = M && M.takePassages ? M.takePassages(G, rec.id) : [];
-    var paid = F.settleWages(G, people, rec.wagesTo, t);
+    var paid = F.settleWages(G, people.concat(down), rec.wagesTo, t);
     var orbit = F.holdOrbit(sys, at.pos, at.vel, t);
     trim(orbit.el, orbit.body, sys, at, t);
+    var free = orbit.held === false ? freePath(sys, orbit, at, t) : null;
     var pod = {
       id: 'pod|' + rec.id, ship: rec.name, reg: rec.reg || null, hullId: rec.hullId,
       star: hereId(G), host: orbit.host, el: orbit.el, t0: t,
@@ -280,6 +466,7 @@
       hunter: null, fireAt: null,
       port: null, portName: null, tenderAt: null, called: false
     };
+    if (free) pod.free = free;
     var port = portFor(sys, at.pos, t);
     if (port) {
       pod.port = port.id; pod.portName = port.name;
@@ -292,6 +479,16 @@
     if (hooks && hooks.say) hooks.say(line, 9);
     if (hooks && hooks.sound) hooks.sound('alarm');
     jot(G, 'crew', line, { t: t });
+    if (down.length && G.ship) {
+      var moved = down.filter(function (p) { return !(G.ship.crew || []).some(function (q) { return q && q.id === p.id; }); });
+      moved.forEach(function (p) { (G.ship.crew = (G.ship.crew || []).slice()).push(p); });
+      if (moved.length) {
+        var dline = namesOf(moved) + (moved.length === 1 ? ' was' : ' were') + ' down at an outpost and not aboard the ' + rec.name +
+                    ': still there, and on your books now.';
+        if (hooks && hooks.say) hooks.say(dline, 6);
+        jot(G, 'crew', dline, { t: t });
+      }
+    }
     return pod;
   }
 
@@ -726,13 +923,56 @@
    * contract comes back onto your books with no carrier, yours to finish.
    * Passengers under no contract come as far as the seats go. If everyone
    * came, the pod is done. If not, it stays, with no crew in it, and the
-   * line says who waits and for what. */
+   * line says who waits and for what.
+   *
+   * THEIR PAY IS BROUGHT TO YOUR CREW'S CLOCK, NOT TO NOW (2026-12-28, the
+   * review). This paid them to the hour of the pickup and put them on
+   * your books. But your ship has ONE wage clock (ship.wagesTo), it moves
+   * only at a desk, and the next desk pays everyone aboard from it: so
+   * every day between your last desk and the pickup was paid twice, once
+   * here or at the loss and once at the desk. Flown by the review: two
+   * hands at 100 cr a day, lost ten days after a desk, taken aboard at
+   * once, docked a day later: 5,300 cr charged for 3,300 cr of work. The
+   * overcharge was their wages times the days since your last desk, on
+   * every pickup. So they are settled to ship.wagesTo: paid the gap if
+   * their own clock is behind it, and given back what was paid past it
+   * if ahead (it usually is: the loss paid them to the loss), by the part
+   * of a day as well as the day, since two clocks need not strike
+   * together. From there the desk's one clock pays each day once. Money
+   * that moves is said, with why. If you cannot cover a gap you pay what
+   * you have and the line says how much was not met. A ship that has
+   * never been to a desk has no clock yet; they are paid to now, which is
+   * where the first desk starts it.
+   *
+   * AND A PASSAGE'S DEADLINE DOES NOT RUN IN THE POD (2026-12-28, the
+   * review). Missions.update never sees a contract while it rides in a
+   * pod, so its day came and went there unremarked, and it was handed
+   * back as it was: one now past its day and its patience was abandoned
+   * on the next update, the passengers off your ship in open space and a
+   * double loss of standing, where leaving them for the tender cost
+   * nothing. The rescue was the worse choice. Each passage that comes
+   * aboard has its deadline moved on by the time it spent in the pod. */
   function recover(G, pod, t, hooks) {
     var F = global.Fleet, C = global.Combat, Out = global.Outside, s = G.ship;
-    var came = folk(pod.people), paxIn = 0;
-    var paid = F.settleWages(G, came, fin(pod.wagesTo) ? pod.wagesTo : t, t);
-    pod.wagesTo = paid.paidTo;
+    var Crew = global.Crew, came = folk(pod.people), paxIn = 0, payLine = '';
+    if (came.length && Crew && Crew.dailyWage) {
+      var from = fin(pod.wagesTo) ? pod.wagesTo : t, to = fin(s.wagesTo) ? s.wagesTo : t, perDay = 0;
+      came.forEach(function (p) { perDay += Crew.dailyWage(p) || 0; });
+      var due = Math.round(perDay * (to - from) / (Crew.WAGE_DAY || 86400));
+      if (due > 0) {
+        var met = Math.min(due, Math.max(0, Math.floor(s.credits || 0)));
+        s.credits = (s.credits || 0) - met;
+        payLine = met + ' cr of back pay brings ' + pod.ship + "'s people up to your own crew's last desk" +
+                  (met < due ? '; ' + (due - met) + ' cr of it could not be met' : '') + '.';
+      } else if (due < 0) {
+        s.credits = (s.credits || 0) - due;
+        payLine = pod.ship + "'s people were paid past your own crew's last desk: " + (-due) +
+                  ' cr comes back, and the next desk pays them with your crew.';
+      }
+      pod.wagesTo = to;
+    }
     pod.passengers = pax(pod);
+    var inPod = fin(pod.t0) && t > pod.t0 ? t - pod.t0 : 0;
     came.forEach(function (p) {
       if (Out && Out.bringIn) Out.bringIn(s, p);
       else (s.crew = (s.crew || []).slice()).push(p);
@@ -744,6 +984,7 @@
       if (C.seatsFree(s) >= n) {
         s.passengers = (s.passengers || 0) + n; pod.passengers -= n; paxIn += n;
         m.carrier = null;
+        if (inPod > 0 && fin(m.deadline)) m.deadline += inPod;
         (G.missions = G.missions || []).push(m);
       } else { left.push(m); under += n; }
     });
@@ -763,6 +1004,10 @@
                                                                     : 'they wait in the pod for the tender.');
     } else remove(G, pod);
     if (line && hooks && hooks.say) hooks.say(line, 8);
+    if (payLine) {
+      if (hooks && hooks.say) hooks.say(payLine, 6);
+      jot(G, 'crew', payLine, { t: t });
+    }
     return line;
   }
 
@@ -831,7 +1076,7 @@
     specOf: specOf, sync: sync, onHit: onHit,
     cameToKill: cameToKill, turnsOn: turnsOn, huntedBy: huntedBy,
     destroyed: destroyed, killerOf: killerOf, rollLines: rollLines,
-    step: step, recover: recover, tick: tick, land: land
+    step: step, recover: recover, tick: tick, land: land, conic: conic
   };
 
   global.ShipPod = ShipPod;

@@ -439,6 +439,17 @@ console.log('\n-- a pod, a landed hand, the roll and a shot count of the wrong s
   });
   check('a pod with no id, no star or no orbit it can ride is dropped', g.pods.length === 0, g.pods.length + ' kept');
 
+  /* The path of a pod not yet on an orbit (shippod.js `free`): whole, or
+   * not there. */
+  var path = { r: { x: 1, y: 2, z: 3 }, v: { x: 0.1, y: 0.2, z: 0.3 }, t0: 10, until: 500 };
+  g = back(function (d) {
+    var a = JSON.parse(JSON.stringify(goodPod)), b = JSON.parse(JSON.stringify(goodPod)), c = JSON.parse(JSON.stringify(goodPod));
+    a.free = path; b.id = 'pod|b'; b.free = { r: { x: 1, y: null, z: 3 }, v: path.v, t0: 10, until: 500 }; c.id = 'pod|c'; c.free = 'coasting';
+    d.pods = [a, b, c];
+  });
+  check('a pod\'s path off an orbit comes back whole', g.pods.length === 3 && canon(g.pods[0].free) === canon(path), canon(g.pods[0].free));
+  check('a damaged one is left out and the pod keeps its orbit', g.pods[1].free === undefined && g.pods[2].free === undefined && g.pods[1].el.a === el.a);
+
   g = back(function (d) {
     d.pods = [{ id: 'pod|k', star: 's0', el: el, ship: { n: 1 }, reg: 5, host: [1], t0: 'then', hullHp: 'full',
                 people: [null, 'bob', { id: 'x' }, { name: 'Nor', role: 'emperor', rating: 3 }, { name: 'Rae', role: 'pilot', rating: 'good' },

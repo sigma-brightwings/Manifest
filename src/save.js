@@ -991,6 +991,13 @@
         tenderAt: finN(p.tenderAt) ? p.tenderAt : null, called: p.called === true
       };
       if (finN(p.hullHp) && p.hullHp >= 0) q.hullHp = p.hullHp;
+      /* The path of a pod that is not yet on an orbit (shippod.js, A PATH
+       * THAT IS NOT AN ORBIT): whole, or not there, and then the pod is
+       * where its orbit says. */
+      var f = p.free;
+      if (f && typeof f === 'object' && okVec(f.r) && okVec(f.v) && finN(f.t0) && finN(f.until)) {
+        q.free = { r: { x: f.r.x, y: f.r.y, z: f.r.z }, v: { x: f.v.x, y: f.v.y, z: f.v.z }, t0: f.t0, until: f.until };
+      }
       q.passages.forEach(function (m) { if (!(finN(m.souls) && m.souls >= 0)) m.souls = 0; });
       /* A hunt is both halves or neither. */
       if (keyOr(p.hunter, null) !== null && finN(p.fireAt)) { q.hunter = p.hunter; q.fireAt = p.fireAt; }

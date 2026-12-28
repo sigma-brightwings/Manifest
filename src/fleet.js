@@ -853,14 +853,21 @@
     /* An orbit she can hold: closed, clear of the ground, and inside the
      * world's own reach. Landed, falling or escaping, she takes a round
      * orbit at your height (or the lowest safe one) in your own plane. */
+    /* `held` says which it was (2026-12-28): true when the orbit handed
+     * back is the conic she was on, false when a round one was put in its
+     * place. shippod.js asks, because a pod must leave a lost ship at the
+     * velocity she had, and a round orbit in place of an escaping path
+     * does not have it. */
+    var held = true;
     if ((opt && opt.round) || !el.closed || !(el.periapsis > floor) || !(el.e < 0.95) || (reach > 0 && el.apoapsis > reach)) {
+      held = false;
       var rl = Math.max(V.len(r), floor * 1.05), up = V.norm(r);
       var h = V.cross(r, v);
       if (!(V.len(h) > 1e-6 * V.len(r))) h = V.cross(r, { x: 0.3, y: 0.1, z: 1 });
       var along = V.norm(V.cross(h, up));
       el = K.elementsFromState(V.scale(up, rl), V.scale(along, Math.sqrt(host.mu / rl)), host.mu);
     }
-    return { host: host.id, body: host,
+    return { host: host.id, body: host, held: held, floor: floor, reach: reach,
              el: { a: el.a, e: el.e, inc: el.inc, lan: el.lan, argp: el.argp, m0: el.m - K.meanMotion(el.a, host.mu) * t } };
   }
 

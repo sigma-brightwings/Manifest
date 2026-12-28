@@ -196,9 +196,16 @@ check('it hangs beside you, it does not fall astern', V.dist(ps.live.pos, G.ship
 var stray0 = park('talon', 'Stray');
 place();
 var esc = Pod.cast(G, G.sys, stray0, { pos: at.pos, vel: V.add(hostVel, V.scale(V.sub(at.vel, hostVel), 3)) }, null, G.t, HOOKS), e0 = Pod.state(esc, G.sys, G.t);
-check('a ship lost on an escaping path leaves a pod in a round orbit at that height',
-      V.dist(e0.pos, at.pos) < 0.01 && Math.abs(V.len(V.sub(e0.vel, hostVel)) - Math.sqrt(host.mu / hostR)) < 1e-6,
-      V.len(V.sub(e0.vel, hostVel)) + ' against ' + Math.sqrt(host.mu / hostR));
+/* REWRITTEN 2026-12-28 (the review of the finished stage). This read "a
+ * ship lost on an escaping path leaves a pod in a round orbit at that
+ * height" and checked that the pod's speed was the round orbit's: that
+ * pinned the fault. She was moving at three times that, so the pod left
+ * her side at the difference, kilometres a second (measured by the
+ * review: 6.8 km/s and 68 km in ten seconds at twice circular speed).
+ * The pod keeps the velocity she had on any path; section 14 flies it. */
+check('a ship lost on an escaping path leaves a pod where she was, moving as she was',
+      V.dist(e0.pos, at.pos) < 0.01 && V.dist(e0.vel, V.add(hostVel, V.scale(V.sub(at.vel, hostVel), 3))) < 1e-6,
+      V.len(V.sub(e0.vel, hostVel)) + ' against ' + 3 * Math.sqrt(host.mu / hostR));
 check('with nobody to blame it names nobody', esc.by === null);
 Pod.remove(G, esc); Fleet.remove(G, stray0.id);
 check('removed, it is out of the book', G.pods.length === 1 && G.pods[0] === pod);
@@ -747,6 +754,213 @@ deepSpace();
   check('on an orbit too round for its elements the pod still starts where she was, to 200 m, going her way',
         V.dist(s9.pos, at9.pos) < 0.2 && V.len(V.sub(s9.vel, at9.vel)) < 1e-4, (V.dist(s9.pos, at9.pos) * 1000).toFixed(1) + ' m');
   Pod.remove(G, p9); Fleet.remove(G, rec9.id);
+})();
+
+/* ---- 14. what the review of the finished stage found in the pod ------------
+ * (2026-12-28). Five things, each flown by the review as a script and
+ * each turned into checks here: the pod's velocity on a path that is not
+ * a closed orbit, wages across a loss and a pickup, a passage in a pod
+ * signed a second time, rescued passengers who left at once, and the
+ * hands of a lost ship who were down at an outpost. */
+console.log('\n14. her velocity on any path, wages once, passages in a pod, hands at an outpost');
+(function () {
+  var Out = global.Outside;
+  fresh(); G.pods = G.pods || [];
+  G.ship.credits = 500000;
+  /* Her path under the host's pull alone, stepped by hand (RK4, 0.05 s):
+   * nothing of shippod.js or kepler.js is in it. */
+  function coast(rel, vel, mu, sec) {
+    function acc(r) { var d = V.len(r); return V.scale(r, -mu / (d * d * d)); }
+    var h = 0.05, n = Math.round(sec / h), r = V.clone(rel), v = V.clone(vel);
+    for (var i = 0; i < n; i++) {
+      var k1v = acc(r), k1r = v;
+      var k2v = acc(V.addScaled(r, k1r, h / 2)), k2r = V.addScaled(v, k1v, h / 2);
+      var k3v = acc(V.addScaled(r, k2r, h / 2)), k3r = V.addScaled(v, k2v, h / 2);
+      var k4v = acc(V.addScaled(r, k3r, h)), k4r = V.addScaled(v, k3v, h);
+      r = V.addScaled(r, V.add(V.add(k1r, V.scale(k2r, 2)), V.add(V.scale(k3r, 2), k4r)), h / 6);
+      v = V.addScaled(v, V.add(V.add(k1v, V.scale(k2v, 2)), V.add(V.scale(k3v, 2), k4v)), h / 6);
+    }
+    return { pos: r, vel: v };
+  }
+  /* A. THE POD KEEPS THE VELOCITY SHE HAD (review/s2.js). */
+  goThere(); frames(2);
+  [1.0, 1.2, 1.45, 2.0, 5.0].forEach(function (k, i) {
+    var rec = park('talon', 'Path' + i);
+    place();
+    var hs = Sim.bodyState(host, G.sys, G.t), vc = Math.sqrt(host.mu / hostR);
+    var lostAt = { pos: V.clone(at.pos), vel: V.add(hs.vel, { x: 0.3 * vc * (k > 1 ? 1 : 0), y: k * vc, z: 0 }) };
+    var t0 = G.t;
+    Fleet.remove(G, rec.id);
+    var p = Pod.cast(G, G.sys, rec, lostAt, null, t0, HOOKS);
+    var st = Pod.state(p, G.sys, t0), st10 = Pod.state(p, G.sys, t0 + 10), st60 = Pod.state(p, G.sys, t0 + 60);
+    var hs10 = Sim.bodyState(host, G.sys, t0 + 10), hs60 = Sim.bodyState(host, G.sys, t0 + 60);
+    var rel0 = V.sub(lostAt.pos, hs.pos), vel0 = V.sub(lostAt.vel, hs.vel);
+    var w10 = coast(rel0, vel0, host.mu, 10), w60 = coast(rel0, vel0, host.mu, 60);
+    var open = 0.5 * V.dot(vel0, vel0) - host.mu / hostR >= 0;
+    check('at ' + k + ' times circular speed (' + (open ? 'an open path' : 'a closed one') + ') the pod starts where she was, at her velocity',
+          V.dist(st.pos, lostAt.pos) < 0.01 && V.dist(st.vel, lostAt.vel) < 1e-6,
+          (V.dist(st.pos, lostAt.pos) * 1000).toFixed(2) + ' m, ' + (V.dist(st.vel, lostAt.vel) * 1000).toFixed(6) + ' m/s');
+    check('   and is on her path 10 s and 60 s on, not thrown off it',
+          V.dist(V.sub(st10.pos, hs10.pos), w10.pos) < 0.01 && V.dist(V.sub(st60.pos, hs60.pos), w60.pos) < 0.05 &&
+          V.dist(V.sub(st60.vel, hs60.vel), w60.vel) < 1e-4,
+          (V.dist(V.sub(st10.pos, hs10.pos), w10.pos) * 1000).toFixed(1) + ' m at 10 s, ' + (V.dist(V.sub(st60.pos, hs60.pos), w60.pos) * 1000).toFixed(1) + ' m at 60 s');
+    check('   and its record is plain data that survives a save', JSON.stringify(Pod.state(JSON.parse(JSON.stringify(p)), G.sys, t0 + 10)) === JSON.stringify(st10));
+    if (open) {
+      /* It does not ride an open path for ever: it is settled on an orbit
+       * it can keep, by the candle outside.js burns for a hand adrift at
+       * the latest, and where it is then is where the path had taken it. */
+      var until = p.free && p.free.until;
+      check('   an open path has an hour it ends at, no later than twelve hours on', typeof until === 'number' && until > t0 && until <= t0 + Out.O2_SECONDS + 1e-6,
+            until !== undefined ? ((until - t0) / 3600).toFixed(2) + ' h' : 'no hour');
+      var before = Pod.state(JSON.parse(JSON.stringify(p)), G.sys, until - 1e-3);
+      var after = Pod.state(p, G.sys, until + 1e-3);
+      check('   after it the pod rides a closed orbit from where the path had taken it', !p.free && p.el.e < 1 && p.el.a > 0 && !!after &&
+            V.dist(after.pos, before.pos) < 1, after ? V.dist(after.pos, before.pos).toFixed(3) + ' km apart, e ' + p.el.e.toFixed(4) : 'no place');
+      var later = Pod.state(p, G.sys, until + 30 * 86400);
+      check('   and a month on it still has a place', !!later && isFinite(later.pos.x) && isFinite(later.vel.x));
+    } else {
+      check('   a closed orbit she could keep is kept as it is, with no hour to end at', p.free === undefined);
+    }
+    Pod.remove(G, p);
+  });
+  /* Flown: you beside her on an escaping pass, the pod in the sky. */
+  (function () {
+    var rec = park('talon', 'Pass');
+    place();
+    var hs = Sim.bodyState(host, G.sys, G.t), vc = Math.sqrt(host.mu / hostR);
+    var vel = V.add(hs.vel, { x: 0.3 * vc, y: 2 * vc, z: 0 });
+    G.ship.pos = V.add(at.pos, { x: 0, y: 0, z: 2 }); G.ship.vel = V.clone(vel); flying(); G.ship.thrust = V.zero();
+    frames(2);
+    Fleet.remove(G, rec.id);
+    var p = Pod.cast(G, G.sys, rec, { pos: V.addScaled(G.ship.pos, { x: 0, y: 0, z: 1 }, -2), vel: V.clone(G.ship.vel) }, null, G.t, HOOKS);
+    frames(200, 50);
+    var sp = Pod.specOf(G.sys, p);
+    check('flown past a world at twice circular speed, the pod is still beside you ten seconds on', !!sp && V.dist(sp.live.pos, G.ship.pos) < 3 &&
+          V.dist(sp.live.vel, G.ship.vel) < 0.01, sp ? V.dist(sp.live.pos, G.ship.pos).toFixed(3) + ' km, ' + (V.dist(sp.live.vel, G.ship.vel) * 1000).toFixed(2) + ' m/s' : 'no pod');
+    Pod.remove(G, p);
+  })();
+
+  /* B. EACH DAY IS PAID FOR ONCE (review/s1.js). Totalled in credits
+   * across the loss, the pickup and the next desk. */
+  function wages(label, name, herOffset, pickupDays) {
+    var s = G.ship, DAYS = 86400;
+    var me = hand('Me' + name, 'engineer', 3); me.wage = 100;
+    var crewWas = s.crew; s.crew = [me];
+    var rec = park('talon', name);
+    rec.crew.forEach(function (q) { q.wage = 100; });
+    var t0 = G.t;
+    s.wagesTo = t0; rec.wagesTo = t0 + herOffset;
+    var c0 = s.credits;
+    G.t += 10 * DAYS; goThere(); G.ship.thrust = V.zero();
+    Fleet.remove(G, rec.id);
+    var p = Pod.cast(G, G.sys, rec, place(), null, G.t, HOOKS);
+    var atLoss = c0 - s.credits;
+    G.t += pickupDays * DAYS;
+    T.forget();
+    Pod.recover(G, p, G.t, { say: say, sound: noop });
+    var atPickup = c0 - atLoss - s.credits, saidPay = (G.msgLog || []).map(function (l) { return String(l.text); }).filter(function (x) { return /\bpa(y|id|ys)\b|wages/i.test(x); });
+    var desk = t0 + (11 + pickupDays) * DAYS + 3600;
+    /* The desk settles your other ships too; they are put aside so the
+     * total is these three people's and nobody else's. */
+    var fleetWas = G.fleet; G.fleet = [];
+    var lines = Fleet.settle(G, desk);
+    G.fleet = fleetWas;
+    var total = c0 - s.credits;
+    /* Fair: you from your last desk to the day this desk pays to; each of
+     * hers from the day she was last paid to that same day. */
+    var fair = 100 * (s.wagesTo - t0) / DAYS + 2 * 100 * (s.wagesTo - (t0 + herOffset)) / DAYS;
+    check(label + ': the three of you cost what the days were worth, once', Math.abs(total - fair) <= 1,
+          total + ' cr charged (' + atLoss + ' at the loss, ' + atPickup + ' at the pickup, ' + (total - atLoss - atPickup) + ' at the desk) against ' + fair.toFixed(0) + ' fair');
+    check(label + ': and the desk charged all three for the days since your last desk', lines.some(function (l) { return /^Wages \d+ cr/.test(l) && /3 aboard/.test(l); }), lines.join(' | '));
+    check(label + ': money that moved at the pickup was said, with why', atPickup === 0 ? saidPay.length === 0 : saidPay.length === 1 && /your (own )?crew|last desk/.test(saidPay[0]),
+          saidPay.join(' | ') || 'nothing moved, nothing said');
+    s.crew = crewWas;
+    return { total: total, fair: fair };
+  }
+  wages('same clock, picked up at once', 'Ibis', 0, 0);
+  wages('picked up three days on', 'Heron', 0, 3);
+  wages('her clock half a day behind yours', 'Crane', -43200, 2);
+  wages('her clock half a day ahead of yours', 'Stork', 43200, 0);
+
+  /* C. A PASSAGE RIDING IN A POD IS STILL TAKEN (review/s3.js). */
+  seats(8); G.ship.passengers = 0;
+  var offer = { id: 't-offer-14', type: 'passage', cid: null, tonnes: 0, souls: 3, from: port.id, fromName: port.name, toPortId: port.id, toName: port.name,
+                faction: port.faction || null, pay: 1000, deadline: G.t + 30 * 86400, text: '3 to somewhere', core: '3 aboard' };
+  var a1 = Missions.accept(G, offer, HOOKS);
+  check('(the offer is signed, 3 aboard you)', a1 && a1.ok !== false && G.ship.passengers === 3 && Missions.alreadyHave(G, offer.id), JSON.stringify(a1).slice(0, 80));
+  var lark = park('talon', 'Lark');
+  var mine = G.missions.filter(function (m) { return m.id === offer.id; })[0];
+  mine.carrier = lark.id; G.ship.passengers -= 3; lark.passengers = 3;
+  goThere(); G.ship.thrust = V.zero();
+  Fleet.remove(G, lark.id);
+  var podL = Pod.cast(G, G.sys, lark, place(), null, G.t, HOOKS);
+  check('(she is lost and the passage rides in her pod, off your books)', podL.passages.length === 1 && !G.missions.some(function (m) { return m.id === offer.id; }));
+  check('the board still counts it as taken', !!Missions.alreadyHave(G, offer.id));
+  var a2 = Missions.accept(G, offer, HOOKS);
+  check('it cannot be signed a second time, and the refusal says why', a2 && a2.ok === false && /already taken/.test(a2.why) && G.ship.passengers === 0, JSON.stringify(a2));
+  Pod.recover(G, podL, G.t, HOOKS);
+  check('taken aboard: 3 people under one contract, as there always were', G.ship.passengers === 3 && G.missions.filter(function (m) { return m.id === offer.id; }).length === 1,
+        G.ship.passengers + ' aboard, ' + G.missions.filter(function (m) { return m.id === offer.id; }).length + ' contracts');
+  check('and still taken afterwards', !!Missions.alreadyHave(G, offer.id));
+  G.pods.push({ id: 'pod|odd', star: 'elsewhere', passages: [null, 'x', { id: 't-odd' }] }, null, 'x');
+  check('a pod of the wrong shape does not stop the board asking', Missions.alreadyHave(G, 't-odd') === true && !Missions.alreadyHave(G, 't-nobody'));
+  G.pods = G.pods.filter(function (q) { return q && typeof q === 'object' && q.id !== 'pod|odd'; });
+  G.missions = G.missions.filter(function (m) { return m.id !== offer.id; }); G.ship.passengers = 0;
+  G.ship.crew = G.ship.crew.filter(function (q) { return !/^Lark /.test(q.name); });
+
+  /* D. THEIR DEADLINE DOES NOT RUN WHILE THEY ARE IN THE POD (review/s6.js). */
+  var fac = port.faction || null;
+  var teal = park('talon', 'Teal'); teal.passengers = 3;
+  var due = G.t + 2 * 86400;
+  var mT = { id: 't-pass-14', type: 'passage', cid: null, tonnes: 0, souls: 3, from: port.id, fromName: port.name, toPortId: port.id, toName: port.name, faction: fac,
+             pay: 1000, deadline: due, text: '3 to ' + port.name, core: '3 aboard', carrier: teal.id };
+  G.missions.push(mT);
+  deepSpace(); G.ship.thrust = V.zero();
+  Fleet.remove(G, teal.id);
+  var tLoss = G.t;
+  var podT = Pod.cast(G, G.sys, teal, { pos: V.clone(G.ship.pos), vel: V.clone(G.ship.vel) }, null, G.t, HOOKS);
+  var stand0 = Missions.standing(G, fac);
+  G.t += 8 * 86400;
+  T.forget();
+  Missions.update(G, G.t, { say: say, sound: noop });
+  check('(eight days on, two past the day they were due and their patience: nothing is said while they sit in the pod)', !T.said(/PASSAGE/));
+  Pod.recover(G, podT, G.t, { say: say, sound: noop });
+  check('(they are taken aboard)', G.ship.passengers === 3 && G.missions.indexOf(mT) >= 0);
+  check('their deadline has moved on by the time they spent in the pod', Math.abs(mT.deadline - (due + (G.t - tLoss))) < 1e-6, ((mT.deadline - due) / 86400).toFixed(2) + ' days on');
+  Missions.update(G, G.t, { say: say, sound: noop });
+  check('so they do not give up and get off the moment they are rescued', G.ship.passengers === 3 && G.missions.indexOf(mT) >= 0 && !T.said(/PASSAGE ABANDONED/) &&
+        Missions.standing(G, fac) === stand0, G.ship.passengers + ' aboard, standing ' + stand0 + ' to ' + Missions.standing(G, fac));
+  G.t += 2 * 86400 + 4 * 86400 + 60;
+  Missions.update(G, G.t, { say: say, sound: noop });
+  check('the clock runs again once they are aboard: two days and their patience later they do', G.missions.indexOf(mT) < 0 && T.said(/PASSAGE ABANDONED/));
+  G.ship.passengers = 0;
+  G.ship.crew = G.ship.crew.filter(function (q) { return !/^Teal /.test(q.name); });
+
+  /* E. HER HANDS DOWN AT AN OUTPOST (review/s7.js), through the loss
+   * itself: WingFight.lost with her live ship. */
+  var W = global.WingFight;
+  var rook = park('talon', 'Rook');
+  var eng = hand('Rook', 'engineer', 3); eng.out = 'outpost'; eng.outpost = 'op-world-14'; eng.wage = 100;
+  (G.handsTaken = G.handsTaken || {})[eng.id] = 1;
+  rook.crew.push(eng);
+  rook.wagesTo = G.t - 3 * 86400;
+  var spR = { id: 'wing|' + rook.id, follower: true, fleetId: rook.id, name: 'Rook', size: 0.03, hullHp: 0,
+              live: { pos: V.addScaled(G.ship.pos, { x: 0, y: 0, z: 1 }, 2), vel: V.clone(G.ship.vel) } };
+  check('(her record is found from her ship in the sky)', W.recOf(G, spR) === rook);
+  var mineN = G.ship.crew.length, crR = G.ship.credits;
+  W.lost(G.sys, G, spR, null, G.t, HOOKS);
+  var podR = Pod.byId(G, 'pod|' + rook.id);
+  function has(list, id) { return (list || []).some(function (q) { return q && (q.person || q).id === id; }); }
+  check('(she is lost: out of the fleet, her pod away with the two who were aboard)', !Fleet.byId(G, rook.id) && !!podR && podR.people.length === 2 && !has(podR.people, eng.id));
+  check('the hand at the outpost is on your books, still down there', has(G.ship.crew, eng.id) && G.ship.crew.length === mineN + 1 &&
+        G.ship.crew.filter(function (q) { return q.id === eng.id; })[0].out === 'outpost' && G.ship.crew.filter(function (q) { return q.id === eng.id; })[0].outpost === 'op-world-14');
+  check('once, and nowhere else', G.ship.crew.filter(function (q) { return q.id === eng.id; }).length === 1 && !has(G.ashore, eng.id) &&
+        !(G.lost || []).some(function (e) { return e.name === eng.name; }) && G.handsTaken[eng.id] === 1);
+  check('and was paid to the loss with the rest of her crew', crR - G.ship.credits === Crew.payrollDue(rook.crew, G.t - 3 * 86400, G.t).cr && crR - G.ship.credits > 300,
+        (crR - G.ship.credits) + ' cr');
+  check('she is not counted as standing a watch on your ship', Crew.present(G.ship).every(function (q) { return q.id !== eng.id; }));
+  Pod.remove(G, podR);
+  G.ship.crew = G.ship.crew.filter(function (q) { return q.id !== eng.id; });
 })();
 
 /* ---- 13. a damaged save (2026-12-28, the review of the finished stage) ------
