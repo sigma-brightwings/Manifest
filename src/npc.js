@@ -1077,6 +1077,8 @@
     /* The scene last ticked, for a probe or the console to read. */
     Npc.lastScene = sc;
     talkingTo = ctx.talkTo || null;   // who the player is talking to, for the talking clips
+    /* Where there is no weight nobody walks (fabfloor.js). */
+    if (sc.plan && sc.plan.float) return global.FabFloor.staffUpdate(sc, dt, ctx);
     var plan = sc.plan, hold = {}, now = ctx.now || 0;
     var helmPlan = plan.ship || plan, seated = sc.kind === 'ship' && hasSeat(helmPlan);
     sc.people.forEach(function (p) {
@@ -1305,6 +1307,8 @@
     o.shL = g * 0.35 * sw2; o.shR = g * 0.35 * sw;
     o.elbowL = 0.15 + g * 0.2; o.elbowR = 0.15 + g * 0.2;
     o.sink = g * 0.02 * Math.abs(Math.cos(ph));
+    /* Adrift (fabfloor.js): where their feet are, and how far over. */
+    if (p.adrift) { o.y = p.y; o.lean = p.tilt; o.hipL += 0.12; o.hipR += 0.3; o.kneeL += 0.35; o.kneeR += 0.6; }
     /* Idle: breathing, a little weight shift. */
     var idle = 1 - g;
     o.shL += idle * 0.03 * Math.sin(ph * 0.7); o.shR -= idle * 0.03 * Math.sin(ph * 0.7);
@@ -1393,6 +1397,7 @@
     sc.people.forEach(function (p) {
       if (p.away) return;
       var dx = p.x - w.x, dz = p.z - w.z, d = Math.hypot(dx, dz);
+      if (p.adrift && Math.abs(p.y + 1.2 - w.y) > 1.4) return;       // on another floor
       if (d > reach || d < 0.05) return;
       if ((dx * fx + dz * fz) / d < 0.5) return;
       if (d < bd) { bd = d; best = p; }

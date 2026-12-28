@@ -3806,6 +3806,8 @@
         /* Feet on a rock (2026-12-13): N is the drone, at your feet. */
         else if (wk === 'n' && G.eva.on && !e.repeat) rockDroneKey(e.shiftKey);
         else if (wk === 'f' && G.eva.on && !e.repeat) rockFoundKey();
+        else if (wk === 'r' && G.eva.on && !e.repeat) say('The jets will not lift you here  -  your ship\'s drive is holding you to the rock', 4);
+        if (e.ctrlKey && (wk === 'r' || wk === 'f')) e.preventDefault();       // Ctrl is down, not the browser's
         return;
       }
       if (G.walk && flying() && wk !== 'escape') {
@@ -3819,6 +3821,10 @@
           G.keys.crouch = true; e.preventDefault(); return;
         }
         G.keys[wk] = true;
+        if (wk === ' ' && G.walk.plan && G.walk.plan.float) e.preventDefault();   // up, on a fab's floor
+        /* The suit's jets (walk.js jet) are on the ship's own up and down.
+         * Ducked, that is Ctrl+R, which a browser takes for "reload". */
+        if (e.ctrlKey && (wk === 'r' || wk === 'f')) e.preventDefault();
         /* The boarding tube, from your own airlock (tubeKey). */
         if (wk === 'u' && G.ship.tether && !G.talk) { if (!e.repeat) tubeKey(e.shiftKey ? 'out' : 'in', 'foot'); return; }
         if (wk === 't' && !e.repeat && G.walk.near && G.walk.near.talkTo && !G.talk) { openTalk(G.walk.near.talkTo); return; }
@@ -10395,12 +10401,16 @@
           if (G.walk.ship && G.walk.plan && G.walk.plan.ship && G.walk.plan.ship.launch && global.ShipDeck.berthStep)
             global.ShipDeck.berthStep(G.walk.plan.ship, dtReal);
           if (G.station && !stationMayStay()) closeStation();
+          /* Carried or sat down, the jets are off and you come down. */
+          if ((G.walk.ride || G.station) && !G.walk.plan.float) global.Walk.jet(G.walk, false, footG(), dtReal, Infinity);
           if (G.walk.ride) advanceRide(dtReal, npcHold);
           else if (G.station) {
             stationStep(dtReal);
             if (global.ShipDeck) global.ShipDeck.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
           } else {
+            G.walk.g = footG();
             global.Walk.step(G.walk, G.keys, dtReal);
+            delete G.walk.over;            // bellyHead says it again below, where there is one
             /* A low hatch walked into upright (walk.js needCrouch): a wall
              * that is not there needs its reason said (doctrine 5). */
             if (G.walk.needCrouch && !G.walk.ship) {
@@ -10419,6 +10429,7 @@
               if (G.walk.ship && global.ShipDeck) global.ShipDeck.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
               /* A station's sliding berth doors, and who is in the berths
                * behind them (walk.js updateDoors, syncBerths). */
+              else if (G.walk.plan.float) global.FabFloor.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
               else if (!G.walk.ship && G.walk.plan.bays) {
                 global.Walk.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
                 syncBerths(G.walk.plan);
@@ -10426,6 +10437,7 @@
             }
           }
         }
+        if (G.walk) suitJets(dtReal);
         heldKeys = G.keys;
         G.keys = {};
       }
@@ -11615,7 +11627,7 @@
       if (global.Sound.ambience) {
         var akind = null;
         if (G.walk && !G.walk.ship && !G.walk.outside && G.walk.plan && global.Walk && !G.title) {
-          var ar = global.Walk.roomAt(G.walk.plan, G.walk.x, G.walk.z);
+          var ar = global.Walk.roomOf(G.walk);
           akind = ar ? (ar.hangar ? 'berth' : ar.kind) : null;
         }
         global.Sound.ambience(akind);
@@ -12585,6 +12597,9 @@
    * and gets you the whole hull while you are still in it. */
   function shipSection(port) {
     if (!Render.sectionAt || !Sim.portBasis) return null;
+    /* Up on a fab's floor you are in no berth's compartment, and the lift
+     * head's window looks out on the whole of the dock. */
+    if (G.walk && G.walk.plan && G.walk.plan.fab) return null;
     var model = Render.portModelFor(port);
     if (G.ship.docked === port.id) {
       var b = currentBerth();
@@ -18464,6 +18479,106 @@
                said: it.lift === 'hub' ? 'The berth lifts  -  the cargo hall is through the door' : br.label };
     w.near = null;
   }
+  /* ---- THE FLOOR OF A MICROCHIP FAB (2026-12-26, fabfloor.js) ----------------
+   * Astra asked for the inside of the fab and picked floating in it. It is a
+   * second deck of the same station, up in the hub where there is no weight,
+   * reached by the crew lift from the berth lifts' lobby. One plan per port,
+   * kept while you are in the system, so its mesh is built once. */
+  function isFab(port) { return !!(port && port.market && port.market.role === 'fab' && global.FabFloor); }
+  function fabPlan(port) {
+    var id = Render.portModelFor ? Render.portModelFor(port) : null, m = /^fab(?:-\w+)?-([sml])$/.exec(id || '');
+    var key = port.id + '|' + (port.livery || 'civ') + '|' + (m ? m[1] : 'm');
+    if (!G.fabPlan || G.fabPlan.key !== key) {
+      G.fabPlan = global.FabFloor.layout(port.id, { size: m ? m[1] : 'm', livery: port.livery || 'civ' });
+      G.fabPlan.key = key;
+    }
+    return G.fabPlan;
+  }
+  /* Where it stands: at the lit windows by the fab's door, on the model as
+   * it is drawn (fabfloor.js anchor), x across the dock, z away from it. A
+   * port with no model to measure stands it at the hub's middle: there is
+   * nothing outside the glass to be out of place with. */
+  function fabFrame(p) {
+    var port = G.sys && G.sys.byId ? G.sys.byId[p.portId] : null, basis = port && Sim.portBasis(port, G.sys, G.t);
+    if (!basis) return null;
+    var r = port.radius || 1, M = Render.M, L = Render.libPort ? Render.libPort(Render.portModelFor(port)) : null;
+    var car = L && L.movers ? L.movers.filter(function (m) { return m.freight; })[0] : null;
+    var a = global.FabFloor.anchor(car ? car.mid : [0, 0, 0]);
+    var pos = V.add(Sim.bodyPosition(port, G.sys, G.t), V.scale(V.add(V.add(V.scale(basis.east, a[0]), V.scale(basis.north, a[1])), V.scale(basis.up, a[2])), r));
+    /* The plan's window is 0.5 m to one side of its middle and its sill 2 m
+     * under its head: the middle of the glass goes on the middle of the
+     * model's, a room's depth out from the wall. */
+    var g = p.byId.head.window;
+    pos = V.sub(pos, V.scale(V.add(V.add(V.scale(basis.east, (g.x0 + g.x1) / 2), V.scale(basis.up, (g.y0 + g.y1) / 2)), V.scale(basis.north, global.FabFloor.STAND_OFF)), M));
+    return { pos: pos, right: basis.east, up: basis.up, fwd: basis.north };
+  }
+  /* The ride. Off the deck's panel or the car's own: the deck goes dark, you
+   * are in the car, the doors shut and it runs; the panel's figures are true
+   * and the run is speeded up (fabfloor.js RIDE_S). */
+  function startFabLift(up) {
+    var w = G.walk, port = G.sys && G.sys.byId ? G.sys.byId[w.plan.portId] : null, FF = global.FabFloor;
+    if (!isFab(port)) return;
+    var km = FF.runKm(port.radius || 1);
+    w.ride = { kind: 'fablift', up: up, t: 0, dur: FF.RIDE_S, km: km, real: FF.realSeconds(km), port: port, inCar: !up };
+    /* Down: the car's doors shut on you wherever in it you are floating, and
+     * the weight sets you down. */
+    if (!up) {
+      if (w.plan.car && global.Walk.roomOf(w) === w.plan.byId.lift) { w.plan.car.open = 0; w.plan.car.shut = true; w.plan._live = null; }
+      else carWalker(w, w.plan);
+    }
+    w.near = null;
+  }
+  function carWalker(w, plan) {
+    var s = plan.spawn;
+    w.plan = plan; w.x = s.x; w.y = s.y; w.z = s.z; w.vx = w.vy = w.vz = 0;
+    w.yaw = s.yaw; w.pitch = 0; w.crouch = 0; w.near = null;
+    plan.ways.forEach(function (d) { if (d.slide) { d.open = 0; d.shut = true; } });
+    plan._live = null;
+    global.FabFloor.settle(w);
+  }
+  /* Back on the deck, at the lift or (`at`) at a berth's own. */
+  function leaveFab(port, at) {
+    var w = G.walk, plan = hangarPlan() || w.deck, it = plan && plan.items.filter(function (i) { return i.kind === 'fablift'; })[0];
+    var to = at || (it && it.arrive);
+    if (!plan || !to) { startWalk(); return; }
+    w.plan = plan; w.x = to.x; w.z = to.z; w.yaw = to.yaw; w.pitch = 0; w.dy = 0; w.eyeDy = 0; w.near = null;
+    delete w.y; delete w.vx; delete w.vy; delete w.vz;
+  }
+  function advanceFabLift(dt, hold) {
+    var w = G.walk, r = w.ride, FF = global.FabFloor;
+    if (r.up && !r.inCar && r.t >= FF.RIDE_IN) { r.inCar = true; w.deck = w.plan; carWalker(w, fabPlan(r.port)); }
+    if (r.inCar && w.plan.float) {
+      FF.updateDoors(w.plan, null, dt, hold, true);
+      /* Your weight where the car is, and your feet, or not, on its floor:
+       * unlike the ships' lifts you have the keys, because what it is to
+       * lose your weight a little at a time is what the ride is. */
+      var s = FF.rideAt(r.t);
+      w.plan.weight = FF.feltAt(r.km, r.up ? s : 1 - s);
+      FF.ride(w, G.keys, dt, w.plan.weight);
+    }
+    if (r.t < r.dur) return;
+    w.ride = null;
+    if (w.plan.float) w.plan.weight = 0;
+    if (r.up) {
+      /* Legs that were holding you up do not stop to the gram: they send you
+       * off the floor, if the car's braking has not. */
+      w.vy = Math.max(w.vy || 0, 0.1);
+      say('Up in the hub, and weightless  -  WASD, Space and Ctrl push you about, X takes hold and stops you', 7);
+    } else {
+      leaveFab(r.port);
+      say('Down at the berths, and heavy again', 3);
+    }
+  }
+  /* The heavy berth is up here in the hub with the fabs, and its lock is on
+   * the lift head: through it you are at that berth's own door on the deck,
+   * without the ride down and back. */
+  function fabLock() {
+    var w = G.walk, plan = hangarPlan() || w.deck, port = G.sys.byId[w.plan.portId];
+    var br = plan && plan.bays ? plan.bays.filter(function (b) { return b.bay && (b.bay.airless || b.size === 'L') && b.liftItem; })[0] : null;
+    if (!br) { say('The heavy berth\'s lock  -  shut. The crew lift goes down to the rest', 4); return; }
+    leaveFab(port, br.liftItem.arrive);
+    say(br.label + '  -  through the lock, and heavy again', 4);
+  }
   /* A SEA PLATFORM'S WALK (walk.js seaLayout): your pad, its tube's real
    * length, your dome's size, and the other pads, from the same table the
    * rig is drawn and berthed from. Null anywhere else. */
@@ -18492,7 +18607,7 @@
       livery: port.livery || 'civ', outfitter: outfitterFor(port),
       ships: bo ? bo.ships : walkShips(),
       others: bo ? bo.others : walkOthers(port),
-      berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0,
+      berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0, fab: isFab(port),
       sea: seaWalkSpec(port), view: !port.surface && !port.seaPlatform
     });
     armBayFloor(plan);
@@ -18737,7 +18852,7 @@
       yard: !!(Combat.isShipyard && Combat.isShipyard(port)),
       livery: port.livery || 'civ', outfitter: outfitterFor(port),
       ships: bo ? bo.ships : ships, others: bo ? bo.others : walkOthers(port),
-      berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0, sea: seaWalkSpec(port),
+      berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0, sea: seaWalkSpec(port), fab: isFab(port),
       view: !port.surface && !port.seaPlatform
     });
     if (!plan.hangar) return null;
@@ -18820,6 +18935,8 @@
   /* The frame a station deck plan is drawn in: her hangar's when the plan
    * has her in it, the docked ship's otherwise (as before). */
   function stationFrameFor(p) {
+    /* The fab floor, up in the hub (fabFrame). */
+    if (p && p.fab) { var ff = fabFrame(p); if (ff) return ff; }
     /* A station's own bays: the frame of the bay in view (bayFrame). */
     if (p && p.bays) { var bf = bayFrame(p, bayView(p).k); if (bf) return bf; }
     if (p && p.hangar && berthHangar()) return hangarFrame(p.hangar);
@@ -18877,6 +18994,7 @@
     if (!op || !op.headroom) return;
     var head = op.headroom(x, z);
     if (!(head < Infinity)) return;
+    w.over = head;                         // as far up as the suit's jets can take you (walk.js)
     var M = op.HEAD_MARGIN || 0.18;
     if (head < (op.STAND_CLEAR || 1.83)) w.mustCrouch = true;
     var eye = global.Walk.eyeOf(w);
@@ -19606,6 +19724,7 @@
       if (r.t >= r.dur) { w.ride = null; if (r.said) say(r.said, 4); }
       return;
     }
+    if (r.kind === 'fablift') { advanceFabLift(dt, npcHold); return; }
     if (r.kind === 'lift') {
       var ship = r.from.ship;
       /* Doors shut first (nobody at them: walker null), then the car moves. */
@@ -20985,6 +21104,11 @@
     var chaseHp = (!G.walk && !G.aboard) ? hangarChase() : null;
     if ((G.walk && !G.walk.ship && G.walk.plan) || chaseHp) {
       var plan = chaseHp || G.walk.plan;
+      /* The fab's own hands, up in the hub (fabfloor.js staffScene). */
+      if (plan.fab) {
+        if (!npcScene || npcScene.plan !== plan) npcScene = global.FabFloor.staffScene(plan, { seed: G.seed || '' });
+        return npcScene;
+      }
       /* Under a rock: your own people, and nobody else (Npc.habitatScene). */
       if (plan.habitat) {
         var hop = habitatOutpost(plan.portId), down = hop ? global.Outposts.teamAboardBooks(G, hop) : [], dkey = 'h' + down.map(function (p) { return p.id; }).join(',');
@@ -21677,6 +21801,9 @@
   function queueSelf(cam) {
     var NG = global.NpcGL;
     if (!NG || !glLive() || !G.walk || !G.ship) return;
+    /* Afloat, your body hangs under your eyes: not drawn where something
+     * is closer under you than your boots would be. */
+    if (G.walk.plan.float && !global.FabFloor.free(G.walk.plan, G.walk.x, G.walk.y - 1.35, G.walk.z)) return;
     var f = selfFig();
     if (!f) return;
     var s = G.walk.ship ? cockpitShip() : stationFrameFor(G.walk.plan);
@@ -21746,7 +21873,7 @@
    * metres between the deck's frame and the real bar's place change
    * nothing about where it is in the glass. */
   function barViewWorld() {
-    if (!stationWalkGpu() || G.walk.plan.sea || !global.GLWorld.queueWindows || !global.Walk.panesFor) return false;
+    if (!stationWalkGpu() || G.walk.plan.sea || G.walk.plan.fab || !global.GLWorld.queueWindows || !global.Walk.panesFor) return false;
     var p = dockedPort();
     if (!p || p.surface || p.seaPlatform) return false;
     var here = global.Walk.roomAt(G.walk.plan, G.walk.x, G.walk.z);
@@ -21763,10 +21890,24 @@
    * through it. With every door shut there is nothing of the station in
    * view and the deck is drawn alone, as it always was. */
   function bayWalkWorld() {
+    if (G.walk && G.walk.plan && G.walk.plan.fab) return fabViewWorld();
     if (!stationWalkGpu() || !G.walk.plan.bays || G.walk.plan.sea || !global.Walk.bayMesh) return false;
     var p = dockedPort();
     if (!p || p.seaPlatform || G.walk.plan.portId !== p.id) return false;
     return bayView(G.walk.plan).world;
+  }
+  /* On the fab floor, the dock through the lift head's window: the station
+   * drawn from your eye, as in a bay, and the floor over it. Only in the
+   * lift head, and in the car with its door open; from anywhere else the
+   * window is not in view and nothing outside is drawn. */
+  function fabViewWorld() {
+    var p = G.walk.plan, port = dockedPort();
+    if (!stationWalkGpu() || !global.FabFloor || !port || p.portId !== port.id) return false;
+    var c = global.Walk.roomOf(G.walk);
+    return !!(c && (c.window || p.ways.some(function (d) {
+      var o = d.a === c.id ? d.b : d.b === c.id ? d.a : null;
+      return o && p.byId[o].window && (!d.slide || d.open > 0.02);
+    })));
   }
   function buildSeaWalkCam(cam, w, h) {
     var F = stationFrameFor(G.walk.plan), eyeY = (G.walk.dy || 0) + (G.walk.eyeDy || 0);
@@ -21829,6 +21970,7 @@
     var p = G.walk.plan, F = stationFrameFor(p);
     /* On her ramp you are above the floor; under her belly, ducked. */
     cam.buildWalker(F, G.walk, (G.walk.dy || 0) + (G.walk.eyeDy || 0), w, h - FBAR_H);
+    if (p.fab) { drawFabWalk(ctx, cam, w, h, p, F, !!world); return; }
     if (p.bays && !p.sea && global.Walk.bayMesh) { drawBayWalk(ctx, cam, w, h, p, F, !!world); return; }
     /* The tube's panes, over the world draw() has just drawn: see
      * seaWalkWorld. Before the deck, which is tested against them. */
@@ -21864,6 +22006,49 @@
     var room = global.Walk.roomAt(p, G.walk.x, G.walk.z);
     drawInfoBoards(ctx, cam, p, room, F);
     drawWalkLabels(ctx, cam, p, room, w, h, F, 2.4 + (G.walk.dy || 0));
+    drawWalkOverlay(ctx, w, h, room);
+  }
+  /* What the fab's console and boards show, all of it the port's own: how
+   * full its shelves are of what it makes and what it eats, and where the
+   * goods car is on the clock the shaft's own car runs to. */
+  function fabStatus(p) {
+    var port = G.sys && G.sys.byId ? G.sys.byId[p.portId] : null, m = port && port.market;
+    if (!m || !m.rows) return null;
+    var L = Render.libPort ? Render.libPort(Render.portModelFor(port)) : null, car = L && L.movers ? L.movers.filter(function (v) { return v.freight; })[0] : null;
+    var run = car ? Math.max(Math.abs(car.range[0]), Math.abs(car.range[1])) * (port.radius || 1) : global.FabFloor.runKm(port.radius || 1);
+    var down = Render.freightAt ? Render.freightAt(run, G.t) : 0;
+    function fill(id) { var r = m.rows[id]; return r && r.cap > 0 ? Eco.stock(port, id, G.t) / r.cap : 0; }
+    return {
+      rows: [{ name: 'CHIPS', fill: fill('chips') }, { name: 'METALS', fill: fill('rare') }, { name: 'CHEMICALS', fill: fill('chemicals') }, { name: 'WATER', fill: fill('water') }],
+      made: m.rows.chips ? m.rows.chips.prod : 0, down: down, run: run * 1000,
+      car: down < 1e-6 ? 'HERE' : 'v ' + Math.round(run * 1000 * down / 50) * 50 + ' M'
+    };
+  }
+  function fabConsole() {
+    var p = G.walk.plan, st = fabStatus(p), port = G.sys.byId[p.portId];
+    if (!st) return;
+    function pc(i) { return Math.round(st.rows[i].fill * 100) + '%'; }
+    say(port.name + ' makes ' + st.made.toFixed(1) + ' t of chips a day.  Chips in store ' + pc(0) + '  ·  rare metals ' + pc(1) + '  ·  chemicals ' + pc(2) + '  ·  water ' + pc(3), 8);
+  }
+  /* The fab floor (fabfloor.js). `world`: the dock outside the lift head's
+   * window has been drawn behind this, from the same eye. */
+  function drawFabWalk(ctx, cam, w, h, p, F, world) {
+    var FF = global.FabFloor, M = Render.M, st = fabStatus(p);
+    var nowS = performance.now() / 1000, parts = FF.partsFor(p, st, G.t, Math.min(0.1, Math.max(0, nowS - (p._drawn || nowS))));
+    p._drawn = nowS;
+    /* She is part of the view if she is in the heavy berth. */
+    if (world && G.ship.docked === p.portId) {
+      Render.setIndoors(true);
+      Render.drawShipModel(ctx, cam, G.ship, G.ship.up, null);
+      Render.setIndoors(false);
+    }
+    walkSurface(true);
+    global.GLWorld.queueCockpit(cam, F, world ? FF.panesFor(p) : null, FF.meshFor(p), parts, M);
+    walkSurface(false);
+    queueNpcs(cam);
+    queueSelf(cam);
+    var room = global.Walk.roomOf(G.walk);
+    drawWalkLabels(ctx, cam, p, room, w, h, F);
     drawWalkOverlay(ctx, w, h, room);
   }
   /* On a deck whose berths are the station's own (bayWalkWorld). `world`:
@@ -21943,7 +22128,7 @@
     ctx.textAlign = 'center';
     p.items.forEach(function (it) {
       if (it.silent) return;
-      var r = global.Walk.roomAt(p, it.x, it.z);
+      var r = global.Walk.itemRoom(p, it);
       if (!r || (here && r !== here)) return;
       /* An item can carry its own tag height (the noticeboard's sits over
        * its frame, not across its header). */
@@ -22123,6 +22308,10 @@
     if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
+    /* A microchip fab's, up to the fabs and back down (startFabLift). */
+    if (it.kind === 'fablift') { if (!held) startFabLift(!w.plan.float); return; }
+    if (it.kind === 'fablock') { if (!held) fabLock(); return; }
+    if (it.kind === 'fabconsole') { if (!held) fabConsole(); return; }
     /* Somebody else's (2026-10-28): up her hatch and into her airlock. */
     if (it.kind === 'other') { boardAtBerth(it); return; }
     if (it.kind === 'fleet') {
@@ -22385,6 +22574,68 @@
     drawIconBar(ctx, w, vh);
   }
 
+  /* In the fab's crew lift: dark for the moment between the deck and the car,
+   * and the car's own panel, its figures true whatever the ride is speeded
+   * up by. An arrow for the way, never a word. */
+  function drawFabRide(ctx, w, h) {
+    var r = G.walk.ride && G.walk.ride.kind === 'fablift' ? G.walk.ride : null, FF = global.FabFloor;
+    if (!r) return;
+    var end = r.up ? FF.RIDE_IN : r.dur, k = Math.max(0, 1 - Math.abs(r.t - end) / FF.RIDE_IN);
+    if (k > 0) { ctx.fillStyle = 'rgba(2,4,6,' + Math.min(1, k * 1.4).toFixed(3) + ')'; ctx.fillRect(0, 0, w, h - FBAR_H); }
+    if (!r.inCar) return;
+    var s = FF.rideAt(r.t), m = r.km * 1000, at = r.up ? s : 1 - s, mm = Math.floor(r.real / 60), ss = Math.round(r.real % 60);
+    if (ss === 60) { mm++; ss = 0; }
+    var lines = [(r.up ? '\u25B2  ' : '\u25BC  ') + Math.round(m * at).toLocaleString('en-US') + ' m above the berths',
+                 'Weight  ' + Math.max(0, FF.feltAt(r.km, at)).toFixed(2) + ' g',
+                 'Run  ' + (m / 1000).toFixed(1) + ' km in ' + mm + ' min ' + ('0' + ss).slice(-2) + ' s  -  shown speeded up'];
+    ctx.font = 'bold 13px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    var bw = 0;
+    lines.forEach(function (t) { bw = Math.max(bw, ctx.measureText(t).width); });
+    var x = w / 2 - bw / 2, y = (h - FBAR_H) * 0.72;
+    ctx.fillStyle = 'rgba(6,16,22,0.82)';
+    ctx.fillRect(x - 14, y - 20, bw + 28, 78);
+    ctx.fillStyle = r.up ? '#4dff7a' : '#ff5a4a';
+    ctx.fillRect(x - 14, y + 54, (bw + 28) * s, 4);
+    lines.forEach(function (t, i) { ctx.fillStyle = i ? '#b4f0ff' : '#ffe9a8'; ctx.fillText(t, x, y + i * 20); });
+  }
+  /* ---- the suit's jets on foot (walk.js jet, 2026-12-27) ------------------- */
+  /* What you weigh, m/s^2: a g on any deck that makes its own, the world's
+   * where the floor is the world's (a port on the ground, or the ground). */
+  function footG() {
+    var w = G.walk, on = null;
+    if (w && !w.ship && G.ship.docked) { var p = G.sys.byId[G.ship.docked]; if (p && p.surface) on = p.parentBody; }
+    if (w && w.outside) on = G.ship.landedOn;
+    var g = on && Sim.surfaceG && on.mass > 0 && on.radius > 0 ? Sim.surfaceG(on) * 1000 : 0;
+    return g > 0 ? g : 9.81;
+  }
+  /* Their noise, and why nothing happened when nothing does (doctrine 5). */
+  function suitJets(dt) {
+    var w = G.walk, now = performance.now();
+    if (w.jetting) {
+      if (global.Sound && !(now - (w.jetHeard || -1e9) < 170)) { w.jetHeard = now; global.Sound.fx('jet'); }
+    } else if (w.jetWhy && !G.talk && !(now - (w.jetSaid || -1e9) < 4000)) {
+      w.jetSaid = now;
+      say(w.jetWhy === 'dry' ? 'Suit jets dry  -  they fill again while you stand' : 'No room over your head for the jets', 3);
+    }
+  }
+  /* The pack, while it is in use or filling: the spacewalk's own gauge. */
+  function drawSuitJets(ctx, w, h) {
+    var W = global.Walk, f = W && W.gasOf ? W.gasOf(G.walk) / W.JET_DV : 1;
+    if (f >= 1 && !G.walk.jetting) return;
+    var x = 24, y = h - FBAR_H - 26;        // under the power strip (drawSystemsHud), over the help line
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(6,16,22,0.72)';
+    ctx.fillRect(x - 8, y - 13, 260, 19);
+    ctx.fillStyle = G.walk.jetting ? '#ffffff' : '#bfe8ff';
+    ctx.fillText('SUIT JETS', x, y);
+    ctx.strokeStyle = 'rgba(191,232,255,0.6)'; ctx.lineWidth = 1;
+    ctx.strokeRect(x + 80, y - 10, 120, 11);
+    ctx.fillStyle = f > 0.25 ? '#7dfaff' : f > 0 ? '#ffb35a' : '#ff6b6b';
+    ctx.fillRect(x + 81, y - 9, 118 * f, 9);
+    ctx.fillText(f > 0 ? Math.round(f * 100) + '%' : 'DRY', x + 208, y);
+  }
   /* What is in front of you, where you are, and how to move: the same over
    * a station's deck and your own (2026-10-24). */
   function drawWalkOverlay(ctx, w, h, room) {
@@ -22399,9 +22650,11 @@
       ctx.fillStyle = 'rgba(2,4,6,' + Math.min(1, 1.6 * Math.sin(Math.PI * Math.min(1, bl.t / bl.dur))).toFixed(3) + ')';
       ctx.fillRect(0, 0, w, h - FBAR_H);
     }
+    drawFabRide(ctx, w, h);
+    drawSuitJets(ctx, w, h);
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    var it = (G.talk || bl || G.station) ? null : G.walk.near;
+    var it = (G.talk || bl || G.station || G.walk.ride) ? null : G.walk.near;
     if (it) {
       ctx.fillStyle = 'rgba(6,16,22,0.8)';
       var line = 'E  —  ' + it.label;
@@ -22427,7 +22680,9 @@
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText(title, w / 2, 22);
     ctx.fillStyle = 'rgba(180,240,255,0.55)';
-    if (!G.station) ctx.fillText('WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
+    if (!G.station) ctx.fillText(G.walk.ride && G.walk.ride.kind === 'fablift' ? 'WASD walk  ·  R suit jets  ·  mouse or arrows to look  ·  Esc menu'
+                                 : G.walk.plan.float ? 'WASD, Space and Ctrl push off  ·  R and F suit jets  ·  Shift harder  ·  X take hold and stop  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu'
+                                 : 'WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  R suit jets  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
     if (G.message && performance.now() < G.messageUntil) {
       ctx.font = 'bold 14px ui-monospace, monospace';
       var mw = ctx.measureText(G.message).width;
@@ -32172,6 +32427,8 @@
       [';', 'up out of the seat, in flight or at a berth'],
       ['O', 'the same, docked or landed; down your ramp is your berth'],
       ['E', 'use what you face: a counter, a hatch, a berth lift panel'],
+      ['hold R', 'the key that lifts the ship fires your suit\'s jets out of the seat'],
+      ['', 'about three seconds of it at one g, longer the less you weigh'],
       ['', 'every berth is a room behind a sliding door on the spine, signed'],
       ['', 'with the ship in it, her ID and her captain  (or EMPTY)'],
       ['', 'the berth lifts run between any berth and the cargo hall'],

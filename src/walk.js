@@ -354,6 +354,15 @@
       });
     }
 
+    /* A MICROCHIP FAB'S OTHER LIFT (2026-12-26, fabfloor.js): from the same
+     * lobby, on the wall across its end, up to the hub where the fabs are.
+     * It is placed, not drawn from the stream, and the lobby has no
+     * dressing, so no other port's deck and nothing else on this one moves. */
+    if (lobby && opts.fab) {
+      item('fablift', (lobby.x0 + lobby.x1) / 2, lobby.z1 - 0.7, '\u25B2  The fab floor  \u00B7  no weight up there',
+           { lift: 'hub', aim: true, wall: 'z1', arrive: { x: (lobby.x0 + lobby.x1) / 2, z: lobby.z1 - 2.2, yaw: Math.PI } });
+    }
+
     /* Your ships into berths of their size, the current one first. */
     var ships = (opts.ships || []).slice().sort(function (a, b) { return (b.current ? 1 : 0) - (a.current ? 1 : 0); });
     var free = bays ? [] : berthRooms.slice();
@@ -1016,6 +1025,13 @@
     return false;
   }
 
+  /* The room a walker is in. On a floor with rooms over one another
+   * (fabfloor.js) that takes their height as well. */
+  function roomOf(w) {
+    return w.plan.float ? global.FabFloor.cellAt(w.plan, w.x, w.y, w.z) : roomAt(w.plan, w.x, w.z);
+  }
+  /* And the room a thing to use is in. */
+  function itemRoom(plan, it) { return plan.float ? plan.byId[it.cell] || null : roomAt(plan, it.x, it.z); }
   function roomAt(plan, x, z) {
     for (var i = 0; i < plan.rooms.length; i++) {
       var r = plan.rooms[i];
@@ -1402,10 +1418,90 @@
              crouch: 0, gait: 0, phase: 0 };
   }
 
+  /* ---- THE SUIT'S JETS, ON FOOT (2026-12-27) -------------------------------
+   *
+   * The key that lifts the ship fires them (R, main.js shipFrameThrust): out
+   * of the seat the thrust you ask for is the suit's, not hers. There is no
+   * jump in the game, and this is not one: it is the spacewalk's pack
+   * (eva.js), the same 30 m/s of gas, opened up far enough to lift you.
+   *
+   * WHAT IT COSTS IS WHAT YOU WEIGH. Holding you up takes your weight in
+   * thrust, so a full pack is about three seconds at 1 g, twelve on a moon at
+   * a quarter of it, and all but endless near a fab's hub (fabfloor.js),
+   * where the same key only has to get you moving. It fills again from the
+   * deck you stand on, a few seconds from dry.
+   *
+   * `w.hop` is how far your boots are off the floor, over whatever the floor
+   * is doing (a ramp, a lift). Nothing else about walking knows of it: a
+   * counter or a rail is as much in the way from above as from in front, and
+   * what stops you going up is the ceiling, and a door's head on the way
+   * through (hopTop). */
+  var JET_DV = 30;             // m/s in a full pack: eva.js THRUST x GAS_S
+  var JET_UP = 2;              // m/s^2 over your weight, lifting
+  var JET_CATCH = 6;           // ...and catching you as you come down
+  var JET_TOP = 2.5;           // m/s: as fast as it will take you up
+  var JET_FILL = 6;            // s: dry to full, standing
+  var JET_FLOAT = 0.6;         // m/s^2 with no weight: eva.js THRUST
+  var DECK_G = 9.81;           // m/s^2, where nobody says otherwise (w.g)
+  var CROWN = 1.95;            // m: a standing head, and a hand's breadth
+  function gasOf(w) { return typeof w.gas === 'number' ? w.gas : JET_DV; }
+  /* The thrust it gives this step, m/s^2, and the gas it takes. */
+  function burn(w, want, dt) {
+    var had = gasOf(w);
+    if (!(want > 0) || !(dt > 0) || !(had > 0)) return 0;
+    var got = Math.min(want, had / dt);
+    w.gas = Math.max(0, had - got * dt);
+    w.jetting = true;
+    return got;
+  }
+  function refill(w, dt) { w.gas = Math.min(JET_DV, gasOf(w) + JET_DV / JET_FILL * dt); }
+  /* How far up you can go from the floor here before your head finds
+   * something. No room and no door over you is the open air. */
+  function hopTop(plan, x, z, dy) {
+    var top = Infinity, r = roomAt(plan, x, z);
+    if (r) top = r.low ? 0 : typeof r.y1 === 'number' && r.y1 > 0 ? r.y1 - CROWN : Infinity;
+    for (var i = 0; i < plan.doors.length; i++) {
+      var d = plan.doors[i];
+      if (x < d.x0 || x > d.x1 || z < d.z0 || z > d.z1 || Math.abs((d.axis === 'z' ? z : x) - d.at) > 0.35) continue;
+      top = Math.min(top, d.low ? 0 : (d.h || DOOR_H) - CROWN);
+    }
+    return Math.max(0, top - Math.max(0, dy || 0));       // stood on a ramp or a step, that much nearer
+  }
+  /* One step of going up and coming down. `g` is your weight, m/s^2, and
+   * `top` the most hop there is room for. `w.jetWhy` is why nothing
+   * happened, for the caller to say. */
+  function jet(w, up, g, dt, top) {
+    var hop = w.hop || 0, v = w.hopV || 0;
+    dt = Math.max(0, Math.min(0.1, dt || 0));
+    w.jetting = false; w.jetWhy = '';
+    if (up && !(gasOf(w) > 0)) w.jetWhy = 'dry';
+    else if (up && !hop && top < 0.05) w.jetWhy = 'low';
+    else if (up && dt) {
+      /* Against the ceiling it only holds you there. */
+      var room = hop >= top - 1e-6 ? 0 : JET_TOP;
+      v += burn(w, Math.max(0, Math.min(g + (v < 0 ? JET_CATCH : JET_UP), g + (room - v) / dt)), dt) * dt;
+    }
+    if (hop > 0 || w.jetting) {
+      v -= g * dt;
+      hop += v * dt;
+      if (hop >= top) { hop = top; v = Math.min(0, v); }
+      if (hop <= 0) { hop = 0; v = 0; }
+    } else v = 0;
+    if (!hop && !up) refill(w, dt);
+    w.hop = hop; w.hopV = v;
+    return w;
+  }
+
   /* One step. `keys` is the game's held-key map. Moves are tried one axis
    * at a time, so walking into a wall at an angle slides along it. */
   function step(w, keys, dt) {
+    /* A deck with no weight has its own way of moving (fabfloor.js). */
+    if (w.plan.float) return global.FabFloor.step(w, keys, dt);
     keys = keys || {};
+    /* `w.over` is a ship's belly over your head, less what you stand on
+     * (main.js bellyHead): lower than the room's own ceiling. */
+    var over = typeof w.over === 'number' ? Math.max(0, w.over - CROWN) : Infinity;
+    jet(w, !!keys.r, w.g > 0 ? w.g : DECK_G, dt, Math.min(over, hopTop(w.plan, w.x, w.z, w.dy)));
     if (keys.arrowleft) w.yaw -= TURN * dt;
     if (keys.arrowright) w.yaw += TURN * dt;
     if (keys.arrowup) w.pitch = Math.min(1.2, w.pitch + TURN * 0.6 * dt);
@@ -1439,9 +1535,11 @@
       var bits = Math.max(1, Math.ceil(sp / (RADIUS * 0.5)));
       dx /= bits; dz /= bits;
       for (var bit = 0; bit < bits; bit++) {
-        if (standable(w.plan, w.x + dx, w.z, down)) w.x += dx;
+        if (w.hop && hopTop(w.plan, w.x + dx, w.z, w.dy) < w.hop) { /* a door's head, or a lower ceiling */ }
+        else if (standable(w.plan, w.x + dx, w.z, down)) w.x += dx;
         else if (!down && standable(w.plan, w.x + dx, w.z, true)) w.needCrouch = true;
-        if (standable(w.plan, w.x, w.z + dz, down)) w.z += dz;
+        if (w.hop && hopTop(w.plan, w.x, w.z + dz, w.dy) < w.hop) { /* the same */ }
+        else if (standable(w.plan, w.x, w.z + dz, down)) w.z += dz;
         else if (!down && standable(w.plan, w.x, w.z + dz, true)) w.needCrouch = true;
       }
     }
@@ -1452,13 +1550,14 @@
     var moved = Math.hypot(w.x - x0, w.z - z0);
     var stride = 1.4 + 0.3 * Math.max(0, moved / Math.max(dt, 1e-6) - 1.7);
     w.phase = ((w.phase || 0) + moved * Math.PI * 2 / stride) % (Math.PI * 2);
-    var gw = moved > 1e-5 ? Math.min(1, moved / Math.max(dt, 1e-6) / WALK) : 0;
+    var gw = moved > 1e-5 && !w.hop ? Math.min(1, moved / Math.max(dt, 1e-6) / WALK) : 0;
     w.gait = (w.gait || 0) + (gw - (w.gait || 0)) * Math.min(1, dt * 8);
     w.near = facing(w);
     return w;
   }
 
   function look(w, dyaw, dpitch) {
+    if (w.plan && w.plan.float) { global.FabFloor.look(w, dyaw, dpitch); return; }
     w.yaw += dyaw;
     w.pitch = Math.max(-LOOK_DOWN, Math.min(1.2, w.pitch + dpitch));
   }
@@ -1536,14 +1635,15 @@
   }
   var TILE = 2;
 
-  /* How high your eye is now: the body's eyes when there is a body
+  /* How high your eye is now, over the floor: the body's eyes when there is a body
    * (selfFigure sets w.bodyEye each frame it poses you), otherwise eased
    * between standing and CROUCH_EYE. */
   function eyeOf(w) {
-    if (w && typeof w.bodyEye === 'number') return w.bodyEye;
+    var hop = (w && w.hop) || 0;                  // off the floor, on the suit's jets
+    if (w && typeof w.bodyEye === 'number') return w.bodyEye + hop;
     var c = (w && w.crouch) || 0;
     c = c * c * (3 - 2 * c);
-    return EYE + (CROUCH_EYE - EYE) * c;
+    return EYE + (CROUCH_EYE - EYE) * c + hop;
   }
 
   function camera(w, W, H) {
@@ -1551,7 +1651,7 @@
     var f = [Math.sin(w.yaw) * cp, sp, Math.cos(w.yaw) * cp];
     var r = [Math.cos(w.yaw), 0, -Math.sin(w.yaw)];
     var u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
-    return { eye: [w.x, eyeOf(w), w.z], f: f, r: r, u: u, cx: W / 2, cy: H / 2, flen: H * 0.85 };
+    return { eye: [w.x, eyeOf(w) + (w.plan && w.plan.float ? w.dy : 0), w.z], f: f, r: r, u: u, cx: W / 2, cy: H / 2, flen: H * 0.85 };
   }
   function toCam(c, p) {
     var v = [p[0] - c.eye[0], p[1] - c.eye[1], p[2] - c.eye[2]];
@@ -1939,7 +2039,7 @@
      * theirs open on — two doors deep, so a berth seen across the spine
      * through two open doors is a room and not a black hole. Further than
      * that is behind a wall from anywhere in this plan. */
-    var here = roomAt(plan, w.x, w.z);
+    var here = roomOf(w);
     var show = {};
     function open(id) {
       plan.doors.forEach(function (d) {
@@ -1950,12 +2050,14 @@
         if (d.b === id) show[d.a] = true;
       });
     }
-    if (here) {
+    /* The fab floor says which of its own rooms are in view (fabfloor.js). */
+    if (plan.float) show = {};
+    else if (here) {
       show[here.id] = true;
       open(here.id);
       Object.keys(show).forEach(open);
     } else plan.rooms.forEach(function (r) { show[r.id] = true; });
-    var quads = [];
+    var quads = plan.float ? global.FabFloor.quadsNear(plan, w) : [];
     plan.rooms.forEach(function (r) { if (show[r.id]) roomQuads(plan, r, quads); });
     plan.items.forEach(function (it) {
       var r = roomAt(plan, it.x, it.z);
@@ -1963,7 +2065,7 @@
       if (it.term) termQuads(it, quads);
       else if (it.counter && !it.prop) boxQuads(it.counter, 0, 1.05, it.kind === 'bar' ? '#6b4a33' : '#3f5560', quads);
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
-      if (it.kind === 'berthlift') liftQuads(it, quads);
+      if (it.kind === 'berthlift' || it.kind === 'fablift') liftQuads(it, quads);
     });
     if (plan.dress) Object.keys(show).forEach(function (id) {
       var dq = plan.dress[id];
@@ -2003,10 +2105,10 @@
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.textAlign = 'center';
     plan.items.forEach(function (it) {
-      var r = roomAt(plan, it.x, it.z);
+      var r = itemRoom(plan, it), ty = plan.float ? it.labelY : 2.4;
       if (it.silent || !r || (here && r !== here)) return;
-      var p = project(c, [[it.x, 2.4, it.z], [it.x, 2.4, it.z], [it.x, 2.4, it.z]]);
-      var cs = toCam(c, [it.x, 2.4, it.z]);
+      var p = project(c, [[it.x, ty, it.z], [it.x, ty, it.z], [it.x, ty, it.z]]);
+      var cs = toCam(c, [it.x, ty, it.z]);
       if (!p || cs.d < 0.3 || cs.d > 30) return;
       ctx.fillStyle = it === w.near ? '#ffe9a8' : 'rgba(180,240,255,0.75)';
       /* Clear of the title band and the use-prompt (labelClear). */
@@ -2129,7 +2231,7 @@
       /* A station's own berth has no hatch in its wall: the ship is in
        * the room (and who that is changes; this mesh is built once). */
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
-      if (it.kind === 'berthlift') liftQuads(it, quads);
+      if (it.kind === 'berthlift' || it.kind === 'fablift') liftQuads(it, quads);
     });
     var bayIds = {};
     if (inner) plan.bays.forEach(function (b) { bayIds[b.id] = true; });
@@ -2442,7 +2544,8 @@
    * panel is the ride (main.js berthLift). */
   function liftQuads(it, out) {
     var up = it.lift === 'hub', col = up ? '#4dff7a' : '#ff5a4a';
-    var P = it.wall === 'x0' ? function (u, v, d) { return [it.x - 0.7 + d, v, it.z + u]; }
+    var P = it.wall === 'z1' ? function (u, v, d) { return [it.x + u, v, it.z + 0.7 - d]; }
+                             : it.wall === 'x0' ? function (u, v, d) { return [it.x - 0.7 + d, v, it.z + u]; }
                              : function (u, v, d) { return [it.x + 0.7 - d, v, it.z - u]; };
     function plate(u0, v0, u1, v1, d, c, lit, bias) {
       out.push({ pts: [P(u0, v0, d), P(u1, v0, d), P(u1, v1, d), P(u0, v1, d)], col: c, lit: !!lit, bias: bias });
@@ -2570,7 +2673,7 @@
     if (!isFinite(lo)) lo = 0;
     var e = apply(mats, 0, SELF.eye);
     /* Eyes over the walker's position, boots on the deck. */
-    var tx = w.x - e[0], ty = floorY - lo, tz = w.z - e[2];
+    var tx = w.x - e[0], ty = floorY + (w.hop || 0) - lo, tz = w.z - e[2];
     for (var b = 0; b < n; b++) { mats[b * 16 + 12] += tx; mats[b * 16 + 13] += ty; mats[b * 16 + 14] += tz; }
     w.bodyEye = e[1] - lo;
     return { model: m, mats: mats, person: { id: 'self', x: w.x, z: w.z, self: true } };
@@ -2617,10 +2720,12 @@
     TITLE_BAND: TITLE_BAND, walkReserved: walkReserved, labelClear: labelClear,
     rockLayout: rockLayout,
     EYE: EYE, RADIUS: RADIUS, WALK: WALK, RUN: RUN, REACH: REACH,
+    JET_DV: JET_DV, JET_TOP: JET_TOP, JET_FLOAT: JET_FLOAT, JET_UP: JET_UP, CROWN: CROWN,
+    jet: jet, burn: burn, refill: refill, gasOf: gasOf, hopTop: hopTop,
     CROUCH_EYE: CROUCH_EYE, CROUCH: CROUCH, eyeOf: eyeOf, selfFigure: selfFigure, selfPose: selfPose,
     CROUCH_PASS: CROUCH_PASS, LOW_RADIUS: LOW_RADIUS, lowAt: lowAt,
     hangarToShip: toShip, hangarToStation: toStation, HANGAR_MARGIN: HANGAR_MARGIN, armHangar: armHangar,
-    layout: layout, standable: standable, roomAt: roomAt,
+    layout: layout, standable: standable, roomAt: roomAt, roomOf: roomOf, itemRoom: itemRoom, quadsToMesh: quadsToMesh, FACTION_PAL: FACTION_PAL,
     setBerth: setBerth, updateDoors: updateDoors, liveMesh: liveMesh, liveQuads: liveQuads,
     bayMesh: bayMesh, doorPanes: doorPanes, GATE_D: SPINE_W + GATE_WALL,
     BAY_SPINE_H: BAY_SPINE_H, DOOR_REACH_M: DOOR_REACH_M,

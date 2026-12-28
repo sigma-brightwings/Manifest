@@ -12,20 +12,23 @@
  * WHAT IT IS. Chips want no weight while they are made (no convection in the
  * melt, no sag in the film, no dust that settles) and ships, crates and crew
  * want some. So the station is a hub lying on its side with the fabs in it,
- * on the axis of its spin, and everything that wants a floor hung off it on
- * two spokes: the ships' lift and the freight lift. A mass on the opposite
- * mast (the reactor, its shield and the water) balances the pod.
+ * where there is no weight, and everything that wants a floor hung off it on
+ * two spokes: the ships' lift and the freight lift. The reactor, its shield
+ * and the water are on the opposite mast, as far from both as can be.
+ *
+ * It does not turn. The decks at the pod make its weight, and it thins to
+ * nothing at the hub (sim.js stationWeight); fabfloor.js has the sums on why
+ * a turning one would throw you at the wall of its own lift.
  *
  * WHY ONE POD AND NOT A RIM. Every hull in the game stands with its deck
- * under it on the port's +z, whatever station it is in. With the spin axis
- * level, "out from the hub" is "down" in exactly one direction, so the
- * berths go there and a counterweight goes the other way. It is also what
+ * under it on the port's +z, whatever station it is in. So "out from the
+ * hub" is "down" in exactly one direction, and the berths go there. It is also what
  * keeps it from being read as a ring: there is no wheel anywhere on it.
  *
- * WHY THE HEAVY BAY IS IN THE HUB. A ship comes in along the axis, the one
- * place that holds still as the rest turns, and the lift takes a small or
- * medium hull out to its weight from beside the spokes' root. A heavy hull
- * stays at the hub, where no spoke has to carry it.
+ * WHY THE HEAVY BAY IS IN THE HUB. A ship comes in along the hub's axis and
+ * the lift takes a small or medium hull out to its weight from beside the
+ * spokes' root. A heavy hull stays at the hub, where she weighs nothing and
+ * no spoke has to carry her.
  *
  * THE BAYS ARE ASTRA'S. The heavy bay's portal and inner gate are lifted
  * whole out of cylinder-m, the small bays' curtains out of spine-m and the
@@ -241,8 +244,9 @@ Glb.prototype.bar = function (name, mat, a, b, w, parent) {
 /* A lathe about an axis ('y' or 'z') through (cx, cy|cz): `prof` is a closed
  * loop of [radius, along], walked so that its left side is the outside. A
  * radius of nought closes a cap. `flat` turns the polygon to put a flat, not
- * a corner, underneath. */
-Glb.prototype.lathe = function (name, mat, axis, c0, c1, n, prof, flat, parent) {
+ * a corner, underneath. `open` leaves out the face that runs from that
+ * station of `prof` to the next: a shell with something built inside it. */
+Glb.prototype.lathe = function (name, mat, axis, c0, c1, n, prof, flat, parent, open) {
   var v = [], f = [], m = prof.length, off = flat ? 0.5 : 0;
   for (var i = 0; i < n; i++) {
     var a = (i + off) / n * TAU - Math.PI / 2, cs = Math.cos(a), sn = Math.sin(a);
@@ -252,6 +256,7 @@ Glb.prototype.lathe = function (name, mat, axis, c0, c1, n, prof, flat, parent) 
   }
   for (i = 0; i < n; i++) for (var k = 0; k < m; k++) {
     var i2 = (i + 1) % n, k2 = (k + 1) % m;
+    if (k === open) continue;
     if (prof[k][0] < 1e-9 && prof[k2][0] < 1e-9) continue;
     if (prof[k][0] < 1e-9) f.push([i * m + k, i2 * m + k2, i * m + k2]);
     else if (prof[k2][0] < 1e-9) f.push([i * m + k, i2 * m + k, i * m + k2]);
@@ -340,10 +345,52 @@ function build(size) {
     [-1, 1].forEach(function (e) { T.box('dockRib' + i + (e < 0 ? 'a' : 'b'), 'stationPanel', e < 0 ? -hx : hx - 0.7, e < 0 ? -hx + 0.7 : hx, FLOOR, FLOOR + 26.2, 9.4 + i * 9, 10.4 + i * 9); });
   }
   /* THE FAB'S OWN DOOR, in the wall behind the lift: the way straight from
-   * the dock to the cleanroom, at the spokes' root. */
-  T.box('fabDoor', 'stationWearPlate', -3.2, 3.2, FLOOR, FLOOR + 6.4, back + 0.3, back + 0.8);
-  T.box('fabDoorHead', 'fabAmber', -3.6, 3.6, FLOOR + 6.7, FLOOR + 7.3, hz0, hz0 + 0.25);
-  for (i = 0; i < 6; i++) T.box('fabDoorBar' + i, i % 2 ? 'hazardBlack' : 'hazardYellow', -3.2 + i * 1.07, -2.13 + i * 1.07, FLOOR + 0.05, FLOOR + 0.7, back + 0.8, back + 0.95);
+   * the dock to the cleanroom, at the spokes' root. It stands open, its two
+   * leaves run back along the wall, and the hall behind it is a real one
+   * (2026-12-26): the door used to be a plate on a solid block, and a pilot
+   * on the lift was looking at a painting of a way in. Nothing here comes
+   * further forward than the ships' own way, which starts at LZ - gx. */
+  [-1, 1].forEach(function (e) {
+    var nm = 'fabDoor' + (e < 0 ? 'A' : 'B'), d0 = e < 0 ? -6.2 : 3.2, d1 = d0 + 3;
+    T.box(nm, 'stationWearPlate', d0, d1, FLOOR, FLOOR + 6.4, hz0 + 0.05, hz0 + 0.45);
+    for (k = 0; k < 4; k++) T.box(nm + 'Bar' + k, k % 2 ? 'hazardYellow' : 'hazardBlack', d0, d1, FLOOR + 0.4 + k * 1.6, FLOOR + 0.8 + k * 1.6, hz0 + 0.45, hz0 + 0.55);
+  });
+  T.box('fabDoorTrack', 'stationFitting', -6.4, 6.4, FLOOR + 6.45, FLOOR + 6.8, hz0 + 0.02, hz0 + 0.7);
+  T.box('fabDoorHead', 'fabAmber', -3.6, 3.6, FLOOR + 7, FLOOR + 7.6, hz0, hz0 + 0.25);
+  /* The hall: where the goods lift is loaded. Its far wall is glass onto the
+   * core, lit the yellow the fabs are lit. */
+  var ya0 = -14, ya1 = back + 0.01, yh = FLOOR + 11;
+  T.box('fabHallDeck', 'stationPanel', -9, 9, FLOOR - 0.6, FLOOR, ya0, ya1);
+  T.box('fabHallRoof', 'stationDeep', -9, 9, yh, yh + 0.5, ya0, ya1);
+  T.box('fabHallEnd', 'fabSkin', -9, 9, FLOOR, yh, ya0 - 0.5, ya0);
+  T.box('fabHallGlass', 'fabAmber', -6, 6, FLOOR + 3, FLOOR + 8, ya0, ya0 + 0.1);
+  for (i = 0; i < 5; i++) T.box('fabHallMullion' + i, 'stationFitting', -5 + i * 2.4, -4.8 + i * 2.4, FLOOR + 3, FLOOR + 8, ya0 + 0.1, ya0 + 0.2);
+  [-1, 1].forEach(function (e) {
+    var nm = e < 0 ? 'A' : 'B';
+    T.box('fabHallWall' + nm, 'fabSkin', e < 0 ? -9.5 : 9, e < 0 ? -9 : 9.5, FLOOR, yh, ya0, ya1);
+    for (k = 0; k < 4; k++) T.box('fabHallRib' + nm + k, 'stationHull', e < 0 ? -9 : 8.6, e < 0 ? -8.6 : 9, FLOOR, yh, ya0 + 2 + k * 4, ya0 + 2.6 + k * 4);
+  });
+  for (k = 0; k < 4; k++) T.box('fabHallLight' + k, 'fabAmber', -7, 7, yh - 0.1, yh, ya0 + 2 + k * 4, ya0 + 2.4 + k * 4);
+  T.box('fabHallHatch', 'stationFitting', -5.4, 5.4, FLOOR, FLOOR + 0.3, FZ - 5.4, FZ + 5.4);     // over the goods lift's head
+  T.box('fabHallCrate', 'stationAccent', -3.1, 3.1, FLOOR + 0.3, FLOOR + 4.2, FZ - 3.1, FZ + 3.1);
+  /* The lift head's windows: where a crew come up out of their weight and
+   * can watch the dock (the lift itself is in the shaft's wall, below). */
+  for (k = 0; k < 5; k++) T.box('liftHeadWin' + k, 'litPort', 7.4 + k * 0.9, 8 + k * 0.9, FLOOR + 1, FLOOR + 1.7, hz0, hz0 + 0.08);
+  /* Catwalks along both walls, a crane over the deck, and pipes in the
+   * corners of the roof: all of it outside the 15.1 the bay's gate allows
+   * a hull, so nothing that got in can reach it. */
+  [-1, 1].forEach(function (e) {
+    var nm = e < 0 ? 'A' : 'B', w0 = 17.4;
+    function across(name, mat, p, q, y0, y1, z0, z1) { T.box(name, mat, Math.min(e * p, e * q), Math.max(e * p, e * q), y0, y1, z0, z1); }
+    across('dockWalk' + nm, 'stationFitting', w0, hx, FLOOR + 12, FLOOR + 12.25, 9, hz1 - 1);
+    across('dockWalkRail' + nm, 'stationAccent', w0, w0 + 0.15, FLOOR + 13.1, FLOOR + 13.3, 9, hz1 - 1);
+    for (k = 0; k < 8; k++) across('dockWalkPost' + nm + k, 'stationAccent', w0, w0 + 0.15, FLOOR + 12.25, FLOOR + 13.1, 9 + k * 4.9, 9.2 + k * 4.9);
+    ['stationFitting', 'stationBeaconRed', 'stationTankSkin'].forEach(function (mt, q) {
+      across('dockPipe' + nm + q, q === 1 ? 'stationWearPlate' : mt, 18.3 - q * 0.8, 18.9 - q * 0.8, FLOOR + 24.8, FLOOR + 25.6, hz0 + 0.1, hz1 - 0.1);
+    });
+    across('dockCraneRail' + nm, 'stationAccent', 15.8, 16.6, FLOOR + 25.6, FLOOR + 26.2, 6, hz1 - 1);
+  });
+  T.box('dockCrane', 'stationAccent', -16.6, 16.6, FLOOR + 25.4, FLOOR + 25.98, 6.4, 7.6);
   T.box('dockGallery', 'stationGlass', -hx + 0.02, -hx + 0.2, FLOOR + 14, FLOOR + 18, 12, 38);
   T.box('dockGalleryLight', 'fabAmber', -hx + 0.02, -hx + 0.25, FLOOR + 18.2, FLOOR + 18.7, 12, 38);
   /* Outside: a collar at each end, a lit belt, and the hoarding. */
@@ -360,7 +407,7 @@ function build(size) {
   T.kit('ring-m', 'billboard', moveTurn([73.14, 26.5, 60.4], [0, APO - 0.1, MOUTH - 9], -Math.PI / 4));
 
   /* THE YOKE: where both spokes, the mast and the fab's core meet. */
-  T.lathe('yoke', 'stationHull', 'z', 0, 0, 8, [[0, -16], [21 / Math.cos(Math.PI / 8), -16], [24 / Math.cos(Math.PI / 8), -12], [24 / Math.cos(Math.PI / 8), back], [0, back]], true);
+  T.lathe('yoke', 'stationHull', 'z', 0, 0, 8, [[0, -16], [21 / Math.cos(Math.PI / 8), -16], [24 / Math.cos(Math.PI / 8), -12], [24 / Math.cos(Math.PI / 8), back], [0, back]], true, 0, 3);   // open where the fab's hall is let into it
   T.box('freightHead', 'stationAccent', -5.4, 5.4, -27.5, -23.5, FZ - 5.4, FZ + 5.4);
 
   /* THE FABS: a stack of thin discs on a core, every other one smaller, so
@@ -429,6 +476,19 @@ function build(size) {
       T.box('shipSpokeLamp' + i + (e < 0 ? 'a' : 'b'), 'litPort', e < 0 ? -sx : sx - 0.12, e < 0 ? -sx + 0.12 : sx, y + 0.6, y + 1.2, LZ - 5, LZ + 5);
     });
   }
+  /* How far down you are, for a pilot riding it: a bar at each level and a
+   * pointer the way the weight goes. Flush to the walls,
+   * and at the bands' own pitch, so none lies over a lamp. */
+  for (i = 0; i < 6; i++) [-1, 1].forEach(function (e) {
+    var ym = crown + 5 + i * 7.2, xm = e < 0 ? -sx : sx - 0.08, nm = i + (e < 0 ? 'a' : 'b');
+    T.box('shaftLevel' + nm, 'fabAmber', xm, xm + 0.08, ym + 3.4, ym + 3.9, LZ - 3, LZ + 3);
+    var tri = [[ym + 2.8, -1.1], [ym + 2.8, 1.1], [ym + 0.8, 0]], v5 = [];
+    [0, 0.08].forEach(function (d) { tri.forEach(function (p) { v5.push([xm + d, p[0], LZ + p[1]]); }); });
+    T.solid('shaftDown' + nm, 'fabAmber', v5, [[0, 1, 2], [5, 4, 3], [0, 3, 4, 1], [1, 4, 5, 2], [2, 5, 3, 0]]);
+  });
+  /* THE CREW'S LIFT runs inside the shaft's aft wall, which is one unit
+   * thick: 12 m at the smallest fab there is. All that shows is its slot. */
+  T.box('crewLiftSlot', 'litPort', -0.6, 0.6, crown + 1, FLOOR - 0.7, LZ - sx, LZ - sx + 0.1);
   /* The lift itself, parked in the deck. */
   var lift = T.node('fabLiftPlatform', 0, { extras: { motion: { axis: 'y', kind: 'lift', from: FLOOR - 0.45, to: POD - 0.45 } }, translation: [0, FLOOR - 0.45, 0] });
   T.box('fabLiftDeck', 'stationWearPlate', -gx, gx, -0.45, 0.4, LZ - gx, LZ + gx, lift);
@@ -467,7 +527,7 @@ function build(size) {
   T.solid('podDeck', 'stationPanel', dk, [[0, 1, 2, 3], [0, 4, 5, 1], [2, 6, 7, 3], [0, 3, 7, 4], [1, 5, 6, 2]].map(function (t) { return t.slice().reverse(); }));
   T.wall('podCrown', 'stationDeep', ['x', 'z', 'y'], -g, g, z0g, z1g, crown, crown + 1, [[-sx, sx, LZ - sx, LZ + sx]]);
   T.wall('podFore', 'fabSkin', ['x', 'y', 'z'], -g - 1, g + 1, POD, crown + 1, z1g, z1g + 1, S.front.map(hole));
-  T.wall('podAft', 'fabSkin', ['x', 'y', 'z'], -g - 1, g + 1, POD, crown + 1, z0g - 1, z0g, S.back.map(hole));
+  T.wall('podAft', 'fabSkin', ['x', 'y', 'z'], -g - 1, g + 1, POD, crown + 1, z0g - 1, z0g, S.back.map(hole).concat([[-5, 5, POD - 0.3, POD + 7]]));       // and the cargo hall's door
   [-1, 1].forEach(function (e) {
     T.wall('podEnd' + (e < 0 ? 'A' : 'B'), 'fabSkin', ['z', 'y', 'x'], z0g, z1g, POD, crown + 1, e < 0 ? -g - 1 : g, e < 0 ? -g : g + 1, [hole(LZ)]);
   });
@@ -503,12 +563,33 @@ function build(size) {
     put('bayKerbOf', 'stationAccent', depth - 1, depth + 1.7, -bw - 1.3, bw + 1.3, POD - 1.7, POD - 0.6);
     put('bayCapOf', 'stationPanel', 3, depth - 3, -6, 6, crown + 1, crown + 2.6);
   });
-  /* The cargo hall, under the freight spoke, with a door on the gallery. */
-  T.box('cargoRoom', 'stationHull', -13, 13, POD - 1.2, crown + 1, z0g - 27, z0g - 1);
-  T.box('cargoRoomCap', 'stationAccent', -5.4, 5.4, crown + 1, crown + 3.4, FZ - 5.4, FZ + 5.4);
-  T.box('cargoRoomWin', 'litPort', -10, 10, POD + 7.6, POD + 8.8, z0g - 27.15, z0g - 26.9);
-  T.box('cargoRoomDoor', 'stationWearPlate', -5, 5, POD, POD + 7, z0g - 0.05, z0g + 0.25);
+  /* The cargo hall, under the freight spoke, open to the gallery: what the
+   * goods lift brings down stands here until a trolley takes it along the
+   * aft wall to a berth. */
+  var cz0 = z0g - 27, cz1 = z0g - 1, ct = crown + 1;
+  T.box('cargoRoomFoot', 'stationHull', -13, 13, POD - 1.2, POD - 0.02, cz0, cz1);
+  T.box('cargoRoomRoof', 'stationHull', -13, 13, crown, ct, cz0, cz1);
+  T.box('cargoRoomBack', 'stationHull', -13, 13, POD - 0.02, crown, cz0, cz0 + 1);
+  T.box('cargoRoomSideA', 'stationHull', -13, -12, POD - 0.02, crown, cz0 + 1, cz1);
+  T.box('cargoRoomSideB', 'stationHull', 12, 13, POD - 0.02, crown, cz0 + 1, cz1);
+  T.box('cargoRoomCap', 'stationAccent', -5.4, 5.4, ct, ct + 2.4, FZ - 5.4, FZ + 5.4);
+  T.box('cargoRoomWin', 'litPort', -10, 10, POD + 7.6, POD + 8.8, cz0 - 0.15, cz0 + 0.1);
+  for (i = 0; i < 3; i++) T.box('cargoRoomLight' + i, 'litPort', -10, 10, crown - 0.15, crown, cz0 + 4 + i * 8, cz0 + 4.6 + i * 8);
   for (i = 0; i < 10; i++) T.box('cargoRoomStripe' + i, i % 2 ? 'hazardBlack' : 'hazardYellow', -5 + i, -4 + i, POD + 7, POD + 7.6, z0g, z0g + 0.3);
+  /* Stacks, never where the lift's car comes down (FZ, ten square) or in
+   * front of the door. */
+  [[-9.8, -16, 0], [9.6, -16, 1], [-9.8, -9, 1], [9.8, -8.5, 0], [-9.6, -1.5, 0], [-3, -17, 1], [3.4, -17, 0]].forEach(function (c5, q9) {
+    T.box('cargoStack' + q9, ['stationAccent', 'stationTankSkin', 'stationPanel'][q9 % 3], c5[0] - 1.9, c5[0] + 1.9, POD, POD + (c5[2] ? 5 : 2.8), c5[1] - 1.7, c5[1] + 1.7);
+  });
+  /* The trolleys' track, hard against the aft wall, clear of the shaft's foot
+   * and of the lane down the middle that hulls take. It stops short of a berth
+   * on that wall, whose ships cross here. */
+  var tr = S.back.length ? S.back[1] - open - 1.5 : g - 1;
+  [7.35, 8.25].forEach(function (z6, q9) { T.box('goodsTrack' + q9, 'stationAccent', -tr, tr, POD, POD + 0.12, z6 - 0.12, z6 + 0.12); });
+  ({ s: [-11], m: [-20, -12.5, 15], l: [-21, -13, 14, 21] })[size].forEach(function (x6, q9) {
+    T.box('goodsTrolley' + q9, 'stationFitting', x6 - 1.3, x6 + 1.3, POD + 0.12, POD + 0.6, 7.1, 8.5);
+    T.box('goodsLoad' + q9, q9 % 2 ? 'stationTankSkin' : 'stationAccent', x6 - 1, x6 + 1, POD + 0.6, POD + 1.7, 7.2, 8.4);
+  });
   /* A deck for people over the gallery, either side of the spoke, and a keel. */
   [-1, 1].forEach(function (e) {
     var a0 = e < 0 ? -g - 1 : so, a1 = e < 0 ? -so : g + 1, nm3 = e < 0 ? 'A' : 'B';

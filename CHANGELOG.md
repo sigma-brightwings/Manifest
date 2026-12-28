@@ -40,26 +40,6 @@ before they update.
 
 ## Unreleased
 
-### Changed (2026-12-27, shorter pauses in the ride through a station)
-
-Astra's decision: shorter pauses on the way in and out of a berth, with the
-lifts at the speed they have.
-
-- **A small ship stands still for about 4 seconds of the ride instead of 10,**
-  and 7 at worst instead of 20. The whole ride is 7 seconds shorter on average
-  (85 to 78 over 20 station designs).
-- **At the doors she waits for the doors.** A gate runs in a second and she was
-  held for two and a half or three. The gates run as fast as they did, and the
-  outer doors are still shut before the inner gate starts.
-- **On a lift** the clamps take 0.8 s to catch her and let her go, from 2 s.
-- **A lift stays where she got off it,** and is there when she leaves. It used to
-  go home empty, and where that took longer than her drive to the berth she was
-  held on her stand for it, both ways: up to 11 s at a medium cylinder.
-
-**Tests:** `test/ridepauses.test.js`, in the berths group.
-
-**Saves:** nothing stored changes. A ship saved in her berth finds the lift there.
-
 ### Added (2026-12-24, a test: the FTL radio as mail that writes back)
 
 Off by default. Astra's design: the FTL radio works as an email terminal, not
@@ -173,6 +153,181 @@ What is new since 1.9.0, in brief:
 
 The full notes follow, as they were written. None of this release has been
 played on the Crawler yet.
+
+### Added (2026-12-27, your suit's jets, on foot)
+
+There is still no jump. Out of the seat, the key that lifts the ship lifts you.
+
+- **Hold R on foot and your spacesuit's jets take you up,** on a station's deck,
+  aboard your ship and on the ground beside her. Let go and you come down. It is
+  the pack you spacewalk with, and a gauge shows what is left in it.
+- **What it costs is what you weigh.** A full pack holds you up for about three
+  seconds at 1 g and about twenty on a small moon. It fills again in six
+  seconds while you stand.
+- **Ceilings and door frames stop you,** so in a ship's low cabin it is only a
+  few centimetres. Crouched in a crawlspace it does nothing, and says why.
+- **In the microchip fab it works at every weight.** In the crew lift R lifts you
+  for less and less gas as you near the hub. Floating there, R and F are up and
+  down.
+- **On a spacewalk R and F are up and down too,** beside Space and Ctrl. Standing
+  on a belt rock R only tells you that your ship's drive is holding you down.
+- **Tests:** `test/suitjets.test.js`, new: the gas, the ceilings, every door on a
+  deck both ways, and the key held in the running game.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, a microchip station's weight comes on little by little)
+
+The sixth step of the fab's interior, and the ships' lift with it.
+
+- **Your weight grows evenly from the hub to the berths,** from none to a whole
+  g, the way it would in a turning station. It is the first place in the game
+  with weight at one end and none at the other.
+- **You feel it in the crew lift.** You have the keys during the ride now, so
+  you can walk about the car, and your feet grip less the less you weigh. The
+  lift's own start presses you down a little, and at the taller stations your
+  feet leave the floor as it brakes at the top. Going down, you are set on your
+  feet from wherever in the car you were floating.
+- **You can see it.** A weight on a spring by the car's door shows what
+  everything in there weighs, and the straps on the rail overhead hang straight
+  at the berths and drift at the hub.
+- **Your ship feels it too.** The G meter climbs from 0 to 1 as the lift takes
+  her down the shaft. A heavy ship stays in the hub, and reads 0 there. Every
+  other port is 1 g all over, as before.
+- **Nothing pushes you sideways.** That push, the Coriolis effect, comes from
+  turning. A station turning fast enough for a g at these berths would push you
+  sideways in its lift by 0.2 to 0.45 g, more than your weight near the top. So
+  this one does not turn: the decks at the berth end make the weight, as decks do
+  everywhere else in the game. Its page in the library said the spin made it,
+  and now says this.
+- **Tests:** `test/fabfloor.test.js` rides the lift both ways at three frame
+  rates with the keys pressed at random, and `test/microchips.test.js` follows a
+  ship down the shaft at each size of station.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, inside the microchip fab: whose it is, and how it sounds)
+
+The fifth step of the fab's interior.
+
+- **A fab is painted like the port it belongs to:** pale and blue for the Navy,
+  near black with gold for the Syndicate, rust for pirates. The workrooms keep
+  half of their own colour, which says what each is for, and the exposing rooms
+  stay amber everywhere, because the wafers cannot see amber.
+- **Every room has its own sound,** the way the rest of the station does: a
+  rush of air in the shower, the chillers' rumble, the etchers' hum, and near
+  silence where the crystals grow.
+- **Tests:** `test/fabfloor.test.js`.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, inside the microchip fab: the people and the work)
+
+The fourth step of the fab's interior: it is a place that is running.
+
+- **Its people** hold on at their machines and float between them, head first
+  along the trunk, each on their own side of the line. You can talk to them.
+  Four at a small fab, six at a large one.
+- **Wafers go about in pods** on a line along the head of the trunk.
+- **The goods lift is the real one.** Through a barred hatch in the packing room
+  you see the car loaded, and see it go, at the moment a ship in the shaft sees
+  it leave. A sign by the hatch says how far down it is.
+- **The control room's board and console** show how full the station's own
+  shelves are of chips and of the metals, chemicals and water it makes them
+  from. It is a way to see what a fab is short of.
+- **Fixed on the way:** looking down while you float no longer shows your legs
+  through a floor that is closer than they are long.
+- **Tests:** `test/fabfloor.test.js` follows every way between two places of work
+  at all three sizes, and half an hour of everybody's shift.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, inside the microchip fab: its rooms)
+
+The third step of the fab's interior: the rooms where chips are made, off the
+lift head, floated through in every direction.
+
+- **In through the clean end:** a gowning room with the suits on their hooks,
+  and an air shower, into **the trunk**, the long passage everything opens off.
+- **Workrooms over, under and to both sides of it,** four to a ring: stores,
+  packing, testing and the control room by the door; then the crystals drawn
+  with nothing but themselves to hold the melt, slicing, the amber exposing
+  rooms, etching, film furnaces, chillers, a lab and a rest room. A small fab
+  has two rings, a medium one three and a large one four.
+- **You can always find your way and always move.** Every hatch has its room's
+  name by it, with an arrow for the ones over and under you. A line runs down
+  the middle of the trunk, so there is something in reach wherever you are in it.
+- **Two ways out of every workroom:** its hatch, and a low service way to the
+  next room of its side.
+- **At the trunk's end** a window looks down an aisle where only machines go.
+- **Triangles:** 16,000 to 29,000 for the whole floor by the size of the fab. A
+  berth deck is about 33,000, and the two are never drawn together.
+- **Tests:** `test/fabfloor.test.js` reaches every room of all three sizes and
+  flies from the lift to the exposing room and back on the keys alone.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, the crew lift up to the microchip fabs, and no weight there)
+
+The second step of the fab's interior. The way up is in the game, and the first
+room at the top of it.
+
+- **A crew lift** in the berths' lift lobby of every microchip fab. Face it and
+  press E.
+- **The ride is 7 seconds, whatever the distance.** The hub is 0.8 to 4 km above
+  the berths, and a real lift at 20 m/s would take one to four minutes. That is
+  too long to stand in a box, so the run is shown speeded up and the car's panel
+  says so, with the true height, the true run and what it would have taken. Your
+  weight goes from 1 g to nothing on the way, as it would.
+- **You float up there.** WASD, Space and Ctrl (or C) push you about, Shift
+  harder, X takes hold and stops you: the spacewalk's keys. Near a wall you push
+  off it; in the middle of a room you can only fan the air, slowly, so you are
+  never stuck. What speed you have, you keep.
+- **The lift head has a window on the dock:** the real station outside, with
+  your own ship in it when she is in the hub, from the row of lit windows a ship
+  sees by the fab's door.
+- **The heavy berth's lock** opens off the lift head, because that berth is up
+  in the hub too.
+- **Tests:** `test/fabfloor.test.js` floats every room at every size, pushes a
+  body about at random for ten minutes to look for a way through a wall, and
+  rides the lift up and down in the game itself.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, the microchip fab opened up, as seen from a ship)
+
+The first step of the fab's interior: everything of it that can be seen from
+the cockpit. The rooms you go into are the next steps.
+
+- **The fab's door stands open** at the back of the hub's dock, on a lit hall
+  with amber glass, a hatch and a crate waiting.
+- **The dock has a crew side:** catwalks with rails down both walls, pipes, an
+  overhead crane, and a row of small lit windows by the door. That row is the
+  crew lift's head, and in the next step it is a window you look out of.
+- **The shaft is marked** level by level, so a ship on the lift can see how far
+  it has come, and the crew's own lift runs beside it.
+- **The gallery at the bottom** has a goods track with a loaded trolley, and
+  the cargo hall behind it is a real room with stacks in it.
+- **Nothing stands in a ship's way.** Each fitting is checked against the space
+  ships pass through in the dock, the shaft, the gallery and every berth's door.
+- **Triangles:** the medium fab went from 17,604 to 18,840 and the largest is
+  21,624, inside the 22,000 a station is allowed on the Crawler's card.
+- **Tests:** `test/microchips.test.js`, "the hub opened up".
+- **Saves:** unaffected.
+
+### Changed (2026-12-27, shorter pauses in the ride through a station)
+
+Astra's decision: shorter pauses on the way in and out of a berth, with the
+lifts at the speed they have.
+
+- **A small ship stands still for about 4 seconds of the ride instead of 10,**
+  and 7 at worst instead of 20. The whole ride is 7 seconds shorter on average
+  (85 to 78 over 20 station designs).
+- **At the doors she waits for the doors.** A gate runs in a second and she was
+  held for two and a half or three. The gates run as fast as they did, and the
+  outer doors are still shut before the inner gate starts.
+- **On a lift** the clamps take 0.8 s to catch her and let her go, from 2 s.
+- **A lift stays where she got off it,** and is there when she leaves. It used to
+  go home empty, and where that took longer than her drive to the berth she was
+  held on her stand for it, both ways: up to 11 s at a medium cylinder.
+
+**Tests:** `test/ridepauses.test.js`, in the berths group.
+
+**Saves:** nothing stored changes. A ship saved in her berth finds the lift there.
 
 ### Added (2026-12-27, Halloway teaches the landing, and a plainer landing guide)
 
