@@ -40,6 +40,26 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-27, shorter pauses in the ride through a station)
+
+Astra's decision: shorter pauses on the way in and out of a berth, with the
+lifts at the speed they have.
+
+- **A small ship stands still for about 4 seconds of the ride instead of 10,**
+  and 7 at worst instead of 20. The whole ride is 7 seconds shorter on average
+  (85 to 78 over 20 station designs).
+- **At the doors she waits for the doors.** A gate runs in a second and she was
+  held for two and a half or three. The gates run as fast as they did, and the
+  outer doors are still shut before the inner gate starts.
+- **On a lift** the clamps take 0.8 s to catch her and let her go, from 2 s.
+- **A lift stays where she got off it,** and is there when she leaves. It used to
+  go home empty, and where that took longer than her drive to the berth she was
+  held on her stand for it, both ways: up to 11 s at a medium cylinder.
+
+**Tests:** `test/ridepauses.test.js`, in the berths group.
+
+**Saves:** nothing stored changes. A ship saved in her berth finds the lift there.
+
 ### Added (2026-12-24, a test: the FTL radio as mail that writes back)
 
 Off by default. Astra's design: the FTL radio works as an email terminal, not
