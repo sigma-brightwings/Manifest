@@ -40,6 +40,32 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-28, the way in through a station's doors)
+
+Ships coming in to dock passed through station geometry between the two sets
+of doors. There were three separate faults in that one place, on most station
+designs.
+
+- **Nothing is hung across the way in.** A bay's row of windows, its advert
+  boards and its lift shafts were put where the back wall was assumed to be. In
+  most bays there is no wall there: it is the way through to the station, and
+  they stood across the opening like guard rails. They now go on a wall that is
+  really there, usually a side one. A bay with no clear wall goes without them,
+  which is about two bays in three.
+- **The floor is whole.** The hole for the doors was made by removing every
+  face whose middle lay in the doorway. A lock's floor is two very large
+  triangles, so half of it could go too, leaving a slanted hole over whatever
+  lay below. Floors, walls and roofs beside the way in now stay, and a plate
+  that reaches into a doorway is cut round it. The rings' door surrounds had
+  the same slanted gaps and are whole again.
+- **The landing platform is out of the way.** A heavy bay's platform stands to
+  one side of the traffic, but was drawn in the middle until every berth in the
+  station had been worked out, for up to a minute or more after arriving in a
+  system. Ships went 8 m into it. Each platform is now drawn where it belongs
+  as soon as its place is known, and not before.
+
+**Saves:** unaffected.
+
 ### Added (2026-12-23, Follow me: a ship of yours on your wing)
 
 Astra asked for a way to give orders to fleet ships without being aboard
