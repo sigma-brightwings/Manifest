@@ -397,10 +397,137 @@
     return { off: off, line: line };
   }
 
+  /* ---- her guns (2026-12-28) -------------------------------------------------
+   *
+   * EVERY DRAW OF CHANCE HERE IS SEEDED AND LABELLED. The label names the
+   * question and carries its own counter, and the answer is a fresh
+   * substream of the star's seed forked on that label (rng.js fork), so it
+   * depends on the seed and the label and on nothing drawn before it:
+   * not on the frame rate, not on what else was rolled this frame, not on
+   * how many times anybody asked. The language's own unseeded generator
+   * is never used in this file, and a test reads the file to see that. */
+  function roll(sys, label) {
+    return new global.RNG((sys && sys.seed) || 0).fork(String(label)).next();
+  }
+
+  /* A ship of yours in this sky, by her live id ('wing|' + the record's).
+   * Combat asks it of the id a cooked hull's heat was booked to
+   * (`heatBy`), to tell a kill of hers from an accident. */
+  function followerById(sys, id) {
+    var ps = (sys && sys.patrols) || [];
+    if (id === undefined || id === null) return null;
+    for (var i = 0; i < ps.length; i++) if (ps[i] && ps[i].follower && ps[i].id === id) return ps[i].live ? ps[i] : null;
+    return null;
+  }
+
+  /* SHE FIRES THE GUNS FITTED TO HER. Once a frame (main.js, directly
+   * after Aggression.update and guarded as that is), for each ship of
+   * yours in the sky whose state is `fighting`, at the ship WingFight.step
+   * judged this frame, which is engages() asked again; a state written
+   * about one attacker is never spent on another.
+   *
+   * SHE FIGHTS FROM HER PLACE IN THE FORMATION. She fires whenever her
+   * target is inside a gun's reach and does not leave her slot to close on
+   * it: closing on a target is a wing command the design leaves out.
+   *
+   * EACH GUN IS ITS OWN GUN: its own cooldown (`spec.gunCool[key]`, on
+   * the live ship, so it starts cold each time she is lifted), its own
+   * reach, its own damage at that range (Combat.damageAtRange, the curve
+   * your guns use), and never the one NPC gun every stranger of a class
+   * fires. A mining laser is not in the list (weapons()).
+   *
+   * THE CHANCE OF A HIT is the law every NPC gun already uses (combat.js
+   * updateNpcFire, aggression.js fire): certain up close, halved at the
+   * end of the gun's reach, and worse the faster the two ships cross, with
+   * a floor of 0.12 and a ceiling of 0.85. Her gunner's steadiness is in
+   * it where yours is in your own guns: Crew.gunnery's `coneMul` divides
+   * what crossing speed costs, and `dmgMul` multiplies what a hit does.
+   * A ship with no gunner has both at 1.
+   *
+   * A KINETIC GUN IS ROLLED LIKE ANY OTHER. A slug in this game is flown
+   * and tested only against your own ship (massdriver.js); ship-to-ship
+   * slugs are not built, so a mass driver fitted to her hits or misses on
+   * the same roll as a laser.
+   *
+   * HER GUNS COST HER NO HEAT AND NO POWER. Stage 1 charges her no
+   * reaction mass for keeping station either: a follower is flown by a
+   * law, not by a model of her plant. A ship that could cook herself by
+   * firing would need the whole of your thermal model run for her
+   * (radiators, the reactor's budget, the gunner's cooling hand), and
+   * nothing about a fight beside you asks for that yet.
+   *
+   * THE HIT IS HANDED TO Combat.damageNpc WITH HER LIVE SHIP AS `by`,
+   * which is what books it: the victim remembers her and answers her
+   * (aggression.js), and the assault, the kill and the prize are yours
+   * (combat.js damageNpcBy, disableNpc, killNpc).
+   *
+   * `rec.shots` counts every shot she has ever fired, hit or miss. It is
+   * the counter in her labels, and it is on her record and so in a save,
+   * so a game saved and loaded does not play the same run of rolls again.
+   * Additive: absent means none.
+   *
+   * It returns at once when you are docked or landed, as the NPCs' own
+   * fire does (combat.js updateNpcFire): no ship in this sky fires on
+   * another over a dock, and a target that cannot answer is not a fight.
+   * WingFight.step has taken the state off by then in any case; this
+   * says it where the firing is.
+   *
+   * `lastShot` and `lastHit` are for the tests and the measuring tools
+   * and nothing in the game reads them: the last shot fired
+   * ({ id, key, n, d, chance, hit, dmg }) and the last that landed
+   * ({ dmg, d, key }). */
+  var COOL_EPS = 1e-6;                 // s: a gun due "now" is not held a frame by the clock's last bit
+  function fire(sys, G, t, hooks) {
+    var C = global.Combat, V = global.V, ship = G && G.ship;
+    if (!C || !V || !ship || !sys || ship.docked || ship.landed) return;
+    var ps = sys.patrols || [], target = null, asked = false;
+    var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+    for (var i = 0; i < ps.length; i++) {
+      var spec = ps[i];
+      if (!spec || !spec.follower || !spec.live || spec.dead) continue;
+      var rec = recOf(G, spec), f = rec && rec.follow ? rec.follow.fight : null;
+      if (!f || f.state !== 'fighting') continue;
+      if (!asked) { target = engages(G, sys, t); asked = true; }
+      if (!target || target.id !== f.id) continue;
+      var guns = weapons(rec);
+      if (!guns.length) continue;
+      var gy = global.Crew && global.Crew.gunnery ? global.Crew.gunnery(rec) : null;
+      var coneMul = gy && gy.coneMul > 0 ? gy.coneMul : 1, dmgMul = gy && gy.dmgMul > 0 ? gy.dmgMul : 1;
+      spec.gunCool = spec.gunCool || {};
+      for (var g = 0; g < guns.length; g++) {
+        /* An earlier gun of this pass may have ended it. */
+        if (!fightable(target)) break;
+        var key = guns[g].key, item = guns[g].item;
+        if (t + COOL_EPS < (spec.gunCool[key] || 0)) continue;
+        var d = V.dist(spec.live.pos, target.live.pos);
+        if (d > item.range) continue;
+        spec.gunCool[key] = t + item.cooldown;
+        var transverse = V.len(V.sub(target.live.vel, spec.live.vel));
+        var chance = Math.max(0.12, Math.min(0.85, 1 - d / item.range * 0.5 - transverse * 1.4 / coneMul));
+        var n = rec.shots || 0;
+        rec.shots = n + 1;
+        var hit = roll(sys, 'wing-gun|' + rec.id + '|' + key + '|' + n) < chance;
+        var dmg = hit ? C.damageAtRange(item, d) * dmgMul : 0;
+        /* Drawn in her own colour, both ends live, so her fire is told
+         * from yours and from the attacker's; a miss is drawn as a miss. */
+        if (C.shotFx) {
+          (G.beams = G.beams || []).push(C.shotFx(V.clone(spec.live.pos), V.clone(target.live.pos), target.live,
+            spec.color || '#ffd27f', item.variety || 'pulse', now, !hit, { src: spec.live, t: t }));
+        }
+        WingFight.lastShot = { id: rec.id, key: key, n: n, d: d, chance: chance, hit: hit, dmg: dmg };
+        if (hit) {
+          WingFight.lastHit = { dmg: dmg, d: d, key: key };
+          C.damageNpc(sys, G, target, dmg, t, hooks, item, V.clone(spec.live.pos), spec);
+        }
+      }
+    }
+  }
+
   var WingFight = {
     weapons: weapons, matchUp: matchUp, outGunned: outGunned, recOf: recOf,
     engages: engages, mayFire: mayFire,
-    assess: assess, step: step, clearOff: clearOff, STAND_CLEAR_KM: STAND_CLEAR_KM
+    assess: assess, step: step, clearOff: clearOff, STAND_CLEAR_KM: STAND_CLEAR_KM,
+    roll: roll, followerById: followerById, fire: fire, lastShot: null, lastHit: null
   };
   Object.defineProperty(WingFight, 'BREAK_HULL', { enumerable: true, get: breakHull });
   global.WingFight = WingFight;

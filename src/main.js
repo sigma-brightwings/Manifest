@@ -11494,6 +11494,14 @@
       try { global.Aggression.update(G.sys, G, G.t, G.lastDtSim || 0, HOOKS); }
       catch (e) { if (global.console) console.error(e); }
     }
+    /* A ship on your wing fires the guns fitted to her (wingfight.js,
+     * 2026-12-28). After Aggression.update, so the strangers' fire and
+     * hers are dealt in one order every frame, and after Wing.sync above,
+     * which is what judged this frame whether she is fighting at all. */
+    if (global.WingFight && global.WingFight.fire && !G.paused) {
+      try { global.WingFight.fire(G.sys, G, G.t, HOOKS); }
+      catch (e) { if (global.console) console.error(e); }
+    }
     /* The navy, if your notoriety has reached it (hunters.js). */
     if (global.Hunters && !G.paused) {
       try { global.Hunters.update(G.sys, G, G.t, HOOKS); }

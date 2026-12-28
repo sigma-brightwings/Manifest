@@ -4923,6 +4923,19 @@
    * still damaged. */
   var HEAT_PROXY = { pos: null, vel: null, heat: 0, heatShed: 0, hullHp: 0 };
 
+  /* WHOSE HEAT, WHEN IT WAS NOT YOURS (2026-12-28, Follow me stage 2).
+   * damageNpcBy books a hit's heat to the id of the ship that fired, and
+   * until now a hull cooked by anybody but you was marked dead with no
+   * kill booked to anyone. A ship on your wing with a thermal gun would
+   * so have killed for nothing: no line in your journal, no charge for a
+   * cutter, no credit for a pirate. If the id is a live follower's, the
+   * death is her kill (killNpc with her as `by`), which is yours. Null
+   * for every other id, and in a build without wingfight.js. */
+  function cookedByWing(sys, sp) {
+    var WF = global.WingFight;
+    return WF && WF.followerById && sp.heatBy && sp.heatBy !== 'player' ? WF.followerById(sys, sp.heatBy) : null;
+  }
+
   function updateNpcHeat(sys, G, t, dtSim, hooks) {
     if (!(dtSim > 0)) return;
     var Sim = global.Sim;
@@ -4966,8 +4979,12 @@
           if (hooks && hooks.sound) hooks.sound('warn');
           if (sp.hullHp !== undefined && sp.hullHp <= 0) {
             /* Same attribution question as below: you heated it, you did
-               it. Cooking a pirate's own ordnance off is a kill. */
+               it. Cooking a pirate's own ordnance off is a kill. And a
+               ship on your wing who heated it did it for you (see
+               cookedByWing). */
+            var rackWing = cookedByWing(sys, sp);
             if (sp.heatBy === 'player') killNpc(sys, G, sp, t, hooks);
+            else if (rackWing) killNpc(sys, G, sp, t, hooks, rackWing);
             else sp.dead = true;
             sys._ships = null;
             continue;
@@ -4983,8 +5000,11 @@
            * ship simply held its own trigger too long. `killNpc` files the
            * charge, so this is the line that decides whether burning a
            * hull down is murder or an industrial accident. */
+          var cookWing = cookedByWing(sys, sp);
           if (sp.heatBy === 'player') {
             killNpc(sys, G, sp, t, hooks);
+          } else if (cookWing) {
+            killNpc(sys, G, sp, t, hooks, cookWing);
           } else {
             sp.dead = true;
             if (hooks && hooks.say && sp.name) {
@@ -5355,6 +5375,19 @@
      * withdraw), and the lanes keep their patrols. */
     var clash = spec.skirmish && spec.target === by;
     if (global.Aggression && global.Aggression.onNpcHit) global.Aggression.onNpcHit(sys, G, spec, by, t, hooks);
+    /* A SHIP ON YOUR WING IS NOT SOMEBODY ELSE (2026-12-28, Follow me
+     * stage 2; wingfight.js fire). The owner's ruling of 2026-12-23 is
+     * that what a ship of yours does in a fight is booked to you. So her
+     * hit is an assault of yours, filed through the same `crime` your own
+     * shot goes through, after the victim has answered her (above), as
+     * your own shot's is filed after onPlayerHit. `crime` already lets a
+     * pirate, a fugitive and a ship that fired on you go, and files one
+     * report per victim and act, so a ship you both hit is one assault
+     * and not two. Everything else about the hit stays hers: the victim
+     * remembers her (`lastHitBy`) and turns on her, not on you, and it is
+     * not "your shot" for the question of whether you have fired on the
+     * law (`firedOnByYou`, damageNpc). */
+    if (by.follower) crime(sys, G, t, 'assault', spec, hooks);
     if (clash) { if (spec.hullHp < 1) spec.hullHp = 1; return; }
     if (spec.hullHp <= 0) { killNpc(sys, G, spec, t, hooks, by); return; }
     if (driveHit(spec, split.hull, from)) disableNpc(sys, G, spec, 'drive', t, hooks, by);
@@ -5431,14 +5464,28 @@
     return roll01('beaten', spec.id) < Math.min(0.97, surrenderBase(spec) * moodStrike(spec, G, sys, t));
   }
 
+  /* A SHIP ON YOUR WING BEATS HER FOR YOU (2026-12-28, Follow me stage 2).
+   * `by` used to mean one thing: somebody else's fight, so the beaten
+   * ship is that somebody's prize (`disabledBy`) and takes no orders from
+   * you (boarding.js: "she gave up to <them>, not to you"). A ship of
+   * yours is not somebody else. When `by` is a follower she is kept only
+   * for the words (`wing`), and the rest runs as if you had done it: no
+   * `disabledBy`, so a ship she forces to strike has struck to you
+   * (Boarding.struck) and comes alongside when you order it, and the
+   * line goes in your journal with her name at the front of it. The
+   * victim's own surrender call is hers to make and is unchanged. This
+   * covers the surrender Aggression.onNpcHit asks for with her as `by`. */
   function disableNpc(sys, G, spec, why, t, hooks, by) {
     if (!spec || (spec.disabled && !(spec.disabled === 'surrender' && why === 'drive'))) return;
+    var wing = by && by.follower ? by : null;
+    if (wing) by = null;
+    var said = wing || by;
     /* She had given up already, and now she cannot come to you either. */
     if (spec.disabled) {
       spec.disabled = 'drive'; spec.disabledAt = t; spec.mode = 'disabled'; spec.modeSince = 0; spec.ease = null;
       if (spec.live) { spec.live.disabled = 'drive'; spec.live.throttle = 0; }
       if (hooks && hooks.say && spec.live && G.ship && G.ship.pos && V.dist(spec.live.pos, G.ship.pos) < WITNESS_RANGE) {
-        hooks.say((by ? (by.name || 'A ship') + ' has knocked out ' + theName(spec) + '\'s drive' : TheName(spec) + '\'s drive is out') + '  -  she is dead in space', 6);
+        hooks.say((said ? (said.name || 'A ship') + ' has knocked out ' + theName(spec) + '\'s drive' : TheName(spec) + '\'s drive is out') + '  -  she is dead in space', 6);
       }
       return;
     }
@@ -5464,12 +5511,18 @@
     if (hooks && hooks.say) {
       hooks.say(why === 'surrender'
         ? (spec.name || 'She') + ' on an open channel: "Enough! We are cutting our drive. Come aboard, nobody needs to get hurt."'
+        : wing ? (wing.name || 'Your ship') + ' has knocked out ' + theName(spec) + '\'s drive  -  she is dead in space. Close to under 150 m to board her.'
         : TheName(spec) + '\'s drive is out  -  she is dead in space. Close to under 150 m to board her.', 7);
     }
     /* theName, not 'The ' + name: a ship called "The Scrag" read
      * "The The Scrag's drive is out" (seen 2026-11-22, probe-flights). */
-    jot(G, 'crime', (why === 'surrender' ? TheName(spec) + ' surrendered and cut her drive'
-                                          : 'Knocked out ' + theName(spec) + '\'s drive'));
+    if (wing) {
+      jot(G, 'crime', (wing.name || 'Your ship') + (why === 'surrender' ? ' forced ' + theName(spec) + ' to strike'
+                                                                       : ' knocked out ' + theName(spec) + '\'s drive'));
+    } else {
+      jot(G, 'crime', (why === 'surrender' ? TheName(spec) + ' surrendered and cut her drive'
+                                            : 'Knocked out ' + theName(spec) + '\'s drive'));
+    }
   }
 
   /* "Heave to and stand by to be boarded", over the band, with a gun on
@@ -5867,10 +5920,23 @@
     return spec.purse;
   }
 
+  /* A KILL BY A SHIP ON YOUR WING IS YOURS (2026-12-28, Follow me stage
+   * 2). `by` used to mean only "somebody else's kill": nothing in your
+   * journal, no crime, no friend blaming you, no credit. A follower is
+   * the exception, by the owner's ruling of 2026-12-23 that what a ship
+   * of yours does is booked to you. `wing` is her when she fired. The
+   * kill is written once in your journal with her name on it, said once
+   * in her name, and then the tail your own kill runs is run: the help
+   * you gave a victim, the dead ship's friend, and the kill charge or
+   * the pirate credit. `killedBy` still names her. There is no cash
+   * bounty for a kill in this game; what "a bounty she earns" comes to
+   * is the pirate-mark credit and the standing, both yours. */
   function killNpc(sys, G, spec, t, hooks, by) {
     spec.dead = true;
+    var wing = by && by.follower ? by : null;
     if (by) spec.killedBy = by;
-    else jot(G, 'kill', 'Destroyed ' + (spec.kind === 'pirate' ? 'the pirate ' : 'the ') + (spec.name || 'ship'));
+    if (wing) jot(G, 'kill', (wing.name || 'Your ship') + ' destroyed ' + (spec.kind === 'pirate' ? 'the pirate ' : 'the ') + (spec.name || 'ship'));
+    else if (!by) jot(G, 'kill', 'Destroyed ' + (spec.kind === 'pirate' ? 'the pirate ' : 'the ') + (spec.name || 'ship'));
     var at = spec.live ? spec.live.pos : null;
     var vel = spec.live ? spec.live.vel : V.zero();
 
@@ -5940,8 +6006,12 @@
     sys._rumourGen = (sys._rumourGen || 0) + 1;
     if (global.Rumours && global.Rumours.onDeath) global.Rumours.onDeath(G, sys, t);
     /* SOMEBODY ELSE'S KILL: no crime of yours, no friend blaming you, no
-     * credit. Said if you were near enough to see the flash. */
-    if (by) {
+     * credit. Said if you were near enough to see the flash. (Not a ship
+     * on your wing, 2026-12-28: hers is said here and then falls through
+     * to your own tail below.) */
+    if (wing) {
+      if (hooks && hooks.say) hooks.say((wing.name || 'Your ship') + ' destroyed ' + theName(spec), 5);
+    } else if (by) {
       if (global.Aggression && global.Aggression.onNpcKill) global.Aggression.onNpcKill(sys, G, spec, by, t, hooks);
       if (hooks && hooks.say && at && G.ship && G.ship.pos && V.dist(at, G.ship.pos) < WITNESS_RANGE) {
         hooks.say((by.name || 'A ship') + ' destroyed ' + theName(spec), 5);
@@ -5972,7 +6042,8 @@
       if (global.Captains) global.Captains.bumpRecord(G, 'pirateKills', 1, { sys: sys, ship: spec, t: t });
       /* And it counts against a pirate mark, from anywhere (Phase 18). */
       creditPirateKill(G, spec, t, hooks);
-      if (hooks && hooks.say) hooks.say('Pirate destroyed — nobody will miss it', 4);
+      /* Her kill has been said already, in her name. */
+      if (!wing && hooks && hooks.say) hooks.say('Pirate destroyed — nobody will miss it', 4);
     }
 
     spec.live = null;

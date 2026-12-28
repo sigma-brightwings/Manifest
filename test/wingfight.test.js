@@ -551,5 +551,137 @@ Wing.hold(G, kes, G.sys, G.t);
 check('told to hold, nothing of the fight is left on her record', !kes.follow && silent());
 fresh();
 
+/* ---- 8. what she does is booked to you, once --------------------------------
+ *
+ * Review Focus 2. Her shot reaches Combat.damageNpc with her live spec as
+ * `by`, which until this stage meant "somebody else's fight: nothing of
+ * it is yours". A ship on your wing is not somebody else: the assault,
+ * the kill and its charge or credit, and the prize are yours, and each
+ * is booked once, whichever of you fired. The hits here are dealt by
+ * hand; test/wingfightplay.test.js flies her guns.
+ *
+ * You are 50 km off the port you started at, because `crime` files
+ * nothing for a dead victim nobody saw, and a station inside
+ * WITNESS_RANGE (150,000 km) is a witness (combat.js witnessNear). */
+console.log('\n8. her shots, crimes and kills are yours, booked once');
+(function offPort(km) {
+  var s = G.ship, ps = Sim.bodyState(port, G.sys, G.t), hs = Sim.bodyState(port.parentBody, G.sys, G.t);
+  s.pos = V.addScaled(ps.pos, V.norm(V.sub(ps.pos, hs.pos)), port.radius + km); s.vel = V.clone(ps.vel);
+  flying();
+})(50);
+kes.passengers = 0;
+sp = relift();
+check('(Kestrel is on your wing again, off the port)', !!sp && !!sp.live && sp.follower === true);
+check('(there is a witness: the station is in range)', V.dist(Sim.bodyState(port, G.sys, G.t).pos, G.ship.pos) < 1000);
+function kills() { return (G.journal || []).filter(function (j) { return j.kind === 'kill'; }); }
+check('the same seed and label give the same roll, and another label another',
+      WF.roll(G.sys, 'a|1') === WF.roll(G.sys, 'a|1') && WF.roll(G.sys, 'a|1') !== WF.roll(G.sys, 'a|2') &&
+      WF.roll(G.sys, 'a|1') >= 0 && WF.roll(G.sys, 'a|1') < 1);
+check('and another star another', WF.roll({ seed: 'elsewhere' }, 'a|1') !== WF.roll(G.sys, 'a|1'));
+check('her live ship is found by its id, and a stranger is not', WF.followerById(G.sys, sp.id) === sp &&
+      WF.followerById(G.sys, 'player') === null && WF.followerById(G.sys, null) === null && WF.followerById(null, sp.id) === null);
+/* A pirate she kills. */
+var victim = ship('v-pir', 'pirate', 'outlaw', 'Cutpurse'); Combat.npcHull(victim);
+var kills0 = kills().length, w0 = Combat.bountyTotal(G);
+var heard8 = [], HEAR = { say: function (m) { heard8.push(String(m)); }, sound: function () {} };
+Combat.damageNpc(G.sys, G, victim, 9999, G.t, HEAR, Combat.EQUIPMENT.phpulse, sp.live.pos, sp);
+check('a pirate she kills is dead by her hand', victim.dead && victim.killedBy === sp);
+check('one kill in your journal, naming her', kills().length === kills0 + 1 && /^Kestrel destroyed the pirate Cutpurse$/.test(kills()[kills().length - 1].text),
+      kills().length ? kills()[kills().length - 1].text : 'none');
+check('and it is said in her name, once', heard8.filter(function (m) { return /Kestrel destroyed the Cutpurse/.test(m); }).length === 1 &&
+      heard8.filter(function (m) { return /destroyed/.test(m); }).length === 1, heard8.join(' / '));
+check('and no charge for a pirate', Combat.bountyTotal(G) === w0);
+/* Her kill counts against a pirate mark as yours does. */
+var marks0 = G.marks, credited0 = G.markCredited;
+G.marks = { mirven: { kills: 0 } }; G.markCredited = {};
+var marked = ship('v-mark', 'pirate', 'outlaw', 'Marked'); Combat.npcHull(marked);
+Combat.damageNpc(G.sys, G, marked, 9999, G.t, HOOKS, Combat.EQUIPMENT.phpulse, sp.live.pos, sp);
+check('a pirate she kills counts against your mark, once', (!G.marks.mirven || G.marks.mirven.kills === 1) && !!G.markCredited[marked.id]);
+G.marks = marks0; G.markCredited = credited0;
+/* A stranger's kill is still nobody's of yours. */
+var bystander = ship('v-by', 'trader', 'mirven', 'Bystander'); Combat.npcHull(bystander);
+var kills1 = kills().length, w1 = Combat.bountyTotal(G), pend1 = G.pendingReport;
+pir = ship('v-killer', 'pirate', 'outlaw', 'Scrag');
+Combat.damageNpc(G.sys, G, bystander, 9999, G.t, HOOKS, Combat.NPC_GUN, pir.live.pos, pir);
+check('a stranger\'s kill is still no kill of yours', bystander.dead && bystander.killedBy === pir && kills().length === kills1 &&
+      Combat.bountyTotal(G) === w1 && G.pendingReport === pend1 && !bystander.reported);
+/* A ship she beats has struck to you. */
+var soft = ship('v-soft', 'trader', 'mirven', 'Dray'); Combat.npcHull(soft);
+var crimes0 = (G.journal || []).filter(function (j) { return j.kind === 'crime'; }).length;
+heard8.length = 0;
+Combat.disableNpc(G.sys, G, soft, 'surrender', G.t, HEAR, sp);
+check('a ship she forces to strike is yours to give orders to', !soft.disabledBy && global.Boarding.struck(soft));
+check('and her own surrender call is what you hear', heard8.some(function (m) { return /^Dray on an open channel: "Enough!/.test(m); }), heard8.join(' / '));
+var crimes8 = (G.journal || []).filter(function (j) { return j.kind === 'crime'; });
+check('your journal has it under her name', crimes8.length === crimes0 + 1 && /^Kestrel /.test(crimes8[crimes8.length - 1].text), crimes8.length ? crimes8[crimes8.length - 1].text : 'none');
+var lame = ship('v-lame', 'trader', 'mirven', 'Hobble'); Combat.npcHull(lame);
+heard8.length = 0;
+Combat.disableNpc(G.sys, G, lame, 'drive', G.t, HEAR, sp);
+check('a drive she knocks out is said in her name and is not another ship\'s prize',
+      !lame.disabledBy && heard8.some(function (m) { return /^Kestrel has knocked out the Hobble's drive  -  she is dead in space\. Close to under 150 m to board her\.$/.test(m); }), heard8.join(' / '));
+/* She had struck already, and now her drive goes too. */
+heard8.length = 0;
+Combat.disableNpc(G.sys, G, soft, 'drive', G.t, HEAR, sp);
+check('a struck ship whose drive she then knocks out: said in her name', soft.disabled === 'drive' && !soft.disabledBy &&
+      heard8.some(function (m) { return /^Kestrel has knocked out the Dray's drive/.test(m); }), heard8.join(' / '));
+var other = ship('v-other', 'trader', 'mirven', 'Stray');
+Combat.disableNpc(G.sys, G, other, 'surrender', G.t, HOOKS, pir);
+check('a ship a stranger forces to strike is still the stranger\'s', other.disabledBy === pir && !global.Boarding.struck(other));
+/* Her shot on a ship that is no outlaw is an assault of yours; a ship you
+ * both hit is one assault. `reported` is crime's own once-per-act mark,
+ * set when a witness saw it. */
+var mer = ship('v-mer', 'trader', 'mirven', 'Lamb'); Combat.npcHull(mer); mer.hullMax = mer.hullHp = 1e6;
+G.pendingReport = null;
+Combat.damageNpc(G.sys, G, mer, 1, G.t, HOOKS, Combat.EQUIPMENT.phpulse, sp.live.pos, sp);
+check('her shot on a merchantman is an assault booked to you', mer.reported === 'assault' && !!G.pendingReport && G.pendingReport.kind === 'assault');
+check('her shot is not your shot: the ship remembers who hit her', mer.lastHitBy === sp && mer.firedOnByYou === undefined);
+var rep8 = G.pendingReport;
+Combat.damageNpc(G.sys, G, mer, 1, G.t, HOOKS);
+Combat.damageNpc(G.sys, G, mer, 1, G.t, HOOKS, Combat.EQUIPMENT.phpulse, sp.live.pos, sp);
+check('a ship you both hit is one assault', G.pendingReport === rep8 && G.pendingReport.kind === 'assault' && mer._counted && mer._counted.assault === true);
+G.pendingReport = null; mer.dead = true;
+/* A stranger's shot books nothing, as before. */
+var mer2 = ship('v-mer2', 'trader', 'mirven', 'Ewe'); Combat.npcHull(mer2); mer2.hullMax = mer2.hullHp = 1e6;
+Combat.damageNpc(G.sys, G, mer2, 1, G.t, HOOKS, Combat.NPC_GUN, pir.live.pos, pir);
+check('a stranger\'s shot is still no assault of yours', !mer2.reported && !G.pendingReport);
+mer2.dead = true;
+/* The heat path. */
+var cook = ship('v-cook', 'pirate', 'outlaw', 'Ember'); Combat.npcHull(cook);
+var k1 = kills().length;
+/* Heat is held to the scale's top and shed each frame (sim.js
+ * updateHeating), so one dose does not end a hull: it is kept hot, and
+ * it cooks at 5 points a second, so the hull here is a thin one. */
+cook.hullMax = cook.hullHp = 1;
+for (var hf = 0; hf < 300 && !cook.dead; hf++) { Combat.addNpcHeat(cook, 1e9, sp.id); frames(1); }
+check('a hull she cooks is her kill too, booked once', cook.dead && cook.killedBy === sp && kills().length === k1 + 1 &&
+      /^Kestrel destroyed the pirate Ember$/.test(kills()[kills().length - 1].text), cook.dead + ' ' + (kills().length - k1));
+/* And one that cooked itself is still nobody's. */
+var self = ship('v-self', 'pirate', 'outlaw', 'Tinder'); Combat.npcHull(self);
+var k2 = kills().length; self.hullMax = self.hullHp = 1;
+for (var hs8 = 0; hs8 < 300 && !self.dead; hs8++) { Combat.addNpcHeat(self, 1e9, null); frames(1); }
+check('a hull that cooked itself is still nobody\'s kill', self.dead && !self.killedBy && kills().length === k2);
+/* The same lawful ship killed by you, and by her: the same bill. */
+function bill(killer) {
+  var c = ship('v-cop-' + killer, 'police', lawFaction, 'Cutter ' + killer); Combat.npcHull(c);
+  G.wanted = {}; G.pendingReport = null;
+  Combat.damageNpc(G.sys, G, c, 1, G.t, HOOKS);                               // you fire first
+  if (killer === 'her') Combat.damageNpc(G.sys, G, c, 9999, G.t, HOOKS, Combat.EQUIPMENT.phpulse, sp.live.pos, sp);
+  else Combat.damageNpc(G.sys, G, c, 9999, G.t, HOOKS);
+  check('(' + killer + ': the cutter is dead)', c.dead === true);
+  frames(700);                                                                  // the report is filed
+  return Combat.bountyTotal(G);
+}
+var wanted0 = G.wanted, yours = bill('you'), hers = bill('her');
+check('a police cutter she kills costs you what killing it yourself costs', hers === yours && hers > 0, hers + ' / ' + yours);
+G.wanted = wanted0 || {}; G.pendingReport = null;
+/* No draw of chance in the new code. */
+['wingfight.js', 'shippod.js'].forEach(function (f) {
+  var p = require('path').join(__dirname, '../src/' + f), fs = require('fs');
+  check(f + ' never calls Math.random', !fs.existsSync(p) || !/Math\.random/.test(fs.readFileSync(p, 'utf8')));
+});
+check('the fire loop is called once a frame, guarded and never while paused',
+      /global\.WingFight && global\.WingFight\.fire && !G\.paused[\s\S]{0,200}WingFight\.fire\(G\.sys, G, G\.t, HOOKS\)/.test(ms));
+fresh();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
