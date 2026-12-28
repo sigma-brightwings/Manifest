@@ -40,6 +40,29 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-28, the star chart after loading a save)
+
+After loading a save, F6 with a star you had already visited chosen drew
+half a chart: the panel stopped at SURVEYED, with no rows under it and
+nothing after them. The log showed `Cannot read properties of undefined
+(reading 'bodies')` every frame it was open on such a star.
+
+- **Why.** The SURVEYED panel took a visited star to be one whose system was
+  still in memory. A visit puts it there, but a save does not carry it: a
+  load builds the system you are in and the home system, and remembers only
+  *that* you have been to the others. The star you started from always
+  worked, which is why this went unseen since 2026-10-10.
+- **Now** the chart builds a visited system the first time it is asked for
+  one, through the same code a visit uses, and keeps it. It is the same
+  system: the same seed, the stations you founded there, the ports dug
+  since. The first look at such a star after a load takes one system's
+  worth of generating; after that it is free.
+- **Tests:** `test/chartafterload.test.js`, new: two jumps through the keys,
+  a save, a load done the way the menu does it, then F6 on the star between.
+  One jump is not enough to show it, as the home star is always built.
+- **Saves:** unaffected. Nothing is added to a save and the version is
+  still 6.
+
 ### Added (2026-12-23, Follow me: a ship of yours on your wing)
 
 Astra asked for a way to give orders to fleet ships without being aboard
