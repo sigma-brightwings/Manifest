@@ -559,12 +559,13 @@
     return true;
   }
 
-  /* Walk it: on foot in the deck on screen; Escape comes back. */
+  /* Walk it: on foot from the way in, and to every deck by its own lifts,
+   * stairs and ladders. Escape comes back to the deck you were on. */
   function walk(G) {
     var W = global.Walk, d = G.designer;
     if (!W) { say(G, 'the walking code is not loaded'); return false; }
-    var plan = SP().toWalk(d.plan, d.deck);
-    if (!plan.rooms.length) { say(G, 'nothing to walk on this deck yet'); return false; }
+    var plan = SP().walkAll(d.plan, d.deck);
+    if (!plan.rooms.length) { say(G, 'nothing to walk on yet'); return false; }
     var w = W.start(plan);
     w.design = true; w.portName = d.plan.name;
     G.walk = w;

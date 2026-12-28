@@ -653,7 +653,7 @@
   /* What she costs, line by line. Materials you own can stand in for the
    * credits they are worth here; that is settled at the yard. */
   function drawBill(ctx, d, W, H) {
-    var bill = d.bill, b = windowBox(ctx, d, W, H, 720, 600), x = b.x + 20, w = b.w - 40;
+    var bill = d.bill, b = windowBox(ctx, d, W, H, 800, 600), x = b.x + 20, w = b.w - 40;
     text(ctx, 'WHAT SHE COSTS', x, b.y + 28, WARN, 'bold 13px monospace');
     button(ctx, d, b.x + b.w - 120, b.y + b.h - 40, 100, 28, 'Close', false, true, function () { d.page = null; });
     if (!bill) { text(ctx, 'nothing drawn yet', x, b.y + 60, DIM); return; }
@@ -708,7 +708,7 @@
   ];
   function priceTag(d, id, q) {
     var C = global.CustomHull;
-    if (d.plan.kind !== 'ship' || !C) return '';
+    if (d.plan.kind !== 'ship' || !C || !SP().isWalk({ id: id })) return '';
     return ', ' + money(C.worth(C.pieceCost({ id: id, x0: 0, x1: q.w, z0: 0, z1: q.d, decks: SP().PIECES[id].joinsDecks ? [0, 1] : [0] }))) + ' cr';
   }
   function drawHelp(ctx, d, W, H) {

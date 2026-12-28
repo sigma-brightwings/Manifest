@@ -3565,7 +3565,9 @@
         return;
       }
       /* Walking a plan from the designer: Escape is back to the drawing. */
-      if (G.designer && G.walk && G.walk.design && e.key === 'Escape') { G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
+      if (G.designer && G.walk && G.walk.design && e.key === 'Escape') {
+        if (G.walk.plan.deckId) global.Designer.toDeck(G, G.walk.plan.deckId);
+        G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
       /* Space is the trigger, and left to itself a browser takes it as
        * "scroll the page" — which for a full-viewport canvas means a
        * gunfight that jiggles. */
@@ -19847,7 +19849,7 @@
     /* A station's berth lift (startBerthLift): you change ends in the
      * dark, halfway. */
     if (r.kind === 'berthlift') {
-      if (!r.moved && r.t >= r.dur / 2) { w.x = r.to.x; w.z = r.to.z; w.yaw = r.to.yaw; w.pitch = 0; r.moved = true; }
+      if (!r.moved && r.t >= r.dur / 2) { if (r.to.plan) w.plan = r.to.plan; w.x = r.to.x; w.z = r.to.z; w.yaw = r.to.yaw; w.pitch = 0; r.moved = true; }
       if (r.t >= r.dur) { w.ride = null; if (r.said) say(r.said, 4); }
       return;
     }
@@ -22435,6 +22437,14 @@
     if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
+    /* A design's own lift, stair or ladder (stationplans.js walkAll). */
+    if (it.kind === 'deckway') {
+      if (held) return;
+      w.ride = { kind: 'berthlift', t: 0, dur: it.via === 'lift' ? BERTH_LIFT_S : 1.4, moved: false, said: it.arrive.plan.deckLabel,
+                 to: { plan: it.arrive.plan, x: it.arrive.x, z: it.arrive.z, yaw: w.yaw } };
+      w.near = null;
+      return;
+    }
     /* A microchip fab's, up to the fabs and back down (startFabLift). */
     if (it.kind === 'fablift') { if (!held) startFabLift(!w.plan.float); return; }
     if (it.kind === 'fablock') { if (!held) fabLock(); return; }

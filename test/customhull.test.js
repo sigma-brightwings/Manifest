@@ -51,5 +51,28 @@ ok(some.taken.alloys === 5 && some.credits === bill.total - 5 * C.matPrice('allo
 var odd = C.settle(bill, { alloys: -4, computers: NaN }, { alloys: 'x', computers: 2, robotics: Infinity });
 ok(odd.credits === bill.total && !Object.keys(odd.taken).length, 'nonsense amounts take nothing and save nothing');
 
+console.log('walking between decks');
+/* From the way in, by doors and deck ways alone, every room is got to. */
+['talon', 'mule', 'longhaul', 'crawler', 'leviathan', 'meridian'].forEach(function (id) {
+  var plan = S.fromHull(id).plan, w = SP.walkAll(plan, 'd0'), seen = {}, rooms = 0, got = 0, q = [];
+  function at(p, x, z) { return p.rooms.filter(function (r) { return x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1; })[0]; }
+  function go(p, r) { var k = p.deckId + '/' + (r && r.id); if (r && !seen[k]) { seen[k] = 1; got++; q.push([p, r]); } }
+  go(w, at(w, w.spawn.x, w.spawn.z));
+  while (q.length) {
+    var n = q.shift(), p = n[0], r = n[1];
+    p.doors.forEach(function (d) { if (d.a === r.id || d.b === r.id) go(p, p.rooms.filter(function (o) { return o.id === (d.a === r.id ? d.b : d.a); })[0]); });
+    p.items.forEach(function (it) {
+      if (it.x < r.x0 || it.x > r.x1 || it.z < r.z0 || it.z > r.z1) return;
+      var to = at(it.arrive.plan, it.arrive.x, it.arrive.z);
+      ok(!!to, id + ': ' + it.label + ' comes out in a room');
+      go(it.arrive.plan, to);
+    });
+  }
+  plan.decks.forEach(function (d) { rooms += w.decks[d.id].rooms.length; });
+  ok(got === rooms, id + ': walked to ' + got + ' of ' + rooms + ' rooms on ' + plan.decks.length + ' decks');
+});
+var entry = SP.walkAll(S.fromHull('crawler').plan, 'd0');
+ok(entry.rooms.some(function (r) { return r.id === S.fromHull('crawler').plan.pieces.filter(function (p) { return p.id === 'airlock'; })[0].uid; }), 'you start on the deck with the way in, whichever deck was on screen');
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
