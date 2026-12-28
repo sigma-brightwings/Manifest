@@ -83,7 +83,100 @@
     return F.byId(G, spec.fleetId) || null;
   }
 
+  /* WHOM SHE ENGAGES (2026-12-28). She never starts a fight: with nobody
+   * attacking you the answer is null. There are two ways a ship becomes
+   * hers, in this order.
+   *
+   * 1. THE SHIP THAT LAST HIT YOU, while it is still at it. Combat writes
+   *    G.hitBy when an NPC's gun, slug or missile lands on you (combat.js
+   *    damagePlayer). "Still at it" is the contacts panel's own question,
+   *    Combat.shootsAtYou, or a ship still marked hostile to you, or one
+   *    that has turned its guns on a ship of yours. The last is for a
+   *    merchantman that fired on you as she ran and then, hit by your
+   *    follower, turned on the follower: aggression.js gives her a
+   *    `target` and a `defendTarget`, after which shootsAtYou is false,
+   *    and without this clause your ship would call the fight over while
+   *    it went on firing at her.
+   * 2. FAILING THAT, THE SHIP YOU HAVE LOCKED, if it is attacking you (no
+   *    shot from you and no hit from it is needed), or if you have fired
+   *    on it and it is hostile. Combat writes G.lockFiredOn when a shot of
+   *    yours hits the ship you have locked (damageNpc).
+   *
+   * A lock on a ship that is not attacking you and that you have not
+   * fired on is not a fight. Nor is a ship that is hostile, unlocked and
+   * has not hit you: she waits for the first blow or for your lock.
+   *
+   * BOTH MARKS CARRY THEIR STAR. A patrol's id is its own only within one
+   * system, so a mark made at another star could name a stranger here;
+   * such a mark is ignored. The jump clears both as well (main.js).
+   *
+   * Never a ship of yours, never a pod, never a ship asleep on its rail
+   * (no `live`), never one that is dead, disabled or has struck. */
+  function fightable(sp) {
+    return !!sp && !!sp.live && !sp.dead && !sp.disabled && !sp.surrendered && !sp.follower && !sp.pod;
+  }
+  function patrolById(sys, id) {
+    var ps = (sys && sys.patrols) || [];
+    for (var i = 0; i < ps.length; i++) if (ps[i] && ps[i].id === id) return fightable(ps[i]) ? ps[i] : null;
+    return null;
+  }
+  function markHere(G, mark) {
+    return !!mark && mark.id !== undefined && mark.id !== null && mark.star === (G.here && G.here.id);
+  }
+  function onYours(sp) {
+    return !!((sp.target && sp.target.follower) || (sp.defendTarget && sp.defendTarget.follower));
+  }
+  function engages(G, sys, t) {
+    var C = global.Combat;
+    if (!C || !G || !sys) return null;
+    if (markHere(G, G.hitBy)) {
+      var a = patrolById(sys, G.hitBy.id);
+      if (a && (C.shootsAtYou(a) || a.hostileToPlayer || onYours(a))) return a;
+    }
+    var nt = G.navTarget;
+    if (nt && nt.kind === 'ship') {
+      var b = patrolById(sys, nt.id);
+      if (b) {
+        if (C.shootsAtYou(b)) return b;
+        if (markHere(G, G.lockFiredOn) && G.lockFiredOn.id === b.id && b.hostileToPlayer) return b;
+      }
+    }
+    return null;
+  }
+
+  /* MAY SHE FIRE ON IT? Not on the law until you have. A cutter or a
+   * warship under a lawful flag (Aggression.lawful) that you have not hit
+   * is one she holds fire on, and she says why in words you can act on.
+   * Every hit of hers is booked to you, so firing first on the law would
+   * make you an outlaw by her hand, not yours.
+   *
+   * It is asked A SHIP AT A TIME: your shot at one cutter is her leave
+   * for that cutter and no other, because each cutter she hits is a fresh
+   * assault in your name. (The wider reading, that a shot at any ship of
+   * a force is leave for all of them, is the owner's to choose.)
+   *
+   * `lawful` is true of a naval hunter sent after you, so she holds fire
+   * on one of those too until you fire. The Syndicate's enforcers are
+   * police by kind and not the law: she needs no leave for them.
+   *
+   * `firedOnByYou` is written by Combat.damageNpc on your own hit. */
+  function isLaw(sp) {
+    var A = global.Aggression;
+    if (A && A.lawful) return A.lawful(sp);
+    return !!sp && (sp.kind === 'police' || sp.kind === 'navy') && !!sp.faction && sp.faction !== 'outlaw';
+  }
+  function mayFire(G, attacker) {
+    var C = global.Combat;
+    if (!attacker) return { ok: false, why: 'there is nobody to fire on' };
+    if (isLaw(attacker) && (attacker.firedOnByYou === undefined || attacker.firedOnByYou === null)) {
+      var name = C && C.theName ? C.theName(attacker) : 'the ' + (attacker.name || 'ship');
+      return { ok: false, why: name + ' is the law, and you have not fired on it' };
+    }
+    return { ok: true };
+  }
+
   global.WingFight = {
-    weapons: weapons, matchUp: matchUp, outGunned: outGunned, recOf: recOf
+    weapons: weapons, matchUp: matchUp, outGunned: outGunned, recOf: recOf,
+    engages: engages, mayFire: mayFire
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -834,6 +834,11 @@
     ['crewOffer', 'grudge', 'expelled', 'outside', 'firms', 'pendingReport', 'allegiance', 'pilotName',
      '_favourSlot', '_rumourSlot'].forEach(function (k) { G[k] = null; });
     G.crewRep = 0; G.forgedBlanks = 0; G.torpRefund = 0;
+    /* Who last hit you and whom you last fired on (combat.js, 2026-12-28).
+     * Neither is saved, on purpose: a loaded game starts with no fight.
+     * They are cleared here so a new career does not inherit the old
+     * one's attacker. */
+    G.hitBy = null; G.lockFiredOn = null;
     /* The FTL radio's mail, book and memory (radio.js): a new career has none. */
     G.mail = []; G.callsigns = {}; G.ftl = null; G.radio = null; G._radioSwept = null; G._radioUnread = null;
     G.carto = { paid: 0, given: 0, frontier: {}, nodded: {} };

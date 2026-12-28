@@ -1469,6 +1469,13 @@
       var wingLeft = global.Wing.onJump(G, G.sys, G.t);
       for (var wli = 0; wli < wingLeft.length; wli++) say(wingLeft[wli], 7);
     }
+    /* And the fight stays behind (2026-12-28, Follow me stage 2). Who last
+     * hit you and whom you fired on are named by a patrol's id, and ids
+     * are numbered afresh at every star, so either mark carried across
+     * would name a stranger there and a follower waiting at the far star
+     * would take up a fight with a ship that never touched you. Each mark
+     * also carries its star (combat.js), the second lock on this door. */
+    G.hitBy = null; G.lockFiredOn = null;
     Sim.sleepAll(G.sys);
     HOOKS.sound('jump');
 

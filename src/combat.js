@@ -5242,6 +5242,28 @@
     if (by) return damageNpcBy(sys, G, spec, dmg, t, hooks, delivery, from, by);
     npcHull(spec);
     npcShield(spec);
+    /* YOUR OWN SHOT, REMEMBERED THREE WAYS (2026-12-28, Follow me stage 2;
+     * wingfight.js reads all three).
+     *  - `firedOnByYou`, on the ship: a ship on your wing will not fire on
+     *    the law until you have, and that is asked a ship at a time
+     *    (WingFight.mayFire). The name is not `firedOn`, which is older
+     *    and means something else: you shot a ship that had struck
+     *    (below, read by boarding.js).
+     *  - `lastHitBy` is cleared: the last to hit her was you, not whoever
+     *    damageNpcBy wrote there. Its one reader outside this file
+     *    (main.js, the tube) tests it for truth.
+     *  - `G.lockFiredOn`, when she is the ship you have locked: the second
+     *    way a follower finds her fight (WingFight.engages). It is written
+     *    here, on the hit, because a hit is the only place the game knows
+     *    which ship a shot of yours was at: fireOne takes the nearest ship
+     *    in the nose cone, not the lock. It carries the star because a
+     *    patrol's id is reused from star to star. Not saved; a jump and
+     *    Save.blank clear it. */
+    spec.firedOnByYou = t;
+    spec.lastHitBy = null;
+    if (G && G.navTarget && G.navTarget.kind === 'ship' && G.navTarget.id === spec.id) {
+      G.lockFiredOn = { id: spec.id, star: G.here && G.here.id, t: t };
+    }
     /* You shot a ship that had given up. She takes no more orders from you
      * (boarding.js struck). */
     var justStruck = spec.surrendered && t - (spec.disabledAt || 0) < STRIKE_GRACE_S;
@@ -5963,8 +5985,21 @@
    * inside, and the direction is what lets the cockpit put the flare on the
    * right piece of canopy. NPC guns carry no variety, so the split is flat
    * until something out there mounts a real laser. */
-  function damagePlayer(G, dmg, hooks, delivery, from) {
+  /* `by` (2026-12-28, Follow me stage 2) is additive and optional too: the
+   * ship that fired, as her spec or her id. When it is given the hit is
+   * remembered as G.hitBy = { id, star, t }, which is how a ship on your
+   * wing knows whose fight this is (WingFight.engages). An NPC's gun, a
+   * slug (massdriver.js) and an NPC's missile pass it. A defence platform
+   * (milsats.js) and a blast have no ship behind them and pass nothing,
+   * and such a hit leaves the last mark as it was. `star` is there
+   * because a patrol's id is only its own within one system
+   * (generate.js numbers them 'n' + id++ per star), so a mark carried
+   * over a jump could name a ship that never touched you. Not saved: a
+   * loaded game starts with no fight. A jump and Save.blank clear it. */
+  function damagePlayer(G, dmg, hooks, delivery, from, by) {
     var s = G.ship;
+    var byId = by && typeof by === 'object' ? by.id : by;
+    if (byId !== undefined && byId !== null) G.hitBy = { id: byId, star: G.here && G.here.id, t: G.t };
     s.lastHitAt = (typeof performance !== 'undefined' ? performance.now() : 0);
     /* The shield pips (systems.js): with the field up, a hit lands as
      * 1/1.28 of itself at four pips. Before the split, so what gets
@@ -9725,7 +9760,7 @@
          * off ON the hull rather than arriving from anywhere. Both arguments
          * are optional precisely so this line does not have to lie. */
         if (ms.decoy) { /* it got the decoy */ }
-        else if (ms.atPlayer) damagePlayer(G, ms.dmg, hooks, null, V.clone(ms.pos));
+        else if (ms.atPlayer) damagePlayer(G, ms.dmg, hooks, null, V.clone(ms.pos), ms.from);
         else damageNpc(sys, G, tgt, ms.dmg, t, hooks);
         if (hooks && hooks.sound) hooks.sound('explosion');
         continue;
@@ -9819,7 +9854,7 @@
         gun === TRADER_GUN ? '#ffc46b' : elite ? '#c86bff' : sp.hunter ? '#9fe8ff' : cop ? '#8fd0ff' : '#ff8a76',
         npcShotVariety(sp, gun), now, !connects, { src: sp.live, t: t }));
       if (connects) {
-        damagePlayer(G, gun.dmg, hooks, gun, V.clone(sp.live.pos));
+        damagePlayer(G, gun.dmg, hooks, gun, V.clone(sp.live.pos), sp);
       }
       else if (hooks && hooks.sound) hooks.sound('nearMiss');
     }
