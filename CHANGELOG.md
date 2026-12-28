@@ -84,9 +84,10 @@ Every card has SKIP STEP and LATER; LATER puts him away for good.
 - **Tests:** `test/tutorialfleet.test.js`, new: a new career played from
   the end of his lessons to his last card with keys and clicks.
   `test/tutorial.test.js` holds each card's rule.
-- **Not looked at:** the cards in a ship with a fleet room, where the tab
-  is the direct one. The card's keys for it are tested; nobody has read
-  them on that screen.
+- **Looked at** in a browser at 1280 x 800, in a Talon (the fleet desk)
+  and from the seat of a ship with a fleet room, where the tab is the
+  direct one: the card's keys are the ones the tab prints beside her, and
+  each does what the card says.
 - **Saves:** unaffected, and the version is still 6. A career whose card
   was already closed stays closed. One still sitting on the handover card
   goes on to the new ones when the Patience is taken, and her two hands
