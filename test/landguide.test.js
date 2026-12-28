@@ -12,11 +12,11 @@
  *      its planet is not drifting, and a tilt is a tilt against the deck;
  *   2. an overshoot shows before it happens, and slowing down clears it;
  *   3. WHAT IT CALLS GOOD COUNTS. She is flown on from wherever the guide says
- *      ON THE MARK, however high: her place when she touches has to be inside
+ *      GOOD, however high: her place when she touches has to be inside
  *      the outline, and the game's own landing test has to take her, free of
  *      charge. If the clamps' rules move and the guide does not, this fails;
  *   4. and it is said of nothing but a landing: not climbing, not hovering, not
- *      under the deck, not sideways or backwards on the outline. The first
+ *      under the deck. The first
  *      version said it of all of those, and this file passed, because it left
  *      out every state the guide had no touchdown for.
  */
@@ -102,7 +102,9 @@ places.forEach(function (q) {
         Math.abs(S.heading - 30 * DEG) > 1e-3 || Math.abs(S.pitch - 10) > 0.01 || Math.abs(S.roll) > 0.01) tilts.push(tag + ' ' + JSON.stringify([S.pos, S.vel, S.pitch, S.roll, S.heading]));
     const lowBy = S.height - S.low;
     if (Math.abs(lowBy - Math.sin(10 * DEG) * mark.l / 2) > 1e-4) tilts.push(tag + ' lowest corner');
-    S = h.put(0, 0, 0.1, 0, 0, -0.004, 0, 0, 8);
+    const rough = h.put(0, 0, 0.15, 0, 0, -0.004, 0, 0, 8).state, over = h.put(0, 0, 0.15, 0, 0, -0.004, 0, 0, 20).state;
+    if (rough !== 'high' || over !== 'tilt') tilts.push(tag + ' high up, 8 degrees says ' + rough + ', 20 says ' + over);
+    S = h.put(0, 0, 0.025, 0, 0, -0.004, 0, 0, 8);
     if (Math.abs(S.roll - 8) > 0.01 || Math.abs(S.pitch) > 0.01 || S.level || S.state !== 'tilt') tilts.push(tag + ' roll ' + S.roll.toFixed(2) + ' ' + S.state);
     /* 2. In along the outline, an outline's half length short of its middle:
      * fast enough to be past the far edge, and slow enough not to be. */
@@ -117,7 +119,7 @@ places.forEach(function (q) {
     for (let k = 0, n = 0; k < 300 && n < 6; k++) {
       const a = (rnd() - 0.5) * mark.l * 1.2, d = (rnd() - 0.5) * mark.w * 1.6, u = 0.005 + rnd() * (k % 2 ? 0.05 : 0.2);
       const va = (rnd() - 0.5) * 0.008, vs = (rnd() - 0.5) * 0.005, vu = -0.002 - rnd() * 0.012 + (k % 9 ? 0 : 0.016);
-      const yaw = (rnd() - 0.5) * 60, pitch = (rnd() - 0.5) * 6, roll = (rnd() - 0.5) * 6;
+      const yaw = (rnd() - 0.5) * 360, pitch = (rnd() - 0.5) * 6, roll = (rnd() - 0.5) * 6;
       S = h.put(a, d, u, va, vs, vu, yaw, pitch, roll);
       if (S.state !== 'good') continue;
       const low = S.height - S.low, tt = Math.max(0, (u - low - FEET) / -vu);                     // worked out here, not asked of it
@@ -147,13 +149,13 @@ places.forEach(function (q) {
       if (!took) notTaken.push(tag); else if (ship.hullHp < 100) charged.push(tag);
     }
     /* 4. */
-    [['climbing', 'high', 0.1, 0.01, 0], ['hovering', 'high', 0.06, 0, 0], ['hovering far up', 'high', 2, 0, 0], ['sinking far up', 'high', 0.3, -0.002, 0],
+    [['climbing', 'high', 0.1, 0.01, 0], ['hovering', 'high', 0.06, 0, 0], ['hovering far up', 'aim', 2, 0, 0], ['sinking from well up', 'high', 0.25, -0.002, 0],
      ['under the deck', 'under', -0.1, 0, 0], ['under it and sinking', 'under', -0.1, -0.004, 0], ['under it and climbing', 'under', -0.05, 0.004, 0],
-     ['sideways', 'nose', 0.04, -0.004, 90], ['sideways the other way', 'nose', 0.04, -0.004, -90], ['backwards', 'nose', 0.04, -0.004, 180],
-     ['a little off', 'good', 0.04, -0.004, 10]].forEach(function (c) {
+     /* The clamps take her facing anywhere, and turn her themselves. */
+     ['sideways', 'good', 0.04, -0.004, 90], ['sideways the other way', 'good', 0.04, -0.004, -90], ['backwards', 'good', 0.04, -0.004, 180]].forEach(function (c) {
       const Z = h.put(0, 0, c[2], 0, 0, c[3], c[4], 0, 0);
       if (Z.state !== c[1]) falseGood.push(tag + ' ' + c[0] + ': ' + Z.state);
-      if (c[1] !== 'nose' && c[1] !== 'good' && Z.lands) falseGood.push(tag + ' ' + c[0] + ': shown coming down');
+      if (c[1] !== 'good' && Z.lands) falseGood.push(tag + ' ' + c[0] + ': shown coming down');
     });
     /* Down on the deck, and off the outline: the clamps wait, and so does it. */
     [[mark.l / 2 + 0.02, 0], [0, mark.w / 2 + 0.02]].forEach(function (c) {
@@ -177,14 +179,14 @@ check('still over the deck is no drift, wherever the bay is', !drifting.length, 
 check('and matching the station\'s middle is not still over the deck', hubSlip > 0.05, 'up to ' + hubSlip.toFixed(2) + ' m/s');
 check('place, drift, pitch, roll and heading are the deck\'s', !tilts.length, tilts.slice(0, 3).join(', '));
 check('an overshoot shows before it happens, and slowing clears it', !noOver.length, noOver.slice(0, 4).join(', '));
-check('landings flown on from ON THE MARK', kinds.small > 100 && kinds.large > 40 && high > 100, flown + ' of them, ' + high + ' from more than ' + LG.LOOK_S + ' s up, ' + kinds.large + ' in a Capital or a Carrier');
+check('landings flown on from GOOD', kinds.small > 100 && kinds.large > 40 && high > 100, flown + ' of them, ' + high + ' from more than ' + LG.LOOK_S + ' s up, ' + kinds.large + ' in a Capital or a Carrier');
 check('every one is on her way down', !early.length, early.slice(0, 4).join(', '));
 check('and touches inside the outline', !outside.length, outside.length + ' outside ' + outside.slice(0, 4).join(', '));
 check('it says so the whole way down', !lost.length, lost.length + ' ' + lost.slice(0, 4).join(', '));
 check('every one is taken by the clamps', !notTaken.length, notTaken.slice(0, 4).join(', '));
 check('once she is down, and not before', !inAir.length, inAir.slice(0, 4).join(', '));
 check('and costs her nothing', !charged.length, charged.slice(0, 4).join(', '));
-check('good is never said climbing, hovering, under the deck, down beside the outline, turned away, too fast or gear up', !falseGood.length, falseGood.slice(0, 4).join(', '));
+check('good is never said climbing, hovering, under the deck, down beside the outline, too fast or gear up; and it is, whichever way she faces', !falseGood.length, falseGood.slice(0, 4).join(', '));
 
 console.log(fail ? '\n' + fail + ' FAILED, ' + pass + ' passed' : '\nall ' + pass + ' passed');
 process.exit(fail ? 1 : 0);

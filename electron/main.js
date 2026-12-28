@@ -21,7 +21,7 @@
  */
 'use strict';
 
-const { app, BrowserWindow, Menu, protocol, net, session, shell, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, protocol, net, session, shell, ipcMain, dialog, screen } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,6 +32,7 @@ const prefs = require('./prefs.js');
 const { launchUrl, wantLauncher } = require('./launch-url.js');
 const gpuCheck = require('./gpu-check.js');
 const gpuPref = require('./gpu-pref.js');
+const gpuLinux = require('./gpu-linux.js');
 const offline = require('./offline.js');
 
 /* ---- THE RENAME CARRIES THE SAVES ------------------------------------
@@ -140,6 +141,13 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
  * the GPU process is launched during startup and reads switches then. */
 app.commandLine.appendSwitch('force_high_performance_gpu');
 
+/* On Linux the card is chosen by how the program is started, so a start
+ * without the launcher's choice in it is done over, once (gpu-linux.js). */
+if (process.platform === 'linux') {
+  const env = gpuLinux.wanted(prefs.read(app.getPath('userData')).gpu, process.env);
+  if (env) { Object.assign(process.env, env); app.relaunch(); app.exit(0); }
+}
+
 /* Must run before app ready: this is what makes `game://` a real origin
  * (secure, same-origin, storage-bearing) rather than an opaque one. */
 protocol.registerSchemesAsPrivileged([{
@@ -187,6 +195,38 @@ const DEV = !app.isPackaged || process.argv.includes('--dev') || LAUNCHER || !!S
  * when it is open, rather than stacking games up. */
 let gameWin = null;
 
+/* FULL SCREEN, AND KEPT THERE (2026-12-27). On Linux full screen is a
+ * request to the desktop, which can drop it, and the game is then in a box
+ * with the taskbar showing. ELECTRON DOES NOT NOTICE: isFullScreen() goes on
+ * saying yes and asking again does nothing (measured on Cinnamon, Mint's
+ * desktop). So the window is measured against the screen it is on, and put
+ * right by going out of full screen and back in. Looked at once it is up,
+ * whenever its size changes and whenever it comes back to the front. F11 is
+ * the player's word, and is what `wanted` holds. A desktop that never gives
+ * the whole screen is asked three times and then left be. */
+function fillsScreen(win) {
+  if (process.platform !== 'linux') return win.isFullScreen();
+  const b = win.getBounds(), d = screen.getDisplayMatching(b).bounds;
+  return b.width >= d.width - 2 && b.height >= d.height - 2;
+}
+function keepFullScreen(win) {
+  const keep = { wanted: true };
+  if (process.platform !== 'linux') return keep;
+  let timer = null, tries = 0;
+  const look = () => {
+    timer = null;
+    if (win.isDestroyed() || !keep.wanted || !win.isVisible() || win.isMinimized()) return;
+    if (fillsScreen(win)) { tries = 0; return; }
+    if (tries++ >= 3) return;
+    win.setFullScreen(false); win.setFullScreen(true);
+    soon();
+  };
+  const soon = () => { clearTimeout(timer); timer = setTimeout(look, 400); };
+  ['show', 'focus', 'resize', 'restore'].forEach((e) => win.on(e, soon));
+  win.on('closed', () => clearTimeout(timer));
+  return keep;
+}
+
 function createWindow(opts) {
   const win = new BrowserWindow({
     /* Full screen from the first frame: a cockpit with a title bar above it
@@ -221,12 +261,15 @@ function createWindow(opts) {
    * nobody wants. F11 and F12 are put back by hand below. */
   Menu.setApplicationMenu(null);
 
+  const full = keepFullScreen(win);
   win.once('ready-to-show', () => win.show());
 
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
     if (input.key === 'F11') {
-      win.setFullScreen(!win.isFullScreen());
+      full.wanted = !fillsScreen(win);
+      if (full.wanted && win.isFullScreen()) win.setFullScreen(false);
+      win.setFullScreen(full.wanted);
       event.preventDefault();
     } else if (input.key === 'F12') {
       win.webContents.toggleDevTools();
@@ -314,7 +357,10 @@ function openCardSettings() { return shell.openExternal(gpuCheck.SETTINGS_URL); 
  * into a folder that is deleted behind it, so it cannot start itself and the
  * player is asked to. */
 function canRestart() { return !process.env.PORTABLE_EXECUTABLE_FILE; }
-function restart() { app.relaunch(); app.quit(); }
+function restart() {
+  if (process.platform === 'linux') gpuLinux.forget(process.env);
+  app.relaunch(); app.quit();
+}
 
 /* What the warning's button does: Windows is told, and she starts again on
  * the right card. If Windows will not have it, or has it and took no notice,
@@ -393,12 +439,22 @@ function launcherIpc() {
   }));
   /* The launcher says it on its own page, so Play need not say it again. */
   ipcMain.handle('launcher:gpu', async () => {
-    const out = { program: process.execPath, choice: 'auto', canChoose: false, fixable: false, wrong: false, note: '' };
+    const out = { system: process.platform === 'win32' ? 'Windows' : process.platform === 'linux' ? 'Linux' : 'the computer',
+                  program: process.execPath, choice: 'auto', canChoose: false, fixable: false, wrong: false, note: '' };
     let card = gpuCheck.judge(null);
     try { card = await askCard(launcherWin); } catch (e) { /* said as unreadable */ }
     out.line = gpuCheck.line(card); out.wrong = card.wrong;
     if (card.wrong) gpuTold = true;
-    if (process.platform !== 'win32') { out.note = 'Choosing the card is for Windows.'; return out; }
+    if (process.platform === 'linux') {
+      out.choice = gpuLinux.choiceOf(prefs.read(ud()).gpu);
+      const has = await app.getGPUInfo('basic').catch(() => null);
+      out.canChoose = !has || gpuCheck.chips(has.gpuDevice) !== 1 || out.choice !== 'auto';
+      out.note = out.canChoose ? 'For Intel and AMD cards. Manifest keeps this for itself and changes nothing else on the computer. ' +
+                                 'An NVIDIA card is chosen in NVIDIA\'s own settings.'
+                               : 'This computer has one graphics chip, so there is nothing to choose.';
+      return out;
+    }
+    if (process.platform !== 'win32') { out.note = 'The card cannot be chosen from here on this computer.'; return out; }
     out.fixable = card.wrong && card.kind === 'integrated';
     try { out.choice = await gpuPref.get(process.execPath); }
     catch (e) { out.note = 'Windows\' own setting could not be read: ' + e.message; return out; }
@@ -411,7 +467,12 @@ function launcherIpc() {
     return out;
   });
   ipcMain.handle('launcher:setGpu', async (e, choice) => {
-    if (process.platform !== 'win32') return { ok: false, why: 'Choosing the card is for Windows' };
+    if (process.platform === 'linux') {
+      if (choice !== 'auto' && gpuLinux.choiceOf(choice) !== choice) return { ok: false, why: 'That is not one of the choices' };
+      try { prefs.write(ud(), { gpu: choice }); return { ok: true, restarts: true }; }
+      catch (err) { return { ok: false, why: 'That could not be saved: ' + err.message }; }
+    }
+    if (process.platform !== 'win32') return { ok: false, why: 'The card cannot be chosen from here on this computer' };
     try { await gpuPref.set(process.execPath, choice); return { ok: true, restarts: canRestart() }; }
     catch (err) { return { ok: false, why: 'That could not be set: ' + err.message }; }
   });
