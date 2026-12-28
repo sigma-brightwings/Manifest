@@ -1005,7 +1005,7 @@
       var CrewM = global.Crew, P = ctx.person.forHire, s = ctx.G.ship;
       var cost = fee(ctx);
       s.credits -= cost;
-      CrewM.sign(ctx.G, P);
+      CrewM.sign(ctx.G, P, ctx.port && ctx.port.name);
       record(ctx.G, ctx.p.key, 'hired', ctx.t);
       ctx.state.hired = true;
       ctx.state.end = true;

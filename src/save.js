@@ -324,6 +324,19 @@
       outside: G.outside || null,
       adrift: G.adrift || [],
       crewRep: G.crewRep || 0,
+      /* WHAT BECAME OF A SHIP OF YOURS THAT WAS LOST (shippod.js, 2026-12-28,
+       * Follow me stage 2). `pods`: the one pod each lost ship left, as a
+       * plain record on a clock: who is in it, the orbit it rides (elements,
+       * never a position, which would be stale on the next load) and the
+       * hour a tender is due. Its ship in the sky is rebuilt from this and
+       * is never stored. `ashore`: people a tender landed, at which port,
+       * so they are on that port's hiring list. `lost`: the roll of those
+       * who were not saved; never capped, because the journal is capped
+       * and cannot be the roll. All three additive: an older career loads
+       * with none of each, and the version stays where it was. */
+      pods: G.pods || [],
+      ashore: G.ashore || [],
+      lost: G.lost || [],
       /* WHAT HE HAS LAID EYES ON (catalogue.js, fixed 2026-11-14).
        * Catalogue.note makes a promise in its own comment - that an
        * item a captain has owned and sold stays in his reference - and
@@ -829,6 +842,9 @@
      'queueJumps', 'hotBurns', 'troublemaker', 'corruptionShift', 'corruptionLog', 'warsHeard'].forEach(function (k) { G[k] = {}; });
     G.warDeeds = [];
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
+    /* The pods of ships lost, the people a tender landed and the roll of
+     * the lost (shippod.js, 2026-12-28): a new career has lost nobody. */
+    ['pods', 'ashore', 'lost'].forEach(function (k) { G[k] = []; });
     /* And the pass a pip was in the middle of (claims.js resetPips). */
     if (global.Claims && global.Claims.resetPips) global.Claims.resetPips();
     ['crewOffer', 'grudge', 'expelled', 'outside', 'firms', 'pendingReport', 'allegiance', 'pilotName',
@@ -999,6 +1015,14 @@
         if (adR && typeof adR === 'object') G.adrift.push(flatCopy(adR));
       }
     }
+    /* The pods of lost ships, who a tender landed and the roll of the lost
+     * (shippod.js, 2026-12-28). Each entry must be an object; a save from
+     * before them has none. The pod's ship in the sky is put back by
+     * ShipPod.sync on the first frame, from the record. */
+    function objList(a) { return Array.isArray(a) ? a.filter(function (o) { return o && typeof o === 'object'; }) : []; }
+    G.pods = objList(data.pods);
+    G.ashore = objList(data.ashore);
+    G.lost = objList(data.lost);
     var oTab = global.Outside;
     var repLo = (oTab && typeof oTab.REP_MIN === 'number') ? oTab.REP_MIN : -60;
     var repHi = (oTab && typeof oTab.REP_MAX === 'number') ? oTab.REP_MAX : 20;

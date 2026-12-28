@@ -968,6 +968,12 @@ console.log('--- the hull library ---');
     if (!lib[R.HULL_ASSIGN[kind]]) { assignedOk = false; detail = kind; }
   }
   check('every assignment points at a real model', assignedOk, detail);
+  /* The pod of a lost ship of yours is a ship in the sky (2026-12-28,
+   * shippod.js), so its class is cast: an unassigned class is drawn as a
+   * pointed cone, which is what a pod would have been. */
+  check('the escape pod class is cast as the pod model',
+        R.HULL_ASSIGN.escape_pod === 'escape_pod-s' && !!lib['escape_pod-s'] &&
+        R.shipMeshes().escape_pod === R.libHull('escape_pod-s'), R.HULL_ASSIGN.escape_pod);
   check('the classes in service fly imported hulls',
         R.shipMeshes().courier.v.length > 500 &&
         R.shipMeshes().police.v.length > 500 &&

@@ -11374,6 +11374,11 @@
       var arrived = Fleet.tick(G, G.sys, G.t);
       for (var ai = 0; ai < arrived.length; ai++) logTrade(arrived[ai]);
     }
+    /* THE PODS OF SHIPS OF YOURS THAT WERE LOST (shippod.js, 2026-12-28):
+     * a tender lands the people of one nobody has collected, on the clock
+     * and at whatever star, as the fleet's arrivals above are. It says
+     * its own line, and only for a pod at the star you are at. */
+    if (global.ShipPod && global.ShipPod.tick) global.ShipPod.tick(G, G.t, HOOKS);
     /* Stations you founded open on the day, wherever you are; a forged
      * licence here is looked at once a week (stations.js). */
     if (global.Stations && G.stations && G.stations.length) Stations.update(G, G.sys, G.t, HOOKS);
@@ -11478,6 +11483,13 @@
     if (global.Wing && global.Wing.sync) {
       var wingSaid = global.Wing.sync(G, G.sys, G.t);
       for (var wsi = 0; wsi < wingSaid.length; wsi++) say(wingSaid[wsi], 6);
+    }
+    /* AND THE PODS (shippod.js, 2026-12-28): each one at this star is a
+     * ship in the sky, put where its orbit says it is now, before Sim
+     * steps the sky it is part of. Its lines are said as the wing's are. */
+    if (global.ShipPod && global.ShipPod.sync) {
+      var podSaid = global.ShipPod.sync(G, G.sys, G.t, HOOKS);
+      for (var psi = 0; psi < podSaid.length; psi++) say(podSaid[psi], 6);
     }
     G.encounter = Sim.updateEncounters(G.sys, G.t, G.lastDtSim || 0, G.ship);
     /* Radiation: the stars' light and storms, into the ship (stellar.js).
@@ -11647,6 +11659,12 @@
      * decision measured in seconds of your life and hours of theirs. */
     if (global.Outside && !G.paused && G.lastDtSim > 0) {
       global.Outside.step(G, G.lastDtSim, HOOKS);
+    }
+    /* And the pod of a ship of yours (shippod.js, 2026-12-28) is collected
+     * by the same rule, under the same guard: alongside, engine cold. It
+     * says its own line. */
+    if (global.ShipPod && !G.paused && G.lastDtSim > 0) {
+      global.ShipPod.step(G, G.sys, G.t, HOOKS);
     }
 
     /* Scooping. Drift onto a canister slowly enough and it is yours — the

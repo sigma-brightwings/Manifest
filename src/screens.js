@@ -1257,9 +1257,14 @@
       var f2 = G.sys.factionById && G.sys.factionById[runner ? s.route.flag : s.faction];
       /* One of yours, flying on your wing (wing.js), says so. */
       var onWing = !!(s.spec && s.spec.follower);
+      /* And the pod of a ship of yours that was lost (shippod.js,
+       * 2026-12-28) says who is in it and when the tender is due, or
+       * that none is coming: on the list for as long as it is true. */
+      var podRec = (s.spec && s.spec.pod && global.ShipPod) ? global.ShipPod.byId(G, s.spec.id) : null;
       out.push({ kind: 'ship', obj: s, name: s.name, range: r2,
                  who: (s.className || 'Ship') + (runner ? '  \u00b7  Syndicate runner' : '') +
-                      (onWing ? '  \u00b7  on your wing' : ''),
+                      (onWing ? '  \u00b7  on your wing' : '') +
+                      (podRec ? '  \u00b7  ' + global.ShipPod.rowWords(podRec, G.t) : ''),
                  hostile: s.hostile,
                  color: s.hostile ? '#ff8a76' : (f2 ? f2.color : '#8fe36a') });
     }
@@ -1533,9 +1538,22 @@
     /* A call or a frequency sorts at range 0 because it is a transmission,
      * not a place; "0 m out" under it read as a ship sitting on top of you.
      * A distress line already says how far the scene is (2026-10-30). */
-    ctx.fillText(sel.who +
-                 (sel.obj && sel.obj.reg ? '   ·   reg ' + sel.obj.reg : '') +
-                 (sel.kind === 'distress' || !(sel.range > 0) ? '' : '   ·   ' + fmtDist(sel.range) + ' out'), rx + 16, y + 18);
+    var whoLine = sel.who +
+                  (sel.obj && sel.obj.reg ? '   ·   reg ' + sel.obj.reg : '') +
+                  (sel.kind === 'distress' || !(sel.range > 0) ? '' : '   ·   ' + fmtDist(sel.range) + ' out');
+    /* WRAPPED WHEN IT DOES NOT FIT (2026-12-28). This line was one
+     * fillText, and a long one ran out of the pane's right edge. The pod
+     * of a ship of yours says who is aboard and when the tender is due
+     * here (shippod.js rowWords), which with a registration and a range
+     * is about a hundred characters: at a 760 px window the pane holds
+     * fifty-odd. It takes a second line under the first, which the pane
+     * has always had room for above the buttons, and any more push the
+     * buttons down. A line that fits is drawn as it always was. With the
+     * trade board open the pane below belongs to the board, so there it
+     * is still one line. */
+    var whoLines = dealing ? [whoLine] : wrapPx(ctx, whoLine, rw - 32);
+    for (var wl = 0; wl < whoLines.length; wl++) ctx.fillText(whoLines[wl], rx + 16, y + 18 + wl * 14);
+    var whoExtra = Math.max(0, whoLines.length - 2) * 14;
     ctx.restore();
 
     /* The trade board takes the channel pane over while it is open: the
@@ -1550,7 +1568,7 @@
      * room, then tighter gaps, then shorter buttons (never under 18 px,
      * which still holds the 11 px label). When it is that tight the footnote
      * under them gives its line up to the buttons as well. */
-    var by = y + 44, bw = Math.min(300, rw - 32);
+    var by = y + 44 + whoExtra, bw = Math.min(300, rw - 32);
     var paneEnd = top + pad + chanH - 8;
     var showFoot = true;
     var step = Math.floor((paneEnd - OPT_FOOT + 8 - by) / Math.max(1, opts.length));
@@ -2483,6 +2501,23 @@
         fn: function () {
           var hr = global.Wing.hold(G, wingRec, G.sys, G.t);
           say(hr.ok ? wingRec.name + ' holds, ' + hr.at : 'No: ' + hr.why, 6);
+        }
+      });
+      return opts;
+    }
+    /* THE POD OF A SHIP OF YOURS (shippod.js, 2026-12-28). For the same
+     * reason as your own ship above: without this it fell through to the
+     * rows for a stranger, and Talk would have had you demand cargo of,
+     * and board, a boat with your own crew in it. One row, which says
+     * what the contacts list says and how to bring them in. */
+    var podSpec = (c.kind === 'ship' && c.obj && c.obj.spec && c.obj.spec.pod) ? c.obj.spec : null;
+    if (podSpec) {
+      var podOf = global.ShipPod ? global.ShipPod.byId(G, podSpec.id) : null;
+      opts.push({
+        label: 'Raise the pod', enabled: !!podOf,
+        note: 'come alongside with the engine cold to take them aboard',
+        fn: function () {
+          if (podOf) say(podSpec.name + ': ' + global.ShipPod.rowWords(podOf, G.t) + '. Come alongside with the engine cold to take them aboard.', 9);
         }
       });
       return opts;
@@ -5285,7 +5320,7 @@
             function () {
               if (s.credits < fee) { say('You cannot cover the signing fee', 4); return; }
               s.credits -= fee;
-              Crew.sign(G, p);
+              Crew.sign(G, p, port.name);
               say(p.name + ' signs on — ' + Crew.ROLES[p.role].name.toLowerCase() +
                   ', ' + Crew.ratingWord(p.rating) + '.', 6);
             }, poor);

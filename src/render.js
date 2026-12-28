@@ -838,6 +838,12 @@
    * and waiting for a role. */
   var HULL_ASSIGN = {
     courier: 'courier-m',
+    /* ASSIGNED 2026-12-28 (shippod.js): the pod a lost ship of yours
+     * leaves is a ship in the sky, class `escape_pod`. It waited (see
+     * STILL WAITING below) for something that was "what is left when a
+     * ship dies", and this is that. A size letter of its own, so a pod
+     * spec that carries `s` finds this model whatever else is assigned. */
+    escape_pod: 'escape_pod-s',
     trade: 'trader-m',
     shuttle: 'shuttle-s',
     freighter: 'freighter-l',
@@ -957,7 +963,9 @@
    *       heavy hull needs a role before it needs an assignment.
    *   capital-*         unchanged: imported, and waiting.
    *   escape_pod-*      belongs with the debris work, not with a traffic
-   *       class. It is what is LEFT when a ship dies.
+   *       class. It is what is LEFT when a ship dies. ASSIGNED 2026-12-28
+   *       (HULL_ASSIGN.escape_pod): the pod of a ship of yours that was
+   *       lost. Still no traffic class flies it.
    *
    * ALL OF THIS IS DATA. Every assignment above is one Render.assignHull
    * call to undo, at runtime, and nothing else in the game needs to know —
@@ -978,7 +986,12 @@
    * STILL WAITING: 'escape_pod-*'. It is not a ship anybody flies anywhere
    * — it is what is LEFT when a ship dies, so it belongs with the debris
    * work rather than with a traffic class, and assigning it to something
-   * that flies a timetable would be worse than leaving it unused. */
+   * that flies a timetable would be worse than leaving it unused.
+   *
+   * NO LONGER WAITING (2026-12-28). A ship of yours that is destroyed
+   * leaves one pod with her people in it (shippod.js), and that pod is
+   * drawn with this hull. The reasoning above held: nothing flies it on a
+   * timetable; it is what is left. */
 
   var LIB_CACHE = {}, BARE_CACHE = {};
   /* A library hull as NPCs and the showroom see it: the bare hull with a

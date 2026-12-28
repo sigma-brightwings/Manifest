@@ -265,6 +265,42 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     G.hitBy = null; G.ship.hullId = hull0;
   }
 })();
+/* THE POD OF A LOST SHIP, ON THE COMMS PAGE (2026-12-28, Follow me stage
+ * 2). Its channel says who is aboard and when the tender is due, or that
+ * none will come and why, on the line under its name, which was one
+ * unwrapped line and is now wrapped (screens.js). The longest it can say
+ * is the no-tender wording, so the pod here is cast with every port dark.
+ * You are flying, from the section above. Each page first checks the
+ * whole wording was drawn, since this test passes on clipped text. */
+(function () {
+  var Pod = global.ShipPod, Vv = global.V, s = G.ship;
+  var rec = WT.park('talon', 'Indomitable of Orysh', [global.Crew.make('Pod Pilot', 'pilot', 3), global.Crew.make('Pod Gunner', 'gunner', 3)], wKes.port);
+  rec.id += '|pod-page'; rec.passengers = 11;
+  var dark0 = (G.sys.ports || []).map(function (p) { return p.dark; });
+  (G.sys.ports || []).forEach(function (p) { p.dark = true; });
+  var pod = Pod.cast(G, G.sys, rec, { pos: Vv.addScaled(s.pos, s.fwd, 1.5), vel: Vv.clone(s.vel) }, null, G.t, { say: function () {} });
+  (G.sys.ports || []).forEach(function (p, k) { p.dark = dark0[k]; });
+  var full = pod && Pod.rowWords(pod, G.t);
+  ok('(a pod with nobody coming for it)', full === '13 aboard  \u00b7  no tender: no port in this system', full);
+  try {
+    [[1280, 720], [760, 640]].forEach(function (d) {
+      size(d[0], d[1]); G.panel = 0; H.frame(16); H.key('F4'); H.frame(16);
+      var list = Sc.commsContacts(), at = -1;
+      list.forEach(function (c, k) { if (c.obj && c.obj.spec && c.obj.spec.pod) at = k; });
+      G.commsSel = at; H.frame(16);
+      var all = (H.texts || []).join(' ').replace(/\s+/g, ' ');
+      ok(d.join('x') + ': the pod is on the comms list and its channel is open', at >= 0 && /CHANNEL \u2014 Indomitable of Orysh pod/.test(all));
+      ok(d.join('x') + ': who is aboard and why no tender, drawn in full', all.indexOf(full.replace(/\s+/g, ' ')) >= 0,
+         (H.texts || []).filter(function (t) { return /aboard|tender/.test(t); }).join(' / '));
+      ok(d.join('x') + ': none of it cut with an ellipsis', !(H.texts || []).some(function (t) { return /(aboard|tender|system).*\u2026$/.test(t) && /Escape pod|no tender/.test(t); }));
+      ok(d.join('x') + ': its one row is to raise it, not to rob it', (H.texts || []).some(function (t) { return /Raise the pod/.test(t); }) &&
+         !(H.texts || []).some(function (t) { return /cargo|board her|stand to/i.test(t) && !/aboard/.test(t); }));
+      page(d.join('x') + ' comms, the pod of a lost ship');
+    });
+  } finally {
+    Pod.remove(G, pod); global.Fleet.remove(G, rec.id); G.panel = 0;
+  }
+})();
 console.log('  (' + pages + ' pages, ' + drawn + ' pieces of text)');
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

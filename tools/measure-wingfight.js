@@ -13,6 +13,9 @@
  *                                              it costs (about 25 minutes;
  *                                              `clear a` prints only the
  *                                              reaches, at once)
+ *     node tools/measure-wingfight.js pod      a pod's hull points: each
+ *                                              NPC gun's hit, and how
+ *                                              many hits each hull takes
  *
  * It boots the real game (test/headless-boot.js) so the guns are the real
  * equipment table and the attacker's figure is the real target panel's.
@@ -258,7 +261,35 @@ function clear() {
   console.log(cannot.length ? '\n    CANNOT REJOIN within ' + LIMIT_S + ' s: ' + cannot.join(', ') : '\n    every hull rejoins from every distance');
 }
 
+/* ---- pod: how many hull points a lost ship's pod has ---------------------
+ * The design asks for "a few hull points". What decides the figure: the
+ * smallest multiple of 5 the heaviest single NPC shot does not destroy
+ * outright, so the first hit is a warning and there is one more cooldown
+ * to act in. Down the side each gun table an NPC fires; across the top
+ * hull points of 10 to 60; each cell the hits that gun needs. The row
+ * that decides is the heaviest gun's, and the column is the first in
+ * which it reads 2. A pod has no shield, so a hit is the gun's damage
+ * whole. */
+function pod() {
+  var guns = [['TRADER_GUN', Combat.TRADER_GUN], ['NPC_GUN', Combat.NPC_GUN], ['POLICE_GUN', Combat.POLICE_GUN],
+              ['SYNDICATE_GUN', Combat.SYNDICATE_GUN], ['NPC_DRIVER', Combat.NPC_DRIVER]];
+  var cols = []; for (var h = 10; h <= 60; h += 5) cols.push(h);
+  console.log('(pod) hits each NPC gun needs to destroy a pod of N hull points (no shield)\n');
+  console.log('    ' + pad('gun', 15) + lpad('dmg', 5) + lpad('cool s', 8) + '  ' + cols.map(function (c) { return lpad(c, 4); }).join(''));
+  var heavy = 0, heavyName = '', heavyCool = 0;
+  guns.forEach(function (g) {
+    if (g[1].dmg > heavy) { heavy = g[1].dmg; heavyName = g[0]; heavyCool = g[1].cooldown; }
+    console.log('    ' + pad(g[0], 15) + lpad(g[1].dmg, 5) + lpad(g[1].cooldown, 8) + '  ' +
+                cols.map(function (c) { return lpad(Math.ceil(c / g[1].dmg), 4); }).join(''));
+  });
+  var pick = (Math.floor(heavy / 5) + 1) * 5;
+  console.log('\n    heaviest single shot: ' + heavyName + ', ' + heavy + ' points, every ' + heavyCool + ' s');
+  console.log('    smallest multiple of 5 it does not destroy outright: ' + pick);
+  console.log('    Combat.NPC_HULL.escape_pod is ' + Combat.NPC_HULL.escape_pod + (Combat.NPC_HULL.escape_pod === pick ? '  (agrees)' : '  (DOES NOT AGREE)'));
+}
+
 if (which === 'arms') arms();
 else if (which === 'clear') clear();
-else { console.log('unknown mode "' + which + '": arms, clear'); process.exit(1); }
+else if (which === 'pod') pod();
+else { console.log('unknown mode "' + which + '": arms, clear, pod'); process.exit(1); }
 process.exit(0);

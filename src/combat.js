@@ -3146,7 +3146,29 @@
      * Missing from this table until 2026-12-16, which nobody saw because
      * no patrol was reading the table at all (see npcClass): a capital of
      * the line fell to the 50 every unknown hull gets, a shuttle's worth. */
-    capital: 1500
+    capital: 1500,
+    /* THE POD A LOST SHIP OF YOURS LEAVES (shippod.js, 2026-12-28). The
+     * design asks for "a few hull points". What decides the figure: the
+     * smallest multiple of 5 that the heaviest single NPC shot does not
+     * destroy outright, so the first hit is a warning and there is one
+     * more cooldown to act in. Measured 2026-12-28 with
+     * `node tools/measure-wingfight.js pod`, which reads the gun tables
+     * below and prints the hits each needs (a pod has no shield, so a hit
+     * is the gun's damage whole):
+     *
+     *   gun            dmg  cool s   10  15  20  25  30  35  40  45  50
+     *   TRADER_GUN       2    2.2     5   8  10  13  15  18  20  23  25
+     *   NPC_GUN          5    1.1     2   3   4   5   6   7   8   9  10
+     *   POLICE_GUN       9    0.9     2   2   3   3   4   4   5   5   6
+     *   SYNDICATE_GUN   11    0.85    1   2   2   3   3   4   4   5   5
+     *   NPC_DRIVER      26    1.8     1   1   1   1   2   2   2   2   2
+     *
+     * The heaviest is the naval mass driver at 26, and 30 is the first
+     * column in which its row reads 2. test/shippod.test.js pins the rule
+     * against the tables, not this literal, so a heavier gun added later
+     * fails there. Until 2026-12-28 nothing flew as an escape pod and it
+     * had no row here (it would have had the 50 of an unknown hull). */
+    escape_pod: 30
   };
   /* `heat` is spent as `heat * cooldown` per shot, the same arithmetic
      `fireGroup` uses on the player's guns — so a hostile holding down its
@@ -3263,7 +3285,9 @@
   /* A rescue tender is unarmed for the same reason an ambulance is: what
    * protects it is that shooting one is unthinkable and expensive, not
    * that it can shoot back. See BOUNTY.killTender. */
-  var UNARMED_CLASSES = { shuttle: true, tender: true };
+  /* And an escape pod (2026-12-28, shippod.js): the pod of a ship of yours
+   * that was lost is a ship in the patrols, and it has no gun. */
+  var UNARMED_CLASSES = { shuttle: true, tender: true, escape_pod: true };
 
   /* WHICH TABLE ROW A SHIP IS (2026-12-16). Every per-class table in this
    * file - NPC_HULL, NPC_SHIELD, NPC_SHED, UNARMED_CLASSES, NEVER_DISABLED -
@@ -5257,8 +5281,15 @@
      * (aggression.js onNpcHit turns her to chase the one who fired; at no
      * hull, killNpc leaves a wreck and loot of a ship that is still a
      * record in your fleet). How she is hit, fights and is lost is stage
-     * 2, with Astra's rulings on it: the crew's pod, and who is to blame. */
-    if (spec && spec.follower) return 0;
+     * 2, with Astra's rulings on it: the crew's pod, and who is to blame.
+     *
+     * AND YOUR OWN SHOT DOES NOTHING TO A POD OF YOURS (2026-12-28,
+     * shippod.js). The pod a lost ship of yours leaves is a ship in the
+     * patrols too, with your people in it. A shot with no `by` is yours
+     * and passes it by; one from another ship reaches damageNpcBy, which
+     * hands it to the pod's own answer. A follower is still shielded from
+     * every shot, as above, until the task that lets her be hit. */
+    if (spec && (spec.follower || (spec.pod && !by))) return 0;
     if (by) return damageNpcBy(sys, G, spec, dmg, t, hooks, delivery, from, by);
     npcHull(spec);
     npcShield(spec);
@@ -5367,6 +5398,19 @@
     spec.lastHitBy = by;
     spec.shieldIdleAt = t + MODULES.shield.regenDelay;
     markImpact(spec, from, split, t);
+    /* A POD IS NOT A SHIP THAT ANSWERS (2026-12-28, shippod.js). The hit
+     * is taken and marked as any hit is (above), and that is all of it
+     * that is a ship's: no heat, nobody to turn on whoever fired
+     * (aggression.js onNpcHit would give it a target and a mode), no
+     * drive to lose, no surrender, and no killNpc, so no wreck and no
+     * loot of something with your people in it. What a hit means to a pod
+     * is the pod's own business. This went in with the guard in
+     * damageNpc, so there is no build in which another ship's stray shot
+     * runs a ship's answers on a pod. */
+    if (spec.pod) {
+      if (global.ShipPod && global.ShipPod.onHit) global.ShipPod.onHit(sys, G, spec, by, t, hooks);
+      return;
+    }
     var share = THERMAL_SHARE[(delivery && delivery.variety) || ''];
     if (share === undefined) share = THERMAL_DEFAULT;
     if (split.hull > 0 && share > 0) addNpcHeat(spec, split.hull * share * THERMAL_GAIN, by.id || null);
@@ -6525,8 +6569,13 @@
        * list like any other, and far from everything she was the ONLY
        * candidate: dumping 5 AU out read "ILLEGAL DUMPING reported by
        * Kestrel", and a crime offered to buy your own ship's silence. Kind
-       * 'fleet' is hers and that of a ship of yours flying a port order. */
-      if (s.kind === 'fleet') continue;
+       * 'fleet' is hers and that of a ship of yours flying a port order.
+       * And the pod of a ship of yours that was lost (2026-12-28,
+       * shippod.js, kind 'pod'): it too is in this list, and it too would
+       * be the only candidate out where ships are lost, your crimes
+       * "reported by Kestrel pod". Your own people in a boat do not turn
+       * you in. */
+      if (s.kind === 'fleet' || s.kind === 'pod') continue;
       if (V.dist(s.pos, scene) < WITNESS_RANGE) return s;
     }
     for (var j = 0; j < sys.bodies.length; j++) {
@@ -8533,8 +8582,9 @@
       var s = ships[i];
       if (s.route && s.route.suppressed) continue;
       /* A ship on your own wing is not something your guns stop at: the
-       * shot goes by her to what it was aimed at (wing.js, 2026-12-23). */
-      if (s.spec && s.spec.follower) continue;
+       * shot goes by her to what it was aimed at (wing.js, 2026-12-23).
+       * Nor is the pod of a ship of yours (shippod.js, 2026-12-28). */
+      if (s.spec && (s.spec.follower || s.spec.pod)) continue;
       var d = V.dist(s.pos, G.ship.pos);
       if (d < range) out.push({ state: s, range: d });
     }
@@ -9275,8 +9325,10 @@
         }
       }
     }
-    /* A ship on your own wing is not a lock (wing.js, 2026-12-23). */
-    if (target && target.follower) {
+    /* A ship on your own wing is not a lock (wing.js, 2026-12-23). Nor is
+     * the pod of a ship of yours (shippod.js, 2026-12-28): the line reads
+     * "The Kestrel pod is one of yours". */
+    if (target && (target.follower || target.pod)) {
       if (hooks && hooks.say) hooks.say('The ' + target.name + ' is one of yours - no launch', 3);
       return;
     }
@@ -9708,8 +9760,9 @@
     if (ms.target && ms.target.live && !ms.target.dead) cands.push(ms.target);
     (sys.patrols || []).forEach(function (sp) {
       /* Not a ship on your own wing (wing.js): "does not know whose side
-       * anyone is on" was written when nobody was on yours. */
-      if (sp && !sp.dead && sp.live && sp !== ms.target && !sp.follower) cands.push(sp);
+       * anyone is on" was written when nobody was on yours. Nor the pod
+       * of a ship of yours (shippod.js, 2026-12-28). */
+      if (sp && !sp.dead && sp.live && sp !== ms.target && !sp.follower && !sp.pod) cands.push(sp);
     });
     var left = dt, guard = 0;
     while (left > 1e-9 && guard++ < 200) {

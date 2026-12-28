@@ -258,7 +258,10 @@
    * somebody picked up out of a suit would have forgotten what you agreed
    * to pay. `out` is where they are, not who they are, so it stays behind. */
   var PERSON = ['id', 'name', 'role', 'rating', 'title', 'years', 'age', 'born', 'home', 'why', 'wage', 'wageMul',
-                'knack', 'partner', 'friendOf', 'from'];
+                'knack', 'partner', 'friendOf', 'from',
+                /* When and where they signed on with you (sign, 2026-12-28):
+                 * a person's, so a copy keeps it through a pod and a hall. */
+                'signedT', 'signedAt'];
   function carry(p) {
     var out = {};
     PERSON.forEach(function (k) { if (p[k] !== undefined) out[k] = p[k]; });
@@ -328,8 +331,25 @@
       }
       return p;
     }
+    /* PEOPLE A TENDER LANDED HERE (shippod.js, 2026-12-28, Follow me
+     * stage 2). The crew of a ship of yours that was lost, brought in from
+     * her pod, are at this port looking for a berth, and they head the
+     * list: the people themselves, at the wage they had, not a roll of the
+     * hall. They do not count against the hall's own number. This takes
+     * no G, as it never has: the list is read from the running game, as
+     * `handsTaken` is above, and matched on the star as well as the port
+     * because a port's id is numbered inside its system (hallKey). Their
+     * `handsTaken` mark stays set all the while, so the hall never also
+     * offers the generated person they were hired as. */
+    var ashore = (Gm && Array.isArray(Gm.ashore)) ? Gm.ashore : [], hereId = Gm && Gm.here ? Gm.here.id : null;
+    for (var ai = 0; ai < ashore.length; ai++) {
+      var ap = ashore[ai];
+      if (ap && ap.person && ap.port === port.id && ap.star === hereId) out.push(ap.person);
+    }
+    var landedN = out.length;
+    want += landedN;
     for (var j = 0; j < all.length && out.length < want; j++) out.push(person(all[j]));
-    if (head && !out.some(function (p) { return p.role === 'engineer'; })) {
+    if (head && out.length > landedN && !out.some(function (p) { return p.role === 'engineer'; })) {
       for (; j < all.length; j++) {
         var e = person(all[j]);
         if (e.role === 'engineer') { out[out.length - 1] = e; break; }
@@ -341,10 +361,26 @@
   /* SIGNED IS SIGNED (2026-12-16). The hall's people go on existing, so one
    * of yours has to be kept out of it: while they are yours, and for good if
    * they never come back. Paid off, they go back to looking for work. */
-  function sign(G, p) {
+  /* WHEN AND WHERE (2026-12-28, Follow me stage 2). `where` is the port's
+   * name, passed by the two desks that sign a hand (screens.js, dialogue.js),
+   * and with the clock it is kept on the person: the roll of the lost says
+   * how long somebody had been with you, and that cannot be worked out
+   * afterwards. A hand signed before this has neither and says so
+   * (servedWords). And somebody a tender landed (G.ashore, shippod.js) who
+   * signs again is off that port's list. */
+  function sign(G, p, where) {
     (G.ship.crew = aboard(G.ship).slice()).push(p);
     (G.handsTaken = G.handsTaken || {})[p.id] = 1;
+    p.signedT = G.t || 0;
+    if (where) p.signedAt = String(where); else delete p.signedAt;
+    if (Array.isArray(G.ashore)) G.ashore = G.ashore.filter(function (a) { return !(a && a.person && a.person.id === p.id); });
     return p;
+  }
+  /* How long they have been with you, in words for the roll and the log. */
+  function servedWords(p, t) {
+    if (!p || typeof p.signedT !== 'number') return 'aboard since before the ledger was kept';
+    var days = Math.max(0, Math.floor(((t || 0) - p.signedT) / DAY));
+    return days + (days === 1 ? ' day' : ' days') + ' aboard' + (p.signedAt ? ', signed on at ' + p.signedAt : '');
   }
   /* A crew that leaves together - unpaid, or with a ship sold from under
    * them - goes back to looking for work like anybody else. */
@@ -704,6 +740,7 @@
     signingFee: signingFee, dailyWage: dailyWage, usualWage: usualWage,
     MIX: MIX, mixFor: mixFor, carry: carry, sign: sign, payOff: payOff, released: released, lately: lately, census: census, chairs: chairs,
     WAGE_DAY: WAGE_DAY, payrollDue: payrollDue,
+    servedWords: servedWords,
     needsCrew: needsCrew, crewNeeded: crewNeeded, aboard: aboard, present: present, best: best,
     turretCrewing: turretCrewing, canBeOrdered: canBeOrdered,
     KNACKS: KNACKS, GUNNERY_MAX: GUNNERY_MAX, knackOf: knackOf, gunnery: gunnery,
