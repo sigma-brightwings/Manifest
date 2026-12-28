@@ -11482,6 +11482,34 @@
     return G.systemCache[star.id];
   }
 
+  /* A SURVEYED STAR AFTER A LOAD (2026-12-28). The SURVEYED panel read
+   * `G.systemCache[star.id]` raw, taking a visited star to be a cached
+   * one. A visit does cache it, but the cache is not in the save: a load
+   * is newGame, which empties it, then Save.restore, which brings back
+   * G.visited and builds only the system you are in (and newGame's own
+   * home system). So after a load every other visited star was surveyed
+   * with nothing behind it, and the panel threw on `known.bodies`. The
+   * frame loop caught it, so the game went on with that frame's chart cut
+   * off at the panel. Found by wingfightplay.test.js jumping through the
+   * keys after a load; held by chartafterload.test.js.
+   *
+   * Built here through main.js's own systemFor (handed to Fleet, which is
+   * how radio.js reaches it too) and not through previewSystem above: a
+   * visited system is owed what a visit builds - its starId, the sites a
+   * career has been pointed at, the stations you founded and the ports dug
+   * since - and whatever is cached first is what the next real arrival
+   * gets. Nothing the player did is lost by building it late: none of it
+   * came through the load on the system object in the first place, and
+   * what is kept per star on G is put back by systemFor and by the
+   * arrival. previewSystem is the fallback for a caller with no main.js
+   * under it. Only on a miss, so the injections are not run every frame. */
+  function surveyedSystem(star) {
+    var cached = G.systemCache && G.systemCache[star.id];
+    if (cached) return cached;
+    var viaMain = global.Fleet && global.Fleet.systemFor;
+    return viaMain ? viaMain(star) : previewSystem(star);
+  }
+
   /* ---- the star map -----------------------------------------------------
    * A top-down plot of the cluster with height shown as a stem, which is
    * the same idiom the radar uses for the same reason: a flat scatter of a
@@ -12863,7 +12891,9 @@
       ctx.save();
       ctx.font = 'bold 12px ui-monospace, monospace';
       if (G.visited[plan.to.id]) {
-        var known = G.systemCache[plan.to.id];
+        /* not the cache raw: it is empty for this star after a load
+         * (surveyedSystem, 2026-12-28) */
+        var known = surveyedSystem(plan.to);
         ctx.fillStyle = '#7fd6c0';
         ctx.fillText('SURVEYED', dx, sy);
         ctx.restore();

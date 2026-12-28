@@ -459,15 +459,7 @@ function nearHer(a, q) { if (q && q.live && a.live) { a.live.pos = V.addScaled(q
 /* A JUMP, THROUGH THE KEYS: the chart, the star chosen on it, the drive,
  * and every frame of the corridor. `toId` null takes the nearest star
  * the tank reaches. The tank is filled first: fuel is not what this is
- * about.
- *
- * A TRACE IN THIS FILE'S OUTPUT IS NOT OURS (2026-12-28). After the load
- * in F, the chart opened on a star you have been to prints "Cannot read
- * properties of undefined (reading 'bodies')" from screens.js
- * drawStarMap: the chart reads a surveyed star's system out of
- * G.systemCache, and a load empties that cache while keeping the list of
- * stars visited. The frame loop catches it and the jump goes on. It is
- * older than Follow me and is reported, not mended, by this work. */
+ * about. */
 function jump(toId) {
   var s = G.ship; if (s.fuelCap) s.fuel = s.fuelCap;
   H.key('F6'); frames(1);

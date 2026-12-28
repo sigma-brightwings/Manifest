@@ -902,12 +902,6 @@ Each is what was built, the other reading, and what changing it takes.
 30. **Not done in this stage's last task**: the whole test groups were not run (single
     files only), and it was not looked at in a browser. Both are steps 6 and 7 of the plan.
 
-31. **Seen in passing, not part of Follow me, not mended:** after a load, the star chart
-    opened on a star already visited throws in `drawStarMap` (`screens.js`, the SURVEYED
-    panel reads `G.systemCache`, which a load empties while the list of visited stars is
-    kept). The frame loop catches it; that frame's chart is not finished. Older than this
-    work; the play test's jump after its load prints the trace.
-
 The review of 2026-12-28 added these. Items 32 and 33 are the orchestrator's directions
 for the fixes; the rest are calls made while building them.
 
