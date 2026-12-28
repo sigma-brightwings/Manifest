@@ -6200,9 +6200,15 @@
            * The retreat alone leaves the hull sitting exactly on the plate,
            * where the next step begins coplanar with it and the crossing
            * test cannot see the surface it is already touching. A metre of
-           * daylight is what stops that. */
-          var seg = V.sub(ship.pos, from);
-          var segLen = V.len(seg);
+           * daylight is what stops that.
+           *
+           * ALONG THE PATH THE HIT WAS FOUND ON, which is the one she flew
+           * past the station (2026-12-27). It was taken as a share of the
+           * step through space, and in a step the station itself goes 600 m:
+           * a hull drifting into a wall at 5 m/s was set down where the
+           * station had been, up to 610 m off at sixty frames a second and
+           * three kilometres at twelve (test/walltouch.test.js). */
+          var segLen = Math.hypot(b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]) * r;
           var back = segLen > 1e-9
             ? Math.min(1, (WALL_BACKOFF_KM / segLen) + 1e-4) : 0;
           var u = Math.max(0, sweep.t - back);
@@ -6213,7 +6219,9 @@
             V.scale(basis.north, sweep.normal[1])),
             V.scale(basis.up,    sweep.normal[2])));
 
-          ship.pos = V.addScaled(V.addScaled(from, seg, u), nrm, WALL_SKIN_KM);
+          var met = [b0[0] + (b1[0] - b0[0]) * u, b0[1] + (b1[1] - b0[1]) * u, b0[2] + (b1[2] - b0[2]) * u];
+          ship.pos = V.addScaled(V.addScaled(V.addScaled(V.addScaled(basis.entrance.pos, basis.east, met[0] * r),
+                                                         basis.north, met[1] * r), basis.up, met[2] * r), nrm, WALL_SKIN_KM);
 
           var bv2 = bodyVelocity(p, sys, t);
           var rel2 = V.sub(ship.vel, bv2);
@@ -11290,7 +11298,7 @@
     for (var i = 0, acc = 0; i < ROUTED_BOARD_LEG; i++) acc += L[i].dur;
     return acc;
   }
-  function stopArrival(ship, sys, t) {
+  function stopArrival(ship, sys, t, asking) {      // asking: say if it would, and leave her be
     var a = ship && ship.arrival, port = a && sys && sys.byId[a.port];
     if (!port) return null;
     if (a.reverse) return { ok: false, why: 'out' };
@@ -11320,7 +11328,7 @@
       var set = rest && clampState(probe, port, sys, t, rest.pos);
       if (set && set.inside && set.level && set.low <= DECK_TOUCH_KM) return { ok: false, why: 'down' };
     }
-    a.stop = { at: t, el: el, dur: dur };
+    if (!asking) a.stop = { at: t, el: el, dur: dur };
     return { ok: true, wait: dur };
   }
   /* The ride's clock, run down to nothing over `dur`: `at` is moved, so
