@@ -27011,7 +27011,9 @@
              * (Sim moverAt, 2026-11-09). */
             if (Render.setMoverStates) {
               var ap0 = G.arrivalPose;
-              Render.setMoverStates(ap0 && ap0.mover && G.ship && G.ship.arrival && G.ship.arrival.port === b.id ? (ap0.movers || [ap0.mover]) : []);
+              /* In her berth, they are where she got off them (Sim.carsLeft). */
+              var left0 = G.ship && G.ship.docked === b.id && Sim.carsLeft(b, currentBerth());
+              Render.setMoverStates(ap0 && ap0.mover && G.ship && G.ship.arrival && G.ship.arrival.port === b.id ? (ap0.movers || [ap0.mover]) : left0 ? left0.movers : []);
             }
           }
           /* A sea platform's mesh is in kilometres (Render.seaPlatformMesh),
@@ -27391,7 +27393,11 @@
     if (Sim.stationDoorState) {
       var st = Sim.stationDoorState(port, G.sys, G.t, G.ship,
                                     G.ship.cleared && G.ship.cleared[port.id]);
-      if (st) return st;
+      if (st) {
+        var left = G.ship.docked === port.id && Sim.carsLeft(port, berth);
+        if (left && left.car) { var with_ = {}; for (var sk in st) with_[sk] = st[sk]; with_.car = left.car; return with_; }
+        return st;
+      }
     }
     return { open: 0, inner: 0, berth: berth, berthMid: ap && ap.mid };
   }
