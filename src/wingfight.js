@@ -603,12 +603,32 @@
    * This is the fire of a ship that is HOSTILE TO YOU. A ship that is not
    * (the merchantman she hit, who turned on her) reaches her by the route
    * it reaches any ship, aggression.js fire, and with the guard off
-   * those shots land too. */
+   * those shots land too.
+   *
+   * A BEATEN SHIP DOES NOT ANSWER HER (2026-12-28, found by the play
+   * test the same day). A ship with its drive knocked out keeps its guns
+   * and goes on firing (combat.js shootsAtYou asks nothing about its
+   * drive), and a drive knocked out is how most of her fights end: a run
+   * of 5-point hits reaches the drive's failing before the hull's. Her
+   * fight with such a ship is over by rule (`fightable`: never a ship
+   * that is disabled or has struck), so nothing is on the tab, and the
+   * line she breaks off at is asked only of a ship in a fight. As first
+   * built the hulk's `lastHitBy` was still her, so it went on aiming at
+   * her: flown, a whole Talon with a shield knocked out a Syndicate
+   * enforcer's drive in 8.4 s, went back to "following" in her slot, and
+   * was hit three more times and destroyed 5.2 s later without firing,
+   * standing clear or saying a word. So rule 1 above is asked only of a
+   * ship she could still be fighting. A beaten ship's guns are on you,
+   * as they were before this stage, and your fleet's ships are hurt only
+   * in a fight they are in. (The other reading, that she goes on
+   * fighting or standing clear of a hulk whose guns still fire, is the
+   * owner's to choose; it changes whom she engages, not this.) */
   function aimAt(sys, G, sp, gun, t) {
     var P = global.ShipPod, V = global.V;
     if (!sp || !sp.live || !gun || !V) return null;
     var w = sp.lastHitBy;
-    if (w && w.follower && w.live && !w.dead && V.dist(sp.live.pos, w.live.pos) <= gun.range) return w;
+    if (w && w.follower && w.live && !w.dead && !sp.disabled && !sp.surrendered &&
+        V.dist(sp.live.pos, w.live.pos) <= gun.range) return w;
     if (!P || !P.huntedBy) return null;
     var pod = P.huntedBy(sys, G, sp, t);
     if (pod && pod.live && V.dist(sp.live.pos, pod.live.pos) <= gun.range) return pod;

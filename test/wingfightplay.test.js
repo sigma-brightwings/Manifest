@@ -15,6 +15,12 @@
  * mended too (wingfight-scenario.js frames), except in section 4, which
  * is about her being hit.
  *
+ * Sections A to G, after those six, are whole careers flown from the dock
+ * and back to it: a fight she wins, one she stands clear of, her loss and
+ * her people's rescue, their deaths, a tender, a save in the middle, and
+ * a fight left by docking, cruise and a jump. Nothing mends her there.
+ * They have a note of their own where they begin.
+ *
  *     node test/wingfightplay.test.js
  */
 'use strict';
@@ -251,5 +257,516 @@ var runA = run(), runB = run(), parsed = null;
 try { parsed = JSON.parse(runA); } catch (e) { parsed = null; }
 check('two runs of the same fight land the same shots', runA === runB && !!parsed && parsed.shots.length > 10, parsed ? parsed.shots.length + ' shots' : runA.slice(0, 200));
 check('and some of them hit and some missed', !!parsed && parsed.shots.some(function (x) { return x[2] === 1; }) && parsed.shots.some(function (x) { return x[2] === 0; }));
+
+/* ==== A to G: THE WHOLE THING, PLAYED (2026-12-28) ==============================
+ *
+ * Sections 1 to 6 each watch one rule at work. These seven are careers:
+ * a ship is parked at the port, told to follow, and you leave the dock
+ * with her; what happens then happens by the game's own frame, and the
+ * checks read what a player would see (the Fleet tab, her bridge, the
+ * comms log, the journal, the hiring hall) and the book behind it.
+ *
+ * WHAT IS STAGED, as in every section above. A ship that attacks is put
+ * in the sky by hand and held a set distance off each frame; the crossing
+ * to open space and back to the port is a move of you and your wing
+ * together (wingfight-scenario.js deepSpace, offPort), not a flight; your
+ * own hull, systems and air are mended each frame. Hers are NOT: nothing
+ * here mends the ship on your wing (watchShip(null)). Three things a
+ * player does are done the shortest honest way:
+ *   - "a pirate hits you": an NPC's shot at you is rolled with the
+ *     language's own generator (combat.js updateNpcFire, older than this
+ *     stage), so that roll is pinned until the hit lands and put back;
+ *   - "you fire on it": the attacker is dead ahead and your trigger is
+ *     pulled (Combat.fireGun) until your shot is marked on it;
+ *   - "you coast to the pod": you are put 200 m from it at its velocity
+ *     with your hands off the keys, and the game takes them aboard.
+ *
+ * WHERE THE PLAN'S FIRST WORDING WAS NOT TRUE, the check says what is,
+ * and the reason is beside it. In short: a stock ship her guns beat is
+ * left with its drive out and is not destroyed; "rejoins" is said only
+ * of a ship that had stood clear; a hunter is not killed inside the
+ * line-up time by one pulse laser, it is hit, which is what ends its
+ * hunt; and a tender to a pod 5 AU out takes a fortnight, not a day.
+ *
+ * ONE FAULT WAS FOUND BY FLYING THESE, and is told in D. */
+var H = T.H, Fleet = global.Fleet, Pod = global.ShipPod, Save = global.Save, Crew = global.Crew;
+var portId = B.thePort().id, homeId = G.here.id, deaths = 0;
+/* Your own ship destroyed is said in capitals (main.js playerDestroyed).
+ * The log is read for it each time it is about to be emptied. */
+function tally() { (G.msgLog || []).forEach(function (l) { if (/SHIP DESTROYED|LETHAL DOSE/.test(String(l.text))) deaths++; }); }
+function forget() { tally(); T.forget(); }
+function log() { return (G.msgLog || []).map(function (l) { return String(l.text); }).join(' / '); }
+function quiet() { G.wanted = {}; G.pendingReport = null; }
+function stood(rec) { var q = Wing.specOf(G.sys, rec); return q && q.live ? Wing.outOfPlaceKm(G, q) : Infinity; }
+function names(rec) { return (rec.crew || []).map(function (p) { return p.name; }); }
+/* A Talon parked at the port you started from, a pilot and a marksman
+ * gunner aboard, one pulse laser and a shield generator unless told
+ * otherwise. Each career's ship has an id of its own (TEST SHIPS NEED
+ * THEIR OWN IDS, wingfight-scenario.js). */
+function newKestrel(tag, fit) {
+  var g5 = T.person('gunner', 5); g5.knack = 'marksman';
+  var r = T.park('talon', 'Kestrel', [T.person('pilot', 3), g5], portId);
+  r.id += '|Kestrel|' + tag;
+  r.fit = fit || { hardpoint0: 'phpulse', internal0: 'shield' };
+  return r;
+}
+function hostile(id, kind, faction, name, km) {
+  var a = ship(id, kind, faction, name, km);
+  a.hostileToPlayer = true; a.mode = 'attack';
+  return a;
+}
+function hitsYou(a, km) {
+  var rnd = Math.random; Math.random = function () { return 0; };
+  try { for (var n = 0; n < 400 && !(G.hitBy && G.hitBy.id === a.id); n++) frames(1, 50, { hold: [a, km] }); }
+  finally { Math.random = rnd; }
+  return !!G.hitBy && G.hitBy.id === a.id;
+}
+function youHit(a, km) {
+  var was = a.firedOnByYou;
+  for (var n = 0; n < 200 && a.firedOnByYou === was && !a.dead; n++) {
+    frames(1, 50, { hold: [a, km] });
+    if (a.live) { a.live.pos = V.addScaled(G.ship.pos, G.ship.fwd, km); a.live.vel = V.clone(G.ship.vel); }
+    Combat.fireGun(G.sys, G, G.t, QUIET);
+  }
+  return a.firedOnByYou !== was;
+}
+/* The F5 Fleet tab as drawn, and the panel put away again. */
+function fleetWords() { T.fleetTab(); var t = (H.texts || []).slice(); G.panel = 0; return t; }
+function noFightOn(tab) { return !/fighting|standing clear|holding fire/.test(tab.join(' | ')); }
+/* WHETHER A KILLER TURNS ON A POD IS A SEEDED DRAW on the pod and the
+ * killer's id (shippod.js turnsOn; the draw itself is pinned in
+ * shippod.test.js). A career about a hunted pod needs a killer the draw
+ * says yes to, so its id is the first of a run that does. */
+function turner(prefix, rec, like) {
+  for (var i = 0; i < 200; i++) {
+    if (Pod.turnsOn(G.sys, 'pod|' + rec.id, { id: prefix + i, kind: like.kind, faction: like.faction, hunter: like.hunter, onSight: like.onSight })) return prefix + i;
+  }
+  return null;
+}
+function hunterFor(prefix, rec, name) {
+  var a = hostile(turner(prefix, rec, { kind: 'navy', faction: lawFaction, hunter: true, onSight: true }), 'navy', lawFaction, name, 6);
+  a.hunter = true; a.onSight = true;
+  return a;
+}
+function untilLost(rec, a, km, sec) {
+  var id = rec.id;
+  for (var n = 0; n < sec * 20 && Fleet.byId(G, id); n++) frames(1, 50, { hold: [a, km] });
+  return !Fleet.byId(G, id);
+}
+function podOf(id) { return (G.pods || []).filter(function (q) { return q.id === 'pod|' + id; })[0] || null; }
+function alongside(pod, km) {
+  var st = Pod.state(pod, G.sys, G.t), s = G.ship;
+  s.pos = V.addScaled(st.pos, s.right, km); s.vel = V.clone(st.vel); G.keys = {};
+}
+/* An attacker kept 6 km from HER, for when you are somewhere else. */
+function nearHer(a, q) { if (q && q.live && a.live) { a.live.pos = V.addScaled(q.live.pos, G.ship.fwd, 6); a.live.vel = V.clone(q.live.vel); } }
+/* A JUMP, THROUGH THE KEYS: the chart, the star chosen on it, the drive,
+ * and every frame of the corridor. `toId` null takes the nearest star
+ * the tank reaches. The tank is filled first: fuel is not what this is
+ * about.
+ *
+ * A TRACE IN THIS FILE'S OUTPUT IS NOT OURS (2026-12-28). After the load
+ * in F, the chart opened on a star you have been to prints "Cannot read
+ * properties of undefined (reading 'bodies')" from screens.js
+ * drawStarMap: the chart reads a surveyed star's system out of
+ * G.systemCache, and a load empties that cache while keeping the list of
+ * stars visited. The frame loop catches it and the jump goes on. It is
+ * older than Follow me and is reported, not mended, by this work. */
+function jump(toId) {
+  var s = G.ship; if (s.fuelCap) s.fuel = s.fuelCap;
+  H.key('F6'); frames(1);
+  var list = (G.starMap && G.starMap.list) || [], at = -1;
+  for (var i = 0; i < list.length; i++) if (toId ? list[i].to.id === toId : list[i].possible) { at = i; break; }
+  if (at < 0) return null;
+  G.starMap.sel = at;
+  var to = list[at].to;
+  H.key('F8'); frames(1); H.key('Enter'); frames(2);
+  var started = !!G.hyper;
+  for (var n = 0; n < 6000 && G.hyper; n++) frames(1, 16);
+  frames(10);
+  B.flying();
+  return { to: to, started: started, arrived: !G.hyper && G.here.id === to.id };
+}
+/* A LOAD, AS THE GAME LOADS (main.js loadSlot and boot): the world is
+ * built again from the save's seed, which is also what empties
+ * everything a career carries that is not saved (Save.blank), and the
+ * snapshot goes into the rebuilt world. Save.restore on its own, over
+ * the running game, is not a load: it would keep the sky and the marks
+ * of the session it was called in. */
+function load(wire) {
+  tally();
+  G.newGame(wire.seed);
+  Save.restore(G, wire, { enterSystem: G.enterSystem });
+  G.title = null; G.menu = null; G.panel = 0; G.paused = false; G.tutorial = null;
+  B.flying(); frames(3);
+}
+/* The first Kestrel was left 5 AU out when you docked in section 5. She
+ * is told to hold and goes out of the fleet: each career below flies a
+ * ship of its own, and nothing mends her. */
+Wing.hold(G, kes, G.sys, G.t); Fleet.remove(G, kes.id); frames(2);
+B.watchShip(null);
+check('(you are at the dock, with no ship on your wing)', G.ship.docked === portId && Wing.followers(G).length === 0);
+
+/* ---- A. a pirate attacks you; she fights ---------------------------------------
+ *
+ * THE PLAN'S "IT DIES" IS TWO PIRATES HERE. A stock pirate has 80 points
+ * of hull and her hits are 6.25: its drive fails at two thirds of a hull
+ * in damage (combat.js DRIVE_FAIL) before the hull is gone, so a stock
+ * ship she beats is left dead in space, not destroyed (section 3 above).
+ * So the Scrag is a pirate on its last five points, which one hit of
+ * hers ends, and that is the kill; and the Cutpurse after it is stock,
+ * and is beaten the way most of her fights end. The Cutpurse is also
+ * what hurts her, so there is something for the berth to keep.
+ *
+ * While the tab and her bridge are read the Scrag is held 23 km off,
+ * past her gun's 22: she is fighting it and cannot yet finish it. */
+console.log('\nA. a pirate attacks you; she fights; it dies');
+var A = newKestrel('A'), fA = Wing.follow(G, A, G.sys, G.t);
+check('(she is told to follow at the dock)', fA.ok === true, fA.why);
+forget(); B.launch(A);
+var spA = Wing.specOf(G.sys, A);
+check('she lifts with you, in her slot, saying nothing of a fight', !!spA && !!spA.live && A.follow.live === true && stood(A) < 0.1 && !A.follow.fight &&
+      !T.said(/fighting|stands clear|holds fire/), stood(A));
+var whole = spA ? spA.hullHp + spA.shieldHp : 0;
+check('(she is whole, with her shield up)', !!spA && spA.hullHp === spA.hullMax && spA.shieldHp === Wing.shieldCap(A) && spA.shieldHp > 0, whole);
+var scrag = hostile('a-pir', 'pirate', 'outlaw', 'Scrag', 6);
+scrag.hullMax = scrag.hullHp = 5; scrag.shieldHp = 0; scrag.shieldMax = 0;
+var hitA = hitsYou(scrag, 6);
+frames(2, 50, { hold: [scrag, 23] });
+check('the pirate hits you and she is fighting it', hitA && !!A.follow.fight && A.follow.fight.state === 'fighting' && /Scrag/.test(A.follow.fight.vs),
+      JSON.stringify(A.follow.fight));
+var tabA = fleetWords();
+check('the Fleet tab says so', tabA.some(function (x) { return /^fighting the Scrag/.test(x.trim()); }));
+frames(1, 50, { hold: [scrag, 23] });
+H.key('F4'); frames(2, 16, { hold: [scrag, 23] });
+var ccA = global.Screens.commsContacts();
+G.commsSel = ccA.indexOf(ccA.filter(function (c) { return c.obj && c.obj.spec === spA; })[0]);
+frames(2, 16, { hold: [scrag, 23] });
+var raise = (G.hotspots || []).filter(function (h) { return h.hint === 'Raise the bridge'; })[0];
+forget(); if (raise) raise.fn();
+check('F4, raising her bridge, says so', !!raise && T.said(/fighting the Scrag/), log());
+B.flying(); frames(1, 50, { hold: [scrag, 23] });
+check('(out of her gun\'s reach, the Scrag is not yet touched)', !scrag.dead && scrag.hullHp === 5);
+var killsA = kills().length, na;
+forget();
+for (na = 0; na < 400 && !scrag.dead; na++) frames(1, 50, { hold: [scrag, 6] });
+check('a pirate on its last five points is destroyed, and it is her kill, in your journal', scrag.dead === true && !!scrag.killedBy && scrag.killedBy.follower === true &&
+      kills().length === killsA + 1 && /^Kestrel destroyed the pirate Scrag$/.test(kills()[kills().length - 1].text) && T.said(/Kestrel destroyed the Scrag/),
+      (na / 20).toFixed(2) + ' s');
+fresh(); frames(3);
+/* The plan's "she rejoins". A ship that fought never left her slot, and
+ * "rejoins" is said only of one that had stood clear (B, below). */
+check('the fight over, she is in her slot with no fight; she never left it, so nothing says she rejoins',
+      !A.follow.fight && stood(A) < 0.1 && !T.said(/rejoins/), stood(A));
+var cut = hostile('a-cut', 'pirate', 'outlaw', 'Cutpurse', 6);
+var hitA2 = hitsYou(cut, 6);
+forget();
+for (na = 0; na < 800 && !cut.dead && !cut.disabled; na++) frames(1, 50, { hold: [cut, 6] });
+check('a stock pirate is beaten and not destroyed: she knocks out its drive, in her name', hitA2 && !cut.dead && cut.disabled === 'drive' &&
+      T.said(/^Kestrel has knocked out the Cutpurse's drive/) && kills().length === killsA + 1, (na / 20).toFixed(2) + ' s');
+check('and it shot back while she fought it: she comes out of that fight hurt', spA.hullHp + spA.shieldHp < whole && !spA.dead,
+      spA.hullHp + ' hull, ' + spA.shieldHp + ' shield');
+frames(2, 50, { hold: [cut, 6] });
+check('its drive out, it is no fight of hers', !A.follow.fight);
+fresh();
+B.dock();
+check('you dock: she berths with her hull and shield as the fight left them', !!G.ship.docked && !Wing.specOf(G.sys, A) && A.port === portId && !!A.follow && !A.follow.live &&
+      A.hullHp === spA.hullHp && A.shieldHp === spA.shieldHp && A.hullHp + A.shieldHp < whole, A.hullHp + ' hull, ' + A.shieldHp + ' shield');
+
+/* ---- B. passengers aboard her ---------------------------------------------------- */
+console.log('\nB. passengers aboard her');
+A.passengers = 2;
+forget(); B.launch(A);
+var scragB = hostile('b-pir', 'pirate', 'outlaw', 'Scrag', 6), shotsB = A.shots || 0, hpB = A.hullHp + A.shieldHp;
+var hitB = hitsYou(scragB, 6);
+seconds(10, { hold: [scragB, 6] });
+check('she stands clear of the same fight and never fires', hitB && !!A.follow.fight && A.follow.fight.state === 'clear' &&
+      A.follow.fight.why === '2 passengers aboard' && (A.shots || 0) === shotsB && shotsB > 0, JSON.stringify(A.follow.fight));
+check('and the Fleet tab says why', fleetWords().some(function (x) { return /^standing clear: 2 passengers aboard/.test(x.trim()); }));
+check('a ship that has not fired is not fired on', A.hullHp + A.shieldHp >= hpB && !scragB.lastHitBy);
+fresh(); forget(); seconds(90);
+check('the pirate gone, she rejoins, and says so: she had stood clear', !A.follow.fight && stood(A) < 0.2 && T.said(/Kestrel rejoins/), stood(A));
+B.dock(); A.passengers = 0;
+check('(her passengers landed, she is on her clamp again)', !Wing.specOf(G.sys, A) && A.port === portId);
+
+/* ---- C. she is lost to a hunter, and you reach the pod ---------------------------
+ *
+ * The hunter is the navy's: the law, so she holds fire until you have
+ * fired on it (your one shot, below), and one who came to kill, so it
+ * may turn on her pod. You then do nothing while it hits her.
+ *
+ * THE PLAN HAD YOU KILL THE HUNTER INSIDE THE LINE-UP TIME. One pulse
+ * laser does not kill a warship in ten seconds, and would knock its
+ * drive out before its hull went, as hers does. What a player can do in
+ * that time, and what the time was measured for (shippod.js LINEUP_S,
+ * script B), is hit it: that draws its fire and ends its hunt. */
+console.log('\nC. she is lost to a hunter, and you reach the pod');
+A.hullHp = Combat.HULLS.talon.hullMax; A.shieldHp = Wing.shieldCap(A);        // mended at the yard
+forget(); B.launch(A);
+var idC = A.id, crewC = names(A), crew0 = (G.ship.crew || []).length, lost0 = (G.lost || []).length, pods0 = (G.pods || []).length;
+var wake = hunterFor('c-hun', A, 'Black Wake');
+var hitC = hitsYou(wake, 6);
+frames(2, 50, { hold: [wake, 6] });
+check('the hunter hits you: it is the law, and she holds fire', hitC && !!A.follow.fight && A.follow.fight.state === 'holding', JSON.stringify(A.follow.fight));
+var firedC = youHit(wake, 6);
+wake.distressAt = null; quiet();
+var tC = G.t, lostC = untilLost(A, wake, 6, 120);
+check('you fire on it, she fights it, and with nobody helping her she is lost', firedC && lostC && T.said(/Kestrel: fighting the Black Wake/) &&
+      T.said(/Kestrel stands clear: hull at \d+ %/) && T.said(/Kestrel is lost, destroyed by the Black Wake/), (G.t - tC).toFixed(1) + ' s after your shot');
+frames(1, 50, { hold: [wake, 6] });
+var podC = podOf(idC);
+check('the ship is gone and the pod is in the sky', !Fleet.byId(G, idC) && !G.sys.patrols.some(function (o) { return o.follower; }) &&
+      G.pods.length === pods0 + 1 && !!podC && !!Pod.specOf(G.sys, podC));
+check('its call named her people', crewC.length === 2 && crewC.every(function (n) { return T.said(new RegExp("Kestrel's pod is away: .*" + n)); }), crewC.join(', '));
+check('(the hunter has turned on the pod, and may fire in ' + Pod.LINEUP_S + ' s)', !!podC && podC.hunter === wake.id && podC.fireAt === podC.t0 + Pod.LINEUP_S);
+forget();
+var savedC = youHit(wake, 6), atC = podC ? G.t - podC.t0 : NaN;
+frames(2, 50, { hold: [wake, 6] });
+check('you hit the hunter inside the line-up time: it breaks off from the pod, and that is said', savedC && atC < Pod.LINEUP_S && !!podC && podC.hunter === null &&
+      podC.hullHp === Combat.NPC_HULL.escape_pod && T.said(/The Black Wake breaks off from Kestrel's pod/), atC.toFixed(2) + ' s after the loss');
+wake.distressAt = null; quiet();
+if (podC) alongside(podC, 0.2);
+for (var nc = 0; nc < 100 && podOf(idC); nc++) frames(1, 50);
+check('you coast to the pod, engine cold, and they are taken aboard', G.pods.length === pods0 && T.said(/Taken aboard from Kestrel's pod/), log());
+check('her crew are on your ship and nobody is on the roll', G.ship.crew.length === crew0 + 2 &&
+      crewC.every(function (n) { return G.ship.crew.some(function (p) { return p.name === n; }); }) && (G.lost || []).length === lost0);
+fresh(); quiet();
+
+/* ---- D. she is lost and you do nothing -------------------------------------------
+ *
+ * FOUND HERE (2026-12-28). This career was first flown against a
+ * Syndicate enforcer, which is no law and needs no shot of yours. She
+ * knocked out its drive in 8.4 s, as she does most ships'. Her fight
+ * with a ship whose drive is out is over, so she went back to
+ * "following" in her slot; but the hulk kept its guns, she was still
+ * the ship that hit it last, and it shot her to pieces in the next five
+ * seconds while she neither fired, stood clear, nor said a word. The
+ * rule is pinned in wingfight.test.js ("a ship whose drive is out ...
+ * does not aim at her either") and mended in wingfight.js aimAt. It is
+ * flown first here, against that enforcer. Then the career the plan
+ * wrote: a naval hunter, your one shot for her leave, and nothing more
+ * from you. */
+console.log('\nD. she is lost and you do nothing');
+B.dock();
+var D = newKestrel('D'), idD = D.id, fD = Wing.follow(G, D, G.sys, G.t);
+forget(); B.launch(D);
+var spD = Wing.specOf(G.sys, D), nd;
+var hand = hostile('d-enf', 'police', 'outlaw', 'Red Hand', 6);
+var hitD0 = hitsYou(hand, 6);
+for (nd = 0; nd < 800 && !hand.dead && !hand.disabled && Fleet.byId(G, idD); nd++) frames(1, 50, { hold: [hand, 6] });
+check('(a Syndicate enforcer: she needs no leave, and knocks out its drive)', fD.ok && hitD0 && hand.disabled === 'drive' && !!Fleet.byId(G, idD), (nd / 20).toFixed(2) + ' s');
+var hullD = spD.hullHp, shieldD = spD.shieldHp;
+seconds(20, { hold: [hand, 6] });
+check('the beaten ship keeps its guns, and they are on you, not on her: she is not hit again', Combat.shootsAtYou(hand) && !!Fleet.byId(G, idD) && !spD.dead &&
+      spD.hullHp === hullD && spD.shieldHp >= shieldD && !D.follow.fight && stood(D) < 0.2, spD.hullHp + ' hull was ' + hullD);
+fresh(); quiet(); seconds(40);                      // her shield comes back up, as any ship's does in the sky
+var crewD = names(D), lostD0 = (G.lost || []).length;
+var tide = hunterFor('d-hun', D, 'Grey Tide');
+var hitD = hitsYou(tide, 6), firedD = youHit(tide, 6);
+tide.distressAt = null; quiet();
+var goneD = untilLost(D, tide, 6, 120);
+frames(1, 50, { hold: [tide, 6] });
+var podD = podOf(idD);
+check('(she is lost to a naval hunter that turns on her pod)', hitD && firedD && goneD && !!podD && podD.hunter === tide.id);
+/* From here you do nothing. Whatever her own fight put on your account
+ * (her hits on the law are yours) is set aside first, so that what is
+ * counted is what the deaths of her people cost you. */
+tide.distressAt = null; quiet();
+var wD = Combat.bountyTotal(G), stD = JSON.stringify(G.standing || {}), repD = G.crewRep, calledAt = null;
+forget();
+for (nd = 0; nd < 1200 && podOf(idD); nd++) { frames(1, 50, { hold: [tide, 6] }); if (calledAt === null && podD.called) calledAt = G.t - podD.t0; }
+check('the last call comes as it is fired on', T.said(/Kestrel's pod: the Grey Tide is firing on us\. 2 souls aboard\./) && calledAt >= Pod.LINEUP_S,
+      calledAt === null ? 'never' : calledAt.toFixed(1) + ' s after the loss');
+check('everyone aboard is on the roll, by name', !podOf(idD) && G.lost.length === lostD0 + 2 && T.said(/Kestrel's pod is gone\. 2 lost\./) &&
+      crewD.every(function (n) { return G.lost.slice(lostD0).some(function (e) { return e.name === n && e.ship === 'Kestrel' && e.by === 'Grey Tide'; }); }));
+check('and you are charged with nothing', Combat.bountyTotal(G) === wD && JSON.stringify(G.standing || {}) === stD && G.crewRep === repD && !G.pendingReport);
+var tabD = fleetWords();
+check('the Fleet tab shows the roll', tabD.indexOf('THE LOST') >= 0 && crewD.every(function (n) { return tabD.some(function (x) { return x.indexOf(n) >= 0 && /Grey Tide/.test(x); }); }),
+      tabD.filter(function (x) { return /Grey Tide/.test(x); }).join(' / '));
+fresh(); quiet();
+
+/* ---- E. she is lost to a pirate and you fly on -----------------------------------
+ *
+ * A pirate does not beat a whole Talon: she knocks out its drive first.
+ * This Kestrel lifts as an earlier fight left her, 41 points of hull and
+ * no shield generator, so the pirate's first hit puts her under the line
+ * and she breaks off. The pirate is held 6 km from HER from the start:
+ * a ship that runs her down, where one left behind would lose her at
+ * the edge of its gun (wingfight.js, the break-off table).
+ *
+ * THE PLAN'S "A DAY ON" IS A FORTNIGHT. The tender's time is computed
+ * (shippod.js tenderSeconds): the scramble and a Samaritan's crossing
+ * out and back from the nearest port with a hiring hall. Five AU from
+ * the star that is fourteen and a half days. They are landed at THAT
+ * port, which is not the one you sailed from. */
+console.log('\nE. she is lost to a pirate and you fly on');
+B.dock();
+var E = newKestrel('E', { hardpoint0: 'phpulse' }), idE = E.id;
+E.hullHp = 41;
+var fE = Wing.follow(G, E, G.sys, G.t);
+forget(); B.launch(E);
+var spE = Wing.specOf(G.sys, E), crewE = names(E), ashore0 = (G.ashore || []).length, podsE0 = (G.pods || []).length;
+var rover = hostile('e-pir', 'pirate', 'outlaw', 'Rover', 6);
+var hitE = hitsYou(rover, 6), tE = G.t;
+for (var ne = 0; ne < 2400 && Fleet.byId(G, idE); ne++) { nearHer(rover, spE); frames(1, 50); }
+check('(hurt already, she fights the pirate, breaks off under the line, is run down and lost)', fE.ok && hitE && !Fleet.byId(G, idE) &&
+      T.said(/Kestrel: fighting the Rover/) && T.said(/Kestrel stands clear: hull at \d+ %/) && T.said(/Kestrel is lost, destroyed by the Rover/),
+      (G.t - tE).toFixed(1) + ' s');
+frames(1, 50);
+var podE = podOf(idE);
+seconds(30, { hold: [rover, 6] });
+check('the pirate leaves the pod alone', !!podE && podOf(idE) === podE && podE.hunter === null && podE.fireAt === null &&
+      podE.hullHp === Combat.NPC_HULL.escape_pod && !podE.called);
+fresh();
+var days = podE ? (podE.tenderAt - podE.t0) / 86400 : NaN;
+var farStar = jump(null);
+B.deepSpace();
+G.warpIndex = 9;
+for (var nw = 0; nw < 4000 && podE && G.t < podE.tenderAt + 3600; nw++) frames(1, 50);
+G.warpIndex = 0; frames(3);
+check('you jump away; a fortnight on, a tender has landed them', !!farStar && farStar.started && farStar.arrived && days > 1 && !podOf(idE) && G.pods.length === podsE0 &&
+      G.ashore.length === ashore0 + 2 && G.ashore.slice(ashore0).every(function (a) { return a.port === podE.port && a.star === homeId && crewE.indexOf(a.person.name) >= 0; }),
+      'at ' + (farStar && farStar.to.name) + ', ' + days.toFixed(1) + ' days after the loss; landed at ' + (podE && podE.portName));
+/* A SECOND SHIP IS LEFT HERE FOR G: a Wren parked at this star's port and
+ * told to follow. You undock and are gone before she lifts, so she waits
+ * on her clamp for you to come back. */
+var farPort = (G.sys.ports || []).filter(function (p) { return p && !p.dark && p.market; })[0];
+Sim.dockShip(G.ship, farPort, G.sys, G.t); frames(3);
+var wren = T.park('talon', 'Wren', [T.person('pilot', 3)], farPort.id), idW;
+wren.id += '|Wren'; idW = wren.id; wren.fit = { hardpoint0: 'phpulse' };
+var fW = Wing.follow(G, wren, G.sys, G.t);
+Sim.undockShip(G.ship, G.sys, G.t, 0.003); B.flying(); B.deepSpace();
+check('(a Wren is left at ' + farPort.name + ', told to follow, for G)', fW.ok === true && !!wren.follow && !wren.follow.live && wren.star === farStar.to.id, fW.why);
+var home = jump(homeId);
+var hallPort = G.sys.byId[podE.port];
+Sim.dockShip(G.ship, hallPort, G.sys, G.t); frames(3);
+var hall = Crew.forHire(hallPort, G.t);
+check('back at that port they are on the hiring list', !!home && home.arrived && G.ship.docked === hallPort.id &&
+      G.ashore.slice(ashore0).every(function (a) { return hall.some(function (p) { return p.id === a.person.id; }); }), hallPort.name + ': ' + hall.length + ' for hire');
+Sim.undockShip(G.ship, G.sys, G.t, 0.003); B.flying(); frames(2);
+
+/* ---- F. a save in the middle of each --------------------------------------------- */
+console.log('\nF. a save in the middle of each');
+B.dock();
+var F1 = newKestrel('F'), idF = F1.id, fF = Wing.follow(G, F1, G.sys, G.t);
+forget(); B.launch(F1);
+var bold = hostile('f-pir', 'pirate', 'outlaw', 'Bold', 6);
+var hitF = hitsYou(bold, 6);
+frames(2, 50, { hold: [bold, 23] });
+var fightF = F1.follow.fight && F1.follow.fight.state;
+var wire = JSON.parse(JSON.stringify(Save.snapshot(G)));
+var wrec = wire.fleet.filter(function (r) { return r.id === idF; })[0];
+load(wire);
+F1 = Fleet.byId(G, idF);
+var spF = F1 && Wing.specOf(G.sys, F1);
+var loadedF = fF.ok && hitF && fightF === 'fighting' && !!wrec && wrec.follow.live === true && !!spF && !!spF.live && stood(F1) < 0.1 &&
+              !F1.follow.fight && !G.hitBy && !G.sys.patrols.some(function (o) { return o.id === 'f-pir'; });
+seconds(5);
+loadedF = loadedF && !F1.follow.fight && noFightOn(fleetWords());
+var bold2 = hostile('f-pir2', 'pirate', 'outlaw', 'Bold', 6);
+var hitF2 = hitsYou(bold2, 6);
+frames(2, 50, { hold: [bold2, 23] });
+var okF = loadedF && hitF2 && !!F1.follow.fight && F1.follow.fight.state === 'fighting' && F1.follow.fight.id === bold2.id;
+check('saved while she fights and loaded: she is on your wing with no fight, and takes it up when you are hit again', okF,
+      'loaded with no fight: ' + loadedF + '; then ' + JSON.stringify(F1.follow.fight));
+fresh(); frames(3);
+var gale = hunterFor('f-hun', F1, 'Gale'), galeId = gale.id;
+var gotF = hitsYou(gale, 6) && youHit(gale, 6);
+gale.distressAt = null; quiet();
+var lostF = untilLost(F1, gale, 6, 120);
+frames(1, 50, { hold: [gale, 6] });
+var podF = podOf(idF);
+var huntedF = !!podF && podF.hunter === galeId && G.t < podF.fireAt;
+var wire2 = JSON.parse(JSON.stringify(Save.snapshot(G)));
+/* Read before the load: restore takes the save's own objects into the
+ * game, so what the save held is not there to read afterwards. */
+var savedHunt = (wire2.pods || []).filter(function (q) { return q.id === 'pod|' + idF; }).map(function (q) { return q.hunter; });
+load(wire2);
+podF = podOf(idF);
+var okG = gotF && lostF && huntedF && savedHunt.length === 1 && savedHunt[0] === galeId && !Fleet.byId(G, idF) &&
+          !G.sys.patrols.some(function (o) { return o.id === galeId; }) &&
+          !!podF && podF.hunter === null && podF.fireAt === null && T.said(/The Gale is gone: Kestrel's pod is left alone/);
+seconds(30);
+okG = okG && podOf(idF) === podF && podF.hullHp === Combat.NPC_HULL.escape_pod && !podF.called && !!Pod.specOf(G.sys, podF);
+check('saved with a pod hunted and loaded: its hunter is not in the loaded sky, the hunt is dropped and said, and the pod is not fired on', okG,
+      'hunted when saved: ' + huntedF + '; after the load: ' + (podF ? 'hunter ' + podF.hunter + ', hull ' + podF.hullHp : 'no pod'));
+check('all of it on save version 6', wire.v === 6 && wire2.v === 6);
+quiet();
+
+/* ---- G. the fight ends without a shot --------------------------------------------
+ *
+ * The pirate in each has a hull that outlasts the section, so the fight
+ * is still going when you leave it. For the dock you are brought to
+ * 12 km off the port with her, further than she berths from (wing.js
+ * BERTH_KM), so she has to fly in; the pirate is kept 6 km from her all
+ * the way. For the jump the pirate is also locked and fired on, so both
+ * marks a fight leaves (who hit you, whom you fired on) are set when
+ * the drive is engaged; and at the far star a stranger is given the
+ * pirate's id, which is how a mark carried across would find a ship to
+ * name (ids are numbered afresh at every star). */
+console.log('\nG. the fight ends without a shot');
+B.dock();
+var K = newKestrel('G'), idK = K.id, fK = Wing.follow(G, K, G.sys, G.t), nk;
+forget(); B.launch(K);
+var spK = Wing.specOf(G.sys, K);
+var lash = hostile('g-pir', 'pirate', 'outlaw', 'Lash', 6); lash.hullMax = lash.hullHp = 1e9;
+var hitK = hitsYou(lash, 6);
+seconds(3, { hold: [lash, 6] });
+var firingK = !!K.follow.fight && K.follow.fight.state === 'fighting' && (K.shots || 0) > 0;
+B.offPort(12); nearHer(lash, spK); frames(1, 50);
+Sim.dockShip(G.ship, B.thePort(), G.sys, G.t);
+nearHer(lash, spK); frames(1, 50);
+var shotsK = K.shots, flyingIn = !!Wing.specOf(G.sys, K), tabK = fleetWords();
+for (nk = 0; nk < 100; nk++) { nearHer(lash, spK); frames(1, 50); }
+var quietK = K.shots === shotsK && !K.follow.fight && noFightOn(tabK);
+for (nk = 0; nk < 4000 && Wing.specOf(G.sys, K); nk++) { nearHer(lash, spK); frames(1, 50); }
+var okDock = fK.ok && hitK && firingK && !!G.ship.docked && flyingIn && quietK && !Wing.specOf(G.sys, K) && K.port === portId && K.shots === shotsK && !K.follow.fight;
+check('you dock mid-fight: she stops firing, the tab says nothing of a fight, and she flies in and berths', okDock,
+      'firing before: ' + firingK + '; shots after you docked: ' + (K.shots - shotsK) + '; berthed ' + (nk / 20 + 5).toFixed(1) + ' s on');
+fresh();
+forget(); B.launch(K); spK = Wing.specOf(G.sys, K);
+var lash2 = hostile('g-pir2', 'pirate', 'outlaw', 'Lash', 6); lash2.hullMax = lash2.hullHp = 1e9;
+var hitK2 = hitsYou(lash2, 6);
+seconds(2, { hold: [lash2, 6] });
+var firingK2 = !!K.follow.fight && K.follow.fight.state === 'fighting';
+H.key('z'); frames(2);
+var inCruise = !!G.cruise, cruiseFight = false;
+for (nk = 0; nk < 100; nk++) { frames(1, 50); if (K.follow.fight) cruiseFight = true; }
+var okCruise = hitK2 && firingK2 && inCruise && !!G.cruise && !cruiseFight && noFightOn(fleetWords());
+check('you go to cruise mid-fight: the tab says nothing of a fight for the crossing', okCruise, 'fighting before: ' + firingK2 + '; in cruise: ' + inCruise);
+if (G.cruise) H.key('z');
+frames(3); fresh(); B.flying(); B.slotIn(K); seconds(5);
+var lash3 = hostile('g-pir3', 'pirate', 'outlaw', 'Lash', 6); lash3.hullMax = lash3.hullHp = 1e9;
+var hitK3 = hitsYou(lash3, 6);
+G.navTarget = { kind: 'ship', id: lash3.id };
+var youK = youHit(lash3, 6);
+var marks = !!G.hitBy && G.hitBy.id === lash3.id && !!G.lockFiredOn && G.lockFiredOn.id === lash3.id;
+var firingK3 = !!K.follow.fight && K.follow.fight.state === 'fighting';
+forget();
+var gone = jump(farStar.to.id);
+K = Fleet.byId(G, idK);
+var okJump = hitK3 && youK && marks && firingK3 && !!gone && gone.started && gone.arrived && !!K && !!K.follow && !K.follow.live && !K.follow.fight &&
+             G.hitBy === null && G.lockFiredOn === null;
+/* Off the port the Wren waits at, so she lifts; and the stranger. */
+wren = Fleet.byId(G, idW);
+(function () {
+  var s = G.ship, fp = G.sys.byId[wren.port], ps = Sim.bodyState(fp, G.sys, G.t), hs = Sim.bodyState(fp.parentBody, G.sys, G.t);
+  s.pos = V.addScaled(ps.pos, V.norm(V.sub(ps.pos, hs.pos)), fp.radius + 40); s.vel = V.clone(ps.vel); B.flying();
+})();
+var twin = hostile('g-pir3', 'pirate', 'outlaw', 'Stranger', 30);
+seconds(10, { hold: [twin, 30] });
+var spW = Wing.specOf(G.sys, wren);
+var noFight = !!spW && !!spW.live && wren.follow.live === true && !wren.follow.fight && noFightOn(fleetWords());
+/* That the staging bites: named by hand as the ship that hit you HERE,
+ * the stranger would be her fight. */
+G.hitBy = { id: twin.id, star: G.here.id, t: G.t }; frames(2, 50, { hold: [twin, 30] });
+var bites = !!wren.follow.fight && wren.follow.fight.id === twin.id;
+G.hitBy = null; frames(2, 50, { hold: [twin, 30] });
+check('(a stranger at the far star has the id of the pirate that hit you, and named by hand would be her fight)', bites && !wren.follow.fight);
+check('you jump mid-fight: a second ship waiting at the far star takes up no fight there', okJump && noFight && G.hitBy === null && G.lockFiredOn === null,
+      'both marks set at the jump: ' + marks + '; Kestrel left ' + (K && K.follow ? JSON.stringify(K.follow.why) : '?') + '; Wren on your wing: ' + (!!spW && !!spW.live));
+fresh(); frames(2);
+tally();
+check('through all of A to G your own ship was never destroyed by a fight a section left running', deaths === 0, deaths);
 
 done();

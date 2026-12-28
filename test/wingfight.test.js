@@ -752,6 +752,26 @@ hunter.lastHitBy = { follower: true, dead: true, live: sp.live };
 check('a dead ship of yours is not aimed at', WF.aimAt(G.sys, G, hunter, DRV, G.t) === null);
 hunter.lastHitBy = pir;
 check('nor is a stranger that hit it: that fight is aggression\'s', WF.aimAt(G.sys, G, hunter, DRV, G.t) === null);
+/* A BEATEN SHIP DOES NOT ANSWER HER (2026-12-28, found by the play test's
+ * career D). A ship with its drive knocked out keeps its guns and still
+ * fires (shootsAtYou), and most of her fights end that way. Her fight
+ * with such a ship is over by rule (engages: never a disabled ship), so
+ * she has no state on the tab and the line she breaks off at is not
+ * asked. As first built the hulk's `lastHitBy` was still her and it went
+ * on aiming at her: flown, a whole Talon that had just knocked out an
+ * enforcer's drive sat in her slot, said nothing and was destroyed five
+ * seconds later. Its guns are on you, as a beaten ship's always were. */
+hunter.lastHitBy = sp;
+check('(whole and in reach, it would aim at her)', WF.aimAt(G.sys, G, hunter, DRV, G.t) === sp);
+hunter.disabled = 'drive';
+check('a ship whose drive is out is no fight of hers, and does not aim at her either: its guns are on you',
+      WF.aimAt(G.sys, G, hunter, DRV, G.t) === null && Combat.shootsAtYou(hunter));
+hunter.disabled = 'surrender';
+check('nor does one that has cut its drive to strike', WF.aimAt(G.sys, G, hunter, DRV, G.t) === null);
+hunter.disabled = null; hunter.surrendered = true;
+check('nor one marked as having struck', WF.aimAt(G.sys, G, hunter, DRV, G.t) === null);
+delete hunter.disabled; delete hunter.surrendered;
+check('(whole again, it does)', WF.aimAt(G.sys, G, hunter, DRV, G.t) === sp);
 hunter.lastHitBy = null;
 /* The hit itself. */
 sp.hullHp = sp.hullMax; kes.hullHp = sp.hullMax;

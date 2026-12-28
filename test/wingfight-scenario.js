@@ -56,7 +56,16 @@ function boot() {
       var before = watch ? (watch.shots || 0) : 0;
       H.frame(dt || 16);
       seen.frame++;
-      if (!(opt && opt.mortal)) G.ship.hullHp = G.ship.hullMax;
+      if (!(opt && opt.mortal)) {
+        G.ship.hullHp = G.ship.hullMax;
+        /* AND YOUR SYSTEMS AND AIR (2026-12-28). The careers flown at the
+         * end of the play test are minutes under fire and a day at warp:
+         * a hit or a grain of dust takes your life support to nothing,
+         * the hull alone was mended, and a player who cannot be shot
+         * dead would have stopped breathing instead. A missing entry is
+         * a whole system (systems.js health). */
+        G.ship.sys = {}; G.ship.air = 1;
+      }
       if (watch && !(opt && opt.herMortal)) {
         var ws = Wing.specOf(G.sys, watch);
         if (ws && ws.live && !ws.dead) { ws.hullHp = ws.hullMax; ws.shieldHp = ws.shieldMax; watch.hullHp = ws.hullHp; watch.shieldHp = ws.shieldHp; }
@@ -118,6 +127,59 @@ function boot() {
 
   frames(5);
   var port = G.sys.byId[G.ship.docked];
+  var portId = port.id;
+  /* THE CAREERS OF THE PLAY TEST'S LAST SECTIONS (2026-12-28) are flown
+   * from the dock and back to it, more than once, and across a load and a
+   * jump, each of which builds the system afresh: so the port is looked
+   * up by its id each time and never kept. */
+  function thePort() { return G.sys.byId[portId]; }
+  /* You and everyone on your wing, moved together to `km` off the port's
+   * hull, at its velocity: the crossing home is not what any section is
+   * about, as the crossing out (deepSpace) is not. */
+  function offPort(km) {
+    var s = G.ship, p = thePort();
+    var ps = Sim.bodyState(p, G.sys, G.t), hs = Sim.bodyState(p.parentBody, G.sys, G.t);
+    var to = V.addScaled(ps.pos, V.norm(V.sub(ps.pos, hs.pos)), p.radius + km);
+    var dp = V.sub(to, s.pos), dv = V.sub(ps.vel, s.vel);
+    (G.sys.patrols || []).forEach(function (q) {
+      if (q.follower && q.live) { q.live.pos = V.add(q.live.pos, dp); q.live.vel = V.add(q.live.vel, dv); }
+    });
+    s.pos = to; s.vel = V.clone(ps.vel);
+    flying();
+  }
+  /* Docked there, as the game docks you (Sim.dockShip: a ship marked
+   * docked by hand has no berth under her and throws). From flight you
+   * are first brought to 3 km off it with your wing, so a ship following
+   * is inside the distance she berths from (wing.js BERTH_KM). */
+  function dock() {
+    if (!G.ship.docked) { offPort(3); frames(2); }
+    Sim.dockShip(G.ship, thePort(), G.sys, G.t);
+    frames(3);
+  }
+  /* Out of the dock and off to open space with whoever is told to follow:
+   * undocked, 40 km off the port so a berthed ship lifts (wing.js
+   * LIFT_CLEAR_KM), then 5 AU out with her, and `rec` put in her slot,
+   * as the boot below does for the first Kestrel. */
+  function slotIn(rec) {
+    var q = Wing.specOf(G.sys, rec);
+    if (!q || !q.live) return;
+    var me = G.ship, o = q.slot.off;
+    q.live.pos = V.add(me.pos, V.add(V.add(V.scale(me.right, o[0]), V.scale(me.up, o[1])), V.scale(me.fwd, o[2])));
+    q.live.vel = V.clone(me.vel);
+  }
+  function launch(rec) {
+    var s = G.ship, p = thePort();
+    Sim.undockShip(s, G.sys, G.t, 0.003);
+    var ps = Sim.bodyState(p, G.sys, G.t), hs = Sim.bodyState(p.parentBody, G.sys, G.t);
+    s.pos = V.addScaled(ps.pos, V.norm(V.sub(ps.pos, hs.pos)), p.radius + 40); s.vel = V.clone(ps.vel);
+    flying();
+    frames(3);
+    deepSpace();
+    if (rec) slotIn(rec);
+    seconds(5);
+  }
+  /* Whose hull `frames` mends: the ship the section is flying with. */
+  function watchShip(rec) { watch = rec; }
   var gunner = T.person('gunner', 5); gunner.knack = 'marksman';
   var kes = park('talon', 'Kestrel', [T.person('pilot', 3), gunner]);
   kes.fit = { hardpoint0: 'phpulse', hardpoint1: 'mininglaser' };
@@ -144,7 +206,8 @@ function boot() {
   watch = kes;
   return { T: T, H: H, G: G, V: V, Sim: Sim, Wing: Wing, Combat: Combat, WF: WF, port: port, kes: kes, followed: fr,
            spec: function () { return Wing.specOf(G.sys, kes); },
-           frames: frames, seconds: seconds, flying: flying, deepSpace: deepSpace, ship: ship, fresh: fresh, park: park, seen: seen };
+           frames: frames, seconds: seconds, flying: flying, deepSpace: deepSpace, ship: ship, fresh: fresh, park: park, seen: seen,
+           thePort: thePort, offPort: offPort, dock: dock, launch: launch, slotIn: slotIn, watchShip: watchShip };
 }
 
 /* `guns`: a pirate with a hull that outlasts the count, held 6 km ahead,
