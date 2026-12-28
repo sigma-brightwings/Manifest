@@ -125,6 +125,7 @@ require(ROOT + '/src/starviewer.js');
 require(ROOT + '/src/tube.js');
 require(ROOT + '/src/wing.js');           // Follow me; on its own line for the same reason
 require(ROOT + '/src/fleetdesk.js');      // on its own line: the list above is one line that every new file edits
+['planedit', 'shipplans', 'designerui'].forEach(function (m) { require(ROOT + '/src/' + m + '.js'); });   // the designer's other parts
 require(ROOT + '/src/stationburn.js');
 require(ROOT + '/src/landguide.js');      // likewise
 require(ROOT + '/src/main.js');

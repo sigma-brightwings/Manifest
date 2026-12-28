@@ -141,5 +141,67 @@ check('and round the kinds back to a door', G.designer.doorKind === 'door');
 H.key('Escape');
 check('the angled cargo elevator is in the Elevators group', SP.PIECES.inclinelift && SP.PIECES.inclinelift.group === 'elevators');
 
+console.log('the new screen, by its buttons (2026-12-28)');
+/* A ship designer on the same boot: the mouse at the size a small laptop is. */
+D.open(G, 'ship'); var W = 1366, Hh = 768, d2 = G.designer, UI = global.DesignerUI;
+var pen = null;
+function show() { var seen = [], real = {}; pen = new Proxy({}, { get: function (o, k) { if (k in o) return o[k]; return k === 'measureText' ? function (t) { return { width: String(t).length * 7 }; } : function (t, x, y) { if (k === 'fillText') seen.push({ s: String(t), x: x, y: y, al: o.textAlign }); }; }, set: function (o, k, v) { o[k] = v; return true; } }); D.draw(pen, G, W, Hh); return seen; }
+function press(label) {
+  var t = show().filter(function (q) { return q.s === label; }).pop();
+  if (!t) return false;
+  var x = t.x + (t.al === 'right' ? -4 : t.al === 'center' ? 0 : 4);
+  D.mouse(G, { type: 'move', x: x, y: t.y - 4, button: 0 }, W, Hh); D.mouse(G, { type: 'down', x: x, y: t.y - 4, button: 0 }, W, Hh); D.mouse(G, { type: 'up', x: x, y: t.y - 4, button: 0 }, W, Hh);
+  return true;
+}
+function go(type, x, z, more) { if (type === 'down') show();   /* a frame is drawn between two clicks */
+  var v = UI.view(G, W, Hh), e = { type: type, x: v.sx(x), y: v.sy(z), button: 0 }; for (var k in more || {}) e[k] = more[k]; D.mouse(G, e, W, Hh); }
+function drag(a, b, more) { go('down', a[0], a[1], more); go('move', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, more); go('move', b[0], b[1], more); show(); go('up', b[0], b[1], more); }
+function named(n) { return d2.plan.pieces.filter(function (p) { return SP.label(p) === n; })[0]; }
+function mid(p) { return [(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2]; }
+check('Open lists the game\'s ships', press('Open') && d2.page === 'open' && show().some(function (q) { return q.s === 'Talon Courier'; }));
+var behind = d2.hot.filter(function (h) { return h.fn && h.y < UI.TOP; }).length;
+check('and nothing behind the window can be clicked', behind === 0, behind);
+check('a click opens one as a copy', press('Talon Courier') && d2.plan.name === 'Talon Courier copy' && d2.plan.pieces.length > 4 && !d2.page, d2.msg);
+var talon = SP.stringify(d2.plan), radio = named('Radio room'), m0 = mid(radio);
+drag(m0, [m0[0] + 0.5, m0[1] - 4]);
+check('a room dragged along the passage, let go half a metre off it, snaps to it with its door', d2.check.problems.length === 0 && Math.abs(mid(radio)[1] - m0[1]) > 3 && radio.x0 === named('Passage').x1, d2.msg);
+drag(mid(radio), [mid(radio)[0] + 0.5, mid(radio)[1]], { shift: true });
+check('with Shift it stays where it is put', radio.x0 > named('Passage').x1 + 0.3);
+D.key(G, 'z', { ctrlKey: true }); D.key(G, 'z', { ctrlKey: true });
+check('Ctrl+Z twice, and she is as she was opened', SP.stringify(d2.plan) === talon, d2.msg);
+press('Subsystems'); press('Medbay'); go('move', 9, -6); go('down', 9, -6); go('up', 9, -6); press('Hallway');
+var med = named('Medbay');
+drag(mid(med), mid(named('Passage')));
+check('a hallway dragged from a loose room to the passage joins them', d2.check.reach.ok && !!named('Hallway'), d2.msg);
+press('Move');
+drag(mid(med), mid(named('Cockpit')));
+check('no drag can lay one room over another', d2.plan.pieces.every(function (a, i) { return d2.plan.pieces.slice(i + 1).every(function (b) { return !SP.sharesDeck(a, b) || !SP.overlaps(a, b); }); }));
+press('+ below'); press('Elevators'); press('Passenger lift'); d2.cam.z = -10; go('move', 0.3, -15.8); go('down', 0.3, -15.8); go('up', 0.3, -15.8);
+var lf = named('Passenger lift');
+check('a lift put down from the empty deck below joins both, with a door upstairs', lf && lf.decks.length === 2 && d2.plan.doors.some(function (q) { return q.a === lf.uid || q.b === lf.uid; }), d2.msg);
+press('+ below');
+check('and carries on to a third deck when there is one', lf.decks.length === 3, d2.msg);
+H.key('Escape'); press('Undo');
+check('Undo is a button too', d2.plan.decks.length === 2);
+D.edit(G, function () { d2.plan.pieces.push({ uid: 'p900', id: 'cargo', decks: ['d0'], x0: 100, x1: 105, z0: 100, z1: 105, rot: 0 }); }); D.recheck(G);
+check('a click on a problem goes to the room it is about', press('Cargo hold: no way to walk to it') && d2.sel === 'p900' && d2.cam.x > 90 && d2.deck === 'd0');
+D.fresh(G); D.key(G, 'z', { ctrlKey: true });
+check('New can be undone, so nothing on the table is lost', d2.plan.pieces.length > 4);
+
+console.log('saving over another design');
+var files = { Ring: 'x' }, wrote = [];
+global.PlansBridge = { list: function () { return now({ ok: true, names: Object.keys(files) }); }, save: function (k, n, t) { wrote.push(n); files[n] = t; return now({ ok: true }); }, load: function (k, n) { return now({ ok: true, text: files[n] }); } };
+/* A promise that has already come true, so the test can go on in a line. */
+function now(v) { return { then: function (f) { var r = f(v); return r && r.then ? r : now(r); } }; }
+D.rename(G, 'ring'); D.save(G);
+check('a different design by that name is asked about first', wrote.length === 0 && d2.ask && /already a design/.test(d2.ask.text));
+check('Keep both asks for another name', press('Keep both') && !d2.ask && d2.naming && wrote.length === 0);
+H.key('Escape'); D.save(G); press('Replace it');
+check('Replace it saves', wrote.join() === 'ring' && !d2.dirty);
+D.save(G);
+check('and after that it is its own file, and just saves', wrote.length === 2 && !d2.ask);
+delete global.PlansBridge;
+
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

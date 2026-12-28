@@ -113,6 +113,8 @@
     var ways = t.filter(isWay), pick;
     if (isWay(p)) pick = t.filter(function (o) { return isWay(o) || !plan.doors.some(function (d) { return d.a === o.uid || d.b === o.uid; }); });
     else if (ways.length) pick = ways;
+    /* It has a way in already: moving it is not asking for another. */
+    else if (plan.doors.some(function (d) { return d.a === uid || d.b === uid; })) pick = [];
     else {
       var need = S.doorNeeds(plan, 'door');
       pick = t.sort(function (a, b) { return S.sharedWall(p, b, need).len - S.sharedWall(p, a, need).len; }).slice(0, 1);
@@ -421,7 +423,7 @@
     if (!r.ok) return r;
     var before = { pieces: plan.pieces.slice(), doors: plan.doors.slice(), seq: plan.seq }, uids = [], chain = [uidA], bad = null;
     r.boxes.forEach(function (b) {
-      var p = { uid: 'p' + (++plan.seq), id: pieceId || 'spine', decks: [deckId], x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, rot: 0 };
+      var p = { uid: 'p' + (++plan.seq), id: pieceId || 'spine', decks: [deckId], x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, rot: 0, name: 'Hallway' };
       if (blocker(plan, p, [deckId])) bad = p;
       plan.pieces.push(p); uids.push(p.uid); chain.push(p.uid);
     });
