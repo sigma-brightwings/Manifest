@@ -262,6 +262,12 @@
                 /* When and where they signed on with you (sign, 2026-12-28):
                  * a person's, so a copy keeps it through a pod and a hall. */
                 'signedT', 'signedAt'];
+  /* Somebody a list can show and a desk can sign: a name, one of the
+   * roles there are, a rating (2026-12-28). */
+  function isPerson(p) {
+    return !!p && typeof p === 'object' && typeof p.name === 'string' && typeof p.role === 'string' &&
+           Object.prototype.hasOwnProperty.call(ROLES, p.role) && typeof p.rating === 'number' && isFinite(p.rating);
+  }
   function carry(p) {
     var out = {};
     PERSON.forEach(function (k) { if (p[k] !== undefined) out[k] = p[k]; });
@@ -344,7 +350,13 @@
     var ashore = (Gm && Array.isArray(Gm.ashore)) ? Gm.ashore : [], hereId = Gm && Gm.here ? Gm.here.id : null;
     for (var ai = 0; ai < ashore.length; ai++) {
       var ap = ashore[ai];
-      if (ap && ap.person && ap.port === port.id && ap.star === hereId) out.push(ap.person);
+      /* ONLY SOMEBODY WHO IS A PERSON (2026-12-28, the review). Any truthy
+       * `person` went on the list, and the crew page reads each row's
+       * role by name: one landed entry with no role, from a damaged save,
+       * threw on every draw of this port's crew page, so nobody could be
+       * hired or paid off here. Save.restore drops such an entry; this is
+       * the list refusing it too. */
+      if (ap && isPerson(ap.person) && ap.port === port.id && ap.star === hereId) out.push(ap.person);
     }
     var landedN = out.length;
     want += landedN;
@@ -368,11 +380,41 @@
    * afterwards. A hand signed before this has neither and says so
    * (servedWords). And somebody a tender landed (G.ashore, shippod.js) who
    * signs again is off that port's list. */
-  function sign(G, p, where) {
-    (G.ship.crew = aboard(G.ship).slice()).push(p);
-    (G.handsTaken = G.handsTaken || {})[p.id] = 1;
-    p.signedT = G.t || 0;
+  /* EVERY WAY ONTO A CREW GOES THROUGH `join` (2026-12-28, the review of
+   * the finished stage). sign() was the only thing that wrote when and
+   * where, and three other ways onto a crew pushed the person straight
+   * onto the list: a hand poached in conversation (dialogue.js), a friend
+   * who joins on a favour, as crew or as the pilot of her own ship
+   * (favours.js), and a hand moved between your ships' books
+   * (outposts.js, shippod.js). So the roll of the lost, which is how a
+   * death is meant to be felt, said "aboard since before the ledger was
+   * kept" of somebody who joined last week. Now:
+   *
+   *   stamp(p, t, where)  writes the two fields and nothing else: for a
+   *                       hand who joins a ship that is not the one you
+   *                       fly (a partner in her own);
+   *   join(G, ship, p, where, opt)  puts `p` on `ship`'s books and stamps
+   *                       her, at `opt.t` or the clock. With `opt.keep`
+   *                       she is somebody already yours being moved from
+   *                       one of your ships' books to another: what she
+   *                       has is kept, and if she has nothing none is
+   *                       made up, because she did not join today.
+   *
+   * `where` is a port's name when there is one. A hand who joins in open
+   * space has a day and no place, and her line says the days. */
+  function stamp(p, t, where) {
+    p.signedT = (typeof t === 'number' && isFinite(t)) ? t : 0;
     if (where) p.signedAt = String(where); else delete p.signedAt;
+    return p;
+  }
+  function join(G, ship, p, where, opt) {
+    (ship.crew = aboard(ship).slice()).push(p);
+    if (!(opt && opt.keep)) stamp(p, opt && typeof opt.t === 'number' ? opt.t : ((G && G.t) || 0), where);
+    return p;
+  }
+  function sign(G, p, where) {
+    join(G, G.ship, p, where);
+    (G.handsTaken = G.handsTaken || {})[p.id] = 1;
     if (Array.isArray(G.ashore)) G.ashore = G.ashore.filter(function (a) { return !(a && a.person && a.person.id === p.id); });
     return p;
   }
@@ -738,7 +780,7 @@
     HALL_WINDOW: HALL_WINDOW,
     forHire: forHire, make: make, personName: personName,
     signingFee: signingFee, dailyWage: dailyWage, usualWage: usualWage,
-    MIX: MIX, mixFor: mixFor, carry: carry, sign: sign, payOff: payOff, released: released, lately: lately, census: census, chairs: chairs,
+    MIX: MIX, mixFor: mixFor, carry: carry, isPerson: isPerson, sign: sign, join: join, stamp: stamp, payOff: payOff, released: released, lately: lately, census: census, chairs: chairs,
     WAGE_DAY: WAGE_DAY, payrollDue: payrollDue,
     servedWords: servedWords,
     needsCrew: needsCrew, crewNeeded: crewNeeded, aboard: aboard, present: present, best: best,

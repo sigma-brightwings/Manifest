@@ -396,5 +396,97 @@ console.log('\n-- 4. a hand-edited or corrupt slot cannot escape the scale --');
   check('the save version is still 6 (ring)', require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'save.js'), 'utf8').indexOf('var VERSION = 6;') > 0);
 })();
 
+/* ---- THE PODS, THE LANDED AND THE ROLL ARE READ FIELD BY FIELD ---------
+ * (2026-12-28, the review of Follow me stage 2). A save is untrusted
+ * input. What the game does with each of these damaged records when it is
+ * played is in test/shippod.test.js section 13; here is what restore
+ * itself hands back, and that a good record goes through unchanged. */
+console.log('\n-- a pod, a landed hand, the roll and a shot count of the wrong shape --');
+(function () {
+  require('../src/crew.js');
+  var Crew = global.Crew;
+  var el = { a: 1e6, e: 0.1, inc: 0.2, lan: 0.3, argp: 0.4, m0: 0.5 };
+  var ada = Crew.carry({ id: 'c|ada', name: 'Ada', role: 'pilot', rating: 3, wage: 80, signedT: 5, signedAt: 'Orysh Highport' });
+  var goodPod = { id: 'pod|k', ship: 'Kestrel', reg: 'KX-1', hullId: 'talon', star: 's0', host: 'b3', el: el, t0: 10, hullHp: 30,
+                  people: [ada], passengers: 3, passages: [{ id: 'm1', type: 'passage', souls: 3, deadline: 99, pay: 10 }], wagesTo: 9,
+                  by: { id: 'sq', name: 'Black Wake', kind: 'police' }, hunter: 'sq', fireAt: 20,
+                  port: 'p1', portName: 'Orysh Highport', tenderAt: 500, called: false };
+  function back(change) {
+    var G = bareCareer(1000), snap = JSON.parse(JSON.stringify(Save.snapshot(G)));
+    change(snap);
+    var G2 = bareCareer(0);
+    Save.restore(G2, JSON.parse(JSON.stringify(snap)), {});
+    return G2;
+  }
+  var g = back(function (d) { d.pods = [goodPod]; d.ashore = [{ person: ada, port: 'p1', star: 's0', t: 7 }];
+                              d.lost = [{ name: 'Bo', role: 'gunner', rating: 2, ship: 'Kestrel', t: 5, star: 's0', where: 'Orysh', served: '3 days aboard',
+                                          signedAt: null, by: 'Black Wake', byId: 'sq', byKind: 'police' }]; });
+  /* Field for field, whatever order the fields are written in. */
+  function canon(o) {
+    if (Array.isArray(o)) return '[' + o.map(canon).join(',') + ']';
+    if (o && typeof o === 'object') return '{' + Object.keys(o).sort().map(function (k) { return k + ':' + canon(o[k]); }).join(',') + '}';
+    return JSON.stringify(o);
+  }
+  check('a good pod comes back as it went in', canon(g.pods[0]) === canon(goodPod), canon(g.pods[0]).slice(0, 160));
+  check('a good landed hand too', JSON.stringify(g.ashore) === JSON.stringify([{ person: ada, port: 'p1', star: 's0', t: 7 }]));
+  check('and a good entry on the roll', g.lost.length === 1 && g.lost[0].name === 'Bo' && g.lost[0].byId === 'sq' && g.lost[0].served === '3 days aboard');
+
+  g = back(function (d) {
+    d.pods = [null, 'pod', 3, {}, { id: 'pod|a', star: 's0' }, { id: 'pod|b', star: 's0', el: null },
+              { id: 'pod|c', star: 's0', el: { a: null, e: 0, inc: 0, lan: 0, argp: 0, m0: 0 } },
+              { id: 'pod|d', star: 's0', el: { a: 1e6, e: 1.5, inc: 0, lan: 0, argp: 0, m0: 0 } },
+              { id: 7, star: 's0', el: el }, { id: 'pod|e', el: el }, { id: 'pod|f', star: { x: 1 }, el: el }];
+  });
+  check('a pod with no id, no star or no orbit it can ride is dropped', g.pods.length === 0, g.pods.length + ' kept');
+
+  /* The path of a pod not yet on an orbit (shippod.js `free`): whole, or
+   * not there. */
+  var path = { r: { x: 1, y: 2, z: 3 }, v: { x: 0.1, y: 0.2, z: 0.3 }, t0: 10, until: 500 };
+  g = back(function (d) {
+    var a = JSON.parse(JSON.stringify(goodPod)), b = JSON.parse(JSON.stringify(goodPod)), c = JSON.parse(JSON.stringify(goodPod));
+    a.free = path; b.id = 'pod|b'; b.free = { r: { x: 1, y: null, z: 3 }, v: path.v, t0: 10, until: 500 }; c.id = 'pod|c'; c.free = 'coasting';
+    d.pods = [a, b, c];
+  });
+  check('a pod\'s path off an orbit comes back whole', g.pods.length === 3 && canon(g.pods[0].free) === canon(path), canon(g.pods[0].free));
+  check('a damaged one is left out and the pod keeps its orbit', g.pods[1].free === undefined && g.pods[2].free === undefined && g.pods[1].el.a === el.a);
+
+  g = back(function (d) {
+    d.pods = [{ id: 'pod|k', star: 's0', el: el, ship: { n: 1 }, reg: 5, host: [1], t0: 'then', hullHp: 'full',
+                people: [null, 'bob', { id: 'x' }, { name: 'Nor', role: 'emperor', rating: 3 }, { name: 'Rae', role: 'pilot', rating: 'good' },
+                         { id: { a: 1 }, name: 'Cy', role: 'gunner', rating: 9.7, wage: 'lots', wageMul: null, signedT: 'once', signedAt: 4, home: { deep: [1] }, junk: 1 }],
+                passengers: 'many', passages: [null, 'zz', { id: 'm', type: 'haul' }, { type: 'passage' }, { id: 'm2', type: 'passage', souls: 'x' }],
+                wagesTo: 'paid', by: 'somebody', hunter: 'sq', fireAt: null, port: null, portName: 9, tenderAt: 40, called: 'yes', extra: { big: [1, 2, 3] } },
+              { id: 'pod|k', star: 's0', el: el, ship: 'Twin' }];
+  });
+  var q = g.pods[0];
+  check('a pod with a good orbit is kept and its other fields mended', g.pods.length === 1 && q.ship === 'A lost ship' && q.reg === null && q.host === null &&
+        q.t0 === 0 && q.hullHp === undefined && q.passengers === 0 && q.wagesTo === null && q.by === null && q.called === false && q.extra === undefined,
+        JSON.stringify(q).slice(0, 200));
+  check('two pods under one id are one', g.pods.length === 1);
+  check('only its people who are people are in it, each a plain person', q.people.length === 1 && q.people[0].name === 'Cy' && q.people[0].rating === 5 &&
+        q.people[0].id === 'c|Cy' && q.people[0].wage === undefined && q.people[0].wageMul === undefined && q.people[0].signedT === undefined &&
+        q.people[0].signedAt === undefined && q.people[0].home === undefined && q.people[0].junk === undefined, JSON.stringify(q.people));
+  check('only its passages that are passages, their people a number', q.passages.length === 1 && q.passages[0].id === 'm2' && q.passages[0].souls === 0);
+  check('half a hunt is no hunt', q.hunter === null && q.fireAt === null);
+  check('a tender\'s hour with no port is no tender', q.tenderAt === null && q.port === null && q.portName === null);
+
+  g = back(function (d) {
+    d.ashore = [null, 4, { port: 'p1', star: 's0' }, { person: 'bob', port: 'p1', star: 's0' }, { person: { id: 'z', name: 'Zed' }, port: 'p1', star: 's0' },
+                { person: ada, star: 's0' }, { person: ada, port: 'p1' }, { person: ada, port: 'p1', star: 's0', t: 'noon', more: [1] }];
+    d.lost = { not: 'a list' };
+    d.fleet = [{ id: 'a', shots: 'x' }, { id: 'b', shots: 9007199254740992 }, { id: 'c', shots: -3 }, { id: 'd', shots: 1.5 }, { id: 'e', shots: { n: 1 } },
+               { id: 'f', shots: 7 }, { id: 'g' }, { id: 'h', shots: null }];
+  });
+  check('only a person landed at a port of a star is on a hiring list', g.ashore.length === 1 && g.ashore[0].person.name === 'Ada' && g.ashore[0].t === 0 &&
+        g.ashore[0].more === undefined, JSON.stringify(g.ashore).slice(0, 160));
+  check('a roll that is not a list is an empty roll', Array.isArray(g.lost) && g.lost.length === 0);
+  var shots = {}; g.fleet.forEach(function (r) { shots[r.id] = r.shots; });
+  check('a shot count that cannot be counted up from is none', shots.a === 0 && shots.b === 0 && shots.c === 0 && shots.d === 0 && shots.e === 0 && shots.h === 0,
+        JSON.stringify(shots));
+  check('an honest one is kept, and a ship with none is given none', shots.f === 7 && shots.g === undefined);
+  g = back(function (d) { delete d.pods; delete d.ashore; delete d.lost; });
+  check('a save from before any of them has three empty lists', g.pods.length === 0 && g.ashore.length === 0 && g.lost.length === 0);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

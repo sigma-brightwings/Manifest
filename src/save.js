@@ -922,6 +922,116 @@
     return null;
   }
 
+  /* ---- the pods of lost ships, the people landed, the roll (2026-12-28) ---
+   *
+   * What Save.restore makes of `pods`, `ashore` and `lost` (shippod.js).
+   * Nothing here adds a field or changes a good record: version 6 reads
+   * and writes what it did. A value of the wrong kind is dropped or set
+   * to the value that means "none", and an entry that cannot be mended
+   * is left out. */
+  function finN(x) { return typeof x === 'number' && isFinite(x); }
+  function strOr(x, or) { return typeof x === 'string' ? x : or; }
+  /* An id, a star or a port is a word or a number, as the game makes them. */
+  function keyOr(x, or) { return (typeof x === 'string' || finN(x)) ? x : or; }
+  /* A PERSON: a name, one of the roles there are, a rating. Rebuilt from
+   * the fields a person has (Crew.carry's own list), each kept only if it
+   * is plain: a word, a finite number or a yes/no. */
+  function mendPerson(p) {
+    var Crew = global.Crew;
+    if (!p || typeof p !== 'object' || typeof p.name !== 'string' || !p.name) return null;
+    if (typeof p.role !== 'string' || (Crew && Crew.ROLES && !Object.prototype.hasOwnProperty.call(Crew.ROLES, p.role))) return null;
+    if (!finN(p.rating)) return null;
+    var src = Crew && Crew.carry ? Crew.carry(p) : { id: p.id, name: p.name, role: p.role, rating: p.rating }, out = {};
+    Object.keys(src).forEach(function (k) {
+      var v = src[k];
+      if (typeof v === 'string' || typeof v === 'boolean' || finN(v)) out[k] = v;
+    });
+    if (typeof out.id !== 'string') out.id = 'c|' + out.name;
+    out.rating = Math.max(1, Math.min(5, Math.floor(out.rating)));
+    ['wage', 'wageMul', 'signedT'].forEach(function (k) { if (out[k] !== undefined && !finN(out[k])) delete out[k]; });
+    if (out.wage !== undefined && out.wage < 0) delete out.wage;
+    if (out.signedAt !== undefined && typeof out.signedAt !== 'string') delete out.signedAt;
+    return out;
+  }
+  function mendPeople(a) {
+    var out = [];
+    if (Array.isArray(a)) a.forEach(function (p) { var q = mendPerson(p); if (q) out.push(q); });
+    return out;
+  }
+  function okElements(el) {
+    return !!el && typeof el === 'object' && finN(el.a) && el.a > 0 && finN(el.e) && el.e >= 0 && el.e < 1 &&
+           finN(el.inc) && finN(el.lan) && finN(el.argp) && finN(el.m0);
+  }
+  function okVec(v) { return !!v && typeof v === 'object' && finN(v.x) && finN(v.y) && finN(v.z); }
+  /* A POD has an id, a star and an orbit it can ride, or it is not one:
+   * with no orbit it has no place and nothing can reach it, and with no
+   * star it is nowhere. One pod an id. */
+  function mendPods(a) {
+    var out = [], seen = {};
+    if (!Array.isArray(a)) return out;
+    a.forEach(function (p) {
+      if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !p.id || seen['$' + p.id]) return;
+      if (keyOr(p.star, null) === null || !okElements(p.el)) return;
+      seen['$' + p.id] = true;
+      var q = {
+        id: p.id, ship: strOr(p.ship, '') || 'A lost ship', reg: strOr(p.reg, null), hullId: strOr(p.hullId, null),
+        star: p.star, host: keyOr(p.host, null),
+        el: { a: p.el.a, e: p.el.e, inc: p.el.inc, lan: p.el.lan, argp: p.el.argp, m0: p.el.m0 },
+        t0: finN(p.t0) ? p.t0 : 0,
+        people: mendPeople(p.people),
+        passengers: finN(p.passengers) && p.passengers > 0 ? Math.floor(p.passengers) : 0,
+        passages: Array.isArray(p.passages) ? p.passages.filter(function (m) {
+          return m && typeof m === 'object' && typeof m.id === 'string' && m.type === 'passage';
+        }) : [],
+        wagesTo: finN(p.wagesTo) ? p.wagesTo : null,
+        by: p.by && typeof p.by === 'object' && typeof p.by.name === 'string'
+          ? { id: keyOr(p.by.id, null), name: p.by.name, kind: strOr(p.by.kind, null) } : null,
+        hunter: null, fireAt: null,
+        port: keyOr(p.port, null), portName: strOr(p.portName, null),
+        tenderAt: finN(p.tenderAt) ? p.tenderAt : null, called: p.called === true
+      };
+      if (finN(p.hullHp) && p.hullHp >= 0) q.hullHp = p.hullHp;
+      /* The path of a pod that is not yet on an orbit (shippod.js, A PATH
+       * THAT IS NOT AN ORBIT): whole, or not there, and then the pod is
+       * where its orbit says. */
+      var f = p.free;
+      if (f && typeof f === 'object' && okVec(f.r) && okVec(f.v) && finN(f.t0) && finN(f.until)) {
+        q.free = { r: { x: f.r.x, y: f.r.y, z: f.r.z }, v: { x: f.v.x, y: f.v.y, z: f.v.z }, t0: f.t0, until: f.until };
+      }
+      q.passages.forEach(function (m) { if (!(finN(m.souls) && m.souls >= 0)) m.souls = 0; });
+      /* A hunt is both halves or neither. */
+      if (keyOr(p.hunter, null) !== null && finN(p.fireAt)) { q.hunter = p.hunter; q.fireAt = p.fireAt; }
+      /* A tender is a port and an hour, or there is none. */
+      if (q.port === null) q.tenderAt = null;
+      out.push(q);
+    });
+    return out;
+  }
+  function mendAshore(a) {
+    var out = [];
+    if (!Array.isArray(a)) return out;
+    a.forEach(function (e) {
+      var q = e && typeof e === 'object' ? mendPerson(e.person) : null;
+      if (!q || keyOr(e.port, null) === null || keyOr(e.star, null) === null) return;
+      out.push({ person: q, port: e.port, star: e.star, t: finN(e.t) ? e.t : 0 });
+    });
+    return out;
+  }
+  /* THE ROLL is words and a date. Somebody with no name is not on it. */
+  function mendLost(a) {
+    var out = [];
+    if (!Array.isArray(a)) return out;
+    a.forEach(function (e) {
+      if (!e || typeof e !== 'object' || typeof e.name !== 'string' || !e.name) return;
+      out.push({
+        name: e.name, role: strOr(e.role, 'crew'), rating: finN(e.rating) ? e.rating : null, ship: strOr(e.ship, '?'),
+        t: finN(e.t) ? e.t : 0, star: keyOr(e.star, null), where: strOr(e.where, ''), served: strOr(e.served, ''),
+        signedAt: strOr(e.signedAt, null), by: strOr(e.by, null), byId: keyOr(e.byId, null), byKind: strOr(e.byKind, null)
+      });
+    });
+    return out;
+  }
+
   function restore(G, data, deps) {
     var Sim = global.Sim, V = global.V;
     migrateRenames(data);
@@ -1019,10 +1129,22 @@
      * (shippod.js, 2026-12-28). Each entry must be an object; a save from
      * before them has none. The pod's ship in the sky is put back by
      * ShipPod.sync on the first frame, from the record. */
-    function objList(a) { return Array.isArray(a) ? a.filter(function (o) { return o && typeof o === 'object'; }) : []; }
-    G.pods = objList(data.pods);
-    G.ashore = objList(data.ashore);
-    G.lost = objList(data.lost);
+    /* EACH IS READ FIELD BY FIELD, NOT TAKEN WHOLE (2026-12-28, the review
+     * of the finished stage). These three were kept if each entry was an
+     * object and trusted from there, and a save is a file anybody can
+     * have edited or half written. Loaded by the review: a pod with no
+     * orbit threw in every frame at its star; one whose passages held a
+     * null was landed again every frame, two more people ashore each
+     * time, the save fifteen times its size in ten seconds; a landed
+     * "person" with no role threw on every draw of that port's crew
+     * page. So an entry that cannot be what it says is dropped, and one
+     * that can is rebuilt from the fields it is known to have, each of
+     * the kind it should be. The readers do not trust it either
+     * (shippod.js, crew.js); this is so the bad record is not carried
+     * from save to save. */
+    G.pods = mendPods(data.pods);
+    G.ashore = mendAshore(data.ashore);
+    G.lost = mendLost(data.lost);
     var oTab = global.Outside;
     var repLo = (oTab && typeof oTab.REP_MIN === 'number') ? oTab.REP_MIN : -60;
     var repHi = (oTab && typeof oTab.REP_MAX === 'number') ? oTab.REP_MAX : 20;
@@ -1190,6 +1312,16 @@
     G.allegiance = data.allegiance || null;
     G.owed = data.owed || [];
     G.fleet = data.fleet || [];
+    /* A following ship's count of shots is the counter in the label of
+     * every seeded draw her guns make (wingfight.js fire). Anything that
+     * is not a whole number that can still be counted up from is none
+     * (2026-12-28, the review: a string grew by a character a shot, and
+     * 2^53 never moved, so every shot drew the same roll). */
+    if (Array.isArray(G.fleet)) {
+      G.fleet.forEach(function (r) {
+        if (r && typeof r === 'object' && r.shots !== undefined && !(Number.isSafeInteger(r.shots) && r.shots >= 0)) r.shots = 0;
+      });
+    }
     G.formation = data.formation || null;
     G.orders = data.orders || [];
     G.stationModules = Array.isArray(data.stationModules) ? data.stationModules : [];

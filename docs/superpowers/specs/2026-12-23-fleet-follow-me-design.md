@@ -526,6 +526,474 @@ sharpened something above, this is what it does. The plan is
   well. A different pair of keys, or stopping the arrows from steering while a list is open,
   is Astra's call.
 
+## Stage 2 as built (2026-12-28)
+
+Stage 2 is on branch `follow-me-stage-2`: section 8 without missiles. The plan is
+`docs/superpowers/plans/2026-12-28-follow-me-stage-2-fights-beside-you.md`. The rules are in
+`src/wingfight.js` (her fight) and `src/shippod.js` (the pod, the tender, the roll); the
+tables below are printed by `tools/measure-wingfight.js` (`arms`, `clear`, `pod`, `lineup`,
+`breakoff`) and are also in the comments beside the numbers. The owner's rulings of
+2026-12-23 stand as section 8 states them: the comparison is against the attacker; a
+destroyed ship is gone with her cargo and fit; one pod carries everyone; a pod destroyed is
+not held against the player, and it should be felt.
+
+### The sixteen decisions, as built
+
+1. **She fights from her slot.** She fires whenever her target is inside a gun's reach and
+   never leaves the formation to close on it. Flown: within 0.02 m of her slot while firing.
+   Since the review (below): when every gun she carries is out of reach the state says so,
+   "fighting the Scrag: out of reach of her guns, 23 km", on the tab, in her report and
+   once on comms.
+2. **Her shield is her fit's.** The capacity of a fitted shield generator, none without
+   one, put on her live spec when she lifts and written back to her record when she berths.
+   The class table by hull mesh is never asked for her.
+3. **Armed is her fit, not her mesh.** Any hull with a weapon fitted is armed; one with
+   none, or with mining lasers only, is unarmed to every caller.
+4. **The comparison is the target panel's.** Their damage a second by the panel's own
+   figure, over hers from her fitted guns less mining lasers, banded at 1.25 and 0.8. See
+   "What the arms table showed" for what that comes to.
+5. **An attacker shoots whichever of you hit it last.** A follower draws fire by landing a
+   hit and you draw it back by hitting the attacker. A follower who has not hit it (unarmed,
+   carrying passengers, holding fire, or yet to land a shot) is not aimed at. Narrowed on
+   2026-12-28 by what the play test found: a ship that is disabled or has struck does not
+   aim at her at all (see "Found by flying it"). The review found one more way a ship aims
+   at her, which is older than this stage: a ship she hits has its flight mates, and any
+   Syndicate ship in answer range, turn on her (`shipai.js` cover). See "What the review
+   found".
+6. **Mass drivers are a hit roll.** One fitted to her, and a naval or Syndicate driver fired
+   at her or at a pod, is rolled like a beam. No slug is flown between two ships.
+7. **She cannot be disabled, surrender or overheat.** She has a hull, a shield and the
+   break-off line. Her guns cost her no heat and no ammunition.
+8. **Freight she carried** passes to the player as a debt, by the rule already written for
+   the player's own lost hull. Only passage contracts ride in the pod.
+9. **Passengers are a number.** The pod carries crew by name, and passengers by count and by
+   the contracts they travel on.
+10. **No cash bounty for a kill.** What a kill of hers earns is the mark against pirates and
+    the standing, both booked to the player. Her kill is in the journal in her name, once.
+11. **Passengers a tender lands** have their passage ended with no fee and no penalty.
+12. **The law is asked a ship at a time.** She fires on a lawful ship only once the
+    player's own shot has hit that ship. A naval hunter counts as the law for this.
+13. **No tender at a star with no port that has a hiring hall.** The pod's call says so
+    and its people wait for the player.
+14. **Breaking off protects by distance.** Under 40 % hull she stops firing and opens to
+    the stand-clear distance. The ship she hit last keeps firing at her while she is inside
+    its gun's reach. See the break-off table. Since the review the line is reached against
+    any ship that is shooting her, not only the ship that last hit the player.
+15. **Passengers come aboard a whole contract at a time** while the player has seats; the
+    rest stay in the pod for the tender. Every contract that fits is boarded.
+16. **The pod rides the path the ship died on**, in closed form. Two defects of that were
+    found by measuring and fixed in `shippod.js`: on a nearly round orbit the pod appeared
+    up to 11 km from the ship (5 AU out), and on one under 1e-9 eccentric up to 1.4 km. It
+    now appears within 0.1 km, and at the ship's own place on the roundest orbits.
+    (Changed 2026-12-28 by the review: this read "the orbit the ship died on" and was true
+    only of an orbit she could have kept. A ship lost on any other path left a pod on a
+    round orbit at that height. See "What the review found in the pod, the saves and the
+    ledger" below.)
+
+### The measured numbers
+
+- **`STAND_CLEAR_KM` = 25.** Rule: the smallest multiple of 5 km greater than the longest
+  NPC gun reach. The reaches are 8 km (armed trader), 12 (pirate), 16 (police), 18
+  (`SYNDICATE_GUN`) and 20 (`NPC_DRIVER`, the longest). The police missile's 30 km is not
+  counted. What 25 km costs, following a Talon 5 AU out, median / worst seconds to open
+  from a 2 km slot and to rejoin: Talon 48 / 58 and 48 / 60; Mule 42 / 51 and 42 / 53;
+  Longhaul 51 / 62 and 51 / 64; Leviathan 74 / 89 and 74 / 93; Capital 76 / 92 and 76 / 95.
+  Every hull rejoined from every distance tried (20 to 60 km).
+- **The reach of a fight** (2026-12-28, the review) chooses no new number: 25 km from the
+  player is `STAND_CLEAR_KM`, and 20 km from her, or from the player once the ship has
+  broken off, is the longest NPC gun's reach, read from the same five gun tables. Measured
+  with `node tools/measure-wingfight.js bound`: each hull following a Talon 5 AU out with
+  passengers aboard, a pirate 6 km from the player at 8 bearings, held for 3 s or 90 s and
+  then let run. Median / worst of the 8. Furthest she was ever from the player: 9.8 to
+  14.7 km when it ran after 3 s, 19.4 km after 90 s, every hull. The fight was over 31 /
+  32 s after it turned, every hull. From there back to within 100 m of her slot, after 3 s
+  and after 90 s: Talon 53 / 54 and 32 / 33 s; Mule 45 / 46 and 28 / 28; Longhaul 57 / 58
+  and 34 / 35; Leviathan 78 / 80 and 52 / 53; Capital 80 / 81 and 54 / 55. No hull was
+  further from the player than 50 km and every one rejoined. Before the rule, the same
+  flight left a Talon 449 km from the player after four minutes, still standing clear.
+- **The pod's hull = 30 points**, no shield. Rule: the smallest multiple of 5 that the
+  heaviest single NPC shot does not destroy outright. Damage a shot: 2, 5, 9, 11 and 26
+  (`NPC_DRIVER`).
+- **`LINEUP_S` = 10 s.** Rule: the 75th percentile of the quicker thing a player can do,
+  rounded up to the next 5 s. A stock Talon with one pulse laser, the pod cast 2 km astern,
+  the killer 2 to 20 km from it, 120 cases flown through the keys. Reaching the pod with
+  the engine cold: 25.2 to 25.6 s, and never the quicker. Turning on the killer and landing
+  one hit: least 1.1 s, median 6.0, 75th 6.9, worst 7.8. At 10 s all 120 were in time. So
+  inside the line-up time what saves a pod is the player's gun; reaching it is the rescue
+  afterwards.
+- **`POD_FIRE_P` = 0.5** is a rate, not a measurement: the owner's (item 1 below).
+- **The tender's time is computed**, not chosen: the rescue service's scramble plus a
+  Samaritan's cruise out and back from the nearest port with a hiring hall. 161 minutes
+  near a port in the test system; 14.5 days for a pod 5 AU from the star (flown in the
+  play test).
+- Flown figures that choose nothing: one pulse laser with a rating-5 marksman fired 50
+  shots in 20 s at 6 km, 39 hit, 6.25 points a hit. A whole Talon fighting a naval hunter
+  6 km off with the player doing nothing was lost in 5.5 s.
+
+### What the arms table showed
+
+Each of the 16 weapons in the game, one fitted, against five attackers (80 cells). The
+panel's figure for the attacker: armed trader 0.9 a second, pirate 4.5, lawful police 4.5,
+navy 14.4, Syndicate enforcer 14.4. The weakest weapon is the photon pulse laser at 12.5 a
+second and the strongest the kaon beam at 66.7.
+
+- **No attacker out-guns a follower with even one weapon**: 0 of 80 cells. The worst ratio
+  is 14.4 over 12.5, which is 1.16 and "even". With guns only, "standing clear: out-gunned"
+  can happen only to a ship with no weapon at all, and she is told "she carries no weapon"
+  instead. The out-gunned rule is built and tested, and waits on stage 3's racks or a
+  heavier NPC to be seen in play.
+- **The police figure.** The panel reads a lawful cutter as 4.5 a second; the gun it
+  really fires does 10.0. That changes one cell of 80, and only its word: one pulse laser
+  against a cutter is "edge" by the panel (0.36) and "even" by the real gun (0.80). Whether
+  she fights is the same under both readings, so the panel's figure was kept.
+
+### The break-off table
+
+A stock Talon (39 points left at the line) and a stock Mule (62), no shield, 2 km astern,
+breaking off from an attacker 6 km from her that she hit last. 40 seeded cases a row.
+"Idle": the player does nothing; she is alive if she passes out of the gun's reach. "Act":
+the player turns on the attacker as she calls that she stands clear, and hits it once with
+a pulse laser; she is alive if she lives to that hit (a median of about 5 s).
+
+| attacker | gun | damage | reach | hull | idle alive | act alive |
+|---|---|---|---|---|---|---|
+| armed trader | `TRADER_GUN` | 2 | 8 km | Talon | 40 of 40 | 40 |
+| armed trader | `TRADER_GUN` | 2 | 8 km | Mule | 40 | 40 |
+| pirate | `NPC_GUN` | 5 | 12 km | Talon | 27 | 40 |
+| pirate | `NPC_GUN` | 5 | 12 km | Mule | 40 | 40 |
+| police cutter | `POLICE_GUN` | 9 | 16 km | Talon | 0 | 25 |
+| police cutter | `POLICE_GUN` | 9 | 16 km | Mule | 0 | 38 |
+| Syndicate enforcer | `NPC_DRIVER` | 26 | 20 km | Talon | 0 | 9 |
+| Syndicate enforcer | `NPC_DRIVER` | 26 | 20 km | Mule | 1 | 21 |
+| naval hunter | `NPC_DRIVER` | 26 | 20 km | Talon | 0 | 11 |
+| naval hunter | `NPC_DRIVER` | 26 | 20 km | Mule | 1 | 20 |
+
+Against a mass driver, fewer than half of Talons that break off survive even when the
+player acts at once. A shield generator on her was not measured.
+
+### Found by flying it (2026-12-28)
+
+The play test's career in which the player does nothing was first flown against a
+Syndicate enforcer. She knocked out its drive in 8.4 s. Her fight with a disabled ship is
+over by rule, so she went back to "following"; but a disabled ship keeps its guns, she was
+still the ship that hit it last, and it destroyed her in the next 5.2 s while she neither
+fired, stood clear nor said a word. As built now, a ship that is disabled or has struck
+aims at no follower: its guns are on the player, as they were before this stage
+(`WingFight.aimAt`, pinned in `test/wingfight.test.js`). It is item 16 below.
+
+### What the review found, and what was changed (2026-12-28)
+
+A review of the finished stage flew the fight in ways the build had not, and confirmed
+eight defects in the fight and its tests. Each has a check that failed before its fix
+(`test/wingfight.test.js` section 3 and section 9; `test/wingfightplay.test.js` section 7,
+which plays `test/wingfight-scenario.js` `own`, `mate`, `turns` and `runs`).
+
+- **She has her own attacker as well as the player's.** Whom she engaged was two rules:
+  the ship that last hit the player, else the locked ship. A ship she had hit went on
+  aiming at her when the player's attacker died, and a mate that came to cover its
+  wingman fired on her without ever hitting the player. Neither was her fight, so she sat
+  in her slot, fired nothing, never reached the break-off line and was lost (flown: lost
+  in 37 s with the player's hull at 100 of 100). Now there is a third rule after the two:
+  a live, armed ship that last hit her, or that is aiming at her and has fired on her, is
+  her fight while it is still at it. "Aiming at her" is its `target` or `defendTarget`
+  being her, or her being the last to hit it. Every row of the table then applies as
+  before, the law included.
+- **A fight is kept while its attacker is still at it.** With two ships hitting the player
+  in turn, the fight changed on each hit: 62 lines in 60 s from a ship standing clear, and
+  her place moved each time. She stays with the ship she is fighting until it drops out;
+  then the newest hitter takes over. A line is said when the state changes, or when the
+  ship changes and the words would differ.
+- **A fight has a reach.** A ship standing clear held 25 km from her attacker wherever it
+  went: behind a pirate that ran she was 79 km from the player after two minutes and 1,037
+  km after six, and with passengers aboard she turned back towards an attacker the player
+  had outrun by 3,000 km. A ship is now the fight only while it is within `STAND_CLEAR_KM`
+  (25 km) of the player, or within the longest NPC gun's reach (20 km, `NPC_DRIVER`) of
+  her; a ship that has broken off, only while it is within that 20 km of the player. Her
+  stand-clear place is never more than twice the stand-clear distance from the player.
+  Both figures were already in the code; see "The measured numbers" for what they come to.
+- **Fighting with every gun out of reach** read "fighting the Scrag" and nothing else
+  while she fired no shot. It carries its reason now (decision 1).
+- **A beaten ship does not answer her, by either route.** The fix found by flying covered
+  a ship hostile to the player (`WingFight.aimAt`). A ship that is not (a merchantman she
+  hit, a covering mate) is fired by `aggression.js`, which did not ask about its drive:
+  flown, one with its drive out hit her seven times in thirty seconds while she had no
+  fight with it. That loop now holds fire on a follower when the shooter is disabled or
+  has struck.
+- **Two parts of the engage rule were not pinned** (the order of its two clauses, and
+  "hostile" on a ship the player locked and fired on): either could be broken with every
+  check passing. Both are checked now, and each was seen to fail under the reviewer's
+  mutation.
+- **Checks that read source text** were replaced with flown or called behaviour: the jump
+  forgetting both marks (a real jump in the play test), New career clearing them
+  (`Save.blank` called), the gun, missile and slug naming their ship (each one landed),
+  the fire loop's guard (counted, paused, and made to throw), and the two seams in
+  `Combat.damageNpc` (your own shot against her and a pod; a stranger's shot handed to
+  `WingFight.onHit` with no ship's answer run). The scans for `Math.random` stay.
+
+### What the review found in the pod, the saves and the ledger (2026-12-28)
+
+Each was reproduced by a check that failed, then fixed. The checks are in
+`test/shippod.test.js` (sections 13 to 15), `test/saveroundtrip.test.js`,
+`test/wingtab.test.js`, `test/dialogue.test.js`, `test/boarding.test.js` and
+`test/favours.test.js`.
+
+- **The pod was thrown off the ship at kilometres a second.** `Fleet.holdOrbit` gives a
+  round orbit at that height when the ship's own path is not one she could keep (escaping,
+  nearly parabolic, dipping under the floor, or out past the body's reach), and the pod
+  took it. Measured by the reviewer three radii from the home port's world: at 1.45, 2 and 5
+  times circular speed the pod left 3.5, 6.8 and 26 km/s away from the ship's own
+  velocity (1.0 and 1.2 times were right). It now keeps her position and velocity on any path: at 1.0, 1.2, 1.45, 2 and 5
+  times circular speed the difference is 0.000 km/s, and the coast is checked against a
+  hand integration of the same fall. `kepler.js` carries closed orbits
+  only (eccentricity under 1), so on such a path the pod coasts her true conic from
+  position and velocity in closed form (universal variables, `ShipPod.conic`), and is put
+  on an orbit it can keep at the first of: passing under the floor, passing out of the
+  body's reach, or 12 hours (`Outside.O2_SECONDS`, the figure the game already has for
+  how long a person lasts outside a ship). The path is sampled once a minute to find that
+  moment (720 samples). `holdOrbit` now also answers whether the path was kept, and its
+  floor and reach, so there is one definition of "could keep".
+- **Every day in the pod was paid twice.** Her crew were paid to the day of the loss when
+  she was lost, and the next desk then paid them from your ship's own wage clock, which
+  was earlier. The reviewer's case: 3,300 cr fair for three hands over eleven days, 5,300
+  charged. The pickup now settles her people to your ship's clock: back pay if they are
+  behind it, money back if they are ahead, said on comms and written in the journal with
+  the figure. Totalled across loss, pickup and the next desk the case is 3,300 cr.
+- **A passage riding in a pod could be signed again** at a board, and paid twice. The
+  board now counts a contract in a pod as taken ("already taken").
+- **Rescued passengers left at once.** A passage's deadline ran while it was in the pod,
+  where nothing looked at it, so one taken aboard after its day was abandoned on the next
+  update with a double loss of standing: the rescue was worse than leaving them. A passage
+  that comes aboard has its deadline moved on by the time it spent in the pod.
+- **A lost ship's hands down at an outpost were on no books.** They were not aboard and
+  not in the pod, and with her record gone they were nowhere, still marked as taken from
+  their hall. They are paid to the loss with her crew and come onto your ship's books as
+  the same people, still at their outpost, and the game says so.
+- **A damaged save could stop the frame.** A pod whose people were not a list, a passage
+  that was null, a hunt with one half missing, an orbit with a number that was not one, a
+  landed hand with no name, a roll of the lost of any length, a shot count that was not a
+  whole number: each threw in the frame or drew without end. `Save.restore` now mends or
+  drops each (a pod needs an id, a star and a whole orbit; two pods with one id are one;
+  a person's fields must be plain values; a shot count that is not a safe whole number is
+  0), every reader in `shippod.js` is guarded as well, `land()` takes the pod off the list
+  before anything that can fail, and the three `ShipPod` calls in the frame are caught
+  and logged. The save version is still 6.
+- **The roll was wrapped whole on every frame.** With 20,000 names on it the Fleet tab
+  wrapped 20,035 lines a frame to show five. It asks for the lines it will draw: 39 and
+  44 wraps on the two forms of the tab. `ShipPod.sync` compared every pod with every
+  ship; it is one pass now (4,000 pods take under 24 times what 500 do, where the square
+  would be 64).
+- **Three ways onto a crew wrote no day.** Only the hall's desks stamped when and where a
+  hand signed. A hand poached in conversation, and a friend who joins on a favour (as
+  crew, or as the pilot of her own ship in a partnership), were pushed onto the list, and
+  on the roll of the lost their line would have read "aboard since before the ledger was
+  kept". Every way onto a crew now goes through `Crew.join` (`Crew.stamp` for a partner
+  aboard her own ship). A hand moved between your ships' books (from a rock outpost by
+  `outposts.js`, from a lost ship by `shippod.js`) goes through it with `keep`: she has
+  the day she joined and is not given another. The check that read source text for how
+  `sign` was called is replaced by one per route that does the thing and reads her line.
+
+### Where the build and the wording above differ
+
+- **The draws.** Section 8 says the pod's draw comes from the combat stream. No shared
+  combat stream exists in the code. Every new draw (her shots, shots at her, whether a
+  killer turns on a pod) is a forked substream of the system's seed under its own label
+  (`WingFight.roll`), so the same fight lands the same shots.
+- **A fight that starts by the player's fire** is known when the shot hits: a hit is the
+  only place the game knows which ship a shot was at.
+- **The stand-clear distance** is sized by guns alone in this stage. Stage 3 measures it
+  again with missile reach.
+- **"Whom she engages"** in section 8 is two rules. As built since the review there are
+  four: the ship she is already fighting, while it is still at it; the ship that last hit
+  the player; the locked ship; and a ship that is shooting her. All four end at the reach
+  a fight has.
+
+### What the play test had to say differently from the plan
+
+- "She kills it": a stock ship she beats is left with its drive out, since a drive fails
+  at two thirds of a hull in damage and her hits are small. The test kills a pirate on its
+  last 5 points and beats a stock one, and says which.
+- "She rejoins" is said only of a ship that had stood clear. A ship that fought never left
+  her slot.
+- "Kill the hunter inside the line-up time": one pulse laser cannot. The player hits it
+  inside that time, which ends the hunt, and that is what the line-up time was measured for.
+- "A day on, a tender has landed them": from 5 AU it is 14.5 days, and they are landed at
+  the port nearest the pod that has a hiring hall, which was not the port sailed from.
+
+### For the owner to check
+
+Each is what was built, the other reading, and what changing it takes.
+
+1. **`POD_FIRE_P` is 0.5**: half of the killers who may turn on a pod do. Any other rate is
+   one constant; the draw is seeded, so a given killer and pod always answer the same.
+2. **"A faction at war" is read as fires-on-sight.** So lawful police of a faction whose
+   standing with the player has fallen to hostile do turn on pods, though section 8 says
+   the law does not. The other reading leaves police out by kind: one line in
+   `ShipPod.turnsOn`.
+3. **A naval hunter is both**: the law for the hold-fire rule, and one who came to kill for
+   the pod. Making it not the law for her would mean she fires on it unasked, with the
+   assault booked to the player.
+4. **She fights from her slot** and does not close on a target. Closing is the "attack my
+   target" command in Later ideas.
+5. **Whom other ships shoot**: only a follower who hit them last. Section 8 says other
+   ships can target her as they target any ship. As built, a follower who is unarmed,
+   carrying passengers, holding fire or has not landed a hit cannot be hit or lost, and
+   stage 1's rule that a pirate never takes her for prey stays. The other reading needs a
+   rule the game does not have, by which a ship hostile to the player picks another ship.
+6. **Breaking off protects by distance, not by rule** (the table above): 9 and 11 of 40
+   Talons survive a mass driver with a player who acts at once, about half of Mules, and 13
+   of 40 Talons are lost to a plain pirate if the player does nothing. The other reading (a
+   ship standing clear is never aimed at) is one test in `aimAt`, and leaves little that
+   can destroy her.
+7. **The law a ship at a time**: after the player fires on one cutter she still holds fire
+   on a second that is shooting, until the player hits that one. The other reading (a shot
+   at any ship of a force is leave for all of them) is a change to `mayFire`.
+8. **Passengers by number, not by name.** Names would be a new thing in the game.
+9. **Passengers a tender lands**: passage ended, no fee, no penalty.
+10. **No tender at a star with no port that has a hiring hall.** A tender from another
+    star belongs with stage 4's route across the stars.
+11. **Passengers with no seat stay in the pod** for the tender.
+12. **Freight she carried** follows the lost-hull rule: the debt is the player's.
+13. **Her shield is not refilled while she is parked.** One berthed with it down lifts
+    with it down; it comes back up in the sky as any ship's does.
+14. **While the player is docked or landed nothing fires on a pod**, because no NPC fires
+    at all then.
+15. **Found and left: a duplicate record id.** Two fleet ships of one hull, parked in the
+    same instant with the same number of fitted items, get the same id (`Fleet.record`). It
+    is older than this work. A pod's id and her shot labels are built on that id.
+16. **A beaten ship does not answer her** (found by flying it, above). The other reading
+    is that she goes on fighting, or stands clear of, a disabled ship whose guns still
+    fire; that is a change to whom she engages and was not made. Since the review this
+    holds for a beaten ship that is not hostile to the player too (`aggression.js` fire).
+17. **A disabled ship whose turret still fires is not her fight.** She never engages a
+    disabled or struck ship, though it may still be shooting at the player.
+18. **Most of her fights end with a ship left drive-out**, not destroyed, as the player's
+    do with small guns: a ship that can be boarded, and that still shoots.
+19. **Her hit on an enforcer or a naval hunter that attacked the player is reported as an
+    assault** ("CRIME REPORTED", a 300 cr bounty), as the player's own hit on one is. The
+    self-defence rule in `Combat.crime` knows only ships marked as having fired on the
+    player, and only Syndicate runners are marked so. Older than this work, and seen in
+    every career of the play test that fought one. Not changed.
+20. **The Syndicate enforcer fires `NPC_DRIVER`**; `SYNDICATE_GUN` is never reached by any
+    ship. Older than this work; it is why an enforcer is as deadly to her as the navy.
+21. **A stray shot can destroy a pod.** Any hit on it counts, from any ship, not only its
+    hunter's. A pod has 30 points.
+22. **After a load a hunted pod is left alone**: the sky is not saved, so the hunter is
+    gone, and the game says "is gone: ... pod is left alone". Saving and loading is
+    therefore a way to save a pod.
+23. **A tender is slow far out**: 14.5 days from 5 AU, by the rescue service's own speeds,
+    and it lands them at the hall nearest the pod. A flat time, or the player's last port,
+    would be a rule in `ShipPod.tenderSeconds` or `portFor`.
+24. **The stand-clear place can be nearer the attacker than she is**, when she is already
+    more than 25 km from it. Harmless: 25 km is outside every gun. (2026-12-28: this was
+    written of an attacker at any distance, and "harmless" was wrong of one far away: it
+    is what took her across the system after a runner. It can now happen only while the
+    attacker is within 25 km of the player, where it is a move of a few km.)
+25. **The tab can read "falling behind" for a few seconds** while she rejoins after
+    standing clear, as it does for any ship thrown out of place.
+26. **People taken aboard from a pod join the player's single wage clock.** (Changed
+    2026-12-28 by the review. This read "so a part of a day can be paid over or under";
+    what it hid was every day in the pod paid twice.) The pickup settles them to that
+    clock to the credit, by the part of a day, where a desk pays whole days. See 46.
+27. **The pod's call asks for the `alarm` sound**, and a note in `sound.js` says some
+    `alarm` call sites play nothing. Not looked into. The last call uses `warn`.
+28. **A nav lock on her is left stale after her loss**, as for any ship that dies.
+29. **An NPC missile fired by a launcher with no id** names nobody as the ship that hit
+    the player, so she takes up no fight from it. Missiles are stage 3.
+30. **Not done in this stage's last task**: the whole test groups were not run (single
+    files only), and it was not looked at in a browser. Both are steps 6 and 7 of the plan.
+
+The review of 2026-12-28 added these. Items 32 and 33 are the orchestrator's directions
+for the fixes; the rest are calls made while building them.
+
+32. **She has her own attacker** (direction). A ship that last hit her, or that aims at her
+    and has fired on her, is her fight after the two rules about the player. She answers
+    it with her guns, by the same table.
+33. **A fight is kept while its attacker is at it** (direction), and a newer hitter takes
+    over only when it drops out. A consequence: with two ships on the player she stays on
+    the first, though the second may be the more dangerous.
+34. **The reach is the longest NPC gun's (20 km), not the attacking ship's own gun's.** The
+    direction named the attacker's own reach. Which gun a ship fires is decided inline in
+    the two firing loops, with no function to ask, so the longest of the five tables is
+    used for every ship: a pirate (12 km gun) stays her fight to 20 km of her. It errs
+    towards keeping a fight.
+35. **A ship that has broken off is still the fight while a gun reaches**: within 20 km of
+    the player or of her. The direction read as "broken off, no longer the fight". A ship
+    running at 40 % hull still fires, and a follower it is shooting must still reach her
+    own break-off line, so it is dropped by distance. Flown: the fight ends 31 s after it
+    turns.
+36. **An attacking ship more than 25 km from the player and 20 km from her is no fight.**
+    A lawful cutter's missile reaches 30 km, so between 25 and 30 km a cutter can hit the
+    player with missiles and she does nothing. Missiles are stage 3, where the stand-clear
+    distance is measured again; this reach should be measured with it.
+37. **Her stand-clear place is never more than 50 km from the player** (twice
+    `STAND_CLEAR_KM`). It matters only for a ship that is her fight by being within a
+    gun's reach of her while far from the player; flown with the attacker near the
+    player, she was never more than 19.4 km out.
+38. **She stands clear of the one ship that is her fight**, not of the nearest of several.
+    With two attackers she can hold 25 km from one and nearer the other (flown: 25.0 and
+    26.0 km).
+39. **The ship she is fighting is remembered on the live ship only** (`fightId`, and who
+    has fired on her in `firedOnBy`), never read from the saved record: a save that names
+    a fight cannot choose her attacker. So a loaded game still starts with no fight.
+40. **"Out of reach of her guns, 23 km" is said once a fight**, with the distance at that
+    moment; the tab and report follow the distance. Nothing is said when the ship comes
+    back into reach: she fires.
+41. **The same words are not said again when only the ship changes**: "stands clear: 4
+    passengers aboard" of one pirate and then of another is one line.
+42. **Clearing the mark of who hit you no longer ends her fight**; the attacker has to
+    stop being one (dead, disabled, struck, no longer hostile, or out of reach), or the
+    player docks, cruises or jumps.
+43. **Her fire on a ship that never touched the player is booked to the player.** A mate
+    that covers its wingman is not hostile to the player; when she answers it her hit is
+    the player's assault under the existing rule ("what she does is yours"), a witnessed
+    one if it is seen. On an outlaw's mate that costs nothing; a lawful trader's escort
+    is another matter. Not changed. The table's law row still stops her firing on police
+    or navy the player has not fired on.
+44. **Not fixed: two enforcers.** The reviewer's flight in which a second Syndicate ship
+    covers the first still loses a Talon in 4.5 s. She now reaches the break-off line and
+    says so ("stands clear: hull at 30 %") before she is lost, and the fight is on the
+    tab. Two mass drivers at 6 km kill a Talon faster than any rule here can move her;
+    whether an escort of yours should stand clear of a flight, by its count or its
+    combined guns, is a rule about the comparison and the owner's.
+45. **Tests changed, not weakened.** Staged ships in the engage and row checks moved from
+    30 to 34 km to 21 to 24 km (inside the reach); fights in three test files now end by
+    the attacker standing down instead of by wiping the mark; the four flown fights the
+    review asked for are played in child processes (`test/wingfight-scenario.js`), because
+    seeded draws carry the clock and adding them in line changed the outcome of every
+    career played after them. `test/wingtab.test.js` had two such stagings and was edited
+    for that alone.
+46. **Pay at the pickup is settled to your ship's wage clock, by the part of a day.** Her
+    people were paid to the loss; your clock is usually earlier, so money comes back
+    ("were paid past your own crew's last desk: 2000 cr comes back") and the next desk
+    pays them with your crew. If your clock is later, back pay is charged; what your
+    credits cannot meet is said and not carried as a debt. A ship with no wage clock yet
+    pays to the moment of pickup. The other reading is to leave the money and move
+    nothing, giving them their own clock: a field on each person.
+47. **A pod on a path that is not an orbit coasts it for at most 12 hours**, then is put
+    on an orbit it can keep where it then is (`Fleet.holdOrbit`, which may be the round
+    one). 12 hours is `Outside.O2_SECONDS`, reused, not measured for this. A pod on an
+    escaping path therefore does not leave the system; the tender's time is still worked
+    out from where it was cast. A path with eccentricity from 0.95 up is treated as open,
+    by `holdOrbit`'s existing line.
+48. **A lost ship's hands at an outpost come onto your books**, paid to the loss with her
+    crew, and stay where they are. The other reading is that they are stranded and wait at
+    the outpost as people a tender landed wait at a port.
+49. **A damaged save is mended quietly.** A pod, landed hand or name on the roll that
+    cannot be read is dropped with no word to the player; nothing is written to say a save
+    was repaired. No cap is put on how many pods or names a save may hold: the readers
+    were made to cost by what is drawn, not by what is held. The length of a name in a
+    save is not capped either.
+50. **A hand who joins away from a port has a day and no place**: "12 days aboard". One
+    taken off another ship in open space, or a friend who joins while you are not docked.
+    A hand moved from another of your ships' books who has no day is not given one, and
+    reads "aboard since before the ledger was kept".
+51. **These were the review's directions, taken as given**: mend at `Save.restore` and
+    guard the readers too; take the pod off the list before anything in `land()` that can
+    fail; catch the pod's calls in the frame; ask for only the lines of the roll that are
+    drawn; charge each day once; keep the ship's velocity on every path, coasting when the
+    orbit code cannot carry it; a passage in a pod cannot be signed again and its deadline
+    waits; outposted hands come onto your books; one helper for every way onto a crew.
+
 ## Later ideas, not in this design
 
 - **The aperture as a weapon (Astra, 2026-12-23):** "put that one down as a possible weapon

@@ -31,6 +31,12 @@
  *                                              seventeen minutes;
  *                                              WF_TRACE=1 prints each
  *                                              run as it ends)
+ *     node tools/measure-wingfight.js bound    how far from you a ship
+ *                                              standing clear goes when
+ *                                              her attacker runs, and
+ *                                              how long she takes to
+ *                                              rejoin (about twenty
+ *                                              minutes)
  *
  * It boots the real game (test/headless-boot.js) so the guns are the real
  * equipment table and the attacker's figure is the real target panel's.
@@ -714,10 +720,103 @@ function breakoff() {
                               : '\n    with a player who acts, at least half survive every gun');
 }
 
+/* ---- bound: standing clear of an attacker that does not stay ---------------
+ * (2026-12-28, after the review.) `clear` above holds each attacker at a
+ * point beside you, and so did every flown test; none of them could see
+ * that a ship standing clear followed her attacker wherever it went. The
+ * rule since is that a ship is the fight only while it is within
+ * STAND_CLEAR_KM of you or the longest NPC gun's reach of her, and only
+ * within that gun's reach once it has broken off (wingfight.js, "A FIGHT
+ * HAS A REACH"). Both figures were already in the code. This chooses
+ * neither; it shows what they come to when the attacker runs.
+ *
+ * Each hull follows you 5 AU out with passengers aboard, so she stands
+ * clear of everything. A pirate at one of 8 seeded bearings, 6 km from
+ * you, is named as the ship that last hit you and held there for `held`
+ * seconds; then it breaks off and nothing holds it. Printed: the furthest
+ * she was from you from start to finish, the seconds from the pirate's
+ * turning to the fight being over, and from there to her being back
+ * within 100 m of her slot. Each cell is median / worst of the 8. `held`
+ * is 3 s (she has barely started to open) and 90 s (she is at, or nearly
+ * at, the stand-clear place). */
+function bound() {
+  var Sim = global.Sim, V = global.V, Wing = global.Wing, s = G.ship;
+  var FPS = 20, STEP = 1000 / FPS, SEEDS = 8, LIMIT_S = 600;
+  for (var i0 = 0; i0 < 5; i0++) H.frame(16);
+  if (s.docked) Sim.undockShip(s, G.sys, G.t, 0.003);
+  var star = (G.sys.stars || [G.sys.root])[0];
+  var o = Sim.circularOrbit(star, G.sys, G.t, 5 * global.Gen.AU, 0.1, 0);
+  s.pos = o.pos; s.vel = o.vel;
+  s.arrival = null; s.departed = null; s.padHold = null; s.landed = false; s.landedOn = null; s.landedAt = null;
+  s.docked = null; s.crashed = false;
+  G.market = null; G.keys = {}; G.aboard = null; G.walk = null; G.viewMode = 'cockpit'; G.warpIndex = 0; G.paused = false;
+  G.autodock = null; G.arrival = null; G.corridorHold = 0; G.panel = 0; G.menu = null;
+  G.formation = { id: 'astern', keepKm: 2.0 };
+  var HOME = Wing.slotOff('astern', 0, 2.0);
+  function world(off) { return V.add(s.pos, V.add(V.add(V.scale(s.right, off[0]), V.scale(s.up, off[1])), V.scale(s.fwd, off[2]))); }
+  function median(a) { a = a.slice().sort(function (x, y) { return x - y; }); return a[Math.floor(a.length / 2)]; }
+  function worst(a) { return Math.max.apply(null, a); }
+  function cell(a, unit) { return a.some(function (x) { return x === null; }) ? lpad('> ' + LIMIT_S, 16) : lpad(median(a).toFixed(0) + ' / ' + worst(a).toFixed(0) + unit, 16); }
+  var atts = [];
+  for (var n = 0; n < SEEDS; n++) {
+    var r = new global.RNG(20261228).fork('bound|' + n);
+    var z = 2 * r.next() - 1, az = 2 * Math.PI * r.next(), q = Math.sqrt(1 - z * z);
+    atts.push([6 * q * Math.cos(az), 6 * q * Math.sin(az), 6 * z]);
+  }
+  function mend() { s.hullHp = s.hullMax; s.sys = {}; s.air = 1; }
+  console.log('a fight reaches ' + WingFight.STAND_CLEAR_KM + ' km from you, and ' + WingFight.gunReach() + ' km (the longest NPC gun) from her or from a ship that has broken off');
+  console.log('each cell is median / worst of ' + SEEDS + ' bearings; the pirate starts 6 km from you; your ' + s.hullId + ' coasts 5 AU out, ' + FPS + ' frames a second');
+  console.log('    ' + pad('hull', 11) + lpad('held', 6) + lpad('furthest from you', 20) + lpad('fight over', 16) + lpad('then rejoined', 16));
+  var trailed = [];
+  ['talon', 'mule', 'longhaul', 'leviathan', 'capital'].forEach(function (hullId) {
+    [3, 90].forEach(function (held) {
+      var far = [], over = [], back = [];
+      for (var k = 0; k < SEEDS; k++) {
+        (G.sys.patrols || []).slice().forEach(function (sp) { if (sp.follower || /^bound-/.test(String(sp.id))) G.sys.patrols.splice(G.sys.patrols.indexOf(sp), 1); });
+        G.sys._ships = null; G.fleet = []; G.hitBy = null; G.lockFiredOn = null; G.navTarget = null;
+        var rec = T.park(hullId, 'W' + k);
+        rec.id += '|' + hullId + held + k; rec.passengers = 4; rec.follow = { t0: G.t, live: true };
+        H.frame(STEP); H.frame(STEP); mend();
+        var sp = Wing.specOf(G.sys, rec);
+        sp.live.pos = world(HOME); sp.live.vel = V.clone(s.vel); sp.slot.off = HOME.slice();
+        H.frame(STEP); mend();
+        var p = { id: 'bound-' + hullId + held + k, kind: 'pirate', faction: 'outlaw', cls: 'pirate', name: 'Scrag', className: 'Scrag',
+                  color: '#f55', size: 0.05, accel: 0.03, mode: 'attack', modeSince: 0, rail: { type: 'lifted' }, hostileToPlayer: true,
+                  live: { pos: world(atts[k]), vel: V.clone(s.vel), fwd: V.clone(s.fwd), up: V.clone(s.up), right: V.clone(s.right) } };
+        p.live.spec = p; p.live.kind = 'pirate'; p.live.id = p.id; p.live.name = 'Scrag'; p.live.cls = 'pirate';
+        p.live.className = 'Scrag'; p.live.size = p.size; p.live.color = p.color; p.live.faction = 'outlaw';
+        Combat.npcHull(p); p.hullMax = p.hullHp = 1e9;
+        G.sys.patrols.push(p); G.sys._ships = null;
+        G.hitBy = { id: p.id, star: G.here.id, t: G.t };
+        var t, f = 0, done = null, home = null;
+        for (t = 0; t < held * FPS; t++) {
+          p.live.pos = world(atts[k]); p.live.vel = V.clone(s.vel); p.mode = 'attack';
+          H.frame(STEP); mend();
+          f = Math.max(f, V.dist(sp.live.pos, s.pos));
+        }
+        p.mode = 'breakoff'; p.threat = null; p.target = null;
+        for (t = 1; t <= LIMIT_S * FPS && home === null; t++) {
+          H.frame(STEP); mend();
+          f = Math.max(f, V.dist(sp.live.pos, s.pos));
+          if (done === null && !(rec.follow && rec.follow.fight)) done = t / FPS;
+          if (done !== null && Wing.outOfPlaceKm(G, sp) < 0.1) home = t / FPS - done;
+        }
+        far.push(f); over.push(done); back.push(home);
+        if (f > 2 * WingFight.STAND_CLEAR_KM || home === null) trailed.push(hullId + ' held ' + held + ' s, bearing ' + k);
+        p.dead = true;
+      }
+      console.log('    ' + pad(hullId, 11) + lpad(held + ' s', 6) + lpad(median(far).toFixed(1) + ' / ' + worst(far).toFixed(1) + ' km', 20) + cell(over, ' s') + cell(back, ' s'));
+    });
+  });
+  console.log(trailed.length ? '\n    WENT FURTHER THAN ' + 2 * WingFight.STAND_CLEAR_KM + ' km FROM YOU, OR DID NOT REJOIN: ' + trailed.join('; ')
+                             : '\n    no hull was ever further from you than ' + 2 * WingFight.STAND_CLEAR_KM + ' km, and every one rejoined');
+}
+
 if (which === 'arms') arms();
 else if (which === 'clear') clear();
 else if (which === 'pod') pod();
 else if (which === 'lineup') lineup();
 else if (which === 'breakoff') breakoff();
-else { console.log('unknown mode "' + which + '": arms, clear, pod, lineup, breakoff'); process.exit(1); }
+else if (which === 'bound') bound();
+else { console.log('unknown mode "' + which + '": arms, clear, pod, lineup, breakoff, bound'); process.exit(1); }
 process.exit(0);

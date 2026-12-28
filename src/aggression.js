@@ -981,9 +981,26 @@
       if (!alive(sp) || sp.disabled && sp.surrendered) return;
       var tg = aimOf(sp);
       if (!tg || !Cm.isArmedNpc(sp)) return;
+      /* A BEATEN SHIP DOES NOT ANSWER A SHIP OF YOURS (2026-12-28, the
+       * review of Follow me stage 2). A drive-out ship that has not
+       * struck keeps firing at whatever it was fighting (the line above
+       * stops only one that is disabled AND has struck), which is right
+       * between strangers. But a ship on your wing never fights a ship
+       * that is disabled or has struck (wingfight.js fightable), so
+       * against one she has no fight, fires nothing back and has no line
+       * to break off at: flown, a merchantman with its drive out and its
+       * target still her hit her seven times in thirty seconds in her
+       * slot. wingfight.js aimAt closed this for a ship hostile to you
+       * the day the stage was built; this is the same rule on the other
+       * route by which a ship fires on her. */
+      if (tg.follower && (sp.disabled || sp.surrendered)) return;
       var gun = gunOf(sp), d = dist(sp, tg);
       if (d > gun.range || t < (sp.coolUntil || 0)) return;
       sp.coolUntil = t + gun.cooldown;
+      /* A shot at a ship on your wing is noted on her, hit or miss
+       * (2026-12-28, wingfight.js engages rule B): it is how she knows
+       * this ship is her own attacker, when it never hit you. */
+      if (tg.follower && global.WingFight && global.WingFight.firedOn) global.WingFight.firedOn(tg, sp, t);
       var transverse = V.len(V.sub(tg.live.vel, sp.live.vel));
       var cop = lawful(sp);
       var chance = Math.max(cop ? 0.25 : 0.12, Math.min(0.85, 1.0 - d / gun.range * 0.5 - transverse * (cop ? 0.8 : 1.4)));

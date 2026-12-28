@@ -299,7 +299,11 @@
        * on purpose. She is still on your wing: `where` does not change. */
       var fight = rec.follow.fight;
       if (fight && FIGHT_WORDS[fight.state]) {
-        var fw = FIGHT_WORDS[fight.state] + (fight.state === 'fighting' ? ' ' + fight.vs : ': ' + fight.why);
+        /* "fighting" was the one state printed with no reason, which was
+         * right while it had none. Since the review of 2026-12-28 it has
+         * one when every gun she carries is out of reach (wingfight.js
+         * judge), and then it is printed after the name like the others. */
+        var fw = FIGHT_WORDS[fight.state] + (fight.state === 'fighting' ? ' ' + fight.vs + (fight.why ? ': ' + fight.why : '') : ': ' + fight.why);
         return { where: 'on your wing', doing: fw, say: fw };
       }
       var spec = sys ? specOf(sys, rec) : null;
