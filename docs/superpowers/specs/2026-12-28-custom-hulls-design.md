@@ -27,8 +27,7 @@ is drawn, ordered at a shipyard, and flown when it is delivered.
    inside. Landing gear, docking and damage need a generated model.
 
 ## How it is built (builder's calls)
-- `src/customhull.js` holds pricing, order checks, her figures, her interior
-  plan and her generated outside.
+- `src/customhull.js` holds pricing, order checks and her figures.
 - Each designed ship is her own row in `Combat.HULLS`, kept non-enumerable, so
   lists of hulls for sale, traffic and wrecks never pick her up.
 - The game's glass cockpit stands ahead of the designed cockpit room and joins
@@ -36,8 +35,12 @@ is drawn, ordered at a shipyard, and flown when it is delivered.
 - Sizes S, M and L can be ordered. XL is refused for now: those hulls berth,
   launch craft and ride trams in ways a drawn plan does not describe yet.
 - The save keeps the design's plan beside the order and the ship. It is
-  untrusted input: read by the strict plan parser, never run, and a plan that
-  does not parse is dropped without breaking the load. No save version bump.
+  untrusted input: read by the strict plan parser, never run. If a plan does
+  not parse, or is not one a yard would build, that ship comes back as a stock
+  hull of her size and the player is told. No save version bump.
+- `src/customdeck.js` makes her inside and outside; `src/yarddesign.js` takes
+  the order, the payment and the save. Tonnes under contract and stolen goods
+  are never taken in payment.
 
 ## Not in this piece
 Shaped or styled outsides, power routing, telescoping legs, XL designs.

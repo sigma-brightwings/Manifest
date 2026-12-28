@@ -40,6 +40,32 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-28, order a ship you designed)
+
+- **Design your own, at any shipyard.** It is at the top of the yard's HULLS
+  list and opens the ship designer over your career. Draw a ship from nothing,
+  or open a copy of one of the game's and change it. Leaving keeps the drawing.
+- **Everything has a cost.** Every room by its type and size, and every door,
+  lift, ladder and extra deck, each as materials and labour. The price and the
+  full bill are there as you draw, with what she would carry.
+- **Pay with what you have.** At signing, choose how much of each material comes
+  out of your hold; the rest, and the labour, is credits. Tonnes bonded to a
+  contract and stolen goods are not offered.
+- **She is built and handed over** at that yard like any ordered ship: a day for
+  size S, two for M, three for L. She comes with no guns or shield.
+- **Her outside is made from her rooms**, plain and boxy, with landing legs, gun
+  mounts, engines and a way out that suits her. Her inside is the plan you drew,
+  furnished, and you can walk all of it.
+- **Walk it goes to every deck**, by the design's own lifts, stairs and ladders.
+- The designer draws where the glass nose goes, and lists what a yard would
+  refuse beside the other problems.
+- Size XL cannot be ordered yet. A copy of a game ship costs about what ships of
+  her size do, not what that ship does, and has figures for her size and rooms.
+
+**Saves**: careers from before this load unchanged. A designed ship is saved as
+her drawing. If a drawing cannot be read back, that ship returns as a stock hull
+of her size, and the game says so.
+
 ### Changed (2026-12-28, the ship and station designer)
 
 The designer was hard to use: rooms that looked joined were not, a hallway

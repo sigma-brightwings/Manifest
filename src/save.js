@@ -636,6 +636,11 @@
       /* Hulls on the slips (Combat.commission, 2026-10-19). Paid for, so a
        * save that dropped them would be a save that ate the money. */
       orders: G.orders || [],
+      /* The drawings of the ships you designed (yarddesign.js, 2026-12-28),
+       * for every one you own or have ordered, and the drawing you left on
+       * a yard's table. Additive: an older career has neither. */
+      designs: global.YardDesign && global.StationPlans ? global.YardDesign.pack(G) : {},
+      yardDraft: G.yardDraft || null,
       /* Station modules, on the slip, at a yard or in a Crawler's truss
        * (construction.js, 2026-10-20). Paid for, so saved. */
       stationModules: G.stationModules || [],
@@ -796,8 +801,9 @@
     /* The showcase start (start.js SHOWCASE) shares kawartha's seed and
      * must never overwrite the career a player has there. */
     if (G && G.showcase) return false;
-    /* Nor the station designer (2026-12-19): it boots a seed to draw on. */
-    if (G && G.designer) return false;
+    /* Nor the station designer (2026-12-19): it boots a seed to draw on.
+     * Opened at a shipyard it is over a real career, which is kept. */
+    if (G && G.designer && !G.designer.yard) return false;
     var st = storage();
     if (!st) return false;
     try {
@@ -1215,6 +1221,9 @@
     s.hot = (d.hot && typeof d.hot === 'object') ? d.hot : {};
     s.hotDrones = d.hotDrones || 0;
     s.passengers = d.passengers || 0;
+    /* Ships of your own design first (yarddesign.js): their hulls are drawn
+     * again from the save before anything asks what this one is. */
+    G.designsLost = global.YardDesign && global.StationPlans ? global.YardDesign.unpack(data.designs, d, data.fleet, data.orders) : 0;
     s.hullId = d.hullId; s.hullHp = d.hullHp;
     /* Her wings where they were left, not on their way there. */
     s.wingsFolded = d.wingsFolded === true; s.wingTravel = s.wingsFolded ? 1 : 0;
@@ -1324,6 +1333,7 @@
     }
     G.formation = data.formation || null;
     G.orders = data.orders || [];
+    G.yardDraft = typeof data.yardDraft === 'string' && data.yardDraft.length < 400000 ? data.yardDraft : null;
     G.stationModules = Array.isArray(data.stationModules) ? data.stationModules : [];
     G.holdings = data.holdings || [];
     G.uplift = (data.uplift && typeof data.uplift === 'object') ? data.uplift : {};

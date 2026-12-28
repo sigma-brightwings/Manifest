@@ -11413,6 +11413,10 @@
     /* AND THE ONES ON THE SLIPS. A commissioned hull is handed over at her
      * yard when her build time is up, wherever you are — said, and logged,
      * so a pilot three stars away hears that she is ready. */
+    if (G.designsLost) {
+      say(G.designsLost + (G.designsLost === 1 ? ' ship' : ' ships') + ' of your own design could not be read from the save, and came back as a stock hull of that size', 12);
+      G.designsLost = 0;
+    }
     if (Combat.deliverOrders && G.orders && G.orders.length) {
       var handed = Combat.deliverOrders(G, G.t);
       for (var hi = 0; hi < handed.length; hi++) { logTrade(handed[hi]); say(handed[hi], 9); }
@@ -21587,7 +21591,8 @@
     if (conc.detain) { stepDetain(C, port, w, dt); return; }
     if (conc.appr && stepApproach(C, port, w, dt, busy)) return;
     conc.paAt -= dt;
-    if (conc.paAt <= 0 && !busy && !conc.argue) {
+    /* Nor is there a PA aboard a ship you are only drawing. */
+    if (conc.paAt <= 0 && !busy && !conc.argue && !(w.design && G.designer && G.designer.mode === 'ship')) {
       var line = null;
       try { line = C.paLine(G, port, G.sys, G.t, conc.said); } catch (e) { line = null; }
       conc.n++;
@@ -33009,7 +33014,7 @@
       try {
         /* The designer has the screen while it is open, unless you are
          * walking the plan it made (Walk it). */
-        if (G.designer && !G.walk && global.Designer) { global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
+        if (G.designer && !G.walk && global.Designer) { syncPointerLock(false); global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
         /* So does the star view (starviewer.js): it draws the star itself,
          * through the world layer, and the world is paused behind it. */
         if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt); requestAnimationFrame(frame); return; }
@@ -33147,6 +33152,7 @@
    * insides is lent out. The launcher (devlaunch.js) also needs the chase
    * camera's distance for the hull it has just built, as showcaseStart
    * does. */
+  if (global.YardDesign) global.YardDesign.signed = function (t) { say(t, 9); };
   global.GameDev = { startShipWalk: startShipWalk, say: say, deckLabel: deckLabel, chaseDist: chaseDist };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
