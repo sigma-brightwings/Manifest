@@ -47,10 +47,15 @@
  * eighth of the most she could take, each timed with that lot aboard,
  * and the tonnage that pays most a day is the one she takes.
  *
- * WHAT IS BUILT SO FAR (stage 1, task 2): the CHOOSING alone. It is pure:
- * it puts nothing on her record, buys nothing and moves no clock. Taking
- * the order, the booking, the words and the check of an untrusted record
- * come in the tasks after, in this file.
+ * WHAT IS BUILT SO FAR. Stage 1, task 2: the CHOOSING alone. It is pure:
+ * it puts nothing on her record, buys nothing and moves no clock. Task 3
+ * (the same day): TAKING THE ORDER, the stake and every way out. Who may
+ * take it, each refusal a sentence; the stake leaving your purse with the
+ * order; her state on her record as `rec.merchant`; and the one ending
+ * (endFor) that every way out of the order goes through, so that what
+ * she holds is paid back exactly once however she stops. The booking,
+ * the words and the check of an untrusted record come in the tasks
+ * after, in this file.
  *
  * It reaches TradingFirm, Fleet and Economy through `global` when it is
  * called, so its place in the load order is not something it depends on,
@@ -326,10 +331,186 @@
   }
   function nextAt(rec) { return rec && rec.merchant ? rec.merchant.next : undefined; }
 
+  /* ---- taking the order (task 3) ----------------------------------------------
+   * May she take the order on this stake, and if not, why not, in words: a
+   * greyed row that will not say what is wrong reads as a bug (fleet.js
+   * canOrder says the same of its own). The refusals come in a fixed
+   * order, what she is before what she lacks before the money, so the
+   * same ship always gives the same first reason; where the fleet already
+   * has the sentence (canOrder, planWork) it is that sentence, so a ship
+   * says one thing about herself at every desk.
+   *
+   * `stake: true` marks the three refusals another stake or a fuller
+   * purse would change. The desk reads it to tell "not this sum" from
+   * "not this ship".
+   *
+   * Nothing here asks whether you are at her star: the order is about her
+   * system, not yours (the radio gives it from afar in stage 2). */
+  function canTrade(G, rec, stake) {
+    var T = TFm(), F = FleetM();
+    if (!rec || !G || !T || !F) return { ok: false, why: 'no such ship' };
+    if (rec.partner) return { ok: false, why: rec.partner.name + '\'s ship: she is not yours to command' };
+    if (rec.merchant) return { ok: false, why: 'she is trading already' };
+    if (rec.trade) return { ok: false, why: F.tradeWhy(G, rec) };
+    if (rec.work) return { ok: false, why: 'she is working ' + rec.work.siteName + ' - recall her first' };
+    if (rec.follow) return { ok: false, why: 'she is following you - tell her to hold first' };
+    if (rec.order) {
+      /* Holding station where you called her is an order that has ended
+       * its flying: she is not under way, but she is at no clamp. */
+      if (!F.onStation(rec)) return { ok: false, why: 'she is already under way' };
+      return { ok: false, why: 'she is on station ' + ((rec.order.meet && rec.order.meet.name) || 'where you called her') +
+                               ' - order her to a port first' };
+    }
+    if (rec.orbit) {
+      return { ok: false, why: 'she is ' + (rec.orbit.off ? 'lying off ' : 'in orbit about ') + rec.orbit.name +
+                               ' - order her to a port first' };
+    }
+    if (!F.pilotOf(rec)) return { ok: false, why: 'nobody aboard can helm her' };
+    if (rec.arrears > 0) return { ok: false, why: 'the harbour will not release her \u2014 ' + rec.arrears + ' cr owed' };
+    if (!F.fitted(rec, 'analyser')) return { ok: false, why: 'she has no market survey array fitted' };
+    if (!(F.capacityOf(rec).cargoCap >= 1)) return { ok: false, why: 'she has no hold to trade with' };
+    var starId = rec.star != null ? rec.star : (G.here ? G.here.id : null);
+    var sys = T._systemOf(G, starId);
+    var A = sys && sys.byId ? sys.byId[rec.port] : null;
+    if (!A) return { ok: false, why: 'her clamp is not in this system' };
+    if (!A.market || A.dark) return { ok: false, why: 'her port has no market to trade at' };
+    var lit = (sys.ports || []).filter(function (q) { return q && q.market && !q.dark; });
+    if (lit.length < 2) return { ok: false, why: 'there is only one market in this system' };
+    /* What is already aboard. Contraband, waste and military fuel are not
+     * hers to sell (the house's own rule, legalGood), and she would carry
+     * them from desk to desk for ever; freight on a contract is somebody
+     * else's, and her hold would be sold out from under it. */
+    for (var cid in (rec.cargo || {})) {
+      if (rec.cargo[cid] > 0 && !T.legalGood(cid)) {
+        return { ok: false, why: 'she has ' + rec.cargo[cid] + ' t of ' + T.goodName(cid) +
+                                 ' aboard that she may not trade - unload her first' };
+      }
+    }
+    /* Asked of the contracts module only when it is loaded: a harness
+     * without it has no contracts for her to be carrying. */
+    var M = global.Missions, held = M && M.carriedBy ? M.carriedBy(G, rec.id) : [];
+    for (var i = 0; i < held.length; i++) {
+      var m = held[i];
+      if (m.souls > 0) return { ok: false, why: 'she is carrying ' + m.souls + ' passengers on contract - land them first' };
+      if (m.cid) {
+        return { ok: false, why: 'she is carrying ' + m.tonnes + ' t of ' + T.goodName(m.cid) +
+                                 ' on contract - deliver it first' };
+      }
+    }
+    if (!Number.isSafeInteger(stake)) return { ok: false, why: 'a stake is a whole number of credits', stake: true };
+    if (stake < TUNE.leastStake) return { ok: false, why: 'the least stake is ' + thousands(TUNE.leastStake) + ' cr', stake: true };
+    if (stake > STAKE_MAX) return { ok: false, why: 'the most a ship can be staked is ' + thousands(STAKE_MAX) + ' cr', stake: true };
+    var purse = G.ship && typeof G.ship.credits === 'number' && isFinite(G.ship.credits) ? G.ship.credits : 0;
+    if (purse < stake) {
+      return { ok: false, why: 'you have ' + thousands(Math.floor(purse)) + ' cr, and the stake is ' + thousands(stake) + ' cr', stake: true };
+    }
+    return { ok: true };
+  }
+
+  /* She takes the order: the stake leaves your purse and her state goes on
+   * her record. Nothing is decided here. She is due at once (`next = t`),
+   * and her first decision is booked by the one loop (TradingFirm.book)
+   * at that instant like every decision after it, so the first run is
+   * chosen by the same code, at the same kind of moment, as the rest.
+   *
+   * THE SAVED STATE, `rec.merchant` (never `rec.trade`, the house's):
+   *   v       1, the shape's version.
+   *   stake   what you gave her; cash, what she holds of it now; paid,
+   *           what has come back to you; basis, the cargo aboard at cost.
+   *           All whole credits.
+   *   since   when the order was given; next, when she is next due.
+   *   phase   'idle' at a clamp, or 'leg' with `leg` the crossing.
+   *   stop    you have stood her down and she is finishing a leg.
+   *   runs, waits   loads sold, days waited.
+   *   burnt   port|good to the time a losing run is forgotten.
+   *   log     her last runs, for the desk.
+   *   day     null, or the day she last sold on that the journal has not
+   *           had yet: { d, n, cr, t }.
+   *   told    the letters already written that must not repeat. */
+  function give(G, rec, stake, t) {
+    var can = canTrade(G, rec, stake);
+    if (!can.ok) return can;
+    G.ship.credits -= stake;
+    rec.merchant = { v: 1, stake: stake, cash: stake, paid: 0, basis: 0, since: t, next: t, phase: 'idle', leg: null,
+                     stop: false, runs: 0, waits: 0, burnt: {}, log: [], day: null, told: {} };
+    return { ok: true, at: t };
+  }
+
+  /* THE ONE LINE THAT PAYS YOU. Every credit this module puts in your
+   * purse goes through here, so there is one place to look and one rule:
+   * only a real sum, zero or more, into a purse that is itself a number.
+   * A record that has been edited by hand may hold anything in `cash`;
+   * what is not a sum is not paid, and nothing is changed. */
+  function pay(G, amt) {
+    if (typeof amt !== 'number' || !isFinite(amt) || amt < 0) return false;
+    if (!G || !G.ship || typeof G.ship.credits !== 'number' || !isFinite(G.ship.credits)) return false;
+    G.ship.credits += amt;
+    return true;
+  }
+
+  /* The journal's line for the day she last sold on, written when that
+   * day is over or the order ends. A stub until the task that gives her
+   * her words (stage 1, task 6); the ending calls it already, so that
+   * task changes nothing about when. */
+  function flushDay(G, rec) {
+    if (rec && rec.merchant) rec.merchant.day = null;
+  }
+
+  /* THE ENDING, from any state and for any reason. What she holds is paid
+   * to you, her berth clock restarts (the weekly berth she was spared
+   * while she traded starts again from now, not from when she took the
+   * order), and the order is taken off her record. She stays where she
+   * is with what is aboard, and her wages were never interrupted. Taking
+   * `merchant` off is what makes a second call pay nothing: every way out
+   * comes here, and whichever comes first is the only one that pays.
+   *
+   * `why` is a lower-case clause ("stood down", "her port has no market
+   * to trade at"). Nothing reads it yet: it is the reason her letter
+   * will give (task 6), and every caller states it from the start so
+   * that task has no caller to go back to. */
+  function endFor(G, rec, t, why) {
+    var m = rec && rec.merchant;
+    if (!m) return { ok: false, paid: 0 };
+    var back = 0;
+    if (pay(G, m.cash)) { back = m.cash; m.paid = (typeof m.paid === 'number' && isFinite(m.paid) ? m.paid : 0) + back; }
+    m.cash = 0;
+    flushDay(G, rec);
+    rec.berthTo = t;
+    var F = FleetM();
+    if (F && F.forgetRoute) F.forgetRoute(rec.id);
+    rec.merchant = null;
+    return { ok: true, paid: back };
+  }
+
+  /* You stand her down. At a clamp the order ends now. On a leg she
+   * finishes it: the lot aboard was bought with your money and is worth
+   * most where she was taking it, so she sells it there and the order
+   * ends at the decision that follows. Asked twice on a leg, the answer
+   * is the same arrival. */
+  function standDown(G, rec, t) {
+    var m = rec && rec.merchant;
+    if (!m) return { ok: false, why: 'she is not trading' };
+    if (m.phase === 'leg' && m.leg && typeof m.leg.arrive === 'number' && isFinite(m.leg.arrive)) {
+      m.stop = true;
+      return { ok: true, at: m.leg.arrive };
+    }
+    endFor(G, rec, t, 'stood down');
+    return { ok: true, at: t };
+  }
+
+  /* What she has made you so far, as one sum: what has been paid to you,
+   * what she holds, and the cargo aboard at what it cost, less the stake. */
+  function madeOf(rec) {
+    var m = rec && rec.merchant;
+    if (!m) return 0;
+    return (m.paid || 0) + (m.cash || 0) + (m.basis || 0) - (m.stake || 0);
+  }
+
   var FleetTrade = {
     TUNE: TUNE, BUSY: BUSY, STAKE_MAX: STAKE_MAX,
     runsFrom: runsFrom, best: best, preview: preview, mostUseful: mostUseful,
-    any: any, nextAt: nextAt
+    any: any, nextAt: nextAt,
+    canTrade: canTrade, give: give, pay: pay, endFor: endFor, standDown: standDown, madeOf: madeOf
   };
   global.FleetTrade = FleetTrade;
   if (typeof module !== 'undefined' && module.exports) module.exports = FleetTrade;

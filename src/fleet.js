@@ -175,10 +175,21 @@
     return null;
   }
 
+  /* A SHIP TRADING ON YOUR ACCOUNT HANDS BACK WHAT SHE HOLDS FIRST
+   * (2026-12-28, fleettrade.js). She is carrying your stake, and a ship
+   * that left the fleet with it aboard would take it with her. The hook
+   * is here and not at the callers because there are six of them (sold
+   * at the yard, taken as your own, boarded, lost in a wing fight, handed
+   * to a partner, foreclosed) and every test that removes a ship calls
+   * this directly: one line here cannot be forgotten by a seventh. */
   function remove(G, id) {
     if (!G.fleet) return null;
     for (var i = 0; i < G.fleet.length; i++) {
-      if (G.fleet[i].id === id) return G.fleet.splice(i, 1)[0];
+      if (G.fleet[i].id === id) {
+        var rec = G.fleet[i];
+        if (global.FleetTrade && rec.merchant) global.FleetTrade.endFor(G, rec, (G && G.t) || 0, 'she left your fleet');
+        return G.fleet.splice(i, 1)[0];
+      }
     }
     return null;
   }
@@ -442,6 +453,15 @@
        * turnaround is part of the job, not storage. Her berth clock
        * restarts from the arrival that ends the work. */
       if (rec.work) continue;
+      /* A ship trading on your account (2026-12-28, fleettrade.js) pays
+       * her berth by the stop and by the waiting day, out of the stake
+       * she holds, as the trading house's run costs charge it. Billing
+       * her the weekly berth as well would charge the same clamp twice;
+       * and passing her here also keeps her out of arrears and out of a
+       * foreclosure while your money is aboard. Her wages, above, are
+       * yours to pay as before. Her berth clock restarts when the order
+       * ends (FleetTrade.endFor). */
+      if (rec.merchant) continue;
 
       var berth = berthDue(rec, t);
       rec.berthTo = berth.berthTo;
@@ -1322,7 +1342,13 @@
 
   /* Recall: she finishes the cycle she is on and stays home. A ship home
    * between loads stops at once. */
+  /* A ship trading on your account answers the same word (2026-12-28):
+   * "stand down" is one order to the fleet whatever she is doing, so the
+   * desk, the yard and the radio need no second verb. Her rule is her
+   * own module's (fleettrade.js standDown): at a clamp the order ends at
+   * once, on a leg she finishes it. */
   function recall(G, rec, t) {
+    if (rec && rec.merchant && global.FleetTrade) return global.FleetTrade.standDown(G, rec, t);
     if (!rec || !rec.work) return { ok: false, why: 'she is not working' };
     rec.work.stopAfter = workCycleAt(rec.work, t);
     return { ok: true, at: workArrival(rec.work, rec.work.stopAfter) };
