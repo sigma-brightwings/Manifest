@@ -12,15 +12,18 @@
  *   - nobody comes, and a tender from the nearest port with a hiring hall
  *     lands them there, paid to the day, where they are on the hiring list
  *     and can be signed again;
- *   - the pod is destroyed and they are names on a roll. That third end is
- *     the next task's: until it is built nothing aims at a pod, and a stray
- *     shot cannot end one (onHit below).
+ *   - the pod is destroyed and they are names on a roll. As first built
+ *     (the task before) nothing aimed at a pod and a stray shot could not
+ *     end one. Now some of the ships that came to kill turn on it (THE
+ *     POD UNDER FIRE, below), it can be destroyed, and you can save it
+ *     three ways: reach it, kill its hunter, or draw the hunter's fire.
  *
  * WHAT IS BUILT HERE, AND WHAT CALLS IT. The record, the orbit it rides,
- * the live object in the sky, collecting it and the tender. Nothing in the
- * game calls `cast` yet: a follower still cannot be lost (the guard in
- * combat.js damageNpc stands until the task that lets her be hit). So this
- * module is whole and tested on its own before anything depends on it.
+ * the live object in the sky, collecting it, the tender, the hunt and the
+ * roll of the lost. Nothing in the game calls `cast` yet: a follower still
+ * cannot be lost (the guard in combat.js damageNpc stands until the task
+ * that lets her be hit). So this module is whole and tested on its own
+ * before anything depends on it.
  *
  * TWO THINGS, KEPT APART.
  *   The RECORD, in G.pods, is the truth and is what is saved: plain JSON,
@@ -40,9 +43,10 @@
  * you go and get them. Their air does not run down either (a pod's never
  * has, outside.js stepAdrift), which is what lets a tender take hours.
  *
- * No draw is made in this file. When one is needed (which attackers turn
- * on a pod, the next task) it comes from WingFight.roll, a forked
- * substream of the system's seed, never the language's own generator.
+ * ONE DRAW IS MADE IN THIS FILE, and it is seeded: whether a killer that
+ * came to kill turns on the pod (turnsOn). It comes from WingFight.roll,
+ * a forked substream of the system's seed, never the language's own
+ * generator, and a test reads this file to see that.
  */
 (function (global) {
   'use strict';
@@ -124,8 +128,28 @@
    * track. Done here and not in Fleet.holdOrbit, whose other caller (a
    * fleet order to come to you) parks its ship 5 km astern on purpose and
    * is left exactly as it was. */
+  /* AND AN ORBIT ROUNDER THAN ITS ELEMENTS CAN SAY IS TAKEN AS ROUND
+   * (2026-12-28, found by the line-up measurement below). Under 1e-9
+   * eccentric, kepler.js gives an orbit no periapsis to measure from
+   * (argp 0) but keeps the eccentricity it found, so the ellipse it
+   * hands back is the right shape turned the wrong way: out by up to
+   * twice a times e in height, which the trim along the track cannot
+   * reach. Measured 5 AU out: 7 of 120 casts were on such an orbit and
+   * their pods came out 0.14 to 1.38 km from the ship. Such an orbit is
+   * made exactly round at her height here (her speed differs from that
+   * orbit's by under a part in a thousand million), the epoch moved to
+   * the new period, and the trim then does the rest. */
+  var ROUND_E = 1e-9;                  // kepler.js elementsFromState's own line for "has a periapsis"
   function trim(el, host, sys, at, t) {
     var K = global.Kepler, S = global.Sim, V = global.V;
+    if (!(el.e > ROUND_E)) {
+      var r0 = V.dist(at.pos, S.bodyState(host, sys, t).pos);
+      if (r0 > 0) {
+        var mNow = el.m0 + K.meanMotion(el.a, host.mu) * t;
+        el.e = 0; el.a = r0;
+        el.m0 = mNow - K.meanMotion(el.a, host.mu) * t;
+      }
+    }
     for (var k = 0; k < 2; k++) {
       var rel = K.state(el, host.mu, t), sp = V.len(rel.vel);
       if (!(sp > 1e-12)) return el;
@@ -198,9 +222,12 @@
    * has no names for passengers; `passages` are the contracts they travel
    * on, taken off your books (Missions.takePassages), while freight she
    * carried passes to you as a debt, by the rule already written for your
-   * own lost hull. `hunter`, `fireAt` and `called` are the next task's (a
-   * killer that turns on the pod, and the pod's last call); they are here
-   * so the record has one shape from the first save that holds one.
+   * own lost hull. `hunter` and `fireAt` are the hunt (THE POD UNDER FIRE,
+   * below): the id of the killer that has turned on it and the hour from
+   * which that killer may fire, both null when nobody hunts it. They are
+   * decided here, once, at the loss, and saved, so nothing ever draws
+   * again and a reload cannot roll a second time. `called` is whether it
+   * has made its last call.
    *
    * `at` is { pos, vel }: where she was and how she was moving. `by` is
    * the ship that destroyed her, or null. Wages are settled to this moment
@@ -231,6 +258,7 @@
       pod.port = port.id; pod.portName = port.name;
       pod.tenderAt = t + tenderSeconds(sys, pod, t);
     }
+    if (by && turnsOn(sys, pod.id, by)) { pod.hunter = by.id; pod.fireAt = t + LINEUP_S; }
     (G.pods = G.pods || []).push(pod);
     var line = rec.name + "'s pod is away: " + whoWords(people, pod.passengers) + '. ' +
                (port ? 'Beacon lit.' : 'No port in this system: no tender will come.');
@@ -303,8 +331,8 @@
    * are the live figure while it flies and are written back to the record
    * here, as a follower's are, so a save holds them.
    *
-   * It returns the lines to be said, as Wing.sync does. None yet: the
-   * next task's hunt is kept or dropped here and says so. */
+   * It returns the lines to be said, as Wing.sync does: a hunt that is
+   * dropped says so (keepHunt, below). */
   function sync(G, sys, t, hooks) {
     var lines = [];
     if (!G || !sys || !G.ship || !G.ship.pos) return lines;
@@ -328,23 +356,287 @@
         spec.live.pos = st.pos; spec.live.vel = st.vel;
         pod.hullHp = spec.hullHp;
       }
+      if (pod.hunter !== null && pod.hunter !== undefined) {
+        var gone = keepHunt(sys, pod);
+        if (gone) lines.push(gone);
+      }
     }
     return lines;
+  }
+
+  /* ---- THE POD UNDER FIRE (2026-12-28) -----------------------------------
+   *
+   * WHO TURNS ON A POD. The owner's design (2026-12-23) is that a pod is
+   * usually left alone and that the worst is possible: some of those who
+   * came to kill you finish the job. `cameToKill` is that reading of a
+   * ship, and it is narrow on purpose:
+   *
+   *   - a hunter (hunters.js: the navy's, sent for you by name, and the
+   *     Syndicate's squads);
+   *   - the Syndicate's own (police by kind under the outlaw flag);
+   *   - a ship of a faction that fires on you on sight (`onSight`, set by
+   *     aggression.js when a faction's standing with you has fallen to
+   *     hostile). The game has no flag for a faction at war with you and
+   *     this is the nearest thing to one.
+   *
+   * and never a pirate, who wants cargo and has no use for a boat full
+   * of people. Lawful police are not on the list either: the law wants an
+   * arrest. Two consequences of reading it this way, both meant:
+   *
+   *   1. `onSight` is set on EVERY patrol of a faction hostile to you, its
+   *      lawful police included, so those police do turn on pods. "The
+   *      law wants an arrest" holds for the police of a faction that is
+   *      not hostile to you.
+   *   2. A naval hunter is read two ways. Asked whether a ship on your
+   *      wing may fire on it first, it is the law (WingFight.mayFire);
+   *      asked about the pod, it is one who came to kill.
+   *
+   * HOW OFTEN (POD_FIRE_P). Of those, the share that turn on a pod. This
+   * is a rate, not a threshold, and no measurement can choose it: it is
+   * how often the owner wants the worst to be possible. 0.5 is a first
+   * value and is put to her as a call. The draw is seeded on the pod and
+   * the killer (turnsOn), so the same loss in the same system always
+   * goes the same way, and it is made once, in `cast`.
+   *
+   * HOW LONG YOU HAVE (LINEUP_S). The seconds after the ship dies before
+   * her killer may fire on the pod. MEASURED, not chosen
+   * (tools/measure-wingfight.js lineup, 2026-12-28): a stock Talon with
+   * her one photon pulse laser, coasting 5 AU out at 20 frames a second,
+   * flown through the keys by the game's own attitude and thrust laws
+   * from the moment of the pod's call; the pod 2.0 km astern, where a
+   * ship in the default formation dies; the killer 2 to 20 km from the
+   * pod (inside its own mass driver's reach, having just killed with it)
+   * at a seeded bearing. Three killers (naval hunter, Syndicate
+   * enforcer, squad), 40 seeds each. All three carry the mass driver, so
+   * they differ only in the seeds drawn. Two scripts:
+   *
+   *   A  turn, burn for the pod, brake, and come to rest beside it inside
+   *      the pickup reach with the engine cold;
+   *   B  turn on the killer and land one hit (which draws its fire).
+   *
+   *   seconds     least   25th  median   75th   90th   worst
+   *   A            25.2   25.3    25.4   25.4   25.5    25.6
+   *   B             1.1    4.1     6.0    6.9    7.3     7.8
+   *   quicker       1.1    4.1     6.0    6.9    7.3     7.8
+   *
+   * WHAT DECIDES IT: the 75th percentile of the quicker script, rounded
+   * up to the next 5 s: 6.9 s, so 10. The rule asks that three players in
+   * four who act at once be in time by one route or the other; rounded
+   * up, all 120 were (the worst took 7.8 s), and one who does nothing is
+   * not. A WAS NEVER THE QUICKER (0 of 120): turning the nose on a ship
+   * takes a few seconds and crossing 2 km and stopping takes twenty-odd.
+   * So reaching the pod is a rescue after the fight, or a way to save it
+   * from a hunter you have already driven off, and what saves it inside
+   * the line-up time is your gun. The pod's speed beside you at the call
+   * was under a centimetre a second in every case. */
+  var POD_FIRE_P = 0.5;
+  var LINEUP_S = 10;
+  function cameToKill(sp) {
+    return !!sp && !!(sp.hunter || (sp.kind === 'police' && sp.faction === 'outlaw') || sp.onSight) && sp.kind !== 'pirate';
+  }
+  /* The whole of the draw, on its own so a test can ask it of two hundred
+   * pods. With no wingfight.js there is no roll and nothing hunts a pod. */
+  function turnsOn(sys, podId, by) {
+    var W = global.WingFight;
+    if (!cameToKill(by) || !W || !W.roll) return false;
+    return W.roll(sys, 'pod-fire|' + podId + '|' + by.id) < POD_FIRE_P;
+  }
+  function killerName(pod, cap) {
+    var C = global.Combat, by = pod.by || { name: 'a ship' };
+    if (C && C.theName) return cap ? C.TheName(by) : C.theName(by);
+    return (cap ? 'The ' : 'the ') + by.name;
+  }
+  function patrol(sys, id) {
+    var ps = (sys && sys.patrols) || [];
+    for (var i = 0; i < ps.length; i++) if (ps[i] && !ps[i].pod && ps[i].id === id) return ps[i];
+    return null;
+  }
+  function isWing(sp) { return !!sp && !!sp.follower && !!sp.live; }
+
+  /* THE HUNT IS KEPT OR DROPPED HERE, ONCE A FRAME (sync), by looking the
+   * hunter up in the sky by its id. It cannot be left to the fire loop:
+   * combat.js updateNpcFire passes a dead ship by and does not run at
+   * all while you are docked or landed, so a hunter that died would
+   * never be asked and its hunt would never end.
+   *
+   * It is dropped when the hunter is
+   *   - not in this sky: no patrol of that id, or one asleep on its rail
+   *     (no `live`). That is every load (sys.patrols is not saved, and a
+   *     hunter squad is dispatched again under a new id) and every hunter
+   *     left behind;
+   *   - dead, disabled or struck;
+   *   - breaking off, or no longer hostile to you;
+   *   - hit by you since the loss, or hit last by a ship on your wing
+   *     since the loss. That is drawing its fire, the third of the
+   *     design's ways to save a pod, and her hit counts as yours does.
+   *
+   * and it is said once, by the line this returns, which sync hands to
+   * main.js. Nothing is said for a hunter that died: its destruction has
+   * just been said. A hunt once dropped is never taken up again; the
+   * draw was made at the loss and is not made twice. */
+  function keepHunt(sys, pod) {
+    var sp = patrol(sys, pod.hunter), line = null;
+    /* A patrol's id is made again by whoever next needs one, so a ship
+     * under the hunter's id and another name is not the hunter. */
+    if (sp && pod.by && pod.by.name && sp.name && sp.name !== pod.by.name) sp = null;
+    if (!sp || !sp.live) line = killerName(pod, true) + ' is gone: ' + pod.ship + "'s pod is left alone";
+    else if (sp.dead) line = '';
+    else if (sp.disabled || sp.surrendered || sp.mode === 'breakoff' || !sp.hostileToPlayer ||
+             sp.firedOnByYou > pod.t0 || (isWing(sp.lastHitBy) && sp.lastHitAt > pod.t0)) {
+      line = killerName(pod, true) + ' breaks off from ' + pod.ship + "'s pod";
+    }
+    if (line === null) return null;
+    pod.hunter = null; pod.fireAt = null;
+    return line || null;
+  }
+
+  /* The pod `sp` may fire on now: its live ship, when `sp` is the hunter
+   * of a pod here and that pod's hour has come. It reads and changes
+   * nothing: the dropping is keepHunt's. WingFight.aimAt asks it for the
+   * NPC fire loop, and adds the gun's reach. */
+  function huntedBy(sys, G, sp, t) {
+    var pods = (G && G.pods) || [], here = hereId(G);
+    if (!sp || sp.id === undefined || sp.id === null) return null;
+    for (var i = 0; i < pods.length; i++) {
+      var pod = pods[i];
+      if (!pod || pod.star !== here || pod.hunter !== sp.id || !(t >= pod.fireAt)) continue;
+      var ps = specOf(sys, pod);
+      if (ps && ps.live && !ps.dead) return ps;
+    }
+    return null;
   }
 
   /* HIT BY A SHIP THAT IS NOT YOU (combat.js damageNpcBy, which has taken
    * the points off the spec and marked who and when; your own weapons do
    * nothing to a pod at all). A pod runs none of a ship's answers: no
    * heat, no turning on whoever fired, no drive to lose, no surrender, no
-   * wreck. In this task nothing aims at a pod, so the only shot that can
-   * arrive is a stray one, and a stray shot does not end it: the hull is
-   * held at 1 or more. The next task replaces the hold with the pod's last
-   * call and its destruction. */
+   * wreck.
+   *
+   * As first built (the task before this one) nothing aimed at a pod, the
+   * only shot that could arrive was a stray one, and the hull was held at
+   * 1 so a stray could not end it. That hold is gone: a pod is fired on
+   * now (above), and a shot is a shot whoever it was meant for.
+   *
+   * THE FIRST HIT MAKES THE LAST CALL, once: who is firing and how many
+   * are aboard. The pod has hull for one hit of the heaviest gun and no
+   * more (combat.js NPC_HULL.escape_pod), so the call is the warning that
+   * leaves you one cooldown to act in. At no hull it is destroyed. */
+  function soulsWord(n) { return n + (n === 1 ? ' soul' : ' souls'); }
   function onHit(sys, G, spec, by, t, hooks) {
     if (!spec) return;
-    if (!(spec.hullHp >= 1)) spec.hullHp = 1;
-    var pod = byId(G, spec.id);
-    if (pod) pod.hullHp = spec.hullHp;
+    var pod = byId(G, spec.id), C = global.Combat;
+    if (!pod) return;
+    pod.hullHp = spec.hullHp;
+    if (!pod.called) {
+      pod.called = true;
+      var who = by && by.name ? (C && C.theName ? C.theName(by) : 'the ' + by.name) : 'somebody';
+      if (hooks && hooks.say) hooks.say(pod.ship + "'s pod: " + who + ' is firing on us. ' + soulsWord(aboard(pod)) + ' aboard.', 9);
+      if (hooks && hooks.sound) hooks.sound('warn');
+    }
+    if (!(spec.hullHp > 0)) destroyed(G, sys, pod, by, t, hooks);
+  }
+
+  /* DESTROYED: EVERYONE ABOARD IS KILLED IN ACTION. This is the third of
+   * the design's ends and the only one with no way back.
+   *
+   * THE ROLL (G.lost) is a career list of its own, saved, and never
+   * capped, because the journal keeps its last 300 lines and so cannot be
+   * the roll. One entry a person:
+   *   { name, role, rating, ship, t, star, where, served, signedAt,
+   *     by, byId, byKind }
+   * `where` is the body whose pull the pod rode; `served` is the words
+   * for how long they were with you (Crew.servedWords), fixed at the
+   * hour they died; `by` is the killer's name as its transponder gives
+   * it, `byId` and `byKind` what killerOf knows it by afterwards.
+   * Passengers have no names in this game, so they are one line in the
+   * journal, by number, and not on the roll.
+   *
+   * WHAT IT DOES NOT DO. No crime, no standing lost and nothing against
+   * your name with crews (Outside.died costs reputation and standing and
+   * is not called): the kill is the killer's and none of it is booked to
+   * you. Each passage aboard is ended with no fee and no penalty, which
+   * is the owner's ruling for a pod destroyed. The dead keep their
+   * `handsTaken` mark, so no hall offers them again. And combat.js
+   * killNpc is not called: there is an explosion where the pod was and
+   * nothing else, no wreck and no canisters of a boat full of people. */
+  function destroyed(G, sys, pod, by, t, hooks) {
+    var Crew = global.Crew, M = global.Missions, V = global.V, C = global.Combat;
+    var host = sys && sys.byId ? sys.byId[pod.host] : null;
+    var where = (host && host.name) || 'the star';
+    var who = by && by.name ? (C && C.theName ? C.theName(by) : 'the ' + by.name) : 'a ship';
+    var n = aboard(pod);
+    (pod.people || []).forEach(function (p) {
+      var served = Crew && Crew.servedWords ? Crew.servedWords(p, t) : '';
+      (G.lost = G.lost || []).push({
+        name: p.name, role: p.role, rating: p.rating, ship: pod.ship, t: t, star: pod.star, where: where,
+        served: served, signedAt: p.signedAt || null,
+        by: by && by.name ? by.name : null, byId: by ? by.id : null, byKind: by ? by.kind || null : null
+      });
+      jot(G, 'crew', 'Killed in action: ' + p.name + ', ' + p.role + ' of the ' + pod.ship + '. ' +
+          (served ? served.charAt(0).toUpperCase() + served.slice(1) + '. ' : '') +
+          'Her pod was destroyed by ' + who + ' off ' + where + '.', { t: t, at: where });
+    });
+    if (pod.passengers > 0) {
+      jot(G, 'crew', 'Killed in action: ' + paxWord(pod.passengers) + ' of the ' + pod.ship +
+          '. Her pod was destroyed by ' + who + ' off ' + where + '.', { t: t, at: where });
+    }
+    (pod.passages || []).forEach(function (m) {
+      var words = 'Passage ended: ' + paxWord(m.souls || 0) + ' from the ' + pod.ship + ' were lost when her pod was destroyed by ' + who + '. No penalty.';
+      if (M && M.endQuietly) M.endQuietly(G, m, words);
+    });
+    var spec = sys ? specOf(sys, pod) : null;
+    if (spec) {
+      if (spec.live && V) {
+        (G.explosions = G.explosions || []).push({
+          pos: V.clone(spec.live.pos), at: (typeof performance !== 'undefined' ? performance.now() : 0),
+          size: 0.5, vel: V.clone(spec.live.vel), t: t
+        });
+      }
+      spec.dead = true; spec.killedBy = by || null;
+    }
+    remove(G, pod);
+    if (hooks && hooks.say) hooks.say(pod.ship + "'s pod is gone. " + n + ' lost.', 9);
+    if (hooks && hooks.sound) hooks.sound('explosion');
+  }
+
+  /* REMEMBERED. The newest entry on the roll, at this star, made by this
+   * ship: by its id, or failing that by its name and kind, because a
+   * hunter squad's id is made again each time it is dispatched
+   * (hunters.js) and the ship that did it is still the ship that did it.
+   * At this star only: a patrol's id is its own only within one system.
+   * The contacts list says it of such a ship for as long as it is in the
+   * sky (screens.js). */
+  function killerOf(G, spec) {
+    var l = (G && G.lost) || [], here = hereId(G), i;
+    if (!spec || !l.length) return null;
+    for (i = l.length - 1; i >= 0; i--) if (l[i] && l[i].star === here && l[i].byId !== null && l[i].byId === spec.id) return l[i];
+    for (i = l.length - 1; i >= 0; i--) {
+      if (l[i] && l[i].star === here && l[i].by && l[i].by === spec.name && (l[i].byKind || null) === (spec.kind || null)) return l[i];
+    }
+    return null;
+  }
+
+  /* THE ROLL AS LINES, for the Fleet tab in both its forms (screens.js):
+   * a heading and one entry a person, newest first, each wrapped to
+   * `cols` by the caller's own wrap and never clipped, as many whole
+   * entries as `maxLines` holds and then how many more. Nothing at all
+   * when nobody is lost, or when there is not room for the heading and
+   * one line. Each line is { t, head }. */
+  function rollLines(G, cols, maxLines, wrap) {
+    var l = (G && G.lost) || [], out = [];
+    if (!l.length || !(maxLines >= 2)) return out;
+    out.push({ t: 'THE LOST', head: true });
+    var shown = 0;
+    for (var i = l.length - 1; i >= 0; i--) {
+      var e = l[i];
+      var ls = wrap((e.name || '?') + ', ' + (e.role || 'crew') + '  \u00b7  ' + (e.ship || '?') + '  \u00b7  ' + (e.by || 'lost'), cols);
+      /* A line is kept back for "and N more" unless this is the last. */
+      if (out.length + ls.length > maxLines - (i > 0 ? 1 : 0)) break;
+      for (var k = 0; k < ls.length; k++) out.push({ t: ls[k] });
+      shown++;
+    }
+    if (shown < l.length) out.push({ t: 'and ' + (l.length - shown) + ' more' });
+    return out;
   }
 
   /* ---- collecting it ------------------------------------------------------
@@ -475,10 +767,12 @@
   }
 
   var ShipPod = {
-    POD_LEN_KM: POD_LEN_KM,
+    POD_LEN_KM: POD_LEN_KM, POD_FIRE_P: POD_FIRE_P, LINEUP_S: LINEUP_S,
     cast: cast, remove: remove, byId: byId, state: state,
     portFor: portFor, tenderSeconds: tenderSeconds, rowWords: rowWords,
     specOf: specOf, sync: sync, onHit: onHit,
+    cameToKill: cameToKill, turnsOn: turnsOn, huntedBy: huntedBy,
+    destroyed: destroyed, killerOf: killerOf, rollLines: rollLines,
     step: step, recover: recover, tick: tick, land: land
   };
 

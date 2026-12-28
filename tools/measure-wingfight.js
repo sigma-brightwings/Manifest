@@ -16,6 +16,11 @@
  *     node tools/measure-wingfight.js pod      a pod's hull points: each
  *                                              NPC gun's hit, and how
  *                                              many hits each hull takes
+ *     node tools/measure-wingfight.js lineup   the line-up time: how long
+ *                                              a player who acts at once
+ *                                              needs to reach the pod or
+ *                                              to hit its hunter (about
+ *                                              eight minutes)
  *
  * It boots the real game (test/headless-boot.js) so the guns are the real
  * equipment table and the attacker's figure is the real target panel's.
@@ -288,8 +293,197 @@ function pod() {
   console.log('    Combat.NPC_HULL.escape_pod is ' + Combat.NPC_HULL.escape_pod + (Combat.NPC_HULL.escape_pod === pick ? '  (agrees)' : '  (DOES NOT AGREE)'));
 }
 
+/* ---- lineup: how long before a killer may fire on the pod ----------------
+ * The design gives three ways to save a hunted pod: reach it, kill its
+ * hunter, or draw the hunter's fire. The time the hunter takes to line up
+ * is the time you have, so it is measured from what a player who acts at
+ * once can do, not chosen.
+ *
+ * THE SCENE. Your stock Talon with her one photon pulse laser, coasting
+ * 5 AU from the star, 20 frames a second. The follower died in her slot,
+ * 2 km astern (the default formation), at your velocity; her pod is cast
+ * there by ShipPod.cast itself, on the orbit she died on. Her killer is
+ * where the fight left it: within its own gun's reach of her (it has just
+ * killed her with that gun), at a seeded bearing and a seeded distance
+ * from 2 km to that reach, at rest beside the pod. Three killers, 40
+ * seeds each. All three carry the mass driver (Combat.carriesDriver), so
+ * the reach is the same 20 km for each and they differ only in the seeds
+ * drawn; the three are kept because the design names three.
+ *
+ * THE PLAYER IS FLOWN THROUGH THE KEYS, by the game's own attitude and
+ * thrust laws: the arrows turn her (Sim.integrateAttitude: 0.6 rad/s2
+ * against 1.8 /s of damping, so a third of a radian a second at most),
+ * W and S burn along the nose, and nothing is moved by hand.
+ *
+ *   A  REACH THE POD. Turn the nose on to it, burn for it, brake, and
+ *      once inside Outside.PICKUP_KM and nearly at rest beside it let go
+ *      of everything; ShipPod.step takes her people aboard. Timed to the
+ *      frame the pod leaves the book.
+ *   B  DRAW THE FIRE. Turn the nose on to the killer and hold the trigger
+ *      (Combat.fireGun, whose shot lands when the killer is in the nose
+ *      cone and in reach; out of reach she burns to close). Timed to the
+ *      frame the killer carries `firedOnByYou`.
+ *
+ * It first prints the pod's speed relative to you at the call. If that
+ * is not small beside what a Talon can cancel, the pod is not where
+ * shippod.js says and the measurement stops.
+ *
+ * WHAT DECIDES IT: LINEUP_S is the 75th percentile of the quicker script
+ * over the 120 cases, rounded up to the next 5 s. */
+function lineup() {
+  var Sim = global.Sim, V = global.V, Pod = global.ShipPod, Wing = global.Wing, Out = global.Outside, s = G.ship;
+  var FPS = 20, STEP = 1000 / FPS, SEEDS = 40, LIMIT_S = 240;
+  var HOOKS = { say: function () {}, sound: function () {} };
+  var law = G.sys.faction && G.sys.faction !== 'outlaw' ? G.sys.faction : 'mirven';
+  var KILLERS = [
+    { label: 'naval hunter', spec: { kind: 'navy', cls: 'navy', faction: law, hunter: true, onSight: true, name: 'FNS Measure', className: 'naval interceptor' } },
+    { label: 'enforcer',     spec: { kind: 'police', cls: 'police', faction: 'outlaw', name: 'Syndicate cutter', className: 'Syndicate patrol' } },
+    { label: 'squad',        spec: { kind: 'police', cls: 'police', faction: 'outlaw', hunter: true, squad: true, onSight: true, name: 'The Measure', className: 'Syndicate enforcer' } }
+  ];
+  for (var i0 = 0; i0 < 5; i0++) H.frame(16);
+  if (s.docked) Sim.undockShip(s, G.sys, G.t, 0.003);
+  var crew0 = (s.crew || []).slice(), HOME = Wing.slotOff('astern', 0, 2.0), star = (G.sys.stars || [G.sys.root])[0];
+  var KEYS = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 's', 'a', 'd', 'r', 'f'];
+  function world(off) { return V.add(s.pos, V.add(V.add(V.scale(s.right, off[0]), V.scale(s.up, off[1])), V.scale(s.fwd, off[2]))); }
+  function hands(off) { KEYS.forEach(function (k) { G.keys[k] = false; }); (off || []).forEach(function (k) { G.keys[k] = true; }); }
+  /* The arrows that bring the nose on to `dir`, and how far off it is.
+   * A key is let go when the rate it has built will carry her the rest of
+   * the way (released, a rate r dies away over r / 1.8 radians). */
+  function turnKeys(dir) {
+    var dx = V.dot(dir, s.right), dy = V.dot(dir, s.up), dz = V.dot(dir, s.fwd);
+    var yaw = Math.atan2(dx, dz), pitch = Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)), keys = [], r = s.angRate;
+    /* ArrowRight is yaw -1 and turns her to her right; ArrowUp is pitch +1. */
+    var yawGo = yaw + r.yaw / 1.8, pitchGo = pitch - r.pitch / 1.8;
+    if (yawGo > 0.004) keys.push('arrowright'); else if (yawGo < -0.004) keys.push('arrowleft');
+    if (pitchGo > 0.004) keys.push('arrowup'); else if (pitchGo < -0.004) keys.push('arrowdown');
+    return { keys: keys, off: Math.acos(Math.max(-1, Math.min(1, dz))) };
+  }
+  var killer = null, pod = null, kOff = null, podN = 0;
+  function holdKiller() {
+    var st = Pod.state(pod, G.sys, G.t);
+    if (!st || !killer) return;
+    killer.live.pos = V.add(st.pos, kOff); killer.live.vel = V.clone(st.vel);
+  }
+  /* The scene, the same for both scripts of a case: you, the pod 2 km
+   * astern, the killer at its seeded place. Returns the pod's speed
+   * relative to you at the call, km/s. */
+  function stage(k, n) {
+    (G.sys.patrols || []).slice().forEach(function (sp) { if (sp.lineup || sp.pod) G.sys.patrols.splice(G.sys.patrols.indexOf(sp), 1); });
+    G.sys._ships = null; G.pods = []; G.fleet = []; s.crew = crew0.slice(); s.credits = 1e7;
+    var o = Sim.circularOrbit(star, G.sys, G.t, 5 * global.Gen.AU, 0.1, 0);
+    s.pos = o.pos; s.vel = o.vel; s.thrust = V.zero(); s.angRate = { pitch: 0, yaw: 0, roll: 0 };
+    s.arrival = null; s.departed = null; s.padHold = null; s.landed = false; s.landedOn = null; s.landedAt = null;
+    s.docked = null; s.crashed = false; s.hullHp = s.hullMax;
+    G.market = null; G.keys = {}; G.aboard = null; G.walk = null; G.viewMode = 'cockpit'; G.warpIndex = 0; G.paused = false;
+    G.autodock = null; G.arrival = null; G.corridorHold = 0; G.panel = 0; G.menu = null; G.navTarget = null; G.gunCool = {};
+    G.speedHold = null; G.heldThrottle = null; G.flightMode = 'ship';
+    H.frame(STEP); H.frame(STEP);
+    var r = new global.RNG(20261228).fork('lineup|' + k.label + '|' + n);
+    var z = 2 * r.next() - 1, az = 2 * Math.PI * r.next(), d = 2 + (Combat.NPC_DRIVER.range - 2) * r.next(), q = Math.sqrt(1 - z * z);
+    var at = { pos: world(HOME), vel: V.clone(s.vel) };
+    /* A bearing in your ship's frame, so the turn each script needs is
+     * the same turn however the orbit has carried you round. */
+    kOff = V.sub(world([HOME[0] + d * q * Math.cos(az), HOME[1] + d * q * Math.sin(az), HOME[2] + d * z]), at.pos);
+    killer = JSON.parse(JSON.stringify(k.spec));
+    killer.id = 'lineup-' + (podN++); killer.lineup = true; killer.color = '#f55'; killer.size = 0.05; killer.accel = 0.03;
+    killer.mode = 'patrol'; killer.modeSince = 0; killer.rail = { type: 'lifted' };
+    killer.live = { pos: V.add(at.pos, kOff), vel: V.clone(at.vel), fwd: V.clone(s.fwd), up: V.clone(s.up), right: V.clone(s.right) };
+    killer.live.spec = killer; killer.live.kind = killer.kind; killer.live.id = killer.id; killer.live.name = killer.name;
+    killer.live.cls = killer.cls; killer.live.className = killer.className; killer.live.size = killer.size; killer.live.color = killer.color;
+    killer.live.faction = killer.faction;
+    Combat.npcHull(killer);
+    G.sys.patrols.push(killer); G.sys._ships = null;
+    var rec = T.park('talon', 'Lost' + podN, [T.person('pilot', 3), T.person('gunner', 3)], G.sys.ports[0].id);
+    rec.id += '|' + podN;
+    pod = Pod.cast(G, G.sys, rec, at, killer, G.t, HOOKS);
+    /* The measurement is of what you can do, so the draw is not asked:
+     * whatever it said, nothing fires on this pod while it is timed. */
+    pod.hunter = null; pod.fireAt = null;
+    var st = Pod.state(pod, G.sys, G.t);
+    return { rel: V.len(V.sub(st.vel, s.vel)), off: V.dist(st.pos, at.pos), d: d, turn: Math.acos(Math.max(-1, Math.min(1, V.dot(V.norm(V.sub(killer.live.pos, s.pos)), s.fwd)))) };
+  }
+  function fly(script) {
+    for (var f = 1; f <= LIMIT_S * FPS; f++) {
+      holdKiller();
+      var keys;
+      if (script === 'A') {
+        var st = Pod.state(pod, G.sys, G.t), rel = V.sub(st.pos, s.pos), dist = V.len(rel), dir = V.scale(rel, 1 / dist);
+        var tk = turnKeys(dir); keys = tk.keys;
+        var closing = V.dot(V.sub(s.vel, st.vel), dir), side = V.len(V.sub(V.sub(s.vel, st.vel), V.scale(dir, closing)));
+        var reach = Out.PICKUP_KM;
+        /* The closing speed she can still stop from before the middle of
+         * the pickup reach, on 0.8 of her thrust. */
+        var want = Math.sqrt(2 * 0.8 * s.maxAccel * Math.max(0, dist - 0.5 * reach));
+        if (dist <= reach && Math.abs(closing) < 0.02 && side < 0.02) keys = [];            // alongside: hands off
+        else if (tk.off < 0.17) {
+          if (closing < want - 0.004) keys.push('w'); else if (closing > want + 0.004) keys.push('s');
+          /* Sideways drift taken off with the side thrusters. */
+          var vr = V.dot(V.sub(s.vel, st.vel), s.right), vu = V.dot(V.sub(s.vel, st.vel), s.up);
+          if (vr > 0.004) keys.push('a'); else if (vr < -0.004) keys.push('d');
+          if (vu > 0.004) keys.push('f'); else if (vu < -0.004) keys.push('r');
+        }
+      } else {
+        var to = V.sub(killer.live.pos, s.pos), kd = V.len(to), tb = turnKeys(V.scale(to, 1 / kd));
+        keys = tb.keys;
+        if (tb.off < 0.17) {
+          if (kd > Combat.EQUIPMENT.phpulse.range) keys.push('w');
+          Combat.fireGun(G.sys, G, G.t, HOOKS);
+        }
+      }
+      hands(keys);
+      H.frame(STEP);
+      s.hullHp = s.hullMax;
+      if (script === 'A' && G.pods.indexOf(pod) < 0) return f / FPS;
+      if (script === 'B' && killer.firedOnByYou !== undefined && killer.firedOnByYou !== null) return f / FPS;
+    }
+    return null;
+  }
+  console.log('(lineup) your ' + s.hullId + ', ' + JSON.stringify(s.fit.hardpoint0) + ', ' + (s.maxAccel * 1000).toFixed(1) + ' m/s2, coasting 5 AU out, ' + FPS + ' frames a second');
+  console.log('    the pod 2.0 km astern where she died; the killer 2 to ' + Combat.NPC_DRIVER.range + ' km from it at a seeded bearing; ' + SEEDS + ' seeds a killer');
+  console.log('    A = reach the pod, engine cold, inside ' + Out.PICKUP_KM + ' km.  B = turn on the killer and land one hit.  seconds from the pod\'s call.\n');
+  console.log('    ' + pad('killer', 14) + lpad('seed', 5) + lpad('pod m/s', 9) + lpad('pod off m', 11) + lpad('killer km', 11) + lpad('turn deg', 10) + lpad('A s', 8) + lpad('B s', 8) + lpad('quicker', 9));
+  var quick = [], allA = [], allB = [], worstRel = 0, aWins = 0, never = [];
+  /* What a Talon cancels in a second is maxAccel; the pod must be nearly
+   * at rest beside you for "match it" to mean anything. One second's
+   * worth is the line. */
+  var SMALL = s.maxAccel * 1;
+  for (var ki = 0; ki < KILLERS.length; ki++) {
+    for (var n = 0; n < SEEDS; n++) {
+      var k = KILLERS[ki], sc = stage(k, n);
+      worstRel = Math.max(worstRel, sc.rel);
+      if (sc.rel > SMALL) {
+        console.log('    STOP: the pod leaves you at ' + (sc.rel * 1000).toFixed(1) + ' m/s (' + k.label + ', seed ' + n + '), more than a Talon cancels in a second. It is not where shippod.js says.');
+        process.exit(1);
+      }
+      var a = fly('A');
+      stage(k, n);
+      var b = fly('B');
+      hands([]);
+      var q = a === null ? b : b === null ? a : Math.min(a, b);
+      if (q === null) { never.push(k.label + ' ' + n); continue; }
+      if (a !== null && (b === null || a < b)) aWins++;
+      quick.push(q); if (a !== null) allA.push(a); if (b !== null) allB.push(b);
+      console.log('    ' + pad(k.label, 14) + lpad(n, 5) + lpad((sc.rel * 1000).toFixed(2), 9) + lpad((sc.off * 1000).toFixed(0), 11) + lpad(sc.d.toFixed(1), 11) +
+                  lpad((sc.turn * 180 / Math.PI).toFixed(0), 10) + lpad(a === null ? '> ' + LIMIT_S : a.toFixed(1), 8) + lpad(b === null ? '> ' + LIMIT_S : b.toFixed(1), 8) + lpad(q.toFixed(1), 9));
+    }
+  }
+  function pct(a, p) { a = a.slice().sort(function (x, y) { return x - y; }); return a[Math.max(0, Math.min(a.length - 1, Math.ceil(p * a.length) - 1))]; }
+  function dist(name, a) {
+    console.log('    ' + pad(name, 10) + 'n ' + lpad(a.length, 3) + '   least ' + lpad(pct(a, 0).toFixed(1), 6) + '   25th ' + lpad(pct(a, 0.25).toFixed(1), 6) + '   median ' + lpad(pct(a, 0.5).toFixed(1), 6) +
+                '   75th ' + lpad(pct(a, 0.75).toFixed(1), 6) + '   90th ' + lpad(pct(a, 0.9).toFixed(1), 6) + '   worst ' + lpad(pct(a, 1).toFixed(1), 6) + '  s');
+  }
+  console.log('\n    the pod\'s speed beside you at the call: worst ' + (worstRel * 1000).toFixed(2) + ' m/s (a Talon cancels ' + (s.maxAccel * 1000).toFixed(1) + ' m/s every second)');
+  dist('A', allA); dist('B', allB); dist('quicker', quick);
+  if (never.length) console.log('    NEITHER SCRIPT FINISHED within ' + LIMIT_S + ' s: ' + never.join(', '));
+  console.log('    A was the quicker in ' + aWins + ' of ' + quick.length);
+  var p75 = pct(quick, 0.75), pick = Math.ceil(p75 / 5 - 1e-9) * 5;
+  console.log('    75th percentile of the quicker: ' + p75.toFixed(1) + ' s; rounded up to the next 5 s: ' + pick + ' s');
+  console.log('    ShipPod.LINEUP_S is ' + Pod.LINEUP_S + (Pod.LINEUP_S === pick ? '  (agrees)' : '  (DOES NOT AGREE)'));
+}
+
 if (which === 'arms') arms();
 else if (which === 'clear') clear();
 else if (which === 'pod') pod();
-else { console.log('unknown mode "' + which + '": arms, clear, pod'); process.exit(1); }
+else if (which === 'lineup') lineup();
+else { console.log('unknown mode "' + which + '": arms, clear, pod, lineup'); process.exit(1); }
 process.exit(0);

@@ -648,5 +648,99 @@ try {
   T.smallSeat();
 }
 
+/* ---- 15. the roll of the lost (2026-12-28, Follow me stage 2) -------------
+ * When a pod of yours is destroyed its people are names on a roll
+ * (shippod.js, G.lost), and the Fleet tab shows it in both forms: a
+ * heading and a line a person, wrapped and never clipped, then how many
+ * more. The ship that did it says so on its comms row, and a pod says who
+ * is aboard and when the tender is due. The roll is career data and no
+ * frame removes it, so it is written by hand here. Checked at 760x640,
+ * the narrowest desk, from both seats. You are flying 5 AU out with
+ * Kestrel on your wing, from the section above. */
+console.log('\n15. the roll of the lost, and the ship that did it');
+(function () {
+  var Pod = global.ShipPod, Sc = global.Screens;
+  var long40 = 'Bartholomew Aurelius Vandersloot-Okonkwo';
+  function entry(name, role, k) {
+    return { name: name, role: role, rating: 3, ship: 'Kestrel', t: G.t - k, star: G.here.id, where: 'Mirven', served: '212 days aboard, signed on at Orysh Highport',
+             signedAt: 'Orysh Highport', by: 'Black Wake', byId: 'squad-9-0', byKind: 'police' };
+  }
+  var three = [entry('Ada Lind', 'pilot', 3), entry(long40, 'engineer', 2), entry('Bo Marsh', 'gunner', 1)];
+  var joined = function () { return H.texts.join(' ').replace(/\s+/g, ' '); };
+  var lost0 = G.lost, pods0 = G.pods, wake = null, pod = null, rec = null;
+  check('(the long name is forty characters)', long40.length === 40);
+  try {
+    size14(760, 640);
+    [['big seat', function () { T.bigSeat(); T.fleetTab(); G.fleetSel = 0; }],
+     ['at the console', function () { T.smallSeat(); T.fleetTab(); FD.pick(G, kes14.id); }]].forEach(function (seat) {
+      var tag = seat[0] + ': ';
+      G.lost = three.slice(); seat[1](); frame14();
+      check(tag + '(it is that form of the tab)', Sc.fleetAtHand() === (seat[0] === 'at the console'));
+      check(tag + 'the roll of the lost is on the Fleet tab', H.texts.indexOf('THE LOST') >= 0);
+      check(tag + 'each name in full', G.lost.every(function (e) { return joined().indexOf(e.name) >= 0; }),
+            H.texts.filter(function (x) { return /Kestrel|Okonkwo|Lind|Marsh/.test(x) && !/KESTREL/.test(x); }).join(' / '));
+      check(tag + 'with her ship and who did it', joined().indexOf('Bo Marsh, gunner \u00b7 Kestrel \u00b7 Black Wake') >= 0 &&
+            joined().indexOf('Vandersloot-Okonkwo, engineer \u00b7 Kestrel \u00b7 Black Wake') >= 0);
+      check(tag + 'newest first', joined().indexOf('Bo Marsh') < joined().indexOf('Ada Lind') && joined().indexOf('THE LOST') < joined().indexOf('Bo Marsh'));
+      check(tag + 'none of it cut with an ellipsis', !H.texts.some(function (x) { return /(Kestrel|Wake|Okonkwo|Lind|Marsh|engineer).*\u2026$/.test(x) && !/KESTREL/.test(x); }));
+      check(tag + 'all three fit, so it does not say there are more', !H.texts.some(function (x) { return /^and \d+ more$/.test(x); }));
+      check(tag + 'her own row is still there, whole', H.texts.some(function (x) { return /^KESTREL/.test(x); }));
+      var many = [];
+      for (var k = 0; k < 30; k++) many.push(entry('Hand Number ' + (k + 1), 'deckhand', 30 - k));
+      G.lost = many; frame14();
+      var more = H.texts.filter(function (x) { return /^and \d+ more$/.test(x); });
+      var shown = many.filter(function (e) { return joined().indexOf(e.name + ',') >= 0; }).length;
+      check(tag + 'with a roll too long for the frame it says how many more', more.length === 1 && shown >= 1 && shown < 30 &&
+            +more[0].replace(/\D/g, '') === 30 - shown, shown + ' shown, "' + more[0] + '"');
+      check(tag + 'and those it shows are the newest', joined().indexOf('Hand Number 30,') >= 0 && joined().indexOf('Hand Number 1,') < 0);
+      check(tag + 'her own row is still there under a long roll', H.texts.some(function (x) { return /^KESTREL/.test(x); }));
+      G.lost = []; frame14();
+      check(tag + 'with nobody lost the heading is not drawn', H.texts.indexOf('THE LOST') < 0 && !H.texts.some(function (x) { return /^and \d+ more$/.test(x); }));
+    });
+    /* The comms rows. The ship that did it is in the sky again, 12 km
+     * ahead and not hostile, so nobody is fighting while the page is read. */
+    T.smallSeat();
+    G.lost = three.slice();
+    wake = { id: 'squad-9-0', kind: 'police', faction: 'outlaw', cls: 'police', name: 'Black Wake', className: 'Syndicate enforcer',
+             color: '#c86bff', size: 0.05, accel: 0.03, mode: 'patrol', modeSince: 0, rail: { type: 'lifted' },
+             live: { pos: V.addScaled(G.ship.pos, G.ship.fwd, 12), vel: V.clone(G.ship.vel), fwd: V.clone(G.ship.fwd), up: V.clone(G.ship.up), right: V.clone(G.ship.right) } };
+    wake.live.spec = wake; wake.live.kind = 'police'; wake.live.id = wake.id; wake.live.name = wake.name; wake.live.cls = 'police';
+    wake.live.className = wake.className; wake.live.size = wake.size; wake.live.color = wake.color; wake.live.faction = 'outlaw';
+    Combat.npcHull(wake);
+    G.sys.patrols.push(wake); G.sys._ships = null; held14.push([wake, 12]);
+    rec = T.park('talon', 'Gannet', [global.Crew.make('Pod Pilot', 'pilot', 3), global.Crew.make('Pod Gunner', 'gunner', 3)], home9);
+    rec.id += '|tab-pod'; rec.passengers = 3;
+    G.pods = [];
+    pod = Pod.cast(G, G.sys, rec, { pos: V.addScaled(G.ship.pos, G.ship.right, 1.5), vel: V.clone(G.ship.vel) }, null, G.t, { say: function () {} });
+    G.panel = 0; frame14(); H.key('F4'); frame14();
+    function open(test) {
+      var list = Sc.commsContacts(), at = -1;
+      list.forEach(function (c, k) { if (c.obj && c.obj.spec && test(c.obj.spec)) at = k; });
+      G.commsSel = at; frame14();
+      return at;
+    }
+    var atWake = open(function (sp) { return sp === wake; });
+    check('(the ship that did it is on the comms list)', atWake >= 0);
+    check('the F4 row of the ship that did it says so', joined().indexOf('killed Bo Marsh of the Kestrel') >= 0,
+          H.texts.filter(function (x) { return /killed|enforcer/.test(x); }).join(' / '));
+    check('and names the newest of them only', joined().indexOf('killed Ada Lind') < 0);
+    var atKes = open(function (sp) { return !!sp.follower; });
+    check('a ship on your wing is not said to have killed anybody', atKes >= 0 && !/killed /.test(joined()) && /on your wing/.test(joined()));
+    var atPod = open(function (sp) { return !!sp.pod; });
+    check('the F4 row of a pod says how many and when the tender is due', atPod >= 0 && /^5 aboard/.test(Pod.rowWords(G.pods[0], G.t)) &&
+          joined().indexOf(Pod.rowWords(G.pods[0], G.t).replace(/\s+/g, ' ')) >= 0, Pod.rowWords(G.pods[0], G.t));
+    G.lost = [];
+    open(function (sp) { return sp === wake; });
+    check('with nobody on the roll that ship\'s row says nothing of it', !/killed /.test(joined()));
+  } finally {
+    if (pod) Pod.remove(G, pod);
+    if (rec) Fleet.remove(G, rec.id);
+    G.sys.patrols = G.sys.patrols.filter(function (q) { return q !== wake; }); G.sys._ships = null;
+    G.lost = lost0; G.pods = pods0; G.panel = 0;
+    size14(dim14[0], dim14[1], dim14[2], dim14[3]);
+    T.smallSeat();
+  }
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -9913,6 +9913,9 @@
   }
   function updateNpcFire(sys, G, t, dtSim, hooks) {
     var s = G.ship;
+    /* Docked or landed, no NPC fires at anything: not at you, and not at
+     * a pod of yours either (2026-12-28, below). A hunt that should end
+     * meanwhile is ended by shippod.js sync, which does run. */
     if (s.docked || s.landed) return;
     var patrols = sys.patrols || [];
     var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
@@ -9940,6 +9943,17 @@
               : (sp.kind === 'trader' || sp.defending) ? TRADER_GUN
               : carriesDriver(sp) ? NPC_DRIVER
               : elite ? SYNDICATE_GUN : cop ? POLICE_GUN : NPC_GUN;
+      /* NOT ALWAYS AT YOU (2026-12-28, Follow me stage 2). Until now a
+       * ship hostile to you fired only at you. WingFight.aimAt says what
+       * this shot is at instead, when there is such a thing and it is
+       * inside this gun's reach: in this stage's first cut, the pod of a
+       * lost ship of yours that this ship has turned on (shippod.js). It
+       * is asked here, straight after the gun is chosen and before the
+       * police missile and the range test below, both of which are about
+       * you. With nothing else to aim at the answer is null and
+       * everything below is as it was. */
+      var other = global.WingFight && global.WingFight.aimAt ? global.WingFight.aimAt(sys, G, sp, gun, t) : null;
+      if (other) { global.WingFight.shotAt(sys, G, sp, other, gun, t, hooks); continue; }
       var d = V.dist(sp.live.pos, s.pos);
       /* A cop with a fugitive in reach and a missile left: away it goes,
        * when the guns are not enough - running, or the shield still up. */
@@ -9973,6 +9987,9 @@
        * a miss and the damage rolled again, so a bolt drawn wide could
        * still take your shield down and one drawn on target could do
        * nothing (2026-11-01). */
+      /* This is the old roll for a shot AT YOU and is left as it is. A
+       * shot at anything else is rolled on the system's seed
+       * (wingfight.js shotAt, 2026-12-28). */
       var connects = Math.random() < chance;
       (G.beams = G.beams || []).push(shotFx(V.clone(sp.live.pos), V.clone(s.pos), s,
         gun === TRADER_GUN ? '#ffc46b' : elite ? '#c86bff' : sp.hunter ? '#9fe8ff' : cop ? '#8fd0ff' : '#ff8a76',

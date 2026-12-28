@@ -523,7 +523,71 @@
     }
   }
 
+  /* ---- a stranger's shot at something that is not you (2026-12-28) ---------
+   *
+   * Until this stage a ship hostile to you fired only at you (combat.js
+   * updateNpcFire). Now its shot can be at something else of yours. This
+   * task: the pod of a lost ship, when this ship is the pod's hunter and
+   * the pod's hour has come (shippod.js huntedBy). A later task puts a
+   * ship on your wing ahead of the pod.
+   *
+   * aimAt answers what this ship's next shot is at, if not you, and ONLY
+   * WHEN THAT THING IS INSIDE THE GUN'S REACH. Out of reach the answer is
+   * null and the shot goes at you as it always has: a hunter must never
+   * stop shooting at everybody because the thing it would rather shoot
+   * is too far away. */
+  function aimAt(sys, G, sp, gun, t) {
+    var P = global.ShipPod, V = global.V;
+    if (!sp || !sp.live || !gun || !P || !P.huntedBy) return null;
+    var pod = P.huntedBy(sys, G, sp, t);
+    if (pod && pod.live && V.dist(sp.live.pos, pod.live.pos) <= gun.range) return pod;
+    return null;
+  }
+
+  /* ONE SUCH SHOT. Everything about it is updateNpcFire's own, with the
+   * target's position and velocity where yours were: the one cooldown the
+   * ship has (`coolUntil`), the heat of firing on her own hull, and the
+   * chance (certain up close, halved at the end of the gun's reach, worse
+   * the faster the two cross; the law's trained floor of 0.25 and gentler
+   * loss to speed for police and hunters, 0.12 for the rest).
+   *
+   * TWO THINGS DIFFER, both on purpose. The roll is seeded: the label is
+   * the shooter, the target and the tenth of a second, so it does not
+   * depend on the frame rate or on anything drawn before it (the old roll
+   * for a shot at you is the language's own generator and is not this
+   * stage's to change). And a kinetic gun is rolled here like any other:
+   * a slug is flown and tested only against your own ship
+   * (massdriver.js), and ship-to-ship slugs are not built.
+   *
+   * The hit is Combat.damageNpc with the shooter as `by`, which for a pod
+   * is the pod's own answer (shippod.js onHit). `lastPodShot` is for the
+   * tests and nothing in the game reads it. */
+  function shotAt(sys, G, sp, target, gun, t, hooks) {
+    var C = global.Combat, V = global.V;
+    if (!C || !sp || !sp.live || !target || !target.live || !gun) return false;
+    if (t < (sp.coolUntil || 0)) return false;
+    sp.coolUntil = t + gun.cooldown;
+    if (C.addNpcHeat) C.addNpcHeat(sp, (gun.heat || 0) * (gun.cooldown || 0), null);
+    var d = V.dist(sp.live.pos, target.live.pos);
+    var transverse = V.len(V.sub(target.live.vel, sp.live.vel));
+    var cop = (sp.kind === 'police' || !!sp.hunter) && !sp.defending;
+    var chance = Math.max(cop ? 0.25 : 0.12, Math.min(0.85, 1.0 - d / gun.range * 0.5 - transverse * (cop ? 0.8 : 1.4)));
+    var label = 'shot-at|' + sp.id + '|' + target.id + '|' + Math.floor(t * 10);
+    var hit = roll(sys, label) < chance;
+    if (C.shotFx) {
+      var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+      var elite = sp.kind === 'police' && sp.faction === 'outlaw';
+      (G.beams = G.beams || []).push(C.shotFx(V.clone(sp.live.pos), V.clone(target.live.pos), target.live,
+        elite ? '#c86bff' : sp.hunter ? '#9fe8ff' : cop ? '#8fd0ff' : '#ff8a76',
+        C.npcShotVariety ? C.npcShotVariety(sp, gun) : gun.variety || 'pulse', now, !hit, { src: sp.live, t: t }));
+    }
+    WingFight.lastPodShot = { by: sp.id, at: target.id, gun: gun.name, d: d, chance: chance, label: label, hit: hit };
+    if (hit) C.damageNpc(sys, G, target, gun.dmg, t, hooks, gun, V.clone(sp.live.pos), sp);
+    return true;
+  }
+
   var WingFight = {
+    aimAt: aimAt, shotAt: shotAt, lastPodShot: null,
     weapons: weapons, matchUp: matchUp, outGunned: outGunned, recOf: recOf,
     engages: engages, mayFire: mayFire,
     assess: assess, step: step, clearOff: clearOff, STAND_CLEAR_KM: STAND_CLEAR_KM,

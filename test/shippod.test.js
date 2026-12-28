@@ -10,6 +10,10 @@
  * casts a pod yet (that is the task that lets a follower be lost), so
  * every pod here is cast by hand.
  *
+ * And (Task 7, the same day) the third end: which killers turn on a pod
+ * and when, the pod's last call, its destruction and the roll of the
+ * lost, and the three ways to save it.
+ *
  * It boots the real game (wing-helpers.js -> headless-boot.js).
  *
  *     node test/shippod.test.js
@@ -162,7 +166,15 @@ check('her freight debt passed to you, not into the pod', G.missions.some(functi
 check('(two whole days were owed)', owedDue.days === 2 && owed > 0, owed + ' cr');
 check('wages were settled to the moment she was lost', G.ship.credits === cr0 - owed && pod.wagesTo === paidTo, (cr0 - G.ship.credits) + ' cr');
 check('it knows who did it', pod.by && pod.by.id === by.id && pod.by.name === 'Black Wake' && pod.by.kind === 'police');
-check('nothing hunts it yet, and it has made no last call', pod.hunter === null && pod.fireAt === null && pod.called === false);
+/* REWRITTEN (Task 7). This read "nothing hunts it yet": in Task 6 no draw
+ * existed and `hunter` was always null. The Black Wake is one that came to
+ * kill, so whether it turns on this pod is now the seeded draw, and the
+ * check is that the record holds the draw's answer and no other. The hunt
+ * is then taken off by hand: sections 2 to 5 are about a pod nobody is
+ * hunting, and section 10 is the hunt. */
+check('whether it is hunted is the draw\'s answer, and it has made no last call',
+      pod.hunter === (Pod.turnsOn(G.sys, pod.id, by) ? by.id : null) && (pod.hunter === null) === (pod.fireAt === null) && pod.called === false);
+pod.hunter = null; pod.fireAt = null;
 G.missions = G.missions.filter(function (m) { return m.id !== freight.id; });
 /* Where it is. */
 var p0 = Pod.state(pod, G.sys, G.t);
@@ -233,10 +245,18 @@ check('a stray shot marks it and nothing more', ps.hullHp === ps.hullMax - 5 && 
       !(ps.heat > 0) && !ps.disabled && !ps.surrendered && !ps.callSent && !ps.dead && ps.mode === 'adrift' &&
       !ps.target && !ps.hostileToPlayer, ps.hullHp);
 check('it remembers who', ps.lastHitBy === strayer && ps.lastHitAt === G.t);
-Combat.damageNpc(G.sys, G, ps, 999, G.t, HOOKS, Combat.NPC_GUN, strayer.live.pos, strayer);
-check('until something aims at one, a stray shot cannot end it', ps.hullHp >= 1 && pod.hullHp >= 1 && !ps.dead && G.pods.indexOf(pod) >= 0 &&
+/* REWRITTEN (Task 7). This fired 999 points and checked the hull was held
+ * at 1: Task 6's rule, while nothing aimed at a pod, was that a stray shot
+ * could not end one. A pod can now be destroyed (section 10), by a stray
+ * shot as by an aimed one, so the second stray here is another small one
+ * and what is checked is what still holds: it runs none of a ship's
+ * answers and leaves no wreck. */
+Combat.damageNpc(G.sys, G, ps, 5, G.t, HOOKS, Combat.NPC_GUN, strayer.live.pos, strayer);
+check('a second stray shot takes its points and still runs none of a ship\'s answers', ps.hullHp === ps.hullMax - 10 && pod.hullHp === ps.hullHp &&
+      !ps.dead && !ps.disabled && !(ps.heat > 0) && G.pods.indexOf(pod) >= 0 &&
       !(G.sys.wrecks || []).some(function (w) { return /pod/i.test(String(w.name)); }), ps.hullHp);
-ps.hullHp = pod.hullHp = ps.hullMax; fresh();
+check('hit, it has called, once', pod.called === true);
+ps.hullHp = pod.hullHp = ps.hullMax; pod.called = false; fresh();
 frames(2);
 check('its hull points are the record\'s', Pod.specOf(G.sys, pod).hullHp === pod.hullHp && pod.hullHp === ps.hullMax);
 
@@ -489,9 +509,251 @@ var fsrc = require('fs').readFileSync(require('path').join(__dirname, '../src/sc
            require('fs').readFileSync(require('path').join(__dirname, '../src/dialogue.js'), 'utf8');
 check('both desks that sign a hand pass the port\'s name', !/\.sign\((ctx\.)?G, [A-Za-z]+\)/.test(fsrc));
 
+/* ---- 10. the pod under fire (Task 7) ---------------------------------------- */
+console.log('\n10. who turns on a pod');
+goThere(3); frames(2); fresh();
+G.pods = []; G.lost = []; G.ashore = []; G.fleet = []; G.missions = [];
+check('a hunter came to kill', Pod.cameToKill({ kind: 'navy', hunter: true, faction: 'x' }));
+check('so did the Syndicate\'s own', Pod.cameToKill({ kind: 'police', faction: 'outlaw' }));
+check('and a faction that fires on you on sight', Pod.cameToKill({ kind: 'navy', faction: 'x', onSight: true }));
+check('its lawful police included', Pod.cameToKill({ kind: 'police', faction: 'mirven', onSight: true }));
+check('a pirate wants cargo', !Pod.cameToKill({ kind: 'pirate', faction: 'outlaw', onSight: true }));
+check('the law wants an arrest', !Pod.cameToKill({ kind: 'police', faction: 'mirven' }));
+check('nobody is nobody', Pod.cameToKill(null) === false && Pod.cameToKill(undefined) === false);
+/* The killer every hunt here has: one ship of a Syndicate squad, under the
+ * id a squad gives (hunters.js). Made again for each case under the same
+ * id, because the draw is on the id. */
+function blackWake(km) {
+  var sp = ship('squad-9-0', 'police', 'outlaw', 'Black Wake', km || 8);
+  sp.hunter = true; sp.squad = true; sp.hostileToPlayer = true; sp.onSight = true; sp.mode = 'attack';
+  return sp;
+}
+var hunterSpec = blackWake();
+/* The draw's only inputs are the system's seed, the pod's id and the killer's id, so the
+ * sample is two hundred pod ids against one hunter. Two hundred, not forty: the test runs
+ * on fixed seeds and either always passes or always fails, and at forty a fair 0.5 lands
+ * outside 0.15 about one time in seventeen. At two hundred that is four standard
+ * deviations. */
+var n10 = 0, same = true, N = 200;
+for (var sd = 0; sd < N; sd++) {
+  var a10 = Pod.turnsOn(G.sys, 'pod|t-' + sd, hunterSpec), b10 = Pod.turnsOn(G.sys, 'pod|t-' + sd, hunterSpec);
+  if (a10) n10++; if (a10 !== b10) same = false;
+}
+check('whether one turns on a pod is a draw on the seed, the same every time', same);
+check('and about the share the constant says', Math.abs(n10 / N - Pod.POD_FIRE_P) <= 0.15, n10 + ' of ' + N);
+check('the share is a share', Pod.POD_FIRE_P > 0 && Pod.POD_FIRE_P < 1, Pod.POD_FIRE_P);
+check('another system draws differently', (function () { var d = 0; for (var k = 0; k < N; k++) if (Pod.turnsOn({ seed: G.sys.seed + '|x' }, 'pod|t-' + k, hunterSpec) !== Pod.turnsOn(G.sys, 'pod|t-' + k, hunterSpec)) d++; return d > 0; })());
+check('another killer draws differently', (function () { var d = 0, o = { id: 'squad-9-1', kind: 'police', faction: 'outlaw', hunter: true }; for (var k = 0; k < N; k++) if (Pod.turnsOn(G.sys, 'pod|t-' + k, o) !== Pod.turnsOn(G.sys, 'pod|t-' + k, hunterSpec)) d++; return d > 0; })());
+check('a pirate\'s kill never hunts the pod, on any seed', (function () { for (var k = 0; k < N; k++) if (Pod.turnsOn(G.sys, 'pod|t-' + k, { id: 'p', kind: 'pirate', faction: 'outlaw', onSight: true })) return false; return true; })());
+/* A Kestrel lost to `by`, whose pod the draw does (`want`) or does not turn
+ * that killer on: the ship's name is the same each time and her id is
+ * varied until the draw answers as the case needs. Two hands who signed
+ * on 212 days ago, and `pax` passengers on one passage. */
+var lostN = 0, lastPassage = null;
+function lose(want, by, pax) {
+  for (var k = 0; k < 60; k++) {
+    var r = park('talon', 'Kestrel');
+    r.id += '|' + (lostN++);
+    if (Pod.turnsOn(G.sys, 'pod|' + r.id, by) !== want) { Fleet.remove(G, r.id); continue; }
+    r.crew.forEach(function (p) { p.signedT = G.t - 212 * 86400 - 60; p.signedAt = 'Orysh Highport'; });
+    lastPassage = null;
+    if (pax) { r.passengers = pax; lastPassage = mission('t-pass-' + lostN, 'passage', pax, r.id); G.missions.push(lastPassage); }
+    return Pod.cast(G, G.sys, r, place(), by, G.t, HOOKS);
+  }
+  throw new Error('test: no id in sixty drew ' + want);
+}
+/* The killer held `km` from the pod and at its velocity, and you 3 km
+ * from it on the other side, then a frame. */
+function holdBy(sp, p, km) {
+  var st = Pod.state(p, G.sys, G.t);
+  if (sp && sp.live) { sp.live.pos = V.add(st.pos, { x: km, y: 0, z: 0 }); sp.live.vel = V.clone(st.vel); }
+  G.ship.pos = V.add(st.pos, { x: 0, y: 0, z: 3 }); G.ship.vel = V.clone(st.vel); G.ship.thrust = V.zero();
+}
+function hunt(n, sp, p, km) { for (var i = 0; i < n; i++) { holdBy(sp, p, km === undefined ? 8 : km); frames(1); } }
+function heardN(re) { return (G.msgLog || []).filter(function (l) { return re.test(String(l.text)); }).reduce(function (a, l) { return a + (l.n || l.count || 1); }, 0); }
+var castHunted = lose(true, hunterSpec, 3), passage10 = lastPassage, castSpared = lose(false, hunterSpec, 0);
+check('a cast uses that draw and no other', castHunted.hunter === hunterSpec.id && Pod.turnsOn(G.sys, castHunted.id, hunterSpec) && castSpared.hunter === null && !Pod.turnsOn(G.sys, castSpared.id, hunterSpec));
+check('the one spared has no hour to be fired on', castSpared.fireAt === null && castHunted.fireAt > castHunted.t0);
+check('the line-up time is the measured one', Math.abs(castHunted.fireAt - castHunted.t0 - Pod.LINEUP_S) < 1e-6 && Pod.LINEUP_S % 5 === 0 && Pod.LINEUP_S > 0, Pod.LINEUP_S + ' s');
+Pod.remove(G, castSpared);
+
+console.log('\n11. fired on, the last call, and the roll');
+var pod10 = castHunted, WF = global.WingFight;
+T.forget();
+hunt(2, hunterSpec, pod10);
+var ps10 = Pod.specOf(G.sys, pod10);
+check('(the pod is in the sky, its hunter 8 km off and hostile to you)', !!ps10 && !!hunterSpec.live && Combat.shootsAtYou(hunterSpec) &&
+      Math.abs(V.dist(hunterSpec.live.pos, ps10.live.pos) - 8) < 0.5, ps10 && V.dist(hunterSpec.live.pos, ps10.live.pos));
+check('before its hour nobody is aiming at it', Pod.huntedBy(G.sys, G, hunterSpec, G.t) === null && WF.aimAt(G.sys, G, hunterSpec, Combat.NPC_DRIVER, G.t) === null);
+while (G.t < pod10.fireAt - 1) hunt(1, hunterSpec, pod10);
+check('before the line-up time it is not fired on', ps10.hullHp === ps10.hullMax && !pod10.called && pod10.hunter === hunterSpec.id, (G.t - pod10.t0).toFixed(2) + ' s in');
+for (var f10 = 0; f10 < 3000 && !pod10.called; f10++) hunt(1, hunterSpec, pod10);
+check('past it, it is fired on', pod10.called === true && ps10.hullHp < ps10.hullMax && G.t >= pod10.fireAt, (G.t - pod10.t0).toFixed(2) + ' s in, hull ' + ps10.hullHp);
+check('by the killer\'s own gun, and seeded', WF.lastPodShot && WF.lastPodShot.by === hunterSpec.id && WF.lastPodShot.at === ps10.id && WF.lastPodShot.gun === Combat.NPC_DRIVER.name &&
+      WF.lastPodShot.hit === (WF.roll(G.sys, WF.lastPodShot.label) < WF.lastPodShot.chance), JSON.stringify(WF.lastPodShot));
+check('the hit is on the record, for a save', pod10.hullHp === ps10.hullHp);
+check('fired on, it makes its last call once', heardN(/Kestrel's pod: the Black Wake is firing on us\. 5 souls aboard\./) === 1,
+      (G.msgLog || []).map(function (l) { return l.text; }).filter(function (x) { return /pod/.test(x); }).join(' | '));
+var st10 = JSON.stringify(G.standing || {}), w10 = Combat.bountyTotal(G), rep10 = G.crewRep, j10 = G.journal.length, dead10 = pod10.people.slice();
+var boom10 = (G.explosions || []).length, wr10 = (G.sys.wrecks || []).length, cans10 = (G.sys.canisters || []).length;
+G.pendingReport = null;
+for (f10 = 0; f10 < 3000 && G.pods.indexOf(pod10) >= 0; f10++) hunt(1, hunterSpec, pod10);
+check('the pod destroyed: everyone aboard is on the roll', G.lost.length === 2 && G.lost[0].ship === 'Kestrel' && G.pods.length === 0, G.lost.length + ' on the roll');
+check('and it never called twice', heardN(/is firing on us/) === 1);
+var kia = G.journal.slice(j10).filter(function (j) { return /^Killed in action: /.test(j.text); });
+check('each by name, with service and where they signed on',
+      kia.filter(function (j) { return j.kind === 'crew' && / of the Kestrel\./.test(j.text) && !/passengers/.test(j.text); }).length === 2 &&
+      /^Killed in action: Kestrel pilot, pilot of the Kestrel\. 212 days aboard, signed on at Orysh Highport\. /.test(kia[0].text), kia.map(function (j) { return j.text; }).join(' | '));
+check('the passengers in one line, by number', kia.filter(function (j) { return /3 passengers of the Kestrel/.test(j.text); }).length === 1 && kia.length === 3);
+check('the killer is named', G.lost[0].by === 'Black Wake' && /destroyed by the Black Wake/i.test(G.journal[G.journal.length - 2].text + G.journal[G.journal.length - 1].text));
+check('an entry holds who, what, when, where and by whom',
+      G.lost[0].name === dead10[0].name && G.lost[0].role === 'pilot' && G.lost[0].rating === 3 && typeof G.lost[0].t === 'number' && G.lost[0].star === homeStar.id &&
+      G.lost[0].where === host.name && G.lost[0].served === '212 days aboard, signed on at Orysh Highport' && G.lost[0].signedAt === 'Orysh Highport' &&
+      G.lost[0].byId === 'squad-9-0' && G.lost[0].byKind === 'police', JSON.stringify(G.lost[0]));
+check('no crime, no standing lost, nothing against your name with crews',
+      Combat.bountyTotal(G) === w10 && JSON.stringify(G.standing || {}) === st10 && G.crewRep === rep10 && !G.pendingReport);
+check('the passage aboard ended with no penalty', G.doneMissions[passage10.id] === true && !G.missions.some(function (m) { return m.id === passage10.id; }) &&
+      JSON.stringify(G.standing || {}) === st10);
+check('it was said, once', heardN(/Kestrel's pod is gone\. 5 lost\./) === 1);
+check('its ship is out of the sky, marked dead by its killer', podSpecs(pod10.id).length === 0 && ps10.dead === true && ps10.killedBy === hunterSpec && ps10.live === null);
+check('an explosion, and nothing spilled: no wreck, no canisters of a boat full of people',
+      (G.explosions || []).length === boom10 + 1 && (G.sys.wrecks || []).length === wr10 && (G.sys.canisters || []).length === cans10);
+check('the dead do not walk back into a hall', G.lost.every(function (e) { return !Crew.forHire(port, G.t + 400 * 86400).some(function (p) { return p.name === e.name; }); }) &&
+      dead10.every(function (p) { return G.handsTaken[p.id] === 1; }) && G.ashore.length === 0);
+check('with its pod gone the killer is shooting at you again', WF.aimAt(G.sys, G, hunterSpec, Combat.NPC_DRIVER, G.t) === null && Combat.shootsAtYou(hunterSpec));
+var wire10 = JSON.parse(JSON.stringify(Save.snapshot(G)));
+check('the roll is in the save, whole', wire10.v === 6 && wire10.lost.length === 2 && wire10.lost[0].by === 'Black Wake');
+fresh();
+Save.restore(G, wire10, { enterSystem: G.enterSystem }); flying(); frames(3);
+check('the roll survives a save and a load', G.lost.length === 2 && G.lost[0].by === 'Black Wake' && G.lost[1].name === dead10[1].name);
+/* Remembered. */
+check('meeting that ship again, it is known', Pod.killerOf(G, { id: 'squad-9-0', name: 'Black Wake', kind: 'police' }).ship === 'Kestrel');
+check('under a new id too: a squad is dispatched again under one', Pod.killerOf(G, { id: 'squad-12-0', name: 'Black Wake', kind: 'police' }).ship === 'Kestrel');
+check('another ship is not', Pod.killerOf(G, { id: 'x', name: 'Scrag', kind: 'pirate' }) === null);
+check('nor a ship of that name and another kind', Pod.killerOf(G, { id: 'y', name: 'Black Wake', kind: 'trader' }) === null);
+var hereWas = G.here; G.here = { id: 'not-here' };
+var elsewhere10 = Pod.killerOf(G, { id: 'squad-9-0', name: 'Black Wake', kind: 'police' });
+G.here = hereWas;
+check('nor that id at another star, where ids are made again', elsewhere10 === null);
+var roll0 = G.lost.slice();
+
+console.log('\n12. saving it');
+/* Each: a hunted pod, its hunter a live hostile ship 8 km off, some frames
+ * so the clock is past the loss, then the thing done, then ShipPod.sync
+ * looks (it is what main.js calls each frame, and its lines are what
+ * main.js says). */
+function hunted() {
+  goThere(3); frames(2); fresh(); G.pods = [];
+  var h = blackWake(), p = lose(true, h, 0);
+  T.forget();
+  hunt(5, h, p);
+  return { h: h, p: p };
+}
+var c3 = hunted(); c3.h.dead = true;
+var said3 = Pod.sync(G, G.sys, G.t, HOOKS);
+hunt(1, c3.h, c3.p);
+check('kill the hunter in time: the hunt ends that frame and the pod lives',
+      c3.p.hunter === null && c3.p.fireAt === null && Pod.specOf(G.sys, c3.p).hullHp === Pod.specOf(G.sys, c3.p).hullMax);
+check('and nothing more is said of a ship already said to be destroyed', said3.length === 0 && !T.said(/breaks off from Kestrel's pod|is gone: /));
+var c3b = hunted(); c3b.h.dead = true;
+G.ship.docked = portId; var said3b = Pod.sync(G, G.sys, G.t, HOOKS); G.ship.docked = null;
+check('it ends while you are docked too', c3b.p.hunter === null && said3b.length === 0);
+var c4 = hunted(); c4.h.mode = 'breakoff';
+var said4 = Pod.sync(G, G.sys, G.t, HOOKS);
+check('drive it off: the pod lives', c4.p.hunter === null && said4.length === 1 && /^The Black Wake breaks off from Kestrel's pod$/.test(said4[0]), said4.join(' | '));
+check('said once: the next look says nothing', Pod.sync(G, G.sys, G.t, HOOKS).length === 0);
+var c4b = hunted(); c4b.h.disabled = 'drive';
+check('its drive knocked out: the same', /breaks off from Kestrel's pod/.test(Pod.sync(G, G.sys, G.t, HOOKS).join()) && c4b.p.hunter === null);
+var c4c = hunted(); c4c.h.surrendered = true; c4c.h.disabled = 'surrender';
+check('struck: the same', /breaks off from Kestrel's pod/.test(Pod.sync(G, G.sys, G.t, HOOKS).join()) && c4c.p.hunter === null);
+var c4d = hunted(); c4d.h.hostileToPlayer = false;
+check('no longer hostile to you: the same', /breaks off from Kestrel's pod/.test(Pod.sync(G, G.sys, G.t, HOOKS).join()) && c4d.p.hunter === null);
+var c5 = hunted();
+Combat.damageNpc(G.sys, G, c5.h, 1, G.t, HOOKS);
+check('(your hit is after the loss)', c5.h.firedOnByYou > c5.p.t0);
+hunt(1, c5.h, c5.p);
+check('hit it yourself and it turns back on you', c5.p.hunter === null && T.said(/The Black Wake breaks off from Kestrel's pod/) && Combat.shootsAtYou(c5.h));
+var c5x = hunted(); c5x.h.firedOnByYou = c5x.p.t0 - 5;
+check('a hit of yours from before the loss is not drawing its fire now', Pod.sync(G, G.sys, G.t, HOOKS).length === 0 && c5x.p.hunter === c5x.h.id);
+var c5b = hunted();
+var sKes = { id: 'wing|fake', follower: true, kind: 'trader', name: 'Merlin', live: { pos: V.clone(G.ship.pos), vel: V.clone(G.ship.vel) } };
+Combat.damageNpc(G.sys, G, c5b.h, 1, G.t, HOOKS, null, null, sKes);
+check('(the hunter remembers a ship of yours hit it)', c5b.h.lastHitBy === sKes && c5b.h.lastHitAt > c5b.p.t0);
+check('a hit from a ship on your wing draws its fire as yours does', /breaks off from Kestrel's pod/.test(Pod.sync(G, G.sys, G.t, HOOKS).join()) && c5b.p.hunter === null);
+var c5y = hunted(), stranger = ship('s-other', 'pirate', 'outlaw', 'Scrag', 30);
+Combat.damageNpc(G.sys, G, c5y.h, 1, G.t, HOOKS, null, null, stranger);
+check('a stranger\'s hit on it is not yours: the hunt goes on', Pod.sync(G, G.sys, G.t, HOOKS).length === 0 && c5y.p.hunter === c5y.h.id);
+var c5c = hunted();
+G.sys.patrols.splice(G.sys.patrols.indexOf(c5c.h), 1); G.sys._ships = null;
+T.forget();
+for (var g10 = 0; g10 < 60; g10++) hunt(1, null, c5c.p);
+check('the hunter gone from this sky: the hunt is dropped, and said once',
+      c5c.p.hunter === null && heardN(/The Black Wake is gone: Kestrel's pod is left alone/) === 1,
+      (G.msgLog || []).map(function (l) { return l.text; }).filter(function (x) { return /pod/.test(x); }).join(' | '));
+var c5e = hunted(); c5e.h.live = null;
+check('asleep on its rail is not in this sky either', /is gone: Kestrel's pod is left alone/.test(Pod.sync(G, G.sys, G.t, HOOKS).join()) && c5e.p.hunter === null);
+var c5f = hunted(); c5f.h.name = 'Gull Reach';
+check('nor is another ship that has been given the hunter\'s id', /is gone: Kestrel's pod is left alone/.test(Pod.sync(G, G.sys, G.t, HOOKS).join()) && c5f.p.hunter === null);
+/* Range. */
+var c5d = hunted();
+while (G.t < c5d.p.fireAt + 0.1) hunt(1, c5d.h, c5d.p, Combat.NPC_DRIVER.range + 5);
+c5d.h.coolUntil = G.t + 1e6;                            // its gun held cold: this is about where it aims
+hunt(1, c5d.h, c5d.p, Combat.NPC_DRIVER.range + 5);
+check('(past its hour, the pod is its to fire on)', Pod.huntedBy(G.sys, G, c5d.h, G.t) === Pod.specOf(G.sys, c5d.p));
+check('a hunter out of range of the pod goes on shooting at you',
+      WF.aimAt(G.sys, G, c5d.h, Combat.NPC_DRIVER, G.t) === null && Combat.shootsAtYou(c5d.h) && c5d.p.hunter === c5d.h.id);
+hunt(1, c5d.h, c5d.p, 8);
+check('in range it aims at the pod', WF.aimAt(G.sys, G, c5d.h, Combat.NPC_DRIVER, G.t) === Pod.specOf(G.sys, c5d.p));
+check('another ship does not', WF.aimAt(G.sys, G, stranger, Combat.NPC_GUN, G.t) === null);
+/* Docked or landed, no NPC fires at anything. */
+c5d.h.coolUntil = 0;
+var hp5d = Pod.specOf(G.sys, c5d.p).hullHp;
+G.ship.docked = portId; Combat.updateNpcFire(G.sys, G, G.t, 0.016, HOOKS); G.ship.docked = null;
+check('while you are docked it does not fire on the pod', Pod.specOf(G.sys, c5d.p).hullHp === hp5d && !c5d.p.called);
+/* Nobody hunts it. */
+goThere(3); frames(2); fresh(); G.pods = [];
+var pirK = ship('k-pir', 'pirate', 'outlaw', 'Scrag', 8); pirK.hostileToPlayer = true;
+var pod6 = lose(false, pirK, 0);
+for (var u10 = 0; u10 < Math.ceil(Pod.LINEUP_S / 0.016) + 600; u10++) hunt(1, pirK, pod6);
+check('a pod nobody hunts is never fired on', G.t > pod6.t0 + Pod.LINEUP_S && Pod.specOf(G.sys, pod6).hullHp === Pod.specOf(G.sys, pod6).hullMax && !pod6.called && pod6.hunter === null);
+/* A save and a load. The save holds the draw; the loaded sky has no such hunter in it. */
+var c7 = hunted(), wire7 = JSON.parse(JSON.stringify(Save.snapshot(G)));
+check('the save holds the draw as it was made', wire7.pods[0].hunter === c7.p.hunter && wire7.pods[0].fireAt === c7.p.fireAt && wire7.pods[0].hunter === 'squad-9-0');
+fresh();
+Save.restore(G, wire7, { enterSystem: G.enterSystem }); flying(); frames(1);
+var pod7 = G.pods[0];
+for (var l10 = 0; l10 < Math.ceil(Pod.LINEUP_S / 0.016) + 600; l10++) hunt(1, null, pod7);
+check('loaded, the hunter is not in the sky: the hunt is dropped, never drawn again, and the pod is not fired on',
+      G.pods.length === 1 && pod7.hunter === null && pod7.fireAt === null && G.t > wire7.pods[0].fireAt &&
+      Pod.specOf(G.sys, pod7).hullHp === Pod.specOf(G.sys, pod7).hullMax && !pod7.called);
+check('the roll was in that save too', G.lost.length === roll0.length);
+Pod.remove(G, pod7); fresh();
+/* An orbit rounder than its elements can say (found by the line-up
+ * measurement, 2026-12-28): under 1e-9 eccentric kepler.js gives the
+ * orbit no periapsis, and the pod came out up to 1.4 km from the ship. */
+deepSpace();
+(function () {
+  var star = (G.sys.stars || [G.sys.root])[0], hs = Sim.bodyState(star, G.sys, G.t);
+  var r = V.sub(G.ship.pos, hs.pos), R = V.len(r), h = V.cross(r, V.sub(G.ship.vel, hs.vel));
+  var along = V.norm(V.cross(h, r));
+  var at9 = { pos: V.clone(G.ship.pos), vel: V.add(hs.vel, V.scale(along, Math.sqrt(star.mu / R) * (1 - 4.5e-10))) };
+  var e9 = global.Kepler.elementsFromState(r, V.sub(at9.vel, hs.vel), star.mu).e;
+  var rec9 = park('talon', 'Round');
+  var p9 = Pod.cast(G, G.sys, rec9, at9, null, G.t, HOOKS), s9 = Pod.state(p9, G.sys, G.t);
+  check('(an orbit under 1e-9 eccentric, and not exactly round)', e9 < 1e-9 && e9 > 1e-10, e9);
+  check('on an orbit too round for its elements the pod still starts where she was, to 200 m, going her way',
+        V.dist(s9.pos, at9.pos) < 0.2 && V.len(V.sub(s9.vel, at9.vel)) < 1e-4, (V.dist(s9.pos, at9.pos) * 1000).toFixed(1) + ' m');
+  Pod.remove(G, p9); Fleet.remove(G, rec9.id);
+})();
+
 /* ---- 9. the rules draw nothing unseeded ------------------------------------ */
 var psrc = require('fs').readFileSync(require('path').join(__dirname, '../src/shippod.js'), 'utf8');
 check('shippod.js makes no unseeded draw', !/Math\.random/.test(psrc));
+var wsrc = require('fs').readFileSync(require('path').join(__dirname, '../src/wingfight.js'), 'utf8');
+check('nor does wingfight.js, whose shot at a pod is rolled on the seed', !/Math\.random/.test(wsrc));
+var csrc = require('fs').readFileSync(require('path').join(__dirname, '../src/combat.js'), 'utf8');
+check('the NPC fire loop asks where a shot is aimed before it fires at you',
+      /var other = global\.WingFight && global\.WingFight\.aimAt \? global\.WingFight\.aimAt\(sys, G, sp, gun, t\) : null;\s+if \(other\) \{ global\.WingFight\.shotAt\(sys, G, sp, other, gun, t, hooks\); continue; \}/.test(csrc));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

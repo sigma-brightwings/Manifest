@@ -301,6 +301,83 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     Pod.remove(G, pod); global.Fleet.remove(G, rec.id); G.panel = 0;
   }
 })();
+/* THE ROLL OF THE LOST, AND THE SHIP THAT DID IT (2026-12-28, Follow me
+ * stage 2). The people killed when a pod of yours is destroyed are a roll
+ * on the Fleet tab, under your ships, in both forms of the tab; one of
+ * the names here is forty characters long, which at the narrowest desk
+ * is a whole line of the column. The roll is career data and no frame
+ * removes it, so it is set by hand. Then the comms page, flying, with a
+ * pod beside you and the ship that did it in the sky: each of their rows
+ * has words added. This test passes on clipped text, so each page first
+ * checks the words were drawn in full. */
+(function () {
+  var Pod = global.ShipPod, Cb = global.Combat, Vv = global.V, s = G.ship, hull0 = G.ship.hullId;
+  var long40 = 'Bartholomew Aurelius Vandersloot-Okonkwo';
+  function entry(name, role) {
+    return { name: name, role: role, rating: 3, ship: 'Kestrel', t: G.t, star: G.here.id, where: 'Mirven', served: '212 days aboard',
+             signedAt: null, by: 'Black Wake', byId: 'squad-9-0', byKind: 'police' };
+  }
+  var three = [entry('Ada Lind', 'pilot'), entry(long40, 'engineer'), entry('Bo Marsh', 'gunner')], thirty = [];
+  for (var k = 0; k < 30; k++) thirty.push(entry('Hand Number ' + (k + 1), 'deckhand'));
+  var lost0 = G.lost, wake = null, pod = null, rec = null;
+  function all() { return (H.texts || []).join(' ').replace(/\s+/g, ' '); }
+  try {
+    [[760, 640], [1280, 720]].forEach(function (d) {
+      ['at the console', 'from her seat'].forEach(function (form) {
+        [['three', three], ['thirty', thirty]].forEach(function (r) {
+          G.ship.hullId = form === 'from her seat' ? 'longhaul' : hull0;
+          G.lost = r[1].slice();
+          size(d[0], d[1]); G.panel = 4; G.shipTab = 'fleet'; G.fleetSel = 0;
+          if (global.Screens.fleetAtHand()) { global.FleetDesk.pick(G, wKes.id); global.FleetDesk.ui(G).col = 'ships'; }
+          H.frame(16);
+          var tag = d.join('x') + ' ' + form + ', a roll of ' + r[0] + ': ';
+          ok(tag + 'it is that form of the tab', global.Screens.fleetAtHand() === (form === 'at the console'));
+          ok(tag + 'the heading and the names are drawn in full', (H.texts || []).indexOf('THE LOST') >= 0 &&
+             (r[0] === 'three' ? all().indexOf(long40 + ', engineer \u00b7 Kestrel \u00b7 Black Wake') >= 0 && all().indexOf('Ada Lind') >= 0
+                               : all().indexOf('Hand Number 30, deckhand \u00b7 Kestrel \u00b7 Black Wake') >= 0 && (H.texts || []).some(function (t) { return /^and \d+ more$/.test(t); })),
+             (H.texts || []).filter(function (t) { return /Okonkwo|more$|Number 30/.test(t); }).join(' / '));
+          ok(tag + 'none of it cut with an ellipsis', !(H.texts || []).some(function (t) { return /(Wake|Okonkwo|Lind|Marsh|Number \d+|deckhand|engineer).*\u2026$/.test(t); }));
+          page(d.join('x') + ' fleet tab ' + form + ' with a roll of the lost (' + r[0] + ')');
+        });
+      });
+    });
+    G.ship.hullId = hull0; G.lost = three.slice();
+    wake = { id: 'squad-9-0', kind: 'police', faction: 'outlaw', cls: 'police', name: 'Black Wake', className: 'Syndicate enforcer',
+             color: '#c86bff', size: 0.05, accel: 0.03, mode: 'patrol', modeSince: 0, rail: { type: 'lifted' },
+             live: { pos: Vv.addScaled(s.pos, s.fwd, 12), vel: Vv.clone(s.vel), fwd: Vv.clone(s.fwd), up: Vv.clone(s.up), right: Vv.clone(s.right) } };
+    wake.live.spec = wake; wake.live.kind = 'police'; wake.live.id = wake.id; wake.live.name = wake.name; wake.live.cls = 'police';
+    wake.live.className = wake.className; wake.live.size = wake.size; wake.live.color = wake.color; wake.live.faction = 'outlaw';
+    Cb.npcHull(wake);
+    G.sys.patrols.push(wake); G.sys._ships = null;
+    rec = WT.park('talon', 'Gannet', [global.Crew.make('Pod Pilot', 'pilot', 3), global.Crew.make('Pod Gunner', 'gunner', 3)], wKes.port);
+    rec.id += '|roll-page'; rec.passengers = 11;
+    pod = Pod.cast(G, G.sys, rec, { pos: Vv.addScaled(s.pos, s.right, 1.5), vel: Vv.clone(s.vel) }, null, G.t, { say: function () {} });
+    function again() { if (wake.live) { wake.live.pos = Vv.addScaled(G.ship.pos, G.ship.fwd, 12); wake.live.vel = Vv.clone(G.ship.vel); } G.ship.hullHp = G.ship.hullMax; }
+    size(1100, 640); G.panel = 0; again(); H.frame(16); H.key('F4'); again(); H.frame(16);
+    function open(test) {
+      var list = Sc.commsContacts(), at = -1;
+      list.forEach(function (c, k) { if (c.obj && c.obj.spec && test(c.obj.spec)) at = k; });
+      G.commsSel = at; again(); H.frame(16);
+      return at;
+    }
+    ok('1100x640 comms: the ship that did it is on the list', open(function (sp) { return sp === wake; }) >= 0);
+    ok('1100x640 comms: its row says whom it killed, in full', all().indexOf('Syndicate enforcer \u00b7 killed Bo Marsh of the Kestrel') >= 0,
+       (H.texts || []).filter(function (t) { return /killed|enforcer/.test(t); }).join(' / '));
+    again();
+    page('1100x640 comms, the ship that destroyed a pod of yours');
+    ok('1100x640 comms: the pod is on the list', open(function (sp) { return !!sp.pod; }) >= 0);
+    var words = Pod.rowWords(pod, G.t).replace(/\s+/g, ' ');
+    ok('1100x640 comms: its row says how many and when the tender is due, in full', /^13 aboard \u00b7 tender in /.test(words) && all().indexOf(words) >= 0,
+       words + ' // ' + (H.texts || []).filter(function (t) { return /aboard|tender/.test(t); }).join(' / '));
+    again();
+    page('1100x640 comms, a pod beside you with the ship that did it in the sky');
+  } finally {
+    if (pod) Pod.remove(G, pod);
+    if (rec) global.Fleet.remove(G, rec.id);
+    G.sys.patrols = G.sys.patrols.filter(function (q) { return q !== wake; }); G.sys._ships = null;
+    G.lost = lost0; G.ship.hullId = hull0; G.panel = 0;
+  }
+})();
 console.log('  (' + pages + ' pages, ' + drawn + ' pieces of text)');
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

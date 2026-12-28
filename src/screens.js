@@ -1261,10 +1261,15 @@
        * 2026-12-28) says who is in it and when the tender is due, or
        * that none is coming: on the list for as long as it is true. */
       var podRec = (s.spec && s.spec.pod && global.ShipPod) ? global.ShipPod.byId(G, s.spec.id) : null;
+      /* And a ship that destroyed a pod of yours is known when you meet it
+       * again (shippod.js killerOf, 2026-12-28): the newest of the people
+       * it killed, by name, for as long as it is in this sky. */
+      var slew = (s.spec && !onWing && !s.spec.pod && global.ShipPod && global.ShipPod.killerOf) ? global.ShipPod.killerOf(G, s.spec) : null;
       out.push({ kind: 'ship', obj: s, name: s.name, range: r2,
                  who: (s.className || 'Ship') + (runner ? '  \u00b7  Syndicate runner' : '') +
                       (onWing ? '  \u00b7  on your wing' : '') +
-                      (podRec ? '  \u00b7  ' + global.ShipPod.rowWords(podRec, G.t) : ''),
+                      (podRec ? '  \u00b7  ' + global.ShipPod.rowWords(podRec, G.t) : '') +
+                      (slew ? '  \u00b7  killed ' + slew.name + ' of the ' + slew.ship : ''),
                  hostile: s.hostile,
                  color: s.hostile ? '#ff8a76' : (f2 ? f2.color : '#8fe36a') });
     }
@@ -4081,6 +4086,16 @@
     var cols = Math.max(20, Math.floor((listW - 28) / 7.4));
     var yMax = y0 + ph - 10 - (W && !side ? FH + 8 : 0);
     var yTop = y;
+    /* THE ROLL OF THE LOST HAS ITS ROOM KEPT (2026-12-28, shippod.js).
+     * It stands under the ships, and with a long fleet the list would
+     * take every line and leave it none. So while anybody is on it, the
+     * list ends early by what the roll needs, up to five lines (the
+     * heading, a wrapped name or two, and how many more); the roll then
+     * takes those and whatever else the list left. `yFull` is where the
+     * panel really ends. */
+    var Pd = global.ShipPod, yFull = yMax;
+    var rollAll = Pd && Pd.rollLines ? Pd.rollLines(G, cols, 1e9, wrapText) : [];
+    if (rollAll.length) yMax = Math.max(y + lh * 4, yFull - lh * Math.min(5, rollAll.length) - 8);
     ctx.save();
     function line(text, color, bold, fn, hint) {
       if (y + lh > yMax) return false;
@@ -4176,6 +4191,16 @@
       if (!line(o.name.toUpperCase() + '  ·  ON THE SLIP at ' + o.where +
                 (o.eta !== null ? '  ·  ready in ' + fmtLogAge(o.eta) : ''), '#b4f0ff')) break;
     }
+    /* THE LOST (2026-12-28, shippod.js rollLines): the people killed when
+     * a pod of yours was destroyed, newest first, each with her ship and
+     * who did it. Wrapped, never clipped; as many whole entries as the
+     * room holds and then how many more. Nothing when nobody is lost. */
+    if (rollAll.length) {
+      yMax = yFull;
+      y += 8;
+      var roll = Pd.rollLines(G, cols, Math.floor((yMax - y) / lh), wrapText);
+      for (var ri = 0; ri < roll.length; ri++) line(roll[ri].t, roll[ri].head ? '#ffb86b' : MFD_INK, roll[ri].head);
+    }
     if (W) drawFormationsFrame(ctx, side ? x + pw - FW - 10 : x + 10, side ? yTop : y0 + ph - 8 - FH, side ? FW : Math.min(FW + 40, pw - 20), FH, lh);
     ctx.restore();
   }
@@ -4262,9 +4287,18 @@
     var slipH = ov.slips.length ? lh * Math.min(3, ov.slips.length) + 6 : 0;
     if (!ov.ships.length) {
       text('You own no other ship.', x + 14, y + 6, MFD_INK, lw - 28, true);
-      wrapText('Buy a hull at a shipyard and choose KEEP HER. The one you have now stays yours, and you run her from here.', Math.floor((lw - 28) / CH))
-        .forEach(function (l, i) { text(l, x + 14, y + 6 + lh * (i + 1), MFD_DIM, lw - 28); });
+      var none = wrapText('Buy a hull at a shipyard and choose KEEP HER. The one you have now stays yours, and you run her from here.', Math.floor((lw - 28) / CH));
+      none.forEach(function (l, i) { text(l, x + 14, y + 6 + lh * (i + 1), MFD_DIM, lw - 28); });
+      /* Whatever is drawn under this starts under it (the roll of the
+       * lost, below: your last other ship may be the one that was lost). */
+      y += 6 + lh * (none.length + 1) + 6;
     }
+    /* THE ROLL OF THE LOST HAS ITS ROOM KEPT (2026-12-28, as on the big
+     * seat's tab above): the rows end early by what the roll needs, up to
+     * five lines, and the roll takes those and whatever the rows left. */
+    var Pd = global.ShipPod, lcols = Math.max(4, Math.floor((lw - 28) / CH));
+    var rollAll = Pd && Pd.rollLines ? Pd.rollLines(G, lcols, 1e9, wrapText) : [];
+    var rollKeep = rollAll.length ? lh * (Math.min(5, rollAll.length) + 1) + 4 : 0;
     /* WHAT SHE IS DOING IS WRAPPED, NOT CLIPPED (2026-12-28, as on the big
      * seat's tab above): a ship standing clear or holding fire gives her
      * reason here, and at the narrowest desk this column is 40 characters.
@@ -4276,12 +4310,13 @@
     var dcols = Math.max(4, Math.floor((lw - 44) / CH));
     var doing = ov.ships.map(function (q) { var d = wrapText(q.doing, dcols); return d.length ? d : ['']; });
     var rowsH = doing.map(function (d) { return lh * (2 + d.length) + 9; });
-    var rowH0 = lh * 3 + 9, fits = Math.max(1, Math.floor((yEnd - slipH - y) / rowH0)), at = 0;
+    var yRows = yEnd - slipH - rollKeep;
+    var rowH0 = lh * 3 + 9, fits = Math.max(1, Math.floor((yRows - y) / rowH0)), at = 0;
     ov.ships.forEach(function (r, i) { if (r.id === u.ship) at = i; });
     var from = Math.max(0, Math.min(at - Math.floor(fits / 2), ov.ships.length - fits));
     function shown(a) {
       var used = 0, n = 0;
-      for (var k = a; k < ov.ships.length; k++) { if (n > 0 && used + rowsH[k] > yEnd - slipH - y) break; used += rowsH[k]; n++; }
+      for (var k = a; k < ov.ships.length; k++) { if (n > 0 && used + rowsH[k] > yRows - y) break; used += rowsH[k]; n++; }
       return n;
     }
     while (from < at && from + shown(from) <= at) from++;
@@ -4304,6 +4339,12 @@
     }
     if (from > 0) more(x + lw - 34, y0 + 14, true);
     if (from + fits < ov.ships.length) more(x + lw - 18, y0 + 14, false);
+    /* THE LOST, under your ships and over the slips (shippod.js
+     * rollLines): wrapped to this column, never clipped. */
+    if (rollAll.length) {
+      var roll = Pd.rollLines(G, lcols, Math.floor((yEnd - slipH - y - 4) / lh), wrapText);
+      roll.forEach(function (l, k) { text(l.t, x + 14, y + 4 + lh * k, l.head ? '#ffb86b' : MFD_INK, lw - 28, l.head); });
+    }
     ov.slips.slice(0, 3).forEach(function (o, k) {
       text(o.name.toUpperCase() + '  ·  ON THE SLIP at ' + o.where + (o.eta !== null ? '  ·  ready in ' + fmtLogAge(o.eta) : ''),
            x + 14, yEnd - slipH + lh * (k + 1), '#b4f0ff', lw - 28);
