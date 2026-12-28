@@ -581,10 +581,14 @@ not held against the player, and it should be felt.
     any ship that is shooting her, not only the ship that last hit the player.
 15. **Passengers come aboard a whole contract at a time** while the player has seats; the
     rest stay in the pod for the tender. Every contract that fits is boarded.
-16. **The pod rides the orbit the ship died on**, in closed form. Two defects of that were
+16. **The pod rides the path the ship died on**, in closed form. Two defects of that were
     found by measuring and fixed in `shippod.js`: on a nearly round orbit the pod appeared
     up to 11 km from the ship (5 AU out), and on one under 1e-9 eccentric up to 1.4 km. It
     now appears within 0.1 km, and at the ship's own place on the roundest orbits.
+    (Changed 2026-12-28 by the review: this read "the orbit the ship died on" and was true
+    only of an orbit she could have kept. A ship lost on any other path left a pod on a
+    round orbit at that height. See "What the review found in the pod, the saves and the
+    ledger" below.)
 
 ### The measured numbers
 
@@ -726,6 +730,67 @@ which plays `test/wingfight-scenario.js` `own`, `mate`, `turns` and `runs`).
   `Combat.damageNpc` (your own shot against her and a pod; a stranger's shot handed to
   `WingFight.onHit` with no ship's answer run). The scans for `Math.random` stay.
 
+### What the review found in the pod, the saves and the ledger (2026-12-28)
+
+Each was reproduced by a check that failed, then fixed. The checks are in
+`test/shippod.test.js` (sections 13 to 15), `test/saveroundtrip.test.js`,
+`test/wingtab.test.js`, `test/dialogue.test.js`, `test/boarding.test.js` and
+`test/favours.test.js`.
+
+- **The pod was thrown off the ship at kilometres a second.** `Fleet.holdOrbit` gives a
+  round orbit at that height when the ship's own path is not one she could keep (escaping,
+  nearly parabolic, dipping under the floor, or out past the body's reach), and the pod
+  took it. Measured against a hand integration of the same fall: at 1.2, 1.45, 2 and 5
+  times circular speed the pod left 3.5, 6.8 and up to 26 km/s away from the ship's own
+  velocity. It now keeps her position and velocity on any path: at 1.0, 1.2, 1.45, 2 and 5
+  times circular speed the difference is 0.000 km/s. `kepler.js` carries closed orbits
+  only (eccentricity under 1), so on such a path the pod coasts her true conic from
+  position and velocity in closed form (universal variables, `ShipPod.conic`), and is put
+  on an orbit it can keep at the first of: passing under the floor, passing out of the
+  body's reach, or 12 hours (`Outside.O2_SECONDS`, the figure the game already has for
+  how long a person lasts outside a ship). The path is sampled once a minute to find that
+  moment (720 samples). `holdOrbit` now also answers whether the path was kept, and its
+  floor and reach, so there is one definition of "could keep".
+- **Every day in the pod was paid twice.** Her crew were paid to the day of the loss when
+  she was lost, and the next desk then paid them from your ship's own wage clock, which
+  was earlier. The reviewer's case: 3,300 cr fair for three hands over eleven days, 5,300
+  charged. The pickup now settles her people to your ship's clock: back pay if they are
+  behind it, money back if they are ahead, said on comms and written in the journal with
+  the figure. Totalled across loss, pickup and the next desk the case is 3,300 cr.
+- **A passage riding in a pod could be signed again** at a board, and paid twice. The
+  board now counts a contract in a pod as taken ("already taken").
+- **Rescued passengers left at once.** A passage's deadline ran while it was in the pod,
+  where nothing looked at it, so one taken aboard after its day was abandoned on the next
+  update with a double loss of standing: the rescue was worse than leaving them. A passage
+  that comes aboard has its deadline moved on by the time it spent in the pod.
+- **A lost ship's hands down at an outpost were on no books.** They were not aboard and
+  not in the pod, and with her record gone they were nowhere, still marked as taken from
+  their hall. They are paid to the loss with her crew and come onto your ship's books as
+  the same people, still at their outpost, and the game says so.
+- **A damaged save could stop the frame.** A pod whose people were not a list, a passage
+  that was null, a hunt with one half missing, an orbit with a number that was not one, a
+  landed hand with no name, a roll of the lost of any length, a shot count that was not a
+  whole number: each threw in the frame or drew without end. `Save.restore` now mends or
+  drops each (a pod needs an id, a star and a whole orbit; two pods with one id are one;
+  a person's fields must be plain values; a shot count that is not a safe whole number is
+  0), every reader in `shippod.js` is guarded as well, `land()` takes the pod off the list
+  before anything that can fail, and the three `ShipPod` calls in the frame are caught
+  and logged. The save version is still 6.
+- **The roll was wrapped whole on every frame.** With 20,000 names on it the Fleet tab
+  wrapped 20,035 lines a frame to show five. It asks for the lines it will draw: 39 and
+  44 wraps on the two forms of the tab. `ShipPod.sync` compared every pod with every
+  ship; it is one pass now (4,000 pods take under 24 times what 500 do, where the square
+  would be 64).
+- **Three ways onto a crew wrote no day.** Only the hall's desks stamped when and where a
+  hand signed. A hand poached in conversation, and a friend who joins on a favour (as
+  crew, or as the pilot of her own ship in a partnership), were pushed onto the list, and
+  on the roll of the lost their line would have read "aboard since before the ledger was
+  kept". Every way onto a crew now goes through `Crew.join` (`Crew.stamp` for a partner
+  aboard her own ship). A hand moved between your ships' books (from a rock outpost by
+  `outposts.js`, from a lost ship by `shippod.js`) goes through it with `keep`: she has
+  the day she joined and is not given another. The check that read source text for how
+  `sign` was called is replaced by one per route that does the thing and reads her line.
+
 ### Where the build and the wording above differ
 
 - **The draws.** Section 8 says the pod's draw comes from the combat stream. No shared
@@ -824,8 +889,10 @@ Each is what was built, the other reading, and what changing it takes.
     attacker is within 25 km of the player, where it is a move of a few km.)
 25. **The tab can read "falling behind" for a few seconds** while she rejoins after
     standing clear, as it does for any ship thrown out of place.
-26. **People taken aboard from a pod join the player's single wage clock**, so a part of a
-    day can be paid over or under.
+26. **People taken aboard from a pod join the player's single wage clock.** (Changed
+    2026-12-28 by the review. This read "so a part of a day can be paid over or under";
+    what it hid was every day in the pod paid twice.) The pickup settles them to that
+    clock to the credit, by the part of a day, where a desk pays whole days. See 46.
 27. **The pod's call asks for the `alarm` sound**, and a note in `sound.js` says some
     `alarm` call sites play nothing. Not looked into. The last call uses `warn`.
 28. **A nav lock on her is left stale after her loss**, as for any ship that dies.
@@ -900,6 +967,37 @@ for the fixes; the rest are calls made while building them.
     seeded draws carry the clock and adding them in line changed the outcome of every
     career played after them. `test/wingtab.test.js` had two such stagings and was edited
     for that alone.
+46. **Pay at the pickup is settled to your ship's wage clock, by the part of a day.** Her
+    people were paid to the loss; your clock is usually earlier, so money comes back
+    ("were paid past your own crew's last desk: 2000 cr comes back") and the next desk
+    pays them with your crew. If your clock is later, back pay is charged; what your
+    credits cannot meet is said and not carried as a debt. A ship with no wage clock yet
+    pays to the moment of pickup. The other reading is to leave the money and move
+    nothing, giving them their own clock: a field on each person.
+47. **A pod on a path that is not an orbit coasts it for at most 12 hours**, then is put
+    on an orbit it can keep where it then is (`Fleet.holdOrbit`, which may be the round
+    one). 12 hours is `Outside.O2_SECONDS`, reused, not measured for this. A pod on an
+    escaping path therefore does not leave the system; the tender's time is still worked
+    out from where it was cast. A path with eccentricity from 0.95 up is treated as open,
+    by `holdOrbit`'s existing line.
+48. **A lost ship's hands at an outpost come onto your books**, paid to the loss with her
+    crew, and stay where they are. The other reading is that they are stranded and wait at
+    the outpost as people a tender landed wait at a port.
+49. **A damaged save is mended quietly.** A pod, landed hand or name on the roll that
+    cannot be read is dropped with no word to the player; nothing is written to say a save
+    was repaired. No cap is put on how many pods or names a save may hold: the readers
+    were made to cost by what is drawn, not by what is held. The length of a name in a
+    save is not capped either.
+50. **A hand who joins away from a port has a day and no place**: "12 days aboard". One
+    taken off another ship in open space, or a friend who joins while you are not docked.
+    A hand moved from another of your ships' books who has no day is not given one, and
+    reads "aboard since before the ledger was kept".
+51. **These were the review's directions, taken as given**: mend at `Save.restore` and
+    guard the readers too; take the pod off the list before anything in `land()` that can
+    fail; catch the pod's calls in the frame; ask for only the lines of the roll that are
+    drawn; charge each day once; keep the ship's velocity on every path, coasting when the
+    orbit code cannot carry it; a passage in a pod cannot be signed again and its deadline
+    waits; outposted hands come onto your books; one helper for every way onto a crew.
 
 ## Later ideas, not in this design
 

@@ -145,6 +145,30 @@ Found by a review of the finished stage, and fixed (2026-12-28):
 - **A beaten ship does not answer her, by either route.** The fix above
   covered a ship hostile to you; one that was not (a merchantman she had
   hit) went on firing at her with its drive out.
+- **The pod leaves the ship as the ship was moving.** A ship lost on a
+  path that was not an orbit she could keep (escaping, or diving under
+  the floor) left a pod on a round orbit instead, thrown off her at up to
+  26 km/s. It keeps her position and velocity on any path, coasts that
+  path for up to twelve hours, and is then settled on an orbit.
+- **Nobody is paid twice for a day in the pod.** Crew you took out of a
+  pod were paid to the loss and then again from your last desk: 5,300 cr
+  where 3,300 was fair. The pickup squares them with your own crew's pay
+  and says what came back or what was owed.
+- **A passage in a pod is still taken.** It could be signed a second time
+  at a board. And its deadline waits while its people sit in the pod:
+  rescued passengers whose day had passed used to walk off at once, at a
+  cost in standing that leaving them for the tender never had.
+- **Her hands down at an outpost are not forgotten.** They were on no
+  books once she was lost. They are paid with her crew and come onto your
+  ship's books, still at their outpost, and you are told.
+- **Everyone who joins has their day in the ledger.** A hand poached in
+  conversation, or a friend who joins on a favour, as crew or flying her
+  own ship with you, had none, and the roll of the lost would have said
+  "aboard since before the ledger was kept" of somebody a week aboard.
+- **A damaged save does not stop the game.** A pod, a landed hand, the
+  roll of the lost or a shot count that cannot be read is mended or
+  dropped when the save is loaded. A very long roll no longer slows the
+  Fleet tab: it wraps the lines it draws and no others.
 
 Not here yet: missiles, hers or anyone's at her, and her racks counted in
 the comparison (the next stage); telling her to attack your target; her
