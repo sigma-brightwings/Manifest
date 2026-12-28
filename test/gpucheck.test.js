@@ -81,7 +81,7 @@ var tick = function () { return new Promise(function (r) { setTimeout(r, 15); })
 
 async function run(o) {
   var ud = o.userData || fs.mkdtempSync(path.join(os.tmpdir(), 'gpucheck-'));
-  var seen = { boxes: [], opened: [], wins: [], ipc: {}, switches: [], reg: [], restarts: 0, quits: 0 };
+  var seen = { boxes: [], opened: [], wins: [], ipc: {}, switches: [], reg: [], restarts: 0, quits: 0, exits: 0, envAt: null, full: [] };
   /* A stand-in for reg.exe: one value, as Windows prints and answers it. */
   seen.value = o.value || '';
   function execFile(exe, args, opt, cb) {
@@ -100,11 +100,17 @@ async function run(o) {
     ['show', 'focus', 'loadFile'].forEach(function (k) { w[k] = function () {}; });
     w.loadURL = function (u) { w.url = u; };
     w.isDestroyed = function () { return !!w.dead; };
+    w.isVisible = function () { return true; }; w.isMinimized = function () { return false; };
+    /* As the real one is on Linux: told it is full screen it believes it,
+     * whatever the desktop did, and being told again does nothing. */
+    w.says = true; w.big = !o.losesFull; w.isFullScreen = function () { return w.says; };
+    w.setFullScreen = function (v) { seen.full.push(v); if (v !== w.says) { w.says = v; w.big = v && !o.neverFull; } };
+    w.getBounds = function () { return w.big ? { x: 0, y: 0, width: 1920, height: 1080 } : { x: 240, y: 70, width: 1440, height: 900 }; };
   }
   Object.setPrototypeOf(Win.prototype, EventEmitter.prototype);
   Win.getAllWindows = function () { return seen.wins; };
   var app = new EventEmitter();
-  Object.assign(app, { isPackaged: !!o.packaged, getPath: function () { return ud; }, setPath: function () {}, getVersion: function () { return '0'; }, quit: function () { seen.quits++; }, relaunch: function () { seen.restarts++; },
+  Object.assign(app, { isPackaged: !!o.packaged, getPath: function () { return ud; }, setPath: function () {}, getVersion: function () { return '0'; }, quit: function () { seen.quits++; }, relaunch: function () { seen.restarts++; seen.envAt = Object.assign({}, process.env); }, exit: function () { seen.exits++; },
     commandLine: { appendSwitch: function (x) { seen.switches.push(x); } }, whenReady: function () { return Promise.resolve(); },
     getGPUInfo: function () { return o.noInfo ? Promise.reject(new Error('no')) : Promise.resolve({ gpuDevice: o.devices }); } });
   var fake = { app: app, BrowserWindow: Win, Menu: { setApplicationMenu: function () {} }, net: {},
@@ -113,6 +119,7 @@ async function run(o) {
     protocol: { registerSchemesAsPrivileged: function () {}, handle: function () {} },
     shell: { openExternal: function (u) { seen.opened.push(u); return Promise.resolve(); } },
     ipcMain: { handle: function (k, f) { seen.ipc[k] = f; } },
+    screen: { getDisplayMatching: function () { return { bounds: { x: 0, y: 0, width: 1920, height: 1080 } }; } },
     dialog: { showMessageBox: function (w, b) { seen.boxes.push(b); return Promise.resolve(o.answer || { response: 1, checkboxChecked: false }); } } };
   var load = Module._load, argv = process.argv, plat = Object.getOwnPropertyDescriptor(process, 'platform'), env = process.env;
   Module._load = function (r) { return r === 'electron' ? fake : r === 'node:child_process' ? { execFile: execFile, spawn: function () {} } : load.apply(this, arguments); };
@@ -213,8 +220,37 @@ var both = [INTEL, AMD, MS], game = ['--no-launcher'];
   check('one chip: nothing to choose, and it says so', !a.canChoose && /one graphics chip/.test(a.note));
   await run({ renderer: UHD, devices: [INTEL, MS], value: 'GpuPreference=2;', then: async function (x) { a = await x.ipc['launcher:gpu'](); } });
   check('but a choice already made can be taken back', a.canChoose && a.choice === 'fast');
-  r = await run({ renderer: UHD, devices: both, platform: 'linux', then: async function (x) { a = await x.ipc['launcher:gpu'](); b1 = await x.ipc['launcher:setGpu']({}, 'fast'); } });
-  check('off Windows it is switched off, and reg.exe is never run', !a.canChoose && !b1.ok && r.reg.length === 0);
+  r = await run({ renderer: UHD, devices: both, platform: 'darwin', then: async function (x) { a = await x.ipc['launcher:gpu'](); b1 = await x.ipc['launcher:setGpu']({}, 'fast'); } });
+  check('on neither Windows nor Linux it is switched off, and reg.exe is never run', !a.canChoose && !b1.ok && r.reg.length === 0);
+
+  console.log('--- on Linux ---');
+  var GL = require('../electron/gpu-linux.js'), clean = { DRI_PRIME: '', MANIFEST_CARD: '' };
+  check('Mesa\'s names are read plainly', GC.judge('ANGLE (AMD, AMD Radeon RX 540 Series (polaris12, LLVM 17.0.6, DRM 3.57, 6.8.0-51-generic), OpenGL 4.6)', [INTEL, AMD]).name === 'AMD Radeon RX 540 Series' &&
+        GC.judge('ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)', [INTEL, AMD]).name === 'Intel(R) UHD Graphics 620');
+  check('and the Intel chip beside the AMD card is still the wrong one', GC.judge('ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)', [INTEL, AMD]).wrong);
+  check('no choice changes nothing', GL.wanted('auto', {}) === null && GL.wanted('__proto__', {}) === null && GL.wanted('1; rm -rf ~', {}) === null);
+  check('a card the player asked for themselves is left alone', GL.wanted('fast', { DRI_PRIME: '1' }) === null && GL.wanted('auto', { DRI_PRIME: '1' }) === null);
+  r = await run({ renderer: UHD, devices: both, platform: 'linux', env: clean, then: async function (x) {
+    a = await x.ipc['launcher:gpu'](); b1 = await x.ipc['launcher:setGpu']({}, 'fast'); b2 = await x.ipc['launcher:setGpu']({}, 'fast; reboot'); } });
+  check('the launcher says Linux, says nothing of Windows, and offers the choice', a.system === 'Linux' && a.canChoose && !a.fixable && !/Windows/.test(a.note + a.line), JSON.stringify(a));
+  check('the choice is saved, and a made-up one refused', b1.ok && b1.restarts && !b2.ok && r.reg.length === 0 && r.restarts === 0);
+  var chosen = r.userData;
+  r = await run({ renderer: UHD, devices: both, platform: 'linux', env: clean, userData: chosen });
+  check('the next start does itself over once, on the other card', r.restarts === 1 && r.exits === 1 && r.envAt.DRI_PRIME === '1', r.restarts);
+  r = await run({ renderer: UHD, devices: both, platform: 'linux', env: { DRI_PRIME: '1', MANIFEST_CARD: 'fast' }, userData: chosen, then: async function (x) {
+    x.ipc['launcher:setGpu']({}, 'auto'); x.ipc['launcher:restart'](); } });
+  check('and that one does not start another', r.exits === 0);
+  check('going back to Linux\'s own choice takes ours out again', r.restarts === 1 && r.envAt.DRI_PRIME === undefined && r.envAt.MANIFEST_CARD === undefined);
+  check('Windows never starts over for it', (await run({ renderer: UHD, devices: both, env: clean, userData: chosen })).exits === 0);
+  var wait = function (ms) { return new Promise(function (y) { setTimeout(y, ms); }); };
+  r = await run({ argv: game, renderer: RX, devices: both, platform: 'linux', env: clean, losesFull: true, then: async function (x) {
+    x.wins[0].emit('show'); await wait(480); a = x.wins[0].big; b1 = x.full.length;
+    x.wins[0].webContents.emit('before-input-event', { preventDefault: function () {} }, { type: 'keyDown', key: 'F11' });
+    x.wins[0].emit('focus'); await wait(480); } });
+  check('a window the desktop took out of full screen is put back, though Electron thinks it never left', a === true, r.full.join());
+  check('and F11 out of it is left alone', r.full.length === b1 + 1 && !r.wins[0].big, r.full.join());
+  r = await run({ argv: game, renderer: RX, devices: both, platform: 'linux', env: clean, losesFull: true, neverFull: true, then: async function (x) { x.wins[0].emit('show'); await wait(2300); } });
+  check('a desktop that never gives it is asked three times, not for ever', r.full.length === 6, r.full.length);
 
   /* The launcher's page, on a stand-in document. */
   var els = {}, opened = 0;
@@ -227,11 +263,12 @@ var both = [INTEL, AMD, MS], game = ['--no-launcher'];
   var L = { version: function () { return Promise.resolve({ label: 'Manifest 9 \u201cName\u201d', commit: 'abc1234' }); },
             setGpu: function (c) { set.push(c); return Promise.resolve(c === 'saver' ? { ok: false, why: 'NO' } : { ok: true, restarts: true }); }, restart: function () { again++; },
             prefs: function () { return Promise.resolve({}); }, onTestLine: function () {}, openGpuSettings: function () { opened++; },
-            gpu: function () { return Promise.resolve({ line: 'LINE', wrong: true, fixable: true, program: 'X:\\M.exe', choice: 'auto', canChoose: true, note: 'NOTE' }); } };
+            gpu: function () { return Promise.resolve({ line: 'LINE', wrong: true, fixable: true, program: 'X:\\M.exe', choice: 'auto', canChoose: true, note: 'NOTE', system: 'Linux' }); } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'electron', 'launcher.js'), 'utf8'),
     { window: { Launcher: L }, document: { getElementById: el, querySelectorAll: function () { return []; } } });
   await tick();
   check('the line is shown, marked, with its button', els.gpuLine.textContent === 'LINE' && els.gpu.cls.wrong === true && els.gpuFix.hidden === false);
+  check('the first choice names the system it is on', els.gpuAuto.textContent === 'let Linux choose', els.gpuAuto.textContent);
   els.gpuFix.on.click();
   check('pressing it opens the page and leaves the steps on show', opened === 1 && /X:\\M\.exe.*High performance/.test(els.msg.textContent), els.msg.textContent);
   check('the game\'s version is at the top', els.version.textContent.indexOf('Manifest 9') === 0 && /abc1234/.test(els.version.textContent), els.version.textContent);
