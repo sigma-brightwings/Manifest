@@ -1959,7 +1959,23 @@ console.log('--- the bay is somewhere people work ---');
    * room reads as empty — nothing in it implies anybody is on the other
    * side of the wall. */
   var role = MODELS[0];
-  var dress = Render.berthDressing(role, 0, 1.3);
+  /* Asked of a station with two bays that have a wall to hang these on: since
+   * 2026-12-28 a bay whose back is the way through goes without
+   * (lockfloor.test.js). */
+  var walled = [];
+  MODELS.some(function (id) {
+    walled = [];
+    for (var w = 0; w < global.PortLib[id].anchors.berths.length; w++) {
+      var wd = Render.berthDressing(id, w, 1.3);
+      if (wd && wd.adBoards) walled.push(w);
+    }
+    role = id;
+    return walled.length > 1;
+  });
+  check('a station has two bays with a wall to furnish', walled.length > 1, role + ' ' + walled.join(', '));
+  if (walled.length < 2) return;
+  var bay = walled[0], other = walled[1];
+  var dress = Render.berthDressing(role, bay, 1.3);
   check('the bay has furniture in it', !!dress && dress.f.length > 200,
         dress && String(dress.f.length));
   if (!dress) return;
@@ -1976,8 +1992,8 @@ console.log('--- the bay is somewhere people work ---');
   /* THE BOARDS TURN OVER. A hoarding that never changes is scenery. */
   check('the bay has hoardings', dress.adBoards && dress.adBoards.length > 0,
         dress.adBoards && String(dress.adBoards.length));
-  var a0 = Render.berthAds(role, 0, 1.3, 0);
-  var a1 = Render.berthAds(role, 0, 1.3, 1);
+  var a0 = Render.berthAds(role, bay, 1.3, 0);
+  var a1 = Render.berthAds(role, bay, 1.3, 1);
   check('and something is playing on them', !!a0 && a0.f.length > 0,
         a0 && String(a0.f.length));
   check('which is not the same thing a slot later', !!a1 && a1 !== a0,
@@ -1985,13 +2001,13 @@ console.log('--- the bay is somewhere people work ---');
   /* Cached per slot, and bounded — a career docks at more berths than a
    * cache should hold meshes for. */
   check('a slot is cached rather than rebuilt',
-        Render.berthAds(role, 0, 1.3, 0) === a0);
-  for (var n = 0; n < 40; n++) Render.berthAds(role, 0, 1.3, 100 + n);
-  check('and the cache is bounded', Render.berthAds(role, 0, 1.3, 0) !== a0);
+        Render.berthAds(role, bay, 1.3, 0) === a0);
+  for (var n = 0; n < 40; n++) Render.berthAds(role, bay, 1.3, 100 + n);
+  check('and the cache is bounded', Render.berthAds(role, bay, 1.3, 0) !== a0);
 
   /* Two berths in the same station are not running the same campaign. */
-  var b0 = Render.berthAds(role, 0, 1.3, 5);
-  var b1 = Render.berthAds(role, 1, 1.3, 5);
+  var b0 = Render.berthAds(role, bay, 1.3, 5);
+  var b1 = Render.berthAds(role, other, 1.3, 5);
   check('two bays are not showing the same board',
         !!b0 && !!b1 && b0.f.length !== b1.f.length,
         b0 && b1 ? (b0.f.length + ' vs ' + b1.f.length) : 'missing');
