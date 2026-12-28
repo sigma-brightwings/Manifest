@@ -709,7 +709,7 @@
       need.forEach(function (id) {
         var got = q.pay.taken[id] || 0, can = most(id), bx = x + w - 212;
         text(ctx, C.matName(id), x, yy + 17);
-        text(ctx, short('needs ' + metres(q.bill.mats[id]) + ' t, you can give ' + metres(Math.floor(can * 10) / 10) + ' t', bx - x - 180), x + 170, yy + 17, DIM);
+        text(ctx, short('needs ' + metres(q.bill.mats[id]) + ' t, you can give ' + metres(can) + ' t', bx - x - 180), x + 170, yy + 17, DIM);
         button(ctx, d, bx, yy, 26, 24, '-', false, got > 0, function () { use[id] = Math.max(0, Math.ceil(got - 1 - 1e-9)); });
         text(ctx, metres(got) + ' t', bx + 62, yy + 17, got > 0 ? GOOD : TEXT, FONT, 'center');
         button(ctx, d, bx + 98, yy, 26, 24, '+', false, got < can - 1e-9, function () { use[id] = Math.min(can, Math.floor(got + 1 + 1e-9)); });

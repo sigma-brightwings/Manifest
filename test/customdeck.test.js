@@ -147,5 +147,10 @@ console.log('out of a file');
 [null, 5, '', '{', '{"format":1}', JSON.stringify({ format: 1, kind: 'ship', name: '<b>', decks: [], pieces: [], doors: [] }), new Array(500000).join('x')].forEach(function (t) { ok(C.registerText(t) === null, 'nonsense is not a ship: ' + String(t).slice(0, 20)); });
 ok(C.registerText(SP.stringify(drawn())) === id, 'and hers is hers');
 
+/* A place for each gun she can carry, and no more. */
+['talon', 'mule', 'longhaul'].forEach(function (id) {
+  var p = S.fromHull(id).plan, n = C.figures(p).slots.hardpoint, k = D.skin(p, R.cockpitGeometry(R.cockpitSpec({ dryMass: C.figures(p).dryMass }))).src.mounts.length;
+  ok(k === n, id + ': ' + k + ' gun mounts on her for ' + n + ' guns');
+});
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

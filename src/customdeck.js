@@ -641,13 +641,14 @@
       boxAt(-0.09, -h + 0.1, -0.09, 0.09, 0, 0.09, COL.frame, foot); boxAt(-0.24, -h, -0.2, 0.24, -h + 0.1, 0.2, COL.engine, foot);
       return { id: 'leg' + n, role: 'strut', pivot: [l.x, l.y - 0.02, l.z], axis: [1, 0, 0], stow: Math.PI / 2, mesh: foot };
     });
-    /* Where guns go: along the top of her, forward, clear of the mast. */
-    var mounts = [];
-    for (var zg = zf - 0.7; zg > zs + 1.5 && mounts.length < 4; zg -= 1.6) {
+    /* Where guns go, one place for each she can carry: along the top of
+     * her, forward, clear of the mast. */
+    var mounts = [], many = Math.max(1, global.CustomHull.figures(plan).slots.hardpoint);
+    for (var zg = zf - 0.7; zg > zs + 1.5 && mounts.length < many; zg -= 1.6) {
       for (var xs = Math.min(1.5, side - 0.5); xs >= 0.35; xs -= 0.35) {
         var yl = skinY(-xs, zg, true), yr = skinY(xs, zg, true);
         if (yl === null || yr === null || (Math.abs(mx) < xs + 0.5 && Math.abs(mz - zg) < 1)) continue;
-        [[-xs, yl], [xs, yr]].forEach(function (q) { if (mounts.length < 4) mounts.push({ at: [q[0], q[1], zg], to: [0, -1], len: 2.2, mz: [q[0], q[1] + 0.35, zg + 1.3] }); });
+        [[-xs, yl], [xs, yr]].forEach(function (q) { if (mounts.length < many) mounts.push({ at: [q[0], q[1], zg], to: [0, -1], len: 2.2, mz: [q[0], q[1] + 0.35, zg + 1.3] }); });
         break;
       }
     }
