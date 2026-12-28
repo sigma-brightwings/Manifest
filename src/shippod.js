@@ -63,7 +63,7 @@
   }
   /* "A", "A and B", "A, B and C". */
   function namesOf(list) {
-    var n = (list || []).map(function (p) { return p.name; });
+    var n = folk(list).map(function (p) { return p.name; });
     if (n.length <= 1) return n.join('');
     return n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1];
   }
@@ -81,7 +81,34 @@
     for (var i = 0; i < l.length; i++) if (l[i] && l[i].id === id) return l[i];
     return null;
   }
-  function aboard(pod) { return (pod.people || []).length + (pod.passengers || 0); }
+  /* A RECORD IS READ AS WHAT IT HOLDS, NOT AS WHAT IT SHOULD (2026-12-28,
+   * the review of the finished stage). G.pods comes out of a save, and a
+   * save is a file anyone can have edited or half written. The review
+   * loaded pods whose people were a string, whose passages held a null
+   * and whose orbit was missing: each threw inside the frame, every
+   * frame, and one landed the same two people again each frame until the
+   * save was fifteen times its size. Save.restore now drops or mends such
+   * a record (save.js); these are the second line, so that a reader given
+   * one anyway answers as if the bad part were not there:
+   *   folk      only entries that are a person with a name;
+   *   passagesOf only entries that are a contract;
+   *   pax       a whole number of passengers, none if it is not one;
+   *   okEl      an orbit Kepler.state can ride: six finite numbers, a
+   *             size above nothing, closed (kepler.js carries no other). */
+  function fin(x) { return typeof x === 'number' && isFinite(x); }
+  function folk(list) {
+    return Array.isArray(list) ? list.filter(function (p) { return p && typeof p === 'object' && typeof p.name === 'string'; }) : [];
+  }
+  function passagesOf(pod) {
+    return pod && Array.isArray(pod.passages) ? pod.passages.filter(function (m) { return m && typeof m === 'object'; }) : [];
+  }
+  function soulsOf(m) { return fin(m.souls) && m.souls > 0 ? Math.floor(m.souls) : 0; }
+  function pax(pod) { return pod && fin(pod.passengers) && pod.passengers > 0 ? Math.floor(pod.passengers) : 0; }
+  function okEl(el) {
+    return !!el && typeof el === 'object' && fin(el.a) && el.a > 0 && fin(el.e) && el.e >= 0 && el.e < 1 &&
+           fin(el.inc) && fin(el.lan) && fin(el.argp) && fin(el.m0);
+  }
+  function aboard(pod) { return folk(pod.people).length + pax(pod); }
 
   /* ---- where it is ------------------------------------------------------
    *
@@ -110,7 +137,7 @@
     var K = global.Kepler, S = global.Sim, V = global.V;
     var host = sys && sys.byId ? sys.byId[pod.host] : null;
     if (!host && sys) host = sys.root;
-    if (!host || !K || !S || !V) return null;
+    if (!host || !K || !S || !V || !pod || !okEl(pod.el) || !fin(t)) return null;
     var rel = K.state(pod.el, host.mu, t), hs = S.bodyState(host, sys, t);
     return { pos: V.add(hs.pos, rel.pos), vel: V.add(hs.vel, rel.vel) };
   }
@@ -206,7 +233,7 @@
    * only in a radio call that has scrolled away. */
   function rowWords(pod, t) {
     var n = aboard(pod) + ' aboard  \u00b7  ';
-    if (pod.tenderAt === null || pod.tenderAt === undefined) return n + 'no tender: no port in this system';
+    if (!fin(pod.tenderAt)) return n + 'no tender: no port in this system';
     return n + (t >= pod.tenderAt ? 'tender due' : 'tender in ' + spanWords(pod.tenderAt - t));
   }
 
@@ -336,18 +363,37 @@
   function sync(G, sys, t, hooks) {
     var lines = [];
     if (!G || !sys || !G.ship || !G.ship.pos) return lines;
-    var here = hereId(G), pods = G.pods || [], ps = sys.patrols || [];
-    for (var o = ps.length - 1; o >= 0; o--) {
-      if (!ps[o].pod) continue;
-      var rec = byId(G, ps[o].id);
-      if (!rec || rec.star !== here || !ps[o].live) dropSpec(sys, ps[o]);
+    /* ONE PASS OVER EACH LIST (2026-12-28, the review). This looked every
+     * pod's ship up by walking the patrols, and every ship's pod up by
+     * walking the pods, inside loops over the same two lists: the square
+     * of the pods at a star, each frame. Measured by the review with
+     * 3,000 pods in a padded save: 75 ms a frame against 10. Now the pods
+     * here are indexed by id once, the patrols are walked once (dropping
+     * what should not be there and keeping what is, without a splice for
+     * each), and the pods once. Two records under one id are one pod: the
+     * first is flown and the second has no ship. */
+    var here = hereId(G), pods = Array.isArray(G.pods) ? G.pods : [], ps = sys.patrols || [];
+    var mine = {}, flown = {}, i, pod;
+    for (i = 0; i < pods.length; i++) {
+      pod = pods[i];
+      if (pod && typeof pod === 'object' && pod.star === here && typeof pod.id === 'string' && !mine['$' + pod.id]) mine['$' + pod.id] = pod;
     }
-    for (var i = 0; i < pods.length; i++) {
-      var pod = pods[i];
-      if (!pod || pod.star !== here) continue;
+    var kept = [], dropped = false;
+    for (var o = 0; o < ps.length; o++) {
+      var sp0 = ps[o];
+      if (sp0 && sp0.pod) {
+        if (!mine['$' + sp0.id] || !sp0.live || flown['$' + sp0.id]) { sp0.live = null; dropped = true; continue; }
+        flown['$' + sp0.id] = sp0;
+      }
+      kept.push(sp0);
+    }
+    if (dropped) { ps.length = 0; for (o = 0; o < kept.length; o++) ps.push(kept[o]); sys._ships = null; }
+    for (i = 0; i < pods.length; i++) {
+      pod = pods[i];
+      if (!pod || typeof pod !== 'object' || mine['$' + pod.id] !== pod) continue;
       var st = state(pod, sys, t);
       if (!st) continue;
-      var spec = specOf(sys, pod);
+      var spec = flown['$' + pod.id];
       if (!spec) {
         spec = makeSpec(pod, st);
         (sys.patrols = sys.patrols || []).push(spec);
@@ -442,7 +488,7 @@
     return W.roll(sys, 'pod-fire|' + podId + '|' + by.id) < POD_FIRE_P;
   }
   function killerName(pod, cap) {
-    var C = global.Combat, by = pod.by || { name: 'a ship' };
+    var C = global.Combat, by = pod.by && typeof pod.by === 'object' && typeof pod.by.name === 'string' ? pod.by : { name: 'a ship' };
     if (C && C.theName) return cap ? C.TheName(by) : C.theName(by);
     return (cap ? 'The ' : 'the ') + by.name;
   }
@@ -499,7 +545,7 @@
     if (!sp || sp.id === undefined || sp.id === null) return null;
     for (var i = 0; i < pods.length; i++) {
       var pod = pods[i];
-      if (!pod || pod.star !== here || pod.hunter !== sp.id || !(t >= pod.fireAt)) continue;
+      if (!pod || pod.star !== here || pod.hunter !== sp.id || !fin(pod.fireAt) || !(t >= pod.fireAt)) continue;
       var ps = specOf(sys, pod);
       if (ps && ps.live && !ps.dead) return ps;
     }
@@ -565,7 +611,7 @@
     var where = (host && host.name) || 'the star';
     var who = by && by.name ? (C && C.theName ? C.theName(by) : 'the ' + by.name) : 'a ship';
     var n = aboard(pod);
-    (pod.people || []).forEach(function (p) {
+    folk(pod.people).forEach(function (p) {
       var served = Crew && Crew.servedWords ? Crew.servedWords(p, t) : '';
       (G.lost = G.lost || []).push({
         name: p.name, role: p.role, rating: p.rating, ship: pod.ship, t: t, star: pod.star, where: where,
@@ -576,12 +622,12 @@
           (served ? served.charAt(0).toUpperCase() + served.slice(1) + '. ' : '') +
           'Her pod was destroyed by ' + who + ' off ' + where + '.', { t: t, at: where });
     });
-    if (pod.passengers > 0) {
-      jot(G, 'crew', 'Killed in action: ' + paxWord(pod.passengers) + ' of the ' + pod.ship +
+    if (pax(pod) > 0) {
+      jot(G, 'crew', 'Killed in action: ' + paxWord(pax(pod)) + ' of the ' + pod.ship +
           '. Her pod was destroyed by ' + who + ' off ' + where + '.', { t: t, at: where });
     }
-    (pod.passages || []).forEach(function (m) {
-      var words = 'Passage ended: ' + paxWord(m.souls || 0) + ' from the ' + pod.ship + ' were lost when her pod was destroyed by ' + who + '. No penalty.';
+    passagesOf(pod).forEach(function (m) {
+      var words = 'Passage ended: ' + paxWord(soulsOf(m)) + ' from the ' + pod.ship + ' were lost when her pod was destroyed by ' + who + '. No penalty.';
       if (M && M.endQuietly) M.endQuietly(G, m, words);
     });
     var spec = sys ? specOf(sys, pod) : null;
@@ -607,7 +653,7 @@
    * The contacts list says it of such a ship for as long as it is in the
    * sky (screens.js). */
   function killerOf(G, spec) {
-    var l = (G && G.lost) || [], here = hereId(G), i;
+    var l = G && Array.isArray(G.lost) ? G.lost : [], here = hereId(G), i;
     if (!spec || !l.length) return null;
     for (i = l.length - 1; i >= 0; i--) if (l[i] && l[i].star === here && l[i].byId !== null && l[i].byId === spec.id) return l[i];
     for (i = l.length - 1; i >= 0; i--) {
@@ -623,13 +669,16 @@
    * when nobody is lost, or when there is not room for the heading and
    * one line. Each line is { t, head }. */
   function rollLines(G, cols, maxLines, wrap) {
-    var l = (G && G.lost) || [], out = [];
+    var l = G && Array.isArray(G.lost) ? G.lost : [], out = [];
     if (!l.length || !(maxLines >= 2)) return out;
     out.push({ t: 'THE LOST', head: true });
     var shown = 0;
+    /* What is not a word is not drawn as one (2026-12-28): the roll is
+     * out of a save, and an entry that is no entry reads as unknown. */
+    function word(x, or) { return typeof x === 'string' && x ? x : or; }
     for (var i = l.length - 1; i >= 0; i--) {
-      var e = l[i];
-      var ls = wrap((e.name || '?') + ', ' + (e.role || 'crew') + '  \u00b7  ' + (e.ship || '?') + '  \u00b7  ' + (e.by || 'lost'), cols);
+      var e = l[i] && typeof l[i] === 'object' ? l[i] : {};
+      var ls = wrap(word(e.name, '?') + ', ' + word(e.role, 'crew') + '  \u00b7  ' + word(e.ship, '?') + '  \u00b7  ' + word(e.by, 'lost'), cols);
       /* A line is kept back for "and N more" unless this is the last. */
       if (out.length + ls.length > maxLines - (i > 0 ? 1 : 0)) break;
       for (var k = 0; k < ls.length; k++) out.push({ t: ls[k] });
@@ -649,20 +698,20 @@
    * alone, so its line is not said again every frame you sit beside it. */
   function canBoard(G, pod) {
     var C = global.Combat, free = C && C.seatsFree ? C.seatsFree(G.ship) : 0;
-    if ((pod.people || []).length) return true;
-    if (!(pod.passengers > 0) || !(free > 0)) return false;
+    if (folk(pod.people).length) return true;
+    if (!(pax(pod) > 0) || !(free > 0)) return false;
     var under = 0, fits = false;
-    (pod.passages || []).forEach(function (m) { under += m.souls || 0; if ((m.souls || 0) <= free) fits = true; });
-    return fits || pod.passengers > under;
+    passagesOf(pod).forEach(function (m) { under += soulsOf(m); if (soulsOf(m) <= free) fits = true; });
+    return fits || pax(pod) > under;
   }
   function step(G, sys, t, hooks) {
     var lines = [], s = G && G.ship, V = global.V, Out = global.Outside;
     if (!s || !sys || !s.pos || G.paused || s.docked || s.landed) return lines;
     if (V && s.thrust && V.len(s.thrust) > BURN_EPS) return lines;
-    var reach = Out && Out.PICKUP_KM ? Out.PICKUP_KM : 0.35, here = hereId(G), pods = (G.pods || []).slice();
+    var reach = Out && Out.PICKUP_KM ? Out.PICKUP_KM : 0.35, here = hereId(G), pods = (Array.isArray(G.pods) ? G.pods : []).slice();
     for (var i = 0; i < pods.length; i++) {
       var pod = pods[i];
-      if (!pod || pod.star !== here || !canBoard(G, pod)) continue;
+      if (!pod || typeof pod !== 'object' || pod.star !== here || !canBoard(G, pod)) continue;
       var st = state(pod, sys, t);
       if (st && V.dist(st.pos, s.pos) <= reach) lines.push(recover(G, pod, t, hooks));
     }
@@ -680,36 +729,37 @@
    * line says who waits and for what. */
   function recover(G, pod, t, hooks) {
     var F = global.Fleet, C = global.Combat, Out = global.Outside, s = G.ship;
-    var paid = F.settleWages(G, pod.people, pod.wagesTo, t);
+    var came = folk(pod.people), paxIn = 0;
+    var paid = F.settleWages(G, came, fin(pod.wagesTo) ? pod.wagesTo : t, t);
     pod.wagesTo = paid.paidTo;
-    var came = pod.people || [], pax = 0;
+    pod.passengers = pax(pod);
     came.forEach(function (p) {
       if (Out && Out.bringIn) Out.bringIn(s, p);
       else (s.crew = (s.crew || []).slice()).push(p);
     });
     pod.people = [];
     var left = [], under = 0;
-    (pod.passages || []).forEach(function (m) {
-      var n = m.souls || 0;
+    passagesOf(pod).forEach(function (m) {
+      var n = soulsOf(m);
       if (C.seatsFree(s) >= n) {
-        s.passengers = (s.passengers || 0) + n; pod.passengers -= n; pax += n;
+        s.passengers = (s.passengers || 0) + n; pod.passengers -= n; paxIn += n;
         m.carrier = null;
         (G.missions = G.missions || []).push(m);
       } else { left.push(m); under += n; }
     });
     pod.passages = left;
     var loose = Math.max(0, Math.min((pod.passengers || 0) - under, C.seatsFree(s)));
-    if (loose > 0) { s.passengers = (s.passengers || 0) + loose; pod.passengers -= loose; pax += loose; }
+    if (loose > 0) { s.passengers = (s.passengers || 0) + loose; pod.passengers -= loose; paxIn += loose; }
     pod.passengers = Math.max(0, pod.passengers || 0);
     var line = '';
-    if (came.length || pax) {
-      var who = whoWords(came, pax);
+    if (came.length || paxIn) {
+      var who = whoWords(came, paxIn);
       line = 'Taken aboard from ' + pod.ship + "'s pod: " + who + '.';
       jot(G, 'rescue', 'Took ' + who + ' aboard from ' + pod.ship + "'s pod", { t: t });
     }
     if (pod.passengers > 0) {
       line += (line ? ' ' : '') + 'No seats for ' + pod.passengers + ' of ' + pod.ship + "'s passengers: " +
-              (pod.tenderAt === null || pod.tenderAt === undefined ? 'no tender will come here; come back with seats.'
+              (!fin(pod.tenderAt) ? 'no tender will come here; come back with seats.'
                                                                     : 'they wait in the pod for the tender.');
     } else remove(G, pod);
     if (line && hooks && hooks.say) hooks.say(line, 8);
@@ -726,10 +776,10 @@
    * the day you came out of cruise. A pod with no tender is never
    * landed. */
   function tick(G, t, hooks) {
-    var lines = [], pods = ((G && G.pods) || []).slice();
+    var lines = [], pods = (G && Array.isArray(G.pods) ? G.pods : []).slice();
     for (var i = 0; i < pods.length; i++) {
       var pod = pods[i];
-      if (!pod || pod.tenderAt === null || pod.tenderAt === undefined || t < pod.tenderAt) continue;
+      if (!pod || typeof pod !== 'object' || !fin(pod.tenderAt) || t < pod.tenderAt) continue;
       var line = land(G, pod, pod.tenderAt, hooks);
       if (line) lines.push(line);
     }
@@ -744,24 +794,32 @@
    * no fee, and you did not lose them, so no penalty). One line in the
    * log, dated the hour it happened, and said aloud only if you are at
    * that star to hear it. */
+  /* OUT OF THE BOOK FIRST (2026-12-28, the review). The pod was taken off
+   * G.pods on the last line, after its people had been put ashore and its
+   * passages ended. Anything that threw in between left it in the book
+   * with its hour still passed, so the next frame landed the same people
+   * again: measured by the review, two more entries in G.ashore every
+   * frame and a save grown from 3,003 to 46,735 bytes in ten seconds. A
+   * landing is now begun once whatever happens in it. */
   function land(G, pod, at, hooks) {
     var F = global.Fleet, M = global.Missions;
-    var paid = F.settleWages(G, pod.people, pod.wagesTo, at);
+    remove(G, pod);
+    var who = folk(pod.people);
+    var paid = F.settleWages(G, who, fin(pod.wagesTo) ? pod.wagesTo : at, at);
     pod.wagesTo = paid.paidTo;
-    var where = pod.portName || 'the nearest port';
-    (pod.people || []).forEach(function (p) {
-      (G.ashore = G.ashore || []).push({ person: p, port: pod.port, star: pod.star, t: at });
+    var where = typeof pod.portName === 'string' && pod.portName ? pod.portName : 'the nearest port';
+    who.forEach(function (p) {
+      (G.ashore = Array.isArray(G.ashore) ? G.ashore : []).push({ person: p, port: pod.port, star: pod.star, t: at });
     });
-    (pod.passages || []).forEach(function (m) {
-      var words = 'Passage ended: ' + paxWord(m.souls || 0) + ' from the ' + pod.ship + ' landed at ' + where + ' by a tender. No fee, no penalty.';
+    passagesOf(pod).forEach(function (m) {
+      var words = 'Passage ended: ' + paxWord(soulsOf(m)) + ' from the ' + pod.ship + ' landed at ' + where + ' by a tender. No fee, no penalty.';
       if (M && M.endQuietly) M.endQuietly(G, m, words);
     });
-    var line = (pod.people || []).length
-      ? 'A tender landed ' + pod.ship + "'s people at " + where + ': ' + namesOf(pod.people) +
+    var line = who.length
+      ? 'A tender landed ' + pod.ship + "'s people at " + where + ': ' + namesOf(who) +
         '. Paid to the day; they are on the hiring list there.'
-      : 'A tender landed ' + pod.ship + "'s " + paxWord(pod.passengers || 0) + ' at ' + where + '.';
+      : 'A tender landed ' + pod.ship + "'s " + paxWord(pax(pod)) + ' at ' + where + '.';
     jot(G, 'crew', line, { t: at, at: where });
-    remove(G, pod);
     if (hooks && hooks.say && pod.star === hereId(G)) hooks.say(line, 9);
     return line;
   }

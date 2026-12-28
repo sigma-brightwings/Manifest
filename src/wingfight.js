@@ -677,7 +677,11 @@
         spec.gunCool[key] = t + item.cooldown;
         var transverse = V.len(V.sub(target.live.vel, spec.live.vel));
         var chance = Math.max(0.12, Math.min(0.85, 1 - d / item.range * 0.5 - transverse * 1.4 / coneMul));
-        var n = rec.shots || 0;
+        /* A whole number that can still be counted up from, or none
+         * (2026-12-28, the review): the record is out of a save, a string
+         * here grew by a character a shot, and 2^53 plus one is 2^53, so
+         * every shot drew the same label and the same roll. */
+        var n = Number.isSafeInteger(rec.shots) && rec.shots >= 0 ? rec.shots : 0;
         rec.shots = n + 1;
         var hit = roll(sys, 'wing-gun|' + rec.id + '|' + key + '|' + n) < chance;
         var dmg = hit ? C.damageAtRange(item, d) * dmgMul : 0;

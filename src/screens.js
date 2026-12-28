@@ -4094,8 +4094,17 @@
      * takes those and whatever else the list left. `yFull` is where the
      * panel really ends. */
     var Pd = global.ShipPod, yFull = yMax;
-    var rollAll = Pd && Pd.rollLines ? Pd.rollLines(G, cols, 1e9, wrapText) : [];
-    if (rollAll.length) yMax = Math.max(y + lh * 4, yFull - lh * Math.min(5, rollAll.length) - 8);
+    /* ASKED FOR THOSE FIVE LINES AND NO MORE (2026-12-28, the review).
+     * This asked for the whole roll, a billion lines of it, every frame,
+     * to learn whether there was one and how much of five lines it
+     * filled; rollLines wraps every entry it is asked for and the roll is
+     * never capped. Measured by the review with 50,000 on it: 44 ms a
+     * frame against 2. It stops at the lines it is given, so it is given
+     * five. (`rollAll` is no longer all of it; the name is kept because
+     * the lines below read it only for whether it is empty.) */
+    var ROLL_KEEP = 5;
+    var rollAll = Pd && Pd.rollLines ? Pd.rollLines(G, cols, ROLL_KEEP, wrapText) : [];
+    if (rollAll.length) yMax = Math.max(y + lh * 4, yFull - lh * Math.min(ROLL_KEEP, rollAll.length) - 8);
     ctx.save();
     function line(text, color, bold, fn, hint) {
       if (y + lh > yMax) return false;
@@ -4297,7 +4306,9 @@
      * seat's tab above): the rows end early by what the roll needs, up to
      * five lines, and the roll takes those and whatever the rows left. */
     var Pd = global.ShipPod, lcols = Math.max(4, Math.floor((lw - 28) / CH));
-    var rollAll = Pd && Pd.rollLines ? Pd.rollLines(G, lcols, 1e9, wrapText) : [];
+    /* Asked for those five lines and no more (2026-12-28, as on the big
+     * seat's tab above, and for its reason). */
+    var rollAll = Pd && Pd.rollLines ? Pd.rollLines(G, lcols, 5, wrapText) : [];
     var rollKeep = rollAll.length ? lh * (Math.min(5, rollAll.length) + 1) + 4 : 0;
     /* WHAT SHE IS DOING IS WRAPPED, NOT CLIPPED (2026-12-28, as on the big
      * seat's tab above): a ship standing clear or holding fire gives her

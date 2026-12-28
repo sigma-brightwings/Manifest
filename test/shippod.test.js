@@ -30,6 +30,9 @@ var Combat = global.Combat, Pod = global.ShipPod, Crew = global.Crew, Missions =
 var Sim = global.Sim, V = global.V, Wing = global.Wing, Fleet = global.Fleet;
 check('(the module is loaded)', !!Pod);
 if (!Pod) { console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(1); }
+/* The career as it stands docked at the home port, before anything here
+ * has touched it: section 13 loads damaged copies of it (2026-12-28). */
+var baseSave = JSON.stringify(Save.snapshot(G));
 
 /* ---- helpers, local as each wing test keeps its own ----------------------- */
 function noop() {}
@@ -744,6 +747,209 @@ deepSpace();
   check('on an orbit too round for its elements the pod still starts where she was, to 200 m, going her way',
         V.dist(s9.pos, at9.pos) < 0.2 && V.len(V.sub(s9.vel, at9.vel)) < 1e-4, (V.dist(s9.pos, at9.pos) * 1000).toFixed(1) + ' m');
   Pod.remove(G, p9); Fleet.remove(G, rec9.id);
+})();
+
+/* ---- 13. a damaged save (2026-12-28, the review of the finished stage) ------
+ *
+ * A save file is untrusted input. The review loaded saves whose pods,
+ * landed people, roll and shot count were the wrong shape and found the
+ * frame thrown away on every tick, the same two people landed again each
+ * frame until the save had grown fifteenfold, and the crew page of a port
+ * thrown on every draw. Each of those saves is loaded here and played.
+ * Two defences are checked apart: Save.restore drops or mends the record,
+ * and the readers do not trust it either (the records are pushed straight
+ * onto G, as a later bug or an older build could leave them). */
+console.log('\n13. a damaged save is mended or dropped, and never stops the frame');
+(function () {
+  var base = JSON.parse(baseSave), star = base.here && base.here.id !== undefined ? base.here.id : homeStar.id;
+  function load(change) {
+    var d = JSON.parse(baseSave); change(d);
+    Save.restore(G, JSON.parse(JSON.stringify(d)), { enterSystem: G.enterSystem });
+    G.title = null; G.menu = null; G.paused = false; G.tutorial = null;
+  }
+  /* What the frame loop caught and printed, and what it threw outright. */
+  function quiet(fn) {
+    var errs = [], ce = console.error;
+    console.error = function (e) { errs.push(String(e && e.message || e)); };
+    try { fn(); } catch (e) { errs.push('THREW ' + (e && e.message)); } finally { console.error = ce; }
+    return errs;
+  }
+  function play(n) { return quiet(function () { for (var i = 0; i < n; i++) H.frame(50); }); }
+  function undock() { if (G.ship.docked) Sim.undockShip(G.ship, G.sys, G.t, 0.003); G.market = null; }
+  var goodEl = { a: 1e6, e: 0, inc: 0, lan: 0, argp: 0, m0: 0 };
+  var who = function () { return [Crew.carry(hand('Wren', 'pilot', 3)), Crew.carry(hand('Wren', 'gunner', 2))]; };
+
+  /* A. A pod with no orbit, at the star you are at (review/dmg.js, dmg2.js A). */
+  var noOrbit = [{ id: 'pod|a', star: star, ship: 'X', people: [] }, { star: star }, { id: 'pod|b', star: star, ship: 'X', el: null },
+                 { id: 'pod|c', star: star, ship: 'X', el: { a: null, e: null, inc: null, lan: null, argp: null, m0: null } },
+                 { id: 'pod|d', star: star, ship: 'X', el: { a: -5, e: 3, inc: 0, lan: 0, argp: 0, m0: 0 } },
+                 { id: 'pod|e', star: star, ship: 'X', el: 'round' }, 'a pod', null, 7];
+  load(function (d) { d.pods = noOrbit; });
+  check('a pod with no orbit it can ride is not restored', G.pods.length === 0, G.pods.length + ' kept');
+  undock();
+  var errsA = play(40);
+  check('and the save plays: no frame is thrown away', errsA.length === 0, errsA[0]);
+  /* The readers, with the same records put straight onto G. */
+  noOrbit.forEach(function (p) { G.pods.push(p && typeof p === 'object' ? JSON.parse(JSON.stringify(p)) : p); });
+  var errsA2 = quiet(function () {
+    Pod.sync(G, G.sys, G.t, HOOKS); Pod.step(G, G.sys, G.t, HOOKS); Pod.tick(G, G.t, HOOKS);
+    G.pods.forEach(function (p) { if (p && typeof p === 'object') { Pod.state(p, G.sys, G.t); Pod.rowWords(p, G.t); Pod.tenderSeconds(G.sys, p, G.t); } });
+  });
+  check('a reader handed such a record answers nothing and does not throw', errsA2.length === 0, errsA2[0]);
+  check('no ship is put in the sky for it', !G.sys.patrols.some(function (o) { return o.pod; }));
+  var errsA3 = play(20);
+  check('and the frames go on with it in the book', errsA3.length === 0, errsA3[0]);
+  G.pods = [];
+
+  /* B. A pod at another star, its tender due, whose lists are the wrong
+   * shape (review/dmg2.js B, dmg.js). */
+  [['passages holding a null', { people: who(), passengers: 2, passages: [null] }, 2],
+   ['passages a string', { people: who(), passengers: 2, passages: 'zz' }, 2],
+   ['people a string', { people: 'abc', passengers: 0, passages: [] }, 0],
+   ['people a number', { people: 5, passengers: 0, passages: [] }, 0],
+   ['people holding a null and a nameless one', { people: [null, { id: 'q' }, 'bob'].concat(who()), passengers: 0, passages: [] }, 2]
+  ].forEach(function (c) {
+    load(function (d) {
+      var p = { id: 'pod|y', star: 'elsewhere', ship: 'Wren', el: goodEl, port: 'p', portName: 'P', tenderAt: 0, wagesTo: 0 };
+      Object.keys(c[1]).forEach(function (k) { p[k] = c[1][k]; });
+      d.pods = [p]; d.ashore = [];
+    });
+    var size0 = JSON.stringify(Save.snapshot(G)).length;
+    var errs = play(60);
+    check(c[0] + ': the tender lands them once and the pod is done', errs.length === 0 && G.pods.length === 0 && G.ashore.length === c[2],
+          errs.length + ' thrown, ' + G.ashore.length + ' ashore, ' + G.pods.length + ' pods' + (errs[0] ? ', ' + errs[0] : ''));
+    check(c[0] + ': the save does not grow', JSON.stringify(Save.snapshot(G)).length < size0 + 2000, JSON.stringify(Save.snapshot(G)).length + ' against ' + size0);
+  });
+  /* The reader alone: the same pod put straight onto G, and something
+   * inside the landing made to throw. The pod is out of the book before
+   * anything that can fail, so nobody is landed twice. */
+  load(function (d) { d.pods = []; d.ashore = []; });
+  var raw = { id: 'pod|z', star: 'elsewhere', ship: 'Wren', el: goodEl, port: 'p', portName: 'P', tenderAt: 0, wagesTo: 0,
+              people: [null, 'bob'].concat(who()), passengers: 2, passages: [null, 'zz', { id: 'pz', type: 'passage', souls: 2 }] };
+  G.pods.push(raw);
+  var errsB = quiet(function () { Pod.tick(G, G.t, HOOKS); Pod.tick(G, G.t, HOOKS); });
+  check('land() itself reads only what is a person and a passage', errsB.length === 0 && G.ashore.length === 2 && G.pods.length === 0,
+        errsB[0] || G.ashore.length + ' ashore');
+  var endQ = Missions.endQuietly; G.ashore = []; raw.people = who(); raw.passages = [{ id: 'pz2', type: 'passage', souls: 2 }]; G.pods.push(raw);
+  Missions.endQuietly = function () { throw new Error('test: a landing that fails part way'); };
+  var errsB2 = quiet(function () { for (var i = 0; i < 5; i++) { try { Pod.tick(G, G.t, HOOKS); } catch (e) { /* the frame's guard */ } } });
+  Missions.endQuietly = endQ;
+  check('a landing that fails part way is not begun again: nobody is landed twice', G.pods.length === 0 && G.ashore.length === 2, G.ashore.length + ' ashore, ' + G.pods.length + ' pods');
+  /* The same lists, read when you come alongside and when it is destroyed. */
+  var raw2 = { id: 'pod|w', star: G.here.id, ship: 'Wren', el: goodEl, host: host.id, people: [null, 'bob'].concat(who()), passengers: 'many', passages: [null, 5] };
+  G.pods = [raw2]; G.ashore = [];
+  var crewN = G.ship.crew.length;
+  var errsB3 = quiet(function () { Pod.recover(G, raw2, G.t, HOOKS); });
+  check('taking such a pod aboard brings the two people it really holds', errsB3.length === 0 && G.ship.crew.length === crewN + 2 && G.pods.length === 0, errsB3[0]);
+  G.ship.crew = G.ship.crew.slice(0, crewN);
+  var raw3 = JSON.parse(JSON.stringify(raw2)); raw3.people = [null, 'bob'].concat(who()); raw3.passengers = 'many'; G.pods = [raw3];
+  var lost0 = (G.lost || []).length;
+  var errsB4 = quiet(function () { Pod.destroyed(G, G.sys, raw3, null, G.t, HOOKS); });
+  check('and destroying it puts those two on the roll', errsB4.length === 0 && G.lost.length === lost0 + 2 && G.pods.length === 0, errsB4[0]);
+
+  /* C. Somebody landed who is not a person (review/dmg2.js C, ver/ds3.js). */
+  var docked = base.ship && base.ship.docked;
+  var bad = [{ person: { id: 'z', name: 'Zed' }, port: docked, star: star, t: 0 }, { person: 'bob', port: docked, star: star, t: 0 },
+             { person: { id: 'y', name: 'Yan', role: 'emperor', rating: 3 }, port: docked, star: star, t: 0 },
+             { person: { id: 'x', name: 'Xi', role: 'pilot', rating: 'high' }, port: docked, star: star, t: 0 }, { port: docked, star: star }];
+  var good = { person: Crew.carry(hand('Wren', 'engineer', 3)), port: docked, star: star, t: 0 };
+  good.person.junk = { a: 1 };
+  load(function (d) { d.ashore = bad.concat([good]); });
+  check('(the career loads docked at the home port)', !!G.ship.docked && G.ship.docked === docked);
+  check('only a real person is restored to a port\'s list', G.ashore.length === 1 && G.ashore[0].person.name === 'Wren engineer', G.ashore.length + ' kept');
+  check('with a person\'s fields and nothing else', G.ashore[0].person.junk === undefined && G.ashore[0].person.role === 'engineer');
+  function crewPage() {
+    T.fleetTab(); G.shipTab = 'status'; G.yardTab = 'crew';
+    return play(4);
+  }
+  var hallN = Crew.forHire(G.sys.byId[docked], G.t).length;
+  var errsC = crewPage();
+  check('the crew page of that port draws', errsC.length === 0, errsC[0]);
+  bad.forEach(function (b) { G.ashore.push(JSON.parse(JSON.stringify(b))); });
+  var hall = Crew.forHire(G.sys.byId[docked], G.t);
+  check('the hiring list itself offers nobody who is not a person', hall.length === hallN && hall.every(function (p) { return p && typeof p === 'object' && !!Crew.ROLES[p.role] && typeof p.name === 'string'; }),
+        hall.length + ' against ' + hallN);
+  var errsC2 = crewPage();
+  check('and the crew page draws with them on G', errsC2.length === 0, errsC2[0]);
+  G.panel = 0;
+
+  /* The roll. */
+  load(function (d) { d.lost = [null, 'x', 4, { role: 'pilot' }, { name: { a: 1 }, ship: 'S' }, { name: 'Ada', role: 5, ship: null, by: { x: 1 }, t: 'then', junk: [1, 2, 3] },
+                                { name: 'Bo', role: 'gunner', ship: 'Kestrel', by: 'Black Wake', byId: 's1', byKind: 'police', star: star, t: 5, where: 'Orysh', served: '3 days aboard', signedAt: 'Orysh Highport' }]; });
+  check('the roll keeps who has a name, as plain words', G.lost.length === 2 && G.lost[0].name === 'Ada' && G.lost[0].junk === undefined &&
+        typeof G.lost[0].role === 'string' && typeof G.lost[0].ship === 'string' && G.lost[0].by === null && G.lost[0].t === 0 &&
+        G.lost[1].by === 'Black Wake' && G.lost[1].served === '3 days aboard' && G.lost[1].byId === 's1', JSON.stringify(G.lost[0]));
+  G.lost.push(null, 'x', { name: 7 });
+  var errsL = quiet(function () { Pod.rollLines(G, 40, 30, function (t) { return [t]; }); Pod.killerOf(G, { id: 's1', name: 'Black Wake', kind: 'police' }); });
+  check('and the roll\'s readers pass over what is not an entry', errsL.length === 0, errsL[0]);
+
+  /* The frame's own guard (main.js): a fault in the pods' code costs the
+   * pods their turn and nothing else. */
+  load(function (d) { d.pods = []; });
+  undock(); play(2);
+  var Ag = global.Aggression, agUpdate = Ag.update, agCalls = 0, saved = { sync: Pod.sync, tick: Pod.tick, step: Pod.step };
+  Ag.update = function () { agCalls++; return agUpdate.apply(this, arguments); };
+  ['sync', 'tick', 'step'].forEach(function (k) { Pod[k] = function () { throw new Error('test: ShipPod.' + k + ' fails'); }; });
+  var errsG = play(5);
+  Ag.update = agUpdate; Pod.sync = saved.sync; Pod.tick = saved.tick; Pod.step = saved.step;
+  check('a throw inside the pods\' turn does not cost the rest of the frame', agCalls === 5, agCalls + ' of 5 frames reached the ships\' own turn');
+  check('and it is reported, not swallowed', errsG.length > 0 && /ShipPod/.test(errsG.join()), errsG.length + ' reported');
+
+  /* D. Her count of shots (review/ver/ds5.js), in a process of its own so
+   * this file's clock does not move her seeded draws. This is the reader
+   * (wingfight.js fire); what Save.restore makes of the same values is in
+   * test/saveroundtrip.test.js. */
+  var child = [
+    "var S = require(" + JSON.stringify(require('path').join(__dirname, 'wingfight-scenario.js')) + "), B = S.boot(), G = B.G, out = {};",
+    "var RNG = global.RNG, fk = RNG.prototype.fork, labels = [];",
+    "RNG.prototype.fork = function (l) { if (/^wing-gun\\|/.test(String(l))) labels.push(String(l)); return fk.apply(this, arguments); };",
+    "function fight(val) {",
+    "  B.fresh(); labels = [];",
+    "  B.kes.shots = val;                 /* the reader, handed the damaged value itself */",
+    "  var pir = B.ship('s-pir-' + String(val).length + labels.length, 'pirate', 'outlaw', 'Scrag', 6);",
+    "  pir.hostileToPlayer = true; pir.mode = 'attack'; pir.hullMax = pir.hullHp = 1e9;",
+    "  G.hitBy = { id: pir.id, star: G.here.id, t: G.t };",
+    "  B.seconds(10, { hold: [pir, 6] });",
+    "  var u = {}; labels.forEach(function (l) { u[l] = 1; });",
+    "  return { drawn: labels.length, distinct: Object.keys(u).length, after: B.kes.shots };",
+    "}",
+    "out.big = fight(9007199254740992); out.str = fight('x'); out.neg = fight(-3); out.frac = fight(1.5); out.obj = fight({ a: 1 }); out.ok = fight(7);",
+    "RNG.prototype.fork = fk; console.log('RESULT ' + JSON.stringify(out));"
+  ].join('\n');
+  var res = null, raw4 = '';
+  try {
+    raw4 = require('child_process').execFileSync(process.execPath, ['-e', child], { encoding: 'utf8', maxBuffer: 1 << 26, cwd: __dirname });
+    res = JSON.parse(raw4.split('RESULT ')[1]);
+  } catch (e) { raw4 = String(e && e.message).slice(0, 300); }
+  check('(the fight with a damaged shot count was flown)', !!res && res.ok.drawn > 5, res ? res.ok.drawn + ' shots' : raw4);
+  if (res) {
+    ['big', 'str', 'neg', 'frac', 'obj'].forEach(function (k) {
+      var r = res[k];
+      check('a shot count of the wrong kind (' + k + ') is read as none: every shot draws its own label and the count is a whole number again',
+            r.drawn > 5 && r.distinct === r.drawn && r.after === r.drawn, JSON.stringify(r));
+    });
+    check('an honest count is kept and carried on from', res.ok.after === 7 + res.ok.drawn && res.ok.distinct === res.ok.drawn, JSON.stringify(res.ok));
+  }
+
+  /* DS-4: the pods' turn each frame does not grow with the square of the
+   * pods. Timed at two sizes; eight times the pods must cost nearer eight
+   * times than sixty-four. */
+  load(function (d) { d.pods = []; });
+  undock(); play(2);
+  function manyPods(n) {
+    G.pods = []; G.sys.patrols = G.sys.patrols.filter(function (o) { return !o.pod; }); G.sys._ships = null;
+    for (var i = 0; i < n; i++) G.pods.push({ id: 'pod|m' + i, star: G.here.id, ship: 'M' + i, host: host.id, t0: G.t,
+      el: { a: host.radius * (3 + i * 0.001), e: 0, inc: 0, lan: 0, argp: 0, m0: i * 0.001 }, people: [], passengers: 1, passages: [], tenderAt: null, hunter: null });
+    Pod.sync(G, G.sys, G.t, HOOKS);
+    var best = Infinity;
+    for (var k = 0; k < 5; k++) { var w = process.hrtime.bigint(); Pod.sync(G, G.sys, G.t, HOOKS); best = Math.min(best, Number(process.hrtime.bigint() - w) / 1e6); }
+    return best;
+  }
+  var small = manyPods(500), large = manyPods(4000);
+  check('(every one of them is in the sky)', G.sys.patrols.filter(function (o) { return o.pod; }).length === 4000);
+  check('eight times the pods cost the frame about eight times, not sixty-four', large < small * 24, small.toFixed(2) + ' ms for 500, ' + large.toFixed(2) + ' ms for 4000');
+  G.pods = []; Pod.sync(G, G.sys, G.t, HOOKS);
+  check('and with the book emptied the sky is too', !G.sys.patrols.some(function (o) { return o.pod; }));
 })();
 
 /* ---- 9. the rules draw nothing unseeded ------------------------------------ */

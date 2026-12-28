@@ -262,6 +262,12 @@
                 /* When and where they signed on with you (sign, 2026-12-28):
                  * a person's, so a copy keeps it through a pod and a hall. */
                 'signedT', 'signedAt'];
+  /* Somebody a list can show and a desk can sign: a name, one of the
+   * roles there are, a rating (2026-12-28). */
+  function isPerson(p) {
+    return !!p && typeof p === 'object' && typeof p.name === 'string' && typeof p.role === 'string' &&
+           Object.prototype.hasOwnProperty.call(ROLES, p.role) && typeof p.rating === 'number' && isFinite(p.rating);
+  }
   function carry(p) {
     var out = {};
     PERSON.forEach(function (k) { if (p[k] !== undefined) out[k] = p[k]; });
@@ -344,7 +350,13 @@
     var ashore = (Gm && Array.isArray(Gm.ashore)) ? Gm.ashore : [], hereId = Gm && Gm.here ? Gm.here.id : null;
     for (var ai = 0; ai < ashore.length; ai++) {
       var ap = ashore[ai];
-      if (ap && ap.person && ap.port === port.id && ap.star === hereId) out.push(ap.person);
+      /* ONLY SOMEBODY WHO IS A PERSON (2026-12-28, the review). Any truthy
+       * `person` went on the list, and the crew page reads each row's
+       * role by name: one landed entry with no role, from a damaged save,
+       * threw on every draw of this port's crew page, so nobody could be
+       * hired or paid off here. Save.restore drops such an entry; this is
+       * the list refusing it too. */
+      if (ap && isPerson(ap.person) && ap.port === port.id && ap.star === hereId) out.push(ap.person);
     }
     var landedN = out.length;
     want += landedN;
@@ -738,7 +750,7 @@
     HALL_WINDOW: HALL_WINDOW,
     forHire: forHire, make: make, personName: personName,
     signingFee: signingFee, dailyWage: dailyWage, usualWage: usualWage,
-    MIX: MIX, mixFor: mixFor, carry: carry, sign: sign, payOff: payOff, released: released, lately: lately, census: census, chairs: chairs,
+    MIX: MIX, mixFor: mixFor, carry: carry, isPerson: isPerson, sign: sign, payOff: payOff, released: released, lately: lately, census: census, chairs: chairs,
     WAGE_DAY: WAGE_DAY, payrollDue: payrollDue,
     servedWords: servedWords,
     needsCrew: needsCrew, crewNeeded: crewNeeded, aboard: aboard, present: present, best: best,

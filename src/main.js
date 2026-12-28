@@ -11378,7 +11378,14 @@
      * a tender lands the people of one nobody has collected, on the clock
      * and at whatever star, as the fleet's arrivals above are. It says
      * its own line, and only for a pod at the star you are at. */
-    if (global.ShipPod && global.ShipPod.tick) global.ShipPod.tick(G, G.t, HOOKS);
+    /* GUARDED (2026-12-28, the review), as the ships' own turns further
+     * down are: a pod's record comes out of a save, and one that made
+     * this throw took the rest of the frame with it, every frame. A fault
+     * here now costs the pods their turn and is reported. */
+    if (global.ShipPod && global.ShipPod.tick) {
+      try { global.ShipPod.tick(G, G.t, HOOKS); }
+      catch (e) { if (global.console) console.error(e); }
+    }
     /* Stations you founded open on the day, wherever you are; a forged
      * licence here is looked at once a week (stations.js). */
     if (global.Stations && G.stations && G.stations.length) Stations.update(G, G.sys, G.t, HOOKS);
@@ -11488,8 +11495,11 @@
      * ship in the sky, put where its orbit says it is now, before Sim
      * steps the sky it is part of. Its lines are said as the wing's are. */
     if (global.ShipPod && global.ShipPod.sync) {
-      var podSaid = global.ShipPod.sync(G, G.sys, G.t, HOOKS);
-      for (var psi = 0; psi < podSaid.length; psi++) say(podSaid[psi], 6);
+      /* Guarded, as its tick above is (2026-12-28). */
+      try {
+        var podSaid = global.ShipPod.sync(G, G.sys, G.t, HOOKS);
+        for (var psi = 0; psi < podSaid.length; psi++) say(podSaid[psi], 6);
+      } catch (e) { if (global.console) console.error(e); }
     }
     G.encounter = Sim.updateEncounters(G.sys, G.t, G.lastDtSim || 0, G.ship);
     /* Radiation: the stars' light and storms, into the ship (stellar.js).
@@ -11664,7 +11674,9 @@
      * by the same rule, under the same guard: alongside, engine cold. It
      * says its own line. */
     if (global.ShipPod && !G.paused && G.lastDtSim > 0) {
-      global.ShipPod.step(G, G.sys, G.t, HOOKS);
+      /* Guarded, as its tick and sync are (2026-12-28). */
+      try { global.ShipPod.step(G, G.sys, G.t, HOOKS); }
+      catch (e) { if (global.console) console.error(e); }
     }
 
     /* Scooping. Drift onto a canister slowly enough and it is yours — the

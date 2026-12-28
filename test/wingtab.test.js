@@ -750,5 +750,38 @@ console.log('\n15. the roll of the lost, and the ship that did it');
   }
 })();
 
+/* ---- THE ROLL COSTS THE TAB WHAT IT SHOWS, NOT WHAT IT HOLDS ------------
+ * (2026-12-28, the review of the finished stage). Both forms of the tab
+ * asked for the whole roll, every line of it wrapped, on every frame they
+ * were drawn, only to learn whether there was one and keep it five lines
+ * of room; the roll is never capped. Measured by the review with 50,000
+ * on it: 44 ms a frame against 2. The tab now asks for the five lines it
+ * keeps room for and then for the lines it has room to draw. Counted
+ * here as wraps made, which is the work: one for each entry looked at. */
+console.log('\nthe roll of the lost costs the tab the lines it draws');
+(function () {
+  var Pod = global.ShipPod, lost0 = G.lost, rl = Pod.rollLines, wraps = 0, asked = [];
+  Pod.rollLines = function (g, cols, maxLines, wrap) {
+    asked.push(maxLines);
+    return rl.call(this, g, cols, maxLines, function (t, c) { wraps++; return wrap(t, c); });
+  };
+  try {
+    G.lost = [];
+    for (var i = 0; i < 20000; i++) G.lost.push({ name: 'Hand ' + i, role: 'pilot', ship: 'Kestrel', star: G.here.id, by: 'Black Wake', byId: 'q' + i, t: i });
+    T.bigSeat(); T.fleetTab(); wraps = 0; asked.length = 0; H.texts.length = 0; H.frame(16);
+    check('big seat: the roll is on the tab, newest first, with how many more', H.texts.indexOf('THE LOST') >= 0 &&
+          H.texts.some(function (x) { return /^Hand 19999, pilot/.test(x); }) && H.texts.some(function (x) { return /^and \d+ more$/.test(x); }));
+    check('big seat: a frame wraps no more entries than it has lines for', wraps > 0 && wraps < 200 && asked.every(function (n) { return n < 200; }),
+          wraps + ' wrapped of 20000, asked for ' + asked.join(' and ') + ' lines');
+    T.smallSeat(); T.fleetTab(); wraps = 0; asked.length = 0; H.texts.length = 0; H.frame(16);
+    check('(and this is the console)', global.Screens.fleetAtHand());
+    check('at the console: the roll is on the tab', H.texts.indexOf('THE LOST') >= 0 && H.texts.some(function (x) { return /^Hand 19999, pilot/.test(x); }));
+    check('at the console: a frame wraps no more entries than it has lines for', wraps > 0 && wraps < 200 && asked.every(function (n) { return n < 200; }),
+          wraps + ' wrapped of 20000, asked for ' + asked.join(' and ') + ' lines');
+  } finally {
+    Pod.rollLines = rl; G.lost = lost0; G.panel = 0; T.smallSeat();
+  }
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
