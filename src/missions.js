@@ -1373,9 +1373,23 @@
     return null;
   }
 
+  /* AND A PASSAGE RIDING IN A POD IS STILL TAKEN (2026-12-28, the review
+   * of Follow me stage 2). When a ship of yours is lost, her passengers'
+   * contract is taken off G.missions and rides in her pod's record
+   * (takePassages, below) until you bring them aboard or a tender lands
+   * them. It was on neither list this looked at, so the board that had
+   * offered it listed it again and it could be signed a second time:
+   * flown by the review, six passengers under two contracts with one id
+   * where there were three people and one contract. The pods are read as
+   * what they hold: a save can put anything there. */
   function alreadyHave(G, offerId) {
     var list = G.missions || [];
     for (var i = 0; i < list.length; i++) if (list[i].id === offerId) return true;
+    var pods = Array.isArray(G.pods) ? G.pods : [];
+    for (var p = 0; p < pods.length; p++) {
+      var ps = pods[p] && Array.isArray(pods[p].passages) ? pods[p].passages : [];
+      for (var k = 0; k < ps.length; k++) if (ps[k] && ps[k].id === offerId) return true;
+    }
     return (G.doneMissions || {})[offerId];
   }
 
@@ -1951,6 +1965,40 @@
     return n;
   }
 
+  /* THE CONTRACTS A LOST SHIP OF YOURS CARRIED (2026-12-28, Follow me
+   * stage 2; shippod.js cast). Her passengers are in her pod, and their
+   * passage goes with them: it is taken off your books here and handed
+   * back, to ride in the pod's record until you bring them aboard (it
+   * comes back with no carrier) or a tender lands them (endQuietly).
+   * Freight follows the rule lostWithHull wrote for your own lost hull:
+   * the debt stands and passes to you, so its `carrier` is cleared and
+   * any tonnes of the kind will settle it. */
+  function takePassages(G, recId) {
+    var list = (G && G.missions) || [], out = [];
+    for (var i = list.length - 1; i >= 0; i--) {
+      var m = list[i];
+      if (!m || m.carrier !== recId) continue;
+      if (m.type === 'passage') { list.splice(i, 1); out.unshift(m); }
+      else m.carrier = null;
+    }
+    return out;
+  }
+
+  /* A CONTRACT THAT ENDS WITH NOBODY AT FAULT (2026-12-28). The shape of
+   * lostWithHull without its penalty: done, a line in the log, no fee, no
+   * fine and no standing either way. For passengers a tender landed alive
+   * at a port that was not theirs: they did not arrive, so no fee; you
+   * did not lose them, so no penalty. Said only if the caller gives a
+   * `say`. */
+  function endQuietly(G, m, words, hooks) {
+    if (!G || !m) return;
+    var list = G.missions || [], i = list.indexOf(m);
+    if (i >= 0) list.splice(i, 1);
+    (G.doneMissions = G.doneMissions || {})[m.id] = true;
+    if (words) jot(G, 'mission', words);
+    if (words && hooks && hooks.say) hooks.say(words, 7);
+  }
+
   function update(G, t, hooks) {
     var list = G.missions || [];
     for (var i = list.length - 1; i >= 0; i--) {
@@ -2275,6 +2323,7 @@
     licenceRefusal: licenceRefusal,
     passengersUnderFire: passengersUnderFire, passengersWalkOff: passengersWalkOff,
     completeAtDock: completeAtDock, update: update, lostWithHull: lostWithHull,
+    takePassages: takePassages, endQuietly: endQuietly,
     standing: standing,
     patronage: patronage,
     dawdle: dawdle, LATE_FROM: LATE_FROM,

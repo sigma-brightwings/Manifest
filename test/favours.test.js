@@ -252,6 +252,11 @@ section('going into business');
   check('…as her own ship', rec.name === c.name && /Partners/.test(said[0]), said[0]);
   check('…with her in the chair, ready for orders', Fleet.pilotOf(rec) && Fleet.pilotOf(rec).name === Cap.profile(G, G.sys, c).name);
   check('…drawing no wage', Crew.dailyWage(Fleet.pilotOf(rec)) === 0);
+  /* The day she joined is on her (2026-12-28, the review of Follow me
+   * stage 2): her ship can be lost on your wing, and the roll of the
+   * lost says how long each hand was with you. */
+  check('…and the ledger has the day she threw in with you', /^40 days aboard/.test(Crew.servedWords(Fleet.pilotOf(rec), 200 + 40 * 86400)),
+        Crew.servedWords(Fleet.pilotOf(rec), 200 + 40 * 86400));
   check('…and off her old lane', c.route.suppressed &&
         Sim.trafficAll(G.sys, 300).every(function (s) { return s.route !== c.route; }));
   check('the fleet list says whose she is', /50\/50/.test(Fleet.describe(rec, G.sys)), Fleet.describe(rec, G.sys));
@@ -298,6 +303,8 @@ section('going into business');
   var r2 = Fav.recruit(G2, G2.sys, c2, 'crew', 10, null);
   var mem = r2.member;
   check('crew: she comes aboard', r2.ok && G2.ship.crew.indexOf(mem) >= 0);
+  check('…once, and the ledger has the day (2026-12-28)', G2.ship.crew.filter(function (q) { return q === mem; }).length === 1 &&
+        /^40 days aboard/.test(Crew.servedWords(mem, 10 + 40 * 86400)), Crew.servedWords(mem, 10 + 40 * 86400));
   check('…a skilled officer', mem.rating >= 4, mem.rating);
   check('…at a friend\'s wage', Crew.dailyWage(mem) < Crew.dailyWage(Crew.make('x', mem.role, mem.rating, 'x')),
         Crew.dailyWage(mem));

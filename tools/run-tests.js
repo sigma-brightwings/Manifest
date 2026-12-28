@@ -72,7 +72,7 @@ var GROUPS = {
     'test/fleetdesk.test.js',
     'test/crew.test.js', 'test/hands.test.js', 'test/crewoffer.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/liftshaft.test.js', 'test/reactorglow.test.js', 'test/hullwindows.test.js', 'test/deckselect.test.js', 'test/launchdeck.test.js', 'test/crawlerstack.test.js',
     'test/nosecockpit.test.js', 'test/walk.test.js', 'test/npc.test.js', 'test/crowds.test.js', 'test/fabfloor.test.js', 'test/suitjets.test.js',
-    'test/wing.test.js', 'test/wingplay.test.js', 'test/wingtab.test.js',     // Follow me; on their own line so the long lines above stop conflicting
+    'test/wing.test.js', 'test/wingplay.test.js', 'test/wingtab.test.js', 'test/wingfight.test.js', 'test/wingfightplay.test.js', 'test/shippod.test.js',     // Follow me; on their own line so the long lines above stop conflicting
     'test/towers.test.js', 'test/patrolsize.test.js', 'test/airlock.test.js', 'test/rampride.test.js', 'test/bellymouth.test.js', 'test/hull-seal.test.js',
     'test/dialogue.test.js', 'test/boarding.test.js', 'test/boarding3.test.js', 'test/boardtube.test.js', 'test/beaten.test.js', 'test/surrendertube.test.js', 'test/docktube.test.js',
     'test/radioroom.test.js', 'test/crewstation.test.js', 'test/sciencestation.test.js'
@@ -105,7 +105,7 @@ var GROUPS = {
   ground: [
     'test/survey.test.js', 'test/rockbody.test.js', 'test/rockshelf.test.js', 'test/rockwalk.test.js', 'test/rockstep.test.js', 'test/rockoutpost.test.js', 'test/rockoutpostscreen.test.js', 'test/rockport.test.js', 'test/habitat.test.js', 'test/rocklost.test.js', 'test/rocklanded.test.js', 'test/gravdrive.test.js', 'test/gravkey.test.js', 'test/rockdrone.test.js', 'test/pips.test.js', 'test/pipscreen.test.js', 'test/crewpod.test.js', 'test/surveyswitch.test.js', 'test/scanwhy.test.js', 'test/sweepkey.test.js', 'test/fieldview.test.js', 'test/sounder.test.js', 'test/weather-layer.test.js', 'test/guidance.test.js', 'test/charts.test.js', 'test/gravity.test.js', 'test/interior.test.js', 'test/magnetics.test.js', 'test/interior-cut.test.js', 'test/claims.test.js', 'test/outposts.test.js', 'test/digs.test.js', 'test/dronedrop.test.js', 'test/ground.test.js',
     'test/mining.test.js', 'test/prospectors.test.js', 'test/biomes.test.js',
-    'test/seaplatform.test.js', 'test/portleave.test.js', 'test/jumpkeeps.test.js', 'test/shieldbrakeplay.test.js', 'test/padspot.test.js', 'test/liftoff.test.js', 'test/padwait.test.js'],
+    'test/seaplatform.test.js', 'test/portleave.test.js', 'test/jumpkeeps.test.js', 'test/chartafterload.test.js', 'test/shieldbrakeplay.test.js', 'test/padspot.test.js', 'test/liftoff.test.js', 'test/padwait.test.js'],
   /* The station and ship designers (2026-12-19). */
   design: ['test/stationplans.test.js', 'test/planedit.test.js', 'test/shipplans.test.js', 'test/planfixes.test.js', 'test/planrules.test.js', 'test/ruleswork.test.js', 'test/planparts.test.js', 'test/plansfs.test.js', 'test/bakeplans.test.js', 'test/launcher.test.js', 'test/offline.test.js', 'test/designer.test.js'],
   story: [
@@ -113,7 +113,7 @@ var GROUPS = {
     'test/guild.test.js', 'test/dawdle.test.js', 'test/poaching.test.js',
     'test/captains.test.js', 'test/captain-stories.test.js', 'test/shipai.test.js',
     'test/messages.test.js', 'test/favours.test.js', 'test/rumours.test.js',
-    'test/clipboard.test.js', 'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/legends.test.js', 'test/houses.test.js', 'test/warstory.test.js', 'test/historypage.test.js', 'test/bartalk.test.js', 'test/groundports.test.js', 'test/launchabort.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/tutorialgate.test.js', 'test/landlesson.test.js', 'test/newcareer.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
+    'test/clipboard.test.js', 'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/legends.test.js', 'test/houses.test.js', 'test/warstory.test.js', 'test/historypage.test.js', 'test/bartalk.test.js', 'test/groundports.test.js', 'test/launchabort.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/tutorialgate.test.js', 'test/tutorialfleet.test.js', 'test/landlesson.test.js', 'test/newcareer.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
     'test/cruisedrive.test.js', 'test/intercept.test.js', 'test/autores.test.js',
     'test/radio.test.js', 'test/radiomail.test.js', 'test/radiocalls.test.js', 'test/radioread.test.js', 'test/radiomarket.test.js', 'test/fleetmail.test.js',
     'test/readerrules.test.js', 'test/orbitassist.test.js'

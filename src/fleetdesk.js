@@ -210,10 +210,14 @@
   }
 
   /* The picked ship's orders, worked out at most once a second. */
+  /* The key carries her fight state and its reason (2026-12-28,
+   * wingfight.js): the HOLD row quotes what she is doing, and a ship that
+   * has just stood clear must not read "following" for the rest of that
+   * second. */
   function current(G, t) {
     var u = ui(G), rec = u.ship ? F().byId(G, u.ship) : null;
     if (!rec) return [];
-    var key = [rec.id, rec.port, !!rec.order, !!(rec.order && rec.order.on), !!rec.work, rec.work && rec.work.stopAfter, !!rec.trade, !!rec.follow, rec.follow && rec.follow.live, (G.fleet || []).filter(function (x) { return x && x.follow; }).length, (rec.crew || []).length, rec.orbit && rec.orbit.body, global.Wing && global.Wing.formation ? global.Wing.formation(G).id + global.Wing.formation(G).keepKm : '', G.ship.docked, G.here && G.here.id, !!G.hyper].join('|');
+    var key = [rec.id, rec.port, !!rec.order, !!(rec.order && rec.order.on), !!rec.work, rec.work && rec.work.stopAfter, !!rec.trade, !!rec.follow, rec.follow && rec.follow.live, rec.follow && rec.follow.fight ? rec.follow.fight.state + rec.follow.fight.why : '', (G.fleet || []).filter(function (x) { return x && x.follow; }).length, (rec.crew || []).length, rec.orbit && rec.orbit.body, global.Wing && global.Wing.formation ? global.Wing.formation(G).id + global.Wing.formation(G).keepKm : '', G.ship.docked, G.here && G.here.id, !!G.hyper].join('|');
     if (!u.cache || u.cache.key !== key || now() - u.cache.at > REFRESH_MS || now() < u.cache.at) u.cache = { key: key, at: now(), list: orders(G, rec, t) };
     u.sel = Math.max(0, Math.min(u.sel, u.cache.list.length - 1));
     return u.cache.list;
