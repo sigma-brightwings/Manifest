@@ -1891,7 +1891,7 @@
     eta: eta, planLeg: planLeg, forgetRoute: forgetRoute,
     routeFor: routeFor, syncRoutes: syncRoutes, tick: tick,
     orderAccel: orderAccel, massOf: massOf, pilotOf: pilotOf,
-    capacityOf: capacityOf, report: report,
+    capacityOf: capacityOf, report: report, fitted: fitted,
     /* work orders (mining rung 4) */
     planWork: planWork, startWork: startWork, recall: recall, bookWork: bookWork,
     bookAllWork: bookAllWork, workArrival: workArrival, workDone: workDone,
