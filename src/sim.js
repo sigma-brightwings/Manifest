@@ -7697,22 +7697,33 @@
    * throat to be drawn down, and gets the hall instead: in through the
    * hatch on the hub axis and across to a stand. Same table, different
    * waypoints, which is the whole point of keeping the two apart. */
+  /* THE PAUSES ARE AS LONG AS WHAT SHE WAITS FOR (2026-12-27). Astra's
+   * decision: shorter pauses in the ride through a station, and the lifts at
+   * the speed they had. Measured at 20 designs, a small ship stood still for
+   * 10 s of an 85 s ride and at worst for 20, and most of that was in front
+   * of a gate that had finished moving: a gate runs in about a second
+   * (GATE_RUN_S) and its leg was 2.5 or 3. The legs she stands still for are
+   * now the gate's run and a beat, and the gate runs as fast as it did. The
+   * lock is still a lock: the outer doors are shut before the inner gate
+   * starts. */
+  var GATE_RUN_S = 1.0;            // s a gate takes, as holdDoors has it (DOOR_RUN)
+  var GATE_LEG_S = 1.2;            // ... and the leg she stands still in for it
   var ORBITAL_LEGS = [
     /* Lined up on the berth, station-keeping, doors shut in front of you. */
     { id: 'lineup', dur: 3.0, apron: 1, inner: 1, lift: 1, bay: 1 },
     /* The outer doors run back. The hull holds at the threshold — it does
      * not move into a hole that is not open yet, which is the same
      * mechanical interlock the surface apron has. */
-    { id: 'open', dur: 2.5, apron: 0, inner: 1, lift: 1, bay: 0 },
+    { id: 'open', dur: GATE_LEG_S, apron: 0, inner: 1, lift: 1, bay: 0 },
     /* Drawn in through the throat. Past the door plane the station is
      * over you and the sky is gone. */
     { id: 'enter', dur: 5.0, apron: 0, inner: 1, lift: 1, bay: 0 },
     /* Onto the stand, and the outer doors close behind. */
-    { id: 'settle', dur: 3.0, apron: 1, inner: 1, lift: 1, bay: 0 },
+    { id: 'settle', dur: GATE_LEG_S, apron: 1, inner: 1, lift: 1, bay: 0 },
     /* The inner gate opens. Nothing moves; this leg exists so the last
      * thing the arrival does is show you what you have arrived INSIDE of,
      * down the corridor, rather than ending on a shut door. */
-    { id: 'admit', dur: 2.5, apron: 1, inner: 0, lift: 1, bay: 0 }
+    { id: 'admit', dur: GATE_LEG_S, apron: 1, inner: 0, lift: 1, bay: 0 }
   ];
 
   /* THROUGH A HEAVY BAY TO A SMALL ONE (2026-10-17). Astra: "passing
@@ -7746,13 +7757,13 @@
    * See liftRide and carAt. */
   var ORBITAL_ROUTED_LEGS = [
     { id: 'lineup',   dur: 3.0, apron: 1, inner: 1, lift: 1, bay: 1 },
-    { id: 'open',     dur: 2.5, apron: 0, inner: 1, lift: 1, bay: 0 },
+    { id: 'open',     dur: GATE_LEG_S, apron: 0, inner: 1, lift: 1, bay: 0 },
     { id: 'enter',    dur: 5.0, apron: 0, inner: 1, lift: 1, bay: 0 },
-    { id: 'settle',   dur: 2.5, apron: 1, inner: 1, lift: 1, bay: 0 },
-    { id: 'admit',    dur: 2.5, apron: 1, inner: 0, lift: 1, bay: 0 },
+    { id: 'settle',   dur: GATE_LEG_S, apron: 1, inner: 1, lift: 1, bay: 0 },
+    { id: 'admit',    dur: GATE_LEG_S, apron: 1, inner: 0, lift: 1, bay: 0 },
     { id: 'board',    dur: 6.0, apron: 1, inner: 0, lift: 1, bay: 0 },
     { id: 'lift',     dur: 6.0, apron: 1, inner: 0, lift: 1, bay: 0 },
-    { id: 'pad',      dur: 1.5, apron: 1, inner: 0, lift: 1, bay: 0 },
+    { id: 'pad',      dur: 0.6, apron: 1, inner: 0, lift: 1, bay: 0 },
     { id: 'transfer', dur: 8.0, apron: 1, inner: 1, lift: 1, bay: 0 }
   ];
   /* Leg indices the rest of the rail reads by number. Slot k is where leg k
@@ -8022,6 +8033,10 @@
     for (var i = 0; i < TABLE.length; i++) {
       var L = TABLE[i], dur = L.dur;
       if (L.id === 'lineup') dur = fit(span(0, 1), RUN_IN_SPEED, RUN_IN_DUR);
+      /* DOWN ON TO A STAND JUST INSIDE ITS DOORS (the Syndicate yards' throats:
+       * 34 m), she comes level in front of them, and that takes what it took. */
+      else if (L.id === 'open' && !routed && span(2, 3) < 0.05 &&
+               Math.abs(path[3].z - path[1].z) > 0.8 * span(1, 3) / r) dur = 2.5;
       else if (L.id === 'enter') {
         dur = fit(span(2, 3), THREAD_SPEED, THREAD_DUR);
         if (!routed && path.through) dur = Math.max(dur, flyTime([path[2]].concat(path.through, [path[3]]), r, 2));
@@ -8065,7 +8080,7 @@
    * hull-threading speed would be a minute and a half of nothing. */
   var RIDE_SPEED = 0.08;           // km/s
   var RIDE_DUR = [6.0, 24.0];      // s, the run itself
-  var RIDE_SETTLE = 2.0;           // s at each end: latch, then release
+  var RIDE_SETTLE = 0.8;           // s at each end: latch, then release (2.0 until 2026-12-27)
   var DRIVE_DUR = [2.0, 30.0];     // s, each drive phase
   function routePhases(path, r) {
     if (!path || !path.through || !(path.rideAt >= 1) || path.car) return null;
@@ -8108,13 +8123,13 @@
      * against those: it leaves home so as to be at her end CAR_EARLY
      * seconds before she reaches the door, and if it cannot be (a long
      * shaft, a short drive) she HOLDS at the door until it is. After the
-     * ride the car stays at the far end until she is through the door
-     * there, then goes home; if it has not got home by the time she is on
-     * her stand, the leg holds her on the stand until it has (`tail`),
-     * so the leg never ends with the car snapping home. A departure is
-     * this run backwards, which is exactly the same promise the other way
-     * round: the car comes from home to her end while she waits on the
-     * stand or drives up, and is there before she reaches the door. */
+     * ride the car stays where she got off it, and is there when she
+     * leaves: a departure is this run backwards, and nobody else rides it.
+     * It is drawn there for as long as she is in the berth (carsLeft).
+     *
+     * Until 2026-12-27 it went home empty, and where that took longer than
+     * her drive to the stand she was held on the stand for it, in and out:
+     * up to 11 s at a medium cylinder. */
     var dA = k >= 1 ? k - 1 : 0, dB = Math.min(pl.length - 1, k + 2);
     /* The other rides, either side. One that ends on this car's boarding
      * corner, or starts on its alighting one, leaves no drive between: she
@@ -8140,29 +8155,19 @@
     if (dA === 0) d1a = 0;
     if (pre) d1a = pre.total;
     if (post) d2b = post.total;
-    var S = rd.S, home = rd.home || 0, carGo = 0, carBack = 0;
+    var S = rd.S, home = rd.home || 0, carGo = 0;
     if (S) {
       carGo = Math.abs(S[0] - home) > 1e-9 ? clamp(Math.abs(S[0] - home) * r / RIDE_SPEED, RIDE_DUR) : 0;
-      carBack = Math.abs(S[1] - home) > 1e-9 ? clamp(Math.abs(S[1] - home) * r / RIDE_SPEED, RIDE_DUR) : 0;
     }
-    var wait = Math.max(0, carGo + CAR_EARLY - d1a);
+    /* A car that is at her end already is nothing to wait for. */
+    var wait = carGo > 0 ? Math.max(0, carGo + CAR_EARLY - d1a) : 0;
     var d1 = d1a + wait + d1b;
-    /* When every car she has called is home again, on this block's clock:
-     * her own after she is through its far door, an earlier lift's on its
-     * own schedule, a later one's on its own from where its block starts.
-     * The leg holds her on the stand until then (`tail`) - except a block
-     * that is only the way to a later lift, whose car goes home while she
-     * rides on and is the outer block's to wait for. */
     var tPost = d1 + RIDE_SETTLE + run + RIDE_SETTLE + d2a;
-    var homeBy = tPost + CAR_EARLY + carBack;
-    if (pre && pre.homeBy > homeBy) homeBy = pre.homeBy;
-    if (post && tPost + post.homeBy > homeBy) homeBy = tPost + post.homeBy;
-    var tail = isPre ? 0 : Math.max(0, homeBy - (tPost + d2b));
-    var d2 = d2a + d2b + tail;
+    var d2 = d2a + d2b;
     return { pl: pl, r: r, k: k, dA: dA, dB: dB, d1a: d1a, wait: wait, d1b: d1b, d1: d1,
-             run: run, d2a: d2a, d2b: d2b, tail: tail, d2: d2,
-             carGo: carGo, carBack: carBack, S: S, home: home,
-             node: rd.node, slab: rd.slab, runDir: rd.run, pre: pre, post: post, tPost: tPost, homeBy: homeBy,
+             run: run, d2a: d2a, d2b: d2b, d2: d2,
+             carGo: carGo, S: S, home: home,
+             node: rd.node, slab: rd.slab, runDir: rd.run, pre: pre, post: post, tPost: tPost,
              total: d1 + RIDE_SETTLE + run + RIDE_SETTLE + d2 };
   }
   var CAR_EARLY = 1.5;             // s the car is at her end before she reaches its door
@@ -8182,9 +8187,7 @@
     var tRide = ph.d1 + RIDE_SETTLE;
     if (t < tRide) return S[0];
     if (t < tRide + ph.run) return S[0] + (S[1] - S[0]) * ease((t - tRide) / ph.run);
-    var tOut = tRide + ph.run + RIDE_SETTLE + ph.d2a + CAR_EARLY;   // she is through the far door
-    if (t < tOut || !(ph.carBack > 0)) return S[1];
-    return S[1] + (home - S[1]) * ease(Math.min(1, (t - tOut) / ph.carBack));
+    return S[1];
   }
 
   /* Every car this leg has called, and where each is: [{ node, s, slab }],
@@ -8197,6 +8200,34 @@
     if (ph.node && s !== null) out.push({ node: ph.node, s: s, slab: ph.slab || 0 });
     if (ph.post) carsAt(ph.post, t - ph.tPost, out);
     return out;
+  }
+
+  /* The same, as the renderer takes them: { car: { node, f } | null, movers:
+   * [{ node, s }] }, a slab drawn by the fraction of its travel and a hoist
+   * by where it is. Without phases, every car this way uses at rest. */
+  function carsCalled(path, ph, t) {
+    var called = [], got = { car: null, movers: [] };
+    if (!path.rideMover || !path.rideS || path.car || path.carriage) return got;
+    if (ph) carsAt(ph, Math.max(0, t), called);
+    else {
+      called.push({ node: path.rideMover, s: path.rideHome || 0, slab: path.rideSlab || 0 });
+      (path.rides || []).forEach(function (e) { called.push({ node: e.node, s: e.home || 0, slab: e.slab || 0 }); });
+    }
+    called.forEach(function (cq) {
+      if (cq.slab > 0) { if (!got.car) got.car = { node: cq.node, f: Math.max(0, Math.min(1, cq.s / cq.slab)) }; }
+      else got.movers.push({ node: cq.node, s: cq.s });
+    });
+    return got;
+  }
+  /* WHERE HER LIFTS WAIT WHILE SHE IS IN THE BERTH (2026-12-27): where she got
+   * off them, which is where the ride in leaves them and the ride out finds
+   * them. Null for a berth no lift goes to. */
+  function carsLeft(port, berth) {
+    if (!port || port.surface || port.seaPlatform) return null;
+    var path = arrivalPath(port, berth), ph = path ? routePhases(path, port.radius || 1) : null;
+    if (!ph) return null;
+    var got = carsCalled(path, ph, ph.total);
+    return got.car || got.movers.length ? got : null;
   }
 
   /* Where along the walked polyline the hull is, `t` seconds into the
@@ -8225,8 +8256,7 @@
     }
     /* Up to the lift's door, a hold there while the car comes (if it has
      * to), onto the car; the ride; off it and through the far door, on to
-     * the stand, and a hold on the stand while the car goes home (if it
-     * has to). Each drive starts and ends at rest. */
+     * the stand. Each drive starts and ends at rest. */
     if (t < ph.d1a) return ph.pre ? ridePoint(ph.pre, t) : drive(0, ph.dA, t / ph.d1a, 1);
     t -= ph.d1a;
     if (t < ph.wait) return { loc: pl[ph.dA], phase: 'wait' };
@@ -8242,7 +8272,7 @@
     if (t < ph.d2a) return drive(k + 1, ph.dB, t / ph.d2a, 1);
     t -= ph.d2a;
     if (ph.d2b > 0 && t < ph.d2b) return ph.post ? ridePoint(ph.post, t) : drive(ph.dB, pl.length - 1, t / ph.d2b, 2);
-    return { loc: pl[pl.length - 1], phase: ph.tail > 0 ? 'wait' : 'drive' };
+    return { loc: pl[pl.length - 1], phase: 'drive' };
   }
 
   /* ---- NOSE FIRST ON THE RAIL (2026-12-24) --------------------------------
@@ -10479,18 +10509,8 @@
 
     /* The cars this way has called, and where each is: at home on every
      * leg but the transfer, on their schedules on that (carsAt). */
-    var called = [], slabCar = null, hoists = [];
-    if (path.rideMover && path.rideS && !path.car && !path.carriage) {
-      if (phs && leg === ROUTED_TRANSFER_LEG) carsAt(phs, Math.max(0, el - acc), called);
-      else {
-        called.push({ node: path.rideMover, s: path.rideHome || 0, slab: path.rideSlab || 0 });
-        (path.rides || []).forEach(function (e) { called.push({ node: e.node, s: e.home || 0, slab: e.slab || 0 }); });
-      }
-      called.forEach(function (cq) {
-        if (cq.slab > 0) { if (!slabCar) slabCar = { node: cq.node, f: Math.max(0, Math.min(1, cq.s / cq.slab)) }; }
-        else hoists.push({ node: cq.node, s: cq.s });
-      });
-    }
+    var cars = carsCalled(path, phs && leg === ROUTED_TRANSFER_LEG ? phs : null, el - acc);
+    var slabCar = cars.car, hoists = cars.movers;
 
     return {
       pos: pos, vel: V.clone(basis.entrance.vel),
@@ -10529,7 +10549,7 @@
        * setApronDoors/setInnerGate/setLift/setBayGates. Interpolated within
        * the leg so a door is caught half open rather than popping. */
       gates: {
-        apron: mixGate(L.apron, LEGS[Math.max(0, leg - 1)].apron, u),
+        apron: mixGate(L.apron, LEGS[Math.max(0, leg - 1)].apron, u, orbital ? el - acc : null),
         /* On a route through a heavy bay the transfer leg starts at the L
          * stand and drives out through that bay's inner gate, so the gate
          * shuts behind her over the LAST part of the leg, not the first
@@ -10537,9 +10557,9 @@
          * closed on the hull before it reached them). */
         inner: (leg === ROUTED_TRANSFER_LEG && typeof path.entry === 'number')
           ? LEGS[leg - 1].inner + (L.inner - LEGS[leg - 1].inner) * Math.max(0, Math.min(1, (u - 0.65) / 0.35))
-          : mixGate(L.inner, LEGS[Math.max(0, leg - 1)].inner, u),
+          : mixGate(L.inner, LEGS[Math.max(0, leg - 1)].inner, u, orbital ? el - acc : null),
         lift: L.id === 'descend' ? u : L.lift,
-        bay: mixGate(L.bay, LEGS[Math.max(0, leg - 1)].bay, u),
+        bay: mixGate(L.bay, LEGS[Math.max(0, leg - 1)].bay, u, orbital ? el - acc : null),
         /* THE FAR BERTH'S INNER GATE (2026-11-03), 0 open and 1 sealed like
          * the rest: on a route through a heavy bay the hull goes on into its
          * own bay from INSIDE the station, through that bay's inner gate,
@@ -10559,10 +10579,12 @@
   }
 
   /* A gate moves at the START of the leg that wants it moved, so it is
-   * open by the time the hull needs the hole. */
-  function mixGate(want, prev, u) {
+   * open by the time the hull needs the hole. At a station (`s`, the seconds
+   * into the leg) it runs on the clock, because the leg is cut to fit it: in
+   * the middle of it, so that it is done in time whichever way she rides. */
+  function mixGate(want, prev, u, s) {
     if (want === prev) return want;
-    var k = Math.min(1, u / 0.35);
+    var k = Math.max(0, Math.min(1, typeof s === 'number' ? (s - (GATE_LEG_S - GATE_RUN_S) / 2) / GATE_RUN_S : u / 0.35));
     return prev + (want - prev) * k;
   }
 
@@ -11238,7 +11260,7 @@
    * across it is the end of the drive; at a berth with doors of its own it is
    * from the start. Null where there is no such place: a stand on the floor
    * inside a high door, which the rail has to lift her off. Measured from the
-   * berth at a medium ring: 38 s, against 48 to the open doors and 82 to the
+   * berth at a medium ring: 37 s, against 44 to the open doors and 77 to the
    * end of the rail. */
   function railFreeAt(port, berth, ship) {
     var free = railClearOfLift(port, berth);
@@ -13337,7 +13359,7 @@
     arrivalPath: arrivalPath, arrivalTotal: arrivalTotal,
     /* The transfer leg's phases, the hull along them and the car they send
      * for (2026-11-09) — for the tests that hold the car to its promise. */
-    routePhases: routePhases, ridePoint: ridePoint, moverAt: moverAt, CAR_EARLY: CAR_EARLY,
+    routePhases: routePhases, ridePoint: ridePoint, moverAt: moverAt, carsLeft: carsLeft, CAR_EARLY: CAR_EARLY,
     RIDE_SETTLE: RIDE_SETTLE,
     ARRIVAL_LEGS: ARRIVAL_LEGS,
     ARRIVAL_ENCLOSED_FROM: ARRIVAL_ENCLOSED_FROM,
