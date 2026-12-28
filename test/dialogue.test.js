@@ -244,7 +244,11 @@ pool.forEach(function (ph) {
     var c0 = G.ship.credits;
     D.choose(G, sys, port, hs, si);
     signedOne = { h: h, ok: G.ship.crew.length === 1 && G.ship.credits === c0 - fee && Crew.dailyWage(G.ship.crew[0]) < wage0,
-                  fee: fee, wage: Crew.dailyWage(G.ship.crew[0]) + ' < ' + wage0 };
+                  fee: fee, wage: Crew.dailyWage(G.ship.crew[0]) + ' < ' + wage0,
+                  /* When and where, read as the roll of the lost reads it
+                   * (2026-12-28, in place of a check in shippod.test.js that
+                   * read this file's source for how sign was called). */
+                  served: Crew.servedWords(G.ship.crew[0], (G.t || 0) + 5 * 86400), port: port.name };
   }
   delete h.forHire.wageMul; delete h.forHire.feeMul;
 });
@@ -259,6 +263,8 @@ check('anybody looking for a berth can be haggled with at once, and signed after
 }));
 check('some hands will take less from a stranger, and some will not', haggled > 0 && haggled < pool.length, haggled + ' of ' + pool.length);
 check('one haggled down signs on at the agreed fee and wage', !signedOne || signedOne.ok, signedOne ? signedOne.fee + ' cr, ' + signedOne.wage : 'nobody agreed this seed');
+check('and the ledger has the day and the port she signed at', !signedOne || signedOne.served === '5 days aboard, signed on at ' + signedOne.port,
+      signedOne ? signedOne.served : 'nobody agreed this seed');
 
 console.log('--- a warrant ---');
 G = freshGame(); global.Game = G;

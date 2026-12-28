@@ -120,6 +120,35 @@ console.log('--- the hall ---');
   check('and a different one next week',
         later.length !== a.length || later[0].name !== a[0].name);
 
+  /* PEOPLE A TENDER LANDED HERE (2026-12-28, shippod.js). The crew of a
+   * ship of yours that was lost, brought in from her pod, head this port's
+   * list: the people themselves, at the wage they had, on top of the
+   * hall's own number and not in place of any of it. The list is read off
+   * the running game, as the people you took are; with no game running
+   * (every check above) the hall is what it always was. */
+  var hadGame = global.Game;
+  var ada = Crew.make('Ada Vance', 'gunner', 4, 'landed|ada'); ada.wage = 77;
+  global.Game = { here: { id: 's0' }, ashore: [{ person: ada, port: port.id, star: 's0', t: 900 }] };
+  var withAda = Crew.forHire(port, 1000);
+  check('somebody a tender landed heads the list', withAda[0] === ada, withAda[0] && withAda[0].name);
+  check('at the wage she had', Crew.dailyWage(withAda[0]) === 77, Crew.dailyWage(withAda[0]));
+  check('and the hall\'s own people are all still there after her',
+        withAda.length === a.length + 1 && a.every(function (q, i) { return withAda[i + 1].name === q.name; }),
+        withAda.length + ' against ' + a.length);
+  var otherHall = sys.ports.filter(function (q) { return q.market && q !== port; })[0];
+  check('she is on no other port\'s list', !otherHall || Crew.forHire(otherHall, 1000).indexOf(ada) < 0);
+  global.Game.here = { id: 's1' };
+  check('nor on a port of the same id at another star', Crew.forHire(port, 1000).indexOf(ada) < 0);
+  global.Game.here = { id: 's0' };
+  var G0 = { t: 5000, ship: { crew: [] }, ashore: global.Game.ashore, handsTaken: {} };
+  Crew.sign(G0, ada, port.name);
+  check('signed again she is off it, and it is on her record when and where',
+        G0.ashore.length === 0 && G0.ship.crew[0] === ada && ada.signedT === 5000 && ada.signedAt === port.name);
+  check('a copy of her keeps both', Crew.carry(ada).signedT === 5000 && Crew.carry(ada).signedAt === port.name);
+  check('and they read back as service', Crew.servedWords(ada, 5000 + 3 * 86400) === '3 days aboard, signed on at ' + port.name &&
+        Crew.servedWords(Crew.make('Old Hand', 'pilot', 2), 0) === 'aboard since before the ledger was kept');
+  global.Game = hadGame;
+
   /* Sane people. */
   var n = 0, roles = {}, bad = 0, ratings = {};
   sys.ports.forEach(function (p) {

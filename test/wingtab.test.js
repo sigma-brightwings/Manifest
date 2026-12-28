@@ -537,5 +537,251 @@ var ev13 = { key: 'Enter', repeat: true, preventDefault: function () {} };
 check('a held Enter does not turn "will follow you" into a refusal', !!auk.follow && (global.Screens.fleetKey('enter', ev13), !T.said(/following you already/)));
 T.smallSeat();
 
+/* 14. THE REASON IS READ IN FULL (2026-12-28, Follow me stage 2). A ship
+ * on your wing that stands clear of a fight says why, and "standing clear:
+ * out-gunned by" with a long ship's name is past 40 characters, which is
+ * all the narrowest desk's column holds; both forms of the tab clipped
+ * that line. The state cannot be set by hand: WingFight.step takes off a
+ * fight that is not there before the tab is drawn. So the page is a real
+ * one: Kestrel flying on your wing in open space, a hostile ship with a
+ * long name held 15 km ahead (outside its gun's reach, so it never fires)
+ * and made the ship that last hit you, and its guns made to out-gun hers
+ * for the length of the section. */
+console.log('\n14. standing clear: the whole reason is on the tab');
+G.fleet = []; G.missions = []; G.fleetUI = null; G.formation = null;
+(G.sys.patrols || []).slice().forEach(function (q) { if (q.follower) G.sys.patrols.splice(G.sys.patrols.indexOf(q), 1); });
+G.sys._ships = null;
+var s14 = G.ship, o14 = Sim.circularOrbit(star, G.sys, G.t, 5 * global.Gen.AU, 0.1, 0);
+s14.pos = o14.pos; s14.vel = o14.vel;
+s14.arrival = null; s14.departed = null; s14.padHold = null; s14.landed = false; s14.landedOn = null; s14.docked = null; s14.crashed = false;
+G.market = null; G.keys = {}; G.aboard = null; G.walk = null; G.viewMode = 'cockpit'; G.warpIndex = 0; G.paused = false; G.menu = null;
+var kes14 = T.park('talon', 'Kestrel', undefined, home9);
+kes14.fit = { hardpoint0: 'phpulse' };
+kes14.follow = { t0: G.t, live: true };
+var big14 = { id: 'tab-big', kind: 'pirate', faction: 'outlaw', cls: 'pirate', name: 'Navy cutter Indomitable of Orysh',
+              className: 'Navy cutter', color: '#f55', size: 0.05, accel: 0.03, mode: 'attack', modeSince: 0, rail: { type: 'lifted' },
+              hostileToPlayer: true,
+              live: { pos: V.addScaled(s14.pos, s14.fwd, 15), vel: V.clone(s14.vel), fwd: V.clone(s14.fwd), up: V.clone(s14.up), right: V.clone(s14.right) } };
+big14.live.spec = big14; big14.live.kind = 'pirate'; big14.live.id = big14.id; big14.live.name = big14.name; big14.live.cls = 'pirate';
+big14.live.className = big14.className; big14.live.size = big14.size; big14.live.color = big14.color; big14.live.faction = 'outlaw';
+Combat.npcHull(big14);
+G.sys.patrols.push(big14); G.sys._ships = null;
+/* One frame, with the attacker put back 15 km ahead first and your hull
+ * mended after: this is not a test of dying. */
+var held14 = [[big14, 15]];
+function frame14() {
+  held14.forEach(function (h) {
+    if (h[0].live) { h[0].live.pos = V.addScaled(G.ship.pos, G.ship.fwd, h[1]); h[0].live.vel = V.clone(G.ship.vel); }
+  });
+  H.frame(16);
+  G.ship.hullHp = G.ship.hullMax;
+}
+var cv14 = global.document.getElementById('canvas'), dim14 = [cv14.width, cv14.height, global.innerWidth, global.innerHeight];
+function size14(w, h, iw, ih) {
+  cv14.width = w; cv14.height = h; global.innerWidth = iw === undefined ? w : iw; global.innerHeight = ih === undefined ? h : ih;
+  (H.listeners.resize || []).forEach(function (f) { f({}); });
+}
+var arm14 = Combat.npcArmament;
+Combat.npcArmament = function (sp, y, z) { var r = arm14(sp, y, z); if (sp === big14) r.dps = Combat.weaponDps(kes14) * 1.3; return r; };
+try {
+  G.hitBy = { id: big14.id, star: G.here.id, t: G.t };
+  frame14(); frame14();
+  var full = 'standing clear: out-gunned by the Navy cutter Indomitable of Orysh';
+  var drawn = function () { return H.texts.join(' ').replace(/\s+/g, ' '); };
+  var cut = function () { return H.texts.some(function (x) { return /standing clear.*…$/.test(x); }); };
+  size14(760, 640);
+  T.bigSeat(); T.fleetTab(); G.fleetSel = 0; frame14();
+  check('(the state is on the record this frame)', !!kes14.follow.fight && kes14.follow.fight.state === 'clear', JSON.stringify(kes14.follow.fight));
+  check('(and this is the big seat\'s tab)', !global.Screens.fleetAtHand() && H.texts.some(function (x) { return /^FORMATIONS/.test(x); }));
+  check('big seat: the whole reason is on the tab, not clipped', drawn().indexOf(full) >= 0, drawn().slice(0, 200));
+  check('big seat: nothing was cut with an ellipsis', !cut());
+  T.smallSeat(); T.fleetTab(); FD.pick(G, kes14.id); frame14();
+  check('(and this is the console)', global.Screens.fleetAtHand() && H.texts.some(function (x) { return /^YOUR SHIPS/.test(x); }));
+  check('at the console: the whole reason is on the tab, not clipped', drawn().indexOf(full) >= 0, drawn().slice(0, 200));
+  check('at the console: nothing was cut with an ellipsis', !cut(), H.texts.filter(function (x) { return /standing clear/.test(x); }).join(' / '));
+  check('at the console: it ran on to a second line of her row',
+        H.texts.some(function (x) { return x.length > 4 && x.length < full.length && full.slice(-x.length) === x && !/clear/.test(x); }),
+        H.texts.filter(function (x) { return /standing clear|Orysh/.test(x); }).join(' / '));
+  /* The HOLD row on the desk quotes what she is doing: that is wrapped too. */
+  var hold14 = FD.orders(G, kes14, G.t).filter(function (o) { return o.id === 'wing:hold'; })[0];
+  check('the desk\'s HOLD row quotes the reason', !!hold14 && hold14.detail.indexOf(full) === 0, hold14 && hold14.detail);
+  /* HOLDING FIRE IS THE LONGEST REASON THERE IS: the sentence about the
+   * law, with the ship's whole name in it. It is longer than the big
+   * seat's list is wide when the FORMATIONS frame stands beside it (86
+   * characters at 1280 px), so that form wraps as well. A cutter of the
+   * same name, lawful, held 22 km ahead (outside her own gun's 16), is
+   * made the ship that last hit you, and you have not fired on her. */
+  var law14 = G.sys.faction && G.sys.faction !== 'outlaw' ? G.sys.faction : 'mirven';
+  var cop14 = { id: 'tab-cop', kind: 'police', faction: law14, cls: 'police', name: 'Navy cutter Indomitable of Orysh',
+                className: 'Navy cutter', color: '#9cf', size: 0.05, accel: 0.03, mode: 'attack', modeSince: 0, rail: { type: 'lifted' },
+                hostileToPlayer: true,
+                live: { pos: V.addScaled(G.ship.pos, G.ship.fwd, 22), vel: V.clone(G.ship.vel), fwd: V.clone(G.ship.fwd), up: V.clone(G.ship.up), right: V.clone(G.ship.right) } };
+  cop14.live.spec = cop14; cop14.live.kind = 'police'; cop14.live.id = cop14.id; cop14.live.name = cop14.name; cop14.live.cls = 'police';
+  cop14.live.className = cop14.className; cop14.live.size = cop14.size; cop14.live.color = cop14.color; cop14.live.faction = law14;
+  Combat.npcHull(cop14);
+  G.sys.patrols.push(cop14); G.sys._ships = null; held14.push([cop14, 22]);
+  var full2 = 'holding fire: the Navy cutter Indomitable of Orysh is the law, and you have not fired on it';
+  var cut2 = function () { return H.texts.some(function (x) { return /holding fire.*…$/.test(x); }); };
+  /* 2026-12-28, after the review: naming the cutter as the ship that last
+   * hit you used to be enough to change her fight. A fight is kept now
+   * while its attacker is still at it (wingfight.js, "A FIGHT IS KEPT"),
+   * so the first cutter stands down before the second is hers. */
+  big14.hostileToPlayer = false; big14.mode = 'patrol';
+  G.hitBy = { id: cop14.id, star: G.here.id, t: G.t };
+  size14(1280, 720);
+  T.bigSeat(); T.fleetTab(); G.fleetSel = 0; frame14();
+  check('(she holds fire on the law you have not fired on)', !!kes14.follow.fight && kes14.follow.fight.state === 'holding', JSON.stringify(kes14.follow.fight));
+  check('big seat, frame beside the list: the whole of the longest reason is on the tab', drawn().indexOf(full2) >= 0,
+        H.texts.filter(function (x) { return /holding fire|fired on it/.test(x); }).join(' / '));
+  check('big seat: none of it cut with an ellipsis', !cut2());
+  check('big seat: it ran on to a second line of her row',
+        H.texts.some(function (x) { x = x.replace(/^\s+/, ''); return x.length > 4 && x.length < full2.length && full2.slice(-x.length) === x && !/holding/.test(x); }),
+        H.texts.filter(function (x) { return /holding fire|fired on it/.test(x); }).join(' / '));
+  size14(760, 640);
+  T.smallSeat(); T.fleetTab(); FD.pick(G, kes14.id); frame14();
+  check('at the console: the whole of the longest reason is on the tab', drawn().indexOf(full2) >= 0,
+        H.texts.filter(function (x) { return /holding fire|fired on it/.test(x); }).join(' / '));
+  check('at the console: none of it cut with an ellipsis', !cut2(), H.texts.filter(function (x) { return /holding fire/.test(x); }).join(' / '));
+  /* And the words go with the fight. */
+  /* (Until 2026-12-28 wiping the mark ended it. The attacker stands down
+   * now: the fight is kept while it is still hostile and in reach.) */
+  cop14.hostileToPlayer = false; cop14.mode = 'patrol';
+  G.hitBy = null; frame14();
+  check('(the fight over, the words go)', !kes14.follow.fight && drawn().indexOf('standing clear') < 0 && drawn().indexOf('holding fire') < 0);
+} finally {
+  Combat.npcArmament = arm14;
+  G.sys.patrols = G.sys.patrols.filter(function (q) { return held14.every(function (h) { return h[0] !== q; }); }); G.sys._ships = null;
+  G.hitBy = null;
+  size14(dim14[0], dim14[1], dim14[2], dim14[3]);
+  T.smallSeat();
+}
+
+/* ---- 15. the roll of the lost (2026-12-28, Follow me stage 2) -------------
+ * When a pod of yours is destroyed its people are names on a roll
+ * (shippod.js, G.lost), and the Fleet tab shows it in both forms: a
+ * heading and a line a person, wrapped and never clipped, then how many
+ * more. The ship that did it says so on its comms row, and a pod says who
+ * is aboard and when the tender is due. The roll is career data and no
+ * frame removes it, so it is written by hand here. Checked at 760x640,
+ * the narrowest desk, from both seats. You are flying 5 AU out with
+ * Kestrel on your wing, from the section above. */
+console.log('\n15. the roll of the lost, and the ship that did it');
+(function () {
+  var Pod = global.ShipPod, Sc = global.Screens;
+  var long40 = 'Bartholomew Aurelius Vandersloot-Okonkwo';
+  function entry(name, role, k) {
+    return { name: name, role: role, rating: 3, ship: 'Kestrel', t: G.t - k, star: G.here.id, where: 'Mirven', served: '212 days aboard, signed on at Orysh Highport',
+             signedAt: 'Orysh Highport', by: 'Black Wake', byId: 'squad-9-0', byKind: 'police' };
+  }
+  var three = [entry('Ada Lind', 'pilot', 3), entry(long40, 'engineer', 2), entry('Bo Marsh', 'gunner', 1)];
+  var joined = function () { return H.texts.join(' ').replace(/\s+/g, ' '); };
+  var lost0 = G.lost, pods0 = G.pods, wake = null, pod = null, rec = null;
+  check('(the long name is forty characters)', long40.length === 40);
+  try {
+    size14(760, 640);
+    [['big seat', function () { T.bigSeat(); T.fleetTab(); G.fleetSel = 0; }],
+     ['at the console', function () { T.smallSeat(); T.fleetTab(); FD.pick(G, kes14.id); }]].forEach(function (seat) {
+      var tag = seat[0] + ': ';
+      G.lost = three.slice(); seat[1](); frame14();
+      check(tag + '(it is that form of the tab)', Sc.fleetAtHand() === (seat[0] === 'at the console'));
+      check(tag + 'the roll of the lost is on the Fleet tab', H.texts.indexOf('THE LOST') >= 0);
+      check(tag + 'each name in full', G.lost.every(function (e) { return joined().indexOf(e.name) >= 0; }),
+            H.texts.filter(function (x) { return /Kestrel|Okonkwo|Lind|Marsh/.test(x) && !/KESTREL/.test(x); }).join(' / '));
+      check(tag + 'with her ship and who did it', joined().indexOf('Bo Marsh, gunner \u00b7 Kestrel \u00b7 Black Wake') >= 0 &&
+            joined().indexOf('Vandersloot-Okonkwo, engineer \u00b7 Kestrel \u00b7 Black Wake') >= 0);
+      check(tag + 'newest first', joined().indexOf('Bo Marsh') < joined().indexOf('Ada Lind') && joined().indexOf('THE LOST') < joined().indexOf('Bo Marsh'));
+      check(tag + 'none of it cut with an ellipsis', !H.texts.some(function (x) { return /(Kestrel|Wake|Okonkwo|Lind|Marsh|engineer).*\u2026$/.test(x) && !/KESTREL/.test(x); }));
+      check(tag + 'all three fit, so it does not say there are more', !H.texts.some(function (x) { return /^and \d+ more$/.test(x); }));
+      check(tag + 'her own row is still there, whole', H.texts.some(function (x) { return /^KESTREL/.test(x); }));
+      var many = [];
+      for (var k = 0; k < 30; k++) many.push(entry('Hand Number ' + (k + 1), 'deckhand', 30 - k));
+      G.lost = many; frame14();
+      var more = H.texts.filter(function (x) { return /^and \d+ more$/.test(x); });
+      var shown = many.filter(function (e) { return joined().indexOf(e.name + ',') >= 0; }).length;
+      check(tag + 'with a roll too long for the frame it says how many more', more.length === 1 && shown >= 1 && shown < 30 &&
+            +more[0].replace(/\D/g, '') === 30 - shown, shown + ' shown, "' + more[0] + '"');
+      check(tag + 'and those it shows are the newest', joined().indexOf('Hand Number 30,') >= 0 && joined().indexOf('Hand Number 1,') < 0);
+      check(tag + 'her own row is still there under a long roll', H.texts.some(function (x) { return /^KESTREL/.test(x); }));
+      G.lost = []; frame14();
+      check(tag + 'with nobody lost the heading is not drawn', H.texts.indexOf('THE LOST') < 0 && !H.texts.some(function (x) { return /^and \d+ more$/.test(x); }));
+    });
+    /* The comms rows. The ship that did it is in the sky again, 12 km
+     * ahead and not hostile, so nobody is fighting while the page is read. */
+    T.smallSeat();
+    G.lost = three.slice();
+    wake = { id: 'squad-9-0', kind: 'police', faction: 'outlaw', cls: 'police', name: 'Black Wake', className: 'Syndicate enforcer',
+             color: '#c86bff', size: 0.05, accel: 0.03, mode: 'patrol', modeSince: 0, rail: { type: 'lifted' },
+             live: { pos: V.addScaled(G.ship.pos, G.ship.fwd, 12), vel: V.clone(G.ship.vel), fwd: V.clone(G.ship.fwd), up: V.clone(G.ship.up), right: V.clone(G.ship.right) } };
+    wake.live.spec = wake; wake.live.kind = 'police'; wake.live.id = wake.id; wake.live.name = wake.name; wake.live.cls = 'police';
+    wake.live.className = wake.className; wake.live.size = wake.size; wake.live.color = wake.color; wake.live.faction = 'outlaw';
+    Combat.npcHull(wake);
+    G.sys.patrols.push(wake); G.sys._ships = null; held14.push([wake, 12]);
+    rec = T.park('talon', 'Gannet', [global.Crew.make('Pod Pilot', 'pilot', 3), global.Crew.make('Pod Gunner', 'gunner', 3)], home9);
+    rec.id += '|tab-pod'; rec.passengers = 3;
+    G.pods = [];
+    pod = Pod.cast(G, G.sys, rec, { pos: V.addScaled(G.ship.pos, G.ship.right, 1.5), vel: V.clone(G.ship.vel) }, null, G.t, { say: function () {} });
+    G.panel = 0; frame14(); H.key('F4'); frame14();
+    function open(test) {
+      var list = Sc.commsContacts(), at = -1;
+      list.forEach(function (c, k) { if (c.obj && c.obj.spec && test(c.obj.spec)) at = k; });
+      G.commsSel = at; frame14();
+      return at;
+    }
+    var atWake = open(function (sp) { return sp === wake; });
+    check('(the ship that did it is on the comms list)', atWake >= 0);
+    check('the F4 row of the ship that did it says so', joined().indexOf('killed Bo Marsh of the Kestrel') >= 0,
+          H.texts.filter(function (x) { return /killed|enforcer/.test(x); }).join(' / '));
+    check('and names the newest of them only', joined().indexOf('killed Ada Lind') < 0);
+    var atKes = open(function (sp) { return !!sp.follower; });
+    check('a ship on your wing is not said to have killed anybody', atKes >= 0 && !/killed /.test(joined()) && /on your wing/.test(joined()));
+    var atPod = open(function (sp) { return !!sp.pod; });
+    check('the F4 row of a pod says how many and when the tender is due', atPod >= 0 && /^5 aboard/.test(Pod.rowWords(G.pods[0], G.t)) &&
+          joined().indexOf(Pod.rowWords(G.pods[0], G.t).replace(/\s+/g, ' ')) >= 0, Pod.rowWords(G.pods[0], G.t));
+    G.lost = [];
+    open(function (sp) { return sp === wake; });
+    check('with nobody on the roll that ship\'s row says nothing of it', !/killed /.test(joined()));
+  } finally {
+    if (pod) Pod.remove(G, pod);
+    if (rec) Fleet.remove(G, rec.id);
+    G.sys.patrols = G.sys.patrols.filter(function (q) { return q !== wake; }); G.sys._ships = null;
+    G.lost = lost0; G.pods = pods0; G.panel = 0;
+    size14(dim14[0], dim14[1], dim14[2], dim14[3]);
+    T.smallSeat();
+  }
+})();
+
+/* ---- THE ROLL COSTS THE TAB WHAT IT SHOWS, NOT WHAT IT HOLDS ------------
+ * (2026-12-28, the review of the finished stage). Both forms of the tab
+ * asked for the whole roll, every line of it wrapped, on every frame they
+ * were drawn, only to learn whether there was one and keep it five lines
+ * of room; the roll is never capped. Measured by the review with 50,000
+ * on it: 44 ms a frame against 2. The tab now asks for the five lines it
+ * keeps room for and then for the lines it has room to draw. Counted
+ * here as wraps made, which is the work: one for each entry looked at. */
+console.log('\nthe roll of the lost costs the tab the lines it draws');
+(function () {
+  var Pod = global.ShipPod, lost0 = G.lost, rl = Pod.rollLines, wraps = 0, asked = [];
+  Pod.rollLines = function (g, cols, maxLines, wrap) {
+    asked.push(maxLines);
+    return rl.call(this, g, cols, maxLines, function (t, c) { wraps++; return wrap(t, c); });
+  };
+  try {
+    G.lost = [];
+    for (var i = 0; i < 20000; i++) G.lost.push({ name: 'Hand ' + i, role: 'pilot', ship: 'Kestrel', star: G.here.id, by: 'Black Wake', byId: 'q' + i, t: i });
+    T.bigSeat(); T.fleetTab(); wraps = 0; asked.length = 0; H.texts.length = 0; H.frame(16);
+    check('big seat: the roll is on the tab, newest first, with how many more', H.texts.indexOf('THE LOST') >= 0 &&
+          H.texts.some(function (x) { return /^Hand 19999, pilot/.test(x); }) && H.texts.some(function (x) { return /^and \d+ more$/.test(x); }));
+    check('big seat: a frame wraps no more entries than it has lines for', wraps > 0 && wraps < 200 && asked.every(function (n) { return n < 200; }),
+          wraps + ' wrapped of 20000, asked for ' + asked.join(' and ') + ' lines');
+    T.smallSeat(); T.fleetTab(); wraps = 0; asked.length = 0; H.texts.length = 0; H.frame(16);
+    check('(and this is the console)', global.Screens.fleetAtHand());
+    check('at the console: the roll is on the tab', H.texts.indexOf('THE LOST') >= 0 && H.texts.some(function (x) { return /^Hand 19999, pilot/.test(x); }));
+    check('at the console: a frame wraps no more entries than it has lines for', wraps > 0 && wraps < 200 && asked.every(function (n) { return n < 200; }),
+          wraps + ' wrapped of 20000, asked for ' + asked.join(' and ') + ' lines');
+  } finally {
+    Pod.rollLines = rl; G.lost = lost0; G.panel = 0; T.smallSeat();
+  }
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

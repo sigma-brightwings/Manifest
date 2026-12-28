@@ -280,6 +280,7 @@
     return { ok: true, at: placeWords(rec) };
   }
 
+  var FIGHT_WORDS = { fighting: 'fighting', clear: 'standing clear', holding: 'holding fire' };
   /* What the Fleet tab and her own report say of her, or null when this
    * module has nothing to say (an ordinary parked ship, or one on a port
    * order, a work order or a firm's book: those words are fleet.js's).
@@ -290,6 +291,21 @@
     var F = global.Fleet;
     if (rec.follow && rec.follow.live) {
       var f = BY_ID[formation(G).id];
+      /* A FIGHT COMES FIRST (2026-12-28, wingfight.js). What she is doing
+       * about the ship attacking you is on her record, so these words can
+       * be had with no system to look in (her report, the radio's rows),
+       * and the reason is always said with the state. It is asked before
+       * "falling behind" because a ship standing clear is out of her slot
+       * on purpose. She is still on your wing: `where` does not change. */
+      var fight = rec.follow.fight;
+      if (fight && FIGHT_WORDS[fight.state]) {
+        /* "fighting" was the one state printed with no reason, which was
+         * right while it had none. Since the review of 2026-12-28 it has
+         * one when every gun she carries is out of reach (wingfight.js
+         * judge), and then it is printed after the name like the others. */
+        var fw = FIGHT_WORDS[fight.state] + (fight.state === 'fighting' ? ' ' + fight.vs + (fight.why ? ': ' + fight.why : '') : ': ' + fight.why);
+        return { where: 'on your wing', doing: fw, say: fw };
+      }
       var spec = sys ? specOf(sys, rec) : null;
       if (spec && fallingBehind(G, spec)) {
         return { where: 'on your wing', doing: 'following: falling behind, ' + fmtKm(spec.slotErr || 0) + ' out of place',
@@ -318,6 +334,10 @@
    * or ranges ships sees her with no change of its own. `follower: true`
    * is what the few places that must treat her differently read: Sim
    * steers her to her slot and nothing else; your weapons pass her by.
+   * (In stage 1 every weapon passed her by. Since 2026-12-28 another
+   * ship's fire reaches her, she breaks off under 40 % of her hull, and
+   * at no hull she is lost: wingfight.js onHit and lost. Your own fire
+   * still does nothing to her.)
    *
    * She exists only while she is flying. Berthed or in orbit she is her
    * record and nothing is stepped for her; `rec.follow.live` says she was
@@ -327,8 +347,51 @@
    * HER THRUST IS HER OWN: her hull's kN over what she weighs loaded
    * (Fleet.massOf), the same figure her port orders are flown on, so a
    * Meridian is left behind by a Talon's full burn and catches up after.
-   * Stage 1 gives her hull points and thrust; her shield, guns and what
-   * her gunner can do come with the fighting (stage 2). */
+   * Stage 1 gave her hull points and thrust and said her shield and guns
+   * would come with the fighting. Since 2026-12-28 (stage 2) they have:
+   *
+   * HER SHIELD IS THE GENERATOR SHE HAS FITTED, and `armed` is whether
+   * her fit has a weapon in it (WingFight.weapons: guns, less mining
+   * lasers). Neither is asked of her class. Her `cls` is her hull's mesh,
+   * because that is what draws her, and combat's class tables are keyed
+   * by cls: left to them a Samaritan (mesh `tender`) with a gun fitted
+   * read as unarmed, a converted Wren likewise, and every hull flew the
+   * shield of whatever its mesh happened to be named after, or none if
+   * the table had no such row. So both shield fields are set here, as
+   * numbers, every time she is lifted, and Combat.npcShield's lazy fill
+   * from the class table (it runs only on an undefined shieldMax) never
+   * runs for her. Combat.isArmedNpc reads `armed` for a follower before
+   * it looks at any table.
+   *
+   * Her shield's charge goes home to the record with her hull points
+   * (`rec.shieldHp`, additive: a record without one has it full). It
+   * refills in the sky by the loop every NPC's does (Combat.update, on
+   * shieldIdleAt). NOTHING REFILLS IT WHILE SHE IS PARKED: stowed with
+   * her shield down she lifts with it down, however long she sat. That is
+   * left as it is and is the owner's to call.
+   *
+   * WingFight is reached through `global` and tested for at each use: a
+   * build without that module lifts her unarmed and she flies as she did
+   * in stage 1. */
+  function shieldCap(rec) {
+    var C = global.Combat;
+    if (!C || !C.fittedList || !rec) return 0;
+    var list = C.fittedList(rec);
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i].item;
+      if (it && it.kind === 'shield') return it.cap > 0 ? it.cap : 0;
+    }
+    return 0;
+  }
+  /* The charge she lifts with: the record's when it has one, held between
+   * nothing and what her generator holds (a generator sold while she was
+   * parked takes its charge with it), else full. */
+  function shieldOf(rec, cap) {
+    var hp = rec.shieldHp;
+    if (typeof hp !== 'number' || hp !== hp) return cap;
+    return Math.max(0, Math.min(cap, hp));
+  }
+
   function specOf(sys, rec) {
     var ps = (sys && sys.patrols) || [], id = 'wing|' + rec.id;
     for (var i = 0; i < ps.length; i++) if (ps[i].follower && ps[i].id === id) return ps[i];
@@ -340,6 +403,7 @@
     var hull = (C && C.HULLS && C.HULLS[rec.hullId]) || {};
     var you = G.ship || {};
     var fwd = st.fwd || you.fwd || { x: 1, y: 0, z: 0 }, up = st.up || you.up || { x: 0, y: 0, z: 1 };
+    var cap = shieldCap(rec);
     var spec = {
       id: 'wing|' + rec.id, kind: 'fleet', follower: true, owned: true, fleetId: rec.id,
       name: rec.name, reg: rec.reg || undefined,
@@ -353,6 +417,9 @@
       accel: (hull.thrustKN || 2000) / F.massOf(rec) / 1000,          // km/s²
       hullHp: rec.hullHp === undefined || rec.hullHp === null ? hull.hullMax : rec.hullHp,
       hullMax: hull.hullMax,
+      /* From her fit, never her mesh: see THE LIVE SHIP above. */
+      shieldMax: cap, shieldHp: shieldOf(rec, cap),
+      armed: !!global.WingFight && global.WingFight.weapons(rec).length > 0,
       rail: { type: 'lifted' }, mode: 'formation', modeSince: 0,
       slot: { off: [0, 0, 0], flip: false },
       live: { pos: V.clone(st.pos), vel: V.clone(st.vel), fwd: V.clone(fwd), up: V.clone(up),
@@ -481,12 +548,17 @@
   }
 
   /* BACK TO A RECORD. `where` is { port: id } for a berth or { body: id,
-   * why } for an orbit. Her hull points go home with her; a berth starts
-   * her rent clock there and then, so the time she flew is never billed. */
+   * why } for an orbit. Her hull points go home with her, and since
+   * 2026-12-28 her shield's charge with them; a berth starts her rent
+   * clock there and then, so the time she flew is never billed. */
   function stow(G, sys, rec, where) {
     var F = global.Fleet, spec = specOf(sys, rec);
-    if (spec) { if (spec.live) rec.hullHp = spec.hullHp; drop(sys, spec); }
-    if (rec.follow) delete rec.follow.live;
+    if (spec) { if (spec.live) { rec.hullHp = spec.hullHp; rec.shieldHp = spec.shieldHp; } drop(sys, spec); }
+    /* A ship that is a record again is in no fight (2026-12-28): the
+     * state on her record is true only of a ship flying beside you, and
+     * every berth, orbit, jump and loss of your own ship comes through
+     * here. */
+    if (rec.follow) { delete rec.follow.live; delete rec.follow.fight; }
     var p = where.port ? sys.byId[where.port] : null;
     if (p) {
       rec.port = p.id; rec.portName = p.name;
@@ -559,18 +631,57 @@
       if (rec.order || rec.work || rec.trade) continue;
       var place = idx++;
       var spec = specOf(sys, rec);
+      /* A SHIP MARKED DEAD IS NEVER FLOWN, AND NEVER LIFTED AGAIN
+       * (2026-12-28). The loss itself is wingfight.js lost, which takes
+       * her record out of the fleet before anything else can run, so a
+       * ship lost that way never reaches this line: `followers` reads the
+       * fleet, and there is no record left to lift. This is the second
+       * lock, for a spec marked dead by some path that is not `lost`
+       * (nothing does it today). Dropping her alone would not hold: her
+       * record still says she is on your wing (`follow.live`), and the
+       * branch below that lifts a loaded save would put her back beside
+       * you next frame. So the loss is finished properly, with whatever
+       * `lost` says added to the lines this returns; without that module
+       * she is taken out of the sky and off the order, and her record
+       * stays where it last was. Either way her place in the formation
+       * is given up this frame. */
+      if (spec && spec.dead) {
+        var WFd = global.WingFight;
+        if (WFd && WFd.lost) {
+          WFd.lost(sys, G, spec, spec.killedBy || null, t, { say: function (m) { lines.push(m); } });
+        } else { drop(sys, spec); delete rec.follow; }
+        idx--;
+        continue;
+      }
       /* Put to sleep under us (Sim.sleepAll): she is not in the sky. */
       if (spec && !spec.live) { drop(sys, spec); spec = null; }
       if (spec) {
         rec.hullHp = spec.hullHp;
+        rec.shieldHp = spec.shieldHp;
         spec.slot.off = slotOff(f.id, place, keep);
         /* She flies formation and nothing else, whatever some other
          * module has decided for a ship in sys.patrols. */
         spec.mode = 'formation'; spec.target = null; spec.threat = null; spec.defendTarget = null;
+        /* THE FIGHT (2026-12-28, wingfight.js). Asked once a frame, here,
+         * after she has been put back in formation with no target: she
+         * stays a ship in formation whatever the answer, and standing
+         * clear is the same law given another place to hold. The state
+         * goes on her record and any line it has to say is said. Without
+         * the module there is no fight, and one a save brought in is
+         * taken off so the tab cannot go on saying it. */
+        var WF = global.WingFight, clear = false;
+        if (WF && WF.step) {
+          var fs2 = WF.step(G, sys, rec, spec, t);
+          if (fs2.off) { spec.slot.off = fs2.off; clear = true; }
+          if (fs2.line) lines.push(fs2.line);
+        } else if (rec.follow.fight) delete rec.follow.fight;
         /* Out of the cruise bubble she has your velocity, not its last. */
         if (spec.carryOff) { spec.live.vel = V.clone(ship.vel); delete spec.carryOff; delete spec.behindSince; spec.slotErr = 0; }
-        /* Past her limit: note when, for fallingBehind. */
-        if ((spec.slotErr || 0) > behindLimitKm(spec)) { if (spec.behindSince === undefined) spec.behindSince = t; }
+        /* Past her limit: note when, for fallingBehind. Never while she
+         * stands clear: a ship out of her formation slot on purpose is
+         * not "falling behind", and Sim's slotErr that frame is measured
+         * to wherever she was last told to stand. */
+        if (!clear && (spec.slotErr || 0) > behindLimitKm(spec)) { if (spec.behindSince === undefined) spec.behindSince = t; }
         else delete spec.behindSince;
         if (ship.docked) {
           var p = sys.byId[ship.docked];
@@ -624,6 +735,13 @@
       var spec = ps[i];
       if (!spec.follower || !spec.live) continue;
       var L = spec.live;
+      /* IN CRUISE THERE IS NO FIGHT (2026-12-28). The cruise frame returns
+       * before Wing.sync is reached (main.js), so nothing else would take
+       * the state off her record, and the tab would read "fighting" for
+       * the length of a crossing. Out of cruise, WingFight.step takes the
+       * fight up again if there still is one. */
+      var cr = global.Fleet && global.Fleet.byId ? global.Fleet.byId(G, spec.fleetId) : null;
+      if (cr && cr.follow && cr.follow.fight) delete cr.follow.fight;
       if (!spec.carryOff) {
         var d = V.sub(L.pos, ship.pos);
         spec.carryOff = [V.dot(d, ship.right), V.dot(d, ship.up), V.dot(d, ship.fwd)];
@@ -699,6 +817,13 @@
     var S = global.Sim, V = global.V, list = followersHere(G);
     for (var i = 0; i < list.length; i++) {
       var rec = list[i], spec = specOf(sys, rec);
+      /* Never a ship that is gone (2026-12-28). wingfight.js lost has
+       * taken her record out of the fleet before this could be asked, so
+       * `dead` here is the second lock, for a spec marked dead by some
+       * other path: your pod is not handed to a hull that no longer
+       * exists. Such a ship is passed over, not treated as one waiting
+       * in orbit. */
+      if (spec && spec.dead) continue;
       if (spec && spec.live) return { rec: rec, flying: true, pos: V.clone(spec.live.pos), vel: V.clone(spec.live.vel) };
       if (!rec.orbit || !G.ship) continue;
       var ps = parkedState(rec, sys, t, G.ship.pos);
@@ -726,7 +851,7 @@
     formation: formation, setFormation: setFormation, slotOff: slotOff,
     orbitOf: orbitOf, homeBody: homeBody, orbitRadiusKm: orbitRadiusKm, parkedState: parkedState,
     canFollow: canFollow, follow: follow, hold: hold, words: words,
-    specOf: specOf, specFor: specFor, outOfPlaceKm: outOfPlaceKm, nearestBody: nearestBody,
+    specOf: specOf, specFor: specFor, shieldCap: shieldCap, outOfPlaceKm: outOfPlaceKm, nearestBody: nearestBody,
     stow: stow, sync: sync, carry: carry, onJump: onJump, onLost: onLost, rescuer: rescuer,
     BEHIND_KM: BEHIND_KM, BEHIND_S: BEHIND_S, fallingBehind: fallingBehind,
     followersHere: followersHere

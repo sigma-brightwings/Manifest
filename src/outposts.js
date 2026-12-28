@@ -370,7 +370,13 @@
       var go = sh.crew.filter(function (p) { return p && p.out === 'outpost' && mine[p.outpost]; });
       sh.crew = sh.crew.filter(function (p) { return go.indexOf(p) < 0; });
       go.forEach(function (p) {
-        if (!(G.ship.crew || []).some(function (q) { return q.id === p.id; })) (G.ship.crew = (G.ship.crew || []).slice()).push(p);
+        if ((G.ship.crew || []).some(function (q) { return q.id === p.id; })) return;
+        /* Moved, not signed (crew.js join with `keep`, 2026-12-28): she is
+         * the same hand on another of your ships' books and keeps the day
+         * she joined. */
+        var Cw = global.Crew;
+        if (Cw && Cw.join) Cw.join(G, G.ship, p, null, { keep: true });
+        else (G.ship.crew = (G.ship.crew || []).slice()).push(p);
       });
     });
   }
