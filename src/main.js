@@ -21072,7 +21072,11 @@
     var chaseHp = (!G.walk && !G.aboard) ? hangarChase() : null;
     if ((G.walk && !G.walk.ship && G.walk.plan) || chaseHp) {
       var plan = chaseHp || G.walk.plan;
-      if (plan.fab) return null;             // nobody up there yet
+      /* The fab's own hands, up in the hub (fabfloor.js staffScene). */
+      if (plan.fab) {
+        if (!npcScene || npcScene.plan !== plan) npcScene = global.FabFloor.staffScene(plan, { seed: G.seed || '' });
+        return npcScene;
+      }
       /* Under a rock: your own people, and nobody else (Npc.habitatScene). */
       if (plan.habitat) {
         var hop = habitatOutpost(plan.portId), down = hop ? global.Outposts.teamAboardBooks(G, hop) : [], dkey = 'h' + down.map(function (p) { return p.id; }).join(',');
@@ -21765,6 +21769,9 @@
   function queueSelf(cam) {
     var NG = global.NpcGL;
     if (!NG || !glLive() || !G.walk || !G.ship) return;
+    /* Afloat, your body hangs under your eyes: not drawn where something
+     * is closer under you than your boots would be. */
+    if (G.walk.plan.float && !global.FabFloor.free(G.walk.plan, G.walk.x, G.walk.y - 1.35, G.walk.z)) return;
     var f = selfFig();
     if (!f) return;
     var s = G.walk.ship ? cockpitShip() : stationFrameFor(G.walk.plan);
@@ -21969,10 +21976,34 @@
     drawWalkLabels(ctx, cam, p, room, w, h, F, 2.4 + (G.walk.dy || 0));
     drawWalkOverlay(ctx, w, h, room);
   }
+  /* What the fab's console and boards show, all of it the port's own: how
+   * full its shelves are of what it makes and what it eats, and where the
+   * goods car is on the clock the shaft's own car runs to. */
+  function fabStatus(p) {
+    var port = G.sys && G.sys.byId ? G.sys.byId[p.portId] : null, m = port && port.market;
+    if (!m || !m.rows) return null;
+    var L = Render.libPort ? Render.libPort(Render.portModelFor(port)) : null, car = L && L.movers ? L.movers.filter(function (v) { return v.freight; })[0] : null;
+    var run = car ? Math.max(Math.abs(car.range[0]), Math.abs(car.range[1])) * (port.radius || 1) : global.FabFloor.runKm(port.radius || 1);
+    var down = Render.freightAt ? Render.freightAt(run, G.t) : 0;
+    function fill(id) { var r = m.rows[id]; return r && r.cap > 0 ? Eco.stock(port, id, G.t) / r.cap : 0; }
+    return {
+      rows: [{ name: 'CHIPS', fill: fill('chips') }, { name: 'METALS', fill: fill('rare') }, { name: 'CHEMICALS', fill: fill('chemicals') }, { name: 'WATER', fill: fill('water') }],
+      made: m.rows.chips ? m.rows.chips.prod : 0, down: down, run: run * 1000,
+      car: down < 1e-6 ? 'HERE' : 'v ' + Math.round(run * 1000 * down / 50) * 50 + ' M'
+    };
+  }
+  function fabConsole() {
+    var p = G.walk.plan, st = fabStatus(p), port = G.sys.byId[p.portId];
+    if (!st) return;
+    function pc(i) { return Math.round(st.rows[i].fill * 100) + '%'; }
+    say(port.name + ' makes ' + st.made.toFixed(1) + ' t of chips a day.  Chips in store ' + pc(0) + '  ·  rare metals ' + pc(1) + '  ·  chemicals ' + pc(2) + '  ·  water ' + pc(3), 8);
+  }
   /* The fab floor (fabfloor.js). `world`: the dock outside the lift head's
    * window has been drawn behind this, from the same eye. */
   function drawFabWalk(ctx, cam, w, h, p, F, world) {
-    var FF = global.FabFloor, M = Render.M, live = FF.liveMesh(p);
+    var FF = global.FabFloor, M = Render.M, st = fabStatus(p);
+    var nowS = performance.now() / 1000, parts = FF.partsFor(p, st, G.t, Math.min(0.1, Math.max(0, nowS - (p._drawn || nowS))));
+    p._drawn = nowS;
     /* She is part of the view if she is in the heavy berth. */
     if (world && G.ship.docked === p.portId) {
       Render.setIndoors(true);
@@ -21980,7 +22011,7 @@
       Render.setIndoors(false);
     }
     walkSurface(true);
-    global.GLWorld.queueCockpit(cam, F, world ? FF.panesFor(p) : null, FF.meshFor(p), live ? [{ mesh: live }] : [], M);
+    global.GLWorld.queueCockpit(cam, F, world ? FF.panesFor(p) : null, FF.meshFor(p), parts, M);
     walkSurface(false);
     queueNpcs(cam);
     queueSelf(cam);
@@ -22248,6 +22279,7 @@
     /* A microchip fab's, up to the fabs and back down (startFabLift). */
     if (it.kind === 'fablift') { if (!held) startFabLift(!w.plan.float); return; }
     if (it.kind === 'fablock') { if (!held) fabLock(); return; }
+    if (it.kind === 'fabconsole') { if (!held) fabConsole(); return; }
     /* Somebody else's (2026-10-28): up her hatch and into her airlock. */
     if (it.kind === 'other') { boardAtBerth(it); return; }
     if (it.kind === 'fleet') {

@@ -106,6 +106,37 @@ function to(x, y, z) {
 var legs = [[0, 1.6, 4.5], [0, 1.4, 8], [0, 1.3, 12], [0, 1.3, 17], [0.6, 2.6, 21], [0, 2.5, 42], [0, 6.5, 42], [0, 9, 36.5], [0, 9, 28]];
 ok(legs.every(function (l) { return to(l[0], l[1], l[2]); }) && FF.cellAt(P, w.x, w.y, w.z).id === 'stores', 'from the car to the exposing room and back through a service way on the keys alone, in ' + Math.round(secs0) + ' s');
 
+/* ---- who and what moves in it ---------------------------------------------------- */
+['s', 'm', 'l'].forEach(function (size) {
+  var P = FF.layout('port-' + size, { size: size }), D = P.ways.filter(function (d) { return d.slide; }), bad = [], n = 0;
+  D.forEach(function (d) { d.open = 1; d.shut = false; });
+  ok(P.posts.length === P.cells.filter(function (c) { return !/^fab(lift|head|lock|shower|trunk|pass)$/.test(c.kind); }).length, size + ': somebody can work in every workroom');
+  P.posts.forEach(function (a) { P.posts.forEach(function (b) {
+    if (a === b) return;
+    var path = FF.staffPath(P, a, b);
+    n++;
+    if (!path) { bad.push(a.cell + ' to ' + b.cell + ': no way'); return; }
+    for (var i = 0; i + 1 < path.length; i++) for (var k = 0; k <= 20; k++) {
+      var u = k / 20, q = ['x', 'y', 'z'].map(function (c) { return path[i][c] + (path[i + 1][c] - path[i][c]) * u; });
+      if (!FF.free(P, q[0], q[1], q[2])) { bad.push(a.cell + ' to ' + b.cell + ' at ' + q.map(function (v) { return v.toFixed(1); }).join()); return; }
+    }
+  }); });
+  ok(!bad.length, size + ': all ' + n + ' ways between two posts are clear the whole way (' + bad.length + ' not: ' + bad.slice(0, 3).join('; ') + ')');
+  var sc = FF.staffScene(P, { seed: 'kawartha' }), moved = {}, lost = 0;
+  D.forEach(function (d) { d.open = 0; d.shut = true; });
+  for (var t = 0; t < 1800; t += 0.1) {
+    var hold = W.Npc.update(sc, 0.1, { now: t });
+    FF.updateDoors(P, null, 0.1, hold, false);
+    sc.people.forEach(function (p) {
+      var at = FF.cellAt(P, p.x + Math.sin(p.yaw) * Math.sin(p.tilt) * 0.95, p.y + Math.cos(p.tilt) * 0.95, p.z + Math.cos(p.yaw) * Math.sin(p.tilt) * 0.95);
+      if (!at) lost++; else (moved[p.id] = moved[p.id] || {})[at.id] = 1;
+    });
+  }
+  ok(!lost && sc.people.every(function (p) { return Object.keys(moved[p.id]).length > 3; }), size + ': in half an hour all ' + sc.people.length + ' of the people get about, and none leaves the rooms (' + lost + ')');
+});
+var pods = FF.podsAt(P, 1000), pods2 = FF.podsAt(P, 1000);
+ok(pods.join() === pods2.join() && pods.length > 3 && pods.every(function (z) { return z >= 18 && z <= P.end; }), 'the wafers\' pods are where the clock says, along the trunk');
+
 /* ---- the ride ------------------------------------------------------------------- */
 ok(FF.rideAt(0) === 0 && FF.rideAt(FF.RIDE_S) === 1, 'the ride runs from the berths to the hub');
 var km = [1.3, 6.7].map(FF.runKm), secs = km.map(FF.realSeconds);
@@ -157,6 +188,15 @@ if (port) {
   ok(up.plan.car.open === 1 && !up.plan.car.shut, 'its door opens');
   for (i = 0; i < 60; i++) { G.keys = { w: true }; H.frame(50); }
   ok(W.Walk.roomOf(up).id === 'head', 'and the walking keys float you out of it');
+  /* The control room's console reads the port's own shelves. */
+  var con = up.plan.items.filter(function (i) { return i.kind === 'fabconsole'; })[0];
+  up.x = con.x + 1.2; up.y = 1.8; up.z = con.z; up.vx = up.vy = up.vz = 0; up.yaw = -Math.PI / 2; up.pitch = -0.2;
+  H.frame(16);
+  ok(up.near && up.near.kind === 'fabconsole', 'the control room\'s console can be used');
+  H.key('e'); H.texts = []; H.frame(16);
+  var pct = Math.round(W.Economy.stock(port, 'chips', G.t) / port.market.rows.chips.cap * 100);
+  ok(H.texts.some(function (s) { return s.indexOf('Chips in store ' + pct + '%') >= 0; }), 'and says what is on the shelves (chips ' + pct + '%)');
+  ok(W.Npc.lastScene && W.Npc.lastScene.fab && W.Npc.lastScene.people.length > 2, 'there are people at work up here');
   /* E on the car's panel goes down again, to where you came from. */
   up.x = 5.6; up.y = 1.6; up.z = 4.5; up.vx = up.vy = up.vz = 0; up.yaw = Math.PI / 2; up.pitch = 0;
   H.frame(16);

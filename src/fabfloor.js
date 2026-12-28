@@ -147,14 +147,18 @@
     /* Glass between two rooms, and glass onto where only machines go. */
     var views = [
       { rooms: ['trunk', 'control'], axis: 'x', at: -2.5, rect: [1.6, 3.5, 21, 24.6] },
-      { rooms: ['trunk'], axis: 'z', at: end, rect: [-1.3, 1.3, 1.4, 3.6] }
+      { rooms: ['trunk'], axis: 'z', at: end, rect: [-1.3, 1.3, 1.4, 3.6] },
+      { rooms: ['pack'], axis: 'y', at: -8, rect: [-1.2, 1.2, 24.8, 27.2], goods: true }
     ];
     item('fablift', lift, 6.7, 1.5, 4.5, '\u25BC  Crew lift  \u00b7  down to the berths', { aim: true });
+    var ctl = null;
+    cells.forEach(function (c) { if (c.kind === 'fabcontrol') ctl = c; });
+    item('fabconsole', ctl, ctl.x0 + 5.1, 1.4, ctl.z0 + 4.05, 'The fab\u2019s console', { labelY: 2.1 });
     item('fablock', lock, -8.7, 1.5, 4.5, '\u25BC  The heavy berth');
 
     var plan = {
       portId: portId, fab: true, float: true, livery: opts.livery || 'civ', size: opts.size || 'm',
-      cells: cells, ways: ways, views: views, items: items, solids: {},
+      cells: cells, ways: ways, views: views, items: items, solids: {}, posts: [], n: n, end: end,
       /* A line down the trunk to haul yourself along. Without it the middle
        * of the longest way in the place is out of reach of every wall, and
        * the middle is where everybody goes. Not in anybody's way: you can
@@ -556,7 +560,11 @@
         }
       }
       /* The wafers' own line, along the head of it (the pods on it move:
-       * liveQuads), and the services in the floor. */
+       * partsFor) and out through a port at each end; and the services in
+       * the floor. Nobody is carried along with a pod, so nobody can be in
+       * front of one. */
+      solid(1.2, 3.85, 18, 2.05, 5, E);
+      [[18.02, 18.1], [E - 0.1, E - 0.02]].forEach(function (q) { K.box(1.2, 3.8, q[0], 2.05, 4.6, q[1], '#0e1013'); });
       K.box(1.35, 4.45, 18, 1.5, 4.55, E, '#5b6068', { mat: 'pipe' }); K.box(1.75, 4.45, 18, 1.9, 4.55, E, '#5b6068', { mat: 'pipe' });
       K.box(-1.9, 0.08, 18, -1.6, 0.2, E, '#3f454c', { mat: 'pipe' }); K.box(-1.5, 0.08, 18, -1.35, 0.18, E, '#8a2a2a', { mat: 'pipe' });
       K.box(-1.25, 0.08, 18, -1.0, 0.2, E, '#3f454c', { mat: 'pipe' });
@@ -611,11 +619,17 @@
         }
       });
       /* The goods lift's hatch, in the floor: the load goes down to the
-       * cargo hall by the berths from here. */
-      K.box(-1.5, y + 0.02, z0 + 4.5, 1.5, y + 0.05, z0 + 7.5, '#1b1e20', { mat: 'paint' });
+       * cargo hall by the berths from here, in the same car a ship sees in
+       * the shaft and on the same clock (freight, below). Barred, so nobody
+       * goes with it; under the bars, the top of its shaft. */
+      var g0 = z0 + 4.8, g1 = z0 + 7.2, dn = y - PIT, w = '#2a2e34';
+      K.quad([[-1.2, dn, g0], [1.2, dn, g0], [1.2, dn, g1], [-1.2, dn, g1]], '#0a0c0e');
+      K.quad([[-1.2, dn, g0], [1.2, dn, g0], [1.2, y, g0], [-1.2, y, g0]], w); K.quad([[-1.2, dn, g1], [1.2, dn, g1], [1.2, y, g1], [-1.2, y, g1]], w);
+      K.quad([[-1.2, dn, g0], [-1.2, dn, g1], [-1.2, y, g1], [-1.2, y, g0]], hx(w, 1.2)); K.quad([[1.2, dn, g0], [1.2, dn, g1], [1.2, y, g1], [1.2, y, g0]], hx(w, 1.2));
+      for (var q2 = 1; q2 < 5; q2++) [-1.19, 1.13].forEach(function (x) { K.box(x, y - q2 * 2.5, z0 + 5.6, x + 0.06, y - q2 * 2.5 + 0.12, z0 + 6.4, AMBER, { lit: true }); });
+      for (q2 = -4; q2 <= 4; q2++) K.box(q2 * 0.27 - 0.02, y + 0.05, g0, q2 * 0.27 + 0.02, y + 0.09, g1, RAIL, { mat: 'pipe' });
       for (var n = 0; n < 10; n++) [4.2, 7.5].forEach(function (d) { K.box(-1.5 + n * 0.3, y + 0.02, z0 + d, -1.2 + n * 0.3, y + 0.06, z0 + d + 0.3, n % 2 ? '#1b1e20' : RAIL); });
-      K.box(-0.03, y + 0.05, z0 + 4.5, 0.03, y + 0.07, z0 + 7.5, RED, { lit: true });
-      K.text(function (u, v, d) { return [u, y + 0.05 + d, z0 + 6 - v]; }, 'v GOODS', 0, 0.5, 0.42, AMBER);
+      K.text(function (u, v, d) { return [u, v, r.z1 - d]; }, 'v GOODS', 0, y + 5.4, 0.42, AMBER);
     },
     fabexpose: function (r, K, solid) {
       var y = r.y0;
@@ -694,8 +708,8 @@
       solid(x0 + 4.6, y, z0 + 1.2, x0 + 5.6, y + 1.1, z0 + 6.9);
       for (i = 0; i < 4; i++) K.box(x0 + 0.1, y + 0.1, z0 + 1 + i * 2.6, x0 + 0.9, y + 2.3, z0 + 3 + i * 2.6, '#23282e', { mat: 'paint' });
       solid(x0, y, z0 + 1, x0 + 0.9, y + 2.3, z0 + 10.8);
-      /* The board: how each process is running (its bars: liveQuads). */
-      K.box(x0 + 3, y + 2.6, r.z1 - 0.12, r.x1 - 1.6, y + 4.4, r.z1 - 0.05, '#0b2a33', { lit: true });
+      /* The board: how each process is running (its bars: boardMesh). */
+      K.box(r.x1 - 5.95, y + 2.45, z0 + 0.05, r.x1 - 1.6, y + 4.35, z0 + 0.12, '#0b2a33', { lit: true });
     },
     fabchill: function (r, K, solid) {
       var y = r.y0;
@@ -727,6 +741,16 @@
       for (var z = r.z0 + 0.5; z < r.z1; z += 1) K.box(r.x0, r.y0, z, r.x0 + 0.08, r.y1, z + 0.08, '#6e3b24');
       K.rail('z', r.x1 - 0.1, r.y0 + 0.25, r.z0 + 0.2, r.z1 - 0.2);
     }
+  };
+  /* From the hatch's wall (or the middle, over and under the trunk), from
+   * z0, which way they face, what they are doing, and what they are. */
+  var W90 = Math.PI / 2;
+  var POST = {
+    fabgown: [2.6, 3.2, W90, 'work', 'Gowning hand'], fabcontrol: [2.8, 2.2, W90, 'work', 'Fab controller'],
+    fabstores: [1.9, 6, W90, 'work', 'Storekeeper'], fabpack: [1.8, 3.4, W90, 'work', 'Packer'], fabtest: [3.4, 4.4, W90, 'stand', 'Test hand'],
+    fabexpose: [0.6, 2.7, W90, 'work', 'Mask hand'], fabcrystal: [0.7, 2.4, W90, 'stand', 'Crystal grower'], fabetch: [2.7, 3.2, W90, 'work', 'Etch hand'],
+    fabfilm: [2.7, 2.2, W90, 'stand', 'Furnace hand'], fabslice: [4.2, 2.5, W90, 'work', 'Polisher'], fabchill: [0, 4, W90, 'stand', 'Plant hand'],
+    fablab: [1.1, 4.4, W90, 'work', 'Lab hand'], fabrest: [2.6, 6, W90, 'stand', 'Off shift']
   };
   function bench(r, K, solid) {
     var y = r.y0;
@@ -767,6 +791,11 @@
       if (FIT[r.kind]) FIT[r.kind](r, K, function (x0, y0, z0, x1, y1, z1) {
         plan.solids[r.id].push({ x0: x0, y0: y0, z0: z0, x1: x1, y1: y1, z1: z1 });
       }, plan);
+      /* Where somebody works in it, by its middle: the aisle, clear of the
+       * way in, facing the machine. */
+      var P = POST[r.kind], out = r.x0 > 0 ? 1 : -1;
+      if (P) plan.posts.push({ cell: r.id, x: r.y0 === 0 && r.id !== 'gown' ? (out > 0 ? r.x0 : r.x1) + out * P[0] : P[0], y: r.y0, z: r.z0 + P[1],
+                               yaw: (r.y0 === 0 && r.id !== 'gown' ? out : 1) * P[2], act: P[3] || 'work', job: P[4] });
     });
     /* For the people who walk it: what stands on their floor, as walk.js
      * keeps furniture. */
@@ -824,6 +853,185 @@
     if (!plan._live) plan._live = global.Walk.quadsToMesh(liveQuads(plan));
     return plan._live.f.length ? plan._live : null;
   }
+  /* ---- WHAT MOVES -------------------------------------------------------------
+   * The wafers go about the fab in pods on the line along the trunk's head.
+   * One small mesh, drawn wherever each is: the time says where, so they
+   * are in the same place after a load as before it. */
+  var POD_V = 0.8, POD_GAP = 9, PIT = 12;
+  function podsAt(plan, t) {
+    var L = plan.end - 18, k = Math.max(1, Math.floor(L / POD_GAP)), gap = L / k, out = [], u = (t * POD_V) % gap;
+    if (u < 0) u += gap;
+    for (var i = 0; i < k; i++) out.push(18 + u + i * gap);
+    return out;
+  }
+  function podMesh(plan) {
+    if (plan._pod) return plan._pod;
+    var q = [], K = Kit(q);
+    K.box(1.28, 3.92, -0.38, 1.97, 4.42, 0.38, '#c87018', { mat: 'paint' });
+    K.box(1.36, 4.02, -0.4, 1.89, 4.32, 0.4, AMBER, { lit: true });
+    K.box(1.4, 4.42, -0.1, 1.85, 4.5, 0.1, '#5b6068');
+    return (plan._pod = global.Walk.quadsToMesh(q));
+  }
+  /* THE GOODS CAR, as it is under the bars of the packing room's floor.
+   * `freight` is how far down its run it is, 0 to 1, and how long that run
+   * is in metres: main.js reads both off the station's own model and clock,
+   * so when it is here it is not in the shaft, and the other way about. */
+  function carMesh(plan) {
+    if (plan._car) return plan._car;
+    var q = [], K = Kit(q);
+    K.box(-1.15, -2.9, 24.85, 1.15, -2.7, 27.15, '#8b7440', { mat: 'paint' });
+    [[-0.95, 25.05], [0.1, 25.05], [-0.95, 26.1], [0.1, 26.1]].forEach(function (c, i) {
+      if (i === 2) return;
+      K.box(c[0], -2.7, c[1], c[0] + 0.85, -1.7, c[1] + 0.85, i % 2 ? '#24282d' : '#3a3f46', { mat: 'paint' });
+      K.box(c[0] + 0.1, -1.7, c[1] + 0.3, c[0] + 0.75, -1.67, c[1] + 0.5, AMBER, { lit: true });
+    });
+    return (plan._car = global.Walk.quadsToMesh(q));
+  }
+  function goodsLeaves(plan, open, K) {
+    var vis = 1.2 * (1 - open);
+    if (vis < 0.01) return;
+    K.box(-1.2, -8.14, 24.8, -1.2 + vis, -8.05, 27.2, '#3a4048', { mat: 'paint' }); K.box(1.2 - vis, -8.14, 24.8, 1.2, -8.05, 27.2, '#3a4048', { mat: 'paint' });
+    K.box(-1.24 + vis, -8.05, 24.8, -1.2 + vis, -8.03, 27.2, RED, { lit: true }); K.box(1.2 - vis, -8.05, 24.8, 1.24 - vis, -8.03, 27.2, RED, { lit: true });
+  }
+  /* A bar each for what the fab makes and what it eats, on the control
+   * room's board, and where the goods car is, by its hatch. `st` is
+   * main.js's fabStatus: rows of { name, fill }, and the car's height. */
+  function boardMesh(plan, st) {
+    var key = st.rows.map(function (r) { return r.name + Math.round(r.fill * 50); }).join() + '|' + st.car;
+    if (plan._board && plan._boardKey === key) return plan._board;
+    var q = [], K = Kit(q), c = plan.byId.control, P = facingWall(c, 'z0'), x0 = c.x1 - 1.75;
+    st.rows.forEach(function (r, i) {
+      var y = 3.9 - i * 0.42, x = x0 - 1.75, L = 2.3 * Math.max(0, Math.min(1, r.fill)), z = c.z0 + 0.13;
+      K.text(function (u, v, d) { return P(u, v, d + 0.12); }, r.name, 0.85 - x0, y, 0.18, '#c4f0ff');
+      K.box(x - 2.3, y - 0.02, z, x, y + 0.2, z + 0.02, '#123b45', { lit: true });
+      if (L > 0.02) K.box(x - L, y - 0.02, z + 0.02, x, y + 0.2, z + 0.04, r.fill < 0.2 ? RED : r.fill < 0.35 ? AMBER : '#4dff7a', { lit: true });
+    });
+    K.text(function (u, v, d) { return [u, v, plan.byId.pack.z1 - d]; }, st.car, 0, -3.3, 0.3, st.car === 'HERE' ? '#4dff7a' : AMBER);
+    plan._boardKey = key;
+    return (plan._board = global.Walk.quadsToMesh(q));
+  }
+  /* Everything that moves, as main.js hands it to the card. */
+  function partsFor(plan, st, t, dt) {
+    var live = liveMesh(plan), out = live ? [{ mesh: live }] : [];
+    podsAt(plan, t).forEach(function (z) { out.push({ mesh: podMesh(plan), off: [0, 0, z] }); });
+    if (!st) return out;
+    /* The leaves run back while the car stands at the top. */
+    var o0 = plan._goods || 0, o = Math.max(0, Math.min(1, o0 + (st.down < 1e-6 ? 1 : -1) * (dt || 0) / 1.2));
+    if (o !== o0 || !plan._leaves) { var q = []; goodsLeaves(plan, o, Kit(q)); plan._leaves = q.length ? global.Walk.quadsToMesh(q) : { v: [], f: [] }; plan._goods = o; }
+    out.push({ mesh: plan._leaves });
+    if (st.down * st.run < PIT - 3) out.push({ mesh: carMesh(plan), off: [0, -8 - st.down * st.run + 1.3, 0] });
+    out.push({ mesh: boardMesh(plan, st) });
+    return out;
+  }
+
+  /* ---- THE PEOPLE WHO WORK THERE ------------------------------------------------
+   * A handful, more at a bigger fab, each with a few posts they go round.
+   * They hold themselves at a machine by the loops in the floor, and
+   * between posts they float as you do: along the trunk on their own side
+   * of the line, feet trailing, through the hatches. npc.js draws them,
+   * names them and lets you talk to them, as anybody else on a station;
+   * how they move is here, because every rule it has for moving is about
+   * floors. */
+  var STAFF_V = 1.1, HALF = 0.95;       // m/s; m, from the feet to the middle of a body
+  function staffScene(plan, opts) {
+    var N = global.Npc, key = 'fab|' + opts.seed + '|' + plan.portId, people = [];
+    var posts = plan.posts, many = Math.min(posts.length, 2 + plan.n);
+    for (var i = 0; i < many; i++) {
+      var id = key + '|' + i, mine = [], step = 1 + Math.floor(posts.length / many);
+      for (var j = 0; j < 3; j++) mine.push((i * step + j * many) % posts.length);
+      var at = posts[mine[0]];
+      people.push({ id: id, name: N.nameFrom(id), body: i % 3 === 1 ? 'medic' : 'engineer', liv: plan.livery === 'navy' ? 'navy' : plan.livery === 'syn' ? 'syn' : 'civ',
+                    role: 'engineer', staff: at.job, x: at.x, y: at.y, z: at.z, yaw: at.yaw, tilt: 0, adrift: true, gait: 0, sit: 0, lie: 0, work: 0, wait: 0,
+                    phase: i * 1.7, path: [], act: at.act, model: null, mats: null, line: 0, rota: mine, leg: 0, until: 14 + i * 11 });
+    }
+    return { kind: 'station', plan: plan, people: people, floorY: 0, key: key, fab: true };
+  }
+  /* The way from one post to another: the hatches between, a point either
+   * side of each so they are gone through and not cornered, and in the
+   * trunk one side of the line going out and the other coming back. */
+  function staffPath(plan, from, to) {
+    var prev = {}, Q = [from.cell], i;
+    prev[from.cell] = 0;
+    for (i = 0; i < Q.length && Q[i] !== to.cell; i++) plan.ways.forEach(function (d) {
+      var o = d.a === Q[i] ? d.b : d.b === Q[i] ? d.a : null;
+      if (o && prev[o] === undefined) { prev[o] = { d: d, from: Q[i] }; Q.push(o); }
+    });
+    if (prev[to.cell] === undefined) return null;
+    var legs = [], at = to.cell;
+    while (prev[at]) { legs.unshift(prev[at]); at = prev[at].from; }
+    var pts = [{ x: from.x, y: from.y + HALF + 0.5, z: from.z }], lane = to.z > from.z ? 0.8 : -0.8;
+    legs.forEach(function (l) {
+      var d = l.d, c = plan.byId[l.from], m = { x: (d.x0 + d.x1) / 2, y: (d.y0 + d.y1) / 2, z: (d.z0 + d.z1) / 2 }, s = (c[d.axis + '0'] + c[d.axis + '1']) / 2 < d.at ? -1 : 1;
+      if (d.slide) m.y = Math.max(m.y, d.y0 + HALF + 0.1);
+      [s, -s].forEach(function (e, k) {
+        var p = { x: m.x, y: m.y, z: m.z };
+        p[d.axis] = d.at + e * 0.9;
+        /* Into the trunk, or out of it: by their own side. */
+        if ((k ? (d.a === l.from ? d.b : d.a) : l.from) === 'trunk' && d.axis === 'y') p.x = lane * 0.5;
+        if (k === 0 && d.slide) p.door = d.id;
+        pts.push(p);
+      });
+      if (l.from === 'trunk' || (d.a === l.from ? d.b : d.a) === 'trunk') pts[pts.length - (l.from === 'trunk' ? 2 : 1)].lane = lane;
+    });
+    pts.push({ x: to.x, y: to.y + HALF + 0.5, z: to.z }, { x: to.x, y: to.y + HALF, z: to.z, last: true });
+    /* The long legs of the trunk, out to the side of the line. */
+    for (i = pts.length - 2; i >= 0; i--) if (pts[i].lane && pts[i + 1].lane && Math.abs(pts[i].z - pts[i + 1].z) > 4) {
+      var g = pts[i + 1].z > pts[i].z ? 1 : -1;
+      pts.splice(i + 1, 0, { x: lane, y: 2.7, z: pts[i].z + g * 2 }, { x: lane, y: 2.7, z: pts[i + 1].z - g * 2 });
+    }
+    return pts;
+  }
+  function angle(a, b, most) {
+    var d = b - a;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    return a + Math.max(-most, Math.min(most, d));
+  }
+  function staffUpdate(sc, dt, ctx) {
+    var plan = sc.plan, hold = {}, now = ctx.now || 0, you = global.Game && global.Game.walk && global.Game.walk.plan === plan ? global.Game.walk : null;
+    dt = Math.min(0.1, dt);
+    if (sc.t0 === undefined) sc.t0 = now;
+    sc.people.forEach(function (p) {
+      p.phase += dt * 1.3;
+      if (ctx.talkTo && ctx.talkTo === p.id && you) { p.yaw = angle(p.yaw, Math.atan2(you.x - p.x, you.z - p.z), 3 * dt); p.tilt *= Math.exp(-3 * dt); p.until = Math.max(p.until, now - sc.t0 + 3); return; }
+      if (!p.path.length) {
+        var at = plan.posts[p.rota[p.leg % p.rota.length]];
+        p.yaw = angle(p.yaw, at.yaw, 2 * dt); p.tilt *= Math.exp(-3 * dt); p.act = at.act;
+        if (now - sc.t0 < p.until) return;
+        var to = plan.posts[p.rota[(p.leg + 1) % p.rota.length]];
+        p.path = staffPath(plan, at, to) || [];
+        p.leg++; p.staff = to.job; p.act = 'drift';
+        if (!p.path.length) { p.until = now - sc.t0 + 30; }
+        return;
+      }
+      /* The middle of them is what goes along the path. */
+      var s = Math.sin(p.tilt), up = [Math.sin(p.yaw) * s, Math.cos(p.tilt), Math.cos(p.yaw) * s];
+      var c = [p.x + up[0] * HALF, p.y + up[1] * HALF, p.z + up[2] * HALF], q = p.path[0];
+      var d = [q.x - c[0], q.y - c[1], q.z - c[2]], L = Math.hypot(d[0], d[1], d[2]), flat = Math.hypot(d[0], d[2]);
+      if (q.door) {
+        hold[q.door] = true;
+        var dr = plan.ways.filter(function (w) { return w.id === q.door; })[0];
+        if (dr && dr.shut && L < 0.5) return;
+      } else if (p.path[1] && p.path[1].door) hold[p.path[1].door] = true;
+      /* You in the way: they wait for you, though not for ever. */
+      if (you && L > 1e-6) {
+        var y = [you.x - c[0], you.y - c[1], you.z - c[2]], ly = Math.hypot(y[0], y[1], y[2]);
+        if (ly < 1.3 && (y[0] * d[0] + y[1] * d[1] + y[2] * d[2]) / (ly * L) > 0.3 && (p.wait += dt) < 4) return;
+        if (ly > 2) p.wait = 0;
+      }
+      if (flat > 0.3) p.yaw = angle(p.yaw, Math.atan2(d[0], d[2]), 2.5 * dt);
+      /* Head first along, upright to go up or down and to arrive. */
+      var lean = q.last || flat < 0.3 ? 0 : 1.25 * flat / L;
+      p.tilt += (lean - p.tilt) * Math.min(1, 2.5 * dt);
+      var go = Math.min(L, STAFF_V * (q.last ? 0.5 : 1) * dt);
+      if (L > 1e-6) c = [c[0] + d[0] / L * go, c[1] + d[1] / L * go, c[2] + d[2] / L * go];
+      s = Math.sin(p.tilt);
+      p.x = c[0] - Math.sin(p.yaw) * s * HALF; p.y = c[1] - Math.cos(p.tilt) * HALF; p.z = c[2] - Math.cos(p.yaw) * s * HALF;
+      if (L < 0.12) { p.path.shift(); if (!p.path.length) { p.until = now - sc.t0 + 35 + (p.phase * 7.3) % 50; } }
+    });
+    return hold;
+  }
+
   /* For the painter, where there is no GPU: the room you are in and what
    * its openings open on. */
   function quadsNear(plan, w) {
@@ -839,6 +1047,7 @@
   }
 
   var FabFloor = {
+    partsFor: partsFor, podsAt: podsAt, staffScene: staffScene, staffUpdate: staffUpdate, staffPath: staffPath,
     layout: layout, start: start, step: step, look: look, facing: facing, settle: settle, updateDoors: updateDoors,
     free: free, cellAt: cellAt, nearest: nearest, meshFor: meshFor, panesFor: panesFor, liveMesh: liveMesh, quadsNear: quadsNear,
     anchor: anchor, STAND_OFF: STAND_OFF, RIDE_S: RIDE_S, RIDE_IN: RIDE_IN, rideAt: rideAt, runKm: runKm, realSeconds: realSeconds,
