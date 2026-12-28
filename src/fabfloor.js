@@ -61,6 +61,21 @@
   }
 
   /* ---- the plan ------------------------------------------------------------ */
+  var RINGS = { s: 2, m: 3, l: 4 }, HATCH = 1.8;
+  /* What is off the trunk, from the way in: over it, under it, and to
+   * either side. What a wafer goes through is all there by the second ring. */
+  var WORK = [
+    { up: ['stores', 'Stores'], down: ['pack', 'Pack and store'], east: ['test', 'Test'], west: ['control', 'Control room'] },
+    { up: ['expose', 'Expose'], down: ['crystal', 'Crystal'], east: ['etch', 'Etch'], west: ['film', 'Film'] },
+    { up: ['expose', 'Expose'], down: ['chill', 'Chillers'], east: ['slice', 'Slice and polish'], west: ['film', 'Film'] },
+    { up: ['lab', 'Lab'], down: ['crystal', 'Crystal'], east: ['etch', 'Etch'], west: ['rest', 'Rest room'] }
+  ];
+  var SIDES = [
+    { id: 'up', axis: 'y', at: 5, x0: -4.5, x1: 4.5, y0: 5, y1: 13, cx: 0, cy: 9 },
+    { id: 'down', axis: 'y', at: 0, x0: -4.5, x1: 4.5, y0: -8, y1: 0, cx: 0, cy: -4 },
+    { id: 'east', axis: 'x', at: 2.5, x0: 2.5, x1: 11.5, y0: 0, y1: 5, cx: 7, cy: 2.5 },
+    { id: 'west', axis: 'x', at: -2.5, x0: -11.5, x1: -2.5, y0: 0, y1: 5, cx: -7, cy: 2.5 }
+  ];
   function layout(portId, opts) {
     opts = opts || {};
     var cells = [], ways = [], items = [];
@@ -99,12 +114,52 @@
     way(lift, head, 'x', 4, 1.2, 4.5, 2.4, 1.8, { slide: true, id: 'car' });
     way(lock, head, 'x', -5, 1.3, 4.5, 2.6, 3.0, { slide: true, id: 'lock' });
     head.window = { x0: -4, x1: 3, y0: 0.9, y1: 3.1 };
+
+    /* THE WAY IN. Dust is what a fab is afraid of, so you change and are
+     * blown down before you are let near anything. */
+    var gown = room('gown', 'fabgown', -4, 4, 0, 3.6, 9, 15, 'Gowning');
+    var shower = room('shower', 'fabshower', -1.3, 1.3, 0, 2.6, 15, 18, 'Air shower');
+    way(head, gown, 'z', 9, 0, 1.2, 1.8, 2.4, { slide: true, id: 'gown' });
+    way(gown, shower, 'z', 15, 0, 1.1, 1.6, 2.2, { slide: true, id: 'shower' });
+
+    /* THE TRUNK, and off it on all four sides the rooms of the work, a
+     * ring of four every 16 m: a room is never more than one hatch from
+     * the trunk. Neighbours of a kind are joined by a service way too, so
+     * no workroom has only one way out of it. A bigger fab has more rings,
+     * not bigger rooms: two, three or four. */
+    var n = (RINGS[opts.size] || RINGS.m), end = 18 + n * 16;
+    var trunk = room('trunk', 'fabtrunk', -2.5, 2.5, 0, 5, 18, end, 'The trunk');
+    way(shower, trunk, 'z', 18, 0, 1.1, 1.6, 2.2, { slide: true, id: 'trunk' });
+    var before = null;
+    WORK.slice(0, n).forEach(function (ring, k) {
+      var z0 = 20 + k * 16, z1 = z0 + 12, m = z0 + 6, now = {};
+      SIDES.forEach(function (sd) {
+        var q = ring[sd.id], c = room(q[0] + (k || ''), 'fab' + q[0], sd.x0, sd.x1, sd.y0, sd.y1, z0, z1, q[1]);
+        now[sd.id] = c;
+        way(trunk, c, sd.axis, sd.at, sd.axis === 'y' ? 0 : 2.5, m, HATCH, HATCH, { hatch: true });
+        if (!before) return;
+        var pass = room('way-' + sd.id + k, 'fabpass', sd.cx - 0.7, sd.cx + 0.7, sd.cy - 0.7, sd.cy + 0.7, z0 - 4, z0, 'Service way');
+        way(before[sd.id], pass, 'z', z0 - 4, sd.cx, sd.cy, 1.1, 1.1, { hatch: true });
+        way(pass, c, 'z', z0, sd.cx, sd.cy, 1.1, 1.1, { hatch: true });
+      });
+      before = now;
+    });
+    /* Glass between two rooms, and glass onto where only machines go. */
+    var views = [
+      { rooms: ['trunk', 'control'], axis: 'x', at: -2.5, rect: [1.6, 3.5, 21, 24.6] },
+      { rooms: ['trunk'], axis: 'z', at: end, rect: [-1.3, 1.3, 1.4, 3.6] }
+    ];
     item('fablift', lift, 6.7, 1.5, 4.5, '\u25BC  Crew lift  \u00b7  down to the berths', { aim: true });
     item('fablock', lock, -8.7, 1.5, 4.5, '\u25BC  The heavy berth');
 
     var plan = {
       portId: portId, fab: true, float: true, livery: opts.livery || 'civ', size: opts.size || 'm',
-      cells: cells, ways: ways, items: items, solids: {},
+      cells: cells, ways: ways, views: views, items: items, solids: {},
+      /* A line down the trunk to haul yourself along. Without it the middle
+       * of the longest way in the place is out of reach of every wall, and
+       * the middle is where everybody goes. Not in anybody's way: you can
+       * be where it is. */
+      grips: [{ cell: 'trunk', x0: -0.03, x1: 0.03, y0: 1.9, y1: 1.96, z0: 18.6, z1: end - 0.6 }],
       /* In the car, facing its door. */
       spawn: { x: 5.4, y: EYE, z: 4.5, yaw: -Math.PI / 2 },
       car: ways[0]
@@ -151,7 +206,7 @@
     var c = cellAt(plan, x, y, z);
     if (!c) return 0;
     var d = Math.min(x - c.x0, c.x1 - x, y - c.y0, c.y1 - y, z - c.z0, c.z1 - z);
-    plan.solids[c.id].forEach(function (b) {
+    plan.solids[c.id].concat(plan.grips.filter(function (g) { return g.cell === c.id; })).forEach(function (b) {
       var dx = Math.max(b.x0 - x, 0, x - b.x1), dy = Math.max(b.y0 - y, 0, y - b.y1), dz = Math.max(b.z0 - z, 0, z - b.z1);
       d = Math.min(d, Math.hypot(dx, dy, dz));
     });
@@ -291,7 +346,26 @@
   var PAL = {
     fablift: { floor: '#343a42', wall: '#55606c', ceil: '#262b32', trim: '#4dff7a' },
     fabhead: { floor: '#343a42', wall: '#55606c', ceil: '#262b32', trim: '#d9a521' },
-    fablock: { floor: '#30343a', wall: '#434a53', ceil: '#22262c', trim: '#d9a521' }
+    fablock: { floor: '#30343a', wall: '#434a53', ceil: '#22262c', trim: '#d9a521' },
+    /* Pale where it has to be clean, amber where the wafers are exposed
+     * (they are blind to it, as film is to a darkroom's lamp), dark where
+     * nothing but pipes has to be looked after. */
+    fabgown: { floor: '#4a5158', wall: '#9aa6ae', ceil: '#7a868e', trim: '#9fe3ff' },
+    fabshower: { floor: '#4a5158', wall: '#aab4ba', ceil: '#8a969e', trim: '#9fe3ff' },
+    fabtrunk: { floor: '#7b868d', wall: '#a3adb2', ceil: '#8c979d', trim: '#ffb43f' },
+    fabpack: { floor: '#4b5157', wall: '#8f999e', ceil: '#6f7a80', trim: '#d9a521' },
+    fabtest: { floor: '#4b5157', wall: '#98a3a8', ceil: '#7a868e', trim: '#5aff9c' },
+    fabcontrol: { floor: '#262b33', wall: '#5c6670', ceil: '#3a424b', trim: '#3ff0ff' },
+    fabstores: { floor: '#4b5157', wall: '#8f999e', ceil: '#6f7a80', trim: '#9fc7d2' },
+    fabexpose: { floor: '#5a4426', wall: '#a8813f', ceil: '#7d5d2c', trim: '#ffb43f' },
+    fabetch: { floor: '#4a4658', wall: '#8d8aa0', ceil: '#6a6780', trim: '#b06bff' },
+    fabfilm: { floor: '#514a46', wall: '#a09a94', ceil: '#78716b', trim: '#ff9f5a' },
+    fabcrystal: { floor: '#4b5157', wall: '#97a1a6', ceil: '#747f85', trim: '#ff7a3c' },
+    fabslice: { floor: '#4b5157', wall: '#97a1a6', ceil: '#747f85', trim: '#3ff0ff' },
+    fabchill: { floor: '#33363a', wall: '#4b4d4c', ceil: '#1d2023', trim: '#3ff0ff' },
+    fablab: { floor: '#4b5157', wall: '#98a3a8', ceil: '#7a868e', trim: '#5aff9c' },
+    fabrest: { floor: '#3a3631', wall: '#5a5248', ceil: '#2a2622', trim: '#ff9f5a' },
+    fabpass: { floor: '#26282a', wall: '#34383b', ceil: '#1b1e20', trim: '#6e3b24' }
   };
   var RAIL = '#d9a521', LIT = '#e8f4ff', AMBER = '#ffb43f', RED = '#ff5a4a';
   function Kit(out) {
@@ -366,6 +440,7 @@
         var at = r[axis + end], U = AXES[axis][0], V = AXES[axis][1], into = end ? -1 : 1;
         var holes = plan.ways.filter(function (d) { return d.axis === axis && Math.abs(d.at - at) < 1e-6 && (d.a === r.id || d.b === r.id); })
           .map(function (d) { return [d[U + '0'], d[U + '1'], d[V + '0'], d[V + '1']]; });
+        plan.views.forEach(function (g) { if (g.axis === axis && Math.abs(g.at - at) < 1e-6 && g.rooms.indexOf(r.id) >= 0) holes.push(g.rect); });
         if (r.window && axis === 'z' && !end) holes.push([r.window.x0, r.window.x1, r.window.y0, r.window.y1]);
         function cuts(lo, hi, k) {
           var c = [lo, hi];
@@ -388,7 +463,7 @@
           function bar(u0, u1, v0, v1) {
             var a = {}, b = {};
             a[axis] = d0; b[axis] = d1; a[U] = u0; b[U] = u1; a[V] = v0; b[V] = v1;
-            K.box(a.x, a.y, a.z, b.x, b.y, b.z, RAIL, { mat: 'paint' });
+            K.box(a.x, a.y, a.z, b.x, b.y, b.z, r.kind === 'fabpass' ? '#8a5a2a' : RAIL, { mat: 'paint' });
           }
           bar(h[0] - t, h[1] + t, h[2] - t, h[2]); bar(h[0] - t, h[1] + t, h[3], h[3] + t);
           bar(h[0] - t, h[0], h[2], h[3]); bar(h[1], h[1] + t, h[2], h[3]);
@@ -432,13 +507,263 @@
       K.box(-8.98, 0.1, 3.4, -8.9, 2.3, 5.6, '#14181d', { mat: 'plain' });
       [3.3, 5.6].forEach(function (z) { K.box(-8.96, 0.1, z, -8.86, 2.4, z + 0.12, RAIL, { lit: true }); });
       K.rail('x', 1.1, 2.62, -8.8, -5.3); K.rail('x', 1.1, 6.38, -8.8, -5.3);
+    },
+    fabgown: function (r, K, solid) {
+      K.box(-3, 3.54, 11.8, 3, 3.6, 12.1, LIT, { lit: true });
+      for (var i = 0; i < 9; i++) [-1, 1].forEach(function (s) {
+        var a = s < 0 ? r.x0 + 0.03 : r.x1 - 0.53, z = 9.5 + i * 0.56, f = s < 0 ? a + 0.51 : a - 0.01;
+        K.box(a, 0, z, a + 0.5, 2, z + 0.52, i % 4 === 1 ? '#9aa6ae' : '#c4ccd0', { mat: 'paint' });
+        K.quad([[f, 0.95, z + 0.38], [f, 0.95, z + 0.43], [f, 1.15, z + 0.43], [f, 1.15, z + 0.38]], '#5b6068');
+      });
+      solid(r.x0, 0, 9.5, r.x0 + 0.53, 2, 14.6); solid(r.x1 - 0.53, 0, 9.5, r.x1, 2, 14.6);
+      /* The suits, hung either side of the shower's door. */
+      for (i = 0; i < 6; i++) {
+        var X = -3.2 + i * 0.5 + (i > 2 ? 4.4 : 0);
+        K.box(X - 0.18, 0.9, 14.58, X + 0.18, 2, 14.8, '#e6ebee', { mat: 'cloth' });
+        K.prism('y', X, 14.7, 0.13, 0.11, 2.02, 2.28, 6, '#e6ebee');
+        K.box(X - 0.1, 2.08, 14.55, X + 0.1, 2.2, 14.6, '#3a4a55');
+      }
+      K.rail('z', -3.3, 3.1, 9, 15); K.rail('z', 3.3, 3.1, 9, 15);
+      K.text(facingWall(r, 'z1'), 'SUIT UP', 0, 2.75, 0.34, r.trim);
+    },
+    fabshower: function (r, K) {
+      for (var i = 0; i < 6; i++) [-1, 1].forEach(function (s) {
+        for (var j = 0; j < 4; j++) {
+          var X = s * 1.27, z = 15.35 + i * 0.44, y = 0.4 + j * 0.55;
+          K.box(Math.min(X, X - s * 0.06), y, z, Math.max(X, X - s * 0.06), y + 0.12, z + 0.12, '#5b6068');
+        }
+      });
+      K.box(-0.3, 2.54, 15.3, 0.3, 2.6, 17.7, '#9fe3ff', { lit: true });
+    },
+    fabtrunk: function (r, K, solid, plan) {
+      var z, k, E = r.z1;
+      /* A rail down each corner, and the line down the middle on its posts. */
+      plan.grips.forEach(function (g) {
+        K.box(g.x0, g.y0, g.z0, g.x1, g.y1, g.z1, RAIL, { mat: 'pipe' });
+        for (z = 22; z < g.z1; z += 8) K.box(-0.025, 0, z, 0.025, g.y0, z + 0.05, '#5b6068', { mat: 'pipe' });
+        [g.z0, g.z1 - 0.05].forEach(function (q) { K.box(-0.025, 0, q, 0.025, g.y0, q + 0.05, '#5b6068', { mat: 'pipe' }); });
+      });
+      [[-2.1, 0.35], [2.1, 0.35], [-2.1, 4.65], [2.1, 4.65]].forEach(function (q) { K.rail('z', q[0], q[1], 18, E); });
+      for (z = 18; z < E - 0.5; z += 4) {
+        /* Ribs; and lamps between them wherever no hatch is. */
+        if ((z - 18) % 16 !== 4 && (z - 18) % 16 !== 8) [-1, 1].forEach(function (s) {
+          K.box(s < 0 ? -2.48 : 2.43, 2.3, z + 0.4, s < 0 ? -2.43 : 2.48, 2.45, z + 3.4, AMBER, { lit: true });
+        });
+        /* None across a hatch, nor across the control room's glass. */
+        if (z > 18 && (z - 18) % 16 !== 8) {
+          if (z !== 22) K.box(-2.5, 0, z, -2.2, 5, z + 0.22, '#c4ccd0', { mat: 'paint' }); K.box(2.2, 0, z, 2.5, 5, z + 0.22, '#c4ccd0', { mat: 'paint' });
+          K.box(-2.2, 4.75, z, 2.2, 5, z + 0.22, '#c4ccd0', { mat: 'paint' }); K.box(-2.2, 0, z, 2.2, 0.25, z + 0.22, '#c4ccd0', { mat: 'paint' });
+        }
+      }
+      /* The wafers' own line, along the head of it (the pods on it move:
+       * liveQuads), and the services in the floor. */
+      K.box(1.35, 4.45, 18, 1.5, 4.55, E, '#5b6068', { mat: 'pipe' }); K.box(1.75, 4.45, 18, 1.9, 4.55, E, '#5b6068', { mat: 'pipe' });
+      K.box(-1.9, 0.08, 18, -1.6, 0.2, E, '#3f454c', { mat: 'pipe' }); K.box(-1.5, 0.08, 18, -1.35, 0.18, E, '#8a2a2a', { mat: 'pipe' });
+      K.box(-1.25, 0.08, 18, -1.0, 0.2, E, '#3f454c', { mat: 'pipe' });
+      /* What is through each hatch: beside it, and for the ones over and
+       * under you an arrow, on the walls you see them from. */
+      plan.ways.forEach(function (d) {
+        if (d.a !== 'trunk' || !d.hatch) return;
+        var to = plan.byId[d.b], z = (d.z0 + d.z1) / 2, name = SHORT[to.kind];
+        if (d.axis === 'x') { K.text(facingWall(r, d.at > 0 ? 'x1' : 'x0'), name, d.at > 0 ? -z : z, 3.85, 0.42, AMBER); return; }
+        [['x1', -1], ['x0', 1]].forEach(function (w) { K.text(facingWall(r, w[0]), (d.at > 0 ? '^ ' : 'v ') + name, w[1] * (z - 2.75), d.at > 0 ? 3.9 : 0.75, 0.26, '#1f5f7a'); });
+      });
+      K.text(facingWall(r, 'z1'), 'MACHINES ONLY', 0, 4.0, 0.34, RED);
+      /* Through the glass at the end: the disc's own aisle, no floor and no
+       * rails, because nobody goes there. Drawn, not a room. */
+      var L = 26, b = 3.2, y0 = -0.7, y1 = 5.7, c = '#22262b';
+      K.quad([[-b, y0, E + 0.3], [b, y0, E + 0.3], [b, y0, E + L], [-b, y0, E + L]], '#17191d');
+      K.quad([[-b, y1, E + 0.3], [b, y1, E + 0.3], [b, y1, E + L], [-b, y1, E + L]], '#17191d');
+      K.quad([[-b, y0, E + 0.3], [-b, y1, E + 0.3], [-b, y1, E + L], [-b, y0, E + L]], c);
+      K.quad([[b, y0, E + 0.3], [b, y1, E + 0.3], [b, y1, E + L], [b, y0, E + L]], c);
+      K.quad([[-b, y0, E + L], [b, y0, E + L], [b, y1, E + L], [-b, y1, E + L]], '#0e1013');
+      for (k = 0; k < 6; k++) [-1, 1].forEach(function (s) {
+        var z = E + 1.5 + k * 4, a = s * 3.15, i = s * 1.9;
+        K.box(Math.min(a, i), 0.2, z, Math.max(a, i), 4.6, z + 2.6, k % 2 ? '#4b5a68' : '#5b6068', { mat: 'paint' });
+        var f = s * 1.88;
+        K.quad([[f, 1.4, z + 0.4], [f, 1.4, z + 2.2], [f, 2.6, z + 2.2], [f, 2.6, z + 0.4]], k % 3 === 0 ? '#ffae3a' : k % 3 === 1 ? '#b06bff' : '#3ff0ff', { lit: true });
+      });
+      K.box(-0.12, 4.9, E + 0.3, 0.12, 5.05, E + L, AMBER, { lit: true });
+    },
+    fabstores: function (r, K, solid) {
+      var y = r.y0, z0 = r.z0;
+      for (var k = 0; k < 4; k++) [-1, 1].forEach(function (s) {
+        var z = z0 + 0.7 + k * 2.8, a = s < 0 ? -4.2 : 2.7;
+        [0, 1.7, 3.4, 5.1].forEach(function (h, i) {
+          K.box(a, y + h + 0.1, z, a + 1.5, y + h + 0.2, z + 2.2, '#5b6068', { mat: 'paint' });
+          if ((k * 3 + i + s) % 4) K.box(a + 0.15, y + h + 0.2, z + 0.15, a + 1.35, y + h + 1.3, z + 2.05, ['#4a5a3e', '#5a5048', '#3f4a5a', '#7a868e'][(k + i) % 4], { mat: 'paint' });
+          else [0, 1].forEach(function (q) { K.prism('y', a + 0.75, z + 0.6 + q, 0.42, 0.42, y + h + 0.2, y + h + 1.4, 8, '#a7803a', { mat: 'paint' }); });
+        });
+        solid(a, y, z, a + 1.5, y + 6.6, z + 2.2);
+      });
+    },
+    fabpack: function (r, K, solid) {
+      var y = r.y0, z0 = r.z0;
+      /* Racks of finished chips, in their cases. */
+      for (var k = 0; k < 4; k++) [-1, 1].forEach(function (s) {
+        var z = z0 + 0.7 + k * 2.8, a = s < 0 ? -4.2 : 2.7, f = s < 0 ? a + 1.51 : a - 0.01;
+        for (var i = 0; i < 4; i++) if ((k * 5 + i * 3 + (s > 0 ? 2 : 0)) % 5) {
+          var h = y + i * 1.5;
+          K.box(a, h + 0.2, z, a + 1.5, h + 1.5, z + 2.2, '#24282d', { mat: 'paint' });
+          K.quad([[f, h + 0.4, z + 0.3], [f, h + 0.4, z + 1.9], [f, h + 0.6, z + 1.9], [f, h + 0.6, z + 0.3]], AMBER, { lit: true });
+          for (var q = 0; q < 4; q++) K.quad([[f, h + 0.75, z + 0.35 + q * 0.42], [f, h + 0.75, z + 0.65 + q * 0.42], [f, h + 1.35, z + 0.65 + q * 0.42], [f, h + 1.35, z + 0.35 + q * 0.42]], q % 2 ? '#8f7fd0' : '#5fa8c8');
+          solid(a, h + 0.2, z, a + 1.5, h + 1.5, z + 2.2);
+        }
+      });
+      /* The goods lift's hatch, in the floor: the load goes down to the
+       * cargo hall by the berths from here. */
+      K.box(-1.5, y + 0.02, z0 + 4.5, 1.5, y + 0.05, z0 + 7.5, '#1b1e20', { mat: 'paint' });
+      for (var n = 0; n < 10; n++) [4.2, 7.5].forEach(function (d) { K.box(-1.5 + n * 0.3, y + 0.02, z0 + d, -1.2 + n * 0.3, y + 0.06, z0 + d + 0.3, n % 2 ? '#1b1e20' : RAIL); });
+      K.box(-0.03, y + 0.05, z0 + 4.5, 0.03, y + 0.07, z0 + 7.5, RED, { lit: true });
+      K.text(function (u, v, d) { return [u, y + 0.05 + d, z0 + 6 - v]; }, 'v GOODS', 0, 0.5, 0.42, AMBER);
+    },
+    fabexpose: function (r, K, solid) {
+      var y = r.y0;
+      [r.z0 + 1.2, r.z1 - 4.2].forEach(function (z) {
+        [-2.5, 2.5].forEach(function (X) {
+          K.box(X - 1.1, y + 0.3, z, X + 1.1, y + 3.2, z + 3, '#cfc4ae', { mat: 'paint' });
+          K.prism('y', X, z + 1.5, 0.55, 0.35, y + 3.2, y + 5.2, 8, '#6b4a33', { mat: 'paint' });
+          K.prism('y', X, z + 1.5, 0.36, 0.36, y + 5.2, y + 5.5, 8, AMBER, { lit: true });
+          var f = X < 0 ? -1.39 : 1.39;
+          K.quad([[f, y + 1.2, z + 0.4], [f, y + 1.2, z + 2.6], [f, y + 2.5, z + 2.6], [f, y + 2.5, z + 0.4]], '#ffae3a', { lit: true });
+          solid(X - 1.1, y, z, X + 1.1, y + 3.2, z + 3); solid(X - 0.45, y + 3.2, z + 1.05, X + 0.45, y + 5.5, z + 1.95);
+        });
+      });
+    },
+    fabetch: function (r, K, solid) {
+      var y = r.y0;
+      /* A hub that hands the wafer round, and five chambers on it. */
+      [r.z0 + 3.2, r.z1 - 3.2].forEach(function (z) {
+        var X = r.x0 + 5.6;
+        K.prism('y', X, z, 0.9, 0.9, y + 0.3, y + 2.4, 6, '#8a939e', { mat: 'paint' });
+        solid(X - 0.8, y, z - 0.8, X + 0.8, y + 2.4, z + 0.8);
+        for (var i = 0; i < 5; i++) {
+          var t = i / 6 * Math.PI * 2 + 3.15, a = X + Math.cos(t) * 1.75, b = z + Math.sin(t) * 1.75;
+          K.prism('y', a, b, 0.62, 0.62, y + 0.7, y + 2, 8, '#5b6068', { mat: 'paint' });
+          K.prism('y', a, b, 0.4, 0.4, y + 2, y + 2.12, 8, '#b06bff', { lit: true });
+          solid(a - 0.5, y, b - 0.5, a + 0.5, y + 2.1, b + 0.5);
+        }
+      });
+    },
+    fabfilm: function (r, K, solid) {
+      /* Tube furnaces, three high, their mouths to the hatch. */
+      for (var k = 0; k < 3; k++) for (var i = 0; i < 3; i++) {
+        var z = r.z0 + 2.2 + k * 3.8, h = r.y0 + 0.9 + i * 1.3;
+        K.prism('x', h, z, 0.5, 0.5, r.x0 + 1, r.x0 + 5.4, 10, '#a09a94', { mat: 'pipe' });
+        K.prism('x', h, z, 0.4, 0.4, r.x0 + 5.4, r.x0 + 5.5, 10, '#ff7a3c', { lit: true });
+        solid(r.x0 + 1, h - 0.5, z - 0.5, r.x0 + 5.5, h + 0.5, z + 0.5);
+      }
+    },
+    fabcrystal: function (r, K, solid) {
+      var y = r.y0;
+      /* A crystal drawn between two heads with the melt held in the middle
+       * by nothing but itself, which is why the fab is up here. */
+      [r.z0 + 2.4, r.z1 - 2.4].forEach(function (z) {
+        [-2.5, 2.5].forEach(function (X) {
+          K.box(X - 1, y + 0.2, z - 1, X + 1, y + 0.6, z + 1, '#5b6068', { mat: 'paint' });
+          K.box(X - 1, y + 6.2, z - 1, X + 1, y + 6.6, z + 1, '#5b6068', { mat: 'paint' });
+          [[-0.9, -0.9], [0.9, 0.9], [-0.9, 0.9], [0.9, -0.9]].forEach(function (q) { K.box(X + q[0] - 0.06, y + 0.6, z + q[1] - 0.06, X + q[0] + 0.06, y + 6.2, z + q[1] + 0.06, '#c4ccd0'); });
+          K.prism('y', X, z, 0.42, 0.42, y + 0.6, y + 2.9, 10, '#6c7f8f', { mat: 'pipe' });
+          K.prism('y', X, z, 0.42, 0.62, y + 2.9, y + 3.4, 10, '#ff7a3c', { lit: true, open: true });
+          K.prism('y', X, z, 0.62, 0.42, y + 3.4, y + 3.9, 10, AMBER, { lit: true, open: true });
+          K.prism('y', X, z, 0.42, 0.42, y + 3.9, y + 6.2, 10, '#4b5a68', { mat: 'pipe' });
+          K.prism('y', X, z, 0.8, 0.8, y + 3.25, y + 3.55, 10, '#a7803a', { open: true, mat: 'pipe' });
+          solid(X - 1, y, z - 1, X + 1, y + 6.6, z + 1);
+        });
+      });
+    },
+    fabslice: function (r, K, solid) {
+      var y = r.y0, x1 = r.x1;
+      for (var k = 0; k < 3; k++) {
+        var z = r.z0 + 1.4 + k * 3.4;
+        K.box(x1 - 4, y + 0.2, z, x1 - 1, y + 1.5, z + 2.2, '#9aa6ae', { mat: 'paint' });
+        K.prism('x', y + 2.1, z + 1.1, 0.55, 0.55, x1 - 3.6, x1 - 1.4, 12, '#6c7f8f', { mat: 'pipe' });
+        K.box(x1 - 4.02, y + 0.5, z + 0.3, x1 - 4, y + 1.1, z + 1.9, '#3ff0ff', { lit: true });
+        solid(x1 - 4, y, z, x1 - 1, y + 2.6, z + 2.2);
+      }
+    },
+    fabtest: bench, fablab: bench,
+    fabcontrol: function (r, K, solid) {
+      var y = r.y0, x0 = r.x0, z0 = r.z0, i, j;
+      for (i = 0; i < 6; i++) {
+        var z = z0 + 1.2 + i * 0.95;
+        K.box(x0 + 4.6, y + 0.1, z, x0 + 5.6, y + 1.05, z + 0.85, '#3f5560', { mat: 'paint' });
+        K.quad([[x0 + 5.1, y + 1.1, z + 0.06], [x0 + 5.1, y + 1.1, z + 0.79], [x0 + 4.85, y + 1.75, z + 0.79], [x0 + 4.85, y + 1.75, z + 0.06]], i % 2 ? '#1c5560' : '#2a7f8c', { lit: true });
+        for (j = 0; j < 4; j++) K.box(x0 + 5.2, y + 1.05, z + 0.1 + j * 0.17, x0 + 5.27, y + 1.07, z + 0.2 + j * 0.17, AMBER, { lit: true });
+      }
+      solid(x0 + 4.6, y, z0 + 1.2, x0 + 5.6, y + 1.1, z0 + 6.9);
+      for (i = 0; i < 4; i++) K.box(x0 + 0.1, y + 0.1, z0 + 1 + i * 2.6, x0 + 0.9, y + 2.3, z0 + 3 + i * 2.6, '#23282e', { mat: 'paint' });
+      solid(x0, y, z0 + 1, x0 + 0.9, y + 2.3, z0 + 10.8);
+      /* The board: how each process is running (its bars: liveQuads). */
+      K.box(x0 + 3, y + 2.6, r.z1 - 0.12, r.x1 - 1.6, y + 4.4, r.z1 - 0.05, '#0b2a33', { lit: true });
+    },
+    fabchill: function (r, K, solid) {
+      var y = r.y0;
+      for (var k = 0; k < 3; k++) {
+        var z = r.z0 + 2 + k * 4;
+        [-2.9, 2.9].forEach(function (X) {
+          K.prism('z', X, y + 2.4, 1.3, 1.3, z - 1.4, z + 1.4, 10, '#8a939e', { mat: 'pipe' });
+          K.box(X - 0.25, y + 3.7, z - 0.25, X + 0.25, r.y1 - 0.3, z + 0.25, '#3f7f94', { mat: 'pipe' });
+          solid(X - 1.2, y + 1.2, z - 1.4, X + 1.2, y + 3.6, z + 1.4);
+        });
+        K.box(-0.9, y + 0.3, z - 0.3, 0.9, y + 0.9, z + 0.3, '#3ff0ff', { lit: true });
+        solid(-0.9, y, z - 0.3, 0.9, y + 0.9, z + 0.3);
+      }
+    },
+    fabrest: function (r, K, solid) {
+      var y = r.y0, x0 = r.x0, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+      /* Sleeping bags along the wall, zipped shut, and a table to hold on to. */
+      for (var k = 0; k < 4; k++) {
+        var z = r.z0 + 0.7 + k * 2.8;
+        K.box(x0 + 0.1, y + 0.4, z, x0 + 1.2, y + 2.6, z + 2.2, '#5a2a4a', { mat: 'cloth' });
+        K.box(x0 + 1.2, y + 0.5, z + 0.1, x0 + 1.24, y + 2.5, z + 2.1, '#7a1f24', { mat: 'cloth' });
+        solid(x0, y + 0.4, z, x0 + 1.24, y + 2.6, z + 2.2);
+      }
+      K.box(cx - 1, y + 0.7, cz - 1.4, cx + 1, y + 0.8, cz + 1.4, '#5a3a26', { mat: 'wood' });
+      K.box(cx - 0.1, y, cz - 0.1, cx + 0.1, y + 0.7, cz + 0.1, '#5b6068');
+      solid(cx - 1, y, cz - 1.4, cx + 1, y + 0.8, cz + 1.4);
+    },
+    fabpass: function (r, K) {
+      for (var z = r.z0 + 0.5; z < r.z1; z += 1) K.box(r.x0, r.y0, z, r.x0 + 0.08, r.y1, z + 0.08, '#6e3b24');
+      K.rail('z', r.x1 - 0.1, r.y0 + 0.25, r.z0 + 0.2, r.z1 - 0.2);
     }
   };
+  function bench(r, K, solid) {
+    var y = r.y0;
+    for (var k = 0; k < 4; k++) [0, 1].forEach(function (s) {
+      var z = r.z0 + 0.9 + k * 2.8, a = r.x0 > 0 ? r.x0 + 4.2 + s * 3 : (s ? 1.9 : -3.6);
+      K.box(a, y + 0.2, z, a + 1.7, y + 1.1, z + 1.7, '#9aa6ae', { mat: 'paint' });
+      K.box(a + 0.2, y + 1.1, z + 1.1, a + 1.5, y + 1.9, z + 1.3, '#23282e', { mat: 'paint' });
+      K.quad([[a + 0.3, y + 1.2, z + 1.09], [a + 1.4, y + 1.2, z + 1.09], [a + 1.4, y + 1.8, z + 1.09], [a + 0.3, y + 1.8, z + 1.09]], k % 3 ? '#1f6b45' : '#5aff9c', { lit: true });
+      solid(a, y, z, a + 1.7, y + 1.9, z + 1.7);
+    });
+  }
+  /* What every workroom has: its lamps, a stripe in its own colour round it
+   * at the height the rest of the station has one, rails, and its pipes. */
+  function workroom(r, K) {
+    var y = r.y0, Y = r.y1, cx = (r.x0 + r.x1) / 2, t = y + 2.6 + (r.y1 - r.y0 > 6 ? 1.4 : 1.2), c = PAL[r.kind].trim;
+    var lamp = r.kind === 'fabexpose' ? '#ffae3a' : r.kind === 'fabrest' ? '#ffd9a0' : '#dfeaf0';
+    K.box(cx - 0.15, Y - 0.06, r.z0 + 1, cx + 0.15, Y, r.z0 + 4.2, lamp, { lit: true });
+    K.box(cx - 0.15, Y - 0.06, r.z1 - 4.2, cx + 0.15, Y, r.z1 - 1, lamp, { lit: true });
+    K.box(r.x0, t, r.z0, r.x1, t + 0.06, r.z0 + 0.03, c, { lit: true }); K.box(r.x0, t, r.z1 - 0.03, r.x1, t + 0.06, r.z1, c, { lit: true });
+    K.box(r.x1 - 0.03, t, r.z0, r.x1, t + 0.06, r.z1, c, { lit: true }); K.box(r.x0, t, r.z0, r.x0 + 0.03, t + 0.06, r.z1, c, { lit: true });
+    /* The rail by the hatch's wall stops short of the hatch. */
+    [r.x0 + 0.2, r.x1 - 0.2].forEach(function (x, e) {
+      if (r.y0 === 0 && (e ? r.x0 < 0 : r.x0 > 0)) { K.rail('z', x, y + 1.1, r.z0 + 0.4, r.z0 + 4.9); K.rail('z', x, y + 1.1, r.z1 - 4.9, r.z1 - 0.4); }
+      else K.rail('z', x, y + (r.y1 - r.y0 > 6 ? 7.2 : 4.3), r.z0 + 0.4, r.z1 - 0.4);
+    });
+    K.box(r.x0 + 0.1, Y - 0.4, r.z0, r.x0 + 0.35, Y - 0.15, r.z1, '#3f454c', { mat: 'pipe' });
+    K.box(r.x1 - 0.35, Y - 0.4, r.z0, r.x1 - 0.2, Y - 0.25, r.z1, '#8a2a2a', { mat: 'pipe' });
+  }
+  var SHORT = { fabstores: 'STORES', fabpack: 'PACK', fabtest: 'TEST', fabcontrol: 'CONTROL', fabexpose: 'EXPOSE', fabcrystal: 'CRYSTAL',
+                fabetch: 'ETCH', fabfilm: 'FILM', fabslice: 'SLICE', fabchill: 'CHILL', fablab: 'LAB', fabrest: 'REST' };
   function furnish(plan) {
     plan.dress = {};
     plan.cells.forEach(function (r) {
       var q = plan.dress[r.id] = [], K = Kit(q);
+      r.trim = PAL[r.kind].trim;
       shell(plan, r, K);
+      if (SHORT[r.kind]) workroom(r, K);
       if (FIT[r.kind]) FIT[r.kind](r, K, function (x0, y0, z0, x1, y1, z1) {
         plan.solids[r.id].push({ x0: x0, y0: y0, z0: z0, x1: x1, y1: y1, z1: z1 });
       }, plan);

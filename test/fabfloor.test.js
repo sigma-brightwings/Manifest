@@ -78,6 +78,9 @@ for (var i = 0; i < 1200; i++) {
 }
 ok(!out, 'ten minutes of being thrown about never puts you in a wall or out of the station (' + out + ')');
 /* From a dead stop in the middle of the largest room you can still get to a wall. */
+var far = 0;
+for (var gz = 19; gz < 65; gz += 0.5) for (var gx = -2; gx <= 2; gx += 0.25) for (var gy = 0.5; gy < 4.6; gy += 0.25) far = Math.max(far, FF.nearest(P, gx, gy, gz));
+ok(far <= FF.REACH, 'anywhere in the trunk there is something in reach (' + far.toFixed(2) + ' m at most)');
 P.cells.forEach(function (c) {
   put((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2);
   if (!FF.free(P, w.x, w.y, w.z)) return;
@@ -85,6 +88,23 @@ P.cells.forEach(function (c) {
   if (speed() > 0.3 && FF.free(P, w.x, w.y, w.z) && FF.nearest(P, w.x, w.y, w.z) > 1.6) stuck++;
 });
 ok(!stuck, 'and from a dead stop in the middle of any room you can always reach something to push on');
+
+/* And with the keys alone, the doors working as they do in the game: out of
+ * the car, in through the gowning and the shower, along the trunk, up into
+ * a workroom and back by the service way. */
+P = FF.layout('x', { size: 'm' });
+w = FF.start(P);
+var secs0 = 0;
+function to(x, y, z) {
+  for (var n = 0; n < 600; n++) {
+    if (Math.hypot(x - w.x, y - w.y, z - w.z) < 0.5) return true;
+    w.yaw = Math.atan2(x - w.x, z - w.z); w.pitch = Math.atan2(y - w.y, Math.hypot(x - w.x, z - w.z));
+    FF.step(w, { w: true, shift: true }, 0.05); FF.updateDoors(P, w, 0.05, null, false); secs0 += 0.05;
+  }
+  return false;
+}
+var legs = [[0, 1.6, 4.5], [0, 1.4, 8], [0, 1.3, 12], [0, 1.3, 17], [0.6, 2.6, 21], [0, 2.5, 42], [0, 6.5, 42], [0, 9, 36.5], [0, 9, 28]];
+ok(legs.every(function (l) { return to(l[0], l[1], l[2]); }) && FF.cellAt(P, w.x, w.y, w.z).id === 'stores', 'from the car to the exposing room and back through a service way on the keys alone, in ' + Math.round(secs0) + ' s');
 
 /* ---- the ride ------------------------------------------------------------------- */
 ok(FF.rideAt(0) === 0 && FF.rideAt(FF.RIDE_S) === 1, 'the ride runs from the berths to the hub');
