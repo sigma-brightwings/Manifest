@@ -354,6 +354,15 @@
       });
     }
 
+    /* A MICROCHIP FAB'S OTHER LIFT (2026-12-26, fabfloor.js): from the same
+     * lobby, on the wall across its end, up to the hub where the fabs are.
+     * It is placed, not drawn from the stream, and the lobby has no
+     * dressing, so no other port's deck and nothing else on this one moves. */
+    if (lobby && opts.fab) {
+      item('fablift', (lobby.x0 + lobby.x1) / 2, lobby.z1 - 0.7, '\u25B2  The fab floor  \u00B7  no weight up there',
+           { lift: 'hub', aim: true, wall: 'z1', arrive: { x: (lobby.x0 + lobby.x1) / 2, z: lobby.z1 - 2.2, yaw: Math.PI } });
+    }
+
     /* Your ships into berths of their size, the current one first. */
     var ships = (opts.ships || []).slice().sort(function (a, b) { return (b.current ? 1 : 0) - (a.current ? 1 : 0); });
     var free = bays ? [] : berthRooms.slice();
@@ -1016,6 +1025,13 @@
     return false;
   }
 
+  /* The room a walker is in. On a floor with rooms over one another
+   * (fabfloor.js) that takes their height as well. */
+  function roomOf(w) {
+    return w.plan.float ? global.FabFloor.cellAt(w.plan, w.x, w.y, w.z) : roomAt(w.plan, w.x, w.z);
+  }
+  /* And the room a thing to use is in. */
+  function itemRoom(plan, it) { return plan.float ? plan.byId[it.cell] || null : roomAt(plan, it.x, it.z); }
   function roomAt(plan, x, z) {
     for (var i = 0; i < plan.rooms.length; i++) {
       var r = plan.rooms[i];
@@ -1405,6 +1421,8 @@
   /* One step. `keys` is the game's held-key map. Moves are tried one axis
    * at a time, so walking into a wall at an angle slides along it. */
   function step(w, keys, dt) {
+    /* A deck with no weight has its own way of moving (fabfloor.js). */
+    if (w.plan.float) return global.FabFloor.step(w, keys, dt);
     keys = keys || {};
     if (keys.arrowleft) w.yaw -= TURN * dt;
     if (keys.arrowright) w.yaw += TURN * dt;
@@ -1459,6 +1477,7 @@
   }
 
   function look(w, dyaw, dpitch) {
+    if (w.plan && w.plan.float) { global.FabFloor.look(w, dyaw, dpitch); return; }
     w.yaw += dyaw;
     w.pitch = Math.max(-LOOK_DOWN, Math.min(1.2, w.pitch + dpitch));
   }
@@ -1551,7 +1570,7 @@
     var f = [Math.sin(w.yaw) * cp, sp, Math.cos(w.yaw) * cp];
     var r = [Math.cos(w.yaw), 0, -Math.sin(w.yaw)];
     var u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
-    return { eye: [w.x, eyeOf(w), w.z], f: f, r: r, u: u, cx: W / 2, cy: H / 2, flen: H * 0.85 };
+    return { eye: [w.x, eyeOf(w) + (w.plan && w.plan.float ? w.dy : 0), w.z], f: f, r: r, u: u, cx: W / 2, cy: H / 2, flen: H * 0.85 };
   }
   function toCam(c, p) {
     var v = [p[0] - c.eye[0], p[1] - c.eye[1], p[2] - c.eye[2]];
@@ -1939,7 +1958,7 @@
      * theirs open on — two doors deep, so a berth seen across the spine
      * through two open doors is a room and not a black hole. Further than
      * that is behind a wall from anywhere in this plan. */
-    var here = roomAt(plan, w.x, w.z);
+    var here = roomOf(w);
     var show = {};
     function open(id) {
       plan.doors.forEach(function (d) {
@@ -1950,12 +1969,14 @@
         if (d.b === id) show[d.a] = true;
       });
     }
-    if (here) {
+    /* The fab floor says which of its own rooms are in view (fabfloor.js). */
+    if (plan.float) show = {};
+    else if (here) {
       show[here.id] = true;
       open(here.id);
       Object.keys(show).forEach(open);
     } else plan.rooms.forEach(function (r) { show[r.id] = true; });
-    var quads = [];
+    var quads = plan.float ? global.FabFloor.quadsNear(plan, w) : [];
     plan.rooms.forEach(function (r) { if (show[r.id]) roomQuads(plan, r, quads); });
     plan.items.forEach(function (it) {
       var r = roomAt(plan, it.x, it.z);
@@ -1963,7 +1984,7 @@
       if (it.term) termQuads(it, quads);
       else if (it.counter && !it.prop) boxQuads(it.counter, 0, 1.05, it.kind === 'bar' ? '#6b4a33' : '#3f5560', quads);
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
-      if (it.kind === 'berthlift') liftQuads(it, quads);
+      if (it.kind === 'berthlift' || it.kind === 'fablift') liftQuads(it, quads);
     });
     if (plan.dress) Object.keys(show).forEach(function (id) {
       var dq = plan.dress[id];
@@ -2003,10 +2024,10 @@
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.textAlign = 'center';
     plan.items.forEach(function (it) {
-      var r = roomAt(plan, it.x, it.z);
+      var r = itemRoom(plan, it), ty = plan.float ? it.labelY : 2.4;
       if (it.silent || !r || (here && r !== here)) return;
-      var p = project(c, [[it.x, 2.4, it.z], [it.x, 2.4, it.z], [it.x, 2.4, it.z]]);
-      var cs = toCam(c, [it.x, 2.4, it.z]);
+      var p = project(c, [[it.x, ty, it.z], [it.x, ty, it.z], [it.x, ty, it.z]]);
+      var cs = toCam(c, [it.x, ty, it.z]);
       if (!p || cs.d < 0.3 || cs.d > 30) return;
       ctx.fillStyle = it === w.near ? '#ffe9a8' : 'rgba(180,240,255,0.75)';
       /* Clear of the title band and the use-prompt (labelClear). */
@@ -2129,7 +2150,7 @@
       /* A station's own berth has no hatch in its wall: the ship is in
        * the room (and who that is changes; this mesh is built once). */
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
-      if (it.kind === 'berthlift') liftQuads(it, quads);
+      if (it.kind === 'berthlift' || it.kind === 'fablift') liftQuads(it, quads);
     });
     var bayIds = {};
     if (inner) plan.bays.forEach(function (b) { bayIds[b.id] = true; });
@@ -2442,7 +2463,8 @@
    * panel is the ride (main.js berthLift). */
   function liftQuads(it, out) {
     var up = it.lift === 'hub', col = up ? '#4dff7a' : '#ff5a4a';
-    var P = it.wall === 'x0' ? function (u, v, d) { return [it.x - 0.7 + d, v, it.z + u]; }
+    var P = it.wall === 'z1' ? function (u, v, d) { return [it.x + u, v, it.z + 0.7 - d]; }
+                             : it.wall === 'x0' ? function (u, v, d) { return [it.x - 0.7 + d, v, it.z + u]; }
                              : function (u, v, d) { return [it.x + 0.7 - d, v, it.z - u]; };
     function plate(u0, v0, u1, v1, d, c, lit, bias) {
       out.push({ pts: [P(u0, v0, d), P(u1, v0, d), P(u1, v1, d), P(u0, v1, d)], col: c, lit: !!lit, bias: bias });
@@ -2620,7 +2642,7 @@
     CROUCH_EYE: CROUCH_EYE, CROUCH: CROUCH, eyeOf: eyeOf, selfFigure: selfFigure, selfPose: selfPose,
     CROUCH_PASS: CROUCH_PASS, LOW_RADIUS: LOW_RADIUS, lowAt: lowAt,
     hangarToShip: toShip, hangarToStation: toStation, HANGAR_MARGIN: HANGAR_MARGIN, armHangar: armHangar,
-    layout: layout, standable: standable, roomAt: roomAt,
+    layout: layout, standable: standable, roomAt: roomAt, roomOf: roomOf, itemRoom: itemRoom, quadsToMesh: quadsToMesh,
     setBerth: setBerth, updateDoors: updateDoors, liveMesh: liveMesh, liveQuads: liveQuads,
     bayMesh: bayMesh, doorPanes: doorPanes, GATE_D: SPINE_W + GATE_WALL,
     BAY_SPINE_H: BAY_SPINE_H, DOOR_REACH_M: DOOR_REACH_M,

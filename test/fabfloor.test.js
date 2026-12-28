@@ -1,0 +1,159 @@
+/* fabfloor.test.js - the floor of a microchip fab, up in the hub
+ * (2026-12-26, src/fabfloor.js).
+ *
+ *     node test/fabfloor.test.js
+ *
+ * The plan first, on its own: every room can be reached and left, nothing
+ * lets you out through a wall however you push, and it costs no more to
+ * draw than any other deck. Then the real game (headless-boot.js): the crew
+ * lift from the berths' lobby and back, the weight on its panel, and floating
+ * when you get there. */
+'use strict';
+var pass = 0, fail = 0;
+function ok(c, m) { if (c) { pass++; console.log('ok   ' + m); } else { fail++; console.log('FAIL ' + m); } }
+var H = require('./headless-boot.js'), W = global.window, G = H.G, FF = W.FabFloor;
+
+/* ---- the plan ---------------------------------------------------------------- */
+var LIVERIES = ['civ', 'navy', 'syn'], most = 0;
+['s', 'm', 'l'].forEach(function (size) {
+  LIVERIES.forEach(function (livery) {
+    var P = FF.layout('port-' + size, { size: size, livery: livery }), name = size + ' ' + livery;
+    P.ways.forEach(function (d) { d.open = 1; d.shut = false; });
+    /* Flood it on a fine grid from the car. */
+    var O = [P.spawn.x, P.spawn.y, P.spawn.z], Q = [O], seen = {}, rooms = {}, STEP = 0.4;
+    function key(p) { return p.map(function (v, a) { return Math.round((v - O[a]) / STEP); }).join(); }
+    seen[key(Q[0])] = 1;
+    for (var i = 0; i < Q.length; i++) {
+      var p = Q[i], c = FF.cellAt(P, p[0], p[1], p[2]);
+      if (c) rooms[c.id] = 1;
+      [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].forEach(function (d) {
+        var q = [p[0] + d[0] * STEP, p[1] + d[1] * STEP, p[2] + d[2] * STEP], k = key(q);
+        if (!seen[k] && FF.free(P, q[0], q[1], q[2])) { seen[k] = 1; Q.push(q); }
+      });
+    }
+    var shut = P.cells.filter(function (r) { return !rooms[r.id]; }).map(function (r) { return r.id; });
+    ok(!shut.length, name + ': every one of its ' + P.cells.length + ' rooms can be floated to from the lift (' + shut.join() + ')');
+    var bad = P.items.filter(function (it) {
+      if (it.silent) return false;
+      /* Somewhere to be, with it in reach and in front of you. */
+      return !Q.some(function (p) {
+        var c = FF.cellAt(P, p[0], p[1], p[2]), d = [it.x - p[0], it.y - p[1], it.z - p[2]], L = Math.hypot(d[0], d[1], d[2]);
+        return c && c.id === it.cell && L < 2.2 && L > 0.4;
+      });
+    });
+    ok(!bad.length, name + ': everything to use can be reached (' + bad.map(function (b) { return b.kind; }).join() + ')');
+    var m = FF.meshFor(P);
+    most = Math.max(most, m.f.length);
+  });
+});
+ok(most < 33000, 'the dearest of them is ' + most + ' triangles, under the 33,000 of a berth deck');
+var A = JSON.stringify(FF.layout('x', { size: 'm' })), B = JSON.stringify(FF.layout('x', { size: 'm' }));
+ok(A === B, 'the same port has the same floor every time');
+
+/* ---- floating ------------------------------------------------------------------ */
+var P = FF.layout('x', { size: 'm' });
+P.ways.forEach(function (d) { d.open = 1; d.shut = false; });
+var w = FF.start(P);
+function put(x, y, z, yaw) { w.x = x; w.y = y; w.z = z; w.yaw = yaw || 0; w.pitch = 0; w.vx = w.vy = w.vz = 0; }
+function run(keys, s) { for (var t = 0; t < s; t += 1 / 60) FF.step(w, keys, 1 / 60); }
+var speed = function () { return Math.hypot(w.vx, w.vy, w.vz); };
+put(0, 2, 0.5, 0);
+run({ w: 1 }, 0.6);
+ok(w.vz > 1.8 && w.vz < 3, 'off a wall you push away at a walk (' + w.vz.toFixed(2) + ' m/s)');
+var z0 = w.z; run({}, 0.5);
+ok(w.z - z0 > 0.3, 'and keep going with no key held (' + (w.z - z0).toFixed(2) + ' m in half a second)');
+run({ x: 1 }, 4);
+ok(speed() < 0.02, 'X stops you, wherever you are (' + speed().toFixed(3) + ' m/s)');
+put(0, 2, 4.5, 0);
+run({ ' ': 1 }, 0.6); ok(w.y > 2.05, 'Space is up'); run({ x: 1 }, 2);
+var y1 = w.y; run({ crouch: 1 }, 0.6); ok(w.y < y1, 'Ctrl or C is down');
+/* Pushed about at random for ten minutes, never through a wall. */
+var rnd = 7, out = 0, stuck = 0;
+function r() { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647; }
+put(0, 2, 4.5, 0);
+for (var i = 0; i < 1200; i++) {
+  w.yaw = r() * 6.283; w.pitch = (r() - 0.5) * 3;
+  var k = { w: r() < 0.7, s: r() < 0.1, a: r() < 0.3, d: r() < 0.3, ' ': r() < 0.3, crouch: r() < 0.3, shift: r() < 0.5 };
+  for (var j = 0; j < 5; j++) { FF.step(w, k, 0.1); if (!FF.free(P, w.x, w.y, w.z)) out++; }
+}
+ok(!out, 'ten minutes of being thrown about never puts you in a wall or out of the station (' + out + ')');
+/* From a dead stop in the middle of the largest room you can still get to a wall. */
+P.cells.forEach(function (c) {
+  put((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2);
+  if (!FF.free(P, w.x, w.y, w.z)) return;
+  run({ w: 1 }, 14);
+  if (speed() > 0.3 && FF.free(P, w.x, w.y, w.z) && FF.nearest(P, w.x, w.y, w.z) > 1.6) stuck++;
+});
+ok(!stuck, 'and from a dead stop in the middle of any room you can always reach something to push on');
+
+/* ---- the ride ------------------------------------------------------------------- */
+ok(FF.rideAt(0) === 0 && FF.rideAt(FF.RIDE_S) === 1, 'the ride runs from the berths to the hub');
+var km = [1.3, 6.7].map(FF.runKm), secs = km.map(FF.realSeconds);
+ok(FF.RIDE_S <= 8 && secs[0] > 30 && secs[1] < 300, 'it takes ' + FF.RIDE_S + ' s of yours; a real lift\'s ' + Math.round(secs[0]) + ' to ' + Math.round(secs[1]) + ' s is what the panel says');
+
+/* ---- in the game ------------------------------------------------------------------ */
+H.start('kawartha');
+for (i = 0; i < 3; i++) H.frame(16);
+var port = null, plain = null;
+G.galaxy.stars.slice().sort(function (a, b) { return W.Galaxy.distance3(a, G.galaxy.home) - W.Galaxy.distance3(b, G.galaxy.home); }).slice(0, 80).some(function (st) {
+  G.enterSystem(st);
+  port = G.sys.ports.filter(function (p) { return p.market && p.market.role === 'fab'; })[0] || null;
+  return port;
+});
+ok(!!port, 'a fab within eighty stars of home' + (port ? ': ' + port.name : ''));
+if (port) {
+  W.Sim.dockShip(G.ship, port, G.sys, G.t);
+  G.viewMode = 'cockpit';
+  G.startWalk();
+  var deck = G.walk.plan, lift = deck.items.filter(function (it) { return it.kind === 'fablift'; });
+  ok(lift.length === 1, 'the berths\' lobby has one way up to the fabs');
+  /* Nothing else on the deck moved for it. */
+  var lobby = W.Walk.roomAt(deck, lift[0].x, lift[0].z);
+  ok(lobby && /lift/.test(lobby.kind), 'it is in the lobby of the ships\' own lifts');
+  G.walk.x = lift[0].arrive.x; G.walk.z = lift[0].z - 1.3; G.walk.yaw = 0;
+  H.frame(16);
+  ok(G.walk.near && G.walk.near.kind === 'fablift', 'facing it, E offers it');
+  H.key('e');
+  ok(G.walk.ride && G.walk.ride.kind === 'fablift' && G.walk.ride.up, 'and takes you up');
+  H.boxes = true;
+  var said = [], w0 = null, t = 0, over = [];
+  while (G.walk.ride && t < 20) {
+    H.texts = []; H.textBoxes = [];
+    H.frame(50); t += 0.05;
+    H.texts.forEach(function (s) { var m = /^Weight\s+([\d.]+) g/.exec(s); if (m) said.push(+m[1]); });
+    if (Math.abs(t - 3.5) < 0.03) {
+      var mine = H.textBoxes.filter(function (b) { return /^Weight|^Run |above the berths/.test(b.s); });
+      mine.forEach(function (a) { H.textBoxes.forEach(function (b) { if (a !== b && a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) over.push(a.s + ' / ' + b.s); }); });
+      ok(mine.length === 3, 'the car\'s panel says how high, how heavy and how far');
+    }
+  }
+  H.boxes = false;
+  ok(!over.length, 'with nothing written over it (' + over.join('; ') + ')');
+  ok(Math.abs(t - FF.RIDE_S) < 0.2, 'the ride is ' + t.toFixed(1) + ' s');
+  ok(said.length > 40 && said[0] > 0.98 && said[said.length - 1] < 0.02 && said.every(function (v, i) { return !i || v <= said[i - 1]; }), 'your weight goes from 1 g to none on the way');
+  var up = G.walk;
+  ok(up.plan.fab && up.plan.portId === port.id && W.Walk.roomOf(up).id === 'lift', 'and you are in the car, at the fabs');
+  for (i = 0; i < 40; i++) H.frame(50);
+  ok(up.plan.car.open === 1 && !up.plan.car.shut, 'its door opens');
+  for (i = 0; i < 60; i++) { G.keys = { w: true }; H.frame(50); }
+  ok(W.Walk.roomOf(up).id === 'head', 'and the walking keys float you out of it');
+  /* E on the car's panel goes down again, to where you came from. */
+  up.x = 5.6; up.y = 1.6; up.z = 4.5; up.vx = up.vy = up.vz = 0; up.yaw = Math.PI / 2; up.pitch = 0;
+  H.frame(16);
+  ok(up.near && up.near.kind === 'fablift', 'the car\'s own panel offers the way down');
+  H.key('e');
+  t = 0;
+  while (G.walk.ride && t < 20) { H.frame(50); t += 0.05; }
+  ok(!G.walk.plan.fab && G.walk.plan.portId === port.id && W.Walk.roomAt(G.walk.plan, G.walk.x, G.walk.z).kind === lobby.kind, 'and puts you back in the lobby');
+  ok(G.walk.dy === 0 && G.walk.y === undefined, 'on your feet');
+  /* Every other port's deck is as it was: no lift where there are no fabs. */
+  plain = G.sys.ports.filter(function (p) { return p !== port && !p.surface && !p.seaPlatform; })[0];
+  if (plain) {
+    W.Sim.dockShip(G.ship, plain, G.sys, G.t);
+    G.startWalk();
+    ok(!G.walk.plan.items.some(function (it) { return it.kind === 'fablift'; }), 'a port with no fabs has no such lift (' + plain.name + ')');
+  }
+}
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);
