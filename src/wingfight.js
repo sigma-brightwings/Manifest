@@ -73,7 +73,17 @@
     return matchUp(attacker, rec).ratio > global.Combat.ARMS_OUTGUN;
   }
 
+  /* THE RECORD BEHIND A LIVE SHIP. wing.js lifts a record as a spec with
+   * `fleetId`; everything here that is handed the ship in the sky and
+   * needs her fit comes back through this. Null for any ship that is not
+   * one of yours, and for one whose record has gone. */
+  function recOf(G, spec) {
+    var F = global.Fleet;
+    if (!F || !G || !spec || !spec.follower || spec.fleetId === undefined) return null;
+    return F.byId(G, spec.fleetId) || null;
+  }
+
   global.WingFight = {
-    weapons: weapons, matchUp: matchUp, outGunned: outGunned
+    weapons: weapons, matchUp: matchUp, outGunned: outGunned, recOf: recOf
   };
 })(typeof window !== 'undefined' ? window : globalThis);

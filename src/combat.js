@@ -3283,8 +3283,14 @@
   var DISTRESS_DELAY_ARMED = 10;   // a warship backs itself for a while
   var DISTRESS_DELAY_CIVIL = 5;    // a freighter calls the moment it is hit
 
+  /* A SHIP OF YOURS ON YOUR WING IS ARMED BY HER FIT (2026-12-28, Follow
+   * me stage 2). Her cls is her hull's mesh, so the table below called a
+   * Samaritan with a gun fitted unarmed and a stripped warship armed.
+   * wing.js settles `armed` from her fit when it lifts her, and that is
+   * the answer for a follower; no table is asked. */
   function isArmedNpc(spec) {
     if (!spec) return false;
+    if (spec.follower) return !!spec.armed;
     return !UNARMED_CLASSES[npcClass(spec)];
   }
 
@@ -4720,7 +4726,38 @@
     return vs > ARMS_OUTGUN ? 'out-guns' : vs < ARMS_EDGE ? 'edge' : 'even';
   }
 
+  /* A FOLLOWER SHOWS HER OWN GUNS (2026-12-28, Follow me stage 2). The
+   * rows below would call her a freighter (kind 'fleet' is civil) and
+   * print the trader's defensive gun, whatever she carries. Scanned, she
+   * reports her fit instead: her weapons' damage a second (weaponDps, so
+   * no mining laser), the gun by name or how many, and the longest reach
+   * among them. No rack: racks are stage 3. Her record is found through
+   * WingFight, and the game through global.Game as crew.js reaches it;
+   * without that module, or with no record behind her, this answers null
+   * and she falls through to the rows below as she did before. */
+  function followerArmament(spec, ship) {
+    var WF = global.WingFight;
+    var rec = WF && WF.recOf ? WF.recOf(global.Game, spec) : null;
+    if (!rec) return null;
+    var guns = WF.weapons(rec);
+    if (!guns.length) return { armed: false, text: 'unarmed' };
+    var range = 0;
+    for (var i = 0; i < guns.length; i++) range = Math.max(range, guns[i].item.range || 0);
+    var name = guns.length === 1 ? guns[0].item.name : guns.length + ' guns';
+    var dps = weaponDps(rec);
+    var mine = ship ? playerDps(ship) : undefined;
+    return {
+      armed: true, gun: name, range: range, dps: dps, rack: null,
+      vsYou: mine === undefined ? undefined : (mine > 0 ? dps / mine : Infinity),
+      text: name + '  ' + dps.toFixed(1) + '/s to ' + range + ' km'
+    };
+  }
+
   function npcArmament(spec, sys, ship) {
+    if (spec && spec.follower) {
+      var hers = followerArmament(spec, ship);
+      if (hers) return hers;
+    }
     if (!isArmedNpc(spec)) return { armed: false, text: 'unarmed' };
     /* A runner reads as a freighter until she shows her gun. */
     var civil = !(spec.raider || spec.firedOnYouAt !== undefined) &&

@@ -327,8 +327,51 @@
    * HER THRUST IS HER OWN: her hull's kN over what she weighs loaded
    * (Fleet.massOf), the same figure her port orders are flown on, so a
    * Meridian is left behind by a Talon's full burn and catches up after.
-   * Stage 1 gives her hull points and thrust; her shield, guns and what
-   * her gunner can do come with the fighting (stage 2). */
+   * Stage 1 gave her hull points and thrust and said her shield and guns
+   * would come with the fighting. Since 2026-12-28 (stage 2) they have:
+   *
+   * HER SHIELD IS THE GENERATOR SHE HAS FITTED, and `armed` is whether
+   * her fit has a weapon in it (WingFight.weapons: guns, less mining
+   * lasers). Neither is asked of her class. Her `cls` is her hull's mesh,
+   * because that is what draws her, and combat's class tables are keyed
+   * by cls: left to them a Samaritan (mesh `tender`) with a gun fitted
+   * read as unarmed, a converted Wren likewise, and every hull flew the
+   * shield of whatever its mesh happened to be named after, or none if
+   * the table had no such row. So both shield fields are set here, as
+   * numbers, every time she is lifted, and Combat.npcShield's lazy fill
+   * from the class table (it runs only on an undefined shieldMax) never
+   * runs for her. Combat.isArmedNpc reads `armed` for a follower before
+   * it looks at any table.
+   *
+   * Her shield's charge goes home to the record with her hull points
+   * (`rec.shieldHp`, additive: a record without one has it full). It
+   * refills in the sky by the loop every NPC's does (Combat.update, on
+   * shieldIdleAt). NOTHING REFILLS IT WHILE SHE IS PARKED: stowed with
+   * her shield down she lifts with it down, however long she sat. That is
+   * left as it is and is the owner's to call.
+   *
+   * WingFight is reached through `global` and tested for at each use: a
+   * build without that module lifts her unarmed and she flies as she did
+   * in stage 1. */
+  function shieldCap(rec) {
+    var C = global.Combat;
+    if (!C || !C.fittedList || !rec) return 0;
+    var list = C.fittedList(rec);
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i].item;
+      if (it && it.kind === 'shield') return it.cap > 0 ? it.cap : 0;
+    }
+    return 0;
+  }
+  /* The charge she lifts with: the record's when it has one, held between
+   * nothing and what her generator holds (a generator sold while she was
+   * parked takes its charge with it), else full. */
+  function shieldOf(rec, cap) {
+    var hp = rec.shieldHp;
+    if (typeof hp !== 'number' || hp !== hp) return cap;
+    return Math.max(0, Math.min(cap, hp));
+  }
+
   function specOf(sys, rec) {
     var ps = (sys && sys.patrols) || [], id = 'wing|' + rec.id;
     for (var i = 0; i < ps.length; i++) if (ps[i].follower && ps[i].id === id) return ps[i];
@@ -340,6 +383,7 @@
     var hull = (C && C.HULLS && C.HULLS[rec.hullId]) || {};
     var you = G.ship || {};
     var fwd = st.fwd || you.fwd || { x: 1, y: 0, z: 0 }, up = st.up || you.up || { x: 0, y: 0, z: 1 };
+    var cap = shieldCap(rec);
     var spec = {
       id: 'wing|' + rec.id, kind: 'fleet', follower: true, owned: true, fleetId: rec.id,
       name: rec.name, reg: rec.reg || undefined,
@@ -353,6 +397,9 @@
       accel: (hull.thrustKN || 2000) / F.massOf(rec) / 1000,          // km/s²
       hullHp: rec.hullHp === undefined || rec.hullHp === null ? hull.hullMax : rec.hullHp,
       hullMax: hull.hullMax,
+      /* From her fit, never her mesh: see THE LIVE SHIP above. */
+      shieldMax: cap, shieldHp: shieldOf(rec, cap),
+      armed: !!global.WingFight && global.WingFight.weapons(rec).length > 0,
       rail: { type: 'lifted' }, mode: 'formation', modeSince: 0,
       slot: { off: [0, 0, 0], flip: false },
       live: { pos: V.clone(st.pos), vel: V.clone(st.vel), fwd: V.clone(fwd), up: V.clone(up),
@@ -481,11 +528,12 @@
   }
 
   /* BACK TO A RECORD. `where` is { port: id } for a berth or { body: id,
-   * why } for an orbit. Her hull points go home with her; a berth starts
-   * her rent clock there and then, so the time she flew is never billed. */
+   * why } for an orbit. Her hull points go home with her, and since
+   * 2026-12-28 her shield's charge with them; a berth starts her rent
+   * clock there and then, so the time she flew is never billed. */
   function stow(G, sys, rec, where) {
     var F = global.Fleet, spec = specOf(sys, rec);
-    if (spec) { if (spec.live) rec.hullHp = spec.hullHp; drop(sys, spec); }
+    if (spec) { if (spec.live) { rec.hullHp = spec.hullHp; rec.shieldHp = spec.shieldHp; } drop(sys, spec); }
     if (rec.follow) delete rec.follow.live;
     var p = where.port ? sys.byId[where.port] : null;
     if (p) {
@@ -563,6 +611,7 @@
       if (spec && !spec.live) { drop(sys, spec); spec = null; }
       if (spec) {
         rec.hullHp = spec.hullHp;
+        rec.shieldHp = spec.shieldHp;
         spec.slot.off = slotOff(f.id, place, keep);
         /* She flies formation and nothing else, whatever some other
          * module has decided for a ship in sys.patrols. */
@@ -726,7 +775,7 @@
     formation: formation, setFormation: setFormation, slotOff: slotOff,
     orbitOf: orbitOf, homeBody: homeBody, orbitRadiusKm: orbitRadiusKm, parkedState: parkedState,
     canFollow: canFollow, follow: follow, hold: hold, words: words,
-    specOf: specOf, specFor: specFor, outOfPlaceKm: outOfPlaceKm, nearestBody: nearestBody,
+    specOf: specOf, specFor: specFor, shieldCap: shieldCap, outOfPlaceKm: outOfPlaceKm, nearestBody: nearestBody,
     stow: stow, sync: sync, carry: carry, onJump: onJump, onLost: onLost, rescuer: rescuer,
     BEHIND_KM: BEHIND_KM, BEHIND_S: BEHIND_S, fallingBehind: fallingBehind,
     followersHere: followersHere

@@ -146,6 +146,7 @@ check('she is no encounter: nothing is "active", and she holds no time warp',
       G.encounter.active.indexOf(sp) < 0 && G.encounter.active.length === 0 && G.encounter.warpCap === Infinity,
       G.encounter.active.length + ' active, cap ' + G.encounter.warpCap);
 check('her hull goes back to the record each frame', (sp.hullHp = 77, frames(1), rec.hullHp === 77));
+check('and her shield', typeof rec.shieldHp === 'number' && rec.shieldHp === spec(rec).shieldHp, String(rec.shieldHp));
 sp.hullHp = rec.hullHp = Combat.HULLS.talon.hullMax;
 
 /* F4: she is on the list as a ship in the sky, and she is yours. Her
