@@ -178,6 +178,11 @@
     for (i = 0; i < pt.length; i++) {
       /* A lifted trader is already on the roster under its route. */
       if (!pt[i].id || pt[i].liftedFrom) continue;
+      /* Your own ship on your wing (2026-12-23) is no captain, as the
+       * 'fleet' traffic above is none: with her on the roster, which
+       * friend and rival a captain drew depended on whether she happened
+       * to be flying when that captain was first looked at. */
+      if (pt[i].kind === 'fleet') continue;
       out.push({ key: sid + '/' + pt[i].id, ref: { id: pt[i].id, name: pt[i].name,
                                                      kind: pt[i].kind, faction: pt[i].faction } });
     }

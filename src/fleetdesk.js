@@ -56,7 +56,85 @@
   /* What you can tell her now: [{ id, head, label, detail, ok, go }], best
    * first, or one row with `ok` false that says why there is nothing.
    * `head` starts a group. */
+  /* FOLLOW ME, HOLD AND THE FORMATIONS ARE ORDERS TOO (2026-12-25, wing.js).
+   * They were built on the F5 tab's own keys the day before this desk was;
+   * Astra's "a room on board any ship from which fleet management can be
+   * performed" makes the desk their place. Wing.canFollow, follow and hold
+   * decide and refuse in words, as fleet.js does for the rest. They come
+   * after the orders that were here first, the wing order and then the
+   * formation, which is the whole wing's and not one ship's. */
+  function fName(W, id) { var o = W.FORMATIONS.filter(function (x) { return x.id === id; })[0]; return (o ? o.name : id).toLowerCase(); }
+  function wingOrders(G, rec, t) {
+    var W = global.Wing;
+    if (!W || !W.canFollow) return [];
+    if (rec.follow) {
+      var ww = W.words ? W.words(G, rec, G.sys, t) : null;
+      return [{ id: 'wing:hold', head: 'ON YOUR WING', label: 'HOLD', ok: true,
+                detail: (ww && ww.doing ? ww.doing + '; ' : '') + 'she stops following; in flight she takes station off the nearest body',
+                go: function (t1) {
+                  var r = W.hold(G, rec, G.sys, t1);
+                  return r.ok ? { ok: true, text: said(rec, 'Holding, ' + r.at + '.') } : r;
+                } }];
+    }
+    var can = W.canFollow(G, rec, G.sys, t), f = W.formation(G);
+    return [{ id: 'wing:follow', head: 'ON YOUR WING', label: 'FOLLOW ME', ok: !!can.ok,
+              detail: can.ok ? 'she forms up on you: ' + (fName(W, f.id)) + ', ' + f.keepKm.toFixed(1) + ' km off' : can.why,
+              go: function (t1) {
+                var r = W.follow(G, rec, G.sys, t1);
+                if (!r.ok) return r;
+                var w2 = W.words ? W.words(G, rec, G.sys, t1) : null;
+                /* A big hull needs more room, and the keep-off the row quoted
+                 * was raised for her: said here as the F5 tab says it. */
+                return { ok: true, text: said(rec, 'Following you' + (w2 && w2.say ? ': ' + w2.say : '') + '.') +
+                         (r.raisedTo ? '  Her least is ' + r.raisedTo.toFixed(1) + ' km: keep-off raised for the formation.' : '') };
+              } }];
+  }
+  function formationOrders(G) {
+    var W = global.Wing;
+    if (!W || !W.FORMATIONS || !W.setFormation) return [];
+    var f = W.formation(G), least = W.leastFor(G), out = [];
+    function set(id, km, text) {
+      return function () {
+        var r = W.setFormation(G, id, km);
+        return r.ok ? { ok: true, text: text(r.formation) } : r;
+      };
+    }
+    W.FORMATIONS.forEach(function (o, i) {
+      out.push({ id: 'form:' + o.id, head: i ? null : 'FORMATION', label: (o.id === f.id ? '(o) ' : '( ) ') + o.name, ok: true,
+                 detail: o.id === f.id ? 'the formation your wing keeps now' : 'your wing takes this formation',
+                 go: set(o.id, f.keepKm, function (n) { return 'Formation: ' + fName(W, n.id) + ', ' + n.keepKm.toFixed(1) + ' km off.'; }) });
+    });
+    [['wider', W.KEEP_STEP], ['closer', -W.KEEP_STEP]].forEach(function (x) {
+      out.push({ id: 'form:' + x[0], label: 'KEEP OFF ' + x[0].toUpperCase(), ok: true,
+                 detail: 'now ' + f.keepKm.toFixed(1) + ' km; the least safe for these hulls is ' + least.toFixed(1) + ' km',
+                 go: set(f.id, f.keepKm + x[1], function (n) {
+                   return Math.abs(n.keepKm - f.keepKm) < 1e-9
+                     ? (x[1] < 0 ? 'No closer: ' + least.toFixed(1) + ' km is the least safe distance for these hulls.' : 'No wider: ' + W.KEEP_MAX + ' km is the most.')
+                     : 'Keep off ' + n.keepKm.toFixed(1) + ' km.';
+                 }) });
+    });
+    return out;
+  }
   function orders(G, rec, t) {
+    var port = portOrders(G, rec, t);
+    /* A ship that is away or busy has one line, which says why, and it
+     * stays one line: she could not follow either, for the reason it gives.
+     * One already following always has her Hold. */
+    /* Out of reach (another star, slipspace) nothing is offered at all,
+     * Hold included: that is the radio's, as the line says (review,
+     * 2026-12-25: Hold was given free across the stars under a line that
+     * said no order could be). */
+    if (reach(G, rec)) return port;
+    var busy = !!rec.trade || !!rec.work || (rec.order && !F().onStation(rec));
+    if (busy && !rec.follow) return port;
+    var wing = wingOrders(G, rec, t);
+    /* The formation is offered where there is a wing to form: she can join
+     * it, or some ship of yours already follows. It is the wing's, not
+     * hers, so it does not go because she cannot follow. */
+    var formed = wing.some(function (o) { return o.ok; }) || (G.fleet || []).some(function (x) { return x && x.follow; });
+    return port.concat(wing, formed ? formationOrders(G) : []);
+  }
+  function portOrders(G, rec, t) {
     var Fl = F(), out = [], no = reach(G, rec);
     function why(text) { return [{ id: 'none', label: 'NO ORDERS', detail: text, ok: false }]; }
     if (no) return why(no);
@@ -77,7 +155,7 @@
                   return r.ok ? { ok: true, text: said(rec, 'Standing down after this run. Home in ' + span(r.at - t1) + '.') } : r;
                 } }];
     }
-    var ports = (G.sys.ports || []).filter(function (p) { return holding || p.id !== rec.port; });
+    var ports = (G.sys.ports || []).filter(function (p) { return holding || !!rec.orbit || p.id !== rec.port; });
     var first = ports.length ? Fl.canOrder(G, rec, G.sys, ports[0].id) : { ok: false, why: 'there is nowhere else to send her' };
     /* SEND HER. Where you are docked comes first, since that is the order
      * most often wanted from a ship's own deck, then the soonest. */
@@ -135,7 +213,7 @@
   function current(G, t) {
     var u = ui(G), rec = u.ship ? F().byId(G, u.ship) : null;
     if (!rec) return [];
-    var key = [rec.id, rec.port, !!rec.order, !!(rec.order && rec.order.on), !!rec.work, rec.work && rec.work.stopAfter, !!rec.trade, G.ship.docked, G.here && G.here.id, !!G.hyper].join('|');
+    var key = [rec.id, rec.port, !!rec.order, !!(rec.order && rec.order.on), !!rec.work, rec.work && rec.work.stopAfter, !!rec.trade, !!rec.follow, rec.follow && rec.follow.live, (G.fleet || []).filter(function (x) { return x && x.follow; }).length, (rec.crew || []).length, rec.orbit && rec.orbit.body, global.Wing && global.Wing.formation ? global.Wing.formation(G).id + global.Wing.formation(G).keepKm : '', G.ship.docked, G.here && G.here.id, !!G.hyper].join('|');
     if (!u.cache || u.cache.key !== key || now() - u.cache.at > REFRESH_MS || now() < u.cache.at) u.cache = { key: key, at: now(), list: orders(G, rec, t) };
     u.sel = Math.max(0, Math.min(u.sel, u.cache.list.length - 1));
     return u.cache.list;
@@ -148,7 +226,41 @@
     if (!o) return null;
     var r = o.go ? o.go(t) : { ok: false, why: o.detail };
     u.note = { ok: r.ok, text: r.ok ? r.text : r.why };
-    if (r.ok) { u.col = 'ships'; u.sel = 0; }
+    /* A formation is set from the list and the list stays up: it is one of
+     * several, and the keep-off is stepped more than once. */
+    if (r.ok && !/^form:/.test(o.id)) { u.col = 'ships'; u.sel = 0; }
+    u.cache = null;
+    return u.note;
+  }
+  /* WHERE THE CURSOR STARTS in her orders (2026-12-25): on the wing order
+   * when it can be given, so Enter, Enter is Follow me (or Hold) as Enter
+   * alone was on the F5 tab before there was a desk. Otherwise the first
+   * order, as before. */
+  function enterOrders(G, t) {
+    var u = ui(G), l = current(G, t), at = -1;
+    l.forEach(function (o, i) { if (at < 0 && o.ok && /^wing:/.test(o.id)) at = i; });
+    u.col = 'orders'; u.sel = at < 0 ? 0 : at;
+  }
+  /* HOLD, for the picked ship, from one key (Backspace): the same
+   * order as the HOLD on her list, given through the desk so the answer
+   * and the cursor are the desk's. (Review, 2026-12-25: given past the
+   * desk, it left the cursor on a port order and the old answer up.) */
+  function holdPicked(G, t) {
+    var u = ui(G), rec = u.ship ? F().byId(G, u.ship) : null;
+    if (!rec) return null;
+    var l = current(G, t), at = l.map(function (o) { return o.id; }).indexOf('wing:hold');
+    if (at >= 0) return give(G, at, t);
+    u.note = { ok: false, text: reach(G, rec) || rec.name + ' is not following you.' };
+    return u.note;
+  }
+  /* The keep-off, a step wider or closer: Shift with Up or Down on the
+   * F5 tab (screens.js fleetKey). Not PgUp and PgDn, as it first was: those
+   * are missile mounts' keys (mounts.js). */
+  function stepKeep(G, t, wider) {
+    var u = ui(G), fo = formationOrders(G).filter(function (o) { return o.id === (wider ? 'form:wider' : 'form:closer'); })[0];
+    if (!fo) return null;
+    var r = fo.go(t);
+    u.note = { ok: r.ok, text: r.ok ? r.text : r.why };
     u.cache = null;
     return u.note;
   }
@@ -164,13 +276,14 @@
       pick(G, l[(i + d + l.length) % l.length].id);
       return true;
     }
-    if (k === 'arrowright' || k === 'd') { if (n) u.col = 'orders'; return true; }
+    if (k === 'arrowright' || k === 'd') { if (n && u.col !== 'orders') enterOrders(G, t); return true; }
     if (k === 'arrowleft' || k === 'a') { u.col = 'ships'; return true; }
     if (k === 'enter') {
       if (!n) return true;
-      if (u.col === 'ships') u.col = 'orders'; else give(G, u.sel, t);
+      if (u.col === 'ships') enterOrders(G, t); else give(G, u.sel, t);
       return true;
     }
+    if (k === 'backspace') { holdPicked(G, t); return true; }
     return false;
   }
 
@@ -185,7 +298,7 @@
     return { hand: false, text: (f.shared ? 'the science and fleet station (Tab there)' : 'the fleet room') + (dk ? ', ' + dk : '') };
   }
 
-  var api = { ui: ui, open: open, reach: reach, orders: orders, current: current, pick: pick, give: give, key: key, where: where };
+  var api = { ui: ui, open: open, reach: reach, orders: orders, current: current, pick: pick, give: give, key: key, holdPicked: holdPicked, stepKeep: stepKeep, where: where };
   global.FleetDesk = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
