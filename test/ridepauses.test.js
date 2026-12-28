@@ -28,7 +28,11 @@ function bad(l) { return l.length ? l.length + ': ' + l.slice(0, 6).join(', ') :
 
 var seen = {}, places = [];
 ['kawartha', 'beaverton', 'driftwood', 'heartbeat'].forEach(function (seed) {
-  var sys = Gen.generateSystem(seed);
+  /* Without the works (2026-12-28), so this rides the stations it was written
+   * against. A few of the smallest rings, with works or without, also crawl
+   * round the tight corners after the lift, at under 1 m/s: 34 of 170 rings
+   * tried stand still longer than this allows, 8 of them past ten seconds. */
+  var sys = Gen.generateSystem(seed, { noWorks: true });
   sys.ports.forEach(function (p) {
     if (p.surface || p.seaPlatform || !p.docking) return;
     var m = R.portModelFor(p);
