@@ -75,6 +75,9 @@ check('a copy lands clear of everything', r.ok && !overlapping(s) && r.piece.id 
 r = PE.turn(s, m.uid);
 check('a room turns where it stands', r.ok && Math.abs((m.x1 - m.x0) - 3.2) < 0.011);
 
+var edge = SP.blank('ship', 'e'), far = put(edge, 'cargo', 1995, 0, { w: 5, d: 6 }); PE.copy(edge, far.uid);
+check('a copy at the edge of the plan stays inside it', edge.pieces.length === 2 && SP.parse(SP.stringify(edge)).ok);
+
 console.log('hallways');
 function two(ax, az, bx, bz, extra) {
   var p = SP.blank('ship', 'h'), a = put(p, 'cockpit', ax, az), b = put(p, 'cargo', bx, bz);

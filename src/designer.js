@@ -252,6 +252,7 @@
   }
   function toDeck(G, id) {
     var d = G.designer;
+    if (PE().sorted(d.plan).indexOf(id) < 0) return;      // a row clicked as its deck went
     d.deck = id; d.doorFrom = null; d.hallFrom = null; d.route = null;
     say(G, PE().deckLabel(d.plan, id) + ', ' + (PE().sorted(d.plan).indexOf(id) + 1) + ' of ' + d.plan.decks.length);
   }

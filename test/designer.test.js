@@ -188,6 +188,9 @@ check('a click on a problem goes to the room it is about', press('Cargo hold: no
 D.fresh(G); D.key(G, 'z', { ctrlKey: true });
 check('New can be undone, so nothing on the table is lost', d2.plan.pieces.length > 4);
 
+var on = d2.deck; D.toDeck(G, 'gone');
+check('a deck that is not there cannot be gone to', d2.deck === on);
+
 console.log('saving over another design');
 var files = { Ring: 'x' }, wrote = [];
 global.PlansBridge = { list: function () { return now({ ok: true, names: Object.keys(files) }); }, save: function (k, n, t) { wrote.push(n); files[n] = t; return now({ ok: true }); }, load: function (k, n) { return now({ ok: true, text: files[n] }); } };

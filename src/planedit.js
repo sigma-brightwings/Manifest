@@ -37,6 +37,10 @@
     return plan.decks.slice().sort(function (a, b) { return b.y - a.y; }).map(function (d) { return d.id; });
   }
 
+  /* The furthest a room may reach: past it, a file is refused (stationplans
+   * MAX_EXTENT), so nothing here may put one there. */
+  function tooFar(b) { return [b.x0, b.x1, b.z0, b.z1].some(function (v) { return !isFinite(v) || Math.abs(v) > 2000; }); }
+
   /* What is in the way of this box on these decks, or null. */
   function blocker(plan, box, decks, ignore) {
     var o = others(plan, decks, ignore);
@@ -157,7 +161,7 @@
     var S = SP(), p = S.byUid(plan, uid);
     if (!p) return { ok: false, why: 'nothing is selected' };
     var b = { x0: S.cm(box.x0), x1: S.cm(box.x1), z0: S.cm(box.z0), z1: S.cm(box.z1) };
-    if ([b.x0, b.x1, b.z0, b.z1].some(function (v) { return !isFinite(v) || Math.abs(v) > 2000; })) return { ok: false, why: S.label(p) + ' would reach more than 2 km from the middle of the plan' };
+    if (tooFar(b)) return { ok: false, why: S.label(p) + ' would reach more than 2 km from the middle of the plan' };
     var hit = blocker(plan, b, p.decks, uid);
     if (hit) return { ok: false, why: wouldHit(plan, S.label(p), hit, p.decks) };
     p.x0 = b.x0; p.x1 = b.x1; p.z0 = b.z0; p.z1 = b.z1;
@@ -203,7 +207,7 @@
     for (var n = 1; n <= 12; n++) spots.push([p.x1 + (n - 1) * w, p.z0], [p.x0 - n * w, p.z0], [p.x0, p.z1 + (n - 1) * d], [p.x0, p.z0 - n * d]);
     for (var i = 0; i < spots.length; i++) {
       var b = { x0: S.cm(spots[i][0]), x1: S.cm(spots[i][0] + w), z0: S.cm(spots[i][1]), z1: S.cm(spots[i][1] + d) };
-      if (blocker(plan, b, p.decks)) continue;
+      if (tooFar(b) || blocker(plan, b, p.decks)) continue;
       var c = { uid: 'p' + (++plan.seq), id: p.id, decks: p.decks.slice(), x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, rot: p.rot || 0 };
       if (p.name) c.name = p.name;
       plan.pieces.push(c);
@@ -424,7 +428,7 @@
     var before = { pieces: plan.pieces.slice(), doors: plan.doors.slice(), seq: plan.seq }, uids = [], chain = [uidA], bad = null;
     r.boxes.forEach(function (b) {
       var p = { uid: 'p' + (++plan.seq), id: pieceId || 'spine', decks: [deckId], x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, rot: 0, name: 'Hallway' };
-      if (blocker(plan, p, [deckId])) bad = p;
+      if (tooFar(p) || blocker(plan, p, [deckId])) bad = p;
       plan.pieces.push(p); uids.push(p.uid); chain.push(p.uid);
     });
     chain.push(uidB);
