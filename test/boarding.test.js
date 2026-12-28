@@ -113,6 +113,31 @@ if (hand) {
   var ho = optIds(hand);
   check('a hand can be asked to fly with you', ho.indexOf('recruit') >= 0, ho.join(','));
   check('a hand does not offer her books', ho.indexOf('deal') < 0);
+  /* Asked, and she comes: the day is on her (2026-12-28, the review of
+   * Follow me stage 2). A hand poached in conversation was pushed onto
+   * the crew with no day, and her line on the roll of the lost would
+   * have read "since before the ledger was kept". */
+  /* Not every hand will leave her ship for a stranger (a lawful one who
+   * does not know you signed on for the whole run), so the first aboard
+   * who will is the one asked. */
+  var Cw = global.Crew, stR = null, ri = -1, willing = null;
+  vs.people.filter(function (p) { return !p.master && (p.role === 'engineer' || p.role === 'pilot' || p.role === 'gunner'); }).forEach(function (p) {
+    if (willing) return;
+    /* You have done her a few good turns, which is what makes a hand
+     * think of leaving: said to her as the game records it. */
+    var key = D.persona(G, sys, null, p).key;
+    for (var gt = 0; gt < 6; gt++) D.record(G, key, 'praised', 5000);
+    var st = D.open(G, sys, null, p, 5000), at = -1;
+    D.options(G, sys, null, st).forEach(function (o, ix) { if (o.id === 'recruit' && o.ok) at = ix; });
+    if (at >= 0) { willing = p; stR = st; ri = at; }
+  });
+  if (willing && Cw) {
+    var crewN = G.ship.crew.length;
+    D.choose(G, sys, null, stR, ri);
+    var got = G.ship.crew[G.ship.crew.length - 1];
+    check('asked to fly with you, she is on your crew', G.ship.crew.length === crewN + 1 && got && got.name === willing.name, G.ship.crew.length + ' aboard');
+    check('and the ledger has the day she came', !!got && /^12 days aboard/.test(Cw.servedWords(got, 5000 + 12 * 86400)), got ? Cw.servedWords(got, 5000 + 12 * 86400) : 'nobody');
+  } else check('(a hand aboard her will leave for you in this test)', false, 'nobody willing, or no Crew');
 } else check('a crew-role hand aboard', false);
 
 console.log('the crates are what is in the hold');

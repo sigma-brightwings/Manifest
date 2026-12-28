@@ -3146,7 +3146,29 @@
      * Missing from this table until 2026-12-16, which nobody saw because
      * no patrol was reading the table at all (see npcClass): a capital of
      * the line fell to the 50 every unknown hull gets, a shuttle's worth. */
-    capital: 1500
+    capital: 1500,
+    /* THE POD A LOST SHIP OF YOURS LEAVES (shippod.js, 2026-12-28). The
+     * design asks for "a few hull points". What decides the figure: the
+     * smallest multiple of 5 that the heaviest single NPC shot does not
+     * destroy outright, so the first hit is a warning and there is one
+     * more cooldown to act in. Measured 2026-12-28 with
+     * `node tools/measure-wingfight.js pod`, which reads the gun tables
+     * below and prints the hits each needs (a pod has no shield, so a hit
+     * is the gun's damage whole):
+     *
+     *   gun            dmg  cool s   10  15  20  25  30  35  40  45  50
+     *   TRADER_GUN       2    2.2     5   8  10  13  15  18  20  23  25
+     *   NPC_GUN          5    1.1     2   3   4   5   6   7   8   9  10
+     *   POLICE_GUN       9    0.9     2   2   3   3   4   4   5   5   6
+     *   SYNDICATE_GUN   11    0.85    1   2   2   3   3   4   4   5   5
+     *   NPC_DRIVER      26    1.8     1   1   1   1   2   2   2   2   2
+     *
+     * The heaviest is the naval mass driver at 26, and 30 is the first
+     * column in which its row reads 2. test/shippod.test.js pins the rule
+     * against the tables, not this literal, so a heavier gun added later
+     * fails there. Until 2026-12-28 nothing flew as an escape pod and it
+     * had no row here (it would have had the 50 of an unknown hull). */
+    escape_pod: 30
   };
   /* `heat` is spent as `heat * cooldown` per shot, the same arithmetic
      `fireGroup` uses on the player's guns — so a hostile holding down its
@@ -3263,7 +3285,9 @@
   /* A rescue tender is unarmed for the same reason an ambulance is: what
    * protects it is that shooting one is unthinkable and expensive, not
    * that it can shoot back. See BOUNTY.killTender. */
-  var UNARMED_CLASSES = { shuttle: true, tender: true };
+  /* And an escape pod (2026-12-28, shippod.js): the pod of a ship of yours
+   * that was lost is a ship in the patrols, and it has no gun. */
+  var UNARMED_CLASSES = { shuttle: true, tender: true, escape_pod: true };
 
   /* WHICH TABLE ROW A SHIP IS (2026-12-16). Every per-class table in this
    * file - NPC_HULL, NPC_SHIELD, NPC_SHED, UNARMED_CLASSES, NEVER_DISABLED -
@@ -3283,8 +3307,14 @@
   var DISTRESS_DELAY_ARMED = 10;   // a warship backs itself for a while
   var DISTRESS_DELAY_CIVIL = 5;    // a freighter calls the moment it is hit
 
+  /* A SHIP OF YOURS ON YOUR WING IS ARMED BY HER FIT (2026-12-28, Follow
+   * me stage 2). Her cls is her hull's mesh, so the table below called a
+   * Samaritan with a gun fitted unarmed and a stripped warship armed.
+   * wing.js settles `armed` from her fit when it lifts her, and that is
+   * the answer for a follower; no table is asked. */
   function isArmedNpc(spec) {
     if (!spec) return false;
+    if (spec.follower) return !!spec.armed;
     return !UNARMED_CLASSES[npcClass(spec)];
   }
 
@@ -3331,7 +3361,16 @@
    * no caller but the player's own guns. `answerDistress` below is written
    * and tested against a victim/attacker pair that nothing currently
    * produces; it lights up the day Phase 9 lands, and it is deliberately
-   * not pretending to work before then. */
+   * not pretending to work before then.
+   *
+   * (That paragraph is history, kept for what it says about why
+   * `answerDistress` was written first. It stopped being true on
+   * 2026-10-31, when NPC aggression gave `damageNpc` a `by` and ships
+   * began to fire on each other (damageNpcBy, aggression.js), and again on
+   * 2026-12-28, Follow me stage 2: a ship on your wing fires on the ship
+   * attacking you, that ship fires back at her, and a ship that came to
+   * kill you can fire on the pod of a ship of yours it destroyed
+   * (wingfight.js, shippod.js).) */
 
   /* Two lifetimes, because the two kinds of call are different objects.
    *
@@ -4668,7 +4707,90 @@
     return dps;
   }
 
+  /* THE SAME SUM WITH THE MINING LASERS LEFT OUT (2026-12-28, Follow me
+   * stage 2). A ship on your wing joins your fight when her weapons match
+   * the attacker's, and a mining laser is a tool: she does not fire one at
+   * a ship, so it cannot count for her. playerDps above is NOT changed and
+   * still counts them: your own target panel is not this stage's to
+   * change, and you can and do turn a mining laser on a ship. */
+  function weaponDps(ship) {
+    var list = fittedList(ship), dps = 0;
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i].item;
+      if (it.kind === 'gun' && !it.mining && it.dmg > 0 && it.cooldown > 0) dps += it.dmg / it.cooldown;
+    }
+    return dps;
+  }
+
+  /* THE TWO LINES OF THE COMPARISON, theirs over yours. They were written
+   * out twice in the target panel (main.js, the analyser's arms row) as a
+   * bare 1.25 and 0.8. Since 2026-12-28 a follower decides whether to
+   * fight on the first of them (wingfight.js outGunned), so the panel and
+   * the rule read one pair: the panel cannot say "even" of a ship the rule
+   * calls out-gunned.
+   *
+   * WHAT THE FIGURE CAN SAY OF A FOLLOWER (measured 2026-12-28 with
+   * `node tools/measure-wingfight.js arms`: each of the 18 guns in
+   * EQUIPMENT, one fitted, against each of five attackers). The panel's
+   * figure for an attacker is 0.9/s (armed trader), 4.5/s (pirate, and
+   * lawful police) or 14.4/s (navy and the Syndicate's enforcers: the
+   * mass driver, the highest there is). Of the 18 guns 16 are weapons;
+   * the weakest is the photon pulse laser at 12.5/s and the strongest the
+   * kaon beam at 66.7/s. The worst ratio an armed follower can meet is
+   * therefore 14.4 / 12.5 = 1.16, which is "even": NO ATTACKER OUT-GUNS A
+   * FOLLOWER WHO HAS ONE WEAPON FITTED, of any kind (0 of 80 cells). Only
+   * a ship with no weapon at all (an empty fit, or mining lasers alone)
+   * is out-gunned, and she is out-gunned by every armed ship. Guns only:
+   * racks are stage 3 and may move this.
+   *
+   * THE PANEL UNDERSTATES LAWFUL POLICE. It reads NPC_GUN (4.5/s) for a
+   * police cutter; updateNpcFire fires POLICE_GUN (10.0/s). The table was
+   * printed under both readings. One cell of the 80 changes band: a
+   * single pulse laser against a police cutter is "edge" by the panel's
+   * figure (0.36) and "even" by the gun really fired (0.80, on the line).
+   * Neither reading is out-gunned, in that cell or any other, so the
+   * follower's yes or no is the same under both today; what differs is
+   * the word. The follower's rule uses the panel's figure, as the design
+   * asks (section 8). The difference is put to the owner; it is not
+   * settled here. */
+  var ARMS_OUTGUN = 1.25, ARMS_EDGE = 0.8;
+  function armsBand(vs) {
+    if (vs === undefined || vs === null || vs !== vs) return null;
+    return vs > ARMS_OUTGUN ? 'out-guns' : vs < ARMS_EDGE ? 'edge' : 'even';
+  }
+
+  /* A FOLLOWER SHOWS HER OWN GUNS (2026-12-28, Follow me stage 2). The
+   * rows below would call her a freighter (kind 'fleet' is civil) and
+   * print the trader's defensive gun, whatever she carries. Scanned, she
+   * reports her fit instead: her weapons' damage a second (weaponDps, so
+   * no mining laser), the gun by name or how many, and the longest reach
+   * among them. No rack: racks are stage 3. Her record is found through
+   * WingFight, and the game through global.Game as crew.js reaches it;
+   * without that module, or with no record behind her, this answers null
+   * and she falls through to the rows below as she did before. */
+  function followerArmament(spec, ship) {
+    var WF = global.WingFight;
+    var rec = WF && WF.recOf ? WF.recOf(global.Game, spec) : null;
+    if (!rec) return null;
+    var guns = WF.weapons(rec);
+    if (!guns.length) return { armed: false, text: 'unarmed' };
+    var range = 0;
+    for (var i = 0; i < guns.length; i++) range = Math.max(range, guns[i].item.range || 0);
+    var name = guns.length === 1 ? guns[0].item.name : guns.length + ' guns';
+    var dps = weaponDps(rec);
+    var mine = ship ? playerDps(ship) : undefined;
+    return {
+      armed: true, gun: name, range: range, dps: dps, rack: null,
+      vsYou: mine === undefined ? undefined : (mine > 0 ? dps / mine : Infinity),
+      text: name + '  ' + dps.toFixed(1) + '/s to ' + range + ' km'
+    };
+  }
+
   function npcArmament(spec, sys, ship) {
+    if (spec && spec.follower) {
+      var hers = followerArmament(spec, ship);
+      if (hers) return hers;
+    }
     if (!isArmedNpc(spec)) return { armed: false, text: 'unarmed' };
     /* A runner reads as a freighter until she shows her gun. */
     var civil = !(spec.raider || spec.firedOnYouAt !== undefined) &&
@@ -4834,6 +4956,19 @@
    * still damaged. */
   var HEAT_PROXY = { pos: null, vel: null, heat: 0, heatShed: 0, hullHp: 0 };
 
+  /* WHOSE HEAT, WHEN IT WAS NOT YOURS (2026-12-28, Follow me stage 2).
+   * damageNpcBy books a hit's heat to the id of the ship that fired, and
+   * until now a hull cooked by anybody but you was marked dead with no
+   * kill booked to anyone. A ship on your wing with a thermal gun would
+   * so have killed for nothing: no line in your journal, no charge for a
+   * cutter, no credit for a pirate. If the id is a live follower's, the
+   * death is her kill (killNpc with her as `by`), which is yours. Null
+   * for every other id, and in a build without wingfight.js. */
+  function cookedByWing(sys, sp) {
+    var WF = global.WingFight;
+    return WF && WF.followerById && sp.heatBy && sp.heatBy !== 'player' ? WF.followerById(sys, sp.heatBy) : null;
+  }
+
   function updateNpcHeat(sys, G, t, dtSim, hooks) {
     if (!(dtSim > 0)) return;
     var Sim = global.Sim;
@@ -4877,8 +5012,12 @@
           if (hooks && hooks.sound) hooks.sound('warn');
           if (sp.hullHp !== undefined && sp.hullHp <= 0) {
             /* Same attribution question as below: you heated it, you did
-               it. Cooking a pirate's own ordnance off is a kill. */
+               it. Cooking a pirate's own ordnance off is a kill. And a
+               ship on your wing who heated it did it for you (see
+               cookedByWing). */
+            var rackWing = cookedByWing(sys, sp);
             if (sp.heatBy === 'player') killNpc(sys, G, sp, t, hooks);
+            else if (rackWing) killNpc(sys, G, sp, t, hooks, rackWing);
             else sp.dead = true;
             sys._ships = null;
             continue;
@@ -4894,8 +5033,11 @@
            * ship simply held its own trigger too long. `killNpc` files the
            * charge, so this is the line that decides whether burning a
            * hull down is murder or an industrial accident. */
+          var cookWing = cookedByWing(sys, sp);
           if (sp.heatBy === 'player') {
             killNpc(sys, G, sp, t, hooks);
+          } else if (cookWing) {
+            killNpc(sys, G, sp, t, hooks, cookWing);
           } else {
             sp.dead = true;
             if (hooks && hooks.say && sp.name) {
@@ -5148,11 +5290,59 @@
      * (aggression.js onNpcHit turns her to chase the one who fired; at no
      * hull, killNpc leaves a wreck and loot of a ship that is still a
      * record in your fleet). How she is hit, fights and is lost is stage
-     * 2, with Astra's rulings on it: the crew's pod, and who is to blame. */
-    if (spec && spec.follower) return 0;
+     * 2, with Astra's rulings on it: the crew's pod, and who is to blame.
+     *
+     * AND YOUR OWN SHOT DOES NOTHING TO A POD OF YOURS (2026-12-28,
+     * shippod.js). The pod a lost ship of yours leaves is a ship in the
+     * patrols too, with your people in it. A shot with no `by` is yours
+     * and passes it by; one from another ship reaches damageNpcBy, which
+     * hands it to the pod's own answer. A follower is still shielded from
+     * every shot, as above, until the task that lets her be hit.
+     *
+     * ANOTHER SHIP'S FIRE NOW REACHES HER (2026-12-28, the last task of
+     * Follow me stage 2). The heading above was true of stage 1 and is
+     * kept for what it explains: every reason it gives for shielding her
+     * from another ship's shot has since been answered. Somebody does aim
+     * at her now (wingfight.js aimAt: the attacker she hit last); a hit on
+     * her runs none of an NPC's answers (damageNpcBy hands it to
+     * WingFight.onHit and returns); and at no hull she is not killNpc's,
+     * she is lost (WingFight.lost: no record, a pod, no wreck and no
+     * loot). So the guard came off last, when everything a hit can lead
+     * to existed, and it is one line for a follower and a pod alike.
+     *
+     * YOUR OWN FIRE IS STILL EXCLUDED, for both. The owner's concern
+     * (2026-12-23) is a ship lost by accident, and a stray shot of yours
+     * in a fight she is in beside you is the likeliest accident there is.
+     *
+     * A build with no wingfight.js has nothing to take her hit, so there
+     * she is as stage 1 left her and nothing reaches her at all. */
+    if (spec && (spec.follower || spec.pod) && !by) return 0;
+    if (spec && spec.follower && !(global.WingFight && global.WingFight.onHit)) return 0;
     if (by) return damageNpcBy(sys, G, spec, dmg, t, hooks, delivery, from, by);
     npcHull(spec);
     npcShield(spec);
+    /* YOUR OWN SHOT, REMEMBERED THREE WAYS (2026-12-28, Follow me stage 2;
+     * wingfight.js reads all three).
+     *  - `firedOnByYou`, on the ship: a ship on your wing will not fire on
+     *    the law until you have, and that is asked a ship at a time
+     *    (WingFight.mayFire). The name is not `firedOn`, which is older
+     *    and means something else: you shot a ship that had struck
+     *    (below, read by boarding.js).
+     *  - `lastHitBy` is cleared: the last to hit her was you, not whoever
+     *    damageNpcBy wrote there. Its one reader outside this file
+     *    (main.js, the tube) tests it for truth.
+     *  - `G.lockFiredOn`, when she is the ship you have locked: the second
+     *    way a follower finds her fight (WingFight.engages). It is written
+     *    here, on the hit, because a hit is the only place the game knows
+     *    which ship a shot of yours was at: fireOne takes the nearest ship
+     *    in the nose cone, not the lock. It carries the star because a
+     *    patrol's id is reused from star to star. Not saved; a jump and
+     *    Save.blank clear it. */
+    spec.firedOnByYou = t;
+    spec.lastHitBy = null;
+    if (G && G.navTarget && G.navTarget.kind === 'ship' && G.navTarget.id === spec.id) {
+      G.lockFiredOn = { id: spec.id, star: G.here && G.here.id, t: t };
+    }
     /* You shot a ship that had given up. She takes no more orders from you
      * (boarding.js struck). */
     var justStruck = spec.surrendered && t - (spec.disabledAt || 0) < STRIKE_GRACE_S;
@@ -5236,6 +5426,42 @@
     spec.lastHitBy = by;
     spec.shieldIdleAt = t + MODULES.shield.regenDelay;
     markImpact(spec, from, split, t);
+    /* A POD IS NOT A SHIP THAT ANSWERS (2026-12-28, shippod.js). The hit
+     * is taken and marked as any hit is (above), and that is all of it
+     * that is a ship's: no heat, nobody to turn on whoever fired
+     * (aggression.js onNpcHit would give it a target and a mode), no
+     * drive to lose, no surrender, and no killNpc, so no wreck and no
+     * loot of something with your people in it. What a hit means to a pod
+     * is the pod's own business. This went in with the guard in
+     * damageNpc, so there is no build in which another ship's stray shot
+     * runs a ship's answers on a pod. */
+    if (spec.pod) {
+      if (global.ShipPod && global.ShipPod.onHit) global.ShipPod.onHit(sys, G, spec, by, t, hooks);
+      return;
+    }
+    /* NOR IS A SHIP ON YOUR WING (2026-12-28, wingfight.js onHit). The
+     * hit is taken and marked as any hit is (above): shield, hull, when,
+     * by whom, and where on her plating. Then it is hers, and this return
+     * is the explicit handling of every path below, each of which would
+     * be wrong for her:
+     *   - addNpcHeat: she cannot cook, and a hull cooked by another ship
+     *     is marked dead with no kill and no loss at all (npcThermal);
+     *   - Aggression.onNpcHit: its trader branch would have a Wren on
+     *     your wing call for help, weigh surrender or dump cargo, and its
+     *     last line would set an armed one to chase whoever fired. She
+     *     never starts a fight and never leaves the formation;
+     *   - the skirmish clamp: she is in nobody's border clash;
+     *   - driveHit and disableNpc: Wing.sync never clears `disabled`, so
+     *     she would coast for good;
+     *   - beatenSurrender: she does not strike to anybody;
+     *   - killNpc: a wreck and loot of a ship that is a record in your
+     *     fleet. At no hull she is lost instead (WingFight.lost).
+     * damageNpc does not send a follower here unless WingFight is there
+     * to take the hit. */
+    if (spec.follower) {
+      global.WingFight.onHit(sys, G, spec, by, t, hooks);
+      return;
+    }
     var share = THERMAL_SHARE[(delivery && delivery.variety) || ''];
     if (share === undefined) share = THERMAL_DEFAULT;
     if (split.hull > 0 && share > 0) addNpcHeat(spec, split.hull * share * THERMAL_GAIN, by.id || null);
@@ -5244,6 +5470,19 @@
      * withdraw), and the lanes keep their patrols. */
     var clash = spec.skirmish && spec.target === by;
     if (global.Aggression && global.Aggression.onNpcHit) global.Aggression.onNpcHit(sys, G, spec, by, t, hooks);
+    /* A SHIP ON YOUR WING IS NOT SOMEBODY ELSE (2026-12-28, Follow me
+     * stage 2; wingfight.js fire). The owner's ruling of 2026-12-23 is
+     * that what a ship of yours does in a fight is booked to you. So her
+     * hit is an assault of yours, filed through the same `crime` your own
+     * shot goes through, after the victim has answered her (above), as
+     * your own shot's is filed after onPlayerHit. `crime` already lets a
+     * pirate, a fugitive and a ship that fired on you go, and files one
+     * report per victim and act, so a ship you both hit is one assault
+     * and not two. Everything else about the hit stays hers: the victim
+     * remembers her (`lastHitBy`) and turns on her, not on you, and it is
+     * not "your shot" for the question of whether you have fired on the
+     * law (`firedOnByYou`, damageNpc). */
+    if (by.follower) crime(sys, G, t, 'assault', spec, hooks);
     if (clash) { if (spec.hullHp < 1) spec.hullHp = 1; return; }
     if (spec.hullHp <= 0) { killNpc(sys, G, spec, t, hooks, by); return; }
     if (driveHit(spec, split.hull, from)) disableNpc(sys, G, spec, 'drive', t, hooks, by);
@@ -5320,14 +5559,28 @@
     return roll01('beaten', spec.id) < Math.min(0.97, surrenderBase(spec) * moodStrike(spec, G, sys, t));
   }
 
+  /* A SHIP ON YOUR WING BEATS HER FOR YOU (2026-12-28, Follow me stage 2).
+   * `by` used to mean one thing: somebody else's fight, so the beaten
+   * ship is that somebody's prize (`disabledBy`) and takes no orders from
+   * you (boarding.js: "she gave up to <them>, not to you"). A ship of
+   * yours is not somebody else. When `by` is a follower she is kept only
+   * for the words (`wing`), and the rest runs as if you had done it: no
+   * `disabledBy`, so a ship she forces to strike has struck to you
+   * (Boarding.struck) and comes alongside when you order it, and the
+   * line goes in your journal with her name at the front of it. The
+   * victim's own surrender call is hers to make and is unchanged. This
+   * covers the surrender Aggression.onNpcHit asks for with her as `by`. */
   function disableNpc(sys, G, spec, why, t, hooks, by) {
     if (!spec || (spec.disabled && !(spec.disabled === 'surrender' && why === 'drive'))) return;
+    var wing = by && by.follower ? by : null;
+    if (wing) by = null;
+    var said = wing || by;
     /* She had given up already, and now she cannot come to you either. */
     if (spec.disabled) {
       spec.disabled = 'drive'; spec.disabledAt = t; spec.mode = 'disabled'; spec.modeSince = 0; spec.ease = null;
       if (spec.live) { spec.live.disabled = 'drive'; spec.live.throttle = 0; }
       if (hooks && hooks.say && spec.live && G.ship && G.ship.pos && V.dist(spec.live.pos, G.ship.pos) < WITNESS_RANGE) {
-        hooks.say((by ? (by.name || 'A ship') + ' has knocked out ' + theName(spec) + '\'s drive' : TheName(spec) + '\'s drive is out') + '  -  she is dead in space', 6);
+        hooks.say((said ? (said.name || 'A ship') + ' has knocked out ' + theName(spec) + '\'s drive' : TheName(spec) + '\'s drive is out') + '  -  she is dead in space', 6);
       }
       return;
     }
@@ -5353,12 +5606,18 @@
     if (hooks && hooks.say) {
       hooks.say(why === 'surrender'
         ? (spec.name || 'She') + ' on an open channel: "Enough! We are cutting our drive. Come aboard, nobody needs to get hurt."'
+        : wing ? (wing.name || 'Your ship') + ' has knocked out ' + theName(spec) + '\'s drive  -  she is dead in space. Close to under 150 m to board her.'
         : TheName(spec) + '\'s drive is out  -  she is dead in space. Close to under 150 m to board her.', 7);
     }
     /* theName, not 'The ' + name: a ship called "The Scrag" read
      * "The The Scrag's drive is out" (seen 2026-11-22, probe-flights). */
-    jot(G, 'crime', (why === 'surrender' ? TheName(spec) + ' surrendered and cut her drive'
-                                          : 'Knocked out ' + theName(spec) + '\'s drive'));
+    if (wing) {
+      jot(G, 'crime', (wing.name || 'Your ship') + (why === 'surrender' ? ' forced ' + theName(spec) + ' to strike'
+                                                                       : ' knocked out ' + theName(spec) + '\'s drive'));
+    } else {
+      jot(G, 'crime', (why === 'surrender' ? TheName(spec) + ' surrendered and cut her drive'
+                                            : 'Knocked out ' + theName(spec) + '\'s drive'));
+    }
   }
 
   /* "Heave to and stand by to be boarded", over the band, with a gun on
@@ -5763,10 +6022,24 @@
     var w = ST.lostCargo(G, sys, spec, (man || []).map(function (m) { return { cid: m.cid, qty: m.qty || m.tonnes || 0 }; }), t);
     if (w && hooks && hooks.say) hooks.say(w, 7);
   }
+
+  /* A KILL BY A SHIP ON YOUR WING IS YOURS (2026-12-28, Follow me stage
+   * 2). `by` used to mean only "somebody else's kill": nothing in your
+   * journal, no crime, no friend blaming you, no credit. A follower is
+   * the exception, by the owner's ruling of 2026-12-23 that what a ship
+   * of yours does is booked to you. `wing` is her when she fired. The
+   * kill is written once in your journal with her name on it, said once
+   * in her name, and then the tail your own kill runs is run: the help
+   * you gave a victim, the dead ship's friend, and the kill charge or
+   * the pirate credit. `killedBy` still names her. There is no cash
+   * bounty for a kill in this game; what "a bounty she earns" comes to
+   * is the pirate-mark credit and the standing, both yours. */
   function killNpc(sys, G, spec, t, hooks, by) {
     spec.dead = true;
+    var wing = by && by.follower ? by : null;
     if (by) spec.killedBy = by;
-    else jot(G, 'kill', 'Destroyed ' + (spec.kind === 'pirate' ? 'the pirate ' : 'the ') + (spec.name || 'ship'));
+    if (wing) jot(G, 'kill', (wing.name || 'Your ship') + ' destroyed ' + (spec.kind === 'pirate' ? 'the pirate ' : 'the ') + (spec.name || 'ship'));
+    else if (!by) jot(G, 'kill', 'Destroyed ' + (spec.kind === 'pirate' ? 'the pirate ' : 'the ') + (spec.name || 'ship'));
     var at = spec.live ? spec.live.pos : null;
     var vel = spec.live ? spec.live.vel : V.zero();
 
@@ -5824,8 +6097,10 @@
     }
 
     /* Your kill: her port goes without the whole hold (ShipTrade.lostCargo,
-     * 2026-12-26). A pirate's kill is booked by aggression.js. */
-    if (!by) toldOfWar(G, sys, spec, holdOf(sys, spec), t, hooks);
+     * 2026-12-26). A kill by a ship on your wing is yours too, and nothing
+     * else books it: aggression.js is asked only about somebody else's. A
+     * pirate's kill is booked there. */
+    if (!by || wing) toldOfWar(G, sys, spec, holdOf(sys, spec), t, hooks);
 
     /* A destroyed victim never files its report. This one line is the
      * user's whole witness doctrine: silence the call and there is no
@@ -5840,8 +6115,12 @@
     sys._rumourGen = (sys._rumourGen || 0) + 1;
     if (global.Rumours && global.Rumours.onDeath) global.Rumours.onDeath(G, sys, t);
     /* SOMEBODY ELSE'S KILL: no crime of yours, no friend blaming you, no
-     * credit. Said if you were near enough to see the flash. */
-    if (by) {
+     * credit. Said if you were near enough to see the flash. (Not a ship
+     * on your wing, 2026-12-28: hers is said here and then falls through
+     * to your own tail below.) */
+    if (wing) {
+      if (hooks && hooks.say) hooks.say((wing.name || 'Your ship') + ' destroyed ' + theName(spec), 5);
+    } else if (by) {
       if (global.Aggression && global.Aggression.onNpcKill) global.Aggression.onNpcKill(sys, G, spec, by, t, hooks);
       if (hooks && hooks.say && at && G.ship && G.ship.pos && V.dist(at, G.ship.pos) < WITNESS_RANGE) {
         hooks.say((by.name || 'A ship') + ' destroyed ' + theName(spec), 5);
@@ -5872,7 +6151,8 @@
       if (global.Captains) global.Captains.bumpRecord(G, 'pirateKills', 1, { sys: sys, ship: spec, t: t });
       /* And it counts against a pirate mark, from anywhere (Phase 18). */
       creditPirateKill(G, spec, t, hooks);
-      if (hooks && hooks.say) hooks.say('Pirate destroyed — nobody will miss it', 4);
+      /* Her kill has been said already, in her name. */
+      if (!wing && hooks && hooks.say) hooks.say('Pirate destroyed — nobody will miss it', 4);
     }
 
     spec.live = null;
@@ -5885,8 +6165,21 @@
    * inside, and the direction is what lets the cockpit put the flare on the
    * right piece of canopy. NPC guns carry no variety, so the split is flat
    * until something out there mounts a real laser. */
-  function damagePlayer(G, dmg, hooks, delivery, from) {
+  /* `by` (2026-12-28, Follow me stage 2) is additive and optional too: the
+   * ship that fired, as her spec or her id. When it is given the hit is
+   * remembered as G.hitBy = { id, star, t }, which is how a ship on your
+   * wing knows whose fight this is (WingFight.engages). An NPC's gun, a
+   * slug (massdriver.js) and an NPC's missile pass it. A defence platform
+   * (milsats.js) and a blast have no ship behind them and pass nothing,
+   * and such a hit leaves the last mark as it was. `star` is there
+   * because a patrol's id is only its own within one system
+   * (generate.js numbers them 'n' + id++ per star), so a mark carried
+   * over a jump could name a ship that never touched you. Not saved: a
+   * loaded game starts with no fight. A jump and Save.blank clear it. */
+  function damagePlayer(G, dmg, hooks, delivery, from, by) {
     var s = G.ship;
+    var byId = by && typeof by === 'object' ? by.id : by;
+    if (byId !== undefined && byId !== null) G.hitBy = { id: byId, star: G.here && G.here.id, t: G.t };
     s.lastHitAt = (typeof performance !== 'undefined' ? performance.now() : 0);
     /* The shield pips (systems.js): with the field up, a hit lands as
      * 1/1.28 of itself at four pips. Before the split, so what gets
@@ -6341,8 +6634,13 @@
        * list like any other, and far from everything she was the ONLY
        * candidate: dumping 5 AU out read "ILLEGAL DUMPING reported by
        * Kestrel", and a crime offered to buy your own ship's silence. Kind
-       * 'fleet' is hers and that of a ship of yours flying a port order. */
-      if (s.kind === 'fleet') continue;
+       * 'fleet' is hers and that of a ship of yours flying a port order.
+       * And the pod of a ship of yours that was lost (2026-12-28,
+       * shippod.js, kind 'pod'): it too is in this list, and it too would
+       * be the only candidate out where ships are lost, your crimes
+       * "reported by Kestrel pod". Your own people in a boat do not turn
+       * you in. */
+      if (s.kind === 'fleet' || s.kind === 'pod') continue;
       if (V.dist(s.pos, scene) < WITNESS_RANGE) return s;
     }
     for (var j = 0; j < sys.bodies.length; j++) {
@@ -8349,8 +8647,9 @@
       var s = ships[i];
       if (s.route && s.route.suppressed) continue;
       /* A ship on your own wing is not something your guns stop at: the
-       * shot goes by her to what it was aimed at (wing.js, 2026-12-23). */
-      if (s.spec && s.spec.follower) continue;
+       * shot goes by her to what it was aimed at (wing.js, 2026-12-23).
+       * Nor is the pod of a ship of yours (shippod.js, 2026-12-28). */
+      if (s.spec && (s.spec.follower || s.spec.pod)) continue;
       var d = V.dist(s.pos, G.ship.pos);
       if (d < range) out.push({ state: s, range: d });
     }
@@ -9091,8 +9390,10 @@
         }
       }
     }
-    /* A ship on your own wing is not a lock (wing.js, 2026-12-23). */
-    if (target && target.follower) {
+    /* A ship on your own wing is not a lock (wing.js, 2026-12-23). Nor is
+     * the pod of a ship of yours (shippod.js, 2026-12-28): the line reads
+     * "The Kestrel pod is one of yours". */
+    if (target && (target.follower || target.pod)) {
       if (hooks && hooks.say) hooks.say('The ' + target.name + ' is one of yours - no launch', 3);
       return;
     }
@@ -9524,8 +9825,9 @@
     if (ms.target && ms.target.live && !ms.target.dead) cands.push(ms.target);
     (sys.patrols || []).forEach(function (sp) {
       /* Not a ship on your own wing (wing.js): "does not know whose side
-       * anyone is on" was written when nobody was on yours. */
-      if (sp && !sp.dead && sp.live && sp !== ms.target && !sp.follower) cands.push(sp);
+       * anyone is on" was written when nobody was on yours. Nor the pod
+       * of a ship of yours (shippod.js, 2026-12-28). */
+      if (sp && !sp.dead && sp.live && sp !== ms.target && !sp.follower && !sp.pod) cands.push(sp);
     });
     var left = dt, guard = 0;
     while (left > 1e-9 && guard++ < 200) {
@@ -9647,7 +9949,7 @@
          * off ON the hull rather than arriving from anywhere. Both arguments
          * are optional precisely so this line does not have to lie. */
         if (ms.decoy) { /* it got the decoy */ }
-        else if (ms.atPlayer) damagePlayer(G, ms.dmg, hooks, null, V.clone(ms.pos));
+        else if (ms.atPlayer) damagePlayer(G, ms.dmg, hooks, null, V.clone(ms.pos), ms.from);
         else damageNpc(sys, G, tgt, ms.dmg, t, hooks);
         if (hooks && hooks.sound) hooks.sound('explosion');
         continue;
@@ -9676,6 +9978,9 @@
   }
   function updateNpcFire(sys, G, t, dtSim, hooks) {
     var s = G.ship;
+    /* Docked or landed, no NPC fires at anything: not at you, and not at
+     * a pod of yours either (2026-12-28, below). A hunt that should end
+     * meanwhile is ended by shippod.js sync, which does run. */
     if (s.docked || s.landed) return;
     var patrols = sys.patrols || [];
     var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
@@ -9703,6 +10008,19 @@
               : (sp.kind === 'trader' || sp.defending) ? TRADER_GUN
               : carriesDriver(sp) ? NPC_DRIVER
               : elite ? SYNDICATE_GUN : cop ? POLICE_GUN : NPC_GUN;
+      /* NOT ALWAYS AT YOU (2026-12-28, Follow me stage 2). Until now a
+       * ship hostile to you fired only at you. WingFight.aimAt says what
+       * this shot is at instead, when there is such a thing and it is
+       * inside this gun's reach: in this stage's first cut, the pod of a
+       * lost ship of yours that this ship has turned on (shippod.js);
+       * since the stage's last task, first the ship on your wing that hit
+       * this ship last, and then the pod. It
+       * is asked here, straight after the gun is chosen and before the
+       * police missile and the range test below, both of which are about
+       * you. With nothing else to aim at the answer is null and
+       * everything below is as it was. */
+      var other = global.WingFight && global.WingFight.aimAt ? global.WingFight.aimAt(sys, G, sp, gun, t) : null;
+      if (other) { global.WingFight.shotAt(sys, G, sp, other, gun, t, hooks); continue; }
       var d = V.dist(sp.live.pos, s.pos);
       /* A cop with a fugitive in reach and a missile left: away it goes,
        * when the guns are not enough - running, or the shield still up. */
@@ -9736,12 +10054,15 @@
        * a miss and the damage rolled again, so a bolt drawn wide could
        * still take your shield down and one drawn on target could do
        * nothing (2026-11-01). */
+      /* This is the old roll for a shot AT YOU and is left as it is. A
+       * shot at anything else is rolled on the system's seed
+       * (wingfight.js shotAt, 2026-12-28). */
       var connects = Math.random() < chance;
       (G.beams = G.beams || []).push(shotFx(V.clone(sp.live.pos), V.clone(s.pos), s,
         gun === TRADER_GUN ? '#ffc46b' : elite ? '#c86bff' : sp.hunter ? '#9fe8ff' : cop ? '#8fd0ff' : '#ff8a76',
         npcShotVariety(sp, gun), now, !connects, { src: sp.live, t: t }));
       if (connects) {
-        damagePlayer(G, gun.dmg, hooks, gun, V.clone(sp.live.pos));
+        damagePlayer(G, gun.dmg, hooks, gun, V.clone(sp.live.pos), sp);
       }
       else if (hooks && hooks.sound) hooks.sound('nearMiss');
     }
@@ -11895,6 +12216,7 @@
     SINK: SINK, sinkRackSize: sinkRackSize, armSink: armSink,
     scanLevel: scanLevel, scanShip: scanShip, hasScoop: hasScoop, hasSkimmer: hasSkimmer, surveyLevel: surveyLevel, magLevel: magLevel, sounderLevel: sounderLevel,
     npcArmament: npcArmament, hasTradeAnalyser: hasTradeAnalyser, hasPortAnalyser: hasPortAnalyser, playerDps: playerDps,
+    weaponDps: weaponDps, ARMS_OUTGUN: ARMS_OUTGUN, ARMS_EDGE: ARMS_EDGE, armsBand: armsBand,
     hailRumour: hailRumour, rumourFacts: rumourFacts, RUMOUR_DAY: RUMOUR_DAY,
     startRescue: startRescue, updateRescue: updateRescue, restoreRescue: restoreRescue,
     endRescue: endRescue, stranded: stranded, launchPortBoat: launchPortBoat,

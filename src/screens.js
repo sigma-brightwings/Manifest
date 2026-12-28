@@ -1257,9 +1257,19 @@
       var f2 = G.sys.factionById && G.sys.factionById[runner ? s.route.flag : s.faction];
       /* One of yours, flying on your wing (wing.js), says so. */
       var onWing = !!(s.spec && s.spec.follower);
+      /* And the pod of a ship of yours that was lost (shippod.js,
+       * 2026-12-28) says who is in it and when the tender is due, or
+       * that none is coming: on the list for as long as it is true. */
+      var podRec = (s.spec && s.spec.pod && global.ShipPod) ? global.ShipPod.byId(G, s.spec.id) : null;
+      /* And a ship that destroyed a pod of yours is known when you meet it
+       * again (shippod.js killerOf, 2026-12-28): the newest of the people
+       * it killed, by name, for as long as it is in this sky. */
+      var slew = (s.spec && !onWing && !s.spec.pod && global.ShipPod && global.ShipPod.killerOf) ? global.ShipPod.killerOf(G, s.spec) : null;
       out.push({ kind: 'ship', obj: s, name: s.name, range: r2,
                  who: (s.className || 'Ship') + (runner ? '  \u00b7  Syndicate runner' : '') +
-                      (onWing ? '  \u00b7  on your wing' : ''),
+                      (onWing ? '  \u00b7  on your wing' : '') +
+                      (podRec ? '  \u00b7  ' + global.ShipPod.rowWords(podRec, G.t) : '') +
+                      (slew ? '  \u00b7  killed ' + slew.name + ' of the ' + slew.ship : ''),
                  hostile: s.hostile,
                  color: s.hostile ? '#ff8a76' : (f2 ? f2.color : '#8fe36a') });
     }
@@ -1533,9 +1543,22 @@
     /* A call or a frequency sorts at range 0 because it is a transmission,
      * not a place; "0 m out" under it read as a ship sitting on top of you.
      * A distress line already says how far the scene is (2026-10-30). */
-    ctx.fillText(sel.who +
-                 (sel.obj && sel.obj.reg ? '   ·   reg ' + sel.obj.reg : '') +
-                 (sel.kind === 'distress' || !(sel.range > 0) ? '' : '   ·   ' + fmtDist(sel.range) + ' out'), rx + 16, y + 18);
+    var whoLine = sel.who +
+                  (sel.obj && sel.obj.reg ? '   ·   reg ' + sel.obj.reg : '') +
+                  (sel.kind === 'distress' || !(sel.range > 0) ? '' : '   ·   ' + fmtDist(sel.range) + ' out');
+    /* WRAPPED WHEN IT DOES NOT FIT (2026-12-28). This line was one
+     * fillText, and a long one ran out of the pane's right edge. The pod
+     * of a ship of yours says who is aboard and when the tender is due
+     * here (shippod.js rowWords), which with a registration and a range
+     * is about a hundred characters: at a 760 px window the pane holds
+     * fifty-odd. It takes a second line under the first, which the pane
+     * has always had room for above the buttons, and any more push the
+     * buttons down. A line that fits is drawn as it always was. With the
+     * trade board open the pane below belongs to the board, so there it
+     * is still one line. */
+    var whoLines = dealing ? [whoLine] : wrapPx(ctx, whoLine, rw - 32);
+    for (var wl = 0; wl < whoLines.length; wl++) ctx.fillText(whoLines[wl], rx + 16, y + 18 + wl * 14);
+    var whoExtra = Math.max(0, whoLines.length - 2) * 14;
     ctx.restore();
 
     /* The trade board takes the channel pane over while it is open: the
@@ -1550,7 +1573,7 @@
      * room, then tighter gaps, then shorter buttons (never under 18 px,
      * which still holds the 11 px label). When it is that tight the footnote
      * under them gives its line up to the buttons as well. */
-    var by = y + 44, bw = Math.min(300, rw - 32);
+    var by = y + 44 + whoExtra, bw = Math.min(300, rw - 32);
     var paneEnd = top + pad + chanH - 8;
     var showFoot = true;
     var step = Math.floor((paneEnd - OPT_FOOT + 8 - by) / Math.max(1, opts.length));
@@ -2483,6 +2506,23 @@
         fn: function () {
           var hr = global.Wing.hold(G, wingRec, G.sys, G.t);
           say(hr.ok ? wingRec.name + ' holds, ' + hr.at : 'No: ' + hr.why, 6);
+        }
+      });
+      return opts;
+    }
+    /* THE POD OF A SHIP OF YOURS (shippod.js, 2026-12-28). For the same
+     * reason as your own ship above: without this it fell through to the
+     * rows for a stranger, and Talk would have had you demand cargo of,
+     * and board, a boat with your own crew in it. One row, which says
+     * what the contacts list says and how to bring them in. */
+    var podSpec = (c.kind === 'ship' && c.obj && c.obj.spec && c.obj.spec.pod) ? c.obj.spec : null;
+    if (podSpec) {
+      var podOf = global.ShipPod ? global.ShipPod.byId(G, podSpec.id) : null;
+      opts.push({
+        label: 'Raise the pod', enabled: !!podOf,
+        note: 'come alongside with the engine cold to take them aboard',
+        fn: function () {
+          if (podOf) say(podSpec.name + ': ' + global.ShipPod.rowWords(podOf, G.t) + '. Come alongside with the engine cold to take them aboard.', 9);
         }
       });
       return opts;
@@ -4046,6 +4086,25 @@
     var cols = Math.max(20, Math.floor((listW - 28) / 7.4));
     var yMax = y0 + ph - 10 - (W && !side ? FH + 8 : 0);
     var yTop = y;
+    /* THE ROLL OF THE LOST HAS ITS ROOM KEPT (2026-12-28, shippod.js).
+     * It stands under the ships, and with a long fleet the list would
+     * take every line and leave it none. So while anybody is on it, the
+     * list ends early by what the roll needs, up to five lines (the
+     * heading, a wrapped name or two, and how many more); the roll then
+     * takes those and whatever else the list left. `yFull` is where the
+     * panel really ends. */
+    var Pd = global.ShipPod, yFull = yMax;
+    /* ASKED FOR THOSE FIVE LINES AND NO MORE (2026-12-28, the review).
+     * This asked for the whole roll, a billion lines of it, every frame,
+     * to learn whether there was one and how much of five lines it
+     * filled; rollLines wraps every entry it is asked for and the roll is
+     * never capped. Measured by the review with 50,000 on it: 44 ms a
+     * frame against 2. It stops at the lines it is given, so it is given
+     * five. (`rollAll` is no longer all of it; the name is kept because
+     * the lines below read it only for whether it is empty.) */
+    var ROLL_KEEP = 5;
+    var rollAll = Pd && Pd.rollLines ? Pd.rollLines(G, cols, ROLL_KEEP, wrapText) : [];
+    if (rollAll.length) yMax = Math.max(y + lh * 4, yFull - lh * Math.min(ROLL_KEEP, rollAll.length) - 8);
     ctx.save();
     function line(text, color, bold, fn, hint) {
       if (y + lh > yMax) return false;
@@ -4092,14 +4151,29 @@
     }
     /* The rows that fit, with the chosen one always among them: the list
      * starts lower when she is further down than the panel is tall. */
-    var rowH = lh * 4 + 6;
-    var room = Math.max(1, Math.floor((yMax - y - extra.length * lh) / rowH));
-    var first = Math.max(0, Math.min(sel - room + 1, ov.ships.length - room));
+    /* WHAT SHE IS DOING IS WRAPPED, NOT CLIPPED (2026-12-28). Until a ship
+     * could fight, the longest thing this line said fitted the list. Now
+     * it carries a reason ("standing clear: out-gunned by" and a ship's
+     * whole name, or the sentence about the law), and a reason cut off at
+     * the column's edge is no reason. So the line runs on to as many as it
+     * needs, and a row is as tall as its own lines: `doing[i]` is row i's,
+     * `tall(i)` its height. The list still starts at the first row from
+     * which the chosen one fits whole, which with every row four lines
+     * high is the row the old arithmetic gave. */
+    var doing = ov.ships.map(function (q) { var d = wrapText(q.doing, cols - 3); return d.length ? d : ['']; });
+    function tall(n) { return lh * (3 + doing[n].length) + 6 + (n === sel ? extra.length * lh : 0); }
+    var first = 0;
+    for (;;) {
+      var need = 0;
+      for (var fi = first; fi <= sel && fi < ov.ships.length; fi++) need += tall(fi);
+      if (first >= sel || y + need <= yMax) break;
+      first++;
+    }
     if (first > 0) line('+ ' + first + ' above', MFD_DIM);
     var last = first - 1;
     for (var i = first; i < ov.ships.length; i++) {
       var r = ov.ships[i];
-      if (y + lh * 4 + (i === sel ? extra.length * lh : 0) > yMax) break;
+      if (y + tall(i) - 6 > yMax) break;
       /* The chevron is drawn on its own, in the margin: her row still
        * begins with her name, as it does on the desk (2026-12-25). */
       if (i === sel && y + lh <= yMax) { ctx.font = 'bold 12px ui-monospace, monospace'; ctx.fillStyle = '#ffffff'; ctx.fillText('›', x + 4, y + 11); }
@@ -4108,7 +4182,7 @@
            (function (n) { return function () { G.fleetSel = n; }; })(i), 'fleet: ship ' + r.id);
       line('   ' + r.where + '  ·  ' + cond(r.condition) + '  ·  ' + (r.crew ? r.crew + ' crew' : 'no crew') +
            '  ·  ' + r.hold, MFD_INK);
-      line('   ' + r.doing, MFD_DIM);
+      for (var dl = 0; dl < doing[i].length; dl++) line('   ' + doing[i][dl], MFD_DIM);
       line('   ' + r.command, r.berthedHere ? '#7fd6c0' : 'rgba(160,185,220,0.6)');
       if (i === sel) {
         for (var e = 0; e < extra.length; e++) {
@@ -4125,6 +4199,16 @@
       var o = ov.slips[si];
       if (!line(o.name.toUpperCase() + '  ·  ON THE SLIP at ' + o.where +
                 (o.eta !== null ? '  ·  ready in ' + fmtLogAge(o.eta) : ''), '#b4f0ff')) break;
+    }
+    /* THE LOST (2026-12-28, shippod.js rollLines): the people killed when
+     * a pod of yours was destroyed, newest first, each with her ship and
+     * who did it. Wrapped, never clipped; as many whole entries as the
+     * room holds and then how many more. Nothing when nobody is lost. */
+    if (rollAll.length) {
+      yMax = yFull;
+      y += 8;
+      var roll = Pd.rollLines(G, cols, Math.floor((yMax - y) / lh), wrapText);
+      for (var ri = 0; ri < roll.length; ri++) line(roll[ri].t, roll[ri].head ? '#ffb86b' : MFD_INK, roll[ri].head);
     }
     if (W) drawFormationsFrame(ctx, side ? x + pw - FW - 10 : x + 10, side ? yTop : y0 + ph - 8 - FH, side ? FW : Math.min(FW + 40, pw - 20), FH, lh);
     ctx.restore();
@@ -4212,14 +4296,44 @@
     var slipH = ov.slips.length ? lh * Math.min(3, ov.slips.length) + 6 : 0;
     if (!ov.ships.length) {
       text('You own no other ship.', x + 14, y + 6, MFD_INK, lw - 28, true);
-      wrapText('Buy a hull at a shipyard and choose KEEP HER. The one you have now stays yours, and you run her from here.', Math.floor((lw - 28) / CH))
-        .forEach(function (l, i) { text(l, x + 14, y + 6 + lh * (i + 1), MFD_DIM, lw - 28); });
+      var none = wrapText('Buy a hull at a shipyard and choose KEEP HER. The one you have now stays yours, and you run her from here.', Math.floor((lw - 28) / CH));
+      none.forEach(function (l, i) { text(l, x + 14, y + 6 + lh * (i + 1), MFD_DIM, lw - 28); });
+      /* Whatever is drawn under this starts under it (the roll of the
+       * lost, below: your last other ship may be the one that was lost). */
+      y += 6 + lh * (none.length + 1) + 6;
     }
-    var rowH = lh * 3 + 9, fits = Math.max(1, Math.floor((yEnd - slipH - y) / rowH)), at = 0;
+    /* THE ROLL OF THE LOST HAS ITS ROOM KEPT (2026-12-28, as on the big
+     * seat's tab above): the rows end early by what the roll needs, up to
+     * five lines, and the roll takes those and whatever the rows left. */
+    var Pd = global.ShipPod, lcols = Math.max(4, Math.floor((lw - 28) / CH));
+    /* Asked for those five lines and no more (2026-12-28, as on the big
+     * seat's tab above, and for its reason). */
+    var rollAll = Pd && Pd.rollLines ? Pd.rollLines(G, lcols, 5, wrapText) : [];
+    var rollKeep = rollAll.length ? lh * (Math.min(5, rollAll.length) + 1) + 4 : 0;
+    /* WHAT SHE IS DOING IS WRAPPED, NOT CLIPPED (2026-12-28, as on the big
+     * seat's tab above): a ship standing clear or holding fire gives her
+     * reason here, and at the narrowest desk this column is 40 characters.
+     * A row grows by a line for each line the words run on to (`rowsH[i]`
+     * is row i's height; three lines and the gap when they fit on one, as
+     * every row was). The list is placed by the old rule, on rows of the
+     * plain height, and then starts later if the taller rows would push
+     * the picked ship off the panel. */
+    var dcols = Math.max(4, Math.floor((lw - 44) / CH));
+    var doing = ov.ships.map(function (q) { var d = wrapText(q.doing, dcols); return d.length ? d : ['']; });
+    var rowsH = doing.map(function (d) { return lh * (2 + d.length) + 9; });
+    var yRows = yEnd - slipH - rollKeep;
+    var rowH0 = lh * 3 + 9, fits = Math.max(1, Math.floor((yRows - y) / rowH0)), at = 0;
     ov.ships.forEach(function (r, i) { if (r.id === u.ship) at = i; });
     var from = Math.max(0, Math.min(at - Math.floor(fits / 2), ov.ships.length - fits));
+    function shown(a) {
+      var used = 0, n = 0;
+      for (var k = a; k < ov.ships.length; k++) { if (n > 0 && used + rowsH[k] > yRows - y) break; used += rowsH[k]; n++; }
+      return n;
+    }
+    while (from < at && from + shown(from) <= at) from++;
+    fits = shown(from);
     for (var i = from; i < Math.min(ov.ships.length, from + fits); i++) {
-      var r = ov.ships[i], on = r.id === u.ship, ry = y - 11, rec = F.byId(G, r.id), away = FD.reach(G, rec);
+      var r = ov.ships[i], on = r.id === u.ship, ry = y - 11, rec = F.byId(G, r.id), away = FD.reach(G, rec), rowH = rowsH[i];
       if (on) {
         ctx.fillStyle = u.col === 'ships' ? 'rgba(127,214,255,0.20)' : 'rgba(127,214,255,0.10)';
         ctx.fillRect(x + 8, ry, lw - 16, rowH - 5);
@@ -4231,11 +4345,17 @@
       hot(x + 8, ry, lw - 16, rowH - 5, (function (id) { return function () { FD.pick(G, id); u.col = 'ships'; }; })(r.id), 'ship');
       text(r.name.toUpperCase() + '  ·  ' + r.hullName + (r.berthedHere ? '  ·  BERTHED HERE' : ''), x + 14, y, on ? '#ffe9a8' : away ? '#7d95a8' : '#b4f0ff', lw - 44, true);
       text(r.where + '  ·  ' + cond(r.condition) + '  ·  ' + (r.crew ? r.crew + ' crew' : 'no crew'), x + 14, y + lh, away ? MFD_DIM : MFD_INK, lw - 44);
-      text(r.doing, x + 14, y + lh * 2, MFD_DIM, lw - 44);
+      for (var dl = 0; dl < doing[i].length; dl++) text(doing[i][dl], x + 14, y + lh * (2 + dl), MFD_DIM, lw - 44);
       y += rowH;
     }
     if (from > 0) more(x + lw - 34, y0 + 14, true);
     if (from + fits < ov.ships.length) more(x + lw - 18, y0 + 14, false);
+    /* THE LOST, under your ships and over the slips (shippod.js
+     * rollLines): wrapped to this column, never clipped. */
+    if (rollAll.length) {
+      var roll = Pd.rollLines(G, lcols, Math.floor((yEnd - slipH - y - 4) / lh), wrapText);
+      roll.forEach(function (l, k) { text(l.t, x + 14, y + 4 + lh * k, l.head ? '#ffb86b' : MFD_INK, lw - 28, l.head); });
+    }
     ov.slips.slice(0, 3).forEach(function (o, k) {
       text(o.name.toUpperCase() + '  ·  ON THE SLIP at ' + o.where + (o.eta !== null ? '  ·  ready in ' + fmtLogAge(o.eta) : ''),
            x + 14, yEnd - slipH + lh * (k + 1), '#b4f0ff', lw - 28);
@@ -4260,7 +4380,11 @@
       var y1 = y0 + h - 12, sel = u.sel, rows = [], tall = 0;
       list.forEach(function (o, k) {
         if (o.head) rows.push({ head: o.head, h: 22 });
-        var lines = o.ok ? [o.detail] : wrapText(o.detail, Math.max(12, Math.floor((rw - 44) / CH)));
+        /* An order you can give kept its detail to one clipped line, and
+         * only a refusal was wrapped. HOLD quotes what she is doing, which
+         * since 2026-12-28 can be a fight and its reason, so that row is
+         * wrapped too; the rest are as they were. */
+        var lines = o.ok && o.id !== 'wing:hold' ? [o.detail] : wrapText(o.detail, Math.max(12, Math.floor((rw - 46) / CH)));
         rows.push({ o: o, k: k, lines: lines, h: lh * (1 + lines.length) + 7 });
       });
       rows.forEach(function (q) { q.y = tall; tall += q.h; });
@@ -5202,7 +5326,13 @@
     /* HER LAST TWO HANDS, above the hall's (crew.js offerWith). */
     var hers = Crew.offerAt(G, port, G.t);
     if (hers.length) {
-      row('THEY CAME WITH THE SHIP  ·  ' + hers.length, 'they worked her, and would stay on  ·  two days',
+      /* How long, read off the offer (2026-12-28): it said "two days" in
+       * words, which was every offer's life until Captain Halloway's two
+       * were given the month he paid on the Patience's clamp (tutorial.js
+       * give), and then it was wrong by four weeks. */
+      var offerDays = G.crewOffer && isFinite(G.crewOffer.until) ? Math.max(1, Math.ceil((G.crewOffer.until - G.t) / 86400)) : 2;
+      row('THEY CAME WITH THE SHIP  ·  ' + hers.length,
+          'they worked her, and would stay on  ·  ' + (offerDays === 2 ? 'two days' : offerDays === 1 ? 'today' : offerDays + ' days'),
           function () {}, true, { hot: true });
       hers.forEach(function (p) {
         var fee = Crew.signingFee(p), poor = s.credits < fee;
@@ -5248,7 +5378,7 @@
             function () {
               if (s.credits < fee) { say('You cannot cover the signing fee', 4); return; }
               s.credits -= fee;
-              Crew.sign(G, p);
+              Crew.sign(G, p, port.name);
               say(p.name + ' signs on — ' + Crew.ROLES[p.role].name.toLowerCase() +
                   ', ' + Crew.ratingWord(p.rating) + '.', 6);
             }, poor);
@@ -11406,6 +11536,34 @@
     return G.systemCache[star.id];
   }
 
+  /* A SURVEYED STAR AFTER A LOAD (2026-12-28). The SURVEYED panel read
+   * `G.systemCache[star.id]` raw, taking a visited star to be a cached
+   * one. A visit does cache it, but the cache is not in the save: a load
+   * is newGame, which empties it, then Save.restore, which brings back
+   * G.visited and builds only the system you are in (and newGame's own
+   * home system). So after a load every other visited star was surveyed
+   * with nothing behind it, and the panel threw on `known.bodies`. The
+   * frame loop caught it, so the game went on with that frame's chart cut
+   * off at the panel. Found by wingfightplay.test.js jumping through the
+   * keys after a load; held by chartafterload.test.js.
+   *
+   * Built here through main.js's own systemFor (handed to Fleet, which is
+   * how radio.js reaches it too) and not through previewSystem above: a
+   * visited system is owed what a visit builds - its starId, the sites a
+   * career has been pointed at, the stations you founded and the ports dug
+   * since - and whatever is cached first is what the next real arrival
+   * gets. Nothing the player did is lost by building it late: none of it
+   * came through the load on the system object in the first place, and
+   * what is kept per star on G is put back by systemFor and by the
+   * arrival. previewSystem is the fallback for a caller with no main.js
+   * under it. Only on a miss, so the injections are not run every frame. */
+  function surveyedSystem(star) {
+    var cached = G.systemCache && G.systemCache[star.id];
+    if (cached) return cached;
+    var viaMain = global.Fleet && global.Fleet.systemFor;
+    return viaMain ? viaMain(star) : previewSystem(star);
+  }
+
   /* ---- the star map -----------------------------------------------------
    * A top-down plot of the cluster with height shown as a stem, which is
    * the same idiom the radar uses for the same reason: a flat scatter of a
@@ -12793,7 +12951,9 @@
       ctx.save();
       ctx.font = 'bold 12px ui-monospace, monospace';
       if (G.visited[plan.to.id]) {
-        var known = G.systemCache[plan.to.id];
+        /* not the cache raw: it is empty for this star after a load
+         * (surveyedSystem, 2026-12-28) */
+        var known = surveyedSystem(plan.to);
         ctx.fillStyle = '#7fd6c0';
         ctx.fillText('SURVEYED', dx, sy);
         ctx.restore();

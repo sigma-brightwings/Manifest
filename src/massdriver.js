@@ -185,7 +185,10 @@
              * is where it was fired in absolute space, and the whole fight
              * has moved on since - the flare and the scar landed 65-89
              * degrees round the hull from the side that was shot. */
-            if (Cb.damagePlayer) Cb.damagePlayer(G, sl.dmg, hooks, sl.gun, V.sub(me.pos, V.sub(sl.vel, me.vel)));
+            /* And WHO fired it (2026-12-28): `sl.by` is the ship, so a
+             * follower on your wing knows whose fight this is
+             * (combat.js damagePlayer, G.hitBy). */
+            if (Cb.damagePlayer) Cb.damagePlayer(G, sl.dmg, hooks, sl.gun, V.sub(me.pos, V.sub(sl.vel, me.vel)), sl.by);
             if (hooks && hooks.sound) hooks.sound('hit');
             continue;
           }

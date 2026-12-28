@@ -90,6 +90,20 @@ ok(calm === null, 'in peacetime it is only trade');
   ST.lostCargo(G2, sys, { kind: 'trader', liftedFrom: route }, [{ cid: m.cid, qty: m.qty }], at);
   ok(to.market.shorts && to.market.shorts.length === 1 && Eco.priceAt(to, m.cid, at + route.cruise + DAY).stock <= full, 'a hauler you destroy leaves her port short');
   ok(ST.lostCargo(G2, sys, { kind: 'pirate' }, [{ cid: m.cid, qty: 9 }], at) === null && to.market.shorts.length === 1, 'and a pirate leaves nobody short');
+
+  /* Killed for you by a ship on your wing is killed by you. Killed by anybody
+   * else is not: aggression.js books a pirate's. */
+  ['sim', 'combat'].forEach(function (m) { require(S + m + '.js'); });
+  G2.ship = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } };
+  function killedBy(by) {
+    delete to.market.shorts;
+    var h = { id: 'h1', name: 'Halcyon', kind: 'trader', liftedFrom: route, manifest: [{ cid: m.cid, qty: m.qty }] };
+    global.Combat.killNpc(sys, G2, h, at, {}, by);
+    delete route.dead; delete route.diedAt;
+    return (to.market.shorts || []).length;
+  }
+  ok(killedBy(null) === 1 && killedBy({ id: 'w1', name: 'Wren', follower: true }) === 1, 'your guns or a ship on your wing, her port goes short once');
+  ok(killedBy({ id: 'x1', name: 'Scrag', kind: 'pirate' }) === 0, 'and somebody else\'s kill is not yours');
 })();
 
 console.log(pass + ' passed, ' + fail + ' failed');
