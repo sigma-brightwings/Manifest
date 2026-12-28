@@ -2642,7 +2642,7 @@
     CROUCH_EYE: CROUCH_EYE, CROUCH: CROUCH, eyeOf: eyeOf, selfFigure: selfFigure, selfPose: selfPose,
     CROUCH_PASS: CROUCH_PASS, LOW_RADIUS: LOW_RADIUS, lowAt: lowAt,
     hangarToShip: toShip, hangarToStation: toStation, HANGAR_MARGIN: HANGAR_MARGIN, armHangar: armHangar,
-    layout: layout, standable: standable, roomAt: roomAt, roomOf: roomOf, itemRoom: itemRoom, quadsToMesh: quadsToMesh,
+    layout: layout, standable: standable, roomAt: roomAt, roomOf: roomOf, itemRoom: itemRoom, quadsToMesh: quadsToMesh, FACTION_PAL: FACTION_PAL,
     setBerth: setBerth, updateDoors: updateDoors, liveMesh: liveMesh, liveQuads: liveQuads,
     bayMesh: bayMesh, doorPanes: doorPanes, GATE_D: SPINE_W + GATE_WALL,
     BAY_SPINE_H: BAY_SPINE_H, DOOR_REACH_M: DOOR_REACH_M,

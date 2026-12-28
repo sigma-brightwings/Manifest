@@ -217,7 +217,29 @@
     corridor:  { hum: 0.045, murmur: 0.010, rumble: 0.030, air: 0.028 },
     lport:     { hum: 0.040, murmur: 0.012, rumble: 0.045, air: 0.030, clank: [9, 22] },
     berth:     { hum: 0.030, murmur: 0.000, rumble: 0.055, air: 0.030, clank: [8, 20] },
-    tube:      { hum: 0.020, murmur: 0.000, rumble: 0.015, air: 0.040 }
+    tube:      { hum: 0.020, murmur: 0.000, rumble: 0.015, air: 0.040 },
+    /* A microchip fab's floor (fabfloor.js). Clean air is most of what a fab
+     * is, so it is most of what you hear, loudest in the shower; then each
+     * room's own plant, down to the crystals, which are left in quiet. */
+    fablift:    { hum: 0.040, murmur: 0.000, rumble: 0.060, air: 0.020 },
+    fabhead:    { hum: 0.030, murmur: 0.008, rumble: 0.030, air: 0.030 },
+    fablock:    { hum: 0.030, murmur: 0.000, rumble: 0.045, air: 0.030, clank: [9, 22] },
+    fabgown:    { hum: 0.020, murmur: 0.012, rumble: 0.015, air: 0.040 },
+    fabshower:  { hum: 0.020, murmur: 0.000, rumble: 0.030, air: 0.100 },
+    fabtrunk:   { hum: 0.030, murmur: 0.006, rumble: 0.020, air: 0.050 },
+    fabpass:    { hum: 0.045, murmur: 0.000, rumble: 0.030, air: 0.035 },
+    fabstores:  { hum: 0.020, murmur: 0.000, rumble: 0.030, air: 0.030, clank: [14, 34] },
+    fabpack:    { hum: 0.025, murmur: 0.008, rumble: 0.045, air: 0.030, clank: [6, 16] },
+    fabtest:    { hum: 0.040, murmur: 0.010, rumble: 0.010, air: 0.035 },
+    fabcontrol: { hum: 0.045, murmur: 0.016, rumble: 0.010, air: 0.025 },
+    fabexpose:  { hum: 0.055, murmur: 0.000, rumble: 0.010, air: 0.045 },
+    fabetch:    { hum: 0.060, murmur: 0.000, rumble: 0.035, air: 0.040 },
+    fabfilm:    { hum: 0.035, murmur: 0.000, rumble: 0.070, air: 0.030 },
+    fabcrystal: { hum: 0.018, murmur: 0.000, rumble: 0.006, air: 0.018 },
+    fabslice:   { hum: 0.050, murmur: 0.000, rumble: 0.055, air: 0.035, clank: [12, 28] },
+    fabchill:   { hum: 0.060, murmur: 0.000, rumble: 0.095, air: 0.040 },
+    fablab:     { hum: 0.030, murmur: 0.012, rumble: 0.010, air: 0.030 },
+    fabrest:    { hum: 0.015, murmur: 0.018, rumble: 0.012, air: 0.014 }
   };
   var amb = null, ambKind = null, ambNext = {}, ambNoteAt = 0, ambStep = 0;
   function ambBuild(c) {

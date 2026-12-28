@@ -48,6 +48,10 @@ var LIVERIES = ['civ', 'navy', 'syn'], most = 0;
 });
 ok(most < 33000, 'the dearest of them is ' + most + ' triangles, under the 33,000 of a berth deck');
 var A = JSON.stringify(FF.layout('x', { size: 'm' })), B = JSON.stringify(FF.layout('x', { size: 'm' }));
+var walls = LIVERIES.map(function (l) { return FF.meshFor(FF.layout('x', { size: 'm', livery: l })).c.join().length + '|' + FF.layout('x', { size: 'm', livery: l }).dress.trunk[0].col; });
+ok(walls[0] !== walls[1] && walls[1] !== walls[2] && walls[0] !== walls[2], 'a navy fab, a Syndicate one and a civilian one are painted differently');
+var quiet = FF.layout('x', { size: 'l' }).cells.filter(function (c) { return !W.Sound.AMB[c.kind]; });
+ok(!quiet.length, 'every room of it has its own sound (' + quiet.map(function (c) { return c.kind; }).join() + ')');
 ok(A === B, 'the same port has the same floor every time');
 
 /* ---- floating ------------------------------------------------------------------ */

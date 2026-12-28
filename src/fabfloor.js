@@ -371,6 +371,23 @@
     fabrest: { floor: '#3a3631', wall: '#5a5248', ceil: '#2a2622', trim: '#ff9f5a' },
     fabpass: { floor: '#26282a', wall: '#34383b', ceil: '#1b1e20', trim: '#6e3b24' }
   };
+  /* WHOSE FAB IT IS: the port's own colours (walk.js FACTION_PAL), laid over
+   * these. Not all the way, because here a colour also says what a room is
+   * for: the rooms of the way in go most of it, the workrooms half, and the
+   * exposing rooms hardly at all, since they are amber for the wafers' sake
+   * and not for anybody's flag. The rails stay yellow: that is safety. */
+  function palOf(plan, kind) {
+    var base = PAL[kind], F = global.Walk && global.Walk.FACTION_PAL, f = F && F[plan.livery];
+    if (!f) return base;
+    var k = kind === 'fabexpose' ? 0.18 : SHORT[kind] ? 0.55 : 0.8, o = {};
+    ['floor', 'wall', 'ceil'].forEach(function (s) { o[s] = mix(base[s], f[s], k); });
+    o.trim = SHORT[kind] ? mix(base.trim, f.trim, 0.45) : f.trim;
+    return o;
+  }
+  function mix(a, b, k) {
+    var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
+    return '#' + [16, 8, 0].map(function (s) { return ('0' + Math.round(((x >> s) & 255) * (1 - k) + ((y >> s) & 255) * k).toString(16)).slice(-2); }).join('');
+  }
   var RAIL = '#d9a521', LIT = '#e8f4ff', AMBER = '#ffb43f', RED = '#ff5a4a';
   function Kit(out) {
     var K = {
@@ -438,7 +455,7 @@
   /* A room's six faces, in plates, less the openings in them; and a rim
    * round each opening, which is also what you take hold of. */
   function shell(plan, r, K) {
-    var pal = PAL[r.kind];
+    var pal = palOf(plan, r.kind);
     ['x', 'y', 'z'].forEach(function (axis) {
       [0, 1].forEach(function (end) {
         var at = r[axis + end], U = AXES[axis][0], V = AXES[axis][1], into = end ? -1 : 1;
@@ -540,7 +557,7 @@
       K.box(-0.3, 2.54, 15.3, 0.3, 2.6, 17.7, '#9fe3ff', { lit: true });
     },
     fabtrunk: function (r, K, solid, plan) {
-      var z, k, E = r.z1;
+      var z, k, E = r.z1, wall = palOf(plan, r.kind).wall, dark = parseInt(wall.slice(3, 5), 16) < 110, ink = dark ? '#8fd4ea' : '#1f5f7a', rib = hx(wall, dark ? 1.5 : 1.22);
       /* A rail down each corner, and the line down the middle on its posts. */
       plan.grips.forEach(function (g) {
         K.box(g.x0, g.y0, g.z0, g.x1, g.y1, g.z1, RAIL, { mat: 'pipe' });
@@ -555,8 +572,8 @@
         });
         /* None across a hatch, nor across the control room's glass. */
         if (z > 18 && (z - 18) % 16 !== 8) {
-          if (z !== 22) K.box(-2.5, 0, z, -2.2, 5, z + 0.22, '#c4ccd0', { mat: 'paint' }); K.box(2.2, 0, z, 2.5, 5, z + 0.22, '#c4ccd0', { mat: 'paint' });
-          K.box(-2.2, 4.75, z, 2.2, 5, z + 0.22, '#c4ccd0', { mat: 'paint' }); K.box(-2.2, 0, z, 2.2, 0.25, z + 0.22, '#c4ccd0', { mat: 'paint' });
+          if (z !== 22) K.box(-2.5, 0, z, -2.2, 5, z + 0.22, rib, { mat: 'paint' }); K.box(2.2, 0, z, 2.5, 5, z + 0.22, rib, { mat: 'paint' });
+          K.box(-2.2, 4.75, z, 2.2, 5, z + 0.22, rib, { mat: 'paint' }); K.box(-2.2, 0, z, 2.2, 0.25, z + 0.22, rib, { mat: 'paint' });
         }
       }
       /* The wafers' own line, along the head of it (the pods on it move:
@@ -574,7 +591,7 @@
         if (d.a !== 'trunk' || !d.hatch) return;
         var to = plan.byId[d.b], z = (d.z0 + d.z1) / 2, name = SHORT[to.kind];
         if (d.axis === 'x') { K.text(facingWall(r, d.at > 0 ? 'x1' : 'x0'), name, d.at > 0 ? -z : z, 3.85, 0.42, AMBER); return; }
-        [['x1', -1], ['x0', 1]].forEach(function (w) { K.text(facingWall(r, w[0]), (d.at > 0 ? '^ ' : 'v ') + name, w[1] * (z - 2.75), d.at > 0 ? 3.9 : 0.75, 0.26, '#1f5f7a'); });
+        [['x1', -1], ['x0', 1]].forEach(function (w) { K.text(facingWall(r, w[0]), (d.at > 0 ? '^ ' : 'v ') + name, w[1] * (z - 2.75), d.at > 0 ? 3.9 : 0.75, 0.26, ink); });
       });
       K.text(facingWall(r, 'z1'), 'MACHINES ONLY', 0, 4.0, 0.34, RED);
       /* Through the glass at the end: the disc's own aisle, no floor and no
@@ -765,7 +782,7 @@
   /* What every workroom has: its lamps, a stripe in its own colour round it
    * at the height the rest of the station has one, rails, and its pipes. */
   function workroom(r, K) {
-    var y = r.y0, Y = r.y1, cx = (r.x0 + r.x1) / 2, t = y + 2.6 + (r.y1 - r.y0 > 6 ? 1.4 : 1.2), c = PAL[r.kind].trim;
+    var y = r.y0, Y = r.y1, cx = (r.x0 + r.x1) / 2, t = y + 2.6 + (r.y1 - r.y0 > 6 ? 1.4 : 1.2), c = r.trim;
     var lamp = r.kind === 'fabexpose' ? '#ffae3a' : r.kind === 'fabrest' ? '#ffd9a0' : '#dfeaf0';
     K.box(cx - 0.15, Y - 0.06, r.z0 + 1, cx + 0.15, Y, r.z0 + 4.2, lamp, { lit: true });
     K.box(cx - 0.15, Y - 0.06, r.z1 - 4.2, cx + 0.15, Y, r.z1 - 1, lamp, { lit: true });
@@ -785,7 +802,7 @@
     plan.dress = {};
     plan.cells.forEach(function (r) {
       var q = plan.dress[r.id] = [], K = Kit(q);
-      r.trim = PAL[r.kind].trim;
+      r.trim = palOf(plan, r.kind).trim;
       shell(plan, r, K);
       if (SHORT[r.kind]) workroom(r, K);
       if (FIT[r.kind]) FIT[r.kind](r, K, function (x0, y0, z0, x1, y1, z1) {
@@ -1019,6 +1036,13 @@
         if (ly < 1.3 && (y[0] * d[0] + y[1] * d[1] + y[2] * d[2]) / (ly * L) > 0.3 && (p.wait += dt) < 4) return;
         if (ly > 2) p.wait = 0;
       }
+      /* And in file behind anybody going the same way. */
+      if (L > 1e-6 && sc.people.some(function (o) {
+        if (o === p || !o.path.length || Math.cos(o.yaw - p.yaw) < 0.6) return false;
+        var e = [o.x - p.x, o.y - p.y, o.z - p.z], le = Math.hypot(e[0], e[1], e[2]);
+        return le < 2.4 && (e[0] * d[0] + e[1] * d[1] + e[2] * d[2]) / L > 0.3 * le + 0.05;
+      }) && (p.file = (p.file || 0) + dt) < 6) return;
+      p.file = 0;
       if (flat > 0.3) p.yaw = angle(p.yaw, Math.atan2(d[0], d[2]), 2.5 * dt);
       /* Head first along, upright to go up or down and to arrive. */
       var lean = q.last || flat < 0.3 ? 0 : 1.25 * flat / L;
