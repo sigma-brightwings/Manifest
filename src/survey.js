@@ -1149,6 +1149,33 @@
     return Math.max(0.035, Math.min(0.6, w));
   }
 
+  /* WHY NOTHING IS BEING MAPPED, in words, or '' when something is
+   * (2026-12-27). The step below maps nothing at a berth, too high, or with
+   * the ship running dark, and the scanner used to show an empty map with
+   * SURVEY ON under it and no reason (doctrine 5). One answer for every page
+   * that shows the map. */
+  function idleWhy(G, sys, t) {
+    var C = global.Combat, ship = G.ship, Sim = global.Sim, V = global.V;
+    if (!ship || !sys || !Sim || !V) return '';
+    if (!running(ship)) {
+      return C.surveyState && C.surveyState(ship) === 'spin' ? 'instruments spinning up' : 'survey is off, Shift+M switches it on';
+    }
+    if (ship.docked) return 'docked, it maps once you undock';
+    if (ship.landed) return 'on the ground, it maps from orbit';
+    var lvl = level(ship), hush = lvl > 0 && ship.silent && !quietArray(ship);
+    if (hush && !magLevel(ship) && !sounderLevel(ship)) return 'the array is shut down while you run dark';
+    var near = null, nr = Infinity;
+    (sys.bodies || []).forEach(function (b) {
+      if (b.kind !== 'planet' && b.kind !== 'moon') return;
+      var r = V.dist(Sim.bodyPosition(b, sys, t), ship.pos) / b.radius;
+      if (r < nr) { nr = r; near = b; }
+    });
+    if (!near || nr < RANGE_R) return '';
+    if (G._surveyNow && !lvl && !magLevel(ship)) return '';       // a sounder alone reads further out
+    return nr > 20 ? 'no world in reach, orbit within ' + RANGE_R + ' radii of one'
+                   : 'too high over ' + near.name + ', ' + (Math.floor(nr * 10) / 10).toFixed(1) + ' radii; it maps within ' + RANGE_R;
+  }
+
   function recordFor(G, sys, key, name, kind) {
     G.surveys = G.surveys || {};
     var rec = G.surveys[key];
@@ -1819,7 +1846,7 @@
   var Survey = {
     metalFactor: metalFactor, metallicityReading: metallicityReading, metallicityWord: metallicityWord,
     fmtFeh: fmtFeh, FEH_GAIN: FEH_GAIN, FEH_PRESENCE: FEH_PRESENCE, RPROCESS: RPROCESS,
-    CIDS: CIDS, NAMES: NAMES, TABLE: TABLE, LAT_BINS: LAT_BINS, LON_BINS: LON_BINS, RANGE_R: RANGE_R,
+    CIDS: CIDS, NAMES: NAMES, TABLE: TABLE, LAT_BINS: LAT_BINS, LON_BINS: LON_BINS, idleWhy: idleWhy, RANGE_R: RANGE_R,
     hash01: hash01, deposits: deposits, remaining: remaining,
     step: step, level: level, quietArray: quietArray, keyOf: keyOf, targetFor: targetFor,
     cellsOf: cellsOf, coverageOf: coverageOf, packCells: packCells, markAt: markAt, spinFrame: spinFrame,

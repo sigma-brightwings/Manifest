@@ -4401,8 +4401,10 @@
     }
     ctx.fillStyle = 'rgba(160,185,220,0.5)';
     ctx.font = 'bold 11px ui-monospace, monospace';
-    ctx.fillText(s.docked ? 'click a gun to change its fire group  ·  fittings sell in the yard'
-                          : 'click a gun to change its fire group  ·  top rows rename',
+    /* Kept inside the panel: at 1920 wide the longer one ran out of it and
+     * under the shipyard (2026-12-27). */
+    ctx.fillText(fitText(ctx, s.docked ? 'click a gun: fire group  ·  fittings sell in the yard'
+                                       : 'click a gun: fire group  ·  top rows rename', leftW - 24),
                  pad + 12, eqY + eqH - 10);
     ctx.restore();
 
@@ -4640,16 +4642,21 @@
     var pTight = pFree < 1.0, mTight = sum.massFree < 1.5;
     /* Red when she is drawing more than she makes — possible since a cool
      * hand's saving counts here and can be paid off (2026-10-25). */
-    ctx.fillStyle = pFree < 0 ? '#ff6b5a' : pTight ? '#ffb86b' : '#7fd6c0';
-    ctx.fillText('POWER ' + pUsed.toFixed(1) + ' / ' + sum.powerCap.toFixed(1) + ' MW' +
-                 (sum.powerSurvey > 0 ? ' (survey ' + sum.powerSurvey.toFixed(1) + ', on only)' : '') +
-                 (pFree < 0 ? '  OVER — guns slow' : ''),
-                 x + 12, barY + 11);
-    ctx.fillStyle = mTight ? '#ffb86b' : '#7fd6c0';
-    ctx.fillText('MASS ' + sum.massUsed.toFixed(1) + ' / ' + sum.massCap + ' t',
-                 x + 150, barY + 11);
-    ctx.fillStyle = MFD_DIM;
-    ctx.fillText('SLOTS ' + sum.slots + ' / ' + sum.slotsTotal, x + 262, barY + 11);
+    /* EACH FIGURE STARTS WHERE THE LAST ONE ENDED. They used to sit at fixed
+     * places, and the survey's share was added to POWER without moving the
+     * other two, so MASS and SLOTS were drawn on top of it (2026-12-27). */
+    var barX = x + 12, barGap = 14;
+    function budget(text, ink) {
+      ctx.fillStyle = ink;
+      ctx.fillText(text, barX, barY + 11);
+      barX += Math.ceil(ctx.measureText(text).width) + barGap;
+    }
+    budget('POWER ' + pUsed.toFixed(1) + ' / ' + sum.powerCap.toFixed(1) + ' MW' +
+           (sum.powerSurvey > 0 ? ' (survey ' + sum.powerSurvey.toFixed(1) + ')' : '') +
+           (pFree < 0 ? '  OVER — guns slow' : ''),
+           pFree < 0 ? '#ff6b5a' : pTight ? '#ffb86b' : '#7fd6c0');
+    budget('MASS ' + sum.massUsed.toFixed(1) + ' / ' + sum.massCap + ' t', mTight ? '#ffb86b' : '#7fd6c0');
+    budget('SLOTS ' + sum.slots + ' / ' + sum.slotsTotal, MFD_DIM);
     ctx.restore();
 
     /* Three tabs, because a slot grid, a catalogue and a hull list stacked
@@ -4671,12 +4678,12 @@
     if (showModules) tabs.push(['modules', 'MODULES']);
     else if (G.yardTab === 'modules') G.yardTab = 'hull';
     /* A SIXTH TAB DOES NOT FIT BESIDE THE BUDGET on a laptop-width window:
-     * the bar's text runs to about x + 360 and six tabs want 396 px of what
+     * the bar's text ends at barX and six tabs want 396 px of what
      * is left. So when they would collide, the tabs take a row of their own
      * under the bar and the list starts one row lower — rather than the
      * tabs being drawn over SLOTS, or shrunk until INDUSTRY is unreadable. */
     var tabStep = 66, tabsW = tabs.length * tabStep;
-    var tabRow = (w - 24 - tabsW) < 360;
+    var tabRow = x + w - 12 - tabsW < barX;
     var tabY = tabRow ? barY + 18 : barY;
     /* And on its own row the tabs share the panel's width rather than
      * assuming 66 px each — seen on a 744 px window, six of them ran off
@@ -4802,7 +4809,7 @@
      * right-aligned under the scrollbar it describes. */
     var tabsLeft = tabRow ? x + w - 12 : x + w - 12 - tabs.length * tabStep;
     var counterW = 92;                // "999-999 of 999" in bold 10 px, and a gap
-    var counterOnBar = x + 352 + counterW <= tabsLeft && 352 < w - 210;
+    var counterOnBar = barX + counterW <= tabsLeft;
     var foot = 0;
     if (maxScroll > 0 && !counterOnBar) {
       foot = 14; listH -= foot;
@@ -4860,7 +4867,7 @@
       ctx.save();
       ctx.font = 'bold 10px ui-monospace, monospace';
       ctx.fillStyle = 'rgba(160,185,220,0.55)';
-      if (counterOnBar) ctx.fillText(ctr, x + 352, barY + 11);
+      if (counterOnBar) ctx.fillText(ctr, barX, barY + 11);
       else { ctx.textAlign = 'right'; ctx.fillText(ctr, x + w - 12, listY + listH + 11); }
       ctx.restore();
     }
@@ -7326,7 +7333,8 @@
       { name: 'Registration', value: s.reg || '—' },
       { name: 'Hull', value: hull ? hull.name : '—' },
       { name: 'Reactor', value: sum.powerUsed.toFixed(1) + ' / ' + sum.powerCap.toFixed(1) + ' MW' +
-        (sum.powerSurvey > 0 ? (sum.surveyOn ? ' (survey on)' : ' (+' + sum.powerSurvey.toFixed(1) + ' survey, off)') : '') },
+        /* Short enough for the F5 list's own column, which cut it off. */
+        (sum.powerSurvey > 0 ? (sum.surveyOn ? ' (survey on)' : ' (+' + sum.powerSurvey.toFixed(1) + ' survey)') : '') },
       { name: 'Fit tonnage', value: sum.massUsed.toFixed(1) + ' / ' + sum.massCap + ' t' },
       { name: 'Torch drive', value: s.thrustKN + ' kN' },
       { name: 'Reaction mass tank', value: s.thrusterCap + ' t' },
@@ -8564,11 +8572,16 @@
   }
   /* Which world, and its record: the one locked, else the one being
    * surveyed - the SURVEY page's rule. */
+  /* WHILE SHE IS MAPPING, THE MAP IS OF WHAT SHE IS MAPPING (2026-12-27).
+   * A locked world used to win always, so a pilot who had locked the next
+   * place to go saw that world's empty map while the survey filled in the
+   * one below unseen. With the survey off, a lock still opens its own map. */
   function scannerTarget() {
-    var Sv = global.Survey;
+    var Sv = global.Survey, C = global.Combat;
     var here = (G.here && G.here.id) || 'sys';
     var key = null;
-    if (G.navTarget && G.navTarget.kind === 'body') {
+    if (G._surveyNow && !G.ship.docked && !G.ship.landed && C && C.surveyOn && C.surveyOn(G.ship)) key = G._surveyNow;
+    if (!key && G.navTarget && G.navTarget.kind === 'body') {
       var nb = G.sys.byId[G.navTarget.id];
       if (nb && (nb.kind === 'planet' || nb.kind === 'moon')) key = here + ':' + nb.id;
     }
@@ -9853,7 +9866,13 @@
       ctx.fillText('J  —  the star\'s magnetic field can be watched with no instrument at all.', 16, top + 84);
       ctx.restore(); return;
     }
+    var idle = Sv.idleWhy ? Sv.idleWhy(G, G.sys, G.t) : '';
     if (!T) {
+      if (idle) {
+        ctx.fillStyle = '#ffb86b';
+        ctx.fillText('NOT MAPPING  —  ' + idle, 16, top + 112);
+        ctx.fillStyle = '#5d8fa4';
+      }
       ctx.fillText('Lock a world, or orbit within ' + Sv.RANGE_R + ' radii of one.', 16, top + 36);
       ctx.fillText('A polar orbit sweeps it pole to pole, one column a turn of the planet.', 16, top + 56);
       ctx.fillText('J  —  the star\'s magnetic field needs no world locked.', 16, top + 84);
@@ -9923,10 +9942,20 @@
     } else {
     ctx.fillText((lvl ? 'SCANNER ' + covS + '% mapped' : 'no scanner') + '   ·   ' +
                  (hasMag ? 'MAGNETOMETER ' + covM + '% mapped' : 'no magnetometer') +
-                 (G._surveyNow === T.key && global.Combat && global.Combat.surveyRunning && global.Combat.surveyRunning(G.ship) ? '   ·   SCANNING' : '') +
+                 (!idle && G._surveyNow === T.key ? '   ·   SCANNING' : '') +
                  (rec && rec.t !== null && rec.t !== undefined ? '   ·   as of ' + fmtEpoch(rec.t) : ''),
                  mapX, top + 44);
     ctx.restore();
+    }
+
+    /* Under the map and not in the header, where the second row of buttons
+     * would cover it on a narrow window. */
+    if (idle) {
+      ctx.save();
+      ctx.font = 'bold 13px ui-monospace, monospace';
+      ctx.fillStyle = '#ffb86b';
+      ctx.fillText(fitText(ctx, 'NOT MAPPING  —  ' + idle, mapW), mapX, mapY + mapH + 62);
+      ctx.restore();
     }
 
     /* the controls: what to show, how to colour it, how the sweep moves */
