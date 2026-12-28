@@ -146,6 +146,54 @@ ok(FF.rideAt(0) === 0 && FF.rideAt(FF.RIDE_S) === 1, 'the ride runs from the ber
 var km = [1.3, 6.7].map(FF.runKm), secs = km.map(FF.realSeconds);
 ok(FF.RIDE_S <= 8 && secs[0] > 30 && secs[1] < 300, 'it takes ' + FF.RIDE_S + ' s of yours; a real lift\'s ' + Math.round(secs[0]) + ' to ' + Math.round(secs[1]) + ' s is what the panel says');
 
+/* ---- weight, on the way ------------------------------------------------------------- */
+/* It grows with how far you are from the hub, as a turning station's does. */
+var law = 0;
+for (i = 0; i <= 100; i++) law = Math.max(law, Math.abs(FF.weightAt(i / 100) - (1 - i / 100)));
+ok(law < 1e-12, 'your weight grows evenly from none at the hub to 1 g at the berths');
+km.forEach(function (K) {
+  var most = 0, least = 9, step = 0, was = null;
+  for (var h = 0; h <= 1.00001; h += 0.0005) { var g = FF.feltAt(K, h); most = Math.max(most, g); least = Math.min(least, g); if (was !== null) step = Math.max(step, Math.abs(g - was)); was = g; }
+  ok(FF.feltAt(K, 0) === 1 && Math.abs(FF.feltAt(K, 1)) < 1e-9 && most < 1.13 && least > -0.06 && step < 0.012,
+     K.toFixed(1) + ' km: the lift\'s own start and stop press ' + (most - 1).toFixed(2) + ' g at the berths and lift you ' + (-least).toFixed(2) + ' g at the hub, with no jerk');
+});
+/* Ridden, both ways, at three frame rates and with hands off and on. */
+function rideOnce(K, up, hz, from, keysAt) {
+  var P = FF.layout('x', { size: 'm' }), w = FF.start(P), o = { out: 0, hit: 0, top: 0, floor: 0 };
+  if (from) { w.x = from[0]; w.y = from[1]; w.z = from[2]; }
+  for (var t = up ? FF.RIDE_IN : 0; t < FF.RIDE_S; t += 1 / hz) {
+    var s = FF.rideAt(t), h = up ? s : 1 - s, v0 = w.vy;
+    FF.ride(w, keysAt ? keysAt(t, h) : {}, 1 / hz, FF.feltAt(K, h));
+    var c = FF.cellAt(P, w.x, w.y, w.z);
+    if (!c || c.id !== 'lift' || !FF.free(P, w.x, w.y, w.z)) o.out++;
+    if (v0 < -0.05 && w.vy === 0) o.hit = Math.max(o.hit, -v0);
+    if (h > 0.2 && h < 0.4) o.top = Math.max(o.top, w.y);
+  }
+  o.w = w;
+  return o;
+}
+var EYE = 1.65, lost = 0, hard = 0, off = [], feet = 0;
+km.forEach(function (K) {
+  [20, 60, 144].forEach(function (hz) {
+    var u = rideOnce(K, true, hz);
+    lost += u.out; off.push(u.w.y - EYE);
+    [[5.4, 1.65, 4.5], [4.4, 2.6, 3.4], [6.6, 0.4, 5.6], [5.5, 2.67, 4.5]].forEach(function (p) {
+      var d = rideOnce(K, false, hz, p);
+      lost += d.out; hard = Math.max(hard, d.hit); feet = Math.max(feet, Math.abs(d.w.y - EYE));
+    });
+  });
+});
+ok(Math.min.apply(0, off) > -0.01 && Math.max.apply(0, off) < 0.3 && off[5] > 0.01, 'going up, you stand until there is nothing to stand with, and at a big one your feet leave the floor as it stops (' + off.map(function (v) { return v.toFixed(2); }).join(' ') + ' m)');
+ok(feet < 1e-6 && hard < 3.5, 'going down, wherever you float in the car, you are set on your feet, at ' + hard.toFixed(1) + ' m/s at most');
+var low = rideOnce(km[1], true, 60, null, function () { return { ' ': true }; });
+ok(Math.abs(low.top - EYE) < 1e-6, 'Space does nothing in the car while you have weight, as on every deck');
+var rnd = 7;
+for (i = 0; i < 40; i++) lost += rideOnce(km[i % 2], i % 3 > 0, 30, null, function () {
+  rnd = (rnd * 16807) % 2147483647;
+  return { w: rnd & 1, s: rnd & 2, a: rnd & 4, d: rnd & 8, ' ': rnd & 16, crouch: rnd & 32, shift: rnd & 64 };
+}).out;
+ok(!lost, 'and nothing you press takes you out of the car');
+
 /* ---- in the game ------------------------------------------------------------------ */
 H.start('kawartha');
 for (i = 0; i < 3; i++) H.frame(16);
@@ -185,7 +233,8 @@ if (port) {
   H.boxes = false;
   ok(!over.length, 'with nothing written over it (' + over.join('; ') + ')');
   ok(Math.abs(t - FF.RIDE_S) < 0.2, 'the ride is ' + t.toFixed(1) + ' s');
-  ok(said.length > 40 && said[0] > 0.98 && said[said.length - 1] < 0.02 && said.every(function (v, i) { return !i || v <= said[i - 1]; }), 'your weight goes from 1 g to none on the way');
+  ok(said.length > 40 && said[0] > 0.98 && Math.max.apply(0, said) < 1.13 && said[said.length - 1] < 0.02 &&
+     said.slice(said.indexOf(Math.max.apply(0, said))).every(function (v, i, a) { return !i || v <= a[i - 1]; }), 'your weight goes from 1 g, and the push of starting, to none on the way');
   var up = G.walk;
   ok(up.plan.fab && up.plan.portId === port.id && W.Walk.roomOf(up).id === 'lift', 'and you are in the car, at the fabs');
   for (i = 0; i < 40; i++) H.frame(50);
