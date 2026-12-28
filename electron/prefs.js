@@ -1,7 +1,8 @@
 /* prefs.js - the launcher's remembered choices (2026-12-19).
  *
- * userData/launcher.json: { seed, start, dev, plansFolder, gpuQuiet }.
- * gpuQuiet is "don't tell me again" on the graphics card warning. The plans
+ * userData/launcher.json: { seed, start, dev, plansFolder, gpuQuiet, gpu }.
+ * gpuQuiet is "don't tell me again" on the graphics card warning. gpu is the
+ * card chosen on Linux (gpu-linux.js); Windows keeps its own. The plans
  * folder is where the station designer keeps its plans (data/stations/
  * inside it): the repo, so that plans land in git whether the game runs
  * from source or from the built app (Astra runs the newest build in
@@ -9,9 +10,10 @@
  */
 'use strict';
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
-const DEFAULTS = { seed: 'kawartha', start: 'normal', dev: true, plansFolder: '', gpuQuiet: false };
+const DEFAULTS = { seed: 'kawartha', start: 'normal', dev: true, plansFolder: '', gpuQuiet: false, gpu: 'auto' };
 
 function file(userData) { return path.join(userData, 'launcher.json'); }
 function read(userData) {
@@ -26,11 +28,12 @@ function write(userData, prefs) {
   return out;
 }
 /* The repo the plans go in: the setting, else the source tree when run
- * from it (it has a .git), else X:\Manifest where Astra keeps it. */
+ * from it (it has a .git), else where Astra keeps it: X:\Manifest on
+ * Windows, Manifest in the home folder anywhere else. */
 function plansRoot(userData, sourceRoot, packaged) {
   const p = read(userData).plansFolder;
   if (p) return p;
   if (!packaged || fs.existsSync(path.join(sourceRoot, '.git'))) return sourceRoot;
-  return 'X:\\Manifest';
+  return process.platform === 'win32' ? 'X:\\Manifest' : path.join(os.homedir(), 'Manifest');
 }
 module.exports = { DEFAULTS, read, write, plansRoot };

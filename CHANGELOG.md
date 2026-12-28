@@ -40,27 +40,6 @@ before they update.
 
 ## Unreleased
 
-### Added (2026-12-26, the launcher: the version, and which graphics card)
-
-Astra asked for the developer's launcher to show the game's version and to have
-a graphics setting that forces the powerful card over the built-in Intel chip.
-
-- **The version** is at the top of the launcher, number and name, with the
-  commit when it is run from the source.
-- **Graphics card:** let Windows choose, force the powerful card, or force the
-  power-saving chip. Asking for the fast card was never enough, because Windows
-  has the last word; this sets that last word. It counts from the next start,
-  and a button starts Manifest again.
-- **The warning about the wrong card** now has a button that puts it right,
-  in released builds too, where it used to open a Windows page with steps to
-  follow. If Windows will not take the setting, that page still opens.
-- **What it touches:** one value under the player's own Windows settings, named
-  after this program, only when a button is pressed. The rest of that value is
-  kept, and "let Windows choose" takes the choice back out.
-  (`electron/gpu-pref.js`)
-- **Tests:** `test/gpucheck.test.js`, with a stand-in for Windows' registry tool.
-- **Saves:** unaffected.
-
 ### Added (2026-12-23, Follow me: a ship of yours on your wing)
 
 Astra asked for a way to give orders to fleet ships without being aboard
@@ -355,9 +334,125 @@ What is new since 1.9.0, in brief:
   the desktop game says so when Windows has put it on the slower graphics
   chip; the browser and the desktop app refuse any connection to an outside
   address.
+- **Added on Dec 27:** Captain Halloway teaches a landing by hand in the
+  opening lessons; the landing guide names its keys and leads the way in;
+  touching a station's wall stops the ship instead of throwing her; and on
+  Linux the game stays full screen, the launcher can choose the graphics card,
+  and the F5 text no longer runs together.
 
 The full notes follow, as they were written. None of this release has been
 played on the Crawler yet.
+
+### Added (2026-12-27, Halloway teaches the landing, and a plainer landing guide)
+
+The landing guide was hard to make sense of the first time, and nobody
+explained it. Now it says which keys to press, and Captain Halloway has a new
+pilot land on it in the opening lessons.
+
+- **A landing lesson,** after the burn and before the delivery. The autopilot
+  flies the approach as before; when the station says it has the ship, he has
+  the player press `T` and put her down by hand. Once she is theirs he explains
+  the guide while it is on the glass. It is done at the contract's own station,
+  so the landing is also the delivery; for a contract to a ground port, which
+  has no landing guide, or to another star, it is done at the first station he
+  sent them to. It passes on a landing by hand and nothing else, whenever that
+  was. Docked by the autopilot, he says so and how to go round again, and SKIP
+  STEP goes past it like any other lesson.
+- **The landing guide names the keys.** Under the line that says what to do are
+  the keys that do it, as key caps, and they change as she moves: hold them until
+  they do. It knows the SHIP and ORBITAL frames, asks for the fine burn, says when
+  to let go, and when the way in is through the doors.
+- **Its words are plainer.** GOING PAST IT was OVERSHOOT, LEVEL HER OUT was NOT
+  LEVEL, TOO LOW: GO UP was UNDER THE DECK, PUT THE GEAR DOWN was GEAR UP,
+  COMING DOWN SHORT was SHORT, FLY TO THE GREEN OUTLINE was FLY TO THE MARK, and
+  GOOD: KEEP COMING DOWN was ON THE MARK. A legend under the picture says which
+  shape is the ship, which is where she is going, and which is where to land.
+- **It no longer asks for the nose to be turned.** The clamps take a ship facing
+  any way, so that was work for nothing. Nor does it ask for a few degrees of
+  level while she is still high up.
+- **It leads the way in from anywhere it is up.** With a wall between the ship
+  and the outline it says FOLLOW THE ARROW IN and points along the port's own way
+  in, one stretch that can be seen at a time, with room for her hull. In among the
+  girders it says GET CLEAR OF THE STATION and leads her out first. Where the
+  whole station is in the way it offers `T`, for the autopilot.
+
+### Fixed (2026-12-27, the fine burn with the flight assist on)
+
+- **With flight assist on, as it is from the start, a fine burn down, up or
+  across did nothing near a station.** The assist took the player's own push for
+  drift and held the ship at 0.08 m/s. It leaves that direction alone while the
+  key is held now, and stops the drift when it is let go. By the landing guide it
+  holds her still over the deck, which turns with the station, and not against the
+  station's middle.
+- **A ship taken over far out with her nose well down is told to level.** The
+  guide asked for that only inside 300 m. The flight assist takes off all her way
+  but what is along her nose, so she sank as she went ahead, passed under the
+  station, and was then given no key at all. A rough tilt is called out at any
+  distance now, and there is always a key. Down a ring's well, where she flies
+  on her nose, it asks for the nose on the way in instead.
+
+### Fixed (2026-12-27, touching a station, and the autopilot among the girders)
+
+- **Touching a station's wall no longer throws the ship.** She was put back where
+  the wall had been in space, and a station goes half a kilometre in a frame: a
+  ship that drifted into one at 5 m/s could find herself 600 m away, or through
+  it. She stops at the wall and slides along it.
+- **The autopilot finds a clear way out of a station's structure.** Called from in
+  among the girders of a big yard it flew straight out through whatever was there,
+  and could lose the ship at 165 m/s. It takes the nearest clear line out, goes
+  round where there is none, and is slow about it where it can find neither.
+- **Tests:** `test/walltouch.test.js` drifts a ship into a station from all round
+  at three frame rates, and calls the autopilot from in among a yard's girders.
+  `test/landkeys.test.js` lands ships at five kinds of station on the
+  keys the guide shows and nothing else, with slow hands, and from bad starts a
+  kilometre and a half out: tilted, spun, upside down, drifting, gear up, without
+  the flight assist, and from the far side; `test/landlesson.test.js`
+  flies the lesson in the whole game, with it skipped, left to the autopilot, saved
+  half-way, done early, and with contracts to a ground port and another star.
+- **Saves:** unaffected. A career saved in the middle of the lessons carries on
+  where it was; one that is already past the burn is not sent back.
+
+### Fixed (2026-12-27, the first evening on Linux)
+
+- **The game stays full screen on Linux.** The desktop can drop a window out
+  of full screen, and Electron does not notice, so the game sat in a window
+  with the taskbar showing. It now measures itself against the screen and puts
+  itself back. F11 still leaves full screen, and in one press.
+- **The scanner maps the world you are over.** With another world locked, the
+  page showed that world's empty map while the survey filled in the one below
+  unseen. While the survey is on, the page is now of the world being mapped;
+  with it off, a lock opens its own map as before.
+- **An empty map says why:** docked, on the ground, too high (with your height
+  and the limit), spinning up, switched off, or running dark.
+- **F5 text no longer runs together.** POWER, MASS and SLOTS in the shipyard
+  each start where the last one ends, and the mass row, the reactor row and
+  the line under the fittings fit their panels.
+- **The launcher's Graphics box works on Linux,** and says Linux. The choice
+  is Manifest's own and changes nothing else on the computer. For Intel and
+  AMD cards; not yet tried on a computer with two of them.
+- **Tests:** `test/scanwhy.test.js` is new; `test/gpucheck.test.js` covers Linux.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, the launcher: the version, and which graphics card)
+
+Astra asked for the developer's launcher to show the game's version and to have
+a graphics setting that forces the powerful card over the built-in Intel chip.
+
+- **The version** is at the top of the launcher, number and name, with the
+  commit when it is run from the source.
+- **Graphics card:** let Windows choose, force the powerful card, or force the
+  power-saving chip. Asking for the fast card was never enough, because Windows
+  has the last word; this sets that last word. It counts from the next start,
+  and a button starts Manifest again.
+- **The warning about the wrong card** now has a button that puts it right,
+  in released builds too, where it used to open a Windows page with steps to
+  follow. If Windows will not take the setting, that page still opens.
+- **What it touches:** one value under the player's own Windows settings, named
+  after this program, only when a button is pressed. The rest of that value is
+  kept, and "let Windows choose" takes the choice back out.
+  (`electron/gpu-pref.js`)
+- **Tests:** `test/gpucheck.test.js`, with a stand-in for Windows' registry tool.
+- **Saves:** unaffected.
 
 ### Added (2026-12-25, the boarding tube reaches a ship that has surrendered)
 
@@ -875,6 +970,24 @@ Astra decided the canopy's glare must not hide what a filter shows.
   than a point still shines as one.
 
 **Saves:** nothing changes in them.
+
+### Fixed (2026-12-26, the walls of another ship's berth when you walk in)
+
+- **On foot in a berth that isn't your ship's,** after docking, the walls and
+  ceiling of that hall could be missing, leaving you on a lit stand in the
+  dark. It happened at about 4 in 5 of the stations checked, and in the
+  published versions too. The whole station hull is drawn round you there
+  now. That draws more of the station while you're in another berth, mostly
+  1.1 to 1.5 times as many faces; it hasn't been measured on a real graphics
+  card yet.
+
+### Fixed (2026-12-26, the fine burn inside a station)
+
+- **Holding Shift inside a station never takes you over its burn limit.** In a
+  light ship with low tanks, the fine burn on two or three keys at once could
+  pass 5 m/s², and the station warned and fined you for it. Inside a station
+  the fine burn now stops at the limit. A full burn is still warned and fined,
+  and out in the open the fine burn is what it was.
 
 ### Added (2026-12-25, a microchip station, and microchips to sell)
 

@@ -70,6 +70,21 @@ burn(['w'], 0.4); burn([], 3);
 check('a tap at full power is nobody\'s business', !told && !fined);
 burn(['w', 'shift'], 20);
 check('nor is any length of fine burn', !told && !fined);
+/* A light hull with little in her tanks, and three keys at once: 8% of her is
+ * 14 m/s2, and it was fined (2026-12-26). */
+(function () {
+  const was = {}, dart = Combat.HULLS.dart, tank = s.thrusterFuel, main = s.fuel;
+  ['dryMass', 'thrustKN', 'thrusterCap', 'fuelCap'].forEach(function (k) { was[k] = s[k]; s[k] = dart[k]; });
+  s.thrusterFuel = dart.thrusterCap * 0.2; s.fuel = 0; Sim.refreshShip(s);
+  const hard = s.maxAccel * 0.08 * Math.sqrt(3);
+  let most = 0;
+  for (let k = 0; k < 200; k++) { put(poseAt(IN)); keys(['w', 'd', 'r', 'shift']); H.frame(50); most = Math.max(most, V.len(s.thrust)); }
+  check('nor in a light ship near empty, on three keys at once', hard > RULE.limit * 2 && !told && !fined && Math.abs(most - RULE.limit) < 1e-6, (hard * 1000).toFixed(1) + ' m/s2 asked for, ' + (most * 1000).toFixed(1) + ' given');
+  put(poseAt(0)); s.pos = V.addScaled(s.pos, s.fwd, -3); keys(['w', 'd', 'r', 'shift']); H.frame(50);
+  check('and out in the open the fine burn is what it was', !Sim.insideStation(s.pos, G.sys, G.t) && Math.abs(V.len(s.thrust) - s.maxAccel * 0.08 * Math.sqrt(3)) < 1e-4, (V.len(s.thrust) * 1000).toFixed(1) + ' m/s2');
+  Object.keys(was).forEach(function (k) { s[k] = was[k]; });
+  s.thrusterFuel = tank; s.fuel = main; Sim.refreshShip(s);
+})();
 burn(['w'], 0.7);
 check('half a second of full burn, and the station speaks', told === 1 && !fined && G.msgLog.some(function (m) { return /Ease off.*limit in here is 5 m/.test(m.text); }));
 check('the meter counts down', SB.readout(G).level === 2 && /\u25bc EASE OFF/.test(SB.readout(G).text), SB.readout(G).text);
