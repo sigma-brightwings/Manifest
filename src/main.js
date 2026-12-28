@@ -3800,6 +3800,8 @@
         /* Feet on a rock (2026-12-13): N is the drone, at your feet. */
         else if (wk === 'n' && G.eva.on && !e.repeat) rockDroneKey(e.shiftKey);
         else if (wk === 'f' && G.eva.on && !e.repeat) rockFoundKey();
+        else if (wk === 'r' && G.eva.on && !e.repeat) say('The jets will not lift you here  -  your ship\'s drive is holding you to the rock', 4);
+        if (e.ctrlKey && (wk === 'r' || wk === 'f')) e.preventDefault();       // Ctrl is down, not the browser's
         return;
       }
       if (G.walk && flying() && wk !== 'escape') {
@@ -3814,6 +3816,9 @@
         }
         G.keys[wk] = true;
         if (wk === ' ' && G.walk.plan && G.walk.plan.float) e.preventDefault();   // up, on a fab's floor
+        /* The suit's jets (walk.js jet) are on the ship's own up and down.
+         * Ducked, that is Ctrl+R, which a browser takes for "reload". */
+        if (e.ctrlKey && (wk === 'r' || wk === 'f')) e.preventDefault();
         /* The boarding tube, from your own airlock (tubeKey). */
         if (wk === 'u' && G.ship.tether && !G.talk) { if (!e.repeat) tubeKey(e.shiftKey ? 'out' : 'in', 'foot'); return; }
         if (wk === 't' && !e.repeat && G.walk.near && G.walk.near.talkTo && !G.talk) { openTalk(G.walk.near.talkTo); return; }
@@ -10390,12 +10395,16 @@
           if (G.walk.ship && G.walk.plan && G.walk.plan.ship && G.walk.plan.ship.launch && global.ShipDeck.berthStep)
             global.ShipDeck.berthStep(G.walk.plan.ship, dtReal);
           if (G.station && !stationMayStay()) closeStation();
+          /* Carried or sat down, the jets are off and you come down. */
+          if ((G.walk.ride || G.station) && !G.walk.plan.float) global.Walk.jet(G.walk, false, footG(), dtReal, Infinity);
           if (G.walk.ride) advanceRide(dtReal, npcHold);
           else if (G.station) {
             stationStep(dtReal);
             if (global.ShipDeck) global.ShipDeck.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
           } else {
+            G.walk.g = footG();
             global.Walk.step(G.walk, G.keys, dtReal);
+            delete G.walk.over;            // bellyHead says it again below, where there is one
             /* A low hatch walked into upright (walk.js needCrouch): a wall
              * that is not there needs its reason said (doctrine 5). */
             if (G.walk.needCrouch && !G.walk.ship) {
@@ -10422,6 +10431,7 @@
             }
           }
         }
+        if (G.walk) suitJets(dtReal);
         heldKeys = G.keys;
         G.keys = {};
       }
@@ -18978,6 +18988,7 @@
     if (!op || !op.headroom) return;
     var head = op.headroom(x, z);
     if (!(head < Infinity)) return;
+    w.over = head;                         // as far up as the suit's jets can take you (walk.js)
     var M = op.HEAD_MARGIN || 0.18;
     if (head < (op.STAND_CLEAR || 1.83)) w.mustCrouch = true;
     var eye = global.Walk.eyeOf(w);
@@ -22582,6 +22593,43 @@
     ctx.fillRect(x - 14, y + 54, (bw + 28) * s, 4);
     lines.forEach(function (t, i) { ctx.fillStyle = i ? '#b4f0ff' : '#ffe9a8'; ctx.fillText(t, x, y + i * 20); });
   }
+  /* ---- the suit's jets on foot (walk.js jet, 2026-12-27) ------------------- */
+  /* What you weigh, m/s^2: a g on any deck that makes its own, the world's
+   * where the floor is the world's (a port on the ground, or the ground). */
+  function footG() {
+    var w = G.walk, on = null;
+    if (w && !w.ship && G.ship.docked) { var p = G.sys.byId[G.ship.docked]; if (p && p.surface) on = p.parentBody; }
+    if (w && w.outside) on = G.ship.landedOn;
+    var g = on && Sim.surfaceG && on.mass > 0 && on.radius > 0 ? Sim.surfaceG(on) * 1000 : 0;
+    return g > 0 ? g : 9.81;
+  }
+  /* Their noise, and why nothing happened when nothing does (doctrine 5). */
+  function suitJets(dt) {
+    var w = G.walk, now = performance.now();
+    if (w.jetting) {
+      if (global.Sound && !(now - (w.jetHeard || -1e9) < 170)) { w.jetHeard = now; global.Sound.fx('jet'); }
+    } else if (w.jetWhy && !G.talk && !(now - (w.jetSaid || -1e9) < 4000)) {
+      w.jetSaid = now;
+      say(w.jetWhy === 'dry' ? 'Suit jets dry  -  they fill again while you stand' : 'No room over your head for the jets', 3);
+    }
+  }
+  /* The pack, while it is in use or filling: the spacewalk's own gauge. */
+  function drawSuitJets(ctx, w, h) {
+    var W = global.Walk, f = W && W.gasOf ? W.gasOf(G.walk) / W.JET_DV : 1;
+    if (f >= 1 && !G.walk.jetting) return;
+    var x = 24, y = h - FBAR_H - 26;        // under the power strip (drawSystemsHud), over the help line
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(6,16,22,0.72)';
+    ctx.fillRect(x - 8, y - 13, 260, 19);
+    ctx.fillStyle = G.walk.jetting ? '#ffffff' : '#bfe8ff';
+    ctx.fillText('SUIT JETS', x, y);
+    ctx.strokeStyle = 'rgba(191,232,255,0.6)'; ctx.lineWidth = 1;
+    ctx.strokeRect(x + 80, y - 10, 120, 11);
+    ctx.fillStyle = f > 0.25 ? '#7dfaff' : f > 0 ? '#ffb35a' : '#ff6b6b';
+    ctx.fillRect(x + 81, y - 9, 118 * f, 9);
+    ctx.fillText(f > 0 ? Math.round(f * 100) + '%' : 'DRY', x + 208, y);
+  }
   /* What is in front of you, where you are, and how to move: the same over
    * a station's deck and your own (2026-10-24). */
   function drawWalkOverlay(ctx, w, h, room) {
@@ -22597,6 +22645,7 @@
       ctx.fillRect(0, 0, w, h - FBAR_H);
     }
     drawFabRide(ctx, w, h);
+    drawSuitJets(ctx, w, h);
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.textAlign = 'center';
     var it = (G.talk || bl || G.station || G.walk.ride) ? null : G.walk.near;
@@ -22625,9 +22674,9 @@
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText(title, w / 2, 22);
     ctx.fillStyle = 'rgba(180,240,255,0.55)';
-    if (!G.station) ctx.fillText(G.walk.ride && G.walk.ride.kind === 'fablift' ? 'WASD walk  ·  mouse or arrows to look  ·  Esc menu'
-                                 : G.walk.plan.float ? 'WASD, Space and Ctrl push off  ·  Shift harder  ·  X take hold and stop  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu'
-                                 : 'WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
+    if (!G.station) ctx.fillText(G.walk.ride && G.walk.ride.kind === 'fablift' ? 'WASD walk  ·  R suit jets  ·  mouse or arrows to look  ·  Esc menu'
+                                 : G.walk.plan.float ? 'WASD, Space and Ctrl push off  ·  R and F suit jets  ·  Shift harder  ·  X take hold and stop  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu'
+                                 : 'WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  R suit jets  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
     if (G.message && performance.now() < G.messageUntil) {
       ctx.font = 'bold 14px ui-monospace, monospace';
       var mw = ctx.measureText(G.message).width;
@@ -32339,6 +32388,8 @@
       [';', 'up out of the seat, in flight or at a berth'],
       ['O', 'the same, docked or landed; down your ramp is your berth'],
       ['E', 'use what you face: a counter, a hatch, a berth lift panel'],
+      ['hold R', 'the key that lifts the ship fires your suit\'s jets out of the seat'],
+      ['', 'about three seconds of it at one g, longer the less you weigh'],
       ['', 'every berth is a room behind a sliding door on the spine, signed'],
       ['', 'with the ship in it, her ID and her captain  (or EMPTY)'],
       ['', 'the berth lifts run between any berth and the cargo hall'],

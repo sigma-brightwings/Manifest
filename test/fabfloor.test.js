@@ -190,7 +190,7 @@ ok(Math.abs(low.top - EYE) < 1e-6, 'Space does nothing in the car while you have
 var rnd = 7;
 for (i = 0; i < 40; i++) lost += rideOnce(km[i % 2], i % 3 > 0, 30, null, function () {
   rnd = (rnd * 16807) % 2147483647;
-  return { w: rnd & 1, s: rnd & 2, a: rnd & 4, d: rnd & 8, ' ': rnd & 16, crouch: rnd & 32, shift: rnd & 64 };
+  return { w: rnd & 1, s: rnd & 2, a: rnd & 4, d: rnd & 8, ' ': rnd & 16, crouch: rnd & 32, shift: rnd & 64, r: rnd & 128, f: rnd & 256 };
 }).out;
 ok(!lost, 'and nothing you press takes you out of the car');
 
