@@ -40,6 +40,18 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-28, a ride through a station timed for another one)
+
+- **Every station keeps its own timetable for the ride in and out.** A port's id
+  is only unique in its own system, and the timetable was kept by id, berth and
+  design. So a station in a later system could be ridden through at the pace of
+  one docked at earlier: crawling round the corner under a small ring's lift, up
+  to 57 s longer than it should be, or hurried, up to 48 s shorter. On six trips
+  through twelve neighbouring systems, docking everywhere, one ride in ten was
+  more than 3 s out. Starting the game again put it right until the next jump.
+- **Tests:** `test/ridetimetable.test.js`, in the berths group.
+- **Saves:** unaffected; the timetable was never saved.
+
 ### Changed (2026-12-27, shorter pauses in the ride through a station)
 
 Astra's decision: shorter pauses on the way in and out of a berth, with the
