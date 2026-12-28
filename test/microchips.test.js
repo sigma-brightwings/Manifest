@@ -239,6 +239,37 @@ if (mv) {
   ok(p0 === 0 && Math.abs(low - Math.max(Math.abs(mv.range[0]), Math.abs(mv.range[1]))) < 1e-9, 'and no ship calls it or drags it along');
 }
 
+/* THE HUB OPENED UP (2026-12-26): the fab's door stands open on a hall, the
+ * dock has its catwalks and crane, the shaft its marks and the crew's lift,
+ * the gallery a track and a cargo hall. All of it was put in round the way
+ * ships already go, so none of it may be in that way: through the bay's gate
+ * and across the dock, down the shaft on the lift, along the gallery. */
+(function () {
+  var fitted = /^(fabDoor|fabHall|liftHead|dockWalk|dockPipe|dockCrane|shaftLevel|shaftDown|crewLift|goodsTrack|goodsTrolley|goodsLoad|cargoStack|cargoRoom)/;
+  ['s', 'm', 'l'].forEach(function (z) {
+    var T = require('../tools/make-fab-station.cjs').build(z), g = require('../tools/make-fab-station.cjs').SIZES[z];
+    var F = -12.5, P = -82, LZ = 16, way = [['the dock', -15.1, 15.1, F + 0.1, F + 25.3, 8.6, 58], ['the shaft', -7.4, 7.4, P + 0.1, F, 8.6, 23.4], ['the gallery', -g.g, g.g, P + 0.1, P + 7.2, LZ - 4.45, LZ + 4.45]];
+    (g.front || []).forEach(function (x) { way.push(['a front berth\'s door', x - 4.45, x + 4.45, P + 0.1, P + 7.2, LZ, LZ + 10]); });
+    (g.back || []).forEach(function (x) { way.push(['a back berth\'s door', x - 4.45, x + 4.45, P + 0.1, P + 7.2, LZ - 10, LZ]); });
+    var n = 0, hit = [];
+    T.nodes.forEach(function (N) {
+      if (N.mesh === undefined || !fitted.test(N.name) || N.matrix) return;
+      n++;
+      var a = T.accessors[T.meshes[N.mesh].primitives[0].attributes.POSITION], lo = a.min, hi = a.max;
+      way.forEach(function (w) { if (lo[0] < w[2] && hi[0] > w[1] && lo[1] < w[4] && hi[1] > w[3] && lo[2] < w[6] && hi[2] > w[5]) hit.push(N.name + ' in ' + w[0]); });
+    });
+    ok(n > 100 && !hit.length, 'fab-' + z + ': none of its ' + n + ' fittings stands in the ships\' way (' + hit.slice(0, 4).join(', ') + ')');
+    /* The door is a way in: nothing across it, and a floor behind it. */
+    var across = T.nodes.filter(function (N) {
+      if (N.mesh === undefined || N.matrix) return false;
+      var a = T.accessors[T.meshes[N.mesh].primitives[0].attributes.POSITION];
+      return a.min[0] < 2 && a.max[0] > -2 && a.min[1] < F + 5 && a.max[1] > F + 2 && a.min[2] < 5 && a.max[2] > -3 && !/^hub/.test(N.name) && N.name !== 'yoke';
+    }).map(function (N) { return N.name; });
+    ok(!across.length && T.nodes.some(function (N) { return N.name === 'fabHallDeck'; }), 'fab-' + z + ': and you can see through the open door into the hall (' + across.join() + ')');
+    ok(T.tris < 22000, 'fab-' + z + ' is ' + T.tris + ' triangles, under the 22,000 the largest was allowed');
+  });
+})();
+
 /* The committed model is the one its maker writes. */
 var made2 = require('../tools/make-fab-station.cjs').build('m');
 var tmp = path.join(require('os').tmpdir(), 'fab-check-' + process.pid + '.glb');

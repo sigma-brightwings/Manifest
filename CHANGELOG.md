@@ -40,26 +40,6 @@ before they update.
 
 ## Unreleased
 
-### Changed (2026-12-27, shorter pauses in the ride through a station)
-
-Astra's decision: shorter pauses on the way in and out of a berth, with the
-lifts at the speed they have.
-
-- **A small ship stands still for about 4 seconds of the ride instead of 10,**
-  and 7 at worst instead of 20. The whole ride is 7 seconds shorter on average
-  (85 to 78 over 20 station designs).
-- **At the doors she waits for the doors.** A gate runs in a second and she was
-  held for two and a half or three. The gates run as fast as they did, and the
-  outer doors are still shut before the inner gate starts.
-- **On a lift** the clamps take 0.8 s to catch her and let her go, from 2 s.
-- **A lift stays where she got off it,** and is there when she leaves. It used to
-  go home empty, and where that took longer than her drive to the berth she was
-  held on her stand for it, both ways: up to 11 s at a medium cylinder.
-
-**Tests:** `test/ridepauses.test.js`, in the berths group.
-
-**Saves:** nothing stored changes. A ship saved in her berth finds the lift there.
-
 ## 1.9.1-a "Stellated Vessels" (2026-12-26)
 
 This is the build of 1.9.1 for playing before it is tagged, so it carries the
@@ -132,6 +112,47 @@ What is new since 1.9.0, in brief:
 
 The full notes follow, as they were written. None of this release has been
 played on the Crawler yet.
+
+### Added (2026-12-26, the microchip fab opened up, as seen from a ship)
+
+The first step of the fab's interior: everything of it that can be seen from
+the cockpit. The rooms you go into are the next steps.
+
+- **The fab's door stands open** at the back of the hub's dock, on a lit hall
+  with amber glass, a hatch and a crate waiting.
+- **The dock has a crew side:** catwalks with rails down both walls, pipes, an
+  overhead crane, and a row of small lit windows by the door. That row is the
+  crew lift's head, and in the next step it is a window you look out of.
+- **The shaft is marked** level by level, so a ship on the lift can see how far
+  it has come, and the crew's own lift runs beside it.
+- **The gallery at the bottom** has a goods track with a loaded trolley, and
+  the cargo hall behind it is a real room with stacks in it.
+- **Nothing stands in a ship's way.** Each fitting is checked against the space
+  ships pass through in the dock, the shaft, the gallery and every berth's door.
+- **Triangles:** the medium fab went from 17,604 to 18,840 and the largest is
+  21,624, inside the 22,000 a station is allowed on the Crawler's card.
+- **Tests:** `test/microchips.test.js`, "the hub opened up".
+- **Saves:** unaffected.
+
+### Changed (2026-12-27, shorter pauses in the ride through a station)
+
+Astra's decision: shorter pauses on the way in and out of a berth, with the
+lifts at the speed they have.
+
+- **A small ship stands still for about 4 seconds of the ride instead of 10,**
+  and 7 at worst instead of 20. The whole ride is 7 seconds shorter on average
+  (85 to 78 over 20 station designs).
+- **At the doors she waits for the doors.** A gate runs in a second and she was
+  held for two and a half or three. The gates run as fast as they did, and the
+  outer doors are still shut before the inner gate starts.
+- **On a lift** the clamps take 0.8 s to catch her and let her go, from 2 s.
+- **A lift stays where she got off it,** and is there when she leaves. It used to
+  go home empty, and where that took longer than her drive to the berth she was
+  held on her stand for it, both ways: up to 11 s at a medium cylinder.
+
+**Tests:** `test/ridepauses.test.js`, in the berths group.
+
+**Saves:** nothing stored changes. A ship saved in her berth finds the lift there.
 
 ### Added (2026-12-27, Halloway teaches the landing, and a plainer landing guide)
 
