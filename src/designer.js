@@ -85,7 +85,9 @@
       d.check = SP().check(d.plan);
       d.powerChart = SP().power(d.plan);
       d.unlocked = d.check.entry.ok && d.check.ships.ok;
+      d.bill = d.plan.kind === 'ship' && d.plan.pieces.length && global.CustomHull ? global.CustomHull.cost(d.plan) : null;
     } catch (e) {
+      d.bill = null;
       d.check = { ok: false, entry: { ok: false }, ships: { ok: false, paths: {} }, reach: { ok: false }, problems: [{ why: 'the checks failed: ' + e.message }] };
       d.powerChart = null; d.unlocked = false;
     }
@@ -608,7 +610,7 @@
       return true;
     }
     if (k === 'Escape' && d.page) { d.page = null; say(G, ''); return true; }
-    if (d.page === 'open' || d.page === 'help') return true;
+    if (d.page === 'open' || d.page === 'help' || d.page === 'bill') return true;
     if (K === 'r') rotate(G);
     else if (k === 'Delete' || k === 'Backspace') del(G);
     else if (K === 'd') setTool(G, d.doorMode ? 'select' : 'door');

@@ -91,6 +91,7 @@
   function wheel(G, ev, W, H) {
     var d = G.designer, by = ev.dy > 0 ? 48 : -48, name = 'side';
     if (d.page === 'open') name = d.mode === 'ship' && ev.x > W / 2 ? 'ships' : 'saved';
+    else if (d.page === 'bill') name = 'bill';
     else if (d.page || d.ask) return;
     else if (ev.x < LEFT) name = 'parts';
     else if (ev.x < W - SIDE) return;
@@ -472,7 +473,7 @@
         });
         ids.forEach(function (id) {
           var def = sp.PIECES[id], q = sp.sizeOf(id, d.plan.kind);
-          row(id, def.label, metres(q.w) + ' x ' + metres(q.d) + ' m', pictureOf(def), d.pieceId === id, live, function () { D().pick(G, id); });
+          row(id, def.label, metres(q.w) + ' x ' + metres(q.d) + ' m' + priceTag(d, id, q), pictureOf(def), d.pieceId === id, live, function () { D().pick(G, id); });
         });
         yy += 4;
         function row(id, label, sub, pic, on, ok, fn) {
@@ -603,6 +604,12 @@
       text(ctx, 'SIZE ' + z.size, X, y + 8, WARN, 'bold 12px monospace');
       text(ctx, Math.round(z.area) + ' m2 of floor' + (z.next ? ', ' + z.size + ' to ' + z.next : ''), X + 62, y + 8, DIM); y += 16;
       if (z.lacks.length) y = wrap(ctx, 'every ' + z.size + ' ship in the game also has: ' + z.lacks.map(function (id) { return sp.PIECES[id].label.toLowerCase(); }).join(', '), X, y + 8, w, DIM) - 8;
+      if (d.bill) {
+        y += 6;
+        text(ctx, 'COST ' + money(d.bill.total) + ' cr', X, y + 12, WARN, 'bold 12px monospace');
+        button(ctx, d, X + w - 90, y - 2, 90, 20, 'the bill', false, true, function () { d.page = 'bill'; });
+        y += 20;
+      }
     }
     y += 12;
     var probs = c.problems.slice();
@@ -639,6 +646,29 @@
     } else if (d.page === 'open') drawOpen(ctx, G, d, W, H);
     else if (d.page === 'rules') { var r = windowBox(ctx, d, W, H, WIN, 480); drawRules(ctx, G, d, r.x + 20, r.y + 30, sp); }
     else if (d.page === 'help') drawHelp(ctx, d, W, H);
+    else if (d.page === 'bill') drawBill(ctx, d, W, H);
+  }
+  function money(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function matsLine(m) { var C = global.CustomHull; return C.MATERIALS.filter(function (id) { return m[id] > 0; }).map(function (id) { return metres(m[id]) + ' t ' + C.matName(id).toLowerCase(); }).join(', '); }
+  /* What she costs, line by line. Materials you own can stand in for the
+   * credits they are worth here; that is settled at the yard. */
+  function drawBill(ctx, d, W, H) {
+    var bill = d.bill, b = windowBox(ctx, d, W, H, 720, 600), x = b.x + 20, w = b.w - 40;
+    text(ctx, 'WHAT SHE COSTS', x, b.y + 28, WARN, 'bold 13px monospace');
+    button(ctx, d, b.x + b.w - 120, b.y + b.h - 40, 100, 28, 'Close', false, true, function () { d.page = null; });
+    if (!bill) { text(ctx, 'nothing drawn yet', x, b.y + 60, DIM); return; }
+    strip(ctx, d, 'bill', x, b.y + 42, w, b.h - 146, function (y) {
+      bill.parts.forEach(function (p) {
+        text(ctx, short((p.n > 1 ? p.n + ' x ' : '') + p.label, w - 130), x, y + 14);
+        text(ctx, money(p.cr) + ' cr', x + w - 10, y + 14, TEXT, FONT, 'right');
+        text(ctx, short(money(p.labour) + ' cr labour' + (matsLine(p.mats) ? ', ' + matsLine(p.mats) : ''), w - 30), x + 14, y + 29, DIM);
+        y += 36;
+      });
+      return y;
+    });
+    var y = b.y + b.h - 92;
+    text(ctx, money(bill.total) + ' cr all told, ' + money(bill.labour) + ' of it labour', x, y, WARN);
+    wrap(ctx, 'Materials from your own hold can take the place of the rest, when you order her at a shipyard.', x, y + 18, w - 130, DIM);
   }
   function drawOpen(ctx, G, d, W, H) {
     var ship = d.mode === 'ship', b = windowBox(ctx, d, W, H, ship ? 700 : 400, 560), cw = ship ? (b.w - 60) / 2 : b.w - 40, lx = b.x + 20, rx = b.x + 40 + cw, y = b.y + 62, h = b.h - 124;
@@ -676,6 +706,11 @@
     ['Wheel, or + and -', 'zoom'], ['Right-drag, or arrows', 'move the view'], ['F', 'fits the deck to the screen'],
     ['S, O, T', 'save, open, name the design'], ['W', 'walks it on foot; Escape comes back'], ['P', 'shows where power goes'], ['U', 'the rules for stations']
   ];
+  function priceTag(d, id, q) {
+    var C = global.CustomHull;
+    if (d.plan.kind !== 'ship' || !C) return '';
+    return ', ' + money(C.worth(C.pieceCost({ id: id, x0: 0, x1: q.w, z0: 0, z1: q.d, decks: SP().PIECES[id].joinsDecks ? [0, 1] : [0] }))) + ' cr';
+  }
   function drawHelp(ctx, d, W, H) {
     var b = windowBox(ctx, d, W, H, 660, HELP.length * 21 + 100), y = b.y + 54;
     text(ctx, 'HOW IT WORKS', b.x + 20, b.y + 28, WARN, 'bold 13px monospace');
