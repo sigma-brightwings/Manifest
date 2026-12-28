@@ -77,8 +77,9 @@
     if (keys.s) push(e.f, -1);
     if (keys.d) push(e.r, 1);
     if (keys.a) push(e.r, -1);
-    if (keys[' ']) push(e.u, 1);
-    if (keys.crouch) push(e.u, -1);
+    /* R and F too: up and down on the ship's own keys. */
+    if (keys[' '] || keys.r) push(e.u, 1);
+    if (keys.crouch || keys.f) push(e.u, -1);
     e.thrusting = false;
     if (n && e.gas > 0 && v.len(a) > 1e-9) {
       a = v.scale(v.norm(a), THRUST);
