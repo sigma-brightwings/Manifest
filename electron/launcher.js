@@ -43,11 +43,12 @@
     document.title = v.label + ' - launcher';
   });
 
-  /* Which card Windows gave us (gpu-check.js, 2026-12-24), and which one it
+  /* Which card we were given (gpu-check.js, 2026-12-24), and which one it
    * is told to give (gpu-pref.js, 2026-12-26). The choice counts from the
    * next start, so once it is changed the button to start again is shown. */
   window.Launcher.gpu().then(g => {
     $('gpuLine').textContent = g.line;
+    $('gpuAuto').textContent = 'let ' + g.system + ' choose';
     $('gpu').classList.toggle('wrong', g.wrong);
     $('gpuFix').hidden = !g.fixable;
     $('gpuChoice').value = g.choice || 'auto';
