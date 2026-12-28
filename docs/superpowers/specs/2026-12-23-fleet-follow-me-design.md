@@ -1000,6 +1000,13 @@ for the fixes; the rest are calls made while building them.
     orbit code cannot carry it; a passage in a pod cannot be signed again and its deadline
     waits; outposted hands come onto your books; one helper for every way onto a crew.
 
+52. **The reach line has a band** (2026-12-28). A fight already hers is kept 5 km further
+    out than one is taken up (30 km from you, 25 km from her), so a hostile ship weaving
+    across the 25 km line cannot switch the fight on and off; before, that gave 30 lines in
+    120 s. The 5 km is the step the stand-clear distance was rounded up by, not a new
+    measurement. The other reading is a time rule: a fight dropped only after some seconds
+    out of reach.
+
 ## Later ideas, not in this design
 
 - **The aperture as a weapon (Astra, 2026-12-23):** "put that one down as a possible weapon

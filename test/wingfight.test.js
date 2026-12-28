@@ -309,6 +309,19 @@ check('but within a gun\'s reach of HER it is still her fight, wherever you are'
       V.dist(hers3.live.pos, far3.live.pos) < gunFar && WF.engages(G, G.sys, G.t, hers3) === far3 && WF.engages(G, G.sys, G.t) === null);
 hers3.live.pos = V.addScaled(G.ship.pos, G.ship.right, -2);
 check('(and out of that reach it is not)', WF.engages(G, G.sys, G.t, hers3) === null);
+/* THE LINE HAS A BAND (2026-12-28, the recheck of the review's fixes). With
+ * one line at STAND_CLEAR_KM a hostile ship weaving across it turned the
+ * fight on and off: 30 lines in 120 s, "rejoins" and "stands clear" in
+ * turn. A fight already hers is kept KEEP_KM further out than one is
+ * taken up. */
+hers3.fightId = far3.id;
+check('a fight already hers is kept a little past the line where one is taken up',
+      WF.KEEP_KM > 0 && WF.engages(G, G.sys, G.t, hers3) === far3, String(WF.KEEP_KM));
+at3(far3, WF.STAND_CLEAR_KM + WF.KEEP_KM + 0.5);
+check('past the band it is dropped', WF.engages(G, G.sys, G.t, hers3) === null);
+delete hers3.fightId;
+at3(far3, WF.STAND_CLEAR_KM + 0.5);
+check('and a fight not yet hers is still not taken up inside the band', WF.engages(G, G.sys, G.t, hers3) === null);
 /* A ship that has broken off is the fight only while a gun still reaches. */
 far3.mode = 'breakoff'; at3(far3, gunFar + 1);
 check('a ship that has broken off, past the longest gun\'s reach of you: not the fight', gunFar + 1 <= WF.STAND_CLEAR_KM && WF.engages(G, G.sys, G.t, hers3) === null);

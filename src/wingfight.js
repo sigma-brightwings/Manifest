@@ -212,18 +212,26 @@
      * rounded up by, taken off again. */
     return far > 0 ? far : STAND_CLEAR_KM - 5;
   }
-  function inReach(G, a, spec) {
+  /* THE LINE HAS A BAND (2026-12-28, found by the recheck of the review's
+   * fixes). With one line, a hostile ship weaving across STAND_CLEAR_KM
+   * from you turned the fight on and off each crossing: 30 lines in 120 s,
+   * "rejoins" and "stands clear" in turn, and her place moving with each.
+   * A fight already hers (`kept`) is held KEEP_KM further out than one is
+   * taken up, on both reaches. KEEP_KM is not a new number: it is the 5 km
+   * step STAND_CLEAR_KM was rounded up by. */
+  var KEEP_KM = 5;
+  function inReach(G, a, spec, kept) {
     var V = global.V, ship = G && G.ship;
     if (!V || !ship || !ship.pos || !a.live || !a.live.pos) return false;
-    var reach = gunReach();
-    if (V.dist(a.live.pos, ship.pos) <= (a.mode === 'breakoff' ? reach : STAND_CLEAR_KM)) return true;
+    var more = kept ? KEEP_KM : 0, reach = gunReach() + more;
+    if (V.dist(a.live.pos, ship.pos) <= (a.mode === 'breakoff' ? reach : STAND_CLEAR_KM + more)) return true;
     return !!(spec && spec.live && spec.live.pos && V.dist(a.live.pos, spec.live.pos) <= reach);
   }
   /* "Still at it", of a ship that passed `fightable`: the first rule's own
    * three ways, and within reach. */
-  function atIt(G, a, spec) {
+  function atIt(G, a, spec, kept) {
     var C = global.Combat;
-    return (C.shootsAtYou(a) || !!a.hostileToPlayer || onYours(a)) && inReach(G, a, spec);
+    return (C.shootsAtYou(a) || !!a.hostileToPlayer || onYours(a)) && inReach(G, a, spec, kept);
   }
   function firedOn(target, by, t) {
     if (!target || !target.follower || !by || by.id === undefined || by.id === null) return;
@@ -250,7 +258,7 @@
     var hers = spec && spec.follower && spec.live ? spec : null;
     if (hers && hers.fightId !== undefined && hers.fightId !== null) {
       var cur = patrolById(sys, hers.fightId);
-      if (cur && atIt(G, cur, hers)) return cur;
+      if (cur && atIt(G, cur, hers, true)) return cur;
     }
     if (markHere(G, G.hitBy)) {
       var a = patrolById(sys, G.hitBy.id);
@@ -960,7 +968,7 @@
     aimAt: aimAt, shotAt: shotAt, lastPodShot: null, onHit: onHit, lost: lost,
     weapons: weapons, matchUp: matchUp, outGunned: outGunned, recOf: recOf,
     engages: engages, mayFire: mayFire, firedOn: firedOn, gunReach: gunReach,
-    assess: assess, step: step, clearOff: clearOff, STAND_CLEAR_KM: STAND_CLEAR_KM,
+    assess: assess, step: step, clearOff: clearOff, STAND_CLEAR_KM: STAND_CLEAR_KM, KEEP_KM: KEEP_KM,
     roll: roll, followerById: followerById, fire: fire, lastShot: null, lastHit: null
   };
   Object.defineProperty(WingFight, 'BREAK_HULL', { enumerable: true, get: breakHull });
