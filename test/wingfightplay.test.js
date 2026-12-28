@@ -112,9 +112,14 @@ check('in her report', global.Fleet.report(G, kes, G.t).indexOf('fighting the Sc
 check('and once on the radio', (G.msgLog || []).filter(function (l) { return /^Kestrel: fighting the Scrag: out of reach of her guns, \d+ km$/.test(String(l.text)); }).length === 1 &&
       (G.msgLog || []).filter(function (l) { return /out of reach/.test(String(l.text)); }).length === 1,
       (G.msgLog || []).map(function (l) { return String(l.text); }).join(' / '));
-T.forget(); seconds(3, { hold: [pir, PULSE.range + 5] });
+/* 2026-12-28, later the same day: the line got a band. A fight she already
+ * has is kept KEEP_KM past the line where one is taken up, so the 27 km
+ * this held the pirate at is now inside a kept fight. It is held 2 km
+ * past the band instead. */
+var gone = WF.STAND_CLEAR_KM + WF.KEEP_KM + 2;
+T.forget(); seconds(3, { hold: [pir, gone] });
 check('past the reach of a fight there is no fight, and nothing claims one', !kes.follow.fight && !T.said(/fighting|stands clear|rejoins/),
-      (PULSE.range + 5) + ' km from you, a fight reaches ' + WF.STAND_CLEAR_KM);
+      gone + ' km from you, a kept fight reaches ' + (WF.STAND_CLEAR_KM + WF.KEEP_KM));
 /* Paused. */
 seconds(1, { hold: [pir, 6] });
 G.paused = true; var shotsPause = kes.shots; frames(40, 50, { hold: [pir, 6] }); G.paused = false;
