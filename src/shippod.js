@@ -481,7 +481,12 @@
     jot(G, 'crew', line, { t: t });
     if (down.length && G.ship) {
       var moved = down.filter(function (p) { return !(G.ship.crew || []).some(function (q) { return q && q.id === p.id; }); });
-      moved.forEach(function (p) { (G.ship.crew = (G.ship.crew || []).slice()).push(p); });
+      /* Moved between your ships' books, not signed: the day she joined
+       * stays as it is (crew.js join with `keep`). */
+      moved.forEach(function (p) {
+        if (Crew && Crew.join) Crew.join(G, G.ship, p, null, { keep: true });
+        else (G.ship.crew = (G.ship.crew || []).slice()).push(p);
+      });
       if (moved.length) {
         var dline = namesOf(moved) + (moved.length === 1 ? ' was' : ' were') + ' down at an outpost and not aboard the ' + rec.name +
                     ': still there, and on your books now.';

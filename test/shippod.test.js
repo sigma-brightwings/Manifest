@@ -515,9 +515,29 @@ check('signing on records when and where', hired.signedT === G.t && hired.signed
 check('and reads back as service', Crew.servedWords(hired, G.t + 212 * 86400) === '212 days aboard, signed on at Orysh Highport', Crew.servedWords(hired, G.t + 212 * 86400));
 check('one day is one day', Crew.servedWords(hired, G.t + 86400) === '1 day aboard, signed on at Orysh Highport');
 check('a hand from before the field says so', Crew.servedWords(T.person('pilot', 2), G.t) === 'aboard since before the ledger was kept');
-var fsrc = require('fs').readFileSync(require('path').join(__dirname, '../src/screens.js'), 'utf8') +
-           require('fs').readFileSync(require('path').join(__dirname, '../src/dialogue.js'), 'utf8');
-check('both desks that sign a hand pass the port\'s name', !/\.sign\((ctx\.)?G, [A-Za-z]+\)/.test(fsrc));
+/* REPLACED 2026-12-28 (the review of the finished stage). A check stood
+ * here, "both desks that sign a hand pass the port's name", that read the
+ * text of screens.js and dialogue.js for a call spelled `.sign(G, x)`. It
+ * could not see the three ways onto a crew that never called sign at all
+ * (a hand poached in conversation, a friend who joins on a favour, a hand
+ * moved from another ship's books), so it passed while each of them left
+ * a hand whose line on the roll read "since before the ledger was kept".
+ * Each route is now driven and the hand's line read: the hall's desk and
+ * the move between books in section 15 below, the conversation's hire in
+ * test/dialogue.test.js, the poach in test/boarding.test.js, the favour
+ * (as crew and as a partner) in test/favours.test.js. What is here is the
+ * helper they all go through. */
+var joiner = T.person('engineer', 2), crewJ = { crew: [] };
+Crew.join(G, crewJ, joiner, 'Orysh Highport', { t: G.t - 3 * 86400 });
+check('join puts a hand on a ship\'s books with the day and the place', crewJ.crew.length === 1 && crewJ.crew[0] === joiner &&
+      Crew.servedWords(joiner, G.t) === '3 days aboard, signed on at Orysh Highport', Crew.servedWords(joiner, G.t));
+var noPlace = T.person('pilot', 4); Crew.join(G, crewJ, noPlace, null);
+check('with no port to name she has the day and no place', Crew.servedWords(noPlace, G.t + 9 * 86400) === '9 days aboard', Crew.servedWords(noPlace, G.t + 9 * 86400));
+var movedJ = T.person('gunner', 4); Crew.stamp(movedJ, G.t - 50 * 86400, 'Threshold Dock');
+Crew.join(G, crewJ, movedJ, 'Somewhere Else', { keep: true });
+check('a hand moved between your ships\' books keeps the day she joined', Crew.servedWords(movedJ, G.t) === '50 days aboard, signed on at Threshold Dock');
+var oldJ = T.person('gunner', 1); Crew.join(G, crewJ, oldJ, 'Somewhere Else', { keep: true });
+check('and one from before the ledger is not given a day she did not join on', Crew.servedWords(oldJ, G.t) === 'aboard since before the ledger was kept');
 
 /* ---- 10. the pod under fire (Task 7) ---------------------------------------- */
 console.log('\n10. who turns on a pod');
@@ -1164,6 +1184,54 @@ console.log('\n13. a damaged save is mended or dropped, and never stops the fram
   check('eight times the pods cost the frame about eight times, not sixty-four', large < small * 24, small.toFixed(2) + ' ms for 500, ' + large.toFixed(2) + ' ms for 4000');
   G.pods = []; Pod.sync(G, G.sys, G.t, HOOKS);
   check('and with the book emptied the sky is too', !G.sys.patrols.some(function (o) { return o.pod; }));
+})();
+
+/* ---- 15. every way onto a crew is in the ledger (2026-12-28) ----------------
+ * The two routes that need the running game: the hall's own desk, by a
+ * click on a hand's row of the crew page, and a hand moved onto your
+ * books from another of your ships' by outposts.js. */
+console.log('\n15. every way onto a crew is in the ledger');
+(function () {
+  Save.restore(G, JSON.parse(baseSave), { enterSystem: G.enterSystem });
+  G.title = null; G.menu = null; G.paused = false; G.tutorial = null;
+  var docked = G.ship.docked, here = G.sys.byId[docked];
+  check('(docked at the home port, with a hall)', !!here && Crew.forHire(here, G.t).length > 0, here && here.name);
+  G.ship.credits = 500000; G.ship.crew = [];
+  /* With H.boxes on, the frame keeps where each line of text was drawn
+   * (headless-boot.js), which is where the click goes. */
+  T.fleetTab(); G.shipTab = 'status'; G.yardTab = 'crew'; H.frame(16);
+  var boxes0 = H.boxes; H.boxes = true; H.frame(16); H.boxes = boxes0;
+  var first = Crew.forHire(here, G.t)[0];
+  var box = (H.textBoxes || []).filter(function (b) { return String(b.s).indexOf(first.name + '  \u2014  ') >= 0; })[0];
+  check('(the first hand in the hall has a row on the crew page)', !!box, first.name);
+  if (box) {
+    var ev = function () { return { button: 0, clientX: (box.x0 + box.x1) / 2, clientY: (box.y0 + box.y1) / 2, preventDefault: noop, stopPropagation: noop }; };
+    (H.listeners.mousedown || []).forEach(function (f) { f(ev()); });
+    (H.listeners.mouseup || []).forEach(function (f) { f(ev()); });
+    (H.listeners.click || []).forEach(function (f) { f(ev()); });
+    H.frame(16);
+    var hiredAt = G.ship.crew.filter(function (q) { return q.id === first.id; })[0];
+    check('a click on her row at the hall\'s desk signs her', !!hiredAt, G.ship.crew.length + ' aboard');
+    check('and her line says the days and that port', !!hiredAt && Crew.servedWords(hiredAt, G.t + 7 * 86400) === '7 days aboard, signed on at ' + here.name,
+          hiredAt ? Crew.servedWords(hiredAt, G.t + 7 * 86400) : 'not signed');
+  }
+  G.panel = 0;
+  /* A hand of another of your ships, living on a rock outpost of yours:
+   * outposts.js moves her onto the books of the ship you fly. */
+  var Op = global.Outposts;
+  var res = hand('Wren', 'engineer', 3), old = hand('Wren', 'pilot', 2);
+  Crew.stamp(res, G.t - 30 * 86400, 'Threshold Dock');
+  res.out = 'outpost'; res.outpost = 'op-rock-15'; old.out = 'outpost'; old.outpost = 'op-rock-15';
+  var wren = park('talon', 'Wren'); wren.crew = wren.crew.concat([res, old]);
+  var ops0 = G.outposts;
+  G.outposts = (G.outposts || []).concat([{ id: 'op-rock-15', rock: true, star: 'nowhere', body: 'r1', name: 'Test Rock' }]);
+  var errs = [], ce = console.error; console.error = function (e) { errs.push(String(e && e.message || e)); };
+  try { Op.tick(G, G.t, HOOKS); } catch (e) { errs.push('THREW ' + e.message); } finally { console.error = ce; }
+  check('(the outposts\' turn ran)', errs.length === 0, errs[0]);
+  check('the hand on the rock is on your books now, and off her old ship\'s', G.ship.crew.indexOf(res) >= 0 && wren.crew.indexOf(res) < 0);
+  check('with the day she joined, not today', Crew.servedWords(res, G.t) === '30 days aboard, signed on at Threshold Dock', Crew.servedWords(res, G.t));
+  check('and one from before the ledger is not given a day', G.ship.crew.indexOf(old) >= 0 && Crew.servedWords(old, G.t) === 'aboard since before the ledger was kept');
+  G.outposts = ops0; G.ship.crew = G.ship.crew.filter(function (q) { return q !== res && q !== old; }); Fleet.remove(G, wren.id);
 })();
 
 /* ---- 9. the rules draw nothing unseeded ------------------------------------ */
