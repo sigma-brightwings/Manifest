@@ -237,6 +237,17 @@ function walk(seed) {
   }
   moved(tut, 'burn', seed);
 
+  /* LANDING: docked by a machine is not landed by hand. The landing itself is
+   * flown in landlesson.test.js; here the guide was up the frame before. */
+  check(seed + ': on LANDING', tut.step === 'landing', tut.step);
+  holds(tut, seed);
+  dockAt(G.sys.byId[tut.dest]);
+  frames(3);
+  check(seed + ': docked with no hand on the stick, LANDING stays', tut.step === 'landing', tut.step);
+  tut.guideAt = tut.dest; frames(2);
+  moved(tut, 'landing', seed);
+  Sim.undockShip(G.ship, G.sys, G.t, 0.003); G.ship.arrival = null; frames(2);
+
   /* DELIVER: dock at the contract's port; the dock settles it. */
   check(seed + ': on DELIVER', tut.step === 'deliver', tut.step);
   holds(tut, seed);
