@@ -4405,6 +4405,12 @@
         if (spec.live) { steerNpc(spec, sys, t, dtSim, ship); spec.live._stepT = t; spec.modeSince += dtSim; }
         continue;
       }
+      /* THE POD OF A SHIP OF YOURS THAT WAS LOST (shippod.js, 2026-12-28)
+       * is nothing to this loop at all: it rides an orbit in closed form
+       * and shippod.js puts it there each frame, so it is not steered; it
+       * is not woken or slept by range or by your docking; and it is not
+       * an encounter, the closest anything, or a hold on time warp. */
+      if (spec.pod) continue;
       var state = patrolState(spec, sys, t);
       if (!state) continue;              // a lifted trader between sleep and reap
       var range = V.dist(state.pos, ship.pos);

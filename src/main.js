@@ -1469,6 +1469,13 @@
       var wingLeft = global.Wing.onJump(G, G.sys, G.t);
       for (var wli = 0; wli < wingLeft.length; wli++) say(wingLeft[wli], 7);
     }
+    /* And the fight stays behind (2026-12-28, Follow me stage 2). Who last
+     * hit you and whom you fired on are named by a patrol's id, and ids
+     * are numbered afresh at every star, so either mark carried across
+     * would name a stranger there and a follower waiting at the far star
+     * would take up a fight with a ship that never touched you. Each mark
+     * also carries its star (combat.js), the second lock on this door. */
+    G.hitBy = null; G.lockFiredOn = null;
     Sim.sleepAll(G.sys);
     HOOKS.sound('jump');
 
@@ -11367,6 +11374,18 @@
       var arrived = Fleet.tick(G, G.sys, G.t);
       for (var ai = 0; ai < arrived.length; ai++) logTrade(arrived[ai]);
     }
+    /* THE PODS OF SHIPS OF YOURS THAT WERE LOST (shippod.js, 2026-12-28):
+     * a tender lands the people of one nobody has collected, on the clock
+     * and at whatever star, as the fleet's arrivals above are. It says
+     * its own line, and only for a pod at the star you are at. */
+    /* GUARDED (2026-12-28, the review), as the ships' own turns further
+     * down are: a pod's record comes out of a save, and one that made
+     * this throw took the rest of the frame with it, every frame. A fault
+     * here now costs the pods their turn and is reported. */
+    if (global.ShipPod && global.ShipPod.tick) {
+      try { global.ShipPod.tick(G, G.t, HOOKS); }
+      catch (e) { if (global.console) console.error(e); }
+    }
     /* Stations you founded open on the day, wherever you are; a forged
      * licence here is looked at once a week (stations.js). */
     if (global.Stations && G.stations && G.stations.length) Stations.update(G, G.sys, G.t, HOOKS);
@@ -11472,6 +11491,16 @@
       var wingSaid = global.Wing.sync(G, G.sys, G.t);
       for (var wsi = 0; wsi < wingSaid.length; wsi++) say(wingSaid[wsi], 6);
     }
+    /* AND THE PODS (shippod.js, 2026-12-28): each one at this star is a
+     * ship in the sky, put where its orbit says it is now, before Sim
+     * steps the sky it is part of. Its lines are said as the wing's are. */
+    if (global.ShipPod && global.ShipPod.sync) {
+      /* Guarded, as its tick above is (2026-12-28). */
+      try {
+        var podSaid = global.ShipPod.sync(G, G.sys, G.t, HOOKS);
+        for (var psi = 0; psi < podSaid.length; psi++) say(podSaid[psi], 6);
+      } catch (e) { if (global.console) console.error(e); }
+    }
     G.encounter = Sim.updateEncounters(G.sys, G.t, G.lastDtSim || 0, G.ship);
     /* Radiation: the stars' light and storms, into the ship (stellar.js).
      * Its warp hold joins the encounter's, so one clamp below serves both. */
@@ -11485,6 +11514,14 @@
     /* Who hunts whom among the ships you can see (aggression.js). */
     if (global.Aggression && !G.paused) {
       try { global.Aggression.update(G.sys, G, G.t, G.lastDtSim || 0, HOOKS); }
+      catch (e) { if (global.console) console.error(e); }
+    }
+    /* A ship on your wing fires the guns fitted to her (wingfight.js,
+     * 2026-12-28). After Aggression.update, so the strangers' fire and
+     * hers are dealt in one order every frame, and after Wing.sync above,
+     * which is what judged this frame whether she is fighting at all. */
+    if (global.WingFight && global.WingFight.fire && !G.paused) {
+      try { global.WingFight.fire(G.sys, G, G.t, HOOKS); }
       catch (e) { if (global.console) console.error(e); }
     }
     /* The navy, if your notoriety has reached it (hunters.js). */
@@ -11632,6 +11669,14 @@
      * decision measured in seconds of your life and hours of theirs. */
     if (global.Outside && !G.paused && G.lastDtSim > 0) {
       global.Outside.step(G, G.lastDtSim, HOOKS);
+    }
+    /* And the pod of a ship of yours (shippod.js, 2026-12-28) is collected
+     * by the same rule, under the same guard: alongside, engine cold. It
+     * says its own line. */
+    if (global.ShipPod && !G.paused && G.lastDtSim > 0) {
+      /* Guarded, as its tick and sync are (2026-12-28). */
+      try { global.ShipPod.step(G, G.sys, G.t, HOOKS); }
+      catch (e) { if (global.console) console.error(e); }
     }
 
     /* Scooping. Drift onto a canister slowly enough and it is yours — the
@@ -25914,12 +25959,17 @@
           /* Coloured against YOUR guns: red if theirs would out-shoot
            * yours, amber if it is close, green if you have the edge — the
            * question the line exists to answer. See npcArmament.vsYou. */
+          /* The two lines (1.25 and 0.8) were written out here. Since
+           * 2026-12-28 they are Combat.armsBand, because a ship on your
+           * wing decides whether to fight on the same comparison and the
+           * panel must not call "even" what her rule calls out-gunned.
+           * The words and the inks are as they were. */
           var vs = scan.arms.vsYou;
+          var band = scan.arms.armed ? Combat.armsBand(vs) : null;
           var ink = !scan.arms.armed ? MFD_DIM
-                  : vs === undefined ? '#ffb86b'
-                  : vs > 1.25 ? '#ff8a76' : vs < 0.8 ? '#7dffb0' : '#ffb86b';
-          var tag = !scan.arms.armed || vs === undefined ? ''
-                  : vs > 1.25 ? '  out-guns you' : vs < 0.8 ? '  you out-gun them' : '  even';
+                  : band === 'out-guns' ? '#ff8a76' : band === 'edge' ? '#7dffb0' : '#ffb86b';
+          var tag = band === 'out-guns' ? '  out-guns you' : band === 'edge' ? '  you out-gun them'
+                  : band === 'even' ? '  even' : '';
           mfdRow(ctx, sy + pitch * 3, 'arms', clipText(scan.arms.text + tag, 40), ink);
         }
       }
@@ -29216,6 +29266,10 @@
              ride: !stop ? null : stop.already ? 'stopping' : stop.ok ? 'open' : 'late',
              guide: gd ? { port: gd.port.id, says: global.LandGuide.SAYS[gd.S.state][0] } : null,
              autodock: !!G.autodock, autodockPhase: G.autodock ? G.autodock.phase : null,
+             /* Whether F5's FLEET tab is the fleet desk in this seat: asked
+              * by the fleet cards only (tutorial.js atHand), so it is a
+              * function and costs nothing on the others. */
+             deskAtHand: function () { return !!(global.Screens && global.Screens.fleetAtHand && global.Screens.fleetAtHand()); },
              now: nowSeconds() };
   }
 

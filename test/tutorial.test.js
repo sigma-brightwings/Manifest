@@ -29,6 +29,11 @@ var Combat = require(path.join(SRC, 'combat.js'));
 require(path.join(SRC, 'crew.js'));
 var Fleet = require(path.join(SRC, 'fleet.js'));
 require(path.join(SRC, 'missions.js'));
+/* For the cards after the handover (2026-12-28): Follow me and Hold are
+ * wing.js's, and without it those cards stand aside. */
+require(path.join(SRC, 'wing.js'));          // sets global.Wing; it exports nothing
+var Wing = global.Wing;
+var Crew = global.Crew;
 var Journal = require(path.join(SRC, 'journal.js'));
 var T = require(path.join(SRC, 'tutorial.js'));
 
@@ -313,8 +318,128 @@ var took = Combat.takeCommand(G, rec.id, 'keep');
 check('taking command works', took && took.ok, took && took.why);
 check('...and you are flying a Tallyman', G.ship.hullId === 'trader');
 T.update(G, env(G));
-check('taking command passes HANDOVER, the last card, and the card goes', tut.done && T.card(G, env(G)) === null, tut.step);
+/* It was the last card until 2026-12-28. Now he goes on: hands, and a
+ * second hull. */
+check('taking command passes HANDOVER, and he goes on to HANDS', tut.step === 'hands' && !tut.done, tut.step);
 check('the second gift is not given twice', G.fleet.filter(function (r) { return r.id === 'fs-halloway'; }).length <= 1);
+
+/* ---------------------------------------------------------------------- */
+section('hands, and a second hull');
+function buttons(Gx) { return T.card(Gx, env(Gx)).buttons.map(function (b) { return b.id; }).join(','); }
+var herPort = G.sys.byId[G.ship.docked];
+check('HANDS has SKIP STEP and LATER, and no END LESSONS', buttons(G) === 'skip,later,hide', buttons(G));
+check('the Patience came with her last two hands, a pilot among them',
+      G.crewOffer && G.crewOffer.hullId === 'trader' && G.crewOffer.people.length === 2 &&
+      G.crewOffer.people.some(function (p) { return p.role === 'pilot'; }),
+      G.crewOffer && G.crewOffer.people.map(function (p) { return p.role; }).join(','));
+check('for the month he paid on her clamp, not two days', G.crewOffer && G.crewOffer.until >= G.t + 29 * 86400);
+var again = Crew.offerWith('trader', herPort, G.seed + '|halloway', G.t);
+check('the same two in the same galaxy', again && again.people.map(function (p) { return p.id + p.name; }).join() ===
+      G.crewOffer.people.map(function (p) { return p.id + p.name; }).join());
+var herPilot = Crew.offerAt(G, herPort, G.t).filter(function (p) { return p.role === 'pilot'; })[0];
+check('from her deck, at that port, they can be signed', !!herPilot);
+check('he names her pilot', herPilot && T.card(G, env(G)).words.indexOf(herPilot.name) >= 0, T.card(G, env(G)).words);
+check('and the card says what they want', herPilot && T.card(G, env(G)).progress.indexOf(herPilot.name + ', pilot: ') === 0 &&
+      T.card(G, env(G)).progress.indexOf(Crew.signingFee(herPilot).toLocaleString('en-US') + ' cr to sign') > 0, T.card(G, env(G)).progress);
+for (var hi = 0; hi < 60; hi++) T.update(G, env(G));
+check('HANDS holds until somebody who can helm her is aboard', tut.step === 'hands');
+var purse = G.ship.credits;
+G.ship.credits = 10;
+check('a purse that will not cover the fee is said on the card', /you have 10 cr/.test(T.card(G, env(G)).progress), T.card(G, env(G)).progress);
+G.ship.credits = purse;
+var signed = Crew.signOffer(G, herPilot.id, G.t);
+check('signing her pilot is the hall\'s own signing, fee and all', signed.ok && G.ship.credits === purse - signed.fee, signed.why);
+T.update(G, env(G));
+check('a pilot aboard passes HANDS to SECOND', tut.step === 'second', tut.step);
+var talon = G.fleet.filter(function (r) { return r.id !== 'fs-halloway' && !r.partner; })[0];
+check('SECOND names the ship to step back to', talon && T.card(G, env(G)).words.indexOf('to the ' + talon.name) > 0 &&
+      T.card(G, env(G)).goal.indexOf(talon.name) > 0, T.card(G, env(G)).goal);
+for (hi = 0; hi < 60; hi++) T.update(G, env(G));
+check('SECOND holds while you are still aboard her', tut.step === 'second');
+var back = Combat.takeCommand(G, talon.id, 'keep');
+check('stepping back across works', back && back.ok, back && back.why);
+var hers = Fleet.byId(G, back.parked.id);
+check('and her pilot stayed with her', hers && hers.hullId === 'trader' && Fleet.pilotOf(hers) && Fleet.pilotOf(hers).id === herPilot.id &&
+      !(G.ship.crew || []).length);
+T.update(G, env(G));
+check('a crewed ship left on the clamp passes SECOND to FOLLOW', tut.step === 'follow', tut.step);
+check('FOLLOW says she can', /^the Patience can follow you$/.test(T.card(G, env(G)).progress), T.card(G, env(G)).progress);
+check('in a small ship the order is Enter twice', /Enter again on FOLLOW ME/.test(T.card(G, env(G)).goal));
+check('from a seat with a fleet room it is Enter once',
+      /Enter: Follow me$/.test(T.card(G, env(G, { deskAtHand: function () { return false; } })).goal));
+hers.arrears = 300;
+check('and when she cannot, the card says why, in the tab\'s own words',
+      T.card(G, env(G)).progress === 'the Patience cannot follow: ' + Wing.canFollow(G, hers, G.sys, G.t).why && /owed/.test(T.card(G, env(G)).progress),
+      T.card(G, env(G)).progress);
+hers.arrears = 0;
+for (hi = 0; hi < 60; hi++) T.update(G, env(G));
+check('FOLLOW holds until she is told', tut.step === 'follow');
+var fo = Wing.follow(G, hers, G.sys, G.t);
+check('Follow me is the tab\'s own order', fo.ok && !!hers.follow, fo.why);
+T.update(G, env(G));
+check('told to follow passes FOLLOW to WING', tut.step === 'wing', tut.step);
+check('on the clamp she is ready to lift', /ready to lift with you/.test(T.card(G, env(G)).progress), T.card(G, env(G)).progress);
+for (hi = 0; hi < 60; hi++) T.update(G, env(G));
+check('WING holds while you are both on the clamp', tut.step === 'wing');
+/* The sky is the game's (wing.js sync, played in tutorialfleet.test.js):
+ * here she is marked as lifted, which is what the card reads. */
+Sim.undockShip(G.ship, G.sys, G.t);
+G.ship.arrival = null;
+hers.follow.live = true;
+T.update(G, env(G));
+check('she on your wing and you clear of the port passes WING to FORMATION', tut.step === 'formation', tut.step);
+check('FORMATION reads the formation she keeps', T.card(G, env(G)).progress === 'Astern, 2.0 km off', T.card(G, env(G)).progress);
+for (hi = 0; hi < 60; hi++) T.update(G, env(G));
+check('FORMATION holds until it is changed', tut.step === 'formation');
+Wing.setFormation(G, 'echelon');
+T.update(G, env(G));
+check('a new formation passes it to HOLD', tut.step === 'hold', tut.step);
+for (hi = 0; hi < 60; hi++) T.update(G, env(G));
+check('HOLD holds while she follows', tut.step === 'hold');
+hers.follow.live = false;
+var ho = Wing.hold(G, hers, G.sys, G.t);
+check('Hold is the tab\'s own order', ho.ok && !hers.follow, ho.why);
+T.update(G, env(G));
+check('she holds, and that passes HOLD to his last card', tut.step === 'muster' && !tut.done, tut.step);
+check('which has CLOSE, and no way on but that', buttons(G) === 'close,hide', buttons(G));
+check('and is about what she costs', /berth by the week/.test(T.card(G, env(G)).words) && /wages every day/.test(T.card(G, env(G)).words));
+T.press(G, 'next', env(G));
+check('NEXT is not a way past it', tut.step === 'muster');
+T.press(G, 'close', env(G));
+check('CLOSE, and the card goes', tut.done && T.card(G, env(G)) === null, tut.step);
+
+/* One ship is not a fleet: traded in for her, there is nothing to step
+ * back to, and the second-hull cards stand aside. */
+var c9 = career('kawartha'), G9 = c9.G, t9 = G9.tutorial;
+t9.pickAtEnd = false;
+T.press(G9, 'end', env(G9, { now: 1 })); T.press(G9, 'end', env(G9, { now: 2 }));
+T.update(G9, env(G9));
+var took9 = Combat.takeCommand(G9, t9.recId, 'tradein');
+T.update(G9, env(G9));
+check('traded in for her: HANDS still comes', took9 && took9.ok && t9.step === 'hands', t9.step + ' ' + (took9 && took9.why));
+var pil9 = Crew.offerAt(G9, G9.sys.byId[G9.ship.docked], G9.t).filter(function (p) { return p.role === 'pilot'; })[0];
+G9.ship.credits = Math.max(G9.ship.credits, 5000);
+Crew.signOffer(G9, pil9.id, G9.t);
+T.update(G9, env(G9));
+check('and with one ship the rest stand aside for his last card', t9.step === 'muster' && t9.oneShip === true, t9.step);
+check('which says so', /^One ship, so there's no fleet/.test(T.card(G9, env(G9)).words), T.card(G9, env(G9)).words);
+
+/* LATER on any of them puts the card away, as it did on HANDOVER. */
+var c10 = career('kawartha'), G10 = c10.G, t10 = G10.tutorial;
+t10.pickAtEnd = false;
+T.press(G10, 'end', env(G10, { now: 1 })); T.press(G10, 'end', env(G10, { now: 2 }));
+T.update(G10, env(G10));
+Combat.takeCommand(G10, t10.recId, 'keep');
+T.update(G10, env(G10));
+T.press(G10, 'skip', env(G10));
+check('SKIP STEP on HANDS moves on and is said', t10.step === 'second' && /^Skipped the hiring, then/.test(T.card(G10, env(G10)).words),
+      t10.step);
+T.press(G10, 'later', env(G10));
+check('LATER puts the card away for good', t10.done && T.card(G10, env(G10)) === null);
+/* ...and before the lessons have ended it is not a way out of them. */
+var c11 = career('kawartha'), G11 = c11.G, t11 = G11.tutorial;
+T.press(G11, 'later', env(G11));
+check('LATER means nothing before the lessons have ended', !t11.done && t11.step === 'hello', t11.step);
 
 /* ---------------------------------------------------------------------- */
 section('skipping, ending, hiding');
