@@ -5326,7 +5326,13 @@
     /* HER LAST TWO HANDS, above the hall's (crew.js offerWith). */
     var hers = Crew.offerAt(G, port, G.t);
     if (hers.length) {
-      row('THEY CAME WITH THE SHIP  ·  ' + hers.length, 'they worked her, and would stay on  ·  two days',
+      /* How long, read off the offer (2026-12-28): it said "two days" in
+       * words, which was every offer's life until Captain Halloway's two
+       * were given the month he paid on the Patience's clamp (tutorial.js
+       * give), and then it was wrong by four weeks. */
+      var offerDays = G.crewOffer && isFinite(G.crewOffer.until) ? Math.max(1, Math.ceil((G.crewOffer.until - G.t) / 86400)) : 2;
+      row('THEY CAME WITH THE SHIP  ·  ' + hers.length,
+          'they worked her, and would stay on  ·  ' + (offerDays === 2 ? 'two days' : offerDays === 1 ? 'today' : offerDays + ' days'),
           function () {}, true, { hot: true });
       hers.forEach(function (p) {
         var fee = Crew.signingFee(p), poor = s.credits < fee;
