@@ -29266,6 +29266,10 @@
              ride: !stop ? null : stop.already ? 'stopping' : stop.ok ? 'open' : 'late',
              guide: gd ? { port: gd.port.id, says: global.LandGuide.SAYS[gd.S.state][0] } : null,
              autodock: !!G.autodock, autodockPhase: G.autodock ? G.autodock.phase : null,
+             /* Whether F5's FLEET tab is the fleet desk in this seat: asked
+              * by the fleet cards only (tutorial.js atHand), so it is a
+              * function and costs nothing on the others. */
+             deskAtHand: function () { return !!(global.Screens && global.Screens.fleetAtHand && global.Screens.fleetAtHand()); },
              now: nowSeconds() };
   }
 

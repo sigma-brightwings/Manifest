@@ -40,6 +40,59 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-28, Captain Halloway teaches hands and a second hull)
+
+His lessons ended by handing you the Patience and pointing at two tabs.
+A new captain was left with a Tallyman that would take no order and no
+word as to why. He now goes on, after she is yours, through seven more
+cards:
+
+- **Hands.** Sign her pilot at the yard's CREW tab, from her own deck: a
+  hand signs on to the ship you are standing in. The card shows the fee
+  and the daily wage, and says so when the purse will not cover it or the
+  hall has no pilot today.
+- **The step across.** TAKE COMMAND of your other ship and keep this one.
+  Her pilot stays with her, and a crewed ship on a clamp is one you can
+  give orders to.
+- **Follow me**, from the ship's own FLEET tab. The card names the keys for
+  the seat you are in (a small ship's tab is the fleet desk, where the
+  order is Enter twice) and, when she cannot follow, gives the tab's own
+  reason.
+- **The lift.** Undock, and she comes out behind you and takes her place.
+- **Formation and keep-off**, **Hold**, and a last card about what a
+  second hull costs: berth by the week, wages by the day.
+
+Nothing is scripted. Each card is passed by reading the ships and the
+book, so the orders given to another ship of yours, or in another order,
+pass them all the same. A captain who traded the Talon in has one ship,
+and the second-hull cards stand aside with a word on what to do later.
+Every card has SKIP STEP and LATER; LATER puts him away for good.
+
+- **The Patience comes with her last two hands**, an engineer and a pilot,
+  to be signed at the usual fee from her deck at that port, for the month
+  he paid on her clamp. Measured over 30 openings: a new career can afford
+  a pilot every time (7,000 cr against 735 to 2,009), but the hall had
+  none on the day in about one opening in four. They are drawn in their
+  own stream from the career's seed, so nothing else in a galaxy moves.
+- **Fixed in passing:** the hall said such hands would wait "two days"
+  in words whatever the offer said. It now reads the offer.
+- **The wing's orders were checked** on the way, as a new captain meets
+  them and through the keys: Follow me from the desk, the lift, her place
+  astern, a formation and a keep-off she then flies to, Hold, Follow me
+  again from the orbit she held in, and the berth she takes when you dock.
+  Nothing was found wrong with them.
+- **Tests:** `test/tutorialfleet.test.js`, new: a new career played from
+  the end of his lessons to his last card with keys and clicks.
+  `test/tutorial.test.js` holds each card's rule.
+- **Looked at** in a browser at 1280 x 800, in a Talon (the fleet desk)
+  and from the seat of a ship with a fleet room, where the tab is the
+  direct one: the card's keys are the ones the tab prints beside her, and
+  each does what the card says.
+- **Saves:** unaffected, and the version is still 6. A career whose card
+  was already closed stays closed. One still sitting on the handover card
+  goes on to the new ones when the Patience is taken, and her two hands
+  are offered only to careers she is handed to from now on.
+
 ### Fixed (2026-12-28, the star chart after loading a save)
 
 After loading a save, F6 with a star you had already visited chosen drew
