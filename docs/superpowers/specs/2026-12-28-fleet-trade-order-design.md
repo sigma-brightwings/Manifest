@@ -1,6 +1,10 @@
 # The fleet Trade order: design
 
-Date: 2026-12-28. Status: **draft for the owner's approval. Nothing is built.**
+Date: 2026-12-28. Status: **approved by the owner on 2026-12-28, with the
+ship trading on the trading house's terms ("For the owner" 2). The other
+items under "For the owner" stand as this design's calls until she rules
+otherwise. Stage 1's plan is
+`docs/superpowers/plans/2026-12-28-fleet-trade-order-stage-1.md`.**
 
 Checked the same day by three independent readers against the code (a
 builder's read, a balance and exploit read with a 90-day simulation over
