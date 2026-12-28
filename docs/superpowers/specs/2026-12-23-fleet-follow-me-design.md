@@ -541,6 +541,9 @@ not held against the player, and it should be felt.
 
 1. **She fights from her slot.** She fires whenever her target is inside a gun's reach and
    never leaves the formation to close on it. Flown: within 0.02 m of her slot while firing.
+   Since the review (below): when every gun she carries is out of reach the state says so,
+   "fighting the Scrag: out of reach of her guns, 23 km", on the tab, in her report and
+   once on comms.
 2. **Her shield is her fit's.** The capacity of a fitted shield generator, none without
    one, put on her live spec when she lifts and written back to her record when she berths.
    The class table by hull mesh is never asked for her.
@@ -553,7 +556,10 @@ not held against the player, and it should be felt.
    hit and you draw it back by hitting the attacker. A follower who has not hit it (unarmed,
    carrying passengers, holding fire, or yet to land a shot) is not aimed at. Narrowed on
    2026-12-28 by what the play test found: a ship that is disabled or has struck does not
-   aim at her at all (see "Found by flying it").
+   aim at her at all (see "Found by flying it"). The review found one more way a ship aims
+   at her, which is older than this stage: a ship she hits has its flight mates, and any
+   Syndicate ship in answer range, turn on her (`shipai.js` cover). See "What the review
+   found".
 6. **Mass drivers are a hit roll.** One fitted to her, and a naval or Syndicate driver fired
    at her or at a pod, is rolled like a beam. No slug is flown between two ships.
 7. **She cannot be disabled, surrender or overheat.** She has a hull, a shield and the
@@ -571,7 +577,8 @@ not held against the player, and it should be felt.
     and its people wait for the player.
 14. **Breaking off protects by distance.** Under 40 % hull she stops firing and opens to
     the stand-clear distance. The ship she hit last keeps firing at her while she is inside
-    its gun's reach. See the break-off table.
+    its gun's reach. See the break-off table. Since the review the line is reached against
+    any ship that is shooting her, not only the ship that last hit the player.
 15. **Passengers come aboard a whole contract at a time** while the player has seats; the
     rest stay in the pod for the tender. Every contract that fits is boarded.
 16. **The pod rides the orbit the ship died on**, in closed form. Two defects of that were
@@ -588,6 +595,18 @@ not held against the player, and it should be felt.
   from a 2 km slot and to rejoin: Talon 48 / 58 and 48 / 60; Mule 42 / 51 and 42 / 53;
   Longhaul 51 / 62 and 51 / 64; Leviathan 74 / 89 and 74 / 93; Capital 76 / 92 and 76 / 95.
   Every hull rejoined from every distance tried (20 to 60 km).
+- **The reach of a fight** (2026-12-28, the review) chooses no new number: 25 km from the
+  player is `STAND_CLEAR_KM`, and 20 km from her, or from the player once the ship has
+  broken off, is the longest NPC gun's reach, read from the same five gun tables. Measured
+  with `node tools/measure-wingfight.js bound`: each hull following a Talon 5 AU out with
+  passengers aboard, a pirate 6 km from the player at 8 bearings, held for 3 s or 90 s and
+  then let run. Median / worst of the 8. Furthest she was ever from the player: 9.8 to
+  14.7 km when it ran after 3 s, 19.4 km after 90 s, every hull. The fight was over 31 /
+  32 s after it turned, every hull. From there back to within 100 m of her slot, after 3 s
+  and after 90 s: Talon 53 / 54 and 32 / 33 s; Mule 45 / 46 and 28 / 28; Longhaul 57 / 58
+  and 34 / 35; Leviathan 78 / 80 and 52 / 53; Capital 80 / 81 and 54 / 55. No hull was
+  further from the player than 50 km and every one rejoined. Before the rule, the same
+  flight left a Talon 449 km from the player after four minutes, still standing clear.
 - **The pod's hull = 30 points**, no shield. Rule: the smallest multiple of 5 that the
   heaviest single NPC shot does not destroy outright. Damage a shot: 2, 5, 9, 11 and 26
   (`NPC_DRIVER`).
@@ -658,6 +677,55 @@ fired, stood clear nor said a word. As built now, a ship that is disabled or has
 aims at no follower: its guns are on the player, as they were before this stage
 (`WingFight.aimAt`, pinned in `test/wingfight.test.js`). It is item 16 below.
 
+### What the review found, and what was changed (2026-12-28)
+
+A review of the finished stage flew the fight in ways the build had not, and confirmed
+eight defects in the fight and its tests. Each has a check that failed before its fix
+(`test/wingfight.test.js` section 3 and section 9; `test/wingfightplay.test.js` section 7,
+which plays `test/wingfight-scenario.js` `own`, `mate`, `turns` and `runs`).
+
+- **She has her own attacker as well as the player's.** Whom she engaged was two rules:
+  the ship that last hit the player, else the locked ship. A ship she had hit went on
+  aiming at her when the player's attacker died, and a mate that came to cover its
+  wingman fired on her without ever hitting the player. Neither was her fight, so she sat
+  in her slot, fired nothing, never reached the break-off line and was lost (flown: lost
+  in 37 s with the player's hull at 100 of 100). Now there is a third rule after the two:
+  a live, armed ship that last hit her, or that is aiming at her and has fired on her, is
+  her fight while it is still at it. "Aiming at her" is its `target` or `defendTarget`
+  being her, or her being the last to hit it. Every row of the table then applies as
+  before, the law included.
+- **A fight is kept while its attacker is still at it.** With two ships hitting the player
+  in turn, the fight changed on each hit: 62 lines in 60 s from a ship standing clear, and
+  her place moved each time. She stays with the ship she is fighting until it drops out;
+  then the newest hitter takes over. A line is said when the state changes, or when the
+  ship changes and the words would differ.
+- **A fight has a reach.** A ship standing clear held 25 km from her attacker wherever it
+  went: behind a pirate that ran she was 79 km from the player after two minutes and 1,037
+  km after six, and with passengers aboard she turned back towards an attacker the player
+  had outrun by 3,000 km. A ship is now the fight only while it is within `STAND_CLEAR_KM`
+  (25 km) of the player, or within the longest NPC gun's reach (20 km, `NPC_DRIVER`) of
+  her; a ship that has broken off, only while it is within that 20 km of the player. Her
+  stand-clear place is never more than twice the stand-clear distance from the player.
+  Both figures were already in the code; see "The measured numbers" for what they come to.
+- **Fighting with every gun out of reach** read "fighting the Scrag" and nothing else
+  while she fired no shot. It carries its reason now (decision 1).
+- **A beaten ship does not answer her, by either route.** The fix found by flying covered
+  a ship hostile to the player (`WingFight.aimAt`). A ship that is not (a merchantman she
+  hit, a covering mate) is fired by `aggression.js`, which did not ask about its drive:
+  flown, one with its drive out hit her seven times in thirty seconds while she had no
+  fight with it. That loop now holds fire on a follower when the shooter is disabled or
+  has struck.
+- **Two parts of the engage rule were not pinned** (the order of its two clauses, and
+  "hostile" on a ship the player locked and fired on): either could be broken with every
+  check passing. Both are checked now, and each was seen to fail under the reviewer's
+  mutation.
+- **Checks that read source text** were replaced with flown or called behaviour: the jump
+  forgetting both marks (a real jump in the play test), New career clearing them
+  (`Save.blank` called), the gun, missile and slug naming their ship (each one landed),
+  the fire loop's guard (counted, paused, and made to throw), and the two seams in
+  `Combat.damageNpc` (your own shot against her and a pod; a stranger's shot handed to
+  `WingFight.onHit` with no ship's answer run). The scans for `Math.random` stay.
+
 ### Where the build and the wording above differ
 
 - **The draws.** Section 8 says the pod's draw comes from the combat stream. No shared
@@ -668,6 +736,10 @@ aims at no follower: its guns are on the player, as they were before this stage
   only place the game knows which ship a shot was at.
 - **The stand-clear distance** is sized by guns alone in this stage. Stage 3 measures it
   again with missile reach.
+- **"Whom she engages"** in section 8 is two rules. As built since the review there are
+  four: the ship she is already fighting, while it is still at it; the ship that last hit
+  the player; the locked ship; and a ship that is shooting her. All four end at the reach
+  a fight has.
 
 ### What the play test had to say differently from the plan
 
@@ -724,7 +796,8 @@ Each is what was built, the other reading, and what changing it takes.
     is older than this work. A pod's id and her shot labels are built on that id.
 16. **A beaten ship does not answer her** (found by flying it, above). The other reading
     is that she goes on fighting, or stands clear of, a disabled ship whose guns still
-    fire; that is a change to whom she engages and was not made.
+    fire; that is a change to whom she engages and was not made. Since the review this
+    holds for a beaten ship that is not hostile to the player too (`aggression.js` fire).
 17. **A disabled ship whose turret still fires is not her fight.** She never engages a
     disabled or struck ship, though it may still be shooting at the player.
 18. **Most of her fights end with a ship left drive-out**, not destroyed, as the player's
@@ -745,7 +818,10 @@ Each is what was built, the other reading, and what changing it takes.
     and it lands them at the hall nearest the pod. A flat time, or the player's last port,
     would be a rule in `ShipPod.tenderSeconds` or `portFor`.
 24. **The stand-clear place can be nearer the attacker than she is**, when she is already
-    more than 25 km from it. Harmless: 25 km is outside every gun.
+    more than 25 km from it. Harmless: 25 km is outside every gun. (2026-12-28: this was
+    written of an attacker at any distance, and "harmless" was wrong of one far away: it
+    is what took her across the system after a runner. It can now happen only while the
+    attacker is within 25 km of the player, where it is a move of a few km.)
 25. **The tab can read "falling behind" for a few seconds** while she rejoins after
     standing clear, as it does for any ship thrown out of place.
 26. **People taken aboard from a pod join the player's single wage clock**, so a part of a
@@ -763,6 +839,67 @@ Each is what was built, the other reading, and what changing it takes.
     panel reads `G.systemCache`, which a load empties while the list of visited stars is
     kept). The frame loop catches it; that frame's chart is not finished. Older than this
     work; the play test's jump after its load prints the trace.
+
+The review of 2026-12-28 added these. Items 32 and 33 are the orchestrator's directions
+for the fixes; the rest are calls made while building them.
+
+32. **She has her own attacker** (direction). A ship that last hit her, or that aims at her
+    and has fired on her, is her fight after the two rules about the player. She answers
+    it with her guns, by the same table.
+33. **A fight is kept while its attacker is at it** (direction), and a newer hitter takes
+    over only when it drops out. A consequence: with two ships on the player she stays on
+    the first, though the second may be the more dangerous.
+34. **The reach is the longest NPC gun's (20 km), not the attacking ship's own gun's.** The
+    direction named the attacker's own reach. Which gun a ship fires is decided inline in
+    the two firing loops, with no function to ask, so the longest of the five tables is
+    used for every ship: a pirate (12 km gun) stays her fight to 20 km of her. It errs
+    towards keeping a fight.
+35. **A ship that has broken off is still the fight while a gun reaches**: within 20 km of
+    the player or of her. The direction read as "broken off, no longer the fight". A ship
+    running at 40 % hull still fires, and a follower it is shooting must still reach her
+    own break-off line, so it is dropped by distance. Flown: the fight ends 31 s after it
+    turns.
+36. **An attacking ship more than 25 km from the player and 20 km from her is no fight.**
+    A lawful cutter's missile reaches 30 km, so between 25 and 30 km a cutter can hit the
+    player with missiles and she does nothing. Missiles are stage 3, where the stand-clear
+    distance is measured again; this reach should be measured with it.
+37. **Her stand-clear place is never more than 50 km from the player** (twice
+    `STAND_CLEAR_KM`). It matters only for a ship that is her fight by being within a
+    gun's reach of her while far from the player; flown with the attacker near the
+    player, she was never more than 19.4 km out.
+38. **She stands clear of the one ship that is her fight**, not of the nearest of several.
+    With two attackers she can hold 25 km from one and nearer the other (flown: 25.0 and
+    26.0 km).
+39. **The ship she is fighting is remembered on the live ship only** (`fightId`, and who
+    has fired on her in `firedOnBy`), never read from the saved record: a save that names
+    a fight cannot choose her attacker. So a loaded game still starts with no fight.
+40. **"Out of reach of her guns, 23 km" is said once a fight**, with the distance at that
+    moment; the tab and report follow the distance. Nothing is said when the ship comes
+    back into reach: she fires.
+41. **The same words are not said again when only the ship changes**: "stands clear: 4
+    passengers aboard" of one pirate and then of another is one line.
+42. **Clearing the mark of who hit you no longer ends her fight**; the attacker has to
+    stop being one (dead, disabled, struck, no longer hostile, or out of reach), or the
+    player docks, cruises or jumps.
+43. **Her fire on a ship that never touched the player is booked to the player.** A mate
+    that covers its wingman is not hostile to the player; when she answers it her hit is
+    the player's assault under the existing rule ("what she does is yours"), a witnessed
+    one if it is seen. On an outlaw's mate that costs nothing; a lawful trader's escort
+    is another matter. Not changed. The table's law row still stops her firing on police
+    or navy the player has not fired on.
+44. **Not fixed: two enforcers.** The reviewer's flight in which a second Syndicate ship
+    covers the first still loses a Talon in 4.5 s. She now reaches the break-off line and
+    says so ("stands clear: hull at 30 %") before she is lost, and the fight is on the
+    tab. Two mass drivers at 6 km kill a Talon faster than any rule here can move her;
+    whether an escort of yours should stand clear of a flight, by its count or its
+    combined guns, is a rule about the comparison and the owner's.
+45. **Tests changed, not weakened.** Staged ships in the engage and row checks moved from
+    30 to 34 km to 21 to 24 km (inside the reach); fights in three test files now end by
+    the attacker standing down instead of by wiping the mark; the four flown fights the
+    review asked for are played in child processes (`test/wingfight-scenario.js`), because
+    seeded draws carry the clock and adding them in line changed the outcome of every
+    career played after them. `test/wingtab.test.js` had two such stagings and was edited
+    for that alone.
 
 ## Later ideas, not in this design
 

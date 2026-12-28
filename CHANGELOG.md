@@ -120,6 +120,32 @@ on shooting at her after her fight with it was over, and destroyed a whole
 Talon in five seconds while she flew in formation and said nothing. A
 beaten ship's guns go back to you (`WingFight.aimAt`).
 
+Found by a review of the finished stage, and fixed (2026-12-28):
+
+- **She has her own attacker as well as yours.** Her fight was the ship
+  that last hit you and nothing else. A ship she had hit kept shooting at
+  her after the one that hit you was dead, and a ship's wingmate that
+  came to cover it shot at her without ever touching you; she sat in her
+  slot, fired nothing and was lost with your hull untouched. Now a ship
+  that last hit her, or that is aiming at her and has fired on her, is her
+  fight: she answers it with her guns, breaks off from it under 40 % of
+  her hull, and still will not fire on the law before you have.
+- **A fight is kept while its attacker is at it.** With two ships hitting
+  you in turn she changed fights on every hit and said "stands clear: 4
+  passengers aboard" about once a second. She stays with the one she is
+  fighting until it drops out, and says a thing once.
+- **A fight has a reach.** A ship standing clear followed her attacker
+  wherever it went: 1,000 km from you after six minutes behind a pirate
+  that ran. A ship is her fight only within 25 km of you, or within the
+  longest gun's 20 km of her, and one that has broken off only while a gun
+  still reaches. When the attacker is gone past that she rejoins.
+- **Fighting with every gun out of reach says so**: "fighting the Scrag:
+  out of reach of her guns, 23 km", on the tab, in her report and once on
+  comms. It used to read "fighting the Scrag" while she fired nothing.
+- **A beaten ship does not answer her, by either route.** The fix above
+  covered a ship hostile to you; one that was not (a merchantman she had
+  hit) went on firing at her with its drive out.
+
 Not here yet: missiles, hers or anyone's at her, and her racks counted in
 the comparison (the next stage); telling her to attack your target; her
 fighting when you are not there.
