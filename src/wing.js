@@ -280,6 +280,7 @@
     return { ok: true, at: placeWords(rec) };
   }
 
+  var FIGHT_WORDS = { fighting: 'fighting', clear: 'standing clear', holding: 'holding fire' };
   /* What the Fleet tab and her own report say of her, or null when this
    * module has nothing to say (an ordinary parked ship, or one on a port
    * order, a work order or a firm's book: those words are fleet.js's).
@@ -290,6 +291,17 @@
     var F = global.Fleet;
     if (rec.follow && rec.follow.live) {
       var f = BY_ID[formation(G).id];
+      /* A FIGHT COMES FIRST (2026-12-28, wingfight.js). What she is doing
+       * about the ship attacking you is on her record, so these words can
+       * be had with no system to look in (her report, the radio's rows),
+       * and the reason is always said with the state. It is asked before
+       * "falling behind" because a ship standing clear is out of her slot
+       * on purpose. She is still on your wing: `where` does not change. */
+      var fight = rec.follow.fight;
+      if (fight && FIGHT_WORDS[fight.state]) {
+        var fw = FIGHT_WORDS[fight.state] + (fight.state === 'fighting' ? ' ' + fight.vs : ': ' + fight.why);
+        return { where: 'on your wing', doing: fw, say: fw };
+      }
       var spec = sys ? specOf(sys, rec) : null;
       if (spec && fallingBehind(G, spec)) {
         return { where: 'on your wing', doing: 'following: falling behind, ' + fmtKm(spec.slotErr || 0) + ' out of place',
@@ -534,7 +546,11 @@
   function stow(G, sys, rec, where) {
     var F = global.Fleet, spec = specOf(sys, rec);
     if (spec) { if (spec.live) { rec.hullHp = spec.hullHp; rec.shieldHp = spec.shieldHp; } drop(sys, spec); }
-    if (rec.follow) delete rec.follow.live;
+    /* A ship that is a record again is in no fight (2026-12-28): the
+     * state on her record is true only of a ship flying beside you, and
+     * every berth, orbit, jump and loss of your own ship comes through
+     * here. */
+    if (rec.follow) { delete rec.follow.live; delete rec.follow.fight; }
     var p = where.port ? sys.byId[where.port] : null;
     if (p) {
       rec.port = p.id; rec.portName = p.name;
@@ -616,10 +632,26 @@
         /* She flies formation and nothing else, whatever some other
          * module has decided for a ship in sys.patrols. */
         spec.mode = 'formation'; spec.target = null; spec.threat = null; spec.defendTarget = null;
+        /* THE FIGHT (2026-12-28, wingfight.js). Asked once a frame, here,
+         * after she has been put back in formation with no target: she
+         * stays a ship in formation whatever the answer, and standing
+         * clear is the same law given another place to hold. The state
+         * goes on her record and any line it has to say is said. Without
+         * the module there is no fight, and one a save brought in is
+         * taken off so the tab cannot go on saying it. */
+        var WF = global.WingFight, clear = false;
+        if (WF && WF.step) {
+          var fs2 = WF.step(G, sys, rec, spec, t);
+          if (fs2.off) { spec.slot.off = fs2.off; clear = true; }
+          if (fs2.line) lines.push(fs2.line);
+        } else if (rec.follow.fight) delete rec.follow.fight;
         /* Out of the cruise bubble she has your velocity, not its last. */
         if (spec.carryOff) { spec.live.vel = V.clone(ship.vel); delete spec.carryOff; delete spec.behindSince; spec.slotErr = 0; }
-        /* Past her limit: note when, for fallingBehind. */
-        if ((spec.slotErr || 0) > behindLimitKm(spec)) { if (spec.behindSince === undefined) spec.behindSince = t; }
+        /* Past her limit: note when, for fallingBehind. Never while she
+         * stands clear: a ship out of her formation slot on purpose is
+         * not "falling behind", and Sim's slotErr that frame is measured
+         * to wherever she was last told to stand. */
+        if (!clear && (spec.slotErr || 0) > behindLimitKm(spec)) { if (spec.behindSince === undefined) spec.behindSince = t; }
         else delete spec.behindSince;
         if (ship.docked) {
           var p = sys.byId[ship.docked];
@@ -673,6 +705,13 @@
       var spec = ps[i];
       if (!spec.follower || !spec.live) continue;
       var L = spec.live;
+      /* IN CRUISE THERE IS NO FIGHT (2026-12-28). The cruise frame returns
+       * before Wing.sync is reached (main.js), so nothing else would take
+       * the state off her record, and the tab would read "fighting" for
+       * the length of a crossing. Out of cruise, WingFight.step takes the
+       * fight up again if there still is one. */
+      var cr = global.Fleet && global.Fleet.byId ? global.Fleet.byId(G, spec.fleetId) : null;
+      if (cr && cr.follow && cr.follow.fight) delete cr.follow.fight;
       if (!spec.carryOff) {
         var d = V.sub(L.pos, ship.pos);
         spec.carryOff = [V.dot(d, ship.right), V.dot(d, ship.up), V.dot(d, ship.fwd)];

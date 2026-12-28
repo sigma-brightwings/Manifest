@@ -9,7 +9,11 @@
  * her live ship: the shield she has fitted, and whether she is armed.
  * Section 3 is whom she engages: the ship that last hit you, else the
  * hostile ship you have locked, and the law only once you have fired on
- * it. Section 4 flies, to see a real hit name the real ship.
+ * it. Section 4 flies, to see a real hit name the real ship. Section 5
+ * is what she does about the fight: fighting, standing clear or holding
+ * fire, each with its reason. Section 6 flies it: she opens to the
+ * stand-clear distance, says so once, and rejoins. Section 7 is every way
+ * the flying ends, each of which must end the words too.
  *
  * It boots the real game (wing-helpers.js -> headless-boot.js) because her
  * weapons are read from the real equipment table and the attacker's from
@@ -289,24 +293,42 @@ check('(nothing this section made is left in the sky)', !G.sys.patrols.some(func
  * put back. Your hull is mended every frame: this is not a test of dying. */
 console.log('\n4. flown: a real hit names the real ship');
 var Sim = global.Sim;
+/* frames(n), frames(n, dt), frames(n, opt) or frames(n, dt, opt).
+ * `opt.hold` is [spec, km], or a list of those: before each frame that
+ * ship is put that many km ahead of you, at your velocity, so a staged
+ * attacker stays where the section wants it (15 km is outside NPC_GUN's
+ * 12, so a pirate held there never fires). `opt.mortal` leaves your hull
+ * unmended. */
 function frames(n, dt, opt) {
+  if (dt && typeof dt === 'object') { opt = dt; dt = undefined; }
+  var held = !opt || !opt.hold ? [] : Array.isArray(opt.hold[0]) ? opt.hold : [opt.hold];
   for (var i = 0; i < n; i++) {
+    for (var h = 0; h < held.length; h++) {
+      var hs = held[h][0];
+      if (hs && hs.live) { hs.live.pos = V.addScaled(G.ship.pos, G.ship.fwd, held[h][1]); hs.live.vel = V.clone(G.ship.vel); }
+    }
     H.frame(dt || 16);
     if (!(opt && opt.mortal)) G.ship.hullHp = G.ship.hullMax;
   }
 }
 function seconds(sec, opt) { frames(Math.round(sec * 20), 50, opt); }
+/* Flying, with nothing of a port or a pad still holding you. */
+function flying() {
+  var s = G.ship;
+  s.arrival = null; s.departed = null; s.padHold = null; s.landed = false; s.landedOn = null; s.landedAt = null;
+  s.docked = null; s.crashed = false;
+  G.market = null; G.keys = {}; G.aboard = null; G.walk = null; G.viewMode = 'cockpit'; G.warpIndex = 0; G.paused = false;
+  G.autodock = null; G.arrival = null; G.corridorHold = 0; G.panel = 0; G.menu = null;
+  if (G.cruise) H.key('z');
+}
+var port = G.sys.byId[G.ship.docked];          // the port you started at
 function flyOut(km) {
   var s = G.ship, p = G.sys.byId[s.docked];
   Sim.undockShip(s, G.sys, G.t, 0.003);
   var ps = Sim.bodyState(p, G.sys, G.t), hs = Sim.bodyState(p.parentBody, G.sys, G.t);
   var out = V.norm(V.sub(ps.pos, hs.pos));
   s.pos = V.addScaled(ps.pos, out, p.radius + km); s.vel = V.clone(ps.vel);
-  s.arrival = null; s.departed = null; s.padHold = null; s.landed = false; s.landedOn = null; s.landedAt = null;
-  s.docked = null; s.crashed = false;
-  G.market = null; G.keys = {}; G.aboard = null; G.walk = null; G.viewMode = 'cockpit'; G.warpIndex = 0; G.paused = false;
-  G.autodock = null; G.arrival = null; G.corridorHold = 0; G.panel = 0; G.menu = null;
-  if (G.cruise) H.key('z');
+  flying();
 }
 flyOut(40);
 frames(3);
@@ -321,6 +343,213 @@ check('at this star, on this clock', !!G.hitBy && G.hitBy.star === G.here.id && 
 check('and she is the ship a follower would engage', WF.engages(G, G.sys, G.t) === pir4);
 fresh();
 check('(you lived)', G.ship.hullHp === G.ship.hullMax && !G.ship.crashed);
+
+/* ---- 5. fighting, standing clear, holding fire ------------------------------
+ *
+ * Kestrel is told to follow and flown to open space with you, 5 AU from
+ * the star, as wingplay.test.js gets a ship flying. The questions are put
+ * to WingFight.assess by hand; the few frames that are flown are to see
+ * WingFight.step write the answer on her record. Every staged ship is
+ * held 30 km or more ahead of you, outside every NPC gun, so nothing
+ * here is decided by a shot that landed. */
+console.log('\n5. fighting, standing clear, holding fire');
+function deepSpace() {
+  var s = G.ship, star = (G.sys.stars || [G.sys.root])[0];
+  var o = Sim.circularOrbit(star, G.sys, G.t, 5 * global.Gen.AU, 0.1, 0);
+  var dp = V.sub(o.pos, s.pos), dv = V.sub(o.vel, s.vel);
+  (G.sys.patrols || []).forEach(function (q) {
+    if (q.follower && q.live) { q.live.pos = V.add(q.live.pos, dp); q.live.vel = V.add(q.live.vel, dv); }
+  });
+  s.pos = o.pos; s.vel = o.vel;
+  flying();
+  frames(2);
+}
+var fr5 = Wing.follow(G, kes, G.sys, G.t);
+check('(Kestrel is told to follow)', fr5.ok === true, fr5.why);
+frames(3);
+deepSpace();
+var sp = Wing.specOf(G.sys, kes);
+check('(and is flying on your wing in open space)', !!sp && !!sp.live && kes.follow.live === true && !kes.follow.fight);
+if (!sp) { console.log('\n' + pass + ' passed, ' + (fail + 1) + ' failed'); process.exit(1); }
+var st5 = { pos: G.ship.pos, vel: G.ship.vel };
+var bareLive = { rec: bare, spec: Wing.specFor(G, bare, G.sys, st5) }, digLive = { rec: dig, spec: Wing.specFor(G, dig, G.sys, st5) };
+
+pir = ship('f-pir', 'pirate', 'outlaw', 'Scrag', 30); pir.hostileToPlayer = true; pir.mode = 'attack';
+cop2 = ship('f-cop2', 'police', lawFaction, 'Second cutter', 32);
+var holds5 = [[pir, 30], [cop2, 32]];
+check('nobody attacking you: she is in no fight', WF.assess(G, G.sys, kes, sp, G.t) === null);
+G.hitBy = { id: pir.id, star: G.here.id, t: G.t };
+var fa = WF.assess(G, G.sys, kes, sp, G.t);
+check('armed and even or better: fighting', fa.state === 'fighting');
+check('the answer names the attacker, by id and as a sentence wants it', fa.id === pir.id && fa.vs === 'the Scrag' && !fa.why, fa.vs);
+kes.passengers = 4;
+var a = WF.assess(G, G.sys, kes, sp, G.t);
+check('passengers aboard: she stands clear of every fight', a.state === 'clear' && a.why === '4 passengers aboard');
+kes.passengers = 1;
+check('one of them is one passenger', WF.assess(G, G.sys, kes, sp, G.t).why === '1 passenger aboard');
+kes.passengers = 0;
+var b = WF.assess(G, G.sys, bareLive.rec, bareLive.spec, G.t);
+check('no weapon: standing clear, and says so', b.state === 'clear' && b.why === 'she carries no weapon');
+var d = WF.assess(G, G.sys, digLive.rec, digLive.spec, G.t);
+check('mining lasers are no weapon here either', d.state === 'clear' && d.why === 'she carries no weapon');
+/* Out-gunned: an attacker figure above 1.25 of hers. Measured 2026-12-28
+ * (tools/measure-wingfight.js arms): the stock tables give no such pairing
+ * for a ship with even one weapon, so this builds one that does not
+ * depend on them. */
+var big = ship('e-big', 'pirate', 'outlaw', 'Navy cutter Indomitable of Orysh', 34);
+var arm0 = Combat.npcArmament;
+Combat.npcArmament = function (s, y, z) { var r = arm0(s, y, z); if (s === big) r.dps = Combat.weaponDps(kes) * 1.3; return r; };
+G.hitBy = { id: big.id, star: G.here.id, t: G.t }; big.hostileToPlayer = true;
+var o = WF.assess(G, G.sys, kes, sp, G.t);
+check('out-gunned: standing clear, naming who', o.state === 'clear' && o.why === 'out-gunned by the Navy cutter Indomitable of Orysh', o.why);
+/* Where she would stand: the stand-clear distance from the attacker, on
+ * the line from the attacker through her. */
+var cs5 = G.ship, dt5 = G.lastDtSim;
+function world5(off) { return V.add(cs5.pos, V.add(V.add(V.scale(cs5.right, off[0]), V.scale(cs5.up, off[1])), V.scale(cs5.fwd, off[2]))); }
+G.lastDtSim = 0;                                   // every position at one instant
+var cp = world5(WF.clearOff(G, sp, big));
+var away5 = V.norm(V.sub(sp.live.pos, big.live.pos)), to5 = V.norm(V.sub(cp, big.live.pos));
+check('her place is the stand-clear distance from the attacker', Math.abs(V.dist(cp, big.live.pos) - WF.STAND_CLEAR_KM) < 1e-6, V.dist(cp, big.live.pos));
+check('straight away from it, on the line through her', V.dot(away5, to5) > 1 - 1e-9);
+var keepPos = sp.live.pos; sp.live.pos = V.clone(big.live.pos);
+var cp2 = world5(WF.clearOff(G, sp, big));
+sp.live.pos = keepPos;
+check('on top of the attacker the place is still a place, away from it through you',
+      Math.abs(V.dist(cp2, big.live.pos) - WF.STAND_CLEAR_KM) < 1e-6 && V.dot(V.norm(V.sub(cp2, big.live.pos)), V.norm(V.sub(cs5.pos, big.live.pos))) > 1 - 1e-9);
+/* In a frame, she and the attacker are a step older than your ship (the
+ * sky is stepped after you). Measured 2026-12-28: taken as they stood,
+ * her place came out 0.66 km behind where it belonged 5 AU out, and she
+ * slid round the attacker for two minutes. Each is moved up by her own
+ * velocity first. */
+G.lastDtSim = 0.05;
+var keepVel = sp.live.vel; sp.live.vel = V.addScaled(sp.live.vel, cs5.up, 1);     // she is crossing at 1 km/s
+var cp3 = world5(WF.clearOff(G, sp, big));
+var herThen = V.addScaled(sp.live.pos, sp.live.vel, 0.05), bigThen = V.addScaled(big.live.pos, big.live.vel, 0.05);
+sp.live.vel = keepVel; G.lastDtSim = dt5;
+check('her place is worked out from where each ship will be at your instant',
+      Math.abs(V.dist(cp3, bigThen) - WF.STAND_CLEAR_KM) < 1e-6 && V.dot(V.norm(V.sub(cp3, bigThen)), V.norm(V.sub(herThen, bigThen))) > 1 - 1e-9 &&
+      V.dot(V.norm(V.sub(cp3, bigThen)), V.norm(V.sub(sp.live.pos, big.live.pos))) < 1 - 1e-9);
+Combat.npcArmament = arm0;
+big.dead = true;
+G.hitBy = { id: pir.id, star: G.here.id, t: G.t };
+sp.hullHp = sp.hullMax * 0.39;
+var h = WF.assess(G, G.sys, kes, sp, G.t);
+check('under 40 % hull she breaks off', h.state === 'clear' && /^hull at 39 %$/.test(h.why), h.why);
+check('asking changed nothing on the record', !(kes.follow.fight && kes.follow.fight.broke));
+check('the line is the pirates\' own figure', WF.BREAK_HULL === global.Aggression.PIRATE_RUN_HULL && WF.BREAK_HULL === 0.4, WF.BREAK_HULL);
+sp.hullHp = sp.hullMax * 0.4;
+check('at the line exactly she has not broken off', WF.assess(G, G.sys, kes, sp, G.t).state === 'fighting');
+sp.hullHp = sp.hullMax * 0.39;
+T.forget();
+frames(1, { hold: holds5 });                       // step sees the low hull and marks the fight
+check('the frame that sees it marks the fight', kes.follow.fight.state === 'clear' && kes.follow.fight.broke === true && kes.follow.fight.id === pir.id);
+check('and it is said, with the reason', T.said(/^Kestrel stands clear: hull at 39 %$/));
+sp.hullHp = sp.hullMax; kes.hullHp = sp.hullMax; frames(2, { hold: holds5 });
+check('and does not go back in while that fight lasts', kes.follow.fight.state === 'clear' && /^hull at /.test(kes.follow.fight.why), kes.follow.fight.why);
+check('the reason she gives is the one she broke off with', kes.follow.fight.why === 'hull at 39 %');
+T.forget();
+G.hitBy = { id: cop2.id, star: G.here.id, t: G.t }; cop2.hostileToPlayer = true; frames(1, { hold: holds5 });
+check('another attacker is another fight, judged on her hull as it now is', kes.follow.fight.id === cop2.id && !kes.follow.fight.broke);
+check('the law you have not fired on: holding fire', kes.follow.fight.state === 'holding' && WF.assess(G, G.sys, kes, sp, G.t).state === 'holding');
+check('with the reason the rule gave', kes.follow.fight.why === WF.mayFire(G, cop2).why && T.said(/^Kestrel holds fire: the Second cutter is the law, and you have not fired on it$/), kes.follow.fight.why);
+/* She never left her slot, so nothing says she rejoins. */
+T.forget(); G.hitBy = null; frames(1, { hold: holds5 });
+check('the fight gone, the state is gone with it', !kes.follow.fight);
+check('a ship that held fire never left her place, so she does not "rejoin"', !T.said(/rejoins/));
+var guns = [Combat.NPC_GUN, Combat.POLICE_GUN, Combat.SYNDICATE_GUN, Combat.NPC_DRIVER, Combat.TRADER_GUN];
+var far = Math.max.apply(null, guns.map(function (g) { return g.range; }));
+check('the distance is the first multiple of 5 km outside every NPC gun',
+      WF.STAND_CLEAR_KM > far && WF.STAND_CLEAR_KM - 5 <= far && WF.STAND_CLEAR_KM % 5 === 0, WF.STAND_CLEAR_KM);
+/* A save from this build opened by one without the module: the words
+ * must not stay on the tab for ever (Review Focus 4 and 6). */
+kes.follow.fight = { id: 'x', state: 'fighting', why: null, vs: 'the Scrag' };
+var keepWF5 = global.WingFight; global.WingFight = undefined;
+var threw5 = null;
+try { frames(1, { hold: holds5 }); } catch (e5) { threw5 = e5; }
+global.WingFight = keepWF5;
+check('without the fighting module a fight left on her record is taken off, and nothing throws', !threw5 && !kes.follow.fight, threw5 ? String(threw5) : '');
+fresh();
+
+/* ---- 6. flown: she stands clear, says so once, and rejoins ------------------
+ *
+ * The out-gunned attacker is made again and held 15 km ahead of you at
+ * your velocity each frame (outside NPC_GUN's 12 km, so it never fires),
+ * and npcArmament is swapped for the length of the section, because the
+ * tab is drawn from what step wrote that frame and step asks it. */
+console.log('\n6. flown: standing clear, and rejoining');
+function rowOf(rec) { return global.Fleet.overview(G, G.sys, G.t).ships.filter(function (r) { return r.id === rec.id; })[0]; }
+function savedOf(rec) { return JSON.parse(JSON.stringify(global.Save.snapshot(G))).fleet.filter(function (r) { return r.id === rec.id; })[0]; }
+big = ship('f-big', 'pirate', 'outlaw', 'Navy cutter Indomitable of Orysh', 15); big.hostileToPlayer = true;
+Combat.npcArmament = function (s, y, z) { var r = arm0(s, y, z); if (s === big) r.dps = Combat.weaponDps(kes) * 1.3; return r; };
+try {
+  G.hitBy = { id: big.id, star: G.here.id, t: G.t };
+  T.forget(); seconds(120, { hold: [big, 15] });
+  check('she opens to the stand-clear distance from the attacker',
+        Math.abs(V.dist(sp.live.pos, big.live.pos) - WF.STAND_CLEAR_KM) < 1, V.dist(sp.live.pos, big.live.pos));
+  check('and it was said once', (G.msgLog || []).filter(function (l) { return /Kestrel stands clear: out-gunned by/.test(String(l.text)); }).length === 1);
+  check('still a ship in formation, with no target of her own', sp.mode === 'formation' && !sp.target && !sp.defendTarget);
+  check('standing clear is not falling behind', !Wing.fallingBehind(G, sp));
+  check('the tab says which and why', rowOf(kes).doing === 'standing clear: out-gunned by the Navy cutter Indomitable of Orysh', rowOf(kes).doing);
+  check('and that she is still on your wing', rowOf(kes).where.indexOf('on your wing') === 0);
+  check('her report says it with no system to look in', /standing clear: out-gunned by/.test(global.Fleet.report(G, kes, G.t)));
+  check('a save carries the state as plain words', savedOf(kes).follow.fight.state === 'clear' && savedOf(kes).follow.fight.why === 'out-gunned by the Navy cutter Indomitable of Orysh');
+  big.dead = true; T.forget(); seconds(180);
+  check('the fight over, she rejoins', Wing.outOfPlaceKm(G, sp) < 0.1 && !kes.follow.fight && T.said(/Kestrel rejoins/), Wing.outOfPlaceKm(G, sp));
+  check('and that was said once too', (G.msgLog || []).filter(function (l) { return /Kestrel rejoins/.test(String(l.text)); }).length === 1);
+} finally { Combat.npcArmament = arm0; }
+fresh();
+
+/* ---- 7. every way the flying ends, ends the words too -----------------------
+ *
+ * Review Focus 6: the state is saved on her record and written only
+ * while she is flying. Cruise, a stow and a berth each end the flying
+ * without a frame of step, and the tab must never say "fighting" of a
+ * ship that is not. */
+console.log('\n7. a fight state never outlives the fight');
+var home = Wing.specOf(G.sys, kes).slot.off.join();             // her formation slot, no fight on
+function fightOn(kind) {                                        // a ship of that kind made the one that last hit you
+  pir = ship('g-' + made.length, kind, kind === 'police' ? lawFaction : 'outlaw', 'Scrag', 15);
+  pir.hostileToPlayer = true; G.hitBy = { id: pir.id, star: G.here.id, t: G.t };
+  frames(2, { hold: [pir, 15] }); return kes.follow.fight || {};
+}
+function silent() { return !(kes.follow && kes.follow.fight) && !/fighting|standing clear|holding fire/.test(global.Fleet.report(G, kes, G.t)); }
+/* Put away wherever she is and lifted again beside you, as a loaded save
+ * lifts a ship that was on your wing. */
+function relift() {
+  var live = Wing.specOf(G.sys, kes);
+  if (live) Wing.stow(G, G.sys, kes, { body: Wing.nearestBody(G.sys, G.ship.pos, G.t).id });
+  kes.follow = kes.follow || { t0: G.t };
+  kes.follow.live = true; delete kes.orbit;
+  for (var k = 0; k < 10 && !((live = Wing.specOf(G.sys, kes)) && live.live); k++) frames(1);
+  return live;
+}
+check('(she is fighting)', fightOn('pirate').state === 'fighting');
+check('(and the tab says so)', rowOf(kes).doing === 'fighting the Scrag' && /fighting the Scrag/.test(global.Fleet.report(G, kes, G.t)), rowOf(kes).doing);
+Wing.carry(G, G.sys);
+check('carried in cruise she reports no fight', silent());
+check('(and takes it up again out of cruise)', (frames(2, { hold: [pir, 15] }), (kes.follow.fight || {}).state === 'fighting'));
+Wing.stow(G, G.sys, kes, { body: Wing.nearestBody(G.sys, G.ship.pos, G.t).id });
+check('stowed, her record reports no fight', silent());
+[['fighting', 'pirate', 0], ['clear', 'pirate', 2], ['holding', 'police', 0]].forEach(function (c) {
+  fresh(); deepSpace(); relift(); kes.passengers = c[2];
+  check('(' + c[0] + ')', fightOn(c[1]).state === c[0]);
+  /* The plan set ship.docked by hand; a ship docked with no berth under
+   * her throws in Sim.updateDockedShip, so you are docked as the game
+   * docks you. She is 5 AU off and does not berth: this frame is the one
+   * that must take the words off and give her back her formation slot. */
+  Sim.dockShip(G.ship, port, G.sys, G.t); frames(1);
+  var live = Wing.specOf(G.sys, kes);
+  check('you dock while she is ' + c[0] + ': the words end, and she is not held out at the stand-clear slot',
+        !!G.ship.docked && silent() && (!live || live.slot.off.join() === home), live ? live.slot.off.join() + ' / ' + home : 'berthed');
+  Sim.undockShip(G.ship, G.sys, G.t, 0.003); flying();
+});
+kes.passengers = 0; fresh();
+/* Hold drops the whole order, the state with it. */
+deepSpace(); relift();
+check('(fighting once more)', fightOn('pirate').state === 'fighting');
+Wing.hold(G, kes, G.sys, G.t);
+check('told to hold, nothing of the fight is left on her record', !kes.follow && silent());
+fresh();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -175,8 +175,233 @@
     return { ok: true };
   }
 
-  global.WingFight = {
+  /* ---- fighting, standing clear, holding fire (2026-12-28) ------------------
+   *
+   * WHAT SHE IS DOING ABOUT THE FIGHT is one of three states, each a word
+   * the Fleet tab prints, and two of them carry the reason in words a
+   * player can act on. It is kept on her record, not her live ship
+   * (`rec.follow.fight = { id, state, why, vs, broke }`), because the tab's
+   * words are asked with no system to look in (Fleet.report and the
+   * radio's rows call Wing.words with sys null), and it goes into a save
+   * as those plain words. `id` is the attacker's: a fight is one attacker,
+   * and a different id is a new fight. `vs` is its name as a sentence
+   * wants it (Combat.theName).
+   *
+   * THE ORDER OF THE QUESTIONS is the order a captain would ask them in,
+   * and the first that answers is the reason given:
+   *
+   *   nobody is attacking you            no fight at all
+   *   she carries passengers             clear    "N passengers aboard"
+   *   her hull is under the line, or
+   *     she broke off from this ship     clear    "hull at N %"
+   *   she has no weapon                  clear    "she carries no weapon"
+   *   the attacker out-guns her          clear    "out-gunned by <vs>"
+   *   it is the law and you have not
+   *     fired on it (mayFire)            holding  mayFire's own words
+   *   otherwise                          fighting
+   *
+   * Passengers come first because the owner's rule is that a ship carrying
+   * them stands clear of every fight, whatever she mounts. The hull comes
+   * before her weapons because a ship that has broken off should say that,
+   * not that she is out-gunned.
+   *
+   * THE LINE SHE BREAKS OFF AT is the pirates' own (aggression.js
+   * PIRATE_RUN_HULL, 0.4), read from there each time it is asked and not
+   * copied, so the two cannot drift apart. aggression.js loads after this
+   * file, which is why it is a getter and not a value taken at load. The
+   * 0.4 below it is only for a build with no aggression.js, where nothing
+   * attacks anybody.
+   *
+   * BREAKING OFF IS STICKY FOR THE FIGHT. step marks the fight `broke` on
+   * the frame the hull row is taken and carries the mark while the
+   * attacker is the same ship, so nothing that mends her in the middle of
+   * a fight sends her back in against the ship that drove her off; the
+   * reason she then gives is the one she broke off with. A new attacker is
+   * a new fight, judged on her hull as it then is.
+   *
+   * assess reads and changes nothing but what it is handed. `broke: true`
+   * on its answer says the hull row was the one taken; step is what writes
+   * it down. */
+  function breakHull() {
+    var A = global.Aggression;
+    return A && A.PIRATE_RUN_HULL > 0 ? A.PIRATE_RUN_HULL : 0.4;
+  }
+  function hullPart(rec, spec) {
+    var C = global.Combat, hull = C && C.HULLS && rec ? C.HULLS[rec.hullId] : null;
+    var max = spec && spec.hullMax > 0 ? spec.hullMax : hull ? hull.hullMax : 0;
+    var hp = spec && typeof spec.hullHp === 'number' ? spec.hullHp : rec ? rec.hullHp : undefined;
+    if (!(max > 0) || typeof hp !== 'number') return 1;
+    return hp / max;
+  }
+  function judge(G, sys, rec, spec, t) {
+    var C = global.Combat, a = engages(G, sys, t);
+    if (!a || !rec) return null;
+    var out = { id: a.id, state: 'clear', why: null, vs: C.theName(a) };
+    var was = rec.follow && rec.follow.fight && rec.follow.fight.id === a.id ? rec.follow.fight : null;
+    var part = hullPart(rec, spec), low = part < breakHull();
+    if (rec.passengers > 0) {
+      out.why = rec.passengers + (rec.passengers === 1 ? ' passenger aboard' : ' passengers aboard');
+    } else if (low || (was && was.broke)) {
+      /* Rounded down, so a hull a hair under the line never reads as the
+       * line itself; the 1e-6 is for 0.39 of a hull coming back as
+       * 38.999999. Mended since she broke off, she keeps the reason she
+       * broke off with. */
+      out.why = !low && was && /^hull at /.test(String(was.why)) ? was.why
+              : 'hull at ' + Math.max(0, Math.floor(part * 100 + 1e-6)) + ' %';
+      out.broke = true;
+    } else if (!weapons(rec).length) {
+      out.why = 'she carries no weapon';
+    } else if (outGunned(a, rec)) {
+      out.why = 'out-gunned by ' + out.vs;
+    } else {
+      var may = mayFire(G, a);
+      if (may.ok) out.state = 'fighting';
+      else { out.state = 'holding'; out.why = may.why; }
+    }
+    return { attacker: a, out: out };
+  }
+  function assess(G, sys, rec, spec, t) {
+    var j = judge(G, sys, rec, spec, t);
+    return j ? j.out : null;
+  }
+
+  /* WHERE SHE STANDS WHEN SHE STANDS CLEAR. Measured, not chosen
+   * (tools/measure-wingfight.js clear, 2026-12-28).
+   *
+   * (a) What decides it: the reach of every gun an NPC fires, from the
+   * tables in combat.js.
+   *
+   *   TRADER_GUN      8 km      POLICE_GUN     16 km
+   *   NPC_GUN        12 km      SYNDICATE_GUN  18 km
+   *   NPC_DRIVER     20 km      (the longest)
+   *   POLICE_MISSILE 30 km      not counted
+   *
+   * STAND_CLEAR_KM is the smallest multiple of 5 km greater than the
+   * longest of them: 25. It is outside every gun that can be fired at her
+   * and no smaller multiple is. The police missile is left out on
+   * purpose: in this stage a missile aims only at you, so sizing by its
+   * 30 km would hold her further off for a weapon that cannot be fired at
+   * her. Stage 3, which lets a missile be fired at her, measures this
+   * distance again with missile reach in it.
+   *
+   * (b) What that distance costs, which chooses nothing: the seconds she
+   * takes to open from a 2 km slot astern to within 100 m of the
+   * stand-clear place, the seconds back to within 100 m of her slot, and
+   * the furthest she stood from you. Five hulls following a Talon 5 AU out, 20 frames a second,
+   * 40 attackers at seeded bearings 2 to 12 km from you; each cell is
+   * median / worst of the 40.
+   *
+   *   hull       m/s2  clear at       open       rejoin   furthest from you
+   *   talon      28.4    20 km    40 / 51 s    40 / 53 s      19.1 km
+   *   talon      28.4    25 km    48 / 58 s    48 / 60 s      24.1 km
+   *   talon      28.4    30 km    56 / 64 s    56 / 66 s      29.1 km
+   *   talon      28.4    40 km    68 / 75 s    68 / 77 s      39.1 km
+   *   talon      28.4    60 km    87 / 93 s    87 / 96 s      59.0 km
+   *   mule       37.2    20 km    35 / 45 s    35 / 47 s      19.1 km
+   *   mule       37.2    25 km    42 / 51 s    42 / 53 s      24.1 km
+   *   mule       37.2    30 km    49 / 56 s    49 / 58 s      29.1 km
+   *   mule       37.2    40 km    59 / 66 s    59 / 68 s      39.1 km
+   *   mule       37.2    60 km    76 / 81 s    76 / 83 s      59.0 km
+   *   longhaul   25.2    20 km    42 / 54 s    42 / 57 s      19.1 km
+   *   longhaul   25.2    25 km    51 / 62 s    51 / 64 s      24.1 km
+   *   longhaul   25.2    30 km    59 / 68 s    59 / 71 s      29.1 km
+   *   longhaul   25.2    40 km    72 / 80 s    72 / 82 s      39.1 km
+   *   longhaul   25.2    60 km    93 / 99 s    93 / 102 s     59.0 km
+   *   leviathan  12.0    20 km    61 / 79 s    61 / 82 s      19.1 km
+   *   leviathan  12.0    25 km    74 / 89 s    74 / 93 s      24.1 km
+   *   leviathan  12.0    30 km    85 / 99 s    85 / 102 s     29.1 km
+   *   leviathan  12.0    40 km   104 / 116 s  104 / 119 s     39.1 km
+   *   leviathan  12.0    60 km   135 / 143 s  135 / 147 s     59.0 km
+   *   capital    11.4    20 km    63 / 81 s    63 / 84 s      19.1 km
+   *   capital    11.4    25 km    76 / 92 s    76 / 95 s      24.1 km
+   *   capital    11.4    30 km    88 / 101 s   88 / 105 s     29.1 km
+   *   capital    11.4    40 km   107 / 119 s  107 / 122 s     39.1 km
+   *   capital    11.4    60 km   138 / 147 s  138 / 151 s     59.0 km
+   *
+   * Every hull rejoins from every distance. At 25 km the lightest is
+   * clear in under a minute and the heaviest in a minute and a half, and
+   * she is never further from you than the distance itself.
+   *
+   * Nothing here steers her. Standing clear is her formation law given a
+   * different place to hold: the point STAND_CLEAR_KM from the attacker on
+   * the line from the attacker through her, so she opens straight away
+   * from it and never across its guns. With her on top of the attacker the
+   * line is the one through you instead. The place is handed back as an
+   * offset in your ship's frame (right, up, forward), which is what
+   * spec.slot.off is. `km` is for the measuring tool; the game never
+   * passes it.
+   *
+   * EVERY POSITION IS BROUGHT TO YOUR SHIP'S INSTANT FIRST. Wing.sync runs
+   * after your ship has taken this frame's step and before the sky has
+   * (Sim.steerNpc, "HER CLOCK FIRST"), so her position and the attacker's
+   * are a frame older than yours. Measured 2026-12-28, the first cut of
+   * this: 5 AU out you move 0.66 km a frame at 20 frames a second, the
+   * place came out that far behind where it belonged, and she slid round
+   * the attacker at 50 m/s for two minutes until the line through her lay
+   * along your orbit. Each is moved up by her own velocity over the step
+   * the sky is about to take (G.lastDtSim), which is what Sim will do to
+   * her before it steers. */
+  var STAND_CLEAR_KM = 25;
+  function atYourInstant(G, live) {
+    var V = global.V, dt = G.lastDtSim > 0 ? G.lastDtSim : 0;
+    return live.vel && dt > 0 ? V.addScaled(live.pos, live.vel, dt) : live.pos;
+  }
+  function clearOff(G, spec, attacker, km) {
+    var V = global.V, ship = G.ship;
+    var a = atYourInstant(G, attacker.live), d = V.sub(atYourInstant(G, spec.live), a), L = V.len(d);
+    if (!(L > 1e-6)) { d = V.sub(ship.pos, a); L = V.len(d); }
+    if (!(L > 1e-6)) { d = V.scale(ship.fwd, -1); L = 1; }
+    var r = V.sub(V.addScaled(a, d, (km > 0 ? km : STAND_CLEAR_KM) / L), ship.pos);
+    return [V.dot(r, ship.right), V.dot(r, ship.up), V.dot(r, ship.fwd)];
+  }
+
+  /* ONCE A FRAME, FOR EACH SHIP FLYING ON YOUR WING (Wing.sync calls it,
+   * just after it has put her back in formation with no target). It asks
+   * assess, writes the answer on her record or takes the old one off, and
+   * hands back where she should stand (`off`: the stand-clear place, or
+   * null for her formation slot) and one `line` to say, only when the
+   * state or the attacker has changed, so a fight is announced once and
+   * not sixty times a second.
+   *
+   * THE STATE IS TRUE ONLY OF A SHIP FLYING BESIDE YOU THIS FRAME, so it
+   * is taken off here on the first frame there is no fight (which is every
+   * frame after a load: who hit you is not saved), and while you are
+   * docked or landed. NPC fire stops then (combat.js updateNpcFire), and a
+   * ship held out at the stand-clear place would never come inside the
+   * reach she berths from (Wing.sync). The other ways the flying ends do
+   * not pass through here and clear it themselves: Wing.stow (every berth,
+   * orbit, jump and loss of your own ship), Wing.carry (each cruise
+   * frame, which returns before Wing.sync is reached) and Hold, which
+   * drops the whole of rec.follow.
+   *
+   * "REJOINS" IS SAID ONLY OF A SHIP THAT HAD STOOD CLEAR. One that fought
+   * or held fire never left her slot, and saying she rejoins would be
+   * untrue. */
+  var NOTHING = { off: null, line: null };
+  function step(G, sys, rec, spec, t) {
+    if (!rec || !rec.follow) return NOTHING;
+    var f = rec.follow, old = f.fight || null, ship = G && G.ship;
+    if (!ship || ship.docked || ship.landed) { delete f.fight; return NOTHING; }
+    var j = judge(G, sys, rec, spec, t);
+    if (!j) {
+      delete f.fight;
+      return { off: null, line: old && old.state === 'clear' ? rec.name + ' rejoins' : null };
+    }
+    var now = j.out, changed = !old || old.id !== now.id || old.state !== now.state;
+    f.fight = now;
+    var line = !changed ? null
+             : now.state === 'fighting' ? rec.name + ': fighting ' + now.vs
+             : now.state === 'holding' ? rec.name + ' holds fire: ' + now.why
+             : rec.name + ' stands clear: ' + now.why;
+    var off = now.state === 'clear' && spec && spec.live && j.attacker.live ? clearOff(G, spec, j.attacker) : null;
+    return { off: off, line: line };
+  }
+
+  var WingFight = {
     weapons: weapons, matchUp: matchUp, outGunned: outGunned, recOf: recOf,
-    engages: engages, mayFire: mayFire
+    engages: engages, mayFire: mayFire,
+    assess: assess, step: step, clearOff: clearOff, STAND_CLEAR_KM: STAND_CLEAR_KM
   };
+  Object.defineProperty(WingFight, 'BREAK_HULL', { enumerable: true, get: breakHull });
+  global.WingFight = WingFight;
 })(typeof window !== 'undefined' ? window : globalThis);

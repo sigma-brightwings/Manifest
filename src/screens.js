@@ -4092,14 +4092,29 @@
     }
     /* The rows that fit, with the chosen one always among them: the list
      * starts lower when she is further down than the panel is tall. */
-    var rowH = lh * 4 + 6;
-    var room = Math.max(1, Math.floor((yMax - y - extra.length * lh) / rowH));
-    var first = Math.max(0, Math.min(sel - room + 1, ov.ships.length - room));
+    /* WHAT SHE IS DOING IS WRAPPED, NOT CLIPPED (2026-12-28). Until a ship
+     * could fight, the longest thing this line said fitted the list. Now
+     * it carries a reason ("standing clear: out-gunned by" and a ship's
+     * whole name, or the sentence about the law), and a reason cut off at
+     * the column's edge is no reason. So the line runs on to as many as it
+     * needs, and a row is as tall as its own lines: `doing[i]` is row i's,
+     * `tall(i)` its height. The list still starts at the first row from
+     * which the chosen one fits whole, which with every row four lines
+     * high is the row the old arithmetic gave. */
+    var doing = ov.ships.map(function (q) { var d = wrapText(q.doing, cols - 3); return d.length ? d : ['']; });
+    function tall(n) { return lh * (3 + doing[n].length) + 6 + (n === sel ? extra.length * lh : 0); }
+    var first = 0;
+    for (;;) {
+      var need = 0;
+      for (var fi = first; fi <= sel && fi < ov.ships.length; fi++) need += tall(fi);
+      if (first >= sel || y + need <= yMax) break;
+      first++;
+    }
     if (first > 0) line('+ ' + first + ' above', MFD_DIM);
     var last = first - 1;
     for (var i = first; i < ov.ships.length; i++) {
       var r = ov.ships[i];
-      if (y + lh * 4 + (i === sel ? extra.length * lh : 0) > yMax) break;
+      if (y + tall(i) - 6 > yMax) break;
       /* The chevron is drawn on its own, in the margin: her row still
        * begins with her name, as it does on the desk (2026-12-25). */
       if (i === sel && y + lh <= yMax) { ctx.font = 'bold 12px ui-monospace, monospace'; ctx.fillStyle = '#ffffff'; ctx.fillText('›', x + 4, y + 11); }
@@ -4108,7 +4123,7 @@
            (function (n) { return function () { G.fleetSel = n; }; })(i), 'fleet: ship ' + r.id);
       line('   ' + r.where + '  ·  ' + cond(r.condition) + '  ·  ' + (r.crew ? r.crew + ' crew' : 'no crew') +
            '  ·  ' + r.hold, MFD_INK);
-      line('   ' + r.doing, MFD_DIM);
+      for (var dl = 0; dl < doing[i].length; dl++) line('   ' + doing[i][dl], MFD_DIM);
       line('   ' + r.command, r.berthedHere ? '#7fd6c0' : 'rgba(160,185,220,0.6)');
       if (i === sel) {
         for (var e = 0; e < extra.length; e++) {
@@ -4215,11 +4230,29 @@
       wrapText('Buy a hull at a shipyard and choose KEEP HER. The one you have now stays yours, and you run her from here.', Math.floor((lw - 28) / CH))
         .forEach(function (l, i) { text(l, x + 14, y + 6 + lh * (i + 1), MFD_DIM, lw - 28); });
     }
-    var rowH = lh * 3 + 9, fits = Math.max(1, Math.floor((yEnd - slipH - y) / rowH)), at = 0;
+    /* WHAT SHE IS DOING IS WRAPPED, NOT CLIPPED (2026-12-28, as on the big
+     * seat's tab above): a ship standing clear or holding fire gives her
+     * reason here, and at the narrowest desk this column is 40 characters.
+     * A row grows by a line for each line the words run on to (`rowsH[i]`
+     * is row i's height; three lines and the gap when they fit on one, as
+     * every row was). The list is placed by the old rule, on rows of the
+     * plain height, and then starts later if the taller rows would push
+     * the picked ship off the panel. */
+    var dcols = Math.max(4, Math.floor((lw - 44) / CH));
+    var doing = ov.ships.map(function (q) { var d = wrapText(q.doing, dcols); return d.length ? d : ['']; });
+    var rowsH = doing.map(function (d) { return lh * (2 + d.length) + 9; });
+    var rowH0 = lh * 3 + 9, fits = Math.max(1, Math.floor((yEnd - slipH - y) / rowH0)), at = 0;
     ov.ships.forEach(function (r, i) { if (r.id === u.ship) at = i; });
     var from = Math.max(0, Math.min(at - Math.floor(fits / 2), ov.ships.length - fits));
+    function shown(a) {
+      var used = 0, n = 0;
+      for (var k = a; k < ov.ships.length; k++) { if (n > 0 && used + rowsH[k] > yEnd - slipH - y) break; used += rowsH[k]; n++; }
+      return n;
+    }
+    while (from < at && from + shown(from) <= at) from++;
+    fits = shown(from);
     for (var i = from; i < Math.min(ov.ships.length, from + fits); i++) {
-      var r = ov.ships[i], on = r.id === u.ship, ry = y - 11, rec = F.byId(G, r.id), away = FD.reach(G, rec);
+      var r = ov.ships[i], on = r.id === u.ship, ry = y - 11, rec = F.byId(G, r.id), away = FD.reach(G, rec), rowH = rowsH[i];
       if (on) {
         ctx.fillStyle = u.col === 'ships' ? 'rgba(127,214,255,0.20)' : 'rgba(127,214,255,0.10)';
         ctx.fillRect(x + 8, ry, lw - 16, rowH - 5);
@@ -4231,7 +4264,7 @@
       hot(x + 8, ry, lw - 16, rowH - 5, (function (id) { return function () { FD.pick(G, id); u.col = 'ships'; }; })(r.id), 'ship');
       text(r.name.toUpperCase() + '  ·  ' + r.hullName + (r.berthedHere ? '  ·  BERTHED HERE' : ''), x + 14, y, on ? '#ffe9a8' : away ? '#7d95a8' : '#b4f0ff', lw - 44, true);
       text(r.where + '  ·  ' + cond(r.condition) + '  ·  ' + (r.crew ? r.crew + ' crew' : 'no crew'), x + 14, y + lh, away ? MFD_DIM : MFD_INK, lw - 44);
-      text(r.doing, x + 14, y + lh * 2, MFD_DIM, lw - 44);
+      for (var dl = 0; dl < doing[i].length; dl++) text(doing[i][dl], x + 14, y + lh * (2 + dl), MFD_DIM, lw - 44);
       y += rowH;
     }
     if (from > 0) more(x + lw - 34, y0 + 14, true);
@@ -4260,7 +4293,11 @@
       var y1 = y0 + h - 12, sel = u.sel, rows = [], tall = 0;
       list.forEach(function (o, k) {
         if (o.head) rows.push({ head: o.head, h: 22 });
-        var lines = o.ok ? [o.detail] : wrapText(o.detail, Math.max(12, Math.floor((rw - 44) / CH)));
+        /* An order you can give kept its detail to one clipped line, and
+         * only a refusal was wrapped. HOLD quotes what she is doing, which
+         * since 2026-12-28 can be a fight and its reason, so that row is
+         * wrapped too; the rest are as they were. */
+        var lines = o.ok && o.id !== 'wing:hold' ? [o.detail] : wrapText(o.detail, Math.max(12, Math.floor((rw - 46) / CH)));
         rows.push({ o: o, k: k, lines: lines, h: lh * (1 + lines.length) + 7 });
       });
       rows.forEach(function (q) { q.y = tall; tall += q.h; });

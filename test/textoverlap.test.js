@@ -205,6 +205,66 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
   ok('narrow: her action line is drawn', !!box(/BACKSPACE\s+Hold/));
   G.ship.hullId = hull0;
 })();
+/* THE FLEET TAB WITH A SHIP STANDING CLEAR (2026-12-28, Follow me stage
+ * 2). Her reason is the longest thing the tab has to say of a ship, and
+ * it is wrapped, so her row is a line taller. In the pages above Kestrel
+ * was told to follow while you were docked, so she is on her clamp and
+ * the tab never reaches the words of a ship that is flying: a fight
+ * written onto her record there would draw nothing. These pages fly. She
+ * is lifted as a loaded save lifts a ship that was on your wing, a
+ * hostile ship with a long name is put 15 km ahead and made the ship that
+ * last hit you, and its guns are made to out-gun hers. This test passes
+ * on clipped text, so each page first checks the whole reason was drawn. */
+(function () {
+  var Cb = global.Combat, Vv = global.V, WF = global.WingFight, s = G.ship;
+  var full = 'standing clear: out-gunned by the Navy cutter Indomitable of Orysh';
+  G.ship.docked = null; G.ship.dockOffset = null; G.panel = 0; H.frame(16);
+  wKes.fit = { hardpoint0: 'phpulse' };
+  wKes.follow = { t0: G.t, live: true }; delete wKes.orbit;
+  for (var k = 0; k < 10 && !(global.Wing.specOf(G.sys, wKes) && global.Wing.specOf(G.sys, wKes).live); k++) H.frame(16);
+  ok('(Kestrel is flying on your wing)', !!global.Wing.specOf(G.sys, wKes));
+  var big = { id: 'page-big', kind: 'pirate', faction: 'outlaw', cls: 'pirate', name: 'Navy cutter Indomitable of Orysh',
+              className: 'Navy cutter', color: '#f55', size: 0.05, accel: 0.03, mode: 'attack', modeSince: 0, rail: { type: 'lifted' },
+              hostileToPlayer: true,
+              live: { pos: Vv.addScaled(s.pos, s.fwd, 15), vel: Vv.clone(s.vel), fwd: Vv.clone(s.fwd), up: Vv.clone(s.up), right: Vv.clone(s.right) } };
+  big.live.spec = big; big.live.kind = 'pirate'; big.live.id = big.id; big.live.name = big.name; big.live.cls = 'pirate';
+  big.live.className = big.className; big.live.size = big.size; big.live.color = big.color; big.live.faction = 'outlaw';
+  Cb.npcHull(big);
+  G.sys.patrols.push(big); G.sys._ships = null;
+  /* Before each page: the attacker back where it was put (a page is most
+   * of a second of flying), still the ship that last hit you, your hull
+   * whole. */
+  function again() {
+    if (big.live) { big.live.pos = Vv.addScaled(G.ship.pos, G.ship.fwd, 15); big.live.vel = Vv.clone(G.ship.vel); }
+    big.hostileToPlayer = true;
+    G.hitBy = { id: big.id, star: G.here.id, t: G.t };
+    G.ship.hullHp = G.ship.hullMax;
+  }
+  var arm0 = Cb.npcArmament, hull0 = G.ship.hullId;
+  Cb.npcArmament = function (sp, y, z) { var r = arm0(sp, y, z); if (sp === big) r.dps = Cb.weaponDps(wKes) * 1.3; return r; };
+  try {
+    [[1280, 720], [760, 640]].forEach(function (d) {
+      ['at the console', 'from her seat'].forEach(function (form) {
+        G.ship.hullId = form === 'from her seat' ? 'longhaul' : hull0;
+        again();
+        size(d[0], d[1]); G.panel = 4; G.shipTab = 'fleet'; G.fleetSel = 0;
+        if (global.Screens.fleetAtHand()) { global.FleetDesk.pick(G, wKes.id); global.FleetDesk.ui(G).col = 'ships'; }
+        again(); H.frame(16);
+        ok(d.join('x') + ' ' + form + ': it is that form of the tab', global.Screens.fleetAtHand() === (form === 'at the console'));
+        ok(d.join('x') + ' ' + form + ': the reason is drawn in full', (H.texts || []).join(' ').replace(/\s+/g, ' ').indexOf(full) >= 0,
+           (H.texts || []).filter(function (t) { return /standing clear|Orysh/.test(t); }).join(' / '));
+        ok(d.join('x') + ' ' + form + ': and none of it is cut with an ellipsis', !(H.texts || []).some(function (t) { return /standing clear.*…$/.test(t); }));
+        again();
+        page(d.join('x') + ' fleet tab ' + form + ', a ship standing clear');
+        ok(d.join('x') + ' ' + form + ': (she was still standing clear when the page was judged)', !!(wKes.follow && wKes.follow.fight && wKes.follow.fight.state === 'clear') && !!WF);
+      });
+    });
+  } finally {
+    Cb.npcArmament = arm0;
+    G.sys.patrols = G.sys.patrols.filter(function (q) { return q !== big; }); G.sys._ships = null;
+    G.hitBy = null; G.ship.hullId = hull0;
+  }
+})();
 console.log('  (' + pages + ' pages, ' + drawn + ' pieces of text)');
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
