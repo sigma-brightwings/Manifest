@@ -40,6 +40,42 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-28, the ship and station designer)
+
+The designer was hard to use: rooms that looked joined were not, a hallway
+could not be run to another room, a lift stayed on the deck it was put on, and
+there was no way to start from a ship that already existed.
+
+- **Rooms snap together.** Near a wall, a room goes to it and gets its door.
+  The outline says before you let go what it will join, or what is in the way.
+  Shift turns the snapping off.
+- **Rooms can be changed after they are placed.** Drag one to move it, pull its
+  edges to stretch it, copy it, turn it, name it. Its doors go with it. Undo and
+  redo cover everything, opening another design included.
+- **Hallways lay themselves.** Drag from one room to another and the hallway
+  finds its way round what is between, with a door at each end. If there is no
+  way through, nothing is placed and it says so.
+- **Decks join up.** A lift takes in every deck it can and carries on to a new
+  one; its top and bottom can be set. Ladders go between two rooms, one over the
+  other. The decks are listed at the side, with the whole ship from the side,
+  and the deck below shows faintly.
+- **Open any ship in the game.** All 23 open with every room, door, deck, lift
+  and ladder, as a copy: the game's own ship is never changed. The Carrier's
+  stowage shows as cut off because nobody can walk there in the game either.
+- **A new screen.** Buttons for everything the keys do, parts with pictures, and
+  a list of problems that takes you to each one. Help lists the keys, and the
+  old ones still work.
+- **A design knows its size.** S, M, L or XL, from the floor area that sets the
+  game's own hulls apart, with a note of any room every hull of that size has
+  and the design does not.
+- **Saving asks first** when another design already has that name.
+
+Rooms in a ship plan now start at the sizes the game's ships use, not a
+station's. A design still cannot be flown: the game does not build ships from
+plans yet, and Walk it covers one deck at a time.
+
+**Saves:** unaffected. Designs saved before this open as they did.
+
 ### Added (2026-12-28, Captain Halloway teaches hands and a second hull)
 
 His lessons ended by handing you the Patience and pointing at two tabs.
