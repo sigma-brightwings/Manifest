@@ -21,6 +21,16 @@
  *                                              needs to reach the pod or
  *                                              to hit its hunter (about
  *                                              eight minutes)
+ *     node tools/measure-wingfight.js breakoff what breaking off is
+ *                                              worth: how often a ship
+ *                                              that breaks off gets out
+ *                                              of her attacker's reach
+ *                                              alive, with you doing
+ *                                              nothing and with you
+ *                                              drawing its fire (about
+ *                                              seventeen minutes;
+ *                                              WF_TRACE=1 prints each
+ *                                              run as it ends)
  *
  * It boots the real game (test/headless-boot.js) so the guns are the real
  * equipment table and the attacker's figure is the real target panel's.
@@ -481,9 +491,233 @@ function lineup() {
   console.log('    ShipPod.LINEUP_S is ' + Pod.LINEUP_S + (Pod.LINEUP_S === pick ? '  (agrees)' : '  (DOES NOT AGREE)'));
 }
 
+/* ---- breakoff: what breaking off is worth ----------------------------------
+ * It chooses no number. Under 40 % of her hull a ship on your wing breaks
+ * off and opens to the stand-clear distance, and the design protects her
+ * by that distance and not by a rule: the attacker she hit last keeps
+ * firing at her while she is inside its gun's reach (wingfight.js aimAt).
+ * The owner has to judge whether that is right, and this is the figure to
+ * judge it by: of 40 ships that break off, how many get out of reach
+ * alive, if you do nothing, and if you draw the attacker's fire.
+ *
+ * THE SCENE. Your stock Talon coasting 5 AU from the star, 20 frames a
+ * second. A Talon and a Mule in turn on your wing, in the default slot
+ * 2 km astern, stock (no shield generator fitted), at 39 % of her hull.
+ * Her attacker is 6 km from her at a seeded bearing, at rest in your
+ * frame, and she hit it last, so its fire is hers; its gun is at a seeded
+ * point of its cooldown. Five attackers, one for each gun an NPC's fire
+ * loop chooses (the gun is updateNpcFire's choice for that ship, printed
+ * beside it). 40 seeds each, the same 40 bearings for every attacker and
+ * hull.
+ *
+ * IDLE: you do nothing. The 40 cases of a row are flown at once, 40 ships
+ * each with her own attacker, as `clear` flies its 40: each is given her
+ * stand-clear place against her own attacker by WingFight.clearOff,
+ * written over what Wing.sync gave her that frame. The fire is the real
+ * loop's (Combat.updateNpcFire -> WingFight.aimAt -> shotAt), every roll
+ * seeded. A case ends when she is lost or is outside the gun's reach; an
+ * attacker whose case has ended is stood down so it does not turn 40 guns
+ * on you. The seconds are to the frame she passes out of reach.
+ *
+ * ACT: you hit the attacker as soon as she calls that she stands clear.
+ * One case at a time, the whole game: the attacker is the ship that last
+ * hit you, so WingFight.step breaks her off itself and says so, and you
+ * are flown through the keys as `lineup` flies you (the arrows to bring
+ * the nose on, the trigger held once it is within 0.17 rad). Your hit
+ * takes the attacker's fire off her for good (she is standing clear and
+ * does not fire again), so the case ends at your hit, alive, or at her
+ * loss before it. The seconds are to your hit.
+ *
+ * UNSHOT is the row of how long she needs to pass out of each gun's reach
+ * from 6 km when nothing fires, for scale. */
+function breakoff() {
+  var Sim = global.Sim, V = global.V, Wing = global.Wing, Fleet = global.Fleet, s = G.ship;
+  var FPS = 20, STEP = 1000 / FPS, SEEDS = 40, LIMIT_S = 240, PART = 0.39, FROM_KM = 6;
+  var HOOKS = { say: function () {}, sound: function () {} };
+  var law = G.sys.faction && G.sys.faction !== 'outlaw' ? G.sys.faction : 'mirven';
+  var ATTACKERS = [
+    { label: 'armed trader',  spec: { kind: 'trader', cls: 'trader', faction: law, defending: true, name: 'Dray', className: 'freighter' } },
+    { label: 'pirate',        spec: { kind: 'pirate', cls: 'pirate', faction: 'outlaw', name: 'Scrag', className: 'pirate' } },
+    { label: 'police cutter', spec: { kind: 'police', cls: 'police', faction: law, name: 'Cutter', className: 'police cutter' } },
+    { label: 'enforcer',      spec: { kind: 'police', cls: 'police', faction: 'outlaw', name: 'Syndicate cutter', className: 'Syndicate patrol' } },
+    { label: 'naval hunter',  spec: { kind: 'navy', cls: 'navy', faction: law, hunter: true, onSight: true, name: 'FNS Measure', className: 'naval interceptor' } }
+  ];
+  var GUNS = [['TRADER_GUN', Combat.TRADER_GUN], ['NPC_GUN', Combat.NPC_GUN], ['POLICE_GUN', Combat.POLICE_GUN],
+              ['SYNDICATE_GUN', Combat.SYNDICATE_GUN], ['NPC_DRIVER', Combat.NPC_DRIVER]];
+  function gunName(g) { for (var i = 0; i < GUNS.length; i++) if (GUNS[i][1] === g) return GUNS[i][0]; return '?'; }
+  for (var i0 = 0; i0 < 5; i0++) H.frame(16);
+  if (s.docked) Sim.undockShip(s, G.sys, G.t, 0.003);
+  var star = (G.sys.stars || [G.sys.root])[0], HOME = Wing.slotOff('astern', 0, 2.0), seq = 0;
+  var KEYS = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 's', 'a', 'd', 'r', 'f'];
+  function world(off) { return V.add(s.pos, V.add(V.add(V.scale(s.right, off[0]), V.scale(s.up, off[1])), V.scale(s.fwd, off[2]))); }
+  function hands(on) { KEYS.forEach(function (k) { G.keys[k] = false; }); (on || []).forEach(function (k) { G.keys[k] = true; }); }
+  /* lineup's own: the arrows that bring the nose on to `dir`. */
+  function turnKeys(dir) {
+    var dx = V.dot(dir, s.right), dy = V.dot(dir, s.up), dz = V.dot(dir, s.fwd);
+    var yaw = Math.atan2(dx, dz), pitch = Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)), keys = [], r = s.angRate;
+    var yawGo = yaw + r.yaw / 1.8, pitchGo = pitch - r.pitch / 1.8;
+    if (yawGo > 0.004) keys.push('arrowright'); else if (yawGo < -0.004) keys.push('arrowleft');
+    if (pitchGo > 0.004) keys.push('arrowup'); else if (pitchGo < -0.004) keys.push('arrowdown');
+    return { keys: keys, off: Math.acos(Math.max(-1, Math.min(1, dz))) };
+  }
+  /* The 40 bearings, and the 40 points of the cooldown, the same for
+   * every attacker and hull. An offset from her slot, in your frame. */
+  var cases = [];
+  for (var n = 0; n < SEEDS; n++) {
+    var r = new global.RNG(20261228).fork('breakoff|' + n);
+    var z = 2 * r.next() - 1, az = 2 * Math.PI * r.next(), q = Math.sqrt(1 - z * z);
+    cases.push({ off: [HOME[0] + FROM_KM * q * Math.cos(az), HOME[1] + FROM_KM * q * Math.sin(az), HOME[2] + FROM_KM * z], phase: r.next() });
+  }
+  function scene() {
+    (G.sys.patrols || []).slice().forEach(function (sp) { if (sp.follower || sp.pod || sp.breakoff) G.sys.patrols.splice(G.sys.patrols.indexOf(sp), 1); });
+    G.sys._ships = null; G.fleet = []; G.pods = []; G.lost = []; G.wanted = {}; G.pendingReport = null;
+    G.hitBy = null; G.lockFiredOn = null; G.navTarget = null; s.credits = 1e7;
+    var o = Sim.circularOrbit(star, G.sys, G.t, 5 * global.Gen.AU, 0.1, 0);
+    s.pos = o.pos; s.vel = o.vel; s.thrust = V.zero(); s.angRate = { pitch: 0, yaw: 0, roll: 0 };
+    s.arrival = null; s.departed = null; s.padHold = null; s.landed = false; s.landedOn = null; s.landedAt = null;
+    s.docked = null; s.crashed = false; s.hullHp = s.hullMax;
+    G.market = null; G.keys = {}; G.aboard = null; G.walk = null; G.viewMode = 'cockpit'; G.warpIndex = 0; G.paused = false;
+    G.autodock = null; G.arrival = null; G.corridorHold = 0; G.panel = 0; G.menu = null; G.gunCool = {};
+    G.speedHold = null; G.heldThrottle = null; G.flightMode = 'ship';
+    G.formation = { id: 'astern', keepKm: 2.0 };
+  }
+  /* An attacker is at rest beside you at the place its bearing gave it
+   * when the case was staged, and stays THERE as you turn: the offset is
+   * taken once, as a vector in space, not asked of your ship's frame each
+   * frame (the first cut did that, and the attacker went round with your
+   * nose, so the scripted player turned for ever). */
+  function hold(sp) { sp.live.pos = V.add(s.pos, sp.heldAt); sp.live.vel = V.clone(s.vel); }
+  function attackerAt(a, c) {
+    var sp = JSON.parse(JSON.stringify(a.spec));
+    sp.heldAt = V.sub(world(c.off), s.pos);
+    sp.id = 'breakoff-' + (seq++); sp.breakoff = true; sp.color = '#f55'; sp.size = 0.05; sp.accel = 0.03;
+    sp.mode = 'attack'; sp.modeSince = 0; sp.rail = { type: 'lifted' }; sp.hostileToPlayer = !sp.defending;
+    sp.live = { pos: world(c.off), vel: V.clone(s.vel), fwd: V.clone(s.fwd), up: V.clone(s.up), right: V.clone(s.right) };
+    sp.live.spec = sp; sp.live.kind = sp.kind; sp.live.id = sp.id; sp.live.name = sp.name; sp.live.cls = sp.cls;
+    sp.live.className = sp.className; sp.live.size = sp.size; sp.live.color = sp.color; sp.live.faction = sp.faction;
+    Combat.npcHull(sp); sp.hullMax = sp.hullHp = 1e9;
+    G.sys.patrols.push(sp); G.sys._ships = null;
+    return sp;
+  }
+  function follower(hullId, tag) {
+    var rec = T.park(hullId, 'W' + tag);
+    rec.id += '|' + tag + '|' + (seq++);
+    rec.follow = { t0: G.t, live: true };
+    return rec;
+  }
+  function inSlot(rec) {
+    var sp = Wing.specOf(G.sys, rec);
+    sp.live.pos = world(HOME); sp.live.vel = V.clone(s.vel); sp.slot.off = HOME.slice();
+    sp.hullHp = sp.hullMax * PART; rec.hullHp = sp.hullHp;
+    return sp;
+  }
+  function standDown(a) { a.hostileToPlayer = false; a.defending = false; a.mode = 'patrol'; a.lastHitBy = null; }
+  /* IDLE, and UNSHOT when `fire` is false: 40 at once. */
+  function batch(a, hullId, fire) {
+    scene();
+    var flown = cases.map(function (c, k) { return { c: c, rec: follower(hullId, k), out: null, lost: null }; });
+    var sync0 = Wing.sync;
+    Wing.sync = function (g, sys, t) {
+      var said = sync0(g, sys, t);
+      flown.forEach(function (f) {
+        var sp = f.att ? Wing.specOf(G.sys, f.rec) : null;
+        if (sp && sp.live && !sp.dead && f.att.live) sp.slot.off = WingFight.clearOff(G, sp, f.att);
+      });
+      return said;
+    };
+    var gun = null, left = SEEDS;
+    try {
+      H.frame(STEP); H.frame(STEP);
+      flown.forEach(function (f) {
+        f.sp = inSlot(f.rec);
+        f.att = attackerAt(a, f.c);
+        gun = firedGun(f.att);
+        if (fire) { f.att.lastHitBy = f.sp; f.att.lastHitAt = G.t; f.att.coolUntil = G.t + f.c.phase * gun.cooldown; }
+        else standDown(f.att);
+      });
+      for (var t = 1; t <= LIMIT_S * FPS && left > 0; t++) {
+        flown.forEach(function (f) { if (f.att.live) hold(f.att); });
+        H.frame(STEP);
+        s.hullHp = s.hullMax;
+        if (t % 200 === 0) trace('  t ' + t / FPS + ' s, ' + left + ' left; first: ' + (flown[0].sp.live ? V.dist(flown[0].sp.live.pos, flown[0].att.live.pos).toFixed(2) + ' km, hull ' + flown[0].sp.hullHp : 'gone'));
+        flown.forEach(function (f) {
+          if (f.out !== null || f.lost !== null) return;
+          if (f.sp.dead || !Fleet.byId(G, f.rec.id)) { f.lost = t / FPS; left--; standDown(f.att); return; }
+          if (V.dist(f.sp.live.pos, f.att.live.pos) > gun.range) { f.out = t / FPS; left--; standDown(f.att); }
+        });
+      }
+    } finally { Wing.sync = sync0; }
+    return { gun: gun, out: flown.filter(function (f) { return f.out !== null; }).map(function (f) { return f.out; }),
+             lost: flown.filter(function (f) { return f.lost !== null; }).map(function (f) { return f.lost; }) };
+  }
+  /* ACT: one case, the whole game, you at the keys. */
+  function act(a, hullId, c) {
+    scene();
+    var rec = follower(hullId, 'act');
+    H.frame(STEP); H.frame(STEP);
+    var sp = inSlot(rec), att = attackerAt(a, c), gun = firedGun(att);
+    att.lastHitBy = sp; att.lastHitAt = G.t; att.coolUntil = G.t + c.phase * gun.cooldown;
+    G.hitBy = { id: att.id, star: G.here.id, t: G.t };
+    var called = null;
+    for (var f = 1; f <= LIMIT_S * FPS; f++) {
+      hold(att);
+      var keys = [];
+      if (called !== null) {
+        var to = V.sub(att.live.pos, s.pos), kd = V.len(to), tb = turnKeys(V.scale(to, 1 / kd));
+        keys = tb.keys;
+        if (tb.off < 0.17) Combat.fireGun(G.sys, G, G.t, HOOKS);
+      }
+      hands(keys);
+      H.frame(STEP);
+      s.hullHp = s.hullMax;
+      var lostNow = sp.dead || !Fleet.byId(G, rec.id);
+      if (called === null && !lostNow && rec.follow && rec.follow.fight && rec.follow.fight.state === 'clear') called = f;
+      if (lostNow) { hands([]); return { saved: false, s: f / FPS, called: called }; }
+      if (att.firedOnByYou !== undefined && att.firedOnByYou !== null) { hands([]); return { saved: true, s: f / FPS, called: called }; }
+    }
+    hands([]);
+    return { saved: null, s: null, called: called };
+  }
+  /* WF_TRACE=1 prints each run as it ends, to stderr: the mode is slow
+   * and silent otherwise. */
+  function trace(m) { if (process.env.WF_TRACE) console.error('      ' + m); }
+  function median(x) { if (!x.length) return null; x = x.slice().sort(function (p, q2) { return p - q2; }); return x[Math.floor(x.length / 2)]; }
+  function sec(x) { return x === null ? '   -' : x.toFixed(1); }
+  console.log('(breakoff) a ship on your wing breaks off at ' + Math.round(PART * 100) + ' % hull from an attacker ' + FROM_KM + ' km from her that she hit last');
+  console.log('    your ' + s.hullId + ' with ' + JSON.stringify(s.fit.hardpoint0) + ', coasting 5 AU out, ' + FPS + ' frames a second; ' + SEEDS + ' seeded bearings; she carries no shield');
+  console.log('    idle = you do nothing.  act = you turn on the attacker and hit it once she has called that she stands clear.');
+  console.log('    alive = out of the gun\'s reach alive (idle), or alive at your hit (act).  s = median seconds to that; lost s = median seconds to her loss.\n');
+  console.log('    ' + pad('attacker', 15) + pad('its gun', 15) + lpad('dmg', 4) + lpad('reach', 7) + '  ' + pad('hull', 7) + lpad('hull pts', 9) +
+              lpad('idle alive', 12) + lpad('s', 7) + lpad('lost s', 8) + lpad('act alive', 11) + lpad('s', 7) + lpad('lost s', 8) + lpad('unshot s', 10));
+  var worstAct = [];
+  ATTACKERS.forEach(function (a) {
+    ['talon', 'mule'].forEach(function (hullId) {
+      var idle = batch(a, hullId, true);
+      trace(a.label + ' ' + hullId + ' idle: ' + idle.out.length + ' out, ' + idle.lost.length + ' lost');
+      var calm = batch(a, hullId, false);
+      trace(a.label + ' ' + hullId + ' unshot: ' + calm.out.length + ' out');
+      var saved = [], gone = [], odd = 0;
+      for (var k = 0; k < SEEDS; k++) {
+        var r2 = act(a, hullId, cases[k]);
+        trace(a.label + ' ' + hullId + ' act ' + k + ': ' + JSON.stringify(r2));
+        if (r2.saved === true) saved.push(r2.s); else if (r2.saved === false) gone.push(r2.s); else odd++;
+      }
+      if (saved.length < SEEDS / 2) worstAct.push(a.label + ' (' + gunName(idle.gun) + ') against a ' + hullId + ': ' + saved.length + ' of ' + SEEDS);
+      var pts = Math.round(Combat.HULLS[hullId].hullMax * PART);
+      console.log('    ' + pad(a.label, 15) + pad(gunName(idle.gun), 15) + lpad(idle.gun.dmg, 4) + lpad(idle.gun.range + ' km', 7) + '  ' + pad(hullId, 7) + lpad(pts, 9) +
+                  lpad(idle.out.length + ' of ' + SEEDS, 12) + lpad(sec(median(idle.out)), 7) + lpad(sec(median(idle.lost)), 8) +
+                  lpad(saved.length + ' of ' + SEEDS, 11) + lpad(sec(median(saved)), 7) + lpad(sec(median(gone)), 8) + lpad(sec(median(calm.out)), 10) +
+                  (odd ? '   (' + odd + ' unfinished in ' + LIMIT_S + ' s)' : ''));
+    });
+  });
+  console.log(worstAct.length ? '\n    WITH A PLAYER WHO ACTS, FEWER THAN HALF SURVIVE: ' + worstAct.join('; ')
+                              : '\n    with a player who acts, at least half survive every gun');
+}
+
 if (which === 'arms') arms();
 else if (which === 'clear') clear();
 else if (which === 'pod') pod();
 else if (which === 'lineup') lineup();
-else { console.log('unknown mode "' + which + '": arms, clear, pod, lineup'); process.exit(1); }
+else if (which === 'breakoff') breakoff();
+else { console.log('unknown mode "' + which + '": arms, clear, pod, lineup, breakoff'); process.exit(1); }
 process.exit(0);

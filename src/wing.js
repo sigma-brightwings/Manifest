@@ -330,6 +330,10 @@
    * or ranges ships sees her with no change of its own. `follower: true`
    * is what the few places that must treat her differently read: Sim
    * steers her to her slot and nothing else; your weapons pass her by.
+   * (In stage 1 every weapon passed her by. Since 2026-12-28 another
+   * ship's fire reaches her, she breaks off under 40 % of her hull, and
+   * at no hull she is lost: wingfight.js onHit and lost. Your own fire
+   * still does nothing to her.)
    *
    * She exists only while she is flying. Berthed or in orbit she is her
    * record and nothing is stepped for her; `rec.follow.live` says she was
@@ -623,6 +627,28 @@
       if (rec.order || rec.work || rec.trade) continue;
       var place = idx++;
       var spec = specOf(sys, rec);
+      /* A SHIP MARKED DEAD IS NEVER FLOWN, AND NEVER LIFTED AGAIN
+       * (2026-12-28). The loss itself is wingfight.js lost, which takes
+       * her record out of the fleet before anything else can run, so a
+       * ship lost that way never reaches this line: `followers` reads the
+       * fleet, and there is no record left to lift. This is the second
+       * lock, for a spec marked dead by some path that is not `lost`
+       * (nothing does it today). Dropping her alone would not hold: her
+       * record still says she is on your wing (`follow.live`), and the
+       * branch below that lifts a loaded save would put her back beside
+       * you next frame. So the loss is finished properly, with whatever
+       * `lost` says added to the lines this returns; without that module
+       * she is taken out of the sky and off the order, and her record
+       * stays where it last was. Either way her place in the formation
+       * is given up this frame. */
+      if (spec && spec.dead) {
+        var WFd = global.WingFight;
+        if (WFd && WFd.lost) {
+          WFd.lost(sys, G, spec, spec.killedBy || null, t, { say: function (m) { lines.push(m); } });
+        } else { drop(sys, spec); delete rec.follow; }
+        idx--;
+        continue;
+      }
       /* Put to sleep under us (Sim.sleepAll): she is not in the sky. */
       if (spec && !spec.live) { drop(sys, spec); spec = null; }
       if (spec) {
@@ -787,6 +813,13 @@
     var S = global.Sim, V = global.V, list = followersHere(G);
     for (var i = 0; i < list.length; i++) {
       var rec = list[i], spec = specOf(sys, rec);
+      /* Never a ship that is gone (2026-12-28). wingfight.js lost has
+       * taken her record out of the fleet before this could be asked, so
+       * `dead` here is the second lock, for a spec marked dead by some
+       * other path: your pod is not handed to a hull that no longer
+       * exists. Such a ship is passed over, not treated as one waiting
+       * in orbit. */
+      if (spec && spec.dead) continue;
       if (spec && spec.live) return { rec: rec, flying: true, pos: V.clone(spec.live.pos), vel: V.clone(spec.live.vel) };
       if (!rec.orbit || !G.ship) continue;
       var ps = parkedState(rec, sys, t, G.ship.pos);

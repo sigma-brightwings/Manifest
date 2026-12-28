@@ -11,7 +11,9 @@
  * runs twice in processes of their own.
  *
  * Every staged ship is held where the section wants it each frame, and
- * your hull is mended each frame: this is not a test of dying.
+ * your hull is mended each frame: this is not a test of dying. Hers is
+ * mended too (wingfight-scenario.js frames), except in section 4, which
+ * is about her being hit.
  *
  *     node test/wingfightplay.test.js
  */
@@ -143,12 +145,83 @@ check('and said once', (G.msgLog || []).filter(function (l) { return /destroyed/
 check('a ship that fought never left her slot, so nothing says she rejoins', !T.said(/rejoins/) && Wing.outOfPlaceKm(G, sp) < 0.2);
 fresh();
 
-/* ---- 4. you dock in the middle of it (Review Focus 6) -------------------------
+/* ---- 4. the ship she hits shoots back ------------------------------------------
+ *
+ * Until the stage's last task nothing could hurt her. Now an attacker
+ * answers whichever of you hit it last (wingfight.js aimAt), so by
+ * fighting she draws its fire, and under 40 % of her hull she breaks off.
+ * The attacker is a naval hunter with the mass driver, which you fire on
+ * first: it is the law, and she holds fire on the law until you have.
+ * Nobody mends her here (`herMortal`). */
+console.log('\n4. the ship she hits shoots back');
+var QUIET = { say: function () {}, sound: function () {} };
+var DRV = Combat.NPC_DRIVER, MINE = { herMortal: true };
+function held(km) { return { hold: [hunter, km], herMortal: true }; }
+var hunter = attacker('p-hun', 'navy', lawFaction, 'Black Wake', 6);
+hunter.hunter = true; hunter.onSight = true; hunter.hullMax = hunter.hullHp = 1e9;
+Combat.damageNpc(G.sys, G, hunter, 1, G.t, QUIET);
+hunter.distressAt = null; G.wanted = {}; G.pendingReport = null;
+check('(it fires the mass driver, and your shot was the last to hit it)', Combat.carriesDriver(hunter) && hunter.lastHitBy === null);
+check('an attacker she has not hit yet aims at you', WF.aimAt(G.sys, G, hunter, DRV, G.t) === null);
+var full = sp.hullHp + sp.shieldHp, drawn = false;
+check('(she is whole)', sp.hullHp === sp.hullMax, sp.hullHp);
+/* until the hunter has been hit by her, and has hit her back */
+for (var hb = 0; hb < 600 && sp.hullHp + sp.shieldHp >= full; hb++) {
+  frames(1, 50, held(6));
+  if (sp.hullHp + sp.shieldHp < full) drawn = (G.beams || []).some(function (b) { return b.src === hunter.live && b.target === sp.live; });
+}
+check('(she fought it, and hit it)', hunter.lastHitBy === sp);
+check('the ship she hits shoots back at her', sp.hullHp + sp.shieldHp < full && !sp.dead, sp.hullHp);
+check('with its own gun', full - sp.hullHp - sp.shieldHp === DRV.dmg, full - sp.hullHp - sp.shieldHp);
+check('and the shot is drawn, from it to her', drawn);
+check('her record has the hit', kes.hullHp === sp.hullHp && kes.shieldHp === sp.shieldHp);
+check('hit, she is still a ship in formation and still fighting', sp.mode === 'formation' && !sp.target && !sp.disabled &&
+      kes.follow.fight && kes.follow.fight.state === 'fighting');
+/* her hull set to 39 %, one frame */
+sp.hullHp = sp.hullMax * 0.39; kes.hullHp = sp.hullHp;
+T.forget(); frames(1, 50, held(6));
+check('under 40 % she breaks off and stands clear, and says so', !sp.dead && kes.follow.fight && kes.follow.fight.state === 'clear' &&
+      T.said(/Kestrel stands clear: hull at 39 %/), kes.follow && kes.follow.fight && kes.follow.fight.why);
+check('broken off and still in its reach, she is still its target', sp.dead || WF.aimAt(G.sys, G, hunter, DRV, G.t) === sp);
+/* you hit the hunter: its fire comes back to you */
+Combat.damageNpc(G.sys, G, hunter, 1, G.t, QUIET);
+hunter.distressAt = null; G.wanted = {}; G.pendingReport = null;
+var shotsThen = kes.shots, hpThen = sp.hullHp;
+check('and stops firing', (seconds(5, held(6)), kes.shots === shotsThen), kes.shots - shotsThen);
+seconds(60, held(6));
+check('standing clear she is not shot at once you have hit the hunter', !sp.dead && sp.hullHp === hpThen, sp.hullHp + ' was ' + hpThen);
+check('and its guns are on you', WF.aimAt(G.sys, G, hunter, DRV, G.t) === null && Combat.shootsAtYou(hunter));
+check('she has opened to the stand-clear distance, outside its gun', !sp.dead && !!sp.live &&
+      Math.abs(V.dist(sp.live.pos, hunter.live.pos) - WF.STAND_CLEAR_KM) < 1 && WF.STAND_CLEAR_KM > DRV.range, sp.live && V.dist(sp.live.pos, hunter.live.pos));
+/* Mended in the middle of it, she does not go back in against that ship. */
+sp.hullHp = sp.hullMax; kes.hullHp = sp.hullMax;
+seconds(2, held(6));
+check('mended, she stays clear of the ship that drove her off', kes.follow.fight && kes.follow.fight.state === 'clear' && kes.shots === shotsThen);
+hunter.dead = true; fresh(); T.forget();
+seconds(90);
+check('the hunter gone, she rejoins', Wing.outOfPlaceKm(G, sp) < 0.2 && !kes.follow.fight && T.said(/Kestrel rejoins/), Wing.outOfPlaceKm(G, sp));
+/* Seeded: in two fresh processes, as the guns are below, and for the
+ * same reason. Left alone for 30 s she is hit until she is lost, and
+ * what is left then is a pod and no ship. */
+var hurt = function () {
+  return require('child_process').execFileSync(process.execPath,
+    [require('path').join(__dirname, 'wingfight-scenario.js'), 'hurt'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+};
+var hurtA = hurt(), hurtB = hurt(), hurtP = null;
+try { hurtP = JSON.parse(hurtA); } catch (e2) { hurtP = null; }
+check('seeded: the same fight twice hurts her the same', hurtA === hurtB && !!hurtP && hurtP.hits.length > 0, hurtA.slice(0, 300));
+check('flown with nobody helping her: lost, she is no ship in the fleet or the sky, and one pod',
+      !!hurtP && hurtP.lost !== null && !!hurtP.atLoss && !hurtP.atLoss.inFleet && !hurtP.atLoss.inSky && hurtP.atLoss.pods === 1 &&
+      hurtP.atLoss.back === undefined, hurtP && ('lost at frame ' + hurtP.lost + ' of 600'));
+check('and her people are either still in that pod or on the roll, never neither', !!hurtP && (hurtP.podAfter === 1) !== (hurtP.roll > 0),
+      hurtP && (hurtP.podAfter + ' pod, ' + hurtP.roll + ' on the roll'));
+
+/* ---- 5. you dock in the middle of it (Review Focus 6) -------------------------
  *
  * You are docked as the game docks you (Sim.dockShip): a ship marked
  * docked by hand has no berth under her and throws in
  * Sim.updateDockedShip. She is 5 AU off and does not berth. */
-console.log('\n4. you dock in the middle of it');
+console.log('\n5. you dock in the middle of it');
 var last = attacker('p-last', 'pirate', 'outlaw', 'Scrag', 6);
 last.hullMax = last.hullHp = 1e9;
 seconds(3, { hold: [last, 6] });
@@ -165,11 +238,11 @@ check('you are docked: she does not go on shooting a ship that cannot answer',
       !!G.ship.docked && kes.shots === shotsDock && !(kes.follow && kes.follow.fight), kes.shots - shotsDock);
 last.dead = true; fresh();
 
-/* ---- 5. the same fight twice ---------------------------------------------------
+/* ---- 6. the same fight twice ---------------------------------------------------
  *
  * In two fresh processes, not in this one: her labels carry rec.shots and
  * the clock, which a second run here would start from somewhere else. */
-console.log('\n5. the same fight lands the same shots');
+console.log('\n6. the same fight lands the same shots');
 var run = function () {
   return require('child_process').execFileSync(process.execPath,
     [require('path').join(__dirname, 'wingfight-scenario.js'), 'guns'], { encoding: 'utf8', maxBuffer: 1 << 26 });

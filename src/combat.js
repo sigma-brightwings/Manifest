@@ -3361,7 +3361,16 @@
    * no caller but the player's own guns. `answerDistress` below is written
    * and tested against a victim/attacker pair that nothing currently
    * produces; it lights up the day Phase 9 lands, and it is deliberately
-   * not pretending to work before then. */
+   * not pretending to work before then.
+   *
+   * (That paragraph is history, kept for what it says about why
+   * `answerDistress` was written first. It stopped being true on
+   * 2026-10-31, when NPC aggression gave `damageNpc` a `by` and ships
+   * began to fire on each other (damageNpcBy, aggression.js), and again on
+   * 2026-12-28, Follow me stage 2: a ship on your wing fires on the ship
+   * attacking you, that ship fires back at her, and a ship that came to
+   * kill you can fire on the pod of a ship of yours it destroyed
+   * (wingfight.js, shippod.js).) */
 
   /* Two lifetimes, because the two kinds of call are different objects.
    *
@@ -5288,8 +5297,27 @@
      * patrols too, with your people in it. A shot with no `by` is yours
      * and passes it by; one from another ship reaches damageNpcBy, which
      * hands it to the pod's own answer. A follower is still shielded from
-     * every shot, as above, until the task that lets her be hit. */
-    if (spec && (spec.follower || (spec.pod && !by))) return 0;
+     * every shot, as above, until the task that lets her be hit.
+     *
+     * ANOTHER SHIP'S FIRE NOW REACHES HER (2026-12-28, the last task of
+     * Follow me stage 2). The heading above was true of stage 1 and is
+     * kept for what it explains: every reason it gives for shielding her
+     * from another ship's shot has since been answered. Somebody does aim
+     * at her now (wingfight.js aimAt: the attacker she hit last); a hit on
+     * her runs none of an NPC's answers (damageNpcBy hands it to
+     * WingFight.onHit and returns); and at no hull she is not killNpc's,
+     * she is lost (WingFight.lost: no record, a pod, no wreck and no
+     * loot). So the guard came off last, when everything a hit can lead
+     * to existed, and it is one line for a follower and a pod alike.
+     *
+     * YOUR OWN FIRE IS STILL EXCLUDED, for both. The owner's concern
+     * (2026-12-23) is a ship lost by accident, and a stray shot of yours
+     * in a fight she is in beside you is the likeliest accident there is.
+     *
+     * A build with no wingfight.js has nothing to take her hit, so there
+     * she is as stage 1 left her and nothing reaches her at all. */
+    if (spec && (spec.follower || spec.pod) && !by) return 0;
+    if (spec && spec.follower && !(global.WingFight && global.WingFight.onHit)) return 0;
     if (by) return damageNpcBy(sys, G, spec, dmg, t, hooks, delivery, from, by);
     npcHull(spec);
     npcShield(spec);
@@ -5409,6 +5437,29 @@
      * runs a ship's answers on a pod. */
     if (spec.pod) {
       if (global.ShipPod && global.ShipPod.onHit) global.ShipPod.onHit(sys, G, spec, by, t, hooks);
+      return;
+    }
+    /* NOR IS A SHIP ON YOUR WING (2026-12-28, wingfight.js onHit). The
+     * hit is taken and marked as any hit is (above): shield, hull, when,
+     * by whom, and where on her plating. Then it is hers, and this return
+     * is the explicit handling of every path below, each of which would
+     * be wrong for her:
+     *   - addNpcHeat: she cannot cook, and a hull cooked by another ship
+     *     is marked dead with no kill and no loss at all (npcThermal);
+     *   - Aggression.onNpcHit: its trader branch would have a Wren on
+     *     your wing call for help, weigh surrender or dump cargo, and its
+     *     last line would set an armed one to chase whoever fired. She
+     *     never starts a fight and never leaves the formation;
+     *   - the skirmish clamp: she is in nobody's border clash;
+     *   - driveHit and disableNpc: Wing.sync never clears `disabled`, so
+     *     she would coast for good;
+     *   - beatenSurrender: she does not strike to anybody;
+     *   - killNpc: a wreck and loot of a ship that is a record in your
+     *     fleet. At no hull she is lost instead (WingFight.lost).
+     * damageNpc does not send a follower here unless WingFight is there
+     * to take the hit. */
+    if (spec.follower) {
+      global.WingFight.onHit(sys, G, spec, by, t, hooks);
       return;
     }
     var share = THERMAL_SHARE[(delivery && delivery.variety) || ''];
@@ -9947,7 +9998,9 @@
        * ship hostile to you fired only at you. WingFight.aimAt says what
        * this shot is at instead, when there is such a thing and it is
        * inside this gun's reach: in this stage's first cut, the pod of a
-       * lost ship of yours that this ship has turned on (shippod.js). It
+       * lost ship of yours that this ship has turned on (shippod.js);
+       * since the stage's last task, first the ship on your wing that hit
+       * this ship last, and then the pod. It
        * is asked here, straight after the gun is chosen and before the
        * police missile and the range test below, both of which are about
        * you. With nothing else to aim at the answer is null and

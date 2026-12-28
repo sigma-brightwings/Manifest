@@ -12,6 +12,7 @@
  * RUN, it plays one named fight and prints one line of JSON:
  *
  *     node test/wingfight-scenario.js guns
+ *     node test/wingfight-scenario.js hurt
  *
  * The play test runs it twice, each in a process of its own, and compares
  * the two lines. That is the only honest way to ask "does the same fight
@@ -34,7 +35,16 @@ function boot() {
    * velocity. Your hull is mended every frame unless `opt.mortal`: a
    * fight left running would otherwise kill the test's player, and
    * Wing.rescuer would then board Kestrel and her record would be gone.
-   * Every shot the watched ship fires is noted as it is seen. */
+   * Every shot the watched ship fires is noted as it is seen.
+   *
+   * HER HULL IS MENDED EVERY FRAME TOO, unless `opt.herMortal`
+   * (2026-12-28). When this helper was written nothing could hurt her.
+   * Since the stage's last task the ship she hits shoots back, and a
+   * pirate with a hull that outlasts the count would wear her under the
+   * line she breaks off at in the middle of a section that is counting
+   * her shots. The sections about her guns are not tests of her being
+   * hurt, as none of this is a test of your dying; the ones that are
+   * ask for `herMortal`. */
   function frames(n, dt, opt) {
     if (dt && typeof dt === 'object') { opt = dt; dt = undefined; }
     var held = !opt || !opt.hold ? [] : Array.isArray(opt.hold[0]) ? opt.hold : [opt.hold];
@@ -47,6 +57,10 @@ function boot() {
       H.frame(dt || 16);
       seen.frame++;
       if (!(opt && opt.mortal)) G.ship.hullHp = G.ship.hullMax;
+      if (watch && !(opt && opt.herMortal)) {
+        var ws = Wing.specOf(G.sys, watch);
+        if (ws && ws.live && !ws.dead) { ws.hullHp = ws.hullMax; ws.shieldHp = ws.shieldMax; watch.hullHp = ws.hullHp; watch.shieldHp = ws.shieldHp; }
+      }
       if (watch && (watch.shots || 0) > before && WF && WF.lastShot) {
         var ls = WF.lastShot;
         seen.keys[ls.key] = true;
@@ -148,9 +162,49 @@ function guns() {
   return { shots: B.seen.shots, fired: B.kes.shots || 0, hull: 1e9 - pir.hullHp };
 }
 
+/* `hurt`: Kestrel fighting a naval hunter you have fired on (so she has
+ * her leave: it is the law), held 6 km ahead, named by hand as the ship
+ * that last hit you, for 30 s with nobody mending her. She hits it, so
+ * it answers her (wingfight.js aimAt), and every draw of that is seeded.
+ * It prints one entry each time her hull or shield falls, and whether she
+ * was lost in those 30 s, what was left in the frame she was lost, and
+ * what had become of her pod by the end. Your own hull is
+ * topped up each frame, so the unseeded roll of a shot at you changes
+ * nothing it prints. */
+function hurt() {
+  var B = boot(), G = B.G, sp = B.spec();
+  var law = G.sys.faction && G.sys.faction !== 'outlaw' ? G.sys.faction : 'mirven';
+  var hun = B.ship('s-hun', 'navy', law, 'Black Wake', 6);
+  hun.hunter = true; hun.hostileToPlayer = true; hun.onSight = true; hun.mode = 'attack';
+  hun.hullMax = hun.hullHp = 1e9;
+  hun.firedOnByYou = G.t;
+  G.hitBy = { id: hun.id, star: G.here.id, t: G.t };
+  var hits = [], id = B.kes.id, was = sp.hullHp + sp.shieldHp, lostAt = null, atLoss = null;
+  function pods() { return (G.pods || []).filter(function (q) { return q.id === 'pod|' + id; }).length; }
+  function inFleet() { return (G.fleet || []).some(function (r) { return r.id === id; }); }
+  function inSky() { return (G.sys.patrols || []).some(function (o) { return o.follower && o.fleetId === id; }); }
+  for (var f = 1; f <= 600; f++) {
+    B.frames(1, 50, { hold: [hun, 6], herMortal: true });
+    if (sp.dead) {
+      /* The frame she was lost in: what was left then. Her pod may not
+       * see out the 30 s (the hunter may turn on it; that is the pod's
+       * own draw, shippod.js), so what became of it is printed apart. */
+      if (lostAt === null) { lostAt = f; hits.push([f, 0, 0]); atLoss = { inFleet: inFleet(), inSky: inSky(), pods: pods() }; }
+      if (inFleet() || inSky()) atLoss.back = f;
+      continue;
+    }
+    var nowHp = sp.hullHp + sp.shieldHp;
+    if (nowHp < was) hits.push([f, sp.hullHp, sp.shieldHp]);
+    was = nowHp;
+  }
+  return { hits: hits, lost: lostAt, fired: B.kes.shots || 0, atLoss: atLoss,
+           podAfter: pods(), roll: (G.lost || []).length };
+}
+
 if (require.main === module) {
   var what = process.argv[2], out = null;
   if (what === 'guns') out = guns();
+  else if (what === 'hurt') out = hurt();
   else { console.error('wingfight-scenario: unknown scenario ' + what); process.exit(2); }
   console.log(JSON.stringify(out));
   process.exit(0);

@@ -526,19 +526,90 @@
   /* ---- a stranger's shot at something that is not you (2026-12-28) ---------
    *
    * Until this stage a ship hostile to you fired only at you (combat.js
-   * updateNpcFire). Now its shot can be at something else of yours. This
-   * task: the pod of a lost ship, when this ship is the pod's hunter and
-   * the pod's hour has come (shippod.js huntedBy). A later task puts a
-   * ship on your wing ahead of the pod.
+   * updateNpcFire). Now its shot can be at something else of yours. As
+   * first built (the task before the last) that was only the pod of a
+   * lost ship, when this ship is the pod's hunter and the pod's hour has
+   * come (shippod.js huntedBy). The last task of the stage put a ship on
+   * your wing ahead of the pod, which is the order below.
    *
-   * aimAt answers what this ship's next shot is at, if not you, and ONLY
-   * WHEN THAT THING IS INSIDE THE GUN'S REACH. Out of reach the answer is
-   * null and the shot goes at you as it always has: a hunter must never
-   * stop shooting at everybody because the thing it would rather shoot
-   * is too far away. */
+   * aimAt answers what this ship's next shot is at, if not you:
+   *
+   *   1. THE SHIP OF YOURS THAT HIT IT LAST (`lastHitBy`, written by
+   *      combat.js damageNpcBy), while she is alive, in the sky and inside
+   *      this gun's reach of it;
+   *   2. the pod it hunts, inside this gun's reach;
+   *   3. null: the shot is at you, as it always was.
+   *
+   * AN ATTACKER ANSWERS WHICHEVER OF YOU HIT IT LAST. That is the whole of
+   * the targeting rule, and it needs no number and no draw. A ship of
+   * yours draws fire by fighting, and you draw it back by hitting the
+   * attacker: your own hit clears `lastHitBy` (combat.js damageNpc). A
+   * follower who has not hit it is never aimed at, so one that holds
+   * fire, carries no weapon or carries passengers is left alone. This is
+   * narrower than "other ships can target her as they target any ship":
+   * the game has no rule by which a ship hostile to you picks anybody but
+   * you, so none was invented for her.
+   *
+   * THE REACH TEST IS WHAT KEEPS AN ATTACKER SHOOTING. Once she has
+   * broken off to the stand-clear distance its `lastHitBy` is still her.
+   * Without the test it would fire at nobody, you included, until you hit
+   * it: a hunter must never stop shooting at everybody because the thing
+   * it would rather shoot is too far away. Out of reach the answer is
+   * null and the shot goes at you.
+   *
+   * A SHIP THAT HAS BROKEN OFF IS STILL A TARGET WHILE SHE IS IN REACH.
+   * Standing clear protects her by distance and not by rule: until she
+   * has opened past the gun, the way to save her is to hit the ship that
+   * is shooting at her. (The other reading, that a ship standing clear is
+   * never aimed at, would leave very little able to destroy her; which of
+   * the two is right is the owner's to judge.)
+   *
+   * WHAT THAT IS WORTH, MEASURED (tools/measure-wingfight.js breakoff,
+   * 2026-12-28). It chooses no number; it is the figure the judgement
+   * needs. A stock Talon and a stock Mule (no shield fitted) on your wing
+   * 2 km astern, breaking off at 39 % of her hull from an attacker 6 km
+   * from her that she hit last, 5 AU out, 20 frames a second, 40 seeded
+   * bearings a row. "idle": you do nothing, and she is alive when she
+   * passes out of the gun's reach. "act": you turn on the attacker as
+   * soon as she calls that she stands clear and hit it once with a
+   * photon pulse laser, flown through the keys, and she is alive at your
+   * hit. Seconds are medians: to that moment, or to her loss. "unshot" is
+   * how long she needs to pass out of that reach with nothing firing.
+   *
+   *   attacker       its gun     dmg reach  hull   pts  idle alive    s  lost s  act alive    s  lost s  unshot s
+   *   armed trader   TRADER_GUN    2   8 km talon   39   40 of 40  11.9      -   40 of 40  5.5      -      11.9
+   *   armed trader   TRADER_GUN    2   8 km mule    62   40 of 40  10.4      -   40 of 40  5.4      -      10.4
+   *   pirate         NPC_GUN       5  12 km talon   39   27 of 40  20.6   14.8   40 of 40  5.6      -      20.6
+   *   pirate         NPC_GUN       5  12 km mule    62   40 of 40  18.0      -   40 of 40  5.6      -      18.0
+   *   police cutter  POLICE_GUN    9  16 km talon   39    0 of 40     -    5.3   25 of 40  5.0    5.2      26.8
+   *   police cutter  POLICE_GUN    9  16 km mule    62    0 of 40     -   10.7   38 of 40  5.5    6.0      23.4
+   *   enforcer       NPC_DRIVER   26  20 km talon   39    0 of 40     -    3.1    9 of 40  4.4    3.0      33.9
+   *   enforcer       NPC_DRIVER   26  20 km mule    62    1 of 40  29.6    5.0   21 of 40  5.0    4.4      29.6
+   *   naval hunter   NPC_DRIVER   26  20 km talon   39    0 of 40     -    3.1   11 of 40  4.7    3.0      33.9
+   *   naval hunter   NPC_DRIVER   26  20 km mule    62    1 of 40  29.6    6.3   20 of 40  4.8    4.5      29.6
+   *
+   * So breaking off saves her from a merchantman's gun and mostly from a
+   * pirate's, and from the law's guns only if you act, and against the
+   * mass driver not even then for a small hull: it does 26 a hit every
+   * 1.8 s, a Talon at the line has 39 points, and you need about five
+   * seconds to bring your nose round. WITH A PLAYER WHO ACTS AT ONCE,
+   * FEWER THAN HALF SURVIVE THE MASS DRIVER IN A TALON (9 and 11 of 40),
+   * and half in a Mule. That is put first among the things for the owner.
+   *
+   * She comes before the pod, and there is no case where both apply for
+   * long: her hit on the hunter after the loss ends the hunt (shippod.js
+   * keepHunt), as a hit of yours does.
+   *
+   * This is the fire of a ship that is HOSTILE TO YOU. A ship that is not
+   * (the merchantman she hit, who turned on her) reaches her by the route
+   * it reaches any ship, aggression.js fire, and with the guard off
+   * those shots land too. */
   function aimAt(sys, G, sp, gun, t) {
     var P = global.ShipPod, V = global.V;
-    if (!sp || !sp.live || !gun || !P || !P.huntedBy) return null;
+    if (!sp || !sp.live || !gun || !V) return null;
+    var w = sp.lastHitBy;
+    if (w && w.follower && w.live && !w.dead && V.dist(sp.live.pos, w.live.pos) <= gun.range) return w;
+    if (!P || !P.huntedBy) return null;
     var pod = P.huntedBy(sys, G, sp, t);
     if (pod && pod.live && V.dist(sp.live.pos, pod.live.pos) <= gun.range) return pod;
     return null;
@@ -560,8 +631,10 @@
    * (massdriver.js), and ship-to-ship slugs are not built.
    *
    * The hit is Combat.damageNpc with the shooter as `by`, which for a pod
-   * is the pod's own answer (shippod.js onHit). `lastPodShot` is for the
-   * tests and nothing in the game reads it. */
+   * is the pod's own answer (shippod.js onHit) and for a ship of yours is
+   * hers (onHit, below). `lastPodShot` is for the tests and nothing in the
+   * game reads it; it kept its name when a ship on your wing became a
+   * thing this shot can be at, and `at` says which. */
   function shotAt(sys, G, sp, target, gun, t, hooks) {
     var C = global.Combat, V = global.V;
     if (!C || !sp || !sp.live || !target || !target.live || !gun) return false;
@@ -586,8 +659,99 @@
     return true;
   }
 
+  /* ---- she is hit, and she is lost (2026-12-28) -----------------------------
+   *
+   * Stage 1 let nothing hurt a ship on your wing. The guard came off last
+   * (combat.js damageNpc), when everything a hit can lead to existed:
+   * the break-off line, the pod, the roll.
+   *
+   * HIT BY A SHIP THAT IS NOT YOU. combat.js damageNpcBy has already
+   * taken the points off her live ship, shield first, and marked who and
+   * when and where on the hull, as for any ship; your own weapons still
+   * do nothing to her at all. What is left is hers: the points go home to
+   * her record in the same call, so a save made this instant has them,
+   * and at no hull she is lost.
+   *
+   * SHE RUNS NONE OF A SHIP'S ANSWERS (damageNpcBy returns straight after
+   * this). She cannot be disabled, strike or overheat: she has a hull, a
+   * shield and a line she breaks off at. The breaking off is not done
+   * here. It is `assess`'s on the next frame, which reads her hull
+   * whatever took it there. */
+  function jot(G, kind, text, opts) {
+    var J = global.Journal;
+    if (J && G) J.add(G, kind, text, opts);
+  }
+  function onHit(sys, G, spec, by, t, hooks) {
+    if (!spec || spec.dead) return;
+    var rec = recOf(G, spec);
+    if (rec) { rec.hullHp = spec.hullHp; rec.shieldHp = spec.shieldHp; }
+    if (!(spec.hullHp > 0)) lost(sys, G, spec, by, t, hooks);
+  }
+
+  /* LOST. THE ORDER IS THE POINT. combat.js killNpc is not called: it
+   * would leave a wreck and loot of a ship that was a record in your
+   * fleet, and null her live state while wing.js still held a record
+   * saying she was on your wing, which Wing.sync would lift again beside
+   * you on the next frame, and a save made in between would bring back.
+   * So:
+   *
+   *   1. she is marked dead, and by whom;
+   *   2. her order is taken off and her record out of the fleet, BEFORE
+   *      anything else can run: from here there is no record to lift, in
+   *      this frame, the next, or a save;
+   *   3. her people go into the pod (shippod.js cast), cast where she was
+   *      and moving as she was. Passage contracts ride in it; freight she
+   *      carried passes to you as a debt, by the rule for your own lost
+   *      hull (the cast does both);
+   *   4. an explosion, and wreckage with nothing to salvage on it: her
+   *      cargo, her fit and whatever was in her craft bay are gone, and no
+   *      canister is spilled;
+   *   5. she is out of the sky;
+   *   6. it is said, and written once in the log as a `crew` line. It is
+   *      nobody's `kill` in your journal: that word is for ships you and
+   *      yours destroy;
+   *   7. the formation's keep-off, if it was raised for her hull, is left
+   *      where it is. It is the player's setting; the least safe distance
+   *      is asked afresh each frame of whoever is still flying.
+   *
+   * `by` is the ship that fired, or null when nothing can be named. With
+   * no shippod.js loaded there is no pod and steps 1, 2 and 4 to 6 still
+   * happen. A spec whose record has already gone is only taken out of the
+   * sky. It returns the line it said. */
+  function lost(sys, G, spec, by, t, hooks) {
+    var V = global.V, F = global.Fleet, C = global.Combat, P = global.ShipPod;
+    if (!spec) return null;
+    var rec = recOf(G, spec);
+    spec.dead = true; spec.killedBy = by || null;
+    var L = spec.live, me = G && G.ship;
+    var at = L && L.pos ? { pos: V.clone(L.pos), vel: V.clone(L.vel || (me && me.vel) || V.zero()) }
+           : me && me.pos ? { pos: V.clone(me.pos), vel: V.clone(me.vel || V.zero()) } : null;
+    if (rec) {
+      delete rec.follow;
+      if (F && F.remove) F.remove(G, rec.id);
+      if (P && P.cast && at) P.cast(G, sys, rec, at, by || null, t, hooks);
+    }
+    if (at && L) {
+      (G.explosions = G.explosions || []).push({
+        pos: V.clone(at.pos), at: (typeof performance !== 'undefined' ? performance.now() : 0),
+        size: (spec.size || 0.06) * 30, vel: V.clone(at.vel), t: t
+      });
+      if (global.Sim && global.Sim.spawnDebris) global.Sim.spawnDebris(sys, spec.id || spec.name || 'wreck', at.pos, at.vel, spec.size, t, []);
+    }
+    var ps = (sys && sys.patrols) || [], i = ps.indexOf(spec);
+    if (i >= 0) ps.splice(i, 1);
+    spec.live = null;
+    if (sys) sys._ships = null;
+    if (!rec) return null;
+    var line = rec.name + ' is lost' + (by ? ', destroyed by ' + (C && C.theName ? C.theName(by) : 'the ' + (by.name || 'ship')) : '');
+    if (hooks && hooks.say) hooks.say(line, 9);
+    if (hooks && hooks.sound) hooks.sound('explosion');
+    jot(G, 'crew', line, { t: t });
+    return line;
+  }
+
   var WingFight = {
-    aimAt: aimAt, shotAt: shotAt, lastPodShot: null,
+    aimAt: aimAt, shotAt: shotAt, lastPodShot: null, onHit: onHit, lost: lost,
     weapons: weapons, matchUp: matchUp, outGunned: outGunned, recOf: recOf,
     engages: engages, mayFire: mayFire,
     assess: assess, step: step, clearOff: clearOff, STAND_CLEAR_KM: STAND_CLEAR_KM,

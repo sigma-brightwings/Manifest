@@ -276,7 +276,14 @@ check('and none of it is a crime', Combat.bountyTotal(G) === wanted0, Combat.bou
 s.missiles = 0;
 seconds(30);
 
-console.log('\n5. other ships leave her alone');
+/* Stage 1 called this section "other ships leave her alone", and its
+ * last three checks pinned that another ship's stray hit did nothing to
+ * her. Stage 2 (2026-12-28) lets another ship's fire reach her, so the
+ * section is retitled and those three are rewritten below. The first
+ * three stand as they were: a pirate she has not hit still does not take
+ * her for a target, because an attacker aims at her only once she has hit
+ * it (wingfight.js aimAt). */
+console.log('\n5. other ships and her');
 var pir = { id: 'test-pirate', kind: 'pirate', faction: 'outlaw', cls: 'pirate', name: 'Test Pirate', className: 'Pirate',
             color: '#f55', size: 0.05, accel: 0.03, mode: 'intercept', modeSince: 0, rail: { type: 'lifted' },
             live: { pos: V.addScaled(s.pos, s.right, 40), vel: V.clone(s.vel), fwd: V.clone(s.fwd), up: V.clone(s.up), right: V.clone(s.right) } };
@@ -294,12 +301,21 @@ try {
 check('300 frames beside a live pirate: nothing throws', !threw, threw && (threw.message + ' ' + String(threw.stack).split('\n')[1]));
 check('nobody takes her for a target', !targeted);
 check('and she is unhurt', sp.hullHp === hp0, sp.hullHp);
-/* A stray hit from another ship: not until the stage that has her fight. */
+/* Another ship's shot now lands (stage 2, 2026-12-28): shield first, then hull. */
+var sh0 = sp.shieldHp, hpA = sp.hullHp;
 Combat.damageNpc(G.sys, G, sp, 60, G.t, HOOKS, null, null, pir);
 frames(2);
-check('a stray hit from another ship does not hurt her yet (stage 2)', sp.hullHp === hp0 && !sp.dead, sp.hullHp);
-check('nor turn her on the one who fired', sp.mode === 'formation' && !sp.target && !sp.hostileToPlayer);
-check('she is still a ship in formation, not a patrol with a mind of its own', sp.mode === 'formation' && !!sp.live);
+check('a hit from another ship hurts her', sp.hullHp + sp.shieldHp < hpA + sh0 && !sp.dead, sp.hullHp);
+check('and her record knows', rec.hullHp === sp.hullHp && rec.shieldHp === sp.shieldHp);
+check('it does not turn her on the one who fired: she never starts a fight', sp.mode === 'formation' && !sp.target && !sp.defendTarget && !sp.hostileToPlayer);
+check('nor disable her, nor have her strike', !sp.disabled && !sp.surrendered && !sp.surrenderWeighed && !(sp.driveDmg > 0));
+check('nor heat her', !(sp.heat > 0) && sp.heatBy === undefined);
+check('she is still a ship in formation', sp.mode === 'formation' && !!sp.live);
+var hpB = sp.hullHp, shB = sp.shieldHp;
+Combat.damageNpc(G.sys, G, sp, 40, G.t, HOOKS);
+check('your own shot still does nothing', sp.hullHp === hpB && sp.shieldHp === shB, sp.hullHp + ' was ' + hpB);
+/* Mended to what she had, for the sections after this one. */
+sp.hullHp = hpA; rec.hullHp = hpA; sp.shieldHp = sh0; rec.shieldHp = sh0;
 G.sys.patrols = G.sys.patrols.filter(function (o) { return o !== pir; }); G.sys._ships = null;
 s.hullHp = s.hullMax || s.hullHp; if (s.shieldHp !== undefined) s.shieldHp = s.shieldHp;
 seconds(20);

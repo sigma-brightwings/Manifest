@@ -683,5 +683,177 @@ check('the fire loop is called once a frame, guarded and never while paused',
       /global\.WingFight && global\.WingFight\.fire && !G\.paused[\s\S]{0,200}WingFight\.fire\(G\.sys, G, G\.t, HOOKS\)/.test(ms));
 fresh();
 
+/* ---- 9. she can be hit, breaks off, and can be lost ---------------------------
+ *
+ * Until this section's task nothing hurt a ship on your wing. Now another
+ * ship's fire reaches her (your own still does not), an attacker aims at
+ * whichever of you hit it last while she is inside its gun's reach, and at
+ * no hull she is gone in the one call: no record, a pod, no wreck. The
+ * hits are dealt by hand; test/wingfightplay.test.js flies it.
+ *
+ * Review Focus 1 is here: a dead follower must never be lifted again, not
+ * the next frame, not from a save made that instant, and your own pod
+ * must never be handed to a ship that is gone. */
+console.log('\n9. she can be hit, and can be lost');
+var Pod = global.ShipPod;
+/* On your wing, as a loaded save lifts a ship that was there (relift,
+ * above, for any record). */
+function flyingSpec(r) {
+  r.follow = r.follow || { t0: G.t }; r.follow.live = true; delete r.orbit;
+  var live = null;
+  for (var k = 0; k < 10 && !((live = Wing.specOf(G.sys, r)) && live.live); k++) frames(1);
+  return live;
+}
+function quiet() { G.wanted = {}; G.pendingReport = null; }
+sp = relift();
+check('(Kestrel is on your wing, whole)', !!sp && !!sp.live && sp.hullHp === sp.hullMax && !kes.follow.fight, sp && sp.hullHp);
+var hunter = ship('h-1', 'navy', lawFaction, 'Black Wake'); hunter.hunter = true; hunter.hostileToPlayer = true; hunter.onSight = true;
+hunter.hullMax = hunter.hullHp = 1e6;
+var DRV = Combat.NPC_DRIVER;                                  // the gun a hunter fires
+check('(the hunter fires the mass driver, and is inside its reach of her)', Combat.carriesDriver(hunter) && V.dist(hunter.live.pos, sp.live.pos) < DRV.range);
+check('an attacker she has not hit aims at you', WF.aimAt(G.sys, G, hunter, DRV, G.t) === null);
+Combat.damageNpc(G.sys, G, hunter, 1, G.t, HOOKS, Combat.EQUIPMENT.phpulse, sp.live.pos, sp);
+hunter.distressAt = null; quiet();
+check('one she hit last aims at her', WF.aimAt(G.sys, G, hunter, DRV, G.t) === sp);
+var posH = hunter.live.pos; hunter.live.pos = V.addScaled(sp.live.pos, G.ship.fwd, DRV.range + 5);
+check('out of its gun\'s range of her, its fire is yours again: it never falls silent',
+      WF.aimAt(G.sys, G, hunter, DRV, G.t) === null && Combat.shootsAtYou(hunter));
+hunter.live.pos = posH;
+kes.follow.fight = { id: hunter.id, state: 'clear', why: 'hull at 39 %', vs: 'the Black Wake', broke: true };
+check('broken off but still in range, she is still its target (Decision 14)', WF.aimAt(G.sys, G, hunter, DRV, G.t) === sp);
+delete kes.follow.fight;
+/* A pod it hunts is in range as well: the ship that hit it comes first.
+ * The pod is cast from a spare hull, dated a minute ago, and its live object
+ * made before the hunt is written on it by hand, because the pod's own sync
+ * would end a hunt whose hunter a ship of yours has already hit. */
+function huntedPodBy(h) {
+  var r = park('talon', 'Lostling');
+  var pod = Pod.cast(G, G.sys, r, { pos: V.addScaled(G.ship.pos, G.ship.up, 3), vel: V.clone(G.ship.vel) }, null, G.t, HOOKS);
+  global.Fleet.remove(G, r.id);
+  Pod.sync(G, G.sys, G.t, HOOKS);
+  pod.t0 = G.t - 60; pod.by = { id: h.id, name: h.name, kind: h.kind }; pod.hunter = h.id; pod.fireAt = G.t - 50;
+  return pod;
+}
+var pods0 = (G.pods || []).length;
+var hp = huntedPodBy(hunter), hpSpec = Pod.specOf(G.sys, hp);
+var hitBy9 = hunter.lastHitBy; hunter.lastHitBy = null;
+check('(with nobody of yours having hit it, it aims at the pod it hunts)', !!hpSpec && WF.aimAt(G.sys, G, hunter, DRV, G.t) === hpSpec);
+hunter.lastHitBy = hitBy9;
+check('a follower who hit it comes before a pod it hunts', WF.aimAt(G.sys, G, hunter, DRV, G.t) === sp);
+frames(1);
+check('and her hit, after the loss, has ended that hunt', hp.hunter === null);
+Pod.remove(G, hp);
+check('(that pod is out of the book again)', (G.pods || []).length === pods0);
+Combat.damageNpc(G.sys, G, hunter, 1, G.t, HOOKS);
+hunter.distressAt = null; quiet();
+check('hit it yourself and its fire comes back to you', WF.aimAt(G.sys, G, hunter, DRV, G.t) === null);
+/* A ship of yours that is dead, or asleep, is nobody's target. */
+hunter.lastHitBy = { follower: true, dead: true, live: sp.live };
+check('a dead ship of yours is not aimed at', WF.aimAt(G.sys, G, hunter, DRV, G.t) === null);
+hunter.lastHitBy = pir;
+check('nor is a stranger that hit it: that fight is aggression\'s', WF.aimAt(G.sys, G, hunter, DRV, G.t) === null);
+hunter.lastHitBy = null;
+/* The hit itself. */
+sp.hullHp = sp.hullMax; kes.hullHp = sp.hullMax;
+var hull9 = sp.hullHp;
+Combat.damageNpc(G.sys, G, sp, 26, G.t, HOOKS, DRV, hunter.live.pos, hunter);
+check('another ship\'s shot takes her hull, and her record knows in the same call',
+      sp.hullHp + sp.shieldHp < hull9 && kes.hullHp === sp.hullHp && kes.shieldHp === sp.shieldHp && !sp.dead, sp.hullHp);
+check('she remembers who and when, as any ship does', sp.lastHitBy === hunter && sp.lastHitAt === G.t);
+check('none of a ship\'s answers ran on her', !(sp.heat > 0) && sp.heatBy === undefined && !sp.disabled && !sp.surrendered &&
+      !(sp.driveDmg > 0) && !sp.target && !sp.defendTarget && !sp.hostileToPlayer);
+var hull9b = sp.hullHp;
+Combat.damageNpc(G.sys, G, sp, 26, G.t, HOOKS, DRV, hunter.live.pos);
+check('your own shot still passes her by', sp.hullHp === hull9b);
+/* Under the line she breaks off next frame, whatever took her there. */
+sp.hullHp = sp.hullMax * 0.39; G.hitBy = { id: hunter.id, star: G.here.id, t: G.t };
+hunter.firedOnByYou = G.t;
+frames(1);
+check('under the line she breaks off on the next frame', !!kes.follow.fight && kes.follow.fight.state === 'clear' && kes.follow.fight.broke === true &&
+      /^hull at 3\d %$/.test(kes.follow.fight.why), kes.follow.fight && kes.follow.fight.why);
+G.hitBy = null; frames(1);
+sp.hullHp = sp.hullMax; kes.hullHp = sp.hullMax;
+/* A Wren hit by a pirate takes none of a shuttle's answers. */
+var pir9 = ship('h-pir', 'pirate', 'outlaw', 'Scrag', 40);
+var sw = flyingSpec(wren);
+check('(the Wren is on your wing too)', !!sw && !!sw.live && sw.cls === 'shuttle', sw && sw.cls);
+var wrenHull = sw.hullHp + sw.shieldHp;
+Combat.damageNpc(G.sys, G, sw, 5, G.t, HOOKS, null, null, pir9);
+check('a Wren on your wing is hurt by it', sw.hullHp + sw.shieldHp < wrenHull && wren.hullHp === sw.hullHp, sw.hullHp);
+check('and does not call for help, run or strike', !sw.callSent && sw.mode === 'formation' && !sw.disabled && !sw.threat && !sw.surrendered);
+/* Review Focus 1. */
+var id9 = kes.id, names9 = kes.crew.map(function (p) { return p.name; });
+function loot() { return (G.sys.canisters || []).filter(function (c) { return c.kind !== 'debris' || c.cid; }).length; }
+var loot0 = loot(), boom0 = (G.explosions || []).length, j9 = G.journal.length;
+var heard9 = [], HEAR9 = { say: function (m) { heard9.push(String(m)); }, sound: function () {} };
+var at9 = V.clone(sp.live.pos);
+Combat.damageNpc(G.sys, G, sp, 99999, G.t, HEAR9, null, null, hunter);
+check('at no hull she is gone from the fleet', !global.Fleet.byId(G, id9) && sp.dead === true && sp.killedBy === hunter);
+check('and from the sky', G.sys.patrols.indexOf(sp) < 0 && !sp.live);
+check('in the same call, before any frame, her people are in a pod', G.pods.length === pods0 + 1 && names9.length > 0 &&
+      G.pods[G.pods.length - 1].people.map(function (p) { return p.name; }).join() === names9.join(), G.pods.length);
+var pod9 = G.pods[G.pods.length - 1];
+check('the pod is hers, cast where she was, and knows who did it', pod9.id === 'pod|' + id9 && pod9.ship === 'Kestrel' && pod9.by && pod9.by.id === hunter.id &&
+      V.dist(Pod.state(pod9, G.sys, G.t).pos, at9) < 0.5, V.dist(Pod.state(pod9, G.sys, G.t).pos, at9));
+var wire9 = JSON.parse(JSON.stringify(global.Save.snapshot(G)));
+check('a save made that instant has no such ship', !wire9.fleet.some(function (r) { return r.id === id9; }) && wire9.pods.length === pods0 + 1 && wire9.v === 6);
+check('there was an explosion where she was', (G.explosions || []).length === boom0 + 1 && V.dist(G.explosions[G.explosions.length - 1].pos, at9) < 1e-6);
+check('no wreck to loot: wreckage, and nothing spilled or to salvage', loot() === loot0 &&
+      (G.sys.canisters || []).some(function (c) { return c.kind === 'debris'; }));
+check('it was said, once', heard9.filter(function (m) { return /^Kestrel is lost, destroyed by the Black Wake$/.test(m); }).length === 1, heard9.join(' / '));
+check('after her pod\'s own call', heard9.length === 2 && /^Kestrel's pod is away/.test(heard9[0]), heard9.join(' / '));
+var wrote9 = G.journal.slice(j9).filter(function (j) { return /Kestrel is lost/.test(j.text); });
+check('and written, once, as a crew line', wrote9.length === 1 && wrote9[0].kind === 'crew' && wrote9[0].text === 'Kestrel is lost, destroyed by the Black Wake' &&
+      G.journal[G.journal.length - 1] === wrote9[0], wrote9.length);
+check('it is no kill of anybody\'s in your journal', !G.journal.slice(j9).some(function (j) { return j.kind === 'kill'; }));
+var res9 = Wing.rescuer(G, G.sys, G.t);
+check('your own pod would board a ship that is still there, never her', !!res9 && res9.rec === wren);
+/* The hunter out of the sky, so the frames below are about her and not a
+ * fight: whether her pod is hunted is the draw's answer (shippod tests). */
+hunter.dead = true; pir9.dead = true; fresh();
+var lifted = false;
+for (var f9 = 0; f9 < 120; f9++) { frames(1); if (G.sys.patrols.some(function (o) { return o.follower && o.fleetId === id9; })) lifted = true; }
+check('she is never lifted again', !lifted && !global.Fleet.byId(G, id9));
+seconds(60);
+sw = Wing.specOf(G.sys, wren);
+check('the others on your wing fly on in their places', !!sw && !!sw.live && Wing.outOfPlaceKm(G, sw) < 0.1, sw && Wing.outOfPlaceKm(G, sw));
+check('(the pod is still in the book)', G.pods.indexOf(pod9) >= 0);
+/* The second lock: a ship marked dead by some path that is not the loss. */
+Wing.hold(G, wren, G.sys, G.t); frames(2);
+check('with nobody on your wing, nobody is left for your own pod to board', Wing.rescuer(G, G.sys, G.t) === null);
+var ghostRec = park('talon', 'Ghost'), ghost = flyingSpec(ghostRec);
+check('(Ghost is on your wing and could take your pod)', !!ghost && !!ghost.live && (Wing.rescuer(G, G.sys, G.t) || {}).rec === ghostRec);
+ghost.dead = true;
+check('a spec marked dead is no rescuer either', Wing.rescuer(G, G.sys, G.t) === null);
+var podsG = G.pods.length;
+frames(3);
+check('and the next frame finishes her loss: out of the sky, no record to lift, her people in a pod',
+      G.sys.patrols.indexOf(ghost) < 0 && !Wing.specOf(G.sys, ghostRec) && !global.Fleet.byId(G, ghostRec.id) && G.pods.length === podsG + 1);
+Pod.remove(G, G.pods[G.pods.length - 1]);
+/* Without the module she is as stage 1 left her: nothing reaches her. */
+var gone9 = global.WingFight; global.WingFight = undefined;
+var ghost2Rec = park('talon', 'Shade'), ghost2 = null;
+try {
+  ghost2 = flyingSpec(ghost2Rec);
+  var gh = ghost2.hullHp;
+  Combat.damageNpc(G.sys, G, ghost2, 50, G.t, HOOKS, null, null, hunter);
+  check('without wingfight.js another ship\'s shot still does nothing to her', ghost2.hullHp === gh && !ghost2.dead);
+} finally { global.WingFight = gone9; }
+Wing.hold(G, ghost2Rec, G.sys, G.t); global.Fleet.remove(G, ghost2Rec.id); frames(2);
+/* Loading the save made at the instant of the loss. */
+global.Save.restore(G, wire9, { enterSystem: G.enterSystem });
+flying();
+for (var l9 = 0; l9 < 60; l9++) { H.frame(16); G.ship.hullHp = G.ship.hullMax; }
+check('loading that save does not bring her back', !G.sys.patrols.some(function (o) { return o.follower && o.fleetId === id9; }) &&
+      G.fleet.every(function (r) { return r.id !== id9; }));
+check('and her pod is there, with her people', G.pods.some(function (q) { return q.id === 'pod|' + id9 && q.people.length === names9.length; }));
+/* The seams, read. */
+cs = require('fs').readFileSync(require('path').join(__dirname, '../src/combat.js'), 'utf8');
+check('the guard lets another ship\'s shot through and never your own',
+      /if \(spec && \(spec\.follower \|\| spec\.pod\) && !by\) return 0;/.test(cs));
+check('her hit is handed to WingFight.onHit and nothing after it runs',
+      /if \(spec\.follower\) \{\s*(?:\/\*[\s\S]*?\*\/\s*)?global\.WingFight\.onHit\(sys, G, spec, by, t, hooks\);\s*return;\s*\}/.test(cs));
+G.wanted = wanted0 || {}; G.pendingReport = null;
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
