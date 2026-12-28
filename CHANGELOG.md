@@ -170,6 +170,15 @@ Found by a review of the finished stage, and fixed (2026-12-28):
   dropped when the save is loaded. A very long roll no longer slows the
   Fleet tab: it wraps the lines it draws and no others.
 
+- **Found by the berths tests the same day, before this went anywhere:**
+  the pod's model was first cast in the table of hulls that berths are
+  sized for. Every model is scaled to the same 25 m, so the pod's stubby
+  shape counted as a 16.7 m tall ship, taller than the Lance at 11.3 m,
+  and berths moved at every station. The pod never berths, so its model
+  now sits in a table of its own (`HULL_ADRIFT` in render.js) that the
+  berth, door, lift-route and pad measures do not read. Stations are as
+  they were.
+
 Not here yet: missiles, hers or anyone's at her, and her racks counted in
 the comparison (the next stage); telling her to attack your target; her
 fighting when you are not there.

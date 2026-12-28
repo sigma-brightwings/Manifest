@@ -213,7 +213,7 @@ check('removed, it is out of the book', G.pods.length === 1 && G.pods[0] === pod
 /* ---- 2. the live object, and everything that must leave it alone ---------- */
 console.log('\n2. the live object');
 check('on the pod hull, unshielded, unarmed', ps.cls === 'escape_pod' && ps.live.cls === 'escape_pod' && Combat.npcShield(ps) === 0 && !Combat.isArmedNpc(ps));
-check('the mesh is the pod, not a courier', !global.Render || global.Render.HULL_ASSIGN.escape_pod === 'escape_pod-s');
+check('the mesh is the pod, not a courier', !global.Render || (global.Render.HULL_ADRIFT && global.Render.HULL_ADRIFT.escape_pod === 'escape_pod-s'));
 check('the target panel reads it unarmed', Combat.npcArmament(ps, null, G.ship).armed === false);
 var heavy = Math.max.apply(null, [Combat.NPC_GUN, Combat.POLICE_GUN, Combat.SYNDICATE_GUN, Combat.NPC_DRIVER, Combat.TRADER_GUN].map(function (g) { return g.dmg; }));
 check('a few hull points: the heaviest shot is survived once, and the next 5 fewer would not be',
