@@ -53,9 +53,11 @@
  * take it, each refusal a sentence; the stake leaving your purse with the
  * order; her state on her record as `rec.merchant`; and the one ending
  * (endFor) that every way out of the order goes through, so that what
- * she holds is paid back exactly once however she stops. The booking,
- * the words and the check of an untrusted record come in the tasks
- * after, in this file.
+ * she holds is paid back exactly once however she stops. Task 4 (the
+ * same day): THE BOOKING. `step` books the one event of hers that is due,
+ * a decision at a clamp or an arrival, at that event's own instant, from
+ * inside the house's loop. The words and the check of an untrusted
+ * record come in the tasks after, in this file.
  *
  * It reaches TradingFirm, Fleet and Economy through `global` when it is
  * called, so its place in the load order is not something it depends on,
@@ -90,6 +92,8 @@
    * earlier good and port, so the answer does not hang on float noise. */
   var EPS = 1e-9;
   var EIGHTHS = 8;
+  /* How many of her last runs the desk is shown. */
+  var LOG_KEPT = 5;
 
   function TFm() { return global.TradingFirm; }
   function FleetM() { return global.Fleet; }
@@ -323,7 +327,8 @@
    * sets `rec.merchant` until the order can be taken: with the file
    * loaded and these missing, the loop threw on every frame of every
    * career (found 2026-12-28 by test/fleetdesk.test.js, the same day the
-   * file was added). `step`, which books her, comes with the booking. */
+   * file was added). `step`, which books her, comes with the booking
+ * (task 4, below the ending it calls). */
   function any(G) {
     var l = G && Array.isArray(G.fleet) ? G.fleet : [];
     for (var i = 0; i < l.length; i++) if (l[i] && l[i].merchant) return true;
@@ -506,11 +511,235 @@
     return (m.paid || 0) + (m.cash || 0) + (m.basis || 0) - (m.stake || 0);
   }
 
+  /* ---- the booking (task 4) --------------------------------------------------
+   * TradingFirm.book takes her events from one queue with the house's
+   * hulls and hands each to `step` at its own instant, so everything here
+   * is written against `t`, the event's time, and never against the
+   * caller's clock: a month booked in one call and in thirty is then the
+   * same month, wherever you were standing while it passed. */
+
+  /* The check of a record nobody can vouch for (a save edited by hand: a
+   * leg to a port that is not there, a good she may not sell, more tonnes
+   * than her hold has). A stub until the task that writes it (stage 1,
+   * task 5): null means nothing is wrong, a clause is the reason the
+   * order ends. `step` asks it already, before either branch, so that
+   * task has no caller to go back to. */
+  function check(G, rec, sys) { return null; }
+
+  /* Berth out of the cash she holds, in whole credits and never below
+   * nothing: she can lose her stake to the harbour, never more (the
+   * house's own rule for its account, tradingfirm.js `charge`, without
+   * the debt it carries forward: she has no account to owe from).
+   * Returns what was actually taken, which is what the run is charged. */
+  function takeBerth(m, amt) {
+    var due = Math.round(amt);
+    if (!(due > 0)) return 0;
+    var took = Math.min(m.cash, due);
+    if (!(took > 0)) return 0;
+    m.cash -= took;
+    return took;
+  }
+
+  /* A day on the clamp, paid for like any other (the house's words for
+   * its own waiting day, tradingfirm.js decide). */
+  function waitDay(rec, t) {
+    var T = TFm(), m = rec.merchant;
+    takeBerth(m, T.berthPerDay(rec) * T.WAIT / DAY);
+    m.phase = 'idle'; m.leg = null;
+    m.waits = (m.waits || 0) + 1;
+    m.next = t + T.WAIT;
+  }
+
+  /* She casts off: the leg goes on her record in the shape the sky reads
+   * a route from (fleet.js routeFor: kind, from, to, parentId, local,
+   * distance, cruise, t0), with what is aboard for the sale and what the
+   * stop cost. She leaves after the house's turn at the clamp and is due
+   * again when she arrives. */
+  function castOff(rec, A, t, toId, toName, pl, turn, cruise, cid, qty, cost) {
+    var m = rec.merchant;
+    var berth = takeBerth(m, berthFor(rec, turn));
+    var depart = t + turn;
+    m.leg = { kind: 'local', from: A.id, fromName: A.name, to: toId, toName: toName,
+              parentId: pl.parentId, local: pl.local, distance: pl.distance, cruise: cruise,
+              t0: depart, depart: depart, arrive: depart + cruise, cid: cid, qty: qty, cost: cost, berth: berth };
+    m.phase = 'leg'; m.next = m.leg.arrive; m.waits = 0;
+  }
+
+  /* A DECISION at a clamp. First whether she may go on at all, in a fixed
+   * order (who is aboard, what is fitted, where she lies, what you told
+   * her), each ending the order with its reason and the stake paid back;
+   * then the same question the preview asked, on the cash she holds now.
+   *
+   * WHEN NOTHING PAYS she waits a day and looks again, and the day's
+   * berth comes out of the stake. Two things end the order instead
+   * (decision 4 of the stage 1 plan, 2026-12-28): she can no longer pay
+   * a day's berth, or she holds less than her stake and a run WOULD clear
+   * on the whole of it, which says the wear is what stops her and no
+   * amount of waiting will mend that. The line is deliberately not "below
+   * the least stake": a ship staked at exactly the least stake would then
+   * be ended by her first idle day's berth, and the design has her wait
+   * and look again. Since each idle day costs berth, a ship with nothing
+   * to do always reaches the first of the two: no order waits for ever. */
+  function decide(G, rec, sys, starId, t) {
+    var T = TFm(), F = FleetM(), m = rec.merchant;
+    if (!F.pilotOf(rec)) return endFor(G, rec, t, 'nobody aboard can helm her');
+    if (!F.fitted(rec, 'analyser')) return endFor(G, rec, t, 'she has no market survey array fitted');
+    var A = sys.byId ? sys.byId[rec.port] : null;
+    if (!A || !A.market || A.dark) return endFor(G, rec, t, 'her port has no market to trade at');
+    if (m.stop) return endFor(G, rec, t, 'stood down');
+    var plan = best(G, rec, sys, starId, A, t, m.cash, m.burnt);
+    /* A planner that gave a leg no time: ended in words before anything
+     * is bought, or the loop would book this same decision until its
+     * guard stopped it, silently. */
+    if (plan && plan.kind === 'stuck') return endFor(G, rec, t, 'her clock stopped');
+    if (plan && plan.kind === 'carry') {
+      var run = plan.run;
+      var got = T.trade(G, T.orderTerms(), starId, A, run.cid, run.qty, t, +1, m.cash);
+      /* A buy the desk would not fill (the shelf moved under her in this
+       * same instant, or the lot would not fit her cash once sliced) is
+       * a day's wait, as it is for the house. */
+      if (!got || !(got.qty > 0)) waitDay(rec, t);
+      else {
+        m.cash -= got.cr; m.basis = got.cr;
+        if (!rec.cargo || typeof rec.cargo !== 'object') rec.cargo = {};
+        rec.cargo[run.cid] = (rec.cargo[run.cid] > 0 ? rec.cargo[run.cid] : 0) + got.qty;
+        /* The leg was timed with the lot the plan named. If the desk cut
+         * it, she is lighter than that: timed again as she is, and the
+         * plan's own time kept if the planner will not answer. */
+        var pl = run.leg, cruise = run.travel;
+        if (got.qty !== run.qty) {
+          var again = F.planLeg(ghostOf(rec, A.id), sys, run.to);
+          if (again && timed(again.cruise)) { pl = again; cruise = again.cruise; }
+        }
+        castOff(rec, A, t, run.to, run.toName, pl, run.turn, cruise, run.cid, got.qty, got.cr);
+      }
+    } else if (plan && plan.kind === 'empty') {
+      castOff(rec, A, t, plan.to, plan.toName, plan.leg, plan.turn, plan.travel, null, 0, 0);
+    } else {
+      var worn = m.cash < Math.round(T.berthPerDay(rec));
+      if (!worn && m.cash < m.stake) {
+        var whole = best(G, rec, sys, starId, A, t, m.stake, m.burnt);
+        worn = !!whole && (whole.kind === 'carry' || whole.kind === 'empty');
+      }
+      if (worn) return endFor(G, rec, t, 'her stake is worn down to ' + thousands(m.cash) + ' cr and nothing clears it');
+      waitDay(rec, t);
+    }
+    /* The second line of defence behind `stuck`, which nothing should
+     * reach: an order left standing must be due later than now, or the
+     * loop would take this event again at the same instant. */
+    if (rec.merchant && !(typeof m.next === 'number' && isFinite(m.next) && m.next > t)) {
+      return endFor(G, rec, t, 'her clock stopped');
+    }
+  }
+
+  /* AN ARRIVAL. She is moved to the far end of the leg, sells the lot she
+   * carried there, and then any other legal good aboard that this port
+   * lists: cargo she already had when she took the order has no cost on
+   * her books, so whatever it fetches is profit (decision 7).
+   *
+   * WHY THE PROFIT IS PAID SALE BY SALE. Anything she holds above her
+   * stake after a sale goes to your purse at that instant, and she starts
+   * the next run on the stake and no more. The owner's fourth point of
+   * 2026-12-28 was that what the ship makes is the player's, and the
+   * design settled how: paid as it is made, not kept aboard to compound.
+   * A stake that grew with every run would be an account, and the house
+   * already is one; it would also make the order a faster way to money
+   * with every week it ran, which the ruling on the house's terms exists
+   * to prevent. So the stake is the most she ever holds, and a loss wears
+   * it down until a later profit fills it again.
+   *
+   * WHY THE BURNT LIST IS HERS, and keyed on the far port and the good. A
+   * run that lost money is not tried again for the house's own week
+   * (BURN_DAYS): the forecast said it would pay and it did not, and asking
+   * the same forecast tomorrow gets the same answer. The house keeps its
+   * list on the account, shared by its hulls and keyed with the star,
+   * because its hulls cross between systems. She has no account and
+   * never leaves her system, so the list rides on her own record (it is
+   * saved with her and ends with the order), and the far port and the
+   * good are the whole of what went wrong: the lot fetched too little
+   * THERE, wherever it was bought. Expired entries are dropped when one
+   * is written, at the event's time, so the list cannot grow. */
+  function arrive(G, rec, sys, starId, t) {
+    var T = TFm(), E = Eco(), m = rec.merchant, leg = m.leg;
+    var P = T.orderTerms(), proceeds = 0, got;
+    var B = sys.byId ? sys.byId[leg.to] : null;
+    rec.port = leg.to; rec.portName = leg.toName;
+    if (!rec.cargo || typeof rec.cargo !== 'object') rec.cargo = {};
+    var own = Object.prototype.hasOwnProperty;
+    function sell(cid, qty) {
+      if (!(qty > 0)) return;
+      got = T.trade(G, P, starId, B, cid, qty, t, -1);
+      if (!got) return;
+      proceeds += got.cr;
+      rec.cargo[cid] -= got.qty;
+      if (!(rec.cargo[cid] > 0)) delete rec.cargo[cid];
+    }
+    if (B && B.market && B.market.rows) {
+      if (leg.cid && own.call(B.market.rows, leg.cid) && own.call(rec.cargo, leg.cid)) {
+        sell(leg.cid, Math.min(leg.qty, rec.cargo[leg.cid] || 0));
+      }
+      /* In the port's own listing order, so the sales fall in the same
+       * order however her cargo happens to be keyed. */
+      var order = B.market.order || [];
+      for (var i = 0; i < order.length; i++) {
+        var cid = order[i];
+        if (cid === leg.cid || !own.call(rec.cargo, cid) || !own.call(E.BY_ID, cid) || !own.call(B.market.rows, cid)) continue;
+        if (!T.legalGood(cid)) continue;
+        sell(cid, rec.cargo[cid]);
+      }
+    }
+    m.cash += proceeds;
+    var net = proceeds - leg.cost - leg.berth;
+    m.basis = 0;
+    if (leg.cid) {
+      m.runs = (m.runs || 0) + 1;
+      if (!Array.isArray(m.log)) m.log = [];
+      m.log.unshift(leg.qty + ' t ' + T.goodName(leg.cid) + ' ' + leg.fromName + ' \u2192 ' + leg.toName + '  ' +
+                    (net >= 0 ? '+' : '') + thousands(net) + ' cr');
+      if (m.log.length > LOG_KEPT) m.log.length = LOG_KEPT;
+      if (net < 0) {
+        if (!m.burnt || typeof m.burnt !== 'object') m.burnt = {};
+        m.burnt[leg.to + '|' + leg.cid] = t + T.BURN_DAYS * DAY;
+        for (var bk in m.burnt) if (!(m.burnt[bk] > t)) delete m.burnt[bk];
+      }
+    }
+    if (m.cash > m.stake) {
+      var over = m.cash - m.stake;
+      if (pay(G, over)) { m.paid += over; m.cash = m.stake; }
+    }
+    /* She sells and looks at the boards at once: the decision that
+     * follows is booked in the same call at this same instant, as the
+     * house's is, and the turn at this clamp is charged on the next run. */
+    m.leg = null; m.phase = 'idle'; m.next = t;
+  }
+
+  /* The one event of hers that is due at `t`. Nothing is pushed to `out`
+   * (decision 9: two of the loop's four callers throw its lines away and
+   * the other two turn each into a journal entry, so she writes her own
+   * journal lines, ledger lines and letters inside the booking, in the
+   * task that gives her her words).
+   *
+   * Her system and the check of her record come before either branch, so
+   * a record that cannot be trusted is ended before an arrival moves her
+   * or sells anything, and not only before a decision. */
+  function step(G, rec, t, out) {
+    var T = TFm(), F = FleetM(), m = rec && rec.merchant;
+    if (!m || !G || !T || !F) return;
+    var starId = rec.star != null ? rec.star : (G.here ? G.here.id : null);
+    var sys = T._systemOf(G, starId);
+    if (!sys) { endFor(G, rec, t, 'her clamp is not in this system'); return; }
+    var bad = check(G, rec, sys);
+    if (bad) { endFor(G, rec, t, bad); return; }
+    if (m.phase === 'leg' && m.leg) arrive(G, rec, sys, starId, t);
+    else decide(G, rec, sys, starId, t);
+  }
+
   var FleetTrade = {
     TUNE: TUNE, BUSY: BUSY, STAKE_MAX: STAKE_MAX,
     runsFrom: runsFrom, best: best, preview: preview, mostUseful: mostUseful,
     any: any, nextAt: nextAt,
-    canTrade: canTrade, give: give, pay: pay, endFor: endFor, standDown: standDown, madeOf: madeOf
+    canTrade: canTrade, give: give, pay: pay, endFor: endFor, standDown: standDown, madeOf: madeOf,
+    step: step
   };
   global.FleetTrade = FleetTrade;
   if (typeof module !== 'undefined' && module.exports) module.exports = FleetTrade;

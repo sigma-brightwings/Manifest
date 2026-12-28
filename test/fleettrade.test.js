@@ -25,6 +25,18 @@
  *   - it comes back when she is stood down and by every way she can leave
  *     your fleet, once;
  *   - and while she trades she is billed no weekly berth.
+ * And THE RUN BOOKED (stage 1, task 4):
+ *   - her first run is the one the preview showed, bought from the stake,
+ *     with the house's berth and turn, on a leg the sky can draw;
+ *   - a ship with no house account ever opened is booked all the same;
+ *   - a month in one call is a month in thirty, whatever the order of the
+ *     fleet list, wherever you stand, and across a save and a load;
+ *   - what is above the stake is paid at each sale, and she never holds
+ *     more than the stake nor less than nothing;
+ *   - no pilot, no array, a dark port, a stopped clock or a worn stake
+ *     ends the order with the stake back, and otherwise she waits a day;
+ *   - a losing run is not tried again for a week, and what was already
+ *     aboard is sold as profit where a port lists it.
  *
  * The harness (the loading block, check, world and its hull) is the one in
  * test/tradingfirm.test.js, with missions.js and fleettrade.js loaded too.
@@ -291,6 +303,135 @@ check('the ending pays what she held and leaves her port, cargo and wages alone'
 var hx = fresh('hx'); G3.ship.credits = 20000; FT.give(G3, hx, 20000, T0); hx.merchant.cash = 'lots';
 var e4 = FT.endFor(G3, hx, T0, 'x');
 check('a holding that is not a sum is not paid, and the order still ends', e4.ok && e4.paid === 0 && G3.ship.credits === 0 && !hx.merchant);
+
+/* ---- the run booked (task 4) ------------------------------------------------ */
+console.log('\na run, booked');
+function digest(w) {
+  var G = w.G;
+  return JSON.stringify([Math.round(G.ship.credits),
+    (G.firms ? G.firms.contracts : []).map(function (c) { return [c.firmKey, Math.round(c.cash), c.legs, JSON.stringify(c.log)]; }),
+    G.fleet.slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; }).map(function (r) { return [r.id, r.port, JSON.stringify(r.cargo), JSON.stringify(r.trade), JSON.stringify(r.merchant)]; }),
+    Object.keys((G.firms && G.firms.foot) || {}).sort().map(function (k) { return [k, G.firms.foot[k]]; })]);
+}
+var w4 = world('kawartha'); w4.use();
+var G4 = w4.G, s4 = ship(w4, 'kes', 'talon');
+var pv4 = FT.preview(G4, s4, 20000, T0);
+FT.give(G4, s4, 20000, T0);
+check('no account has ever been opened here', !G4.firms);
+TF.book(G4, T0);
+var L = s4.merchant.leg, run = pv4.plan.run;
+check('her first run is the one the preview showed', s4.merchant.phase === 'leg' && L.cid === run.cid && L.qty === run.qty && L.to === run.to && L.cost === run.cost);
+check('the cargo is aboard and paid for from the stake', s4.cargo[L.cid] === L.qty && s4.merchant.cash === 20000 - L.cost - L.berth && s4.merchant.basis === L.cost);
+check('the stop\'s berth is the house\'s', L.berth === Math.round(TF.berthPerDay(s4) * Math.max(1, run.turn / DAY)));
+check('she casts off after the turn and arrives after the laden leg', L.t0 === T0 + run.turn && L.arrive === L.t0 + run.travel && s4.merchant.next === L.arrive);
+check('the leg is a route the sky can draw', L.kind === 'local' && L.from === w4.port.id && typeof L.parentId !== 'undefined' && L.distance > 0 && L.cruise === run.travel);
+check('the market felt it', w4.port.market.ledger[L.cid].q === -L.qty);
+check('and the footprint has it, in the shape the save keeps', Array.isArray(G4.firms.contracts) && G4.firms.contracts.length === 0 && Object.keys(G4.firms.foot).length === 1);
+check('your purse has only lost the stake', G4.ship.credits === 500000 - 20000);
+check('booking again does nothing', TF.book(G4, L.arrive - 1).length === 0 && s4.merchant.leg === L);
+var before = G4.ship.credits;
+TF.book(G4, L.arrive);
+var M = s4.merchant;
+check('she sold where she said', s4.port === L.to && M.runs === 1 && !(L.cid in s4.cargo && s4.cargo[L.cid] > 0));
+check('the stake is whole again and the profit is yours', M.cash + M.basis <= 20000 && G4.ship.credits - before === M.paid && M.paid >= 0);
+check('made is one sum', FT.madeOf(s4) === M.paid + M.cash + M.basis - M.stake);
+check('the run is on her log', M.log.length === 1 && /^\d+ t .+ → .+  [+-][\d,]+ cr$/.test(M.log[0]), M.log[0]);
+check('and she has already decided again', M.next > L.arrive);
+
+console.log('\na month in one call and in thirty, a house hull and a Trade ship on one lane');
+function lane(seed) {
+  var w = world(seed, { rating: 3, capacity: 3, minAccount: 0 }); w.use();
+  var hh = w.hull('h-a', 'talon', 3), mm = ship(w, 'm-a', 'talon'), m2 = ship(w, 'm-b', 'mule');
+  TF.engage(w.G, w.firm, w.port, w.sys, { hulls: [hh.id], budget: 40000 }, T0);
+  FT.give(w.G, mm, 20000, T0); FT.give(w.G, m2, 50000, T0);
+  return w;
+}
+var END = T0 + 30 * DAY, one = lane('kawartha'), many = lane('kawartha'), rev = lane('kawartha');
+one.use(); TF.book(one.G, END);
+check('booked again at the same instant: nothing', TF.book(one.G, END).length === 0);
+many.use(); for (var d = 1; d <= 30; d++) TF.book(many.G, T0 + d * DAY);
+check('a month in one call is a month in thirty', digest(one) === digest(many));
+rev.use(); rev.G.fleet.reverse(); TF.book(rev.G, END);
+check('and the fleet list\'s order does not matter', digest(one) === digest(rev));
+/* Wherever you are (Goal 4): the same month booked with you at another star, so her system
+ * comes from Fleet.systemFor and not from G.sys. */
+var away = lane('kawartha'); away.use();
+var elsewhere = away.gal.stars.filter(function (s) { return s.id !== away.home.id; })[0];
+away.G.here = elsewhere; away.G.sys = away.sysFor(elsewhere); TF.book(away.G, END);
+check('and it is the same month with you at another star', digest(one) === digest(away));
+var mm1 = Fleet.byId(one.G, 'm-a'), hh1 = Fleet.byId(one.G, 'h-a');
+check('both really traded', mm1.merchant.runs > 2 && TF.contractFor(one.G, hh1).legs > 2, mm1.merchant.runs);
+check('she never held more than her stake, nor less than nothing', mm1.merchant.cash >= 0 && mm1.merchant.cash <= 20000);
+check('all three wrote one footprint', Object.keys(one.G.firms.foot).length > 2);
+
+console.log('\nsaved in the middle of a run');
+var A5 = lane('kawartha'); A5.use(); TF.book(A5.G, T0 + 9.3 * DAY);
+var mid = Fleet.byId(A5.G, 'm-a');
+check('she is saved in the middle of a run', mid.merchant.phase === 'leg' && mid.merchant.leg.arrive > T0 + 9.3 * DAY, mid.merchant.phase);
+var snap = JSON.parse(JSON.stringify(Save.snapshot(A5.G)));
+var B5 = world('kawartha', { rating: 3, capacity: 3, minAccount: 0 });
+B5.G.fleet = snap.fleet; B5.G.firms = snap.firms; B5.G.t = snap.t; B5.G.ship.credits = snap.ship.credits;
+A5.use(); TF.book(A5.G, T0 + 40 * DAY); B5.use(); TF.book(B5.G, T0 + 40 * DAY);
+check('a reload trades exactly as no reload would have', digest(A5) === digest(B5));
+check('on save version 6', snap.v === 6);
+
+console.log('\nwhat ends her, and waiting');
+var w6 = world('kawartha'); w6.use(); var G6 = w6.G;
+function going(id) { var r = ship(w6, id, 'talon'); G6.ship.credits = 100000; FT.give(G6, r, 20000, T0); return r; }
+var a6 = going('a'); a6.crew = []; TF.book(G6, T0);
+check('nobody at the helm: the order ends there and the stake is back', !a6.merchant && G6.ship.credits === 100000);
+var b6 = going('b'); b6.fit = {}; TF.book(G6, T0);
+check('her array taken out: ended, stake back', !b6.merchant && G6.ship.credits === 100000);
+var c6 = going('c'); w6.port.dark = true; TF.book(G6, T0);
+check('her port gone dark: ended, stake back', !c6.merchant && G6.ship.credits === 100000); w6.port.dark = false;
+var d6 = going('d'); var fm = FT.TUNE.floorMin; FT.TUNE.floorMin = 1e9; TF.book(G6, T0);
+check('nothing pays: she waits a day and pays a day\'s berth', d6.merchant.next === T0 + DAY && d6.merchant.waits === 1 && d6.merchant.cash === 20000 - Math.round(TF.berthPerDay(d6)));
+TF.book(G6, T0 + 30 * DAY);
+check('she goes on waiting while she can pay her berth', !!d6.merchant && d6.merchant.waits === 31, d6.merchant && d6.merchant.waits);
+TF.book(G6, T0 + 400 * DAY);
+check('and a stake worn below a day\'s berth ends the order with what is left', !d6.merchant && G6.ship.credits >= 80000 && G6.ship.credits < 80000 + Math.round(TF.berthPerDay(d6)), G6.ship.credits);
+/* Staked at the least stake, her first idle day must not end the order (Decision 4). */
+var d7 = ship(w6, 'd7', 'talon'); G6.ship.credits = 100000; FT.give(G6, d7, FT.TUNE.leastStake, T0 + 400 * DAY);
+TF.book(G6, T0 + 402 * DAY);
+check('on the least stake she waits more than one day', !!d7.merchant && d7.merchant.waits === 3, d7.merchant && d7.merchant.waits);
+TF.book(G6, T0 + 800 * DAY);
+check('and still ends, with what is left', !d7.merchant && G6.ship.credits >= 100000 - FT.TUNE.leastStake && G6.ship.credits < 100000 - FT.TUNE.leastStake + Math.round(TF.berthPerDay(d7)));
+FT.TUNE.floorMin = fm;
+/* The wear is what stops her: a run would clear on her whole stake, not on what is left. */
+var d8 = going('d8'); d8.merchant.cash = 250; TF.book(G6, T0);
+check('worn down with runs she can no longer afford: ended at once, not left waiting', !d8.merchant && G6.ship.credits === 80250, G6.ship.credits);
+var e6 = going('e'); TF.book(G6, T0); var at6 = Fleet.recall(G6, e6, T0 + 60);
+check('stood down on a leg: she finishes it', at6.ok && at6.at === e6.merchant.leg.arrive && e6.merchant.stop === true);
+var to6 = e6.merchant.leg.to, c0 = G6.ship.credits; TF.book(G6, at6.at);
+check('sells, berths where she sold, and the stake and the last profit are paid', !e6.merchant && e6.port === to6 && G6.ship.credits > c0 && e6.berthTo === at6.at);
+var f6 = going('f'); var pl = Fleet.planLeg; Fleet.planLeg = function () { var l = pl.apply(this, arguments); l.cruise = NaN; return l; };
+var passes = 0, st = FT.step; FT.step = function () { passes++; return st.apply(this, arguments); };
+TF.book(G6, T0 + DAY); Fleet.planLeg = pl; FT.step = st;
+check('a clock that would not move ends the order in a handful of passes, with nothing bought', !f6.merchant && passes < 5 && G6.ship.credits === 100000 && Object.keys(f6.cargo || {}).length === 0, passes + ' ' + G6.ship.credits);
+var g6 = going('g'); TF.book(G6, T0 + 2 * DAY); var lg = g6.merchant.leg;
+if (lg && lg.cid) { g6.merchant.leg.cost = 1e7; TF.book(G6, lg.arrive);
+  check('a run that lost money is not tried again for a week', g6.merchant.burnt[lg.to + '|' + lg.cid] === lg.arrive + 7 * DAY); }
+var h6 = going('h'); h6.cargo = { alloys: 3 }; TF.book(G6, T0);
+check('legal cargo already aboard rides with her first lot', h6.cargo.alloys >= 3);
+/* ...and is sold where a port lists it, as profit (Decision 7). Two careers, alike but for
+ * 3 t of a good her first port of call lists and does not sell. */
+function landed(extra) {
+  var w = world('kawartha'); w.use(); var r = ship(w, 'h', 'talon'); FT.give(w.G, r, 20000, T0); TF.book(w.G, T0);
+  var lg = r.merchant.leg, rows = w.sys.byId[lg.to].market.rows;
+  var x = w.sys.byId[lg.to].market.order.filter(function (c) { return TF.legalGood(c) && c !== lg.cid && c !== Eco.FUEL_ID && !rows[c].exporter; })[0];
+  if (extra) r.cargo[x] = extra;
+  TF.book(w.G, lg.arrive); return { r: r, x: x };
+}
+var plain = landed(0), laden = landed(3);
+check('what she had aboard is sold at her first port that lists it', !!laden.x && !(laden.r.cargo[laden.x] > 0));
+check('and counts as profit', FT.madeOf(laden.r) > FT.madeOf(plain.r), FT.madeOf(laden.r) + ' ' + FT.madeOf(plain.r));
+
+console.log('\nseveral ships');
+var w7 = world('kawartha'); w7.use();
+var x1 = ship(w7, 'x1', 'mule'), x2 = ship(w7, 'x2', 'mule');
+FT.give(w7.G, x1, 100000, T0); FT.give(w7.G, x2, 100000, T0); TF.book(w7.G, T0);
+var l1 = x1.merchant.leg, l2 = x2.merchant.leg;
+check('the second sees the first\'s purchase', !l1 || !l2 || l1.cid !== l2.cid || l1.to !== l2.to || l2.qty < l1.qty || l2.cost / l2.qty > l1.cost / l1.qty);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
