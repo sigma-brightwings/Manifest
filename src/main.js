@@ -6014,6 +6014,70 @@
                                    f.b.north, l.y * f.r), f.b.up, l.z * f.r);
   }
 
+  /* Whether a straight line from `p` to `q`, in a station's own axes and radii,
+   * is clear of it; and with `wide`, clear with room for her hull. */
+  function hullLine(st) {
+    if (!Render.portSegmentHit || !Render.portModelFor) return null;
+    var role = Render.portModelFor(st), doors = stationDoors(st), hull = Sim.railHull(G.ship, st), half = Math.max(hull.w, hull.h) / 2 / (st.radius || 1);
+    return function (p, q, wide) {
+      var d = V.norm(V.sub(q, p)), up = Math.abs(d.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }, a = V.norm(V.cross(d, up)), b = V.cross(d, a);
+      return (wide ? [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]] : [[0, 0]]).every(function (k) {
+        var x = a.x * k[0] * half + b.x * k[1] * half, y = a.y * k[0] * half + b.y * k[1] * half, z = a.z * k[0] * half + b.z * k[1] * half;
+        return !Render.portSegmentHit(role, [p.x + x, p.y + y, p.z + z], [q.x + x, q.y + y, q.z + z], doors);
+      });
+    };
+  }
+  /* A WAY OUT FROM AMONG THE STATION'S OWN METAL (2026-12-27): the direction
+   * nearest to straight out that her hull can fly for `far` radii without
+   * meeting any of it, from `p`, both in the station's own axes and radii.
+   * Null where there is none. Straight out through the girders was what the
+   * autopilot flew from in there, and at a yard it lost her at 165 m/s. */
+  function clearOut(st, p, far, was) {
+    var line = hullLine(st);
+    if (!line) return null;
+    var l = Math.hypot(p.x, p.y, p.z) || 1, o = { x: p.x / l, y: p.y / l, z: p.z / l };
+    function free(d) { return line(p, V.addScaled(p, d, far), true); }
+    if (free(o)) return o;
+    if (was && free(was)) return was;
+    var ways = [];
+    for (var i = 0; i < 60; i++) {
+      var z = 1 - 2 * (i + 0.5) / 60, q = Math.sqrt(1 - z * z), d = { x: q * Math.cos(i * 2.39996), y: q * Math.sin(i * 2.39996), z: z };
+      if (V.dot(d, o) > -0.3) ways.push(d);
+    }
+    ways.sort(function (a, b) { return V.dot(b, o) - V.dot(a, o); });
+    for (var j = 0; j < ways.length; j++) if (free(ways[j])) return ways[j];
+    return null;
+  }
+  /* The same for the autopilot's climb off the hull, to its gate's own sphere;
+   * and where no straight way out is clear, round the walls (mazeStep). With
+   * none of that either she goes straight out as before, at a speed that a
+   * wall costs nothing at (Sim.LAND_SAFE_SPEED). */
+  function autoClimbOut(ad, gate, p, plan) {
+    var st = ad.lock ? G.sys.byId[ad.lock.id] : ad.target, c = ad.climbOut;
+    if (!c || G.t < c.t || G.t - c.t > 0.25) {
+      c = ad.climbOut = { t: G.t, dir: clearOut(st, p, gate.gateR, c && c.dir), maze: c && c.maze, to: null };
+      var line = c.dir ? null : hullLine(st);
+      if (line) {
+        var M = c.maze, at = function (q) { return { x: q[0], y: q[1], z: q[2] }; };
+        var next = function () {
+          if (M && M.path) for (var i = M.path.length - 1; i >= 0; i--) if (line(p, at(M.path[i]), true)) return at(M.path[i]);
+          return null;
+        };
+        if (!(c.to = next())) {
+          if (!M || M.path) M = c.maze = mazeFrom([p.x, p.y, p.z]);
+          if (!M.over) M = c.maze = mazeStep(M, function (a, z) { return line(at(a), at(z), false); }, function (a, z) { return line(at(a), at(z), true); },
+                                   function (q) { return !!clearOut(st, at(q), 1.4, null); });
+          c.to = next() || (M.over ? null : p);
+        }
+      }
+    }
+    plan.blocked = !c.dir && !c.to;
+    if (c.to) { plan.aim = c.to; plan.slow = true; }
+    if (!c.dir) return;
+    var b = V.dot(p, c.dir), s = -b + Math.sqrt(Math.max(0, b * b - (V.dot(p, p) - gate.gateR * gate.gateR)));
+    plan.aim = V.addScaled(p, c.dir, s);
+  }
+
   /* IS THE AUTOPILOT STILL SHORT OF ITS GATE - somewhere the capture must
    * not take her from yet. Engaged at rest inside the envelope she is
    * "close enough and slow enough" on the very first tick, on whichever
@@ -6597,6 +6661,7 @@
     var gf = gate ? autoGateFrame(st) : null;
     if (gf) {
       plan = Sim.approachAim(gate, gf.p);
+      if (plan.climb) autoClimbOut(ad, gate, gf.p, plan);
       plan.pos = autoGateWorld(gf, plan.aim);
     }
     var aim = ground ? ground.aim
@@ -6674,6 +6739,7 @@
       ad.phase = 'around';
     } else {
       vWant = Math.min(speedCap, Math.sqrt(2 * brake * Math.max(0, dAim)));
+      if (plan && plan.climb && (plan.blocked || plan.slow)) vWant = Math.min(vWant, plan.slow ? 0.06 : (Sim.LAND_SAFE_SPEED || 0.02) * 0.75);
     }
     /* A waypoint can be further off than the thing it is a way to. Speed
      * is still owed to the real destination's braking distance, or the
@@ -9502,6 +9568,12 @@
   var ASSIST_AUTHORITY = 0.6;    // fraction of max thrust it may ever use
 
   function assistRefVelocity() {
+    /* OVER A DECK, THE DECK. It goes round with the station's orbit, so a ship
+     * held still against the station's middle slides over it, by up to 4.3 m/s
+     * (landguide.js). With the landing guide up, letting go of the keys leaves
+     * her standing over the same place. */
+    var gd = landingGuide();
+    if (gd) return V.sub(G.ship.vel, deckFrame(gd).vel);
     if (G.dockTarget) {
       var p = Sim.bodyPosition(G.dockTarget, G.sys, G.t);
       if (V.dist(p, G.ship.pos) > ASSIST_RANGE) return null;
@@ -10114,6 +10186,15 @@
         var rel = V.sub(G.ship.vel, rv);
         var along = V.dot(rel, G.ship.fwd);
         var lateral = V.addScaled(rel, G.ship.fwd, -along);
+        /* NEVER AGAINST THE KEY SHE IS HOLDING (2026-12-27). What the pilot is
+         * pushing for is not drift. It was killed as if it were, with seven
+         * times the push of a fine burn: Shift with D or F beside a station
+         * moved a Talon 0.08 m/s, and she hung over the deck she was told to
+         * go down to. Let the key go and the assist stops her, as before. */
+        if (manual > 0) {
+          var way = V.dot(lateral, pilotBurn) / (manual * manual);
+          if (way > 0) lateral = V.addScaled(lateral, pilotBurn, -way);
+        }
         var lat = V.len(lateral);
         if (lat > 1e-7) {
           var spare = Math.max(0, G.ship.maxAccel * ASSIST_AUTHORITY - manual);
@@ -12182,7 +12263,7 @@
     if (was && was.why === d.why && G.t >= was.at && G.t - was.at < 12) return;
     G.deckSaid = { why: d.why, at: G.t };
     say(port.name + (d.why === 'tilt' ? ': "She is down on a corner. Level her out and the clamps will take her."'
-                                      : ': "You are down off the mark. Set her down on the green outline and the clamps will take her."'), 7);
+                                      : ': "You are down outside the green outline. Lift her over it and set her down, and the clamps will take her."'), 7);
   }
 
   /* THE LANDING GUIDE (landguide.js, 2026-12-25): the station whose outline
@@ -12199,9 +12280,159 @@
       if (V.dist(Sim.bodyPosition(p, G.sys, G.t), s.pos) > (p.radius || 1) * 2 + LG.SHOW_KM) continue;
       if (s.departed && s.departed.port === p.id && Sim.insideStation(s.pos, G.sys, G.t) === p) continue;
       var mark = handFlownIn(p), S = mark ? LG.read(s, p, mark, G.sys, G.t) : null;
-      if (S && S.dist <= LG.SHOW_KM) return { S: S, port: p, mark: mark };
+      if (!S || S.dist > LG.SHOW_KM) continue;
+      var way = wayIn(p, mark, S);
+      return { S: way === undefined ? S : LG.behind(S, way), port: p, mark: mark };
     }
     return null;
+  }
+  /* THE WAY IN, with a wall between her and the outline: undefined where there
+   * is none, null where nothing of it is in sight, and otherwise the place to
+   * make for, in the deck's frame. It is the way the port would have flown her,
+   * and she is sent to the furthest place along it that she can see, with her
+   * own width clear on the way there. Looked for four times a second. */
+  var OFF_IT = [[0, 0, 1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0.7, 0.7, 0], [-0.7, 0.7, 0], [0.7, -0.7, 0], [-0.7, -0.7, 0], [0, 0, -1]];
+  function wayIn(port, mark, S) {
+    if (!Render.portSegmentHit || !Render.portModelFor || !Sim.rideStopBy) return undefined;
+    if (S.above && S.low > -0.002 && S.dist < global.LandGuide.CLOSE_KM) return undefined;
+    var key = port.id + '|' + mark.berth + '|' + G.ship.hullId, was = G._wayIn;
+    if (was && was.key === key && G.t >= was.t && G.t - was.t < 0.25) return was.to;
+    var b = Sim.portBasis(port, G.sys, G.t), r = port.radius || 1, c = Math.cos(mark.a), n = Math.sin(mark.a), D = mark.deck;
+    if (!b) return undefined;
+    var road = was && was.key === key ? was.road : null;
+    if (!road) {
+      road = [];
+      var by = Sim.rideStopBy(port, mark.berth) || 0, N = 48;
+      for (var i = 0; i <= N; i++) {
+        var q = by ? Sim.shipArrivalPose(G.ship, port, G.sys, G.t, mark.berth, by * i / N, false, true) : null;
+        if (!q) continue;
+        var d = V.sub(q.pos, b.entrance.pos), e = V.dot(d, b.east) - D.x * r, o = V.dot(d, b.north) - D.y * r;
+        road.push({ along: c * e + n * o, side: n * e - c * o, up: V.dot(d, b.up) - D.z * r });
+      }
+    }
+    var role = Render.portModelFor(port), doors = stationDoors(port), hull = Sim.railHull(G.ship, port);
+    var span = Render.hullSpan ? Render.hullSpan(G.ship.cls) : null, feel = span ? Math.max(span.w, span.h) / 2 : hull.h / 2;
+    var spot = function (p, da, ds, du) {
+      var a = p.along + da, s = p.side + ds;
+      return [(c * a + n * s) / r + D.x, (n * a - c * s) / r + D.y, (p.up + du) / r + D.z];
+    };
+    var clear = function (p, wide, o) {
+      o = o || S.pos;
+      if (Render.portSegmentHit(role, spot(o, 0, 0, 0), spot(p, 0, 0, 0), doors)) return false;
+      if (!wide) return true;
+      /* Two ways across the line she would fly, and her half width along each. */
+      var a = p.along - o.along, s = p.side - o.side, u = p.up - o.up, l = Math.max(1e-9, Math.hypot(a, s, u)), f = Math.hypot(a, s);
+      var x = f > 0.3 * l ? [-s / f, a / f, 0] : [1, 0, 0], y = f > 0.3 * l ? [0, 0, 1] : [0, 1, 0], hx = hull.w / 2, hy = f > 0.3 * l ? hull.h / 2 : hull.w / 2;
+      /* And the four lines the walls are felt by (Sim.checkStationImpact), or a
+       * beam thinner than she is wide lies between hers and stops her. */
+      return [[hx, 0], [-hx, 0], [0, hy], [feel, 0], [-feel, 0], [0, feel], [0, -feel]].every(function (k) {
+        var da = x[0] * k[0] + y[0] * k[1], ds = x[1] * k[0] + y[1] * k[1], du = x[2] * k[0] + y[2] * k[1];
+        var h = Render.portSegmentHit(role, spot(o, da, ds, du), spot(p, da, ds, du), doors);
+        return !h || (k[1] < 0 && h.normal[2] > 0.7 && f > 0.3 * l);      // the deck she is to skim in over
+      });
+    };
+    /* PUSHING, AND GOING NOWHERE: she is up against something whatever the lines
+     * say, so off it first, another way each time, and keep to that until she
+     * is there. A freighter sat 500 s on a beam 154 m over the outline, pushing
+     * down at it: a metre to one side the lines all missed it again. */
+    var same = was && was.key === key && G.t - was.t < 1 ? was : {}, off = same.off || null, tries = same.tries || 0;
+    var stuck = S.pace < 0.001 && G.ship.thrust && V.len(G.ship.thrust) > 0 ? (same.stuck || 0) + G.t - (same.t || G.t) : 0;
+    if (off && (G.t > off.till || Math.hypot(off.along - S.pos.along, off.side - S.pos.side, off.up - S.pos.up) < 0.01)) off = null;
+    if (stuck > 1.5) { off = null; tries++; }
+    /* On her way round the walls, the rest is looked at once a second. */
+    var lead = same.maze && !same.maze.over && G.t - same.full < 1 && stuck <= 1.5;
+    var far, to, home = { along: 0, side: 0, up: 0.002 }, seen = !lead && clear(home, false);
+    far = function (o, wide, by) { for (var j = road.length - 1; j >= 0; j -= by) if (clear(road[j], wide, o)) return road[j]; return null; };
+    if (lead) to = null;
+    else if (off) to = off;
+    else if (!seen || stuck > 1.5 || !clear(home, true)) {
+      to = null;
+      if (stuck <= 1.5) to = far(S.pos, true, 1);
+      /* Or where no line has room for her: to the nearest place that has one. */
+      /* Not from out in the open, where there is nothing to be up against and
+       * every one of these would be asked for nothing. */
+      var within = Sim.insideStation(G.ship.pos, G.sys, G.t), close = !!to || stuck > 1.5 || seen || within || !!far(S.pos, false, 1);
+      for (var k = 0; close && k < 30 && !to; k++) {
+        var out = [0.04, 0.08, 0.16][Math.floor(k / 10)], w = OFF_IT[(k + tries * 3) % 10];
+        var o1 = { along: S.pos.along + w[0] * out, side: S.pos.side + w[1] * out, up: S.pos.up + w[2] * out, till: G.t + 20 };
+        if (w[2] < 0 && S.low < out) continue;      // the deck is not one of the station's walls to these lines
+        if (clear(o1, false) && (clear(home, true, o1) || far(o1, true, 4))) { to = off = o1; stuck = 0; }
+      }
+      if (!to && !seen) to = far(S.pos, false, 1);
+      if (!to && seen) to = undefined;
+    }
+    /* None of it in sight. In among the metal, out from there first, and then
+     * the autopilot's way round is open to her (advise, `lost`); in a corner of
+     * a bay with no straight way out either, round the walls (mazeStep). */
+    if (to === null) {
+      var m = spot(S.pos, 0, 0, 0), at = { x: m[0], y: m[1], z: m[2] };
+      if (V.len(at) < 1.3) {
+        var d0 = lead ? null : clearOut(port, at, 1.6 - V.len(at) * 0.5, same.dir), g = d0 || V.norm(at), e1 = V.addScaled(at, g, 0.3);
+        var ex = (e1.x - D.x) * r, ey = (e1.y - D.y) * r;
+        to = { along: c * ex + n * ey, side: n * ex - c * ey, up: (e1.z - D.z) * r, out: true };
+        /* Shut in on every side: the long way round, a step at a time. */
+        if (!d0) {
+          var maze = same.maze && !(same.maze.over && G.t - same.maze.over > 10) ? same.maze : {};
+          var frameAt = function (q) { var x = (q[0] - D.x) * r, y = (q[1] - D.y) * r; return { along: c * x + n * y, side: n * x - c * y, up: (q[2] - D.z) * r, out: true }; };
+          var next = null, path = maze.path;
+          if (path) [true, false].forEach(function (room) {
+            for (var h = path.length - 1; h >= 0 && !next; h--) if (clear(frameAt(path[h]), room)) next = path[h];
+          });
+          if (!next) {
+            if (path || !maze.queue) maze = mazeFrom(m);
+            if (!maze.over) maze = mazeStep(maze, function (a, z) { return clear(frameAt(z), false, frameAt(a)); }, function (a, z) { return clear(frameAt(z), true, frameAt(a)); },
+                     function (q) { q = frameAt(q); return !!far(q, false, 6) && !!far(q, true, 3); });
+          }
+          if (next) to = frameAt(next);
+          else if (!maze.over) to = { along: S.pos.along, side: S.pos.side, up: S.pos.up, out: true };
+          /* No way out with room for her: she can only have been put in here.
+           * Toward the nearest of the way in, which at least is somewhere. */
+          else {
+            var near = Infinity;
+            road.forEach(function (p) {
+              var l = Math.hypot(p.along - S.pos.along, p.side - S.pos.side, p.up - S.pos.up);
+              if (l < near) { near = l; to = p; }
+            });
+          }
+        }
+        same = { dir: d0, maze: d0 ? null : maze, full: lead ? same.full : G.t };
+      }
+    }
+    G._wayIn = { key: key, t: G.t, dir: same.dir, maze: to && (to.out || (same.maze && same.maze.over)) ? same.maze : null, full: same.full, road: road, to: to, off: off, tries: tries, stuck: stuck };
+    return to;
+  }
+  /* ROUND THE WALLS AND OUT (2026-12-27): a short way in steps from where she
+   * is to the open, a few at a call so that no frame waits for it. `open` asks
+   * for a clear line, `wide` for one with room for her, and `there` whether
+   * a place will do. In long steps first, which is quick in a yard's great
+   * hollows, then in shorter ones for a narrower way. In radii. */
+  function mazeFrom(p, step) { return { queue: [{ p: p, g: 0, f: 0, from: null }], seen: {}, o: p, path: null, n: 0, step: step || 0.09, over: 0 }; }
+  function mazeStep(M, open, wide, there) {
+    for (var n = 0; n < 80 && M.queue.length && M.n < 2500 && !M.path; n++, M.n++) {
+      var k = 0;
+      for (var i = 1; i < M.queue.length; i++) if (M.queue[i].f < M.queue[k].f) k = i;
+      var c = M.queue.splice(k, 1)[0], id = c.p.map(function (x, j) { return Math.round((x - M.o[j]) / M.step); }).join();
+      if (M.seen[id] || (c.from && !wide(c.from.p, c.p))) continue;
+      M.seen[id] = true;
+      if (Math.hypot(c.p[0], c.p[1], c.p[2]) > 1.3 || there(c.p)) { for (M.path = []; c.from; c = c.from) M.path.unshift(c.p); return M; }
+      [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].forEach(function (d) {
+        var q = c.p.map(function (x, j) { return x + d[j] * M.step; }), g = c.g + M.step;
+        if (open(c.p, q)) M.queue.push({ p: q, g: g, f: g + 2 * Math.max(0, 1.3 - Math.hypot(q[0], q[1], q[2])), from: c });
+      });
+    }
+    if (M.path || (M.queue.length && M.n < 2500)) return M;
+    if (M.step > 0.03) return mazeFrom(M.o, M.step / 2);
+    M.over = G.t;
+    return M;
+  }
+  /* The keys that put right what the guide says (LandGuide.advise), with what
+   * its reading cannot see: the frame the keys are in, and the assist. */
+  function guideKeys(gd) {
+    var was = G._guideKeys && G.t - G._guideKeys.t >= 0 && G.t - G._guideKeys.t < 1 ? G._guideKeys : null;
+    var a = global.LandGuide.advise(gd.S, { was: was, orbital: G.flightMode === 'orbital',
+                                            assist: G.assist && !G.vector && !G.speedHold });
+    a.t = G.t;
+    return (G._guideKeys = a);
   }
   function tenth(x) { return (Math.round(x * 10) / 10 + 0).toFixed(1); }      // never -0.0
   /* The deck's way up, and how she moves over it, in the world's axes. */
@@ -12249,7 +12480,7 @@
     was = G._guideBox = [spot.x, spot.x + z.w, spot.y, spot.y + z.h];
     was.w = w; was.h = h; was.k = z.k;
     panel(ctx, spot.x, spot.y, z.w, z.h);
-    LG.draw(ctx, gd.S, spot.x, spot.y, z.k);
+    LG.draw(ctx, gd.S, spot.x, spot.y, z.k, guideKeys(gd));
   }
 
   /* The words on the green outline, once there is nothing between the eye and
@@ -24862,8 +25093,10 @@
       return;
     }
     var here = (G.here && G.here.id) || 'sys';
-    var key = null;
-    if (G.navTarget && G.navTarget.kind === 'body') {
+    /* The same rule as the scanner's own page (screens.js scannerTarget):
+     * while she is mapping, the page is of the world being mapped. */
+    var key = G._surveyNow && !G.ship.docked && !G.ship.landed && Combat.surveyOn && Combat.surveyOn(G.ship) ? G._surveyNow : null;
+    if (!key && G.navTarget && G.navTarget.kind === 'body') {
       var nb = G.sys.byId[G.navTarget.id];
       if (nb && (nb.kind === 'planet' || nb.kind === 'moon')) key = here + ':' + nb.id;
     }
@@ -25613,8 +25846,11 @@
     var gHere = V.len(Sim.acceleration(s.pos, G.sys, G.t)) * 1000;  // km/s² -> m/s²
     var thrustNow = s.maxAccel * 1000;
     mfdRow(ctx, y + 108, 'mass · thrust · gravity',
-           Sim.shipMass(s).toFixed(0) + ' t   ·   ' +
-           thrustNow.toFixed(2) + '   ·   ' + gHere.toFixed(2) + ' m/s²',
+           /* One space each side of the dots, not three: with three, a mass
+            * in the hundreds filled the row and the figures touched the
+            * label (seen on the Crawler, 2026-12-27). */
+           Sim.shipMass(s).toFixed(0) + ' t · ' +
+           thrustNow.toFixed(2) + ' · ' + gHere.toFixed(2) + ' m/s²',
            s.fuelOut ? '#ff7a7a'
                      : gHere > thrustNow ? '#ffb86b' : MFD_INK);
   }
@@ -28813,7 +29049,13 @@
   /* ---- Captain Halloway's card (tutorial.js, 2026-11-02) -----------------
    * What the lessons can see of the world that is not on G. */
   function tutorialEnv() {
+    var gd = landingGuide(), a = G.ship.arrival;
+    /* Whether T would still stop the ride in, asked only while he is waiting
+     * for it: the window inside a small station is a few seconds. */
+    var stop = a && !a.reverse && G.tutorial && G.tutorial.step === 'landing' ? Sim.stopArrival(G.ship, G.sys, G.t, true) : null;
     return { sys: G.sys, t: G.t, hooks: HOOKS, marketOpen: !!G.market,
+             ride: !stop ? null : stop.already ? 'stopping' : stop.ok ? 'open' : 'late',
+             guide: gd ? { port: gd.port.id, says: global.LandGuide.SAYS[gd.S.state][0] } : null,
              autodock: !!G.autodock, autodockPhase: G.autodock ? G.autodock.phase : null,
              now: nowSeconds() };
   }
@@ -32015,7 +32257,8 @@
       ['hold U', 'break away from a tube that is out  (she will remember it)'],
       ['', 'a ship that has surrendered to you: F4, Order her alongside'],
       ['', 'cleared into a station? land on the glowing green outline'],
-      ['', 'the landing guide: a solid green diamond is where she will come down'],
+      ['', 'the LANDING GUIDE says what to do, and which keys do it'],
+      ['', 'the solid diamond on it is where she will come down'],
       ['', 'docking also refills the thruster tank, free'],
       ['', ''],
       ['LANDING GEAR', ''],

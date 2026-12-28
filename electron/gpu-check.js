@@ -43,12 +43,14 @@ const PAGE_PROBE = `(function () {
  * D3D11)" is the driver's way of saying "Radeon RX 540 Series". */
 function plainName(renderer) {
   const m = /^ANGLE \([^,]+, (.+?) (?:\(0x[0-9a-f]+\) )?(?:Direct3D|OpenGL|Vulkan)/i.exec(renderer);
-  return m ? m[1] : renderer;
+  /* Linux's drivers add their own name and the chip's: "Mesa Intel(R) UHD
+   * Graphics 620 (KBL GT2)", "AMD Radeon RX 540 Series (polaris12, LLVM 17.0.6, DRM 3.57, 6.8.0)". */
+  return (m ? m[1].replace(/,$/, '') : renderer).replace(/^Mesa (?:DRI )?/, '').replace(/ \((?:[^()]*(?:LLVM|DRM)[^()]*|[A-Z]{2,4} GT[^()]*)\)$/, '');
 }
 
 /* AMD's integrated chips are "Radeon(TM) Graphics", "Vega 8 Graphics" or a
  * three-figure M ("780M"); its separate cards carry a model of their own. */
-const INTEGRATED = /intel|radeon\(tm\) graphics|vega \d+ graphics|radeon(\(tm\))? \d{3}m\b/i;
+const INTEGRATED = /intel|radeon(\(tm\))? graphics|vega \d+ graphics|radeon(\(tm\))? \d{3}m\b/i;
 const SOFTWARE = /swiftshader|llvmpipe|basic render|software/i;
 
 /* renderer: PAGE_PROBE's answer. devices: gpuDevice from app.getGPUInfo,
